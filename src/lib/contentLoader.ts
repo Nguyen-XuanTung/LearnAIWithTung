@@ -1,0 +1,75 @@
+import curriculumJson from '../generated/curriculum-manifest.json';
+import type {
+  AlgorithmRef,
+  CourseAssessment,
+  CourseId,
+  CurriculumManifest,
+  FormulaRef,
+  GlossaryTerm,
+  LessonPayload,
+  SearchIndexEntry,
+  VerifiedExamplePayload,
+} from '../types/curriculum';
+
+export const curriculum = curriculumJson as CurriculumManifest;
+
+const lessonModules = import.meta.glob('../generated/lessons/*.json');
+const exampleModules = import.meta.glob('../generated/examples/*.json');
+const topLevelGenerated = import.meta.glob('../generated/*.json');
+
+export async function loadLessonPayload(lessonId: string): Promise<LessonPayload | null> {
+  const key = `../generated/lessons/${lessonId}.json`;
+  const loader = lessonModules[key];
+  if (!loader) return null;
+  const mod = (await loader()) as { default: LessonPayload };
+  return mod.default;
+}
+
+export async function loadExamplePayload(lessonId: string): Promise<VerifiedExamplePayload | null> {
+  const key = `../generated/examples/${lessonId}.json`;
+  const loader = exampleModules[key];
+  if (!loader) return null;
+  const mod = (await loader()) as { default: VerifiedExamplePayload };
+  return mod.default;
+}
+
+export async function loadSearchIndex(): Promise<SearchIndexEntry[]> {
+  const loader = topLevelGenerated['../generated/search-index.json'];
+  if (!loader) return [];
+  const mod = (await loader()) as { default: SearchIndexEntry[] };
+  return mod.default;
+}
+
+export async function loadGlossary(): Promise<GlossaryTerm[]> {
+  const loader = topLevelGenerated['../generated/glossary.json'];
+  if (!loader) return [];
+  const mod = (await loader()) as { default: GlossaryTerm[] };
+  return mod.default;
+}
+
+export async function loadAlgorithms(): Promise<AlgorithmRef[]> {
+  const loader = topLevelGenerated['../generated/algorithms.json'];
+  if (!loader) return [];
+  const mod = (await loader()) as { default: AlgorithmRef[] };
+  return mod.default;
+}
+
+export async function loadFormulas(): Promise<FormulaRef[]> {
+  const loader = topLevelGenerated['../generated/formulas.json'];
+  if (!loader) return [];
+  const mod = (await loader()) as { default: FormulaRef[] };
+  return mod.default;
+}
+
+export async function loadAssessments(): Promise<Partial<Record<CourseId, CourseAssessment>>> {
+  const loader = topLevelGenerated['../generated/assessments.json'];
+  if (!loader) return {};
+  const mod = (await loader()) as { default: Partial<Record<CourseId, CourseAssessment>> };
+  return mod.default;
+}
+
+export function assetPath(relativePath: string): string {
+  const base = import.meta.env.BASE_URL || '/';
+  const cleanRel = relativePath.replace(/^\/+/, '');
+  return `${base}${cleanRel}`;
+}

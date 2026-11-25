@@ -1,0 +1,80 @@
+export type CompletionState = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
+export type UnderstandingLevel = 'unsure' | 'learning' | 'solid';
+export type ReviewReason = 'not_understood' | 'needs_review' | 'more_practice' | 'quiz_missed';
+export type ThemePreference = 'light' | 'dark' | 'system';
+
+export interface LessonProgressRecord {
+  lessonId: string;
+  courseId: string;
+  firstOpenedAt: string;
+  lastOpenedAt: string;
+  completedAt: string | null;
+  readingPosition: number;
+  lastViewedSection: string;
+  completionState: CompletionState;
+  quizAttempts: number;
+  bestQuizScore: number | null;
+  lastQuizScore: number | null;
+  completedExercises: string[];
+  understanding: UnderstandingLevel;
+  needsReview: boolean;
+  reviewReason: ReviewReason | null;
+  nextReviewDate: string | null;
+  reviewIntervalDays: number;
+}
+
+export interface NoteRecord {
+  id?: number;
+  lessonId: string;
+  sectionId: string;
+  content: string;
+  updatedAt: string;
+}
+
+export interface BookmarkRecord {
+  id?: number;
+  lessonId: string;
+  kind: 'lesson' | 'formula' | 'code' | 'section';
+  targetId: string;
+  title: string;
+  createdAt: string;
+}
+
+export interface QuizAttemptRecord {
+  id?: number;
+  lessonId: string;
+  score: number;
+  total: number;
+  missedQuestionIds: string[];
+  submittedAt: string;
+}
+
+export interface StudySessionRecord {
+  id?: number;
+  lessonId: string;
+  date: string;
+  activeSeconds: number;
+}
+
+export interface UserPreferences {
+  id: string;
+  theme: ThemePreference;
+  fontSizePx: number;
+  focusMode: boolean;
+  reviewIntervalDays: number;
+  studyGoalMinutesPerDay: number;
+  studyPlanDays: 30 | 60 | 90 | 180 | null;
+  lastLessonId: string | null;
+}
+
+export interface BackupPayloadV1 {
+  schemaVersion: 1;
+  app: 'LearnAIWithTung';
+  exportedAt: string;
+  lessonProgress: LessonProgressRecord[];
+  notes: NoteRecord[];
+  bookmarks: BookmarkRecord[];
+  quizAttempts: QuizAttemptRecord[];
+  studySessions: StudySessionRecord[];
+  preferences: UserPreferences | null;
+}

@@ -1,0 +1,289 @@
+import type { BackupPayloadV1, LessonProgressRecord } from '../types/progress';
+import { type LearnAIWithTungDB, db } from './db';
+
+export const MAX_BACKUP_BYTES = 5 * 1024 * 1024; // 5 MB
+
+export interface ImportPreview {
+  valid: boolean;
+  error?: string;
+  exportedAt?: string;
+  progressCount: number;
+  completedCount: number;
+  notesCount: number;
+  bookmarksCount: number;
+  quizAttemptsCount: number;
+  studySessionsCount: number;
+  payload?: BackupPayloadV1;
+}
+
+function hasDangerousKeys(obj: unknown): boolean {
+  if (!obj || typeof obj !== 'object') return false;
+  if (Array.isArray(obj)) return obj.some(hasDangerousKeys);
+  for (const key of Object.keys(obj)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      return true;
+    }
+    if (hasDangerousKeys((obj as Record<string, unknown>)[key])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function exportBackupPayload(database: LearnAIWithTungDB = db): Promise<BackupPayloadV1> {
+  const [lessonProgress, notes, bookmarks, quizAttempts, studySessions, prefs] = await Promise.all([
+    database.lessonProgress.toArray(),
+    database.notes.toArray(),
+    database.bookmarks.toArray(),
+    database.quizAttempts.toArray(),
+    database.studySessions.toArray(),
+    database.preferences.get('default'),
+  ]);
+  return {
+    schemaVersion: 1,
+    app: 'LearnAIWithTung',
+    exportedAt: new Date().toISOString(),
+    lessonProgress,
+    notes,
+    bookmarks,
+    quizAttempts,
+    studySessions,
+    preferences: prefs ?? null,
+  };
+}
+
+export function validateBackupJsonText(rawText: string): ImportPreview {
+  if (new Blob([rawText]).size > MAX_BACKUP_BYTES) {
+    return {
+      valid: false,
+      error: 'Tệp sao lưu vượt quá giới hạn 5 MB.',
+      progressCount: 0,
+      completedCount: 0,
+      notesCount: 0,
+      bookmarksCount: 0,
+      quizAttemptsCount: 0,
+      studySessionsCount: 0,
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return {
+      valid: false,
+      error: 'Tệp không phải JSON hợp lệ.',
+      progressCount: 0,
+      completedCount: 0,
+      notesCount: 0,
+      bookmarksCount: 0,
+      quizAttemptsCount: 0,
+      studySessionsCount: 0,
+    };
+  }
+
+  if (hasDangerousKeys(parsed)) {
+    return {
+      valid: false,
+      error: 'Phát hiện khóa không an toàn trong dữ liệu JSON.',
+      progressCount: 0,
+      completedCount: 0,
+      notesCount: 0,
+      bookmarksCount: 0,
+      quizAttemptsCount: 0,
+      studySessionsCount: 0,
+    };
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return {
+      valid: false,
+      error: 'Cấu trúc JSON không đúng định dạng bản sao lưu.',
+      progressCount: 0,
+      completedCount: 0,
+      notesCount: 0,
+      bookmarksCount: 0,
+      quizAttemptsCount: 0,
+      studySessionsCount: 0,
+    };
+  }
+
+  const candidate = parsed as Partial<BackupPayloadV1>;
+  if (candidate.app !== 'LearnAIWithTung' || candidate.schemaVersion !== 1) {
+    return {
+      valid: false,
+      error: 'Tệp sao lưu không thuộc LearnAIWithTung schema v1.',
+      progressCount: 0,
+      completedCount: 0,
+      notesCount: 0,
+      bookmarksCount: 0,
+      quizAttemptsCount: 0,
+      studySessionsCount: 0,
+    };
+  }
+
+  if (
+    !Array.isArray(candidate.lessonProgress) ||
+    !Array.isArray(candidate.notes) ||
+    !Array.isArray(candidate.bookmarks)
+  ) {
+    return {
+      valid: false,
+      error: 'Thiếu trường bắt buộc (lessonProgress, notes hoặc bookmarks).',
+      progressCount: 0,
+      completedCount: 0,
+      notesCount: 0,
+      bookmarksCount: 0,
+      quizAttemptsCount: 0,
+      studySessionsCount: 0,
+    };
+  }
+
+  for (const lp of candidate.lessonProgress) {
+    if (!lp || typeof lp.lessonId !== 'string' || typeof lp.courseId !== 'string') {
+      return {
+        valid: false,
+        error: 'Bản ghi tiến độ bài học không hợp lệ.',
+        progressCount: 0,
+        completedCount: 0,
+        notesCount: 0,
+        bookmarksCount: 0,
+        quizAttemptsCount: 0,
+        studySessionsCount: 0,
+      };
+    }
+  }
+
+  const safePayload: BackupPayloadV1 = {
+    schemaVersion: 1,
+    app: 'LearnAIWithTung',
+    exportedAt: typeof candidate.exportedAt === 'string' ? candidate.exportedAt : new Date().toISOString(),
+    lessonProgress: candidate.lessonProgress,
+    notes: candidate.notes,
+    bookmarks: candidate.bookmarks,
+    quizAttempts: Array.isArray(candidate.quizAttempts) ? candidate.quizAttempts : [],
+    studySessions: Array.isArray(candidate.studySessions) ? candidate.studySessions : [],
+    preferences: candidate.preferences ?? null,
+  };
+
+  return {
+    valid: true,
+    exportedAt: safePayload.exportedAt,
+    progressCount: safePayload.lessonProgress.length,
+    completedCount: safePayload.lessonProgress.filter((p) => p.completionState === 'COMPLETED').length,
+    notesCount: safePayload.notes.length,
+    bookmarksCount: safePayload.bookmarks.length,
+    quizAttemptsCount: safePayload.quizAttempts.length,
+    studySessionsCount: safePayload.studySessions.length,
+    payload: safePayload,
+  };
+}
+
+function mergeProgressRecord(
+  current: LessonProgressRecord | undefined,
+  incoming: LessonProgressRecord,
+): LessonProgressRecord {
+  if (!current) return incoming;
+  const order = { NOT_STARTED: 0, IN_PROGRESS: 1, COMPLETED: 2 };
+  const mergedState =
+    order[incoming.completionState] >= order[current.completionState]
+      ? incoming.completionState
+      : current.completionState;
+  const bestQuiz =
+    current.bestQuizScore === null
+      ? incoming.bestQuizScore
+      : incoming.bestQuizScore === null
+        ? current.bestQuizScore
+        : Math.max(current.bestQuizScore, incoming.bestQuizScore);
+  const mergedExercises = Array.from(
+    new Set([...current.completedExercises, ...(incoming.completedExercises || [])]),
+  );
+  return {
+    ...current,
+    ...incoming,
+    completionState: mergedState,
+    completedAt: current.completedAt ?? incoming.completedAt,
+    bestQuizScore: bestQuiz,
+    quizAttempts: Math.max(current.quizAttempts, incoming.quizAttempts),
+    completedExercises: mergedExercises,
+    lastOpenedAt:
+      incoming.lastOpenedAt > current.lastOpenedAt ? incoming.lastOpenedAt : current.lastOpenedAt,
+  };
+}
+
+function stripOptionalId<T extends { id?: number }>(row: T): Omit<T, 'id'> {
+  const clone = { ...row };
+  delete clone.id;
+  return clone;
+}
+
+export async function applyBackupImport(
+  payload: BackupPayloadV1,
+  mode: 'replace' | 'merge',
+  database: LearnAIWithTungDB = db,
+): Promise<void> {
+  await database.transaction(
+    'rw',
+    [
+      database.lessonProgress,
+      database.notes,
+      database.bookmarks,
+      database.quizAttempts,
+      database.studySessions,
+      database.preferences,
+    ],
+    async () => {
+      if (mode === 'replace') {
+        await database.lessonProgress.clear();
+        await database.notes.clear();
+        await database.bookmarks.clear();
+        await database.quizAttempts.clear();
+        await database.studySessions.clear();
+
+        if (payload.lessonProgress.length) {
+          await database.lessonProgress.bulkPut(payload.lessonProgress);
+        }
+        if (payload.notes.length) {
+          await database.notes.bulkAdd(payload.notes.map(stripOptionalId));
+        }
+        if (payload.bookmarks.length) {
+          await database.bookmarks.bulkAdd(payload.bookmarks.map(stripOptionalId));
+        }
+        if (payload.quizAttempts.length) {
+          await database.quizAttempts.bulkAdd(payload.quizAttempts.map(stripOptionalId));
+        }
+        if (payload.studySessions.length) {
+          await database.studySessions.bulkAdd(payload.studySessions.map(stripOptionalId));
+        }
+        if (payload.preferences) {
+          await database.preferences.put({ ...payload.preferences, id: 'default' });
+        }
+      } else {
+        for (const incoming of payload.lessonProgress) {
+          const cur = await database.lessonProgress.get(incoming.lessonId);
+          await database.lessonProgress.put(mergeProgressRecord(cur, incoming));
+        }
+        for (const n of payload.notes) {
+          const existing = await database.notes
+            .where('[lessonId+sectionId]')
+            .equals([n.lessonId, n.sectionId])
+            .first();
+          if (!existing) {
+            await database.notes.add(stripOptionalId(n));
+          } else if (n.updatedAt > existing.updatedAt && existing.id !== undefined) {
+            await database.notes.update(existing.id, { content: n.content, updatedAt: n.updatedAt });
+          }
+        }
+        for (const bm of payload.bookmarks) {
+          const existing = await database.bookmarks
+            .where('[lessonId+kind+targetId]')
+            .equals([bm.lessonId, bm.kind, bm.targetId])
+            .first();
+          if (!existing) {
+            await database.bookmarks.add(stripOptionalId(bm));
+          }
+        }
+      }
+    },
+  );
+}
