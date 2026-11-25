@@ -10,7 +10,7 @@ export const PlaygroundHost: React.FC<PlaygroundHostProps> = ({ playgroundId }) 
   return (
     <section
       aria-label="Interactive Playground"
-      className="my-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5"
+      className="my-8 min-w-0 overflow-x-auto rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-4 sm:p-5"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>

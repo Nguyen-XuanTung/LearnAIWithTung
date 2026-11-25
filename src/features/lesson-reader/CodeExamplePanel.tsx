@@ -61,7 +61,7 @@ export const CodeExamplePanel: React.FC<CodeExamplePanelProps> = ({
   return (
     <section aria-label="Code mẫu Python" className="my-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] px-4 py-2.5">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <FileCode2 className="h-4 w-4 text-[var(--accent)]" />
           <span className="text-sm font-semibold">{example.fileName}</span>
           <span className="rounded bg-[var(--success-soft)] px-2 py-0.5 text-xs font-medium text-[var(--success)]">
@@ -170,7 +170,7 @@ export const CodeExamplePanel: React.FC<CodeExamplePanelProps> = ({
         </div>
       )}
 
-      <div className="bg-[var(--bg-code)] text-slate-100 overflow-x-auto">
+      <div className="max-w-full bg-[var(--bg-code)] text-slate-100 overflow-x-auto">
         <pre className="p-4 text-xs sm:text-sm leading-relaxed m-0">
           <code>
             {displayedLines.map((line, i) => (
@@ -201,7 +201,7 @@ export const CodeExamplePanel: React.FC<CodeExamplePanelProps> = ({
       )}
 
       <div className="border-t border-[var(--border-color)] bg-[var(--bg-subtle)] px-4 py-3">
-        <div className="flex items-center justify-between gap-2 mb-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
             <Terminal className="h-3.5 w-3.5 text-[var(--success)]" />
             Kết quả thực thi Python đã kiểm chứng (Precomputed verified output)

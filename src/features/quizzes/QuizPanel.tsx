@@ -66,8 +66,8 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
           const ok = submitted ? isQuestionCorrect(q, userVal) : null;
 
           return (
-            <fieldset key={`${lessonId}-${q.id}`} className="rounded-lg border border-[var(--border-color)] p-4">
-              <legend className="px-1 text-sm font-semibold">
+            <fieldset key={`${lessonId}-${q.id}`} className="min-w-0 rounded-lg border border-[var(--border-color)] p-4">
+              <legend className="px-1 text-sm font-semibold break-words min-w-0">
                 Câu {idx + 1}: {q.question}
               </legend>
 
@@ -86,7 +86,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                         onChange={() => setAnswers((c) => ({ ...c, [q.id]: optIdx }))}
                         className="mt-1"
                       />
-                      <span>{opt}</span>
+                      <span className="break-words min-w-0">{opt}</span>
                     </label>
                   ))}
                 </div>
@@ -109,7 +109,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                           onChange={() => toggleMulti(q.id, optIdx)}
                           className="mt-1"
                         />
-                        <span>{opt}</span>
+                        <span className="break-words min-w-0">{opt}</span>
                       </label>
                     );
                   })}

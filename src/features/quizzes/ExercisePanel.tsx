@@ -32,7 +32,7 @@ export const ExercisePanel: React.FC<ExercisePanelProps> = ({
           const solOpen = Boolean(showSolution[ex.id]);
 
           return (
-            <div key={ex.id} className="rounded-lg border border-[var(--border-color)] p-4 space-y-3">
+            <div key={ex.id} className="min-w-0 rounded-lg border border-[var(--border-color)] p-4 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <h3 className="text-base font-semibold m-0">
                   Bài {idx + 1}: {ex.title}
@@ -54,11 +54,11 @@ export const ExercisePanel: React.FC<ExercisePanelProps> = ({
               <p className="text-sm text-[var(--text-primary)] m-0">{ex.prompt}</p>
 
               <div className="grid gap-3 md:grid-cols-2">
-                <div>
+                <div className="min-w-0">
                   <p className="text-xs font-semibold text-[var(--text-secondary)] mb-1">Input mẫu</p>
                   <pre className="rounded bg-[var(--bg-subtle)] p-2.5 text-xs overflow-x-auto m-0">{ex.sampleInput}</pre>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <p className="text-xs font-semibold text-[var(--text-secondary)] mb-1">Output kỳ vọng</p>
                   <pre className="rounded bg-[var(--bg-subtle)] p-2.5 text-xs overflow-x-auto m-0">{ex.sampleOutput}</pre>
                 </div>

@@ -167,8 +167,8 @@ export const LessonReaderPage: React.FC = () => {
   };
 
   return (
-    <div className="flex gap-8 items-start">
-      <article className="min-w-0 flex-1">
+    <div className="flex min-w-0 gap-8 items-start">
+      <article className="min-w-0 max-w-full flex-1">
         <div className="mb-6 border-b border-[var(--border-color)] pb-5">
           <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] mb-2">
             <span>{courseMeta?.title}</span>
@@ -250,7 +250,7 @@ export const LessonReaderPage: React.FC = () => {
               <img
                 src={assetPath(lesson.diagramUrl)}
                 alt={`Sơ đồ minh họa cho bài ${lesson.title}`}
-                className="mx-auto max-h-80 w-auto"
+                className="mx-auto max-h-80 w-auto max-w-full h-auto"
                 loading="lazy"
               />
               <figcaption className="mt-2 text-center text-xs text-[var(--text-muted)]">
