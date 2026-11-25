@@ -53,3 +53,13 @@ Lượt rà soát độc lập kiểm tra toàn bộ 16 bài Computer Vision và
 - `cv-13`..`cv-16` (MEDIUM, LOW): Đồng bộ số liệu diễn giải với output notebook thực thi trong `cv-13.ipynb` và `cv-14.ipynb`; bổ sung kiểm tra chia cho 0 trong `IoU`/`Dice`; thống nhất quy ước vector hàng $x_p^{(i)\top} E$ của Patch Embedding trong `cv-15.md`; sửa nhãn số kênh encoder trên sơ đồ `cv-16.svg` (`3->16->28->40 ch`).
 
 Trạng thái gate Course 03: **VERIFIED** (16/16 Python examples PASS, 16/16 notebooks PASS, 0 lỗi lint tiếng Việt, 0 lỗi KaTeX).
+
+## Course 04: Natural Language Processing (`nlp-01` đến `nlp-12`)
+
+Lượt rà soát độc lập kiểm tra toàn bộ 12 bài NLP và khắc phục triệt để các lỗi sau:
+
+- `nlp-01`..`nlp-04` (MEDIUM, LOW): Chỉnh xác nhận kỹ thuật về dải regex Unicode NFD trong tiếng Việt ở `nlp-01.md`; chuẩn hóa diễn đạt `np.allclose` trong `nlp-02.md`; đồng nhất cơ số logarit tự nhiên `\ln` và thêm giả định $n_c \ge 1$ trong `nlp-03.md` và `nlp-03.ipynb`; đồng bộ `sampleInput`/`sampleOutput` với `starterCode` trong `nlp-04.json`.
+- `nlp-05`..`nlp-08` (HIGH, MEDIUM, LOW): Sửa công thức xác suất subsampling bị đảo chiều trong `nlp-05.md`; bổ sung định nghĩa $d_e, d_h, V_{\text{tgt}}$, tổng mask dương và $\max(1, L)$ cho Beam Search trong `nlp-07.md`; loại bỏ **data leakage** khi dựng từ điển từ `train_pairs + val_pairs` trong `nlp-08.py` và `nlp-08.ipynb` (chỉ dựng trên `train_pairs`), thống nhất vector cột trong công thức Attention và sửa nhãn `Query: s_{t-1}` trên `nlp-08.svg`.
+- `nlp-09`..`nlp-12` (HIGH, MEDIUM, LOW): Sửa ví dụ tách subword `"coders"` thành `"code", "r", "s"` trong `nlp-09.md`; khôi phục công thức LaTeX bị lỗi escape trong `nlp-10.ipynb` và thống nhất quy ước ma trận LoRA với `nlp-11`; loại bỏ **data leakage** trong `corpus_for_vocab` của `nlp-11.py` và `nlp-11.ipynb` (loại `test_pairs` và `oos_queries` khỏi bước dựng vocab), đồng thời reset `rng` trước khi so sánh Full Fine-tuning vs LoRA; sửa lỗi đếm sai độ dài NFC (`22` ký tự, `3` token) trong ví dụ tính tay `nlp-12.md`.
+
+Trạng thái gate Course 04: **VERIFIED** (12/12 Python examples PASS, 12/12 notebooks PASS, 0 lỗi lint tiếng Việt, 0 lỗi KaTeX; toàn bộ 82/82 bài học đã được kiểm chứng).

@@ -32,3 +32,11 @@ Tài liệu này tổng hợp kết quả kiểm tra văn phong tiếng Việt t
 - Chỉnh sửa biên tập theo ngữ cảnh:
   - Sửa lỗi chính tả *"kiến sư"* -> *"kỹ sư"* (`cv-15.md`), cụm *"một số kiểu uint8"* -> *"kiểu số nguyên uint8"* (`cv-02.md`), và nhãn SVG *"Hàm mất mát và Đo"* -> *"Hàm mất mát và Chỉ số"* (`cv-14.svg`).
   - Thay các mốc thời gian phần cứng cứng nhắc (ví dụ `0.0006s`, `71.86 ms`, `4.30 giây`) bằng diễn đạt ổn định theo độ lớn tương đối.
+
+## Course 04: Natural Language Processing (`nlp-01` đến `nlp-12`)
+
+- Tự động kiểm tra bằng `scripts/lint_vietnamese.py`: **0 vi phạm**.
+- Chỉnh sửa biên tập theo ngữ cảnh:
+  - Thay cụm mang tính khẩu ngữ hoặc tiếp thị (*"ở rất nhiều điểm chạm"* -> *"ở rất nhiều bài toán quen thuộc"* trong `nlp-03.md`, *"trả về True tuyệt đối"* -> *"trả về True"* trong `nlp-02.md`).
+  - Dịch các cụm tiếng Anh còn sót (*"3rd ed. draft"* -> *"bản nháp web ấn bản thứ 3"* trong `nlp-12.md`).
+  - Khôi phục toàn vẹn định dạng Markdown và KaTeX trong `nlp-10.ipynb`.

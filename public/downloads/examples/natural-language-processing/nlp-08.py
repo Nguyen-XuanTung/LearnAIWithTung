@@ -1,0 +1,597 @@
+"""NLP-08: Cơ chế Attention trong bài toán NLP (Alignment Matrix, Padding Mask và Seq2Seq+Attention)."""
+
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("MPLBACKEND", "Agg")
+
+import numpy as np
+import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader, TensorDataset
+
+SEED = 42
+
+
+def set_seed(seed: int = SEED) -> np.random.Generator:
+    """Thiết lập seed cố định cho NumPy và PyTorch CPU."""
+    rng = np.random.default_rng(seed)
+    torch.manual_seed(seed)
+    return rng
+
+
+# === SNIPPET: alignment_and_padding_mask | Tính điểm Alignment và kiểm chứng Padding Mask trước Softmax ===
+def masked_softmax_1d(scores: np.ndarray, valid_mask: np.ndarray) -> np.ndarray:
+    """Tính Softmax an toàn trên 1D với mặt nạ vị trí hợp lệ (True = giữ, False = <pad>)."""
+    if scores.ndim != 1 or valid_mask.shape != scores.shape:
+        raise ValueError("scores và valid_mask phải là mảng 1D cùng kích thước.")
+    if not np.any(valid_mask):
+        return np.zeros_like(scores, dtype=np.float64)
+    masked_scores = np.where(valid_mask, scores.astype(np.float64), -np.inf)
+    max_val = np.max(masked_scores[valid_mask])
+    exp_vals = np.where(valid_mask, np.exp(masked_scores - max_val), 0.0)
+    return exp_vals / np.sum(exp_vals)
+
+
+def bahdanau_score_matrix(
+    dec_states: np.ndarray,
+    enc_states: np.ndarray,
+    w_s: np.ndarray,
+    w_h: np.ndarray,
+    v_a: np.ndarray,
+) -> np.ndarray:
+    """Tính ma trận điểm Bahdanau (Additive) kích thước (T_y, T_x)."""
+    # dec_states: (T_y, d_dec), enc_states: (T_x, d_enc)
+    proj_dec = dec_states @ w_s  # (T_y, d_attn)
+    proj_enc = enc_states @ w_h  # (T_x, d_attn)
+    energy = np.tanh(proj_dec[:, None, :] + proj_enc[None, :, :])  # (T_y, T_x, d_attn)
+    return energy @ v_a  # (T_y, T_x)
+
+
+def verify_hand_example() -> None:
+    """Đối chiếu phép tính bằng tay: so sánh không mask, che sau Softmax và che trước Softmax."""
+    src_tokens = ["mèo", "đen", "nhỏ", "<pad>"]
+    valid_mask = np.array([True, True, True, False])
+    scores = np.array([1.0, 3.0, 0.5, 4.0], dtype=np.float64)
+    enc_values = np.array(
+        [
+            [1.0, 0.0],
+            [0.0, 2.0],
+            [2.0, 1.0],
+            [10.0, 10.0],
+        ],
+        dtype=np.float64,
+    )
+
+    # 1. Không dùng Padding Mask
+    w_no_mask = masked_softmax_1d(scores, np.ones_like(valid_mask, dtype=bool))
+    c_no_mask = w_no_mask @ enc_values
+
+    # 2. Che sai cách: gán 0 sau Softmax mà không chuẩn hóa lại
+    w_after_bad = np.where(valid_mask, w_no_mask, 0.0)
+    c_after_bad = w_after_bad @ enc_values
+
+    # 3. Che đúng chuẩn: gán -inf vào vị trí <pad> trước Softmax
+    w_masked = masked_softmax_1d(scores, valid_mask)
+    c_masked = w_masked @ enc_values
+
+    # Kiểm chứng đối chiếu với PyTorch
+    t_scores = torch.tensor(scores, dtype=torch.float64)
+    t_masked = t_scores.masked_fill(~torch.tensor(valid_mask), float("-inf"))
+    w_torch = torch.softmax(t_masked, dim=-1).numpy()
+    max_diff = float(np.max(np.abs(w_masked - w_torch)))
+
+    print("=== Kiểm chứng ví dụ tính tay (Padding Mask & Context Vector) ===")
+    print("Source tokens       :", src_tokens)
+    print("Raw alignment scores:", np.round(scores, 4).tolist())
+    print(f"1) Không mask       : w = {np.round(w_no_mask, 4).tolist()}, sum={w_no_mask.sum():.4f}, c={np.round(c_no_mask, 4).tolist()}")
+    print(f"2) Che sau Softmax  : w = {np.round(w_after_bad, 4).tolist()}, sum={w_after_bad.sum():.4f}, c={np.round(c_after_bad, 4).tolist()}")
+    print(f"3) Mask chuẩn (-inf): w = {np.round(w_masked, 4).tolist()}, sum={w_masked.sum():.4f}, c={np.round(c_masked, 4).tolist()}")
+    print(f"Sai lệch tối đa NumPy vs PyTorch: {max_diff:.2e}")
+
+
+# === SNIPPET: seq2seq_attention_reordering | Huấn luyện Seq2Seq có Attention trên câu Việt-Anh đảo trật tự từ ===
+PAD_TOKEN = "<pad>"
+BOS_TOKEN = "<bos>"
+EOS_TOKEN = "<eos>"
+UNK_TOKEN = "<unk>"
+PAD_ID = 0
+BOS_ID = 1
+EOS_ID = 2
+UNK_ID = 3
+
+
+def build_vi_en_reordering_dataset(
+    rng: np.random.Generator,
+) -> tuple[list[tuple[list[str], list[str]]], list[tuple[list[str], list[str]]]]:
+    """Tạo bộ câu song ngữ Việt-Anh có đảo trật tự tính từ/bổ ngữ và độ dài biến thiên (5..8 token)."""
+    nouns = [
+        ("mèo", "cat"),
+        ("chó", "dog"),
+        ("chim", "bird"),
+        ("cáo", "fox"),
+        ("thỏ", "rabbit"),
+        ("ngựa", "horse"),
+    ]
+    colors = [
+        ("đen", "black"),
+        ("trắng", "white"),
+        ("nâu", "brown"),
+        ("xám", "gray"),
+        ("vàng", "yellow"),
+    ]
+    sizes = [
+        ("nhỏ", "small"),
+        ("lớn", "big"),
+        ("trẻ", "young"),
+        ("nhanh", "fast"),
+    ]
+    actions = [
+        ("ngủ", "sleeps"),
+        ("chạy", "runs"),
+        ("nhảy", "jumps"),
+        ("ngồi", "sits"),
+        ("đứng", "stands"),
+    ]
+    locations = [
+        (["trên", "ghế"], ["on", "chair"]),
+        (["dưới", "cây"], ["under", "tree"]),
+        (["trong", "nhà"], ["in", "house"]),
+        (["ngoài", "sân"], ["outside", "yard"]),
+        (["gần", "bàn"], ["near", "table"]),
+    ]
+    adverbs = [
+        ([], []),
+        (["rất", "nhanh"], ["very", "fast"]),
+        (["rất", "chậm"], ["very", "slowly"]),
+    ]
+
+    pairs: list[tuple[list[str], list[str]]] = []
+    # Sinh các câu ngắn/vừa (5-6 token) và câu dài có hai tính từ + trạng ngữ (8 token)
+    for n_vi, n_en in nouns:
+        for c_vi, c_en in colors:
+            for v_vi, v_en in actions:
+                for loc_vi, loc_en in locations:
+                    # Mẫu 1: [danh_từ, màu] + động_từ + vị_trí (5 token)
+                    src_short = [n_vi, c_vi, v_vi] + loc_vi
+                    tgt_short = [c_en, n_en, v_en] + loc_en
+                    pairs.append((src_short, tgt_short))
+
+                    # Mẫu 2: [danh_từ, màu, kích_cỡ] + động_từ + vị_trí (6 token, đảo 3 từ đầu)
+                    for s_vi, s_en in sizes[:2]:
+                        src_mid = [n_vi, c_vi, s_vi, v_vi] + loc_vi
+                        tgt_mid = [s_en, c_en, n_en, v_en] + loc_en
+                        pairs.append((src_mid, tgt_mid))
+
+                        # Mẫu 3: [danh_từ, màu, kích_cỡ] + động_từ + trạng_ngữ + vị_trí (8 token)
+                        for adv_vi, adv_en in adverbs[1:]:
+                            src_long = [n_vi, c_vi, s_vi, v_vi] + adv_vi + loc_vi
+                            tgt_long = [s_en, c_en, n_en, v_en] + adv_en + loc_en
+                            pairs.append((src_long, tgt_long))
+
+    indices = rng.permutation(len(pairs))
+    selected = [pairs[i] for i in indices[:320]]
+    train_pairs = selected[:240]
+    val_pairs = selected[240:]
+    return train_pairs, val_pairs
+
+
+def build_vocab(sequences: list[list[str]]) -> tuple[dict[str, int], dict[int, str]]:
+    """Lập từ điển ánh xạ token <-> id với 4 token đặc biệt cố định."""
+    stoi = {PAD_TOKEN: PAD_ID, BOS_TOKEN: BOS_ID, EOS_TOKEN: EOS_ID, UNK_TOKEN: UNK_ID}
+    for seq in sequences:
+        for tok in seq:
+            if tok not in stoi:
+                stoi[tok] = len(stoi)
+    itos = {idx: tok for tok, idx in stoi.items()}
+    return stoi, itos
+
+
+def encode_and_pad(
+    pairs: list[tuple[list[str], list[str]]],
+    src_stoi: dict[str, int],
+    tgt_stoi: dict[str, int],
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Mã hóa và đệm batch thành (src_ids, src_lens, dec_in_ids, dec_tgt_ids)."""
+    max_src = max(len(s) for s, _ in pairs)
+    max_tgt = max(len(t) for _, t in pairs) + 1  # cộng thêm <bos> hoặc <eos>
+
+    n = len(pairs)
+    src_ids = torch.full((n, max_src), PAD_ID, dtype=torch.long)
+    src_lens = torch.zeros(n, dtype=torch.long)
+    dec_in = torch.full((n, max_tgt), PAD_ID, dtype=torch.long)
+    dec_tgt = torch.full((n, max_tgt), PAD_ID, dtype=torch.long)
+
+    for i, (s_toks, t_toks) in enumerate(pairs):
+        src_lens[i] = len(s_toks)
+        for j, tok in enumerate(s_toks):
+            src_ids[i, j] = src_stoi.get(tok, UNK_ID)
+        in_seq = [BOS_ID] + [tgt_stoi.get(tok, UNK_ID) for tok in t_toks]
+        out_seq = [tgt_stoi.get(tok, UNK_ID) for tok in t_toks] + [EOS_ID]
+        for j, val in enumerate(in_seq):
+            dec_in[i, j] = val
+        for j, val in enumerate(out_seq):
+            dec_tgt[i, j] = val
+
+    return src_ids, src_lens, dec_in, dec_tgt
+
+
+class PlainSeq2Seq(nn.Module):
+    """Mô hình Seq2Seq cơ bản (không Attention): nén toàn câu nguồn vào một vector duy nhất."""
+
+    def __init__(self, src_vocab: int, tgt_vocab: int, emb_dim: int = 24, hidden_dim: int = 32) -> None:
+        super().__init__()
+        self.src_emb = nn.Embedding(src_vocab, emb_dim, padding_idx=PAD_ID)
+        self.tgt_emb = nn.Embedding(tgt_vocab, emb_dim, padding_idx=PAD_ID)
+        self.encoder = nn.GRU(emb_dim, hidden_dim, batch_first=True, bidirectional=True)
+        self.bridge = nn.Linear(2 * hidden_dim, hidden_dim)
+        self.decoder = nn.GRU(emb_dim, hidden_dim, batch_first=True)
+        self.out_proj = nn.Linear(hidden_dim, tgt_vocab)
+
+    def encode(self, src_ids: torch.Tensor, src_lens: torch.Tensor) -> torch.Tensor:
+        emb = self.src_emb(src_ids)
+        packed = nn.utils.rnn.pack_padded_sequence(
+            emb, src_lens.cpu(), batch_first=True, enforce_sorted=False
+        )
+        _, h_n = self.encoder(packed)  # (2, N, hidden_dim)
+        h_cat = torch.cat([h_n[0], h_n[1]], dim=-1)  # (N, 2 * hidden_dim)
+        return torch.tanh(self.bridge(h_cat))  # (N, hidden_dim)
+
+    def forward(
+        self, src_ids: torch.Tensor, src_lens: torch.Tensor, dec_in: torch.Tensor
+    ) -> torch.Tensor:
+        h_0 = self.encode(src_ids, src_lens).unsqueeze(0)  # (1, N, hidden_dim)
+        dec_emb = self.tgt_emb(dec_in)
+        dec_out, _ = self.decoder(dec_emb, h_0)
+        return self.out_proj(dec_out)
+
+    @torch.no_grad()
+    def greedy_decode(
+        self, src_ids: torch.Tensor, src_lens: torch.Tensor, max_steps: int
+    ) -> torch.Tensor:
+        batch_size = src_ids.size(0)
+        h = self.encode(src_ids, src_lens).unsqueeze(0)
+        cur_tok = torch.full((batch_size, 1), BOS_ID, dtype=torch.long)
+        preds: list[torch.Tensor] = []
+        for _ in range(max_steps):
+            emb = self.tgt_emb(cur_tok)
+            out, h = self.decoder(emb, h)
+            next_tok = self.out_proj(out.squeeze(1)).argmax(dim=-1)
+            preds.append(next_tok)
+            cur_tok = next_tok.unsqueeze(1)
+        return torch.stack(preds, dim=1)
+
+
+class BahdanauAttention(nn.Module):
+    """Bahdanau Cross-Attention có hỗ trợ Padding Mask cho khóa nguồn."""
+
+    def __init__(self, dec_dim: int, enc_dim: int, attn_dim: int) -> None:
+        super().__init__()
+        self.w_s = nn.Linear(dec_dim, attn_dim, bias=False)
+        self.w_h = nn.Linear(enc_dim, attn_dim, bias=False)
+        self.v_a = nn.Linear(attn_dim, 1, bias=False)
+
+    def forward(
+        self,
+        dec_state: torch.Tensor,
+        enc_outputs: torch.Tensor,
+        src_valid_mask: torch.Tensor,
+        enc_proj_cache: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        # dec_state: (N, dec_dim), enc_outputs: (N, T_x, enc_dim), src_valid_mask: (N, T_x)
+        q_proj = self.w_s(dec_state).unsqueeze(1)  # (N, 1, attn_dim)
+        k_proj = enc_proj_cache if enc_proj_cache is not None else self.w_h(enc_outputs)
+        scores = self.v_a(torch.tanh(q_proj + k_proj)).squeeze(-1)  # (N, T_x)
+        scores = scores.masked_fill(~src_valid_mask, float("-inf"))
+        attn_weights = torch.softmax(scores, dim=-1)  # (N, T_x)
+        context = torch.bmm(attn_weights.unsqueeze(1), enc_outputs).squeeze(1)  # (N, enc_dim)
+        return context, attn_weights
+
+
+class AttnSeq2Seq(nn.Module):
+    """BiGRU Encoder + GRU Decoder tích hợp Bahdanau Cross-Attention và Padding Mask."""
+
+    def __init__(
+        self,
+        src_vocab: int,
+        tgt_vocab: int,
+        emb_dim: int = 24,
+        hidden_dim: int = 32,
+        attn_dim: int = 32,
+    ) -> None:
+        super().__init__()
+        enc_dim = 2 * hidden_dim
+        self.src_emb = nn.Embedding(src_vocab, emb_dim, padding_idx=PAD_ID)
+        self.tgt_emb = nn.Embedding(tgt_vocab, emb_dim, padding_idx=PAD_ID)
+        self.encoder = nn.GRU(emb_dim, hidden_dim, batch_first=True, bidirectional=True)
+        self.bridge = nn.Linear(enc_dim, hidden_dim)
+        self.attention = BahdanauAttention(hidden_dim, enc_dim, attn_dim)
+        self.decoder = nn.GRUCell(emb_dim + enc_dim, hidden_dim)
+        self.out_proj = nn.Linear(hidden_dim + enc_dim + emb_dim, tgt_vocab)
+
+    def encode(
+        self, src_ids: torch.Tensor, src_lens: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        emb = self.src_emb(src_ids)
+        packed = nn.utils.rnn.pack_padded_sequence(
+            emb, src_lens.cpu(), batch_first=True, enforce_sorted=False
+        )
+        packed_out, h_n = self.encoder(packed)
+        enc_outputs, _ = nn.utils.rnn.pad_packed_sequence(
+            packed_out, batch_first=True, total_length=src_ids.size(1)
+        )
+        h_init = torch.tanh(self.bridge(torch.cat([h_n[0], h_n[1]], dim=-1)))
+        valid_mask = src_ids != PAD_ID
+        return enc_outputs, h_init, valid_mask
+
+    def forward(
+        self,
+        src_ids: torch.Tensor,
+        src_lens: torch.Tensor,
+        dec_in: torch.Tensor,
+        use_padding_mask: bool = True,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        enc_outputs, h, valid_mask = self.encode(src_ids, src_lens)
+        if not use_padding_mask:
+            valid_mask = torch.ones_like(valid_mask, dtype=torch.bool)
+        enc_proj = self.attention.w_h(enc_outputs)
+
+        logits_steps: list[torch.Tensor] = []
+        attn_steps: list[torch.Tensor] = []
+        for t in range(dec_in.size(1)):
+            emb_t = self.tgt_emb(dec_in[:, t])
+            ctx_t, alpha_t = self.attention(h, enc_outputs, valid_mask, enc_proj)
+            h = self.decoder(torch.cat([emb_t, ctx_t], dim=-1), h)
+            logit_t = self.out_proj(torch.cat([h, ctx_t, emb_t], dim=-1))
+            logits_steps.append(logit_t)
+            attn_steps.append(alpha_t)
+
+        return torch.stack(logits_steps, dim=1), torch.stack(attn_steps, dim=1)
+
+    @torch.no_grad()
+    def greedy_decode(
+        self,
+        src_ids: torch.Tensor,
+        src_lens: torch.Tensor,
+        max_steps: int,
+        use_padding_mask: bool = True,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        enc_outputs, h, valid_mask = self.encode(src_ids, src_lens)
+        if not use_padding_mask:
+            valid_mask = torch.ones_like(valid_mask, dtype=torch.bool)
+        enc_proj = self.attention.w_h(enc_outputs)
+
+        batch_size = src_ids.size(0)
+        cur_tok = torch.full((batch_size,), BOS_ID, dtype=torch.long)
+        preds: list[torch.Tensor] = []
+        logits_steps: list[torch.Tensor] = []
+        attn_steps: list[torch.Tensor] = []
+
+        for _ in range(max_steps):
+            emb_t = self.tgt_emb(cur_tok)
+            ctx_t, alpha_t = self.attention(h, enc_outputs, valid_mask, enc_proj)
+            h = self.decoder(torch.cat([emb_t, ctx_t], dim=-1), h)
+            logit_t = self.out_proj(torch.cat([h, ctx_t, emb_t], dim=-1))
+            next_tok = logit_t.argmax(dim=-1)
+            preds.append(next_tok)
+            logits_steps.append(logit_t)
+            attn_steps.append(alpha_t)
+            cur_tok = next_tok
+
+        return (
+            torch.stack(preds, dim=1),
+            torch.stack(attn_steps, dim=1),
+            torch.stack(logits_steps, dim=1),
+        )
+
+
+def compute_seq_metrics(
+    preds: torch.Tensor, targets: torch.Tensor, src_lens: torch.Tensor
+) -> dict[str, float]:
+    """Tính độ chính xác từng token, khớp toàn câu và khớp trên câu dài (src_len >= 7)."""
+    valid = targets != PAD_ID
+    tok_acc = float((preds[valid] == targets[valid]).float().mean().item())
+
+    exact_hits = []
+    long_hits = []
+    for i in range(targets.size(0)):
+        mask_i = valid[i]
+        hit = bool(torch.equal(preds[i][mask_i], targets[i][mask_i]))
+        exact_hits.append(hit)
+        if int(src_lens[i].item()) >= 7:
+            long_hits.append(hit)
+
+    seq_acc = float(np.mean(exact_hits))
+    long_seq_acc = float(np.mean(long_hits)) if long_hits else 0.0
+    return {"tok_acc": tok_acc, "seq_acc": seq_acc, "long_seq_acc": long_seq_acc}
+
+
+def train_and_evaluate() -> tuple[
+    AttnSeq2Seq,
+    PlainSeq2Seq,
+    dict[str, int],
+    dict[int, str],
+    dict[str, int],
+    dict[int, str],
+    tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor],
+    list[tuple[list[str], list[str]]],
+]:
+    """Huấn luyện và đối chiếu PlainSeq2Seq với AttnSeq2Seq trên tập dữ liệu Việt-Anh."""
+    rng = set_seed(SEED)
+    train_pairs, val_pairs = build_vi_en_reordering_dataset(rng)
+    src_stoi, src_itos = build_vocab([s for s, _ in train_pairs])
+    tgt_stoi, tgt_itos = build_vocab([t for _, t in train_pairs])
+
+    tr_src, tr_slens, tr_din, tr_dtgt = encode_and_pad(train_pairs, src_stoi, tgt_stoi)
+    va_src, va_slens, va_din, va_dtgt = encode_and_pad(val_pairs, src_stoi, tgt_stoi)
+
+    train_loader = DataLoader(
+        TensorDataset(tr_src, tr_slens, tr_din, tr_dtgt), batch_size=48, shuffle=True
+    )
+    criterion = nn.CrossEntropyLoss(ignore_index=PAD_ID)
+
+    plain_model = PlainSeq2Seq(len(src_stoi), len(tgt_stoi), emb_dim=24, hidden_dim=32)
+    attn_model = AttnSeq2Seq(len(src_stoi), len(tgt_stoi), emb_dim=24, hidden_dim=32, attn_dim=32)
+
+    for name, model in [("PlainSeq2Seq", plain_model), ("AttnSeq2Seq", attn_model)]:
+        optimizer = torch.optim.Adam(model.parameters(), lr=0.018)
+        model.train()
+        for _ in range(20):
+            for b_src, b_slen, b_din, b_dtgt in train_loader:
+                optimizer.zero_grad()
+                if isinstance(model, AttnSeq2Seq):
+                    logits, _ = model(b_src, b_slen, b_din)
+                else:
+                    logits = model(b_src, b_slen, b_din)
+                loss = criterion(logits.reshape(-1, logits.size(-1)), b_dtgt.reshape(-1))
+                loss.backward()
+                nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                optimizer.step()
+
+    plain_model.eval()
+    attn_model.eval()
+    max_tgt_steps = va_dtgt.size(1)
+
+    with torch.no_grad():
+        tf_plain_preds = plain_model(va_src, va_slens, va_din).argmax(dim=-1)
+        ar_plain_preds = plain_model.greedy_decode(va_src, va_slens, max_tgt_steps)
+
+        tf_attn_logits, _ = attn_model(va_src, va_slens, va_din)
+        tf_attn_preds = tf_attn_logits.argmax(dim=-1)
+        ar_attn_preds, _, _ = attn_model.greedy_decode(va_src, va_slens, max_tgt_steps)
+
+    print("\n=== Kết quả đối chiếu Seq2Seq (Train=240, Val=80, PyTorch CPU) ===")
+    for label, preds in [
+        ("PlainSeq2Seq (Teacher-Forced)", tf_plain_preds),
+        ("PlainSeq2Seq (Autoregressive)", ar_plain_preds),
+        ("AttnSeq2Seq  (Teacher-Forced)", tf_attn_preds),
+        ("AttnSeq2Seq  (Autoregressive)", ar_attn_preds),
+    ]:
+        m = compute_seq_metrics(preds, va_dtgt, va_slens)
+        print(
+            f"{label}: tok_acc={m['tok_acc']:.4f} | "
+            f"exact_seq={m['seq_acc']:.4f} | long_seq(>=7)={m['long_seq_acc']:.4f}"
+        )
+
+    # Chọn một câu có đệm <pad> (độ dài 6) mà PlainSeq2Seq dịch sai nhưng AttnSeq2Seq dịch đúng
+    def decode_until_eos(ids: torch.Tensor) -> list[str]:
+        out = []
+        for idx in ids.tolist():
+            if idx == EOS_ID:
+                break
+            out.append(tgt_itos[idx])
+        return out
+
+    pick_idx = 0
+    for i, (s_toks_i, t_toks_i) in enumerate(val_pairs):
+        if len(s_toks_i) == 6 and decode_until_eos(ar_attn_preds[i]) == t_toks_i and decode_until_eos(ar_plain_preds[i]) != t_toks_i:
+            pick_idx = i
+            break
+
+    s_toks, t_toks = val_pairs[pick_idx]
+    sample_src = va_src[pick_idx : pick_idx + 1]
+    sample_slen = va_slens[pick_idx : pick_idx + 1]
+
+    with torch.no_grad():
+        p_pred = plain_model.greedy_decode(sample_src, sample_slen, max_tgt_steps)[0]
+        a_pred, a_weights, _ = attn_model.greedy_decode(sample_src, sample_slen, max_tgt_steps)
+
+    a_pred_toks = decode_until_eos(a_pred[0])
+    p_pred_toks = decode_until_eos(p_pred)
+    print("\n=== So sánh dịch trên một câu dài chưa thấy (reordering) ===")
+    print("Nguồn (Việt)     :", " ".join(s_toks))
+    print("Đáp án (Anh)     :", " ".join(t_toks))
+    print("PlainSeq2Seq     :", " ".join(p_pred_toks))
+    print("AttnSeq2Seq      :", " ".join(a_pred_toks))
+
+    # In ma trận Alignment (từng hàng là bước đích tới <eos>, từng cột là token nguồn + <pad>)
+    padded_src_labels = [src_itos[int(x)] for x in sample_src[0].tolist()]
+    tgt_step_labels = a_pred_toks + [EOS_TOKEN]
+    mat = a_weights[0, : len(tgt_step_labels), :].numpy()
+    print("\n=== Ma trận Alignment (hàng = đích, cột = nguồn có <pad>) ===")
+    header = "tgt\\src".ljust(9) + " ".join(tok.rjust(7) for tok in padded_src_labels)
+    print(header)
+    for r_idx, t_lbl in enumerate(tgt_step_labels):
+        row_vals = " ".join(f"{mat[r_idx, c_idx]:7.3f}" for c_idx in range(len(padded_src_labels)))
+        print(f"{t_lbl.ljust(9)}{row_vals}")
+
+    return (
+        attn_model,
+        plain_model,
+        src_stoi,
+        src_itos,
+        tgt_stoi,
+        tgt_itos,
+        (va_src, va_slens, va_din, va_dtgt),
+        val_pairs,
+    )
+
+
+# === SNIPPET: attention_mask_leakage_test | Kiểm chứng tính bất biến với nhiễu tại <pad> ===
+@torch.no_grad()
+def verify_padding_mask_invariance(
+    attn_model: AttnSeq2Seq,
+    va_src: torch.Tensor,
+    va_slens: torch.Tensor,
+    va_din: torch.Tensor,
+) -> None:
+    """Kiểm chứng đầu ra không đổi khi nhiễu cực lớn xuất hiện tại các vị trí <pad>."""
+    # Lấy một câu ngắn có nhiều <pad> ở cuối
+    short_idx = int(torch.argmin(va_slens).item())
+    s_ids = va_src[short_idx : short_idx + 1]
+    s_len = va_slens[short_idx : short_idx + 1]
+    t_din = va_din[short_idx : short_idx + 1]
+
+    enc_clean, h_init, valid_mask = attn_model.encode(s_ids, s_len)
+    enc_corrupt = enc_clean.clone()
+    enc_corrupt[~valid_mask] = 50.0  # Gây nhiễu cực lớn vào vị trí <pad>
+
+    def run_decoder_with_enc(
+        enc_out: torch.Tensor, mask: torch.Tensor, apply_mask: bool
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        use_mask = mask if apply_mask else torch.ones_like(mask, dtype=torch.bool)
+        enc_proj = attn_model.attention.w_h(enc_out)
+        h = h_init
+        logits_l, attn_l = [], []
+        for t in range(t_din.size(1)):
+            emb_t = attn_model.tgt_emb(t_din[:, t])
+            ctx_t, alpha_t = attn_model.attention(h, enc_out, use_mask, enc_proj)
+            h = attn_model.decoder(torch.cat([emb_t, ctx_t], dim=-1), h)
+            logits_l.append(attn_model.out_proj(torch.cat([h, ctx_t, emb_t], dim=-1)))
+            attn_l.append(alpha_t)
+        return torch.stack(logits_l, dim=1), torch.stack(attn_l, dim=1)
+
+    logits_clean_masked, attn_clean_masked = run_decoder_with_enc(enc_clean, valid_mask, True)
+    logits_corrupt_masked, attn_corrupt_masked = run_decoder_with_enc(enc_corrupt, valid_mask, True)
+
+    logits_clean_unmasked, _ = run_decoder_with_enc(enc_clean, valid_mask, False)
+    logits_corrupt_unmasked, attn_corrupt_unmasked = run_decoder_with_enc(
+        enc_corrupt, valid_mask, False
+    )
+
+    diff_masked_logits = float((logits_clean_masked - logits_corrupt_masked).abs().max().item())
+    diff_masked_attn = float((attn_clean_masked - attn_corrupt_masked).abs().max().item())
+    pad_weight_masked = float(attn_corrupt_masked[:, :, ~valid_mask[0]].sum().item())
+
+    diff_unmasked_logits = float(
+        (logits_clean_unmasked - logits_corrupt_unmasked).abs().max().item()
+    )
+    pad_weight_unmasked = float(attn_corrupt_unmasked[0, 0, ~valid_mask[0]].sum().item())
+
+    print("\n=== Kiểm chứng nhiễu tại vị trí <pad> (thay enc_out[~valid] = +50.0) ===")
+    print(f"Độ dài câu thật = {int(s_len.item())}, tổng độ dài đệm = {s_ids.size(1)}")
+    print(
+        f"[Có Padding Mask]    max|delta_logits| = {diff_masked_logits:.2e}, "
+        f"max|delta_attn| = {diff_masked_attn:.2e}, tổng trọng số trên <pad> = {pad_weight_masked:.6f}"
+    )
+    print(
+        f"[Thiếu Padding Mask] max|delta_logits| = {diff_unmasked_logits:.4f}, "
+        f"trọng số bị hút vào <pad> ở bước t=0 = {pad_weight_unmasked:.4f}"
+    )
+
+
+if __name__ == "__main__":
+    verify_hand_example()
+    attn_m, _, _, _, _, _, va_tensors, _ = train_and_evaluate()
+    verify_padding_mask_invariance(attn_m, va_tensors[0], va_tensors[1], va_tensors[2])

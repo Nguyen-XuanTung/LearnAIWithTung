@@ -72,15 +72,15 @@ computer-vision | cv-13 | szeliski, cs231n | PASS | PASS | PASS | PASS | 4 | 1 |
 computer-vision | cv-14 | szeliski, cs231n | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 computer-vision | cv-15 | szeliski, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 computer-vision | cv-16 | pytorch-docs, opencv-docs, szeliski | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
-natural-language-processing | nlp-01 | slp3, hf-nlp | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-natural-language-processing | nlp-02 | slp3, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-natural-language-processing | nlp-03 | slp3, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-natural-language-processing | nlp-04 | slp3 | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-natural-language-processing | nlp-05 | slp3, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-natural-language-processing | nlp-06 | slp3 | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-natural-language-processing | nlp-07 | slp3, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-natural-language-processing | nlp-08 | slp3, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-natural-language-processing | nlp-09 | slp3, hf-nlp | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-natural-language-processing | nlp-10 | slp3, hf-nlp | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-natural-language-processing | nlp-11 | slp3, hf-nlp, pytorch-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-natural-language-processing | nlp-12 | slp3, sklearn, pytorch-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
+natural-language-processing | nlp-01 | slp3, hf-nlp | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+natural-language-processing | nlp-02 | slp3, sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+natural-language-processing | nlp-03 | slp3, sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+natural-language-processing | nlp-04 | slp3 | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+natural-language-processing | nlp-05 | slp3, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+natural-language-processing | nlp-06 | slp3 | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+natural-language-processing | nlp-07 | slp3, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+natural-language-processing | nlp-08 | slp3, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+natural-language-processing | nlp-09 | slp3, hf-nlp | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+natural-language-processing | nlp-10 | slp3, hf-nlp | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+natural-language-processing | nlp-11 | slp3, hf-nlp, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+natural-language-processing | nlp-12 | slp3, sklearn, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED

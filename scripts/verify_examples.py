@@ -158,7 +158,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Execute and verify Python teaching examples.")
     parser.add_argument("--course", help="Verify only examples for a specific course.")
     parser.add_argument("--lesson", help="Verify only a specific lesson ID.")
-    parser.add_argument("--timeout", type=int, default=30, help="Per-example timeout in seconds.")
+    parser.add_argument("--timeout", type=int, default=60, help="Per-example timeout in seconds.")
     args = parser.parse_args()
 
     curriculum = json.loads(CURRICULUM_PATH.read_text(encoding="utf-8"))

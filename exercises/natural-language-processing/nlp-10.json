@@ -1,0 +1,72 @@
+{
+  "lessonId": "nlp-10",
+  "quizzes": [
+    {
+      "id": "nlp-10-q1",
+      "type": "single_choice",
+      "question": "Khi tiền huấn luyện BERT theo mục tiêu Masked Language Modeling (MLM), với 15% số token được chọn để dự đoán, quy tắc thay thế 80/10/10 được áp dụng nhằm mục đích chính là gì?",
+      "options": [
+        "Giảm sự lệch phân phối giữa giai đoạn tiền huấn luyện (có token `[MASK]`) và giai đoạn fine-tuning/suy luận (không có `[MASK]`), đồng thời buộc mô hình giữ biểu diễn ngữ nghĩa tốt cho cả các token không bị che",
+        "Giảm 20% số phép nhân ma trận trong cơ chế Self-Attention để tăng tốc huấn luyện trên GPU",
+        "Ngăn các lớp Decoder nhìn thấy các token tương lai khi sinh văn bản tự hồi quy",
+        "Đảm bảo mọi từ trong bảng từ điển đều có tần suất xuất hiện bằng nhau trong mỗi mini-batch"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Nếu 100% vị trí được chọn đều thay bằng `[MASK]`, token `[MASK]` không bao giờ xuất hiện trong văn bản thật khi fine-tuning hoặc suy luận, gây lệch phân phối (pretrain-finetune mismatch). Việc giữ nguyên 10% và thay ngẫu nhiên 10% buộc Transformer Encoder vẫn phải xây dựng biểu diễn ngữ cảnh chính xác cho mọi token đầu vào thay vì chỉ tập trung vào `[MASK]`."
+    },
+    {
+      "id": "nlp-10-q2",
+      "type": "code_output",
+      "question": "Một mô hình GPT (CLM) dự đoán token kế tiếp tại 2 vị trí hợp lệ trên bộ từ điển 3 token (`[0, 1, 2]`). Tại bước 0 (nhãn thật `1`), logits là `[0.0, 2.0, 0.0]`. Tại bước 1 (nhãn thật `2`), logits là `[0.0, 0.0, 2.0]`. Giá trị `loss` trung bình và `perplexity` lần lượt gần nhất với đáp án nào?",
+      "options": [
+        "`loss = 0.2395, perplexity = 1.2707`",
+        "`loss = 0.7870, perplexity = 2.1968`",
+        "`loss = 0.4790, perplexity = 1.6145`",
+        "`loss = 0.2395, perplexity = 0.7870`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tại cả hai bước, xác suất Softmax của nhãn đúng đều bằng $e^{2} / (e^{0} + e^{2} + e^{0}) = 7.3891 / 9.3891 \\approx 0.7870$. Do đó Cross-Entropy tại mỗi bước là $-\\ln(0.7870) \\approx 0.2395$, trung bình vẫn là `0.2395`, và Perplexity bằng $\\exp(0.2395) \\approx 1.2707$."
+    },
+    {
+      "id": "nlp-10-q3",
+      "type": "true_false",
+      "question": "Trong kiến trúc Transformer Decoder của GPT, việc gán giá trị `-inf` vào tam giác trên ($j > i$) của ma trận điểm số chú ý trước hàm Softmax khiến token tại vị trí $i$ chỉ tổng hợp thông tin từ các token ở vị trí $\\le i$, nhưng vẫn cho phép chuỗi được huấn luyện song song trên toàn bộ $T$ bước thời gian cùng lúc.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Mặt nạ nhân quả (causal mask) chặn hoàn toàn luồng thông tin từ tương lai $j > i$ bằng cách đưa xác suất chú ý tại đó về 0 sau Softmax. Tuy nhiên, khác với RNN phải tính tuần tự từng bước, phép nhân ma trận $Q K^\\top + M$ trong GPT vẫn thực hiện song song một lượt cho cả ma trận kích thước $(T, T)$ trong lúc huấn luyện."
+    },
+    {
+      "id": "nlp-10-q4",
+      "type": "single_choice",
+      "question": "Khi dùng mô hình BERT tiền huấn luyện để biểu diễn một câu tiếng Việt thành vector cố định phục vụ tìm kiếm ngữ nghĩa bằng Cosine Similarity, nhận định nào sau đây là chính xác?",
+      "options": [
+        "Có thể dùng Mean Pooling trên đầu ra tầng cuối của các token không phải `[PAD]` (hoặc fine-tuning đối chiếu cặp câu) để thu được vector câu có khả năng phân biệt chủ đề tốt hơn qua $\\cos(u, v) = \\frac{u^\\top v}{\\|u\\|_2 \\|v\\|_2}$",
+        "Bắt buộc phải giữ cả các vector `[PAD]` khi tính trung bình để giữ nguyên độ dài chuẩn hóa của mọi câu",
+        "Phải bật Causal Mask cho BERT ở bước suy luận thì vector `[CLS]` mới chứa thông tin của toàn câu",
+        "Cosine Similarity giữa hai vector đã chuẩn hóa L2 nằm trong đoạn $[0, +\\infty)$ nên càng lớn càng gần nhau"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Mean Pooling có che mặt nạ `[PAD]` tổng hợp ngữ nghĩa đều khắp các token thật của câu mà không bị nhiễu bởi phần đệm. Nếu bật Causal Mask, `[CLS]` ở vị trí 0 sẽ không nhìn thấy bất kỳ từ nào phía sau. Ngoài ra, Cosine Similarity luôn nằm trong đoạn $[-1, 1]$."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "nlp-10-ex1",
+      "title": "Cài đặt Masked Self-Attention (BERT/GPT) và hàm mất mát MLM/CLM bằng NumPy",
+      "prompt": "Viết hai hàm `masked_self_attention(q, k, v, pad_mask, is_causal=False)` và `compute_lm_loss(logits, targets, ignore_index=-100)` bằng NumPy thuần. Hàm `masked_self_attention` nhận các mảng 2D `q, k, v` kích thước `(T, d_k)`, mảng boolean `pad_mask` kích thước `(T,)` (`True` tại vị trí `[PAD]`) và cờ `is_causal`: tính điểm số `Q K^T / sqrt(d_k)`, che cột `j` nếu `pad_mask[j]` là `True` và (nếu `is_causal=True`) che các vị trí tương lai `j > i`, sau đó tính Softmax ổn định số học theo hàng để trả về `(weights, output)`. Hàm `compute_lm_loss` nhận `logits` kích thước `(T, V)` và `targets` kích thước `(T,)`, chỉ tính Cross-Entropy trung bình trên các vị trí có `targets != ignore_index` rồi trả về `(mean_loss, perplexity)` (trả về `(0.0, 1.0)` nếu không có vị trí hợp lệ).",
+      "starterCode": "import numpy as np\n\ndef masked_self_attention(\n    q: np.ndarray,\n    k: np.ndarray,\n    v: np.ndarray,\n    pad_mask: np.ndarray,\n    is_causal: bool = False,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\ndef compute_lm_loss(\n    logits: np.ndarray,\n    targets: np.ndarray,\n    ignore_index: int = -100,\n) -> tuple[float, float]:\n    # Viết code của bạn tại đây\n    pass\n\nqkv = np.array([\n    [2.0, 0.0, 0.0, 0.0],\n    [0.0, 2.0, 0.0, 0.0],\n    [0.0, 2.0, 2.0, 0.0],\n    [5.0, 5.0, 5.0, 5.0],\n], dtype=np.float64)\npad_mask = np.array([False, False, False, True])\nw_bert, o_bert = masked_self_attention(qkv, qkv, qkv, pad_mask, is_causal=False)\nw_gpt, o_gpt = masked_self_attention(qkv, qkv, qkv, pad_mask, is_causal=True)\nprint(\"BERT weights[1]:\", np.round(w_bert[1], 4).tolist())\nprint(\"GPT  weights[1]:\", np.round(w_gpt[1], 4).tolist())\nprint(\"BERT output[1] :\", np.round(o_bert[1], 4).tolist())\nprint(\"GPT  output[1] :\", np.round(o_gpt[1], 4).tolist())\nmlm_logits = np.array([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 1.0, 2.0, 0.0], [5.0, 0.0, 0.0, 0.0]], dtype=np.float64)\nmlm_targets = np.array([-100, -100, 2, -100])\nloss_mlm, ppl_mlm = compute_lm_loss(mlm_logits, mlm_targets)\nprint(f\"MLM loss={loss_mlm:.4f}, ppl={ppl_mlm:.4f}\")",
+      "sampleInput": "qkv=(4, 4), pad_mask=[False, False, False, True], mlm_targets=[-100, -100, 2, -100]",
+      "sampleOutput": "BERT weights[1]: [0.0634, 0.4683, 0.4683, 0.0]\nGPT  weights[1]: [0.1192, 0.8808, 0.0, 0.0]\nBERT output[1] : [0.1268, 1.8732, 0.9366, 0.0]\nGPT  output[1] : [0.2384, 1.7616, 0.0, 0.0]\nMLM loss=0.4938, ppl=1.6386",
+      "hints": [
+        "Để tạo mặt nạ kết hợp từ `pad_mask` kích thước `(T,)` và `is_causal`, hãy mở rộng `pad_mask[None, :]` sang `(T, T)` rồi phép OR với `np.triu(np.ones((T, T), dtype=bool), k=1)` khi `is_causal=True`.",
+        "Khi tính Softmax theo hàng, trừ `max` của các phần tử không bị che trước khi lấy `np.exp`, sau đó gán `0.0` cho các ô bị che rồi chia cho tổng hàng.",
+        "Trong `compute_lm_loss`, lọc các chỉ số `valid_idx = np.where(targets != ignore_index)[0]` trước khi tính log-softmax để tránh tính toán hoặc chia trung bình nhầm lên các vị trí không được giám sát."
+      ],
+      "solution": "import numpy as np\n\ndef masked_self_attention(\n    q: np.ndarray,\n    k: np.ndarray,\n    v: np.ndarray,\n    pad_mask: np.ndarray,\n    is_causal: bool = False,\n) -> tuple[np.ndarray, np.ndarray]:\n    if q.ndim != 2 or k.shape != q.shape or v.shape != q.shape:\n        raise ValueError(\"q, k, v phải là mảng 2D có cùng kích thước (T, d_k).\")\n    seq_len, d_k = q.shape\n    if pad_mask.shape != (seq_len,):\n        raise ValueError(\"pad_mask phải có kích thước (T,).\")\n    scores = (q @ k.T) / np.sqrt(float(d_k))\n    blocked = np.broadcast_to(pad_mask.astype(bool)[None, :], (seq_len, seq_len)).copy()\n    if is_causal:\n        blocked = blocked | np.triu(np.ones((seq_len, seq_len), dtype=bool), k=1)\n    masked_scores = np.where(blocked, -np.inf, scores)\n    row_max = np.max(masked_scores, axis=-1, keepdims=True)\n    safe_max = np.where(np.isfinite(row_max), row_max, 0.0)\n    exp_scores = np.where(blocked, 0.0, np.exp(masked_scores - safe_max))\n    denom = np.sum(exp_scores, axis=-1, keepdims=True)\n    weights = np.where(denom > 0.0, exp_scores / np.maximum(denom, 1e-12), 0.0)\n    return weights, weights @ v\n\ndef compute_lm_loss(\n    logits: np.ndarray,\n    targets: np.ndarray,\n    ignore_index: int = -100,\n) -> tuple[float, float]:\n    if logits.ndim != 2 or targets.ndim != 1 or logits.shape[0] != targets.shape[0]:\n        raise ValueError(\"logits phải có dạng (T, V) và targets có dạng (T,).\")\n    valid_idx = np.where(targets != ignore_index)[0]\n    if len(valid_idx) == 0:\n        return 0.0, 1.0\n    valid_logits = logits[valid_idx]\n    valid_targets = targets[valid_idx]\n    shifted = valid_logits - np.max(valid_logits, axis=-1, keepdims=True)\n    log_probs = shifted - np.log(np.sum(np.exp(shifted), axis=-1, keepdims=True))\n    losses = -log_probs[np.arange(len(valid_targets)), valid_targets]\n    mean_loss = float(np.mean(losses))\n    return mean_loss, float(np.exp(mean_loss))",
+      "rubric": [
+        "Cài đặt chính xác phép nhân QK^T / sqrt(d_k), padding mask trên cột khóa và causal mask tam giác trên (j > i) khi `is_causal=True`.",
+        "Tính Softmax ổn định số học (trừ row_max) và đảm bảo các ô bị che có trọng số bằng 0.0 chính xác.",
+        "Lọc đúng các vị trí `targets != ignore_index` trong `compute_lm_loss` và tính đúng trung bình Cross-Entropy cùng `exp(mean_loss)` cho Perplexity."
+      ]
+    }
+  ]
+}
