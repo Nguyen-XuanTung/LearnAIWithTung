@@ -1,0 +1,72 @@
+{
+  "lessonId": "ml-14",
+  "quizzes": [
+    {
+      "id": "ml-14-q1",
+      "type": "single_choice",
+      "question": "Trong hàm mục tiêu xấp xỉ bậc hai của XGBoost, vai trò của hai siêu tham số điều chuẩn $\\lambda$ (`reg_lambda`) và $\\gamma$ (`gamma`) là gì?",
+      "options": [
+        "$\\lambda$ thu nhỏ trọng số lá $w_j^* = -G_j / (H_j + \\lambda)$ theo chuẩn $L_2$, còn $\\gamma$ đặt ngưỡng phạt tối thiểu cho mỗi lá mới để cắt tỉa phép chia có $\\text{Gain} \\le 0$",
+        "$\\lambda$ ép số cây `n_estimators` phải dừng lại, còn $\\gamma$ chuẩn hóa dữ liệu đầu vào về trung bình $0$",
+        "$\\lambda$ chỉ áp dụng cho biến phân loại, còn $\\gamma$ điều chỉnh kích thước bin của histogram",
+        "$\\lambda$ làm tăng độ lớn của $w_j^*$ khi tổng Hessian $H_j$ nhỏ, còn $\\gamma$ buộc cây luôn mọc đối xứng"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Thành phần điều chuẩn $\\Omega(f_t) = \\gamma T + \\frac{1}{2}\\lambda \\sum_{j=1}^T w_j^2$ phạt cả số lượng lá $T$ lẫn độ lớn bình phương của trọng số lá. Do đó $w_j^* = -G_j / (H_j + \\lambda)$ bị thu nhỏ khi $H_j$ nhỏ, và một phép chia chỉ được giữ lại nếu mức giảm mục tiêu vượt quá $\\gamma$."
+    },
+    {
+      "id": "ml-14-q2",
+      "type": "code_output",
+      "question": "Đoạn code Python sau mô phỏng cách tính Ordered Target Encoding theo đúng thứ tự duyệt từ đầu đến cuối với `prior=0.4` và `a=1.0`. Kết quả in ra là gì?\n```python\ncats = [\"HN\", \"HCM\", \"HN\", \"DN\", \"HN\"]\ny = [1, 0, 1, 0, 0]\nprior, a = 0.4, 1.0\nsums, cnts, out = {}, {}, []\nfor c, target in zip(cats, y):\n    s, cnt = sums.get(c, 0.0), cnts.get(c, 0)\n    out.append(round((s + a * prior) / (cnt + a), 2))\n    sums[c] = s + target\n    cnts[c] = cnt + 1\nprint(out)\n```",
+      "options": [
+        "[0.4, 0.4, 0.7, 0.4, 0.8]",
+        "[0.67, 0.0, 0.67, 0.0, 0.67]",
+        "[0.4, 0.0, 0.7, 0.0, 0.8]",
+        "[1.0, 0.0, 1.0, 0.0, 0.67]"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tại mẫu 0 (HN), 1 (HCM) và 3 (DN), chưa có mẫu nào cùng hạng mục đứng trước nên giá trị mã hóa bằng đúng `prior = 0.4`. Tại mẫu 2 (HN), mới chỉ thấy mẫu 0 (`y=1`), nên được `(1 + 0.4)/(1 + 1) = 0.7`. Tại mẫu 4 (HN), đã thấy mẫu 0 và 2 (`sum=2, cnt=2`), nên được `(2 + 0.4)/(2 + 1) = 0.8` mà không rò rỉ nhãn `y=0` của chính mẫu 4."
+    },
+    {
+      "id": "ml-14-q3",
+      "type": "true_false",
+      "question": "Trên tập dữ liệu kích thước nhỏ hoặc vừa, đặt `num_leaves` thật lớn (ví dụ `num_leaves=127`) kèm `min_child_samples=1` trong LightGBM luôn giúp mô hình tổng quát hóa tốt hơn vì chiến lược leaf-wise luôn chọn lá có độ giảm mất mát lớn nhất.",
+      "correctAnswer": false,
+      "explanation": "Sai. Chiến lược leaf-wise (best-first) mở rộng nhánh không đối xứng rất nhanh vào những vùng lá riêng lẻ có gain lớn. Nếu `num_leaves` quá cao trong khi `min_child_samples` nhỏ và không giới hạn `max_depth`, cây sẽ phát triển các nhánh rất sâu để khớp vào nhiễu trên tập huấn luyện, gây quá khớp nặng trên tập kiểm tra."
+    },
+    {
+      "id": "ml-14-q4",
+      "type": "single_choice",
+      "question": "Khi sử dụng `early_stopping_rounds` trong XGBoost, LightGBM hoặc CatBoost, quy trình nào sau đây tránh được rò rỉ dữ liệu?",
+      "options": [
+        "Tách riêng tập validation độc lập từ phần dữ liệu huấn luyện (hoặc dùng trong từng fold CV) để theo dõi `eval_metric`, rồi chỉ đánh giá cuối cùng một lần trên tập test",
+        "Truyền thẳng `(X_test, y_test)` vào `eval_set` để chọn `best_iteration` đạt lỗi thấp nhất trên tập test",
+        "Bỏ qua tập validation và tăng `learning_rate` lên `1.0` để mô hình tự dừng sau vài cây",
+        "Mã hóa toàn bộ nhãn `y` trên cả tập train và tập test bằng Target Encoding trung bình trước khi bật dừng sớm"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Dừng sớm dùng thông tin từ tập `eval_set` để chọn số cây tối ưu (`best_iteration`). Nếu đưa tập test vào `eval_set`, số cây được chọn đã gián tiếp thích nghi theo tập test, khiến điểm số trên test bị lạc quan giả tạo."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-14-ex1",
+      "title": "Tìm ngưỡng chia tối ưu theo Split Gain bậc hai của XGBoost",
+      "prompt": "Viết hàm `xgb_find_best_split(feature_values, grad, hess, reg_lambda=1.0, gamma=0.0, min_child_weight=1.0)` bằng NumPy. Hàm cần: (1) kiểm tra `feature_values`, `grad`, `hess` là mảng 1 chiều khác rỗng cùng độ dài, `hess >= 0`, và `reg_lambda`, `gamma`, `min_child_weight >= 0` (ném `ValueError` nếu vi phạm); (2) duyệt qua các ngưỡng trung điểm `0.5 * (u[k] + u[k+1])` của các giá trị phân biệt đã sắp xếp của `feature_values`, chia thành nhánh trái `x <= thresh` và nhánh phải `x > thresh`; (3) bỏ qua mọi ngưỡng khiến `H_L < min_child_weight` hoặc `H_R < min_child_weight`; (4) tính Gain theo công thức bài báo XGBoost `0.5 * (G_L^2/(H_L+lambda) + G_R^2/(H_R+lambda) - G_total^2/(H_total+lambda)) - gamma`; (5) trả về tuple `(best_threshold, best_gain, w_left, w_right)` nếu có ngưỡng đạt `best_gain > 0` (với `w = -G / (H + reg_lambda)`), ngược lại trả về `(None, 0.0, w_parent, w_parent)`.",
+      "starterCode": "import numpy as np\n\ndef xgb_find_best_split(\n    feature_values: np.ndarray,\n    grad: np.ndarray,\n    hess: np.ndarray,\n    reg_lambda: float = 1.0,\n    gamma: float = 0.0,\n    min_child_weight: float = 1.0,\n) -> tuple[float | None, float, float, float]:\n    # Viết code của bạn tại đây\n    pass\n\nx_ex = np.array([10.0, 20.0, 30.0, 40.0])\ng_ex = np.array([2.0, 1.0, -1.0, -2.0])\nh_ex = np.array([1.0, 1.0, 1.0, 1.0])\n\nprint(\"gamma=0.5 ->\", xgb_find_best_split(x_ex, g_ex, h_ex, reg_lambda=1.0, gamma=0.5, min_child_weight=1.0))\nprint(\"gamma=3.5 ->\", xgb_find_best_split(x_ex, g_ex, h_ex, reg_lambda=1.0, gamma=3.5, min_child_weight=1.0))",
+      "sampleInput": "x=[10,20,30,40], g=[2,1,-1,-2], h=[1,1,1,1], reg_lambda=1.0, min_child_weight=1.0, gamma=0.5 vs 3.5",
+      "sampleOutput": "gamma=0.5 -> (25.0, 2.5, -1.0, 1.0)\ngamma=3.5 -> (None, 0.0, 0.0, 0.0)",
+      "hints": [
+        "Kiểm tra `ndim == 1`, cùng độ dài khác 0, `np.any(h < 0)` và tính không âm của `reg_lambda, gamma, min_child_weight`. Tính trước `G_total`, `H_total`, `w_parent = -G_total / (H_total + reg_lambda)` và `score_parent = G_total**2 / (H_total + reg_lambda)`.",
+        "Lấy `unique_vals = np.unique(x)`. Nếu có ít hơn 2 giá trị phân biệt thì trả về `(None, 0.0, w_parent, w_parent)`. Ngược lại duyệt qua các trung điểm `0.5 * (unique_vals[:-1] + unique_vals[1:])`.",
+        "Với mỗi ngưỡng `thresh`, tạo mặt nạ `x <= thresh`, kiểm tra `H_L >= min_child_weight` và `H_R >= min_child_weight`, rồi tính `gain = 0.5 * (G_L**2/(H_L+reg_lambda) + G_R**2/(H_R+reg_lambda) - score_parent) - gamma` và cập nhật nghiệm khi `gain > best_gain + 1e-12`."
+      ],
+      "solution": "import numpy as np\n\ndef xgb_find_best_split(\n    feature_values: np.ndarray,\n    grad: np.ndarray,\n    hess: np.ndarray,\n    reg_lambda: float = 1.0,\n    gamma: float = 0.0,\n    min_child_weight: float = 1.0,\n) -> tuple[float | None, float, float, float]:\n    x = np.asarray(feature_values, dtype=np.float64)\n    g = np.asarray(grad, dtype=np.float64)\n    h = np.asarray(hess, dtype=np.float64)\n\n    if x.ndim != 1 or g.ndim != 1 or h.ndim != 1:\n        raise ValueError(\"feature_values, grad và hess phải là mảng 1 chiều.\")\n    if x.shape[0] == 0 or x.shape[0] != g.shape[0] or x.shape[0] != h.shape[0]:\n        raise ValueError(\"Các mảng đầu vào phải khác rỗng và có cùng độ dài.\")\n    if np.any(h < 0.0):\n        raise ValueError(\"Giá trị Hessian phải không âm.\")\n    if reg_lambda < 0.0 or gamma < 0.0 or min_child_weight < 0.0:\n        raise ValueError(\"reg_lambda, gamma và min_child_weight phải >= 0.\")\n\n    G_total = float(np.sum(g))\n    H_total = float(np.sum(h))\n    denom_parent = H_total + reg_lambda\n    w_parent = -G_total / denom_parent if denom_parent > 0.0 else 0.0\n    if abs(w_parent) < 1e-15:\n        w_parent = 0.0\n    score_parent = (G_total**2) / denom_parent if denom_parent > 0.0 else 0.0\n\n    unique_vals = np.unique(x)\n    if unique_vals.shape[0] < 2:\n        return None, 0.0, w_parent, w_parent\n\n    best_gain = 0.0\n    best_thresh: float | None = None\n    best_w_left = w_parent\n    best_w_right = w_parent\n\n    thresholds = 0.5 * (unique_vals[:-1] + unique_vals[1:])\n    for thresh in thresholds:\n        left_mask = x <= thresh\n        right_mask = ~left_mask\n        H_L = float(np.sum(h[left_mask]))\n        H_R = float(np.sum(h[right_mask]))\n        if H_L < min_child_weight or H_R < min_child_weight:\n            continue\n        G_L = float(np.sum(g[left_mask]))\n        G_R = float(np.sum(g[right_mask]))\n        denom_L = H_L + reg_lambda\n        denom_R = H_R + reg_lambda\n        if denom_L <= 0.0 or denom_R <= 0.0:\n            continue\n        gain = 0.5 * ((G_L**2) / denom_L + (G_R**2) / denom_R - score_parent) - gamma\n        if gain > best_gain + 1e-12:\n            best_gain = float(gain)\n            best_thresh = float(thresh)\n            best_w_left = float(-G_L / denom_L)\n            best_w_right = float(-G_R / denom_R)\n\n    if best_thresh is None:\n        return None, 0.0, float(w_parent), float(w_parent)\n    return best_thresh, best_gain, best_w_left, best_w_right",
+      "rubric": [
+        "Kiểm tra đúng các điều kiện biên đầu vào (mảng 1 chiều cùng độ dài khác rỗng, Hessian >= 0, siêu tham số >= 0) và ném ValueError.",
+        "Lọc đúng điều kiện min_child_weight dựa trên tổng Hessian ở cả hai nhánh con H_L và H_R.",
+        "Tính chính xác Gain bậc hai với reg_lambda, gamma và trả về trọng số lá tối ưu w = -G / (H + reg_lambda) hoặc (None, 0.0, w_parent, w_parent) khi bị cắt tỉa."
+      ]
+    }
+  ]
+}

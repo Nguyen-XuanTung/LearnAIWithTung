@@ -1,0 +1,187 @@
+{
+  "id": "ml-07",
+  "slug": "k-nearest-neighbors",
+  "course": "machine-learning",
+  "order": 7,
+  "title": "K-Nearest Neighbors",
+  "englishTitle": "K-Nearest Neighbors",
+  "difficulty": "beginner",
+  "estimatedMinutes": 25,
+  "prerequisites": [
+    "fnd-04",
+    "ml-02"
+  ],
+  "tags": [
+    "knn",
+    "distance",
+    "classification"
+  ],
+  "sources": [
+    "islp",
+    "sklearn",
+    "mlcb"
+  ],
+  "playground": "knn-boundary",
+  "isSupplementary": false,
+  "markdown": "## Mục tiêu bài học\n\nSau bài học này, bạn sẽ hiểu rõ bản chất phi tham số của thuật toán K-Nearest Neighbors (KNN) và tự cài đặt hoàn chỉnh mô hình bằng NumPy cũng như scikit-learn:\n\n1. Giải thích được vì sao KNN là phương pháp học lười và phân biệt được chi phí tính toán giữa giai đoạn huấn luyện và giai đoạn suy luận.\n2. Tính được khoảng cách Euclidean, Manhattan và hiểu công thức tổng quát Minkowski kèm yêu cầu bắt buộc về chuẩn hóa thang đo đặc trưng.\n3. Thực hiện dự đoán phân loại (bầu chọn đồng đều và có trọng số $1/d$) lẫn hồi quy từ $K$ láng giềng gần nhất và khớp kết quả tính tay với Python.\n4. Phân tích được sự đánh đổi độ chệch và phương sai theo $K$, hiện tượng lời nguyền số chiều và cách chọn $K$ không rò rỉ dữ liệu qua `Pipeline` và Cross-Validation.\n\n## Kiến thức cần biết\n\nBài học này kế thừa kiến thức từ bài Đại số tuyến tính (`fnd-04`) về vector đặc trưng, chuẩn $L_1$, $L_2$ và bài Dataset và tiền xử lý dữ liệu (`ml-02`) về chuẩn hóa `StandardScaler`, chia tập huấn luyện/kiểm tra và tránh rò rỉ dữ liệu. Bạn chỉ cần nắm vững thao tác mảng 2 chiều `(n, d)` và broadcasting trong NumPy.\n\n## Bài toán cần giải quyết\n\nGiả sử bạn xây dựng hệ thống xét duyệt hồ sơ vay tiêu dùng hoặc phân loại khách hàng từ dữ liệu lịch sử gồm $n$ hồ sơ đã biết nhãn. Khác với Logistic Regression cố gắng nén toàn bộ dữ liệu thành một siêu phẳng phân tách tuyến tính, ranh giới giữa các nhóm khách hàng trong thực tế thường uốn lượn phi tuyến thành nhiều cụm cục bộ.\n\nNếu không muốn giả định trước dữ liệu phải tuân theo một phương trình tuyến tính hay một phân phối xác suất cụ thể nào, ta có thể trả lời câu hỏi đơn giản hơn: trong số các hồ sơ quá khứ giống hồ sơ mới nhất, đa số có kết quả ra sao? Thuật toán K-Nearest Neighbors ra đời để hiện thực hóa trực giác \"gần mực thì đen, gần đèn thì rạng\" này bằng ngôn ngữ hình học.\n\n## Ý tưởng cốt lõi\n\nKNN là thuật toán học có giám sát **phi tham số** (non-parametric) và **học lười** (lazy learning). Hai tính chất này quyết định toàn bộ hành vi của mô hình:\n\nThứ nhất, \"phi tham số\" có nghĩa là KNN không giả định ranh giới quyết định là đường thẳng hay đường bậc hai cố định, cũng không học bộ trọng số $w \\in \\mathbb{R}^d$ như hồi quy tuyến tính hay hồi quy logistic. Ranh giới quyết định được hình thành một cách linh hoạt trực tiếp từ mật độ và vị trí của các điểm dữ liệu xung quanh.\n\nThứ hai, \"học lười\" có nghĩa là trong pha `fit(X_train, y_train)`, thuật toán gần như không tính toán tối ưu hóa gì mà chỉ lưu trữ lại ma trận đặc trưng `X_train` và nhãn `y_train` vào bộ nhớ. Toàn bộ công việc nặng nhọc được trì hoãn đến pha `predict(X_query)`: với mỗi điểm mới cần dự đoán, mô hình tính khoảng cách từ điểm đó tới các mẫu huấn luyện, chọn ra $K$ điểm gần nhất, rồi tổng hợp nhãn của chúng để đưa ra quyết định.\n\nChính vì dự đoán dựa hoàn toàn vào khoảng cách hình học, **thang đo giữa các đặc trưng có vai trò sống còn**. Nếu cột thu nhập tính bằng đồng có độ biến thiên hàng chục triệu trong khi cột điểm tín dụng chỉ nằm từ $1$ đến $10$, khoảng cách hình học sẽ bị cột thu nhập chi phối tuyệt đối nếu ta quên chuẩn hóa dữ liệu trước.\n\n## Công thức toán học\n\nKý hiệu tập dữ liệu huấn luyện gồm $n$ mẫu có $d$ đặc trưng là $X_{\\text{train}} \\in \\mathbb{R}^{n \\times d}$, trong đó hàng thứ $i$ là vector đặc trưng $x^{(i)} \\in \\mathbb{R}^d$ đi kèm nhãn mục tiêu $y^{(i)}$. Với phân loại đa lớp gồm $K_{\\text{cls}}$ lớp, $y^{(i)} \\in \\{0, 1, \\dots, K_{\\text{cls}} - 1\\}$; với hồi quy, $y^{(i)} \\in \\mathbb{R}$. Đầu vào cần dự đoán là một điểm truy vấn $x_{\\text{query}} \\in \\mathbb{R}^d$ (hoặc cả batch $X_{\\text{query}} \\in \\mathbb{R}^{m \\times d}$).\n\n### 1. Khoảng cách Minkowski, Euclidean và Manhattan\n\nĐộ gần giữa điểm truy vấn $x_{\\text{query}} \\in \\mathbb{R}^d$ và mẫu huấn luyện $x^{(i)} \\in \\mathbb{R}^d$ thường được đo bằng khoảng cách Minkowski bậc $p \\ge 1$:\n\n$$\nd_p(x_{\\text{query}}, x^{(i)}) = \\left( \\sum_{j=1}^{d} \\lvert x_{\\text{query}, j} - x^{(i)}_j \\rvert^p \\right)^{1/p}\n$$\n\nHai trường hợp phổ biến nhất tương ứng với chuẩn $L_2$ ($p = 2$) và chuẩn $L_1$ ($p = 1$):\n\n$$\nd_2(x_{\\text{query}}, x^{(i)}) = \\sqrt{\\sum_{j=1}^{d} (x_{\\text{query}, j} - x^{(i)}_j)^2}, \\qquad d_1(x_{\\text{query}}, x^{(i)}) = \\sum_{j=1}^{d} \\lvert x_{\\text{query}, j} - x^{(i)}_j \\rvert\n$$\n\nTrong đó:\n- $d \\ge 1$ là số lượng đặc trưng đầu vào của mỗi mẫu.\n- $x_{\\text{query}, j}$ và $x^{(i)}_j$ lần lượt là giá trị đặc trưng thứ $j$ của điểm truy vấn và mẫu huấn luyện thứ $i$.\n- Đầu ra $d_p(x_{\\text{query}}, x^{(i)}) \\ge 0$ là một số thực không âm, bằng $0$ khi và chỉ khi hai vector trùng khít nhau.\n- Giả định quan trọng: các đặc trưng đã được đưa về cùng thang đo tương đương (ví dụ qua `StandardScaler`), nếu không đặc trưng có phương sai lớn sẽ bóp méo phép đo khoảng cách. Khoảng cách Euclidean ($d_2$) đo đường thẳng chim bay và nhạy với sai lệch lớn ở một chiều do bình phương hiệu, còn Manhattan ($d_1$) đo tổng độ lệch dọc theo từng trục tọa độ và thường ít nhạy hơn một chút với giá trị ngoại lai đơn lẻ.\n\n### 2. Quy tắc dự đoán cho phân loại và hồi quy\n\nSau khi tính khoảng cách tới tất cả $n$ mẫu huấn luyện, ta chọn tập chỉ số $\\mathcal{N}_K(x_{\\text{query}}) \\subseteq \\{1, \\dots, n\\}$ gồm đúng $K$ mẫu có khoảng cách nhỏ nhất ($1 \\le K \\le n$).\n\nĐối với **bài toán phân loại** với bầu chọn đồng đều (`weights='uniform'`), xác suất ước lượng điểm truy vấn thuộc lớp $c$ là tỷ lệ số láng giềng mang nhãn $c$ trong $\\mathcal{N}_K(x_{\\text{query}})$:\n\n$$\n\\hat{P}(y = c \\mid x_{\\text{query}}) = \\frac{1}{K} \\sum_{i \\in \\mathcal{N}_K(x_{\\text{query}})} \\mathbb{I}(y^{(i)} = c), \\qquad \\hat{y} = \\arg\\max_{c} \\hat{P}(y = c \\mid x_{\\text{query}})\n$$\n\nTrong đó $\\mathbb{I}(y^{(i)} = c)$ là hàm chỉ thị nhận giá trị $1$ nếu $y^{(i)} = c$ và $0$ nếu ngược lại; đầu ra $\\hat{y}$ là nhãn lớp có nhiều phiếu bầu nhất. Giả định ngầm của công thức này là những điểm nằm gần nhau trong không gian đặc trưng có xác suất cùng nhãn cao.\n\nĐối với **bài toán hồi quy** (`KNeighborsRegressor`), giá trị dự đoán là trung bình cộng của biến mục tiêu trong vùng lân cận:\n\n$$\n\\hat{y} = \\frac{1}{K} \\sum_{i \\in \\mathcal{N}_K(x_{\\text{query}})} y^{(i)}\n$$\n\nỞ đây đầu vào là $K$ giá trị thực $y^{(i)} \\in \\mathbb{R}$ của láng giềng gần nhất và đầu ra $\\hat{y} \\in \\mathbb{R}$ luôn nằm trong đoạn giá trị $[\\min y_{\\text{train}}, \\max y_{\\text{train}}]$, nên KNN hồi quy không thể ngoại suy vượt ra ngoài miền giá trị đã quan sát.\n\n### 3. KNN có trọng số khoảng cách\n\nTrong bầu chọn đồng đều, một láng giềng ở rất sát ($d = 0.5$) và một láng giềng ở rìa vùng lân cận ($d = 2.0$) có quyền biểu quyết ngang nhau. Để ưu tiên các điểm thật sự gần, chế độ `weights='distance'` gán trọng số nghịch đảo khoảng cách cho từng láng giềng $i \\in \\mathcal{N}_K(x_{\\text{query}})$:\n\n$$\nw_i = \\frac{1}{d(x_{\\text{query}}, x^{(i)})} \\quad (\\text{khi } d(x_{\\text{query}}, x^{(i)}) > 0)\n$$\n\nKhi đó xác suất phân loại có trọng số và dự đoán hồi quy có trọng số lần lượt là:\n\n$$\n\\hat{P}_{\\text{weighted}}(y = c \\mid x_{\\text{query}}) = \\frac{\\sum_{i \\in \\mathcal{N}_K} w_i \\, \\mathbb{I}(y^{(i)} = c)}{\\sum_{i \\in \\mathcal{N}_K} w_i}, \\qquad \\hat{y}_{\\text{weighted}} = \\frac{\\sum_{i \\in \\mathcal{N}_K} w_i \\, y^{(i)}}{\\sum_{i \\in \\mathcal{N}_K} w_i}\n$$\n\nTrường hợp biên cần xử lý cẩn thận: nếu điểm truy vấn trùng khít một hoặc nhiều mẫu huấn luyện ($d = 0$), phép chia $1/0$ sẽ bất định. Quy chuẩn của `scikit-learn` là gán trọng số bằng $1$ cho các điểm trùng khít có $d = 0$ và trọng số $0$ cho toàn bộ các láng giềng còn lại có $d > 0$.\n\n### 4. Độ phức tạp tính toán và lời nguyền số chiều\n\nGọi $n$ là số mẫu huấn luyện và $d$ là số chiều đặc trưng:\n- **Huấn luyện (`fit`)**: Khi dùng tìm kiếm trực tiếp (`brute`), thời gian chỉ là $O(1)$ để tham chiếu dữ liệu, nhưng bộ nhớ lưu trữ cần $O(n \\cdot d)$.\n- **Suy luận (`predict`)**: Tính khoảng cách từ một điểm truy vấn tới $n$ mẫu cần $O(n \\cdot d)$ phép toán, cộng thêm chọn top $K$ mất $O(n \\log K)$ hoặc $O(n)$ với thuật toán chọn phần tử, nên chi phí mỗi truy vấn là $O(n \\cdot d)$.\n\nCác cấu trúc dữ liệu không gian như KD-Tree hoặc Ball-Tree có thể rút ngắn thời gian tìm kiếm xuống $O(d \\log n)$ khi số chiều $d$ nhỏ (thường $d \\le 20$). Tuy nhiên, khi $d$ lớn, hiện tượng **lời nguyền số chiều** (curse of dimensionality) xảy ra: thể tích không gian tăng theo cấp số mũ của $d$, các điểm dữ liệu trở nên thưa thớt và khoảng cách từ điểm truy vấn tới điểm gần nhất gần như xấp xỉ khoảng cách tới điểm xa nhất, khiến khái niệm \"láng giềng gần nhất\" mất ý nghĩa và cấu trúc cây phân chia không nhanh hơn tìm kiếm vét cạn.\n\n## Ví dụ tính bằng tay\n\nXét tập huấn luyện gồm $n = 6$ mẫu trong không gian $\\mathbb{R}^2$ ($d = 2$) đã cùng thang đo và một điểm truy vấn $x_{\\text{query}} = [3.0, 3.0]^\\top$:\n\n| Mẫu | Tọa độ $x^{(i)}$ | Nhãn phân loại $y^{(i)}$ | Giá trị hồi quy $y_{\\text{reg}}^{(i)}$ | $d_2(x_{\\text{query}}, x^{(i)})$ | $d_1(x_{\\text{query}}, x^{(i)})$ |\n| --- | --- | --- | --- | --- | --- |\n| $x^{(1)}$ | $[3.0, 3.5]^\\top$ | $0$ | $12.0$ | $\\sqrt{0^2 + 0.5^2} = 0.5000$ | $\\lvert 0 \\rvert + \\lvert 0.5 \\rvert = 0.5$ |\n| $x^{(2)}$ | $[4.0, 4.0]^\\top$ | $1$ | $21.0$ | $\\sqrt{1^2 + 1^2} = \\sqrt{2} \\approx 1.4142$ | $\\lvert 1 \\rvert + \\lvert 1 \\rvert = 2.0$ |\n| $x^{(3)}$ | $[1.0, 3.0]^\\top$ | $1$ | $27.0$ | $\\sqrt{(-2)^2 + 0^2} = 2.0000$ | $\\lvert -2 \\rvert + \\lvert 0 \\rvert = 2.0$ |\n| $x^{(4)}$ | $[3.0, 0.0]^\\top$ | $0$ | $40.0$ | $\\sqrt{0^2 + (-3)^2} = 3.0000$ | $\\lvert 0 \\rvert + \\lvert -3 \\rvert = 3.0$ |\n| $x^{(5)}$ | $[7.0, 3.0]^\\top$ | $0$ | $50.0$ | $\\sqrt{4^2 + 0^2} = 4.0000$ | $\\lvert 4 \\rvert + \\lvert 0 \\rvert = 4.0$ |\n| $x^{(6)}$ | $[6.0, 7.0]^\\top$ | $1$ | $80.0$ | $\\sqrt{3^2 + 4^2} = 5.0000$ | $\\lvert 3 \\rvert + \\lvert 4 \\rvert = 7.0$ |\n\nSắp xếp theo khoảng cách Euclidean $d_2$ tăng dần, ta kiểm tra dự đoán cho từng cấu hình:\n\n1. **Với $K = 1$, bầu chọn đồng đều**: Láng giềng duy nhất là $x^{(1)}$ ($d_2 = 0.5$, nhãn $0$). Suy ra $\\hat{y} = 0$ với $\\hat{P}(y = 0 \\mid x_{\\text{query}}) = 1.0$.\n2. **Với $K = 3$, bầu chọn đồng đều**: Ba láng giềng gần nhất là $\\{x^{(1)}, x^{(2)}, x^{(3)}\\}$ với nhãn tương ứng $\\{0, 1, 1\\}$. Lớp $0$ được $1/3 \\approx 0.3333$ phiếu, lớp $1$ được $2/3 \\approx 0.6667$ phiếu, nên $\\hat{y} = 1$.\n3. **Với $K = 3$, trọng số $w_i = 1 / d_2$**: Ta tính trọng số của từng láng giềng:\n   - $w_1 = \\frac{1}{0.5} = 2.0000$ (lớp $0$)\n   - $w_2 = \\frac{1}{\\sqrt{2}} \\approx 0.7071$ (lớp $1$)\n   - $w_3 = \\frac{1}{2.0} = 0.5000$ (lớp $1$)\n   Tổng trọng số là $2.0000 + 0.7071 + 0.5000 = 3.2071$. Khi đó $\\hat{P}(y = 0 \\mid x_{\\text{query}}) = \\frac{2.0000}{3.2071} \\approx 0.6236$ và $\\hat{P}(y = 1 \\mid x_{\\text{query}}) = \\frac{1.2071}{3.2071} \\approx 0.3764$. Kết quả đảo ngược thành $\\hat{y} = 0$ vì $x^{(1)}$ nằm sát điểm truy vấn hơn hẳn $x^{(2)}$ và $x^{(3)}$.\n4. **Với $K = 5$, bầu chọn đồng đều**: Năm láng giềng gần nhất là $\\{x^{(1)}, x^{(2)}, x^{(3)}, x^{(4)}, x^{(5)}\\}$ có nhãn $\\{0, 1, 1, 0, 0\\}$. Lớp $0$ có $3$ phiếu ($0.6$), lớp $1$ có $2$ phiếu ($0.4$), nên $\\hat{y} = 0$.\n5. **Với bài toán hồi quy ($K = 3$, đồng đều)**: Trung bình cộng giá trị mục tiêu của $\\{x^{(1)}, x^{(2)}, x^{(3)}\\}$ là $\\hat{y}_{\\text{reg}} = \\frac{12.0 + 21.0 + 27.0}{3} = \\frac{60.0}{3} = 20.0$.\n\n## Các bước hoạt động\n\nKhi áp dụng KNN trên bài toán thực tế, quy trình chuẩn gồm năm bước tuần tự:\n\n1. **Chia dữ liệu trước khi tiền xử lý**: Tách tập dữ liệu thành tập huấn luyện và tập kiểm tra (dùng `stratify=y` cho bài toán phân loại) để thông tin kiểm tra không lọt vào bước chuẩn hóa.\n2. **Đóng gói chuẩn hóa vào `Pipeline`**: Đặt `StandardScaler()` hoặc `MinMaxScaler()` ngay trước `KNeighborsClassifier` trong `Pipeline` để tính trung bình và độ lệch chuẩn duy nhất trên tập huấn luyện (hoặc từng fold huấn luyện của Cross-Validation).\n3. **Chọn hàm khoảng cách và cơ chế trọng số**: Bắt đầu với `metric='euclidean'`, thử `metric='manhattan'` nếu dữ liệu có nhiều chiều hoặc nhiễu ngoại lai, và cân nhắc `weights='distance'` khi mật độ mẫu không đồng đều.\n4. **Tìm siêu tham số $K$ tối ưu qua Cross-Validation**: Đánh giá một dãy giá trị $K$ (thường chọn số lẻ cho phân loại nhị phân để hạn chế hòa phiếu) bằng `StratifiedKFold` trên tập huấn luyện nhằm cân bằng giữa quá khớp ($K$ quá nhỏ) và chưa khớp ($K$ quá lớn).\n5. **Đánh giá cuối cùng trên tập kiểm tra**: Huấn luyện lại mô hình với $K$ tốt nhất trên toàn bộ tập huấn luyện và đo độ chính xác hoặc các chỉ số phù hợp trên tập kiểm tra chỉ một lần duy nhất.\n\n## Đọc hiểu code mẫu\n\nFile `examples/machine-learning/ml-07.py` gồm ba phần chính để bạn đối chiếu giữa cài đặt NumPy từ đầu và thư viện `scikit-learn`:\n\n- **Hàm `compute_pairwise_distances`**: Thay vì viết hai vòng lặp lồng nhau qua từng điểm truy vấn và từng mẫu huấn luyện, hàm dùng broadcasting `q[:, np.newaxis, :] - tr[np.newaxis, :, :]` để tạo tensor hiệu kích thước `(m, n, d)` rồi rút gọn theo `axis=2`. Cách viết này ngắn gọn và tận dụng tính toán vector hóa của NumPy; chỉ cần lưu ý với $m \\times n \\times d$ rất lớn, cần chia batch nhỏ để tránh tràn RAM.\n- **Lớp `KNNClassifierScratch`**: Trong `predict_proba`, hàm sắp xếp chỉ số khoảng cách bằng `np.argsort(..., kind=\"mergesort\")` để bảo đảm tính ổn định khi hai điểm có khoảng cách bằng nhau. Ở nhánh `weights == \"distance\"`, dòng kiểm tra `zero_mask = neighbor_dists == 0.0` xử lý an toàn trường hợp điểm truy vấn trùng khít mẫu huấn luyện thay vì để `1.0 / 0.0` sinh ra `inf` hoặc `NaN`. Kết quả của `KNNClassifierScratch` được kiểm chứng khớp hoàn toàn với `KNeighborsClassifier` của `scikit-learn` trên cả 4 cấu hình ở ví dụ tính tay.\n- **Hàm `compare_scaling_and_select_k`**: Mô phỏng tình huống thực tế với đặc trưng thu nhập ($5$ đến $45$ triệu VND) và điểm tín dụng ($1$ đến $10$). Khi không chuẩn hóa, `KNeighborsClassifier(n_neighbors=5)` chỉ đạt độ chính xác `0.5139` trên tập kiểm tra, gần như đoán ngẫu nhiên. Khi đưa `StandardScaler()` vào `Pipeline`, độ chính xác tăng vọt lên `0.9028`. Phần cuối dùng 5-fold `StratifiedKFold` khảo sát $K \\in \\{1, 3, 5, 7, 9, 15\\}$, chọn được $K = 3$ có điểm Cross-Validation cao nhất (`0.9228`) và đạt `0.875` trên tập kiểm tra.\n\n## Khi nào nên sử dụng?\n\nKNN là lựa chọn hợp lý khi tập dữ liệu có kích thước vừa phải (vài trăm đến vài chục nghìn mẫu), số chiều đặc trưng thấp ($d$ nhỏ, hoặc đã qua bước giảm chiều), và ranh giới phân tách mang tính cục bộ, phi tuyến phức tạp. Thuật toán cũng rất hữu ích làm mô hình cơ sở (baseline) nhanh hoặc trong các hệ thống gợi ý và tìm kiếm tương đồng dựa trên embedding đã được chuẩn hóa tốt.\n\nNgược lại, bạn **không nên** chọn KNN khi hệ thống đòi hỏi độ trễ suy luận cực thấp trên dữ liệu hàng triệu mẫu (vì mỗi truy vấn vét cạn phải quét toàn bộ tập huấn luyện và lưu toàn bộ dữ liệu trong RAM), hoặc khi đầu vào là dữ liệu thưa rất nhiều chiều như túi từ văn bản hàng chục nghìn từ hay ảnh thô chưa qua trích xuất đặc trưng. Trong các trường hợp đó, cây quyết định tổng hợp (Random Forest, Gradient Boosting), SVM tuyến tính hoặc mô hình tìm kiếm láng giềng gần đúng (ANN) sẽ phù hợp hơn.\n\n## Lỗi thường gặp\n\n- **Quên chuẩn hóa thang đo đặc trưng**: Đây là lỗi phổ biến nhất với KNN. Đặc trưng có giá trị lớn (như lương tính bằng VND hay diện tích $m^2$) sẽ áp đảo hoàn toàn đặc trưng nhỏ (như số phòng ngủ hay tỷ lệ nợ).\n- **Rò rỉ dữ liệu khi chuẩn hóa**: Gọi `StandardScaler().fit_transform(X)` trên toàn bộ bộ dữ liệu trước khi chia `train_test_split` hoặc trước khi chạy `cross_val_score` làm thống kê của tập kiểm tra rò rỉ vào mô hình. Luôn đặt `StandardScaler` vào trong `Pipeline`.\n- **Chọn $K = 1$ trên dữ liệu có nhiễu**: Với $K = 1$, chỉ một điểm gán nhãn nhầm sẽ tạo thành một \"hòn đảo\" phân loại sai xung quanh nó, khiến phương sai mô hình rất cao và độ chính xác trên tập kiểm tra sụt giảm.\n- **Không xử lý trường hợp hòa phiếu hoặc đặc trưng phân loại**: Chọn $K$ chẵn trong phân loại nhị phân dễ dẫn tới tình huống số phiếu bằng nhau (ví dụ 2 phiếu lớp 0 và 2 phiếu lớp 1). Ngoài ra, không bao giờ đưa cột mã vùng hay nghề nghiệp mã hóa số nguyên ($1, 2, 3$) trực tiếp vào khoảng cách Euclidean mà chưa qua One-Hot Encoding, vì khoảng cách số học giữa mã $1$ và $3$ không mang ý nghĩa thực tế.\n\n## Bài tập\n\nHoàn thành bốn câu hỏi trắc nghiệm và bài tập lập trình `knn_predict_batch` trong phần thực hành để rèn luyện kỹ năng cài đặt KNN vector hóa, xử lý chuẩn hóa không rò rỉ dữ liệu và xử lý trường hợp khoảng cách bằng $0$.\n\n## Tóm tắt\n\n- KNN là thuật toán phi tham số và học lười: không tối ưu trọng số khi `fit`, mà lưu dữ liệu `(n, d)` để tìm $K$ láng giềng gần nhất lúc `predict`.\n- Phép đo khoảng cách phổ biến gồm Euclidean ($L_2$) và Manhattan ($L_1$); bắt buộc chuẩn hóa thang đo các đặc trưng qua `Pipeline` trước khi đo khoảng cách.\n- $K$ nhỏ làm ranh giới phức tạp, phương sai cao và dễ quá khớp; $K$ lớn làm mượt ranh giới, giảm phương sai nhưng tăng độ chệch. Chọn $K$ bằng Cross-Validation trên tập huấn luyện.\n- Trọng số nghịch đảo khoảng cách $1/d$ giúp láng giềng thật sự gần có tiếng nói lớn hơn và cần xử lý riêng trường hợp $d = 0$.\n- KNN chậm dần khi $n$ lớn và giảm hiệu quả khi $d$ rất cao do lời nguyền số chiều.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 2 (Statistical Learning, mục K-Nearest Neighbors) và Chương 4 (Classification).\n- scikit-learn developers (nguồn `sklearn`), *Nearest Neighbors User Guide & API Reference* (`KNeighborsClassifier`, `KNeighborsRegressor`, `StandardScaler`, `Pipeline`).\n- Vũ Hữu Tiệp (nguồn `mlcb`), *Machine Learning cơ bản*, Bài 6: K-nearest neighbors.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Mục tiêu bài học",
+      "id": "muc-tieu-bai-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Kiến thức cần biết",
+      "id": "kien-thuc-can-biet"
+    },
+    {
+      "level": 2,
+      "text": "Bài toán cần giải quyết",
+      "id": "bai-toan-can-giai-quyet"
+    },
+    {
+      "level": 2,
+      "text": "Ý tưởng cốt lõi",
+      "id": "y-tuong-cot-loi"
+    },
+    {
+      "level": 2,
+      "text": "Công thức toán học",
+      "id": "cong-thuc-toan-hoc"
+    },
+    {
+      "level": 3,
+      "text": "1. Khoảng cách Minkowski, Euclidean và Manhattan",
+      "id": "1-khoang-cach-minkowski-euclidean-va-manhattan"
+    },
+    {
+      "level": 3,
+      "text": "2. Quy tắc dự đoán cho phân loại và hồi quy",
+      "id": "2-quy-tac-du-doan-cho-phan-loai-va-hoi-quy"
+    },
+    {
+      "level": 3,
+      "text": "3. KNN có trọng số khoảng cách",
+      "id": "3-knn-co-trong-so-khoang-cach"
+    },
+    {
+      "level": 3,
+      "text": "4. Độ phức tạp tính toán và lời nguyền số chiều",
+      "id": "4-do-phuc-tap-tinh-toan-va-loi-nguyen-so-chieu"
+    },
+    {
+      "level": 2,
+      "text": "Ví dụ tính bằng tay",
+      "id": "vi-du-tinh-bang-tay"
+    },
+    {
+      "level": 2,
+      "text": "Các bước hoạt động",
+      "id": "cac-buoc-hoat-dong"
+    },
+    {
+      "level": 2,
+      "text": "Đọc hiểu code mẫu",
+      "id": "doc-hieu-code-mau"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào nên sử dụng?",
+      "id": "khi-nao-nen-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lỗi thường gặp",
+      "id": "loi-thuong-gap"
+    },
+    {
+      "level": 2,
+      "text": "Bài tập",
+      "id": "bai-tap"
+    },
+    {
+      "level": 2,
+      "text": "Tóm tắt",
+      "id": "tom-tat"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu tham khảo",
+      "id": "tai-lieu-tham-khao"
+    }
+  ],
+  "diagramUrl": "diagrams/ml-07.svg",
+  "quizzes": [
+    {
+      "id": "ml-07-q1",
+      "type": "single_choice",
+      "question": "Vì sao thuật toán K-Nearest Neighbors (KNN) được gọi là phương pháp học lười (lazy learning) và điều đó ảnh hưởng thế nào đến thời gian suy luận?",
+      "options": [
+        "KNN chỉ lưu tập dữ liệu huấn luyện trong `fit()` nên huấn luyện gần như tức thì, nhưng phải tính khoảng cách tới toàn bộ $n$ mẫu huấn luyện mỗi khi suy luận",
+        "KNN nén toàn bộ tập huấn luyện thành một vector trọng số $w \\in \\mathbb{R}^d$ nên suy luận mất thời gian $O(d)$",
+        "KNN tự động loại bỏ các đặc trưng nhiễu trong `fit()` mà không cần tính khoảng cách khi dự đoán",
+        "KNN luôn chạy thuật toán Gradient Descent nhiều epoch trước khi bầu chọn láng giềng"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Khác với mô hình tham số như Logistic Regression, KNN không học trọng số cố định trong giai đoạn `fit()` mà chỉ lưu lại ma trận huấn luyện `(n, d)`. Mọi chi phí tính toán khoảng cách và tìm top $K$ láng giềng dồn sang bước dự đoán (`predict`), khiến độ phức tạp tìm kiếm trực tiếp là $O(n \\cdot d)$ cho mỗi điểm truy vấn."
+    },
+    {
+      "id": "ml-07-q2",
+      "type": "code_output",
+      "question": "Đoạn code NumPy sau thực hiện phân loại KNN với $K = 3$ và bầu chọn đồng đều (`uniform`). Kết quả in ra là gì?\n```python\nimport numpy as np\n\nX_train = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 2.0], [5.0, 5.0]])\ny_train = np.array([0, 1, 1, 0])\nx_q = np.array([0.0, 1.0])\n\ndists = np.linalg.norm(X_train - x_q, axis=1)\nnn_idx = np.argsort(dists)[:3]\nlabels = y_train[nn_idx]\nprint(dists.round(2).tolist(), int(np.bincount(labels).argmax()))\n```",
+      "options": [
+        "[1.0, 1.41, 1.0, 6.4] 1",
+        "[1.0, 1.41, 1.0, 6.4] 0",
+        "[1.0, 1.0, 2.0, 5.0] 1",
+        "[1.0, 2.0, 1.0, 6.4] 0"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Khoảng cách Euclidean từ `x_q = [0, 1]` tới bốn điểm lần lượt là `1.0`, `sqrt(1^2 + 1^2) = 1.41`, `1.0`, và `sqrt(5^2 + 4^2) = 6.40`. Ba láng giềng gần nhất có chỉ số `0, 2, 1` với nhãn `[0, 1, 1]`, nên lớp `1` thắng với 2 phiếu trên 3."
+    },
+    {
+      "id": "ml-07-q3",
+      "type": "true_false",
+      "question": "Nếu một đặc trưng có đơn vị đo từ $0$ đến $100{,}000$ và đặc trưng còn lại nằm trong $[0, 1]$, việc bỏ qua bước chuẩn hóa thang đo (`StandardScaler`) sẽ khiến khoảng cách Euclidean trong KNN bị chi phối gần như hoàn toàn bởi đặc trưng thứ nhất.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Khoảng cách Euclidean cộng tổng bình phương hiệu theo từng trục tọa độ. Một sai lệch nhỏ ở đặc trưng có biên độ $100{,}000$ tạo ra đóng góp bình phương lớn hơn hàng tỷ lần so với sai lệch ở đặc trưng có biên độ $1$, làm mất tác dụng của đặc trưng nhỏ."
+    },
+    {
+      "id": "ml-07-q4",
+      "type": "single_choice",
+      "question": "Khi giảm siêu tham số $K$ xuống $K = 1$ so với chọn $K$ lớn hơn (chẳng hạn $K = 15$) trong KNN, mô hình thay đổi như thế nào theo góc nhìn đánh đổi độ chệch và phương sai?",
+      "options": [
+        "Độ chệch giảm và phương sai tăng, ranh giới quyết định trở nên gồ ghề và dễ quá khớp với nhiễu",
+        "Độ chệch tăng và phương sai giảm, ranh giới quyết định trở nên phẳng hơn",
+        "Cả độ chệch lẫn phương sai đều giảm về 0 trên tập kiểm tra",
+        "Ranh giới quyết định luôn trở thành một siêu phẳng tuyến tính"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Với $K = 1$, mỗi điểm truy vấn sao chép hoàn toàn nhãn của duy nhất 1 điểm huấn luyện gần nhất nên tạo ra vùng Voronoi rất nhạy với nhiễu (độ chệch thấp, phương sai cao, dễ quá khớp). Khi $K$ tăng lên, việc bầu chọn trên nhiều láng giềng làm mượt ranh giới quyết định, giảm phương sai nhưng tăng độ chệch."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-07-ex1",
+      "title": "Cài đặt hàm dự đoán KNN theo batch với chuẩn hóa tùy chọn",
+      "prompt": "Viết hàm `knn_predict_batch(X_train, y_train, X_query, k=3, metric='euclidean', weights='uniform', standardize=False)` bằng NumPy. Hàm cần: (1) kiểm tra `X_train` shape `(n, d)`, `X_query` shape `(m, d)` khác rỗng, `y_train` shape `(n,)`, `1 <= k <= n`, `metric` thuộc `('euclidean', 'manhattan')`, `weights` thuộc `('uniform', 'distance')`, ném `ValueError` nếu vi phạm; (2) nếu `standardize=True`, chỉ tính `mean` và `std` trên `X_train` (thay `std == 0` bằng `1.0`) rồi chuẩn hóa cả `X_train` và `X_query` để tránh rò rỉ dữ liệu; (3) tính khoảng cách từng cặp, lấy `k` láng giềng gần nhất (dùng `np.argsort(..., kind='mergesort')`) và bầu chọn theo `uniform` hoặc trọng số `1 / d` (nếu có láng giềng `d == 0`, chỉ gán trọng số cho các điểm `d == 0`); (4) trả về mảng nhãn dự đoán shape `(m,)`.",
+      "starterCode": "import numpy as np\n\ndef knn_predict_batch(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_query: np.ndarray,\n    k: int = 3,\n    metric: str = \"euclidean\",\n    weights: str = \"uniform\",\n    standardize: bool = False,\n) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\nX_tr = np.array([\n    [3.0, 3.5],\n    [4.0, 4.0],\n    [1.0, 3.0],\n    [3.0, 0.0],\n    [7.0, 3.0],\n    [6.0, 7.0],\n])\ny_tr = np.array([0, 1, 1, 0, 0, 1])\nX_q = np.array([[3.0, 3.0], [6.0, 6.0]])\n\nprint(\"Uniform:\", knn_predict_batch(X_tr, y_tr, X_q, k=3, weights=\"uniform\").tolist())\nprint(\"Distance:\", knn_predict_batch(X_tr, y_tr, X_q, k=3, weights=\"distance\").tolist())",
+      "sampleInput": "X_tr shape (6, 2), y_tr=[0, 1, 1, 0, 0, 1], X_q=[[3.0, 3.0], [6.0, 6.0]], k=3",
+      "sampleOutput": "Uniform: [1, 1]\nDistance: [0, 1]",
+      "hints": [
+        "Kiểm tra số chiều `ndim`, số mẫu khác 0, khớp số cột giữa `X_train` và `X_query`, miền giá trị `k`, `metric`, `weights`. Khi `standardize=True`, luôn tính `mean` và `std` duy nhất từ `X_train`.",
+        "Dùng broadcasting `diff = q[:, np.newaxis, :] - tr[np.newaxis, :, :]` để tính khoảng cách Euclidean `np.sqrt(np.sum(diff**2, axis=2))` hoặc Manhattan `np.sum(np.abs(diff), axis=2)` cho toàn bộ batch.",
+        "Với mỗi điểm truy vấn, lấy `idx = np.argsort(dists, axis=1, kind='mergesort')[i, :k]`. Nếu `weights == 'distance'`, kiểm tra `zero_mask = (neighbor_dists == 0.0)` trước khi chia `1.0 / neighbor_dists`."
+      ],
+      "solution": "import numpy as np\n\ndef knn_predict_batch(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_query: np.ndarray,\n    k: int = 3,\n    metric: str = \"euclidean\",\n    weights: str = \"uniform\",\n    standardize: bool = False,\n) -> np.ndarray:\n    tr = np.asarray(X_train, dtype=np.float64)\n    y_arr = np.asarray(y_train)\n    q = np.asarray(X_query, dtype=np.float64)\n\n    if tr.ndim != 2 or q.ndim != 2 or y_arr.ndim != 1:\n        raise ValueError(\"X_train và X_query phải là mảng 2 chiều, y_train phải là mảng 1 chiều.\")\n    if tr.shape[0] == 0 or q.shape[0] == 0:\n        raise ValueError(\"X_train và X_query không được rỗng.\")\n    if tr.shape[0] != y_arr.shape[0]:\n        raise ValueError(\"Số hàng của X_train phải bằng độ dài của y_train.\")\n    if tr.shape[1] != q.shape[1]:\n        raise ValueError(\"Số đặc trưng của X_train và X_query phải khớp nhau.\")\n    if k < 1 or k > tr.shape[0]:\n        raise ValueError(\"k phải nằm trong khoảng [1, n_train].\")\n    if metric not in (\"euclidean\", \"manhattan\"):\n        raise ValueError(\"metric chỉ hỗ trợ 'euclidean' hoặc 'manhattan'.\")\n    if weights not in (\"uniform\", \"distance\"):\n        raise ValueError(\"weights chỉ hỗ trợ 'uniform' hoặc 'distance'.\")\n\n    if standardize:\n        mean = np.mean(tr, axis=0)\n        std = np.std(tr, axis=0)\n        std = np.where(std == 0.0, 1.0, std)\n        tr = (tr - mean) / std\n        q = (q - mean) / std\n\n    diff = q[:, np.newaxis, :] - tr[np.newaxis, :, :]\n    if metric == \"euclidean\":\n        dists = np.sqrt(np.sum(diff**2, axis=2))\n    else:\n        dists = np.sum(np.abs(diff), axis=2)\n\n    nn_indices = np.argsort(dists, axis=1, kind=\"mergesort\")[:, :k]\n    classes = np.unique(y_arr)\n    preds = np.empty(q.shape[0], dtype=y_arr.dtype)\n\n    for i in range(q.shape[0]):\n        idx = nn_indices[i]\n        neighbor_labels = y_arr[idx]\n        neighbor_dists = dists[i, idx]\n        if weights == \"uniform\":\n            w = np.ones(k, dtype=np.float64)\n        else:\n            zero_mask = neighbor_dists == 0.0\n            w = zero_mask.astype(np.float64) if np.any(zero_mask) else 1.0 / neighbor_dists\n        scores = np.array([np.sum(w[neighbor_labels == cls]) for cls in classes], dtype=np.float64)\n        preds[i] = classes[int(np.argmax(scores))]\n\n    return preds",
+      "rubric": [
+        "Kiểm tra đầy đủ điều kiện biên đầu vào (shape, độ dài khớp, k hợp lệ, metric/weights hợp lệ) và ném ValueError.",
+        "Áp dụng chuẩn hóa Z-score đúng quy tắc không rò rỉ dữ liệu (chỉ fit mean/std trên X_train).",
+        "Tính khoảng cách bằng NumPy, xử lý an toàn trường hợp khoảng cách bằng 0 khi weights='distance' và trả về kết quả khớp mẫu."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

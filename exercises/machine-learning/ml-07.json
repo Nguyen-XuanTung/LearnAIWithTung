@@ -1,0 +1,72 @@
+{
+  "lessonId": "ml-07",
+  "quizzes": [
+    {
+      "id": "ml-07-q1",
+      "type": "single_choice",
+      "question": "Vì sao thuật toán K-Nearest Neighbors (KNN) được gọi là phương pháp học lười (lazy learning) và điều đó ảnh hưởng thế nào đến thời gian suy luận?",
+      "options": [
+        "KNN chỉ lưu tập dữ liệu huấn luyện trong `fit()` nên huấn luyện gần như tức thì, nhưng phải tính khoảng cách tới toàn bộ $n$ mẫu huấn luyện mỗi khi suy luận",
+        "KNN nén toàn bộ tập huấn luyện thành một vector trọng số $w \\in \\mathbb{R}^d$ nên suy luận mất thời gian $O(d)$",
+        "KNN tự động loại bỏ các đặc trưng nhiễu trong `fit()` mà không cần tính khoảng cách khi dự đoán",
+        "KNN luôn chạy thuật toán Gradient Descent nhiều epoch trước khi bầu chọn láng giềng"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Khác với mô hình tham số như Logistic Regression, KNN không học trọng số cố định trong giai đoạn `fit()` mà chỉ lưu lại ma trận huấn luyện `(n, d)`. Mọi chi phí tính toán khoảng cách và tìm top $K$ láng giềng dồn sang bước dự đoán (`predict`), khiến độ phức tạp tìm kiếm trực tiếp là $O(n \\cdot d)$ cho mỗi điểm truy vấn."
+    },
+    {
+      "id": "ml-07-q2",
+      "type": "code_output",
+      "question": "Đoạn code NumPy sau thực hiện phân loại KNN với $K = 3$ và bầu chọn đồng đều (`uniform`). Kết quả in ra là gì?\n```python\nimport numpy as np\n\nX_train = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 2.0], [5.0, 5.0]])\ny_train = np.array([0, 1, 1, 0])\nx_q = np.array([0.0, 1.0])\n\ndists = np.linalg.norm(X_train - x_q, axis=1)\nnn_idx = np.argsort(dists)[:3]\nlabels = y_train[nn_idx]\nprint(dists.round(2).tolist(), int(np.bincount(labels).argmax()))\n```",
+      "options": [
+        "[1.0, 1.41, 1.0, 6.4] 1",
+        "[1.0, 1.41, 1.0, 6.4] 0",
+        "[1.0, 1.0, 2.0, 5.0] 1",
+        "[1.0, 2.0, 1.0, 6.4] 0"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Khoảng cách Euclidean từ `x_q = [0, 1]` tới bốn điểm lần lượt là `1.0`, `sqrt(1^2 + 1^2) = 1.41`, `1.0`, và `sqrt(5^2 + 4^2) = 6.40`. Ba láng giềng gần nhất có chỉ số `0, 2, 1` với nhãn `[0, 1, 1]`, nên lớp `1` thắng với 2 phiếu trên 3."
+    },
+    {
+      "id": "ml-07-q3",
+      "type": "true_false",
+      "question": "Nếu một đặc trưng có đơn vị đo từ $0$ đến $100{,}000$ và đặc trưng còn lại nằm trong $[0, 1]$, việc bỏ qua bước chuẩn hóa thang đo (`StandardScaler`) sẽ khiến khoảng cách Euclidean trong KNN bị chi phối gần như hoàn toàn bởi đặc trưng thứ nhất.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Khoảng cách Euclidean cộng tổng bình phương hiệu theo từng trục tọa độ. Một sai lệch nhỏ ở đặc trưng có biên độ $100{,}000$ tạo ra đóng góp bình phương lớn hơn hàng tỷ lần so với sai lệch ở đặc trưng có biên độ $1$, làm mất tác dụng của đặc trưng nhỏ."
+    },
+    {
+      "id": "ml-07-q4",
+      "type": "single_choice",
+      "question": "Khi giảm siêu tham số $K$ xuống $K = 1$ so với chọn $K$ lớn hơn (chẳng hạn $K = 15$) trong KNN, mô hình thay đổi như thế nào theo góc nhìn đánh đổi độ chệch và phương sai?",
+      "options": [
+        "Độ chệch giảm và phương sai tăng, ranh giới quyết định trở nên gồ ghề và dễ quá khớp với nhiễu",
+        "Độ chệch tăng và phương sai giảm, ranh giới quyết định trở nên phẳng hơn",
+        "Cả độ chệch lẫn phương sai đều giảm về 0 trên tập kiểm tra",
+        "Ranh giới quyết định luôn trở thành một siêu phẳng tuyến tính"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Với $K = 1$, mỗi điểm truy vấn sao chép hoàn toàn nhãn của duy nhất 1 điểm huấn luyện gần nhất nên tạo ra vùng Voronoi rất nhạy với nhiễu (độ chệch thấp, phương sai cao, dễ quá khớp). Khi $K$ tăng lên, việc bầu chọn trên nhiều láng giềng làm mượt ranh giới quyết định, giảm phương sai nhưng tăng độ chệch."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-07-ex1",
+      "title": "Cài đặt hàm dự đoán KNN theo batch với chuẩn hóa tùy chọn",
+      "prompt": "Viết hàm `knn_predict_batch(X_train, y_train, X_query, k=3, metric='euclidean', weights='uniform', standardize=False)` bằng NumPy. Hàm cần: (1) kiểm tra `X_train` shape `(n, d)`, `X_query` shape `(m, d)` khác rỗng, `y_train` shape `(n,)`, `1 <= k <= n`, `metric` thuộc `('euclidean', 'manhattan')`, `weights` thuộc `('uniform', 'distance')`, ném `ValueError` nếu vi phạm; (2) nếu `standardize=True`, chỉ tính `mean` và `std` trên `X_train` (thay `std == 0` bằng `1.0`) rồi chuẩn hóa cả `X_train` và `X_query` để tránh rò rỉ dữ liệu; (3) tính khoảng cách từng cặp, lấy `k` láng giềng gần nhất (dùng `np.argsort(..., kind='mergesort')`) và bầu chọn theo `uniform` hoặc trọng số `1 / d` (nếu có láng giềng `d == 0`, chỉ gán trọng số cho các điểm `d == 0`); (4) trả về mảng nhãn dự đoán shape `(m,)`.",
+      "starterCode": "import numpy as np\n\ndef knn_predict_batch(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_query: np.ndarray,\n    k: int = 3,\n    metric: str = \"euclidean\",\n    weights: str = \"uniform\",\n    standardize: bool = False,\n) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\nX_tr = np.array([\n    [3.0, 3.5],\n    [4.0, 4.0],\n    [1.0, 3.0],\n    [3.0, 0.0],\n    [7.0, 3.0],\n    [6.0, 7.0],\n])\ny_tr = np.array([0, 1, 1, 0, 0, 1])\nX_q = np.array([[3.0, 3.0], [6.0, 6.0]])\n\nprint(\"Uniform:\", knn_predict_batch(X_tr, y_tr, X_q, k=3, weights=\"uniform\").tolist())\nprint(\"Distance:\", knn_predict_batch(X_tr, y_tr, X_q, k=3, weights=\"distance\").tolist())",
+      "sampleInput": "X_tr shape (6, 2), y_tr=[0, 1, 1, 0, 0, 1], X_q=[[3.0, 3.0], [6.0, 6.0]], k=3",
+      "sampleOutput": "Uniform: [1, 1]\nDistance: [0, 1]",
+      "hints": [
+        "Kiểm tra số chiều `ndim`, số mẫu khác 0, khớp số cột giữa `X_train` và `X_query`, miền giá trị `k`, `metric`, `weights`. Khi `standardize=True`, luôn tính `mean` và `std` duy nhất từ `X_train`.",
+        "Dùng broadcasting `diff = q[:, np.newaxis, :] - tr[np.newaxis, :, :]` để tính khoảng cách Euclidean `np.sqrt(np.sum(diff**2, axis=2))` hoặc Manhattan `np.sum(np.abs(diff), axis=2)` cho toàn bộ batch.",
+        "Với mỗi điểm truy vấn, lấy `idx = np.argsort(dists, axis=1, kind='mergesort')[i, :k]`. Nếu `weights == 'distance'`, kiểm tra `zero_mask = (neighbor_dists == 0.0)` trước khi chia `1.0 / neighbor_dists`."
+      ],
+      "solution": "import numpy as np\n\ndef knn_predict_batch(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_query: np.ndarray,\n    k: int = 3,\n    metric: str = \"euclidean\",\n    weights: str = \"uniform\",\n    standardize: bool = False,\n) -> np.ndarray:\n    tr = np.asarray(X_train, dtype=np.float64)\n    y_arr = np.asarray(y_train)\n    q = np.asarray(X_query, dtype=np.float64)\n\n    if tr.ndim != 2 or q.ndim != 2 or y_arr.ndim != 1:\n        raise ValueError(\"X_train và X_query phải là mảng 2 chiều, y_train phải là mảng 1 chiều.\")\n    if tr.shape[0] == 0 or q.shape[0] == 0:\n        raise ValueError(\"X_train và X_query không được rỗng.\")\n    if tr.shape[0] != y_arr.shape[0]:\n        raise ValueError(\"Số hàng của X_train phải bằng độ dài của y_train.\")\n    if tr.shape[1] != q.shape[1]:\n        raise ValueError(\"Số đặc trưng của X_train và X_query phải khớp nhau.\")\n    if k < 1 or k > tr.shape[0]:\n        raise ValueError(\"k phải nằm trong khoảng [1, n_train].\")\n    if metric not in (\"euclidean\", \"manhattan\"):\n        raise ValueError(\"metric chỉ hỗ trợ 'euclidean' hoặc 'manhattan'.\")\n    if weights not in (\"uniform\", \"distance\"):\n        raise ValueError(\"weights chỉ hỗ trợ 'uniform' hoặc 'distance'.\")\n\n    if standardize:\n        mean = np.mean(tr, axis=0)\n        std = np.std(tr, axis=0)\n        std = np.where(std == 0.0, 1.0, std)\n        tr = (tr - mean) / std\n        q = (q - mean) / std\n\n    diff = q[:, np.newaxis, :] - tr[np.newaxis, :, :]\n    if metric == \"euclidean\":\n        dists = np.sqrt(np.sum(diff**2, axis=2))\n    else:\n        dists = np.sum(np.abs(diff), axis=2)\n\n    nn_indices = np.argsort(dists, axis=1, kind=\"mergesort\")[:, :k]\n    classes = np.unique(y_arr)\n    preds = np.empty(q.shape[0], dtype=y_arr.dtype)\n\n    for i in range(q.shape[0]):\n        idx = nn_indices[i]\n        neighbor_labels = y_arr[idx]\n        neighbor_dists = dists[i, idx]\n        if weights == \"uniform\":\n            w = np.ones(k, dtype=np.float64)\n        else:\n            zero_mask = neighbor_dists == 0.0\n            w = zero_mask.astype(np.float64) if np.any(zero_mask) else 1.0 / neighbor_dists\n        scores = np.array([np.sum(w[neighbor_labels == cls]) for cls in classes], dtype=np.float64)\n        preds[i] = classes[int(np.argmax(scores))]\n\n    return preds",
+      "rubric": [
+        "Kiểm tra đầy đủ điều kiện biên đầu vào (shape, độ dài khớp, k hợp lệ, metric/weights hợp lệ) và ném ValueError.",
+        "Áp dụng chuẩn hóa Z-score đúng quy tắc không rò rỉ dữ liệu (chỉ fit mean/std trên X_train).",
+        "Tính khoảng cách bằng NumPy, xử lý an toàn trường hợp khoảng cách bằng 0 khi weights='distance' và trả về kết quả khớp mẫu."
+      ]
+    }
+  ]
+}

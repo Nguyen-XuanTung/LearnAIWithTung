@@ -1,0 +1,182 @@
+{
+  "id": "ml-22",
+  "slug": "k-means-clustering",
+  "course": "machine-learning",
+  "order": 22,
+  "title": "Phân cụm K-Means",
+  "englishTitle": "K-Means Clustering",
+  "difficulty": "beginner",
+  "estimatedMinutes": 25,
+  "prerequisites": [
+    "fnd-04",
+    "ml-01"
+  ],
+  "tags": [
+    "unsupervised",
+    "kmeans",
+    "clustering"
+  ],
+  "sources": [
+    "islp",
+    "sklearn",
+    "mlcb"
+  ],
+  "playground": "kmeans-stepper",
+  "isSupplementary": false,
+  "markdown": "## Mục tiêu bài học\n\nSau bài học này, bạn sẽ hiểu rõ cơ chế toán học và cách triển khai thực tế của thuật toán phân cụm phổ biến nhất trong học không giám sát:\n\n1. Phát biểu được bài toán phân cụm theo phương pháp tối thiểu hóa tổng bình phương sai số nội cụm (Within-Cluster Sum of Squares, viết tắt là WCSS hay Inertia).\n2. Cài đặt được thuật toán lặp Lloyd của K-Means bằng vector hóa NumPy, bao gồm hai bước luân phiên: gán điểm vào tâm gần nhất và cập nhật tâm bằng trung bình cụm.\n3. Giải thích được vì sao K-Means dễ rơi vào cực tiểu địa phương khi khởi tạo ngẫu nhiên và cách `k-means++` cùng `n_init` khắc phục vấn đề này.\n4. Chuẩn hóa thang đo đặc trưng đúng cách trước khi phân cụm, kết hợp phương pháp khuỷu tay (Elbow) và hệ số Silhouette để chọn số cụm $K$, đồng thời nhận diện giới hạn hình học của K-Means trên cụm phi lồi.\n\n## Kiến thức cần biết\n\nBài học sử dụng phép tính khoảng cách Euclid, chuẩn vector $L_2$ và phép cộng trung bình vector trong không gian $\\mathbb{R}^d$ từ bài Đại số tuyến tính (`fnd-04`), cùng khái niệm học không giám sát (Unsupervised Learning) không có biến mục tiêu $y$ từ bài Machine Learning là gì? (`ml-01`).\n\n## Bài toán cần giải quyết\n\nTrong nhiều bài toán phân tích dữ liệu, chúng ta chỉ có ma trận đặc trưng $X \\in \\mathbb{R}^{n \\times d}$ mà hoàn toàn không có nhãn $y$. Chẳng hạn, một sàn thương mại điện tử lưu trữ lịch sử chi tiêu, tần suất mua hàng và giá trị giỏ hàng trung bình của $n = 50{,}000$ khách hàng, và cần chia họ thành $K$ nhóm hành vi tương đồng nhau để thiết kế chiến dịch chăm sóc phù hợp. Tương tự, trong nén ảnh hoặc lượng tử hóa màu, ta muốn thay thế hàng triệu màu pixel gần giống nhau bằng $K$ màu đại diện sao cho sai số tái tạo ảnh nhỏ nhất.\n\nThách thức đặt ra là làm thế nào phân hoạch $n$ điểm dữ liệu thành $K$ tập con rời nhau $C_0, C_1, \\dots, C_{K-1}$ sao cho các điểm trong cùng một cụm nằm gần nhau nhất theo nghĩa hình học, trong khi số lượng cách phân hoạch có thể lên tới con số khổng lồ (xấp xỉ $K^n / K!$) khiến việc duyệt vét cạn mọi tổ hợp là bất khả thi về mặt tính toán.\n\n## Ý tưởng cốt lõi\n\nK-Means giải quyết bài toán phân hoạch bằng một ý tưởng hình học trực quan: thay vì đánh giá khoảng cách giữa mọi cặp điểm trong từng cụm, ta đặt cho mỗi cụm $k$ một điểm đại diện gọi là tâm cụm (centroid) ký hiệu là $\\mu_k \\in \\mathbb{R}^d$. Chất lượng phân cụm được đo bằng tổng bình phương khoảng cách từ từng điểm dữ liệu tới tâm cụm mà nó thuộc về.\n\nVì cả nhãn cụm lẫn tọa độ các tâm cụm đều chưa biết, K-Means tối ưu hóa theo chiến lược luân phiên hai pha (tương tự cơ chế Expectation-Maximization):\n\n- **Pha gán cụm**: Cố định các tâm cụm hiện tại $\\mu_0, \\dots, \\mu_{K-1}$, gán mỗi điểm $x^{(i)}$ về cụm có tâm gần nó nhất theo khoảng cách Euclid. Nhờ vậy, không gian đặc trưng $\\mathbb{R}^d$ được chia thành $K$ vùng đa giác lồi gọi là các ô Voronoi.\n- **Pha cập nhật tâm**: Cố định phép gán cụm vừa thu được, dịch chuyển mỗi tâm cụm $\\mu_k$ về đúng điểm trung bình cộng của tất cả các điểm đang thuộc cụm $C_k$. Theo giải tích cơ bản, trung bình cộng chính là điểm duy nhất tối thiểu hóa tổng bình phương khoảng cách tới một tập điểm cho trước.\n\nMỗi pha đều làm hàm mục tiêu giảm đi hoặc giữ nguyên, và số lượng phân hoạch hữu hạn nên thuật toán chắc chắn hội tụ sau một số bước hữu hạn. Tuy nhiên, hàm mục tiêu của K-Means không lồi (non-convex), nên thuật toán chỉ đảm bảo hội tụ tới một cực tiểu địa phương phụ thuộc vào vị trí khởi tạo ban đầu của các tâm cụm.\n\n## Công thức toán học\n\nXét tập dữ liệu đầu vào $X \\in \\mathbb{R}^{n \\times d}$ gồm $n$ mẫu dữ liệu, mỗi mẫu là một vector $x^{(i)} \\in \\mathbb{R}^d$ (hàng thứ $i$ của $X$ biểu diễn $x^{(i)\\top}$), và số cụm cho trước là số nguyên $K$ thỏa $1 \\le K \\le n$. Đầu ra của mô hình gồm vector nhãn cụm $c \\in \\{0, 1, \\dots, K-1\\}^n$ và ma trận tâm cụm $M \\in \\mathbb{R}^{K \\times d}$ với hàng thứ $k$ là $\\mu_k^\\top$.\n\n### 1. Hàm mục tiêu WCSS và thuật toán Lloyd\n\nK-Means tìm phép phân hoạch $\\{C_0, \\dots, C_{K-1}\\}$ và tập tâm cụm $\\{\\mu_0, \\dots, \\mu_{K-1}\\}$ nhằm tối thiểu hóa hàm mục tiêu tổng bình phương sai số nội cụm, thường gọi là Inertia hay WCSS:\n\n$$\nJ(c, M) = \\sum_{k=0}^{K-1} \\sum_{i \\in C_k} \\left\\| x^{(i)} - \\mu_k \\right\\|_2^2 = \\sum_{i=1}^{n} \\left\\| x^{(i)} - \\mu_{c_i} \\right\\|_2^2\n$$\n\nTrong đó $\\left\\lVert x^{(i)} - \\mu_k \\right\\rVert_2^2 = \\sum_{j=1}^{d} (x^{(i)}_j - \\mu_{k,j})^2$ là bình phương khoảng cách Euclid trong $\\mathbb{R}^d$. Hàm mất mát $J(c, M)$ luôn không âm và phụ thuộc chặt chẽ vào đơn vị đo của các đặc trưng: một chiều có phương sai lớn sẽ đóng góp áp đảo vào giá trị chuẩn $L_2$.\n\nỞ vòng lặp thứ $t$, thuật toán Lloyd cập nhật lần lượt hai đại lượng:\n\n$$\nc_i^{(t)} = \\arg\\min_{k \\in \\{0, \\dots, K-1\\}} \\left\\lVert x^{(i)} - \\mu_k^{(t-1)} \\right\\rVert_2^2, \\qquad \\mu_k^{(t)} = \\frac{1}{\\lvert C_k^{(t)} \\rvert} \\sum_{i \\in C_k^{(t)}} x^{(i)}\n$$\n\nỞ đây $\\lvert C_k^{(t)} \\rvert$ là số lượng mẫu được gán vào cụm $k$ ở vòng lặp $t$ (giả định $\\lvert C_k^{(t)} \\rvert > 0$; nếu một cụm tạm thời bị rỗng, ta giữ nguyên tâm cũ hoặc đặt lại tâm vào điểm có sai số bình phương lớn nhất để tránh chia cho $0$). Công thức cập nhật tâm suy ra trực tiếp từ việc lấy đạo hàm riêng $\\nabla_{\\mu_k} J = -2 \\sum_{i \\in C_k} (x^{(i)} - \\mu_k) = 0$. Hai giả định hình học ngầm của K-Means từ công thức này là các cụm có dạng cầu tương đối đẳng hướng (spherical, cùng phương sai theo các trục) và có thể tách bằng siêu phẳng tuyến tính.\n\n### 2. Thuật toán khởi tạo k-means++\n\nNếu chọn ngẫu nhiên $K$ điểm ban đầu từ dữ liệu, hai tâm cụm có thể rơi vào cùng một đám đông dữ liệu và khiến K-Means kẹt ở nghiệm xấu. Thuật toán `k-means++` khắc phục bằng cách chọn tâm đầu tiên $\\mu_0$ ngẫu nhiên đều trên $X$, sau đó chọn lần lượt các tâm $\\mu_k$ tiếp theo với xác suất tỷ lệ thuận với bình phương khoảng cách tới tâm gần nhất đã có:\n\n$$\nD(x^{(i)}) = \\min_{0 \\le m < k} \\left\\lVert x^{(i)} - \\mu_m \\right\\rVert_2, \\qquad P_k(x^{(i)}) = \\frac{D(x^{(i)})^2}{\\sum_{j=1}^{n} D(x^{(j)})^2}\n$$\n\nNhờ quy tắc này (với giả định $X$ có ít nhất $K$ điểm phân biệt để mẫu số $\\sum_{j=1}^{n} D(x^{(j)})^2 > 0$; nếu bằng $0$ thì chọn đều ngẫu nhiên), các điểm nằm xa những tâm cụm đã chọn sẽ có xác suất cao $P_k(x^{(i)})$ được chọn làm tâm mới, giúp phủ đều các cụm khác nhau ngay từ bước khởi tạo.\n\n### 3. Hệ số Silhouette để đánh giá chất lượng cụm\n\nVì không có nhãn thật trong học không giám sát, ta đánh giá độ tách biệt và độ chặt của cụm bằng hệ số Silhouette. Với mỗi mẫu $x^{(i)}$ thuộc cụm $C_k$ (với $\\lvert C_k \\rvert \\ge 2$), ta tính khoảng cách trung bình nội cụm $a(i)$ và khoảng cách trung bình tới cụm láng giềng gần nhất $b(i)$:\n\n$$\na(i) = \\frac{1}{|C_k| - 1} \\sum_{\\substack{j \\in C_k \\\\ j \\ne i}} \\left\\| x^{(i)} - x^{(j)} \\right\\|_2, \\qquad b(i) = \\min_{m \\ne k} \\frac{1}{|C_m|} \\sum_{j \\in C_m} \\left\\| x^{(i)} - x^{(j)} \\right\\|_2\n$$\n\nHệ số Silhouette của điểm $i$ được định nghĩa là:\n\n$$\ns(i) = \\frac{b(i) - a(i)}{\\max\\left(a(i), b(i)\\right)} \\in [-1, 1]\n$$\n\nGiá trị $s(i)$ gần $1$ cho thấy mẫu $x^{(i)}$ nằm rất chặt trong cụm của mình và cách xa cụm khác; giá trị quanh $0$ nằm sát ranh giới hai cụm; còn giá trị âm cho thấy mẫu có thể đã bị gán nhầm cụm. Hệ số Silhouette toàn cục là trung bình cộng $\\bar{s} = \\frac{1}{n}\\sum_{i=1}^n s(i)$ (với quy ước $s(i) = 0$ nếu cụm chỉ có đúng $1$ điểm).\n\n## Ví dụ tính bằng tay\n\nXét $n = 6$ điểm dữ liệu trong không gian $d = 2$ chiều với $K = 2$:\n$x^{(1)} = [1, 1]^\\top$, $x^{(2)} = [1, 3]^\\top$, $x^{(3)} = [4, 2]^\\top$, $x^{(4)} = [7, 6]^\\top$, $x^{(5)} = [8, 8]^\\top$, $x^{(6)} = [9, 7]^\\top$.\nGiả sử ở bước khởi tạo ta chọn $\\mu_0^{(0)} = [1, 1]^\\top$ và $\\mu_1^{(0)} = [4, 2]^\\top$.\n\n**Vòng lặp 1 (Pha gán cụm với $\\mu_0^{(0)}, \\mu_1^{(0)}$):**\n\n| Điểm | Bình phương khoảng cách tới $\\mu_0^{(0)} = (1, 1)$ | Bình phương khoảng cách tới $\\mu_1^{(0)} = (4, 2)$ | Cụm gán |\n| --- | --- | --- | --- |\n| $x^{(1)} = (1, 1)$ | $(1-1)^2 + (1-1)^2 = 0$ | $(1-4)^2 + (1-2)^2 = 10$ | $0$ |\n| $x^{(2)} = (1, 3)$ | $(1-1)^2 + (3-1)^2 = 4$ | $(1-4)^2 + (3-2)^2 = 10$ | $0$ |\n| $x^{(3)} = (4, 2)$ | $(4-1)^2 + (2-1)^2 = 10$ | $(4-4)^2 + (2-2)^2 = 0$ | $1$ |\n| $x^{(4)} = (7, 6)$ | $6^2 + 5^2 = 61$ | $3^2 + 4^2 = 25$ | $1$ |\n| $x^{(5)} = (8, 8)$ | $7^2 + 7^2 = 98$ | $4^2 + 6^2 = 52$ | $1$ |\n| $x^{(6)} = (9, 7)$ | $8^2 + 6^2 = 100$ | $5^2 + 5^2 = 50$ | $1$ |\n\nTổng bình phương sai số ngay sau pha gán cụm vòng 1 là $0 + 4 + 0 + 25 + 52 + 50 = 131.0$.\n\n**Vòng lặp 1 (Pha cập nhật tâm):**\n- Cụm $0$ gồm $\\{x^{(1)}, x^{(2)}\\}$ cho tâm mới $\\mu_0^{(1)} = \\frac{1}{2}([1, 1]^\\top + [1, 3]^\\top) = [1.0, 2.0]^\\top$.\n- Cụm $1$ gồm $\\{x^{(3)}, x^{(4)}, x^{(5)}, x^{(6)}\\}$ cho tâm mới $\\mu_1^{(1)} = \\frac{1}{4}([4, 2]^\\top + [7, 6]^\\top + [8, 8]^\\top + [9, 7]^\\top) = [7.0, 5.75]^\\top$.\n- Tính lại Inertia với cặp tâm mới: $(0 + 1) + (0 + 1) + (9 + 14.0625) + (0 + 0.0625) + (1 + 5.0625) + (4 + 1.5625) = 36.75$.\n\n**Vòng lặp 2 (Pha gán cụm với $\\mu_0^{(1)} = (1.0, 2.0)$ và $\\mu_1^{(1)} = (7.0, 5.75)$):**\n- $x^{(1)} = (1, 1)$: $d^2(\\mu_0) = 1.0$, $d^2(\\mu_1) = 36 + 22.5625 = 58.5625 \\implies$ cụm $0$.\n- $x^{(2)} = (1, 3)$: $d^2(\\mu_0) = 1.0$, $d^2(\\mu_1) = 36 + 7.5625 = 43.5625 \\implies$ cụm $0$.\n- $x^{(3)} = (4, 2)$: $d^2(\\mu_0) = 9.0$, $d^2(\\mu_1) = 9 + 14.0625 = 23.0625 \\implies$ cụm $0$ (điểm này đã chuyển từ cụm $1$ sang cụm $0$).\n- $x^{(4)}, x^{(5)}, x^{(6)}$ có $d^2(\\mu_1)$ lần lượt là $0.0625, 6.0625, 5.5625$, nhỏ hơn rất nhiều so với $d^2(\\mu_0) \\in \\{52, 85, 89\\}$, nên cả ba giữ nguyên ở cụm $1$.\n\n**Vòng lặp 2 (Pha cập nhật tâm):**\n- Cụm $0$ gồm $\\{x^{(1)}, x^{(2)}, x^{(3)}\\} \\implies \\mu_0^{(2)} = \\frac{1}{3}([1,1]^\\top + [1,3]^\\top + [4,2]^\\top) = [2.0, 2.0]^\\top$.\n- Cụm $1$ gồm $\\{x^{(4)}, x^{(5)}, x^{(6)}\\} \\implies \\mu_1^{(2)} = \\frac{1}{3}([7,6]^\\top + [8,8]^\\top + [9,7]^\\top) = [8.0, 7.0]^\\top$.\n- Inertia sau vòng 2 giảm xuống còn: $[(1+1) + (1+1) + (4+0)] + [(1+1) + (0+1) + (1+0)] = 8.0 + 4.0 = 12.0$.\n\nSang vòng lặp 3, phép gán cụm không đổi nên tâm cụm giữ nguyên tại $[2.0, 2.0]^\\top$ và $[8.0, 7.0]^\\top$, thuật toán hội tụ sau $3$ vòng lặp với Inertia cuối cùng bằng $12.0$. Kiểm tra thêm hệ số Silhouette cho $x^{(3)} = [4, 2]^\\top$: khoảng cách trung bình tới hai điểm cùng cụm $x^{(1)}, x^{(2)}$ là $a(3) = \\frac{\\sqrt{10} + \\sqrt{10}}{2} \\approx 3.1623$; khoảng cách trung bình tới cụm $1$ là $b(3) = \\frac{5 + \\sqrt{52} + \\sqrt{50}}{3} \\approx 6.4274$; suy ra $s(3) = \\frac{6.4274 - 3.1623}{6.4274} \\approx 0.5080$. Các con số này khớp hoàn toàn với kết quả chạy Python bên dưới.\n\n## Các bước hoạt động\n\nQuy trình áp dụng K-Means chuẩn mực trên dữ liệu thực tế gồm năm bước:\n\n1. **Tiền xử lý và chuẩn hóa đặc trưng**: Xử lý giá trị thiếu và biến phân loại, sau đó dùng `StandardScaler` (hoặc `RobustScaler` nếu có ngoại lai vừa phải) để đưa các đặc trưng số về cùng thang đo phương sai đơn vị. Nếu bỏ qua bước này, đặc trưng có biên độ lớn sẽ chi phối hoàn toàn khoảng cách Euclid.\n2. **Chọn phương pháp khởi tạo và số lần thử lại**: Dùng `init=\"k-means++\"` kết hợp `n_init=10` (mặc định hợp lý trong `scikit-learn`) để chạy nhiều lần từ các hạt giống khác nhau và giữ lại nghiệm có Inertia nhỏ nhất.\n3. **Lặp E-M của Lloyd cho từng lần khởi tạo**: Luân phiên gán nhãn cụm theo khoảng cách nhỏ nhất và cập nhật tâm bằng trung bình cụm cho tới khi độ dịch chuyển lớn nhất của tâm cụm $\\max_k \\lVert \\mu_k^{(t)} - \\mu_k^{(t-1)} \\rVert_2 \\le \\text{tol}$ hoặc đạt `max_iter`.\n4. **Chọn số cụm $K$ hợp lý**: Chạy thử K-Means trên một dải giá trị $K \\in \\{2, 3, \\dots, K_{\\max}\\}$. Vẽ đồ thị Elbow (Inertia theo $K$) để tìm điểm gấp khúc mà từ đó độ giảm WCSS chững lại, kết hợp đồ thị hệ số Silhouette để kiểm tra mức độ tách biệt giữa các cụm và kiến thức nghiệp vụ.\n5. **Diễn giải đặc điểm từng cụm**: Gắn nhãn cụm ngược lại vào bảng dữ liệu gốc chưa chuẩn hóa, tính giá trị trung bình hoặc trung vị của từng đặc trưng theo từng cụm để đặt tên ý nghĩa cho mỗi phân khúc.\n\n## Đọc hiểu code mẫu\n\nFile `examples/machine-learning/ml-22.py` cài đặt K-Means từ đầu bằng NumPy và thực hiện năm thí nghiệm kiểm chứng rõ ràng:\n\n- **Hàm `kmeans_scratch` và `init_kmeans_pp` (snippet `kmeans_scratch`)**: Dùng phép toán broadcasting `X_arr[:, None, :] - centroids[None, :, :]` tạo tensor hiệu `(n, K, d)` để tính toàn bộ ma trận bình phương khoảng cách `(n, K)` chỉ trong một dòng thay vì hai vòng lặp lồng nhau. Hàm cũng kiểm tra cụm rỗng và tái khởi tạo tâm cụm rỗng về điểm có sai số lớn nhất hiện tại để tránh chia cho $0$.\n- **Kiểm chứng ví dụ tính tay**: Chạy trên 6 điểm 2D với cặp tâm khởi tạo `[[1.0, 1.0], [4.0, 2.0]]` cho lịch sử Inertia `[36.75, 12.0, 12.0]` (vòng 1 trước cập nhật tâm là `131.0`), hội tụ sau `3` vòng lặp tại `[[2.0, 2.0], [8.0, 7.0]]` khớp tuyệt đối với `sklearn.cluster.KMeans`. Giá trị Silhouette của $x^{(3)}$ đạt `0.5080` và trung bình cả 6 điểm đạt `0.6904`.\n- **So sánh khởi tạo `random` và `k-means++` (snippet `init_comparison`)**: Trên bài toán 4 cụm lệch mật độ (một cụm `300` điểm, ba cụm `80` điểm) chạy `30` lần với `n_init=1`, khởi tạo `random` bị kẹt ở cực tiểu địa phương tới `17/30` lần (Inertia trung vị `1452.20`, cao hơn gấp đôi mức tối ưu `672.95`), trong khi `k-means++` giảm tỷ lệ kẹt xuống còn `6/30` lần (trung vị đạt đúng `672.95`) và hội tụ nhanh hơn gần gấp đôi (`4.27` vòng lặp so với `8.03`).\n- **Tác động của chuẩn hóa và chọn $K$ (snippet `scaling_and_k_selection`)**:\n  - Khi gộp một cột nhiễu độ lệch chuẩn `1800` với cột tín hiệu độ lệch chuẩn `0.05`, K-Means không chuẩn hóa đạt Adjusted Rand Index `ARI = -0.0026` (gần như chia ngẫu nhiên), còn sau `StandardScaler` đạt `ARI = 1.0000`.\n  - Khi quét $K$ từ $2$ đến $7$ trên dữ liệu 4 chiều có 4 cụm thật, Inertia giảm mạnh từ `1422.99` ($K=2$) xuống `518.36` ($K=3$) rồi rơi xuống `80.88` ($K=4$), sau đó chỉ giảm nhẹ từ `80.88` xuống `76.44` ($K=5$). Đồng thời, Silhouette đạt đỉnh rõ rệt tại `K=4` (`0.8197`).\n  - Trên dữ liệu phi lồi `make_moons`, do K-Means chia không gian bằng siêu phẳng Voronoi tuyến tính, thuật toán chỉ đạt `ARI = 0.4748` dù tăng `n_init`.\n\n## Khi nào nên sử dụng?\n\nK-Means là lựa chọn hàng đầu khi bạn cần phân nhóm nhanh dữ liệu dạng bảng có kích thước lớn ($n$ từ vài nghìn đến hàng triệu mẫu), đặc trưng chủ yếu là biến liên tục đã chuẩn hóa, và các cụm kỳ vọng có cấu trúc gom tụ quanh tâm (dạng cầu hoặc elip không quá dẹt). Với dữ liệu cực lớn không nạp vừa RAM, biến thể `MiniBatchKMeans` cập nhật tâm theo từng lô nhỏ giúp tăng tốc nhiều lần mà vẫn giữ chất lượng sát K-Means chuẩn.\n\nNgược lại, bạn không nên dùng K-Means khi các cụm có hình dạng uốn lượn phi lồi (như hình trăng khuyết hoặc vòng đồng tâm), khi mật độ giữa các cụm chênh lệch quá lớn, hoặc khi dữ liệu chứa nhiều ngoại lai nặng (vì trung bình cộng rất nhạy với outlier). Trong các trường hợp đó, phân cụm dựa trên mật độ như DBSCAN hoặc phân cụm phân cấp (bài `ml-23`) sẽ phù hợp hơn.\n\n## Lỗi thường gặp\n\n- **Quên chuẩn hóa đặc trưng trước khi chạy K-Means**: Thu nhập tính bằng triệu đồng và tuổi tính bằng năm sẽ khiến khoảng cách Euclid gần như chỉ đo sự khác biệt về thu nhập. Luôn đưa bước `StandardScaler` vào Pipeline trước `KMeans`.\n- **Chọn $K$ bằng cách tối thiểu hóa trực tiếp Inertia**: Giá trị Inertia luôn giảm đơn điệu khi $K$ tăng và bằng $0$ khi $K = n$. Không bao giờ chọn $K$ chỉ vì Inertia nhỏ nhất; hãy nhìn độ dốc giảm (Elbow) kết hợp hệ số Silhouette và tính diễn giải nghiệp vụ.\n- **Chạy `n_init=1` với khởi tạo ngẫu nhiên**: Dễ rơi vào nghiệm cực tiểu địa phương làm kết quả thay đổi thất thường mỗi lần chạy lại. Luôn giữ `init=\"k-means++\"` và `n_init >= 10` kèm `random_state` cố định để tái lập kết quả.\n- **Nhầm lẫn chỉ số cụm với nhãn ngữ nghĩa cố định**: Nhãn `0, 1, 2` của K-Means là tùy ý và có thể hoán vị giữa hai lần chạy trên tập dữ liệu khác nhau. Khi triển khai hoặc báo cáo, luôn kiểm tra lại tọa độ tâm cụm để ánh xạ đúng ý nghĩa từng cụm.\n- **Dùng khoảng cách Euclid trực tiếp lên biến phân loại mã hóa số nguyên**: Mã hóa vùng miền thành `1, 2, 3` rồi chạy K-Means sẽ áp đặt thứ tự giả tạo rằng vùng 1 gần vùng 2 hơn vùng 3. Cần mã hóa One-Hot (nếu số hạng mục ít) hoặc dùng thuật toán chuyên biệt cho dữ liệu hỗn hợp.\n\n## Bài tập\n\nHoàn thành bốn câu hỏi trắc nghiệm và bài tập lập trình cài đặt hàm `kmeans_lloyd` bằng NumPy cùng hàm `choose_best_k_silhouette` trong phần thực hành để nắm vững vòng lặp cập nhật tâm cụm và cách chọn $K$ tự động bằng chỉ số Silhouette.\n\n## Tóm tắt\n\n- K-Means phân hoạch $n$ điểm thành $K$ cụm rời nhau bằng cách tối thiểu hóa tổng bình phương khoảng cách nội cụm (WCSS hay Inertia).\n- Thuật toán Lloyd lặp luân phiên hai bước: gán mỗi điểm vào tâm gần nhất (chia không gian thành các ô Voronoi) và cập nhật tâm thành trung bình cộng các điểm trong cụm.\n- Do bài toán tối ưu không lồi, cần dùng khởi tạo `k-means++` kết hợp `n_init >= 10` để tránh kẹt ở cực tiểu địa phương.\n- Chuẩn hóa đặc trưng (`StandardScaler`) là điều kiện bắt buộc trước khi tính khoảng cách Euclid, và việc chọn $K$ nên phối hợp biểu đồ Elbow, hệ số Silhouette cùng mục tiêu nghiệp vụ.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 12 (Unsupervised Learning, mục 12.4.1 K-Means Clustering).\n- scikit-learn developers (nguồn `sklearn`), *Clustering: K-Means* (`sklearn.cluster.KMeans`) và *Silhouette Coefficient* (`sklearn.metrics.silhouette_score`).\n- Vũ Hữu Tiệp (nguồn `mlcb`), *Machine Learning cơ bản*, bài *K-Means Clustering* và *Ứng dụng K-Means trong nén ảnh và phân cụm chữ số*.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Mục tiêu bài học",
+      "id": "muc-tieu-bai-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Kiến thức cần biết",
+      "id": "kien-thuc-can-biet"
+    },
+    {
+      "level": 2,
+      "text": "Bài toán cần giải quyết",
+      "id": "bai-toan-can-giai-quyet"
+    },
+    {
+      "level": 2,
+      "text": "Ý tưởng cốt lõi",
+      "id": "y-tuong-cot-loi"
+    },
+    {
+      "level": 2,
+      "text": "Công thức toán học",
+      "id": "cong-thuc-toan-hoc"
+    },
+    {
+      "level": 3,
+      "text": "1. Hàm mục tiêu WCSS và thuật toán Lloyd",
+      "id": "1-ham-muc-tieu-wcss-va-thuat-toan-lloyd"
+    },
+    {
+      "level": 3,
+      "text": "2. Thuật toán khởi tạo k-means++",
+      "id": "2-thuat-toan-khoi-tao-k-means"
+    },
+    {
+      "level": 3,
+      "text": "3. Hệ số Silhouette để đánh giá chất lượng cụm",
+      "id": "3-he-so-silhouette-de-danh-gia-chat-luong-cum"
+    },
+    {
+      "level": 2,
+      "text": "Ví dụ tính bằng tay",
+      "id": "vi-du-tinh-bang-tay"
+    },
+    {
+      "level": 2,
+      "text": "Các bước hoạt động",
+      "id": "cac-buoc-hoat-dong"
+    },
+    {
+      "level": 2,
+      "text": "Đọc hiểu code mẫu",
+      "id": "doc-hieu-code-mau"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào nên sử dụng?",
+      "id": "khi-nao-nen-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lỗi thường gặp",
+      "id": "loi-thuong-gap"
+    },
+    {
+      "level": 2,
+      "text": "Bài tập",
+      "id": "bai-tap"
+    },
+    {
+      "level": 2,
+      "text": "Tóm tắt",
+      "id": "tom-tat"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu tham khảo",
+      "id": "tai-lieu-tham-khao"
+    }
+  ],
+  "diagramUrl": "diagrams/ml-22.svg",
+  "quizzes": [
+    {
+      "id": "ml-22-q1",
+      "type": "single_choice",
+      "question": "Vì sao ta gần như luôn phải chuẩn hóa đặc trưng (ví dụ bằng `StandardScaler`) trước khi chạy phân cụm K-Means trên dữ liệu bảng có nhiều đơn vị đo khác nhau?",
+      "options": [
+        "Vì K-Means tối thiểu hóa tổng bình phương khoảng cách Euclid, nên đặc trưng có thang đo hoặc phương sai lớn hơn nhiều bậc sẽ chi phối hoàn toàn phép gán cụm",
+        "Vì thuật toán Lloyd chỉ chạy được khi toàn bộ giá trị đầu vào nằm trong đoạn $[0, 1]$",
+        "Vì chuẩn hóa giúp K-Means tự động xác định được số cụm tối ưu $K$ mà không cần phương pháp Elbow",
+        "Vì chuẩn hóa biến đổi các cụm phi lồi như hai hình trăng khuyết thành cụm hình cầu"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Hàm mục tiêu Inertia cộng tổng bình phương hiệu theo từng chiều: $\\sum_{j=1}^d (x_j - \\mu_{k,j})^2$. Nếu một đặc trưng có độ lệch chuẩn $1800$ còn đặc trưng khác có độ lệch chuẩn $0.05$, đóng góp của đặc trưng thứ hai gần như bị triệt tiêu trong khoảng cách Euclid. Chuẩn hóa đưa các chiều về cùng phương sai đơn vị để mọi đặc trưng đóng góp công bằng."
+    },
+    {
+      "id": "ml-22-q2",
+      "type": "true_false",
+      "question": "Để chọn số cụm tối ưu $K$ cho K-Means, ta chỉ cần chạy thử $K$ từ $2$ đến $n$ và chọn giá trị $K$ mang lại Inertia (WCSS) nhỏ nhất.",
+      "correctAnswer": false,
+      "explanation": "Sai. Giá trị Inertia (WCSS) luôn giảm đơn điệu khi $K$ tăng, và đạt mức $0$ khi $K = n$ (mỗi điểm là một cụm riêng). Nếu chọn $K$ chỉ dựa trên Inertia nhỏ nhất, mô hình sẽ luôn chọn $K = n$ và mất hoàn toàn ý nghĩa gom nhóm. Ta cần tìm điểm khuỷu tay (Elbow) kết hợp hệ số Silhouette và nhu cầu bài toán."
+    },
+    {
+      "id": "ml-22-q3",
+      "type": "code_output",
+      "question": "Đoạn code Python sau chạy một bước gán cụm và cập nhật tâm của thuật toán Lloyd. Kết quả in ra là gì?\n```python\nimport numpy as np\n\nX = np.array([[0.0, 0.0], [2.0, 0.0], [6.0, 0.0], [8.0, 0.0]])\nmu = np.array([[1.0, 0.0], [5.0, 0.0]])\ndist_sq = np.sum((X[:, None, :] - mu[None, :, :]) ** 2, axis=2)\nlabels = np.argmin(dist_sq, axis=1)\nnew_mu = np.array([X[labels == k].mean(axis=0) for k in range(2)])\ninertia = float(np.sum((X - new_mu[labels]) ** 2))\nprint(labels.tolist(), new_mu[:, 0].tolist(), round(inertia, 1))\n```",
+      "options": [
+        "[0, 0, 1, 1] [1.0, 7.0] 4.0",
+        "[0, 0, 1, 1] [1.0, 6.0] 6.0",
+        "[0, 1, 1, 1] [0.0, 5.33] 18.7",
+        "[0, 0, 1, 1] [1.0, 5.0] 10.0"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Hai điểm $(0,0)$ và $(2,0)$ gần tâm $\\mu_0=(1,0)$ hơn nên nhận nhãn $0$, còn $(6,0)$ và $(8,0)$ gần tâm $\\mu_1=(5,0)$ hơn nên nhận nhãn $1$, cho `labels=[0, 0, 1, 1]`. Tâm mới lần lượt là trung bình của mỗi nhóm: $(0+2)/2 = 1.0$ và $(6+8)/2 = 7.0$. Khi đó tổng bình phương khoảng cách tới tâm mới là $(0-1)^2 + (2-1)^2 + (6-7)^2 + (8-7)^2 = 4.0$."
+    },
+    {
+      "id": "ml-22-q4",
+      "type": "single_choice",
+      "question": "Cơ chế khởi tạo `k-means++` cải thiện thuật toán K-Means chuẩn (khởi tạo ngẫu nhiên hoàn toàn) bằng cách nào?",
+      "options": [
+        "Chọn các tâm cụm ban đầu tuần tự với xác suất tỷ lệ thuận với bình phương khoảng cách tới tâm gần nhất đã chọn, giúp các tâm phủ đều dữ liệu và giảm nguy cơ kẹt ở cực tiểu địa phương",
+        "Thay thế khoảng cách Euclid bằng khoảng cách Manhattan để miễn nhiễm hoàn toàn với nhiễu ngoại lai",
+        "Đảm bảo mỗi cụm luôn có chính xác số lượng điểm dữ liệu bằng nhau ($n / K$)",
+        "Loại bỏ bước gán cụm và tìm nghiệm toàn cục chỉ trong một phép biến đổi ma trận"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Vì hàm mục tiêu K-Means không lồi, khởi tạo ngẫu nhiên dễ đặt nhiều tâm vào cùng một cụm lớn. Thuật toán `k-means++` chọn tâm tiếp theo với xác suất $P(x) \\propto D(x)^2$, ưu tiên các vùng dữ liệu chưa có tâm đại diện, từ đó hội tụ nhanh hơn và thường xuyên đạt cực tiểu tốt hơn."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-22-ex1",
+      "title": "Cài đặt thuật toán Lloyd cho K-Means và chọn K bằng Silhouette",
+      "prompt": "Viết hai hàm bằng NumPy và `scikit-learn`: (1) `kmeans_lloyd(X, initial_centroids, max_iter=100, tol=1e-6)` kiểm tra `X` có shape `(n, d)` với `n >= 1`, `initial_centroids` có shape `(K, d)` với `1 <= K <= n`, `max_iter >= 1` và `tol >= 0` (ném `ValueError` nếu sai), rồi chạy thuật toán lặp Lloyd: tính ma trận bình phương khoảng cách Euclid `(n, K)`, gán nhãn bằng `argmin`, cập nhật mỗi tâm cụm bằng trung bình cộng các điểm thuộc cụm (giữ nguyên tâm cũ nếu cụm tạm thời rỗng), tính Inertia sau cập nhật tâm và dừng khi độ dịch chuyển cực đại giữa hai tâm liên tiếp $\\max_k \\|\\mu_k^{\\text{new}} - \\mu_k^{\\text{old}}\\|_2 \\le \\text{tol}$, trả về `(labels, centroids, inertia, n_iter)`. (2) `choose_best_k_silhouette(X, k_values, random_state=42)` kiểm tra `X` 2 chiều với `n >= 3`, `k_values` không rỗng và mọi $2 \\le K < n$, huấn luyện `KMeans(n_clusters=k, init='k-means++', n_init=10, random_state=random_state)` cho từng $K$, tính `silhouette_score(X, labels)` làm tròn 4 chữ số thập phân vào dictionary `{k: score}` và trả về `(best_k, scores)`.",
+      "starterCode": "import numpy as np\nfrom sklearn.cluster import KMeans\nfrom sklearn.datasets import make_blobs\nfrom sklearn.metrics import silhouette_score\n\ndef kmeans_lloyd(\n    X: np.ndarray,\n    initial_centroids: np.ndarray,\n    max_iter: int = 100,\n    tol: float = 1e-6,\n) -> tuple[np.ndarray, np.ndarray, float, int]:\n    # Viết thuật toán lặp Lloyd tại đây\n    pass\n\ndef choose_best_k_silhouette(\n    X: np.ndarray,\n    k_values: list[int],\n    random_state: int = 42,\n) -> tuple[int, dict[int, float]]:\n    # Quét các giá trị K và chọn K theo Silhouette cao nhất\n    pass\n\nX_toy = np.array([\n    [1.0, 1.0],\n    [1.0, 3.0],\n    [4.0, 2.0],\n    [7.0, 6.0],\n    [8.0, 8.0],\n    [9.0, 7.0],\n])\ninit_c = np.array([[1.0, 1.0], [4.0, 2.0]])\nlabels, centers, inertia, n_iter = kmeans_lloyd(X_toy, init_c, max_iter=50, tol=1e-6)\nprint(\"Labels:\", labels.tolist())\nprint(\"Centers:\", np.round(centers, 4).tolist())\nprint(f\"Inertia: {inertia:.4f}, n_iter: {n_iter}\")\n\nX_blobs, _ = make_blobs(n_samples=300, centers=3, cluster_std=0.7, random_state=42)\nbest_k, sil_scores = choose_best_k_silhouette(X_blobs, [2, 3, 4, 5], random_state=42)\nprint(\"Best K:\", best_k)\nprint(\"Silhouette scores:\", sil_scores)",
+      "sampleInput": "X_toy shape (6, 2), init_c=[[1,1], [4,2]]; X_blobs (300, 2) từ make_blobs(centers=3, random_state=42) với k_values=[2, 3, 4, 5]",
+      "sampleOutput": "Labels: [0, 0, 0, 1, 1, 1]\nCenters: [[2.0, 2.0], [8.0, 7.0]]\nInertia: 12.0000, n_iter: 3\nBest K: 3\nSilhouette scores: {2: 0.7284, 3: 0.8932, 4: 0.7077, 5: 0.5088}",
+      "hints": [
+        "Kiểm tra điều kiện biên của `X`, `initial_centroids`, `max_iter`, `tol` và `k_values` ngay đầu hàm để ném `ValueError` khi đầu vào không hợp lệ.",
+        "Trong vòng lặp Lloyd, dùng broadcasting `diff = X_arr[:, None, :] - centroids[None, :, :]` và `dist_sq = np.sum(diff * diff, axis=2)` để tính nhanh ma trận khoảng cách bình phương shape `(n, K)`, sau đó lấy `np.argmin(dist_sq, axis=1)`.",
+        "Tính `inertia = float(np.sum((X_arr - new_centroids[new_labels]) ** 2))` sau khi cập nhật tâm cụm và kiểm tra điều kiện dừng `np.max(np.linalg.norm(new_centroids - centroids, axis=1)) <= tol`."
+      ],
+      "solution": "import numpy as np\nfrom sklearn.cluster import KMeans\nfrom sklearn.datasets import make_blobs\nfrom sklearn.metrics import silhouette_score\n\ndef kmeans_lloyd(\n    X: np.ndarray,\n    initial_centroids: np.ndarray,\n    max_iter: int = 100,\n    tol: float = 1e-6,\n) -> tuple[np.ndarray, np.ndarray, float, int]:\n    X_arr = np.asarray(X, dtype=np.float64)\n    centroids = np.asarray(initial_centroids, dtype=np.float64).copy()\n\n    if X_arr.ndim != 2 or X_arr.shape[0] < 1:\n        raise ValueError(\"X phải là mảng 2 chiều (n, d) với n >= 1.\")\n    n_samples, n_features = X_arr.shape\n    if centroids.ndim != 2 or centroids.shape[1] != n_features:\n        raise ValueError(\"initial_centroids phải có shape (K, d) khớp số chiều với X.\")\n    n_clusters = centroids.shape[0]\n    if not (1 <= n_clusters <= n_samples):\n        raise ValueError(\"Số cụm K phải nằm trong [1, n].\")\n    if max_iter < 1 or tol < 0.0:\n        raise ValueError(\"max_iter phải >= 1 và tol phải >= 0.\")\n\n    labels = np.zeros(n_samples, dtype=np.int64)\n    inertia = 0.0\n    n_iter = 0\n\n    for step in range(1, max_iter + 1):\n        diff = X_arr[:, None, :] - centroids[None, :, :]\n        dist_sq = np.sum(diff * diff, axis=2)\n        new_labels = np.argmin(dist_sq, axis=1)\n\n        new_centroids = centroids.copy()\n        for k in range(n_clusters):\n            mask = new_labels == k\n            if np.any(mask):\n                new_centroids[k] = np.mean(X_arr[mask], axis=0)\n\n        post_diff = X_arr - new_centroids[new_labels]\n        inertia = float(np.sum(post_diff * post_diff))\n        shift = float(np.max(np.linalg.norm(new_centroids - centroids, axis=1)))\n\n        labels = new_labels\n        centroids = new_centroids\n        n_iter = step\n        if shift <= tol:\n            break\n\n    return labels, centroids, inertia, n_iter\n\ndef choose_best_k_silhouette(\n    X: np.ndarray,\n    k_values: list[int],\n    random_state: int = 42,\n) -> tuple[int, dict[int, float]]:\n    X_arr = np.asarray(X, dtype=np.float64)\n    if X_arr.ndim != 2 or X_arr.shape[0] < 3:\n        raise ValueError(\"X phải là mảng 2 chiều với tối thiểu 3 mẫu để tính Silhouette.\")\n    if not k_values:\n        raise ValueError(\"Danh sách k_values không được rỗng.\")\n\n    n_samples = X_arr.shape[0]\n    scores: dict[int, float] = {}\n    best_k = k_values[0]\n    best_score = -2.0\n\n    for k in k_values:\n        if not (2 <= k < n_samples):\n            raise ValueError(f\"Giá trị K={k} phải thỏa 2 <= K < n.\")\n        km = KMeans(n_clusters=k, init=\"k-means++\", n_init=10, random_state=random_state)\n        labels = km.fit_predict(X_arr)\n        sil = float(silhouette_score(X_arr, labels))\n        scores[k] = round(sil, 4)\n        if sil > best_score:\n            best_score = sil\n            best_k = k\n\n    return best_k, scores",
+      "rubric": [
+        "Kiểm tra đúng tất cả điều kiện biên hình dạng (shape) và tham số cho cả hai hàm, ném ValueError hợp lệ.",
+        "Cài đặt chính xác vòng lặp E-M của Lloyd (gán cụm theo bình phương khoảng cách nhỏ nhất, cập nhật tâm bằng trung bình cụm, kiểm tra ngưỡng dịch chuyển tol).",
+        "Tính chính xác hệ số Silhouette theo từng K và chọn đúng giá trị K tối ưu khớp với sampleOutput."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

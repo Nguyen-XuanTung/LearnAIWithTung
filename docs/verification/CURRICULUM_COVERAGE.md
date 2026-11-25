@@ -10,32 +10,32 @@ foundations | fnd-05 | mml, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 foundations | fnd-06 | mml, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 foundations | fnd-07 | mml, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 foundations | fnd-08 | matplotlib-docs, islp | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
-machine-learning | ml-01 | islp, mlcb | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-02 | sklearn, islp | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-03 | islp, mml, sklearn, mlcb | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-04 | mml, d2l, mlcb | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-05 | islp, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-06 | islp, sklearn, mlcb | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-07 | islp, sklearn, mlcb | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-08 | islp, sklearn, mlcb | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-09 | islp, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-10 | islp, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-11 | islp, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-12 | sklearn, islp | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-13 | islp, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-14 | gbdt-docs, islp | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-15 | islp, mml, sklearn, mlcb | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-16 | islp, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-17 | islp, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-18 | islp, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-19 | sklearn, gbdt-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-20 | sklearn, islp | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-21 | islp, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-22 | islp, sklearn, mlcb | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-23 | islp, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-24 | islp, mml, sklearn, mlcb | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-25 | sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-machine-learning | ml-26 | islp, sklearn, gbdt-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
+machine-learning | ml-01 | islp, mlcb | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-02 | sklearn, islp | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-03 | islp, mml, sklearn, mlcb | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-04 | mml, d2l, mlcb | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-05 | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-06 | islp, sklearn, mlcb | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-07 | islp, sklearn, mlcb | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-08 | islp, sklearn, mlcb | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-09 | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-10 | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-11 | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-12 | sklearn, islp | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-13 | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-14 | gbdt-docs, islp | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-15 | islp, mml, sklearn, mlcb | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-16 | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-17 | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-18 | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-19 | sklearn, gbdt-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-20 | sklearn, islp | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-21 | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-22 | islp, sklearn, mlcb | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-23 | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-24 | islp, mml, sklearn, mlcb | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-25 | sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+machine-learning | ml-26 | islp, sklearn, gbdt-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 deep-learning | dl-01 | d2l, d2l-vi | TODO | TODO | TODO | TODO | 0 | 0 | TODO
 deep-learning | dl-02 | d2l, mlcb | TODO | TODO | TODO | TODO | 0 | 0 | TODO
 deep-learning | dl-03 | d2l, d2l-vi | TODO | TODO | TODO | TODO | 0 | 0 | TODO

@@ -1,0 +1,195 @@
+{
+  "id": "ml-19",
+  "slug": "hyperparameter-tuning",
+  "course": "machine-learning",
+  "order": 19,
+  "title": "Tìm kiếm siêu tham số",
+  "englishTitle": "Hyperparameter Tuning",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 25,
+  "prerequisites": [
+    "ml-18"
+  ],
+  "tags": [
+    "grid-search",
+    "random-search",
+    "optuna"
+  ],
+  "sources": [
+    "sklearn",
+    "gbdt-docs"
+  ],
+  "playground": null,
+  "isSupplementary": true,
+  "markdown": "## Mục tiêu bài học\n\nSau bài học này, bạn sẽ nắm vững cách thiết kế quy trình tìm kiếm siêu tham số một cách khoa học và tránh hoàn toàn rò rỉ dữ liệu từ tập kiểm tra:\n\n1. Phân biệt rõ **tham số mô hình** được học trực tiếp từ dữ liệu với **siêu tham số** được cố định trước khi huấn luyện, và hiểu vì sao chọn siêu tham số phải thực hiện trên các fold kiểm định của tập huấn luyện.\n2. Giải thích được cơ sở toán học vì sao **Random Search** và lấy mẫu **log-uniform** thường vượt trội hơn **Grid Search** dưới cùng một ngân sách tính toán khi độ nhạy giữa các siêu tham số không đồng đều.\n3. Hiểu nguyên lý tối ưu hóa Bayes bằng thuật toán **TPE** trong **Optuna** dựa trên tỷ số mật độ $\\ell(x) / g(x)$ để cân bằng giữa thăm dò và khai thác.\n4. Cài đặt chuẩn mực `GridSearchCV`, `RandomizedSearchCV` và `Optuna` bọc trong `Pipeline` trên `StratifiedKFold`, không chạm tới tập kiểm tra `X_test` cho đến bước đánh giá cuối cùng, đồng thời biết khi nào cần dùng **Nested Cross-Validation**.\n\n## Kiến thức cần biết\n\nĐể học tốt bài này, bạn cần nắm hai nền tảng trực tiếp từ các bài trước:\n- **Cross-validation và Resampling (`ml-18`)**: Cơ chế chia $K$-fold, `StratifiedKFold` và lý do mọi bước tiền xử lý như `StandardScaler` phải nằm bên trong từng fold huấn luyện để tránh rò rỉ dữ liệu.\n- **Xác suất có điều kiện và mật độ xác suất cơ bản**: Cách đọc hàm mật độ xác suất $p(x \\mid y)$, phân phối đều $U(a, b)$ và phép biến đổi logarit cơ số 10.\n\n## Bài toán cần giải quyết\n\nHầu hết các thuật toán học máy đều sở hữu những cấu hình cần ấn định trước khi gọi `.fit()`, gọi là **siêu tham số** (hyperparameters). Với SVM nhân RBF, ta phải chọn hệ số phạt $C$ và độ rộng nhân $\\gamma$; với cây tăng cường độ dốc như `HistGradientBoostingClassifier`, ta phải chọn tốc độ học `learning_rate`, số lá tối đa `max_leaf_nodes`, số mẫu tối thiểu ở lá `min_samples_leaf` và hệ số điều chuẩn $L_2$.\n\nNếu giữ nguyên giá trị mặc định, mô hình có thể rơi vào trạng thái chưa khớp hoặc quá khớp rất nặng trên bộ dữ liệu thực tế. Nhưng nếu tìm kiếm siêu tham số một cách tùy tiện, ta sẽ đối mặt ngay với hai rủi ro lớn:\n- **Bùng nổ tổ hợp tìm kiếm**: Thử mọi tổ hợp trên lưới đều khi có $4$ đến $6$ siêu tham số khiến chi phí tính toán tăng theo hàm mũ.\n- **Rò rỉ tập kiểm tra (test leakage)**: Nếu lặp đi lặp lại việc chỉnh siêu tham số dựa trên điểm số của `X_test`, tập kiểm tra mất tư cách là dữ liệu chưa từng thấy và kết quả đánh giá bị thiên lệch lạc quan giả tạo.\n\nTa cần các chiến lược tìm kiếm có hệ thống để vừa tìm được cấu hình mạnh trong ngân sách giới hạn, vừa bảo toàn tính khách quan của tập kiểm tra.\n\n## Ý tưởng cốt lõi\n\nToàn bộ quá trình tìm kiếm siêu tham số phải tuân thủ nguyên tắc tách biệt nghiêm ngặt: tập dữ liệu ban đầu được chia ngay từ đầu thành $D_{\\text{train}}$ và tập giữ lại $D_{\\text{test}}$. Sau đó, $D_{\\text{test}}$ được khóa kín; mọi chiến lược tìm kiếm chỉ được phép làm việc trên các fold kiểm định sinh ra từ $D_{\\text{train}}$.\n\nBa chiến lược phổ biến tương ứng với ba mức độ thông minh khi sử dụng ngân sách $B$ lần đánh giá:\n\n1. **Grid Search (`GridSearchCV`)**: Xây dựng tích Descartes của các giá trị rời rạc định sẵn trên từng trục. Cách này dễ cài đặt và bao phủ đều một lưới nhỏ, nhưng lãng phí ngân sách khi một siêu tham số ít ảnh hưởng làm các điểm thử còn lại bị lặp lại giá trị của siêu tham số quan trọng.\n2. **Random Search (`RandomizedSearchCV`)**: Lấy mẫu ngẫu nhiên độc lập từ phân phối xác suất cho từng siêu tham số (thường dùng phân phối đều trên thang logarit cho các tham số dương trải rộng nhiều bậc độ lớn). Nhờ không bị khóa vào lưới đều, toàn bộ $B$ lần thử tạo ra $B$ giá trị phân biệt trên mỗi chiều, giúp xác suất chạm vùng tối ưu hẹp tăng lên đáng kể (Bergstra và Bengio, 2012).\n3. **Bayesian Optimization với Optuna (`TPESampler`)**: Thay vì chọn cấu hình độc lập như Random Search, Optuna ghi nhớ lịch sử các thử nghiệm trước đó để xây dựng mô hình xác suất đại diện (surrogate model). Những vòng đầu dùng để thăm dò không gian, các vòng sau tập trung lấy mẫu tại những vùng có kỳ vọng cải thiện cao nhất, nhờ đó tiết kiệm ngân sách khi mỗi lần chạy Cross-Validation tốn nhiều thời gian.\n\n## Công thức toán học\n\nXét tập huấn luyện $D_{\\text{train}} = \\{(x^{(i)}, y^{(i)})\\}_{i=1}^{n_{\\text{train}}}$ với ma trận đặc trưng $X_{\\text{train}} \\in \\mathbb{R}^{n_{\\text{train}} \\times d}$, nhãn $y_{\\text{train}} \\in \\{0, 1\\}^{n_{\\text{train}}}$, và tập kiểm tra độc lập $X_{\\text{test}} \\in \\mathbb{R}^{n_{\\text{test}} \\times d}$ chỉ dùng sau cùng. Ký hiệu $\\Lambda = \\Lambda_1 \\times \\dots \\times \\Lambda_p$ là không gian của $p$ siêu tham số, và mỗi ứng viên là vector $\\lambda \\in \\Lambda$.\n\n### 1. Bài toán tối ưu hóa hai tầng trên Cross-Validation\n\nVới thuật toán học máy $A_\\lambda$ và hàm mục tiêu đo chất lượng dự đoán $M$ (ví dụ ROC-AUC, với quy ước cần cực đại hóa), phương pháp $K$-fold Cross-Validation chia $D_{\\text{train}}$ thành $K$ phần rời nhau $D_1, \\dots, D_K$. Điểm trung bình trên $K$ fold là:\n\n$$\n\\bar{S}_{\\text{CV}}(\\lambda) = \\frac{1}{K} \\sum_{k=1}^{K} M\\Big(A_\\lambda\\big(D_{\\text{train}} \\setminus D_k\\big),\\; D_k\\Big)\n$$\n\nMục tiêu tìm kiếm siêu tham số là tìm $\\lambda^*$ chỉ dựa trên $D_{\\text{train}}$:\n\n$$\n\\lambda^* = \\arg\\max_{\\lambda \\in \\Lambda} \\bar{S}_{\\text{CV}}(\\lambda)\n$$\n\nTrong đó:\n- $A_\\lambda(D_{\\text{train}} \\setminus D_k)$ là mô hình (tốt nhất là một `Pipeline` gồm cả tiền xử lý và bộ phân loại) đã học tham số mô hình trên $K - 1$ fold huấn luyện.\n- $D_k$ là fold kiểm định thứ $k$, tuyệt đối không bao gồm mẫu nào từ $D_{\\text{test}}$.\n- Giả định: các mẫu được lấy mẫu độc lập cùng phân phối (hoặc phân tầng đúng tỷ lệ lớp với `StratifiedKFold`), và `Pipeline` không fit bước chuẩn hóa trên toàn bộ $D_{\\text{train}}$ trước khi chia fold.\n\nSau khi có $\\lambda^*$, ta **huấn luyện lại (refit)** $A_{\\lambda^*}$ trên toàn bộ $D_{\\text{train}}$ rồi mới đánh giá đúng một lần trên $D_{\\text{test}}$.\n\n### 2. Ngân sách Grid Search so với xác suất trúng của Random Search\n\nNếu không gian có $p$ chiều và ta chọn $k$ mốc cho mỗi chiều, Grid Search tiêu tốn tổng ngân sách $B = k^p$, nhưng số giá trị phân biệt trên mỗi trục chỉ là $k = B^{1/p}$.\n\nNgược lại, với Random Search gồm $B$ lần rút ngẫu nhiên độc lập, số giá trị phân biệt trên mỗi trục là $B$. Giả sử hiệu năng chủ yếu phụ thuộc vào một siêu tham số quan trọng có vùng tối ưu chiếm tỷ lệ $p_0 \\in (0, 1)$ của miền tìm kiếm. Xác suất để ít nhất một trong $B$ lần thử rơi vào vùng tối ưu đó là:\n\n$$\nP(\\text{trúng ít nhất 1 lần}) = 1 - (1 - p_0)^B\n$$\n\nVới các siêu tham số dương biến thiên qua nhiều bậc độ lớn như $C \\in [a, b]$ ($0 < a < b$), ta lấy mẫu theo phân phối **log-uniform**:\n\n$$\nu \\sim U(\\log_{10} a,\\; \\log_{10} b), \\qquad \\lambda = 10^u\n$$\n\nPhép biến đổi này đảm bảo xác suất lấy mẫu trên mỗi khoảng thập kỷ như $[0.01, 0.1]$, $[0.1, 1]$ hay $[1, 10]$ đều bằng nhau, thay vì dồn toàn bộ mẫu vào vùng giá trị lớn như lấy mẫu đều tuyến tính $U(a, b)$.\n\n### 3. Thuật toán TPE (Tree-structured Parzen Estimator) trong Optuna\n\nKhác với Gaussian Process mô hình hóa trực tiếp $p(s \\mid \\lambda)$ (xác suất điểm số $s$ khi biết siêu tham số $\\lambda$), TPE mô hình hóa phân phối ngược $p(\\lambda \\mid s)$ bằng cách chia lịch sử các cấu hình đã thử thành hai nhóm tại ngưỡng phân vị $\\gamma_{\\text{TPE}} \\in (0, 1)$ của điểm số $s^*$:\n\n$$\np(\\lambda \\mid s) = \\begin{cases} \\ell(\\lambda) & \\text{nếu } s \\ge s^* \\text{ (nhóm cấu hình tốt)} \\\\ g(\\lambda) & \\text{nếu } s < s^* \\text{ (nhóm cấu hình còn lại)} \\end{cases}\n$$\n\nTrong đó $\\ell(\\lambda)$ và $g(\\lambda)$ được ước lượng bằng bộ ước lượng mật độ nhân (Parzen window / KDE). Bergstra và cộng sự chứng minh rằng cực đại hóa tiêu chí **Expected Improvement (EI)** tương đương với cực đại hóa tỷ số mật độ giữa nhóm tốt và nhóm kém:\n\n$$\n\\text{EI}_{s^*}(\\lambda) \\propto \\left(\\gamma_{\\text{TPE}} + \\frac{g(\\lambda)}{\\ell(\\lambda)}(1 - \\gamma_{\\text{TPE}})\\right)^{-1} \\implies \\lambda_{\\text{next}} = \\arg\\max_{\\lambda} \\frac{\\ell(\\lambda)}{g(\\lambda)}\n$$\n\nTrực giác của công thức rất gọn (với $\\gamma_{\\text{TPE}} = P(s \\ge s^*) \\in (0, 1)$ và mật độ $\\ell(\\lambda), g(\\lambda) > 0$): Optuna ưu tiên sinh ra cấu hình $\\lambda$ có mật độ cao trong nhóm tốt $\\ell(\\lambda)$ nhưng mật độ thấp trong nhóm kém $g(\\lambda)$.\n\n## Ví dụ tính bằng tay\n\nHãy kiểm chứng ba phép tính cốt lõi bằng tay trước khi đối chiếu với code Python.\n\n### Phép tính 1: Xác suất trúng của Random Search so với lưới $3 \\times 3$\n\nGiả sử ta có ngân sách đúng $B = 9$ lần thử cho hai siêu tham số $(\\lambda_1, \\lambda_2)$, và hiệu năng chủ yếu phụ thuộc vào $\\lambda_1$ với vùng tối ưu chiếm $p_0 = 0.20$ miền tìm kiếm:\n- **Grid Search ($3 \\times 3$)**: chỉ kiểm tra được $9^{1/2} = 3$ giá trị phân biệt trên trục $\\lambda_1$. Nếu ba nút lưới đặt ở các vị trí $0.17, 0.50, 0.83$ còn vùng tối ưu nằm ở $[0.25, 0.45]$, cả $9$ lần chạy lưới đều trượt khỏi vùng tối ưu.\n- **Random Search ($B = 9$)**: kiểm tra $9$ giá trị phân biệt trên trục $\\lambda_1$. Xác suất trúng vùng tối ưu tối thiểu một lần là:\n\n$$\nP(\\text{trúng}) = 1 - (1 - 0.20)^9 = 1 - 0.8^9 = 1 - 0.1342 = 0.8658 \\quad (86.58\\%)\n$$\n\n### Phép tính 2: Lấy mẫu log-uniform so với đều tuyến tính cho $C \\in [0.01, 100]$\n\nNếu lấy mẫu đều tuyến tính $C \\sim U(0.01, 100)$, xác suất rơi vào khoảng $[0.01, 1]$ là:\n\n$$\nP(C \\in [0.01, 1]) = \\frac{1 - 0.01}{100 - 0.01} = \\frac{0.99}{99.99} = 0.0099 \\quad (< 1\\%)\n$$\n\nKhoảng $90.01\\%$ mẫu bị dồn vào $[10, 100]$. Ngược lại, dùng phân phối **log-uniform** bằng cách rút $u \\sim U(-2, 2)$ với ba giá trị $u = [-0.5, 0.0, 1.5]$, ta chuyển về không gian gốc $C = 10^u$:\n\n$$\n10^{-0.5} = 0.3162, \\qquad 10^{0.0} = 1.0000, \\qquad 10^{1.5} = 31.6228\n$$\n\nMỗi thập kỷ $[0.01, 0.1]$, $[0.1, 1]$, $[1, 10]$, $[10, 100]$ đều chiếm đúng $25\\%$ xác suất lấy mẫu.\n\n### Phép tính 3: Chọn cấu hình tốt nhất từ 3-fold CV và tỷ số TPE\n\nGiả sử trên $D_{\\text{train}}$ (không chạm tới $D_{\\text{test}}$), ta đánh giá ba cấu hình ứng viên bằng $3$-fold Cross-Validation (đo ROC-AUC):\n- $\\theta_1$: $[0.78, 0.81, 0.79] \\implies \\bar{s}_1 = \\frac{0.78 + 0.81 + 0.79}{3} = 0.7933$, độ lệch chuẩn mẫu $0.0153$.\n- $\\theta_2$: $[0.88, 0.90, 0.89] \\implies \\bar{s}_2 = \\frac{0.88 + 0.90 + 0.89}{3} = 0.8900$, độ lệch chuẩn mẫu $0.0100$.\n- $\\theta_3$: $[0.82, 0.80, 0.81] \\implies \\bar{s}_3 = \\frac{0.82 + 0.80 + 0.81}{3} = 0.8100$, độ lệch chuẩn mẫu $0.0100$.\n\nTa chọn $\\theta^* = \\theta_2$ ($\\bar{s}_2 = 0.8900$) rồi refit trên toàn bộ $D_{\\text{train}}$. Tiếp theo, trong bước gợi ý của Optuna TPE, xét hai ứng viên mới $x_A$ (gần vùng tốt) và $x_B$ (gần vùng kém):\n- Ứng viên $x_A$ có $\\ell(x_A) = 0.60, g(x_A) = 0.10 \\implies \\frac{\\ell(x_A)}{g(x_A)} = 6.0000$.\n- Ứng viên $x_B$ có $\\ell(x_B) = 0.15, g(x_B) = 0.45 \\implies \\frac{\\ell(x_B)}{g(x_B)} = 0.3333$.\n\nOptuna chọn $x_A$ vì tỷ số mật độ kỳ vọng cải thiện cao gấp $18$ lần so với $x_B$.\n\n## Các bước hoạt động\n\nQuy trình chuẩn mực để tìm kiếm siêu tham số trong thực tế gồm sáu bước khép kín:\n\n1. **Tách tập giữ lại `X_test, y_test` ngay từ đầu**: Dùng `train_test_split` (với `stratify=y` cho phân loại) và khóa chặt `X_test, y_test`.\n2. **Đóng gói toàn bộ tiền xử lý vào `Pipeline`**: Đặt `StandardScaler`, bộ mã hóa hoặc xử lý thiếu vào `Pipeline` cùng với mô hình để mỗi fold kiểm định fit lại từ đầu trên phần train của fold đó.\n3. **Định nghĩa không gian tìm kiếm hợp lý**: Chọn thang đo `log-uniform` cho các tham số dương trải rộng nhiều bậc (như `C`, `gamma`, `learning_rate`, `l2_regularization`) và chọn thước đo phù hợp (`roc_auc`, `f1`, `neg_root_mean_squared_error`).\n4. **Chạy tìm kiếm trên các fold của `X_train`**: Dùng `GridSearchCV` nếu không gian rất nhỏ và rời rạc; dùng `RandomizedSearchCV` hoặc `Optuna` nếu không gian nhiều chiều hoặc có tham số liên tục.\n5. **Refit cấu hình tối ưu trên toàn bộ `X_train`**: Sau khi chốt $\\lambda^*$ có điểm CV cao nhất, huấn luyện lại mô hình trên trọn vẹn `(X_train, y_train)` (lưu ý `GridSearchCV` và `RandomizedSearchCV` tự làm bước này khi `refit=True`, còn với `Optuna` bạn tự khởi tạo lại `Pipeline` với `study.best_params` rồi gọi `.fit(X_train, y_train)`).\n6. **Đánh giá đúng một lần trên `X_test` (hoặc dùng Nested CV để kiểm định quy trình)**: Báo cáo kết quả tổng quát hóa cuối cùng trên `X_test` mà không quay lại sửa siêu tham số nữa.\n\n![So sánh Grid Search, Random Search và Optuna TPE](/diagrams/ml-19.svg)\n\n## Đọc hiểu code mẫu\n\nFile `examples/machine-learning/ml-19.py` cài đặt ba phần thực nghiệm có thể tái lập hoàn toàn với `SEED = 42`:\n\n- **Hàm `verify_hand_worked_example`**: Đối chiếu chính xác bằng NumPy toàn bộ bốn nhóm kết quả tính tay gồm xác suất trúng `0.8658` khi $B = 9$, chuyển đổi log-uniform `[0.3162, 1.0, 31.6228]` cùng xác suất tuyến tính `0.0099`, trung bình 3-fold CV (`0.7933`, `0.89`, `0.81`) và tỷ số TPE (`6.0` so với `0.3333`).\n- **Hàm `run_tuning_comparison`**: Tạo bộ dữ liệu phân loại nhị phân mất cân bằng nhẹ (`600` mẫu, `12` đặc trưng, tỷ lệ lớp $70/30$), tách `X_train` shape `(450, 12)` và `X_test` shape `(150, 12)`, rồi giữ cố định cùng ngân sách `36` cấu hình trên `StratifiedKFold(n_splits=5)` để so sánh công bằng cho `Pipeline(StandardScaler -> SVC)`:\n  - **Baseline `SVC` mặc định** (không tuning): `CV ROC-AUC = 0.8982`, `Hold-out Test ROC-AUC = 0.917`.\n  - **`GridSearchCV` ($3 \\times 3 \\times 2 \\times 2 = 36$ điểm lưới)**: `CV ROC-AUC = 0.9021`, `Hold-out Test ROC-AUC = 0.9215` với `C=20.0, gamma=0.05, kernel='rbf', class_weight=None`. Do mỗi trục liên tục chỉ có $3$ mốc rời rạc nên lưới chưa chạm vùng tối ưu hẹp hơn.\n  - **`RandomizedSearchCV` (`n_iter=36`, dùng `loguniform`)**: `CV ROC-AUC = 0.9084`, `Hold-out Test ROC-AUC = 0.9273` với `C=5.5227, gamma=0.0526`. Điểm CV vượt qua Grid Search nhờ thử được $36$ giá trị liên tục phân biệt.\n  - **`Optuna` (`TPESampler`, `n_startup_trials=10`, `n_trials=36`)**: `CV ROC-AUC = 0.9153`, `Hold-out Test ROC-AUC = 0.9223` với `C=151.6765, gamma=0.0095`. Optuna đạt điểm **CV ROC-AUC cao nhất** nhờ 26 vòng cuối tập trung khai thác vùng `C` lớn và `gamma` nhỏ quanh $0.01$. Hãy chú ý chi tiết rất thực tế: điểm Hold-out Test của Optuna (`0.9223`) không nhất thiết phải lớn hơn Random (`0.9273`) trên một tập test $150$ mẫu vì hai lý do: sai số lấy mẫu hữu hạn của tập test và hiện tượng tối ưu quá sát điểm CV (CV overfitting) khi cố đẩy điểm CV lên mức tối đa.\n- **Hàm `run_nested_cv_check`**: Chạy Nested Cross-Validation (`outer_cv = 3` fold, `inner_cv = 3` fold) hoàn toàn bên trong `X_train` (`450` mẫu), cho ước lượng khách quan của cả quy trình tuning là `0.8647 +/- 0.0145`. Giá trị này thấp hơn `0.9084` của 5-fold CV một phần vì ở vòng lặp trong của Nested $3 \\times 3$ mỗi mô hình chỉ được học trên khoảng `200` mẫu thay vì `360` mẫu, đồng thời phản ánh việc loại bỏ thiên lệch lạc quan khi vừa chọn siêu tham số vừa ước lượng hiệu năng.\n\n## Khi nào nên sử dụng?\n\nBảng dưới đây giúp bạn chọn đúng công cụ tùy theo kích thước không gian tìm kiếm và thời gian huấn luyện mô hình:\n\n| Tình huống thực tế | Chiến lược ưu tiên | Lý do chính |\n| --- | --- | --- |\n| Số siêu tham số ít ($1$ đến $2$), miền rời rạc nhỏ, chạy nhanh | `GridSearchCV` | Bao phủ đầy đủ mọi tổ hợp và dễ lặp lại kết quả cố định |\n| Không gian $3$ đến $5$ chiều, có tham số liên tục nhiều bậc độ lớn | `RandomizedSearchCV` với `loguniform` | Dễ song song hóa hoàn toàn, không lãng phí ngân sách vào lưới thô |\n| Mỗi lần chạy mô hình tốn thời gian (GBDT lớn, MLP), không gian phức tạp có điều kiện rẽ nhánh | `Optuna` (`TPESampler` + Pruning) | Học từ lịch sử thử nghiệm để thu hẹp vùng tìm kiếm và cắt sớm trial kém |\n| Dữ liệu nhỏ và muốn ước lượng không thiên lệch hiệu năng của cả quy trình tuning | Nested Cross-Validation | Tách vòng chọn siêu tham số (inner CV) khỏi vòng ước lượng lỗi tổng quát (outer CV) |\n\n## Lỗi thường gặp\n\n- **Tuning siêu tham số trên `X_test` hoặc chọn cấu hình có điểm Test cao nhất để báo cáo**: Đây là lỗi rò rỉ dữ liệu nghiêm trọng. Dù bạn không gọi `.fit()` trên `X_test`, việc dùng điểm Test để chọn giữa $36$ cấu hình đã làm thông tin từ `X_test` điều khiển mô hình cuối cùng.\n- **Chuẩn hóa dữ liệu trước khi đưa vào `GridSearchCV` hoặc `Optuna`**: Nếu gọi `StandardScaler().fit_transform(X_train)` ở bên ngoài rồi mới đưa vào `cross_val_score`, giá trị trung bình và độ lệch chuẩn của các fold kiểm định đã bị rò rỉ vào quá trình huấn luyện từng fold. Luôn đặt `StandardScaler()` bên trong `Pipeline`.\n- **Lấy mẫu đều tuyến tính cho `learning_rate`, `C` hay `gamma`**: Nếu lấy mẫu `uniform(1e-4, 1.0)` cho `learning_rate`, có tới $90\\%$ thử nghiệm rơi vào $[0.1, 1.0]$ và chỉ $1\\%$ rơi vào $[0.0001, 0.01]$. Hãy luôn bật `log=True` trong `trial.suggest_float` hoặc dùng `scipy.stats.loguniform`.\n- **Quá khớp vào điểm Cross-Validation (Over-tuning CV)**: Chạy hàng nghìn thử nghiệm Optuna trên tập dữ liệu nhỏ sẽ vô tình tìm ra cấu hình \"ăn may\" với đúng cách chia K-fold hiện tại nhưng không cải thiện hiệu năng trên dữ liệu mới. Hãy đặt ngân sách hợp lý, theo dõi độ lệch chuẩn giữa các fold và dùng Nested CV khi cần đánh giá nghiêm ngặt.\n\n## Bài tập\n\nHoàn thành bốn câu hỏi trắc nghiệm và bài tập lập trình `tune_svc_on_cv` để thực hành quy trình đánh giá các cấu hình siêu tham số bằng `StratifiedKFold` và `Pipeline` trên tập huấn luyện trước khi refit và dự đoán một lần duy nhất trên tập kiểm tra.\n\n## Tóm tắt\n\n- Mọi bước tìm kiếm siêu tham số (`GridSearchCV`, `RandomizedSearchCV`, `Optuna`) chỉ được phép đánh giá trên tập kiểm định hoặc các fold Cross-Validation của `X_train`; tập giữ lại `X_test` chỉ mở ra đúng một lần sau khi đã chốt và refit mô hình tốt nhất.\n- `RandomizedSearchCV` kết hợp phân phối `loguniform` thường hiệu quả hơn `GridSearchCV` trên không gian liên tục nhiều chiều vì mỗi lần thử cho một giá trị phân biệt mới trên từng trục siêu tham số.\n- `Optuna` với `TPESampler` mô hình hóa hai mật độ $\\ell(\\lambda)$ (nhóm tốt) và $g(\\lambda)$ (nhóm kém) để chọn cấu hình kế tiếp cực đại hóa tỷ số $\\ell(\\lambda) / g(\\lambda)$.\n- Luôn bọc bước tiền xử lý như `StandardScaler` trong `Pipeline` bên trong vòng lặp CV để ngăn chặn hoàn toàn rò rỉ dữ liệu giữa các fold, và dùng Nested CV khi muốn ước lượng khách quan hiệu năng của cả quy trình tuning.\n\n## Tài liệu tham khảo\n\n- scikit-learn developers (nguồn `sklearn`), *Tuning the hyper-parameters of an estimator* (`GridSearchCV`, `RandomizedSearchCV`, `Nested versus non-nested cross-validation`).\n- Optuna developers (nguồn `gbdt-docs`), *Optuna Documentation: A hyperparameter optimization framework* (`TPESampler`, `suggest_float(..., log=True)`).\n- James Bergstra, Yoshua Bengio (2012), *Random Search for Hyper-Parameter Optimization*, Journal of Machine Learning Research (JMLR 13).",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Mục tiêu bài học",
+      "id": "muc-tieu-bai-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Kiến thức cần biết",
+      "id": "kien-thuc-can-biet"
+    },
+    {
+      "level": 2,
+      "text": "Bài toán cần giải quyết",
+      "id": "bai-toan-can-giai-quyet"
+    },
+    {
+      "level": 2,
+      "text": "Ý tưởng cốt lõi",
+      "id": "y-tuong-cot-loi"
+    },
+    {
+      "level": 2,
+      "text": "Công thức toán học",
+      "id": "cong-thuc-toan-hoc"
+    },
+    {
+      "level": 3,
+      "text": "1. Bài toán tối ưu hóa hai tầng trên Cross-Validation",
+      "id": "1-bai-toan-toi-uu-hoa-hai-tang-tren-cross-validation"
+    },
+    {
+      "level": 3,
+      "text": "2. Ngân sách Grid Search so với xác suất trúng của Random Search",
+      "id": "2-ngan-sach-grid-search-so-voi-xac-suat-trung-cua-random-search"
+    },
+    {
+      "level": 3,
+      "text": "3. Thuật toán TPE (Tree-structured Parzen Estimator) trong Optuna",
+      "id": "3-thuat-toan-tpe-tree-structured-parzen-estimator-trong-optuna"
+    },
+    {
+      "level": 2,
+      "text": "Ví dụ tính bằng tay",
+      "id": "vi-du-tinh-bang-tay"
+    },
+    {
+      "level": 3,
+      "text": "Phép tính 1: Xác suất trúng của Random Search so với lưới $3 \\times 3$",
+      "id": "phep-tinh-1-xac-suat-trung-cua-random-search-so-voi-luoi-3-times-3"
+    },
+    {
+      "level": 3,
+      "text": "Phép tính 2: Lấy mẫu log-uniform so với đều tuyến tính cho $C \\in [0.01, 100]$",
+      "id": "phep-tinh-2-lay-mau-log-uniform-so-voi-deu-tuyen-tinh-cho-c-in-0-01-100"
+    },
+    {
+      "level": 3,
+      "text": "Phép tính 3: Chọn cấu hình tốt nhất từ 3-fold CV và tỷ số TPE",
+      "id": "phep-tinh-3-chon-cau-hinh-tot-nhat-tu-3-fold-cv-va-ty-so-tpe"
+    },
+    {
+      "level": 2,
+      "text": "Các bước hoạt động",
+      "id": "cac-buoc-hoat-dong"
+    },
+    {
+      "level": 2,
+      "text": "Đọc hiểu code mẫu",
+      "id": "doc-hieu-code-mau"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào nên sử dụng?",
+      "id": "khi-nao-nen-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lỗi thường gặp",
+      "id": "loi-thuong-gap"
+    },
+    {
+      "level": 2,
+      "text": "Bài tập",
+      "id": "bai-tap"
+    },
+    {
+      "level": 2,
+      "text": "Tóm tắt",
+      "id": "tom-tat"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu tham khảo",
+      "id": "tai-lieu-tham-khao"
+    }
+  ],
+  "diagramUrl": "diagrams/ml-19.svg",
+  "quizzes": [
+    {
+      "id": "ml-19-q1",
+      "type": "single_choice",
+      "question": "Với cùng ngân sách $B = 25$ lần đánh giá trên hai siêu tham số liên tục $(\\lambda_1, \\lambda_2)$ trong đó chỉ $\\lambda_1$ ảnh hưởng mạnh đến điểm validation, vì sao Random Search thường vượt trội hơn Grid Search $5 \\times 5$?",
+      "options": [
+        "Random Search thử được 25 giá trị phân biệt trên trục $\\lambda_1$, còn lưới $5 \\times 5$ chỉ thử được 5 giá trị phân biệt và lặp lại 5 lần trên mỗi giá trị đó",
+        "Random Search tự động tính đạo hàm bậc hai của điểm validation theo siêu tham số",
+        "Grid Search luôn bị rò rỉ dữ liệu từ tập Test vào tập Train, còn Random Search thì không",
+        "Random Search giảm số fold của Cross-Validation xuống còn 1 fold nên chạy nhanh gấp 5 lần"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Theo kết quả kinh điển của Bergstra và Bengio (2012), một lưới đều $k \\times k$ với $k^2 = B$ chỉ chiếu xuống mỗi trục đúng $k = \\sqrt{B}$ giá trị phân biệt. Khi hiệu năng mô hình nhạy với $\\lambda_1$ hơn nhiều so với $\\lambda_2$, Random Search dùng toàn bộ ngân sách $B$ để thử $B$ giá trị khác nhau của $\\lambda_1$, làm tăng mạnh xác suất chạm vào vùng tối ưu hẹp."
+    },
+    {
+      "id": "ml-19-q2",
+      "type": "code_output",
+      "question": "Đoạn code NumPy sau mô phỏng cách chuyển đổi từ mẫu đều trên trục logarit sang không gian gốc của siêu tham số $C$ và tính xác suất ít nhất 1 trong 4 lần thử ngẫu nhiên rơi vào vùng tối ưu chiếm $25\\%$ miền tìm kiếm. Kết quả in ra là gì?\n```python\nimport numpy as np\n\nu = np.array([-2.0, -0.5, 0.0, 1.5])\nc_vals = np.power(10.0, u)\np_hit = 1.0 - (1.0 - 0.25) ** 4\nprint(np.round(c_vals, 4).tolist(), round(p_hit, 4))\n```",
+      "options": [
+        "[0.01, 0.3162, 1.0, 31.6228] 0.6836",
+        "[0.01, 0.5, 1.0, 15.0] 0.75",
+        "[0.01, 0.3162, 1.0, 31.6228] 0.3164",
+        "[-2.0, -0.5, 0.0, 1.5] 0.6836"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Ta có $10^{-2} = 0.01$, $10^{-0.5} \\approx 0.3162$, $10^0 = 1.0$ và $10^{1.5} \\approx 31.6228$. Với 4 lần lấy mẫu độc lập vào vùng có xác suất trúng mỗi lần là $0.25$, xác suất trượt cả 4 lần là $(1 - 0.25)^4 = 0.75^4 \\approx 0.3164$, nên xác suất trúng tối thiểu 1 lần là $1 - 0.3164 = 0.6836$."
+    },
+    {
+      "id": "ml-19-q3",
+      "type": "true_false",
+      "question": "Nếu ta chỉ gọi `model.fit(X_train, y_train)` trong quá trình huấn luyện nhưng lại dùng điểm đánh giá trên `X_test, y_test` để chọn ra cặp $(C, \\gamma)$ tốt nhất và báo cáo chính điểm `X_test` đó làm kết quả tổng quát hóa, quy trình này vẫn hoàn toàn hợp lệ vì trọng số mô hình không học từ `X_test`.",
+      "correctAnswer": false,
+      "explanation": "Sai. Dù các tham số mô hình không trực tiếp cập nhật trên `X_test`, việc chọn cấu hình siêu tham số dựa trên điểm số của `X_test` đã làm thông tin từ tập kiểm tra rò rỉ vào quyết định lựa chọn mô hình. Điểm `X_test` báo cáo lúc đó sẽ bị thiên lệch lạc quan. Tập `X_test` chỉ được phép mở ra đúng một lần sau khi đã chốt hoàn toàn siêu tham số trên Validation hoặc Cross-Validation."
+    },
+    {
+      "id": "ml-19-q4",
+      "type": "single_choice",
+      "question": "Trong thuật toán TPE (`TPESampler`) của Optuna, hai hàm mật độ $\\ell(x)$ và $g(x)$ đóng vai trò gì khi đề xuất siêu tham số mới $x$?",
+      "options": [
+        "$\\ell(x)$ ước lượng phân bố các cấu hình cho kết quả tốt nhất và $g(x)$ ước lượng phân bố các cấu hình còn lại; Optuna ưu tiên ứng viên cực đại hóa tỷ số $\\ell(x) / g(x)$",
+        "$\\ell(x)$ là hàm mất mát trên tập Train và $g(x)$ là gradient bậc một theo siêu tham số $x$",
+        "$\\ell(x)$ là cận dưới và $g(x)$ là cận trên của lưới Grid Search",
+        "$\\ell(x)$ đo thời gian chạy của mô hình và $g(x)$ đo dung lượng RAM tiêu thụ"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tree-structured Parzen Estimator (TPE) chia lịch sử các thử nghiệm đã chạy thành nhóm tốt (theo ngưỡng phân vị $\\gamma_{\\text{TPE}}$) để dựng mật độ $\\ell(x)$ và nhóm còn lại để dựng mật độ $g(x)$. Cực đại hóa Expected Improvement trong TPE tương đương với việc chọn điểm $x$ có tỷ số $\\ell(x) / g(x)$ lớn nhất, tức rất giống các cấu hình tốt nhưng khác với các cấu hình kém."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-19-ex1",
+      "title": "Tìm kiếm siêu tham số SVC trên Validation CV không rò rỉ tập Test",
+      "prompt": "Viết hàm `tune_svc_on_cv(X_train, y_train, X_test, param_candidates, n_splits=5, random_state=42)` bằng `scikit-learn`. Hàm cần: (1) kiểm tra `X_train` shape `(n, d)` khác rỗng, `X_test` shape `(m, d)` khác rỗng có cùng `d`, `y_train` shape `(n,)` có ít nhất 2 lớp, `n_splits >= 2`, `param_candidates` khác rỗng và mỗi phần tử có `'C' > 0`, `'gamma' > 0` (ném `ValueError` nếu vi phạm); (2) dùng `StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)` và `Pipeline([('scaler', StandardScaler()), ('clf', SVC(kernel='rbf', C=..., gamma=..., random_state=random_state))])` để đánh giá từng ứng viên bằng `cross_val_score(..., scoring='roc_auc')` hoàn toàn trên `(X_train, y_train)` mà không chạm tới `X_test`; (3) chọn cấu hình có điểm CV ROC-AUC trung bình cao nhất, refit `Pipeline` đó trên toàn bộ `(X_train, y_train)` rồi tính `decision_function(X_test)`; (4) trả về từ điển gồm `best_params`, `best_cv_auc` (làm tròn 4 chữ số), `cv_scores` (danh sách điểm trung bình từng ứng viên làm tròn 4 chữ số) và `test_scores` (danh sách giá trị `decision_function` làm tròn 4 chữ số).",
+      "starterCode": "import numpy as np\nfrom sklearn.datasets import make_classification\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\n\ndef tune_svc_on_cv(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_test: np.ndarray,\n    param_candidates: list[dict[str, float]],\n    n_splits: int = 5,\n    random_state: int = 42,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\nX, y = make_classification(n_samples=240, n_features=8, n_informative=5, n_redundant=1, weights=[0.7, 0.3], random_state=42)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)\ncandidates = [\n    {\"C\": 0.1, \"gamma\": 0.1},\n    {\"C\": 1.0, \"gamma\": 0.05},\n    {\"C\": 10.0, \"gamma\": 0.05},\n    {\"C\": 50.0, \"gamma\": 0.01},\n]\nresult = tune_svc_on_cv(X_tr, y_tr, X_te, candidates, n_splits=5, random_state=42)\ntest_auc = round(float(roc_auc_score(y_te, result[\"test_scores\"])), 4)\nprint(\"Best params:\", result[\"best_params\"])\nprint(\"CV AUCs:\", result[\"cv_scores\"])\nprint(\"Best CV AUC:\", result[\"best_cv_auc\"], \"| Hold-out Test AUC:\", test_auc)",
+      "sampleInput": "X_tr=(180, 8), X_te=(60, 8), 4 candidates (C, gamma), n_splits=5, random_state=42",
+      "sampleOutput": "Best params: {'C': 50.0, 'gamma': 0.01}\nCV AUCs: [0.898, 0.9025, 0.9171, 0.936]\nBest CV AUC: 0.936 | Hold-out Test AUC: 0.9206",
+      "hints": [
+        "Kiểm tra đầy đủ shape của `X_train`, `y_train`, `X_test`, số lớp của `y_train >= 2`, `n_splits >= 2`, `param_candidates` khác rỗng và giá trị `C`, `gamma` đều dương.",
+        "Khởi tạo `StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)` và bọc `StandardScaler()` cùng `SVC(kernel='rbf', ...)` trong `Pipeline` trước khi truyền vào `cross_val_score(..., scoring='roc_auc')` chỉ trên `(X_train, y_train)`.",
+        "Sau khi tìm được `best_params` có điểm CV trung bình cao nhất, tạo lại `Pipeline` với `best_params`, gọi `.fit(X_train, y_train)` rồi mới gọi `.decision_function(X_test)` để lấy `test_scores`."
+      ],
+      "solution": "import numpy as np\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\n\ndef tune_svc_on_cv(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_test: np.ndarray,\n    param_candidates: list[dict[str, float]],\n    n_splits: int = 5,\n    random_state: int = 42,\n) -> dict[str, object]:\n    X_tr = np.asarray(X_train, dtype=np.float64)\n    y_tr = np.asarray(y_train)\n    X_te = np.asarray(X_test, dtype=np.float64)\n\n    if X_tr.ndim != 2 or X_te.ndim != 2 or y_tr.ndim != 1:\n        raise ValueError(\"X_train và X_test phải là mảng 2 chiều, y_train phải là mảng 1 chiều.\")\n    if X_tr.shape[0] == 0 or X_te.shape[0] == 0:\n        raise ValueError(\"X_train và X_test không được rỗng.\")\n    if X_tr.shape[0] != y_tr.shape[0]:\n        raise ValueError(\"Số mẫu của X_train phải khớp với độ dài y_train.\")\n    if X_tr.shape[1] != X_te.shape[1]:\n        raise ValueError(\"Số đặc trưng của X_train và X_test phải bằng nhau.\")\n    if len(np.unique(y_tr)) < 2:\n        raise ValueError(\"y_train phải có ít nhất 2 lớp phân biệt.\")\n    if n_splits < 2:\n        raise ValueError(\"n_splits phải >= 2.\")\n    if not param_candidates:\n        raise ValueError(\"param_candidates không được rỗng.\")\n\n    cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)\n    cv_scores = []\n    best_idx = 0\n    best_score = -np.inf\n\n    for idx, cand in enumerate(param_candidates):\n        if \"C\" not in cand or \"gamma\" not in cand:\n            raise ValueError(\"Mỗi cấu hình phải có khóa 'C' và 'gamma'.\")\n        c_val = float(cand[\"C\"])\n        g_val = float(cand[\"gamma\"])\n        if c_val <= 0.0 or g_val <= 0.0:\n            raise ValueError(\"C và gamma phải > 0.\")\n\n        pipe = Pipeline([\n            (\"scaler\", StandardScaler()),\n            (\"clf\", SVC(kernel=\"rbf\", C=c_val, gamma=g_val, random_state=random_state)),\n        ])\n        fold_scores = cross_val_score(pipe, X_tr, y_tr, cv=cv, scoring=\"roc_auc\", n_jobs=1)\n        mean_score = float(np.mean(fold_scores))\n        cv_scores.append(round(mean_score, 4))\n\n        if mean_score > best_score:\n            best_score = mean_score\n            best_idx = idx\n\n    best_params = {\n        \"C\": float(param_candidates[best_idx][\"C\"]),\n        \"gamma\": float(param_candidates[best_idx][\"gamma\"]),\n    }\n    final_pipe = Pipeline([\n        (\"scaler\", StandardScaler()),\n        (\"clf\", SVC(kernel=\"rbf\", C=best_params[\"C\"], gamma=best_params[\"gamma\"], random_state=random_state)),\n    ])\n    final_pipe.fit(X_tr, y_tr)\n    test_scores = final_pipe.decision_function(X_te)\n\n    return {\n        \"best_params\": best_params,\n        \"best_cv_auc\": round(float(best_score), 4),\n        \"cv_scores\": cv_scores,\n        \"test_scores\": np.round(test_scores, 4).tolist(),\n    }",
+      "rubric": [
+        "Kiểm tra đầy đủ điều kiện biên đầu vào (shape, độ dài khớp, số lớp >= 2, n_splits >= 2, param_candidates hợp lệ) và ném ValueError.",
+        "Đặt StandardScaler và SVC vào Pipeline trong cross_val_score hoàn toàn trên X_train, tuyệt đối không rò rỉ X_test vào quá trình chọn siêu tham số.",
+        "Chọn đúng cấu hình tốt nhất theo điểm CV ROC-AUC trung bình, refit trên toàn bộ X_train và trả về đúng định dạng kết quả."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

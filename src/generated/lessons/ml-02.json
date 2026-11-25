@@ -1,0 +1,187 @@
+{
+  "id": "ml-02",
+  "slug": "dataset-and-preprocessing",
+  "course": "machine-learning",
+  "order": 2,
+  "title": "Dataset và tiền xử lý dữ liệu",
+  "englishTitle": "Dataset and Preprocessing",
+  "difficulty": "beginner",
+  "estimatedMinutes": 25,
+  "prerequisites": [
+    "fnd-03",
+    "ml-01"
+  ],
+  "tags": [
+    "preprocessing",
+    "scaling",
+    "pipeline",
+    "data-leakage"
+  ],
+  "sources": [
+    "sklearn",
+    "islp"
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "markdown": "## Mục tiêu bài học\n\nSau bài học này, bạn sẽ nắm vững quy trình chuẩn bị dữ liệu đầu vào trước khi huấn luyện mô hình học máy:\n\n1. Hiểu lý do phải chia tập huấn luyện và tập kiểm thử trước mọi bước biến đổi thống kê để ngăn chặn rò rỉ dữ liệu.\n2. Nắm rõ công thức và sự khác biệt giữa chuẩn hóa Z-score (`StandardScaler`), co giãn Min-Max (`MinMaxScaler`), điền khuyết (`SimpleImputer`) và mã hóa biến phân loại (`OneHotEncoder`, `OrdinalEncoder`).\n3. Tự cài đặt bộ tiền xử lý dữ liệu bảng bằng NumPy khớp chính xác với `ColumnTransformer` và `Pipeline` của scikit-learn.\n4. Nhận diện và tránh được các lỗi rò rỉ dữ liệu phổ biến trong quá trình đánh giá mô hình.\n\n## Kiến thức cần biết\n\nBài học này sử dụng kiến thức về thao tác `DataFrame`, xử lý giá trị thiếu cơ bản và trích xuất mảng NumPy từ bài `fnd-03`, kết hợp với tư duy tách biệt giai đoạn huấn luyện và đánh giá mô hình ở bài `ml-01`. Bạn cần quen thuộc với cách tính trung bình, độ lệch chuẩn trên trục cột của ma trận $X \\in \\mathbb{R}^{n \\times d}$.\n\n## Bài toán cần giải quyết\n\nDữ liệu thô thu thập từ hệ thống nghiệp vụ hiếm khi ở dạng ma trận số sạch sẽ để đưa thẳng vào thuật toán học máy. Một bảng dữ liệu thực tế thường tồn tại đồng thời bốn vấn đề lớn: các cột có kiểu dữ liệu hỗn hợp giữa số và chuỗi phân loại, nhiều ô bị bỏ trống (`NaN`), biên độ các cột số lệch nhau hàng nghìn lần (ví dụ thu nhập tính bằng chục triệu đồng còn số năm kinh nghiệm chỉ từ một đến vài chục), và sự xuất hiện của các danh mục lạ khi mô hình chạy thực tế.\n\nNếu bạn đưa trực tiếp dữ liệu lệch thang đo vào các thuật toán dựa trên khoảng cách như K-Nearest Neighbors hay tối ưu bằng Gradient Descent như Hồi quy Logistic, đặc trưng có giá trị lớn sẽ chi phối hoàn toàn hàm khoảng cách và làm đường đồng mức bị kéo dãn méo mó. Nguy hiểm hơn, nếu bạn điền khuyết hoặc tính trung bình chuẩn hóa trên toàn bộ tập dữ liệu trước khi chia `train/test`, thông tin của tập kiểm thử đã lọt vào quá trình huấn luyện, tạo ra hiện tượng rò rỉ dữ liệu khiến kết quả kiểm tra bị lạc quan giả tạo.\n\n## Ý tưởng cốt lõi\n\nTiền xử lý dữ liệu trong học máy xoay quanh nguyên tắc bất biến: mọi tham số thống kê và từ điển ánh xạ đều chỉ được phép học trên tập huấn luyện (`fit` trên train), sau đó mới áp dụng cố định lên tập kiểm thử hoặc dữ liệu mới (`transform` trên test).\n\n- **Chia tập dữ liệu trước (`train_test_split`)**: Tách dữ liệu thành phần huấn luyện (thường 70% đến 80%) và phần kiểm thử giữ kín (20% đến 30%). Với bài toán phân loại, sử dụng chia phân tầng (`stratify=y`) để giữ nguyên tỷ lệ các lớp ở cả hai tập.\n- **Điền giá trị thiếu (Imputation)**: Thay thế các ô `NaN` ở cột số bằng trung bình hoặc trung vị tính từ tập huấn luyện, và thay `NaN` ở cột phân loại bằng giá trị xuất hiện nhiều nhất (`mode`).\n- **Co giãn đặc trưng (Feature scaling)**: Đưa các cột số về cùng một thang đo tương đương nhau để mỗi đặc trưng đóng góp công bằng vào tính toán khoảng cách hoặc tốc độ hội tụ gradient.\n- **Mã hóa biến phân loại (Categorical encoding)**: Biến đổi nhãn chữ thành số. Nếu biến có thứ tự tự nhiên (như `\"Thấp\" < \"Trung bình\" < \"Cao\"`), dùng `OrdinalEncoder`. Nếu biến mang tính danh định không có thứ tự (như tên thành phố `\"HN\"`, `\"HCM\"`, `\"DN\"`), dùng `OneHotEncoder` để tránh tạo ra quan hệ lớn nhỏ giả tạo.\n- **Đóng gói bằng `ColumnTransformer` và `Pipeline`**: Tách riêng nhánh xử lý cho cột số và cột phân loại, ghép thành một khối thống nhất với mô hình dự đoán để đảm bảo quy trình `fit` và `transform` luôn đúng thứ tự kể cả khi chạy kiểm thử chéo.\n\n## Công thức toán học\n\nGiả sử sau khi tách tập dữ liệu, ta có ma trận đặc trưng số của tập huấn luyện $X_{\\text{train}} \\in \\mathbb{R}^{n_{\\text{train}} \\times d_{\\text{num}}}$ và tập kiểm thử $X_{\\text{test}} \\in \\mathbb{R}^{n_{\\text{test}} \\times d_{\\text{num}}}$, trong đó $n_{\\text{train}} \\ge 1$ là số mẫu huấn luyện, $n_{\\text{test}} \\ge 1$ là số mẫu kiểm thử và $d_{\\text{num}} \\ge 1$ là số đặc trưng số.\n\n### Điền giá trị thiếu bằng trung bình tập huấn luyện\n\nVới cột đặc trưng thứ $j$, gọi $I_{\\text{train}, j}^{\\text{obs}} \\subseteq \\{1, \\dots, n_{\\text{train}}\\}$ là tập chỉ số các mẫu huấn luyện có giá trị hợp lệ khác `NaN`. Trung bình điền khuyết $\\bar{x}_{j, \\text{imp}}$ được tính duy nhất từ tập huấn luyện:\n\n$$\n\\bar{x}_{j, \\text{imp}} = \\frac{1}{\\lvert I_{\\text{train}, j}^{\\text{obs}} \\rvert} \\sum_{i \\in I_{\\text{train}, j}^{\\text{obs}}} x_{i, j}\n$$\n\nSau đó, giá trị sau điền khuyết $\\tilde{x}_{i, j}$ cho cả tập huấn luyện lẫn tập kiểm thử đều dùng chung $\\bar{x}_{j, \\text{imp}}$:\n\n$$\n\\tilde{x}_{i, j} = \\begin{cases} x_{i, j}, & \\text{nếu } x_{i, j} \\text{ hợp lệ} \\\\ \\bar{x}_{j, \\text{imp}}, & \\text{nếu } x_{i, j} = \\text{NaN} \\end{cases}\n$$\n\nTrong đó:\n- $\\lvert I_{\\text{train}, j}^{\\text{obs}} \\rvert \\ge 1$ là số mẫu không bị thiếu ở cột $j$ trong tập huấn luyện (giả định cột $j$ không bị rỗng hoàn toàn trên tập huấn luyện).\n- Đầu vào là ma trận $X_{\\text{train}}$ và $X_{\\text{test}}$ có thể chứa `NaN`; đầu ra là ma trận $\\tilde{X}$ cùng kích thước không còn `NaN`.\n\n### Chuẩn hóa Z-score (StandardScaler)\n\nChuẩn hóa Z-score đưa mỗi cột đặc trưng về phân phối có trung bình bằng $0$ và phương sai bằng $1$ dựa trên thống kê của tập huấn luyện đã điền khuyết:\n\n$$\n\\mu_j = \\frac{1}{n_{\\text{train}}} \\sum_{i=1}^{n_{\\text{train}}} \\tilde{x}_{i, j}, \\qquad \\sigma_j = \\sqrt{\\frac{1}{n_{\\text{train}}} \\sum_{i=1}^{n_{\\text{train}}} (\\tilde{x}_{i, j} - \\mu_j)^2}\n$$\n\nGiá trị sau chuẩn hóa $z_{i, j}$ cho bất kỳ mẫu $i$ nào (thuộc tập train hoặc test) được tính bằng:\n\n$$\nz_{i, j} = \\frac{\\tilde{x}_{i, j} - \\mu_j}{\\sigma_j}\n$$\n\nTrong đó:\n- $\\mu_j \\in \\mathbb{R}$ là trung bình cột $j$ trên tập huấn luyện.\n- $\\sigma_j \\ge 0$ là độ lệch chuẩn quần thể trên tập huấn luyện với bậc tự do `ddof=0` (chia cho $n_{\\text{train}}$ chứ không phải $n_{\\text{train}} - 1$), khớp chính xác với cài đặt mặc định của `StandardScaler` trong scikit-learn.\n- Giả định $\\sigma_j > 0$; nếu một cột là hằng số trên tập huấn luyện ($\\sigma_j = 0$), thư viện thay mẫu số thành $1$ để tránh phép chia cho $0$.\n- Đầu vào là ma trận $\\tilde{X} \\in \\mathbb{R}^{n \\times d_{\\text{num}}}$; đầu ra là ma trận $Z \\in \\mathbb{R}^{n \\times d_{\\text{num}}}$.\n\n### Co giãn Min-Max (MinMaxScaler)\n\nCo giãn Min-Max ánh xạ tuyến tính từng cột về đoạn $[0, 1]$ trên tập huấn luyện dựa vào cực tiểu và cực đại quan sát được trên tập train:\n\n$$\nx_{j, \\min} = \\min_{1 \\le i \\le n_{\\text{train}}} \\tilde{x}_{i, j}, \\qquad x_{j, \\max} = \\max_{1 \\le i \\le n_{\\text{train}}} \\tilde{x}_{i, j}\n$$\n\n$$\nx^{\\prime}_{i, j} = \\frac{\\tilde{x}_{i, j} - x_{j, \\min}}{x_{j, \\max} - x_{j, \\min}}\n$$\n\nTrong đó:\n- $x_{j, \\min}, x_{j, \\max} \\in \\mathbb{R}$ lần lượt là giá trị nhỏ nhất và lớn nhất của cột $j$ trên tập huấn luyện (giả định $x_{j, \\max} > x_{j, \\min}$).\n- Chỉ các mẫu thuộc tập huấn luyện chắc chắn nằm trong $[0, 1]$. Nếu một mẫu ở tập kiểm thử nhỏ hơn $x_{j, \\min}$ hoặc lớn hơn $x_{j, \\max}$, giá trị biến đổi $x^{\\prime}_{i, j}$ có thể nhỏ hơn $0$ hoặc lớn hơn $1$.\n\n### Mã hóa One-Hot (OneHotEncoder)\n\nVới một cột phân loại $c$ có tập các giá trị phân biệt trên tập huấn luyện là $\\mathcal{V}_c = \\{v_1, v_2, \\dots, v_K\\}$ được sắp xếp cố định (thường theo thứ tự bảng chữ cái), phép mã hóa One-Hot ánh xạ mỗi giá trị $c_i$ thành vector nhị phân $e(c_i) \\in \\{0, 1\\}^K$:\n\n$$\ne(c_i)_k = \\begin{cases} 1, & \\text{nếu } c_i = v_k \\\\ 0, & \\text{ngược lại} \\end{cases}, \\qquad k = 1, \\dots, K\n$$\n\nTrong đó $K \\ge 1$ là số lượng phạm trù duy nhất xuất hiện trong tập huấn luyện. Khi dùng tùy chọn `handle_unknown=\"ignore\"`, nếu tập kiểm thử xuất hiện giá trị lạ $c_{\\text{new}} \\notin \\mathcal{V}_c$, vector đầu ra sẽ là vector toàn số $0$ kích thước $K$.\n\n## Ví dụ tính bằng tay\n\nXét bài toán dự đoán phê duyệt khoản vay ($y \\in \\{0, 1\\}$) với 7 hồ sơ đã được tách trước thành 5 mẫu huấn luyện và 2 mẫu kiểm thử.\n\n**Tập huấn luyện (`df_train`, $n_{\\text{train}} = 5$):**\n\n| Mẫu | `income` | `age` | `city` | Nhãn $y$ |\n| --- | --- | --- | --- | --- |\n| M1 | `14.0` | `23.0` | `HN` | `0` |\n| M2 | `18.0` | `25.0` | `HCM` | `0` |\n| M3 | `NaN` | `26.0` | `HN` | `1` |\n| M4 | `22.0` | `27.0` | `DN` | `1` |\n| M5 | `26.0` | `29.0` | `HCM` | `1` |\n\n**Tập kiểm thử (`df_test`, $n_{\\text{test}} = 2$):**\n\n| Mẫu | `income` | `age` | `city` | Nhãn $y$ |\n| --- | --- | --- | --- | --- |\n| M6 | `16.0` | `28.0` | `HCM` | `0` |\n| M7 | `NaN` | `30.0` | `DN` | `1` |\n\nTa thực hiện tính bằng tay qua bốn bước:\n\n1. **Điền khuyết từ tập huấn luyện**:\n   - Cột `income` trên tập train có 4 giá trị hợp lệ là $[14.0, 18.0, 22.0, 26.0]$. Trung bình điền khuyết là $\\bar{x}_{\\text{income, imp}} = \\frac{14 + 18 + 22 + 26}{4} = 20.0$.\n   - Điền giá trị `20.0` cho ô thiếu ở mẫu M3 (tập train) và mẫu M7 (tập test). Ta thu được dãy `income` đầy đủ của tập train là $[14.0, 18.0, 20.0, 22.0, 26.0]$ và tập test là $[16.0, 20.0]$.\n   - Cột `age` không thiếu nên giữ nguyên $[23.0, 25.0, 26.0, 27.0, 29.0]$ ở train và $[28.0, 30.0]$ ở test.\n2. **Chuẩn hóa Z-score (`StandardScaler`, `ddof=0`) học trên tập train**:\n   - Với `income` trên train: $\\mu_{\\text{income}} = \\frac{14 + 18 + 20 + 22 + 26}{5} = 20.0$. Độ lệch so với trung bình là $[-6, -2, 0, 2, 6]$, nên $\\sigma_{\\text{income}} = \\sqrt{\\frac{(-6)^2 + (-2)^2 + 0^2 + 2^2 + 6^2}{5}} = \\sqrt{\\frac{80}{5}} = \\sqrt{16} = 4.0$.\n   - Với `age` trên train: $\\mu_{\\text{age}} = \\frac{23 + 25 + 26 + 27 + 29}{5} = 26.0$. Độ lệch là $[-3, -1, 0, 1, 3]$, nên $\\sigma_{\\text{age}} = \\sqrt{\\frac{9 + 1 + 0 + 1 + 9}{5}} = \\sqrt{\\frac{20}{5}} = \\sqrt{4} = 2.0$.\n   - Áp dụng $\\frac{\\tilde{x} - \\mu}{\\sigma}$ cho tập train: cả hai cột `income` và `age` đều biến đổi thành $[-1.5, -0.5, 0.0, 0.5, 1.5]$.\n   - Áp dụng đúng cặp $(\\mu, \\sigma)$ của tập train cho tập test:\n     - Mẫu M6 (`16.0`, `28.0`): $z_{\\text{income}} = \\frac{16 - 20}{4} = -1.0$ và $z_{\\text{age}} = \\frac{28 - 26}{2} = 1.0$.\n     - Mẫu M7 (`20.0`, `30.0`): $z_{\\text{income}} = \\frac{20 - 20}{4} = 0.0$ và $z_{\\text{age}} = \\frac{30 - 26}{2} = 2.0$.\n3. **Thử nghiệm co giãn Min-Max (`MinMaxScaler`)**:\n   - Trên tập train, cột `age` có $x_{\\min} = 23.0$ và $x_{\\max} = 29.0$ (khoảng biến thiên $6.0$).\n   - Với mẫu M7 ở tập test có `age = 30.0`, giá trị sau Min-Max là $\\frac{30.0 - 23.0}{29.0 - 23.0} = \\frac{7}{6} \\approx 1.1667$, lớn hơn $1.0$ vì tuổi của M7 vượt biên cực đại tập train.\n4. **Mã hóa One-Hot cho cột `city`**:\n   - Tập giá trị duy nhất trên tập train xếp theo bảng chữ cái là `[\"DN\", \"HCM\", \"HN\"]` ($K = 3$).\n   - `\"DN\"` $\\mapsto [1, 0, 0]$, `\"HCM\"` $\\mapsto [0, 1, 0]$, `\"HN\"` $\\mapsto [0, 0, 1]$.\n   - Ghép phần số chuẩn hóa Z-score (2 cột) và phần One-Hot (3 cột), ta được ma trận `X_train` kích thước `(5, 5)` và `X_test` kích thước `(2, 5)` với hàng đầu của `X_test` là `[-1.0, 1.0, 0.0, 1.0, 0.0]` và hàng thứ hai là `[0.0, 2.0, 1.0, 0.0, 0.0]`.\n\nToàn bộ các con số trên khớp tuyệt đối với kết quả chạy từ script `ml-02.py`.\n\n## Các bước hoạt động\n\nMột quy trình tiền xử lý dữ liệu bảng chuẩn mực trước khi huấn luyện mô hình bao gồm năm bước tuần tự:\n\n1. **Khám phá và phân loại cột**: Tách rõ cột mục tiêu $y$, danh sách cột số `num_cols` và danh sách cột phân loại `cat_cols`, đồng thời kiểm tra tỷ lệ `NaN` và sự xuất hiện của giá trị ngoại lai.\n2. **Chia tập dữ liệu trước khi biến đổi**: Gọi `train_test_split(..., stratify=y)` để cô lập hoàn toàn tập kiểm thử khỏi mọi phép thống kê tiếp theo.\n3. **Định nghĩa các nhánh xử lý trong `ColumnTransformer`**: Tạo nhánh `Pipeline` riêng cho cột số (`SimpleImputer` rồi `StandardScaler` hoặc `MinMaxScaler`) và nhánh riêng cho cột phân loại (`SimpleImputer` rồi `OneHotEncoder(handle_unknown=\"ignore\")`).\n4. **Học tham số trên tập huấn luyện**: Gọi `fit` hoặc `fit_transform` duy nhất trên `X_train`, hoặc tốt hơn là đóng gói `ColumnTransformer` cùng bộ phân loại vào chung một `Pipeline` và gọi `pipeline.fit(X_train, y_train)`.\n5. **Biến đổi và dự đoán trên tập kiểm thử**: Gọi `transform(X_test)` hoặc `pipeline.predict(X_test)`. Lúc này toàn bộ thống kê điền khuyết, chuẩn hóa và danh mục đều lấy từ tập train đã học ở bước 4.\n\n![Sơ đồ quy trình tiền xử lý dữ liệu với ColumnTransformer và Pipeline](/diagrams/ml-02.svg)\n\n## Đọc hiểu code mẫu\n\nFile `examples/machine-learning/ml-02.py` minh họa song song phần tự cài đặt bằng NumPy, phần đóng gói bằng `scikit-learn` và thực nghiệm định lượng tác hại của rò rỉ dữ liệu:\n\n- **Lớp `ScratchTabularPreprocessor` (tab `scratch`)**: Tự cài đặt đầy đủ `fit()` và `transform()`. Lưu ý trong `fit()`, hàm tính trung bình điền khuyết bằng `np.nanmean(X_num, axis=0)`, sau đó mới tính `scale_mean_` và `scale_std_` với `ddof=0` trên ma trận đã điền khuyết, đồng thời thay độ lệch chuẩn bằng `1.0` nếu đặc trưng là hằng số. Danh mục được sắp xếp theo bảng chữ cái `sorted(...)` nên kết quả sai khác lớn nhất giữa bản tự cài đặt và `scikit-learn` bằng `0.00e+00` trên cả tập train và tập test.\n- **Hàm `build_sklearn_preprocessor` (tab `library`)**: Sử dụng `ColumnTransformer` ghép hai `Pipeline` con cho `num_cols` và `cat_cols`. Cách viết này bảo vệ quy trình khỏi lỗi quên gọi `transform` riêng lẻ khi dùng cùng `cross_val_score` hoặc `GridSearchCV` ở các bài sau.\n- **Hàm `run_scaling_and_leakage_demo` (tab `scaling_leakage`)**: Thực hiện hai thí nghiệm thực tế với `SEED = 42`. Trên tập dữ liệu `load_breast_cancer`, thuật toán `KNeighborsClassifier(n_neighbors=5)` đạt độ chính xác `0.924` khi dùng dữ liệu thô chưa chuẩn hóa và tăng lên `0.9591` khi thêm `StandardScaler` vào `Pipeline`. Ở thí nghiệm thứ hai trên `120` mẫu và `400` đặc trưng nhiễu Gaussian hoàn toàn độc lập với nhãn `y`, việc chọn top-10 đặc trưng có tương quan cao nhất trước khi chia `train/test` (rò rỉ dữ liệu) tạo ra độ chính xác ảo `0.7222`, trong khi cách làm đúng (chỉ chọn đặc trưng trên tập train) cho độ chính xác `0.4444`, phản ánh đúng bản chất ngẫu nhiên khoảng 50% của dữ liệu nhiễu.\n\n## Khi nào nên sử dụng?\n\nViệc lựa chọn phép co giãn và mã hóa phụ thuộc trực tiếp vào họ thuật toán bạn dự định sử dụng:\n\n- **Bắt buộc chuẩn hóa (`StandardScaler` hoặc `MinMaxScaler`)**: Khi dùng các mô hình tính khoảng cách hoặc tích vô hướng như KNN, SVM, K-Means, PCA, Hồi quy có điều chuẩn Ridge/Lasso, hoặc mạng nơ-ron tối ưu bằng Gradient Descent. Dùng `StandardScaler` làm mặc định cho dữ liệu gần phân phối chuẩn; dùng `MinMaxScaler` khi cần ép đầu vào về đoạn cố định $[0, 1]$ (ví dụ cường độ điểm ảnh); chuyển sang `RobustScaler` nếu dữ liệu có nhiều giá trị ngoại lai cực đoan.\n- **Không bắt buộc co giãn đơn điệu**: Các mô hình dựa trên cây quyết định (Decision Tree, Random Forest, Gradient Boosting, XGBoost) chia nhánh theo ngưỡng giá trị của từng đặc trưng riêng lẻ nên bất biến với phép tịnh tiến và nhân tỷ lệ dương. Tuy nhiên, nếu cùng một `Pipeline` dùng để so sánh cả Logistic Regression và Random Forest, việc giữ bước chuẩn hóa vẫn rất gọn gàng và an toàn.\n\n## Lỗi thường gặp\n\n- **Tính thống kê trước khi chia `train/test`**: Gọi `scaler.fit_transform(X)` trên toàn bộ tập dữ liệu trước `train_test_split` là lỗi rò rỉ dữ liệu kinh điển nhất. Luôn chia tập trước hoặc đưa bộ tiền xử lý vào `Pipeline`.\n- **Gọi `fit_transform` hai lần trên cả tập train và tập test**: Viết `X_train = scaler.fit_transform(X_train)` rồi lại viết `X_test = scaler.fit_transform(X_test)` khiến tập kiểm thử bị chuẩn hóa theo trung bình và độ lệch chuẩn của chính nó, làm sai lệch hoàn toàn vị trí tương đối giữa hai tập. Tập test chỉ được phép gọi `scaler.transform(X_test)`.\n- **Quên xử lý nhãn lạ ở biến phân loại**: Dùng `OneHotEncoder()` mặc định (`handle_unknown=\"error\"`) sẽ làm chương trình ném ngoại lệ ngay khi tập kiểm thử hoặc dữ liệu thực tế xuất hiện một danh mục mới chưa từng gặp trong tập huấn luyện. Hãy cấu hình rõ `handle_unknown=\"ignore\"`.\n- **Nhầm lẫn `ddof=0` và `ddof=1` khi kiểm thử đơn vị**: `StandardScaler` trong scikit-learn tính độ lệch chuẩn với `ddof=0`, khác với mặc định `ddof=1` của `df.std()` trong Pandas. Khi tự viết lại bộ chuẩn hóa để đối chiếu kết quả, cần truyền tường minh `ddof=0` trong `np.std`.\n\n## Bài tập\n\nHoàn thành bốn câu hỏi trắc nghiệm và bài tập lập trình viết hàm `preprocess_train_test(df_train, df_test, num_cols, cat_cols)` ở phần tương tác bên dưới. Bài tập kiểm tra khả năng tự triển khai quy trình điền khuyết, chuẩn hóa Z-score (`ddof=0`) và mã hóa One-Hot chống rò rỉ dữ liệu, bao gồm cả tình huống tập kiểm thử xuất hiện giá trị danh mục chưa từng thấy ở tập huấn luyện.\n\n## Tóm tắt\n\n- Mọi bước tiền xử lý có tham số học từ dữ liệu (điền khuyết, chuẩn hóa, mã hóa danh mục, chọn đặc trưng) chỉ được phép gọi `fit` trên tập huấn luyện rồi `transform` trên tập kiểm thử.\n- `StandardScaler` chuẩn hóa theo $z = \\frac{x - \\mu}{\\sigma}$ với `ddof=0`; `MinMaxScaler` đưa tập train về $[0, 1]$ nhưng tập test có thể vượt nhẹ ra ngoài biên này.\n- Dùng `OneHotEncoder(handle_unknown=\"ignore\")` cho biến danh định không thứ tự và `OrdinalEncoder` cho biến có thứ tự tự nhiên.\n- Kết hợp `ColumnTransformer` và `Pipeline` của scikit-learn là cách an toàn và chuẩn mực nhất để ngăn chặn rò rỉ dữ liệu trong huấn luyện và kiểm thử chéo.\n\n## Tài liệu tham khảo\n\n- Tài liệu chính thức scikit-learn (nguồn `sklearn`): Preprocessing data, Imputation of missing values, Pipelines and composite estimators (`ColumnTransformer`, `Pipeline`, `StandardScaler`, `SimpleImputer`, `OneHotEncoder`).\n- Gareth James et al., *An Introduction to Statistical Learning: with Applications in Python* (nguồn `islp`), Chương 3 và Chương 5: Chuẩn bị dữ liệu, chia tập huấn luyện/kiểm thử và tránh rò rỉ thông tin khi đánh giá mô hình.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Mục tiêu bài học",
+      "id": "muc-tieu-bai-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Kiến thức cần biết",
+      "id": "kien-thuc-can-biet"
+    },
+    {
+      "level": 2,
+      "text": "Bài toán cần giải quyết",
+      "id": "bai-toan-can-giai-quyet"
+    },
+    {
+      "level": 2,
+      "text": "Ý tưởng cốt lõi",
+      "id": "y-tuong-cot-loi"
+    },
+    {
+      "level": 2,
+      "text": "Công thức toán học",
+      "id": "cong-thuc-toan-hoc"
+    },
+    {
+      "level": 3,
+      "text": "Điền giá trị thiếu bằng trung bình tập huấn luyện",
+      "id": "dien-gia-tri-thieu-bang-trung-binh-tap-huan-luyen"
+    },
+    {
+      "level": 3,
+      "text": "Chuẩn hóa Z-score (StandardScaler)",
+      "id": "chuan-hoa-z-score-standardscaler"
+    },
+    {
+      "level": 3,
+      "text": "Co giãn Min-Max (MinMaxScaler)",
+      "id": "co-gian-min-max-minmaxscaler"
+    },
+    {
+      "level": 3,
+      "text": "Mã hóa One-Hot (OneHotEncoder)",
+      "id": "ma-hoa-one-hot-onehotencoder"
+    },
+    {
+      "level": 2,
+      "text": "Ví dụ tính bằng tay",
+      "id": "vi-du-tinh-bang-tay"
+    },
+    {
+      "level": 2,
+      "text": "Các bước hoạt động",
+      "id": "cac-buoc-hoat-dong"
+    },
+    {
+      "level": 2,
+      "text": "Đọc hiểu code mẫu",
+      "id": "doc-hieu-code-mau"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào nên sử dụng?",
+      "id": "khi-nao-nen-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lỗi thường gặp",
+      "id": "loi-thuong-gap"
+    },
+    {
+      "level": 2,
+      "text": "Bài tập",
+      "id": "bai-tap"
+    },
+    {
+      "level": 2,
+      "text": "Tóm tắt",
+      "id": "tom-tat"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu tham khảo",
+      "id": "tai-lieu-tham-khao"
+    }
+  ],
+  "diagramUrl": "diagrams/ml-02.svg",
+  "quizzes": [
+    {
+      "id": "ml-02-q1",
+      "type": "single_choice",
+      "question": "Vì sao phải thực hiện `train_test_split` trước khi gọi `fit()` cho bộ điền khuyết `SimpleImputer` và bộ chuẩn hóa `StandardScaler`?",
+      "options": [
+        "Để tránh rò rỉ thông tin thống kê từ tập kiểm thử vào quá trình huấn luyện (data leakage)",
+        "Vì `StandardScaler` chỉ chấp nhận mảng có số hàng là số chẵn",
+        "Để biến đổi tất cả các giá trị trong tập kiểm thử nằm chính xác trong đoạn $[0, 1]$",
+        "Vì `SimpleImputer` không hoạt động nếu dữ liệu đầu vào có hơn 100 hàng"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Nếu tính trung bình hay độ lệch chuẩn trên toàn bộ dữ liệu trước khi chia, thông tin phân phối của tập kiểm thử đã tham gia gián tiếp vào bộ tiền xử lý, làm kết quả đánh giá bị lạc quan sai lệch."
+    },
+    {
+      "id": "ml-02-q2",
+      "type": "code_output",
+      "question": "Đoạn code scikit-learn sau in ra giá trị `X_test_scaled` nào?\n```python\nimport numpy as np\nfrom sklearn.preprocessing import StandardScaler\n\nX_train = np.array([[10.0], [20.0], [30.0], [20.0]])\nX_test = np.array([[25.0]])\nscaler = StandardScaler()\nscaler.fit(X_train)\nprint(np.round(scaler.transform(X_test), 4).tolist())\n```",
+      "options": [
+        "[[0.7071]]",
+        "[[0.6124]]",
+        "[[0.5]]",
+        "[[1.0]]"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Trên `X_train = [10, 20, 30, 20]`, trung bình $\\mu = 20.0$ và độ lệch chuẩn với `ddof=0` là $\\sigma = \\sqrt{\\frac{(-10)^2 + 0^2 + 10^2 + 0^2}{4}} = \\sqrt{50} \\approx 7.071068$. Do đó $z = (25 - 20) / \\sqrt{50} \\approx 0.7071$."
+    },
+    {
+      "id": "ml-02-q3",
+      "type": "true_false",
+      "question": "Khi dùng `MinMaxScaler()` học từ tập huấn luyện, mọi giá trị biến đổi trên tập kiểm thử đều luôn bị giới hạn trong đoạn $[0, 1]$.",
+      "correctAnswer": false,
+      "explanation": "Sai. Chỉ tập huấn luyện mới nằm trong $[0, 1]$. Nếu một mẫu trong tập kiểm thử có giá trị nhỏ hơn cực tiểu hoặc lớn hơn cực đại của tập huấn luyện, kết quả sau biến đổi sẽ nhỏ hơn $0$ hoặc lớn hơn $1$."
+    },
+    {
+      "id": "ml-02-q4",
+      "type": "single_choice",
+      "question": "Với biến phân loại danh định không có thứ tự tự nhiên như `city` nhận các giá trị `\"HN\"`, `\"HCM\"`, `\"DN\"`, nên ưu tiên cách mã hóa nào khi đưa vào Hồi quy Tuyến tính hoặc KNN?",
+      "options": [
+        "One-Hot Encoding với `OneHotEncoder(handle_unknown=\"ignore\")`",
+        "Ordinal Encoding gán `\"DN\" -> 0`, `\"HCM\" -> 1`, `\"HN\" -> 2`",
+        "Giữ nguyên chuỗi ký tự và đưa thẳng vào phép nhân ma trận",
+        "Xóa bỏ toàn bộ các hàng chứa giá trị khác nhau"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Nếu gán các số nguyên `0, 1, 2` cho biến không có thứ tự, mô hình tuyến tính hoặc tính khoảng cách sẽ hiểu nhầm rằng khoảng cách giữa `DN` và `HN` gấp đôi khoảng cách giữa `DN` và `HCM`. One-Hot Encoding biểu diễn các phạm trù trực giao và bình đẳng."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-02-ex1",
+      "title": "Xây dựng hàm tiền xử lý dữ liệu bảng chống rò rỉ dữ liệu",
+      "prompt": "Viết hàm `preprocess_train_test(df_train, df_test, num_cols, cat_cols)` thực hiện bốn bước sau: (1) điền khuyết `num_cols` bằng trung bình tính riêng trên `df_train`; (2) chuẩn hóa Z-score với `ddof=0` theo tham số của `df_train`, nếu độ lệch chuẩn bằng `0.0` thì đặt mẫu số thành `1.0`; (3) điền khuyết `cat_cols` bằng giá trị phổ biến nhất trên `df_train` rồi mã hóa One-Hot theo thứ tự bảng chữ cái các danh mục trên `df_train`, đồng thời chuyển danh mục lạ ở `df_test` thành hàng toàn `0.0`; (4) ghép ngang phần số và phần One-Hot trả về `(X_train, X_test)` kiểu `np.float64`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\n\ndef preprocess_train_test(\n    df_train: pd.DataFrame,\n    df_test: pd.DataFrame,\n    num_cols: list[str],\n    cat_cols: list[str],\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\nsample_train = pd.DataFrame({\n    \"income\": [14.0, 18.0, np.nan, 22.0, 26.0],\n    \"age\": [23.0, 25.0, 26.0, 27.0, 29.0],\n    \"city\": [\"HN\", \"HCM\", \"HN\", \"DN\", \"HCM\"],\n})\nsample_test = pd.DataFrame({\n    \"income\": [16.0, np.nan],\n    \"age\": [28.0, 30.0],\n    \"city\": [\"CT\", \"DN\"],\n})\nX_tr, X_te = preprocess_train_test(sample_train, sample_test, [\"income\", \"age\"], [\"city\"])\nprint(\"X_train shape:\", X_tr.shape, \"| X_test shape:\", X_te.shape)\nprint(\"X_train[0]:\", np.round(X_tr[0], 4).tolist())\nprint(\"X_test:\", np.round(X_te, 4).tolist())",
+      "sampleInput": "sample_train (5x3) và sample_test (2x3, có thành phố lạ 'CT' và giá trị NaN ở income)",
+      "sampleOutput": "X_train shape: (5, 5) | X_test shape: (2, 5)\nX_train[0]: [-1.5, -1.5, 0.0, 0.0, 1.0]\nX_test: [[-1.0, 1.0, 0.0, 0.0, 0.0], [0.0, 2.0, 1.0, 0.0, 0.0]]",
+      "hints": [
+        "Tính `imp_means = np.nanmean(X_tr_num, axis=0)` chỉ trên `df_train`, sau đó dùng mảng `imp_means` này điền cho các vị trí `np.isnan(...)` ở cả `X_tr_num` và `X_te_num`.",
+        "Sau khi điền khuyết `X_tr_num`, tính `scale_mean = np.mean(X_tr_num, axis=0)` và `scale_std = np.std(X_tr_num, axis=0, ddof=0)`, xử lý trường hợp `scale_std == 0.0` bằng `np.where(scale_std == 0.0, 1.0, scale_std)`.",
+        "Với mỗi cột phân loại, lấy `categories = sorted(set(tr_vals))` từ `df_train`, dùng từ điển `cat_to_idx.get(val)` khi biến đổi `df_test` để bỏ qua an toàn các giá trị chưa từng thấy như `\"CT\"`."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\n\ndef preprocess_train_test(\n    df_train: pd.DataFrame,\n    df_test: pd.DataFrame,\n    num_cols: list[str],\n    cat_cols: list[str],\n) -> tuple[np.ndarray, np.ndarray]:\n    if df_train.empty or df_test.empty:\n        raise ValueError(\"Tập huấn luyện và tập kiểm thử đều không được rỗng.\")\n    X_tr_num = df_train[num_cols].to_numpy(dtype=np.float64).copy()\n    X_te_num = df_test[num_cols].to_numpy(dtype=np.float64).copy()\n    if len(num_cols) > 0:\n        imp_means = np.nanmean(X_tr_num, axis=0)\n        imp_means = np.where(np.isnan(imp_means), 0.0, imp_means)\n        tr_nan = np.isnan(X_tr_num)\n        if tr_nan.any():\n            X_tr_num[tr_nan] = imp_means[np.where(tr_nan)[1]]\n        te_nan = np.isnan(X_te_num)\n        if te_nan.any():\n            X_te_num[te_nan] = imp_means[np.where(te_nan)[1]]\n        scale_mean = np.mean(X_tr_num, axis=0)\n        scale_std = np.std(X_tr_num, axis=0, ddof=0)\n        scale_std = np.where(scale_std == 0.0, 1.0, scale_std)\n        X_tr_num = (X_tr_num - scale_mean) / scale_std\n        X_te_num = (X_te_num - scale_mean) / scale_std\n    tr_cat_blocks = []\n    te_cat_blocks = []\n    for col in cat_cols:\n        modes = df_train[col].dropna().astype(str).mode()\n        fill_val = str(modes.iloc[0]) if not modes.empty else \"missing\"\n        tr_vals = df_train[col].fillna(fill_val).astype(str).tolist()\n        te_vals = df_test[col].fillna(fill_val).astype(str).tolist()\n        categories = sorted(set(tr_vals))\n        cat_to_idx = {cat: idx for idx, cat in enumerate(categories)}\n        tr_ohe = np.zeros((len(tr_vals), len(categories)), dtype=np.float64)\n        for i, val in enumerate(tr_vals):\n            tr_ohe[i, cat_to_idx[val]] = 1.0\n        te_ohe = np.zeros((len(te_vals), len(categories)), dtype=np.float64)\n        for i, val in enumerate(te_vals):\n            idx = cat_to_idx.get(val)\n            if idx is not None:\n                te_ohe[i, idx] = 1.0\n        tr_cat_blocks.append(tr_ohe)\n        te_cat_blocks.append(te_ohe)\n    X_train_out = np.hstack([X_tr_num, *tr_cat_blocks]) if tr_cat_blocks else X_tr_num\n    X_test_out = np.hstack([X_te_num, *te_cat_blocks]) if te_cat_blocks else X_te_num\n    return X_train_out.astype(np.float64), X_test_out.astype(np.float64)",
+      "rubric": [
+        "Tính trung bình điền khuyết, mean và std (`ddof=0`) hoàn toàn trên `df_train`, không để `df_test` tham gia vào bước thống kê.",
+        "Mã hóa One-Hot theo danh mục học từ `df_train` và xử lý an toàn nhãn chưa từng thấy ở `df_test` bằng vector toàn 0.",
+        "Trả về đúng cặp mảng NumPy `(X_train, X_test)` kiểu `float64` với kích thước `(5, 5)` và `(2, 5)`."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

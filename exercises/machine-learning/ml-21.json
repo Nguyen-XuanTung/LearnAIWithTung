@@ -1,0 +1,72 @@
+{
+  "lessonId": "ml-21",
+  "quizzes": [
+    {
+      "id": "ml-21-q1",
+      "type": "single_choice",
+      "question": "Khi sử dụng Target Encoding cho một biến phân loại có nhiều nhãn hiếm (high cardinality), vì sao việc tính giá trị trung bình mục tiêu trực tiếp trên toàn tập huấn luyện rồi biến đổi chính tập đó (naive in-fold target encoding) lại gây hại cho mô hình?",
+      "options": [
+        "Vì đặc trưng mã hóa của mẫu $i$ đã chứa thông tin nhãn thật $y^{(i)}$ của chính mẫu đó (target leakage); các nhãn hiếm dễ khớp hoàn hảo với $y$ trên tập train khiến mô hình học vẹt vào biến mã hóa và tổng quát hóa kém trên tập test",
+        "Vì naive target encoding biến đổi tất cả các nhãn thành số nguyên âm khiến cây quyết định không chia được nút",
+        "Vì naive target encoding làm tăng số lượng cột từ 1 lên C cột giống One-Hot Encoding",
+        "Vì chỉ có mô hình hồi quy tuyến tính mới dùng được Target Encoding, còn mô hình cây thì không"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Nếu tính trung bình mục tiêu trên chính mẫu đang xét, mỗi mẫu thuộc nhãn hiếm (ví dụ chỉ xuất hiện 1 lần) sẽ có đặc trưng gần bằng đúng nhãn thật của nó. Mô hình sẽ dồn điểm tách hoặc trọng số vào cột mã hóa bị rò rỉ này trên tập train, nhưng khi gặp nhãn hiếm hoặc nhãn mới trên tập test thì sai số tăng vọt. Dùng Out-of-Fold (OOF) kết hợp làm trơn Bayes sẽ loại bỏ rò rỉ trực tiếp này."
+    },
+    {
+      "id": "ml-21-q2",
+      "type": "true_false",
+      "question": "Nếu một đặc trưng có Permutation Importance trên tập validation sạch đứng cao nhất trong toàn bộ mô hình, ta có thể kết luận chắc chắn rằng can thiệp thay đổi đặc trưng đó trong thực tế sẽ tạo ra tác động nhân quả lớn nhất lên biến mục tiêu.",
+      "correctAnswer": false,
+      "explanation": "Sai. Permutation Importance đo lường mức độ đóng góp dự đoán (predictive importance) trong phân phối dữ liệu quan sát $\\mathbb{E}[Y \\mid X]$, chứ không phải tác động nhân quả $\\mathbb{E}[Y \\mid \\mathrm{do}(X = x)]$. Một biến đại diện (proxy) chịu tác động bởi biến ẩn chung (confounder) với biến mục tiêu có thể đạt Permutation Importance rất cao dù tác động nhân quả thật của nó bằng $0$."
+    },
+    {
+      "id": "ml-21-q3",
+      "type": "code_output",
+      "question": "Đoạn code Python sau tính giá trị Smoothed Target Encoding với tham số làm trơn $m = 2.0$ cho nhãn `DN` khi biết thống kê trên tập huấn luyện ngoài fold là $n_{\\text{DN}} = 0$ và $\\bar{y}_{\\text{global}} = 2/3$, đồng thời tính Permutation Importance theo độ giảm $-\\mathrm{MSE}$ cho một lần hoán vị. Kết quả in ra là gì?\n```python\nimport numpy as np\n\ny_tr = np.array([1.0, 0.0, 1.0])\nglobal_mean = float(np.mean(y_tr))\nn_dn, mean_dn, m = 0.0, 0.0, 2.0\nenc_dn = (n_dn * mean_dn + m * global_mean) / (n_dn + m)\n\ny_val = np.array([2.0, 4.0, 6.0, 8.0])\nbase_neg_mse = -float(np.mean((y_val - y_val) ** 2))\nperm_pred = 2.0 * np.array([3.0, 1.0, 4.0, 2.0])\nperm_neg_mse = -float(np.mean((y_val - perm_pred) ** 2))\nprint(round(enc_dn, 4), round(base_neg_mse - perm_neg_mse, 1))\n```",
+      "options": [
+        "0.6667 10.0",
+        "0.0 10.0",
+        "0.6667 -10.0",
+        "0.3333 4.0"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Khi nhãn `DN` chưa xuất hiện trong các fold huấn luyện ($n_{\\text{DN}} = 0$), công thức làm trơn trả về đúng $\\bar{y}_{\\text{global}} = 2/3 \\approx 0.6667$. Ở phần tính Permutation Importance, điểm gốc là $0.0$; sau khi hoán vị cột $x_1$, dự đoán là $[6, 2, 8, 4]$ so với nhãn thật $[2, 4, 6, 8]$ tạo ra sai số $[4, -2, 2, -4]$, nên $\\mathrm{MSE} = (16 + 4 + 4 + 16)/4 = 10.0$ và độ giảm điểm là $0.0 - (-10.0) = 10.0$."
+    },
+    {
+      "id": "ml-21-q4",
+      "type": "single_choice",
+      "question": "Điều gì thường xảy ra với Permutation Importance khi hai đặc trưng $X_1$ và $X_2$ tương quan tuyến tính rất mạnh (đa cộng tuyến) trong một mô hình Random Forest?",
+      "options": [
+        "Độ quan trọng của cả $X_1$ và $X_2$ đều bị chia nhỏ (giảm xuống) vì khi hoán vị $X_1$, mô hình vẫn khai thác thông tin gần như tương đương từ $X_2$ còn giữ nguyên",
+        "Permutation Importance của cả hai tự động nhân đôi so với trường hợp chỉ giữ một biến",
+        "Random Forest sẽ báo lỗi không tính được Permutation Importance khi độ tương quan vượt quá 0.9",
+        "Permutation Importance luôn trả về giá trị bằng đúng hệ số góc của Hồi quy tuyến tính"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Khi hoán vị một mình $X_1$, các cây sử dụng $X_2$ vẫn duy trì phần lớn độ chính xác dự đoán nên độ sụt giảm điểm số bị thấp đi giả tạo. Nếu loại bỏ bớt $X_2$, giá trị Permutation Importance của $X_1$ thường tăng bật trở lại. Vì vậy cần kiểm tra đa cộng tuyến hoặc nhóm các đặc trưng tương quan trước khi kết luận một biến không quan trọng."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-21-ex1",
+      "title": "Cài đặt Out-of-Fold Smoothed Target Encoding và Permutation Importance",
+      "prompt": "Viết hai hàm bằng NumPy: (1) `smoothed_oof_target_encode(categories, y, folds, smoothing=2.0)` nhận mảng 1 chiều `categories` (shape `(n,)`), mảng 1 chiều `y` (shape `(n,)`), danh sách các cặp chỉ số `(train_idx, val_idx)` trong `folds`, và hệ số làm trơn `smoothing >= 0.0` (kiểm tra `ndim == 1`, cùng độ dài, `n >= 2`, `folds` không rỗng và `smoothing >= 0.0`, ném `ValueError` nếu sai). Với từng fold, tính bảng ánh xạ làm trơn `(count_c * mean_c + smoothing * global_mean) / (count_c + smoothing)` chỉ trên `train_idx` rồi gán cho `val_idx` (nhãn chưa gặp trả về `global_mean` của fold đó). Đồng thời tính `full_mapping` và `full_global` trên toàn bộ `(categories, y)`, trả về `(oof_encoded, full_mapping, full_global)`. (2) `compute_permutation_importance(predict_fn, X_val, y_val, score_fn, n_repeats=5, seed=42)` nhận hàm dự đoán `predict_fn`, ma trận `X_val` có shape `(n_val, d)`, vector `y_val` có shape `(n_val,)`, hàm chấm điểm `score_fn(y_true, y_pred)` (càng cao càng tốt), sử dụng `rng = np.random.default_rng(seed)` để hoán vị từng cột `j` trong vòng lặp ngoài và `r` trong vòng lặp trong với `rng.permutation(X_val[:, j])`, trả về `(importances_mean, importances_std)` (dùng `ddof=0`) có shape `(d,)`.",
+      "starterCode": "from collections.abc import Callable\nimport numpy as np\n\ndef smoothed_oof_target_encode(\n    categories: np.ndarray,\n    y: np.ndarray,\n    folds: list[tuple[np.ndarray, np.ndarray]],\n    smoothing: float = 2.0,\n) -> tuple[np.ndarray, dict[object, float], float]:\n    # Viết code Out-of-Fold Smoothed Target Encoding tại đây\n    pass\n\ndef compute_permutation_importance(\n    predict_fn: Callable[[np.ndarray], np.ndarray],\n    X_val: np.ndarray,\n    y_val: np.ndarray,\n    score_fn: Callable[[np.ndarray, np.ndarray], float],\n    n_repeats: int = 5,\n    seed: int = 42,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code tính Permutation Importance tại đây\n    pass\n\ncities = np.array([\"HN\", \"HN\", \"HCM\", \"HN\", \"HCM\", \"DN\"], dtype=object)\ny_bin = np.array([1.0, 0.0, 1.0, 1.0, 0.0, 0.0])\nfolds_demo = [\n    (np.array([3, 4, 5]), np.array([0, 1, 2])),\n    (np.array([0, 1, 2]), np.array([3, 4, 5])),\n]\noof_vals, full_map, full_g = smoothed_oof_target_encode(cities, y_bin, folds_demo, smoothing=2.0)\nprint(\"OOF encoded:\", np.round(oof_vals, 4).tolist())\nprint(\"Full mapping:\", {k: round(v, 4) for k, v in sorted(full_map.items())}, \"| global:\", round(full_g, 4))\n\nX_v = np.array([[1.0, 5.0, 0.2], [2.0, 3.0, 0.9], [3.0, 8.0, 0.1], [4.0, 2.0, 0.7]])\ny_v = np.array([2.0, 4.0, 6.0, 8.0])\npi_mean, pi_std = compute_permutation_importance(\n    lambda X_in: 2.0 * X_in[:, 0],\n    X_v,\n    y_v,\n    lambda yt, yp: -float(np.mean((yt - yp) ** 2)),\n    n_repeats=10,\n    seed=42,\n)\nprint(\"PI mean:\", np.round(pi_mean, 4).tolist())\nprint(\"PI std:\", np.round(pi_std, 4).tolist())",
+      "sampleInput": "cities=['HN','HN','HCM','HN','HCM','DN'], y=[1,0,1,1,0,0], 2 folds, smoothing=2.0; X_v shape (4, 3), n_repeats=10, seed=42",
+      "sampleOutput": "OOF encoded: [0.5556, 0.5556, 0.2222, 0.5833, 0.7778, 0.6667]\nFull mapping: {'DN': 0.3333, 'HCM': 0.5, 'HN': 0.6} | global: 0.5\nPI mean: [9.8, 0.0, 0.0]\nPI std: [6.7201, 0.0, 0.0]",
+      "hints": [
+        "Tách một hàm phụ `_fit_category_mapping(cat_train, y_train, smoothing)` để dùng lại cho từng fold và cho toàn bộ dữ liệu cuối cùng; nhớ dùng `val.item()` nếu phần tử là kiểu NumPy scalar để key của dictionary nhất quán.",
+        "Với mỗi fold `(tr_idx, val_idx)`, tuyệt đối không dùng `y[val_idx]` để tính `global_mean` hay `mean_c`; chỉ ánh xạ các nhãn trong `categories[val_idx]` bằng `fold_map.get(v, fold_global)`.",
+        "Trong `compute_permutation_importance`, tạo `rng = np.random.default_rng(seed)` một lần trước vòng lặp `for j in range(d): for r in range(n_repeats):`, sao chép `X_perm = X_arr.copy()`, hoán vị cột `j` bằng `rng.permutation(X_arr[:, j])` và lưu `base_score - perm_score`."
+      ],
+      "solution": "from collections.abc import Callable\nimport numpy as np\n\ndef _fit_category_mapping(\n    cat_train: np.ndarray,\n    y_train: np.ndarray,\n    smoothing: float,\n) -> tuple[dict[object, float], float]:\n    global_mean = float(np.mean(y_train))\n    mapping: dict[object, float] = {}\n    for cat in np.unique(cat_train):\n        mask = cat_train == cat\n        count = float(np.sum(mask))\n        cat_mean = float(np.mean(y_train[mask]))\n        key = cat.item() if hasattr(cat, \"item\") else cat\n        mapping[key] = (count * cat_mean + smoothing * global_mean) / (count + smoothing)\n    return mapping, global_mean\n\ndef smoothed_oof_target_encode(\n    categories: np.ndarray,\n    y: np.ndarray,\n    folds: list[tuple[np.ndarray, np.ndarray]],\n    smoothing: float = 2.0,\n) -> tuple[np.ndarray, dict[object, float], float]:\n    cat_arr = np.asarray(categories, dtype=object)\n    y_arr = np.asarray(y, dtype=np.float64)\n    if cat_arr.ndim != 1 or y_arr.ndim != 1 or cat_arr.shape[0] != y_arr.shape[0]:\n        raise ValueError(\"categories và y phải là mảng 1 chiều có cùng độ dài.\")\n    if cat_arr.shape[0] < 2:\n        raise ValueError(\"Cần ít nhất 2 mẫu dữ liệu (n >= 2).\")\n    if smoothing < 0.0:\n        raise ValueError(\"Tham số làm trơn smoothing phải không âm (>= 0).\")\n    if not folds:\n        raise ValueError(\"Danh sách folds không được rỗng.\")\n\n    oof_encoded = np.empty(cat_arr.shape[0], dtype=np.float64)\n    for tr_idx, val_idx in folds:\n        tr_idx_arr = np.asarray(tr_idx, dtype=int)\n        val_idx_arr = np.asarray(val_idx, dtype=int)\n        if tr_idx_arr.size == 0 or val_idx_arr.size == 0:\n            raise ValueError(\"Mỗi fold phải có cả chỉ số train và validation khác rỗng.\")\n        fold_map, fold_global = _fit_category_mapping(cat_arr[tr_idx_arr], y_arr[tr_idx_arr], smoothing)\n        oof_encoded[val_idx_arr] = [\n            fold_map.get(v.item() if hasattr(v, \"item\") else v, fold_global) for v in cat_arr[val_idx_arr]\n        ]\n\n    full_mapping, full_global = _fit_category_mapping(cat_arr, y_arr, smoothing)\n    return oof_encoded, full_mapping, full_global\n\ndef compute_permutation_importance(\n    predict_fn: Callable[[np.ndarray], np.ndarray],\n    X_val: np.ndarray,\n    y_val: np.ndarray,\n    score_fn: Callable[[np.ndarray, np.ndarray], float],\n    n_repeats: int = 5,\n    seed: int = 42,\n) -> tuple[np.ndarray, np.ndarray]:\n    X_arr = np.asarray(X_val, dtype=np.float64)\n    y_arr = np.asarray(y_val, dtype=np.float64)\n    if X_arr.ndim != 2 or X_arr.shape[0] < 1 or X_arr.shape[1] < 1:\n        raise ValueError(\"X_val phải là mảng 2 chiều (n_val, d) với n_val >= 1 và d >= 1.\")\n    if y_arr.ndim != 1 or y_arr.shape[0] != X_arr.shape[0]:\n        raise ValueError(\"y_val phải là mảng 1 chiều khớp số hàng của X_val.\")\n    if n_repeats < 1:\n        raise ValueError(\"n_repeats phải >= 1.\")\n\n    base_score = float(score_fn(y_arr, predict_fn(X_arr)))\n    n_features = X_arr.shape[1]\n    drops = np.empty((n_features, n_repeats), dtype=np.float64)\n    rng = np.random.default_rng(seed)\n\n    for j in range(n_features):\n        for r in range(n_repeats):\n            X_perm = X_arr.copy()\n            X_perm[:, j] = rng.permutation(X_arr[:, j])\n            perm_score = float(score_fn(y_arr, predict_fn(X_perm)))\n            drops[j, r] = base_score - perm_score\n\n    return np.mean(drops, axis=1), np.std(drops, axis=1, ddof=0)",
+      "rubric": [
+        "Kiểm tra đúng các điều kiện biên đầu vào (shape, độ dài, smoothing >= 0, n_repeats >= 1, folds khác rỗng) và ném ValueError hợp lệ.",
+        "Tính Out-of-Fold Target Encoding hoàn toàn từ tập train của mỗi fold (rơi về global_mean khi gặp nhãn mới) và không làm rò rỉ nhãn của mẫu validation.",
+        "Tính đúng Permutation Importance trên từng cột bằng bản sao X_perm, trả về (mean, std) với ddof=0 khớp tuyệt đối sampleOutput."
+      ]
+    }
+  ]
+}

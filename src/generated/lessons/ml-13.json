@@ -1,0 +1,192 @@
+{
+  "id": "ml-13",
+  "slug": "gradient-boosting",
+  "course": "machine-learning",
+  "order": 13,
+  "title": "Gradient Boosting",
+  "englishTitle": "Gradient Boosting",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 30,
+  "prerequisites": [
+    "ml-11",
+    "ml-12",
+    "fnd-05"
+  ],
+  "tags": [
+    "boosting",
+    "gradient-boosting",
+    "ensemble"
+  ],
+  "sources": [
+    "islp",
+    "sklearn"
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "markdown": "## Mục tiêu bài học\n\nSau bài học này, bạn sẽ hiểu rõ cơ chế tối ưu hóa trong không gian hàm của Gradient Boosting và tự cài đặt được mô hình cho cả hồi quy lẫn phân loại:\n\n1. Phân biệt rõ cơ chế **tái gán trọng số mẫu** của AdaBoost với cơ chế **học theo giả phần dư** của Gradient Boosting.\n2. Viết được công thức tổng quát của giả phần dư $-\\partial L(y^{(i)}, F(x^{(i)})) / \\partial F(x^{(i)})$ và giải thích vì sao giả phần dư chỉ trùng với phần dư thông thường $y^{(i)} - \\hat{y}^{(i)}$ khi dùng hàm mất mát bình phương.\n3. Tính bằng tay được từng bước cập nhật cây yếu cho hồi quy với $L_2$, thấy được sự khác biệt khi đổi sang $L_1$ trước dữ liệu ngoại lai, và đối chiếu khớp với Python.\n4. Giải thích được vai trò điều chuẩn của tốc độ học (`learning_rate`), độ sâu cây (`max_depth`), lấy mẫu con (`subsample`) và dừng sớm (`n_iter_no_change`).\n\n## Kiến thức cần biết\n\nBài học này kết hợp trực tiếp ba nền tảng bạn đã học trước đó:\n- **Random Forest và Bagging (`ml-11`)**: Cách kết hợp nhiều cây quyết định nông để tạo thành mô hình mạnh và khái niệm giảm phương sai so với giảm độ chệch.\n- **AdaBoost (`ml-12`)**: Nguyên lý boosting tuần tự, trong đó mô hình sau sửa sai cho mô hình trước bằng cách tăng trọng số mẫu phân loại sai.\n- **Đạo hàm và gradient (`fnd-05`)**: Ý nghĩa của hướng ngược gradient $-\\nabla L$ trong tối ưu hóa lặp nhằm làm giảm giá trị hàm mất mát.\n\n## Bài toán cần giải quyết\n\nTrong bài `ml-11`, Random Forest giảm phương sai bằng cách huấn luyện nhiều cây sâu độc lập trên các mẫu bootstrap rồi lấy trung bình. Tuy nhiên, mỗi cây vẫn cố gắng dự đoán trực tiếp nhãn gốc $y$, nên nếu từng cây đơn lẻ có độ chệch cấu trúc hoặc dữ liệu mang quan hệ tinh vi giữa nhiều đặc trưng, việc chỉ lấy trung bình các cây song song có thể chưa khai thác hết thông tin sai số còn sót lại.\n\nSang bài `ml-12`, AdaBoost giải quyết bằng cách huấn luyện tuần tự, tăng trọng số mẫu bị phân loại sai ở vòng trước. Nhưng cách tiếp cận tăng trọng số mẫu của AdaBoost gắn chặt với hàm mất mát mũ (exponential loss) trong bài toán phân loại, khó mở rộng tự nhiên sang mọi hàm mất mát hồi quy như sai số tuyệt đối $L_1$, Huber hay các hàm mất mát tùy biến cho bài toán xếp hạng và phân loại đa lớp. Ta cần một khung lý thuyết tổng quát hơn, cho phép dùng cây yếu để tối ưu hóa **bất kỳ hàm mất mát khả vi nào**.\n\n## Ý tưởng cốt lõi\n\nĐiểm đột phá của Gradient Boosting (Friedman, 2001) là coi bài toán xây dựng mô hình cộng dồn như **Gradient Descent trong không gian hàm**.\n\nThay vì tìm vector tham số $\\theta \\in \\mathbb{R}^p$ như trong hồi quy tuyến tính hay mạng nơ-ron, ta coi toàn bộ dự đoán trên tập huấn luyện $(F(x^{(1)}), \\dots, F(x^{(n)}))$ là các biến cần tối ưu để giảm tổng hàm mất mát $\\sum_{i=1}^{n} L(y^{(i)}, F(x^{(i)}))$. Tại mỗi vòng lặp $m$, hướng làm giảm mất mát nhanh nhất tại từng mẫu $x^{(i)}$ chính là **âm đạo hàm của hàm mất mát theo giá trị dự đoán hiện tại**:\n\n$$\nr_m^{(i)} = -\\left[ \\frac{\\partial L(y^{(i)}, F(x^{(i)}))}{\\partial F(x^{(i)})} \\right]_{F(x) = F_{m-1}(x)}\n$$\n\nGiá trị $r_m^{(i)}$ này được gọi là **giả phần dư** (pseudo-residual). Vì ta không thể chỉ cập nhật từng giá trị rời rạc trên tập huấn luyện mà cần dự đoán cho cả dữ liệu mới chưa từng thấy, ở bước $m$ ta huấn luyện một cây quyết định hồi quy nông $h_m(x)$ để **xấp xỉ vector giả phần dư** $r_m \\in \\mathbb{R}^n$, rồi cộng một phần nhỏ (nhân với tốc độ học $\\nu$) vào mô hình hiện tại.\n\nHãy phân biệt thật rõ với AdaBoost:\n- **AdaBoost** giữ nguyên giá trị mục tiêu $y^{(i)}$ và thay đổi **trọng số mẫu** $w^{(i)}$ qua từng vòng để ép cây mới tập trung vào các điểm khó.\n- **Gradient Boosting** giữ nguyên trọng số mẫu (trừ khi dùng biến thể lấy mẫu con), thay vào đó **thay đổi nhãn mục tiêu của cây yếu** ở vòng $m$ thành giả phần dư $r_m^{(i)}$.\n\nMột lưu ý cực kỳ quan trọng về mặt toán học: **giả phần dư chỉ trùng với phần dư thông thường $y^{(i)} - \\hat{y}^{(i)}$ duy nhất khi hàm mất mát là sai số bình phương $L(y, F) = \\frac{1}{2}(y - F)^2$**. Với mọi hàm mất mát khác như mất mát tuyệt đối $L_1$, mất mát Huber hoặc Binary Cross-Entropy, giả phần dư có công thức khác hoàn toàn với $y^{(i)} - \\hat{y}^{(i)}$.\n\n![Sơ đồ minh họa Gradient Boosting: Giả phần dư, Cộng dồn cây tuần tự và Shrinkage](/diagrams/ml-13.svg)\n\n## Công thức toán học\n\nXét tập dữ liệu huấn luyện gồm $n$ mẫu và $d$ đặc trưng: ma trận đầu vào $X \\in \\mathbb{R}^{n \\times d}$, mỗi hàng là mẫu $x^{(i)} \\in \\mathbb{R}^d$, đi kèm mục tiêu $y^{(i)}$. Trong bài toán hồi quy, $y^{(i)} \\in \\mathbb{R}$; trong phân loại nhị phân, $y^{(i)} \\in \\{0, 1\\}$. Mô hình tổng hợp sau $M$ cây có dạng cộng dồn:\n\n$$\nF_M(x) = F_0(x) + \\sum_{m=1}^{M} \\nu \\, \\gamma_m(x)\n$$\n\nTrong đó:\n- $F_0(x) \\in \\mathbb{R}$ là hằng số dự đoán khởi tạo ban đầu.\n- $M \\ge 1$ là số lượng cây yếu (`n_estimators`).\n- $\\nu \\in (0, 1]$ là tốc độ học (`learning_rate`, còn gọi là hệ số co shrinkage).\n- $\\gamma_m(x) = \\sum_{j=1}^{J_m} \\gamma_{m, j} \\, \\mathbb{I}(x \\in R_{m, j})$ là đầu ra của cây thứ $m$ với $J_m$ vùng lá rời nhau $R_{m, 1}, \\dots, R_{m, J_m}$ và giá trị lá tối ưu $\\gamma_{m, j} \\in \\mathbb{R}$.\n- Giả định: hàm mất mát $L(y, F)$ khả vi (hoặc có đạo hàm dưới như $\\lvert y - F \\rvert$) theo biến dự đoán $F$, và các cây thành phần thường có độ sâu nông (ví dụ `max_depth` từ $1$ đến $5$) để tránh quá khớp.\n\n### 1. Khởi tạo và giả phần dư ở bước $m$\n\nỞ bước $0$, mô hình tìm một hằng số duy nhất $\\gamma$ tối thiểu hóa tổng mất mát trên toàn bộ $n$ mẫu:\n\n$$\nF_0(x) = \\arg\\min_{\\gamma \\in \\mathbb{R}} \\sum_{i=1}^{n} L(y^{(i)}, \\gamma)\n$$\n\nỞ mỗi vòng $m = 1, \\dots, M$, ta tính vector giả phần dư $r_m \\in \\mathbb{R}^n$:\n\n$$\nr_m^{(i)} = -\\left. \\frac{\\partial L(y^{(i)}, F(x^{(i)}))}{\\partial F(x^{(i)})} \\right|_{F = F_{m-1}}, \\qquad i = 1, \\dots, n\n$$\n\nSau đó, một cây hồi quy `DecisionTreeRegressor` (luôn dùng tiêu chí bình phương sai số để chia nhánh) được huấn luyện trên cặp $(x^{(i)}, r_m^{(i)})$ để chia không gian $\\mathbb{R}^d$ thành $J_m$ vùng lá $R_{m, 1}, \\dots, R_{m, J_m}$.\n\n### 2. Tìm giá trị tối ưu cho từng lá và cập nhật mô hình\n\nVì cây chỉ tìm cấu trúc chia vùng $R_{m, j}$ dựa trên hướng gradient $r_m^{(i)}$, bước kế tiếp là giải bài toán tối ưu 1 chiều độc lập trên từng lá $j \\in \\{1, \\dots, J_m\\}$ để tìm giá trị bước nhảy $\\gamma_{m, j}$ tốt nhất cho hàm mất mát $L$ thực sự:\n\n$$\n\\gamma_{m, j} = \\arg\\min_{\\gamma \\in \\mathbb{R}} \\sum_{x^{(i)} \\in R_{m, j}} L\\big(y^{(i)}, F_{m-1}(x^{(i)}) + \\gamma\\big)\n$$\n\nCuối cùng, mô hình được cập nhật với hệ số co $\\nu$:\n\n$$\nF_m(x) = F_{m-1}(x) + \\nu \\sum_{j=1}^{J_m} \\gamma_{m, j} \\, \\mathbb{I}(x \\in R_{m, j})\n$$\n\n### 3. Bảng công thức cho ba hàm mất mát kinh điển\n\nĐể thấy rõ vì sao không được đánh đồng giả phần dư với phần dư $y^{(i)} - \\hat{y}^{(i)}$, hãy đối chiếu trực tiếp ba hàm mất mát phổ biến:\n\n| Bài toán / Hàm mất mát | Công thức $L(y, F)$ | Khởi tạo $F_0$ | Giả phần dư $r_m^{(i)} = -\\frac{\\partial L}{\\partial F}$ | Cập nhật tối ưu trong lá $\\gamma_{m, j}$ |\n| --- | --- | --- | --- | --- |\n| Hồi quy $L_2$ (`squared_error`) | $\\frac{1}{2}(y - F)^2$ | $\\bar{y}$ (trung bình) | $y^{(i)} - F_{m-1}(x^{(i)})$ (**trùng phần dư**) | $\\frac{1}{\\lvert R_{m, j} \\rvert} \\sum_{i \\in R_{m, j}} (y^{(i)} - F_{m-1}(x^{(i)}))$ |\n| Hồi quy $L_1$ (`absolute_error`) | $\\lvert y - F \\rvert$ | $\\operatorname{median}(y)$ (trung vị) | $\\operatorname{sign}\\big(y^{(i)} - F_{m-1}(x^{(i)})\\big)$ | $\\operatorname{median}_{i \\in R_{m, j}}\\big(y^{(i)} - F_{m-1}(x^{(i)})\\big)$ |\n| Phân loại nhị phân (`log_loss`) | $-\\big[y \\ln p + (1 - y) \\ln(1 - p)\\big]$ với $p = \\sigma(F)$ | $\\ln \\frac{\\bar{y}}{1 - \\bar{y}}$ | $y^{(i)} - p_{m-1}^{(i)}$ | $\\frac{\\sum_{i \\in R_{m, j}} (y^{(i)} - p_{m-1}^{(i)})}{\\sum_{i \\in R_{m, j}} p_{m-1}^{(i)}(1 - p_{m-1}^{(i)})}$ |\n\nTrong bảng trên, công thức lá của `log_loss` dùng một bước xấp xỉ Newton-Raphson bậc hai vì tổng hàm logistic không có nghiệm đóng. Công thức khởi tạo $F_0 = \\ln \\frac{\\bar{y}}{1 - \\bar{y}}$ giả định $0 < \\bar{y} < 1$ (tập huấn luyện có đủ cả hai lớp) và phép cập nhật lá giả định $\\sum_{i \\in R_{m, j}} p_{m-1}^{(i)}(1 - p_{m-1}^{(i)}) > 0$; trong cài đặt thực tế cần kẹp xác suất vào $[\\epsilon, 1 - \\epsilon]$ và chặn dưới mẫu số bởi một hằng số dương nhỏ như `1e-12` để tránh chia cho `0`. Ngoài ra, giá trị $F(x)$ trong phân loại nhị phân nằm trong không gian **log-odds** $(-\\infty, +\\infty)$, trước khi đưa qua hàm Sigmoid $\\hat{p} = \\sigma(F_M(x)) = \\frac{1}{1 + e^{-F_M(x)}}$ để thu về xác suất thuộc lớp $1$.\n\n## Ví dụ tính bằng tay\n\n### Trường hợp A: Hồi quy với mất mát bình phương ($L_2$)\n\nXét tập dữ liệu nhỏ gồm $n = 4$ căn nhà với $d = 1$ đặc trưng là diện tích $x \\in \\{40, 60, 80, 100\\}$ (đơn vị $\\text{m}^2$, ma trận $X$ có kích thước `(4, 1)`) và giá bán mục tiêu $y = [1.0, 2.0, 4.0, 5.0]^\\top$ (tỷ VND). Ta huấn luyện Gradient Boosting gồm $M = 2$ cây quyết định độ sâu `max_depth=1` với tốc độ học $\\nu = 0.5$.\n\n**Bước 0 (Khởi tạo)**: Với hàm mất mát bình phương, hằng số tối ưu là trung bình cộng:\n\n$$\nF_0(x) = \\frac{1.0 + 2.0 + 4.0 + 5.0}{4} = 3.0\n$$\n\nSai số MSE ban đầu trên 4 mẫu là:\n\n$$\n\\text{MSE}_0 = \\frac{(1 - 3)^2 + (2 - 3)^2 + (4 - 3)^2 + (5 - 3)^2}{4} = \\frac{4 + 1 + 1 + 4}{4} = 2.5000\n$$\n\n**Bước 1 ($m = 1$)**:\nTính giả phần dư cho $L_2$: $r_1^{(i)} = y^{(i)} - F_0(x^{(i)})$:\n\n$$\nr_1 = [1.0 - 3.0,\\; 2.0 - 3.0,\\; 4.0 - 3.0,\\; 5.0 - 3.0]^\\top = [-2.0,\\; -1.0,\\; +1.0,\\; +2.0]^\\top\n$$\n\nTa tìm ngưỡng chia tốt nhất trên $x$ để giảm tổng bình phương sai số (SSE) của $r_1$:\n- Ngưỡng $x \\le 50$: nhánh trái $[-2.0]$ ($\\text{SSE} = 0$), nhánh phải $[-1.0, 1.0, 2.0]$ có trung bình $2/3$ và $\\text{SSE} = 4.6667$. Tổng $\\text{SSE} = 4.6667$.\n- Ngưỡng $x \\le 70$: nhánh trái $[-2.0, -1.0]$ có trung bình $-1.5$ ($\\text{SSE} = 0.5$), nhánh phải $[1.0, 2.0]$ có trung bình $+1.5$ ($\\text{SSE} = 0.5$). Tổng $\\text{SSE} = 1.0000$.\n- Ngưỡng $x \\le 90$: nhánh trái $[-2.0, -1.0, 1.0]$ ($\\text{SSE} = 4.6667$), nhánh phải $[2.0]$ ($\\text{SSE} = 0$). Tổng $\\text{SSE} = 4.6667$.\n\nVậy cây thứ nhất chọn chia tại $x \\le 70$, với hai lá $\\gamma_{1, L} = -1.5$ và $\\gamma_{1, R} = +1.5$. Cộng với $\\nu = 0.5$:\n\n$$\nF_1(X) = 3.0 + 0.5 \\cdot [-1.5,\\; -1.5,\\; +1.5,\\; +1.5]^\\top = [2.25,\\; 2.25,\\; 3.75,\\; 3.75]^\\top\n$$\n\nLúc này MSE giảm mạnh xuống:\n\n$$\n\\text{MSE}_1 = \\frac{(1 - 2.25)^2 + (2 - 2.25)^2 + (4 - 3.75)^2 + (5 - 3.75)^2}{4} = \\frac{1.5625 + 0.0625 + 0.0625 + 1.5625}{4} = 0.8125\n$$\n\n**Bước 2 ($m = 2$)**:\nTính lại giả phần dư từ $F_1$:\n\n$$\nr_2 = y - F_1 = [-1.25,\\; -0.25,\\; +0.25,\\; +1.25]^\\top\n$$\n\nKiểm tra các ngưỡng chia tương tự: ngưỡng $x \\le 70$ cho tổng $\\text{SSE} = 0.5 + 0.5 = 1.0000$ (nhỏ hơn $1.1667$ của ngưỡng $x \\le 50$ và $x \\le 90$), với giá trị hai lá $\\gamma_{2, L} = -0.75$ và $\\gamma_{2, R} = +0.75$. Cập nhật với $\\nu = 0.5$:\n\n$$\nF_2(X) = [2.25,\\; 2.25,\\; 3.75,\\; 3.75]^\\top + 0.5 \\cdot [-0.75,\\; -0.75,\\; +0.75,\\; +0.75]^\\top = [1.875,\\; 1.875,\\; 4.125,\\; 4.125]^\\top\n$$\n\nSai số sau 2 cây tiếp tục giảm còn:\n\n$$\n\\text{MSE}_2 = \\frac{(-0.875)^2 + 0.125^2 + (-0.125)^2 + 0.875^2}{4} = \\frac{1.5625}{4} = 0.390625\n$$\n\n### Trường hợp B: Khi dữ liệu có ngoại lai ($L_2$ so với $L_1$)\n\nGiả sử mẫu thứ 4 bị nhập nhầm hoặc là biệt thự ngoại lai thành $y_{\\text{outlier}} = [1.0, 2.0, 4.0, 20.0]^\\top$:\n- Với **$L_2$ (`squared_error`)**: $F_0 = \\frac{1 + 2 + 4 + 20}{4} = 6.75$. Giả phần dư trùng với phần dư thông thường $r_1 = [-5.75, -4.75, -2.75, +13.25]^\\top$. Cây yếu bị giá trị $+13.25$ kéo lệch rất mạnh.\n- Với **$L_1$ (`absolute_error`)**: $F_0 = \\operatorname{median}(y) = \\frac{2.0 + 4.0}{2} = 3.0$. Phần dư thông thường là $[-2.0, -1.0, +1.0, +17.0]^\\top$, nhưng giả phần dư của $L_1$ là:\n\n$$\nr_1 = \\operatorname{sign}(y - F_0) = [-1.0,\\; -1.0,\\; +1.0,\\; +1.0]^\\top\n$$\n\nBiên độ giả phần dư luôn bị chặn trong $\\{-1, 0, +1\\}$ và giá trị lá cũng được lấy theo trung vị của $y - F_0$, nhờ vậy mô hình không bị một điểm ngoại lai phá hỏng cấu trúc dự đoán chung.\n\n## Các bước hoạt động\n\nQuy trình huấn luyện và suy luận chuẩn của thuật toán Gradient Boosting gồm năm bước:\n\n1. **Khởi tạo hằng số $F_0$**: Tìm một giá trị dự đoán duy nhất tối thiểu hóa tổng hàm mất mát trên tập huấn luyện (trung bình cho $L_2$, trung vị cho $L_1$, log-odds cho phân loại nhị phân).\n2. **Tính giả phần dư $r_m^{(i)}$**: Ở vòng $m$, đánh giá âm đạo hàm bậc một $-\\partial L(y^{(i)}, F_{m-1}(x^{(i)})) / \\partial F_{m-1}(x^{(i)})$ cho từng mẫu huấn luyện.\n3. **Huấn luyện cây yếu khớp giả phần dư**: Khớp một cây quyết định hồi quy nông (`max_depth` nhỏ, thường $1$ đến $5$) vào cặp $(X, r_m)$ để phân hoạch không gian đặc trưng thành các vùng lá.\n4. **Tính bước nhảy tối ưu tại từng lá và cập nhật**: Trên mỗi lá $R_{m, j}$, tìm giá trị hằng số $\\gamma_{m, j}$ làm cực tiểu hàm mất mát thực tế $L$, rồi cộng $\\nu \\, \\gamma_{m, j}$ vào mô hình $F_{m-1}$.\n5. **Dừng theo số cây $M$ hoặc điều kiện dừng sớm**: Khi suy luận trên dữ liệu mới $X_{\\text{test}}$, chạy $X_{\\text{test}}$ qua toàn bộ $M$ cây đã lưu và cộng dồn $F_0 + \\nu \\sum_{m=1}^{M} \\gamma_m(X_{\\text{test}})$ với $\\gamma_m$ mang giá trị lá đã tối ưu lại ở bước 4 (với phân loại, chuyển qua hàm Sigmoid hoặc Softmax).\n\n## Đọc hiểu code mẫu\n\nFile `examples/machine-learning/ml-13.py` cài đặt hoàn chỉnh cả phần tự viết từ đầu và phần đối chiếu trên `scikit-learn`:\n\n- **Lớp `GradientBoostingRegressorScratch`**: Hỗ trợ cả hai hàm mất mát `'squared_error'` và `'absolute_error'`. Hãy chú ý hàm `_compute_pseudo_residuals` và vòng lặp cập nhật lá trong `fit`: với `'absolute_error'`, cây vẫn học trên $\\operatorname{sign}(y - F)$, nhưng giá trị gán vào mỗi lá là `np.median(y_arr[mask] - F[mask])` chứ không phải trung bình các dấu $\\pm 1$. Khi kiểm chứng trên ví dụ tính tay, `F_1 = [2.25, 2.25, 3.75, 3.75]` (`MSE = 0.812500`) và `F_2 = [1.875, 1.875, 4.125, 4.125]` (`MSE = 0.390625`) khớp hoàn toàn với `GradientBoostingRegressor` của `scikit-learn`.\n- **Lớp `GradientBoostingBinaryScratch`**: Khởi tạo mô hình trong không gian log-odds bằng $\\ln(\\bar{p} / (1 - \\bar{p}))$, tính giả phần dư $y - p$ và tính bước nhảy Newton-Raphson trong từng lá bằng tỷ số $\\sum (y - p) / \\sum p(1 - p)$. Kết quả kiểm tra trên tập phân loại nhị phân đạt `Acc = 0.8333` và `LogLoss = 0.3747`, trùng khớp hoàn toàn với `GradientBoostingClassifier` của `scikit-learn`.\n- **Hàm `run_sklearn_experiments`**: Khảo sát ba yếu tố thực chiến trên dữ liệu phi tuyến `make_friedman1`:\n  - Với `lr=0.5, M=150`, mô hình gần như ghi nhớ tập huấn luyện (`Train RMSE = 0.0146`) nhưng lỗi kiểm tra cao (`Test RMSE = 2.251`) do quá khớp.\n  - Khi giảm tốc độ học xuống `lr=0.1` và bật dừng sớm `n_iter_no_change=10` (từ ngân sách `M=300`), thuật toán tự dừng ở `100` cây và giảm lỗi xuống `Test RMSE = 2.037`.\n  - Khi thêm 8 điểm ngoại lai cộng $+35.0$ vào tập huấn luyện, `loss='absolute_error'` giữ `Test MAE = 1.9161`, tốt hơn rõ rệt so với `loss='squared_error'` (`Test MAE = 2.1894`).\n\n## Khi nào nên sử dụng?\n\nGradient Boosting là một trong những thuật toán mạnh nhất cho **dữ liệu dạng bảng** (tabular data) có kích thước vừa và lớn, nơi các đặc trưng có tương tác phi tuyến phức tạp và không cùng thang đo. Cây quyết định không đòi hỏi chuẩn hóa `StandardScaler`, tự nhiên xử lý được ranh giới bậc thang và có thể tận dụng nhiều hàm mất mát khác nhau tùy mục tiêu kinh doanh (ví dụ hồi quy phân vị `quantile` để dự báo biên độ rủi ro).\n\nNgược lại, bạn **không nên** ưu tiên Gradient Boosting thuần túy trong các tình huống sau:\n- Dữ liệu phi cấu trúc như ảnh thô, âm thanh hoặc văn bản tự do dài, nơi mạng nơ-ron tích chập và Transformer trích xuất biểu diễn tốt hơn.\n- Bài toán đòi hỏi huấn luyện cực nhanh trên hàng triệu dòng và hàng trăm cột với `GradientBoostingClassifier` cổ điển (khi đó hãy chuyển sang `HistGradientBoostingClassifier` của `scikit-learn`, hoặc `XGBoost`, `LightGBM`, `CatBoost` ở bài `ml-14`).\n- Bài toán cần ngoại suy tuyến tính vượt ra ngoài miền giá trị $y$ đã gặp trong tập huấn luyện, vì mô hình cây chỉ dự đoán bằng tổ hợp hằng số trong các lá nên đầu ra bị chặn bởi giá trị quan sát trong tập huấn luyện.\n\n## Lỗi thường gặp\n\n- **Đánh đồng giả phần dư với $y - \\hat{y}$ cho mọi bài toán**: Khi cài đặt cho bài toán phân loại hoặc hồi quy chống ngoại lai $L_1$, việc dùng $y - F$ thay vì $-\\partial L / \\partial F$ khiến thuật toán tối ưu sai hàm mục tiêu.\n- **Đặt `learning_rate` quá lớn kèm `n_estimators` cao**: Tốc độ học như `0.5` hoặc `1.0` khiến mô hình khớp rất nhanh vào nhiễu của tập huấn luyện. Thực tế nên giữ `learning_rate` nhỏ (`0.01` đến `0.1`) và dùng `n_iter_no_change` (early stopping) để tự động tìm số cây hợp lý.\n- **Dùng cây thành phần quá sâu**: Khác với Random Forest thường dùng cây mọc sâu (`max_depth=None`), mỗi cây trong Gradient Boosting chỉ nên nông (`max_depth` từ $2$ đến $5$ hoặc giới hạn `max_leaf_nodes`). Cây sâu sẽ ăn hết phần dư chỉ sau vài vòng lặp và làm mất khả năng tổng quát hóa.\n- **Bỏ qua `subsample < 1.0` khi dữ liệu nhiễu**: Kỹ thuật Stochastic Gradient Boosting (ví dụ `subsample=0.8`) giúp mỗi cây chỉ học trên 80% mẫu ngẫu nhiên không hoàn lại, vừa tăng tốc huấn luyện vừa giảm phương sai tương tự Bagging.\n\n## Bài tập\n\nHoàn thành bốn câu hỏi trắc nghiệm và bài tập lập trình `gradient_boosting_fit_predict` để rèn luyện kỹ năng cài đặt vòng lặp cập nhật giả phần dư và giá trị lá tối ưu cho cả hàm mất mát $L_2$ và $L_1$.\n\n## Tóm tắt\n\n- Gradient Boosting xây dựng tập hợp cây tuần tự bằng cách thực hiện Gradient Descent trong không gian hàm, trong đó mỗi cây mới xấp xỉ **giả phần dư** $r_m^{(i)} = -\\partial L(y^{(i)}, F_{m-1}(x^{(i)})) / \\partial F_{m-1}(x^{(i)})$.\n- Khác với AdaBoost thay đổi trọng số mẫu $w^{(i)}$, Gradient Boosting giữ trọng số mẫu và đổi mục tiêu huấn luyện của cây yếu sang giả phần dư.\n- Giả phần dư chỉ bằng đúng phần dư thông thường $y^{(i)} - \\hat{y}^{(i)}$ **duy nhất với hàm mất mát bình phương** $L_2$; với $L_1$ là $\\operatorname{sign}(y - F)$ và với phân loại nhị phân `log_loss` là $y - \\sigma(F)$.\n- Sau khi cây chia vùng lá, giá trị cập nhật $\\gamma_{m, j}$ trong mỗi lá phải tối ưu hàm mất mát thực tế $L$ rồi mới nhân với tốc độ học $\\nu$ (shrinkage).\n- Sự kết hợp giữa cây nông (`max_depth` nhỏ), tốc độ học nhỏ, `subsample < 1.0` và dừng sớm là yếu tố quyết định giúp Gradient Boosting đạt độ chính xác cao mà không quá khớp.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 8 (Tree-Based Methods, mục Boosting).\n- scikit-learn developers (nguồn `sklearn`), *Ensemble Methods User Guide & API Reference* (`GradientBoostingRegressor`, `GradientBoostingClassifier`, `HistGradientBoostingClassifier`).",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Mục tiêu bài học",
+      "id": "muc-tieu-bai-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Kiến thức cần biết",
+      "id": "kien-thuc-can-biet"
+    },
+    {
+      "level": 2,
+      "text": "Bài toán cần giải quyết",
+      "id": "bai-toan-can-giai-quyet"
+    },
+    {
+      "level": 2,
+      "text": "Ý tưởng cốt lõi",
+      "id": "y-tuong-cot-loi"
+    },
+    {
+      "level": 2,
+      "text": "Công thức toán học",
+      "id": "cong-thuc-toan-hoc"
+    },
+    {
+      "level": 3,
+      "text": "1. Khởi tạo và giả phần dư ở bước $m$",
+      "id": "1-khoi-tao-va-gia-phan-du-o-buoc-m"
+    },
+    {
+      "level": 3,
+      "text": "2. Tìm giá trị tối ưu cho từng lá và cập nhật mô hình",
+      "id": "2-tim-gia-tri-toi-uu-cho-tung-la-va-cap-nhat-mo-hinh"
+    },
+    {
+      "level": 3,
+      "text": "3. Bảng công thức cho ba hàm mất mát kinh điển",
+      "id": "3-bang-cong-thuc-cho-ba-ham-mat-mat-kinh-dien"
+    },
+    {
+      "level": 2,
+      "text": "Ví dụ tính bằng tay",
+      "id": "vi-du-tinh-bang-tay"
+    },
+    {
+      "level": 3,
+      "text": "Trường hợp A: Hồi quy với mất mát bình phương ($L_2$)",
+      "id": "truong-hop-a-hoi-quy-voi-mat-mat-binh-phuong-l-2"
+    },
+    {
+      "level": 3,
+      "text": "Trường hợp B: Khi dữ liệu có ngoại lai ($L_2$ so với $L_1$)",
+      "id": "truong-hop-b-khi-du-lieu-co-ngoai-lai-l-2-so-voi-l-1"
+    },
+    {
+      "level": 2,
+      "text": "Các bước hoạt động",
+      "id": "cac-buoc-hoat-dong"
+    },
+    {
+      "level": 2,
+      "text": "Đọc hiểu code mẫu",
+      "id": "doc-hieu-code-mau"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào nên sử dụng?",
+      "id": "khi-nao-nen-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lỗi thường gặp",
+      "id": "loi-thuong-gap"
+    },
+    {
+      "level": 2,
+      "text": "Bài tập",
+      "id": "bai-tap"
+    },
+    {
+      "level": 2,
+      "text": "Tóm tắt",
+      "id": "tom-tat"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu tham khảo",
+      "id": "tai-lieu-tham-khao"
+    }
+  ],
+  "diagramUrl": "diagrams/ml-13.svg",
+  "quizzes": [
+    {
+      "id": "ml-13-q1",
+      "type": "single_choice",
+      "question": "Điểm khác biệt cốt lõi giữa cơ chế boosting của Gradient Boosting và AdaBoost là gì?",
+      "options": [
+        "Gradient Boosting huấn luyện cây mới khớp vào giả phần dư $-\\partial L(y^{(i)}, F(x^{(i)})) / \\partial F(x^{(i)})$, còn AdaBoost giữ nguyên nhãn gốc và tăng trọng số mẫu bị phân loại sai",
+        "Gradient Boosting xây dựng các cây song song trên các tập mẫu bootstrap độc lập, còn AdaBoost xây dựng tuần tự",
+        "Gradient Boosting chỉ dùng được cho bài toán phân loại nhị phân, còn AdaBoost chỉ dùng được cho hồi quy",
+        "Gradient Boosting bắt buộc dùng cây sâu tối đa không cắt tỉa, còn AdaBoost luôn dùng mô hình tuyến tính"
+      ],
+      "correctAnswer": 0,
+      "explanation": "AdaBoost điều chỉnh phân bố trọng số mẫu $w_i$ sau mỗi vòng để ép bộ phân loại yếu mới tập trung vào các mẫu bị đoán sai. Ngược lại, Gradient Boosting xem bài toán như tối ưu hóa giảm dần theo gradient trong không gian hàm: mỗi cây hồi quy mới khớp trực tiếp vào giả phần dư $r_m^{(i)} = -\\partial L(y^{(i)}, F_{m-1}(x^{(i)})) / \\partial F_{m-1}(x^{(i)})$."
+    },
+    {
+      "id": "ml-13-q2",
+      "type": "code_output",
+      "question": "Đoạn code NumPy sau tính giả phần dư ở bước đầu tiên cho hai hàm mất mát hồi quy khác nhau trên tập có giá trị ngoại lai. Kết quả in ra là gì?\n```python\nimport numpy as np\n\ny = np.array([1.0, 2.0, 4.0, 20.0])\nF0_l2 = np.mean(y)\nF0_l1 = np.median(y)\nr_l2 = y - F0_l2\nr_l1 = np.sign(y - F0_l1)\nprint(round(float(F0_l2), 2), np.round(r_l2, 2).tolist())\nprint(round(float(F0_l1), 2), r_l1.tolist())\n```",
+      "options": [
+        "6.75 [-5.75, -4.75, -2.75, 13.25]\n3.0 [-1.0, -1.0, 1.0, 1.0]",
+        "6.75 [-5.75, -4.75, -2.75, 13.25]\n3.0 [-2.0, -1.0, 1.0, 17.0]",
+        "3.0 [-2.0, -1.0, 1.0, 17.0]\n3.0 [-1.0, -1.0, 1.0, 1.0]",
+        "6.75 [-1.0, -1.0, 1.0, 1.0]\n6.75 [-5.75, -4.75, -2.75, 13.25]"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Với mất mát bình phương $L_2$, khởi tạo là trung bình $F_0 = (1 + 2 + 4 + 20) / 4 = 6.75$ và giả phần dư trùng với phần dư thông thường $y - F_0 = [-5.75, -4.75, -2.75, 13.25]$. Với mất mát tuyệt đối $L_1$, khởi tạo là trung vị $F_0 = (2 + 4) / 2 = 3.0$ và giả phần dư là $\\operatorname{sign}(y - F_0) = [-1.0, -1.0, 1.0, 1.0]$, hoàn toàn bị chặn biên độ."
+    },
+    {
+      "id": "ml-13-q3",
+      "type": "true_false",
+      "question": "Giả phần dư $-\\partial L(y^{(i)}, F(x^{(i)})) / \\partial F(x^{(i)})$ luôn bằng đúng phần dư thông thường $y^{(i)} - \\hat{y}^{(i)}$ với mọi hàm mất mát khả vi.",
+      "correctAnswer": false,
+      "explanation": "Sai. Giả phần dư chỉ trùng với phần dư thông thường $y^{(i)} - F(x^{(i)})$ khi hàm mất mát là sai số bình phương $L(y, F) = \\frac{1}{2}(y - F)^2$. Với hàm mất mát tuyệt đối $|y - F|$, giả phần dư là $\\operatorname{sign}(y - F)$; với Binary Cross-Entropy trong không gian log-odds, giả phần dư là $y - \\sigma(F)$."
+    },
+    {
+      "id": "ml-13-q4",
+      "type": "single_choice",
+      "question": "Trong Gradient Boosting, khi giảm tốc độ học (`learning_rate`, ký hiệu $\\nu$) từ `0.5` xuống `0.05` và tăng số cây `n_estimators` kèm dừng sớm (`n_iter_no_change`), tác dụng chính là gì?",
+      "options": [
+        "Mỗi cây đóng góp bước nhảy nhỏ hơn giúp mô hình điều chuẩn tốt hơn, giảm nguy cơ quá khớp và thường đạt lỗi tập kiểm tra thấp hơn",
+        "Thời gian huấn luyện giảm đi 10 lần vì ít phải chia nhánh trên từng cây hơn",
+        "Các cây trở nên độc lập hoàn toàn với nhau giống như Random Forest",
+        "Không còn cần kiểm soát độ sâu `max_depth` vì tốc độ học nhỏ đã loại bỏ mọi phương sai"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Shrinkage nhân mỗi cây mới với hệ số $\\nu \\in (0, 1]$ đóng vai trò điều chuẩn theo từng bước, ngăn mô hình bám quá sát vào nhiễu ở các vòng đầu. Đổi lại, giá trị $\\nu$ nhỏ đòi hỏi nhiều cây hơn để hội tụ, nên thường kết hợp với dừng sớm trên tập validation để dừng đúng điểm cực tiểu lỗi tổng quát."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-13-ex1",
+      "title": "Cài đặt Gradient Boosting hồi quy hỗ trợ mất mát L2 và L1",
+      "prompt": "Viết hàm `gradient_boosting_fit_predict(X_train, y_train, X_test, n_estimators=10, learning_rate=0.1, max_depth=1, loss='squared_error', random_state=42)` bằng NumPy và `DecisionTreeRegressor`. Hàm cần: (1) kiểm tra `X_train` shape `(n, d)` khác rỗng, `X_test` shape `(m, d)` khác rỗng, `y_train` shape `(n,)`, `n_estimators >= 1`, `learning_rate > 0`, `loss` thuộc `('squared_error', 'absolute_error')`, ném `ValueError` nếu vi phạm; (2) khởi tạo hằng số `F_0` bằng `np.mean(y_train)` nếu `loss == 'squared_error'` hoặc `np.median(y_train)` nếu `loss == 'absolute_error'`; (3) ở mỗi vòng `m` từ `0` đến `n_estimators - 1`, tính giả phần dư (`y_train - F_tr` cho `squared_error`, `np.sign(y_train - F_tr)` cho `absolute_error`), khớp `DecisionTreeRegressor(max_depth=max_depth, random_state=random_state + m)` vào giả phần dư; (4) tính giá trị cập nhật tối ưu cho từng lá (`mean(y_train - F_tr)` trong lá cho L2, `median(y_train - F_tr)` trong lá cho L1) rồi cập nhật `F_tr` và `F_te` theo `learning_rate`; (5) trả về `(F_tr, F_te)`.",
+      "starterCode": "import numpy as np\nfrom sklearn.tree import DecisionTreeRegressor\n\ndef gradient_boosting_fit_predict(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_test: np.ndarray,\n    n_estimators: int = 10,\n    learning_rate: float = 0.1,\n    max_depth: int = 1,\n    loss: str = \"squared_error\",\n    random_state: int = 42,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\nX_tr = np.array([[40.0], [60.0], [80.0], [100.0]])\ny_tr = np.array([1.0, 2.0, 4.0, 5.0])\nX_te = np.array([[50.0], [90.0]])\n\n_, f_te_l2 = gradient_boosting_fit_predict(X_tr, y_tr, X_te, n_estimators=2, learning_rate=0.5, max_depth=1, loss=\"squared_error\")\n_, f_te_l1 = gradient_boosting_fit_predict(X_tr, np.array([1.0, 2.0, 4.0, 20.0]), X_te, n_estimators=2, learning_rate=0.5, max_depth=1, loss=\"absolute_error\")\nprint(\"L2 test:\", np.round(f_te_l2, 4).tolist())\nprint(\"L1 outlier test:\", np.round(f_te_l1, 4).tolist())",
+      "sampleInput": "X_tr=[[40],[60],[80],[100]], y_tr=[1,2,4,5], X_te=[[50],[90]], n_estimators=2, lr=0.5",
+      "sampleOutput": "L2 test: [1.875, 4.125]\nL1 outlier test: [1.625, 6.875]",
+      "hints": [
+        "Kiểm tra kích thước mảng (`ndim`, `shape`), `n_estimators >= 1`, `learning_rate > 0` và `loss`. Giá trị khởi tạo `F_0` là `np.mean(y_tr)` cho L2 và `np.median(y_tr)` cho L1.",
+        "Ở mỗi bước `m`, giả phần dư là `y_tr - F_tr` (L2) hoặc `np.sign(y_tr - F_tr)` (L1). Huấn luyện `DecisionTreeRegressor(max_depth=max_depth, random_state=random_state + m)` trên `(X_tr, pseudo_residuals)`.",
+        "Dùng `tree.apply(X_tr)` và `tree.apply(X_te)` để lấy ID lá cho từng mẫu. Với mỗi ID lá duy nhất trong tập huấn luyện, tính `mean(y_tr[mask] - F_tr[mask])` (L2) hoặc `median(y_tr[mask] - F_tr[mask])` (L1) rồi cộng `learning_rate * step` vào `F_tr` và `F_te`."
+      ],
+      "solution": "import numpy as np\nfrom sklearn.tree import DecisionTreeRegressor\n\ndef gradient_boosting_fit_predict(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_test: np.ndarray,\n    n_estimators: int = 10,\n    learning_rate: float = 0.1,\n    max_depth: int = 1,\n    loss: str = \"squared_error\",\n    random_state: int = 42,\n) -> tuple[np.ndarray, np.ndarray]:\n    X_tr = np.asarray(X_train, dtype=np.float64)\n    y_tr = np.asarray(y_train, dtype=np.float64)\n    X_te = np.asarray(X_test, dtype=np.float64)\n\n    if X_tr.ndim != 2 or X_te.ndim != 2 or y_tr.ndim != 1:\n        raise ValueError(\"X_train và X_test phải là mảng 2 chiều, y_train phải là mảng 1 chiều.\")\n    if X_tr.shape[0] == 0 or X_te.shape[0] == 0:\n        raise ValueError(\"X_train và X_test không được rỗng.\")\n    if X_tr.shape[0] != y_tr.shape[0]:\n        raise ValueError(\"Số mẫu của X_train phải bằng độ dài y_train.\")\n    if X_tr.shape[1] != X_te.shape[1]:\n        raise ValueError(\"Số đặc trưng của X_train và X_test phải khớp nhau.\")\n    if n_estimators < 1:\n        raise ValueError(\"n_estimators phải >= 1.\")\n    if learning_rate <= 0.0:\n        raise ValueError(\"learning_rate phải > 0.\")\n    if loss not in (\"squared_error\", \"absolute_error\"):\n        raise ValueError(\"loss chỉ hỗ trợ 'squared_error' hoặc 'absolute_error'.\")\n\n    init_val = float(np.mean(y_tr)) if loss == \"squared_error\" else float(np.median(y_tr))\n    F_tr = np.full(X_tr.shape[0], init_val, dtype=np.float64)\n    F_te = np.full(X_te.shape[0], init_val, dtype=np.float64)\n\n    for m in range(n_estimators):\n        pseudo_residuals = (y_tr - F_tr) if loss == \"squared_error\" else np.sign(y_tr - F_tr)\n        tree = DecisionTreeRegressor(max_depth=max_depth, random_state=random_state + m)\n        tree.fit(X_tr, pseudo_residuals)\n\n        leaf_tr = tree.apply(X_tr)\n        leaf_te = tree.apply(X_te)\n        leaf_updates = {}\n        for lid in np.unique(leaf_tr):\n            mask = leaf_tr == lid\n            diff = y_tr[mask] - F_tr[mask]\n            leaf_updates[int(lid)] = float(np.mean(diff)) if loss == \"squared_error\" else float(np.median(diff))\n\n        step_tr = np.array([leaf_updates[int(lid)] for lid in leaf_tr], dtype=np.float64)\n        step_te = np.array([leaf_updates[int(lid)] for lid in leaf_te], dtype=np.float64)\n        F_tr = F_tr + learning_rate * step_tr\n        F_te = F_te + learning_rate * step_te\n\n    return F_tr, F_te",
+      "rubric": [
+        "Kiểm tra đầy đủ điều kiện biên đầu vào (shape, độ dài khớp, n_estimators, learning_rate, loss) và ném ValueError.",
+        "Phân biệt đúng công thức khởi tạo và giả phần dư giữa squared_error (mean, y - F) và absolute_error (median, sign(y - F)).",
+        "Tính đúng giá trị cập nhật tối ưu theo từng lá (mean cho L2, median cho L1), cập nhật F_train và F_test theo learning_rate."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

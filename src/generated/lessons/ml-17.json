@@ -1,0 +1,204 @@
+{
+  "id": "ml-17",
+  "slug": "model-evaluation",
+  "course": "machine-learning",
+  "order": 17,
+  "title": "Đánh giá mô hình và chọn ngưỡng",
+  "englishTitle": "Model Evaluation",
+  "difficulty": "beginner",
+  "estimatedMinutes": 30,
+  "prerequisites": [
+    "ml-03",
+    "ml-06"
+  ],
+  "tags": [
+    "metrics",
+    "roc-auc",
+    "precision-recall"
+  ],
+  "sources": [
+    "islp",
+    "sklearn"
+  ],
+  "playground": "confusion-matrix-metrics",
+  "extraPlaygrounds": [
+    "roc-pr-explorer"
+  ],
+  "isSupplementary": false,
+  "markdown": "## Mục tiêu bài học\n\nSau bài học này, bạn sẽ nắm vững hệ thống chỉ số đánh giá cho cả bài toán phân loại và hồi quy, đồng thời biết cách chọn ngưỡng quyết định phù hợp với mục tiêu nghiệp vụ thực tế:\n\n1. Phân tích được ma trận nhầm lẫn và tính chính xác các chỉ số phụ thuộc ngưỡng như Accuracy, Precision, Recall, FPR và $F_\\beta$ (trong đó có $F_1$), cũng như lý do Accuracy gây hiểu nhầm nghiêm trọng khi dữ liệu mất cân bằng lớp.\n2. Hiểu bản chất xếp hạng độc lập ngưỡng của đường cong ROC (ROC-AUC) và đường cong Precision-Recall (PR-AUC / Average Precision), biết khi nào PR-AUC phản ánh chất lượng mô hình trung thực hơn ROC-AUC.\n3. Nắm vững các thước đo sai số hồi quy (MAE, MSE, RMSE, hệ số xác định $R^2$) và ý nghĩa khi $R^2$ nhận giá trị âm trên tập kiểm tra.\n4. Thực hiện được quy trình chọn ngưỡng quyết định $\\tau^*$ trên tập validation nhằm tối đa hóa $F_1$, chỉ số Youden $J$ hoặc tối thiểu hóa chi phí sai lầm bất đối xứng, đồng thời giữ nguyên tập test cho bước kiểm chứng cuối cùng.\n\n## Kiến thức cần biết\n\nBài học này nối tiếp trực tiếp hai bài nền tảng về dự đoán giá trị liên tục và xác suất nhị phân:\n\n- **Hồi quy tuyến tính (`ml-03`)**: Biểu diễn bài toán dự đoán biến mục tiêu liên tục $y \\in \\mathbb{R}$ từ ma trận đặc trưng $X \\in \\mathbb{R}^{n \\times d}$, khái niệm phần dư $y^{(i)} - \\hat{y}^{(i)}$ và hàm mất mát bình phương sai số.\n- **Hồi quy Logistic (`ml-06`)**: Cách mô hình phân loại xuất ra xác suất dự đoán $\\hat{p} = P(Y = 1 \\mid X = x) \\in (0, 1)$ và chuyển thành nhãn rời rạc $\\hat{y} \\in \\{0, 1\\}$ thông qua ngưỡng quyết định $\\tau$.\n\n## Bài toán cần giải quyết\n\nGiả sử bạn xây dựng một hệ thống phát hiện giao dịch thẻ gian lận cho ngân hàng, nơi chỉ có khoảng `2%` đến `4%` giao dịch là gian lận ($y = 1$) và phần lớn còn lại là hợp lệ ($y = 0$). Nếu đồng nghiệp của bạn báo cáo mô hình đạt độ chính xác (Accuracy) `96%`, liệu mô hình đó có đáng tin cậy để đưa vào vận hành? Câu trả lời là chưa chắc: một hàm dự đoán hằng số luôn trả về `0` cho mọi giao dịch cũng đạt ngay Accuracy `96%` mà không bắt được bất kỳ kẻ gian nào.\n\nNgay cả khi mô hình đã học được quy luật và xuất ra xác suất $\\hat{p}$ hợp lý, việc giữ cứng ngưỡng mặc định $\\tau = 0.5$ thường gây ra thảm họa khi hai loại sai lầm có cái giá hoàn toàn khác nhau. Bỏ sót một ca gian lận (False Negative) có thể làm thất thoát hàng chục triệu đồng, trong khi chặn nhầm một giao dịch hợp lệ để xác minh thêm (False Positive) chỉ tốn một tin nhắn OTP. Để đánh giá đúng mô hình và ra quyết định tối ưu, chúng ta cần tách bạch hai lớp đánh giá: **chất lượng xếp hạng xác suất** trên toàn dải ngưỡng và **chất lượng quyết định nhị phân** tại một ngưỡng cụ thể $\\tau$.\n\n## Ý tưởng cốt lõi\n\nToàn bộ khung đánh giá mô hình xoay quanh ba ý tưởng trọng tâm sau:\n\n- **Ma trận nhầm lẫn là gốc rễ của mọi chỉ số phân loại tại ngưỡng $\\tau$**: Mọi dự đoán nhị phân $\\hat{y} = \\mathbb{I}(\\hat{p} \\ge \\tau)$ đều rơi vào một trong bốn ô: dự đoán đúng dương (True Positive, TP), báo nhầm dương (False Positive, FP), dự đoán đúng âm (True Negative, TN) và bỏ sót dương (False Negative, FN). Khi giảm ngưỡng $\\tau$, mô hình gắn nhãn dương dễ dãi hơn nên TP tăng (Recall tăng, FN giảm) nhưng FP cũng có xu hướng tăng theo (Precision giảm). Ngược lại, tăng $\\tau$ giúp dự đoán thận trọng hơn để giữ Precision cao nhưng dễ bỏ sót ca dương tính.\n- **Đường cong ROC và PR đo năng lực xếp hạng độc lập ngưỡng**: Thay vì nhìn tại một điểm $\\tau$ đơn lẻ, ta trượt $\\tau$ từ `1` về `0` để quan sát toàn bộ quỹ đạo đánh đổi. Đường cong ROC vẽ tỷ lệ dương thật (TPR, tức Recall) theo tỷ lệ báo nhầm (FPR), với diện tích ROC-AUC mang ý nghĩa xác suất một mẫu dương ngẫu nhiên nhận điểm số cao hơn một mẫu âm ngẫu nhiên. Đường cong Precision-Recall vẽ Precision theo Recall; vì Precision không chứa `TN` ở mẫu số, PR-AUC nhạy bén hơn hẳn ROC-AUC khi lớp âm áp đảo tuyệt đối.\n- **Chọn ngưỡng là bài toán tối ưu quyết định trên tập validation**: Mô hình học xác suất từ dữ liệu, còn ngưỡng $\\tau^*$ là tham số quyết định phụ thuộc vào độ lệch lớp và chi phí sai lầm. Do đó, ta luôn chọn $\\tau^*$ trên tập validation (hoặc dự đoán out-of-fold) rồi mới đánh giá đúng một lần trên tập test để bảo đảm tính khách quan.\n\n![Sơ đồ ma trận nhầm lẫn, đường cong ROC, đường cong Precision-Recall và chọn ngưỡng quyết định](/diagrams/ml-17.svg)\n\n## Công thức toán học\n\n### Ma trận nhầm lẫn và các chỉ số phụ thuộc ngưỡng\n\nCho tập đánh giá gồm $n \\ge 1$ mẫu với vector nhãn thật $y \\in \\{0, 1\\}^n$ và vector xác suất dự đoán cho lớp dương $\\hat{p} \\in [0, 1]^n$ (tạo từ ma trận đặc trưng đầu vào $X \\in \\mathbb{R}^{n \\times d}$). Tại ngưỡng quyết định $\\tau \\in [0, 1]$, nhãn dự đoán là $\\hat{y}^{(i)} = \\mathbb{I}(\\hat{p}^{(i)} \\ge \\tau) \\in \\{0, 1\\}$, tạo thành bốn giá trị đếm không âm thỏa mãn $\\text{TP} + \\text{FP} + \\text{TN} + \\text{FN} = n$:\n\n$$\n\\text{Accuracy} = \\frac{\\text{TP} + \\text{TN}}{n}, \\qquad \\text{Precision} = \\frac{\\text{TP}}{\\text{TP} + \\text{FP}}, \\qquad \\text{Recall (TPR)} = \\frac{\\text{TP}}{\\text{TP} + \\text{FN}}\n$$\n\n$$\n\\text{FPR} = \\frac{\\text{FP}}{\\text{FP} + \\text{TN}}, \\qquad F_\\beta = (1 + \\beta^2) \\cdot \\frac{\\text{Precision} \\cdot \\text{Recall}}{\\beta^2 \\cdot \\text{Precision} + \\text{Recall}}, \\qquad F_1 = \\frac{2 \\cdot \\text{Precision} \\cdot \\text{Recall}}{\\text{Precision} + \\text{Recall}}\n$$\n\nTrong đó:\n- $\\text{TP}, \\text{FP}, \\text{TN}, \\text{FN} \\in \\mathbb{Z}_{\\ge 0}$ lần lượt là số mẫu True Positive, False Positive, True Negative và False Negative tại ngưỡng $\\tau$.\n- $\\text{Precision} \\in [0, 1]$ đo độ tinh khiết trong các cảnh báo dương mà mô hình phát ra; khi $\\text{TP} + \\text{FP} = 0$, quy ước $\\text{Precision} = 0$.\n- $\\text{Recall} \\in [0, 1]$ (còn gọi là Sensitivity hay True Positive Rate, viết tắt TPR) đo tỷ lệ mẫu dương thật sự được phát hiện (quy ước bằng `0` nếu $\\text{TP} + \\text{FN} = 0$); $1 - \\text{FPR}$ chính là Specificity (tỷ lệ nhận diện đúng lớp âm, với $\\text{FPR} = 0$ nếu $\\text{FP} + \\text{TN} = 0$).\n- $\\beta > 0$ là hệ số trọng số cho Recall so với Precision trong $F_\\beta$: chọn $\\beta = 1$ cho trung bình điều hòa $F_1$ (quy ước bằng `0` nếu $\\beta^2 \\cdot \\text{Precision} + \\text{Recall} = 0$), $\\beta = 2$ ưu tiên Recall gấp đôi Precision, và $\\beta = 0.5$ ưu tiên Precision. Giả định cơ bản của $F_1$ là hai loại sai lầm FP và FN có tầm quan trọng ngang nhau theo tỷ lệ điều hòa.\n\n### Đường cong ROC, ROC-AUC và Average Precision (PR-AUC)\n\nGọi $P = \\sum_{i=1}^{n} \\mathbb{I}(y^{(i)} = 1)$ và $N = n - P$ lần lượt là tổng số mẫu dương và mẫu âm (giả sử $P \\ge 1$ và $N \\ge 1$). Khi giảm dần $\\tau$, ta thu được các điểm $(\\text{FPR}(\\tau), \\text{TPR}(\\tau))$ nối từ $(0, 0)$ đến $(1, 1)$. Về mặt xác suất, diện tích dưới đường cong ROC bằng xác suất xếp hạng đúng thứ tự trên mọi cặp mẫu khác lớp:\n\n$$\n\\text{ROC-AUC} = \\frac{1}{P \\cdot N} \\sum_{i : y^{(i)} = 1} \\sum_{j : y^{(j)} = 0} \\Big[ \\mathbb{I}\\big(\\hat{p}^{(i)} > \\hat{p}^{(j)}\\big) + 0.5\\,\\mathbb{I}\\big(\\hat{p}^{(i)} = \\hat{p}^{(j)}\\big) \\Big]\n$$\n\nVới đường cong Precision-Recall, khi sắp xếp các mẫu theo thứ tự giảm dần của $\\hat{p}^{(i)}$, gọi $R_k$ và $P_k$ là Recall và Precision tại mỗi mức ngưỡng xác suất duy nhất $k$ (trùng với từng vị trí hạng $k \\in \\{1, \\dots, n\\}$ khi các $\\hat{p}^{(i)}$ phân biệt). Thước đo chuẩn Average Precision (AP, do `sklearn.metrics.average_precision_score` cài đặt) tính tổng có trọng số Precision tại mỗi lần Recall tăng thêm:\n\n$$\n\\text{AP} = \\sum_{k} (R_k - R_{k-1}) P_k, \\qquad R_0 = 0\n$$\n\nTrong đó $\\text{ROC-AUC} \\in [0, 1]$ có mốc ngẫu nhiên là `0.5`, còn mốc ngẫu nhiên của $\\text{AP} \\in (0, 1]$ bằng đúng tỷ lệ lớp dương $\\pi = P / n$. Lưu ý rằng cả ROC-AUC và AP đều chỉ phụ thuộc vào **thứ tự xếp hạng** của $\\hat{p}$, nên bất kỳ phép biến đổi đơn điệu tăng nào trên $\\hat{p}$ đều giữ nguyên hai chỉ số này.\n\n### Thước đo chất lượng xác suất: Log-Loss và Brier Score\n\nNếu hệ thống cần xác suất phản ánh đúng tần suất thực tế (hiệu chỉnh xác suất) chứ không chỉ xếp hạng đúng thứ tự, ta đánh giá thêm Binary Cross-Entropy (Log-Loss) và Brier Score (với $\\hat{p}^{(i)} \\in (0, 1)$ hoặc được cắt biên về $[\\epsilon, 1 - \\epsilon]$ để tránh $\\ln 0$):\n\n$$\n\\text{Log-Loss}(y, \\hat{p}) = -\\frac{1}{n} \\sum_{i=1}^{n} \\Big[ y^{(i)} \\ln(\\hat{p}^{(i)}) + (1 - y^{(i)}) \\ln(1 - \\hat{p}^{(i)}) \\Big], \\qquad \\text{Brier}(y, \\hat{p}) = \\frac{1}{n} \\sum_{i=1}^{n} \\big(\\hat{p}^{(i)} - y^{(i)}\\big)^2\n$$\n\nCả hai chỉ số đều nhỏ hơn thì tốt hơn (đạt `0` khi dự đoán hoàn hảo tuyệt đối). Log-Loss phạt theo thang logarit rất nặng những dự đoán quá tự tin nhưng sai, còn Brier Score tương ứng với sai số bình phương trung bình của xác suất dự đoán.\n\n### Chỉ số đánh giá bài toán hồi quy\n\nVới bài toán hồi quy có vector mục tiêu thật $y \\in \\mathbb{R}^n$ và vector dự đoán $\\hat{y} \\in \\mathbb{R}^n$, đặt $\\bar{y} = \\frac{1}{n} \\sum_{i=1}^{n} y^{(i)}$ là giá trị trung bình của nhãn thật. Bốn thước đo phổ biến nhất gồm:\n\n$$\n\\text{MAE} = \\frac{1}{n} \\sum_{i=1}^{n} \\lvert y^{(i)} - \\hat{y}^{(i)} \\rvert, \\qquad \\text{MSE} = \\frac{1}{n} \\sum_{i=1}^{n} \\big(y^{(i)} - \\hat{y}^{(i)}\\big)^2, \\qquad \\text{RMSE} = \\sqrt{\\text{MSE}}\n$$\n\n$$\nR^2 = 1 - \\frac{\\sum_{i=1}^{n} (y^{(i)} - \\hat{y}^{(i)})^2}{\\sum_{i=1}^{n} (y^{(i)} - \\bar{y})^2}\n$$\n\nTrong đó $\\text{MAE}, \\text{MSE}, \\text{RMSE} \\ge 0$ càng nhỏ càng tốt; MAE ít nhạy cảm với điểm ngoại lai hơn RMSE do không bình phương sai số, còn RMSE có lợi thế giữ nguyên đơn vị đo của $y$. Hệ số xác định $R^2 \\le 1$ (xác định khi $\\sum_{i=1}^n (y^{(i)} - \\bar{y})^2 > 0$) so sánh mô hình với một bộ dự đoán tầm thường luôn trả về $\\bar{y}$: nếu $R^2 < 0$ trên tập kiểm tra, mô hình đang dự đoán tệ hơn cả việc lấy trung bình.\n\n### Chọn ngưỡng theo Youden J và chi phí sai lầm\n\nKhi chọn ngưỡng trên tập validation, hai tiêu chí trực quan thường được dùng song song với tối đa hóa $F_\\beta$:\n\n$$\nJ(\\tau) = \\text{TPR}(\\tau) - \\text{FPR}(\\tau), \\qquad \\text{Cost}(\\tau) = C_{\\text{FP}} \\cdot \\text{FP}(\\tau) + C_{\\text{FN}} \\cdot \\text{FN}(\\tau)\n$$\n\nTrong đó $J(\\tau)$ là thống kê Youden tìm điểm trên đường cong ROC xa đường chéo ngẫu nhiên nhất. Khi biết chi phí báo nhầm $C_{\\text{FP}} \\ge 0$ và chi phí bỏ sót $C_{\\text{FN}} \\ge 0$ (giả sử phân loại đúng có chi phí bằng `0`), nếu xác suất $\\hat{p}$ được hiệu chỉnh tốt, ngưỡng tối ưu Bayes lý thuyết là $\\tau_{\\text{Bayes}} = \\frac{C_{\\text{FP}}}{C_{\\text{FP}} + C_{\\text{FN}}}$. Trong thực tế, ta vẫn nên quét ngưỡng trực tiếp trên tập validation để tránh lệ thuộc vào giả định hiệu chỉnh xác suất hoàn hảo.\n\n## Ví dụ tính bằng tay\n\n### Phần 1: Bài toán phân loại nhị phân ($n = 6, P = 2, N = 4$)\n\nXét tập validation nhỏ gồm $n = 6$ mẫu đã sắp xếp theo xác suất dự đoán giảm dần:\n\n| Mẫu $i$ | 1 | 2 | 3 | 4 | 5 | 6 |\n| --- | --- | --- | --- | --- | --- | --- |\n| Xác suất $\\hat{p}^{(i)}$ | `0.90` | `0.70` | `0.60` | `0.40` | `0.30` | `0.10` |\n| Nhãn thật $y^{(i)}$ | `1` | `0` | `1` | `0` | `0` | `0` |\n\n**Bước 1: Tính các chỉ số tại ngưỡng mặc định $\\tau = 0.5$ và ngưỡng chặt $\\tau = 0.8$.**\n\n- Tại $\\tau = 0.5$, các mẫu $1, 2, 3$ có $\\hat{p} \\ge 0.5$ nên $\\hat{y} = [1, 1, 1, 0, 0, 0]$. Đối chiếu với $y$, ta có $\\text{TP} = 2, \\text{FP} = 1, \\text{TN} = 3, \\text{FN} = 0$:\n  $$\\text{Accuracy} = \\frac{2 + 3}{6} = \\frac{5}{6} \\approx 0.833333, \\qquad \\text{Precision} = \\frac{2}{2 + 1} = \\frac{2}{3} \\approx 0.666667$$\n  $$\\text{Recall} = \\frac{2}{2 + 0} = 1.000000, \\qquad \\text{FPR} = \\frac{1}{1 + 3} = 0.250000, \\qquad F_1 = \\frac{2 \\times (2/3) \\times 1}{(2/3) + 1} = 0.800000$$\n- Tại $\\tau = 0.8$, chỉ mẫu $1$ thỏa $\\hat{p} \\ge 0.8$ nên $\\hat{y} = [1, 0, 0, 0, 0, 0]$, cho $\\text{TP} = 1, \\text{FP} = 0, \\text{TN} = 4, \\text{FN} = 1$:\n  $$\\text{Accuracy} = \\frac{1 + 4}{6} = \\frac{5}{6} \\approx 0.833333, \\qquad \\text{Precision} = \\frac{1}{1} = 1.000000, \\qquad \\text{Recall} = \\frac{1}{2} = 0.500000$$\n  $$\\text{FPR} = \\frac{0}{4} = 0.000000, \\qquad F_1 = \\frac{2 \\times 1 \\times 0.5}{1 + 0.5} = \\frac{2}{3} \\approx 0.666667$$\n  Lưu ý hai ngưỡng cho **cùng Accuracy `0.833333`**, nhưng tính chất sai lầm đối lập nhau hoàn toàn.\n\n**Bước 2: Chọn ngưỡng theo chi phí $C_{\\text{FP}} = 2, C_{\\text{FN}} = 10$.**\n\n- Tại $\\tau = 0.5$: $\\text{Cost}(0.5) = 2 \\times 1 + 10 \\times 0 = 2.0$.\n- Tại $\\tau = 0.8$: $\\text{Cost}(0.8) = 2 \\times 0 + 10 \\times 1 = 10.0$.\n- Nếu quét lưới $\\tau \\in \\{0.05, 0.10, \\dots, 0.95\\}$, ngưỡng $\\tau^* = 0.50$ đạt chi phí nhỏ nhất bằng `2.0` (đồng thời $F_1 = 0.80$).\n\n**Bước 3: Tính chính xác ROC-AUC và Average Precision (AP).**\n\n- Có $P = 2$ mẫu dương ($\\hat{p} \\in \\{0.90, 0.60\\}$) và $N = 4$ mẫu âm ($\\hat{p} \\in \\{0.70, 0.40, 0.30, 0.10\\}$), tổng cộng $P \\times N = 8$ cặp.\n  - Mẫu dương $\\hat{p} = 0.90$ lớn hơn cả `4` mẫu âm (cộng `4`).\n  - Mẫu dương $\\hat{p} = 0.60$ lớn hơn `3` mẫu âm $\\{0.40, 0.30, 0.10\\}$ và thua $0.70$ (cộng `3`).\n  $$\\text{ROC-AUC} = \\frac{4 + 3}{8} = \\frac{7}{8} = 0.875000$$\n- Với AP, chỉ hai vị trí dương $k = 1$ ($\\hat{p} = 0.90$) và $k = 3$ ($\\hat{p} = 0.60$) làm Recall tăng:\n  - Tại $k = 1$: $R_1 = 1/2 = 0.5$, $P_1 = 1/1 = 1.0$, nên $\\Delta R_1 \\cdot P_1 = (0.5 - 0) \\times 1.0 = 0.5$.\n  - Tại $k = 3$: $R_3 = 2/2 = 1.0$, $P_3 = 2/3$, nên $\\Delta R_3 \\cdot P_3 = (1.0 - 0.5) \\times \\frac{2}{3} = \\frac{1}{3}$.\n  $$\\text{AP} = 0.5 + \\frac{1}{3} = \\frac{5}{6} \\approx 0.833333$$\n- Ngoài ra, $\\text{Brier} = \\frac{1}{6}\\big[(0.9-1)^2 + (0.7-0)^2 + (0.6-1)^2 + (0.4-0)^2 + (0.3-0)^2 + (0.1-0)^2\\big] = \\frac{0.92}{6} \\approx 0.153333$.\n\n### Phần 2: Bài toán hồi quy ($n = 4$)\n\nCho $y = [3.0, 5.0, 7.0, 9.0]$ (có trung bình $\\bar{y} = 6.0$ và tổng bình phương toàn phần $\\sum (y^{(i)} - \\bar{y})^2 = 9 + 1 + 1 + 9 = 20.0$). Xét hai mô hình:\n- Mô hình tốt dự đoán $\\hat{y}_{\\text{tốt}} = [3.2, 4.8, 7.4, 8.6]$, cho phần dư $e = [-0.2, 0.2, -0.4, 0.4]$:\n  $$\\text{MAE} = \\frac{0.2 + 0.2 + 0.4 + 0.4}{4} = 0.3000, \\qquad \\text{MSE} = \\frac{0.04 + 0.04 + 0.16 + 0.16}{4} = 0.1000$$\n  $$\\text{RMSE} = \\sqrt{0.1000} \\approx 0.3162, \\qquad R^2 = 1 - \\frac{0.40}{20.0} = 0.9800$$\n- Mô hình tệ dự đoán ngược xu hướng $\\hat{y}_{\\text{tệ}} = [8.0, 8.0, 4.0, 4.0]$, cho phần dư $e = [-5.0, -3.0, 3.0, 5.0]$:\n  $$\\text{MAE} = 4.0000, \\qquad \\text{MSE} = 17.0000, \\qquad \\text{RMSE} \\approx 4.1231, \\qquad R^2 = 1 - \\frac{68.0}{20.0} = -2.4000$$\n\n## Các bước hoạt động\n\nQuy trình chuẩn khi đánh giá mô hình và chọn ngưỡng quyết định gồm năm bước tuần tự:\n\n1. **Chia dữ liệu phân tầng ba phần Train / Validation / Test**: Với phân loại, dùng `stratify=y` để giữ nguyên tỷ lệ lớp ở cả ba tập (ví dụ `60% / 20% / 20%`). Tập Test phải được khóa kín, tuyệt đối không tham gia chọn mô hình hay chỉnh ngưỡng.\n2. **Đánh giá xếp hạng và hiệu chỉnh trên tập Validation**: Khi chưa chốt ngưỡng, so sánh các mô hình ứng viên bằng ROC-AUC, PR-AUC (đặc biệt khi dữ liệu lệch lớp) và Log-Loss hoặc Brier Score, luôn đặt cạnh một bộ phân loại cơ sở `DummyClassifier` để kiểm tra ngưỡng nền thực tế.\n3. **Quét ngưỡng quyết định trên xác suất Validation**: Dựa vào mục tiêu thực tế, quét tập ngưỡng ứng viên trên xác suất dự đoán của Validation để chọn $\\tau^*$ tối đa hóa $F_\\beta$, tối đa hóa Youden $J$, hoặc tối thiểu hóa tổng chi phí $C_{\\text{FP}} \\cdot \\text{FP} + C_{\\text{FN}} \\cdot \\text{FN}$.\n4. **Phân tích ma trận nhầm lẫn tại $\\tau^*$**: Kiểm tra cụ thể số ca FP và FN xem có nằm trong giới hạn vận hành (ví dụ đội kiểm duyệt chỉ xử lý được tối đa bao nhiêu cảnh báo mỗi ngày) trước khi chốt ngưỡng.\n5. **Kiểm chứng một lần duy nhất trên tập Test**: Áp dụng đúng mô hình đã chọn và đúng giá trị $\\tau^*$ cố định từ bước 3 lên tập Test để báo cáo hiệu năng tổng quát hóa cuối cùng.\n\n## Đọc hiểu code mẫu\n\nFile `examples/machine-learning/ml-17.py` tổ chức thành ba khối mã nguồn độc lập, tái lập hoàn toàn với `SEED = 42`:\n\n- **Đoạn `scratch_metrics`**: Cài đặt từ đầu `confusion_counts`, `classification_metrics_at_threshold`, `roc_auc_pairwise` (dùng broadcasting so sánh mọi cặp dương và âm), `average_precision_scratch` và `regression_metrics_scratch`. Khi chạy trên ví dụ 6 mẫu phân loại và 4 mẫu hồi quy, kết quả khớp tuyệt đối với `scikit-learn`: tại $\\tau=0.5$ đạt `Acc=0.833333, Prec=0.666667, Rec=1.000000, F1=0.800000`, tại $\\tau=0.8$ đạt `Acc=0.833333, Prec=1.000000, Rec=0.500000, F1=0.666667`, `ROC-AUC = 0.875000`, `PR-AUC (AP) = 0.833333`, `Brier Score = 0.153333`, `Log-Loss = 0.465503`, cùng hai bộ chỉ số hồi quy (`R2 = 0.9800` cho mô hình tốt và `R2 = -2.4000` cho mô hình tệ).\n- **Đoạn `imbalanced_roc_vs_pr`**: Tạo `1500` mẫu dữ liệu mất cân bằng lớp (tỷ lệ lớp dương trên tập Validation là `0.0433`, tức `4.33%`), tách phân tầng `60% / 20% / 20%`. Trên tập Validation (`n=300`), bộ phân loại đa số `Dummy` đạt `Acc@0.5 = 0.9567` (cao hơn cả `Logistic Regression` với `0.9533`), nhưng `F1@0.5 = 0.0000`, `ROC-AUC = 0.5000` và `PR-AUC(AP) = 0.0433`. Đáng chú ý khi so `Logistic Regression` với `Random Forest`: `ROC-AUC` chỉ chênh nhẹ (`0.8874` so với `0.9022`), nhưng `PR-AUC(AP)` vọt từ `0.3823` lên `0.5735`, cho thấy khả năng giữ Precision ở vùng Recall đầu tốt hơn rõ rệt. Trong khi đó, tại ngưỡng mặc định `0.5`, `Random Forest` chỉ đạt `F1@0.5 = 0.1429` (thấp hơn `Logistic Regression` `0.3000`) do xác suất đầu ra phân bố thấp hơn `0.5` khi lớp dương hiếm.\n- **Đoạn `threshold_tuning`**: Quét ngưỡng trên xác suất Validation của `Random Forest` (chi phí `FP=1, FN=10`, ngưỡng Bayes lý thuyết là `1/11 = 0.0909`). Ngưỡng tối đa $F_1$ trên Validation là `tau* = 0.1500` (`Val F1 = 0.5926`), ngưỡng Youden $J$ là `tau* = 0.0888`, và ngưỡng tối thiểu chi phí là `tau* = 0.1000` (`Val Cost = 49.0`). Khi đem các ngưỡng cố định này kiểm chứng một lần trên tập Test (`n=300`, có `13` mẫu dương), ngưỡng mặc định `0.50` bỏ sót tới `12` trên `13` ca dương (`Recall = 0.0769, F1 = 0.1429, Cost = 120.0`), trong khi ngưỡng tối ưu chi phí `0.1000` bắt được `9` trên `13` ca (`Recall = 0.6923, Precision = 0.3333, F1 = 0.4500`) và giảm tổng chi phí xuống còn `58.0`, tức giảm hơn một nửa so với mặc định.\n\n## Khi nào nên sử dụng?\n\nViệc chọn đúng thước đo quan trọng không kém việc chọn đúng thuật toán học máy:\n\n| Tình huống bài toán | Chỉ số nên ưu tiên | Lý do và lưu ý thực hành |\n| --- | --- | --- |\n| Hai lớp cân bằng (`40%` đến `60%`), chi phí FP và FN tương đương | Accuracy, $F_1$, ROC-AUC | Accuracy dễ diễn giải; ROC-AUC giúp so sánh khả năng tách lớp trên mọi ngưỡng |\n| Dữ liệu mất cân bằng nặng (lớp dương dưới `5%` đến `10%`) | PR-AUC (AP), $F_\\beta$, Recall tại Precision mục tiêu | Tránh dùng Accuracy vì dễ bị ảo giác; PR-AUC nhạy với lượng FP hơn ROC-AUC |\n| Bài toán chi phí lệch (y tế, gian lận, kiểm lỗi sản xuất) | Tổng chi phí $C_{\\text{FP}} \\cdot \\text{FP} + C_{\\text{FN}} \\cdot \\text{FN}$, tối ưu ngưỡng $\\tau^*$ | Chọn ngưỡng $\\tau^*$ trên Validation hoặc xác suất out-of-fold |\n| Hệ thống ra quyết định cần xác suất tin cậy (định giá rủi ro, xếp hạng quảng cáo) | Log-Loss, Brier Score kết hợp ROC-AUC | Xếp hạng đúng chưa đủ, xác suất cần được hiệu chỉnh sát tần suất thực |\n| Hồi quy có nhiều điểm ngoại lai hay cần phạt mạnh sai số lớn | MAE (bền với ngoại lai) so với RMSE (phạt mạnh sai số lớn), $R^2$ | Luôn đối chiếu thêm RMSE cùng đơn vị với $y$ và cảnh giác khi $R^2 < 0$ trên tập test |\n\n## Lỗi thường gặp\n\n- **Dùng Accuracy làm thước đo duy nhất trên dữ liệu lệch lớp**: Với bài toán `98%` lớp âm, mô hình dự đoán toàn `0` vẫn đạt `98%` Accuracy nhưng vô dụng hoàn toàn trong thực tế.\n- **Chỉnh ngưỡng quyết định trực tiếp trên tập Test**: Quét `linspace` trên xác suất của tập Test để lấy giá trị $F_1$ cao nhất là một dạng rò rỉ thông tin đánh giá, khiến kết quả báo cáo bị lạc quan giả tạo. Ngưỡng $\\tau^*$ phải được chọn trên tập Validation hoặc trên dự đoán out-of-fold của Cross-Validation.\n- **Đánh giá mô hình kém chỉ vì giữ cứng ngưỡng `0.5`**: Như thí nghiệm với `Random Forest` ở trên, tại ngưỡng `0.5` mô hình chỉ đạt `F1 = 0.1429`, nhưng chỉ cần hạ ngưỡng theo Validation về `0.15` thì `F1` trên Test tăng lên `0.4615`. Không nên loại bỏ một mô hình có `PR-AUC` cao chỉ vì `F1@0.5` thấp.\n- **Tin tuyệt đối vào ROC-AUC khi lớp âm quá đông**: Khi lớp âm chiếm `99%`, tăng gấp ba lần số báo nhầm FP có thể chỉ làm `FPR` tăng thêm vài phần nghìn, khiến ROC-AUC gần như đứng yên trong khi đội vận hành bị quá tải cảnh báo giả. Hãy luôn xem đồng thời đường cong Precision-Recall.\n- **So sánh xác suất thô chưa hiệu chỉnh với ngưỡng Bayes lý thuyết**: Công thức $\\tau_{\\text{Bayes}} = C_{\\text{FP}} / (C_{\\text{FP}} + C_{\\text{FN}})$ giả định xác suất $\\hat{p}$ là xác suất hậu nghiệm chuẩn xác. Với các mô hình có xu hướng đẩy xác suất về giữa (như Random Forest hoặc SVM chưa hiệu chỉnh Platt/Isotonic), quét ngưỡng thực nghiệm trên Validation cho kết quả an toàn hơn.\n\n## Bài tập\n\nHoàn thành bốn câu hỏi trắc nghiệm và bài tập lập trình cài đặt hai hàm `compute_roc_auc(y_true, y_prob)` và `select_cost_optimal_threshold(y_true, y_prob, fp_cost=1.0, fn_cost=5.0, thresholds=None)` bằng NumPy ở phần bài tập bên dưới.\n\n## Tóm tắt\n\n- Ma trận nhầm lẫn chia kết quả phân loại tại ngưỡng $\\tau$ thành bốn đại lượng TP, FP, TN, FN, là cơ sở tính Accuracy, Precision, Recall, FPR và $F_\\beta$.\n- Đường cong ROC (ROC-AUC) đo khả năng xếp hạng dương cao hơn âm trên mọi cặp, còn đường cong Precision-Recall (Average Precision) tập trung vào độ tinh khiết của lớp dương nên nhạy hơn nhiều trên dữ liệu mất cân bằng.\n- Trong hồi quy, MAE đo sai số tuyệt đối bền với ngoại lai, RMSE đo độ lệch chuẩn sai số cùng đơn vị với $y$, và $R^2$ so sánh mô hình với đường cơ sở trung bình $\\bar{y}$.\n- Quy trình đánh giá chuẩn tách bạch phần học xác suất (Train), phần chọn mô hình và ngưỡng $\\tau^*$ (Validation) và phần kiểm chứng độc lập một lần duy nhất (Test).\n\n## Tài liệu tham khảo\n\n- Giáo trình *An Introduction to Statistical Learning: with Applications in Python* (nguồn `islp`), Chương 4, Mục 4.4 và 4.7: *Evaluating Classifier Performance, ROC Curves* tại https://www.statlearning.com/.\n- Tài liệu chính thức *scikit-learn User Guide* (nguồn `sklearn`), Mục 3.4: *Metrics and scoring: quantifying the quality of predictions* tại https://scikit-learn.org/stable/modules/model_evaluation.html.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Mục tiêu bài học",
+      "id": "muc-tieu-bai-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Kiến thức cần biết",
+      "id": "kien-thuc-can-biet"
+    },
+    {
+      "level": 2,
+      "text": "Bài toán cần giải quyết",
+      "id": "bai-toan-can-giai-quyet"
+    },
+    {
+      "level": 2,
+      "text": "Ý tưởng cốt lõi",
+      "id": "y-tuong-cot-loi"
+    },
+    {
+      "level": 2,
+      "text": "Công thức toán học",
+      "id": "cong-thuc-toan-hoc"
+    },
+    {
+      "level": 3,
+      "text": "Ma trận nhầm lẫn và các chỉ số phụ thuộc ngưỡng",
+      "id": "ma-tran-nham-lan-va-cac-chi-so-phu-thuoc-nguong"
+    },
+    {
+      "level": 3,
+      "text": "Đường cong ROC, ROC-AUC và Average Precision (PR-AUC)",
+      "id": "duong-cong-roc-roc-auc-va-average-precision-pr-auc"
+    },
+    {
+      "level": 3,
+      "text": "Thước đo chất lượng xác suất: Log-Loss và Brier Score",
+      "id": "thuoc-do-chat-luong-xac-suat-log-loss-va-brier-score"
+    },
+    {
+      "level": 3,
+      "text": "Chỉ số đánh giá bài toán hồi quy",
+      "id": "chi-so-danh-gia-bai-toan-hoi-quy"
+    },
+    {
+      "level": 3,
+      "text": "Chọn ngưỡng theo Youden J và chi phí sai lầm",
+      "id": "chon-nguong-theo-youden-j-va-chi-phi-sai-lam"
+    },
+    {
+      "level": 2,
+      "text": "Ví dụ tính bằng tay",
+      "id": "vi-du-tinh-bang-tay"
+    },
+    {
+      "level": 3,
+      "text": "Phần 1: Bài toán phân loại nhị phân ($n = 6, P = 2, N = 4$)",
+      "id": "phan-1-bai-toan-phan-loai-nhi-phan-n-6-p-2-n-4"
+    },
+    {
+      "level": 3,
+      "text": "Phần 2: Bài toán hồi quy ($n = 4$)",
+      "id": "phan-2-bai-toan-hoi-quy-n-4"
+    },
+    {
+      "level": 2,
+      "text": "Các bước hoạt động",
+      "id": "cac-buoc-hoat-dong"
+    },
+    {
+      "level": 2,
+      "text": "Đọc hiểu code mẫu",
+      "id": "doc-hieu-code-mau"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào nên sử dụng?",
+      "id": "khi-nao-nen-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lỗi thường gặp",
+      "id": "loi-thuong-gap"
+    },
+    {
+      "level": 2,
+      "text": "Bài tập",
+      "id": "bai-tap"
+    },
+    {
+      "level": 2,
+      "text": "Tóm tắt",
+      "id": "tom-tat"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu tham khảo",
+      "id": "tai-lieu-tham-khao"
+    }
+  ],
+  "diagramUrl": "diagrams/ml-17.svg",
+  "quizzes": [
+    {
+      "id": "ml-17-q1",
+      "type": "single_choice",
+      "question": "Một hệ thống phát hiện giao dịch gian lận trên tập dữ liệu chỉ có `2%` giao dịch gian lận đạt `Accuracy = 98.0%` bằng cách luôn dự đoán mọi giao dịch là hợp lệ ($\\hat{y} = 0$). Nhận định nào dưới đây là chính xác nhất?",
+      "options": [
+        "Mô hình có Recall và F1 cho lớp gian lận đều bằng `0.0`, nên Accuracy cao ở đây hoàn toàn do mất cân bằng lớp và không có giá trị phát hiện gian lận",
+        "Mô hình đã đạt chất lượng rất tốt vì Accuracy trên `95%` chứng tỏ khả năng tổng quát hóa cao",
+        "Mô hình có Precision cho lớp gian lận bằng `0.98` nhưng Recall bằng `0.50`",
+        "ROC-AUC của mô hình này chắc chắn đạt `0.98`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Khi dự đoán toàn bộ là `0`, ta có `TP = 0` và `FP = 0`. Do đó `Recall = TP / (TP + FN) = 0`, `Precision = 0` và `F1 = 0`. Trên dữ liệu mất cân bằng nặng, một bộ phân loại hằng số cũng có thể đạt Accuracy bằng tỷ lệ lớp đa số (`98%`), trong khi ROC-AUC bằng `0.50` và PR-AUC chỉ bằng tỷ lệ lớp dương (`0.02`)."
+    },
+    {
+      "id": "ml-17-q2",
+      "type": "code_output",
+      "question": "Cho 6 mẫu có nhãn thật `y_true = [1, 0, 1, 0, 0, 0]` và xác suất dự đoán `y_prob = [0.90, 0.70, 0.60, 0.40, 0.30, 0.10]`. Đoạn code sau in ra kết quả nào?\n```python\nimport numpy as np\nfrom sklearn.metrics import f1_score, roc_auc_score\n\ny_true = np.array([1, 0, 1, 0, 0, 0])\ny_prob = np.array([0.90, 0.70, 0.60, 0.40, 0.30, 0.10])\ny_pred = (y_prob >= 0.5).astype(int)\nprint(round(float(f1_score(y_true, y_pred)), 4), round(float(roc_auc_score(y_true, y_prob)), 4))\n```",
+      "options": [
+        "0.8 0.875",
+        "0.6667 0.75",
+        "0.8333 0.875",
+        "0.8 0.8333"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tại ngưỡng `0.5`, dự đoán là `[1, 1, 1, 0, 0, 0]` nên `TP=2, FP=1, FN=0, TN=3`. Từ đó `Precision = 2/3`, `Recall = 1.0`, suy ra `F1 = 2 * (2/3) * 1 / (5/3) = 0.8`. Với `2` mẫu dương (`0.90, 0.60`) và `4` mẫu âm (`0.70, 0.40, 0.30, 0.10`), có `4 + 3 = 7` cặp thuận chiều trong tổng số `8` cặp, nên `ROC-AUC = 7/8 = 0.875`."
+    },
+    {
+      "id": "ml-17-q3",
+      "type": "true_false",
+      "question": "Với bài toán mất cân bằng lớp nghiêm trọng (ví dụ lớp dương chỉ chiếm `1%`), đường cong Precision-Recall (PR-AUC) thường phản ánh sự cải thiện của mô hình nhạy và trung thực hơn đường cong ROC-AUC.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Công thức trục hoành của ROC là `FPR = FP / (FP + TN)`. Khi lớp âm (`TN`) áp đảo gấp hàng chục hoặc hàng trăm lần lớp dương, một sự tăng lớn về số lượng báo nhầm `FP` chỉ làm `FPR` nhích lên rất ít, khiến ROC-AUC vẫn rất cao. Ngược lại, `Precision = TP / (TP + FP)` không chứa `TN`, nên bất kỳ sự gia tăng `FP` nào cũng kéo Precision và PR-AUC xuống rõ rệt."
+    },
+    {
+      "id": "ml-17-q4",
+      "type": "single_choice",
+      "question": "Khi xây dựng quy trình chọn ngưỡng quyết định $\\tau^*$ để tối thiểu hóa chi phí sai lầm cho bài toán sàng lọc gian lận, đâu là quy trình hợp lệ?",
+      "options": [
+        "Huấn luyện mô hình trên tập train, quét các ngưỡng ứng viên trên xác suất dự đoán của tập validation để chọn $\\tau^*$, rồi đánh giá một lần cuối cùng trên tập test",
+        "Quét trực tiếp ngưỡng $\\tau$ trên tập test để tìm giá trị có F1 cao nhất rồi báo cáo điểm F1 đó làm kết quả tổng quát hóa",
+        "Chỉ dùng ngưỡng mặc định `0.5` cho mọi bài toán vì thay đổi ngưỡng sẽ làm sai lệch xác suất đầu ra của mô hình",
+        "Tính ngưỡng tối ưu $\\tau^*$ trên tập huấn luyện và không cần tách tập validation"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Ngưỡng quyết định $\\tau$ đóng vai trò như một siêu tham số ra quyết định. Nếu chọn $\\tau^*$ trực tiếp trên tập test, thông tin nhãn của tập test bị rò rỉ vào quyết định mô hình và làm kết quả đánh giá bị lạc quan giả tạo. Trên tập train, xác suất thường quá tự tin nên ngưỡng tìm trên train cũng dễ lệch. Cách chuẩn là tối ưu $\\tau^*$ trên tập validation (hoặc xác suất out-of-fold) rồi kiểm chứng duy nhất một lần trên tập test."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-17-ex1",
+      "title": "Tính ROC-AUC và chọn ngưỡng quyết định tối ưu theo chi phí",
+      "prompt": "Viết hai hàm `compute_roc_auc(y_true, y_prob)` và `select_cost_optimal_threshold(y_true, y_prob, fp_cost=1.0, fn_cost=5.0, thresholds=None)`. Trong đó: (1) `compute_roc_auc` tính ROC-AUC theo định nghĩa xác suất xếp hạng mọi cặp `(mẫu dương, mẫu âm)` (cộng `1.0` nếu điểm dương lớn hơn âm, `0.5` nếu bằng nhau); (2) `select_cost_optimal_threshold` duyệt qua danh sách ngưỡng ứng viên (mặc định `np.round(np.linspace(0.05, 0.95, 19), 4)`), tính ma trận nhầm lẫn `(tp, fp, tn, fn)` và các chỉ số `accuracy`, `precision`, `recall`, `fpr`, `f1` (trả `0.0` nếu mẫu số bằng `0`), tính tổng chi phí `fp_cost * fp + fn_cost * fn`, rồi trả về tuple `(best_threshold, min_cost, best_metrics)`. Nếu có nhiều ngưỡng cùng chi phí nhỏ nhất, ưu tiên ngưỡng có `f1` cao hơn, sau đó ưu tiên ngưỡng gần `0.5` hơn. Kiểm tra chặt chẽ đầu vào và ném `ValueError` nếu dữ liệu hoặc tham số không hợp lệ.",
+      "starterCode": "import numpy as np\n\ndef compute_roc_auc(y_true: np.ndarray, y_prob: np.ndarray) -> float:\n    # Viết code của bạn tại đây\n    pass\n\ndef select_cost_optimal_threshold(\n    y_true: np.ndarray,\n    y_prob: np.ndarray,\n    fp_cost: float = 1.0,\n    fn_cost: float = 5.0,\n    thresholds: np.ndarray | list[float] | None = None,\n) -> tuple[float, float, dict[str, float]]:\n    # Viết code của bạn tại đây\n    pass\n\ny_sample = np.array([1, 0, 1, 0, 0, 0])\np_sample = np.array([0.90, 0.70, 0.60, 0.40, 0.30, 0.10])\nauc_val = compute_roc_auc(y_sample, p_sample)\ntau_opt, cost_opt, metrics_opt = select_cost_optimal_threshold(\n    y_sample, p_sample, fp_cost=2.0, fn_cost=10.0\n)\nprint(f\"ROC-AUC: {round(auc_val, 6)}\")\nprint(f\"best_tau: {round(tau_opt, 4)}, min_cost: {round(cost_opt, 2)}\")\nprint(\n    f\"precision: {round(metrics_opt['precision'], 6)}, \"\n    f\"recall: {round(metrics_opt['recall'], 6)}, \"\n    f\"f1: {round(metrics_opt['f1'], 6)}\"\n)",
+      "sampleInput": "y_sample = [1, 0, 1, 0, 0, 0], p_sample = [0.90, 0.70, 0.60, 0.40, 0.30, 0.10], fp_cost=2.0, fn_cost=10.0",
+      "sampleOutput": "ROC-AUC: 0.875\nbest_tau: 0.5, min_cost: 2.0\nprecision: 0.666667, recall: 1.0, f1: 0.8",
+      "hints": [
+        "Kiểm tra `yt.ndim == 1`, `yp.ndim == 1`, cùng độ dài khác `0`, `yt` chỉ gồm `{0, 1}`, `yp` nằm trong `[0, 1]` và không chứa `NaN`. Riêng `compute_roc_auc` cần kiểm tra có ít nhất một mẫu `1` và một mẫu `0`.",
+        "Để tính ROC-AUC theo cặp bằng NumPy không cần vòng lặp lồng nhau, dùng broadcasting `diff = pos_scores[:, None] - neg_scores[None, :]` rồi tính `(np.sum(diff > 0) + 0.5 * np.sum(diff == 0)) / (len(pos_scores) * len(neg_scores))`.",
+        "Trong `select_cost_optimal_threshold`, với mỗi ngưỡng `tau`, tạo `y_pred = (yp >= tau).astype(np.int64)`, tính `tp, fp, tn, fn`, `cost = fp_cost * fp + fn_cost * fn`, và so sánh thêm `f1` cùng `abs(tau - 0.5)` khi chi phí bằng nhau."
+      ],
+      "solution": "import numpy as np\n\ndef compute_roc_auc(y_true: np.ndarray, y_prob: np.ndarray) -> float:\n    yt = np.asarray(y_true)\n    yp = np.asarray(y_prob, dtype=np.float64)\n\n    if yt.ndim != 1 or yp.ndim != 1 or yt.shape[0] == 0 or yt.shape[0] != yp.shape[0]:\n        raise ValueError(\"y_true và y_prob phải là vector 1D cùng kích thước và khác rỗng.\")\n    if not np.all((yt == 0) | (yt == 1)):\n        raise ValueError(\"y_true chỉ được phép nhận giá trị 0 hoặc 1.\")\n    if np.any(np.isnan(yp)) or np.any((yp < 0.0) | (yp > 1.0)):\n        raise ValueError(\"y_prob phải nằm trong đoạn [0, 1] và không chứa NaN.\")\n\n    pos_scores = yp[yt == 1]\n    neg_scores = yp[yt == 0]\n    if len(pos_scores) == 0 or len(neg_scores) == 0:\n        raise ValueError(\"y_true phải chứa ít nhất một mẫu lớp 1 và một mẫu lớp 0.\")\n\n    diff = pos_scores[:, None] - neg_scores[None, :]\n    concordant = float(np.sum(diff > 0.0) + 0.5 * np.sum(diff == 0.0))\n    return concordant / float(len(pos_scores) * len(neg_scores))\n\ndef select_cost_optimal_threshold(\n    y_true: np.ndarray,\n    y_prob: np.ndarray,\n    fp_cost: float = 1.0,\n    fn_cost: float = 5.0,\n    thresholds: np.ndarray | list[float] | None = None,\n) -> tuple[float, float, dict[str, float]]:\n    yt_raw = np.asarray(y_true)\n    yp = np.asarray(y_prob, dtype=np.float64)\n\n    if yt_raw.ndim != 1 or yp.ndim != 1 or yt_raw.shape[0] == 0 or yt_raw.shape[0] != yp.shape[0]:\n        raise ValueError(\"y_true và y_prob phải là vector 1D cùng kích thước và khác rỗng.\")\n    if not np.all((yt_raw == 0) | (yt_raw == 1)):\n        raise ValueError(\"y_true chỉ được phép nhận giá trị 0 hoặc 1.\")\n    yt = yt_raw.astype(np.int64)\n    if np.any(np.isnan(yp)) or np.any((yp < 0.0) | (yp > 1.0)):\n        raise ValueError(\"y_prob phải nằm trong đoạn [0, 1] và không chứa NaN.\")\n    if np.isnan(fp_cost) or np.isnan(fn_cost) or fp_cost < 0.0 or fn_cost < 0.0:\n        raise ValueError(\"fp_cost và fn_cost phải không âm và khác NaN.\")\n\n    if thresholds is None:\n        cand_arr = np.round(np.linspace(0.05, 0.95, 19), 4)\n    else:\n        cand_arr = np.asarray(thresholds, dtype=np.float64)\n        if cand_arr.ndim != 1 or cand_arr.shape[0] == 0:\n            raise ValueError(\"thresholds phải là danh sách hoặc mảng 1D khác rỗng.\")\n        if np.any(np.isnan(cand_arr)) or np.any((cand_arr < 0.0) | (cand_arr > 1.0)):\n            raise ValueError(\"Mỗi ngưỡng trong thresholds phải thuộc đoạn [0, 1] và khác NaN.\")\n\n    best_tau = float(cand_arr[0])\n    min_cost = float(\"inf\")\n    best_metrics: dict[str, float] = {}\n\n    for tau in cand_arr:\n        tau_val = float(tau)\n        y_pred = (yp >= tau_val).astype(np.int64)\n        tp = int(np.sum((yt == 1) & (y_pred == 1)))\n        fp = int(np.sum((yt == 0) & (y_pred == 1)))\n        tn = int(np.sum((yt == 0) & (y_pred == 0)))\n        fn = int(np.sum((yt == 1) & (y_pred == 0)))\n\n        acc = (tp + tn) / len(yt)\n        prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0\n        rec = tp / (tp + fn) if (tp + fn) > 0 else 0.0\n        fpr = fp / (fp + tn) if (fp + tn) > 0 else 0.0\n        f1 = (2.0 * prec * rec) / (prec + rec) if (prec + rec) > 0 else 0.0\n        cost = fp_cost * float(fp) + fn_cost * float(fn)\n\n        metrics = {\n            \"tp\": float(tp),\n            \"fp\": float(fp),\n            \"tn\": float(tn),\n            \"fn\": float(fn),\n            \"accuracy\": float(acc),\n            \"precision\": float(prec),\n            \"recall\": float(rec),\n            \"fpr\": float(fpr),\n            \"f1\": float(f1),\n        }\n\n        is_better = False\n        if cost < min_cost - 1e-12:\n            is_better = True\n        elif abs(cost - min_cost) <= 1e-12:\n            if f1 > best_metrics.get(\"f1\", -1.0) + 1e-12:\n                is_better = True\n            elif abs(f1 - best_metrics.get(\"f1\", -1.0)) <= 1e-12:\n                if abs(tau_val - 0.5) < abs(best_tau - 0.5) - 1e-12:\n                    is_better = True\n\n        if is_better:\n            min_cost = cost\n            best_tau = tau_val\n            best_metrics = metrics\n\n    return best_tau, float(min_cost), best_metrics",
+      "rubric": [
+        "Kiểm tra đầy đủ điều kiện đầu vào cho y_true, y_prob, fp_cost, fn_cost và thresholds, ném ValueError khi vi phạm.",
+        "Tính chính xác ROC-AUC bằng so sánh cặp (bao gồm xử lý hòa điểm bằng 0.5) và khớp hoàn toàn với sklearn.metrics.roc_auc_score.",
+        "Tính đúng TP, FP, TN, FN, Precision, Recall, FPR, F1, tổng chi phí theo từng ngưỡng và trả về đúng ngưỡng tối ưu cùng bảng chỉ số."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

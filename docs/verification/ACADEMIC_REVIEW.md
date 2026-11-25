@@ -16,3 +16,17 @@ Lượt rà soát độc lập kiểm tra toàn bộ `fnd-01` đến `fnd-08` v�
 - `fnd-08` (LOW): Tránh lỗi chọn trùng 2 cột DataFrame khi `col_x == col_y` bằng `.iloc[:, 0]` và `.iloc[:, 1]`.
 
 Trạng thái gate Course 00: **VERIFIED**.
+
+## Course 01: Machine Learning (`ml-01` đến `ml-26`)
+
+Lượt rà soát độc lập kiểm tra toàn bộ 26 bài Machine Learning và khắc phục triệt để các lỗi phát hiện được:
+
+- `ml-01`..`ml-04` (MEDIUM, LOW): Chuẩn hóa ký hiệu vector hàng/cột và broadcasting trong `ml-01`, đồng bộ xử lý `NaN` cột phân loại trong `ScratchTabularPreprocessor` của `ml-02`, thêm kiểm tra chiều `(n,)` và giả định phương sai dương trong `ml-03`, sửa ký hiệu chỉ số gradient mini-batch trong `ml-04`.
+- `ml-05`..`ml-08` (LOW): Chuẩn hóa ký hiệu cặp mẫu có thứ tự, bổ sung điều kiện biên cho Laplace smoothing và phân phối chuẩn.
+- `ml-09`..`ml-12` (HIGH, MEDIUM, LOW): Làm rõ công thức shrinkage của QDA `reg_param` so với LDA `shrinkage` và điều kiện bất biến affine trong `ml-09`; sửa tiêu chuẩn cắt tỉa cost-complexity pruning theo trọng số $n_t/n$ trong `ml-10`; sửa lỗi **HIGH** `DecisionTreeScratch.fit` ghi đè `n_classes_` làm lệch kích thước dự đoán OOB đa lớp trong `ml-11`; bổ sung kiểm tra dữ liệu 0-feature trong `ml-12`.
+- `ml-13`..`ml-16` (HIGH, MEDIUM, LOW): Sửa bước suy luận `ml-13` dùng $\gamma_m(X_{\text{test}})$ thay cho cây thô $h_m$; sửa lỗi chuyển vị ma trận ví dụ tính tay `ml-14`; chỉnh tọa độ điểm vi phạm lề trong sơ đồ SVG `ml-15.svg` nằm đúng vùng biên; bổ sung giả định chuẩn cột khác không trong Lasso Coordinate Descent `ml-16`.
+- `ml-17`..`ml-20` (HIGH, MEDIUM, LOW): Sửa hàm `average_precision_scratch` trong `ml-17` để gộp đúng các ngưỡng xác suất đồng hạng khớp `sklearn`; đồng bộ kết quả thực thi và diễn giải notebook `ml-18`; sửa diễn đạt trọng số $\beta^2 = 4$ của $F_2$ và giả định $n_1 \ge 2$ cho SMOTE trong `ml-20`.
+- `ml-21`..`ml-24` (HIGH/MEDIUM, MEDIUM, LOW): Sửa lỗi đảo số liệu ROC-AUC giữa mô hình 5 cột và 9 cột trong `ml-21.md`; bổ sung fallback khi cụm K-Means rỗng trong `ml-22`; sửa mô tả cơ chế hấp thụ điểm biên DBSCAN theo thứ tự loang cụm trong `ml-23`; bổ sung giả định tổng trị riêng dương cho EVR trong `ml-24`.
+- `ml-25`..`ml-26` (HIGH, MEDIUM, LOW): Khôi phục đồng bộ `np.random.default_rng(SEED)` trong notebook `ml-25` để khớp số liệu PR-AUC/F1 với prose và script; sửa 9 lỗi phân tích cú pháp KaTeX do dùng ký hiệu tiền tệ `\$` bên trong toán học `$...$` ở `ml-26.md`, `ml-26.json` và `ml-26.ipynb`.
+
+Trạng thái gate Course 01: **VERIFIED** (26/26 Python examples PASS, 26/26 notebooks PASS, 0 lỗi lint tiếng Việt, 0 lỗi KaTeX).

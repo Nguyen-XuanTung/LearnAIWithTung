@@ -1,0 +1,188 @@
+{
+  "id": "ml-24",
+  "slug": "pca-dimensionality-reduction",
+  "course": "machine-learning",
+  "order": 24,
+  "title": "PCA và giảm chiều dữ liệu",
+  "englishTitle": "PCA and Dimensionality Reduction",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 30,
+  "prerequisites": [
+    "fnd-04",
+    "ml-02"
+  ],
+  "tags": [
+    "pca",
+    "svd",
+    "dimensionality-reduction"
+  ],
+  "sources": [
+    "islp",
+    "mml",
+    "sklearn",
+    "mlcb"
+  ],
+  "playground": "pca-projection",
+  "isSupplementary": false,
+  "markdown": "## Mục tiêu bài học\n\nSau bài học này, bạn sẽ nắm vững nền tảng toán học, cách cài đặt ổn định số học và phạm vi áp dụng đúng đắn của giảm chiều dữ liệu:\n\n1. Hiểu rõ hai cách diễn giải tương đương của **Phân tích thành phần chính**, viết tắt là **PCA**: cực đại hóa phương sai của dữ liệu sau khi chiếu và cực tiểu hóa sai số tái tạo bình phương.\n2. Chứng minh và sử dụng được mối liên hệ trực tiếp giữa phân rã trị riêng ma trận hiệp phương sai với phân rã giá trị kỳ dị **SVD**, hiểu vì sao các thư viện hiện đại tính PCA qua SVD thay vì tự nhân ma trận $X_c^\\top X_c$.\n3. Áp dụng đúng quy trình tiền xử lý (`StandardScaler`), chọn số chiều $k$ dựa trên tỷ lệ phương sai giải thích tích lũy và đặt mọi bước trong `Pipeline` để tránh rò rỉ dữ liệu từ tập kiểm tra.\n4. Phân biệt ranh giới giữa phép chiếu tuyến tính toàn cục của PCA với các phương pháp trực quan hóa phi tuyến cục bộ như **t-SNE** và **UMAP**, tránh lỗi diễn giải sai khoảng cách giữa các cụm trên mặt phẳng 2D.\n\n## Kiến thức cần biết\n\nBài học này kế thừa trực tiếp hai nền tảng trước đó:\n- **Đại số tuyến tính (`fnd-04`)**: Tích vô hướng, chuẩn Euclid, trực giao, trị riêng và vector riêng của ma trận đối xứng, cùng phép phân rã ma trận SVD.\n- **Dataset và tiền xử lý dữ liệu (`ml-02`)**: Chuẩn hóa đặc trưng bằng `StandardScaler`, nguyên tắc tách tập huấn luyện và tập kiểm tra ngay từ đầu, và đóng gói quy trình trong `Pipeline`.\n\n## Bài toán cần giải quyết\n\nTrong nhiều bài toán thực tế, ma trận đặc trưng $X \\in \\mathbb{R}^{n \\times d}$ có số chiều $d$ rất lớn, chẳng hạn $64$ điểm ảnh của chữ số viết tay, hàng nghìn cột đặc trưng sinh học hoặc các đặc trưng có tương quan mạnh với nhau. Dữ liệu quá nhiều chiều gây ra ba trở ngại rõ rệt:\n- **Dư thừa thông tin và đa cộng tuyến**: Nhiều đặc trưng cùng biến thiên theo một quy luật chung, làm tăng phương sai ước lượng của các mô hình tuyến tính và tốn kém bộ nhớ lưu trữ.\n- **Lời nguyền số chiều**: Khi $d$ tăng cao trên tập mẫu hữu hạn $n$, khoảng cách Euclid giữa các điểm trở nên kém phân biệt, đồng thời tốc độ huấn luyện của các thuật toán như KNN, SVM hay hồi quy chậm đi đáng kể.\n- **Khó trực quan hóa**: Con người chỉ quan sát trực tiếp được biểu đồ 2 chiều hoặc 3 chiều, nên ta cần phép nén ánh xạ từ $\\mathbb{R}^d$ xuống $\\mathbb{R}^k$ ($k \\ll d$) sao cho giữ lại nhiều cấu trúc thông tin nhất có thể.\n\nBài toán đặt ra là làm thế nào tìm được một hệ trục tọa độ mới trực giao gồm $k$ hướng tốt nhất để chiếu dữ liệu xuống $k$ chiều mà lượng thông tin mất đi là nhỏ nhất.\n\n## Ý tưởng cốt lõi\n\nHãy hình dung một đám mây điểm hình bầu dục xoay chéo trong không gian hai chiều. Nếu buộc phải nén toàn bộ đám mây này xuống một đường thẳng duy nhất (1 chiều), bạn sẽ chọn đường thẳng nằm dọc theo trục dài nhất của hình bầu dục hay trục ngắn nhất?\n\nChắc chắn ta chọn trục dài nhất, vì dọc theo hướng đó các điểm trải rộng nhất và dễ phân biệt nhau nhất. Ngược lại, nếu chọn trục ngắn, nhiều điểm khác nhau sẽ bị chiếu chồng lên cùng một vị trí, làm mất thông tin. Hai góc nhìn hình học này dẫn đến cùng một đáp án duy nhất:\n1. **Góc nhìn thống kê**: Chọn các hướng trực giao lần lượt sao cho phương sai của hình chiếu dữ liệu đạt giá trị lớn nhất.\n2. **Góc nhìn hình học**: Chọn không gian con $k$ chiều sao cho tổng bình phương độ dài các đoạn vuông góc từ điểm dữ liệu gốc xuống hình chiếu của nó (gọi là sai số tái tạo) là nhỏ nhất.\n\nPCA hoàn toàn là một phép biến đổi **không giám sát** (chỉ dùng ma trận $X$, không nhìn vào nhãn $y$) và mang tính **tuyến tính toàn cục**. Điều này giúp PCA bảo toàn rất tốt cấu trúc khoảng cách vĩ mô và dễ dàng áp dụng phép chiếu cố định lên dữ liệu mới `X_test`. Trong khi đó, các phương pháp phi tuyến như t-SNE hay UMAP chỉ tối ưu hóa việc giữ lại hàng xóm gần nhất để vẽ bản đồ trực quan 2D, nên chúng không bảo toàn được tỷ lệ khoảng cách thực giữa các cụm nằm xa nhau.\n\n## Công thức toán học\n\nXét ma trận đầu vào $X \\in \\mathbb{R}^{n \\times d}$ gồm $n \\ge 2$ mẫu dữ liệu $x^{(i)} \\in \\mathbb{R}^d$ xếp theo từng hàng. Đầu vào của bài toán giảm chiều là ma trận $X$ và số chiều mục tiêu $k \\in \\{1, \\dots, \\min(n, d)\\}$; đầu ra là ma trận tọa độ nén $Z \\in \\mathbb{R}^{n \\times k}$ và ma trận các hướng thành phần chính $V_k \\in \\mathbb{R}^{d \\times k}$.\n\n### 1. Đưa dữ liệu về tâm và ma trận hiệp phương sai\n\nTrước khi xoay hệ trục, ta tịnh tiến gốc tọa độ về tâm dữ liệu để mọi hướng chiếu chỉ phụ thuộc vào độ phân tán quanh trung bình:\n\n$$\n\\mu = \\frac{1}{n} \\sum_{i=1}^{n} x^{(i)} \\in \\mathbb{R}^d, \\qquad X_c = X - \\mathbf{1}_n \\mu^\\top \\in \\mathbb{R}^{n \\times d}\n$$\n\nTrong đó $\\mu$ là vector trung bình từng cột, $\\mathbf{1}_n \\in \\mathbb{R}^n$ là vector toàn số $1$, và $X_c$ là ma trận đã đưa về tâm (trung bình mỗi cột bằng $0$). Ma trận hiệp phương sai mẫu $S \\in \\mathbb{R}^{d \\times d}$ được định nghĩa là:\n\n$$\nS = \\frac{1}{n - 1} X_c^\\top X_c\n$$\n\nVì $S$ là ma trận thực đối xứng và nửa xác định dương, mọi trị riêng của $S$ đều không âm và tồn tại hệ vector riêng trực chuẩn đầy đủ.\n\n### 2. Cực đại hóa phương sai và cực tiểu hóa sai số tái tạo\n\nXét vector đơn vị $v_1 \\in \\mathbb{R}^d$ với điều kiện chuẩn $\\lVert v_1 \\rVert_2^2 = v_1^\\top v_1 = 1$. Khi chiếu mỗi mẫu đã đưa về tâm $x_c^{(i)}$ lên trục $v_1$, ta thu được tọa độ vô hướng $z_1^{(i)} = v_1^\\top x_c^{(i)}$. Phương sai mẫu của các tọa độ chiếu dọc theo $v_1$ bằng:\n\n$$\n\\text{Var}(z_1) = \\frac{1}{n - 1} \\sum_{i=1}^{n} \\big(v_1^\\top x_c^{(i)}\\big)^2 = \\frac{1}{n - 1} v_1^\\top X_c^\\top X_c v_1 = v_1^\\top S v_1\n$$\n\nTa thiết lập hàm Lagrange với nhân tử $\\lambda_1 \\in \\mathbb{R}$ để giải bài toán $\\max_{v_1^\\top v_1 = 1} v_1^\\top S v_1$:\n\n$$\n\\mathcal{L}(v_1, \\lambda_1) = v_1^\\top S v_1 + \\lambda_1 (1 - v_1^\\top v_1) \\implies \\nabla_{v_1} \\mathcal{L} = 2 S v_1 - 2 \\lambda_1 v_1 = 0 \\implies S v_1 = \\lambda_1 v_1\n$$\n\nNhân hai vế bên trái với $v_1^\\top$, ta thấy $\\text{Var}(z_1) = v_1^\\top S v_1 = \\lambda_1$. Do đó, thành phần chính thứ nhất $v_1$ chính là vector riêng ứng với trị riêng lớn nhất $\\lambda_1$ của $S$. Lặp lại quy trình với điều kiện $v_j$ trực giao các trục trước đó, ta thu được các cặp $(\\lambda_j, v_j)$ theo thứ tự $\\lambda_1 \\ge \\lambda_2 \\ge \\dots \\ge \\lambda_d \\ge 0$.\n\nTheo góc nhìn tái tạo, khi nén $X_c$ xuống không gian con sinh bởi $V_k = [v_1, \\dots, v_k] \\in \\mathbb{R}^{d \\times k}$ (với $V_k^\\top V_k = I_k$), ta có phép chiếu $Z = X_c V_k \\in \\mathbb{R}^{n \\times k}$ và phép tái tạo ngược $\\hat{X} = \\mathbf{1}_n \\mu^\\top + Z V_k^\\top \\in \\mathbb{R}^{n \\times d}$. Sai số tái tạo bình phương theo chuẩn Frobenius thỏa mãn đẳng thức:\n\n$$\n\\lVert X - \\hat{X} \\rVert_F^2 = \\lVert X_c - X_c V_k V_k^\\top \\rVert_F^2 = (n - 1) \\sum_{j=k+1}^{d} \\lambda_j\n$$\n\nNhư vậy, giữ lại $k$ vector riêng ứng với $k$ trị riêng lớn nhất đồng thời cực đại hóa tổng phương sai giữ lại và cực tiểu hóa sai số tái tạo.\n\n### 3. Tính PCA ổn định bằng phân rã SVD\n\nNếu lập trực tiếp $X_c^\\top X_c$ rồi tìm trị riêng, số điều kiện (condition number) của ma trận bị bình phương lên ($\\kappa(X_c^\\top X_c) = \\kappa(X_c)^2$), dễ gây mất độ chính xác dấu phẩy động khi các đặc trưng có tương quan rất cao. Thay vào đó, ta áp dụng **SVD thu gọn** trực tiếp trên $X_c$:\n\n$$\nX_c = U \\Sigma V^\\top\n$$\n\nTrong đó $r = \\min(n, d)$, $U \\in \\mathbb{R}^{n \\times r}$ có các cột trực chuẩn ($U^\\top U = I_r$), $\\Sigma = \\text{diag}(\\sigma_1, \\dots, \\sigma_r)$ chứa các giá trị kỳ dị $\\sigma_1 \\ge \\dots \\ge \\sigma_r \\ge 0$, và $V \\in \\mathbb{R}^{d \\times r}$ có các cột trực chuẩn. Thay khai triển này vào $S$:\n\n$$\nS = \\frac{1}{n - 1} X_c^\\top X_c = \\frac{1}{n - 1} V \\Sigma U^\\top U \\Sigma V^\\top = V \\left(\\frac{\\Sigma^2}{n - 1}\\right) V^\\top\n$$\n\nSuy ra các cột của $V$ chính là các hướng thành phần chính, trị riêng liên hệ trực tiếp với giá trị kỳ dị qua $\\lambda_j = \\frac{\\sigma_j^2}{n - 1}$, ma trận tọa độ chiếu là $Z = X_c V_k = U_k \\Sigma_k$, và sai số tái tạo bằng $\\sum_{j=k+1}^{r} \\sigma_j^2$. Để đánh giá mức độ giữ thông tin khi chọn $k$, ta dùng **Tỷ lệ phương sai giải thích** (Explained Variance Ratio):\n\n$$\n\\text{EVR}_j = \\frac{\\lambda_j}{\\sum_{m=1}^{r} \\lambda_m} = \\frac{\\sigma_j^2}{\\sum_{m=1}^{r} \\sigma_m^2}, \\qquad \\text{EVR}_{\\text{tích lũy}}(k) = \\sum_{j=1}^{k} \\text{EVR}_j\n$$\n\nGiả định ngầm định quan trọng của PCA là dữ liệu không suy biến về cùng một điểm ($\\sum_{m=1}^{r} \\sigma_m^2 > 0$), nằm gần một không gian con tuyến tính, phương sai lớn đồng nghĩa với tín hiệu quan trọng (không phải nhiễu đơn vị đo), và mọi đặc trưng đã được đưa về cùng thang đo hợp lý trước khi tính khoảng cách.\n\n### 4. Vì sao t-SNE và UMAP không bảo toàn khoảng cách cụm toàn cục\n\nKhác với phép chiếu tuyến tính $Z = X_c V_k$, thuật toán **t-SNE** chuyển khoảng cách Euclid trong không gian gốc thành xác suất có điều kiện tại từng điểm $i$:\n\n$$\np_{j \\mid i} = \\frac{\\exp(-\\lVert x^{(i)} - x^{(j)} \\rVert_2^2 / 2\\tau_i^2)}{\\sum_{m \\neq i} \\exp(-\\lVert x^{(i)} - x^{(m)} \\rVert_2^2 / 2\\tau_i^2)}\n$$\n\nTrong đó độ rộng $\\tau_i$ tự động co giãn theo mật độ cục bộ của điểm $i$ sao cho entropy của $p_{\\cdot \\mid i}$ khớp với siêu tham số `perplexity`. Sau khi đối xứng hóa $p_{ij} = \\frac{p_{j \\mid i} + p_{i \\mid j}}{2n}$, t-SNE tối thiểu hóa phân kỳ Kullback-Leibler $\\text{KL}(P \\,\\Vert\\, Q) = \\sum_{i \\neq j} p_{ij} \\log \\frac{p_{ij}}{q_{ij}}$ với phân phối Student-t đuôi nặng $q_{ij}$ ở không gian 2D. Khi hai cụm nằm tách rời nhau, xác suất $p_{ij}$ giữa các điểm khác cụm gần như bằng $0$, khiến hàm mục tiêu không phân biệt được cụm C xa cụm A gấp $2$ lần hay gấp $50$ lần cụm B. Tương tự, **UMAP** xây dựng đồ thị láng giềng gần mờ cục bộ (fuzzy simplicial set) chuẩn hóa khoảng cách theo lân cận gần nhất của từng điểm rồi tối ưu hàm cross-entropy bằng lấy mẫu âm. Vì vậy, cả t-SNE lẫn UMAP chỉ giữ tốt cấu trúc lân cận cục bộ; kích thước cụm hiển thị, mật độ điểm và khoảng cách giữa các cụm tách biệt trên bản đồ 2D hoàn toàn có thể bị bóp méo.\n\n## Ví dụ tính bằng tay\n\nXét ma trận dữ liệu $X \\in \\mathbb{R}^{5 \\times 2}$ gồm $n = 5$ mẫu và $d = 2$ đặc trưng (cùng đơn vị đo):\n\n$$\nX = \\begin{bmatrix} -1 & 3 \\\\ 1 & 1 \\\\ 2 & 4 \\\\ 3 & 7 \\\\ 5 & 5 \\end{bmatrix}\n$$\n\nTa thực hiện từng bước giảm chiều từ $2$ xuống $k = 1$:\n\n1. **Tính trung bình và đưa về tâm**:\n\n$$\n\\mu_1 = \\frac{-1 + 1 + 2 + 3 + 5}{5} = 2.0, \\qquad \\mu_2 = \\frac{3 + 1 + 4 + 7 + 5}{5} = 4.0\n$$\n\nTrừ $\\mu = [2.0, 4.0]^\\top$ khỏi mỗi hàng, ta được ma trận đã đưa về tâm $X_c$:\n\n$$\nX_c = \\begin{bmatrix} -3 & -1 \\\\ -1 & -3 \\\\ 0 & 0 \\\\ 1 & 3 \\\\ 3 & 1 \\end{bmatrix}\n$$\n\n2. **Tính ma trận hiệp phương sai mẫu $S$ và trị riêng, giá trị kỳ dị**:\n\nVới $n - 1 = 4$, ta tính được $\\sum x_{c,1}^2 = 20$, $\\sum x_{c,2}^2 = 20$ và $\\sum x_{c,1} x_{c,2} = 12$:\n\n$$\nX_c^\\top X_c = \\begin{bmatrix} 20 & 12 \\\\ 12 & 20 \\end{bmatrix} \\implies S = \\frac{1}{4} X_c^\\top X_c = \\begin{bmatrix} 5.0 & 3.0 \\\\ 3.0 & 5.0 \\end{bmatrix}\n$$\n\nGiải phương trình đặc trưng $\\det(S - \\lambda I) = (5 - \\lambda)^2 - 9 = 0$, ta nhận được hai trị riêng:\n\n$$\n\\lambda_1 = 8.0, \\qquad \\lambda_2 = 2.0\n$$\n\nTừ mối liên hệ $\\sigma_j = \\sqrt{(n - 1)\\lambda_j}$, các giá trị kỳ dị của $X_c$ lần lượt là $\\sigma_1 = \\sqrt{32} = 4\\sqrt{2} \\approx 5.6569$ và $\\sigma_2 = \\sqrt{8} = 2\\sqrt{2} \\approx 2.8284$. Tỷ lệ phương sai giải thích là:\n\n$$\n\\text{EVR}_1 = \\frac{8.0}{8.0 + 2.0} = 0.80 \\quad (80\\%), \\qquad \\text{EVR}_2 = \\frac{2.0}{10.0} = 0.20 \\quad (20\\%)\n$$\n\n3. **Tìm vector riêng và chiếu xuống $1$ chiều**:\n\nThay $\\lambda_1 = 8$ vào $(S - 8I)v_1 = 0$ với điều kiện $\\lVert v_1 \\rVert_2 = 1$, ta có hướng thành phần chính thứ nhất (chuẩn hóa dấu phần tử đầu dương):\n\n$$\nv_1 = \\frac{1}{\\sqrt{2}} \\begin{bmatrix} 1 \\\\ 1 \\end{bmatrix} \\approx \\begin{bmatrix} 0.7071 \\\\ 0.7071 \\end{bmatrix}\n$$\n\nTọa độ chiếu $z_1 = X_c v_1$ trên trục PC1 là:\n\n$$\nz_1 = \\frac{1}{\\sqrt{2}} \\begin{bmatrix} -4 \\\\ -4 \\\\ 0 \\\\ 4 \\\\ 4 \\end{bmatrix} \\approx \\begin{bmatrix} -2.8284 \\\\ -2.8284 \\\\ 0.0000 \\\\ 2.8284 \\\\ 2.8284 \\end{bmatrix}\n$$\n\n4. **Tái tạo lại $\\hat{X}$ và kiểm tra sai số**:\n\n$$\n\\hat{X} = \\mathbf{1}_5 \\mu^\\top + z_1 v_1^\\top = \\begin{bmatrix} 2 & 4 \\\\ 2 & 4 \\\\ 2 & 4 \\\\ 2 & 4 \\\\ 2 & 4 \\end{bmatrix} + \\begin{bmatrix} -2 & -2 \\\\ -2 & -2 \\\\ 0 & 0 \\\\ 2 & 2 \\\\ 2 & 2 \\end{bmatrix} = \\begin{bmatrix} 0 & 2 \\\\ 0 & 2 \\\\ 2 & 4 \\\\ 4 & 6 \\\\ 4 & 6 \\end{bmatrix}\n$$\n\nPhần dư $X - \\hat{X}$ có các hàng lần lượt là $[-1, 1]$, $[1, -1]$, $[0, 0]$, $[-1, 1]$, $[1, -1]$. Tổng bình phương sai số tái tạo là $\\lVert X - \\hat{X} \\rVert_F^2 = 2 + 2 + 0 + 2 + 2 = 8.0$, trùng khớp hoàn toàn với $\\sigma_2^2 = (n - 1)\\lambda_2 = 4 \\times 2.0 = 8.0$, và sai số bình phương trung bình trên mỗi phần tử bằng $8.0 / (5 \\times 2) = 0.8$. Lưu ý rằng nếu đổi dấu $v_1$ thành $-v_1$, tọa độ chiếu đổi dấu thành $-z_1$ nhưng không gian con, ma trận tái tạo $\\hat{X}$ và phương sai giải thích vẫn hoàn toàn không đổi.\n\n## Các bước hoạt động\n\nQuy trình chuẩn mực khi áp dụng PCA trong một pipeline học máy gồm sáu bước:\n\n1. **Tách tập huấn luyện và tập kiểm tra ngay từ đầu**: Chia dữ liệu bằng `train_test_split` trước khi tính bất kỳ thống kê nào nhằm đảm bảo tập `X_test` không rò rỉ thông tin vào vector trung bình, độ lệch chuẩn hay các trục chính.\n2. **Chuẩn hóa thang đo khi các đặc trưng khác đơn vị**: Nếu các cột có đơn vị hoặc biên độ chênh lệch lớn, đặt `StandardScaler()` ngay trước `PCA()` trong `Pipeline`. Nếu tất cả đặc trưng có cùng đơn vị vật lý (như cường độ điểm ảnh từ `0` đến `16`), bạn có thể cân nhắc giữ nguyên phương sai tự nhiên hoặc vẫn chuẩn hóa tùy mục tiêu thực nghiệm.\n3. **Đưa dữ liệu về tâm và phân rã SVD trên tập huấn luyện**: Tính $\\mu_{\\text{train}}$ trên `X_train`, trừ $\\mu_{\\text{train}}$ để tạo $X_{c,\\text{train}}$ rồi chạy SVD thu gọn $X_{c,\\text{train}} = U \\Sigma V^\\top$.\n4. **Chọn số chiều $k$ dựa trên đường cong phương sai tích lũy hoặc bài toán đích**: Quan sát biểu đồ Scree / phương sai tích lũy để chọn $k$ đạt ngưỡng (ví dụ `0.95`), hoặc đánh giá trực tiếp chất lượng mô hình dự đoán trên Cross-Validation theo nhiều giá trị $k$.\n5. **Chiếu cả tập huấn luyện và tập kiểm tra bằng cùng ma trận $V_k$**: Dùng đúng $\\mu_{\\text{train}}$ và $V_k$ đã học ở tập huấn luyện để biến đổi `X_test`: $Z_{\\text{test}} = (X_{\\text{test}} - \\mu_{\\text{train}}) V_k$. Tuyệt đối không gọi `.fit()` trên `X_test`.\n6. **Diễn giải và trực quan hóa đúng bản chất**: Nếu chỉ chiếu 2D để khám phá dữ liệu bằng t-SNE hoặc UMAP, hãy dùng chúng để quan sát cấu trúc cụm cục bộ và gợi ý giả thuyết, sau đó kiểm chứng khoảng cách hoặc phân tách thực bằng dữ liệu gốc hoặc PCA chứ không kết luận khoảng cách toàn cục từ hình vẽ t-SNE/UMAP.\n\n![Minh họa PCA qua SVD, tối thiểu hóa sai số tái tạo và khác biệt khoảng cách toàn cục so với t-SNE 2D](/diagrams/ml-24.svg)\n\n## Đọc hiểu code mẫu\n\nFile `examples/machine-learning/ml-24.py` cài đặt bốn thực nghiệm độc lập, có thể tái lập hoàn toàn với `SEED = 42`:\n\n- **Hàm `verify_hand_worked_pca`**: Đối chiếu phép tính tay trên ma trận $5 \\times 2$ theo cả hai con đường (`np.linalg.eigh` trên ma trận hiệp phương sai và `np.linalg.svd` trực tiếp trên $X_c$), đồng thời kiểm tra chéo với `sklearn.decomposition.PCA`. Kết quả khớp tuyệt đối: trung bình `[2.0, 4.0]`, ma trận hiệp phương sai `[[5.0, 3.0], [3.0, 5.0]]`, giá trị kỳ dị `[5.6569, 2.8284]`, trị riêng `[8.0, 2.0]`, hướng `PC1 = [0.7071, 0.7071]`, tọa độ chiếu `z1 = [-2.8284, -2.8284, 0.0, 2.8284, 2.8284]`, tái tạo `X_hat = [[0.0, 2.0], [0.0, 2.0], [2.0, 4.0], [4.0, 6.0], [4.0, 6.0]]` và $\\lVert X - \\hat{X} \\rVert_F^2 = 8.0$.\n- **Hàm `demonstrate_scaling_effect`**: Tạo $300$ mẫu có $4$ đặc trưng cùng phản ánh một năng lực ẩn nhưng lệch đơn vị đo hàng nghìn lần (thu nhập tính bằng nghìn đồng khoảng `20000`, số năm kinh nghiệm khoảng `8`, số dự án khoảng `12` và điểm đánh giá khoảng `7.5`). Khi chưa chuẩn hóa, PC1 chiếm trọn `100.0%` phương sai (`EVR = [1.0, 0.0, 0.0, 0.0]`) và vector tải trọng của PC1 là `[1.0, 0.0004, 0.0006, 0.0001]`, tức PCA chỉ nhìn vào mỗi cột thu nhập. Sau khi chuẩn hóa bằng `StandardScaler`, `EVR = [0.8972, 0.0539, 0.0273, 0.0215]` và tải trọng PC1 trở nên cân bằng `[0.5083, 0.5016, 0.5068, 0.4828]`, trích xuất đúng nhân tố chung của cả bốn cột.\n- **Hàm `run_digits_pca_pipeline`**: Đánh giá bài toán phân loại $10$ chữ số viết tay (`1797` mẫu, `64` đặc trưng) bằng `LogisticRegression` đặt trong `Pipeline`. Trên toàn bộ `64` chiều gốc, độ chính xác trên tập giữ lại `X_test` đạt `0.9778`. Khi nén bằng `PCA(n_components=0.95)`, số chiều giảm từ `64` xuống còn `40` (giảm hơn một phần ba số đặc trưng) mà độ chính xác vẫn giữ ở `0.96`; ở mức `0.90` phương sai, số chiều còn `31` với độ chính xác `0.9489`.\n- **Hàm `compare_pca_vs_tsne_distances`**: Tạo ba cụm chuẩn 5 chiều trong đó cụm B cách tâm cụm A $5$ đơn vị còn cụm C cách tâm cụm A tới $50$ đơn vị. Trong không gian 5D gốc, tỷ lệ khoảng cách tâm $d(A, C) / d(A, B) = 10.271\\times$. Khi chiếu xuống 2D bằng PCA, tỷ lệ này gần như bảo toàn nguyên vẹn ở mức $10.29\\times$ ($d(A, B) = 4.862$, $d(A, C) = 50.031$). Ngược lại, trên phép chiếu 2D của t-SNE, tỷ lệ khoảng cách giữa các cụm bị bóp méo nghiêm trọng và phụ thuộc mạnh vào `perplexity`: với `perplexity=10`, tỷ lệ chỉ còn $0.973\\times$ (cụm C trông còn gần A hơn cả cụm B); với `perplexity=30` là $1.311\\times$; và với `perplexity=50` là $2.539\\times$.\n\n## Khi nào nên sử dụng?\n\nBảng dưới đây tổng hợp ưu điểm, hạn chế và tình huống nên chọn giữa PCA và các kỹ thuật giảm chiều, trực quan hóa phổ biến:\n\n| Phương pháp | Tính chất phép biến đổi | Khi nào nên dùng | Hạn chế cần lưu ý |\n| --- | --- | --- | --- |\n| **PCA (qua SVD)** | Tuyến tính, toàn cục, có ánh xạ chiếu dữ liệu mới | Nén đặc trưng bảng tương quan cao, tăng tốc mô hình, giảm nhiễu hoặc tiền xử lý trước KNN, SVM, Linear | Chỉ nắm được quan hệ tuyến tính; các thành phần chính là tổ hợp tuyến tính nên khó giải thích từng biến gốc |\n| **t-SNE** | Phi tuyến, ưu tiên lân cận cục bộ | Khám phá trực quan 2D xem điểm dữ liệu có tách thành cụm cục bộ hay không | Không có hàm `.transform()` chuẩn cho điểm mới; tốn chi phí $O(n^2)$ hoặc $O(n \\log n)$; làm méo khoảng cách toàn cục và kích thước cụm |\n| **UMAP** | Phi tuyến, dựa trên đồ thị láng giềng gần | Trực quan hóa dữ liệu lớn (hàng chục nghìn mẫu) nhanh hơn t-SNE, giữ cấu trúc cục bộ sắc nét | Vẫn tối ưu trọng số láng giềng gần nên khoảng cách giữa các cụm xa và mật độ cụm trên 2D không phản ánh đúng không gian gốc |\n| **Feature Selection** | Chọn tập con biến gốc, không tạo trục mới | Khi nghiệp vụ cần giữ nguyên tên đặc trưng gốc để diễn giải (y tế, tài chính, tín dụng) | Không kết hợp được thông tin phân tán trên nhiều đặc trưng tương quan như phép xoay trục của PCA |\n\n## Lỗi thường gặp\n\n- **Quên chuẩn hóa thang đo trước khi chạy PCA**: Khi một đặc trưng có độ lớn tính bằng hàng triệu (doanh thu) còn đặc trưng khác nằm trong `[0, 1]` (tỷ lệ), PCA chưa chuẩn hóa sẽ dồn toàn bộ phương sai về cột doanh thu như đã thấy ở thực nghiệm hai (`1.0` so với `0.0004`). Luôn kiểm tra đơn vị các cột và dùng `StandardScaler()` trong `Pipeline` khi các đặc trưng khác đơn vị.\n- **Fit `StandardScaler` hoặc `PCA` trên toàn bộ tập dữ liệu trước khi chia `train_test_split` hoặc Cross-Validation**: Dù PCA là thuật toán không giám sát không đụng vào nhãn $y$, việc tính trung bình, phương sai và các vector riêng từ cả `X_test` đã làm thông tin phân bố của tập kiểm tra rò rỉ vào biểu diễn đặc trưng của tập huấn luyện. Hãy luôn đặt `StandardScaler` và `PCA` vào bên trong `Pipeline`.\n- **Đo khoảng cách giữa các cụm hoặc kích thước cụm trên biểu đồ 2D của t-SNE và UMAP**: Thấy cụm C và cụm A đứng gần nhau hơn cụm B trên hình t-SNE rồi kết luận hai cụm đó giống nhau hơn là sai lầm phổ biến nhất khi khám phá dữ liệu. Giá trị thực sự của t-SNE và UMAP nằm ở việc kiểm tra cấu trúc cục bộ (các điểm hàng xóm có đi cùng nhau không), tuyệt đối không dùng để suy đoán khoảng cách toàn cục hay phương sai thật của cụm.\n- **Mặc định rằng phương sai lớn luôn chứa tín hiệu dự đoán của nhãn $y$**: PCA tìm hướng có phương sai của $X$ lớn nhất mà không nhìn thấy $y$. Trong một số bài toán có nhiễu nền mạnh hoặc hai lớp chỉ tách nhau dọc theo một trục có biến thiên nhỏ, việc loại bỏ các thành phần chính cuối cùng có thể vô tình xóa mất thông tin phân loại quan trọng. Khi dùng PCA cho học có giám sát, luôn kiểm tra lại hiệu năng mô hình bằng Cross-Validation thay vì chỉ dựa vào ngưỡng `0.95` phương sai.\n\n## Bài tập\n\nHoàn thành bốn câu hỏi trắc nghiệm và bài tập lập trình `fit_transform_pca_svd` để tự tay cài đặt PCA thông qua `np.linalg.svd`, xử lý quy ước dấu của các thành phần chính, chọn số chiều theo ngưỡng phương sai tích lũy và đảm bảo không rò rỉ dữ liệu từ `X_test`.\n\n## Tóm tắt\n\n- PCA tìm hệ trục trực giao mới sao cho vừa cực đại hóa phương sai hình chiếu vừa cực tiểu hóa sai số tái tạo bình phương; hai góc nhìn này cùng dẫn về các vector riêng của ma trận hiệp phương sai $S = \\frac{1}{n-1} X_c^\\top X_c$.\n- Trong thực tế, ta tính PCA thông qua phân rã SVD thu gọn $X_c = U \\Sigma V^\\top$ để ổn định số học hơn, trong đó trị riêng thỏa $\\lambda_j = \\frac{\\sigma_j^2}{n - 1}$ và tổng bình phương sai số tái tạo bằng tổng $\\sigma_j^2$ của các thành phần bị loại bỏ.\n- Khi các đặc trưng khác đơn vị đo, phải chuẩn hóa bằng `StandardScaler` trước PCA và đóng gói cả hai vào `Pipeline` chỉ fit trên `X_train` để tránh rò rỉ dữ liệu.\n- t-SNE và UMAP là công cụ trực quan hóa phi tuyến cục bộ; không được suy diễn tỷ lệ khoảng cách giữa các cụm xa nhau hoặc kích thước cụm từ bản đồ 2D của chúng như với phép chiếu tuyến tính PCA.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 12 (Unsupervised Learning: Principal Components Analysis).\n- Marc Peter Deisenroth, A. Aldo Faisal, Cheng Soon Ong (nguồn `mml`), *Mathematics for Machine Learning*, Chương 10 (Dimensionality Reduction with Principal Component Analysis).\n- scikit-learn developers (nguồn `sklearn`), *Decomposing signals in components: PCA* và *Manifold learning: t-SNE* (`sklearn.decomposition.PCA`, `sklearn.manifold.TSNE`).\n- Vũ Hữu Tiệp (nguồn `mlcb`), *Machine Learning cơ bản*, bài *Principal Component Analysis (PCA)*.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Mục tiêu bài học",
+      "id": "muc-tieu-bai-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Kiến thức cần biết",
+      "id": "kien-thuc-can-biet"
+    },
+    {
+      "level": 2,
+      "text": "Bài toán cần giải quyết",
+      "id": "bai-toan-can-giai-quyet"
+    },
+    {
+      "level": 2,
+      "text": "Ý tưởng cốt lõi",
+      "id": "y-tuong-cot-loi"
+    },
+    {
+      "level": 2,
+      "text": "Công thức toán học",
+      "id": "cong-thuc-toan-hoc"
+    },
+    {
+      "level": 3,
+      "text": "1. Đưa dữ liệu về tâm và ma trận hiệp phương sai",
+      "id": "1-dua-du-lieu-ve-tam-va-ma-tran-hiep-phuong-sai"
+    },
+    {
+      "level": 3,
+      "text": "2. Cực đại hóa phương sai và cực tiểu hóa sai số tái tạo",
+      "id": "2-cuc-dai-hoa-phuong-sai-va-cuc-tieu-hoa-sai-so-tai-tao"
+    },
+    {
+      "level": 3,
+      "text": "3. Tính PCA ổn định bằng phân rã SVD",
+      "id": "3-tinh-pca-on-dinh-bang-phan-ra-svd"
+    },
+    {
+      "level": 3,
+      "text": "4. Vì sao t-SNE và UMAP không bảo toàn khoảng cách cụm toàn cục",
+      "id": "4-vi-sao-t-sne-va-umap-khong-bao-toan-khoang-cach-cum-toan-cuc"
+    },
+    {
+      "level": 2,
+      "text": "Ví dụ tính bằng tay",
+      "id": "vi-du-tinh-bang-tay"
+    },
+    {
+      "level": 2,
+      "text": "Các bước hoạt động",
+      "id": "cac-buoc-hoat-dong"
+    },
+    {
+      "level": 2,
+      "text": "Đọc hiểu code mẫu",
+      "id": "doc-hieu-code-mau"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào nên sử dụng?",
+      "id": "khi-nao-nen-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lỗi thường gặp",
+      "id": "loi-thuong-gap"
+    },
+    {
+      "level": 2,
+      "text": "Bài tập",
+      "id": "bai-tap"
+    },
+    {
+      "level": 2,
+      "text": "Tóm tắt",
+      "id": "tom-tat"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu tham khảo",
+      "id": "tai-lieu-tham-khao"
+    }
+  ],
+  "diagramUrl": "diagrams/ml-24.svg",
+  "quizzes": [
+    {
+      "id": "ml-24-q1",
+      "type": "single_choice",
+      "question": "Cho ma trận dữ liệu đã đưa về tâm $X_c \\in \\mathbb{R}^{n \\times d}$ ($n \\ge 2$) có phân rã SVD thu gọn là $X_c = U \\Sigma V^\\top$ với các giá trị kỳ dị $\\sigma_1 \\ge \\sigma_2 \\ge \\dots \\ge \\sigma_r \\ge 0$. Giá trị riêng thứ $j$ ($\\lambda_j$) của ma trận hiệp phương sai mẫu $S = \\frac{1}{n-1} X_c^\\top X_c$ liên hệ với $\\sigma_j$ theo công thức nào?",
+      "options": [
+        "$\\lambda_j = \\frac{\\sigma_j^2}{n - 1}$",
+        "$\\lambda_j = \\frac{\\sigma_j}{n - 1}$",
+        "$\\lambda_j = (n - 1)\\sigma_j^2$",
+        "$\\lambda_j = \\sqrt{\\sigma_j}$"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Thay $X_c = U \\Sigma V^\\top$ vào $S = \\frac{1}{n-1} X_c^\\top X_c$, ta được $S = \\frac{1}{n-1} V \\Sigma^\\top U^\\top U \\Sigma V^\\top = V \\left(\\frac{\\Sigma^2}{n-1}\\right) V^\\top$. Do $V$ là ma trận trực giao, các cột của $V$ chính là vector riêng của $S$ và các giá trị riêng tương ứng là $\\lambda_j = \\frac{\\sigma_j^2}{n - 1}$."
+    },
+    {
+      "id": "ml-24-q2",
+      "type": "code_output",
+      "question": "Đoạn code NumPy sau thực hiện giảm chiều PCA bằng SVD từ 2 chiều xuống 1 chiều trên ma trận $X_c$ đã đưa về tâm. Giá trị in ra là gì?\n```python\nimport numpy as np\n\nX_c = np.array([[-3.0, -1.0], [-1.0, -3.0], [0.0, 0.0], [1.0, 3.0], [3.0, 1.0]])\n_, s, vt = np.linalg.svd(X_c, full_matrices=False)\nev = (s ** 2) / (X_c.shape[0] - 1)\nevr_1 = ev[0] / np.sum(ev)\nrecon_sq = float(s[1] ** 2)\nprint(round(float(ev[0]), 2), round(float(evr_1), 2), round(recon_sq, 2))\n```",
+      "options": [
+        "8.0 0.8 8.0",
+        "8.0 0.8 2.0",
+        "5.66 0.8 8.0",
+        "32.0 0.8 8.0"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Ta có $X_c^\\top X_c = \\begin{bmatrix} 20 & 12 \\\\ 12 & 20 \\end{bmatrix}$ có giá trị riêng là $32$ và $8$, nên $\\sigma_1^2 = 32$, $\\sigma_2^2 = 8$. Khi chia cho $n - 1 = 4$, ta thu được $\\lambda_1 = 8.0$ và $\\lambda_2 = 2.0$, tỷ lệ phương sai giải thích của PC1 là $8 / (8 + 2) = 0.8$. Tổng bình phương sai số tái tạo khi bỏ thành phần thứ 2 bằng đúng $\\sigma_2^2 = 8.0$."
+    },
+    {
+      "id": "ml-24-q3",
+      "type": "true_false",
+      "question": "Trên biểu đồ 2D của t-SNE hoặc UMAP, nếu khoảng cách giữa tâm cụm A và cụm C gấp đôi khoảng cách giữa tâm cụm A và cụm B, ta có thể kết luận chắc chắn rằng trong không gian đặc trưng gốc, cụm C cũng xa cụm A gấp đôi cụm B.",
+      "correctAnswer": false,
+      "explanation": "Sai. Cả t-SNE và UMAP đều tối ưu hóa hàm mục tiêu ưu tiên bảo toàn cấu trúc lân cận cục bộ dựa trên xác suất có điều kiện $p_{j \\mid i}$ (với t-SNE) hoặc đồ thị láng giềng gần mờ (với UMAP). Với hai cụm đã tách biệt rõ ràng, mật độ xác suất tương tác giữa chúng rất nhỏ nên lực đẩy không phản ánh đúng tỷ lệ khoảng cách Euclid toàn cục, đồng thời kích thước hiển thị và vị trí tương đối giữa các cụm còn thay đổi theo siêu tham số như perplexity."
+    },
+    {
+      "id": "ml-24-q4",
+      "type": "single_choice",
+      "question": "Khi sử dụng PCA làm bước giảm chiều trước mô hình phân loại tuyến tính trên dữ liệu bảng có các cột khác hẳn đơn vị đo (ví dụ thu nhập tính bằng đồng và số năm kinh nghiệm), quy trình nào là đúng chuẩn?",
+      "options": [
+        "Đưa `StandardScaler()` và `PCA()` vào trong cùng một `Pipeline` và chỉ gọi `.fit()` trên tập huấn luyện `X_train` (hoặc từng fold huấn luyện của Cross-Validation)",
+        "Chạy `PCA().fit_transform(X)` trên toàn bộ tập dữ liệu trước khi chia `train_test_split` để các vector riêng ổn định nhất",
+        "Bỏ qua bước `StandardScaler()` vì PCA tự động bất biến với đơn vị đo của từng đặc trưng",
+        "Chỉ fit `StandardScaler()` trên `X_train` nhưng fit `PCA()` trên cả `X_train` và `X_test` vì PCA là học không giám sát"
+      ],
+      "correctAnswer": 0,
+      "explanation": "PCA tối đa hóa phương sai nên nhạy cảm với thang đo: đặc trưng có đơn vị lớn sẽ áp đảo PC1 nếu không chuẩn hóa bằng `StandardScaler()`. Đồng thời, dù PCA không dùng nhãn $y$, việc ước lượng trung bình, độ lệch chuẩn hay các thành phần chính trên `X_test` vẫn làm rò rỉ thông tin phân bố của tập kiểm tra vào quá trình huấn luyện."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-24-ex1",
+      "title": "Cài đặt PCA bằng phân rã SVD không rò rỉ dữ liệu",
+      "prompt": "Viết hàm `fit_transform_pca_svd(X_train, X_test, n_components=None, variance_threshold=None, standardize=True)` sử dụng `NumPy` (không gọi `sklearn.decomposition.PCA`). Hàm cần: (1) kiểm tra `X_train` shape `(n_train, d)` với `n_train >= 2`, `X_test` shape `(n_test, d)` khác rỗng có cùng `d >= 1`, truyền đúng một trong hai tham số `n_components` (số nguyên trong `[1, min(n_train, d)]`) hoặc `variance_threshold` (số thực trong `(0, 1]`), ném `ValueError` nếu vi phạm; (2) tính trung bình (và độ lệch chuẩn `ddof=0` nếu `standardize=True`, thay độ lệch chuẩn bằng `0` thành `1.0`) chỉ trên `X_train` rồi biến đổi cả `X_train` và `X_test`; (3) chạy `np.linalg.svd(..., full_matrices=False)` trên `X_train` đã chuẩn hóa, chuẩn hóa dấu sao cho phần tử có trị tuyệt đối lớn nhất trên mỗi thành phần mang dấu dương; (4) tính `explained_variance = singular_values**2 / (n_train - 1)` và `explained_variance_ratio`, chọn `k` thành phần đầu tiên, chiếu `X_train` và `X_test`, tính `train_recon_mse` trên không gian đã chuẩn hóa; (5) trả về từ điển gồm `k`, `components`, `explained_variance`, `explained_variance_ratio`, `cumulative_variance_ratio`, `train_recon_mse`, `X_train_proj`, `X_test_proj` (làm tròn 4 chữ số thập phân).",
+      "starterCode": "import numpy as np\nfrom sklearn.datasets import load_wine\nfrom sklearn.model_selection import train_test_split\n\ndef fit_transform_pca_svd(\n    X_train: np.ndarray,\n    X_test: np.ndarray,\n    n_components: int | None = None,\n    variance_threshold: float | None = None,\n    standardize: bool = True,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\nX, y = load_wine(return_X_y=True)\nX_tr, X_te, _, _ = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)\nres = fit_transform_pca_svd(X_tr, X_te, variance_threshold=0.80, standardize=True)\nprint(\"k selected:\", res[\"k\"])\nprint(\"Explained variance ratio:\", res[\"explained_variance_ratio\"])\nprint(\"Cumulative variance ratio:\", res[\"cumulative_variance_ratio\"])\nprint(\"Train reconstruction MSE:\", res[\"train_recon_mse\"])\nprint(\"Test projected shape:\", np.asarray(res[\"X_test_proj\"]).shape)",
+      "sampleInput": "load_wine X_tr=(133, 13), X_te=(45, 13), variance_threshold=0.80, standardize=True",
+      "sampleOutput": "k selected: 5\nExplained variance ratio: [0.3575, 0.1921, 0.1085, 0.0742, 0.0694]\nCumulative variance ratio: 0.8016\nTrain reconstruction MSE: 0.1984\nTest projected shape: (45, 5)",
+      "hints": [
+        "Kiểm tra chặt điều kiện đầu vào: `X_train` và `X_test` phải là mảng 2D, `n_train >= 2`, `n_test >= 1`, cùng số cột `d >= 1`, và chỉ được truyền một trong hai tham số `n_components` hoặc `variance_threshold`.",
+        "Lưu `mean` (và `std` với `ddof=0` khi `standardize=True`) tính từ `X_train` để biến đổi cả `X_train` lẫn `X_test`. Chạy `np.linalg.svd(X_tr_norm, full_matrices=False)` rồi căn dấu mỗi hàng của `Vt` theo phần tử có trị tuyệt đối lớn nhất.",
+        "Tính `explained_var = (singular_values ** 2) / (n_train - 1)` và `evr = explained_var / np.sum(explained_var)`. Dùng `np.cumsum(evr)` để xác định `k` khi dùng `variance_threshold`, sau đó chiếu `X_norm @ Vt[:k].T` và tính MSE tái tạo."
+      ],
+      "solution": "import numpy as np\n\ndef fit_transform_pca_svd(\n    X_train: np.ndarray,\n    X_test: np.ndarray,\n    n_components: int | None = None,\n    variance_threshold: float | None = None,\n    standardize: bool = True,\n) -> dict[str, object]:\n    X_tr = np.asarray(X_train, dtype=np.float64)\n    X_te = np.asarray(X_test, dtype=np.float64)\n\n    if X_tr.ndim != 2 or X_te.ndim != 2:\n        raise ValueError(\"X_train và X_test phải là mảng 2 chiều có shape (n, d).\")\n    if X_tr.shape[0] < 2 or X_te.shape[0] == 0:\n        raise ValueError(\"X_train phải có ít nhất 2 mẫu và X_test không được rỗng.\")\n    if X_tr.shape[1] == 0 or X_tr.shape[1] != X_te.shape[1]:\n        raise ValueError(\"Số đặc trưng d của X_train và X_test phải dương và bằng nhau.\")\n    if (n_components is None) == (variance_threshold is None):\n        raise ValueError(\"Phải truyền đúng một trong hai tham số n_components hoặc variance_threshold.\")\n\n    n_train, n_features = X_tr.shape\n    max_rank = min(n_train, n_features)\n\n    if n_components is not None:\n        if isinstance(n_components, bool) or not isinstance(n_components, (int, np.integer)):\n            raise ValueError(\"n_components phải là số nguyên.\")\n        if n_components < 1 or n_components > max_rank:\n            raise ValueError(f\"n_components phải nằm trong [1, {max_rank}].\")\n    if variance_threshold is not None:\n        if variance_threshold <= 0.0 or variance_threshold > 1.0:\n            raise ValueError(\"variance_threshold phải nằm trong (0, 1].\")\n\n    mean = np.mean(X_tr, axis=0)\n    X_tr_norm = X_tr - mean\n    X_te_norm = X_te - mean\n\n    if standardize:\n        std = np.std(X_tr, axis=0, ddof=0)\n        std_safe = np.where(std == 0.0, 1.0, std)\n        X_tr_norm = X_tr_norm / std_safe\n        X_te_norm = X_te_norm / std_safe\n\n    _, singular_values, vt = np.linalg.svd(X_tr_norm, full_matrices=False)\n\n    max_abs_cols = np.argmax(np.abs(vt), axis=1)\n    signs = np.sign(vt[np.arange(vt.shape[0]), max_abs_cols])\n    signs = np.where(signs == 0.0, 1.0, signs)\n    vt = vt * signs[:, np.newaxis]\n\n    explained_var = (singular_values ** 2) / (n_train - 1)\n    total_var = float(np.sum(explained_var))\n    if total_var <= 0.0:\n        raise ValueError(\"Tổng phương sai của X_train bằng 0, không thể phân tích PCA.\")\n    evr = explained_var / total_var\n\n    if n_components is not None:\n        k = int(n_components)\n    else:\n        cum_evr = np.cumsum(evr)\n        k = int(np.searchsorted(cum_evr, float(variance_threshold), side=\"left\") + 1)\n        k = min(k, len(evr))\n\n    components_k = vt[:k]\n    X_tr_proj = X_tr_norm @ components_k.T\n    X_te_proj = X_te_norm @ components_k.T\n\n    X_tr_recon = X_tr_proj @ components_k\n    train_recon_mse = float(np.mean((X_tr_norm - X_tr_recon) ** 2))\n\n    return {\n        \"k\": k,\n        \"components\": np.round(components_k, 4).tolist(),\n        \"explained_variance\": np.round(explained_var[:k], 4).tolist(),\n        \"explained_variance_ratio\": np.round(evr[:k], 4).tolist(),\n        \"cumulative_variance_ratio\": round(float(np.sum(evr[:k])), 4),\n        \"train_recon_mse\": round(train_recon_mse, 4),\n        \"X_train_proj\": np.round(X_tr_proj, 4).tolist(),\n        \"X_test_proj\": np.round(X_te_proj, 4).tolist(),\n    }",
+      "rubric": [
+        "Kiểm tra đầy đủ điều kiện biên đầu vào (shape 2D, n_train >= 2, X_test khác rỗng, khớp số đặc trưng d, đúng một tham số chọn chiều hợp lệ) và ném ValueError khi vi phạm.",
+        "Ước lượng trung bình, độ lệch chuẩn và ma trận chiếu từ SVD hoàn toàn trên X_train rồi áp dụng lên X_test để tránh rò rỉ dữ liệu.",
+        "Tính chính xác giá trị riêng từ giá trị kỳ dị, chọn đúng số chiều k, chiếu dữ liệu, tính sai số tái tạo trên không gian chuẩn hóa và khớp quy ước dấu thành phần chính."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}
