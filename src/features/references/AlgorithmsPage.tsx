@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { loadAlgorithms } from '../../lib/contentLoader';
+import { loadAlgorithms, loadIslpSupplementary, type IslpSupplementaryData } from '../../lib/contentLoader';
 import type { AlgorithmRef } from '../../types/curriculum';
 
 const CATEGORIES: { id: string; label: string }[] = [
@@ -16,10 +16,12 @@ const CATEGORIES: { id: string; label: string }[] = [
 
 export const AlgorithmsPage: React.FC = () => {
   const [items, setItems] = useState<AlgorithmRef[]>([]);
+  const [islpSupp, setIslpSupp] = useState<IslpSupplementaryData | null>(null);
   const [filter, setFilter] = useState('all');
 
   useEffect(() => {
     void loadAlgorithms().then(setItems);
+    void loadIslpSupplementary().then(setIslpSupp);
   }, []);
 
   const filtered = useMemo(
@@ -98,6 +100,21 @@ export const AlgorithmsPage: React.FC = () => {
             </article>
           ))}
         </div>
+      )}
+
+      {islpSupp && (
+        <section className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 space-y-3">
+          <h2 className="text-lg font-bold m-0">{islpSupp.title}</h2>
+          <p className="text-xs text-[var(--text-secondary)] m-0">{islpSupp.description}</p>
+          <div className="grid gap-3 md:grid-cols-2">
+            {islpSupp.topics.map((t) => (
+              <div key={t.id} className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-subtle)] p-3 text-xs">
+                <h3 className="font-bold text-sm m-0 mb-1">{t.title}</h3>
+                <p className="m-0 text-[var(--text-primary)]">{t.summary}</p>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </div>
   );

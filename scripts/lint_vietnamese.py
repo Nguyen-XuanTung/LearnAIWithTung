@@ -186,7 +186,7 @@ def extract_json_strings(obj: object, prefix: str = "") -> list[tuple[int, str]]
     items: list[tuple[int, str]] = []
     if isinstance(obj, dict):
         for k, v in obj.items():
-            if k in {"starterCode", "code", "sampleInput", "sampleOutput", "latex", "formula"}:
+            if k in {"starterCode", "code", "sampleInput", "sampleOutput", "latex", "formula", "solution", "minimalCode"}:
                 continue
             items.extend(extract_json_strings(v, f"{prefix}.{k}"))
     elif isinstance(obj, list):

@@ -1,0 +1,181 @@
+{
+  "id": "fnd-03",
+  "slug": "pandas-data-handling",
+  "course": "foundations",
+  "order": 3,
+  "title": "Pandas và xử lý dữ liệu bảng",
+  "englishTitle": "Pandas and Data Handling",
+  "difficulty": "beginner",
+  "estimatedMinutes": 25,
+  "prerequisites": [
+    "fnd-01",
+    "fnd-02"
+  ],
+  "tags": [
+    "pandas",
+    "dataframe",
+    "eda"
+  ],
+  "sources": [
+    "pandas-docs",
+    "d2l"
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "markdown": "## Mục tiêu bài học\n\nSau bài học này, bạn sẽ nắm vững quy trình làm việc chuẩn với dữ liệu dạng bảng trong Python bằng thư viện Pandas:\n\n1. Phân biệt cấu trúc `Series` (một chiều) và `DataFrame` (hai chiều) kèm chỉ số hàng và tên cột.\n2. Truy xuất dữ liệu chính xác theo nhãn với `.loc` và theo vị trí số nguyên với `.iloc`, tránh lỗi gán dây chuyền.\n3. Thực hiện phân tích khám phá dữ liệu, gọi tắt là EDA, gồm kiểm tra giá trị thiếu, thống kê mô tả, gom nhóm với `groupby` và ghép bảng bằng `pd.merge`.\n4. Chuyển đổi dữ liệu bảng đã làm sạch sang ma trận NumPy $X \\in \\mathbb{R}^{n \\times d}$ và vector mục tiêu $y \\in \\mathbb{R}^n$ để đưa vào mô hình học máy.\n\n## Kiến thức cần biết\n\nBài học này kế thừa kiến thức từ bài `fnd-01` (cấu trúc `list`, `dict`, hàm Python) và bài `fnd-02` (mảng nhiều chiều `ndarray`, trục tính toán `axis`, kiểu dữ liệu số trong NumPy). Nếu bạn đã hiểu cách truy cập phần tử và tính trung bình trên mảng NumPy, việc chuyển sang Pandas sẽ rất tự nhiên.\n\n## Bài toán cần giải quyết\n\nNumPy rất mạnh khi toàn bộ dữ liệu là một ma trận số đồng nhất về kiểu dữ liệu. Tuy nhiên, dữ liệu thực tế lưu trong file CSV hoặc cơ sở dữ liệu thường ở dạng bảng hỗn hợp: cột mã sinh viên là chuỗi, cột nhóm lớp là biến phân loại, còn cột giờ tự học, điểm thi và tỷ lệ chuyên cần lại là số thực kèm theo các ô bị bỏ trống (`NaN`).\n\nNếu bạn nạp thẳng dữ liệu thô đó vào NumPy hay mô hình hồi quy, chương trình sẽ báo lỗi kiểu dữ liệu hoặc sinh ra kết quả `NaN` lan truyền toàn bộ phép tính. Bạn cần một công cụ trung gian cho phép đặt tên từng cột, lọc hàng theo điều kiện, điền khuyết hợp lý theo nhóm, nối thêm thông tin từ bảng khác, rồi mới trích xuất phần đặc trưng số học sạch sang NumPy. Pandas sinh ra để giải quyết đúng bước cầu nối này.\n\n## Ý tưởng cốt lõi\n\nKiến trúc của Pandas xoay quanh hai đối tượng gắn nhãn là `Series` và `DataFrame`, trong đó phần lưu trữ dữ liệu bên dưới vẫn tận dụng mảng NumPy hiệu năng cao:\n\n- **Series**: Là một mảng một chiều có gắn nhãn chỉ số (`index`) cho từng phần tử, tương ứng với một cột trong bảng. Mỗi `Series` có một kiểu dữ liệu thống nhất (`dtype`), ví dụ `float64` cho điểm số hoặc kiểu chuỗi cho mã sinh viên.\n- **DataFrame**: Là một bảng hai chiều gồm $n$ hàng và $p$ cột, có thể hình dung như một từ điển các `Series` dùng chung một bộ chỉ số hàng. Mỗi cột trong `DataFrame` có thể mang kiểu dữ liệu khác nhau.\n- **Truy xuất theo nhãn và theo vị trí**: Thuộc tính `.loc[row_label, col_label]` làm việc dựa trên tên nhãn và lấy cả hai đầu khi cắt lát (`slice`), còn `.iloc[row_pos, col_pos]` làm việc dựa trên chỉ số nguyên từ `0` và bỏ qua đầu bên phải giống quy ước của Python và NumPy.\n- **Tư duy Split-Apply-Combine với `groupby`**: Chia bảng thành các nhóm rời nhau theo khóa phân loại, áp dụng phép tính trên từng nhóm (như `mean`, `sum` hoặc `transform`), rồi gộp kết quả lại theo đúng chỉ số hàng hoặc theo từng nhóm.\n\n## Công thức toán học\n\n### Biểu diễn bảng hỗn hợp và trích xuất ma trận đặc trưng\n\nGiả sử bảng dữ liệu $D$ gồm $n$ mẫu (hàng) và $p$ cột hỗn hợp kiểu dữ liệu. Sau khi làm sạch và chọn ra $d$ cột đặc trưng số học ($1 \\le d \\le p$), ta ánh xạ phần số học sang ma trận đặc trưng $X$ và vector biến mục tiêu $y$:\n\n$$\nX = \\begin{bmatrix} x_{1,1} & x_{1,2} & \\dots & x_{1,d} \\\\ x_{2,1} & x_{2,2} & \\dots & x_{2,d} \\\\ \\vdots & \\vdots & \\ddots & \\vdots \\\\ x_{n,1} & x_{n,2} & \\dots & x_{n,d} \\end{bmatrix} \\in \\mathbb{R}^{n \\times d}, \\qquad y = \\begin{bmatrix} y_1 \\\\ y_2 \\\\ \\vdots \\\\ y_n \\end{bmatrix} \\in \\mathbb{R}^{n}\n$$\n\nTrong đó:\n- $n \\ge 1$ là số lượng hàng (mẫu dữ liệu) sau bước lọc hoặc ghép bảng.\n- $d \\ge 1$ là số lượng cột đặc trưng số được chọn đưa vào mô hình.\n- $x_{i,j} \\in \\mathbb{R}$ là giá trị của đặc trưng thứ $j$ tại mẫu thứ $i$ sau khi đã xử lý toàn bộ giá trị thiếu.\n- $y_i \\in \\mathbb{R}$ là giá trị mục tiêu của mẫu thứ $i$ (hoặc nhãn rời rạc với bài toán phân loại).\n- Đầu vào là `DataFrame` đã làm sạch; đầu ra là cặp mảng NumPy `X` có kích thước `(n, d)` và `y` có kích thước `(n,)`, với giả định không còn phần tử `NaN` hay chuỗi ký tự trong các cột được chọn.\n\n### Điền khuyết theo trung bình nhóm\n\nKhi một cột số $c$ bị thiếu vài giá trị nhưng các nhóm phân loại khác nhau có phân phối nền khác nhau, việc điền khuyết theo từng nhóm thường giữ cấu trúc dữ liệu tốt hơn so với lấy trung bình toàn bảng. Gọi $I_g$ là tập chỉ số các hàng thuộc nhóm $g$, và $I_g^{\\text{obs}} \\subseteq I_g$ là tập các hàng trong nhóm $g$ có giá trị quan sát hợp lệ khác `NaN`. Giá trị sau khi điền khuyết $\\hat{x}_{i,c}$ tại hàng $i \\in I_g$ được tính như sau:\n\n$$\n\\hat{x}_{i,c} = \\begin{cases} x_{i,c}, & i \\in I_g^{\\text{obs}} \\\\ \\mu_{g,c} = \\dfrac{1}{\\lvert I_g^{\\text{obs}} \\rvert} \\sum_{k \\in I_g^{\\text{obs}}} x_{k,c}, & i \\in I_g \\setminus I_g^{\\text{obs}} \\end{cases}\n$$\n\nTrong đó:\n- $\\mu_{g,c} \\in \\mathbb{R}$ là giá trị trung bình của cột $c$ tính riêng trên các mẫu hợp lệ thuộc nhóm $g$.\n- $\\lvert I_g^{\\text{obs}} \\rvert \\ge 1$ là số lượng phần tử không bị thiếu trong nhóm $g$ (giả định mỗi nhóm có ít nhất một giá trị quan sát; nếu cả nhóm đều thiếu, cần có phương án dự phòng bằng trung vị toàn cục).\n- Đầu vào là cột số có `NaN` và cột khóa nhóm; đầu ra là cột số hoàn chỉnh cùng độ dài $n$.\n\n### Thống kê mô tả và quy ước bậc tự do\n\nKhi gọi `.mean()`, `.var()` và `.std()` trên một cột số có $n \\ge 2$ phần tử hợp lệ $x_1, \\dots, x_n$:\n\n$$\n\\bar{x} = \\frac{1}{n} \\sum_{i=1}^{n} x_i, \\qquad s^2 = \\frac{1}{n - 1} \\sum_{i=1}^{n} (x_i - \\bar{x})^2, \\qquad s = \\sqrt{s^2}\n$$\n\nTrong đó:\n- $\\bar{x} \\in \\mathbb{R}$ là trung bình mẫu.\n- $s^2 \\ge 0$ là phương sai mẫu hiệu chỉnh với bậc tự do `ddof=1` (mặc định của Pandas), chia cho $n - 1$ thay vì $n$ như mặc định `ddof=0` của NumPy.\n- $s \\ge 0$ là độ lệch chuẩn mẫu, có cùng đơn vị đo với $x_i$.\n\n## Ví dụ tính bằng tay\n\nXét bảng dữ liệu $n = 6$ sinh viên trước khi làm sạch:\n\n| `student_id` | `group` | `study_hours` | `score` | `attendance` |\n| --- | --- | --- | --- | --- |\n| `SV01` | `A` | `4.0` | `6.0` | `0.80` |\n| `SV02` | `A` | `6.0` | `NaN` | `0.85` |\n| `SV03` | `A` | `8.0` | `8.0` | `0.90` |\n| `SV04` | `B` | `6.0` | `7.0` | `0.85` |\n| `SV05` | `B` | `NaN` | `9.0` | `0.95` |\n| `SV06` | `B` | `10.0` | `8.0` | `0.90` |\n\nTa tính từng bước như sau:\n\n1. **Điền khuyết cột `study_hours` theo nhóm**:\n   - Nhóm `A` có các giá trị hợp lệ $[4.0, 6.0, 8.0]$, trung bình là $\\frac{4.0 + 6.0 + 8.0}{3} = 6.0$ (không có ô thiếu).\n   - Nhóm `B` có các giá trị hợp lệ $[6.0, 10.0]$, trung bình là $\\mu_{B,\\text{hours}} = \\frac{6.0 + 10.0}{2} = 8.0$. Do đó ô thiếu tại `SV05` được điền thành `8.0`.\n2. **Điền khuyết cột `score` theo nhóm**:\n   - Nhóm `A` có các giá trị hợp lệ $[6.0, 8.0]$, trung bình là $\\mu_{A,\\text{score}} = \\frac{6.0 + 8.0}{2} = 7.0$. Ô thiếu tại `SV02` được điền thành `7.0`.\n   - Nhóm `B` có đầy đủ ba giá trị $[7.0, 9.0, 8.0]$, trung bình là $\\frac{7.0 + 9.0 + 8.0}{3} = 8.0$.\n3. **Tạo đặc trưng mới `effective_hours = study_hours * attendance`** (số giờ học có chuyên cần thực chất; tuyệt đối không dùng cột mục tiêu `score` để tạo đặc trưng đầu vào nhằm tránh rò rỉ biến mục tiêu):\n   - Với `SV01`: $4.0 \\times 0.80 = 3.2$.\n   - Với `SV02`: $6.0 \\times 0.85 = 5.1$.\n   - Với `SV05` (sau khi điền `study_hours = 8.0`): $8.0 \\times 0.95 = 7.6$.\n4. **Tính trung bình và phương sai mẫu của cột `study_hours` sau khi điền khuyết**:\n   - Dãy đầy đủ là $[4.0, 6.0, 8.0, 6.0, 8.0, 10.0]$ với $n = 6$.\n   - Trung bình toàn bảng: $\\bar{x} = \\frac{4 + 6 + 8 + 6 + 8 + 10}{6} = \\frac{42}{6} = 7.0$.\n   - Độ lệch so với trung bình: $[-3.0, -1.0, 1.0, -1.0, 1.0, 3.0]$.\n   - Tổng bình phương độ lệch: $(-3)^2 + (-1)^2 + 1^2 + (-1)^2 + 1^2 + 3^2 = 9 + 1 + 1 + 1 + 1 + 9 = 22.0$.\n   - Phương sai theo Pandas (`ddof=1`): $s^2 = \\frac{22.0}{6 - 1} = \\frac{22.0}{5} = 4.4$, suy ra độ lệch chuẩn $s = \\sqrt{4.4} \\approx 2.0976$.\n   - Phương sai theo mặc định NumPy (`ddof=0`): $\\sigma^2 = \\frac{22.0}{6} \\approx 3.6667$.\n\nTất cả các con số này khớp hoàn toàn với kết quả chạy từ script `fnd-03.py`.\n\n## Các bước hoạt động\n\nMột pipeline xử lý dữ liệu bảng tiêu chuẩn bằng Pandas thường đi qua năm bước tuần tự:\n\n1. **Đọc và kiểm tra cấu trúc ban đầu**: Gọi `.shape`, `.info()`, `.head()` và `.isna().sum()` để biết số hàng, số cột, kiểu dữ liệu hiện tại và vị trí giá trị thiếu.\n2. **Làm sạch và sao chép an toàn**: Tạo bản sao bằng `.copy()`, chuẩn hóa kiểu dữ liệu và xử lý giá trị thiếu (`fillna` theo nhóm bằng `transform` hoặc loại bỏ hàng lỗi bằng `dropna`).\n3. **Biến đổi đặc trưng và tổng hợp**: Dùng toán tử vector hóa trên cột để tạo đặc trưng mới, hoặc dùng `groupby` kết hợp `agg` để tóm tắt chỉ số theo từng nhóm.\n4. **Ghép bảng liên quan**: Dùng `pd.merge(left, right, on=..., how=\"left\")` khi cần bổ sung thuộc tính từ bảng phụ mà không làm mất bản ghi chính.\n5. **Xuất ma trận cho mô hình học máy**: Chọn danh sách cột số đầu vào và biến mục tiêu, chuyển sang mảng `ndarray` qua `.to_numpy(dtype=np.float64)` để truyền vào `scikit-learn` hoặc PyTorch.\n\n## Đọc hiểu code mẫu\n\nFile `examples/foundations/fnd-03.py` cài đặt đầy đủ quy trình trên với ba hàm chính:\n\n- **`build_sample_tables()`**: Khởi tạo `students` (kích thước `(6, 5)`) chứa hai giá trị `np.nan` và bảng phụ `groups` chứa tên giảng viên hướng dẫn (`mentor`) cùng chuyên ngành (`track`) cho hai nhóm `A`, `B`.\n- **`clean_and_enrich(df_students, df_groups)`**: Đầu tiên gọi `df = df_students.copy()` để hàm mang tính thuần túy, không sửa đổi dữ liệu gốc bên ngoài (và kiểm tra `df_students.empty`). Sau đó, vòng lặp duyệt qua `(\"study_hours\", \"score\")`, dùng `df.groupby(\"group\")[col].transform(\"mean\")` để tạo một `Series` cùng độ dài 6 hàng mang giá trị trung bình của đúng nhóm mà từng hàng thuộc về, rồi truyền vào `df[col].fillna(...)` (kèm dự phòng trung vị toàn cột nếu cả nhóm đều thiếu). Tiếp theo, đặc trưng `effective_hours` được tính bằng phép nhân vector hóa giữa `study_hours` và `attendance` (chỉ dùng các cột đầu vào, không chạm tới cột mục tiêu `score`), rồi ghép thêm thông tin nhóm qua `pd.merge(..., how=\"left\")`.\n- **`extract_ml_arrays(df_clean)`**: Chọn ba cột số đầu vào `[\"study_hours\", \"attendance\", \"effective_hours\"]` đưa vào ma trận `X` có kích thước `(6, 3)` và lấy cột `score` làm vector mục tiêu `y` có kích thước `(6,)`. Trong hàm `main()`, chương trình cũng in song song phương sai Pandas (`4.4`) và NumPy (`3.6667`) để bạn thấy rõ sự khác biệt của tham số `ddof`.\n\n## Khi nào nên sử dụng?\n\nBạn nên sử dụng Pandas ở giai đoạn đọc dữ liệu từ CSV, Parquet, SQL, kiểm tra chất lượng dữ liệu (EDA), xử lý giá trị thiếu, mã hóa hoặc gom nhóm theo khóa phân loại và ghép nhiều bảng quan hệ.\n\nNgược lại, khi đã trích xuất xong ma trận số đồng nhất và bước vào vòng lặp huấn luyện mạng nơ-ron, nhân ma trận cỡ lớn hoặc xử lý ảnh và âm thanh nhiều chiều, bạn nên chuyển sang NumPy hoặc PyTorch Tensor vì chúng tiêu tốn ít bộ nhớ phụ cho nhãn chỉ số hơn và hỗ trợ tăng tốc GPU. Ngoài ra, nếu bảng dữ liệu lớn vượt quá dung lượng RAM của một máy, bạn cần cân nhắc đọc theo lô (`chunksize`) hoặc chuyển sang công cụ xử lý ngoài bộ nhớ.\n\n## Lỗi thường gặp\n\n- **Gán dây chuyền (chained assignment)**: Viết `df[df[\"group\"] == \"A\"][\"score\"] = 7.0` sẽ kích hoạt lỗi hoặc cảnh báo trong cơ chế Copy-on-Write của Pandas 3.0 vì bạn đang gán trên một bản sao tạm thời. Luôn dùng cú pháp một bước `df.loc[df[\"group\"] == \"A\", \"score\"] = 7.0`.\n- **Nhầm ranh giới khi cắt lát bằng `.loc` và `.iloc`**: Cú pháp `df.iloc[1:3]` chỉ lấy hai hàng ở vị trí `1` và `2` (không lấy `3`), trong khi `df.loc[1:3]` lại bao gồm cả nhãn `3`. Cần kiểm tra kỹ loại chỉ số đang dùng trước khi cắt dữ liệu.\n- **Nhầm `ddof=1` giữa Pandas và NumPy**: Hàm `df[\"col\"].std()` chia cho $n - 1$, còn `np.std(arr)` chia cho $n$. Nếu viết kiểm thử so sánh hai kết quả mà quên đồng bộ `ddof`, giá trị kiểm tra sẽ lệch nhau.\n- **Rò rỉ dữ liệu khi điền khuyết trước khi chia tập train/test**: Nếu bạn tính trung bình điền khuyết trên toàn bộ bảng trước khi tách tập kiểm thử, thông tin phân phối của tập test đã lọt sang tập train. Trong bài toán học máy thực tế, cần tính giá trị điền khuyết chỉ từ tập huấn luyện rồi áp dụng sang tập validation và test.\n- **Rò rỉ biến mục tiêu (target leakage) khi tạo đặc trưng**: Nếu bạn tạo một đặc trưng trong `X` có sử dụng biến mục tiêu `y` (ví dụ tính `score / study_hours` rồi đưa vào `X` trong khi mô hình đang dự đoán `score`), mô hình sẽ học gian lận trên tập huấn luyện và thất bại ở bước suy luận vì lúc dự đoán chưa biết `score`.\n\n## Bài tập\n\nHoàn thành bốn câu hỏi trắc nghiệm và bài tập lập trình viết hàm `prepare_student_features(df_students, df_groups)` ở phần tương tác bên dưới. Bài tập yêu cầu bạn tự triển khai lại bước sao chép an toàn, điền khuyết theo trung bình nhóm, tạo cột `effective_hours`, ghép bảng phụ và trả về đúng bộ `(merged, X, y)` với kích thước chuẩn của NumPy.\n\n## Tóm tắt\n\n- `Series` là mảng một chiều có nhãn; `DataFrame` là bảng hai chiều gồm nhiều cột có thể khác kiểu dữ liệu.\n- Dùng `.loc` khi truy xuất theo tên nhãn (lấy cả hai đầu) và `.iloc` khi truy xuất theo vị trí nguyên (bỏ đầu phải).\n- Kết hợp `groupby(...).transform(\"mean\")` với `fillna(...)` để điền khuyết theo từng phân nhóm, và dùng `pd.merge` để ghép bảng theo khóa chung.\n- Luôn kiểm tra giá trị thiếu và chuyển cột số sạch sang `ndarray` bằng `.to_numpy(dtype=np.float64)` trước khi huấn luyện mô hình.\n\n## Tài liệu tham khảo\n\n- Tài liệu chính thức Pandas (nguồn `pandas-docs`): User Guide mục 10 minutes to pandas, Indexing and selecting data, Group by, Merge và Working with missing data.\n- Giáo trình *Dive into Deep Learning* (nguồn `d2l`), Chương 2, Mục 2.2: Data Preprocessing.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Mục tiêu bài học",
+      "id": "muc-tieu-bai-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Kiến thức cần biết",
+      "id": "kien-thuc-can-biet"
+    },
+    {
+      "level": 2,
+      "text": "Bài toán cần giải quyết",
+      "id": "bai-toan-can-giai-quyet"
+    },
+    {
+      "level": 2,
+      "text": "Ý tưởng cốt lõi",
+      "id": "y-tuong-cot-loi"
+    },
+    {
+      "level": 2,
+      "text": "Công thức toán học",
+      "id": "cong-thuc-toan-hoc"
+    },
+    {
+      "level": 3,
+      "text": "Biểu diễn bảng hỗn hợp và trích xuất ma trận đặc trưng",
+      "id": "bieu-dien-bang-hon-hop-va-trich-xuat-ma-tran-dac-trung"
+    },
+    {
+      "level": 3,
+      "text": "Điền khuyết theo trung bình nhóm",
+      "id": "dien-khuyet-theo-trung-binh-nhom"
+    },
+    {
+      "level": 3,
+      "text": "Thống kê mô tả và quy ước bậc tự do",
+      "id": "thong-ke-mo-ta-va-quy-uoc-bac-tu-do"
+    },
+    {
+      "level": 2,
+      "text": "Ví dụ tính bằng tay",
+      "id": "vi-du-tinh-bang-tay"
+    },
+    {
+      "level": 2,
+      "text": "Các bước hoạt động",
+      "id": "cac-buoc-hoat-dong"
+    },
+    {
+      "level": 2,
+      "text": "Đọc hiểu code mẫu",
+      "id": "doc-hieu-code-mau"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào nên sử dụng?",
+      "id": "khi-nao-nen-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lỗi thường gặp",
+      "id": "loi-thuong-gap"
+    },
+    {
+      "level": 2,
+      "text": "Bài tập",
+      "id": "bai-tap"
+    },
+    {
+      "level": 2,
+      "text": "Tóm tắt",
+      "id": "tom-tat"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu tham khảo",
+      "id": "tai-lieu-tham-khao"
+    }
+  ],
+  "diagramUrl": "diagrams/fnd-03.svg",
+  "quizzes": [
+    {
+      "id": "fnd-03-q1",
+      "type": "single_choice",
+      "question": "Sự khác biệt chính giữa `.loc` và `.iloc` khi cắt lát một DataFrame có chỉ số mặc định `0, 1, 2, 3` là gì?",
+      "options": [
+        "`.loc[1:3]` lấy các hàng có nhãn 1, 2 và 3 (bao gồm cả đầu cuối), còn `.iloc[1:3]` chỉ lấy vị trí 1 và 2",
+        "`.iloc[1:3]` lấy cả hai đầu 1 và 3, còn `.loc[1:3]` chỉ lấy vị trí 1 và 2",
+        "`.loc` chỉ dùng cho cột chuỗi, còn `.iloc` chỉ dùng cho cột số nguyên",
+        "Hai cú pháp luôn trả về số lượng hàng giống hệt nhau trong mọi trường hợp"
+      ],
+      "correctAnswer": 0,
+      "explanation": "`.loc` truy xuất theo nhãn nên lát cắt `[a:b]` bao gồm cả nhãn `b`. Ngược lại, `.iloc` truy xuất theo vị trí số nguyên giống slicing của Python và NumPy nên bỏ qua vị trí kết thúc `b`."
+    },
+    {
+      "id": "fnd-03-q2",
+      "type": "code_output",
+      "question": "Đoạn code Pandas sau in ra kết quả gì?\n```python\nimport numpy as np\nimport pandas as pd\n\ndf = pd.DataFrame({\n    \"group\": [\"A\", \"A\", \"A\", \"B\"],\n    \"val\": [2.0, 6.0, np.nan, 10.0],\n})\nfilled = df[\"val\"].fillna(df.groupby(\"group\")[\"val\"].transform(\"mean\"))\nprint(filled.tolist())\n```",
+      "options": [
+        "[2.0, 6.0, 6.0, 10.0]",
+        "[2.0, 6.0, 4.0, 10.0]",
+        "[2.0, 6.0, 5.0, 10.0]",
+        "Báo lỗi ValueError vì nhóm B không có NaN"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Hàm `transform(\"mean\")` trả về trung bình của từng nhóm theo đúng độ dài DataFrame: nhóm A có các giá trị hợp lệ là 2.0 và 6.0 nên trung bình nhóm A là `(2.0 + 6.0) / 2 = 4.0`. Ô `NaN` ở hàng thứ ba (thuộc nhóm A) được điền thành `4.0`."
+    },
+    {
+      "id": "fnd-03-q3",
+      "type": "true_false",
+      "question": "Theo mặc định, phương thức `df[\"col\"].std()` trong Pandas tính độ lệch chuẩn với mẫu số `n - 1` (`ddof=1`), khác với mặc định `ddof=0` của `np.std()` trong NumPy.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Pandas dùng ước lượng mẫu hiệu chỉnh `ddof=1` theo chuẩn thống kê, còn NumPy mặc định dùng `ddof=0`. Khi cần đối chiếu hai kết quả, bạn cần truyền rõ tham số `ddof`."
+    },
+    {
+      "id": "fnd-03-q4",
+      "type": "single_choice",
+      "question": "Trong quy trình chuẩn bị dữ liệu cho học máy, vì sao không nên tính giá trị trung bình điền khuyết trên toàn bộ DataFrame trước khi tách tập train và tập test?",
+      "options": [
+        "Vì hành động đó gây rò rỉ dữ liệu (data leakage) từ tập test vào quy trình huấn luyện",
+        "Vì Pandas không cho phép gọi `fillna()` trên một bảng có nhiều hơn 2 cột",
+        "Vì tập test luôn bắt buộc phải giữ nguyên toàn bộ giá trị NaN khi dự đoán",
+        "Vì hàm `to_numpy()` sẽ tự động xóa hết các giá trị đã được điền khuyết"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Nếu dùng thống kê của cả tập test để điền khuyết cho tập train, thông tin phân phối chưa từng thấy đã gián tiếp tham gia vào quá trình huấn luyện, làm đánh giá mô hình bị lạc quan sai lệch."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "fnd-03-ex1",
+      "title": "Xây dựng hàm tiền xử lý bảng dữ liệu sinh viên bằng Pandas",
+      "prompt": "Viết hàm `prepare_student_features(df_students, df_groups)` thực hiện lần lượt các bước: (1) sao chép `df_students` để không làm thay đổi bảng gốc; (2) điền giá trị thiếu ở hai cột `study_hours` và `score` bằng trung bình của từng `group` (nếu cả nhóm đều thiếu thì dự phòng bằng trung vị toàn cột); (3) tạo cột `effective_hours = round(study_hours * attendance, 4)` chỉ từ các cột đầu vào để tránh rò rỉ biến mục tiêu; (4) ghép trái (`how='left'`) với `df_groups` theo khóa `group`; (5) trả về bộ `(merged, X, y)` trong đó `X` là mảng NumPy `float64` gồm ba cột `['study_hours', 'attendance', 'effective_hours']` và `y` là mảng NumPy `float64` của cột `score`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\n\ndef prepare_student_features(\n    df_students: pd.DataFrame,\n    df_groups: pd.DataFrame,\n) -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\nsample_students = pd.DataFrame({\n    \"student_id\": [\"SV01\", \"SV02\", \"SV03\", \"SV04\"],\n    \"group\": [\"A\", \"A\", \"B\", \"B\"],\n    \"study_hours\": [4.0, 6.0, 8.0, np.nan],\n    \"score\": [6.0, np.nan, 8.0, 10.0],\n    \"attendance\": [0.8, 0.9, 0.9, 1.0],\n})\nsample_groups = pd.DataFrame({\"group\": [\"A\", \"B\"], \"mentor\": [\"Minh\", \"Lan\"]})\nmerged_df, X_mat, y_vec = prepare_student_features(sample_students, sample_groups)\nprint(\"X shape:\", X_mat.shape, \"y shape:\", y_vec.shape)\nprint(\"X first two rows:\", X_mat[:2].tolist())\nprint(\"y:\", y_vec.tolist())",
+      "sampleInput": "sample_students (4x5 với study_hours thiếu tại SV04, score thiếu tại SV02) và sample_groups (A->Minh, B->Lan)",
+      "sampleOutput": "X shape: (4, 3) y shape: (4,)\nX first two rows: [[4.0, 0.8, 3.2], [6.0, 0.9, 5.4]]\ny: [6.0, 6.0, 8.0, 10.0]",
+      "hints": [
+        "Bắt đầu bằng `df = df_students.copy()` và kiểm tra `if df_students.empty: raise ValueError(...)`.",
+        "Với mỗi cột trong `('study_hours', 'score')`, tính `group_means = df.groupby('group')[col].transform('mean')` rồi dùng `df[col] = df[col].fillna(group_means)`.",
+        "Sau khi tạo cột `effective_hours` và gọi `pd.merge(df, df_groups, on='group', how='left')`, trích xuất `X` và `y` bằng `.to_numpy(dtype=np.float64)`."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\n\ndef prepare_student_features(\n    df_students: pd.DataFrame,\n    df_groups: pd.DataFrame,\n) -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:\n    if df_students.empty:\n        raise ValueError(\"Bảng sinh viên đầu vào không được rỗng.\")\n    df = df_students.copy()\n    for col in (\"study_hours\", \"score\"):\n        group_means = df.groupby(\"group\")[col].transform(\"mean\")\n        df[col] = df[col].fillna(group_means)\n        if df[col].isna().any():\n            df[col] = df[col].fillna(df[col].median())\n    df[\"effective_hours\"] = (df[\"study_hours\"] * df[\"attendance\"]).round(4)\n    merged = pd.merge(df, df_groups, on=\"group\", how=\"left\")\n    X = merged[[\"study_hours\", \"attendance\", \"effective_hours\"]].to_numpy(dtype=np.float64)\n    y = merged[\"score\"].to_numpy(dtype=np.float64)\n    return merged, X, y",
+      "rubric": [
+        "Sao chép DataFrame đầu vào bằng `.copy()` để không làm biến đổi `df_students` gốc.",
+        "Điền giá trị thiếu chính xác theo trung bình từng nhóm bằng `groupby(...).transform('mean')`.",
+        "Tạo cột `effective_hours` từ các đặc trưng đầu vào, ghép bảng bằng `pd.merge(..., how='left')` và xuất `X`, `y` với kiểu `np.float64`."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

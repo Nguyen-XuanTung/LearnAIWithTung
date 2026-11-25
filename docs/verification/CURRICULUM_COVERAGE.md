@@ -3,13 +3,13 @@
 Course | Lesson ID | Source | Theory | Formula | Example | Notebook | Quiz | Exercise | Review Status
 ---|---|---|---|---|---|---|---|---|---
 foundations | fnd-01 | numpy-docs, islp | PASS | PASS | PASS | PASS | 3 | 1 | VERIFIED
-foundations | fnd-02 | numpy-docs, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-foundations | fnd-03 | pandas-docs, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-foundations | fnd-04 | mml, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-foundations | fnd-05 | mml, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-foundations | fnd-06 | mml, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-foundations | fnd-07 | mml, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-foundations | fnd-08 | matplotlib-docs, islp | TODO | TODO | TODO | TODO | 0 | 0 | TODO
+foundations | fnd-02 | numpy-docs, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+foundations | fnd-03 | pandas-docs, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+foundations | fnd-04 | mml, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+foundations | fnd-05 | mml, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+foundations | fnd-06 | mml, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+foundations | fnd-07 | mml, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+foundations | fnd-08 | matplotlib-docs, islp | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 machine-learning | ml-01 | islp, mlcb | TODO | TODO | TODO | TODO | 0 | 0 | TODO
 machine-learning | ml-02 | sklearn, islp | TODO | TODO | TODO | TODO | 0 | 0 | TODO
 machine-learning | ml-03 | islp, mml, sklearn, mlcb | TODO | TODO | TODO | TODO | 0 | 0 | TODO

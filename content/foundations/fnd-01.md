@@ -74,8 +74,8 @@ Cho danh sách số giờ học trong tuần của $n = 4$ sinh viên: $x = [4, 
 
 Trong file ví dụ `fnd-01.py` bên dưới, chương trình được chia thành hai khối chính:
 
-- **Khối 1 (`preprocess_records`)**: Nhận danh sách dictionary thô gồm tên sinh viên và số giờ học. Dùng `list comprehension` kết hợp điều kiện `if r["hours"] is not None` để lọc bỏ mẫu thiếu dữ liệu, đồng thời chuẩn hóa tên về chữ thường bằng `.strip().lower()`.
-- **Khối 2 (`MeanRegressor`)**: Minh họa một lớp mô hình tối giản theo giao diện `fit` và `predict`. Khi gọi `fit(values)`, thuộc tính `self.mean_` lưu lại trung bình mẫu; khi gọi `predict(n_samples)`, mô hình trả về danh sách dự đoán có độ dài đúng bằng `n_samples`. Quy ước thêm dấu gạch dưới cuối tên biến (`mean_`) là chuẩn của `scikit-learn` để phân biệt tham số học được từ dữ liệu với siêu tham số truyền vào lúc khởi tạo.
+- **Khối 1 (`preprocess_records`)**: Nhận danh sách dictionary thô gồm tên sinh viên và số giờ học. Dùng `list comprehension` kết hợp điều kiện `if item.get("hours") is not None` để lọc bỏ mẫu thiếu dữ liệu an toàn (tránh cả trường hợp thiếu khóa `"hours"`), đồng thời chuẩn hóa tên về chữ thường bằng `.strip().lower()`.
+- **Khối 2 (`MeanRegressor`)**: Minh họa một lớp mô hình tối giản theo giao diện `fit` và `predict`. Khi gọi `fit(targets)`, thuộc tính `self.mean_` lưu lại trung bình mẫu; khi gọi `predict(n_samples)`, mô hình trả về danh sách dự đoán có độ dài đúng bằng `n_samples`. Vì đây là mô hình cơ sở tối giản chỉ dự đoán theo trung bình của biến mục tiêu nên `fit` nhận `targets` thay vì cặp `(X, y)` như các mô hình học có giám sát đầy đủ. Quy ước thêm dấu gạch dưới cuối tên biến (`mean_`) là chuẩn của `scikit-learn` để phân biệt tham số học được từ dữ liệu với siêu tham số truyền vào lúc khởi tạo.
 
 Nếu bạn bỏ kiểm tra `if not values: raise ValueError(...)`, hàm sẽ gặp lỗi `ZeroDivisionError` khi nhận danh sách rỗng.
 

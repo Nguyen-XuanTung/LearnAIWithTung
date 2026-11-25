@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+SEED = 42
+
 
 # === SNIPPET: preprocess | Tiền xử lý bằng comprehension ===
 def preprocess_records(raw_records: list[dict[str, object]]) -> list[dict[str, object]]:
@@ -34,6 +36,8 @@ class MeanRegressor:
     def predict(self, n_samples: int) -> list[float]:
         if self.mean_ is None:
             raise RuntimeError("Cần gọi fit() trước khi gọi predict().")
+        if n_samples < 0:
+            raise ValueError("Số lượng mẫu dự đoán n_samples không được âm.")
         return [self.mean_ for _ in range(n_samples)]
 
 

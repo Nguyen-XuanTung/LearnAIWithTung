@@ -68,6 +68,20 @@ export async function loadAssessments(): Promise<Partial<Record<CourseId, Course
   return mod.default;
 }
 
+export interface IslpSupplementaryData {
+  title: string;
+  source: string;
+  description: string;
+  topics: { id: string; title: string; summary: string }[];
+}
+
+export async function loadIslpSupplementary(): Promise<IslpSupplementaryData | null> {
+  const loader = topLevelGenerated['../generated/islp-supplementary.json'];
+  if (!loader) return null;
+  const mod = (await loader()) as { default: IslpSupplementaryData };
+  return mod.default;
+}
+
 export function assetPath(relativePath: string): string {
   const base = import.meta.env.BASE_URL || '/';
   const cleanRel = relativePath.replace(/^\/+/, '');

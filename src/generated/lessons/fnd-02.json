@@ -1,0 +1,165 @@
+{
+  "id": "fnd-02",
+  "slug": "numpy-fundamentals",
+  "course": "foundations",
+  "order": 2,
+  "title": "NumPy và tính toán vector hóa",
+  "englishTitle": "NumPy",
+  "difficulty": "beginner",
+  "estimatedMinutes": 25,
+  "prerequisites": [
+    "fnd-01"
+  ],
+  "tags": [
+    "numpy",
+    "ndarray",
+    "broadcasting"
+  ],
+  "sources": [
+    "numpy-docs",
+    "d2l"
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "markdown": "## Mục tiêu bài học\n\nSau bài học này, bạn sẽ nắm vững nền tảng tính toán mảng đa chiều bằng NumPy để chuẩn bị dữ liệu và cài đặt phép toán ma trận cho các mô hình học máy:\n\n1. Hiểu cấu trúc mảng `ndarray` và các thuộc tính cốt lõi như `shape`, `ndim`, `dtype` và `size`.\n2. Thay thế vòng lặp Python chậm chạp bằng phép toán vector hóa và tổng hợp theo trục `axis=0`, `axis=1`.\n3. Nắm chắc quy tắc Broadcasting để tính toán giữa các mảng khác kích thước mà không cần nhân bản dữ liệu trong bộ nhớ.\n4. Phân biệt phép nhân ma trận `@` với phép nhân từng phần tử `*`, đồng thời tránh lỗi sửa nhầm dữ liệu gốc giữa `view` và `copy`.\n\n## Kiến thức cần biết\n\nBài học này tiếp nối trực tiếp từ bài `fnd-01` (Python dành cho Machine Learning). Bạn cần biết cách sử dụng `list`, `tuple`, hàm `def` và nắm khái niệm trung bình mẫu. Khi thấy ký hiệu kích thước `(5, 2)`, bạn có thể hiểu ngay đó là một bảng dữ liệu gồm 5 hàng và 2 cột.\n\n## Bài toán cần giải quyết\n\nTrong học máy, một bảng dữ liệu thực tế thường có hàng chục nghìn mẫu và hàng trăm cột đặc trưng, chẳng hạn như số giờ học, điểm bài tập hay chỉ số giao dịch. Nếu lưu bảng đó bằng `list` lồng nhau trong Python thuần và viết vòng lặp `for` lồng nhau để chuẩn hóa từng cột hoặc nhân trọng số, chương trình sẽ vừa dài vừa chạy rất chậm. Hơn nữa, các cột đặc trưng thường có thang đo lệch nhau rất nhiều, ví dụ giờ học nằm quanh `5` còn thu nhập lên tới hàng chục triệu, khiến thuật toán tối ưu hội tụ kém nếu không được chuẩn hóa về cùng thang đo.\n\n## Ý tưởng cốt lõi\n\nSức mạnh của NumPy nằm ở cấu trúc `ndarray`, viết tắt của N-dimensional array. Khác với `list` của Python vốn là danh sách các con trỏ trỏ tới từng đối tượng có kiểu dữ liệu động nằm rải rác trong bộ nhớ, một `ndarray` lưu trữ toàn bộ phần tử cùng một kiểu dữ liệu cố định (`dtype`, chẳng hạn `float64` hoặc `int64`) trên một vùng nhớ liên tiếp. Nhờ thiết kế này, các phép toán trên toàn bộ mảng được thực thi trực tiếp bằng mã C biên dịch sẵn và tập lệnh song song của CPU, gọi là tính toán vector hóa (Vectorization).\n\nBên cạnh vector hóa, cơ chế **Broadcasting** cho phép NumPy tự động mở rộng kích thước ảo của mảng nhỏ hơn cho khớp với mảng lớn hơn trong các phép toán từng phần tử. Ví dụ, khi trừ một ma trận kích thước `(5, 2)` cho vector trung bình kích thước `(2,)`, NumPy không tạo ra 5 bản sao của vector trung bình trong RAM mà lặp chỉ số đọc một cách thông minh trong vòng lặp tầng C.\n\n## Công thức toán học\n\nTrong tiền xử lý dữ liệu học máy, chuẩn hóa Z-score đưa mỗi đặc trưng về trung bình bằng `0` và độ lệch chuẩn bằng `1`. Cho ma trận dữ liệu $X \\in \\mathbb{R}^{n \\times d}$ gồm $n$ mẫu và $d$ đặc trưng, giá trị trung bình và độ lệch chuẩn theo từng cột đặc trưng $j \\in \\{1, 2, \\dots, d\\}$ là:\n\n$$\n\\mu_j = \\frac{1}{n} \\sum_{i=1}^{n} X_{i,j}, \\qquad \\sigma_j = \\sqrt{\\frac{1}{n} \\sum_{i=1}^{n} (X_{i,j} - \\mu_j)^2}\n$$\n\nKhi ghép tất cả $d$ cột thành hai vector $\\mu \\in \\mathbb{R}^d$ và $\\sigma \\in \\mathbb{R}^d$ (tương ứng hai mảng 1 chiều shape `(d,)` trong NumPy), phép chuẩn hóa toàn bộ ma trận bằng Broadcasting và bước suy luận tuyến tính theo batch được viết gọn thành:\n\n$$\nX_{\\text{norm}} = \\frac{X - \\mu}{\\sigma}, \\qquad \\hat{y} = X_{\\text{norm}} w + b\n$$\n\nTrong đó:\n- $X \\in \\mathbb{R}^{n \\times d}$ là ma trận đầu vào, mỗi hàng $i$ ứng với một mẫu dữ liệu và mỗi cột $j$ ứng với một đặc trưng.\n- $\\mu \\in \\mathbb{R}^d$ và $\\sigma \\in \\mathbb{R}^d$ là vector trung bình và độ lệch chuẩn theo từng cột, tương ứng với `axis=0` trong NumPy (`ddof=0`).\n- Phép trừ $X - \\mu$ và phép chia theo từng phần tử thực hiện Broadcasting giữa ma trận `(n, d)` và vector `(d,)` (tức mở rộng theo từng hàng thành $\\mathbf{1}_n \\mu^\\top$ và $\\mathbf{1}_n \\sigma^\\top$).\n- $w \\in \\mathbb{R}^d$ là vector trọng số (vector cột) và $b \\in \\mathbb{R}$ là hệ số chặn vô hướng, được cộng vào mọi phần tử của $X_{\\text{norm}} w$ qua Broadcasting (tức $+ b\\mathbf{1}_n$).\n- $\\hat{y} \\in \\mathbb{R}^n$ là vector giá trị dự đoán cho cả $n$ mẫu cùng lúc.\n\nGiả định quan trọng khi áp dụng công thức là $n \\ge 1$ và các cột đặc trưng có phương sai khác `0` ($\\sigma_j > 0$). Nếu một cột chứa toàn giá trị giống hệt nhau thì $\\sigma_j = 0$, ta cần thay mẫu số ở cột đó bằng `1.0` trước khi chia để tránh kết quả `NaN`.\n\n## Ví dụ tính bằng tay\n\nXét dữ liệu của $n = 5$ sinh viên với $d = 2$ đặc trưng: cột 0 là số giờ tự học trong tuần và cột 1 là điểm thực hành trên thang 20. Ma trận đầu vào $X \\in \\mathbb{R}^{5 \\times 2}$ là:\n\n$$\nX = \\begin{bmatrix}\n2 & 5 \\\\\n4 & 7 \\\\\n5 & 9 \\\\\n6 & 13 \\\\\n8 & 16\n\\end{bmatrix}\n$$\n\n1. Tính trung bình theo cột (`axis=0`):\n   Cột 0 có $\\mu_0 = \\frac{2 + 4 + 5 + 6 + 8}{5} = \\frac{25}{5} = 5.0$.\n   Cột 1 có $\\mu_1 = \\frac{5 + 7 + 9 + 13 + 16}{5} = \\frac{50}{5} = 10.0$.\n   Suy ra vector $\\mu = [5.0, 10.0]$ có shape `(2,)`.\n\n2. Tính độ lệch chuẩn theo cột (`axis=0`, `ddof=0`):\n   Độ lệch của cột 0 so với $\\mu_0 = 5.0$ là $[-3, -1, 0, 1, 3]$. Bình phương tổng là $9 + 1 + 0 + 1 + 9 = 20$, suy ra $\\sigma_0 = \\sqrt{20 / 5} = 2.0$.\n   Độ lệch của cột 1 so với $\\mu_1 = 10.0$ là $[-5, -3, -1, 3, 6]$. Bình phương tổng là $25 + 9 + 1 + 9 + 36 = 80$, suy ra $\\sigma_1 = \\sqrt{80 / 5} = 4.0$.\n   Suy ra vector $\\sigma = [2.0, 4.0]$ có shape `(2,)`.\n\n3. Chuẩn hóa bằng Broadcasting $(X - \\mu) / \\sigma$:\n   Hàng đầu tiên $[2, 5]$ trở thành $[(2 - 5)/2, (5 - 10)/4] = [-1.5, -1.25]$. Làm tương tự cho 4 hàng còn lại, ta thu được:\n\n$$\nX_{\\text{norm}} = \\begin{bmatrix}\n-1.5 & -1.25 \\\\\n-0.5 & -0.75 \\\\\n0.0 & -0.25 \\\\\n0.5 & 0.75 \\\\\n1.5 & 1.5\n\\end{bmatrix}\n$$\n\n4. Dự đoán với trọng số $w = [1.2, 0.8]^\\top$ và $b = 6.5$:\n   Hàng 0: $(-1.5)(1.2) + (-1.25)(0.8) + 6.5 = -1.8 - 1.0 + 6.5 = 3.7$.\n   Hàng 1: $(-0.5)(1.2) + (-0.75)(0.8) + 6.5 = -0.6 - 0.6 + 6.5 = 5.3$.\n   Hàng 2: $(0.0)(1.2) + (-0.25)(0.8) + 6.5 = 0.0 - 0.2 + 6.5 = 6.3$.\n   Hàng 3: $(0.5)(1.2) + (0.75)(0.8) + 6.5 = 0.6 + 0.6 + 6.5 = 7.7$.\n   Hàng 4: $(1.5)(1.2) + (1.5)(0.8) + 6.5 = 1.8 + 1.2 + 6.5 = 9.5$.\n   Vector dự đoán thu được là $\\hat{y} = [3.7, 5.3, 6.3, 7.7, 9.5]$ với shape `(5,)`.\n\n## Các bước hoạt động\n\nQuy trình xử lý dữ liệu chuẩn bằng NumPy thường đi qua bốn bước nhất quán:\n\n1. **Chuyển dữ liệu sang `ndarray`**: Đảm bảo kiểu dữ liệu số đồng nhất như `np.float64` hoặc `np.float32` và kiểm tra số chiều bằng `.ndim`, `.shape`.\n2. **Tổng hợp thống kê theo trục**: Dùng `axis=0` khi muốn gom theo các hàng để lấy thống kê của từng cột đặc trưng, hoặc `axis=1` khi muốn gom theo các cột cho từng mẫu.\n3. **Biến đổi bằng Broadcasting**: Khi hai mảng được kết hợp trong phép cộng, trừ, nhân, chia từng phần tử, NumPy so khớp `shape` từ phải sang trái. Hai chiều tương thích nếu bằng nhau hoặc một trong hai bằng `1`; nếu thiếu chiều ở bên trái thì NumPy tự hiểu ngầm kích thước `1`.\n4. **Nhân ma trận và kiểm soát bộ nhớ**: Dùng toán tử `@` cho tích ma trận, dùng `.copy()` khi muốn tách vùng nhớ độc lập trước khi chỉnh sửa lát cắt của mảng.\n\n![Sơ đồ tính toán theo trục, Broadcasting và nhân ma trận trong NumPy](diagrams/fnd-02.svg)\n\n## Đọc hiểu code mẫu\n\nTrong file `examples/foundations/fnd-02.py`, mã nguồn được tổ chức thành ba khối chính khớp với phần tính bằng tay ở trên:\n\n- **Khối 1 (`standardize_features`)**: Tính `mean = X.mean(axis=0)` và `std = X.std(axis=0, ddof=0)` cho đầu vào shape `(5, 2)`, thu được hai vector shape `(2,)`. Hàm dùng `np.where(std == 0.0, 1.0, std)` để thay độ lệch chuẩn bằng `1.0` tại cột hằng số nhằm tránh chia cho `0`, sau đó thực hiện `(X - mean) / safe_std`. Kết quả chạy thực tế in ra `[[-1.5, -1.25], [-0.5, -0.75], [0.0, -0.25], [0.5, 0.75], [1.5, 1.5]]`, khớp hoàn toàn với phép tính tay.\n- **Khối 2 (`linear_predict`)**: Kiểm tra tính hợp lệ của số chiều trước khi tính `X @ weights + bias`. Kết quả dự đoán cho $X_{\\text{norm}}$ là `[3.7, 5.3, 6.3, 7.7, 9.5]`. Nếu đổi nhầm `@` thành `*` hoặc truyền `weights` sai số chiều, hàm sẽ chặn sớm bằng thông báo rõ ràng.\n- **Khối 3 (`demonstrate_view_vs_copy` và `benchmark_vectorization`)**: Minh họa việc sửa một lát cắt `view_slice = base[1:3]` làm thay đổi phần tử thứ hai của mảng `base` thành `99`, trong khi sửa `safe_copy` không ảnh hưởng tới `base`. Phần benchmark trên `100,000` phần tử ngẫu nhiên dùng `np.random.default_rng(42)` cho thấy tính tổng bình phương bằng NumPy nhanh hơn vòng lặp Python thuần khoảng một bậc độ lớn.\n\n## Khi nào nên sử dụng?\n\nBạn nên sử dụng NumPy `ndarray` cho mọi phép tính đại số tuyến tính, tiền xử lý ma trận đặc trưng, tính toán thống kê trên dữ liệu số có cấu trúc lưới đều nhau và các bài toán cài đặt thuật toán từ đầu.\n\nNgược lại, nếu dữ liệu có nhiều cột khác kiểu lẫn chuỗi văn bản, ngày tháng và giá trị thiếu phức tạp, thư viện `pandas` sẽ thuận tiện hơn cho bước khám phá bảng dữ liệu. Khi bài toán chuyển sang huấn luyện mạng nơ-ron sâu trên GPU và cần tính đạo hàm tự động, bạn sẽ chuyển sang `PyTorch` tensor vốn kế thừa gần như nguyên vẹn cú pháp shape, broadcasting và indexing của NumPy.\n\n## Lỗi thường gặp\n\n- **Nhầm lẫn chiều của `axis`**: Nhiều bạn mới tưởng `axis=0` là tính theo hàng ngang. Thực tế, `axis=0` nghĩa là thu gọn trục số 0 (trục hàng), nên kết quả cho ra giá trị của từng cột; ngược lại `axis=1` thu gọn trục cột để trả về giá trị cho từng hàng.\n- **Broadcasting sai do quên `keepdims=True` khi trừ theo hàng**: Giả sử bạn muốn trừ từng hàng của ma trận `(5, 2)` cho trung bình theo hàng `X.mean(axis=1)` vốn có shape `(5,)`. Phép trừ `X - X.mean(axis=1)` sẽ báo lỗi vì chiều cuối `2` và `5` không khớp. Giải pháp là viết `X.mean(axis=1, keepdims=True)` để giữ shape `(5, 1)`.\n- **Sửa nhầm dữ liệu gốc qua `view`**: Cắt lát `sub = X[:, :2]` không tạo bản sao mới. Nếu bạn chuẩn hóa trực tiếp trên `sub` bằng phép gán tại chỗ như `sub -= 1.0`, ma trận `X` ban đầu cũng bị thay đổi theo. Hãy dùng `.copy()` bất cứ khi nào cần tách dữ liệu.\n- **Nhầm `*` với `@`**: Trong NumPy, `A * B` luôn là nhân từng phần tử theo broadcasting, chỉ dùng `@` hoặc `np.matmul(A, B)` cho phép nhân ma trận chuẩn đại số tuyến tính.\n\n## Bài tập\n\nHoàn thành bốn câu hỏi trắc nghiệm và bài tập viết hàm `min_max_scale_columns(X)` bằng kỹ thuật broadcasting bên dưới. Lưu ý không dùng vòng lặp `for` của Python và xử lý an toàn trường hợp cột có mọi phần tử bằng nhau.\n\n## Tóm tắt\n\n- `ndarray` lưu trữ dữ liệu đồng nhất kiểu `dtype` trên vùng nhớ liên tiếp, giúp phép toán vector hóa chạy ở tầng C nhanh hơn nhiều so với vòng lặp Python.\n- `axis=0` tổng hợp qua các hàng (ra thống kê từng cột), còn `axis=1` tổng hợp qua các cột (ra thống kê từng hàng).\n- Broadcasting so khớp kích thước từ chiều cuối về đầu; hai chiều tương thích khi bằng nhau hoặc một trong hai bằng `1`.\n- Dùng `@` cho nhân ma trận, `*` cho nhân từng phần tử, và gọi `.copy()` khi cần sửa lát cắt mảng mà không làm biến dạng dữ liệu gốc.\n\n## Tài liệu tham khảo\n\n- Tài liệu chính thức NumPy (nguồn `numpy-docs`): *NumPy fundamentals*, *Broadcasting* và *Copies and views* tại https://numpy.org/doc/stable/.\n- Giáo trình *Dive into Deep Learning* (nguồn `d2l`), Chương 2, Mục 2.1 và 2.3: *Data Manipulation* và *Linear Algebra* tại https://d2l.ai/.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Mục tiêu bài học",
+      "id": "muc-tieu-bai-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Kiến thức cần biết",
+      "id": "kien-thuc-can-biet"
+    },
+    {
+      "level": 2,
+      "text": "Bài toán cần giải quyết",
+      "id": "bai-toan-can-giai-quyet"
+    },
+    {
+      "level": 2,
+      "text": "Ý tưởng cốt lõi",
+      "id": "y-tuong-cot-loi"
+    },
+    {
+      "level": 2,
+      "text": "Công thức toán học",
+      "id": "cong-thuc-toan-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Ví dụ tính bằng tay",
+      "id": "vi-du-tinh-bang-tay"
+    },
+    {
+      "level": 2,
+      "text": "Các bước hoạt động",
+      "id": "cac-buoc-hoat-dong"
+    },
+    {
+      "level": 2,
+      "text": "Đọc hiểu code mẫu",
+      "id": "doc-hieu-code-mau"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào nên sử dụng?",
+      "id": "khi-nao-nen-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lỗi thường gặp",
+      "id": "loi-thuong-gap"
+    },
+    {
+      "level": 2,
+      "text": "Bài tập",
+      "id": "bai-tap"
+    },
+    {
+      "level": 2,
+      "text": "Tóm tắt",
+      "id": "tom-tat"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu tham khảo",
+      "id": "tai-lieu-tham-khao"
+    }
+  ],
+  "diagramUrl": "diagrams/fnd-02.svg",
+  "quizzes": [
+    {
+      "id": "fnd-02-q1",
+      "type": "single_choice",
+      "question": "Mảng `A` có kích thước `(4, 3)`. Theo quy tắc Broadcasting của NumPy, phép cộng `A + B` sẽ báo lỗi `ValueError` khi `B` có kích thước nào sau đây?",
+      "options": [
+        "`(3,)`",
+        "`(4, 1)`",
+        "`(4,)`",
+        "`(1, 3)`"
+      ],
+      "correctAnswer": 2,
+      "explanation": "NumPy so khớp kích thước từ chiều cuối cùng về đầu. Với `A` có shape `(4, 3)` và `B` có shape `(4,)`, chiều cuối là `3` và `4` khác nhau và không chiều nào bằng `1`, nên không thể broadcast. Ngược lại, `(3,)`, `(4, 1)` và `(1, 3)` đều tương thích."
+    },
+    {
+      "id": "fnd-02-q2",
+      "type": "code_output",
+      "question": "Đoạn code NumPy sau in ra kết quả nào?\n```python\nimport numpy as np\na = np.array([10, 20, 30, 40])\ns = a[1:3]\ns[0] = 99\nprint(a[1])\n```",
+      "options": [
+        "20",
+        "99",
+        "30",
+        "Báo lỗi ValueError"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Phép cắt lát cơ bản `a[1:3]` trả về một `view` dùng chung vùng nhớ với mảng `a` gốc. Khi gán `s[0] = 99`, giá trị tại vị trí `a[1]` cũng đổi thành `99`. Nếu muốn tách rời vùng nhớ, cần gọi `a[1:3].copy()`."
+    },
+    {
+      "id": "fnd-02-q3",
+      "type": "true_false",
+      "question": "Cho ma trận `X` có kích thước `(5, 2)` gồm 5 mẫu dữ liệu và 2 đặc trưng. Lời gọi `X.mean(axis=0)` trả về mảng kích thước `(2,)` chứa trung bình của từng cột đặc trưng.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Tham số `axis=0` gộp theo chiều dọc qua 5 hàng, giữ lại 2 cột nên kết quả có shape `(2,)`."
+    },
+    {
+      "id": "fnd-02-q4",
+      "type": "single_choice",
+      "question": "Cho `A` có shape `(3, 4)` và `B` có shape `(4, 2)`. Kết quả của `A @ B` và `A * B` lần lượt là gì?",
+      "options": [
+        "`A @ B` có shape `(3, 2)`, còn `A * B` báo lỗi do không khớp shape",
+        "`A @ B` báo lỗi, còn `A * B` có shape `(3, 2)`",
+        "Cả hai phép tính đều cho mảng có shape `(3, 2)`",
+        "Cả hai phép tính đều cho mảng có shape `(4, 4)`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Toán tử `@` thực hiện nhân ma trận nên `(3, 4) @ (4, 2)` hợp lệ và cho ra `(3, 2)`. Toán tử `*` thực hiện nhân từng phần tử theo quy tắc broadcasting; cặp shape `(3, 4)` và `(4, 2)` không tương thích ở hai chiều nên NumPy báo lỗi."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "fnd-02-ex1",
+      "title": "Chuẩn hóa Min-Max theo từng cột bằng Broadcasting",
+      "prompt": "Viết hàm `min_max_scale_columns(X)` nhận một mảng NumPy 2D kích thước `(n, d)` và chuẩn hóa từng cột đặc trưng về đoạn `[0, 1]` bằng phép toán vector hóa (không dùng vòng lặp `for` của Python). Nếu `X` không phải mảng 2D hoặc bị rỗng thì ném `ValueError`. Nếu một cột có `max == min` thì toàn bộ cột đó nhận giá trị `0.0`.",
+      "starterCode": "import numpy as np\n\ndef min_max_scale_columns(X: np.ndarray) -> np.ndarray:\n    # Viết code vector hóa của bạn tại đây\n    pass\n\nsample = np.array([[2.0, 10.0, 5.0], [4.0, 20.0, 5.0], [6.0, 50.0, 5.0]])\nprint(min_max_scale_columns(sample).tolist())",
+      "sampleInput": "np.array([[2.0, 10.0, 5.0], [4.0, 20.0, 5.0], [6.0, 50.0, 5.0]])",
+      "sampleOutput": "[[0.0, 0.0, 0.0], [0.5, 0.25, 0.0], [1.0, 1.0, 0.0]]",
+      "hints": [
+        "Kiểm tra `X.ndim != 2 or X.shape[0] == 0 or X.shape[1] == 0` để ném `ValueError`.",
+        "Tính `col_min = X.min(axis=0)` và `col_max = X.max(axis=0)` để thu được hai vector shape `(d,)`.",
+        "Tính `span = col_max - col_min`, dùng `np.where(span == 0.0, 1.0, span)` làm mẫu số an toàn rồi trả về `(X - col_min) / safe_span`."
+      ],
+      "solution": "import numpy as np\n\ndef min_max_scale_columns(X: np.ndarray) -> np.ndarray:\n    if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] == 0:\n        raise ValueError(\"Đầu vào X phải là mảng 2D không rỗng.\")\n    X_float = X.astype(np.float64, copy=False)\n    col_min = X_float.min(axis=0)\n    col_max = X_float.max(axis=0)\n    span = col_max - col_min\n    safe_span = np.where(span == 0.0, 1.0, span)\n    return (X_float - col_min) / safe_span",
+      "rubric": [
+        "Kiểm tra đúng điều kiện mảng 2D không rỗng và ném ValueError khi vi phạm.",
+        "Sử dụng axis=0 và broadcasting thay vì vòng lặp Python theo từng cột.",
+        "Xử lý an toàn cột hằng số (span == 0) để kết quả là 0.0 thay vì NaN."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}
