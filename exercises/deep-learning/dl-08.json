@@ -1,0 +1,72 @@
+{
+  "lessonId": "dl-08",
+  "quizzes": [
+    {
+      "id": "dl-08-q1",
+      "type": "single_choice",
+      "question": "Giả sử `arr = np.array([1.0, 2.0, 3.0])` được tạo bằng NumPy và bạn gọi `t = torch.from_numpy(arr)`. Phát biểu nào sau đây đúng về `t`?",
+      "options": [
+        "`t` có kiểu `torch.float64` và chia sẻ cùng vùng nhớ CPU với `arr`, nên sửa `arr[0]` sẽ làm `t[0]` đổi theo",
+        "`t` tự động được ép sang `torch.float32` và sao chép sang một vùng nhớ độc lập",
+        "`t` tự động được chuyển lên GPU nếu máy có CUDA",
+        "`t` mặc định có `requires_grad=True` để sẵn sàng cho lan truyền ngược"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Hàm `torch.from_numpy(arr)` thực hiện liên kết không sao chép (zero-copy) trên CPU, giữ nguyên kiểu `float64` của NumPy và chia sẻ cùng vùng đệm bộ nhớ với `arr`. Muốn tách biệt hoàn toàn và đổi kiểu cho mạng nơ-ron, ta cần gọi `.clone().float()`."
+    },
+    {
+      "id": "dl-08-q2",
+      "type": "code_output",
+      "question": "Đoạn code PyTorch sau in ra giá trị nào?\n```python\nimport torch\nw = torch.tensor(2.0, requires_grad=True)\nfor _ in range(3):\n    y = w ** 2\n    y.backward()\nprint(round(w.grad.item(), 1))\n```",
+      "options": [
+        "4.0",
+        "8.0",
+        "12.0",
+        "6.0"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Tại $w = 2.0$, đạo hàm của $y = w^2$ là $2w = 4.0$. Vì vòng lặp chạy 3 lần nhưng không gọi `w.grad.zero_()`, PyTorch cộng dồn gradient vào `w.grad`, cho kết quả $4.0 + 4.0 + 4.0 = 12.0$."
+    },
+    {
+      "id": "dl-08-q3",
+      "type": "true_false",
+      "question": "Khi tạo một lớp `nn.Linear(in_features=4, out_features=16)` trong PyTorch, ma trận trọng số `weight` bên trong có kích thước `(16, 4)` và phép tính lượt xuôi trên batch $X \\in \\mathbb{R}^{N \\times 4}$ là $X W^\\top + b$.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Trong PyTorch, `nn.Linear(in_features, out_features)` lưu `weight` có shape `(out_features, in_features)` và `bias` có shape `(out_features,)`, rồi thực thi $X W^\\top + b$ để trả về đầu ra kích thước `(N, out_features)`."
+    },
+    {
+      "id": "dl-08-q4",
+      "type": "single_choice",
+      "question": "Khi đánh giá mô hình trên tập kiểm tra hoặc thực hiện suy luận trong PyTorch, vì sao nên bọc đoạn chạy `model(X)` trong khối `with torch.no_grad():`?",
+      "options": [
+        "Để tắt cơ chế xây dựng đồ thị tính toán Autograd, giảm tiêu thụ RAM/VRAM và tăng tốc suy luận",
+        "Để tự động đặt `requires_grad=False` vĩnh viễn cho mọi trọng số của mô hình",
+        "Để chuyển tự động tensor từ CPU sang GPU",
+        "Để chuẩn hóa lại các vector logits thành phân phối xác suất Softmax"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Khối `with torch.no_grad():` báo cho PyTorch không lưu các tensor trung gian và không gắn `grad_fn` cho đầu ra, nhờ đó tiết kiệm bộ nhớ và tăng tốc mà không làm thay đổi trạng thái `requires_grad` của các tham số mô hình."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-08-ex1",
+      "title": "Cài đặt nn.Module và một bước cập nhật Autograd trong PyTorch",
+      "prompt": "Hãy hoàn thiện lớp `MiniMLP(nn.Module)` (kiến trúc `Linear(in_dim, hidden_dim) -> ReLU -> Linear(hidden_dim, out_dim)`, trả về raw logits) và hàm `run_single_sgd_step(model, X, y, lr=0.1)`. Hàm `run_single_sgd_step` phải kiểm tra `X` có dạng 2D `(N, in_dim)` với `N >= 1`, `y` là tensor 1D kiểu `torch.long` độ dài `N`, và `lr > 0` (ném `ValueError` nếu sai), sau đó gọi `model.zero_grad()`, tính `nn.CrossEntropyLoss()(logits, y)`, gọi `loss.backward()`, cập nhật tham số bằng `with torch.no_grad(): param -= lr * param.grad`, và trả về `(round(float(loss.item()), 6), tuple(logits.shape))`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\nclass MiniMLP(nn.Module):\n    def __init__(self, in_dim: int, hidden_dim: int, out_dim: int) -> None:\n        super().__init__()\n        # Viết code khởi tạo fc1, act, fc2 tại đây\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        # Viết code lượt xuôi tại đây\n        pass\n\ndef run_single_sgd_step(model: MiniMLP, X: torch.Tensor, y: torch.Tensor, lr: float = 0.1):\n    # Viết code thực hiện 1 bước huấn luyện tại đây\n    pass\n\ntorch.manual_seed(42)\nnet = MiniMLP(in_dim=3, hidden_dim=4, out_dim=2)\nX_sample = torch.tensor([[1.0, -0.5, 0.2], [0.0, 1.5, -1.0]], dtype=torch.float32)\ny_sample = torch.tensor([0, 1], dtype=torch.long)\nloss_val, logits_shape = run_single_sgd_step(net, X_sample, y_sample, lr=0.1)\nprint(f'Loss = {loss_val} | logits_shape = {logits_shape}')",
+      "sampleInput": "in_dim=3, hidden_dim=4, out_dim=2, X=[[1.0, -0.5, 0.2], [0.0, 1.5, -1.0]], y=[0, 1], lr=0.1, seed=42",
+      "sampleOutput": "Loss = 0.764897 | logits_shape = (2, 2)",
+      "hints": [
+        "Trong `MiniMLP.__init__`, gọi `super().__init__()` trước rồi khai báo `self.fc1 = nn.Linear(in_dim, hidden_dim)`, `self.act = nn.ReLU()`, `self.fc2 = nn.Linear(hidden_dim, out_dim)`. Nhớ không đặt `nn.Softmax` ở cuối `forward`.",
+        "Trong `run_single_sgd_step`, kiểm tra `X.ndim == 2`, `X.shape[0] >= 1`, `X.shape[1] == model.fc1.in_features`, `y.ndim == 1`, `y.shape[0] == X.shape[0]`, `y.dtype == torch.long`, và `lr > 0`; nếu sai hãy `raise ValueError(...)`.",
+        "Gọi `model.zero_grad()`, tính `logits = model(X)`, `loss = nn.CrossEntropyLoss()(logits, y)`, chạy `loss.backward()`, rồi dùng `with torch.no_grad():` lặp qua `model.parameters()` để trừ `lr * param.grad`."
+      ],
+      "solution": "import torch\nimport torch.nn as nn\n\nclass MiniMLP(nn.Module):\n    def __init__(self, in_dim: int, hidden_dim: int, out_dim: int) -> None:\n        super().__init__()\n        if in_dim <= 0 or hidden_dim <= 0 or out_dim < 2:\n            raise ValueError(\"in_dim, hidden_dim phải > 0 và out_dim phải >= 2.\")\n        self.fc1 = nn.Linear(in_dim, hidden_dim)\n        self.act = nn.ReLU()\n        self.fc2 = nn.Linear(hidden_dim, out_dim)\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        if x.ndim != 2 or x.shape[0] == 0:\n            raise ValueError(\"Tensor đầu vào x phải có dạng 2D (N, in_dim) với N >= 1.\")\n        return self.fc2(self.act(self.fc1(x)))\n\ndef run_single_sgd_step(model: MiniMLP, X: torch.Tensor, y: torch.Tensor, lr: float = 0.1):\n    if not isinstance(X, torch.Tensor) or not isinstance(y, torch.Tensor):\n        raise ValueError(\"X và y phải là torch.Tensor.\")\n    if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] != model.fc1.in_features:\n        raise ValueError(\"Kích thước X không khớp (N, in_dim) với N >= 1.\")\n    if y.ndim != 1 or y.shape[0] != X.shape[0] or y.dtype != torch.long:\n        raise ValueError(\"Nhãn y phải là tensor 1D kiểu torch.long có độ dài N.\")\n    if lr <= 0.0:\n        raise ValueError(\"Tốc độ học lr phải lớn hơn 0.\")\n    model.zero_grad()\n    logits = model(X)\n    loss = nn.CrossEntropyLoss()(logits, y)\n    loss.backward()\n    with torch.no_grad():\n        for param in model.parameters():\n            if param.grad is not None:\n                param -= lr * param.grad\n    return round(float(loss.item()), 6), tuple(logits.shape)",
+      "rubric": [
+        "Định nghĩa đúng lớp `MiniMLP(nn.Module)` có `super().__init__()` và trả về raw logits kích thước `(N, out_dim)`.",
+        "Kiểm tra đầy đủ điều kiện kích thước, kiểu dữ liệu của `X`, `y` và giá trị dương của `lr` bằng `ValueError`.",
+        "Thực hiện đúng thứ tự `zero_grad()`, `forward`, `CrossEntropyLoss`, `backward()` và cập nhật tham số trong `torch.no_grad()`."
+      ]
+    }
+  ]
+}

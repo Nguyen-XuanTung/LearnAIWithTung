@@ -1,0 +1,176 @@
+{
+  "id": "dl-06",
+  "slug": "forward-propagation",
+  "course": "deep-learning",
+  "order": 6,
+  "title": "Lan truyền xuôi và tính tay theo ma trận",
+  "englishTitle": "Forward Propagation",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 30,
+  "prerequisites": [
+    "dl-03",
+    "dl-05"
+  ],
+  "tags": [
+    "forward-pass",
+    "numpy",
+    "shapes"
+  ],
+  "sources": [
+    "d2l",
+    "cs231n"
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "markdown": "## Mục tiêu bài học\n\nSau khi hoàn thành bài học này, bạn sẽ nắm vững cơ chế dữ liệu đi xuyên qua mạng nơ-ron từ đầu vào tới hàm mất mát và biết cách kiểm soát chính xác kích thước từng tensor trung gian:\n\n1. Hiểu rõ bản chất của lan truyền xuôi, tiếng Anh là Forward Propagation, như chuỗi biến đổi tuyến tính kết hợp hàm kích hoạt phi tuyến và cách lưu bộ đệm trung gian phục vụ bước tính đạo hàm.\n2. Phân biệt tường minh quy ước vector cột trên giấy với quy ước ma trận theo hàng `(N, d)` trong NumPy và `nn.Linear(in_features, out_features)` của PyTorch.\n3. Theo dõi được sự biến đổi kích thước tensor chuẩn cho dữ liệu bảng `(N, d)`, ảnh `(N, C, H, W)` và chuỗi `(N, T, d_model)` qua các tầng mạng phổ biến.\n4. Tự tay tính được toàn bộ quá trình lan truyền xuôi, hàm mất mát Cross-Entropy ổn định số và kiểm chứng bộ đệm bằng sai phân hữu hạn lẫn PyTorch `autograd`.\n\n## Kiến thức cần biết\n\nBài học giả định bạn đã nắm cấu trúc một mạng Multilayer Perceptron (`dl-03`), vai trò của các hàm kích hoạt như ReLU (`dl-04`) và cách tính hàm mất mát từ logits thô (`dl-05`). Bên cạnh đó, bạn cần quen thuộc với phép nhân ma trận `@` và cơ chế cộng lan truyền theo trục trong NumPy (`fnd-02`, `fnd-04`).\n\n## Bài toán cần giải quyết\n\nKhi xây dựng một mạng nơ-ron nhiều tầng trong thực tế, người học hiếm khi gặp lỗi do thiếu ý tưởng kiến trúc mà thường vướng lỗi lệch kích thước ma trận như `RuntimeError: mat1 and mat2 shapes cannot be multiplied`. Nguyên nhân phổ biến là viết công thức trên giấy cho một mẫu duy nhất dưới dạng vector cột $z = Wx + b$, nhưng khi lập trình lại nạp cả một mini-batch gồm $N$ mẫu xếp theo từng hàng của ma trận $X$.\n\nNếu không hiểu rõ cách chuyển từ phép tính trên một mẫu sang phép nhân ma trận cho cả batch, bạn sẽ rất dễ nhầm chiều chuyển vị của $W$, cộng nhầm trục bias hoặc dùng sai thứ tự các chiều của ảnh và chuỗi văn bản. Hơn nữa, trong quá trình huấn luyện, ta không chỉ cần đầu ra cuối cùng để đo sai số mà còn phải lưu giữ các tensor trung gian hợp lý để thuật toán tối ưu có thể tính gradient chính xác ở bước tiếp theo.\n\n## Ý tưởng cốt lõi\n\nLan truyền xuôi là quá trình đưa dữ liệu đầu vào đi tuần tự từ tầng thứ nhất qua từng tầng ẩn đến tầng đầu ra để tạo ra dự đoán, rồi kết hợp với nhãn thật để tính một giá trị mất mát vô hướng duy nhất. Về bản chất, toàn bộ mạng sâu là một hàm hợp lồng nhau: mỗi tầng nhận đầu vào từ tầng trước, thực hiện một phép biến đổi affine (nhân trọng số cộng bias) rồi đi qua một hàm kích hoạt phi tuyến nhằm phá vỡ tính tuyến tính thuần túy.\n\nTrong giai đoạn suy luận (inference), ta chỉ cần đầu ra ở tầng cuối cùng nên có thể giải phóng ngay các biến trung gian sau khi tính xong. Ngược lại, trong giai đoạn huấn luyện, quá trình lan truyền xuôi buộc phải giữ lại một **bộ đệm (cache)** chứa đầu vào $X$, các giá trị trước kích hoạt $Z^{[l]}$ và sau kích hoạt $A^{[l]}$. Lý do là ở bài học sau về lan truyền ngược (`dl-07`), đạo hàm của ReLU phụ thuộc vào dấu của $Z^{[l]}$, còn gradient theo ma trận trọng số $W^{[l]}$ lại tỷ lệ trực tiếp với đầu vào của tầng đó là $A^{[l-1]}$.\n\n### Quy ước kích thước tensor chuẩn trong Deep Learning\n\nĐể code luôn sạch và tránh lỗi ghép nối tầng, mọi mô hình cần tuân thủ ba khuôn mẫu kích thước tensor cốt lõi dưới đây, với giả định trục đầu tiên $N$ luôn là số lượng mẫu trong một batch (`batch_size`) và các mẫu trong batch độc lập với nhau khi tính qua từng tầng tuyến tính hoặc tích chập:\n\n- **Dữ liệu bảng và MLP dạng `(N, d)`**: Mỗi hàng biểu diễn một mẫu dữ liệu có $d$ đặc trưng thực. Một tầng tuyến tính ánh xạ từ $d_{\\text{in}}$ sang $d_{\\text{out}}$ giữ nguyên trục $N$ và biến `(N, d_in)` thành `(N, d_out)`.\n- **Batch ảnh trong PyTorch dạng `(N, C, H, W)`**: Gồm $N$ ảnh, $C$ kênh màu (như $C = 3$ cho ảnh RGB), chiều cao $H$ và chiều rộng $W$. Trước khi đưa vào tầng tuyến tính `nn.Linear`, ta cần dùng `Flatten(start_dim=1)` để giữ nguyên trục $N$ và duỗi ba trục còn lại thành `(N, C * H * W)`.\n- **Batch chuỗi văn bản dạng `(N, T, d_model)`**: Gồm $N$ câu, mỗi câu dài $T$ token, mỗi token là một vector biểu diễn có chiều $d_{\\text{model}}$. Khi truyền tensor 3 chiều này vào `nn.Linear(d_model, d_out)`, phép nhân ma trận chỉ tác động lên trục cuối cùng $d_{\\text{model}}$, trả về tensor `(N, T, d_out)` mà vẫn giữ nguyên cấu trúc độc lập giữa $N$ mẫu và $T$ vị trí thời gian.\n\n![Sơ đồ lan truyền xuôi qua mạng MLP 2 tầng và quy ước kích thước tensor](/diagrams/dl-06.svg)\n\n## Công thức toán học\n\nXét một mạng MLP gồm $L$ tầng biến đổi cho một mẫu đơn lẻ $x \\in \\mathbb{R}^d$ (theo quy ước vector cột trên sách giáo khoa). Đặt $a^{[0]} = x$, tại tầng $l \\in \\{1, \\dots, L\\}$, ta tính:\n\n$$\nz^{[l]} = W^{[l]} a^{[l-1]} + b^{[l]}, \\qquad a^{[l]} = \\phi^{[l]}(z^{[l]})\n$$\n\nTrong đó $W^{[l]} \\in \\mathbb{R}^{d_l \\times d_{l-1}}$ là ma trận trọng số, $b^{[l]} \\in \\mathbb{R}^{d_l}$ là vector hệ số chặn, $z^{[l]} \\in \\mathbb{R}^{d_l}$ là đầu ra trước kích hoạt (pre-activation) và $\\phi^{[l]}$ là hàm kích hoạt tác động theo từng phần tử.\n\nKhi gộp $N$ mẫu thành một mini-batch ma trận $A^{[0]} = X \\in \\mathbb{R}^{N \\times d_0}$ với mỗi hàng là chuyển vị của một mẫu $(x^{(i)})^\\top$, công thức lan truyền xuôi theo từng hàng để giữ nguyên kích thước ma trận trọng số $W^{[l]} \\in \\mathbb{R}^{d_l \\times d_{l-1}}$ giống hệt `nn.Linear(d_{l-1}, d_l)` của PyTorch được viết là:\n\n$$\nZ^{[l]} = A^{[l-1]} \\left(W^{[l]}\\right)^\\top + \\mathbf{1}_N \\left(b^{[l]}\\right)^\\top, \\qquad A^{[l]} = \\phi^{[l]}(Z^{[l]})\n$$\n\nTrong công thức này, $A^{[l-1]} \\in \\mathbb{R}^{N \\times d_{l-1}}$ được nhân với chuyển vị $\\left(W^{[l]}\\right)^\\top \\in \\mathbb{R}^{d_{l-1} \\times d_l}$ để tạo ma trận $Z^{[l]} \\in \\mathbb{R}^{N \\times d_l}$. Vector cột toàn số $1$ là $\\mathbf{1}_N \\in \\mathbb{R}^N$ sao chép vector hàng $\\left(b^{[l]}\\right)^\\top \\in \\mathbb{R}^{1 \\times d_l}$ xuống toàn bộ $N$ hàng, tương ứng chính xác với phép cộng lan truyền `+ b` trong NumPy khi `b` có shape `(d_l,)`.\n\n### Hàm mất mát Cross-Entropy từ logits thô ổn định số\n\nGiả sử tầng cuối cùng $L$ không áp dụng Softmax mà xuất trực tiếp ma trận logits thô $Z^{[L]} \\in \\mathbb{R}^{N \\times K}$ cho $N \\ge 1$ mẫu và $K \\ge 2$ lớp. Với nhãn thật $y \\in \\{0, 1, \\dots, K-1\\}^N$, để tránh tràn số mũ khi các giá trị logit lớn, ta trừ giá trị cực đại trên mỗi hàng $m^{(i)} = \\max_k Z_{i,k}^{[L]}$ trước khi tính LogSumExp:\n\n$$\n\\text{LSE}(Z_{i,:}^{[L]}) = m^{(i)} + \\ln \\left( \\sum_{k=0}^{K-1} \\exp\\left(Z_{i,k}^{[L]} - m^{(i)}\\right) \\right)\n$$\n\nKhi đó log-xác suất tại lớp đúng $y^{(i)}$ là $\\log \\hat{p}_{i, y^{(i)}} = Z_{i, y^{(i)}}^{[L]} - \\text{LSE}(Z_{i,:}^{[L]})$, và mất mát Cross-Entropy trung bình trên mini-batch bằng:\n\n$$\n\\mathcal{L} = -\\frac{1}{N} \\sum_{i=0}^{N-1} \\left( Z_{i, y^{(i)}}^{[L]} - \\text{LSE}(Z_{i,:}^{[L]}) \\right)\n$$\n\nCông thức trên giả định xác suất dự đoán thuộc phân phối phân loại trên $K$ lớp rời rạc loại trừ lẫn nhau và `y` chứa chỉ số lớp nguyên hợp lệ. Về chi phí tính toán, mỗi tầng tuyến tính $l$ tiêu tốn $d_l \\cdot d_{l-1} + d_l$ tham số và khoảng $N \\cdot d_{l-1} \\cdot d_l$ phép nhân cộng (MAC).\n\n## Ví dụ tính bằng tay\n\nHãy xét một mạng MLP 2 tầng nhỏ gọn gồm $N = 2$ mẫu, $d_0 = 2$ đặc trưng đầu vào, $d_1 = 2$ nơ-ron ẩn dùng hàm ReLU và $K = 2$ lớp đầu ra. Bộ dữ liệu và trọng số theo quy ước PyTorch được cho như sau:\n\n$$\nX = \\begin{bmatrix} 1.0 & 2.0 \\\\ 2.0 & -1.0 \\end{bmatrix}, \\qquad y = \\begin{bmatrix} 1 \\\\ 0 \\end{bmatrix}\n$$\n\n$$\nW^{[1]} = \\begin{bmatrix} 0.5 & -0.5 \\\\ 1.0 & 0.5 \\end{bmatrix}, \\quad b^{[1]} = \\begin{bmatrix} 0.0 \\\\ -0.5 \\end{bmatrix}, \\qquad W^{[2]} = \\begin{bmatrix} 1.0 & 0.5 \\\\ -0.5 & 1.0 \\end{bmatrix}, \\quad b^{[2]} = \\begin{bmatrix} 0.0 \\\\ 0.5 \\end{bmatrix}\n$$\n\n**Bước 1: Tính tầng tuyến tính thứ nhất $Z^{[1]} = X (W^{[1]})^\\top + \\mathbf{1}_2 (b^{[1]})^\\top$.** Chuyển vị trọng số cho $(W^{[1]})^\\top = \\begin{bmatrix} 0.5 & 1.0 \\\\ -0.5 & 0.5 \\end{bmatrix}$. Nhân từng hàng của $X$ với từng cột của $(W^{[1]})^\\top$ rồi cộng $b^{[1]}$:\n\n- Mẫu 0 ($[1.0, 2.0]$): $z_{0,0}^{[1]} = 1.0(0.5) + 2.0(-0.5) + 0.0 = -0.5$; $z_{0,1}^{[1]} = 1.0(1.0) + 2.0(0.5) - 0.5 = 1.5$.\n- Mẫu 1 ($[2.0, -1.0]$): $z_{1,0}^{[1]} = 2.0(0.5) + (-1.0)(-0.5) + 0.0 = 1.5$; $z_{1,1}^{[1]} = 2.0(1.0) + (-1.0)(0.5) - 0.5 = 1.0$.\n\nVậy $Z^{[1]} = \\begin{bmatrix} -0.5 & 1.5 \\\\ 1.5 & 1.0 \\end{bmatrix}$ với shape `(2, 2)`.\n\n**Bước 2: Áp dụng hàm kích hoạt ReLU.** Với $A^{[1]} = \\max(0, Z^{[1]})$, chỉ phần tử $-0.5$ ở hàng 0 cột 0 bị đưa về $0$:\n\n$$\nA^{[1]} = \\begin{bmatrix} 0.0 & 1.5 \\\\ 1.5 & 1.0 \\end{bmatrix}\n$$\n\n**Bước 3: Tính tầng đầu ra để thu logits thô $Z^{[2]} = A^{[1]} (W^{[2]})^\\top + \\mathbf{1}_2 (b^{[2]})^\\top$.** Ta có $(W^{[2]})^\\top = \\begin{bmatrix} 1.0 & -0.5 \\\\ 0.5 & 1.0 \\end{bmatrix}$:\n\n- Mẫu 0 ($[0.0, 1.5]$): $z_{0,0}^{[2]} = 0.0(1.0) + 1.5(0.5) + 0.0 = 0.75$; $z_{0,1}^{[2]} = 0.0(-0.5) + 1.5(1.0) + 0.5 = 2.0$.\n- Mẫu 1 ($[1.5, 1.0]$): $z_{1,0}^{[2]} = 1.5(1.0) + 1.0(0.5) + 0.0 = 2.0$; $z_{1,1}^{[2]} = 1.5(-0.5) + 1.0(1.0) + 0.5 = 0.75$.\n\nDo đó ma trận logits là $Z^{[2]} = \\begin{bmatrix} 0.75 & 2.0 \\\\ 2.0 & 0.75 \\end{bmatrix}$.\n\n**Bước 4: Tính xác suất và Cross-Entropy Loss bằng LogSumExp.** Cả hai hàng đều có cực đại $m = 2.0$. Khi trừ $m$, hai hàng đều thu được độ lệch $[ -1.25, 0.0 ]$ hoặc $[0.0, -1.25]$. Tổng hàm mũ dịch chuyển là $1 + e^{-1.25} \\approx 1 + 0.286505 = 1.286505$, nên:\n\n$$\n\\text{LSE} = 2.0 + \\ln(1.286505) \\approx 2.0 + 0.251929 = 2.251929\n$$\n\nSuy ra xác suất dự đoán cho mẫu 0 ($y^{(0)} = 1$) là $\\hat{p}_{0,1} = e^{2.0 - 2.251929} \\approx 0.7773$ và $\\hat{p}_{0,0} \\approx 0.2227$. Mẫu 1 ($y^{(1)} = 0$) đối xứng hoàn toàn với $\\hat{p}_{1,0} \\approx 0.7773$. Giá trị mất mát trên cả hai mẫu đều bằng $-(2.0 - 2.251929) = 0.251929$, nên mất mát trung bình $\\mathcal{L} \\approx 0.251929$.\n\n**Bước 5: Kết nối bộ đệm sang gradient và kiểm tra sai phân hữu hạn.** Từ các tensor đã lưu $(X, Z^{[1]}, A^{[1]}, Z^{[2]})$, ta tính được gradient tại tầng đầu ra là $\\frac{\\partial \\mathcal{L}}{\\partial Z^{[2]}} = \\frac{1}{2}(\\hat{P} - Y_{\\text{one-hot}}) \\approx \\begin{bmatrix} 0.11135 & -0.11135 \\\\ -0.11135 & 0.11135 \\end{bmatrix}$. Từ đó suy ra nhanh đạo hàm cho $b^{[2]}$ bằng tổng theo trục batch (cộng dọc các hàng theo `axis=0`) $\\frac{\\partial \\mathcal{L}}{\\partial b^{[2]}} = [0.0, 0.0]$ và $\\frac{\\partial \\mathcal{L}}{\\partial W^{[2]}} = (\\frac{\\partial \\mathcal{L}}{\\partial Z^{[2]}})^\\top A^{[1]}$. Nếu dịch chuyển nhẹ một trọng số bất kỳ một lượng $\\epsilon = 10^{-6}$ để tính $\\frac{\\mathcal{L}(\\theta + \\epsilon) - \\mathcal{L}(\\theta - \\epsilon)}{2\\epsilon}$, kết quả số học khớp với đạo hàm giải tích và PyTorch `autograd` ở mức sai số $10^{-10}$ đến $10^{-16}$.\n\n## Các bước hoạt động\n\nQuy trình cài đặt một lượt lan truyền xuôi an toàn trong thực hành gồm 5 bước rõ ràng:\n\n1. **Kiểm tra kích thước và kiểu dữ liệu đầu vào**: Xác nhận batch đầu vào khớp khuôn mẫu `(N, d)`, `(N, C, H, W)` hoặc `(N, T, d_model)` và kiểm tra chiều khớp giữa từng cặp tầng kề nhau.\n2. **Biến đổi tuyến tính theo quy ước hàng**: Thực hiện `Z = A_prev @ W.T + b` hoặc gọi `nn.Linear`, tận dụng khả năng tính song song trên toàn bộ $N$ mẫu thay vì dùng vòng lặp Python qua từng dòng.\n3. **Áp dụng hàm kích hoạt phi tuyến**: Truyền `Z` qua ReLU hoặc hàm kích hoạt phù hợp tại các tầng ẩn, nhưng giữ nguyên logits thô ở tầng cuối cùng.\n4. **Lưu bộ đệm trung gian khi huấn luyện**: Ghi lại `(X, Z1, A1, Z2)` vào `cache` nếu đang trong vòng lặp tối ưu, hoặc tắt lưu đồ thị tính toán bằng `torch.no_grad()` khi chỉ suy luận để tiết kiệm RAM.\n5. **Tính hàm mất mát ổn định số**: Dùng LogSumExp trực tiếp trên logits thô để tính Cross-Entropy, sau đó có thể kiểm tra chéo với sai phân hữu hạn trên tập dữ liệu nhỏ nếu tự cài đặt tầng mới.\n\n## Đọc hiểu code mẫu\n\nFile `examples/deep-learning/dl-06.py` minh họa đầy đủ cả việc cài đặt thủ công bằng NumPy lẫn đối chiếu với PyTorch:\n\n- **Tab `scratch` (NumPy từ đầu)**: Hàm `mlp_forward_scratch` kiểm tra chặt điều kiện chiều của `X`, `W1`, `b1`, `W2`, `b2` trước khi nhân `X @ W1.T + b1`. Việc giữ shape `(d_out, d_in)` cho ma trận trọng số giúp bộ tham số dùng chung trực tiếp với PyTorch mà không cần chuyển vị thủ công khi nạp trọng số. Hàm `log_softmax_stable` trừ `max_per_row` trước khi gọi `np.exp` để loại bỏ nguy cơ `inf` khi logit lớn. Tiếp theo, `mlp_backward_from_cache` tận dụng chính các tensor `X`, `Z1`, `A1`, `probs` đã lưu để tính gradient giải tích, rồi hàm `finite_difference_check` tính đạo hàm số theo từng phần tử với $\\epsilon = 10^{-6}$ trên kiểu `float64` để chứng minh công thức hoàn toàn chính xác (sai lệch tối đa quanh `1e-10`).\n- **Tab `pytorch` (PyTorch `autograd` và theo dõi shape)**: Hàm `verify_with_pytorch` nạp đúng ma trận trọng số và bias trên vào `nn.Linear(..., dtype=torch.float64)` và truyền thẳng logits vào `nn.CrossEntropyLoss()`. Kết quả cho thấy giá trị loss đạt `0.251929` ở cả NumPy lẫn PyTorch, sai khác logits bằng `0.000e+00`, còn sai khác gradient giữa công thức giải tích và `autograd` chỉ ở mức sai số dấu phẩy động `1e-16`. Hàm `trace_standard_tensor_shapes` minh họa thực tế ba biến đổi chuẩn: bảng `(4, 6) -> (4, 3)`, ảnh `(4, 3, 8, 8) -> Conv2d -> (4, 5, 8, 8) -> Flatten(1) -> (4, 320) -> (4, 10)` và chuỗi `(4, 12, 16) -> Linear(16, 32) -> (4, 12, 32)`. Lưu ý rằng `torch.manual_seed(SEED)` chỉ cố định bộ sinh số ngẫu nhiên trên CPU trong phiên chạy này, tính tất định tuyệt đối giữa các backend phần cứng hoặc GPU khác nhau không được PyTorch bảo đảm.\n\n## Khi nào nên sử dụng?\n\nViệc tự viết và tính tay lan truyền xuôi bằng NumPy rất hữu ích khi bạn học bản chất đại số tuyến tính đằng sau mạng nơ-ron, gỡ lỗi một kiến trúc mới bằng cách kiểm tra shape tại từng tầng, hoặc xây dựng một phép toán tùy chỉnh chưa có sẵn trong thư viện và cần đối chiếu bằng sai phân hữu hạn. Trong các dự án huấn luyện mô hình thực tế với hàng chục đến hàng trăm tầng trên tập dữ liệu lớn, bạn nên dùng `nn.Module` của PyTorch để tận dụng khả năng tự động quản lý bộ đệm, tính toán song song trên GPU và tích hợp sẵn các hàm mất mát tối ưu số học.\n\n## Lỗi thường gặp\n\n- **Nhầm chiều trọng số giữa công thức giấy và PyTorch**: Viết `X @ W` khi `W` đang có shape `(d_out, d_in)` gây lỗi nhân ma trận ngay lập tức, hoặc âm thầm chạy sai nếu `d_in == d_out` như trường hợp ma trận vuông `(2, 2)`. Hãy luôn kiểm tra bằng trường hợp `d_in != d_out` trong unit test.\n- **Gọi Softmax trước `nn.CrossEntropyLoss`**: Thêm `F.softmax(logits, dim=-1)` ở cuối `forward` khiến hàm mất mát chạy LogSoftmax lên xác suất đã chuẩn hóa, làm gradient yếu đi và sai lệch kết quả tối ưu.\n- **Duỗi nhầm trục batch khi chuyển từ ảnh sang tầng tuyến tính**: Dùng `x.view(-1)` thay vì `nn.Flatten(start_dim=1)` hoặc `x.flatten(1)` sẽ gộp cả batch size `N` vào chiều đặc trưng, phá vỡ cấu trúc độc lập giữa các mẫu.\n- **Quên tính ổn định số khi tự viết Softmax hoặc Cross-Entropy**: Gọi trực tiếp `np.exp(logits)` khi logit có giá trị lớn hơn `709` trên `float64` sẽ tạo ra `inf` và dẫn đến `nan` trong phép chia xác suất.\n\n## Bài tập\n\nHãy hoàn thành 4 câu hỏi trắc nghiệm và 1 bài tập lập trình cài đặt hàm `mlp_forward_with_cache` ngay bên dưới bài học để rèn luyện kỹ năng kiểm soát kích thước ma trận, tính Softmax ổn định số và lưu bộ đệm trung gian.\n\n## Tóm tắt\n\n- Lan truyền xuôi đưa mini-batch đầu vào qua tuần tự các tầng tuyến tính và hàm kích hoạt phi tuyến để tính logits dự đoán và giá trị mất mát vô hướng.\n- Theo quy ước hàng khớp với PyTorch `nn.Linear(d_in, d_out)`, ma trận trọng số có shape `(d_out, d_in)` và phép tính là `Z = A_prev @ W.T + b`.\n- Luôn kiểm soát chặt ba khuôn mẫu tensor chuẩn gồm `(N, d)`, `(N, C, H, W)` và `(N, T, d_model)` qua từng tầng biến đổi.\n- Trong quá trình huấn luyện, bộ đệm `(X, Z1, A1, ...)` lưu lại từ lan truyền xuôi là đầu vào bắt buộc cho bước tính gradient, và luôn dùng LogSumExp trực tiếp trên logits thô để đảm bảo ổn định số học.\n\n## Tài liệu tham khảo\n\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola. *Dive into Deep Learning* (nguồn `d2l`), Chương 5 (Multilayer Perceptrons, Mục 5.3 Forward Propagation, Backward Propagation, and Computational Graphs).\n- Stanford University. *CS231n: Deep Learning for Computer Vision* (nguồn `cs231n`), Lecture Notes on Neural Networks Part 1 & Backpropagation, Intuitions.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Mục tiêu bài học",
+      "id": "muc-tieu-bai-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Kiến thức cần biết",
+      "id": "kien-thuc-can-biet"
+    },
+    {
+      "level": 2,
+      "text": "Bài toán cần giải quyết",
+      "id": "bai-toan-can-giai-quyet"
+    },
+    {
+      "level": 2,
+      "text": "Ý tưởng cốt lõi",
+      "id": "y-tuong-cot-loi"
+    },
+    {
+      "level": 3,
+      "text": "Quy ước kích thước tensor chuẩn trong Deep Learning",
+      "id": "quy-uoc-kich-thuoc-tensor-chuan-trong-deep-learning"
+    },
+    {
+      "level": 2,
+      "text": "Công thức toán học",
+      "id": "cong-thuc-toan-hoc"
+    },
+    {
+      "level": 3,
+      "text": "Hàm mất mát Cross-Entropy từ logits thô ổn định số",
+      "id": "ham-mat-mat-cross-entropy-tu-logits-tho-on-dinh-so"
+    },
+    {
+      "level": 2,
+      "text": "Ví dụ tính bằng tay",
+      "id": "vi-du-tinh-bang-tay"
+    },
+    {
+      "level": 2,
+      "text": "Các bước hoạt động",
+      "id": "cac-buoc-hoat-dong"
+    },
+    {
+      "level": 2,
+      "text": "Đọc hiểu code mẫu",
+      "id": "doc-hieu-code-mau"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào nên sử dụng?",
+      "id": "khi-nao-nen-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lỗi thường gặp",
+      "id": "loi-thuong-gap"
+    },
+    {
+      "level": 2,
+      "text": "Bài tập",
+      "id": "bai-tap"
+    },
+    {
+      "level": 2,
+      "text": "Tóm tắt",
+      "id": "tom-tat"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu tham khảo",
+      "id": "tai-lieu-tham-khao"
+    }
+  ],
+  "diagramUrl": "diagrams/dl-06.svg",
+  "quizzes": [
+    {
+      "id": "dl-06-q1",
+      "type": "single_choice",
+      "question": "Trong PyTorch, lớp `nn.Linear(in_features=128, out_features=64)` nhận đầu vào batch kích thước `(32, 128)`. Ma trận trọng số `weight` của lớp này có kích thước nào và phép biến đổi tuyến tính được tính theo công thức nào?",
+      "options": [
+        "`weight` có shape `(64, 128)` và tính `X @ weight.T + bias` cho ra shape `(32, 64)`",
+        "`weight` có shape `(128, 64)` và tính `weight @ X + bias` cho ra shape `(128, 32)`",
+        "`weight` có shape `(64, 128)` và tính `weight @ X + bias` cho ra shape `(64, 32)`",
+        "`weight` có shape `(32, 64)` và tính `X @ weight + bias` cho ra shape `(32, 64)`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "PyTorch lưu trọng số của `nn.Linear(in_features, out_features)` dưới dạng `(out_features, in_features)`, tức `(64, 128)`. Khi đầu vào `X` có shape `(N, in_features) = (32, 128)`, phép lan truyền xuôi nhân `X @ weight.T` có shape `(32, 64)` rồi cộng lan truyền `bias` shape `(64,)`."
+    },
+    {
+      "id": "dl-06-q2",
+      "type": "code_output",
+      "question": "Đoạn code NumPy sau thực hiện một bước lan truyền xuôi qua tầng ẩn ReLU. Kết quả in ra là gì?\n```python\nimport numpy as np\nX = np.array([[1.0, -2.0]])\nW = np.array([[2.0, 1.0], [-1.0, 2.0]])\nb = np.array([1.0, 0.0])\nZ = X @ W.T + b\nA = np.maximum(0.0, Z)\nprint(A.tolist())\n```",
+      "options": [
+        "`[[1.0, 0.0]]`",
+        "`[[1.0, -5.0]]`",
+        "`[[0.0, 5.0]]`",
+        "`[[3.0, 0.0]]`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Ta có `W.T = [[2.0, -1.0], [1.0, 2.0]]`. Phép nhân `X @ W.T` cho `[1*2 + (-2)*1, 1*(-1) + (-2)*2] = [0.0, -5.0]`. Cộng `b = [1.0, 0.0]` thu được `Z = [[1.0, -5.0]]`. Sau ReLU `max(0, Z)`, phần tử âm `-5.0` bị triệt tiêu thành `0.0`, nên `A` là `[[1.0, 0.0]]`."
+    },
+    {
+      "id": "dl-06-q3",
+      "type": "true_false",
+      "question": "Khi huấn luyện mô hình phân loại nhiều lớp bằng `nn.CrossEntropyLoss`, ta phải đặt thêm hàm `torch.softmax(logits, dim=-1)` ở cuối hàm `forward` trước khi truyền vào hàm mất mát.",
+      "correctAnswer": false,
+      "explanation": "Sai. `nn.CrossEntropyLoss` trong PyTorch kỳ vọng đầu vào là logits thô chưa qua Softmax, vì bên trong hàm này đã tích hợp sẵn LogSoftmax theo thuật toán LogSumExp ổn định số. Nếu áp dụng Softmax trước đó, giá trị xác suất sẽ bị nén qua LogSoftmax lần thứ hai và làm sai lệch quá trình học."
+    },
+    {
+      "id": "dl-06-q4",
+      "type": "single_choice",
+      "question": "Một batch dữ liệu ảnh có shape `(8, 3, 16, 16)` đi qua `nn.Conv2d(3, 6, kernel_size=3, padding=1)`, sau đó qua `nn.Flatten(start_dim=1)` và `nn.Linear(6 * 16 * 16, 10)`. Kích thước tensor ngay sau `Flatten` và ở đầu ra cuối cùng lần lượt là gì?",
+      "options": [
+        "`(8, 1536)` và `(8, 10)`",
+        "`(8, 768)` và `(8, 10)`",
+        "`(12288,)` và `(10,)`",
+        "`(8, 6, 1536)` và `(8, 6, 10)`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tầng `Conv2d` với `kernel_size=3, padding=1` giữ nguyên chiều cao và chiều rộng `(16, 16)` nhưng đổi số kênh từ 3 thành 6, tạo tensor `(8, 6, 16, 16)`. Lệnh `nn.Flatten(start_dim=1)` giữ trục batch `8` và gộp 3 trục còn lại thành `6 * 16 * 16 = 1536`, cho shape `(8, 1536)`. Tầng `Linear` cuối ánh xạ từ `1536` về `10` lớp nên đầu ra có shape `(8, 10)`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-06-ex1",
+      "title": "Cài đặt lan truyền xuôi MLP 2 tầng kèm bộ đệm và kiểm tra shape",
+      "prompt": "Viết hàm `mlp_forward_with_cache(X, W1, b1, W2, b2)` bằng NumPy thực hiện lan truyền xuôi cho mạng MLP 2 tầng theo quy ước PyTorch (`W1` shape `(h, d_in)`, `W2` shape `(K, h)`): `Z1 = X @ W1.T + b1`, `A1 = ReLU(Z1)`, `logits = A1 @ W2.T + b2`, rồi tính xác suất `probs` bằng Softmax ổn định số (trừ max theo hàng). Hàm phải kiểm tra các điều kiện kích thước hợp lệ và ném `ValueError` nếu sai, cuối cùng trả về tuple `(logits, probs, cache)` với `cache` là từ điển chứa các khóa `'X'`, `'Z1'`, `'A1'`, `'logits'`.",
+      "starterCode": "import numpy as np\n\ndef mlp_forward_with_cache(\n    X: np.ndarray,\n    W1: np.ndarray,\n    b1: np.ndarray,\n    W2: np.ndarray,\n    b2: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    # Viết code của bạn tại đây\n    pass\n\nX_sample = np.array([[1.0, 2.0], [2.0, -1.0]], dtype=np.float64)\nW1_sample = np.array([[0.5, -0.5], [1.0, 0.5]], dtype=np.float64)\nb1_sample = np.array([0.0, -0.5], dtype=np.float64)\nW2_sample = np.array([[1.0, 0.5], [-0.5, 1.0]], dtype=np.float64)\nb2_sample = np.array([0.0, 0.5], dtype=np.float64)\n\nlogits, probs, cache = mlp_forward_with_cache(X_sample, W1_sample, b1_sample, W2_sample, b2_sample)\nprint(\"Logits:\", np.round(logits, 4).tolist())\nprint(\"Probs:\", np.round(probs, 4).tolist())\nprint(\"Cache keys:\", sorted(cache.keys()))",
+      "sampleInput": "X=[[1.0, 2.0], [2.0, -1.0]], W1=[[0.5, -0.5], [1.0, 0.5]], b1=[0.0, -0.5], W2=[[1.0, 0.5], [-0.5, 1.0]], b2=[0.0, 0.5]",
+      "sampleOutput": "Logits: [[0.75, 2.0], [2.0, 0.75]]\nProbs: [[0.2227, 0.7773], [0.7773, 0.2227]]\nCache keys: ['A1', 'X', 'Z1', 'logits']",
+      "hints": [
+        "Kiểm tra `X.ndim == 2` không rỗng, `W1.shape[1] == X.shape[1]`, `b1.shape == (W1.shape[0],)`, `W2.shape[1] == W1.shape[0]` và `b2.shape == (W2.shape[0],)` trước khi tính toán.",
+        "Tính `Z1 = X @ W1.T + b1`, `A1 = np.maximum(0.0, Z1)` và `logits = A1 @ W2.T + b2`.",
+        "Để tính `probs` an toàn không tràn số, trừ `np.max(logits, axis=1, keepdims=True)` trước khi lấy `np.exp(...)` rồi chia cho tổng theo `axis=1, keepdims=True`."
+      ],
+      "solution": "import numpy as np\n\ndef mlp_forward_with_cache(\n    X: np.ndarray,\n    W1: np.ndarray,\n    b1: np.ndarray,\n    W2: np.ndarray,\n    b2: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] == 0:\n        raise ValueError(\"X phải là ma trận 2D không rỗng có shape (N, d_in).\")\n    if W1.ndim != 2 or W1.shape[1] != X.shape[1]:\n        raise ValueError(\"W1 phải có shape (h, d_in) khớp với số cột của X.\")\n    if b1.ndim != 1 or b1.shape[0] != W1.shape[0]:\n        raise ValueError(\"b1 phải là vector 1D có độ dài bằng số hàng h của W1.\")\n    if W2.ndim != 2 or W2.shape[1] != W1.shape[0]:\n        raise ValueError(\"W2 phải có shape (K, h) khớp với số chiều ẩn h.\")\n    if b2.ndim != 1 or b2.shape[0] != W2.shape[0]:\n        raise ValueError(\"b2 phải là vector 1D có độ dài bằng số lớp K của W2.\")\n\n    Z1 = X @ W1.T + b1\n    A1 = np.maximum(0.0, Z1)\n    logits = A1 @ W2.T + b2\n\n    max_logits = np.max(logits, axis=1, keepdims=True)\n    exp_shifted = np.exp(logits - max_logits)\n    probs = exp_shifted / np.sum(exp_shifted, axis=1, keepdims=True)\n\n    cache = {\"X\": X, \"Z1\": Z1, \"A1\": A1, \"logits\": logits}\n    return logits, probs, cache",
+      "rubric": [
+        "Kiểm tra đúng tính hợp lệ và khớp kích thước cho cả năm tham số đầu vào X, W1, b1, W2, b2.",
+        "Áp dụng đúng công thức ma trận theo quy ước hàng X @ W1.T + b1 và hàm kích hoạt ReLU.",
+        "Tính Softmax ổn định số bằng kỹ thuật trừ max theo hàng và lưu đủ 4 tensor vào cache."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

@@ -1,0 +1,186 @@
+{
+  "id": "dl-16",
+  "slug": "recurrent-neural-networks",
+  "course": "deep-learning",
+  "order": 16,
+  "title": "Mạng hồi quy (RNN) và BPTT",
+  "englishTitle": "Recurrent Neural Networks",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 30,
+  "prerequisites": [
+    "dl-09",
+    "dl-11"
+  ],
+  "tags": [
+    "rnn",
+    "sequence",
+    "bptt"
+  ],
+  "sources": [
+    "d2l",
+    "slp3"
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "markdown": "## Mục tiêu bài học\n\nSau bài học này, bạn sẽ nắm vững kiến trúc, cơ chế tính toán và giới hạn tối ưu của Mạng hồi quy (Recurrent Neural Network, viết tắt là RNN):\n\n1. Giải thích được vì sao dữ liệu chuỗi phụ thuộc thứ tự thời gian đòi hỏi khái niệm trạng thái ẩn và chia sẻ trọng số qua các bước thời gian thay vì dùng MLP thông thường.\n2. Viết chính xác phương trình lan truyền xuôi của RNN một tầng cho tensor chuỗi `(N, T, d_in)` và quy đổi đúng quy ước chuyển vị trọng số với `torch.nn.RNN`.\n3. Thực hiện được thuật toán lan truyền ngược qua thời gian (Backpropagation Through Time, viết tắt là BPTT) cả bằng tay trên chuỗi ngắn và từ đầu bằng NumPy, đối chiếu khớp với PyTorch `autograd`.\n4. Lý giải được nguyên nhân toán học gây ra triệt tiêu hoặc bùng nổ gradient trong RNN qua tích các ma trận Jacobian, đồng thời áp dụng đúng hai kỹ thuật xử lý là cắt chuẩn gradient và Truncated BPTT.\n\n## Kiến thức cần biết\n\nBài học này kế thừa trực tiếp từ `dl-09` (Vòng lặp huấn luyện chuẩn trong PyTorch) và `dl-11` (Khởi tạo trọng số và vấn đề triệt tiêu, bùng nổ gradient):\n\n- Quy trình huấn luyện chuẩn trong PyTorch: xóa gradient trước mỗi bước bằng `optimizer.zero_grad(set_to_none=True)`, lan truyền ngược và phân tách chế độ `model.train()` với `model.eval()` kết hợp `torch.no_grad()`.\n- Cơ chế tích lũy độ lớn gradient qua tích nhiều ma trận Jacobian trong mạng sâu, nguyên nhân gây triệt tiêu hoặc bùng nổ gradient và cách dùng `nn.utils.clip_grad_norm_` để giới hạn chuẩn L2 của gradient.\n\n## Bài toán cần giải quyết\n\nTừ bảng dữ liệu `(N, d)` đến ảnh lưới hai chiều `(N, C, H, W)`, các mô hình như MLP hay CNN đều mặc định đầu vào có kích thước cố định và thứ tự xuất hiện không gắn với trục thời gian đang trôi. Thế nhưng rất nhiều bài toán thực tế lại có dạng chuỗi: chuỗi ký tự trong một câu văn, chuỗi cảm biến nhịp tim theo giây hay chuỗi giá cổ phiếu theo ngày.\n\nNếu dùng một mạng MLP thuần túy cho chuỗi có độ dài $T$, ta vấp phải ba rào cản lớn. Thứ nhất, độ dài $T$ thay đổi giữa các mẫu dữ liệu (câu 5 từ so với câu 40 từ), trong khi lớp `nn.Linear` yêu cầu số chiều đầu vào cố định. Thứ hai, nếu chỉ cộng hay lấy trung bình đặc trưng trên toàn bộ $T$ bước thời gian, mô hình đánh mất hoàn toàn thứ tự: câu \"chó cắn người\" và \"người cắn chó\" cho ra cùng một vector trung bình. Thứ ba, nếu nối phẳng thành vector độ dài $T \\cdot d_{\\text{in}}$, trọng số học được tại vị trí $t=2$ không tự động áp dụng cho cùng mẫu tín hiệu khi nó dịch sang $t=10$, gây bùng nổ tham số và kém tổng quát hóa.\n\n## Ý tưởng cốt lõi\n\nRNN giải quyết bài toán mô hình hóa chuỗi bằng hai nguyên lý then chốt: **trạng thái ẩn tích lũy ngữ cảnh** và **chia sẻ trọng số qua mọi bước thời gian**.\n\nThay vì xử lý cả chuỗi một lần bằng một ma trận khổng lồ, RNN đọc từng phần tử $x_t$ tại bước thời gian $t = 1, 2, \\dots, T$. Ở mỗi bước, mạng duy trì một vector **trạng thái ẩn** $h_t \\in \\mathbb{R}^{d_h}$ đóng vai trò bộ nhớ nén lại toàn bộ lịch sử quan trọng từ các bước $1, \\dots, t-1$ kết hợp với tín hiệu mới $x_t$. Nhờ cơ chế hồi tiếp này, xác suất dự đoán bước tiếp theo $P(x_t \\mid x_1, \\dots, x_{t-1})$ được xấp xỉ thông qua $P(x_t \\mid h_{t-1})$ mà không cần tăng số tham số khi $T$ kéo dài.\n\nQuan trọng hơn, cùng một bộ ba ma trận trọng số $(W_{xh}, W_{hh}, W_{hq})$ được tái sử dụng ở tất cả các bước $t$. Khi mở rộng theo trục thời gian, RNN tương đương với một mạng truyền thẳng rất sâu gồm $T$ tầng nối tiếp có trọng số giống hệt nhau. Việc huấn luyện RNN vì thế chính là áp dụng quy tắc dây chuyền ngược từ bước cuối $T$ trở về bước đầu $1$, gọi là thuật toán **lan truyền ngược qua thời gian (BPTT)**.\n\n![Sơ đồ trải phẳng mạng hồi quy RNN và lan truyền ngược qua thời gian BPTT](/diagrams/dl-16.svg)\n\n## Công thức toán học\n\n### Phương trình lan truyền xuôi của RNN một tầng\n\nXét một mini-batch gồm $N$ chuỗi có độ dài $T$, biểu diễn bởi tensor $X \\in \\mathbb{R}^{N \\times T \\times d_{\\text{in}}}$. Tại mỗi bước thời gian $t \\in \\{1, \\dots, T\\}$, lát cắt đầu vào là $X_t \\in \\mathbb{R}^{N \\times d_{\\text{in}}}$ và trạng thái ẩn trước đó là $H_{t-1} \\in \\mathbb{R}^{N \\times d_h}$ (với trạng thái khởi tạo thường đặt $H_0 = \\mathbf{0}$).\n\nTheo quy ước nhân ma trận theo hàng (row-vector batching) dùng trong NumPy:\n\n$$\nZ_t = X_t W_{xh} + H_{t-1} W_{hh} + b_h, \\qquad H_t = \\tanh(Z_t), \\qquad \\hat{Y}_t = H_t W_{hq} + b_q\n$$\n\nTrong đó:\n- $W_{xh} \\in \\mathbb{R}^{d_{\\text{in}} \\times d_h}$ là ma trận trọng số chiếu đầu vào hiện tại sang không gian ẩn; $W_{hh} \\in \\mathbb{R}^{d_h \\times d_h}$ là ma trận trọng số hồi tiếp kết nối trạng thái ẩn trước đó; $b_h \\in \\mathbb{R}^{d_h}$ là vector hệ số chặn của tầng ẩn.\n- $W_{hq} \\in \\mathbb{R}^{d_h \\times d_{\\text{out}}}$ và $b_q \\in \\mathbb{R}^{d_{\\text{out}}}$ là lớp tuyến tính đầu ra biến trạng thái ẩn $H_t$ thành dự đoán $\\hat{Y}_t \\in \\mathbb{R}^{N \\times d_{\\text{out}}}$.\n- Hàm kích hoạt $\\tanh(z) = \\frac{e^z - e^{-z}}{e^z + e^{-z}}$ ánh xạ đầu ra về khoảng $(-1, 1)$ và có đạo hàm rất gọn: $\\tanh'(z) = 1 - \\tanh^2(z) = 1 - h^2$.\n\nLưu ý quy ước chuyển vị khi đối chiếu với PyTorch: lớp `nn.RNN(d_in, d_h, batch_first=True)` lưu ma trận theo quy ước vector cột (`weight_ih_l0` có kích thước $(d_h, d_{\\text{in}})$ bằng $W_{xh}^\\top$, `weight_hh_l0` có kích thước $(d_h, d_h)$ bằng $W_{hh}^\\top$, và tách hai vector bias `bias_ih_l0`, `bias_hh_l0`). Tổng số tham số học được của một lớp RNN đơn hướng không có bias trùng là $d_h (d_{\\text{in}} + d_h + 1)$, hoàn toàn độc lập với độ dài chuỗi $T$.\n\n### Thuật toán lan truyền ngược qua thời gian (BPTT)\n\nXét hàm mất mát bình phương sai số cộng dồn theo mọi bước thời gian và lấy trung bình theo batch:\n\n$$\nL = \\frac{1}{N} \\sum_{n=1}^{N} \\sum_{t=1}^{T} \\frac{1}{2} \\|\\hat{y}_{n,t} - y_{n,t}\\|_2^2\n$$\n\nĐặt $g_{Y,t} = \\frac{\\partial L}{\\partial \\hat{Y}_t} = \\frac{1}{N}(\\hat{Y}_t - Y_t) \\in \\mathbb{R}^{N \\times d_{\\text{out}}}$. Khi quét ngược từ $t = T$ xuống $t = 1$, tại bước $t$, trạng thái ẩn $H_t$ ảnh hưởng đến hàm mất mát qua hai nhánh: nhánh trực tiếp tại đầu ra $\\hat{Y}_t$ và nhánh gián tiếp qua trạng thái tương lai $H_{t+1}$. Ký hiệu $\\delta_{H,t} = \\frac{\\partial L}{\\partial H_t}$ và $\\delta_{Z,t} = \\frac{\\partial L}{\\partial Z_t}$ (với $\\delta_{H,T+1} = \\mathbf{0}$ và $\\delta_{Z,T+1} = \\mathbf{0}$):\n\n$$\n\\delta_{H,t} = g_{Y,t} W_{hq}^\\top + \\delta_{Z,t+1} W_{hh}^\\top, \\qquad \\delta_{Z,t} = \\delta_{H,t} \\odot (1 - H_t^2)\n$$\n\nGradient của các tham số dùng chung được **cộng dồn** trên toàn bộ $T$ bước thời gian:\n\n$$\n\\frac{\\partial L}{\\partial W_{xh}} = \\sum_{t=1}^{T} X_t^\\top \\delta_{Z,t}, \\qquad \\frac{\\partial L}{\\partial W_{hh}} = \\sum_{t=1}^{T} H_{t-1}^\\top \\delta_{Z,t}, \\qquad \\frac{\\partial L}{\\partial b_h} = \\sum_{t=1}^{T} \\sum_{n=1}^{N} (\\delta_{Z,t})_{n,:}\n$$\n\nvà ở đầu ra là $\\frac{\\partial L}{\\partial W_{hq}} = \\sum_{t=1}^{T} H_t^\\top g_{Y,t}$, $\\frac{\\partial L}{\\partial b_q} = \\sum_{t=1}^{T} \\sum_{n=1}^{N} (g_{Y,t})_{n,:}$.\n\n### Nguyên nhân triệt tiêu, bùng nổ gradient và cách khắc phục\n\nNếu chỉ xét thành phần gradient lan truyền từ bước cuối $T$ ngược về bước $t < T$, theo quy tắc dây chuyền ta có tích ma trận:\n\n$$\n\\frac{\\partial h_T}{\\partial h_t} = \\prod_{k=t+1}^{T} \\frac{\\partial h_k}{\\partial h_{k-1}} = \\prod_{k=t+1}^{T} \\text{diag}\\!\\big(1 - h_k^2\\big) W_{hh}^\\top\n$$\n\nTích gồm $(T - t)$ nhân tử này quyết định số phận của tín hiệu học xa:\n- Vì $0 < 1 - h_k^2 \\le 1$, nếu các giá trị kỳ dị lớn nhất (hoặc bán kính phổ $\\rho(W_{hh})$) nhỏ hơn $1$, tích sẽ suy giảm theo hàm mũ $\\rho^{T-t} \\to 0$. Mô hình mất khả năng cập nhật khi phụ thuộc dài hạn xảy ra (**triệt tiêu gradient**).\n- Ngược lại, nếu $\\rho(W_{hh}) > 1$ và các nơ-ron chưa bão hòa, tích sẽ tăng theo hàm mũ $\\rho^{T-t} \\to \\infty$ gây tràn số `NaN` (**bùng nổ gradient**).\n\nHai biện pháp thực hành phổ biến trong RNN là:\n1. **Cắt chuẩn gradient (Gradient Norm Clipping)**: nếu chuẩn L2 của toàn bộ vector gradient $\\lVert g \\rVert_2$ vượt ngưỡng $\\theta_{\\text{clip}}$, ta co tỷ lệ lại mà giữ nguyên hướng cập nhật: $g \\leftarrow \\min\\!\\left(1, \\frac{\\theta_{\\text{clip}}}{\\lVert g \\rVert_2}\\right) g$.\n2. **Truncated BPTT**: thay vì giữ đồ thị tính toán suốt hàng trăm bước, ta ngắt liên kết gradient sau mỗi cửa sổ $k$ bước (dùng `h = h.detach()` trong PyTorch) để giới hạn bộ nhớ $O(k)$ và độ dài chuỗi nhân Jacobian.\n\n### Quy ước kích thước tensor và giả định\n\n| Miền bài toán | Quy ước tensor | Ý nghĩa từng chiều và giả định |\n| --- | --- | --- |\n| Dữ liệu bảng / MLP | `(N, d)` | `N` mẫu độc lập, mỗi mẫu có `d` đặc trưng tĩnh, không có thứ tự theo thời gian |\n| Ảnh 2D / CNN (PyTorch) | `(N, C, H, W)` | `N` ảnh gồm `C` kênh màu trên lưới không gian `H x W` có tương quan cục bộ |\n| Chuỗi thời gian / RNN (PyTorch) | `(N, T, d_in)` hoặc `(N, T, d_model)` | Khi đặt `batch_first=True`, `N` là batch size, `T` là độ dài chuỗi, `d_in` (hoặc `d_model`) là số chiều đặc trưng tại mỗi bước; giả định các bước thời gian đến tuần tự và quy luật chuyển trạng thái dừng theo thời gian (time-invariant) |\n\n## Ví dụ tính bằng tay\n\nXét một chuỗi đơn giản với `N = 1`, `T = 2`, `d_in = 1`, `d_h = 1`, `d_out = 1`. Cho đầu vào $x_1 = 1.0, x_2 = 2.0$, giá trị mục tiêu $y_1 = 0.5, y_2 = 1.0$, trạng thái ban đầu $h_0 = 0.0$ và các trọng số $W_{xh} = 0.5, W_{hh} = 0.5, b_h = 0.0, W_{hq} = 1.0, b_q = 0.0$.\n\n**Bước 1: Lan truyền xuôi từ $t = 1$ đến $t = 2$.**\n\nTại $t = 1$:\n$$\nz_1 = 0.5 \\cdot 1.0 + 0.5 \\cdot 0.0 + 0.0 = 0.5, \\qquad h_1 = \\tanh(0.5) \\approx 0.462117\n$$\n$$\n\\hat{y}_1 = 1.0 \\cdot h_1 + 0.0 = 0.462117, \\qquad L_1 = \\frac{1}{2}(0.462117 - 0.5)^2 \\approx 0.000718\n$$\n\nTại $t = 2$:\n$$\nz_2 = 0.5 \\cdot 2.0 + 0.5 \\cdot 0.462117 + 0.0 = 1.231059, \\qquad h_2 = \\tanh(1.231059) \\approx 0.842886\n$$\n$$\n\\hat{y}_2 = 1.0 \\cdot h_2 + 0.0 = 0.842886, \\qquad L_2 = \\frac{1}{2}(0.842886 - 1.0)^2 \\approx 0.012342\n$$\n\nTổng mất mát là $L = L_1 + L_2 \\approx 0.013060$.\n\n**Bước 2: Lan truyền ngược BPTT tại $t = 2$.**\n$$\ng_{y,2} = \\hat{y}_2 - y_2 = 0.842886 - 1.0 = -0.157114, \\qquad \\delta_{h,2} = g_{y,2} \\cdot W_{hq} = -0.157114\n$$\n$$\n\\delta_{z,2} = \\delta_{h,2} \\cdot (1 - h_2^2) = -0.157114 \\cdot (1 - 0.842886^2) \\approx -0.045491\n$$\n\n**Bước 3: Lan truyền ngược BPTT về $t = 1$ (gộp hai nhánh gradient).**\n\nGradient tại $h_1$ nhận đóng góp từ mất mát $L_1$ và từ bước tương lai $t=2$:\n$$\ng_{y,1} = 0.462117 - 0.5 = -0.037883\n$$\n$$\n\\delta_{h,1} = g_{y,1} \\cdot W_{hq} + \\delta_{z,2} \\cdot W_{hh} = -0.037883 + (-0.045491) \\cdot 0.5 = -0.060628\n$$\n$$\n\\delta_{z,1} = \\delta_{h,1} \\cdot (1 - h_1^2) = -0.060628 \\cdot (1 - 0.462117^2) \\approx -0.047681\n$$\n\n**Bước 4: Cộng dồn gradient cho các tham số dùng chung.**\n- $\\frac{\\partial L}{\\partial W_{xh}} = \\delta_{z,2} x_2 + \\delta_{z,1} x_1 = (-0.045491)(2.0) + (-0.047681)(1.0) \\approx -0.138664$\n- $\\frac{\\partial L}{\\partial W_{hh}} = \\delta_{z,2} h_1 + \\delta_{z,1} h_0 = (-0.045491)(0.462117) + (-0.047681)(0.0) \\approx -0.021022$\n- $\\frac{\\partial L}{\\partial W_{hq}} = g_{y,2} h_2 + g_{y,1} h_1 = (-0.157114)(0.842886) + (-0.037883)(0.462117) \\approx -0.149935$\n- $\\frac{\\partial L}{\\partial b_h} = \\delta_{z,2} + \\delta_{z,1} \\approx -0.093172$, $\\frac{\\partial L}{\\partial b_q} = g_{y,2} + g_{y,1} \\approx -0.194997$.\n\n## Các bước hoạt động\n\nMột chu kỳ huấn luyện RNN bằng PyTorch cho dữ liệu chuỗi diễn ra theo năm bước chuẩn:\n\n1. **Chuẩn bị tensor chuỗi và khởi tạo trạng thái ẩn**: Đóng gói dữ liệu về dạng `(N, T, d_in)` kiểu `float32` (hoặc chuỗi chỉ số nguyên `(N, T)` trước lớp `nn.Embedding`). Mặc định khi không truyền `h_0` vào `nn.RNN(..., batch_first=True)`, PyTorch tự khởi tạo $H_0 = \\mathbf{0}$ kích thước `(num_layers, N, d_h)`.\n2. **Lan truyền xuôi qua chuỗi**: `out, h_last = self.rnn(x)` trả về `out` chứa toàn bộ trạng thái ẩn mọi bước `(N, T, d_h)` dùng cho bài toán gán nhãn từng bước (many-to-many) và `h_last` chứa trạng thái bước cuối `(1, N, d_h)` dùng cho phân loại cả chuỗi (many-to-one).\n3. **Tính hàm mất mát và xóa gradient cũ**: Gọi `optimizer.zero_grad(set_to_none=True)` trước khi tính `loss` và gọi `loss.backward()` để chạy BPTT tự động qua toàn bộ $T$ bước thời gian.\n4. **Cắt chuẩn gradient trước bước cập nhật**: Trước `optimizer.step()`, luôn gọi `nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)` để ngăn hiện tượng bùng nổ gradient làm vọt trọng số khỏi vùng ổn định của `tanh`.\n5. **Đánh giá và cắt đồ thị khi dùng TBPTT**: Khi đánh giá trên tập validation, bật `model.eval()` và bọc trong `with torch.no_grad():`. Nếu huấn luyện chuỗi rất dài với trạng thái ẩn nối tiếp qua các chunk, gọi `h_state = h_state.detach()` ở đầu mỗi chunk để tránh tràn bộ nhớ đồ thị.\n\n## Đọc hiểu code mẫu\n\nFile `examples/deep-learning/dl-16.py` cài đặt hoàn chỉnh cả phần thuật toán NumPy từ đầu lẫn thử nghiệm trên PyTorch CPU (`SEED = 42`):\n\n- **Đoạn `rnn_scratch_and_bptt`**: Cài đặt `rnn_forward_numpy` và `rnn_bptt_mse_numpy` cho tensor `(N, T, d_in)`. Trên ví dụ tính tay `(1, 2, 1)`, code trả về chính xác `h_1 = 0.462117`, `h_2 = 0.842886`, `loss = 0.013060`, `dW_xh = -0.138664`, `dW_hh = -0.021022` và `dW_hq = -0.149935`. Khi kiểm chứng trên tensor đa chiều `(2, 5, 3)` với `d_h = 4, d_out = 2`, sai lệch tuyệt đối lớn nhất giữa NumPy và `nn.RNN` + `autograd` trên toàn bộ trạng thái ẩn và 5 nhóm gradient đều nằm ở mức sai số máy `0.00e+00` đến `3.33e-16`.\n- **Đoạn `bptt_vanishing_exploding`**: Đo trực tiếp chuẩn gradient $\\lVert \\partial h_T / \\partial h_t \\rVert_2$ trên chuỗi dài `30` bước. Với bán kính phổ $\\rho(W_{hh}) = 0.75$, chuẩn gradient rơi từ `1.500000` tại $t=29$ xuống còn `0.026727` tại $t=15$ và `0.000357` tại $t=0$. Ngược lại, với $\\rho(W_{hh}) = 1.35$, gradient phình từ `2.70` tại $t=29$ lên `16,257.10` tại $t=0$. Khi bật `clip_grad_norm_(..., max_norm=1.0)` trên một RNN có chuẩn gradient gốc `130.9232`, chuẩn sau cắt đưa về đúng `1.0000`. Đồng thời, Truncated BPTT với cửa sổ `k=5` giữ chuẩn gradient ở mức `27.0238` thay vì tích lũy cả `25` bước.\n- **Đoạn `rnn_sequence_classification`**: Huấn luyện `SequenceClassifierRNN` và `TemporalPoolMLP` (cả hai cùng có đúng `1,251` tham số) trên bài toán nhận diện thứ tự hai xung sự kiện dịch chuyển tự do trên chuỗi `T = 16`. `SequenceClassifierRNN` đạt `val_loss = 0.0011` và `val_acc = 1.0000`, trong khi `TemporalPoolMLP` chỉ đạt `val_loss = 0.4686` và `val_acc = 0.6556` vì phép trung bình theo thời gian không phân biệt được lớp \"A trước B\" với lớp \"B trước A\". Ở chuỗi dài `T = 48`, `SequenceClassifierRNN` vẫn đạt `val_acc = 1.0000` nhưng `val_loss = 0.0080` cao hơn đáng kể so với `0.0011` ở `T = 16` do gradient phải truyền qua khoảng trống dài hơn.\n\n## Khi nào nên sử dụng?\n\n| Kiến trúc | Trường hợp phù hợp | Lý do lựa chọn và lưu ý |\n| --- | --- | --- |\n| RNN chuẩn (`nn.RNN`) | Chuỗi ngắn (`T` khoảng vài chục bước), tài nguyên tính toán hạn chế, bài toán học trực tiếp cơ chế hồi quy | Ít tham số hơn LSTM/GRU, chạy nhanh trên dữ liệu ngắn nhưng dễ mất thông tin xa khi có khoảng cách phụ thuộc dài |\n| LSTM / GRU (bài `dl-17`) | Chuỗi trung bình đến dài có phụ thuộc xa hàng trăm bước | Bổ sung các cổng quên và cổng cập nhật để giữ đường truyền gradient ổn định hơn |\n| `TemporalPoolMLP` / `Conv1d` | Bài toán chỉ quan tâm sự xuất hiện cục bộ hoặc thống kê tổng hợp theo thời gian, không cần lưu trữ thứ tự xa | Tính song song trên mọi bước thời gian nhanh hơn RNN vì không phải lặp tuần tự từ $t=1$ đến $T$ |\n\n## Lỗi thường gặp\n\n- **Truyền nhầm thứ tự chiều `(T, N, d_in)` khi quên `batch_first=True`**: Mặc định `nn.RNN(d_in, d_h)` nhận đầu vào `(T, N, d_in)` chứ không phải `(N, T, d_in)`. Nếu không đặt `batch_first=True`, mô hình sẽ nhầm batch size `N` với độ dài chuỗi `T` và tính lan truyền hồi tiếp theo trục batch.\n- **Dùng đầu ra `out` tại mọi bước thay vì `h_last` cho bài toán phân loại chuỗi (hoặc ngược lại)**: Với bài toán many-to-one, nhiều bạn truyền thẳng `out` kích thước `(N, T, d_h)` vào `nn.Linear(d_h, C)` tạo ra logits `(N, T, C)` rồi bị lỗi lệch chiều khi đưa vào `CrossEntropyLoss` với nhãn `(N,)`. Hãy lấy `out[:, -1, :]` (hoặc `h_last.squeeze(0)`) nếu chuỗi không có padding ở cuối.\n- **Quên cắt chuẩn gradient (`clip_grad_norm_`) khi dùng RNN**: Chỉ một vài batch có chuỗi dài hoặc giá trị biên lớn có thể làm gradient tăng vọt, khiến trọng số nhảy ra vùng bão hòa của `tanh` và hàm mất mát chuyển thành `NaN` sau vài bước Adam hoặc SGD.\n- **Nối trạng thái ẩn qua các mini-batch liên tiếp mà không gọi `.detach()`**: Trong Truncated BPTT, nếu truyền `h_state` từ batch trước sang batch sau mà không tách đồ thị, PyTorch sẽ giữ toàn bộ lịch sử tính toán từ đầu epoch cho đến hết RAM và báo lỗi lan truyền ngược qua đồ thị đã giải phóng.\n- **Chuyển vị sai khi tự kiểm tra trọng số với `nn.RNN`**: Lớp `nn.RNN` lưu `weight_ih_l0` theo dạng `(d_h, d_in)`, ngược với ma trận `(d_in, d_h)` trong công thức nhân hàng $X_t W_{xh}$. Khi đối chiếu thủ công cần chuyển vị `.T` đúng quy ước.\n\n## Bài tập\n\nHoàn thành bốn câu hỏi trắc nghiệm kiểm tra công thức kích thước tham số, quy ước chiều tensor, hiện tượng triệt tiêu gradient và bài tập lập trình cài đặt hai hàm `rnn_forward_numpy` và `rnn_bptt_mse` bằng NumPy ở phần bài tập bên dưới.\n\n## Tóm tắt\n\n- RNN xử lý chuỗi `(N, T, d_in)` bằng cách duy trì trạng thái ẩn $H_t = \\tanh(X_t W_{xh} + H_{t-1} W_{hh} + b_h)$ và chia sẻ chung một bộ tham số $(W_{xh}, W_{hh}, b_h, W_{hq}, b_q)$ trên mọi bước thời gian $t$.\n- BPTT là phép lan truyền ngược chuẩn chạy từ $t = T$ về $t = 1$: tại mỗi bước $t$, gradient $\\delta_{H,t}$ gộp cả tín hiệu từ đầu ra tại $t$ lẫn gradient hồi tiếp từ $t+1$, sau đó cộng dồn gradient của các trọng số dùng chung.\n- Vì gradient qua $T-t$ bước tỷ lệ với tích của $(T-t)$ ma trận $\\text{diag}(1 - h_k^2) W_{hh}^\\top$, RNN rất dễ gặp **triệt tiêu gradient** ($\\rho(W_{hh}) < 1$) hoặc **bùng nổ gradient** ($\\rho(W_{hh}) > 1$).\n- Dùng `nn.utils.clip_grad_norm_` để kìm hãm bùng nổ gradient và `.detach()` cho Truncated BPTT giúp ổn định huấn luyện, đồng thời sự suy giảm trí nhớ dài hạn của RNN chuẩn là động lực trực tiếp dẫn sang kiến trúc cổng LSTM và GRU ở bài `dl-17`.\n\n## Tài liệu tham khảo\n\n- Giáo trình *Dive into Deep Learning* (nguồn `d2l`), Chương 9: *Recurrent Neural Networks*, Mục 9.1 đến 9.7 tại https://d2l.ai/.\n- Giáo trình *Speech and Language Processing* (nguồn `slp3`, bản nháp web ấn bản thứ 3), Chương về *RNNs and LSTMs* tại https://web.stanford.edu/~jurafsky/slp3/.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Mục tiêu bài học",
+      "id": "muc-tieu-bai-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Kiến thức cần biết",
+      "id": "kien-thuc-can-biet"
+    },
+    {
+      "level": 2,
+      "text": "Bài toán cần giải quyết",
+      "id": "bai-toan-can-giai-quyet"
+    },
+    {
+      "level": 2,
+      "text": "Ý tưởng cốt lõi",
+      "id": "y-tuong-cot-loi"
+    },
+    {
+      "level": 2,
+      "text": "Công thức toán học",
+      "id": "cong-thuc-toan-hoc"
+    },
+    {
+      "level": 3,
+      "text": "Phương trình lan truyền xuôi của RNN một tầng",
+      "id": "phuong-trinh-lan-truyen-xuoi-cua-rnn-mot-tang"
+    },
+    {
+      "level": 3,
+      "text": "Thuật toán lan truyền ngược qua thời gian (BPTT)",
+      "id": "thuat-toan-lan-truyen-nguoc-qua-thoi-gian-bptt"
+    },
+    {
+      "level": 3,
+      "text": "Nguyên nhân triệt tiêu, bùng nổ gradient và cách khắc phục",
+      "id": "nguyen-nhan-triet-tieu-bung-no-gradient-va-cach-khac-phuc"
+    },
+    {
+      "level": 3,
+      "text": "Quy ước kích thước tensor và giả định",
+      "id": "quy-uoc-kich-thuoc-tensor-va-gia-dinh"
+    },
+    {
+      "level": 2,
+      "text": "Ví dụ tính bằng tay",
+      "id": "vi-du-tinh-bang-tay"
+    },
+    {
+      "level": 2,
+      "text": "Các bước hoạt động",
+      "id": "cac-buoc-hoat-dong"
+    },
+    {
+      "level": 2,
+      "text": "Đọc hiểu code mẫu",
+      "id": "doc-hieu-code-mau"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào nên sử dụng?",
+      "id": "khi-nao-nen-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lỗi thường gặp",
+      "id": "loi-thuong-gap"
+    },
+    {
+      "level": 2,
+      "text": "Bài tập",
+      "id": "bai-tap"
+    },
+    {
+      "level": 2,
+      "text": "Tóm tắt",
+      "id": "tom-tat"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu tham khảo",
+      "id": "tai-lieu-tham-khao"
+    }
+  ],
+  "diagramUrl": "diagrams/dl-16.svg",
+  "quizzes": [
+    {
+      "id": "dl-16-q1",
+      "type": "single_choice",
+      "question": "Một lớp `nn.RNN(input_size=16, hidden_size=32, batch_first=True, bias=True)` nhận tensor đầu vào có kích thước `(8, 25, 16)`. Kích thước của tensor `out` (trạng thái ẩn mọi bước) và tổng số tham số học được của lớp `nn.RNN` này lần lượt là bao nhiêu?",
+      "options": [
+        "`out` có dạng `(8, 25, 32)` và tổng cộng `1,600` tham số",
+        "`out` có dạng `(25, 8, 32)` và tổng cộng `1,600` tham số",
+        "`out` có dạng `(8, 25, 32)` và tổng cộng `40,000` tham số",
+        "`out` có dạng `(8, 32)` và tổng cộng `1,568` tham số"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Vì đặt `batch_first=True`, chiều đầu vào `(N, T, d_in) = (8, 25, 16)` cho đầu ra `out` dạng `(N, T, d_h) = (8, 25, 32)`. Trong `nn.RNN` của PyTorch với `bias=True`, lớp chứa `weight_ih_l0` (`32*16 = 512`), `weight_hh_l0` (`32*32 = 1,024`), `bias_ih_l0` (`32`) và `bias_hh_l0` (`32`), tổng cộng `512 + 1024 + 32 + 32 = 1,600` tham số, hoàn toàn độc lập với độ dài chuỗi `T = 25`."
+    },
+    {
+      "id": "dl-16-q2",
+      "type": "code_output",
+      "question": "Đoạn code PyTorch sau in ra kết quả nào?\n```python\nimport torch\nimport torch.nn as nn\n\ntorch.manual_seed(0)\nrnn = nn.RNN(input_size=4, hidden_size=6, num_layers=1, batch_first=True)\nx = torch.randn(3, 10, 4)\nout, h_last = rnn(x)\nprint(tuple(out.shape), tuple(h_last.shape))\n```",
+      "options": [
+        "`(3, 10, 6) (1, 3, 6)`",
+        "`(10, 3, 6) (1, 3, 6)`",
+        "`(3, 10, 6) (3, 1, 6)`",
+        "`(3, 10, 6) (3, 6)`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Với `batch_first=True`, `out` có kích thước `(N, T, d_h) = (3, 10, 6)`. Tuy nhiên cần chú ý rằng trong PyTorch, `h_last` luôn giữ nguyên trục đầu tiên là `num_layers * num_directions` bất chấp `batch_first=True`, nên `h_last` có dạng `(1, 3, 6)`."
+    },
+    {
+      "id": "dl-16-q3",
+      "type": "true_false",
+      "question": "Trong thuật toán BPTT, tại bước thời gian $t < T$, gradient $\\frac{\\partial L}{\\partial h_t}$ chỉ phụ thuộc vào sai số đầu ra $\\hat{y}_t - y_t$ tại đúng bước $t$ chứ không nhận thêm gradient từ bước $t+1$.",
+      "correctAnswer": false,
+      "explanation": "Sai. Vì trạng thái ẩn $h_t$ vừa đi thẳng ra dự đoán $\\hat{y}_t$, vừa làm đầu vào để tính $h_{t+1}$, nên theo quy tắc dây chuyền, $\\frac{\\partial L}{\\partial h_t}$ là tổng của hai nhánh: gradient trực tiếp từ đầu ra tại bước $t$ cộng với gradient hồi tiếp truyền ngược từ $\\delta_{Z,t+1} W_{hh}^\\top$."
+    },
+    {
+      "id": "dl-16-q4",
+      "type": "single_choice",
+      "question": "Vì sao khi huấn luyện RNN bằng BPTT trên chuỗi dài, người ta dùng `clip_grad_norm_` để xử lý bùng nổ gradient nhưng kỹ thuật này KHÔNG giải quyết được hiện tượng triệt tiêu gradient?",
+      "options": [
+        "`clip_grad_norm_` chỉ thu nhỏ vector gradient khi chuẩn L2 vượt quá ngưỡng `max_norm`, còn khi gradient đã suy giảm gần `0` qua tích nhiều Jacobian nhỏ hơn `1`, phép cắt không phóng đại được gradient lên",
+        "`clip_grad_norm_` tự động đổi hàm kích hoạt `tanh` sang `ReLU` để chống triệt tiêu",
+        "`clip_grad_norm_` ngắt đồ thị tính toán mỗi `k` bước nên làm tăng tốc độ hội tụ cho phụ thuộc rất xa",
+        "`clip_grad_norm_` chỉ áp dụng cho lớp đầu ra `W_hq`, không tác động lên ma trận hồi tiếp `W_hh`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Công thức cắt chuẩn $g \\leftarrow \\min(1, \\theta_{\\text{clip}} / \\|g\\|_2) g$ chỉ co độ lớn vector gradient khi $\\|g\\|_2 > \\theta_{\\text{clip}}$ (bùng nổ). Khi gradient bị triệt tiêu ($\\rho(W_{hh}) < 1$ dẫn đến $\\|g\\|_2 \\ll \\theta_{\\text{clip}}$), hệ số nhân đúng bằng `1` nên không khắc phục được sự mất mát thông tin xa; để giải quyết triệt tiêu cần kiến trúc có cổng như LSTM hoặc GRU."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-16-ex1",
+      "title": "Cài đặt lan truyền xuôi RNN và BPTT bằng NumPy",
+      "prompt": "Viết hai hàm `rnn_forward_numpy(X, W_xh, W_hh, b_h, W_hq, b_q, h_0=None)` và `rnn_bptt_mse(X, Y, W_xh, W_hh, b_h, W_hq, b_q, h_0=None)` bằng NumPy cho tensor chuỗi 3 chiều dạng `(N, T, d_in)` với hàm kích hoạt `tanh`. Quy ước nhân hàng là `z_t = X[:, t, :] @ W_xh + h_prev @ W_hh + b_h`, `h_t = np.tanh(z_t)` và `y_hat_t = h_t @ W_hq + b_q`. Hàm `rnn_bptt_mse` sử dụng mất mát `loss = 0.5 * np.sum((Y_hat - Y) ** 2) / N` và trả về `(loss, H, Y_hat, grads)` với `grads` là từ điển chứa `dW_xh`, `dW_hh`, `db_h`, `dW_hq`, `db_q`, `dh_0`. Cả hai hàm phải kiểm tra tính hợp lệ về số chiều và sự khớp nhau của kích thước các ma trận, ném `ValueError` nếu vi phạm.",
+      "starterCode": "import numpy as np\n\ndef rnn_forward_numpy(\n    X: np.ndarray,\n    W_xh: np.ndarray,\n    W_hh: np.ndarray,\n    b_h: np.ndarray,\n    W_hq: np.ndarray,\n    b_q: np.ndarray,\n    h_0: np.ndarray | None = None,\n) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    # Viết code của bạn tại đây\n    pass\n\ndef rnn_bptt_mse(\n    X: np.ndarray,\n    Y: np.ndarray,\n    W_xh: np.ndarray,\n    W_hh: np.ndarray,\n    b_h: np.ndarray,\n    W_hq: np.ndarray,\n    b_q: np.ndarray,\n    h_0: np.ndarray | None = None,\n) -> tuple[float, np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    # Viết code của bạn tại đây\n    pass\n\nx_sample = np.array([[[1.0], [2.0]]], dtype=np.float64)\ny_sample = np.array([[[0.5], [1.0]]], dtype=np.float64)\nw_xh_s = np.array([[0.5]], dtype=np.float64)\nw_hh_s = np.array([[0.5]], dtype=np.float64)\nb_h_s = np.array([0.0], dtype=np.float64)\nw_hq_s = np.array([[1.0]], dtype=np.float64)\nb_q_s = np.array([0.0], dtype=np.float64)\n\nloss_s, h_s, _, grads_s = rnn_bptt_mse(x_sample, y_sample, w_xh_s, w_hh_s, b_h_s, w_hq_s, b_q_s)\nprint(\"H_shape:\", h_s.shape)\nprint(\"H_vals:\", [round(float(v), 4) for v in h_s[0, :, 0]])\nprint(\"loss:\", round(loss_s, 6))\nprint(\"dW_xh:\", round(float(grads_s[\"dW_xh\"][0, 0]), 6))\nprint(\"dW_hh:\", round(float(grads_s[\"dW_hh\"][0, 0]), 6))\nprint(\"dW_hq:\", round(float(grads_s[\"dW_hq\"][0, 0]), 6))",
+      "sampleInput": "X=(1, 2, 1) [[[1.0], [2.0]]], Y=(1, 2, 1) [[[0.5], [1.0]]], W_xh=[[0.5]], W_hh=[[0.5]], W_hq=[[1.0]]",
+      "sampleOutput": "H_shape: (1, 2, 1)\nH_vals: [0.4621, 0.8429]\nloss: 0.01306\ndW_xh: -0.138664\ndW_hh: -0.021022\ndW_hq: -0.149935",
+      "hints": [
+        "Kiểm tra `X.ndim == 3`, `N, T, d_in > 0`, `W_xh.shape == (d_in, d_h)`, `W_hh.shape == (d_h, d_h)`, `b_h.shape == (d_h,)`, `W_hq.shape == (d_h, d_out)`, `b_q.shape == (d_out,)` và `h_0` nếu khác `None` có dạng `(N, d_h)`.",
+        "Trong `rnn_forward_numpy`, lặp `t` từ `0` đến `T - 1`, cập nhật `h_t = np.tanh(x_arr[:, t, :] @ w_xh + h_prev @ w_hh + b_h)` rồi lưu vào `H[:, t, :]` và `Y_hat[:, t, :]`.",
+        "Trong `rnn_bptt_mse`, khởi tạo `dh_next = np.zeros((N, d_h))`, lặp ngược `t` từ `T - 1` xuống `0`: tính `dy_t = (Y_hat[:, t, :] - Y[:, t, :]) / N`, `dh_t = dy_t @ W_hq.T + dh_next`, `dz_t = dh_t * (1.0 - H[:, t, :] ** 2)` rồi cộng dồn các gradient."
+      ],
+      "solution": "import numpy as np\n\ndef rnn_forward_numpy(\n    X: np.ndarray,\n    W_xh: np.ndarray,\n    W_hh: np.ndarray,\n    b_h: np.ndarray,\n    W_hq: np.ndarray,\n    b_q: np.ndarray,\n    h_0: np.ndarray | None = None,\n) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    x_arr = np.asarray(X, dtype=np.float64)\n    w_xh = np.asarray(W_xh, dtype=np.float64)\n    w_hh = np.asarray(W_hh, dtype=np.float64)\n    bh_arr = np.asarray(b_h, dtype=np.float64)\n    w_hq = np.asarray(W_hq, dtype=np.float64)\n    bq_arr = np.asarray(b_q, dtype=np.float64)\n    if x_arr.ndim != 3:\n        raise ValueError(\"X phải là tensor 3 chiều dạng (N, T, d_in).\")\n    n_batch, seq_len, d_in = x_arr.shape\n    if n_batch <= 0 or seq_len <= 0 or d_in <= 0:\n        raise ValueError(\"Các chiều N, T, d_in phải lớn hơn 0.\")\n    if w_xh.ndim != 2 or w_xh.shape[0] != d_in:\n        raise ValueError(f\"W_xh phải có dạng ({d_in}, d_h).\")\n    d_h = w_xh.shape[1]\n    if w_hh.shape != (d_h, d_h):\n        raise ValueError(f\"W_hh phải có dạng ({d_h}, {d_h}).\")\n    if bh_arr.shape != (d_h,):\n        raise ValueError(f\"b_h phải có dạng ({d_h},).\")\n    if w_hq.ndim != 2 or w_hq.shape[0] != d_h:\n        raise ValueError(f\"W_hq phải có dạng ({d_h}, d_out).\")\n    d_out = w_hq.shape[1]\n    if bq_arr.shape != (d_out,):\n        raise ValueError(f\"b_q phải có dạng ({d_out},).\")\n    if h_0 is None:\n        h_prev = np.zeros((n_batch, d_h), dtype=np.float64)\n    else:\n        h_prev = np.asarray(h_0, dtype=np.float64)\n        if h_prev.shape != (n_batch, d_h):\n            raise ValueError(f\"h_0 phải có dạng ({n_batch}, {d_h}).\")\n    h_init = h_prev.copy()\n    h_states = np.zeros((n_batch, seq_len, d_h), dtype=np.float64)\n    y_hat = np.zeros((n_batch, seq_len, d_out), dtype=np.float64)\n    for t in range(seq_len):\n        z_t = x_arr[:, t, :] @ w_xh + h_prev @ w_hh + bh_arr\n        h_t = np.tanh(z_t)\n        y_t = h_t @ w_hq + bq_arr\n        h_states[:, t, :] = h_t\n        y_hat[:, t, :] = y_t\n        h_prev = h_t\n    cache = {\"X\": x_arr, \"H\": h_states, \"h_init\": h_init, \"W_xh\": w_xh, \"W_hh\": w_hh, \"W_hq\": w_hq}\n    return h_states, y_hat, cache\n\ndef rnn_bptt_mse(\n    X: np.ndarray,\n    Y: np.ndarray,\n    W_xh: np.ndarray,\n    W_hh: np.ndarray,\n    b_h: np.ndarray,\n    W_hq: np.ndarray,\n    b_q: np.ndarray,\n    h_0: np.ndarray | None = None,\n) -> tuple[float, np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    y_arr = np.asarray(Y, dtype=np.float64)\n    h_states, y_hat, cache = rnn_forward_numpy(X, W_xh, W_hh, b_h, W_hq, b_q, h_0=h_0)\n    if y_arr.shape != y_hat.shape:\n        raise ValueError(f\"Y phải có dạng {y_hat.shape}, nhận được {y_arr.shape}.\")\n    n_batch, seq_len, d_out = y_hat.shape\n    x_arr = cache[\"X\"]\n    w_xh = cache[\"W_xh\"]\n    w_hh = cache[\"W_hh\"]\n    w_hq = cache[\"W_hq\"]\n    h_init = cache[\"h_init\"]\n    loss = float(0.5 * np.sum((y_hat - y_arr) ** 2) / n_batch)\n    d_w_xh = np.zeros_like(w_xh)\n    d_w_hh = np.zeros_like(w_hh)\n    d_b_h = np.zeros(w_hh.shape[0], dtype=np.float64)\n    d_w_hq = np.zeros_like(w_hq)\n    d_b_q = np.zeros(d_out, dtype=np.float64)\n    dh_next = np.zeros((n_batch, w_hh.shape[0]), dtype=np.float64)\n    for t in range(seq_len - 1, -1, -1):\n        dy_t = (y_hat[:, t, :] - y_arr[:, t, :]) / n_batch\n        h_t = h_states[:, t, :]\n        h_prev = h_init if t == 0 else h_states[:, t - 1, :]\n        d_w_hq += h_t.T @ dy_t\n        d_b_q += np.sum(dy_t, axis=0)\n        dh_t = dy_t @ w_hq.T + dh_next\n        dz_t = dh_t * (1.0 - h_t ** 2)\n        d_w_xh += x_arr[:, t, :].T @ dz_t\n        d_w_hh += h_prev.T @ dz_t\n        d_b_h += np.sum(dz_t, axis=0)\n        dh_next = dz_t @ w_hh.T\n    grads = {\"dW_xh\": d_w_xh, \"dW_hh\": d_w_hh, \"db_h\": d_b_h, \"dW_hq\": d_w_hq, \"db_q\": d_b_q, \"dh_0\": dh_next}\n    return loss, h_states, y_hat, grads",
+      "rubric": [
+        "Kiểm tra đầy đủ số chiều của tensor chuỗi X (N, T, d_in), Y (N, T, d_out) và sự khớp kích thước của W_xh, W_hh, b_h, W_hq, b_q, h_0.",
+        "Cài đặt chính xác vòng lặp lan truyền xuôi theo thời gian với hàm kích hoạt tanh và phép chiếu đầu ra.",
+        "Cài đặt chính xác vòng lặp BPTT từ T-1 về 0, gộp gradient từ đầu ra tại t và từ bước t+1, cộng dồn đúng các gradient tham số dùng chung."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

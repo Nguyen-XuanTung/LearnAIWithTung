@@ -17,3 +17,11 @@ Tài liệu này tổng hợp kết quả kiểm tra văn phong tiếng Việt t
   - Chuẩn hóa các từ dịch chưa tự nhiên hoặc mang tính khẩu ngữ (*"mục tiêu tối hậu"* -> *"mục tiêu cốt lõi"*, *"văng ngoại lệ"* -> *"ném ngoại lệ"*, *"gây lỗi crash"* -> *"gây lỗi dừng chương trình"*, *"chiều cao ($d$ quá lớn)"* -> *"số chiều lớn ($d$ quá lớn)"*, *"hiệu chuẩn chuẩn xác"* -> *"hiệu chuẩn chính xác"*).
   - Việt hóa các tiêu đề mục trong notebook `ml-18.ipynb`, `ml-24.ipynb` và sửa lỗi thiếu dấu trong `ml-14.svg`.
   - Xác nhận toàn bộ công thức inline tuân thủ KaTeX và không chứa em dash/en dash hoặc emoji.
+
+## Course 02: Deep Learning (`dl-01` đến `dl-20`)
+
+- Tự động kiểm tra bằng `scripts/lint_vietnamese.py`: **0 vi phạm**.
+- Chỉnh sửa biên tập theo ngữ cảnh:
+  - Việt hóa toàn bộ tiêu đề mục trong `dl-04.ipynb` theo chuẩn sentence-case tiếng Việt.
+  - Sửa cụm từ lặp/chưa tự nhiên (*"cấu trúc kiến trúc"* -> *"thiết kế kiến trúc"* trong `dl-15.md`, *"Bài toán có checkpoint dài nhiều giờ"* -> *"Quá trình huấn luyện kéo dài nhiều giờ"* trong `dl-09.md`).
+  - Chuẩn hóa toàn bộ ký tự toán học KaTeX (`\lvert z \rvert`, `\\rho`, `0` lỗi KaTeX).

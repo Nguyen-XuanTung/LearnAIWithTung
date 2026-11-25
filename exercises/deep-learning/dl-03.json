@@ -1,0 +1,72 @@
+{
+  "lessonId": "dl-03",
+  "quizzes": [
+    {
+      "id": "dl-03-q1",
+      "type": "single_choice",
+      "question": "Điều gì xảy ra nếu xây dựng mạng MLP gồm 5 lớp tuyến tính liên tiếp nhưng không đặt bất kỳ hàm kích hoạt phi tuyến nào ở giữa?",
+      "options": [
+        "Mạng vẫn chỉ biểu diễn được một phép biến đổi tuyến tính duy nhất tương đương mạng 1 lớp",
+        "Mạng tự động học được hàm XOR vì có tới 5 ma trận trọng số",
+        "Số lượng tham số giảm xuống bằng số tham số của 1 lớp tuyến tính",
+        "Đầu ra của mạng luôn nằm trong khoảng từ 0 đến 1"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Hợp thành của nhiều phép biến đổi affine liên tiếp vẫn là một phép biến đổi affine dạng W_eq x + b_eq. Không có hàm kích hoạt phi tuyến, việc tăng thêm số lớp ẩn không tăng sức biểu diễn phi tuyến của mô hình."
+    },
+    {
+      "id": "dl-03-q2",
+      "type": "single_choice",
+      "question": "Một batch ảnh màu có kích thước `(32, 3, 28, 28)` theo quy ước `(N, C, H, W)` được làm phẳng bằng `nn.Flatten()` rồi đưa qua lớp `nn.Linear(in_features=2352, out_features=128)`. Kích thước của tensor đầu ra và ma trận `weight` của lớp `nn.Linear` này lần lượt là bao nhiêu?",
+      "options": [
+        "Đầu ra `(32, 128)`, `weight` có shape `(2352, 128)`",
+        "Đầu ra `(32, 128)`, `weight` có shape `(128, 2352)`",
+        "Đầu ra `(32, 3, 28, 128)`, `weight` có shape `(128, 28)`",
+        "Đầu ra `(128, 32)`, `weight` có shape `(128, 2352)`"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Sau `nn.Flatten()`, tensor có shape `(32, 3 * 28 * 28) = (32, 2352)`. Lớp `nn.Linear(2352, 128)` biến đổi mỗi mẫu 2352 chiều thành vector 128 chiều nên đầu ra có shape `(32, 128)`. Trong PyTorch, ma trận `weight` được lưu ở dạng chuyển vị có shape `(out_features, in_features) = (128, 2352)`."
+    },
+    {
+      "id": "dl-03-q3",
+      "type": "code_output",
+      "question": "Đoạn code PyTorch sau in ra kích thước tensor đầu ra nào?\n```python\nimport torch\nfrom torch import nn\n\nx = torch.randn(4, 10, 64)  # (N, T, d_model)\nffn = nn.Sequential(nn.Linear(64, 256), nn.ReLU(), nn.Linear(256, 32))\ny = ffn(x)\nprint(tuple(y.shape))\n```",
+      "options": [
+        "(4, 32)",
+        "(4, 10, 32)",
+        "(40, 32)",
+        "Báo lỗi RuntimeError vì nn.Linear chỉ nhận tensor 2 chiều"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Trong PyTorch, `nn.Linear` áp dụng phép biến đổi tuyến tính độc lập trên chiều cuối cùng của tensor đầu vào và giữ nguyên toàn bộ các chiều phía trước `(N, T)`. Do đó `(4, 10, 64)` biến đổi trục cuối `64 -> 256 -> 32` cho ra `(4, 10, 32)`."
+    },
+    {
+      "id": "dl-03-q4",
+      "type": "true_false",
+      "question": "Một mạng MLP nhận ảnh kích thước `(N, C, H, W)` làm phẳng thành `(N, C*H*W)` vẫn bảo toàn nguyên vẹn thông tin vị trí không gian 2D giữa các điểm ảnh lân cận như mạng tích chập (CNN).",
+      "correctAnswer": false,
+      "explanation": "Sai. Khi làm phẳng ma trận ảnh 2D thành vector 1 chiều, mọi điểm ảnh được nối vào lớp ẩn như các cột đặc trưng độc lập. Nếu xáo trộn cố định thứ tự các pixel trên toàn bộ tập dữ liệu, MLP vẫn huấn luyện như cũ nhưng đánh mất cấu trúc lân cận không gian và tính bất biến dịch chuyển."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-03-ex1",
+      "title": "Lan truyền xuôi MLP 1 lớp ẩn và đếm số tham số",
+      "prompt": "Viết hàm `mlp_forward_and_count(X, W1, b1, W2, b2)` bằng NumPy thực hiện lan truyền xuôi cho MLP 1 lớp ẩn với hàm kích hoạt ReLU ở lớp ẩn và đầu ra tuyến tính ở lớp cuối. Nếu `X` có 4 chiều `(N, C, H, W)`, hãy tự động làm phẳng về `(N, C*H*W)`; nếu `X` có 2 chiều `(N, d)`, giữ nguyên; các số chiều khác hoặc kích thước `W1`, `b1`, `W2`, `b2` không khớp phải ném `ValueError`. Hàm trả về tuple `(logits_rounded, total_params)` trong đó `logits_rounded` được làm tròn 6 chữ số thập phân bằng `np.round(..., 6)` và `total_params` là tổng số phần tử của `W1`, `b1`, `W2`, `b2`.",
+      "starterCode": "import numpy as np\n\ndef mlp_forward_and_count(\n    X: np.ndarray,\n    W1: np.ndarray,\n    b1: np.ndarray,\n    W2: np.ndarray,\n    b2: np.ndarray,\n) -> tuple[np.ndarray, int]:\n    # Viết code của bạn tại đây\n    pass\n\nX_xor = np.array([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]])\nW1 = np.array([[1.0, 1.0], [1.0, 1.0]])\nb1 = np.array([0.0, -1.0])\nW2 = np.array([[1.0], [-2.0]])\nb2 = np.array([0.0])\nout, n_params = mlp_forward_and_count(X_xor, W1, b1, W2, b2)\nprint(out.ravel().tolist(), n_params)",
+      "sampleInput": "X_xor shape (4, 2), W1 shape (2, 2), b1 shape (2,), W2 shape (2, 1), b2 shape (1,)",
+      "sampleOutput": "[0.0, 1.0, 1.0, 0.0] 9",
+      "hints": [
+        "Kiểm tra `X.ndim`: nếu bằng 4 thì kiểm tra các chiều dương và gọi `X.reshape(X.shape[0], -1)`; nếu bằng 2 giữ nguyên; nếu khác thì ném `ValueError`.",
+        "Kiểm tra khớp chiều giữa `X_flat` có shape `(N, d)`, `W1` `(d, h)`, `b1` `(h,)`, `W2` `(h, K)` và `b2` `(K,)`.",
+        "Tính `hidden = np.maximum(0.0, X_flat @ W1 + b1)`, sau đó `logits = np.round(hidden @ W2 + b2, 6)` và `total_params = int(W1.size + b1.size + W2.size + b2.size)`."
+      ],
+      "solution": "import numpy as np\n\ndef mlp_forward_and_count(\n    X: np.ndarray,\n    W1: np.ndarray,\n    b1: np.ndarray,\n    W2: np.ndarray,\n    b2: np.ndarray,\n) -> tuple[np.ndarray, int]:\n    if X.ndim == 2:\n        X_flat = X.astype(np.float64)\n    elif X.ndim == 4:\n        if min(X.shape) <= 0:\n            raise ValueError(\"Các chiều của batch ảnh (N, C, H, W) phải dương.\")\n        X_flat = X.reshape(X.shape[0], -1).astype(np.float64)\n    else:\n        raise ValueError(\"X phải có 2 chiều (N, d) hoặc 4 chiều (N, C, H, W).\")\n\n    if X_flat.shape[0] == 0 or X_flat.shape[1] == 0:\n        raise ValueError(\"X không được rỗng.\")\n\n    d = X_flat.shape[1]\n    if W1.ndim != 2 or W1.shape[0] != d:\n        raise ValueError(\"W1 phải có shape (d, h) khớp với số đặc trưng sau làm phẳng.\")\n    h = W1.shape[1]\n    if h == 0:\n        raise ValueError(\"Số neuron lớp ẩn h phải lớn hơn 0.\")\n    if b1.ndim != 1 or b1.shape[0] != h:\n        raise ValueError(\"b1 phải là vector 1D có shape (h,).\")\n    if W2.ndim != 2 or W2.shape[0] != h or W2.shape[1] == 0:\n        raise ValueError(\"W2 phải có shape (h, K) với K > 0.\")\n    k = W2.shape[1]\n    if b2.ndim != 1 or b2.shape[0] != k:\n        raise ValueError(\"b2 phải là vector 1D có shape (K,).\")\n\n    hidden = np.maximum(0.0, X_flat @ W1 + b1)\n    logits = np.round(hidden @ W2 + b2, 6)\n    total_params = int(W1.size + b1.size + W2.size + b2.size)\n    return logits, total_params",
+      "rubric": [
+        "Xử lý đúng cả hai quy ước đầu vào `(N, d)` và `(N, C, H, W)` (tự động làm phẳng về `(N, C*H*W)`).",
+        "Kiểm tra đầy đủ điều kiện biên và ném `ValueError` khi kích thước giữa `X`, `W1`, `b1`, `W2`, `b2` không khớp.",
+        "Áp dụng đúng hàm kích hoạt ReLU ở lớp ẩn và đếm chính xác tổng số tham số."
+      ]
+    }
+  ]
+}

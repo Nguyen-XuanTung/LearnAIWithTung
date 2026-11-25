@@ -1,0 +1,72 @@
+{
+  "lessonId": "dl-09",
+  "quizzes": [
+    {
+      "id": "dl-09-q1",
+      "type": "single_choice",
+      "question": "Trong giai đoạn kiểm định (validation) và suy luận trên PyTorch, vì sao ta phải kết hợp cả `model.eval()` và `with torch.no_grad():`?",
+      "options": [
+        "`model.eval()` tắt `Dropout` và chuyển `BatchNorm` sang dùng thống kê tích lũy cố định, còn `torch.no_grad()` tắt việc xây dựng đồ thị tính toán để giảm RAM/VRAM và tăng tốc",
+        "`model.eval()` tự động tắt luôn `autograd`, nên `torch.no_grad()` chỉ dùng để khóa trọng số không cho thay đổi giá trị",
+        "`torch.no_grad()` tự động tắt `Dropout`, còn `model.eval()` chỉ có tác dụng xóa gradient cũ sau epoch huấn luyện",
+        "Chỉ cần gọi `model.eval()` trước vòng lặp, vì khi chuyển sang chế độ đánh giá thì PyTorch không bao giờ lưu các tensor trung gian nữa"
+      ],
+      "correctAnswer": 0,
+      "explanation": "`model.eval()` và `torch.no_grad()` là hai cơ chế độc lập. `model.eval()` thay đổi hành vi của các lớp phụ thuộc chế độ như `Dropout` (tắt ngẫu nhiên hóa) và `BatchNorm` (dùng `running_mean` và `running_var` thay vì thống kê của batch hiện tại). Trong khi đó, `torch.no_grad()` tắt bộ máy `autograd` để không lưu activation trung gian phục vụ `backward()`, giúp tiết kiệm bộ nhớ và tăng tốc đáng kể."
+    },
+    {
+      "id": "dl-09-q2",
+      "type": "code_output",
+      "question": "Đoạn code PyTorch sau đây in ra kết quả nào?\n```python\nimport torch\nimport torch.nn as nn\n\nlayer = nn.Linear(2, 1, bias=False)\nx1 = torch.tensor([[2.0, 1.0]])\nx2 = torch.tensor([[0.5, 3.0]])\nlayer(x1).sum().backward()\nlayer(x2).sum().backward()\nprint([round(float(v), 2) for v in layer.weight.grad[0]])\n```",
+      "options": [
+        "[2.5, 4.0]",
+        "[0.5, 3.0]",
+        "[2.0, 1.0]",
+        "[1.25, 2.0]"
+      ],
+      "correctAnswer": 0,
+      "explanation": "PyTorch mặc định cộng dồn (`+=`) gradient vào thuộc tính `.grad` mỗi khi gọi `.backward()`. Ở lần `backward()` thứ nhất với `x1 = [2.0, 1.0]`, `layer.weight.grad` nhận giá trị `[2.0, 1.0]`. Vì không gọi `zero_grad()`, lần `backward()` thứ hai với `x2 = [0.5, 3.0]` cộng thêm `[0.5, 3.0]` vào `[2.0, 1.0]`, cho kết quả `[2.5, 4.0]`."
+    },
+    {
+      "id": "dl-09-q3",
+      "type": "true_false",
+      "question": "Cũng giống như `BatchNorm1d` hay `BatchNorm2d`, lớp `nn.LayerNorm` duy trì hai bộ đệm `running_mean` và `running_var` cập nhật theo từng batch nên cho đầu ra khác nhau giữa `model.train()` và `model.eval()`.",
+      "correctAnswer": false,
+      "explanation": "Sai. `LayerNorm` chuẩn hóa độc lập trên các trục đặc trưng của từng mẫu hoặc từng token (ví dụ dọc trục `d_model` trên tensor `(N, T, d_model)`), hoàn toàn không phụ thuộc vào các mẫu khác trong batch và không lưu `running_mean` hay `running_var`. Do đó, hành vi của `LayerNorm` giống hệt nhau ở `model.train()` và `model.eval()`."
+    },
+    {
+      "id": "dl-09-q4",
+      "type": "single_choice",
+      "question": "Khi lưu checkpoint giữa chừng để có thể huấn luyện tiếp (resume training) sau này với `AdamW`, thành phần nào bắt buộc phải lưu cùng với `model.state_dict()`?",
+      "options": [
+        "`optimizer.state_dict()`, số `epoch` hiện tại và chỉ số tốt nhất như `best_val_loss`",
+        "Chỉ cần lưu `model.state_dict()` vì `AdamW` tự suy ra được momentum từ trọng số mô hình",
+        "Chỉ cần lưu `loss.item()` và đầu ra logits của batch cuối cùng",
+        "Lưu toàn bộ tập dữ liệu huấn luyện dưới dạng tensor vào file `.pt`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Các optimizer thích nghi như `Adam` hay `AdamW` lưu trạng thái động lực (`exp_avg`, `exp_avg_sq` và bộ đếm `step`) bên trong `optimizer.state_dict()`. Nếu không lưu và nạp lại `optimizer.state_dict()` cùng với `epoch` và `best_val_loss`, quá trình huấn luyện khi resume sẽ bị mất thông tin bước học và quán tính, gây sốc gradient."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-09-ex1",
+      "title": "Xây dựng hàm đánh giá và vòng lặp huấn luyện kèm Checkpoint trong PyTorch",
+      "prompt": "Hoàn thiện hai hàm `evaluate_model(model, loader, criterion)` và `train_with_best_checkpoint(model, train_loader, val_loader, criterion, optimizer, epochs)`. Trong đó: `evaluate_model` chuyển sang `model.eval()`, bọc tính toán trong `with torch.no_grad():`, tính mất mát trung bình có trọng số theo số mẫu của từng batch và độ chính xác toàn tập, ném `ValueError` nếu `loader` rỗng. `train_with_best_checkpoint` kiểm tra `epochs >= 1`, chạy huấn luyện theo từng epoch ở chế độ `model.train()` (có gọi `optimizer.zero_grad(set_to_none=True)`), gọi `evaluate_model` cuối mỗi epoch, lưu checkpoint (`epoch`, `best_val_loss`, `model_state_dict`, `optimizer_state_dict`) vào bộ đệm `io.BytesIO` mỗi khi `val_loss` cải thiện, sau đó nạp lại checkpoint tốt nhất bằng `torch.load(..., weights_only=True)` và trả về dictionary gồm `best_epoch`, `best_val_loss`, `final_val_loss`, `final_val_acc` làm tròn 6 chữ số thập phân.",
+      "starterCode": "import io\nimport torch\nimport torch.nn as nn\nfrom torch.utils.data import DataLoader, TensorDataset\n\ndef evaluate_model(\n    model: nn.Module,\n    loader: DataLoader,\n    criterion: nn.Module,\n) -> tuple[float, float]:\n    # Viết code của bạn tại đây\n    pass\n\ndef train_with_best_checkpoint(\n    model: nn.Module,\n    train_loader: DataLoader,\n    val_loader: DataLoader,\n    criterion: nn.Module,\n    optimizer: torch.optim.Optimizer,\n    epochs: int,\n) -> dict[str, float | int]:\n    # Viết code của bạn tại đây\n    pass\n\ntorch.manual_seed(42)\nX_tr = torch.randn(40, 4)\ny_tr = (X_tr[:, 0] + X_tr[:, 1] > 0).long()\nX_va = torch.randn(14, 4)\ny_va = (X_va[:, 0] + X_va[:, 1] > 0).long()\n\ntrain_loader = DataLoader(TensorDataset(X_tr, y_tr), batch_size=16, shuffle=False)\nval_loader = DataLoader(TensorDataset(X_va, y_va), batch_size=8, shuffle=False)\n\nnet = nn.Sequential(\n    nn.Linear(4, 12),\n    nn.BatchNorm1d(12),\n    nn.ReLU(),\n    nn.Dropout(0.1),\n    nn.Linear(12, 2),\n)\nopt = torch.optim.Adam(net.parameters(), lr=0.05)\ncrit = nn.CrossEntropyLoss()\nprint(\"summary:\", train_with_best_checkpoint(net, train_loader, val_loader, crit, opt, epochs=12))",
+      "sampleInput": "X_tr=(40, 4), X_va=(14, 4), epochs=12, batch_size_train=16, batch_size_val=8, seed=42",
+      "sampleOutput": "summary: {'best_epoch': 6, 'best_val_loss': 0.089025, 'final_val_loss': 0.089025, 'final_val_acc': 1.0}",
+      "hints": [
+        "Trong `evaluate_model`, gọi `model.eval()` trước khối `with torch.no_grad():`, cộng dồn `loss.item() * y_batch.size(0)` và `(logits.argmax(dim=1) == y_batch).sum().item()` rồi chia cho tổng số mẫu `total_samples`.",
+        "Trong vòng lặp `epochs` của `train_with_best_checkpoint`, luôn đặt `model.train()` ở đầu mỗi epoch và gọi `optimizer.zero_grad(set_to_none=True)` trước `logits = model(x_batch)`.",
+        "Khi `val_loss < best_val_loss`, tạo `best_buffer = io.BytesIO()`, gọi `torch.save({...}, best_buffer)`. Sau khi hết vòng lặp, gọi `best_buffer.seek(0)` và `torch.load(best_buffer, weights_only=True)` để khôi phục `model.load_state_dict(...)` rồi đánh giá lại."
+      ],
+      "solution": "import io\nimport torch\nimport torch.nn as nn\nfrom torch.utils.data import DataLoader, TensorDataset\n\ndef evaluate_model(\n    model: nn.Module,\n    loader: DataLoader,\n    criterion: nn.Module,\n) -> tuple[float, float]:\n    model.eval()\n    total_loss = 0.0\n    total_correct = 0\n    total_samples = 0\n\n    with torch.no_grad():\n        for x_batch, y_batch in loader:\n            logits = model(x_batch)\n            loss = criterion(logits, y_batch)\n            batch_size = int(y_batch.size(0))\n            total_loss += float(loss.item()) * batch_size\n            total_correct += int((logits.argmax(dim=1) == y_batch).sum().item())\n            total_samples += batch_size\n\n    if total_samples == 0:\n        raise ValueError(\"DataLoader đánh giá không được rỗng.\")\n    return total_loss / total_samples, total_correct / total_samples\n\ndef train_with_best_checkpoint(\n    model: nn.Module,\n    train_loader: DataLoader,\n    val_loader: DataLoader,\n    criterion: nn.Module,\n    optimizer: torch.optim.Optimizer,\n    epochs: int,\n) -> dict[str, float | int]:\n    if epochs < 1:\n        raise ValueError(\"Số epoch phải lớn hơn hoặc bằng 1.\")\n\n    best_val_loss = float(\"inf\")\n    best_epoch = 0\n    best_buffer = io.BytesIO()\n\n    for epoch in range(1, epochs + 1):\n        model.train()\n        seen_samples = 0\n        for x_batch, y_batch in train_loader:\n            optimizer.zero_grad(set_to_none=True)\n            logits = model(x_batch)\n            loss = criterion(logits, y_batch)\n            loss.backward()\n            optimizer.step()\n            seen_samples += int(y_batch.size(0))\n\n        if seen_samples == 0:\n            raise ValueError(\"DataLoader huấn luyện không được rỗng.\")\n\n        val_loss, _ = evaluate_model(model, val_loader, criterion)\n        if val_loss < best_val_loss:\n            best_val_loss = val_loss\n            best_epoch = epoch\n            best_buffer = io.BytesIO()\n            torch.save(\n                {\n                    \"epoch\": epoch,\n                    \"best_val_loss\": best_val_loss,\n                    \"model_state_dict\": model.state_dict(),\n                    \"optimizer_state_dict\": optimizer.state_dict(),\n                },\n                best_buffer,\n            )\n\n    best_buffer.seek(0)\n    checkpoint = torch.load(best_buffer, weights_only=True)\n    model.load_state_dict(checkpoint[\"model_state_dict\"])\n    final_val_loss, final_val_acc = evaluate_model(model, val_loader, criterion)\n\n    return {\n        \"best_epoch\": int(best_epoch),\n        \"best_val_loss\": round(float(best_val_loss), 6),\n        \"final_val_loss\": round(float(final_val_loss), 6),\n        \"final_val_acc\": round(float(final_val_acc), 6),\n    }",
+      "rubric": [
+        "Đặt đúng model.eval() và torch.no_grad() trong evaluate_model, đồng thời tính trung bình loss theo đúng trọng số kích thước batch.",
+        "Đặt model.train() và optimizer.zero_grad(set_to_none=True) trong từng bước huấn luyện của mỗi epoch.",
+        "Lưu đầy đủ state_dict vào buffer khi val_loss cải thiện và khôi phục chính xác mô hình ở best_epoch trước khi trả về kết quả."
+      ]
+    }
+  ]
+}

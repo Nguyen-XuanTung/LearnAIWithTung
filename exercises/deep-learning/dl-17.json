@@ -1,0 +1,72 @@
+{
+  "lessonId": "dl-17",
+  "quizzes": [
+    {
+      "id": "dl-17-q1",
+      "type": "single_choice",
+      "question": "Vì sao trạng thái ô nhớ $c_t = f_t \\odot c_{t-1} + i_t \\odot \\tilde{c}_t$ của LSTM khắc phục được hiện tượng triệt tiêu gradient tốt hơn RNN thuần túy $h_t = \\tanh(W_{xh} x_t + W_{hh} h_{t-1} + b)$?",
+      "options": [
+        "Đạo hàm $\\partial c_t / \\partial c_{t-1}$ đi qua phép cộng tuyến tính có hệ số $f_t$, tránh chuỗi nhân ma trận lặp lại cùng đạo hàm bão hòa của $\\tanh$",
+        "LSTM loại bỏ hoàn toàn phép nhân với tham số học được và không dùng hàm $\\tanh$ ở bất kỳ vị trí nào",
+        "Hàm kích hoạt Sigmoid của các cổng luôn có đạo hàm lớn hơn $1$ nên gradient tăng theo cấp số nhân",
+        "LSTM xử lý tất cả các bước thời gian song song mà không cần truyền trạng thái từ bước $t-1$ sang bước $t$"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Trong RNN thuần túy, gradient truyền ngược qua $T$ bước phải nhân lặp lại với $W_{hh}^\\top \\operatorname{diag}(1 - h_t^2)$, rất dễ thu nhỏ về $0$ khi giá trị riêng lớn nhất nhỏ hơn $1$. Trong LSTM, thành phần chủ đạo của $\\partial c_t / \\partial c_{t-1}$ là $f_t$, tạo thành một đường truyền cộng (additive highway): khi cổng quên $f_t$ mở gần $1$, thông tin và gradient có thể đi xuyên qua nhiều bước thời gian mà ít bị suy giảm."
+    },
+    {
+      "id": "dl-17-q2",
+      "type": "code_output",
+      "question": "Đoạn code PyTorch sau in ra hai bộ kích thước nào?\n```python\nimport torch\nimport torch.nn as nn\n\nx = torch.randn(8, 12, 16)\nlstm = nn.LSTM(input_size=16, hidden_size=32, num_layers=2, batch_first=True)\nout, (h_n, c_n) = lstm(x)\nprint(tuple(out.shape), tuple(h_n.shape))\n```",
+      "options": [
+        "`(8, 12, 32) (2, 8, 32)`",
+        "`(12, 8, 32) (8, 2, 32)`",
+        "`(8, 12, 64) (2, 8, 64)`",
+        "`(8, 12, 32) (8, 2, 32)`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Với `batch_first=True`, tensor `out` chứa trạng thái ẩn của tầng cuối tại mọi bước thời gian nên có kích thước `(N, T, d_h) = (8, 12, 32)`. Riêng `h_n` và `c_n` luôn giữ trục `(num_layers * num_directions, N, d_h)` kể cả khi `batch_first=True`, nên `h_n.shape` là `(2, 8, 32)`."
+    },
+    {
+      "id": "dl-17-q3",
+      "type": "true_false",
+      "question": "Tế bào GRU duy trì cả hai vector trạng thái riêng biệt là $c_t$ và $h_t$ giống LSTM, nhưng chỉ bỏ bớt hàm kích hoạt $\\tanh$ nên có cùng số lượng tham số với LSTM.",
+      "correctAnswer": false,
+      "explanation": "Sai. GRU gộp trạng thái ô nhớ $c_t$ và trạng thái ẩn $h_t$ thành một vector $h_t$ duy nhất, đồng thời dùng hai cổng là cổng đặt lại $r_t$ và cổng cập nhật $z_t$ cùng trạng thái ứng viên $\\tilde{h}_t$. Nhờ chỉ có $3$ khối chiếu tuyến tính thay vì $4$, GRU tiêu tốn khoảng $3/4$ số tham số của LSTM với cùng kích thước $(d_{\\text{in}}, d_h)$."
+    },
+    {
+      "id": "dl-17-q4",
+      "type": "single_choice",
+      "question": "Với cùng `input_size = 16` và `hidden_size = 32` (`batch_first=True`, `bias=True`), số lượng tham số học được của `nn.GRU` và `nn.LSTM` trong PyTorch lần lượt là bao nhiêu?",
+      "options": [
+        "`GRU: 4,800` và `LSTM: 6,400`",
+        "`GRU: 3,200` và `LSTM: 4,800`",
+        "`GRU: 4,704` và `LSTM: 6,272`",
+        "`GRU: 6,400` và `LSTM: 4,800`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Mỗi cổng trong PyTorch có trọng số $W_{ih} \\in \\mathbb{R}^{d_h \\times d_{\\text{in}}}$, $W_{hh} \\in \\mathbb{R}^{d_h \\times d_h}$ và hai vector bias $b_{ih}, b_{hh} \\in \\mathbb{R}^{d_h}$. Một khối đơn lẻ (tương ứng `nn.RNN`) có $32 \\cdot (16 + 32) + 2 \\cdot 32 = 1600$ tham số. `nn.GRU` có $3$ khối nên tổng là $3 \\times 1600 = 4800$, còn `nn.LSTM` có $4$ khối nên tổng là $4 \\times 1600 = 6400$."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-17-ex1",
+      "title": "Cài đặt LSTM Cell và lan truyền xuôi theo chuỗi bằng NumPy",
+      "prompt": "Viết hai hàm `lstm_cell_forward(x_t, h_prev, c_prev, W_x, W_h, b)` và `lstm_sequence_forward(X, W_x, W_h, b, h0=None, c0=None)` hoàn toàn bằng NumPy cho tensor chuỗi 3 chiều dạng batch-first `(N, T, d_in)`. Các ma trận trọng số gộp 4 cổng theo đúng thứ tự `[i, f, g, o]` của PyTorch: `W_x` kích thước `(4 * d_h, d_in)`, `W_h` kích thước `(4 * d_h, d_h)`, và vector `b` kích thước `(4 * d_h,)`. Hàm `lstm_cell_forward` trả về `(h_t, c_t)` ở một bước thời gian, còn `lstm_sequence_forward` trả về bộ ba `(H_seq, h_T, c_T)` với `H_seq` có dạng `(N, T, d_h)`. Cả hai hàm phải kiểm tra tính hợp lệ của số chiều và kích thước đầu vào, ném `ValueError` nếu vi phạm.",
+      "starterCode": "import numpy as np\n\ndef _sigmoid(z: np.ndarray) -> np.ndarray:\n    z_clip = np.clip(z, -60.0, 60.0)\n    return 1.0 / (1.0 + np.exp(-z_clip))\n\ndef lstm_cell_forward(\n    x_t: np.ndarray,\n    h_prev: np.ndarray,\n    c_prev: np.ndarray,\n    W_x: np.ndarray,\n    W_h: np.ndarray,\n    b: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\ndef lstm_sequence_forward(\n    X: np.ndarray,\n    W_x: np.ndarray,\n    W_h: np.ndarray,\n    b: np.ndarray,\n    h0: np.ndarray | None = None,\n    c0: np.ndarray | None = None,\n) -> tuple[np.ndarray, np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\nX_sample = np.array([[[1.0, 0.0], [0.0, 1.0]]], dtype=np.float64)\nW_x_sample = np.array(\n    [\n        [0.0, 0.0], [0.0, 0.0],\n        [1.0, 0.0], [0.0, 1.0],\n        [1.0, 0.5], [-0.5, 1.0],\n        [0.0, 1.0], [1.0, 0.0],\n    ],\n    dtype=np.float64,\n)\nW_h_sample = np.zeros((8, 2), dtype=np.float64)\nb_sample = np.zeros(8, dtype=np.float64)\n\nH_seq, h_last, c_last = lstm_sequence_forward(X_sample, W_x_sample, W_h_sample, b_sample)\nprint(\"H_seq_shape:\", H_seq.shape)\nprint(\"c_last:\", np.round(c_last[0], 4).tolist())\nprint(\"h_last:\", np.round(h_last[0], 4).tolist())",
+      "sampleInput": "X=(1, 2, 2), W_x=(8, 2), W_h=0_(8,2), b=0_(8,), h0=0, c0=0",
+      "sampleOutput": "H_seq_shape: (1, 2, 2)\nc_last: [0.4215, 0.2119]\nh_last: [0.2911, 0.1044]",
+      "hints": [
+        "Kiểm tra `x_t.ndim == 2`, `h_prev.shape == c_prev.shape`, batch size khớp nhau và khác 0, đồng thời `W_x.shape == (4*d_h, d_in)`, `W_h.shape == (4*d_h, d_h)`, `b.shape == (4*d_h,)`.",
+        "Tính tổ hợp tuyến tính gộp `gates = x_arr @ wx_arr.T + h_arr @ wh_arr.T + b_arr`, sau đó tách làm 4 phần bằng `np.split(gates, 4, axis=1)` theo đúng thứ tự `(g_i, g_f, g_g, g_o)`.",
+        "Áp dụng `_sigmoid` cho `g_i, g_f, g_o` và `np.tanh` cho `g_g`, cập nhật `c_t = f_t * c_arr + i_t * c_tilde` rồi `h_t = o_t * np.tanh(c_t)`, lặp qua `t in range(seq_len)` trong `lstm_sequence_forward`."
+      ],
+      "solution": "import numpy as np\n\ndef _sigmoid(z: np.ndarray) -> np.ndarray:\n    z_clip = np.clip(z, -60.0, 60.0)\n    return 1.0 / (1.0 + np.exp(-z_clip))\n\ndef lstm_cell_forward(\n    x_t: np.ndarray,\n    h_prev: np.ndarray,\n    c_prev: np.ndarray,\n    W_x: np.ndarray,\n    W_h: np.ndarray,\n    b: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray]:\n    x_arr = np.asarray(x_t, dtype=np.float64)\n    h_arr = np.asarray(h_prev, dtype=np.float64)\n    c_arr = np.asarray(c_prev, dtype=np.float64)\n    wx_arr = np.asarray(W_x, dtype=np.float64)\n    wh_arr = np.asarray(W_h, dtype=np.float64)\n    b_arr = np.asarray(b, dtype=np.float64)\n    if x_arr.ndim != 2 or h_arr.ndim != 2 or c_arr.ndim != 2:\n        raise ValueError(\"x_t, h_prev và c_prev phải là mảng 2 chiều.\")\n    if h_arr.shape != c_arr.shape or x_arr.shape[0] != h_arr.shape[0] or x_arr.shape[0] == 0:\n        raise ValueError(\"Kích thước batch của x_t, h_prev, c_prev phải khớp nhau và khác 0.\")\n    _, d_in = x_arr.shape\n    _, d_h = h_arr.shape\n    if wx_arr.shape != (4 * d_h, d_in) or wh_arr.shape != (4 * d_h, d_h) or b_arr.shape != (4 * d_h,):\n        raise ValueError(\"Kích thước W_x, W_h hoặc b không khớp.\")\n    gates = x_arr @ wx_arr.T + h_arr @ wh_arr.T + b_arr\n    g_i, g_f, g_g, g_o = np.split(gates, 4, axis=1)\n    i_t = _sigmoid(g_i)\n    f_t = _sigmoid(g_f)\n    c_tilde = np.tanh(g_g)\n    o_t = _sigmoid(g_o)\n    c_t = f_t * c_arr + i_t * c_tilde\n    h_t = o_t * np.tanh(c_t)\n    return h_t, c_t\n\ndef lstm_sequence_forward(\n    X: np.ndarray,\n    W_x: np.ndarray,\n    W_h: np.ndarray,\n    b: np.ndarray,\n    h0: np.ndarray | None = None,\n    c0: np.ndarray | None = None,\n) -> tuple[np.ndarray, np.ndarray, np.ndarray]:\n    x_arr = np.asarray(X, dtype=np.float64)\n    if x_arr.ndim != 3:\n        raise ValueError(\"X phải là tensor 3 chiều dạng (N, T, d_in).\")\n    n_batch, seq_len, d_in = x_arr.shape\n    if n_batch == 0 or seq_len == 0 or d_in == 0:\n        raise ValueError(\"N, T và d_in phải lớn hơn 0.\")\n    wx_arr = np.asarray(W_x, dtype=np.float64)\n    if wx_arr.ndim != 2 or wx_arr.shape[0] == 0 or wx_arr.shape[0] % 4 != 0 or wx_arr.shape[1] != d_in:\n        raise ValueError(\"W_x phải có dạng (4*d_h, d_in).\")\n    d_h = wx_arr.shape[0] // 4\n    h_t = np.zeros((n_batch, d_h), dtype=np.float64) if h0 is None else np.asarray(h0, dtype=np.float64)\n    c_t = np.zeros((n_batch, d_h), dtype=np.float64) if c0 is None else np.asarray(c0, dtype=np.float64)\n    h_seq = np.zeros((n_batch, seq_len, d_h), dtype=np.float64)\n    for t in range(seq_len):\n        h_t, c_t = lstm_cell_forward(x_arr[:, t, :], h_t, c_t, W_x, W_h, b)\n        h_seq[:, t, :] = h_t\n    return h_seq, h_t, c_t",
+      "rubric": [
+        "Kiểm tra đầy đủ số chiều và tính nhất quán kích thước của x_t, h_prev, c_prev, W_x, W_h, b và tensor chuỗi X.",
+        "Tính chính xác 4 cổng [i, f, g, o], cập nhật trạng thái ô nhớ c_t bằng phép cộng có cổng và đầu ra ẩn h_t = o_t * tanh(c_t).",
+        "Lan truyền tuần tự qua T bước thời gian cho tensor (N, T, d_in), trả về đúng (H_seq, h_T, c_T) khớp với kết quả mẫu và PyTorch."
+      ]
+    }
+  ]
+}

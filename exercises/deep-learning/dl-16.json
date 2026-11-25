@@ -1,0 +1,72 @@
+{
+  "lessonId": "dl-16",
+  "quizzes": [
+    {
+      "id": "dl-16-q1",
+      "type": "single_choice",
+      "question": "Một lớp `nn.RNN(input_size=16, hidden_size=32, batch_first=True, bias=True)` nhận tensor đầu vào có kích thước `(8, 25, 16)`. Kích thước của tensor `out` (trạng thái ẩn mọi bước) và tổng số tham số học được của lớp `nn.RNN` này lần lượt là bao nhiêu?",
+      "options": [
+        "`out` có dạng `(8, 25, 32)` và tổng cộng `1,600` tham số",
+        "`out` có dạng `(25, 8, 32)` và tổng cộng `1,600` tham số",
+        "`out` có dạng `(8, 25, 32)` và tổng cộng `40,000` tham số",
+        "`out` có dạng `(8, 32)` và tổng cộng `1,568` tham số"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Vì đặt `batch_first=True`, chiều đầu vào `(N, T, d_in) = (8, 25, 16)` cho đầu ra `out` dạng `(N, T, d_h) = (8, 25, 32)`. Trong `nn.RNN` của PyTorch với `bias=True`, lớp chứa `weight_ih_l0` (`32*16 = 512`), `weight_hh_l0` (`32*32 = 1,024`), `bias_ih_l0` (`32`) và `bias_hh_l0` (`32`), tổng cộng `512 + 1024 + 32 + 32 = 1,600` tham số, hoàn toàn độc lập với độ dài chuỗi `T = 25`."
+    },
+    {
+      "id": "dl-16-q2",
+      "type": "code_output",
+      "question": "Đoạn code PyTorch sau in ra kết quả nào?\n```python\nimport torch\nimport torch.nn as nn\n\ntorch.manual_seed(0)\nrnn = nn.RNN(input_size=4, hidden_size=6, num_layers=1, batch_first=True)\nx = torch.randn(3, 10, 4)\nout, h_last = rnn(x)\nprint(tuple(out.shape), tuple(h_last.shape))\n```",
+      "options": [
+        "`(3, 10, 6) (1, 3, 6)`",
+        "`(10, 3, 6) (1, 3, 6)`",
+        "`(3, 10, 6) (3, 1, 6)`",
+        "`(3, 10, 6) (3, 6)`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Với `batch_first=True`, `out` có kích thước `(N, T, d_h) = (3, 10, 6)`. Tuy nhiên cần chú ý rằng trong PyTorch, `h_last` luôn giữ nguyên trục đầu tiên là `num_layers * num_directions` bất chấp `batch_first=True`, nên `h_last` có dạng `(1, 3, 6)`."
+    },
+    {
+      "id": "dl-16-q3",
+      "type": "true_false",
+      "question": "Trong thuật toán BPTT, tại bước thời gian $t < T$, gradient $\\frac{\\partial L}{\\partial h_t}$ chỉ phụ thuộc vào sai số đầu ra $\\hat{y}_t - y_t$ tại đúng bước $t$ chứ không nhận thêm gradient từ bước $t+1$.",
+      "correctAnswer": false,
+      "explanation": "Sai. Vì trạng thái ẩn $h_t$ vừa đi thẳng ra dự đoán $\\hat{y}_t$, vừa làm đầu vào để tính $h_{t+1}$, nên theo quy tắc dây chuyền, $\\frac{\\partial L}{\\partial h_t}$ là tổng của hai nhánh: gradient trực tiếp từ đầu ra tại bước $t$ cộng với gradient hồi tiếp truyền ngược từ $\\delta_{Z,t+1} W_{hh}^\\top$."
+    },
+    {
+      "id": "dl-16-q4",
+      "type": "single_choice",
+      "question": "Vì sao khi huấn luyện RNN bằng BPTT trên chuỗi dài, người ta dùng `clip_grad_norm_` để xử lý bùng nổ gradient nhưng kỹ thuật này KHÔNG giải quyết được hiện tượng triệt tiêu gradient?",
+      "options": [
+        "`clip_grad_norm_` chỉ thu nhỏ vector gradient khi chuẩn L2 vượt quá ngưỡng `max_norm`, còn khi gradient đã suy giảm gần `0` qua tích nhiều Jacobian nhỏ hơn `1`, phép cắt không phóng đại được gradient lên",
+        "`clip_grad_norm_` tự động đổi hàm kích hoạt `tanh` sang `ReLU` để chống triệt tiêu",
+        "`clip_grad_norm_` ngắt đồ thị tính toán mỗi `k` bước nên làm tăng tốc độ hội tụ cho phụ thuộc rất xa",
+        "`clip_grad_norm_` chỉ áp dụng cho lớp đầu ra `W_hq`, không tác động lên ma trận hồi tiếp `W_hh`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Công thức cắt chuẩn $g \\leftarrow \\min(1, \\theta_{\\text{clip}} / \\|g\\|_2) g$ chỉ co độ lớn vector gradient khi $\\|g\\|_2 > \\theta_{\\text{clip}}$ (bùng nổ). Khi gradient bị triệt tiêu ($\\rho(W_{hh}) < 1$ dẫn đến $\\|g\\|_2 \\ll \\theta_{\\text{clip}}$), hệ số nhân đúng bằng `1` nên không khắc phục được sự mất mát thông tin xa; để giải quyết triệt tiêu cần kiến trúc có cổng như LSTM hoặc GRU."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-16-ex1",
+      "title": "Cài đặt lan truyền xuôi RNN và BPTT bằng NumPy",
+      "prompt": "Viết hai hàm `rnn_forward_numpy(X, W_xh, W_hh, b_h, W_hq, b_q, h_0=None)` và `rnn_bptt_mse(X, Y, W_xh, W_hh, b_h, W_hq, b_q, h_0=None)` bằng NumPy cho tensor chuỗi 3 chiều dạng `(N, T, d_in)` với hàm kích hoạt `tanh`. Quy ước nhân hàng là `z_t = X[:, t, :] @ W_xh + h_prev @ W_hh + b_h`, `h_t = np.tanh(z_t)` và `y_hat_t = h_t @ W_hq + b_q`. Hàm `rnn_bptt_mse` sử dụng mất mát `loss = 0.5 * np.sum((Y_hat - Y) ** 2) / N` và trả về `(loss, H, Y_hat, grads)` với `grads` là từ điển chứa `dW_xh`, `dW_hh`, `db_h`, `dW_hq`, `db_q`, `dh_0`. Cả hai hàm phải kiểm tra tính hợp lệ về số chiều và sự khớp nhau của kích thước các ma trận, ném `ValueError` nếu vi phạm.",
+      "starterCode": "import numpy as np\n\ndef rnn_forward_numpy(\n    X: np.ndarray,\n    W_xh: np.ndarray,\n    W_hh: np.ndarray,\n    b_h: np.ndarray,\n    W_hq: np.ndarray,\n    b_q: np.ndarray,\n    h_0: np.ndarray | None = None,\n) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    # Viết code của bạn tại đây\n    pass\n\ndef rnn_bptt_mse(\n    X: np.ndarray,\n    Y: np.ndarray,\n    W_xh: np.ndarray,\n    W_hh: np.ndarray,\n    b_h: np.ndarray,\n    W_hq: np.ndarray,\n    b_q: np.ndarray,\n    h_0: np.ndarray | None = None,\n) -> tuple[float, np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    # Viết code của bạn tại đây\n    pass\n\nx_sample = np.array([[[1.0], [2.0]]], dtype=np.float64)\ny_sample = np.array([[[0.5], [1.0]]], dtype=np.float64)\nw_xh_s = np.array([[0.5]], dtype=np.float64)\nw_hh_s = np.array([[0.5]], dtype=np.float64)\nb_h_s = np.array([0.0], dtype=np.float64)\nw_hq_s = np.array([[1.0]], dtype=np.float64)\nb_q_s = np.array([0.0], dtype=np.float64)\n\nloss_s, h_s, _, grads_s = rnn_bptt_mse(x_sample, y_sample, w_xh_s, w_hh_s, b_h_s, w_hq_s, b_q_s)\nprint(\"H_shape:\", h_s.shape)\nprint(\"H_vals:\", [round(float(v), 4) for v in h_s[0, :, 0]])\nprint(\"loss:\", round(loss_s, 6))\nprint(\"dW_xh:\", round(float(grads_s[\"dW_xh\"][0, 0]), 6))\nprint(\"dW_hh:\", round(float(grads_s[\"dW_hh\"][0, 0]), 6))\nprint(\"dW_hq:\", round(float(grads_s[\"dW_hq\"][0, 0]), 6))",
+      "sampleInput": "X=(1, 2, 1) [[[1.0], [2.0]]], Y=(1, 2, 1) [[[0.5], [1.0]]], W_xh=[[0.5]], W_hh=[[0.5]], W_hq=[[1.0]]",
+      "sampleOutput": "H_shape: (1, 2, 1)\nH_vals: [0.4621, 0.8429]\nloss: 0.01306\ndW_xh: -0.138664\ndW_hh: -0.021022\ndW_hq: -0.149935",
+      "hints": [
+        "Kiểm tra `X.ndim == 3`, `N, T, d_in > 0`, `W_xh.shape == (d_in, d_h)`, `W_hh.shape == (d_h, d_h)`, `b_h.shape == (d_h,)`, `W_hq.shape == (d_h, d_out)`, `b_q.shape == (d_out,)` và `h_0` nếu khác `None` có dạng `(N, d_h)`.",
+        "Trong `rnn_forward_numpy`, lặp `t` từ `0` đến `T - 1`, cập nhật `h_t = np.tanh(x_arr[:, t, :] @ w_xh + h_prev @ w_hh + b_h)` rồi lưu vào `H[:, t, :]` và `Y_hat[:, t, :]`.",
+        "Trong `rnn_bptt_mse`, khởi tạo `dh_next = np.zeros((N, d_h))`, lặp ngược `t` từ `T - 1` xuống `0`: tính `dy_t = (Y_hat[:, t, :] - Y[:, t, :]) / N`, `dh_t = dy_t @ W_hq.T + dh_next`, `dz_t = dh_t * (1.0 - H[:, t, :] ** 2)` rồi cộng dồn các gradient."
+      ],
+      "solution": "import numpy as np\n\ndef rnn_forward_numpy(\n    X: np.ndarray,\n    W_xh: np.ndarray,\n    W_hh: np.ndarray,\n    b_h: np.ndarray,\n    W_hq: np.ndarray,\n    b_q: np.ndarray,\n    h_0: np.ndarray | None = None,\n) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    x_arr = np.asarray(X, dtype=np.float64)\n    w_xh = np.asarray(W_xh, dtype=np.float64)\n    w_hh = np.asarray(W_hh, dtype=np.float64)\n    bh_arr = np.asarray(b_h, dtype=np.float64)\n    w_hq = np.asarray(W_hq, dtype=np.float64)\n    bq_arr = np.asarray(b_q, dtype=np.float64)\n    if x_arr.ndim != 3:\n        raise ValueError(\"X phải là tensor 3 chiều dạng (N, T, d_in).\")\n    n_batch, seq_len, d_in = x_arr.shape\n    if n_batch <= 0 or seq_len <= 0 or d_in <= 0:\n        raise ValueError(\"Các chiều N, T, d_in phải lớn hơn 0.\")\n    if w_xh.ndim != 2 or w_xh.shape[0] != d_in:\n        raise ValueError(f\"W_xh phải có dạng ({d_in}, d_h).\")\n    d_h = w_xh.shape[1]\n    if w_hh.shape != (d_h, d_h):\n        raise ValueError(f\"W_hh phải có dạng ({d_h}, {d_h}).\")\n    if bh_arr.shape != (d_h,):\n        raise ValueError(f\"b_h phải có dạng ({d_h},).\")\n    if w_hq.ndim != 2 or w_hq.shape[0] != d_h:\n        raise ValueError(f\"W_hq phải có dạng ({d_h}, d_out).\")\n    d_out = w_hq.shape[1]\n    if bq_arr.shape != (d_out,):\n        raise ValueError(f\"b_q phải có dạng ({d_out},).\")\n    if h_0 is None:\n        h_prev = np.zeros((n_batch, d_h), dtype=np.float64)\n    else:\n        h_prev = np.asarray(h_0, dtype=np.float64)\n        if h_prev.shape != (n_batch, d_h):\n            raise ValueError(f\"h_0 phải có dạng ({n_batch}, {d_h}).\")\n    h_init = h_prev.copy()\n    h_states = np.zeros((n_batch, seq_len, d_h), dtype=np.float64)\n    y_hat = np.zeros((n_batch, seq_len, d_out), dtype=np.float64)\n    for t in range(seq_len):\n        z_t = x_arr[:, t, :] @ w_xh + h_prev @ w_hh + bh_arr\n        h_t = np.tanh(z_t)\n        y_t = h_t @ w_hq + bq_arr\n        h_states[:, t, :] = h_t\n        y_hat[:, t, :] = y_t\n        h_prev = h_t\n    cache = {\"X\": x_arr, \"H\": h_states, \"h_init\": h_init, \"W_xh\": w_xh, \"W_hh\": w_hh, \"W_hq\": w_hq}\n    return h_states, y_hat, cache\n\ndef rnn_bptt_mse(\n    X: np.ndarray,\n    Y: np.ndarray,\n    W_xh: np.ndarray,\n    W_hh: np.ndarray,\n    b_h: np.ndarray,\n    W_hq: np.ndarray,\n    b_q: np.ndarray,\n    h_0: np.ndarray | None = None,\n) -> tuple[float, np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    y_arr = np.asarray(Y, dtype=np.float64)\n    h_states, y_hat, cache = rnn_forward_numpy(X, W_xh, W_hh, b_h, W_hq, b_q, h_0=h_0)\n    if y_arr.shape != y_hat.shape:\n        raise ValueError(f\"Y phải có dạng {y_hat.shape}, nhận được {y_arr.shape}.\")\n    n_batch, seq_len, d_out = y_hat.shape\n    x_arr = cache[\"X\"]\n    w_xh = cache[\"W_xh\"]\n    w_hh = cache[\"W_hh\"]\n    w_hq = cache[\"W_hq\"]\n    h_init = cache[\"h_init\"]\n    loss = float(0.5 * np.sum((y_hat - y_arr) ** 2) / n_batch)\n    d_w_xh = np.zeros_like(w_xh)\n    d_w_hh = np.zeros_like(w_hh)\n    d_b_h = np.zeros(w_hh.shape[0], dtype=np.float64)\n    d_w_hq = np.zeros_like(w_hq)\n    d_b_q = np.zeros(d_out, dtype=np.float64)\n    dh_next = np.zeros((n_batch, w_hh.shape[0]), dtype=np.float64)\n    for t in range(seq_len - 1, -1, -1):\n        dy_t = (y_hat[:, t, :] - y_arr[:, t, :]) / n_batch\n        h_t = h_states[:, t, :]\n        h_prev = h_init if t == 0 else h_states[:, t - 1, :]\n        d_w_hq += h_t.T @ dy_t\n        d_b_q += np.sum(dy_t, axis=0)\n        dh_t = dy_t @ w_hq.T + dh_next\n        dz_t = dh_t * (1.0 - h_t ** 2)\n        d_w_xh += x_arr[:, t, :].T @ dz_t\n        d_w_hh += h_prev.T @ dz_t\n        d_b_h += np.sum(dz_t, axis=0)\n        dh_next = dz_t @ w_hh.T\n    grads = {\"dW_xh\": d_w_xh, \"dW_hh\": d_w_hh, \"db_h\": d_b_h, \"dW_hq\": d_w_hq, \"db_q\": d_b_q, \"dh_0\": dh_next}\n    return loss, h_states, y_hat, grads",
+      "rubric": [
+        "Kiểm tra đầy đủ số chiều của tensor chuỗi X (N, T, d_in), Y (N, T, d_out) và sự khớp kích thước của W_xh, W_hh, b_h, W_hq, b_q, h_0.",
+        "Cài đặt chính xác vòng lặp lan truyền xuôi theo thời gian với hàm kích hoạt tanh và phép chiếu đầu ra.",
+        "Cài đặt chính xác vòng lặp BPTT từ T-1 về 0, gộp gradient từ đầu ra tại t và từ bước t+1, cộng dồn đúng các gradient tham số dùng chung."
+      ]
+    }
+  ]
+}

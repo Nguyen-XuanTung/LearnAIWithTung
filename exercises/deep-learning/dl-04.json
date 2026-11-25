@@ -1,0 +1,72 @@
+{
+  "lessonId": "dl-04",
+  "quizzes": [
+    {
+      "id": "dl-04-q1",
+      "type": "single_choice",
+      "question": "Điều gì xảy ra nếu ta xây dựng một mạng MLP gồm 5 tầng `nn.Linear` liên tiếp nhưng không đặt hàm kích hoạt phi tuyến nào ở giữa?",
+      "options": [
+        "Toàn bộ 5 tầng tuyến tính sẽ gộp lại thành tương đương một phép biến đổi affine duy nhất $W_{\\text{eff}} x + b_{\\text{eff}}$, không học được ranh giới phi tuyến",
+        "Mạng tự động học được hàm kích hoạt tối ưu thông qua quá trình lan truyền ngược",
+        "Kích thước tensor đầu ra sẽ bị thu gọn về một số vô hướng duy nhất",
+        "Hiện tượng Dying ReLU sẽ xảy ra ngay tại tầng đầu tiên"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Hợp thành của nhiều ánh xạ affine liên tiếp luôn là một ánh xạ affine mới. Vì vậy thiếu hàm kích hoạt phi tuyến, mạng nhiều tầng không mạnh hơn một mô hình tuyến tính một tầng."
+    },
+    {
+      "id": "dl-04-q2",
+      "type": "code_output",
+      "question": "Đoạn code Python sau in ra kết quả nào?\n```python\nimport numpy as np\nz = np.array([-2.0, 0.0, 1.5])\nrelu_z = np.maximum(0.0, z)\nleaky_z = np.where(z >= 0.0, z, 0.1 * z)\nprint(relu_z[0], leaky_z[0])\n```",
+      "options": [
+        "0.0 -0.2",
+        "-2.0 -0.2",
+        "0.0 0.0",
+        "0.0 -2.0"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tại phần tử đầu tiên `z[0] = -2.0 < 0`, `ReLU(-2.0) = max(0, -2.0) = 0.0`, còn `LeakyReLU(-2.0, slope=0.1) = 0.1 * (-2.0) = -0.2`."
+    },
+    {
+      "id": "dl-04-q3",
+      "type": "true_false",
+      "question": "Các hàm kích hoạt từng phần tử như `ReLU`, `Tanh`, `GELU` và cả `Softmax` theo `dim=-1` đều giữ nguyên kích thước tensor đầu vào như `(N, d)`, `(N, C, H, W)` hay `(N, T, d_model)`.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Hàm kích hoạt từng phần tử tác động độc lập lên từng phần tử nên bảo toàn nguyên vẹn shape. `Softmax` theo `dim=-1` liên kết các phần tử trên trục cuối để chuẩn hóa tổng bằng 1 nhưng kích thước tensor đầu ra vẫn trùng khớp hoàn toàn với đầu vào."
+    },
+    {
+      "id": "dl-04-q4",
+      "type": "single_choice",
+      "question": "Vì sao khi cài đặt `Softmax(z)` ta phải trừ `max(z)` theo trục tính toán trước khi gọi `np.exp`?",
+      "options": [
+        "Để mọi số mũ sau khi dịch không dương, tránh tràn số học (overflow thành inf hoặc nan) mà không làm thay đổi phân phối xác suất đầu ra",
+        "Để biến đổi tất cả các giá trị logits âm thành số dương trước khi nhân ma trận",
+        "Để ép xác suất của lớp nhỏ nhất về chính xác 0.0",
+        "Để giảm độ phức tạp tính toán từ $O(K^2)$ xuống $O(K)$"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Với mọi hằng số $c$, $\\frac{e^{z_k - c}}{\\sum_j e^{z_j - c}} = \\frac{e^{-c} e^{z_k}}{e^{-c} \\sum_j e^{z_j}} = \\frac{e^{z_k}}{\\sum_j e^{z_j}}$. Khi đặt $c = \\max_j z_j$, mọi $z_k - c \\le 0$ nên $e^{z_k - c} \\in (0, 1]$, triệt tiêu nguy cơ tràn số và giữ mẫu số lớn hơn hoặc bằng 1."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-04-ex1",
+      "title": "Cài đặt hàm kích hoạt tổng quát và Softmax ổn định số học",
+      "prompt": "Viết hàm `activate_and_normalize(logits, kind='relu', negative_slope=0.01)` bằng NumPy hỗ trợ 5 chế độ `kind`: `'relu'`, `'leaky_relu'`, `'sigmoid'`, `'gelu'` (xấp xỉ tanh) và `'softmax'` (tính ổn định số học theo trục cuối `axis=-1`). Hàm chuyển `logits` sang `float64`, kiểm tra `logits` phải có ít nhất 1 chiều và khác rỗng, `negative_slope >= 0`, `kind` hợp lệ (nếu sai ném `ValueError`), rồi trả về mảng kết quả làm tròn 6 chữ số thập phân.",
+      "starterCode": "import numpy as np\n\ndef activate_and_normalize(logits: np.ndarray, kind: str = \"relu\", negative_slope: float = 0.01) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\nsample = np.array([[-2.0, -0.8, 0.5], [1000.0, 1001.0, 999.0]])\nprint(\"ReLU:\", activate_and_normalize(sample[0], kind=\"relu\").tolist())\nprint(\"Softmax:\", activate_and_normalize(sample, kind=\"softmax\").tolist())",
+      "sampleInput": "logits = np.array([[-2.0, -0.8, 0.5], [1000.0, 1001.0, 999.0]]), kind = 'softmax'",
+      "sampleOutput": "[[0.060596, 0.201187, 0.738216], [0.244728, 0.665241, 0.090031]]",
+      "hints": [
+        "Ép kiểu `arr = np.asarray(logits, dtype=np.float64)` rồi kiểm tra `arr.ndim == 0 or arr.size == 0`, `negative_slope < 0.0` và `kind not in {'relu', 'leaky_relu', 'sigmoid', 'gelu', 'softmax'}` để ném `ValueError`.",
+        "Với `sigmoid`, tách phần tử `arr >= 0` và `arr < 0` để tránh tràn `exp`; với `gelu`, dùng công thức `0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3)))`.",
+        "Với `softmax`, trừ `np.max(arr, axis=-1, keepdims=True)` trước khi lấy `np.exp` và chia cho `np.sum(..., axis=-1, keepdims=True)`, cuối cùng trả về `np.round(out, 6)`."
+      ],
+      "solution": "import numpy as np\n\ndef activate_and_normalize(logits: np.ndarray, kind: str = \"relu\", negative_slope: float = 0.01) -> np.ndarray:\n    arr = np.asarray(logits, dtype=np.float64)\n    if arr.ndim == 0 or arr.size == 0:\n        raise ValueError(\"Mảng đầu vào logits phải có ít nhất 1 chiều và không được rỗng.\")\n    if negative_slope < 0.0:\n        raise ValueError(\"Hệ số negative_slope phải không âm.\")\n    valid_kinds = {\"relu\", \"leaky_relu\", \"sigmoid\", \"gelu\", \"softmax\"}\n    if kind not in valid_kinds:\n        raise ValueError(f\"Hàm kích hoạt không hợp lệ: {kind}\")\n    if kind == \"relu\":\n        out = np.maximum(0.0, arr)\n    elif kind == \"leaky_relu\":\n        out = np.where(arr >= 0.0, arr, negative_slope * arr)\n    elif kind == \"sigmoid\":\n        pos_mask = arr >= 0.0\n        out = np.empty_like(arr, dtype=np.float64)\n        out[pos_mask] = 1.0 / (1.0 + np.exp(-arr[pos_mask]))\n        exp_neg = np.exp(arr[~pos_mask])\n        out[~pos_mask] = exp_neg / (1.0 + exp_neg)\n    elif kind == \"gelu\":\n        c = np.sqrt(2.0 / np.pi)\n        out = 0.5 * arr * (1.0 + np.tanh(c * (arr + 0.044715 * (arr ** 3))))\n    else:\n        shifted = arr - np.max(arr, axis=-1, keepdims=True)\n        exp_vals = np.exp(shifted)\n        out = exp_vals / np.sum(exp_vals, axis=-1, keepdims=True)\n    return np.round(out, 6)",
+      "rubric": [
+        "Kiểm tra đầy đủ điều kiện mảng khác rỗng có số chiều >= 1, negative_slope >= 0 và kind hợp lệ bằng ValueError.",
+        "Cài đặt chính xác cả 5 chế độ kích hoạt và giữ nguyên shape đầu vào của logits.",
+        "Softmax trừ max theo trục cuối để không bị NaN trên đầu vào lớn như [1000.0, 1001.0, 999.0]."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,182 @@
+{
+  "id": "dl-07",
+  "slug": "backpropagation",
+  "course": "deep-learning",
+  "order": 7,
+  "title": "Lan truyền ngược (Backpropagation)",
+  "englishTitle": "Backpropagation",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 35,
+  "prerequisites": [
+    "dl-06",
+    "fnd-05"
+  ],
+  "tags": [
+    "backprop",
+    "chain-rule",
+    "autograd"
+  ],
+  "sources": [
+    "mml",
+    "d2l",
+    "cs231n"
+  ],
+  "playground": "backprop-stepper",
+  "isSupplementary": false,
+  "markdown": "## Mục tiêu bài học\n\nSau bài học này, bạn sẽ hiểu tận gốc cách một mạng nơ-ron nhiều lớp tự tính gradient cho hàng nghìn đến hàng tỷ tham số chỉ trong một lượt tính ngược:\n\n1. Diễn giải được cơ chế đồ thị tính toán và sự phối hợp giữa lượt xuôi (tính giá trị và lưu biến trung gian) với lượt ngược (nhân đạo hàm cục bộ theo quy tắc dây chuyền).\n2. Tự tay tính được toàn bộ lượt xuôi và lượt ngược của một mạng nơ-ron 2 lớp có kích hoạt ReLU trên số cụ thể, khớp hoàn toàn với kết quả từ NumPy và PyTorch `autograd`.\n3. Nắm vững quy tắc khớp kích thước ma trận cho gradient trên batch bảng `(N, d)`, ảnh `(N, C, H, W)` và chuỗi `(N, T, d_model)`.\n4. Sử dụng thành thạo kiểm tra gradient bằng sai phân trung tâm để xác minh cài đặt `backward` viết tay trước khi đưa vào huấn luyện.\n\n## Kiến thức cần biết\n\nBài học này kết hợp trực tiếp hai mảnh ghép bạn đã học trước đó: quy tắc dây chuyền và gradient giải tích dạng ma trận từ bài `fnd-05`, cùng quy trình tính toán lượt xuôi qua các lớp tuyến tính và hàm kích hoạt phi tuyến từ bài `dl-06`. Bạn cần nắm chắc quy tắc nhân ma trận và chuyển vị `.T` trong NumPy, đặc biệt là điều kiện khớp số chiều khi viết biểu thức đạo hàm.\n\n## Bài toán cần giải quyết\n\nỞ bài trước, bạn đã thấy lượt xuôi biến một batch đầu vào $X$ qua nhiều lớp tuyến tính và kích hoạt để thu được dự đoán $\\hat{y}$ cùng hàm mất mát vô hướng $L(\\theta)$. Tuy nhiên, một mạng nơ-ron sâu hiện đại có thể chứa hàng triệu hoặc hàng tỷ tham số $\\theta = \\{W^{(1)}, b^{(1)}, W^{(2)}, b^{(2)}, \\dots\\}$. Để cập nhật từng tham số bằng Gradient Descent theo hướng $-\\nabla_\\theta L$, ta phải biết độ nhạy của $L$ đối với mọi ma trận trọng số ở mọi lớp, kể cả những lớp nằm rất sâu ở đầu mạng.\n\nNếu dùng phương pháp sai phân hữu hạn để ước lượng đạo hàm từng tham số, mỗi bước cập nhật sẽ đòi hỏi tính lại toàn bộ lượt xuôi tới $2 \\lvert \\theta \\rvert$ lần, điều bất khả thi ngay cả với một mạng vừa phải. Ngược lại, nếu giải tích bằng tay từng công thức riêng rẽ cho mỗi kiến trúc mạng mới thì vừa dễ nhầm lẫn vừa không thể mở rộng. Câu hỏi cốt lõi là: làm thế nào để tính chính xác gradient của **toàn bộ** tham số trong mạng chỉ với chi phí xấp xỉ một lượt xuôi?\n\n## Ý tưởng cốt lõi\n\n**Lan truyền ngược**, tiếng Anh là Backpropagation, thực chất là thuật toán áp dụng quy tắc dây chuyền theo thứ tự từ cuối đồ thị tính toán trở về đầu (reverse-mode automatic differentiation) nhằm tái sử dụng tối đa các kết quả trung gian. Thay vì tính lại đạo hàm từ đầu cho từng tham số một, ta xem cả mạng nơ-ron như một chuỗi các khối phép toán đơn giản nối tiếp nhau: tầng tuyến tính, hàm kích hoạt, hàm mất mát.\n\nTại mỗi khối phép toán ở giữa mạng, khối đó chỉ cần quan tâm hai thứ: giá trị trung gian nó đã lưu lại ở lượt xuôi (ví dụ đầu vào $X$ hoặc biến trước kích hoạt $Z^{(1)}$) và tín hiệu đạo hàm truyền từ lớp phía sau quay về, thường gọi là **gradient ngược dòng** (upstream gradient). Khối phép toán nhân gradient ngược dòng với **đạo hàm cục bộ** (local gradient) của riêng nó để thu được hai đầu ra: gradient dành cho tham số của chính khối đó để chuẩn bị cập nhật, và gradient truyền tiếp về khối đứng trước nó.\n\nNhờ thiết kế cục bộ theo từng khối như vậy, độ phức tạp tính toán của một lượt ngược chỉ tương đương với một lượt xuôi. Điểm đánh đổi duy nhất là bộ nhớ: trong quá trình chạy lượt xuôi, hệ thống phải giữ lại các tensor trung gian (activation cache) để chờ dùng lại ở lượt ngược. Đây cũng là lý do khi suy luận (inference) trong PyTorch, ta bọc code trong `torch.no_grad()` để không tốn bộ nhớ lưu đồ thị tính toán.\n\n![Sơ đồ đồ thị tính toán lượt xuôi và lan truyền ngược trên mạng nơ-ron 2-2-1](/diagrams/dl-07.svg)\n\n## Công thức toán học\n\n### 1. Quy ước kích thước trên mạng MLP 2 lớp\n\nXét một mạng đa tầng 2 lớp (`Linear -> ReLU -> Linear`) nhận một mini-batch đầu vào $X \\in \\mathbb{R}^{N \\times d_{\\text{in}}}$ gồm $N \\ge 1$ mẫu, mỗi mẫu có $d_{\\text{in}}$ đặc trưng. Ký hiệu các tham số theo quy ước hàng của batch (row-major):\n\n$$\nZ^{(1)} = X W^{(1)} + \\mathbf{1}_N b^{(1)}, \\qquad A^{(1)} = \\text{ReLU}(Z^{(1)}) = \\max(0, Z^{(1)}), \\qquad \\hat{y} = A^{(1)} W^{(2)} + \\mathbf{1}_N b^{(2)}\n$$\n\nTrong đó:\n- $X \\in \\mathbb{R}^{N \\times d_{\\text{in}}}$ là ma trận dữ liệu đầu vào dạng `(N, d_in)`.\n- $W^{(1)} \\in \\mathbb{R}^{d_{\\text{in}} \\times d_h}$ và $b^{(1)} \\in \\mathbb{R}^{1 \\times d_h}$ là ma trận trọng số và vector hệ số chặn của lớp ẩn gồm $d_h$ nơ-ron; $\\mathbf{1}_N \\in \\mathbb{R}^{N \\times 1}$ là vector cột toàn số $1$ biểu diễn phép cộng lan truyền (broadcasting) trên $N$ hàng.\n- $Z^{(1)}, A^{(1)} \\in \\mathbb{R}^{N \\times d_h}$ là giá trị trước và sau kích hoạt ReLU của lớp ẩn.\n- $W^{(2)} \\in \\mathbb{R}^{d_h \\times d_{\\text{out}}}$ và $b^{(2)} \\in \\mathbb{R}^{1 \\times d_{\\text{out}}}$ là tham số lớp đầu ra, tạo thành dự đoán $\\hat{y} \\in \\mathbb{R}^{N \\times d_{\\text{out}}}$.\n\nLưu ý quan trọng khi đối chiếu với PyTorch: lớp `nn.Linear(in_features, out_features)` lưu ma trận trọng số `weight` có kích thước `(out_features, in_features)` và tính $X W_{\\text{pt}}^\\top + b$. Vì vậy $W^{(1)}$ trong NumPy tương ứng với `linear1.weight.T` trong PyTorch.\n\n### 2. Đạo hàm hàm mất mát và lượt ngược qua tầng tuyến tính\n\nVới nhãn hoặc biến mục tiêu $y \\in \\mathbb{R}^{N \\times d_{\\text{out}}}$, xét hàm mất mát trung bình bình phương sai số có hệ số $\\frac{1}{2}$ theo số mẫu $N$:\n\n$$\nL = \\frac{1}{2N} \\sum_{i=1}^{N} \\sum_{k=1}^{d_{\\text{out}}} \\left(\\hat{y}_{ik} - y_{ik}\\right)^2\n$$\n\nĐạo hàm bước đầu tiên theo ma trận dự đoán $\\hat{y} \\in \\mathbb{R}^{N \\times d_{\\text{out}}}$ là:\n\n$$\n\\frac{\\partial L}{\\partial \\hat{y}} = \\frac{1}{N}(\\hat{y} - y) \\in \\mathbb{R}^{N \\times d_{\\text{out}}}\n$$\n\nXét một tầng tuyến tính tổng quát $Z = H W + \\mathbf{1}_N b$ với đầu vào $H \\in \\mathbb{R}^{N \\times p}$, trọng số $W \\in \\mathbb{R}^{p \\times q}$, hệ số chặn $b \\in \\mathbb{R}^{1 \\times q}$ và đã biết gradient ngược dòng $G_Z = \\frac{\\partial L}{\\partial Z} \\in \\mathbb{R}^{N \\times q}$. Theo quy tắc dây chuyền dạng ma trận:\n\n$$\n\\frac{\\partial L}{\\partial W} = H^\\top G_Z \\in \\mathbb{R}^{p \\times q}, \\qquad \\frac{\\partial L}{\\partial b} = \\sum_{i=1}^{N} (G_Z)_{i,:} \\in \\mathbb{R}^{1 \\times q}, \\qquad \\frac{\\partial L}{\\partial H} = G_Z W^\\top \\in \\mathbb{R}^{N \\times p}\n$$\n\nTrong đó:\n- Phép nhân $H^\\top G_Z$ có kích thước $(p, N) \\times (N, q) \\to (p, q)$, khớp chính xác kích thước của $W$ và tự động cộng dồn đóng góp của cả $N$ mẫu trong batch.\n- Gradient theo bias $\\frac{\\partial L}{\\partial b}$ là tổng theo trục batch (`axis=0`, `keepdims=True`) vì ở lượt xuôi, $b$ được cộng chung vào mọi hàng từ $1$ đến $N$.\n- Công thức $\\frac{\\partial L}{\\partial H} = G_Z W^\\top$ truyền tín hiệu sai số ngược về đầu vào $H$ của tầng hiện tại, để làm gradient ngược dòng cho tầng đứng ngay trước nó. Công thức giả định hàm $L$ khả vi theo các tham số và $N \\ge 1$.\n\n### 3. Lượt ngược qua hàm kích hoạt và các quy ước Tensor\n\nVới hàm kích hoạt theo từng phần tử $A^{(1)} = \\text{ReLU}(Z^{(1)})$, đạo hàm cục bộ tại mỗi vị trí bằng $1$ nếu $Z^{(1)}_{ij} > 0$ và bằng $0$ nếu $Z^{(1)}_{ij} < 0$ (theo quy ước lập trình chuẩn, tại điểm gãy $0$ ta gán đạo hàm bằng $0$). Ký hiệu $\\odot$ là phép nhân từng phần tử (Hadamard product) và $G_{A^{(1)}} = \\frac{\\partial L}{\\partial A^{(1)}}$:\n\n$$\n\\frac{\\partial L}{\\partial Z^{(1)}} = G_{A^{(1)}} \\odot \\mathbb{1}\\left[Z^{(1)} > 0\\right] \\in \\mathbb{R}^{N \\times d_h}\n$$\n\nTừ cùng một nguyên lý cộng dồn gradient qua các chiều dùng chung tham số, quy tắc lan truyền ngược mở rộng tự nhiên sang mọi dạng tensor trong Deep Learning:\n\n- **Dữ liệu bảng / MLP `(N, d)`**: Gradient theo trọng số $W \\in \\mathbb{R}^{d_{\\text{in}} \\times d_{\\text{out}}}$ cộng dồn dọc trục batch $N$, cho tensor gradient cùng kích thước `(d_in, d_out)`.\n- **Ảnh 2D / CNN `(N, C, H, W)`**: Khi một bộ lọc tích chập kích thước `(C_out, C_in, k_h, k_w)` quét qua mọi vị trí không gian `(H, W)` và mọi ảnh trong batch `N`, lượt ngược cộng dồn đạo hàm cục bộ trên cả trục `N`, `H`, và `W` để trả về gradient cho kernel đúng kích thước `(C_out, C_in, k_h, k_w)`.\n- **Chuỗi / Transformer `(N, T, d_model)`**: Một lớp tuyến tính chiếu trên chiều cuối `d_model` dùng chung một bộ trọng số cho mọi vị trí thời gian `t = 1..T` và mọi mẫu `i = 1..N`. Lượt ngược duỗi hoặc gộp trục `(N, T)` thành $N \\cdot T$ hàng độc lập rồi cộng dồn gradient vào ma trận trọng số `(d_out, d_model)`.\n\n## Ví dụ tính bằng tay\n\nXét mạng nơ-ron 2-2-1 nhỏ nhất có $N = 1$ mẫu đầu vào $X = \\begin{bmatrix} 1.0 & 2.0 \\end{bmatrix} \\in \\mathbb{R}^{1 \\times 2}$ và giá trị mục tiêu $y = \\begin{bmatrix} 1.0 \\end{bmatrix} \\in \\mathbb{R}^{1 \\times 1}$. Các tham số khởi tạo gồm:\n\n$$\nW^{(1)} = \\begin{bmatrix} 0.5 & -0.5 \\\\ 0.5 & 0.2 \\end{bmatrix}, \\quad b^{(1)} = \\begin{bmatrix} 0.0 & 0.0 \\end{bmatrix}, \\quad W^{(2)} = \\begin{bmatrix} 0.8 \\\\ -1.2 \\end{bmatrix}, \\quad b^{(2)} = \\begin{bmatrix} 0.3 \\end{bmatrix}\n$$\n\n**Bước 1: Lượt xuôi (Forward Pass)**\n\n1. Lớp tuyến tính thứ nhất:\n   - $z_1^{(1)} = 1.0(0.5) + 2.0(0.5) + 0.0 = 1.5$\n   - $z_2^{(1)} = 1.0(-0.5) + 2.0(0.2) + 0.0 = -0.5 + 0.4 = -0.1$\n   - Vậy $Z^{(1)} = \\begin{bmatrix} 1.5 & -0.1 \\end{bmatrix}$.\n2. Cổng kích hoạt ReLU:\n   - Vì $1.5 > 0$ và $-0.1 < 0$, ta thu được $A^{(1)} = \\begin{bmatrix} 1.5 & 0.0 \\end{bmatrix}$ và mặt nạ $\\mathbb{1}[Z^{(1)} > 0] = \\begin{bmatrix} 1 & 0 \\end{bmatrix}$.\n3. Lớp tuyến tính thứ hai và mất mát:\n   - $\\hat{y} = 1.5(0.8) + 0.0(-1.2) + 0.3 = 1.2 + 0.0 + 0.3 = 1.5$.\n   - $L = \\frac{1}{2 \\times 1}(1.5 - 1.0)^2 = \\frac{1}{2}(0.25) = 0.125$.\n\n**Bước 2: Lượt ngược (Backward Pass)**\n\n1. Đạo hàm tại nút mất mát ($N = 1$):\n   - $\\frac{\\partial L}{\\partial \\hat{y}} = \\frac{1.5 - 1.0}{1} = 0.5$.\n2. Lượt ngược qua lớp tuyến tính thứ hai:\n   - $\\frac{\\partial L}{\\partial W^{(2)}} = (A^{(1)})^\\top \\frac{\\partial L}{\\partial \\hat{y}} = \\begin{bmatrix} 1.5 \\\\ 0.0 \\end{bmatrix} \\begin{bmatrix} 0.5 \\end{bmatrix} = \\begin{bmatrix} 0.75 \\\\ 0.0 \\end{bmatrix}$.\n   - $\\frac{\\partial L}{\\partial b^{(2)}} = \\begin{bmatrix} 0.5 \\end{bmatrix}$.\n   - Gradient truyền ngược về đầu ra lớp ẩn: $\\frac{\\partial L}{\\partial A^{(1)}} = \\frac{\\partial L}{\\partial \\hat{y}} (W^{(2)})^\\top = \\begin{bmatrix} 0.5 \\end{bmatrix} \\begin{bmatrix} 0.8 & -1.2 \\end{bmatrix} = \\begin{bmatrix} 0.4 & -0.6 \\end{bmatrix}$.\n3. Lượt ngược qua cổng ReLU:\n   - $\\frac{\\partial L}{\\partial Z^{(1)}} = \\begin{bmatrix} 0.4 & -0.6 \\end{bmatrix} \\odot \\begin{bmatrix} 1 & 0 \\end{bmatrix} = \\begin{bmatrix} 0.4 & 0.0 \\end{bmatrix}$.\n   - Quan sát điểm quan trọng: nhánh nơ-ron ẩn thứ hai nhận tín hiệu $-0.6$ từ phía sau, nhưng vì đầu vào trước kích hoạt $z_2^{(1)} = -0.1 < 0$ nên cổng ReLU khóa toàn bộ gradient tại đó về $0.0$.\n4. Lượt ngược qua lớp tuyến tính thứ nhất:\n   - $\\frac{\\partial L}{\\partial W^{(1)}} = X^\\top \\frac{\\partial L}{\\partial Z^{(1)}} = \\begin{bmatrix} 1.0 \\\\ 2.0 \\end{bmatrix} \\begin{bmatrix} 0.4 & 0.0 \\end{bmatrix} = \\begin{bmatrix} 0.4 & 0.0 \\\\ 0.8 & 0.0 \\end{bmatrix}$.\n   - $\\frac{\\partial L}{\\partial b^{(1)}} = \\begin{bmatrix} 0.4 & 0.0 \\end{bmatrix}$.\n   - Gradient theo đầu vào $X$ (thường dùng nếu phía trước còn lớp khác hoặc cho các bài toán diễn giải): $\\frac{\\partial L}{\\partial X} = \\frac{\\partial L}{\\partial Z^{(1)}} (W^{(1)})^\\top = \\begin{bmatrix} 0.4 & 0.0 \\end{bmatrix} \\begin{bmatrix} 0.5 & 0.5 \\\\ -0.5 & 0.2 \\end{bmatrix} = \\begin{bmatrix} 0.2 & 0.2 \\end{bmatrix}$.\n\n## Các bước hoạt động\n\nQuy trình triển khai và kiểm chứng một mô-đun lan truyền ngược chuẩn mực gồm bốn bước:\n\n1. **Chạy lượt xuôi và lưu cache**: Tính đầu ra qua từng lớp theo đúng thứ tự từ $X$ đến mất mát $L$, đồng thời lưu lại các biến trung gian cần thiết như $X$, $Z^{(1)}$, $A^{(1)}$ vào từ điển `cache`.\n2. **Lan truyền ngược theo thứ tự đảo**: Khởi đầu từ $\\frac{\\partial L}{\\partial \\hat{y}}$, đi ngược từng khối về đầu mạng. Tại mỗi khối, dùng biến đã lưu trong `cache` để tính đồng thời gradient của tham số cục bộ và gradient truyền cho khối trước.\n3. **Kiểm tra khớp kích thước (shape check)**: Xác minh mọi tensor gradient trả về có shape trùng khớp hoàn toàn với tham số tương ứng (`grad_W1.shape == W1.shape`, `grad_b1.shape == b1.shape`).\n4. **Đối chiếu bằng sai phân trung tâm và PyTorch `autograd`**: Chạy trên kiểu `float64` với bước nhiễu $h = 10^{-6}$ trên một batch nhỏ (tránh điểm gãy $z = 0$ của ReLU), đồng thời so với `loss.backward()` của PyTorch. Chỉ tiếp tục huấn luyện khi sai số tương đối nhỏ hơn $10^{-7}$.\n\n## Đọc hiểu code mẫu\n\nFile `examples/deep-learning/dl-07.py` trình bày đầy đủ bốn phần từ cài đặt NumPy thuần đến đối chiếu PyTorch `autograd`:\n\n- **Khối `mlp_scratch` (`mlp_forward`, `mse_loss_from_predictions`, `mlp_backward`)**: Cài đặt mạng MLP 2 lớp tổng quát cho mọi kích thước batch `(N, d_in)`. Điểm đáng chú ý là trong `mlp_backward`, phép tính `grad_b2 = np.sum(dL_dy_hat, axis=0, keepdims=True)` dùng `keepdims=True` để giữ nguyên shape `(1, d_out)`, còn `relu_mask = (Z1 > 0.0).astype(np.float64)` triệt tiêu đạo hàm tại các nút không kích hoạt.\n- **Khối `hand_network_backprop` (`run_hand_calculated_example`)**: Chạy đúng mạng 2-2-1 trong phần tính tay ở trên và đối chiếu trực tiếp với các tensor PyTorch đặt `requires_grad=True`. Kết quả thực thi trên CPU cho `Z1 = [[1.5, -0.1]]`, `A1 = [[1.5, 0.0]]`, `y_hat = 1.5000`, `Loss = 0.1250`, các giá trị `grad_W2 = [0.75, 0.0]`, `grad_b2 = [0.5]`, `grad_W1 = [[0.4, 0.0], [0.8, 0.0]]`, `grad_b1 = [0.4, 0.0]`, `grad_X = [0.2, 0.2]`, với sai khác tuyệt đối lớn nhất giữa NumPy và Autograd bằng `0.00e+00`.\n- **Khối `grad_check_and_autograd` (`numerical_gradient_params`, `build_torch_mlp_with_copied_weights`, `verify_batch_gradients`)**: Kiểm chứng trên một batch nhiều mẫu `(N=4, d_in=3, d_hidden=4, d_out=2)` với `float64`. Khi sao chép trọng số sang `nn.Linear`, code thực hiện chuyển vị `.T` để khớp quy ước `(out_features, in_features)` của PyTorch. Kết quả thực tế cho thấy loss giữa hai bên khớp tới 8 chữ số (`0.47450713`), sai số tương đối giữa NumPy và sai phân trung tâm đạt mức `4.26e-11` đến `1.14e-10`, còn giữa NumPy và PyTorch Autograd chỉ là `1.68e-17` đến `9.13e-17`.\n- **Khối `training_parity` (`run_training_parity_and_shapes`)**: Huấn luyện 150 bước SGD (`lr = 0.05`) trên bộ dữ liệu phi tuyến `N = 80` theo `SEED = 42`. Cả NumPy và PyTorch đều khởi tạo giống hệt nhau; trong vòng lặp PyTorch luôn gọi `optimizer.zero_grad()` trước `pt_loss.backward()`. Sau 150 bước, loss giảm từ `0.671532` xuống `0.087512` ở cả hai bên và độ lệch lớn nhất trên `W1` chỉ là `1.11e-16`. Cuối cùng, hàm in ra kích thước gradient cho ảnh `(4, 3, 8, 8)` qua `Conv2d` (`conv.weight.grad` có shape `(6, 3, 3, 3)`) và chuỗi `(4, 5, 16)` qua `Linear` (`proj.weight.grad` có shape `(8, 16)`). Lưu ý rằng `torch.manual_seed(SEED)` giúp cố định bộ sinh ngẫu nhiên trên CPU hiện tại, nhưng tính tất định tuyệt đối giữa các backend phần cứng hoặc GPU khác nhau không được đảm bảo.\n\n## Khi nào nên sử dụng?\n\nTrong các dự án học sâu thực tế, bạn không tự viết hàm `backward` bằng NumPy cho toàn bộ mạng ResNet hay Transformer mà sử dụng cơ chế `autograd` có sẵn của PyTorch. Tuy nhiên, kiến thức về lan truyền ngược là nền tảng trực tiếp cho bốn công việc kỹ thuật hằng ngày:\n\n- **Thiết kế toán tử tùy biến (`torch.autograd.Function`)**: Khi bạn cần một hàm kích hoạt mới, một hàm mất mát đặc thù hoặc một tầng tính toán viết bằng NumPy/CUDA mà PyTorch chưa hỗ trợ tự động, bạn bắt buộc phải cài đặt cặp `forward` và `backward`.\n- **Quản lý bộ nhớ GPU (VRAM)**: Vì lan truyền ngược cần giữ các giá trị kích hoạt từ lượt xuôi, dung lượng VRAM tiêu thụ tỉ lệ thuận với batch size và độ sâu mạng. Hiểu điều này giúp bạn biết khi nào cần dùng `torch.no_grad()` khi đánh giá hoặc dùng kỹ thuật gradient checkpointing để đổi thêm thời gian tính toán lấy việc giảm bộ nhớ lưu cache.\n- **Chẩn đoán lỗi hội tụ**: Khi mất mát đứng yên hoặc biến thành `NaN`, bạn cần truy ngược đồ thị để nhận ra hiện tượng triệt tiêu gradient (vanishing gradient), nơ-ron chết với ReLU hoặc bùng nổ gradient (exploding gradient) ở các tầng sâu.\n- **Tối ưu các mô hình gọn nhẹ**: Với các mô hình nhỏ chạy trên thiết bị nhúng không cài framework nặng, việc viết lượt xuôi và lượt ngược bằng NumPy hoặc C thuần gọn nhẹ hơn rất nhiều.\n\n## Lỗi thường gặp\n\n- **Quên gọi `optimizer.zero_grad()` trong vòng lặp PyTorch**: Mặc định, PyTorch **cộng dồn** gradient vào thuộc tính `.grad` mỗi lần gọi `.backward()` thay vì ghi đè. Nếu quên xóa gradient cũ trước bước tiếp theo, bước cập nhật sẽ dùng tổng gradient của nhiều batch liên tiếp và làm quá trình huấn luyện sai lệch hoàn toàn.\n- **Không lưu hoặc ghi đè biến trung gian của lượt xuôi**: Nếu trong lượt xuôi bạn sửa trực tiếp (in-place) giá trị của tensor cần dùng lại ở lượt ngược (ví dụ `Z1[Z1 < 0] = 0` rồi không giữ `Z1` gốc hoặc dùng phép toán in-place làm hỏng đồ thị autograd), lượt ngược sẽ tính sai mặt nạ đạo hàm hoặc báo lỗi thực thi trong PyTorch.\n- **Nhầm quy ước chuyển vị giữa NumPy và `nn.Linear`**: Trong tài liệu toán hay NumPy, nhiều người viết $Z = XW + b$ với $W \\in \\mathbb{R}^{d_{\\text{in}} \\times d_{\\text{out}}}$, trong khi `nn.Linear` của PyTorch lưu `weight` dạng `(d_out, d_in)`. Quên `.T` khi kiểm thử chéo sẽ gây lệch kích thước hoặc sai hoàn toàn kết quả gradient.\n- **Dùng `float32` hoặc đặt $h$ quá nhỏ khi chạy gradient check**: Ở độ chính xác đơn `float32`, sai số làm tròn dấu phẩy động khiến sai phân trung tâm mất ổn định và thường lệch khỏi đạo hàm thật tới `1e-3`. Luôn ép kiểu `float64` khi kiểm tra gradient bằng số.\n- **Quên chia hoặc chia hai lần cho kích thước batch $N$**: Nếu hàm mất mát tính trung bình trên $N$ mẫu nhưng `dL_dy_hat` quên nhân hệ số $\\frac{1}{N}$, độ lớn gradient sẽ phóng đại gấp $N$ lần, tương đương việc bạn vô tình tăng tốc độ học lên $N$ lần.\n\n## Bài tập\n\nHoàn thành bốn câu hỏi trắc nghiệm và bài tập lập trình `two_layer_relu_backward` ở phần thực hành để tự cài đặt lượt xuôi và lan truyền ngược cho mạng MLP 2 lớp, sau đó kiểm chứng kết quả với số tính tay ở trên.\n\n## Tóm tắt\n\n- Lan truyền ngược áp dụng quy tắc dây chuyền theo chiều từ hàm mất mát cuối đồ thị ngược về từng tham số đầu mạng, tính gradient cho mọi tham số chỉ trong một lượt duyệt ngược.\n- Tại mỗi nút phép toán, lượt ngược kết hợp hai nguồn thông tin: giá trị trung gian đã lưu ở lượt xuôi (cache) và gradient ngược dòng từ nút phía sau để tạo ra gradient tham số và gradient truyền về nút phía trước.\n- Với tầng tuyến tính $Z = HW + \\mathbf{1}_N b$, quy tắc kích thước chuẩn là $\\frac{\\partial L}{\\partial W} = H^\\top G_Z$, $\\frac{\\partial L}{\\partial b} = \\sum_{i=1}^N (G_Z)_{i,:}$ và $\\frac{\\partial L}{\\partial H} = G_Z W^\\top$.\n- Với hàm kích hoạt ReLU, các vị trí có $Z \\le 0$ khóa tín hiệu gradient ngược dòng về $0$.\n- Mọi cài đặt `backward` viết tay đều nên được kiểm chứng bằng sai phân trung tâm trên `float64` và đối chiếu trực tiếp với `loss.backward()` của PyTorch `autograd`.\n\n## Tài liệu tham khảo\n\n- Marc Peter Deisenroth, A. Aldo Faisal, Cheng Soon Ong (nguồn `mml`), *Mathematics for Machine Learning*, Chương 5, Mục 5.6: Backpropagation and Automatic Differentiation.\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (nguồn `d2l`), *Dive into Deep Learning*, Chương 5, Mục 5.3: Forward Propagation, Backward Propagation, and Computational Graphs.\n- Stanford University (nguồn `cs231n`), *CS231n: Deep Learning for Computer Vision*, Module 1: Backpropagation, Intuitions và Gradient Checking.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Mục tiêu bài học",
+      "id": "muc-tieu-bai-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Kiến thức cần biết",
+      "id": "kien-thuc-can-biet"
+    },
+    {
+      "level": 2,
+      "text": "Bài toán cần giải quyết",
+      "id": "bai-toan-can-giai-quyet"
+    },
+    {
+      "level": 2,
+      "text": "Ý tưởng cốt lõi",
+      "id": "y-tuong-cot-loi"
+    },
+    {
+      "level": 2,
+      "text": "Công thức toán học",
+      "id": "cong-thuc-toan-hoc"
+    },
+    {
+      "level": 3,
+      "text": "1. Quy ước kích thước trên mạng MLP 2 lớp",
+      "id": "1-quy-uoc-kich-thuoc-tren-mang-mlp-2-lop"
+    },
+    {
+      "level": 3,
+      "text": "2. Đạo hàm hàm mất mát và lượt ngược qua tầng tuyến tính",
+      "id": "2-dao-ham-ham-mat-mat-va-luot-nguoc-qua-tang-tuyen-tinh"
+    },
+    {
+      "level": 3,
+      "text": "3. Lượt ngược qua hàm kích hoạt và các quy ước Tensor",
+      "id": "3-luot-nguoc-qua-ham-kich-hoat-va-cac-quy-uoc-tensor"
+    },
+    {
+      "level": 2,
+      "text": "Ví dụ tính bằng tay",
+      "id": "vi-du-tinh-bang-tay"
+    },
+    {
+      "level": 2,
+      "text": "Các bước hoạt động",
+      "id": "cac-buoc-hoat-dong"
+    },
+    {
+      "level": 2,
+      "text": "Đọc hiểu code mẫu",
+      "id": "doc-hieu-code-mau"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào nên sử dụng?",
+      "id": "khi-nao-nen-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lỗi thường gặp",
+      "id": "loi-thuong-gap"
+    },
+    {
+      "level": 2,
+      "text": "Bài tập",
+      "id": "bai-tap"
+    },
+    {
+      "level": 2,
+      "text": "Tóm tắt",
+      "id": "tom-tat"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu tham khảo",
+      "id": "tai-lieu-tham-khao"
+    }
+  ],
+  "diagramUrl": "diagrams/dl-07.svg",
+  "quizzes": [
+    {
+      "id": "dl-07-q1",
+      "type": "single_choice",
+      "question": "Với tầng tuyến tính $Z = XW + b$ nhận batch đầu vào $X \\in \\mathbb{R}^{N \\times d_{\\text{in}}}$, ma trận trọng số $W \\in \\mathbb{R}^{d_{\\text{in}} \\times d_{\\text{out}}}$ và đã biết gradient ngược dòng $\\frac{\\partial L}{\\partial Z} \\in \\mathbb{R}^{N \\times d_{\\text{out}}}$, biểu thức đúng của $\\frac{\\partial L}{\\partial W}$ là gì?",
+      "options": [
+        "$X^\\top \\frac{\\partial L}{\\partial Z}$",
+        "$\\frac{\\partial L}{\\partial Z} X^\\top$",
+        "$X \\frac{\\partial L}{\\partial Z}$",
+        "$\\left(\\frac{\\partial L}{\\partial Z}\\right)^\\top X^\\top$"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Để khớp kích thước của $W$ là $(d_{\\text{in}}, d_{\\text{out}})$, ta nhân $X^\\top$ kích thước $(d_{\\text{in}}, N)$ với $\\frac{\\partial L}{\\partial Z}$ kích thước $(N, d_{\\text{out}})$. Phép nhân này đồng thời cộng dồn đóng góp gradient trên toàn bộ $N$ mẫu trong batch."
+    },
+    {
+      "id": "dl-07-q2",
+      "type": "code_output",
+      "question": "Đoạn code PyTorch sau in ra kết quả nào cho `w.grad.item()`?\n```python\nimport torch\nx = torch.tensor(2.0)\nw = torch.tensor(3.0, requires_grad=True)\nfor _ in range(2):\n    loss = (w * x) ** 2\n    loss.backward()\nprint(round(w.grad.item(), 2))\n```",
+      "options": [
+        "24.0",
+        "48.0",
+        "12.0",
+        "36.0"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Mỗi lượt `loss = (2w)^2 = 4w^2` có đạo hàm `8w = 24.0` tại `w = 3.0`. Vì vòng lặp không gọi `w.grad.zero_()` giữa hai lần `backward()`, PyTorch cộng dồn gradient thành `24.0 + 24.0 = 48.0`."
+    },
+    {
+      "id": "dl-07-q3",
+      "type": "true_false",
+      "question": "Nếu một nơ-ron có đầu vào trước kích hoạt $z_j = -0.1 < 0$ đi qua hàm $\\text{ReLU}(z) = \\max(0, z)$, gradient truyền ngược qua cổng ReLU tại vị trí $j$ sẽ bị nhân với $0$ bất kể tín hiệu $\\frac{\\partial L}{\\partial a_j}$ từ lớp sau lớn đến đâu.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Đạo hàm cục bộ của $\\text{ReLU}$ tại $z_j < 0$ bằng $0$, nên theo quy tắc dây chuyền $\\frac{\\partial L}{\\partial z_j} = \\frac{\\partial L}{\\partial a_j} \\cdot 0 = 0$. Đây chính là nguyên nhân gây hiện tượng nơ-ron chết (dying ReLU)."
+    },
+    {
+      "id": "dl-07-q4",
+      "type": "single_choice",
+      "question": "Khi đối chiếu gradient giữa cài đặt NumPy ($Z = XW + b$) và lớp `nn.Linear(d_in, d_out)` trong PyTorch, vì sao cần lấy chuyển vị `linear.weight.grad.T`?",
+      "options": [
+        "Vì `nn.Linear` lưu ma trận trọng số ở kích thước `(d_out, d_in)` và tính $X W_{\\text{pt}}^\\top + b$",
+        "Vì PyTorch luôn tính gradient theo chiều ngược lại của ma trận Jacobian",
+        "Vì NumPy lưu mảng theo thứ tự cột còn PyTorch lưu theo thứ tự hàng",
+        "Vì hàm `loss.backward()` tự động chia gradient cho kích thước batch trước khi trả về"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Trong PyTorch, `nn.Linear(in_features, out_features)` lưu `weight` với shape `(out_features, in_features)` để thuận tiện cho công thức $y = x W_{\\text{pt}}^\\top + b$. Do đó `weight.grad` có kích thước `(d_out, d_in)` và cần chuyển vị `.T` khi so với quy ước $W \\in \\mathbb{R}^{d_{\\text{in}} \\times d_{\\text{out}}}$."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-07-ex1",
+      "title": "Cài đặt lượt xuôi và lan truyền ngược cho MLP 2 lớp",
+      "prompt": "Viết hàm `two_layer_relu_backward(X, y, W1, b1, W2, b2)` tính hàm mất mát $L = \\frac{1}{2N} \\sum_{i=1}^{N} \\sum_{k=1}^{d_{\\text{out}}} (\\hat{y}_{ik} - y_{ik})^2$ và trả về `(loss, grads)` cho mạng 2 lớp (`Z1 = X @ W1 + b1`, `A1 = np.maximum(0.0, Z1)`, `y_hat = A1 @ W2 + b2`). Hàm cần kiểm tra `X.ndim == 2`, `X.shape[0] >= 1` và tính tương thích kích thước của `y, W1, b1, W2, b2` (ném `ValueError` nếu sai), sau đó trả về `loss` (làm tròn 6 chữ số thập phân) và `dict` `grads` gồm `'W1'`, `'b1'`, `'W2'`, `'b2'` ở kiểu `float64` (làm tròn 6 chữ số thập phân).",
+      "starterCode": "import numpy as np\n\ndef two_layer_relu_backward(X, y, W1, b1, W2, b2):\n    # Viết code của bạn tại đây\n    pass\n\nX_sample = np.array([[1.0, 2.0]])\ny_sample = np.array([[1.0]])\nW1_sample = np.array([[0.5, -0.5], [0.5, 0.2]])\nb1_sample = np.array([[0.0, 0.0]])\nW2_sample = np.array([[0.8], [-1.2]])\nb2_sample = np.array([[0.3]])\nloss_val, grad_dict = two_layer_relu_backward(X_sample, y_sample, W1_sample, b1_sample, W2_sample, b2_sample)\nprint('Loss =', loss_val)\nprint('grad_W1 =', grad_dict['W1'].tolist())",
+      "sampleInput": "X=[[1.0, 2.0]], y=[[1.0]], W1=[[0.5, -0.5], [0.5, 0.2]], b1=[[0.0, 0.0]], W2=[[0.8], [-1.2]], b2=[[0.3]]",
+      "sampleOutput": "Loss = 0.125\ngrad_W1 = [[0.4, 0.0], [0.8, 0.0]]",
+      "hints": [
+        "Chuyển tất cả đầu vào sang `np.float64` bằng `np.asarray(..., dtype=np.float64)` rồi kiểm tra kích thước `X`, `W1`, `b1`, `W2`, `b2`, `y` và ném `ValueError` nếu không khớp.",
+        "Ở lượt xuôi, lưu `Z1` và `A1` để dùng cho lượt ngược. Tính `dL_dy_hat = (y_hat - y) / X.shape[0]`.",
+        "Lần lượt tính `grad_W2 = A1.T @ dL_dy_hat`, `grad_b2 = np.sum(dL_dy_hat, axis=0, keepdims=True)`, `dL_dZ1 = (dL_dy_hat @ W2.T) * (Z1 > 0.0)`, rồi `grad_W1 = X.T @ dL_dZ1` và `grad_b1 = np.sum(dL_dZ1, axis=0, keepdims=True)`."
+      ],
+      "solution": "import numpy as np\n\ndef two_layer_relu_backward(X, y, W1, b1, W2, b2):\n    X_arr = np.asarray(X, dtype=np.float64)\n    y_arr = np.asarray(y, dtype=np.float64)\n    W1_arr = np.asarray(W1, dtype=np.float64)\n    b1_arr = np.asarray(b1, dtype=np.float64)\n    W2_arr = np.asarray(W2, dtype=np.float64)\n    b2_arr = np.asarray(b2, dtype=np.float64)\n    if X_arr.ndim != 2 or X_arr.shape[0] == 0:\n        raise ValueError(\"Ma trận X phải là mảng 2 chiều (N, d_in) với N >= 1.\")\n    if W1_arr.ndim != 2 or W2_arr.ndim != 2:\n        raise ValueError(\"W1 và W2 phải là ma trận 2 chiều.\")\n    if X_arr.shape[1] != W1_arr.shape[0] or W1_arr.shape[1] != W2_arr.shape[0]:\n        raise ValueError(\"Kích thước giữa X, W1, W2 không tương thích.\")\n    if b1_arr.shape != (1, W1_arr.shape[1]) or b2_arr.shape != (1, W2_arr.shape[1]):\n        raise ValueError(\"Kích thước b1 hoặc b2 phải có dạng (1, out_features).\")\n    if y_arr.shape != (X_arr.shape[0], W2_arr.shape[1]):\n        raise ValueError(\"Kích thước y phải bằng (N, d_out).\")\n    n_samples = X_arr.shape[0]\n    Z1 = X_arr @ W1_arr + b1_arr\n    A1 = np.maximum(0.0, Z1)\n    y_hat = A1 @ W2_arr + b2_arr\n    residual = y_hat - y_arr\n    loss = float(0.5 * np.sum(residual ** 2) / n_samples)\n    dL_dy_hat = residual / n_samples\n    grad_W2 = A1.T @ dL_dy_hat\n    grad_b2 = np.sum(dL_dy_hat, axis=0, keepdims=True)\n    dL_dA1 = dL_dy_hat @ W2_arr.T\n    dL_dZ1 = dL_dA1 * (Z1 > 0.0).astype(np.float64)\n    grad_W1 = X_arr.T @ dL_dZ1\n    grad_b1 = np.sum(dL_dZ1, axis=0, keepdims=True)\n    grads = {\n        \"W1\": np.round(grad_W1, 6),\n        \"b1\": np.round(grad_b1, 6),\n        \"W2\": np.round(grad_W2, 6),\n        \"b2\": np.round(grad_b2, 6),\n    }\n    return round(loss, 6), grads",
+      "rubric": [
+        "Kiểm tra đúng các điều kiện đầu vào (số chiều, batch rỗng, khớp chiều ma trận và bias) bằng ValueError.",
+        "Tính đúng lượt xuôi (Z1, A1, y_hat, loss) và lưu biến trung gian để tính lượt ngược.",
+        "Áp dụng đúng quy tắc dây chuyền cho cổng ReLU (mask Z1 > 0) và chia cho N trong gradient, khớp cả kết quả tính tay lẫn PyTorch autograd."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

@@ -1,0 +1,72 @@
+{
+  "lessonId": "dl-19",
+  "quizzes": [
+    {
+      "id": "dl-19-q1",
+      "type": "single_choice",
+      "question": "Trong Multi-Head Attention với đầu vào có kích thước $(N, T, d_{\\text{model}}) = (8, 12, 256)$ và số head $h = 8$, mỗi head xử lý các tensor $Q^{(m)}, K^{(m)}, V^{(m)}$ có kích thước là bao nhiêu trước khi nhân $Q^{(m)} (K^{(m)})^\\top$?",
+      "options": [
+        "$(8, 12, 32)$ cho mỗi head (tức tensor gộp $(8, 8, 12, 32)$)",
+        "$(8, 12, 256)$ cho mỗi head (tức không chia chiều $d_{\\text{model}}$)",
+        "$(8, 32, 12)$ cho mỗi head (trộn chiều $T$ vào trục cuối)",
+        "$(8, 8, 256, 32)$ cho mỗi head"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Với $d_{\\text{model}} = 256$ và $h = 8$ head, chiều của từng head là $d_k = d_v = d_{\\text{model}} / h = 32$. Sau phép chiếu tuyến tính và tách head rồi hoán vị trục, tensor gộp có dạng $(N, h, T, d_k) = (8, 8, 12, 32)$, tức mỗi head nhận $(8, 12, 32)$."
+    },
+    {
+      "id": "dl-19-q2",
+      "type": "code_output",
+      "question": "Với công thức Positional Encoding dạng $\\sin/\\cos$ ($PE_{(pos, 2i)} = \\sin(pos / 10000^{2i / d_{\\text{model}}})$ và $PE_{(pos, 2i+1)} = \\cos(pos / 10000^{2i / d_{\\text{model}}})$), khi $d_{\\text{model}} = 4$ tại vị trí $pos = 0$, vector $PE_0$ có giá trị nào sau đây?",
+      "options": [
+        "[0.0, 1.0, 0.0, 1.0]",
+        "[1.0, 0.0, 1.0, 0.0]",
+        "[0.0, 0.0, 1.0, 1.0]",
+        "[0.841471, 0.540302, 0.01, 0.99995]"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tại $pos = 0$, góc đầu vào của mọi cặp chiều $(2i, 2i+1)$ đều bằng $0$. Vì $\\sin(0) = 0$ ở các chỉ số chẵn $(0, 2)$ và $\\cos(0) = 1$ ở các chỉ số lẻ $(1, 3)$, ta thu được $PE_0 = [0.0, 1.0, 0.0, 1.0]$."
+    },
+    {
+      "id": "dl-19-q3",
+      "type": "true_false",
+      "question": "Nếu loại bỏ hoàn toàn Positional Encoding khỏi một khối Transformer Encoder thuần túy (chỉ gồm Multi-Head Self-Attention, Residual, LayerNorm và FFN), mô hình vẫn phân biệt được hai câu có cùng tập token nhưng đảo thứ tự từ.",
+      "correctAnswer": false,
+      "explanation": "Sai. Self-Attention, LayerNorm và Position-wise FFN đều có tính đồng biến hoán vị (permutation equivariant): khi hoán đổi vị trí hai token đầu vào, các vector đầu ra tương ứng chỉ bị hoán đổi đúng theo thứ tự đó, và sau bước gộp trung bình (mean pooling) hai câu cho ra kết quả giống hệt nhau."
+    },
+    {
+      "id": "dl-19-q4",
+      "type": "single_choice",
+      "question": "Trong khối Cross-Attention của Transformer Decoder (dịch máy từ chuỗi nguồn độ dài $T_s$ sang chuỗi đích độ dài $T_t$), các tensor Query ($Q$), Key ($K$) và Value ($V$) được lấy từ đâu?",
+      "options": [
+        "$Q$ lấy từ Decoder (dạng $(N, T_t, d_{\\text{model}})$), còn $K$ và $V$ lấy từ đầu ra Encoder (dạng $(N, T_s, d_{\\text{model}})$)",
+        "$Q$ và $K$ lấy từ Encoder, còn $V$ lấy từ Decoder",
+        "Cả $Q, K, V$ đều lấy từ chuỗi đích trong Decoder và dùng causal mask",
+        "$Q$ lấy từ Encoder, còn $K$ và $V$ lấy từ Decoder"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Trong Cross-Attention, mỗi token đang sinh ở Decoder đóng vai trò truy vấn ($Q$, chiều dài $T_t$) để hỏi thông tin từ toàn bộ biểu diễn ngữ cảnh của câu nguồn ở đầu ra Encoder ($K$ và $V$, chiều dài $T_s$). Đầu ra của Cross-Attention giữ nguyên chiều dài $T_t$ của Decoder."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-19-ex1",
+      "title": "Cài đặt Multi-Head Self-Attention từ đầu bằng NumPy",
+      "prompt": "Viết hàm `multi_head_self_attention_numpy(x, w_q, w_k, w_v, w_o, num_heads, causal=False)` thực hiện Multi-Head Self-Attention cho mảng đầu vào `x` kích thước `(N, T, d_model)` bằng NumPy thuần. Các ma trận trọng số `w_q`, `w_k`, `w_v`, `w_o` có kích thước `(d_model, d_model)` và áp dụng theo quy ước `nn.Linear` không có bias (`x @ w.T`). Kiểm tra `x.ndim == 3`, `N >= 1`, `T >= 1`, `num_heads` nguyên dương là ước của `d_model`, và kích thước 4 ma trận trọng số đều bằng `(d_model, d_model)` (ném `ValueError` nếu sai). Khi `causal=True`, che phần tam giác trên nghiêm ngặt (`k > q`) bằng `-np.inf` trước softmax. Trả về bộ đôi `(output, attn_weights)` ở kiểu `float64` với kích thước lần lượt `(N, T, d_model)` và `(N, num_heads, T, T)`, làm tròn 6 chữ số thập phân.",
+      "starterCode": "import numpy as np\n\ndef multi_head_self_attention_numpy(x, w_q, w_k, w_v, w_o, num_heads, causal=False):\n    # Viết code của bạn tại đây\n    pass\n\nx_sample = np.array([[[1.0, 0.0, 0.0, 2.0], [0.0, 1.0, 2.0, 0.0]]], dtype=np.float64)\neye4 = np.eye(4, dtype=np.float64)\nout, weights = multi_head_self_attention_numpy(x_sample, eye4, eye4, eye4, eye4, num_heads=2, causal=True)\nprint('output =', out.tolist())\nprint('head0_token1 =', weights[0, 0, 1].tolist())\nprint('head1_token1 =', weights[0, 1, 1].tolist())",
+      "sampleInput": "x=[[[1,0,0,2],[0,1,2,0]]], w_q=w_k=w_v=w_o=I_4, num_heads=2, causal=True",
+      "sampleOutput": "output = [[[1.0, 0.0, 0.0, 2.0], [0.330238, 0.669762, 1.888386, 0.111614]]]\nhead0_token1 = [0.330238, 0.669762]\nhead1_token1 = [0.055807, 0.944193]",
+      "hints": [
+        "Kiểm tra điều kiện đầu vào (`x.ndim == 3`, `N >= 1`, `T >= 1`, `num_heads > 0` và `d_model % num_heads == 0`, cùng shape `(d_model, d_model)` cho 4 ma trận trọng số), ném `ValueError` nếu không hợp lệ.",
+        "Chiếu `q_proj = x_arr @ wq_arr.T`, tương tự cho `k_proj`, `v_proj`. Sau đó `reshape(N, T, num_heads, head_dim).transpose(0, 2, 1, 3)` để đưa về dạng `(N, num_heads, T, head_dim)`.",
+        "Tính `scores = np.matmul(q, k.transpose(0, 1, 3, 2)) / np.sqrt(head_dim)`. Nếu `causal=True`, tạo mask `np.triu(np.ones((T, T), dtype=bool), k=1)` và gán `-np.inf` vào `scores`, tính softmax ổn định số học (trừ `np.max`), nhân với `v`, ghép lại thành `(N, T, d_model)` rồi nhân `wo_arr.T`."
+      ],
+      "solution": "import numpy as np\n\ndef _stable_softmax(x):\n    shifted = x - np.max(x, axis=-1, keepdims=True)\n    exp_vals = np.exp(shifted)\n    return exp_vals / np.sum(exp_vals, axis=-1, keepdims=True)\n\ndef multi_head_self_attention_numpy(x, w_q, w_k, w_v, w_o, num_heads, causal=False):\n    x_arr = np.asarray(x, dtype=np.float64)\n    wq_arr = np.asarray(w_q, dtype=np.float64)\n    wk_arr = np.asarray(w_k, dtype=np.float64)\n    wv_arr = np.asarray(w_v, dtype=np.float64)\n    wo_arr = np.asarray(w_o, dtype=np.float64)\n    if x_arr.ndim != 3 or x_arr.shape[0] < 1 or x_arr.shape[1] < 1 or x_arr.shape[2] < 1:\n        raise ValueError(\"Đầu vào x phải là mảng 3 chiều (N, T, d_model) với N >= 1, T >= 1, d_model >= 1.\")\n    batch_size, seq_len, d_model = x_arr.shape\n    if isinstance(num_heads, bool) or not isinstance(num_heads, int) or num_heads <= 0 or d_model % num_heads != 0:\n        raise ValueError(f\"num_heads phải là số nguyên dương và là ước của d_model ({d_model}).\")\n    head_dim = d_model // num_heads\n    for name, mat in ((\"w_q\", wq_arr), (\"w_k\", wk_arr), (\"w_v\", wv_arr), (\"w_o\", wo_arr)):\n        if mat.shape != (d_model, d_model):\n            raise ValueError(f\"Ma trận {name} phải có kích thước ({d_model}, {d_model}).\")\n    q_proj = x_arr @ wq_arr.T\n    k_proj = x_arr @ wk_arr.T\n    v_proj = x_arr @ wv_arr.T\n    q = q_proj.reshape(batch_size, seq_len, num_heads, head_dim).transpose(0, 2, 1, 3)\n    k = k_proj.reshape(batch_size, seq_len, num_heads, head_dim).transpose(0, 2, 1, 3)\n    v = v_proj.reshape(batch_size, seq_len, num_heads, head_dim).transpose(0, 2, 1, 3)\n    scores = np.matmul(q, k.transpose(0, 1, 3, 2)) / np.sqrt(float(head_dim))\n    if causal:\n        causal_mask = np.triu(np.ones((seq_len, seq_len), dtype=bool), k=1)\n        scores = np.where(causal_mask[None, None, :, :], -np.inf, scores)\n    attn_weights = _stable_softmax(scores)\n    context = np.matmul(attn_weights, v)\n    concat = context.transpose(0, 2, 1, 3).reshape(batch_size, seq_len, d_model)\n    output = concat @ wo_arr.T\n    return np.round(output, 6), np.round(attn_weights, 6)",
+      "rubric": [
+        "Kiểm tra đúng các điều kiện đầu vào (tensor 3D (N, T, d_model), num_heads là ước dương của d_model, và kích thước (d_model, d_model) cho 4 ma trận trọng số) bằng ValueError.",
+        "Cài đặt chính xác bước chiếu tuyến tính X @ W^T, tách h head theo dạng (N, h, T, d_k), co giãn bởi 1/sqrt(d_k) và áp dụng causal mask tam giác trên nghiêm ngặt khi causal=True.",
+        "Tính softmax ổn định số học, ghép các head về (N, T, d_model), chiếu qua W_o^T và trả về đúng cặp (output, attn_weights) làm tròn 6 chữ số thập phân."
+      ]
+    }
+  ]
+}

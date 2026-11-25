@@ -1,0 +1,72 @@
+{
+  "lessonId": "dl-05",
+  "quizzes": [
+    {
+      "id": "dl-05-q1",
+      "type": "single_choice",
+      "question": "Vì sao không được gọi hàm `torch.softmax(logits, dim=1)` trước khi truyền vào `nn.CrossEntropyLoss()` trong PyTorch?",
+      "options": [
+        "Vì `nn.CrossEntropyLoss` đã tự động áp dụng `LogSoftmax` và `NLLLoss` bên trong; nếu áp dụng `Softmax` trước sẽ nén đầu ra vào đoạn $[0, 1]$, tạo ra ngưỡng sàn mất mát lớn không thể giảm xuống `0` và làm yếu gradient",
+        "Vì `nn.CrossEntropyLoss` chỉ chấp nhận đầu vào là số nguyên kiểu `torch.long`",
+        "Vì `Softmax` làm thay đổi kích thước tensor từ `(N, C)` thành `(N, 1)` nên không khớp với `targets`",
+        "Vì `nn.CrossEntropyLoss` chỉ dùng cho bài toán hồi quy tuyến tính"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Trong PyTorch, `nn.CrossEntropyLoss` kết hợp `nn.LogSoftmax` và `nn.NLLLoss` trên **raw logits** để tối ưu ổn định số học. Nếu truyền xác suất $p \\in [0, 1]$ sau `Softmax` vào `CrossEntropyLoss`, hàm lại tiếp tục tính `Softmax` lần thứ hai trên $p$, khiến xác suất lớp đúng tối đa chỉ đạt $e^1 / (e^1 + C - 1)$ (ví dụ với $C = 3$ lớp, loss không bao giờ giảm xuống dưới $\\ln(1 + 2/e) \\approx 0.5514$)."
+    },
+    {
+      "id": "dl-05-q2",
+      "type": "code_output",
+      "question": "Đoạn code PyTorch sau in ra kết quả nào?\n```python\nimport torch\nimport torch.nn as nn\n\nlogits = torch.tensor([[2.0, 1.0, 0.1]])\ntarget = torch.tensor([0])\nce_raw = nn.CrossEntropyLoss()(logits, target).item()\nce_prob = nn.CrossEntropyLoss()(torch.softmax(logits, dim=1), target).item()\nprint(round(ce_raw, 4), round(ce_prob, 4))\n```",
+      "options": [
+        "0.417 0.8021",
+        "0.417 0.417",
+        "1.1117 0.5515",
+        "0.8021 0.417"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Với `logits = [[2.0, 1.0, 0.1]]` và `target = [0]`, `LogSumExp = 2.0 + ln(1 + e^{-1} + e^{-1.9}) = 2.4170`, nên `ce_raw = 2.4170 - 2.0 = 0.4170`. Khi đi qua `softmax` trước (`[0.6590, 0.2424, 0.0986]`) rồi mới đưa vào `CrossEntropyLoss`, các giá trị bị nén lại nên mất mát tăng vọt lên `0.8021`."
+    },
+    {
+      "id": "dl-05-q3",
+      "type": "true_false",
+      "question": "Khi sử dụng `nn.BCEWithLogitsLoss()` cho bài toán phân loại nhị phân, ta nên thêm lớp `nn.Sigmoid()` ở đầu ra cuối cùng của mô hình để đảm bảo giá trị truyền vào hàm mất mát nằm trong khoảng $(0, 1)$.",
+      "correctAnswer": false,
+      "explanation": "Sai. `nn.BCEWithLogitsLoss()` đã tích hợp sẵn hàm Sigmoid và Binary Cross-Entropy theo công thức LogSumExp ổn định số học, nên đầu vào bắt buộc phải là raw logits thực sự trên $(-\\infty, +\\infty)$. Nếu muốn truyền xác suất đã qua `Sigmoid`, phải dùng `nn.BCELoss()`, nhưng `BCEWithLogitsLoss` luôn được khuyến nghị vì an toàn số học hơn."
+    },
+    {
+      "id": "dl-05-q4",
+      "type": "single_choice",
+      "question": "Trong bài toán hồi quy có nhiều điểm dữ liệu ngoại lai (outliers) có sai số rất lớn, hàm mất mát nào trong PyTorch giúp giảm ảnh hưởng quá mức của ngoại lai nhưng vẫn giữ độ cong mượt khả vi tại điểm `0`?",
+      "options": [
+        "`nn.SmoothL1Loss` (kết hợp bậc hai khi sai số nhỏ hơn $\\beta$ và bậc nhất khi sai số lớn hơn hoặc bằng $\\beta$)",
+        "`nn.MSELoss` vì bình phương sai số giúp làm nhỏ ảnh hưởng của ngoại lai",
+        "`nn.CrossEntropyLoss` với `label_smoothing=0.1`",
+        "`nn.L1Loss` vì đạo hàm tại `0` hoàn toàn liên tục và trơn"
+      ],
+      "correctAnswer": 0,
+      "explanation": "`nn.MSELoss` bình phương sai số nên khuếch đại rất mạnh điểm ngoại lai. `nn.L1Loss` chịu ngoại lai tốt hơn nhưng đạo hàm không liên tục tại `0` (bước nhảy từ `-1` sang `+1`). `nn.SmoothL1Loss` dùng dạng bậc hai gần `0` (mượt tại `0`) và chuyển sang tuyến tính khi $\\lvert \\hat{y} - y \\rvert \\ge \\beta$, vừa mượt quanh điểm cực tiểu vừa giới hạn gradient trước ngoại lai."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-05-ex1",
+      "title": "Cài đặt Cross-Entropy và BCEWithLogitsLoss ổn định số học bằng NumPy",
+      "prompt": "Viết hai hàm `cross_entropy_logits(logits, targets, label_smoothing=0.0)` và `bce_with_logits(logits, targets)` bằng NumPy. Trong đó, `cross_entropy_logits` nhận mảng 2D `logits` kích thước `(N, C)` (`N >= 1`, `C >= 2`) và mảng 1D `targets` chứa chỉ số nguyên trong `[0, C - 1]`, sử dụng thủ thuật LogSumExp (`m = np.max(z, axis=1, keepdims=True)`) để tránh tràn số, hỗ trợ `label_smoothing` trong `[0.0, 1.0)` và trả về mất mát trung bình dạng `float`. Hàm `bce_with_logits` nhận hai mảng khác rỗng cùng kích thước `logits` và `targets` (với `targets` trong `[0.0, 1.0]`), tính trung bình `max(z, 0) - y * z + log1p(exp(-|z|))` và trả về `float`. Kiểm tra đầu vào chặt chẽ và ném `ValueError` khi vi phạm kích thước, miền nhãn hoặc siêu tham số.",
+      "starterCode": "import numpy as np\n\ndef cross_entropy_logits(\n    logits: np.ndarray,\n    targets: np.ndarray,\n    label_smoothing: float = 0.0,\n) -> float:\n    # Viết code của bạn tại đây\n    pass\n\ndef bce_with_logits(logits: np.ndarray, targets: np.ndarray) -> float:\n    # Viết code của bạn tại đây\n    pass\n\nlogits_ce = np.array([[2.0, 1.0, 0.1], [0.5, 2.5, 1.0]])\ntargets_ce = np.array([0, 2])\nlogits_ext = np.array([[1000.0, 999.0, 998.0], [-1000.0, -1001.0, -999.0]])\nlogits_bce = np.array([5.0, -4.0, 0.0])\ntargets_bce = np.array([1.0, 0.0, 1.0])\n\nprint(\"ce:\", round(cross_entropy_logits(logits_ce, targets_ce), 6))\nprint(\"ce_smooth:\", round(cross_entropy_logits(logits_ce, targets_ce, label_smoothing=0.1), 6))\nprint(\"ce_extreme:\", round(cross_entropy_logits(logits_ext, targets_ce), 6))\nprint(\"bce:\", round(bce_with_logits(logits_bce, targets_bce), 6))",
+      "sampleInput": "logits_ce=[[2.0, 1.0, 0.1], [0.5, 2.5, 1.0]], targets_ce=[0, 2], logits_ext=[[1000,999,998],[-1000,-1001,-999]], logits_bce=[5.0, -4.0, 0.0], targets_bce=[1.0, 0.0, 1.0]",
+      "sampleOutput": "ce: 1.111693\nce_smooth: 1.14336\nce_extreme: 0.407606\nbce: 0.239337",
+      "hints": [
+        "Kiểm tra `z.ndim == 2`, `y.ndim == 1`, `z.shape[0] == y.shape[0] > 0`, `z.shape[1] >= 2`, `0 <= y < C`, và `0.0 <= label_smoothing < 1.0` trước khi tính toán.",
+        "Với `cross_entropy_logits`, trừ `m = np.max(z, axis=1, keepdims=True)` rồi tính `log_sum_exp = m + np.log(np.sum(np.exp(z - m), axis=1, keepdims=True))` và `log_probs = z - log_sum_exp`.",
+        "Khi `label_smoothing > 0`, tạo phân phối mục tiêu `smooth_targets` có giá trị `label_smoothing / C` ở mọi lớp và cộng thêm `1.0 - label_smoothing` tại chỉ số lớp đúng; với `bce_with_logits`, dùng `np.maximum(z, 0.0) - y * z + np.log1p(np.exp(-np.abs(z)))`."
+      ],
+      "solution": "import numpy as np\n\ndef cross_entropy_logits(\n    logits: np.ndarray,\n    targets: np.ndarray,\n    label_smoothing: float = 0.0,\n) -> float:\n    z = np.asarray(logits, dtype=np.float64)\n    y = np.asarray(targets, dtype=np.int64)\n    if z.ndim != 2 or y.ndim != 1:\n        raise ValueError(\"logits phải là mảng 2D (N, C) và targets phải là mảng 1D (N,).\")\n    if z.shape[0] == 0 or z.shape[0] != y.shape[0]:\n        raise ValueError(\"Số mẫu của logits và targets phải khớp nhau và lớn hơn 0.\")\n    n_samples, n_classes = z.shape\n    if n_classes < 2:\n        raise ValueError(\"Số lớp C phải >= 2.\")\n    if np.any((y < 0) | (y >= n_classes)):\n        raise ValueError(\"Nhãn targets phải là số nguyên trong đoạn [0, C - 1].\")\n    if not (0.0 <= label_smoothing < 1.0):\n        raise ValueError(\"label_smoothing phải thuộc khoảng [0.0, 1.0).\")\n\n    m = np.max(z, axis=1, keepdims=True)\n    log_sum_exp = m + np.log(np.sum(np.exp(z - m), axis=1, keepdims=True))\n    log_probs = z - log_sum_exp\n    if label_smoothing == 0.0:\n        return float(-np.mean(log_probs[np.arange(n_samples), y]))\n    smooth_targets = np.full_like(log_probs, label_smoothing / n_classes)\n    smooth_targets[np.arange(n_samples), y] += 1.0 - label_smoothing\n    return float(-np.mean(np.sum(smooth_targets * log_probs, axis=1)))\n\ndef bce_with_logits(logits: np.ndarray, targets: np.ndarray) -> float:\n    z = np.asarray(logits, dtype=np.float64)\n    y = np.asarray(targets, dtype=np.float64)\n    if z.size == 0 or z.shape != y.shape:\n        raise ValueError(\"logits và targets phải khác rỗng và có cùng kích thước.\")\n    if np.any((y < 0.0) | (y > 1.0)):\n        raise ValueError(\"targets cho bài toán nhị phân phải nằm trong [0.0, 1.0].\")\n    loss = np.maximum(z, 0.0) - y * z + np.log1p(np.exp(-np.abs(z)))\n    return float(np.mean(loss))",
+      "rubric": [
+        "Kiểm tra đầy đủ điều kiện kích thước, miền giá trị nhãn và siêu tham số label_smoothing, ném ValueError khi dữ liệu không hợp lệ.",
+        "Áp dụng thủ thuật LogSumExp trừ giá trị lớn nhất theo hàng cho cross_entropy_logits và biểu thức không tràn số cho bce_with_logits.",
+        "Hỗ trợ chính xác label_smoothing và khớp hoàn toàn kết quả mẫu kể cả với logits cực đoan 1000 và -1000."
+      ]
+    }
+  ]
+}

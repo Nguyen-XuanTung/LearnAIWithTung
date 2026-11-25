@@ -36,26 +36,26 @@ machine-learning | ml-23 | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 1 | V
 machine-learning | ml-24 | islp, mml, sklearn, mlcb | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 machine-learning | ml-25 | sklearn | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 machine-learning | ml-26 | islp, sklearn, gbdt-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
-deep-learning | dl-01 | d2l, d2l-vi | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-02 | d2l, mlcb | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-03 | d2l, d2l-vi | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-04 | d2l, pytorch-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-05 | d2l, pytorch-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-06 | d2l, cs231n | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-07 | mml, d2l, cs231n | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-08 | pytorch-docs, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-09 | pytorch-docs, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-10 | d2l, pytorch-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-11 | d2l, cs231n | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-12 | d2l, pytorch-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-13 | d2l, pytorch-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-14 | d2l, cs231n, pytorch-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-15 | d2l, cs231n | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-16 | d2l, slp3 | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-17 | d2l, slp3 | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-18 | d2l, slp3 | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-19 | d2l, slp3, pytorch-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-deep-learning | dl-20 | pytorch-docs, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
+deep-learning | dl-01 | d2l, d2l-vi | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-02 | d2l, mlcb | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-03 | d2l, d2l-vi | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-04 | d2l, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-05 | d2l, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-06 | d2l, cs231n | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-07 | mml, d2l, cs231n | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-08 | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-09 | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-10 | d2l, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-11 | d2l, cs231n | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-12 | d2l, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-13 | d2l, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-14 | d2l, cs231n, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-15 | d2l, cs231n | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-16 | d2l, slp3 | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-17 | d2l, slp3 | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-18 | d2l, slp3 | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-19 | d2l, slp3, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+deep-learning | dl-20 | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 computer-vision | cv-01 | szeliski, opencv-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
 computer-vision | cv-02 | szeliski, opencv-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
 computer-vision | cv-03 | szeliski, opencv-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO

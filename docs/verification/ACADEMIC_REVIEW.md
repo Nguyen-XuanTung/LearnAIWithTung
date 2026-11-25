@@ -30,3 +30,15 @@ Lượt rà soát độc lập kiểm tra toàn bộ 26 bài Machine Learning v�
 - `ml-25`..`ml-26` (HIGH, MEDIUM, LOW): Khôi phục đồng bộ `np.random.default_rng(SEED)` trong notebook `ml-25` để khớp số liệu PR-AUC/F1 với prose và script; sửa 9 lỗi phân tích cú pháp KaTeX do dùng ký hiệu tiền tệ `\$` bên trong toán học `$...$` ở `ml-26.md`, `ml-26.json` và `ml-26.ipynb`.
 
 Trạng thái gate Course 01: **VERIFIED** (26/26 Python examples PASS, 26/26 notebooks PASS, 0 lỗi lint tiếng Việt, 0 lỗi KaTeX).
+
+## Course 02: Deep Learning (`dl-01` đến `dl-20`)
+
+Lượt rà soát độc lập kiểm tra toàn bộ 20 bài Deep Learning và khắc phục các lỗi sau:
+
+- `dl-01`..`dl-04` (HIGH, MEDIUM, LOW): Bổ sung định nghĩa vector $\mathbf{1}_N$ và lớp đầu ra trong `dl-01`; sửa độ dốc đường phân tách tuyến tính AND trên `dl-02.svg` và đồng bộ log epoch lỗi XOR; sửa quy ước vector cột cho $b^{(l)}$ trong chứng minh sụp đổ tuyến tính `dl-03`; sửa ký tự `|` thô trong KaTeX, đối chiếu subgradient của `F.leaky_relu` tại $z=0$ ($\alpha$) và bổ sung thí nghiệm Dying ReLU vào `dl-04.ipynb`.
+- `dl-05`..`dl-08` (MEDIUM, LOW): Bổ sung điều kiện $M \ge 1$ và $w_{\text{pos}} > 0$ cho `BCEWithLogitsLoss` ở `dl-05`; kiểm chứng đối chiếu lan truyền xuôi, lan truyền ngược NumPy, finite difference và PyTorch `autograd` ở `dl-06`, `dl-07`, `dl-08`.
+- `dl-09`..`dl-12` (HIGH, MEDIUM, LOW): Bổ sung miền $p \in [0, 1)$ cho Dropout ở `dl-09`; bổ sung điều kiện $\beta_1, \beta_2 \in [0, 1)$ và $\eta \lambda < 1$ cho Adam/AdamW ở `dl-10`; sửa quy ước ma trận trọng số hàng-cột trong ví dụ tính tay `dl-11`; tránh trùng ký hiệu $H$ và kiểm tra shape trước early return trong `dl-12`.
+- `dl-13`..`dl-16` (HIGH, MEDIUM, LOW): Sửa sai lệch số học `2.22e-16` và phân biệt `ddof=0` vs `ddof=1` trong `BatchNorm1d` (`dl-13`); bổ sung điều kiện kích thước `H_out >= 1` (`dl-14`); sửa ngưỡng trên `grad_stem` của ResNet từ `0.33` thành `0.29` (`dl-15`); sửa escape `\rho` trong JSON `dl-16-q4`, điều kiện biên $\delta_{Z, T+1} = \mathbf{0}$ và đồng bộ kết quả notebook `dl-16.ipynb`.
+- `dl-17`..`dl-20` (HIGH, MEDIUM, LOW): Khôi phục đồng bộ seed trong `dl-17.ipynb` để phản ánh đúng hiện tượng triệt tiêu gradient của vanilla RNN (`val_acc=0.50`) so với LSTM/GRU (`1.00`), bổ sung điều kiện bán kính phổ $\rho(W_{hh}) < 1$ và sửa sơ đồ `dl-17.svg`; sửa chú thích padding mask và phân biệt `nn.MultiheadAttention` vs `F.scaled_dot_product_attention` (`dl-18`, `dl-19`); kiểm tra tensor rỗng `arr.size == 0` và quy ước chia cho 0 trong `dl-20`.
+
+Trạng thái gate Course 02: **VERIFIED** (20/20 Python examples PASS, 20/20 notebooks PASS, 0 lỗi lint tiếng Việt, 0 lỗi KaTeX).

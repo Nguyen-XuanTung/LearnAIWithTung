@@ -1,0 +1,72 @@
+{
+  "lessonId": "dl-12",
+  "quizzes": [
+    {
+      "id": "dl-12-q1",
+      "type": "single_choice",
+      "question": "Trong kỹ thuật Inverted Dropout với xác suất bỏ qua phần tử $p \\in [0, 1)$, vì sao các phần tử được giữ lại trong lúc huấn luyện phải nhân thêm hệ số $\\frac{1}{1 - p}$?",
+      "options": [
+        "Để giữ nguyên giá trị kỳ vọng $\\mathbb{E}[\\tilde{h}] = h$ giữa lúc huấn luyện và lúc suy luận, giúp tầng suy luận không cần biến đổi gì thêm",
+        "Để tăng độ lớn gradient nhằm chống triệt tiêu gradient ở các tầng sâu",
+        "Để ép các trọng số lớp tuyến tính tiến về đúng $0$ tương tự điều chuẩn $L_1$",
+        "Để tự động chuẩn hóa phân phối đầu ra về trung bình $0$ và phương sai $1$"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Vì mỗi phần tử chỉ được giữ lại với xác suất $1 - p$, kỳ vọng trước khi chia sẽ bị co xuống còn $(1 - p)h$. Nhân thêm $\\frac{1}{1 - p}$ khi huấn luyện giúp $\\mathbb{E}[\\tilde{h}] = h$, nhờ đó khi chuyển sang `model.eval()` ta chỉ cần truyền thẳng $h$ mà không phải nhân thêm hệ số."
+    },
+    {
+      "id": "dl-12-q2",
+      "type": "code_output",
+      "question": "Đoạn code PyTorch sau in ra giá trị nào cho `round(w.item(), 2)` sau một bước cập nhật SGD với `weight_decay=0.1`?\n```python\nimport torch\nw = torch.tensor([2.0], dtype=torch.float64, requires_grad=True)\nw.grad = torch.tensor([1.0], dtype=torch.float64)\nopt = torch.optim.SGD([w], lr=0.1, weight_decay=0.1)\nopt.step()\nprint(round(w.item(), 2))\n```",
+      "options": [
+        "1.9",
+        "1.88",
+        "1.7",
+        "1.98"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Với `SGD`, `weight_decay` cộng thêm $\\lambda w$ vào gradient: $g_{\\text{eff}} = g + \\lambda w = 1.0 + 0.1 \\times 2.0 = 1.2$. Sau đó bước cập nhật tính $w_{\\text{new}} = 2.0 - 0.1 \\times 1.2 = 1.88$."
+    },
+    {
+      "id": "dl-12-q3",
+      "type": "true_false",
+      "question": "Khi áp dụng cho tensor ảnh 4 chiều `(N, C, H, W)` từ tầng tích chập, lớp `nn.Dropout2d(p)` tắt ngẫu nhiên từng điểm ảnh riêng lẻ độc lập với nhau theo cách giống hệt `nn.Dropout(p)`.",
+      "correctAnswer": false,
+      "explanation": "Sai. Trong bản đồ đặc trưng của CNN, các điểm ảnh lân cận mang thông tin không gian tương quan rất mạnh nên tắt từng điểm ảnh riêng lẻ không hiệu quả. Lớp `nn.Dropout2d(p)` tắt toàn bộ từng kênh (feature map) kích thước `(H, W)` một cách độc lập để buộc mạng không phụ thuộc vào một vài bộ lọc duy nhất."
+    },
+    {
+      "id": "dl-12-q4",
+      "type": "single_choice",
+      "question": "Khi cài đặt Early Stopping trong PyTorch, vì sao ta phải lưu `copy.deepcopy(model.state_dict())` thay vì gán trực tiếp `best_state = model.state_dict()`?",
+      "options": [
+        "Vì `state_dict()` trả về từ điển chứa tham chiếu tới các tensor trọng số đang huấn luyện; nếu không sao chép sâu, các bước `optimizer.step()` sau đó sẽ ghi đè lên cả bản đã lưu",
+        "Vì `model.state_dict()` không chứa tham số của lớp `nn.Dropout`",
+        "Vì PyTorch cấm nạp lại `state_dict()` nếu không dùng `deepcopy`",
+        "Vì `copy.deepcopy` tự động chuyển trọng số từ GPU sang CPU và ép kiểu về `float64`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Hàm `model.state_dict()` trả về ánh xạ tới chính các tensor đang nằm trong mô hình (không nhân bản bộ nhớ). Do đó nếu chỉ gán tham chiếu, mỗi lần `optimizer.step()` cập nhật trọng số tại chỗ sẽ làm `best_state` biến đổi theo, khiến bạn không thể khôi phục trạng thái ở epoch tốt nhất."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-12-ex1",
+      "title": "Cài đặt Inverted Dropout hai chiều bằng NumPy",
+      "prompt": "Viết hàm `inverted_dropout_step(H, grad_out, p, mask=None, training=True)` cài đặt cả lượt xuôi và lượt ngược của Inverted Dropout bằng NumPy (`float64`). Hàm cần kiểm tra `0.0 <= p < 1.0`, `H.size >= 1`, `grad_out.shape == H.shape`, và nếu `mask` được cung cấp thì `mask.shape == H.shape` (ném `ValueError` nếu vi phạm). Khi `training=False` hoặc `p == 0.0`, trả về bản sao của `(H, grad_out)`. Khi `training=True` và `p > 0`, nếu `mask=None` thì sinh mask ngẫu nhiên bằng `np.random.default_rng(42).random(H.shape) < (1.0 - p)`, nhân cả đầu ra và gradient với `mask / (1.0 - p)`, rồi trả về bộ `(H_out, grad_in)` đã làm tròn 6 chữ số thập phân.",
+      "starterCode": "import numpy as np\n\ndef inverted_dropout_step(H, grad_out, p, mask=None, training=True):\n    # Viết code của bạn tại đây\n    pass\n\nH_sample = np.array([[2.0, 0.0, 4.0, 1.0], [1.0, 3.0, 0.0, 2.0]])\ngrad_sample = np.array([[0.5, 1.0, -0.5, 2.0], [1.5, -1.0, 0.5, 1.0]])\nmask_sample = np.array([[1, 0, 1, 0], [0, 1, 1, 0]])\nH_train, grad_H = inverted_dropout_step(H_sample, grad_sample, p=0.5, mask=mask_sample, training=True)\nH_eval, _ = inverted_dropout_step(H_sample, grad_sample, p=0.5, mask=mask_sample, training=False)\nprint('H_train =', H_train.tolist())\nprint('grad_H =', grad_H.tolist())\nprint('H_eval =', H_eval.tolist())",
+      "sampleInput": "H=[[2.0, 0.0, 4.0, 1.0], [1.0, 3.0, 0.0, 2.0]], grad_out=[[0.5, 1.0, -0.5, 2.0], [1.5, -1.0, 0.5, 1.0]], p=0.5, mask=[[1, 0, 1, 0], [0, 1, 1, 0]]",
+      "sampleOutput": "H_train = [[4.0, 0.0, 8.0, 0.0], [0.0, 6.0, 0.0, 0.0]]\ngrad_H = [[1.0, 0.0, -1.0, 0.0], [0.0, -2.0, 1.0, 0.0]]\nH_eval = [[2.0, 0.0, 4.0, 1.0], [1.0, 3.0, 0.0, 2.0]]",
+      "hints": [
+        "Ép kiểu `H` và `grad_out` sang `np.float64` bằng `np.asarray(..., dtype=np.float64)`. Kiểm tra điều kiện `0.0 <= p < 1.0`, `H_arr.size == 0` và `grad_arr.shape != H_arr.shape` để ném `ValueError`.",
+        "Xử lý nhánh `if not training or p == 0.0:` sớm bằng cách trả về bản sao `.copy()` của `H_arr` và `grad_arr` đã làm tròn 6 chữ số thập phân.",
+        "Khi `training=True` và `p > 0`, tính `scale = 1.0 / (1.0 - p)` rồi nhân từng phần tử cho cả `H_out = H_arr * mask_arr * scale` và `grad_in = grad_arr * mask_arr * scale`."
+      ],
+      "solution": "import numpy as np\n\ndef inverted_dropout_step(H, grad_out, p, mask=None, training=True):\n    if not (0.0 <= p < 1.0):\n        raise ValueError(f\"Xác suất drop p phải nằm trong [0, 1), nhận được p={p}.\")\n    H_arr = np.asarray(H, dtype=np.float64)\n    grad_arr = np.asarray(grad_out, dtype=np.float64)\n    if H_arr.size == 0:\n        raise ValueError(\"Tensor đầu vào H không được rỗng.\")\n    if grad_arr.shape != H_arr.shape:\n        raise ValueError(f\"Kích thước grad_out {grad_arr.shape} phải khớp H {H_arr.shape}.\")\n    if mask is not None:\n        mask_arr = np.asarray(mask, dtype=np.float64)\n        if mask_arr.shape != H_arr.shape:\n            raise ValueError(f\"Kích thước mask {mask_arr.shape} phải khớp H {H_arr.shape}.\")\n    else:\n        mask_arr = None\n    if not training or p == 0.0:\n        return np.round(H_arr.copy(), 6), np.round(grad_arr.copy(), 6)\n    keep_prob = 1.0 - p\n    if mask_arr is None:\n        rng = np.random.default_rng(42)\n        mask_arr = (rng.random(H_arr.shape) < keep_prob).astype(np.float64)\n    scale = 1.0 / keep_prob\n    H_out = H_arr * mask_arr * scale\n    grad_in = grad_arr * mask_arr * scale\n    return np.round(H_out, 6), np.round(grad_in, 6)",
+      "rubric": [
+        "Kiểm tra đầy đủ biên hợp lệ của p in [0, 1), kích thước tensor H, grad_out và mask bằng ValueError.",
+        "Phân biệt đúng chế độ training=True (nhân mask và scale 1/(1 - p)) với training=False (giữ nguyên đầu vào).",
+        "Lan truyền ngược đúng mặt nạ mask và hệ số scale, trả về kết quả khớp ví dụ tính tay."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "lessonId": "dl-20",
+  "quizzes": [
+    {
+      "id": "dl-20-q1",
+      "type": "single_choice",
+      "question": "Trong quy trình chuẩn hóa ảnh đầu vào cho bài toán phân loại chữ số với ba tập Train, Validation và Test, cách làm nào sau đây loại bỏ rò rỉ dữ liệu?",
+      "options": [
+        "Tính giá trị trung bình $\\mu_{\\text{train}}$ và độ lệch chuẩn $\\sigma_{\\text{train}}$ chỉ trên tập Train, rồi dùng chính cặp số liệu đó chuẩn hóa cho cả Train, Validation và Test",
+        "Tính giá trị trung bình và độ lệch chuẩn trên toàn bộ tập dữ liệu gốc trước khi gọi `train_test_split` để các con số ổn định hơn",
+        "Tính riêng $(\\mu_{\\text{val}}, \\sigma_{\\text{val}})$ cho tập Validation và $(\\mu_{\\text{test}}, \\sigma_{\\text{test}})$ cho tập Test để mỗi tập có trung bình bằng `0`",
+        "Chỉ chuẩn hóa tập Train, giữ nguyên khoảng giá trị gốc trên Validation và Test để mô hình tổng quát tốt hơn"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Nếu tính thống kê chuẩn hóa trên toàn bộ dữ liệu hoặc tính riêng trên Validation/Test, thông tin phân phối của tập kiểm định sẽ lọt vào quá trình huấn luyện hoặc làm thay đổi quy luật ánh xạ lúc suy luận. Tập Train đóng vai trò đại diện duy nhất để ước lượng $(\\mu_{\\text{train}}, \\sigma_{\\text{train}})$, và cặp tham số này được lưu kèm trong checkpoint để áp dụng nhất quán cho Validation, Test và dữ liệu triển khai thực tế."
+    },
+    {
+      "id": "dl-20-q2",
+      "type": "code_output",
+      "question": "Đoạn mã PyTorch sau mô phỏng khối Residual có bước nhảy `stride=2`. Kích thước tensor đầu ra được in ra là gì?\n```python\nimport torch\nimport torch.nn as nn\n\nx = torch.randn(4, 12, 8, 8)\nmain_branch = nn.Sequential(\n    nn.Conv2d(12, 24, kernel_size=3, stride=2, padding=1, bias=False),\n    nn.BatchNorm2d(24),\n    nn.ReLU(),\n    nn.Conv2d(24, 24, kernel_size=3, stride=1, padding=1, bias=False),\n    nn.BatchNorm2d(24),\n)\nshortcut = nn.Sequential(\n    nn.Conv2d(12, 24, kernel_size=1, stride=2, bias=False),\n    nn.BatchNorm2d(24),\n)\nout = torch.relu(main_branch(x) + shortcut(x))\npooled = nn.AdaptiveAvgPool2d((1, 1))(out)\nprint(tuple(out.shape), tuple(pooled.shape))\n```",
+      "options": [
+        "`(4, 24, 4, 4) (4, 24, 1, 1)`",
+        "`(4, 24, 8, 8) (4, 24, 1, 1)`",
+        "`(4, 12, 4, 4) (4, 12, 1, 1)`",
+        "`(4, 24, 4, 4) (4, 24, 2, 2)`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Ở nhánh chính, lớp `Conv2d` đầu tiên có `kernel_size=3, stride=2, padding=1` làm giảm kích thước không gian từ `8 x 8` xuống $\\lfloor (8 + 2 - 3)/2 \\rfloor + 1 = 4$, đồng thời tăng số kênh từ `12` lên `24`. Nhánh tắt dùng `Conv2d` `1x1` với `stride=2` cũng cho `(4, 24, 4, 4)` nên phép cộng phần tử hợp lệ. Sau đó `AdaptiveAvgPool2d((1, 1))` thu gọn hai chiều không gian thành `(4, 24, 1, 1)`."
+    },
+    {
+      "id": "dl-20-q3",
+      "type": "true_false",
+      "question": "Khi đang thử nghiệm các kiến trúc hoặc tốc độ học khác nhau, ta có thể chạy đánh giá trực tiếp trên tập Test sau mỗi thay đổi siêu tham số để chọn ra cấu hình có `test_acc` cao nhất.",
+      "correctAnswer": false,
+      "explanation": "Sai. Nếu chọn kiến trúc hoặc siêu tham số dựa trên kết quả tập Test, bạn đã biến tập Test thành tập Validation thứ hai (hiện tượng quá khớp trên tập Test). Mọi quyết định điều chỉnh mô hình, chọn ngưỡng hay chọn checkpoint tốt nhất phải thực hiện hoàn toàn trên tập Validation, và tập Test chỉ được đánh giá đúng một lần cuối cùng để đo khả năng tổng quát hóa khách quan."
+    },
+    {
+      "id": "dl-20-q4",
+      "type": "single_choice",
+      "question": "Trong giai đoạn phân tích sai số sau khi đánh giá mô hình phân loại 10 lớp, vì sao việc kiểm tra các mẫu sai có độ tự tin dự đoán $\\max_c P(y = c \\mid x)$ cao lại đặc biệt hữu ích hơn so với chỉ nhìn `Accuracy` tổng thể?",
+      "options": [
+        "Giúp phát hiện nhanh nhãn gán sai (label noise), cặp lớp dễ nhầm lẫn có hệ thống hoặc lỗi tiền xử lý làm mô hình sai rất chắc chắn",
+        "Vì các mẫu sai có độ tự tin cao sẽ tự động cập nhật trọng số mô hình mà không cần gọi `loss.backward()`",
+        "Vì chỉ những mẫu sai tự tin cao mới được tính vào ma trận nhầm lẫn",
+        "Giúp tăng trực tiếp kích thước batch của `DataLoader` trong giai đoạn suy luận"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Một con số `Accuracy` tổng thể không cho biết mô hình sai ở lớp nào và sai vì lý do gì. Khi liệt kê ma trận nhầm lẫn và sắp xếp các mẫu dự đoán sai theo xác suất tự tin $\\max_c P(y = c \\mid x)$ giảm dần, kỹ sư dễ nhận ra các cặp lớp bị nhầm lặp lại (ví dụ chữ số `8` nét mảnh bị đoán nhầm thành `1`), dữ liệu nhiễu hoặc lỗi chuẩn hóa đầu vào."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-20-ex1",
+      "title": "Chuẩn hóa ảnh chống rò rỉ dữ liệu và phân tích sai số từ logits",
+      "prompt": "Viết hai hàm `normalize_image_splits(x_train, x_val, x_test, eps=1e-6)` và `summarize_classification_errors(y_true, logits, num_classes, top_k=2)` bằng NumPy. Hàm `normalize_image_splits` nhận ba tensor 4D `(N, C, H, W)` khác rỗng có cùng `(C, H, W)`, kiểm tra `eps > 0`, tính `train_mean` và `train_std` duy nhất trên `x_train`, rồi chuẩn hóa cả ba tập theo công thức `(x - train_mean) / (train_std + eps)` và trả về `(x_tr_norm, x_val_norm, x_test_norm, train_mean, train_std)`. Hàm `summarize_classification_errors` kiểm tra tính hợp lệ của `y_true` (1D trong `[0, num_classes - 1]`), `logits` (2D `(N, num_classes)`), `num_classes >= 2`, `top_k >= 1`; tính xác suất Softmax ổn định số, `accuracy` (làm tròn 4 chữ số), ma trận nhầm lẫn `confusion_matrix` dạng list 2D kích thước `num_classes x num_classes`, và danh sách `top_errors` gồm tối đa `top_k` mẫu sai sắp xếp theo `pred_prob` giảm dần với các khóa `index`, `true_label`, `pred_label`, `pred_prob`, `true_prob`.",
+      "starterCode": "import numpy as np\n\ndef normalize_image_splits(\n    x_train: np.ndarray,\n    x_val: np.ndarray,\n    x_test: np.ndarray,\n    eps: float = 1e-6,\n) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, float]:\n    # Viết code của bạn tại đây\n    pass\n\ndef summarize_classification_errors(\n    y_true: np.ndarray,\n    logits: np.ndarray,\n    num_classes: int,\n    top_k: int = 2,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\nx_tr = np.array([[[[0.0, 0.5], [0.5, 1.0]]], [[[0.0, 0.0], [1.0, 1.0]]]])\nx_va = np.array([[[[0.25, 0.75], [0.25, 0.75]]]])\nx_te = np.array([[[[1.0, 1.0], [0.0, 0.0]]]])\n\ntr_n, va_n, te_n, mu, sigma = normalize_image_splits(x_tr, x_va, x_te)\nprint(f\"train_mean={mu:.4f}, train_std={sigma:.4f}\")\nprint(\"val_norm_mean:\", round(float(np.mean(va_n)), 4))\nprint(\"test_norm_row0:\", np.round(te_n[0, 0, 0], 4).tolist())\n\ny_sample = np.array([0, 1, 2, 2, 1])\nlogits_sample = np.array(\n    [\n        [3.0, 0.2, 0.1],\n        [0.1, 2.8, 0.3],\n        [2.5, 0.2, 0.5],\n        [0.2, 1.4, 1.0],\n        [0.3, 2.2, 0.4],\n    ]\n)\nsummary = summarize_classification_errors(y_sample, logits_sample, num_classes=3, top_k=2)\nprint(\"accuracy:\", summary[\"accuracy\"])\nprint(\"cm:\", summary[\"confusion_matrix\"])\nprint(\"top_errors:\", summary[\"top_errors\"])",
+      "sampleInput": "x_tr=(2, 1, 2, 2), x_va=(1, 1, 2, 2), x_te=(1, 1, 2, 2); y_sample=(5,), logits_sample=(5, 3), num_classes=3, top_k=2",
+      "sampleOutput": "train_mean=0.5000, train_std=0.4330\nval_norm_mean: 0.0\ntest_norm_row0: [1.1547, 1.1547]\naccuracy: 0.6\ncm: [[1, 0, 0], [0, 2, 0], [1, 1, 0]]\ntop_errors: [{'index': 2, 'true_label': 2, 'pred_label': 0, 'pred_prob': 0.8093, 'true_prob': 0.1095}, {'index': 3, 'true_label': 2, 'pred_label': 1, 'pred_prob': 0.5072, 'true_prob': 0.34}]",
+      "hints": [
+        "Trong `normalize_image_splits`, kiểm tra `arr.ndim == 4`, `arr.shape[0] > 0` cho cả ba tập và `tr.shape[1:] == va.shape[1:] == te.shape[1:]`, sau đó tính `train_mean = float(np.mean(tr))` và `train_std = float(np.std(tr))` trước khi chuẩn hóa cả ba mảng.",
+        "Trong `summarize_classification_errors`, trừ `np.max(logits_arr, axis=1, keepdims=True)` khỏi `logits_arr` trước khi lấy `np.exp` để tính Softmax an toàn số học.",
+        "Dùng `wrong_indices = np.where(y_pred != y_arr)[0]` để lọc các mẫu sai, rồi sắp xếp theo `-probs[wrong_indices, y_pred[wrong_indices]]` với `kind='mergesort'` và lấy `top_k` phần tử đầu."
+      ],
+      "solution": "import numpy as np\n\ndef normalize_image_splits(\n    x_train: np.ndarray,\n    x_val: np.ndarray,\n    x_test: np.ndarray,\n    eps: float = 1e-6,\n) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, float]:\n    if eps <= 0.0:\n        raise ValueError(\"eps phải lớn hơn 0.\")\n    tr = np.asarray(x_train, dtype=np.float64)\n    va = np.asarray(x_val, dtype=np.float64)\n    te = np.asarray(x_test, dtype=np.float64)\n    for name, arr in ((\"x_train\", tr), (\"x_val\", va), (\"x_test\", te)):\n        if arr.ndim != 4 or arr.size == 0:\n            raise ValueError(f\"{name} phải là tensor 4 chiều khác rỗng dạng (N, C, H, W).\")\n    if tr.shape[1:] != va.shape[1:] or tr.shape[1:] != te.shape[1:]:\n        raise ValueError(\"Kích thước (C, H, W) của x_train, x_val và x_test phải khớp nhau.\")\n    train_mean = float(np.mean(tr))\n    train_std = float(np.std(tr))\n    denom = train_std + eps\n    return (\n        (tr - train_mean) / denom,\n        (va - train_mean) / denom,\n        (te - train_mean) / denom,\n        train_mean,\n        train_std,\n    )\n\ndef summarize_classification_errors(\n    y_true: np.ndarray,\n    logits: np.ndarray,\n    num_classes: int,\n    top_k: int = 2,\n) -> dict[str, object]:\n    if num_classes < 2 or top_k < 1:\n        raise ValueError(\"num_classes phải >= 2 và top_k phải >= 1.\")\n    y_arr = np.asarray(y_true, dtype=np.int64)\n    logits_arr = np.asarray(logits, dtype=np.float64)\n    if y_arr.ndim != 1 or logits_arr.ndim != 2:\n        raise ValueError(\"y_true phải là vector 1D và logits phải là ma trận 2D (N, K).\")\n    if y_arr.shape[0] == 0 or y_arr.shape[0] != logits_arr.shape[0]:\n        raise ValueError(\"Số lượng mẫu giữa y_true và logits phải khác 0 và bằng nhau.\")\n    if logits_arr.shape[1] != num_classes:\n        raise ValueError(\"Số cột của logits phải bằng num_classes.\")\n    if np.any(y_arr < 0) or np.any(y_arr >= num_classes):\n        raise ValueError(\"Nhãn trong y_true phải nằm trong đoạn [0, num_classes - 1].\")\n    shifted = logits_arr - np.max(logits_arr, axis=1, keepdims=True)\n    exp_vals = np.exp(shifted)\n    probs = exp_vals / np.sum(exp_vals, axis=1, keepdims=True)\n    y_pred = np.argmax(probs, axis=1)\n    accuracy = float(np.mean(y_pred == y_arr))\n    cm = np.zeros((num_classes, num_classes), dtype=np.int64)\n    for t_lbl, p_lbl in zip(y_arr, y_pred):\n        cm[int(t_lbl), int(p_lbl)] += 1\n    wrong_indices = np.where(y_pred != y_arr)[0]\n    top_errors: list[dict[str, float | int]] = []\n    if len(wrong_indices) > 0:\n        wrong_conf = probs[wrong_indices, y_pred[wrong_indices]]\n        order = np.argsort(-wrong_conf, kind=\"mergesort\")\n        for idx in wrong_indices[order[:top_k]]:\n            i = int(idx)\n            t_lbl = int(y_arr[i])\n            p_lbl = int(y_pred[i])\n            top_errors.append(\n                {\n                    \"index\": i,\n                    \"true_label\": t_lbl,\n                    \"pred_label\": p_lbl,\n                    \"pred_prob\": round(float(probs[i, p_lbl]), 4),\n                    \"true_prob\": round(float(probs[i, t_lbl]), 4),\n                }\n            )\n    return {\n        \"accuracy\": round(accuracy, 4),\n        \"confusion_matrix\": cm.tolist(),\n        \"top_errors\": top_errors,\n    }",
+      "rubric": [
+        "Kiểm tra đúng tính hợp lệ kích thước (N, C, H, W), khớp (C, H, W) giữa các tập và tính thống kê chuẩn hóa duy nhất từ x_train.",
+        "Tính Softmax ổn định số (dịch chuyển theo cực đại từng hàng) và xây dựng chính xác ma trận nhầm lẫn kích thước num_classes x num_classes.",
+        "Trích xuất và sắp xếp đúng top_k mẫu dự đoán sai theo pred_prob giảm dần với đầy đủ các trường thông tin yêu cầu."
+      ]
+    }
+  ]
+}

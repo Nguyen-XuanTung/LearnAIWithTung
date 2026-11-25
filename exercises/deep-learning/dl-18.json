@@ -1,0 +1,72 @@
+{
+  "lessonId": "dl-18",
+  "quizzes": [
+    {
+      "id": "dl-18-q1",
+      "type": "single_choice",
+      "question": "Trong công thức Scaled Dot-Product Attention $\\text{softmax}(QK^\\top / \\sqrt{d_k})V$, vì sao cần chia tích vô hướng $QK^\\top$ cho $\\sqrt{d_k}$?",
+      "options": [
+        "Để đưa phương sai của tích vô hướng $q^\\top k$ từ $d_k$ về $1$, tránh đẩy hàm Softmax vào vùng bão hòa khiến gradient bị triệt tiêu",
+        "Để ép các ma trận $Q$ và $K$ luôn có kích thước vuông $(T, T)$ trước khi nhân",
+        "Để đảm bảo tổng các cột trong ma trận trọng số Attention luôn bằng $1$ thay vì tổng các hàng",
+        "Để giảm độ phức tạp tính toán của phép nhân ma trận $QK^\\top$ từ $O(T^2 d_k)$ xuống $O(T d_k)$"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Nếu các thành phần của $q, k \\in \\mathbb{R}^{d_k}$ độc lập, kỳ vọng $0$ và phương sai $1$, thì $\\text{Var}(q^\\top k) = d_k$. Khi $d_k$ lớn, các giá trị điểm thô trải rộng khiến đầu ra Softmax dồn sát về phân phối one-hot và đạo hàm của Softmax tiến về $0$. Chia cho $\\sqrt{d_k}$ đưa phương sai về $1$, giữ cho gradient ổn định."
+    },
+    {
+      "id": "dl-18-q2",
+      "type": "code_output",
+      "question": "Đoạn code PyTorch sau in ra hai tuple kích thước nào?\n```python\nimport math\nimport torch\nimport torch.nn.functional as F\n\nQ = torch.randn(2, 5, 16)\nK = torch.randn(2, 8, 16)\nV = torch.randn(2, 8, 32)\nscores = (Q @ K.transpose(-2, -1)) / math.sqrt(16)\nattn = F.softmax(scores, dim=-1)\nout = attn @ V\nprint(tuple(attn.shape), tuple(out.shape))\n```",
+      "options": [
+        "`(2, 5, 8) (2, 5, 32)`",
+        "`(2, 8, 5) (2, 8, 32)`",
+        "`(2, 5, 8) (2, 8, 16)`",
+        "`(2, 16, 32) (2, 5, 32)`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tích ma trận `Q @ K.transpose(-2, -1)` nhân `(2, 5, 16)` với `(2, 16, 8)`, thu được ma trận trọng số `attn` kích thước `(2, 5, 8)` ứng với `(N, T_q, T_k)`. Sau đó `attn @ V` nhân `(2, 5, 8)` với `(2, 8, 32)`, trả về `out` kích thước `(2, 5, 32)` ứng với `(N, T_q, d_v)`."
+    },
+    {
+      "id": "dl-18-q3",
+      "type": "true_false",
+      "question": "Trong mô hình hóa ngôn ngữ tự hồi quy (autoregressive language modeling), vị trí token $i$ được phép gán trọng số Attention dương cho các token ở vị trí $j > i$ để tận dụng thông tin tương lai.",
+      "correctAnswer": false,
+      "explanation": "Sai. Trong tác vụ tự hồi quy sinh từng token từ trái sang phải, vị trí $i$ chỉ được phép truy xuất chính nó và các token trước đó ($j \\le i$). Causal mask cộng $-\\infty$ vào mọi ô $j > i$ trước hàm Softmax để ép trọng số tương ứng bằng đúng $0$, ngăn rò rỉ thông tin tương lai."
+    },
+    {
+      "id": "dl-18-q4",
+      "type": "single_choice",
+      "question": "Xét cơ chế Cross-Attention trong kiến trúc Encoder-Decoder với batch size $N = 4$, chuỗi nguồn ở Encoder dài $T_{\\text{enc}} = 12$ và chuỗi đích ở Decoder dài $T_{\\text{dec}} = 7$. Nguồn gốc của $(Q, K, V)$ và kích thước ma trận trọng số Attention là gì?",
+      "options": [
+        "$Q$ tạo từ Decoder, $K$ và $V$ tạo từ Encoder; ma trận trọng số có dạng `(4, 7, 12)`",
+        "$Q$ và $K$ tạo từ Encoder, $V$ tạo từ Decoder; ma trận trọng số có dạng `(4, 12, 7)`",
+        "$Q, K, V$ đều tạo từ Decoder; ma trận trọng số có dạng `(4, 7, 7)`",
+        "$Q$ tạo từ Encoder, $K$ và $V$ tạo từ Decoder; ma trận trọng số có dạng `(4, 12, 7)`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Trong Cross-Attention, mỗi bước của Decoder đóng vai trò câu truy vấn ($Q$ từ Decoder, dài $T_q = 7$) để tìm kiếm thông tin phù hợp trong bộ nhớ đầu ra của Encoder ($K, V$ từ Encoder, dài $T_k = 12$). Do đó ma trận trọng số $A = \\text{softmax}(QK^\\top / \\sqrt{d_k})$ có kích thước `(N, T_q, T_k) = (4, 7, 12)`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "dl-18-ex1",
+      "title": "Cài đặt Scaled Dot-Product Attention, Causal Mask và Padding Mask bằng NumPy",
+      "prompt": "Hoàn thiện ba hàm `create_causal_mask(seq_len)`, `create_padding_mask(lengths, max_len)` và `scaled_dot_product_attention(Q, K, V, mask=None)` bằng NumPy. Hàm `create_causal_mask` trả về ma trận boolean `(seq_len, seq_len)` với `True` tại `j <= i`. Hàm `create_padding_mask` nhận mảng `lengths` 1 chiều gồm `N` độ dài thật và trả về mảng boolean `(N, 1, max_len)` với `True` tại các vị trí hợp lệ (`pos < length`). Hàm `scaled_dot_product_attention` hỗ trợ cả tensor 2 chiều `(T, d)` và 3 chiều `(N, T, d)`, áp dụng chia $\\sqrt{d_k}$, xử lý mask boolean (`False` thành `-np.inf`) hoặc mask cộng trực tiếp, dùng Softmax ổn định số học (trả về `0.0` nếu cả hàng đều là `-np.inf` để không phát sinh `NaN`), rồi trả về cặp `(output, attn_weights)`. Ném `ValueError` nếu số chiều hoặc kích thước không hợp lệ.",
+      "starterCode": "import numpy as np\n\ndef create_causal_mask(seq_len: int) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef create_padding_mask(lengths: np.ndarray, max_len: int) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef scaled_dot_product_attention(\n    Q: np.ndarray,\n    K: np.ndarray,\n    V: np.ndarray,\n    mask: np.ndarray | None = None,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\nQ_sample = np.array([[2.0, 0.0, 0.0, 0.0], [0.0, 2.0, 0.0, 0.0], [0.0, 0.0, 2.0, 2.0]])\nK_sample = np.array([[2.0, 0.0, 0.0, 0.0], [1.0, 2.0, 0.0, 0.0], [0.0, 1.0, 2.0, 0.0]])\nV_sample = np.array([[1.0, 0.0], [0.0, 2.0], [2.0, 1.0]])\n\ncausal = create_causal_mask(3)\nout, weights = scaled_dot_product_attention(Q_sample, K_sample, V_sample, mask=causal)\npad_m = create_padding_mask(np.array([2, 3]), max_len=3)\nprint(\"weights_shape:\", weights.shape)\nprint(\"weights_row1:\", np.round(weights[1], 4).tolist())\nprint(\"output_row1:\", np.round(out[1], 4).tolist())\nprint(\"pad_mask_shape:\", pad_m.shape)\nprint(\"pad_mask_row0:\", pad_m[0, 0].tolist())",
+      "sampleInput": "Q=(3, 4), K=(3, 4), V=(3, 2), causal_mask(3); lengths=[2, 3], max_len=3",
+      "sampleOutput": "weights_shape: (3, 3)\nweights_row1: [0.1192, 0.8808, 0.0]\noutput_row1: [0.1192, 1.7616]\npad_mask_shape: (2, 1, 3)\npad_mask_row0: [True, True, False]",
+      "hints": [
+        "Kiểm tra `Q.ndim == K.ndim == V.ndim` (bằng 2 hoặc 3), `Q.shape[-1] == K.shape[-1]`, `K.shape[-2] == V.shape[-2]` và khớp batch size nếu là 3 chiều; ném `ValueError` nếu vi phạm.",
+        "Tạo causal mask bằng `np.tril(np.ones((seq_len, seq_len), dtype=bool), k=0)` và padding mask bằng `(np.arange(max_len)[None, :] < lengths[:, None])[:, None, :]`.",
+        "Trước khi tính `np.exp(scores - row_max)`, kiểm tra `all_masked = np.all(np.isneginf(scores), axis=-1, keepdims=True)` và thay tạm các hàng đó bằng `0.0` rồi gán lại `0.0` sau Softmax để tránh `NaN`."
+      ],
+      "solution": "import numpy as np\n\ndef _softmax_stable(scores: np.ndarray, axis: int = -1) -> np.ndarray:\n    scores_arr = np.asarray(scores, dtype=np.float64)\n    all_masked = np.all(np.isneginf(scores_arr), axis=axis, keepdims=True)\n    safe_scores = np.where(all_masked, 0.0, scores_arr)\n    row_max = np.max(safe_scores, axis=axis, keepdims=True)\n    exp_scores = np.exp(safe_scores - row_max)\n    exp_sum = np.sum(exp_scores, axis=axis, keepdims=True)\n    probs = exp_scores / np.where(exp_sum == 0.0, 1.0, exp_sum)\n    return np.where(all_masked, 0.0, probs)\n\ndef create_causal_mask(seq_len: int) -> np.ndarray:\n    if seq_len <= 0:\n        raise ValueError(\"seq_len phải lớn hơn 0.\")\n    return np.tril(np.ones((seq_len, seq_len), dtype=bool), k=0)\n\ndef create_padding_mask(lengths: np.ndarray, max_len: int) -> np.ndarray:\n    lengths_arr = np.asarray(lengths, dtype=np.int64)\n    if lengths_arr.ndim != 1 or lengths_arr.size == 0 or max_len <= 0:\n        raise ValueError(\"lengths phải là mảng 1 chiều khác rỗng và max_len phải > 0.\")\n    if np.any(lengths_arr < 0) or np.any(lengths_arr > max_len):\n        raise ValueError(\"Mỗi phần tử trong lengths phải nằm trong [0, max_len].\")\n    positions = np.arange(max_len)[None, :]\n    valid = positions < lengths_arr[:, None]\n    return valid[:, None, :]\n\ndef scaled_dot_product_attention(\n    Q: np.ndarray,\n    K: np.ndarray,\n    V: np.ndarray,\n    mask: np.ndarray | None = None,\n) -> tuple[np.ndarray, np.ndarray]:\n    q_arr = np.asarray(Q, dtype=np.float64)\n    k_arr = np.asarray(K, dtype=np.float64)\n    v_arr = np.asarray(V, dtype=np.float64)\n    if q_arr.ndim not in (2, 3) or k_arr.ndim != q_arr.ndim or v_arr.ndim != q_arr.ndim:\n        raise ValueError(\"Q, K, V phải cùng có 2 chiều (T, d) hoặc 3 chiều (N, T, d).\")\n    if q_arr.shape[-1] != k_arr.shape[-1]:\n        raise ValueError(\"Chiều d_k của Q và K phải bằng nhau.\")\n    if k_arr.shape[-2] != v_arr.shape[-2]:\n        raise ValueError(\"Số lượng token T_k của K và V phải bằng nhau.\")\n    if q_arr.ndim == 3 and not (q_arr.shape[0] == k_arr.shape[0] == v_arr.shape[0]):\n        raise ValueError(\"Batch size N của Q, K, V phải khớp nhau.\")\n    if q_arr.shape[-1] == 0 or q_arr.shape[-2] == 0 or k_arr.shape[-2] == 0:\n        raise ValueError(\"Kích thước các trục của Q, K, V phải lớn hơn 0.\")\n    d_k = q_arr.shape[-1]\n    scores = np.matmul(q_arr, np.swapaxes(k_arr, -1, -2)) / np.sqrt(float(d_k))\n    if mask is not None:\n        mask_arr = np.asarray(mask)\n        if mask_arr.dtype == bool:\n            scores = np.where(mask_arr, scores, -np.inf)\n        else:\n            scores = scores + mask_arr.astype(np.float64)\n    attn_weights = _softmax_stable(scores, axis=-1)\n    output = np.matmul(attn_weights, v_arr)\n    return output, attn_weights",
+      "rubric": [
+        "Kiểm tra đúng các điều kiện biên về số chiều (2D hoặc 3D), d_k, T_k, batch size N và ném ValueError khi không hợp lệ.",
+        "Cài đặt chính xác create_causal_mask và create_padding_mask với đúng kiểu boolean và kích thước (T, T) / (N, 1, max_len).",
+        "Tính đúng Scaled Dot-Product Attention có chia sqrt(d_k), áp dụng mask trước Softmax ổn định số học (không sinh NaN) và khớp hoàn toàn đầu ra mẫu."
+      ]
+    }
+  ]
+}
