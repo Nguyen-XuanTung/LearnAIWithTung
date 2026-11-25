@@ -1,0 +1,72 @@
+{
+  "lessonId": "cv-15",
+  "quizzes": [
+    {
+      "id": "cv-15-q1",
+      "type": "single_choice",
+      "question": "Một ảnh màu kích thước `224 x 224 x 3` được đưa vào Vision Transformer với kích thước patch `P = 16` và chiều ẩn `d_model = 768`. Sau khi ghép thêm 1 token `[CLS]`, chiều dài chuỗi `T` đưa vào khối Transformer Encoder và số phần tử trong ma trận trọng số Self-Attention của mỗi head trên 1 ảnh là bao nhiêu?",
+      "options": [
+        "`T = 197`, ma trận chú ý có `197 x 197 = 38,809` phần tử",
+        "`T = 196`, ma trận chú ý có `196 x 196 = 38,416` phần tử",
+        "`T = 197`, ma trận chú ý có `197 x 768 = 151,296` phần tử",
+        "`T = 14`, ma trận chú ý có `14 x 14 = 196` phần tử"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Số patch là `N_p = (224 / 16) * (224 / 16) = 14 * 14 = 196`. Khi ghép thêm 1 token `[CLS]` ở đầu chuỗi, độ dài chuỗi là `T = 1 + 196 = 197`. Mỗi head Self-Attention tính tích vô hướng giữa mọi cặp truy vấn và khóa, tạo ma trận trọng số kích thước `T x T = 197 x 197 = 38,809` phần tử."
+    },
+    {
+      "id": "cv-15-q2",
+      "type": "code_output",
+      "question": "Đoạn code chuyển ảnh OpenCV BGR sang Patch Embedding bằng `nn.Conv2d` dưới đây in ra hình dạng (shape) nào?\n```python\nimport cv2\nimport numpy as np\nimport torch\nimport torch.nn as nn\n\nimg_bgr = np.zeros((32, 32, 3), dtype=np.uint8)\nimg_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)\nx = torch.from_numpy(img_rgb).permute(2, 0, 1).unsqueeze(0).float() / 255.0\npatch_proj = nn.Conv2d(3, 64, kernel_size=8, stride=8)\ntokens = patch_proj(x).flatten(2).transpose(1, 2)\nprint(tuple(x.shape), tuple(tokens.shape))\n```",
+      "options": [
+        "`(1, 3, 32, 32) (1, 16, 64)`",
+        "`(1, 3, 32, 32) (1, 64, 16)`",
+        "`(1, 32, 32, 3) (1, 16, 64)`",
+        "`(1, 3, 32, 32) (1, 17, 64)`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tensor ảnh sau `permute(2, 0, 1).unsqueeze(0)` có dạng `(1, 3, 32, 32)`. Phép tích chập `Conv2d(3, 64, kernel_size=8, stride=8)` trượt không chồng lấn trên lưới `4 x 4`, tạo ra tensor `(1, 64, 4, 4)`. Sau `flatten(2)` thành `(1, 64, 16)` và `transpose(1, 2)`, kết quả là `(1, 16, 64)` (chưa ghép token `[CLS]`)."
+    },
+    {
+      "id": "cv-15-q3",
+      "type": "true_false",
+      "question": "Nếu bỏ hoàn toàn Positional Embedding khỏi Vision Transformer, mô hình vẫn giữ nguyên độ chính xác trên bài toán phân biệt một chấm đỏ nằm ở góc trên-trái kèm chấm xanh ở góc dưới-phải với trường hợp đảo ngược vị trí hai chấm đó.",
+      "correctAnswer": false,
+      "explanation": "Sai. Self-Attention không có thiên kiến vị trí: nếu không cộng Positional Embedding, tập hợp các patch token chỉ là một tập hợp không thứ tự (hoán vị bất biến). Do đó hai ảnh có cùng hai chấm tròn nhưng hoán đổi vị trí góc trên-trái và góc dưới-phải sẽ cho biểu diễn `[CLS]` giống hệt nhau."
+    },
+    {
+      "id": "cv-15-q4",
+      "type": "single_choice",
+      "question": "So với mạng tích chập (CNN), vì sao Vision Transformer thuần túy thường cần tập dữ liệu lớn hơn hoặc tiền huấn luyện trước khi fine-tune trên bài toán nhỏ?",
+      "options": [
+        "ViT ít thiên kiến quy nạp không gian (tính cục bộ và bất biến dịch chuyển) hơn CNN nên phải tự học quan hệ không gian từ dữ liệu",
+        "ViT không dùng hàm kích hoạt phi tuyến nào trong khối Encoder",
+        "ViT chỉ nhận ảnh thang xám 1 kênh nên mất thông tin màu sắc",
+        "ViT luôn có số lượng tham số nhỏ hơn mọi mô hình CNN"
+      ],
+      "correctAnswer": 0,
+      "explanation": "CNN cài sẵn thiên kiến quy nạp về tính cục bộ (kernel nhỏ) và bất biến dịch chuyển (chia sẻ trọng số trên toàn ảnh). ViT bỏ phần lớn thiên kiến này để các patch tự do liên kết toàn cục qua Self-Attention ngay từ tầng đầu, nên trên dữ liệu rất ít dễ bị quá khớp nếu không được tiền huấn luyện hoặc tăng cường dữ liệu mạnh."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "cv-15-ex1",
+      "title": "Cài đặt Patch Embedding từ ảnh OpenCV BGR và bước Pre-LN Self-Attention của ViT",
+      "prompt": "Viết hai hàm `bgr_uint8_to_patch_tokens(image_bgr, patch_size, proj_weight, proj_bias=None)` và `vit_preln_attention_step(patch_tokens, cls_token, pos_embed, w_q, w_k, w_v, w_o, num_heads, eps=1e-5)` bằng NumPy. Hàm thứ nhất nhận ảnh OpenCV BGR dạng `(H, W, 3)` kiểu `uint8`, kiểm tra `H` và `W` chia hết cho `patch_size`, chuyển `BGR` sang `RGB`, chia `255.0` về `float32`, cắt thành `N_p = (H // patch_size) * (W // patch_size)` patch theo thứ tự từ trên xuống dưới, trái sang phải (mỗi patch trải phẳng theo thứ tự `(C, P, P)` để khớp `Conv2d` PyTorch) và chiếu tuyến tính bằng `patches @ proj_weight + proj_bias`. Hàm thứ hai ghép `cls_token` vào đầu `patch_tokens`, cộng `pos_embed`, chuẩn hóa `LayerNorm` theo trục đặc trưng cuối (Pre-LN), tính Multi-Head Self-Attention ổn định số học với `num_heads` đầu, cộng kết nối tắt Residual và trả về dict gồm `out_tokens` và `cls_attn_weights` (làm tròn 4 chữ số thập phân). Cả hai hàm phải kiểm tra đầu vào hợp lệ và ném `ValueError` nếu vi phạm.",
+      "starterCode": "import numpy as np\n\ndef bgr_uint8_to_patch_tokens(\n    image_bgr: np.ndarray,\n    patch_size: int,\n    proj_weight: np.ndarray,\n    proj_bias: np.ndarray | None = None,\n) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef vit_preln_attention_step(\n    patch_tokens: np.ndarray,\n    cls_token: np.ndarray,\n    pos_embed: np.ndarray,\n    w_q: np.ndarray,\n    w_k: np.ndarray,\n    w_v: np.ndarray,\n    w_o: np.ndarray,\n    num_heads: int,\n    eps: float = 1e-5,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\nimg_bgr = np.zeros((4, 4, 3), dtype=np.uint8)\nimg_bgr[0, 0] = [0, 0, 255]\nimg_bgr[0, 2] = [0, 255, 0]\nimg_bgr[2, 0] = [255, 0, 0]\n\nw_e = np.zeros((12, 4), dtype=np.float32)\nw_e[0] = [0.5, 0.5, -0.5, -0.5]\nw_e[4] = [0.5, -0.5, 0.5, -0.5]\nw_e[8] = [-0.5, 0.5, 0.5, -0.5]\n\np_tokens = bgr_uint8_to_patch_tokens(img_bgr, patch_size=2, proj_weight=w_e)\ncls_tok = np.array([[0.5, 0.5, -0.5, -0.5]], dtype=np.float64)\npos_emb = np.array(\n    [\n        [0.5, 0.5, -0.5, -0.5],\n        [0.5, 0.5, -0.5, -0.5],\n        [0.5, -0.5, 0.5, -0.5],\n        [-0.5, 0.5, 0.5, -0.5],\n        [1.0, -1.0, -1.0, 1.0],\n    ],\n    dtype=np.float64,\n)\neye4 = np.eye(4, dtype=np.float64)\nres = vit_preln_attention_step(\n    p_tokens, cls_tok, pos_emb, w_q=eye4, w_k=eye4, w_v=eye4, w_o=eye4, num_heads=2\n)\nprint(\"patch_tokens_shape:\", p_tokens.shape)\nprint(\"patch_tokens:\", np.round(p_tokens, 4).tolist())\nprint(\"cls_attn_head0:\", res[\"cls_attn_weights\"][0])\nprint(\"cls_out:\", res[\"out_tokens\"][0])",
+      "sampleInput": "image_bgr=(4, 4, 3) uint8, patch_size=2, d_model=4, num_heads=2",
+      "sampleOutput": "patch_tokens_shape: (4, 4)\npatch_tokens: [[0.5, 0.5, -0.5, -0.5], [0.5, -0.5, 0.5, -0.5], [-0.5, 0.5, 0.5, -0.5], [0.0, 0.0, 0.0, 0.0]]\ncls_attn_head0: [0.3664, 0.3664, 0.0891, 0.0891, 0.0891]\ncls_out: [1.8218, 1.6437, -1.6437, -1.8218]",
+      "hints": [
+        "Trong `bgr_uint8_to_patch_tokens`, đảo kênh bằng `img[..., ::-1]`, chia `255.0` sang `float32`, đổi sang `(3, H, W)` rồi reshape thành `(3, gh, P, gw, P)` và transpose sang `(gh, gw, 3, P, P)` trước khi flatten thành `(N_p, 3*P*P)`.",
+        "Trong `vit_preln_attention_step`, ghép `np.vstack([cls_token, patch_tokens]) + pos_embed`, rồi tính `LayerNorm` dọc `axis=-1` với `mean` và `var` (chia cho `np.sqrt(var + eps)`).",
+        "Để chia `num_heads` đầu, reshape `(T, d_model)` thành `(T, num_heads, d_k)` và chuyển sang `(num_heads, T, d_k)`, tính `softmax((Q @ K^T) / sqrt(d_k))` ổn định số học bằng cách trừ `max` trên trục cuối trước khi lấy `exp`."
+      ],
+      "solution": "import numpy as np\n\ndef bgr_uint8_to_patch_tokens(\n    image_bgr: np.ndarray,\n    patch_size: int,\n    proj_weight: np.ndarray,\n    proj_bias: np.ndarray | None = None,\n) -> np.ndarray:\n    img = np.asarray(image_bgr)\n    if img.ndim != 3 or img.shape[0] == 0 or img.shape[1] == 0 or img.shape[2] != 3:\n        raise ValueError(\"image_bgr phải có dạng (H, W, 3) khác rỗng.\")\n    if img.dtype != np.uint8:\n        raise ValueError(\"image_bgr phải có kiểu uint8 trong đoạn [0, 255].\")\n    if not isinstance(patch_size, (int, np.integer)) or patch_size < 1:\n        raise ValueError(\"patch_size phải là số nguyên >= 1.\")\n    h, w, _ = img.shape\n    if h % patch_size != 0 or w % patch_size != 0:\n        raise ValueError(\"Chiều cao H và chiều rộng W phải chia hết cho patch_size.\")\n    patch_dim = 3 * int(patch_size) * int(patch_size)\n    w_proj = np.asarray(proj_weight, dtype=np.float32)\n    if w_proj.ndim != 2 or w_proj.shape[0] != patch_dim or w_proj.shape[1] < 1:\n        raise ValueError(f\"proj_weight phải có dạng ({patch_dim}, d_model) với d_model >= 1.\")\n    d_model = w_proj.shape[1]\n    if proj_bias is not None:\n        b_proj = np.asarray(proj_bias, dtype=np.float32)\n        if b_proj.shape != (d_model,):\n            raise ValueError(f\"proj_bias phải có dạng ({d_model},).\")\n    else:\n        b_proj = np.zeros((d_model,), dtype=np.float32)\n    rgb_chw = np.transpose(img[..., ::-1].astype(np.float32) / 255.0, (2, 0, 1))\n    gh, gw = h // int(patch_size), w // int(patch_size)\n    patches = (\n        rgb_chw.reshape(3, gh, int(patch_size), gw, int(patch_size))\n        .transpose(1, 3, 0, 2, 4)\n        .reshape(gh * gw, patch_dim)\n    )\n    return (patches @ w_proj + b_proj).astype(np.float32)\n\ndef vit_preln_attention_step(\n    patch_tokens: np.ndarray,\n    cls_token: np.ndarray,\n    pos_embed: np.ndarray,\n    w_q: np.ndarray,\n    w_k: np.ndarray,\n    w_v: np.ndarray,\n    w_o: np.ndarray,\n    num_heads: int,\n    eps: float = 1e-5,\n) -> dict[str, object]:\n    p_tok = np.asarray(patch_tokens, dtype=np.float64)\n    c_tok = np.asarray(cls_token, dtype=np.float64)\n    pos = np.asarray(pos_embed, dtype=np.float64)\n    if p_tok.ndim != 2 or p_tok.shape[0] < 1 or p_tok.shape[1] < 1:\n        raise ValueError(\"patch_tokens phải có dạng (N_p, d_model) với N_p >= 1, d_model >= 1.\")\n    n_patches, d_model = p_tok.shape\n    seq_len = 1 + n_patches\n    if c_tok.shape != (1, d_model):\n        raise ValueError(f\"cls_token phải có dạng (1, {d_model}).\")\n    if pos.shape != (seq_len, d_model):\n        raise ValueError(f\"pos_embed phải có dạng ({seq_len}, {d_model}).\")\n    if not isinstance(num_heads, (int, np.integer)) or num_heads < 1 or d_model % int(num_heads) != 0:\n        raise ValueError(\"num_heads phải là số nguyên >= 1 và là ước của d_model.\")\n    if eps <= 0:\n        raise ValueError(\"eps phải > 0.\")\n    wq = np.asarray(w_q, dtype=np.float64)\n    wk = np.asarray(w_k, dtype=np.float64)\n    wv = np.asarray(w_v, dtype=np.float64)\n    wo = np.asarray(w_o, dtype=np.float64)\n    for mat_name, mat in ((\"w_q\", wq), (\"w_k\", wk), (\"w_v\", wv), (\"w_o\", wo)):\n        if mat.shape != (d_model, d_model):\n            raise ValueError(f\"{mat_name} phải có dạng ({d_model}, {d_model}).\")\n    tokens = np.vstack([c_tok, p_tok]) + pos\n    mean = np.mean(tokens, axis=-1, keepdims=True)\n    var = np.var(tokens, axis=-1, keepdims=True)\n    normed = (tokens - mean) / np.sqrt(var + eps)\n    h = int(num_heads)\n    d_k = d_model // h\n    q = (normed @ wq).reshape(seq_len, h, d_k).transpose(1, 0, 2)\n    k = (normed @ wk).reshape(seq_len, h, d_k).transpose(1, 0, 2)\n    v = (normed @ wv).reshape(seq_len, h, d_k).transpose(1, 0, 2)\n    scores = np.matmul(q, k.transpose(0, 2, 1)) / np.sqrt(float(d_k))\n    shifted = scores - np.max(scores, axis=-1, keepdims=True)\n    exp_s = np.exp(shifted)\n    attn_weights = exp_s / np.sum(exp_s, axis=-1, keepdims=True)\n    context = np.matmul(attn_weights, v).transpose(1, 0, 2).reshape(seq_len, d_model)\n    out_tokens = tokens + (context @ wo)\n    return {\n        \"out_tokens\": np.round(out_tokens, 4).tolist(),\n        \"cls_attn_weights\": np.round(attn_weights[:, 0, :], 4).tolist(),\n    }",
+      "rubric": [
+        "Kiểm tra đầy đủ số chiều, kiểu uint8, tính chia hết của H và W cho patch_size, số head chia hết d_model và eps > 0.",
+        "Chuyển chính xác BGR sang RGB, chuẩn hóa [0, 1] float32, cắt patch theo thứ tự row-major và kênh (C, P, P).",
+        "Ghép [CLS], cộng Positional Embedding, tính LayerNorm Pre-LN, Multi-Head Self-Attention ổn định số học và kết nối Residual."
+      ]
+    }
+  ]
+}

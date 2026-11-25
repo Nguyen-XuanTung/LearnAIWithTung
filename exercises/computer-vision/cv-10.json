@@ -1,0 +1,72 @@
+{
+  "lessonId": "cv-10",
+  "quizzes": [
+    {
+      "id": "cv-10-q1",
+      "type": "single_choice",
+      "question": "Bạn có một tập dữ liệu ảnh X-quang mới chỉ gồm 120 ảnh được gán nhãn (khá ít dữ liệu), đồng thời đặc trưng ảnh X-quang khác biệt đáng kể so với ảnh tự nhiên trên ImageNet (Domain Shift lớn). Khi dùng backbone ResNet đã tiền huấn luyện trên ImageNet, chiến lược nào phù hợp nhất?",
+      "options": [
+        "Giữ đóng băng các khối tầng đầu (`eval()`), mở khóa một hoặc hai khối tầng sâu cùng classification head mới với Differential Learning Rate nhỏ cho backbone và kết hợp Data Augmentation",
+        "Khởi tạo ngẫu nhiên toàn bộ mạng từ đầu và huấn luyện với tốc độ học lớn vì dữ liệu khác ImageNet",
+        "Đóng băng toàn bộ backbone nhưng giữ tất cả các lớp `BatchNorm2d` ở chế độ `.train()` với `batch_size = 2`",
+        "Giữ nguyên đầu ra `1000` lớp của ImageNet và lấy 3 kênh logit đầu tiên làm dự đoán cho 3 lớp bệnh lý"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Với dữ liệu ít và Domain Shift đáng kể, huấn luyện từ đầu rất dễ quá khớp, còn Linear Probing cứng nhắc không điều chỉnh được biểu diễn tầng sâu cho miền y tế. Đóng băng các tầng đầu (giữ bộ lọc cạnh, góc tổng quát và đặt `.eval()`), mở khóa khối sâu cùng head mới với tốc độ học phân tầng nhỏ cho backbone kết hợp tăng cường dữ liệu là lựa chọn cân bằng nhất."
+    },
+    {
+      "id": "cv-10-q2",
+      "type": "true_false",
+      "question": "Khi thực hiện Linear Probing (đặt `requires_grad = False` cho toàn bộ backbone và chỉ huấn luyện lớp `fc` mới), ta chỉ cần gọi `model.train()` ở đầu mỗi epoch là đủ, vì các tham số BatchNorm đã bị đóng băng nên `running_mean` và `running_var` sẽ không thay đổi.",
+      "correctAnswer": false,
+      "explanation": "Sai. Thuộc tính `requires_grad = False` chỉ ngăn tính gradient cho `weight` (gamma) và `bias` (beta) của lớp `BatchNorm2d`, chứ KHÔNG ngăn lớp này cập nhật bộ đệm `running_mean` và `running_var` trong lượt truyền xuôi khi ở chế độ `.train()`. Nếu huấn luyện với batch nhỏ hoặc dữ liệu có Domain Shift, thống kê tiền huấn luyện sẽ bị trôi hỏng, do đó mọi khối đóng băng phải được đặt rõ về `.eval()`."
+    },
+    {
+      "id": "cv-10-q3",
+      "type": "code_output",
+      "question": "Đoạn code chuẩn hóa ảnh OpenCV `BGR` trước khi đưa vào backbone tiền huấn luyện trên ImageNet dưới đây in ra kết quả nào?\n```python\nimport cv2\nimport numpy as np\n\nimg_bgr = np.zeros((5, 5, 3), dtype=np.uint8)\nimg_bgr[2, 2] = [40, 200, 180]  # (B, G, R)\nimg_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)\nmean = np.array([0.485, 0.456, 0.406], dtype=np.float32)\nstd = np.array([0.229, 0.224, 0.225], dtype=np.float32)\nnorm_rgb = (img_rgb[2, 2].astype(np.float32) / 255.0 - mean) / std\nprint([round(float(v), 4) for v in norm_rgb])\n```",
+      "options": [
+        "`[0.9646, 1.4657, -1.1073]`",
+        "`[-1.4329, 1.4657, 1.3328]`",
+        "`[180.0, 200.0, 40.0]`",
+        "`[0.7059, 0.7843, 0.1569]`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Sau `cv2.cvtColor(..., cv2.COLOR_BGR2RGB)`, pixel `(2, 2)` có giá trị `RGB = [180, 200, 40]`. Chia `255.0` cho `[0.7059, 0.7843, 0.1569]`, sau đó chuẩn hóa từng kênh theo ImageNet: kênh R `(0.7059 - 0.485)/0.229 = 0.9646`, kênh G `(0.7843 - 0.456)/0.224 = 1.4657`, kênh B `(0.1569 - 0.406)/0.225 = -1.1073`. Đáp án `[-1.4329, 1.4657, 1.3328]` là kết quả sai nếu quên chuyển `BGR` sang `RGB`."
+    },
+    {
+      "id": "cv-10-q4",
+      "type": "single_choice",
+      "question": "Trong Differential Fine-tuning trên PyTorch, vì sao nhóm tham số `backbone` thường được gán tốc độ học nhỏ hơn khoảng `5` đến `10` lần so với lớp `head` mới khởi tạo?",
+      "options": [
+        "Vì trọng số backbone đã hội tụ gần vùng tối ưu tốt từ tập nguồn nên cần bước nhỏ để không phá vỡ đặc trưng sẵn có, trong khi head khởi tạo ngẫu nhiên cần bước lớn hơn để nhanh chóng thích nghi với nhãn mới",
+        "Vì PyTorch bắt buộc tốc độ học của các tầng tích chập phải nhỏ hơn tầng tuyến tính để không lỗi cú pháp",
+        "Vì hàm mất mát `CrossEntropyLoss` không truyền được gradient về lớp tích chập khi dùng cùng một tốc độ học",
+        "Vì tốc độ học nhỏ trên backbone giúp giảm số lượng tham số cần lưu trong tệp checkpoint"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Lớp `head` mới được khởi tạo ngẫu nhiên nên ở các epoch đầu tạo ra gradient rất lớn. Nếu dùng tốc độ học lớn cho cả backbone, gradient ban đầu từ `head` chưa ổn định sẽ làm xáo trộn mạnh các bộ lọc đặc trưng đã học công phu trên tập nguồn (hiện tượng catastrophic forgetting)."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "cv-10-ex1",
+      "title": "Chuẩn hóa ảnh BGR theo ImageNet và cấu hình đóng băng có chọn lọc cùng Differential Learning Rate",
+      "prompt": "Viết hai hàm `bgr_uint8_to_imagenet_tensor(images_bgr, mean, std)` và `configure_transfer_model(model, unfreeze_prefixes, head_prefix, lr_backbone, lr_head)` bằng NumPy và PyTorch. Hàm đầu nhận mảng ảnh OpenCV BGR kiểu `uint8` dạng `(H, W, 3)` hoặc `(N, H, W, 3)`, kiểm tra đầu vào hợp lệ (`ValueError` nếu sai), đổi sang `RGB`, chia `255.0` thành `float32`, hoán vị trục về `(N, 3, H, W)` và chuẩn hóa theo `(mean, std)` ImageNet trả về `torch.Tensor`. Hàm thứ hai nhận một `nn.Module`: (1) đặt `requires_grad = False` cho toàn bộ tham số rồi mở khóa (`requires_grad = True`) cho các tham số thuộc `head_prefix` và các tiền tố trong `unfreeze_prefixes`; (2) đặt `model.train()` nhưng chuyển mọi lớp `BatchNorm` không có tham số trainable về `.eval()` và đếm `frozen_bn_eval_count`; (3) trả về dict gồm `param_groups` (chỉ gồm nhóm `head` nếu là Linear Probing, hoặc gồm cả nhóm `backbone` với `lr_backbone` và nhóm `head` với `lr_head`), `total_params`, `trainable_params` và `frozen_bn_eval_count`.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\n\nIMAGENET_MEAN = (0.485, 0.456, 0.406)\nIMAGENET_STD = (0.229, 0.224, 0.225)\n\ndef bgr_uint8_to_imagenet_tensor(\n    images_bgr: np.ndarray,\n    mean: tuple[float, float, float] | np.ndarray = IMAGENET_MEAN,\n    std: tuple[float, float, float] | np.ndarray = IMAGENET_STD,\n) -> torch.Tensor:\n    # Viết code của bạn tại đây\n    pass\n\ndef configure_transfer_model(\n    model: nn.Module,\n    unfreeze_prefixes: tuple[str, ...] | list[str] = (),\n    head_prefix: str = \"head\",\n    lr_backbone: float = 5e-4,\n    lr_head: float = 5e-3,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\npatch_bgr = np.full((5, 5, 3), fill_value=[90, 140, 50], dtype=np.uint8)\npatch_bgr[1:4, 1:4] = np.array([40, 200, 180], dtype=np.uint8)\ntensor_out = bgr_uint8_to_imagenet_tensor(patch_bgr)\n\ndemo_net = nn.Sequential()\ndemo_net.add_module(\"stem\", nn.Sequential(nn.Conv2d(3, 8, 3, padding=1, bias=False), nn.BatchNorm2d(8), nn.ReLU()))\ndemo_net.add_module(\"block2\", nn.Sequential(nn.Conv2d(8, 16, 3, padding=1, bias=False), nn.BatchNorm2d(16), nn.ReLU()))\ndemo_net.add_module(\"pool\", nn.AdaptiveAvgPool2d((1, 1)))\ndemo_net.add_module(\"flat\", nn.Flatten())\ndemo_net.add_module(\"head\", nn.Linear(16, 3))\n\ncfg_lp = configure_transfer_model(demo_net, unfreeze_prefixes=(), head_prefix=\"head\")\ncfg_partial = configure_transfer_model(demo_net, unfreeze_prefixes=(\"block2\",), head_prefix=\"head\")\n\nprint(\"tensor_shape:\", tuple(tensor_out.shape))\nprint(\"center_norm_rgb:\", [round(float(v), 4) for v in tensor_out[0, :, 2, 2]])\nprint(\"linear_probe:\", {k: cfg_lp[k] for k in (\"total_params\", \"trainable_params\", \"frozen_bn_eval_count\")})\nprint(\"partial_ft:\", {k: cfg_partial[k] for k in (\"total_params\", \"trainable_params\", \"frozen_bn_eval_count\")})\nprint(\"partial_lrs:\", [g[\"lr\"] for g in cfg_partial[\"param_groups\"]])",
+      "sampleInput": "patch_bgr=(5, 5, 3) uint8; demo_net với stem (BN), block2 (BN) và head Linear(16, 3)",
+      "sampleOutput": "tensor_shape: (1, 3, 5, 5)\ncenter_norm_rgb: [0.9646, 1.4657, -1.1073]\nlinear_probe: {'total_params': 1467, 'trainable_params': 51, 'frozen_bn_eval_count': 2}\npartial_ft: {'total_params': 1467, 'trainable_params': 1235, 'frozen_bn_eval_count': 1}\npartial_lrs: [0.0005, 0.005]",
+      "hints": [
+        "Trong `bgr_uint8_to_imagenet_tensor`, kiểm tra `arr.ndim == 3` thì mở rộng trục batch, đảo `BGR` sang `RGB` bằng `arr[..., ::-1]`, chuyển sang `float32 / 255.0`, hoán vị `(0, 3, 1, 2)` và chuẩn hóa theo `(mean, std)`.",
+        "Trong `configure_transfer_model`, dùng `model.named_parameters()` để phân biệt tham số khớp `head_prefix` (ví dụ `name == head_key or name.startswith(head_key + '.')`) và tham số khớp `unfreeze_prefixes`.",
+        "Sau khi cập nhật `requires_grad`, duyệt `model.modules()`: nếu `isinstance(mod, (nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d))` và không có tham số nào trong `mod.parameters()` có `requires_grad=True` thì gọi `mod.eval()` và tăng `frozen_bn_eval_count`."
+      ],
+      "solution": "import numpy as np\nimport torch\nimport torch.nn as nn\n\nIMAGENET_MEAN = (0.485, 0.456, 0.406)\nIMAGENET_STD = (0.229, 0.224, 0.225)\n\ndef bgr_uint8_to_imagenet_tensor(\n    images_bgr: np.ndarray,\n    mean: tuple[float, float, float] | np.ndarray = IMAGENET_MEAN,\n    std: tuple[float, float, float] | np.ndarray = IMAGENET_STD,\n) -> torch.Tensor:\n    arr = np.asarray(images_bgr)\n    if arr.ndim == 3:\n        arr = arr[np.newaxis, ...]\n    if arr.ndim != 4 or arr.shape[0] == 0 or arr.shape[1] == 0 or arr.shape[2] == 0 or arr.shape[-1] != 3:\n        raise ValueError(\"images_bgr phải có dạng (H, W, 3) hoặc (N, H, W, 3) khác rỗng.\")\n    if arr.dtype != np.uint8:\n        raise ValueError(\"images_bgr phải có kiểu uint8 trong đoạn [0, 255].\")\n    mean_arr = np.asarray(mean, dtype=np.float32)\n    std_arr = np.asarray(std, dtype=np.float32)\n    if mean_arr.shape != (3,) or std_arr.shape != (3,) or np.any(std_arr <= 0):\n        raise ValueError(\"mean và std phải có dạng (3,) và mọi phần tử std > 0.\")\n    rgb_float = arr[..., ::-1].astype(np.float32) / 255.0\n    nchw = np.transpose(rgb_float, (0, 3, 1, 2))\n    normalized = (nchw - mean_arr.reshape(1, 3, 1, 1)) / std_arr.reshape(1, 3, 1, 1)\n    return torch.from_numpy(normalized)\n\ndef configure_transfer_model(\n    model: nn.Module,\n    unfreeze_prefixes: tuple[str, ...] | list[str] = (),\n    head_prefix: str = \"head\",\n    lr_backbone: float = 5e-4,\n    lr_head: float = 5e-3,\n) -> dict[str, object]:\n    if not isinstance(model, nn.Module):\n        raise ValueError(\"model phải là một thực thể torch.nn.Module.\")\n    if lr_backbone <= 0 or lr_head <= 0:\n        raise ValueError(\"lr_backbone và lr_head phải > 0.\")\n    prefixes = tuple(str(p).rstrip(\".\") for p in unfreeze_prefixes if str(p).strip())\n    head_key = str(head_prefix).rstrip(\".\")\n    named_params = list(model.named_parameters())\n    head_params = []\n    backbone_params = []\n    for name, param in named_params:\n        is_head = name == head_key or name.startswith(head_key + \".\")\n        is_unfrozen_bb = any(name == pfx or name.startswith(pfx + \".\") for pfx in prefixes)\n        if is_head:\n            param.requires_grad = True\n            head_params.append(param)\n        elif is_unfrozen_bb:\n            param.requires_grad = True\n            backbone_params.append(param)\n        else:\n            param.requires_grad = False\n    if not head_params:\n        raise ValueError(f\"Không tìm thấy tham số nào khớp với head_prefix='{head_prefix}'.\")\n    frozen_bn_eval_count = 0\n    model.train()\n    for mod in model.modules():\n        if isinstance(mod, (nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d)):\n            mod_params = list(mod.parameters())\n            if not any(p.requires_grad for p in mod_params):\n                mod.eval()\n                frozen_bn_eval_count += 1\n    param_groups = []\n    if backbone_params:\n        param_groups.append({\"params\": backbone_params, \"lr\": float(lr_backbone)})\n    param_groups.append({\"params\": head_params, \"lr\": float(lr_head)})\n    total_params = sum(p.numel() for _, p in named_params)\n    trainable_params = sum(p.numel() for _, p in named_params if p.requires_grad)\n    return {\n        \"param_groups\": param_groups,\n        \"total_params\": int(total_params),\n        \"trainable_params\": int(trainable_params),\n        \"frozen_bn_eval_count\": int(frozen_bn_eval_count),\n    }",
+      "rubric": [
+        "Kiểm tra đầy đủ đầu vào `uint8`, hình dạng `(H, W, 3)` hoặc `(N, H, W, 3)`, `std > 0`, `lr > 0` và tồn tại `head_prefix`.",
+        "Đảo chính xác kênh `BGR -> RGB`, hoán vị sang `(N, 3, H, W)` `float32` và chuẩn hóa đúng theo ImageNet.",
+        "Thiết lập đúng `requires_grad`, chuyển các lớp `BatchNorm` bị đóng băng về `.eval()`, đếm đúng tham số và chia `param_groups` theo Differential Learning Rate."
+      ]
+    }
+  ]
+}

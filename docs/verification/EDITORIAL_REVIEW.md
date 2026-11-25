@@ -25,3 +25,10 @@ Tài liệu này tổng hợp kết quả kiểm tra văn phong tiếng Việt t
   - Việt hóa toàn bộ tiêu đề mục trong `dl-04.ipynb` theo chuẩn sentence-case tiếng Việt.
   - Sửa cụm từ lặp/chưa tự nhiên (*"cấu trúc kiến trúc"* -> *"thiết kế kiến trúc"* trong `dl-15.md`, *"Bài toán có checkpoint dài nhiều giờ"* -> *"Quá trình huấn luyện kéo dài nhiều giờ"* trong `dl-09.md`).
   - Chuẩn hóa toàn bộ ký tự toán học KaTeX (`\lvert z \rvert`, `\\rho`, `0` lỗi KaTeX).
+
+## Course 03: Computer Vision (`cv-01` đến `cv-16`)
+
+- Tự động kiểm tra bằng `scripts/lint_vietnamese.py`: **0 vi phạm**.
+- Chỉnh sửa biên tập theo ngữ cảnh:
+  - Sửa lỗi chính tả *"kiến sư"* -> *"kỹ sư"* (`cv-15.md`), cụm *"một số kiểu uint8"* -> *"kiểu số nguyên uint8"* (`cv-02.md`), và nhãn SVG *"Hàm mất mát và Đo"* -> *"Hàm mất mát và Chỉ số"* (`cv-14.svg`).
+  - Thay các mốc thời gian phần cứng cứng nhắc (ví dụ `0.0006s`, `71.86 ms`, `4.30 giây`) bằng diễn đạt ổn định theo độ lớn tương đối.

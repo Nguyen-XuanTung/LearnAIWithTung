@@ -1,0 +1,72 @@
+{
+  "lessonId": "cv-16",
+  "quizzes": [
+    {
+      "id": "cv-16-q1",
+      "type": "single_choice",
+      "question": "Trên một mặt nạ phân vùng nhị phân `5 x 5`, vùng nhãn thật (`gt_mask == 1`) có `9` pixel ở khối `[1:4, 1:4]` và vùng dự đoán (`pred_mask == 1`) có `9` pixel ở khối `[2:5, 2:5]`. Giá trị IoU và hệ số Dice của lớp tiền cảnh là bao nhiêu?",
+      "options": [
+        "`IoU = 0.2857`, `Dice = 0.4444`",
+        "`IoU = 0.4444`, `Dice = 0.2857`",
+        "`IoU = 0.4000`, `Dice = 0.5714`",
+        "`IoU = 0.2500`, `Dice = 0.4000`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Phần giao giữa hai khối `3 x 3` là khối `2 x 2` tại `[2:4, 2:4]` gồm `4` pixel. Phần hợp có `9 + 9 - 4 = 14` pixel, nên `IoU = 4 / 14 = 0.2857`. Hệ số Dice bằng `2 * 4 / (9 + 9) = 8 / 18 = 0.4444`."
+    },
+    {
+      "id": "cv-16-q2",
+      "type": "code_output",
+      "question": "Khi nạp một ảnh PNG từ đĩa bằng OpenCV và chuẩn bị đưa vào mô hình PyTorch huấn luyện trên ảnh RGB, đoạn code dưới đây in ra kết quả nào?\n```python\nimport numpy as np\n\nimg_bgr = np.zeros((32, 32, 3), dtype=np.uint8)\nimg_bgr[10, 15] = [20, 120, 220]  # (B, G, R)\nimg_rgb = img_bgr[..., ::-1]\ntensor = np.transpose(img_rgb.astype(np.float32) / 255.0, (2, 0, 1))[np.newaxis, ...]\nprint(tensor.shape, round(float(tensor[0, 0, 10, 15]), 3))\n```",
+      "options": [
+        "`(1, 3, 32, 32) 0.863`",
+        "`(1, 32, 32, 3) 0.863`",
+        "`(1, 3, 32, 32) 0.078`",
+        "`(3, 32, 32) 0.863`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "`img_bgr[..., ::-1]` đảo kênh từ `BGR = [20, 120, 220]` sang `RGB = [220, 120, 20]`. Sau khi chia `255.0` và chuyển sang bố cục `(N, C, H, W)`, tensor có kích thước `(1, 3, 32, 32)` và kênh `0` (kênh đỏ R) tại `(10, 15)` có giá trị `220 / 255.0 = 0.8627...`, làm tròn 3 chữ số là `0.863`."
+    },
+    {
+      "id": "cv-16-q3",
+      "type": "true_false",
+      "question": "Trong bài toán phân vùng ngữ nghĩa (Semantic Segmentation), khi áp dụng phép tăng cường dữ liệu lật ngang ảnh đầu vào trong lúc huấn luyện, ta chỉ cần lật tensor ảnh `(N, C, H, W)` và giữ nguyên mặt nạ nhãn `(N, H, W)`.",
+      "correctAnswer": false,
+      "explanation": "Sai. Khác với bài toán phân loại ảnh toàn cục, nhãn trong phân vùng ngữ nghĩa gắn với từng tọa độ pixel `(h, w)`. Nếu lật ảnh mà không lật đồng bộ mặt nạ nhãn theo cùng trục không gian, các đối tượng và nhãn pixel của chúng bị lệch vị trí hoàn toàn."
+    },
+    {
+      "id": "cv-16-q4",
+      "type": "single_choice",
+      "question": "Khi kiểm thử một tệp ảnh người dùng tự đưa vào bằng PIL (`Image.open(path).convert('RGB')`), điều gì xảy ra nếu ta truyền mảng NumPy của PIL vào hàm vốn thiết kế để nhận ảnh OpenCV `BGR` có bước đảo kênh `[..., ::-1]`?",
+      "options": [
+        "Kênh đỏ `R` và kênh xanh lam `B` bị hoán đổi nhầm thành `BGR`, làm sai lệch phân phối màu đầu vào của mô hình",
+        "Hàm sẽ tự động nhận biết ảnh đến từ PIL và giữ nguyên thứ tự RGB",
+        "Kích thước tensor bị đổi từ `(1, 3, H, W)` thành `(1, H, W, 3)`",
+        "Độ chính xác phân vùng không đổi vì mọi lớp tích chập bất biến với hoán vị kênh màu"
+      ],
+      "correctAnswer": 0,
+      "explanation": "PIL đọc ảnh theo thứ tự `RGB`, trong khi OpenCV `cv2.imread` đọc theo `BGR`. Nếu lấy ảnh `RGB` của PIL đi qua bước đảo kênh `BGR -> RGB` thêm một lần nữa, kênh Đỏ và Xanh lam sẽ bị tráo đổi thành `BGR`, làm sụt giảm chất lượng dự đoán."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "cv-16-ex1",
+      "title": "Chuẩn hóa ảnh đầu vào (OpenCV BGR / PIL RGB) và đánh giá IoU, Dice, BBox IoU",
+      "prompt": "Viết hai hàm `prepare_user_image_tensor(image_array, is_bgr=True, mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225))` và `evaluate_segmentation_and_boxes(pred_mask, true_mask, num_classes=2)` bằng NumPy. Hàm thứ nhất nhận ảnh đơn `(H, W, 3)` kiểu `uint8`, chuyển sang `RGB` nếu `is_bgr=True`, đưa về đoạn `[0, 1]` kiểu `float32`, chuyển sang `(1, 3, H, W)` và chuẩn hóa theo `(mean, std)`. Hàm thứ hai nhận hai ma trận nhãn nguyên 2D `(H, W)` có giá trị trong `[0, num_classes - 1]`, trả về dict gồm `pixel_acc`, `iou_per_class`, `dice_per_class`, `fg_miou` (trung bình IoU của các lớp tiền cảnh `c >= 1` có hợp > 0), `fg_mdice`, và `fg_bbox_iou` (IoU của bounding box bao phủ toàn bộ tiền cảnh `mask > 0`, quy ước `1.0` nếu cả hai rỗng và `0.0` nếu chỉ một rỗng). Cả hai hàm phải kiểm tra đầu vào hợp lệ và ném `ValueError` khi vi phạm.",
+      "starterCode": "import numpy as np\n\ndef prepare_user_image_tensor(\n    image_array: np.ndarray,\n    is_bgr: bool = True,\n    mean: tuple[float, float, float] | np.ndarray = (0.485, 0.456, 0.406),\n    std: tuple[float, float, float] | np.ndarray = (0.229, 0.224, 0.225),\n) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef evaluate_segmentation_and_boxes(\n    pred_mask: np.ndarray,\n    true_mask: np.ndarray,\n    num_classes: int = 2,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\npatch_bgr = np.full((5, 5, 3), fill_value=[80, 100, 120], dtype=np.uint8)\npatch_bgr[1:4, 1:4] = np.array([30, 180, 210], dtype=np.uint8)\ntensor_out = prepare_user_image_tensor(patch_bgr, is_bgr=True)\n\ngt = np.zeros((5, 5), dtype=np.int64)\ngt[1:4, 1:4] = 1\npred = np.zeros((5, 5), dtype=np.int64)\npred[2:5, 2:5] = 1\nmetrics = evaluate_segmentation_and_boxes(pred, gt, num_classes=2)\n\nprint(\"nchw_shape:\", tensor_out.shape)\nprint(\"center_rgb_norm:\", [round(float(v), 4) for v in tensor_out[0, :, 2, 2]])\nprint(\"metrics:\", metrics)",
+      "sampleInput": "patch_bgr=(5, 5, 3) uint8; gt=[1:4, 1:4], pred=[2:5, 2:5], num_classes=2",
+      "sampleOutput": "nchw_shape: (1, 3, 5, 5)\ncenter_rgb_norm: [1.4783, 1.1155, -1.2816]\nmetrics: {'pixel_acc': 0.6, 'iou_per_class': [0.5238, 0.2857], 'dice_per_class': [0.6875, 0.4444], 'fg_miou': 0.2857, 'fg_mdice': 0.4444, 'fg_bbox_iou': 0.2857}",
+      "hints": [
+        "Trong `prepare_user_image_tensor`, kiểm tra `arr.ndim == 3`, `arr.shape[2] == 3`, `arr.dtype == np.uint8`, và `std > 0`; chỉ đảo kênh `arr[..., ::-1]` khi `is_bgr` là `True`.",
+        "Trong `evaluate_segmentation_and_boxes`, với mỗi lớp `c`, tính `inter = np.logical_and(pred == c, true == c).sum()` và `union = np.logical_or(pred == c, true == c).sum()`; nhớ xử lý mẫu số bằng `0` bằng cách gán `1.0`.",
+        "Để tìm bounding box của tiền cảnh `mask > 0`, dùng `ys, xs = np.where(mask > 0)` để suy ra `(int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)` rồi tính diện tích giao chia cho hợp."
+      ],
+      "solution": "import numpy as np\n\ndef prepare_user_image_tensor(\n    image_array: np.ndarray,\n    is_bgr: bool = True,\n    mean: tuple[float, float, float] | np.ndarray = (0.485, 0.456, 0.406),\n    std: tuple[float, float, float] | np.ndarray = (0.229, 0.224, 0.225),\n) -> np.ndarray:\n    arr = np.asarray(image_array)\n    if arr.ndim != 3 or arr.shape[0] == 0 or arr.shape[1] == 0 or arr.shape[2] != 3:\n        raise ValueError(\"image_array phải có dạng (H, W, 3) khác rỗng.\")\n    if arr.dtype != np.uint8:\n        raise ValueError(\"image_array phải có kiểu uint8 trong đoạn [0, 255].\")\n    mean_arr = np.asarray(mean, dtype=np.float32)\n    std_arr = np.asarray(std, dtype=np.float32)\n    if mean_arr.shape != (3,) or std_arr.shape != (3,) or np.any(std_arr <= 0):\n        raise ValueError(\"mean và std phải có dạng (3,) và mọi phần tử std > 0.\")\n    rgb = arr[..., ::-1] if is_bgr else arr\n    rgb_float = rgb.astype(np.float32) / 255.0\n    nchw = np.transpose(rgb_float, (2, 0, 1))[np.newaxis, ...]\n    return (nchw - mean_arr.reshape(1, 3, 1, 1)) / std_arr.reshape(1, 3, 1, 1)\n\ndef _foreground_bbox(binary_mask: np.ndarray) -> tuple[int, int, int, int] | None:\n    ys, xs = np.where(binary_mask)\n    if len(xs) == 0:\n        return None\n    return (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)\n\ndef _box_iou(box_a: tuple[int, int, int, int] | None, box_b: tuple[int, int, int, int] | None) -> float:\n    if box_a is None and box_b is None:\n        return 1.0\n    if box_a is None or box_b is None:\n        return 0.0\n    ax1, ay1, ax2, ay2 = box_a\n    bx1, by1, bx2, by2 = box_b\n    ix1, iy1 = max(ax1, bx1), max(ay1, by1)\n    ix2, iy2 = min(ax2, bx2), min(ay2, by2)\n    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)\n    area_a = max(0, ax2 - ax1) * max(0, ay2 - ay1)\n    area_b = max(0, bx2 - bx1) * max(0, by2 - by1)\n    union = area_a + area_b - inter\n    return float(inter / union) if union > 0 else 0.0\n\ndef evaluate_segmentation_and_boxes(\n    pred_mask: np.ndarray,\n    true_mask: np.ndarray,\n    num_classes: int = 2,\n) -> dict[str, object]:\n    pred = np.asarray(pred_mask)\n    true = np.asarray(true_mask)\n    if pred.ndim != 2 or pred.shape != true.shape or pred.size == 0:\n        raise ValueError(\"pred_mask và true_mask phải là ma trận 2D cùng kích thước khác rỗng.\")\n    if not np.issubdtype(pred.dtype, np.integer) or not np.issubdtype(true.dtype, np.integer):\n        raise ValueError(\"pred_mask và true_mask phải có kiểu số nguyên.\")\n    if isinstance(num_classes, bool) or not isinstance(num_classes, (int, np.integer)) or num_classes < 2:\n        raise ValueError(\"num_classes phải >= 2.\")\n    if np.any(pred < 0) or np.any(pred >= num_classes) or np.any(true < 0) or np.any(true >= num_classes):\n        raise ValueError(\"Giá trị nhãn trong mặt nạ phải nằm trong [0, num_classes - 1].\")\n    iou_per_class = []\n    dice_per_class = []\n    fg_ious = []\n    fg_dices = []\n    for c in range(num_classes):\n        pred_c = pred == c\n        true_c = true == c\n        inter = int(np.logical_and(pred_c, true_c).sum())\n        union = int(np.logical_or(pred_c, true_c).sum())\n        denom_dice = int(pred_c.sum() + true_c.sum())\n        iou = inter / union if union > 0 else 1.0\n        dice = (2.0 * inter) / denom_dice if denom_dice > 0 else 1.0\n        iou_per_class.append(round(float(iou), 4))\n        dice_per_class.append(round(float(dice), 4))\n        if c > 0 and union > 0:\n            fg_ious.append(float(iou))\n            fg_dices.append(float(dice))\n    fg_miou = float(np.mean(fg_ious)) if fg_ious else 1.0\n    fg_mdice = float(np.mean(fg_dices)) if fg_dices else 1.0\n    pixel_acc = float(np.mean(pred == true))\n    bbox_iou = _box_iou(_foreground_bbox(pred > 0), _foreground_bbox(true > 0))\n    return {\n        \"pixel_acc\": round(pixel_acc, 4),\n        \"iou_per_class\": iou_per_class,\n        \"dice_per_class\": dice_per_class,\n        \"fg_miou\": round(fg_miou, 4),\n        \"fg_mdice\": round(fg_mdice, 4),\n        \"fg_bbox_iou\": round(bbox_iou, 4),\n    }",
+      "rubric": [
+        "Kiểm tra đúng định dạng mảng `(H, W, 3)` kiểu `uint8`, `std > 0`, mảng mặt nạ 2D số nguyên cùng kích thước và giới hạn nhãn.",
+        "Xử lý chính xác chuyển đổi `is_bgr=True` (đảo BGR sang RGB) và `is_bgr=False` (giữ nguyên RGB), hoán vị về `(1, 3, H, W)` kiểu `float32`.",
+        "Tính đúng `pixel_acc`, `iou_per_class`, `dice_per_class`, `fg_miou`, `fg_mdice` và `fg_bbox_iou` bao gồm các trường hợp biên."
+      ]
+    }
+  ]
+}

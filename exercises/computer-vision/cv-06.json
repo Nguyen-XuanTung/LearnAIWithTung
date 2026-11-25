@@ -1,0 +1,72 @@
+{
+  "lessonId": "cv-06",
+  "quizzes": [
+    {
+      "id": "cv-06-q1",
+      "type": "single_choice",
+      "question": "Xét ma trận cấu trúc Harris $M = \\begin{bmatrix} S_{xx} & S_{xy} \\\\ S_{xy} & S_{yy} \\end{bmatrix}$ với $S_{xx} = 100$, $S_{yy} = 100$, $S_{xy} = 25$ và hằng số $k = 0.04$. Giá trị đáp ứng góc Harris $R = \\det(M) - k (\\operatorname{trace}(M))^2$ bằng bao nhiêu?",
+      "options": [
+        "`7775.0`",
+        "`9375.0`",
+        "`-900.0`",
+        "`8400.0`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Ta có $\\det(M) = 100 \\cdot 100 - 25^2 = 10000 - 625 = 9375$ và $\\operatorname{trace}(M) = 100 + 100 = 200$. Do đó $R = 9375 - 0.04 \\cdot 200^2 = 9375 - 1600 = 7775.0$. Giá trị $R > 0$ lớn chứng tỏ vùng ảnh chứa một góc rõ nét."
+    },
+    {
+      "id": "cv-06-q2",
+      "type": "code_output",
+      "question": "Đoạn code Python sau in ra kết quả nào khi áp dụng khoảng cách Hamming và kiểm tra tỷ lệ Lowe (ngưỡng `0.75`)?\n```python\nimport numpy as np\n\nq = np.array([1, 0, 1, 1, 0, 1, 0, 0])\ncandidates = np.array([\n    [0, 1, 1, 1, 0, 0, 1, 0],\n    [1, 0, 1, 1, 0, 0, 0, 0],\n    [0, 0, 0, 0, 1, 0, 1, 1],\n])\ndists = np.sort(np.sum(candidates != q, axis=1))\nprint(int(dists[0]), int(dists[1]), bool(dists[0] < 0.75 * dists[1]))\n```",
+      "options": [
+        "`1 4 True`",
+        "`1 7 True`",
+        "`4 7 False`",
+        "`1 4 False`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Khoảng cách Hamming từ `q` đến 3 ứng viên lần lượt là `4`, `1` và `7`. Sau khi sắp xếp tăng dần, hai khoảng cách nhỏ nhất là `d1 = 1` và `d2 = 4`. Vì `1 < 0.75 * 4 = 3.0`, điều kiện Lowe thỏa mãn và in ra `1 4 True`."
+    },
+    {
+      "id": "cv-06-q3",
+      "type": "true_false",
+      "question": "Khi dùng `cv2.BFMatcher` để đối khớp vector mô tả nhị phân của ORB (`uint8`, `32` byte) và gọi `knnMatch(desc1, desc2, k=2)` cho kiểm tra tỷ lệ Lowe, ta nên truyền `cv2.NORM_HAMMING` cùng `crossCheck=False`.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Vector mô tả ORB là chuỗi nhị phân 256 bit (`32` phần tử `uint8`), nên phép đo phù hợp là khoảng cách Hamming (`cv2.NORM_HAMMING`). Ngoài ra, OpenCV yêu cầu `crossCheck=False` khi dùng `knnMatch` với `k = 2` để trả về đủ 2 ứng viên gần nhất cho kiểm tra tỷ lệ Lowe."
+    },
+    {
+      "id": "cv-06-q4",
+      "type": "single_choice",
+      "question": "Một bạn đọc ảnh màu bằng `cv2.imread(\"scene.jpg\")` (ra mảng `(H, W, 3)` `uint8`), sau đó muốn chuyển sang ảnh xám để chạy SIFT và đồng thời đưa ảnh màu đó vào một mô hình PyTorch. Quy trình nào sau đây đúng?",
+      "options": [
+        "Dùng `cv2.COLOR_BGR2GRAY` để tạo ảnh xám cho SIFT; dùng `cv2.COLOR_BGR2RGB`, chuyển vị `(2, 0, 1)`, thêm chiều batch và chia `255.0` sang `float32` để tạo tensor `(1, 3, H, W)`",
+        "Dùng `cv2.COLOR_RGB2GRAY` trực tiếp trên mảng trả về từ `cv2.imread`, và giữ nguyên thứ tự `(H, W, 3)` kiểu `uint8` đưa vào `nn.Conv2d`",
+        "Đưa thẳng mảng BGR `(H, W, 3)` vào `cv2.SIFT_create().detectAndCompute` vì SIFT luôn trả về 3 kênh màu",
+        "Dùng `cv2.NORM_HAMMING` cho SIFT sau khi chuyển tensor PyTorch sang `float64`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "`cv2.imread` trả về ảnh `(H, W, 3)` `uint8` theo thứ tự kênh `BGR`. Vì vậy khi lấy ảnh xám cần dùng `cv2.COLOR_BGR2GRAY`, còn khi đưa vào PyTorch cần đổi sang `RGB` và chuyển bố cục sang `(N, C, H, W)` kiểu `float32` chuẩn hóa."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "cv-06-ex1",
+      "title": "Cài đặt đáp ứng góc Harris 5x5 và lọc đối khớp theo tỷ lệ Lowe",
+      "prompt": "Viết hai hàm `harris_center_response(patch_5x5, k=0.04)` và `lowe_ratio_match(desc_query, desc_train, metric='l2', ratio=0.75)` bằng NumPy. Hàm `harris_center_response` kiểm tra `patch_5x5` có đúng shape `(5, 5)` và `0.0 < k < 0.25` (ném `ValueError` nếu sai), tính đạo hàm sai phân trung tâm `Ix = 0.5 * (I[1:4, 2:5] - I[1:4, 0:3])` và `Iy = 0.5 * (I[2:5, 1:4] - I[0:3, 1:4])` trên cửa sổ `3x3` ở tâm, rồi trả về bộ 4 số `(Sxx, Syy, Sxy, R)` làm tròn `6` chữ số thập phân. Hàm `lowe_ratio_match` kiểm tra tính hợp lệ của hai ma trận 2 chiều `desc_query` (`>= 1` hàng) và `desc_train` (`>= 2` hàng, cùng số cột `> 0`), `0.0 < ratio < 1.0`, hỗ trợ `metric='l2'` (khoảng cách Euclid) hoặc `metric='hamming'` (trên vector nhị phân chỉ gồm `0` và `1`), rồi trả về danh sách các cặp `(query_idx, train_idx, d1)` thỏa mãn `d1 < ratio * d2` với `d1` làm tròn `6` chữ số thập phân.",
+      "starterCode": "import numpy as np\n\ndef harris_center_response(patch_5x5, k=0.04):\n    # Viết code của bạn tại đây\n    pass\n\ndef lowe_ratio_match(desc_query, desc_train, metric=\"l2\", ratio=0.75):\n    # Viết code của bạn tại đây\n    pass\n\ncorner_5x5 = np.array([\n    [0, 0,  0,  0,  0],\n    [0, 0,  0,  0,  0],\n    [0, 0, 10, 10, 10],\n    [0, 0, 10, 10, 10],\n    [0, 0, 10, 10, 10],\n], dtype=np.float64)\nprint(\"Harris corner:\", harris_center_response(corner_5x5, k=0.04))\n\nq_bits = np.array([[1, 0, 1, 1, 0, 1, 0, 0], [0, 0, 1, 0, 1, 1, 0, 1]], dtype=np.uint8)\nt_bits = np.array([\n    [0, 1, 1, 1, 0, 0, 1, 0],\n    [1, 0, 1, 1, 0, 0, 0, 0],\n    [0, 0, 1, 0, 1, 1, 1, 1],\n    [0, 0, 1, 0, 1, 0, 0, 1],\n], dtype=np.uint8)\nprint(\"Hamming matches:\", lowe_ratio_match(q_bits, t_bits, metric=\"hamming\", ratio=0.75))",
+      "sampleInput": "corner_5x5 (5x5), k=0.04; q_bits (2x8) vs t_bits (4x8) với metric='hamming', ratio=0.75",
+      "sampleOutput": "Harris corner: (100.0, 100.0, 25.0, 7775.0)\nHamming matches: [(0, 1, 1.0)]",
+      "hints": [
+        "Trong `harris_center_response`, ép kiểu `np.asarray(patch_5x5, dtype=np.float64)` và kiểm tra `arr.ndim == 2 and arr.shape == (5, 5)` cùng `0.0 < float(k) < 0.25`.",
+        "Tổng `sxx = float(np.sum(ix * ix))`, `syy = float(np.sum(iy * iy))`, `sxy = float(np.sum(ix * iy))`, sau đó `R = (sxx * syy - sxy ** 2) - k * ((sxx + syy) ** 2)`.",
+        "Trong `lowe_ratio_match`, dùng broadcasting `q[:, None, :]` và `t[None, :, :]` để tính ma trận khoảng cách `(N_q, N_t)`, dùng `np.argsort(dists, axis=1, kind='stable')` lấy 2 chỉ số nhỏ nhất và giữ lại các hàng thỏa `d1 < ratio * d2`."
+      ],
+      "solution": "import numpy as np\n\ndef harris_center_response(patch_5x5, k=0.04):\n    arr = np.asarray(patch_5x5, dtype=np.float64)\n    if arr.ndim != 2 or arr.shape != (5, 5):\n        raise ValueError(\"patch_5x5 phải là ma trận 2 chiều kích thước (5, 5).\")\n    if not (0.0 < float(k) < 0.25):\n        raise ValueError(\"Tham số Harris k phải nằm trong khoảng (0.0, 0.25).\")\n    ix = 0.5 * (arr[1:4, 2:5] - arr[1:4, 0:3])\n    iy = 0.5 * (arr[2:5, 1:4] - arr[0:3, 1:4])\n    sxx = float(np.sum(ix * ix))\n    syy = float(np.sum(iy * iy))\n    sxy = float(np.sum(ix * iy))\n    det_m = sxx * syy - sxy * sxy\n    trace_m = sxx + syy\n    response_r = det_m - float(k) * (trace_m ** 2)\n    return round(sxx, 6), round(syy, 6), round(sxy, 6), round(response_r, 6)\n\ndef lowe_ratio_match(desc_query, desc_train, metric=\"l2\", ratio=0.75):\n    q_arr = np.asarray(desc_query)\n    t_arr = np.asarray(desc_train)\n    if q_arr.ndim != 2 or t_arr.ndim != 2:\n        raise ValueError(\"desc_query và desc_train phải là mảng 2 chiều.\")\n    if q_arr.shape[0] < 1 or t_arr.shape[0] < 2:\n        raise ValueError(\"Cần ít nhất 1 vector truy vấn và 2 vector tham chiếu để kiểm tra tỷ lệ Lowe.\")\n    if q_arr.shape[1] != t_arr.shape[1] or q_arr.shape[1] == 0:\n        raise ValueError(\"Số chiều đặc trưng của desc_query và desc_train phải bằng nhau và > 0.\")\n    if not (0.0 < float(ratio) < 1.0):\n        raise ValueError(\"Ngưỡng tỷ lệ Lowe phải nằm trong khoảng (0.0, 1.0).\")\n    if metric == \"l2\":\n        diff = q_arr.astype(np.float64)[:, None, :] - t_arr.astype(np.float64)[None, :, :]\n        dists = np.sqrt(np.sum(diff * diff, axis=2))\n    elif metric == \"hamming\":\n        if not (np.all((q_arr == 0) | (q_arr == 1)) and np.all((t_arr == 0) | (t_arr == 1))):\n            raise ValueError(\"Với metric='hamming', các phần tử mô tả chỉ được chứa giá trị nhị phân 0 hoặc 1.\")\n        dists = np.sum(q_arr[:, None, :] != t_arr[None, :, :], axis=2).astype(np.float64)\n    else:\n        raise ValueError(\"metric chỉ hỗ trợ 'l2' hoặc 'hamming'.\")\n    order = np.argsort(dists, axis=1, kind=\"stable\")\n    matches = []\n    for q_idx in range(q_arr.shape[0]):\n        best_idx = int(order[q_idx, 0])\n        second_idx = int(order[q_idx, 1])\n        d1 = float(dists[q_idx, best_idx])\n        d2 = float(dists[q_idx, second_idx])\n        if d1 < float(ratio) * d2:\n            matches.append((q_idx, best_idx, round(d1, 6)))\n    return matches",
+      "rubric": [
+        "Kiểm tra đúng các điều kiện đầu vào cho patch 5x5, hệ số k, số chiều descriptor, số lượng mẫu tham chiếu >= 2 và giá trị nhị phân khi dùng Hamming.",
+        "Tính chính xác sai phân trung tâm 3x3 và các phần tử Sxx, Syy, Sxy cùng đáp ứng Harris R.",
+        "Tính chính xác khoảng cách L2 hoặc Hamming, tìm 2 láng giềng gần nhất và lọc đúng theo bất đẳng thức d1 < ratio * d2."
+      ]
+    }
+  ]
+}

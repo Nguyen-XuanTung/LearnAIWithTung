@@ -1,0 +1,72 @@
+{
+  "lessonId": "cv-09",
+  "quizzes": [
+    {
+      "id": "cv-09-q1",
+      "type": "single_choice",
+      "question": "Trong kiến trúc VGG, việc thay thế một tầng tích chập `5x5` (`padding=2`) bằng hai tầng tích chập `3x3` (`padding=1`) nối tiếp (cùng `stride=1`, giữ nguyên kích thước không gian, số kênh $C = 64$ ở cả đầu vào và đầu ra, bỏ qua hệ số chặn bias) mang lại hiệu ứng nào?",
+      "options": [
+        "Giữ nguyên vùng cảm thụ hiệu dụng `5x5`, giảm số tham số từ `102,400` xuống `73,728` (tiết kiệm `28%`) và tăng thêm một hàm kích hoạt phi tuyến",
+        "Làm giảm vùng cảm thụ hiệu dụng xuống còn `3x3` nhưng tăng gấp đôi số tham số",
+        "Giữ nguyên số tham số ở mức `102,400` và chỉ giảm một nửa kích thước không gian $(H, W)$",
+        "Loại bỏ hoàn toàn nhu cầu dùng hàm kích hoạt `ReLU` giữa hai tầng"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Áp dụng công thức vùng cảm thụ $R_\\ell = R_{\\ell-1} + (k_\\ell - 1) S_{\\ell-1}$ với $S_0 = 1$: sau tầng `3x3` thứ nhất $R_1 = 3$, sau tầng `3x3` thứ hai $R_2 = 3 + (3 - 1) \\cdot 1 = 5$, đúng bằng một tầng `5x5`. Về số trọng số, `5x5` tốn $25 \\times 64^2 = 102,400$, trong khi `2 x (3x3)` tốn $2 \\times 9 \\times 64^2 = 73,728$, tiết kiệm $28\\%$ và chèn thêm một tầng `ReLU` ở giữa."
+    },
+    {
+      "id": "cv-09-q2",
+      "type": "code_output",
+      "question": "Đoạn code PyTorch sau cài đặt một lớp tích chập tách chiều sâu (Depthwise Separable Convolution) cho đầu vào `64` kênh. Kết quả in ra là gì?\n```python\nimport torch\nimport torch.nn as nn\n\nblock = nn.Sequential(\n    nn.Conv2d(64, 64, kernel_size=3, padding=1, groups=64, bias=False),\n    nn.Conv2d(64, 64, kernel_size=1, bias=False),\n)\nx = torch.randn(2, 64, 5, 5)\ny = block(x)\nprint(tuple(y.shape), sum(p.numel() for p in block.parameters()))\n```",
+      "options": [
+        "`(2, 64, 5, 5) 4672`",
+        "`(2, 64, 5, 5) 36864`",
+        "`(2, 64, 3, 3) 4672`",
+        "`(2, 128, 5, 5) 4096`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tầng Depthwise với `padding=1` và `groups=64` giữ nguyên kích thước `(2, 64, 5, 5)` và chỉ tốn $3 \\times 3 \\times 64 = 576$ trọng số. Tầng Pointwise `1x1` giữ nguyên `(2, 64, 5, 5)` và tốn $1 \\times 1 \\times 64 \\times 64 = 4,096$ trọng số. Tổng số tham số là $576 + 4,096 = 4,672$ (ít hơn gần `7.89` lần so với một tầng `Conv2d(64, 64, 3)` chuẩn tốn `36,864` tham số)."
+    },
+    {
+      "id": "cv-09-q3",
+      "type": "true_false",
+      "question": "Trong hai kiến trúc kinh điển AlexNet và VGG-11 chuẩn ImageNet (`224x224`), phần lớn tham số tập trung ở các tầng tích chập đầu tiên chứ không phải ở phần đầu phân loại Fully Connected (`classifier`).",
+      "correctAnswer": false,
+      "explanation": "Sai. Khi kiểm toán trên Torchvision (`weights=None`), phần `classifier` (gồm các lớp `Linear` lớn sau `Flatten`) chiếm tới `96.0%` tổng tham số của AlexNet (`58.6M / 61.1M`) và `93.1%` tổng tham số của VGG-11-BN (`123.6M / 132.9M`). Từ GoogLeNet và ResNet trở đi, việc thay các lớp `Linear` cỡ lớn bằng `AdaptiveAvgPool2d((1, 1))` (Global Average Pooling) giúp giảm tỷ lệ tham số phần đầu phân loại xuống dưới `10%`."
+    },
+    {
+      "id": "cv-09-q4",
+      "type": "single_choice",
+      "question": "Vai trò chính của tầng tích chập `1x1` (bottleneck `1x1`) đặt trước các nhánh `3x3` và `5x5` trong khối Inception là gì?",
+      "options": [
+        "Giảm số kênh trung gian $C_{\\text{in}}$ xuống chiều nhỏ hơn trước khi thực hiện các bộ lọc không gian `3x3`, `5x5` tốn kém, đồng thời học tổ hợp tuyến tính giữa các kênh",
+        "Tăng gấp đôi chiều cao $H$ và chiều rộng $W$ của bản đồ đặc trưng trước khi ghép kênh",
+        "Thay thế hoàn toàn hàm mất mát Cross-Entropy khi huấn luyện",
+        "Đảo thứ tự kênh ảnh từ `BGR` sang `RGB` ở mọi tầng ẩn của mạng"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tích chập `1x1` hoạt động như một phép chiếu tuyến tính theo trục kênh tại từng vị trí pixel, giúp nén số kênh (ví dụ từ `192` xuống `16` hoặc `32`) trước khi đi qua `Conv 3x3` hay `Conv 5x5`, nhờ đó giảm mạnh số phép nhân-cộng (MACs) và tham số mà vẫn giữ được biểu diễn đa tỷ lệ."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "cv-09-ex1",
+      "title": "Tính vùng cảm thụ và cài đặt khối Inception, Depthwise Separable Conv",
+      "prompt": "Viết hàm `compute_receptive_field(layers)` và hai lớp PyTorch `InceptionBlock` và `DepthwiseSeparableConv`. Hàm `compute_receptive_field(layers)` nhận danh sách các cặp `(kernel_size, stride)` dương không rỗng và trả về `(receptive_field, effective_stride)`. Lớp `InceptionBlock(in_channels, c1, c3_reduce, c3, c5_reduce, c5, pool_proj)` nối song song 4 nhánh (`1x1`, `1x1->3x3`, `1x1->5x5`, `MaxPool3x3->1x1`), mỗi lớp tích chập đi kèm `BatchNorm2d` và `ReLU` với `bias=False`, rồi ghép theo `dim=1`. Lớp `DepthwiseSeparableConv(in_channels, out_channels, stride=1)` gồm nhánh Depthwise `3x3` (`groups=in_channels`, `padding=1`, `bias=False`) + `BN` + `ReLU`, nối tiếp bởi Pointwise `1x1` (`bias=False`) + `BN` + `ReLU`. Kiểm tra tham số dương trong `__init__` và tensor 4 chiều `(N, C, H, W)` trong `forward`, ném `ValueError` nếu vi phạm.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef compute_receptive_field(layers: list[tuple[int, int]]) -> tuple[int, int]:\n    # Viết code của bạn tại đây\n    pass\n\nclass InceptionBlock(nn.Module):\n    def __init__(\n        self,\n        in_channels: int,\n        c1: int,\n        c3_reduce: int,\n        c3: int,\n        c5_reduce: int,\n        c5: int,\n        pool_proj: int,\n    ) -> None:\n        super().__init__()\n        # Khởi tạo 4 nhánh song song tại đây\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        # Ghép kết quả 4 nhánh theo dim=1\n        pass\n\nclass DepthwiseSeparableConv(nn.Module):\n    def __init__(self, in_channels: int, out_channels: int, stride: int = 1) -> None:\n        super().__init__()\n        # Khởi tạo tầng Depthwise 3x3 và Pointwise 1x1 tại đây\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        # Lan truyền xuôi qua Depthwise và Pointwise\n        pass\n\ntorch.manual_seed(42)\nrf_two_3x3 = compute_receptive_field([(3, 1), (3, 1)])\nrf_with_pool = compute_receptive_field([(3, 1), (2, 2), (3, 1)])\n\nx_inc = torch.randn(2, 64, 16, 16)\ninc = InceptionBlock(64, c1=16, c3_reduce=16, c3=32, c5_reduce=8, c5=16, pool_proj=16)\ny_inc = inc(x_inc)\n\nx_dw = torch.randn(2, 64, 5, 5)\ndw = DepthwiseSeparableConv(64, 64, stride=1)\ny_dw = dw(x_dw)\n\nprint(\"rf_two_3x3:\", rf_two_3x3)\nprint(\"rf_with_pool:\", rf_with_pool)\nprint(\"inception_out_shape:\", tuple(y_inc.shape))\nprint(\"inception_params:\", sum(p.numel() for p in inc.parameters()))\nprint(\"dw_out_shape:\", tuple(y_dw.shape))\nprint(\"dw_params:\", sum(p.numel() for p in dw.parameters()))",
+      "sampleInput": "layers=[(3,1),(3,1)]; x_inc=(2,64,16,16); x_dw=(2,64,5,5)",
+      "sampleOutput": "rf_two_3x3: (5, 1)\nrf_with_pool: (8, 2)\ninception_out_shape: (2, 80, 16, 16)\ninception_params: 11600\ndw_out_shape: (2, 64, 5, 5)\ndw_params: 4928",
+      "hints": [
+        "Trong `compute_receptive_field`, khởi tạo `rf = 1`, `jump = 1`; qua mỗi cặp `(k, s)` cập nhật `rf = rf + (k - 1) * jump` trước rồi mới nhân `jump = jump * s`.",
+        "Trong `InceptionBlock`, nhớ giữ nguyên kích thước không gian `(H, W)` ở cả 4 nhánh bằng `padding=1` cho `Conv3x3`, `padding=2` cho `Conv5x5` và `stride=1, padding=1` cho `MaxPool2d(3)` trước khi gọi `torch.cat(..., dim=1)`.",
+        "Trong `DepthwiseSeparableConv`, đặt `groups=in_channels` ở lớp `Conv2d` đầu tiên (`kernel_size=3, padding=1, bias=False`), sau đó dùng `Conv2d(in_channels, out_channels, kernel_size=1, bias=False)`."
+      ],
+      "solution": "import torch\nimport torch.nn as nn\n\ndef compute_receptive_field(layers: list[tuple[int, int]]) -> tuple[int, int]:\n    if not layers:\n        raise ValueError(\"Danh sách layers không được rỗng.\")\n    rf = 1\n    jump = 1\n    for kernel_size, stride in layers:\n        if kernel_size <= 0 or stride <= 0:\n            raise ValueError(\"kernel_size và stride phải là số nguyên dương.\")\n        rf = rf + (kernel_size - 1) * jump\n        jump = jump * stride\n    return rf, jump\n\nclass InceptionBlock(nn.Module):\n    def __init__(\n        self,\n        in_channels: int,\n        c1: int,\n        c3_reduce: int,\n        c3: int,\n        c5_reduce: int,\n        c5: int,\n        pool_proj: int,\n    ) -> None:\n        super().__init__()\n        dims = (in_channels, c1, c3_reduce, c3, c5_reduce, c5, pool_proj)\n        if any(d <= 0 for d in dims):\n            raise ValueError(\"Mọi số kênh trong InceptionBlock phải là số nguyên dương.\")\n        self.branch1 = nn.Sequential(\n            nn.Conv2d(in_channels, c1, kernel_size=1, bias=False),\n            nn.BatchNorm2d(c1),\n            nn.ReLU(inplace=True),\n        )\n        self.branch2 = nn.Sequential(\n            nn.Conv2d(in_channels, c3_reduce, kernel_size=1, bias=False),\n            nn.BatchNorm2d(c3_reduce),\n            nn.ReLU(inplace=True),\n            nn.Conv2d(c3_reduce, c3, kernel_size=3, padding=1, bias=False),\n            nn.BatchNorm2d(c3),\n            nn.ReLU(inplace=True),\n        )\n        self.branch3 = nn.Sequential(\n            nn.Conv2d(in_channels, c5_reduce, kernel_size=1, bias=False),\n            nn.BatchNorm2d(c5_reduce),\n            nn.ReLU(inplace=True),\n            nn.Conv2d(c5_reduce, c5, kernel_size=5, padding=2, bias=False),\n            nn.BatchNorm2d(c5),\n            nn.ReLU(inplace=True),\n        )\n        self.branch4 = nn.Sequential(\n            nn.MaxPool2d(kernel_size=3, stride=1, padding=1),\n            nn.Conv2d(in_channels, pool_proj, kernel_size=1, bias=False),\n            nn.BatchNorm2d(pool_proj),\n            nn.ReLU(inplace=True),\n        )\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        if x.ndim != 4:\n            raise ValueError(f\"Kỳ vọng tensor 4 chiều (N, C, H, W), nhận được {tuple(x.shape)}.\")\n        return torch.cat([self.branch1(x), self.branch2(x), self.branch3(x), self.branch4(x)], dim=1)\n\nclass DepthwiseSeparableConv(nn.Module):\n    def __init__(self, in_channels: int, out_channels: int, stride: int = 1) -> None:\n        super().__init__()\n        if in_channels <= 0 or out_channels <= 0 or stride <= 0:\n            raise ValueError(\"in_channels, out_channels và stride phải là số nguyên dương.\")\n        self.depthwise = nn.Sequential(\n            nn.Conv2d(in_channels, in_channels, kernel_size=3, stride=stride, padding=1, groups=in_channels, bias=False),\n            nn.BatchNorm2d(in_channels),\n            nn.ReLU(inplace=True),\n        )\n        self.pointwise = nn.Sequential(\n            nn.Conv2d(in_channels, out_channels, kernel_size=1, bias=False),\n            nn.BatchNorm2d(out_channels),\n            nn.ReLU(inplace=True),\n        )\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        if x.ndim != 4:\n            raise ValueError(f\"Kỳ vọng tensor 4 chiều (N, C, H, W), nhận được {tuple(x.shape)}.\")\n        return self.pointwise(self.depthwise(x))",
+      "rubric": [
+        "Cài đặt chính xác công thức tính vùng cảm thụ $R_\\ell$ và bước nhảy hiệu dụng $S_\\ell$ kèm kiểm tra đầu vào.",
+        "Xây dựng đúng 4 nhánh song song của `InceptionBlock` với nút cổ chai `1x1`, giữ nguyên kích thước $(H, W)$ và ghép theo trục kênh `dim=1`.",
+        "Cài đặt đúng `DepthwiseSeparableConv` dùng `groups=in_channels` ở tầng `3x3` và `1x1` pointwise, khớp hoàn toàn kích thước đầu ra và số tham số mẫu."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "lessonId": "cv-14",
+  "quizzes": [
+    {
+      "id": "cv-14-q1",
+      "type": "single_choice",
+      "question": "Trên một mặt nạ phân vùng nhị phân `5 x 5` (`25` pixel), sau khi áp ngưỡng `0.5` ta thu được `TP = 8`, `FP = 3`, `FN = 1`, `TN = 13`. Giá trị `IoU` và hệ số `Dice` lần lượt bằng bao nhiêu?",
+      "options": [
+        "`IoU = 0.6667`, `Dice = 0.8000`",
+        "`IoU = 0.8000`, `Dice = 0.6667`",
+        "`IoU = 0.6667`, `Dice = 0.8400`",
+        "`IoU = 0.7273`, `Dice = 0.8421`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Theo công thức, $\\text{IoU} = \\frac{TP}{TP + FP + FN} = \\frac{8}{8 + 3 + 1} = \\frac{8}{12} = 0.6667$ và $\\text{Dice} = \\frac{2 \\cdot TP}{2 \\cdot TP + FP + FN} = \\frac{16}{16 + 3 + 1} = \\frac{16}{20} = 0.8000$. Kiểm tra lại bằng công thức liên hệ $\\frac{2 \\cdot \\text{IoU}}{1 + \\text{IoU}} = \\frac{4/3}{5/3} = 0.8000$ hoàn toàn khớp."
+    },
+    {
+      "id": "cv-14-q2",
+      "type": "code_output",
+      "question": "Đoạn code dưới đây dùng OpenCV để thay đổi kích thước một mặt nạ phân vùng chứa hai lớp `{0, 2}` từ `4 x 4` lên `5 x 5`. Kết quả in ra là gì?\n```python\nimport cv2\nimport numpy as np\n\nmask = np.array([[0, 0, 2, 2], [0, 0, 2, 2], [0, 0, 2, 2], [0, 0, 2, 2]], dtype=np.uint8)\nm_near = cv2.resize(mask, (5, 5), interpolation=cv2.INTER_NEAREST)\nm_lin = cv2.resize(mask, (5, 5), interpolation=cv2.INTER_LINEAR)\nprint(np.unique(m_near).tolist(), np.unique(m_lin).tolist())\n```",
+      "options": [
+        "`[0, 2] [0, 1, 2]`",
+        "`[0, 2] [0, 2]`",
+        "`[0, 1, 2] [0, 1, 2]`",
+        "`[0, 1, 2] [0, 2]`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "`cv2.INTER_NEAREST` chọn giá trị pixel lân cận gần nhất nên chỉ giữ nguyên các nhãn gốc `[0, 2]`. Ngược lại, `cv2.INTER_LINEAR` nội suy tuyến tính giữa giá trị `0` và `2` tại đường biên rồi làm tròn về số nguyên `uint8`, sinh ra nhãn giả `1` không hề tồn tại trong mặt nạ gốc."
+    },
+    {
+      "id": "cv-14-q3",
+      "type": "true_false",
+      "question": "Nếu một mô hình phân vùng ảnh y tế đạt `Pixel Accuracy = 0.96` trên tập kiểm tra gồm các ảnh khối u nhỏ chiếm `4%` diện tích, ta có thể kết luận mô hình đã khoanh vùng khối u rất chính xác.",
+      "correctAnswer": false,
+      "explanation": "Sai. Khi vùng nền chiếm `96%` số pixel, một mô hình vô dụng chỉ dự đoán toàn bộ là nền (`0` ở mọi pixel) cũng tự động đạt `Pixel Accuracy = 0.96` dù `IoU` và `Dice` của lớp khối u bằng `0.0000`. Do đó cần dùng `IoU`, `mIoU` và `Dice` thay vì chỉ dựa vào `Pixel Accuracy`."
+    },
+    {
+      "id": "cv-14-q4",
+      "type": "single_choice",
+      "question": "Trong kiến trúc `U-Net`, vai trò chính của các kết nối tắt (skip connections) nối trực tiếp từ các tầng Encoder sang các tầng Decoder có cùng độ phân giải là gì?",
+      "options": [
+        "Truyền lại thông tin không gian chi tiết và đường biên sắc nét ở độ phân giải cao đã bị suy giảm sau các bước gộp (pooling)",
+        "Giảm số lượng tham số của bộ giải mã về bằng `0`",
+        "Thay thế hoàn toàn hàm kích hoạt phi tuyến `ReLU` trong mạng tích chập",
+        "Tự động chuyển đổi định dạng kênh ảnh từ `BGR` sang `RGB`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Quá trình giảm chiều ở Encoder giúp mở rộng vùng tiếp nhận (receptive field) để nắm ngữ cảnh toàn cục nhưng làm mờ vị trí biên chi tiết. Kết nối tắt ghép đặc trưng độ phân giải cao từ Encoder với đặc trưng ngữ cảnh được phóng to ở Decoder để vừa nhận diện đúng đối tượng vừa vẽ lại đường biên chính xác."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "cv-14-ex1",
+      "title": "Tính chỉ số đánh giá phân vùng và Soft Dice Loss bằng NumPy",
+      "prompt": "Viết hai hàm `compute_segmentation_metrics(pred_probs, target_mask, threshold=0.5, eps=1e-6)` và `soft_dice_loss(logits, target_mask, eps=1e-6)` bằng NumPy. Hàm đầu nhận bản đồ xác suất `pred_probs` trong `[0, 1]` và mặt nạ nhị phân `target_mask` chỉ gồm `{0, 1}` cùng kích thước khác rỗng, tính `tp`, `fp`, `fn`, `tn` tại ngưỡng `threshold`, cùng `pixel_acc`, `iou`, `dice` và `soft_dice` làm tròn `4` chữ số thập phân. Hàm thứ hai nhận ma trận raw logits `logits` cùng kích thước với `target_mask`, áp dụng hàm Sigmoid ổn định số học rồi trả về `1 - soft_dice` làm tròn `4` chữ số thập phân. Cả hai hàm phải kiểm tra đầu vào hợp lệ và ném `ValueError` nếu sai kích thước, miền giá trị hoặc tham số.",
+      "starterCode": "import numpy as np\n\ndef compute_segmentation_metrics(\n    pred_probs: np.ndarray,\n    target_mask: np.ndarray,\n    threshold: float = 0.5,\n    eps: float = 1e-6,\n) -> dict[str, float | int]:\n    # Viết code của bạn tại đây\n    pass\n\ndef soft_dice_loss(\n    logits: np.ndarray,\n    target_mask: np.ndarray,\n    eps: float = 1e-6,\n) -> float:\n    # Viết code của bạn tại đây\n    pass\n\ny_true = np.zeros((5, 5), dtype=np.int64)\ny_true[1:4, 1:4] = 1\n\np_hat = np.full((5, 5), 0.1, dtype=np.float64)\np_hat[1:4, 1:4] = 0.8\np_hat[3, 3] = 0.4\np_hat[0, 1] = 0.7\np_hat[0, 2] = 0.7\np_hat[1, 0] = 0.7\n\nlogits_sample = np.log(p_hat / (1.0 - p_hat))\nmetrics = compute_segmentation_metrics(p_hat, y_true, threshold=0.5, eps=1e-6)\nloss_val = soft_dice_loss(logits_sample, y_true, eps=1e-6)\n\nprint(\"metrics:\", metrics)\nprint(\"soft_dice_loss:\", loss_val)",
+      "sampleInput": "5x5 y_true (3x3 ở tâm), p_hat có 8 TP, 3 FP, 1 FN, 13 TN",
+      "sampleOutput": "metrics: {'tp': 8, 'fp': 3, 'fn': 1, 'tn': 13, 'pixel_acc': 0.84, 'iou': 0.6667, 'dice': 0.8, 'soft_dice': 0.7083}\nsoft_dice_loss: 0.2917",
+      "hints": [
+        "Kiểm tra `p.size == 0 or p.shape != y.shape`, đảm bảo `pred_probs` hữu hạn trong `[0, 1]`, `target_mask` chỉ chứa `{0, 1}`, `0 < threshold < 1` và `eps >= 0` trước khi tính toán.",
+        "Dùng `pred_bin = p >= threshold` và `true_bin = y == 1.0` để đếm `tp`, `fp`, `fn`, `tn`, lưu ý xử lý trường hợp mẫu số `tp + fp + fn == 0` thì `iou = 1.0` và `dice = 1.0`.",
+        "Trong `soft_dice_loss`, tính Sigmoid ổn định số học (tách hai nhánh `z >= 0` và `z < 0` để tránh tràn hàm mũ), rồi tính `(2 * sum(probs * y) + eps) / (sum(probs) + sum(y) + eps)` và trả về `1 - dice`."
+      ],
+      "solution": "import numpy as np\n\ndef _stable_sigmoid(z: np.ndarray) -> np.ndarray:\n    z_arr = np.asarray(z, dtype=np.float64)\n    out = np.empty_like(z_arr, dtype=np.float64)\n    pos_mask = z_arr >= 0\n    out[pos_mask] = 1.0 / (1.0 + np.exp(-z_arr[pos_mask]))\n    exp_neg = np.exp(z_arr[~pos_mask])\n    out[~pos_mask] = exp_neg / (1.0 + exp_neg)\n    return out\n\ndef compute_segmentation_metrics(\n    pred_probs: np.ndarray,\n    target_mask: np.ndarray,\n    threshold: float = 0.5,\n    eps: float = 1e-6,\n) -> dict[str, float | int]:\n    p = np.asarray(pred_probs, dtype=np.float64)\n    y = np.asarray(target_mask, dtype=np.float64)\n    if p.size == 0 or p.shape != y.shape:\n        raise ValueError(\"pred_probs và target_mask phải có cùng kích thước khác rỗng.\")\n    if np.any((p < 0.0) | (p > 1.0)) or not np.all(np.isfinite(p)):\n        raise ValueError(\"pred_probs phải chứa các giá trị hữu hạn trong [0, 1].\")\n    if not np.all((y == 0.0) | (y == 1.0)):\n        raise ValueError(\"target_mask chỉ được chứa giá trị nhị phân {0, 1}.\")\n    if not (0.0 < threshold < 1.0):\n        raise ValueError(\"threshold phải nằm trong khoảng mở (0, 1).\")\n    if eps < 0.0:\n        raise ValueError(\"eps phải >= 0.\")\n    pred_bin = p >= threshold\n    true_bin = y == 1.0\n    tp = int(np.sum(pred_bin & true_bin))\n    fp = int(np.sum(pred_bin & (~true_bin)))\n    fn = int(np.sum((~pred_bin) & true_bin))\n    tn = int(np.sum((~pred_bin) & (~true_bin)))\n    total = tp + fp + fn + tn\n    pixel_acc = (tp + tn) / total\n    iou = tp / (tp + fp + fn) if (tp + fp + fn) > 0 else 1.0\n    dice = (2.0 * tp) / (2.0 * tp + fp + fn) if (2.0 * tp + fp + fn) > 0 else 1.0\n    denom_soft = float(np.sum(p) + np.sum(y)) + eps\n    soft_dice = (2.0 * float(np.sum(p * y)) + eps) / denom_soft if denom_soft > 0.0 else 1.0\n    return {\n        \"tp\": tp,\n        \"fp\": fp,\n        \"fn\": fn,\n        \"tn\": tn,\n        \"pixel_acc\": round(float(pixel_acc), 4),\n        \"iou\": round(float(iou), 4),\n        \"dice\": round(float(dice), 4),\n        \"soft_dice\": round(float(soft_dice), 4),\n    }\n\ndef soft_dice_loss(\n    logits: np.ndarray,\n    target_mask: np.ndarray,\n    eps: float = 1e-6,\n) -> float:\n    z = np.asarray(logits, dtype=np.float64)\n    y = np.asarray(target_mask, dtype=np.float64)\n    if z.size == 0 or z.shape != y.shape:\n        raise ValueError(\"logits và target_mask phải có cùng kích thước khác rỗng.\")\n    if not np.all(np.isfinite(z)):\n        raise ValueError(\"logits phải chứa giá trị hữu hạn.\")\n    if not np.all((y == 0.0) | (y == 1.0)):\n        raise ValueError(\"target_mask chỉ được chứa giá trị nhị phân {0, 1}.\")\n    if eps < 0.0:\n        raise ValueError(\"eps phải >= 0.\")\n    probs = _stable_sigmoid(z)\n    inter = float(np.sum(probs * y))\n    denom = float(np.sum(probs) + np.sum(y))\n    dice = (2.0 * inter + eps) / (denom + eps) if (denom + eps) > 0.0 else 1.0\n    return round(float(1.0 - dice), 4)",
+      "rubric": [
+        "Kiểm tra đầy đủ kích thước khớp nhau, không rỗng, miền xác suất [0, 1], nhãn nhị phân {0, 1}, ngưỡng (0, 1) và eps >= 0.",
+        "Tính chính xác TP, FP, FN, TN, Pixel Accuracy, IoU, Dice và Soft Dice cùng xử lý đúng mẫu số bằng 0.",
+        "Cài đặt Sigmoid ổn định số học và tính Soft Dice Loss trả về 1 - Soft Dice khớp với kết quả chuẩn."
+      ]
+    }
+  ]
+}

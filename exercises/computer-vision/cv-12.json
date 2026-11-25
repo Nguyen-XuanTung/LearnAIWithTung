@@ -1,0 +1,72 @@
+{
+  "lessonId": "cv-12",
+  "quizzes": [
+    {
+      "id": "cv-12-q1",
+      "type": "single_choice",
+      "question": "Cho hai hộp giới hạn ở định dạng `xyxy` gồm hộp thật `A = (10, 10, 50, 50)` và hộp dự đoán `B = (30, 10, 70, 50)`. Giá trị IoU giữa `A` và `B` bằng bao nhiêu?",
+      "options": [
+        "`0.3333` (`1/3`)",
+        "`0.5000` (`1/2`)",
+        "`0.2500` (`1/4`)",
+        "`0.6667` (`2/3`)"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Cả hai hộp đều có chiều rộng `40` và chiều cao `40`, nên diện tích mỗi hộp là `1600`. Vùng giao có tọa độ `(30, 10, 50, 50)` với chiều rộng `20` và chiều cao `40`, diện tích `800`. Diện tích hợp bằng `1600 + 1600 - 800 = 2400`. Do đó `IoU = 800 / 2400 = 1/3`, xấp xỉ `0.3333`."
+    },
+    {
+      "id": "cv-12-q2",
+      "type": "code_output",
+      "question": "Đoạn code dưới đây thực hiện chuyển đổi hộp từ định dạng `cxcywh` chuẩn hóa sang `xyxy` theo kích thước ảnh `(W=100, H=80)` và cắt vùng ROI trên ảnh OpenCV BGR. Kết quả in ra là gì?\n```python\nimport numpy as np\n\nimg_bgr = np.zeros((80, 100, 3), dtype=np.uint8)\ncx, cy, w, h = 0.5, 0.5, 0.4, 0.5\nx1 = int((cx - w / 2) * 100)\ny1 = int((cy - h / 2) * 80)\nx2 = int((cx + w / 2) * 100)\ny2 = int((cy + h / 2) * 80)\nroi = img_bgr[y1:y2, x1:x2]\nprint((x1, y1, x2, y2), roi.shape)\n```",
+      "options": [
+        "`(30, 20, 70, 60) (40, 40, 3)`",
+        "`(30, 20, 70, 60) (40, 50, 3)`",
+        "`(20, 30, 60, 70) (40, 40, 3)`",
+        "`(30, 20, 70, 60) (3, 40, 40)`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Với `W=100`, `x1 = (0.5 - 0.2) * 100 = 30` và `x2 = (0.5 + 0.2) * 100 = 70`. Với `H=80`, `y1 = (0.5 - 0.25) * 80 = 20` và `y2 = (0.5 + 0.25) * 80 = 60`. Khi cắt mảng NumPy `(H, W, 3)` theo `img_bgr[y1:y2, x1:x2]`, chiều cao ROI là `60 - 20 = 40` và chiều rộng ROI là `70 - 30 = 40`, nên `roi.shape` là `(40, 40, 3)`."
+    },
+    {
+      "id": "cv-12-q3",
+      "type": "true_false",
+      "question": "Trong quy trình đánh giá `mAP@0.50`, nếu mô hình dự đoán hai hộp khác nhau đều có `IoU >= 0.50` với cùng một hộp Ground Truth duy nhất trong ảnh, cả hai hộp dự đoán đó đều được tính là True Positive (TP).",
+      "correctAnswer": false,
+      "explanation": "Sai. Theo quy tắc ghép 1-1 (greedy one-to-one matching), mỗi hộp Ground Truth chỉ có thể ghép với tối đa một hộp dự đoán có điểm tự tin cao nhất đạt ngưỡng IoU. Hộp thứ hai dù có `IoU >= 0.50` vẫn bị tính là False Positive (FP) vì Ground Truth đã bị đánh dấu là đã ghép. Chính quy tắc này khiến các dự đoán trùng lặp làm tụt Precision và kéo giảm mAP nếu không chạy NMS."
+    },
+    {
+      "id": "cv-12-q4",
+      "type": "single_choice",
+      "question": "Tại sao hầu hết hệ thống Object Detection thực tế dùng Class-aware NMS (chạy NMS riêng cho từng lớp) thay vì Class-agnostic NMS trên toàn bộ hộp đầu ra?",
+      "options": [
+        "Để tránh việc một hộp dự đoán điểm cao của lớp này (như `người`) xóa nhầm hộp thật của lớp khác (như `ba lô`) nằm chồng lên cùng vùng ảnh",
+        "Vì Class-aware NMS giúp mô hình tăng độ chính xác hồi quy tọa độ hộp mà không cần hàm mất mát định vị",
+        "Vì `torchvision.ops` không hỗ trợ tính IoU giữa các hộp thuộc cùng một lớp",
+        "Để biến thước đo `mAP@[0.50:0.95]` thành `mAP@0.50` nhằm báo cáo kết quả cao hơn"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Các vật thể thuộc lớp khác nhau thường xuyên chồng lấn không gian với IoU lớn (ví dụ người đeo ba lô, người cưỡi xe đạp). Class-agnostic NMS sẽ xóa hộp khác lớp có điểm thấp hơn, làm giảm Recall nghiêm trọng. Class-aware NMS chỉ loại bỏ các hộp trùng lặp trong cùng một lớp."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "cv-12-ex1",
+      "title": "Cài đặt ma trận IoU, Class-aware NMS và đánh giá mAP bằng NumPy",
+      "prompt": "Viết ba hàm bằng NumPy thuần túy: (1) `compute_iou_matrix(boxes_a, boxes_b)` nhận hai mảng hộp `xyxy` có shape `(M, 4)` và `(K, 4)` trả về ma trận IoU `(M, K)` (ném `ValueError` nếu sai số chiều hoặc số cột khác 4). (2) `class_aware_nms(boxes, scores, labels, iou_threshold=0.5, score_threshold=0.0)` lọc các hộp có `scores >= score_threshold`, thực hiện Greedy NMS độc lập theo từng lớp (giữ hộp có `iou <= iou_threshold`) và trả về mảng chỉ số `int64` sắp xếp theo `scores` giảm dần (ném `ValueError` nếu đầu vào không khớp hoặc ngưỡng không hợp lệ). (3) `evaluate_map_single_threshold(predictions, ground_truths, num_classes, iou_threshold=0.5)` ghép 1-1 dự đoán với Ground Truth theo điểm tự tin giảm dần trên từng lớp, tính đường bao Precision đơn điệu giảm (all-point interpolation) để trả về dict `{'ap_per_class': {cls_id: ap}, 'map': mean_ap}` làm tròn 4 chữ số thập phân.",
+      "starterCode": "import numpy as np\n\ndef compute_iou_matrix(boxes_a: np.ndarray, boxes_b: np.ndarray) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef class_aware_nms(\n    boxes: np.ndarray,\n    scores: np.ndarray,\n    labels: np.ndarray,\n    iou_threshold: float = 0.5,\n    score_threshold: float = 0.0,\n) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef evaluate_map_single_threshold(\n    predictions: list[dict[str, np.ndarray]],\n    ground_truths: list[dict[str, np.ndarray]],\n    num_classes: int,\n    iou_threshold: float = 0.5,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\nboxes_nms = np.array(\n    [\n        [10.0, 10.0, 50.0, 50.0],\n        [12.0, 12.0, 52.0, 52.0],\n        [14.0, 14.0, 54.0, 54.0],\n        [30.0, 10.0, 70.0, 50.0],\n        [32.0, 12.0, 72.0, 52.0],\n    ],\n    dtype=np.float64,\n)\nscores_nms = np.array([0.90, 0.75, 0.60, 0.55, 0.40], dtype=np.float64)\nlabels_nms = np.array([0, 0, 1, 0, 0], dtype=np.int64)\nkept = class_aware_nms(boxes_nms, scores_nms, labels_nms, iou_threshold=0.5)\nprint(\"kept_indices:\", kept.tolist())\n\ngts_sample = [\n    {\"boxes\": np.array([[10.0, 10.0, 30.0, 30.0], [40.0, 40.0, 60.0, 60.0]]), \"labels\": np.array([0, 1])},\n    {\"boxes\": np.array([[15.0, 15.0, 35.0, 35.0], [35.0, 15.0, 55.0, 35.0]]), \"labels\": np.array([0, 0])},\n    {\"boxes\": np.array([[20.0, 20.0, 40.0, 40.0]]), \"labels\": np.array([1])},\n]\npreds_sample = [\n    {\n        \"boxes\": np.array([[10.0, 10.0, 30.0, 30.0], [12.0, 12.0, 32.0, 32.0], [42.0, 40.0, 62.0, 60.0]]),\n        \"scores\": np.array([0.95, 0.80, 0.85]),\n        \"labels\": np.array([0, 0, 1]),\n    },\n    {\n        \"boxes\": np.array([[15.0, 15.0, 35.0, 35.0], [0.0, 0.0, 10.0, 10.0]]),\n        \"scores\": np.array([0.60, 0.50]),\n        \"labels\": np.array([0, 0]),\n    },\n    {\n        \"boxes\": np.array([[22.0, 22.0, 42.0, 42.0], [20.0, 20.0, 40.0, 40.0]]),\n        \"scores\": np.array([0.70, 0.40]),\n        \"labels\": np.array([1, 0]),\n    },\n]\nprint(\"mAP@0.50:\", evaluate_map_single_threshold(preds_sample, gts_sample, num_classes=2, iou_threshold=0.5))\nprint(\"mAP@0.75:\", evaluate_map_single_threshold(preds_sample, gts_sample, num_classes=2, iou_threshold=0.75))",
+      "sampleInput": "5 hộp cho Class-aware NMS (iou_threshold=0.5); 3 ảnh x 2 lớp cho evaluate_map_single_threshold tại ngưỡng 0.5 và 0.75",
+      "sampleOutput": "kept_indices: [0, 2, 3]\nmAP@0.50: {'ap_per_class': {0: 0.5556, 1: 1.0}, 'map': 0.7778}\nmAP@0.75: {'ap_per_class': {0: 0.5556, 1: 0.5}, 'map': 0.5278}",
+      "hints": [
+        "Trong `compute_iou_matrix`, dùng broadcasting `a[:, None, :]` và `b[None, :, :]` để tính tọa độ giao `ix1, iy1, ix2, iy2`, kẹp chiều rộng và chiều cao vùng giao về tối thiểu `0.0` bằng `np.maximum(0.0, ...)` rồi chia cho `area_a + area_b - inter`.",
+        "Trong `class_aware_nms`, duyệt từng lớp `cls_id` trong `np.unique(lbl[valid_idx])`, sắp xếp chỉ số của lớp đó theo `-scores` bằng `kind='mergesort'`, chọn phần tử đầu làm hộp đỉnh và chỉ giữ lại các hộp còn lại có `ious <= iou_threshold`.",
+        "Trong `evaluate_map_single_threshold`, với mỗi lớp, gom toàn bộ hộp dự đoán của lớp đó trên tất cả ảnh thành danh sách `(score, img_id, box)`, sắp xếp giảm dần theo `score`, dùng mảng boolean `matched_by_img[img_id]` để đảm bảo mỗi Ground Truth chỉ được ghép tối đa một lần, sau đó làm trơn đường bao Precision từ phải sang trái trước khi cộng dồn diện tích."
+      ],
+      "solution": "import numpy as np\n\ndef compute_iou_matrix(boxes_a: np.ndarray, boxes_b: np.ndarray) -> np.ndarray:\n    a = np.asarray(boxes_a, dtype=np.float64)\n    b = np.asarray(boxes_b, dtype=np.float64)\n    if a.ndim != 2 or a.shape[1] != 4 or b.ndim != 2 or b.shape[1] != 4:\n        raise ValueError(\"boxes_a và boxes_b phải có shape (M, 4) và (K, 4).\")\n    if a.shape[0] == 0 or b.shape[0] == 0:\n        return np.zeros((a.shape[0], b.shape[0]), dtype=np.float64)\n    ix1 = np.maximum(a[:, None, 0], b[None, :, 0])\n    iy1 = np.maximum(a[:, None, 1], b[None, :, 1])\n    ix2 = np.minimum(a[:, None, 2], b[None, :, 2])\n    iy2 = np.minimum(a[:, None, 3], b[None, :, 3])\n    inter_area = np.maximum(0.0, ix2 - ix1) * np.maximum(0.0, iy2 - iy1)\n    area_a = np.maximum(0.0, a[:, 2] - a[:, 0]) * np.maximum(0.0, a[:, 3] - a[:, 1])\n    area_b = np.maximum(0.0, b[:, 2] - b[:, 0]) * np.maximum(0.0, b[:, 3] - b[:, 1])\n    union_area = area_a[:, None] + area_b[None, :] - inter_area\n    return np.where(union_area > 0.0, inter_area / np.maximum(union_area, 1e-12), 0.0)\n\ndef class_aware_nms(\n    boxes: np.ndarray,\n    scores: np.ndarray,\n    labels: np.ndarray,\n    iou_threshold: float = 0.5,\n    score_threshold: float = 0.0,\n) -> np.ndarray:\n    b = np.asarray(boxes, dtype=np.float64)\n    s = np.asarray(scores, dtype=np.float64)\n    lbl = np.asarray(labels, dtype=np.int64)\n    if b.ndim != 2 or b.shape[1] != 4:\n        raise ValueError(\"boxes phải có shape (N, 4).\")\n    if s.shape != (b.shape[0],) or lbl.shape != (b.shape[0],):\n        raise ValueError(\"scores và labels phải là vector 1 chiều cùng chiều dài với boxes.\")\n    if not (0.0 <= iou_threshold <= 1.0):\n        raise ValueError(\"iou_threshold phải nằm trong đoạn [0, 1].\")\n    if score_threshold < 0.0:\n        raise ValueError(\"score_threshold phải >= 0.\")\n    valid_idx = np.where(s >= score_threshold)[0]\n    if valid_idx.size == 0:\n        return np.empty((0,), dtype=np.int64)\n    kept_all: list[int] = []\n    for cls_id in np.unique(lbl[valid_idx]):\n        cls_idx = valid_idx[lbl[valid_idx] == cls_id]\n        order = cls_idx[np.argsort(-s[cls_idx], kind=\"mergesort\")]\n        while order.size > 0:\n            best = int(order[0])\n            kept_all.append(best)\n            if order.size == 1:\n                break\n            rest = order[1:]\n            ious = compute_iou_matrix(b[best : best + 1], b[rest])[0]\n            order = rest[ious <= iou_threshold]\n    kept_arr = np.array(kept_all, dtype=np.int64)\n    return kept_arr[np.argsort(-s[kept_arr], kind=\"mergesort\")]\n\ndef _compute_ap_all_point(recalls: np.ndarray, precisions: np.ndarray) -> float:\n    if recalls.size == 0:\n        return 0.0\n    mrec = np.concatenate(([0.0], recalls, [1.0]))\n    mpre = np.concatenate(([1.0], precisions, [0.0]))\n    for i in range(mpre.size - 2, -1, -1):\n        mpre[i] = max(mpre[i], mpre[i + 1])\n    idx = np.where(mrec[1:] != mrec[:-1])[0]\n    return float(np.sum((mrec[idx + 1] - mrec[idx]) * mpre[idx + 1]))\n\ndef evaluate_map_single_threshold(\n    predictions: list[dict[str, np.ndarray]],\n    ground_truths: list[dict[str, np.ndarray]],\n    num_classes: int,\n    iou_threshold: float = 0.5,\n) -> dict[str, object]:\n    if len(predictions) != len(ground_truths):\n        raise ValueError(\"Số lượng ảnh trong predictions và ground_truths phải bằng nhau.\")\n    if num_classes < 1:\n        raise ValueError(\"num_classes phải >= 1.\")\n    if not (0.0 < iou_threshold <= 1.0):\n        raise ValueError(\"iou_threshold phải nằm trong (0, 1].\")\n    ap_per_class: dict[int, float] = {}\n    for cls_id in range(num_classes):\n        gt_by_img: dict[int, np.ndarray] = {}\n        matched_by_img: dict[int, np.ndarray] = {}\n        total_gt = 0\n        for img_id, gt in enumerate(ground_truths):\n            mask = np.asarray(gt[\"labels\"], dtype=np.int64) == cls_id\n            cls_boxes = np.asarray(gt[\"boxes\"], dtype=np.float64)[mask]\n            gt_by_img[img_id] = cls_boxes\n            matched_by_img[img_id] = np.zeros(cls_boxes.shape[0], dtype=bool)\n            total_gt += int(cls_boxes.shape[0])\n        flat_preds: list[tuple[float, int, np.ndarray]] = []\n        for img_id, pred in enumerate(predictions):\n            mask = np.asarray(pred[\"labels\"], dtype=np.int64) == cls_id\n            p_boxes = np.asarray(pred[\"boxes\"], dtype=np.float64)[mask]\n            p_scores = np.asarray(pred[\"scores\"], dtype=np.float64)[mask]\n            for box, sc in zip(p_boxes, p_scores):\n                flat_preds.append((float(sc), img_id, box))\n        flat_preds.sort(key=lambda item: -item[0])\n        if total_gt == 0:\n            ap_per_class[cls_id] = 0.0\n            continue\n        tp = np.zeros(len(flat_preds), dtype=np.float64)\n        fp = np.zeros(len(flat_preds), dtype=np.float64)\n        for k_idx, (_, img_id, p_box) in enumerate(flat_preds):\n            gt_boxes = gt_by_img[img_id]\n            if gt_boxes.shape[0] == 0:\n                fp[k_idx] = 1.0\n                continue\n            ious = compute_iou_matrix(p_box[np.newaxis, :], gt_boxes)[0]\n            best_gt = int(np.argmax(ious))\n            if ious[best_gt] >= iou_threshold and not matched_by_img[img_id][best_gt]:\n                tp[k_idx] = 1.0\n                matched_by_img[img_id][best_gt] = True\n            else:\n                fp[k_idx] = 1.0\n        cum_tp = np.cumsum(tp)\n        cum_fp = np.cumsum(fp)\n        recalls = cum_tp / total_gt\n        precisions = cum_tp / np.maximum(cum_tp + cum_fp, 1e-12)\n        ap_per_class[cls_id] = round(_compute_ap_all_point(recalls, precisions), 4)\n    mean_ap = round(float(np.mean(list(ap_per_class.values()))), 4)\n    return {\"ap_per_class\": ap_per_class, \"map\": mean_ap}",
+      "rubric": [
+        "Kiểm tra đầy đủ số chiều, hình dạng mảng hộp, ngưỡng IoU trong [0, 1] và tính khớp độ dài giữa predictions và ground_truths.",
+        "Tính chính xác ma trận IoU vectorized cho mọi cặp hộp kể cả trường hợp không giao nhau hoặc hộp diện tích bằng 0.",
+        "Cài đặt đúng Class-aware NMS và quy trình ghép 1-1 GT-Prediction theo thứ tự điểm tự tin giảm dần để tính AP từng lớp và mAP."
+      ]
+    }
+  ]
+}

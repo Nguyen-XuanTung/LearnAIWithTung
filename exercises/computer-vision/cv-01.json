@@ -1,0 +1,72 @@
+{
+  "lessonId": "cv-01",
+  "quizzes": [
+    {
+      "id": "cv-01-q1",
+      "type": "single_choice",
+      "question": "Một bức ảnh màu được đọc bằng hàm `cv2.imread(\"anh.jpg\")` của OpenCV có shape `(480, 640, 3)` và kiểu `uint8`. Phát biểu nào sau đây mô tả đúng ảnh này?",
+      "options": [
+        "Ảnh cao 480 pixel, rộng 640 pixel và 3 kênh màu được sắp xếp theo thứ tự BGR",
+        "Ảnh rộng 480 pixel, cao 640 pixel và 3 kênh màu được sắp xếp theo thứ tự RGB",
+        "Ảnh cao 480 pixel, rộng 640 pixel và đã được chuẩn hóa giá trị về đoạn `[0.0, 1.0]`",
+        "Ảnh có thể truyền trực tiếp vào lớp `nn.Conv2d(3, 16, 3)` của PyTorch mà không cần đổi trục hay đổi kiểu"
+      ],
+      "correctAnswer": 0,
+      "explanation": "OpenCV biểu diễn ảnh màu theo quy ước `(H, W, C)` tức chiều cao đứng trước chiều rộng, và đọc ảnh mặc định theo thứ tự kênh BGR (Blue, Green, Red) với kiểu `uint8` trong đoạn `[0, 255]`. Để dùng với Matplotlib hoặc mô hình PyTorch chuẩn RGB, cần đảo kênh sang RGB, chuyển sang `(N, C, H, W)` và ép kiểu `float32`."
+    },
+    {
+      "id": "cv-01-q2",
+      "type": "true_false",
+      "question": "Khi chuyển một tensor ảnh từ layout `(H, W, C)` sang `(C, H, W)`, việc gọi `arr.reshape(C, H, W)` cho kết quả giống hệt `np.transpose(arr, (2, 0, 1))`.",
+      "correctAnswer": false,
+      "explanation": "Sai. `reshape` giữ nguyên thứ tự phần tử tuyến tính trong bộ nhớ, nên mỗi kênh đầu ra sẽ bị trộn lẫn các giá trị R, G, B từ các pixel lân cận theo từng hàng. Trong khi đó, `np.transpose(arr, (2, 0, 1))` (hoặc `.permute(2, 0, 1)` trong PyTorch) hoán vị đúng các trục tọa độ để tách nguyên vẹn từng mặt phẳng kênh màu R, G, B."
+    },
+    {
+      "id": "cv-01-q3",
+      "type": "code_output",
+      "question": "Đoạn code NumPy sau tạo một pixel `uint8` và cộng thêm độ sáng bằng phép `+` thông thường lẫn `np.clip`. Kết quả in ra là gì?\n```python\nimport numpy as np\n\na = np.array([[220]], dtype=np.uint8)\nb = np.array([[60]], dtype=np.uint8)\nwrap_val = int((a + b)[0, 0])\nclip_val = int(np.clip(a.astype(np.int32) + b.astype(np.int32), 0, 255)[0, 0])\nprint(wrap_val, clip_val)\n```",
+      "options": [
+        "24 255",
+        "255 255",
+        "280 255",
+        "24 280"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Kiểu `uint8` chỉ biểu diễn được các số nguyên từ 0 đến 255 (8 bit). Phép cộng trực tiếp `220 + 60 = 280` trên hai mảng `uint8` của NumPy bị tràn số quay vòng theo modulo 256, cho ra `280 - 256 = 24`. Muốn giữ độ sáng bão hòa ở mức tối đa, cần tính trên kiểu rộng hơn (`int32` hoặc `float32`) rồi dùng `np.clip(..., 0, 255)` để thu được `255`."
+    },
+    {
+      "id": "cv-01-q4",
+      "type": "single_choice",
+      "question": "Với ảnh `img` có shape `(H, W, 3)` (ví dụ `(64, 96, 3)`), lệnh nào cắt đúng vùng chữ nhật có góc trên trái `(x1=20, y1=10)` và góc dưới phải `(x2=60, y2=42)` thành bản sao độc lập bộ nhớ?",
+      "options": [
+        "`img[10:42, 20:60].copy()`",
+        "`img[20:60, 10:42].copy()`",
+        "`img[10:42, 20:60]`",
+        "`cv2.resize(img, (40, 32))`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Trong mảng ảnh NumPy `(H, W, C)`, trục 0 là hàng ứng với tọa độ dọc `y` (`10:42`) và trục 1 là cột ứng với tọa độ ngang `x` (`20:60`). Lát cắt `img[10:42, 20:60]` không có `.copy()` chỉ là một view dùng chung bộ nhớ với `img`, nên cần gọi `.copy()` nếu muốn chỉnh sửa ROI độc lập."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "cv-01-ex1",
+      "title": "Chuẩn hóa tensor ảnh từ BGR sang NCHW và trích xuất ROI theo độ chói BT.601",
+      "prompt": "Viết hai hàm bằng NumPy: (1) `bgr_uint8_to_nchw_tensor(img_bgr, mean=None, std=None)` nhận ảnh `(H, W, 3)` kiểu `uint8` hệ BGR, kiểm tra shape hợp lệ (`ndim == 3`, `H >= 1`, `W >= 1`, `C == 3`) và `dtype == np.uint8` (ném `ValueError` nếu sai); đảo kênh sang RGB, chuyển trục sang `(1, 3, H, W)` kiểu `float32` và chia `255.0`. Nếu truyền `mean` và `std`, cả hai phải cùng không phải `None`, mỗi bộ có 3 phần tử và mọi giá trị `std > 0` (ném `ValueError` nếu vi phạm), sau đó chuẩn hóa từng kênh theo `(tensor - mean) / std` bằng broadcasting `(1, 3, 1, 1)`. (2) `extract_safe_roi_and_luma(img_rgb, x1, y1, x2, y2)` kiểm tra ảnh RGB `(H, W, 3)` kiểu `uint8` và điều kiện `0 <= x1 < x2 <= W`, `0 <= y1 < y2 <= H` (ném `ValueError` nếu sai), cắt ROI thành một bản sao độc lập (`shares_memory == False`), rồi tính giá trị độ chói trung bình theo công thức BT.601 `Y = 0.299 * R + 0.587 * G + 0.114 * B` trên kiểu `float64`, trả về `(roi_copy, mean_luma)`.",
+      "starterCode": "import numpy as np\n\ndef bgr_uint8_to_nchw_tensor(\n    img_bgr: np.ndarray,\n    mean: tuple[float, float, float] | None = None,\n    std: tuple[float, float, float] | None = None,\n) -> np.ndarray:\n    # Viết code kiểm tra đầu vào, đổi BGR -> RGB, chuyển (H, W, C) -> (1, C, H, W) và chuẩn hóa tại đây\n    pass\n\ndef extract_safe_roi_and_luma(\n    img_rgb: np.ndarray,\n    x1: int,\n    y1: int,\n    x2: int,\n    y2: int,\n) -> tuple[np.ndarray, float]:\n    # Viết code cắt ROI độc lập bộ nhớ và tính độ chói trung bình BT.601 tại đây\n    pass\n\nimg_bgr_sample = np.zeros((5, 5, 3), dtype=np.uint8)\nimg_bgr_sample[:, :] = [200, 60, 20]\nimg_bgr_sample[1:4, 1:4] = [20, 40, 220]\n\ntensor_01 = bgr_uint8_to_nchw_tensor(img_bgr_sample)\nch_means = [round(float(m), 4) for m in tensor_01.mean(axis=(0, 2, 3))]\nprint(f\"Tensor shape={tensor_01.shape}, dtype={tensor_01.dtype}, RGB means={ch_means}\")\n\ntensor_norm = bgr_uint8_to_nchw_tensor(img_bgr_sample, mean=(0.5, 0.5, 0.5), std=(0.5, 0.5, 0.5))\nprint(f\"Normalized range=[{float(tensor_norm.min()):.4f}, {float(tensor_norm.max()):.4f}]\")\n\nimg_rgb_sample = img_bgr_sample[:, :, ::-1].copy()\nroi, mean_luma = extract_safe_roi_and_luma(img_rgb_sample, x1=1, y1=1, x2=4, y2=4)\nprint(f\"ROI shape={roi.shape}, shares_memory={np.shares_memory(img_rgb_sample, roi)}, mean_luma={mean_luma:.2f}\")",
+      "sampleInput": "Ảnh BGR (5, 5, 3) uint8 nền [200, 60, 20] và tâm 3x3 [20, 40, 220]; chuẩn hóa mean=(0.5,0.5,0.5), std=(0.5,0.5,0.5); ROI (x1=1, y1=1, x2=4, y2=4)",
+      "sampleOutput": "Tensor shape=(1, 3, 5, 5), dtype=float32, RGB means=[0.3608, 0.2071, 0.5302]\nNormalized range=[-0.8431, 0.7255]\nROI shape=(3, 3, 3), shares_memory=False, mean_luma=91.54",
+      "hints": [
+        "Trong `bgr_uint8_to_nchw_tensor`, dùng `arr[:, :, ::-1]` để đảo kênh BGR sang RGB, rồi dùng `np.transpose(img_rgb, (2, 0, 1))[np.newaxis, ...]` (không dùng `reshape`) và chia cho `255.0` ở kiểu `np.float32`.",
+        "Khi chuẩn hóa bằng `mean` và `std`, kiểm tra `(mean is None) != (std is None)` và `np.any(std_arr <= 0.0)` để ném `ValueError`; định hình `mean_arr.reshape(1, 3, 1, 1)` để broadcasting khớp trục kênh.",
+        "Trong `extract_safe_roi_and_luma`, nhớ rằng lát cắt NumPy đặt trục `y` (hàng) trước trục `x` (cột): `arr[y1:y2, x1:x2].copy()`, và tính độ chói ở kiểu `np.float64` để giữ đủ độ chính xác."
+      ],
+      "solution": "import numpy as np\n\ndef bgr_uint8_to_nchw_tensor(\n    img_bgr: np.ndarray,\n    mean: tuple[float, float, float] | None = None,\n    std: tuple[float, float, float] | None = None,\n) -> np.ndarray:\n    arr = np.asarray(img_bgr)\n    if arr.ndim != 3 or arr.shape[0] < 1 or arr.shape[1] < 1 or arr.shape[2] != 3:\n        raise ValueError(\"img_bgr phải là mảng 3 chiều có shape (H, W, 3) với H >= 1, W >= 1.\")\n    if arr.dtype != np.uint8:\n        raise ValueError(\"img_bgr phải có kiểu dữ liệu np.uint8 trong đoạn [0, 255].\")\n\n    img_rgb = arr[:, :, ::-1]\n    tensor = np.transpose(img_rgb, (2, 0, 1))[np.newaxis, ...].astype(np.float32) / 255.0\n\n    if (mean is None) != (std is None):\n        raise ValueError(\"Phải cung cấp đồng thời cả mean và std hoặc cùng để None.\")\n    if mean is not None and std is not None:\n        mean_arr = np.asarray(mean, dtype=np.float32)\n        std_arr = np.asarray(std, dtype=np.float32)\n        if mean_arr.shape != (3,) or std_arr.shape != (3,) or np.any(std_arr <= 0.0):\n            raise ValueError(\"mean và std phải có 3 phần tử và mọi giá trị std phải > 0.\")\n        tensor = (tensor - mean_arr.reshape(1, 3, 1, 1)) / std_arr.reshape(1, 3, 1, 1)\n\n    return tensor.astype(np.float32, copy=False)\n\ndef extract_safe_roi_and_luma(\n    img_rgb: np.ndarray,\n    x1: int,\n    y1: int,\n    x2: int,\n    y2: int,\n) -> tuple[np.ndarray, float]:\n    arr = np.asarray(img_rgb)\n    if arr.ndim != 3 or arr.shape[0] < 1 or arr.shape[1] < 1 or arr.shape[2] != 3:\n        raise ValueError(\"img_rgb phải là mảng 3 chiều có shape (H, W, 3).\")\n    if arr.dtype != np.uint8:\n        raise ValueError(\"img_rgb phải có kiểu dữ liệu np.uint8.\")\n\n    h, w, _ = arr.shape\n    if not (0 <= x1 < x2 <= w and 0 <= y1 < y2 <= h):\n        raise ValueError(\"Tọa độ ROI phải thỏa 0 <= x1 < x2 <= W và 0 <= y1 < y2 <= H.\")\n\n    roi_copy = arr[y1:y2, x1:x2].copy()\n    roi_f = roi_copy.astype(np.float64)\n    luma = 0.299 * roi_f[:, :, 0] + 0.587 * roi_f[:, :, 1] + 0.114 * roi_f[:, :, 2]\n    return roi_copy, float(np.mean(luma))",
+      "rubric": [
+        "Kiểm tra chặt chẽ điều kiện shape, kiểu uint8, cặp mean/std và giới hạn tọa độ ROI, ném ValueError khi không hợp lệ.",
+        "Đảo kênh đúng từ BGR sang RGB và hoán vị trục (H, W, C) sang (1, C, H, W) mà không làm biến dạng cấu trúc không gian.",
+        "Cắt ROI bằng lát cắt [y1:y2, x1:x2].copy() độc lập bộ nhớ và tính đúng độ chói trung bình theo công thức BT.601."
+      ]
+    }
+  ]
+}

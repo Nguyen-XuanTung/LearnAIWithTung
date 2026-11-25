@@ -162,7 +162,13 @@ def ensure_node_and_deps(rebuild: bool, dev_mode: bool) -> None:
         subprocess.run([npm_cmd, "ci"], cwd=str(ROOT), check=True)
 
     dist_index = ROOT / "dist" / "index.html"
-    if not dev_mode and (rebuild or not dist_index.exists()):
+    search_idx = ROOT / "src" / "generated" / "search-index.json"
+    stale_dist = (
+        dist_index.exists()
+        and search_idx.exists()
+        and search_idx.stat().st_mtime > dist_index.stat().st_mtime
+    )
+    if not dev_mode and (rebuild or not dist_index.exists() or stale_dist):
         print("Đang build phiên bản production (npm run build)...")
         subprocess.run([npm_cmd, "run", "build"], cwd=str(ROOT), check=True)
 

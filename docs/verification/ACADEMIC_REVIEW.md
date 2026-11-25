@@ -42,3 +42,14 @@ Lượt rà soát độc lập kiểm tra toàn bộ 20 bài Deep Learning và k
 - `dl-17`..`dl-20` (HIGH, MEDIUM, LOW): Khôi phục đồng bộ seed trong `dl-17.ipynb` để phản ánh đúng hiện tượng triệt tiêu gradient của vanilla RNN (`val_acc=0.50`) so với LSTM/GRU (`1.00`), bổ sung điều kiện bán kính phổ $\rho(W_{hh}) < 1$ và sửa sơ đồ `dl-17.svg`; sửa chú thích padding mask và phân biệt `nn.MultiheadAttention` vs `F.scaled_dot_product_attention` (`dl-18`, `dl-19`); kiểm tra tensor rỗng `arr.size == 0` và quy ước chia cho 0 trong `dl-20`.
 
 Trạng thái gate Course 02: **VERIFIED** (20/20 Python examples PASS, 20/20 notebooks PASS, 0 lỗi lint tiếng Việt, 0 lỗi KaTeX).
+
+## Course 03: Computer Vision (`cv-01` đến `cv-16`)
+
+Lượt rà soát độc lập kiểm tra toàn bộ 16 bài Computer Vision và khắc phục các lỗi sau:
+
+- `cv-01`..`cv-04` (HIGH, MEDIUM, LOW): Thống nhất chỉ số kênh $k$ so với chỉ số cột $c$ trong `cv-01.md`; bổ sung phép lấy phần dư $\bmod 180$ cho OpenCV HSV trong `cv-02.md`; làm rõ giả định $\sigma_s, \sigma_r > 0$ và $W_p \ge 1$ cho lọc song phương trong `cv-03.md`; sửa lỗi **HIGH** ký hiệu toán tử tích chập `*` thành tương quan chéo `\otimes` cho Sobel trong `cv-04.md` và làm rõ ngưỡng/chuẩn Canny.
+- `cv-05`..`cv-08` (HIGH, MEDIUM, LOW): Bổ sung miền ràng buộc $p, w \in (0, 1)$ và $\det(H) \neq 0$ cho RANSAC và inverse warp trong `cv-07.md`; sửa lỗi **HIGH** thứ tự `torch.manual_seed(SEED)` trong notebook `cv-08.ipynb` và sai lệch làm tròn phân số `220/255` trong ví dụ tính tay.
+- `cv-09`..`cv-12` (HIGH, MEDIUM, LOW): Sửa hướng chia hết group convolution và câu hỏi padding `5x5` trong `cv-09`; sửa nhánh đóng băng `BatchNorm(affine=False)` trong `cv-10` solution; sửa lỗi **HIGH** lệch chỉ số cột `1 -> 3` khi lật ngang ma trận `5x5` ở `cv-11.md` và thứ tự kiểm tra hộp đảo ngược trước khi cắt biên trong `cutmix_pair`; sửa lỗi **HIGH** nhân/chia hệ số chuẩn hóa `convert_bbox_format(..., normalized=True)` trong `cv-12.py`.
+- `cv-13`..`cv-16` (MEDIUM, LOW): Đồng bộ số liệu diễn giải với output notebook thực thi trong `cv-13.ipynb` và `cv-14.ipynb`; bổ sung kiểm tra chia cho 0 trong `IoU`/`Dice`; thống nhất quy ước vector hàng $x_p^{(i)\top} E$ của Patch Embedding trong `cv-15.md`; sửa nhãn số kênh encoder trên sơ đồ `cv-16.svg` (`3->16->28->40 ch`).
+
+Trạng thái gate Course 03: **VERIFIED** (16/16 Python examples PASS, 16/16 notebooks PASS, 0 lỗi lint tiếng Việt, 0 lỗi KaTeX).

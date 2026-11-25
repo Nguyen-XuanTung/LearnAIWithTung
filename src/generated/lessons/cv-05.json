@@ -1,0 +1,192 @@
+{
+  "id": "cv-05",
+  "slug": "thresholding-morphology",
+  "course": "computer-vision",
+  "order": 5,
+  "title": "Phân ngưỡng và hình thái học",
+  "englishTitle": "Thresholding and Morphology",
+  "difficulty": "beginner",
+  "estimatedMinutes": 25,
+  "prerequisites": [
+    "cv-01",
+    "cv-03"
+  ],
+  "tags": [
+    "otsu",
+    "morphology",
+    "erosion",
+    "dilation"
+  ],
+  "sources": [
+    "szeliski",
+    "opencv-docs"
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "markdown": "## Mục tiêu bài học\n\nSau bài học này, bạn sẽ nắm vững cách biến đổi ảnh đa mức xám thành mặt nạ nhị phân sạch sẽ để tách vật thể khỏi nền, đồng thời hiểu rõ các quy ước tensor khi đưa dữ liệu qua lại giữa OpenCV và PyTorch:\n\n1. Phân biệt được ba chiến lược phân ngưỡng: ngưỡng toàn cục cố định, thuật toán **Otsu** tự động tối ưu hóa trên biểu đồ tần suất mức xám và **Adaptive Thresholding** cho ảnh chiếu sáng không đều.\n2. Hiểu trực giác tập hợp và cài đặt được bốn phép toán hình thái học nhị phân cốt lõi: **Erosion** (Co), **Dilation** (Giãn), **Opening** (Mở) và **Closing** (Đóng) cùng hai phép biến đổi dẫn xuất là Morphological Gradient và Top-Hat.\n3. Thực hiện thành thạo ví dụ tính tay Otsu trên lưới `4x4`, kiểm chứng phép toán hình thái học trên mặt nạ `5x5`, và đánh giá chất lượng mặt nạ bằng chỉ số **IoU** và **Dice**.\n4. Kiểm soát chính xác thứ tự kênh màu `BGR` của OpenCV so với `RGB`, quy ước `(H, W, C)` `uint8` so với tensor PyTorch `(N, C, H, W)` `float32`, cũng như bẫy xử lý biên mặc định của OpenCV.\n\n## Kiến thức cần biết\n\nBài học này nối tiếp trực tiếp từ `cv-01` (Ảnh số và biểu diễn tensor ảnh) và `cv-03` (Lọc ảnh và tích chập không gian):\n\n- Cách biểu diễn ảnh xám `(H, W)` và ảnh màu 3 kênh `(H, W, 3)` với kiểu `uint8` trong đoạn `[0, 255]`, cùng sự khác biệt giữa thứ tự kênh `BGR` khi đọc ảnh bằng `cv2.imread` và `RGB` chuẩn.\n- Cơ chế trượt cửa sổ lân cận (sliding window) và xử lý đệm biên (padding) trên lưới 2D đã học trong phần lọc ảnh không gian.\n\n## Bài toán cần giải quyết\n\nTrong nhiều bài toán Thị giác máy tính công nghiệp và y sinh như đếm linh kiện trên băng chuyền, đọc chữ trên hóa đơn chụp bằng điện thoại hay tách vùng tổn thương trong ảnh hiển vi, bước đầu tiên thường là tách **tiền cảnh** (foreground, giá trị `255`) khỏi **nền** (background, giá trị `0`) để tạo mặt nạ nhị phân. Nghe qua tưởng chừng chỉ cần chọn một ngưỡng $T = 127$, nhưng thực tế vấp phải hai trở ngại lớn.\n\nThứ nhất, ánh sáng thực tế hiếm khi đồng đều. Một góc ảnh có thể nằm dưới bóng râm khiến giá trị pixel của vật thể tại đó còn tối hơn cả vùng nền nằm dưới ánh đèn ở góc đối diện. Khi đó, mọi ngưỡng cố định (kể cả ngưỡng tự động Otsu) đều cắt mất một phần vật thể ở vùng tối hoặc gộp nhầm nền sáng thành tiền cảnh. Thứ hai, sau khi phân ngưỡng xong, mặt nạ nhị phân thô thường bị lẫn \"nhiễu muối\" (các đốm trắng nhỏ rời rạc trên nền đen) và \"nhiễu tiêu\" (các lỗ thủng đen li ti nằm bên trong vật thể), hoặc hai vật thể đặt gần nhau bị dính liền qua một cầu nối mảnh chỉ dày vài pixel. Ta cần các công cụ phân ngưỡng thích nghi kết hợp hình thái học để khắc phục triệt để cả hai vấn đề này.\n\n## Ý tưởng cốt lõi\n\nPhân ngưỡng và hình thái học giải quyết hai công đoạn liên tiếp trong chuỗi tiền xử lý mặt nạ:\n\n- **Phân ngưỡng toàn cục và Otsu tìm đường ranh giới trên phân bố cường độ**: Nếu toàn ảnh có ánh sáng tương đối đều và biểu đồ mức xám có hai đỉnh tách biệt (nền tối, vật thể sáng), thuật toán **Otsu** tự động quét toàn bộ 256 mức xám để tìm ngưỡng $t^*$ tách hai nhóm sao cho độ phân tán giữa hai nhóm lớn nhất có thể.\n- **Phân ngưỡng thích nghi (Adaptive Thresholding) tính ngưỡng cục bộ cho từng điểm ảnh**: Khi độ sáng biến thiên theo không gian, thay vì dùng một số $T$ duy nhất, ta trượt một cửa sổ $b \\times b$ quanh pixel $(y, x)$ để lấy trung bình (hoặc trung bình trọng số Gaussian) của vùng lân cận rồi trừ đi hằng số $C$. Nhờ vậy, vật thể vẫn nổi bật so với nền xung quanh dù góc ảnh tối hay sáng.\n- **Hình thái học nhị phân dùng phần tử cấu trúc (structuring element) để lọc hình dạng**: Khác với tích chập tuyến tính nhân cộng trọng số, các phép toán hình thái học kiểm tra quan hệ tập hợp giữa mặt nạ và một mẫu hình học nhỏ $B$ (ví dụ hình vuông $3 \\times 3$, dấu cộng hoặc hình tròn). **Erosion** đòi hỏi toàn bộ mẫu $B$ phải lọt vào trong vật thể nên làm co biên và xóa sạch đốm nhỏ; **Dilation** chỉ cần mẫu $B$ chạm vào vật thể nên làm nở biên và lấp kín lỗ nhỏ. Phối hợp hai phép toán này tạo thành **Opening** (Co trước, Giãn sau để khử nhiễu đốm ngoài nền) và **Closing** (Giãn trước, Co sau để vá lỗ thủng bên trong vật thể).\n\n![Sơ đồ phân ngưỡng Otsu/Adaptive và các phép toán hình thái học Opening, Closing](/diagrams/cv-05.svg)\n\n## Công thức toán học\n\n### Quy ước ảnh OpenCV, ảnh xám và Tensor PyTorch\n\nKhi đọc một ảnh màu từ ổ đĩa bằng `cv2.imread`, OpenCV trả về mảng NumPy kích thước `(H, W, 3)` kiểu `uint8` với thứ tự kênh **`BGR`** (Blue, Green, Red), ngược với chuẩn `RGB` của Matplotlib hay PyTorch. Để chuyển sang ảnh xám 1 kênh $I \\in \\{0, 1, \\dots, 255\\}^{H \\times W}$, phải gọi đúng cờ `cv2.COLOR_BGR2GRAY` (tính tổng trọng số $0.114\\,B + 0.587\\,G + 0.299\\,R$); nếu ảnh đã ở hệ `RGB`, phải dùng `cv2.COLOR_RGB2GRAY`.\n\nSau khi phân ngưỡng và lọc hình thái học, ta thu được mặt nạ nhị phân 2D $M \\in \\{0, 255\\}^{H \\times W}$ kiểu `uint8`. Khi đưa vào mô hình PyTorch cho bài toán phân đoạn ảnh, ảnh màu cần đổi từ `BGR` sang `RGB`, chuyển vị trục từ `(H, W, C)` sang `(C, H, W)`, thêm chiều batch $N$ và chuẩn hóa về `float32` trong `[0.0, 1.0]` thành tensor `(N, 3, H, W)`. Tương ứng, mặt nạ được quy đổi về `(N, 1, H, W)` kiểu `float32` trong `{0.0, 1.0}` (nếu dùng `BCEWithLogitsLoss`) hoặc `(N, H, W)` kiểu `int64` trong `{0, 1}` (nếu dùng `CrossEntropyLoss`).\n\n### Phân ngưỡng toàn cục, Otsu và Adaptive Thresholding\n\nVới ảnh xám $I(y, x) \\in \\{0, 1, \\dots, 255\\}$ kích thước $H \\times W$, phép phân ngưỡng nhị phân cơ bản với ngưỡng $T$ tạo ra mặt nạ:\n\n$$\nM(y, x) = \\begin{cases} 255 & \\text{nếu } I(y, x) > T \\\\ 0 & \\text{nếu } I(y, x) \\le T \\end{cases}\n$$\n\nTrong thuật toán **Otsu**, gọi $p_i = n_i / (H \\cdot W)$ là xác suất xuất hiện của mức xám $i \\in \\{0, \\dots, 255\\}$ (với $n_i$ là số pixel có cường độ $i$). Với mỗi ngưỡng ứng viên $t \\in \\{0, \\dots, 255\\}$, ta chia pixel thành lớp nền $C_0 = \\{0, \\dots, t\\}$ và lớp tiền cảnh $C_1 = \\{t + 1, \\dots, 255\\}$. Xác suất tích lũy và giá trị trung bình của hai lớp là:\n\n$$\nw_0(t) = \\sum_{i=0}^{t} p_i, \\qquad w_1(t) = 1 - w_0(t) = \\sum_{i=t+1}^{255} p_i\n$$\n\n$$\n\\mu_0(t) = \\frac{1}{w_0(t)} \\sum_{i=0}^{t} i \\, p_i, \\qquad \\mu_1(t) = \\frac{1}{w_1(t)} \\sum_{i=t+1}^{255} i \\, p_i\n$$\n\nMục tiêu của Otsu là tối thiểu hóa tổng phương sai nội lớp $w_0 \\sigma_0^2 + w_1 \\sigma_1^2$. Vì tổng phương sai toàn ảnh $\\sigma_T^2 = w_0 \\sigma_0^2 + w_1 \\sigma_1^2 + w_0 w_1 (\\mu_0 - \\mu_1)^2$ là hằng số độc lập với $t$, bài toán quy về tối đa hóa **phương sai liên lớp** (between-class variance) $\\sigma_B^2(t)$ trên các ngưỡng thỏa $w_0(t) > 0$ và $w_1(t) > 0$:\n\n$$\nt^* = \\arg\\max_{t \\in \\{0,\\dots,255\\}} \\sigma_B^2(t), \\qquad \\sigma_B^2(t) = w_0(t) \\, w_1(t) \\, \\big(\\mu_0(t) - \\mu_1(t)\\big)^2\n$$\n\nKhi ảnh bị chiếu sáng không đều, **Adaptive Thresholding** thay thế hằng số $T$ bằng hàm ngưỡng cục bộ $T(y, x)$ tính trên cửa sổ lân cận $b \\times b$ (với $b \\ge 3$ là số lẻ) xung quanh $(y, x)$:\n\n$$\nT(y, x) = \\sum_{(u, v) \\in \\mathcal{N}_b(y, x)} \\omega(u, v) \\, I(u, v) - C\n$$\n\nTrong đó $\\omega(u, v)$ là trọng số đều $1/b^2$ (`ADAPTIVE_THRESH_MEAN_C`) hoặc trọng số nhân Gaussian chuẩn hóa (`ADAPTIVE_THRESH_GAUSSIAN_C`), và $C \\in \\mathbb{R}$ là hằng số tinh chỉnh (khi vật thể sáng hơn nền, thường chọn $C < 0$ để ngưỡng $T(y, x)$ cao hơn mức trung bình nền cục bộ một khoảng $\\lvert C \\rvert$).\n\n### Hình thái học nhị phân: Erosion, Dilation, Opening và Closing\n\nXem mặt nạ nhị phân là tập hợp các tọa độ điểm ảnh tiền cảnh $A = \\{(y, x) \\mid M(y, x) = 255\\} \\subset \\mathbb{Z}^2$, và phần tử cấu trúc là tập độ dời $B \\subset \\mathbb{Z}^2$ có gốc đặt tại tâm (ví dụ mặt nạ vuông $3 \\times 3$ có $B = \\{-1, 0, 1\\} \\times \\{-1, 0, 1\\}$). Gọi $(B)_z = \\{b + z \\mid b \\in B\\}$ là phép tịnh tiến $B$ tới tọa độ $z = (y, x)$, và $\\hat{B} = \\{-b \\mid b \\in B\\}$ là tập đối xứng tâm của $B$. Bốn phép toán nền tảng được định nghĩa như sau:\n\n$$\nA \\ominus B = \\{z \\in \\mathbb{Z}^2 \\mid (B)_z \\subseteq A\\}, \\qquad A \\oplus B = \\{z \\in \\mathbb{Z}^2 \\mid (\\hat{B})_z \\cap A \\neq \\emptyset\\}\n$$\n\n$$\nA \\circ B = (A \\ominus B) \\oplus B, \\qquad A \\bullet B = (A \\oplus B) \\ominus B\n$$\n\nTrong đó:\n- $A \\ominus B$ (**Erosion**, phép Co): điểm $z$ chỉ được giữ lại giá trị `255` nếu **tất cả** mọi điểm thuộc cửa sổ $(B)_z$ đều bằng `255` (tương đương phép lấy `min` trên cửa sổ $B$).\n- $A \\oplus B$ (**Dilation**, phép Giãn): điểm $z$ nhận giá trị `255` nếu **ít nhất một** điểm thuộc $(\\hat{B})_z$ bằng `255` (tương đương phép lấy `max` trên cửa sổ). Khi $B$ đối xứng tâm (như hình vuông hoặc dấu cộng), $\\hat{B} = B$.\n- $A \\circ B$ (**Opening**, phép Mở): thực hiện Co trước rồi Giãn sau với cùng $B$, giúp loại bỏ các thành phần nhỏ hơn $B$ mà không làm thu hẹp diện tích vật thể lớn.\n- $A \\bullet B$ (**Closing**, phép Đóng): thực hiện Giãn trước rồi Co sau với cùng $B$, giúp lấp các lỗ trống hoặc khe nứt nhỏ hơn $B$ bên trong vật thể.\n- Hai phép toán mở rộng hữu ích khác là **Morphological Gradient** $(A \\oplus B) \\setminus (A \\ominus B)$ (trích xuất đường viền vật thể) và **Top-Hat** $I - (I \\circ B)$ (trên ảnh xám $I$, phép mở $I \\circ B$ lấy `min` rồi `max` trên cửa sổ $B$ để trích xuất các chi tiết sáng nhỏ nằm trên nền sáng không đều).\n\nĐể đo định lượng chất lượng mặt nạ dự đoán $P$ so với mặt nạ chuẩn $G$ trên lưới $(H, W)$, ta sử dụng hai thước đo chuẩn trong phân đoạn ảnh:\n\n$$\n\\text{IoU}(P, G) = \\frac{\\lvert P \\cap G \\rvert}{\\lvert P \\cup G \\rvert}, \\qquad \\text{Dice}(P, G) = \\frac{2 \\lvert P \\cap G \\rvert}{\\lvert P \\rvert + \\lvert G \\rvert}\n$$\n\nVới $\\lvert \\cdot \\rvert$ là số lượng điểm ảnh tiền cảnh (`255`). Cả hai chỉ số đều thuộc đoạn $[0, 1]$, trong đó `1.0` ứng với trùng khớp tuyệt đối (khi cả $P$ và $G$ đều rỗng khiến mẫu số bằng `0`, ta quy ước $\\text{IoU} = \\text{Dice} = 1.0$).\n\n## Ví dụ tính bằng tay\n\n### Ví dụ 1: Tìm ngưỡng Otsu trên ma trận ảnh xám 4x4\n\nXét ảnh xám kích thước $4 \\times 4$ ($16$ điểm ảnh) chỉ gồm bốn mức cường độ `{10, 20, 80, 90}`, mỗi mức xuất hiện đúng `4` lần:\n\n$$\nI = \\begin{bmatrix} 10 & 10 & 20 & 20 \\\\ 10 & 20 & 20 & 10 \\\\ 80 & 80 & 90 & 90 \\\\ 80 & 90 & 90 & 80 \\end{bmatrix}\n$$\n\nTa có xác suất từng mức: $p_{10} = p_{20} = p_{80} = p_{90} = \\frac{4}{16} = 0.25$, trung bình toàn ảnh $\\mu_T = 0.25(10 + 20 + 80 + 90) = 50$. Vì hàm tích lũy chỉ đổi tại bốn mức xám có mặt trong ảnh, ta kiểm tra các ngưỡng phân tách thực chất:\n\n1. Tại $t = 10$: $w_0 = 0.25, \\mu_0 = 10$, còn $w_1 = 0.75, \\mu_1 = \\frac{20 + 80 + 90}{3} = \\frac{190}{3} \\approx 63.3333$.\n   $$\\sigma_B^2(10) = 0.25 \\times 0.75 \\times (10 - 63.3333)^2 = \\frac{3}{16} \\times \\frac{25600}{9} = 533.3333$$\n2. Tại $t = 20$: $w_0 = 0.50, \\mu_0 = \\frac{10 + 20}{2} = 15$, còn $w_1 = 0.50, \\mu_1 = \\frac{80 + 90}{2} = 85$.\n   $$\\sigma_B^2(20) = 0.50 \\times 0.50 \\times (15 - 85)^2 = 0.25 \\times 4900 = 1225.0$$\n3. Tại $t = 80$: $w_0 = 0.75, \\mu_0 = \\frac{10 + 20 + 80}{3} \\approx 36.6667$, còn $w_1 = 0.25, \\mu_1 = 90$, cho $\\sigma_B^2(80) = 533.3333$.\n\nPhương sai liên lớp đạt cực đại `1225.0` tại $t^* = 20$ (và giữ nguyên giá trị này với mọi $t \\in [20, 79]$ trước khi chạm mức `80`; cả OpenCV lẫn hàm cài đặt theo `np.argmax` đều trả về `t* = 20`). Ngưỡng này tách đúng 8 pixel tối `{10, 20}` thành `0` và 8 pixel sáng `{80, 90}` thành `255`.\n\n### Ví dụ 2: Kiểm chứng hình thái học và IoU/Dice trên lưới 5x5\n\nXét mặt nạ chuẩn $G$ kích thước $5 \\times 5$ chứa một hình vuông đặc $3 \\times 3$ ở vùng trung tâm (hàng `1..3`, cột `1..3`, tổng cộng `9` pixel tiền cảnh), dùng phần tử cấu trúc $B$ kích thước $3 \\times 3$ toàn số `1` và quy ước đệm biên `0`:\n\n**Trường hợp A (Opening xóa nhiễu đốm trắng):** Giả sử mặt nạ thu được $M_{\\text{noisy}}$ có thêm 1 pixel nhiễu ở góc trên phải `(0, 4)` (tổng `10` pixel):\n\n$$\nG = \\begin{bmatrix} 0 & 0 & 0 & 0 & 0 \\\\ 0 & 1 & 1 & 1 & 0 \\\\ 0 & 1 & 1 & 1 & 0 \\\\ 0 & 1 & 1 & 1 & 0 \\\\ 0 & 0 & 0 & 0 & 0 \\end{bmatrix}, \\qquad\nM_{\\text{noisy}} = \\begin{bmatrix} 0 & 0 & 0 & 0 & 1 \\\\ 0 & 1 & 1 & 1 & 0 \\\\ 0 & 1 & 1 & 1 & 0 \\\\ 0 & 1 & 1 & 1 & 0 \\\\ 0 & 0 & 0 & 0 & 0 \\end{bmatrix}\n$$\n\nTrước khi xử lý: $\\lvert M_{\\text{noisy}} \\cap G \\rvert = 9$, $\\lvert M_{\\text{noisy}} \\cup G \\rvert = 10$, nên $\\text{IoU} = 9/10 = 0.9000$ và $\\text{Dice} = \\frac{2 \\times 9}{10 + 9} = \\frac{18}{19} \\approx 0.9474$.\nKhi áp dụng **Erosion** $M_{\\text{noisy}} \\ominus B$, chỉ có duy nhất tọa độ tâm `(2, 2)` sở hữu trọn vẹn 9 ô bằng `1` trong cửa sổ $3 \\times 3$ xung quanh nó; đốm nhiễu `(0, 4)` và 8 điểm viền khối vuông đều biến mất. Tiếp theo áp dụng **Dilation** trên kết quả chỉ còn `(2, 2) = 1`, mọi điểm cách `(2, 2)` tối đa 1 ô theo cả hai chiều đều bật lên `1`, tái tạo chính xác khối $3 \\times 3$ ban đầu `G`:\n\n$$\nM_{\\text{noisy}} \\ominus B = \\begin{bmatrix} 0 & 0 & 0 & 0 & 0 \\\\ 0 & 0 & 0 & 0 & 0 \\\\ 0 & 0 & 1 & 0 & 0 \\\\ 0 & 0 & 0 & 0 & 0 \\\\ 0 & 0 & 0 & 0 & 0 \\end{bmatrix} \\xrightarrow{\\oplus B}\nM_{\\text{noisy}} \\circ B = \\begin{bmatrix} 0 & 0 & 0 & 0 & 0 \\\\ 0 & 1 & 1 & 1 & 0 \\\\ 0 & 1 & 1 & 1 & 0 \\\\ 0 & 1 & 1 & 1 & 0 \\\\ 0 & 0 & 0 & 0 & 0 \\end{bmatrix}\n$$\n\nSau Opening, $\\text{IoU}$ tăng từ `0.9000` lên `1.0000` và $\\text{Dice}$ tăng từ `0.9474` lên `1.0000`.\n\n**Trường hợp B (Closing lấp lỗ đen):** Xét mặt nạ $M_{\\text{hole}}$ giống `G` nhưng bị thủng đúng 1 lỗ tại tâm `(2, 2) = 0` (còn `8` pixel tiền cảnh, $\\text{IoU} = 8/9 \\approx 0.8889$, $\\text{Dice} = 16/17 \\approx 0.9412$). Phép **Dilation** với $B$ lấp đầy toàn bộ ma trận $5 \\times 5$ (cả 25 ô đều bằng `1` vì mọi ô trên lưới đều chạm ít nhất một ô của khối rỗng). Khi thực hiện **Erosion** với quy ước **đệm biên ngoài bằng `0`** (`borderValue=0`), 16 ô ở viền ngoài của lưới $5 \\times 5$ nhìn thấy các ô đệm `0` nên bị co xuống `0`, chỉ còn đúng 9 ô tâm `1..3, 1..3` giữ nguyên `1`, khôi phục hoàn hảo `G` ($\\text{IoU} = 1.0000, \\text{Dice} = 1.0000$). Ngược lại, nếu gọi `cv2.morphologyEx(m_hole, cv2.MORPH_CLOSE, k)` mà quên đặt `borderValue=0`, OpenCV dùng giá trị đệm mặc định `+inf` cho phép Co nên cả 25 ô sẽ kẹt lại thành `1`!\n\n## Các bước hoạt động\n\nQuy trình chuẩn từ ảnh màu đầu vào đến mặt nạ sạch và tensor PyTorch gồm năm bước:\n\n1. **Đọc ảnh và chuẩn hóa không gian màu**: Đọc ảnh `(H, W, 3)` `uint8` (`BGR` nếu dùng `cv2.imread`), chuyển sang ảnh xám 1 kênh `(H, W)` `uint8` bằng `cv2.cvtColor(..., cv2.COLOR_BGR2GRAY)`. Nếu ảnh bị nhiễu hạt cao tần trước khi phân ngưỡng, có thể làm mượt nhẹ bằng bộ lọc Gaussian `3x3` (`cv-03`).\n2. **Chọn chiến lược phân ngưỡng phù hợp**: Kiểm tra xem nền ảnh có chiếu sáng đồng đều hay không. Nếu đồng đều, dùng `cv2.THRESH_BINARY + cv2.THRESH_OTSU`; nếu có bóng đổ hoặc gradient ánh sáng, dùng `cv2.adaptiveThreshold` với kích thước cửa sổ $b$ lớn hơn độ dày nét vật thể một chút. Đảo cực (`THRESH_BINARY_INV`) nếu vật thể tối nằm trên nền sáng.\n3. **Chọn phần tử cấu trúc (kernel) và thứ tự hình thái học**: Tạo kernel hình vuông, dấu cộng (`MORPH_CROSS`) hoặc hình elip (`MORPH_ELLIPSE`) bằng `cv2.getStructuringElement`. Chạy **Opening** trước để xóa đốm trắng ngoài nền, sau đó chạy **Closing** để vá lỗ thủng bên trong vật thể. Nếu vật thể nằm sát mép ảnh, chỉ định tường minh `borderType=cv2.BORDER_CONSTANT, borderValue=0` khi đóng mặt nạ.\n4. **Đánh giá định lượng khi có nhãn chuẩn**: Tính $\\text{IoU}$ và $\\text{Dice}$ trước và sau từng bước hình thái học để đảm bảo kernel không quá lớn làm biến dạng chi tiết nhỏ hoặc nối nhầm các vật thể gần nhau.\n5. **Chuyển đổi sang PyTorch tensor khi kết nối mạng sâu**: Đổi ảnh màu sang `RGB`, chuyển vị về `(N, C, H, W)` `float32` trong `[0.0, 1.0]`, và đưa mặt nạ `(H, W)` `{0, 255}` về `(N, 1, H, W)` `float32` `{0.0, 1.0}` hoặc `(N, H, W)` `int64` `{0, 1}`.\n\n## Đọc hiểu code mẫu\n\nFile `examples/computer-vision/cv-05.py` chạy hoàn toàn trên CPU (`SEED = 42`) và minh họa ba phần tương ứng với ba đoạn code được đánh dấu:\n\n- **Đoạn `otsu_thresholding`**: Hàm `otsu_threshold_numpy` vector hóa hoàn toàn việc quét 256 mức xám bằng `np.bincount` và `np.cumsum`. Trên ma trận `4x4` tính tay, kết quả `t* = 20, sigma_B^2 = 1225.0` trùng khớp hoàn toàn với `cv2.threshold(..., cv2.THRESH_OTSU)`. Trên ảnh tổng hợp `(128, 128, 3)` `BGR` có gradient chiếu sáng mạnh từ `25` đến `185` kèm nhiễu muối tiêu, `Global (T=127)` chỉ đạt `IoU=0.4084 | Dice=0.5799` và `Otsu (t*=115)` đạt `IoU=0.3664 | Dice=0.5363`, trong khi `Adaptive Gaussian (45, C=-16)` vượt lên `IoU=0.9169 | Dice=0.9566`. Điều này chứng minh rõ ràng Otsu không phải lúc nào cũng vượt trội mọi phương pháp khác khi giả định chiếu sáng đồng đều bị phá vỡ.\n- **Đoạn `binary_morphology`**: Cài đặt `erode_binary_numpy` và `dilate_binary_numpy` trực tiếp từ định nghĩa toán học bằng `np.lib.stride_tricks.sliding_window_view` với đệm `0`. Trên hai mặt nạ `5x5` kiểm thử, `M_noisy` sau Opening khôi phục đúng khối `3x3` (`IoU: 0.9000 -> 1.0000`, `Dice: 0.9474 -> 1.0000`), còn `M_hole` sau Closing đệm `0` khôi phục hoàn hảo (`IoU: 0.8889 -> 1.0000`, `Dice: 0.9412 -> 1.0000`), đồng thời in ra cảnh báo thực nghiệm khi OpenCV dùng biên mặc định trên lưới `5x5` (`25/25` pixel bị giữ lại).\n- **Đoạn `morphology_pipeline`**: Áp dụng nối tiếp Opening (`3x3`) và Closing (`3x3`) lên mặt nạ từ Adaptive Thresholding, đẩy chất lượng từ `IoU=0.9169 | Dice=0.9566` lên `0.9310 | 0.9643` sau Opening và đạt `0.9521 | 0.9754` sau Closing. Cuối cùng đoạn code chuyển đổi ảnh `BGR (128, 128, 3)` `uint8` sang PyTorch `RGB` `(1, 3, 128, 128)` `float32` trong `[0.02, 0.97]` và mặt nạ sang `(1, 1, 128, 128)` `float32` / `(1, 128, 128)` `int64`.\n\n## Khi nào nên sử dụng?\n\n| Kỹ thuật | Điều kiện phù hợp nhất | Hạn chế cần lưu ý |\n| --- | --- | --- |\n| Phân ngưỡng toàn cục cố định | Ảnh chụp trong phòng thí nghiệm có đèn ổn định và độ tương phản biết trước | Sụp đổ nhanh nếu cường độ sáng tổng thể thay đổi theo thời gian |\n| Phân ngưỡng Otsu | Ảnh có ánh sáng đều và biểu đồ mức xám có hai đỉnh (bimodal) rõ rệt | Chỉ dùng một ngưỡng toàn cục; kém hiệu quả khi nền có bóng đổ hoặc tỷ lệ vật thể quá nhỏ |\n| Adaptive Thresholding | Tài liệu quét, chữ viết, ảnh có chiếu sáng loang lổ không đều | Dễ làm rỗng ruột vật thể đặc kích thước lớn nếu `blockSize` nhỏ hơn đường kính vật thể |\n| Opening (Co rồi Giãn) | Mặt nạ còn nhiều đốm nhiễu trắng rời rạc hoặc vật thể bị nối bằng cầu mảnh | Có thể xóa mất chi tiết thật mảnh hơn kích thước kernel |\n| Closing (Giãn rồi Co) | Mặt nạ bị lỗ thủng đen nhỏ bên trong vật thể hoặc nét chữ bị đứt đoạn | Có thể dính nhầm hai vật thể đặt sát nhau hơn đường kính kernel |\n\n## Lỗi thường gặp\n\n- **Quên đảo ngưỡng khi vật thể tối nằm trên nền sáng**: Các phép toán hình thái học OpenCV luôn coi `255` (trắng) là tiền cảnh. Nếu bạn phân ngưỡng văn bản đen trên giấy trắng bằng `THRESH_BINARY` thay vì `THRESH_BINARY_INV`, tờ giấy thành `255` còn chữ thành `0`; khi đó gọi `MORPH_OPEN` sẽ phóng to nét chữ đen (vì mở phần nền trắng xung quanh làm co nét đen) thay vì làm sạch đốm nhiễu.\n- **Chọn `blockSize` quá nhỏ trong `cv2.adaptiveThreshold` cho vật thể đặc**: Nếu bạn phân ngưỡng một hình tròn đặc đường kính `50` pixel bằng cửa sổ `15x15`, vùng tâm hình tròn có trung bình cục bộ bằng chính độ sáng vật thể nên ngưỡng cục bộ đẩy tâm hình tròn về `0`, chỉ giữ lại một vòng viền rỗng. Quy tắc thực tế là chọn `blockSize` lớn hơn bề rộng nét hoặc dùng kết hợp với phân đoạn vùng liên thông.\n- **Không kiểm soát giá trị đệm biên khi chạy `MORPH_CLOSE` sát mép ảnh**: Như đã kiểm chứng ở ví dụ `5x5`, khi bước Giãn đẩy tiền cảnh chạm mép lưới ảnh, giá trị biên mặc định của OpenCV cho phép Co tiếp theo (`+inf` / `255`) khiến các pixel ở viền ảnh không được co lại như kỳ vọng. Với mặt nạ nền đen `0`, hãy truyền rõ `borderType=cv2.BORDER_CONSTANT, borderValue=0`.\n- **Chạy Opening trước Closing trên vật thể mảnh có lỗ thủng ở giữa**: Nếu vật thể dày `3` pixel nhưng lại bị một lỗ thủng `1` pixel ở tâm, bước Co của Opening với kernel `3x3` có thể xóa sạch toàn bộ vật thể trước khi bước Closing kịp lấp lỗ. Luôn đối chiếu kích thước kernel với bề dày nhỏ nhất của vật thể cần bảo toàn.\n\n## Bài tập\n\nHoàn thành bốn câu hỏi trắc nghiệm và bài tập lập trình tự cài đặt hai hàm `otsu_threshold_numpy` và `binary_morph_clean` bằng NumPy thuần ở phần bài tập bên dưới.\n\n## Tóm tắt\n\n- Phân ngưỡng biến ảnh xám `(H, W)` `uint8` thành mặt nạ nhị phân `{0, 255}`: dùng **Otsu** khi ánh sáng đồng đều (tối đa hóa $\\sigma_B^2(t)$), và chuyển sang **Adaptive Thresholding** khi ánh sáng thay đổi theo vùng.\n- Hình thái học nhị phân dựa trên quan hệ tập hợp với phần tử cấu trúc $B$: **Erosion** thu hẹp tiền cảnh sáng, **Dilation** mở rộng tiền cảnh sáng; **Opening** (Co trước, Giãn sau) xóa đốm trắng ngoài nền, **Closing** (Giãn trước, Co sau) lấp lỗ đen bên trong.\n- Luôn kiểm soát rõ hệ màu (`BGR` của OpenCV so với `RGB`), quy ước tiền cảnh trắng `255`, quy tắc đệm biên `0` khi đóng mặt nạ sát mép, và định dạng tensor `(N, C, H, W)` `float32` khi kết nối sang PyTorch.\n\n## Tài liệu tham khảo\n\n- Richard Szeliski (nguồn `szeliski`), *Computer Vision: Algorithms and Applications*, 2nd Edition, Chương 3: *Image Processing* (Mục 3.3: *Point operators and morphological operators*) tại https://szeliski.org/Book/.\n- Tài liệu chính thức *OpenCV Documentation* (nguồn `opencv-docs`), *Image Thresholding* và *Morphological Transformations* (`cv2.threshold`, `cv2.adaptiveThreshold`, `cv2.erode`, `cv2.dilate`, `cv2.morphologyEx`) tại https://docs.opencv.org/.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Mục tiêu bài học",
+      "id": "muc-tieu-bai-hoc"
+    },
+    {
+      "level": 2,
+      "text": "Kiến thức cần biết",
+      "id": "kien-thuc-can-biet"
+    },
+    {
+      "level": 2,
+      "text": "Bài toán cần giải quyết",
+      "id": "bai-toan-can-giai-quyet"
+    },
+    {
+      "level": 2,
+      "text": "Ý tưởng cốt lõi",
+      "id": "y-tuong-cot-loi"
+    },
+    {
+      "level": 2,
+      "text": "Công thức toán học",
+      "id": "cong-thuc-toan-hoc"
+    },
+    {
+      "level": 3,
+      "text": "Quy ước ảnh OpenCV, ảnh xám và Tensor PyTorch",
+      "id": "quy-uoc-anh-opencv-anh-xam-va-tensor-pytorch"
+    },
+    {
+      "level": 3,
+      "text": "Phân ngưỡng toàn cục, Otsu và Adaptive Thresholding",
+      "id": "phan-nguong-toan-cuc-otsu-va-adaptive-thresholding"
+    },
+    {
+      "level": 3,
+      "text": "Hình thái học nhị phân: Erosion, Dilation, Opening và Closing",
+      "id": "hinh-thai-hoc-nhi-phan-erosion-dilation-opening-va-closing"
+    },
+    {
+      "level": 2,
+      "text": "Ví dụ tính bằng tay",
+      "id": "vi-du-tinh-bang-tay"
+    },
+    {
+      "level": 3,
+      "text": "Ví dụ 1: Tìm ngưỡng Otsu trên ma trận ảnh xám 4x4",
+      "id": "vi-du-1-tim-nguong-otsu-tren-ma-tran-anh-xam-4x4"
+    },
+    {
+      "level": 3,
+      "text": "Ví dụ 2: Kiểm chứng hình thái học và IoU/Dice trên lưới 5x5",
+      "id": "vi-du-2-kiem-chung-hinh-thai-hoc-va-iou-dice-tren-luoi-5x5"
+    },
+    {
+      "level": 2,
+      "text": "Các bước hoạt động",
+      "id": "cac-buoc-hoat-dong"
+    },
+    {
+      "level": 2,
+      "text": "Đọc hiểu code mẫu",
+      "id": "doc-hieu-code-mau"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào nên sử dụng?",
+      "id": "khi-nao-nen-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lỗi thường gặp",
+      "id": "loi-thuong-gap"
+    },
+    {
+      "level": 2,
+      "text": "Bài tập",
+      "id": "bai-tap"
+    },
+    {
+      "level": 2,
+      "text": "Tóm tắt",
+      "id": "tom-tat"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu tham khảo",
+      "id": "tai-lieu-tham-khao"
+    }
+  ],
+  "diagramUrl": "diagrams/cv-05.svg",
+  "quizzes": [
+    {
+      "id": "cv-05-q1",
+      "type": "single_choice",
+      "question": "Thuật toán phân ngưỡng Otsu chọn ngưỡng tối ưu $t^*$ trên ảnh xám dựa trên tiêu chí nào, và trong điều kiện nào phương pháp này dễ thất bại?",
+      "options": [
+        "Tối đa hóa phương sai liên lớp $\\sigma_B^2(t)$ giữa hai nhóm pixel; dễ thất bại khi ảnh có chiếu sáng không đều mạnh vì chỉ dùng một ngưỡng toàn cục duy nhất",
+        "Tối thiểu hóa độ lệch chuẩn cục bộ trong từng cửa sổ $35 \\times 35$; dễ thất bại khi ảnh có độ phân giải lớn hơn $512 \\times 512$",
+        "Tối đa hóa tổng giá trị pixel trên kênh màu đỏ (Red); dễ thất bại khi ảnh ở định dạng RGB thay vì BGR",
+        "Tối thiểu hóa số cạnh phát hiện được bởi bộ lọc Sobel; dễ thất bại khi vật thể có hình tròn"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Otsu tìm ngưỡng toàn cục $t^* \\in [0, 255]$ sao cho phương sai liên lớp $\\sigma_B^2(t) = w_0(t) w_1(t)(\\mu_0(t) - \\mu_1(t))^2$ đạt cực đại, tương đương với việc tối thiểu hóa tổng phương sai nội lớp. Vì $t^*$ áp dụng đồng nhất cho toàn bộ ảnh, khi nền có gradient chiếu sáng nghiêng mạnh (một góc ảnh tối hơn vật thể ở góc khác), Otsu sẽ cắt sai nghiêm trọng và cần chuyển sang phân ngưỡng thích nghi (Adaptive Thresholding)."
+    },
+    {
+      "id": "cv-05-q2",
+      "type": "code_output",
+      "question": "Đoạn code Python sau (dùng đệm biên `0`) in ra kết quả nào?\n```python\nimport cv2, numpy as np\n\nm = np.zeros((5, 5), dtype=np.uint8)\nm[1:4, 1:4] = 255\nm[0, 4] = 255  # đốm nhiễu cô lập\nk = np.ones((3, 3), dtype=np.uint8)\neroded = cv2.erode(m, k, borderType=cv2.BORDER_CONSTANT, borderValue=0)\nopened = cv2.dilate(eroded, k, borderType=cv2.BORDER_CONSTANT, borderValue=0)\nprint(int((eroded > 0).sum()), int((opened > 0).sum()))\n```",
+      "options": [
+        "1 9",
+        "9 9",
+        "1 10",
+        "0 0"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Trong mảng `5x5` có khối `3x3` ở `1:4, 1:4` và một đốm nhiễu đơn lẻ tại `(0, 4)`, phép Co (Erosion) với kernel `3x3` toàn `1` chỉ giữ lại những pixel mà cả `9` lân cận đều bằng `255`. Điểm `(0, 4)` bị xóa sạch, và trong khối `3x3` chỉ có đúng tâm `(2, 2)` thỏa mãn nên `eroded` còn `1` pixel. Sau đó phép Giãn (Dilation) mở rộng `(2, 2)` ra vùng `3x3` xung quanh, khôi phục đúng `9` pixel sạch."
+    },
+    {
+      "id": "cv-05-q3",
+      "type": "true_false",
+      "question": "Trong OpenCV, các phép toán hình thái học như `cv2.erode` và `cv2.dilate` luôn mặc định coi các pixel tối (`0`) là vật thể tiền cảnh (foreground) cần được giãn nở hoặc co lại.",
+      "correctAnswer": false,
+      "explanation": "Sai. OpenCV thực hiện Erosion theo phép lấy giá trị nhỏ nhất cục bộ (`min`) và Dilation theo phép lấy giá trị lớn nhất cục bộ (`max`). Do đó với mặt nạ nhị phân `{0, 255}`, vật thể sáng (`255`) mới là tiền cảnh được giữ hoặc mở rộng bởi Dilation và bị thu hẹp bởi Erosion. Nếu bạn có chữ đen (`0`) trên nền giấy trắng (`255`), cần dùng `cv2.THRESH_BINARY_INV` khi phân ngưỡng trước khi áp dụng Opening hay Closing."
+    },
+    {
+      "id": "cv-05-q4",
+      "type": "single_choice",
+      "question": "Mặt nạ phân đoạn một vật thể đặc bị lẫn đồng thời hai loại lỗi: vài đốm trắng nhỏ nằm rời rạc ngoài nền và một số lỗ thủng đen nhỏ nằm sâu bên trong vật thể. Quy trình hình thái học nào phù hợp nhất để khôi phục mặt nạ?",
+      "options": [
+        "Áp dụng Opening (Co rồi Giãn) để xóa các đốm trắng rời rạc trước, sau đó áp dụng Closing (Giãn rồi Co) để lấp các lỗ đen bên trong",
+        "Chỉ áp dụng Erosion hai lần liên tiếp vì Erosion vừa xóa đốm nhiễu vừa lấp lỗ trống",
+        "Chỉ áp dụng Dilation hai lần liên tiếp rồi chia đôi cường độ pixel",
+        "Áp dụng Morphological Gradient (Dilation trừ Erosion) để thay thế cho mặt nạ đặc"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Opening (Co trước, Giãn sau) loại bỏ các đốm tiền cảnh sáng có kích thước nhỏ hơn phần tử cấu trúc mà ít làm thay đổi diện tích vật thể lớn. Sau khi nền đã sạch đốm trắng, Closing (Giãn trước, Co sau) lấp kín các lỗ trống tối nhỏ bên trong vật thể mà không vô tình phóng đại các đốm nhiễu ngoài nền. Morphological Gradient chỉ trích xuất đường viền mảnh của vật thể chứ không tạo mặt nạ đặc."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "cv-05-ex1",
+      "title": "Tự cài đặt phân ngưỡng Otsu và làm sạch mặt nạ bằng Opening + Closing với NumPy",
+      "prompt": "Viết hai hàm `otsu_threshold_numpy(gray)` và `binary_morph_clean(mask, kernel_size=3)` bằng NumPy thuần (không gọi `cv2.threshold` hay `cv2.morphologyEx`). Hàm `otsu_threshold_numpy` nhận ảnh xám 2D `gray` kiểu `np.uint8`, tính phân bố xác suất `256` mức xám bằng `np.bincount`, tìm ngưỡng `best_t` tối đa hóa phương sai liên lớp và trả về `(best_t, binary_mask)` với `binary_mask` kiểu `np.uint8` nhận `255` tại vị trí `gray > best_t` và `0` ở các vị trí còn lại. Hàm `binary_morph_clean` nhận mặt nạ 2D `mask` và `kernel_size` lẻ `>= 3`, dùng đệm `0` ở biên để thực hiện Opening (`Erosion` rồi `Dilation`) tiếp nối bởi Closing (`Dilation` rồi `Erosion`) với phần tử cấu trúc vuông toàn `1`, trả về mặt nạ `np.uint8` `{0, 255}`. Kiểm tra chặt chẽ điều kiện đầu vào và ném `ValueError` khi không hợp lệ.",
+      "starterCode": "import numpy as np\n\ndef otsu_threshold_numpy(gray: np.ndarray) -> tuple[int, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\ndef binary_morph_clean(mask: np.ndarray, kernel_size: int = 3) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\nsample_gray = np.array(\n    [\n        [10, 10, 20, 20],\n        [10, 20, 20, 10],\n        [80, 80, 90, 90],\n        [80, 90, 90, 80],\n    ],\n    dtype=np.uint8,\n)\nt_opt, otsu_mask = otsu_threshold_numpy(sample_gray)\n\ngt_9x9 = np.zeros((9, 9), dtype=np.uint8)\ngt_9x9[1:8, 1:8] = 255\nnoisy_9x9 = gt_9x9.copy()\nnoisy_9x9[0, 0] = 255\nnoisy_9x9[8, 8] = 255\nnoisy_9x9[4, 4] = 0\n\ncleaned_9x9 = binary_morph_clean(noisy_9x9, kernel_size=3)\ninter = int(np.logical_and(cleaned_9x9 > 0, gt_9x9 > 0).sum())\nunion = int(np.logical_or(cleaned_9x9 > 0, gt_9x9 > 0).sum())\niou = inter / union\ndice = (2.0 * inter) / (int((cleaned_9x9 > 0).sum()) + int((gt_9x9 > 0).sum()))\n\nprint(\"otsu_t:\", t_opt)\nprint(\"otsu_fg_pixels:\", int((otsu_mask > 0).sum()))\nprint(\"cleaned_fg_pixels:\", int((cleaned_9x9 > 0).sum()))\nprint(\"iou_after_clean:\", round(iou, 4))\nprint(\"dice_after_clean:\", round(dice, 4))",
+      "sampleInput": "sample_gray (4x4 uint8) gồm {10, 20, 80, 90}; noisy_9x9 (9x9 uint8) có khối 7x7 kèm 2 đốm nhiễu góc và 1 lỗ ở tâm (4,4)",
+      "sampleOutput": "otsu_t: 20\notsu_fg_pixels: 8\ncleaned_fg_pixels: 49\niou_after_clean: 1.0\ndice_after_clean: 1.0",
+      "hints": [
+        "Kiểm tra `arr.ndim == 2`, `arr.size > 0`, `arr.dtype == np.uint8` cho `otsu_threshold_numpy`, và `isinstance(kernel_size, int)` lẻ `>= 3` cho `binary_morph_clean`.",
+        "Dùng `np.bincount(arr.ravel(), minlength=256)` và `np.cumsum` để tính nhanh `w0`, `w1`, `mu0`, `mu1` và `sigma_b2 = w0 * w1 * (mu0 - mu1) ** 2` tại các vị trí có `w0 > 0` và `w1 > 0`.",
+        "Với phép Co và Giãn bằng NumPy, đệm `(kernel_size // 2)` lớp `0` xung quanh mảng nhị phân `{0, 1}`, tạo cửa sổ trượt `np.lib.stride_tricks.sliding_window_view(padded, (kernel_size, kernel_size))`, rồi lấy `np.all(windows == 1, axis=(-2, -1))` cho Erosion và `np.any(windows == 1, axis=(-2, -1))` cho Dilation."
+      ],
+      "solution": "import numpy as np\n\ndef otsu_threshold_numpy(gray: np.ndarray) -> tuple[int, np.ndarray]:\n    arr = np.asarray(gray)\n    if arr.ndim != 2 or arr.size == 0 or arr.dtype != np.uint8:\n        raise ValueError(\"gray phải là mảng 2D khác rỗng có kiểu np.uint8.\")\n\n    hist = np.bincount(arr.ravel(), minlength=256).astype(np.float64)\n    probs = hist / float(arr.size)\n    levels = np.arange(256, dtype=np.float64)\n\n    w0 = np.cumsum(probs)\n    w1 = 1.0 - w0\n    cum_mean = np.cumsum(probs * levels)\n    mu_total = cum_mean[-1]\n\n    valid = (w0 > 0.0) & (w1 > 0.0)\n    sigma_b2 = np.zeros(256, dtype=np.float64)\n    mu0 = np.zeros(256, dtype=np.float64)\n    mu1 = np.zeros(256, dtype=np.float64)\n    mu0[valid] = cum_mean[valid] / w0[valid]\n    mu1[valid] = (mu_total - cum_mean[valid]) / w1[valid]\n    sigma_b2[valid] = w0[valid] * w1[valid] * (mu0[valid] - mu1[valid]) ** 2\n\n    best_t = int(np.argmax(sigma_b2))\n    binary_mask = np.where(arr > best_t, np.uint8(255), np.uint8(0))\n    return best_t, binary_mask\n\ndef _morph_step(mask_01: np.ndarray, kernel_size: int, is_dilation: bool) -> np.ndarray:\n    pad = kernel_size // 2\n    padded = np.pad(mask_01, pad_width=pad, mode=\"constant\", constant_values=0)\n    windows = np.lib.stride_tricks.sliding_window_view(padded, (kernel_size, kernel_size))\n    out = np.any(windows == 1, axis=(-2, -1)) if is_dilation else np.all(windows == 1, axis=(-2, -1))\n    return out.astype(np.uint8)\n\ndef binary_morph_clean(mask: np.ndarray, kernel_size: int = 3) -> np.ndarray:\n    arr = np.asarray(mask)\n    if arr.ndim != 2 or arr.size == 0:\n        raise ValueError(\"mask phải là mảng 2D khác rỗng.\")\n    if not isinstance(kernel_size, int) or kernel_size < 3 or kernel_size % 2 == 0:\n        raise ValueError(\"kernel_size phải là số nguyên lẻ >= 3.\")\n\n    m01 = (arr > 0).astype(np.uint8)\n    opened = _morph_step(_morph_step(m01, kernel_size, is_dilation=False), kernel_size, is_dilation=True)\n    closed = _morph_step(_morph_step(opened, kernel_size, is_dilation=True), kernel_size, is_dilation=False)\n    return closed * np.uint8(255)",
+      "rubric": [
+        "Kiểm tra đầy đủ kích thước 2D, kiểu np.uint8 cho ảnh xám và tính lẻ >= 3 của kernel_size, ném ValueError khi vi phạm.",
+        "Tính chính xác xác suất lớp, trung bình lớp và cực đại hóa phương sai liên lớp trong Otsu, khớp kết quả với OpenCV.",
+        "Cài đặt đúng thứ tự Opening (Co rồi Giãn) và Closing (Giãn rồi Co) với đệm 0 để đạt IoU = 1.0 và Dice = 1.0 trên lưới kiểm thử 9x9."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

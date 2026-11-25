@@ -56,22 +56,22 @@ deep-learning | dl-17 | d2l, slp3 | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 deep-learning | dl-18 | d2l, slp3 | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 deep-learning | dl-19 | d2l, slp3, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 deep-learning | dl-20 | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
-computer-vision | cv-01 | szeliski, opencv-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-02 | szeliski, opencv-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-03 | szeliski, opencv-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-04 | szeliski, opencv-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-05 | szeliski, opencv-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-06 | szeliski, opencv-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-07 | szeliski, opencv-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-08 | cs231n, pytorch-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-09 | szeliski, cs231n, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-10 | cs231n, pytorch-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-11 | szeliski, pytorch-docs | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-12 | szeliski, cs231n | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-13 | szeliski, cs231n | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-14 | szeliski, cs231n | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-15 | szeliski, d2l | TODO | TODO | TODO | TODO | 0 | 0 | TODO
-computer-vision | cv-16 | pytorch-docs, opencv-docs, szeliski | TODO | TODO | TODO | TODO | 0 | 0 | TODO
+computer-vision | cv-01 | szeliski, opencv-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-02 | szeliski, opencv-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-03 | szeliski, opencv-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-04 | szeliski, opencv-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-05 | szeliski, opencv-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-06 | szeliski, opencv-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-07 | szeliski, opencv-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-08 | cs231n, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-09 | szeliski, cs231n, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-10 | cs231n, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-11 | szeliski, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-12 | szeliski, cs231n | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-13 | szeliski, cs231n | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-14 | szeliski, cs231n | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-15 | szeliski, d2l | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
+computer-vision | cv-16 | pytorch-docs, opencv-docs, szeliski | PASS | PASS | PASS | PASS | 4 | 1 | VERIFIED
 natural-language-processing | nlp-01 | slp3, hf-nlp | TODO | TODO | TODO | TODO | 0 | 0 | TODO
 natural-language-processing | nlp-02 | slp3, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO
 natural-language-processing | nlp-03 | slp3, sklearn | TODO | TODO | TODO | TODO | 0 | 0 | TODO

@@ -1,0 +1,72 @@
+{
+  "lessonId": "cv-05",
+  "quizzes": [
+    {
+      "id": "cv-05-q1",
+      "type": "single_choice",
+      "question": "Thuật toán phân ngưỡng Otsu chọn ngưỡng tối ưu $t^*$ trên ảnh xám dựa trên tiêu chí nào, và trong điều kiện nào phương pháp này dễ thất bại?",
+      "options": [
+        "Tối đa hóa phương sai liên lớp $\\sigma_B^2(t)$ giữa hai nhóm pixel; dễ thất bại khi ảnh có chiếu sáng không đều mạnh vì chỉ dùng một ngưỡng toàn cục duy nhất",
+        "Tối thiểu hóa độ lệch chuẩn cục bộ trong từng cửa sổ $35 \\times 35$; dễ thất bại khi ảnh có độ phân giải lớn hơn $512 \\times 512$",
+        "Tối đa hóa tổng giá trị pixel trên kênh màu đỏ (Red); dễ thất bại khi ảnh ở định dạng RGB thay vì BGR",
+        "Tối thiểu hóa số cạnh phát hiện được bởi bộ lọc Sobel; dễ thất bại khi vật thể có hình tròn"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Otsu tìm ngưỡng toàn cục $t^* \\in [0, 255]$ sao cho phương sai liên lớp $\\sigma_B^2(t) = w_0(t) w_1(t)(\\mu_0(t) - \\mu_1(t))^2$ đạt cực đại, tương đương với việc tối thiểu hóa tổng phương sai nội lớp. Vì $t^*$ áp dụng đồng nhất cho toàn bộ ảnh, khi nền có gradient chiếu sáng nghiêng mạnh (một góc ảnh tối hơn vật thể ở góc khác), Otsu sẽ cắt sai nghiêm trọng và cần chuyển sang phân ngưỡng thích nghi (Adaptive Thresholding)."
+    },
+    {
+      "id": "cv-05-q2",
+      "type": "code_output",
+      "question": "Đoạn code Python sau (dùng đệm biên `0`) in ra kết quả nào?\n```python\nimport cv2, numpy as np\n\nm = np.zeros((5, 5), dtype=np.uint8)\nm[1:4, 1:4] = 255\nm[0, 4] = 255  # đốm nhiễu cô lập\nk = np.ones((3, 3), dtype=np.uint8)\neroded = cv2.erode(m, k, borderType=cv2.BORDER_CONSTANT, borderValue=0)\nopened = cv2.dilate(eroded, k, borderType=cv2.BORDER_CONSTANT, borderValue=0)\nprint(int((eroded > 0).sum()), int((opened > 0).sum()))\n```",
+      "options": [
+        "1 9",
+        "9 9",
+        "1 10",
+        "0 0"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Trong mảng `5x5` có khối `3x3` ở `1:4, 1:4` và một đốm nhiễu đơn lẻ tại `(0, 4)`, phép Co (Erosion) với kernel `3x3` toàn `1` chỉ giữ lại những pixel mà cả `9` lân cận đều bằng `255`. Điểm `(0, 4)` bị xóa sạch, và trong khối `3x3` chỉ có đúng tâm `(2, 2)` thỏa mãn nên `eroded` còn `1` pixel. Sau đó phép Giãn (Dilation) mở rộng `(2, 2)` ra vùng `3x3` xung quanh, khôi phục đúng `9` pixel sạch."
+    },
+    {
+      "id": "cv-05-q3",
+      "type": "true_false",
+      "question": "Trong OpenCV, các phép toán hình thái học như `cv2.erode` và `cv2.dilate` luôn mặc định coi các pixel tối (`0`) là vật thể tiền cảnh (foreground) cần được giãn nở hoặc co lại.",
+      "correctAnswer": false,
+      "explanation": "Sai. OpenCV thực hiện Erosion theo phép lấy giá trị nhỏ nhất cục bộ (`min`) và Dilation theo phép lấy giá trị lớn nhất cục bộ (`max`). Do đó với mặt nạ nhị phân `{0, 255}`, vật thể sáng (`255`) mới là tiền cảnh được giữ hoặc mở rộng bởi Dilation và bị thu hẹp bởi Erosion. Nếu bạn có chữ đen (`0`) trên nền giấy trắng (`255`), cần dùng `cv2.THRESH_BINARY_INV` khi phân ngưỡng trước khi áp dụng Opening hay Closing."
+    },
+    {
+      "id": "cv-05-q4",
+      "type": "single_choice",
+      "question": "Mặt nạ phân đoạn một vật thể đặc bị lẫn đồng thời hai loại lỗi: vài đốm trắng nhỏ nằm rời rạc ngoài nền và một số lỗ thủng đen nhỏ nằm sâu bên trong vật thể. Quy trình hình thái học nào phù hợp nhất để khôi phục mặt nạ?",
+      "options": [
+        "Áp dụng Opening (Co rồi Giãn) để xóa các đốm trắng rời rạc trước, sau đó áp dụng Closing (Giãn rồi Co) để lấp các lỗ đen bên trong",
+        "Chỉ áp dụng Erosion hai lần liên tiếp vì Erosion vừa xóa đốm nhiễu vừa lấp lỗ trống",
+        "Chỉ áp dụng Dilation hai lần liên tiếp rồi chia đôi cường độ pixel",
+        "Áp dụng Morphological Gradient (Dilation trừ Erosion) để thay thế cho mặt nạ đặc"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Opening (Co trước, Giãn sau) loại bỏ các đốm tiền cảnh sáng có kích thước nhỏ hơn phần tử cấu trúc mà ít làm thay đổi diện tích vật thể lớn. Sau khi nền đã sạch đốm trắng, Closing (Giãn trước, Co sau) lấp kín các lỗ trống tối nhỏ bên trong vật thể mà không vô tình phóng đại các đốm nhiễu ngoài nền. Morphological Gradient chỉ trích xuất đường viền mảnh của vật thể chứ không tạo mặt nạ đặc."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "cv-05-ex1",
+      "title": "Tự cài đặt phân ngưỡng Otsu và làm sạch mặt nạ bằng Opening + Closing với NumPy",
+      "prompt": "Viết hai hàm `otsu_threshold_numpy(gray)` và `binary_morph_clean(mask, kernel_size=3)` bằng NumPy thuần (không gọi `cv2.threshold` hay `cv2.morphologyEx`). Hàm `otsu_threshold_numpy` nhận ảnh xám 2D `gray` kiểu `np.uint8`, tính phân bố xác suất `256` mức xám bằng `np.bincount`, tìm ngưỡng `best_t` tối đa hóa phương sai liên lớp và trả về `(best_t, binary_mask)` với `binary_mask` kiểu `np.uint8` nhận `255` tại vị trí `gray > best_t` và `0` ở các vị trí còn lại. Hàm `binary_morph_clean` nhận mặt nạ 2D `mask` và `kernel_size` lẻ `>= 3`, dùng đệm `0` ở biên để thực hiện Opening (`Erosion` rồi `Dilation`) tiếp nối bởi Closing (`Dilation` rồi `Erosion`) với phần tử cấu trúc vuông toàn `1`, trả về mặt nạ `np.uint8` `{0, 255}`. Kiểm tra chặt chẽ điều kiện đầu vào và ném `ValueError` khi không hợp lệ.",
+      "starterCode": "import numpy as np\n\ndef otsu_threshold_numpy(gray: np.ndarray) -> tuple[int, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\ndef binary_morph_clean(mask: np.ndarray, kernel_size: int = 3) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\nsample_gray = np.array(\n    [\n        [10, 10, 20, 20],\n        [10, 20, 20, 10],\n        [80, 80, 90, 90],\n        [80, 90, 90, 80],\n    ],\n    dtype=np.uint8,\n)\nt_opt, otsu_mask = otsu_threshold_numpy(sample_gray)\n\ngt_9x9 = np.zeros((9, 9), dtype=np.uint8)\ngt_9x9[1:8, 1:8] = 255\nnoisy_9x9 = gt_9x9.copy()\nnoisy_9x9[0, 0] = 255\nnoisy_9x9[8, 8] = 255\nnoisy_9x9[4, 4] = 0\n\ncleaned_9x9 = binary_morph_clean(noisy_9x9, kernel_size=3)\ninter = int(np.logical_and(cleaned_9x9 > 0, gt_9x9 > 0).sum())\nunion = int(np.logical_or(cleaned_9x9 > 0, gt_9x9 > 0).sum())\niou = inter / union\ndice = (2.0 * inter) / (int((cleaned_9x9 > 0).sum()) + int((gt_9x9 > 0).sum()))\n\nprint(\"otsu_t:\", t_opt)\nprint(\"otsu_fg_pixels:\", int((otsu_mask > 0).sum()))\nprint(\"cleaned_fg_pixels:\", int((cleaned_9x9 > 0).sum()))\nprint(\"iou_after_clean:\", round(iou, 4))\nprint(\"dice_after_clean:\", round(dice, 4))",
+      "sampleInput": "sample_gray (4x4 uint8) gồm {10, 20, 80, 90}; noisy_9x9 (9x9 uint8) có khối 7x7 kèm 2 đốm nhiễu góc và 1 lỗ ở tâm (4,4)",
+      "sampleOutput": "otsu_t: 20\notsu_fg_pixels: 8\ncleaned_fg_pixels: 49\niou_after_clean: 1.0\ndice_after_clean: 1.0",
+      "hints": [
+        "Kiểm tra `arr.ndim == 2`, `arr.size > 0`, `arr.dtype == np.uint8` cho `otsu_threshold_numpy`, và `isinstance(kernel_size, int)` lẻ `>= 3` cho `binary_morph_clean`.",
+        "Dùng `np.bincount(arr.ravel(), minlength=256)` và `np.cumsum` để tính nhanh `w0`, `w1`, `mu0`, `mu1` và `sigma_b2 = w0 * w1 * (mu0 - mu1) ** 2` tại các vị trí có `w0 > 0` và `w1 > 0`.",
+        "Với phép Co và Giãn bằng NumPy, đệm `(kernel_size // 2)` lớp `0` xung quanh mảng nhị phân `{0, 1}`, tạo cửa sổ trượt `np.lib.stride_tricks.sliding_window_view(padded, (kernel_size, kernel_size))`, rồi lấy `np.all(windows == 1, axis=(-2, -1))` cho Erosion và `np.any(windows == 1, axis=(-2, -1))` cho Dilation."
+      ],
+      "solution": "import numpy as np\n\ndef otsu_threshold_numpy(gray: np.ndarray) -> tuple[int, np.ndarray]:\n    arr = np.asarray(gray)\n    if arr.ndim != 2 or arr.size == 0 or arr.dtype != np.uint8:\n        raise ValueError(\"gray phải là mảng 2D khác rỗng có kiểu np.uint8.\")\n\n    hist = np.bincount(arr.ravel(), minlength=256).astype(np.float64)\n    probs = hist / float(arr.size)\n    levels = np.arange(256, dtype=np.float64)\n\n    w0 = np.cumsum(probs)\n    w1 = 1.0 - w0\n    cum_mean = np.cumsum(probs * levels)\n    mu_total = cum_mean[-1]\n\n    valid = (w0 > 0.0) & (w1 > 0.0)\n    sigma_b2 = np.zeros(256, dtype=np.float64)\n    mu0 = np.zeros(256, dtype=np.float64)\n    mu1 = np.zeros(256, dtype=np.float64)\n    mu0[valid] = cum_mean[valid] / w0[valid]\n    mu1[valid] = (mu_total - cum_mean[valid]) / w1[valid]\n    sigma_b2[valid] = w0[valid] * w1[valid] * (mu0[valid] - mu1[valid]) ** 2\n\n    best_t = int(np.argmax(sigma_b2))\n    binary_mask = np.where(arr > best_t, np.uint8(255), np.uint8(0))\n    return best_t, binary_mask\n\ndef _morph_step(mask_01: np.ndarray, kernel_size: int, is_dilation: bool) -> np.ndarray:\n    pad = kernel_size // 2\n    padded = np.pad(mask_01, pad_width=pad, mode=\"constant\", constant_values=0)\n    windows = np.lib.stride_tricks.sliding_window_view(padded, (kernel_size, kernel_size))\n    out = np.any(windows == 1, axis=(-2, -1)) if is_dilation else np.all(windows == 1, axis=(-2, -1))\n    return out.astype(np.uint8)\n\ndef binary_morph_clean(mask: np.ndarray, kernel_size: int = 3) -> np.ndarray:\n    arr = np.asarray(mask)\n    if arr.ndim != 2 or arr.size == 0:\n        raise ValueError(\"mask phải là mảng 2D khác rỗng.\")\n    if not isinstance(kernel_size, int) or kernel_size < 3 or kernel_size % 2 == 0:\n        raise ValueError(\"kernel_size phải là số nguyên lẻ >= 3.\")\n\n    m01 = (arr > 0).astype(np.uint8)\n    opened = _morph_step(_morph_step(m01, kernel_size, is_dilation=False), kernel_size, is_dilation=True)\n    closed = _morph_step(_morph_step(opened, kernel_size, is_dilation=True), kernel_size, is_dilation=False)\n    return closed * np.uint8(255)",
+      "rubric": [
+        "Kiểm tra đầy đủ kích thước 2D, kiểu np.uint8 cho ảnh xám và tính lẻ >= 3 của kernel_size, ném ValueError khi vi phạm.",
+        "Tính chính xác xác suất lớp, trung bình lớp và cực đại hóa phương sai liên lớp trong Otsu, khớp kết quả với OpenCV.",
+        "Cài đặt đúng thứ tự Opening (Co rồi Giãn) và Closing (Giãn rồi Co) với đệm 0 để đạt IoU = 1.0 và Dice = 1.0 trên lưới kiểm thử 9x9."
+      ]
+    }
+  ]
+}

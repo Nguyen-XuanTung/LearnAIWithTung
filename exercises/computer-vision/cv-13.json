@@ -1,0 +1,72 @@
+{
+  "lessonId": "cv-13",
+  "quizzes": [
+    {
+      "id": "cv-13-q1",
+      "type": "single_choice",
+      "question": "Một ảnh `80 x 80` đi qua backbone có `stride = 16` cho lưới đặc trưng `5 x 5`. Tại ô lưới `(row = 2, col = 2)`, ta đặt một anchor vuông kích thước `32 x 32` (hộp `xyxy = [24, 24, 56, 56]`). Với hộp thật `gt = [28, 20, 60, 52]`, vector độ lệch mục tiêu `(tx*, ty*, tw*, th*)` bằng bao nhiêu?",
+      "options": [
+        "`(0.125, -0.125, 0.0, 0.0)`",
+        "`(4.0, -4.0, 1.0, 1.0)`",
+        "`(-0.125, 0.125, 0.0, 0.0)`",
+        "`(0.25, -0.25, 0.0, 0.0)`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tâm anchor tại `(40, 40)` với `wa = 32, ha = 32`; tâm hộp thật tại `(44, 36)` với `wg = 32, hg = 32`. Do đó `tx* = (44 - 40) / 32 = 0.125`, `ty* = (36 - 40) / 32 = -0.125`, còn `tw* = ln(32 / 32) = 0.0` và `th* = ln(32 / 32) = 0.0`."
+    },
+    {
+      "id": "cv-13-q2",
+      "type": "single_choice",
+      "question": "Điểm khác biệt cốt lõi nào giúp `RoIAlign` trong Faster R-CNN khắc phục sai số vị trí của `RoI Pooling` trên các vật thể nhỏ?",
+      "options": [
+        "Thay phép làm tròn tọa độ nguyên bằng nội suy song tuyến tính (bilinear interpolation) tại các điểm lấy mẫu liên tục",
+        "Loại bỏ hoàn toàn nhánh RPN để dự đoán trực tiếp trên lưới `5 x 5`",
+        "Thay hàm mất mát Smooth L1 bằng thuật toán khớp cặp Hungary",
+        "Chỉ trích xuất đặc trưng từ tầng tích chập đầu tiên thay vì bản đồ đặc trưng sâu"
+      ],
+      "correctAnswer": 0,
+      "explanation": "RoI Pooling làm tròn tọa độ hộp đề xuất và chia ô theo số nguyên nên gây lệch lượng tử hóa vài pixel. RoIAlign giữ nguyên tọa độ thực và dùng nội suy song tuyến tính tại các điểm mẫu trong từng ô con."
+    },
+    {
+      "id": "cv-13-q3",
+      "type": "true_false",
+      "question": "Nhờ dùng cơ chế khớp cặp song ánh (Bipartite Matching) bằng thuật toán Hungary giữa tập cố định Object Queries và các vật thể thật lúc huấn luyện, kiến trúc DETR không cần bước Non-Maximum Suppression (NMS) khi suy luận.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Thuật toán Hungary ép mỗi vật thể thật chỉ được khớp với đúng một Object Query duy nhất, còn các query dư được huấn luyện dự đoán lớp `no-object`. Vì không tạo nhiều hộp trùng lặp cho cùng một vật thể, DETR không cần anchor box thủ công lẫn NMS."
+    },
+    {
+      "id": "cv-13-q4",
+      "type": "code_output",
+      "question": "Đoạn code chuẩn hóa mảnh ảnh `5 x 5` OpenCV BGR và hộp giới hạn `xyxy` sang chuẩn YOLO/DETR dưới đây in ra kết quả nào?\n```python\nimport cv2\nimport numpy as np\n\npatch_bgr = np.full((5, 5, 3), [100, 50, 20], dtype=np.uint8)\npatch_bgr[1:4, 1:4] = [30, 80, 220]\nrgb = cv2.cvtColor(patch_bgr, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0\ntensor = np.transpose(rgb, (2, 0, 1))[np.newaxis, ...]\nx1, y1, x2, y2 = 1.0, 1.0, 4.0, 4.0\ncx, cy, bw, bh = (x1 + x2) / 10.0, (y1 + y2) / 10.0, (x2 - x1) / 5.0, (y2 - y1) / 5.0\nprint(tensor.shape, round(float(tensor[0, 0, 2, 2]), 4), [cx, cy, bw, bh])\n```",
+      "options": [
+        "`(1, 3, 5, 5) 0.8627 [0.5, 0.5, 0.6, 0.6]`",
+        "`(1, 3, 5, 5) 0.1176 [0.5, 0.5, 0.6, 0.6]`",
+        "`(1, 5, 5, 3) 0.8627 [0.4, 0.4, 0.6, 0.6]`",
+        "`(1, 3, 5, 5) 0.8627 [2.5, 2.5, 3.0, 3.0]`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Sau `cv2.COLOR_BGR2RGB`, pixel `(2, 2)` có `RGB = [220, 80, 30]`, nên kênh `0` (R) sau khi chia `255.0` bằng `220 / 255.0 = 0.8627`. Phép `transpose(2, 0, 1)` + thêm trục batch tạo shape `(1, 3, 5, 5)`. Hộp `[1, 1, 4, 4]` trên ảnh `5 x 5` có tâm chuẩn hóa `(0.5, 0.5)` và kích thước `(0.6, 0.6)`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "cv-13-ex1",
+      "title": "Mã hóa Anchor Box và Khớp cặp song ánh DETR (Hungarian Matching)",
+      "prompt": "Viết hai hàm `encode_anchor_targets(anchors_xyxy, gt_xyxy)` và `detr_bipartite_match(pred_probs, pred_boxes_xyxy, gt_labels, gt_boxes_xyxy, lambda_cls=1.0, lambda_l1=5.0, lambda_giou=2.0)` bằng NumPy và `scipy.optimize.linear_sum_assignment`. Hàm đầu nhận mảng `anchors_xyxy` dạng `(A, 4)` và hộp thật `gt_xyxy` dạng `(4,)`, trả về `(deltas, ious)` trong đó `deltas` có dạng `(A, 4)` gồm `(tx, ty, tw, th)` và `ious` có dạng `(A,)`. Hàm thứ hai nhận ma trận xác suất `(N_q, K + 1)` (cột cuối là lớp `no-object`), hộp dự đoán `(N_q, 4)` dạng `xyxy` chuẩn hóa, nhãn thật `(M,)` và hộp thật `(M, 4)` dạng `xyxy`, tính ma trận chi phí kết hợp `-p(c_j)`, sai số L1 trên `cxcywh` và `1 - GIoU`, rồi trả về dict gồm `pairs`, `unmatched_queries` và `total_cost` (làm tròn 4 chữ số). Cả hai hàm phải kiểm tra đầu vào hợp lệ (`x2 > x1`, `y2 > y1`, `M <= N_q`) và ném `ValueError` nếu vi phạm.",
+      "starterCode": "import numpy as np\nfrom scipy.optimize import linear_sum_assignment\n\ndef encode_anchor_targets(\n    anchors_xyxy: np.ndarray,\n    gt_xyxy: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\ndef detr_bipartite_match(\n    pred_probs: np.ndarray,\n    pred_boxes_xyxy: np.ndarray,\n    gt_labels: np.ndarray,\n    gt_boxes_xyxy: np.ndarray,\n    lambda_cls: float = 1.0,\n    lambda_l1: float = 5.0,\n    lambda_giou: float = 2.0,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\nanchors_sample = np.array([[24.0, 24.0, 56.0, 56.0], [8.0, 8.0, 40.0, 40.0]], dtype=np.float64)\ngt_sample = np.array([28.0, 20.0, 60.0, 52.0], dtype=np.float64)\ndeltas_out, ious_out = encode_anchor_targets(anchors_sample, gt_sample)\n\nprobs_sample = np.array([[0.70, 0.20, 0.10], [0.15, 0.75, 0.10], [0.10, 0.10, 0.80]], dtype=np.float64)\npboxes_sample = np.array([[0.22, 0.20, 0.42, 0.40], [0.50, 0.50, 0.80, 0.80], [0.10, 0.10, 0.20, 0.20]], dtype=np.float64)\nglabels_sample = np.array([0, 1], dtype=np.int64)\ngboxes_sample = np.array([[0.20, 0.20, 0.40, 0.40], [0.55, 0.50, 0.85, 0.80]], dtype=np.float64)\nmatch_out = detr_bipartite_match(probs_sample, pboxes_sample, glabels_sample, gboxes_sample)\n\nprint(\"ious:\", [round(float(v), 4) for v in ious_out])\nprint(\"anchor0_deltas:\", [round(float(v), 4) for v in deltas_out[0]])\nprint(\"match_pairs:\", match_out[\"pairs\"])\nprint(\"unmatched_queries:\", match_out[\"unmatched_queries\"])\nprint(\"total_cost:\", match_out[\"total_cost\"])",
+      "sampleInput": "anchors=(2, 4), gt=[28, 20, 60, 52]; probs=(3, 3), pboxes=(3, 4), glabels=[0, 1], gboxes=(2, 4)",
+      "sampleOutput": "ious: [0.6203, 0.1327]\nanchor0_deltas: [0.125, -0.125, 0.0, 0.0]\nmatch_pairs: [(0, 0), (1, 1)]\nunmatched_queries: [2]\ntotal_cost: -0.1649",
+      "hints": [
+        "Trong `encode_anchor_targets`, tính `wa = x2 - x1`, `ha = y2 - y1`, tâm `(cxa, cya)`, rồi tính `tx = (cxg - cxa) / wa`, `ty = (cyg - cya) / ha`, `tw = np.log(wg / wa)` và `th = np.log(hg / ha)`.",
+        "Trong `detr_bipartite_match`, chuyển cả hộp dự đoán và hộp thật từ `xyxy` sang `cxcywh` trước khi tính sai số L1 `np.sum(np.abs(...), axis=-1)`.",
+        "Tính `GIoU = IoU - (area_C - union) / area_C` với `C` là hộp bao nhỏ nhất chứa cả hai hộp, lập ma trận chi phí `N_q x M` rồi truyền vào `linear_sum_assignment(cost_matrix)`."
+      ],
+      "solution": "import numpy as np\nfrom scipy.optimize import linear_sum_assignment\n\ndef encode_anchor_targets(\n    anchors_xyxy: np.ndarray,\n    gt_xyxy: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray]:\n    anchors = np.asarray(anchors_xyxy, dtype=np.float64)\n    gt = np.asarray(gt_xyxy, dtype=np.float64)\n    if anchors.ndim == 1:\n        anchors = anchors[np.newaxis, ...]\n    if anchors.ndim != 2 or anchors.shape[0] == 0 or anchors.shape[1] != 4:\n        raise ValueError(\"anchors_xyxy phải có dạng (A, 4) với A >= 1.\")\n    if gt.shape != (4,):\n        raise ValueError(\"gt_xyxy phải có dạng (4,).\")\n    wa = anchors[:, 2] - anchors[:, 0]\n    ha = anchors[:, 3] - anchors[:, 1]\n    wg = gt[2] - gt[0]\n    hg = gt[3] - gt[1]\n    if np.any(wa <= 0) or np.any(ha <= 0) or wg <= 0 or hg <= 0:\n        raise ValueError(\"Mọi hộp phải thỏa mãn x2 > x1 và y2 > y1.\")\n    cxa = anchors[:, 0] + 0.5 * wa\n    cya = anchors[:, 1] + 0.5 * ha\n    cxg = gt[0] + 0.5 * wg\n    cyg = gt[1] + 0.5 * hg\n    deltas = np.stack([(cxg - cxa) / wa, (cyg - cya) / ha, np.log(wg / wa), np.log(hg / ha)], axis=-1)\n    ix1 = np.maximum(anchors[:, 0], gt[0])\n    iy1 = np.maximum(anchors[:, 1], gt[1])\n    ix2 = np.minimum(anchors[:, 2], gt[2])\n    iy2 = np.minimum(anchors[:, 3], gt[3])\n    inter = np.maximum(0.0, ix2 - ix1) * np.maximum(0.0, iy2 - iy1)\n    union = wa * ha + wg * hg - inter\n    ious = np.where(union > 0.0, inter / union, 0.0)\n    return deltas, ious\n\ndef _xyxy_to_cxcywh(boxes: np.ndarray) -> np.ndarray:\n    return np.stack([0.5 * (boxes[:, 0] + boxes[:, 2]), 0.5 * (boxes[:, 1] + boxes[:, 3]), boxes[:, 2] - boxes[:, 0], boxes[:, 3] - boxes[:, 1]], axis=-1)\n\ndef _giou_matrix(boxes_a: np.ndarray, boxes_b: np.ndarray) -> np.ndarray:\n    n, m = boxes_a.shape[0], boxes_b.shape[0]\n    giou = np.zeros((n, m), dtype=np.float64)\n    for i in range(n):\n        for j in range(m):\n            ix1, iy1 = max(boxes_a[i, 0], boxes_b[j, 0]), max(boxes_a[i, 1], boxes_b[j, 1])\n            ix2, iy2 = min(boxes_a[i, 2], boxes_b[j, 2]), min(boxes_a[i, 3], boxes_b[j, 3])\n            inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)\n            area_a = max(0.0, boxes_a[i, 2] - boxes_a[i, 0]) * max(0.0, boxes_a[i, 3] - boxes_a[i, 1])\n            area_b = max(0.0, boxes_b[j, 2] - boxes_b[j, 0]) * max(0.0, boxes_b[j, 3] - boxes_b[j, 1])\n            union = area_a + area_b - inter\n            iou = inter / union if union > 0.0 else 0.0\n            cx1, cy1 = min(boxes_a[i, 0], boxes_b[j, 0]), min(boxes_a[i, 1], boxes_b[j, 1])\n            cx2, cy2 = max(boxes_a[i, 2], boxes_b[j, 2]), max(boxes_a[i, 3], boxes_b[j, 3])\n            area_c = max(0.0, cx2 - cx1) * max(0.0, cy2 - cy1)\n            giou[i, j] = iou - ((area_c - union) / area_c if area_c > 0.0 else 0.0)\n    return giou\n\ndef detr_bipartite_match(\n    pred_probs: np.ndarray,\n    pred_boxes_xyxy: np.ndarray,\n    gt_labels: np.ndarray,\n    gt_boxes_xyxy: np.ndarray,\n    lambda_cls: float = 1.0,\n    lambda_l1: float = 5.0,\n    lambda_giou: float = 2.0,\n) -> dict[str, object]:\n    probs = np.asarray(pred_probs, dtype=np.float64)\n    pb = np.asarray(pred_boxes_xyxy, dtype=np.float64)\n    gl = np.asarray(gt_labels, dtype=np.int64)\n    gb = np.asarray(gt_boxes_xyxy, dtype=np.float64)\n    if probs.ndim != 2 or probs.shape[0] == 0 or probs.shape[1] < 2:\n        raise ValueError(\"pred_probs phải có dạng (N_q, K + 1).\")\n    n_q, n_cls_total = probs.shape\n    if pb.shape != (n_q, 4) or gl.ndim != 1 or gb.ndim != 2 or gb.shape != (gl.shape[0], 4):\n        raise ValueError(\"Kích thước hộp hoặc nhãn không khớp.\")\n    if gl.shape[0] > n_q:\n        raise ValueError(\"M không được lớn hơn N_q.\")\n    if np.any(gl < 0) or np.any(gl >= n_cls_total - 1):\n        raise ValueError(\"gt_labels nằm ngoài phạm vi lớp vật thể.\")\n    if np.any(pb[:, 2] <= pb[:, 0]) or np.any(pb[:, 3] <= pb[:, 1]) or np.any(gb[:, 2] <= gb[:, 0]) or np.any(gb[:, 3] <= gb[:, 1]):\n        raise ValueError(\"Hộp phải thỏa mãn x2 > x1 và y2 > y1.\")\n    if gl.shape[0] == 0:\n        return {\"pairs\": [], \"unmatched_queries\": list(range(n_q)), \"total_cost\": 0.0}\n    pb_c = _xyxy_to_cxcywh(pb)\n    gb_c = _xyxy_to_cxcywh(gb)\n    cost_cls = -probs[:, gl]\n    cost_l1 = np.sum(np.abs(pb_c[:, np.newaxis, :] - gb_c[np.newaxis, :, :]), axis=-1)\n    giou_mat = _giou_matrix(pb, gb)\n    cost_matrix = lambda_cls * cost_cls + lambda_l1 * cost_l1 + lambda_giou * (1.0 - giou_mat)\n    row_ind, col_ind = linear_sum_assignment(cost_matrix)\n    matched = set(row_ind.tolist())\n    return {\n        \"pairs\": [(int(r), int(c)) for r, c in zip(row_ind, col_ind)],\n        \"unmatched_queries\": [q for q in range(n_q) if q not in matched],\n        \"total_cost\": round(float(cost_matrix[row_ind, col_ind].sum()), 4),\n    }",
+      "rubric": [
+        "Kiểm tra chặt chẽ chiều mảng, điều kiện x2 > x1, y2 > y1, miền nhãn và điều kiện M <= N_q.",
+        "Tính chính xác IoU và mã hóa độ lệch Anchor (tx, ty, tw, th).",
+        "Tính đúng ma trận chi phí khớp cặp DETR gồm thành phần phân loại, L1 trên cxcywh và Generalized IoU, giải đúng bằng thuật toán Hungary."
+      ]
+    }
+  ]
+}

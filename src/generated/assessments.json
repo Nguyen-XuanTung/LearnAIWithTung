@@ -1106,5 +1106,318 @@
         "explanation": "Một dự án Deep Learning bài bản luôn tránh rò rỉ dữ liệu từ `val`/`test`, thiết lập tái lập (`SEED`), kiểm chứng pipeline bằng baseline nhỏ trước khi mở rộng, dùng tập `val` để lưu checkpoint tốt nhất và phân tích lỗi có hệ thống, rồi mới chấm điểm khách quan một lần trên `test`."
       }
     ]
+  },
+  "computer-vision": {
+    "courseId": "computer-vision",
+    "title": "Kiểm tra tổng hợp: Computer Vision",
+    "description": "Bài kiểm tra tổng hợp 26 câu bao phủ toàn bộ 16 bài học từ cv-01 đến cv-16: biểu diễn ảnh số, không gian màu và biến đổi hình học, lọc ảnh, phát hiện biên cạnh, phân ngưỡng Otsu và hình thái học, đặc trưng và đối khớp ảnh, phép biến đổi Homography, phân loại ảnh và các kiến trúc CNN, Transfer Learning, Data Augmentation, nền tảng và kiến trúc Object Detection, phân vùng ảnh với U-Net và chỉ số Dice, Vision Transformer và quy trình dự án Computer Vision hoàn chỉnh.",
+    "questions": [
+      {
+        "id": "cv-assess-01",
+        "type": "numeric",
+        "question": "Một ảnh màu RGB có kích thước không gian $H = 256$, $W = 256$ và $C = 3$ kênh được chuyển sang kiểu `float32` (mỗi phần tử chiếm $4$ byte) để đưa vào mô hình học sâu. Dung lượng bộ nhớ của tensor ảnh này tính theo đơn vị KiB ($1\\text{ KiB} = 1024\\text{ byte}$) bằng bao nhiêu?",
+        "correctAnswer": 768,
+        "numericTolerance": 0.01,
+        "explanation": "Tổng số phần tử trong tensor kích thước $(256, 256, 3)$ là $256 \\times 256 \\times 3 = 196608$. Với kiểu `float32` ($4$ byte mỗi phần tử), dung lượng là $196608 \\times 4 = 786432$ byte. Quy đổi sang KiB ta được $786432 / 1024 = 768\\text{ KiB}$."
+      },
+      {
+        "id": "cv-assess-02",
+        "type": "code_output",
+        "question": "Đoạn code chuyển đổi ảnh OpenCV `BGR` kiểu `uint8` sang tensor chuẩn hóa PyTorch `RGB` dưới đây in ra kết quả nào?\n```python\nimport cv2\nimport numpy as np\nimport torch\n\nbgr = np.array([[[51, 102, 204], [0, 255, 0]], [[255, 0, 0], [102, 102, 102]]], dtype=np.uint8)\nrgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)\ntensor = torch.from_numpy(rgb).permute(2, 0, 1).unsqueeze(0).float() / 255.0\nprint(list(tensor.shape), [round(v, 2) for v in tensor[0, :, 0, 0].tolist()])\n```",
+        "options": [
+          "[1, 3, 2, 2] [0.2, 0.4, 0.8]",
+          "[1, 3, 2, 2] [0.8, 0.4, 0.2]",
+          "[1, 2, 2, 3] [0.8, 0.4, 0.2]",
+          "[3, 1, 2, 2] [0.2, 0.4, 0.8]"
+        ],
+        "correctAnswer": 1,
+        "explanation": "Hàm `cv2.cvtColor(..., cv2.COLOR_BGR2RGB)` đảo kênh của pixel `(0, 0)` từ BGR `(51, 102, 204)` sang RGB `(204, 102, 51)`. Sau khi `permute(2, 0, 1)` và `unsqueeze(0)`, shape trở thành `[1, 3, 2, 2]`. Chia cho `255.0` thu được `[204/255, 102/255, 51/255] = [0.8, 0.4, 0.2]`."
+      },
+      {
+        "id": "cv-assess-03",
+        "type": "single_choice",
+        "question": "Vì sao khi cần tách đối tượng theo màu sắc dưới điều kiện ánh sáng thay đổi (bóng râm hoặc đèn chiếu mạnh), không gian màu `HSV` thường ưu việt hơn `RGB`, và cần lưu ý dải giá trị nào trong OpenCV kiểu `uint8`?",
+        "options": [
+          "Trong `HSV`, thông tin sắc độ (`Hue`) và độ bão hòa (`Saturation`) được tách khỏi độ sáng (`Value`), còn trên ảnh `uint8` của OpenCV thì `H` nằm trong `[0, 179]` trong khi `S` và `V` nằm trong `[0, 255]`",
+          "Trong `HSV`, cả ba kênh `H`, `S`, `V` đều lưu giá trị chuẩn hóa trong `[0, 100]` nên miễn nhiễm hoàn toàn với nhiễu cảm biến",
+          "Không gian `RGB` không biểu diễn được màu xanh lá cây và màu đỏ thuần túy",
+          "OpenCV lưu kênh `H` kiểu `uint8` trong dải `[0, 360]` tương ứng trực tiếp với góc độ trên vòng tròn màu"
+        ],
+        "correctAnswer": 0,
+        "explanation": "Trong không gian `RGB`, thay đổi cường độ sáng làm cả ba kênh R, G, B cùng tăng hoặc giảm đồng thời, khiến việc đặt ngưỡng hộp chữ nhật trong RGB kém ổn định. Không gian `HSV` tách sắc độ `H` khỏi độ sáng `V`, giúp ngưỡng màu bền hơn. Lưu ý đặc thù của OpenCV với ảnh `uint8` là góc Hue từ $0^{\\circ}$ đến $360^{\\circ}$ được chia đôi để vừa trong 1 byte thành dải `[0, 179]`."
+      },
+      {
+        "id": "cv-assess-04",
+        "type": "multiple_choice",
+        "question": "Những nhận định nào sau đây là đúng về các phép biến đổi hình học và nội suy ảnh số?",
+        "options": [
+          "Phép biến đổi Affine 2D dùng ma trận $2 \\times 3$ có 6 bậc tự do (tịnh tiến, xoay, co giãn, xiên) và bảo toàn tính song song của các đường thẳng",
+          "Áp dụng ánh xạ ngược (inverse mapping) từ tọa độ pixel đích về ảnh nguồn kết hợp nội suy giúp tránh hiện tượng xuất hiện các lỗ trống đen trên ảnh kết quả so với ánh xạ thuận",
+          "Khi phóng to hoặc xoay một mặt nạ phân vùng chứa nhãn lớp rời rạc `{0, 1, 2}`, cần dùng nội suy `cv2.INTER_NEAREST` thay vì `cv2.INTER_LINEAR` để tránh tạo ra nhãn trung gian giả như `0.5` hoặc `1.5`",
+          "Khi thu nhỏ ảnh xuống kích thước thấp hơn nhiều lần, `cv2.INTER_NEAREST` luôn cho chất lượng mượt và ít răng cưa hơn `cv2.INTER_AREA`"
+        ],
+        "correctAnswer": [
+          0,
+          1,
+          2
+        ],
+        "explanation": "Ma trận Affine $2 \\times 3$ gồm phần tuyến tính $2 \\times 2$ và vector tịnh tiến $2 \\times 1$ (6 tham số), giữ tính thẳng hàng và song song. Ánh xạ ngược duyệt qua mọi pixel của lưới đích nên không bỏ sót điểm ảnh. Với mặt nạ nhãn rời rạc, `INTER_NEAREST` bảo toàn nguyên vẹn giá trị lớp gốc. Ngược lại, khi thu nhỏ ảnh mạnh, `INTER_AREA` lấy trung bình vùng pixel nên giảm răng cưa tốt hơn nhiều so với `INTER_NEAREST`."
+      },
+      {
+        "id": "cv-assess-05",
+        "type": "numeric",
+        "question": "Một bộ lọc làm mờ Gaussian 2D kích thước $5 \\times 5$ có tính tách được (separable), nên có thể phân tích thành tích ngoài của hai bộ lọc 1D kích thước $5 \\times 1$ và $1 \\times 5$. Khi thay thế tích chập 2D trực tiếp bằng hai lượt lọc 1D liên tiếp (bỏ qua phần chi phí biên), số phép nhân trên mỗi điểm ảnh giảm từ $25$ xuống còn bao nhiêu?",
+        "correctAnswer": 10,
+        "numericTolerance": 0.01,
+        "explanation": "Tích chập 2D trực tiếp với kernel $k \\times k = 5 \\times 5$ cần $5 \\times 5 = 25$ phép nhân cho mỗi điểm ảnh. Khi tách thành một lượt lọc dọc $5 \\times 1$ ($5$ phép nhân) và một lượt lọc ngang $1 \\times 5$ ($5$ phép nhân), tổng số phép nhân trên mỗi điểm ảnh chỉ còn $5 + 5 = 10$."
+      },
+      {
+        "id": "cv-assess-06",
+        "type": "single_choice",
+        "question": "So với bộ lọc Gaussian thông thường và bộ lọc trung vị (Median), đặc điểm nổi bật nhất của bộ lọc song phương (Bilateral Filter) là gì?",
+        "options": [
+          "Giảm nhiễu trên vùng phẳng nhưng vẫn giữ sắc nét ranh giới biên cạnh nhờ kết hợp trọng số theo khoảng cách không gian với trọng số theo độ chênh lệch cường độ sáng",
+          "Chỉ lấy giá trị trung bình cộng đều trên toàn bộ cửa sổ $k \\times k$ để tăng tốc độ tính toán lên mức $O(1)$",
+          "Thay thế mọi điểm ảnh bằng giá trị nhỏ nhất trong cửa sổ lân cận giống phép co hình thái học",
+          "Luôn loại bỏ nhiễu muối tiêu hiệu quả hơn bộ lọc trung vị với mọi mật độ nhiễu xung"
+        ],
+        "correctAnswer": 0,
+        "explanation": "Bộ lọc Gaussian chỉ dựa vào khoảng cách không gian nên làm nhòe cả các đường biên sắc nét. Bilateral Filter nhân thêm một nhân Gaussian theo chênh lệch cường độ $\\lvert I(q) - I(p) \\rvert$, khiến các điểm ảnh nằm bên kia biên cạnh (khác biệt độ sáng lớn) nhận trọng số gần bằng 0, nhờ đó bảo toàn biên tốt. Trong khi đó, với nhiễu xung muối tiêu cực trị `0`/`255`, bộ lọc trung vị vẫn là lựa chọn phù hợp nhất."
+      },
+      {
+        "id": "cv-assess-07",
+        "type": "numeric",
+        "question": "Tại một điểm ảnh trên ảnh xám, toán tử Sobel theo phương ngang và phương dọc trả về hai thành phần đạo hàm xấp xỉ lần lượt là $G_x = 6$ và $G_y = -8$. Độ lớn gradient biên $G = \\sqrt{G_x^2 + G_y^2}$ tại điểm ảnh này bằng bao nhiêu?",
+        "correctAnswer": 10,
+        "numericTolerance": 0.01,
+        "explanation": "Áp dụng công thức độ lớn gradient Euclid tại điểm ảnh: $G = \\sqrt{G_x^2 + G_y^2} = \\sqrt{6^2 + (-8)^2} = \\sqrt{36 + 64} = \\sqrt{100} = 10$."
+      },
+      {
+        "id": "cv-assess-08",
+        "type": "multiple_choice",
+        "question": "Những nhận định nào sau đây là đúng về phát hiện biên cạnh bằng bộ lọc Laplacian và thuật toán Canny?",
+        "options": [
+          "Thuật toán Canny thực hiện làm mượt Gaussian trước khi tính gradient nhằm giảm nhiễu giả trước bước lấy đạo hàm",
+          "Bước Non-Maximum Suppression trong Canny so sánh độ lớn gradient của mỗi pixel với hai láng giềng dọc theo hướng gradient để làm mảnh đường biên xuống độ rộng 1 pixel",
+          "Bước ngưỡng trễ (Hysteresis Thresholding) dùng hai ngưỡng $T_{\\text{low}}$ và $T_{\\text{high}}$ để giữ lại các pixel biên yếu nằm giữa hai ngưỡng nếu chúng kết nối liên thông với pixel biên mạnh vượt ngưỡng $T_{\\text{high}}$",
+          "Toán tử Laplacian dùng đạo hàm bậc hai nên ít nhạy cảm với nhiễu hơn toán tử Sobel bậc một ngay cả khi chưa làm mượt ảnh"
+        ],
+        "correctAnswer": [
+          0,
+          1,
+          2
+        ],
+        "explanation": "Quy trình Canny gồm: làm mượt Gaussian, tính độ lớn và hướng gradient (Sobel), làm mảnh biên bằng NMS theo phương vuông góc đường biên (tức phương gradient), và lọc ngưỡng trễ với $T_{\\text{low}}, T_{\\text{high}}$. Ngược lại, đạo hàm bậc hai (Laplacian) khuếch đại nhiễu tần số cao mạnh hơn đạo hàm bậc một, nên thực tế thường kết hợp làm mượt thành Laplacian of Gaussian (LoG)."
+      },
+      {
+        "id": "cv-assess-09",
+        "type": "true_false",
+        "question": "Trong thuật toán phân ngưỡng tự động Otsu trên ảnh xám, việc tìm ngưỡng $t^*$ cực đại hóa phương sai giữa hai lớp $\\sigma_B^2(t) = \\omega_0(t)\\omega_1(t)(\\mu_0(t) - \\mu_1(t))^2$ cho kết quả tương đương hoàn toàn với việc cực tiểu hóa tổng phương sai nội lớp $\\sigma_W^2(t)$ vì tổng $\\sigma_W^2(t) + \\sigma_B^2(t)$ luôn bằng phương sai toàn ảnh $\\sigma_T^2$ không phụ thuộc vào $t$.",
+        "correctAnswer": true,
+        "explanation": "Đúng. Với mọi cách chia mức xám thành hai lớp nền và tiền cảnh tại ngưỡng $t$, phương sai tổng của toàn ảnh $\\sigma_T^2$ là hằng số và phân rã đúng bằng $\\sigma_W^2(t) + \\sigma_B^2(t)$. Do đó cực tiểu hóa độ phân tán bên trong hai lớp $\\sigma_W^2(t)$ tương đương chính xác với cực đại hóa độ tách biệt giữa hai lớp $\\sigma_B^2(t)$."
+      },
+      {
+        "id": "cv-assess-10",
+        "type": "code_output",
+        "question": "Đoạn code OpenCV sau thực hiện phép mở hình thái học (`MORPH_OPEN`) trên mặt nạ nhị phân `5 x 5` chứa một khối đặc `3 x 3` và một điểm nhiễu rời ở góc trên phải. Kết quả in ra là gì?\n```python\nimport cv2\nimport numpy as np\n\nmask = np.array([\n    [0, 0, 0, 0, 1],\n    [0, 1, 1, 1, 0],\n    [0, 1, 1, 1, 0],\n    [0, 1, 1, 1, 0],\n    [0, 0, 0, 0, 0],\n], dtype=np.uint8)\nkernel = np.ones((3, 3), dtype=np.uint8)\nopened = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel, borderType=cv2.BORDER_CONSTANT, borderValue=0)\nprint(int(mask.sum()), int(opened.sum()), int(opened[0, 4]))\n```",
+        "options": [
+          "10 9 0",
+          "10 10 1",
+          "10 1 0",
+          "10 0 0"
+        ],
+        "correctAnswer": 0,
+        "explanation": "Mặt nạ ban đầu có $9 + 1 = 10$ pixel bằng `1`. Phép mở (`MORPH_OPEN`) gồm co (erosion) rồi giãn (dilation) bằng phần tử cấu trúc `3 x 3`: bước co xóa sạch điểm nhiễu đơn độc tại `(0, 4)` và thu gọn khối `3 x 3` thành đúng 1 pixel trung tâm tại `(2, 2)`; bước giãn sau đó khôi phục lại khối `3 x 3` có tổng bằng `9`, còn `opened[0, 4]` bằng `0`."
+      },
+      {
+        "id": "cv-assess-11",
+        "type": "single_choice",
+        "question": "Khi so sánh bộ phát hiện góc Harris với bộ phát hiện và mô tả đặc trưng SIFT, nhận định nào sau đây mô tả đúng tính bất biến của hai phương pháp?",
+        "options": [
+          "Bộ phát hiện góc Harris bất biến với phép xoay ảnh vì dựa trên hai trị riêng $\\lambda_1, \\lambda_2$ của ma trận cấu trúc $M$, nhưng không bất biến với phép co giãn tỷ lệ lớn; SIFT đạt được bất biến tỷ lệ nhờ tìm cực trị trên tháp không gian tỷ lệ Difference of Gaussians (DoG)",
+          "Cả Harris và SIFT đều hoàn toàn bất biến với mọi phép biến đổi phối cảnh (perspective) 3D góc nghiêng lớn",
+          "Harris bất biến tỷ lệ nhưng thay đổi mạnh khi xoay ảnh $90^{\\circ}$",
+          "SIFT chỉ hoạt động trên ảnh nhị phân và dùng khoảng cách Hamming để so khớp"
+        ],
+        "correctAnswer": 0,
+        "explanation": "Khi xoay ảnh, các trị riêng $\\lambda_1, \\lambda_2$ của ma trận cấu trúc Harris $M$ giữ nguyên, giúp tiêu chí đáp ứng góc $R = \\det(M) - k\\,\\text{trace}(M)^2$ bất biến với phép xoay. Tuy nhiên, một góc sắc khi phóng to lên nhiều lần có thể chỉ trông như cạnh phẳng trong cửa sổ Harris cố định. SIFT giải quyết hạn chế này bằng tháp ảnh DoG đa tỷ lệ và gán hướng chủ đạo cho vector mô tả 128 chiều."
+      },
+      {
+        "id": "cv-assess-12",
+        "type": "multiple_choice",
+        "question": "Trong quy trình đối khớp đặc trưng và ước lượng ma trận Homography giữa hai góc nhìn của một mặt phẳng, những thực hành nào sau đây là chính xác?",
+        "options": [
+          "Dùng khoảng cách Hamming (`cv2.NORM_HAMMING`) cho vector mô tả nhị phân như ORB và khoảng cách Euclid L2 (`cv2.NORM_L2`) cho vector thực như SIFT",
+          "Áp dụng kiểm tra tỷ lệ Lowe (Lowe's ratio test, ví dụ $d_1 / d_2 < 0.75$) giữa hai láng giềng gần nhất để loại bỏ các cặp khớp mơ hồ trên vùng họa tiết lặp lại",
+          "Dùng thuật toán RANSAC lấy mẫu tối thiểu 4 cặp điểm tương ứng ở mỗi vòng lặp để ước lượng Homography ứng viên và đếm số điểm nội lai (inliers) nhằm kháng lại các cặp khớp sai (outliers)",
+          "Dùng phép biến đổi bình phương tối thiểu thông thường (OLS) trên toàn bộ các cặp điểm thô mà không cần RANSAC vẫn luôn kháng tốt ngay cả khi tỷ lệ khớp sai lên tới 40%"
+        ],
+        "correctAnswer": [
+          0,
+          1,
+          2
+        ],
+        "explanation": "Vector mô tả nhị phân (ORB) đo độ tương đồng bằng số bit khác nhau (Hamming), trong khi descriptor dạng thực (SIFT) dùng chuẩn L2. Lowe's ratio test loại bỏ điểm có láng giềng thứ nhất và thứ hai gần bằng nhau. Do Homography có 8 bậc tự do nên cần tối thiểu 4 cặp điểm không thẳng hàng trong mỗi lần thử của RANSAC để chịu được tỷ lệ ngoại lai cao; ngược lại OLS thuần túy bị kéo lệch nặng chỉ bởi vài cặp khớp sai."
+      },
+      {
+        "id": "cv-assess-13",
+        "type": "numeric",
+        "question": "Cho ma trận biến đổi phối cảnh (Homography) $H = \\begin{bmatrix} 2 & 0 & 4 \\\\ 0 & 3 & 1 \\\\ 0 & 0.5 & 1 \\end{bmatrix}$. Khi biến đổi điểm ảnh nguồn có tọa độ $(x, y) = (2, 2)$ qua dạng đồng nhất $\\tilde{p}' = H [x, y, 1]^\\top$, tọa độ hoành độ $x'$ sau khi chuẩn hóa về hệ tọa độ Euclid 2D bằng bao nhiêu?",
+        "correctAnswer": 4,
+        "numericTolerance": 0.01,
+        "explanation": "Nhân ma trận $H$ với vector đồng nhất $[2, 2, 1]^\\top$ ta thu được: $u = 2(2) + 0(2) + 4(1) = 8$, $v = 0(2) + 3(2) + 1(1) = 7$, và $w = 0(2) + 0.5(2) + 1(1) = 2$. Chia cho thành phần thứ ba $w = 2$ để chuẩn hóa về tọa độ Euclid cho kết quả $x' = u / w = 8 / 2 = 4$ (và $y' = 3.5$)."
+      },
+      {
+        "id": "cv-assess-14",
+        "type": "numeric",
+        "question": "Một batch ảnh tensor có shape `(8, 3, 64, 64)` đi qua tầng `nn.Conv2d(3, 16, kernel_size=3, stride=2, padding=1)` và ngay sau đó đi qua tầng `nn.MaxPool2d(kernel_size=2, stride=2)`. Chiều cao không gian đầu ra $H_{\\text{out}}$ của tensor cuối cùng bằng bao nhiêu?",
+        "correctAnswer": 16,
+        "numericTolerance": 0.01,
+        "explanation": "Sau tầng tích chập với $H = 64$, $k = 3$, $s = 2$, $p = 1$, chiều cao đầu ra là $\\lfloor (64 + 2 \\times 1 - 3) / 2 \\rfloor + 1 = \\lfloor 63 / 2 \\rfloor + 1 = 31 + 1 = 32$. Tầng `MaxPool2d` với $k = 2, s = 2, p = 0$ tiếp tục giảm một nửa chiều cao còn $\\lfloor (32 - 2) / 2 \\rfloor + 1 = 16$."
+      },
+      {
+        "id": "cv-assess-15",
+        "type": "single_choice",
+        "question": "Hai cải tiến kiến trúc quan trọng giúp các mạng CNN hiện đại như ResNet vừa sâu hơn hàng chục lần vừa nhẹ hơn nhiều ở phần đầu phân loại so với VGG-16 là gì?",
+        "options": [
+          "Kết nối phần dư $y = \\mathcal{F}(x) + x$ giúp dòng gradient truyền thông suốt qua đường tắt để tránh suy thoái tối ưu, kết hợp Global Average Pooling (GAP) thay cho các tầng `Linear` khổng lồ sau `Flatten`",
+          "Loại bỏ hoàn toàn mọi hàm kích hoạt phi tuyến và dùng các kernel `11 x 11` ở mọi tầng cuối",
+          "Thay thế toàn bộ các tầng tích chập bằng mạng MLP kết nối đầy đủ ngay từ điểm ảnh đầu vào",
+          "Dùng hai tầng `Softmax` liên tiếp trước lớp phân loại cuối cùng"
+        ],
+        "correctAnswer": 0,
+        "explanation": "VGG-16 tốn hơn 100 triệu tham số chỉ riêng ở tầng `Flatten` nối vào các lớp Fully Connected cuối. Việc thay bằng Global Average Pooling (lấy trung bình mỗi bản đồ đặc trưng về một số duy nhất) cắt giảm mạnh số tham số và giảm quá khớp. Đồng thời, khối phần dư (Residual Block) $y = \\mathcal{F}(x) + x$ tạo đường truyền thẳng cho cả tín hiệu lẫn gradient, khắc phục hiện tượng suy thoái khi tăng độ sâu."
+      },
+      {
+        "id": "cv-assess-16",
+        "type": "code_output",
+        "question": "Đoạn code PyTorch sau cài đặt một khối tích chập tách chiều sâu (Depthwise Separable Convolution) gồm một tầng depthwise `3 x 3` và một tầng pointwise `1 x 1`. Kết quả in ra là gì?\n```python\nimport torch\nimport torch.nn as nn\n\nblock = nn.Sequential(\n    nn.Conv2d(8, 8, kernel_size=3, padding=1, groups=8, bias=False),\n    nn.Conv2d(8, 16, kernel_size=1, bias=True),\n)\nx = torch.randn(2, 8, 16, 16)\ny = block(x)\nparams = sum(p.numel() for p in block.parameters())\nprint(list(y.shape), params)\n```",
+        "options": [
+          "[2, 16, 16, 16] 216",
+          "[2, 16, 16, 16] 720",
+          "[2, 16, 14, 14] 216",
+          "[2, 8, 16, 16] 144"
+        ],
+        "correctAnswer": 0,
+        "explanation": "Với `padding=1` và `kernel_size=3`, kích thước không gian `16 x 16` được giữ nguyên, còn tầng `1 x 1` nâng số kênh từ `8` lên `16`, nên shape đầu ra là `[2, 16, 16, 16]`. Số tham số của tầng depthwise (`groups=8`, không bias) là $8 \\times (1 \\times 3 \\times 3) = 72$. Số tham số của tầng pointwise (`8 -> 16`, có bias) là $16 \\times 8 + 16 = 144$. Tổng cộng bằng $72 + 144 = 216$ tham số."
+      },
+      {
+        "id": "cv-assess-17",
+        "type": "multiple_choice",
+        "question": "Khi áp dụng Transfer Learning và Fine-tuning một backbone tiền huấn luyện trên ImageNet sang bài toán phân loại ảnh mới, những nguyên tắc kỹ thuật nào sau đây là đúng?",
+        "options": [
+          "Khi tập dữ liệu mới rất nhỏ và khá tương đồng với ảnh tự nhiên ImageNet, nên bắt đầu bằng cách đóng băng backbone (Feature Extraction) và chỉ huấn luyện lớp đầu phân loại mới để hạn chế quá khớp",
+          "Khi thực hiện Differential Fine-tuning trên toàn mạng, thường đặt tốc độ học nhỏ hơn (ví dụ $10\\times$) cho phần backbone so với lớp đầu mới khởi tạo ngẫu nhiên để không phá hủy các bộ lọc đã học sẵn",
+          "Dữ liệu đầu vào khi suy luận và huấn luyện vẫn phải chuyển về chuẩn `RGB`, chia về `[0, 1]` và chuẩn hóa theo đúng `mean` và `std` của ImageNet mà backbone đã dùng",
+          "Khi đóng băng một tầng `BatchNorm2d` bằng `requires_grad = False`, PyTorch cũng tự động ngừng cập nhật `running_mean` và `running_var` dù mô hình vẫn đang ở chế độ `train()`"
+        ],
+        "correctAnswer": [
+          0,
+          1,
+          2
+        ],
+        "explanation": "Đóng băng backbone phù hợp khi dữ liệu ít và gần miền gốc, còn fine-tuning phân tầng tốc độ học giúp điều chỉnh nhẹ đặc trưng cấp cao mà không làm vỡ các đặc trưng cấp thấp. Bắt buộc giữ nguyên quy ước kênh RGB và chuẩn hóa mean/std của backbone tiền huấn luyện. Lưu ý quan trọng là `requires_grad = False` chỉ chặn cập nhật trọng số $\\gamma, \\beta$; thống kê `running_mean`/`running_var` của `BatchNorm2d` vẫn thay đổi theo từng batch nếu tầng đó không được chuyển sang `.eval()`."
+      },
+      {
+        "id": "cv-assess-18",
+        "type": "true_false",
+        "question": "Để đánh giá khách quan hiệu năng của mô hình phân loại ảnh trên tập kiểm định (`val`), ta nên giữ nguyên các phép tăng cường ngẫu nhiên như `RandomHorizontalFlip`, `ColorJitter` và `Mixup` khi tính độ chính xác trên tập `val` giống hệt như lúc huấn luyện.",
+        "correctAnswer": false,
+        "explanation": "Sai. Tập `val` và `test` phải dùng quy trình tiền xử lý tất định (như Resize, CenterCrop và Normalize) để kết quả đo lường phản ánh đúng phân bố ảnh thực tế và nhất quán giữa các lần kiểm định. Việc bật ngẫu nhiên Data Augmentation hoặc trộn nhãn bằng Mixup trên `val` sẽ làm phép đo dao động ngẫu nhiên và sai lệch nhãn thật."
+      },
+      {
+        "id": "cv-assess-19",
+        "type": "single_choice",
+        "question": "Khi thiết kế pipeline Data Augmentation cho bài toán phát hiện vật thể (Object Detection) và phân loại biển báo giao thông chỉ hướng trái phải (`left_arrow` so với `right_arrow`), lưu ý nào sau đây là chính xác?",
+        "options": [
+          "Trong Object Detection, phép lật ngang hoặc cắt xén phải cập nhật đồng bộ tọa độ bounding box, đồng thời không dùng phép lật ngang trong bài toán phân biệt nhãn bất đối xứng như biển báo rẽ trái và rẽ phải",
+          "Chỉ cần biến đổi ảnh đầu vào, còn tọa độ bounding box của nhãn thật luôn tự động khớp theo mà không cần tính lại",
+          "Phép `ColorJitter` làm thay đổi tọa độ hộp giới hạn nên bắt buộc phải cập nhật lại các góc `xyxy`",
+          "Mặt nạ phân vùng và bounding box chỉ cần được tăng cường trên tập kiểm tra, không cần trên tập huấn luyện"
+        ],
+        "correctAnswer": 0,
+        "explanation": "Mọi phép biến đổi hình học làm dịch chuyển vị trí pixel đều phải áp dụng đồng bộ lên bounding box hoặc mặt nạ nhãn thật, trong khi biến đổi quang trắc (như độ sáng, tương phản, `ColorJitter`) giữ nguyên vị trí không gian. Ngoài ra, một phép tăng cường chỉ hợp lệ khi bảo toàn được ý nghĩa nhãn (label-preserving): lật ngang một ảnh biển báo rẽ trái sẽ biến nó thành biển rẽ phải, gây nhiễu nhãn trực tiếp."
+      },
+      {
+        "id": "cv-assess-20",
+        "type": "numeric",
+        "question": "Cho hai hộp giới hạn ở định dạng `(x1, y1, x2, y2)` là hộp thật $A = (2, 4, 10, 14)$ và hộp dự đoán $B = (6, 4, 12, 14)$. Giá trị Intersection over Union (IoU) giữa hai hộp này bằng bao nhiêu?",
+        "correctAnswer": 0.4,
+        "numericTolerance": 0.01,
+        "explanation": "Diện tích hộp $A$ là $(10 - 2) \\times (14 - 4) = 8 \\times 10 = 80$. Diện tích hộp $B$ là $(12 - 6) \\times (14 - 4) = 6 \\times 10 = 60$. Vùng giao của hai hộp là $(6, 4, 10, 14)$ có diện tích $(10 - 6) \\times (14 - 4) = 4 \\times 10 = 40$. Diện tích hợp là $80 + 60 - 40 = 100$, suy ra $\\text{IoU} = 40 / 100 = 0.4$."
+      },
+      {
+        "id": "cv-assess-21",
+        "type": "code_output",
+        "question": "Đoạn code Python sau chạy thuật toán Non-Maximum Suppression (NMS) với ngưỡng `iou_threshold = 0.5` trên 4 hộp dự đoán cùng một lớp. Kết quả in ra là gì?\n```python\ndef iou_xyxy(a, b):\n    ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])\n    ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])\n    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)\n    area_a = (a[2] - a[0]) * (a[3] - a[1])\n    area_b = (b[2] - b[0]) * (b[3] - b[1])\n    return inter / (area_a + area_b - inter)\n\nboxes = [(0, 0, 10, 10), (2, 0, 12, 10), (5, 0, 15, 10), (20, 20, 30, 30)]\nscores = [0.90, 0.85, 0.75, 0.60]\norder = sorted(range(len(boxes)), key=lambda i: scores[i], reverse=True)\nkeep = []\nwhile order:\n    i = order.pop(0)\n    keep.append(i)\n    order = [j for j in order if iou_xyxy(boxes[i], boxes[j]) <= 0.5]\nprint(keep)\n```",
+        "options": [
+          "[0, 3]",
+          "[0, 2, 3]",
+          "[0, 1, 2, 3]",
+          "[0, 1, 3]"
+        ],
+        "correctAnswer": 1,
+        "explanation": "Đầu tiên giữ hộp `0` (score `0.90`). So sánh với hộp `0`: $\\text{IoU}(0, 1) = 80 / 120 \\approx 0.667 > 0.5$ nên hộp `1` bị loại; $\\text{IoU}(0, 2) = 50 / 150 \\approx 0.333 \\le 0.5$ nên hộp `2` được giữ lại trong danh sách chờ; $\\text{IoU}(0, 3) = 0$. Tiếp theo giữ hộp `2` (score `0.75`), vì $\\text{IoU}(2, 3) = 0 \\le 0.5$ nên hộp `3` vẫn được giữ. Lưu ý rằng dù $\\text{IoU}(1, 2) \\approx 0.538 > 0.5$, hộp `1` đã bị loại từ bước đầu nên không thể loại hộp `2`. Kết quả là `[0, 2, 3]`."
+      },
+      {
+        "id": "cv-assess-22",
+        "type": "multiple_choice",
+        "question": "Khi so sánh các họ kiến trúc Object Detection tiêu biểu gồm Faster R-CNN, SSD/YOLO và DETR, những phát biểu nào sau đây là chính xác?",
+        "options": [
+          "Faster R-CNN là kiến trúc hai giai đoạn gồm mạng đề xuất vùng RPN và bước trích xuất `RoIAlign` dùng nội suy song tuyến tính để tránh sai số làm tròn tọa độ của `RoIPool`",
+          "Các bộ phát hiện một giai đoạn như SSD hay YOLO kết hợp bản đồ đặc trưng đa tỷ lệ (hoặc FPN) để dự đoán trực tiếp cả vật thể nhỏ và vật thể lớn trong một lượt truyền xuôi tốc độ cao",
+          "DETR sử dụng Transformer Encoder-Decoder cùng các Object Queries và phép khớp song ánh Hungary (Bipartite Matching) trong lúc huấn luyện, qua đó loại bỏ nhu cầu thiết kế hộp neo (anchor boxes) và bước hậu xử lý NMS",
+          "Các bộ phát hiện một giai đoạn dày đặc dùng anchor luôn đạt cân bằng hoàn hảo giữa số mẫu nền và số mẫu vật thể nên không cần kỹ thuật xử lý mất cân bằng như Hard Negative Mining hay Focal Loss"
+        ],
+        "correctAnswer": [
+          0,
+          1,
+          2
+        ],
+        "explanation": "Faster R-CNN tách thành bước sinh vùng ứng viên (RPN) và tinh chỉnh phân loại kèm hồi quy hộp sau `RoIAlign`. SSD và YOLO dùng dự đoán dày đặc trên lưới đa tỷ lệ để đạt tốc độ suy luận thời gian thực. DETR mô hình hóa bài toán thành dự đoán tập hợp (set prediction) với phép khớp 1-1 Hungary nên không cần anchor hay NMS. Trái lại, các mô hình một giai đoạn dày đặc bị áp đảo bởi hàng chục nghìn vùng nền âm, nên phải dùng Focal Loss hoặc Hard Negative Mining."
+      },
+      {
+        "id": "cv-assess-23",
+        "type": "numeric",
+        "question": "Khi đánh giá một mô hình phân vùng nhị phân trên một ảnh y tế, kết quả đếm theo từng pixel so với mặt nạ thật cho $\\text{TP} = 30$, $\\text{FP} = 10$ và $\\text{FN} = 10$. Hệ số Dice (Dice Similarity Coefficient) $\\text{Dice} = \\frac{2\\,\\text{TP}}{2\\,\\text{TP} + \\text{FP} + \\text{FN}}$ bằng bao nhiêu?",
+        "correctAnswer": 0.75,
+        "numericTolerance": 0.01,
+        "explanation": "Thay các giá trị vào công thức hệ số Dice: $\\text{Dice} = \\frac{2 \\times 30}{2 \\times 30 + 10 + 10} = \\frac{60}{80} = 0.75$ (tương ứng với $\\text{IoU} = \\frac{30}{30 + 10 + 10} = 0.6$)."
+      },
+      {
+        "id": "cv-assess-24",
+        "type": "single_choice",
+        "question": "Trong kiến trúc `U-Net` dùng cho bài toán phân vùng ngữ nghĩa (Semantic Segmentation), vai trò cốt lõi của các kết nối tắt (skip connections) nối trực tiếp từ các tầng Encoder sang các tầng Decoder tương ứng là gì?",
+        "options": [
+          "Truyền các bản đồ đặc trưng độ phân giải cao giàu chi tiết không gian từ Encoder sang ghép nối với đặc trưng giàu ngữ nghĩa ở Decoder, giúp khôi phục đường biên vật thể sắc nét",
+          "Loại bỏ hoàn toàn nhu cầu dùng tầng tích chập ở nhánh Decoder",
+          "Biến bài toán phân vùng từng pixel thành bài toán phân loại một nhãn duy nhất cho toàn bức ảnh",
+          "Đảm bảo mọi đối tượng cùng lớp như hai chiếc ô tô cạnh nhau luôn được gán hai ID thể hiện (instance ID) riêng biệt"
+        ],
+        "correctAnswer": 0,
+        "explanation": "Quá trình giảm mẫu (downsampling) ở Encoder giúp mở rộng trường tiếp nhận và nắm bắt ngữ cảnh ngữ nghĩa nhưng làm mất chi tiết tọa độ biên. Nhờ ghép nối đặc trưng nông có độ phân giải cao từ Encoder sang Decoder (concatenation), `U-Net` giữ được ranh giới chính xác đến từng pixel. Lưu ý rằng Semantic Segmentation chỉ gán nhãn lớp cho từng pixel, không phân biệt từng cá thể riêng lẻ như Instance Segmentation."
+      },
+      {
+        "id": "cv-assess-25",
+        "type": "numeric",
+        "question": "Một mô hình Vision Transformer (ViT) nhận ảnh kích thước cố định $H \\times W$. Nếu giữ nguyên kích thước ảnh và giảm một nửa kích thước mỗi mảnh ảnh (patch size $P$) từ $P = 16$ xuống $P = 8$, số lượng patch token $N = (H / P)(W / P)$ sẽ tăng gấp 4 lần. Khi bỏ qua ảnh hưởng nhỏ của 1 token `[CLS]`, độ phức tạp tính toán và bộ nhớ $O(N^2)$ của tầng Self-Attention sẽ tăng lên gấp bao nhiêu lần?",
+        "correctAnswer": 16,
+        "numericTolerance": 0.01,
+        "explanation": "Số patch token tăng theo tỷ lệ nghịch bình phương của $P$: giảm $P$ đi 2 lần làm $N$ tăng $2^2 = 4$ lần. Vì Self-Attention tính ma trận tương tác $N \\times N$ giữa mọi cặp token nên chi phí $O(N^2)$ tăng lên $4^2 = 16$ lần. Đây là lý do thực tế thường chọn $P = 14$ hoặc $P = 16$ thay vì kích thước mảnh quá nhỏ trên ảnh độ phân giải cao."
+      },
+      {
+        "id": "cv-assess-26",
+        "type": "single_choice",
+        "question": "Khi xây dựng một dự án Computer Vision hoàn chỉnh (chẳng hạn phân vùng tổn thương y tế hoặc kiểm lỗi sản phẩm trên dây chuyền), quy trình kỹ thuật nào giúp đảm bảo đánh giá trung thực và triển khai tin cậy?",
+        "options": [
+          "Tách tập `train`, `val` và `test` theo nhóm độc lập (theo từng bệnh nhân, cảnh quay hoặc lô sản xuất) để chống rò rỉ dữ liệu; đồng nhất tuyệt đối quy trình tiền xử lý `BGR` sang `RGB` và chuẩn hóa giữa lúc huấn luyện và suy luận; chọn mô hình và ngưỡng hậu xử lý trên `val` kèm đo độ trễ suy luận trước khi chấm điểm một lần cuối trên `test`",
+          "Chia ngẫu nhiên từng khung hình liên tiếp của cùng một video vào cả `train` và `test` để tập `test` đạt độ chính xác cao hơn",
+          "Dùng ảnh kích thước `224 x 224` hệ `RGB` lúc huấn luyện nhưng suy luận trực tiếp trên ảnh `BGR` thô chưa chuẩn hóa để tiết kiệm thời gian",
+          "Chỉ đo `Pixel Accuracy` trên dữ liệu mất cân bằng cực độ và dùng thẳng tập `test` để tinh chỉnh ngưỡng quyết định"
+        ],
+        "correctAnswer": 0,
+        "explanation": "Nếu chia ngẫu nhiên các khung hình gần giống nhau của cùng một bệnh nhân hoặc cùng một video vào cả `train` và `test`, mô hình sẽ bị rò rỉ dữ liệu và cho điểm số ảo. Ngoài ra, sai lệch thứ tự kênh `BGR`/`RGB` hay thiếu chuẩn hóa lúc suy luận là lỗi âm thầm rất phổ biến trong thực tế, còn với bài toán mất cân bằng lớp cần đo các chỉ số như Dice, IoU hoặc mAP thay cho Pixel Accuracy thuần túy và chỉ đánh giá trên `test` đúng một lần sau cùng."
+      }
+    ]
   }
 }
