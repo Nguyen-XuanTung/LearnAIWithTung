@@ -27,7 +27,7 @@ def set_seed(seed: int = SEED) -> None:
 
 # === SNIPPET: symmetry_breaking | Phá vỡ tính đối xứng (Symmetry Breaking) khi khởi tạo trọng số ===
 def demonstrate_symmetry_breaking() -> None:
-    """Chứng minh vì sao khởi tạo toàn bộ trọng số bằng 0 làm mọi nơ-ron ẩn học giống hệt nhau."""
+    """Chứng minh vì sao khởi tạo toàn bộ trọng số bằng 0 làm mọi neuron ẩn học giống hệt nhau."""
     print("=== 1. PHÁ VỠ TÍNH ĐỐI XỨNG (SYMMETRY BREAKING) ===")
     set_seed(SEED)
 
@@ -46,7 +46,7 @@ def demonstrate_symmetry_breaking() -> None:
         )
         with torch.no_grad():
             if mode == "zero_init":
-                # Khởi tạo toàn 0 khiến mọi nơ-ron trong lớp ẩn có cùng phép biến đổi tuyến tính
+                # Khởi tạo toàn 0 khiến mọi neuron trong lớp ẩn có cùng phép biến đổi tuyến tính
                 nn.init.zeros_(model[0].weight)
                 nn.init.zeros_(model[0].bias)
                 nn.init.constant_(model[2].weight, 0.5)
@@ -63,7 +63,7 @@ def demonstrate_symmetry_breaking() -> None:
         loss.backward()
 
         grad_w1 = model[0].weight.grad.detach().numpy()
-        # Kiểm tra độ chênh lệch lớn nhất giữa hàng 0 và hàng 1 của W1 (hai nơ-ron ẩn khác nhau)
+        # Kiểm tra độ chênh lệch lớn nhất giữa hàng 0 và hàng 1 của W1 (hai neuron ẩn khác nhau)
         row_diff = float(np.max(np.abs(grad_w1[0] - grad_w1[1])))
         print(f"[{mode}] Loss = {loss.item():.6f} | max|grad_row0 - grad_row1| = {row_diff:.6e}")
         print(f"  grad_W1 (shape {grad_w1.shape}):\n{np.round(grad_w1, 6)}")
@@ -294,7 +294,7 @@ def demonstrate_training_convergence() -> None:
 
         print(
             f"{label:24s} | loss_dau={init_loss:.4f} -> loss_cuoi={final_loss:.4f} "
-            f"| acc={acc * 100:5.1f}% | grad_norm_W1_ep1={first_layer_grad_epoch1:.4e}"
+            f"| train_acc={acc * 100:5.1f}% | grad_norm_W1_ep1={first_layer_grad_epoch1:.4e}"
         )
 
 

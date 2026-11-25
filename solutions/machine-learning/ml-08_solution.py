@@ -16,14 +16,14 @@ def fit_multinomial_nb(
 
     if X_arr.ndim != 2 or y_arr.ndim != 1:
         raise ValueError("X_train phải là mảng 2 chiều (n, d) và y_train phải là mảng 1 chiều (n,).")
-    if X_arr.shape[0] == 0:
-        raise ValueError("X_train không được rỗng.")
+    if X_arr.shape[0] == 0 or X_arr.shape[1] == 0:
+        raise ValueError("X_train không được rỗng và phải có ít nhất 1 đặc trưng.")
     if X_arr.shape[0] != y_arr.shape[0]:
         raise ValueError("Số mẫu của X_train và y_train phải khớp nhau.")
     if np.any(X_arr < 0.0):
         raise ValueError("X_train không được chứa giá trị âm.")
-    if alpha < 0.0:
-        raise ValueError("Tham số làm mịn alpha phải không âm (>= 0).")
+    if alpha <= 0.0:
+        raise ValueError("Tham số làm mịn alpha phải dương (> 0).")
 
     classes = np.unique(y_arr)
     num_classes = len(classes)

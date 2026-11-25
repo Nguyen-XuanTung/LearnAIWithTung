@@ -64,7 +64,7 @@ def evaluate_segmentation_and_boxes(
         raise ValueError("pred_mask và true_mask phải là ma trận 2D cùng kích thước khác rỗng.")
     if not np.issubdtype(pred.dtype, np.integer) or not np.issubdtype(true.dtype, np.integer):
         raise ValueError("pred_mask và true_mask phải có kiểu số nguyên.")
-    if num_classes < 2:
+    if isinstance(num_classes, bool) or not isinstance(num_classes, (int, np.integer)) or num_classes < 2:
         raise ValueError("num_classes phải >= 2.")
     if np.any(pred < 0) or np.any(pred >= num_classes) or np.any(true < 0) or np.any(true >= num_classes):
         raise ValueError("Giá trị nhãn trong mặt nạ phải nằm trong [0, num_classes - 1].")

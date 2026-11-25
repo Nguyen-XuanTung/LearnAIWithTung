@@ -83,6 +83,8 @@ class MultiHeadAttentionScratch(nn.Module):
 
         # Áp dụng padding mask dạng (N, T_k), trong đó True đánh dấu vị trí token đệm <PAD>
         if key_padding_mask is not None:
+            if key_padding_mask.all(dim=-1).any():
+                raise ValueError("Mỗi chuỗi trong batch cần có ít nhất một token hợp lệ (không bị mask toàn bộ).")
             scores = scores.masked_fill(key_padding_mask.unsqueeze(1).unsqueeze(2), float("-inf"))
 
         attn_weights = torch.softmax(scores, dim=-1)

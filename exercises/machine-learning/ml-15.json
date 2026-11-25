@@ -6,12 +6,12 @@
       "type": "single_choice",
       "question": "Trong mô hình Linear SVM tách tuyến tính chuẩn hóa $y^{(i)}(w^\\top x^{(i)} + b) \\ge 1$, khoảng cách hình học giữa hai đường biên lề $w^\\top x + b = +1$ và $w^\\top x + b = -1$ bằng bao nhiêu?",
       "options": [
-        "$\\frac{2}{\\|w\\|_2}$, và vector trọng số $w$ chỉ phụ thuộc vào các Support Vector có hệ số đối ngẫu $\\alpha_i > 0$",
-        "$\\frac{1}{\\|w\\|_2}$, và mọi điểm dữ liệu huấn luyện đều có $\\alpha_i > 0$",
+        "$\\frac{2}{|b|}$, vì hệ số chặn $b$ quyết định trực tiếp độ rộng của hành lang lề",
         "$2\\|w\\|_2$, nên cực tiểu hóa $\\|w\\|_2^2$ sẽ thu hẹp lề phân loại",
-        "$\\frac{2}{|b|}$, vì hệ số chặn $b$ quyết định trực tiếp độ rộng của hành lang lề"
+        "$\\frac{1}{\\|w\\|_2}$, và mọi điểm dữ liệu huấn luyện đều có $\\alpha_i > 0$",
+        "$\\frac{2}{\\|w\\|_2}$, và vector trọng số $w$ chỉ phụ thuộc vào các Support Vector có hệ số đối ngẫu $\\alpha_i > 0$"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 3,
       "explanation": "Khoảng cách từ một điểm trên biên $w^\\top x + b = +1$ đến siêu phẳng $w^\\top x + b = 0$ là $\\frac{1}{\\|w\\|_2}$, do đó toàn bộ hành lang lề giữa hai biên $\\pm 1$ rộng $\\frac{2}{\\|w\\|_2}$. Theo điều kiện KKT, mọi điểm nằm ngoài lề ($y^{(i)}(w^\\top x^{(i)} + b) > 1$) có $\\alpha_i = 0$, nên $w = \\sum_i \\alpha_i y^{(i)} x^{(i)}$ chỉ phụ thuộc vào tập Support Vector."
     },
     {
@@ -39,12 +39,12 @@
       "type": "single_choice",
       "question": "Khi huấn luyện `SVC(kernel=\"rbf\", C=1.0, gamma=...)` trên một tập dữ liệu phi tuyến, điều gì thường xảy ra nếu bạn tăng `gamma` từ `1.0` lên rất lớn (ví dụ `gamma=100.0`)?",
       "options": [
+        "Hàm mục tiêu chuyển từ đối ngẫu sang hồi quy tuyến tính và giảm số Support Vector về `1`",
         "Vùng ảnh hưởng của từng điểm huấn luyện thu hẹp mạnh, ranh giới quyết định trở nên uốn lượn bám sát từng điểm và tỷ lệ Support Vector tăng vọt, dễ gây quá khớp (overfitting)",
         "Siêu phẳng trở nên phẳng hơn và gần giống Linear SVM, dễ gây chưa khớp (underfitting)",
-        "Hàm mục tiêu chuyển từ đối ngẫu sang hồi quy tuyến tính và giảm số Support Vector về `1`",
         "Độ phức tạp suy luận giảm xuống độc lập với số Support Vector"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 1,
       "explanation": "Trong công thức $K(x, x') = \\exp(-\\gamma \\|x - x'\\|_2^2)$, giá trị `gamma` lớn làm hàm mũ suy giảm rất nhanh khi $x$ rời xa $x'$. Mô hình chỉ còn nhạy cục bộ quanh từng điểm huấn luyện, khiến ranh giới quyết định tạo thành các đảo nhỏ quanh mẫu train, hầu hết mẫu train trở thành Support Vector và mô hình dễ quá khớp."
     }
   ],
@@ -64,7 +64,7 @@
       "solution": "import numpy as np\n\ndef train_linear_svm_hinge(\n    X: np.ndarray,\n    y: np.ndarray,\n    C: float = 1.0,\n    lr: float = 0.01,\n    n_iters: int = 500,\n) -> tuple[np.ndarray, float, list[float]]:\n    X_arr = np.asarray(X, dtype=np.float64)\n    y_arr = np.asarray(y, dtype=np.float64)\n\n    if X_arr.ndim != 2 or y_arr.ndim != 1:\n        raise ValueError(\"X phải là ma trận 2D (n, d) và y phải là vector 1D (n,).\")\n    if X_arr.shape[0] == 0 or X_arr.shape[0] != y_arr.shape[0]:\n        raise ValueError(\"Số mẫu của X và y phải khớp nhau và lớn hơn 0.\")\n    if not np.all((y_arr == -1.0) | (y_arr == 1.0)):\n        raise ValueError(\"Nhãn y của SVM chỉ được phép nhận giá trị -1 hoặc +1.\")\n    if C <= 0.0:\n        raise ValueError(\"Siêu tham số phạt C phải lớn hơn 0.\")\n    if lr <= 0.0:\n        raise ValueError(\"Tốc độ học lr phải lớn hơn 0.\")\n    if n_iters < 1:\n        raise ValueError(\"Số vòng lặp n_iters phải >= 1.\")\n\n    _, n_features = X_arr.shape\n    w = np.zeros(n_features, dtype=np.float64)\n    b = 0.0\n    loss_history: list[float] = []\n\n    for step in range(n_iters):\n        margins = y_arr * (X_arr @ w + b)\n        hinge = np.maximum(0.0, 1.0 - margins)\n        loss = 0.5 * float(np.sum(w ** 2)) + C * float(np.sum(hinge))\n        loss_history.append(loss)\n\n        active = margins < 1.0\n        if np.any(active):\n            dw = w - C * (X_arr[active].T @ y_arr[active])\n            db = -C * float(np.sum(y_arr[active]))\n        else:\n            dw = w.copy()\n            db = 0.0\n\n        step_lr = lr / (1.0 + 0.005 * step)\n        w -= step_lr * dw\n        b -= step_lr * db\n\n    return w, (0.0 if abs(b) < 1e-12 else float(b)), loss_history",
       "rubric": [
         "Kiểm tra đầy đủ hình dạng X (n, d), y (n,), tập nhãn hợp lệ {-1, +1} và siêu tham số C, lr, n_iters.",
-        "Tính chính xác hàm mục tiêu Soft-Margin SVM gồm thành phần chính quy L2 trên w (không phạt bias b) và tổng Hinge Loss.",
+        "Tính chính xác hàm mục tiêu Soft-Margin SVM gồm thành phần điều chuẩn L2 trên w (không phạt bias b) và tổng Hinge Loss.",
         "Tính đúng subgradient chỉ trên các mẫu có margins < 1.0, áp dụng lịch giảm tốc độ học step_lr và khớp kết quả mẫu."
       ]
     }

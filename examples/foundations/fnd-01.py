@@ -2,19 +2,29 @@
 
 from __future__ import annotations
 
-SEED = 42
+from typing import TypedDict
+
+
+class RawStudentRecord(TypedDict):
+    name: str
+    hours: float | None
+
+
+class CleanedStudentRecord(TypedDict):
+    name: str
+    hours: float
 
 
 # === SNIPPET: preprocess | Tiền xử lý bằng comprehension ===
-def preprocess_records(raw_records: list[dict[str, object]]) -> list[dict[str, object]]:
+def preprocess_records(raw_records: list[RawStudentRecord]) -> list[CleanedStudentRecord]:
     """Lọc bỏ bản ghi thiếu số giờ học và chuẩn hóa tên sinh viên."""
-    cleaned = [
+    cleaned: list[CleanedStudentRecord] = [
         {
-            "name": str(item["name"]).strip().lower(),
-            "hours": float(item["hours"]),  # type: ignore[arg-type]
+            "name": item.get("name", "").strip().lower(),
+            "hours": float(hours_val),
         }
         for item in raw_records
-        if item.get("hours") is not None
+        if (hours_val := item.get("hours")) is not None
     ]
     return cleaned
 
@@ -42,7 +52,7 @@ class MeanRegressor:
 
 
 def main() -> None:
-    raw_data = [
+    raw_data: list[RawStudentRecord] = [
         {"name": "  An ", "hours": 4},
         {"name": "Bình", "hours": None},
         {"name": "Châu", "hours": 6},
@@ -51,7 +61,8 @@ def main() -> None:
     ]
 
     cleaned = preprocess_records(raw_data)
-    hours_list = [float(row["hours"]) for row in cleaned]
+    hours_by_student = {row["name"]: row["hours"] for row in cleaned}
+    hours_list = [row["hours"] for row in cleaned]
     mean_val = sum(hours_list) / len(hours_list)
     centered = [round(h - mean_val, 4) for h in hours_list]
 
@@ -64,6 +75,7 @@ def main() -> None:
     safe_copy["epochs"] = 50
 
     print("Số mẫu hợp lệ:", len(cleaned))
+    print("Ánh xạ tên -> giờ học (dict comprehension):", hours_by_student)
     print("Danh sách giờ đã lọc:", hours_list)
     print("Trung bình mẫu:", mean_val)
     print("Dãy đã căn giữa:", centered)

@@ -51,8 +51,10 @@ def create_causal_mask(seq_len: int) -> np.ndarray:
 def create_padding_mask(lengths: np.ndarray, max_len: int) -> np.ndarray:
     """Tạo padding mask dạng boolean (N, 1, max_len): True là token thật, False là <pad>."""
     lengths_arr = np.asarray(lengths, dtype=np.int64)
-    if lengths_arr.ndim != 1 or max_len <= 0:
-        raise ValueError("lengths phải là mảng 1 chiều và max_len phải > 0.")
+    if lengths_arr.ndim != 1 or lengths_arr.size == 0 or max_len <= 0:
+        raise ValueError("lengths phải là mảng 1 chiều khác rỗng và max_len phải > 0.")
+    if np.any(lengths_arr < 0) or np.any(lengths_arr > max_len):
+        raise ValueError("Mỗi phần tử trong lengths phải nằm trong [0, max_len].")
     positions = np.arange(max_len)[None, :]
     valid = positions < lengths_arr[:, None]
     return valid[:, None, :]

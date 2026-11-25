@@ -7,9 +7,9 @@
       "question": "Trong công thức Scaled Dot-Product Attention $\\text{softmax}(QK^\\top / \\sqrt{d_k})V$, vì sao cần chia tích vô hướng $QK^\\top$ cho $\\sqrt{d_k}$?",
       "options": [
         "Để đưa phương sai của tích vô hướng $q^\\top k$ từ $d_k$ về $1$, tránh đẩy hàm Softmax vào vùng bão hòa khiến gradient bị triệt tiêu",
-        "Để ép các ma trận $Q$ và $K$ luôn có kích thước vuông $(T, T)$ trước khi nhân",
         "Để đảm bảo tổng các cột trong ma trận trọng số Attention luôn bằng $1$ thay vì tổng các hàng",
-        "Để giảm độ phức tạp tính toán của phép nhân ma trận $QK^\\top$ từ $O(T^2 d_k)$ xuống $O(T d_k)$"
+        "Để giảm độ phức tạp tính toán của phép nhân ma trận $QK^\\top$ từ $O(T^2 d_k)$ xuống $O(T d_k)$",
+        "Để ép các ma trận $Q$ và $K$ luôn có kích thước vuông $(T, T)$ trước khi nhân"
       ],
       "correctAnswer": 0,
       "explanation": "Nếu các thành phần của $q, k \\in \\mathbb{R}^{d_k}$ độc lập, kỳ vọng $0$ và phương sai $1$, thì $\\text{Var}(q^\\top k) = d_k$. Khi $d_k$ lớn, các giá trị điểm thô trải rộng khiến đầu ra Softmax dồn sát về phân phối one-hot và đạo hàm của Softmax tiến về $0$. Chia cho $\\sqrt{d_k}$ đưa phương sai về $1$, giữ cho gradient ổn định."
@@ -19,12 +19,12 @@
       "type": "code_output",
       "question": "Đoạn code PyTorch sau in ra hai tuple kích thước nào?\n```python\nimport math\nimport torch\nimport torch.nn.functional as F\n\nQ = torch.randn(2, 5, 16)\nK = torch.randn(2, 8, 16)\nV = torch.randn(2, 8, 32)\nscores = (Q @ K.transpose(-2, -1)) / math.sqrt(16)\nattn = F.softmax(scores, dim=-1)\nout = attn @ V\nprint(tuple(attn.shape), tuple(out.shape))\n```",
       "options": [
+        "`(2, 5, 8) (2, 8, 16)`",
         "`(2, 5, 8) (2, 5, 32)`",
         "`(2, 8, 5) (2, 8, 32)`",
-        "`(2, 5, 8) (2, 8, 16)`",
         "`(2, 16, 32) (2, 5, 32)`"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 1,
       "explanation": "Tích ma trận `Q @ K.transpose(-2, -1)` nhân `(2, 5, 16)` với `(2, 16, 8)`, thu được ma trận trọng số `attn` kích thước `(2, 5, 8)` ứng với `(N, T_q, T_k)`. Sau đó `attn @ V` nhân `(2, 5, 8)` với `(2, 8, 32)`, trả về `out` kích thước `(2, 5, 32)` ứng với `(N, T_q, d_v)`."
     },
     {
@@ -39,12 +39,12 @@
       "type": "single_choice",
       "question": "Xét cơ chế Cross-Attention trong kiến trúc Encoder-Decoder với batch size $N = 4$, chuỗi nguồn ở Encoder dài $T_{\\text{enc}} = 12$ và chuỗi đích ở Decoder dài $T_{\\text{dec}} = 7$. Nguồn gốc của $(Q, K, V)$ và kích thước ma trận trọng số Attention là gì?",
       "options": [
-        "$Q$ tạo từ Decoder, $K$ và $V$ tạo từ Encoder; ma trận trọng số có dạng `(4, 7, 12)`",
+        "$Q$ tạo từ Encoder, $K$ và $V$ tạo từ Decoder; ma trận trọng số có dạng `(4, 12, 7)`",
         "$Q$ và $K$ tạo từ Encoder, $V$ tạo từ Decoder; ma trận trọng số có dạng `(4, 12, 7)`",
-        "$Q, K, V$ đều tạo từ Decoder; ma trận trọng số có dạng `(4, 7, 7)`",
-        "$Q$ tạo từ Encoder, $K$ và $V$ tạo từ Decoder; ma trận trọng số có dạng `(4, 12, 7)`"
+        "$Q$ tạo từ Decoder, $K$ và $V$ tạo từ Encoder; ma trận trọng số có dạng `(4, 7, 12)`",
+        "$Q, K, V$ đều tạo từ Decoder; ma trận trọng số có dạng `(4, 7, 7)`"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 2,
       "explanation": "Trong Cross-Attention, mỗi bước của Decoder đóng vai trò câu truy vấn ($Q$ từ Decoder, dài $T_q = 7$) để tìm kiếm thông tin phù hợp trong bộ nhớ đầu ra của Encoder ($K, V$ từ Encoder, dài $T_k = 12$). Do đó ma trận trọng số $A = \\text{softmax}(QK^\\top / \\sqrt{d_k})$ có kích thước `(N, T_q, T_k) = (4, 7, 12)`."
     }
   ],

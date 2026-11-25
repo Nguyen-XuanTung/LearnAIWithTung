@@ -13,9 +13,13 @@ export function geluApprox(x: number): number {
 }
 
 export function softmax(logits: number[]): number[] {
+  if (logits.length === 0) return [];
   const maxVal = Math.max(...logits);
   const exps = logits.map((v) => Math.exp(v - maxVal));
   const sum = exps.reduce((s, e) => s + e, 0);
+  if (sum <= 0 || !Number.isFinite(sum)) {
+    return logits.map(() => 1 / logits.length);
+  }
   return exps.map((e) => e / sum);
 }
 
@@ -57,14 +61,19 @@ export function conv2dOutputSize(
   padding: number,
   stride: number,
 ): number {
-  return Math.floor((inputSize + 2 * padding - kernelSize) / stride) + 1;
+  if (stride <= 0 || kernelSize <= 0 || inputSize <= 0) return 0;
+  const numerator = inputSize + 2 * padding - kernelSize;
+  if (numerator < 0) return 0;
+  return Math.floor(numerator / stride) + 1;
 }
 
 export function conv2dValid(image: number[][], kernel: number[][]): number[][] {
+  if (image.length === 0 || kernel.length === 0) return [];
   const h = image.length;
   const w = image[0].length;
   const kh = kernel.length;
   const kw = kernel[0].length;
+  if (h < kh || w < kw) return [];
   const outH = h - kh + 1;
   const outW = w - kw + 1;
   const out: number[][] = [];
@@ -84,11 +93,44 @@ export function conv2dValid(image: number[][], kernel: number[][]): number[][] {
   return out;
 }
 
+export function pool2dValid(
+  image: number[][],
+  poolSize = 2,
+  stride = 2,
+  mode: 'max' | 'avg' = 'max',
+): number[][] {
+  if (image.length === 0 || image[0].length === 0 || poolSize <= 0 || stride <= 0) return [];
+  const h = image.length;
+  const w = image[0].length;
+  if (h < poolSize || w < poolSize) return [];
+  const out: number[][] = [];
+  for (let i = 0; i <= h - poolSize; i += stride) {
+    const row: number[] = [];
+    for (let j = 0; j <= w - poolSize; j += stride) {
+      let best = -Infinity;
+      let sum = 0;
+      for (let pi = 0; pi < poolSize; pi += 1) {
+        for (let pj = 0; pj < poolSize; pj += 1) {
+          const val = image[i + pi][j + pj];
+          if (val > best) best = val;
+          sum += val;
+        }
+      }
+      row.push(mode === 'max' ? best : sum / (poolSize * poolSize));
+    }
+    out.push(row);
+  }
+  return out;
+}
+
 export function scaledDotProductAttention(
   Q: number[][],
   K: number[][],
   V: number[][],
 ): { weights: number[][]; output: number[][] } {
+  if (Q.length === 0 || K.length === 0 || V.length === 0 || K[0].length === 0 || V[0].length === 0) {
+    return { weights: [], output: [] };
+  }
   const dk = K[0].length;
   const scale = Math.sqrt(dk);
   const weights: number[][] = Q.map((qRow) => {
@@ -131,16 +173,22 @@ export function computeIoU(a: BBox, b: BBox): number {
 }
 
 export function computeTfIdf(docs: string[]): { vocab: string[]; matrix: number[][] } {
+  if (docs.length === 0) return { vocab: [], matrix: [] };
   const tokenized = docs.map((d) =>
     d
+      .trim()
       .toLowerCase()
       .split(/\s+/)
       .filter(Boolean),
   );
   const vocab = Array.from(new Set(tokenized.flat())).sort();
+  if (vocab.length === 0) {
+    return { vocab: [], matrix: docs.map(() => []) };
+  }
   const nDocs = docs.length;
   const matrix = tokenized.map((tokens) => {
-    const len = Math.max(1, tokens.length);
+    if (tokens.length === 0) return vocab.map(() => 0);
+    const len = tokens.length;
     return vocab.map((term) => {
       const tf = tokens.filter((t) => t === term).length / len;
       const df = tokenized.filter((docToks) => docToks.includes(term)).length;
@@ -151,25 +199,67 @@ export function computeTfIdf(docs: string[]): { vocab: string[]; matrix: number[
   return { vocab, matrix };
 }
 
-export function simpleBpeSteps(word: string, merges: number): string[] {
-  let tokens = [...word.split(''), '</w>'];
-  for (let m = 0; m < merges; m += 1) {
-    if (tokens.length <= 1) break;
+export interface CorpusBpeResult {
+  merges: [string, string][];
+  tokens: string[];
+}
+
+export function trainCorpusBpe(
+  corpusCounts: Record<string, number>,
+  numMerges: number,
+): [string, string][] {
+  const wordSymbols = new Map<string, { syms: string[]; freq: number }>();
+  for (const [word, freq] of Object.entries(corpusCounts)) {
+    const clean = word.trim();
+    if (!clean || freq <= 0) continue;
+    wordSymbols.set(clean, { syms: [...clean.split(''), '</w>'], freq });
+  }
+  const merges: [string, string][] = [];
+  const safeMerges = Math.max(0, Math.round(numMerges));
+
+  for (let m = 0; m < safeMerges; m += 1) {
     const pairCounts = new Map<string, number>();
-    for (let i = 0; i < tokens.length - 1; i += 1) {
-      const key = `${tokens[i]}|||${tokens[i + 1]}`;
-      pairCounts.set(key, (pairCounts.get(key) ?? 0) + 1);
+    for (const { syms, freq } of wordSymbols.values()) {
+      for (let i = 0; i < syms.length - 1; i += 1) {
+        const key = `${syms[i]}|||${syms[i + 1]}`;
+        pairCounts.set(key, (pairCounts.get(key) ?? 0) + freq);
+      }
     }
+    if (pairCounts.size === 0) break;
     let bestPair = '';
     let bestCount = -1;
     for (const [k, c] of pairCounts.entries()) {
-      if (c > bestCount) {
+      if (c > bestCount || (c === bestCount && k < bestPair)) {
         bestCount = c;
         bestPair = k;
       }
     }
-    if (!bestPair) break;
+    if (!bestPair || bestCount <= 0) break;
     const [p0, p1] = bestPair.split('|||');
+    merges.push([p0, p1]);
+    for (const entry of wordSymbols.values()) {
+      const merged: string[] = [];
+      let i = 0;
+      while (i < entry.syms.length) {
+        if (i < entry.syms.length - 1 && entry.syms[i] === p0 && entry.syms[i + 1] === p1) {
+          merged.push(p0 + p1);
+          i += 2;
+        } else {
+          merged.push(entry.syms[i]);
+          i += 1;
+        }
+      }
+      entry.syms = merged;
+    }
+  }
+  return merges;
+}
+
+export function applyBpeMerges(word: string, merges: [string, string][]): string[] {
+  const clean = word.trim();
+  if (!clean) return [];
+  let tokens = [...clean.split(''), '</w>'];
+  for (const [p0, p1] of merges) {
     const merged: string[] = [];
     let i = 0;
     while (i < tokens.length) {
@@ -184,4 +274,11 @@ export function simpleBpeSteps(word: string, merges: number): string[] {
     tokens = merged;
   }
   return tokens;
+}
+
+export function simpleBpeSteps(word: string, merges: number): string[] {
+  const clean = word.trim();
+  if (!clean) return [];
+  const learned = trainCorpusBpe({ [clean]: 1 }, merges);
+  return applyBpeMerges(clean, learned);
 }

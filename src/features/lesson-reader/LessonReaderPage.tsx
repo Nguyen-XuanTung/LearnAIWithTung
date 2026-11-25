@@ -137,6 +137,7 @@ export const LessonReaderPage: React.FC = () => {
   const isBookmarkedLesson = Boolean(bookmarks?.some((b) => b.kind === 'lesson'));
   const isBookmarkedCode = Boolean(bookmarks?.some((b) => b.kind === 'code'));
   const needsReview = Boolean(progress?.needsReview);
+  const markdownEmbedsDiagram = Boolean(lesson?.markdown.includes(`${meta.id}.svg`));
 
   const handleToggleComplete = async () => {
     await progressRepo.setCompletionState(
@@ -246,17 +247,19 @@ export const LessonReaderPage: React.FC = () => {
           </div>
         ) : (
           <>
-            <figure className="my-6 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-4">
-              <img
-                src={assetPath(lesson.diagramUrl)}
-                alt={`Sơ đồ minh họa cho bài ${lesson.title}`}
-                className="mx-auto max-h-80 w-auto max-w-full h-auto"
-                loading="lazy"
-              />
-              <figcaption className="mt-2 text-center text-xs text-[var(--text-muted)]">
-                Hình minh họa khái niệm trọng tâm: {lesson.title}
-              </figcaption>
-            </figure>
+            {!markdownEmbedsDiagram && (
+              <figure className="my-6 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-4">
+                <img
+                  src={assetPath(lesson.diagramUrl)}
+                  alt={`Sơ đồ minh họa cho bài ${lesson.title}`}
+                  className="mx-auto max-h-80 w-auto max-w-full h-auto"
+                  loading="lazy"
+                />
+                <figcaption className="mt-2 text-center text-xs text-[var(--text-muted)]">
+                  Hình minh họa khái niệm trọng tâm: {lesson.title}
+                </figcaption>
+              </figure>
+            )}
 
             <MarkdownView markdown={lesson.markdown} />
 
@@ -266,6 +269,7 @@ export const LessonReaderPage: React.FC = () => {
             ))}
 
             <CodeExamplePanel
+              key={`code-${meta.id}`}
               lessonId={meta.id}
               courseId={meta.course}
               example={example}
@@ -277,6 +281,7 @@ export const LessonReaderPage: React.FC = () => {
             />
 
             <QuizPanel
+              key={`quiz-${meta.id}`}
               lessonId={meta.id}
               questions={lesson.quizzes}
               onSubmitted={(score, total, missedIds) => {
@@ -288,6 +293,7 @@ export const LessonReaderPage: React.FC = () => {
             />
 
             <ExercisePanel
+              key={`ex-${meta.id}`}
               exercises={lesson.exercises}
               completedIds={progress?.completedExercises ?? []}
               onToggleDone={(exId) => {
@@ -295,7 +301,7 @@ export const LessonReaderPage: React.FC = () => {
               }}
             />
 
-            <LessonNotesPanel lessonId={meta.id} />
+            <LessonNotesPanel key={`notes-${meta.id}`} lessonId={meta.id} />
           </>
         )}
 
@@ -382,16 +388,20 @@ export const LessonReaderPage: React.FC = () => {
           <ul className="space-y-1.5 text-xs m-0 p-0 list-none">
             {lesson.headings.map((h) => (
               <li key={h.id} className={h.level === 3 ? 'pl-3' : ''}>
-                <a
-                  href={`#${h.id}`}
-                  className={`block rounded px-2 py-1 transition ${
+                <button
+                  type="button"
+                  onClick={() => {
+                    document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    setActiveHeading(h.id);
+                  }}
+                  className={`block w-full text-left rounded px-2 py-1 transition ${
                     activeHeading === h.id
                       ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {h.text}
-                </a>
+                </button>
               </li>
             ))}
           </ul>

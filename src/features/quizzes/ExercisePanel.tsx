@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CheckSquare, ChevronDown, ChevronRight, Code, Lightbulb, Square } from 'lucide-react';
 import type { CodingExercise } from '../../types/curriculum';
+import { RichText } from '../lesson-reader/MarkdownView';
 
 interface ExercisePanelProps {
   exercises: CodingExercise[];
@@ -51,7 +52,7 @@ export const ExercisePanel: React.FC<ExercisePanelProps> = ({
                 </button>
               </div>
 
-              <p className="text-sm text-[var(--text-primary)] m-0">{ex.prompt}</p>
+              <RichText text={ex.prompt} className="text-sm text-[var(--text-primary)] m-0" />
 
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="min-w-0">
@@ -96,7 +97,7 @@ export const ExercisePanel: React.FC<ExercisePanelProps> = ({
                 <div className="rounded-md bg-[var(--warning-soft)] p-3 text-xs space-y-1">
                   {ex.hints.slice(0, shownHints).map((h, hIdx) => (
                     <p key={hIdx} className="m-0 text-[var(--text-primary)]">
-                      <strong>Gợi ý {hIdx + 1}:</strong> {h}
+                      <strong>Gợi ý {hIdx + 1}:</strong> <RichText text={h} inline />
                     </p>
                   ))}
                 </div>

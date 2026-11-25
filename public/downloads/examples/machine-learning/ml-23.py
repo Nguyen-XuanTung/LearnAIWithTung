@@ -168,7 +168,7 @@ def compare_methods_on_synthetic_datasets(seed: int = SEED) -> None:
     """So sánh hành vi các thuật toán trên hình trăng khuyết có nhiễu và cụm khác mật độ."""
     rng = np.random.default_rng(seed)
 
-    # Bộ dữ liệu 1: Hai hình trăng khuyết phi lồi kèm 14 điểm ngoại lai
+    # Bộ dữ liệu 1: Hai hình trăng khuyết phi lồi kèm 14 ứng viên ngoại lai (lọc còn 6 điểm đủ xa)
     X_moons, y_moons = make_moons(n_samples=260, noise=0.06, random_state=seed)
     outliers_1 = rng.uniform(low=[-1.8, -1.2], high=[2.8, 1.8], size=(14, 2))
     # Giữ các điểm ngoại lai đủ xa hai dải trăng khuyết để đóng vai trò nhiễu rõ ràng

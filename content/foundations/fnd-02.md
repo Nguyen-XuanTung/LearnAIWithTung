@@ -46,17 +46,25 @@ $$
 Khi ghép tất cả $d$ cột thành hai vector $\mu \in \mathbb{R}^d$ và $\sigma \in \mathbb{R}^d$ (tương ứng hai mảng 1 chiều shape `(d,)` trong NumPy), phép chuẩn hóa toàn bộ ma trận bằng Broadcasting và bước suy luận tuyến tính theo batch được viết gọn thành:
 
 $$
-X_{\text{norm}} = \frac{X - \mu}{\sigma}, \qquad \hat{y} = X_{\text{norm}} w + b
+(X_{\text{norm}})_{i,j} = \frac{X_{i,j} - \mu_j}{\sigma_j}, \qquad X_{\text{norm}} = \frac{X - \mu}{\sigma}, \qquad \hat{y} = X_{\text{norm}} w + b
 $$
 
 Trong đó:
 - $X \in \mathbb{R}^{n \times d}$ là ma trận đầu vào, mỗi hàng $i$ ứng với một mẫu dữ liệu và mỗi cột $j$ ứng với một đặc trưng.
-- $\mu \in \mathbb{R}^d$ và $\sigma \in \mathbb{R}^d$ là vector trung bình và độ lệch chuẩn theo từng cột, tương ứng với `axis=0` trong NumPy (`ddof=0`).
+- $\mu \in \mathbb{R}^d$ và $\sigma \in \mathbb{R}^d$ là vector trung bình và độ lệch chuẩn theo từng cột, tương ứng với `axis=0` trong NumPy (`ddof=0`). Tham số `ddof=0` chia tổng bình phương độ lệch cho $n$ (mặc định của NumPy, phù hợp khi chuẩn hóa toàn bộ tập dữ liệu đang xét), trong khi `ddof=1` chia cho $n - 1$ để ước lượng phương sai mẫu không chệch trong thống kê.
 - Phép trừ $X - \mu$ và phép chia theo từng phần tử thực hiện Broadcasting giữa ma trận `(n, d)` và vector `(d,)` (tức mở rộng theo từng hàng thành $\mathbf{1}_n \mu^\top$ và $\mathbf{1}_n \sigma^\top$).
 - $w \in \mathbb{R}^d$ là vector trọng số (vector cột) và $b \in \mathbb{R}$ là hệ số chặn vô hướng, được cộng vào mọi phần tử của $X_{\text{norm}} w$ qua Broadcasting (tức $+ b\mathbf{1}_n$).
 - $\hat{y} \in \mathbb{R}^n$ là vector giá trị dự đoán cho cả $n$ mẫu cùng lúc.
 
-Giả định quan trọng khi áp dụng công thức là $n \ge 1$ và các cột đặc trưng có phương sai khác `0` ($\sigma_j > 0$). Nếu một cột chứa toàn giá trị giống hệt nhau thì $\sigma_j = 0$, ta cần thay mẫu số ở cột đó bằng `1.0` trước khi chia để tránh kết quả `NaN`.
+Đối với phép nhân hai ma trận tổng quát $A \in \mathbb{R}^{m \times k}$ và $B \in \mathbb{R}^{k \times p}$ bằng toán tử `A @ B`, hai chiều nằm cạnh nhau ở giữa phải bằng nhau (cùng bằng $k$) và kết quả thu được có kích thước `(m, p)`:
+
+$$
+C = A B \in \mathbb{R}^{m \times p}, \qquad C_{i,j} = \sum_{r=1}^{k} A_{i,r} B_{r,j}
+$$
+
+Ví dụ, nếu `A` có shape `(3, 4)` và `B` có shape `(4, 2)` thì `A @ B` hợp lệ và trả về ma trận shape `(3, 2)`; ngược lại phép nhân từng phần tử `A * B` sẽ báo lỗi vì cặp shape `(3, 4)` và `(4, 2)` không tương thích theo quy tắc Broadcasting.
+
+Giả định quan trọng khi áp dụng công thức chuẩn hóa là $n \ge 1$ và các cột đặc trưng có phương sai khác `0` ($\sigma_j > 0$). Nếu một cột chứa toàn giá trị giống hệt nhau thì $\sigma_j = 0$, ta cần thay mẫu số ở cột đó bằng `1.0` trước khi chia để tránh kết quả `NaN`.
 
 ## Ví dụ tính bằng tay
 
@@ -110,9 +118,7 @@ Quy trình xử lý dữ liệu chuẩn bằng NumPy thường đi qua bốn bư
 1. **Chuyển dữ liệu sang `ndarray`**: Đảm bảo kiểu dữ liệu số đồng nhất như `np.float64` hoặc `np.float32` và kiểm tra số chiều bằng `.ndim`, `.shape`.
 2. **Tổng hợp thống kê theo trục**: Dùng `axis=0` khi muốn gom theo các hàng để lấy thống kê của từng cột đặc trưng, hoặc `axis=1` khi muốn gom theo các cột cho từng mẫu.
 3. **Biến đổi bằng Broadcasting**: Khi hai mảng được kết hợp trong phép cộng, trừ, nhân, chia từng phần tử, NumPy so khớp `shape` từ phải sang trái. Hai chiều tương thích nếu bằng nhau hoặc một trong hai bằng `1`; nếu thiếu chiều ở bên trái thì NumPy tự hiểu ngầm kích thước `1`.
-4. **Nhân ma trận và kiểm soát bộ nhớ**: Dùng toán tử `@` cho tích ma trận, dùng `.copy()` khi muốn tách vùng nhớ độc lập trước khi chỉnh sửa lát cắt của mảng.
-
-![Sơ đồ tính toán theo trục, Broadcasting và nhân ma trận trong NumPy](diagrams/fnd-02.svg)
+4. **Nhân ma trận và kiểm soát bộ nhớ**: Dùng toán tử `@` cho tích ma trận `(m, k) @ (k, p) -> (m, p)`, dùng `.copy()` khi muốn tách vùng nhớ độc lập trước khi chỉnh sửa lát cắt của mảng.
 
 ## Đọc hiểu code mẫu
 
@@ -126,7 +132,7 @@ Trong file `examples/foundations/fnd-02.py`, mã nguồn được tổ chức th
 
 Bạn nên sử dụng NumPy `ndarray` cho mọi phép tính đại số tuyến tính, tiền xử lý ma trận đặc trưng, tính toán thống kê trên dữ liệu số có cấu trúc lưới đều nhau và các bài toán cài đặt thuật toán từ đầu.
 
-Ngược lại, nếu dữ liệu có nhiều cột khác kiểu lẫn chuỗi văn bản, ngày tháng và giá trị thiếu phức tạp, thư viện `pandas` sẽ thuận tiện hơn cho bước khám phá bảng dữ liệu. Khi bài toán chuyển sang huấn luyện mạng nơ-ron sâu trên GPU và cần tính đạo hàm tự động, bạn sẽ chuyển sang `PyTorch` tensor vốn kế thừa gần như nguyên vẹn cú pháp shape, broadcasting và indexing của NumPy.
+Ngược lại, nếu dữ liệu có nhiều cột khác kiểu lẫn chuỗi văn bản, ngày tháng và giá trị thiếu phức tạp, thư viện `pandas` sẽ thuận tiện hơn cho bước khám phá bảng dữ liệu. Khi bài toán chuyển sang huấn luyện mạng neural sâu trên GPU và cần tính đạo hàm tự động, bạn sẽ chuyển sang `PyTorch` tensor vốn kế thừa gần như nguyên vẹn cú pháp shape, broadcasting và indexing của NumPy.
 
 ## Lỗi thường gặp
 

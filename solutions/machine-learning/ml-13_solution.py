@@ -23,8 +23,8 @@ def gradient_boosting_fit_predict(
 
     if X_tr.ndim != 2 or X_te.ndim != 2 or y_tr.ndim != 1:
         raise ValueError("X_train và X_test phải là mảng 2 chiều, y_train phải là mảng 1 chiều.")
-    if X_tr.shape[0] == 0 or X_te.shape[0] == 0:
-        raise ValueError("X_train và X_test không được rỗng.")
+    if X_tr.shape[0] == 0 or X_tr.shape[1] == 0 or X_te.shape[0] == 0:
+        raise ValueError("X_train và X_test không được rỗng và phải có ít nhất 1 đặc trưng.")
     if X_tr.shape[0] != y_tr.shape[0]:
         raise ValueError("Số mẫu của X_train phải bằng độ dài y_train.")
     if X_tr.shape[1] != X_te.shape[1]:
@@ -33,6 +33,8 @@ def gradient_boosting_fit_predict(
         raise ValueError("n_estimators phải >= 1.")
     if learning_rate <= 0.0:
         raise ValueError("learning_rate phải > 0.")
+    if max_depth < 1:
+        raise ValueError("max_depth phải >= 1.")
     if loss not in ("squared_error", "absolute_error"):
         raise ValueError("loss chỉ hỗ trợ 'squared_error' hoặc 'absolute_error'.")
 

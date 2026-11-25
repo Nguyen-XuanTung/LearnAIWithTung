@@ -26,8 +26,8 @@ class MultinomialNBScratch:
     """Bộ phân loại Multinomial Naive Bayes cho dữ liệu đếm tần suất có làm mịn Laplace."""
 
     def __init__(self, alpha: float = 1.0) -> None:
-        if alpha < 0.0:
-            raise ValueError("Tham số làm mịn alpha phải không âm (>= 0).")
+        if alpha <= 0.0:
+            raise ValueError("Tham số làm mịn alpha phải dương (> 0).")
         self.alpha = alpha
         self.classes_: np.ndarray | None = None
         self.class_log_prior_: np.ndarray | None = None
@@ -39,8 +39,8 @@ class MultinomialNBScratch:
         y_arr = np.asarray(y)
         if X_arr.ndim != 2 or y_arr.ndim != 1 or X_arr.shape[0] != y_arr.shape[0]:
             raise ValueError("X phải có shape (n, d) và y phải có shape (n,).")
-        if X_arr.shape[0] == 0:
-            raise ValueError("Tập huấn luyện không được rỗng.")
+        if X_arr.shape[0] == 0 or X_arr.shape[1] == 0:
+            raise ValueError("Tập huấn luyện không được rỗng và phải có ít nhất 1 đặc trưng.")
         if np.any(X_arr < 0.0):
             raise ValueError("Multinomial Naive Bayes yêu cầu đặc trưng đếm không âm (>= 0).")
 

@@ -8,9 +8,14 @@ import math
 from pathlib import Path
 
 import numpy as np
+import torch
+import torch.nn.functional as F
+from sklearn.cluster import DBSCAN
 from sklearn.decomposition import PCA
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LinearRegression
+from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.svm import SVC
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "tests" / "fixtures" / "playground_reference.json"
@@ -51,7 +56,6 @@ def main() -> None:
     docs = ["hoc may la nen tang ai", "hoc sau va mang neural"]
     vec = TfidfVectorizer(norm=None, smooth_idf=True)
     mat = vec.fit_transform(docs).toarray()
-    # Normalize per doc length to match our TF definition (count / len)
     vocab = sorted(vec.vocabulary_.keys())
 
     # 6. IoU
@@ -62,6 +66,90 @@ def main() -> None:
     inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
     iou = inter / (100 * 100 + 100 * 100 - inter)
 
+    # 7. SVM 2D (Linear & RBF)
+    svm_pts = np.array(
+        [
+            [1.0, 1.0],
+            [1.4, 2.0],
+            [2.0, 1.2],
+            [2.3, 2.4],
+            [3.6, 3.4],
+            [4.0, 4.4],
+            [4.4, 3.6],
+            [4.8, 4.8],
+        ]
+    )
+    svm_y = np.array([-1, -1, -1, -1, 1, 1, 1, 1])
+    svc_lin = SVC(C=1.0, kernel="linear").fit(svm_pts, svm_y)
+    svc_rbf = SVC(C=1.0, kernel="rbf", gamma=0.5).fit(svm_pts, svm_y)
+    lin_margin = float(2.0 / np.linalg.norm(svc_lin.coef_[0]))
+
+    # 8. ROC-AUC & Average Precision
+    y_true = np.array([1, 1, 1, 1, 0, 0, 0, 0, 0, 0])
+    y_prob = np.array([0.92, 0.78, 0.56, 0.34, 0.71, 0.48, 0.42, 0.29, 0.15, 0.08])
+    roc_auc = float(roc_auc_score(y_true, y_prob))
+    pr_auc = float(average_precision_score(y_true, y_prob))
+
+    # 9. DBSCAN 2D
+    db_pts = np.array(
+        [
+            [1.0, 1.0],
+            [1.2, 1.3],
+            [1.5, 1.1],
+            [1.3, 1.6],
+            [4.0, 4.0],
+            [4.3, 4.2],
+            [4.1, 4.5],
+            [2.6, 4.8],
+        ]
+    )
+    db_labels = DBSCAN(eps=0.6, min_samples=3).fit_predict(db_pts).tolist()
+
+    # 10. Conv2D (Sobel vertical) + MaxPool2d / AvgPool2d
+    img5 = torch.tensor(
+        [
+            [1, 2, 0, 1, 3],
+            [0, 1, 2, 2, 1],
+            [3, 1, 1, 0, 2],
+            [2, 0, 1, 3, 1],
+            [1, 2, 2, 1, 0],
+        ],
+        dtype=torch.float32,
+    ).unsqueeze(0).unsqueeze(0)
+    sobel_v = torch.tensor(
+        [[1, 0, -1], [2, 0, -2], [1, 0, -1]], dtype=torch.float32
+    ).unsqueeze(0).unsqueeze(0)
+    conv_out = F.conv2d(img5, sobel_v).squeeze().tolist()
+    max_pool_out = F.max_pool2d(F.conv2d(img5, sobel_v), kernel_size=2, stride=2).squeeze().tolist()
+    avg_pool_out = F.avg_pool2d(F.conv2d(img5, sobel_v), kernel_size=2, stride=2).squeeze().tolist()
+
+    # 11. Corpus BPE reference
+    bpe_corpus = {"low": 5, "lower": 2, "newest": 6, "widest": 3, "lowest": 4}
+    bpe_state = {w: (list(w) + ["</w>"], f) for w, f in bpe_corpus.items()}
+    bpe_merges = []
+    for _ in range(5):
+        pairs: dict[tuple[str, str], int] = {}
+        for syms, freq in bpe_state.values():
+            for i in range(len(syms) - 1):
+                p = (syms[i], syms[i + 1])
+                pairs[p] = pairs.get(p, 0) + freq
+        best = max(pairs.items(), key=lambda kv: (kv[1], kv[0]))[0]
+        # Deterministic tie-break: highest count, lexicographically smallest pair
+        best_count = max(pairs.values())
+        best = sorted([p for p, c in pairs.items() if c == best_count])[0]
+        bpe_merges.append(list(best))
+        for w, (syms, freq) in list(bpe_state.items()):
+            new_syms = []
+            i = 0
+            while i < len(syms):
+                if i < len(syms) - 1 and (syms[i], syms[i + 1]) == best:
+                    new_syms.append(best[0] + best[1])
+                    i += 2
+                else:
+                    new_syms.append(syms[i])
+                    i += 1
+            bpe_state[w] = (new_syms, freq)
+
     fixtures = {
         "vectorOps": {"dotProduct": dot, "cosineSimilarity": cos_sim},
         "linearRegression": {"w": float(lr.coef_[0]), "b": float(lr.intercept_), "mse": mse_lr},
@@ -71,6 +159,17 @@ def main() -> None:
         "iou": iou,
         "tfidfVocab": vocab,
         "tfidfRawShape": list(mat.shape),
+        "svm2D": {
+            "linearMarginWidth": lin_margin,
+            "linearAcc": float(svc_lin.score(svm_pts, svm_y)),
+            "rbfAcc": float(svc_rbf.score(svm_pts, svm_y)),
+        },
+        "rocPr": {"rocAuc": roc_auc, "prAuc": pr_auc},
+        "dbscanLabels": db_labels,
+        "conv2dSobelV": conv_out,
+        "maxPool2d": max_pool_out,
+        "avgPool2d": avg_pool_out,
+        "bpeMerges5": bpe_merges,
     }
     OUT.write_text(json.dumps(fixtures, indent=2), encoding="utf-8")
     print(f"Wrote {OUT}")

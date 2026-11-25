@@ -206,8 +206,16 @@ def validate_lesson(
         "hasSolution": sol_path.exists(),
     }
 
-    plain_text = re.sub(r"[#`*_\[\]()>$]", " ", body)
+    # Strip fenced code blocks and display/inline LaTeX boilerplate before indexing search words
+    prose_only = re.sub(r"```.*?```", " ", body, flags=re.S)
+    prose_only = re.sub(r"\$\$.*?\$\$", " ", prose_only, flags=re.S)
+    prose_only = re.sub(r"\\[a-zA-Z]+", " ", prose_only)
+    plain_text = re.sub(r"[#`*_\[\]()>$]", " ", prose_only)
     plain_text = re.sub(r"\s+", " ", plain_text).strip()
+    raw_norm = strip_accents(
+        f"{lesson['title']} {lesson['englishTitle']} {' '.join(lesson.get('tags', []))} {' '.join(str(h['text']) for h in headings)} {plain_text}"
+    )
+    dedup_tokens = list(dict.fromkeys(tok for tok in re.split(r"[^a-z0-9_.-]+", raw_norm) if tok))
     search_entry = {
         "id": lid,
         "slug": lesson["slug"],
@@ -217,7 +225,7 @@ def validate_lesson(
         "tags": lesson.get("tags", []),
         "headings": [h["text"] for h in headings],
         "excerpt": plain_text[:260],
-        "normalizedText": strip_accents(f"{lesson['title']} {lesson['englishTitle']} {' '.join(lesson.get('tags', []))} {plain_text}"),
+        "normalizedText": " ".join(dedup_tokens),
     }
 
     return errors, lesson_payload, search_entry

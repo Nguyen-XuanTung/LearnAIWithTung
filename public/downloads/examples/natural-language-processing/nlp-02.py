@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import sys
 import time
-
-os.environ.setdefault("MPLBACKEND", "Agg")
 
 import numpy as np
 from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
@@ -14,13 +11,6 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
-
-SEED = 42
-
-
-def set_seed(seed: int = SEED) -> None:
-    """Thiết lập hạt giống ngẫu nhiên cho NumPy trên CPU."""
-    np.random.seed(seed)
 
 
 # === SNIPPET: bow_tfidf_hand_check | Xây dựng BoW và TF-IDF từ đầu bằng NumPy và đối chiếu scikit-learn ===
@@ -210,7 +200,6 @@ def demo_limitations_and_sublinear_tf() -> None:
 
 
 def main() -> None:
-    set_seed(SEED)
     verify_hand_example()
     demo_cosine_length_invariance_and_retrieval()
     demo_limitations_and_sublinear_tf()

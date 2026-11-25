@@ -114,7 +114,7 @@ def verify_hand_calculation() -> None:
     patch_scaled = patch_raw / 16.0  # [0.25, 0.50; 0.75, 1.00]
     mu_train, sigma_train = 0.30, 0.35
     x_norm = (patch_scaled - mu_train) / sigma_train
-    # Giả sử nhánh chính F(x) tạo thặng dư tại 4 ô, nhánh tắt cộng thẳng x_norm
+    # Giả sử nhánh chính F(x) tạo phần dư tại 4 ô, nhánh tắt cộng thẳng x_norm
     residual_fx = np.array([[0.20, -0.10], [0.05, 0.30]], dtype=np.float64)
     out_block = np.maximum(0.0, x_norm + residual_fx)
     print("Chuẩn hóa (x - mu)/sigma:", np.round(x_norm, 4).tolist())
@@ -153,7 +153,7 @@ class ResidualBlock(nn.Module):
         # Đặt bias=False vì BatchNorm2d đứng ngay sau sẽ trừ đi trung bình theo kênh
         self.conv1 = nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1, bias=False)
         self.bn1 = nn.BatchNorm2d(out_channels)
-        self.relu = nn.ReLU(inplace=True)
+        self.relu = nn.ReLU(inplace=False)
         self.conv2 = nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1, bias=False)
         self.bn2 = nn.BatchNorm2d(out_channels)
 
@@ -181,7 +181,7 @@ class MiniResNet(nn.Module):
         self.stem = nn.Sequential(
             nn.Conv2d(in_channels, 12, kernel_size=3, stride=1, padding=1, bias=False),
             nn.BatchNorm2d(12),
-            nn.ReLU(inplace=True),
+            nn.ReLU(inplace=False),
         )
         self.stage1 = ResidualBlock(12, 12, stride=1)
         self.stage2 = ResidualBlock(12, 24, stride=2)
@@ -280,7 +280,19 @@ def fit_model(
 ) -> dict[str, float]:
     """Huấn luyện mô hình, điều chỉnh learning rate và lưu checkpoint tốt nhất."""
     criterion = nn.CrossEntropyLoss()
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+    decay_params = [
+        p for n, p in model.named_parameters() if p.requires_grad and p.ndim >= 2 and not n.endswith(".bias")
+    ]
+    no_decay_params = [
+        p for n, p in model.named_parameters() if p.requires_grad and (p.ndim < 2 or n.endswith(".bias"))
+    ]
+    optimizer = torch.optim.AdamW(
+        [
+            {"params": decay_params, "weight_decay": 1e-4},
+            {"params": no_decay_params, "weight_decay": 0.0},
+        ],
+        lr=lr,
+    )
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
 
     best_val_acc = -1.0
@@ -386,19 +398,36 @@ def main() -> None:
 
     criterion = nn.CrossEntropyLoss()
 
-    print("\n=== 3. Huấn luyện BaselineMLP (mốc so sánh) ===")
-    mlp = BaselineMLP(in_features=in_h * in_w, num_classes=10).to(device)
-    print(f"BaselineMLP params={count_trainable_params(mlp):,}")
-    mlp_summary = fit_model(mlp, train_loader, val_loader, epochs=12, lr=3e-3, device=device)
-    print(
-        f"BaselineMLP best_epoch={int(mlp_summary['best_epoch'])}, "
-        f"best_val_acc={mlp_summary['best_val_acc']:.4f}, best_val_loss={mlp_summary['best_val_loss']:.4f}"
-    )
-
-    print("\n=== 4. Huấn luyện MiniResNet và lưu checkpoint tốt nhất ===")
     # Dùng TemporaryDirectory để không để lại tệp nhị phân .pt trong kho mã nguồn
     with tempfile.TemporaryDirectory() as tmp_dir:
+        mlp_ckpt_path = Path(tmp_dir) / "mlp_best.pt"
         ckpt_path = Path(tmp_dir) / "miniresnet_best.pt"
+
+        print("\n=== 3. Huấn luyện BaselineMLP (mốc so sánh) ===")
+        set_seed(SEED)
+        if train_loader.generator is not None:
+            train_loader.generator.manual_seed(SEED)
+        mlp = BaselineMLP(in_features=in_h * in_w, num_classes=10).to(device)
+        print(f"BaselineMLP params={count_trainable_params(mlp):,}")
+        mlp_summary = fit_model(
+            mlp,
+            train_loader,
+            val_loader,
+            epochs=12,
+            lr=3e-3,
+            device=device,
+            checkpoint_path=mlp_ckpt_path,
+            stats=stats,
+        )
+        print(
+            f"BaselineMLP best_epoch={int(mlp_summary['best_epoch'])}, "
+            f"best_val_acc={mlp_summary['best_val_acc']:.4f}, best_val_loss={mlp_summary['best_val_loss']:.4f}"
+        )
+
+        print("\n=== 4. Huấn luyện MiniResNet và lưu checkpoint tốt nhất ===")
+        set_seed(SEED)
+        if train_loader.generator is not None:
+            train_loader.generator.manual_seed(SEED)
         resnet = MiniResNet(in_channels=1, num_classes=10).to(device)
         print(f"MiniResNet params={count_trainable_params(resnet):,}")
         res_summary = fit_model(
@@ -417,6 +446,10 @@ def main() -> None:
         )
 
         print("\n=== 5. Tải lại checkpoint và đánh giá 1 lần trên tập Test ===")
+        mlp_ckpt = torch.load(mlp_ckpt_path, map_location=device, weights_only=True)
+        mlp_reloaded = BaselineMLP(in_features=in_h * in_w, num_classes=10).to(device)
+        mlp_reloaded.load_state_dict(mlp_ckpt["model_state_dict"])
+
         ckpt = torch.load(ckpt_path, map_location=device, weights_only=True)
         reloaded = MiniResNet(in_channels=1, num_classes=10).to(device)
         reloaded.load_state_dict(ckpt["model_state_dict"])
@@ -430,8 +463,8 @@ def main() -> None:
             f"test_loss={test_loss:.4f}, test_acc={test_acc:.4f}, test_macro_f1={test_macro_f1:.4f}"
         )
 
-        # Đánh giá BaselineMLP trên cùng tập Test để đối chiếu hiệu năng
-        _, mlp_test_acc, _, mlp_preds, _ = evaluate(mlp, test_loader, criterion, device)
+        # Đánh giá BaselineMLP (khôi phục từ checkpoint tốt nhất) trên cùng tập Test để đối chiếu công bằng
+        _, mlp_test_acc, _, mlp_preds, _ = evaluate(mlp_reloaded, test_loader, criterion, device)
         mlp_macro_f1 = float(f1_score(test_targets, mlp_preds, average="macro"))
         print(f"Đối chiếu trên Test: BaselineMLP acc={mlp_test_acc:.4f} (F1={mlp_macro_f1:.4f}) vs MiniResNet acc={test_acc:.4f} (F1={test_macro_f1:.4f})")
 

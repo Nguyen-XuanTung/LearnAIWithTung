@@ -21,8 +21,8 @@ def train_and_predict_mnb(
 
     if X_tr.ndim != 2 or X_te.ndim != 2 or y_tr.ndim != 1:
         raise ValueError("X_train, X_test phải là ma trận 2D và y_train phải là vector 1D.")
-    if X_tr.shape[0] == 0 or X_te.shape[0] == 0:
-        raise ValueError("Tập huấn luyện và tập kiểm tra phải có ít nhất 1 mẫu.")
+    if X_tr.shape[0] == 0 or X_te.shape[0] == 0 or X_tr.shape[1] == 0:
+        raise ValueError("Tập huấn luyện và tập kiểm tra phải có ít nhất 1 mẫu và 1 đặc trưng.")
     if X_tr.shape[0] != y_tr.shape[0]:
         raise ValueError("Số mẫu của X_train và y_train phải bằng nhau.")
     if X_tr.shape[1] != X_te.shape[1]:

@@ -117,17 +117,18 @@ def fit_bagging_rf_oob(
 ) -> tuple[float, np.ndarray, np.ndarray]:
     """Huấn luyện tổ hợp cây bootstrap, tính OOB accuracy và dự đoán trên X_test."""
     X_tr = np.asarray(X_train, dtype=np.float64)
-    y_tr = np.asarray(y_train, dtype=np.int64)
+    y_raw = np.asarray(y_train)
     X_te = np.asarray(X_test, dtype=np.float64)
 
-    if X_tr.ndim != 2 or X_te.ndim != 2 or y_tr.ndim != 1:
+    if X_tr.ndim != 2 or X_te.ndim != 2 or y_raw.ndim != 1:
         raise ValueError("X_train và X_test phải là mảng 2D, y_train phải là mảng 1D.")
-    if X_tr.shape[0] == 0 or X_te.shape[0] == 0:
-        raise ValueError("X_train và X_test không được rỗng.")
-    if X_tr.shape[0] != y_tr.shape[0] or X_tr.shape[1] != X_te.shape[1]:
+    if X_tr.shape[0] == 0 or X_te.shape[0] == 0 or X_tr.shape[1] == 0:
+        raise ValueError("X_train và X_test không được rỗng và phải có ít nhất 1 đặc trưng.")
+    if X_tr.shape[0] != y_raw.shape[0] or X_tr.shape[1] != X_te.shape[1]:
         raise ValueError("Kích thước mẫu hoặc số đặc trưng không khớp.")
-    if not np.all((y_tr == 0) | (y_tr == 1)):
+    if not np.all((y_raw == 0) | (y_raw == 1)):
         raise ValueError("y_train chỉ hỗ trợ nhãn nhị phân {0, 1}.")
+    y_tr = y_raw.astype(np.int64)
     if n_estimators < 1 or max_depth < 1:
         raise ValueError("n_estimators và max_depth phải >= 1.")
 

@@ -3,11 +3,8 @@
 from __future__ import annotations
 
 import math
-import os
 import random
 from collections import Counter
-
-os.environ.setdefault("MPLBACKEND", "Agg")
 
 SEED = 42
 BOS = "<s>"
@@ -94,6 +91,8 @@ class AddKNGramLanguageModel:
         if len(context) != self.n - 1:
             raise ValueError(f"Ngữ cảnh phải có đúng {self.n - 1} token.")
 
+        if not self.use_unk and token not in self.vocab:
+            return 0.0
         target = token if (token in self.vocab or not self.use_unk) else UNK
         mapped_ctx = tuple(
             c if (c == BOS or c in self.vocab or not self.use_unk) else UNK

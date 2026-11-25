@@ -142,7 +142,8 @@ def compare_leakage_vs_proper_cv(
     cv_pr_leak = float(average_precision_score(y_leak, oof_leak))
     cv_f1_leak = float(f1_score(y_leak, (oof_leak >= 0.5).astype(int)))
 
-    # Đánh giá mô hình fit trên dữ liệu rò rỉ đối chiếu với tập test thật chưa từng chạm vào
+    # Đánh giá mô hình fit trên dữ liệu đã SMOTE trên toàn bộ X_dev khi đối chiếu với tập Test sạch thật sự,
+    # nhằm vạch trần mức độ thổi phồng giả tạo của CV PR-AUC khi SMOTE trước khi chia fold
     clf_leak_full = HistGradientBoostingClassifier(max_depth=4, max_iter=100, random_state=seed).fit(X_leak, y_leak)
     test_prob_from_smote = clf_leak_full.predict_proba(scaler_leak.transform(X_test))[:, 1]
     test_pr_from_smote = float(average_precision_score(y_test, test_prob_from_smote))

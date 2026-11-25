@@ -47,7 +47,8 @@ def compute_segmentation_metrics(
     pixel_acc = (tp + tn) / total
     iou = tp / (tp + fp + fn) if (tp + fp + fn) > 0 else 1.0
     dice = (2.0 * tp) / (2.0 * tp + fp + fn) if (2.0 * tp + fp + fn) > 0 else 1.0
-    soft_dice = (2.0 * float(np.sum(p * y)) + eps) / (float(np.sum(p) + np.sum(y)) + eps)
+    denom_soft = float(np.sum(p) + np.sum(y)) + eps
+    soft_dice = (2.0 * float(np.sum(p * y)) + eps) / denom_soft if denom_soft > 0.0 else 1.0
 
     return {
         "tp": tp,
@@ -80,8 +81,8 @@ def soft_dice_loss(
 
     probs = _stable_sigmoid(z)
     inter = float(np.sum(probs * y))
-    denom = float(np.sum(probs) + np.sum(y))
-    dice = (2.0 * inter + eps) / (denom + eps)
+    denom = float(np.sum(probs) + np.sum(y)) + eps
+    dice = (2.0 * inter + eps) / denom if denom > 0.0 else 1.0
     return round(float(1.0 - dice), 4)
 
 

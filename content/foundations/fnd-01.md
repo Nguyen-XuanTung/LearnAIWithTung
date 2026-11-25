@@ -42,16 +42,16 @@ Trong mã nguồn AI, bạn sẽ gặp lặp đi lặp lại bốn mẫu thiết
 
 ## Công thức toán học liên quan
 
-Khi chuẩn hóa một danh sách giá trị số $x_1, x_2, \dots, x_n$ bằng tay trước khi học NumPy, ta thường tính giá trị trung bình mẫu $\mu$ để đưa dữ liệu về tâm $0$:
+Khi chuẩn hóa một danh sách giá trị số $x_1, x_2, \dots, x_n$ bằng tay trước khi học NumPy, ta thường tính giá trị trung bình mẫu $\bar{x}$ (trong thống kê hay dùng $\bar{x}$ cho trung bình của một tập mẫu hữu hạn, phân biệt với $\mu$ thường dùng cho kỳ vọng lý thuyết hoặc trung bình tổng thể) để đưa dữ liệu về tâm $0$:
 
 $$
-\mu = \frac{1}{n} \sum_{i=1}^{n} x_i
+\bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i
 $$
 
 Trong đó:
 - $n$ là số phần tử trong danh sách đầu vào ($n \ge 1$).
 - $x_i \in \mathbb{R}$ là giá trị thứ $i$ của mẫu dữ liệu.
-- $\mu \in \mathbb{R}$ là giá trị trung bình cộng, có cùng đơn vị với $x_i$.
+- $\bar{x} \in \mathbb{R}$ là giá trị trung bình cộng mẫu, có cùng đơn vị với $x_i$.
 
 Công thức này dùng ở bước tiền xử lý căn giữa dữ liệu, với giả định danh sách không rỗng để tránh phép chia cho $0$.
 
@@ -60,8 +60,8 @@ Công thức này dùng ở bước tiền xử lý căn giữa dữ liệu, v�
 Cho danh sách số giờ học trong tuần của $n = 4$ sinh viên: $x = [4, 6, 8, 10]$ (đơn vị: giờ).
 
 1. Tính tổng: $4 + 6 + 8 + 10 = 28$.
-2. Tính trung bình: $\mu = \frac{28}{4} = 7.0$ giờ.
-3. Căn giữa từng phần tử bằng cách lấy $x_i - \mu$: ta thu được $[-3.0, -1.0, 1.0, 3.0]$. Tổng của dãy sau khi căn giữa luôn bằng $0$.
+2. Tính trung bình: $\bar{x} = \frac{28}{4} = 7.0$ giờ.
+3. Căn giữa từng phần tử bằng cách lấy $x_i - \bar{x}$: ta thu được $[-3.0, -1.0, 1.0, 3.0]$. Tổng của dãy sau khi căn giữa luôn bằng $0$.
 
 ## Các bước đọc và tổ chức code chuẩn AI
 
@@ -74,10 +74,10 @@ Cho danh sách số giờ học trong tuần của $n = 4$ sinh viên: $x = [4, 
 
 Trong file ví dụ `fnd-01.py` bên dưới, chương trình được chia thành hai khối chính:
 
-- **Khối 1 (`preprocess_records`)**: Nhận danh sách dictionary thô gồm tên sinh viên và số giờ học. Dùng `list comprehension` kết hợp điều kiện `if item.get("hours") is not None` để lọc bỏ mẫu thiếu dữ liệu an toàn (tránh cả trường hợp thiếu khóa `"hours"`), đồng thời chuẩn hóa tên về chữ thường bằng `.strip().lower()`.
+- **Khối 1 (`preprocess_records` và `dict comprehension`)**: Nhận danh sách dictionary thô gồm tên sinh viên và số giờ học. Dùng `list comprehension` kết hợp điều kiện `if (hours_val := item.get("hours")) is not None` để lọc bỏ mẫu thiếu dữ liệu an toàn (tránh cả trường hợp thiếu khóa `"hours"`), đồng thời chuẩn hóa tên về chữ thường bằng `.strip().lower()`. Sau đó trong `main()`, biểu thức `dict comprehension` dạng `{row["name"]: row["hours"] for row in cleaned}` tạo nhanh từ điển ánh xạ tên sinh viên sang số giờ học để tra cứu trực tiếp theo khóa.
 - **Khối 2 (`MeanRegressor`)**: Minh họa một lớp mô hình tối giản theo giao diện `fit` và `predict`. Khi gọi `fit(targets)`, thuộc tính `self.mean_` lưu lại trung bình mẫu; khi gọi `predict(n_samples)`, mô hình trả về danh sách dự đoán có độ dài đúng bằng `n_samples`. Vì đây là mô hình cơ sở tối giản chỉ dự đoán theo trung bình của biến mục tiêu nên `fit` nhận `targets` thay vì cặp `(X, y)` như các mô hình học có giám sát đầy đủ. Quy ước thêm dấu gạch dưới cuối tên biến (`mean_`) là chuẩn của `scikit-learn` để phân biệt tham số học được từ dữ liệu với siêu tham số truyền vào lúc khởi tạo.
 
-Nếu bạn bỏ kiểm tra `if not values: raise ValueError(...)`, hàm sẽ gặp lỗi `ZeroDivisionError` khi nhận danh sách rỗng.
+Nếu bạn bỏ kiểm tra `if not targets:` trong `MeanRegressor.fit`, hàm sẽ gặp lỗi `ZeroDivisionError` khi nhận danh sách rỗng.
 
 ## Khi nào nên dùng cấu trúc Python thuần thay vì NumPy?
 

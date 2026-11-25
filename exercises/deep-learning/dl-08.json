@@ -6,53 +6,59 @@
       "type": "single_choice",
       "question": "Giả sử `arr = np.array([1.0, 2.0, 3.0])` được tạo bằng NumPy và bạn gọi `t = torch.from_numpy(arr)`. Phát biểu nào sau đây đúng về `t`?",
       "options": [
-        "`t` có kiểu `torch.float64` và chia sẻ cùng vùng nhớ CPU với `arr`, nên sửa `arr[0]` sẽ làm `t[0]` đổi theo",
-        "`t` tự động được ép sang `torch.float32` và sao chép sang một vùng nhớ độc lập",
         "`t` tự động được chuyển lên GPU nếu máy có CUDA",
-        "`t` mặc định có `requires_grad=True` để sẵn sàng cho lan truyền ngược"
+        "`t` có kiểu `torch.float64` và chia sẻ cùng vùng nhớ CPU với `arr`, nên sửa `arr[0]` sẽ làm `t[0]` đổi theo",
+        "`t` mặc định có `requires_grad=True` để sẵn sàng cho lan truyền ngược",
+        "`t` tự động được ép sang `torch.float32` và sao chép sang một vùng nhớ độc lập"
       ],
-      "correctAnswer": 0,
-      "explanation": "Hàm `torch.from_numpy(arr)` thực hiện liên kết không sao chép (zero-copy) trên CPU, giữ nguyên kiểu `float64` của NumPy và chia sẻ cùng vùng đệm bộ nhớ với `arr`. Muốn tách biệt hoàn toàn và đổi kiểu cho mạng nơ-ron, ta cần gọi `.clone().float()`."
+      "correctAnswer": 1,
+      "explanation": "Hàm `torch.from_numpy(arr)` thực hiện liên kết không sao chép (zero-copy) trên CPU, giữ nguyên kiểu `float64` của NumPy và chia sẻ cùng vùng đệm bộ nhớ với `arr`. Muốn tách biệt hoàn toàn và đổi kiểu cho mạng neuron, ta cần gọi `.clone().float()`."
     },
     {
       "id": "dl-08-q2",
-      "type": "code_output",
-      "question": "Đoạn code PyTorch sau in ra giá trị nào?\n```python\nimport torch\nw = torch.tensor(2.0, requires_grad=True)\nfor _ in range(3):\n    y = w ** 2\n    y.backward()\nprint(round(w.grad.item(), 1))\n```",
+      "type": "single_choice",
+      "question": "Một tập dữ liệu gồm `100` mẫu được đưa vào `DataLoader(dataset, batch_size=32, shuffle=True)` (mặc định `drop_last=False`). Khi lặp qua một epoch, `DataLoader` sinh ra bao nhiêu mini-batch và kích thước batch cuối cùng bằng bao nhiêu?",
       "options": [
-        "4.0",
-        "8.0",
-        "12.0",
-        "6.0"
+        "4 mini-batch đều có kích thước 25",
+        "3 mini-batch đều có kích thước 32 và bỏ qua 4 mẫu dư",
+        "4 mini-batch có kích thước lần lượt là 32, 32, 32, 4",
+        "3 mini-batch có kích thước lần lượt là 32, 32, 36"
       ],
       "correctAnswer": 2,
-      "explanation": "Tại $w = 2.0$, đạo hàm của $y = w^2$ là $2w = 4.0$. Vì vòng lặp chạy 3 lần nhưng không gọi `w.grad.zero_()`, PyTorch cộng dồn gradient vào `w.grad`, cho kết quả $4.0 + 4.0 + 4.0 = 12.0$."
+      "explanation": "Với `drop_last=False` mặc định, `DataLoader` chia `100 = 32 * 3 + 4` thành 3 mini-batch đầy `32` mẫu và 1 mini-batch phần dư cuối gồm `4` mẫu, tổng cộng `4` mini-batch."
     },
     {
       "id": "dl-08-q3",
-      "type": "true_false",
-      "question": "Khi tạo một lớp `nn.Linear(in_features=4, out_features=16)` trong PyTorch, ma trận trọng số `weight` bên trong có kích thước `(16, 4)` và phép tính lượt xuôi trên batch $X \\in \\mathbb{R}^{N \\times 4}$ là $X W^\\top + b$.",
-      "correctAnswer": true,
-      "explanation": "Đúng. Trong PyTorch, `nn.Linear(in_features, out_features)` lưu `weight` có shape `(out_features, in_features)` và `bias` có shape `(out_features,)`, rồi thực thi $X W^\\top + b$ để trả về đầu ra kích thước `(N, out_features)`."
+      "type": "code_output",
+      "question": "Đoạn code PyTorch sau in ra tổng số tham số học được (`numel()`) là bao nhiêu?\n```python\nimport torch.nn as nn\n\nclass Net(nn.Module):\n    def __init__(self):\n        super().__init__()\n        self.net = nn.Sequential(\n            nn.Linear(4, 16),\n            nn.ReLU(),\n            nn.Linear(16, 3),\n        )\n\nmodel = Net()\nprint(sum(p.numel() for p in model.parameters()))\n```",
+      "options": [
+        "128",
+        "112",
+        "83",
+        "131"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Tầng `Linear(4, 16)` có `4 * 16 = 64` trọng số và `16` bias; `ReLU()` không có tham số; tầng `Linear(16, 3)` có `16 * 3 = 48` trọng số và `3` bias. Tổng số tham số bằng `64 + 16 + 48 + 3 = 131`."
     },
     {
       "id": "dl-08-q4",
       "type": "single_choice",
-      "question": "Khi đánh giá mô hình trên tập kiểm tra hoặc thực hiện suy luận trong PyTorch, vì sao nên bọc đoạn chạy `model(X)` trong khối `with torch.no_grad():`?",
+      "question": "Trong chu trình đánh giá mô hình trên tập kiểm tra trong PyTorch, sự khác nhau giữa `model.eval()` và `with torch.no_grad():` là gì?",
       "options": [
-        "Để tắt cơ chế xây dựng đồ thị tính toán Autograd, giảm tiêu thụ RAM/VRAM và tăng tốc suy luận",
-        "Để tự động đặt `requires_grad=False` vĩnh viễn cho mọi trọng số của mô hình",
-        "Để chuyển tự động tensor từ CPU sang GPU",
-        "Để chuẩn hóa lại các vector logits thành phân phối xác suất Softmax"
+        "`model.eval()` chuyển hành vi các tầng như Dropout và BatchNorm sang chế độ suy luận, còn `torch.no_grad()` tắt việc xây dựng đồ thị Autograd để tiết kiệm bộ nhớ",
+        "`model.eval()` tự động tắt đồ thị Autograd nên không cần `torch.no_grad()`, còn `torch.no_grad()` chỉ khóa Dropout",
+        "Hai lệnh này hoàn toàn giống nhau và chỉ cần gọi một trong hai",
+        "`model.eval()` đặt `requires_grad=False` vĩnh viễn cho mọi tham số, còn `torch.no_grad()` xóa `.grad` cũ"
       ],
       "correctAnswer": 0,
-      "explanation": "Khối `with torch.no_grad():` báo cho PyTorch không lưu các tensor trung gian và không gắn `grad_fn` cho đầu ra, nhờ đó tiết kiệm bộ nhớ và tăng tốc mà không làm thay đổi trạng thái `requires_grad` của các tham số mô hình."
+      "explanation": "`model.eval()` chỉ đổi cờ chế độ của các lớp (như tắt Dropout và dùng thống kê chạy của BatchNorm) chứ không tắt Autograd; ngược lại `torch.no_grad()` chỉ tắt theo dõi đồ thị gradient. Do đó khi đánh giá ta cần kết hợp cả hai."
     }
   ],
   "exercises": [
     {
       "id": "dl-08-ex1",
       "title": "Cài đặt nn.Module và một bước cập nhật Autograd trong PyTorch",
-      "prompt": "Hãy hoàn thiện lớp `MiniMLP(nn.Module)` (kiến trúc `Linear(in_dim, hidden_dim) -> ReLU -> Linear(hidden_dim, out_dim)`, trả về raw logits) và hàm `run_single_sgd_step(model, X, y, lr=0.1)`. Hàm `run_single_sgd_step` phải kiểm tra `X` có dạng 2D `(N, in_dim)` với `N >= 1`, `y` là tensor 1D kiểu `torch.long` độ dài `N`, và `lr > 0` (ném `ValueError` nếu sai), sau đó gọi `model.zero_grad()`, tính `nn.CrossEntropyLoss()(logits, y)`, gọi `loss.backward()`, cập nhật tham số bằng `with torch.no_grad(): param -= lr * param.grad`, và trả về `(round(float(loss.item()), 6), tuple(logits.shape))`.",
+      "prompt": "Hãy hoàn thiện lớp `MiniMLP(nn.Module)` (kiến trúc `Linear(in_dim, hidden_dim) -> ReLU -> Linear(hidden_dim, out_dim)`, kiểm tra `in_dim > 0`, `hidden_dim > 0`, `out_dim >= 2` trong `__init__` và đầu vào `x` 2D `(N, in_dim)` với `N >= 1` trong `forward`, trả về raw logits) và hàm `run_single_sgd_step(model, X, y, lr=0.1)`. Hàm `run_single_sgd_step` phải kiểm tra `X`, `y` là `torch.Tensor`, `X` có dạng 2D `(N, in_dim)` với `N >= 1`, `y` là tensor 1D kiểu `torch.long` độ dài `N`, và `lr > 0` (ném `ValueError` nếu sai), sau đó gọi `model.zero_grad()`, tính `nn.CrossEntropyLoss()(logits, y)`, gọi `loss.backward()`, cập nhật tham số bằng `with torch.no_grad(): param -= lr * param.grad`, và trả về `(round(float(loss.item()), 6), tuple(logits.shape))`.",
       "starterCode": "import torch\nimport torch.nn as nn\n\nclass MiniMLP(nn.Module):\n    def __init__(self, in_dim: int, hidden_dim: int, out_dim: int) -> None:\n        super().__init__()\n        # Viết code khởi tạo fc1, act, fc2 tại đây\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        # Viết code lượt xuôi tại đây\n        pass\n\ndef run_single_sgd_step(model: MiniMLP, X: torch.Tensor, y: torch.Tensor, lr: float = 0.1):\n    # Viết code thực hiện 1 bước huấn luyện tại đây\n    pass\n\ntorch.manual_seed(42)\nnet = MiniMLP(in_dim=3, hidden_dim=4, out_dim=2)\nX_sample = torch.tensor([[1.0, -0.5, 0.2], [0.0, 1.5, -1.0]], dtype=torch.float32)\ny_sample = torch.tensor([0, 1], dtype=torch.long)\nloss_val, logits_shape = run_single_sgd_step(net, X_sample, y_sample, lr=0.1)\nprint(f'Loss = {loss_val} | logits_shape = {logits_shape}')",
       "sampleInput": "in_dim=3, hidden_dim=4, out_dim=2, X=[[1.0, -0.5, 0.2], [0.0, 1.5, -1.0]], y=[0, 1], lr=0.1, seed=42",
       "sampleOutput": "Loss = 0.764897 | logits_shape = (2, 2)",

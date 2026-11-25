@@ -7,7 +7,7 @@ title: Word Embeddings và Word2Vec
 englishTitle: Word Embeddings
 difficulty: intermediate
 estimatedMinutes: 30
-prerequisites: [nlp-02, dl-05]
+prerequisites: [nlp-02, dl-05, dl-08, dl-09]
 tags: [word2vec, cbow, skip-gram, embeddings]
 sources: [slp3, d2l]
 playground: null
@@ -144,7 +144,7 @@ $$
 w^* = \arg\max_{w \in V \setminus \{a, b, c\}} \text{cos}\big(v_w,\, \hat{v}_b - \hat{v}_a + \hat{v}_c\big)
 $$
 
-Trong đó $\hat{v}_w = v_w / \Vert v_w\Vert _2$ là vector đã chuẩn hóa đơn vị. Điều kiện loại trừ tập $\{a, b, c\}$ khỏi tập ứng viên là bắt buộc, nếu không vector kết quả rất dễ khớp ngược lại chính $b$ hoặc $c$.
+Trong đó $\hat{v}_w = v_w / \Vert v_w \Vert_2$ là vector đã chuẩn hóa đơn vị. Điều kiện loại trừ tập $\{a, b, c\}$ khỏi tập ứng viên là bắt buộc, nếu không vector kết quả rất dễ khớp ngược lại chính $b$ hoặc $c$.
 
 ## Ví dụ tính bằng tay
 
@@ -200,7 +200,7 @@ File `examples/natural-language-processing/nlp-05.py` chạy hoàn toàn trên C
 
 - **Đoạn `hand_skipgram_sgns`**: Kiểm chứng bằng NumPy toàn bộ các con số trong ví dụ tính tay ở trên. Hàm dùng `np.logaddexp(0.0, -s_pos)` và `np.logaddexp(0.0, s_neg)` để tính $-\ln\sigma(s)$ không bao giờ gặp lỗi `log(0)` khi tích vô hướng lớn. Kết quả in ra trùng khớp từng chữ số thập phân: `P(cá | mèo) = 0.264226`, `Full Softmax Loss = 1.330951`, `SGNS Loss = 1.824503` giảm xuống `1.577484` sau 1 bước SGD.
 - **Đoạn `cbow_vs_skipgram_pytorch`**: Xây dựng bộ ngữ liệu tiếng Việt cô đọng gồm `30` câu chia thành 3 chủ đề (công nghệ học máy, đồ uống và bóng đá) với `47` từ phân biệt, tạo `396` cặp Skip-gram và `144` mẫu CBOW với cửa sổ `window_size = 2`, số chiều `embed_dim = 12` và `num_neg = 5`. Lớp `SkipGramNS` sử dụng hai bảng `nn.Embedding` riêng (`in_embed` và `out_embed`) cùng `F.binary_cross_entropy_with_logits` để tính SGNS loss. Sau `150` epoch với Adam (`lr = 0.04`), loss của SGNS giảm từ `4.1589` xuống `1.4238` và loss của CBOW giảm từ `3.8515` xuống `0.2783`.
-- **Đoạn `analogy_and_eval`**: Kiểm tra không gian embedding học được từ SGNS cho thấy các cụm ngữ nghĩa tách biệt khá rõ: láng giềng gần nhất của `"python"` là `[('huấn_luyện', 0.9421), ('dữ_liệu', 0.8248), ('mô_hình', 0.7794), ('học_máy', 0.7633)]`, của `"cà_phê"` là `[('mát', 0.8281), ('trà', 0.7295), ('lạnh', 0.6948), ('sáng', 0.6848)]`. Riêng từ đa nghĩa `"đá"` xuất hiện ở cả cụm đồ uống lẫn cụm bóng đá nên láng giềng gần nhất bị pha trộn cả hai miền (`[('cỏ', 0.7136), ('lưới', 0.6814), ('sút', 0.6782), ('ly', 0.6267)]`). Phần suy luận tương tự cũng chứng minh nếu quên loại `{a, b, c}` trong truy vấn `hà_nội : việt_nam :: tokyo : ?`, hàm trả nhầm ngay chính từ đầu vào `('tokyo', 1.0)` thay vì `('nhật_bản', 0.981)`.
+- **Đoạn `analogy_and_eval`**: Kiểm tra không gian embedding học được từ SGNS cho thấy các cụm ngữ nghĩa tách biệt khá rõ: láng giềng gần nhất của `"python"` là `[('huấn_luyện', 0.9421), ('dữ_liệu', 0.8248), ('mô_hình', 0.7794), ('học_máy', 0.7633)]`, của `"cà_phê"` là `[('mát', 0.8281), ('trà', 0.7295), ('lạnh', 0.6948), ('sáng', 0.6848)]`. Riêng từ đa nghĩa `"đá"` xuất hiện ở cả cụm đồ uống lẫn cụm bóng đá nên láng giềng gần nhất bị pha trộn cả hai miền (`[('cỏ', 0.7136), ('lưới', 0.6814), ('sút', 0.6782), ('ly', 0.6267)]`). Để minh họa trực giác hình học của phép suy luận tương tự mà không phụ thuộc kích thước ngữ liệu nhỏ, hàm cũng dựng một ma trận embedding tổng hợp 3 chiều (`ana_emb`) và chứng minh nếu quên loại `{a, b, c}` trong truy vấn `hà_nội : việt_nam :: tokyo : ?`, hàm trả nhầm ngay chính từ đầu vào `('tokyo', 1.0)` thay vì `('nhật_bản', 0.981)`.
 
 ## Khi nào nên sử dụng?
 
@@ -213,7 +213,7 @@ File `examples/natural-language-processing/nlp-05.py` chạy hoàn toàn trên C
 
 ## Lỗi thường gặp
 
-- **Quên chuẩn hóa L2 trước khi tính Cosine Similarity hoặc không loại `{a, b, c}` trong Word Analogy**: Nếu dùng tích vô hướng thô thay cho Cosine, các từ xuất hiện nhiều lần có chuẩn $\Vert v_w\Vert _2$ lớn sẽ luôn chiếm top đầu. Nếu không gán $-\infty$ cho ba từ đầu vào khi tìm `argmax`, kết quả gần như luôn trả về lại $b$ hoặc $c$.
+- **Quên chuẩn hóa L2 trước khi tính Cosine Similarity hoặc không loại `{a, b, c}` trong Word Analogy**: Nếu dùng tích vô hướng thô thay cho Cosine, các từ xuất hiện nhiều lần có chuẩn $\Vert v_w \Vert_2$ lớn sẽ luôn chiếm top đầu. Nếu không gán $-\infty$ cho ba từ đầu vào khi tìm `argmax`, kết quả gần như luôn trả về lại $b$ hoặc $c$.
 - **Lấy nhầm phân phối đồng đều thay vì lũy thừa $3/4$ khi lấy mẫu âm**: Nếu lấy mẫu âm đồng đều trên từ điển, các từ hiếm bị phạt quá nhiều trong khi các từ rất phổ biến ít bị đẩy ra xa; nếu lấy theo tần suất gốc $f(w)^1$, các từ chức năng chiếm hết suất mẫu âm.
 - **Đặt sai kích thước cửa sổ ngữ cảnh $m$**: Cửa sổ nhỏ ($m \in [1, 2]$) học tốt quan hệ cú pháp và các từ có thể thay thế cho nhau (như `"cà_phê"` và `"trà"`), trong khi cửa sổ lớn ($m \in [5, 10]$) nghiêng về chủ đề rộng (như `"cà_phê"` gần `"buổi_sáng"`, `"quán"`).
 - **Kỳ vọng Word2Vec giải quyết được từ ngoài từ điển (OOV) hoặc từ đa nghĩa**: Với một từ mới chưa từng xuất hiện khi huấn luyện (hoặc sai chính tả nhẹ), Word2Vec thuần không có vector; vấn đề OOV được cải thiện nhờ subword ở FastText và BPE/WordPiece (`nlp-09`), còn vấn đề đa nghĩa đòi hỏi kiến trúc có ngữ cảnh động như RNN/Attention hoặc Transformer (`nlp-10`).

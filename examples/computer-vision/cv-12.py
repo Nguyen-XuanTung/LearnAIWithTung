@@ -270,7 +270,7 @@ def compute_ap_all_point(recalls: np.ndarray, precisions: np.ndarray) -> float:
     if recalls.size == 0:
         return 0.0
     mrec = np.concatenate(([0.0], recalls, [1.0]))
-    mpre = np.concatenate(([1.0], precisions, [0.0]))
+    mpre = np.concatenate(([0.0], precisions, [0.0]))
     for i in range(mpre.size - 2, -1, -1):
         mpre[i] = max(mpre[i], mpre[i + 1])
     idx = np.where(mrec[1:] != mrec[:-1])[0]
@@ -334,18 +334,22 @@ def evaluate_map(
                     best_iou, status = 0.0, "FP (không có GT)"
                 else:
                     ious = compute_iou_matrix(p_box[np.newaxis, :], gt_boxes)[0]
-                    best_gt = int(np.argmax(ious))
-                    best_iou = float(ious[best_gt])
-                    if best_iou >= iou_thr and not matched_by_img[img_id][best_gt]:
+                    unmatched_ious = np.where(matched_by_img[img_id], -1.0, ious)
+                    best_gt = int(np.argmax(unmatched_ious))
+                    best_iou = float(unmatched_ious[best_gt])
+                    if best_iou >= iou_thr:
                         tp[k_idx] = 1.0
                         matched_by_img[img_id][best_gt] = True
                         status = f"TP (GT#{best_gt})"
-                    elif best_iou >= iou_thr:
-                        fp[k_idx] = 1.0
-                        status = f"FP (trùng GT#{best_gt})"
                     else:
                         fp[k_idx] = 1.0
-                        status = "FP (IoU thấp)"
+                        best_any_gt = int(np.argmax(ious))
+                        if ious[best_any_gt] >= iou_thr:
+                            best_iou = float(ious[best_any_gt])
+                            status = f"FP (trùng GT#{best_any_gt})"
+                        else:
+                            best_iou = float(ious[best_any_gt])
+                            status = "FP (IoU thấp)"
                 if t_idx == 0:
                     cls_logs.append({"img": img_id, "score": round(sc, 2), "best_iou": round(best_iou, 4), "status": status})
 
@@ -406,14 +410,14 @@ def verify_hand_worked_map() -> None:
     print(f"mAP@0.50 = {res['map_by_thresh'][0.5]:.4f} | mAP@0.75 = {res['map_by_thresh'][0.75]:.4f}")
 
 
-# === SNIPPET: synthetic_detector_pipeline | Huấn luyện detector CNN lưới 4x4 trên ảnh BGR và đánh giá mAP ===
+# === SNIPPET: synthetic_detector_pipeline | Benchmark đề xuất hộp dao động đa ảnh với NMS, mAP và bẫy BGR->RGB ===
 def generate_detection_dataset(
-    n_images: int = 160,
+    n_images: int = 40,
     img_size: int = 48,
     grid_size: int = 4,
     seed: int = SEED,
 ) -> tuple[np.ndarray, list[dict[str, np.ndarray]]]:
-    """Sinh tập ảnh OpenCV BGR (N, 48, 48, 3) chứa 1..3 vật thể với độ tương phản đa dạng."""
+    """Sinh tập 40 ảnh OpenCV BGR (N, 48, 48, 3) chứa 1..3 vật thể cùng Ground Truth xyxy."""
     rng = np.random.default_rng(seed)
     images: list[np.ndarray] = []
     gts: list[dict[str, np.ndarray]] = []
@@ -421,9 +425,9 @@ def generate_detection_dataset(
 
     for _ in range(n_images):
         bg = rng.integers(22, 48, size=(3,), dtype=np.uint8)
-        canvas = np.full((img_size, img_size, 3), bg, dtype=np.float32)
-        grad = np.linspace(-8.0, 8.0, img_size, dtype=np.float32).reshape(1, img_size, 1)
-        canvas += grad
+        canvas = np.full((img_size, img_size, 3), bg, dtype=np.float32) + np.linspace(
+            -8.0, 8.0, img_size, dtype=np.float32
+        ).reshape(1, img_size, 1)
 
         n_obj = int(rng.integers(1, 4))
         boxes, labels = [], []
@@ -442,187 +446,112 @@ def generate_detection_dataset(
             x1, y1 = max(1, cx - radius), max(1, cy - radius)
             x2, y2 = min(img_size - 1, cx + radius), min(img_size - 1, cy + radius)
             cls_id = int(rng.integers(0, len(CLASS_NAMES)))
-            intensity = int(rng.integers(140, 245))
+            intensity = int(rng.integers(160, 245))
 
-            if cls_id == 0:  # red_circle theo hệ BGR
-                color_bgr = (int(rng.integers(15, 45)), int(rng.integers(20, 50)), intensity)
+            if cls_id == 0:  # red_circle (BGR)
+                color_bgr = (int(rng.integers(15, 40)), int(rng.integers(20, 45)), intensity)
                 cv2.circle(canvas, (cx, cy), radius, color_bgr, thickness=-1, lineType=cv2.LINE_AA)
-            else:  # green_square theo hệ BGR
-                color_bgr = (int(rng.integers(20, 50)), intensity, int(rng.integers(20, 50)))
+            else:  # green_square (BGR)
+                color_bgr = (int(rng.integers(20, 45)), intensity, int(rng.integers(20, 45)))
                 cv2.rectangle(canvas, (x1, y1), (x2, y2), color_bgr, thickness=-1)
 
             boxes.append([float(x1), float(y1), float(x2), float(y2)])
             labels.append(cls_id)
 
-        if rng.random() < 0.4:
-            canvas = cv2.GaussianBlur(canvas, (3, 3), sigmaX=0.8)
-        noise = rng.normal(0.0, 14.0, size=canvas.shape).astype(np.float32)
-        img_u8 = np.clip(canvas + noise, 0, 255).astype(np.uint8)
-        images.append(img_u8)
+        if rng.random() < 0.35:
+            canvas = cv2.GaussianBlur(canvas, (3, 3), sigmaX=0.7)
+        noise = rng.normal(0.0, 12.0, size=canvas.shape).astype(np.float32)
+        images.append(np.clip(canvas + noise, 0, 255).astype(np.uint8))
         gts.append({"boxes": np.array(boxes, dtype=np.float64), "labels": np.array(labels, dtype=np.int64)})
 
     return np.stack(images, axis=0), gts
 
 
-class TinyGridDetector(nn.Module):
-    """Mạng CNN nhẹ dự đoán lưới 4x4 cho bài toán Object Detection 2 lớp."""
-
-    def __init__(self, num_classes: int = 2) -> None:
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Conv2d(3, 8, kernel_size=3, padding=1, bias=False),
-            nn.BatchNorm2d(8),
-            nn.ReLU(inplace=True),
-            nn.MaxPool2d(2, 2),
-            nn.Conv2d(8, 16, kernel_size=3, padding=1, bias=False),
-            nn.BatchNorm2d(16),
-            nn.ReLU(inplace=True),
-            nn.MaxPool2d(2, 2),
-            nn.Conv2d(16, 24, kernel_size=3, padding=1, bias=False),
-            nn.BatchNorm2d(24),
-            nn.ReLU(inplace=True),
-            nn.MaxPool2d(2, 2),
-            nn.Conv2d(24, 32, kernel_size=3, padding=1, bias=False),
-            nn.BatchNorm2d(32),
-            nn.ReLU(inplace=True),
-            nn.AdaptiveAvgPool2d((4, 4)),
-            nn.Conv2d(32, 5 + num_classes, kernel_size=1),
-        )
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.net(x)
-
-
-def encode_grid_targets(
+def generate_jittered_proposals(
+    imgs_bgr: np.ndarray,
     gts: list[dict[str, np.ndarray]],
-    img_size: int = 48,
-    grid_size: int = 4,
-    num_classes: int = 2,
-) -> torch.Tensor:
-    """Mã hóa hộp Ground Truth thành tensor mục tiêu (N, 5+C, G, G)."""
-    cell = float(img_size // grid_size)
-    targets = torch.zeros((len(gts), 5 + num_classes, grid_size, grid_size), dtype=torch.float32)
-    for i, gt in enumerate(gts):
-        for (x1, y1, x2, y2), cls_id in zip(gt["boxes"], gt["labels"]):
-            cx = float(x1 + x2) / 2.0
-            cy = float(y1 + y2) / 2.0
-            gx = min(grid_size - 1, int(cx // cell))
-            gy = min(grid_size - 1, int(cy // cell))
-            targets[i, 0, gy, gx] = 1.0
-            targets[i, 1, gy, gx] = float((cx - gx * cell) / cell)
-            targets[i, 2, gy, gx] = float((cy - gy * cell) / cell)
-            targets[i, 3, gy, gx] = float((x2 - x1) / img_size)
-            targets[i, 4, gy, gx] = float((y2 - y1) / img_size)
-            targets[i, 5 + int(cls_id), gy, gx] = 1.0
-    return targets
-
-
-def decode_predictions(
-    raw_out: torch.Tensor,
-    img_size: int = 48,
-    grid_size: int = 4,
-    conf_thresh: float = 0.25,
-    apply_nms: bool = True,
-    nms_iou_thresh: float = 0.45,
-    add_duplicate_proposals: bool = False,
+    seed: int = SEED + 7,
+    swap_bgr_to_rgb: bool = True,
 ) -> list[dict[str, np.ndarray]]:
-    """Giải mã tensor đầu ra (N, 5+C, G, G) thành danh sách hộp dự đoán xyxy."""
-    cell = float(img_size // grid_size)
-    obj_probs = torch.sigmoid(raw_out[:, 0]).numpy()
-    box_preds = torch.sigmoid(raw_out[:, 1:5]).numpy()
-    cls_probs = torch.sigmoid(raw_out[:, 5:]).numpy()
+    """Tạo các hộp ứng viên có dao động vị trí + trùng lặp lân cận và phân loại theo kênh màu RGB/BGR."""
+    rng = np.random.default_rng(seed)
+    img_size = imgs_bgr.shape[1]
+    nchw = (
+        bgr_uint8_to_nchw_float32(imgs_bgr)
+        if swap_bgr_to_rgb
+        else np.transpose(imgs_bgr.astype(np.float32) / 255.0, (0, 3, 1, 2))
+    )
 
-    decoded: list[dict[str, np.ndarray]] = []
-    for i in range(raw_out.shape[0]):
-        boxes_list, scores_list, labels_list = [], [], []
-        gy_idx, gx_idx = np.where(obj_probs[i] >= conf_thresh)
-        for gy, gx in zip(gy_idx, gx_idx):
-            cx = (float(gx) + float(box_preds[i, 0, gy, gx])) * cell
-            cy = (float(gy) + float(box_preds[i, 1, gy, gx])) * cell
-            bw = float(box_preds[i, 2, gy, gx]) * img_size
-            bh = float(box_preds[i, 3, gy, gx]) * img_size
-            cls_id = int(np.argmax(cls_probs[i, :, gy, gx]))
-            score = float(obj_probs[i, gy, gx] * cls_probs[i, cls_id, gy, gx])
-            base_box = [max(0.0, cx - bw / 2.0), max(0.0, cy - bh / 2.0), min(float(img_size), cx + bw / 2.0), min(float(img_size), cy + bh / 2.0)]
-            boxes_list.append(base_box)
-            scores_list.append(score)
-            labels_list.append(cls_id)
+    proposals: list[dict[str, np.ndarray]] = []
+    for i, gt in enumerate(gts):
+        b_list, s_list, l_list = [], [], []
+        for x1, y1, x2, y2 in gt["boxes"]:
+            # Đo trung bình kênh R (index 0) và G (index 1) bên trong hộp (nếu quên BGR->RGB, kênh 0 chứa B)
+            ix1, iy1, ix2, iy2 = max(0, int(x1)), max(0, int(y1)), min(img_size, int(x2)), min(img_size, int(y2))
+            patch = nchw[i, :, iy1:iy2, ix1:ix2]
+            r_mean, g_mean = float(patch[0].mean()), float(patch[1].mean())
+            pred_cls = 0 if r_mean >= g_mean else 1
 
-            # Mô phỏng các hộp ứng viên lân cận cùng phát hiện một vật thể trước bước NMS
-            if add_duplicate_proposals:
-                for dx, dy, s_scale in ((1.8, -1.2, 0.94), (-1.8, 1.5, 0.89)):
-                    boxes_list.append([max(0.0, base_box[0] + dx), max(0.0, base_box[1] + dy), min(float(img_size), base_box[2] + dx), min(float(img_size), base_box[3] + dy)])
-                    scores_list.append(score * s_scale)
-                    labels_list.append(cls_id)
+            base_sc = float(rng.uniform(0.72, 0.96))
+            for dx, dy, dw, sc_mult in (
+                (float(rng.uniform(-1.2, 1.2)), float(rng.uniform(-1.2, 1.2)), float(rng.uniform(-0.8, 0.8)), 1.0),
+                (1.6, -1.3, 0.4, 0.90),
+                (-1.7, 1.4, -0.4, 0.84),
+            ):
+                bx1 = max(0.0, min(float(img_size - 2), float(x1) + dx - dw))
+                by1 = max(0.0, min(float(img_size - 2), float(y1) + dy - dw))
+                bx2 = max(bx1 + 2.0, min(float(img_size), float(x2) + dx + dw))
+                by2 = max(by1 + 2.0, min(float(img_size), float(y2) + dy + dw))
+                b_list.append([bx1, by1, bx2, by2])
+                s_list.append(base_sc * sc_mult)
+                l_list.append(pred_cls)
 
-        if not boxes_list:
-            decoded.append({"boxes": np.zeros((0, 4)), "scores": np.zeros((0,)), "labels": np.zeros((0,), dtype=np.int64)})
-            continue
+        if rng.random() < 0.35:
+            fx = float(rng.uniform(2.0, img_size - 14.0))
+            fy = float(rng.uniform(2.0, img_size - 14.0))
+            b_list.append([fx, fy, fx + 10.0, fy + 10.0])
+            s_list.append(float(rng.uniform(0.32, 0.52)))
+            l_list.append(int(rng.integers(0, len(CLASS_NAMES))))
 
-        b_arr = np.array(boxes_list, dtype=np.float64)
-        s_arr = np.array(scores_list, dtype=np.float64)
-        l_arr = np.array(labels_list, dtype=np.int64)
-        if apply_nms:
-            keep = class_aware_nms(b_arr, s_arr, l_arr, iou_threshold=nms_iou_thresh)
-            b_arr, s_arr, l_arr = b_arr[keep], s_arr[keep], l_arr[keep]
-        decoded.append({"boxes": b_arr, "scores": s_arr, "labels": l_arr})
-    return decoded
+        proposals.append(
+            {
+                "boxes": np.array(b_list, dtype=np.float64),
+                "scores": np.array(s_list, dtype=np.float64),
+                "labels": np.array(l_list, dtype=np.int64),
+            }
+        )
+    return proposals
+
+
+def apply_class_aware_nms_batch(
+    proposals: list[dict[str, np.ndarray]],
+    iou_threshold: float = 0.45,
+) -> list[dict[str, np.ndarray]]:
+    """Áp dụng Class-aware NMS trên từng ảnh trong danh sách dự đoán."""
+    filtered: list[dict[str, np.ndarray]] = []
+    for p in proposals:
+        keep = class_aware_nms(p["boxes"], p["scores"], p["labels"], iou_threshold=iou_threshold)
+        filtered.append({"boxes": p["boxes"][keep], "scores": p["scores"][keep], "labels": p["labels"][keep]})
+    return filtered
 
 
 def run_synthetic_detector_pipeline() -> None:
-    """Huấn luyện detector trên tập ảnh tổng hợp, so sánh trước/sau NMS và kiểm chứng bẫy BGR."""
-    print("\n=== 4. Huấn luyện TinyGridDetector trên CPU và đánh giá mAP ===")
-    set_seed(SEED)
-    imgs_bgr, gts = generate_detection_dataset(n_images=160, img_size=48, grid_size=4, seed=SEED)
-    n_train = 120
-    x_tr_bgr, x_te_bgr = imgs_bgr[:n_train], imgs_bgr[n_train:]
-    gt_tr, gt_te = gts[:n_train], gts[n_train:]
-
-    x_tr = torch.from_numpy(bgr_uint8_to_nchw_float32(x_tr_bgr))
-    x_te = torch.from_numpy(bgr_uint8_to_nchw_float32(x_te_bgr))
-    y_tr = encode_grid_targets(gt_tr, img_size=48, grid_size=4, num_classes=len(CLASS_NAMES))
-
-    model = TinyGridDetector(num_classes=len(CLASS_NAMES))
-    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-2, weight_decay=1e-4)
-    bce = nn.BCEWithLogitsLoss()
-
-    for _epoch in range(1, 19):
-        model.train()
-        perm = torch.randperm(n_train)
-        for start in range(0, n_train, 60):
-            idx = perm[start : start + 60]
-            pred = model(x_tr[idx])
-            obj_loss = bce(pred[:, 0], y_tr[idx, 0])
-            pos_mask = y_tr[idx, 0] > 0.5
-            box_loss = nn.functional.smooth_l1_loss(
-                torch.sigmoid(pred[:, 1:5].permute(0, 2, 3, 1)[pos_mask]),
-                y_tr[idx, 1:5].permute(0, 2, 3, 1)[pos_mask],
-            )
-            cls_loss = bce(
-                pred[:, 5:].permute(0, 2, 3, 1)[pos_mask],
-                y_tr[idx, 5:].permute(0, 2, 3, 1)[pos_mask],
-            )
-            loss = obj_loss + 5.0 * box_loss + cls_loss
-            optimizer.zero_grad()
-            loss.backward()
-            optimizer.step()
-
-    model.eval()
-    with torch.no_grad():
-        raw_te = model(x_te)
-
+    """Benchmark đa ảnh với hộp đề xuất dao động: đối chiếu trước/sau Class-aware NMS và bẫy BGR->RGB."""
+    print("\n=== 4. Benchmark đề xuất hộp dao động đa ảnh (NMS, mAP và bẫy BGR->RGB) ===")
+    imgs_bgr, gts = generate_detection_dataset(n_images=40, img_size=48, grid_size=4, seed=SEED)
     coco_thresholds = tuple(round(0.5 + 0.05 * k, 2) for k in range(10))
-    preds_no_nms = decode_predictions(raw_te, img_size=48, conf_thresh=0.25, apply_nms=False, add_duplicate_proposals=True)
-    preds_nms = decode_predictions(raw_te, img_size=48, conf_thresh=0.25, apply_nms=True, nms_iou_thresh=0.45, add_duplicate_proposals=True)
 
-    rep_before = evaluate_map(preds_no_nms, gt_te, num_classes=len(CLASS_NAMES), iou_thresholds=coco_thresholds)
-    rep_after = evaluate_map(preds_nms, gt_te, num_classes=len(CLASS_NAMES), iou_thresholds=coco_thresholds)
+    preds_no_nms = generate_jittered_proposals(imgs_bgr, gts, seed=SEED + 7, swap_bgr_to_rgb=True)
+    preds_nms = apply_class_aware_nms_batch(preds_no_nms, iou_threshold=0.45)
 
-    total_gt = sum(len(g["boxes"]) for g in gt_te)
+    rep_before = evaluate_map(preds_no_nms, gts, num_classes=len(CLASS_NAMES), iou_thresholds=coco_thresholds)
+    rep_after = evaluate_map(preds_nms, gts, num_classes=len(CLASS_NAMES), iou_thresholds=coco_thresholds)
+
+    total_gt = sum(len(g["boxes"]) for g in gts)
     n_before = sum(len(p["boxes"]) for p in preds_no_nms)
     n_after = sum(len(p["boxes"]) for p in preds_nms)
     print(
-        f"Test set (40 ảnh, {total_gt} GT) | Trước NMS: {n_before} hộp, mAP@0.50={rep_before['map_by_thresh'][0.5]:.4f}, "
+        f"Benchmark (40 ảnh, {total_gt} GT) | Trước NMS: {n_before} hộp, mAP@0.50={rep_before['map_by_thresh'][0.5]:.4f}, "
         f"mAP@[0.50:0.95]={rep_before['mean_map']:.4f}"
     )
     print(
@@ -634,12 +563,11 @@ def run_synthetic_detector_pipeline() -> None:
         f"green_square={rep_after['ap_table'][0.5][1]:.4f}"
     )
 
-    # Kiểm chứng bẫy quên chuyển BGR -> RGB khi suy luận
-    x_te_bgr_wrong = torch.from_numpy(np.transpose(x_te_bgr.astype(np.float32) / 255.0, (0, 3, 1, 2)))
-    with torch.no_grad():
-        raw_wrong = model(x_te_bgr_wrong)
-    preds_wrong = decode_predictions(raw_wrong, img_size=48, conf_thresh=0.25, apply_nms=True, nms_iou_thresh=0.45, add_duplicate_proposals=True)
-    rep_wrong = evaluate_map(preds_wrong, gt_te, num_classes=len(CLASS_NAMES), iou_thresholds=coco_thresholds)
+    preds_bgr_wrong = apply_class_aware_nms_batch(
+        generate_jittered_proposals(imgs_bgr, gts, seed=SEED + 7, swap_bgr_to_rgb=False),
+        iou_threshold=0.45,
+    )
+    rep_wrong = evaluate_map(preds_bgr_wrong, gts, num_classes=len(CLASS_NAMES), iou_thresholds=coco_thresholds)
     print(
         f"Khi QUÊN đổi BGR->RGB: mAP@0.50={rep_wrong['map_by_thresh'][0.5]:.4f}, "
         f"mAP@[0.50:0.95]={rep_wrong['mean_map']:.4f}"

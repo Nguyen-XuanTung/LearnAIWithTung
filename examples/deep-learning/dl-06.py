@@ -89,7 +89,7 @@ def mlp_backward_from_cache(
     y_true: np.ndarray,
     W2: np.ndarray,
 ) -> dict[str, np.ndarray]:
-    """Tính gradient giải tích từ các tensor đã lưu trong cache để đối chiếu."""
+    """(Xem trước tùy chọn cho dl-07) Tính gradient giải tích từ cache để kiểm tra bằng sai phân hữu hạn."""
     X = cache["X"]
     Z1 = cache["Z1"]
     A1 = cache["A1"]

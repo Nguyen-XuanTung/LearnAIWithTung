@@ -183,7 +183,7 @@ def build_deep_mlp(norm_type: str, in_dim: int = 4, hidden: int = 64, n_classes:
     layers: list[nn.Module] = []
     dims = [in_dim, hidden, hidden, hidden, hidden, hidden]
     for idx in range(len(dims) - 1):
-        layers.append(nn.Linear(dims[idx], dims[idx + 1]))
+        layers.append(nn.Linear(dims[idx], dims[idx + 1], bias=(norm_type != "batchnorm")))
         if norm_type == "batchnorm":
             layers.append(nn.BatchNorm1d(dims[idx + 1]))
         elif norm_type == "layernorm":
@@ -241,10 +241,11 @@ def train_and_evaluate(
     optimizer = torch.optim.SGD(model.parameters(), lr=0.05, momentum=0.9)
 
     n_train = X_train.shape[0]
-    last_loss = 0.0
+    avg_loss = 0.0
     for _ in range(epochs):
         model.train()
         perm = torch.randperm(n_train)
+        epoch_loss_sum = 0.0
         for start in range(0, n_train, batch_size):
             idx = perm[start : start + batch_size]
             xb, yb = X_train[idx], y_train[idx]
@@ -255,14 +256,15 @@ def train_and_evaluate(
             loss = criterion(logits, yb)
             loss.backward()
             optimizer.step()
-            last_loss = float(loss.item())
+            epoch_loss_sum += float(loss.item()) * xb.size(0)
+        avg_loss = epoch_loss_sum / n_train
 
     # Suy luận chuẩn: bật model.eval() để đóng băng running stats và bọc trong torch.no_grad()
     model.eval()
     with torch.no_grad():
         val_logits = model(X_val)
         val_acc = float((val_logits.argmax(dim=1) == y_val).float().mean().item())
-    return model, last_loss, val_acc
+    return model, avg_loss, val_acc
 
 
 def run_train_vs_eval_experiment() -> None:
@@ -295,13 +297,14 @@ def run_train_vs_eval_experiment() -> None:
     print(f"BatchNorm ở model.eval() + no_grad() dự đoán 1 mẫu (N=1) thành công: nhãn={pred_single_eval}")
 
     # Bẫy 2: batch nhỏ cùng lớp hoặc ít mẫu ở chế độ train() làm lệch dự đoán so với eval()
+    # Đọc kết quả eval() trước để tránh làm ô nhiễm running_mean/running_var khi chạy train() trên small_val
     small_val = X_val[:4]
-    bn_model.train()
-    with torch.no_grad():
-        logits_bn_train = bn_model(small_val)
     bn_model.eval()
     with torch.no_grad():
         logits_bn_eval = bn_model(small_val)
+    bn_model.train()
+    with torch.no_grad():
+        logits_bn_train = bn_model(small_val)
     bn_mode_gap = float((logits_bn_train - logits_bn_eval).abs().max().item())
 
     # Ngược lại, LayerNorm cho kết quả giống hệt nhau ở cả train() và eval()

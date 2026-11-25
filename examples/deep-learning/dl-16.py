@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 
 os.environ.setdefault("MPLBACKEND", "Agg")
@@ -239,21 +240,20 @@ def measure_hidden_jacobian_norms(rho: float, seq_len: int = 30, d_h: int = 4) -
     # Dùng ma trận trực giao nhân với rho để mọi giá trị kỳ dị đều bằng rho
     q_mat, _ = np.linalg.qr(np.random.default_rng(SEED).normal(size=(d_h, d_h)))
     w_hh = torch.tensor(rho * q_mat, dtype=torch.float64)
-    w_xh = torch.zeros((2, d_h), dtype=torch.float64)
 
-    # Dùng đầu vào rất nhỏ quanh 0 để tanh'(z) ~ 1, cô lập tác động của tích W_hh^(T-t)
-    x_seq = torch.full((1, seq_len, 2), 1e-4, dtype=torch.float64)
+    # Xuất phát tại h_0 = 0 (không cần x_seq giả) để tanh'(0) = 1, cô lập tác động của tích W_hh^(T-t)
     h_list: list[torch.Tensor] = []
     h_curr = torch.zeros((1, d_h), dtype=torch.float64, requires_grad=True)
     h_list.append(h_curr)
 
-    for t in range(seq_len):
-        h_curr = torch.tanh(x_seq[:, t, :] @ w_xh + h_curr @ w_hh)
+    for _ in range(seq_len):
+        h_curr = torch.tanh(h_curr @ w_hh)
         h_curr.retain_grad()
         h_list.append(h_curr)
 
-    # Đo độ nhạy tổng hợp của trạng thái cuối h_T theo h_t qua phép chiếu vector đơn vị
-    target_scalar = h_list[-1].sum()
+    # Chiếu theo vector đơn vị u (||u||_2 = 1) để tránh phóng đại chuẩn thêm sqrt(d_h) = 2x
+    u = torch.ones_like(h_list[-1]) / math.sqrt(d_h)
+    target_scalar = (h_list[-1] * u).sum()
     target_scalar.backward()
 
     checkpoints = [0, 5, 10, 15, 20, 25, 29]
@@ -283,21 +283,21 @@ def demonstrate_clipping_and_tbptt() -> None:
     clipped_norm = float(
         torch.sqrt(sum(p.grad.detach().pow(2).sum() for p in rnn.parameters() if p.grad is not None)).item()
     )
-    print(f"Gradient clipping (max_norm=1.0): truoc_cat={raw_norm:.4f} -> sau_cat={clipped_norm:.4f}")
+    print(f"Gradient clipping (max_norm=1.0): trước cắt={raw_norm:.4f} -> sau cắt={clipped_norm:.4f}")
 
-    # Minh họa Truncated BPTT (cắt đồ thị tại mỗi k=5 bước bằng .detach())
+    # Minh họa Truncated BPTT (ngắt đồ thị sau mỗi k=5 bước nên loss cuối chỉ truyền ngược qua chunk cuối 5 bước)
     rnn.zero_grad()
     h_state = torch.zeros(1, 4, 8)
     chunk_size = 5
     for start in range(0, 25, chunk_size):
-        h_state = h_state.detach()  # Chặn gradient truyền ngược qua ranh giới chunk
+        h_state = h_state.detach()  # Chặn gradient truyền ngược qua ranh giới chunk trước
         _, h_state = rnn(x_demo[:, start : start + chunk_size, :], h_state)
     loss_tbptt = (h_state.squeeze(0) ** 2).sum()
     loss_tbptt.backward()
     tbptt_norm = float(
         torch.sqrt(sum(p.grad.detach().pow(2).sum() for p in rnn.parameters() if p.grad is not None)).item()
     )
-    print(f"Truncated BPTT (k={chunk_size} buoc cuoi): grad_norm={tbptt_norm:.4f} (khong tich luy qua 25 buoc)")
+    print(f"Truncated BPTT (k={chunk_size} bước cuối): grad_norm={tbptt_norm:.4f} (chỉ truyền ngược qua {chunk_size} bước cuối)")
 
 
 # === SNIPPET: rnn_sequence_classification | Huấn luyện RNN phân loại chuỗi thời gian ===
@@ -426,7 +426,7 @@ def run_sequence_experiments(rng: np.random.Generator) -> None:
             print(f"T={seq_len} | SequenceClassifierRNN ({rnn_params} params): val_loss={rnn_loss:.4f}, val_acc={rnn_acc:.4f}")
             print(f"T={seq_len} | TemporalPoolMLP       ({mlp_params} params): val_loss={mlp_loss:.4f}, val_acc={mlp_acc:.4f}")
         else:
-            print(f"T={seq_len} | SequenceClassifierRNN (chuoi dai): val_loss={rnn_loss:.4f}, val_acc={rnn_acc:.4f}")
+            print(f"T={seq_len} | SequenceClassifierRNN (chuỗi dài): val_loss={rnn_loss:.4f}, val_acc={rnn_acc:.4f}")
 
 
 def main() -> None:

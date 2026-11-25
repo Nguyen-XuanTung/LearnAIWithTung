@@ -335,7 +335,7 @@ def evaluate_segmentation_batch(logits: torch.Tensor, targets: np.ndarray, num_c
 
 
 def train_and_evaluate_pipeline() -> None:
-    """Huấn luyện TinyUNet trên CPU, kiểm tra FCN-ResNet50 offline và đánh giá bẫy BGR."""
+    """Huấn luyện TinyUNet trên CPU, kiểm tra LRASPP-MobileNetV3 offline và đánh giá bẫy BGR."""
     print("\n=== 3. Huấn luyện TinyUNet phân vùng 3 lớp trên ảnh 32x32 ===")
     set_seed(SEED)
     x_bgr, y_masks = generate_synthetic_seg_dataset(n_samples=240, img_size=32, seed=SEED)

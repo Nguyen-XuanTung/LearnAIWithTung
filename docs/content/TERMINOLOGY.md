@@ -22,7 +22,7 @@ Quy chuẩn thuật ngữ tiếng Việt và tiếng Anh sử dụng thống nh�
 | Embedding | biểu diễn embedding | Vector đặc trưng liên tục biểu diễn đối tượng rời rạc |
 | Data leakage | rò rỉ dữ liệu | Thông tin từ validation hoặc test lọt vào quá trình huấn luyện |
 | Logits | logits | Đầu ra thô trước hàm sigmoid hoặc softmax |
-| Residual | phần dư | Hiệu $y - \hat{y}$; phân biệt với pseudo-residual trong Gradient Boosting |
+| Residual | phần dư | Hiệu $y - \hat{y}$; phân biệt với pseudo-residual trong Gradient Boosting và không dùng "thặng dư" |
 | Epoch | epoch | Một lượt đi qua toàn bộ tập huấn luyện |
 | Batch / Mini-batch | batch / mini-batch | Tập con dữ liệu dùng cho một bước cập nhật tham số |
 | Hyperparameter | siêu tham số | Tham số cấu hình trước khi huấn luyện |
@@ -30,3 +30,7 @@ Quy chuẩn thuật ngữ tiếng Việt và tiếng Anh sử dụng thống nh�
 | Regularization | điều chuẩn | Kỹ thuật ràng buộc độ phức tạp mô hình để giảm quá khớp |
 | Tokenization | tách token | Chia văn bản thành các đơn vị token |
 | Attention | cơ chế chú ý / attention | Cơ chế gán trọng số động theo ngữ cảnh |
+| Receptive field | vùng cảm thụ | Vùng điểm ảnh đầu vào mà một neuron CNN quan sát được |
+| Segmentation | phân vùng | Gán nhãn mức pixel cho ảnh; thống nhất dùng "phân vùng" |
+| Outlier | điểm ngoại lai | Điểm dữ liệu khác biệt cực đoan; không dùng "ngoại lệ" (exception) |
+| Neuron | neuron | Đơn vị tính toán cơ bản trong mạng neural (thống nhất dùng "neuron" và "mạng neural") |

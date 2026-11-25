@@ -49,10 +49,12 @@ def bgr_uint8_to_nchw_float32(
     if arr.dtype != np.uint8:
         raise ValueError("Ảnh OpenCV đầu vào phải có kiểu uint8 trong [0, 255].")
 
-    mean_arr = np.asarray(mean, dtype=np.float32).reshape(1, 3, 1, 1)
-    std_arr = np.asarray(std, dtype=np.float32).reshape(1, 3, 1, 1)
-    if mean_arr.shape != (1, 3, 1, 1) or std_arr.shape != (1, 3, 1, 1) or np.any(std_arr <= 0):
+    mean_arr = np.asarray(mean, dtype=np.float32)
+    std_arr = np.asarray(std, dtype=np.float32)
+    if mean_arr.shape != (3,) or std_arr.shape != (3,) or np.any(std_arr <= 0):
         raise ValueError("mean và std phải có 3 phần tử và mọi giá trị std > 0.")
+    mean_arr = mean_arr.reshape(1, 3, 1, 1)
+    std_arr = std_arr.reshape(1, 3, 1, 1)
 
     # Đảo thứ tự kênh từ BGR (OpenCV) sang RGB bằng slicing trên từng ảnh hoặc cv2.cvtColor
     rgb_batch = np.stack([cv2.cvtColor(img, cv2.COLOR_BGR2RGB) for img in arr], axis=0)
@@ -112,7 +114,7 @@ def compute_classification_report(
     top1_acc = float(np.mean(preds == y))
 
     # Top-k: kiểm tra nhãn thật có thuộc k chỉ số xác suất cao nhất hay không
-    topk_indices = np.argsort(-probs, axis=1)[:, :k]
+    topk_indices = np.argsort(-probs, axis=1, kind="stable")[:, :k]
     topk_hits = np.any(topk_indices == y[:, np.newaxis], axis=1)
     topk_acc = float(np.mean(topk_hits))
 
@@ -196,7 +198,7 @@ def verify_hand_worked_example() -> None:
 
 # === SNIPPET: cnn_classifier_pipeline | Tạo dữ liệu ảnh BGR 5 lớp và huấn luyện CNN phân loại ảnh ===
 def generate_synthetic_bgr_dataset(
-    n_per_class: int = 150,
+    n_per_class: int = 100,
     img_size: int = 32,
     seed: int = SEED,
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -268,7 +270,7 @@ def generate_synthetic_bgr_dataset(
 
 
 class ImageClassifierCNN(nn.Module):
-    """Kiến trúc CNN 3 tầng tích chập + Global Average Pooling cho phân loại ảnh 32x32."""
+    """Kiến trúc CNN 3 tầng tích chập + gộp trung bình thích ứng AdaptiveAvgPool2d((2, 2)) cho ảnh 32x32."""
 
     def __init__(self, num_classes: int = 5) -> None:
         super().__init__()
@@ -366,6 +368,7 @@ def train_and_evaluate_pipeline() -> None:
     assert best_state is not None
     model.load_state_dict(best_state)
     model.eval()
+    print(f"Best val_top1={best_val_acc:.4f}")
     evaluate_test_and_bgr_trap(model, x_te, x_te_bgr, y_te, train_mean, train_std)
 
 

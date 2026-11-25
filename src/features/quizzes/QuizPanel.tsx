@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, HelpCircle, RotateCcw, XCircle } from 'lucide-react';
 import { gradeQuiz, isQuestionCorrect, type UserQuizAnswer } from '../../lib/quizGrading';
 import type { QuizQuestion } from '../../types/curriculum';
+import { RichText } from '../lesson-reader/MarkdownView';
 
 interface QuizPanelProps {
   lessonId: string;
@@ -18,6 +19,11 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
 }) => {
   const [answers, setAnswers] = useState<Record<string, UserQuizAnswer>>({});
   const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    setAnswers({});
+    setSubmitted(false);
+  }, [lessonId]);
 
   if (questions.length === 0) return null;
 
@@ -67,9 +73,10 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
 
           return (
             <fieldset key={`${lessonId}-${q.id}`} className="min-w-0 rounded-lg border border-[var(--border-color)] p-4">
-              <legend className="px-1 text-sm font-semibold break-words min-w-0">
-                Câu {idx + 1}: {q.question}
+              <legend className="px-1 text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                Câu {idx + 1}
               </legend>
+              <RichText text={q.question} className="mt-1 text-sm font-semibold break-words min-w-0" />
 
               {(q.type === 'single_choice' || q.type === 'code_output') && q.options && (
                 <div className="mt-2 space-y-2">
@@ -86,7 +93,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                         onChange={() => setAnswers((c) => ({ ...c, [q.id]: optIdx }))}
                         className="mt-1"
                       />
-                      <span className="break-words min-w-0">{opt}</span>
+                      <RichText text={opt} inline className="break-words min-w-0" />
                     </label>
                   ))}
                 </div>
@@ -109,7 +116,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                           onChange={() => toggleMulti(q.id, optIdx)}
                           className="mt-1"
                         />
-                        <span className="break-words min-w-0">{opt}</span>
+                        <RichText text={opt} inline className="break-words min-w-0" />
                       </label>
                     );
                   })}
@@ -161,7 +168,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                     {ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
                     {ok ? 'Chính xác' : 'Chưa chính xác'}
                   </div>
-                  <p className="text-[var(--text-primary)] m-0">{q.explanation}</p>
+                  <RichText text={q.explanation} className="text-[var(--text-primary)] m-0" />
                 </div>
               )}
             </fieldset>

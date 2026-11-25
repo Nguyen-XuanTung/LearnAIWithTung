@@ -58,6 +58,8 @@ def bigram_add_k_evaluate(
         padded = [bos] + tokens + [eos]
         for i in range(1, len(padded)):
             ctx, tok = padded[i - 1], padded[i]
+            if tok not in vocab:
+                return math.inf, math.inf, vocab_size
             total_predicted += 1
             denom = context_counts[ctx] + k * vocab_size
             numer = bigram_counts[(ctx, tok)] + k

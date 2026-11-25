@@ -32,6 +32,8 @@ class GradientBoostingRegressorScratch:
             raise ValueError("n_estimators phải >= 1.")
         if learning_rate <= 0.0:
             raise ValueError("learning_rate phải > 0.")
+        if max_depth < 1:
+            raise ValueError("max_depth phải >= 1.")
         if loss not in ("squared_error", "absolute_error"):
             raise ValueError("loss chỉ hỗ trợ 'squared_error' hoặc 'absolute_error'.")
         self.n_estimators = n_estimators
@@ -54,8 +56,8 @@ class GradientBoostingRegressorScratch:
     def fit(self, X: np.ndarray, y: np.ndarray) -> GradientBoostingRegressorScratch:
         X_arr = np.asarray(X, dtype=np.float64)
         y_arr = np.asarray(y, dtype=np.float64)
-        if X_arr.ndim != 2 or y_arr.ndim != 1 or X_arr.shape[0] != y_arr.shape[0]:
-            raise ValueError("X phải có shape (n, d) và y phải có shape (n,).")
+        if X_arr.ndim != 2 or y_arr.ndim != 1 or X_arr.shape[0] != y_arr.shape[0] or X_arr.shape[0] == 0 or X_arr.shape[1] == 0:
+            raise ValueError("X phải có shape (n, d) khác rỗng và y phải có shape (n,).")
 
         # Bước 0: Khởi tạo hằng số F_0 tối ưu hàm mất mát trên toàn bộ tập huấn luyện
         self.init_pred_ = float(np.mean(y_arr)) if self.loss == "squared_error" else float(np.median(y_arr))
@@ -98,8 +100,13 @@ class GradientBoostingRegressorScratch:
 
 # === SNIPPET: gb_classifier_scratch | Gradient Boosting phân loại nhị phân (Log-Loss) ===
 def _sigmoid(z: np.ndarray) -> np.ndarray:
-    z_clip = np.clip(z, -30.0, 30.0)
-    return 1.0 / (1.0 + np.exp(-z_clip))
+    z_arr = np.asarray(z, dtype=np.float64)
+    pos_mask = z_arr >= 0.0
+    out = np.empty_like(z_arr, dtype=np.float64)
+    out[pos_mask] = 1.0 / (1.0 + np.exp(-z_arr[pos_mask]))
+    exp_z = np.exp(z_arr[~pos_mask])
+    out[~pos_mask] = exp_z / (1.0 + exp_z)
+    return out
 
 
 class GradientBoostingBinaryScratch:
@@ -116,6 +123,8 @@ class GradientBoostingBinaryScratch:
             raise ValueError("n_estimators phải >= 1.")
         if learning_rate <= 0.0:
             raise ValueError("learning_rate phải > 0.")
+        if max_depth < 1:
+            raise ValueError("max_depth phải >= 1.")
         self.n_estimators = n_estimators
         self.learning_rate = learning_rate
         self.max_depth = max_depth
@@ -127,7 +136,7 @@ class GradientBoostingBinaryScratch:
     def fit(self, X: np.ndarray, y: np.ndarray) -> GradientBoostingBinaryScratch:
         X_arr = np.asarray(X, dtype=np.float64)
         y_arr = np.asarray(y, dtype=np.float64)
-        if X_arr.ndim != 2 or y_arr.ndim != 1 or X_arr.shape[0] != y_arr.shape[0] or X_arr.shape[0] == 0:
+        if X_arr.ndim != 2 or y_arr.ndim != 1 or X_arr.shape[0] != y_arr.shape[0] or X_arr.shape[0] == 0 or X_arr.shape[1] == 0:
             raise ValueError("X phải có shape (n, d) khác rỗng và y phải có shape (n,).")
         if not np.all((y_arr == 0.0) | (y_arr == 1.0)):
             raise ValueError("Nhãn y của GradientBoostingBinaryScratch phải thuộc {0, 1}.")

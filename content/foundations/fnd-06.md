@@ -72,6 +72,12 @@ $$
 
 Trong đó $\mathbb{E}[Z] \in \mathbb{R}$ có cùng đơn vị với $Z$, $\text{Var}(Z) \ge 0$ có đơn vị bình phương của $Z$, và độ lệch chuẩn $\sigma_Z = \sqrt{\text{Var}(Z)}$ đưa đơn vị trở về thang đo ban đầu.
 
+Với hai hằng số thực $a, b \in \mathbb{R}$, phép biến đổi tuyến tính $W = aZ + b$ tuân theo hai tính chất quan trọng:
+$$
+\mathbb{E}[aZ + b] = a\mathbb{E}[Z] + b, \qquad \text{Var}(aZ + b) = a^2\text{Var}(Z)
+$$
+Tức là cộng thêm hằng số $b$ làm dịch chuyển kỳ vọng nhưng không làm thay đổi phương sai, còn nhân với hệ số $a$ làm phương sai nhân lên $a^2$ lần.
+
 Khi làm việc trên một tập mẫu hữu hạn gồm $n \ge 2$ cặp quan sát $(x_i, y_i)$ biểu diễn bằng hai vector $x \in \mathbb{R}^n$ và $y \in \mathbb{R}^n$ với trung bình mẫu $\bar{x}, \bar{y}$, hiệp phương sai mẫu hiệu chỉnh và hệ số tương quan Pearson là:
 
 $$
@@ -138,8 +144,6 @@ Quy trình áp dụng xác suất và thống kê vào một bài toán dữ li�
 3. **Tính toán thống kê mô tả đúng bậc tự do**: Dùng `ddof=1` khi ước lượng phương sai hoặc hiệp phương sai từ một mẫu dữ liệu nhỏ để đại diện cho tổng thể, và kiểm tra mẫu số khác `0` trước khi tính tương quan.
 4. **Kiểm chứng bằng mô phỏng cố định seed**: Khởi tạo `np.random.default_rng(42)` để mô phỏng lấy mẫu lặp lại và xác minh kết quả lý thuyết khớp với thực nghiệm.
 
-![Sơ đồ cập nhật xác suất Bayes và phân phối chuẩn Gaussian](/diagrams/fnd-06.svg)
-
 ## Đọc hiểu code mẫu
 
 File `examples/foundations/fnd-06.py` cài đặt ba khối hàm tương ứng trực tiếp với các phần lý thuyết vừa học:
@@ -156,7 +160,7 @@ Các chỉ số thống kê như kỳ vọng, phương sai, hiệp phương sai 
 
 ## Lỗi thường gặp
 
-- **Đánh đồng $P(Y \mid X)$ với $P(X \mid Y)$ và bỏ qua xác suất tiên nghiệm**: Sai lầm này gọi là ngụy biện tỷ lệ nền (base-rate fallacy). Nếu một hệ thống báo động có độ nhạy $99\%$ nhưng tỷ lệ sự cố thật chỉ là $0.1\%$, phần lớn cảnh báo phát ra vẫn là báo động giả nếu ta quên nhân với $P(Y)$.
+- **Đánh đồng $P(Y \mid X)$ với $P(X \mid Y)$ và bỏ qua xác suất tiên nghiệm**: Sai lầm này gọi là ngụy biện tỷ lệ nền (base-rate fallacy). Nếu một hệ thống báo động có độ nhạy $99\%$ và tỷ lệ báo nhầm trên trường hợp bình thường là $5\%$ (ví dụ $P(X = 1 \mid Y = 0) = 0.05$), nhưng tỷ lệ sự cố thật chỉ là $0.1\%$, phần lớn cảnh báo phát ra vẫn là báo động giả nếu ta quên nhân với $P(Y)$.
 - **Nhầm lẫn `ddof=0` và `ddof=1` trong NumPy**: Mặc định `np.var(x)` và `np.std(x)` dùng `ddof=0` (chia cho $n$), trong khi `np.cov(x, y)` mặc định dùng `ddof=1` (chia cho $n - 1$). Nếu tự tính hệ số tương quan bằng cách lấy `np.cov` chia cho tích của `np.std(..., ddof=0)`, kết quả sẽ bị lệch đi một hệ số $\frac{n}{n - 1}$ trên mẫu nhỏ.
 - **Suy diễn độc lập từ tương quan bằng `0`**: Hai biến có $\text{Cov}(X, Y) = 0$ chỉ nghĩa là không có quan hệ *tuyến tính*, chứ không đảm bảo chúng độc lập về mặt thống kê. Ví dụ, nếu $X$ đối xứng quanh `0` và $Y = X^2$, hai biến phụ thuộc hoàn toàn nhưng $\text{Cov}(X, Y) = 0$.
 - **Quên cố định seed khi mô phỏng ngẫu nhiên**: Không truyền `SEED` vào `np.random.default_rng(SEED)` khiến kết quả thực nghiệm thay đổi sau mỗi lần chạy, làm khó kiểm lỗi và không thể tái lập.

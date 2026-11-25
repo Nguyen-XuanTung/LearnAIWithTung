@@ -221,7 +221,7 @@ class RandomForestScratch:
             return max(1, int(np.sqrt(n_features)))
         if self.max_features == "all":
             return n_features
-        if isinstance(self.max_features, int) and 1 <= self.max_features <= n_features:
+        if isinstance(self.max_features, int) and not isinstance(self.max_features, bool) and 1 <= self.max_features <= n_features:
             return self.max_features
         raise ValueError("max_features phải là 'sqrt', 'all' hoặc số nguyên trong [1, d].")
 

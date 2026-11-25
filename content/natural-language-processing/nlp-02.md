@@ -7,7 +7,7 @@ title: Bag of Words và TF-IDF
 englishTitle: Bag of Words and TF-IDF
 difficulty: beginner
 estimatedMinutes: 25
-prerequisites: [nlp-01, fnd-04]
+prerequisites: [nlp-01, fnd-04, ml-02]
 tags: [bow, tfidf, cosine-similarity]
 sources: [slp3, sklearn]
 playground: tfidf-explorer
@@ -197,7 +197,7 @@ Bag of Words và TF-IDF tuy ra đời sớm nhưng vẫn là đường cơ sở 
 
 ## Lỗi thường gặp
 
-- **Dùng `token_pattern` mặc định của `scikit-learn` mà quên từ ghép tiếng Việt hoặc từ 1 ký tự**: Theo mặc định, `CountVectorizer` và `TfidfVectorizer` dùng `r"(?u)\b\w\w+\b"`, tức bỏ qua mọi từ chỉ có 1 ký tự và tự tách ở dấu câu. Với tiếng Việt đã tách từ bằng dấu gạch dưới (`học_máy`), cần truyền `token_pattern=r"(?u)\b\w+\b"` hoặc tự truyền hàm `tokenizer` riêng để giữ nguyên token chuẩn.
+- **Dùng `token_pattern` mặc định của `scikit-learn` mà quên từ 1 ký tự hoặc dấu gạch nối**: Theo mặc định, `CountVectorizer` và `TfidfVectorizer` dùng `r"(?u)\b\w\w+\b"`, tức bỏ qua mọi từ chỉ có 1 ký tự (như `"ý"`, `"ở"`) và tách tại mọi ký tự không thuộc `\w`. Truyền `token_pattern=r"(?u)\b\w+\b"` sẽ giữ được từ 1 ký tự và dấu gạch dưới (`học_máy`), nhưng vẫn cắt tại dấu gạch nối (`nơ-ron` thành `nơ`, `ron`); nếu văn bản đã tách sẵn bằng khoảng trắng và cần giữ nguyên cả dấu gạch nối, hãy truyền `tokenizer=str.split` (cùng `lowercase=False` nếu cần).
 - **Gọi `fit_transform` trên toàn bộ tập dữ liệu trước khi chia train/test**: Đây là lỗi rò rỉ dữ liệu (data leakage) kinh điển. Từ vựng và giá trị IDF của tập huấn luyện vô tình biết trước phân bố từ của tập kiểm thử, làm kết quả đánh giá bị lạc quan giả tạo. Luôn chia tập trước, rồi chỉ `fit_transform` trên train và `transform` trên validation/test.
 - **So sánh vector BoW thô bằng khoảng cách Euclid**: Văn bản dài thường có chuẩn $\ell_2$ lớn hơn nhiều so với văn bản ngắn, khiến các văn bản ngắn dễ bị gom nhầm về gần nhau bất kể nội dung. Hãy luôn chuẩn hóa $\ell_2$ hoặc dùng Cosine Similarity.
 - **Chuyển ma trận TF-IDF kích thước lớn sang mảng đặc bằng `.toarray()`**: Khi bộ từ vựng $V = 50{,}000$ và có $N = 100{,}000$ văn bản, `.toarray()` ở kiểu `float64` đòi hỏi $100{,}000 \times 50{,}000 \times 8 \approx 40\text{ GB}$ RAM và làm treo chương trình, trong khi giữ nguyên ma trận thưa CSR chỉ tốn vài chục MB.

@@ -79,8 +79,8 @@ def verify_5x5_bgr_to_imagenet() -> None:
     print(f"Input shape={patch_bgr.shape}, dtype={patch_bgr.dtype}, pixel (2,2) BGR={center_bgr}")
     print(f"Sau cvtColor BGR->RGB: pixel (2,2) RGB={center_rgb}")
     print(f"Tensor PyTorch shape={tuple(tensor_rgb.shape)}, dtype={tensor_rgb.dtype}")
-    print(f"Chuan hoa ImageNet dung RGB (2,2): {center_norm_rgb}")
-    print(f"Chuan hoa SAI neu quen dao BGR (2,2): {center_norm_bug}")
+    print(f"Chuẩn hóa ImageNet đúng RGB (2,2): {center_norm_rgb}")
+    print(f"Chuẩn hóa SAI nếu quên đảo BGR (2,2): {center_norm_bug}")
 
 
 # === SNIPPET: hand_worked_finetune | Đối chiếu tính tay Linear Probing vs Differential Fine-tuning và BatchNorm drift ===
@@ -153,6 +153,40 @@ def verify_hand_worked_transfer_math() -> None:
     )
 
 
+def configure_transfer_model(
+    model: nn.Module,
+    unfreeze_prefixes: tuple[str, ...] = (),
+    head_prefix: str = "head",
+    lr_backbone: float = 5e-4,
+    lr_head: float = 5e-3,
+) -> tuple[list[dict[str, object]], list[nn.Module]]:
+    """Đóng băng có chọn lọc, chia param_groups và trả về danh sách BatchNorm đóng băng."""
+    head_key = head_prefix.rstrip(".")
+    prefixes = tuple(p.rstrip(".") for p in unfreeze_prefixes if p)
+    head_params: list[torch.Tensor] = []
+    backbone_params: list[torch.Tensor] = []
+    for name, param in model.named_parameters():
+        if name == head_key or name.startswith(head_key + "."):
+            param.requires_grad = True
+            head_params.append(param)
+        elif any(name == pfx or name.startswith(pfx + ".") for pfx in prefixes):
+            param.requires_grad = True
+            backbone_params.append(param)
+        else:
+            param.requires_grad = False
+    frozen_bn = [
+        mod
+        for mod in model.modules()
+        if isinstance(mod, (nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d))
+        and not any(p.requires_grad for p in mod.parameters())
+    ]
+    groups: list[dict[str, object]] = []
+    if backbone_params:
+        groups.append({"params": backbone_params, "lr": lr_backbone})
+    groups.append({"params": head_params, "lr": lr_head})
+    return groups, frozen_bn
+
+
 # === SNIPPET: torchvision_head_and_groups | Thay thế head trên ResNet-18 và chia nhóm LR phân tầng ===
 def configure_resnet18_regime(
     model: nn.Module,
@@ -161,32 +195,17 @@ def configure_resnet18_regime(
     lr_head: float = 5e-3,
 ) -> list[dict[str, object]]:
     """Cấu hình đóng băng có chọn lọc và chia param_groups trên ResNet-18 đã thay head."""
-    if regime not in {"linear_probe", "partial_ft", "full_ft"}:
+    prefix_map = {
+        "linear_probe": (),
+        "partial_ft": ("layer4",),
+        "full_ft": ("conv1", "bn1", "layer1", "layer2", "layer3", "layer4"),
+    }
+    if regime not in prefix_map:
         raise ValueError("regime phải thuộc {'linear_probe', 'partial_ft', 'full_ft'}.")
-    for p in model.parameters():
-        p.requires_grad = False
-
-    if regime == "linear_probe":
-        for p in model.fc.parameters():
-            p.requires_grad = True
-        return [{"params": list(model.fc.parameters()), "lr": lr_head}]
-    if regime == "partial_ft":
-        for p in model.layer4.parameters():
-            p.requires_grad = True
-        for p in model.fc.parameters():
-            p.requires_grad = True
-        return [
-            {"params": list(model.layer4.parameters()), "lr": lr_backbone},
-            {"params": list(model.fc.parameters()), "lr": lr_head},
-        ]
-
-    for p in model.parameters():
-        p.requires_grad = True
-    backbone_params = [p for n, p in model.named_parameters() if not n.startswith("fc.")]
-    return [
-        {"params": backbone_params, "lr": lr_backbone},
-        {"params": list(model.fc.parameters()), "lr": lr_head},
-    ]
+    groups, _ = configure_transfer_model(
+        model, unfreeze_prefixes=prefix_map[regime], head_prefix="fc", lr_backbone=lr_backbone, lr_head=lr_head
+    )
+    return groups
 
 
 def verify_resnet18_reference() -> None:
@@ -359,7 +378,9 @@ def train_target_regime(
     x_te: torch.Tensor,
     y_te: np.ndarray,
     epochs: int = 16,
+    batch_size: int = 8,
     keep_frozen_bn_train: bool = False,
+    group_batches_by_class: bool = False,
 ) -> dict[str, object]:
     """Huấn luyện mô hình trên Target Domain theo từng chiến lược Transfer Learning."""
     set_seed(SEED)
@@ -368,37 +389,16 @@ def train_target_regime(
         backbone_dict = {k: v.clone() for k, v in pretrained_state.items() if not k.startswith("head.")}
         model.load_state_dict(backbone_dict, strict=False)
 
-    for p in model.parameters():
-        p.requires_grad = False
-
-    frozen_modules: list[nn.Module] = []
-    if regime == "scratch":
-        for p in model.parameters():
-            p.requires_grad = True
-        param_groups = [{"params": list(model.parameters()), "lr": 6e-3}]
-    elif regime == "linear_probe":
-        for p in model.head.parameters():
-            p.requires_grad = True
-        frozen_modules = [model.stem, model.block2, model.block3]
-        param_groups = [{"params": list(model.head.parameters()), "lr": 1.2e-2}]
-    elif regime == "partial_ft":
-        for p in model.block3.parameters():
-            p.requires_grad = True
-        for p in model.head.parameters():
-            p.requires_grad = True
-        frozen_modules = [model.stem, model.block2]
-        param_groups = [
-            {"params": list(model.block3.parameters()), "lr": 3e-3},
-            {"params": list(model.head.parameters()), "lr": 1.2e-2},
-        ]
-    else:  # full_ft with differential LR
-        for p in model.parameters():
-            p.requires_grad = True
-        bb_params = list(model.stem.parameters()) + list(model.block2.parameters()) + list(model.block3.parameters())
-        param_groups = [
-            {"params": bb_params, "lr": 2e-3},
-            {"params": list(model.head.parameters()), "lr": 1.2e-2},
-        ]
+    regime_cfg = {
+        "scratch": (("stem", "block2", "block3"), 6e-3, 6e-3),
+        "linear_probe": ((), 1.2e-2, 1.2e-2),
+        "partial_ft": (("block3",), 3e-3, 1.2e-2),
+        "full_ft": (("stem", "block2", "block3"), 2e-3, 1.2e-2),
+    }
+    prefixes, lr_bb, lr_head = regime_cfg[regime]
+    param_groups, frozen_modules = configure_transfer_model(
+        model, unfreeze_prefixes=prefixes, head_prefix="head", lr_backbone=lr_bb, lr_head=lr_head
+    )
 
     optimizer = torch.optim.AdamW(param_groups, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
@@ -407,7 +407,6 @@ def train_target_regime(
 
     best_val_acc = -1.0
     best_state: dict[str, torch.Tensor] | None = None
-    batch_size = 2 if keep_frozen_bn_train else 8
 
     for _ in range(epochs):
         model.train()
@@ -415,9 +414,13 @@ def train_target_regime(
             for mod in frozen_modules:
                 mod.eval()
 
-        perm = torch.randperm(x_tr.size(0))
+        order = (
+            torch.from_numpy(np.argsort(y_tr, kind="stable"))
+            if group_batches_by_class
+            else torch.randperm(x_tr.size(0))
+        )
         for start in range(0, x_tr.size(0), batch_size):
-            idx = perm[start : start + batch_size]
+            idx = order[start : start + batch_size]
             optimizer.zero_grad()
             loss = criterion(model(x_tr[idx]), y_tr_t[idx])
             loss.backward()
@@ -494,7 +497,7 @@ def run_transfer_experiment() -> None:
     tgt_ch_mean = tgt_rgb_01.mean(axis=(0, 1, 2))
     src_model.eval()
     with torch.no_grad():
-        f_src = src_model.extract_features(xs_tr[:24]).mean(dim=0)
+        f_src = src_model.extract_features(xs_tr).mean(dim=0)
         f_tgt = src_model.extract_features(xt_tr).mean(dim=0)
         feat_l2 = float(torch.norm(f_src - f_tgt).item())
 
@@ -518,12 +521,37 @@ def run_transfer_experiment() -> None:
             f"Val Acc={res['val_acc']:.4f} | Test Acc={res['test_acc']:.4f} | Test Macro-F1={res['test_f1']:.4f}"
         )
 
-    # Kiểm chứng 2 bẫy thực tế: (1) BN running_mean bị trôi nếu quên eval(), (2) Suy luận quên BGR->RGB
+    # Kiểm chứng 2 bẫy thực tế: (1) BN running_mean bị trôi nếu quên eval() với cùng batch_size=4, (2) Suy luận quên BGR->RGB
+    lp_eval_bs4 = train_target_regime(
+        "linear_probe",
+        pretrained_state,
+        xt_tr,
+        yt_tr,
+        xt_va,
+        yt_va,
+        xt_te,
+        yt_te,
+        epochs=16,
+        batch_size=4,
+        keep_frozen_bn_train=False,
+        group_batches_by_class=True,
+    )
     lp_bad_bn = train_target_regime(
-        "linear_probe", pretrained_state, xt_tr, yt_tr, xt_va, yt_va, xt_te, yt_te, epochs=16, keep_frozen_bn_train=True
+        "linear_probe",
+        pretrained_state,
+        xt_tr,
+        yt_tr,
+        xt_va,
+        yt_va,
+        xt_te,
+        yt_te,
+        epochs=16,
+        batch_size=4,
+        keep_frozen_bn_train=True,
+        group_batches_by_class=True,
     )
     src_bn_mean = pretrained_state["stem.1.running_mean"]
-    eval_bn_mean = results["linear_probe"]["model"].stem[1].running_mean
+    eval_bn_mean = lp_eval_bs4["model"].stem[1].running_mean
     bad_bn_mean = lp_bad_bn["model"].stem[1].running_mean
     bn_drift_eval = float(torch.norm(eval_bn_mean - src_bn_mean).item())
     bn_drift_bad = float(torch.norm(bad_bn_mean - src_bn_mean).item())
@@ -534,11 +562,11 @@ def run_transfer_experiment() -> None:
     wrong_bgr_acc, wrong_bgr_f1 = evaluate_model(best_model, xt_te_bgr_wrong, yt_te, len(TARGET_CLASSES))
 
     print(
-        f"  [Kiem tra BN] stem BN running_mean drift L2: đúng .eval()={bn_drift_eval:.4f} | "
-        f"quên .eval()={bn_drift_bad:.4f} (Test Acc={lp_bad_bn['test_acc']:.4f} vs {results['linear_probe']['test_acc']:.4f})"
+        f"  [Kiểm tra BN (bs=4)] stem BN running_mean drift L2: đúng .eval()={bn_drift_eval:.4f} | "
+        f"quên .eval()={bn_drift_bad:.4f} (Test Acc={lp_bad_bn['test_acc']:.4f} vs {lp_eval_bs4['test_acc']:.4f})"
     )
     print(
-        f"  [Bay BGR->RGB] partial_ft suy luận nhưng quên BGR->RGB: Test Acc={wrong_bgr_acc:.4f}, "
+        f"  [Bẫy BGR->RGB] partial_ft suy luận nhưng quên BGR->RGB: Test Acc={wrong_bgr_acc:.4f}, "
         f"Macro-F1={wrong_bgr_f1:.4f} (so với đúng RGB: {results['partial_ft']['test_acc']:.4f})"
     )
 

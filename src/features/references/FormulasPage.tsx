@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { curriculum, loadFormulas } from '../../lib/contentLoader';
 import type { FormulaRef } from '../../types/curriculum';
-import { MarkdownView } from '../lesson-reader/MarkdownView';
+import { MarkdownView, RichText } from '../lesson-reader/MarkdownView';
 
 export const FormulasPage: React.FC = () => {
   const [formulas, setFormulas] = useState<FormulaRef[]>([]);
@@ -76,8 +76,8 @@ export const FormulasPage: React.FC = () => {
                     </li>
                   ))}
                 </ul>
-                <p className="m-0 pt-1"><strong>Khi nào dùng:</strong> {f.useCase}</p>
-                <p className="m-0"><strong>Giả định:</strong> {f.assumptions}</p>
+                <p className="m-0 pt-1"><strong>Khi nào dùng:</strong> <RichText text={f.useCase} inline /></p>
+                <p className="m-0"><strong>Giả định:</strong> <RichText text={f.assumptions} inline /></p>
               </div>
             </div>
           ))}

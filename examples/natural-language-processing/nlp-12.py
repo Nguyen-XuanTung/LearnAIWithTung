@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import random
 import re
 import time
@@ -70,21 +71,31 @@ def normalize_vietnamese(text: str) -> str:
     return cleaned
 
 
-def segment_vietnamese(text: str, lexicon: set[str] = COMPOUND_WORDS, max_ngram: int = 4) -> list[str]:
+def segment_vietnamese(
+    text: str,
+    lexicon: set[str] = COMPOUND_WORDS,
+    max_ngram: int | None = None,
+) -> list[str]:
     """Tách từ tiếng Việt bằng Longest Matching từ trái sang phải."""
     cleaned = normalize_vietnamese(text)
     if not cleaned:
         return []
+    norm_lex = {unicodedata.normalize("NFC", w).strip().lower() for w in lexicon}
+    effective_max = (
+        max_ngram
+        if max_ngram is not None
+        else max((len(p.split()) for p in norm_lex), default=1)
+    )
     syllables = cleaned.split(" ")
     tokens: list[str] = []
     i = 0
     n = len(syllables)
     while i < n:
         matched = False
-        upper = min(max_ngram, n - i)
+        upper = min(effective_max, n - i)
         for length in range(upper, 1, -1):
             phrase = " ".join(syllables[i : i + length])
-            if phrase in lexicon:
+            if phrase in norm_lex:
                 tokens.append(phrase.replace(" ", "_"))
                 i += length
                 matched = True
@@ -471,12 +482,38 @@ def supervised_contrastive_cosine_loss(
     if not same_label.any():
         return torch.tensor(0.0, device=emb.device)
 
-    logits = sim_matrix.masked_fill(mask_self, -1e9)
+    logits = sim_matrix.masked_fill(mask_self, float("-inf"))
     log_probs = F.log_softmax(logits, dim=1)
     pos_counts = same_label.sum(dim=1).clamp(min=1)
     loss_per_row = -(log_probs * same_label.float()).sum(dim=1) / pos_counts
     valid_rows = (same_label.sum(dim=1) > 0).float()
     return (loss_per_row * valid_rows).sum() / valid_rows.sum().clamp(min=1.0)
+
+
+@dataclass
+class ClassifierBenchmarkResult:
+    """Kết quả huấn luyện và đánh giá hai mô hình phân loại trên cùng tập Test."""
+
+    best_c: float
+    tfidf_val_f1: float
+    tfidf_pipe: Pipeline
+    tfidf_te_pred: np.ndarray
+    tfidf_te_probs: np.ndarray
+    tfidf_te_acc: float
+    tfidf_te_f1: float
+    tfidf_cm: np.ndarray
+    tfidf_latency_ms: float
+    vocab: dict[str, int]
+    max_len: int
+    nn_model: NeuralTextEncoderClassifier
+    nn_best_epoch: int
+    nn_val_f1: float
+    nn_te_pred: np.ndarray
+    nn_te_probs: np.ndarray
+    nn_te_acc: float
+    nn_te_f1: float
+    nn_cm: np.ndarray
+    nn_latency_ms: float
 
 
 def train_and_compare_classifiers(
@@ -487,7 +524,7 @@ def train_and_compare_classifiers(
     y_va: np.ndarray,
     y_te: np.ndarray,
     class_names: list[str],
-) -> dict[str, object]:
+) -> ClassifierBenchmarkResult:
     """Huấn luyện TF-IDF + LogReg và Neural Subword Embedding, chọn siêu tham số theo Val."""
     seg_tr = [segmented_text(t) for t in x_tr]
     seg_va = [segmented_text(t) for t in x_va]
@@ -498,7 +535,7 @@ def train_and_compare_classifiers(
     best_tfidf_pipe: Pipeline | None = None
     for c_val in (0.5, 1.0, 2.0, 5.0):
         pipe = Pipeline([
-            ("tfidf", TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, min_df=1)),
+            ("tfidf", TfidfVectorizer(ngram_range=(1, 2), token_pattern=r"(?u)\b\w+\b", sublinear_tf=True, min_df=1)),
             ("clf", LogisticRegression(C=c_val, max_iter=500, random_state=SEED)),
         ])
         pipe.fit(seg_tr, y_tr)
@@ -576,28 +613,28 @@ def train_and_compare_classifiers(
     nn_latency_ms = (time.perf_counter() - t1) * 1000.0
     nn_te_pred = np.argmax(nn_te_probs, axis=1)
 
-    return {
-        "best_c": best_c,
-        "tfidf_val_f1": best_val_f1,
-        "tfidf_pipe": best_tfidf_pipe,
-        "tfidf_te_pred": tfidf_te_pred,
-        "tfidf_te_probs": tfidf_te_probs,
-        "tfidf_te_acc": float(accuracy_score(y_te, tfidf_te_pred)),
-        "tfidf_te_f1": float(f1_score(y_te, tfidf_te_pred, average="macro")),
-        "tfidf_cm": confusion_matrix(y_te, tfidf_te_pred),
-        "tfidf_latency_ms": tfidf_latency_ms,
-        "vocab": vocab,
-        "max_len": max_len,
-        "nn_model": model,
-        "nn_best_epoch": best_epoch,
-        "nn_val_f1": best_nn_val_f1,
-        "nn_te_pred": nn_te_pred,
-        "nn_te_probs": nn_te_probs,
-        "nn_te_acc": float(accuracy_score(y_te, nn_te_pred)),
-        "nn_te_f1": float(f1_score(y_te, nn_te_pred, average="macro")),
-        "nn_cm": confusion_matrix(y_te, nn_te_pred),
-        "nn_latency_ms": nn_latency_ms,
-    }
+    return ClassifierBenchmarkResult(
+        best_c=best_c,
+        tfidf_val_f1=best_val_f1,
+        tfidf_pipe=best_tfidf_pipe,
+        tfidf_te_pred=tfidf_te_pred,
+        tfidf_te_probs=tfidf_te_probs,
+        tfidf_te_acc=float(accuracy_score(y_te, tfidf_te_pred)),
+        tfidf_te_f1=float(f1_score(y_te, tfidf_te_pred, average="macro")),
+        tfidf_cm=confusion_matrix(y_te, tfidf_te_pred),
+        tfidf_latency_ms=tfidf_latency_ms,
+        vocab=vocab,
+        max_len=max_len,
+        nn_model=model,
+        nn_best_epoch=best_epoch,
+        nn_val_f1=best_nn_val_f1,
+        nn_te_pred=nn_te_pred,
+        nn_te_probs=nn_te_probs,
+        nn_te_acc=float(accuracy_score(y_te, nn_te_pred)),
+        nn_te_f1=float(f1_score(y_te, nn_te_pred, average="macro")),
+        nn_cm=confusion_matrix(y_te, nn_te_pred),
+        nn_latency_ms=nn_latency_ms,
+    )
 
 
 # === SNIPPET: semantic_search_and_error_analysis | Tìm kiếm ngữ nghĩa và phân tích lỗi ===
@@ -634,11 +671,12 @@ def evaluate_retrieval(
     sim_dense = dense_query @ dense_corpus.T
     sim_hybrid = alpha_hybrid * sim_dense + (1.0 - alpha_hybrid) * sim_tfidf
 
+    hybrid_key = f"Hybrid ({alpha_hybrid:.2f} Dense + {1.0 - alpha_hybrid:.2f} TF-IDF)"
     metrics: dict[str, dict[str, float]] = {}
     for name, sim_mat in (
         ("TF-IDF Cosine", sim_tfidf),
         ("Dense Embedding", sim_dense),
-        ("Hybrid (0.65 Dense + 0.35 TF-IDF)", sim_hybrid),
+        (hybrid_key, sim_hybrid),
     ):
         p1_list, p3_list, mrr5_list = [], [], []
         for qi in range(len(query_texts)):
@@ -761,8 +799,8 @@ class VietnameseNLPAssistant:
 def main() -> None:
     t_start = time.perf_counter()
 
-    # 1. Kiểm chứng chuẩn hóa NFC vs NFD và tách từ ghép
-    nfc_sample = "Học máy và trí tuệ nhân tạo cho sinh viên"
+    # 1. Kiểm chứng chuẩn hóa NFC vs NFD và tách từ ghép (bao gồm cụm 5 âm tiết)
+    nfc_sample = "Học máy và xử lý ngôn ngữ tự nhiên cho sinh viên"
     nfd_sample = unicodedata.normalize("NFD", nfc_sample)
     print(f"NFC len={len(nfc_sample)} | NFD len={len(nfd_sample)} | ==? {nfc_sample == nfd_sample}")
     print("Tokens sau NFC + Longest Matching:", segment_vietnamese(nfd_sample))
@@ -776,33 +814,47 @@ def main() -> None:
     res = train_and_compare_classifiers(x_tr, x_va, x_te, y_tr, y_va, y_te, class_names)
     print("\n--- Kết quả phân loại trên Test (40 câu) ---")
     print(
-        f"TF-IDF + LogReg (C={res['best_c']}): Val F1={res['tfidf_val_f1']:.4f} | "
-        f"Test Acc={res['tfidf_te_acc']:.4f} | Test Macro-F1={res['tfidf_te_f1']:.4f} | "
-        f"Latency={res['tfidf_latency_ms']:.2f}ms"
+        f"TF-IDF + LogReg (C={res.best_c}): Val F1={res.tfidf_val_f1:.4f} | "
+        f"Test Acc={res.tfidf_te_acc:.4f} | Test Macro-F1={res.tfidf_te_f1:.4f} | "
+        f"Latency={res.tfidf_latency_ms:.2f}ms"
     )
-    print("Confusion Matrix (TF-IDF + LogReg):\n", res["tfidf_cm"])
+    print("Confusion Matrix (TF-IDF + LogReg):\n", res.tfidf_cm)
     print(
-        f"Neural Subword Emb (best_ep={res['nn_best_epoch']}): Val F1={res['nn_val_f1']:.4f} | "
-        f"Test Acc={res['nn_te_acc']:.4f} | Test Macro-F1={res['nn_te_f1']:.4f} | "
-        f"Latency={res['nn_latency_ms']:.2f}ms | Vocab={len(res['vocab'])}"
+        f"Neural Subword Emb (best_ep={res.nn_best_epoch}): Val F1={res.nn_val_f1:.4f} | "
+        f"Test Acc={res.nn_te_acc:.4f} | Test Macro-F1={res.nn_te_f1:.4f} | "
+        f"Latency={res.nn_latency_ms:.2f}ms | Vocab={len(res.vocab)}"
     )
-    print("Confusion Matrix (Neural Subword Emb):\n", res["nn_cm"])
+    print("Confusion Matrix (Neural Subword Emb):\n", res.nn_cm)
 
-    # 4. Đánh giá tìm kiếm ngữ nghĩa (200 câu Train+Val làm kho tri thức, 40 câu Test làm truy vấn)
+    # 4. Chọn alpha Hybrid trên Validation (Val truy vấn vào Train) rồi đánh giá tìm kiếm trên Test
+    tfidf_vec = res.tfidf_pipe.named_steps["tfidf"]
+    alpha_candidates = (0.45, 0.65, 0.85)
+    best_alpha = 0.65
+    best_val_score = (-1.0, -1.0)
+    for alpha in alpha_candidates:
+        val_m = evaluate_retrieval(
+            x_tr, y_tr, x_va, y_va, tfidf_vec, res.nn_model, res.vocab, res.max_len, alpha_hybrid=alpha
+        )
+        hk = f"Hybrid ({alpha:.2f} Dense + {1.0 - alpha:.2f} TF-IDF)"
+        score_pair = (val_m[hk]["MRR@5"], val_m[hk]["P@3"])
+        if score_pair > best_val_score:
+            best_val_score = score_pair
+            best_alpha = alpha
+
     kb_texts = x_tr + x_va
     kb_labels = np.concatenate([y_tr, y_va])
-    tfidf_vec = res["tfidf_pipe"].named_steps["tfidf"]
     ret_metrics = evaluate_retrieval(
         corpus_texts=kb_texts,
         corpus_labels=kb_labels,
         query_texts=x_te,
         query_labels=y_te,
         tfidf_vectorizer=tfidf_vec,
-        nn_model=res["nn_model"],
-        vocab=res["vocab"],
-        max_len=res["max_len"],
+        nn_model=res.nn_model,
+        vocab=res.vocab,
+        max_len=res.max_len,
+        alpha_hybrid=best_alpha,
     )
-    print("\n--- Đánh giá tìm kiếm ngữ nghĩa trên 40 truy vấn Test ---")
+    print(f"\n--- Đánh giá tìm kiếm ngữ nghĩa trên 40 truy vấn Test (Val chọn alpha={best_alpha:.2f}) ---")
     for method_name, m in ret_metrics.items():
         print(f"{method_name:35s} | P@1={m['P@1']:.4f} | P@3={m['P@3']:.4f} | MRR@5={m['MRR@5']:.4f}")
 
@@ -810,10 +862,10 @@ def main() -> None:
     run_error_analysis(
         x_te,
         y_te,
-        res["tfidf_te_pred"],
-        res["tfidf_te_probs"],
-        res["nn_te_pred"],
-        res["nn_te_probs"],
+        res.tfidf_te_pred,
+        res.tfidf_te_probs,
+        res.nn_te_pred,
+        res.nn_te_probs,
         class_names,
     )
 
@@ -822,10 +874,11 @@ def main() -> None:
         corpus_texts=kb_texts,
         corpus_labels=kb_labels,
         class_names=class_names,
-        tfidf_pipe=res["tfidf_pipe"],
-        nn_model=res["nn_model"],
-        vocab=res["vocab"],
-        max_len=res["max_len"],
+        tfidf_pipe=res.tfidf_pipe,
+        nn_model=res.nn_model,
+        vocab=res.vocab,
+        max_len=res.max_len,
+        alpha_hybrid=best_alpha,
     )
     custom_queries = [
         unicodedata.normalize("NFD", "Lãi suất vay ngân hàng mua nhà hiện nay"),

@@ -50,10 +50,9 @@ def compute_homography_dlt(src_pts: np.ndarray, dst_pts: np.ndarray) -> np.ndarr
         A[2 * i + 1] = [0.0, 0.0, 0.0, -x, -y, -1.0, yp * x, yp * y, yp]
 
     _, s_vals, vt = np.linalg.svd(A, full_matrices=True)
-    if s_vals[-2] < 1e-10:
-        raise ValueError("Cấu hình điểm suy biến (có từ 3 điểm thẳng hàng trở lên), không xác định duy nhất H.")
-
     H_norm = vt[-1].reshape(3, 3)
+    if s_vals[7] < 1e-10 or abs(float(np.linalg.det(H_norm))) < 1e-10:
+        raise ValueError("Cấu hình điểm suy biến (có từ 3 điểm thẳng hàng trở lên), không xác định duy nhất H.")
     H = np.linalg.inv(T_dst) @ H_norm @ T_src
 
     if abs(H[2, 2]) > 1e-12:

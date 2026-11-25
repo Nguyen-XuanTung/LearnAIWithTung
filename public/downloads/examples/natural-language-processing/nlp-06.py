@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import numpy as np
 from sklearn.model_selection import train_test_split
 import torch
 import torch.nn as nn
+from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
 from torch.utils.data import DataLoader, TensorDataset
 
 SEED = 42
@@ -307,6 +304,7 @@ class SequenceLabeler(nn.Module):
     ) -> None:
         super().__init__()
         self.mode = mode
+        self.pad_id = pad_id
         self.embedding = nn.Embedding(vocab_size, emb_dim, padding_idx=pad_id)
         if mode == "token_only":
             self.rnn = None
@@ -327,7 +325,10 @@ class SequenceLabeler(nn.Module):
         if self.rnn is None:
             feats = emb
         else:
-            feats, _ = self.rnn(emb)  # (N, T, hidden_dim) hoặc (N, T, 2 * hidden_dim)
+            lengths = (input_ids != self.pad_id).sum(dim=1).clamp(min=1).cpu()
+            packed = pack_padded_sequence(emb, lengths, batch_first=True, enforce_sorted=False)
+            packed_out, _ = self.rnn(packed)
+            feats, _ = pad_packed_sequence(packed_out, batch_first=True, total_length=input_ids.size(1))
         return self.classifier(feats)  # logits: (N, T, num_tags)
 
 

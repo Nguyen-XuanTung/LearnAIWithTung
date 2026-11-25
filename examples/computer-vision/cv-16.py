@@ -20,7 +20,6 @@ from torch.utils.data import DataLoader, TensorDataset
 import torchvision.models as tv_models
 
 SEED = 42
-USE_PRETRAINED_COLAB = False  # Đặt True trên Google Colab nếu muốn fine-tune backbone pretrained cho ảnh lớn
 IMG_SIZE = 32
 SEG_CLASSES = ["background", "circle", "square", "triangle"]
 SHAPE_CLASSES = ["circle", "square", "triangle"]
@@ -38,28 +37,39 @@ IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
+def _hwc_uint8_to_nchw_float32(
+    images: np.ndarray,
+    is_bgr: bool,
+    mean: tuple[float, float, float] | np.ndarray,
+    std: tuple[float, float, float] | np.ndarray,
+    name: str,
+) -> np.ndarray:
+    """Bộ chuyển đổi dùng chung từ ảnh HWC/NHWC uint8 sang tensor NCHW RGB float32."""
+    arr = np.asarray(images)
+    if arr.ndim == 3:
+        arr = arr[np.newaxis, ...]
+    if arr.ndim != 4 or arr.shape[0] == 0 or arr.shape[1] == 0 or arr.shape[2] == 0 or arr.shape[-1] != 3:
+        raise ValueError(f"{name} phải có dạng (H, W, 3) hoặc (N, H, W, 3) khác rỗng.")
+    if arr.dtype != np.uint8:
+        raise ValueError(f"{name} phải có kiểu uint8 trong đoạn [0, 255].")
+
+    mean_arr = np.asarray(mean, dtype=np.float32)
+    std_arr = np.asarray(std, dtype=np.float32)
+    if mean_arr.shape != (3,) or std_arr.shape != (3,) or np.any(std_arr <= 0):
+        raise ValueError("mean và std phải có 3 phần tử và mọi giá trị std > 0.")
+
+    rgb_batch = (arr[..., ::-1] if is_bgr else arr).astype(np.float32) / 255.0
+    nchw = np.transpose(rgb_batch, (0, 3, 1, 2))
+    return (nchw - mean_arr.reshape(1, 3, 1, 1)) / std_arr.reshape(1, 3, 1, 1)
+
+
 def bgr_uint8_to_nchw_float32(
     images_bgr: np.ndarray,
     mean: tuple[float, float, float] | np.ndarray = IMAGENET_MEAN,
     std: tuple[float, float, float] | np.ndarray = IMAGENET_STD,
 ) -> np.ndarray:
     """Chuyển ảnh OpenCV BGR (H, W, 3) hoặc (N, H, W, 3) uint8 sang PyTorch RGB (N, 3, H, W) float32."""
-    arr = np.asarray(images_bgr)
-    if arr.ndim == 3:
-        arr = arr[np.newaxis, ...]
-    if arr.ndim != 4 or arr.shape[0] == 0 or arr.shape[1] == 0 or arr.shape[2] == 0 or arr.shape[-1] != 3:
-        raise ValueError("images_bgr phải có dạng (H, W, 3) hoặc (N, H, W, 3) khác rỗng.")
-    if arr.dtype != np.uint8:
-        raise ValueError("images_bgr phải có kiểu uint8 trong đoạn [0, 255].")
-
-    mean_arr = np.asarray(mean, dtype=np.float32).reshape(1, 3, 1, 1)
-    std_arr = np.asarray(std, dtype=np.float32).reshape(1, 3, 1, 1)
-    if mean_arr.shape != (1, 3, 1, 1) or std_arr.shape != (1, 3, 1, 1) or np.any(std_arr <= 0):
-        raise ValueError("mean và std phải có 3 phần tử và mọi giá trị std > 0.")
-
-    rgb_batch = arr[..., ::-1].astype(np.float32) / 255.0
-    nchw = np.transpose(rgb_batch, (0, 3, 1, 2))
-    return (nchw - mean_arr) / std_arr
+    return _hwc_uint8_to_nchw_float32(images_bgr, is_bgr=True, mean=mean, std=std, name="images_bgr")
 
 
 def rgb_uint8_to_nchw_float32(
@@ -68,20 +78,7 @@ def rgb_uint8_to_nchw_float32(
     std: tuple[float, float, float] | np.ndarray = IMAGENET_STD,
 ) -> np.ndarray:
     """Chuyển ảnh PIL/RGB (H, W, 3) hoặc (N, H, W, 3) uint8 sang PyTorch RGB (N, 3, H, W) float32."""
-    arr = np.asarray(images_rgb)
-    if arr.ndim == 3:
-        arr = arr[np.newaxis, ...]
-    if arr.ndim != 4 or arr.shape[0] == 0 or arr.shape[1] == 0 or arr.shape[2] == 0 or arr.shape[-1] != 3:
-        raise ValueError("images_rgb phải có dạng (H, W, 3) hoặc (N, H, W, 3) khác rỗng.")
-    if arr.dtype != np.uint8:
-        raise ValueError("images_rgb phải có kiểu uint8 trong đoạn [0, 255].")
-    mean_arr = np.asarray(mean, dtype=np.float32).reshape(1, 3, 1, 1)
-    std_arr = np.asarray(std, dtype=np.float32).reshape(1, 3, 1, 1)
-    if np.any(std_arr <= 0):
-        raise ValueError("Mọi giá trị std phải > 0.")
-    rgb_float = arr.astype(np.float32) / 255.0
-    nchw = np.transpose(rgb_float, (0, 3, 1, 2))
-    return (nchw - mean_arr) / std_arr
+    return _hwc_uint8_to_nchw_float32(images_rgb, is_bgr=False, mean=mean, std=std, name="images_rgb")
 
 
 def compute_segmentation_iou_dice(
@@ -246,10 +243,15 @@ def generate_multi_object_dataset(
 
 
 def augment_batch_sync(x_batch: torch.Tensor, y_mask: torch.Tensor, rng: np.random.Generator) -> tuple[torch.Tensor, torch.Tensor]:
-    """Lật ngang đồng bộ trên cả tensor ảnh (N, C, H, W) và mask (N, H, W) để giữ nguyên hướng tam giác."""
-    if rng.random() < 0.5:
-        return torch.flip(x_batch, dims=[3]), torch.flip(y_mask, dims=[2])
-    return x_batch, y_mask
+    """Lật ngang đồng bộ theo từng mẫu trên cả tensor ảnh (N, C, H, W) và mask (N, H, W)."""
+    flip_mask = torch.from_numpy(rng.random(x_batch.size(0)) < 0.5)
+    if not torch.any(flip_mask):
+        return x_batch, y_mask
+    x_aug = x_batch.clone()
+    y_aug = y_mask.clone()
+    x_aug[flip_mask] = torch.flip(x_aug[flip_mask], dims=[3])
+    y_aug[flip_mask] = torch.flip(y_aug[flip_mask], dims=[2])
+    return x_aug, y_aug
 
 
 # === SNIPPET: mini_unet_and_training | Kiến trúc MiniUNet đa nhiệm vụ (Phân vùng + Phân loại hình dạng) ===
@@ -384,7 +386,7 @@ def predict_user_image(
         if img_bgr is None:
             raise FileNotFoundError(f"Không đọc được ảnh từ đường dẫn: {path_str}")
         if (img_bgr.shape[1], img_bgr.shape[0]) != target_size:
-            img_bgr = cv2.resize(img_bgr, target_size, interpolation=cv2.INTER_AREA)
+            img_bgr = cv2.resize(img_bgr, target_size, interpolation=cv2.INTER_LINEAR)
         x_nchw = bgr_uint8_to_nchw_float32(img_bgr, mean=train_mean, std=train_std)
     elif backend == "pil":
         with Image.open(path_str) as pil_img:
@@ -413,11 +415,8 @@ def predict_user_image(
     }
 
 
-def run_end_to_end_project() -> None:
-    """Chạy toàn bộ dự án CV-16: dữ liệu, huấn luyện, checkpoint, phân tích sai số và suy luận ảnh ngoài."""
-    t0 = time.perf_counter()
-    rng = set_seed(SEED)
-
+def prepare_dataset_splits() -> tuple[dict[str, torch.Tensor], dict[str, np.ndarray], np.ndarray, np.ndarray, np.ndarray]:
+    """Sinh dữ liệu 360 ảnh 32x32, chia Train/Val/Test không rò rỉ và chuẩn hóa NCHW."""
     x_bgr, y_masks, y_shapes = generate_multi_object_dataset(n_samples=360, img_size=IMG_SIZE, seed=SEED)
     idx_all = np.arange(len(x_bgr))
     idx_tr, idx_tmp = train_test_split(idx_all, test_size=0.30, random_state=SEED)
@@ -446,14 +445,30 @@ def run_end_to_end_project() -> None:
         for c in range(len(SEG_CLASSES))
     }
     print("Tỷ lệ pixel trên Train (%):", fg_ratios)
+    return (
+        {"x_tr": x_tr, "x_va": x_va, "x_te": x_te},
+        {"m_tr": m_tr, "m_va": m_va, "m_te": m_te, "s_tr": s_tr, "s_va": s_va, "s_te": s_te},
+        x_te_bgr,
+        train_mean,
+        train_std,
+    )
 
-    # Kiểm tra tương thích shape với torchvision ResNet-18 (offline dùng weights=None, không tải mạng)
-    weights_arg = tv_models.ResNet18_Weights.DEFAULT if USE_PRETRAINED_COLAB else None
-    ref_backbone = tv_models.resnet18(weights=weights_arg, num_classes=len(SHAPE_CLASSES))
+
+def train_mini_unet_with_checkpoint(
+    tensors: dict[str, torch.Tensor],
+    arrays: dict[str, np.ndarray],
+    train_mean: np.ndarray,
+    train_std: np.ndarray,
+    rng: np.random.Generator,
+    ckpt_path: Path,
+) -> tuple[MiniUNetMultiTask, int]:
+    """Kiểm tra shape ResNet-18 offline, huấn luyện MiniUNetMultiTask và lưu checkpoint weights_only=True."""
+    x_tr, x_va = tensors["x_tr"], tensors["x_va"]
+    ref_backbone = tv_models.resnet18(weights=None, num_classes=len(SHAPE_CLASSES))
     ref_backbone.eval()
     with torch.no_grad():
         ref_out = ref_backbone(x_tr[:2])
-    print(f"Kiểm tra tương thích ResNet-18 (weights={weights_arg}): {tuple(x_tr[:2].shape)} -> {tuple(ref_out.shape)}")
+    print(f"Kiểm tra tương thích ResNet-18 (weights=None): {tuple(x_tr[:2].shape)} -> {tuple(ref_out.shape)}")
 
     model = MiniUNetMultiTask(num_seg_classes=len(SEG_CLASSES), num_shape_classes=len(SHAPE_CLASSES))
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -461,104 +476,135 @@ def run_end_to_end_project() -> None:
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=15)
     ce_loss_fn = nn.CrossEntropyLoss()
     bce_loss_fn = nn.BCEWithLogitsLoss()
-
     train_loader = DataLoader(
-        TensorDataset(x_tr, torch.from_numpy(m_tr), torch.from_numpy(s_tr)),
+        TensorDataset(x_tr, torch.from_numpy(arrays["m_tr"]), torch.from_numpy(arrays["s_tr"])),
         batch_size=64,
         shuffle=True,
     )
 
     print(f"\n=== 3. Huấn luyện MiniUNetMultiTask ({n_params:,} tham số) trong 15 epochs ===")
-    best_val_miou = -1.0
-    best_epoch = 0
+    best_val_miou, best_epoch = -1.0, 0
+    for epoch in range(1, 16):
+        model.train()
+        for xb, mb, sb in train_loader:
+            xb_aug, mb_aug = augment_batch_sync(xb, mb, rng)
+            optimizer.zero_grad(set_to_none=True)
+            seg_logits, shape_logits = model(xb_aug)
+            loss = ce_loss_fn(seg_logits, mb_aug) + 0.7 * soft_dice_loss(seg_logits, mb_aug) + 0.3 * bce_loss_fn(shape_logits, sb)
+            loss.backward()
+            optimizer.step()
+        scheduler.step()
 
+        val_rep = evaluate_model(model, x_va, arrays["m_va"], arrays["s_va"])
+        if float(val_rep["fg_miou"]) > best_val_miou:
+            best_val_miou = float(val_rep["fg_miou"])
+            best_epoch = epoch
+            torch.save(
+                {
+                    "epoch": epoch,
+                    "model_state_dict": model.state_dict(),
+                    "train_mean": train_mean.tolist(),
+                    "train_std": train_std.tolist(),
+                },
+                ckpt_path,
+            )
+        if epoch in (1, 5, 10, 15):
+            print(
+                f"  Epoch {epoch:2d} | val_fg_mIoU={val_rep['fg_miou']:.4f} | "
+                f"val_fg_Dice={val_rep['fg_mdice']:.4f} | val_shape_acc={val_rep['shape_acc']:.4f}"
+            )
+
+    ckpt = torch.load(ckpt_path, weights_only=True)
+    best_model = MiniUNetMultiTask(num_seg_classes=len(SEG_CLASSES), num_shape_classes=len(SHAPE_CLASSES))
+    best_model.load_state_dict(ckpt["model_state_dict"])
+    best_model.eval()
+    return best_model, best_epoch
+
+
+def evaluate_and_analyze_errors(
+    best_model: MiniUNetMultiTask,
+    best_epoch: int,
+    x_te: torch.Tensor,
+    x_te_bgr: np.ndarray,
+    m_te: np.ndarray,
+    s_te: np.ndarray,
+    train_mean: np.ndarray,
+    train_std: np.ndarray,
+) -> None:
+    """Đánh giá tập Test, bẫy quên đổi BGR->RGB và soi 3 mẫu lỗi lớn nhất."""
+    test_rep = evaluate_model(best_model, x_te, m_te, s_te)
+    print(f"\n=== 4. Kết quả Test (khôi phục từ checkpoint epoch {best_epoch}) ===")
+    print(
+        f"Test PixelAcc={test_rep['pixel_acc']:.4f} | fg_mIoU={test_rep['fg_miou']:.4f} | "
+        f"fg_mDice={test_rep['fg_mdice']:.4f} | shape_acc={test_rep['shape_acc']:.4f} | "
+        f"shape_exact={test_rep['shape_exact']:.4f}"
+    )
+    for c_idx, c_name in enumerate(SEG_CLASSES):
+        print(
+            f"  Lớp {c_idx} ({c_name:10s}): IoU={test_rep['iou_per_class'][c_idx]:.4f} | "
+            f"Dice={test_rep['dice_per_class'][c_idx]:.4f}"
+        )
+
+    x_te_bgr_wrong = np.transpose(x_te_bgr.astype(np.float32) / 255.0, (0, 3, 1, 2))
+    x_te_bgr_wrong = (x_te_bgr_wrong - train_mean.reshape(1, 3, 1, 1)) / train_std.reshape(1, 3, 1, 1)
+    bgr_trap_rep = evaluate_model(best_model, torch.from_numpy(x_te_bgr_wrong), m_te, s_te)
+    print(
+        f"Test nếu QUÊN đổi BGR->RGB: fg_mIoU tụt xuống {bgr_trap_rep['fg_miou']:.4f}, "
+        f"shape_acc={bgr_trap_rep['shape_acc']:.4f}"
+    )
+
+    print("\n=== 5. Phân tích các mẫu dự đoán kém nhất trên Test ===")
+    sample_scores = []
+    pred_masks = test_rep["pred_masks"]
+    for i in range(len(m_te)):
+        rep_i = compute_segmentation_iou_dice(pred_masks[i], m_te[i], num_classes=len(SEG_CLASSES))
+        wrong_px = int(np.sum(pred_masks[i] != m_te[i]))
+        sample_scores.append((float(rep_i["fg_miou"]), wrong_px, i, rep_i["iou_per_class"]))
+    sample_scores.sort(key=lambda item: (item[0], -item[1]))
+
+    for fg_iou, wrong_px, s_idx, per_cls in sample_scores[:3]:
+        true_shapes = [SHAPE_CLASSES[j] for j in range(3) if s_te[s_idx, j] > 0.5]
+        pred_shapes = [SHAPE_CLASSES[j] for j in range(3) if test_rep["shape_probs"][s_idx, j] >= 0.5]
+        print(
+            f"  Test idx={s_idx:2d} | fg_mIoU={fg_iou:.4f} | sai={wrong_px:3d}/1024 px | "
+            f"true_shapes={true_shapes} | pred_shapes={pred_shapes} | "
+            f"IoU(c,s,t)=({per_cls[1]:.2f}, {per_cls[2]:.2f}, {per_cls[3]:.2f})"
+        )
+
+
+def verify_user_image_backends(
+    tmp_dir: Path,
+    sample_bgr: np.ndarray,
+    best_model: MiniUNetMultiTask,
+    train_mean: np.ndarray,
+    train_std: np.ndarray,
+) -> None:
+    """Kiểm chứng suy luận nhất quán giữa OpenCV và PIL trên tệp ảnh ngoài."""
+    print("\n=== 6. Kiểm chứng suy luận trên ảnh người dùng (OpenCV & PIL) ===")
+    user_img_path = tmp_dir / "user_sample.png"
+    cv2.imwrite(str(user_img_path), sample_bgr)
+    res_cv2 = predict_user_image(user_img_path, best_model, train_mean, train_std, backend="cv2")
+    res_pil = predict_user_image(user_img_path, best_model, train_mean, train_std, backend="pil")
+    masks_equal = bool(np.array_equal(res_cv2["pred_mask"], res_pil["pred_mask"]))
+    print(f"OpenCV backend: shape={res_cv2['tensor_shape']} | probs={res_cv2['shape_probs']} | boxes={res_cv2['boxes']}")
+    print(f"PIL    backend: shape={res_pil['tensor_shape']} | probs={res_pil['shape_probs']} | khớp mặt nạ OpenCV={masks_equal}")
+
+
+def run_end_to_end_project() -> None:
+    """Chạy toàn bộ dự án CV-16: dữ liệu, huấn luyện, checkpoint, phân tích sai số và suy luận ảnh ngoài."""
+    t0 = time.perf_counter()
+    rng = set_seed(SEED)
+    tensors, arrays, x_te_bgr, train_mean, train_std = prepare_dataset_splits()
     with tempfile.TemporaryDirectory() as tmp_dir:
-        ckpt_path = Path(tmp_dir) / "best_cv16_model.pt"
-        for epoch in range(1, 16):
-            model.train()
-            for xb, mb, sb in train_loader:
-                xb_aug, mb_aug = augment_batch_sync(xb, mb, rng)
-                optimizer.zero_grad(set_to_none=True)
-                seg_logits, shape_logits = model(xb_aug)
-                loss = ce_loss_fn(seg_logits, mb_aug) + 0.7 * soft_dice_loss(seg_logits, mb_aug) + 0.3 * bce_loss_fn(shape_logits, sb)
-                loss.backward()
-                optimizer.step()
-            scheduler.step()
-
-            val_rep = evaluate_model(model, x_va, m_va, s_va)
-            if float(val_rep["fg_miou"]) > best_val_miou:
-                best_val_miou = float(val_rep["fg_miou"])
-                best_epoch = epoch
-                torch.save(
-                    {
-                        "epoch": epoch,
-                        "model_state_dict": model.state_dict(),
-                        "train_mean": train_mean,
-                        "train_std": train_std,
-                    },
-                    ckpt_path,
-                )
-            if epoch in (1, 5, 10, 15):
-                print(
-                    f"  Epoch {epoch:2d} | val_fg_mIoU={val_rep['fg_miou']:.4f} | "
-                    f"val_fg_Dice={val_rep['fg_mdice']:.4f} | val_shape_acc={val_rep['shape_acc']:.4f}"
-                )
-
-        ckpt = torch.load(ckpt_path, weights_only=False)
-        best_model = MiniUNetMultiTask(num_seg_classes=len(SEG_CLASSES), num_shape_classes=len(SHAPE_CLASSES))
-        best_model.load_state_dict(ckpt["model_state_dict"])
-        best_model.eval()
-
-        test_rep = evaluate_model(best_model, x_te, m_te, s_te)
-        print(f"\n=== 4. Kết quả Test (khôi phục từ checkpoint epoch {best_epoch}) ===")
-        print(
-            f"Test PixelAcc={test_rep['pixel_acc']:.4f} | fg_mIoU={test_rep['fg_miou']:.4f} | "
-            f"fg_mDice={test_rep['fg_mdice']:.4f} | shape_acc={test_rep['shape_acc']:.4f} | "
-            f"shape_exact={test_rep['shape_exact']:.4f}"
+        tmp_path = Path(tmp_dir)
+        best_model, best_epoch = train_mini_unet_with_checkpoint(
+            tensors, arrays, train_mean, train_std, rng, tmp_path / "best_cv16_model.pt"
         )
-        for c_idx, c_name in enumerate(SEG_CLASSES):
-            print(
-                f"  Lớp {c_idx} ({c_name:10s}): IoU={test_rep['iou_per_class'][c_idx]:.4f} | "
-                f"Dice={test_rep['dice_per_class'][c_idx]:.4f}"
-            )
-
-        x_te_bgr_wrong = np.transpose(x_te_bgr.astype(np.float32) / 255.0, (0, 3, 1, 2))
-        x_te_bgr_wrong = (x_te_bgr_wrong - train_mean.reshape(1, 3, 1, 1)) / train_std.reshape(1, 3, 1, 1)
-        bgr_trap_rep = evaluate_model(best_model, torch.from_numpy(x_te_bgr_wrong), m_te, s_te)
-        print(
-            f"Test nếu QUÊN đổi BGR->RGB: fg_mIoU tụt xuống {bgr_trap_rep['fg_miou']:.4f}, "
-            f"shape_acc={bgr_trap_rep['shape_acc']:.4f}"
+        evaluate_and_analyze_errors(
+            best_model, best_epoch, tensors["x_te"], x_te_bgr, arrays["m_te"], arrays["s_te"], train_mean, train_std
         )
-
-        print("\n=== 5. Phân tích các mẫu dự đoán kém nhất trên Test ===")
-        sample_scores = []
-        pred_masks = test_rep["pred_masks"]
-        for i in range(len(m_te)):
-            rep_i = compute_segmentation_iou_dice(pred_masks[i], m_te[i], num_classes=len(SEG_CLASSES))
-            wrong_px = int(np.sum(pred_masks[i] != m_te[i]))
-            sample_scores.append((float(rep_i["fg_miou"]), wrong_px, i, rep_i["iou_per_class"]))
-        sample_scores.sort(key=lambda item: (item[0], -item[1]))
-
-        for fg_iou, wrong_px, s_idx, per_cls in sample_scores[:3]:
-            true_shapes = [SHAPE_CLASSES[j] for j in range(3) if s_te[s_idx, j] > 0.5]
-            pred_shapes = [SHAPE_CLASSES[j] for j in range(3) if test_rep["shape_probs"][s_idx, j] >= 0.5]
-            print(
-                f"  Test idx={s_idx:2d} | fg_mIoU={fg_iou:.4f} | sai={wrong_px:3d}/1024 px | "
-                f"true_shapes={true_shapes} | pred_shapes={pred_shapes} | "
-                f"IoU(c,s,t)=({per_cls[1]:.2f}, {per_cls[2]:.2f}, {per_cls[3]:.2f})"
-            )
-
-        print("\n=== 6. Kiểm chứng suy luận trên ảnh người dùng (OpenCV & PIL) ===")
-        user_img_path = Path(tmp_dir) / "user_sample.png"
-        cv2.imwrite(str(user_img_path), x_te_bgr[0])
-        res_cv2 = predict_user_image(user_img_path, best_model, train_mean, train_std, backend="cv2")
-        res_pil = predict_user_image(user_img_path, best_model, train_mean, train_std, backend="pil")
-        masks_equal = bool(np.array_equal(res_cv2["pred_mask"], res_pil["pred_mask"]))
-        print(f"OpenCV backend: shape={res_cv2['tensor_shape']} | probs={res_cv2['shape_probs']} | boxes={res_cv2['boxes']}")
-        print(f"PIL    backend: shape={res_pil['tensor_shape']} | probs={res_pil['shape_probs']} | khớp mặt nạ OpenCV={masks_equal}")
-
-    elapsed = time.perf_counter() - t0
-    print(f"\nTổng thời gian thực thi CPU: {elapsed:.2f}s")
+        verify_user_image_backends(tmp_path, x_te_bgr[0], best_model, train_mean, train_std)
+    print(f"\nTổng thời gian thực thi CPU: {time.perf_counter() - t0:.2f}s")
 
 
 def main() -> None:

@@ -158,22 +158,27 @@ def run_eda_summary(df: pd.DataFrame) -> None:
 
 # === SNIPPET: domain_feature_engineering | Tạo đặc trưng miền tài chính và Target Encoding an toàn theo fold ===
 class FraudFeatureEngineer(BaseEstimator, TransformerMixin):
-    """Tạo đặc trưng hành vi giao dịch và Smoothed Target Encoding chỉ fit trên train fold."""
+    """Tạo đặc trưng hành vi giao dịch và Smoothed Target Encoding an toàn theo fold (kèm OOF nội bộ)."""
 
-    def __init__(self, smoothing: float = 10.0) -> None:
+    def __init__(self, smoothing: float = 10.0, n_splits: int = 5, random_state: int = SEED) -> None:
         self.smoothing = smoothing
+        self.n_splits = n_splits
+        self.random_state = random_state
+
+    def _compute_te_map(self, cats: pd.Series | np.ndarray, y_arr: np.ndarray) -> tuple[dict[object, float], float]:
+        global_mean = float(np.mean(y_arr))
+        df_tmp = pd.DataFrame({"cat": np.asarray(cats), "y": y_arr})
+        stats = df_tmp.groupby("cat")["y"].agg(["count", "sum"])
+        # Làm mịn Bayesian để nhóm ít mẫu kéo về tỷ lệ nền toàn tập train
+        te = (stats["sum"] + self.smoothing * global_mean) / (stats["count"] + self.smoothing)
+        return te.to_dict(), global_mean
 
     def fit(self, X: pd.DataFrame, y: np.ndarray | pd.Series) -> "FraudFeatureEngineer":
         y_arr = np.asarray(y, dtype=np.float64)
-        self.global_mean_ = float(np.mean(y_arr))
-        df_tmp = pd.DataFrame({"cat": X["merchant_category"].values, "y": y_arr})
-        stats = df_tmp.groupby("cat")["y"].agg(["count", "sum"])
-        # Làm mịn Bayesian để nhóm ít mẫu kéo về tỷ lệ nền toàn tập train
-        te = (stats["sum"] + self.smoothing * self.global_mean_) / (stats["count"] + self.smoothing)
-        self.merchant_te_map_ = te.to_dict()
+        self.merchant_te_map_, self.global_mean_ = self._compute_te_map(X["merchant_category"].values, y_arr)
         return self
 
-    def transform(self, X: pd.DataFrame) -> pd.DataFrame:
+    def _add_stateless_features(self, X: pd.DataFrame) -> pd.DataFrame:
         out = X.copy()
         out["log_amount"] = np.log1p(out["amount"])
         out["amount_ratio"] = out["amount"] / (out["user_avg_amount"] + 1e-6)
@@ -183,6 +188,29 @@ class FraudFeatureEngineer(BaseEstimator, TransformerMixin):
         out["night_online_ratio"] = (
             (out["amount_ratio"] >= 2.8) & (out["is_night"] == 1) & (out["channel"] == "online")
         ).astype(np.int64)
+        return out
+
+    def fit_transform(self, X: pd.DataFrame, y: np.ndarray | pd.Series | None = None) -> pd.DataFrame:
+        if y is None:
+            raise ValueError("FraudFeatureEngineer.fit_transform yêu cầu truyền nhãn y.")
+        y_arr = np.asarray(y, dtype=np.float64)
+        out = self._add_stateless_features(X)
+
+        # Tính OOF Target Encoding nội bộ (K=n_splits) trên tập huấn luyện để không rò rỉ nhãn của chính mẫu đó
+        oof_te = np.empty(len(X), dtype=np.float64)
+        skf = StratifiedKFold(n_splits=self.n_splits, shuffle=True, random_state=self.random_state)
+        cats = X["merchant_category"].values
+        for tr_idx, val_idx in skf.split(X, y_arr):
+            te_map, g_mean = self._compute_te_map(cats[tr_idx], y_arr[tr_idx])
+            oof_te[val_idx] = pd.Series(cats[val_idx]).map(te_map).fillna(g_mean).to_numpy()
+        out["merchant_te"] = oof_te
+
+        # Lưu bảng ánh xạ trên toàn bộ train fold để transform() tập validation / test
+        self.fit(X, y_arr)
+        return out
+
+    def transform(self, X: pd.DataFrame) -> pd.DataFrame:
+        out = self._add_stateless_features(X)
         out["merchant_te"] = out["merchant_category"].map(self.merchant_te_map_).fillna(self.global_mean_)
         return out
 
@@ -261,6 +289,7 @@ def build_lgbm_pipeline(lgb_params: dict[str, object] | None = None) -> Pipeline
         "num_leaves": 15,
         "min_child_samples": 25,
         "subsample": 0.85,
+        "subsample_freq": 1,
         "colsample_bytree": 0.85,
         "reg_lambda": 2.0,
         "random_state": SEED,
@@ -365,6 +394,8 @@ def tune_lightgbm_with_optuna(
             "num_leaves": trial.suggest_int("num_leaves", 8, 31),
             "min_child_samples": trial.suggest_int("min_child_samples", 15, 50),
             "reg_lambda": trial.suggest_float("reg_lambda", 0.1, 8.0, log=True),
+            "subsample": 0.85,
+            "subsample_freq": 1,
             "colsample_bytree": trial.suggest_float("colsample_bytree", 0.65, 1.0),
             "random_state": SEED,
             "n_jobs": 2,

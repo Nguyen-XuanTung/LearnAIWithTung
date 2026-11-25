@@ -32,18 +32,20 @@ def inverted_dropout_step(
         raise ValueError("Tensor đầu vào H không được rỗng.")
     if grad_arr.shape != H_arr.shape:
         raise ValueError(f"Kích thước grad_out {grad_arr.shape} phải khớp H {H_arr.shape}.")
+    if mask is not None:
+        mask_arr = np.asarray(mask, dtype=np.float64)
+        if mask_arr.shape != H_arr.shape:
+            raise ValueError(f"Kích thước mask {mask_arr.shape} phải khớp H {H_arr.shape}.")
+    else:
+        mask_arr = None
 
     if not training or p == 0.0:
         return np.round(H_arr.copy(), 6), np.round(grad_arr.copy(), 6)
 
     keep_prob = 1.0 - p
-    if mask is None:
+    if mask_arr is None:
         rng = np.random.default_rng(SEED)
         mask_arr = (rng.random(H_arr.shape) < keep_prob).astype(np.float64)
-    else:
-        mask_arr = np.asarray(mask, dtype=np.float64)
-        if mask_arr.shape != H_arr.shape:
-            raise ValueError(f"Kích thước mask {mask_arr.shape} phải khớp H {H_arr.shape}.")
 
     # Nhân hệ số 1/(1 - p) ngay ở lượt huấn luyện để bảo toàn kỳ vọng và tránh nhân lại khi suy luận
     scale = 1.0 / keep_prob

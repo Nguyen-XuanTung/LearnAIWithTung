@@ -22,7 +22,7 @@ def numerical_gradient(
         step = np.zeros_like(arr, dtype=np.float64)
         step[idx] = h
         grad[idx] = (fn(arr + step) - fn(arr - step)) / (2.0 * h)
-    return np.round(grad, 6)
+    return grad
 
 
 if __name__ == "__main__":
@@ -32,4 +32,4 @@ if __name__ == "__main__":
         return float(np.sum(v ** 2) + 2.0 * v[0] - 4.0 * v[1])
 
     print("Theta:", sample_theta.tolist())
-    print("Numerical gradient:", numerical_gradient(sample_fn, sample_theta))
+    print("Numerical gradient:", np.round(numerical_gradient(sample_fn, sample_theta), 6))

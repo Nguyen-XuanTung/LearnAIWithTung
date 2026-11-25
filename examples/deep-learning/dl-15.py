@@ -136,25 +136,33 @@ def verify_hand_calculation_and_shapes() -> None:
 class BottleneckBlock(nn.Module):
     """Khối cổ chai (Bottleneck) của ResNet-50/101/152 giúp giảm chi phí tại số kênh lớn."""
 
-    def __init__(self, channels: int = 256, bottleneck_channels: int = 64) -> None:
+    def __init__(self, in_channels: int = 256, bottleneck_channels: int = 64, out_channels: int | None = None, stride: int = 1) -> None:
         super().__init__()
+        out_c = in_channels if out_channels is None else out_channels
         self.net = nn.Sequential(
-            # Nén chiều kênh từ 256 xuống 64 bằng tích chập 1x1
-            nn.Conv2d(channels, bottleneck_channels, kernel_size=1, bias=False),
+            # Nén chiều kênh bằng tích chập 1x1
+            nn.Conv2d(in_channels, bottleneck_channels, kernel_size=1, bias=False),
             nn.BatchNorm2d(bottleneck_channels),
             nn.ReLU(inplace=False),
-            # Chỉ thực hiện tích chập không gian 3x3 đắt đỏ trên 64 kênh
-            nn.Conv2d(bottleneck_channels, bottleneck_channels, kernel_size=3, padding=1, bias=False),
+            # Chỉ thực hiện tích chập không gian 3x3 đắt đỏ trên bottleneck_channels
+            nn.Conv2d(bottleneck_channels, bottleneck_channels, kernel_size=3, stride=stride, padding=1, bias=False),
             nn.BatchNorm2d(bottleneck_channels),
             nn.ReLU(inplace=False),
-            # Khôi phục lại 256 kênh để cộng được với đường tắt đồng nhất
-            nn.Conv2d(bottleneck_channels, channels, kernel_size=1, bias=False),
-            nn.BatchNorm2d(channels),
+            # Mở rộng sang out_channels để cộng được với đường tắt
+            nn.Conv2d(bottleneck_channels, out_c, kernel_size=1, bias=False),
+            nn.BatchNorm2d(out_c),
         )
+        if stride != 1 or in_channels != out_c:
+            self.shortcut: nn.Module = nn.Sequential(
+                nn.Conv2d(in_channels, out_c, kernel_size=1, stride=stride, bias=False),
+                nn.BatchNorm2d(out_c),
+            )
+        else:
+            self.shortcut = nn.Identity()
         self.relu = nn.ReLU(inplace=False)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.relu(x + self.net(x))
+        return self.relu(self.shortcut(x) + self.net(x))
 
 
 class _FlexBlock(nn.Module):
@@ -181,7 +189,7 @@ def inspect_bottleneck_and_gradient_flow() -> None:
     """So sánh tham số BasicBlock vs BottleneckBlock và đo độ ổn định gradient theo độ sâu."""
     print("\n=== 2. Bottleneck 1x1-3x3-1x1 và dòng chảy gradient theo độ sâu ===")
     basic_256 = ResidualBlock(in_channels=256, out_channels=256, stride=1)
-    bottleneck_256 = BottleneckBlock(channels=256, bottleneck_channels=64)
+    bottleneck_256 = BottleneckBlock(in_channels=256, bottleneck_channels=64, out_channels=256)
     p_basic = sum(p.numel() for p in basic_256.parameters())
     p_bottle = sum(p.numel() for p in bottleneck_256.parameters())
     x_test = torch.randn(2, 256, 8, 8)

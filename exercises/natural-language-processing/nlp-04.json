@@ -6,12 +6,12 @@
       "type": "single_choice",
       "question": "Xét tập huấn luyện có kích thước từ vựng dự đoán $\\lvert V \\rvert = 8$ (không tính `<s>`, có tính `</s>`). Trong dữ liệu, ngữ cảnh `\"học\"` xuất hiện $C(\\text{\"học\"}) = 2$ lần và cặp Bigram `(\"học\", \"toán\")` chưa từng xuất hiện ($C(\\text{\"học\"}, \\text{\"toán\"}) = 0$). Với làm mịn Add-$k$ dùng $k = 0.5$, xác suất $P_{+0.5}(\\text{\"toán\"} \\mid \\text{\"học\"})$ bằng bao nhiêu?",
       "options": [
-        "$\\frac{0.5}{2 + 0.5 \\times 8} = \\frac{0.5}{6} \\approx 0.0833$",
         "$\\frac{0 + 0.5}{2 + 8} = 0.0500$",
-        "$\\frac{0 + 1}{2 + 8} = 0.1000$",
-        "$\\frac{0.5}{2 + 0.5} = 0.2000$"
+        "$\\frac{0.5}{2 + 0.5} = 0.2000$",
+        "$\\frac{0.5}{2 + 0.5 \\times 8} = \\frac{0.5}{6} \\approx 0.0833$",
+        "$\\frac{0 + 1}{2 + 8} = 0.1000$"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 2,
       "explanation": "Theo công thức làm mịn Add-$k$, $P_{+k}(w \\mid h) = \\frac{C(h, w) + k}{C(h) + k \\lvert V \\rvert}$. Thay $C(\\text{\"học\"}, \\text{\"toán\"}) = 0$, $C(\\text{\"học\"}) = 2$, $k = 0.5$ và $\\lvert V \\rvert = 8$, ta được $\\frac{0 + 0.5}{2 + 0.5 \\times 8} = \\frac{0.5}{6} \\approx 0.0833$."
     },
     {
@@ -19,12 +19,12 @@
       "type": "code_output",
       "question": "Đoạn code Python sau tính Perplexity trên chuỗi $N = 4$ bước có xác suất từng bước lần lượt là `[0.5, 0.25, 0.5, 0.5]` và in ra giá trị làm tròn 4 chữ số thập phân nào?\n```python\nimport math\nprobs = [0.5, 0.25, 0.5, 0.5]\navg_nll = -sum(math.log(p) for p in probs) / len(probs)\nprint(round(math.exp(avg_nll), 4))\n```",
       "options": [
-        "2.3784",
-        "4.7568",
         "1.6818",
-        "0.4204"
+        "4.7568",
+        "0.4204",
+        "2.3784"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 3,
       "explanation": "Tích xác suất là $0.5 \\times 0.25 \\times 0.5 \\times 0.5 = \\frac{1}{32}$. Do đó Perplexity là $(1/32)^{-1/4} = 32^{1/4} = 2^{5/4} \\approx 2.3784$. Trong log-space, `avg_nll = (5/4) * ln(2)` nên `exp(avg_nll)` cho đúng `2.3784`."
     },
     {
@@ -40,8 +40,8 @@
       "question": "Khi dùng làm mịn Laplace ($k = 1$) trên một mô hình Trigram có kích thước từ vựng rất lớn ($\\lvert V \\rvert = 20\\,000$), hiện tượng gì thường xảy ra với các cặp có tần suất nhỏ trong tập huấn luyện?",
       "options": [
         "Quá nhiều khối xác suất bị trích ra từ các N-gram đã thấy để chia cho hàng vạn N-gram chưa gặp, làm phân phối bị làm phẳng quá mức và Perplexity tăng cao",
-        "Xác suất của mọi từ chưa gặp vẫn giữ nguyên bằng `0` nên Perplexity vẫn tiến tới $\\infty$",
         "Tổng xác suất có điều kiện $\\sum_{w \\in V} P_{+1}(w \\mid h)$ trở nên lớn hơn `1.0`",
+        "Xác suất của mọi từ chưa gặp vẫn giữ nguyên bằng `0` nên Perplexity vẫn tiến tới $\\infty$",
         "Mô hình tự động chuyển về mô hình Unigram không phụ thuộc ngữ cảnh"
       ],
       "correctAnswer": 0,
@@ -61,7 +61,7 @@
         "Với mỗi câu đã đệm `padded = ['<s>'] + tokens + ['</s>']`, duyệt `i` từ `1` đến `len(padded) - 1`, tăng `bigram_counts[(padded[i-1], padded[i])]` và `context_counts[padded[i-1]]`.",
         "Trên `test_sentences`, với mỗi bước `(ctx, tok)`, tính `numer = bigram_counts[(ctx, tok)] + k` và `denom = context_counts[ctx] + k * vocab_size`. Nếu `numer == 0.0` hoặc `denom == 0.0`, trả về `(math.inf, math.inf, vocab_size)`. Cộng `-math.log(numer / denom)` rồi chia cho `total_predicted` để tính `avg_nll` và `math.exp(avg_nll)`."
       ],
-      "solution": "import math\nfrom collections import Counter\n\ndef bigram_add_k_evaluate(\n    train_sentences: list[str],\n    test_sentences: list[str],\n    k: float = 1.0,\n) -> tuple[float, float, int]:\n    if not train_sentences:\n        raise ValueError(\"train_sentences không được rỗng.\")\n    if not test_sentences:\n        raise ValueError(\"test_sentences không được rỗng.\")\n    if k < 0.0:\n        raise ValueError(\"Hệ số làm mịn k phải >= 0.0.\")\n    bos, eos = \"<s>\", \"</s>\"\n    vocab: set[str] = {eos}\n    bigram_counts: Counter[tuple[str, str]] = Counter()\n    context_counts: Counter[str] = Counter()\n    valid_train = 0\n    for sent in train_sentences:\n        tokens = sent.strip().split()\n        if not tokens:\n            continue\n        valid_train += 1\n        vocab.update(tokens)\n        padded = [bos] + tokens + [eos]\n        for i in range(1, len(padded)):\n            ctx, tok = padded[i - 1], padded[i]\n            bigram_counts[(ctx, tok)] += 1\n            context_counts[ctx] += 1\n    if valid_train == 0:\n        raise ValueError(\"train_sentences phải chứa ít nhất một câu có token hợp lệ.\")\n    vocab_size = len(vocab)\n    total_neg_log_prob = 0.0\n    total_predicted = 0\n    for sent in test_sentences:\n        tokens = sent.strip().split()\n        if not tokens:\n            continue\n        padded = [bos] + tokens + [eos]\n        for i in range(1, len(padded)):\n            ctx, tok = padded[i - 1], padded[i]\n            total_predicted += 1\n            denom = context_counts[ctx] + k * vocab_size\n            numer = bigram_counts[(ctx, tok)] + k\n            if denom == 0.0 or numer == 0.0:\n                return math.inf, math.inf, vocab_size\n            total_neg_log_prob -= math.log(numer / denom)\n    if total_predicted == 0:\n        raise ValueError(\"test_sentences phải chứa ít nhất một câu có token hợp lệ.\")\n    avg_nll = total_neg_log_prob / total_predicted\n    perplexity = math.exp(avg_nll)\n    return round(avg_nll, 6), round(perplexity, 6), vocab_size",
+      "solution": "import math\nfrom collections import Counter\n\ndef bigram_add_k_evaluate(\n    train_sentences: list[str],\n    test_sentences: list[str],\n    k: float = 1.0,\n) -> tuple[float, float, int]:\n    if not train_sentences:\n        raise ValueError(\"train_sentences không được rỗng.\")\n    if not test_sentences:\n        raise ValueError(\"test_sentences không được rỗng.\")\n    if k < 0.0:\n        raise ValueError(\"Hệ số làm mịn k phải >= 0.0.\")\n    bos, eos = \"<s>\", \"</s>\"\n    vocab: set[str] = {eos}\n    bigram_counts: Counter[tuple[str, str]] = Counter()\n    context_counts: Counter[str] = Counter()\n    valid_train = 0\n    for sent in train_sentences:\n        tokens = sent.strip().split()\n        if not tokens:\n            continue\n        valid_train += 1\n        vocab.update(tokens)\n        padded = [bos] + tokens + [eos]\n        for i in range(1, len(padded)):\n            ctx, tok = padded[i - 1], padded[i]\n            bigram_counts[(ctx, tok)] += 1\n            context_counts[ctx] += 1\n    if valid_train == 0:\n        raise ValueError(\"train_sentences phải chứa ít nhất một câu có token hợp lệ.\")\n    vocab_size = len(vocab)\n    total_neg_log_prob = 0.0\n    total_predicted = 0\n    for sent in test_sentences:\n        tokens = sent.strip().split()\n        if not tokens:\n            continue\n        padded = [bos] + tokens + [eos]\n        for i in range(1, len(padded)):\n            ctx, tok = padded[i - 1], padded[i]\n            if tok not in vocab:\n                return math.inf, math.inf, vocab_size\n            total_predicted += 1\n            denom = context_counts[ctx] + k * vocab_size\n            numer = bigram_counts[(ctx, tok)] + k\n            if denom == 0.0 or numer == 0.0:\n                return math.inf, math.inf, vocab_size\n            total_neg_log_prob -= math.log(numer / denom)\n    if total_predicted == 0:\n        raise ValueError(\"test_sentences phải chứa ít nhất một câu có token hợp lệ.\")\n    avg_nll = total_neg_log_prob / total_predicted\n    perplexity = math.exp(avg_nll)\n    return round(avg_nll, 6), round(perplexity, 6), vocab_size",
       "rubric": [
         "Kiểm tra đầy đủ điều kiện hợp lệ (train/test không rỗng, có câu hợp lệ, k >= 0.0) bằng ValueError và xử lý đúng trường hợp xác suất 0 khi k=0.",
         "Xây dựng đúng tập từ vựng V (chứa '</s>', không chứa '<s>') và đếm đúng bigram_counts, context_counts.",

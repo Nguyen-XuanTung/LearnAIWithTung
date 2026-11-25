@@ -33,7 +33,7 @@ def rgb_to_hsv_uint8(rgb: np.ndarray) -> np.ndarray:
     hue_deg[mask_b] = 60.0 * (((r[mask_b] - g[mask_b]) / delta[mask_b]) + 4.0)
     hue_deg = np.where(hue_deg < 0.0, hue_deg + 360.0, hue_deg)
 
-    sat = np.where(c_max > 0.0, delta / c_max, 0.0)
+    sat = np.divide(delta, c_max, out=np.zeros_like(c_max), where=c_max > 0.0)
     val = c_max
 
     h_u8 = (np.round(hue_deg / 2.0).astype(np.int32) % 180).astype(np.uint8)

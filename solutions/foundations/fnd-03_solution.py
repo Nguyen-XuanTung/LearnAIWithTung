@@ -1,57 +1,58 @@
-"""Lời giải bài tập FND-03: Tiền xử lý bảng dữ liệu sinh viên bằng Pandas."""
+"""Lời giải bài tập FND-03: Tiền xử lý dữ liệu bất động sản bằng Pandas."""
 
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
-SEED = 42
 
-
-def prepare_student_features(
-    df_students: pd.DataFrame,
-    df_groups: pd.DataFrame,
+def prepare_housing_features(
+    df_listings: pd.DataFrame,
+    df_districts: pd.DataFrame,
 ) -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:
-    """Làm sạch giá trị thiếu theo nhóm, ghép bảng và trả về (merged, X, y)."""
-    if df_students.empty:
-        raise ValueError("Bảng sinh viên đầu vào không được rỗng.")
+    """Lọc bản ghi thiếu mục tiêu, điền khuyết đặc trưng theo quận, ghép bảng và trả về (merged, X, y)."""
+    if df_listings.empty:
+        raise ValueError("Bảng tin đăng bất động sản không được rỗng.")
 
-    # Tạo bản sao để không sửa dữ liệu gốc truyền vào hàm
-    df = df_students.copy()
+    # Loại bỏ hàng thiếu biến mục tiêu y (price_billion) thay vì điền khuyết nhãn
+    df = df_listings.dropna(subset=["price_billion"]).copy()
+    if df.empty:
+        raise ValueError("Không còn bản ghi hợp lệ sau khi loại bỏ hàng thiếu price_billion.")
 
-    # Điền khuyết theo trung bình từng nhóm; dùng median toàn cục nếu cả nhóm đều NaN
-    for col in ("study_hours", "score"):
-        group_means = df.groupby("group")[col].transform("mean")
-        df[col] = df[col].fillna(group_means)
-        if df[col].isna().any():
-            df[col] = df[col].fillna(df[col].median())
+    # Điền khuyết đặc trưng diện tích theo trung vị từng quận; dự phòng trung vị toàn cục nếu cả quận đều NaN
+    group_medians = df.groupby("district")["area_m2"].transform("median")
+    df["area_m2"] = df["area_m2"].fillna(group_medians)
+    if df["area_m2"].isna().any():
+        df["area_m2"] = df["area_m2"].fillna(df["area_m2"].median())
 
-    df["effective_hours"] = (df["study_hours"] * df["attendance"]).round(4)
+    merged = pd.merge(df, df_districts, on="district", how="left")
+    merged["area_per_room"] = (merged["area_m2"] / merged["rooms"]).round(4)
 
-    merged = pd.merge(df, df_groups, on="group", how="left")
-    X = merged[["study_hours", "attendance", "effective_hours"]].to_numpy(dtype=np.float64)
-    y = merged["score"].to_numpy(dtype=np.float64)
+    X = merged[["area_m2", "rooms", "center_distance_km", "area_per_room"]].to_numpy(
+        dtype=np.float64
+    )
+    y = merged["price_billion"].to_numpy(dtype=np.float64)
     return merged, X, y
 
 
 if __name__ == "__main__":
-    sample_students = pd.DataFrame(
+    sample_listings = pd.DataFrame(
         {
-            "student_id": ["SV01", "SV02", "SV03", "SV04"],
-            "group": ["A", "A", "B", "B"],
-            "study_hours": [4.0, 6.0, 8.0, np.nan],
-            "score": [6.0, np.nan, 8.0, 10.0],
-            "attendance": [0.8, 0.9, 0.9, 1.0],
+            "listing_id": ["L01", "L02", "L03", "L04", "L05"],
+            "district": ["D1", "D1", "D2", "D2", "D2"],
+            "area_m2": [50.0, 65.0, 60.0, np.nan, 80.0],
+            "rooms": [2, 2, 2, 2, 4],
+            "price_billion": [4.5, np.nan, 3.6, 4.2, 5.6],
         }
     )
-    sample_groups = pd.DataFrame(
+    sample_districts = pd.DataFrame(
         {
-            "group": ["A", "B"],
-            "mentor": ["Minh", "Lan"],
+            "district": ["D1", "D2"],
+            "center_distance_km": [1.5, 6.0],
         }
     )
-    merged_df, X_mat, y_vec = prepare_student_features(sample_students, sample_groups)
+    merged_df, X_mat, y_vec = prepare_housing_features(sample_listings, sample_districts)
     print("Merged columns:", list(merged_df.columns))
     print("X shape:", X_mat.shape, "y shape:", y_vec.shape)
-    print("X first two rows:", X_mat[:2].tolist())
+    print("X first three rows:", X_mat[:3].tolist())
     print("y:", y_vec.tolist())

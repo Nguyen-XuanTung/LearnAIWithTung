@@ -79,4 +79,54 @@ describe('ProgressRepository and BackupService', () => {
     await applyBackupImport(validPreview.payload!, 'replace', db);
     expect((await repo.getLessonProgress('fnd-01'))?.completionState).toBe('COMPLETED');
   });
+
+  it('persists resume lastLessonId, toggles review queue & bookmarks, merges backup safely, and rejects corrupt nested items', async () => {
+    await repo.markLessonOpened('ml-03', 'machine-learning');
+    expect((await repo.getPreferences()).lastLessonId).toBe('ml-03');
+
+    await repo.setUnderstandingAndReview('ml-03', 'machine-learning', 'unsure', true, 'not_understood');
+    let rec = await repo.getLessonProgress('ml-03');
+    expect(rec?.needsReview).toBe(true);
+    expect(rec?.reviewReason).toBe('not_understood');
+
+    await repo.setUnderstandingAndReview('ml-03', 'machine-learning', 'solid', false, null);
+    rec = await repo.getLessonProgress('ml-03');
+    expect(rec?.needsReview).toBe(false);
+    expect(rec?.nextReviewDate).toBeNull();
+
+    await repo.saveNote('ml-03', 'general', 'Ghi chú ban đầu');
+    await repo.saveNote('ml-03', 'general', '   ');
+    expect(await repo.getNotesForLesson('ml-03')).toEqual([]);
+
+    expect(await repo.toggleBookmark('ml-03', 'lesson', 'ml-03', 'Linear Regression')).toBe(true);
+    expect(await repo.toggleBookmark('ml-03', 'lesson', 'ml-03', 'Linear Regression')).toBe(false);
+
+    await repo.recordQuizAttempt('ml-03', 'machine-learning', 3, 4, ['ml-03-q2']);
+    await repo.addActiveStudySeconds('ml-03', 45);
+    const exported = await exportBackupPayload(db);
+
+    // Reject backup with invalid nested bookmark/note/quizAttempt item
+    const badNoteJson = JSON.stringify({
+      ...exported,
+      notes: [{ lessonId: 123, sectionId: 'general', content: 'bad', updatedAt: '2026-01-01' }],
+    });
+    expect(validateBackupJsonText(badNoteJson).valid).toBe(false);
+
+    const badAttemptJson = JSON.stringify({
+      ...exported,
+      quizAttempts: [{ lessonId: 'ml-03', score: 'not-a-number', total: 4, missedQuestionIds: [], submittedAt: '2026-01-01' }],
+    });
+    expect(validateBackupJsonText(badAttemptJson).valid).toBe(false);
+
+    // Merge mode combines non-overlapping records without losing local completed state
+    await repo.resetAllData();
+    await repo.setCompletionState('fnd-01', 'foundations', 'COMPLETED');
+    const preview = validateBackupJsonText(JSON.stringify(exported));
+    expect(preview.valid).toBe(true);
+    await applyBackupImport(preview.payload!, 'merge', db);
+
+    expect((await repo.getLessonProgress('fnd-01'))?.completionState).toBe('COMPLETED');
+    expect((await repo.getLessonProgress('ml-03'))?.bestQuizScore).toBe(75);
+    expect(await repo.getTotalStudySeconds()).toBe(45);
+  });
 });

@@ -48,7 +48,7 @@ Chương trình gồm **5 môn học bắt buộc** với **82 bài giảng**, *
 ## 4. Lộ trình tự học khuyến nghị
 
 1. Bắt đầu từ **Course 00 (`fnd-01`)** để chuẩn hóa thao tác NumPy, Pandas, Đại số tuyến tính, Giải tích ma trận, Xác suất thống kê, Tối ưu hóa Gradient Descent và trực quan hóa dữ liệu.
-2. Học tuần tự **Course 01 (`ml-01` đến `ml-26`)**: đi từ học có giám sát (Hồi quy, Phân loại, Cây quyết định, Random Forest, Gradient Boosting, SVM), kỹ thuật đánh giá và tránh rò rỉ dữ liệu đến học không giám sát (K-Means, DBSCAN, PCA, phát hiện bất thường) và quy trình học máy hoàn chỉnh. Có thể tham khảo thêm 4 chủ đề bổ sung từ giáo trình ISLP tích hợp trong môn học.
+2. Học tuần tự **Course 01 (`ml-01` đến `ml-26`)**: đi từ học có giám sát (Hồi quy, Phân loại, Cây quyết định, Random Forest, Gradient Boosting, SVM), kỹ thuật đánh giá và tránh rò rỉ dữ liệu đến học không giám sát (K-Means, DBSCAN, PCA, phát hiện bất thường) và quy trình học máy hoàn chỉnh. Có thể tham khảo thêm 5 chủ đề bổ sung từ giáo trình ISLP tích hợp trong môn học.
 3. Chuyển sang **Course 02 (`dl-01` đến `dl-20`)**: từ Perceptron, MLP, lan truyền ngược, PyTorch Autograd, các bộ tối ưu Adam/AdamW, chuẩn hóa BatchNorm/LayerNorm đến CNN, ResNet, RNN/LSTM/GRU, Self-Attention và kiến trúc Transformer.
 4. Tiếp nối với **Course 03 (`cv-01` đến `cv-16`)**: xử lý ảnh số, lọc không gian, phát hiện biên Canny, biến đổi hình học và Homography, từ LeNet/VGG/ResNet đến Object Detection (IoU, NMS, mAP, YOLO/DETR), Semantic Segmentation (U-Net), Vision Transformer và bài toán phân loại/nhận diện ảnh thực tế.
 5. Hoàn thiện với **Course 04 (`nlp-01` đến `nlp-12`)**: chuẩn hóa Unicode tiếng Việt, Bag-of-Words, TF-IDF, N-gram, Word2Vec, POS/NER, Seq2Seq, cơ chế Attention trong dịch máy, Subword Tokenization (BPE/WordPiece), BERT/GPT, tinh chỉnh tham số hiệu quả LoRA và bài toán phân loại ý định/trích xuất thực thể tiếng Việt.
@@ -129,9 +129,10 @@ python -m venv .venv
 .venv\Scripts\python.exe examples/machine-learning/ml-03.py
 ```
 
-Để mở notebook cục bộ:
+Để mở notebook cục bộ (cài thêm `jupyterlab` nếu môi trường chỉ mới cài `requirements.txt`):
 
 ```powershell
+.venv\Scripts\python.exe -m pip install jupyterlab
 .venv\Scripts\python.exe -m jupyter lab notebooks/machine-learning/ml-03.ipynb
 ```
 
@@ -150,7 +151,7 @@ LearnAIWithTung/
 |-- content/                     # Curriculum JSON, 82 bài Markdown, glossary, references
 |   |-- curriculum.json          # Nguồn sự thật duy nhất của 5 môn và 82 bài học
 |   |-- foundations/ ... natural-language-processing/
-|   |-- glossary/glossary.json   # 155 thuật ngữ AI song ngữ
+|   |-- glossary/glossary.json   # 161 thuật ngữ AI song ngữ
 |   +-- references/              # algorithms.json (21), formulas.json (45)
 |-- examples/                    # 82 file Python CPU độc lập theo từng môn
 |-- notebooks/                   # 82 Jupyter Notebook đã thực thi top-to-bottom
@@ -174,7 +175,7 @@ Hệ thống tự động hóa 8 cổng kiểm tra chất lượng trước mỗ
 
 1. `.venv\Scripts\python.exe scripts/lint_vietnamese.py`: kiểm tra 0 em dash/en dash, 0 emoji, tiêu đề sentence-case tiếng Việt tự nhiên, không sáo ngữ.
 2. `.venv\Scripts\python.exe scripts/verify_examples.py`: chạy thật 82/82 file `.py` trong `.venv` và ghi nhận `stdout` kèm SHA-256 vào `src/generated/examples/`.
-3. `.venv\Scripts\python.exe scripts/verify_notebooks.py`: thực thi tuần tự 82/82 file `.ipynb` từ đầu đến cuối bằng `jupyter nbconvert --execute` (timeout không bỏ sót cell).
+3. `.venv\Scripts\python.exe scripts/verify_notebooks.py`: thực thi tuần tự 82/82 file `.ipynb` từ đầu đến cuối bằng `nbformat` và `nbclient` qua kernel `.venv` (timeout không bỏ sót cell).
 4. `.venv\Scripts\python.exe scripts/validate_content.py`: xác nhận đủ 82 bài, cấu trúc quiz/exercise/glossary/references khớp `curriculum.json`.
 5. `node scripts/validate_math.mjs`: biên dịch kiểm tra toàn bộ công thức toán học bằng parser KaTeX.
 6. `.venv\Scripts\python.exe -m pytest tests/python`: kiểm thử đơn vị các thuật toán số học Python.
@@ -228,7 +229,7 @@ Xem danh mục nguồn đầy đủ trong [SOURCE_REGISTRY.md](docs/research/SOU
 ## 15. Giấy phép mã nguồn và nội dung
 
 - Mã nguồn phần mềm nền tảng: giấy phép **MIT** ([LICENSE](LICENSE)).
-- Nội dung bài giảng, bài tập, sơ đồ và tài liệu tiếng Việt: giấy phép **CC BY-SA 4.0** ([CONTENT_LICENSE.md](CONTENT_LICENSE.md)).
+- Nội dung bài giảng, bài tập, sơ đồ và tài liệu tiếng Việt: giấy phép **CC BY 4.0** ([CONTENT_LICENSE.md](CONTENT_LICENSE.md)).
 - Thông báo thư viện và tài liệu bên thứ ba: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---

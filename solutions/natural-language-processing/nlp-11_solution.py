@@ -64,6 +64,8 @@ def retrieve_topk_cosine(
     """Chuẩn hóa L2, tính Cosine Similarity và đánh giá Recall@1, Recall@k, MRR."""
     if query_embeds.ndim != 2 or doc_embeds.ndim != 2:
         raise ValueError("query_embeds và doc_embeds phải là mảng 2 chiều.")
+    if query_embeds.shape[0] == 0 or doc_embeds.shape[0] == 0:
+        raise ValueError("query_embeds và doc_embeds phải có ít nhất một vector.")
     if query_embeds.shape[1] != doc_embeds.shape[1]:
         raise ValueError("Số chiều embedding giữa truy vấn và tài liệu phải bằng nhau.")
     if len(gold_indices) != query_embeds.shape[0]:

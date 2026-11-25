@@ -35,8 +35,8 @@ class MultinomialNaiveBayesScratch:
     def fit(self, X: np.ndarray, y: np.ndarray) -> MultinomialNaiveBayesScratch:
         X_arr = np.asarray(X, dtype=np.float64)
         y_arr = np.asarray(y)
-        if X_arr.ndim != 2 or y_arr.ndim != 1 or X_arr.shape[0] == 0 or X_arr.shape[0] != y_arr.shape[0]:
-            raise ValueError("X phải là ma trận (n, V) khác rỗng và y phải là vector (n,) khớp số mẫu.")
+        if X_arr.ndim != 2 or y_arr.ndim != 1 or X_arr.shape[0] == 0 or X_arr.shape[1] == 0 or X_arr.shape[0] != y_arr.shape[0]:
+            raise ValueError("X phải là ma trận (n, V) khác rỗng với V >= 1 và y phải là vector (n,) khớp số mẫu.")
         if np.any(X_arr < 0.0):
             raise ValueError("MultinomialNB yêu cầu ma trận đặc trưng không âm.")
 

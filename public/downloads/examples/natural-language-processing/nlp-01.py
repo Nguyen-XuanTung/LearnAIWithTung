@@ -6,8 +6,6 @@ import re
 import unicodedata
 from collections import Counter
 
-SEED = 42
-
 
 # === SNIPPET: unicode_norm | Chuẩn hóa Unicode NFC và NFD cho tiếng Việt ===
 def inspect_unicode_forms(text: str) -> dict[str, object]:
@@ -44,6 +42,7 @@ VIETNAMESE_COMPOUND_LEXICON: set[str] = {
     "văn bản",
     "tiếng việt",
     "mạng nơ ron",
+    "mạng nơ-ron",
     "thực hành",
     "bài tập",
     "đại học",
@@ -72,6 +71,7 @@ def longest_matching_segment(
     """Tách từ ghép tiếng Việt theo thuật toán khớp dài nhất từ trái sang phải."""
     if lexicon is None:
         lexicon = VIETNAMESE_COMPOUND_LEXICON
+    norm_lexicon = {unicodedata.normalize("NFC", item).strip().lower() for item in lexicon}
     tokens: list[str] = []
     n = len(syllables)
     idx = 0
@@ -80,7 +80,7 @@ def longest_matching_segment(
         upper = min(max_ngram, n - idx)
         for length in range(upper, 1, -1):
             candidate = " ".join(syllables[idx : idx + length])
-            if candidate in lexicon:
+            if candidate in norm_lexicon:
                 tokens.append("_".join(syllables[idx : idx + length]))
                 idx += length
                 matched = True

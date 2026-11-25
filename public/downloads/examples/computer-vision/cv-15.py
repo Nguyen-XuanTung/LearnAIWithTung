@@ -9,6 +9,7 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 
 import cv2
 import numpy as np
+from sklearn.model_selection import train_test_split
 import torch
 import torch.nn as nn
 import torchvision.models as tv_models
@@ -49,10 +50,12 @@ def bgr_uint8_to_nchw_float32(
     if arr.dtype != np.uint8:
         raise ValueError("Ảnh OpenCV đầu vào phải có kiểu uint8 trong đoạn [0, 255].")
 
-    mean_arr = np.asarray(mean, dtype=np.float32).reshape(1, 3, 1, 1)
-    std_arr = np.asarray(std, dtype=np.float32).reshape(1, 3, 1, 1)
-    if mean_arr.shape != (1, 3, 1, 1) or std_arr.shape != (1, 3, 1, 1) or np.any(std_arr <= 0):
+    mean_arr = np.asarray(mean, dtype=np.float32)
+    std_arr = np.asarray(std, dtype=np.float32)
+    if mean_arr.shape != (3,) or std_arr.shape != (3,) or np.any(std_arr <= 0):
         raise ValueError("mean và std phải có 3 phần tử và mọi phần tử std > 0.")
+    mean_arr = mean_arr.reshape(1, 3, 1, 1)
+    std_arr = std_arr.reshape(1, 3, 1, 1)
 
     rgb_list = []
     for img in arr:
@@ -381,8 +384,12 @@ def run_experiments() -> None:
     print(f"Torchvision ViT-B/16 (weights=None): input={tuple(dummy_224.shape)} -> logits={tuple(ref_out.shape)}, params={ref_params:,}")
 
     x_bgr, y_all = generate_quadrant_order_dataset(n_per_class=90, img_size=32, seed=SEED)
-    x_tr_bgr, x_va_bgr, x_te_bgr = x_bgr[:216], x_bgr[216:288], x_bgr[288:]
-    y_tr, y_va, y_te = y_all[:216], y_all[216:288], y_all[288:]
+    x_tr_bgr, x_tmp_bgr, y_tr, y_tmp = train_test_split(
+        x_bgr, y_all, test_size=0.40, stratify=y_all, random_state=SEED
+    )
+    x_va_bgr, x_te_bgr, y_va, y_te = train_test_split(
+        x_tmp_bgr, y_tmp, test_size=0.50, stratify=y_tmp, random_state=SEED
+    )
 
     # Khóa thống kê mean/std trên tập Train RGB
     x_tr_rgb01 = np.stack([cv2.cvtColor(img, cv2.COLOR_BGR2RGB) for img in x_tr_bgr], axis=0).astype(np.float32) / 255.0

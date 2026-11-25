@@ -60,7 +60,7 @@ def rgb_to_hsv_opencv_scratch(img_rgb: np.ndarray) -> np.ndarray:
     hue_deg[mask_b] = 60.0 * (((r[mask_b] - g[mask_b]) / delta[mask_b]) + 4.0)
     hue_deg = np.where(hue_deg < 0.0, hue_deg + 360.0, hue_deg)
 
-    sat = np.where(c_max > 0.0, delta / c_max, 0.0)
+    sat = np.divide(delta, c_max, out=np.zeros_like(c_max), where=c_max > 0.0)
     val = c_max
 
     h_u8 = (np.round(hue_deg / 2.0).astype(np.int32) % 180).astype(np.uint8)
@@ -268,7 +268,8 @@ def demo_pytorch_pipeline() -> None:
         f"range=[{batch_nchw.min():.3f}, {batch_nchw.max():.3f}]"
     )
 
-    # Biến đổi Affine khả vi trong PyTorch bằng affine_grid + grid_sample (tọa độ chuẩn hóa [-1, 1])
+    # Biến đổi Affine khả vi trong PyTorch: theta của F.affine_grid là ánh xạ NGƯỢC (đích -> nguồn) trên lưới chuẩn hóa [-1, 1];
+    # dùng ảnh vuông (32, 32) để phép xoay trực giao không bị méo tỷ lệ khung hình H != W
     theta = torch.tensor(
         [
             [[0.866, 0.5, 0.0], [-0.5, 0.866, 0.0]],

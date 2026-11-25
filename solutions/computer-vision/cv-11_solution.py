@@ -71,10 +71,10 @@ def cutmix_and_soft_ce(
         raise ValueError("cut_box_xyxy phải gồm 4 số nguyên (x1, y1, x2, y2).")
 
     x1, y1, x2, y2 = (int(v) for v in cut_box_xyxy)
+    if x2 < x1 or y2 < y1:
+        raise ValueError("Vùng cắt cut_box_xyxy không hợp lệ (x2 < x1 hoặc y2 < y1).")
     x1_c, x2_c = max(0, min(width, x1)), max(0, min(width, x2))
     y1_c, y2_c = max(0, min(height, y1)), max(0, min(height, y2))
-    if x2_c < x1_c or y2_c < y1_c:
-        raise ValueError("Vùng cắt cut_box_xyxy không hợp lệ (x2 < x1 hoặc y2 < y1).")
 
     mixed_x = a.copy()
     mixed_x[:, y1_c:y2_c, x1_c:x2_c] = b[:, y1_c:y2_c, x1_c:x2_c]

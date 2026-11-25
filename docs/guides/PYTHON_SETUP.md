@@ -26,6 +26,8 @@ pip install -r requirements/base.txt -r requirements/ml.txt
 ## 3. Mở và chạy Jupyter Notebook cục bộ
 
 ```powershell
+# Nếu chưa cài JupyterLab riêng ngoài requirements.txt:
+pip install jupyterlab
 .\.venv\Scripts\python.exe -m jupyter lab
 ```
 

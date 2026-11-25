@@ -3,10 +3,7 @@
 from __future__ import annotations
 
 import math
-import os
 from collections import Counter
-
-os.environ.setdefault("MPLBACKEND", "Agg")
 
 import numpy as np
 import torch
@@ -279,11 +276,11 @@ class Seq2SeqGRU(nn.Module):
                 last_tok = seq[-1] if seq else BOS_ID
                 dec_in = torch.tensor([last_tok], dtype=torch.long, device=src_id.device)
                 logits, next_h = self.decoder.forward_step(dec_in, h, context)
-                log_probs = F.log_softmax(logits[0], dim=-1)
+                masked_logits = logits[0].clone()
+                masked_logits[PAD_ID] = float("-inf")
+                log_probs = F.log_softmax(masked_logits, dim=-1)
                 top_vals, top_ids = torch.topk(log_probs, k=beam_width)
                 for val, idx in zip(top_vals.tolist(), top_ids.tolist()):
-                    if idx == PAD_ID:
-                        continue
                     if idx == EOS_ID:
                         candidates.append((score + val, seq, next_h, True))
                     else:
@@ -300,7 +297,7 @@ class Seq2SeqGRU(nn.Module):
 # === END SNIPPET ===
 
 
-# === SNIPPET: teacher_forcing_and_exposure_bias | Dữ liệu dịch cụm từ Việt-Anh, Exposure Bias và nút thắt độ dài ===
+# === SNIPPET: dataset_and_bleu | Dữ liệu dịch cụm từ Việt-Anh và thước đo BLEU-4 ===
 def build_vi_en_dataset(rng: np.random.Generator) -> tuple[
     list[tuple[list[str], list[str], str]],
     list[tuple[list[str], list[str], str]],
@@ -414,6 +411,7 @@ def compute_bleu4(refs: list[list[str]], hyps: list[list[str]]) -> float:
     return bp * math.exp(log_prec)
 
 
+# === SNIPPET: teacher_forcing_and_exposure_bias | Huấn luyện Teacher Forcing và đánh giá Exposure Bias ===
 def train_seq2seq(
     train_data: list[tuple[list[str], list[str], str]],
     val_data: list[tuple[list[str], list[str], str]],
@@ -454,7 +452,7 @@ def train_seq2seq(
         else:
             raise ValueError(f"Chế độ không hợp lệ: {mode}")
 
-        batch_size = 200 if tf_ratio < 1.0 else 100
+        batch_size = 100
         perm = torch.randperm(n_train)
         ep_loss = 0.0
         for start in range(0, n_train, batch_size):
@@ -530,6 +528,7 @@ def evaluate_decoding(
     }
 
 
+# === SNIPPET: bottleneck_and_beam_eval | Thực nghiệm nút thắt cổ chai độ dài và Beam Search ===
 def run_seq2seq_experiments() -> None:
     """Chạy thực nghiệm Teacher Forcing, Exposure Bias, nút thắt độ dài và Beam Search."""
     rng = set_seed(SEED)
@@ -555,7 +554,7 @@ def run_seq2seq_experiments() -> None:
         res_all = evaluate_decoding(model, test_data, src_stoi, tgt_stoi, tgt_itos)
         res_perturb = evaluate_decoding(model, test_data, src_stoi, tgt_stoi, tgt_itos, force_wrong_first=True)
         print(
-            f"[{mode:18s}] train_loss={stats['train_loss']:.4f} | "
+            f"[{mode:18s}] train_loss={stats['train_loss']:.4f} | val_loss={stats['val_tf_loss']:.4f} | "
             f"TF_tok_acc={res_all['tf_token_acc']:.4f} | "
             f"Free_tok_acc={res_all['free_token_acc']:.4f} | "
             f"Exact={res_all['exact_match']:.4f} | "
@@ -570,8 +569,8 @@ def run_seq2seq_experiments() -> None:
         res_l = evaluate_decoding(m_cap, long_test, src_stoi, tgt_stoi, tgt_itos)
         beam_str = ""
         if h_dim == 64:
-            res_l_beam = evaluate_decoding(m_cap, long_test[:12], src_stoi, tgt_stoi, tgt_itos, use_beam=True)
-            beam_str = f" | Long Beam(B=3, n=12) BLEU4={res_l_beam['bleu4']:.4f}"
+            res_l_beam = evaluate_decoding(m_cap, long_test, src_stoi, tgt_stoi, tgt_itos, use_beam=True)
+            beam_str = f" | Long Beam(B=3, n={len(long_test)}) Exact={res_l_beam['exact_match']:.4f}, BLEU4={res_l_beam['bleu4']:.4f}"
         print(
             f"[hidden_dim={h_dim:2d}] Short Exact={res_s['exact_match']:.4f} (FreeAcc={res_s['free_token_acc']:.4f}, BLEU4={res_s['bleu4']:.4f}) | "
             f"Long Greedy Exact={res_l['exact_match']:.4f} (FreeAcc={res_l['free_token_acc']:.4f}, BLEU4={res_l['bleu4']:.4f}){beam_str}"

@@ -51,7 +51,8 @@ def verify_notebook(lesson: dict[str, object], timeout: int = 60, write_outputs:
 
     old_mpl = os.environ.get("MPLBACKEND")
     old_io = os.environ.get("PYTHONIOENCODING")
-    os.environ["MPLBACKEND"] = "Agg"
+    # Unset Agg so ipykernel uses matplotlib_inline and embeds real PNG plot outputs
+    os.environ.pop("MPLBACKEND", None)
     os.environ["PYTHONIOENCODING"] = "utf-8"
 
     t0 = time.perf_counter()

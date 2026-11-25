@@ -6,12 +6,12 @@
       "type": "single_choice",
       "question": "Với đầu vào chuỗi có kích thước $(N, T, d_{\\text{model}}) = (16, 32, 128)$ đi qua `nn.LayerNorm(128)`, hàm này tính các cặp trung bình và phương sai trên bao nhiêu phần tử cho mỗi thống kê, và tạo ra tất cả bao nhiêu cặp $(\\mu, \\sigma^2)$?",
       "options": [
-        "Mỗi thống kê tính trên $128$ phần tử (dọc trục $d_{\\text{model}}$); có tổng cộng $16 \\times 32 = 512$ cặp $(\\mu, \\sigma^2)$",
         "Mỗi thống kê tính trên $16$ phần tử (dọc trục $N$); có tổng cộng $32 \\times 128 = 4096$ cặp $(\\mu, \\sigma^2)$",
+        "Mỗi thống kê tính trên $128$ phần tử (dọc trục $d_{\\text{model}}$); có tổng cộng $16 \\times 32 = 512$ cặp $(\\mu, \\sigma^2)$",
         "Mỗi thống kê tính trên $32 \\times 128 = 4096$ phần tử; có tổng cộng $16$ cặp $(\\mu, \\sigma^2)$",
         "Mỗi thống kê tính trên $16 \\times 32 = 512$ phần tử; có tổng cộng $128$ cặp $(\\mu, \\sigma^2)$"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 1,
       "explanation": "`nn.LayerNorm(128)` chuẩn hóa độc lập theo trục cuối cùng $d_{\\text{model}} = 128$ cho từng token ở từng mẫu. Do đó mỗi thống kê tính trên $128$ phần tử và có $N \\times T = 16 \\times 32 = 512$ cặp $(\\mu, \\sigma^2)$."
     },
     {
@@ -19,12 +19,12 @@
       "type": "code_output",
       "question": "Cho `bn = nn.BatchNorm1d(2, momentum=0.1)` có `running_mean` khởi tạo bằng `[0.0, 0.0]`. Sau một lượt chạy ở chế độ `bn.train()` với batch `x = torch.tensor([[2.0, 4.0], [6.0, 8.0]])`, giá trị `bn.running_mean.tolist()` là bao nhiêu?",
       "options": [
-        "[0.4, 0.6]",
-        "[3.6, 5.4]",
         "[4.0, 6.0]",
-        "[0.0, 0.0]"
+        "[0.0, 0.0]",
+        "[0.4, 0.6]",
+        "[3.6, 5.4]"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 2,
       "explanation": "Trung bình của batch theo 2 cột là $\\mu_B = [\\frac{2+6}{2}, \\frac{4+8}{2}] = [4.0, 6.0]$. Theo quy ước PyTorch `running_mean = (1 - 0.1) * [0.0, 0.0] + 0.1 * [4.0, 6.0] = [0.4, 0.6]`."
     },
     {
@@ -39,12 +39,12 @@
       "type": "single_choice",
       "question": "Trong CNN nhận tensor ảnh `(N=8, C=16, H=32, W=32)` đi qua lớp `nn.BatchNorm2d(16)`, mỗi kênh màu được chuẩn hóa trên bao nhiêu phần tử trong một bước huấn luyện, và `running_var` có kích thước là gì?",
       "options": [
-        "Chuẩn hóa trên $8 \\times 32 \\times 32 = 8192$ phần tử; `running_var` có kích thước `(16,)`",
-        "Chuẩn hóa trên $8$ phần tử; `running_var` có kích thước `(16, 32, 32)`",
         "Chuẩn hóa trên $16$ phần tử; `running_var` có kích thước `(8, 32, 32)`",
-        "Chuẩn hóa trên $32 \\times 32 = 1024$ phần tử; `running_var` có kích thước `(8, 16)`"
+        "Chuẩn hóa trên $32 \\times 32 = 1024$ phần tử; `running_var` có kích thước `(8, 16)`",
+        "Chuẩn hóa trên $8$ phần tử; `running_var` có kích thước `(16, 32, 32)`",
+        "Chuẩn hóa trên $8 \\times 32 \\times 32 = 8192$ phần tử; `running_var` có kích thước `(16,)`"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 3,
       "explanation": "`nn.BatchNorm2d(C)` gộp cả trục batch $N$ lẫn hai trục không gian $H, W$ cho từng kênh $c \\in \\{1, \\dots, C\\}$. Vì thế mỗi kênh tính thống kê trên $N \\times H \\times W = 8192$ phần tử và vector `running_var` có kích thước `(C,) = (16,)`."
     }
   ],
@@ -61,7 +61,7 @@
         "Ở nhánh `training=True`, kiểm tra `n_samples < 2` để ném `ValueError`. Tính `batch_mean = np.mean(x_arr, axis=0)`, `batch_var_biased = np.var(x_arr, axis=0, ddof=0)` để chuẩn hóa và `batch_var_unbiased = np.var(x_arr, axis=0, ddof=1)` để cập nhật `new_running_var`.",
         "Ở nhánh `training=False`, gán `mean_use = rm_arr`, `var_use = rv_arr` và giữ nguyên `new_running_mean = rm_arr`, `new_running_var = rv_arr`. Cuối cùng tính `x_hat = (x_arr - mean_use) / np.sqrt(var_use + eps)` và `y = gamma_arr * x_hat + beta_arr`, làm tròn 6 chữ số."
       ],
-      "solution": "import numpy as np\n\ndef batchnorm1d_step(x, gamma, beta, running_mean, running_var, training=True, momentum=0.1, eps=1e-5):\n    x_arr = np.asarray(x, dtype=np.float64)\n    gamma_arr = np.asarray(gamma, dtype=np.float64)\n    beta_arr = np.asarray(beta, dtype=np.float64)\n    rm_arr = np.asarray(running_mean, dtype=np.float64).copy()\n    rv_arr = np.asarray(running_var, dtype=np.float64).copy()\n    if x_arr.ndim != 2 or x_arr.shape[0] < 1:\n        raise ValueError(\"Đầu vào x phải là mảng 2 chiều (N, d) với N >= 1.\")\n    n_samples, n_features = x_arr.shape\n    for name, vec in ((\"gamma\", gamma_arr), (\"beta\", beta_arr), (\"running_mean\", rm_arr), (\"running_var\", rv_arr)):\n        if vec.shape != (n_features,):\n            raise ValueError(f\"Vector {name} phải có kích thước ({n_features},).\")\n    if not (0.0 <= momentum <= 1.0):\n        raise ValueError(\"momentum phải nằm trong đoạn [0.0, 1.0].\")\n    if eps <= 0.0:\n        raise ValueError(\"eps phải lớn hơn 0.\")\n    if training:\n        if n_samples < 2:\n            raise ValueError(\"Chế độ training của BatchNorm1d yêu cầu N >= 2 để ước lượng phương sai.\")\n        batch_mean = np.mean(x_arr, axis=0)\n        batch_var_biased = np.var(x_arr, axis=0, ddof=0)\n        batch_var_unbiased = np.var(x_arr, axis=0, ddof=1)\n        new_running_mean = (1.0 - momentum) * rm_arr + momentum * batch_mean\n        new_running_var = (1.0 - momentum) * rv_arr + momentum * batch_var_unbiased\n        mean_use = batch_mean\n        var_use = batch_var_biased\n    else:\n        new_running_mean = rm_arr\n        new_running_var = rv_arr\n        mean_use = rm_arr\n        var_use = rv_arr\n    x_hat = (x_arr - mean_use) / np.sqrt(var_use + eps)\n    y = gamma_arr * x_hat + beta_arr\n    return np.round(y, 6), np.round(new_running_mean, 6), np.round(new_running_var, 6)",
+      "solution": "import numpy as np\n\ndef batchnorm1d_step(x, gamma, beta, running_mean, running_var, training=True, momentum=0.1, eps=1e-5):\n    x_arr = np.asarray(x, dtype=np.float64)\n    gamma_arr = np.asarray(gamma, dtype=np.float64)\n    beta_arr = np.asarray(beta, dtype=np.float64)\n    rm_arr = np.asarray(running_mean, dtype=np.float64).copy()\n    rv_arr = np.asarray(running_var, dtype=np.float64).copy()\n    if x_arr.ndim != 2 or x_arr.shape[0] < 1 or x_arr.shape[1] < 1:\n        raise ValueError(\"Đầu vào x phải là mảng 2 chiều (N, d) với N >= 1 và d >= 1.\")\n    n_samples, n_features = x_arr.shape\n    for name, vec in ((\"gamma\", gamma_arr), (\"beta\", beta_arr), (\"running_mean\", rm_arr), (\"running_var\", rv_arr)):\n        if vec.shape != (n_features,):\n            raise ValueError(f\"Vector {name} phải có kích thước ({n_features},).\")\n    if not (0.0 <= momentum <= 1.0):\n        raise ValueError(\"momentum phải nằm trong đoạn [0.0, 1.0].\")\n    if eps <= 0.0:\n        raise ValueError(\"eps phải lớn hơn 0.\")\n    if training:\n        if n_samples < 2:\n            raise ValueError(\"Chế độ training của BatchNorm1d yêu cầu N >= 2 để ước lượng phương sai.\")\n        batch_mean = np.mean(x_arr, axis=0)\n        batch_var_biased = np.var(x_arr, axis=0, ddof=0)\n        batch_var_unbiased = np.var(x_arr, axis=0, ddof=1)\n        new_running_mean = (1.0 - momentum) * rm_arr + momentum * batch_mean\n        new_running_var = (1.0 - momentum) * rv_arr + momentum * batch_var_unbiased\n        mean_use = batch_mean\n        var_use = batch_var_biased\n    else:\n        new_running_mean = rm_arr\n        new_running_var = rv_arr\n        mean_use = rm_arr\n        var_use = rv_arr\n    x_hat = (x_arr - mean_use) / np.sqrt(var_use + eps)\n    y = gamma_arr * x_hat + beta_arr\n    return np.round(y, 6), np.round(new_running_mean, 6), np.round(new_running_var, 6)",
       "rubric": [
         "Kiểm tra đúng các điều kiện đầu vào (2D, N >= 1, khớp chiều (d,), momentum trong [0, 1], eps > 0, và N >= 2 khi training=True) bằng ValueError.",
         "Phân biệt đúng phương sai chệch (ddof=0) để chuẩn hóa với phương sai không chệch (ddof=1) khi cập nhật running_var theo EMA trong chế độ training.",

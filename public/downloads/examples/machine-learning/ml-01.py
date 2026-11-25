@@ -17,7 +17,7 @@ SEED = 42
 
 # === SNIPPET: scratch | Học tham số từ dữ liệu bằng NumPy (Từ đầu) ===
 def compute_mse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """Tính sai số toàn phương trung bình MSE giữa nhãn thật và giá trị dự đoán."""
+    """Tính sai số toàn phương trung bình MSE giữa giá trị mục tiêu thật và giá trị dự đoán."""
     if y_true.shape != y_pred.shape:
         raise ValueError("y_true và y_pred phải có cùng kích thước.")
     return float(np.mean((y_true - y_pred) ** 2))
@@ -65,13 +65,13 @@ class SimpleLinearPredictor:
         return self.w_ * X[:, 0] + self.b_
 
 
-# === SNIPPET: library | Ba nhánh học máy bằng scikit-learn ===
+# === SNIPPET: library | 3 bài toán phổ biến (Hồi quy, Phân loại, Phân cụm) bằng scikit-learn ===
 def demonstrate_ml_paradigms(
     X_reg: np.ndarray,
     y_reg: np.ndarray,
     X_new_reg: np.ndarray,
 ) -> dict[str, object]:
-    """Minh họa ba nhánh chính của Machine Learning với cùng giao diện fit/predict."""
+    """Minh họa 3 bài toán phổ biến (Hồi quy, Phân loại thuộc Học có giám sát và Phân cụm thuộc Học không giám sát) với cùng giao diện fit/predict."""
     rng = np.random.default_rng(SEED)
 
     # 1. Học có giám sát - Hồi quy (Supervised Regression): dự đoán số thực liên tục
@@ -136,7 +136,7 @@ def main() -> None:
     print(f"  Mô hình học dự đoán   = {round(float(y_hat_test[0]), 4)}, MSE test = {round(mse_learned_test, 4)}")
 
     summary = demonstrate_ml_paradigms(X_train, y_train, X_test)
-    print("\n=== Minh họa 3 nhánh Machine Learning với scikit-learn ===")
+    print("\n=== Minh họa 3 bài toán phổ biến (Hồi quy, Phân loại thuộc Học có giám sát và Phân cụm thuộc Học không giám sát) với scikit-learn ===")
     print(f"Supervised Regression (LinearRegression): w = {summary['sklearn_w']}, b = {summary['sklearn_b']}, pred(5.0) = {summary['sklearn_pred_new']}")
     print(f"Supervised Classification (LogisticRegression): test accuracy = {summary['cls_test_acc']}")
     print(f"Unsupervised Clustering (KMeans, K=2): số mẫu mỗi cụm = {summary['cluster_counts']}")

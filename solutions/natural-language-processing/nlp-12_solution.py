@@ -11,13 +11,20 @@ import numpy as np
 def normalize_and_segment(
     text: str,
     compound_words: set[str],
-    max_ngram: int = 4,
+    max_ngram: int | None = None,
 ) -> list[str]:
     """Chuẩn hóa Unicode NFC, làm sạch dấu câu và tách từ ghép Longest Matching."""
     if not isinstance(text, str):
         raise ValueError("Đầu vào text phải là chuỗi ký tự.")
-    if max_ngram < 1:
+    if max_ngram is not None and max_ngram < 1:
         raise ValueError("max_ngram phải lớn hơn hoặc bằng 1.")
+
+    norm_lex = {unicodedata.normalize("NFC", w).strip().lower() for w in compound_words}
+    effective_max = (
+        max_ngram
+        if max_ngram is not None
+        else max((len(p.split()) for p in norm_lex), default=1)
+    )
 
     nfc = unicodedata.normalize("NFC", text).lower()
     cleaned = re.sub(r"[^\w\s]", " ", nfc, flags=re.UNICODE)
@@ -31,10 +38,10 @@ def normalize_and_segment(
     n = len(syllables)
     while idx < n:
         matched = False
-        upper = min(max_ngram, n - idx)
+        upper = min(effective_max, n - idx)
         for length in range(upper, 1, -1):
             phrase = " ".join(syllables[idx : idx + length])
-            if phrase in compound_words:
+            if phrase in norm_lex:
                 tokens.append(phrase.replace(" ", "_"))
                 idx += length
                 matched = True

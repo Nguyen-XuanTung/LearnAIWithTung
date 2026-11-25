@@ -6,25 +6,25 @@
       "type": "single_choice",
       "question": "Vì sao trạng thái ô nhớ $c_t = f_t \\odot c_{t-1} + i_t \\odot \\tilde{c}_t$ của LSTM khắc phục được hiện tượng triệt tiêu gradient tốt hơn RNN thuần túy $h_t = \\tanh(W_{xh} x_t + W_{hh} h_{t-1} + b)$?",
       "options": [
+        "LSTM xử lý tất cả các bước thời gian song song mà không cần truyền trạng thái từ bước $t-1$ sang bước $t$",
         "Đạo hàm $\\partial c_t / \\partial c_{t-1}$ đi qua phép cộng tuyến tính có hệ số $f_t$, tránh chuỗi nhân ma trận lặp lại cùng đạo hàm bão hòa của $\\tanh$",
-        "LSTM loại bỏ hoàn toàn phép nhân với tham số học được và không dùng hàm $\\tanh$ ở bất kỳ vị trí nào",
         "Hàm kích hoạt Sigmoid của các cổng luôn có đạo hàm lớn hơn $1$ nên gradient tăng theo cấp số nhân",
-        "LSTM xử lý tất cả các bước thời gian song song mà không cần truyền trạng thái từ bước $t-1$ sang bước $t$"
+        "LSTM loại bỏ hoàn toàn phép nhân với tham số học được và không dùng hàm $\\tanh$ ở bất kỳ vị trí nào"
       ],
-      "correctAnswer": 0,
-      "explanation": "Trong RNN thuần túy, gradient truyền ngược qua $T$ bước phải nhân lặp lại với $W_{hh}^\\top \\operatorname{diag}(1 - h_t^2)$, rất dễ thu nhỏ về $0$ khi giá trị riêng lớn nhất nhỏ hơn $1$. Trong LSTM, thành phần chủ đạo của $\\partial c_t / \\partial c_{t-1}$ là $f_t$, tạo thành một đường truyền cộng (additive highway): khi cổng quên $f_t$ mở gần $1$, thông tin và gradient có thể đi xuyên qua nhiều bước thời gian mà ít bị suy giảm."
+      "correctAnswer": 1,
+      "explanation": "Trong RNN thuần túy, gradient truyền ngược qua $T$ bước phải nhân lặp lại với $W_{hh}^\\top \\operatorname{diag}(1 - h_t^2)$, rất dễ thu nhỏ về $0$ khi bán kính phổ $\\rho(W_{hh}) = \\max_i |\\lambda_i|$ nhỏ hơn $1$. Trong LSTM, thành phần chủ đạo của $\\partial c_t / \\partial c_{t-1}$ là $f_t$, tạo thành một đường truyền cộng (additive highway): khi cổng quên $f_t$ mở gần $1$, thông tin và gradient có thể đi xuyên qua nhiều bước thời gian mà ít bị suy giảm."
     },
     {
       "id": "dl-17-q2",
       "type": "code_output",
       "question": "Đoạn code PyTorch sau in ra hai bộ kích thước nào?\n```python\nimport torch\nimport torch.nn as nn\n\nx = torch.randn(8, 12, 16)\nlstm = nn.LSTM(input_size=16, hidden_size=32, num_layers=2, batch_first=True)\nout, (h_n, c_n) = lstm(x)\nprint(tuple(out.shape), tuple(h_n.shape))\n```",
       "options": [
-        "`(8, 12, 32) (2, 8, 32)`",
-        "`(12, 8, 32) (8, 2, 32)`",
         "`(8, 12, 64) (2, 8, 64)`",
-        "`(8, 12, 32) (8, 2, 32)`"
+        "`(8, 12, 32) (8, 2, 32)`",
+        "`(8, 12, 32) (2, 8, 32)`",
+        "`(12, 8, 32) (8, 2, 32)`"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 2,
       "explanation": "Với `batch_first=True`, tensor `out` chứa trạng thái ẩn của tầng cuối tại mọi bước thời gian nên có kích thước `(N, T, d_h) = (8, 12, 32)`. Riêng `h_n` và `c_n` luôn giữ trục `(num_layers * num_directions, N, d_h)` kể cả khi `batch_first=True`, nên `h_n.shape` là `(2, 8, 32)`."
     },
     {
@@ -32,19 +32,19 @@
       "type": "true_false",
       "question": "Tế bào GRU duy trì cả hai vector trạng thái riêng biệt là $c_t$ và $h_t$ giống LSTM, nhưng chỉ bỏ bớt hàm kích hoạt $\\tanh$ nên có cùng số lượng tham số với LSTM.",
       "correctAnswer": false,
-      "explanation": "Sai. GRU gộp trạng thái ô nhớ $c_t$ và trạng thái ẩn $h_t$ thành một vector $h_t$ duy nhất, đồng thời dùng hai cổng là cổng đặt lại $r_t$ và cổng cập nhật $z_t$ cùng trạng thái ứng viên $\\tilde{h}_t$. Nhờ chỉ có $3$ khối chiếu tuyến tính thay vì $4$, GRU tiêu tốn khoảng $3/4$ số tham số của LSTM với cùng kích thước $(d_{\\text{in}}, d_h)$."
+      "explanation": "Sai. GRU gộp trạng thái ô nhớ $c_t$ và trạng thái ẩn $h_t$ thành một vector $h_t$ duy nhất, đồng thời dùng hai cổng là cổng đặt lại $r_t$ và cổng cập nhật $z_t$ cùng trạng thái ứng viên $\\tilde{h}_t$. Nhờ chỉ có $3$ khối chiếu tuyến tính thay vì $4$, GRU tiêu tốn đúng $3/4$ số tham số của LSTM với cùng kích thước $(d_{\\text{in}}, d_h)$."
     },
     {
       "id": "dl-17-q4",
       "type": "single_choice",
       "question": "Với cùng `input_size = 16` và `hidden_size = 32` (`batch_first=True`, `bias=True`), số lượng tham số học được của `nn.GRU` và `nn.LSTM` trong PyTorch lần lượt là bao nhiêu?",
       "options": [
-        "`GRU: 4,800` và `LSTM: 6,400`",
-        "`GRU: 3,200` và `LSTM: 4,800`",
         "`GRU: 4,704` và `LSTM: 6,272`",
-        "`GRU: 6,400` và `LSTM: 4,800`"
+        "`GRU: 6,400` và `LSTM: 4,800`",
+        "`GRU: 3,200` và `LSTM: 4,800`",
+        "`GRU: 4,800` và `LSTM: 6,400`"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 3,
       "explanation": "Mỗi cổng trong PyTorch có trọng số $W_{ih} \\in \\mathbb{R}^{d_h \\times d_{\\text{in}}}$, $W_{hh} \\in \\mathbb{R}^{d_h \\times d_h}$ và hai vector bias $b_{ih}, b_{hh} \\in \\mathbb{R}^{d_h}$. Một khối đơn lẻ (tương ứng `nn.RNN`) có $32 \\cdot (16 + 32) + 2 \\cdot 32 = 1600$ tham số. `nn.GRU` có $3$ khối nên tổng là $3 \\times 1600 = 4800$, còn `nn.LSTM` có $4$ khối nên tổng là $4 \\times 1600 = 6400$."
     }
   ],

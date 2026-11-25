@@ -76,7 +76,7 @@ def _compute_ap_all_point(recalls: np.ndarray, precisions: np.ndarray) -> float:
     if recalls.size == 0:
         return 0.0
     mrec = np.concatenate(([0.0], recalls, [1.0]))
-    mpre = np.concatenate(([1.0], precisions, [0.0]))
+    mpre = np.concatenate(([0.0], precisions, [0.0]))
     for i in range(mpre.size - 2, -1, -1):
         mpre[i] = max(mpre[i], mpre[i + 1])
     idx = np.where(mrec[1:] != mrec[:-1])[0]
@@ -98,6 +98,7 @@ def evaluate_map_single_threshold(
         raise ValueError("iou_threshold phải nằm trong (0, 1].")
 
     ap_per_class: dict[int, float] = {}
+    raw_aps: list[float] = []
     for cls_id in range(num_classes):
         gt_by_img: dict[int, np.ndarray] = {}
         matched_by_img: dict[int, np.ndarray] = {}
@@ -121,6 +122,7 @@ def evaluate_map_single_threshold(
         flat_preds.sort(key=lambda item: -item[0])
 
         if total_gt == 0:
+            raw_aps.append(0.0)
             ap_per_class[cls_id] = 0.0
             continue
 
@@ -132,8 +134,9 @@ def evaluate_map_single_threshold(
                 fp[k_idx] = 1.0
                 continue
             ious = compute_iou_matrix(p_box[np.newaxis, :], gt_boxes)[0]
-            best_gt = int(np.argmax(ious))
-            if ious[best_gt] >= iou_threshold and not matched_by_img[img_id][best_gt]:
+            unmatched_ious = np.where(matched_by_img[img_id], -1.0, ious)
+            best_gt = int(np.argmax(unmatched_ious))
+            if unmatched_ious[best_gt] >= iou_threshold:
                 tp[k_idx] = 1.0
                 matched_by_img[img_id][best_gt] = True
             else:
@@ -143,9 +146,11 @@ def evaluate_map_single_threshold(
         cum_fp = np.cumsum(fp)
         recalls = cum_tp / total_gt
         precisions = cum_tp / np.maximum(cum_tp + cum_fp, 1e-12)
-        ap_per_class[cls_id] = round(_compute_ap_all_point(recalls, precisions), 4)
+        raw_ap = _compute_ap_all_point(recalls, precisions)
+        raw_aps.append(raw_ap)
+        ap_per_class[cls_id] = round(raw_ap, 4)
 
-    mean_ap = round(float(np.mean(list(ap_per_class.values()))), 4)
+    mean_ap = round(float(np.mean(raw_aps)), 4)
     return {"ap_per_class": ap_per_class, "map": mean_ap}
 
 

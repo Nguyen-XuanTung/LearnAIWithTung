@@ -157,30 +157,25 @@ def verify_5x5_anchor_hand_worked() -> None:
 
 # === SNIPPET: detr_bipartite_matching | Khớp cặp song ánh Hungarian Matching và GIoU trong DETR ===
 def compute_giou_matrix_np(boxes_a: np.ndarray, boxes_b: np.ndarray) -> np.ndarray:
-    """Tính ma trận Generalized IoU kích thước (N, M) giữa hai tập hộp xyxy."""
-    a = np.asarray(boxes_a, dtype=np.float64)
-    b = np.asarray(boxes_b, dtype=np.float64)
-    n, m = a.shape[0], b.shape[0]
-    giou = np.zeros((n, m), dtype=np.float64)
-    for i in range(n):
-        for j in range(m):
-            ix1 = max(a[i, 0], b[j, 0])
-            iy1 = max(a[i, 1], b[j, 1])
-            ix2 = min(a[i, 2], b[j, 2])
-            iy2 = min(a[i, 3], b[j, 3])
-            inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
-            area_a = max(0.0, a[i, 2] - a[i, 0]) * max(0.0, a[i, 3] - a[i, 1])
-            area_b = max(0.0, b[j, 2] - b[j, 0]) * max(0.0, b[j, 3] - b[j, 1])
-            union = area_a + area_b - inter
-            iou = inter / union if union > 0.0 else 0.0
+    """Tính ma trận Generalized IoU kích thước (N, M) giữa hai tập hộp xyxy bằng vector hóa NumPy."""
+    a = np.asarray(boxes_a, dtype=np.float64)[:, np.newaxis, :]
+    b = np.asarray(boxes_b, dtype=np.float64)[np.newaxis, :, :]
+    ix1 = np.maximum(a[..., 0], b[..., 0])
+    iy1 = np.maximum(a[..., 1], b[..., 1])
+    ix2 = np.minimum(a[..., 2], b[..., 2])
+    iy2 = np.minimum(a[..., 3], b[..., 3])
+    inter = np.maximum(0.0, ix2 - ix1) * np.maximum(0.0, iy2 - iy1)
+    area_a = np.maximum(0.0, a[..., 2] - a[..., 0]) * np.maximum(0.0, a[..., 3] - a[..., 1])
+    area_b = np.maximum(0.0, b[..., 2] - b[..., 0]) * np.maximum(0.0, b[..., 3] - b[..., 1])
+    union = area_a + area_b - inter
+    iou = np.where(union > 0.0, inter / np.where(union > 0.0, union, 1.0), 0.0)
 
-            cx1 = min(a[i, 0], b[j, 0])
-            cy1 = min(a[i, 1], b[j, 1])
-            cx2 = max(a[i, 2], b[j, 2])
-            cy2 = max(a[i, 3], b[j, 3])
-            area_c = max(0.0, cx2 - cx1) * max(0.0, cy2 - cy1)
-            giou[i, j] = iou - ((area_c - union) / area_c if area_c > 0.0 else 0.0)
-    return giou
+    cx1 = np.minimum(a[..., 0], b[..., 0])
+    cy1 = np.minimum(a[..., 1], b[..., 1])
+    cx2 = np.maximum(a[..., 2], b[..., 2])
+    cy2 = np.maximum(a[..., 3], b[..., 3])
+    area_c = np.maximum(0.0, cx2 - cx1) * np.maximum(0.0, cy2 - cy1)
+    return iou - np.where(area_c > 0.0, (area_c - union) / np.where(area_c > 0.0, area_c, 1.0), 0.0)
 
 
 def detr_hungarian_match(
@@ -369,24 +364,13 @@ class TinyDETR(nn.Module):
         return self.cls_head(q), torch.sigmoid(self.box_head(q))
 
 
-def run_architectures_demo() -> None:
-    """Kiểm chứng Torchvision Faster R-CNN/SSDLite (weights=None) và huấn luyện TinyGridYOLO + TinyDETR."""
-    print("\n=== 4. Kiểm chứng Torchvision Detection (weights=None) và thực nghiệm YOLO vs DETR trên CPU ===")
-    set_seed(SEED)
-    t_start = time.perf_counter()
-
-    imgs_bgr, targets = generate_synthetic_detection_dataset(n_samples=160, img_size=80, seed=SEED)
-    x_t = torch.from_numpy(bgr_uint8_to_nchw_float32(imgs_bgr))
-    x_tr, x_te = x_t[:120], x_t[120:]
-    targs_tr, targs_te = targets[:120], targets[120:]
-
-    # 4a. Kiểm tra API và định dạng đầu ra của Faster R-CNN & SSDLite (không tải weights từ Internet)
+def verify_torchvision_detectors(sample_list: list[torch.Tensor]) -> None:
+    """Kiểm tra API và định dạng đầu ra của Faster R-CNN & SSDLite (không tải weights từ Internet)."""
     frcnn = tv_det.fasterrcnn_mobilenet_v3_large_320_fpn(weights=None, weights_backbone=None, num_classes=3)
     ssd = tv_det.ssdlite320_mobilenet_v3_large(weights=None, weights_backbone=None, num_classes=3)
     frcnn.eval()
     ssd.eval()
     with torch.no_grad():
-        sample_list = [x_tr[0], x_tr[1]]
         out_frcnn = frcnn(sample_list)
         out_ssd = ssd(sample_list)
     print(
@@ -398,10 +382,11 @@ def run_architectures_demo() -> None:
         f"scores={tuple(out_ssd[0]['scores'].shape)}"
     )
 
-    # 4b. Huấn luyện TinyGridYOLO (lưới 5x5, stride 16)
-    grid_s, stride = 5, 16
-    y_grid = torch.zeros((len(targs_tr), grid_s, grid_s, 7), dtype=torch.float32)
-    for i, tg in enumerate(targs_tr):
+
+def _encode_yolo_grid(targs: list[dict[str, np.ndarray]], grid_s: int = 5, stride: int = 16) -> torch.Tensor:
+    """Mã hóa danh sách ground truth hộp thành tensor lưới YOLO (N, S, S, 7)."""
+    y_grid = torch.zeros((len(targs), grid_s, grid_s, 7), dtype=torch.float32)
+    for i, tg in enumerate(targs):
         for box, lbl in zip(tg["boxes"], tg["labels"]):
             x1, y1, x2, y2 = [float(v) for v in box]
             cx, cy = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
@@ -413,14 +398,94 @@ def run_architectures_demo() -> None:
             y_grid[i, gy, gx, 3] = float(np.log(bw / stride))
             y_grid[i, gy, gx, 4] = float(np.log(bh / stride))
             y_grid[i, gy, gx, 5 + int(lbl)] = 1.0
+    return y_grid
 
+
+def _eval_yolo_split(
+    yolo: TinyGridYOLO,
+    x_split: torch.Tensor,
+    targs_split: list[dict[str, np.ndarray]],
+    grid_s: int = 5,
+    stride: int = 16,
+) -> tuple[float, float, float, float]:
+    """Đánh giá TinyGridYOLO với class-aware batched_nms và khớp 1-1 GT."""
+    yolo.eval()
+    with torch.no_grad():
+        pred = yolo(x_split)
+        obj_prob = torch.sigmoid(pred[..., 0])
+        cls_prob = torch.softmax(pred[..., 5:7], dim=-1)
+        ious, raw_cnt, nms_cnt = [], [], []
+        correct_cls, total_gt = 0, 0
+        for b in range(x_split.size(0)):
+            boxes_b, scores_b, labels_b = [], [], []
+            for gy in range(grid_s):
+                for gx in range(grid_s):
+                    sc = float(obj_prob[b, gy, gx])
+                    if sc > 0.45:
+                        dx = float(torch.sigmoid(pred[b, gy, gx, 1]))
+                        dy = float(torch.sigmoid(pred[b, gy, gx, 2]))
+                        bw = float(torch.exp(pred[b, gy, gx, 3].clamp(-2, 2)) * stride)
+                        bh = float(torch.exp(pred[b, gy, gx, 4].clamp(-2, 2)) * stride)
+                        cx, cy = (gx + dx) * stride, (gy + dy) * stride
+                        boxes_b.append([cx - 0.5 * bw, cy - 0.5 * bh, cx + 0.5 * bw, cy + 0.5 * bh])
+                        lbl = int(cls_prob[b, gy, gx].argmax())
+                        scores_b.append(sc * float(cls_prob[b, gy, gx, lbl]))
+                        labels_b.append(lbl)
+            raw_cnt.append(len(boxes_b))
+            if boxes_b:
+                bt = torch.tensor(boxes_b, dtype=torch.float32)
+                st = torch.tensor(scores_b, dtype=torch.float32)
+                lt_t = torch.tensor(labels_b, dtype=torch.int64)
+                keep = tv_ops.batched_nms(bt, st, lt_t, iou_threshold=0.45)
+                nms_cnt.append(len(keep))
+                bt, lt = bt[keep], [labels_b[k] for k in keep.tolist()]
+            else:
+                nms_cnt.append(0)
+                bt, lt = torch.zeros((0, 4)), []
+            gt_b = torch.tensor(targs_split[b]["boxes"], dtype=torch.float32)
+            gt_l = targs_split[b]["labels"]
+            total_gt += len(gt_l)
+            if len(bt) > 0 and len(gt_b) > 0:
+                iou_mat = tv_ops.box_iou(gt_b, bt)
+                used_preds: set[int] = set()
+                for gi in range(len(gt_l)):
+                    row_scores = iou_mat[gi].clone()
+                    for pj in used_preds:
+                        row_scores[pj] = -1.0
+                    best_iou, best_j = row_scores.max(dim=0)
+                    best_val = max(0.0, float(best_iou))
+                    ious.append(best_val)
+                    if best_val >= 0.5 and lt[int(best_j)] == int(gt_l[gi]):
+                        correct_cls += 1
+                        used_preds.add(int(best_j))
+            else:
+                ious.extend([0.0] * len(gt_l))
+    return (
+        float(np.mean(ious)),
+        correct_cls / max(1, total_gt),
+        float(np.mean(raw_cnt)),
+        float(np.mean(nms_cnt)),
+    )
+
+
+def train_eval_tiny_yolo(
+    x_tr: torch.Tensor,
+    x_va: torch.Tensor,
+    x_te: torch.Tensor,
+    targs_tr: list[dict[str, np.ndarray]],
+    targs_va: list[dict[str, np.ndarray]],
+    targs_te: list[dict[str, np.ndarray]],
+) -> None:
+    """Huấn luyện TinyGridYOLO (lưới 5x5, stride 16) với Val check và Test độc lập."""
+    set_seed(SEED)
+    y_grid = _encode_yolo_grid(targs_tr)
     yolo = TinyGridYOLO(num_classes=2)
     opt_y = torch.optim.AdamW(yolo.parameters(), lr=6e-3, weight_decay=1e-4)
     for _epoch in range(20):
         yolo.train()
         perm = torch.randperm(x_tr.size(0))
-        for s in range(0, x_tr.size(0), 30):
-            idx = perm[s : s + 30]
+        for s in range(0, x_tr.size(0), 25):
+            idx = perm[s : s + 25]
             pred = yolo(x_tr[idx])
             gt = y_grid[idx]
             obj_mask = gt[..., 0] > 0.5
@@ -435,58 +500,21 @@ def run_architectures_demo() -> None:
             loss.backward()
             opt_y.step()
 
-    yolo.eval()
-    with torch.no_grad():
-        p_te = yolo(x_te)
-        obj_prob = torch.sigmoid(p_te[..., 0])
-        cls_prob = torch.softmax(p_te[..., 5:7], dim=-1)
-        ious, raw_cnt, nms_cnt = [], [], []
-        correct_cls, total_gt = 0, 0
-        for b in range(x_te.size(0)):
-            boxes_b, scores_b, labels_b = [], [], []
-            for gy in range(grid_s):
-                for gx in range(grid_s):
-                    sc = float(obj_prob[b, gy, gx])
-                    if sc > 0.45:
-                        dx = float(torch.sigmoid(p_te[b, gy, gx, 1]))
-                        dy = float(torch.sigmoid(p_te[b, gy, gx, 2]))
-                        bw = float(torch.exp(p_te[b, gy, gx, 3].clamp(-2, 2)) * stride)
-                        bh = float(torch.exp(p_te[b, gy, gx, 4].clamp(-2, 2)) * stride)
-                        cx, cy = (gx + dx) * stride, (gy + dy) * stride
-                        boxes_b.append([cx - 0.5 * bw, cy - 0.5 * bh, cx + 0.5 * bw, cy + 0.5 * bh])
-                        lbl = int(cls_prob[b, gy, gx].argmax())
-                        scores_b.append(sc * float(cls_prob[b, gy, gx, lbl]))
-                        labels_b.append(lbl)
-            raw_cnt.append(len(boxes_b))
-            if boxes_b:
-                bt = torch.tensor(boxes_b, dtype=torch.float32)
-                st = torch.tensor(scores_b, dtype=torch.float32)
-                keep = tv_ops.nms(bt, st, iou_threshold=0.45)
-                nms_cnt.append(len(keep))
-                bt, lt = bt[keep], [labels_b[k] for k in keep.tolist()]
-            else:
-                nms_cnt.append(0)
-                bt, lt = torch.zeros((0, 4)), []
-            gt_b = torch.tensor(targs_te[b]["boxes"], dtype=torch.float32)
-            gt_l = targs_te[b]["labels"]
-            total_gt += len(gt_l)
-            if len(bt) > 0 and len(gt_b) > 0:
-                iou_mat = tv_ops.box_iou(gt_b, bt)
-                for gi in range(len(gt_l)):
-                    best_iou, best_j = iou_mat[gi].max(dim=0)
-                    ious.append(float(best_iou))
-                    if float(best_iou) >= 0.5 and lt[int(best_j)] == int(gt_l[gi]):
-                        correct_cls += 1
-            else:
-                for _ in range(len(gt_l)):
-                    ious.append(0.0)
-
+    va_iou, va_rec, _, _ = _eval_yolo_split(yolo, x_va, targs_va)
+    te_iou, te_rec, raw_mean, nms_mean = _eval_yolo_split(yolo, x_te, targs_te)
+    print(f"TinyGridYOLO Val ({len(x_va)} ảnh): Mean IoU={va_iou:.4f} | Recall@0.5={va_rec:.4f}")
     print(
-        f"TinyGridYOLO Test (40 ảnh): Mean IoU={np.mean(ious):.4f} | Recall@0.5={correct_cls / total_gt:.4f} | "
-        f"Số box TB trước NMS={np.mean(raw_cnt):.2f} -> sau NMS={np.mean(nms_cnt):.2f}"
+        f"TinyGridYOLO Test ({len(x_te)} ảnh): Mean IoU={te_iou:.4f} | Recall@0.5={te_rec:.4f} | "
+        f"Số box TB trước NMS={raw_mean:.2f} -> sau NMS={nms_mean:.2f}"
     )
 
-    # 4c. Kiểm chứng TinyDETR tối ưu hóa Set Prediction (không dùng NMS) trên mini-batch
+
+def train_eval_tiny_detr(
+    x_tr: torch.Tensor,
+    x_te: torch.Tensor,
+    targs_tr: list[dict[str, np.ndarray]],
+) -> None:
+    """Kiểm chứng TinyDETR tối ưu hóa Set Prediction (không dùng NMS) trên mini-batch."""
     detr = TinyDETR(d_model=24, n_queries=4, num_classes=2)
     opt_d = torch.optim.AdamW(detr.parameters(), lr=8e-3, weight_decay=1e-4)
     cls_w = torch.tensor([1.0, 1.0, 0.35])
@@ -529,7 +557,7 @@ def run_architectures_demo() -> None:
             t_cls = torch.full((4,), 2, dtype=torch.long)
             t_cls[row_ind] = gl[col_ind]
             l_cls = F.cross_entropy(c_logits[bi], t_cls, weight=cls_w)
-            l_l1 = F.l1_loss(b_cxcywh[bi, row_ind], gb_cxcywh[col_ind])
+            l_l1 = F.l1_loss(b_cxcywh[bi, row_ind], gb_cxcywh[col_ind], reduction="sum") / max(1, len(row_ind))
             pb_m_xyxy = torch.stack(
                 [
                     b_cxcywh[bi, row_ind, 0] - 0.5 * b_cxcywh[bi, row_ind, 2],
@@ -554,6 +582,22 @@ def run_architectures_demo() -> None:
         f"TinyDETR (N_q=4, không NMS): output shapes={tuple(c_out.shape)}, {tuple(b_out.shape)} | "
         f"Set Loss bước 1={losses_detr[0]:.4f} -> bước 10={losses_detr[-1]:.4f}"
     )
+
+
+def run_architectures_demo() -> None:
+    """Kiểm chứng Torchvision Faster R-CNN/SSDLite (weights=None) và huấn luyện TinyGridYOLO + TinyDETR."""
+    print("\n=== 4. Kiểm chứng Torchvision Detection (weights=None) và thực nghiệm YOLO vs DETR trên CPU ===")
+    set_seed(SEED)
+    t_start = time.perf_counter()
+
+    imgs_bgr, targets = generate_synthetic_detection_dataset(n_samples=160, img_size=80, seed=SEED)
+    x_t = torch.from_numpy(bgr_uint8_to_nchw_float32(imgs_bgr))
+    x_tr, x_va, x_te = x_t[:100], x_t[100:120], x_t[120:]
+    targs_tr, targs_va, targs_te = targets[:100], targets[100:120], targets[120:]
+
+    verify_torchvision_detectors([x_tr[0], x_tr[1]])
+    train_eval_tiny_yolo(x_tr, x_va, x_te, targs_tr, targs_va, targs_te)
+    train_eval_tiny_detr(x_tr, x_te, targs_tr)
     print(f"Hoàn tất phần thực nghiệm CPU trong {time.perf_counter() - t_start:.2f}s")
 
 

@@ -57,6 +57,7 @@ export const AssessmentsPage: React.FC = () => {
         <div>
           <p className="text-sm text-[var(--text-secondary)]">{current.description}</p>
           <QuizPanel
+            key={selectedCourse}
             lessonId={`assessment-${selectedCourse}`}
             questions={current.questions}
             onSubmitted={(score, total) => {

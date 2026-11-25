@@ -43,7 +43,7 @@ def smoothed_oof_target_encode(
     if not folds:
         raise ValueError("Danh sách folds không được rỗng.")
 
-    oof_encoded = np.empty(cat_arr.shape[0], dtype=np.float64)
+    oof_encoded = np.full(cat_arr.shape[0], np.nan, dtype=np.float64)
     for tr_idx, val_idx in folds:
         tr_idx_arr = np.asarray(tr_idx, dtype=int)
         val_idx_arr = np.asarray(val_idx, dtype=int)
@@ -53,6 +53,9 @@ def smoothed_oof_target_encode(
         oof_encoded[val_idx_arr] = [
             fold_map.get(v.item() if hasattr(v, "item") else v, fold_global) for v in cat_arr[val_idx_arr]
         ]
+
+    if np.any(np.isnan(oof_encoded)):
+        raise ValueError("Danh sách folds phải phủ kín toàn bộ các mẫu từ 0 đến n - 1.")
 
     full_mapping, full_global = _fit_category_mapping(cat_arr, y_arr, smoothing)
     return oof_encoded, full_mapping, full_global

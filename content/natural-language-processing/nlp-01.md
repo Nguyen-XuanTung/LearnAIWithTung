@@ -108,7 +108,7 @@ Xét câu `"Sinh viên học máy"` và tập từ điển ghép $D = \{\text{"s
    - Cụm 2 âm tiết `"sinh viên"` có trong $D$, nên ghi nhận token `"sinh_viên"` và nhảy tới vị trí $i = 2$.
 3. Tại vị trí $i = 2$ (`"học"`), cụm 2 âm tiết `"học máy"` có trong $D$, nên ghi nhận token `"học_máy"` và kết thúc. Kết quả thu được gồm $L = 2$ token: `["sinh_viên", "học_máy"]`.
 
-Tiếp tục giả sử từ điển $\mathcal{V}$ xây từ tập huấn luyện có `{"[PAD]": 0, "[UNK]": 1, "sinh_viên": 3, "tiếng_việt": 10, "văn_bản": 11}` và câu kiểm thử sau khi tách từ là `["sinh_viên", "học_máy", "trên", "văn_bản", "tiếng_việt"]` ($L = 5$) với $T_{\max} = 8$:
+Tiếp tục giả sử từ điển $\mathcal{V}$ xây từ tập huấn luyện có các mục tiêu biểu `{"[PAD]": 0, "[UNK]": 1, "sinh_viên": 3, "tiếng_việt": 10, "văn_bản": 11}` (các chỉ số trung gian như `2` hay từ `4` đến `9` tương ứng với dấu câu và những từ khác trong 14 mục của từ điển mẫu) và câu kiểm thử sau khi tách từ là `["sinh_viên", "học_máy", "trên", "văn_bản", "tiếng_việt"]` ($L = 5$) với $T_{\max} = 8$:
 
 - `"sinh_viên"` $\to 3$, `"học_máy"` $\notin \mathcal{V} \to 1$, `"trên"` $\notin \mathcal{V} \to 1$, `"văn_bản"` $\to 11$, `"tiếng_việt"` $\to 10$.
 - Đệm thêm $8 - 5 = 3$ số `0` vào cuối để đạt độ dài cố định $T_{\max} = 8$: ta được vector `[3, 1, 1, 11, 10, 0, 0, 0]`.

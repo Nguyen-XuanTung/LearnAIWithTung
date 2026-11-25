@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
+from dataclasses import dataclass
 
 import numpy as np
 import torch
@@ -90,8 +88,17 @@ def verify_hand_example() -> None:
     print(f"3) Mask chuẩn (-inf): w = {np.round(w_masked, 4).tolist()}, sum={w_masked.sum():.4f}, c={np.round(c_masked, 4).tolist()}")
     print(f"Sai lệch tối đa NumPy vs PyTorch: {max_diff:.2e}")
 
+    # Đối chiếu bahdanau_score_matrix (NumPy) trên ma trận nhỏ (T_y=2, T_x=3)
+    dec_s = np.array([[0.5, -0.2], [0.1, 0.8]], dtype=np.float64)
+    enc_s = np.array([[1.0, 0.0, -0.5], [0.0, 1.0, 0.5], [0.2, -0.4, 1.0]], dtype=np.float64)
+    w_s = np.array([[0.3, -0.1], [0.2, 0.4]], dtype=np.float64)
+    w_h = np.array([[0.1, 0.2], [-0.3, 0.5], [0.4, -0.2]], dtype=np.float64)
+    v_a = np.array([0.7, -0.5], dtype=np.float64)
+    b_scores = bahdanau_score_matrix(dec_s, enc_s, w_s, w_h, v_a)
+    print("Ma trận điểm Bahdanau (2x3):", np.round(b_scores, 4).tolist())
 
-# === SNIPPET: seq2seq_attention_reordering | Huấn luyện Seq2Seq có Attention trên câu Việt-Anh đảo trật tự từ ===
+
+# === SNIPPET: attention_decoder_model | Dữ liệu đảo trật tự Việt-Anh và mô hình AttnSeq2Seq ===
 PAD_TOKEN = "<pad>"
 BOS_TOKEN = "<bos>"
 EOS_TOKEN = "<eos>"
@@ -124,8 +131,6 @@ def build_vi_en_reordering_dataset(
     sizes = [
         ("nhỏ", "small"),
         ("lớn", "big"),
-        ("trẻ", "young"),
-        ("nhanh", "fast"),
     ]
     actions = [
         ("ngủ", "sleeps"),
@@ -142,7 +147,6 @@ def build_vi_en_reordering_dataset(
         (["gần", "bàn"], ["near", "table"]),
     ]
     adverbs = [
-        ([], []),
         (["rất", "nhanh"], ["very", "fast"]),
         (["rất", "chậm"], ["very", "slowly"]),
     ]
@@ -159,13 +163,13 @@ def build_vi_en_reordering_dataset(
                     pairs.append((src_short, tgt_short))
 
                     # Mẫu 2: [danh_từ, màu, kích_cỡ] + động_từ + vị_trí (6 token, đảo 3 từ đầu)
-                    for s_vi, s_en in sizes[:2]:
+                    for s_vi, s_en in sizes:
                         src_mid = [n_vi, c_vi, s_vi, v_vi] + loc_vi
                         tgt_mid = [s_en, c_en, n_en, v_en] + loc_en
                         pairs.append((src_mid, tgt_mid))
 
                         # Mẫu 3: [danh_từ, màu, kích_cỡ] + động_từ + trạng_ngữ + vị_trí (8 token)
-                        for adv_vi, adv_en in adverbs[1:]:
+                        for adv_vi, adv_en in adverbs:
                             src_long = [n_vi, c_vi, s_vi, v_vi] + adv_vi + loc_vi
                             tgt_long = [s_en, c_en, n_en, v_en] + adv_en + loc_en
                             pairs.append((src_long, tgt_long))
@@ -325,6 +329,39 @@ class AttnSeq2Seq(nn.Module):
         valid_mask = src_ids != PAD_ID
         return enc_outputs, h_init, valid_mask
 
+    def step(
+        self,
+        tok_ids: torch.Tensor,
+        h: torch.Tensor,
+        enc_outputs: torch.Tensor,
+        valid_mask: torch.Tensor,
+        enc_proj: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Chạy một bước Attention Decoder chung cho Teacher Forcing, Greedy và kiểm chứng mask."""
+        emb_t = self.tgt_emb(tok_ids)
+        ctx_t, alpha_t = self.attention(h, enc_outputs, valid_mask, enc_proj)
+        h_next = self.decoder(torch.cat([emb_t, ctx_t], dim=-1), h)
+        logit_t = self.out_proj(torch.cat([h_next, ctx_t, emb_t], dim=-1))
+        return logit_t, h_next, alpha_t
+
+    def decode_teacher_forced(
+        self,
+        enc_outputs: torch.Tensor,
+        h_init: torch.Tensor,
+        valid_mask: torch.Tensor,
+        dec_in: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Giải mã theo chuỗi dec_in khi đã có đầu ra Encoder và mặt nạ nguồn."""
+        enc_proj = self.attention.w_h(enc_outputs)
+        h = h_init
+        logits_steps: list[torch.Tensor] = []
+        attn_steps: list[torch.Tensor] = []
+        for t in range(dec_in.size(1)):
+            logit_t, h, alpha_t = self.step(dec_in[:, t], h, enc_outputs, valid_mask, enc_proj)
+            logits_steps.append(logit_t)
+            attn_steps.append(alpha_t)
+        return torch.stack(logits_steps, dim=1), torch.stack(attn_steps, dim=1)
+
     def forward(
         self,
         src_ids: torch.Tensor,
@@ -335,19 +372,7 @@ class AttnSeq2Seq(nn.Module):
         enc_outputs, h, valid_mask = self.encode(src_ids, src_lens)
         if not use_padding_mask:
             valid_mask = torch.ones_like(valid_mask, dtype=torch.bool)
-        enc_proj = self.attention.w_h(enc_outputs)
-
-        logits_steps: list[torch.Tensor] = []
-        attn_steps: list[torch.Tensor] = []
-        for t in range(dec_in.size(1)):
-            emb_t = self.tgt_emb(dec_in[:, t])
-            ctx_t, alpha_t = self.attention(h, enc_outputs, valid_mask, enc_proj)
-            h = self.decoder(torch.cat([emb_t, ctx_t], dim=-1), h)
-            logit_t = self.out_proj(torch.cat([h, ctx_t, emb_t], dim=-1))
-            logits_steps.append(logit_t)
-            attn_steps.append(alpha_t)
-
-        return torch.stack(logits_steps, dim=1), torch.stack(attn_steps, dim=1)
+        return self.decode_teacher_forced(enc_outputs, h, valid_mask, dec_in)
 
     @torch.no_grad()
     def greedy_decode(
@@ -369,10 +394,7 @@ class AttnSeq2Seq(nn.Module):
         attn_steps: list[torch.Tensor] = []
 
         for _ in range(max_steps):
-            emb_t = self.tgt_emb(cur_tok)
-            ctx_t, alpha_t = self.attention(h, enc_outputs, valid_mask, enc_proj)
-            h = self.decoder(torch.cat([emb_t, ctx_t], dim=-1), h)
-            logit_t = self.out_proj(torch.cat([h, ctx_t, emb_t], dim=-1))
+            logit_t, h, alpha_t = self.step(cur_tok, h, enc_outputs, valid_mask, enc_proj)
             next_tok = logit_t.argmax(dim=-1)
             preds.append(next_tok)
             logits_steps.append(logit_t)
@@ -384,6 +406,18 @@ class AttnSeq2Seq(nn.Module):
             torch.stack(attn_steps, dim=1),
             torch.stack(logits_steps, dim=1),
         )
+
+
+# === SNIPPET: reordering_experiment | Huấn luyện đối chiếu PlainSeq2Seq vs AttnSeq2Seq và Alignment ===
+@dataclass
+class ReorderingEvalResult:
+    """Kết quả huấn luyện và tensor validation để kiểm chứng Padding Mask."""
+
+    attn_model: AttnSeq2Seq
+    plain_model: PlainSeq2Seq
+    va_src: torch.Tensor
+    va_slens: torch.Tensor
+    va_din: torch.Tensor
 
 
 def compute_seq_metrics(
@@ -407,16 +441,7 @@ def compute_seq_metrics(
     return {"tok_acc": tok_acc, "seq_acc": seq_acc, "long_seq_acc": long_seq_acc}
 
 
-def train_and_evaluate() -> tuple[
-    AttnSeq2Seq,
-    PlainSeq2Seq,
-    dict[str, int],
-    dict[int, str],
-    dict[str, int],
-    dict[int, str],
-    tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor],
-    list[tuple[list[str], list[str]]],
-]:
+def train_and_evaluate() -> ReorderingEvalResult:
     """Huấn luyện và đối chiếu PlainSeq2Seq với AttnSeq2Seq trên tập dữ liệu Việt-Anh."""
     rng = set_seed(SEED)
     train_pairs, val_pairs = build_vi_en_reordering_dataset(rng)
@@ -499,7 +524,7 @@ def train_and_evaluate() -> tuple[
 
     a_pred_toks = decode_until_eos(a_pred[0])
     p_pred_toks = decode_until_eos(p_pred)
-    print("\n=== So sánh dịch trên một câu dài chưa thấy (reordering) ===")
+    print("\n=== So sánh dịch trên câu đảo trật tự (6 token) chưa thấy ===")
     print("Nguồn (Việt)     :", " ".join(s_toks))
     print("Đáp án (Anh)     :", " ".join(t_toks))
     print("PlainSeq2Seq     :", " ".join(p_pred_toks))
@@ -516,58 +541,42 @@ def train_and_evaluate() -> tuple[
         row_vals = " ".join(f"{mat[r_idx, c_idx]:7.3f}" for c_idx in range(len(padded_src_labels)))
         print(f"{t_lbl.ljust(9)}{row_vals}")
 
-    return (
-        attn_model,
-        plain_model,
-        src_stoi,
-        src_itos,
-        tgt_stoi,
-        tgt_itos,
-        (va_src, va_slens, va_din, va_dtgt),
-        val_pairs,
+    return ReorderingEvalResult(
+        attn_model=attn_model,
+        plain_model=plain_model,
+        va_src=va_src,
+        va_slens=va_slens,
+        va_din=va_din,
     )
 
 
 # === SNIPPET: attention_mask_leakage_test | Kiểm chứng tính bất biến với nhiễu tại <pad> ===
 @torch.no_grad()
-def verify_padding_mask_invariance(
-    attn_model: AttnSeq2Seq,
-    va_src: torch.Tensor,
-    va_slens: torch.Tensor,
-    va_din: torch.Tensor,
-) -> None:
+def verify_padding_mask_invariance(eval_res: ReorderingEvalResult) -> None:
     """Kiểm chứng đầu ra không đổi khi nhiễu cực lớn xuất hiện tại các vị trí <pad>."""
-    # Lấy một câu ngắn có nhiều <pad> ở cuối
-    short_idx = int(torch.argmin(va_slens).item())
-    s_ids = va_src[short_idx : short_idx + 1]
-    s_len = va_slens[short_idx : short_idx + 1]
-    t_din = va_din[short_idx : short_idx + 1]
+    attn_model = eval_res.attn_model
+    short_idx = int(torch.argmin(eval_res.va_slens).item())
+    s_ids = eval_res.va_src[short_idx : short_idx + 1]
+    s_len = eval_res.va_slens[short_idx : short_idx + 1]
+    t_din = eval_res.va_din[short_idx : short_idx + 1]
 
     enc_clean, h_init, valid_mask = attn_model.encode(s_ids, s_len)
     enc_corrupt = enc_clean.clone()
     enc_corrupt[~valid_mask] = 50.0  # Gây nhiễu cực lớn vào vị trí <pad>
+    all_ones_mask = torch.ones_like(valid_mask, dtype=torch.bool)
 
-    def run_decoder_with_enc(
-        enc_out: torch.Tensor, mask: torch.Tensor, apply_mask: bool
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        use_mask = mask if apply_mask else torch.ones_like(mask, dtype=torch.bool)
-        enc_proj = attn_model.attention.w_h(enc_out)
-        h = h_init
-        logits_l, attn_l = [], []
-        for t in range(t_din.size(1)):
-            emb_t = attn_model.tgt_emb(t_din[:, t])
-            ctx_t, alpha_t = attn_model.attention(h, enc_out, use_mask, enc_proj)
-            h = attn_model.decoder(torch.cat([emb_t, ctx_t], dim=-1), h)
-            logits_l.append(attn_model.out_proj(torch.cat([h, ctx_t, emb_t], dim=-1)))
-            attn_l.append(alpha_t)
-        return torch.stack(logits_l, dim=1), torch.stack(attn_l, dim=1)
+    logits_clean_masked, attn_clean_masked = attn_model.decode_teacher_forced(
+        enc_clean, h_init, valid_mask, t_din
+    )
+    logits_corrupt_masked, attn_corrupt_masked = attn_model.decode_teacher_forced(
+        enc_corrupt, h_init, valid_mask, t_din
+    )
 
-    logits_clean_masked, attn_clean_masked = run_decoder_with_enc(enc_clean, valid_mask, True)
-    logits_corrupt_masked, attn_corrupt_masked = run_decoder_with_enc(enc_corrupt, valid_mask, True)
-
-    logits_clean_unmasked, _ = run_decoder_with_enc(enc_clean, valid_mask, False)
-    logits_corrupt_unmasked, attn_corrupt_unmasked = run_decoder_with_enc(
-        enc_corrupt, valid_mask, False
+    logits_clean_unmasked, _ = attn_model.decode_teacher_forced(
+        enc_clean, h_init, all_ones_mask, t_din
+    )
+    logits_corrupt_unmasked, attn_corrupt_unmasked = attn_model.decode_teacher_forced(
+        enc_corrupt, h_init, all_ones_mask, t_din
     )
 
     diff_masked_logits = float((logits_clean_masked - logits_corrupt_masked).abs().max().item())
@@ -593,5 +602,5 @@ def verify_padding_mask_invariance(
 
 if __name__ == "__main__":
     verify_hand_example()
-    attn_m, _, _, _, _, _, va_tensors, _ = train_and_evaluate()
-    verify_padding_mask_invariance(attn_m, va_tensors[0], va_tensors[1], va_tensors[2])
+    eval_result = train_and_evaluate()
+    verify_padding_mask_invariance(eval_result)

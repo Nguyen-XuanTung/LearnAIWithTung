@@ -7,8 +7,8 @@ import numpy as np
 
 def _compute_out_dim(size_in: int, kernel_size: int, padding: int, stride: int) -> int:
     """Tính kích thước đầu ra 1 chiều và kiểm tra tính hợp lệ."""
-    if kernel_size <= 0 or stride <= 0 or padding < 0:
-        raise ValueError("kernel_size, stride phải > 0 và padding phải >= 0.")
+    if size_in <= 0 or kernel_size <= 0 or stride <= 0 or padding < 0:
+        raise ValueError("size_in, kernel_size, stride phải > 0 và padding phải >= 0.")
     out_dim = (size_in + 2 * padding - kernel_size) // stride + 1
     if out_dim <= 0:
         raise ValueError("Kích thước đầu ra <= 0; hãy kiểm tra lại kernel_size, stride, padding.")

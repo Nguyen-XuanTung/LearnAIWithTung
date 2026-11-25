@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { LessonReaderPage } from '../../src/features/lesson-reader/LessonReaderPage';
+import { LessonNotesPanel } from '../../src/features/notes/LessonNotesPanel';
 import { QuizPanel } from '../../src/features/quizzes/QuizPanel';
 import { ExercisePanel } from '../../src/features/quizzes/ExercisePanel';
+import { progressRepo } from '../../src/storage/progressRepository';
 import type { CodingExercise, QuizQuestion } from '../../src/types/curriculum';
 
 describe('QuizPanel, ExercisePanel, and LessonReader integration', () => {
@@ -64,16 +66,93 @@ describe('QuizPanel, ExercisePanel, and LessonReader integration', () => {
     expect(screen.getByText(/return v \/ np\.linalg\.norm/)).toBeInTheDocument();
   });
 
-  it('renders LessonReaderPage for fnd-01 with title, KaTeX, and navigation links', async () => {
-    render(
+  it('renders LessonReaderPage for fnd-01 with title, KaTeX, TOC buttons, and navigation links', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const { container } = render(
       <MemoryRouter initialEntries={['/lesson/fnd-01']}>
         <Routes>
           <Route path="/lesson/:lessonId" element={<LessonReaderPage />} />
+          <Route path="/" element={<div>Dashboard Fallback</div>} />
         </Routes>
       </MemoryRouter>,
     );
 
     expect(await screen.findByRole('heading', { name: /Python dành cho Machine Learning/i })).toBeInTheDocument();
     expect(screen.getByText(/Bài sau/i)).toBeInTheDocument();
+
+    // Clicking TOC button scrolls without navigating away to '/'
+    const tocBtn = container.querySelector('aside button');
+    expect(tocBtn).not.toBeNull();
+    fireEvent.click(tocBtn!);
+    expect(screen.queryByText('Dashboard Fallback')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Python dành cho Machine Learning/i })).toBeInTheDocument();
+  });
+
+  it('renders KaTeX in QuizPanel & ExercisePanel and resets QuizPanel on lessonId change', () => {
+    const onSubmitted = vi.fn();
+    const qsA: QuizQuestion[] = [
+      {
+        id: 'qa',
+        type: 'single_choice',
+        question: 'Tính giá trị $x^2 + 1$ tại $x=2$',
+        options: ['$5$', '$3$'],
+        correctAnswer: 0,
+        explanation: 'Vì $2^2 + 1 = 5$.',
+      },
+    ];
+    const qsB: QuizQuestion[] = [
+      {
+        id: 'qb',
+        type: 'single_choice',
+        question: 'Ma trận đơn vị $I_2$ có định thức bằng mấy?',
+        options: ['$0$', '$1$'],
+        correctAnswer: 1,
+        explanation: 'Với $I_2$, $\\det(I_2) = 1$.',
+      },
+    ];
+
+    const { container, rerender } = render(
+      <QuizPanel lessonId="fnd-01" questions={qsA} onSubmitted={onSubmitted} />,
+    );
+    expect(container.querySelectorAll('.katex').length).toBeGreaterThanOrEqual(3);
+
+    fireEvent.click(screen.getAllByRole('radio')[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Nộp bài kiểm tra' }));
+    expect(screen.getByText(/Kết quả:/)).toBeInTheDocument();
+
+    rerender(<QuizPanel lessonId="fnd-02" questions={qsB} onSubmitted={onSubmitted} />);
+    expect(screen.queryByText(/Kết quả:/)).not.toBeInTheDocument();
+
+    const exRender = render(
+      <ExercisePanel
+        exercises={[
+          {
+            id: 'ex-math',
+            title: 'Norm L2',
+            prompt: 'Tính $\\|v\\|_2 = \\sqrt{x^2 + y^2}$',
+            starterCode: 'pass',
+            sampleInput: '[3, 4]',
+            sampleOutput: '5.0',
+            hints: ['Dùng công thức $\\sqrt{3^2 + 4^2}$'],
+            solution: 'return 5.0',
+          },
+        ]}
+        completedIds={[]}
+        onToggleDone={vi.fn()}
+      />,
+    );
+    expect(exRender.container.querySelector('.katex')).not.toBeNull();
+  });
+
+  it('does not overwrite saved notes on slow initial IndexedDB load', async () => {
+    await progressRepo.saveNote('fnd-09', 'general', 'Ghi chú đã lưu từ trước');
+    render(<LessonNotesPanel lessonId="fnd-09" />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Ghi chú cá nhân/i)).toHaveValue('Ghi chú đã lưu từ trước');
+    });
+
+    const saved = await progressRepo.getNotesForLesson('fnd-09');
+    expect(saved[0]?.content).toBe('Ghi chú đã lưu từ trước');
   });
 });

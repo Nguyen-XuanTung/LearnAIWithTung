@@ -68,5 +68,5 @@ node scripts/validate_math.mjs
 - Release handoff report: [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md)
 - Verification reports: `docs/verification/`
 - Software license: **MIT** ([LICENSE](LICENSE))
-- Educational content license: **CC BY-SA 4.0** ([CONTENT_LICENSE.md](CONTENT_LICENSE.md))
+- Educational content license: **CC BY 4.0** ([CONTENT_LICENSE.md](CONTENT_LICENSE.md))
 - Sources & attributions: [ATTRIBUTION.md](ATTRIBUTION.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)

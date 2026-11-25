@@ -44,11 +44,11 @@ Giải pháp thay đổi toàn bộ ngành NLP hiện đại là mô hình **Ti�
 
 Từ kiến trúc Transformer đầy đủ, cộng đồng nghiên cứu tách riêng hai nhánh chuyên biệt tương ứng với hai nhu cầu trên: **BERT** giữ lại phần Encoder, còn **GPT** giữ lại phần Decoder (bỏ lớp Cross-Attention).
 
-### 1. BERT: Encoder-only và Masked Language Modeling (MLM)
+### 1. BERT: kiến trúc Encoder-only và MLM
 
 **BERT** (Bidirectional Encoder Representations from Transformers) sử dụng hoàn toàn khối **Transformer Encoder**. Mỗi token tại vị trí $t$ được phép chú ý tới **mọi token khác ở cả bên trái và bên phải**, ngoại trừ các vị trí đệm `[PAD]`.
 
-Tuy nhiên, nếu cho mô hình hai chiều dự đoán trực tiếp token $x_t$ dựa trên toàn bộ câu, nó có thể "nhìn thấy chính mình" qua các lớp Attention và đạt mất mát bằng 0 một cách tầm thường. BERT giải quyết nút thắt này bằng mục tiêu **Masked Language Modeling (MLM)**: che ngẫu nhiên một tỷ lệ token đầu vào (thường là 15%) và buộc mô hình khôi phục các token bị che đó dựa trên ngữ cảnh hai phía còn lại.
+Tuy nhiên, nếu cho mô hình hai chiều dự đoán trực tiếp token $x_t$ dựa trên toàn bộ câu, nó có thể "nhìn thấy chính mình" qua các lớp Attention và đạt mất mát bằng 0 một cách tầm thường. BERT giải quyết nút thắt này bằng mục tiêu **Masked Language Modeling**: che ngẫu nhiên một tỷ lệ token đầu vào (thường là 15%) và buộc mô hình khôi phục các token bị che đó dựa trên ngữ cảnh hai phía còn lại.
 
 Nếu thay 100% vị trí được chọn bằng token `[MASK]`, sẽ nảy sinh sự lệch phân phối giữa lúc tiền huấn luyện và lúc sử dụng thực tế (khi phân loại hay trích xuất đặc trưng, câu đầu vào không hề chứa `[MASK]`). Vì vậy, BERT áp dụng **quy tắc thay thế 80/10/10** trên tập 15% vị trí được chọn:
 
@@ -58,18 +58,18 @@ Nếu thay 100% vị trí được chọn bằng token `[MASK]`, sẽ nảy sinh
 
 Đầu vào của BERT có dạng `[CLS] + Câu A + [SEP]` (hoặc `[CLS] + Câu A + [SEP] + Câu B + [SEP]` cho cặp câu). Vector biểu diễn tại vị trí mỗi token là tổng của ba bảng embedding có cùng chiều $d_{\text{model}}$: **Token Embedding**, **Positional Embedding** (học được theo vị trí tuyệt đối) và **Segment Embedding** (phân biệt câu A mang chỉ số `0` và câu B mang chỉ số `1`). Trong phiên bản BERT gốc còn có thêm tác vụ phụ Next Sentence Prediction (NSP) trên token `[CLS]`, nhưng các nghiên cứu kế tiếp như RoBERTa cho thấy bỏ NSP và tiền huấn luyện MLM kỹ hơn trên dữ liệu lớn thường hiệu quả hơn.
 
-### 2. GPT: Decoder-only và Causal Language Modeling (CLM)
+### 2. GPT: kiến trúc Decoder-only và CLM
 
 **GPT** (Generative Pre-trained Transformer) đi theo hướng **Transformer Decoder-only**. Để đảm bảo khả năng sinh văn bản tự hồi quy, tại vị trí $t$, mô hình chỉ được phép chú ý tới các token từ $1$ đến $t$ và bị chặn hoàn toàn khỏi mọi vị trí $j > t$ bằng **Causal Mask** (mặt nạ tam giác trên gán giá trị $-\infty$).
 
-Nhờ mặt nạ nhân quả này, GPT không cần che `[MASK]` mà vẫn có thể huấn luyện song song toàn bộ chuỗi $T$ token trong một lượt lan truyền xuôi theo mục tiêu **Causal Language Modeling (CLM)**: đầu ra tại vị trí $t$ dùng để dự đoán token kế tiếp $x_{t+1}$ (tức dịch nhãn mục tiêu sang trái một bước so với đầu vào). Khi suy luận sinh văn bản, mô hình nhận chuỗi mồi ban đầu, dự đoán phân phối xác suất cho token tiếp theo, chọn token mới (theo kiểu tham lam greedy, temperature hoặc top-k), nối vào cuối chuỗi và lặp lại.
+Nhờ mặt nạ nhân quả này, GPT không cần che `[MASK]` mà vẫn có thể huấn luyện song song toàn bộ chuỗi $T$ token trong một lượt lan truyền xuôi theo mục tiêu **Causal Language Modeling**: đầu ra tại vị trí $t$ dùng để dự đoán token kế tiếp $x_{t+1}$ (tức dịch nhãn mục tiêu sang trái một bước so với đầu vào). Khi suy luận sinh văn bản, mô hình nhận chuỗi mồi ban đầu, dự đoán phân phối xác suất cho token tiếp theo, chọn token mới (theo kiểu tham lam greedy, temperature hoặc top-k), nối vào cuối chuỗi và lặp lại.
 
 ### 3. Biểu diễn câu bằng BERT, Cosine Similarity và bước đệm Fine-tuning
 
 Sau khi tiền huấn luyện, làm thế nào dùng BERT cho các bài toán hiểu ngôn ngữ hoặc tìm kiếm ngữ nghĩa?
 
 - **Rút trích vector câu và Cosine Similarity**: Ta có thể lấy vector ẩn tầng cuối tại token `[CLS]`, hoặc phổ biến hơn là dùng **Mean Pooling** (lấy trung bình cộng có mặt nạ các vector ẩn trên mọi token không phải `[PAD]`) rồi chuẩn hóa L2. Độ tương đồng ngữ nghĩa giữa hai câu $u$ và $v$ được đo bằng $\cos(u, v) = \frac{u^\top v}{\lVert u \rVert_2 \lVert v \rVert_2}$.
-- **Chia sẻ trọng số (Weight Tying)**: Cả BERT và GPT thường buộc ma trận chiếu đầu ra từ $d_{\text{model}}$ ra kích thước từ vựng $V$ chia sẻ chung bộ nhớ với bảng Token Embedding ($W_{\text{vocab}} = E^\top$), giúp giảm đáng kể số tham số cần học khi $V$ lớn.
+- **Chia sẻ trọng số (Weight Tying)**: Cả BERT và GPT thường buộc ma trận chiếu đầu ra từ $d_{\text{model}}$ ra kích thước từ vựng $V$ chia sẻ chung bộ nhớ với bảng Token Embedding ($W_{\text{vocab}} = E$), giúp giảm đáng kể số tham số cần học khi $V$ lớn.
 - **Thích ứng mô hình cho tác vụ hạ nguồn**: Mô hình tiền huấn luyện có thể được điều chỉnh bằng **Full Fine-tuning** (cập nhật toàn bộ tham số với tốc độ học nhỏ) hoặc **Parameter-Efficient Fine-Tuning (PEFT)** như **LoRA**. Ý tưởng của LoRA là đóng băng ma trận trọng số gốc $W_0$ và chỉ học một phần bù hạng thấp $\Delta W = B A$ có số tham số rất nhỏ, giúp tiết kiệm bộ nhớ khi tinh chỉnh các mô hình lớn. Nội dung chi tiết về Fine-tuning, tìm kiếm ngữ nghĩa nâng cao và LoRA sẽ được thực hành chuyên sâu ở bài `nlp-11`.
 
 ![Sơ đồ so sánh kiến trúc BERT (Encoder / MLM) và GPT (Decoder / CLM)](/diagrams/nlp-10.svg)
@@ -87,12 +87,12 @@ $$
 $$
 
 Trong đó:
-- Ở **BERT (Encoder)**, cờ causal tắt nên mọi cặp $(i, j)$ không phải `[PAD]` đều có $M_{n, i, j} = 0$, cho phép thông tin chảy theo hai chiều.
-- Ở **GPT (Decoder)**, điều kiện $j > i$ gán $M_{n, i, j} = -\infty$, khiến $\alpha_{n, i, j} = \exp(-\infty) / \dots = 0$ sau Softmax và đảm bảo đầu ra tại bước $i$ độc lập hoàn toàn với các token tương lai.
+- Ở **BERT**, cờ causal tắt nên mọi cặp $(i, j)$ không phải `[PAD]` đều có $M_{n, i, j} = 0$, cho phép thông tin chảy theo hai chiều.
+- Ở **GPT**, điều kiện $j > i$ gán $M_{n, i, j} = -\infty$, khiến $\alpha_{n, i, j} = \exp(-\infty) / \dots = 0$ sau Softmax và đảm bảo đầu ra tại bước $i$ độc lập hoàn toàn với các token tương lai.
 
-### 2. Hàm mất mát Masked Language Modeling (MLM)
+### 2. Hàm mất mát MLM
 
-Cho chuỗi đầu vào $x = (x_1, \dots, x_T)$ đã áp dụng quy tắc che 80/10/10 thành $\tilde{x}$, gọi $\mathcal{M} \subset \{1, \dots, T\}$ là tập các chỉ số vị trí được chọn để che. Với bảng embedding $E \in \mathbb{R}^{V \times d_{\text{model}}}$, tại mỗi vị trí $t \in \mathcal{M}$, mô hình chiếu trạng thái ẩn tầng cuối $h_t \in \mathbb{R}^{d_{\text{model}}}$ qua ma trận $W_{\text{vocab}} \in \mathbb{R}^{d_{\text{model}} \times V}$ (khi chia sẻ trọng số thì $W_{\text{vocab}} = E^\top$) để thu được logits $z_t = W_{\text{vocab}}^\top h_t \in \mathbb{R}^V$:
+Cho chuỗi đầu vào $x = (x_1, \dots, x_T)$ đã áp dụng quy tắc che 80/10/10 thành $\tilde{x}$, gọi $\mathcal{M} \subset \{1, \dots, T\}$ là tập các chỉ số vị trí được chọn để che. Với bảng embedding $E \in \mathbb{R}^{V \times d_{\text{model}}}$, tại mỗi vị trí $t \in \mathcal{M}$, mô hình chiếu trạng thái ẩn tầng cuối $h_t \in \mathbb{R}^{d_{\text{model}}}$ qua ma trận $W_{\text{vocab}} \in \mathbb{R}^{V \times d_{\text{model}}}$ (khi chia sẻ trọng số thì $W_{\text{vocab}} = E$) để thu được logits $z_t = W_{\text{vocab}} h_t \in \mathbb{R}^V$:
 
 $$
 L_{\text{MLM}}(\theta) = -\frac{1}{|\mathcal{M}|} \sum_{t \in \mathcal{M}} \log P_\theta(x_t \mid \tilde{x}) = -\frac{1}{|\mathcal{M}|} \sum_{t \in \mathcal{M}} \log \frac{\exp(z_{t, x_t})}{\sum_{v=1}^{V} \exp(z_{t, v})}
@@ -100,7 +100,7 @@ $$
 
 Trong PyTorch, các vị trí $t \notin \mathcal{M}$ được gán nhãn `-100` để `nn.CrossEntropyLoss(ignore_index=-100)` bỏ qua cả tử số lẫn mẫu số trung bình. Giả định ẩn của MLM là các token bị che trong cùng một câu được dự đoán độc lập có điều kiện với nhau khi đã biết ngữ cảnh $\tilde{x}$.
 
-### 3. Hàm mất mát Causal Language Modeling (CLM) và Perplexity
+### 3. Hàm mất mát CLM và Perplexity
 
 Khác với MLM chỉ ước lượng phân phối có điều kiện từng phần, GPT mô hình hóa trực tiếp xác suất đồng thời của cả chuỗi token theo quy tắc nhân xác suất:
 
@@ -188,17 +188,18 @@ File `examples/natural-language-processing/nlp-10.py` cài đặt hoàn chỉnh 
 
 - **Đoạn `masks_and_mlm_clm_hand`**: Cài đặt `build_attention_mask` dùng chung cho cả hai kiến trúc, `apply_bert_masking` theo chuẩn 80/10/10 và `verify_hand_example()`. Kết quả chạy khớp chính xác với ví dụ tính tay ở trên: `BERT weights[t=1] = [0.0634, 0.4683, 0.4683, 0.0]`, `GPT weights[t=1] = [0.1192, 0.8808, 0.0, 0.0]`, `MLM Loss = 0.4938`, `CLM Loss = 0.5447` và `Perplexity = 1.7241`.
 - **Đoạn `bert_gpt_architectures`**: Cài đặt `TransformerBlock` (Pre-LN) và `MiniTransformerLM` (`d_model=48, num_heads=4, num_layers=2, d_ff=96`) dùng `self.lm_head.weight = self.token_emb.weight` cho weight tying, cung cấp hai phương thức ứng dụng thực tế là `mean_pool_embeddings` (BERT) và `generate_greedy` (GPT).
-- **Đoạn `pretrain_and_probe_experiment`**: Tiền huấn luyện `Mini-BERT` và `Mini-GPT` trên kho văn bản tiếng Việt gồm `288` câu (`230` train, `58` validation, `75` token) thuộc 4 chủ đề (`the_thao`, `am_thuc`, `cong_nghe`, `giao_duc`).
-  - **Thí nghiệm 1 (Điền từ phụ thuộc ngữ cảnh phải)**: Trên 16 câu kiểm thử dạng `"hôm nay minh mang [MASK] ra ..."`, tiền tố trước `[MASK]` giống hệt nhau ở cả 4 chủ đề. `Mini-BERT` đạt độ chính xác `15/16 (0.9375)` nhờ nhìn được cụm hành động phía sau như `"ra sân cầu lông"` hay `"ra bếp nấu canh"`, còn `Mini-GPT` chỉ đạt `1/16 (0.0625)` vì mặt nạ causal chặn toàn bộ ngữ cảnh bên phải (dự đoán lặp lại một từ `'giày'` cho cả 4 chủ đề).
-  - **Thí nghiệm 2 (Sinh văn bản tự hồi quy)**: `Mini-GPT` đạt `Val CLM Loss = 0.6186` (`Val Perplexity = 1.8563`) và hoàn thành mạch lạc các câu mồi như `'hôm nay minh mang máy'` thành `'hôm nay minh mang máy ra phòng lập trình'`.
-  - **Thí nghiệm 3 (Tìm kiếm ngữ nghĩa với Mean-Pooling Cosine Similarity)**: Sau khi tiền huấn luyện MLM (và chuẩn hóa trừ trung bình cộng để giảm tính dị hướng của không gian embedding), độ tương đồng Cosine giữa các cụm cùng chủ đề tăng từ `-0.0143` lên `+0.0891`, tách biệt rõ rệt với cặp khác chủ đề (`-0.1018`). Với câu truy vấn `'chiều nay nam mang chuột ra lab viết mã'`, cả 3 kết quả top đầu trả về từ tập validation đều thuộc chủ đề `cong_nghe` (`cos >= 0.9993`).
+- **Đoạn `train_mlm_vs_clm`**: Tiền huấn luyện `Mini-BERT` và `Mini-GPT` trên kho văn bản tiếng Việt gồm `256` câu (`204` train, `52` validation, `75` token) thuộc 4 chủ đề (`the_thao`, `am_thuc`, `cong_nghe`, `giao_duc`), trong đó các tổ hợp dùng cho Cloze probe và truy vấn đều được tách riêng khỏi dữ liệu huấn luyện lẫn validation.
+- **Đoạn `probes_and_generation`**: Đánh giá ba năng lực trên dữ liệu chưa từng thấy:
+  - **Thí nghiệm 1 (Điền từ phụ thuộc ngữ cảnh phải)**: Trên 16 câu kiểm thử chưa thấy dạng `"hôm nay minh mang [MASK] ra ..."`, tiền tố trước `[MASK]` giống hệt nhau ở cả 4 chủ đề. `Mini-BERT` đạt độ chính xác `14/16 (0.8750)` nhờ nhìn được cụm hành động phía sau như `"ra sân cầu lông"` hay `"ra bếp nấu canh"`, còn `Mini-GPT` chỉ đạt `1/16 (0.0625)` vì mặt nạ causal chặn toàn bộ ngữ cảnh bên phải (dự đoán lặp lại một từ `'ấm'` cho cả 4 chủ đề).
+  - **Thí nghiệm 2 (Sinh văn bản tự hồi quy)**: `Mini-GPT` đạt `Val CLM Loss = 0.6574` (`Val Perplexity = 1.9297`) và hoàn thành mạch lạc câu mồi `'hôm nay minh mang máy'` thành `'hôm nay minh mang máy ra phòng lập trình'`, đồng thời bộc lộ hạn chế trôi chủ đề trên tổ hợp hiếm khi chưa qua fine-tuning (`'chiều nay nam mang nồi'` -> `'ra phòng lập trình'`).
+  - **Thí nghiệm 3 (Tìm kiếm ngữ nghĩa với Mean-Pooling Cosine Similarity)**: Kết quả cho thấy rõ hiện tượng dị hướng của embedding thô: trước và sau MLM, Cosine thô giữa các cặp cùng chủ đề và khác chủ đề đều dồn vào khoảng `0.93-0.98` (Top-1 chỉ đạt `0.2500`). Khi áp dụng chuẩn hóa trừ trung bình cộng, Top-1 trên tập mô tả ngắn tăng lên `0.3125`; với câu truy vấn chưa thấy `'chiều nay nam mang chuột ra lab viết mã'`, cả 3 kết quả top đầu trên tập validation đều thuộc chủ đề `cong_nghe` (`cos=0.5289` sau trừ trung bình, thay vì `cos=0.9466` bị thổi phồng khi đo thô).
 
 ## Khi nào nên sử dụng?
 
 | Họ kiến trúc | Đại diện tiêu biểu | Phù hợp nhất cho | Giới hạn cần lưu ý |
 | --- | --- | --- | --- |
-| **Encoder-only (MLM)** | BERT, RoBERTa, PhoBERT | Phân loại văn bản, gán nhãn NER/POS, tìm kiếm ngữ nghĩa, trích xuất embedding câu | Không sinh văn bản tự nhiên trực tiếp; bị giới hạn bởi độ dài ngữ cảnh cố định của Positional Embedding |
-| **Decoder-only (CLM)** | GPT, LLaMA, Qwen | Sinh văn bản, hoàn thành code, đối thoại, trả lời theo ngữ cảnh (in-context learning) | Chỉ nhìn một chiều từ trái sang phải ở mỗi token nên kém tối ưu hơn Encoder thuần khi trích xuất embedding tĩnh cho tìm kiếm nếu không tinh chỉnh thêm |
+| **Encoder-only** | BERT, RoBERTa, PhoBERT | Phân loại văn bản, gán nhãn NER/POS, tìm kiếm ngữ nghĩa, trích xuất embedding câu | Không sinh văn bản tự nhiên trực tiếp; bị giới hạn bởi độ dài ngữ cảnh cố định của Positional Embedding |
+| **Decoder-only** | GPT, LLaMA, Qwen | Sinh văn bản, hoàn thành code, đối thoại, trả lời theo ngữ cảnh (in-context learning) | Chỉ nhìn một chiều từ trái sang phải ở mỗi token nên kém tối ưu hơn Encoder thuần khi trích xuất embedding tĩnh cho tìm kiếm nếu không tinh chỉnh thêm |
 | **Encoder-Decoder** | T5, BART, mBART | Dịch máy, tóm tắt văn bản có điều kiện đầu vào dài | Kiến trúc hai nhánh nặng hơn khi chỉ cần phân loại hoặc chỉ cần sinh tiếp nối đơn thuần |
 
 ## Lỗi thường gặp
@@ -215,8 +216,8 @@ Hoàn thành bốn câu hỏi trắc nghiệm kiểm tra quy tắc che 80/10/10 
 
 ## Tóm tắt
 
-- **BERT (Encoder-only)** sử dụng **Attention hai chiều** (chỉ che `[PAD]`) và tiền huấn luyện bằng **Masked Language Modeling (MLM)** theo quy tắc thay thế 80/10/10 trên 15% token, rất mạnh cho các tác vụ hiểu ngữ cảnh, phân loại và tìm kiếm ngữ nghĩa.
-- **GPT (Decoder-only)** sử dụng **Causal Mask** (che các vị trí tương lai $j > i$) để huấn luyện song song mục tiêu **Causal Language Modeling (CLM)**, tối ưu trực tiếp tích xác suất chuỗi và chỉ số Perplexity $\exp(L_{\text{CLM}})$, là nền tảng cho sinh văn bản tự hồi quy.
+- **BERT** sử dụng **Attention hai chiều** (chỉ che `[PAD]`) và tiền huấn luyện bằng **MLM** theo quy tắc thay thế 80/10/10 trên 15% token, rất mạnh cho các tác vụ hiểu ngữ cảnh, phân loại và tìm kiếm ngữ nghĩa.
+- **GPT** sử dụng **Causal Mask** (che các vị trí tương lai $j > i$) để huấn luyện song song mục tiêu **CLM**, tối ưu trực tiếp tích xác suất chuỗi và chỉ số Perplexity $\exp(L_{\text{CLM}})$, là nền tảng cho sinh văn bản tự hồi quy.
 - **Mean Pooling** trên các token hợp lệ của BERT kết hợp chuẩn hóa L2 cho phép đo độ tương đồng ngữ nghĩa qua Cosine Similarity, đồng thời mở đường cho kỹ thuật Fine-tuning và PEFT/LoRA ở bài `nlp-11`.
 
 ## Tài liệu tham khảo

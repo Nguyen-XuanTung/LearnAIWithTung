@@ -106,8 +106,10 @@ def estimate_homography_dlt(
         T_dst = np.eye(3, dtype=np.float64)
 
     A = build_dlt_matrix(src_used, dst_used)
-    _, _, vt = np.linalg.svd(A, full_matrices=True)
+    _, s_vals, vt = np.linalg.svd(A, full_matrices=True)
     H_norm = vt[-1].reshape(3, 3)
+    if s_vals[7] < 1e-10 or abs(float(np.linalg.det(H_norm))) < 1e-10:
+        raise ValueError("Cấu hình điểm suy biến (có từ 3 điểm thẳng hàng trở lên), không xác định duy nhất H.")
 
     if normalize:
         H = np.linalg.inv(T_dst) @ H_norm @ T_src
@@ -136,17 +138,18 @@ def warp_perspective_numpy_bilinear(
     ys = np.arange(height_out, dtype=np.float64)
     grid_x, grid_y = np.meshgrid(xs, ys)
     dst_coords = np.column_stack([grid_x.ravel(), grid_y.ravel()])
-    src_coords = apply_homography(H_inv, dst_coords)
-
-    sx = src_coords[:, 0].reshape(height_out, width_out)
-    sy = src_coords[:, 1].reshape(height_out, width_out)
+    src_h = to_homogeneous(dst_coords) @ H_inv.T
+    w_src = src_h[:, 2]
+    valid_w = (np.abs(w_src) >= 1e-12).reshape(height_out, width_out)
+    safe_w = np.where(np.abs(w_src) >= 1e-12, w_src, 1.0)
+    sx = (src_h[:, 0] / safe_w).reshape(height_out, width_out)
+    sy = (src_h[:, 1] / safe_w).reshape(height_out, width_out)
 
     h_in, w_in = img.shape[:2]
+    is_2d = img.ndim == 2
+    img_3d = img[:, :, None] if is_2d else img
     # Đệm 1 pixel 0 ở biên để khớp quy ước BORDER_CONSTANT khi nội suy song tuyến tính
-    if img.ndim == 2:
-        padded = np.pad(img.astype(np.float64), ((1, 1), (1, 1)), mode="constant", constant_values=0.0)
-    else:
-        padded = np.pad(img.astype(np.float64), ((1, 1), (1, 1), (0, 0)), mode="constant", constant_values=0.0)
+    padded = np.pad(img_3d.astype(np.float64), ((1, 1), (1, 1), (0, 0)), mode="constant", constant_values=0.0)
 
     sx_p = sx + 1.0
     sy_p = sy + 1.0
@@ -155,32 +158,23 @@ def warp_perspective_numpy_bilinear(
     x1 = x0 + 1
     y1 = y0 + 1
 
-    valid = (sx_p >= 0.0) & (sx_p <= w_in + 1.0) & (sy_p >= 0.0) & (sy_p <= h_in + 1.0)
+    valid = valid_w & (sx_p >= 0.0) & (sx_p <= w_in + 1.0) & (sy_p >= 0.0) & (sy_p <= h_in + 1.0)
     x0_c = np.clip(x0, 0, w_in + 1)
     x1_c = np.clip(x1, 0, w_in + 1)
     y0_c = np.clip(y0, 0, h_in + 1)
     y1_c = np.clip(y1, 0, h_in + 1)
 
-    wx = sx_p - x0
-    wy = sy_p - y0
-    if img.ndim == 2:
-        out = (
-            (1.0 - wy) * (1.0 - wx) * padded[y0_c, x0_c]
-            + (1.0 - wy) * wx * padded[y0_c, x1_c]
-            + wy * (1.0 - wx) * padded[y1_c, x0_c]
-            + wy * wx * padded[y1_c, x1_c]
-        )
-        out = np.where(valid, out, 0.0)
-    else:
-        wx3 = wx[..., None]
-        wy3 = wy[..., None]
-        out = (
-            (1.0 - wy3) * (1.0 - wx3) * padded[y0_c, x0_c]
-            + (1.0 - wy3) * wx3 * padded[y0_c, x1_c]
-            + wy3 * (1.0 - wx3) * padded[y1_c, x0_c]
-            + wy3 * wx3 * padded[y1_c, x1_c]
-        )
-        out = np.where(valid[..., None], out, 0.0)
+    wx3 = (sx_p - x0)[..., None]
+    wy3 = (sy_p - y0)[..., None]
+    out = (
+        (1.0 - wy3) * (1.0 - wx3) * padded[y0_c, x0_c]
+        + (1.0 - wy3) * wx3 * padded[y0_c, x1_c]
+        + wy3 * (1.0 - wx3) * padded[y1_c, x0_c]
+        + wy3 * wx3 * padded[y1_c, x1_c]
+    )
+    out = np.where(valid[..., None], out, 0.0)
+    if is_2d:
+        out = out[:, :, 0]
     return np.clip(np.rint(out), 0, 255).astype(np.uint8)
 
 
@@ -226,7 +220,7 @@ def verify_hand_worked_example() -> None:
     print("Sai lệch tuyệt đối max (NumPy vs OpenCV trên lưới 5x5):", int(np.max(np.abs(warped_np.astype(int) - warped_cv.astype(int)))))
 
 
-# === SNIPPET: ransac_homography | Ước lượng Homography bền vững với RANSAC và khử ngoại lệ ===
+# === SNIPPET: ransac_homography | Ước lượng Homography bền vững với RANSAC và khử ngoại lai ===
 def _is_collinear_triple(pts4: np.ndarray, tol: float = 1e-6) -> bool:
     """Kiểm tra có 3 điểm nào trong 4 điểm gần thẳng hàng hay không."""
     triples = [(0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)]
@@ -246,7 +240,7 @@ def ransac_homography(
     max_iters: int = 500,
     rng: np.random.Generator | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Tìm Homography bền vững trước ngoại lệ bằng RANSAC và tinh chỉnh trên inliers."""
+    """Tìm Homography bền vững trước ngoại lai bằng RANSAC và tinh chỉnh trên inliers."""
     if rng is None:
         rng = np.random.default_rng(SEED)
     n = src_pts.shape[0]
@@ -286,7 +280,7 @@ def ransac_homography(
 
 
 def run_ransac_experiment() -> None:
-    """Thử nghiệm RANSAC với 16 cặp điểm đúng (có nhiễu) và 8 cặp ngoại lệ."""
+    """Thử nghiệm RANSAC với 16 cặp điểm đúng (có nhiễu) và 8 cặp ngoại lai."""
     print("\n=== 2. Ước lượng Homography bền vững với RANSAC ===")
     rng = np.random.default_rng(SEED)
 

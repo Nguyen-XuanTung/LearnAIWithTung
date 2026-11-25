@@ -23,12 +23,12 @@ def mlp_forward_with_cache(
     """
     if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] == 0:
         raise ValueError("X phải là ma trận 2D không rỗng có shape (N, d_in).")
-    if W1.ndim != 2 or W1.shape[1] != X.shape[1]:
-        raise ValueError("W1 phải có shape (h, d_in) khớp với số cột của X.")
+    if W1.ndim != 2 or W1.shape[0] == 0 or W1.shape[1] != X.shape[1]:
+        raise ValueError("W1 phải có shape (h, d_in) với h >= 1 và khớp số cột của X.")
     if b1.ndim != 1 or b1.shape[0] != W1.shape[0]:
         raise ValueError("b1 phải là vector 1D có độ dài bằng số hàng h của W1.")
-    if W2.ndim != 2 or W2.shape[1] != W1.shape[0]:
-        raise ValueError("W2 phải có shape (K, h) khớp với số chiều ẩn h.")
+    if W2.ndim != 2 or W2.shape[0] == 0 or W2.shape[1] != W1.shape[0]:
+        raise ValueError("W2 phải có shape (K, h) với K >= 1 và khớp số chiều ẩn h.")
     if b2.ndim != 1 or b2.shape[0] != W2.shape[0]:
         raise ValueError("b2 phải là vector 1D có độ dài bằng số lớp K của W2.")
 

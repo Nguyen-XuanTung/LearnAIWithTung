@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import os
 import time
-
-os.environ.setdefault("MPLBACKEND", "Agg")
 
 import numpy as np
 import torch
@@ -23,13 +20,16 @@ def set_seed(seed: int = SEED) -> np.random.Generator:
 
 
 def sigmoid(x: np.ndarray) -> np.ndarray:
-    """Tính hàm Sigmoid ổn định số học."""
+    """Tính hàm Sigmoid ổn định số học bằng phân nhánh có mặt nạ."""
     x_arr = np.asarray(x, dtype=np.float64)
-    return np.where(
-        x_arr >= 0,
-        1.0 / (1.0 + np.exp(-x_arr)),
-        np.exp(x_arr) / (1.0 + np.exp(x_arr)),
-    )
+    orig_shape = x_arr.shape
+    flat = np.atleast_1d(x_arr).ravel()
+    out = np.empty_like(flat, dtype=np.float64)
+    pos = flat >= 0.0
+    out[pos] = 1.0 / (1.0 + np.exp(-flat[pos]))
+    exp_neg = np.exp(flat[~pos])
+    out[~pos] = exp_neg / (1.0 + exp_neg)
+    return out.reshape(orig_shape)
 
 
 # === SNIPPET: hand_skipgram_sgns | Tính tay Skip-gram Softmax và Negative Sampling ===

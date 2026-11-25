@@ -40,3 +40,10 @@ Tài liệu này tổng hợp kết quả kiểm tra văn phong tiếng Việt t
   - Thay cụm mang tính khẩu ngữ hoặc tiếp thị (*"ở rất nhiều điểm chạm"* -> *"ở rất nhiều bài toán quen thuộc"* trong `nlp-03.md`, *"trả về True tuyệt đối"* -> *"trả về True"* trong `nlp-02.md`).
   - Dịch các cụm tiếng Anh còn sót (*"3rd ed. draft"* -> *"bản nháp web ấn bản thứ 3"* trong `nlp-12.md`).
   - Khôi phục toàn vẹn định dạng Markdown và KaTeX trong `nlp-10.ipynb`.
+
+## Cập nhật sau đợt kiểm toán độc lập lần 2
+
+- Mở rộng `docs/content/TERMINOLOGY.md` thêm `Receptive field -> vùng cảm thụ`, `Segmentation -> phân vùng`, `Outlier -> điểm ngoại lai`, `Neuron -> neuron`, đồng thời rà soát thay thế thống nhất các biến thể `nơ-ron`, `mạng nơ-ron`, `phân đoạn` (theo nghĩa segmentation), `ngoại lệ` (theo nghĩa outlier) và `thặng dư` (theo nghĩa phần dư/residual) trên toàn bộ 5 môn.
+- Việt hóa toàn bộ tiêu đề cell trong 82 Jupyter Notebook, loại bỏ các dòng comment/tiêu đề thừa như `(không dùng plt.show())` và bảo đảm mọi biểu đồ đều gọi `plt.show()` trước `plt.close()` để nhúng ảnh PNG trực tiếp vào file `.ipynb` tải về (81/82 notebook có ảnh biểu đồ nhúng).
+- Thay thế các lựa chọn nhiễu mang tính hài hước/phi thực tế ở quiz `nlp-01`, `nlp-03`, `nlp-12`, chuẩn hóa wording ở `cv-09`, `dl-02/04/06/07/09`, `ml-assess-04/11/21`, sửa 1 lỗi ngoặc đơn nối tiếp ở `content/references/algorithms.json`.
+- Xác nhận `.venv\Scripts\python.exe scripts/lint_vietnamese.py` đạt **0 vi phạm**.

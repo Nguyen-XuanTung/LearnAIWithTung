@@ -8,16 +8,13 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 
 import cv2
 import numpy as np
-import torch
 
 SEED = 42
 
 
 def set_seed(seed: int = SEED) -> np.random.Generator:
-    """Thiết lập seed cố định cho NumPy và PyTorch CPU."""
-    rng = np.random.default_rng(seed)
-    torch.manual_seed(seed)
-    return rng
+    """Thiết lập seed cố định cho NumPy."""
+    return np.random.default_rng(seed)
 
 
 def compute_iou_and_dice(pred_mask: np.ndarray, gt_mask: np.ndarray) -> tuple[float, float]:
@@ -217,10 +214,10 @@ def verify_morphology_5x5() -> None:
     print(f"Lưu ý biên OpenCV mặc định trên lưới 5x5 -> Số pixel foreground={int((cv_closed_default > 0).sum())}/25")
 
 
-# === SNIPPET: morphology_pipeline | Làm sạch mặt nạ, đo IoU/Dice và chuyển sang PyTorch tensor ===
+# === SNIPPET: morphology_pipeline | Làm sạch mặt nạ, đo IoU/Dice và chuyển sang mảng NCHW chuẩn PyTorch ===
 def run_cleanup_and_tensor_bridge(bgr_img: np.ndarray, mask_adapt: np.ndarray, gt_mask: np.ndarray) -> None:
-    """Áp dụng Opening + Closing trên mặt nạ Adaptive và chuyển sang tensor PyTorch (N, C, H, W)."""
-    print("\n=== 3. Làm sạch mặt nạ thực tế và chuyển đổi sang PyTorch tensor ===")
+    """Áp dụng Opening + Closing trên mặt nạ Adaptive và chuyển sang bố cục NCHW (N, C, H, W) chuẩn PyTorch."""
+    print("\n=== 3. Làm sạch mặt nạ thực tế và chuyển đổi sang bố cục NCHW chuẩn PyTorch ===")
 
     iou_raw, dice_raw = compute_iou_and_dice(mask_adapt, gt_mask)
     opened = opening_numpy(mask_adapt, kernel_size=3)
@@ -232,21 +229,21 @@ def run_cleanup_and_tensor_bridge(bgr_img: np.ndarray, mask_adapt: np.ndarray, g
     print(f"Sau Opening (xóa nhiễu muối)   : IoU={iou_open:.4f} | Dice={dice_open:.4f}")
     print(f"Sau Closing (lấp lỗ tiêu)      : IoU={iou_clean:.4f} | Dice={dice_clean:.4f}")
 
-    # Chuyển ảnh OpenCV (H, W, 3) BGR uint8 -> RGB -> PyTorch (N, C, H, W) float32 [0, 1]
+    # Chuyển ảnh OpenCV (H, W, 3) BGR uint8 -> RGB -> bố cục (N, C, H, W) float32 [0, 1] sẵn sàng cho torch.from_numpy
     rgb_img = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2RGB)
-    img_tensor = torch.from_numpy(rgb_img).permute(2, 0, 1).unsqueeze(0).to(torch.float32) / 255.0
-    mask_tensor_float = torch.from_numpy((cleaned > 0).astype(np.float32)).unsqueeze(0).unsqueeze(0)
-    mask_tensor_long = torch.from_numpy((cleaned > 0).astype(np.int64)).unsqueeze(0)
+    img_nchw = np.transpose(rgb_img, (2, 0, 1))[np.newaxis, ...].astype(np.float32) / 255.0
+    mask_nchw_float = (cleaned > 0).astype(np.float32)[np.newaxis, np.newaxis, ...]
+    mask_nhw_long = (cleaned > 0).astype(np.int64)[np.newaxis, ...]
 
     print(
         f"Ảnh BGR NumPy: shape={bgr_img.shape}, dtype={bgr_img.dtype} | "
-        f"PyTorch img: shape={tuple(img_tensor.shape)}, dtype={img_tensor.dtype}, "
-        f"range=[{img_tensor.min().item():.2f}, {img_tensor.max().item():.2f}]"
+        f"NCHW img: shape={img_nchw.shape}, dtype={img_nchw.dtype}, "
+        f"range=[{float(img_nchw.min()):.2f}, {float(img_nchw.max()):.2f}]"
     )
     print(
         f"Mặt nạ NumPy: shape={cleaned.shape}, dtype={cleaned.dtype} | "
-        f"PyTorch BCE mask={tuple(mask_tensor_float.shape)} ({mask_tensor_float.dtype}), "
-        f"CE mask={tuple(mask_tensor_long.shape)} ({mask_tensor_long.dtype})"
+        f"BCE mask={mask_nchw_float.shape} ({mask_nchw_float.dtype}), "
+        f"CE mask={mask_nhw_long.shape} ({mask_nhw_long.dtype})"
     )
 
 

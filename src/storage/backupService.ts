@@ -154,6 +154,96 @@ export function validateBackupJsonText(rawText: string): ImportPreview {
     }
   }
 
+  for (const note of candidate.notes) {
+    if (
+      !note ||
+      typeof note.lessonId !== 'string' ||
+      typeof note.sectionId !== 'string' ||
+      typeof note.content !== 'string'
+    ) {
+      return {
+        valid: false,
+        error: 'Bản ghi ghi chú không hợp lệ.',
+        progressCount: 0,
+        completedCount: 0,
+        notesCount: 0,
+        bookmarksCount: 0,
+        quizAttemptsCount: 0,
+        studySessionsCount: 0,
+      };
+    }
+  }
+
+  for (const bm of candidate.bookmarks) {
+    if (
+      !bm ||
+      typeof bm.lessonId !== 'string' ||
+      typeof bm.kind !== 'string' ||
+      typeof bm.targetId !== 'string' ||
+      typeof bm.title !== 'string'
+    ) {
+      return {
+        valid: false,
+        error: 'Bản ghi bookmark không hợp lệ.',
+        progressCount: 0,
+        completedCount: 0,
+        notesCount: 0,
+        bookmarksCount: 0,
+        quizAttemptsCount: 0,
+        studySessionsCount: 0,
+      };
+    }
+  }
+
+  if (candidate.quizAttempts !== undefined) {
+    if (
+      !Array.isArray(candidate.quizAttempts) ||
+      candidate.quizAttempts.some(
+        (qa) =>
+          !qa ||
+          typeof qa.lessonId !== 'string' ||
+          typeof qa.score !== 'number' ||
+          typeof qa.total !== 'number' ||
+          typeof qa.submittedAt !== 'string',
+      )
+    ) {
+      return {
+        valid: false,
+        error: 'Bản ghi lịch sử quiz không hợp lệ.',
+        progressCount: 0,
+        completedCount: 0,
+        notesCount: 0,
+        bookmarksCount: 0,
+        quizAttemptsCount: 0,
+        studySessionsCount: 0,
+      };
+    }
+  }
+
+  if (candidate.studySessions !== undefined) {
+    if (
+      !Array.isArray(candidate.studySessions) ||
+      candidate.studySessions.some(
+        (ss) =>
+          !ss ||
+          typeof ss.lessonId !== 'string' ||
+          typeof ss.date !== 'string' ||
+          typeof ss.activeSeconds !== 'number',
+      )
+    ) {
+      return {
+        valid: false,
+        error: 'Bản ghi phiên học không hợp lệ.',
+        progressCount: 0,
+        completedCount: 0,
+        notesCount: 0,
+        bookmarksCount: 0,
+        quizAttemptsCount: 0,
+        studySessionsCount: 0,
+      };
+    }
+  }
+
   const safePayload: BackupPayloadV1 = {
     schemaVersion: 1,
     app: 'LearnAIWithTung',
@@ -281,6 +371,34 @@ export async function applyBackupImport(
             .first();
           if (!existing) {
             await database.bookmarks.add(stripOptionalId(bm));
+          }
+        }
+        const existingAttempts = await database.quizAttempts.toArray();
+        const attemptKeys = new Set(
+          existingAttempts.map((qa) => `${qa.lessonId}|${qa.submittedAt}|${qa.score}|${qa.total}`),
+        );
+        for (const qa of payload.quizAttempts) {
+          const key = `${qa.lessonId}|${qa.submittedAt}|${qa.score}|${qa.total}`;
+          if (!attemptKeys.has(key)) {
+            attemptKeys.add(key);
+            await database.quizAttempts.add(stripOptionalId(qa));
+          }
+        }
+        for (const ss of payload.studySessions) {
+          const existing = await database.studySessions
+            .where('[lessonId+date]')
+            .equals([ss.lessonId, ss.date])
+            .first();
+          if (!existing) {
+            await database.studySessions.add(stripOptionalId(ss));
+          } else if (ss.activeSeconds > existing.activeSeconds && existing.id !== undefined) {
+            await database.studySessions.update(existing.id, { activeSeconds: ss.activeSeconds });
+          }
+        }
+        if (payload.preferences) {
+          const curPrefs = await database.preferences.get('default');
+          if (!curPrefs) {
+            await database.preferences.put({ ...payload.preferences, id: 'default' });
           }
         }
       }

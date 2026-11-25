@@ -7,7 +7,7 @@ title: Trực quan hóa dữ liệu
 englishTitle: Data Visualization
 difficulty: beginner
 estimatedMinutes: 25
-prerequisites: [fnd-02, fnd-03]
+prerequisites: [fnd-02, fnd-03, fnd-06]
 tags: [matplotlib, visualization, eda]
 sources: [matplotlib-docs, islp]
 ---
@@ -23,7 +23,7 @@ Sau bài học này, bạn sẽ nắm vững quy trình trực quan hóa dữ li
 
 ## Kiến thức cần biết
 
-Bài học này sử dụng trực tiếp kiến thức từ `fnd-02` (mảng một chiều, hai chiều `ndarray`, tính trung bình, phương sai và chuẩn hóa trong NumPy) và `fnd-03` (lọc giá trị thiếu trên `DataFrame` Pandas, tính ma trận tương quan `.corr()` và trích xuất mảng sang NumPy). Bạn cần biết cách tạo mảng NumPy và hiểu ý nghĩa của trung bình mẫu cũng như trung vị.
+Bài học này sử dụng trực tiếp kiến thức từ `fnd-02` (mảng một chiều, hai chiều `ndarray`, tính trung bình, phương sai và chuẩn hóa trong NumPy), `fnd-03` (lọc giá trị thiếu trên `DataFrame` Pandas, gọi `.corr()` và trích xuất mảng sang NumPy) và `fnd-06` (định nghĩa và ý nghĩa hệ số tương quan Pearson). Bạn cần biết cách tạo mảng NumPy và hiểu ý nghĩa của trung bình mẫu cũng như trung vị.
 
 ## Bài toán cần giải quyết
 
@@ -145,15 +145,13 @@ Quy trình trực quan hóa một bảng dữ liệu trong dự án học máy t
 4. **Khảo sát đa biến bằng Scatter plot và Heatmap**: Vẽ các cặp đặc trưng quan trọng đối với biến mục tiêu để phát hiện xu hướng phi tuyến hoặc hiện tượng đa cộng tuyến giữa các đặc trưng đầu vào.
 5. **Hoàn thiện nhãn đọc và giải phóng bộ nhớ**: Đặt rõ tiêu đề, đơn vị trên hai trục, thang đo màu `colorbar` cho Heatmap, gọi `fig.tight_layout()` để tránh chồng chữ và gọi `plt.close(fig)` sau khi lưu hoặc hoàn tất kiểm tra.
 
-![Bốn biểu đồ cốt lõi trong phân tích khám phá dữ liệu](/diagrams/fnd-08.svg)
-
 ## Đọc hiểu code mẫu
 
 File ví dụ `fnd-08.py` được tổ chức thành ba khối chính nhằm kết nối lý thuyết tính tay với thực hành EDA đa biến:
 
 - **Khối 1 (`analyze_1d_distribution`)**: Nhận mảng NumPy một chiều và số khoảng `bins`. Hàm kiểm tra tính hợp lệ của mảng đầu vào, gọi `np.histogram` để lấy tần suất và biên khoảng, sau đó dùng `np.percentile(arr, [25.0, 50.0, 75.0])` để tính `Q1`, trung vị, `Q3`, khoảng `IQR` và lọc các giá trị nằm ngoài đoạn `[lower_fence, upper_fence]`. Với dãy `9` phần tử ở ví dụ tay, hàm in ra đúng tần suất `[5, 3, 1]`, biên `[2.0, 8.0, 14.0, 20.0]` và ngoại lai `[20.0]`.
 - **Khối 2 (`pearson_correlation`)**: Cài đặt trực tiếp công thức Pearson bằng phép trừ trung bình và chuẩn hóa tích độ lệch chuẩn. Hàm kiểm tra hai vector có cùng kích thước một chiều với tối thiểu hai phần tử và chặn trường hợp mẫu số bằng `0` để tránh sinh `NaN`. Với cặp `(u_hand, v_hand)`, kết quả đạt chính xác `0.9000`.
-- **Khối 3 (`build_eda_dataset` và `create_eda_dashboard`)**: Sinh bộ dữ liệu học tập mô phỏng gồm $120$ mẫu và $4$ cột số (`study_hours`, `practice_tasks`, `screen_distraction`, `exam_score`) với `SEED = 42`, trong đó cố ý chèn hai điểm ngoại lai `17.5` và `19.0` vào cột `study_hours`. Hàm `create_eda_dashboard` tạo lưới `2 x 2` gồm Histogram (kèm đường trung bình và trung vị), Boxplot, Scatter plot (mã hóa thêm chiều thứ ba `screen_distraction` qua tham số màu `c=` kèm đường hồi quy bậc một) và Heatmap tương quan. Khi chạy trên tập $120$ mẫu, `analyze_1d_distribution` tự động bắt đúng hai điểm ngoại lai `[17.5, 19.0]` vượt ngưỡng trên `10.82`, đồng thời ma trận tương quan cho thấy `study_hours` tương quan thuận với `exam_score` (`0.7775`) và `practice_tasks` (`0.8265`), còn `screen_distraction` tương quan nghịch với `exam_score` (`-0.7539`).
+- **Khối 3 (`build_eda_dataset` và `create_eda_dashboard`)**: Sinh bộ dữ liệu học tập mô phỏng gồm $120$ mẫu và $4$ cột số (`study_hours`, `practice_tasks`, `screen_distraction`, `exam_score`) với `SEED = 42`, trong đó cố ý chèn hai điểm ngoại lai `17.5` và `19.0` vào cột `study_hours`. Hàm `create_eda_dashboard` tạo lưới `2 x 2` gồm Histogram (kèm đường trung bình và trung vị), Boxplot so sánh phân bố `study_hours` trên cùng một đơn vị giờ theo hai nhóm mức xao nhãng (`Ít xao nhãng` và `Xao nhãng cao` chia theo trung vị của `screen_distraction`), Scatter plot (mã hóa thêm chiều thứ ba `screen_distraction` qua tham số màu `c=` kèm đường hồi quy bậc một khớp bằng `np.polyfit(..., deg=1)`) và Heatmap tương quan. Lưu ý khi gọi `fig.colorbar(im, ax=ax_heat, ...)` để thêm thanh thang màu cho Heatmap, Matplotlib tạo thêm một đối tượng `Axes` thứ 5 nên `len(fig.axes)` bằng `5`. Khi chạy trên tập $120$ mẫu, `analyze_1d_distribution` tự động bắt đúng hai điểm ngoại lai `[17.5, 19.0]` vượt ngưỡng trên `10.82`, đồng thời ma trận tương quan cho thấy `study_hours` tương quan thuận với `exam_score` (`0.7775`) và `practice_tasks` (`0.8265`), còn `screen_distraction` tương quan nghịch với `exam_score` (`-0.7539`).
 
 Để script chạy an toàn trong môi trường không có màn hình đồ họa như CI hoặc container Docker, đầu file đặt biến môi trường `MPLBACKEND = "Agg"` và kết thúc bằng `plt.close(fig)` thay vì gọi `plt.show()`.
 

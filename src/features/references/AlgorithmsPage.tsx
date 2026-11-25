@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { loadAlgorithms, loadIslpSupplementary, type IslpSupplementaryData } from '../../lib/contentLoader';
 import type { AlgorithmRef } from '../../types/curriculum';
+import { RichText } from '../lesson-reader/MarkdownView';
 
 const CATEGORIES: { id: string; label: string }[] = [
   { id: 'all', label: 'Tất cả' },
@@ -77,13 +78,18 @@ export const AlgorithmsPage: React.FC = () => {
                   Học bài đầy đủ ({alg.lessonId})
                 </Link>
               </div>
-              <p className="text-sm m-0">{alg.coreIdea}</p>
+              <RichText text={alg.coreIdea} className="text-sm m-0" />
+              {alg.keyFormula && (
+                <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-subtle)] px-3 py-2 text-sm">
+                  <RichText text={alg.keyFormula} />
+                </div>
+              )}
               <div className="grid gap-3 sm:grid-cols-2 text-xs">
                 <div>
                   <p className="font-semibold m-0 mb-1">Giả định & Siêu tham số:</p>
                   <ul className="m-0 pl-4 space-y-0.5">
                     {alg.assumptions.map((x, i) => <li key={i}>{x}</li>)}
-                    <li><strong>Hyperparameters:</strong> {alg.hyperparameters.join(', ')}</li>
+                    <li><strong>Siêu tham số:</strong> {alg.hyperparameters.join(', ')}</li>
                   </ul>
                 </div>
                 <div>
@@ -110,7 +116,7 @@ export const AlgorithmsPage: React.FC = () => {
             {islpSupp.topics.map((t) => (
               <div key={t.id} className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-subtle)] p-3 text-xs">
                 <h3 className="font-bold text-sm m-0 mb-1">{t.title}</h3>
-                <p className="m-0 text-[var(--text-primary)]">{t.summary}</p>
+                <RichText text={t.summary} className="m-0 text-[var(--text-primary)]" />
               </div>
             ))}
           </div>

@@ -7,11 +7,14 @@ import numpy as np
 
 def _sigmoid(x: np.ndarray) -> np.ndarray:
     x_arr = np.asarray(x, dtype=np.float64)
-    return np.where(
-        x_arr >= 0,
-        1.0 / (1.0 + np.exp(-x_arr)),
-        np.exp(x_arr) / (1.0 + np.exp(x_arr)),
-    )
+    orig_shape = x_arr.shape
+    flat = np.atleast_1d(x_arr).ravel()
+    out = np.empty_like(flat, dtype=np.float64)
+    pos = flat >= 0.0
+    out[pos] = 1.0 / (1.0 + np.exp(-flat[pos]))
+    exp_neg = np.exp(flat[~pos])
+    out[~pos] = exp_neg / (1.0 + exp_neg)
+    return out.reshape(orig_shape)
 
 
 def build_skipgram_pairs(token_ids: list[int], window_size: int) -> list[tuple[int, int]]:

@@ -56,8 +56,9 @@ def inspect_tensors_and_shapes() -> None:
 
     # 3) Chuỗi văn bản / Attention (N, T, d_model)
     seq_tensor = torch.randn(2, 5, 16)
-    seq_flat = seq_tensor.reshape(-1, 16)  # Gộp (N, T) để chiếu qua lớp Linear
-    print(f"Chuỗi (N, T, d_model): {tuple(seq_tensor.shape)} -> Duỗi 2D cho Linear: {tuple(seq_flat.shape)}")
+    # nn.Linear nhận trực tiếp tensor 3D (N, T, d_model); chỉ duỗi về 2D (-1, d_model) khi cần đầu vào 2D
+    seq_flat = seq_tensor.reshape(-1, 16)
+    print(f"Chuỗi (N, T, d_model): {tuple(seq_tensor.shape)} -> Duỗi 2D tùy chọn cho tác vụ bảng: {tuple(seq_flat.shape)}")
 
 
 # === SNIPPET: autograd_graph_and_hand | Đồ thị tính toán Autograd và ví dụ tính bằng tay ===
@@ -193,6 +194,7 @@ def run_classification_demo(rng: np.random.Generator) -> None:
     X_test = torch.from_numpy((X_all[test_idx] - mean) / std)
     y_test = torch.from_numpy(y_all[test_idx])
 
+    torch.manual_seed(SEED)
     train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=32, shuffle=True)
 
     model = TabularMLP(in_dim=4, hidden_dim=24, num_classes=3)

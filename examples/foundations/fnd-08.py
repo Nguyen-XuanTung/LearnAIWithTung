@@ -104,17 +104,20 @@ def create_eda_dashboard(df: pd.DataFrame) -> plt.Figure:
     ax_hist.set_ylabel("Tần suất")
     ax_hist.legend()
 
-    # 2. Boxplot phát hiện ngoại lai và so sánh khoảng tứ phân vị
+    # 2. Boxplot so sánh cùng một đơn vị (study_hours) theo mức độ xao nhãng màn hình
     ax_box = axes[0, 1]
+    med_distraction = float(df["screen_distraction"].median())
+    low_dist_hours = df.loc[df["screen_distraction"] <= med_distraction, "study_hours"].to_numpy()
+    high_dist_hours = df.loc[df["screen_distraction"] > med_distraction, "study_hours"].to_numpy()
     ax_box.boxplot(
-        [df["study_hours"].to_numpy(), df["exam_score"].to_numpy()],
-        tick_labels=["study_hours", "exam_score"],
+        [low_dist_hours, high_dist_hours],
+        tick_labels=["Ít xao nhãng", "Xao nhãng cao"],
         patch_artist=True,
         boxprops={"facecolor": "#dbeafe", "edgecolor": "#1d4ed8"},
         medianprops={"color": "#dc2626", "linewidth": 2},
     )
-    ax_box.set_title("Tứ phân vị và ngoại lai (Boxplot)")
-    ax_box.set_ylabel("Giá trị")
+    ax_box.set_title("Giờ tự học theo mức xao nhãng (Boxplot)")
+    ax_box.set_ylabel("Số giờ tự học / tuần")
 
     # 3. Scatter plot quan sát quan hệ tuyến tính giữa giờ học và điểm thi
     ax_scat = axes[1, 0]
@@ -128,6 +131,7 @@ def create_eda_dashboard(df: pd.DataFrame) -> plt.Figure:
         edgecolors="#1e293b",
         linewidths=0.4,
     )
+    # Dùng np.polyfit(..., deg=1) để khớp đường hồi quy tuyến tính bậc 1 (slope và intercept)
     slope, intercept = np.polyfit(df["study_hours"], df["exam_score"], deg=1)
     x_line = np.linspace(float(df["study_hours"].min()), float(df["study_hours"].max()), 50)
     ax_scat.plot(x_line, slope * x_line + intercept, color="#dc2626", linewidth=1.8, label=f"Xu hướng (r={r_val:.3f})")
@@ -150,6 +154,7 @@ def create_eda_dashboard(df: pd.DataFrame) -> plt.Figure:
         for col_idx in range(len(cols)):
             val = corr_matrix[row_idx, col_idx]
             ax_heat.text(col_idx, row_idx, f"{val:.2f}", ha="center", va="center", color="#0f172a", fontsize=8)
+    # fig.colorbar tự động tạo thêm một đối tượng Axes thứ 5 chứa thanh thang màu bên cạnh 4 ô biểu đồ
     fig.colorbar(im, ax=ax_heat, fraction=0.046, pad=0.04)
 
     fig.tight_layout()

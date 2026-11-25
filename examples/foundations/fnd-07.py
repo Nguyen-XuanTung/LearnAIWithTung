@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 from typing import Callable
 import numpy as np
 
@@ -79,15 +75,19 @@ def gradient_descent_nd(
     trajectory = [w.copy()]
     losses = [float(loss_fn(w))]
     grad_norms: list[float] = []
+    diverged = False
 
     for _ in range(n_steps):
         grad = np.asarray(grad_fn(w), dtype=np.float64)
+        if grad.shape != w.shape:
+            raise ValueError(f"Gradient phải có shape {w.shape}, nhận được {grad.shape}.")
         g_norm = float(np.linalg.norm(grad, ord=2))
         grad_norms.append(g_norm)
         if g_norm < tol:
             break
         w_next = w - lr * grad
         if not np.all(np.isfinite(w_next)) or float(np.linalg.norm(w_next)) > 1e12:
+            diverged = True
             break
         w = w_next
         trajectory.append(w.copy())
@@ -96,6 +96,7 @@ def gradient_descent_nd(
     return {
         "w_final": w,
         "loss_final": losses[-1],
+        "diverged": diverged,
         "trajectory": np.array(trajectory),
         "losses": np.array(losses),
         "grad_norms": np.array(grad_norms),
@@ -143,8 +144,11 @@ def main() -> None:
     rng = np.random.default_rng(SEED)
 
     # 1. Thử nghiệm 1D: L(w) = (w - 3)^2 + 1 (khớp ví dụ tính bằng tay)
-    loss_1d = lambda w: (w - 3.0) ** 2 + 1.0
-    grad_1d = lambda w: 2.0 * (w - 3.0)
+    def loss_1d(w: float) -> float:
+        return (w - 3.0) ** 2 + 1.0
+
+    def grad_1d(w: float) -> float:
+        return 2.0 * (w - 3.0)
 
     print("=== 1. Gradient Descent 1D: L(w) = (w - 3)^2 + 1 ===")
     res_good = gradient_descent_1d(loss_1d, grad_1d, w0=8.0, lr=0.2, n_steps=10)
@@ -166,8 +170,11 @@ def main() -> None:
         )
 
     # 2. Thử nghiệm 2D dị hướng: L(w1, w2) = 0.5 * (w1^2 + 9 * w2^2)
-    loss_2d = lambda w: 0.5 * (w[0] ** 2 + 9.0 * (w[1] ** 2))
-    grad_2d = lambda w: np.array([w[0], 9.0 * w[1]], dtype=np.float64)
+    def loss_2d(w: np.ndarray) -> float:
+        return float(0.5 * (w[0] ** 2 + 9.0 * (w[1] ** 2)))
+
+    def grad_2d(w: np.ndarray) -> np.ndarray:
+        return np.array([w[0], 9.0 * w[1]], dtype=np.float64)
     w0_2d = np.array([4.0, 2.0])
 
     print("\n=== 2. Gradient Descent 2D: L(w) = 0.5 * (w1^2 + 9 * w2^2) ===")

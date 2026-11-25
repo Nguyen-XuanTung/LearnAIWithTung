@@ -4,13 +4,27 @@ import katex from 'katex';
 
 const root = process.cwd();
 const lessonsDir = path.join(root, 'src', 'generated', 'lessons');
+const assessmentsPath = path.join(root, 'src', 'generated', 'assessments.json');
 const formulasPath = path.join(root, 'src', 'generated', 'formulas.json');
+const algorithmsPath = path.join(root, 'src', 'generated', 'algorithms.json');
+const glossaryPath = path.join(root, 'src', 'generated', 'glossary.json');
 
-let checked = 0;
+const stats = {
+  lessonDisplay: 0,
+  lessonInline: 0,
+  quizAndExercise: 0,
+  assessments: 0,
+  references: 0,
+};
+const uniqueDisplay = new Set();
+const uniqueAll = new Set();
 const errors = [];
 
-function checkLatex(sourceName, tex, displayMode) {
-  checked += 1;
+function checkLatex(sourceName, tex, displayMode, bucket) {
+  stats[bucket] += 1;
+  const trimmed = tex.trim();
+  uniqueAll.add(trimmed);
+  if (displayMode) uniqueDisplay.add(trimmed);
   try {
     katex.renderToString(tex, {
       displayMode,
@@ -22,7 +36,8 @@ function checkLatex(sourceName, tex, displayMode) {
   }
 }
 
-function scanMarkdown(sourceName, md) {
+function scanMarkdown(sourceName, md, displayBucket, inlineBucket) {
+  if (!md) return;
   const lines = md.split(/\r?\n/);
   let inCode = false;
   let inBlockMath = false;
@@ -42,7 +57,7 @@ function scanMarkdown(sourceName, md) {
         blockBuf = [];
       } else {
         inBlockMath = false;
-        checkLatex(`${sourceName}:L${i + 1}`, blockBuf.join('\n'), true);
+        checkLatex(`${sourceName}:L${i + 1}`, blockBuf.join('\n'), true, displayBucket);
       }
       continue;
     }
@@ -51,16 +66,14 @@ function scanMarkdown(sourceName, md) {
       continue;
     }
 
-    // Inline $$...$$ on single line
     let cleaned = line.replace(/\$\$([^$]+)\$\$/g, (_, expr) => {
-      checkLatex(`${sourceName}:L${i + 1}`, expr, true);
+      checkLatex(`${sourceName}:L${i + 1}`, expr, true, displayBucket);
       return '';
     });
-    // Strip inline code before scanning $...$
     cleaned = cleaned.replace(/`[^`]+`/g, '');
     const inlineMatches = cleaned.matchAll(/\$([^$\n]+)\$/g);
     for (const m of inlineMatches) {
-      checkLatex(`${sourceName}:L${i + 1}`, m[1], false);
+      checkLatex(`${sourceName}:L${i + 1}`, m[1], false, inlineBucket);
     }
   }
 }
@@ -69,10 +82,32 @@ if (fs.existsSync(lessonsDir)) {
   for (const file of fs.readdirSync(lessonsDir).sort()) {
     if (!file.endsWith('.json')) continue;
     const data = JSON.parse(fs.readFileSync(path.join(lessonsDir, file), 'utf8'));
-    scanMarkdown(file, data.markdown || '');
+    scanMarkdown(file, data.markdown || '', 'lessonDisplay', 'lessonInline');
     for (const q of data.quizzes || []) {
-      scanMarkdown(`${file}#${q.id}`, q.question || '');
-      scanMarkdown(`${file}#${q.id}-exp`, q.explanation || '');
+      scanMarkdown(`${file}#${q.id}`, q.question || '', 'quizAndExercise', 'quizAndExercise');
+      scanMarkdown(`${file}#${q.id}-exp`, q.explanation || '', 'quizAndExercise', 'quizAndExercise');
+      for (const [oi, opt] of (q.options || []).entries()) {
+        scanMarkdown(`${file}#${q.id}-opt${oi}`, opt || '', 'quizAndExercise', 'quizAndExercise');
+      }
+    }
+    for (const ex of data.exercises || []) {
+      scanMarkdown(`${file}#${ex.id}-prompt`, ex.prompt || '', 'quizAndExercise', 'quizAndExercise');
+      for (const [hi, hint] of (ex.hints || []).entries()) {
+        scanMarkdown(`${file}#${ex.id}-hint${hi}`, hint || '', 'quizAndExercise', 'quizAndExercise');
+      }
+    }
+  }
+}
+
+if (fs.existsSync(assessmentsPath)) {
+  const assessments = JSON.parse(fs.readFileSync(assessmentsPath, 'utf8'));
+  for (const [courseId, block] of Object.entries(assessments)) {
+    for (const q of block.questions || []) {
+      scanMarkdown(`assessments/${courseId}#${q.id}`, q.question || '', 'assessments', 'assessments');
+      scanMarkdown(`assessments/${courseId}#${q.id}-exp`, q.explanation || '', 'assessments', 'assessments');
+      for (const [oi, opt] of (q.options || []).entries()) {
+        scanMarkdown(`assessments/${courseId}#${q.id}-opt${oi}`, opt || '', 'assessments', 'assessments');
+      }
     }
   }
 }
@@ -80,14 +115,41 @@ if (fs.existsSync(lessonsDir)) {
 if (fs.existsSync(formulasPath)) {
   const formulas = JSON.parse(fs.readFileSync(formulasPath, 'utf8'));
   for (const f of formulas) {
-    if (f.latex) checkLatex(`formulas.json#${f.id}`, f.latex, true);
+    if (f.latex) checkLatex(`formulas.json#${f.id}`, f.latex, true, 'references');
   }
 }
 
+if (fs.existsSync(algorithmsPath)) {
+  const algs = JSON.parse(fs.readFileSync(algorithmsPath, 'utf8'));
+  for (const a of algs) {
+    scanMarkdown(`algorithms.json#${a.id}-idea`, a.coreIdea || '', 'references', 'references');
+    scanMarkdown(`algorithms.json#${a.id}-formula`, a.keyFormula || '', 'references', 'references');
+  }
+}
+
+if (fs.existsSync(glossaryPath)) {
+  const glossary = JSON.parse(fs.readFileSync(glossaryPath, 'utf8'));
+  for (const g of glossary) {
+    scanMarkdown(`glossary.json#${g.id}`, `${g.definition || ''}\n${g.example || ''}`, 'references', 'references');
+  }
+}
+
+const totalChecks =
+  stats.lessonDisplay +
+  stats.lessonInline +
+  stats.quizAndExercise +
+  stats.assessments +
+  stats.references;
+
 if (errors.length > 0) {
   for (const e of errors) console.error(e);
-  console.error(`FAIL: ${errors.length} KaTeX math errors across ${checked} formulas.`);
+  console.error(`FAIL: ${errors.length} KaTeX syntax errors across ${totalChecks} rendered expressions.`);
   process.exit(1);
 }
 
-console.log(`PASS: 0 KaTeX errors across ${checked} formulas.`);
+console.log(
+  `PASS: 0 KaTeX syntax errors (strict: false) across ${totalChecks} expressions ` +
+    `(unique=${uniqueAll.size}, uniqueDisplay=${uniqueDisplay.size}; ` +
+    `lessonDisplay=${stats.lessonDisplay}, lessonInline=${stats.lessonInline}, ` +
+    `quizExercise=${stats.quizAndExercise}, assessments=${stats.assessments}, references=${stats.references}).`,
+);

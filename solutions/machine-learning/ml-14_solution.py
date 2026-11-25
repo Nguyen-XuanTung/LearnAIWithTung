@@ -83,7 +83,5 @@ if __name__ == "__main__":
     g_ex = np.array([2.0, 1.0, -1.0, -2.0])
     h_ex = np.array([1.0, 1.0, 1.0, 1.0])
 
-    t1, gain1, wl1, wr1 = xgb_find_best_split(x_ex, g_ex, h_ex, reg_lambda=1.0, gamma=0.5, min_child_weight=1.0)
-    t2, gain2, wl2, wr2 = xgb_find_best_split(x_ex, g_ex, h_ex, reg_lambda=1.0, gamma=3.5, min_child_weight=1.0)
-    print(f"gamma=0.5 -> thresh={t1}, gain={round(gain1, 4)}, w_L={round(wl1, 4)}, w_R={round(wr1, 4)}")
-    print(f"gamma=3.5 -> thresh={t2}, gain={round(gain2, 4)}, w_L={round(wl2, 4)}, w_R={round(wr2, 4)}")
+    print("gamma=0.5 ->", xgb_find_best_split(x_ex, g_ex, h_ex, reg_lambda=1.0, gamma=0.5, min_child_weight=1.0))
+    print("gamma=3.5 ->", xgb_find_best_split(x_ex, g_ex, h_ex, reg_lambda=1.0, gamma=3.5, min_child_weight=1.0))

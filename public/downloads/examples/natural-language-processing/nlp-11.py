@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import time
 import unicodedata
-
-os.environ.setdefault("MPLBACKEND", "Agg")
 
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -183,7 +180,7 @@ def verify_pooling_and_infonce_hand_example() -> None:
     print(f"[Hand Check InfoNCE] B=2, tau=0.5 -> loss={loss_val:.4f}")
 
 
-# === SNIPPET: vietnamese_semantic_retrieval | Fine-tuning Bi-Encoder (Full vs LoRA) trên tiếng Việt ===
+# === SNIPPET: bi_encoder_and_mlm | Chuẩn hóa tiếng Việt, MiniBertEncoder và tiền huấn luyện MLM ===
 def normalize_vi_text(text: str) -> list[str]:
     """Chuẩn hóa NFC, viết thường và tách token đơn giản cho thử nghiệm nội bộ."""
     text = unicodedata.normalize("NFC", text.lower().strip())
@@ -193,165 +190,71 @@ def normalize_vi_text(text: str) -> list[str]:
 
 
 def build_vietnamese_faq_dataset() -> tuple[
-    list[str], list[tuple[str, int]], list[tuple[str, int]], list[str], list[str]
+    list[str],
+    list[tuple[str, int]],
+    list[tuple[str, int]],
+    list[tuple[str, int]],
+    list[str],
+    list[str],
+    list[str],
 ]:
-    """Tạo bộ tài liệu học vụ tiếng Việt, ngữ liệu MLM không nhãn, cặp train và test đồng nghĩa."""
-    # (tài liệu chuẩn, [các câu train], [các câu test gần như không trùng từ khóa với tài liệu])
+    """Tạo bộ tài liệu học vụ tiếng Việt, ngữ liệu MLM không nhãn, cùng tập Train/Val/Test và OOS."""
+    # Mỗi mục: (tài liệu chuẩn, [3 câu train], [1 câu val chọn ngưỡng], [2 câu test đồng nghĩa])
     records = [
-        (
-            "sinh_viên quên mật_khẩu cổng thông_tin cần xác_thực email để cấp lại",
-            [
-                "mất password hệ_thống phải khôi_phục thế_nào",
-                "không nhớ mã_khóa truy_cập tài_khoản thì lấy lại ở đâu",
-                "đặt lại mật_khẩu mới qua hòm thư điện_tử",
-            ],
-            [
-                "tôi bị kẹt ngoài tài_khoản vì mất password",
-                "xin hỗ_trợ mở khóa truy_cập do không nhớ mã đăng_nhập",
-            ],
-        ),
-        (
-            "thời_hạn nộp học_phí học_kỳ mới qua chuyển_khoản ngân_hàng trước tuần ba",
-            [
-                "hạn cuối đóng tiền học kỳ này là lúc nào",
-                "thanh_toán lệ_phí đào_tạo trực_tuyến qua app ngân_hàng",
-                "bao_giờ hết hạn chuyển khoản tiền trường",
-            ],
-            [
-                "trễ ngày đóng tiền học có bị khóa lớp không",
-                "lịch thu chi_phí đào_tạo đầu kỳ kết_thúc khi nào",
-            ],
-        ),
-        (
-            "thủ_tục bảo_lưu kết_quả học_tập yêu_cầu đơn xin nghỉ có xác_nhận cố_vấn",
-            [
-                "muốn tạm dừng học một năm để giữ điểm đã thi",
-                "xin tạm hoãn tiến_độ đào_tạo cần chữ_ký thầy chủ_nhiệm",
-                "quy_trình nghỉ tạm thời vẫn giữ nguyên kết_quả",
-            ],
-            [
-                "làm hồ_sơ tạm nghỉ một năm vẫn giữ điểm cũ",
-                "tôi muốn hoãn chương_trình học mà không mất thành_tích",
-            ],
-        ),
-        (
-            "đăng_ký tín_chỉ môn tự_chọn mở trên trang web vào tối thứ năm",
-            [
-                "mấy giờ cổng chọn học_phần bắt_đầu mở",
-                "lịch ghi_danh các lớp tự_chọn diễn ra tối nào",
-                "vào hệ_thống ghép thời_khóa_biểu giữ chỗ lớp học",
-            ],
-            [
-                "tối nay vào ghi_danh giữ chỗ các lớp học_phần được chưa",
-                "khi nào cổng ghép thời_khóa_biểu mở cho khóa mới",
-            ],
-        ),
-        (
-            "quy_định dự thi cuối kỳ bắt_buộc tham_gia tối_thiểu tám_mươi phần_trăm buổi học",
-            [
-                "nghỉ học quá nhiều buổi có bị cấm làm bài kiểm_tra không",
-                "điều_kiện chuyên_cần để đủ tư_cách vào phòng thi hết môn",
-                "vắng mặt bao_nhiêu tiết thì mất quyền thi kết_thúc",
-            ],
-            [
-                "vắng mặt nhiều tiết trên lớp có bị cấm kiểm_tra hết môn",
-                "tỷ_lệ chuyên_cần tối_thiểu để được vào phòng kiểm_tra",
-            ],
-        ),
-        (
-            "nhận bảng điểm chính_thức có dấu đỏ tại phòng đào_tạo tầng hai",
-            [
-                "lấy bản in tổng_kết kết_quả các môn có mộc đỏ ở đâu",
-                "xin phiếu chứng_nhận điểm số bản cứng nộp hồ_sơ",
-                "văn_phòng tầng hai cấp giấy xác_nhận kết_quả học",
-            ],
-            [
-                "cần in giấy tổng_kết điểm các môn có mộc đỏ xin việc",
-                "lên đâu lấy bản cứng phiếu chứng_nhận thành_tích học",
-            ],
-        ),
-        (
-            "mạng wifi ký_túc_xá sử_dụng mã_số sinh_viên làm tên truy_cập nội_bộ",
-            [
-                "kết_nối internet không dây ở khu nội_trú bằng tài_khoản gì",
-                "bắt sóng mạng trong tòa nhà ở nội_trú cần nhập gì",
-                "tên đăng_nhập mạng không dây phòng ở sinh_viên",
-            ],
-            [
-                "về khu nội_trú muốn bắt sóng internet không dây cần nhập gì",
-                "tài_khoản dùng để vào mạng ở tòa nhà phòng ở",
-            ],
-        ),
-        (
-            "báo_cáo thực_tập doanh_nghiệp cần kèm giấy đánh_giá của người hướng_dẫn",
-            [
-                "đi làm thực_tế ở công_ty xong phải xin nhận_xét nộp khoa",
-                "cuốn thu_hoạch nghề_nghiệp thiếu xác_nhận của mentor có sao không",
-                "hồ_sơ tổng_kết kỳ làm_việc tại hãng phần_mềm",
-            ],
-            [
-                "hoàn_thành kỳ làm_việc ở công_ty cần xin nhận_xét từ mentor",
-                "nộp cuốn thu_hoạch thực_tế nghề_nghiệp cho bộ_môn gồm gì",
-            ],
-        ),
-        (
-            "đồ_án tốt_nghiệp phải nộp mã nguồn lên kho lưu_trữ git trước ngày bảo_vệ",
-            [
-                "trước hôm thuyết_trình khóa_luận cần đẩy source code lên đâu",
-                "hạn chót bàn_giao chương_trình lập_trình cho hội_đồng chấm",
-                "gửi mã phần_mềm khóa_luận cuối khóa lên máy_chủ",
-            ],
-            [
-                "trước lúc thuyết_trình khóa_luận cần gửi source code ở đâu",
-                "bàn_giao chương_trình đã lập_trình cho hội_đồng chấm điểm",
-            ],
-        ),
-        (
-            "thư_viện cho phép mượn tối_đa năm giáo_trình trong vòng hai tuần",
-            [
-                "được cầm bao_nhiêu quyển sách tham_khảo về nhà đọc",
-                "quá hạn mười bốn ngày chưa trả tài_liệu giấy có bị phạt",
-                "giới_hạn số cuốn tài_liệu giấy được mang về từ kho sách",
-            ],
-            [
-                "mang tối_đa mấy quyển tài_liệu giấy về nhà trong mười bốn ngày",
-                "quá hai tuần chưa trả lại sách tham_khảo từ kho sách",
-            ],
-        ),
-        (
-            "học_bổng khuyến_khích xét dựa trên điểm trung_bình tích_lũy và rèn_luyện",
-            [
-                "cần đạt gpa và hạnh_kiểm thế_nào để nhận tiền thưởng thành_tích",
-                "tiêu_chí cấp trợ_cấp xuất_sắc mỗi kỳ tính sao",
-                "cách xét thưởng tài_chính dựa vào gpa và hoạt_động",
-            ],
-            [
-                "đạt mức gpa và hạnh_kiểm nào thì nhận trợ_cấp thành_tích cao",
-                "tiêu_chí xét tiền thưởng xuất_sắc mỗi học_kỳ",
-            ],
-        ),
-        (
-            "đơn phúc_khảo bài thi viết nộp trong bảy ngày sau khi công_bố điểm",
-            [
-                "thấy điểm chấm thấp muốn nhờ giảng_viên xem lại bài làm",
-                "trong vòng một tuần sau khi biết kết_quả có xin chấm lại được",
-                "quy_trình đề_nghị kiểm_tra lại bài tự_luận",
-            ],
-            [
-                "muốn nhờ chấm lại bài tự_luận trong vòng một tuần được không",
-                "thủ_tục xin xem xét lại kết_quả bài làm sau bảy ngày",
-            ],
-        ),
+        ("sinh_viên quên mật_khẩu cổng thông_tin cần xác_thực email để cấp lại",
+         ["mất password hệ_thống phải khôi_phục thế_nào", "không nhớ mã_khóa truy_cập tài_khoản thì lấy lại ở đâu", "đặt lại mật_khẩu mới qua hòm thư điện_tử"],
+         ["cách khôi_phục mã_khóa truy_cập khi quên password"],
+         ["tôi bị kẹt ngoài tài_khoản vì mất password", "xin hỗ_trợ mở khóa truy_cập do không nhớ mã đăng_nhập"]),
+        ("thời_hạn nộp học_phí học_kỳ mới qua chuyển_khoản ngân_hàng trước tuần ba",
+         ["hạn cuối đóng tiền học kỳ này là lúc nào", "thanh_toán lệ_phí đào_tạo trực_tuyến qua app ngân_hàng", "bao_giờ hết hạn chuyển khoản tiền trường"],
+         ["nộp lệ_phí đào_tạo qua app ngân_hàng hạn chót khi nào"],
+         ["trễ ngày đóng tiền học có bị khóa lớp không", "lịch thu chi_phí đào_tạo đầu kỳ kết_thúc khi nào"]),
+        ("thủ_tục bảo_lưu kết_quả học_tập yêu_cầu đơn xin nghỉ có xác_nhận cố_vấn",
+         ["muốn tạm dừng học một năm để giữ điểm đã thi", "xin tạm hoãn tiến_độ đào_tạo cần chữ_ký thầy chủ_nhiệm", "quy_trình nghỉ tạm thời vẫn giữ nguyên kết_quả"],
+         ["tạm hoãn tiến_độ đào_tạo có cần chữ_ký cố_vấn không"],
+         ["làm hồ_sơ tạm nghỉ một năm vẫn giữ điểm cũ", "tôi muốn hoãn chương_trình học mà không mất thành_tích"]),
+        ("đăng_ký tín_chỉ môn tự_chọn mở trên trang web vào tối thứ năm",
+         ["mấy giờ cổng chọn học_phần bắt_đầu mở", "lịch ghi_danh các lớp tự_chọn diễn ra tối nào", "vào hệ_thống ghép thời_khóa_biểu giữ chỗ lớp học"],
+         ["lịch mở cổng chọn học_phần tự_chọn diễn ra buổi tối nào"],
+         ["tối nay vào ghi_danh giữ chỗ các lớp học_phần được chưa", "khi nào cổng ghép thời_khóa_biểu mở cho khóa mới"]),
+        ("quy_định dự thi cuối kỳ bắt_buộc tham_gia tối_thiểu tám_mươi phần_trăm buổi học",
+         ["nghỉ học quá nhiều buổi có bị cấm làm bài kiểm_tra không", "điều_kiện chuyên_cần để đủ tư_cách vào phòng thi hết môn", "vắng mặt bao_nhiêu tiết thì mất quyền thi kết_thúc"],
+         ["nghỉ quá nhiều tiết có mất quyền vào phòng thi hết môn"],
+         ["vắng mặt nhiều tiết trên lớp có bị cấm kiểm_tra hết môn", "tỷ_lệ chuyên_cần tối_thiểu để được vào phòng kiểm_tra"]),
+        ("nhận bảng điểm chính_thức có dấu đỏ tại phòng đào_tạo tầng hai",
+         ["lấy bản in tổng_kết kết_quả các môn có mộc đỏ ở đâu", "xin phiếu chứng_nhận điểm số bản cứng nộp hồ_sơ", "văn_phòng tầng hai cấp giấy xác_nhận kết_quả học"],
+         ["phòng nào cấp bản cứng xác_nhận điểm số có dấu đỏ"],
+         ["cần in giấy tổng_kết điểm các môn có mộc đỏ xin việc", "lên đâu lấy bản cứng phiếu chứng_nhận thành_tích học"]),
+        ("mạng wifi ký_túc_xá sử_dụng mã_số sinh_viên làm tên truy_cập nội_bộ",
+         ["kết_nối internet không dây ở khu nội_trú bằng tài_khoản gì", "bắt sóng mạng trong tòa nhà ở nội_trú cần nhập gì", "tên đăng_nhập mạng không dây phòng ở sinh_viên"],
+         ["nhập tên truy_cập gì để kết_nối internet không dây khu nội_trú"],
+         ["về khu nội_trú muốn bắt sóng internet không dây cần nhập gì", "tài_khoản dùng để vào mạng ở tòa nhà phòng ở"]),
+        ("báo_cáo thực_tập doanh_nghiệp cần kèm giấy đánh_giá của người hướng_dẫn",
+         ["đi làm thực_tế ở công_ty xong phải xin nhận_xét nộp khoa", "cuốn thu_hoạch nghề_nghiệp thiếu xác_nhận của mentor có sao không", "hồ_sơ tổng_kết kỳ làm_việc tại hãng phần_mềm"],
+         ["hồ_sơ tổng_kết kỳ làm_việc tại công_ty cần nhận_xét của ai"],
+         ["hoàn_thành kỳ làm_việc ở công_ty cần xin nhận_xét từ mentor", "nộp cuốn thu_hoạch thực_tế nghề_nghiệp cho bộ_môn gồm gì"]),
+        ("đồ_án tốt_nghiệp phải nộp mã nguồn lên kho lưu_trữ git trước ngày bảo_vệ",
+         ["trước hôm thuyết_trình khóa_luận cần đẩy source code lên đâu", "hạn chót bàn_giao chương_trình lập_trình cho hội_đồng chấm", "gửi mã phần_mềm khóa_luận cuối khóa lên máy_chủ"],
+         ["nộp mã phần_mềm khóa_luận cuối khóa lên máy_chủ nào trước bảo_vệ"],
+         ["trước lúc thuyết_trình khóa_luận cần gửi source code ở đâu", "bàn_giao chương_trình đã lập_trình cho hội_đồng chấm điểm"]),
+        ("thư_viện cho phép mượn tối_đa năm giáo_trình trong vòng hai tuần",
+         ["được cầm bao_nhiêu quyển sách tham_khảo về nhà đọc", "quá hạn mười bốn ngày chưa trả tài_liệu giấy có bị phạt", "giới_hạn số cuốn tài_liệu giấy được mang về từ kho sách"],
+         ["được mang về tối_đa bao_nhiêu quyển sách tham_khảo từ kho sách"],
+         ["mang tối_đa mấy quyển tài_liệu giấy về nhà trong mười bốn ngày", "quá hai tuần chưa trả lại sách tham_khảo từ kho sách"]),
+        ("học_bổng khuyến_khích xét dựa trên điểm trung_bình tích_lũy và rèn_luyện",
+         ["cần đạt gpa và hạnh_kiểm thế_nào để nhận tiền thưởng thành_tích", "tiêu_chí cấp trợ_cấp xuất_sắc mỗi kỳ tính sao", "cách xét thưởng tài_chính dựa vào gpa và hoạt_động"],
+         ["tiền thưởng thành_tích học_kỳ xét theo gpa và hạnh_kiểm nào"],
+         ["đạt mức gpa và hạnh_kiểm nào thì nhận trợ_cấp thành_tích cao", "tiêu_chí xét tiền thưởng xuất_sắc mỗi học_kỳ"]),
+        ("đơn phúc_khảo bài thi viết nộp trong bảy ngày sau khi công_bố điểm",
+         ["thấy điểm chấm thấp muốn nhờ giảng_viên xem lại bài làm", "trong vòng một tuần sau khi biết kết_quả có xin chấm lại được", "quy_trình đề_nghị kiểm_tra lại bài tự_luận"],
+         ["trong một tuần sau khi công_bố điểm có đề_nghị chấm lại được"],
+         ["muốn nhờ chấm lại bài tự_luận trong vòng một tuần được không", "thủ_tục xin xem xét lại kết_quả bài làm sau bảy ngày"]),
     ]
 
     docs = [r[0] for r in records]
-    train_pairs: list[tuple[str, int]] = []
-    test_pairs: list[tuple[str, int]] = []
-    for idx, (_, tr_list, te_list) in enumerate(records):
-        for q in tr_list:
-            train_pairs.append((q, idx))
-        for q in te_list:
-            test_pairs.append((q, idx))
+    train_pairs = [(q, idx) for idx, (_, tr_list, _, _) in enumerate(records) for q in tr_list]
+    val_pairs = [(q, idx) for idx, (_, _, va_list, _) in enumerate(records) for q in va_list]
+    test_pairs = [(q, idx) for idx, (_, _, _, te_list) in enumerate(records) for q in te_list]
 
     # Ngữ liệu không nhãn phục vụ pretraining MLM giúp mô hình học ngữ cảnh đồng nghĩa
     unlabeled_contexts = [
@@ -385,6 +288,12 @@ def build_vietnamese_faq_dataset() -> tuple[
         "giá vé máy_bay du_lịch đà_nẵng và cách trồng cây sen đá ban_công",
     ]
 
+    val_oos = [
+        "nhiệt_độ ngày_mai ở đà_lạt có lạnh và mưa phùn không",
+        "công_thức nấu phở bò gia_truyền tại nhà ngon nhất",
+        "kết_quả giải ngoại_hạng anh vòng đấu cuối tuần trước",
+        "lịch tàu hỏa từ hà_nội vào huế dịp lễ sắp tới",
+    ]
     out_of_scope = [
         "dự_báo thời_tiết cuối tuần này tại hà_nội có mưa không",
         "quán bún chả nào ngon và rẻ gần ngã tư sở",
@@ -393,7 +302,7 @@ def build_vietnamese_faq_dataset() -> tuple[
         "giá vé máy_bay từ sài_gòn ra đà_nẵng tháng sau",
         "hướng_dẫn trồng cây sen đá trên ban_công ít nắng",
     ]
-    return docs, train_pairs, test_pairs, unlabeled_contexts, out_of_scope
+    return docs, train_pairs, val_pairs, test_pairs, unlabeled_contexts, val_oos, out_of_scope
 
 
 class TransformerBlockWithLoRA(nn.Module):
@@ -423,7 +332,7 @@ class TransformerBlockWithLoRA(nn.Module):
 
         scores = (q @ k.transpose(-2, -1)) / np.sqrt(self.d_k)
         key_mask = (attn_mask == 0).unsqueeze(1).unsqueeze(2)
-        scores = scores.masked_fill(key_mask, -1e9)
+        scores = scores.masked_fill(key_mask, float("-inf"))
         probs = F.softmax(scores, dim=-1)
         ctx = (probs @ v).transpose(1, 2).contiguous().view(bsz, seq_len, self.d_model)
         return self.out_proj(ctx)
@@ -491,6 +400,44 @@ def encode_texts_to_tensors(
     return torch.tensor(ids_batch, dtype=torch.long), torch.tensor(mask_batch, dtype=torch.long)
 
 
+def pretrain_mlm(
+    corpus: list[str],
+    vocab: dict[str, int],
+    rng: np.random.Generator,
+    epochs: int = 180,
+) -> dict[str, torch.Tensor]:
+    """Tiền huấn luyện ngắn bằng MLM (rút gọn 100% [MASK] trên 25% token thật sau [CLS])."""
+    torch.manual_seed(SEED)
+    model = MiniBertEncoder(vocab_size=len(vocab))
+    for name, p in model.named_parameters():
+        p.requires_grad = "lora_" not in name
+
+    input_ids, attn_mask = encode_texts_to_tensors(corpus, vocab, max_len=24)
+    mask_tok_id = vocab["[MASK]"]
+    optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=5e-3, weight_decay=1e-2)
+
+    for _ in range(epochs):
+        corrupted = input_ids.clone()
+        prob = torch.tensor(rng.random(input_ids.shape))
+        # Khác với quy tắc 80/10/10 đầy đủ ở NLP-10, đoạn pretraining ngắn này dùng 100% [MASK]
+        # trên 25% token thật sau [CLS] để tập trung minh họa pha chuyển giao sang Bi-Encoder.
+        mlm_positions = (attn_mask == 1) & (torch.arange(input_ids.size(1)).unsqueeze(0) > 0) & (prob < 0.25)
+        if not mlm_positions.any():
+            continue
+        corrupted[mlm_positions] = mask_tok_id
+
+        hidden = model.encode_tokens(corrupted, attn_mask)
+        logits = model.mlm_head(hidden[mlm_positions])
+        loss = F.cross_entropy(logits, input_ids[mlm_positions])
+
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+
+    return {k: v.detach().clone() for k, v in model.state_dict().items()}
+
+
+# === SNIPPET: finetune_full_vs_lora | Tinh chỉnh Bi-Encoder theo chế độ Full Fine-tuning và LoRA ===
 def configure_finetune_mode(model: MiniBertEncoder, mode: str) -> tuple[int, int]:
     """Thiết lập chế độ đóng băng tham số cho 'full' hoặc 'lora'."""
     for p in model.parameters():
@@ -514,41 +461,6 @@ def configure_finetune_mode(model: MiniBertEncoder, mode: str) -> tuple[int, int
         if not name.startswith("mlm_head.") and "lora_" not in name
     )
     return trainable, backbone_base
-
-
-def pretrain_mlm(
-    corpus: list[str],
-    vocab: dict[str, int],
-    rng: np.random.Generator,
-    epochs: int = 180,
-) -> dict[str, torch.Tensor]:
-    """Tiền huấn luyện ngắn bằng Masked Language Modeling (MLM) như bài NLP-10."""
-    torch.manual_seed(SEED)
-    model = MiniBertEncoder(vocab_size=len(vocab))
-    for name, p in model.named_parameters():
-        p.requires_grad = "lora_" not in name
-
-    input_ids, attn_mask = encode_texts_to_tensors(corpus, vocab, max_len=24)
-    mask_tok_id = vocab["[MASK]"]
-    optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=5e-3, weight_decay=1e-2)
-
-    for _ in range(epochs):
-        corrupted = input_ids.clone()
-        prob = torch.tensor(rng.random(input_ids.shape))
-        mlm_positions = (attn_mask == 1) & (torch.arange(input_ids.size(1)).unsqueeze(0) > 0) & (prob < 0.25)
-        if not mlm_positions.any():
-            continue
-        corrupted[mlm_positions] = mask_tok_id
-
-        hidden = model.encode_tokens(corrupted, attn_mask)
-        logits = model.mlm_head(hidden[mlm_positions])
-        loss = F.cross_entropy(logits, input_ids[mlm_positions])
-
-        optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()
-
-    return {k: v.detach().clone() for k, v in model.state_dict().items()}
 
 
 def finetune_bi_encoder(
@@ -614,30 +526,56 @@ def finetune_bi_encoder(
     return model, trainable, backbone_total, elapsed
 
 
+# === SNIPPET: retrieval_and_oos_eval | Đánh giá truy hồi đồng nghĩa và chọn ngưỡng trên Validation ===
+def _threshold_stats(max_in: np.ndarray, max_oos: np.ndarray, gamma: float) -> tuple[int, int, int, float, float, float]:
+    tp = int((max_in >= gamma).sum())
+    fn = int((max_in < gamma).sum())
+    fp = int((max_oos >= gamma).sum())
+    prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    rec = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
+    return tp, fp, fn, prec, rec, f1
+
+
 def evaluate_threshold_oos(
-    sim_in_scope: np.ndarray,
-    sim_out_scope: np.ndarray,
+    sim_val_in: np.ndarray,
+    sim_val_oos: np.ndarray,
+    sim_test_in: np.ndarray,
+    sim_test_oos: np.ndarray,
     thresholds: list[float],
-) -> None:
-    """Đánh giá chọn ngưỡng cosine similarity để nhận diện câu hỏi hợp lệ vs ngoài phạm vi."""
-    max_in = sim_in_scope.max(axis=1)
-    max_oos = sim_out_scope.max(axis=1)
-    print("\n=== Chọn ngưỡng tương đồng Cosine (liên hệ bài ML-17) ===")
-    print(f"Mean max-sim (In-scope): {max_in.mean():.4f} | Mean max-sim (Out-of-scope): {max_oos.mean():.4f}")
+) -> float:
+    """Quét 4 ngưỡng gamma trên Validation để chọn ngưỡng tối ưu rồi kiểm tra một lần trên Test/OOS."""
+    val_in_max = sim_val_in.max(axis=1)
+    val_oos_max = sim_val_oos.max(axis=1)
+    print("\n=== Quét ngưỡng tương đồng Cosine trên tập Validation (liên hệ bài ML-17) ===")
+    print(f"Val Mean max-sim (In-scope): {val_in_max.mean():.4f} | Val Mean max-sim (OOS): {val_oos_max.mean():.4f}")
+
+    best_gamma = thresholds[0]
+    best_f1 = -1.0
     for gamma in thresholds:
-        tp = int((max_in >= gamma).sum())
-        fn = int((max_in < gamma).sum())
-        fp = int((max_oos >= gamma).sum())
-        prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0
-        rec = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-        f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
-        print(f"  gamma={gamma:.2f} -> TP={tp:2d}, FP={fp:2d}, FN={fn:2d} | P={prec:.4f}, R={rec:.4f}, F1={f1:.4f}")
+        tp, fp, fn, prec, rec, f1 = _threshold_stats(val_in_max, val_oos_max, gamma)
+        print(f"  [Val] gamma={gamma:.2f} -> TP={tp:2d}, FP={fp:2d}, FN={fn:2d} | P={prec:.4f}, R={rec:.4f}, F1={f1:.4f}")
+        if f1 > best_f1:
+            best_f1 = f1
+            best_gamma = gamma
+
+    test_in_max = sim_test_in.max(axis=1)
+    test_oos_max = sim_test_oos.max(axis=1)
+    tp, fp, fn, prec, rec, f1 = _threshold_stats(test_in_max, test_oos_max, best_gamma)
+    print(
+        f"-> Chọn gamma*={best_gamma:.2f} trên Validation (Val F1={best_f1:.4f}); "
+        f"Test OOS (n_in={len(test_in_max)}, n_oos={len(test_oos_max)}): "
+        f"TP={tp}, FP={fp}, FN={fn} | P={prec:.4f}, R={rec:.4f}, F1={f1:.4f}"
+    )
+    return best_gamma
 
 
 def run_semantic_retrieval_experiment() -> None:
     """Chạy toàn bộ thực nghiệm so sánh TF-IDF, Frozen Pretrained, Full FT và LoRA FT."""
     rng = set_seed(SEED)
-    docs, train_pairs, test_pairs, unlabeled_contexts, oos_queries = build_vietnamese_faq_dataset()
+    docs, train_pairs, val_pairs, test_pairs, unlabeled_contexts, val_oos, oos_queries = (
+        build_vietnamese_faq_dataset()
+    )
 
     vocab: dict[str, int] = {"[PAD]": 0, "[UNK]": 1, "[CLS]": 2, "[MASK]": 3}
     corpus_for_vocab = docs + unlabeled_contexts + [q for q, _ in train_pairs]
@@ -648,8 +586,8 @@ def run_semantic_retrieval_experiment() -> None:
 
     print("\n=== Bộ dữ liệu Hỏi-Đáp tiếng Việt ===")
     print(
-        f"Docs={len(docs)}, Train pairs={len(train_pairs)}, Test synonym pairs={len(test_pairs)}, "
-        f"OOS={len(oos_queries)}, Vocab={len(vocab)}"
+        f"Docs={len(docs)}, Train={len(train_pairs)}, Val={len(val_pairs)}, "
+        f"Test={len(test_pairs)}, Val_OOS={len(val_oos)}, Test_OOS={len(oos_queries)}, Vocab={len(vocab)}"
     )
 
     vectorizer = TfidfVectorizer(tokenizer=normalize_vi_text, token_pattern=None, lowercase=False)
@@ -664,6 +602,8 @@ def run_semantic_retrieval_experiment() -> None:
     pretrained_state = pretrain_mlm(mlm_corpus, vocab, rng, epochs=180)
 
     doc_ids, doc_mask = encode_texts_to_tensors(docs, vocab, max_len=24)
+    q_val_ids, q_val_mask = encode_texts_to_tensors([q for q, _ in val_pairs], vocab, max_len=24)
+    val_oos_ids, val_oos_mask = encode_texts_to_tensors(val_oos, vocab, max_len=24)
     q_test_ids, q_test_mask = encode_texts_to_tensors(test_q_texts, vocab, max_len=24)
     oos_ids, oos_mask = encode_texts_to_tensors(oos_queries, vocab, max_len=24)
 
@@ -692,6 +632,8 @@ def run_semantic_retrieval_experiment() -> None:
     )
     with torch.no_grad():
         d_emb_lora = lora_model.encode_sentence(doc_ids, doc_mask)
+        sim_val_lora = (lora_model.encode_sentence(q_val_ids, q_val_mask) @ d_emb_lora.t()).numpy()
+        sim_val_oos_lora = (lora_model.encode_sentence(val_oos_ids, val_oos_mask) @ d_emb_lora.t()).numpy()
         sim_lora = (lora_model.encode_sentence(q_test_ids, q_test_mask) @ d_emb_lora.t()).numpy()
         sim_oos_lora = (lora_model.encode_sentence(oos_ids, oos_mask) @ d_emb_lora.t()).numpy()
     m_lora = compute_retrieval_metrics(sim_lora, test_gold)
@@ -708,7 +650,6 @@ def run_semantic_retrieval_experiment() -> None:
         f"| Trainable={lora_train_p:,}/{lora_total_p:,} ({100.0 * lora_train_p / lora_total_p:.1f}%) | Time={lora_sec:.2f}s"
     )
 
-    # Tìm một câu truy vấn mà TF-IDF sai (hoặc sim thấp) nhưng LoRA Bi-Encoder tìm đúng Top-1
     sample_idx = next(
         (i for i, g in enumerate(test_gold) if int(np.argmax(sim_tfidf[i])) != g and int(np.argmax(sim_lora[i])) == g),
         0,
@@ -721,7 +662,7 @@ def run_semantic_retrieval_experiment() -> None:
     print(f"TF-IDF #1: [{tfidf_top1}] (sim={sim_tfidf[sample_idx, tfidf_top1]:.4f}) '{docs[tfidf_top1]}'")
     print(f"LoRA   #1: [{lora_top1}] (sim={sim_lora[sample_idx, lora_top1]:.4f}) '{docs[lora_top1]}'")
 
-    evaluate_threshold_oos(sim_lora, sim_oos_lora, thresholds=[0.35, 0.50, 0.65, 0.80])
+    evaluate_threshold_oos(sim_val_lora, sim_val_oos_lora, sim_lora, sim_oos_lora, thresholds=[0.35, 0.50, 0.65, 0.80])
 
 
 if __name__ == "__main__":

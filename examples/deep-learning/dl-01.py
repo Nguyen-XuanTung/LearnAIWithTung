@@ -52,7 +52,7 @@ def verify_hand_example_and_tensors() -> None:
     acc_lin_man = accuracy_score(y_np.ravel(), lin_man.predict(X_manual))
     print(f"LogisticRegression trên [x, x^2] (3, 2): prob={np.round(lin_man.predict_proba(X_manual)[:, 1], 4).tolist()} | Acc={acc_lin_man:.4f}")
 
-    # Mạng nơ-ron 1 lớp ẩn PyTorch với trọng số khớp ví dụ tính tay
+    # Mạng neuron 1 lớp ẩn PyTorch với trọng số khớp ví dụ tính tay
     layer1 = nn.Linear(1, 2)
     layer2 = nn.Linear(2, 1)
     with torch.no_grad():
@@ -262,6 +262,7 @@ def compare_tabular_and_image_regimes() -> None:
     X_img_te_t = torch.from_numpy(X_img_te).unsqueeze(1)
     y_img_tr_t = torch.from_numpy(y_img_tr.astype(np.int64))
 
+    torch.manual_seed(SEED)
     loader = DataLoader(TensorDataset(X_img_tr_t, y_img_tr_t), batch_size=64, shuffle=True)
     cnn = TinyDigitCNN(num_classes=10)
     opt_cnn = torch.optim.Adam(cnn.parameters(), lr=0.01)

@@ -8,17 +8,22 @@ import {
 } from '../../src/visualizations/math/foundations';
 import {
   computeConfusionMetrics,
+  computeKMeansInertia,
   computePca2D,
+  computeRocPrCurves,
   entropyImpurity,
   fitLinearRegression1D,
   fitPolynomialRidge1D,
   giniImpurity,
   predictKnn2D,
+  predictKnn2DWithNeighbors,
   runDbscan2D,
   runKMeansStep,
   sigmoid,
+  solveSvm2D,
 } from '../../src/visualizations/math/ml';
 import {
+  applyBpeMerges,
   computeIoU,
   computeTfIdf,
   conv2dOutputSize,
@@ -26,11 +31,13 @@ import {
   geluApprox,
   leakyRelu,
   mlpTwoLayerForward,
+  pool2dValid,
   relu,
   scalarBackpropStep,
   scaledDotProductAttention,
   simpleBpeSteps,
   softmax,
+  trainCorpusBpe,
 } from '../../src/visualizations/math/dl_cv_nlp';
 
 describe('Playground math engines verified against Python fixtures', () => {
@@ -122,5 +129,103 @@ describe('Playground math engines verified against Python fixtures', () => {
     const tfidf = computeTfIdf(['hoc may la nen tang ai', 'hoc sau va mang neural']);
     expect(tfidf.vocab).toEqual(fixtures.tfidfVocab);
     expect(simpleBpeSteps('aab', 1)).toEqual(['aa', 'b', '</w>']);
+  });
+
+  it('handles zero-vector guard, unbiased ddof=1 sample std, and gradient descent divergence', () => {
+    const zeroVec = computeVectorOps(0, 0, 1, 3);
+    expect(zeroVec.isZeroVector).toBe(true);
+    expect(zeroVec.cosineSimilarity).toBeNull();
+    expect(zeroVec.angleDegrees).toBeNull();
+
+    const hist = sampleGaussianHistogram(2, 1.5, 500, 7);
+    expect(Math.abs(hist.sampleMean - 2)).toBeLessThan(0.2);
+    expect(Math.abs(hist.sampleStd - 1.5)).toBeLessThan(0.2);
+
+    const div = simulateGradientDescent1D(-4, 1.2, 10);
+    expect(div.some((s) => s.diverged)).toBe(true);
+    expect(div[div.length - 1].x).toBeLessThanOrEqual(25);
+  });
+
+  it('matches scikit-learn SVM (linear + RBF), ROC/PR AUC, DBSCAN, and K-Means inertia monotonicity', () => {
+    const svmPts = [
+      { x1: 1.0, x2: 1.0, y: -1 as const },
+      { x1: 1.4, x2: 2.0, y: -1 as const },
+      { x1: 2.0, x2: 1.2, y: -1 as const },
+      { x1: 2.3, x2: 2.4, y: -1 as const },
+      { x1: 3.6, x2: 3.4, y: 1 as const },
+      { x1: 4.0, x2: 4.4, y: 1 as const },
+      { x1: 4.4, x2: 3.6, y: 1 as const },
+      { x1: 4.8, x2: 4.8, y: 1 as const },
+    ];
+    const svmLin = solveSvm2D(svmPts, 1.0, 'linear');
+    expect(svmLin.accuracy).toBeCloseTo(fixtures.svm2D.linearAcc, 6);
+    expect(svmLin.marginWidth).not.toBeNull();
+    expect(svmLin.marginWidth!).toBeCloseTo(fixtures.svm2D.linearMarginWidth, 2);
+    expect(svmLin.supportVectorIndices.length).toBeGreaterThanOrEqual(2);
+
+    const svmRbf = solveSvm2D(svmPts, 1.0, 'rbf', 0.5);
+    expect(svmRbf.accuracy).toBeCloseTo(fixtures.svm2D.rbfAcc, 6);
+
+    const yTrue = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0];
+    const yProb = [0.92, 0.78, 0.56, 0.34, 0.71, 0.48, 0.42, 0.29, 0.15, 0.08];
+    const curves = computeRocPrCurves(yTrue, yProb);
+    expect(curves.rocAuc).toBeCloseTo(fixtures.rocPr.rocAuc, 6);
+    expect(curves.prAuc).toBeCloseTo(fixtures.rocPr.prAuc, 6);
+
+    const knn = predictKnn2DWithNeighbors(
+      [
+        { x1: 0, x2: 0, label: 0 },
+        { x1: 0.2, x2: 0.1, label: 0 },
+        { x1: 5, x2: 5, label: 1 },
+      ],
+      0.1,
+      0.1,
+      2,
+    );
+    expect(knn.label).toBe(0);
+    expect(knn.neighbors).toHaveLength(2);
+
+    const kmPts: [number, number][] = [[0, 0], [0, 2], [4, 4], [4, 6]];
+    const initCentroids: [number, number][] = [[0, 0.5], [4, 4.5]];
+    const initInertia = computeKMeansInertia(kmPts, initCentroids).inertia;
+    const step1 = runKMeansStep(kmPts, initCentroids);
+    expect(step1.inertia).toBeLessThanOrEqual(initInertia);
+
+    const dbPts: [number, number][] = [
+      [1.0, 1.0], [1.2, 1.3], [1.5, 1.1], [1.3, 1.6],
+      [4.0, 4.0], [4.3, 4.2], [4.1, 4.5], [2.6, 4.8],
+    ];
+    expect(runDbscan2D(dbPts, 0.6, 3)).toEqual(fixtures.dbscanLabels);
+  });
+
+  it('matches PyTorch Conv2d/Pooling, handles invalid conv bounds, and verifies Corpus BPE + empty TF-IDF', () => {
+    const img5 = [
+      [1, 2, 0, 1, 3],
+      [0, 1, 2, 2, 1],
+      [3, 1, 1, 0, 2],
+      [2, 0, 1, 3, 1],
+      [1, 2, 2, 1, 0],
+    ];
+    const sobelV = [
+      [1, 0, -1],
+      [2, 0, -2],
+      [1, 0, -1],
+    ];
+    const convOut = conv2dValid(img5, sobelV);
+    expect(convOut).toEqual(fixtures.conv2dSobelV);
+    expect(pool2dValid(convOut, 2, 2, 'max')[0][0]).toBeCloseTo(fixtures.maxPool2d, 6);
+    expect(pool2dValid(convOut, 2, 2, 'avg')[0][0]).toBeCloseTo(fixtures.avgPool2d, 6);
+
+    expect(conv2dOutputSize(2, 3, 0, 1)).toBe(0);
+    expect(conv2dOutputSize(5, 3, 0, 0)).toBe(0);
+
+    const corpus = { low: 5, lower: 2, newest: 6, widest: 3, lowest: 4 };
+    const merges = trainCorpusBpe(corpus, 5);
+    expect(merges).toEqual(fixtures.bpeMerges5);
+    expect(applyBpeMerges('lowest', merges)).toEqual(['low', 'est</w>']);
+
+    const emptyTfIdf = computeTfIdf(['   ', '']);
+    expect(emptyTfIdf.vocab).toEqual([]);
+    expect(emptyTfIdf.matrix).toEqual([[], []]);
   });
 });

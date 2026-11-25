@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import os
 from typing import Callable
-
-os.environ.setdefault("MPLBACKEND", "Agg")
 
 import numpy as np
 
@@ -30,17 +27,18 @@ def single_sample_backward(
     """Tính lượt xuôi và lượt ngược cho L = 0.5 * (w * x + b - y)^2."""
     # Lượt xuôi (forward pass): lưu các giá trị trung gian để dùng lại khi tính đạo hàm
     y_hat = w * x + b
-    residual = y_hat - y
-    loss = 0.5 * (residual ** 2)
+    # Sai số dự đoán (prediction error): y_hat - y (ngược dấu với phần dư thống kê y - y_hat)
+    pred_error = y_hat - y
+    loss = 0.5 * (pred_error ** 2)
 
     # Lượt ngược (backward pass): áp dụng quy tắc dây chuyền từ cuối đồ thị về đầu
-    dloss_dy_hat = residual
+    dloss_dy_hat = pred_error
     dloss_dw = dloss_dy_hat * x
     dloss_db = dloss_dy_hat * 1.0
 
     return {
         "y_hat": y_hat,
-        "residual": residual,
+        "pred_error": pred_error,
         "loss": loss,
         "grad_w": dloss_dw,
         "grad_b": dloss_db,
@@ -59,12 +57,12 @@ def mse_loss_and_grad(
 
     n_samples = X.shape[0]
     y_hat = X @ w + b
-    residual = y_hat - y
-    loss = float(0.5 * np.mean(residual ** 2))
+    pred_error = y_hat - y
+    loss = float(0.5 * np.mean(pred_error ** 2))
 
     # Chia cho n_samples để khớp hệ số trung bình trong hàm mất mát
-    grad_w = (X.T @ residual) / n_samples
-    grad_b = float(np.mean(residual))
+    grad_w = (X.T @ pred_error) / n_samples
+    grad_b = float(np.mean(pred_error))
     return loss, grad_w, grad_b
 
 
@@ -72,11 +70,17 @@ def numerical_gradient_vector(
     fn: Callable[[np.ndarray], float], theta: np.ndarray, h: float = 1e-5
 ) -> np.ndarray:
     """Tính gradient xấp xỉ theo từng tọa độ bằng sai phân trung tâm."""
-    grad = np.zeros_like(theta, dtype=np.float64)
-    for idx in range(theta.size):
-        step = np.zeros_like(theta, dtype=np.float64)
+    arr = np.asarray(theta, dtype=np.float64)
+    if arr.ndim != 1 or arr.size == 0:
+        raise ValueError("Tham số theta phải là mảng 1 chiều khác rỗng.")
+    if h <= 0.0:
+        raise ValueError("Bước sai phân h phải lớn hơn 0.")
+
+    grad = np.zeros_like(arr, dtype=np.float64)
+    for idx in range(arr.size):
+        step = np.zeros_like(arr, dtype=np.float64)
         step[idx] = h
-        grad[idx] = (fn(theta + step) - fn(theta - step)) / (2.0 * h)
+        grad[idx] = (fn(arr + step) - fn(arr - step)) / (2.0 * h)
     return grad
 
 
@@ -98,7 +102,7 @@ def main() -> None:
     # 2. Quy tắc dây chuyền cho một mẫu (khớp ví dụ tính bằng tay)
     single_res = single_sample_backward(x=2.0, y=5.0, w=1.5, b=1.0)
     print("\n=== 2. Quy tắc dây chuyền trên một mẫu ===")
-    print(f"y_hat = {single_res['y_hat']:.2f}, residual = {single_res['residual']:.2f}, loss = {single_res['loss']:.2f}")
+    print(f"y_hat = {single_res['y_hat']:.2f}, pred_error = {single_res['pred_error']:.2f}, loss = {single_res['loss']:.2f}")
     print(f"grad_w = {single_res['grad_w']:.2f}, grad_b = {single_res['grad_b']:.2f}")
 
     # 3. Gradient giải tích trên batch nhỏ và kiểm tra bằng số

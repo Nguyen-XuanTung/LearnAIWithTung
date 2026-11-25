@@ -71,6 +71,7 @@ def kmeans_scratch(
         raise ValueError("init chỉ hỗ trợ 'k-means++' hoặc 'random'.")
 
     inertia_history: list[float] = []
+    first_assign_inertia = 0.0
     labels = np.zeros(n_samples, dtype=np.int64)
     n_iter = 0
 

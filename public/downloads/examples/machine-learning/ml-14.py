@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import time
+import warnings
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 
@@ -333,21 +334,23 @@ def compare_categorical_and_early_stopping(seed: int = SEED) -> list[dict[str, o
         n_jobs=1,
         verbose=-1,
     )
-    lgb_nat.fit(
-        X_tr_cat,
-        y_tr,
-        eval_X=X_val_cat,
-        eval_y=y_val,
-        callbacks=[lgb.early_stopping(stopping_rounds=15, verbose=False)],
-    )
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=".*eval_set.*deprecated.*")
+        lgb_nat.fit(
+            X_tr_cat,
+            y_tr,
+            eval_set=[(X_val_cat, y_val)],
+            callbacks=[lgb.early_stopping(stopping_rounds=15, verbose=False)],
+        )
     t_lgb_nat = time.perf_counter() - t0
     p_lgb_nat = lgb_nat.predict_proba(X_te_cat)[:, 1]
 
     # 4. CatBoost Native Ordered Target Statistics + Oblivious Trees + Early Stopping
+    # Đồng bộ ngân sách iterations=250, learning_rate=0.06 với XGBoost/LightGBM; dùng boosting_type="Plain" cho tập nhỏ trên CPU
     t0 = time.perf_counter()
     cb_nat = CatBoostClassifier(
-        iterations=110,
-        learning_rate=0.09,
+        iterations=250,
+        learning_rate=0.06,
         depth=4,
         boosting_type="Plain",
         one_hot_max_size=2,

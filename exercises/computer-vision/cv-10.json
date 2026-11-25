@@ -6,12 +6,12 @@
       "type": "single_choice",
       "question": "Bạn có một tập dữ liệu ảnh X-quang mới chỉ gồm 120 ảnh được gán nhãn (khá ít dữ liệu), đồng thời đặc trưng ảnh X-quang khác biệt đáng kể so với ảnh tự nhiên trên ImageNet (Domain Shift lớn). Khi dùng backbone ResNet đã tiền huấn luyện trên ImageNet, chiến lược nào phù hợp nhất?",
       "options": [
-        "Giữ đóng băng các khối tầng đầu (`eval()`), mở khóa một hoặc hai khối tầng sâu cùng classification head mới với Differential Learning Rate nhỏ cho backbone và kết hợp Data Augmentation",
         "Khởi tạo ngẫu nhiên toàn bộ mạng từ đầu và huấn luyện với tốc độ học lớn vì dữ liệu khác ImageNet",
         "Đóng băng toàn bộ backbone nhưng giữ tất cả các lớp `BatchNorm2d` ở chế độ `.train()` với `batch_size = 2`",
+        "Giữ đóng băng các khối tầng đầu (`eval()`), mở khóa một hoặc hai khối tầng sâu cùng classification head mới với Differential Learning Rate nhỏ cho backbone và kết hợp Data Augmentation",
         "Giữ nguyên đầu ra `1000` lớp của ImageNet và lấy 3 kênh logit đầu tiên làm dự đoán cho 3 lớp bệnh lý"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 2,
       "explanation": "Với dữ liệu ít và Domain Shift đáng kể, huấn luyện từ đầu rất dễ quá khớp, còn Linear Probing cứng nhắc không điều chỉnh được biểu diễn tầng sâu cho miền y tế. Đóng băng các tầng đầu (giữ bộ lọc cạnh, góc tổng quát và đặt `.eval()`), mở khóa khối sâu cùng head mới với tốc độ học phân tầng nhỏ cho backbone kết hợp tăng cường dữ liệu là lựa chọn cân bằng nhất."
     },
     {
@@ -26,12 +26,12 @@
       "type": "code_output",
       "question": "Đoạn code chuẩn hóa ảnh OpenCV `BGR` trước khi đưa vào backbone tiền huấn luyện trên ImageNet dưới đây in ra kết quả nào?\n```python\nimport cv2\nimport numpy as np\n\nimg_bgr = np.zeros((5, 5, 3), dtype=np.uint8)\nimg_bgr[2, 2] = [40, 200, 180]  # (B, G, R)\nimg_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)\nmean = np.array([0.485, 0.456, 0.406], dtype=np.float32)\nstd = np.array([0.229, 0.224, 0.225], dtype=np.float32)\nnorm_rgb = (img_rgb[2, 2].astype(np.float32) / 255.0 - mean) / std\nprint([round(float(v), 4) for v in norm_rgb])\n```",
       "options": [
-        "`[0.9646, 1.4657, -1.1073]`",
-        "`[-1.4329, 1.4657, 1.3328]`",
+        "`[0.7059, 0.7843, 0.1569]`",
         "`[180.0, 200.0, 40.0]`",
-        "`[0.7059, 0.7843, 0.1569]`"
+        "`[-1.4329, 1.4657, 1.3328]`",
+        "`[0.9646, 1.4657, -1.1073]`"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 3,
       "explanation": "Sau `cv2.cvtColor(..., cv2.COLOR_BGR2RGB)`, pixel `(2, 2)` có giá trị `RGB = [180, 200, 40]`. Chia `255.0` cho `[0.7059, 0.7843, 0.1569]`, sau đó chuẩn hóa từng kênh theo ImageNet: kênh R `(0.7059 - 0.485)/0.229 = 0.9646`, kênh G `(0.7843 - 0.456)/0.224 = 1.4657`, kênh B `(0.1569 - 0.406)/0.225 = -1.1073`. Đáp án `[-1.4329, 1.4657, 1.3328]` là kết quả sai nếu quên chuyển `BGR` sang `RGB`."
     },
     {
@@ -40,9 +40,9 @@
       "question": "Trong Differential Fine-tuning trên PyTorch, vì sao nhóm tham số `backbone` thường được gán tốc độ học nhỏ hơn khoảng `5` đến `10` lần so với lớp `head` mới khởi tạo?",
       "options": [
         "Vì trọng số backbone đã hội tụ gần vùng tối ưu tốt từ tập nguồn nên cần bước nhỏ để không phá vỡ đặc trưng sẵn có, trong khi head khởi tạo ngẫu nhiên cần bước lớn hơn để nhanh chóng thích nghi với nhãn mới",
+        "Vì tốc độ học nhỏ trên backbone giúp giảm số lượng tham số cần lưu trong tệp checkpoint",
         "Vì PyTorch bắt buộc tốc độ học của các tầng tích chập phải nhỏ hơn tầng tuyến tính để không lỗi cú pháp",
-        "Vì hàm mất mát `CrossEntropyLoss` không truyền được gradient về lớp tích chập khi dùng cùng một tốc độ học",
-        "Vì tốc độ học nhỏ trên backbone giúp giảm số lượng tham số cần lưu trong tệp checkpoint"
+        "Vì hàm mất mát `CrossEntropyLoss` không truyền được gradient về lớp tích chập khi dùng cùng một tốc độ học"
       ],
       "correctAnswer": 0,
       "explanation": "Lớp `head` mới được khởi tạo ngẫu nhiên nên ở các epoch đầu tạo ra gradient rất lớn. Nếu dùng tốc độ học lớn cho cả backbone, gradient ban đầu từ `head` chưa ổn định sẽ làm xáo trộn mạnh các bộ lọc đặc trưng đã học công phu trên tập nguồn (hiện tượng catastrophic forgetting)."

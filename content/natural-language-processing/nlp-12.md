@@ -143,28 +143,28 @@ Một dự án NLP hoàn chỉnh từ dữ liệu thô đến hàm phục vụ s
 
 File `examples/natural-language-processing/nlp-12.py` cài đặt hoàn chỉnh toàn bộ hệ thống ngoại tuyến trên CPU (`SEED = 42`, chạy hoàn tất phần xử lý và huấn luyện sau bước nạp thư viện trong khoảng `2.8` đến `4.2` giây):
 
-- **Đoạn `preprocessing_segmentation`**: Cài đặt `normalize_vietnamese`, `segment_vietnamese` với bộ `COMPOUND_WORDS` đặc thù cho 4 lĩnh vực, và `extract_word_and_subword_tokens` để tạo biểu diễn kết hợp từ ghép, âm tiết thành phần (`syl:...`) và mảnh 3 ký tự (`sub:...`). Khi thử với câu `"Học máy và trí tuệ nhân tạo cho sinh viên"`, chuỗi chuẩn `NFC` có độ dài `41` trong khi bản `NFD` có độ dài `50` (`nfc == nfd` cho `False`), nhưng qua hàm tách từ đều cho đúng danh sách `['học_máy', 'và', 'trí_tuệ_nhân_tạo', 'cho', 'sinh_viên']`.
+- **Đoạn `preprocessing_segmentation`**: Cài đặt `normalize_vietnamese`, `segment_vietnamese` với bộ `COMPOUND_WORDS` đặc thù cho 4 lĩnh vực (tự động tính `max_ngram` theo cụm từ dài nhất trong từ điển sau khi chuẩn hóa `NFC` và hạ chữ thường), và `extract_word_and_subword_tokens` để tạo biểu diễn kết hợp từ ghép, âm tiết thành phần (`syl:...`) và mảnh 3 ký tự (`sub:...`). Khi thử với câu `"Học máy và xử lý ngôn ngữ tự nhiên cho sinh viên"`, chuỗi chuẩn `NFC` có độ dài `48` trong khi bản `NFD` có độ dài `61` (`nfc == nfd` cho `False`), nhưng qua hàm tách từ đều cho đúng danh sách `['học_máy', 'và', 'xử_lý_ngôn_ngữ_tự_nhiên', 'cho', 'sinh_viên']` (ghép trọn cụm 5 âm tiết).
 - **Đoạn `dataset_and_split`**: Khởi tạo bộ dữ liệu nguyên bản gồm `240` câu tiếng Việt thuộc `4` chủ đề cân bằng (`60` câu mỗi lớp), chia phân tầng thành `160` câu `Train`, `40` câu `Val` và `40` câu `Test`. Bộ dữ liệu chủ ý đưa vào một số câu giao thoa giữa hai lĩnh vực (như AI ứng dụng trong bệnh viện hoặc đào tạo tài chính) để kiểm tra khả năng tổng quát hóa thực tế.
-- **Đoạn `classification_comparison`**: Huấn luyện và so sánh hai mô hình trên tập `Test` gồm `40` câu (`10` câu mỗi lớp):
+- **Đoạn `classification_comparison`**: Huấn luyện và so sánh hai mô hình trên tập `Test` gồm `40` câu (`10` câu mỗi lớp), dùng `token_pattern=r"(?u)\b\w+\b"` cho TF-IDF để không bỏ sót từ tiếng Việt một ký tự (như `"ý"`, `"ở"`) và đóng gói đầu ra bằng `@dataclass`:
 
-| Mô hình phân loại | Val Macro-F1 | Test Accuracy | Test Macro-F1 | Độ trễ suy luận (40 câu) | Số lỗi trên Test |
-| --- | --- | --- | --- | --- | --- |
-| `TF-IDF + LogisticRegression` (`C = 0.5`) | `0.8268` | `0.8750` | `0.8768` | `1.16 ms` | `5 / 40` |
-| `Neural Subword Embedding` (`epoch 13`, `vocab = 1754`) | `0.8759` | `0.9250` | `0.9261` | `0.50 ms` | `3 / 40` |
+| Mô hình phân loại | Val Macro-F1 | Test Accuracy | Test Macro-F1 | Số lỗi trên Test |
+| --- | --- | --- | --- | --- |
+| `TF-IDF + LogisticRegression` (`C = 0.5`) | `0.8268` | `0.8750` | `0.8768` | `5 / 40` |
+| `Neural Subword Embedding` (`epoch 13`, `vocab = 1754`) | `0.8759` | `0.9250` | `0.9261` | `3 / 40` |
 
 Ma trận nhầm lẫn trên `40` câu Test cho thấy `Neural Subword Embedding` đạt `9/10` ở ba lớp `Công nghệ & AI`, `Y tế & Sức khỏe`, `Giáo dục & Học đường` và `10/10` ở lớp `Tài chính & Ngân hàng`, vượt hơn `4.9` điểm `Macro-F1` so với đường nền `TF-IDF + LogReg` vốn bị vướng OOV trên các câu diễn đạt mới.
 
-- **Đoạn `semantic_search_and_error_analysis`**: Dùng `200` câu `Train + Val` làm kho tri thức chỉ mục và `40` câu `Test` làm truy vấn tìm kiếm. Kết quả benchmark cho thấy khác biệt rất rõ rệt:
+- **Đoạn `semantic_search_and_error_analysis`**: Dùng `200` câu `Train + Val` làm kho tri thức chỉ mục và `40` câu `Test` làm truy vấn tìm kiếm, sau khi quét trọng số $\alpha \in \{0.45, 0.65, 0.85\}$ trên tập `Val` (truy vấn vào `Train`) để chọn $\alpha = 0.85$. Kết quả benchmark trên `Test` cho thấy khác biệt rất rõ rệt:
 
 | Phương pháp tìm kiếm | P@1 | P@3 | MRR@5 |
 | --- | --- | --- | --- |
-| `TF-IDF Cosine` | `0.6000` | `0.6333` | `0.7321` |
+| `TF-IDF Cosine` | `0.6000` | `0.6333` | `0.7279` |
 | `Dense Embedding` | `0.9500` | `0.9000` | `0.9583` |
-| `Hybrid (0.65 Dense + 0.35 TF-IDF)` | `0.9250` | `0.9250` | `0.9500` |
+| `Hybrid (0.85 Dense + 0.15 TF-IDF)` | `0.9500` | `0.9083` | `0.9583` |
 
-Khi hai câu cùng chủ đề dùng hệ từ vựng khác nhau (chỉ có một vài từ chung), `TF-IDF Cosine` tụt xuống `P@1 = 0.6000`, trong khi `Dense Embedding` được huấn luyện với Contrastive Cosine đạt `P@1 = 0.9500` và `MRR@5 = 0.9583`. Điểm thú vị là phương pháp `Hybrid` nâng `P@3` lên mức cao nhất `0.9250` nhờ kết hợp tín hiệu ngữ nghĩa dày với độ chính xác bề mặt của TF-IDF để ổn định top 3 kết quả.
+Khi hai câu cùng chủ đề dùng hệ từ vựng khác nhau (chỉ có một vài từ chung), `TF-IDF Cosine` chỉ đạt `P@1 = 0.6000` (`MRR@5 = 0.7279`), trong khi `Dense Embedding` đạt `P@1 = 0.9500` và `MRR@5 = 0.9583`, còn `Hybrid` đạt `P@1 = 0.9500`, `MRR@5 = 0.9583` và nhỉnh hơn về `P@3 = 0.9083`. Cần lưu ý một điểm sư phạm quan trọng so với bài `nlp-11`: ở đây hàm mất mát Supervised Contrastive kéo các câu **cùng nhãn chủ đề** lại gần nhau (topic-level clustering) nên thước đo `P@k`/`MRR@5` kiểm tra xem kết quả có đúng chuyên mục hay không, vì thế câu hỏi về tim mạch có thể kéo ra tài liệu y khoa khác trong cùng chủ đề `Y tế & Sức khỏe`; ngược lại, tìm kiếm hỏi-đáp chi tiết ở `nlp-11` tối ưu InfoNCE theo từng cặp `(truy vấn, tài liệu đích)` riêng biệt (fine-grained ranking).
 
-- **Đoạn `inference_pipeline`**: Lớp `VietnameseNLPAssistant` chạy trên 4 truy vấn tự do. Đáng chú ý, truy vấn đầu tiên ở dạng `NFD` (`"Lãi suất vay ngân hàng mua nhà hiện nay"`) vẫn được chuẩn hóa chính xác thành `['lãi_suất', 'vay', 'ngân_hàng', 'mua', 'nhà', 'hiện', 'nay']`, phân loại đúng `Tài chính & Ngân hàng` (`conf = 0.730` ở Neural) và kéo ra hai câu sát nghĩa nhất dù tỷ lệ khớp từ khóa `TF-IDF` chỉ đạt `0.209` và `0.197` (nhờ `dense = 0.993` và `0.994`). Tương tự, truy vấn `"Bác sĩ kiểm tra tim và mạch máu cho người già"` truy xuất ngay câu `"Bác sĩ đo huyết áp và kiểm tra nhịp tim cho bệnh nhân cao tuổi."` ở vị trí Top-1 (`hybrid = 0.750`).
+- **Đoạn `inference_pipeline`**: Lớp `VietnameseNLPAssistant` chạy trên 4 truy vấn tự do với $\alpha = 0.85$. Đáng chú ý, truy vấn đầu tiên ở dạng `NFD` (`"Lãi suất vay ngân hàng mua nhà hiện nay"`) vẫn được chuẩn hóa chính xác thành `['lãi_suất', 'vay', 'ngân_hàng', 'mua', 'nhà', 'hiện', 'nay']`, phân loại đúng `Tài chính & Ngân hàng` (`conf = 0.730` ở Neural) và kéo ra hai câu sát nghĩa nhất dù tỷ lệ khớp từ khóa `TF-IDF` chỉ đạt `0.209` và `0.197` (nhờ `dense = 0.993` và `0.994`, cho điểm `hybrid = 0.876` và `0.874`). Tương tự, truy vấn `"Bác sĩ kiểm tra tim và mạch máu cho người già"` truy xuất các tài liệu cùng chủ đề `Y tế & Sức khỏe` với điểm cao (`hybrid = 0.889`), đưa câu `"Bác sĩ đo huyết áp và kiểm tra nhịp tim cho bệnh nhân cao tuổi."` vào Top-2 (`dense = 0.993`, `tfidf = 0.299`).
 
 ## Phân tích lỗi và giới hạn hệ thống
 
@@ -203,7 +203,7 @@ Hoàn thành bốn câu hỏi trắc nghiệm kiểm tra quy trình tiền xử 
 
 - Một hệ thống NLP tiếng Việt hoàn chỉnh bắt đầu từ tầng đồng bộ Unicode `NFC`, tách từ ghép Longest Matching và trích xuất đặc trưng subword để bảo vệ mô hình trước hiện tượng `OOV`.
 - Phân chia phân tầng `Train / Val / Test` trước khi khớp `TfidfVectorizer`, từ điển `vocab` hay embedding là nguyên tắc bắt buộc để loại trừ rò rỉ dữ liệu.
-- Kết hợp hàm mất mát phân loại Cross-Entropy với Contrastive Cosine Loss trên kiến trúc `Neural Subword Embedding` giúp vượt đường nền `TF-IDF + LogisticRegression` từ `0.8768` lên `0.9261` Macro-F1 và nâng `MRR@5` tìm kiếm từ `0.7321` lên `0.9583`, đồng thời tìm kiếm Hybrid đạt `P@3 = 0.9250`.
+- Kết hợp hàm mất mát phân loại Cross-Entropy với Contrastive Cosine Loss trên kiến trúc `Neural Subword Embedding` giúp vượt đường nền `TF-IDF + LogisticRegression` từ `0.8768` lên `0.9261` Macro-F1 và nâng `MRR@5` tìm kiếm từ `0.7279` lên `0.9583`, đồng thời tìm kiếm Hybrid (với $\alpha = 0.85$ chọn trên Validation) đạt `P@1 = 0.9500`, `P@3 = 0.9083` và `MRR@5 = 0.9583`.
 - Phân tích lỗi trực tiếp trên các câu bị đoán nhầm giúp nhận diện rõ giới hạn của mô hình túi từ và Mean-Pooling trước câu giao thoa miền hoặc cấu trúc cú pháp phức tạp, tạo cơ sở nâng cấp lên kiến trúc Transformer tiền huấn luyện khi quy mô bài toán tăng lên.
 
 ## Tài liệu tham khảo

@@ -27,7 +27,7 @@ Sau bài học này, bạn sẽ nắm vững cách mô hình hóa, huấn luyệ
 
 Bài học này kết nối trực tiếp hai nền tảng từ `nlp-01` (Biểu diễn và tiền xử lý văn bản tiếng Việt) và `dl-16` (Mạng hồi quy RNN và BPTT):
 
-- Cách tách từ tiếng Việt và giữ nguyên từ ghép có gạch nối như `làm_việc`, `sinh_viên`, `Hà_Nội` từ `nlp-01` để ranh giới token phản ánh đúng đơn vị ngữ nghĩa.
+- Cách tách từ tiếng Việt và giữ nguyên từ ghép có dấu gạch dưới như `làm_việc`, `sinh_viên`, `Hà_Nội` từ `nlp-01` để ranh giới token phản ánh đúng đơn vị ngữ nghĩa.
 - Cơ chế lan truyền xuôi trên chuỗi `(N, T, d_in)` của mạng hồi quy trong `dl-16`: thay vì chỉ lấy trạng thái ẩn cuối `h_last` cho bài toán many-to-one, gán nhãn chuỗi sử dụng toàn bộ đầu ra mọi bước `out` có kích thước `(N, T, d_h)` (hoặc `(N, T, 2 * d_h)` khi dùng hai chiều).
 
 ## Bài toán cần giải quyết

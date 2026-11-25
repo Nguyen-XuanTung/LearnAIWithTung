@@ -284,7 +284,7 @@ def compare_denoisers_and_sharpening() -> None:
         box_out = cv2.blur(noisy_img, ksize=(3, 3))
         gauss_out = cv2.GaussianBlur(noisy_img, ksize=(5, 5), sigmaX=1.1)
         med_out = cv2.medianBlur(noisy_img, ksize=3)
-        bilat_out = cv2.bilateralFilter(noisy_img, d=5, sigmaColor=45, sigmaSpace=45)
+        bilat_out = cv2.bilateralFilter(noisy_img, d=5, sigmaColor=45, sigmaSpace=2.0)
 
         print(f"-- {label} (PSNR trước lọc: {compute_psnr(clean_bgr, noisy_img):.2f} dB) --")
         for fname, out_img in [
@@ -303,10 +303,11 @@ def compare_denoisers_and_sharpening() -> None:
     sharp_float = cv2.filter2D(blurred_bgr.astype(np.float32), ddepth=cv2.CV_32F, kernel=k_sharp)
     sharp_safe = np.clip(sharp_float, 0, 255).astype(np.uint8)
     sharp_unsafe = cv2.filter2D(blurred_bgr, ddepth=-1, kernel=k_sharp)  # ddepth=-1 ép kiểu về uint8 (bão hòa cục bộ ở OpenCV)
-    # Tự tính nhầm bằng uint8 trực tiếp trong NumPy sẽ gây wrap-around modulo 256
+    # Tự tính nhầm bằng uint8 trực tiếp trên 4 lân cận trong NumPy sẽ gây tràn số (wrap-around modulo 256)
     p_u8 = blurred_bgr.astype(np.uint8)
     with np.errstate(over="ignore"):
-        wrap_demo = np.uint8(5) * p_u8[20, 20, 0] - np.uint8(4) * np.uint8(200)
+        nbr_sum_u8 = p_u8[19, 20, 2] + p_u8[21, 20, 2] + p_u8[20, 19, 2] + p_u8[20, 21, 2]
+        wrap_demo = np.uint8(5) * p_u8[20, 20, 2] - nbr_sum_u8
     print(
         f"Làm nét float32+clip: min={sharp_float.min():.1f}, max={sharp_float.max():.1f} -> "
         f"safe uint8 range=[{sharp_safe.min()}, {sharp_safe.max()}] | "

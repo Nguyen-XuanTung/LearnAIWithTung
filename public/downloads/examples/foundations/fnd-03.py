@@ -2,17 +2,8 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-
-SEED = 42
 
 
 # === SNIPPET: build_and_inspect | Tạo DataFrame và kiểm tra EDA cơ bản ===
@@ -37,18 +28,21 @@ def build_sample_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     return students, groups
 
 
-# === SNIPPET: impute_and_engineer | Điền khuyết theo nhóm và tạo đặc trưng ===
+# === SNIPPET: impute_and_engineer | Loại bỏ nhãn thiếu, điền khuyết đặc trưng và tạo đặc trưng ===
 def clean_and_enrich(df_students: pd.DataFrame, df_groups: pd.DataFrame) -> pd.DataFrame:
-    """Sao chép dữ liệu, điền khuyết theo trung bình nhóm, tạo đặc trưng và ghép bảng."""
+    """Loại bỏ hàng thiếu biến mục tiêu score, điền khuyết đặc trưng theo nhóm và ghép bảng."""
     if df_students.empty:
         raise ValueError("Bảng sinh viên đầu vào không được rỗng.")
 
-    # Sao chép tường minh để tránh làm biến đổi DataFrame gốc bên ngoài hàm
-    df = df_students.copy()
+    # Không bao giờ điền khuyết biến mục tiêu y (score) bằng trung bình;
+    # loại bỏ hàng thiếu nhãn và gọi .copy() để tách vùng nhớ khỏi DataFrame gốc.
+    df = df_students.dropna(subset=["score"]).copy()
+    if df.empty:
+        raise ValueError("Không còn bản ghi hợp lệ sau khi loại bỏ hàng thiếu score.")
 
-    # Điền khuyết theo nhóm giữ được đặc trưng riêng của từng phân nhóm;
+    # Chỉ điền khuyết cột đặc trưng đầu vào theo trung bình từng nhóm;
     # dùng trung vị toàn cột làm phương án dự phòng nếu cả nhóm đều thiếu.
-    for col in ("study_hours", "score"):
+    for col in ("study_hours", "attendance"):
         group_means = df.groupby("group")[col].transform("mean")
         df[col] = df[col].fillna(group_means)
         if df[col].isna().any():
@@ -57,7 +51,7 @@ def clean_and_enrich(df_students: pd.DataFrame, df_groups: pd.DataFrame) -> pd.D
     # Tạo đặc trưng số giờ học có chuyên cần từ các cột đầu vào (tránh rò rỉ biến mục tiêu score)
     df["effective_hours"] = (df["study_hours"] * df["attendance"]).round(4)
 
-    # Dùng left join để giữ nguyên toàn bộ bản ghi sinh viên
+    # Dùng left join để giữ nguyên toàn bộ bản ghi hợp lệ
     merged = pd.merge(df, df_groups, on="group", how="left")
     return merged
 
@@ -72,9 +66,6 @@ def extract_ml_arrays(df_clean: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
 
 
 def main() -> None:
-    rng = np.random.default_rng(SEED)
-    _ = rng.random()  # Giữ chuẩn khởi tạo bộ sinh số ngẫu nhiên cố định
-
     df_raw, df_groups = build_sample_tables()
     print("=== 1. Kiểm tra dữ liệu thô ===")
     print("Shape ban đầu:", df_raw.shape)
@@ -85,9 +76,11 @@ def main() -> None:
     # .loc bao gồm cả nhãn đầu và cuối; .iloc lấy theo vị trí chỉ số nguyên
     print("Hai hàng vị trí 1 và 2 (SV02, SV03) qua .iloc[1:3]:")
     print(df_raw.iloc[1:3][["student_id", "group", "study_hours", "score"]].to_string(index=False))
+    print("Ba hàng nhãn 1, 2, 3 (SV02, SV03, SV04) qua .loc[1:3]:")
+    print(df_raw.loc[1:3, ["student_id", "group", "study_hours", "score"]].to_string(index=False))
 
     df_clean = clean_and_enrich(df_raw, df_groups)
-    print("\n=== 3. Bảng sau điền khuyết theo nhóm và merge ===")
+    print("\n=== 3. Bảng sau khi lọc nhãn thiếu, điền khuyết đặc trưng và merge ===")
     print(df_clean.to_string(index=False))
 
     print("\n=== 4. Thống kê tổng hợp theo nhóm (groupby) ===")
@@ -113,15 +106,6 @@ def main() -> None:
     print("\n=== 6. Đầu ra cho mô hình Machine Learning ===")
     print("X shape:", X.shape, "| dtype:", X.dtype)
     print("y shape:", y.shape, "| dtype:", y.dtype)
-
-    # Vẽ biểu đồ tóm tắt nhanh (không gọi plt.show() để chạy an toàn trên CPU/CI)
-    fig, ax = plt.subplots(figsize=(6, 3.5))
-    summary["score"].plot(kind="bar", ax=ax, color=["#2563eb", "#16a34a"])
-    ax.set_title("Điểm trung bình theo nhóm sau điền khuyết")
-    ax.set_ylabel("Điểm trung bình")
-    ax.set_xlabel("Nhóm")
-    plt.tight_layout()
-    plt.close(fig)
 
 
 if __name__ == "__main__":

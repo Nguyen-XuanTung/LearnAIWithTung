@@ -9,6 +9,8 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 
 import cv2
 import numpy as np
+from sklearn.metrics import f1_score
+from sklearn.model_selection import train_test_split
 import torch
 import torch.nn as nn
 import torchvision.models as tv_models
@@ -167,7 +169,7 @@ class InceptionBlock(nn.Module):
             nn.BatchNorm2d(c3),
             nn.ReLU(inplace=True),
         )
-        # Thay 5x5 bằng hai tầng 3x3 nối tiếp (ý tưởng Inception-v2/v3) hoặc giữ 5x5 với nút cổ chai 1x1
+        # Nhánh 5x5 với nút cổ chai 1x1 nén kênh trước khi lọc không gian
         self.b3 = nn.Sequential(
             nn.Conv2d(in_ch, c5_reduce, kernel_size=1, bias=False),
             nn.BatchNorm2d(c5_reduce),
@@ -235,6 +237,7 @@ class DepthwiseSeparableConv(nn.Module):
 # === SNIPPET: torchvision_backbone_audit | Kiểm toán tham số, tỷ lệ FC và MACs trên Torchvision (weights=None) ===
 def measure_params_and_macs(model: nn.Module, input_shape: tuple[int, int, int, int]) -> tuple[int, int]:
     """Đếm tổng tham số và ước lượng số phép nhân-cộng (MACs) của Conv2d và Linear."""
+    assert input_shape[0] == 1, "input_shape[0] phải bằng 1 để đo MACs cho đúng 1 ảnh."
     total_params = sum(p.numel() for p in model.parameters())
     macs = 0
     handles = []
@@ -426,9 +429,9 @@ def generate_texture_bgr_dataset(
 
             if rng.random() < 0.7:
                 canvas = cv2.GaussianBlur(canvas, (3, 3), sigmaX=0.9)
-            noise = rng.normal(0.0, 28.0, size=canvas.shape).astype(np.float32)
+            noise = rng.normal(0.0, 42.0, size=canvas.shape).astype(np.float32)
             img_uint8 = np.clip(canvas + noise, 0, 255).astype(np.uint8)
-            if rng.random() < 0.2:
+            if rng.random() < 0.35:
                 ox, oy = int(rng.integers(4, 20)), int(rng.integers(4, 20))
                 img_uint8[oy : oy + 8, ox : ox + 8] = rng.integers(80, 170, size=(3,), dtype=np.uint8)
             images.append(img_uint8)
@@ -437,45 +440,14 @@ def generate_texture_bgr_dataset(
     return np.stack(images, axis=0), np.array(labels, dtype=np.int64)
 
 
-def macro_f1_score(y_true: np.ndarray, y_pred: np.ndarray, n_classes: int) -> float:
-    """Tính Macro-F1 từ nhãn thật và nhãn dự đoán."""
-    f1s = []
-    for c in range(n_classes):
-        tp = int(np.sum((y_true == c) & (y_pred == c)))
-        fp = int(np.sum((y_true != c) & (y_pred == c)))
-        fn = int(np.sum((y_true == c) & (y_pred != c)))
-        prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0
-        rec = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-        f1s.append((2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0)
-    return float(np.mean(f1s))
-
-
-def stratified_split_indices(
-    labels: np.ndarray,
-    train_frac: float = 0.6,
-    val_frac: float = 0.2,
-    seed: int = SEED,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Chia chỉ số Train/Val/Test phân tầng bằng NumPy."""
-    rng = np.random.default_rng(seed)
-    tr_idx, va_idx, te_idx = [], [], []
-    for cls in np.unique(labels):
-        cls_idx = np.where(labels == cls)[0]
-        rng.shuffle(cls_idx)
-        n_tr = int(len(cls_idx) * train_frac)
-        n_va = int(len(cls_idx) * val_frac)
-        tr_idx.append(cls_idx[:n_tr])
-        va_idx.append(cls_idx[n_tr : n_tr + n_va])
-        te_idx.append(cls_idx[n_tr + n_va :])
-    return np.concatenate(tr_idx), np.concatenate(va_idx), np.concatenate(te_idx)
-
-
 def train_and_benchmark() -> None:
     """Huấn luyện và so sánh 4 kiến trúc CNN thu gọn trên tập ảnh 32x32."""
     print("\n=== 3. Đối chứng 4 kiến trúc CNN trên tập ảnh BGR 32x32 (CPU) ===")
     set_seed(SEED)
-    x_bgr, y_all = generate_texture_bgr_dataset(n_per_class=80, img_size=32, seed=SEED)
-    tr_idx, va_idx, te_idx = stratified_split_indices(y_all, train_frac=0.6, val_frac=0.2, seed=SEED)
+    x_bgr, y_all = generate_texture_bgr_dataset(n_per_class=100, img_size=32, seed=SEED)
+    idx_all = np.arange(len(y_all))
+    tr_idx, tmp_idx = train_test_split(idx_all, test_size=0.40, stratify=y_all, random_state=SEED)
+    va_idx, te_idx = train_test_split(tmp_idx, test_size=0.50, stratify=y_all[tmp_idx], random_state=SEED)
     x_tr_bgr, y_tr = x_bgr[tr_idx], y_all[tr_idx]
     x_va_bgr, y_va = x_bgr[va_idx], y_all[va_idx]
     x_te_bgr, y_te = x_bgr[te_idx], y_all[te_idx]
@@ -505,7 +477,7 @@ def train_and_benchmark() -> None:
         set_seed(SEED)
         model = cls(num_classes=len(CLASS_NAMES))
         params, macs = measure_params_and_macs(model, (1, 3, 32, 32))
-        optimizer = torch.optim.AdamW(model.parameters(), lr=8e-3, weight_decay=1e-4)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=6e-3, weight_decay=1e-4)
 
         best_val = -1.0
         best_state: dict[str, torch.Tensor] | None = None
@@ -536,7 +508,7 @@ def train_and_benchmark() -> None:
         with torch.no_grad():
             test_preds = model(x_te).argmax(dim=1).numpy()
         test_acc = float(np.mean(test_preds == y_te))
-        test_f1 = macro_f1_score(y_te, test_preds, len(CLASS_NAMES))
+        test_f1 = float(f1_score(y_te, test_preds, average="macro", zero_division=0))
 
         print(
             f"{arch_name:12s} | Params={params:7,d} | MACs={macs / 1e6:5.2f}M | "

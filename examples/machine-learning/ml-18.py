@@ -95,15 +95,14 @@ def stratified_kfold_indices(
 
 
 def loocv_ols_hat_shortcut(X: np.ndarray, y: np.ndarray) -> float:
-    """Tính nhanh LOOCV MSE cho Hồi quy tuyến tính qua đường chéo ma trận mũ H."""
+    """Tính nhanh LOOCV MSE cho Hồi quy tuyến tính qua đường chéo ma trận mũ H dùng phân rã QR."""
     X_arr = np.asarray(X, dtype=np.float64)
     y_arr = np.asarray(y, dtype=np.float64)
     X_aug = np.column_stack([np.ones(X_arr.shape[0], dtype=np.float64), X_arr])
-    # Ma trận chiếu H = X_aug (X_aug^T X_aug)^(-1) X_aug^T
-    xtx_inv = np.linalg.inv(X_aug.T @ X_aug)
-    hat_diag = np.sum((X_aug @ xtx_inv) * X_aug, axis=1)
-    beta = xtx_inv @ (X_aug.T @ y_arr)
-    y_hat = X_aug @ beta
+    # Phân rã QR rút gọn X_aug = Q @ R giúp tránh nghịch đảo X_aug.T @ X_aug (ổn định số học hơn)
+    q_mat, _ = np.linalg.qr(X_aug, mode="reduced")
+    hat_diag = np.sum(q_mat**2, axis=1)
+    y_hat = q_mat @ (q_mat.T @ y_arr)
     loo_errors = (y_arr - y_hat) / (1.0 - hat_diag)
     return float(np.mean(loo_errors**2))
 

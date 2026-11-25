@@ -3,13 +3,8 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-import os
 import re
 import unicodedata
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
-SEED = 42
 
 
 def normalize_nfc(text: str) -> str:
@@ -310,11 +305,15 @@ def encode_sequence_pair(
     toks_b = tokenize_fn(text_b) if text_b is not None else []
 
     if text_b is None:
+        if max_len < 2:
+            raise ValueError("max_len phải >= 2 cho câu đơn chứa [CLS] và [SEP].")
         max_a = max_len - 2
         toks_a = toks_a[:max_a]
         full_tokens = ["[CLS]"] + toks_a + ["[SEP]"]
         seg_ids = [0] * len(full_tokens)
     else:
+        if max_len < 3:
+            raise ValueError("max_len phải >= 3 cho cặp câu chứa [CLS] và hai [SEP].")
         # Cắt cân đối câu dài hơn để giữ lại thông tin cả hai câu trong giới hạn max_len
         budget = max_len - 3
         while len(toks_a) + len(toks_b) > budget:
@@ -358,7 +357,7 @@ def build_vietnamese_tech_corpus() -> tuple[list[str], list[str]]:
         "sinh viên thực hành cài đặt bộ tách từ subword trên cpu",
         "dữ liệu huấn luyện càng đa dạng thì subword càng bao phủ tốt",
         "từ mới như tokenization hoặc fine-tuning vẫn được tách gọn",
-    ] * 4  # lặp nhẹ để tần suất ổn định khi học phân phối
+    ]
 
     test_sentences = [
         "sinh viên lập trình tokenization bằng python hiện đại",

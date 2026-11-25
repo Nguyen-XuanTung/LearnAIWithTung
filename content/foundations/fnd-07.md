@@ -23,13 +23,13 @@ Sau bài học này, bạn sẽ nắm vững nền tảng toán học và kỹ t
 
 ## Kiến thức cần biết
 
-Bài học này kế thừa trực tiếp bài trước về đạo hàm và gradient (`fnd-05`), cùng các phép toán vector và trị riêng từ bài đại số tuyến tính (`fnd-04`). Bạn cần nắm ý nghĩa đạo hàm riêng bậc một, vector gradient $\nabla_\theta L(\theta)$, ma trận Hessian $\nabla^2_\theta L(\theta)$ và cách sử dụng mảng NumPy cơ bản.
+Bài học này kế thừa trực tiếp bài trước về đạo hàm và gradient (`fnd-05`), cùng các phép toán vector và trị riêng từ bài đại số tuyến tính (`fnd-04`). Bạn cần nắm ý nghĩa đạo hàm riêng bậc một, vector gradient $\nabla_\theta L(\theta)$ và cách sử dụng mảng NumPy cơ bản; từ đó bài học này mở rộng sang ma trận đạo hàm bậc hai (Hessian) để phân tích độ cong bề mặt mất mát.
 
 ## Bài toán cần giải quyết
 
 Giả sử bạn xây dựng một mô hình dự đoán giá nhà dựa trên diện tích và số phòng ngủ. Mô hình có tập tham số $\theta$ gồm các trọng số $w$ và hệ số chặn $b$. Với mỗi bộ giá trị $\theta$, ta đo mức độ sai lệch giữa dự đoán $\hat{y}$ và giá trị thật $y$ bằng hàm mất mát $L(\theta)$, chẳng hạn trung bình bình phương sai số MSE.
 
-Mục tiêu huấn luyện là tìm $\theta^*$ làm $L(\theta)$ nhỏ nhất có thể. Với hồi quy tuyến tính nhỏ, ta có thể giải trực tiếp phương trình $\nabla_\theta L(\theta) = 0$ bằng đại số tuyến tính. Tuy nhiên, với các mô hình phi tuyến như hồi quy Logistic hay mạng nơ-ron có hàng triệu tham số, phương trình $\nabla_\theta L(\theta) = 0$ không có nghiệm đóng. Ta buộc phải dùng một thuật toán lặp xuất phát từ điểm đoán ban đầu và nhích dần từng bước xuống đáy thung lũng của hàm mất mát.
+Mục tiêu huấn luyện là tìm $\theta^*$ làm $L(\theta)$ nhỏ nhất có thể. Với hồi quy tuyến tính nhỏ, ta có thể giải trực tiếp phương trình $\nabla_\theta L(\theta) = 0$ bằng đại số tuyến tính. Tuy nhiên, với các mô hình phi tuyến như hồi quy Logistic hay mạng neural có hàng triệu tham số, phương trình $\nabla_\theta L(\theta) = 0$ không có nghiệm đóng. Ta buộc phải dùng một thuật toán lặp xuất phát từ điểm đoán ban đầu và nhích dần từng bước xuống đáy thung lũng của hàm mất mát.
 
 ## Ý tưởng cốt lõi
 
@@ -40,7 +40,7 @@ Trong toán học, vector gradient $\nabla_\theta L(\theta_t)$ luôn chỉ theo 
 Để hiểu thuật toán này hoạt động tin cậy đến đâu, ta cần xét hình dạng của bề mặt mất mát:
 
 - **Hàm lồi (Convex function)**: Có hình dạng giống một cái bát tròn hoặc bát elip chỉ có một đáy duy nhất. Dù bạn bắt đầu từ đâu trên thành bát, đi xuống theo độ dốc sẽ luôn dẫn tới cùng một cực tiểu toàn cục.
-- **Hàm không lồi (Non-convex function)**: Bề mặt có nhiều thung lũng nông sâu khác nhau (cực tiểu địa phương) và các điểm yên ngựa, nơi độ dốc bằng $0$ nhưng một chiều đi lên giống chữ U còn chiều khác đi xuống giống chữ U ngược. Trong không gian nhiều chiều của mạng nơ-ron, điểm yên ngựa xuất hiện phổ biến hơn nhiều so với cực tiểu địa phương.
+- **Hàm không lồi (Non-convex function)**: Bề mặt có nhiều thung lũng nông sâu khác nhau (cực tiểu địa phương) và các điểm yên ngựa, nơi độ dốc bằng $0$ nhưng một chiều đi lên giống chữ U còn chiều khác đi xuống giống chữ U ngược. Trong không gian nhiều chiều của mạng neural, điểm yên ngựa xuất hiện phổ biến hơn nhiều so với cực tiểu địa phương.
 - **Tốc độ học và độ cong**: Bước đi quá ngắn làm thuật toán bò rất chậm về đáy; bước đi quá dài khiến bạn nhảy vọt qua bên kia thung lũng, dao động qua lại hoặc thậm chí leo cao dần và phân kỳ ra vô cực.
 
 ## Công thức toán học
@@ -84,7 +84,7 @@ $$
 \nabla^2_\theta L(\theta) \succeq 0, \qquad \forall \theta \in \mathcal{C}
 $$
 
-Trong trường hợp $1$ chiều ($d = 1$), điều kiện này rút gọn thành $L''(w) \ge 0$. Hệ quả quan trọng nhất của tính lồi là mọi cực tiểu địa phương đều đồng thời là cực tiểu toàn cục. Ngoài ra, nếu hàm lồi chặt ($\nabla^2_\theta L(\theta) \succ 0$), nghiệm cực tiểu toàn cục là duy nhất.
+Trong trường hợp $1$ chiều ($d = 1$), điều kiện này rút gọn thành $L''(w) \ge 0$. Hệ quả quan trọng nhất của tính lồi là mọi cực tiểu địa phương đều đồng thời là cực tiểu toàn cục. Nếu hàm lồi chặt (chẳng hạn $\nabla^2_\theta L(\theta) \succ 0$ trên toàn miền), cực tiểu toàn cục nếu tồn tại là duy nhất; đặc biệt với hàm lồi mạnh ($\nabla^2_\theta L(\theta) \succeq \mu I$ với $\mu > 0$), cực tiểu toàn cục luôn tồn tại và duy nhất.
 
 ### 3. Quy tắc cập nhật Gradient Descent và điều kiện hội tụ
 

@@ -76,7 +76,7 @@ def configure_transfer_model(
     for mod in model.modules():
         if isinstance(mod, (nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d)):
             mod_params = list(mod.parameters())
-            if mod_params and not any(p.requires_grad for p in mod_params):
+            if not any(p.requires_grad for p in mod_params):
                 mod.eval()
                 frozen_bn_eval_count += 1
 

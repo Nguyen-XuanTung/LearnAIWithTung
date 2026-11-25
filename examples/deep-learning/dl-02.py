@@ -92,6 +92,7 @@ def train_single_neuron_pytorch(
     criterion = nn.BCEWithLogitsLoss()
     optimizer = torch.optim.Adam(neuron.parameters(), lr=lr)
 
+    neuron.train()
     for _ in range(epochs):
         optimizer.zero_grad()
         logits = neuron(X_tensor)  # shape (N, 1)
@@ -99,6 +100,7 @@ def train_single_neuron_pytorch(
         loss.backward()
         optimizer.step()
 
+    neuron.eval()
     with torch.no_grad():
         logits = neuron(X_tensor)
         probs = torch.sigmoid(logits).squeeze(1)
@@ -108,8 +110,8 @@ def train_single_neuron_pytorch(
     return {
         "weight_shape": tuple(neuron.weight.shape),
         "bias_shape": tuple(neuron.bias.shape),
-        "weight": [round(float(v), 4) for v in neuron.weight.detach().numpy().ravel()],
-        "bias": round(float(neuron.bias.detach().item()), 4),
+        "weight": [round(float(v), 4) + 0.0 for v in neuron.weight.detach().numpy().ravel()],
+        "bias": round(float(neuron.bias.detach().item()), 4) + 0.0,
         "probs": [round(float(v), 4) for v in probs.numpy()],
         "preds": preds.tolist(),
         "accuracy": round(acc, 4),

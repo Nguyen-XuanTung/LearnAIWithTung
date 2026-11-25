@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import math
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
 
 import numpy as np
 import torch
@@ -217,7 +214,7 @@ class MiniTransformerLM(nn.Module):
         )
         self.final_norm = nn.LayerNorm(d_model)
         self.lm_head = nn.Linear(d_model, vocab_size, bias=False)
-        # Weight tying: chia sẻ trọng số giữa bảng Embedding đầu vào và lớp chiếu từ vựng đầu ra
+        # Weight tying: padding_idx=0 giữ hàng 0 của token_emb bằng 0, nên logit [PAD] giữ 0 và ignore_index=-100 bỏ qua [PAD] khi tính loss
         self.lm_head.weight = self.token_emb.weight
 
     def encode(
@@ -282,13 +279,13 @@ class MiniTransformerLM(nn.Module):
         return cur
 
 
-# === SNIPPET: pretrain_and_probe_experiment | Thực nghiệm tiền huấn luyện MLM vs CLM và truy xuất ngữ nghĩa ===
+# === SNIPPET: train_mlm_vs_clm | Tạo ngữ liệu và tiền huấn luyện Mini-BERT (MLM) vs Mini-GPT (CLM) ===
 def build_vietnamese_pretraining_corpus() -> tuple[
     list[tuple[str, str]],
     list[tuple[list[str], int, str]],
     list[tuple[str, str]],
 ]:
-    """Tạo kho văn bản tiếng Việt 4 chủ đề, bộ điền từ ngữ cảnh phải và bộ đánh giá truy xuất ngữ nghĩa."""
+    """Tạo kho văn bản tiếng Việt 4 chủ đề, bộ Cloze giữ lại ngoài tập train và bộ truy xuất."""
     topic_templates: dict[str, list[tuple[str, str, str]]] = {
         "the_thao": [
             ("vợt", "sân", "cầu lông"),
@@ -318,15 +315,19 @@ def build_vietnamese_pretraining_corpus() -> tuple[
     subjects = ["minh", "lan", "hùng", "an", "vy", "nam"]
     times = ["hôm nay", "sáng nay", "chiều nay"]
 
+    # Loại bỏ các tổ hợp ("hôm nay" + "minh") và ("chiều nay" + "nam") khỏi corpus
+    # để đảm bảo toàn bộ 16 câu Cloze và câu truy vấn đều là dữ liệu chưa từng thấy.
     corpus: list[tuple[str, str]] = []
     for topic, items in topic_templates.items():
         for obj, place, action in items:
             for subj in subjects:
                 for tm in times:
+                    if (tm == "hôm nay" and subj == "minh") or (tm == "chiều nay" and subj == "nam"):
+                        continue
                     sent = f"{tm} {subj} mang {obj} ra {place} {action}"
                     corpus.append((sent, topic))
 
-    # 16 mẫu điền từ: phần tiền tố "hôm nay minh mang" giống nhau ở mọi chủ đề,
+    # 16 mẫu điền từ hoàn toàn ngoài tập train/val: phần tiền tố giống nhau ở mọi chủ đề,
     # buộc mô hình nhìn ngữ cảnh phải ("ra sân cầu lông", "ra bếp nấu canh", ...) mới đoán đúng <obj>.
     cloze_probes: list[tuple[list[str], int, str]] = []
     retrieval_docs: list[tuple[str, str]] = []
@@ -380,8 +381,37 @@ def encode_gpt_batch(
     return torch.tensor(x_rows, dtype=torch.long), torch.tensor(y_rows, dtype=torch.long)
 
 
-def run_bert_vs_gpt_experiment() -> None:
-    """Tiền huấn luyện Mini-BERT (MLM) và Mini-GPT (CLM) trên văn bản tiếng Việt và so sánh năng lực."""
+def eval_retrieval_metrics(
+    model: MiniTransformerLM,
+    doc_ids: torch.Tensor,
+    doc_topics: list[str],
+    center: bool = True,
+) -> tuple[float, float, float]:
+    """Đánh giá Cosine Similarity cùng/khác chủ đề và Top-1 trên tập mô tả ngắn."""
+    embs = model.mean_pool_embeddings(doc_ids).numpy()
+    if center:
+        embs = embs - embs.mean(axis=0, keepdims=True)
+    norms = np.linalg.norm(embs, axis=1, keepdims=True)
+    embs = embs / np.maximum(norms, 1e-12)
+    same_sims, diff_sims = [], []
+    top1_hits = 0
+    for i in range(len(embs)):
+        sims_i = embs @ embs[i]
+        sims_i[i] = -2.0
+        best_j = int(np.argmax(sims_i))
+        if doc_topics[best_j] == doc_topics[i]:
+            top1_hits += 1
+        for j in range(i + 1, len(embs)):
+            sim = float(np.dot(embs[i], embs[j]))
+            if doc_topics[i] == doc_topics[j]:
+                same_sims.append(sim)
+            else:
+                diff_sims.append(sim)
+    return float(np.mean(same_sims)), float(np.mean(diff_sims)), top1_hits / len(embs)
+
+
+def train_mlm_and_clm() -> dict[str, object]:
+    """Tiền huấn luyện Mini-BERT (MLM) rồi Mini-GPT (CLM) trên ngữ liệu tiếng Việt."""
     rng = set_seed(SEED)
     corpus, cloze_probes, retrieval_docs = build_vietnamese_pretraining_corpus()
     all_tokens = [sent.split() for sent, _ in corpus]
@@ -405,7 +435,6 @@ def run_bert_vs_gpt_experiment() -> None:
     mask_id = word2id["[MASK]"]
     criterion = nn.CrossEntropyLoss(ignore_index=-100)
 
-    # 1. Tiền huấn luyện Mini-BERT (MLM)
     bert = MiniTransformerLM(
         vocab_size=len(vocab),
         max_len=max_len,
@@ -424,30 +453,8 @@ def run_bert_vs_gpt_experiment() -> None:
     doc_tokens = [doc.split() for doc, _ in retrieval_docs]
     doc_topics = [topic for _, topic in retrieval_docs]
     doc_ids = encode_bert_batch(doc_tokens, word2id, max_len)
-
-    def eval_retrieval_metrics(model: MiniTransformerLM) -> tuple[float, float, float]:
-        embs = model.mean_pool_embeddings(doc_ids).numpy()
-        # Chuẩn hóa trừ vector trung bình (mean-centering) để giảm dị hướng không gian embedding
-        centered = embs - embs.mean(axis=0, keepdims=True)
-        norms = np.linalg.norm(centered, axis=1, keepdims=True)
-        centered = centered / np.maximum(norms, 1e-12)
-        same_sims, diff_sims = [], []
-        top1_hits = 0
-        for i in range(len(centered)):
-            sims_i = centered @ centered[i]
-            sims_i[i] = -2.0
-            best_j = int(np.argmax(sims_i))
-            if doc_topics[best_j] == doc_topics[i]:
-                top1_hits += 1
-            for j in range(i + 1, len(centered)):
-                sim = float(np.dot(centered[i], centered[j]))
-                if doc_topics[i] == doc_topics[j]:
-                    same_sims.append(sim)
-                else:
-                    diff_sims.append(sim)
-        return float(np.mean(same_sims)), float(np.mean(diff_sims)), top1_hits / len(centered)
-
-    same_before, diff_before, top1_before = eval_retrieval_metrics(bert)
+    raw_before = eval_retrieval_metrics(bert, doc_ids, doc_topics, center=False)
+    ctr_before = eval_retrieval_metrics(bert, doc_ids, doc_topics, center=True)
 
     batch_size = 64
     n_train = x_tr_bert.shape[0]
@@ -474,9 +481,9 @@ def run_bert_vs_gpt_experiment() -> None:
         va_logits, _ = bert(va_masked)
         bert_val_loss = float(criterion(va_logits.view(-1, len(vocab)), va_mlm_y.view(-1)).item())
 
-    same_after, diff_after, top1_after = eval_retrieval_metrics(bert)
+    raw_after = eval_retrieval_metrics(bert, doc_ids, doc_topics, center=False)
+    ctr_after = eval_retrieval_metrics(bert, doc_ids, doc_topics, center=True)
 
-    # 2. Tiền huấn luyện Mini-GPT (CLM)
     gpt = MiniTransformerLM(
         vocab_size=len(vocab),
         max_len=max_len,
@@ -511,7 +518,50 @@ def run_bert_vs_gpt_experiment() -> None:
         gpt_val_loss = float(criterion(va_gpt_logits.view(-1, len(vocab)), y_va_gpt.view(-1)).item())
         gpt_val_ppl = math.exp(gpt_val_loss)
 
-    # 3. Đánh giá điền từ giữa câu (Cloze Probe) trên 16 mẫu phụ thuộc ngữ cảnh bên phải
+    return {
+        "corpus_size": len(corpus),
+        "tr_sents": tr_sents,
+        "va_sents": va_sents,
+        "va_topics": va_topics,
+        "word2id": word2id,
+        "id2word": id2word,
+        "max_len": max_len,
+        "bert": bert,
+        "gpt": gpt,
+        "x_va_bert": x_va_bert,
+        "cloze_probes": cloze_probes,
+        "bert_val_loss": bert_val_loss,
+        "gpt_val_loss": gpt_val_loss,
+        "gpt_val_ppl": gpt_val_ppl,
+        "raw_before": raw_before,
+        "ctr_before": ctr_before,
+        "raw_after": raw_after,
+        "ctr_after": ctr_after,
+    }
+
+
+# === SNIPPET: probes_and_generation | Đánh giá Cloze hai chiều, sinh văn bản và Mean-Pooling Cosine ===
+def run_bert_vs_gpt_experiment() -> None:
+    """Chạy tiền huấn luyện và đánh giá Cloze probe, sinh văn bản, truy xuất ngữ nghĩa trên dữ liệu chưa thấy."""
+    res = train_mlm_and_clm()
+    tr_sents: list[list[str]] = res["tr_sents"]  # type: ignore[assignment]
+    va_sents: list[list[str]] = res["va_sents"]  # type: ignore[assignment]
+    va_topics: list[str] = res["va_topics"]  # type: ignore[assignment]
+    word2id: dict[str, int] = res["word2id"]  # type: ignore[assignment]
+    id2word: dict[int, str] = res["id2word"]  # type: ignore[assignment]
+    max_len: int = res["max_len"]  # type: ignore[assignment]
+    bert: MiniTransformerLM = res["bert"]  # type: ignore[assignment]
+    gpt: MiniTransformerLM = res["gpt"]  # type: ignore[assignment]
+    x_va_bert: torch.Tensor = res["x_va_bert"]  # type: ignore[assignment]
+    cloze_probes: list[tuple[list[str], int, str]] = res["cloze_probes"]  # type: ignore[assignment]
+
+    query_toks = ["chiều", "nay", "nam", "mang", "chuột", "ra", "lab", "viết", "mã"]
+    tr_text_set = {" ".join(s) for s in tr_sents}
+    va_text_set = {" ".join(s) for s in va_sents}
+    assert all(" ".join(toks) not in tr_text_set and " ".join(toks) not in va_text_set for toks, _, _ in cloze_probes)
+    assert " ".join(query_toks) not in tr_text_set and " ".join(query_toks) not in va_text_set
+
+    # 3. Đánh giá điền từ giữa câu (Cloze Probe) trên 16 mẫu ngoài tập train/val phụ thuộc ngữ cảnh phải
     bert_cloze_ok = 0
     gpt_cloze_ok = 0
     sample_rows = []
@@ -537,21 +587,21 @@ def run_bert_vs_gpt_experiment() -> None:
                 sample_rows.append((topic, " ".join(bert_toks), gold_word, b_pred, g_pred))
 
     print("\n=== 2. Tiền huấn luyện Mini-BERT (MLM) vs Mini-GPT (CLM) ===")
-    print(f"Dataset: {len(corpus)} câu (train={len(tr_sents)}, val={len(va_sents)}, vocab={len(vocab)})")
-    print(f"Mini-BERT Val MLM Loss : {bert_val_loss:.4f}")
-    print(f"Mini-GPT  Val CLM Loss : {gpt_val_loss:.4f} | Val Perplexity: {gpt_val_ppl:.4f}")
+    print(f"Dataset: {res['corpus_size']} câu (train={len(tr_sents)}, val={len(va_sents)}, vocab={len(word2id)})")
+    print(f"Mini-BERT Val MLM Loss : {res['bert_val_loss']:.4f}")
+    print(f"Mini-GPT  Val CLM Loss : {res['gpt_val_loss']:.4f} | Val Perplexity: {res['gpt_val_ppl']:.4f}")
     print(
-        f"Điền từ giữa câu phụ thuộc ngữ cảnh phải (16 mẫu): "
+        f"Điền từ giữa câu phụ thuộc ngữ cảnh phải (16 mẫu unseen): "
         f"BERT = {bert_cloze_ok}/16 ({bert_cloze_ok / 16:.4f}) | "
         f"GPT = {gpt_cloze_ok}/16 ({gpt_cloze_ok / 16:.4f})"
     )
     for topic, masked_txt, gold_w, b_w, g_w in sample_rows:
         print(f"  [{topic:9s}] '{masked_txt}' -> gold='{gold_w}', BERT='{b_w}', GPT='{g_w}'")
 
-    # 4. Sinh văn bản tự hồi quy bằng Mini-GPT
+    # 4. Sinh văn bản tự hồi quy bằng Mini-GPT trên tiền tố chưa thấy
     prompts = [
         ["hôm", "nay", "minh", "mang", "máy"],
-        ["sáng", "nay", "lan", "mang", "nồi"],
+        ["chiều", "nay", "nam", "mang", "nồi"],
     ]
     print("\n=== 3. Sinh văn bản tự hồi quy bằng Mini-GPT ===")
     for p_toks in prompts:
@@ -561,24 +611,44 @@ def run_bert_vs_gpt_experiment() -> None:
         print(f"  Prompt: '{' '.join(p_toks)}' -> Sinh: '{' '.join(out_words)}'")
 
     # 5. Tìm kiếm ngữ nghĩa bằng Mean-Pooling Cosine Similarity từ Mini-BERT
+    raw_before = res["raw_before"]  # type: ignore[assignment]
+    ctr_before = res["ctr_before"]  # type: ignore[assignment]
+    raw_after = res["raw_after"]  # type: ignore[assignment]
+    ctr_after = res["ctr_after"]  # type: ignore[assignment]
     print("\n=== 4. Truy xuất ngữ nghĩa bằng BERT Mean-Pooling Cosine Similarity ===")
     print(
-        f"Trước MLM (centered): cùng chủ đề={same_before:.4f}, khác chủ đề={diff_before:.4f} | "
-        f"Top-1 chủ đề={top1_before:.4f}"
+        f"Trước MLM (raw)     : cùng={raw_before[0]:.4f}, khác={raw_before[1]:.4f} | "
+        f"Top-1 chủ đề={raw_before[2]:.4f}"
     )
     print(
-        f"Sau MLM   (centered): cùng chủ đề={same_after:.4f}, khác chủ đề={diff_after:.4f} | "
-        f"Top-1 chủ đề={top1_after:.4f}"
+        f"Trước MLM (centered): cùng={ctr_before[0]:.4f}, khác={ctr_before[1]:.4f} | "
+        f"Top-1 chủ đề={ctr_before[2]:.4f}"
+    )
+    print(
+        f"Sau MLM   (raw)     : cùng={raw_after[0]:.4f}, khác={raw_after[1]:.4f} | "
+        f"Top-1 chủ đề={raw_after[2]:.4f}"
+    )
+    print(
+        f"Sau MLM   (centered): cùng={ctr_after[0]:.4f}, khác={ctr_after[1]:.4f} | "
+        f"Top-1 chủ đề={ctr_after[2]:.4f}"
     )
 
-    query_toks = ["chiều", "nay", "nam", "mang", "chuột", "ra", "lab", "viết", "mã"]
     q_vec = bert.mean_pool_embeddings(encode_bert_batch([query_toks], word2id, max_len))[0]
     va_vecs = bert.mean_pool_embeddings(x_va_bert)
-    sims = torch.matmul(va_vecs, q_vec).numpy()
-    top_indices = np.argsort(-sims)[:3]
-    print(f"Truy vấn: '{' '.join(query_toks)}'")
-    for rank, idx_v in enumerate(top_indices, start=1):
-        print(f"  Top {rank} (cos={sims[idx_v]:.4f}, topic={va_topics[idx_v]}): '{' '.join(va_sents[idx_v])}'")
+    raw_sims = torch.matmul(va_vecs, q_vec).numpy()
+    mu = va_vecs.mean(dim=0, keepdim=True)
+    va_centered = F.normalize(va_vecs - mu, p=2, dim=-1)
+    q_centered = F.normalize(q_vec.unsqueeze(0) - mu, p=2, dim=-1).squeeze(0)
+    ctr_sims = torch.matmul(va_centered, q_centered).numpy()
+    raw_top3 = np.argsort(-raw_sims)[:3]
+    ctr_top3 = np.argsort(-ctr_sims)[:3]
+    print(f"Truy vấn unseen: '{' '.join(query_toks)}'")
+    print("  [Raw cosine Top-3]")
+    for rank, idx_v in enumerate(raw_top3, start=1):
+        print(f"    Top {rank} (cos={raw_sims[idx_v]:.4f}, topic={va_topics[idx_v]}): '{' '.join(va_sents[idx_v])}'")
+    print("  [Mean-centered cosine Top-3]")
+    for rank, idx_v in enumerate(ctr_top3, start=1):
+        print(f"    Top {rank} (cos={ctr_sims[idx_v]:.4f}, topic={va_topics[idx_v]}): '{' '.join(va_sents[idx_v])}'")
 
 
 def main() -> None:

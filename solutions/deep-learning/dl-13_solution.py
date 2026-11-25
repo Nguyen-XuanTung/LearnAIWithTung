@@ -22,8 +22,8 @@ def batchnorm1d_step(
     rm_arr = np.asarray(running_mean, dtype=np.float64).copy()
     rv_arr = np.asarray(running_var, dtype=np.float64).copy()
 
-    if x_arr.ndim != 2 or x_arr.shape[0] < 1:
-        raise ValueError("Đầu vào x phải là mảng 2 chiều (N, d) với N >= 1.")
+    if x_arr.ndim != 2 or x_arr.shape[0] < 1 or x_arr.shape[1] < 1:
+        raise ValueError("Đầu vào x phải là mảng 2 chiều (N, d) với N >= 1 và d >= 1.")
     n_samples, n_features = x_arr.shape
     for name, vec in (
         ("gamma", gamma_arr),

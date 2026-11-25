@@ -155,7 +155,7 @@ def build_optimizer_with_weight_decay(
 
 
 def run_weight_decay_demo() -> None:
-    """Đối chiếu 1 bước SGD thủ công với PyTorch khi tách param_groups và so sánh AdamW."""
+    """Đối chiếu 1 bước SGD thủ công với PyTorch khi tách param_groups (áp dụng tương tự cho AdamW)."""
     w = torch.tensor([[2.0, -1.0]], dtype=torch.float64, requires_grad=True)
     b = torch.tensor([0.5], dtype=torch.float64, requires_grad=True)
     lr = 0.1

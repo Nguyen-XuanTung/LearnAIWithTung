@@ -174,7 +174,7 @@ def build_tabular_dataset(n_samples: int = 2400, seed: int = SEED) -> tuple[pd.D
     corr_b = latent_credit + rng.normal(0.0, 0.15, size=n_samples)
     noise_num = rng.normal(0.0, 1.0, size=n_samples)
 
-    # Quy luật sinh nhãn y: phụ thuộc vào log(income), debt/income, giờ ban đêm (sin/cos), region, latent_credit
+    # Quy luật sinh nhãn y: phụ thuộc vào log(income), debt/income, giờ ban đêm (cos đạt đỉnh tại nửa đêm), region, latent_credit
     night_risk = 0.8 * np.cos(2.0 * np.pi * hour / 24.0)
     logit = (
         -1.1

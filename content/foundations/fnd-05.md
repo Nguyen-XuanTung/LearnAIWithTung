@@ -14,7 +14,7 @@ sources: [mml, d2l]
 
 ## Mục tiêu bài học
 
-Sau bài học này, bạn sẽ nắm được nền tảng giải tích vector cần thiết để hiểu cơ chế học của các mô hình Machine Learning và mạng nơ-ron:
+Sau bài học này, bạn sẽ nắm được nền tảng giải tích vector cần thiết để hiểu cơ chế học của các mô hình Machine Learning và mạng neural:
 
 1. Diễn giải đúng ý nghĩa hình học của đạo hàm vô hướng, đạo hàm riêng, vector gradient và ma trận Jacobian.
 2. Áp dụng quy tắc dây chuyền trên đồ thị tính toán để tính gradient của hàm mất mát theo trọng số và hệ số chặn.
@@ -29,7 +29,7 @@ Bài học này kế thừa kiến thức đại số tuyến tính từ bài tr
 
 Trong phần lớn các mô hình học có giám sát, ta có một hàm mất mát $L(\theta)$ đo mức độ sai lệch giữa dự đoán của mô hình và nhãn thật trên tập huấn luyện. Khi mô hình mới khởi tạo, vector tham số $\theta$ chỉ mang giá trị ngẫu nhiên nên mất mát rất cao.
 
-Với một mô hình nhỏ có vài trọng số hoặc một mạng nơ-ron có hàng triệu trọng số, câu hỏi trung tâm là: ta nên tăng hay giảm từng tham số thêm bao nhiêu để giá trị mất mát giảm nhanh nhất? Nếu thử mò ngẫu nhiên trong không gian hàng triệu chiều, thuật toán sẽ không bao giờ hội tụ. Giải tích vi phân, cụ thể là gradient và quy tắc dây chuyền, trả lời chính xác câu hỏi này chỉ trong một lượt tính xuôi và một lượt lan truyền ngược.
+Với một mô hình nhỏ có vài trọng số hoặc một mạng neural có hàng triệu trọng số, câu hỏi trung tâm là: ta nên tăng hay giảm từng tham số thêm bao nhiêu để giá trị mất mát giảm nhanh nhất? Nếu thử mò ngẫu nhiên trong không gian hàng triệu chiều, thuật toán sẽ không bao giờ hội tụ. Giải tích vi phân, cụ thể là gradient và quy tắc dây chuyền, trả lời chính xác câu hỏi này chỉ trong một lượt tính xuôi và một lượt lan truyền ngược.
 
 ## Ý tưởng cốt lõi
 
@@ -37,7 +37,7 @@ Với một mô hình nhỏ có vài trọng số hoặc một mạng nơ-ron c�
 
 Khi mở rộng từ một biến lên hàm mất mát nhiều biến $L(\theta)$ nhận vector tham số $\theta \in \mathbb{R}^d$, ta tính đạo hàm riêng theo từng tọa độ trong khi giữ cố định tất cả các tọa độ còn lại. Gom toàn bộ $d$ đạo hàm riêng này thành một vector cùng kích thước với $\theta$, ta thu được **gradient**, ký hiệu là $\nabla_\theta L(\theta)$. Một tính chất hình học then chốt của gradient là vector này luôn chỉ về **hướng tăng nhanh nhất** của hàm $L$. Do đó, muốn giảm mất mát, ta chỉ cần dịch chuyển tham số theo hướng ngược lại là $-\nabla_\theta L(\theta)$.
 
-Trong mạng nơ-ron hoặc mô hình tuyến tính nhiều bước, đầu ra của hàm mất mát là kết quả của một chuỗi phép toán lồng nhau. **Quy tắc dây chuyền**, tiếng Anh là chain rule, cho phép tách đạo hàm phức tạp của cả chuỗi thành tích các đạo hàm cục bộ đơn giản tại từng nút trên đồ thị tính toán. Nhờ cơ chế này, mọi thư viện như PyTorch đều có thể tự động tính gradient cho kiến trúc bất kỳ thông qua lan truyền ngược.
+Trong mạng neural hoặc mô hình tuyến tính nhiều bước, đầu ra của hàm mất mát là kết quả của một chuỗi phép toán lồng nhau. **Quy tắc dây chuyền**, tiếng Anh là chain rule, cho phép tách đạo hàm phức tạp của cả chuỗi thành tích các đạo hàm cục bộ đơn giản tại từng nút trên đồ thị tính toán. Nhờ cơ chế này, mọi thư viện như PyTorch đều có thể tự động tính gradient cho kiến trúc bất kỳ thông qua lan truyền ngược.
 
 ## Công thức toán học
 
@@ -77,14 +77,14 @@ Trường hợp tổng quát hơn, nếu một tầng tính toán ánh xạ vect
 
 ### 3. Quy tắc dây chuyền và đồ thị tính toán
 
-Xét hàm hợp một biến khả vi $L = g(u)$ với $u = h(x)$, quy tắc dây chuyền cho đạo hàm theo $x$ là $\frac{dL}{dx} = \frac{dL}{du} \cdot \frac{du}{dx}$. Áp dụng vào một mô hình tuyến tính trên một mẫu đơn lẻ $(x, y) \in \mathbb{R} \times \mathbb{R}$ với dự đoán $\hat{y} = wx + b$, phần dư $r = \hat{y} - y$ và hàm mất mát bình phương $L(w, b) = \frac{1}{2} r^2$:
+Xét hàm hợp một biến khả vi $L = g(u)$ với $u = h(x)$, quy tắc dây chuyền cho đạo hàm theo $x$ là $\frac{dL}{dx} = \frac{dL}{du} \cdot \frac{du}{dx}$. Áp dụng vào một mô hình tuyến tính trên một mẫu đơn lẻ $(x, y) \in \mathbb{R} \times \mathbb{R}$ với dự đoán $\hat{y} = wx + b$, sai số dự đoán $e = \hat{y} - y$ và hàm mất mát bình phương $L(w, b) = \frac{1}{2} e^2$:
 
 $$
 \frac{\partial L}{\partial w} = \frac{\partial L}{\partial \hat{y}} \cdot \frac{\partial \hat{y}}{\partial w} = (\hat{y} - y) \cdot x, \qquad \frac{\partial L}{\partial b} = \frac{\partial L}{\partial \hat{y}} \cdot \frac{\partial \hat{y}}{\partial b} = \hat{y} - y
 $$
 
 Trong đó:
-- Hệ số $\frac{1}{2}$ trong $L$ là quy ước phổ biến giúp triệt tiêu số $2$ khi lấy đạo hàm bình phương, giữ cho biểu thức phần dư $\frac{\partial L}{\partial \hat{y}} = \hat{y} - y$ gọn nhất.
+- Hệ số $\frac{1}{2}$ trong $L$ là quy ước phổ biến giúp triệt tiêu số $2$ khi lấy đạo hàm bình phương, giữ cho biểu thức sai số dự đoán $\frac{\partial L}{\partial \hat{y}} = \hat{y} - y$ gọn nhất. Lưu ý phân biệt tên gọi: đại lượng $e = \hat{y} - y$ là **sai số dự đoán** (prediction error), ngược dấu với **phần dư thống kê** (residual) vốn được định nghĩa là $y - \hat{y}$.
 - $w \in \mathbb{R}$ và $b \in \mathbb{R}$ là trọng số và hệ số chặn cần tối ưu.
 - $\frac{\partial L}{\partial w}$ và $\frac{\partial L}{\partial b}$ là các đạo hàm riêng tại mẫu đang xét.
 
@@ -104,7 +104,7 @@ $$
 
 Trong đó:
 - $\mathbf{1}_n \in \mathbb{R}^n$ là vector cột gồm toàn số $1$ (tương ứng phép cộng broadcasting `b` vào từng mẫu trong NumPy).
-- $X^\top \in \mathbb{R}^{d \times n}$ nhân với vector phần dư $r = \hat{y} - y \in \mathbb{R}^n$ cho kết quả đúng kích thước $\mathbb{R}^d$, khớp với $w$.
+- $X^\top \in \mathbb{R}^{d \times n}$ nhân với vector sai số dự đoán $e = \hat{y} - y \in \mathbb{R}^n$ cho kết quả đúng kích thước $\mathbb{R}^d$, khớp với $w$.
 - Phép chia cho $n$ phản ánh việc lấy trung bình trên cả batch, giả định $n \ge 1$.
 - Để kiểm tra công thức giải tích không bị sai dấu hoặc thiếu hệ số, ta đối chiếu với gradient số $g_{\text{num}}$ tính theo từng tọa độ $j$ bằng $\frac{L(\theta + h e_j) - L(\theta - h e_j)}{2h}$ (với $e_j$ là vector đơn vị chuẩn bằng $1$ ở tọa độ $j$ và $0$ ở các tọa độ khác) thông qua sai số tương đối:
 
@@ -132,10 +132,10 @@ Xét $f(x) = x^2 - 4x + 5$ tại $x = 3$:
 Cho $x = 2.0$, $y = 5.0$, $w = 1.5$, $b = 1.0$:
 1. Lượt xuôi:
    - Dự đoán: $\hat{y} = 1.5 \times 2.0 + 1.0 = 4.0$.
-   - Phần dư: $r = \hat{y} - y = 4.0 - 5.0 = -1.0$.
+   - Sai số dự đoán: $e = \hat{y} - y = 4.0 - 5.0 = -1.0$.
    - Mất mát: $L = \frac{1}{2}(-1.0)^2 = 0.5$.
 2. Lượt ngược:
-   - $\frac{\partial L}{\partial \hat{y}} = r = -1.0$.
+   - $\frac{\partial L}{\partial \hat{y}} = e = -1.0$.
    - $\frac{\partial L}{\partial w} = (-1.0) \times 2.0 = -2.0$.
    - $\frac{\partial L}{\partial b} = (-1.0) \times 1.0 = -1.0$.
 
@@ -145,16 +145,16 @@ Cả hai thành phần gradient đều âm, cho biết khi tăng nhẹ $w$ và $
 
 Cho $X = \begin{bmatrix} 1 & 2 \\ 2 & 0 \end{bmatrix} \in \mathbb{R}^{2 \times 2}$, $y = \begin{bmatrix} 5 \\ 3 \end{bmatrix}$, $w = \begin{bmatrix} 1 \\ 1 \end{bmatrix}$, $b = 0.0$:
 1. Dự đoán $\hat{y} = Xw + b = \begin{bmatrix} 1(1) + 2(1) \\ 2(1) + 0(1) \end{bmatrix} = \begin{bmatrix} 3 \\ 2 \end{bmatrix}$.
-2. Phần dư $r = \hat{y} - y = \begin{bmatrix} 3 - 5 \\ 2 - 3 \end{bmatrix} = \begin{bmatrix} -2 \\ -1 \end{bmatrix}$.
+2. Sai số dự đoán $e = \hat{y} - y = \begin{bmatrix} 3 - 5 \\ 2 - 3 \end{bmatrix} = \begin{bmatrix} -2 \\ -1 \end{bmatrix}$.
 3. Mất mát $L = \frac{1}{2 \times 2}((-2)^2 + (-1)^2) = \frac{5}{4} = 1.25$.
-4. Gradient theo $w$: $\nabla_w L = \frac{1}{2} X^\top r = \frac{1}{2} \begin{bmatrix} 1 & 2 \\ 2 & 0 \end{bmatrix} \begin{bmatrix} -2 \\ -1 \end{bmatrix} = \frac{1}{2} \begin{bmatrix} -4 \\ -4 \end{bmatrix} = \begin{bmatrix} -2.0 \\ -2.0 \end{bmatrix}$.
+4. Gradient theo $w$: $\nabla_w L = \frac{1}{2} X^\top e = \frac{1}{2} \begin{bmatrix} 1 & 2 \\ 2 & 0 \end{bmatrix} \begin{bmatrix} -2 \\ -1 \end{bmatrix} = \frac{1}{2} \begin{bmatrix} -4 \\ -4 \end{bmatrix} = \begin{bmatrix} -2.0 \\ -2.0 \end{bmatrix}$.
 5. Gradient theo $b$: $\frac{\partial L}{\partial b} = \frac{1}{2}(-2 - 1) = -1.5$.
 
 ## Các bước hoạt động
 
 Khi tự viết công thức gradient cho một mô hình mới bằng NumPy, bạn thực hiện theo bốn bước sau:
 
-1. **Chạy lượt xuôi và lưu biến trung gian**: Tính lần lượt từng nút trong biểu thức từ đầu vào đến hàm mất mát $L$, giữ lại các đại lượng như $\hat{y}$ và phần dư $r = \hat{y} - y$.
+1. **Chạy lượt xuôi và lưu biến trung gian**: Tính lần lượt từng nút trong biểu thức từ đầu vào đến hàm mất mát $L$, giữ lại các đại lượng như $\hat{y}$ và sai số dự đoán $e = \hat{y} - y$.
 2. **Viết lượt ngược từ nút cuối về đầu**: Tính đạo hàm của $L$ theo nút ngay trước nó, rồi nhân dần với đạo hàm cục bộ tại mỗi phép toán theo quy tắc dây chuyền.
 3. **Kiểm tra khớp chiều**: Đảm bảo shape của $\nabla_\theta L$ khớp hoàn toàn với shape của $\theta$ (ví dụ `grad_w.shape == w.shape`).
 4. **Kiểm tra gradient bằng sai phân trung tâm**: Chạy gradient check trên một batch nhỏ ngẫu nhiên với kiểu `float64`; chỉ tin tưởng công thức giải tích khi sai số tương đối nhỏ hơn $10^{-7}$.
@@ -164,8 +164,8 @@ Khi tự viết công thức gradient cho một mô hình mới bằng NumPy, b�
 Trong file `examples/foundations/fnd-05.py`, các khái niệm trên được cài đặt qua bốn phần liên kết chặt chẽ:
 
 - **Hàm `central_difference_scalar`**: Nhận một hàm vô hướng `fn`, điểm `x` và bước `h`, kiểm tra `h <= 0.0` rồi trả về `(fn(x + h) - fn(x - h)) / (2.0 * h)`. Với $f(x) = x^2 - 4x + 5$ tại $x = 3.0$, kết quả sai phân đạt chính xác `2.000000` trùng khớp với đạo hàm giải tích.
-- **Hàm `single_sample_backward`**: Minh họa đồ thị tính toán trên một mẫu dữ liệu duy nhất với `x=2.0, y=5.0, w=1.5, b=1.0`. Biến `residual` được tính một lần ở lượt xuôi và tái sử dụng ngay ở lượt ngược để tính `grad_w = -2.00` và `grad_b = -1.00`.
-- **Hàm `mse_loss_and_grad` và `numerical_gradient_vector`**: Cài đặt công thức vector hóa `(X.T @ residual) / n_samples` và kiểm chứng với sai phân trung tâm trên từng tọa độ. Kết quả trên batch ví dụ cho `Loss = 1.2500`, `grad_w = [-2.0, -2.0]`, `grad_b = -1.5000` và sai số tương đối giữa hai cách tính chỉ ở mức `3.28e-12`.
+- **Hàm `single_sample_backward`**: Minh họa đồ thị tính toán trên một mẫu dữ liệu duy nhất với `x=2.0, y=5.0, w=1.5, b=1.0`. Biến `pred_error` được tính một lần ở lượt xuôi và tái sử dụng ngay ở lượt ngược để tính `grad_w = -2.00` và `grad_b = -1.00`.
+- **Hàm `mse_loss_and_grad` và `numerical_gradient_vector`**: Cài đặt công thức vector hóa `(X.T @ pred_error) / n_samples` và kiểm chứng với sai phân trung tâm trên từng tọa độ. Kết quả trên batch ví dụ cho `Loss = 1.2500`, `grad_w = [-2.0, -2.0]`, `grad_b = -1.5000` và sai số tương đối giữa hai cách tính chỉ ở mức `3.28e-12`.
 - **Kiểm chứng hướng giảm trên batch ngẫu nhiên**: Trong `main()`, với dữ liệu sinh theo `SEED = 42`, chỉ sau một bước cập nhật nhẹ `w_init - eta * gw` và `b_init - eta * gb` (`eta = 0.1`), mất mát giảm từ `4.0860` xuống `3.1970`. Điều này xác nhận trực tiếp hướng $-\nabla L$ làm giảm hàm mục tiêu.
 
 ## Khi nào nên sử dụng?
@@ -181,7 +181,7 @@ Lưu ý rằng phương pháp sai phân hữu hạn chỉ dùng để **kiểm t
 ## Lỗi thường gặp
 
 - **Quên chia cho kích thước batch $n$ trong gradient**: Nếu hàm mất mát dùng `np.mean(...)` có hệ số $\frac{1}{n}$ nhưng công thức gradient viết thiếu `/ n_samples`, độ lớn gradient sẽ phóng đại gấp $n$ lần và khiến thuật toán tối ưu bị văng khỏi điểm cực tiểu.
-- **Nhầm lẫn chiều trong phép nhân $X^\top r$**: Với $X \in \mathbb{R}^{n \times d}$ và phần dư $r \in \mathbb{R}^n$, ta phải viết `X.T @ r` để ra vector $\mathbb{R}^d$, không phải `X @ r` (vốn chỉ hợp lệ nếu $n = d$ và sẽ cho ra sai hoàn toàn về mặt toán học).
+- **Nhầm lẫn chiều trong phép nhân $X^\top e$**: Với $X \in \mathbb{R}^{n \times d}$ và sai số dự đoán $e = \hat{y} - y \in \mathbb{R}^n$, ta phải viết `X.T @ pred_error` để ra vector $\mathbb{R}^d$, không phải `X @ pred_error` (vốn chỉ hợp lệ nếu $n = d$ và sẽ cho ra sai hoàn toàn về mặt toán học).
 - **Chọn bước `h` quá nhỏ hoặc dùng `float32` khi gradient check**: Nếu đặt `h = 1e-12` hoặc dùng `float32`, hiệu `fn(theta + step) - fn(theta - step)` sẽ bị mất chữ số có nghĩa do triệt tiêu số học. Luôn dùng `float64` và `h` quanh mức `1e-5` đến `1e-4`.
 - **Kiểm tra gradient trên hàm không khả vi tại điểm gãy**: Các hàm như `ReLU` tại `0` hoặc `abs(x)` tại `0` không trơn, nên sai phân trung tâm qua điểm gãy có thể lệch với đạo hàm một phía được chọn trong code.
 

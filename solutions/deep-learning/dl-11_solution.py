@@ -7,7 +7,7 @@ import numpy as np
 
 def compute_init_std(fan_in: int, fan_out: int, mode: str = "he") -> float:
     """Tính độ lệch chuẩn lý thuyết cho phân phối chuẩn theo quy tắc Xavier hoặc He."""
-    if not isinstance(fan_in, int) or not isinstance(fan_out, int) or fan_in <= 0 or fan_out <= 0:
+    if isinstance(fan_in, bool) or isinstance(fan_out, bool) or not isinstance(fan_in, int) or not isinstance(fan_out, int) or fan_in <= 0 or fan_out <= 0:
         raise ValueError("fan_in và fan_out phải là số nguyên dương >= 1.")
 
     normalized_mode = mode.strip().lower()

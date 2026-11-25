@@ -29,8 +29,8 @@ def train_logistic_gd(
 
     if X_arr.ndim != 2 or y_arr.ndim != 1:
         raise ValueError("X phải là ma trận 2D (n, d) và y phải là vector 1D (n,).")
-    if X_arr.shape[0] == 0 or X_arr.shape[0] != y_arr.shape[0]:
-        raise ValueError("Số mẫu của X và y phải khớp nhau và lớn hơn 0.")
+    if X_arr.shape[0] == 0 or X_arr.shape[1] == 0 or X_arr.shape[0] != y_arr.shape[0]:
+        raise ValueError("Số mẫu và số đặc trưng của X phải lớn hơn 0, khớp số hàng với y.")
     if not np.all((y_arr == 0.0) | (y_arr == 1.0)):
         raise ValueError("Nhãn y chỉ được phép nhận giá trị 0 hoặc 1.")
     if lr <= 0.0:

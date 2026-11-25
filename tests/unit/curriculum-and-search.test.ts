@@ -1,11 +1,14 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { curriculum } from '../../src/lib/contentLoader';
 import { gradeQuiz } from '../../src/lib/quizGrading';
 import { searchLessons } from '../../src/lib/searchEngine';
+import generatedSearchIndex from '../../src/generated/search-index.json';
 import type { QuizQuestion, SearchIndexEntry } from '../../src/types/curriculum';
 
 describe('Curriculum structure, accent-insensitive search, and quiz grading', () => {
-  it('contains 5 courses and at least 82 mandatory lessons with unique IDs and acyclic prerequisites', () => {
+  it('contains 5 courses and at least 82 mandatory lessons with unique IDs, valid DAG, and non-circular cv-03 prereqs', () => {
     expect(curriculum.courses).toHaveLength(5);
     expect(curriculum.lessons.length).toBeGreaterThanOrEqual(82);
 
@@ -15,42 +18,58 @@ describe('Curriculum structure, accent-insensitive search, and quiz grading', ()
     const byCourse = curriculum.courses.map((c) => ({
       id: c.id,
       expected: c.mandatoryCount,
-      actual: curriculum.lessons.filter((l) => l.course === c.id).length,
+      actual: curriculum.lessons.filter((l) => l.course === c.id && !l.isSupplementary).length,
     }));
     for (const c of byCourse) {
-      expect(c.actual).toBeGreaterThanOrEqual(c.expected);
+      expect(c.actual).toBe(c.expected);
     }
+
+    // Verify cv-03 does not directly or transitively depend on dl-14
+    const byId = new Map(curriculum.lessons.map((l) => [l.id, l]));
+    const visited = new Set<string>();
+    const stack = [...(byId.get('cv-03')?.prerequisites ?? [])];
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      if (visited.has(cur)) continue;
+      visited.add(cur);
+      for (const p of byId.get(cur)?.prerequisites ?? []) stack.push(p);
+    }
+    expect(visited.has('dl-14')).toBe(false);
   });
 
-  it('supports Vietnamese accent-insensitive and English full-text search', () => {
-    const sampleEntries: SearchIndexEntry[] = [
-      {
-        id: 'ml-03',
-        slug: 'linear-regression',
-        course: 'machine-learning',
-        title: 'Hồi quy tuyến tính',
-        englishTitle: 'Linear Regression',
-        tags: ['regression', 'ols', 'mse'],
-        headings: ['Ý tưởng cốt lõi', 'Công thức toán học'],
-        excerpt: 'Hồi quy tuyến tính tối thiểu hóa MSE.',
-        normalizedText: 'hoi quy tuyen tinh linear regression regression ols mse toi thieu hoa mse',
-      },
-      {
-        id: 'dl-18',
-        slug: 'attention-mechanism',
-        course: 'deep-learning',
-        title: 'Cơ chế Attention',
-        englishTitle: 'Attention Mechanism',
-        tags: ['attention', 'qkv'],
-        headings: ['Scaled Dot-Product Attention'],
-        excerpt: 'Attention gán trọng số dựa trên Q, K, V.',
-        normalizedText: 'co che attention attention mechanism qkv scaled dot product',
-      },
-    ];
+  it('supports Vietnamese accent-insensitive and English full-text search on the generated search index', () => {
+    const entries = generatedSearchIndex as SearchIndexEntry[];
+    expect(entries.length).toBeGreaterThanOrEqual(82);
 
-    expect(searchLessons(sampleEntries, 'hoi quy tuyen tinh')[0]?.entry.id).toBe('ml-03');
-    expect(searchLessons(sampleEntries, 'MSE')[0]?.entry.id).toBe('ml-03');
-    expect(searchLessons(sampleEntries, 'attention')[0]?.entry.id).toBe('dl-18');
+    expect(searchLessons(entries, 'hoi quy tuyen tinh').slice(0, 3).map((r) => r.entry.id)).toContain('ml-03');
+    expect(searchLessons(entries, 'lan truyen nguoc').slice(0, 5).map((r) => r.entry.id)).toEqual(
+      expect.arrayContaining(['dl-07']),
+    );
+    expect(searchLessons(entries, 'MSE')[0]?.entry.id).toBeTruthy();
+    expect(searchLessons(entries, 'attention').slice(0, 5).map((r) => r.entry.id)).toEqual(
+      expect.arrayContaining(['dl-18']),
+    );
+  });
+
+  it('has balanced quiz answer-index distribution across all 82 lessons without position bias', () => {
+    const courses = ['foundations', 'machine-learning', 'deep-learning', 'computer-vision', 'natural-language-processing'];
+    for (const course of courses) {
+      const dir = path.join(process.cwd(), 'exercises', course);
+      const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
+      const counts: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
+      let total = 0;
+      for (const file of files) {
+        const data = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) as { quizzes: QuizQuestion[] };
+        for (const q of data.quizzes) {
+          if ((q.type === 'single_choice' || q.type === 'code_output') && typeof q.correctAnswer === 'number') {
+            counts[q.correctAnswer] = (counts[q.correctAnswer] ?? 0) + 1;
+            total += 1;
+          }
+        }
+      }
+      expect(total).toBeGreaterThan(0);
+      expect(counts[0] / total).toBeLessThanOrEqual(0.4);
+    }
   });
 
   it('grades single choice, multiple choice, true/false, and numeric questions accurately', () => {

@@ -11,8 +11,6 @@ import numpy as np
 from sklearn.datasets import make_moons
 from sklearn.metrics import accuracy_score, mean_squared_error
 from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor, export_text
 
 SEED = 42
@@ -235,11 +233,8 @@ def run_sklearn_experiments(seed: int = SEED) -> dict[str, object]:
 
     cv_scores = []
     for alpha in alphas:
-        pipe = Pipeline([
-            ("scaler", StandardScaler()),  # Thêm vào Pipeline chỉ để minh họa không ảnh hưởng cây
-            ("tree", DecisionTreeClassifier(ccp_alpha=float(alpha), random_state=seed)),
-        ])
-        cv_scores.append(float(np.mean(cross_val_score(pipe, X_train, y_train, cv=cv, scoring="accuracy"))))
+        clf_cv = DecisionTreeClassifier(ccp_alpha=float(alpha), random_state=seed)
+        cv_scores.append(float(np.mean(cross_val_score(clf_cv, X_train, y_train, cv=cv, scoring="accuracy"))))
 
     best_idx = int(np.argmax(cv_scores))
     best_alpha = float(alphas[best_idx])

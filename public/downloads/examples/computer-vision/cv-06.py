@@ -9,7 +9,6 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 
 import cv2
 import numpy as np
-import torch
 
 SEED = 42
 
@@ -52,23 +51,21 @@ def create_textured_scene(size: int = 160, seed: int = SEED) -> np.ndarray:
     return np.clip(blurred.astype(np.float32) + noise, 0, 255).astype(np.uint8)
 
 
-# === SNIPPET: color_and_tensor_conventions | Quy ước BGR/RGB (H, W, C) uint8 và tensor PyTorch (N, C, H, W) float32 ===
+# === SNIPPET: color_and_tensor_conventions | Quy ước BGR/RGB (H, W, C) uint8 và bố cục NCHW (N, C, H, W) float32 ===
 def inspect_image_and_tensor_conventions(bgr_img: np.ndarray) -> np.ndarray:
-    """Minh họa sự khác biệt BGR vs RGB, chuyển ảnh xám và đóng gói tensor (N, C, H, W)."""
+    """Minh họa sự khác biệt BGR vs RGB, chuyển ảnh xám và đóng gói bố cục (N, C, H, W) float32."""
     rgb_img = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2RGB)
     gray_from_bgr = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2GRAY)
     gray_wrong_rgb = cv2.cvtColor(bgr_img, cv2.COLOR_RGB2GRAY)
 
-    # Chuyển từ (H, W, C) uint8 RGB sang batch PyTorch (N, C, H, W) float32 chuẩn hóa [0, 1]
-    tensor_nchw = (
-        torch.from_numpy(rgb_img).permute(2, 0, 1).unsqueeze(0).to(dtype=torch.float32) / 255.0
-    )
+    # Chuyển từ (H, W, C) uint8 RGB sang bố cục NCHW (N, C, H, W) float32 chuẩn hóa [0, 1] sẵn sàng cho PyTorch
+    tensor_nchw = np.transpose(rgb_img, (2, 0, 1))[np.newaxis, ...].astype(np.float32) / 255.0
 
     mean_diff = float(np.mean(np.abs(gray_from_bgr.astype(np.float32) - gray_wrong_rgb.astype(np.float32))))
     print("=== 1. Quy ước kênh màu và Tensor ===")
     print(f"BGR shape={bgr_img.shape}, dtype={bgr_img.dtype}, pixel[35,115] BGR={bgr_img[35, 115].tolist()} vs RGB={rgb_img[35, 115].tolist()}")
     print(f"Sai khác trung bình khi nhầm COLOR_RGB2GRAY trên ảnh BGR: {mean_diff:.2f} mức xám")
-    print(f"Gray shape={gray_from_bgr.shape}, dtype={gray_from_bgr.dtype} | PyTorch NCHW shape={tuple(tensor_nchw.shape)}, dtype={tensor_nchw.dtype}")
+    print(f"Gray shape={gray_from_bgr.shape}, dtype={gray_from_bgr.dtype} | NCHW shape={tensor_nchw.shape}, dtype={tensor_nchw.dtype}")
     return gray_from_bgr
 
 

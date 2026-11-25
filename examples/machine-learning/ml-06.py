@@ -62,7 +62,7 @@ class LogisticRegressionScratch:
     def fit(self, X: np.ndarray, y: np.ndarray) -> LogisticRegressionScratch:
         X_arr = np.asarray(X, dtype=np.float64)
         y_arr = np.asarray(y, dtype=np.float64)
-        if X_arr.ndim != 2 or y_arr.ndim != 1 or X_arr.shape[0] == 0 or X_arr.shape[0] != y_arr.shape[0]:
+        if X_arr.ndim != 2 or y_arr.ndim != 1 or X_arr.shape[0] == 0 or X_arr.shape[1] == 0 or X_arr.shape[0] != y_arr.shape[0]:
             raise ValueError("X phải có dạng (n, d) khác rỗng và y phải có dạng (n,) khớp số mẫu.")
         if not np.all((y_arr == 0.0) | (y_arr == 1.0)):
             raise ValueError("Nhãn y chỉ được phép nhận giá trị 0 hoặc 1.")
@@ -120,8 +120,12 @@ def run_sklearn_and_threshold_analysis() -> None:
     ])
     y = np.concatenate([np.zeros(n_per_class, dtype=np.int64), np.ones(n_per_class, dtype=np.int64)])
 
-    X_train, X_test, y_train, y_test = train_test_split(
+    X_train_full, X_test, y_train_full, y_test = train_test_split(
         X, y, test_size=0.25, stratify=y, random_state=SEED
+    )
+    # Tách thêm tập validation riêng từ phần huấn luyện để chọn ngưỡng, không chọn ngưỡng trên tập test
+    X_train, X_val, y_train, y_val = train_test_split(
+        X_train_full, y_train_full, test_size=0.2, stratify=y_train_full, random_state=SEED
     )
 
     # Chỉ tính mean và std trên tập train để tránh rò rỉ dữ liệu (data leakage)
@@ -142,6 +146,7 @@ def run_sklearn_and_threshold_analysis() -> None:
     sk_clf = sk_pipe.named_steps["clf"]
 
     scratch_probs = scratch.predict_proba(X_test_scaled)
+    sk_val_probs = sk_pipe.predict_proba(X_val)[:, 1]
     sk_probs = sk_pipe.predict_proba(X_test)[:, 1]
 
     print("\n=== Đối chiếu NumPy Scratch và scikit-learn (C=1.0) ===")
@@ -151,14 +156,27 @@ def run_sklearn_and_threshold_analysis() -> None:
     print(f"Test Log-Loss (Scratch): {bce_from_probs(y_test, scratch_probs):.6f}")
     print(f"Test Log-Loss (Sklearn): {log_loss(y_test, sk_probs):.6f}")
 
-    print("\n=== Đánh đổi Precision / Recall theo ngưỡng quyết định trên tập test ===")
+    print("\n=== Đánh đổi Precision / Recall theo ngưỡng quyết định trên tập validation ===")
+    best_tau, best_val_f1 = 0.5, -1.0
     for tau in (0.3, 0.5, 0.7):
-        y_pred = (sk_probs >= tau).astype(np.int64)
-        acc = accuracy_score(y_test, y_pred)
-        prec = precision_score(y_test, y_pred, zero_division=0)
-        rec = recall_score(y_test, y_pred, zero_division=0)
-        f1 = f1_score(y_test, y_pred, zero_division=0)
-        print(f"Ngưỡng tau={tau:.1f} -> Acc={acc:.4f}, Precision={prec:.4f}, Recall={rec:.4f}, F1={f1:.4f}")
+        y_val_pred = (sk_val_probs >= tau).astype(np.int64)
+        acc = accuracy_score(y_val, y_val_pred)
+        prec = precision_score(y_val, y_val_pred, zero_division=0)
+        rec = recall_score(y_val, y_val_pred, zero_division=0)
+        f1 = f1_score(y_val, y_val_pred, zero_division=0)
+        print(f"Val tau={tau:.1f} -> Acc={acc:.4f}, Precision={prec:.4f}, Recall={rec:.4f}, F1={f1:.4f}")
+        if f1 > best_val_f1:
+            best_val_f1 = f1
+            best_tau = tau
+
+    y_test_best = (sk_probs >= best_tau).astype(np.int64)
+    print(
+        f"Đánh giá một lần trên tập test với tau*={best_tau:.1f}: "
+        f"Acc={accuracy_score(y_test, y_test_best):.4f}, "
+        f"Precision={precision_score(y_test, y_test_best, zero_division=0):.4f}, "
+        f"Recall={recall_score(y_test, y_test_best, zero_division=0):.4f}, "
+        f"F1={f1_score(y_test, y_test_best, zero_division=0):.4f}"
+    )
 
 
 def main() -> None:

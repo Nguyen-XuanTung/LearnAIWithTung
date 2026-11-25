@@ -4,47 +4,53 @@
     {
       "id": "dl-06-q1",
       "type": "single_choice",
-      "question": "Trong PyTorch, lớp `nn.Linear(in_features=128, out_features=64)` nhận đầu vào batch kích thước `(32, 128)`. Ma trận trọng số `weight` của lớp này có kích thước nào và phép biến đổi tuyến tính được tính theo công thức nào?",
+      "question": "Trong mạng MLP 2 tầng `Linear -> ReLU -> Linear`, vì sao hàm lan truyền xuôi khi huấn luyện phải lưu lại bộ đệm `cache` gồm `(X, Z1, A1, ...)` thay vì chỉ trả về logits cuối cùng?",
       "options": [
-        "`weight` có shape `(64, 128)` và tính `X @ weight.T + bias` cho ra shape `(32, 64)`",
-        "`weight` có shape `(128, 64)` và tính `weight @ X + bias` cho ra shape `(128, 32)`",
-        "`weight` có shape `(64, 128)` và tính `weight @ X + bias` cho ra shape `(64, 32)`",
-        "`weight` có shape `(32, 64)` và tính `X @ weight + bias` cho ra shape `(32, 64)`"
+        "Vì nếu không trả về `cache`, PyTorch sẽ không thể tính hàm mất mát Cross-Entropy",
+        "Vì `cache` thay thế hoàn toàn nhu cầu gọi hàm `backward()` khi đánh giá mô hình",
+        "Vì bước lan truyền ngược cần lại `A1` và `X` để tính gradient của ma trận trọng số và cần `Z1` để dựng mặt nạ ReLU (`Z1 > 0`)",
+        "Vì `cache` tự động nén toàn bộ trọng số mô hình xuống còn một nửa kích thước bộ nhớ"
       ],
-      "correctAnswer": 0,
-      "explanation": "PyTorch lưu trọng số của `nn.Linear(in_features, out_features)` dưới dạng `(out_features, in_features)`, tức `(64, 128)`. Khi đầu vào `X` có shape `(N, in_features) = (32, 128)`, phép lan truyền xuôi nhân `X @ weight.T` có shape `(32, 64)` rồi cộng lan truyền `bias` shape `(64,)`."
+      "correctAnswer": 2,
+      "explanation": "Ở lượt ngược, gradient theo `W2` cần kích hoạt `A1`, gradient qua ReLU cần mặt nạ `Z1 > 0`, và gradient theo `W1` cần đầu vào `X`. Khi chạy ở chế độ suy luận (`torch.no_grad()`), ta không cần lưu các tensor trung gian này nên tiết kiệm đáng kể RAM/VRAM."
     },
     {
       "id": "dl-06-q2",
       "type": "code_output",
       "question": "Đoạn code NumPy sau thực hiện một bước lan truyền xuôi qua tầng ẩn ReLU. Kết quả in ra là gì?\n```python\nimport numpy as np\nX = np.array([[1.0, -2.0]])\nW = np.array([[2.0, 1.0], [-1.0, 2.0]])\nb = np.array([1.0, 0.0])\nZ = X @ W.T + b\nA = np.maximum(0.0, Z)\nprint(A.tolist())\n```",
       "options": [
-        "`[[1.0, 0.0]]`",
-        "`[[1.0, -5.0]]`",
         "`[[0.0, 5.0]]`",
-        "`[[3.0, 0.0]]`"
+        "`[[3.0, 0.0]]`",
+        "`[[1.0, -5.0]]`",
+        "`[[1.0, 0.0]]`"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 3,
       "explanation": "Ta có `W.T = [[2.0, -1.0], [1.0, 2.0]]`. Phép nhân `X @ W.T` cho `[1*2 + (-2)*1, 1*(-1) + (-2)*2] = [0.0, -5.0]`. Cộng `b = [1.0, 0.0]` thu được `Z = [[1.0, -5.0]]`. Sau ReLU `max(0, Z)`, phần tử âm `-5.0` bị triệt tiêu thành `0.0`, nên `A` là `[[1.0, 0.0]]`."
     },
     {
       "id": "dl-06-q3",
-      "type": "true_false",
-      "question": "Khi huấn luyện mô hình phân loại nhiều lớp bằng `nn.CrossEntropyLoss`, ta phải đặt thêm hàm `torch.softmax(logits, dim=-1)` ở cuối hàm `forward` trước khi truyền vào hàm mất mát.",
-      "correctAnswer": false,
-      "explanation": "Sai. `nn.CrossEntropyLoss` trong PyTorch kỳ vọng đầu vào là logits thô chưa qua Softmax, vì bên trong hàm này đã tích hợp sẵn LogSoftmax theo thuật toán LogSumExp ổn định số. Nếu áp dụng Softmax trước đó, giá trị xác suất sẽ bị nén qua LogSoftmax lần thứ hai và làm sai lệch quá trình học."
+      "type": "single_choice",
+      "question": "Khi kiểm tra gradient bằng sai phân hữu hạn trung tâm `(L(theta + eps) - L(theta - eps)) / (2 * eps)` với `eps = 1e-6`, vì sao ta nên thực hiện phép tính trên kiểu `float64` thay vì `float32`?",
+      "options": [
+        "Vì `float32` chỉ có khoảng 7 chữ số thập phân chính xác nên dễ mất chữ số có nghĩa khi trừ hai giá trị gần nhau và chia cho `2 * 1e-6`",
+        "Vì kiểu `float32` không hỗ trợ phép nhân ma trận trong NumPy",
+        "Vì sai phân hữu hạn chỉ chạy được nếu trọng số có giá trị nguyên",
+        "Vì `float64` luôn chạy nhanh hơn `float32` trên mọi GPU hiện đại"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Trong phép trừ hai số rất gần nhau `L(theta + eps) - L(theta - eps)` rồi chia cho `2e-6`, sai số triệt tiêu (catastrophic cancellation) trên `float32` có thể lớn hơn sai lệch thực sự của gradient, còn `float64` cung cấp khoảng 15-16 chữ số có nghĩa nên đối chiếu chính xác tới cỡ `1e-10`."
     },
     {
       "id": "dl-06-q4",
       "type": "single_choice",
       "question": "Một batch dữ liệu ảnh có shape `(8, 3, 16, 16)` đi qua `nn.Conv2d(3, 6, kernel_size=3, padding=1)`, sau đó qua `nn.Flatten(start_dim=1)` và `nn.Linear(6 * 16 * 16, 10)`. Kích thước tensor ngay sau `Flatten` và ở đầu ra cuối cùng lần lượt là gì?",
       "options": [
+        "`(8, 6, 1536)` và `(8, 6, 10)`",
         "`(8, 1536)` và `(8, 10)`",
-        "`(8, 768)` và `(8, 10)`",
         "`(12288,)` và `(10,)`",
-        "`(8, 6, 1536)` và `(8, 6, 10)`"
+        "`(8, 768)` và `(8, 10)`"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 1,
       "explanation": "Tầng `Conv2d` với `kernel_size=3, padding=1` giữ nguyên chiều cao và chiều rộng `(16, 16)` nhưng đổi số kênh từ 3 thành 6, tạo tensor `(8, 6, 16, 16)`. Lệnh `nn.Flatten(start_dim=1)` giữ trục batch `8` và gộp 3 trục còn lại thành `6 * 16 * 16 = 1536`, cho shape `(8, 1536)`. Tầng `Linear` cuối ánh xạ từ `1536` về `10` lớp nên đầu ra có shape `(8, 10)`."
     }
   ],
@@ -61,7 +67,7 @@
         "Tính `Z1 = X @ W1.T + b1`, `A1 = np.maximum(0.0, Z1)` và `logits = A1 @ W2.T + b2`.",
         "Để tính `probs` an toàn không tràn số, trừ `np.max(logits, axis=1, keepdims=True)` trước khi lấy `np.exp(...)` rồi chia cho tổng theo `axis=1, keepdims=True`."
       ],
-      "solution": "import numpy as np\n\ndef mlp_forward_with_cache(\n    X: np.ndarray,\n    W1: np.ndarray,\n    b1: np.ndarray,\n    W2: np.ndarray,\n    b2: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] == 0:\n        raise ValueError(\"X phải là ma trận 2D không rỗng có shape (N, d_in).\")\n    if W1.ndim != 2 or W1.shape[1] != X.shape[1]:\n        raise ValueError(\"W1 phải có shape (h, d_in) khớp với số cột của X.\")\n    if b1.ndim != 1 or b1.shape[0] != W1.shape[0]:\n        raise ValueError(\"b1 phải là vector 1D có độ dài bằng số hàng h của W1.\")\n    if W2.ndim != 2 or W2.shape[1] != W1.shape[0]:\n        raise ValueError(\"W2 phải có shape (K, h) khớp với số chiều ẩn h.\")\n    if b2.ndim != 1 or b2.shape[0] != W2.shape[0]:\n        raise ValueError(\"b2 phải là vector 1D có độ dài bằng số lớp K của W2.\")\n\n    Z1 = X @ W1.T + b1\n    A1 = np.maximum(0.0, Z1)\n    logits = A1 @ W2.T + b2\n\n    max_logits = np.max(logits, axis=1, keepdims=True)\n    exp_shifted = np.exp(logits - max_logits)\n    probs = exp_shifted / np.sum(exp_shifted, axis=1, keepdims=True)\n\n    cache = {\"X\": X, \"Z1\": Z1, \"A1\": A1, \"logits\": logits}\n    return logits, probs, cache",
+      "solution": "import numpy as np\n\ndef mlp_forward_with_cache(\n    X: np.ndarray,\n    W1: np.ndarray,\n    b1: np.ndarray,\n    W2: np.ndarray,\n    b2: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] == 0:\n        raise ValueError(\"X phải là ma trận 2D không rỗng có shape (N, d_in).\")\n    if W1.ndim != 2 or W1.shape[0] == 0 or W1.shape[1] != X.shape[1]:\n        raise ValueError(\"W1 phải có shape (h, d_in) với h >= 1 và khớp số cột của X.\")\n    if b1.ndim != 1 or b1.shape[0] != W1.shape[0]:\n        raise ValueError(\"b1 phải là vector 1D có độ dài bằng số hàng h của W1.\")\n    if W2.ndim != 2 or W2.shape[0] == 0 or W2.shape[1] != W1.shape[0]:\n        raise ValueError(\"W2 phải có shape (K, h) với K >= 1 và khớp số chiều ẩn h.\")\n    if b2.ndim != 1 or b2.shape[0] != W2.shape[0]:\n        raise ValueError(\"b2 phải là vector 1D có độ dài bằng số lớp K của W2.\")\n\n    Z1 = X @ W1.T + b1\n    A1 = np.maximum(0.0, Z1)\n    logits = A1 @ W2.T + b2\n\n    max_logits = np.max(logits, axis=1, keepdims=True)\n    exp_shifted = np.exp(logits - max_logits)\n    probs = exp_shifted / np.sum(exp_shifted, axis=1, keepdims=True)\n\n    cache = {\"X\": X, \"Z1\": Z1, \"A1\": A1, \"logits\": logits}\n    return logits, probs, cache",
       "rubric": [
         "Kiểm tra đúng tính hợp lệ và khớp kích thước cho cả năm tham số đầu vào X, W1, b1, W2, b2.",
         "Áp dụng đúng công thức ma trận theo quy ước hàng X @ W1.T + b1 và hàm kích hoạt ReLU.",

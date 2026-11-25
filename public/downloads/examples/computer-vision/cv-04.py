@@ -62,6 +62,7 @@ def demo_hand_worked_5x5() -> None:
     gx_cv_f64 = cv2.Sobel(patch_5x5, cv2.CV_64F, 1, 0, ksize=3)
     gy_cv_f64 = cv2.Sobel(patch_5x5, cv2.CV_64F, 0, 1, ksize=3)
     gx_cv_u8 = cv2.Sobel(patch_5x5, cv2.CV_8U, 1, 0, ksize=3)
+    # cv2.Laplacian ksize=1 dùng trực tiếp K_Lap4 [[0,1,0],[1,-4,1],[0,1,0]]; ksize=3 dùng bộ lọc Sobel bậc 2 cỡ 3x3
     lap_cv_f64 = cv2.Laplacian(patch_5x5, cv2.CV_64F, ksize=1)
 
     print(
@@ -138,8 +139,8 @@ def gaussian_kernel_2d(ksize: int = 5, sigma: float = 1.0) -> np.ndarray:
     return kernel / np.sum(kernel)
 
 
-def convolve2d_reflect(image: np.ndarray, kernel: np.ndarray) -> np.ndarray:
-    """Tính tương quan 2D với đệm phản xạ ở biên."""
+def correlate2d_reflect(image: np.ndarray, kernel: np.ndarray) -> np.ndarray:
+    """Tính tương quan chéo 2D với đệm phản xạ ở biên."""
     kh, kw = kernel.shape
     ph, pw = kh // 2, kw // 2
     padded = np.pad(image.astype(np.float64), ((ph, ph), (pw, pw)), mode="reflect")
@@ -198,11 +199,11 @@ def hysteresis_thresholding(nms: np.ndarray, low_thresh: float, high_thresh: flo
 
 def canny_numpy(gray_u8: np.ndarray, low_thresh: float, high_thresh: float, sigma: float = 1.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Pipeline Canny 4 bước bằng NumPy: Gaussian -> Sobel -> NMS -> Hysteresis."""
-    smoothed = convolve2d_reflect(gray_u8, gaussian_kernel_2d(5, sigma=sigma))
+    smoothed = correlate2d_reflect(gray_u8, gaussian_kernel_2d(5, sigma=sigma))
     kx = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=np.float64)
     ky = np.array([[-1, -2, -1], [0, 0, 0], [1, 2, 1]], dtype=np.float64)
-    gx = convolve2d_reflect(smoothed, kx)
-    gy = convolve2d_reflect(smoothed, ky)
+    gx = correlate2d_reflect(smoothed, kx)
+    gy = correlate2d_reflect(smoothed, ky)
     mag = np.hypot(gx, gy)
     angle = np.arctan2(gy, gx)
     nms = non_maximum_suppression(mag, angle)
@@ -228,7 +229,7 @@ def demo_canny_comparison() -> None:
     blurred_cv = cv2.GaussianBlur(noisy, (5, 5), sigmaX=1.0)
     edges_cv = cv2.Canny(blurred_cv, threshold1=50, threshold2=120)
 
-    # Đếm số pixel biên khi chưa làm mượt với Laplacian vs có Gaussian trước
+    # Đếm số pixel biên khi chưa làm mượt với Laplacian vs có Gaussian trước (ksize=3 dùng mặt nạ Sobel bậc 2)
     lap_raw = np.abs(cv2.Laplacian(noisy, cv2.CV_64F, ksize=3))
     lap_smooth = np.abs(cv2.Laplacian(blurred_cv, cv2.CV_64F, ksize=3))
 

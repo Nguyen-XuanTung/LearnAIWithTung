@@ -116,21 +116,21 @@ def demo_coords_roi_and_batch() -> None:
     t0 = time.perf_counter()
     rng = np.random.default_rng(SEED)
 
-    # Tạo ảnh tổng hợp (H=64, W=96, C=3) có nhiễu nền nhẹ
-    canvas = rng.integers(10, 25, size=(64, 96, 3), dtype=np.uint8)
-    # Vẽ hình chữ nhật và hình tròn theo tọa độ OpenCV (x=cột, y=hàng)
-    cv2.rectangle(canvas, (20, 10), (59, 41), color=(230, 80, 40), thickness=-1)
-    cv2.circle(canvas, center=(75, 45), radius=10, color=(40, 200, 120), thickness=-1)
+    # Tạo ảnh tổng hợp (H=64, W=96, C=3) theo hệ RGB có nhiễu nền nhẹ
+    canvas_rgb = rng.integers(10, 25, size=(64, 96, 3), dtype=np.uint8)
+    # Vẽ hình chữ nhật theo tọa độ OpenCV (x=cột, y=hàng): hai đầu mút (20, 10) và (59, 41) là INCLUSIVE (gồm cả pixel 59 và 41)
+    cv2.rectangle(canvas_rgb, (20, 10), (59, 41), color=(230, 80, 40), thickness=-1)
+    cv2.circle(canvas_rgb, center=(75, 45), radius=10, color=(40, 200, 120), thickness=-1)
 
-    # Cắt ROI theo lát cắt NumPy: img[y1:y2, x1:x2] = img[hàng, cột]
-    roi_view = canvas[10:42, 20:60]
-    roi_copy = canvas[10:42, 20:60].copy()
-    print(f"Canvas shape (H, W, C)={canvas.shape} | ROI shape={roi_view.shape}")
-    print(f"shares_memory(canvas, roi_view)={np.shares_memory(canvas, roi_view)} | shares_memory(canvas, roi_copy)={np.shares_memory(canvas, roi_copy)}")
+    # Cắt ROI theo lát cắt NumPy [y1:y2, x1:x2]: chỉ số kết thúc EXCLUSIVE nên dùng [10:42, 20:60] để lấy đúng 32x40 pixel
+    roi_view = canvas_rgb[10:42, 20:60]
+    roi_copy = canvas_rgb[10:42, 20:60].copy()
+    print(f"Canvas shape (H, W, C)={canvas_rgb.shape} | ROI shape={roi_view.shape}")
+    print(f"shares_memory(canvas_rgb, roi_view)={np.shares_memory(canvas_rgb, roi_view)} | shares_memory(canvas_rgb, roi_copy)={np.shares_memory(canvas_rgb, roi_copy)}")
 
     # Lưu ý thứ tự kích thước của cv2.resize là (width, height), ngược với (H, W)
-    resized = cv2.resize(canvas, (48, 32), interpolation=cv2.INTER_AREA)
-    print(f"cv2.resize(canvas, (W=48, H=32)) -> shape mới (H, W, C)={resized.shape}")
+    resized = cv2.resize(canvas_rgb, (48, 32), interpolation=cv2.INTER_AREA)
+    print(f"cv2.resize(canvas_rgb, (W=48, H=32)) -> shape mới (H, W, C)={resized.shape}")
 
     # Tạo mini-batch N=8 ảnh (8, 32, 32, 3) uint8 -> (8, 3, 32, 32) float32
     batch_nhwc = rng.integers(0, 256, size=(8, 32, 32, 3), dtype=np.uint8)

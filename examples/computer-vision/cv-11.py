@@ -9,7 +9,6 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 
 import cv2
 import numpy as np
-from sklearn.model_selection import train_test_split
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -416,6 +415,8 @@ def train_strategy(
     x_test: torch.Tensor,
     y_test: torch.Tensor,
     init_state: dict[str, torch.Tensor],
+    train_mean: torch.Tensor,
+    train_std: torch.Tensor,
     epochs: int = 24,
     batch_size: int = 24,
 ) -> dict[str, float]:
@@ -442,16 +443,18 @@ def train_strategy(
             if mode in {"geo_color", "geo_color_cutmix"}:
                 xb = apply_batch_geo_color_aug(xb, local_rng)
 
+            xb_norm = (xb - train_mean) / train_std
+
             optimizer.zero_grad()
             if mode == "geo_color_cutmix":
                 xb_mix, yb_soft = sample_cutmix_or_mixup_batch(
-                    xb, yb, num_classes=len(CLASS_NAMES), rng=local_rng, alpha=0.25, cutmix_prob=0.4
+                    xb_norm, yb, num_classes=len(CLASS_NAMES), rng=local_rng, alpha=0.25, cutmix_prob=0.4
                 )
                 logits = model(xb_mix)
                 log_probs = F.log_softmax(logits, dim=1)
                 loss = -(yb_soft * log_probs).sum(dim=1).mean()
             else:
-                logits = model(xb)
+                logits = model(xb_norm)
                 loss = F.cross_entropy(logits, yb)
 
             loss.backward()
@@ -463,7 +466,7 @@ def train_strategy(
             best_state = {k: v.clone() for k, v in model.state_dict().items()}
 
     model.load_state_dict(best_state)
-    train_loss, train_acc, _ = evaluate_model(model, x_train, y_train)
+    train_loss, train_acc, _ = evaluate_model(model, (x_train - train_mean) / train_std, y_train)
     val_loss, val_acc, _ = evaluate_model(model, x_val, y_val)
     test_loss, test_acc, wrong_conf = evaluate_model(model, x_test, y_test)
     return {
@@ -484,16 +487,18 @@ def run_augmentation_experiment() -> None:
     set_seed(SEED)
     (tr_bgr, y_tr), (va_bgr, y_va), (te_bgr, y_te) = generate_shift_lighting_dataset()
 
-    # Đưa về tensor RGB [0, 1] và ghi nhận thống kê mean/std chỉ trên tập Train
+    # Đưa về tensor RGB [0, 1], ghi nhận thống kê mean/std chỉ trên Train và chuẩn hóa sau bước aug [0, 1]
     x_tr_01 = bgr_uint8_to_nchw_float32(tr_bgr)
     x_va_01 = bgr_uint8_to_nchw_float32(va_bgr)
     x_te_01 = bgr_uint8_to_nchw_float32(te_bgr)
     train_mean = x_tr_01.mean(axis=(0, 2, 3), keepdims=True)
     train_std = np.clip(x_tr_01.std(axis=(0, 2, 3), keepdims=True), 1e-6, None)
+    mean_t = torch.from_numpy(train_mean)
+    std_t = torch.from_numpy(train_std)
 
     x_tr_t = torch.from_numpy(x_tr_01)
-    x_va_t = torch.from_numpy(x_va_01)
-    x_te_t = torch.from_numpy(x_te_01)
+    x_va_t = (torch.from_numpy(x_va_01) - mean_t) / std_t
+    x_te_t = (torch.from_numpy(x_te_01) - mean_t) / std_t
     y_tr_t = torch.from_numpy(y_tr)
     y_va_t = torch.from_numpy(y_va)
     y_te_t = torch.from_numpy(y_te)
@@ -510,7 +515,7 @@ def run_augmentation_experiment() -> None:
     resnet_check = tv_models.resnet18(weights=None, num_classes=len(CLASS_NAMES))
     resnet_check.eval()
     with torch.no_grad():
-        res_out = resnet_check(x_tr_t[:2])
+        res_out = resnet_check((x_tr_t[:2] - mean_t) / std_t)
     print(
         f"Dataset Train/Val/Test: {tuple(x_tr_t.shape)} / {tuple(x_va_t.shape)} / {tuple(x_te_t.shape)}"
     )
@@ -520,6 +525,7 @@ def run_augmentation_experiment() -> None:
     )
     print(f"Train RGB mean={[round(float(v), 4) for v in train_mean.ravel()]} | std={[round(float(v), 4) for v in train_std.ravel()]}")
 
+    torch.manual_seed(SEED)
     base_model = CompactAugCNN(num_classes=len(CLASS_NAMES))
     init_state = {k: v.clone() for k, v in base_model.state_dict().items()}
 
@@ -538,6 +544,8 @@ def run_augmentation_experiment() -> None:
             x_test=x_te_t,
             y_test=y_te_t,
             init_state=init_state,
+            train_mean=mean_t,
+            train_std=std_t,
         )
         print(
             f"{label:28s} | TrainAcc={res['train_acc']:.4f} | ValAcc={res['val_acc']:.4f} | "

@@ -6,26 +6,26 @@
       "type": "single_choice",
       "question": "Trong giai đoạn kiểm định (validation) và suy luận trên PyTorch, vì sao ta phải kết hợp cả `model.eval()` và `with torch.no_grad():`?",
       "options": [
-        "`model.eval()` tắt `Dropout` và chuyển `BatchNorm` sang dùng thống kê tích lũy cố định, còn `torch.no_grad()` tắt việc xây dựng đồ thị tính toán để giảm RAM/VRAM và tăng tốc",
         "`model.eval()` tự động tắt luôn `autograd`, nên `torch.no_grad()` chỉ dùng để khóa trọng số không cho thay đổi giá trị",
+        "`model.eval()` tắt `Dropout` và chuyển `BatchNorm` sang dùng thống kê tích lũy cố định, còn `torch.no_grad()` tắt việc xây dựng đồ thị tính toán để giảm RAM/VRAM và tăng tốc",
         "`torch.no_grad()` tự động tắt `Dropout`, còn `model.eval()` chỉ có tác dụng xóa gradient cũ sau epoch huấn luyện",
         "Chỉ cần gọi `model.eval()` trước vòng lặp, vì khi chuyển sang chế độ đánh giá thì PyTorch không bao giờ lưu các tensor trung gian nữa"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 1,
       "explanation": "`model.eval()` và `torch.no_grad()` là hai cơ chế độc lập. `model.eval()` thay đổi hành vi của các lớp phụ thuộc chế độ như `Dropout` (tắt ngẫu nhiên hóa) và `BatchNorm` (dùng `running_mean` và `running_var` thay vì thống kê của batch hiện tại). Trong khi đó, `torch.no_grad()` tắt bộ máy `autograd` để không lưu activation trung gian phục vụ `backward()`, giúp tiết kiệm bộ nhớ và tăng tốc đáng kể."
     },
     {
       "id": "dl-09-q2",
       "type": "code_output",
-      "question": "Đoạn code PyTorch sau đây in ra kết quả nào?\n```python\nimport torch\nimport torch.nn as nn\n\nlayer = nn.Linear(2, 1, bias=False)\nx1 = torch.tensor([[2.0, 1.0]])\nx2 = torch.tensor([[0.5, 3.0]])\nlayer(x1).sum().backward()\nlayer(x2).sum().backward()\nprint([round(float(v), 2) for v in layer.weight.grad[0]])\n```",
+      "question": "Một tập dữ liệu gồm `50` mẫu được chia thành 2 mini-batch kích thước `32` và `18` với loss trung bình trên từng batch lần lượt là `0.80` và `0.30`. Loss trung bình đúng (có trọng số theo số mẫu) trên toàn tập bằng bao nhiêu?",
       "options": [
-        "[2.5, 4.0]",
-        "[0.5, 3.0]",
-        "[2.0, 1.0]",
-        "[1.25, 2.0]"
+        "`0.64`",
+        "`0.48`",
+        "`0.62`",
+        "`0.55`"
       ],
-      "correctAnswer": 0,
-      "explanation": "PyTorch mặc định cộng dồn (`+=`) gradient vào thuộc tính `.grad` mỗi khi gọi `.backward()`. Ở lần `backward()` thứ nhất với `x1 = [2.0, 1.0]`, `layer.weight.grad` nhận giá trị `[2.0, 1.0]`. Vì không gọi `zero_grad()`, lần `backward()` thứ hai với `x2 = [0.5, 3.0]` cộng thêm `[0.5, 3.0]` vào `[2.0, 1.0]`, cho kết quả `[2.5, 4.0]`."
+      "correctAnswer": 2,
+      "explanation": "Thay vì cộng trung bình thô $(0.80 + 0.30) / 2 = 0.55$ vốn coi batch phần dư `18` mẫu ngang hàng với batch `32` mẫu, ta nhân mỗi batch loss với kích thước tương ứng rồi chia tổng số mẫu: $(0.80 \\times 32 + 0.30 \\times 18) / 50 = (25.6 + 5.4) / 50 = 0.62$."
     },
     {
       "id": "dl-09-q3",
@@ -39,12 +39,12 @@
       "type": "single_choice",
       "question": "Khi lưu checkpoint giữa chừng để có thể huấn luyện tiếp (resume training) sau này với `AdamW`, thành phần nào bắt buộc phải lưu cùng với `model.state_dict()`?",
       "options": [
-        "`optimizer.state_dict()`, số `epoch` hiện tại và chỉ số tốt nhất như `best_val_loss`",
-        "Chỉ cần lưu `model.state_dict()` vì `AdamW` tự suy ra được momentum từ trọng số mô hình",
         "Chỉ cần lưu `loss.item()` và đầu ra logits của batch cuối cùng",
-        "Lưu toàn bộ tập dữ liệu huấn luyện dưới dạng tensor vào file `.pt`"
+        "Chỉ cần lưu `model.state_dict()` vì `AdamW` tự suy ra được momentum từ trọng số mô hình",
+        "Lưu toàn bộ tập dữ liệu huấn luyện dưới dạng tensor vào file `.pt`",
+        "`optimizer.state_dict()`, số `epoch` hiện tại và chỉ số tốt nhất như `best_val_loss`"
       ],
-      "correctAnswer": 0,
+      "correctAnswer": 3,
       "explanation": "Các optimizer thích nghi như `Adam` hay `AdamW` lưu trạng thái động lực (`exp_avg`, `exp_avg_sq` và bộ đếm `step`) bên trong `optimizer.state_dict()`. Nếu không lưu và nạp lại `optimizer.state_dict()` cùng với `epoch` và `best_val_loss`, quá trình huấn luyện khi resume sẽ bị mất thông tin bước học và quán tính, gây sốc gradient."
     }
   ],

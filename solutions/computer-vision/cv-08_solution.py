@@ -59,7 +59,7 @@ def evaluate_topk_and_errors(
     preds = np.argmax(probs, axis=1)
     top1_acc = float(np.mean(preds == y))
 
-    topk_indices = np.argsort(-probs, axis=1)[:, :k]
+    topk_indices = np.argsort(-probs, axis=1, kind="stable")[:, :k]
     topk_hits = np.any(topk_indices == y[:, np.newaxis], axis=1)
     topk_acc = float(np.mean(topk_hits))
 

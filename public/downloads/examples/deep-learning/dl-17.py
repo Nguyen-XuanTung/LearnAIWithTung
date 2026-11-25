@@ -210,6 +210,9 @@ def measure_input_gradient_decay(model_kind: str, seq_len: int = 40, d_in: int =
         layer: nn.Module = nn.RNN(d_in, d_h, batch_first=True)
     elif model_kind == "gru":
         layer = nn.GRU(d_in, d_h, batch_first=True)
+        # Khởi tạo bias cổng cập nhật z_t bằng 1.0 để so sánh công bằng với cổng quên LSTM
+        with torch.no_grad():
+            layer.bias_ih_l0[d_h : 2 * d_h].fill_(1.0)
     elif model_kind == "lstm":
         layer = nn.LSTM(d_in, d_h, batch_first=True)
         # Khởi tạo bias cổng quên bằng 1.0 giúp duy trì dòng thông tin qua chuỗi dài ngay từ đầu
@@ -231,7 +234,7 @@ def measure_input_gradient_decay(model_kind: str, seq_len: int = 40, d_in: int =
 
 def inspect_params_and_gradients() -> None:
     """In bảng so sánh tham số (d_in=16, d_h=32) và tỷ lệ giữ gradient qua T=40 bước."""
-    print("\n=== 2. So sanh tham so (d_in=16, d_h=32) va gradient flow (T=40) ===")
+    print("\n=== 2. So sánh tham số (d_in=16, d_h=32) và gradient flow (T=40) ===")
     d_in, d_h = 16, 32
     models = {
         "RNN": nn.RNN(d_in, d_h, batch_first=True),
@@ -329,7 +332,7 @@ def train_and_evaluate_cell(
 
 def run_benchmark(rng: np.random.Generator) -> None:
     """Chạy thí nghiệm so sánh RNN, GRU và LSTM trên bài toán phụ thuộc dài T=24."""
-    print("\n=== 3. Thuc nghiem bai toan phu thuoc dai (N=800, T=24, d_in=4) ===")
+    print("\n=== 3. Thực nghiệm bài toán phụ thuộc dài (N=800, T=24, d_in=4) ===")
     X, y = make_long_memory_dataset(rng, n_samples=800, seq_len=24, d_in=4)
     X_train, y_train = X[:600], y[:600]
     X_val, y_val = X[600:], y[600:]
@@ -346,7 +349,7 @@ def main() -> None:
     run_hand_and_pytorch_check(rng)
     inspect_params_and_gradients()
     run_benchmark(rng)
-    print(f"\nTong thoi gian chay: {time.perf_counter() - t0:.2f}s")
+    print(f"\nTổng thời gian chạy: {time.perf_counter() - t0:.2f}s")
 
 
 if __name__ == "__main__":

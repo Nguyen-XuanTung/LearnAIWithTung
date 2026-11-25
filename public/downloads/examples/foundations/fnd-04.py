@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import numpy as np
 
 SEED = 42
@@ -49,14 +45,16 @@ def analyze_square_matrix(A: np.ndarray, y: np.ndarray) -> dict[str, object]:
     if y.shape != (A.shape[0],):
         raise ValueError(f"Vector y phải có shape ({A.shape[0]},).")
     det_a = float(np.linalg.det(A))
-    if np.isclose(det_a, 0.0):
-        raise ValueError("Ma trận suy biến (định thức bằng 0), không khả nghịch.")
+    rank_a = int(np.linalg.matrix_rank(A))
+    if rank_a < A.shape[0]:
+        raise ValueError("Ma trận suy biến (không đủ hạng đầy đủ), không khả nghịch.")
     # Dùng eigh cho ma trận đối xứng để đảm bảo trị riêng thực và ổn định số học
     eigvals, eigvecs = np.linalg.eigh(A)
     # Ưu tiên linalg.solve thay cho inv(A) @ y để tránh sai số làm tròn lớn
     x_sol = np.linalg.solve(A, y)
     return {
         "det": det_a,
+        "rank": rank_a,
         "eigvals": eigvals,
         "eigvecs": eigvecs,
         "solution": x_sol,
@@ -93,10 +91,16 @@ def main() -> None:
     report = analyze_square_matrix(A, y)
 
     print("\n=== 3. Phân tích ma trận biến đổi 2x2 ===")
-    print(f"det(A) = {report['det']:.4f}")
+    print(f"det(A) = {report['det']:.4f}, rank(A) = {report['rank']}")
     print("Trị riêng của A:", np.round(report["eigvals"], 4).tolist())
     print("Vector y = A @ x_true:", y.tolist())
     print("Nghiệm từ linalg.solve(A, y):", np.round(report["solution"], 6).tolist())
+
+    B_singular = np.array([[1.0, 2.0], [2.0, 4.0]])
+    print(
+        f"Ma trận suy biến B: rank(B) = {int(np.linalg.matrix_rank(B_singular))}, "
+        f"det(B) = {float(np.linalg.det(B_singular)):.4f}"
+    )
 
     # 4. Kiểm chứng tính nhất quán shape với batch ngẫu nhiên tái lập theo SEED
     X_rand = rng.normal(loc=0.0, scale=1.0, size=(5, 3))

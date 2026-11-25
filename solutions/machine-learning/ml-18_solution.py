@@ -33,6 +33,7 @@ def evaluate_stratified_cv_oof(
     k_eff = min(k_best, n_features)
     skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
 
+    raw_fold_scores: list[float] = []
     fold_scores: list[float] = []
     oof_probs = np.empty(n_samples, dtype=np.float64)
 
@@ -50,7 +51,9 @@ def evaluate_stratified_cv_oof(
         oof_probs[val_idx] = val_probs
 
         val_preds = (val_probs >= 0.5).astype(np.int64)
-        fold_scores.append(round(float(accuracy_score(y_arr[val_idx], val_preds)), 4))
+        acc_val = float(accuracy_score(y_arr[val_idx], val_preds))
+        raw_fold_scores.append(acc_val)
+        fold_scores.append(round(acc_val, 4))
 
     oof_preds = (oof_probs >= 0.5).astype(np.int64)
     oof_acc = float(accuracy_score(y_arr, oof_preds))
@@ -67,7 +70,7 @@ def evaluate_stratified_cv_oof(
 
     return {
         "fold_scores": fold_scores,
-        "mean_fold_acc": round(float(np.mean(fold_scores)), 4),
+        "mean_fold_acc": round(float(np.mean(raw_fold_scores)), 4),
         "oof_acc": round(oof_acc, 4),
         "oof_ci_95": [round(float(ci_low), 4), round(float(ci_high), 4)],
     }
