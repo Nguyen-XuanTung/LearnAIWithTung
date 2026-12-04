@@ -17,17 +17,29 @@ isSupplementary: false
 <!-- tier:quick -->
 ## Hiểu nhanh
 
-Sau khi biểu diễn văn bản thành vector BoW hoặc TF-IDF nhiều chiều nhưng rất thưa (hơn 99% phần tử bằng `0`), hai họ thuật toán truyền thống hiệu quả nhất để phân loại là **Multinomial Naive Bayes (MNB)** và **Logistic Regression / Linear SVM**.
+**Multinomial Naive Bayes (MNB)** và **Logistic Regression / Linear SVM** là hai họ mô hình tuyến tính chuẩn mực để phân loại văn bản từ vector thưa BoW hoặc TF-IDF.
 
-Điểm thú vị là cả hai họ mô hình đều đưa ra quyết định dựa trên ranh giới tuyến tính theo trọng số từ vựng, nhưng khác nhau ở cách học trọng số: MNB là **mô hình sinh** đếm tần suất từng từ độc lập chỉ qua một lượt duyệt dữ liệu, còn Logistic Regression là **mô hình phân biệt** tối ưu đồng thời toàn bộ ma trận trọng số theo Cross-Entropy có điều chuẩn L2. Kết hợp thêm đặc trưng bigram (`ngram_range=(1, 2)`) giúp mô hình tuyến tính nhận diện tốt các cụm phủ định cục bộ như `"không tốt"`.
+Chúng giải quyết nhanh các bài toán phân loại cảm xúc phản hồi tiếng Việt, lọc thư rác và gắn nhãn chủ đề trên CPU khi dữ liệu từ vài trăm đến vài chục nghìn mẫu.
 
 ![So sánh quy trình phân loại văn bản truyền thống giữa Multinomial Naive Bayes và Logistic Regression](/diagrams/nlp-03.svg)
 
-**Quan sát hình:** Hình đối chiếu hai nhánh xử lý cho câu `"giao nhanh nhưng lỗi"`:
+**Quan sát hình:** Văn bản tách từ thành vector thưa $\lvert V \rvert$ chiều (từ ngoài từ vựng như `"nhưng"` bị bỏ qua), rồi chia hai nhánh: MNB đếm tần suất theo lớp kèm làm mịn $\alpha$ trong không gian log, còn Logistic Regression tối ưu đồng thời ma trận trọng số $W$ theo Cross-Entropy có phạt L2.
 
-- **Tiền xử lý và vector hóa:** Văn bản đi qua bước tách từ và ánh xạ thành vector thưa $\lvert V \rvert$ chiều; các từ ngoài từ vựng OOV (như `"nhưng"`) bị bỏ qua.
-- **Nhánh A (Multinomial Naive Bayes):** Đếm tần suất từ theo lớp kèm làm mịn $\alpha$, cộng điểm trong không gian log rồi dùng Log-Sum-Exp để ra xác suất hậu nghiệm $P(y \mid x)$.
-- **Nhánh B (Logistic Regression):** Học trực tiếp ma trận trọng số $W$ bằng cách cực tiểu hóa Cross-Entropy cộng phạt L2 (tham số `C`), chia sẻ trọng số giữa các từ tương quan và diễn giải trực tiếp qua $W_{c, v}$.
+**Công thức quan trọng nhất:** Điểm log-xác suất hậu nghiệm của lớp $c$ trong MNB giúp tránh tràn số dưới:
+
+$$\ell_c(x) = \ln \hat{P}(c) + \sum_{v \in V} x_v \ln \hat{P}(v \mid c)$$
+
+Mỗi từ cộng trực tiếp trọng số vào từng lớp, nên cả MNB lẫn mô hình tuyến tính đều dễ diễn giải từ khóa.
+
+**Khi nào nên sử dụng:** Luôn gộp bước vector hóa vào `Pipeline` khớp trên tập train để tránh rò rỉ dữ liệu, và thêm `ngram_range=(1, 2)` để bắt cụm phủ định tiếng Việt như `"không tốt"`.
+
+| Mô hình | Cơ chế học | Thế mạnh chính | Lưu ý |
+| --- | --- | --- | --- |
+| **MNB** | Sinh, đếm một lượt | Cực nhanh khi ít mẫu | Giả định các từ độc lập |
+| **LogReg** | Phân biệt, Cross-Entropy + L2 | Xác suất tốt, dễ giải thích | Cần chỉnh tham số `C` |
+| **Linear SVM** | Tối đa hóa lề thưa | Macro-F1 cao với TF-IDF | Không xuất xác suất trực tiếp |
+
+**Ví dụ đơn giản:** Câu `"giao nhanh nhưng lỗi"` (`|V| = 8`, bỏ qua `"nhưng"`) cho xác suất MNB khớp nhau giữa code tự viết và scikit-learn: $P(0 \mid d) = 0.60$, $P(1 \mid d) = 0.40$. Trên tập phản hồi tiếng Việt (`112` train, `38` test), `TF-IDF + LinearSVC (1,2-gram)` đạt `Macro-F1 = 0.9465`, vượt `LogReg` (`0.8927`) và `MNB` (`0.8682`).
 
 <!-- tier:core -->
 ## Mô hình sinh và mô hình phân biệt trên không gian thưa

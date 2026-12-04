@@ -12,8 +12,10 @@ const glossaryPath = path.join(root, 'src', 'generated', 'glossary.json');
 const stats = {
   lessonDisplay: 0,
   lessonInline: 0,
-  defaultDisplay: 0,
-  defaultInline: 0,
+  quickDisplay: 0,
+  quickInline: 0,
+  coreDisplay: 0,
+  coreInline: 0,
   deepDisplay: 0,
   deepInline: 0,
   quizAndExercise: 0,
@@ -86,14 +88,11 @@ if (fs.existsSync(lessonsDir)) {
   for (const file of fs.readdirSync(lessonsDir).sort()) {
     if (!file.endsWith('.json')) continue;
     const data = JSON.parse(fs.readFileSync(path.join(lessonsDir, file), 'utf8'));
-    if (data.tiers) {
-      scanMarkdown(file, `${data.tiers.quick || ''}\n${data.tiers.core || ''}`, 'defaultDisplay', 'defaultInline');
-      scanMarkdown(file, data.tiers.deep || '', 'deepDisplay', 'deepInline');
-      stats.lessonDisplay = stats.defaultDisplay + stats.deepDisplay;
-      stats.lessonInline = stats.defaultInline + stats.deepInline;
-    } else {
-      scanMarkdown(file, data.markdown || '', 'lessonDisplay', 'lessonInline');
-    }
+    scanMarkdown(file, `${data.tiers.quick || ''}\n${data.tiers.summary || ''}`, 'quickDisplay', 'quickInline');
+    scanMarkdown(file, data.tiers.core || '', 'coreDisplay', 'coreInline');
+    scanMarkdown(file, data.tiers.deep || '', 'deepDisplay', 'deepInline');
+    stats.lessonDisplay = stats.quickDisplay + stats.coreDisplay + stats.deepDisplay;
+    stats.lessonInline = stats.quickInline + stats.coreInline + stats.deepInline;
     for (const q of data.quizzes || []) {
       scanMarkdown(`${file}#${q.id}`, q.question || '', 'quizAndExercise', 'quizAndExercise');
       scanMarkdown(`${file}#${q.id}-exp`, q.explanation || '', 'quizAndExercise', 'quizAndExercise');
@@ -158,18 +157,15 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-const hasTiers = stats.defaultDisplay + stats.defaultInline + stats.deepDisplay + stats.deepInline > 0;
-const defaultVisibleCount = hasTiers
-  ? stats.defaultDisplay + stats.defaultInline
-  : stats.lessonDisplay + stats.lessonInline;
-const defaultDispOut = hasTiers ? stats.defaultDisplay : stats.lessonDisplay;
-const defaultInlOut = hasTiers ? stats.defaultInline : stats.lessonInline;
+const quickCount = stats.quickDisplay + stats.quickInline;
+const coreCount = stats.coreDisplay + stats.coreInline;
 const deepDiveCount = stats.deepDisplay + stats.deepInline;
 
 console.log(
   `PASS: 0 KaTeX syntax errors (strict: false) across ${totalChecks} expressions ` +
     `(unique=${uniqueAll.size}, uniqueDisplay=${uniqueDisplay.size}; ` +
-    `lessonDefault=${defaultVisibleCount} [${defaultDispOut} disp, ${defaultInlOut} inl], ` +
+    `lessonQuick=${quickCount} [${stats.quickDisplay} disp, ${stats.quickInline} inl], ` +
+    `lessonCore=${coreCount} [${stats.coreDisplay} disp, ${stats.coreInline} inl], ` +
     `lessonDeep=${deepDiveCount} [${stats.deepDisplay} disp, ${stats.deepInline} inl], ` +
     `lessonDisplay=${stats.lessonDisplay}, lessonInline=${stats.lessonInline}, ` +
     `quizExercise=${stats.quizAndExercise}, assessments=${stats.assessments}, references=${stats.references}).`,

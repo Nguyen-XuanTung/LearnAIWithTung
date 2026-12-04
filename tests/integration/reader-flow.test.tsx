@@ -169,33 +169,47 @@ describe('QuizPanel, ExercisePanel, and LessonReader integration', () => {
 
     expect(await screen.findByRole('heading', { name: /Python dành cho Machine Learning/i })).toBeInTheDocument();
 
-    // Defaults to "Nắm vững" tab, keeps Đào sâu collapsed and unmounted
-    const coreTab = screen.getByRole('tab', { name: /Nắm vững/i });
+    // Defaults to "Hiểu nhanh" tab, displays "Kiến thức cần nhớ", and keeps core/deep headings unmounted
     const quickTab = screen.getByRole('tab', { name: /Hiểu nhanh/i });
-    expect(coreTab).toHaveAttribute('aria-selected', 'true');
-    const deepToggle = container.querySelector('#deep-dive-section button[aria-expanded]') as HTMLButtonElement | null;
-    expect(deepToggle).not.toBeNull();
-    expect(deepToggle).toHaveAttribute('aria-expanded', 'false');
+    const coreTab = screen.getByRole('tab', { name: /Nắm vững/i });
+    const deepTab = screen.getByRole('tab', { name: /Đào sâu/i });
+    expect(quickTab).toHaveAttribute('aria-selected', 'true');
+    expect(coreTab).toHaveAttribute('aria-selected', 'false');
+    expect(await screen.findByRole('heading', { name: /Kiến thức cần nhớ/i })).toBeInTheDocument();
+    const tocAside = container.querySelector('aside');
+    expect(tocAside?.textContent).toContain('Kiến thức cần nhớ');
+    expect(screen.queryByRole('heading', { name: /Cấu trúc dữ liệu cốt lõi/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Tài liệu tham khảo/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Mở tầng Đào sâu/i })).toBeInTheDocument();
 
     // CodeExamplePanel defaults to the first core snippet rather than full file
     const firstSnippetTab = await screen.findByRole('tab', { name: /Tiền xử lý bằng comprehension/i });
     expect(firstSnippetTab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: /Toàn bộ \(fnd-01\.py\)/i })).toHaveAttribute('aria-selected', 'false');
 
+    // Switching to "Nắm vững" renders core headings + single "Kiến thức cần nhớ" and collapsed Đào sâu
+    fireEvent.click(screen.getByRole('button', { name: /Mở tầng Nắm vững/i }));
+    expect(coreTab).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('heading', { name: /Cấu trúc dữ liệu cốt lõi/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: /Kiến thức cần nhớ/i })).toHaveLength(1);
+    const deepToggle = container.querySelector('#deep-dive-section button[aria-expanded]') as HTMLButtonElement | null;
+    expect(deepToggle).not.toBeNull();
+    expect(deepToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('heading', { name: /Tài liệu tham khảo/i })).not.toBeInTheDocument();
+
     // Expanding Tầng 3 mounts Đào sâu and updates TOC
     fireEvent.click(deepToggle!);
     expect(deepToggle).toHaveAttribute('aria-expanded', 'true');
     expect(await screen.findByRole('heading', { name: /Tài liệu tham khảo/i })).toBeInTheDocument();
-    const tocAside = container.querySelector('aside');
     expect(tocAside?.textContent).toContain('Tài liệu tham khảo');
 
-    // Switching to Hiểu nhanh trims TOC to quick tier and shows CTA back to Nắm vững
+    // Switching to Đào sâu tab keeps all 3 tiers visible; returning to Hiểu nhanh keeps Kiến thức cần nhớ
+    fireEvent.click(deepTab);
+    expect(deepTab).toHaveAttribute('aria-selected', 'true');
+    expect(tocAside?.textContent).toContain('Tài liệu tham khảo');
     fireEvent.click(quickTab);
     expect(quickTab).toHaveAttribute('aria-selected', 'true');
-    expect(tocAside?.textContent).not.toContain('Kiến thức cần nhớ');
-    const backToCoreBtn = await screen.findByRole('button', { name: /Mở tầng Nắm vững/i });
-    fireEvent.click(backToCoreBtn);
-    expect(coreTab).toHaveAttribute('aria-selected', 'true');
+    expect(tocAside?.textContent).toContain('Kiến thức cần nhớ');
+    expect(tocAside?.textContent).not.toContain('Tài liệu tham khảo');
   });
 });

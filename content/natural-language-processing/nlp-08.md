@@ -17,16 +17,23 @@ isSupplementary: false
 <!-- tier:quick -->
 ## Hiểu nhanh
 
-Ở `nlp-07`, mô hình Seq2Seq cơ bản nén toàn bộ câu nguồn vào đúng một vector tĩnh duy nhất, làm phai mờ thông tin câu dài và khó đảo trật tự từ khi dịch (ví dụ `"mèo đen nhỏ"` sang `"small black cat"`). **Cross-Attention** giải phóng nút thắt này bằng cách giữ lại toàn bộ dãy trạng thái ẩn của Encoder $H^{\text{enc}} = [h_1, \dots, h_{T_x}]$ làm **Key** và **Value**. Ở mỗi bước giải mã $t$, trạng thái Decoder đóng vai trò **Query** để tự động tính bộ trọng số chú ý $\alpha_{t, 1}, \dots, \alpha_{t, T_x}$ và tổng hợp thành **vector ngữ cảnh động** $c_t$ riêng cho bước đó.
+**Cross-Attention** là cơ chế cho phép Decoder ở mỗi bước giải mã tự động tra cứu lại toàn bộ dãy trạng thái ẩn của Encoder để tổng hợp **vector ngữ cảnh động** $c_t$ thay cho một vector tĩnh duy nhất.
 
-Khi xếp $\alpha_t$ qua mọi bước giải mã, ta thu được **ma trận Alignment** $A \in \mathbb{R}^{T_y \times T_x}$ thể hiện sự căn chỉnh mềm giữa hai ngôn ngữ. Với batch chứa các câu đệm `<pad>`, quy tắc bắt buộc là gán điểm thô tại `<pad>` bằng $-\infty$ **trước** khi qua Softmax để trọng số đệm về `0` mà tổng các token thật vẫn bằng `1`.
+Cơ chế này giải quyết trực tiếp hai nút thắt của Seq2Seq cơ bản (`nlp-07`): thông tin bị phai mờ trên câu dài và hiện tượng **đảo trật tự từ** giữa các ngôn ngữ (như `"mèo đen nhỏ"` trong tiếng Việt dịch sang `"small black cat"` trong tiếng Anh).
 
 ![Sơ đồ Cross-Attention, Padding Mask và Ma trận Alignment trong Seq2Seq](/diagrams/nlp-08.svg)
 
-**Quan sát hình:** Hình minh họa hai cơ chế cốt lõi của Cross-Attention trong dịch máy:
+**Quan sát hình:** Encoder giữ lại toàn bộ $h_1, \dots, h_{T_x}$; Decoder dùng trạng thái $s_{t-1}$ làm Query tính điểm tương thích, gán $-\infty$ tại `<pad>` **trước** Softmax để trọng số đệm bằng `0.000`, rồi kết hợp thành **ma trận Alignment** căn chỉnh chéo phụ khi dịch đảo trật tự.
 
-- **Khối 1 (Vector ngữ cảnh động và Padding Mask):** BiGRU Encoder sinh dãy $h_1, h_2, h_3, h_4$ tương ứng `["mèo", "đen", "nhỏ", "<pad>"]`. Khi Decoder truy vấn bằng $s_{t-1}$, Padding Mask gán $e_{t,4} = -\infty$ trước Softmax nên trọng số trên `<pad>` bằng đúng `0.000`, dồn `0.92` vào `"nhỏ"` để tạo $c_t = \sum_j \alpha_{t,j} h_j$.
-- **Khối 2 (Ma trận Alignment đảo trật tự):** Khi dịch `"mèo đen nhỏ"` thành `"small black cat"`, các ô sáng nhất nằm theo đường chéo phụ từ phải sang trái (`small` $\leftrightarrow$ `nhỏ`, `black` $\leftrightarrow$ `đen`, `cat` $\leftrightarrow$ `mèo`).
+**Công thức quan trọng nhất:** Trọng số chú ý $\alpha_{t, j}$ sau khi che `<pad>` và vector ngữ cảnh động $c_t$ tại bước $t$ là:
+
+$$\alpha_{t, j} = \operatorname{softmax}_j(\tilde{e}_{t, j}), \qquad c_t = \sum_{j=1}^{T_x} \alpha_{t, j} h_j$$
+
+Với $\tilde{e}_{t, j} = -\infty$ ở vị trí `<pad>`, trọng số đệm về đúng `0` mà tổng các token thật vẫn giữ đúng `1`.
+
+**Khi nào nên sử dụng:** Luôn bật Cross-Attention cho tác vụ Seq2Seq có câu dài hoặc khác cấu trúc ngữ pháp; luôn nhớ che `<pad>` **trước** Softmax (che sau Softmax làm tổng trọng số sụt dưới `1` và rò rỉ nhiễu từ phần đệm). Trong kiến trúc hiện đại, nguyên lý này được mở rộng thành Multi-Head Attention của Transformer (`nlp-10`).
+
+**Ví dụ đơn giản:** Với chuỗi `['mèo', 'đen', 'nhỏ', '<pad>']` và điểm thô `[1.0, 3.0, 0.5, 4.0]`, nếu không mask, `<pad>` hút tới `0.6907` trọng số; mask $-\infty$ trước Softmax đưa `<pad>` về `0.0` và tổng về `1.0000`. Trên `80` câu validation đảo trật tự Việt-Anh, `AttnSeq2Seq` nâng `exact_seq` từ `0.0875` (`PlainSeq2Seq`) lên `1.0000`, dịch chuẩn `"mèo nâu nhỏ chạy trong nhà"` thành `"small brown cat runs in house"`.
 
 <!-- tier:core -->
 ## Vector ngữ cảnh động, Alignment và Padding Mask

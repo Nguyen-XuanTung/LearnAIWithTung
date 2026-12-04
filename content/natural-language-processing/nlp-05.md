@@ -17,17 +17,26 @@ isSupplementary: false
 <!-- tier:quick -->
 ## Hiểu nhanh
 
-Biểu diễn **one-hot** biến mỗi từ thành một vector toàn số `0` với duy nhất một số `1`, khiến kích thước vector phình to bằng toàn bộ từ điển $\lvert V \rvert$ và mọi cặp từ khác nhau đều trực giao ($e_a^\top e_b = 0$) dù có đồng nghĩa như `"cà_phê"` và `"trà"`. **Word2Vec** khắc phục bằng cách học các **vector embedding đặc** số chiều nhỏ ($d \ll \lvert V \rvert$, thường 50 đến 300) dựa trên **giả thuyết phân bố**: những từ hay xuất hiện trong cùng ngữ cảnh xung quanh sẽ nằm gần nhau trong không gian hình học.
+**Word2Vec** là phương pháp tự giám sát biến mỗi từ thành **vector embedding đặc** số chiều nhỏ ($d \ll \lvert V \rvert$, thường 50 đến 300) sao cho các từ cùng ngữ cảnh nằm gần nhau trong không gian hình học.
 
-Hai kiến trúc tự giám sát từ cửa sổ trượt là **CBOW** (dùng ngữ cảnh xung quanh đoán từ ở giữa) và **Skip-gram** (dùng từ ở giữa đoán từng từ xung quanh). Để tránh tính mẫu số Softmax tốn $O(\lvert V \rvert)$ ở mọi bước, **Negative Sampling (SGNS)** biến bài toán thành phân biệt cặp thật với $k$ từ nhiễu ngẫu nhiên, giảm chi phí xuống $O(k + 1)$.
+Kỹ thuật này khắc phục nhược điểm của vector **one-hot** dài bằng cả từ điển và khiến mọi từ đều trực giao ($e_a^\top e_b = 0$), kể cả cặp đồng nghĩa như `"cà_phê"` và `"trà"`, tạo đầu vào giàu ngữ nghĩa cho tìm kiếm và phân loại tiếng Việt.
 
 ![Sơ đồ kiến trúc Word2Vec CBOW, Skip-gram, Negative Sampling và giới hạn đa nghĩa](/diagrams/nlp-05.svg)
 
-**Quan sát hình:** Hình tổng hợp bốn thành phần cốt lõi của Word2Vec:
+**Quan sát hình:** Từ cửa sổ trượt quanh từ trung tâm, **CBOW** cộng vector ngữ cảnh đoán từ giữa, còn **Skip-gram** dùng từ giữa đoán từng từ xung quanh. **Negative Sampling (SGNS)** thay Softmax tốn $O(\lvert V \rvert)$ bằng phân biệt cặp thật với $k$ mẫu nhiễu ($O(k + 1)$), tạo không gian hỗ trợ suy luận `vua - đàn_ông + phụ_nữ ≈ hoàng_hậu`, nhưng vẫn bị kéo trung bình ở từ đa nghĩa như `"đá"`.
 
-- **Khối 1 và 2 (CBOW so với Skip-gram):** CBOW cộng trung bình vector các từ ngữ cảnh quanh cửa sổ để đoán từ trung tâm $w(t)$, còn Skip-gram lấy vector $v_c$ của từ trung tâm để đoán từng từ ngữ cảnh xung quanh.
-- **Khối 3 (Negative Sampling & Suy luận tương tự):** Thay vì chuẩn hóa trên toàn bộ từ điển, SGNS kéo cặp dương thật $(w_c, w_o)$ lại gần và đẩy $k$ mẫu nhiễu $w_i \sim f(w)^{3/4}$ ra xa bằng $k + 1$ phép phân loại nhị phân, giúp không gian embedding hỗ trợ suy luận tuyến tính như $v_{\text{vua}} - v_{\text{đàn\_ông}} + v_{\text{phụ\_nữ}} \approx v_{\text{hoàng\_hậu}}$.
-- **Khối 4 (Giới hạn đa nghĩa):** Vì mỗi từ chỉ có một vector tĩnh duy nhất, từ đa nghĩa `"đá"` bị kéo về vùng trung gian giữa cụm đồ uống (`trà`, `ly`, `mát`) và cụm thể thao.
+**Công thức quan trọng nhất:** Hàm mất mát **SGNS** kéo cặp ngữ cảnh thật $(w_c, w_o)$ lại gần và đẩy $k$ mẫu nhiễu $w_i$ ra xa:
+
+$$\mathcal{L}_{\text{SGNS}}(w_c, w_o) = -\ln \sigma(u_{w_o}^\top v_{w_c}) - \sum_{i=1}^{k} \ln \sigma(-u_{w_i}^\top v_{w_c})$$
+
+**Khi nào nên sử dụng:** Dùng khi cần embedding gọn nhẹ trên CPU từ văn bản không nhãn. Lưu ý mỗi từ chỉ có **một vector tĩnh duy nhất**, nên không tách được từ đa nghĩa theo câu như Transformer (`nlp-10`).
+
+| Kiến trúc | Hướng dự đoán | Thế mạnh chính | Nhược điểm |
+| --- | --- | --- | --- |
+| **CBOW** | Ngữ cảnh $\to$ từ giữa | Nhanh, mượt với từ phổ biến | Kém nhạy với từ hiếm |
+| **Skip-gram (SGNS)** | Từ giữa $\to$ ngữ cảnh | Học tốt từ hiếm, dữ liệu nhỏ | Chậm hơn CBOW |
+
+**Ví dụ đơn giản:** Với cặp `("mèo", "cá")` và $k = 2$ từ nhiễu `["bàn", "mây"]`, sau 1 bước SGD ($\eta = 0.5$), $s_{\text{pos}}$ tăng từ `0.4000` lên `0.6581` và loss giảm từ `1.8245` xuống `1.5775`. Trên `47` từ PyTorch, `SGNS` suy luận đúng `hoàng_hậu` (`cos = 0.8244`), còn từ đa nghĩa `"đá"` đứng giữa `"trà"` (`0.4031`) và `"cầu_thủ"` (`0.2949`).
 
 <!-- tier:core -->
 ## Từ one-hot thưa đến kiến trúc CBOW và Skip-gram

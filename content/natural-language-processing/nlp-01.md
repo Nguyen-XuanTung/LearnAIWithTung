@@ -15,17 +15,21 @@ sources: [slp3, hf-nlp]
 <!-- tier:quick -->
 ## Hiểu nhanh
 
-Văn bản tiếng Việt thô không thể đưa thẳng vào mô hình học máy nếu chưa qua hai bước đồng bộ cốt lõi: chuẩn hóa mã ký tự về **Unicode NFC** và **tách từ ghép** thay vì tách ngây thơ theo khoảng trắng.
+Tiền xử lý văn bản tiếng Việt là quy trình làm sạch và chuyển chuỗi ký tự thô thành dãy chỉ số nguyên qua hai bước cốt lõi: **chuẩn hóa Unicode NFC** và **tách từ ghép tiếng Việt**.
 
-Dữ liệu thu thập từ web, Windows, macOS hay tệp PDF thường trộn lẫn hai cách mã hóa dấu thanh tiếng Việt là `NFC` (dấu gộp sẵn trong một ký tự) và `NFD` (dấu tách rời phía sau chữ cái gốc). Khi hiển thị, mắt người thấy hai chuỗi giống hệt nhau nhưng máy tính coi chúng khác nhau hoàn toàn. Sau khi đồng bộ về `NFC`, ta còn phải giải quyết đặc thù tiếng Việt: khoảng trắng phân tách **âm tiết** chứ không phải **từ**. Nếu chỉ dùng `str.split()`, các từ ghép như `sinh_viên` hay `học_máy` sẽ bị xé thành từng tiếng rời rạc, làm sai lệch ngữ nghĩa đầu vào.
+Dữ liệu từ web, Windows, macOS hay tệp PDF thường trộn lẫn hai cách mã hóa dấu thanh là `NFC` (dấu gộp sẵn trong một ký tự) và `NFD` (dấu tách rời phía sau chữ cái gốc). Với mắt người hai chuỗi trông giống hệt nhau, nhưng máy tính coi chúng khác biệt hoàn toàn. Sau khi đồng bộ về `NFC`, bước tách từ giải quyết đặc thù tiếng Việt: khoảng trắng phân tách **âm tiết** chứ không phải **từ**. Nếu chỉ gọi `str.split()`, các từ ghép như `sinh_viên` hay `học_máy` bị xé lẻ thành từng tiếng rời rạc, làm méo ngữ nghĩa đầu vào.
 
 ![Pipeline chuẩn hóa Unicode và tách từ tiếng Việt](/diagrams/nlp-01.svg)
 
-**Quan sát hình:** Đường ống tiền xử lý đi qua bốn chặng liên tiếp từ trái sang phải:
+**Quan sát hình:** Đường ống tiền xử lý đi qua bốn chặng liên tiếp:
 
-- **Chặng 1 và 2 (NFD sang NFC):** Cùng một từ `"tiếng"` ở dạng `NFD` dài `7` code point (do `'ế'` tách thành `'e' + U+0302 + U+0301`), khiến `NFC == NFD` trả về `False`. Hàm `unicodedata.normalize("NFC", ...)` gộp dấu lại còn `5` code point (`'ế' = U+1EBF`) rồi tách dấu câu khỏi chữ.
-- **Chặng 3 (Longest Matching):** Thay vì tách rời từng âm tiết như `.split()`, bộ tách từ ghép các cụm có trong từ điển thành `['sinh_viên', 'học_máy']` để giữ trọn đơn vị nghĩa.
-- **Chặng 4 (Mã hóa ID):** Xây dựng từ điển **chỉ trên tập huấn luyện** (dành `[PAD] -> 0`, `[UNK] -> 1`), chuyển chuỗi thành vector chỉ số và đệm về độ dài cố định `T_max = 4` (`[2, 1, 0, 0]`).
+- **Chặng 1 và 2 (NFD sang NFC):** Đưa mọi chữ cái có dấu về một code point thống nhất rồi tách dấu câu khỏi chữ để không làm bẩn từ vựng.
+- **Chặng 3 (Longest Matching):** Ghép các cụm âm tiết liên tiếp khớp từ điển dài nhất thành đơn vị nghĩa trọn vẹn như `sinh_viên`, `học_máy`.
+- **Chặng 4 (Mã hóa ID):** Dựng từ điển **chỉ trên tập huấn luyện** (dành `[PAD] -> 0`, `[UNK] -> 1`), chuyển token thành chỉ số và đệm về cùng độ dài.
+
+**Khi nào nên sử dụng:** Áp dụng chuẩn hóa `NFC` ở đầu mọi hệ thống NLP tiếng Việt, kể cả khi dùng tách subword BPE hay WordPiece (`nlp-09`). Tách từ ghép theo từ điển đặc biệt hữu ích cho mô hình đếm từ và RNN (`nlp-02`, `nlp-03`, `nlp-06`), nhưng lưu ý bộ tách từ điển có thể bỏ sót từ ghép mới nếu không cập nhật danh sách từ vựng.
+
+**Ví dụ đơn giản:** Từ `"tiếng"` dạng `NFD` dài `7` code point (`'e' + U+0302 + U+0301`) khiến `NFC == NFD` trả về `False`; sau `unicodedata.normalize("NFC", ...)` chỉ còn `5` code point (`'ế' = U+1EBF`). Câu `"Sinh viên học máy"` được Longest Matching tách thành `['sinh_viên', 'học_máy']` trước khi ánh xạ sang vector ID như `[3, 1, 0, 0]`.
 
 <!-- tier:core -->
 ## Nút thắt ở mã hóa và ranh giới từ tiếng Việt

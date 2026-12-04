@@ -16,15 +16,27 @@ sources: [mml, d2l]
 
 ## Hiểu nhanh
 
-Tối ưu hóa liên tục là động cơ giúp mô hình học máy tự tìm bộ tham số $\theta^*$ làm giá trị hàm mất mát $L(\theta)$ đạt mức nhỏ nhất mà không thể giải trực tiếp bằng đại số.
+**Đây là gì?** Tối ưu hóa liên tục là tập hợp phương pháp tìm bộ tham số $\theta^*$ sao cho hàm mất mát $L(\theta)$ đạt giá trị nhỏ nhất.
 
-Với các mô hình phi tuyến hay mạng neural có hàng triệu tham số, phương trình $\nabla_\theta L(\theta) = 0$ không có nghiệm đóng. Thuật toán **Gradient Descent** giải quyết bài toán bằng cách đứng tại điểm khởi tạo bất kỳ, đo độ dốc gradient rồi bước dần xuống thung lũng mất mát theo hướng ngược dấu $-\nabla_\theta L(\theta_t)$ với kích thước bước kiểm soát bởi tốc độ học $\eta$.
+**Dùng để làm gì?** Với mô hình phi tuyến hay mạng neural có hàng triệu tham số, phương trình $\nabla_\theta L(\theta) = 0$ không có nghiệm đóng. Tối ưu hóa cung cấp thuật toán lặp giúp mô hình tự dò dần xuống điểm có sai số thấp nhất.
 
-Ví dụ đơn giản nhất: với hàm lồi 1 chiều `L(w) = (w - 3)^2 + 1` có đáy tại `w* = 3`, xuất phát từ `w_0 = 8.0` với `eta = 0.2`, sau 3 bước ta tiến liên tiếp `8.0 -> 6.0 -> 4.8 -> 4.08`, giảm mất mát từ `26.0` xuống `2.17`.
+**Bản chất hoạt động:** Thuật toán **Gradient Descent** đo độ dốc gradient tại điểm hiện tại rồi bước dần xuống thung lũng mất mát theo hướng ngược dấu $-\nabla_\theta L$. Trên hàm lồi dạng cái bát, mọi cực tiểu địa phương đều là cực tiểu toàn cục; còn trên hàm không lồi, thuật toán có thể đi qua điểm yên ngựa nơi một hướng dốc lên và hướng kia dốc xuống.
 
 ![Sơ đồ tối ưu hóa cơ bản: Gradient Descent 1D, 2D và tính lồi](/diagrams/fnd-07.svg)
 
-**Quan sát hình:** Hình gồm ba phần: khối 1 mô tả quỹ đạo các bước đỏ đi xuống đáy parabol `w* = 3` (ổn định khi `eta = 0.2`, phân kỳ khi `eta > 1.0`); khối 2 trên các đường đồng mức elip 2D so sánh đường đi mượt màu xanh (`lr = 0.1`) với đường đỏ đứt nét dao động zig-zag (`lr = 0.2`); khối 3 đối chiếu hàm lồi có một đáy duy nhất với điểm yên ngựa nơi hai đường cong uốn ngược chiều nhau.
+**Quan sát hình:** Khối 1 vẽ các bước đỏ đi xuống đáy `w* = 3` (ổn định khi `eta = 0.2`, phân kỳ khi `eta > 1.0`); khối 2 trên đường đồng mức 2D đối chiếu đường mượt xanh (`lr = 0.1`) với đường zig-zag đỏ (`lr = 0.2`); khối 3 phân biệt hàm lồi một đáy với điểm yên ngựa uốn ngược chiều.
+
+**Công thức quan trọng nhất:** Tại mỗi bước lặp $t$, **Gradient Descent** cập nhật tham số theo quy tắc:
+
+$$
+\theta_{t+1} = \theta_t - \eta \nabla_\theta L(\theta_t)
+$$
+
+Ở đây $\nabla_\theta L(\theta_t)$ chỉ hướng tăng mất mát nên dấu trừ đưa ta đi xuống dốc, còn tốc độ học $\eta > 0$ kiểm soát độ dài bước nhảy để vừa đủ nhanh vừa không vọt qua đáy gây phân kỳ.
+
+**Khi nào nên sử dụng?** Dùng Batch Gradient Descent trên dữ liệu vừa phải khi muốn quỹ đạo ổn định và làm nền tảng học SGD, Mini-batch hay Adam. Nếu bài toán là hồi quy tuyến tính ít đặc trưng, giải trực tiếp bằng `np.linalg.solve` hay `lstsq` sẽ nhanh và chính xác hơn.
+
+**Ví dụ đơn giản nhất:** Với hàm lồi `L(w) = (w - 3)^2 + 1` có đáy `w* = 3`, xuất phát từ `w_0 = 8.0` (`L = 26.0`) và `eta = 0.2`, bước đầu giảm `0.2 * 10 = 2.0` xuống `w_1 = 6.0`; sau 3 bước ta đi qua `8.0 -> 6.0 -> 4.8 -> 4.08`, kéo mất mát xuống `2.17`.
 
 <!-- tier:core -->
 

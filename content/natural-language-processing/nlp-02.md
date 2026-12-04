@@ -17,17 +17,28 @@ isSupplementary: false
 <!-- tier:quick -->
 ## Hiểu nhanh
 
-Để các thuật toán học máy cổ điển hoặc công cụ tìm kiếm xử lý được văn bản có độ dài tùy ý, ta cần biến mỗi văn bản thành một vector số thực cùng số chiều. **Bag of Words (BoW)** làm điều này bằng cách đếm số lần xuất hiện của từng từ trong bộ từ vựng, còn **TF-IDF** điều chỉnh trọng số để tôn vinh các từ khóa đặc trưng và hạ thấp các từ xuất hiện đại trà ở mọi tài liệu.
+**Bag of Words (BoW)** và **TF-IDF** biến văn bản có độ dài bất kỳ thành vector số thực cùng số chiều, kết hợp **Cosine Similarity** để đo độ tương đồng theo hướng.
 
-Sau khi có vector trọng số, việc chuẩn hóa độ dài vector theo chuẩn $\ell_2$ và đo bằng **Cosine Similarity** giúp phép so sánh chỉ phụ thuộc vào hướng phân bố chủ đề chứ không bị đánh lừa khi một văn bản dài gấp đôi văn bản kia.
+Cả hai đưa văn bản thô vào mô hình học máy cổ điển và hệ thống tìm kiếm từ khóa. Trong tiếng Việt, nếu chỉ đếm tần suất thô, các từ phổ biến xuất hiện ở mọi tài liệu sẽ lấn át từ khóa đặc trưng, còn văn bản dài dễ làm lệch phép so sánh so với văn bản ngắn cùng chủ đề.
 
 ![Sơ đồ đường ống chuyển văn bản thành vector Bag of Words, tính trọng số TF-IDF chuẩn hóa L2 và đo độ tương đồng Cosine](/diagrams/nlp-02.svg)
 
-**Quan sát hình:** Hình minh họa quy trình ba bước trên ba tài liệu mẫu (`V = 5`):
+**Quan sát hình:** Trên ba tài liệu (`V = 5`), quy trình đi qua ba bước: đếm ma trận BoW, nhân trọng số `smooth_idf` kèm chuẩn hóa $\ell_2$ ($\lVert \hat{v} \rVert_2 = 1$) lưu dạng thưa CSR, và xếp hạng truy vấn `q` bằng tích vô hướng.
 
-- **Bước 1 (Ma trận BoW):** Ba câu được đếm tần suất thành các hàng số nguyên; từ phổ biến `học_máy` xuất hiện ở cả 3 câu nên dễ lấn át nếu giữ nguyên điểm thô.
-- **Bước 2 (TF-IDF làm mịn và chuẩn hóa L2):** Công thức `smooth_idf` gán trọng số `1.00` cho `học_máy` (`df=3`) và `1.69` cho `dữ_liệu` (`df=1`), sau đó chuẩn hóa mỗi hàng về vector đơn vị $\lVert \hat{v} \rVert_2 = 1$ và lưu dưới dạng ma trận thưa CSR để tiết kiệm RAM.
-- **Bước 3 (Cosine vs độ dài):** Câu truy vấn `q` chỉ cần nhân vô hướng với các vector đơn vị để xếp hạng tài liệu, đồng thời giữ bất biến khi độ dài văn bản tăng gấp đôi.
+**Công thức quan trọng nhất:** Trọng số TF-IDF làm mịn và Cosine Similarity được tính theo:
+
+$$w_{t, d} = \text{tf}(t, d) \cdot \left(\ln\frac{1 + N}{1 + \text{df}(t)} + 1\right), \qquad \cos(u, v) = \frac{u^\top v}{\lVert u \rVert_2 \, \lVert v \rVert_2}$$
+
+Từ lặp lại nhiều trong $d$ nhưng ít xuất hiện trên kho $N$ văn bản ($\text{df}(t)$ nhỏ) nhận trọng số cao, còn chuẩn hóa $\ell_2$ giữ phép đo bất biến với độ dài.
+
+**Khi nào nên sử dụng:** Chọn TF-IDF + Cosine cho tìm kiếm từ khóa và phân loại tuyến tính; dùng BoW khi cần đếm tần suất thô cho Naive Bayes (`nlp-03`). Cả hai mất trật tự từ với unigram (`"đúng không hề sai"` trùng `"sai không hề đúng"`), cần thêm bigram.
+
+| Phương pháp | Trọng số | Phù hợp cho | Hạn chế |
+| --- | --- | --- | --- |
+| **BoW** | Đếm tần suất nguyên | Baseline đơn giản, Naive Bayes | Từ đại trà lấn át, nhạy độ dài |
+| **TF-IDF** | $\text{tf}\cdot\text{idf}$ chuẩn $\ell_2$ | Tìm kiếm từ khóa, phân loại | Mất trật tự từ nếu chỉ 1-gram |
+
+**Ví dụ đơn giản:** Với `V = 5`, từ phổ biến `học_máy` (`df = 3`) có `smooth_idf = 1.00`, còn `dữ_liệu` (`df = 1`) đạt `1.6931`. Truy vấn `"tìm_kiếm vector"` đạt Cosine `0.905` với tài liệu khớp chủ đề, và giữ nguyên `1.0000` khi nhân đôi văn bản (trái với Euclid vọt lên `2.2361`).
 
 <!-- tier:core -->
 ## Từ túi từ rời rạc đến trọng số TF-IDF

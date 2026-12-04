@@ -15,17 +15,23 @@ sources: [slp3]
 <!-- tier:quick -->
 ## Hiểu nhanh
 
-**Mô hình ngôn ngữ (Language Model)** chấm điểm xác suất tự nhiên của một chuỗi từ hoặc dự đoán từ tiếp theo dựa trên ngữ cảnh đứng trước. Thay vì đếm xác suất của cả câu dài (vốn gần như luôn bằng `0` trên dữ liệu hữu hạn), **mô hình N-gram** tách xác suất chuỗi theo quy tắc dây chuyền rồi rút gọn bằng **giả định Markov**: xác suất của từ hiện tại chỉ phụ thuộc $n - 1$ từ ngay trước nó.
+**Mô hình ngôn ngữ N-gram** là mô hình thống kê ước lượng xác suất của một chuỗi từ dựa trên **giả định Markov**, chỉ xét $n - 1$ từ đứng ngay trước từ cần đoán.
 
-Tuy nhiên, ước lượng đếm tần suất thuần túy (MLE) sẽ sụp đổ nếu gặp chỉ một cặp từ chưa từng đứng cạnh nhau, kéo xác suất cả câu về `0` và làm **Perplexity** tăng lên vô cực. **Làm mịn Add-$k$** (với Laplace là $k = 1$) khắc phục bằng cách cộng lượng đếm giả $k > 0$ cho mọi từ trong từ vựng, đồng thời tính toàn bộ trong không gian log để tránh tràn số dưới.
+Nó được dùng để chấm điểm độ tự nhiên của câu tiếng Việt, gợi ý từ tiếp theo khi nhập liệu và tái xếp hạng ứng viên trong nhận dạng giọng nói. Thay vì đếm cả câu dài vốn gần như luôn có tần suất bằng `0`, mô hình tách chuỗi thành từng cửa sổ ngắn, đồng thời xử lý cụm từ chưa gặp bằng làm mịn **Add-$k$**.
 
 ![Sơ đồ quy trình mô hình ngôn ngữ N-gram, làm mịn Add-k và tính Perplexity](/diagrams/nlp-04.svg)
 
-**Quan sát hình:** Hình minh họa chuỗi xử lý từ câu đầu vào tới chỉ số Perplexity:
+**Quan sát hình:** Chuỗi được bọc biên `<s>` và `</s>` để tính đủ xác suất bắt đầu và kết thúc câu. Ở nhánh MLE, một cặp chưa gặp làm xác suất cả câu sập về `0` và Perplexity thành vô cực; nhánh Add-$k$ cộng lượng đếm giả $k > 0$ giúp mọi xác suất dương và tính trong không gian log để tránh tràn số dưới.
 
-- **Khối 1 (Gắn biên câu):** Với Bigram ($n = 2$), câu `"bạn học toán"` được bọc thành `<s> bạn học toán </s>`, tạo `N = 4` token dự đoán (tính `</s>`, không đếm `<s>`).
-- **Khối 2A vs 2B (MLE so với Add-$k$):** Cặp `("bạn", "học")` chưa từng gặp làm MLE cho xác suất `0` và `PP = inf`. Làm mịn Add-$k$ (như `k = 0.1` cho `0.0588` hoặc Laplace `k = 1` cho `0.1250`) giữ mọi xác suất dương mà tổng phân phối trên từ vựng $V$ vẫn bằng `1.0`.
-- **Khối 3 (Log-space & Perplexity):** Cộng các log-xác suất để tính Entropy chéo $H$, rồi lấy $\exp(H)$ để thu được `PP(W)` đo độ bất định trung bình trên mỗi bước.
+**Công thức quan trọng nhất:** **Perplexity** đo độ bất định trung bình của mô hình trên mỗi bước dự đoán:
+
+$$\text{PP}(W) = \exp\!\left(-\frac{1}{N} \sum_{i=1}^{N} \ln P(w_i \mid w_{i-n+1}^{i-1})\right)$$
+
+Mô hình dự đoán càng tự tin và sát phân phối thật thì $\ln P$ càng gần `0`, kéo giá trị `PP(W)` xuống càng thấp.
+
+**Khi nào nên sử dụng:** Phù hợp làm baseline nhẹ, dễ kiểm chứng trên ngữ liệu nhỏ hoặc thiết bị tài nguyên thấp. Tuy nhiên, khi tăng $n$ lớn, số tổ hợp N-gram bùng nổ và dữ liệu trở nên quá thưa; cần mô hình neural (`nlp-05`, `nlp-10`) khi bài toán đòi hỏi ngữ cảnh dài hoặc khái quát hóa từ đồng nghĩa.
+
+**Ví dụ đơn giản:** Với Bigram ($n = 2$) trên `|V| = 7` từ, câu `"bạn học toán"` (`N = 4` bước gồm `</s>`) chứa cặp chưa gặp `("bạn", "học")` nên MLE cho $P = 0$ và `PP = inf`. Làm mịn Laplace ($k = 1$) giữ phân phối dương với `P(học | bạn) = 0.1250` (`PP = 4.6807`), còn tinh chỉnh $k = 0.1$ trên ngữ liệu nhỏ giảm tiếp xuống `PP = 3.2649`.
 
 <!-- tier:core -->
 ## Chuỗi Markov N-gram và làm mịn Add-$k$

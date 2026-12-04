@@ -16,15 +16,27 @@ sources: [mml, d2l]
 
 ## Hiểu nhanh
 
-Đại số tuyến tính là ngôn ngữ toán học giúp biểu diễn dữ liệu nhiều chiều (vector, ma trận, tensor), đo mức độ tương đồng giữa các đối tượng và biến đổi đồng thời cả batch dữ liệu chỉ qua một phép nhân ma trận.
+**Đây là gì?** Đại số tuyến tính là ngôn ngữ toán học biểu diễn dữ liệu nhiều chiều bằng vector, ma trận và tensor, đồng thời mô tả các phép đo góc, độ dài và biến đổi không gian.
 
-Trong tìm kiếm ngữ nghĩa hay hệ thống gợi ý, mỗi văn bản là một vector nhiều chiều và ta cần đo độ gần nhau về hướng mà không bị lệ thuộc độ dài văn bản. Tương tự, mạng neural không lặp qua từng mẫu mà gom `n` mẫu thành ma trận `X` shape `(n, d)` rồi chiếu qua ma trận trọng số để ra toàn bộ đầu ra trong một bước; đồng thời với dữ liệu ảnh hay văn bản, ta mở rộng lên tensor 4D `(N, C, H, W)` trong CV và 3D `(N, T, d_model)` trong NLP.
+**Dùng để làm gì?** Trong tìm kiếm ngữ nghĩa hay hệ gợi ý, ta cần đo độ tương đồng theo hướng giữa hai vector văn bản bất chấp độ dài. Còn trong mạng neural, ta gom cả batch `n` mẫu thành một ma trận để biến đổi đồng thời qua một phép nhân ma trận thay vì lặp từng mẫu.
 
-Ví dụ đơn giản nhất: hai vector `u = [3, 4]` và `v = [4, 3]` đều dài `5.0`, cho độ tương đồng cosine bằng `0.96` (rất gần hướng nhau), còn `q = [-4, 3]` cho tích vô hướng `u . q = 0` (trực giao).
+**Bản chất hoạt động:** Mỗi mẫu `d` đặc trưng là một vector trong không gian `d` chiều, còn tập `n` mẫu xếp thành ma trận `X` shape `(n, d)`. Lớp tuyến tính `Z = X @ W.T + b` chiếu cả batch sang không gian `m` chiều, trong khi ma trận vuông `A` biến đổi không gian nhưng giữ nguyên phương của các vector riêng.
 
 ![Sơ đồ trực quan Đại số tuyến tính trong AI](/diagrams/fnd-04.svg)
 
-**Quan sát hình:** Hình chia làm ba trụ cột: khối 1 minh họa hai vector gần hướng `u, v` (`cos(u, v) = 0.96`) và cặp vuông góc `u, q` (`u . q = 0`); khối 2 vẽ phép chiếu batch `Z = X @ W.T + b` từ `(2, 3)` qua `(3, 2)` thành `(2, 2)`; khối 3 cho thấy ma trận `A` phóng đại diện tích gấp `det(A) = 3` lần và kéo dãn vector riêng dọc hướng `[1, 1]` đúng `3` lần (`Av = 3v`).
+**Quan sát hình:** Hình gồm ba trụ cột: khối 1 so hai vector gần hướng `u, v` (`cos(u, v) = 0.96`) và cặp vuông góc `u, q` (`u . q = 0`); khối 2 vẽ phép chiếu batch `Z = X @ W.T + b` từ `(2, 3)` qua `(3, 2)` thành `(2, 2)`; khối 3 minh họa ma trận `A` tăng diện tích gấp `det(A) = 3` lần và kéo dãn vector riêng `[1, 1]` đúng `3` lần.
+
+**Công thức quan trọng nhất:** Độ tương đồng cosine đo góc giữa hai vector khác không $u, v \in \mathbb{R}^d$:
+
+$$
+\text{cosine}(u, v) = \frac{u^\top v}{\lVert u \rVert_2 \, \lVert v \rVert_2} \in [-1, 1]
+$$
+
+Tử số là tích vô hướng cộng dồn tích từng cặp tọa độ, mẫu số chia cho tích độ dài $L_2$ để chuẩn hóa về đơn vị: kết quả bằng `1` khi cùng hướng, `0` khi trực giao và `-1` khi ngược hướng.
+
+**Khi nào nên sử dụng?** Dùng phép toán ma trận dày đặc của NumPy cho embedding, dữ liệu bảng và mạng neural; dùng `scipy.sparse` khi ma trận chủ yếu là số `0` (như Bag-of-Words), và luôn gọi `np.linalg.solve` thay cho nghịch đảo `inv` khi giải hệ phương trình.
+
+**Ví dụ đơn giản nhất:** Xét `u = [3, 4]`, `v = [4, 3]` và `q = [-4, 3]` đều có chuẩn $L_2$ bằng `5.0`. Ta có `u . v = 24.0` nên `cosine(u, v) = 24 / (5 * 5) = 0.96` (gần hướng nhau), còn `u . q = -12 + 12 = 0.0` chứng tỏ hai vector trực giao.
 
 <!-- tier:core -->
 

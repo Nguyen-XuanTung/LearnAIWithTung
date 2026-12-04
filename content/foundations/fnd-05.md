@@ -16,15 +16,27 @@ sources: [mml, d2l]
 
 ## Hiểu nhanh
 
-Đạo hàm và gradient đo mức độ nhạy của hàm mất mát khi các tham số thay đổi, chỉ ra chính xác cần tăng hay giảm từng trọng số bao nhiêu để sai số mô hình giảm xuống nhanh nhất.
+**Đây là gì?** Đạo hàm (cho hàm 1 biến) và gradient (vector gồm toàn bộ đạo hàm riêng bậc một của hàm nhiều biến) đo độ nhạy của hàm mất mát `L` khi tham số thay đổi.
 
-Khi khởi tạo mô hình học máy với trọng số ngẫu nhiên, ta không thể dò mò trong không gian hàng triệu chiều. Thay vào đó, ta gom tất cả đạo hàm riêng bậc một của hàm mất mát `L` thành vector **gradient** (ký hiệu $\nabla_\theta L$), luôn chỉ theo hướng làm `L` tăng nhanh nhất; vì vậy bước ngược theo $-\nabla_\theta L$ sẽ kéo mất mát đi xuống. Để tính gradient cho biểu thức nhiều tầng lồng nhau, **quy tắc dây chuyền** (chain rule) nhân dần các đạo hàm cục bộ từ cuối đồ thị tính toán ngược về từng tham số.
+**Dùng để làm gì?** Mô hình học máy thường khởi tạo ngẫu nhiên với rất nhiều trọng số nên không thể dò mò thủ công. Gradient chỉ ra cần tăng hay giảm từng trọng số bao nhiêu để sai số dự đoán giảm nhanh nhất.
 
-Ví dụ đơn giản nhất: với một mẫu `x = 2.0, y = 5.0` và `w = 1.5, b = 1.0`, lượt xuôi cho dự đoán `y_hat = 4.0`, sai số dự đoán `e = y_hat - y = -1.0`. Lượt ngược nhân `e` với `x` cho `grad_w = -2.0` và `grad_b = -1.0`, báo hiệu cần tăng nhẹ `w` và `b` để giảm mất mát.
+**Bản chất hoạt động:** Vector gradient $\nabla_\theta L$ chỉ hướng làm `L` tăng nhanh nhất, nên bước ngược theo $-\nabla_\theta L$ sẽ kéo mất mát xuống. Với biểu thức lồng nhau, **quy tắc dây chuyền** tách đồ thị thành **lượt xuôi** (tính từ đầu vào tới `L`, lưu giá trị trung gian) rồi đi **lượt ngược** (nhân dần đạo hàm cục bộ về từng tham số).
 
 ![Sơ đồ minh họa đạo hàm, quy tắc dây chuyền và hướng gradient](/diagrams/fnd-05.svg)
 
-**Quan sát hình:** Khối 1 vẽ parabol với tiếp tuyến nằm ngang `f'(2) = 0` tại đáy và độ dốc dương `f'(3) = 2` bên phải; khối 2 tách đồ thị tính toán thành lượt xuôi xanh dương (`w, b -> y_hat -> L`) và lượt ngược đỏ đứt nét nhân đạo hàm cục bộ (`grad_w = -2.0, grad_b = -1.0`); khối 3 minh họa vector `+grad L` hướng ra ngoài tăng loss còn `-grad L` hướng vào tâm cực tiểu trên các đường đồng mức elip.
+**Quan sát hình:** Khối 1 vẽ parabol có độ dốc `0` tại đáy `x = 2` và độ dốc `f'(3) = 2`; khối 2 tách đồ thị 1 mẫu thành lượt xuôi xanh (`w, b -> y_hat -> L`) và lượt ngược đỏ nhân đạo hàm cục bộ (`grad_w = -2.0, grad_b = -1.0`); khối 3 đối chiếu `+grad L` hướng ra ngoài tăng loss với `-grad L` hướng thẳng vào cực tiểu.
+
+**Công thức quan trọng nhất:** Trên batch `n` mẫu $X \in \mathbb{R}^{n \times d}$ với $\hat{y} = Xw + b\mathbf{1}_n$ và mất mát $L = \frac{1}{2n}\lVert \hat{y} - y \rVert_2^2$, gradient theo $w$ là:
+
+$$
+\nabla_w L = \frac{1}{n} X^\top (\hat{y} - y) \in \mathbb{R}^d
+$$
+
+Ở đây $\hat{y} - y$ là sai số dự đoán của từng mẫu, phép nhân $X^\top$ gom đóng góp sai số về đúng từng chiều trọng số $w$, và chia `n` khớp với trung bình toàn batch.
+
+**Khi nào nên sử dụng?** Dù PyTorch hay JAX có vi phân tự động, bạn vẫn cần gradient giải tích khi viết thuật toán bằng NumPy hoặc tầng tùy biến; riêng sai phân trung tâm chỉ dùng để kiểm tra độ đúng khi lập trình, không dùng huấn luyện vì tốn `2d` lượt tính mỗi bước.
+
+**Ví dụ đơn giản nhất:** Với một mẫu `x = 2.0, y = 5.0` và `w = 1.5, b = 1.0`, lượt xuôi cho `y_hat = 4.0`, sai số `y_hat - y = -1.0`, mất mát `L = 0.5`. Lượt ngược nhân sai số với `x` cho `grad_w = -2.0` và `grad_b = -1.0`, báo hiệu cần tăng `w` và `b` để giảm sai số.
 
 <!-- tier:core -->
 

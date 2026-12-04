@@ -16,15 +16,19 @@ sources: [numpy-docs, d2l]
 
 ## Hiểu nhanh
 
-NumPy là thư viện nền tảng cho tính toán mảng đa chiều trong Python AI, xoay quanh cấu trúc `ndarray` lưu các phần tử cùng kiểu dữ liệu (`dtype`) trên vùng nhớ liên tiếp để thực thi trực tiếp ở tầng C.
+**Đây là gì?** NumPy là thư viện tính toán mảng đa chiều nền tảng của Python AI, xoay quanh cấu trúc `ndarray` lưu các phần tử cùng một kiểu dữ liệu (`dtype`) trên vùng nhớ liên tiếp để thực thi trực tiếp ở tầng C.
 
-Thay vì viết vòng lặp `for` lồng nhau chậm chạp trên `list` Python để chuẩn hóa từng cột đặc trưng hoặc nhân trọng số, NumPy dùng **vector hóa** (tính đồng thời trên toàn mảng) và **Broadcasting** (tự khớp kích thước giữa mảng lớn và vector nhỏ mà không nhân bản bộ nhớ).
+**Dùng để làm gì?** Trong huấn luyện mô hình, ta phải chuẩn hóa hàng loạt cột đặc trưng, nhân ma trận trọng số và tính hàm mất mát trên hàng trăm nghìn mẫu. Nếu dùng vòng lặp `for` trên `list` Python thuần, chi phí kiểm tra kiểu từng phần tử sẽ làm bài toán chậm đi hàng chục lần.
 
-Ví dụ đơn giản nhất: cho ma trận `X` kích thước `(5, 2)` gồm 5 sinh viên và 2 đặc trưng. Chỉ với hai dòng `(X - X.mean(axis=0)) / X.std(axis=0)` và `X_norm @ w + b`, bạn chuẩn hóa xong toàn bảng và dự đoán đầu ra cho cả 5 sinh viên cùng lúc.
+**Bản chất hoạt động:** NumPy loại bỏ vòng lặp Python bằng **vector hóa**, cho phép áp dụng một phép toán đồng thời lên toàn bộ mảng trên RAM liên tiếp. Khi cần trừ một vector thống kê cột cho cả ma trận lớn, cơ chế **Broadcasting** tự so khớp kích thước từ phải sang trái và mở rộng ảo chiều có kích thước `1` mà không nhân bản bộ nhớ. Đồng thời, tham số `axis=0` gộp dữ liệu theo cột (qua các hàng), còn `axis=1` gộp theo từng hàng.
 
 ![Sơ đồ tính toán theo trục, Broadcasting và nhân ma trận trong NumPy](/diagrams/fnd-02.svg)
 
-**Quan sát hình:** Luồng xử lý đi qua ba khối: khối 1 gom ma trận `X` kích thước `(5, 2)` theo trục `axis=0` ra hai vector `(2,)` là `mean = [5.0, 10.0]` và `std = [2.0, 4.0]`; khối 2 mở rộng ảo `(2,)` thành `(5, 2)` qua Broadcasting để tính `X_norm`; khối 3 nhân ma trận `(5, 2) @ (2,)` cộng `b` ra vector dự đoán `y_hat` kích thước `(5,)`.
+**Quan sát hình:** Luồng xử lý gồm ba khối: khối 1 gom ma trận `X` shape `(5, 2)` theo `axis=0` ra hai vector `(2,)` là `mean = [5.0, 10.0]` và `std = [2.0, 4.0]`; khối 2 mở rộng ảo `(2,)` thành `(5, 2)` qua Broadcasting để tính `X_norm` không tốn thêm RAM; khối 3 nhân ma trận `(5, 2) @ (2,)` rồi cộng vô hướng `b = 6.5` để thu được vector dự đoán `y_hat` shape `(5,)` trong một lượt.
+
+**Khi nào nên sử dụng?** Dùng NumPy cho mọi phép tính ma trận số đồng nhất và cài đặt thuật toán từ đầu; lưu ý phân biệt nhân từng phần tử `*` với nhân ma trận `@`, và gọi `.copy()` khi cần sửa lát cắt độc lập với mảng gốc. Nếu bảng dữ liệu còn lẫn chuỗi hay `NaN`, hãy xử lý trước bằng Pandas (`fnd-03`); khi cần chạy GPU và tự động tính đạo hàm, hãy chuyển sang PyTorch Tensor.
+
+**Ví dụ đơn giản nhất:** Với ma trận `X` kích thước `(5, 2)` của 5 sinh viên `[[2, 5], [4, 7], [5, 9], [6, 13], [8, 16]]`, gọi `X.mean(axis=0)` và `X.std(axis=0, ddof=0)` cho `mean = [5.0, 10.0]` và `std = [2.0, 4.0]`. Phép chuẩn hóa `(X - mean) / std` đưa hàng đầu thành `[-1.5, -1.25]` và hàng cuối thành `[1.5, 1.5]`; sau đó `X_norm @ [1.2, 0.8] + 6.5` trả về ngay cả 5 dự đoán `[3.7, 5.3, 6.3, 7.7, 9.5]`.
 
 <!-- tier:core -->
 

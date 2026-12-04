@@ -17,16 +17,23 @@ isSupplementary: false
 <!-- tier:quick -->
 ## Hiểu nhanh
 
-Nhiều bài toán NLP như dịch máy hay tóm tắt không thể gán nhãn 1-đối-1 vì câu nguồn và câu đích **khác độ dài và đảo trật tự từ** (ví dụ `"cô_giáo chăm_chỉ"` 2 token dịch thành `"the diligent teacher"` 3 token). Kiến trúc **Sequence-to-Sequence (Encoder-Decoder)** giải quyết bằng hai mạng GRU/LSTM phối hợp: **Encoder** đọc toàn bộ chuỗi nguồn và nén vào **vector ngữ cảnh** $c = h_{T_x}$, còn **Decoder** khởi tạo từ $c$ và sinh từng token đích tự hồi quy tới khi gặp `<eos>`.
+**Sequence-to-Sequence (Seq2Seq)** là kiến trúc gồm hai mạng hồi quy phối hợp (**Encoder** và **Decoder**) dùng để ánh xạ một chuỗi đầu vào sang chuỗi đầu ra có độ dài và trật tự từ khác nhau.
 
-Để huấn luyện mini-batch hiệu quả, mô hình cần 4 token đặc biệt (`<pad>`, `<bos>`, `<eos>`, `<unk>`), dùng `pack_padded_sequence` ở Encoder và `ignore_index=PAD_ID` ở Decoder, đồng thời dùng **Teacher Forcing** khi train. Tuy nhiên, việc ép cả câu dài đi qua một vector $c$ cố định gây ra **nút thắt cổ chai thông tin**, là động lực dẫn sang cơ chế Attention ở `nlp-08`.
+Kiến trúc này giải quyết các bài toán sinh chuỗi như dịch máy Việt-Anh (nơi cụm 2 token `"cô_giáo chăm_chỉ"` đổi trật tự thành 3 token `"the diligent teacher"`), tóm tắt văn bản hoặc sửa lỗi chính tả mà gán nhãn 1-đối-1 không thực hiện được.
 
 ![Kiến trúc Sequence-to-Sequence Encoder-Decoder, nút thắt vector ngữ cảnh và Teacher Forcing](/diagrams/nlp-07.svg)
 
-**Quan sát hình:** Hình minh họa luồng xử lý từ chuỗi nguồn sang chuỗi đích:
+**Quan sát hình:** Encoder GRU dùng `pack_padded_sequence` bỏ qua `<pad>` để nén cả câu nguồn thành một **vector ngữ cảnh** cố định $c = h_T$. Decoder GRU khởi tạo từ `<bos>` và ghép $c$ ở mỗi bước để sinh tuần tự tới `<eos>`; lúc train nhận nhãn thật $y_{t-1}$ (**Teacher Forcing**), còn lúc suy luận tự đưa lại $\hat{y}_{t-1}$.
 
-- **Khối 1 (Encoder GRU có Padding Mask):** Đọc lần lượt `sinh_viên`, `giỏi`, `đọc` nhưng bỏ qua `<pad>` nhờ `pack_padded_sequence`, chỉ lấy trạng thái ẩn cuối hợp lệ $c = h_T$ kích thước cố định.
-- **Khối 2 (Decoder GRU sinh từng bước):** Nhận `<bos>` và ghép vector $c$ vào mỗi bước để dự đoán `"the"`, `"smart"`, `"student"`. Lúc huấn luyện nhận từ chuẩn $y_{t-1}$ (Teacher Forcing), còn lúc suy luận tự đưa lại $\hat{y}_{t-1}$, dẫn đến rủi ro **Exposure Bias** và **nút thắt cổ chai** trên câu dài.
+**Công thức quan trọng nhất:** Xác suất sinh chuỗi đích dài $T_y$ có điều kiện trên vector ngữ cảnh duy nhất $c$ là:
+
+$$P(y_1, \dots, y_{T_y} \mid x_1, \dots, x_{T_x}) = \prod_{t=1}^{T_y} P(y_t \mid y_{<t}, c)$$
+
+Ép toàn bộ câu nguồn đi qua một vector $c$ kích thước cố định tạo nên **nút thắt cổ chai thông tin**, khiến mô hình dễ quên đầu câu khi chuỗi dài.
+
+**Khi nào nên sử dụng:** Phù hợp cho bài toán sinh chuỗi ngắn và nắm vững cơ chế Encoder-Decoder nền tảng (kèm `ignore_index=PAD_ID`). Với câu dài, độ lệch giữa train và suy luận (**Exposure Bias**) cùng nút thắt cổ chai làm giảm chất lượng, cần bổ sung Cross-Attention (`nlp-08`) hoặc Transformer (`nlp-10`).
+
+**Ví dụ đơn giản:** Trên tập dịch Việt-Anh (`hidden_dim = 64`), `Seq2Seq` thuần đạt `Exact = 1.0000` (`BLEU-4 = 1.0000`) cho câu ngắn `5-7` token như `"cô_giáo chăm_chỉ đọc từ_điển hay ở lớp_học"`, nhưng tụt xuống `Exact = 0.0000` (`BLEU-4 = 0.5266`) trên câu dài `13` token dù đã dùng `Beam Search (B = 3)`.
 
 <!-- tier:core -->
 ## Kiến trúc Encoder-Decoder, bốn token đặc biệt và Padding Mask

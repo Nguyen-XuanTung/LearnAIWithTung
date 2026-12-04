@@ -36,7 +36,7 @@ export const LessonReaderPage: React.FC = () => {
   const [example, setExample] = useState<VerifiedExamplePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeHeading, setActiveHeading] = useState<string>('');
-  const [learningMode, setLearningMode] = useState<LearningTier>('core');
+  const [learningMode, setLearningMode] = useState<LearningTier>('quick');
   const [deepExpanded, setDeepExpanded] = useState(false);
 
   const meta = curriculum.lessons.find((l) => l.id === lessonId || l.slug === lessonId);
@@ -55,7 +55,7 @@ export const LessonReaderPage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    setLearningMode('core');
+    setLearningMode('quick');
     setDeepExpanded(false);
     setActiveHeading('');
     if (!resolvedId) {
@@ -83,16 +83,12 @@ export const LessonReaderPage: React.FC = () => {
 
   const visibleHeadings = useMemo(() => {
     if (!lesson) return [];
-    if (!lesson.tierHeadings) return lesson.headings;
-    if (learningMode === 'quick') return lesson.tierHeadings.quick;
+    const { quick, core, summary, deep } = lesson.tierHeadings;
+    if (learningMode === 'quick') return [...quick, ...summary];
     if (learningMode === 'deep') {
-      return [...lesson.tierHeadings.quick, ...lesson.tierHeadings.core, ...lesson.tierHeadings.deep];
+      return [...quick, ...core, ...summary, ...deep];
     }
-    return [
-      ...lesson.tierHeadings.quick,
-      ...lesson.tierHeadings.core,
-      ...(deepExpanded ? lesson.tierHeadings.deep : []),
-    ];
+    return [...quick, ...core, ...summary, ...(deepExpanded ? deep : [])];
   }, [lesson, learningMode, deepExpanded]);
 
   // Track reading position and active heading
@@ -158,19 +154,15 @@ export const LessonReaderPage: React.FC = () => {
   const isBookmarkedLesson = Boolean(bookmarks?.some((b) => b.kind === 'lesson'));
   const isBookmarkedCode = Boolean(bookmarks?.some((b) => b.kind === 'code'));
   const needsReview = Boolean(progress?.needsReview);
-  const hasTiers = Boolean(lesson?.tiers);
-  const quickMinutes = lesson?.readingStats?.quickMinutes ?? 4;
-  const coreMinutes = lesson?.readingStats?.coreMinutes ?? meta.estimatedMinutes;
+  const quickMinutes = lesson?.readingStats.quickMinutes ?? 4;
+  const coreMinutes = lesson?.readingStats.coreMinutes ?? meta.estimatedMinutes;
   const displayedMinutes =
     learningMode === 'quick'
       ? quickMinutes
       : learningMode === 'deep'
         ? Math.max(coreMinutes + 3, meta.estimatedMinutes)
         : coreMinutes;
-  const markdownEmbedsDiagram = lesson?.tiers
-    ? lesson.tiers.quick.includes(`${meta.id}.svg`) ||
-      (learningMode !== 'quick' && lesson.tiers.core.includes(`${meta.id}.svg`))
-    : Boolean(lesson?.markdown.includes(`${meta.id}.svg`));
+  const markdownEmbedsDiagram = Boolean(lesson?.tiers.quick.includes(`${meta.id}.svg`));
 
   const handleToggleComplete = async () => {
     await progressRepo.setCompletionState(
@@ -294,50 +286,51 @@ export const LessonReaderPage: React.FC = () => {
               </figure>
             )}
 
-            {hasTiers && lesson.tiers ? (
+            <div
+              role="tablist"
+              aria-label="Chế độ đọc bài học"
+              className="my-5 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-2"
+            >
+              {(
+                [
+                  { id: 'quick', label: `Hiểu nhanh (${quickMinutes} phút)` },
+                  { id: 'core', label: `Nắm vững (${coreMinutes} phút)` },
+                  { id: 'deep', label: 'Đào sâu (Chứng minh & tham khảo)' },
+                ] as const
+              ).map((tab) => {
+                const selected = learningMode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => {
+                      setLearningMode(tab.id);
+                      if (tab.id === 'deep') setDeepExpanded(true);
+                    }}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      selected
+                        ? 'bg-[var(--accent)] text-white shadow-xs'
+                        : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <MarkdownView markdown={lesson.tiers.quick} />
+
+            {learningMode === 'quick' ? (
               <>
-                <div
-                  role="tablist"
-                  aria-label="Chế độ đọc bài học"
-                  className="my-5 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-2"
-                >
-                  {(
-                    [
-                      { id: 'quick', label: `Hiểu nhanh (${quickMinutes} phút)` },
-                      { id: 'core', label: `Nắm vững (${coreMinutes} phút)` },
-                      { id: 'deep', label: 'Đào sâu (Chứng minh & tham khảo)' },
-                    ] as const
-                  ).map((tab) => {
-                    const selected = learningMode === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={selected}
-                        onClick={() => {
-                          setLearningMode(tab.id);
-                          if (tab.id === 'deep') setDeepExpanded(true);
-                        }}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                          selected
-                            ? 'bg-[var(--accent)] text-white shadow-xs'
-                            : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <MarkdownView markdown={lesson.tiers.quick} />
-
-                {learningMode === 'quick' ? (
-                  <div className="my-6 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-4 flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-xs sm:text-sm text-[var(--text-secondary)] m-0">
-                      Đã nắm bản chất qua phần Hiểu nhanh. Chuyển sang tầng <strong>Nắm vững</strong> để học cơ chế, công thức và ví dụ số.
-                    </p>
+                <MarkdownView markdown={lesson.tiers.summary} />
+                <div className="my-6 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-4 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs sm:text-sm text-[var(--text-secondary)] m-0">
+                    Muốn xem chi tiết công thức, ví dụ số từng bước và chứng minh?
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setLearningMode('core')}
@@ -345,13 +338,24 @@ export const LessonReaderPage: React.FC = () => {
                     >
                       Mở tầng Nắm vững
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLearningMode('deep');
+                        setDeepExpanded(true);
+                      }}
+                      className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
+                    >
+                      Mở tầng Đào sâu
+                    </button>
                   </div>
-                ) : (
-                  <MarkdownView markdown={lesson.tiers.core} />
-                )}
+                </div>
               </>
             ) : (
-              <MarkdownView markdown={lesson.markdown} />
+              <>
+                <MarkdownView markdown={lesson.tiers.core} />
+                <MarkdownView markdown={lesson.tiers.summary} />
+              </>
             )}
 
             {meta.playground && <PlaygroundHost playgroundId={meta.playground} />}
@@ -371,7 +375,7 @@ export const LessonReaderPage: React.FC = () => {
               }
             />
 
-            {hasTiers && lesson.tiers && learningMode === 'core' && (
+            {learningMode === 'core' && (
               <section
                 id="deep-dive-section"
                 aria-label="Tầng Đào sâu"
@@ -407,7 +411,7 @@ export const LessonReaderPage: React.FC = () => {
               </section>
             )}
 
-            {hasTiers && lesson.tiers && learningMode === 'deep' && (
+            {learningMode === 'deep' && (
               <section
                 id="deep-dive-section"
                 aria-label="Tầng Đào sâu"

@@ -52,23 +52,31 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
       expect(page.url()).toContain('/#/lesson/fnd-04');
     }
 
-    // 3-tier reading mode tabs, lazy Đào sâu mount, and dynamic TOC
+    // 3-tier reading mode tabs: default Hiểu nhanh + Kiến thức cần nhớ, progressive reveal, lazy Đào sâu mount, dynamic TOC
     const modeTablist = page.getByRole('tablist', { name: 'Chế độ đọc bài học' });
     await expect(modeTablist).toBeVisible();
-    const coreTab = modeTablist.getByRole('tab', { name: /Nắm vững/i });
     const quickTab = modeTablist.getByRole('tab', { name: /Hiểu nhanh/i });
+    const coreTab = modeTablist.getByRole('tab', { name: /Nắm vững/i });
+    const deepTab = modeTablist.getByRole('tab', { name: /Đào sâu/i });
+    const tocAside = page.locator('aside').filter({ hasText: 'Trong bài này' });
+    await expect(quickTab).toHaveAttribute('aria-selected', 'true');
+    await expect(tocAside).toContainText('Kiến thức cần nhớ');
+    await expect(tocAside).not.toContainText('Tài liệu tham khảo');
+
+    await page.getByRole('button', { name: /Mở tầng Nắm vững/i }).click();
     await expect(coreTab).toHaveAttribute('aria-selected', 'true');
     const deepToggle = page.locator('#deep-dive-section button[aria-expanded]');
-    const tocAside = page.locator('aside').filter({ hasText: 'Trong bài này' });
     await expect(deepToggle).toHaveAttribute('aria-expanded', 'false');
     await deepToggle.click();
     await expect(deepToggle).toHaveAttribute('aria-expanded', 'true');
     await expect(tocAside).toContainText('Tài liệu tham khảo');
+
+    await deepTab.click();
+    await expect(deepTab).toHaveAttribute('aria-selected', 'true');
     await quickTab.click();
     await expect(quickTab).toHaveAttribute('aria-selected', 'true');
-    await expect(tocAside).not.toContainText('Kiến thức cần nhớ');
-    await page.getByRole('button', { name: /Mở tầng Nắm vững/i }).click();
-    await expect(coreTab).toHaveAttribute('aria-selected', 'true');
+    await expect(tocAside).toContainText('Kiến thức cần nhớ');
+    await expect(tocAside).not.toContainText('Tài liệu tham khảo');
 
     // 7. Playground observation guide + interaction + Reset
     await expect(page.getByText(/Cần quan sát gì\?/i).first()).toBeVisible();

@@ -16,15 +16,19 @@ sources: [pandas-docs, d2l]
 
 ## Hiểu nhanh
 
-Pandas là thư viện cầu nối xử lý dữ liệu dạng bảng hỗn hợp (vừa có chuỗi, nhãn phân loại, vừa có số thực và ô trống `NaN`) trước khi trích xuất thành ma trận số đồng nhất cho NumPy hay mô hình học máy.
+**Đây là gì?** Pandas là thư viện xử lý dữ liệu bảng có gắn nhãn, cung cấp hai cấu trúc cốt lõi là `Series` (một cột 1 chiều gắn chỉ số `index`) và `DataFrame` (bảng 2 chiều gồm nhiều cột có thể mang kiểu dữ liệu khác nhau).
 
-Nếu nạp thẳng bảng CSV thô vào NumPy, các cột chuỗi và giá trị `NaN` sẽ gây lỗi kiểu dữ liệu hoặc làm lan truyền `NaN` sang toàn bộ phép tính. Pandas giải quyết việc này qua hai cấu trúc gắn nhãn là `Series` (một cột gắn `index`) và `DataFrame` (bảng hai chiều gồm nhiều `Series` dùng chung chỉ số hàng), cùng bộ công cụ lọc khuyết, gom nhóm `groupby`, ghép bảng `pd.merge` và xuất mảng `.to_numpy()`.
+**Dùng để làm gì?** Dữ liệu bảng thực tế từ CSV hay SQL thường chứa lẫn chuỗi, nhãn phân loại và các ô trống `NaN`. Nếu nạp thẳng vào NumPy, các cột khác kiểu sẽ gây lỗi hoặc làm `NaN` lan sang mọi phép tính. Pandas đóng vai trò cầu nối làm sạch bảng thô trước khi trích xuất thành ma trận số cho mô hình học máy.
 
-Ví dụ đơn giản nhất: với bảng điểm 6 sinh viên, bạn loại bỏ hàng thiếu biến mục tiêu `score`, điền ô trống ở cột đặc trưng `study_hours` bằng trung bình từng nhóm qua `groupby("group")["study_hours"].transform("mean")`, rồi xuất ra ma trận `X` shape `(5, 3)` và vector `y` shape `(5,)`.
+**Bản chất hoạt động:** `DataFrame` giữ tên cột và chỉ số hàng thống nhất để bạn kiểm tra nhanh ô trống (`.isna().sum()`), truy xuất theo nhãn (`.loc`) hoặc vị trí (`.iloc`), tách bản sao độc lập (`.copy()`) để loại hàng thiếu biến mục tiêu, điền khuyết các cột đặc trưng theo từng nhóm (`groupby().transform()`), ghép thêm bảng phụ (`pd.merge`), rồi xuất ra ma trận số đồng nhất qua `.to_numpy(dtype=np.float64)`.
 
 ![Sơ đồ luồng xử lý dữ liệu bảng trong Pandas](/diagrams/fnd-03.svg)
 
-**Quan sát hình:** Quy trình đi từ trái sang phải qua ba giai đoạn: khối 1 nhận `DataFrame` thô `(6, 5)` có `NaN` và kiểu hỗn hợp; khối 2 làm sạch trên bản sao `.copy()`, điền khuyết theo nhóm bằng `groupby().transform()`, tạo đặc trưng mới và ghép bảng với `pd.merge(..., how="left")`; khối 3 xuất ma trận số `X` và vector `y` qua `.to_numpy(float64)` sẵn sàng cho `model.fit(X, y)`.
+**Quan sát hình:** Quy trình đi từ trái sang phải qua ba giai đoạn: khối 1 nhận `DataFrame` thô `(6, 5)` có kiểu hỗn hợp và ô `NaN`; khối 2 sao chép độc lập với `.copy()`, điền khuyết đặc trưng theo nhóm bằng `groupby("group").transform()`, tạo đặc trưng mới `effective_hours` và ghép bảng qua `pd.merge(..., how="left")`; khối 3 xuất ma trận `X` và vector `y` sạch `NaN` qua `.to_numpy(float64)` sẵn sàng cho `model.fit(X, y)`.
+
+**Khi nào nên sử dụng?** Dùng Pandas khi đọc file bảng, phân tích khám phá (EDA), lọc dữ liệu, tính tổng hợp theo nhóm và nối bảng. Khi mọi đặc trưng đã thành số sạch để đưa vào tính toán ma trận dày đặc hay huấn luyện mạng neural, hãy chuyển sang NumPy `ndarray` hoặc PyTorch Tensor; nếu bảng lớn hơn RAM, hãy đọc theo lô với `chunksize`.
+
+**Ví dụ đơn giản nhất:** Từ bảng 6 sinh viên có `SV02` thiếu nhãn `score` và `SV05` thiếu `study_hours`, ta gọi `dropna(subset=["score"]).copy()` để loại `SV02` (tránh bịa nhãn giả), giữ lại 5 mẫu hợp lệ. Sau đó `groupby("group")["study_hours"].transform("mean")` lấy trung bình nhóm B từ `SV04` (`6.0`) và `SV06` (`10.0`) là `8.0` để điền cho `SV05`, tạo thêm cột `effective_hours = study_hours * attendance`, rồi xuất ra ma trận `X` shape `(5, 3)` và vector `y` shape `(5,)`.
 
 <!-- tier:core -->
 

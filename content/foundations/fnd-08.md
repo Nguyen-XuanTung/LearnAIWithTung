@@ -16,15 +16,26 @@ sources: [matplotlib-docs, islp]
 
 ## Hiểu nhanh
 
-Trực quan hóa dữ liệu trong giai đoạn phân tích khám phá (EDA) giúp phơi bày hình dạng phân phối, điểm ngoại lai và cấu trúc tương quan đa biến mà các bảng số trung bình hay độ lệch chuẩn thường che giấu.
+**Đây là gì?** Trực quan hóa dữ liệu trong giai đoạn phân tích khám phá (EDA) là cách biến bảng số thô thành biểu đồ bằng Matplotlib để quan sát trực tiếp phân phối, xu hướng và bất thường.
 
-Hai cột dữ liệu có cùng trung bình, cùng độ lệch chuẩn và cùng hệ số tương quan `r` vẫn có thể mang hình dạng hoàn toàn trái ngược: một đường thẳng gọn gàng, một đường cong parabol, hoặc một đám mây điểm bị kéo lệch bởi đúng một điểm ngoại lai. Bằng giao diện hướng đối tượng `fig, axes = plt.subplots(...)` của Matplotlib, bạn điều khiển độc lập từng vùng biểu đồ (`Axes`) trong khung tổng thể (`Figure`) để kiểm tra dữ liệu trước khi chọn thuật toán và bước tiền xử lý.
+**Dùng để làm gì?** Hai tập dữ liệu có cùng trung bình, độ lệch chuẩn và hệ số tương quan `r` vẫn có thể mang hình dạng trái ngược: đường thẳng gọn gàng, đường cong parabol, hoặc bị kéo lệch bởi một điểm ngoại lai. Biểu đồ giúp phát hiện lệch phân phối, ngoại lai và đa cộng tuyến trước khi huấn luyện mô hình.
 
-Ví dụ đơn giản nhất: với 9 giá trị giờ tự học `[2, 4, 5, 6, 7, 8, 9, 11, 20]`, Boxplot tính được tứ phân vị `Q1 = 5.0`, `Q3 = 9.0`, `IQR = 4.0`, ngưỡng trên `15.0` và tự động gắn cờ `20.0` là điểm ngoại lai.
+**Bản chất hoạt động:** Giao diện hướng đối tượng `fig, axes = plt.subplots(...)` tách khung tổng thể (`Figure`) khỏi từng ô đồ thị (`Axes`), giúp xếp nhiều góc nhìn trên một bảng kiểm tra từ một biến đơn lẻ đến ma trận nhiều biến.
 
 ![Sơ đồ 4 loại biểu đồ cốt lõi trong EDA với Matplotlib](/diagrams/fnd-08.svg)
 
-**Quan sát hình:** Bốn thẻ đại diện cho bốn biểu đồ nền tảng trong EDA: `1. Histogram` chia cột đếm tần suất xem độ lệch của 1 biến liên tục; `2. Boxplot` hiển thị hộp tứ phân vị `Q1, Q2, Q3` cùng chấm đỏ `Outlier` ngoài ngưỡng `1.5 x IQR`; `3. Scatter Plot` vẽ cặp điểm `(x, y)` và đường xu hướng tuyến tính; `4. Heatmap` dùng thang màu trên ma trận `d x d` để phát hiện nhanh các cặp đặc trưng đa cộng tuyến.
+**Quan sát hình:** Bốn thẻ là bốn biểu đồ nền tảng trong EDA: `1. Histogram` chia cột đếm tần suất xem độ lệch 1 biến; `2. Boxplot` hiển thị tứ phân vị `Q1, Q2, Q3` và chấm đỏ `Outlier` ngoài `1.5 x IQR`; `3. Scatter Plot` vẽ cặp `(x, y)` kèm đường xu hướng; `4. Heatmap` tô màu ma trận `d x d` để nhận diện đa cộng tuyến.
+
+**Khi nào nên sử dụng?** Chọn biểu đồ theo câu hỏi phân tích (đặt `MPLBACKEND="Agg"` và gọi `plt.close(fig)` khi chạy không màn hình):
+
+| Câu hỏi cần kiểm tra | Biểu đồ nên chọn | Lưu ý nhanh |
+| --- | --- | --- |
+| Phân phối 1 biến lệch hay nhiều đỉnh? | `Histogram` | Chọn `bins` vừa phải |
+| So sánh nhóm hoặc bắt điểm ngoại lai? | `Boxplot` | Bắt điểm ngoài `1.5 * IQR` |
+| Hai biến liên hệ tuyến tính hay phi tuyến? | `Scatter plot` | Giảm `alpha` khi điểm dày |
+| Cặp đặc trưng nào tương quan mạnh? | `Heatmap` | Hợp khoảng `3` đến `25` cột |
+
+**Ví dụ đơn giản nhất:** Với 9 giá trị giờ tự học `[2, 4, 5, 6, 7, 8, 9, 11, 20]`, `analyze_1d_distribution(..., bins=3)` chia thành 3 khoảng biên `[2.0, 8.0, 14.0, 20.0]` với tần suất `[5, 3, 1]`, còn Boxplot tính `Q1 = 5.0`, `Q3 = 9.0`, `IQR = 4.0`, ngưỡng trên `15.0` và bắt đúng điểm ngoại lai `20.0`.
 
 <!-- tier:core -->
 

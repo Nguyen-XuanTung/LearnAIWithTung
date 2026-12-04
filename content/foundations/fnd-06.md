@@ -16,15 +16,27 @@ sources: [mml, d2l]
 
 ## Hiểu nhanh
 
-Xác suất cung cấp ngôn ngữ định lượng mức độ bất định khi dữ liệu có nhiễu, còn thống kê giúp ước lượng quy luật của tổng thể từ một tập mẫu hữu hạn quan sát được.
+**Đây là gì?** Xác suất định lượng mức độ bất định khi dữ liệu có nhiễu, còn thống kê ước lượng quy luật của tổng thể từ một tập mẫu hữu hạn.
 
-Trong bộ lọc thư rác hay chẩn đoán y tế, một từ khóa nhạy cảm không khẳng định chắc chắn `100%` email là thư rác; ta cần kết hợp tỷ lệ nền của dữ liệu với bằng chứng mới thông qua **định lý Bayes** để tính xác suất hậu nghiệm. Song song đó, các chỉ số **kỳ vọng**, **phương sai**, **hiệp phương sai**, **tương quan Pearson** và **phân phối chuẩn Gaussian** mô tả vị trí tâm, độ phân tán và mối liên hệ tuyến tính giữa các đặc trưng trước khi đưa vào mô hình.
+**Dùng để làm gì?** Trong lọc thư rác hay chẩn đoán y tế, một dấu hiệu nhạy cảm không khẳng định chắc chắn `100%` kết luận. Xác suất thống kê giúp cập nhật niềm tin trước bằng chứng mới, đồng thời đo tâm, độ phân tán và tương quan của các đặc trưng trước khi huấn luyện.
 
-Ví dụ đơn giản nhất: nếu tỷ lệ thư rác là `20%`, `75%` thư rác chứa từ `"khuyến mãi"` và `10%` thư thường cũng chứa từ đó, thì khi bắt gặp từ khóa này, xác suất email là thư rác chỉ đạt `65.22%` chứ không phải `75%`.
+**Bản chất hoạt động:** Suy luận Bayes nhân mức độ hợp lý của bằng chứng với tỷ lệ nền (tiên nghiệm) rồi chia cho xác suất biên để tổng hậu nghiệm bằng `1`. Song song đó, kỳ vọng đo tâm phân phối, phương sai đo độ trải quanh tâm, tương quan Pearson đo liên hệ tuyến tính, và Luật số lớn bảo đảm trung bình mẫu hội tụ về giá trị thật khi cỡ mẫu `N` tăng.
 
 ![Sơ đồ cập nhật xác suất Bayes và phân phối chuẩn Gaussian](/diagrams/fnd-06.svg)
 
-**Quan sát hình:** Hình gồm hai trụ cột: bên trái, định lý Bayes kết hợp tiên nghiệm `P(Spam) = 0.20` và hợp lý `P(X=1|Spam) = 0.75` qua mẫu số `P(X=1) = 0.23` để cho hậu nghiệm `0.652`; bên phải, đường cong chuông Gaussian quanh tâm `mu` có `68.3%` xác suất nằm trong đoạn `[mu - s, mu + s]`, kèm Luật số lớn khẳng định trung bình mẫu hội tụ về `mu` khi cỡ mẫu `N` tăng.
+**Quan sát hình:** Bên trái, định lý Bayes kết hợp tiên nghiệm `P(Spam) = 0.20` và hợp lý `P(X=1|Spam) = 0.75` qua mẫu số `P(X=1) = 0.23` ra hậu nghiệm `0.652`; bên phải, đường cong chuẩn Gaussian quanh `mu` chứa `68.3%` xác suất trong `[mu - s, mu + s]`, kèm Luật số lớn khi `N` tăng.
+
+**Công thức quan trọng nhất:** Khi biết tiên nghiệm $P(Y = 1)$ và hợp lý $P(X = 1 \mid Y = 1)$, **định lý Bayes** cập nhật xác suất hậu nghiệm:
+
+$$
+P(Y = 1 \mid X = 1) = \frac{P(X = 1 \mid Y = 1) P(Y = 1)}{P(X = 1)}
+$$
+
+Tử số cân bằng độ phù hợp của bằng chứng với tỷ lệ nền của lớp $Y = 1$, còn mẫu số $P(X = 1)$ gộp xác suất gặp bằng chứng ở cả hai lớp để chuẩn hóa kết quả về đoạn `[0, 1]`.
+
+**Khi nào nên sử dụng?** Dùng suy luận Bayes khi dữ liệu mất cân bằng lớp hoặc cần kết hợp tỷ lệ nền (Naive Bayes, phát hiện gian lận); dùng kỳ vọng và độ lệch chuẩn cho phân phối gần đối xứng, còn khi dữ liệu lệch nặng hay có ngoại lai hãy dùng trung vị và khoảng tứ phân vị.
+
+**Ví dụ đơn giản nhất:** Nếu tỷ lệ thư rác là `20%`, `75%` thư rác chứa từ `"khuyến mãi"` và `10%` thư thường cũng chứa từ đó, thì `P(X=1) = 0.75*0.20 + 0.10*0.80 = 0.23`. Khi gặp từ khóa này, xác suất email là thư rác chỉ đạt `0.15 / 0.23 = 65.22%` chứ không phải `75%`.
 
 <!-- tier:core -->
 

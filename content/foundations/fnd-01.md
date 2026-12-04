@@ -16,15 +16,25 @@ sources: [numpy-docs, islp]
 
 ## Hiểu nhanh
 
-Python là ngôn ngữ điều phối chuẩn trong AI, giúp bạn làm sạch dữ liệu thô, quản lý cấu hình thí nghiệm và đóng gói mô hình theo giao diện thống nhất trước khi chuyển phần tính toán ma trận nặng cho NumPy hay PyTorch chạy ở tầng C.
+**Đây là gì?** Python là ngôn ngữ điều phối chuẩn trong AI, đảm nhiệm làm sạch dữ liệu thô, quản lý cấu hình và đóng gói quy trình mô hình trước khi chuyển phần tính toán ma trận nặng cho NumPy hay PyTorch chạy ở tầng C.
 
-Khi dữ liệu thô chứa giá trị thiếu `None` hoặc cấu hình bị sửa nhầm qua biến tham chiếu, các cấu trúc dữ liệu chuẩn và quy ước thiết kế giúp pipeline an toàn hơn: `tuple` bất biến khóa kích thước mảng, `dict` lưu siêu tham số theo tên, `comprehension` lọc và biến đổi dữ liệu trong một dòng, còn `class` tách riêng pha học `fit` và pha dự đoán `predict`.
+**Dùng để làm gì?** Dữ liệu thô thường thiếu số đo (`None`) hoặc sai định dạng, còn cấu hình thí nghiệm rất dễ bị sửa nhầm qua biến tham chiếu. Python thuần giải quyết khâu tiền xử lý bản ghi, cô lập cấu hình và tách bạch pha học (`fit`) với pha suy đoán (`predict`).
 
-Ví dụ đơn giản nhất: từ danh sách giờ học `[4, 6, 8, 10]`, lớp `MeanRegressor` tính trung bình `7.0` trong `fit`, lưu vào `self.mean_`, rồi trả về `[7.0, 7.0, 7.0]` khi gọi `predict(3)`.
+**Bản chất hoạt động:** Python kết hợp bốn công cụ: cấu trúc dữ liệu phân vai rõ ràng, `comprehension` lọc và biến đổi dữ liệu trong một biểu thức, `.copy()` sao chép tường minh để giữ nguyên biến gốc, và `class` chuẩn `scikit-learn` lưu tham số học được vào thuộc tính có gạch dưới cuối (như `self.mean_`).
 
 ![Sơ đồ luồng xử lý dữ liệu và giao diện fit/predict trong Python AI](/diagrams/fnd-01.svg)
 
-**Quan sát hình:** Luồng xử lý đi qua ba khối từ trái sang phải: khối 1 lọc giá trị `None` bằng `list comprehension` và sao chép an toàn, khối 2 gọi `fit(targets)` để lưu tham số `self.mean_ = 7.0`, và khối 3 dùng trạng thái đó trong `predict(n_samples)` mà không sửa cấu hình gốc.
+**Quan sát hình:** Luồng xử lý qua ba khối: khối 1 lọc giá trị `None` trong `list[dict]` bằng `list comprehension` và sao chép an toàn; khối 2 gọi `fit(targets)` lưu `self.mean_ = 7.0`; khối 3 gọi `predict(n_samples)` trả về `[7.0, 7.0, 7.0]` mà không đụng vào cấu hình gốc.
+
+**Khi nào nên sử dụng?** Dùng Python thuần cho logic điều phối và cấu hình; khi tính trên mảng số lớn, chuyển sang `ndarray` của NumPy (`fnd-02`).
+
+| Cấu trúc | Khi nào nên dùng | Ví dụ trong AI |
+| --- | --- | --- |
+| `list` | Lưu bản ghi hoặc lịch sử loss thay đổi | `[4.0, 6.0, 8.0, 10.0]` |
+| `tuple` | Khóa kích thước cố định của mảng, ảnh | `(100, 4)`, `(224, 224, 3)` |
+| `dict` | Lưu siêu tham số hoặc ánh xạ theo khóa | `{"lr": 0.01, "epochs": 50}` |
+
+**Ví dụ đơn giản nhất:** Từ 5 bản ghi thô có một bạn thiếu giờ học (`None`), `preprocess_records` lọc còn `[4.0, 6.0, 8.0, 10.0]`. Gọi `MeanRegressor().fit(hours_list)` lưu `self.mean_ = 7.0`, `predict(3)` trả về `[7.0, 7.0, 7.0]`, còn `original_config.copy()` giữ nguyên `epochs = 10` khi bản sao đổi thành `50`.
 
 <!-- tier:core -->
 

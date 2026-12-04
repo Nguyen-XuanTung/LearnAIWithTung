@@ -17,17 +17,29 @@ isSupplementary: false
 <!-- tier:quick -->
 ## Hiểu nhanh
 
-Từ kiến trúc Transformer Encoder-Decoder gốc (`dl-19`), hai họ mô hình ngôn ngữ tiền huấn luyện nền tảng tách theo hai hướng chuyên biệt để thay thế biểu diễn từ tĩnh của Word2Vec:
+**BERT**, **GPT** và **T5** là ba họ mô hình ngôn ngữ Transformer tiền huấn luyện nền tảng, thay thế vector tĩnh của Word2Vec bằng **biểu diễn ngữ cảnh động** thay đổi theo từng câu.
 
-- **BERT (Encoder-only):** Sử dụng **Attention hai chiều** (chỉ che `[PAD]`) để mỗi từ nhìn đồng thời cả ngữ cảnh bên trái lẫn bên phải. Khi tiền huấn luyện theo mục tiêu **Masked Language Modeling (MLM)**, mô hình che ngẫu nhiên 15% token theo quy tắc **80/10/10** và khôi phục từ bị che, rất mạnh cho phân loại, NER và trích xuất embedding câu.
-- **GPT (Decoder-only):** Sử dụng **Causal Mask** che tam giác trên $j > i$ bằng $-\infty$ để token tại bước $t$ chỉ nhìn các token $\le t$. Nhờ vậy GPT huấn luyện song song toàn chuỗi theo mục tiêu **Causal Language Modeling** (dự đoán từ kế tiếp, đo bằng **Perplexity**) và sinh văn bản tự hồi quy tự nhiên.
+Chúng đóng vai trò xương sống cho hầu hết ứng dụng NLP hiện đại: phân loại, NER và tìm kiếm ngữ nghĩa (BERT), sinh văn bản và hội thoại tự hồi quy (GPT), hay dịch máy và tóm tắt có điều kiện (T5).
 
 ![Sơ đồ so sánh kiến trúc BERT (Encoder / MLM) và GPT (Decoder / CLM)](/diagrams/nlp-10.svg)
 
-**Quan sát hình:** Hình đối chiếu trực tiếp hai nhánh trên cùng chuỗi đầu vào:
+**Quan sát hình:** Cùng nhận đầu vào chuỗi token, nhánh **BERT** dùng mặt nạ hai chiều (chỉ chặn `[PAD]`) để khôi phục 15% token bị che (**MLM**, quy tắc 80/10/10); nhánh **GPT** dùng **Causal Mask** che mọi vị trí tương lai $j > i$ để tối ưu dự đoán token kế tiếp (**CLM**) và Perplexity.
 
-- **Nhánh trái (BERT Encoder):** Cộng `Token + Positional + Segment Embedding`, chạy ma trận mặt nạ mở hai chiều (chỉ chặn `[PAD]`), chỉ tính mất mát MLM tại `[MASK]` (`y_2="mưa"`, các vị trí khác đặt `-100`), và rút trích biểu diễn toàn câu qua `[CLS]` hoặc Mean Pooling.
-- **Nhánh phải (GPT Decoder):** Chỉ cộng `Token + Positional Embedding`, dùng mặt nạ tam giác dưới chặn mọi vị trí tương lai $j > i$, dịch nhãn mục tiêu sang trái 1 bước trên mọi token hợp lệ để tối ưu CLM và Perplexity.
+**Công thức quan trọng nhất:** Cơ chế chọn hướng nhìn ngữ cảnh của các kiến trúc nằm ở ma trận mặt nạ cộng $M$ trước Softmax:
+
+$$\alpha = \operatorname{softmax}\!\left(\frac{Q K^\top}{\sqrt{d_k}} + M\right)$$
+
+Đặt $M = -\infty$ tại cột `[PAD]` cho phép nhìn hai chiều như BERT, còn đặt thêm $M_{i, j} = -\infty$ với $j > i$ ép mô hình chỉ nhìn quá khứ như GPT.
+
+**Khi nào nên sử dụng:** Chọn kiến trúc theo hướng luồng thông tin của bài toán; lưu ý embedding thô của BERT chưa tinh chỉnh thường bị dồn góc (**dị hướng**), cần trừ trung bình hoặc tinh chỉnh tương phản (`nlp-11`).
+
+| Họ mô hình | Kiến trúc & Mặt nạ | Mục tiêu tiền huấn luyện | Phù hợp cho |
+| --- | --- | --- | --- |
+| **BERT** | Encoder-only, hai chiều | MLM (che 15% token) | Phân loại, NER, hỏi đáp, embedding |
+| **GPT** | Decoder-only, nhân quả ($j \le i$) | CLM (đoán từ tiếp theo) | Sinh văn bản, viết code, đối thoại |
+| **T5** | Encoder-Decoder + Cross-Attn | Khôi phục đoạn che (Span) | Dịch máy, tóm tắt, chuyển đổi chuỗi |
+
+**Ví dụ đơn giản:** Trên `256` câu tiếng Việt, khi điền từ giữa câu phụ thuộc vế phải như `"hôm nay minh mang [MASK] ra sân cầu lông"`, `Mini-BERT` đạt `14/16 = 0.8750`, áp đảo `Mini-GPT` (`1/16 = 0.0625`). Ngược lại, `Mini-GPT` sinh tự hồi quy mạch lạc với `Val Perplexity = 1.9297`.
 
 <!-- tier:core -->
 ## So sánh Word2Vec, BERT Encoder và GPT Decoder

@@ -92,12 +92,14 @@ export type LearningTier = 'quick' | 'core' | 'deep';
 export interface LessonTiers {
   quick: string;
   core: string;
+  summary: string;
   deep: string;
 }
 
 export interface LessonTierHeadings {
   quick: HeadingItem[];
   core: HeadingItem[];
+  summary: HeadingItem[];
   deep: HeadingItem[];
 }
 
@@ -112,11 +114,9 @@ export interface LessonReadingStats {
 }
 
 export interface LessonPayload extends LessonMeta {
-  markdown: string;
-  headings: HeadingItem[];
-  tiers?: LessonTiers;
-  tierHeadings?: LessonTierHeadings;
-  readingStats?: LessonReadingStats;
+  tiers: LessonTiers;
+  tierHeadings: LessonTierHeadings;
+  readingStats: LessonReadingStats;
   diagramUrl: string;
   quizzes: QuizQuestion[];
   exercises: CodingExercise[];

@@ -17,16 +17,29 @@ isSupplementary: false
 <!-- tier:quick -->
 ## Hiểu nhanh
 
-Bài tổng kết này kết nối toàn bộ chuỗi kỹ thuật NLP từ tiền xử lý đến tìm kiếm ngữ nghĩa để xây dựng một hệ thống **phân loại chủ đề và truy xuất tài liệu tiếng Việt** chạy hoàn toàn trên CPU qua bộ dữ liệu `240` câu thuộc bốn lĩnh vực (`Công nghệ & AI`, `Y tế & Sức khỏe`, `Tài chính & Ngân hàng`, `Giáo dục & Học đường`).
+Bài tổng kết này ghép toàn bộ quy trình NLP thành hệ thống **phân loại chủ đề và tìm kiếm ngữ nghĩa Hybrid tiếng Việt** chạy trên CPU với bộ dữ liệu `240` câu thuộc bốn lĩnh vực.
 
-Kiến trúc hệ thống giải quyết đồng thời bốn nút thắt thực tế: đồng bộ văn bản `NFD`/`NFC` và tách từ ghép (tới cụm 5 âm tiết như `xử_lý_ngôn_ngữ_tự_nhiên`), chia tập phân tầng không rò rỉ dữ liệu (`160` train / `40` val / `40` test), kết hợp nhánh nền thưa **TF-IDF + Logistic Regression** (`nlp-03`) với nhánh **Neural Subword Embedding** (`nlp-09`, `nlp-11`) tối ưu đồng thời Cross-Entropy và Contrastive Cosine, rồi hợp nhất thành **Hybrid Search** để vừa bắt được từ đồng nghĩa vừa nhạy với từ khóa chuyên ngành.
+Hệ thống giải quyết bài toán thực tế nơi dữ liệu trộn `NFD`/`NFC`, câu ngắn có từ khóa chuyên ngành xen lẫn diễn đạt đồng nghĩa, và cần kiểm soát chống rò rỉ dữ liệu từ bước tách từ tới chọn ngưỡng kết hợp.
 
 ![Sơ đồ kiến trúc dự án NLP tiếng Việt: Tiền xử lý NFC và tách từ ghép, hai nhánh TF-IDF và Neural Subword Embedding, phân loại chủ đề và tìm kiếm ngữ nghĩa Hybrid](/diagrams/nlp-12.svg)
 
-**Quan sát hình:** Hình minh họa kiến trúc hai nhánh song song sau tầng tiền xử lý:
+**Quan sát hình:** Văn bản được chuẩn hóa `NFC`, tách từ ghép Longest Matching và chia `160` train / `40` val / `40` test trước khi dựng từ điển. Hệ thống chạy song song **TF-IDF + Logistic Regression** (`nlp-03`) và **Neural Subword Embedding** (`nlp-09`, `nlp-11`) tối ưu Cross-Entropy + Contrastive Cosine, rồi hợp nhất thành **Hybrid Search**.
 
-- **Khối 1 (Tiền xử lý không rò rỉ):** Chuẩn hóa `NFC`, tách từ ghép Longest Matching (`['lãi_suất', 'ngân_hàng']`) và chia phân tầng `Train 160 / Val 40 / Test 40` trước khi khớp bất kỳ từ điển nào.
-- **Khối 2A và 2B (Hai nhánh bổ trợ):** Nhánh nền dùng `TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)` + `LogisticRegression` khớp từ khóa chính xác; nhánh Neural kết hợp từ ghép, âm tiết (`syl:`) và mảnh 3 ký tự (`sub:`) để giảm OOV, học vector `24` chiều qua Cross-Entropy + Contrastive Cosine rồi trộn điểm Hybrid ở bước truy vấn.
+**Công thức quan trọng nhất:** Điểm xếp hạng **Hybrid Search** nội suy giữa độ tương đồng ngữ nghĩa dày và độ khớp từ khóa:
+
+$$s_{\text{hybrid}}(q, d) = \alpha \, \big(\tilde{h}_q^\top \tilde{h}_d\big) + (1 - \alpha) \, \cos_{\text{tfidf}}(q, d)$$
+
+Trọng số $\alpha$ chọn trên Validation giúp cân bằng khả năng hiểu đồng nghĩa với độ nhạy từ khóa chuyên ngành.
+
+**Khi nào nên sử dụng:** Dùng làm kiến trúc tham chiếu cho hệ thống phân loại và truy xuất tiếng Việt gọn nhẹ trên CPU; luôn chia tập trước khi khớp từ điển hoặc TF-IDF và chỉ chọn $\alpha$ trên Validation.
+
+| Thành phần | Tín hiệu chính | Độ trễ | Vai trò |
+| --- | --- | --- | --- |
+| **TF-IDF + LogReg** | Từ khóa 1-2 gram thưa | `~1.1 ms` | Baseline nhanh, khớp từ khóa |
+| **Neural Subword** | Từ ghép, âm tiết, 3-ký tự | `~68 ms` | Giảm OOV, hiểu đồng nghĩa |
+| **Hybrid Search** | Tổ hợp lồi theo $\alpha$ | Thấp trên CPU | Cân bằng ngữ nghĩa và từ khóa |
+
+**Ví dụ đơn giản:** Trên `40` câu Test, `Neural Subword` nâng `Macro-F1` từ `0.8768` (`TF-IDF`) lên `0.9261`. Ở tìm kiếm với $\alpha = 0.85$, `Hybrid Search` đạt `P@1 = 0.9500`, `P@3 = 0.9083` và `MRR@5 = 0.9583` (vượt `P@1 = 0.6000` của TF-IDF), đồng thời xử lý đúng câu dạng `NFD` `"Lãi suất vay ngân hàng mua nhà hiện nay"`.
 
 <!-- tier:core -->
 ## Kiến trúc hai nhánh và quy trình chống rò rỉ dữ liệu

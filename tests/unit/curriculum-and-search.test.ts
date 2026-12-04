@@ -49,6 +49,13 @@ describe('Curriculum structure, accent-insensitive search, and quiz grading', ()
     expect(searchLessons(entries, 'attention').slice(0, 5).map((r) => r.entry.id)).toEqual(
       expect.arrayContaining(['dl-18']),
     );
+    // Core/deep terms across all tiers remain indexed when Hiểu nhanh is default
+    expect(searchLessons(entries, 'LoRA').slice(0, 3).map((r) => r.entry.id)).toEqual(
+      expect.arrayContaining(['nlp-11']),
+    );
+    expect(searchLessons(entries, 'Lipschitz').slice(0, 3).map((r) => r.entry.id)).toEqual(
+      expect.arrayContaining(['dl-13']),
+    );
   });
 
   it('has balanced quiz answer-index distribution across all 82 lessons without position bias', () => {

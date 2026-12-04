@@ -17,16 +17,23 @@ isSupplementary: false
 <!-- tier:quick -->
 ## Hiểu nhanh
 
-Khác với phân loại cả câu chỉ cho một nhãn duy nhất, **gán nhãn chuỗi (Sequence Labeling)** ánh xạ `1`-đối-`1` từng token trong câu sang một nhãn riêng, tiêu biểu là **gán nhãn từ loại (POS Tagging)** và **nhận diện thực thể có tên (NER)**. Để đánh dấu các thực thể kéo dài qua nhiều token như `"Đại_học Bách_khoa Hà_Nội"`, chuẩn **BIO** dùng `B-TYPE` (bắt đầu), `I-TYPE` (bên trong) và `O` (ngoài thực thể).
+**Gán nhãn chuỗi (Sequence Labeling)** là bài toán gán nhãn 1-đối-1 cho từng token trong câu, tiêu biểu là **gán nhãn từ loại (POS Tagging)** và **nhận diện thực thể có tên (NER)** theo lược đồ **BIO**.
 
-Vì từ nhập nhằng (như `"bàn"` trong `"bàn gỗ"` so với `"bàn kế_hoạch"`, hay `"Nam"` trong `"Nam Bộ"` so với `"Nam Á Bank"`) thường chỉ phân biệt được nhờ từ đứng phía sau, mô hình cần **mạng hồi quy hai chiều (BiRNN)** ghép ngữ cảnh trái và phải, huấn luyện với mặt nạ bỏ qua padding (`ignore_index=-100`), và đánh giá bằng **Span-level F1** thay vì độ chính xác từng token.
+Bài toán này giúp trích xuất thông tin có cấu trúc từ văn bản tiếng Việt, nơi thực thể thường kéo dài nhiều token (như `"FPT Software"`, `"Đại_học Bách_khoa Hà_Nội"`) và từ đồng âm phụ thuộc mạnh vào ngữ cảnh đứng sau (như `"bàn"` trong `"bàn gỗ"` khác với `"bàn kế_hoạch"`, hay `"Nam"` trong `"Nam Bộ"` khác với `"Nam hôm_qua"`).
 
 ![Sơ đồ gán nhãn chuỗi BIO bằng BiRNN và đánh giá mức thực thể Span F1](/diagrams/nlp-06.svg)
 
-**Quan sát hình:** Hình minh họa kiến trúc BiRNN dự đoán chuỗi nhãn BIO cho câu có thực thể ghép:
+**Quan sát hình:** **BiRNN** chạy đồng thời nhánh xuôi (trái sang phải) và nhánh ngược (phải sang trái), ghép hai trạng thái ẩn tại mỗi bước để chiếu ra nhãn `B-TYPE` (bắt đầu), `I-TYPE` (bên trong) và `O` (ngoài thực thể), sau đó chấm điểm ở mức trọn cụm thực thể (**Span-level F1**).
 
-- **Hai luồng ngược chiều:** Nhánh xuôi đọc từ trái sang phải tạo trạng thái $\overrightarrow{h}_t$, nhánh ngược đọc từ phải sang trái tạo trạng thái $\overleftarrow{h}_t$, ghép thành vector hai chiều $[\overrightarrow{h}_t; \overleftarrow{h}_t]$ tại mọi vị trí token.
-- **Đầu ra BIO:** Mỗi vị trí chiếu ra nhãn tương ứng (`B-PER`, `O`, `B-ORG`, `I-ORG`, `I-ORG`), cho phép tách chính xác ranh giới từng thực thể hoàn chỉnh trước khi chấm điểm **Span-level F1**.
+**Công thức quan trọng nhất:** Trạng thái hai chiều tại token $t$ và thước đo chuẩn cho NER là:
+
+$$h_t = [\overrightarrow{h}_t \,;\, \overleftarrow{h}_t] \in \mathbb{R}^{2d_h}, \qquad F_1^{\text{span}} = \frac{2 \cdot \text{Precision}_{\text{span}} \cdot \text{Recall}_{\text{span}}}{\text{Precision}_{\text{span}} + \text{Recall}_{\text{span}}}$$
+
+Ghép $[\overrightarrow{h}_t; \overleftarrow{h}_t]$ cho phép mô hình nhìn cả tương lai bên phải, còn Span-level F1 chỉ tính đúng khi cả ranh giới đầu, cuối và loại thực thể đều khớp hoàn toàn.
+
+**Khi nào nên sử dụng:** Chọn BiRNN/BiLSTM (kèm mặt nạ `ignore_index=-100` bỏ qua padding) khi cần mô hình gán nhãn chuỗi gọn trên CPU; tuyệt đối không dùng Token Accuracy để đánh giá NER vì nhãn `O` chiếm đa số dễ gây ảo giác điểm cao, và nâng cấp lên Pretrained Encoder (`nlp-10`) nếu cần nhận diện thực thể đa dạng trên tập nhãn nhỏ.
+
+**Ví dụ đơn giản:** Với câu `['Minh', 'làm_việc', 'tại', 'FPT', 'Software', 'ở', 'Hà_Nội']`, nếu dự đoán nhầm `Software` thành `O` và `Hà_Nội` thành `B-ORG`, Token Accuracy vẫn đạt `5/7 = 0.7143`, nhưng **Span-level F1** tụt xuống `0.3333` (`TP = 1, FP = 2, FN = 2`). Trên tập NER tiếng Việt, `BiRNN` đạt `span_F1 = 1.0000` (`0` lỗi chuyển nhãn BIO) so với `0.6300` của `UniRNN` (`65` lỗi BIO bất hợp lệ).
 
 <!-- tier:core -->
 ## Lược đồ BIO và kiến trúc BiRNN hai chiều

@@ -10,13 +10,11 @@ Một nền tảng web học tập tĩnh, mã nguồn mở bằng tiếng Việt
 
 **LearnAIWithTung (Học AI cùng Tùng)** được xây dựng theo triết lý *"Nội dung học là sản phẩm chính; website là phương tiện giúp người học tiếp cận nội dung mạch lạc hơn"*. Dự án giải quyết vấn đề phổ biến khi tự học AI: tài liệu tiếng Anh phân mảnh, công thức thiếu trực giác hình học, và code minh họa không tái lập được trên máy cá nhân.
 
-Mỗi bài học trong hệ thống đều đi theo cấu trúc thống nhất:
-- Lý thuyết trực giác bằng tiếng Việt tự nhiên trước khi đi vào ký hiệu toán học chuẩn hóa.
-- Công thức toán học hiển thị bằng KaTeX, đi kèm ví dụ tính tay từng bước và điều kiện biên.
-- Sơ đồ minh họa SVG thiết kế riêng cho từng khái niệm trọng tâm.
-- Code mẫu Python chạy được hoàn toàn trên CPU (`examples/<course>/<id>.py`) kèm đầu ra thực thi đã kiểm chứng bằng hash SHA-256.
-- Jupyter Notebook tương ứng (`notebooks/<course>/<id>.ipynb`) chạy thông suốt từ cell đầu đến cell cuối, dùng được trên máy cá nhân hoặc Google Colab.
-- Câu hỏi trắc nghiệm và bài tập lập trình có gợi ý từng bước, tiêu chí tự đánh giá và lời giải chi tiết.
+Mỗi bài học trong hệ thống được tổ chức theo cấu trúc 3 tầng nhận thức để giảm quá tải khi tự học:
+- **Hiểu nhanh (chế độ mặc định, 3 đến 5 phút):** Mở đầu trực diện để trả lời 6 câu hỏi cốt lõi (đây là gì, dùng làm gì, cơ chế hoạt động, công thức trọng tâm nhất nếu cần, khi nào nên dùng, ví dụ đơn giản nhất), đi kèm sơ đồ SVG trực quan và mục **Kiến thức cần nhớ** (3 đến 5 ý ngắn gọn phục vụ ôn thi và phỏng vấn).
+- **Nắm vững (chọn mở theo nhu cầu, 10 đến 15 phút):** Cơ chế hoạt động chi tiết, ví dụ tính tay từng bước, bảng đối chiếu biến thể, lỗi thường gặp và đoạn code Python cốt lõi.
+- **Đào sâu (mặc định thu gọn):** Chứng minh toán học, điều kiện hội tụ, trường hợp biên và tài liệu tham khảo học thuật.
+- **Thực hành đồng bộ:** Code mẫu Python chạy được hoàn toàn trên CPU (`examples/<course>/<id>.py`, mặc định mở sẵn snippet cốt lõi kèm đầu ra SHA-256), Jupyter Notebook (`notebooks/<course>/<id>.ipynb`), 25 công cụ mô phỏng tương tác kèm gợi ý `Cần quan sát gì?`, câu hỏi trắc nghiệm và bài tập lập trình có lời giải.
 
 Nền tảng hoạt động 100% tĩnh trên trình duyệt: không yêu cầu API key, không cần GPU, không cần backend hay cơ sở dữ liệu máy chủ.
 
@@ -32,7 +30,7 @@ Nền tảng hoạt động 100% tĩnh trên trình duyệt: không yêu cầu A
 
 ## 3. Toàn cảnh chương trình 5 môn học
 
-Chương trình gồm **5 môn học bắt buộc** với **82 bài giảng**, **327 câu quiz bài học**, **82 bài tập tự thực hành**, **5 bài kiểm tra tổng hợp theo môn (138 câu hỏi)**, **25 công cụ tương tác trực quan**, **155 thuật ngữ glossary**, **21 hồ sơ thuật toán** và **45 công thức trọng tâm**.
+Chương trình gồm **5 môn học bắt buộc** với **82 bài giảng** phân thành 3 tầng (`Hiểu nhanh` mặc định, `Nắm vững`, `Đào sâu`), **327 câu quiz bài học**, **82 bài tập tự thực hành**, **5 bài kiểm tra tổng hợp theo môn (138 câu hỏi)**, **25 công cụ tương tác trực quan**, **161 thuật ngữ glossary**, **21 hồ sơ thuật toán** và **45 công thức trọng tâm**.
 
 | Mã môn | Tên môn học | Số bài học | Bài kiểm tra cuối môn | Playground tương tác | Trạng thái |
 |---|---|---|---|---|---|

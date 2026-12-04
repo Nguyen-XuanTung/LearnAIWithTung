@@ -17,17 +17,30 @@ isSupplementary: false
 <!-- tier:quick -->
 ## Hiểu nhanh
 
-Bộ tách **cấp từ** dễ bùng nổ kích thước từ điển $\lvert V \rvert$ và biến mọi từ mới thành `[UNK]`, trong khi tách **cấp ký tự** lại kéo chuỗi dài gấp 4 đến 5 lần và làm tăng chi phí $O(T^2)$ của Self-Attention. **Tách subword** dung hòa hai thái cực: giữ nguyên từ phổ biến thành một token và chia nhỏ từ hiếm thành những mảnh quen thuộc, chẳng hạn `"tokenization"` tách thành `"token"` + `"ization"`.
+**Subword Tokenization** là chiến lược tách từ lai giữa cấp từ và cấp ký tự: giữ nguyên từ phổ biến thành một token và chia từ hiếm hoặc từ mới thành những mảnh con có nghĩa (như `"coder"` tách thành `"code"` + `"r"`).
 
-Hai thuật toán công nghiệp tiêu biểu là **Byte Pair Encoding**, viết tắt **BPE**, gộp cặp có tần suất thô lớn nhất và giữ dấu biên `</w>` hoặc dùng 256 byte UTF-8; và **WordPiece**, ưu tiên cặp có tỷ số liên kết $\text{freq}(AB)/(\text{freq}(A)\text{freq}(B))$ cao nhất, dùng tiền tố `##` và tách tham lam **MaxMatch**. Sau tách từ, các token đặc biệt `[PAD]`, `[UNK]`, `[CLS]`, `[SEP]` cùng `attention_mask` và `token_type_ids` đóng gói văn bản thành tensor chuẩn cho Transformer.
+Kỹ thuật này xóa bỏ bùng nổ từ điển và lỗi `[UNK]` của tách cấp từ, đồng thời tránh kéo dài chuỗi gấp 4-5 lần làm tăng chi phí $O(T^2)$ của Self-Attention khi tách cấp ký tự, đặc biệt quan trọng khi xử lý dấu thanh tiếng Việt.
 
 ![Sơ đồ thuật toán BPE, WordPiece và đóng gói Special Tokens cho Transformer](/diagrams/nlp-09.svg)
 
-**Quan sát hình:** Hình minh họa ba phần quy trình tokenization hiện đại:
+**Quan sát hình:** **BPE** gộp dần cặp ký tự có tần suất cao nhất (`o + d -> od`, rồi `od + e -> ode`) kèm biên `</w>`; **WordPiece** chọn cặp có tỷ số liên kết cao nhất và dùng thuật toán tham lam MaxMatch với tiền tố `##`; sau cùng chuỗi được bọc `[CLS]`, `[SEP]`, `[PAD]` cùng `attention_mask` và `token_type_ids`.
 
-- **Khối 1 (BPE):** Trên `word_freqs`, thuật toán lần lượt gộp cặp tần suất cao nhất (`o + d -> od` với `freq=14`, `od + e -> ode` với `freq=12`, `c + ode -> code` với `freq=9`), giúp tách `"coder"` thành `["code", "r", "</w>"]` và giải mã không mất thông tin.
-- **Khối 2 (WordPiece):** Dùng điểm chuẩn hóa `freq(AB)/(freq(A)*freq(B))`, gắn tiền tố `##` cho phần nối tiếp và dùng MaxMatch từ trái sang phải tách `"coding"` thành `["c", "##o", "##d", "##ing"]`.
-- **Khối 3 (Special Tokens):** Chuỗi cặp câu đóng gói thành `[CLS] ... [SEP] ... [SEP] [PAD]` kèm `attention_mask` (`0` ở `[PAD]`) và `token_type_ids` (`0` cho câu A, `1` cho câu B).
+**Công thức quan trọng nhất:** Điểm gộp của **WordPiece** chuẩn hóa tần suất đồng xuất hiện theo tích tần suất riêng lẻ:
+
+$$\text{score}_{\text{WP}}(a, b) = \frac{\text{freq}(a, b)}{\text{freq}(a) \cdot \text{freq}(b)}$$
+
+Nhờ chia mẫu số, WordPiece ưu tiên gộp những mảnh thực sự gắn bó với nhau thay vì cặp chứa ký tự quá phổ biến.
+
+**Khi nào nên sử dụng:** Bắt buộc chuẩn hóa `NFC` trước khi tách subword tiếng Việt nếu dùng bảng ký tự, hoặc dùng Byte-level BPE (256 byte UTF-8) để không bao giờ gặp `[UNK]`.
+
+| Chiến lược | Đơn vị token | Khả năng chống OOV | Độ dài chuỗi $T$ |
+| --- | --- | --- | --- |
+| **Word-level** | Từ hoàn chỉnh | Kém (nhiều `[UNK]`) | Ngắn nhất |
+| **Char-level** | Từng ký tự | Tốt | Rất dài (tốn $O(T^2)$) |
+| **BPE / Byte-BPE** | Mảnh gộp theo tần suất | Tốt (0 `[UNK]` với Byte-BPE) | Cân bằng |
+| **WordPiece** | Mảnh theo điểm liên kết + MaxMatch | Tốt (chỉ `[UNK]` nếu ký tự lạ) | Cân bằng |
+
+**Ví dụ đơn giản:** Trên tập test tiếng Việt, `Word-level` gặp `20.00%` OOV (`8/40`), trong khi `BPE-120` giảm OOV về `0.00%` với `fertility = 2.58` (`roundtrip_ok = True`). Chuỗi `"tiếng việt chuẩn hóa đồng nhất"` ở dạng `NFC` chỉ tách thành `9` token, còn dạng `NFD` bị xé vụn thành `30` token đầy `[UNK]`.
 
 <!-- tier:core -->
 ## Đánh đổi giữa cấp từ, cấp ký tự và Subword

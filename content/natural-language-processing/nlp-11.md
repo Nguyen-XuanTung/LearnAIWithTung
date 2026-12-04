@@ -17,16 +17,26 @@ isSupplementary: false
 <!-- tier:quick -->
 ## Hiểu nhanh
 
-Mô hình ngôn ngữ tiền huấn luyện (`nlp-10`) nắm vững ngữ pháp tổng quát nhưng vẫn gặp hai rào cản khi đưa vào ứng dụng: **chi phí cập nhật toàn bộ tham số quá lớn** và **không gian vector thô chưa được căn chỉnh để tìm kiếm câu đồng nghĩa** (như `"vắng mặt nhiều tiết"` với `"tham_gia tối_thiểu tám_mươi phần_trăm buổi học"` không trùng từ khóa TF-IDF).
+**LoRA (Low-Rank Adaptation)** là kỹ thuật tinh chỉnh hiệu quả tham số (PEFT) chỉ học một nhánh phụ hạng thấp thay cho toàn bộ mạng, kết hợp kiến trúc **Bi-Encoder** để chuyển mô hình ngôn ngữ thành bộ tìm kiếm ngữ nghĩa.
 
-**LoRA (Low-Rank Adaptation)** giải quyết bài toán chi phí bằng cách đóng băng ma trận gốc $W_0$ và chỉ học một nhánh phụ hạng thấp $\frac{\alpha}{r} B A$ có số tham số rất nhỏ, sau đó gộp thẳng vào $W_0$ khi suy luận để giữ độ trễ tăng thêm bằng `0`. Để phục vụ tìm kiếm ngữ nghĩa, kiến trúc **Bi-Encoder** mã hóa độc lập truy vấn và tài liệu qua **Masked Mean Pooling** + chuẩn hóa $\ell_2$, rồi tinh chỉnh bằng học tương phản **InfoNCE** và chọn ngưỡng $\gamma$ cân bằng Precision/Recall (`ml-17`).
+Phương pháp này giải quyết hai rào cản thực tế: chi phí cập nhật 100% trọng số mô hình lớn quá đắt đỏ và không gian embedding chưa căn chỉnh khiến tìm kiếm từ khóa thất bại trên câu đồng nghĩa tiếng Việt (như `"trễ ngày đóng tiền học"` với `"thời_hạn nộp học_phí"`).
 
 ![Sơ đồ Fine-tuning với LoRA và Tìm kiếm ngữ nghĩa Bi-Encoder](/diagrams/nlp-11.svg)
 
-**Quan sát hình:** Hình minh họa hai trụ cột thực hành của bài học:
+**Quan sát hình:** **LoRA** đóng băng ma trận gốc $W_0$ và ghép song song tích hai ma trận nhỏ $A, B$ rồi cộng vào đầu ra; **Bi-Encoder** đưa truy vấn $q$ và tài liệu $d_j$ qua cùng bộ mã hóa, lọc `[PAD]` bằng Masked Mean Pooling và chuẩn hóa $\ell_2$ để tìm kiếm nhanh qua tích vô hướng.
 
-- **Khối 1 (LoRA):** Giữ đóng băng $W_0 \in \mathbb{R}^{d_{\text{out}} \times d_{\text{in}}}$, song song thêm hai ma trận nhỏ $A$ (khởi tạo chuẩn quanh `0`) và $B$ (khởi tạo `= 0`), nhân $\frac{\alpha}{r}$ rồi cộng vào nhánh chính $h = W_0 x + \frac{\alpha}{r} B A x$; khi triển khai gộp $W_{\text{merged}} = W_0 + \frac{\alpha}{r} B A$.
-- **Khối 2 (Bi-Encoder):** Truy vấn $q$ (`"quên password"`) và tài liệu $d_j$ (`"cấp lại mật_khẩu"`) đi qua cùng một `Encoder + LoRA`, lọc `[PAD]` bằng Masked Mean Pool và chuẩn hóa $\ell_2$ thành vector đơn vị $\hat{u}, \hat{v}_j$ để lập chỉ mục trước và truy hồi nhanh bằng tích vô hướng.
+**Công thức quan trọng nhất:** Khi huấn luyện chỉ cập nhật $A \in \mathbb{R}^{r \times d_{\text{in}}}$ và $B \in \mathbb{R}^{d_{\text{out}} \times r}$ ($r \ll d$), còn khi triển khai có thể gộp thẳng để **độ trễ tăng thêm bằng `0`**:
+
+$$W_{\text{merged}} = W_0 + \frac{\alpha}{r} B A$$
+
+**Khi nào nên sử dụng:** Áp dụng học tương phản **InfoNCE** cho Bi-Encoder khi cần lập chỉ mục trước hàng triệu tài liệu và lọc truy vấn ngoài phạm vi (OOS) bằng ngưỡng $\gamma$ chọn trên tập Validation.
+
+| Chiến lược | Tham số cập nhật | Bộ nhớ & Triển khai | Độ chính xác |
+| --- | --- | --- | --- |
+| **Full Fine-tuning** | 100% trọng số $W_0$ | Tốn VRAM, mỗi tác vụ một bản sao lớn | Cao nhất nếu đủ dữ liệu |
+| **LoRA** | Chỉ cặp hạng thấp $A, B$ | Nhẹ VRAM, gộp $W_{\text{merged}}$ không trễ | Tiệm cận Full Fine-tuning |
+
+**Ví dụ đơn giản:** Trên `24` truy vấn đồng nghĩa tiếng Việt, `TF-IDF` chỉ đạt `R@1 = 0.3750` (`MRR = 0.5213`). Tinh chỉnh Bi-Encoder bằng `LoRA` chỉ cập nhật `11.0%` tham số (`4,032 / 36,528`, hay `2.08%` ở `d=768, r=8`) nhưng vọt lên `R@1 = 0.7083` (`MRR = 0.7946`), tiệm cận `Full Fine-tuning` (`R@1 = 0.7917`) và khớp đúng câu `"trễ ngày đóng tiền học có bị khóa lớp không"`.
 
 <!-- tier:core -->
 ## Chiến lược thích ứng BERT/GPT và so sánh Full Fine-tuning với LoRA

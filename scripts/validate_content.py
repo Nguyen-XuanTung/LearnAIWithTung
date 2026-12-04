@@ -21,18 +21,30 @@ NOTEBOOKS_DIR = ROOT / "notebooks"
 DIAGRAMS_DIR = ROOT / "public" / "diagrams"
 GENERATED_DIR = ROOT / "src" / "generated"
 
-REQUIRED_HEADING_KEYWORDS = [
-    "mục tiêu",
-    "ý tưởng cốt lõi",
-    "bài tập",
-    "tóm tắt",
-    "tài liệu tham khảo",
-]
-
 TIER_MARKERS = ("quick", "core", "deep")
 TIER_MARKER_RE = re.compile(r"^\s*<!--\s*tier\s*:\s*(quick|core|deep)\s*-->\s*$", re.I | re.M)
+SUMMARY_HEADING_RE = re.compile(r"^##\s+Kiến thức cần nhớ\s*$", re.I | re.M)
 
 PLACEHOLDER_PATTERNS = ("TODO", "TBD", "coming soon", "sẽ bổ sung sau", "lorem ipsum")
+
+
+def split_core_summary(core_md: str) -> tuple[str, str, list[str], list[str]]:
+    """Separate trailing '## Kiến thức cần nhớ' from core body and verify 3-5 bullet items."""
+    matches = list(SUMMARY_HEADING_RE.finditer(core_md))
+    if not matches:
+        return core_md, "", [], ["core tier missing required heading 'Kiến thức cần nhớ'"]
+    if len(matches) > 1:
+        return core_md, "", [], ["duplicate '## Kiến thức cần nhớ' heading in core tier"]
+    pos = matches[0].start()
+    core_body = core_md[:pos].strip()
+    summary_md = core_md[pos:].strip()
+    bullets = [l.strip() for l in summary_md.splitlines() if re.match(r"^\s*[-*]\s+", l)]
+    errs: list[str] = []
+    if len(bullets) < 3 or len(bullets) > 5:
+        errs.append(f"'Kiến thức cần nhớ' must contain 3 to 5 bullets (found {len(bullets)})")
+    if re.search(r"^##\s+", summary_md[matches[0].end() - pos :], re.M):
+        errs.append("'Kiến thức cần nhớ' must be the final section in core tier")
+    return core_body, summary_md, bullets, errs
 
 
 def split_tiers(body: str) -> tuple[dict[str, str] | None, list[str]]:
@@ -176,39 +188,46 @@ def validate_lesson(
     tiers, tier_errs = split_tiers(body)
     for te in tier_errs:
         errors.append(f"{lid}: {te}")
+    if tiers is None:
+        errors.append(f"{lid}: missing required 3-tier markers (<!-- tier:quick/core/deep -->)")
+        return errors, None, None
 
-    if tiers is not None:
-        tier_headings = {k: extract_headings(tiers[k]) for k in TIER_MARKERS}
-        headings = [*tier_headings["quick"], *tier_headings["core"], *tier_headings["deep"]]
-        clean_markdown = "\n\n".join(tiers[k] for k in TIER_MARKERS)
-        core_h_lower = " ".join(str(h["text"]).lower() for h in tier_headings["core"])
-        deep_h_lower = " ".join(str(h["text"]).lower() for h in tier_headings["deep"])
-        if "kiến thức cần nhớ" not in core_h_lower:
-            errors.append(f"{lid}: core tier missing required heading 'Kiến thức cần nhớ'")
-        if "tài liệu tham khảo" not in deep_h_lower:
-            errors.append(f"{lid}: deep tier missing required heading 'Tài liệu tham khảo'")
-        qw = count_prose_words(tiers["quick"])
-        cw = count_prose_words(tiers["core"])
-        dw = count_prose_words(tiers["deep"])
-        default_words = qw + cw
-        reading_stats = {
-            "quickWords": qw,
-            "coreWords": cw,
-            "deepWords": dw,
-            "defaultWords": default_words,
-            "totalWords": default_words + dw,
-            "quickMinutes": max(3, min(6, round(qw / 150))) if qw > 0 else 3,
-            "coreMinutes": max(6, round(default_words / 140)) if default_words > 0 else int(lesson["estimatedMinutes"]),
-        }
-    else:
-        headings = extract_headings(body)
-        clean_markdown = body
-        tier_headings = None
-        reading_stats = None
-        h_lower = " ".join(str(h["text"]).lower() for h in headings)
-        for kw in REQUIRED_HEADING_KEYWORDS:
-            if kw not in h_lower:
-                errors.append(f"{lid}: missing required section heading containing '{kw}'")
+    core_body, summary_md, _, sum_errs = split_core_summary(tiers["core"])
+    for se in sum_errs:
+        errors.append(f"{lid}: {se}")
+
+    tier_payload = {
+        "quick": tiers["quick"],
+        "core": core_body,
+        "summary": summary_md,
+        "deep": tiers["deep"],
+    }
+    tier_headings = {k: extract_headings(tier_payload[k]) for k in ("quick", "core", "summary", "deep")}
+    headings = [
+        *tier_headings["quick"],
+        *tier_headings["core"],
+        *tier_headings["summary"],
+        *tier_headings["deep"],
+    ]
+    clean_markdown = "\n\n".join(tier_payload[k] for k in ("quick", "core", "summary", "deep"))
+    deep_h_lower = " ".join(str(h["text"]).lower() for h in tier_headings["deep"])
+    if "tài liệu tham khảo" not in deep_h_lower:
+        errors.append(f"{lid}: deep tier missing required heading 'Tài liệu tham khảo'")
+
+    qw = count_prose_words(tier_payload["quick"])
+    sw = count_prose_words(tier_payload["summary"])
+    cw = count_prose_words(tier_payload["core"]) + sw
+    dw = count_prose_words(tier_payload["deep"])
+    default_words = qw + cw
+    reading_stats = {
+        "quickWords": qw,
+        "coreWords": cw,
+        "deepWords": dw,
+        "defaultWords": default_words,
+        "totalWords": default_words + dw,
+        "quickMinutes": max(3, min(5, round((qw + sw) / 140))) if qw > 0 else 3,
+        "coreMinutes": max(6, round(default_words / 140)) if default_words > 0 else int(lesson["estimatedMinutes"]),
+    }
 
     # Check raw | inside inline math
     for line_no, line in enumerate(body.splitlines(), start=1):
@@ -260,9 +279,9 @@ def validate_lesson(
 
     lesson_payload = {
         **lesson,
-        "markdown": clean_markdown,
-        "headings": headings,
-        **({"tiers": tiers, "tierHeadings": tier_headings, "readingStats": reading_stats} if tiers is not None else {}),
+        "tiers": tier_payload,
+        "tierHeadings": tier_headings,
+        "readingStats": reading_stats,
         "diagramUrl": f"diagrams/{lid}.svg",
         "quizzes": quizzes,
         "exercises": exercises,
@@ -356,7 +375,7 @@ def main() -> int:
             search_index.append(s_entry)
             ex_ok = ex_manifest.get(lid, {}).get("status") == "PASS"
             nb_ok = nb_manifest.get(lid, {}).get("status") == "PASS"
-            has_formula = "$" in str(payload["markdown"])
+            has_formula = "$" in "".join(str(v) for v in payload["tiers"].values())  # type: ignore[union-attr]
             coverage_rows.append(
                 f"{lesson['course']} | {lid} | {', '.join(lesson['sources'])} | PASS | {'PASS' if has_formula else 'N/A'} | "
                 f"{'PASS' if ex_ok else 'PENDING'} | {'PASS' if nb_ok else 'PENDING'} | {len(payload['quizzes'])} | {len(payload['exercises'])} | "
