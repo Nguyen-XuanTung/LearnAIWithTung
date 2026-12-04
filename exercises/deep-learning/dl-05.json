@@ -12,7 +12,7 @@
         "Vì `nn.CrossEntropyLoss` đã tự động áp dụng `LogSoftmax` và `NLLLoss` bên trong; nếu áp dụng `Softmax` trước sẽ nén đầu ra vào đoạn $[0, 1]$, tạo ra ngưỡng sàn mất mát lớn không thể giảm xuống `0` và làm yếu gradient"
       ],
       "correctAnswer": 3,
-      "explanation": "Trong PyTorch, `nn.CrossEntropyLoss` kết hợp `nn.LogSoftmax` và `nn.NLLLoss` trên **raw logits** để tối ưu ổn định số học. Nếu truyền xác suất $p \\in [0, 1]$ sau `Softmax` vào `CrossEntropyLoss`, hàm lại tiếp tục tính `Softmax` lần thứ hai trên $p$, khiến xác suất lớp đúng tối đa chỉ đạt $e^1 / (e^1 + C - 1)$ (ví dụ với $C = 3$ lớp, loss không bao giờ giảm xuống dưới $\\ln(1 + 2/e) \\approx 0.5514$)."
+      "explanation": "`nn.CrossEntropyLoss` đã gộp `LogSoftmax` và `NLLLoss` trên raw logits; truyền xác suất $[0, 1]$ vào sẽ gây nén Softmax hai lần, làm loss kẹt trên sàn $\\ln(1 + (C-1)/e)$."
     },
     {
       "id": "dl-05-q2",
@@ -25,14 +25,14 @@
         "0.8021 0.417"
       ],
       "correctAnswer": 0,
-      "explanation": "Với `logits = [[2.0, 1.0, 0.1]]` và `target = [0]`, `LogSumExp = 2.0 + ln(1 + e^{-1} + e^{-1.9}) = 2.4170`, nên `ce_raw = 2.4170 - 2.0 = 0.4170`. Khi đi qua `softmax` trước (`[0.6590, 0.2424, 0.0986]`) rồi mới đưa vào `CrossEntropyLoss`, các giá trị bị nén lại nên mất mát tăng vọt lên `0.8021`."
+      "explanation": "Với raw logits, `ce_raw = 2.4170 - 2.0 = 0.4170`; còn khi qua `softmax` thành `[0.6590, 0.2424, 0.0986]` rồi vào `CrossEntropyLoss`, loss tăng vọt lên `0.8021`."
     },
     {
       "id": "dl-05-q3",
       "type": "true_false",
       "question": "Khi sử dụng `nn.BCEWithLogitsLoss()` cho bài toán phân loại nhị phân, ta nên thêm lớp `nn.Sigmoid()` ở đầu ra cuối cùng của mô hình để đảm bảo giá trị truyền vào hàm mất mát nằm trong khoảng $(0, 1)$.",
       "correctAnswer": false,
-      "explanation": "Sai. `nn.BCEWithLogitsLoss()` đã tích hợp sẵn hàm Sigmoid và Binary Cross-Entropy theo công thức LogSumExp ổn định số học, nên đầu vào bắt buộc phải là raw logits thực sự trên $(-\\infty, +\\infty)$. Nếu muốn truyền xác suất đã qua `Sigmoid`, phải dùng `nn.BCELoss()`, nhưng `BCEWithLogitsLoss` luôn được khuyến nghị vì an toàn số học hơn."
+      "explanation": "Sai. `nn.BCEWithLogitsLoss()` đã tích hợp sẵn Sigmoid theo LogSumExp ổn định số học, nên đầu vào bắt buộc phải là raw logits thực sự trên $(-\\infty, +\\infty)$."
     },
     {
       "id": "dl-05-q4",
@@ -45,7 +45,7 @@
         "`nn.MSELoss` vì bình phương sai số giúp làm nhỏ ảnh hưởng của ngoại lai"
       ],
       "correctAnswer": 1,
-      "explanation": "`nn.MSELoss` bình phương sai số nên khuếch đại rất mạnh điểm ngoại lai. `nn.L1Loss` chịu ngoại lai tốt hơn nhưng đạo hàm không liên tục tại `0` (bước nhảy từ `-1` sang `+1`). `nn.SmoothL1Loss` dùng dạng bậc hai gần `0` (mượt tại `0`) và chuyển sang tuyến tính khi $\\lvert \\hat{y} - y \\rvert \\ge \\beta$, vừa mượt quanh điểm cực tiểu vừa giới hạn gradient trước ngoại lai."
+      "explanation": "`nn.SmoothL1Loss` dùng phạt bậc hai quanh `0` nên mượt tại cực tiểu và chuyển sang tuyến tính khi $\\lvert \\hat{y} - y \\rvert \\ge \\beta$ để chặn gradient trước ngoại lai."
     }
   ],
   "exercises": [

@@ -52,7 +52,26 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
       expect(page.url()).toContain('/#/lesson/fnd-04');
     }
 
-    // 7. Interactive playground interaction + Reset
+    // 3-tier reading mode tabs, lazy Đào sâu mount, and dynamic TOC
+    const modeTablist = page.getByRole('tablist', { name: 'Chế độ đọc bài học' });
+    await expect(modeTablist).toBeVisible();
+    const coreTab = modeTablist.getByRole('tab', { name: /Nắm vững/i });
+    const quickTab = modeTablist.getByRole('tab', { name: /Hiểu nhanh/i });
+    await expect(coreTab).toHaveAttribute('aria-selected', 'true');
+    const deepToggle = page.locator('#deep-dive-section button[aria-expanded]');
+    const tocAside = page.locator('aside').filter({ hasText: 'Trong bài này' });
+    await expect(deepToggle).toHaveAttribute('aria-expanded', 'false');
+    await deepToggle.click();
+    await expect(deepToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(tocAside).toContainText('Tài liệu tham khảo');
+    await quickTab.click();
+    await expect(quickTab).toHaveAttribute('aria-selected', 'true');
+    await expect(tocAside).not.toContainText('Kiến thức cần nhớ');
+    await page.getByRole('button', { name: /Mở tầng Nắm vững/i }).click();
+    await expect(coreTab).toHaveAttribute('aria-selected', 'true');
+
+    // 7. Playground observation guide + interaction + Reset
+    await expect(page.getByText(/Cần quan sát gì\?/i).first()).toBeVisible();
     const slider = page.locator('input[type="range"]').first();
     await expect(slider).toBeVisible();
     await slider.fill('4');

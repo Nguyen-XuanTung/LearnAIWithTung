@@ -6,154 +6,117 @@ order: 1
 title: Biểu diễn và tiền xử lý văn bản tiếng Việt
 englishTitle: Text Representation and Preprocessing
 difficulty: beginner
-estimatedMinutes: 25
+estimatedMinutes: 10
 prerequisites: [fnd-01]
 tags: [unicode, tokenization, vietnamese-nlp]
 sources: [slp3, hf-nlp]
 ---
 
-## Mục tiêu bài học
+<!-- tier:quick -->
+## Hiểu nhanh
 
-Sau bài học này, bạn sẽ nắm vững quy trình biến đổi văn bản tiếng Việt thô thành chuỗi chỉ số sạch sẵn sàng cho các mô hình xử lý ngôn ngữ tự nhiên:
+Văn bản tiếng Việt thô không thể đưa thẳng vào mô hình học máy nếu chưa qua hai bước đồng bộ cốt lõi: chuẩn hóa mã ký tự về **Unicode NFC** và **tách từ ghép** thay vì tách ngây thơ theo khoảng trắng.
 
-1. Phân biệt rõ hai dạng chuẩn hóa Unicode `NFC` và `NFD` đối với dấu thanh tiếng Việt và biết cách đồng bộ dữ liệu trước khi xử lý.
-2. Giải thích vì sao tách chuỗi theo khoảng trắng (`str.split()`) chỉ tách ở mức âm tiết mà không đủ cho từ ghép đa âm tiết tiếng Việt như `học_máy` hay `sinh_viên`.
-3. Cài đặt pipeline làm sạch văn bản kết hợp bộ tách từ ghép bằng thuật toán khớp dài nhất (Longest Matching) từ trái sang phải.
-4. Xây dựng từ điển ánh xạ token sang chỉ số nguyên (`token_to_id`), xử lý từ ngoài từ điển bằng `[UNK]`, đệm độ dài cố định bằng `[PAD]` và tránh rò rỉ dữ liệu từ tập kiểm thử.
+Dữ liệu thu thập từ web, Windows, macOS hay tệp PDF thường trộn lẫn hai cách mã hóa dấu thanh tiếng Việt là `NFC` (dấu gộp sẵn trong một ký tự) và `NFD` (dấu tách rời phía sau chữ cái gốc). Khi hiển thị, mắt người thấy hai chuỗi giống hệt nhau nhưng máy tính coi chúng khác nhau hoàn toàn. Sau khi đồng bộ về `NFC`, ta còn phải giải quyết đặc thù tiếng Việt: khoảng trắng phân tách **âm tiết** chứ không phải **từ**. Nếu chỉ dùng `str.split()`, các từ ghép như `sinh_viên` hay `học_máy` sẽ bị xé thành từng tiếng rời rạc, làm sai lệch ngữ nghĩa đầu vào.
 
-## Kiến thức cần biết
+![Pipeline chuẩn hóa Unicode và tách từ tiếng Việt](/diagrams/nlp-01.svg)
 
-Bài học này kế thừa kiến thức lập trình Python cơ bản ở bài `fnd-01`: bạn cần biết thao tác với `list`, `dict`, `set`, viết hàm `def` và tổ chức lớp mô hình theo giao diện `fit` rồi mới gọi phương thức biến đổi dữ liệu.
+**Quan sát hình:** Đường ống tiền xử lý đi qua bốn chặng liên tiếp từ trái sang phải:
 
-## Bài toán cần giải quyết
+- **Chặng 1 và 2 (NFD sang NFC):** Cùng một từ `"tiếng"` ở dạng `NFD` dài `7` code point (do `'ế'` tách thành `'e' + U+0302 + U+0301`), khiến `NFC == NFD` trả về `False`. Hàm `unicodedata.normalize("NFC", ...)` gộp dấu lại còn `5` code point (`'ế' = U+1EBF`) rồi tách dấu câu khỏi chữ.
+- **Chặng 3 (Longest Matching):** Thay vì tách rời từng âm tiết như `.split()`, bộ tách từ ghép các cụm có trong từ điển thành `['sinh_viên', 'học_máy']` để giữ trọn đơn vị nghĩa.
+- **Chặng 4 (Mã hóa ID):** Xây dựng từ điển **chỉ trên tập huấn luyện** (dành `[PAD] -> 0`, `[UNK] -> 1`), chuyển chuỗi thành vector chỉ số và đệm về độ dài cố định `T_max = 4` (`[2, 1, 0, 0]`).
 
-Giả sử bạn xây dựng hệ thống phân loại phản hồi sinh viên hoặc tìm kiếm tài liệu học phần bằng tiếng Việt. Dữ liệu thu thập về thường đến từ nhiều nguồn lẫn lộn như biểu mẫu web trên Windows, tệp văn bản xuất từ macOS, hay trích xuất từ file PDF. Hai cụm từ nhìn bằng mắt hoàn toàn giống nhau là `"tiếng Việt"` và `"tiếng Việt"` có thể cho kết quả so sánh `==` bằng `False` và độ dài `len()` khác nhau, khiến bộ lọc từ khóa bỏ sót dữ liệu một cách âm thầm.
+<!-- tier:core -->
+## Nút thắt ở mã hóa và ranh giới từ tiếng Việt
 
-Ngay cả khi bảng mã đã đồng nhất, một câu như `"Sinh viên nghiên cứu học máy"` nếu chỉ gọi `text.split()` sẽ bị cắt thành 6 mảnh rời `["Sinh", "viên", "nghiên", "cứu", "học", "máy"]`. Cách tách này xé lẻ nghĩa nguyên vẹn của `"sinh_viên"` và `"học_máy"`, làm mô hình dễ nhầm âm tiết `"máy"` trong `"học máy"` với `"máy tính"` hay `"máy móc"`. Tiền xử lý văn bản tiếng Việt giải quyết đồng thời cả hai nút thắt này trước khi chuyển chữ thành số.
+Dựa trên nền tảng lập trình Python (`list`, `dict`, `set`, hàm và lớp `fit`/`encode`) ở `fnd-01`, bài học này xử lý hai lỗi thầm lặng nhưng phổ biến nhất khi đưa tiếng Việt vào pipeline NLP:
 
-## Ý tưởng cốt lõi
+- **Lệch chuẩn Unicode giữa `NFC` và `NFD`:** Trong Unicode, chữ `"ế"` ở dạng tổ hợp sẵn `NFC` (phổ biến trên Windows và trình duyệt) là một code point `U+1EBF`, nên `"tiếng"` dài `5`. Ở dạng tách rời `NFD` (hay gặp khi sao chép từ một số bộ gõ hoặc tên tệp macOS), `"ế"` tách thành `'e'` (`U+0065`), dấu mũ (`U+0302`) và dấu sắc (`U+0301`), kéo độ dài `"tiếng"` lên `7`. Nếu từ điển lưu `NFC` mà câu truy vấn là `NFD`, phép tra cứu khớp trượt hoàn toàn và regex như `\b\w+\b` sẽ cắt đứt âm tiết ngay tại ký tự dấu tổ hợp.
+- **Khoảng trắng không phải ranh giới từ:** Khoảng 70% đến 80% vốn từ tiếng Việt thông dụng là từ ghép hoặc từ láy đa âm tiết (`sinh_viên`, `học_máy`, `xử_lý_ngôn_ngữ_tự_nhiên`). Tách bằng `str.split()` khiến `"máy"` trong `"học máy"` bị trộn nghĩa với `"máy tính"` hay `"máy móc"`, đồng thời để dấu câu dính liền vào cuối chữ (như `"máy,"`).
 
-Quy trình đưa văn bản tiếng Việt vào máy tính gồm hai tầng biến đổi nối tiếp nhau: đồng bộ biểu diễn ký tự ở tầng mã hóa, rồi xác định đúng ranh giới đơn vị mang nghĩa ở tầng từ vựng.
+## Quy trình chuẩn hóa, tách từ và mã hóa
 
-### 1. Chuẩn hóa Unicode NFC và NFD cho dấu thanh tiếng Việt
-
-Trong bảng mã Unicode, một chữ cái tiếng Việt có dấu như `"ế"` có hai cách lưu trữ hợp lệ về mặt kỹ thuật:
-
-- **Dạng tổ hợp sẵn NFC (Normalization Form Canonical Composition)**: Gộp chữ cái gốc và toàn bộ dấu mũ, dấu thanh thành một code point duy nhất. Ví dụ, chữ `"ế"` được lưu bằng đúng một mã `U+1EBF`, nên từ `"tiếng"` có độ dài bằng `5`. Đây là chuẩn mặc định trên hầu hết trình duyệt web và hệ điều hành Windows.
-- **Dạng tách rời NFD (Normalization Form Canonical Decomposition)**: Lưu chữ cái cơ sở ở dạng không dấu rồi nối tiếp phía sau các dấu tổ hợp riêng lẻ. Ví dụ, `"ế"` bị tách thành 3 code point nối tiếp nhau gồm chữ `'e'` (`U+0065`), dấu mũ (`U+0302`) và dấu sắc (`U+0301`), khiến từ `"tiếng"` dài tới `7` code point. Dạng này thường xuất hiện khi đọc tên tệp hoặc dữ liệu sao chép từ một số bộ gõ và hệ thống tệp trên macOS.
-
-Vì mắt người thấy hai chuỗi NFC và NFD hiển thị giống hệt nhau, lỗi trộn lẫn bảng mã rất khó phát hiện bằng mắt thường. Nếu bạn lưu từ điển ở dạng NFC nhưng câu truy vấn của người dùng ở dạng NFD, phép tra cứu từ điển sẽ khớp trượt hoàn toàn, còn các biểu thức chính quy phổ biến như `\b\w+\b` hoặc nhóm ký tự tổ hợp sẵn `[a-zA-ZÀ-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ]+` sẽ cắt đứt âm tiết `"tiếng"` (NFD) ngay tại các dấu tổ hợp thành các mảnh rời `["tie", "ng"]`. Do đó, bước đầu tiên không thể thiếu trong mọi pipeline NLP tiếng Việt là ép toàn bộ văn bản đầu vào lẫn từ điển về chuẩn `NFC` bằng `unicodedata.normalize("NFC", text)`.
-
-### 2. Vì sao tách khoảng trắng chưa đủ với tiếng Việt?
-
-Trong tiếng Anh, khoảng trắng gần như trùng với ranh giới của từ, ngoại trừ một số cụm tên riêng hoặc cụm động từ. Ngược lại, tiếng Việt là ngôn ngữ đơn lập có đơn vị cơ sở ngăn cách bởi khoảng trắng là **tiếng** (âm tiết), chứ không phải **từ**. Khoảng bảy đến tám phần mười vốn từ tiếng Việt thông dụng là từ ghép hoặc từ láy gồm hai âm tiết trở lên, chẳng hạn `sinh_viên`, `học_máy`, `nghiên_cứu`, `xử_lý_ngôn_ngữ_tự_nhiên`.
-
-Nếu tách câu bằng `str.split()`, ta chỉ thu được danh sách các âm tiết đơn lẻ. Chẳng hạn trong câu `"Sinh viên học máy"`, âm tiết `"sinh"` đứng một mình có thể mang nghĩa sinh đẻ hoặc học sinh, âm tiết `"máy"` có thể chỉ thiết bị cơ khí. Khi ghép lại bằng bước **tách từ tiếng Việt** (Vietnamese word segmentation) để nối các âm tiết thành `"sinh_viên"` và `"học_máy"`, mô hình học máy nhận được các đơn vị ngữ nghĩa rõ ràng hơn nhiều, giảm hẳn sự nhập nhằng cho các mô hình thống kê ở bài kế tiếp.
-
-Một cách tiếp cận kinh điển, dễ cài đặt và chạy rất nhanh là thuật toán **khớp dài nhất (Longest Matching)** từ trái sang phải: tại mỗi vị trí âm tiết, ta thử ghép tối đa $M$ âm tiết liên tiếp để tra trong từ điển từ ghép; nếu khớp thì gom thành một token nối bằng dấu gạch dưới `_`, ngược lại giữ nguyên âm tiết đơn hiện tại và dịch sang phải một vị trí.
-
-## Công thức toán học liên quan
-
-Quá trình tiền xử lý và mã hóa văn bản có thể mô tả gọn qua ba phép ánh xạ nối tiếp:
-
-### 1. Chuẩn hóa và tách token
-
-Cho văn bản thô $s \in \Sigma^*$ là chuỗi ký tự trên bảng chữ cái Unicode $\Sigma$. Hàm chuẩn hóa $\phi_{\text{NFC}}$ đưa chuỗi về dạng tổ hợp chuẩn và làm sạch khoảng trắng, dấu câu; sau đó bộ tách từ $T$ biến đổi chuỗi đã làm sạch thành dãy token có độ dài $L$:
+Một pipeline tiền xử lý tiếng Việt chuẩn gồm bốn bước tuần tự từ văn bản thô $s$ trên bảng chữ cái Unicode $\Sigma$:
 
 $$
 w = (w_1, w_2, \dots, w_L) = T(\phi_{\text{NFC}}(s))
 $$
 
-Trong đó:
-- $s$ là chuỗi văn bản thô đầu vào.
-- $\phi_{\text{NFC}}$ là hàm chuẩn hóa Unicode NFC, hạ chữ thường (khi bài toán không cần phân biệt hoa thường) và tách dấu câu.
-- $w_t$ là token thứ $t$ sau khi tách từ ghép, với $1 \le t \le L$ và $L \ge 0$ là số token của câu.
-
-### 2. Ánh xạ sang chỉ số và độ dài cố định
-
-Gọi $\mathcal{V}$ là tập từ điển xây dựng trên tập huấn luyện, kích thước $\lvert \mathcal{V} \rvert \ge 2$, luôn chứa tối thiểu hai token đặc biệt là `[PAD]` (chỉ số $0$) để đệm độ dài và `[UNK]` (chỉ số $1$) cho từ ngoài từ điển. Hàm mã hóa ánh xạ từng token $w_t$ thành số nguyên không âm:
+1. **Chuẩn hóa Unicode và làm sạch ($\phi_{\text{NFC}}$):** Gọi `unicodedata.normalize("NFC", text)`, thu gọn khoảng trắng liên tiếp, tách dấu câu phổ biến (`. , ! ? ; :`) nhưng giữ dấu gạch nối nội từ (như `"nơ-ron"`), và hạ chữ thường nếu bài toán không phân biệt thực thể viết hoa.
+2. **Tách từ ghép Longest Matching ($T$):** Duyệt chuỗi âm tiết từ trái sang phải; tại mỗi vị trí thử ghép tối đa `max_ngram` âm tiết giảm dần về `2` để tra từ điển từ ghép. Nếu khớp thì nối bằng `_`, ngược lại giữ nguyên âm tiết đơn và tiến 1 bước.
+3. **Xây dựng từ điển chỉ trên tập huấn luyện:** Gọi `fit()` trên tập train để tạo `token_to_id_` (lọc theo `min_freq`), luôn dành chỉ số `0` cho `[PAD]` và `1` cho `[UNK]`:
 
 $$
 \text{id}(w_t) = \begin{cases} \text{idx}(w_t) & \text{nếu } w_t \in \mathcal{V} \\ \text{idx}(\text{[UNK]}) & \text{nếu } w_t \notin \mathcal{V} \end{cases}
 $$
 
-Để đưa một lô gồm $N$ văn bản vào mô hình dưới dạng ma trận $X \in \mathbb{Z}_{\ge 0}^{N \times T_{\max}}$, mọi chuỗi ngắn hơn ngưỡng $T_{\max} \ge 1$ được đệm thêm `0` (`[PAD]`) ở cuối, còn chuỗi dài hơn $T_{\max}$ bị cắt bớt ở vị trí $T_{\max}$.
+4. **Đệm độ dài cố định và đo OOV:** Cắt hoặc đệm `0` (`[PAD]`) về ngưỡng `max_len` để ghép batch ma trận nguyên. Tỷ lệ từ ngoài từ điển trên câu độ dài $L \ge 1$ là $\text{OOV}(w) = \frac{1}{L} \sum_{t=1}^{L} \mathbb{I}(w_t \notin \mathcal{V})$.
 
-### 3. Tỉ lệ từ ngoài từ điển (OOV rate)
+**Ví dụ minh họa bằng tay:** Xét câu `"Sinh viên học máy"` với từ điển ghép `{"sinh viên", "học máy"}` và câu kiểm thử `["sinh_viên", "học_máy", "trên", "văn_bản", "tiếng_việt"]` (`max_len = 8`). Tại vị trí `0`, cụm 2 âm tiết `"sinh viên"` khớp từ điển thành `"sinh_viên"` rồi nhảy sang vị trí `2` để ghép `"học_máy"`. Nếu tập từ điển mẫu chỉ có `{"[PAD]": 0, "[UNK]": 1, "sinh_viên": 3, "tiếng_việt": 10, "văn_bản": 11}`, câu kiểm thử được mã hóa và đệm thành `[3, 1, 1, 11, 10, 0, 0, 0]` với `OOV = 2/5 = 0.4000`.
 
-Để đo mức độ phủ của từ điển $\mathcal{V}$ trên một văn bản $w = (w_1, \dots, w_L)$ với $L \ge 1$, ta tính tỉ lệ từ ngoài từ điển (Out-Of-Vocabulary rate):
+## Code mẫu: Tách từ Longest Matching
 
-$$
-\text{OOV}(w) = \frac{1}{L} \sum_{t=1}^{L} \mathbb{I}(w_t \notin \mathcal{V}) \in [0, 1]
-$$
+Đoạn trích dưới đây từ `examples/natural-language-processing/nlp-01.py` cài đặt thuật toán khớp dài nhất từ trái sang phải:
 
-Trong đó $\mathbb{I}(w_t \notin \mathcal{V})$ là hàm chỉ báo bằng $1$ nếu token $w_t$ không có trong $\mathcal{V}$ và bằng $0$ nếu ngược lại. Giả định $L \ge 1$ để tránh phép chia cho $0$. Tỉ lệ OOV càng cao chứng tỏ từ điển tập huấn luyện thiếu nhiều từ mới ở tập kiểm thử, làm mô hình mất thông tin do nhiều từ bị gộp chung vào `[UNK]`.
+```python
+def longest_matching_segment(
+    syllables: list[str],
+    lexicon: set[str] | None = None,
+    max_ngram: int = 6,
+) -> list[str]:
+    if lexicon is None:
+        lexicon = VIETNAMESE_COMPOUND_LEXICON
+    norm_lexicon = {unicodedata.normalize("NFC", item).strip().lower() for item in lexicon}
+    tokens: list[str] = []
+    n, idx = len(syllables), 0
+    while idx < n:
+        matched = False
+        upper = min(max_ngram, n - idx)
+        for length in range(upper, 1, -1):
+            candidate = " ".join(syllables[idx : idx + length])
+            if candidate in norm_lexicon:
+                tokens.append("_".join(syllables[idx : idx + length]))
+                idx += length
+                matched = True
+                break
+        if not matched:
+            tokens.append(syllables[idx])
+            idx += 1
+    return tokens
+```
 
-## Ví dụ tính bằng tay
+- **Chuẩn hóa cả từ điển (`norm_lexicon`):** Ép mọi mục trong `lexicon` về `NFC` và chữ thường giúp tránh lệch mã khi từ điển được đọc từ tệp bên ngoài.
+- **Ưu tiên cụm dài nhất (`range(upper, 1, -1)`):** Thử độ dài giảm dần từ `min(max_ngram, n - idx)` xuống `2`, nhờ đó cụm dài như `"xử_lý_ngôn_ngữ_tự_nhiên"` không bị cắt vụn thành các cặp 2 âm tiết.
+- **Bước nhảy `idx += length`:** Khi khớp một cụm từ ghép, con trỏ nhảy qua toàn bộ cụm đó để tránh ghép chồng lấn; nếu không khớp thì giữ 1 âm tiết đơn và tăng `idx += 1`.
+- **Kết quả kiểm chứng từ `nlp-01.py`:** Từ `"tiếng"` ở `NFC` dài `5` code point, `NFD` dài `7` code point (`equal_raw=False`, `equal_after_nfc=True`). Trên 3 câu mẫu (`|V| = 14`), `TextTokenizer` mã hóa câu kiểm thử thành `[3, 1, 1, 11, 10, 0, 0, 0]` với `OOV = 0.4000`, khớp hoàn toàn với phép tính tay.
 
-**Ví dụ 1: So sánh mã Unicode NFC và NFD của từ `"tiếng"`**
+## Chọn đơn vị token và lỗi thường gặp
 
-1. Dạng `NFC`: gồm 5 code point `['U+0074', 'U+0069', 'U+1EBF', 'U+006E', 'U+0067']`. Ở đây nguyên âm `'ế'` là một ký tự tổ hợp sẵn duy nhất `U+1EBF`, nên độ dài chuỗi là $5$.
-2. Dạng `NFD`: gồm 7 code point `['U+0074', 'U+0069', 'U+0065', 'U+0302', 'U+0301', 'U+006E', 'U+0067']`. Ký tự `'ế'` bị tách làm 3 phần: `'e'` (`U+0065`), dấu mũ (`U+0302`) và dấu sắc (`U+0301`), nên độ dài tăng lên $7$.
-3. Khi kiểm tra trong Python, phép so sánh `"tiếng" == unicodedata.normalize("NFD", "tiếng")` trả về `False`. Chỉ sau khi áp dụng `unicodedata.normalize("NFC", ...)` thì hai chuỗi mới bằng nhau (`True`).
+Việc có nối từ ghép bằng dấu gạch dưới hay không phụ thuộc vào kiến trúc mô hình phía sau:
 
-**Ví dụ 2: Tách từ Longest Matching và mã hóa sang vector chỉ số**
+- **Mô hình thống kê và embedding tĩnh (BoW, TF-IDF, Naive Bayes, Word2Vec):** Nên tách từ ghép (`học_máy`, `sinh_viên`) trước khi đếm tần suất hoặc học embedding để tránh làm phình bộ N-gram và giữ nguyên ngữ nghĩa cụm từ.
+- **Mô hình Transformer dùng Subword (`nlp-09`, `nlp-10`):** Các mô hình đa ngôn ngữ (mBERT, XLM-RoBERTa) thường chạy BPE/WordPiece trực tiếp trên chuỗi `NFC`, trong khi mô hình chuyên biệt tiếng Việt như PhoBERT vẫn tách từ ghép trước khi tách BPE.
 
-Xét câu `"Sinh viên học máy"` và tập từ điển ghép $D = \{\text{"sinh viên"}, \text{"học máy"}, \text{"nghiên cứu"}\}$ với độ dài ghép tối đa $M = 6$:
+Bốn lỗi cần tránh khi triển khai thực tế: quên chuẩn hóa `NFC` trước khi chạy regex hoặc tra từ điển; dùng `text.split()` làm dính dấu câu vào từ; hạ chữ thường mù quáng cho tác vụ nhận diện thực thể NER làm mất tín hiệu viết hoa của tên riêng như `"Việt Nam"` hay `"FPT"`; và gọi `fit()` trên cả tập kiểm thử gây rò rỉ dữ liệu.
 
-1. Sau khi chuẩn hóa NFC và hạ chữ thường, ta có dãy 4 âm tiết: `["sinh", "viên", "học", "máy"]`.
-2. Tại vị trí $i = 0$ (`"sinh"`), kiểm tra cụm dài giảm dần từ $4$ xuống $2$:
-   - Cụm 4 âm tiết `"sinh viên học máy"` không có trong $D$.
-   - Cụm 3 âm tiết `"sinh viên học"` không có trong $D$.
-   - Cụm 2 âm tiết `"sinh viên"` có trong $D$, nên ghi nhận token `"sinh_viên"` và nhảy tới vị trí $i = 2$.
-3. Tại vị trí $i = 2$ (`"học"`), cụm 2 âm tiết `"học máy"` có trong $D$, nên ghi nhận token `"học_máy"` và kết thúc. Kết quả thu được gồm $L = 2$ token: `["sinh_viên", "học_máy"]`.
+## Kiến thức cần nhớ
 
-Tiếp tục giả sử từ điển $\mathcal{V}$ xây từ tập huấn luyện có các mục tiêu biểu `{"[PAD]": 0, "[UNK]": 1, "sinh_viên": 3, "tiếng_việt": 10, "văn_bản": 11}` (các chỉ số trung gian như `2` hay từ `4` đến `9` tương ứng với dấu câu và những từ khác trong 14 mục của từ điển mẫu) và câu kiểm thử sau khi tách từ là `["sinh_viên", "học_máy", "trên", "văn_bản", "tiếng_việt"]` ($L = 5$) với $T_{\max} = 8$:
+- Luôn gọi `unicodedata.normalize("NFC", text)` ở đầu mọi pipeline NLP tiếng Việt để tránh lỗi lệch độ dài và khớp trượt giữa `NFC` và `NFD`.
+- Khoảng trắng tiếng Việt ngăn cách âm tiết; thuật toán Longest Matching ghép từ trái sang phải theo độ dài giảm dần giúp giữ trọn nghĩa từ ghép đa âm tiết.
+- Chỉ xây dựng từ điển `token_to_id` trên tập huấn luyện, dành sẵn `[PAD]` (`0`) để đệm độ dài và `[UNK]` (`1`) cho từ ngoài từ điển ở tập kiểm thử.
+- Chuẩn hóa chữ thường hữu ích cho phân loại chủ đề, nhưng cần cân nhắc giữ chữ hoa cho bài toán NER hoặc tên riêng.
 
-- `"sinh_viên"` $\to 3$, `"học_máy"` $\notin \mathcal{V} \to 1$, `"trên"` $\notin \mathcal{V} \to 1$, `"văn_bản"` $\to 11$, `"tiếng_việt"` $\to 10$.
-- Đệm thêm $8 - 5 = 3$ số `0` vào cuối để đạt độ dài cố định $T_{\max} = 8$: ta được vector `[3, 1, 1, 11, 10, 0, 0, 0]`.
-- Có 2 token ngoài từ điển (`"học_máy"` và `"trên"`) trên tổng số 5 token, nên $\text{OOV} = \frac{2}{5} = 0.4000$.
+<!-- tier:deep -->
+## Đào sâu: Các bẫy tinh vi của chuẩn hóa Unicode NFC và NFD
 
-## Các bước hoạt động
+Trong tiêu chuẩn Unicode, khái niệm **tương đương chuẩn tắc (canonical equivalence)** quy định rằng một chữ cái tổ hợp sẵn như `U+1EBF` (`ế`) và chuỗi tách rời `U+0065 U+0302 U+0301` (`e` + dấu mũ + dấu sắc) đại diện cho cùng một ký tự trừu tượng, nhưng Python chỉ so sánh từng code point theo đúng thứ tự lưu trữ trong bộ nhớ.
 
-Một pipeline tiền xử lý văn bản tiếng Việt tiêu chuẩn gồm bốn bước tuần tự:
+Điều đáng ngại ở tiếng Việt là **dấu thanh và dấu mũ tạo thành chuỗi nhiều dấu tổ hợp (`Combining Marks`, nhóm `\p{Mn}`)**. Trong chuẩn `NFD`, thứ tự hai dấu tổ hợp được sắp xếp cố định theo lớp kết hợp chuẩn tắc *Canonical Combining Class* (CCC): dấu phụ chữ cái như dấu mũ `U+0302` (`CCC=230`) hay dấu móc `U+031B` cho `ơ`, `ư` (`CCC=216`) đi kèm dấu thanh `U+0300`, `U+0301`, `U+0309`, `U+0303`, `U+0323` (`CCC=220` hoặc `230`). Hệ quả thực tế có ba bẫy kỹ thuật:
 
-1. **Chuẩn hóa bảng mã và khoảng trắng**: Gọi `unicodedata.normalize("NFC", text)` ngay đầu pipeline để đưa toàn bộ văn bản về dạng tổ hợp chuẩn, sau đó thu gọn nhiều khoảng trắng liên tiếp thành một dấu cách duy nhất.
-2. **Làm sạch bề mặt và tách dấu câu**: Đưa về chữ thường nếu bài toán không nhạy cảm với chữ hoa, chèn khoảng trắng quanh dấu câu phổ biến (như `. , ! ? ; :`) để dấu câu không dính liền vào âm tiết cuối.
-3. **Tách từ ghép tiếng Việt**: Áp dụng Longest Matching dựa trên từ điển từ ghép (hoặc dùng thư viện tách từ tiếng Việt đã huấn luyện sẵn trên tập dữ liệu thực tế) để nối các âm tiết thuộc cùng một từ ghép bằng dấu gạch dưới `_`.
-4. **Xây dựng từ điển trên tập huấn luyện và mã hóa**: Chỉ gọi `fit()` trên tập huấn luyện để tạo `token_to_id_`, lọc bỏ từ quá hiếm nếu tần suất nhỏ hơn `min_freq`, rồi mới gọi `encode()` cho cả tập huấn luyện, tập kiểm định và tập kiểm thử.
-
-## Đọc hiểu code mẫu
-
-Trong file `examples/natural-language-processing/nlp-01.py`, toàn bộ quy trình trên được cài đặt bằng Python thuần và chia làm ba khối:
-
-- **Khối `unicode_norm`**: Hàm `inspect_unicode_forms` chuyển cùng một chuỗi sang `NFC` và `NFD`, liệt kê mã `U+XXXX` của từng code point để bạn quan sát trực tiếp từ `"tiếng"` tăng từ `5` lên `7` ký tự như thế nào. Hàm `normalize_vietnamese_unicode` dùng `unicodedata.normalize("NFC", text)` kết hợp `re.sub(r"\s+", " ", ...)` để chuẩn hóa an toàn mọi chuỗi đầu vào.
-- **Khối `vietnamese_segment`**: Hàm `clean_text` tách dấu câu khỏi âm tiết bằng `re.sub(r"([.,!?;:()\"'])", r" \1 ", normalized)` nhưng vẫn giữ nguyên dấu gạch nối bên trong từ ghép như `"nơ-ron"`. Sau đó `longest_matching_segment` duyệt từ trái sang phải với `max_ngram = 6`, giúp nhận diện trọn vẹn cả các cụm dài như `"xử_lý_ngôn_ngữ_tự_nhiên"` thay vì chặt nhỏ thành từng âm tiết rời.
-- **Khối `vocab_encode`**: Lớp `TextTokenizer` tuân theo giao diện `fit` của `scikit-learn`. Khi gọi `fit()`, bộ đếm `Counter` sắp xếp các token theo tần suất giảm dần rồi theo thứ tự bảng chữ cái để bảng `token_to_id_` hoàn toàn tất định giữa các lần chạy. Trên tập huấn luyện mẫu gồm 3 câu, từ điển thu được kích thước $\lvert \mathcal{V} \rvert = 14$ (gồm `[PAD]`, `[UNK]` và 12 token từ vựng/dấu câu), câu kiểm thử 5 token được mã hóa thành `[3, 1, 1, 11, 10, 0, 0, 0]` với tỉ lệ OOV bằng `0.4000`, khớp chính xác với phần tính bằng tay.
-
-## Khi nào dùng tách từ ghép và khi nào dùng Subword?
-
-Không phải mọi mô hình NLP tiếng Việt đều yêu cầu tách từ ghép bằng dấu gạch dưới `_`. Việc lựa chọn đơn vị token phụ thuộc vào kiến trúc mô hình bạn sử dụng:
-
-- **Mô hình thống kê và mạng nông (Bag-of-Words, TF-IDF, Naive Bayes, Logistic Regression, Word2Vec)**: Nên tách từ ghép tiếng Việt (`học_máy`, `sinh_viên`) trước khi đếm tần suất hoặc học embedding. Điều này giúp mô hình giữ được ngữ nghĩa của cụm từ ghép mà không làm bùng nổ số lượng N-gram một cách lãng phí.
-- **Mô hình Transformer hiện đại dùng Subword (BPE, WordPiece, SentencePiece)**: Các mô hình đa ngôn ngữ như mBERT hay XLM-RoBERTa thường tách trực tiếp chuỗi NFC thành các mảnh subword nhỏ hơn từ, nên không cần bước nối dấu gạch dưới. Ngược lại, một số mô hình chuyên biệt cho tiếng Việt như PhoBERT vẫn thực hiện bước tách từ ghép trước khi chạy BPE để giữ ranh giới từ tiếng Việt rõ ràng hơn. Dù dùng phương pháp nào, bước **chuẩn hóa Unicode NFC** vẫn luôn là yêu cầu bắt buộc.
-
-## Lỗi thường gặp
-
-- **Quên chuẩn hóa NFC trước khi xử lý regex hoặc tra từ điển**: Chuỗi NFD làm cho ký tự có dấu tách thành ký tự gốc cộng ký tự dấu tổ hợp, dẫn tới trượt regex, tính sai độ dài chuỗi hoặc làm tăng tỉ lệ `[UNK]` giả tạo.
-- **Dùng trực tiếp `text.split()` cho tiếng Việt**: Vừa không tách được dấu câu dính ở cuối âm tiết (như `"máy,"` khác `"máy"`), vừa phá vỡ toàn bộ từ ghép đa âm tiết.
-- **Hạ chữ thường một cách mù quáng cho mọi bài toán**: Với bài toán phân loại chủ đề hoặc phân tích cảm xúc, hạ chữ thường giúp giảm kích thước từ điển; nhưng với bài toán nhận diện thực thể có tên (NER) như phân biệt tên riêng `"Việt Nam"` hay tổ chức `"FPT"`, thông tin viết hoa là dấu hiệu rất quan trọng không nên xóa bỏ.
-- **Xây từ điển `fit()` trên cả tập kiểm thử**: Đưa từ vựng của tập kiểm thử vào `token_to_id_` gây ra rò rỉ dữ liệu (data leakage), khiến kết quả đánh giá không phản ánh đúng tình huống thực tế khi mô hình gặp từ mới hoàn toàn.
-
-## Bài tập
-
-Hãy hoàn thành 4 câu hỏi trắc nghiệm và bài tập lập trình `preprocess_and_segment` ở phần thực hành bên dưới để kiểm tra khả năng chuẩn hóa Unicode NFC, làm sạch dấu câu và cài đặt thuật toán Longest Matching bằng Python.
-
-## Tóm tắt
-
-- Luôn chuẩn hóa văn bản tiếng Việt về dạng **Unicode NFC** ngay đầu pipeline để tránh lỗi sai khác mã ký tự giữa `NFC` và `NFD`.
-- Khoảng trắng trong tiếng Việt phân tách âm tiết chứ không phân tách từ; cần bước tách từ ghép (như Longest Matching) để giữ trọn nghĩa của từ đa âm tiết (`sinh_viên`, `học_máy`).
-- Chỉ gọi `fit()` xây từ điển trên tập huấn luyện, dành sẵn `[PAD]` ($0$) và `[UNK]` ($1$) để đệm độ dài cố định và xử lý từ mới ở tập kiểm thử.
+1. **Vỡ biểu thức chính quy cổ điển:** Trong thư viện `re` chuẩn của Python, lớp ký tự `\w` khớp chữ cái Unicode nhưng **không khớp dấu tổ hợp thuộc nhóm `Mn`**. Vì vậy trên chuỗi `NFD`, `re.findall(r"\w+", "tiếng")` tách sai thành `['tie', 'ng']` thay vì `['tiếng']`, xóa sạch toàn bộ dấu thanh tiếng Việt một cách âm thầm.
+2. **Độ dài chuỗi và chỉ số ký tự không bất biến:** Một mô hình NER cần ánh xạ vị trí ký tự `(char_start, char_end)` sẽ lệch hoàn toàn nếu tập dữ liệu gốc ở dạng `NFC` còn văn bản đầu vào ở dạng `NFD` (một chữ `'ế'` chiếm `1` chỉ số ở `NFC` nhưng chiếm `3` chỉ số ở `NFD`).
+3. **Phân biệt `NFC` với `NFKC` và vị trí dấu thanh:** `NFC` giữ nguyên hình thái tương đương chuẩn tắc mà không làm biến dạng ký tự đặc biệt; ngược lại `NFKC` ép thêm các ký tự tương thích (như chữ mũ `²` thành `2` hay phân số `½` thành `1/2`), nên chỉ dùng `NFKC` khi có chủ đích làm sạch dữ liệu web. Ngoài ra, tiếng Việt còn tồn tại hai biến thể gõ dấu kiểu cũ và mới (`"hòa"` so với `"hoà"`): cả hai đều là `NFC` hợp lệ nhưng khác code point, vì vậy bộ tách từ hoặc bước tiền xử lý nâng cao thường cần thêm bước chuẩn hóa quy tắc đặt dấu thanh tiếng Việt thống nhất.
 
 ## Tài liệu tham khảo
 

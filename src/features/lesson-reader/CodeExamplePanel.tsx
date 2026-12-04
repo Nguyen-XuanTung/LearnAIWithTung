@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, FileCode2, Maximize2, Minimize2, Terminal } from 'lucide-react';
 import { assetPath } from '../../lib/contentLoader';
 import type { CourseId, VerifiedExamplePayload } from '../../types/curriculum';
@@ -20,11 +20,16 @@ export const CodeExamplePanel: React.FC<CodeExamplePanelProps> = ({
   isBookmarked,
   onToggleBookmark,
 }) => {
-  const [activeTab, setActiveTab] = useState<string>('full');
+  const [activeTab, setActiveTab] = useState<string | null>(null);
   const [showLineNumbers, setShowLineNumbers] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showColabModal, setShowColabModal] = useState(false);
+
+  useEffect(() => {
+    setActiveTab(null);
+    setExpanded(false);
+  }, [lessonId, example?.id]);
 
   if (!example) {
     return (
@@ -39,10 +44,10 @@ export const CodeExamplePanel: React.FC<CodeExamplePanelProps> = ({
     { key: 'full', label: `Toàn bộ (${example.fileName})`, code: example.fullCode, startLine: 1 },
   ];
 
-  const currentTab = tabs.find((t) => t.key === activeTab) ?? tabs[tabs.length - 1];
+  const currentTab = (activeTab ? tabs.find((t) => t.key === activeTab) : undefined) ?? tabs[0];
   const lines = currentTab.code.split('\n');
-  const isLong = lines.length > 36;
-  const displayedLines = !expanded && isLong ? lines.slice(0, 36) : lines;
+  const isLong = lines.length > 24;
+  const displayedLines = !expanded && isLong ? lines.slice(0, 24) : lines;
 
   const pyDownloadUrl = assetPath(`downloads/examples/${courseId}/${lessonId}.py`);
   const nbDownloadUrl = assetPath(`downloads/notebooks/${courseId}/${lessonId}.ipynb`);

@@ -155,4 +155,47 @@ describe('QuizPanel, ExercisePanel, and LessonReader integration', () => {
     const saved = await progressRepo.getNotesForLesson('fnd-09');
     expect(saved[0]?.content).toBe('Ghi chú đã lưu từ trước');
   });
+
+  it('switches 3 learning tiers, lazily mounts Đào sâu DOM, updates TOC, and defaults code panel to core snippet', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const { container } = render(
+      <MemoryRouter initialEntries={['/lesson/fnd-01']}>
+        <Routes>
+          <Route path="/lesson/:lessonId" element={<LessonReaderPage />} />
+          <Route path="/" element={<div>Dashboard Fallback</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole('heading', { name: /Python dành cho Machine Learning/i })).toBeInTheDocument();
+
+    // Defaults to "Nắm vững" tab, keeps Đào sâu collapsed and unmounted
+    const coreTab = screen.getByRole('tab', { name: /Nắm vững/i });
+    const quickTab = screen.getByRole('tab', { name: /Hiểu nhanh/i });
+    expect(coreTab).toHaveAttribute('aria-selected', 'true');
+    const deepToggle = container.querySelector('#deep-dive-section button[aria-expanded]') as HTMLButtonElement | null;
+    expect(deepToggle).not.toBeNull();
+    expect(deepToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('heading', { name: /Tài liệu tham khảo/i })).not.toBeInTheDocument();
+
+    // CodeExamplePanel defaults to the first core snippet rather than full file
+    const firstSnippetTab = await screen.findByRole('tab', { name: /Tiền xử lý bằng comprehension/i });
+    expect(firstSnippetTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /Toàn bộ \(fnd-01\.py\)/i })).toHaveAttribute('aria-selected', 'false');
+
+    // Expanding Tầng 3 mounts Đào sâu and updates TOC
+    fireEvent.click(deepToggle!);
+    expect(deepToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByRole('heading', { name: /Tài liệu tham khảo/i })).toBeInTheDocument();
+    const tocAside = container.querySelector('aside');
+    expect(tocAside?.textContent).toContain('Tài liệu tham khảo');
+
+    // Switching to Hiểu nhanh trims TOC to quick tier and shows CTA back to Nắm vững
+    fireEvent.click(quickTab);
+    expect(quickTab).toHaveAttribute('aria-selected', 'true');
+    expect(tocAside?.textContent).not.toContain('Kiến thức cần nhớ');
+    const backToCoreBtn = await screen.findByRole('button', { name: /Mở tầng Nắm vững/i });
+    fireEvent.click(backToCoreBtn);
+    expect(coreTab).toHaveAttribute('aria-selected', 'true');
+  });
 });

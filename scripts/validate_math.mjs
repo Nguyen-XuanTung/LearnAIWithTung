@@ -12,6 +12,10 @@ const glossaryPath = path.join(root, 'src', 'generated', 'glossary.json');
 const stats = {
   lessonDisplay: 0,
   lessonInline: 0,
+  defaultDisplay: 0,
+  defaultInline: 0,
+  deepDisplay: 0,
+  deepInline: 0,
   quizAndExercise: 0,
   assessments: 0,
   references: 0,
@@ -82,7 +86,14 @@ if (fs.existsSync(lessonsDir)) {
   for (const file of fs.readdirSync(lessonsDir).sort()) {
     if (!file.endsWith('.json')) continue;
     const data = JSON.parse(fs.readFileSync(path.join(lessonsDir, file), 'utf8'));
-    scanMarkdown(file, data.markdown || '', 'lessonDisplay', 'lessonInline');
+    if (data.tiers) {
+      scanMarkdown(file, `${data.tiers.quick || ''}\n${data.tiers.core || ''}`, 'defaultDisplay', 'defaultInline');
+      scanMarkdown(file, data.tiers.deep || '', 'deepDisplay', 'deepInline');
+      stats.lessonDisplay = stats.defaultDisplay + stats.deepDisplay;
+      stats.lessonInline = stats.defaultInline + stats.deepInline;
+    } else {
+      scanMarkdown(file, data.markdown || '', 'lessonDisplay', 'lessonInline');
+    }
     for (const q of data.quizzes || []) {
       scanMarkdown(`${file}#${q.id}`, q.question || '', 'quizAndExercise', 'quizAndExercise');
       scanMarkdown(`${file}#${q.id}-exp`, q.explanation || '', 'quizAndExercise', 'quizAndExercise');
@@ -147,9 +158,19 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
+const hasTiers = stats.defaultDisplay + stats.defaultInline + stats.deepDisplay + stats.deepInline > 0;
+const defaultVisibleCount = hasTiers
+  ? stats.defaultDisplay + stats.defaultInline
+  : stats.lessonDisplay + stats.lessonInline;
+const defaultDispOut = hasTiers ? stats.defaultDisplay : stats.lessonDisplay;
+const defaultInlOut = hasTiers ? stats.defaultInline : stats.lessonInline;
+const deepDiveCount = stats.deepDisplay + stats.deepInline;
+
 console.log(
   `PASS: 0 KaTeX syntax errors (strict: false) across ${totalChecks} expressions ` +
     `(unique=${uniqueAll.size}, uniqueDisplay=${uniqueDisplay.size}; ` +
+    `lessonDefault=${defaultVisibleCount} [${defaultDispOut} disp, ${defaultInlOut} inl], ` +
+    `lessonDeep=${deepDiveCount} [${stats.deepDisplay} disp, ${stats.deepInline} inl], ` +
     `lessonDisplay=${stats.lessonDisplay}, lessonInline=${stats.lessonInline}, ` +
     `quizExercise=${stats.quizAndExercise}, assessments=${stats.assessments}, references=${stats.references}).`,
 );

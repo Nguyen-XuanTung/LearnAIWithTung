@@ -12,7 +12,7 @@
         "Chỉ cần gọi `model.eval()` trước vòng lặp, vì khi chuyển sang chế độ đánh giá thì PyTorch không bao giờ lưu các tensor trung gian nữa"
       ],
       "correctAnswer": 1,
-      "explanation": "`model.eval()` và `torch.no_grad()` là hai cơ chế độc lập. `model.eval()` thay đổi hành vi của các lớp phụ thuộc chế độ như `Dropout` (tắt ngẫu nhiên hóa) và `BatchNorm` (dùng `running_mean` và `running_var` thay vì thống kê của batch hiện tại). Trong khi đó, `torch.no_grad()` tắt bộ máy `autograd` để không lưu activation trung gian phục vụ `backward()`, giúp tiết kiệm bộ nhớ và tăng tốc đáng kể."
+      "explanation": "`model.eval()` tắt `Dropout` và khóa `BatchNorm` theo `running_mean`/`running_var`, còn `torch.no_grad()` tắt `autograd` để không lưu đồ thị tính toán và tiết kiệm bộ nhớ."
     },
     {
       "id": "dl-09-q2",
@@ -25,14 +25,14 @@
         "`0.55`"
       ],
       "correctAnswer": 2,
-      "explanation": "Thay vì cộng trung bình thô $(0.80 + 0.30) / 2 = 0.55$ vốn coi batch phần dư `18` mẫu ngang hàng với batch `32` mẫu, ta nhân mỗi batch loss với kích thước tương ứng rồi chia tổng số mẫu: $(0.80 \\times 32 + 0.30 \\times 18) / 50 = (25.6 + 5.4) / 50 = 0.62$."
+      "explanation": "Tính trung bình có trọng số theo kích thước từng batch thay vì trung bình thô: $(0.80 \\times 32 + 0.30 \\times 18) / 50 = (25.6 + 5.4) / 50 = 0.62$."
     },
     {
       "id": "dl-09-q3",
       "type": "true_false",
       "question": "Cũng giống như `BatchNorm1d` hay `BatchNorm2d`, lớp `nn.LayerNorm` duy trì hai bộ đệm `running_mean` và `running_var` cập nhật theo từng batch nên cho đầu ra khác nhau giữa `model.train()` và `model.eval()`.",
       "correctAnswer": false,
-      "explanation": "Sai. `LayerNorm` chuẩn hóa độc lập trên các trục đặc trưng của từng mẫu hoặc từng token (ví dụ dọc trục `d_model` trên tensor `(N, T, d_model)`), hoàn toàn không phụ thuộc vào các mẫu khác trong batch và không lưu `running_mean` hay `running_var`. Do đó, hành vi của `LayerNorm` giống hệt nhau ở `model.train()` và `model.eval()`."
+      "explanation": "Sai. `LayerNorm` chuẩn hóa độc lập dọc trục đặc trưng của từng mẫu/token, không lưu `running_mean` hay `running_var`, nên kết quả ở `train()` và `eval()` giống hệt nhau."
     },
     {
       "id": "dl-09-q4",
@@ -45,7 +45,7 @@
         "`optimizer.state_dict()`, số `epoch` hiện tại và chỉ số tốt nhất như `best_val_loss`"
       ],
       "correctAnswer": 3,
-      "explanation": "Các optimizer thích nghi như `Adam` hay `AdamW` lưu trạng thái động lực (`exp_avg`, `exp_avg_sq` và bộ đếm `step`) bên trong `optimizer.state_dict()`. Nếu không lưu và nạp lại `optimizer.state_dict()` cùng với `epoch` và `best_val_loss`, quá trình huấn luyện khi resume sẽ bị mất thông tin bước học và quán tính, gây sốc gradient."
+      "explanation": "`AdamW` lưu các bộ đệm động lực (`exp_avg`, `exp_avg_sq`, `step`) trong `optimizer.state_dict()`; cần lưu và nạp lại cùng `epoch` và `best_val_loss` để tránh sốc gradient khi resume."
     }
   ],
   "exercises": [

@@ -29,7 +29,40 @@ REQUIRED_HEADING_KEYWORDS = [
     "tài liệu tham khảo",
 ]
 
+TIER_MARKERS = ("quick", "core", "deep")
+TIER_MARKER_RE = re.compile(r"^\s*<!--\s*tier\s*:\s*(quick|core|deep)\s*-->\s*$", re.I | re.M)
+
 PLACEHOLDER_PATTERNS = ("TODO", "TBD", "coming soon", "sẽ bổ sung sau", "lorem ipsum")
+
+
+def split_tiers(body: str) -> tuple[dict[str, str] | None, list[str]]:
+    """Parse <!-- tier:quick -->, <!-- tier:core -->, <!-- tier:deep --> sections if present."""
+    matches = list(TIER_MARKER_RE.finditer(body))
+    if not matches:
+        return None, []
+    errs: list[str] = []
+    tiers: dict[str, str] = {}
+    seen_order: list[str] = []
+    for idx, m in enumerate(matches):
+        key = m.group(1).lower()
+        start = m.end()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(body)
+        chunk = body[start:end].strip()
+        if key in tiers:
+            errs.append(f"duplicate tier marker '{key}'")
+        tiers[key] = chunk
+        seen_order.append(key)
+    if tuple(seen_order) != TIER_MARKERS:
+        errs.append(f"tiers must appear once in order quick, core, deep (got {seen_order})")
+    for req in TIER_MARKERS:
+        if not tiers.get(req):
+            errs.append(f"tier '{req}' is missing or empty")
+    return (tiers if not errs else None), errs
+
+
+def count_prose_words(md: str) -> int:
+    no_code = re.sub(r"```.*?```", " ", md, flags=re.S)
+    return len(re.findall(r"\S+", no_code))
 
 
 def strip_accents(text: str) -> str:
@@ -140,11 +173,42 @@ def validate_lesson(
         if pat.lower() in body.lower():
             errors.append(f"{lid}: placeholder text '{pat}' found in lesson markdown")
 
-    headings = extract_headings(body)
-    h_lower = " ".join(str(h["text"]).lower() for h in headings)
-    for kw in REQUIRED_HEADING_KEYWORDS:
-        if kw not in h_lower:
-            errors.append(f"{lid}: missing required section heading containing '{kw}'")
+    tiers, tier_errs = split_tiers(body)
+    for te in tier_errs:
+        errors.append(f"{lid}: {te}")
+
+    if tiers is not None:
+        tier_headings = {k: extract_headings(tiers[k]) for k in TIER_MARKERS}
+        headings = [*tier_headings["quick"], *tier_headings["core"], *tier_headings["deep"]]
+        clean_markdown = "\n\n".join(tiers[k] for k in TIER_MARKERS)
+        core_h_lower = " ".join(str(h["text"]).lower() for h in tier_headings["core"])
+        deep_h_lower = " ".join(str(h["text"]).lower() for h in tier_headings["deep"])
+        if "kiến thức cần nhớ" not in core_h_lower:
+            errors.append(f"{lid}: core tier missing required heading 'Kiến thức cần nhớ'")
+        if "tài liệu tham khảo" not in deep_h_lower:
+            errors.append(f"{lid}: deep tier missing required heading 'Tài liệu tham khảo'")
+        qw = count_prose_words(tiers["quick"])
+        cw = count_prose_words(tiers["core"])
+        dw = count_prose_words(tiers["deep"])
+        default_words = qw + cw
+        reading_stats = {
+            "quickWords": qw,
+            "coreWords": cw,
+            "deepWords": dw,
+            "defaultWords": default_words,
+            "totalWords": default_words + dw,
+            "quickMinutes": max(3, min(6, round(qw / 150))) if qw > 0 else 3,
+            "coreMinutes": max(6, round(default_words / 140)) if default_words > 0 else int(lesson["estimatedMinutes"]),
+        }
+    else:
+        headings = extract_headings(body)
+        clean_markdown = body
+        tier_headings = None
+        reading_stats = None
+        h_lower = " ".join(str(h["text"]).lower() for h in headings)
+        for kw in REQUIRED_HEADING_KEYWORDS:
+            if kw not in h_lower:
+                errors.append(f"{lid}: missing required section heading containing '{kw}'")
 
     # Check raw | inside inline math
     for line_no, line in enumerate(body.splitlines(), start=1):
@@ -196,8 +260,9 @@ def validate_lesson(
 
     lesson_payload = {
         **lesson,
-        "markdown": body,
+        "markdown": clean_markdown,
         "headings": headings,
+        **({"tiers": tiers, "tierHeadings": tier_headings, "readingStats": reading_stats} if tiers is not None else {}),
         "diagramUrl": f"diagrams/{lid}.svg",
         "quizzes": quizzes,
         "exercises": exercises,
@@ -207,7 +272,7 @@ def validate_lesson(
     }
 
     # Strip fenced code blocks and display/inline LaTeX boilerplate before indexing search words
-    prose_only = re.sub(r"```.*?```", " ", body, flags=re.S)
+    prose_only = re.sub(r"```.*?```", " ", clean_markdown, flags=re.S)
     prose_only = re.sub(r"\$\$.*?\$\$", " ", prose_only, flags=re.S)
     prose_only = re.sub(r"\\[a-zA-Z]+", " ", prose_only)
     plain_text = re.sub(r"[#`*_\[\]()>$]", " ", prose_only)

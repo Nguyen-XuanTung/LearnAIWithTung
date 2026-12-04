@@ -12,14 +12,14 @@
         "Giữ nguyên đầu ra `1000` lớp của ImageNet và lấy 3 kênh logit đầu tiên làm dự đoán cho 3 lớp bệnh lý"
       ],
       "correctAnswer": 2,
-      "explanation": "Với dữ liệu ít và Domain Shift đáng kể, huấn luyện từ đầu rất dễ quá khớp, còn Linear Probing cứng nhắc không điều chỉnh được biểu diễn tầng sâu cho miền y tế. Đóng băng các tầng đầu (giữ bộ lọc cạnh, góc tổng quát và đặt `.eval()`), mở khóa khối sâu cùng head mới với tốc độ học phân tầng nhỏ cho backbone kết hợp tăng cường dữ liệu là lựa chọn cân bằng nhất."
+      "explanation": "Với dữ liệu ít và Domain Shift lớn, đóng băng tầng đầu ở `.eval()`, mở khóa các khối sâu cùng head với Differential LR nhỏ và tăng cường dữ liệu là cân bằng nhất."
     },
     {
       "id": "cv-10-q2",
       "type": "true_false",
       "question": "Khi thực hiện Linear Probing (đặt `requires_grad = False` cho toàn bộ backbone và chỉ huấn luyện lớp `fc` mới), ta chỉ cần gọi `model.train()` ở đầu mỗi epoch là đủ, vì các tham số BatchNorm đã bị đóng băng nên `running_mean` và `running_var` sẽ không thay đổi.",
       "correctAnswer": false,
-      "explanation": "Sai. Thuộc tính `requires_grad = False` chỉ ngăn tính gradient cho `weight` (gamma) và `bias` (beta) của lớp `BatchNorm2d`, chứ KHÔNG ngăn lớp này cập nhật bộ đệm `running_mean` và `running_var` trong lượt truyền xuôi khi ở chế độ `.train()`. Nếu huấn luyện với batch nhỏ hoặc dữ liệu có Domain Shift, thống kê tiền huấn luyện sẽ bị trôi hỏng, do đó mọi khối đóng băng phải được đặt rõ về `.eval()`."
+      "explanation": "Sai. `requires_grad = False` chỉ khóa trọng số $(\\gamma, \\beta)$ chứ không ngăn `BatchNorm2d` cập nhật `running_mean` và `running_var` khi chạy `.train()`, nên bắt buộc đặt các khối đóng băng về `.eval()`."
     },
     {
       "id": "cv-10-q3",
@@ -32,7 +32,7 @@
         "`[0.9646, 1.4657, -1.1073]`"
       ],
       "correctAnswer": 3,
-      "explanation": "Sau `cv2.cvtColor(..., cv2.COLOR_BGR2RGB)`, pixel `(2, 2)` có giá trị `RGB = [180, 200, 40]`. Chia `255.0` cho `[0.7059, 0.7843, 0.1569]`, sau đó chuẩn hóa từng kênh theo ImageNet: kênh R `(0.7059 - 0.485)/0.229 = 0.9646`, kênh G `(0.7843 - 0.456)/0.224 = 1.4657`, kênh B `(0.1569 - 0.406)/0.225 = -1.1073`. Đáp án `[-1.4329, 1.4657, 1.3328]` là kết quả sai nếu quên chuyển `BGR` sang `RGB`."
+      "explanation": "Đổi `BGR -> RGB` cho `[180, 200, 40]`, chia `255.0` thành `[0.7059, 0.7843, 0.1569]` rồi chuẩn hóa từng kênh ImageNet cho `[0.9646, 1.4657, -1.1073]`."
     },
     {
       "id": "cv-10-q4",
@@ -45,7 +45,7 @@
         "Vì hàm mất mát `CrossEntropyLoss` không truyền được gradient về lớp tích chập khi dùng cùng một tốc độ học"
       ],
       "correctAnswer": 0,
-      "explanation": "Lớp `head` mới được khởi tạo ngẫu nhiên nên ở các epoch đầu tạo ra gradient rất lớn. Nếu dùng tốc độ học lớn cho cả backbone, gradient ban đầu từ `head` chưa ổn định sẽ làm xáo trộn mạnh các bộ lọc đặc trưng đã học công phu trên tập nguồn (hiện tượng catastrophic forgetting)."
+      "explanation": "Head mới khởi tạo ngẫu nhiên tạo gradient lớn ở các epoch đầu; gán tốc độ học nhỏ cho backbone giúp tránh phá hỏng bộ lọc tiền huấn luyện (catastrophic forgetting) trong khi head kịp hội tụ."
     }
   ],
   "exercises": [

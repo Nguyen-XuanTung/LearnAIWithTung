@@ -87,9 +87,36 @@ export interface CodingExercise {
   rubric?: string[];
 }
 
+export type LearningTier = 'quick' | 'core' | 'deep';
+
+export interface LessonTiers {
+  quick: string;
+  core: string;
+  deep: string;
+}
+
+export interface LessonTierHeadings {
+  quick: HeadingItem[];
+  core: HeadingItem[];
+  deep: HeadingItem[];
+}
+
+export interface LessonReadingStats {
+  quickWords: number;
+  coreWords: number;
+  deepWords: number;
+  defaultWords: number;
+  totalWords: number;
+  quickMinutes: number;
+  coreMinutes: number;
+}
+
 export interface LessonPayload extends LessonMeta {
   markdown: string;
   headings: HeadingItem[];
+  tiers?: LessonTiers;
+  tierHeadings?: LessonTierHeadings;
+  readingStats?: LessonReadingStats;
   diagramUrl: string;
   quizzes: QuizQuestion[];
   exercises: CodingExercise[];
