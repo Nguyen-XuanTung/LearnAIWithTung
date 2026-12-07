@@ -1,12 +1,12 @@
 {
   "id": "nlp-12",
   "slug": "end-to-end-nlp-project",
-  "course": "natural-language-processing",
-  "order": 12,
-  "title": "Dự án NLP hoàn chỉnh: Phân loại và tìm kiếm tiếng Việt",
-  "englishTitle": "End-to-end NLP Project",
+  "course": "nlp",
+  "order": 9,
+  "title": "Dự án NLP hoàn chỉnh tiếng Việt",
+  "englishTitle": "End-to-End Vietnamese NLP Project",
   "difficulty": "intermediate",
-  "estimatedMinutes": 17,
+  "estimatedMinutes": 16,
   "prerequisites": [
     "nlp-03",
     "nlp-09",
@@ -15,142 +15,255 @@
   "tags": [
     "project",
     "vietnamese-nlp",
+    "sentiment",
     "semantic-search"
   ],
   "sources": [
     "slp3",
     "sklearn",
-    "pytorch-docs"
+    "hf-nlp"
+  ],
+  "libraries": [
+    "pandas",
+    "scikit-learn",
+    "torch"
+  ],
+  "objectives": [
+    "Kết hợp phân loại bình luận tiếng Việt trên product_reviews_vi.csv và tìm kiếm phản hồi tương đồng.",
+    "So sánh khách quan TF-IDF baseline với mô hình embedding/neural và phân tích lỗi sai."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\nBài tổng kết này ghép toàn bộ quy trình NLP thành hệ thống **phân loại chủ đề và tìm kiếm ngữ nghĩa Hybrid tiếng Việt** chạy trên CPU với bộ dữ liệu `240` câu thuộc bốn lĩnh vực.\n\nHệ thống giải quyết bài toán thực tế nơi dữ liệu trộn `NFD`/`NFC`, câu ngắn có từ khóa chuyên ngành xen lẫn diễn đạt đồng nghĩa, và cần kiểm soát chống rò rỉ dữ liệu từ bước tách từ tới chọn ngưỡng kết hợp.\n\n![Sơ đồ kiến trúc dự án NLP tiếng Việt: Tiền xử lý NFC và tách từ ghép, hai nhánh TF-IDF và Neural Subword Embedding, phân loại chủ đề và tìm kiếm ngữ nghĩa Hybrid](/diagrams/nlp-12.svg)\n\n**Quan sát hình:** Văn bản được chuẩn hóa `NFC`, tách từ ghép Longest Matching và chia `160` train / `40` val / `40` test trước khi dựng từ điển. Hệ thống chạy song song **TF-IDF + Logistic Regression** (`nlp-03`) và **Neural Subword Embedding** (`nlp-09`, `nlp-11`) tối ưu Cross-Entropy + Contrastive Cosine, rồi hợp nhất thành **Hybrid Search**.\n\n**Công thức quan trọng nhất:** Điểm xếp hạng **Hybrid Search** nội suy giữa độ tương đồng ngữ nghĩa dày và độ khớp từ khóa:\n\n$$s_{\\text{hybrid}}(q, d) = \\alpha \\, \\big(\\tilde{h}_q^\\top \\tilde{h}_d\\big) + (1 - \\alpha) \\, \\cos_{\\text{tfidf}}(q, d)$$\n\nTrọng số $\\alpha$ chọn trên Validation giúp cân bằng khả năng hiểu đồng nghĩa với độ nhạy từ khóa chuyên ngành.\n\n**Khi nào nên sử dụng:** Dùng làm kiến trúc tham chiếu cho hệ thống phân loại và truy xuất tiếng Việt gọn nhẹ trên CPU; luôn chia tập trước khi khớp từ điển hoặc TF-IDF và chỉ chọn $\\alpha$ trên Validation.\n\n| Thành phần | Tín hiệu chính | Độ trễ | Vai trò |\n| --- | --- | --- | --- |\n| **TF-IDF + LogReg** | Từ khóa 1-2 gram thưa | `~1.1 ms` | Baseline nhanh, khớp từ khóa |\n| **Neural Subword** | Từ ghép, âm tiết, 3-ký tự | `~68 ms` | Giảm OOV, hiểu đồng nghĩa |\n| **Hybrid Search** | Tổ hợp lồi theo $\\alpha$ | Thấp trên CPU | Cân bằng ngữ nghĩa và từ khóa |\n\n**Ví dụ đơn giản:** Trên `40` câu Test, `Neural Subword` nâng `Macro-F1` từ `0.8768` (`TF-IDF`) lên `0.9261`. Ở tìm kiếm với $\\alpha = 0.85$, `Hybrid Search` đạt `P@1 = 0.9500`, `P@3 = 0.9083` và `MRR@5 = 0.9583` (vượt `P@1 = 0.6000` của TF-IDF), đồng thời xử lý đúng câu dạng `NFD` `\"Lãi suất vay ngân hàng mua nhà hiện nay\"`.",
-    "core": "## Kiến trúc hai nhánh và quy trình chống rò rỉ dữ liệu\n\nKết hợp `Pipeline` TF-IDF từ `nlp-03`, đặc trưng subword từ `nlp-09`, chuẩn hóa $\\ell_2$ với học tương phản từ `nlp-11` (cùng chuẩn hóa Unicode NFC và Longest Matching từ `nlp-01`), hệ thống vận hành theo bốn tầng rõ ràng:\n\n1. **Tiền xử lý và tách từ ghép tiếng Việt:** Đưa mọi văn bản thô về Unicode `NFC`, hạ chữ thường, làm sạch dấu câu và áp dụng Longest Matching ghép cụm đa âm tiết tối đa bằng độ dài cụm dài nhất trong từ điển (như cụm 5 âm tiết `xử_lý_ngôn_ngữ_tự_nhiên`). Với nhánh Neural, mỗi từ ghép sinh thêm âm tiết thành phần (`syl:học`, `syl:máy`) và mảnh 3 ký tự (`sub:<họ`, `sub:học`, `sub:ọc>`) để giảm mạnh `[UNK]` trên dữ liệu nhỏ.\n2. **Chia tập phân tầng trước khi trích xuất đặc trưng:** Tách `160` Train / `40` Val / `40` Test với `stratify=labels` và `SEED = 42` trước khi khớp `TfidfVectorizer` hay lập `vocab` (`min_freq=2`).\n3. **Hai bộ phân loại song song:** Nhánh nền `TF-IDF (1,2-gram) + LogisticRegression` chọn tham số `C` trên Validation; nhánh `Neural Subword Embedding` ánh xạ qua `nn.Embedding(..., padding_idx=0)`, tính Masked Mean Pooling theo mặt nạ $m_t = \\mathbb{I}(u_t \\neq 0)$, chiếu qua `ReLU` và chuẩn hóa $\\ell_2$ thành vector $\\tilde{h} \\in \\mathbb{R}^{24}$:\n\n$$\n\\bar{e} = \\frac{\\sum_{t=1}^{T} m_t E[u_t]}{\\max\\big(\\sum_{t=1}^{T} m_t,\\, 1\\big)}, \\qquad h = \\text{ReLU}(W_p \\bar{e} + b_p), \\qquad \\tilde{h} = \\frac{h}{\\max(\\lVert h \\rVert_2, \\epsilon)}\n$$\n\n4. **Hàm mất mát kép và tìm kiếm Hybrid:** Trên mỗi mini-batch, nhánh Neural tối ưu tổng $\\mathcal{L} = \\mathcal{L}_{\\text{CE}} + \\lambda \\, \\mathcal{L}_{\\text{con}}$ ($\\lambda = 0.40, \\tau = 0.20$), trong đó $\\mathcal{L}_{\\text{con}}$ kéo các câu cùng nhãn chủ đề $\\mathcal{P}(i)$ lại gần trên mặt cầu đơn vị:\n\n$$\n\\mathcal{L}_{\\text{con}} = -\\frac{1}{\\lvert \\mathcal{A} \\rvert} \\sum_{i \\in \\mathcal{A}} \\frac{1}{\\lvert \\mathcal{P}(i) \\rvert} \\sum_{p \\in \\mathcal{P}(i)} \\ln \\frac{\\exp\\big(\\tilde{h}_i^\\top \\tilde{h}_p / \\tau\\big)}{\\sum_{a \\neq i} \\exp\\big(\\tilde{h}_i^\\top \\tilde{h}_a / \\tau\\big)}\n$$\n\nỞ bước tìm kiếm, điểm xếp hạng kết hợp giữa cosine từ vector dày $\\tilde{h}$ và cosine TF-IDF theo trọng số $\\alpha \\in [0, 1]$ chọn trên Validation, đánh giá qua $\\text{P@}k$ và $\\text{MRR@}5$:\n\n$$\ns_{\\text{hybrid}}(q, d) = \\alpha \\, \\big(\\tilde{h}_q^\\top \\tilde{h}_d\\big) + (1 - \\alpha) \\, \\cos_{\\text{tfidf}}(q, d)\n$$\n\n**Ví dụ tính bằng tay:**\n- **Chuẩn hóa `NFD` và Masked Mean Pooling:** Truy vấn `\"Lãi suất vay ngân hàng\"` ở dạng `NFD` (27 ký tự) chuẩn hóa `NFC` và tách từ ghép thành `[\"lãi_suất\", \"vay\", \"ngân_hàng\"]`. Khi đệm về $T = 4$ (`u = [4, 7, 9, 0]`, $m = [1, 1, 1, 0]$) với $E[4]=[0.6, 0.3], E[7]=[0.3, 0.9], E[9]=[0.9, 0.0]$, Masked Mean Pool chia cho $\\sum m_t = 3$ cho $\\bar{e} = [0.6, 0.4]$ (chuẩn hóa $\\ell_2$ thành $[0.8321, 0.5547]$); chia nhầm cho `4` sẽ làm lệch biên độ đầu vào của bias $b_p$ trước `ReLU`.\n- **Xếp hạng Hybrid ($\\alpha = 0.6$):** Nếu $d_0$ có $s_{\\text{dense}} = 0.8, \\cos_{\\text{tfidf}} = 0.0$ và $d_1$ có $s_{\\text{dense}} = 0.6, \\cos_{\\text{tfidf}} = 1.0$, thì $s_{\\text{hybrid}}(q, d_0) = 0.4800$ còn $s_{\\text{hybrid}}(q, d_1) = 0.6(0.6) + 0.4(1.0) = 0.7600$, đưa $d_1$ lên hạng 1 nhờ khớp từ khóa chuyên ngành.\n\n## Code mẫu: Bộ mã hóa `NeuralTextEncoderClassifier`\n\nĐoạn trích từ `examples/natural-language-processing/nlp-12.py` cài đặt Masked Mean Pooling, chiếu `ReLU`, chuẩn hóa $\\ell_2$ và đầu phân loại tuyến tính:\n\n```python\nclass NeuralTextEncoderClassifier(nn.Module):\n    def __init__(self, vocab_size: int, emb_dim: int, proj_dim: int, num_classes: int) -> None:\n        super().__init__()\n        self.embedding = nn.Embedding(vocab_size, emb_dim, padding_idx=0)\n        self.proj = nn.Linear(emb_dim, proj_dim)\n        self.dropout = nn.Dropout(0.30)\n        self.classifier = nn.Linear(proj_dim, num_classes)\n\n    def encode(self, token_ids: torch.Tensor) -> torch.Tensor:\n        emb = self.embedding(token_ids)\n        mask = (token_ids != 0).unsqueeze(-1).float()\n        mean_emb = (emb * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1.0)\n        return F.normalize(F.relu(self.proj(mean_emb)), p=2, dim=1)\n\n    def forward(self, token_ids: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:\n        emb_vec = self.encode(token_ids)\n        return self.classifier(self.dropout(emb_vec)), emb_vec\n```\n\n- **Trả về đồng thời `(logits, emb_vec)`:** Cho phép tính trực tiếp $\\mathcal{L}_{\\text{CE}}$ trên `logits` và $\\mathcal{L}_{\\text{con}}$ trên vector đơn vị `emb_vec` trong cùng một lượt lan truyền xuôi.\n- **Bảo vệ mẫu số `clamp(min=1.0)` và chuẩn hóa `F.normalize`:** Ngăn chia cho `0` khi chuỗi rỗng và đưa vector câu lên mặt cầu đơn vị 24 chiều.\n- **Kết quả thực nghiệm từ `nlp-12.py`:** Trên câu `\"Học máy và xử lý ngôn ngữ tự nhiên cho sinh viên\"`, cả bản `NFC` (48 ký tự) lẫn `NFD` (61 ký tự) đều tách thành `['học_máy', 'và', 'xử_lý_ngôn_ngữ_tự_nhiên', 'cho', 'sinh_viên']`. Hai bảng dưới đây ghi nhận kết quả đánh giá trên `40` câu Test (tìm kiếm dùng `200` câu Train+Val làm kho tri thức với $\\alpha = 0.85$ chọn trên Val):\n\n| Mô hình phân loại | Val Macro-F1 | Test Accuracy | Test Macro-F1 | Số lỗi Test |\n| --- | --- | --- | --- | --- |\n| `TF-IDF + LogisticRegression` (`C = 0.5`) | `0.8268` | `0.8750` | `0.8768` | `5 / 40` |\n| `Neural Subword Embedding` (`epoch 13`, `vocab = 1754`) | `0.8759` | `0.9250` | `0.9261` | `3 / 40` |\n\n| Phương pháp tìm kiếm | P@1 | P@3 | MRR@5 |\n| --- | --- | --- | --- |\n| `TF-IDF Cosine` | `0.6000` | `0.6333` | `0.7279` |\n| `Dense Embedding` | `0.9500` | `0.9000` | `0.9583` |\n| `Hybrid (0.85 Dense + 0.15 TF-IDF)` | `0.9500` | `0.9083` | `0.9583` |\n\n## Phân tích lỗi, lựa chọn phương án và lỗi thường gặp\n\nPhân tích trực tiếp các câu sai trên tập `Test` cho thấy hai nguyên nhân cốt lõi: **giao thoa miền** (câu `\"Mô hình học máy hỗ trợ bác sĩ phân tích dữ liệu bệnh án tại bệnh viện.\"` bị cả hai mô hình đoán nhầm từ `Công nghệ & AI` sang `Y tế & Sức khỏe`, với độ tự tin lần lượt `0.323` và `0.731`, vì mật độ từ khóa y khoa dày đặc `bác_sĩ`, `bệnh_án`, `bệnh_viện` lấn át `học_máy`) và **lệch từ khóa đơn lẻ** (`\"Giáo trình nhập môn lập trình hướng dẫn chi tiết kiến thức nền tảng.\"` bị kéo từ `Giáo dục & Học đường` sang `Công nghệ & AI` với `conf = 0.591` do token `lập_trình`, còn câu `\"Tập luyện thể dục đều đặn...\"` thiếu từ bệnh viện nên chỉ đạt `conf = 0.414`).\n\nHệ thống gọn nhẹ này có 4 giới hạn rõ ràng: cỡ mẫu nhỏ (`240` câu với `160` câu train chưa đủ phủ biến thể ngôn ngữ dài); Mean-Pooling bỏ qua thứ tự từ và cấu trúc phủ định; từ điển Longest Matching cố định không xử lý được nhập nhằng ranh giới phụ thuộc ngữ cảnh; và thiếu tầng Cross-Encoder reranker tương tác chéo ở bước xếp hạng cuối.\n\n| Bối cảnh dự án | Phương án đề xuất | Lý do kỹ thuật |\n| --- | --- | --- |\n| Dữ liệu nhỏ, cần diễn giải từ khóa trên CPU | `TF-IDF (1, 2)-gram + LogisticRegression` | Ít siêu tham số, xem trực tiếp trọng số từ vựng |\n| Phân loại và tìm đồng nghĩa độ trễ dưới 1 ms | `Neural Subword Embedding` + `Hybrid Cosine` | Subword giảm OOV, Contrastive gom cụm, Hybrid giữ từ khóa |\n| Văn bản dài, nhiều phủ định hoặc đa nghĩa | Fine-tune Transformer tiếng Việt (`nlp-10`, `nlp-11`) | Self-Attention nắm bắt trật tự và ngữ cảnh xa |\n\nBốn lỗi cần tránh khi triển khai: quên chuẩn hóa `NFC` trước khi tách từ ghép làm tăng đột biến `OOV`; khớp `vocab` hay `TfidfVectorizer` trước khi chia `Train / Val / Test`; chia nhầm mẫu số Mean-Pooling theo độ dài đệm $T$ thay vì số token thật $\\sum m_t$; và tinh chỉnh trọng số $\\alpha$ của Hybrid trực tiếp trên tập Test thay vì Validation.\n\nTrên thực tế với lớp trợ lý `VietnameseNLPAssistant`, khi chạy truy vấn dạng `NFD` `\"Lãi suất vay ngân hàng mua nhà hiện nay\"`, hệ thống chuẩn hóa về `['lãi_suất', 'vay', 'ngân_hàng', 'mua', 'nhà', 'hiện', 'nay']`, phân loại đúng `Tài chính & Ngân hàng` (`conf = 0.730`) và kéo ra câu đúng đầu bảng (`hybrid = 0.876`, `dense = 0.993`, `tfidf = 0.209`), cho thấy rõ giá trị bổ trợ giữa hai nhánh.",
-    "summary": "## Kiến thức cần nhớ\n\n- Quy trình NLP tiếng Việt bền vững bắt đầu bằng chuẩn hóa `NFC`, tách từ ghép Longest Matching (tới 5 âm tiết như `xử_lý_ngôn_ngữ_tự_nhiên`) và bổ sung đặc trưng subword để giảm OOV.\n- Phân chia phân tầng `Train / Val / Test` trước khi khớp bộ biến đổi đặc trưng là nguyên tắc bắt buộc để loại trừ rò rỉ dữ liệu.\n- Kết hợp Cross-Entropy với Contrastive Cosine trên `Neural Subword Embedding` nâng Test Macro-F1 từ `0.8768` lên `0.9261`, còn **Hybrid Search** ($\\alpha = 0.85$ chọn trên Val) đạt `P@1 = 0.9500`, `P@3 = 0.9083` và `MRR@5 = 0.9583`.\n- Phân tích lỗi giúp chỉ ra giới hạn của mô hình không xét cấu trúc cú pháp trước câu đa miền, tạo cơ sở chuyển sang fine-tune Transformer (`nlp-10`, `nlp-11`) khi quy mô bài toán mở rộng.",
-    "deep": "## Đào sâu: Supervised Contrastive Cosine so với InfoNCE và hiệu chỉnh Hybrid\n\nDù cùng tối ưu góc Cosine trên mặt cầu đơn vị, hàm mất mát **Supervised Contrastive Cosine ($\\mathcal{L}_{\\text{con}}$)** trong `nlp-12` khác **InfoNCE** trong `nlp-11` ở cấu trúc tập mẫu dương:\n\n- Trong `nlp-11` (**fine-grained pair ranking**), mỗi truy vấn $q_i$ chỉ có duy nhất **một** tài liệu đích tương ứng $d_i^+$; mọi tài liệu khác trong batch đều bị đẩy ra xa. Do đó không gian embedding học cách phân biệt từng câu hỏi cụ thể (ví dụ phân biệt hỏi về `\"học phí\"` với `\"điểm thi\"`).\n- Trong `nlp-12` (**topic-level clustering**), $\\mathcal{P}(i) = \\{p \\neq i : y_p = y_i\\}$ coi **tất cả** các câu cùng nhãn chủ đề trong mini-batch là mẫu dương, kéo cả cụm 40 câu cùng chuyên mục hội tụ về một vùng cô đặc trên mặt cầu 24 chiều. Điều này lý giải vì sao `MRR@5` đánh giá theo nhãn chủ đề tăng vọt lên `0.9583` ngay cả với mạng 1 lớp ẩn rất nhỏ, nhưng đồng thời khiến khoảng cách giữa hai tài liệu khác chủ đề gần nhau về mặt câu chữ (như câu giao thoa AI và Y tế) dễ bị kéo sát vào một cụm.\n\nKhi triển khai tìm kiếm thực tế, tổ hợp lồi $s_{\\text{hybrid}} = \\alpha s_{\\text{dense}} + (1 - \\alpha) s_{\\text{tfidf}}$ thực hiện phép nội suy giữa không gian ngữ nghĩa dày (có phân phối điểm dày, thường tập trung cao) và không gian từ khóa thưa (thường nhỏ hơn và thưa). Vì hai phân phối điểm có độ lệch chuẩn khác nhau, việc chọn $\\alpha$ trên Validation (ở đây $\\alpha = 0.85$) đóng vai trò cân bằng biên độ hai tín hiệu: giữ khả năng hiểu đồng nghĩa chủ đạo của Dense Embedding nhưng vẫn thưởng điểm quyết định khi xuất hiện từ khóa chuyên ngành chính xác như `P@3` tăng từ `0.9000` lên `0.9083`.\n\n## Tài liệu tham khảo\n\n- Giáo trình *Speech and Language Processing* (bản nháp web ấn bản thứ 3, nguồn `slp3`) của Daniel Jurafsky và James H. Martin, các chương về biểu diễn vector, phân loại văn bản và ngữ nghĩa vector tại https://web.stanford.edu/~jurafsky/slp3/.\n- Tài liệu chính thức *scikit-learn User Guide* (nguồn `sklearn`), mục *Working With Text Data*, *TfidfVectorizer* và *Pipeline* tại https://scikit-learn.org/stable/tutorial/text_analytics/working_with_text_data.html.\n- Tài liệu chính thức *PyTorch Documentation* (nguồn `pytorch-docs`), mục `torch.nn.Embedding` và `torch.nn.functional.normalize` tại https://docs.pytorch.org/docs/stable/nn.html."
+    "quick": "## Bài toán thực tế\n\nSau 8 bài học bắt buộc từ tiền xử lý tiếng Việt, TF-IDF, phân loại, Embeddings, NER, BPE, BERT đến tìm kiếm ngữ nghĩa, đây là dự án tổng hợp cuối Module 10 giải quyết trọn vẹn bài toán thực tế cho doanh nghiệp thương mại điện tử: xây dựng hệ thống **Phân loại cảm xúc + Gợi ý phản hồi tương tự cho đội CSKH** từ `datasets/product_reviews_vi.csv`.\n\nMột dự án NLP thực thụ trong sản xuất không dừng lại ở việc gọi `.fit()` xong rồi in một con số Accuracy. Nó phải giải quyết trọn 5 khâu liên hoàn:\n1. Chuẩn hóa Unicode NFC + tách tập chống trùng lặp `GroupShuffleSplit`.\n2. Tạo đặc trưng lai giữa từ và ký tự con (`word + char_wb`) để giảm tác động của từ lạ (OOV) và lỗi chính tả/không dấu.\n3. Đối chiếu công bằng tốc độ và chất lượng giữa mô hình truyền thống (`TF-IDF + LogisticRegression / LinearSVC`) và mạng nơ-ron PyTorch (`NeuralSubwordClassifier`).\n4. Phân tích lỗi (Error Analysis) qua Confusion Matrix trên Challenge Set mới ngoài CSV.\n5. Đóng gói lưu đĩa bằng `joblib`, kiểm tra **Train-Serve Parity** (nạp lại dự đoán khớp tuyệt đối bản gốc) và xây công cụ tra cứu ca CSKH tương tự.\n\n## Lý thuyết đủ dùng\n\n![Kiến trúc dự án NLP hoàn chỉnh tiếng Việt: Tiền xử lý, đa mô hình, joblib và tìm kiếm tương tự](/diagrams/nlp-12.svg)\n\n**Quan sát hình:** Luồng dự án đi từ nạp và lọc chống trùng `product_reviews_vi.csv`, qua khối tiền xử lý NFC + đặc trưng hỗn hợp từ/subword, rẽ sang nhánh huấn luyện so sánh (`TF-IDF + LogReg/LinearSVC` vs `PyTorch Neural Subword`), tổng hợp Error Analysis trên Challenge Set, xuất tệp triển khai `.joblib` bảo đảm trùng khớp dự đoán, và kết hợp tìm kiếm Cosine để gợi ý các ca khiếu nại tương tự cho nhân viên CSKH.\n\nBa nguyên tắc kỹ thuật hợp nhất cả Module 10 vào dự án này:\n1. **Biểu diễn từ và Subword 3-gram (`word + c3`)**: mô hình tuyến tính khai thác `TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)`, còn mạng `NeuralSubwordClassifier` kết hợp song song từ đơn và chuỗi ký tự con 3-gram có dấu biên (`c3:<w>`) để giữ sức chống chịu với từ mới OOV và biến thể không dấu.\n2. **Tiêu chuẩn chọn mô hình triển khai (Accuracy vs Latency Trade-off)**: khi `TF-IDF + LogisticRegression` hoặc `LinearSVC` đạt cùng mức `Group Test F1 = 0.7636` và `Challenge F1 = 1.0` như mạng nơ-ron nhưng huấn luyện nhanh hơn **200-300 lần** (`5-8 ms` vs `1630 ms`) và chỉ nặng `11 KB`, ta ưu tiên đóng gói Pipeline tuyến tính nhẹ cho hệ thống CPU trước.\n3. **Train-Serve Parity Check**: bất kỳ lỗi nhỏ nào trong hàm tiền xử lý ở khâu phục vụ (như quên chuẩn hóa NFC hoặc thiếu dấu gạch dưới) đều làm tụt chất lượng âm thầm. Đóng gói toàn bộ vào một file `joblib` duy nhất và assert chênh lệch xác suất bằng `0.000000` trước khi xuất xưởng giúp khóa chặt sự đồng nhất giữa lúc train và lúc serve.\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Chiến lược triển khai | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| `joblib` `Pipeline` (`TfidfVectorizer(1,2)` + `LogisticRegression`) | Cần triển khai nhanh trên CPU/Docker nhẹ, độ trễ mili-giây, kích thước artifact vài chục KB và kiểm soát được mọi feature | Cần sinh câu trả lời tự do cho khách hàng hay phân tích tài liệu dài đa trang (khi đó chuyển sang Module 11 GenAI & RAG) |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` (`Pipeline`) | Đóng gói `TfidfVectorizer` và mô hình phân loại tuyến tính, đo Macro-F1 và Cosine | `Pipeline`, `TfidfVectorizer`, `LogisticRegression`, `LinearSVC`, `confusion_matrix` | Input: văn bản sạch; Output: nhãn, xác suất, cosine similarity | Tách rời khâu trích xuất đặc trưng khỏi mô hình lúc lưu đĩa dẫn tới lệch vectorizer khi phục vụ | `FeatureUnion` + `ColumnTransformer` (khi ghép thêm `char_wb` hoặc `category`) |\n| `joblib` | Tuần tự hóa toàn bộ `Pipeline` thành tệp `.joblib` và kiểm tra Train-Serve Parity | `joblib.dump()`, `joblib.load()` | Input: sklearn `Pipeline`; Output: file nhị phân `.joblib` | Lưu trực tiếp hàm lambda ẩn danh không tuần tự hóa được qua pickle/joblib (nên dùng `FunctionTransformer` với hàm top-level hoặc vector hóa chuẩn) | `onnx` (`skl2onnx`) để chạy đa ngôn ngữ lập trình |\n| `torch` | Xây dựng mạng `NeuralSubwordClassifier` (Embedding `word + c3` + Mean Pooling chuẩn hóa L2) | `nn.Embedding`, `F.normalize`, `F.cross_entropy` | Input: tensor ID subword 3-gram; Output: logits 2 lớp | Tăng kích thước mô hình quá lớn cho tập 21 câu mẫu làm overfit nhanh và chậm gấp hàng trăm lần | `PhoBERT` fine-tuned trên Colab GPU |\n| `pandas` | Nạp và kiểm toán `product_reviews_vi.csv` kèm fallback GitHub URL | `pd.read_csv()`, `GroupShuffleSplit` | Input: CSV; Output: Train/Test không trùng lặp | Chạy trên Colab mà quên fallback URL khi không clone nguyên repo | `datasets` |\n\n## Workflow thực tế\n\n1. **Nạp & Kiểm toán dữ liệu**: dùng fallback URL cho Colab, tách Train/Test theo nhóm `df[\"text\"]` để bảo đảm 0 câu rò rỉ.\n2. **Thiết kế bộ đặc trưng chống OOV**: chuẩn hóa NFC + `sublinear_tf=True` ở Sklearn và kết hợp `word + c3` subword 3-gram ở Neural Subword Classifier.\n3. **Huấn luyện & Lập bảng Benchmark**: ghi nhận đủ `group_test_f1`, `challenge_f1` và `train_ms` cho cả `TF-IDF + LogisticRegression`, `TF-IDF + LinearSVC` và `PyTorch Neural Subword`.\n4. **Error Analysis trên Challenge Set**: chạy `confusion_matrix`, xem xét các ca phân loại đúng/sai để đánh giá độ bao phủ đối với câu chứa từ `\"nhưng\"` và phủ định.\n5. **Xuất xưởng an toàn với `joblib` & Truy vấn CSKH tương tự**: lưu model xuống file tạm, tải lại và đối chiếu `P_orig == P_loaded`, kết hợp tra cứu Top-k phản hồi lịch sử tương tự giúp nhân viên phản hồi nhanh.",
+    "summary": "## Tổng kết nhanh\n\n- Dự án kết hợp toàn bộ kiến thức Module 10: chuẩn hóa NFC, tách dữ liệu `GroupShuffleSplit`, biểu diễn `word + c3` subword giảm OOV, đối chiếu Sklearn vs PyTorch và phân tích lỗi.\n- Trên `product_reviews_vi.csv`, cả 3 kiến trúc (`LogisticRegression`, `LinearSVC`, `Neural Subword`) cùng đạt `group_test_f1 = 0.7636` và `challenge_f1 = 1.0`, nhưng mô hình Sklearn chạy nhanh hơn hơn 200 lần (`5.03 - 8.32 ms` so với `1630.43 ms`).\n- Đóng gói trọn bộ tiền xử lý và bộ phân loại bằng `joblib` tạo ra artifact gọn nhẹ `11,310 bytes` và đạt sự nhất quán tuyệt đối lúc nạp lại (`P_orig=0.321226 vs P_loaded=0.321226`).\n- Hệ thống sẵn sàng kết nối tiếp sang Module 11 (`genai-llm`) để biến kết quả phân loại và tìm kiếm tương tự thành câu trả lời tự động có kiểm chứng bởi LLM + RAG.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [nlp-12.py](file:///examples/nlp/nlp-12.py) tập hợp trọn vẹn dự án cuối khóa trong 3 khối mô-đun rõ ràng:\n\n- **Khối `vi_preprocessor`**: `preprocess_vietnamese_review` chuẩn hóa Unicode NFC, hạ chữ thường, làm sạch ký tự nhiễu nhưng giữ nguyên âm tiết và dấu tiếng Việt; `extract_word_and_char3` tách danh sách thống nhất gồm cả từ đơn lẫn mảnh ký tự 3-gram dạng `c3:<w>`.\n- **Khối `neural_encoder`**: định nghĩa mạng PyTorch `NeuralSubwordClassifier` (mã hóa chuỗi token `word + c3` qua `nn.Embedding`, Masked Mean Pooling bỏ đệm `0`, chuẩn hóa L2 và lớp tuyến tính 2 đầu ra) cùng hàm `encode_subword_ids`.\n- **Khối `train_compare_save`**: hoàn tất toàn bộ pipeline thực chiến từ nạp `datasets/product_reviews_vi.csv` (có fallback URL GitHub), huấn luyện so sánh 3 mô hình trên Group Test và 8 câu `Challenge Set`, in `Confusion Matrix`, đóng gói và nạp kiểm chứng lại qua `joblib.dump`/`joblib.load`, rồi dùng vector hóa tìm Top-2 phản hồi lịch sử tương tự cho ca CSKH mới.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/nlp/nlp-12.py`, toàn bộ chỉ số từng giai đoạn thu được như sau:\n\n```text\n=== 1. Tổng quan dữ liệu product_reviews_vi.csv ===\nCSV: (300, 5) | Train=235 (21 câu) | Test=65 (7 câu)\n\n=== 2. So sánh mô hình trên Group Test & Challenge Set ===\n                      model  group_test_f1  challenge_f1  train_ms\nTF-IDF + LogisticRegression         0.7636           1.0      8.32\n         TF-IDF + LinearSVC         0.7636           1.0      5.03\n     PyTorch Neural Subword         0.7636           1.0   1630.43\n```\n\nCác kết quả kiểm chứng triển khai và phục vụ:\n- Trên 8 câu Challenge Set (gồm câu đảo ý và phủ định), các mô hình đạt `Confusion Matrix = [[4, 0], [0, 4]]` (`challenge_f1 = 1.0`).\n- Kiểm chứng lưu trữ và nạp lại (`Train-Serve Parity`): tệp `sentiment_vi_pipeline.joblib` chỉ nặng `11,310 bytes`, xác suất dự đoán trên câu mới trước khi lưu và sau khi nạp khớp chính xác tuyệt đối: `P_orig=0.321226 vs P_loaded=0.321226`.\n- Khi nhân viên CSKH nhận phản hồi mới về lỗi pin/sạc, tính năng tìm kiếm phản hồi tương tự trả về hai ca lịch sử phù hợp nhất: `[score=0.5028] Pin tut nhanh, sac khong vao dien sau mot tuan su dung` và `[score=0.1143] Giao hang sieu nhanh, dong goi can than, san pham xuat sac`.\n\n## AI Coding Practice\n\nDùng prompt sau để AI dựng khung dự án phân loại tiếng Việt hoàn chỉnh sẵn sàng đóng gói deploy:\n\n```text\nViết dự án NLP hoàn chỉnh bằng Python sử dụng datasets/product_reviews_vi.csv (có fallback URL GitHub cho Colab): (1) tách Train/Test bằng GroupShuffleSplit trên cột text; (2) xây dựng Pipeline gồm FeatureUnion giữa word TfidfVectorizer(1,2) và char_wb TfidfVectorizer(3,4) đưa vào LogisticRegression và LinearSVC; (3) so sánh thêm với một NeuralSubwordClassifier PyTorch; (4) xuất file .joblib và viết unit test kiểm tra xác suất trước và sau khi joblib.load khớp 1e-9.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Có tách nhóm bằng `GroupShuffleSplit` trên `df[\"text\"]` thay vì `train_test_split` thông thường không?\n- [ ] Toàn bộ bước biến đổi `TfidfVectorizer` (`FeatureUnion`) có nằm bên trong đối tượng `Pipeline` trước khi gọi `joblib.dump` không (tránh lỗi quên lưu vectorizer)?\n- [ ] Đã chạy bài kiểm tra xác suất `np.isclose(p_orig, p_loaded)` ngay sau `joblib.load` để bảo đảm Train-Serve Parity chưa?\n- [ ] Có sử dụng thư mục tạm (`tempfile.TemporaryDirectory`) hoặc đường dẫn tương đối an toàn khi test xuất tệp `.joblib` thay vì xả rác vào thư mục gốc dự án không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Mở rộng từ `Product Reviews` sang Kiến trúc Hybrid CSKH + GenAI (Cầu nối Module 11)\n\nTrong thực tế vận hành, hệ thống bạn vừa xây ở `nlp-12` đóng vai trò **bộ định tuyến tốc độ cao (Fast Router)** đặt ở cửa ngõ CSKH:\n1. Hàng chục nghìn bình luận mỗi ngày đi qua `sentiment_vi_pipeline.joblib` trong chưa đầy 10 ms CPU, tự động phân loại cảm xúc (`0` / `1`) và gắn cờ ưu tiên các ca tiêu cực.\n2. Những ca có xác suất nằm vùng biên không chắc chắn (ví dụ `0.35 <= p <= 0.65`) hoặc cần viết thư xin lỗi cá nhân hóa mới được chuyển tiếp sang đường ống GenAI (`gen-01`: Structured Output + `gen-03`: RAG chính sách hoàn tiền + `gen-05`: Output PII Guardrail).\n3. Nhờ vậy doanh nghiệp vừa tối ưu 70%-80% chi phí gọi API LLM, vừa bảo đảm phản hồi tức thì cho đa số khách hàng.\n\n## Tài liệu chính thức và tham khảo\n\n- `slp3`: Daniel Jurafsky & James H. Martin, *Speech and Language Processing* (3rd ed.), tổng hợp quy trình tiền xử lý, biểu diễn văn bản, phân loại và đánh giá hệ thống NLP.\n- `sklearn`: Tài liệu scikit-learn về `FeatureUnion`, `Pipeline`, `GroupShuffleSplit` và Model Persistence (`joblib`).\n- `hf-nlp`: Hugging Face NLP Course, quy trình xây dựng dự án NLP thực tiễn và chuẩn bị bước chuyển tiếp sang mô hình LLM."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Kiến trúc hai nhánh và quy trình chống rò rỉ dữ liệu",
-        "id": "kien-truc-hai-nhanh-va-quy-trinh-chong-ro-ri-du-lieu"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Code mẫu: Bộ mã hóa `NeuralTextEncoderClassifier`",
-        "id": "code-mau-bo-ma-hoa-neuraltextencoderclassifier"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Phân tích lỗi, lựa chọn phương án và lỗi thường gặp",
-        "id": "phan-tich-loi-lua-chon-phuong-an-va-loi-thuong-gap"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Supervised Contrastive Cosine so với InfoNCE và hiệu chỉnh Hybrid",
-        "id": "dao-sau-supervised-contrastive-cosine-so-voi-infonce-va-hieu-chinh-hybrid"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "Mở rộng từ `Product Reviews` sang Kiến trúc Hybrid CSKH + GenAI (Cầu nối Module 11)",
+        "id": "mo-rong-tu-product-reviews-sang-kien-truc-hybrid-cskh-genai-cau-noi-module-11"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 421,
-    "coreWords": 1409,
-    "deepWords": 401,
-    "defaultWords": 1830,
-    "totalWords": 2231,
-    "quickMinutes": 4,
-    "coreMinutes": 13
+    "quickWords": 1037,
+    "summaryWords": 147,
+    "practiceWords": 444,
+    "deepWords": 243,
+    "defaultWords": 1184,
+    "totalWords": 1871,
+    "quickMinutes": 8,
+    "practiceMinutes": 11,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/nlp-12.svg",
   "quizzes": [
     {
-      "id": "nlp-12-q1",
+      "id": "nlp12-q1",
       "type": "single_choice",
-      "question": "Trong giai đoạn tiền xử lý văn bản tiếng Việt trước khi phân loại và tìm kiếm, vì sao cần kết hợp chuẩn hóa Unicode `NFC` với tách từ ghép như Longest Matching thay vì chỉ gọi `text.lower().split()`?",
+      "question": "Việc kết hợp đặc trưng từ vựng (word 1,2-gram) và đặc trưng ký tự con (char_wb 3-gram) trong bài toán phân loại cảm xúc tiếng Việt giải quyết nhược điểm nào?",
       "options": [
-        "Tách từ ghép bắt buộc phải chạy trước `NFC` để giảm số lượng lớp mục tiêu $K$",
-        "Chỉ gọi `split()` luôn làm mô hình PyTorch không thể tính được hàm mất mát Cross-Entropy",
-        "Chuẩn hóa `NFC` đồng bộ cách mã hóa dấu thanh tiếng Việt từ nhiều nguồn, còn tách từ ghép giữ nguyên đơn vị nghĩa đa âm tiết như `học_máy` hay `lãi_suất`",
-        "Chuẩn hóa `NFC` tự động nối sẵn mọi từ ghép tiếng Việt bằng dấu gạch dưới `_`, nên không cần tách từ bằng từ điển"
+        "Xóa bỏ toàn bộ dấu tiếng Việt trước khi phân loại.",
+        "Tăng dung lượng file model lên gấp 1,000 lần.",
+        "Giảm tổn thất thông tin khi gặp từ lạ (OOV), chữ viết không dấu hoặc biến thể từ mới so với chỉ dùng từ đơn.",
+        "Bỏ qua hoàn toàn bước chuẩn hóa Unicode NFC."
       ],
       "correctAnswer": 2,
-      "explanation": "Chuẩn hóa `NFC` đồng bộ dấu thanh giữa các nguồn văn bản (`NFC` vs `NFD`), còn tách từ ghép giữ nguyên nghĩa cụm đa âm tiết thay vì xé lẻ thành từng tiếng."
+      "explanation": "Đặc trưng ký tự con chia sẻ chung các hình vị 3 ký tự giữa các biến thể từ mới/cũ hoặc viết tắt, làm mô hình bền vững hơn hẳn khi ra ngoài thực tế."
     },
     {
-      "id": "nlp-12-q2",
+      "id": "nlp12-q2",
       "type": "true_false",
-      "question": "Trong dự án phân loại và tìm kiếm văn bản tiếng Việt, ta có thể gọi `TfidfVectorizer.fit_transform` và xây dựng bảng từ điển `vocab` trên toàn bộ `240` câu trước khi chia `Train / Val / Test` để tăng độ phủ từ vựng và đánh giá chính xác hơn.",
+      "question": "Đúng hay sai: Khi xuất xưởng mô hình bằng joblib.dump(pipeline, path), chỉ cần lưu riêng bộ phân loại LinearSVC/LogisticRegression là đủ mà không cần lưu kèm TfidfVectorizer.",
       "correctAnswer": false,
-      "explanation": "Sai. Khớp `TfidfVectorizer` hoặc lập `vocab` trên cả tập Validation và Test gây rò rỉ dữ liệu qua từ vựng và IDF; chỉ được học trên tập `Train`."
+      "explanation": "Nếu không lưu đúng bộ TfidfVectorizer (và FeatureUnion) đã fit trên Train bên trong Pipeline, ánh xạ cột từ vựng lúc phục vụ sẽ sai lệch hoàn toàn hoặc không transform được văn bản thô."
     },
     {
-      "id": "nlp-12-q3",
+      "id": "nlp12-q3",
       "type": "code_output",
-      "question": "Đoạn code NumPy sau đây tính điểm tìm kiếm kết hợp (Hybrid Search) với $\\alpha = 0.65$ cho hai tài liệu $d_0, d_1$ và in ra kết quả nào?\n```python\nimport numpy as np\nq_dense = np.array([1.0, 0.0])\nd_dense = np.array([[0.8, 0.6], [0.4, 0.9165]])\nsim_dense = d_dense @ q_dense\nsim_tfidf = np.array([0.0, 0.5])\nhybrid = 0.65 * sim_dense + 0.35 * sim_tfidf\nprint(np.round(hybrid, 4).tolist())\n```",
+      "question": "Đoạn code kiểm tra Train-Serve Parity sau in ra kết quả gì?\n```python\nimport numpy as np\np_orig = 0.321226\np_loaded = 0.321226\nprint(np.isclose(p_orig, p_loaded, atol=1e-9))\n```",
       "options": [
-        "`[0.28, 0.585]`",
-        "`[0.8, 0.45]`",
-        "`[0.52, 0.465]`",
-        "`[0.52, 0.435]`"
+        "False",
+        "None",
+        "AssertionError",
+        "True"
       ],
       "correctAnswer": 3,
-      "explanation": "Ta có `sim_dense = [0.8, 0.4]`; áp dụng `0.65 * sim_dense + 0.35 * sim_tfidf` cho tài liệu `0` bằng `0.52` và tài liệu `1` bằng `0.26 + 0.175 = 0.435`."
+      "explanation": "Sau khi nạp lại từ tệp .joblib, pipeline cho xác suất khớp tuyệt đối tới mức sai số máy tính (True)."
     },
     {
-      "id": "nlp-12-q4",
+      "id": "nlp12-q4",
       "type": "single_choice",
-      "question": "Khi phân tích lỗi của mô hình Mean-Pooling Embedding trên tập dữ liệu thực nghiệm, câu `\"Mô hình học máy hỗ trợ bác sĩ phân tích dữ liệu bệnh án tại bệnh viện.\"` (nhãn `Công nghệ & AI`) bị dự đoán nhầm sang `Y tế & Sức khỏe` với độ tin cậy `0.731`. Nguyên nhân trực tiếp nhất là gì?",
+      "question": "Khi cả TF-IDF + LogisticRegression (~8 ms) và Neural Subword PyTorch (~1630 ms) cùng đạt Challenge F1 = 1.0 và Group Test F1 = 0.7636, lựa chọn triển khai hợp lý cho tầng lọc CPU ban đầu là gì?",
       "options": [
-        "Câu giao thoa hai miền và phép lấy trung bình embedding cộng dồn tín hiệu mạnh từ cụm từ y khoa (`bác_sĩ`, `bệnh_án`, `bệnh_viện`) lấn át cụm `mô_hình`, `học_máy`",
-        "Do bộ tối ưu `AdamW` chỉ cập nhật trọng số của lớp `TF-IDF` mà bỏ qua lớp `Embedding`",
-        "Hàm chuẩn hóa Unicode `NFC` đã xóa toàn bộ dấu thanh tiếng Việt của câu này",
-        "Hàm `F.normalize(..., p=2, dim=1)` làm tất cả các vector đều trở thành vector không"
+        "Chọn TF-IDF + LogisticRegression đóng gói joblib (~11 KB) để phục vụ tức thì, và chỉ chuyển ca phân vân sang mô hình sâu hoặc GenAI khi cần.",
+        "Luôn chọn mô hình tốn nhiều mili-giây nhất.",
+        "Bỏ bước GroupShuffleSplit để lấy độ chính xác 99% giả tạo.",
+        "Không cần chạy Error Analysis trước khi deploy."
       ],
       "correctAnswer": 0,
-      "explanation": "Mean-Pooling cộng trung bình đồng đều mà không xét cú pháp chủ thể/đối tượng, nên mật độ từ y khoa (`bác_sĩ`, `bệnh_án`, `bệnh_viện`) kéo vector sang lớp `Y tế & Sức khỏe`."
+      "explanation": "Trong kỹ thuật AI thực chiến, nếu chất lượng ngang bằng thì luôn ưu tiên mô hình nhẹ, giải thích được, dễ bảo trì và nhanh hơn gấp 200 lần."
     }
   ],
   "exercises": [
     {
-      "id": "nlp-12-ex1",
-      "title": "Tiền xử lý tiếng Việt và tìm kiếm ngữ nghĩa Hybrid",
-      "prompt": "Viết hai hàm `normalize_and_segment(text, compound_words, max_ngram=None)` và `hybrid_semantic_search(query_dense, doc_dense, query_tfidf, doc_tfidf, alpha=0.65, top_k=3)`. Hàm thứ nhất chuẩn hóa chuỗi sang Unicode `NFC`, hạ chữ thường, thay dấu câu bằng khoảng trắng, chuẩn hóa `NFC`+chữ thường cho `compound_words`, tách từ ghép theo thuật toán Longest Matching từ trái sang phải (nối âm tiết bằng `_`; nếu `max_ngram=None` thì tự lấy theo số âm tiết lớn nhất trong `compound_words`) và trả về danh sách token (ném `ValueError` nếu `text` không phải `str` hoặc `max_ngram < 1`). Hàm thứ hai tính độ tương đồng cosine cho cả nhánh Dense (`1D` vs `2D`) và TF-IDF (`1D` vs `2D`), xử lý an toàn trường hợp vector có chuẩn bằng `0.0` (trả về cosine `0.0`), tính điểm tổng hợp `alpha * sim_dense + (1 - alpha) * sim_tfidf`, rồi trả về `top_k` bộ `(doc_idx, round(score, 4))` sắp xếp giảm dần theo điểm (ưu tiên chỉ số nhỏ hơn khi bằng điểm). Kiểm tra chặt chẽ điều kiện `0.0 <= alpha <= 1.0`, `top_k >= 1`, số chiều và số lượng tài liệu khớp nhau (ném `ValueError` nếu vi phạm).",
-      "starterCode": "import re\nimport unicodedata\nimport numpy as np\n\ndef normalize_and_segment(\n    text: str,\n    compound_words: set[str],\n    max_ngram: int | None = None,\n) -> list[str]:\n    # Viết code của bạn tại đây\n    pass\n\ndef hybrid_semantic_search(\n    query_dense: np.ndarray,\n    doc_dense: np.ndarray,\n    query_tfidf: np.ndarray,\n    doc_tfidf: np.ndarray,\n    alpha: float = 0.65,\n    top_k: int = 3,\n) -> list[tuple[int, float]]:\n    # Viết code của bạn tại đây\n    pass\n\nlexicon = {\"học máy\", \"ngân hàng\", \"lãi suất\", \"sinh viên\", \"trí tuệ nhân tạo\"}\nraw_nfd = unicodedata.normalize(\"NFD\", \"Sinh viên học máy và trí tuệ nhân tạo!\")\nprint(\"Tokens:\", normalize_and_segment(raw_nfd, lexicon))\n\nq_dense = np.array([1.0, 0.0, 0.0])\nd_dense = np.array([[0.8, 0.6, 0.0], [0.0, 1.0, 0.0], [0.6, 0.8, 0.0]])\nq_tfidf = np.array([0.0, 1.0])\nd_tfidf = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])\nprint(\"Top docs:\", hybrid_semantic_search(q_dense, d_dense, q_tfidf, d_tfidf, alpha=0.6, top_k=2))",
-      "sampleInput": "raw_nfd='Sinh viên học máy và trí tuệ nhân tạo!' (NFD), alpha=0.6, top_k=2",
-      "sampleOutput": "Tokens: ['sinh_viên', 'học_máy', 'và', 'trí_tuệ_nhân_tạo']\nTop docs: [(2, 0.76), (0, 0.48)]",
+      "id": "nlp12-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Bộ tiền xử lý NFC và trích song song từ với char-3gram",
+      "dataset": "Câu phản hồi tiếng Việt kèm thẻ HTML",
+      "prompt": "Viết hàm `preprocess_vietnamese_review(text)` chuẩn hóa NFC, hạ chữ thường, làm sạch ký tự thừa nhưng giữ nguyên từ tiếng Việt; cùng hàm `extract_word_and_char3(text)` trả về danh sách kết hợp từ đơn và mảnh ký tự con 3-gram dạng `c3:<mảnh>` với biên `<` và `>`.",
+      "starterCode": "import re\nimport unicodedata\n\ndef preprocess_vietnamese_review(text: str) -> str:\n    # TODO: NFC -> lower -> xóa HTML/URL -> bỏ dấu câu nhiễu\n    pass\n\ndef extract_word_and_char3(text: str) -> list[str]:\n    # TODO: Kết hợp từ đơn và ký tự con 3-gram có biên '<' và '>'\n    pass\n\nclean = preprocess_vietnamese_review(\"<b>Pin</b> tụt nhanh!!!\")\ntoks = extract_word_and_char3(\"<b>Pin</b> tụt nhanh!!!\")\nprint(f\"clean={clean!r}\")\nprint(f\"prefix6={toks[:6]} | total={len(toks)}\")",
+      "sampleInput": "'<b>Pin</b> tụt nhanh!!!'",
+      "sampleOutput": "clean='pin tụt nhanh'\nprefix6=['pin', 'c3:<pi', 'c3:pin', 'c3:in>', 'tụt', 'c3:<tụ'] | total=14",
       "hints": [
-        "Trong `normalize_and_segment`, dùng `unicodedata.normalize('NFC', text).lower()`, loại dấu câu bằng `re.sub(r'[^\\w\\s]', ' ', nfc, flags=re.UNICODE)`, chuẩn hóa `compound_words` sang `NFC` viết thường và duyệt độ dài từ `min(effective_max, n - idx)` giảm dần về `2`.",
-        "Trong phép tính cosine, nếu chuẩn của vector truy vấn bằng `0.0` hoặc chuẩn của một hàng tài liệu bằng `0.0`, gán độ tương đồng tương ứng bằng `0.0` để tránh chia cho `0` sinh `NaN`.",
-        "Dùng `np.argsort(-hybrid_scores, kind='mergesort')[:min(top_k, n_docs)]` để đảm bảo thứ tự ổn định khi có tài liệu đồng điểm."
+        "Xóa HTML/URL bằng `re.sub(r'<[^>]+>|https?://\\S+', ' ', nfc)`.",
+        "Với mỗi từ `w`, bọc biên `'<' + w + '>'` trước khi trượt cửa sổ độ dài 3."
       ],
-      "solution": "import re\nimport unicodedata\nimport numpy as np\n\ndef normalize_and_segment(\n    text: str,\n    compound_words: set[str],\n    max_ngram: int | None = None,\n) -> list[str]:\n    if not isinstance(text, str):\n        raise ValueError(\"Đầu vào text phải là chuỗi ký tự.\")\n    if max_ngram is not None and max_ngram < 1:\n        raise ValueError(\"max_ngram phải lớn hơn hoặc bằng 1.\")\n    norm_lex = {unicodedata.normalize(\"NFC\", w).strip().lower() for w in compound_words}\n    effective_max = max_ngram if max_ngram is not None else max((len(p.split()) for p in norm_lex), default=1)\n    nfc = unicodedata.normalize(\"NFC\", text).lower()\n    cleaned = re.sub(r\"[^\\w\\s]\", \" \", nfc, flags=re.UNICODE)\n    cleaned = re.sub(r\"\\s+\", \" \", cleaned).strip()\n    if not cleaned:\n        return []\n    syllables = cleaned.split(\" \")\n    tokens: list[str] = []\n    idx = 0\n    n = len(syllables)\n    while idx < n:\n        matched = False\n        upper = min(effective_max, n - idx)\n        for length in range(upper, 1, -1):\n            phrase = \" \".join(syllables[idx : idx + length])\n            if phrase in norm_lex:\n                tokens.append(phrase.replace(\" \", \"_\"))\n                idx += length\n                matched = True\n                break\n        if not matched:\n            tokens.append(syllables[idx])\n            idx += 1\n    return tokens\n\ndef _cosine_sim_1_to_many(query_vec: np.ndarray, doc_mat: np.ndarray) -> np.ndarray:\n    q_norm = float(np.linalg.norm(query_vec))\n    if q_norm == 0.0:\n        return np.zeros(doc_mat.shape[0], dtype=np.float64)\n    d_norms = np.linalg.norm(doc_mat, axis=1)\n    dots = doc_mat @ query_vec\n    sims = np.zeros(doc_mat.shape[0], dtype=np.float64)\n    valid = d_norms > 0.0\n    sims[valid] = dots[valid] / (q_norm * d_norms[valid])\n    return sims\n\ndef hybrid_semantic_search(\n    query_dense: np.ndarray,\n    doc_dense: np.ndarray,\n    query_tfidf: np.ndarray,\n    doc_tfidf: np.ndarray,\n    alpha: float = 0.65,\n    top_k: int = 3,\n) -> list[tuple[int, float]]:\n    if not (0.0 <= alpha <= 1.0):\n        raise ValueError(\"Trọng số alpha phải nằm trong đoạn [0.0, 1.0].\")\n    if top_k < 1:\n        raise ValueError(\"top_k phải lớn hơn hoặc bằng 1.\")\n    qd = np.asarray(query_dense, dtype=np.float64)\n    dd = np.asarray(doc_dense, dtype=np.float64)\n    qt = np.asarray(query_tfidf, dtype=np.float64)\n    dt = np.asarray(doc_tfidf, dtype=np.float64)\n    if qd.ndim != 1 or qt.ndim != 1 or dd.ndim != 2 or dt.ndim != 2:\n        raise ValueError(\"Vector truy vấn phải là 1D và ma trận tài liệu phải là 2D.\")\n    if dd.shape[0] == 0 or dd.shape[0] != dt.shape[0]:\n        raise ValueError(\"Ma trận tài liệu phải khác rỗng và có cùng số tài liệu N.\")\n    if qd.shape[0] != dd.shape[1] or qt.shape[0] != dt.shape[1]:\n        raise ValueError(\"Số chiều giữa vector truy vấn và ma trận tài liệu phải khớp nhau.\")\n    sim_dense = _cosine_sim_1_to_many(qd, dd)\n    sim_tfidf = _cosine_sim_1_to_many(qt, dt)\n    hybrid_scores = float(alpha) * sim_dense + (1.0 - float(alpha)) * sim_tfidf\n    k = min(top_k, dd.shape[0])\n    ranked_indices = np.argsort(-hybrid_scores, kind=\"mergesort\")[:k]\n    return [(int(idx), round(float(hybrid_scores[idx]), 4)) for idx in ranked_indices]",
+      "solution": "import re\nimport unicodedata\n\ndef preprocess_vietnamese_review(text: str) -> str:\n    nfc = unicodedata.normalize(\"NFC\", str(text)).lower()\n    nfc = re.sub(r\"<[^>]+>|https?://\\S+\", \" \", nfc)\n    nfc = re.sub(r\"[^\\w\\s]\", \" \", nfc, flags=re.UNICODE)\n    return re.sub(r\"\\s+\", \" \", nfc).strip()\n\ndef extract_word_and_char3(text: str) -> list[str]:\n    clean = preprocess_vietnamese_review(text)\n    tokens: list[str] = []\n    for w in clean.split():\n        tokens.append(w)\n        padded = f\"<{w}>\"\n        if len(padded) >= 3:\n            for i in range(len(padded) - 2):\n                tokens.append(f\"c3:{padded[i : i + 3]}\")\n    return tokens",
+      "explanation": "Biểu diễn song song từ đơn và hình vị 3 ký tự chuẩn NFC giúp không bỏ sót tín hiệu khi gặp từ mới hoặc thiếu dấu.",
       "rubric": [
-        "Chuẩn hóa NFC chính xác, làm sạch dấu câu giữ chữ tiếng Việt và thực hiện Longest Matching từ dài đến ngắn.",
-        "Tính đúng cosine similarity cho nhánh Dense và TF-IDF, bảo vệ an toàn khi vector có chuẩn bằng 0.0.",
-        "Kiểm tra đầy đủ điều kiện hợp lệ đầu vào và trả về đúng top_k cặp (doc_idx, score) làm tròn 4 chữ số thập phân."
+        "Chuẩn hóa NFC và làm sạch HTML an toàn.",
+        "Sinh đúng tập 3-gram từ các từ có biên `<` và `>`."
+      ]
+    },
+    {
+      "id": "nlp12-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Pipeline TF-IDF(1,2) với LogisticRegression và LinearSVC",
+      "dataset": "datasets/product_reviews_vi.csv kèm 8 câu Challenge Set",
+      "prompt": "Nạp `product_reviews_vi.csv` có fallback URL GitHub, chia bằng `GroupShuffleSplit`, xây dựng Pipeline dùng `TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, token_pattern=r'(?u)\\b\\w+\\b')` cho cả `LogisticRegression` và `LinearSVC`, rồi đo Group Test Macro-F1 và Challenge F1.",
+      "starterCode": "import re\nimport unicodedata\nfrom pathlib import Path\nimport numpy as np\nimport pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.svm import LinearSVC\n\nGITHUB_RAW_URL = \"https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv\"\n\ndef evaluate_tfidf_pipelines(data_path: Path) -> dict[str, dict[str, float]]:\n    # TODO: Huấn luyện Pipeline LogisticRegression(C=2.0) và LinearSVC(C=1.0)\n    pass\n\nres = evaluate_tfidf_pipelines(Path(\"datasets/product_reviews_vi.csv\"))\nfor k, v in res.items():\n    print(f\"{k:18s} -> {v}\")",
+      "sampleInput": "datasets/product_reviews_vi.csv + 8 câu Challenge Set",
+      "sampleOutput": "LogisticRegression -> {'group_test_f1': 0.7636, 'challenge_f1': 1.0}\nLinearSVC          -> {'group_test_f1': 0.7636, 'challenge_f1': 1.0}",
+      "hints": [
+        "Dùng `TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, token_pattern=r'(?u)\\b\\w+\\b')`.",
+        "Đặt `C=2.0` cho `LogisticRegression` và `C=1.0` cho `LinearSVC` với `random_state=42`."
+      ],
+      "solution": "import re\nimport unicodedata\nfrom pathlib import Path\nimport numpy as np\nimport pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.svm import LinearSVC\n\nGITHUB_RAW_URL = \"https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv\"\n\ndef _clean(text: str) -> str:\n    nfc = unicodedata.normalize(\"NFC\", str(text)).lower()\n    nfc = re.sub(r\"<[^>]+>|https?://\\S+\", \" \", nfc)\n    nfc = re.sub(r\"[^\\w\\s]\", \" \", nfc, flags=re.UNICODE)\n    return re.sub(r\"\\s+\", \" \", nfc).strip()\n\ndef evaluate_tfidf_pipelines(data_path: Path) -> dict[str, dict[str, float]]:\n    df = pd.read_csv(data_path if data_path.exists() else GITHUB_RAW_URL)\n    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\n    tr_idx, te_idx = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\n    train_df, test_df = df.iloc[tr_idx], df.iloc[te_idx]\n    X_tr = [_clean(t) for t in train_df[\"text\"]]\n    y_tr = train_df[\"sentiment\"].to_numpy()\n    X_te = [_clean(t) for t in test_df[\"text\"]]\n    y_te = test_df[\"sentiment\"].to_numpy()\n    cases = [\n        (\"Giao hang nhanh nhung san pham bi loi nut nguon\", 0),\n        (\"Khong he ben nhu quang cao, dung hai ngay da hong\", 0),\n        (\"Vai dep nhung form bi chat va nhan nhieu\", 0),\n        (\"Nhan tin hoi bao hanh khong thay tra loi, that vong\", 0),\n        (\"Hop hoi mop ben ngoai nhung may chay em va ben\", 1),\n        (\"Giao hoi cham mot chut nhung nhan vien tu van nhiet tinh\", 1),\n        (\"Tai nghe am thanh ro net, pin trau ca tuan\", 1),\n        (\"Gia hop ly, dong goi can than, dung rat ung y\", 1),\n    ]\n    X_ch = [_clean(c[0]) for c in cases]\n    y_ch = np.array([c[1] for c in cases], dtype=np.int64)\n    out: dict[str, dict[str, float]] = {}\n    for name, clf in [\n        (\"LogisticRegression\", LogisticRegression(C=2.0, max_iter=1000, random_state=42)),\n        (\"LinearSVC\", LinearSVC(C=1.0, random_state=42)),\n    ]:\n        pipe = Pipeline([\n            (\"tfidf\", TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, token_pattern=r\"(?u)\\b\\w+\\b\")),\n            (\"clf\", clf),\n        ]).fit(X_tr, y_tr)\n        out[name] = {\n            \"group_test_f1\": round(float(f1_score(y_te, pipe.predict(X_te), average=\"macro\")), 4),\n            \"challenge_f1\": round(float(f1_score(y_ch, pipe.predict(X_ch), average=\"macro\")), 4),\n        }\n    return out",
+      "explanation": "Đóng gói chuẩn trong Pipeline giữ đồng bộ hoàn toàn bộ biến đổi TF-IDF với mô hình phân loại khi huấn luyện và kiểm thử.",
+      "rubric": [
+        "Sử dụng `TfidfVectorizer(1, 2)` với `sublinear_tf=True` bên trong `Pipeline`.",
+        "Đánh giá đủ cả Group Test và Challenge Set."
+      ]
+    },
+    {
+      "id": "nlp12-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Kiểm chứng Train-Serve Parity bằng joblib trong thư mục tạm",
+      "dataset": "Pipeline LogisticRegression đã huấn luyện trên dữ liệu đánh giá",
+      "prompt": "Viết hàm `verify_joblib_parity(pipe, sample_text)` lưu Pipeline bằng `joblib.dump` vào thư mục tạm `tempfile.TemporaryDirectory()`, đọc lại bằng `joblib.load()`, kiểm tra kích thước tệp và đối chiếu xác suất `predict_proba` trước với sau khi nạp lại khớp trong sai số `1e-9`.",
+      "starterCode": "from pathlib import Path\nimport tempfile\nimport joblib\nimport numpy as np\n\ndef verify_joblib_parity(pipe, sample_text: str) -> dict[str, float | int | bool]:\n    # TODO: dump -> load -> so sánh P_orig và P_loaded với atol=1e-9\n    pass\n\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\n\ntrain_x = [\"pin trau giao nhanh\", \"san pham tot dung ben\", \"pin yeu sac cham\", \"giao tre hong nut\"]\ntrain_y = [1, 1, 0, 0]\npipe = Pipeline([\n    (\"tfidf\", TfidfVectorizer(ngram_range=(1, 2), token_pattern=r\"(?u)\\b\\w+\\b\")),\n    (\"clf\", LogisticRegression(C=2.0, random_state=42)),\n]).fit(train_x, train_y)\nprint(verify_joblib_parity(pipe, \"pin hoi yeu nhung giao nhanh\"))",
+      "sampleInput": "'pin hoi yeu nhung giao nhanh'",
+      "sampleOutput": "{'size_bytes': 2305, 'p_orig': 0.539138, 'p_load': 0.539138, 'parity_ok': True, 'max_diff': 0.0}",
+      "hints": [
+        "Dùng `with tempfile.TemporaryDirectory() as tmpdir:` để không để lại tệp tạm trong repo.",
+        "Tính `p_orig = float(pipe.predict_proba([sample_text])[0, 1])` và đối chiếu với `loaded`."
+      ],
+      "solution": "from pathlib import Path\nimport tempfile\nimport joblib\nimport numpy as np\n\ndef verify_joblib_parity(pipe, sample_text: str) -> dict[str, float | int | bool]:\n    with tempfile.TemporaryDirectory() as tmpdir:\n        bundle_path = Path(tmpdir) / \"sentiment_vi_pipeline.joblib\"\n        joblib.dump(pipe, bundle_path)\n        size_bytes = bundle_path.stat().st_size\n        loaded = joblib.load(bundle_path)\n        p_orig = float(pipe.predict_proba([sample_text])[0, 1])\n        p_load = float(loaded.predict_proba([sample_text])[0, 1])\n        diff = abs(p_orig - p_load)\n        return {\n            \"size_bytes\": size_bytes,\n            \"p_orig\": round(p_orig, 6),\n            \"p_load\": round(p_load, 6),\n            \"parity_ok\": bool(np.isclose(p_orig, p_load, atol=1e-9)),\n            \"max_diff\": diff,\n        }",
+      "explanation": "Không bao giờ đưa file model ra sản xuất nếu chưa kiểm chứng nạp lại để bảo đảm độ khớp dự đoán giữa môi trường train và serve.",
+      "rubric": [
+        "Lưu vào thư mục tạm tự động dọn dẹp.",
+        "Khẳng định `p_orig` khớp `p_load` trong sai số `1e-9`."
+      ]
+    },
+    {
+      "id": "nlp12-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Gợi ý Top-2 phản hồi CSKH tương tự bằng Cosine",
+      "dataset": "28 câu đánh giá duy nhất trong datasets/product_reviews_vi.csv",
+      "prompt": "Tận dụng lại bước `tfidf` đã fit bên trong Pipeline bằng `pipe.named_steps['tfidf'].transform(...)` để mã hóa toàn bộ 28 câu duy nhất trong CSV và tìm Top-2 phản hồi lịch sử tương tự nhất cho câu khiếu nại `'Pin tut nhanh sac khong vao dien'`.",
+      "starterCode": "import re\nimport unicodedata\nfrom pathlib import Path\nimport numpy as np\nimport pandas as pd\nfrom sklearn.metrics.pairwise import cosine_similarity\n\ndef find_top_similar_reviews(pipe, corpus_raw: list[str], query_raw: str, top_k: int = 2) -> list[tuple[float, str]]:\n    # TODO: Dùng pipe.named_steps['tfidf'].transform và cosine_similarity trả Top-k\n    pass\n\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\n\ndf = pd.read_csv(Path(\"datasets/product_reviews_vi.csv\"))\ndef clean_fn(t):\n    s = unicodedata.normalize(\"NFC\", str(t)).lower()\n    s = re.sub(r\"[^\\w\\s]\", \" \", re.sub(r\"<[^>]+>|https?://\\S+\", \" \", s), flags=re.UNICODE)\n    return re.sub(r\"\\s+\", \" \", s).strip()\n\nsplitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\ntr_idx, _ = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\npipe = Pipeline([\n    (\"tfidf\", TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, token_pattern=r\"(?u)\\b\\w+\\b\")),\n    (\"clf\", LogisticRegression(C=2.0, max_iter=1000, random_state=42)),\n]).fit([clean_fn(t) for t in df.iloc[tr_idx][\"text\"]], df.iloc[tr_idx][\"sentiment\"])\nunique_texts = df[\"text\"].drop_duplicates().tolist()\nfor score, txt in find_top_similar_reviews(pipe, unique_texts, \"Pin tut nhanh sac khong vao dien\", top_k=2):\n    print(f\"[{score:.4f}] {txt}\")",
+      "sampleInput": "'Pin tut nhanh sac khong vao dien'",
+      "sampleOutput": "[0.7482] Pin tut nhanh, sac khong vao dien sau mot tuan su dung\n[0.0810] Giao hang sieu nhanh, dong goi can than, san pham xuat sac",
+      "hints": [
+        "Làm sạch `corpus_raw` và `query_raw` thống nhất trước khi gọi `.transform`.",
+        "Tính `cosine_similarity(q_vec, corpus_mat).ravel()` rồi lấy `np.argsort(-sims)[:top_k]`."
+      ],
+      "solution": "import re\nimport unicodedata\nfrom pathlib import Path\nimport numpy as np\nimport pandas as pd\nfrom sklearn.metrics.pairwise import cosine_similarity\n\ndef _clean_review(t: str) -> str:\n    s = unicodedata.normalize(\"NFC\", str(t)).lower()\n    s = re.sub(r\"<[^>]+>|https?://\\S+\", \" \", s)\n    s = re.sub(r\"[^\\w\\s]\", \" \", s, flags=re.UNICODE)\n    return re.sub(r\"\\s+\", \" \", s).strip()\n\ndef find_top_similar_reviews(pipe, corpus_raw: list[str], query_raw: str, top_k: int = 2) -> list[tuple[float, str]]:\n    tfidf = pipe.named_steps[\"tfidf\"]\n    corpus_mat = tfidf.transform([_clean_review(t) for t in corpus_raw])\n    q_vec = tfidf.transform([_clean_review(query_raw)])\n    sims = cosine_similarity(q_vec, corpus_mat).ravel()\n    top_idx = np.argsort(-sims)[:top_k]\n    return [(round(float(sims[i]), 4), corpus_raw[int(i)]) for i in top_idx]",
+      "explanation": "Một pipeline phân loại đã huấn luyện có thể tái sử dụng ngay tầng TF-IDF để tra cứu ca CSKH tương tự mà không phải bảo trì hai vectorizer riêng.",
+      "rubric": [
+        "Tái sử dụng đúng bước `tfidf` bên trong `pipe.named_steps`.",
+        "Trả về Top-2 phản hồi đúng thứ tự điểm Cosine giảm dần."
+      ]
+    },
+    {
+      "id": "nlp12-ex-5",
+      "exerciseType": "compare",
+      "title": "Dạng E (So sánh và đối chiếu): Neural Subword Classifier PyTorch với Sklearn Pipeline",
+      "dataset": "datasets/product_reviews_vi.csv kèm 8 câu Challenge Set",
+      "prompt": "Xây dựng mạng PyTorch `NeuralSubwordClassifier` (Embedding từ subword 3-gram + Masked Mean Pooling + Linear), huấn luyện trên Group Train và lập bảng so sánh với `TF-IDF + LogisticRegression` và `LinearSVC` về `Group Test F1`, `Challenge F1` và số tham số mô hình.",
+      "starterCode": "import re\nimport unicodedata\nfrom pathlib import Path\nimport numpy as np\nimport pandas as pd\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.svm import LinearSVC\n\ndef compare_sklearn_vs_neural(data_path: Path) -> list[dict[str, float | int | str]]:\n    # TODO: Huấn luyện 3 mô hình trên cùng Group Train và trả về bảng kết quả\n    pass\n\nfor row in compare_sklearn_vs_neural(Path(\"datasets/product_reviews_vi.csv\")):\n    print(row)",
+      "sampleInput": "Group Train 235 dòng từ product_reviews_vi.csv",
+      "sampleOutput": "{'model': 'TF-IDF + LogReg', 'group_test_f1': 0.7636, 'challenge_f1': 1.0, 'params': 359}\n{'model': 'TF-IDF + LinearSVC', 'group_test_f1': 0.7636, 'challenge_f1': 1.0, 'params': 359}\n{'model': 'Neural Subword', 'group_test_f1': 0.7636, 'challenge_f1': 1.0, 'params': 13570}",
+      "hints": [
+        "Fit từ điển subword 3-gram chỉ trên tập `X_tr` với token `[PAD]=0`, `[UNK]=1`.",
+        "Dùng `sum(p.numel() for p in nn_model.parameters())` so với số trọng số tuyến tính của mô hình sklearn."
+      ],
+      "solution": "import re\nimport unicodedata\nfrom pathlib import Path\nimport numpy as np\nimport pandas as pd\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.svm import LinearSVC\n\nGITHUB_RAW_URL = \"https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv\"\n\ndef _clean(t: str) -> str:\n    s = unicodedata.normalize(\"NFC\", str(t)).lower()\n    s = re.sub(r\"<[^>]+>|https?://\\S+\", \" \", s)\n    s = re.sub(r\"[^\\w\\s]\", \" \", s, flags=re.UNICODE)\n    return re.sub(r\"\\s+\", \" \", s).strip()\n\ndef _subwords(t: str) -> list[str]:\n    toks: list[str] = []\n    for w in _clean(t).split():\n        toks.append(w)\n        p = f\"<{w}>\"\n        for i in range(max(0, len(p) - 2)):\n            toks.append(f\"c3:{p[i : i + 3]}\")\n    return toks\n\nclass _NeuralSubword(nn.Module):\n    def __init__(self, vocab_size: int, emb_dim: int = 32) -> None:\n        super().__init__()\n        self.emb = nn.Embedding(vocab_size, emb_dim, padding_idx=0)\n        self.head = nn.Linear(emb_dim, 2)\n\n    def forward(self, ids: torch.Tensor) -> torch.Tensor:\n        x = self.emb(ids)\n        m = (ids != 0).unsqueeze(-1).float()\n        pooled = F.normalize((x * m).sum(dim=1) / m.sum(dim=1).clamp(min=1.0), p=2, dim=-1)\n        return self.head(pooled)\n\ndef compare_sklearn_vs_neural(data_path: Path) -> list[dict[str, float | int | str]]:\n    np.random.seed(42)\n    torch.manual_seed(42)\n    torch.set_num_threads(1)\n    df = pd.read_csv(data_path if data_path.exists() else GITHUB_RAW_URL)\n    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\n    tr_idx, te_idx = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\n    tr_df, te_df = df.iloc[tr_idx], df.iloc[te_idx]\n    X_tr, y_tr = [_clean(t) for t in tr_df[\"text\"]], tr_df[\"sentiment\"].to_numpy()\n    X_te, y_te = [_clean(t) for t in te_df[\"text\"]], te_df[\"sentiment\"].to_numpy()\n    cases = [\n        (\"Giao hang nhanh nhung san pham bi loi nut nguon\", 0),\n        (\"Khong he ben nhu quang cao, dung hai ngay da hong\", 0),\n        (\"Vai dep nhung form bi chat va nhan nhieu\", 0),\n        (\"Nhan tin hoi bao hanh khong thay tra loi, that vong\", 0),\n        (\"Hop hoi mop ben ngoai nhung may chay em va ben\", 1),\n        (\"Giao hoi cham mot chut nhung nhan vien tu van nhiet tinh\", 1),\n        (\"Tai nghe am thanh ro net, pin trau ca tuan\", 1),\n        (\"Gia hop ly, dong goi can than, dung rat ung y\", 1),\n    ]\n    X_ch = [_clean(c[0]) for c in cases]\n    y_ch = np.array([c[1] for c in cases], dtype=np.int64)\n\n    rows: list[dict[str, float | int | str]] = []\n    for name, clf in [\n        (\"TF-IDF + LogReg\", LogisticRegression(C=2.0, max_iter=1000, random_state=42)),\n        (\"TF-IDF + LinearSVC\", LinearSVC(C=1.0, random_state=42)),\n    ]:\n        pipe = Pipeline([\n            (\"tfidf\", TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, token_pattern=r\"(?u)\\b\\w+\\b\")),\n            (\"clf\", clf),\n        ]).fit(X_tr, y_tr)\n        rows.append({\n            \"model\": name,\n            \"group_test_f1\": round(float(f1_score(y_te, pipe.predict(X_te), average=\"macro\")), 4),\n            \"challenge_f1\": round(float(f1_score(y_ch, pipe.predict(X_ch), average=\"macro\")), 4),\n            \"params\": int(pipe.named_steps[\"clf\"].coef_.size + 1),\n        })\n\n    vocab = {\"[PAD]\": 0, \"[UNK]\": 1}\n    for t in X_tr:\n        for tok in _subwords(t):\n            vocab.setdefault(tok, len(vocab))\n\n    def enc(texts: list[str], ml: int = 64) -> torch.Tensor:\n        mat = np.zeros((len(texts), ml), dtype=np.int64)\n        for r, txt in enumerate(texts):\n            for c, tok in enumerate(_subwords(txt)[:ml]):\n                mat[r, c] = vocab.get(tok, 1)\n        return torch.from_numpy(mat)\n\n    t_tr, t_te, t_ch = enc(X_tr), enc(X_te), enc(X_ch)\n    nn_model = _NeuralSubword(len(vocab), 32)\n    opt = torch.optim.AdamW(nn_model.parameters(), lr=0.03, weight_decay=1e-2)\n    y_tr_t = torch.tensor(y_tr, dtype=torch.long)\n    for _ in range(45):\n        nn_model.train()\n        opt.zero_grad()\n        loss = F.cross_entropy(nn_model(t_tr), y_tr_t)\n        loss.backward()\n        opt.step()\n    nn_model.eval()\n    with torch.no_grad():\n        te_p = nn_model(t_te).argmax(1).numpy()\n        ch_p = nn_model(t_ch).argmax(1).numpy()\n    rows.append({\n        \"model\": \"Neural Subword\",\n        \"group_test_f1\": round(float(f1_score(y_te, te_p, average=\"macro\")), 4),\n        \"challenge_f1\": round(float(f1_score(y_ch, ch_p, average=\"macro\")), 4),\n        \"params\": sum(p.numel() for p in nn_model.parameters()),\n    })\n    return rows",
+      "explanation": "Bảng đối chiếu định lượng khẳng định khi độ chính xác ngang bằng, Sklearn Pipeline dùng ít tham số hơn hẳn và là lựa chọn tối ưu cho tuyến đầu trên CPU.",
+      "rubric": [
+        "Chạy cả 3 mô hình trên cùng tập dữ liệu tách nhóm `GroupShuffleSplit`.",
+        "Báo cáo đủ `group_test_f1`, `challenge_f1` và số tham số `params`."
       ]
     }
   ],

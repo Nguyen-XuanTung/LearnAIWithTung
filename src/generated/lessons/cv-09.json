@@ -2,112 +2,116 @@
   "id": "cv-09",
   "slug": "cnn-architectures",
   "course": "computer-vision",
-  "order": 9,
-  "title": "Các kiến trúc CNN kinh điển và hiện đại",
-  "englishTitle": "CNN Architectures",
+  "order": 3,
+  "title": "Chọn backbone CNN: ResNet, MobileNet và EfficientNet",
+  "englishTitle": "Modern CNN Backbones",
   "difficulty": "intermediate",
-  "estimatedMinutes": 14,
+  "estimatedMinutes": 13,
   "prerequisites": [
     "cv-08",
     "dl-15"
   ],
   "tags": [
-    "lenet",
-    "alexnet",
-    "vgg",
-    "resnet"
+    "resnet",
+    "mobilenet",
+    "efficientnet",
+    "backbone"
   ],
   "sources": [
-    "szeliski",
-    "cs231n",
-    "d2l"
+    "pytorch-docs",
+    "cs231n"
+  ],
+  "libraries": [
+    "torch",
+    "torchvision"
+  ],
+  "objectives": [
+    "So sánh số tham số, tốc độ suy luận và độ chính xác giữa ResNet, MobileNet và EfficientNet.",
+    "Khởi tạo backbone chuẩn từ torchvision.models phù hợp ngân sách thiết bị."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\nBài học này tổng kết cách thiết kế **các kiến trúc CNN hiện đại** (từ LeNet-5, AlexNet, VGG, Inception đến ResNet, MobileNet và EfficientNet) để mở rộng tầm nhìn ngữ cảnh mà không bùng nổ tham số. Nắm vững các nguyên tắc này giúp bạn chọn đúng mạng xương sống (**backbone**) phù hợp GPU, CPU hay thiết bị biên.\n\nBốn cải tiến cốt lõi gồm: thay bộ lọc lớn (`5x5`, `11x11`) bằng chuỗi `3x3` ít tham số hơn; dùng tích chập `1x1` nén và trộn kênh; thay các tầng kết nối đầy đủ (FC) khổng lồ bằng `AdaptiveAvgPool2d((1, 1))`; và thêm **nhánh tắt phần dư** (ResNet) để huấn luyện mạng sâu ổn định hoặc tách **Depthwise Separable Convolution** (MobileNet).\n\nCông thức **vùng cảm thụ hiệu dụng** $R_\\ell$ qua tầng $\\ell$ (kernel $k_\\ell$, bước nhảy $s_\\ell$, khởi tạo $R_0 = 1, S_0 = 1$):\n\n$$\nR_\\ell = R_{\\ell-1} + (k_\\ell - 1) \\cdot S_{\\ell-1}, \\qquad S_\\ell = S_{\\ell-1} \\cdot s_\\ell\n$$\n\nMỗi tầng `MaxPool2d(2)` nhân đôi bước nhảy tích lũy $S_\\ell$, khiến các tầng `3x3` phía sau quan sát rộng gấp đôi trên ảnh gốc.\n\n| Kiến trúc | Cơ chế đặc trưng | Chi phí & khi nào nên sử dụng |\n| --- | --- | --- |\n| **VGG** | Chuỗi `3x3` tuần tự, đầu FC lớn | Rất nặng (`VGG-11-BN`: `132.9M`); dùng làm baseline học thuật |\n| **ResNet** | Nhánh tắt phần dư $F(x) + x$ + GAP | Cân bằng (`ResNet-18`: `11.7M`); mặc định cho phân loại, detection, phân vùng |\n| **MobileNet** | Depthwise `3x3` + Pointwise `1x1` | Siêu nhẹ (`MobileNetV2`: `3.5M`); tối ưu di động, thiết bị biên, CPU |\n| **EfficientNet** | Mở rộng đồng bộ sâu, rộng, độ phân giải | Chính xác cao trên mỗi FLOP khi ngân sách tính toán cố định |\n\n**Ví dụ đơn giản nhất:** Trên `(1, 64, 5, 5)`, thay `Conv(5x5)` (`102,400` tham số) bằng hai tầng `Conv(3x3)` giữ nguyên vùng cảm thụ `5x5` nhưng giảm `28.0%` xuống `73,728`; tách `Conv(3x3)` (`36,864`) thành Depthwise Separable giảm `7.89` lần còn `4,672`. Trên ảnh `32 x 32`, `MobileMini` chỉ dùng `7,276` tham số (nhẹ hơn `LeNet5Style` `12.1` lần) mà đạt `TestAcc = 1.0000`.\n\n![Sơ đồ tiến hóa các kiến trúc CNN từ LeNet-5, AlexNet, VGG, Inception đến ResNet và MobileNet](/diagrams/cv-09.svg)\n\n**Quan sát hình:** Dòng tiến hóa đi từ FC nặng của LeNet/AlexNet sang khối `3x3` xếp chồng (VGG), đa nhánh nén `1x1` kèm GAP (Inception), nhánh tắt phần dư (ResNet) và tích chập tách chiều sâu (MobileNet).",
-    "core": "## Từ LeNet-5 đến các nguyên lý thiết kế CNN hiện đại\n\nMọi đường ống CNN trong PyTorch đều khởi đầu bằng bước đồng bộ tensor từ OpenCV `BGR` dạng `(H, W, 3)` kiểu `uint8` sang PyTorch `RGB` dạng `(N, 3, H, W)` kiểu `float32`, chuẩn hóa theo thống kê tập Train hoặc ImageNet. Ví dụ trên mảnh `5 x 5`, pixel tâm `BGR = [15, 110, 230]` đổi sang `RGB = [230, 110, 15]`, chia `255.0` thành `[0.9020, 0.4314, 0.0588]` và chuẩn hóa ImageNet cho `[1.8208, -0.1099, -1.5430]`.\n\nKhi đã có tensor sạch, một kiến trúc CNN phân loại hiện đại vận hành qua bốn chặng rõ rệt:\n\n1. **Tầng đầu vào (Stem)**: Ảnh lớn `224 x 224` dùng `Conv 7x7, stride=2` kèm `MaxPool` để giảm sớm độ phân giải, còn ảnh nhỏ `32 x 32` dùng `Conv 3x3, stride=1, padding=1` không `MaxPool` để giữ chi tiết hình học nhỏ.\n2. **Thân mạng nhiều chặng (Multi-stage Backbone)**: Xếp chồng `3` đến `4` chặng lặp lại các khối đồng nhất: chuỗi `3x3` của VGG (hai tầng `3x3` có cùng vùng cảm thụ `5x5` như một tầng `5x5`, giảm tham số từ $25 C^2$ xuống $18 C^2$, tiết kiệm `28%` và thêm một `ReLU`), khối đa nhánh có nút cổ chai `1x1` của Inception (nén kênh trước khi lọc `3x3`/`5x5`, ghép bốn nhánh theo `dim=1`), nhánh tắt phần dư của ResNet ($\\mathcal{H}(x) = \\mathcal{F}(x) + x$, dùng chiếu `1x1` khi đổi kênh hoặc `stride > 1`), hoặc `Depthwise 3x3 + Pointwise 1x1` của MobileNet.\n3. **Giảm chiều không gian và mở rộng kênh**: Đầu mỗi chặng mới chia đôi `(H, W)` bằng `MaxPool2d(2)` hoặc `stride=2`, đồng thời tăng số kênh (`16 -> 32 -> 48` hoặc `64 -> 128 -> 256 -> 512`) để chuyển dần từ biên cục bộ sang ngữ nghĩa toàn cục.\n4. **Global Average Pooling (GAP) và đầu phân loại**: Thay vì làm phẳng `(512, 7, 7)` thành `25,088` chiều nối vào `Linear(25088, 4096)` (tốn hơn `102.7` triệu tham số như VGG), `AdaptiveAvgPool2d((1, 1))` nén mỗi bản đồ đặc trưng thành một số vô hướng `(N, C)` trước một lớp `Linear(C, K)` duy nhất (`513,000` tham số với 1,000 lớp), giúp mạng nhận được nhiều kích thước ảnh đầu vào.\n\n## So sánh ba cột mốc: VGG vs ResNet vs MobileNet\n\n| Tiêu chí | VGG | ResNet | MobileNet |\n| --- | --- | --- | --- |\n| Khối cơ bản | Chuỗi `Conv 3x3 + BN + ReLU` tuần tự | `ResidualBlock` / `Bottleneck` có nhánh tắt | `Depthwise 3x3` (`groups=C_in`) + `Pointwise 1x1` |\n| Đầu phân loại | Bản gốc dùng 3 tầng FC rất lớn | `AdaptiveAvgPool2d((1, 1))` + 1 lớp `Linear` | GAP + 1 lớp `Linear` hoặc inverted residual |\n| Tham số / MACs `224x224` | `VGG-11-BN`: `132.87M`, FC `93.1%` / `7,609.1M` MACs | `ResNet-18`: `11.69M`, FC `4.4%` / `1,814.1M` MACs | `MobileNetV2`: `3.50M`, FC `36.5%` / `300.8M` MACs |\n| Độ sâu và tối ưu | Dễ suy thoái nếu tăng sâu thuần túy | Hội tụ ổn định ở độ sâu hàng chục đến hàng trăm tầng | Siêu nhẹ, tối ưu độ trễ CPU và thiết bị di động |\n| Khi nào ưu tiên | Khi cần trích xuất feature map tuần tự đơn giản | Mặc định cho phân loại, phát hiện vật thể và phân vùng | Triển khai biên, di động, dịch vụ CPU giới hạn độ trễ |\n\n## Công thức vùng cảm thụ và chi phí tính toán\n\n### Vùng cảm thụ hiệu dụng (Receptive Field)\n\nVùng cảm thụ $R_\\ell$ là kích thước vùng pixel trên ảnh gốc mà một neuron tại tầng $\\ell$ quan sát được. Với tầng thứ $\\ell$ có kích thước bộ lọc $k_\\ell \\ge 1$, bước nhảy $s_\\ell \\ge 1$ (`dilation=1`), khởi tạo $R_0 = 1$ và bước nhảy tích lũy $S_0 = 1$:\n\n$$\nR_\\ell = R_{\\ell-1} + (k_\\ell - 1) \\cdot S_{\\ell-1}, \\qquad S_\\ell = S_{\\ell-1} \\cdot s_\\ell\n$$\n\nKhi đi qua `MaxPool2d(2, stride=2)`, $S_\\ell$ nhân đôi, khiến mọi tầng `3x3` phía sau mở rộng vùng cảm thụ nhanh gấp đôi theo chiều sâu.\n\n### Số tham số và MACs\n\nVới tầng `Conv2d` đầu vào $(N, C_{\\text{in}}, H_{\\text{in}}, W_{\\text{in}})$, đầu ra $(N, C_{\\text{out}}, H_{\\text{out}}, W_{\\text{out}})$, kernel $k \\times k$, nhóm `groups = g` và `bias=False` (khi đứng trước `BatchNorm2d`):\n\n$$\n\\text{Params}_{\\text{Conv}} = k^2 \\cdot \\frac{C_{\\text{in}}}{g} \\cdot C_{\\text{out}}, \\qquad \\text{MACs}_{\\text{Conv}} = H_{\\text{out}} W_{\\text{out}} \\cdot \\text{Params}_{\\text{Conv}}\n$$\n\nKhi tách thành **Depthwise Separable Convolution** (Depthwise $g = C_{\\text{in}}$ theo sau bởi Pointwise $1 \\times 1$ với $g = 1$):\n\n$$\n\\text{Params}_{\\text{DW-Sep}} = k^2 C_{\\text{in}} + C_{\\text{in}} C_{\\text{out}}, \\qquad \\frac{\\text{Params}_{\\text{DW-Sep}}}{\\text{Params}_{\\text{Std}}} = \\frac{1}{C_{\\text{out}}} + \\frac{1}{k^2}\n$$\n\n## Ví dụ tính tay trên lưới `5 x 5`\n\nXét tensor đặc trưng `(1, 64, 5, 5)` ($C_{\\text{in}} = C_{\\text{out}} = 64$, bỏ qua bias):\n\n1. **Một tầng `Conv(5x5, padding=0)` vs hai tầng `Conv(3x3, padding=0)`**:\n   - Tầng `5x5` cho đầu ra `(1, 64, 1, 1)` với $R_1 = 5$, tốn $5^2 \\times 64 \\times 64 = 102{,}400$ tham số.\n   - Hai tầng `3x3` nối tiếp cho `(1, 64, 3, 3)` rồi `(1, 64, 1, 1)` với $R_2 = 3 + 2 \\cdot 1 = 5$, tốn $2 \\times (3^2 \\times 64 \\times 64) = 73{,}728$ tham số (giảm `28.0%`).\n2. **Depthwise Separable (`padding=1`) vs `Conv(3x3)` chuẩn (`36,864` tham số)**:\n   - Depthwise (`groups=64`, `3x3`): $3^2 \\times 64 = 576$ tham số.\n   - Pointwise (`1x1`): $1^2 \\times 64 \\times 64 = 4{,}096$ tham số.\n   - Tổng cộng: $576 + 4{,}096 = 4{,}672$ tham số, giảm $36{,}864 / 4{,}672 \\approx 7.89$ lần.\n3. **Chuỗi có `MaxPool` `[(3, 1), (2, 2), (3, 1)]`**: $R_1 = 3, S_1 = 1 \\to R_2 = 4, S_2 = 2 \\to R_3 = 4 + 2 \\cdot 2 = 8, S_3 = 2$.\n\n## Minh họa code mẫu và thực nghiệm\n\nĐoạn trích `DepthwiseSeparableConv` từ `examples/computer-vision/cv-09.py` cài đặt khối MobileNet chuẩn với `BatchNorm2d` và `bias=False`:\n\n```python\nclass DepthwiseSeparableConv(nn.Module):\n    \"\"\"Tích chập tách chiều sâu (Depthwise 3x3 + Pointwise 1x1) dùng trong họ MobileNet.\"\"\"\n\n    def __init__(self, in_ch: int, out_ch: int, stride: int = 1) -> None:\n        super().__init__()\n        self.depthwise = nn.Sequential(\n            nn.Conv2d(in_ch, in_ch, kernel_size=3, stride=stride, padding=1, groups=in_ch, bias=False),\n            nn.BatchNorm2d(in_ch),\n            nn.ReLU(inplace=True),\n        )\n        self.pointwise = nn.Sequential(\n            nn.Conv2d(in_ch, out_ch, kernel_size=1, bias=False),\n            nn.BatchNorm2d(out_ch),\n            nn.ReLU(inplace=True),\n        )\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        return self.pointwise(self.depthwise(x))\n```\n\nKết quả thực thi thực tế của `cv-09.py` xác nhận:\n\n- **Kiểm toán Torchvision với `weights=None` trên ảnh `224 x 224`**: `AlexNet` có `61.10M` params với `96.0%` ở FC, `VGG-11-BN` có `132.87M` params với `93.1%` ở FC đều dồn phần lớn trọng số vào `classifier`; `ResNet-18` có `11.69M` params với `4.4%` ở `fc` và `ResNet-50` có `25.56M` với `8.0%` ở `fc` giải phóng nhờ GAP; `MobileNetV2` chỉ cần `3.50M` params và `300.8M` MACs.\n- **Đối chứng trên tập ảnh `32 x 32` `BGR`, chia `240/80/80`, 4 lớp, nhiễu `sigma=42.0`, 8 epoch CPU**: `LeNet5Style` tốn `88,260` params và `1.51M` MACs đạt `TestAcc=0.9875`; `VGGMini` với `51,700` params đạt `0.9750`; `ResNetMini` với `56,244` params đạt `0.9625`; còn `MobileMini` chỉ tốn `7,276` params, ít hơn `12.1` lần so với `LeNet5Style`, và `1.53M` MACs nhưng đạt `TestAcc=1.0000`, `MacroF1=1.0000`.\n\n### Các lỗi thường gặp khi thiết kế và sử dụng CNN\n\n- **Giữ lớp `Linear` lớn sau `Flatten()` khi đổi cỡ ảnh**: Nếu đổi từ `32 x 32` sang `64 x 64`, chiều vector làm phẳng thay đổi gây `RuntimeError`; luôn dùng `AdaptiveAvgPool2d((1, 1))` trước đầu tuyến tính.\n- **Lệch kích thước không gian khi ghép nhánh Inception**: Quên `padding` giữ nguyên `(H, W)` (`padding=1` cho `3x3`, `padding=2` cho `5x5`, `padding=1` cho `MaxPool 3x3`) khiến `torch.cat(..., dim=1)` thất bại.\n- **Quên `groups=in_ch` hoặc thiếu `Pointwise 1x1`**: Quên `groups=in_ch` khiến tầng Depthwise quay về tích chập đầy đủ tốn kém; thiếu `Pointwise 1x1` khiến các kênh đặc trưng hoàn toàn cô lập không trộn được thông tin.\n- **Áp stem `7x7 stride=2 + MaxPool` lên ảnh `32 x 32` hoặc quên đảo `BGR -> RGB`**: Stem giảm `4` lần ngay ở tầng đầu biến ảnh `32 x 32` thành `8 x 8` làm mất biên nhỏ, còn quên đảo kênh tráo Đỏ với Xanh dương.",
-    "summary": "## Kiến thức cần nhớ\n\n- Chuyển ảnh OpenCV `BGR` `(H, W, 3)` `uint8` sang PyTorch `RGB` `(N, 3, H, W)` `float32` và dùng stem phù hợp độ phân giải ảnh (`3x3` cho `32x32`, `7x7 stride=2` cho `224x224`).\n- Chuỗi `2 x 3x3` giữ nguyên vùng cảm thụ `5x5` nhưng giảm `28%` tham số và tăng tính phi tuyến so với `1 x 5x5`.\n- Tích chập `1x1` nén kênh (Inception, ResNet Bottleneck), còn `AdaptiveAvgPool2d((1, 1))` loại bỏ các lớp FC khổng lồ giúp giảm tỷ lệ tham số đầu phân loại xuống dưới `10%` ở họ ResNet.\n- Kết nối phần dư (ResNet) giúp huấn luyện mạng sâu ổn định, còn Depthwise Separable Convolution (`groups=C_in` + `1x1`) cắt giảm tham số và MACs xấp xỉ $1/C_{\\text{out}} + 1/k^2$ (khoảng `7.89` lần với $k=3, C_{\\text{out}}=64$).",
-    "deep": "## Đào sâu: Phân tích vùng cảm thụ và chi phí FLOPs/MACs của Depthwise Separable Conv\n\nTại sao công thức vùng cảm thụ cập nhật $R_\\ell = R_{\\ell-1} + (k_\\ell - 1) S_{\\ell-1}$ trước khi nhân $S_\\ell = S_{\\ell-1} s_\\ell$? Về mặt hình học trên lưới 1D (và mở rộng độc lập theo hai trục của lưới 2D), bước nhảy tích lũy $S_{\\ell-1}$ chính là khoảng cách tính bằng pixel gốc giữa hai phần tử liền kề ở đầu vào tầng $\\ell$. Một bộ lọc rộng $k_\\ell$ phần tử trải trên $k_\\ell - 1$ khoảng cách liên tiếp đó, nên phần mở rộng thêm về hai phía cộng đúng $(k_\\ell - 1) S_{\\ell-1}$ pixel gốc. Bước nhảy $s_\\ell$ của chính tầng $\\ell$ không ảnh hưởng đến số phần tử đầu vào mà một đầu ra đơn lẻ nhìn thấy, mà chỉ kéo giãn khoảng cách giữa hai đầu ra liền kề ở tầng kế tiếp thành $S_\\ell = S_{\\ell-1} s_\\ell$.\n\nĐối với `Depthwise Separable Convolution`, xét bản đồ đặc trưng đầu vào kích thước $H \\times W \\times C_{\\text{in}}$ và đầu ra giữ nguyên độ phân giải $H \\times W \\times C_{\\text{out}}$ (`stride=1, padding=1`). Tích chập `3x3` chuẩn thực hiện:\n\n$$\n\\text{MACs}_{\\text{Std}} = H \\cdot W \\cdot 3^2 \\cdot C_{\\text{in}} \\cdot C_{\\text{out}} = 9 H W C_{\\text{in}} C_{\\text{out}}\n$$\n\nKhi tách thành hai bước, nhánh Depthwise lọc không gian độc lập từng kênh (`groups = C_in`) tốn $H \\cdot W \\cdot 3^2 \\cdot C_{\\text{in}}$ MACs, còn nhánh Pointwise `1x1` trộn thông tin xuyên kênh tốn $H \\cdot W \\cdot 1^2 \\cdot C_{\\text{in}} \\cdot C_{\\text{out}}$ MACs. Cộng hai bước và chia cho $\\text{MACs}_{\\text{Std}}$, ta thu được tỷ lệ nén MACs trùng khớp tỷ lệ nén tham số:\n\n$$\n\\frac{\\text{MACs}_{\\text{DW-Sep}}}{\\text{MACs}_{\\text{Std}}} = \\frac{9 H W C_{\\text{in}} + H W C_{\\text{in}} C_{\\text{out}}}{9 H W C_{\\text{in}} C_{\\text{out}}} = \\frac{1}{C_{\\text{out}}} + \\frac{1}{9}\n$$\n\nLưu ý trong thực tế phần cứng GPU/NPU: Depthwise `3x3` có mật độ tính toán trên mỗi byte truy cập bộ nhớ (arithmetic intensity) thấp hơn tích chập đặc `3x3`, nên tỷ lệ giảm độ trễ thực đo thường thấp hơn mức lý thuyết `7.89` lần nếu không tối ưu bộ nhớ đệm; vì vậy các thiết kế hiện đại (như MobileNetV2 Inverted Residual hoặc ConvNeXt) kết hợp `Depthwise` cỡ `3x3` hoặc `7x7` với mở rộng kênh bằng `1x1` để cân bằng băng thông bộ nhớ và năng lực biểu diễn.\n\n## Tài liệu tham khảo\n\n- Giáo trình *Computer Vision: Algorithms and Applications* (nguồn `szeliski`), Chương 5: *Deep Learning* tại https://szeliski.org/Book/.\n- Bài giảng *CS231n: Deep Learning for Computer Vision* (nguồn `cs231n`), *CNN Architectures (LeNet, AlexNet, VGG, GoogLeNet, ResNet)* tại https://cs231n.stanford.edu/.\n- Giáo trình *Dive into Deep Learning* (nguồn `d2l`), Chương 8: *Modern Convolutional Neural Networks* (AlexNet, VGG, NiN, GoogLeNet, ResNet) tại https://d2l.ai/."
+    "quick": "## Bài toán thực tế\n\nKhi xây dựng ứng dụng Thị giác máy tính thực tế, hiếm khi bạn tự thiết kế mạng CNN từ con số 0. Thay vào đó, câu hỏi kỹ thuật thường trực là: **nên chọn backbone nào trong `torchvision.models` cho ngân sách phần cứng hiện tại?** Cùng một bài toán phân loại hoặc trích xuất đặc trưng trên ảnh `224 x 224`, `VGG-11-BN` ngốn hơn `132M` tham số và `7.6 tỷ` MACs nhưng độ chính xác lại kém hơn `ResNet-50` (`25.5M` params), trong khi triển khai trên điện thoại hay CPU biên đòi hỏi `MobileNetV2` (`3.5M`) hoặc `EfficientNet-B0` (`5.3M`) chạy dưới vài chục mili-giây mỗi ảnh. Biết cách đo lường tham số, chi phí MACs, vùng cảm thụ và độ trễ thực tế giúp bạn lựa chọn backbone có cơ sở định lượng thay vì đoán mò.\n\n## Lý thuyết đủ dùng\n\nSự tiến hóa từ các mạng kinh điển (`LeNet-5`, `AlexNet`, `VGG`) sang các backbone hiện đại (`ResNet`, `MobileNet`, `EfficientNet`) xoay quanh bốn nguyên tắc thiết kế:\n\n1. **Thay bộ lọc lớn bằng chuỗi `3x3` và nén kênh `1x1`:** Hai tầng `3x3` nối tiếp cho cùng vùng cảm thụ `5x5` nhưng giảm `28.0%` tham số so với một tầng `5x5` và tăng thêm độ phi tuyến `ReLU`. Công thức vùng cảm thụ tích lũy $R_\\ell$ và bước nhảy hiệu dụng $S_\\ell$ qua tầng có kernel $k_\\ell$, bước nhảy $s_\\ell$ ($R_0=1, S_0=1$):\n\n$$\nR_\\ell = R_{\\ell-1} + (k_\\ell - 1) \\cdot S_{\\ell-1}, \\qquad S_\\ell = S_{\\ell-1} \\cdot s_\\ell\n$$\n\n2. **Thay FC khổng lồ bằng Global Average Pooling (`AdaptiveAvgPool2d`):** AlexNet và VGG dồn hơn `93%` tham số vào tầng kết nối đầy đủ (`Flatten -> Linear`). Dùng `AdaptiveAvgPool2d((1, 1))` trước một lớp `Linear` duy nhất giúp ResNet-18 hạ tỷ lệ tham số đầu phân loại xuống còn `4.4%` và nhận được nhiều cỡ ảnh đầu vào.\n3. **Kết nối phần dư (ResNet):** Học phần dư $\\mathcal{H}(x) = \\mathcal{F}(x) + x$ giúp dòng gradient truyền xuyên qua hàng chục đến hàng trăm tầng mà không bị suy giảm.\n4. **Depthwise Separable Conv (MobileNet) & Compound Scaling (EfficientNet):** Tách tích chập `3x3` thành lọc độc lập từng kênh (`groups=C_in`) rồi trộn bằng `1x1` Pointwise giúp giảm số tham số và MACs theo tỷ lệ:\n\n$$\n\\frac{\\text{Params}_{\\text{DW-Sep}}}{\\text{Params}_{\\text{Std}}} = \\frac{1}{C_{\\text{out}}} + \\frac{1}{k^2}\n$$\n\nRiêng họ **EfficientNet** (MBConv + Squeeze-and-Excitation attention kênh) cân bằng đồng thời **chiều sâu, bề rộng kênh và độ phân giải** theo một hệ số mở rộng chung để tối ưu độ chính xác trên mỗi FLOP.\n\n![Sơ đồ tiến hóa các kiến trúc CNN từ LeNet-5, AlexNet, VGG, Inception đến ResNet và MobileNet](/diagrams/cv-09.svg)\n\n**Quan sát hình:** Dòng tiến hóa đi từ khối FC cồng kềnh của LeNet/AlexNet sang chuỗi `3x3` đồng nhất (VGG), đa nhánh nén `1x1` kèm GAP (Inception), nhánh tắt phần dư (ResNet) và tích chập tách chiều sâu (MobileNet/EfficientNet).\n\n| Backbone | Cơ chế đặc trưng | Tham số & MACs (`224x224`) | Khi nào nên chọn |\n| --- | --- | --- | --- |\n| **ResNet-18 / ResNet-50** | Residual Block (`F(x) + x`) + GAP | `11.69M` / `1.81G` MACs (`R18`); `25.56M` / `4.09G` (`R50`) | Mặc định tin cậy cho server GPU, Transfer Learning, backbone Faster R-CNN/Mask R-CNN |\n| **MobileNetV2** | Inverted Residual + Depthwise `3x3` | `3.50M` / `300.8M` MACs | Triển khai thiết bị di động, ARM, Raspberry Pi, app cần độ trễ thấp nhất |\n| **EfficientNet-B0** | MBConv + Squeeze-Excitation + Compound Scaling | `5.29M` / `385.8M` MACs | Cân bằng tốt nhất giữa độ chính xác và chi phí tính toán trên cả CPU lẫn GPU |\n| **VGG-11-BN** *(tham chiếu)* | Chuỗi `3x3` + 3 tầng FC lớn | `132.87M` (`93.1%` ở FC) / `7.61G` MACs | Chỉ dùng minh họa lịch sử hoặc trích xuất feature map tuần tự; tránh dùng sản phẩm |\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Chọn `ResNet-18/50` làm baseline mặc định trên GPU; chọn `EfficientNet-B0` hoặc `MobileNetV2/V3` khi cần mô hình gọn nhẹ dưới `25 MB` hoặc suy luận CPU/Edge.\n- **Không nên dùng:** Tránh dùng `AlexNet` hoặc `VGG` cho dự án mới vì tầng FC nặng nề gây tốn RAM/đĩa mà độ chính xác thấp hơn `ResNet` và `EfficientNet`.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` ([tài liệu](https://pytorch.org/docs/stable/)) | Dựng khối `Inception`, `DepthwiseSeparable`, đo hooks MACs và độ trễ | `nn.Conv2d(..., groups=in_ch)`, `register_forward_hook`, `AdaptiveAvgPool2d` | Tensor `(N, C, H, W)` -> `(N, K)` | Quên `groups=in_ch` biến Depthwise thành Conv đầy đủ; quên `bias=False` trước `BatchNorm2d` | `torchinfo` / `fvcore` để thống kê FLOPs nhanh |\n| `torchvision` ([tài liệu](https://pytorch.org/vision/stable/models.html)) | Khởi tạo và thay head các backbone chuẩn ImageNet | `tv_models.resnet18`, `mobilenet_v2`, `efficientnet_b0`, `vgg11_bn` | Tensor `RGB (N, 3, 224, 224)` -> logits `(N, 1000)` | Test offline dùng `weights=None`, thực tế dùng `weights=\"DEFAULT\"` (`EfficientNet_B0_Weights.DEFAULT`); tên thuộc tính head khác nhau (`fc` ở ResNet vs `classifier` ở MobileNet/EfficientNet) | `timm` cho `ConvNeXt`, `EfficientNetV2` |\n\n## Workflow thực tế\n\n1. **Xác định ràng buộc phần cứng & kích thước ảnh:** Ảnh nhỏ `32 x 32` tự thiết kế dùng stem `3x3 stride=1` (tránh stem `7x7 stride=2 + MaxPool` của ImageNet làm thu hẹp ngay còn `1x1`); ảnh `224 x 224` trở lên ưu tiên các backbone chuẩn `torchvision.models`.\n2. **Kiểm toán backbone ứng viên trước khi train dài:** Đo nhanh số tham số, MACs và độ trễ thực đo (`ms/ảnh`) trên đúng phần cứng đích (CPU hoặc GPU).\n3. **Thay đúng tên tầng đầu phân loại (`head`):** Kiểm tra `model.fc` (ResNet) so với `model.classifier[-1]` (MobileNetV2, EfficientNet-B0) trước khi thay bằng `nn.Linear(in_features, num_classes)`.\n4. **Huấn luyện đối chứng nhiều backbone trên cùng chia tập:** Chọn mô hình tối ưu nhất theo đường biên `Val Accuracy / Latency / Memory`.",
+    "summary": "## Tổng kết nhanh\n\n- **Hai tầng `3x3` thắng một tầng `5x5`:** Cùng vùng cảm thụ `5x5` nhưng giảm `28.0%` tham số và bổ sung một lớp phi tuyến.\n- **Global Average Pooling (`AdaptiveAvgPool2d`) giải phóng tham số:** Hạ tỷ lệ đầu FC từ `93.1%` (`VGG-11-BN`) xuống chỉ `4.4%` (`ResNet-18`) và cho phép nhận kích thước ảnh linh hoạt.\n- **Bộ ba backbone thực dụng (`ResNet`, `MobileNet`, `EfficientNet`):** `ResNet-18/50` là mốc cân bằng ổn định; `MobileNetV2` nhẹ tham số (`3.50M`) và MACs (`300.8M`) cho thiết bị biên; `EfficientNet-B0` (`5.29M`, `385.8M` MACs, `19.8ms` CPU) đạt hiệu năng/chi phí rất cao.\n- **Đừng chỉ đếm tham số trên giấy:** Luôn benchmark độ trễ thực tế trên đúng thiết bị triển khai (CPU hay GPU), vì `Depthwise` có băng thông bộ nhớ riêng nên nhanh chậm tùy phần cứng.",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode đầy đủ trong [cv-09.py](file:///examples/computer-vision/cv-09.py) (và notebook [cv-09.ipynb](file:///notebooks/computer-vision/cv-09.ipynb)) thực thi bốn phần kiểm chứng từ công thức tay đến thực nghiệm:\n\n1. **Khối `conv_math_and_bgr_prep` (`bgr_uint8_to_nchw_float32`, `verify_5x5_hand_worked_examples`):** Chuyển đổi `5x5 BGR -> RGB`, tính tay số tham số `1 x Conv(5x5)` (`102,400`) vs `2 x Conv(3x3)` (`73,728`) và `Conv(3x3)` (`36,864`) vs `DepthwiseSeparable` (`4,672`).\n2. **Khối `cnn_building_blocks` (`InceptionBlock`, `ResidualBlock`, `DepthwiseSeparableConv`):** Cài đặt đúng chuẩn từng khối nền tảng của GoogLeNet, ResNet và MobileNet bằng PyTorch kèm kiểm tra hợp lệ `in_ch`, `stride` và bảo toàn shape đầu ra.\n3. **Khối `torchvision_backbone_audit` (`measure_params_and_macs`, `audit_torchvision_architectures`):** Gắn forward hooks vào toàn bộ lớp `Conv2d` và `Linear` để kiểm toán chính xác `Params`, `Head(FC)%`, `MACs` và đo độ trễ CPU (`ms`) của `AlexNet`, `VGG-11-BN`, `ResNet-18`, `ResNet-50`, `MobileNetV2` và `EfficientNet-B0` với `weights=None` offline (có ghi chú dùng `weights=\"DEFAULT\"` cho thực tế).\n4. **Khối `architecture_benchmark_32x32` (`LeNet5Style`, `VGGMini`, `ResNetMini`, `MobileMini`, `train_and_benchmark`):** Đối chứng 4 kiến trúc thu gọn trên `400` ảnh `32 x 32` (`4` lớp texture nhiễu `sigma=42.0`, chia `240/80/80`, `8` epoch CPU).\n\n## Đọc kết quả thực tế\n\nKhi thực thi trực tiếp `examples/computer-vision/cv-09.py` với `SEED = 42` trên CPU, các con số ghi nhận được:\n\n1. **Kiểm chứng toán học `5x5` (`C=64`):**\n   - `2 x Conv(3x3)` giữ nguyên `RF = 5x5` và giảm tham số `28.0%` (`73,728` so với `102,400`).\n   - `Depthwise Separable` tốn `4,672` tham số, giảm `7.89` lần so với `36,864` của `Conv(3x3)` chuẩn.\n2. **Kiểm toán 6 backbone Torchvision chuẩn ImageNet (`224 x 224`, `weights=None`, CPU):**\n   - `AlexNet`: `61,100,840` params (`96.0%` ở FC), `714.2M` MACs, `Latency = 47.4ms`.\n   - `VGG-11-BN`: `132,868,840` params (`93.1%` ở FC), `7,609.1M` MACs, `Latency = 78.1ms`.\n   - `ResNet-18`: `11,689,512` params (`4.4%` ở FC), `1,814.1M` MACs, `Latency = 30.2ms`.\n   - `ResNet-50`: `25,557,032` params (`8.0%` ở FC), `4,089.2M` MACs, `Latency = 136.2ms`.\n   - `MobileNetV2`: `3,504,872` params (`36.5%` ở FC), `300.8M` MACs, `Latency = 24.2ms`.\n   - `EfficientNetB0`: `5,288,548` params (`24.2%` ở FC), `385.8M` MACs, `Latency = 19.8ms` (nhanh nhất trong nhóm nhẹ trên CPU kiểm thử!).\n3. **Thực nghiệm đối chứng `32 x 32` (`8` epoch CPU):**\n   - `LeNet5Style` (`88,260` params, `1.51M` MACs, `0.17s`): `TestAcc = 0.9875`.\n   - `VGGMini` (`51,700` params, `8.55M` MACs, `0.57s`): `TestAcc = 0.9750`.\n   - `ResNetMini` (`56,244` params, `11.14M` MACs, `0.79s`): `TestAcc = 0.9625`.\n   - `MobileMini` chỉ tốn `7,276` params (nhẹ hơn `LeNet5Style` `12.1` lần) và `1.53M` MACs (`0.53s`) nhưng đạt `ValAcc = 1.0000`, `TestAcc = 1.0000`, `MacroF1 = 1.0000`.\n\n## Ghi chú triển khai thực tế\n\n- **Tên thuộc tính head khác nhau giữa các họ mô hình `torchvision`:** `ResNet` dùng `model.fc` (`nn.Linear`), trong khi `MobileNetV2` và `EfficientNet-B0` dùng `model.classifier` (`nn.Sequential([Dropout, Linear])` với lớp tuyến tính nằm ở `model.classifier[-1]`).\n- **Tránh nạp `ResNet-50` hoặc `VGG` làm mặc định cho thiết bị yếu:** Trên CPU, `ResNet-50` mất `136.2ms/ảnh` (chậm gấp `6.9` lần `EfficientNet-B0` dù MACs `ResNet-50` lớn hơn `10.6` lần), nên luôn đo thực tế trước khi chọn backbone.\n- **Lựa chọn stem theo độ phân giải ảnh:** Khi huấn luyện trên ảnh nhỏ `32 x 32` hoặc `64 x 64`, không dùng nguyên stem `7x7 stride=2 + MaxPool` của ImageNet mà đổi sang `3x3 stride=1` để giữ bản đồ đặc trưng không sụp về `1x1` ngay tầng đầu.\n\n## AI Coding Practice\n\n```text\nTôi muốn chọn backbone tối ưu giữa ResNet-18, MobileNetV2 và EfficientNet-B0 trong torchvision.models cho bài toán phân loại 6 lớp ảnh 224x224 trên CPU.\nHãy viết script PyTorch:\n1. Khởi tạo cả 3 mô hình (hỗ trợ weights=None khi test offline và weights=\"DEFAULT\" khi chạy thực tế), thay đúng tầng đầu phân loại cuối (fc vs classifier[-1]) sang 6 lớp.\n2. Đếm tổng số tham số, tính số MACs bằng forward hook và đo latency trung bình (ms/ảnh) trên batch (1, 3, 224, 224) ở chế độ eval() + torch.no_grad().\n3. Đóng gói kết quả thành bảng so sánh để chọn backbone phù hợp nhất dưới ràng buộc độ trễ < 35ms trên CPU.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Có thay đúng tầng cuối cho cả `resnet18` (`model.fc = nn.Linear(model.fc.in_features, num_classes)`) lẫn `mobilenet_v2` / `efficientnet_b0` (`model.classifier[-1] = ...`) không?\n- [ ] Khi đo độ trễ suy luận, đã đặt `model.eval()`, bọc trong `with torch.no_grad():` và dùng đúng đầu vào `224 x 224` chưa?\n- [ ] Khi chạy test offline tự động, có dùng `weights=None` để không bị lỗi tải mạng không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTại sao công thức vùng cảm thụ cập nhật $R_\\ell = R_{\\ell-1} + (k_\\ell - 1) S_{\\ell-1}$ trước khi nhân $S_\\ell = S_{\\ell-1} s_\\ell$? Về mặt hình học trên lưới 1D (và mở rộng độc lập theo hai trục của lưới 2D), bước nhảy tích lũy $S_{\\ell-1}$ chính là khoảng cách tính bằng pixel gốc giữa hai phần tử liền kề ở đầu vào tầng $\\ell$. Một bộ lọc rộng $k_\\ell$ phần tử trải trên $k_\\ell - 1$ khoảng cách liên tiếp đó, nên phần mở rộng thêm về hai phía cộng đúng $(k_\\ell - 1) S_{\\ell-1}$ pixel gốc. Bước nhảy $s_\\ell$ của chính tầng $\\ell$ không ảnh hưởng đến số phần tử đầu vào mà một đầu ra đơn lẻ nhìn thấy, mà chỉ kéo giãn khoảng cách giữa hai đầu ra liền kề ở tầng kế tiếp thành $S_\\ell = S_{\\ell-1} s_\\ell$.\n\nĐối với `Depthwise Separable Convolution`, xét bản đồ đặc trưng đầu vào $H \\times W \\times C_{\\text{in}}$ và đầu ra giữ nguyên độ phân giải $H \\times W \\times C_{\\text{out}}$ (`stride=1, padding=1`). Tích chập `3x3` chuẩn thực hiện $9 H W C_{\\text{in}} C_{\\text{out}}$ MACs. Khi tách thành nhánh Depthwise (`groups = C_in`) tốn $9 H W C_{\\text{in}}$ MACs và nhánh Pointwise `1x1` tốn $H W C_{\\text{in}} C_{\\text{out}}$ MACs, tỷ lệ nén MACs trùng khớp tỷ lệ nén tham số:\n\n$$\n\\frac{\\text{MACs}_{\\text{DW-Sep}}}{\\text{MACs}_{\\text{Std}}} = \\frac{9 H W C_{\\text{in}} + H W C_{\\text{in}} C_{\\text{out}}}{9 H W C_{\\text{in}} C_{\\text{out}}} = \\frac{1}{C_{\\text{out}}} + \\frac{1}{9}\n$$\n\nTrong thực tế phần cứng, Depthwise `3x3` có mật độ tính toán trên mỗi byte truy cập RAM (**arithmetic intensity**) thấp hơn tích chập đặc `3x3`, nên độ trễ thực đo không giảm đủ `7.89` lần như lý thuyết MACs. Đây là lý do MobileNetV2/V3 và EfficientNet kết hợp nút mở rộng kênh (`Inverted Residual`) cùng khối `Squeeze-and-Excitation` để khai thác tốt bộ nhớ đệm lẫn năng lực biểu diễn.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch & Torchvision Developers (`pytorch-docs`), *Torchvision Models and Pre-trained Weights (`resnet`, `mobilenet_v2`, `efficientnet_b0`)*, https://pytorch.org/vision/stable/models.html.\n- Stanford University (`cs231n`), *CS231n: CNN Architectures (AlexNet, VGG, GoogLeNet, ResNet)*, https://cs231n.stanford.edu/.\n- Richard Szeliski (`szeliski`), *Computer Vision: Algorithms and Applications*, 2nd Edition (2022), Chương 5 (*Deep Learning*), https://szeliski.org/Book/."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Từ LeNet-5 đến các nguyên lý thiết kế CNN hiện đại",
-        "id": "tu-lenet-5-den-cac-nguyen-ly-thiet-ke-cnn-hien-dai"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "So sánh ba cột mốc: VGG vs ResNet vs MobileNet",
-        "id": "so-sanh-ba-cot-moc-vgg-vs-resnet-vs-mobilenet"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Công thức vùng cảm thụ và chi phí tính toán",
-        "id": "cong-thuc-vung-cam-thu-va-chi-phi-tinh-toan"
-      },
-      {
-        "level": 3,
-        "text": "Vùng cảm thụ hiệu dụng (Receptive Field)",
-        "id": "vung-cam-thu-hieu-dung-receptive-field"
-      },
-      {
-        "level": 3,
-        "text": "Số tham số và MACs",
-        "id": "so-tham-so-va-macs"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ tính tay trên lưới `5 x 5`",
-        "id": "vi-du-tinh-tay-tren-luoi-5-x-5"
-      },
-      {
-        "level": 2,
-        "text": "Minh họa code mẫu và thực nghiệm",
-        "id": "minh-hoa-code-mau-va-thuc-nghiem"
-      },
-      {
-        "level": 3,
-        "text": "Các lỗi thường gặp khi thiết kế và sử dụng CNN",
-        "id": "cac-loi-thuong-gap-khi-thiet-ke-va-su-dung-cnn"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Phân tích vùng cảm thụ và chi phí FLOPs/MACs của Depthwise Separable Conv",
-        "id": "dao-sau-phan-tich-vung-cam-thu-va-chi-phi-flops-macs-cua-depthwise-separable-conv"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 424,
-    "coreWords": 1420,
-    "deepWords": 461,
-    "defaultWords": 1844,
-    "totalWords": 2305,
-    "quickMinutes": 4,
-    "coreMinutes": 13
+    "quickWords": 1002,
+    "summaryWords": 136,
+    "practiceWords": 605,
+    "deepWords": 373,
+    "defaultWords": 1138,
+    "totalWords": 2116,
+    "quickMinutes": 8,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/cv-09.svg",
   "quizzes": [
@@ -161,6 +165,7 @@
   "exercises": [
     {
       "id": "cv-09-ex1",
+      "exerciseType": "apply",
       "title": "Tính vùng cảm thụ và cài đặt khối Inception, Depthwise Separable Conv",
       "prompt": "Viết hàm `compute_receptive_field(layers)` và hai lớp PyTorch `InceptionBlock` và `DepthwiseSeparableConv`. Hàm `compute_receptive_field(layers)` nhận danh sách các cặp `(kernel_size, stride)` dương không rỗng và trả về `(receptive_field, effective_stride)`. Lớp `InceptionBlock(in_channels, c1, c3_reduce, c3, c5_reduce, c5, pool_proj)` nối song song 4 nhánh (`1x1`, `1x1->3x3`, `1x1->5x5`, `MaxPool3x3->1x1`), mỗi lớp tích chập đi kèm `BatchNorm2d` và `ReLU` với `bias=False`, rồi ghép theo `dim=1`. Lớp `DepthwiseSeparableConv(in_channels, out_channels, stride=1)` gồm nhánh Depthwise `3x3` (`groups=in_channels`, `padding=1`, `bias=False`) + `BN` + `ReLU`, nối tiếp bởi Pointwise `1x1` (`bias=False`) + `BN` + `ReLU`. Kiểm tra tham số dương trong `__init__` và tensor 4 chiều `(N, C, H, W)` trong `forward`, ném `ValueError` nếu vi phạm.",
       "starterCode": "import torch\nimport torch.nn as nn\n\ndef compute_receptive_field(layers: list[tuple[int, int]]) -> tuple[int, int]:\n    # Viết code của bạn tại đây\n    pass\n\nclass InceptionBlock(nn.Module):\n    def __init__(\n        self,\n        in_channels: int,\n        c1: int,\n        c3_reduce: int,\n        c3: int,\n        c5_reduce: int,\n        c5: int,\n        pool_proj: int,\n    ) -> None:\n        super().__init__()\n        # Khởi tạo 4 nhánh song song tại đây\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        # Ghép kết quả 4 nhánh theo dim=1\n        pass\n\nclass DepthwiseSeparableConv(nn.Module):\n    def __init__(self, in_channels: int, out_channels: int, stride: int = 1) -> None:\n        super().__init__()\n        # Khởi tạo tầng Depthwise 3x3 và Pointwise 1x1 tại đây\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        # Lan truyền xuôi qua Depthwise và Pointwise\n        pass\n\ntorch.manual_seed(42)\nrf_two_3x3 = compute_receptive_field([(3, 1), (3, 1)])\nrf_with_pool = compute_receptive_field([(3, 1), (2, 2), (3, 1)])\n\nx_inc = torch.randn(2, 64, 16, 16)\ninc = InceptionBlock(64, c1=16, c3_reduce=16, c3=32, c5_reduce=8, c5=16, pool_proj=16)\ny_inc = inc(x_inc)\n\nx_dw = torch.randn(2, 64, 5, 5)\ndw = DepthwiseSeparableConv(64, 64, stride=1)\ny_dw = dw(x_dw)\n\nprint(\"rf_two_3x3:\", rf_two_3x3)\nprint(\"rf_with_pool:\", rf_with_pool)\nprint(\"inception_out_shape:\", tuple(y_inc.shape))\nprint(\"inception_params:\", sum(p.numel() for p in inc.parameters()))\nprint(\"dw_out_shape:\", tuple(y_dw.shape))\nprint(\"dw_params:\", sum(p.numel() for p in dw.parameters()))",
@@ -172,10 +177,49 @@
         "Trong `DepthwiseSeparableConv`, đặt `groups=in_channels` ở lớp `Conv2d` đầu tiên (`kernel_size=3, padding=1, bias=False`), sau đó dùng `Conv2d(in_channels, out_channels, kernel_size=1, bias=False)`."
       ],
       "solution": "import torch\nimport torch.nn as nn\n\ndef compute_receptive_field(layers: list[tuple[int, int]]) -> tuple[int, int]:\n    if not layers:\n        raise ValueError(\"Danh sách layers không được rỗng.\")\n    rf = 1\n    jump = 1\n    for kernel_size, stride in layers:\n        if kernel_size <= 0 or stride <= 0:\n            raise ValueError(\"kernel_size và stride phải là số nguyên dương.\")\n        rf = rf + (kernel_size - 1) * jump\n        jump = jump * stride\n    return rf, jump\n\nclass InceptionBlock(nn.Module):\n    def __init__(\n        self,\n        in_channels: int,\n        c1: int,\n        c3_reduce: int,\n        c3: int,\n        c5_reduce: int,\n        c5: int,\n        pool_proj: int,\n    ) -> None:\n        super().__init__()\n        dims = (in_channels, c1, c3_reduce, c3, c5_reduce, c5, pool_proj)\n        if any(d <= 0 for d in dims):\n            raise ValueError(\"Mọi số kênh trong InceptionBlock phải là số nguyên dương.\")\n        self.branch1 = nn.Sequential(\n            nn.Conv2d(in_channels, c1, kernel_size=1, bias=False),\n            nn.BatchNorm2d(c1),\n            nn.ReLU(inplace=True),\n        )\n        self.branch2 = nn.Sequential(\n            nn.Conv2d(in_channels, c3_reduce, kernel_size=1, bias=False),\n            nn.BatchNorm2d(c3_reduce),\n            nn.ReLU(inplace=True),\n            nn.Conv2d(c3_reduce, c3, kernel_size=3, padding=1, bias=False),\n            nn.BatchNorm2d(c3),\n            nn.ReLU(inplace=True),\n        )\n        self.branch3 = nn.Sequential(\n            nn.Conv2d(in_channels, c5_reduce, kernel_size=1, bias=False),\n            nn.BatchNorm2d(c5_reduce),\n            nn.ReLU(inplace=True),\n            nn.Conv2d(c5_reduce, c5, kernel_size=5, padding=2, bias=False),\n            nn.BatchNorm2d(c5),\n            nn.ReLU(inplace=True),\n        )\n        self.branch4 = nn.Sequential(\n            nn.MaxPool2d(kernel_size=3, stride=1, padding=1),\n            nn.Conv2d(in_channels, pool_proj, kernel_size=1, bias=False),\n            nn.BatchNorm2d(pool_proj),\n            nn.ReLU(inplace=True),\n        )\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        if x.ndim != 4:\n            raise ValueError(f\"Kỳ vọng tensor 4 chiều (N, C, H, W), nhận được {tuple(x.shape)}.\")\n        return torch.cat([self.branch1(x), self.branch2(x), self.branch3(x), self.branch4(x)], dim=1)\n\nclass DepthwiseSeparableConv(nn.Module):\n    def __init__(self, in_channels: int, out_channels: int, stride: int = 1) -> None:\n        super().__init__()\n        if in_channels <= 0 or out_channels <= 0 or stride <= 0:\n            raise ValueError(\"in_channels, out_channels và stride phải là số nguyên dương.\")\n        self.depthwise = nn.Sequential(\n            nn.Conv2d(in_channels, in_channels, kernel_size=3, stride=stride, padding=1, groups=in_channels, bias=False),\n            nn.BatchNorm2d(in_channels),\n            nn.ReLU(inplace=True),\n        )\n        self.pointwise = nn.Sequential(\n            nn.Conv2d(in_channels, out_channels, kernel_size=1, bias=False),\n            nn.BatchNorm2d(out_channels),\n            nn.ReLU(inplace=True),\n        )\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        if x.ndim != 4:\n            raise ValueError(f\"Kỳ vọng tensor 4 chiều (N, C, H, W), nhận được {tuple(x.shape)}.\")\n        return self.pointwise(self.depthwise(x))",
+      "explanation": "Tách tích chập thường thành `Depthwise 3x3` (`groups=in_channels`) cộng `Pointwise 1x1` giảm mạnh số tham số và MACs trong khi vẫn giữ kích thước feature map đầu ra.",
       "rubric": [
         "Cài đặt chính xác công thức tính vùng cảm thụ $R_\\ell$ và bước nhảy hiệu dụng $S_\\ell$ kèm kiểm tra đầu vào.",
         "Xây dựng đúng 4 nhánh song song của `InceptionBlock` với nút cổ chai `1x1`, giữ nguyên kích thước $(H, W)$ và ghép theo trục kênh `dim=1`.",
         "Cài đặt đúng `DepthwiseSeparableConv` dùng `groups=in_channels` ở tầng `3x3` và `1x1` pointwise, khớp hoàn toàn kích thước đầu ra và số tham số mẫu."
+      ]
+    },
+    {
+      "id": "cv-09-ex2",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): Đối chiếu tham số và tỷ lệ head của ResNet-18, MobileNetV2, EfficientNet-B0",
+      "prompt": "Viết hàm `compare_cnn_head_ratio(num_classes=10)` khởi tạo cả ba backbone từ `torchvision.models` ở chế độ offline `weights=None` (`resnet18`, `mobilenet_v2`, `efficientnet_b0`), đếm tổng tham số theo triệu (`total_m`) và phần trăm tham số của đầu phân loại (`head_pct`, tức `.fc` ở ResNet và `.classifier` ở MobileNetV2/EfficientNet-B0), làm tròn `2` chữ số thập phân.",
+      "starterCode": "import torchvision.models as tv_models\n\ndef compare_cnn_head_ratio(num_classes: int = 10) -> dict[str, dict[str, float]]:\n    # Khởi tạo với weights=None, đo total_m và head_pct cho 3 backbone\n    pass\n\nprint(\"ex2:\", compare_cnn_head_ratio(num_classes=10))",
+      "sampleInput": "num_classes=10 với weights=None cho cả 3 kiến trúc torchvision",
+      "sampleOutput": "ex2: {'resnet18': {'total_m': 11.18, 'head_pct': 0.05}, 'mobilenet_v2': {'total_m': 2.24, 'head_pct': 0.57}, 'efficientnet_b0': {'total_m': 4.02, 'head_pct': 0.32}}",
+      "hints": [
+        "Lưu ý tên thuộc tính đầu ra là `'fc'` ở `resnet18` nhưng là `'classifier'` ở `mobilenet_v2` và `efficientnet_b0`.",
+        "Truyền `weights=None` và `num_classes=num_classes` vào hàm khởi tạo để chạy offline tức thì."
+      ],
+      "solution": "import torchvision.models as tv_models\n\ndef compare_cnn_head_ratio(num_classes: int = 10) -> dict[str, dict[str, float]]:\n    specs = [\n        (\"resnet18\", tv_models.resnet18(weights=None, num_classes=num_classes), \"fc\"),\n        (\"mobilenet_v2\", tv_models.mobilenet_v2(weights=None, num_classes=num_classes), \"classifier\"),\n        (\"efficientnet_b0\", tv_models.efficientnet_b0(weights=None, num_classes=num_classes), \"classifier\"),\n    ]\n    summary: dict[str, dict[str, float]] = {}\n    for name, net, attr in specs:\n        total_p = sum(p.numel() for p in net.parameters())\n        head_p = sum(p.numel() for p in getattr(net, attr).parameters())\n        summary[name] = {\n            \"total_m\": round(total_p / 1e6, 2),\n            \"head_pct\": round(100.0 * head_p / total_p, 2),\n        }\n    return summary",
+      "explanation": "Cả ba backbone có kiến trúc đầu phân loại khác nhau (`.fc` vs `.classifier`) nhưng đầu cuối chỉ chiếm dưới `1%` tổng số tham số nhờ lớp `Global Average Pooling`.",
+      "rubric": [
+        "Khởi tạo đúng 3 mô hình với `weights=None` (không tải mạng).",
+        "Lấy đúng thuộc tính `.fc` / `.classifier` và tính khớp `total_m`, `head_pct`."
+      ]
+    },
+    {
+      "id": "cv-09-ex3",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Thay đúng đầu phân loại cho từng họ backbone CNN",
+      "prompt": "Hoàn thiện hàm `replace_backbone_head(model_name, num_classes=6)` nhận `model_name` thuộc `{'resnet18', 'mobilenet_v2', 'efficientnet_b0'}`, khởi tạo mô hình với `weights=None`, thay đúng lớp tuyến tính cuối (`.fc` hoặc `.classifier[-1]`) sang `num_classes`, chạy thử một tensor `(2, 3, 224, 224)` ở chế độ `.eval()` và trả về `tuple(out.shape)`.",
+      "starterCode": "import torch\nimport torch.nn as nn\nimport torchvision.models as tv_models\n\ndef replace_backbone_head(model_name: str, num_classes: int = 6) -> tuple[int, ...]:\n    # Thay model.fc hoặc model.classifier[-1] tương ứng và chạy forward (2, 3, 224, 224)\n    pass\n\nprint(\"ex3_eff:\", replace_backbone_head(\"efficientnet_b0\", num_classes=6))",
+      "sampleInput": "model_name='efficientnet_b0', num_classes=6",
+      "sampleOutput": "ex3_eff: (2, 6)",
+      "hints": [
+        "Với `resnet18`, dùng `model.fc.in_features`; với `mobilenet_v2` và `efficientnet_b0`, đọc `model.classifier[-1].in_features`.",
+        "Ném `ValueError` nếu `model_name` nằm ngoài 3 tên hợp lệ."
+      ],
+      "solution": "import torch\nimport torch.nn as nn\nimport torchvision.models as tv_models\n\ndef replace_backbone_head(model_name: str, num_classes: int = 6) -> tuple[int, ...]:\n    if model_name == \"resnet18\":\n        model = tv_models.resnet18(weights=None)\n        model.fc = nn.Linear(model.fc.in_features, num_classes)\n    elif model_name == \"mobilenet_v2\":\n        model = tv_models.mobilenet_v2(weights=None)\n        in_f = model.classifier[-1].in_features\n        model.classifier[-1] = nn.Linear(in_f, num_classes)\n    elif model_name == \"efficientnet_b0\":\n        model = tv_models.efficientnet_b0(weights=None)\n        in_f = model.classifier[-1].in_features\n        model.classifier[-1] = nn.Linear(in_f, num_classes)\n    else:\n        raise ValueError(\"model_name phải thuộc {'resnet18', 'mobilenet_v2', 'efficientnet_b0'}.\")\n    model.eval()\n    with torch.no_grad():\n        out = model(torch.zeros((2, 3, 224, 224), dtype=torch.float32))\n    return tuple(out.shape)",
+      "explanation": "Nắm rõ vị trí lớp tuyến tính cuối của từng họ `torchvision` giúp giữ nguyên trọng số pretrained ở phần thân và chỉ đặt lại đầu phân loại cho bài toán mới.",
+      "rubric": [
+        "Xử lý đúng cả 3 nhánh tên mô hình và ném `ValueError` khi tên sai.",
+        "Trả về đúng shape `(2, 6)` ở chế độ `.eval()` không tính gradient."
       ]
     }
   ],

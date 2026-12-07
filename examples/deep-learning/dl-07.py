@@ -1,9 +1,8 @@
-"""DL-07: Lan truyền ngược (Backpropagation), Gradient Check và PyTorch Autograd."""
+"""DL-07: Backpropagation ở mức trực giác và Autograd trong PyTorch."""
 
 from __future__ import annotations
 
 import os
-from typing import Callable
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 
@@ -14,286 +13,127 @@ import torch.nn as nn
 SEED = 42
 
 
-# === SNIPPET: mlp_scratch | Cài đặt mạng MLP 2 lớp (Linear -> ReLU -> Linear) bằng NumPy ===
-def mlp_forward(
-    X: np.ndarray, params: dict[str, np.ndarray]
-) -> tuple[np.ndarray, dict[str, np.ndarray]]:
-    """Chạy lượt xuôi cho MLP 2 lớp với kích thước đầu vào (N, d_in)."""
-    if X.ndim != 2 or X.shape[0] == 0:
-        raise ValueError("Ma trận đầu vào X phải có dạng 2 chiều (N, d_in) với N >= 1.")
-
-    W1, b1 = params["W1"], params["b1"]
-    W2, b2 = params["W2"], params["b2"]
-
-    # Lưu toàn bộ biến trung gian (X, Z1, A1) vào cache để tái sử dụng ở lượt ngược
-    Z1 = X @ W1 + b1
-    A1 = np.maximum(0.0, Z1)
-    y_hat = A1 @ W2 + b2
-
-    cache = {"X": X, "Z1": Z1, "A1": A1, "y_hat": y_hat}
-    return y_hat, cache
+def set_seed(seed: int = SEED) -> None:
+    """Cố định seed cho NumPy và PyTorch trên CPU."""
+    np.random.seed(seed)
+    torch.manual_seed(seed)
 
 
-def mse_loss_from_predictions(y_hat: np.ndarray, y: np.ndarray) -> float:
-    """Tính hàm mất mát trung bình bình phương sai số có hệ số 1/2: L = (1 / 2N) * sum((y_hat - y)^2)."""
-    if y_hat.shape != y.shape:
-        raise ValueError(f"Kích thước dự đoán {y_hat.shape} không khớp mục tiêu {y.shape}.")
-    residual = y_hat - y
-    # Chia cho N (số mẫu), giữ tổng trên các chiều đầu ra để khớp với quy ước chuẩn khi d_out >= 1
-    n_samples = y.shape[0]
-    return float(0.5 * np.sum(residual ** 2) / n_samples)
+# === SNIPPET: autograd_graph_trace | Theo dõi đồ thị tính toán, grad_fn, retain_grad và cổng ReLU ===
+def inspect_autograd_graph() -> None:
+    """Quan sát Chain Rule tự động của PyTorch Autograd qua mạng 2-2-1."""
+    print("=== 1. Đồ thị tính toán Autograd, grad_fn và cổng ReLU ===")
+    X = torch.tensor([[1.0, 2.0]], dtype=torch.float32)
+    y = torch.tensor([[1.0]], dtype=torch.float32)
 
-
-def mlp_backward(
-    y: np.ndarray, params: dict[str, np.ndarray], cache: dict[str, np.ndarray]
-) -> dict[str, np.ndarray]:
-    """Lan truyền ngược gradient từ mất mát MSE qua lớp Linear 2, ReLU và lớp Linear 1."""
-    X = cache["X"]
-    Z1 = cache["Z1"]
-    A1 = cache["A1"]
-    y_hat = cache["y_hat"]
-    W1 = params["W1"]
-    W2 = params["W2"]
-    n_samples = X.shape[0]
-
-    # 1. Đạo hàm của L = (1 / 2N) * sum((y_hat - y)^2) theo đầu ra y_hat
-    dL_dy_hat = (y_hat - y) / n_samples
-
-    # 2. Lượt ngược qua lớp Linear thứ 2: y_hat = A1 @ W2 + b2
-    grad_W2 = A1.T @ dL_dy_hat
-    grad_b2 = np.sum(dL_dy_hat, axis=0, keepdims=True)
-    dL_dA1 = dL_dy_hat @ W2.T
-
-    # 3. Lượt ngược qua cổng ReLU: chỉ cho gradient đi qua tại các vị trí Z1 > 0
-    relu_mask = (Z1 > 0.0).astype(np.float64)
-    dL_dZ1 = dL_dA1 * relu_mask
-
-    # 4. Lượt ngược qua lớp Linear thứ 1: Z1 = X @ W1 + b1
-    grad_W1 = X.T @ dL_dZ1
-    grad_b1 = np.sum(dL_dZ1, axis=0, keepdims=True)
-    grad_X = dL_dZ1 @ W1.T
-
-    return {
-        "W1": grad_W1,
-        "b1": grad_b1,
-        "W2": grad_W2,
-        "b2": grad_b2,
-        "X": grad_X,
-    }
-
-
-# === SNIPPET: hand_network_backprop | Đối chiếu ví dụ tính tay 2-2-1 với PyTorch autograd ===
-def run_hand_calculated_example() -> None:
-    """Chạy đúng mạng 2-2-1 trong phần tính tay và đối chiếu từng gradient với PyTorch."""
-    X = np.array([[1.0, 2.0]], dtype=np.float64)
-    y = np.array([[1.0]], dtype=np.float64)
-    params = {
-        "W1": np.array([[0.5, -0.5], [0.5, 0.2]], dtype=np.float64),
-        "b1": np.array([[0.0, 0.0]], dtype=np.float64),
-        "W2": np.array([[0.8], [-1.2]], dtype=np.float64),
-        "b2": np.array([[0.3]], dtype=np.float64),
-    }
-
-    y_hat, cache = mlp_forward(X, params)
-    loss = mse_loss_from_predictions(y_hat, y)
-    grads_np = mlp_backward(y, params, cache)
-
-    # Đối chiếu với PyTorch autograd (cài đặt bằng float64 để so sánh chính xác đến sai số máy)
-    t_X = torch.tensor(X, dtype=torch.float64, requires_grad=True)
-    t_y = torch.tensor(y, dtype=torch.float64)
-    t_W1 = torch.tensor(params["W1"], dtype=torch.float64, requires_grad=True)
-    t_b1 = torch.tensor(params["b1"], dtype=torch.float64, requires_grad=True)
-    t_W2 = torch.tensor(params["W2"], dtype=torch.float64, requires_grad=True)
-    t_b2 = torch.tensor(params["b2"], dtype=torch.float64, requires_grad=True)
-
-    t_Z1 = t_X @ t_W1 + t_b1
-    t_A1 = torch.relu(t_Z1)
-    t_y_hat = t_A1 @ t_W2 + t_b2
-    t_loss = 0.5 * torch.sum((t_y_hat - t_y) ** 2) / X.shape[0]
-    t_loss.backward()
-
-    max_diff = max(
-        float(np.max(np.abs(grads_np["W1"] - t_W1.grad.detach().numpy()))),
-        float(np.max(np.abs(grads_np["b1"] - t_b1.grad.detach().numpy()))),
-        float(np.max(np.abs(grads_np["W2"] - t_W2.grad.detach().numpy()))),
-        float(np.max(np.abs(grads_np["b2"] - t_b2.grad.detach().numpy()))),
-        float(np.max(np.abs(grads_np["X"] - t_X.grad.detach().numpy()))),
-    )
-
-    print("=== 1. Đối chiếu mạng nhỏ tính bằng tay (N=1, 2-2-1) ===")
-    print(f"Z1 = {np.round(cache['Z1'], 6).tolist()} | A1 = {np.round(cache['A1'], 6).tolist()} | y_hat = {y_hat.item():.4f} | Loss = {loss:.4f}")
-    print("NumPy grad_W2:", np.round(grads_np["W2"], 6).ravel().tolist(), "| Autograd:", np.round(t_W2.grad.detach().numpy(), 6).ravel().tolist())
-    print("NumPy grad_b2:", np.round(grads_np["b2"], 6).ravel().tolist(), "| Autograd:", np.round(t_b2.grad.detach().numpy(), 6).ravel().tolist())
-    print("NumPy grad_W1:", np.round(grads_np["W1"], 6).tolist(), "| Autograd:", np.round(t_W1.grad.detach().numpy(), 6).tolist())
-    print("NumPy grad_b1:", np.round(grads_np["b1"], 6).ravel().tolist(), "| Autograd:", np.round(t_b1.grad.detach().numpy(), 6).ravel().tolist())
-    print("NumPy grad_X :", np.round(grads_np["X"], 6).ravel().tolist(), "| Autograd:", np.round(t_X.grad.detach().numpy(), 6).ravel().tolist())
-    print(f"Sai khác tuyệt đối lớn nhất (NumPy vs Autograd): {max_diff:.2e}")
-
-
-# === SNIPPET: grad_check_and_autograd | Sai phân trung tâm và đối chiếu nn.Linear ===
-def relative_error(a: np.ndarray, b: np.ndarray) -> float:
-    """Tính sai số tương đối ổn định số giữa hai mảng gradient."""
-    denom = max(float(np.linalg.norm(a) + np.linalg.norm(b)), 1e-12)
-    return float(np.linalg.norm(a - b) / denom)
-
-
-def numerical_gradient_params(
-    loss_fn: Callable[[dict[str, np.ndarray]], float],
-    params: dict[str, np.ndarray],
-    h: float = 1e-6,
-) -> dict[str, np.ndarray]:
-    """Tính gradient xấp xỉ bằng sai phân trung tâm trên từng phần tử tham số."""
-    num_grads: dict[str, np.ndarray] = {}
-    for name, arr in params.items():
-        grad = np.zeros_like(arr, dtype=np.float64)
-        it = np.nditer(arr, flags=["multi_index"], op_flags=["readwrite"])
-        while not it.finished:
-            idx = it.multi_index
-            orig = float(arr[idx])
-            arr[idx] = orig + h
-            loss_plus = loss_fn(params)
-            arr[idx] = orig - h
-            loss_minus = loss_fn(params)
-            arr[idx] = orig
-            grad[idx] = (loss_plus - loss_minus) / (2.0 * h)
-            it.iternext()
-        num_grads[name] = grad
-    return num_grads
-
-
-def build_torch_mlp_with_copied_weights(
-    params: dict[str, np.ndarray]
-) -> nn.Sequential:
-    """Tạo mô hình nn.Sequential(nn.Linear, nn.ReLU, nn.Linear) có cùng trọng số với NumPy."""
-    d_in, d_hidden = params["W1"].shape
-    d_out = params["W2"].shape[1]
-
-    model = nn.Sequential(
-        nn.Linear(d_in, d_hidden, dtype=torch.float64),
-        nn.ReLU(),
-        nn.Linear(d_hidden, d_out, dtype=torch.float64),
-    )
-    # PyTorch nn.Linear lưu weight theo dạng (out_features, in_features) nên phải chuyển vị .T
+    fc1 = nn.Linear(2, 2)
+    fc2 = nn.Linear(2, 1)
     with torch.no_grad():
-        model[0].weight.copy_(torch.from_numpy(params["W1"].T))
-        model[0].bias.copy_(torch.from_numpy(params["b1"].reshape(-1)))
-        model[2].weight.copy_(torch.from_numpy(params["W2"].T))
-        model[2].bias.copy_(torch.from_numpy(params["b2"].reshape(-1)))
-    return model
+        fc1.weight.copy_(torch.tensor([[0.5, 0.5], [-0.5, 0.2]]))
+        fc1.bias.zero_()
+        fc2.weight.copy_(torch.tensor([[0.8, -1.2]]))
+        fc2.bias.copy_(torch.tensor([0.3]))
+
+    z1 = fc1(X)
+    a1 = torch.relu(z1)
+    y_hat = fc2(a1)
+    loss = 0.5 * torch.mean((y_hat - y) ** 2)
+
+    # PyTorch mặc định chỉ giữ .grad ở leaf tensor; muốn đọc node trung gian cần .retain_grad()
+    z1.retain_grad()
+    a1.retain_grad()
+
+    print(f"z1={z1.detach().numpy().tolist()} | grad_fn={type(z1.grad_fn).__name__} | is_leaf={z1.is_leaf}")
+    print(f"a1={a1.detach().numpy().tolist()} | grad_fn={type(a1.grad_fn).__name__}")
+    print(f"fc1.weight.is_leaf={fc1.weight.is_leaf} | loss={loss.item():.4f}")
+
+    loss.backward()
+    print(f"dL/da1 (ngược dòng vào ReLU): {a1.grad.numpy().tolist()}")
+    print(f"dL/dz1 (cổng ReLU khóa phần tử <= 0): {z1.grad.numpy().tolist()}")
+    print(f"fc1.weight.grad:\n{fc1.weight.grad.numpy()}")
+    print(f"fc2.weight.grad: {fc2.weight.grad.numpy().tolist()}")
 
 
-def verify_batch_gradients(rng: np.random.Generator) -> None:
-    """Kiểm tra gradient trên batch (N=4, d_in=3, d_hidden=4, d_out=2) qua 3 phương pháp."""
-    X = rng.normal(0.0, 1.0, size=(4, 3))
-    y = rng.normal(0.0, 1.0, size=(4, 2))
-    params = {
-        "W1": rng.normal(0.0, 0.5, size=(3, 4)),
-        "b1": rng.normal(0.0, 0.1, size=(1, 4)),
-        "W2": rng.normal(0.0, 0.5, size=(4, 2)),
-        "b2": rng.normal(0.0, 0.1, size=(1, 2)),
-    }
-
-    y_hat, cache = mlp_forward(X, params)
-    loss_np = mse_loss_from_predictions(y_hat, y)
-    grads_np = mlp_backward(y, params, cache)
-    grads_num = numerical_gradient_params(
-        lambda p: mse_loss_from_predictions(mlp_forward(X, p)[0], y), params, h=1e-6
-    )
-
-    model = build_torch_mlp_with_copied_weights(params)
-    t_X = torch.from_numpy(X)
-    t_y = torch.from_numpy(y)
-    t_out = model(t_X)
-    t_loss = 0.5 * torch.sum((t_out - t_y) ** 2) / X.shape[0]
-    t_loss.backward()
-
-    grads_torch = {
-        "W1": model[0].weight.grad.detach().numpy().T,
-        "b1": model[0].bias.grad.detach().numpy().reshape(1, -1),
-        "W2": model[2].weight.grad.detach().numpy().T,
-        "b2": model[2].bias.grad.detach().numpy().reshape(1, -1),
-    }
-
-    print("\n=== 2. Kiểm chứng batch (N=4, d_in=3, d_hidden=4, d_out=2) ===")
-    print(f"Loss NumPy = {loss_np:.8f} | Loss PyTorch = {t_loss.item():.8f}")
-    for key in ("W1", "b1", "W2", "b2"):
-        err_num = relative_error(grads_np[key], grads_num[key])
-        err_pt = relative_error(grads_np[key], grads_torch[key])
-        print(f"Tham số {key:2s} {str(params[key].shape):8s} -> rel_err(NumPy vs Sai phân) = {err_num:.2e} | rel_err(NumPy vs Autograd) = {err_pt:.2e}")
-
-
-# === SNIPPET: training_parity | Đối chiếu vòng lặp huấn luyện và các dạng tensor (N, C, H, W), (N, T, d_model) ===
-def run_training_parity_and_shapes(rng: np.random.Generator) -> None:
-    """Huấn luyện 150 bước trên dữ liệu phi tuyến để kiểm chứng NumPy khớp PyTorch SGD."""
-    # Lưu ý: torch.manual_seed(SEED) cố định bộ sinh ngẫu nhiên trên CPU hiện tại,
-    # nhưng tính tất định tuyệt đối giữa các backend phần cứng hoặc GPU khác nhau không được đảm bảo.
+# === SNIPPET: zero_grad_and_finite_diff | Cộng dồn gradient, no_grad() và đối chiếu sai phân ===
+def verify_zero_grad_and_finite_diff() -> None:
+    """Chứng minh cơ chế cộng dồn .grad, detach/no_grad và kiểm tra với sai phân trung tâm."""
+    print("\n=== 2. Cộng dồn .grad, torch.no_grad() và kiểm tra sai phân trung tâm ===")
+    layer = nn.Linear(3, 2, dtype=torch.float64)
     torch.manual_seed(SEED)
+    X = torch.randn(4, 3, dtype=torch.float64)
+    y = torch.randn(4, 2, dtype=torch.float64)
+    criterion = nn.MSELoss()
 
-    X = rng.normal(0.0, 1.2, size=(80, 2))
-    y = (np.sin(X[:, 0]) + 0.5 * (X[:, 1] ** 2)).reshape(-1, 1)
+    # Lượt 1
+    loss1 = criterion(layer(X), y)
+    loss1.backward()
+    g1 = layer.weight.grad.clone()
 
-    init_params = {
-        "W1": rng.normal(0.0, 0.3, size=(2, 8)),
-        "b1": np.zeros((1, 8), dtype=np.float64),
-        "W2": rng.normal(0.0, 0.3, size=(8, 1)),
-        "b2": np.zeros((1, 1), dtype=np.float64),
-    }
+    # Lượt 2 quên zero_grad(): PyTorch cộng dồn thành 2 * g1
+    loss2 = criterion(layer(X), y)
+    loss2.backward()
+    ratio = float((layer.weight.grad.norm() / g1.norm()).item())
+    print(f"Quên zero_grad() sau 2 lượt giống nhau -> ||grad|| tăng gấp {ratio:.1f}x")
 
-    # Bản sao cho NumPy scratch
-    np_params = {k: v.copy() for k, v in init_params.items()}
-    # Bản PyTorch dùng chung bộ khởi tạo
-    pt_model = build_torch_mlp_with_copied_weights(init_params)
-    optimizer = torch.optim.SGD(pt_model.parameters(), lr=0.05)
+    # Đối chiếu gradient Autograd với sai phân trung tâm (f(w+h) - f(w-h)) / 2h trên float64
+    layer.zero_grad(set_to_none=True)
+    criterion(layer(X), y).backward()
+    autograd_g = layer.weight.grad.clone()
 
-    t_X = torch.from_numpy(X)
-    t_y = torch.from_numpy(y)
-    lr = 0.05
-    np_losses: list[float] = []
-    pt_losses: list[float] = []
+    h = 1e-6
+    num_g = torch.zeros_like(layer.weight)
+    with torch.no_grad():
+        for r in range(layer.weight.shape[0]):
+            for c in range(layer.weight.shape[1]):
+                orig = float(layer.weight[r, c].item())
+                layer.weight[r, c] = orig + h
+                lp = float(criterion(layer(X), y).item())
+                layer.weight[r, c] = orig - h
+                lm = float(criterion(layer(X), y).item())
+                layer.weight[r, c] = orig
+                num_g[r, c] = (lp - lm) / (2.0 * h)
 
-    for _ in range(150):
-        # Bước cập nhật NumPy
-        y_hat, cache = mlp_forward(X, np_params)
-        np_losses.append(mse_loss_from_predictions(y_hat, y))
-        grads = mlp_backward(y, np_params, cache)
-        for key in ("W1", "b1", "W2", "b2"):
-            np_params[key] -= lr * grads[key]
+    max_diff = float(torch.max(torch.abs(autograd_g - num_g)).item())
+    print(f"Sai lệch tối đa giữa Autograd và sai phân trung tâm (float64): {max_diff:.2e}")
 
-        # Bước cập nhật PyTorch (luôn gọi zero_grad trước backward để tránh cộng dồn gradient)
-        optimizer.zero_grad()
-        pt_out = pt_model(t_X)
-        pt_loss = 0.5 * torch.sum((pt_out - t_y) ** 2) / X.shape[0]
-        pt_loss.backward()
-        optimizer.step()
-        pt_losses.append(float(pt_loss.item()))
+    with torch.no_grad():
+        y_infer = layer(X)
+    print(f"Trong torch.no_grad(): requires_grad={y_infer.requires_grad}, grad_fn={y_infer.grad_fn}")
 
-    w1_diff = float(np.max(np.abs(np_params["W1"] - pt_model[0].weight.detach().numpy().T)))
-    print("\n=== 3. Đối chiếu huấn luyện 150 bước (NumPy vs PyTorch SGD) ===")
-    print(f"Loss đầu  -> NumPy: {np_losses[0]:.6f} | PyTorch: {pt_losses[0]:.6f}")
-    print(f"Loss cuối -> NumPy: {np_losses[-1]:.6f} | PyTorch: {pt_losses[-1]:.6f}")
-    print(f"Chênh lệch lớn nhất trên W1 sau 150 bước: {w1_diff:.2e}")
 
-    # Kiểm chứng kích thước gradient cho ảnh (N, C, H, W) và chuỗi (N, T, d_model)
-    img_batch = torch.randn(4, 3, 8, 8)
-    conv = nn.Conv2d(in_channels=3, out_channels=6, kernel_size=3, padding=1)
-    conv_loss = conv(img_batch).pow(2).mean()
-    conv_loss.backward()
-
-    seq_batch = torch.randn(4, 5, 16)
-    proj = nn.Linear(16, 8)
-    seq_loss = proj(seq_batch).pow(2).mean()
-    seq_loss.backward()
-
-    print("\n=== 4. Kích thước gradient theo quy ước Tensor ===")
-    print(f"Ảnh (N, C, H, W) = {tuple(img_batch.shape)} -> conv.weight.grad shape = {tuple(conv.weight.grad.shape)}")
-    print(f"Chuỗi (N, T, d_model) = {tuple(seq_batch.shape)} -> proj.weight.grad shape = {tuple(proj.weight.grad.shape)}")
+# === SNIPPET: gradient_health_monitor | Giám sát triệt tiêu và bùng nổ gradient qua Autograd ===
+def monitor_gradient_norms() -> None:
+    """Đo chuẩn gradient từng tầng trong mạng 8 lớp để phát hiện triệt tiêu và bùng nổ."""
+    print("\n=== 3. Chẩn đoán triệt tiêu vs bùng nổ gradient bằng .grad.norm() ===")
+    for label, act_cls, init_std in [
+        ("Sigmoid + std=0.5 (Triệt tiêu)", nn.Sigmoid, 0.5),
+        ("ReLU + He init (Ổn định)      ", nn.ReLU, None),
+        ("ReLU + std=0.35 (Bùng nổ)     ", nn.ReLU, 0.35),
+    ]:
+        torch.manual_seed(SEED)
+        layers: list[nn.Module] = []
+        for _ in range(8):
+            lin = nn.Linear(32, 32, bias=False)
+            if init_std is None:
+                nn.init.kaiming_normal_(lin.weight, nonlinearity="relu")
+            else:
+                nn.init.normal_(lin.weight, mean=0.0, std=init_std)
+            layers.extend([lin, act_cls()])
+        net = nn.ModuleList(layers)
+        h = torch.randn(32, 32)
+        for m in net:
+            h = m(h)
+        (h**2).mean().backward()
+        g_first = float(net[0].weight.grad.norm().item())
+        g_last = float(net[-2].weight.grad.norm().item())
+        print(f"  {label} -> L1 grad_norm={g_first:.4e} | L8 grad_norm={g_last:.4e}")
 
 
 def main() -> None:
-    rng = np.random.default_rng(SEED)
-    run_hand_calculated_example()
-    verify_batch_gradients(rng)
-    run_training_parity_and_shapes(rng)
+    set_seed(SEED)
+    inspect_autograd_graph()
+    verify_zero_grad_and_finite_diff()
+    monitor_gradient_norms()
 
 
 if __name__ == "__main__":

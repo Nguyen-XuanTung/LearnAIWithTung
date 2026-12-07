@@ -1,0 +1,132 @@
+{
+  "lessonId": "cv-17",
+  "quizzes": [
+    {
+      "id": "cv-17-q1",
+      "type": "single_choice",
+      "question": "Khi tiền xử lý ảnh hóa đơn hoặc biển số có ánh sáng không đều (bên trái sáng gắt, bên phải tối dần) để tách vùng ký tự trong pipeline OCR, vì sao `cv2.adaptiveThreshold` thường hiệu quả hơn `cv2.threshold` toàn cục?",
+      "options": [
+        "Vì `cv2.adaptiveThreshold` tự động chuyển ảnh từ hệ BGR sang RGB trước khi nhị phân hóa",
+        "Vì `cv2.adaptiveThreshold` tính ngưỡng cục bộ theo từng vùng lân cận `blockSize x blockSize`, nên vùng tối bên phải vẫn giữ được nét chữ tách bạch khỏi nền",
+        "Vì `cv2.adaptiveThreshold` tự động nhận diện chữ cái mà không cần bước classification",
+        "Vì `cv2.threshold` chỉ chạy được trên ảnh 3 kênh màu `uint8` còn `adaptiveThreshold` nhận tensor PyTorch"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Ngưỡng cố định toàn cục sẽ biến nửa tối thành toàn đen (mất chữ) hoặc nửa sáng thành toàn trắng. Ngưỡng thích nghi tính ngưỡng riêng theo trung bình/Gaussian lân cận nên xử lý tốt bóng đổ và ánh sáng lệch."
+    },
+    {
+      "id": "cv-17-q2",
+      "type": "true_false",
+      "question": "Với hai vector Image Embedding chưa chuẩn hóa $a, b \\in \\mathbb{R}^d$, xếp hạng theo khoảng cách Euclid $\\lVert a - b \\rVert_2$ luôn cho cùng thứ tự Top-k với xếp hạng theo Cosine Similarity.",
+      "correctAnswer": false,
+      "explanation": "Sai. Khi vector chưa chuẩn hóa $L_2$, hai ảnh khác độ sáng hoặc chuẩn vector lớn (như $[6, 8]$ gấp đôi $[3, 4]$) có khoảng cách Euclid lớn dù góc lệch bằng 0. Chỉ sau khi chuẩn hóa $\\lVert \\hat{a} \\rVert_2 = \\lVert \\hat{b} \\rVert_2 = 1$ thì mới có $\\lVert \\hat{a} - \\hat{b} \\rVert_2^2 = 2(1 - \\cos(\\hat{a}, \\hat{b}))$."
+    },
+    {
+      "id": "cv-17-q3",
+      "type": "code_output",
+      "question": "Đoạn code NumPy kiểm chứng chuẩn hóa $L_2$ và Cosine Similarity dưới đây in ra kết quả nào?\n```python\nimport numpy as np\n\nq = np.array([3.0, 4.0])\ndoc_a = np.array([6.0, 8.0])\ndoc_b = np.array([4.0, 3.0])\nq_hat = q / np.linalg.norm(q)\na_hat = doc_a / np.linalg.norm(doc_a)\nb_hat = doc_b / np.linalg.norm(doc_b)\nprint(round(float(q_hat @ a_hat), 2), round(float(q_hat @ b_hat), 2))\n```",
+      "options": [
+        "0.96 1.0",
+        "5.0 1.41",
+        "1.0 0.96",
+        "50.0 24.0"
+      ],
+      "correctAnswer": 2,
+      "explanation": "`doc_a = 2 * q` nên nằm trên cùng tia với `q`, cho cosine bằng `1.0`. Với `doc_b = [4, 3]`, tích vô hướng bằng `24`, chia tích hai chuẩn `5 * 5 = 25` ra `0.96`."
+    },
+    {
+      "id": "cv-17-q4",
+      "type": "single_choice",
+      "question": "Để dùng `torchvision.models.resnet18(weights=ResNet18_Weights.DEFAULT)` trích xuất embedding tìm kiếm ảnh tương đồng từ ảnh đọc bằng OpenCV `cv2.imread()`, bước nào là bắt buộc để không hỏng kết quả truy vấn?",
+      "options": [
+        "Đổi `BGR -> RGB`, chuẩn hóa đúng `ImageNet mean/std`, bỏ tầng `fc` (hoặc thay bằng `nn.Identity()`), đặt `model.eval()` và chuẩn hóa $L_2$ vector đầu ra",
+        "Giữ nguyên kênh `BGR` của OpenCV và giữ nguyên `model.train()` để `BatchNorm` tự thích nghi với từng ảnh truy vấn",
+        "Giữ tầng `fc` 1000 lớp cuối cùng và chỉ lấy xác suất `Softmax` lớp 0 làm embedding 1 chiều",
+        "Dùng `.reshape(1, 3, H, W)` trực tiếp trên mảng OpenCV để tăng tốc độ CPU"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Backbone pretrained trên ImageNet đòi hỏi đúng thứ tự `RGB`, chuẩn hóa `ImageNet mean/std`, chế độ `.eval()`, thay `fc = nn.Identity()` để lấy đặc trưng `512` chiều và chuẩn hóa $L_2$ trước khi đo cosine."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "cv-17-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Lọc nhiễu và sắp xếp thứ tự đọc ROI ký tự từ trái sang phải",
+      "prompt": "Trong pipeline OCR dùng OpenCV `cv2.findContours`, danh sách bounding box `(x, y, w, h)` trả về thường lẫn nhiễu li ti và không theo thứ tự đọc từ trái sang phải. Hãy đọc quy chuẩn lọc kích thước từ `cv-17.py` và hoàn thành hàm `analyze_ocr_bboxes_and_order(bboxes, min_w=3, min_h=20, max_w=40)` trả về dictionary gồm: `'valid_bboxes'` (danh sách tuple đã lọc và sắp xếp tăng dần theo `(x, y)`), `'char_count'` (số ký tự hợp lệ) và `'sorted_x'` (danh sách hoành độ `x` sau sắp xếp).",
+      "starterCode": "def analyze_ocr_bboxes_and_order(\n    bboxes: list[tuple[int, int, int, int]],\n    min_w: int = 3,\n    min_h: int = 20,\n    max_w: int = 40,\n) -> dict[str, object]:\n    # Kiểm tra min_w, min_h > 0, max_w >= min_w, lọc (w in [min_w, max_w], h >= min_h) và sort theo (x, y)\n    pass\n\nraw_boxes = [(172, 16, 24, 40), (5, 5, 2, 2), (20, 16, 24, 40), (96, 16, 24, 40)]\nprint(analyze_ocr_bboxes_and_order(raw_boxes))",
+      "sampleInput": "raw_boxes = [(172, 16, 24, 40), (5, 5, 2, 2), (20, 16, 24, 40), (96, 16, 24, 40)]",
+      "sampleOutput": "{'valid_bboxes': [(20, 16, 24, 40), (96, 16, 24, 40), (172, 16, 24, 40)], 'char_count': 3, 'sorted_x': [20, 96, 172]}",
+      "hints": [
+        "Kiểm tra `min_w <= 0 or min_h <= 0 or max_w < min_w` và `len(box) != 4` để ném `ValueError`.",
+        "Chỉ giữ hộp thỏa `min_w <= w <= max_w` và `h >= min_h`, sau đó gọi `.sort(key=lambda item: (item[0], item[1]))`."
+      ],
+      "solution": "def analyze_ocr_bboxes_and_order(\n    bboxes: list[tuple[int, int, int, int]],\n    min_w: int = 3,\n    min_h: int = 20,\n    max_w: int = 40,\n) -> dict[str, object]:\n    if min_w <= 0 or min_h <= 0 or max_w < min_w:\n        raise ValueError(\"Tham số kích thước min_w, min_h > 0 và max_w >= min_w.\")\n    valid: list[tuple[int, int, int, int]] = []\n    for box in bboxes:\n        if len(box) != 4:\n            raise ValueError(\"Mỗi bounding box phải có dạng 4 phần tử (x, y, w, h).\")\n        x, y, w, h = (int(v) for v in box)\n        if w >= min_w and w <= max_w and h >= min_h:\n            valid.append((x, y, w, h))\n    valid.sort(key=lambda item: (item[0], item[1]))\n    return {\n        \"valid_bboxes\": valid,\n        \"char_count\": len(valid),\n        \"sorted_x\": [b[0] for b in valid],\n    }",
+      "explanation": "Lọc theo chiều rộng và chiều cao loại bỏ nhiễu bụi `(2, 2)`, còn sắp xếp theo `(x, y)` đảm bảo chuỗi ký tự đọc đúng thứ tự từ trái sang phải bất kể thứ tự duyệt contour của OpenCV.",
+      "rubric": [
+        "Kiểm tra tham số đầu vào hợp lệ.",
+        "Lọc đúng ngưỡng `min_w`, `max_w`, `min_h` và loại nhiễu nhỏ.",
+        "Sắp xếp chính xác theo `(x, y)` và trả về đúng 3 khóa yêu cầu."
+      ]
+    },
+    {
+      "id": "cv-17-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Chuẩn hóa L2 và truy vấn Top-k bằng tích vô hướng Cosine",
+      "prompt": "Hoàn thiện hàm `l2_normalize_and_cosine_search(gallery_emb, query_emb, k=3)` bằng NumPy để chuẩn hóa $L_2$ từng vector hàng của `gallery_emb` `(N_g, D)` và `query_emb` `(N_q, D)`, kiểm tra không tồn tại vector chuẩn bằng 0 (`ValueError`), sau đó tính ma trận `Q_hat @ G_hat.T` và trả về `(topk_indices, topk_scores)` (chỉ số `int64` và điểm cosine làm tròn 4 chữ số thập phân).",
+      "starterCode": "import numpy as np\n\ndef l2_normalize_and_cosine_search(\n    gallery_emb: np.ndarray,\n    query_emb: np.ndarray,\n    k: int = 3,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Chuẩn hóa L2 theo hàng, tính sim = q_hat @ g_hat.T và lấy Top-k theo từng query\n    pass\n\ngal = np.array([[6.0, 8.0], [4.0, 3.0], [-1.0, 0.0], [0.0, 5.0]], dtype=np.float64)\nqry = np.array([[3.0, 4.0], [-2.0, 0.0]], dtype=np.float64)\nidx_top, sim_top = l2_normalize_and_cosine_search(gal, qry, k=2)\nprint(\"ex2_idx:\", idx_top.tolist(), \"ex2_sim:\", sim_top.tolist())",
+      "sampleInput": "gallery shape (4, 2), query shape (2, 2), k=2",
+      "sampleOutput": "ex2_idx: [[0, 1], [2, 3]] ex2_sim: [[1.0, 0.96], [1.0, 0.0]]",
+      "hints": [
+        "Dùng `np.linalg.norm(..., axis=1, keepdims=True)` và kiểm tra `<= 1e-12` để ném `ValueError` khi gặp vector 0.",
+        "Dùng `np.argsort(-sim_matrix, axis=1, kind='stable')[:, :k]` và `np.take_along_axis(sim_matrix, order, axis=1)`."
+      ],
+      "solution": "import numpy as np\n\ndef l2_normalize_and_cosine_search(\n    gallery_emb: np.ndarray,\n    query_emb: np.ndarray,\n    k: int = 3,\n) -> tuple[np.ndarray, np.ndarray]:\n    g = np.asarray(gallery_emb, dtype=np.float64)\n    q = np.asarray(query_emb, dtype=np.float64)\n    if g.ndim != 2 or q.ndim != 2 or g.shape[0] == 0 or q.shape[0] == 0:\n        raise ValueError(\"gallery_emb và query_emb phải là ma trận 2D khác rỗng.\")\n    if g.shape[1] != q.shape[1] or g.shape[1] == 0:\n        raise ValueError(\"Số chiều embedding của gallery và query phải bằng nhau và > 0.\")\n    if not (1 <= k <= g.shape[0]):\n        raise ValueError(\"k phải nằm trong [1, số ảnh gallery].\")\n    g_norms = np.linalg.norm(g, axis=1, keepdims=True)\n    q_norms = np.linalg.norm(q, axis=1, keepdims=True)\n    if np.any(g_norms <= 1e-12) or np.any(q_norms <= 1e-12):\n        raise ValueError(\"Không được truyền vector có chuẩn L2 bằng 0.\")\n    g_hat = g / g_norms\n    q_hat = q / q_norms\n    sim_matrix = q_hat @ g_hat.T\n    order = np.argsort(-sim_matrix, axis=1, kind=\"stable\")[:, :k]\n    scores = np.take_along_axis(sim_matrix, order, axis=1)\n    return order.astype(np.int64), np.round(scores, 4)",
+      "explanation": "Khi mọi hàng đều có chuẩn $L_2 = 1$, phép nhân ma trận `q_hat @ g_hat.T` tính đồng thời toàn bộ Cosine Similarity cho mọi cặp truy vấn và gallery với độ phức tạp gọn gàng.",
+      "rubric": [
+        "Kiểm tra shape 2D, khớp số chiều `D`, `1 <= k <= N_g` và chặn vector 0.",
+        "Dùng `keepdims=True` khi chuẩn hóa $L_2$ từng hàng.",
+        "Trả về đúng chỉ số và điểm Cosine Top-k giảm dần."
+      ]
+    },
+    {
+      "id": "cv-17-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Khắc phục ngưỡng toàn cục và thứ tự contour ngược trong tách ROI OCR",
+      "prompt": "Đoạn code gợi ý dưới đây mắc hai lỗi khi tách các ô chữ trên nền chiếu sáng lệch sáng/tối: (1) dùng `cv2.threshold(blur, 180, ...)` làm vùng tối bên phải dính hết vào chữ, và (2) quên sắp xếp `findContours` từ trái sang phải. Hãy sửa hàm `extract_sorted_char_rois(plate_bgr, min_w=3, min_h=20, max_w=40)` bằng `cv2.adaptiveThreshold` (`blockSize=25, C=10`), `cv2.morphologyEx(MORPH_CLOSE, 3x3)` và sắp xếp theo `x`.",
+      "starterCode": "import cv2\nimport numpy as np\n\ndef extract_sorted_char_rois(\n    plate_bgr: np.ndarray,\n    min_w: int = 3,\n    min_h: int = 20,\n    max_w: int = 40,\n) -> list[tuple[int, int, int, int]]:\n    # Code lỗi mẫu:\n    # gray = cv2.cvtColor(plate_bgr, cv2.COLOR_BGR2GRAY)\n    # _, th = cv2.threshold(gray, 180, 255, cv2.THRESH_BINARY_INV)\n    # contours, _ = cv2.findContours(th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)\n    # return [cv2.boundingRect(c) for c in contours]\n    pass\n\ngrad = np.linspace(230.0, 130.0, 120, dtype=np.float32).reshape(1, 120)\nplate = np.tile(grad, (60, 1)).astype(np.uint8)\ncv2.rectangle(plate, (18, 12), (34, 46), 30, thickness=3)\ncv2.rectangle(plate, (74, 12), (90, 46), 15, thickness=3)\nplate_bgr = cv2.cvtColor(plate, cv2.COLOR_GRAY2BGR)\nprint(extract_sorted_char_rois(plate_bgr))",
+      "sampleInput": "Ảnh xám 60x120 BGR có dải sáng giảm từ 230 xuống 130 chứa 2 khung ký tự",
+      "sampleOutput": "[(16, 10, 21, 39), (72, 10, 21, 39)]",
+      "hints": [
+        "Đổi `BGR2GRAY`, làm mịn `cv2.GaussianBlur(gray, (3, 3), sigmaX=0.7)`, rồi gọi `cv2.adaptiveThreshold(..., cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, blockSize=25, C=10)`.",
+        "Áp dụng `MORPH_CLOSE` với kernel 3x3 để nối đứt nét nhỏ, lọc theo kích thước và gọi `boxes.sort(key=lambda item: item[0])`."
+      ],
+      "solution": "import cv2\nimport numpy as np\n\ndef extract_sorted_char_rois(\n    plate_bgr: np.ndarray,\n    min_w: int = 3,\n    min_h: int = 20,\n    max_w: int = 40,\n) -> list[tuple[int, int, int, int]]:\n    arr = np.asarray(plate_bgr)\n    if arr.ndim != 3 or arr.shape[2] != 3 or arr.dtype != np.uint8:\n        raise ValueError(\"plate_bgr phải có shape (H, W, 3) kiểu uint8.\")\n    gray = cv2.cvtColor(arr, cv2.COLOR_BGR2GRAY)\n    blur = cv2.GaussianBlur(gray, (3, 3), sigmaX=0.7)\n    adapt = cv2.adaptiveThreshold(\n        blur, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, blockSize=25, C=10\n    )\n    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))\n    clean = cv2.morphologyEx(adapt, cv2.MORPH_CLOSE, kernel)\n    contours, _ = cv2.findContours(clean, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)\n    boxes = []\n    for cnt in contours:\n        x, y, bw, bh = cv2.boundingRect(cnt)\n        if min_w <= bw <= max_w and bh >= min_h:\n            boxes.append((int(x), int(y), int(bw), int(bh)))\n    boxes.sort(key=lambda item: item[0])\n    return boxes",
+      "explanation": "`adaptiveThreshold` tách chữ sạch ở cả bên sáng lẫn bên tối của dải gradient, còn `boxes.sort(key=lambda item: item[0])` khôi phục đúng thứ tự từ trái sang phải.",
+      "rubric": [
+        "Thay ngưỡng cứng bằng `cv2.adaptiveThreshold` kết hợp làm mịn nhẹ và `MORPH_CLOSE`.",
+        "Lọc hộp theo kích thước hợp lệ và sắp xếp tăng dần theo `x`."
+      ]
+    },
+    {
+      "id": "cv-17-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Xây dựng bộ đánh giá Precision@k với scikit-learn NearestNeighbors",
+      "prompt": "Hãy viết hàm `evaluate_retrieval_precision_at_k(gallery_emb, gallery_labels, query_emb, query_labels, k_list=(1, 3))` thực hiện: (1) chuẩn hóa $L_2$ cả gallery và query embeddings, (2) lập chỉ mục bằng `sklearn.neighbors.NearestNeighbors(n_neighbors=max(k_list), metric='cosine')`, và (3) trả về dictionary `{f'P@{k}': giá_trị}` làm tròn 4 chữ số thập phân.",
+      "starterCode": "import numpy as np\nfrom sklearn.neighbors import NearestNeighbors\n\ndef evaluate_retrieval_precision_at_k(\n    gallery_emb: np.ndarray,\n    gallery_labels: np.ndarray,\n    query_emb: np.ndarray,\n    query_labels: np.ndarray,\n    k_list: tuple[int, ...] = (1, 3),\n) -> dict[str, float]:\n    # Chuẩn hóa L2, fit NearestNeighbors(metric='cosine') và tính Precision@k\n    pass\n\ngal_l = np.array([0, 0, 1, 0], dtype=np.int64)\nqry_l = np.array([0, 1], dtype=np.int64)\ngal_e = np.array([[1.0, 0.1], [0.9, 0.2], [-1.0, 0.0], [0.0, 1.0]])\nqry_e = np.array([[0.95, 0.15], [-0.9, 0.1]])\nprint(evaluate_retrieval_precision_at_k(gal_e, gal_l, qry_e, qry_l, k_list=(1, 2)))",
+      "sampleInput": "Gallery 4 vector (2 lớp), Query 2 vector, k_list=(1, 2)",
+      "sampleOutput": "{'P@1': 1.0, 'P@2': 0.75}",
+      "hints": [
+        "Chuẩn hóa `g_hat` và `q_hat` bằng `np.linalg.norm(..., axis=1, keepdims=True)` rồi gọi `NearestNeighbors(n_neighbors=max(k_list), metric='cosine').fit(g_hat)`.",
+        "Lấy `_, indices = nn_idx.kneighbors(q_hat)`, với mỗi `k`, so sánh `gallery_labels[indices[:, :k]] == query_labels[:, None]` rồi lấy `.mean()`."
+      ],
+      "solution": "import numpy as np\nfrom sklearn.neighbors import NearestNeighbors\n\ndef evaluate_retrieval_precision_at_k(\n    gallery_emb: np.ndarray,\n    gallery_labels: np.ndarray,\n    query_emb: np.ndarray,\n    query_labels: np.ndarray,\n    k_list: tuple[int, ...] = (1, 3),\n) -> dict[str, float]:\n    g = np.asarray(gallery_emb, dtype=np.float64)\n    q = np.asarray(query_emb, dtype=np.float64)\n    yg = np.asarray(gallery_labels, dtype=np.int64)\n    yq = np.asarray(query_labels, dtype=np.int64)\n    if g.ndim != 2 or q.ndim != 2 or yg.shape != (g.shape[0],) or yq.shape != (q.shape[0],):\n        raise ValueError(\"Kích thước embedding và nhãn không khớp.\")\n    if not k_list or max(k_list) > g.shape[0] or min(k_list) < 1:\n        raise ValueError(\"Giá trị k phải nằm trong [1, N_gallery].\")\n    g_hat = g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-12)\n    q_hat = q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-12)\n    nn_idx = NearestNeighbors(n_neighbors=max(k_list), metric=\"cosine\").fit(g_hat)\n    _, indices = nn_idx.kneighbors(q_hat)\n    out: dict[str, float] = {}\n    for k in k_list:\n        hits = yg[indices[:, :k]] == yq[:, None]\n        out[f\"P@{k}\"] = round(float(hits.mean()), 4)\n    return out",
+      "explanation": "`Precision@k` đo tỷ lệ ảnh trả về trong Top-k có cùng nhãn với ảnh truy vấn. Ví dụ truy vấn 0 lấy 2/2 ảnh đúng lớp `0`, truy vấn 1 lấy 1/2 ảnh đúng lớp `1`, nên `P@1 = 1.0` và `P@2 = (1.0 + 0.5) / 2 = 0.75`.",
+      "rubric": [
+        "Kiểm tra khớp số lượng mẫu và giới hạn `k` hợp lệ.",
+        "Chuẩn hóa $L_2$ và khởi tạo đúng `NearestNeighbors(metric='cosine')`.",
+        "Tính chính xác trung bình `Precision@k` trên toàn bộ các câu truy vấn."
+      ]
+    }
+  ]
+}

@@ -1,65 +1,102 @@
-"""Lời giải bài tập DL-10: Cài đặt một bước cập nhật AdamW bằng NumPy."""
+"""Lời giải tham khảo DL-10 (4 dạng bài tập): Optimizer, Learning Rate, Batch Size và Epoch."""
 
 from __future__ import annotations
 
-import numpy as np
+import math
+
+import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader, TensorDataset
 
 
-def adamw_step(
-    theta: np.ndarray,
-    grad: np.ndarray,
-    m: np.ndarray,
-    v: np.ndarray,
-    step: int,
-    lr: float = 0.1,
-    beta1: float = 0.9,
-    beta2: float = 0.999,
-    eps: float = 1e-8,
-    weight_decay: float = 0.1,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Thực hiện một bước cập nhật AdamW (decoupled weight decay) ở kiểu float64."""
-    theta_arr = np.asarray(theta, dtype=np.float64)
-    grad_arr = np.asarray(grad, dtype=np.float64)
-    m_arr = np.asarray(m, dtype=np.float64)
-    v_arr = np.asarray(v, dtype=np.float64)
+def analyze_batch_and_scheduler() -> dict[str, object]:
+    """Dạng A (Đọc code): Tính số bước cập nhật mỗi epoch và hành vi AdamW/SequentialLR."""
+    # N=500, batch_size=64, drop_last=False -> ceil(500 / 64) = 8 steps/epoch
+    return {
+        "steps_per_epoch": math.ceil(500 / 64),
+        "total_updates_20_epochs": math.ceil(500 / 64) * 20,
+        "adamw_decoupled_wd": True,
+        "scheduler_step_unit": "epoch",
+    }
 
-    if theta_arr.shape != grad_arr.shape or theta_arr.shape != m_arr.shape or theta_arr.shape != v_arr.shape:
-        raise ValueError("Kích thước của theta, grad, m và v phải giống hệt nhau.")
-    if step < 1:
-        raise ValueError("Chỉ số bước step phải là số nguyên >= 1.")
-    if lr <= 0.0 or eps <= 0.0:
-        raise ValueError("Tốc độ học lr và hằng số eps phải dương.")
-    if not (0.0 <= beta1 < 1.0) or not (0.0 <= beta2 < 1.0):
-        raise ValueError("Các hệ số beta1 và beta2 phải nằm trong [0, 1).")
-    if weight_decay < 0.0:
-        raise ValueError("Hệ số weight_decay phải không âm.")
 
-    # 1. Decoupled weight decay: thu nhỏ trọng số độc lập với bước thích nghi gradient
-    theta_decayed = theta_arr * (1.0 - lr * weight_decay)
+def build_warmup_cosine_schedule() -> list[float]:
+    """Dạng B (Chỉnh sửa code): Tạo lịch LinearLR (4 epoch) + CosineAnnealingLR (16 epoch)."""
+    p = nn.Parameter(torch.zeros(2, 2))
+    opt = torch.optim.AdamW([p], lr=0.01, weight_decay=0.01)
+    warmup = torch.optim.lr_scheduler.LinearLR(opt, start_factor=0.2, total_iters=4)
+    cosine = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=16, eta_min=1e-4)
+    sched = torch.optim.lr_scheduler.SequentialLR(opt, schedulers=[warmup, cosine], milestones=[4])
 
-    # 2. Cập nhật moment bậc 1 (trung bình trượt) và bậc 2 (phương sai trượt chưa quy tâm)
-    m_new = beta1 * m_arr + (1.0 - beta1) * grad_arr
-    v_new = beta2 * v_arr + (1.0 - beta2) * (grad_arr ** 2)
+    lrs: list[float] = []
+    for _ in range(20):
+        lrs.append(round(float(opt.param_groups[0]["lr"]), 5))
+        opt.step()
+        sched.step()
+    return [lrs[0], lrs[3], lrs[9], lrs[19]]
 
-    # 3. Hiệu chỉnh độ chệch do khởi tạo m_0 = 0, v_0 = 0
-    m_hat = m_new / (1.0 - (beta1 ** step))
-    v_hat = v_new / (1.0 - (beta2 ** step))
 
-    # 4. Cập nhật tham số bằng bước thích nghi chuẩn hóa theo sqrt(v_hat)
-    theta_new = theta_decayed - lr * m_hat / (np.sqrt(v_hat) + eps)
+def fixed_optimizer_and_scheduler_bugs(X: torch.Tensor, y: torch.Tensor) -> dict[str, object]:
+    """Dạng C (Debug): Sửa lỗi tạo lại optimizer trong vòng lặp epoch và gọi scheduler.step() mỗi batch."""
+    torch.manual_seed(42)
+    loader = DataLoader(TensorDataset(X, y), batch_size=16, shuffle=False)
+    model = nn.Sequential(nn.Linear(X.shape[1], 16), nn.ReLU(), nn.Linear(16, 2))
+    criterion = nn.CrossEntropyLoss()
 
-    return np.round(theta_new, 6), np.round(m_new, 6), np.round(v_new, 6)
+    # Khởi tạo optimizer và scheduler MỘT LẦN ngoài vòng lặp epoch
+    optimizer = torch.optim.AdamW(model.parameters(), lr=0.02, weight_decay=1e-3)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=10, eta_min=1e-3)
+
+    final_loss = 0.0
+    for _ in range(10):
+        model.train()
+        for bx, by in loader:
+            optimizer.zero_grad(set_to_none=True)
+            loss = criterion(model(bx), by)
+            loss.backward()
+            optimizer.step()
+            final_loss = float(loss.item())
+        scheduler.step()  # Gọi 1 lần cuối mỗi epoch
+
+    return {
+        "final_lr": round(float(optimizer.param_groups[0]["lr"]), 5),
+        "final_loss": round(final_loss, 4),
+    }
+
+
+def compare_pytorch_optimizers(X_tr: torch.Tensor, y_tr: torch.Tensor, X_va: torch.Tensor, y_va: torch.Tensor) -> dict[str, float]:
+    """Dạng D (So sánh): So sánh SGD, SGD+Momentum, Adam và AdamW trên cùng dữ liệu."""
+    criterion = nn.CrossEntropyLoss()
+    results: dict[str, float] = {}
+    configs = [
+        ("SGD", lambda params: torch.optim.SGD(params, lr=0.02)),
+        ("Momentum", lambda params: torch.optim.SGD(params, lr=0.02, momentum=0.9)),
+        ("Adam", lambda params: torch.optim.Adam(params, lr=0.01, weight_decay=0.02)),
+        ("AdamW", lambda params: torch.optim.AdamW(params, lr=0.01, weight_decay=0.02)),
+    ]
+    for name, opt_fn in configs:
+        torch.manual_seed(42)
+        loader = DataLoader(TensorDataset(X_tr, y_tr), batch_size=32, shuffle=False)
+        model = nn.Sequential(nn.Linear(X_tr.shape[1], 24), nn.ReLU(), nn.Linear(24, 2))
+        opt = opt_fn(model.parameters())
+        for _ in range(20):
+            model.train()
+            for bx, by in loader:
+                opt.zero_grad(set_to_none=True)
+                criterion(model(bx), by).backward()
+                opt.step()
+        model.eval()
+        with torch.no_grad():
+            acc = float((model(X_va).argmax(dim=1) == y_va).float().mean().item())
+        results[name] = round(acc, 4)
+    return results
 
 
 if __name__ == "__main__":
-    theta_0 = np.array([4.0, 1.0])
-    grad_1 = np.array([4.0, 18.0])
-    m_0 = np.zeros(2)
-    v_0 = np.zeros(2)
-
-    theta_1, m_1, v_1 = adamw_step(
-        theta_0, grad_1, m_0, v_0, step=1, lr=0.1, weight_decay=0.1
-    )
-    print("theta_1 =", theta_1.tolist())
-    print("m_1 =", m_1.tolist())
-    print("v_1 =", v_1.tolist())
+    print("EX1:", analyze_batch_and_scheduler())
+    print("EX2:", build_warmup_cosine_schedule())
+    torch.manual_seed(42)
+    X_all = torch.randn(160, 4) * torch.tensor([3.0, 0.5, 2.0, 0.3])
+    y_all = (X_all[:, 0] - 2.0 * X_all[:, 1] > 0).long()
+    print("EX3:", fixed_optimizer_and_scheduler_bugs(X_all[:120], y_all[:120]))
+    print("EX4:", compare_pytorch_optimizers(X_all[:120], y_all[:120], X_all[120:], y_all[120:]))

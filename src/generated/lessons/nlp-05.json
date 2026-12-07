@@ -1,162 +1,271 @@
 {
   "id": "nlp-05",
   "slug": "word-embeddings",
-  "course": "natural-language-processing",
-  "order": 5,
-  "title": "Word Embeddings và Word2Vec",
-  "englishTitle": "Word Embeddings",
+  "course": "nlp",
+  "order": 4,
+  "title": "Embeddings và Semantic Similarity",
+  "englishTitle": "Word & Sentence Embeddings Similarity",
   "difficulty": "intermediate",
   "estimatedMinutes": 13,
   "prerequisites": [
     "nlp-02",
-    "dl-05",
-    "dl-08",
-    "dl-09"
+    "dl-08"
   ],
   "tags": [
-    "word2vec",
-    "cbow",
-    "skip-gram",
-    "embeddings"
+    "embeddings",
+    "semantic-similarity",
+    "cosine"
   ],
   "sources": [
     "slp3",
-    "d2l"
+    "hf-nlp"
+  ],
+  "libraries": [
+    "torch",
+    "scikit-learn",
+    "numpy"
+  ],
+  "objectives": [
+    "Hiểu bản chất biểu diễn dày (dense vector) so với vector thưa TF-IDF.",
+    "Sử dụng nn.Embedding và tính độ tương đồng ngữ nghĩa bằng cosine similarity."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Word2Vec** là phương pháp tự giám sát biến mỗi từ thành **vector embedding đặc** số chiều nhỏ ($d \\ll \\lvert V \\rvert$, thường 50 đến 300) sao cho các từ cùng ngữ cảnh nằm gần nhau trong không gian hình học.\n\nKỹ thuật này khắc phục nhược điểm của vector **one-hot** dài bằng cả từ điển và khiến mọi từ đều trực giao ($e_a^\\top e_b = 0$), kể cả cặp đồng nghĩa như `\"cà_phê\"` và `\"trà\"`, tạo đầu vào giàu ngữ nghĩa cho tìm kiếm và phân loại tiếng Việt.\n\n![Sơ đồ kiến trúc Word2Vec CBOW, Skip-gram, Negative Sampling và giới hạn đa nghĩa](/diagrams/nlp-05.svg)\n\n**Quan sát hình:** Từ cửa sổ trượt quanh từ trung tâm, **CBOW** cộng vector ngữ cảnh đoán từ giữa, còn **Skip-gram** dùng từ giữa đoán từng từ xung quanh. **Negative Sampling (SGNS)** thay Softmax tốn $O(\\lvert V \\rvert)$ bằng phân biệt cặp thật với $k$ mẫu nhiễu ($O(k + 1)$), tạo không gian hỗ trợ suy luận `vua - đàn_ông + phụ_nữ ≈ hoàng_hậu`, nhưng vẫn bị kéo trung bình ở từ đa nghĩa như `\"đá\"`.\n\n**Công thức quan trọng nhất:** Hàm mất mát **SGNS** kéo cặp ngữ cảnh thật $(w_c, w_o)$ lại gần và đẩy $k$ mẫu nhiễu $w_i$ ra xa:\n\n$$\\mathcal{L}_{\\text{SGNS}}(w_c, w_o) = -\\ln \\sigma(u_{w_o}^\\top v_{w_c}) - \\sum_{i=1}^{k} \\ln \\sigma(-u_{w_i}^\\top v_{w_c})$$\n\n**Khi nào nên sử dụng:** Dùng khi cần embedding gọn nhẹ trên CPU từ văn bản không nhãn. Lưu ý mỗi từ chỉ có **một vector tĩnh duy nhất**, nên không tách được từ đa nghĩa theo câu như Transformer (`nlp-10`).\n\n| Kiến trúc | Hướng dự đoán | Thế mạnh chính | Nhược điểm |\n| --- | --- | --- | --- |\n| **CBOW** | Ngữ cảnh $\\to$ từ giữa | Nhanh, mượt với từ phổ biến | Kém nhạy với từ hiếm |\n| **Skip-gram (SGNS)** | Từ giữa $\\to$ ngữ cảnh | Học tốt từ hiếm, dữ liệu nhỏ | Chậm hơn CBOW |\n\n**Ví dụ đơn giản:** Với cặp `(\"mèo\", \"cá\")` và $k = 2$ từ nhiễu `[\"bàn\", \"mây\"]`, sau 1 bước SGD ($\\eta = 0.5$), $s_{\\text{pos}}$ tăng từ `0.4000` lên `0.6581` và loss giảm từ `1.8245` xuống `1.5775`. Trên `47` từ PyTorch, `SGNS` suy luận đúng `hoàng_hậu` (`cos = 0.8244`), còn từ đa nghĩa `\"đá\"` đứng giữa `\"trà\"` (`0.4031`) và `\"cầu_thủ\"` (`0.2949`).",
-    "core": "## Từ one-hot thưa đến kiến trúc CBOW và Skip-gram\n\nKế thừa ma trận thưa và Cosine Similarity từ `nlp-02` cùng hàm mất mát Softmax Cross-Entropy và `BCEWithLogitsLoss` từ `dl-05`, Word2Vec thay thế phép nhân ma trận one-hot bằng bảng tra cứu `nn.Embedding(|V|, d)`: hàng thứ $i$ của ma trận trọng số $W \\in \\mathbb{R}^{\\lvert V \\rvert \\times d}$ chính là vector biểu diễn $v_i = e_i W$. Để phá vỡ đối xứng cứng nhắc khi từ làm tâm hay làm ngữ cảnh, mô hình dùng hai bảng riêng biệt: ma trận từ trung tâm $W$ (hàng $v_w$) và ma trận từ ngữ cảnh $W'$ (hàng $u_w$).\n\nVới cửa sổ trượt bán kính $m$ quanh từ tâm $w_t$, hai biến thể Word2Vec đối xứng nhau theo bảng sau:\n\n| Tiêu chí so sánh | CBOW (Continuous Bag of Words) | Skip-gram (với Negative Sampling) |\n| --- | --- | --- |\n| Hướng dự đoán | Từ tập ngữ cảnh $C_t$ đoán từ trung tâm $w_t$ | Từ trung tâm $w_c$ đoán từng từ ngữ cảnh $w_o$ |\n| Đầu vào biểu diễn | Trung bình vector $\\bar{v}_c = \\frac{1}{\\lvert C_t \\rvert} \\sum_{j \\in C_t} v_{w_{t+j}}$ | Một vector trung tâm $v_{w_c}$ duy nhất |\n| Số mẫu sinh từ 1 câu | $1$ mẫu trên mỗi vị trí tâm | Tối đa $2m$ cặp trên mỗi vị trí tâm |\n| Độ nhạy với từ hiếm | Kém hơn do bị làm mượt khi lấy trung bình | Tốt hơn vì mỗi cặp $(w_c, w_o)$ cập nhật trực tiếp |\n| Tốc độ huấn luyện | Nhanh hơn trên ngữ liệu rất lớn | Chậm hơn nếu $m$ lớn, tối ưu mạnh nhờ SGNS |\n\n## Công thức Softmax, SGNS và Word Analogy\n\nTrong **Skip-gram với Full Softmax**, xác suất dự đoán từ ngữ cảnh $w_o$ khi biết từ trung tâm $w_c$ đòi hỏi mẫu số duyệt toàn bộ $\\lvert V \\rvert$ từ với chi phí $O(\\lvert V \\rvert \\cdot d)$ mỗi cặp:\n\n$$\nP(w_o \\mid w_c) = \\frac{\\exp(u_{w_o}^\\top v_{w_c})}{\\sum_{w \\in V} \\exp(u_w^\\top v_{w_c})}\n$$\n\n**Negative Sampling (SGNS)** thay thế bằng cách rút $k$ từ nhiễu $w_1, \\dots, w_k$ từ phân phối lũy thừa $P_n(w) = f(w)^{3/4} / \\sum_{w'} f(w')^{3/4}$ (giúp nâng cơ hội lấy mẫu cho từ tần suất vừa/thấp so với $f(w)^1$), rồi tối ưu hàm mất mát nhị phân tương đương `BCEWithLogitsLoss`:\n\n$$\n\\mathcal{L}_{\\text{SGNS}}(w_c, w_o) = -\\ln \\sigma(u_{w_o}^\\top v_{w_c}) - \\sum_{i=1}^{k} \\ln \\sigma(-u_{w_i}^\\top v_{w_c})\n$$\n\nĐạo hàm theo $v_{w_c}$ là $\\big(\\sigma(u_{w_o}^\\top v_{w_c}) - 1\\big) u_{w_o} + \\sum_{i=1}^{k} \\sigma(u_{w_i}^\\top v_{w_c}) u_{w_i}$: bước cập nhật SGD kéo $v_{w_c}$ lại gần $u_{w_o}$ và đẩy xa các mẫu nhiễu $u_{w_i}$ với chi phí chỉ còn $O((k + 1) \\cdot d)$.\n\nSau khi huấn luyện, ta chuẩn hóa $\\ell_2$ bảng $W$ để đo Cosine Similarity (loại bỏ ảnh hưởng độ dài vector do tần suất) và giải bài toán suy luận tương tự $a : b :: c : ?$ bằng phép `3CosAdd`:\n\n$$\nw^* = \\arg\\max_{w \\in V \\setminus \\{a, b, c\\}} \\text{cos}\\big(v_w,\\, \\hat{v}_b - \\hat{v}_a + \\hat{v}_c\\big)\n$$\n\n**Ví dụ tính bằng tay:** Xét từ điển nhỏ $\\lvert V \\rvert = 5$ gồm `[0: \"mèo\", 1: \"cá\", 2: \"ngủ\", 3: \"bàn\", 4: \"mây\"]` với $d = 2$. Xét cặp dương thật `(w_c = \"mèo\" [0], w_o = \"cá\" [1])` với $v_c = [0.6, 0.2]^\\top$, $u_o = [0.5, 0.5]^\\top$ và hai hàng còn lại của $W'$ là `mèo` $[0.2, 0.1]^\\top$, `ngủ` $[0.1, 0.3]^\\top$, `bàn` $[0.4, -0.5]^\\top$, `mây` $[-0.6, 0.2]^\\top$.\n- **Full Softmax trên cả 5 từ:** Tính toàn bộ logits $z = W' v_c = [0.14, 0.40, 0.12, 0.14, -0.32]$. Tổng $\\sum_{j=0}^{4} e^{z_j} \\approx 5.646019$, suy ra $P(\\text{cá} \\mid \\text{mèo}) = 1.491825 / 5.646019 \\approx 0.264226$ và $\\mathcal{L}_{\\text{Softmax}} = -\\ln(0.264226) \\approx 1.330951$.\n- **SGNS với $k = 2$ mẫu nhiễu (`bàn` [3] và `mây` [4]):** Chỉ cần 3 tích vô hướng: $s_{\\text{pos}} = u_o^\\top v_c = 0.4000$ ($\\sigma(0.4) \\approx 0.598688$), $s_1 = u_3^\\top v_c = 0.1400$ ($\\sigma(0.14) \\approx 0.534943$), $s_2 = u_4^\\top v_c = -0.3200$ ($\\sigma(-0.32) \\approx 0.420676$). Suy ra $\\mathcal{L}_{\\text{SGNS}} = -\\ln(0.598688) - \\ln(1 - 0.534943) - \\ln(1 - 0.420676) = 0.513015 + 1.311488 = 1.824503$.\n- **Một bước cập nhật SGD ($\\eta = 0.5$):** Tính gradient giải tích $\\nabla_{v_c} = (0.598688 - 1) u_o + 0.534943 u_3 + 0.420676 u_4 \\approx [-0.239084, -0.383992]$, cùng $\\nabla_{u_o} \\approx [-0.240787, -0.080262]$, $\\nabla_{u_3} \\approx [0.320966, 0.106989]$, $\\nabla_{u_4} \\approx [0.252405, 0.084135]$. Sau cập nhật $w \\leftarrow w - 0.5 \\nabla_w$, điểm dương $s_{\\text{pos}}$ tăng từ `0.4000` lên `0.6581`, hai điểm âm hạ xuống `[-0.0446, -0.4606]`, kéo $\\mathcal{L}_{\\text{SGNS}}$ giảm từ `1.824503` xuống `1.577484`.\n\n## Code mẫu: Skip-gram Negative Sampling bằng PyTorch\n\nĐoạn trích từ `examples/natural-language-processing/nlp-05.py` cài đặt mô hình `SkipGramNS` với hai bảng embedding riêng biệt và hàm mất mát `binary_cross_entropy_with_logits`:\n\n```python\nclass SkipGramNS(nn.Module):\n    def __init__(self, vocab_size: int, embed_dim: int) -> None:\n        super().__init__()\n        self.in_embed = nn.Embedding(vocab_size, embed_dim)\n        self.out_embed = nn.Embedding(vocab_size, embed_dim)\n        nn.init.uniform_(self.in_embed.weight, -0.5 / embed_dim, 0.5 / embed_dim)\n        nn.init.zeros_(self.out_embed.weight)\n\n    def forward(self, center: torch.Tensor, pos_ctx: torch.Tensor, neg_ctx: torch.Tensor) -> torch.Tensor:\n        v_c = self.in_embed(center)        # (B, d)\n        u_o = self.out_embed(pos_ctx)      # (B, d)\n        u_neg = self.out_embed(neg_ctx)    # (B, k, d)\n        pos_logits = torch.sum(v_c * u_o, dim=1)                   # (B,)\n        neg_logits = torch.bmm(u_neg, v_c.unsqueeze(2)).squeeze(2) # (B, k)\n        pos_loss = F.binary_cross_entropy_with_logits(pos_logits, torch.ones_like(pos_logits))\n        neg_loss = F.binary_cross_entropy_with_logits(neg_logits, torch.zeros_like(neg_logits)) * neg_logits.shape[1]\n        return pos_loss + neg_loss\n```\n\n- **Khởi tạo bất đối xứng:** `in_embed` khởi tạo đều quanh `0` theo tỷ lệ `0.5 / embed_dim`, còn `out_embed` khởi tạo bằng `0` giúp gradient bước đầu ổn định.\n- **Nhân `neg_logits.shape[1]` ở `neg_loss`:** Vì `binary_cross_entropy_with_logits` mặc định lấy trung bình trên toàn tensor `(B, k)`, cần nhân lại với `k` để khớp đúng tổng $-\\sum_{i=1}^{k} \\ln \\sigma(-u_{w_i}^\\top v_{w_c})$ trong công thức SGNS.\n- **Kết quả thực nghiệm từ `nlp-05.py`:** Trên ngữ liệu 30 câu (`47` từ, `396` cặp Skip-gram, `144` mẫu CBOW, `d=12`, `k=5`), sau `150` epoch SGNS loss giảm từ `4.1589` xuống `1.4238`. Các láng giềng gần nhất của `\"python\"` là `huấn_luyện (0.9421)`, `dữ_liệu (0.8248)`, của `\"cà_phê\"` là `mát (0.8281)`, `trà (0.7295)`. Riêng từ đa nghĩa `\"đá\"` bị kéo vào giữa hai cụm (`cỏ 0.7136`, `ly 0.6267`). Ở phép thử analogy, quên loại `{a, b, c}` làm `hà_nội : việt_nam :: tokyo : ?` trả nhầm chính `'tokyo' (1.0)` thay vì `'nhật_bản' (0.981)`.\n\n## Quy trình huấn luyện, lỗi thường gặp và phạm vi áp dụng\n\nQuy trình huấn luyện Word2Vec chuẩn gồm năm bước: (1) chuẩn hóa NFC, tách từ ghép tiếng Việt (`học_máy`, `cà_phê`) và lọc bỏ từ quá hiếm bằng ngưỡng `min_count`; (2) giảm mẫu các từ chức năng quá phổ biến trước khi trượt cửa sổ bán kính $m$ để sinh cặp `(center, context)` hoặc mẫu CBOW; (3) dựng bảng phân phối nhiễu $P_n(w) \\propto f(w)^{3/4}$; (4) tối ưu mất mát SGNS bằng `BCEWithLogitsLoss` và chỉ cập nhật các hàng tương ứng trong $W, W'$; (5) chuẩn hóa $\\ell_2$ bảng $W$ để tìm láng giềng gần nhất hoặc dùng làm tầng khởi tạo cho mô hình xuôi dòng.\n\nBốn lỗi cần tránh khi áp dụng:\n- **Quên chuẩn hóa $\\ell_2$ hoặc quên loại `{a, b, c}` trong Word Analogy:** Từ tần suất cao có chuẩn vector lớn sẽ lấn át tích vô hướng thô, còn thiếu loại trừ đầu vào thường trả lại chính từ $b$ hoặc $c$.\n- **Lấy nhầm phân phối đồng đều thay vì lũy thừa $3/4$ khi lấy mẫu âm:** Phân phối đều phạt quá nặng từ hiếm, còn phân phối $f(w)^1$ khiến từ chức năng chiếm hết suất mẫu âm.\n- **Đặt sai cửa sổ $m$ hoặc tách tiếng Việt bằng `.split()`:** Cửa sổ nhỏ ($m \\in [1, 2]$) học quan hệ cú pháp và thay thế (`cà_phê`, `trà`), cửa sổ lớn ($m \\in [5, 10]$) học chủ đề rộng; tách rời âm tiết tiếng Việt làm mất nghĩa từ ghép.\n- **Kỳ vọng Word2Vec xử lý OOV hoặc từ đa nghĩa:** Embedding tĩnh gán đúng một vector duy nhất cho mỗi từ trong từ điển; OOV cần subword (`nlp-09`), còn đa nghĩa cần embedding theo ngữ cảnh (`nlp-10`).",
-    "summary": "## Kiến thức cần nhớ\n\n- Word Embeddings nén biểu diễn từ thành vector đặc $d$ chiều dựa trên giả thuyết phân bố từ ngữ cảnh.\n- **CBOW** đoán từ tâm từ trung bình ngữ cảnh (nhanh, mượt nhiễu), còn **Skip-gram** dùng từ tâm đoán từng từ ngữ cảnh (tốt hơn cho từ hiếm).\n- **SGNS** thay Softmax $O(\\lvert V \\rvert)$ bằng $k + 1$ bài toán phân loại nhị phân qua `BCEWithLogitsLoss` với phân phối nhiễu $P_n(w) \\propto f(w)^{3/4}$.\n- Luôn chuẩn hóa $\\ell_2$ khi đo Cosine Similarity và loại bỏ `{a, b, c}` trong `3CosAdd`; ghi nhớ giới hạn đa nghĩa của vector tĩnh để chuyển sang Transformer ở các bài sau.",
-    "deep": "## Đào sâu: Subsampling từ phổ biến, PMI dịch chuyển và bất đối xứng hình học\n\nĐể tăng chất lượng biểu diễn và tốc độ huấn luyện trên ngữ liệu lớn, Word2Vec bổ sung hai cơ chế thống kê quan trọng trước và trong lúc lấy mẫu:\n\n1. **Giảm mẫu từ chức năng quá phổ biến (Subsampling):** Các từ như `\"và\"`, `\"là\"`, `\"của\"` xuất hiện dày đặc nhưng mang ít thông tin phân biệt ngữ nghĩa. Trước khi tạo cặp cửa sổ trượt, mỗi từ $w$ có tần suất tương đối $f(w)$ được loại bỏ với xác suất:\n\n$$\nP_{\\text{drop}}(w) = 1 - \\sqrt{\\frac{t}{f(w)}} \\qquad \\text{(thường } t \\approx 10^{-5}\\text{)}\n$$\n\nPhép giữ lại theo tỷ lệ $1/\\sqrt{f(w)}$ vừa cắt giảm mạnh số cặp thừa của từ chức năng, vừa mở rộng hiệu quả tầm nhìn ngữ cảnh thực tế sang các từ mang nội dung quan trọng xung quanh.\n\n2. **Bản chất phân rã ma trận PMI của SGNS:** Levy & Goldberg (2014) chứng minh rằng khi số chiều $d$ đủ lớn, tối ưu hàm mục tiêu SGNS với $k$ mẫu âm rút từ $P_n(w)$ tương đương ngầm định với việc phân rã ma trận **Pointwise Mutual Information (PMI) dịch chuyển**:\n\n$$\nu_{w_o}^\\top v_{w_c} \\approx \\text{PMI}(w_c, w_o) - \\ln k = \\ln \\frac{P(w_c, w_o)}{P(w_c)P(w_o)} - \\ln k\n$$\n\nNói cách khác, tích vô hướng $u_{w_o}^\\top v_{w_c}$ không bị phụ thuộc thô vào tần suất mà phản ánh tỷ lệ đồng xuất hiện vượt kỳ vọng ngẫu nhiên, bị trừ bởi hằng số $\\ln k$.\n\n3. **Tính bất đẳng hướng (anisotropy) và giới hạn tĩnh:** Trong không gian embedding thực tế, các vector thường phân bố lệch về một nón hẹp theo tần suất từ thay vì trải đều đẳng hướng trên mặt cầu đơn vị, nên việc chuẩn hóa $\\ell_2$ (và đôi khi trừ vector trung bình) rất quan trọng khi đo Cosine. Dù vậy, vì mỗi từ $w$ chỉ chiếm một hàng duy nhất $W[w, :]$, mọi nghĩa của từ đa nghĩa vẫn bị trộn tuyến tính theo tỷ lệ xuất hiện trong kho văn bản.\n\n## Tài liệu tham khảo\n\n- Daniel Jurafsky & James H. Martin, *Speech and Language Processing* (3rd ed., nguồn `slp3`), Chương 6: *Vector Semantics and Embeddings*, Mục 6.1 đến 6.8 tại https://web.stanford.edu/~jurafsky/slp3/.\n- Aston Zhang, Zachary C. Lipton, Mu Li & Alexander J. Smola, *Dive into Deep Learning* (nguồn `d2l`), Chương 15: *Natural Language Processing: Pretraining*, Mục 15.1 (*Word Embedding: word2vec*) và 15.2 (*Approximate Training*) tại https://d2l.ai/."
+    "quick": "## Bài toán thực tế\n\nKhách hàng gõ vào thanh tìm kiếm câu truy vấn *\"tụt yếu chậm sạc\"*, trong khi tài liệu mô tả lỗi sản phẩm trong hệ thống viết là *\"pin sụt nhanh thời_lượng kém mất nguồn\"*. Nếu chỉ dùng TF-IDF ở bài `nlp-02`, hai câu gần như không trùng bất kỳ từ vựng nào (`Cosine` gần như bằng 0 hoặc bị kéo nhầm sang câu khác trùng chữ vặt), khiến hệ thống tìm kiếm trả về sai tài liệu.\n\nBài toán đặt ra là làm sao biến từng từ và từng câu thành các vector dày đặc kích thước nhỏ $d$ (ví dụ 24 đến 768 chiều) sao cho những từ cùng xuất hiện trong ngữ cảnh tương tự (`pin` - `hết`, `đóng_gói` - `cẩn_thận`, `giao` - `vận_chuyển`) nằm gần nhau trong không gian hình học, bất kể khác mặt chữ.\n\n## Lý thuyết đủ dùng\n\n![So sánh không gian thưa TF-IDF vs Dense Word Embedding và Cosine Similarity](/diagrams/nlp-05.svg)\n\n**Quan sát hình:** Ở biểu diễn một-nóng hay TF-IDF, mọi từ khác nhau nằm trên các trục trực giao độc lập nhau. Trái lại, **Word Embedding** chiếu mỗi từ $w$ thành một vector liên tục $e_w \\in \\mathbb{R}^d$ thông qua bảng tra cứu `nn.Embedding(|V|, d)`, giúp những từ chia sẻ ngữ cảnh hội tụ thành từng cụm ngữ nghĩa rõ rệt.\n\nCốt lõi của mô hình **Skip-gram with Negative Sampling (SGNS)** trong PyTorch là tối đa hóa tích vô hướng giữa cặp từ tâm $w_c$ và từ ngữ cảnh thật $w_o$, đồng thời đẩy xa $K$ từ nhiễu ngẫu nhiên $w_n$:\n\n$$\n\\mathcal{L}_{\\text{SGNS}} = -\\log \\sigma(v_{w_o}^\\top u_{w_c}) - \\sum_{i=1}^{K} \\log \\sigma(-v_{w_{n,i}}^\\top u_{w_c})\n$$\n\nKhi suy luận độ tương đồng ngữ nghĩa giữa hai từ hoặc hai câu (lấy trung bình các vector từ hợp lệ - Mean Pooling), ta dùng **Cosine Similarity**:\n\n$$\n\\text{cos}(a, b) = \\frac{a^\\top b}{\\|a\\|_2 \\, \\|b\\|_2} \\in [-1, 1]\n$$\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Phương pháp | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| Static Word Embedding + Mean Pooling (Word2Vec / SGNS) | Muốn tìm kiếm đồng nghĩa nhanh, học cấu trúc cụm từ miền hẹp trên dữ liệu vừa phải | Cần phân biệt từ đa nghĩa theo ngữ cảnh (như *\"đường ăn\"* vs *\"đường đi\"* - lúc đó phải nâng cấp lên Transformer/Sentence-BERT ở bài `nlp-10`, `nlp-11`) |\n| TF-IDF Lexical | Cần khớp chính xác mã lỗi, tên riêng, từ khóa hiếm đặc thù | Truy vấn dùng cách diễn đạt đồng nghĩa hoàn toàn khác mặt chữ với tài liệu gốc |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` (`nn.Embedding`) | Lưu ma trận nhúng và huấn luyện Skip-gram Negative Sampling | `nn.Embedding`, `F.logsigmoid`, `F.normalize` | Input: tensor ID từ tâm và ngữ cảnh; Output: loss và bảng embedding | Quên `padding_idx=0` hoặc không loại `<PAD>` khi lấy Mean Pooling của câu | `gensim.models.Word2Vec`, FastText |\n| `scikit-learn` | Dựng đối trọng `TfidfVectorizer` và `cosine_similarity` | `TfidfVectorizer`, `cosine_similarity` | Input: danh sách văn bản; Output: ma trận tương đồng | Dùng thẳng TF-IDF cho câu đồng nghĩa không trùng từ dẫn tới sai Top-1 | `scipy.spatial.distance.cdist` |\n| `numpy` | Chuẩn hóa L2 và truy vấn Top-k láng giềng nhanh gọn | `np.linalg.norm`, phép nhân `@`, `np.argsort` | Input: ma trận embedding `(V, d)`; Output: danh sách từ gần nhất | Để nguyên chia cho chuẩn bằng 0 nếu một câu test toàn từ OOV | `faiss.IndexFlatIP` (bài `gen-02`) |\n\n## Workflow thực tế\n\n1. **Chuẩn bị câu theo ngữ cảnh cụm**: tách từ ghép có dấu gạch dưới (`thời_lượng`, `đóng_gói`, `vận_chuyển`) để ngữ cảnh liền kề mang trọn ý nghĩa từ ghép.\n2. **Xây cặp `(center, context)` với cửa sổ `window_size`**: trượt cửa sổ quanh từng từ tâm để tạo dữ liệu huấn luyện tự giám sát không cần gán nhãn thủ công.\n3. **Huấn luyện `SkipGramNS` với Negative Sampling**: dùng `K = 5` mẫu nhiễu mỗi bước, chuẩn hóa `target_emb` bằng L2 sau huấn luyện.\n4. **Kiểm tra định tính láng giềng gần nhất**: truy vấn Top-3 từ gần nhất với các từ khóa miền như `'pin'`, `'giao'`, `'đóng_gói'`, `'nhân_viên'` để xác nhận không gian vector có cấu trúc hợp lý.\n5. **Đối chiếu với TF-IDF trên truy vấn đồng nghĩa**: kiểm tra cả hai phương pháp trên những câu hỏi ít hoặc không trùng từ khóa bề mặt để định lượng ưu thế ngữ nghĩa.",
+    "summary": "## Tổng kết nhanh\n\n- Dense Embedding giải quyết điểm mù không trùng mặt chữ của TF-IDF bằng cách gom các từ có cùng ngữ cảnh phân bố lại gần nhau trong không gian vector.\n- Skip-gram Negative Sampling huấn luyện cực hiệu quả không cần tính softmax toàn từ điển mà chỉ đối chiếu cặp thật với $K$ từ nhiễu âm.\n- Mean Pooling vector từ (kèm chuẩn hóa L2) là cách biểu diễn câu đơn giản trước khi nâng cấp lên Bi-Encoder ngữ cảnh ở bài `nlp-11`.\n- Vector tĩnh (Word2Vec/SGNS) gán một vector duy nhất cho mỗi từ, không phân biệt từ đồng âm khác nghĩa; đó là lý do thực tế cần kết hợp thêm Sentence Transformers hoặc Hybrid Search.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [nlp-05.py](file:///examples/nlp/nlp-05.py) triển khai trọn vẹn một bộ SGNS Embedding bằng PyTorch từ đầu và đối đầu trực tiếp với TF-IDF:\n\n- **Khối `sgns_embedding`**: `build_vocab` dựng từ điển 60 token từ ngữ liệu phản hồi thương mại điện tử có tách từ ghép tiếng Việt. Lớp `SkipGramNS(nn.Module)` có hai bảng `in_embed` và `out_embed`, tính loss `F.logsigmoid` cho cặp thật và `K=5` mẫu âm ngẫu nhiên, huấn luyện 200 epoch trên CPU rồi lấy `in_embed.weight` đã chuẩn hóa L2 để tra láng giềng.\n- **Khối `semantic_vs_tfidf`**: hàm `encode_sentence_dense` tính Mean Pooling có chuẩn hóa L2 các từ trong câu, rồi đối chiếu xếp hạng Top-1 giữa `TfidfVectorizer` và `Dense Embedding` trên 3 truy vấn đồng nghĩa rất ít trùng từ với tài liệu gốc.\n\n## Đọc kết quả thực tế\n\nKết quả chạy `examples/nlp/nlp-05.py` cho thấy không gian vector học được hội tụ rõ rệt:\n\n```text\n=== 1. Huấn luyện PyTorch nn.Embedding (Skip-gram NS) ===\nTừ điển: 60 tokens | Loss epoch 1=3.4657 -> epoch 200=0.8759\n  Từ gần nhất với 'pin': [('hết', 0.7539), ('thời_lượng', 0.6957), ('kém', 0.6947)]\n  Từ gần nhất với 'giao': [('hóa', 0.8932), ('vận_chuyển', 0.7236), ('lề_mề', 0.6923)]\n  Từ gần nhất với 'đóng_gói': [('sốc', 0.887), ('cẩn_thận', 0.6825), ('va_đập', 0.6116)]\n  Từ gần nhất với 'nhân_viên': [('hỗ_trợ', 0.8449), ('tư_vấn', 0.7599), ('nhiệt_tình', 0.7287)]\n```\n\nKhi đối chiếu truy xuất trên 3 câu truy vấn đồng nghĩa ít trùng mặt chữ:\n- Truy vấn `'tụt yếu chậm sạc'` (đáp án đúng `doc[0]` về lỗi pin): `TF-IDF` chấm nhầm sang `doc[1]` (`score=0.3878`), trong khi `Dense Embedding` khớp chính xác `doc[0]` với điểm Cosine `0.8019`.\n- Truy vấn `'tới muộn trễ hẹn'` (đáp án đúng `doc[1]` về giao hàng): cả hai chọn đúng `doc[1]`, nhưng Dense đạt điểm tách biệt `0.7217`.\n- Truy vấn `'an_toàn nguyên chống sốc'` (đáp án đúng `doc[2]` về đóng gói): cả hai chọn đúng `doc[2]`, Dense đạt `0.8208`.\n- Tổng hợp: `TF-IDF Top-1 = 2/3 vs Dense Embedding Top-1 = 3/3 | Thời gian: 2.42s`.\n\n## AI Coding Practice\n\nSử dụng prompt sau để AI sinh mô hình huấn luyện Embedding PyTorch sạch sẽ:\n\n```text\nViết module PyTorch cài đặt Skip-gram with Negative Sampling (nn.Embedding cho từ tâm và từ ngữ cảnh, F.logsigmoid loss, padding_idx=0) trên một danh sách câu tiếng Việt đã tách từ. Sau khi huấn luyện, hãy chuẩn hóa L2 bảng in_embed, viết hàm tìm Top-3 từ láng giềng theo Cosine Similarity và viết hàm Mean-Pooling vector từ để so sánh với TfidfVectorizer trên câu truy vấn đồng nghĩa.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Có phân biệt hai bảng `in_embed` (từ tâm) và `out_embed` (từ ngữ cảnh) khi tính dot product không?\n- [ ] Công thức Negative Sampling có truyền dấu âm vào hạng thứ hai (`F.logsigmoid(-neg_dot)`) thay vì cộng nhầm dấu dương không?\n- [ ] Khi tính Mean Pooling vector câu từ embedding các từ, có kiểm tra trường hợp câu không có từ nào trong từ điển (tránh chia cho 0 dẫn tới `NaN`) không?\n- [ ] Trước khi tính Cosine Similarity bằng phép nhân `@`, ma trận đã được chuẩn hóa L2 ở chiều cuối chưa?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Tại sao Skip-gram dùng hai bảng Embedding (`in_embed` và `out_embed`)\n\nNếu dùng chung một ma trận $E$ cho cả từ tâm và từ ngữ cảnh, tích vô hướng của một từ với chính nó sẽ là $e_w^\\top e_w = \\|e_w\\|_2^2$ luôn lớn nhất, gây khó khăn khi mô hình không muốn một từ tự dự đoán lại chính mình trong cửa sổ ngữ cảnh. Tách thành hai ma trận $U$ (`in_embed`) và $V$ (`out_embed`) giúp tối ưu hóa tự nhiên hơn theo ngữ cảnh phân bố; sau khi train xong có thể dùng $U$ hoặc trung bình $U + V$.\n\n### Giới hạn cố hữu của Embedding tĩnh và hướng tiếp theo\n\nTrong `nlp-05.py`, mỗi từ chỉ có đúng **một** vector cố định, dù từ đó xuất hiện ở câu tích cực hay tiêu cực, hoặc là từ đa nghĩa (*\"bàn phím\"* vs *\"bàn công việc\"*). Ngoài ra các từ chưa từng gặp trong lúc huấn luyện (OOV) sẽ bị biến mất. Hai giới hạn này được giải quyết lần lượt ở bài `nlp-09` (tách từ con Subword BPE/WordPiece) và `nlp-10`, `nlp-11` (Transformer ngữ cảnh và Sentence Transformers).\n\n## Tài liệu chính thức và tham khảo\n\n- `slp3`: Daniel Jurafsky & James H. Martin, *Speech and Language Processing* (3rd ed.), Chapter 6: Vector Semantics and Embeddings (Word2Vec, Skip-gram Negative Sampling, Cosine).\n- `hf-nlp`: Hugging Face NLP Course, giới thiệu không gian biểu diễn vector dày đặc và trực giác tìm kiếm ngữ nghĩa."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Từ one-hot thưa đến kiến trúc CBOW và Skip-gram",
-        "id": "tu-one-hot-thua-den-kien-truc-cbow-va-skip-gram"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức Softmax, SGNS và Word Analogy",
-        "id": "cong-thuc-softmax-sgns-va-word-analogy"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Code mẫu: Skip-gram Negative Sampling bằng PyTorch",
-        "id": "code-mau-skip-gram-negative-sampling-bang-pytorch"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình huấn luyện, lỗi thường gặp và phạm vi áp dụng",
-        "id": "quy-trinh-huan-luyen-loi-thuong-gap-va-pham-vi-ap-dung"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Subsampling từ phổ biến, PMI dịch chuyển và bất đối xứng hình học",
-        "id": "dao-sau-subsampling-tu-pho-bien-pmi-dich-chuyen-va-bat-doi-xung-hinh-hoc"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "Tại sao Skip-gram dùng hai bảng Embedding (`in_embed` và `out_embed`)",
+        "id": "tai-sao-skip-gram-dung-hai-bang-embedding-in-embed-va-out-embed"
+      },
+      {
+        "level": 3,
+        "text": "Giới hạn cố hữu của Embedding tĩnh và hướng tiếp theo",
+        "id": "gioi-han-co-huu-cua-embedding-tinh-va-huong-tiep-theo"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 389,
-    "coreWords": 1353,
-    "deepWords": 415,
-    "defaultWords": 1742,
-    "totalWords": 2157,
-    "quickMinutes": 4,
-    "coreMinutes": 12
+    "quickWords": 787,
+    "summaryWords": 124,
+    "practiceWords": 395,
+    "deepWords": 251,
+    "defaultWords": 911,
+    "totalWords": 1557,
+    "quickMinutes": 6,
+    "practiceMinutes": 9,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/nlp-05.svg",
   "quizzes": [
     {
-      "id": "nlp-05-q1",
+      "id": "nlp05-q1",
       "type": "single_choice",
-      "question": "Vì sao Word2Vec sử dụng Negative Sampling (SGNS) thay vì tính Softmax đầy đủ trên toàn bộ từ điển $V$?",
+      "question": "Mục tiêu của phương pháp Skip-gram with Negative Sampling (SGNS) là gì?",
       "options": [
-        "Vì Negative Sampling giúp mỗi từ đa nghĩa tự động có nhiều vector biểu diễn khác nhau theo ngữ cảnh",
-        "Vì mẫu số Softmax phải tính tổng hàm mũ trên toàn bộ $\\lvert V \\rvert$ từ cho mỗi cặp huấn luyện với chi phí $O(\\lvert V \\rvert \\cdot d)$, còn SGNS chỉ cần phân biệt $1$ cặp dương với $k$ mẫu âm nên giảm chi phí xuống $O((k + 1) \\cdot d)$",
-        "Vì Softmax không thể lan truyền ngược gradient qua lớp `nn.Embedding`",
-        "Vì Negative Sampling loại bỏ hoàn toàn nhu cầu chuẩn hóa L2 khi tính Cosine Similarity"
+        "Tính softmax trên toàn bộ hàng trăm nghìn từ trong từ điển ở mỗi bước.",
+        "Đẩy tích vô hướng giữa cặp từ tâm và từ ngữ cảnh thật lên cao, đồng thời đẩy xa K từ nhiễu âm được lấy mẫu ngẫu nhiên.",
+        "Gán cùng một vector cho mọi câu bất kể nghĩa.",
+        "Chuyển toàn bộ câu thành chữ không dấu."
       ],
       "correctAnswer": 1,
-      "explanation": "Full Softmax duyệt toàn bộ $\\lvert V \\rvert$ từ tốn $O(\\lvert V \\rvert \\cdot d)$ mỗi bước, còn SGNS phân biệt $1$ cặp dương với $k$ mẫu âm nên chỉ tốn $O((k + 1) \\cdot d)$."
+      "explanation": "Negative Sampling tránh tính mẫu số softmax trên toàn bộ từ điển |V| bằng cách giải bài toán phân loại nhị phân phân biệt 1 cặp ngữ cảnh thật với K cặp nhiễu âm."
     },
     {
-      "id": "nlp-05-q2",
-      "type": "single_choice",
-      "question": "Trong phép lấy mẫu âm của Word2Vec, vì sao xác suất chọn từ nhiễu $P_n(w)$ lại tỷ lệ với $f(w)^{3/4}$ thay vì tỷ lệ thuận trực tiếp với tần suất $f(w)$ hoặc phân phối đều?",
+      "id": "nlp05-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Biểu diễn câu bằng Mean Pooling các Word Embedding tĩnh (như SGNS) có thể phân biệt đầy đủ nghĩa khác nhau của từ đa nghĩa như 'đường ăn' và 'đường đi'.",
+      "correctAnswer": false,
+      "explanation": "Embedding tĩnh gán duy nhất một vector cố định cho từ 'đường' trong bảng tra cứu, không thay đổi theo ngữ cảnh xung quanh như BERT hoặc Sentence Transformers."
+    },
+    {
+      "id": "nlp05-q3",
+      "type": "code_output",
+      "question": "Đoạn code Cosine Similarity sau cho kết quả bằng bao nhiêu?\n```python\nimport numpy as np\na = np.array([3.0, 4.0])\nb = np.array([6.0, 8.0])\ncos = float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))\nprint(round(cos, 2))\n```",
       "options": [
-        "Để mô hình CBOW luôn cho độ chính xác cao hơn Skip-gram trên các từ xuất hiện một lần",
-        "Để đảm bảo tổng các vector embedding trong ma trận $W$ luôn bằng $1$",
-        "Để cân bằng giữa hai cực: giữ xác suất chọn các từ phổ biến cao hơn từ hiếm nhưng vẫn tăng cơ hội được lấy mẫu làm từ nhiễu cho các từ ít gặp",
-        "Vì hàm mất mát Binary Cross-Entropy chỉ nhận đầu vào nằm trong đoạn $[0, 0.75]$"
+        "0.5",
+        "2.0",
+        "1.0",
+        "0.0"
       ],
       "correctAnswer": 2,
-      "explanation": "Số mũ $3/4$ cân bằng giữa phân phối tần suất $f(w)^1$ (bị từ chức năng chiếm hết) và phân phối đều $f(w)^0$ (chọn quá nhiều từ cực hiếm), tăng cơ hội lấy mẫu cho từ ít gặp."
+      "explanation": "Hai vector b = 2 * a nằm cùng một hướng nên góc giữa chúng là 0 độ và Cosine Similarity bằng đúng 1.0."
     },
     {
-      "id": "nlp-05-q3",
-      "type": "code_output",
-      "question": "Đoạn code NumPy tính một bước hàm mất mát SGNS sau đây in ra kết quả nào?\n```python\nimport numpy as np\n\nv_c = np.array([0.6, 0.2])\nu_pos = np.array([0.5, 0.5])\nu_neg = np.array([[0.4, -0.5], [-0.6, 0.2]])\ns_pos = float(np.dot(u_pos, v_c))\ns_neg = u_neg @ v_c\nloss = float(np.logaddexp(0.0, -s_pos) + np.sum(np.logaddexp(0.0, s_neg)))\nprint(round(s_pos, 4), np.round(s_neg, 4).tolist(), round(loss, 4))\n```",
+      "id": "nlp05-q4",
+      "type": "single_choice",
+      "question": "Trong truy vấn 'tụt yếu chậm sạc' đối chiếu với tài liệu lỗi pin ('pin sụt nhanh thời_lượng kém'), vì sao Dense Embedding Mean-Pooling tìm đúng hơn TF-IDF?",
       "options": [
-        "0.5987 [0.5349, 0.4207] 1.331",
-        "0.4 [-0.14, 0.32] 1.8245",
-        "0.4 [0.14, -0.32] 0.513",
-        "0.4 [0.14, -0.32] 1.8245"
+        "Vì TF-IDF xóa hết chữ cái đầu từ.",
+        "Vì Dense Embedding không cần từ điển.",
+        "Vì PyTorch tự động dịch tiếng Việt sang tiếng Anh.",
+        "Vì quá trình huấn luyện SGNS đã đưa các từ cùng ngữ cảnh ('pin', 'hết', 'tụt', 'sạc', 'yếu') lại gần nhau trong không gian vector ngay cả khi không trùng mặt chữ."
       ],
       "correctAnswer": 3,
-      "explanation": "Ta có $s_{\\text{pos}} = 0.4$ và $s_{\\text{neg}} = [0.14, -0.32]$; thay vào $\\ln(1 + e^{-0.4}) + \\ln(1 + e^{0.14}) + \\ln(1 + e^{-0.32})$ thu được $0.5130 + 0.7656 + 0.5459 = 1.8245$."
-    },
-    {
-      "id": "nlp-05-q4",
-      "type": "true_false",
-      "question": "Sau khi huấn luyện Word2Vec hoàn tất, nếu từ tiếng Việt \"đá\" xuất hiện cả trong ngữ cảnh \"trà chanh đá\" và \"cầu thủ đá bóng\", mô hình sẽ tự động cấp cho từ \"đá\" hai vector embedding riêng biệt tương ứng với từng ngữ cảnh khi suy luận.",
-      "correctAnswer": false,
-      "explanation": "Sai. Word2Vec tạo embedding tĩnh với đúng một vector duy nhất cho mỗi từ trong từ điển, nên các nghĩa khác nhau của từ đa nghĩa bị gộp chung vào một vector."
+      "explanation": "TF-IDF đòi hỏi trùng khớp từ vựng bề mặt, còn Dense Embedding khái quát hóa qua các từ đồng xuất hiện trong ngữ cảnh gần nhau."
     }
   ],
   "exercises": [
     {
-      "id": "nlp-05-ex1",
-      "title": "Cài đặt Skip-gram Negative Sampling và Word Analogy bằng NumPy",
-      "prompt": "Viết ba hàm bằng Python và NumPy: (1) `build_skipgram_pairs(token_ids, window_size)` nhận danh sách chỉ số nguyên `token_ids` (ít nhất 2 phần tử) và bán kính `window_size >= 1`, trả về danh sách các cặp `(center_id, context_id)` theo thứ tự từ trái sang phải; (2) `sgns_loss_and_grads(v_c, u_pos, u_neg)` nhận vector `v_c` dạng `(d,)`, `u_pos` dạng `(d,)` và ma trận mẫu âm `u_neg` dạng `(k, d)`, tính mất mát SGNS ổn định số học bằng `np.logaddexp` cùng bộ ba gradient `(grad_vc, grad_upos, grad_uneg)`; (3) `analogy_top_k(query_words, embeddings, id_to_word, top_k=1)` nhận bộ ba `(a, b, c)` biểu diễn phép tương tự `a : b :: c : ?`, chuẩn hóa L2 ma trận `embeddings`, tính vector truy vấn `v_b - v_a + v_c` đã chuẩn hóa đơn vị, loại bỏ `{a, b, c}` khỏi tập ứng viên và trả về danh sách `top_k` cặp `(word, cosine_sim)` làm tròn 6 chữ số thập phân theo thứ tự giảm dần. Kiểm tra đầu vào chặt chẽ và ném `ValueError` khi vi phạm kích thước, số lượng phần tử hoặc từ không có trong từ điển.",
-      "starterCode": "import numpy as np\n\ndef build_skipgram_pairs(token_ids: list[int], window_size: int) -> list[tuple[int, int]]:\n    # Viết code của bạn tại đây\n    pass\n\ndef sgns_loss_and_grads(\n    v_c: np.ndarray,\n    u_pos: np.ndarray,\n    u_neg: np.ndarray,\n) -> tuple[float, np.ndarray, np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\ndef analogy_top_k(\n    query_words: tuple[str, str, str],\n    embeddings: np.ndarray,\n    id_to_word: list[str],\n    top_k: int = 1,\n) -> list[tuple[str, float]]:\n    # Viết code của bạn tại đây\n    pass\n\npairs = build_skipgram_pairs([0, 1, 2, 3], window_size=1)\nprint(\"pairs:\", pairs)\n\nv_c = np.array([0.6, 0.2])\nu_pos = np.array([0.5, 0.5])\nu_neg = np.array([[0.4, -0.5], [-0.6, 0.2]])\nloss, g_vc, g_pos, g_neg = sgns_loss_and_grads(v_c, u_pos, u_neg)\nprint(\"sgns_loss:\", round(loss, 6))\nprint(\"grad_vc:\", np.round(g_vc, 6).tolist())\nprint(\"grad_upos:\", np.round(g_pos, 6).tolist())\n\nwords = [\"vua\", \"hoàng_hậu\", \"đàn_ông\", \"phụ_nữ\", \"bác_sĩ\"]\nemb = np.array([\n    [0.9, 0.85, 0.1],\n    [0.9, -0.85, 0.1],\n    [0.1, 0.85, 0.1],\n    [0.1, -0.85, 0.1],\n    [0.3, 0.0, -0.8],\n])\nprint(\"analogy:\", analogy_top_k((\"đàn_ông\", \"vua\", \"phụ_nữ\"), emb, words, top_k=2))",
-      "sampleInput": "token_ids=[0, 1, 2, 3], window_size=1; v_c=[0.6, 0.2], u_pos=[0.5, 0.5], u_neg=[[0.4, -0.5], [-0.6, 0.2]]; analogy=('đàn_ông', 'vua', 'phụ_nữ')",
-      "sampleOutput": "pairs: [(0, 1), (1, 0), (1, 2), (2, 1), (2, 3), (3, 2)]\nsgns_loss: 1.824503\ngrad_vc: [-0.239084, -0.383992]\ngrad_upos: [-0.240787, -0.080262]\nanalogy: [('hoàng_hậu', 0.95472), ('bác_sĩ', 0.120943)]",
+      "id": "nlp05-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Xây cặp (center, context) với cửa sổ trượt",
+      "dataset": "Câu ngữ liệu tiếng Việt tách từ ghép",
+      "prompt": "Viết hàm `build_skipgram_pairs(sentences, word2id, window_size=2)` sinh toàn bộ cặp chỉ số `(center_id, context_id)` hợp lệ không bao gồm chính vị trí center.",
+      "starterCode": "def build_skipgram_pairs(sentences: list[list[str]], word2id: dict[str, int], window_size: int = 2) -> list[tuple[int, int]]:\n    # TODO: Trượt cửa sổ [-window_size, +window_size] bỏ qua vị trí j == i\n    pass\n\nsents = [[\"pin\", \"yếu\", \"nhanh\", \"hết\"]]\nw2i = {\"[PAD]\": 0, \"[UNK]\": 1, \"pin\": 2, \"yếu\": 3, \"nhanh\": 4, \"hết\": 5}\npairs = build_skipgram_pairs(sents, w2i, window_size=1)\nprint(f\"count={len(pairs)} | pairs={pairs}\")",
+      "sampleInput": "sentences=[['pin', 'yếu', 'nhanh', 'hết']], window_size=1",
+      "sampleOutput": "count=6 | pairs=[(2, 3), (3, 2), (3, 4), (4, 3), (4, 5), (5, 4)]",
       "hints": [
-        "Trong `build_skipgram_pairs`, với mỗi vị trí `idx`, xét `j` chạy trong `[max(0, idx - window_size), min(n_tokens, idx + window_size + 1))` và bỏ qua khi `j == idx`.",
-        "Trong `sgns_loss_and_grads`, tính `loss = np.logaddexp(0.0, -s_pos) + np.sum(np.logaddexp(0.0, s_neg))`, rồi dùng `sig_pos - 1.0` cho cặp dương và `sig_neg` cho các hàng mẫu âm để tính gradient.",
-        "Trong `analogy_top_k`, chuẩn hóa L2 từng hàng của `embeddings` trước khi lấy `normed[b] - normed[a] + normed[c]`, chuẩn hóa lại vector truy vấn rồi gán `-np.inf` cho cả ba từ đầu vào `a, b, c` trước khi `np.argsort(-sims)`."
+        "Giới hạn chỉ số `j` trong `range(max(0, i - window_size), min(len(sent), i + window_size + 1))`.",
+        "Bỏ qua trường hợp `j == i` và tra cứu chỉ số qua `word2id.get(tok, 1)`."
       ],
-      "solution": "import numpy as np\n\ndef _sigmoid(x: np.ndarray) -> np.ndarray:\n    x_arr = np.asarray(x, dtype=np.float64)\n    orig_shape = x_arr.shape\n    flat = np.atleast_1d(x_arr).ravel()\n    out = np.empty_like(flat, dtype=np.float64)\n    pos = flat >= 0.0\n    out[pos] = 1.0 / (1.0 + np.exp(-flat[pos]))\n    exp_neg = np.exp(flat[~pos])\n    out[~pos] = exp_neg / (1.0 + exp_neg)\n    return out.reshape(orig_shape)\n\ndef build_skipgram_pairs(token_ids: list[int], window_size: int) -> list[tuple[int, int]]:\n    if not isinstance(token_ids, list) or len(token_ids) < 2:\n        raise ValueError(\"token_ids phải là danh sách có ít nhất 2 token.\")\n    if not isinstance(window_size, int) or window_size < 1:\n        raise ValueError(\"window_size phải là số nguyên >= 1.\")\n    pairs: list[tuple[int, int]] = []\n    n_tokens = len(token_ids)\n    for idx, center_id in enumerate(token_ids):\n        left = max(0, idx - window_size)\n        right = min(n_tokens, idx + window_size + 1)\n        for j in range(left, right):\n            if j != idx:\n                pairs.append((int(center_id), int(token_ids[j])))\n    return pairs\n\ndef sgns_loss_and_grads(\n    v_c: np.ndarray,\n    u_pos: np.ndarray,\n    u_neg: np.ndarray,\n) -> tuple[float, np.ndarray, np.ndarray, np.ndarray]:\n    vc = np.asarray(v_c, dtype=np.float64)\n    upos = np.asarray(u_pos, dtype=np.float64)\n    uneg = np.asarray(u_neg, dtype=np.float64)\n    if vc.ndim != 1 or upos.ndim != 1 or uneg.ndim != 2:\n        raise ValueError(\"v_c và u_pos phải là mảng 1D (d,), u_neg phải là mảng 2D (k, d).\")\n    if vc.shape[0] == 0 or vc.shape != upos.shape or uneg.shape[0] == 0 or uneg.shape[1] != vc.shape[0]:\n        raise ValueError(\"Chiều vector embedding giữa v_c, u_pos và u_neg không khớp hoặc rỗng.\")\n    s_pos = float(np.dot(upos, vc))\n    s_neg = uneg @ vc\n    loss = float(np.logaddexp(0.0, -s_pos) + np.sum(np.logaddexp(0.0, s_neg)))\n    sig_pos = float(_sigmoid(np.array(s_pos)))\n    sig_neg = _sigmoid(s_neg)\n    grad_vc = (sig_pos - 1.0) * upos + np.sum(sig_neg[:, None] * uneg, axis=0)\n    grad_upos = (sig_pos - 1.0) * vc\n    grad_uneg = sig_neg[:, None] * vc[None, :]\n    return loss, grad_vc, grad_upos, grad_uneg\n\ndef analogy_top_k(\n    query_words: tuple[str, str, str],\n    embeddings: np.ndarray,\n    id_to_word: list[str],\n    top_k: int = 1,\n) -> list[tuple[str, float]]:\n    if len(query_words) != 3:\n        raise ValueError(\"query_words phải gồm đúng 3 từ (a, b, c).\")\n    if not isinstance(top_k, int) or top_k < 1:\n        raise ValueError(\"top_k phải là số nguyên >= 1.\")\n    emb = np.asarray(embeddings, dtype=np.float64)\n    if emb.ndim != 2 or emb.shape[0] != len(id_to_word) or emb.shape[0] < 4:\n        raise ValueError(\"embeddings phải có dạng (|V|, d) khớp id_to_word và có ít nhất 4 từ.\")\n    word_to_id = {w: idx for idx, w in enumerate(id_to_word)}\n    for w in query_words:\n        if w not in word_to_id:\n            raise ValueError(f\"Từ '{w}' không tồn tại trong từ điển.\")\n    norms = np.linalg.norm(emb, axis=1, keepdims=True)\n    if np.any(norms <= 1e-12):\n        raise ValueError(\"Không thể chuẩn hóa vector embedding có chuẩn bằng 0.\")\n    normed = emb / norms\n    a, b, c = query_words\n    target = normed[word_to_id[b]] - normed[word_to_id[a]] + normed[word_to_id[c]]\n    target_norm = float(np.linalg.norm(target))\n    if target_norm <= 1e-12:\n        raise ValueError(\"Vector truy vấn suy luận tương tự bị suy biến về 0.\")\n    target = target / target_norm\n    sims = normed @ target\n    for w in query_words:\n        sims[word_to_id[w]] = -np.inf\n    k = min(top_k, len(id_to_word) - len(set(query_words)))\n    top_ids = np.argsort(-sims)[:k]\n    return [(id_to_word[int(idx)], round(float(sims[int(idx)]), 6)) for idx in top_ids]",
+      "solution": "def build_skipgram_pairs(sentences: list[list[str]], word2id: dict[str, int], window_size: int = 2) -> list[tuple[int, int]]:\n    pairs: list[tuple[int, int]] = []\n    for sent in sentences:\n        for i, center_tok in enumerate(sent):\n            c_id = word2id.get(center_tok, 1)\n            lo = max(0, i - window_size)\n            hi = min(len(sent), i + window_size + 1)\n            for j in range(lo, hi):\n                if j != i:\n                    pairs.append((c_id, word2id.get(sent[j], 1)))\n    return pairs",
+      "explanation": "Dữ liệu cặp Skip-gram là đầu vào tự giám sát giúp mạng học sự đồng xuất hiện mà không cần gán nhãn tay.",
       "rubric": [
-        "Sinh đúng thứ tự các cặp (center_id, context_id) trong giới hạn biên câu và kiểm tra đầu vào hợp lệ.",
-        "Tính hàm mất mát SGNS ổn định số học bằng np.logaddexp và trả về đúng 3 gradient theo v_c, u_pos, u_neg.",
-        "Chuẩn hóa L2 chính xác trước khi tính v_b - v_a + v_c, loại trừ hoàn toàn {a, b, c} khỏi kết quả và sắp xếp giảm dần theo Cosine Similarity."
+        "Xử lý biên đầu và cuối câu không vượt chỉ số.",
+        "Không tạo cặp `(i, i)` trùng tâm."
+      ]
+    },
+    {
+      "id": "nlp05-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Cài đặt SkipGramNS trong PyTorch với padding_idx=0",
+      "dataset": "Cặp huấn luyện Skip-gram trên tập phản hồi khách hàng",
+      "prompt": "Cài đặt mô hình `SkipGramNS(vocab_size, emb_dim=16)` gồm `in_embed` và `out_embed` có `padding_idx=0`, phương thức `forward(centers, pos_ctx, neg_ctx)` trả về trung bình mất mát `F.logsigmoid` theo công thức SGNS.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass SkipGramNS(nn.Module):\n    def __init__(self, vocab_size: int, emb_dim: int = 16) -> None:\n        super().__init__()\n        # TODO: Khởi tạo in_embed, out_embed với padding_idx=0\n        pass\n\n    def forward(self, centers: torch.Tensor, pos_ctx: torch.Tensor, neg_ctx: torch.Tensor) -> torch.Tensor:\n        # TODO: Tính loss = -mean(logsigmoid(pos_dot) + logsigmoid(-neg_dot).sum(dim=-1))\n        pass\n\ntorch.manual_seed(42)\ntorch.set_num_threads(1)\nrng = np.random.default_rng(42)\nvocab_size = 20\nmodel = SkipGramNS(vocab_size=vocab_size, emb_dim=16)\nopt = torch.optim.Adam(model.parameters(), lr=0.05)\ncenters = torch.tensor([(i % 8) + 2 for i in range(32)], dtype=torch.long)\npos_ctx = torch.tensor([((i + 1) % 8) + 2 for i in range(32)], dtype=torch.long)\nlosses = []\nfor _ in range(80):\n    neg_ctx = torch.from_numpy(rng.integers(10, vocab_size, size=(32, 5))).long()\n    opt.zero_grad()\n    loss = model(centers, pos_ctx, neg_ctx)\n    loss.backward()\n    opt.step()\n    losses.append(float(loss.item()))\nprint(f\"pad_norm={float(model.in_embed.weight[0].norm()):.4f} | epoch1={losses[0]:.4f} -> epoch80={losses[-1]:.4f}\")",
+      "sampleInput": "Batch 32 cặp với K=5 mẫu âm, 80 epoch",
+      "sampleOutput": "pad_norm=0.0000 | epoch1=4.1589 -> epoch80=0.0000",
+      "hints": [
+        "Tính `pos_dot = (u * v_pos).sum(dim=-1)` rồi lấy `F.logsigmoid(pos_dot)`.",
+        "Tính `neg_dot = torch.bmm(v_neg, u.unsqueeze(-1)).squeeze(-1)` rồi lấy `F.logsigmoid(-neg_dot).sum(dim=-1)`."
+      ],
+      "solution": "import numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass SkipGramNS(nn.Module):\n    def __init__(self, vocab_size: int, emb_dim: int = 16) -> None:\n        super().__init__()\n        self.in_embed = nn.Embedding(vocab_size, emb_dim, padding_idx=0)\n        self.out_embed = nn.Embedding(vocab_size, emb_dim, padding_idx=0)\n        nn.init.uniform_(self.in_embed.weight[1:], -0.5 / emb_dim, 0.5 / emb_dim)\n        nn.init.zeros_(self.out_embed.weight)\n\n    def forward(self, centers: torch.Tensor, pos_ctx: torch.Tensor, neg_ctx: torch.Tensor) -> torch.Tensor:\n        u = self.in_embed(centers)\n        v_pos = self.out_embed(pos_ctx)\n        v_neg = self.out_embed(neg_ctx)\n        pos_dot = (u * v_pos).sum(dim=-1)\n        neg_dot = torch.bmm(v_neg, u.unsqueeze(-1)).squeeze(-1)\n        pos_term = F.logsigmoid(pos_dot)\n        neg_term = F.logsigmoid(-neg_dot).sum(dim=-1)\n        return -(pos_term + neg_term).mean()",
+      "explanation": "Dùng `F.logsigmoid` giữ ổn định số học hơn `torch.log(torch.sigmoid(...))` khi tích vô hướng quá âm.",
+      "rubric": [
+        "Hai bảng embedding riêng đều đặt `padding_idx=0`.",
+        "Hàm mất mát lấy dấu âm chuẩn SGNS giảm đều qua các epoch."
+      ]
+    },
+    {
+      "id": "nlp05-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa lỗi chia cho 0 và quên chuẩn hóa L2 khi Mean Pooling",
+      "dataset": "Câu kiểm thử chứa toàn bộ từ OOV hoặc chứa từ khớp từ điển",
+      "prompt": "Hàm `mean_pool_buggy` bị lỗi hoặc trả về `NaN` khi gặp câu chỉ gồm từ lạ không nằm trong từ điển. Hãy viết `mean_pool_safe(sentence, word2id, emb_matrix)` trả về vector `0` nếu không có từ khớp, và chuẩn hóa L2 an toàn khi có từ khớp.",
+      "starterCode": "import numpy as np\n\ndef mean_pool_safe(sentence: str, word2id: dict[str, int], emb_matrix: np.ndarray) -> np.ndarray:\n    # TODO: Sửa lỗi rỗng vecs gây NaN và chuẩn hóa L2 an toàn\n    pass\n\nemb = np.array([[0.0, 0.0], [3.0, 4.0], [1.0, 0.0]], dtype=np.float32)\nw2i = {\"[PAD]\": 0, \"pin\": 1, \"yếu\": 2}\nv_oov = mean_pool_safe(\"tu_hoan_toan_la_oov\", w2i, emb)\nv_ok = mean_pool_safe(\"pin yếu\", w2i, emb)\nprint(f\"oov={np.round(v_oov, 4).tolist()} has_nan={bool(np.isnan(v_oov).any())}\")\nprint(f\"ok={np.round(v_ok, 4).tolist()} norm={float(np.linalg.norm(v_ok)):.4f}\")",
+      "sampleInput": "'tu_hoan_toan_la_oov' và 'pin yếu'",
+      "sampleOutput": "oov=[0.0, 0.0] has_nan=False\nok=[0.707099974155426, 0.707099974155426] norm=1.0000",
+      "hints": [
+        "Kiểm tra `if not vecs: return np.zeros(emb_matrix.shape[1], dtype=np.float32)`.",
+        "Kẹp chuẩn tối thiểu `max(float(np.linalg.norm(v)), 1e-12)` trước khi chia."
+      ],
+      "solution": "import numpy as np\n\ndef mean_pool_safe(sentence: str, word2id: dict[str, int], emb_matrix: np.ndarray) -> np.ndarray:\n    vecs = [emb_matrix[word2id[w]] for w in sentence.lower().split() if w in word2id]\n    if not vecs:\n        return np.zeros(emb_matrix.shape[1], dtype=np.float32)\n    v = np.mean(vecs, axis=0).astype(np.float32)\n    norm = float(np.linalg.norm(v))\n    return v / max(norm, 1e-12)",
+      "explanation": "Trong thực tế truy vấn ngắn rất dễ toàn từ OOV; kiểm tra `if not vecs` và kẹp chuẩn tối thiểu ngăn `NaN` lan khắp hệ thống tìm kiếm.",
+      "rubric": [
+        "Không gây `RuntimeWarning` hay trả về `NaN` khi câu toàn từ lạ.",
+        "Chuẩn hóa L2 chính xác đạt chuẩn bằng `1.0` cho câu hợp lệ."
+      ]
+    },
+    {
+      "id": "nlp05-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Top-3 láng giềng ngữ nghĩa và đối chiếu TF-IDF",
+      "dataset": "10 câu phản hồi khách hàng thuộc 5 chủ đề và 3 truy vấn đồng nghĩa",
+      "prompt": "Cài đặt `top_k_neighbors(word, word2id, id2word, emb_mat, k=3)` và `compare_dense_vs_tfidf(kb_docs, queries, word2id, emb_mat)` sau khi huấn luyện SGNS trên ngữ liệu phản hồi, in ra Top-3 láng giềng cho `'pin'`, `'giao'` và tỷ lệ Top-1 giữa TF-IDF với Dense Mean-Pooling.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics.pairwise import cosine_similarity\n\ndef top_k_neighbors(word: str, word2id: dict[str, int], id2word: list[str], emb_mat: np.ndarray, k: int = 3) -> list[tuple[str, float]]:\n    # TODO: Chuẩn hóa L2 và tìm k từ gần nhất (bỏ [PAD], [UNK], chính từ đó)\n    pass\n\ndef compare_dense_vs_tfidf(kb_docs: list[str], queries: list[tuple[str, int]], word2id: dict[str, int], emb_mat: np.ndarray) -> tuple[int, int]:\n    # TODO: Trả về (tfidf_top1_hits, dense_top1_hits)\n    pass\n\nCORPUS = [\n    \"pin tụt nhanh hết điện sạc chậm yếu\",\n    \"thời_lượng pin kém mau hết điện sụt nguồn\",\n    \"giao hàng chậm trễ hẹn bưu_tá tới muộn\",\n    \"vận_chuyển lề_mề giao trễ hàng hóa chậm\",\n    \"đóng_gói cẩn_thận chống sốc an_toàn hộp nguyên\",\n    \"bọc hàng kỹ_lưỡng chống va_đập hộp chắc_chắn\",\n    \"nhân_viên tư_vấn nhiệt_tình hỗ_trợ nhanh nhẹ_nhàng\",\n    \"chăm_sóc khách_hàng chu_đáo giải_đáp tận_tâm nhanh\",\n    \"vải mềm mịn mặc thoáng mát dễ_chịu vừa_vặn\",\n    \"chất_liệu cotton mát_mẻ mặc êm áo đẹp\",\n]\nrng = np.random.default_rng(42)\ntorch.manual_seed(42)\ntorch.set_num_threads(1)\ntokenized = [s.split() for s in CORPUS]\ncounts = {}\nfor s in tokenized:\n    for w in s:\n        counts[w] = counts.get(w, 0) + 1\nid2word = [\"[PAD]\", \"[UNK]\"] + sorted(counts)\nword2id = {w: i for i, w in enumerate(id2word)}\npairs = [(word2id[w], word2id[s[j]]) for s in tokenized for i, w in enumerate(s) for j in range(max(0, i-2), min(len(s), i+3)) if i != j]\nfreqs = np.array([counts[w] for w in id2word[2:]], dtype=np.float64)\np_noise = np.power(freqs, 0.75); p_noise /= p_noise.sum()\nin_emb = nn.Embedding(len(id2word), 16, padding_idx=0)\nout_emb = nn.Embedding(len(id2word), 16, padding_idx=0)\nnn.init.uniform_(in_emb.weight[1:], -0.5/16, 0.5/16); nn.init.zeros_(out_emb.weight)\nopt = torch.optim.Adam(list(in_emb.parameters()) + list(out_emb.parameters()), lr=0.04)\nc_t = torch.tensor([p[0] for p in pairs]); o_t = torch.tensor([p[1] for p in pairs])\nfor _ in range(200):\n    perm = torch.from_numpy(rng.permutation(len(pairs)))\n    neg = torch.from_numpy(rng.choice(np.arange(2, len(id2word)), size=(len(pairs), 4), p=p_noise)).long()\n    vc, uo, un = in_emb(c_t[perm]), out_emb(o_t[perm]), out_emb(neg)\n    loss = F.binary_cross_entropy_with_logits((vc * uo).sum(1), torch.ones(len(pairs))) + F.binary_cross_entropy_with_logits(torch.bmm(un, vc.unsqueeze(2)).squeeze(2), torch.zeros(len(pairs), 4)) * 4\n    opt.zero_grad(); loss.backward(); opt.step()\nemb_mat = in_emb.weight.detach().numpy()\nprint(\"pin:\", top_k_neighbors(\"pin\", word2id, id2word, emb_mat, 3))\nprint(\"giao:\", top_k_neighbors(\"giao\", word2id, id2word, emb_mat, 3))\nkb = [CORPUS[1], CORPUS[3], CORPUS[5], CORPUS[7], CORPUS[9]]\nqs = [(\"tụt yếu chậm sạc\", 0), (\"tới muộn trễ hẹn\", 1), (\"an_toàn nguyên chống sốc\", 2)]\ntf_hits, dn_hits = compare_dense_vs_tfidf(kb, qs, word2id, emb_mat)\nprint(f\"TF-IDF_Top1={tf_hits}/3 | Dense_Top1={dn_hits}/3\")",
+      "sampleInput": "Query 'tụt yếu chậm sạc', 'tới muộn trễ hẹn', 'an_toàn nguyên chống sốc'",
+      "sampleOutput": "pin: [('hết', 0.7539), ('thời_lượng', 0.6957), ('kém', 0.6947)]\ngiao: [('hóa', 0.8932), ('vận_chuyển', 0.7236), ('lề_mề', 0.6923)]\nTF-IDF_Top1=2/3 | Dense_Top1=3/3",
+      "hints": [
+        "Gọi `cosine_similarity(emb_mat)` rồi gán `-1.0` cho chỉ số `0`, `1` và chính từ `pid`.",
+        "Với câu, lấy trung bình embedding các từ thuộc `word2id`, chuẩn hóa L2 rồi so Cosine với tập tài liệu."
+      ],
+      "solution": "import numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics.pairwise import cosine_similarity\n\ndef top_k_neighbors(word: str, word2id: dict[str, int], id2word: list[str], emb_mat: np.ndarray, k: int = 3) -> list[tuple[str, float]]:\n    pid = word2id[word]\n    sims = cosine_similarity(emb_mat[pid : pid + 1], emb_mat).ravel()\n    sims[0] = -1.0\n    sims[1] = -1.0\n    sims[pid] = -1.0\n    top_idx = np.argsort(-sims)[:k]\n    return [(id2word[int(i)], round(float(sims[i]), 4)) for i in top_idx]\n\ndef _encode_mean(text: str, word2id: dict[str, int], emb_mat: np.ndarray) -> np.ndarray:\n    vecs = [emb_mat[word2id[t]] for t in text.lower().split() if t in word2id]\n    if not vecs:\n        return np.zeros(emb_mat.shape[1], dtype=np.float64)\n    v = np.mean(vecs, axis=0).astype(np.float64)\n    norm = float(np.linalg.norm(v))\n    return v / norm if norm > 1e-12 else v\n\ndef compare_dense_vs_tfidf(kb_docs: list[str], queries: list[tuple[str, int]], word2id: dict[str, int], emb_mat: np.ndarray) -> tuple[int, int]:\n    tv = TfidfVectorizer(token_pattern=r\"(?u)\\b\\w+\\b\")\n    kb_tf = tv.fit_transform(kb_docs)\n    kb_dn = np.vstack([_encode_mean(d, word2id, emb_mat) for d in kb_docs])\n    tf_hits = 0\n    dn_hits = 0\n    for q_text, gold_idx in queries:\n        s_tf = cosine_similarity(tv.transform([q_text]), kb_tf).ravel()\n        s_dn = cosine_similarity(_encode_mean(q_text, word2id, emb_mat).reshape(1, -1), kb_dn).ravel()\n        top_t = int(np.argmax(s_tf))\n        top_d = int(np.argmax(s_dn))\n        if s_tf[top_t] > 0.0 and top_t == gold_idx:\n            tf_hits += 1\n        if top_d == gold_idx:\n            dn_hits += 1\n    return tf_hits, dn_hits",
+      "explanation": "Kết hợp kiểm định định tính (nearest neighbors) và định lượng (retrieval) xác nhận chất lượng embedding đã học.",
+      "rubric": [
+        "Chuẩn hóa L2 trước khi tính Cosine và loại bỏ `[PAD]`, `[UNK]`, chính từ truy vấn.",
+        "Báo cáo được Top-1 accuracy của hai phương pháp."
+      ]
+    },
+    {
+      "id": "nlp05-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): IDF-Weighted Mean Pooling cho Embedding câu",
+      "dataset": "Câu vừa chứa từ khóa quan trọng vừa chứa từ đệm phổ biến",
+      "prompt": "Nâng cấp hàm `encode_sentence_idf_weighted(sentence, word2id, emb, idf_weights)` bằng trọng số IDF: tính trung bình có trọng số theo từ rồi chuẩn hóa L2 để giảm nhiễu của từ nối phổ biến như `'rất'`.",
+      "starterCode": "import numpy as np\n\ndef encode_sentence_idf_weighted(sentence: str, word2id: dict[str, int], emb: np.ndarray, idf_weights: dict[str, float]) -> np.ndarray:\n    # TODO: Tính weighted mean rồi chuẩn hóa L2\n    pass\n\nemb = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.8, 0.2]], dtype=np.float64)\nw2i = {\"[PAD]\": 0, \"giao\": 1, \"rất\": 2, \"chậm\": 3}\nidf = {\"giao\": 2.5, \"rất\": 0.2, \"chậm\": 2.2}\nv_weighted = encode_sentence_idf_weighted(\"giao rất chậm\", w2i, emb, idf)\nprint(f\"weighted={np.round(v_weighted, 4).tolist()} norm={float(np.linalg.norm(v_weighted)):.4f}\")",
+      "sampleInput": "'giao rất chậm' với trọng số IDF {'giao': 2.5, 'rất': 0.2, 'chậm': 2.2}",
+      "sampleOutput": "weighted=[0.9889, 0.1486] norm=1.0000",
+      "hints": [
+        "Lấy trọng số mặc định `1.0` nếu từ chưa có trong `idf_weights`.",
+        "Tổng hợp `acc += w * emb[idx]` rồi chia cho `norm` nếu `norm > 1e-12`."
+      ],
+      "solution": "import numpy as np\n\ndef encode_sentence_idf_weighted(sentence: str, word2id: dict[str, int], emb: np.ndarray, idf_weights: dict[str, float]) -> np.ndarray:\n    acc = np.zeros(emb.shape[1], dtype=np.float64)\n    w_sum = 0.0\n    for tok in sentence.lower().split():\n        if tok in word2id:\n            w = float(idf_weights.get(tok, 1.0))\n            acc += w * emb[word2id[tok]]\n            w_sum += w\n    if w_sum <= 1e-12:\n        return acc\n    acc /= w_sum\n    norm = float(np.linalg.norm(acc))\n    return acc / norm if norm > 1e-12 else acc",
+      "explanation": "IDF-Weighted Pooling là cải tiến đơn giản nhưng rất hiệu quả cho embedding tĩnh trước khi dùng Transformer vì ưu tiên từ khóa mang nghĩa chính.",
+      "rubric": [
+        "Nhân trọng số IDF cho từng embedding từ hợp lệ.",
+        "Chuẩn hóa L2 kết quả cuối cùng với bảo vệ chia cho 0."
       ]
     }
   ],

@@ -4,68 +4,129 @@
     {
       "id": "dl-09-q1",
       "type": "single_choice",
-      "question": "Trong giai đoạn kiểm định (validation) và suy luận trên PyTorch, vì sao ta phải kết hợp cả `model.eval()` và `with torch.no_grad():`?",
+      "question": "Khi đánh giá mô hình chứa `nn.BatchNorm1d` trên một mẫu suy luận đơn lẻ (`N=1`) mà quên gọi `model.eval()`, điều gì thường xảy ra?",
       "options": [
-        "`model.eval()` tự động tắt luôn `autograd`, nên `torch.no_grad()` chỉ dùng để khóa trọng số không cho thay đổi giá trị",
-        "`model.eval()` tắt `Dropout` và chuyển `BatchNorm` sang dùng thống kê tích lũy cố định, còn `torch.no_grad()` tắt việc xây dựng đồ thị tính toán để giảm RAM/VRAM và tăng tốc",
-        "`torch.no_grad()` tự động tắt `Dropout`, còn `model.eval()` chỉ có tác dụng xóa gradient cũ sau epoch huấn luyện",
-        "Chỉ cần gọi `model.eval()` trước vòng lặp, vì khi chuyển sang chế độ đánh giá thì PyTorch không bao giờ lưu các tensor trung gian nữa"
+        "PyTorch tự động chuyển `Dropout` về chế độ tắt nhưng giữ nguyên `BatchNorm`",
+        "`BatchNorm1d` cố tính phương sai trên `N=1` và báo lỗi `ValueError`, còn nếu có `Dropout` thì đầu ra bị tắt ngẫu nhiên không ổn định",
+        "Hàm `backward()` tự động chạy ngầm dù không gọi",
+        "Độ chính xác trên tập Validation tăng gấp đôi"
       ],
       "correctAnswer": 1,
-      "explanation": "`model.eval()` tắt `Dropout` và khóa `BatchNorm` theo `running_mean`/`running_var`, còn `torch.no_grad()` tắt `autograd` để không lưu đồ thị tính toán và tiết kiệm bộ nhớ."
+      "explanation": "`model.eval()` chuyển `BatchNorm` sang dùng `running_mean`/`running_var` (giúp suy luận an toàn cho cả `N=1`) và tắt hoàn toàn `Dropout`."
     },
     {
       "id": "dl-09-q2",
       "type": "code_output",
-      "question": "Một tập dữ liệu gồm `50` mẫu được chia thành 2 mini-batch kích thước `32` và `18` với loss trung bình trên từng batch lần lượt là `0.80` và `0.30`. Loss trung bình đúng (có trọng số theo số mẫu) trên toàn tập bằng bao nhiêu?",
+      "question": "Một tập Validation có 6 mẫu được chia làm 2 batch: batch đầu gồm 4 mẫu có loss trung bình `0.80`, batch cuối gồm 2 mẫu có loss trung bình `0.20`. Nếu tính đúng trung bình có trọng số theo số mẫu (`weighted_loss`), kết quả là bao nhiêu?",
       "options": [
-        "`0.64`",
-        "`0.48`",
-        "`0.62`",
-        "`0.55`"
+        "`0.50` (trung bình cộng `(0.80 + 0.20) / 2`)",
+        "`0.30`",
+        "`0.60` (`(4 * 0.80 + 2 * 0.20) / 6`)",
+        "`1.00`"
       ],
       "correctAnswer": 2,
-      "explanation": "Tính trung bình có trọng số theo kích thước từng batch thay vì trung bình thô: $(0.80 \\times 32 + 0.30 \\times 18) / 50 = (25.6 + 5.4) / 50 = 0.62$."
+      "explanation": "Lấy trung bình cộng giản đơn sẽ cho batch cuối chỉ có 2 mẫu trọng số ngang batch 4 mẫu (ra `0.50` sai); công thức chuẩn phải nhân `loss.item() * bs` rồi chia tổng mẫu để ra `0.60`."
     },
     {
       "id": "dl-09-q3",
       "type": "true_false",
-      "question": "Cũng giống như `BatchNorm1d` hay `BatchNorm2d`, lớp `nn.LayerNorm` duy trì hai bộ đệm `running_mean` và `running_var` cập nhật theo từng batch nên cho đầu ra khác nhau giữa `model.train()` và `model.eval()`.",
+      "question": "Bài kiểm tra \"Overfit 1 batch\" (cho mạng nhỏ học đi học lại trên đúng 8 mẫu dữ liệu) nếu không thể đưa train loss tiến gần `0` thì chứng tỏ dữ liệu chưa đủ nhiều và cần thu thập thêm dữ liệu ngay lập tức.",
       "correctAnswer": false,
-      "explanation": "Sai. `LayerNorm` chuẩn hóa độc lập dọc trục đặc trưng của từng mẫu/token, không lưu `running_mean` hay `running_var`, nên kết quả ở `train()` và `eval()` giống hệt nhau."
+      "explanation": "Sai. Nếu mạng còn không nhớ nổi 8 mẫu nhỏ, nguyên nhân chắc chắn nằm ở bug trong code (sai loss, quên `zero_grad`, nhầm nhãn hoặc learning rate hỏng), thu thập thêm dữ liệu không giúp ích."
     },
     {
       "id": "dl-09-q4",
       "type": "single_choice",
-      "question": "Khi lưu checkpoint giữa chừng để có thể huấn luyện tiếp (resume training) sau này với `AdamW`, thành phần nào bắt buộc phải lưu cùng với `model.state_dict()`?",
+      "question": "Lỗi kinh điển `total_loss += loss` (lưu trực tiếp đối tượng tensor `loss` thay vì `loss.item()` vào danh sách hoặc biến cộng dồn qua hàng nghìn bước) gây hậu quả gì?",
       "options": [
-        "Chỉ cần lưu `loss.item()` và đầu ra logits của batch cuối cùng",
-        "Chỉ cần lưu `model.state_dict()` vì `AdamW` tự suy ra được momentum từ trọng số mô hình",
-        "Lưu toàn bộ tập dữ liệu huấn luyện dưới dạng tensor vào file `.pt`",
-        "`optimizer.state_dict()`, số `epoch` hiện tại và chỉ số tốt nhất như `best_val_loss`"
+        "Rò rỉ bộ nhớ (memory leak) vì mỗi biến `loss` kéo theo toàn bộ đồ thị Autograd của batch đó không được giải phóng",
+        "Làm learning rate tự động giảm về `0` sau 1 epoch",
+        "Làm PyTorch tự chuyển model từ GPU sang CPU",
+        "Làm `model.eval()` ngừng hoạt động"
       ],
-      "correctAnswer": 3,
-      "explanation": "`AdamW` lưu các bộ đệm động lực (`exp_avg`, `exp_avg_sq`, `step`) trong `optimizer.state_dict()`; cần lưu và nạp lại cùng `epoch` và `best_val_loss` để tránh sốc gradient khi resume."
+      "correctAnswer": 0,
+      "explanation": "Tensor `loss` vẫn giữ tham chiếu tới đồ thị Autograd của cả lượt forward; luôn trích lấy số Python thuần `float(loss.item())` trước khi cộng dồn hoặc lưu lịch sử."
     }
   ],
   "exercises": [
     {
       "id": "dl-09-ex1",
-      "title": "Xây dựng hàm đánh giá và vòng lặp huấn luyện kèm Checkpoint trong PyTorch",
-      "prompt": "Hoàn thiện hai hàm `evaluate_model(model, loader, criterion)` và `train_with_best_checkpoint(model, train_loader, val_loader, criterion, optimizer, epochs)`. Trong đó: `evaluate_model` chuyển sang `model.eval()`, bọc tính toán trong `with torch.no_grad():`, tính mất mát trung bình có trọng số theo số mẫu của từng batch và độ chính xác toàn tập, ném `ValueError` nếu `loader` rỗng. `train_with_best_checkpoint` kiểm tra `epochs >= 1`, chạy huấn luyện theo từng epoch ở chế độ `model.train()` (có gọi `optimizer.zero_grad(set_to_none=True)`), gọi `evaluate_model` cuối mỗi epoch, lưu checkpoint (`epoch`, `best_val_loss`, `model_state_dict`, `optimizer_state_dict`) vào bộ đệm `io.BytesIO` mỗi khi `val_loss` cải thiện, sau đó nạp lại checkpoint tốt nhất bằng `torch.load(..., weights_only=True)` và trả về dictionary gồm `best_epoch`, `best_val_loss`, `final_val_loss`, `final_val_acc` làm tròn 6 chữ số thập phân.",
-      "starterCode": "import io\nimport torch\nimport torch.nn as nn\nfrom torch.utils.data import DataLoader, TensorDataset\n\ndef evaluate_model(\n    model: nn.Module,\n    loader: DataLoader,\n    criterion: nn.Module,\n) -> tuple[float, float]:\n    # Viết code của bạn tại đây\n    pass\n\ndef train_with_best_checkpoint(\n    model: nn.Module,\n    train_loader: DataLoader,\n    val_loader: DataLoader,\n    criterion: nn.Module,\n    optimizer: torch.optim.Optimizer,\n    epochs: int,\n) -> dict[str, float | int]:\n    # Viết code của bạn tại đây\n    pass\n\ntorch.manual_seed(42)\nX_tr = torch.randn(40, 4)\ny_tr = (X_tr[:, 0] + X_tr[:, 1] > 0).long()\nX_va = torch.randn(14, 4)\ny_va = (X_va[:, 0] + X_va[:, 1] > 0).long()\n\ntrain_loader = DataLoader(TensorDataset(X_tr, y_tr), batch_size=16, shuffle=False)\nval_loader = DataLoader(TensorDataset(X_va, y_va), batch_size=8, shuffle=False)\n\nnet = nn.Sequential(\n    nn.Linear(4, 12),\n    nn.BatchNorm1d(12),\n    nn.ReLU(),\n    nn.Dropout(0.1),\n    nn.Linear(12, 2),\n)\nopt = torch.optim.Adam(net.parameters(), lr=0.05)\ncrit = nn.CrossEntropyLoss()\nprint(\"summary:\", train_with_best_checkpoint(net, train_loader, val_loader, crit, opt, epochs=12))",
-      "sampleInput": "X_tr=(40, 4), X_va=(14, 4), epochs=12, batch_size_train=16, batch_size_val=8, seed=42",
-      "sampleOutput": "summary: {'best_epoch': 6, 'best_val_loss': 0.089025, 'final_val_loss': 0.089025, 'final_val_acc': 1.0}",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích hợp đồng train/eval, weighted loss và tải checkpoint an toàn",
+      "dataset": "Vòng lặp huấn luyện PyTorch tiêu chuẩn",
+      "prompt": "Đọc các quy tắc vòng lặp huấn luyện chuẩn trong bài và hoàn thành `analyze_training_loop_contract()` trả về:\n1. `'zero_grad_set_to_none'`: Bool cho biết nên dùng `optimizer.zero_grad(set_to_none=True)` hay không.\n2. `'eval_needs_no_grad'`: Bool cho biết bước đánh giá nên bọc cả `model.eval()` lẫn `with torch.no_grad():`.\n3. `'weighted_loss_reason'`: Chuỗi `'Batch cuối có thể ít hơn batch_size nên phải nhân loss.item() * bs rồi chia tổng mẫu.'`.\n4. `'safe_torch_load_flag'`: Chuỗi tên tham số an toàn nên truyền vào `torch.load` (`'weights_only=True'`).",
+      "starterCode": "def analyze_training_loop_contract() -> dict[str, object]:\n    return {\n        \"zero_grad_set_to_none\": None,\n        \"eval_needs_no_grad\": None,\n        \"weighted_loss_reason\": \"\",\n        \"safe_torch_load_flag\": \"\",\n    }\n\nprint(analyze_training_loop_contract())",
+      "sampleInput": "Hợp đồng chuẩn train/eval/checkpoint trong PyTorch",
+      "sampleOutput": "{'zero_grad_set_to_none': True, 'eval_needs_no_grad': True, 'weighted_loss_reason': 'Batch cuối có thể ít hơn batch_size nên phải nhân loss.item() * bs rồi chia tổng mẫu.', 'safe_torch_load_flag': 'weights_only=True'}",
       "hints": [
-        "Trong `evaluate_model`, gọi `model.eval()` trước khối `with torch.no_grad():`, cộng dồn `loss.item() * y_batch.size(0)` và `(logits.argmax(dim=1) == y_batch).sum().item()` rồi chia cho tổng số mẫu `total_samples`.",
-        "Trong vòng lặp `epochs` của `train_with_best_checkpoint`, luôn đặt `model.train()` ở đầu mỗi epoch và gọi `optimizer.zero_grad(set_to_none=True)` trước `logits = model(x_batch)`.",
-        "Khi `val_loss < best_val_loss`, tạo `best_buffer = io.BytesIO()`, gọi `torch.save({...}, best_buffer)`. Sau khi hết vòng lặp, gọi `best_buffer.seek(0)` và `torch.load(best_buffer, weights_only=True)` để khôi phục `model.load_state_dict(...)` rồi đánh giá lại."
+        "`model.eval()` đổi hành vi lớp (Dropout/BatchNorm), còn `torch.no_grad()` tắt dựng đồ thị Autograd; cả hai cần đi cùng nhau khi đánh giá.",
+        "PyTorch khuyến nghị `torch.load(..., weights_only=True)` khi nạp state dict checkpoint."
       ],
-      "solution": "import io\nimport torch\nimport torch.nn as nn\nfrom torch.utils.data import DataLoader, TensorDataset\n\ndef evaluate_model(\n    model: nn.Module,\n    loader: DataLoader,\n    criterion: nn.Module,\n) -> tuple[float, float]:\n    model.eval()\n    total_loss = 0.0\n    total_correct = 0\n    total_samples = 0\n\n    with torch.no_grad():\n        for x_batch, y_batch in loader:\n            logits = model(x_batch)\n            loss = criterion(logits, y_batch)\n            batch_size = int(y_batch.size(0))\n            total_loss += float(loss.item()) * batch_size\n            total_correct += int((logits.argmax(dim=1) == y_batch).sum().item())\n            total_samples += batch_size\n\n    if total_samples == 0:\n        raise ValueError(\"DataLoader đánh giá không được rỗng.\")\n    return total_loss / total_samples, total_correct / total_samples\n\ndef train_with_best_checkpoint(\n    model: nn.Module,\n    train_loader: DataLoader,\n    val_loader: DataLoader,\n    criterion: nn.Module,\n    optimizer: torch.optim.Optimizer,\n    epochs: int,\n) -> dict[str, float | int]:\n    if epochs < 1:\n        raise ValueError(\"Số epoch phải lớn hơn hoặc bằng 1.\")\n\n    best_val_loss = float(\"inf\")\n    best_epoch = 0\n    best_buffer = io.BytesIO()\n\n    for epoch in range(1, epochs + 1):\n        model.train()\n        seen_samples = 0\n        for x_batch, y_batch in train_loader:\n            optimizer.zero_grad(set_to_none=True)\n            logits = model(x_batch)\n            loss = criterion(logits, y_batch)\n            loss.backward()\n            optimizer.step()\n            seen_samples += int(y_batch.size(0))\n\n        if seen_samples == 0:\n            raise ValueError(\"DataLoader huấn luyện không được rỗng.\")\n\n        val_loss, _ = evaluate_model(model, val_loader, criterion)\n        if val_loss < best_val_loss:\n            best_val_loss = val_loss\n            best_epoch = epoch\n            best_buffer = io.BytesIO()\n            torch.save(\n                {\n                    \"epoch\": epoch,\n                    \"best_val_loss\": best_val_loss,\n                    \"model_state_dict\": model.state_dict(),\n                    \"optimizer_state_dict\": optimizer.state_dict(),\n                },\n                best_buffer,\n            )\n\n    best_buffer.seek(0)\n    checkpoint = torch.load(best_buffer, weights_only=True)\n    model.load_state_dict(checkpoint[\"model_state_dict\"])\n    final_val_loss, final_val_acc = evaluate_model(model, val_loader, criterion)\n\n    return {\n        \"best_epoch\": int(best_epoch),\n        \"best_val_loss\": round(float(best_val_loss), 6),\n        \"final_val_loss\": round(float(final_val_loss), 6),\n        \"final_val_acc\": round(float(final_val_acc), 6),\n    }",
+      "solution": "def analyze_training_loop_contract() -> dict[str, object]:\n    return {\n        \"zero_grad_set_to_none\": True,\n        \"eval_needs_no_grad\": True,\n        \"weighted_loss_reason\": \"Batch cuối có thể ít hơn batch_size nên phải nhân loss.item() * bs rồi chia tổng mẫu.\",\n        \"safe_torch_load_flag\": \"weights_only=True\",\n    }",
+      "explanation": "Bốn thói quen chuẩn giúp vòng lặp PyTorch sạch memory, không sai lệch metric theo batch cuối và tải lại checkpoint an toàn.",
       "rubric": [
-        "Đặt đúng model.eval() và torch.no_grad() trong evaluate_model, đồng thời tính trung bình loss theo đúng trọng số kích thước batch.",
-        "Đặt model.train() và optimizer.zero_grad(set_to_none=True) trong từng bước huấn luyện của mỗi epoch.",
-        "Lưu đầy đủ state_dict vào buffer khi val_loss cải thiện và khôi phục chính xác mô hình ở best_epoch trước khi trả về kết quả."
+        "Xác nhận đúng `set_to_none=True`, `eval + no_grad` và `weights_only=True`.",
+        "Giải thích chính xác lý do tính trung bình loss theo số mẫu."
+      ]
+    },
+    {
+      "id": "dl-09-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Viết hàm evaluate_weighted_epoch chuẩn xác",
+      "dataset": "DataLoader 10 mẫu, batch_size=4 ([4, 4, 2])",
+      "prompt": "Hoàn thiện hàm `evaluate_weighted_epoch(model, loader, criterion)` đặt `model.eval()`, dùng `with torch.no_grad():`, cộng dồn `float(loss.item()) * bs` và số mẫu dự đoán đúng theo tổng số mẫu `total_samples`, trả về `val_loss` và `val_acc` làm tròn 4 chữ số.",
+      "starterCode": "import torch\nimport torch.nn as nn\nfrom torch.utils.data import DataLoader, TensorDataset\n\ndef evaluate_weighted_epoch(model: nn.Module, loader: DataLoader, criterion: nn.Module) -> dict[str, float]:\n    # Đặt model.eval(), with torch.no_grad() và tính trung bình có trọng số theo batch size\n    pass\n\ntorch.manual_seed(42)\ndummy_m = nn.Sequential(nn.Linear(4, 2))\ndummy_loader = DataLoader(TensorDataset(torch.randn(10, 4), torch.tensor([0, 1] * 5)), batch_size=4)\nprint(evaluate_weighted_epoch(dummy_m, dummy_loader, nn.CrossEntropyLoss()))",
+      "sampleInput": "10 mẫu chia batch 4 ([4, 4, 2]), Linear(4, 2)",
+      "sampleOutput": "{'val_loss': 0.6931, 'val_acc': 0.7}",
+      "hints": [
+        "Lấy `bs = yb.size(0)` trong mỗi batch thay vì chia đều cho `len(loader)`.",
+        "Đếm số mẫu đoán đúng qua `(logits.argmax(dim=1) == yb).sum().item()`."
+      ],
+      "solution": "def evaluate_weighted_epoch(model: nn.Module, loader: DataLoader, criterion: nn.Module) -> dict[str, float]:\n    model.eval()\n    total_loss = 0.0\n    total_correct = 0\n    total_samples = 0\n    with torch.no_grad():\n        for xb, yb in loader:\n            logits = model(xb)\n            loss = criterion(logits, yb)\n            bs = yb.size(0)\n            total_loss += float(loss.item()) * bs\n            total_correct += int((logits.argmax(dim=1) == yb).sum().item())\n            total_samples += bs\n    return {\n        \"val_loss\": round(total_loss / total_samples, 4),\n        \"val_acc\": round(total_correct / total_samples, 4),\n    }",
+      "explanation": "Nhờ nhân `loss.item() * bs` rồi chia `total_samples=10`, batch dư cuối 2 mẫu được tính đúng tỷ trọng thay vì ngang hàng với batch 4 mẫu.",
+      "rubric": [
+        "Gọi đủ `model.eval()` và `with torch.no_grad():`.",
+        "Tính trung bình loss theo `total_samples`, không chia cho `len(loader)`."
+      ]
+    },
+    {
+      "id": "dl-09-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Khắc phục lỗi memory leak loss, quên model.train() và chia đều batch",
+      "dataset": "60 mẫu phân loại nhị phân 4 chiều (40 Train, 20 Val)",
+      "prompt": "Đoạn code gợi ý có 3 lỗi: (1) lưu tensor `loss` trực tiếp gây giữ đồ thị, (2) sau lần đánh giá không bật lại `model.train()` ở đầu mỗi epoch (khiến `Dropout(0.2)` tắt luôn ở epoch sau), và (3) chia trung bình train loss cho số batch thay vì tổng mẫu (`batch_size=24` trên 40 mẫu tạo `[24, 16]`). Hãy sửa `fixed_training_loop_bugs(X_tr, y_tr, X_va, y_va)` chạy 10 epochs (`Adam(lr=0.02)`, `seed=42`, `batch_size=24`, `shuffle=False`) và trả về `first_epoch_loss`, `last_epoch_loss`, `val_loss`, `val_acc`.",
+      "starterCode": "import torch\nimport torch.nn as nn\nfrom torch.utils.data import DataLoader, TensorDataset\n\ndef fixed_training_loop_bugs(X_tr: torch.Tensor, y_tr: torch.Tensor, X_va: torch.Tensor, y_va: torch.Tensor) -> dict[str, object]:\n    # Sửa lỗi bật lại model.train() mỗi epoch, lấy float(loss.item()) và chia đúng tổng mẫu\n    pass\n\ntorch.manual_seed(42)\nX_all = torch.randn(60, 4)\ny_all = (X_all[:, 0] + X_all[:, 1] > 0).long()\nprint(fixed_training_loop_bugs(X_all[:40], y_all[:40], X_all[40:], y_all[40:]))",
+      "sampleInput": "40 mẫu train (batch 24 -> [24, 16]) và 20 mẫu val",
+      "sampleOutput": "{'first_epoch_loss': 0.6344, 'last_epoch_loss': 0.234, 'val_loss': 0.2127, 'val_acc': 0.95}",
+      "hints": [
+        "Đặt `model.train()` ở ngay đầu vòng lặp `for _ in range(10):`.",
+        "Tích lũy `tot_l += float(loss.item()) * xb.size(0)` và `tot_n += xb.size(0)`."
+      ],
+      "solution": "def fixed_training_loop_bugs(X_tr: torch.Tensor, y_tr: torch.Tensor, X_va: torch.Tensor, y_va: torch.Tensor) -> dict[str, object]:\n    torch.manual_seed(42)\n    train_loader = DataLoader(TensorDataset(X_tr, y_tr), batch_size=24, shuffle=False)\n    val_loader = DataLoader(TensorDataset(X_va, y_va), batch_size=24, shuffle=False)\n    model = nn.Sequential(nn.Linear(X_tr.shape[1], 16), nn.ReLU(), nn.Dropout(0.2), nn.Linear(16, 2))\n    criterion = nn.CrossEntropyLoss()\n    optimizer = torch.optim.Adam(model.parameters(), lr=0.02)\n    loss_history: list[float] = []\n    for _ in range(10):\n        model.train()\n        tot_l, tot_n = 0.0, 0\n        for xb, yb in train_loader:\n            optimizer.zero_grad(set_to_none=True)\n            loss = criterion(model(xb), yb)\n            loss.backward()\n            optimizer.step()\n            tot_l += float(loss.item()) * xb.size(0)\n            tot_n += xb.size(0)\n        loss_history.append(round(tot_l / tot_n, 4))\n    model.eval()\n    val_l, val_c, val_n = 0.0, 0, 0\n    with torch.no_grad():\n        for xb, yb in val_loader:\n            logits = model(xb)\n            bs = yb.size(0)\n            val_l += float(criterion(logits, yb).item()) * bs\n            val_c += int((logits.argmax(dim=1) == yb).sum().item())\n            val_n += bs\n    return {\n        \"first_epoch_loss\": loss_history[0],\n        \"last_epoch_loss\": loss_history[-1],\n        \"val_loss\": round(val_l / val_n, 4),\n        \"val_acc\": round(val_c / val_n, 4),\n    }",
+      "explanation": "Vòng lặp sạch đưa loss train giảm từ `0.6344` xuống `0.234`, bật `model.eval()` tắt `Dropout(0.2)` giúp tập validation đạt `val_loss=0.2127` và `val_acc=0.95`.",
+      "rubric": [
+        "Gọi `model.train()` trước mỗi epoch train và `model.eval()` + `torch.no_grad()` lúc đánh giá.",
+        "Tránh rò rỉ bộ nhớ bằng `loss.item()` và tính weighted loss cho cả train lẫn val."
+      ]
+    },
+    {
+      "id": "dl-09-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Viết bài test sanity check Overfit-1-batch trước khi train lớn",
+      "dataset": "1 batch 8 mẫu ngẫu nhiên 6 chiều, 3 lớp",
+      "prompt": "Viết hàm `overfit_one_batch_sanity_check()` dùng `torch.manual_seed(42)`, tạo `bx = torch.randn(8, 6)` và `by = torch.tensor([0, 1, 2, 0, 1, 2, 0, 1], dtype=torch.long)`. Huấn luyện MLP `6 -> 32 -> 3` bằng `Adam(lr=0.05)` và `CrossEntropyLoss()` qua 60 bước trên đúng batch đó. Trả về `init_loss`, `final_loss`, `batch_acc` và `sanity_passed` (`final_loss < 0.05 and acc == 1.0`).",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef overfit_one_batch_sanity_check() -> dict[str, object]:\n    # Chạy 60 bước overfit đúng 1 batch 8 mẫu để kiểm tra pipeline không có bug\n    pass\n\nprint(overfit_one_batch_sanity_check())",
+      "sampleInput": "1 batch (8, 6), 3 lớp, 60 bước Adam(lr=0.05)",
+      "sampleOutput": "{'init_loss': 1.0727, 'final_loss': 0.0, 'batch_acc': 1.0, 'sanity_passed': True}",
+      "hints": [
+        "Gọi `torch.manual_seed(42)` trước khi tạo `bx` và `model`.",
+        "Trong lúc đo `batch_acc`, chuyển `model.eval()` và dùng `with torch.no_grad():`."
+      ],
+      "solution": "def overfit_one_batch_sanity_check() -> dict[str, object]:\n    torch.manual_seed(42)\n    bx = torch.randn(8, 6)\n    by = torch.tensor([0, 1, 2, 0, 1, 2, 0, 1], dtype=torch.long)\n    model = nn.Sequential(nn.Linear(6, 32), nn.ReLU(), nn.Linear(32, 3))\n    criterion = nn.CrossEntropyLoss()\n    optimizer = torch.optim.Adam(model.parameters(), lr=0.05)\n    model.train()\n    init_loss, final_loss = 0.0, 0.0\n    for step in range(60):\n        optimizer.zero_grad(set_to_none=True)\n        loss = criterion(model(bx), by)\n        loss.backward()\n        optimizer.step()\n        if step == 0:\n            init_loss = float(loss.item())\n        final_loss = float(loss.item())\n    model.eval()\n    with torch.no_grad():\n        acc = float((model(bx).argmax(dim=1) == by).float().mean().item())\n    return {\n        \"init_loss\": round(init_loss, 4),\n        \"final_loss\": round(final_loss, 4),\n        \"batch_acc\": round(acc, 4),\n        \"sanity_passed\": final_loss < 0.05 and acc == 1.0,\n    }",
+      "explanation": "Chỉ sau 60 bước trên 8 mẫu, loss rơi từ `1.0727` xuống `0.0` với độ chính xác `1.0`, xác nhận mô hình, hàm mất mát và bước tối ưu hoạt động khớp nhau hoàn toàn.",
+      "rubric": [
+        "Chạy đúng 60 bước cập nhật với `zero_grad -> backward -> step`.",
+        "Kiểm tra điều kiện `final_loss < 0.05 and acc == 1.0` trên `eval()` + `no_grad()`."
       ]
     }
   ]

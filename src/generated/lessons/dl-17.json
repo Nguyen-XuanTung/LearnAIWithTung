@@ -2,9 +2,9 @@
   "id": "dl-17",
   "slug": "lstm-and-gru",
   "course": "deep-learning",
-  "order": 17,
-  "title": "LSTM và GRU",
-  "englishTitle": "LSTM and GRU",
+  "order": 13,
+  "title": "LSTM và GRU thực dụng",
+  "englishTitle": "Practical LSTM & GRU",
   "difficulty": "intermediate",
   "estimatedMinutes": 13,
   "prerequisites": [
@@ -13,83 +13,118 @@
   "tags": [
     "lstm",
     "gru",
-    "gates"
+    "sequence-modeling"
   ],
   "sources": [
-    "d2l",
-    "slp3"
+    "pytorch-docs",
+    "slp3",
+    "d2l"
+  ],
+  "libraries": [
+    "torch"
+  ],
+  "objectives": [
+    "Sử dụng nn.LSTM và nn.GRU để phân loại chuỗi hoặc dự báo chuỗi thời gian.",
+    "Hiểu trực giác cổng giữ/quên thông tin và khi nào nên chọn GRU gọn nhẹ hơn LSTM."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**LSTM** và **GRU** là hai kiến trúc mạng hồi quy có cổng điều khiển thay thế tế bào $\\tanh$ đơn giản của Vanilla RNN. Chúng khắc phục hai điểm yếu của RNN trên chuỗi dài: chống suy giảm gradient theo cấp số nhân và chọn lọc thông tin giữ lại thay vì ghi đè toàn bộ trạng thái $h_{t-1}$ qua mỗi bước nhiễu.\n\nCả hai dùng **cổng Sigmoid** $\\sigma(\\cdot) \\in (0, 1)$ kết hợp **đường truyền cộng** (additive highway) giúp thông tin và gradient chảy thông suốt qua thời gian. **LSTM** tách riêng ô nhớ dài hạn $c_t$ với trạng thái ẩn $h_t$ qua 3 cổng (quên $f_t$, vào $i_t$, ra $o_t$); **GRU** gộp thành một trạng thái $h_t$ với 2 cổng (đặt lại $r_t$, cập nhật $z_t$), giảm `25%` tham số so với LSTM (`3x` RNN thay vì `4x`).\n\n![Sơ đồ so sánh cấu trúc điều khiển dòng thông tin của LSTM và GRU](/diagrams/dl-17.svg)\n\n**Quan sát hình:** Nửa trên là LSTM (`4x` RNN) duy trì đường băng trên cùng cho $c_{t-1} \\to c_t$ bằng phép nhân $f_t$ và cộng $i_t \\odot \\tilde{c}_t$, rồi lọc qua $o_t \\odot \\tanh(c_t)$ ra $h_t$. Nửa dưới là GRU tinh gọn chỉ có hai cổng $r_t, z_t$, nội suy lồi trực tiếp trên một trạng thái $h_{t-1} \\to h_t$.\n\n**Công thức cốt lõi:** Phương trình cập nhật ô nhớ LSTM giữ dòng thông tin xuyên suốt; khi $F_t \\approx 1$ và $I_t \\approx 0$, ký ức $C_{t-1}$ và gradient đi thẳng sang $C_t$ gần như nguyên vẹn:\n\n$$\nC_t = F_t \\odot C_{t-1} + I_t \\odot \\tilde{C}_t\n$$\n\n**Khi nào nên sử dụng:**\n\n| Kiến trúc | Cấu trúc & Số tham số | Khi nào nên sử dụng |\n| --- | --- | --- |\n| **Vanilla RNN** | Không cổng, chỉ $h_t$ (`1x` tham số) | Chuỗi rất ngắn hoặc baseline tối giản; thất bại khi phụ thuộc xa |\n| **GRU (`nn.GRU`)** | 2 cổng ($r_t, z_t$), gộp $h_t$ (`3x` tham số) | Dữ liệu nhỏ/vừa, cần huấn luyện nhanh và ít tham số hơn LSTM |\n| **LSTM (`nn.LSTM`)** | 3 cổng ($f_t, i_t, o_t$), tách $c_t, h_t$ (`4x` tham số) | Chuỗi phụ thuộc rất dài, Seq2Seq nhiều tầng hoặc dữ liệu lớn |\n\n**Ví dụ đơn giản:** Với `d_in=16, d_h=32`, số tham số tăng theo tỷ lệ `1 : 3 : 4` là `1,600` (RNN), `4,800` (GRU) và `6,400` (LSTM); batch `(2, 5, 4)` qua `d_h=3` trả về `out` dạng `(2, 5, 3)` và `h_n` dạng `(1, 2, 3)`. Trên bài toán phụ thuộc dài (`N=800, T=24`), Vanilla RNN kẹt ở `51.00%` kiểm định (`val_loss = 0.7147`), còn GRU và LSTM cùng đạt `100.00%`.",
-    "core": "## Phương trình tế bào LSTM và GRU\n\nKế thừa cơ chế trải chuỗi và BPTT từ `dl-16`, xét bước $t$ với batch $X_t \\in \\mathbb{R}^{N \\times d_{\\text{in}}}$ và $H_{t-1}, C_{t-1} \\in \\mathbb{R}^{N \\times d_h}$ theo quy ước hàng khớp PyTorch (`weight_ih` dạng `(4*d_h, d_in)` theo thứ tự `[i, f, g, o]`):\n\n**1. Tế bào LSTM:** Tính đồng thời ba cổng Sigmoid $I_t, F_t, O_t \\in (0, 1)^{N \\times d_h}$ và trạng thái ứng viên $\\tilde{C}_t \\in (-1, 1)^{N \\times d_h}$:\n\n$$\n\\begin{aligned}\nI_t &= \\sigma\\!\\left(X_t W_{ii}^\\top + b_{ii} + H_{t-1} W_{hi}^\\top + b_{hi}\\right) \\\\\nF_t &= \\sigma\\!\\left(X_t W_{if}^\\top + b_{if} + H_{t-1} W_{hf}^\\top + b_{hf}\\right) \\\\\n\\tilde{C}_t &= \\tanh\\!\\left(X_t W_{ig}^\\top + b_{ig} + H_{t-1} W_{hg}^\\top + b_{hg}\\right) \\\\\nO_t &= \\sigma\\!\\left(X_t W_{io}^\\top + b_{io} + H_{t-1} W_{ho}^\\top + b_{ho}\\right)\n\\end{aligned}\n$$\n\nSau đó cập nhật ô nhớ và trạng thái ẩn qua phép nhân Hadamard $\\odot$:\n\n$$\nC_t = F_t \\odot C_{t-1} + I_t \\odot \\tilde{C}_t, \\qquad H_t = O_t \\odot \\tanh(C_t)\n$$\n\n**2. Tế bào GRU:** Với thứ tự cổng `[r, z, n]` trong `nn.GRU`, cổng đặt lại $R_t$ và cổng cập nhật $Z_t$ điều phối ứng viên $\\tilde{H}_t$ và phép nội suy lồi:\n\n$$\n\\begin{aligned}\nR_t &= \\sigma\\!\\left(X_t W_{ir}^\\top + b_{ir} + H_{t-1} W_{hr}^\\top + b_{hr}\\right) \\\\\nZ_t &= \\sigma\\!\\left(X_t W_{iz}^\\top + b_{iz} + H_{t-1} W_{hz}^\\top + b_{hz}\\right) \\\\\n\\tilde{H}_t &= \\tanh\\!\\left(X_t W_{in}^\\top + b_{in} + R_t \\odot (H_{t-1} W_{hn}^\\top + b_{hn})\\right) \\\\\nH_t &= (1 - Z_t) \\odot \\tilde{H}_t + Z_t \\odot H_{t-1}\n\\end{aligned}\n$$\n\nLưu ý chi tiết cài đặt của PyTorch `nn.GRU`: cổng $R_t$ nhân vào **sau** phép chiếu tuyến tính $(H_{t-1} W_{hn}^\\top + b_{hn})$, không nhân vào $H_{t-1}$ trước khi nhân $W_{hn}^\\top$. Khi $Z_t \\approx 1$, $H_{t-1}$ được giữ nguyên sang $H_t$ (tương tự $F_t \\approx 1, I_t \\approx 0$ ở LSTM). Với chuỗi `(N, T, d_in)` khi bật `batch_first=True`, `out` có dạng `(N, T, d_h)`, nhưng `h_n` và `c_n` **luôn giữ dạng `(num_layers * num_directions, N, d_h)`**.\n\n## So sánh Vanilla RNN, LSTM và GRU\n\nMỗi khối chiếu tuyến tính trong PyTorch có $d_h(d_{\\text{in}} + d_h + 2)$ tham số (gồm `bias_ih` và `bias_hh`), tạo nên tỷ lệ tham số `RNN : GRU : LSTM = 1 : 3 : 4`:\n\n| Tiêu chí so sánh | Vanilla RNN (`nn.RNN`) | GRU (`nn.GRU`) | LSTM (`nn.LSTM`) |\n| --- | --- | --- | --- |\n| Trạng thái duy trì | Chỉ $h_t$ | Chỉ $h_t$ (gộp bộ nhớ) | Hai vector $h_t$ và ô nhớ $c_t$ |\n| Số cổng điều khiển | 0 cổng | 2 cổng ($r_t, z_t$) | 3 cổng ($f_t, i_t, o_t$) |\n| Công thức số tham số (PyTorch) | $d_h(d_{\\text{in}} + d_h + 2)$ (`1x`) | $3 d_h(d_{\\text{in}} + d_h + 2)$ (`3x`) | $4 d_h(d_{\\text{in}} + d_h + 2)$ (`4x`) |\n| Ví dụ `d_in=16, d_h=32` | `1,600` | `4,800` | `6,400` |\n| Giữ gradient qua `T=40` bước | `1.16e-13`, triệt tiêu nặng | `3.66e-05`, mạnh hơn ~`3e8` lần | `1.80e-04`, mạnh hơn ~`1.5e9` lần |\n| Bối cảnh phù hợp | Chuỗi rất ngắn hoặc baseline tối giản | Dữ liệu nhỏ/vừa, cần tốc độ huấn luyện nhanh | Phụ thuộc rất dài, Seq2Seq nhiều tầng |\n\nVới các tác vụ văn bản dài hàng trăm đến hàng nghìn token cần song song hóa trên GPU, ta chuyển sang Attention (`dl-18`) và Transformer (`dl-19`) để rút đường đi về $O(1)$ thay vì xử lý tuần tự $O(T)$.\n\n## Ví dụ tính bằng tay\n\nXét tế bào LSTM có $N=1, d_{\\text{in}}=2, d_h=2$, $h_0 = c_0 = [0, 0]^\\top$, $W_{hh} = 0$, các bias bằng 0, chuỗi $x_1 = [1, 0]^\\top, x_2 = [0, 1]^\\top$ và $W_{ii} = \\begin{bmatrix} 0 & 0 \\\\ 0 & 0 \\end{bmatrix}, W_{if} = \\begin{bmatrix} 1 & 0 \\\\ 0 & 1 \\end{bmatrix}, W_{ig} = \\begin{bmatrix} 1 & 0.5 \\\\ -0.5 & 1 \\end{bmatrix}, W_{io} = \\begin{bmatrix} 0 & 1 \\\\ 1 & 0 \\end{bmatrix}$:\n\n- **Tại $t=1$ ($x_1 = [1, 0]^\\top$):**\n  - $i_1 = \\sigma([0, 0]) = [0.5000, 0.5000]$, $f_1 = \\sigma([1, 0]) = [0.7311, 0.5000]$.\n  - $\\tilde{c}_1 = \\tanh([1, -0.5]) = [0.7616, -0.4621]$, $o_1 = \\sigma([0, 1]) = [0.5000, 0.7311]$.\n  - $c_1 = f_1 \\odot c_0 + i_1 \\odot \\tilde{c}_1 = [0.3808, -0.2311]$, $h_1 = o_1 \\odot \\tanh(c_1) = [0.1817, -0.1660]$.\n- **Tại $t=2$ ($x_2 = [0, 1]^\\top$):**\n  - $i_2 = [0.5000, 0.5000]$, $f_2 = [0.5000, 0.7311]$, $\\tilde{c}_2 = [0.4621, 0.7616]$, $o_2 = [0.7311, 0.5000]$.\n  - $c_2 = f_2 \\odot c_1 + i_2 \\odot \\tilde{c}_2 = [0.4215, 0.2119]$, $h_2 = o_2 \\odot \\tanh(c_2) = [0.2911, 0.1044]$.\n\n## Thực hành với PyTorch và thực nghiệm\n\nĐoạn trích hàm `gru_step_numpy` từ `examples/deep-learning/dl-17.py` minh họa chính xác cách tách 3 khối `[r, z, n]` và đặt cổng reset $r_t$ sau phép chiếu $h_{\\text{prev}} W_{hh}^\\top + b_{hh}$ khớp với `nn.GRU`:\n\n```python\ndef gru_step_numpy(\n    x_t: np.ndarray,\n    h_prev: np.ndarray,\n    W_ih: np.ndarray,\n    W_hh: np.ndarray,\n    b_ih: np.ndarray,\n    b_hh: np.ndarray,\n) -> tuple[np.ndarray, dict[str, np.ndarray]]:\n    gx = x_t @ W_ih.T + b_ih\n    gh = h_prev @ W_hh.T + b_hh\n\n    gx_r, gx_z, gx_n = np.split(gx, 3, axis=1)\n    gh_r, gh_z, gh_n = np.split(gh, 3, axis=1)\n\n    r_t = sigmoid_np(gx_r + gh_r)\n    z_t = sigmoid_np(gx_z + gh_z)\n    n_t = np.tanh(gx_n + r_t * gh_n)\n    h_t = (1.0 - z_t) * n_t + z_t * h_prev\n    return h_t, {\"r\": r_t, \"z\": z_t, \"n\": n_t, \"h\": h_t}\n```\n\nKết quả thực nghiệm trên CPU với `SEED = 42` (`torch.manual_seed(SEED)` cố định trên CPU hiện tại nhưng không bảo đảm tất định tuyệt đối giữa các backend phần cứng khác nhau):\n- **Đối chiếu NumPy với PyTorch:** Trên `(2, 5, 4)` với `d_h = 3`, sai lệch tối đa của `lstm_forward_numpy` và `gru_forward_numpy` so với `nn.LSTM` / `nn.GRU` đều đạt mức sai số máy `1.11e-16`.\n- **Dòng chảy gradient qua `T = 40` bước (đặt bias cổng giữ trí nhớ bằng `1.0`):** Tỷ lệ `ratio(t=0/t=39)` của RNN tụt xuống `1.16e-13`, trong khi GRU đạt `3.66e-05` và LSTM đạt `1.80e-04`.\n- **Bài toán nhớ tín hiệu XOR đầu chuỗi qua `T = 24` bước (`800` mẫu, `Adam lr=0.01`, 20 epoch):** `RNN` (`386` tham số) chỉ đạt `val_acc = 0.5100` (`val_loss = 0.7147`); ngược lại cả `GRU` (`1,090` tham số, `val_loss = 0.0002`) và `LSTM` (`1,442` tham số, `val_loss = 0.0156`) đều đạt `val_acc = 1.0000`.\n\n## Lỗi thường gặp\n\n- **Nhầm kích thước `h_n`, `c_n` khi đặt `batch_first=True`:** Chỉ `out` đổi sang `(N, T, d_h)`, còn `h_n` và `c_n` luôn giữ dạng `(num_layers * num_directions, N, d_h)`.\n- **Lấy `out[:, -1, :]` khi chuỗi có phần đệm `<pad>` ở cuối:** Bước `-1` sẽ đọc trúng token đệm; cần dùng `pack_padded_sequence` hoặc lấy đúng chỉ số `lengths - 1`.\n- **Đặt `dropout` trong `nn.LSTM(..., num_layers=1)`:** Tham số này chỉ hoạt động giữa các tầng xếp chồng (`num_layers >= 2`), hoàn toàn vô tác dụng ở mạng 1 tầng.\n- **Bỏ qua `clip_grad_norm_` hoặc khởi tạo bias cổng quên dương:** Vẫn nên giữ `clip_grad_norm_` để tránh đỉnh bùng nổ đầu huấn luyện, và đặt `bias` cổng quên LSTM (đoạn `[d_h : 2*d_h]`) bằng `1.0` cho chuỗi dài.",
-    "summary": "## Kiến thức cần nhớ\n\n- LSTM duy trì đường băng ô nhớ $c_t = f_t \\odot c_{t-1} + i_t \\odot \\tilde{c}_t$ cùng ba cổng $(f_t, i_t, o_t)$ để bảo toàn gradient và thông tin qua khoảng cách dài.\n- GRU gộp $c_t$ vào $h_t$, dùng cổng đặt lại $r_t$ và cổng cập nhật $z_t$ để nội suy $h_t = (1 - z_t) \\odot \\tilde{h}_t + z_t \\odot h_{t-1}$, giảm số tham số từ `4x` xuống `3x` RNN.\n- Trong PyTorch với `batch_first=True`, `out` có dạng `(N, T, d_h)` nhưng `h_n`, `c_n` luôn giữ `(num_layers * num_directions, N, d_h)`.\n- Khi xử lý chuỗi có độ dài khác nhau, tránh lấy mù `out[:, -1, :]` nếu cuối câu chứa token đệm.",
-    "deep": "## Đào sâu: Phân tích tích Jacobian BPTT trên ô nhớ LSTM và trạng thái ẩn GRU\n\nỞ mạng RNN thuần túy, đạo hàm truyền ngược từ bước $T$ về bước $t < T$ là tích của $(T - t)$ ma trận Jacobian không giao hoán:\n\n$$\n\\frac{\\partial h_T}{\\partial h_t} = \\prod_{k=T}^{t+1} \\operatorname{diag}\\!\\left(1 - h_k^2\\right) W_{hh}^\\top\n$$\n\nDo giá trị kỳ dị của $W_{hh}$ cố định theo trọng số dùng chung và $(1 - h_k^2) \\le 1$, nếu bán kính phổ $\\rho(W_{hh}) < 1$, chuẩn của tích này suy giảm theo hàm mũ $\\to 0$ bất chấp mọi đầu vào.\n\nNgược lại, trong **LSTM**, khi xét đạo hàm riêng trực tiếp dọc theo trục ô nhớ $c_t = f_t \\odot c_{t-1} + i_t \\odot \\tilde{c}_t$, đạo hàm tức thời tại một bước có dạng:\n\n$$\n\\frac{\\partial c_k}{\\partial c_{k-1}} = \\operatorname{diag}(f_k) + \\frac{\\partial c_k}{\\partial h_{k-1}} \\frac{\\partial h_{k-1}}{\\partial c_{k-1}} \\quad \\text{(thành phần cộng trực tiếp + thành phần gián tiếp qua các cổng)}\n$$\n\nThành phần chủ đạo chạy dọc đường truyền cộng (constant error carousel) là tích các cổng quên từng phần tử:\n\n$$\n\\prod_{k=T}^{t+1} f_k \\quad \\text{với } f_k = \\sigma(\\cdot) \\in (0, 1)^{d_h}\n$$\n\nĐiểm khác biệt căn bản so với Vanilla RNN nằm ở hai chỗ: thứ nhất, không có ma trận trọng số $W_{hh}^\\top$ nhân lặp trực tiếp trên đường chính của $c_t$; thứ hai, các cổng $f_k$ thay đổi **động theo ngữ cảnh** tại từng bước thời gian thay vì bị khóa bởi một bán kính phổ $\\rho(W_{hh})$ bất biến. Khi mạng cần giữ thông tin từ $t = 0$ qua nhiều bước nhiễu, nó chỉ cần học để mở $f_k \\approx 1$ (được hỗ trợ ngay từ đầu nếu khởi tạo bias cổng quên dương `1.0`), giúp $\\prod f_k$ giữ độ lớn đáng kể xuyên qua hàng chục bước thời gian.\n\nTương tự ở **GRU**, phép nội suy lồi $h_k = (1 - z_k) \\odot \\tilde{h}_k + z_k \\odot h_{k-1}$ tạo ra thành phần đường tắt $\\operatorname{diag}(z_k)$ trong Jacobian $\\frac{\\partial h_k}{\\partial h_{k-1}}$: khi cổng cập nhật $z_k \\approx 1$, $h_{k-1}$ đi thẳng sang $h_k$ mà không qua $\\tanh$ hay phép nhân $W_{hn}$, tái tạo hiệu ứng bảo vệ gradient của LSTM với chi phí tham số ít hơn `25%`.\n\n## Tài liệu tham khảo\n\n- Giáo trình *Dive into Deep Learning* (nguồn `d2l`), Chương 10: *Modern Recurrent Neural Networks*, Mục 10.1 (GRU) và Mục 10.2 (LSTM) tại https://d2l.ai/.\n- Giáo trình *Speech and Language Processing* (nguồn `slp3`, bản web draft ngày 19/08/2026), Chương 13: *RNNs and LSTMs* tại https://web.stanford.edu/~jurafsky/slp3/.\n- Tài liệu chính thức *PyTorch Documentation* (`nn.LSTM` và `nn.GRU`) tại https://docs.pytorch.org/docs/stable/nn.html#recurrent-layers."
+    "quick": "## Bài toán thực tế\n\nỞ bài `dl-16`, ta đã dùng `nn.RNN` để xử lý cửa sổ cảm biến `12` bước. Tuy nhiên, khi chuỗi kéo dài hàng chục đến hàng trăm bước chứa nhiều nhiễu xen kẽ (ví dụ cần nhớ tín hiệu xuất hiện ở đầu phiên máy chạy để phát hiện lỗi ở cuối phiên, hoặc xử lý câu văn bản dài), RNN thuần ghi đè toàn bộ trạng thái $h_t$ sau mỗi bước nên ký ức cũ nhanh chóng bị xói mòn và gradient suy giảm qua tích ma trận $W_{hh}$. **LSTM** và **GRU** giải quyết nút thắt này bằng các **cổng điều khiển Sigmoid** kết hợp đường truyền cộng theo thời gian. Khi chuyển sang PyTorch, lập trình viên thường gặp hai vướng mắc thực tế: quên rằng `nn.LSTM` trả về tuple `(out, (h_n, c_n))` khác với `nn.GRU` chỉ trả `(out, h_n)`, và chưa biết khi nào nên chọn GRU (nhẹ hơn `25%` tham số) thay cho LSTM.\n\n## Lý thuyết đủ dùng\n\nCả LSTM và GRU đều chèn các cổng $\\sigma(\\cdot) \\in (0, 1)$ để quyết định **giữ lại** bao nhiêu quá khứ và **nạp thêm** bao nhiêu thông tin mới, tạo đường băng cộng giúp thông tin và gradient đi thẳng qua nhiều bước thời gian:\n\n1. **LSTM (`nn.LSTM`) dùng 2 trạng thái `(h_t, c_t)` và 3 cổng (`4x` tham số RNN):**\n   - Duy trì ô nhớ dài hạn $c_t$ tách khỏi trạng thái ẩn $h_t$ thông qua cổng quên $f_t$, cổng vào $i_t$ và cổng ra $o_t$:\n   $$C_t = F_t \\odot C_{t-1} + I_t \\odot \\tilde{C}_t, \\qquad H_t = O_t \\odot \\tanh(C_t)$$\n   - Khi $F_t \\approx 1$ và $I_t \\approx 0$, ký ức $C_{t-1}$ (cùng gradient) đi xuyên sang $C_t$ gần như nguyên vẹn.\n2. **GRU (`nn.GRU`) gộp thành 1 trạng thái `h_t` và 2 cổng (`3x` tham số RNN):**\n   - Dùng cổng đặt lại $r_t$ và cổng cập nhật $z_t$ để nội suy trực tiếp $H_t = (1 - Z_t) \\odot \\tilde{H}_t + Z_t \\odot H_{t-1}$, giảm `25%` số tham số so với LSTM (`3x` so với `4x`) mà thường cho độ chính xác tương đương trên chuỗi ngắn đến vừa.\n3. **Khác biệt API bắt buộc nhớ trong PyTorch (`batch_first=True`):**\n   - `out, h_n = gru(x)` trả về `h_n` trực tiếp; `out, (h_n, c_n) = lstm(x)` trả về **tuple hai phần tử** `(h_n, c_n)` ở vị trí thứ hai!\n   - Tham số `dropout` trong `nn.LSTM(..., dropout=0.2)` / `nn.GRU(...)` chỉ có tác dụng khi `num_layers >= 2` (đặt `dropout > 0` khi `num_layers=1` sẽ bị PyTorch cảnh báo).\n\n![Sơ đồ so sánh cấu trúc điều khiển dòng thông tin của LSTM và GRU](/diagrams/dl-17.svg)\n\n**Quan sát hình:** Bên trái là tế bào LSTM (`4` khối trọng số, hai trạng thái `h_t, c_t`) với đường băng phía trên `c_{t-1} -> c_t` nhân `f_t` rồi cộng `i_t * c~` trước khi lọc qua `o_t * tanh(c_t)`. Bên phải là tế bào GRU (`3` khối trọng số, một trạng thái `h_t`) tinh gọn còn cổng `r_t` và phép nội suy `z_t` với `1 - z_t` trên cùng một đường truyền.\n\n## Thư viện sử dụng\n\n- `torch.nn` (`nn.LSTM`, `nn.GRU`, `nn.RNN`, `nn.Linear`, `torch.nn.utils.clip_grad_norm_`): So sánh API, số tham số, tốc độ và khả năng nhớ xa trên cùng khung `SequenceModel`.\n- `pandas` & `scikit-learn` (`StandardScaler`, `accuracy_score`): Chuẩn bị cửa sổ cảm biến `T=16` trên `sensor_telemetry.csv` theo đúng thứ tự thời gian.\n\n## Workflow thực tế\n\n1. **Chọn `nn.GRU(..., batch_first=True)` làm mốc mặc định gọn nhẹ:** Nếu dữ liệu vừa/nhỏ hoặc cần suy luận nhanh, GRU tốn ít hơn `25%` tham số và chỉ quản lý một tensor trạng thái `h_n`. Chuyển lên `nn.LSTM` khi chuỗi rất dài hoặc kiến trúc nhiều tầng phức tạp.\n2. **Viết `forward()` phân biệt đúng tuple trả về:** Dùng `_, (h_n, _) = self.lstm(x)` cho LSTM và `_, h_n = self.gru(x)` cho GRU; kiểm soát `dropout = drop if num_layers > 1 else 0.0`.\n3. **Kèm `clip_grad_norm_(..., max_norm=1.0)` và đối chiếu trên tập kiểm định thời gian:** Sau bước giữ ổn định gradient, nếu chuỗi dài hàng trăm đến hàng nghìn token cần huấn luyện song song trên GPU, chuyển sang Attention (`dl-18`) và Transformer (`dl-19`).",
+    "summary": "## Tổng kết nhanh\n\n- LSTM tách riêng ô nhớ $c_t$ và trạng thái $h_t$ với 3 cổng (`4x` tham số RNN), còn GRU gộp thành một trạng thái $h_t$ với 2 cổng (`3x` tham số RNN, nhẹ hơn `25%`).\n- Khi gọi trong PyTorch với `batch_first=True`, `nn.LSTM` trả về `out, (h_n, c_n)` khác với `out, h_n` của `nn.GRU` / `nn.RNN`, trong khi `h_n` và `c_n` luôn giữ shape `(num_layers * D, N, d_h)`.\n- Đường truyền cộng $c_t = f_t \\odot c_{t-1} + i_t \\odot \\tilde{c}_t$ (hoặc nội suy $z_t$ ở GRU) giúp giải quyết vượt trội bài toán Adding Problem `T=30` (`GRU=94.17%`, `LSTM=91.67%` so với `RNN=50.83%`).\n- Trên chuỗi cảm biến `sensor_telemetry.csv` (`T=16`), cả `GRU` (`2,185` tham số) và `LSTM` (`2,905` tham số) đều đạt `Test Acc = 1.0000`.",
+    "practice": "## Giải thích code mẫu theo khối\n\n- **Khối `lstm_vs_gru_api` (`inspect_lstm_and_gru_api`):** Truyền cùng tensor `x = (4, 15, 8)` qua `nn.RNN(8, 16)`, `nn.GRU(8, 16)` và `nn.LSTM(8, 16)` (`batch_first=True`) để đối chiếu trực tiếp tuple trả về `(h_n, c_n)` của LSTM so với `h_n` của GRU/RNN và kiểm đếm tỷ lệ tham số `416 : 1,248 : 1,664` (`1 : 3 : 4`).\n- **Khối `long_dependency_benchmark` (`SequenceModel`, `benchmark_long_range_memory`):** Đóng gói một lớp `SequenceModel(cell_type, ...)` thống nhất xử lý được cả `'rnn'`, `'gru'`, `'lstm'`, sau đó huấn luyện 50 epoch (`DataLoader` `batch_size=64`) trên bài toán kinh điển **Adding Problem (`T=30`)**: phát hiện hai bước thời gian được đánh dấu `mask=1` ở nửa đầu và nửa sau chuỗi để dự đoán tổng vượt `1.0`. Với `hidden_dim=28`, bias cổng quên/cập nhật (`p[28:56]`) của GRU/LSTM được khởi tạo `+1.5` giúp giữ ký ức dài hạn ngay từ đầu.\n- **Khối `sensor_gru_vs_lstm` (`compare_gru_lstm_sensor`):** Đọc `sensor_telemetry.csv`, tách `70%` Train / `30%` Test theo thời gian trước `StandardScaler`, trượt cửa sổ `T=16`, gán `pos_weight` cho `BCEWithLogitsLoss` và đối chiếu `GRU` với `LSTM` trong 25 epoch.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-17.py` trên CPU:\n\n```text\n=== 1. API và số tham số của nn.RNN vs nn.GRU vs nn.LSTM ===\nnn.RNN  | out=(4, 15, 16), h_n=(1, 4, 16) | params=416\nnn.GRU  | out=(4, 15, 16), h_n=(1, 4, 16) | params=1248 (3x RNN)\nnn.LSTM | out=(4, 15, 16), h_n=(1, 4, 16), c_n=(1, 4, 16) | params=1664 (4x RNN)\n\n=== 2. Bài toán nhớ xa T=30 (Adding Problem: phát hiện 2 vị trí mask=1 và tính tổng > 1.0) ===\n  RNN  | params= 925 | Val Acc=0.5083 | time=1.416s\n  GRU  | params=2717 | Val Acc=0.9417 | time=3.998s\n  LSTM | params=3613 | Val Acc=0.9167 | time=2.116s\n\n=== 3. So sánh GRU vs LSTM trên sensor_telemetry.csv (T=16) ===\n  GRU  | params=2185 | Test Acc=1.0000 | time=1.536s\n  LSTM | params=2905 | Test Acc=1.0000 | time=0.561s\n```\n\nSố liệu kiểm chứng làm rõ ba điểm quan trọng khi chọn kiến trúc:\n1. Tỷ lệ tham số giữa `nn.RNN`, `nn.GRU` và `nn.LSTM` tuân thủ chính xác `1 : 3 : 4` (`416 : 1,248 : 1,664`), và chỉ riêng `nn.LSTM` trả về thêm `c_n` có kích thước `(1, 4, 16)`.\n2. Trên bài toán Adding Problem `T=30`, `RNN` thuần (`925` tham số) kẹt ở mức đoán ngẫu nhiên `Val Acc = 0.5083` do mất ký ức từ vị trí đánh dấu đầu chuỗi; ngược lại, `GRU` (`94.17%`) và `LSTM` (`91.67%`) giải quyết vượt trội nhờ đường truyền cổng cộng kết hợp khởi tạo bias `+1.5`.\n3. Trên dữ liệu cảm biến thực tế `sensor_telemetry.csv` (`T=16`), `GRU` đạt cùng `Test Acc = 1.0000` với `LSTM` nhưng tiết kiệm đúng `25%` số tham số (`2,185` so với `2,905`).\n\n## AI Coding Practice\n\nKhi nhờ AI viết mô hình chuỗi dùng `nn.LSTM` hoặc `nn.GRU` trong PyTorch, hãy chỉ rõ các ràng buộc về API và kích thước đầu ra:\n\n```text\nHãy viết lớp SequenceGatedClassifier trong PyTorch hỗ trợ chọn cell_type là 'lstm' hoặc 'gru':\n1. Đặt batch_first=True; chỉ truyền dropout > 0 khi num_layers > 1 (nếu num_layers == 1 thì ép dropout = 0.0).\n2. Trong forward(), xử lý riêng tuple trả về: _, (h_n, _) = self.rnn(x) cho 'lstm' và _, h_n = self.rnn(x) cho 'gru'.\n3. Hỗ trợ tùy chọn lấy h_n[-1] (nếu chuỗi không pad) hoặc trích tại lengths - 1 từ out khi chuỗi có <PAD>.\n4. Huấn luyện kèm torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0) và kiểm tra shape đầu ra (N, num_classes).\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Code có giải nén đúng `out, (h_n, c_n) = lstm(x)` thay vì viết nhầm `out, h_n = lstm(x)` (lỗi `tuple has no attribute shape` khi đưa vào `Linear`) không?\n- [ ] Có kiểm tra `dropout = dropout if num_layers > 1 else 0.0` trước khi truyền vào `nn.LSTM` / `nn.GRU` không?\n- [ ] Với `bidirectional=True`, code có nối cả chiều xuôi và chiều ngược `torch.cat([h_n[-2], h_n[-1]], dim=-1)` với kích thước `2 * hidden_dim` không?\n- [ ] Nếu batch có đệm `<PAD>` ở cuối, có dùng `pack_padded_sequence` hoặc `out[arange(N), lengths - 1]` thay cho `h_n[-1]` không?\n\n## Ghi chú triển khai thực tế\n\n- **Bẫy unpack `nn.LSTM` vs `nn.GRU`:** Đổi tên lớp từ `nn.GRU` sang `nn.LSTM` mà quên sửa dòng `_, h_n = self.rnn(x)` sẽ khiến `h_n` trở thành tuple `(h_n, c_n)`, làm `h_n[-1]` lấy nhầm `c_n` (ô nhớ chưa qua cổng ra $o_t$ và không bị chặn trong `[-1, 1]`) hoặc văng lỗi khi nối hai chiều.\n- **Lấy `out[:, -1, :]` khi chuỗi có `<PAD>`:** Nếu cuối câu ngắn chứa hàng loạt token đệm `0`, `h_n[-1]` đã đi qua các bước đệm làm sai lệch trạng thái. Luôn lưu độ dài thật `lengths` để dùng `pack_padded_sequence(..., enforce_sorted=False)` hoặc trích trực tiếp tại `lengths - 1`.\n- **Khởi tạo bias cổng quên `forget_bias = 1.0` cho chuỗi rất dài:** Mặc định bias trong `nn.LSTM` khởi tạo gần `0`, khiến cổng quên $f_t \\approx 0.5$ ban đầu. Với chuỗi dài hàng trăm bước, đặt `lstm.bias_ih_l0.data[d_h : 2*d_h].fill_(1.0)` giúp $f_t \\approx 0.73$ giữ ký ức lâu hơn ngay từ epoch đầu.",
+    "deep": "## Kiến thức chuyên sâu (tùy chọn)\n\n### 1. Phương trình đầy đủ của LSTM và GRU theo quy ước PyTorch\n\nTrong `nn.LSTM`, trọng số `weight_ih` có dạng `(4 * d_h, d_in)` xếp theo thứ tự `[i, f, g, o]`. Tại bước $t$ với $X_t \\in \\mathbb{R}^{N \\times d_{\\text{in}}}$ và $H_{t-1}, C_{t-1} \\in \\mathbb{R}^{N \\times d_h}$:\n\n$$\n\\begin{aligned}\nI_t &= \\sigma\\!\\left(X_t W_{ii}^\\top + b_{ii} + H_{t-1} W_{hi}^\\top + b_{hi}\\right) \\\\\nF_t &= \\sigma\\!\\left(X_t W_{if}^\\top + b_{if} + H_{t-1} W_{hf}^\\top + b_{hf}\\right) \\\\\n\\tilde{C}_t &= \\tanh\\!\\left(X_t W_{ig}^\\top + b_{ig} + H_{t-1} W_{hg}^\\top + b_{hg}\\right) \\\\\nO_t &= \\sigma\\!\\left(X_t W_{io}^\\top + b_{io} + H_{t-1} W_{ho}^\\top + b_{ho}\\right) \\\\\nC_t &= F_t \\odot C_{t-1} + I_t \\odot \\tilde{C}_t, \\qquad H_t = O_t \\odot \\tanh(C_t)\n\\end{aligned}\n$$\n\nTrong `nn.GRU`, thứ tự cổng là `[r, z, n]` và lưu ý chi tiết cài đặt đặc thù của PyTorch: cổng đặt lại $R_t$ nhân vào **sau** phép chiếu tuyến tính $(H_{t-1} W_{hn}^\\top + b_{hn})$:\n\n$$\n\\begin{aligned}\nR_t &= \\sigma\\!\\left(X_t W_{ir}^\\top + b_{ir} + H_{t-1} W_{hr}^\\top + b_{hr}\\right) \\\\\nZ_t &= \\sigma\\!\\left(X_t W_{iz}^\\top + b_{iz} + H_{t-1} W_{hz}^\\top + b_{hz}\\right) \\\\\n\\tilde{H}_t &= \\tanh\\!\\left(X_t W_{in}^\\top + b_{in} + R_t \\odot (H_{t-1} W_{hn}^\\top + b_{hn})\\right) \\\\\nH_t &= (1 - Z_t) \\odot \\tilde{H}_t + Z_t \\odot H_{t-1}\n\\end{aligned}\n$$\n\nDo mỗi khối tuyến tính trong PyTorch gồm cả `bias_ih` và `bias_hh`, số tham số của một tầng 1 chiều lần lượt là $d_h(d_{\\text{in}} + d_h + 2)$ (RNN), $3\\,d_h(d_{\\text{in}} + d_h + 2)$ (GRU) và $4\\,d_h(d_{\\text{in}} + d_h + 2)$ (LSTM).\n\n### 2. Ví dụ tính bằng tay tế bào LSTM qua 2 bước\n\nXét $N=1, d_{\\text{in}}=2, d_h=2$, $h_0 = c_0 = [0, 0]^\\top$, $W_{hh} = \\mathbf{0}$, bias bằng `0`, $x_1 = [1, 0]^\\top$, $x_2 = [0, 1]^\\top$ với $W_{ii} = \\begin{bmatrix} 0 & 0 \\\\ 0 & 0 \\end{bmatrix}, W_{if} = \\begin{bmatrix} 1 & 0 \\\\ 0 & 1 \\end{bmatrix}, W_{ig} = \\begin{bmatrix} 1 & 0.5 \\\\ -0.5 & 1 \\end{bmatrix}, W_{io} = \\begin{bmatrix} 0 & 1 \\\\ 1 & 0 \\end{bmatrix}$:\n- **Bước $t=1$ ($x_1 = [1, 0]^\\top$):** $i_1 = [0.5, 0.5]$, $f_1 = [0.7311, 0.5]$, $\\tilde{c}_1 = [0.7616, -0.4621]$, $o_1 = [0.5, 0.7311] \\implies c_1 = [0.3808, -0.2311]$, $h_1 = [0.1817, -0.1660]$.\n- **Bước $t=2$ ($x_2 = [0, 1]^\\top$):** $i_2 = [0.5, 0.5]$, $f_2 = [0.5, 0.7311]$, $\\tilde{c}_2 = [0.4621, 0.7616]$, $o_2 = [0.7311, 0.5] \\implies c_2 = [0.4215, 0.2119]$, $h_2 = [0.2911, 0.1044]$.\n\n### 3. Phân tích tích Jacobian BPTT trên ô nhớ LSTM và trạng thái ẩn GRU\n\nKhác với Vanilla RNN có tích Jacobian $\\prod_{k=T}^{t+1} \\operatorname{diag}(1 - h_k^2) W_{hh}^\\top$ suy giảm theo hàm mũ khi $\\rho(W_{hh}) < 1$, đạo hàm tức thời dọc theo đường truyền cộng của ô nhớ LSTM có dạng:\n\n$$\n\\frac{\\partial c_k}{\\partial c_{k-1}} = \\operatorname{diag}(f_k) + \\frac{\\partial c_k}{\\partial h_{k-1}} \\frac{\\partial h_{k-1}}{\\partial c_{k-1}}\n$$\n\nThành phần chủ đạo (constant error carousel) là tích các cổng quên phụ thuộc ngữ cảnh $\\prod_{k=T}^{t+1} f_k$ với $f_k = \\sigma(\\cdot) \\in (0, 1)^{d_h}$. Không có ma trận $W_{hh}^\\top$ cố định nhân lặp trực tiếp trên $c_t$, và mạng có thể học mở $f_k \\approx 1$ ở những bước nhiễu để đẩy gradient xuyên suốt hàng chục bước. Tương tự ở GRU, phép nội suy $h_k = (1 - z_k) \\odot \\tilde{h}_k + z_k \\odot h_{k-1}$ tạo đường tắt $\\operatorname{diag}(z_k)$ bảo vệ gradient khi $z_k \\approx 1$ với chi phí tham số ít hơn `25%`.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *`torch.nn.LSTM` & `torch.nn.GRU` Documentation*, https://pytorch.org/docs/stable/nn.html#recurrent-layers.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Chương 10: Modern Recurrent Neural Networks, Mục 10.1-10.2), https://d2l.ai/chapter_recurrent-modern/index.html.\n- Daniel Jurafsky & James H. Martin (`slp3`), *Speech and Language Processing* (Chương 13: RNNs and LSTMs), https://web.stanford.edu/~jurafsky/slp3/."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Phương trình tế bào LSTM và GRU",
-        "id": "phuong-trinh-te-bao-lstm-va-gru"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "So sánh Vanilla RNN, LSTM và GRU",
-        "id": "so-sanh-vanilla-rnn-lstm-va-gru"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ tính bằng tay",
-        "id": "vi-du-tinh-bang-tay"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Thực hành với PyTorch và thực nghiệm",
-        "id": "thuc-hanh-voi-pytorch-va-thuc-nghiem"
-      },
-      {
-        "level": 2,
-        "text": "Lỗi thường gặp",
-        "id": "loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Phân tích tích Jacobian BPTT trên ô nhớ LSTM và trạng thái ẩn GRU",
-        "id": "dao-sau-phan-tich-tich-jacobian-bptt-tren-o-nho-lstm-va-trang-thai-an-gru"
+        "text": "Kiến thức chuyên sâu (tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "1. Phương trình đầy đủ của LSTM và GRU theo quy ước PyTorch",
+        "id": "1-phuong-trinh-day-du-cua-lstm-va-gru-theo-quy-uoc-pytorch"
+      },
+      {
+        "level": 3,
+        "text": "2. Ví dụ tính bằng tay tế bào LSTM qua 2 bước",
+        "id": "2-vi-du-tinh-bang-tay-te-bao-lstm-qua-2-buoc"
+      },
+      {
+        "level": 3,
+        "text": "3. Phân tích tích Jacobian BPTT trên ô nhớ LSTM và trạng thái ẩn GRU",
+        "id": "3-phan-tich-tich-jacobian-bptt-tren-o-nho-lstm-va-trang-thai-an-gru"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 450,
-    "coreWords": 1206,
-    "deepWords": 436,
-    "defaultWords": 1656,
-    "totalWords": 2092,
-    "quickMinutes": 4,
-    "coreMinutes": 12
+    "quickWords": 694,
+    "summaryWords": 131,
+    "practiceWords": 631,
+    "deepWords": 615,
+    "defaultWords": 825,
+    "totalWords": 2071,
+    "quickMinutes": 6,
+    "practiceMinutes": 10,
+    "deepMinutes": 4
   },
   "diagramUrl": "diagrams/dl-17.svg",
   "quizzes": [
@@ -138,26 +173,100 @@
       ],
       "correctAnswer": 3,
       "explanation": "Mỗi khối chiếu PyTorch tốn $32(16 + 32) + 2 \\cdot 32 = 1,600$ tham số. Do `nn.GRU` có $3$ khối và `nn.LSTM` có $4$ khối, tổng lần lượt là `4,800` và `6,400`."
+    },
+    {
+      "id": "dl-17-q5",
+      "type": "single_choice",
+      "question": "Khi chuyển một lớp từ `nn.GRU(in_dim, hidden_dim, num_layers=1, batch_first=True)` sang `nn.LSTM(...)` với cùng cấu hình, lập trình viên cần sửa dòng gọi `forward` như thế nào và lưu ý gì nếu truyền tham số `dropout=0.3`?",
+      "options": [
+        "Giải nén tuple trạng thái thành `out, (h_n, c_n) = self.lstm(x)` và chỉ bật `dropout > 0` khi `num_layers >= 2`",
+        "Giữ nguyên `out, h_n = self.lstm(x)` vì PyTorch tự động cộng `c_n` vào `h_n`",
+        "Đặt `dropout=0.3` vẫn có tác dụng bình thường ngay cả khi `num_layers=1`",
+        "Đặt `batch_first=False` để `nn.LSTM` trả về một tensor duy nhất thay vì tuple"
+      ],
+      "correctAnswer": 0,
+      "explanation": "`nn.LSTM` trả về `out, (h_n, c_n)` (phần tử thứ hai là tuple 2 tensor), và tham số `dropout` của `nn.LSTM`/`nn.GRU` chỉ áp dụng giữa các tầng xếp chồng khi `num_layers >= 2`."
     }
   ],
   "exercises": [
     {
       "id": "dl-17-ex1",
-      "title": "Cài đặt LSTM Cell và lan truyền xuôi theo chuỗi bằng NumPy",
-      "prompt": "Viết hai hàm `lstm_cell_forward(x_t, h_prev, c_prev, W_x, W_h, b)` và `lstm_sequence_forward(X, W_x, W_h, b, h0=None, c0=None)` hoàn toàn bằng NumPy cho tensor chuỗi 3 chiều dạng batch-first `(N, T, d_in)`. Các ma trận trọng số gộp 4 cổng theo đúng thứ tự `[i, f, g, o]` của PyTorch: `W_x` kích thước `(4 * d_h, d_in)`, `W_h` kích thước `(4 * d_h, d_h)`, và vector `b` kích thước `(4 * d_h,)`. Hàm `lstm_cell_forward` trả về `(h_t, c_t)` ở một bước thời gian, còn `lstm_sequence_forward` trả về bộ ba `(H_seq, h_T, c_T)` với `H_seq` có dạng `(N, T, d_h)`. Cả hai hàm phải kiểm tra tính hợp lệ của số chiều và kích thước đầu vào, ném `ValueError` nếu vi phạm.",
-      "starterCode": "import numpy as np\n\ndef _sigmoid(z: np.ndarray) -> np.ndarray:\n    z_clip = np.clip(z, -60.0, 60.0)\n    return 1.0 / (1.0 + np.exp(-z_clip))\n\ndef lstm_cell_forward(\n    x_t: np.ndarray,\n    h_prev: np.ndarray,\n    c_prev: np.ndarray,\n    W_x: np.ndarray,\n    W_h: np.ndarray,\n    b: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\ndef lstm_sequence_forward(\n    X: np.ndarray,\n    W_x: np.ndarray,\n    W_h: np.ndarray,\n    b: np.ndarray,\n    h0: np.ndarray | None = None,\n    c0: np.ndarray | None = None,\n) -> tuple[np.ndarray, np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\nX_sample = np.array([[[1.0, 0.0], [0.0, 1.0]]], dtype=np.float64)\nW_x_sample = np.array(\n    [\n        [0.0, 0.0], [0.0, 0.0],\n        [1.0, 0.0], [0.0, 1.0],\n        [1.0, 0.5], [-0.5, 1.0],\n        [0.0, 1.0], [1.0, 0.0],\n    ],\n    dtype=np.float64,\n)\nW_h_sample = np.zeros((8, 2), dtype=np.float64)\nb_sample = np.zeros(8, dtype=np.float64)\n\nH_seq, h_last, c_last = lstm_sequence_forward(X_sample, W_x_sample, W_h_sample, b_sample)\nprint(\"H_seq_shape:\", H_seq.shape)\nprint(\"c_last:\", np.round(c_last[0], 4).tolist())\nprint(\"h_last:\", np.round(h_last[0], 4).tolist())",
-      "sampleInput": "X=(1, 2, 2), W_x=(8, 2), W_h=0_(8,2), b=0_(8,), h0=0, c0=0",
-      "sampleOutput": "H_seq_shape: (1, 2, 2)\nc_last: [0.4215, 0.2119]\nh_last: [0.2911, 0.1044]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích chữ ký trả về và tỷ lệ tham số LSTM vs GRU",
+      "dataset": "So sánh cấu trúc PyTorch nn.LSTM và nn.GRU",
+      "prompt": "Đọc tài liệu về `nn.LSTM` và `nn.GRU` trong bài và hoàn thành `analyze_lstm_gru_outputs()` trả về:\n1. `'lstm_state_tuple'`: Chuỗi `'(h_n, c_n)'` mô tả phần tử thứ hai mà `nn.LSTM` trả về.\n2. `'gru_returns_cell_state'`: Bool cho biết `nn.GRU` có trả về `c_n` riêng biệt hay không.\n3. `'gru_to_lstm_param_ratio'`: Tỷ lệ số tham số của `nn.GRU` so với `nn.LSTM` cùng kích thước (`0.75`).\n4. `'cell_state_purpose'`: Mô tả ngắn gọn vai trò đường cao tốc ô nhớ của `c_t`.",
+      "starterCode": "def analyze_lstm_gru_outputs() -> dict[str, object]:\n    return {\n        \"lstm_state_tuple\": \"\",\n        \"gru_returns_cell_state\": None,\n        \"gru_to_lstm_param_ratio\": 0.0,\n        \"cell_state_purpose\": \"\",\n    }\n\nprint(analyze_lstm_gru_outputs())",
+      "sampleInput": "So sánh API PyTorch nn.LSTM và nn.GRU",
+      "sampleOutput": "{'lstm_state_tuple': '(h_n, c_n)', 'gru_returns_cell_state': False, 'gru_to_lstm_param_ratio': 0.75, 'cell_state_purpose': 'Đường cao tốc truyền thông tin dài hạn giúp giảm triệt tiêu gradient.'}",
       "hints": [
-        "Kiểm tra `x_t.ndim == 2`, `h_prev.shape == c_prev.shape`, batch size khớp nhau và khác 0, đồng thời `W_x.shape == (4*d_h, d_in)`, `W_h.shape == (4*d_h, d_h)`, `b.shape == (4*d_h,)`.",
-        "Tính tổ hợp tuyến tính gộp `gates = x_arr @ wx_arr.T + h_arr @ wh_arr.T + b_arr`, sau đó tách làm 4 phần bằng `np.split(gates, 4, axis=1)` theo đúng thứ tự `(g_i, g_f, g_g, g_o)`.",
-        "Áp dụng `_sigmoid` cho `g_i, g_f, g_o` và `np.tanh` cho `g_g`, cập nhật `c_t = f_t * c_arr + i_t * c_tilde` rồi `h_t = o_t * np.tanh(c_t)`, lặp qua `t in range(seq_len)` trong `lstm_sequence_forward`."
+        "`nn.GRU` có 3 khối trọng số còn `nn.LSTM` có 4 khối trọng số, nên tỷ lệ là `3 / 4 = 0.75`.",
+        "`nn.GRU` gộp trạng thái thành một vector `h_n` duy nhất, không có `c_n`."
       ],
-      "solution": "import numpy as np\n\ndef _sigmoid(z: np.ndarray) -> np.ndarray:\n    z_clip = np.clip(z, -60.0, 60.0)\n    return 1.0 / (1.0 + np.exp(-z_clip))\n\ndef lstm_cell_forward(\n    x_t: np.ndarray,\n    h_prev: np.ndarray,\n    c_prev: np.ndarray,\n    W_x: np.ndarray,\n    W_h: np.ndarray,\n    b: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray]:\n    x_arr = np.asarray(x_t, dtype=np.float64)\n    h_arr = np.asarray(h_prev, dtype=np.float64)\n    c_arr = np.asarray(c_prev, dtype=np.float64)\n    wx_arr = np.asarray(W_x, dtype=np.float64)\n    wh_arr = np.asarray(W_h, dtype=np.float64)\n    b_arr = np.asarray(b, dtype=np.float64)\n    if x_arr.ndim != 2 or h_arr.ndim != 2 or c_arr.ndim != 2:\n        raise ValueError(\"x_t, h_prev và c_prev phải là mảng 2 chiều.\")\n    if h_arr.shape != c_arr.shape or x_arr.shape[0] != h_arr.shape[0] or x_arr.shape[0] == 0:\n        raise ValueError(\"Kích thước batch của x_t, h_prev, c_prev phải khớp nhau và khác 0.\")\n    _, d_in = x_arr.shape\n    _, d_h = h_arr.shape\n    if wx_arr.shape != (4 * d_h, d_in) or wh_arr.shape != (4 * d_h, d_h) or b_arr.shape != (4 * d_h,):\n        raise ValueError(\"Kích thước W_x, W_h hoặc b không khớp.\")\n    gates = x_arr @ wx_arr.T + h_arr @ wh_arr.T + b_arr\n    g_i, g_f, g_g, g_o = np.split(gates, 4, axis=1)\n    i_t = _sigmoid(g_i)\n    f_t = _sigmoid(g_f)\n    c_tilde = np.tanh(g_g)\n    o_t = _sigmoid(g_o)\n    c_t = f_t * c_arr + i_t * c_tilde\n    h_t = o_t * np.tanh(c_t)\n    return h_t, c_t\n\ndef lstm_sequence_forward(\n    X: np.ndarray,\n    W_x: np.ndarray,\n    W_h: np.ndarray,\n    b: np.ndarray,\n    h0: np.ndarray | None = None,\n    c0: np.ndarray | None = None,\n) -> tuple[np.ndarray, np.ndarray, np.ndarray]:\n    x_arr = np.asarray(X, dtype=np.float64)\n    if x_arr.ndim != 3:\n        raise ValueError(\"X phải là tensor 3 chiều dạng (N, T, d_in).\")\n    n_batch, seq_len, d_in = x_arr.shape\n    if n_batch == 0 or seq_len == 0 or d_in == 0:\n        raise ValueError(\"N, T và d_in phải lớn hơn 0.\")\n    wx_arr = np.asarray(W_x, dtype=np.float64)\n    if wx_arr.ndim != 2 or wx_arr.shape[0] == 0 or wx_arr.shape[0] % 4 != 0 or wx_arr.shape[1] != d_in:\n        raise ValueError(\"W_x phải có dạng (4*d_h, d_in).\")\n    d_h = wx_arr.shape[0] // 4\n    h_t = np.zeros((n_batch, d_h), dtype=np.float64) if h0 is None else np.asarray(h0, dtype=np.float64)\n    c_t = np.zeros((n_batch, d_h), dtype=np.float64) if c0 is None else np.asarray(c0, dtype=np.float64)\n    h_seq = np.zeros((n_batch, seq_len, d_h), dtype=np.float64)\n    for t in range(seq_len):\n        h_t, c_t = lstm_cell_forward(x_arr[:, t, :], h_t, c_t, W_x, W_h, b)\n        h_seq[:, t, :] = h_t\n    return h_seq, h_t, c_t",
+      "solution": "def analyze_lstm_gru_outputs() -> dict[str, object]:\n    return {\n        \"lstm_state_tuple\": \"(h_n, c_n)\",\n        \"gru_returns_cell_state\": False,\n        \"gru_to_lstm_param_ratio\": 0.75,\n        \"cell_state_purpose\": \"Đường cao tốc truyền thông tin dài hạn giúp giảm triệt tiêu gradient.\",\n    }",
+      "explanation": "Nắm rõ tỷ lệ `0.75` (`3x` vs `4x` RNN) và việc chỉ `nn.LSTM` trả về `(h_n, c_n)` giúp chuyển đổi nhanh chóng giữa hai kiến trúc.",
       "rubric": [
-        "Kiểm tra đầy đủ số chiều và tính nhất quán kích thước của x_t, h_prev, c_prev, W_x, W_h, b và tensor chuỗi X.",
-        "Tính chính xác 4 cổng [i, f, g, o], cập nhật trạng thái ô nhớ c_t bằng phép cộng có cổng và đầu ra ẩn h_t = o_t * tanh(c_t).",
-        "Lan truyền tuần tự qua T bước thời gian cho tensor (N, T, d_in), trả về đúng (H_seq, h_T, c_T) khớp với kết quả mẫu và PyTorch."
+        "Xác định đúng chữ ký `(h_n, c_n)` của LSTM và việc GRU không có `c_n`.",
+        "Tính đúng tỷ lệ `0.75` và nêu đúng vai trò truyền thông tin/gradient dài hạn của ô nhớ `c_t`."
+      ]
+    },
+    {
+      "id": "dl-17-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Viết SequenceGatedClassifier linh hoạt chọn LSTM hoặc GRU",
+      "dataset": "Batch (3, 10, 6), in_dim=6, hidden_dim=16, num_classes=4",
+      "prompt": "Hoàn thiện lớp `SequenceGatedClassifier(cell_type, in_dim, hidden_dim, num_classes, num_layers=1, dropout=0.0)` hỗ trợ `cell_type` là `'lstm'` hoặc `'gru'` (ném `ValueError` nếu khác), tự động ép `effective_drop = dropout if num_layers > 1 else 0.0`, dùng `batch_first=True`, và giải nén đúng `(h_n, c_n)` hay `h_n` trong `forward()` trước `self.head = nn.Linear(hidden_dim, num_classes)`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\nclass SequenceGatedClassifier(nn.Module):\n    def __init__(self, cell_type: str, in_dim: int, hidden_dim: int, num_classes: int, num_layers: int = 1, dropout: float = 0.0) -> None:\n        super().__init__()\n        # Xử lý cell_type ('lstm'/'gru'), effective_drop và khởi tạo self.rnn + self.head\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        pass\n\ntorch.manual_seed(42)\ngru_clf = SequenceGatedClassifier(\"gru\", in_dim=6, hidden_dim=16, num_classes=4, num_layers=1, dropout=0.3)\nprint({\"out_shape\": tuple(gru_clf(torch.randn(3, 10, 6)).shape), \"params\": sum(p.numel() for p in gru_clf.parameters())})",
+      "sampleInput": "cell_type='gru', in_dim=6, hidden_dim=16, num_classes=4, num_layers=1, dropout=0.3",
+      "sampleOutput": "{'out_shape': (3, 4), 'params': 1220}",
+      "hints": [
+        "Chuẩn hóa `self.cell_type = cell_type.strip().lower()` và chỉ truyền `dropout=effective_drop` vào `nn.LSTM` / `nn.GRU`.",
+        "Trong `forward()`, dùng `_, (h_n, _) = self.rnn(x)` nếu `self.cell_type == 'lstm'` và `_, h_n = self.rnn(x)` nếu là `'gru'`."
+      ],
+      "solution": "class SequenceGatedClassifier(nn.Module):\n    def __init__(self, cell_type: str, in_dim: int, hidden_dim: int, num_classes: int, num_layers: int = 1, dropout: float = 0.0) -> None:\n        super().__init__()\n        self.cell_type = cell_type.strip().lower()\n        effective_drop = dropout if num_layers > 1 else 0.0\n        if self.cell_type == \"lstm\":\n            self.rnn: nn.Module = nn.LSTM(in_dim, hidden_dim, num_layers=num_layers, batch_first=True, dropout=effective_drop)\n        elif self.cell_type == \"gru\":\n            self.rnn = nn.GRU(in_dim, hidden_dim, num_layers=num_layers, batch_first=True, dropout=effective_drop)\n        else:\n            raise ValueError(\"cell_type phải là 'lstm' hoặc 'gru'.\")\n        self.head = nn.Linear(hidden_dim, num_classes)\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        if self.cell_type == \"lstm\":\n            _, (h_n, _) = self.rnn(x)\n        else:\n            _, h_n = self.rnn(x)\n        return self.head(h_n[-1])",
+      "explanation": "Thiết kế thống nhất giúp thay đổi qua lại giữa GRU (`1,220` tham số) và LSTM chỉ bằng một tham số cấu hình, đồng thời tránh cảnh báo dropout ở mạng 1 tầng.",
+      "rubric": [
+        "Kiểm tra `cell_type` hợp lệ và tắt `dropout` về `0.0` khi `num_layers == 1`.",
+        "Unpack đúng `(h_n, c_n)` cho LSTM và `h_n` cho GRU trong `forward()`."
+      ]
+    },
+    {
+      "id": "dl-17-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi thiếu batch_first, unpack sai tuple và lấy sai chiều h_n của LSTM 2 tầng",
+      "dataset": "Tensor chuỗi x (5, 7, 4), LSTM 2 tầng hidden_size=12, num_classes=3",
+      "prompt": "Đoạn code gợi ý dùng `nn.LSTM` 2 tầng gặp 3 lỗi: quên `batch_first=True`, viết nhầm `out, h_n = lstm(x)` (không giải nén tuple `(h_n, c_n)`), và đưa thẳng `h_n` thay vì `h_n[-1]` vào `nn.Linear(12, 3)`. Hãy sửa `fixed_lstm_forward_bugs(x)` (`seed=42`, `hidden_size=12`, `num_layers=2`) trả về `out_shape`, `hn_shape`, `cn_shape` và `logits_shape`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef fixed_lstm_forward_bugs(x: torch.Tensor) -> dict[str, object]:\n    # Bật batch_first=True, unpack đúng out, (h_n, c_n) = lstm(x) và truyền h_n[-1] vào Linear(12, 3)\n    pass\n\ntorch.manual_seed(42)\nprint(fixed_lstm_forward_bugs(torch.randn(5, 7, 4)))",
+      "sampleInput": "x shape (5, 7, 4), num_layers=2, hidden_size=12, num_classes=3",
+      "sampleOutput": "{'out_shape': (5, 7, 12), 'hn_shape': (2, 5, 12), 'cn_shape': (2, 5, 12), 'logits_shape': (5, 3)}",
+      "hints": [
+        "Khai báo `nn.LSTM(input_size=x.shape[2], hidden_size=12, num_layers=2, batch_first=True)`.",
+        "Gọi `out, (h_n, c_n) = lstm(x)` rồi truyền `h_n[-1]` có shape `(5, 12)` vào `head`."
+      ],
+      "solution": "def fixed_lstm_forward_bugs(x: torch.Tensor) -> dict[str, object]:\n    torch.manual_seed(42)\n    lstm = nn.LSTM(input_size=x.shape[2], hidden_size=12, num_layers=2, batch_first=True)\n    head = nn.Linear(12, 3)\n    out, (h_n, c_n) = lstm(x)\n    logits = head(h_n[-1])\n    return {\n        \"out_shape\": tuple(out.shape),\n        \"hn_shape\": tuple(h_n.shape),\n        \"cn_shape\": tuple(c_n.shape),\n        \"logits_shape\": tuple(logits.shape),\n    }",
+      "explanation": "Giải nén đúng `(h_n, c_n)` và chọn tầng cuối `h_n[-1]` cho ra `logits_shape=(5, 3)` chuẩn xác, giữ đúng `(2, 5, 12)` cho cả `h_n` và `c_n`.",
+      "rubric": [
+        "Cấu hình `batch_first=True` và unpack đúng `out, (h_n, c_n)`.",
+        "Truyền đúng lát cắt tầng cuối `h_n[-1]` vào `nn.Linear(12, 3)`."
+      ]
+    },
+    {
+      "id": "dl-17-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): Đối đầu RNN, GRU và LSTM trên bài toán nhớ xa Adding Problem T=30",
+      "dataset": "480 chuỗi tổng hợp (T=30, d=2) của bài toán Adding Problem",
+      "prompt": "Viết hàm `compare_rnn_lstm_gru_memory()` tạo 480 chuỗi `T=30` (`rng = np.random.default_rng(42)`): kênh 0 là giá trị đều `uniform(0, 1)`, kênh 1 đặt hai vị trí đánh dấu `mask=1.0` ở nửa đầu và nửa sau chuỗi, nhãn `y = 1.0` nếu tổng 2 giá trị tại hai vị trí đó `> 1.0`. Chia `360` train dùng `DataLoader(batch_size=64, shuffle=True)`, `120` val. Với `'rnn'`, `'gru'`, `'lstm'` (`hidden=28, seed=42` trước mỗi mô hình, khởi tạo `bias[28:56].fill_(1.5)` cho GRU/LSTM), huấn luyện 50 epoch bằng `AdamW(lr=0.015)`, `BCEWithLogitsLoss()` và `clip_grad_norm_(1.0)`. Trả về dictionary `{params, val_acc}` cho cả ba mô hình.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\nfrom torch.utils.data import DataLoader, TensorDataset\n\ndef compare_rnn_lstm_gru_memory() -> dict[str, dict[str, float]]:\n    # So sánh RNN, GRU và LSTM trên bài toán nhớ xa Adding Problem T=30\n    pass\n\nprint(compare_rnn_lstm_gru_memory())",
+      "sampleInput": "480 chuỗi (30, 2), Adding Problem T=30, 50 epoch AdamW",
+      "sampleOutput": "{'RNN': {'params': 925, 'val_acc': 0.5083}, 'GRU': {'params': 2717, 'val_acc': 0.9417}, 'LSTM': {'params': 3613, 'val_acc': 0.9167}}",
+      "hints": [
+        "Tách `h_n = out_tuple[1][0] if cell == 'lstm' else out_tuple[1]` rồi đưa `h_n[-1]` qua `nn.Linear(28, 1)`.",
+        "Reset `torch.manual_seed(42)` trước mỗi mô hình, đặt `p[28:56].fill_(1.5)` cho tham số bias của GRU/LSTM để giữ ký ức từ đầu chuỗi."
+      ],
+      "solution": "def compare_rnn_lstm_gru_memory() -> dict[str, dict[str, float]]:\n    rng = np.random.default_rng(42)\n    n_samples, seq_len = 480, 30\n    x_val = rng.uniform(0.0, 1.0, size=(n_samples, seq_len)).astype(np.float32)\n    mask = np.zeros((n_samples, seq_len), dtype=np.float32)\n    y = np.zeros((n_samples, 1), dtype=np.float32)\n    for i in range(n_samples):\n        p1 = rng.integers(0, seq_len // 2)\n        p2 = rng.integers(seq_len // 2, seq_len)\n        mask[i, p1] = 1.0\n        mask[i, p2] = 1.0\n        y[i, 0] = 1.0 if (x_val[i, p1] + x_val[i, p2]) > 1.0 else 0.0\n    X = np.stack([x_val, mask], axis=-1)\n    X_tr, y_tr = torch.from_numpy(X[:360]), torch.from_numpy(y[:360])\n    X_va, y_va = torch.from_numpy(X[360:]), torch.from_numpy(y[360:])\n    loader = DataLoader(TensorDataset(X_tr, y_tr), batch_size=64, shuffle=True)\n    res: dict[str, dict[str, float]] = {}\n    for cell in (\"rnn\", \"gru\", \"lstm\"):\n        torch.manual_seed(42)\n        if cell == \"rnn\":\n            seq: nn.Module = nn.RNN(2, 28, batch_first=True)\n        elif cell == \"gru\":\n            seq = nn.GRU(2, 28, batch_first=True)\n        else:\n            seq = nn.LSTM(2, 28, batch_first=True)\n        if cell in (\"gru\", \"lstm\"):\n            for name, p in seq.named_parameters():\n                if \"bias\" in name:\n                    with torch.no_grad():\n                        p[28:56].fill_(1.5)\n        head = nn.Linear(28, 1)\n        params = list(seq.parameters()) + list(head.parameters())\n        opt = torch.optim.AdamW(params, lr=0.015)\n        crit = nn.BCEWithLogitsLoss()\n        for _ in range(50):\n            seq.train()\n            head.train()\n            for xb, yb in loader:\n                opt.zero_grad(set_to_none=True)\n                out_tuple = seq(xb)\n                h_n = out_tuple[1][0] if cell == \"lstm\" else out_tuple[1]\n                crit(head(h_n[-1]), yb).backward()\n                torch.nn.utils.clip_grad_norm_(params, 1.0)\n                opt.step()\n        seq.eval()\n        head.eval()\n        with torch.no_grad():\n            out_eval = seq(X_va)\n            h_eval = out_eval[1][0] if cell == \"lstm\" else out_eval[1]\n            acc = float(((torch.sigmoid(head(h_eval[-1])) >= 0.5).float() == y_va).float().mean().item())\n        res[cell.upper()] = {\"params\": sum(p.numel() for p in params), \"val_acc\": round(acc, 4)}\n    return res",
+      "explanation": "Trên bài toán nhớ xa `Adding Problem` 30 bước, `RNN` thuần bị xói mòn ký ức nên chỉ đạt `0.5083` tương đương đoán ngẫu nhiên. Nhờ cơ chế cổng giữ/quên khởi tạo `+1.5`, `GRU` đạt `0.9417` với `2,717` tham số và `LSTM` đạt `0.9167` với `3,613` tham số.",
+      "rubric": [
+        "Tạo đúng tập Adding Problem `T=30` và đặt lại `seed=42` trước khi khởi tạo từng mô hình.",
+        "Đo đúng số tham số và độ chính xác kiểm định chứng minh ưu thế nhớ xa của GRU và LSTM so với RNN."
       ]
     }
   ],

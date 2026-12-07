@@ -1,0 +1,255 @@
+{
+  "id": "mla-04",
+  "slug": "model-explainability-shap-calibration",
+  "course": "ml-advanced",
+  "order": 4,
+  "title": "Giải thích mô hình: Feature Importance, SHAP và Calibration",
+  "englishTitle": "SHAP, Permutation Importance & Calibration",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 14,
+  "prerequisites": [
+    "ml-14",
+    "ml-17"
+  ],
+  "tags": [
+    "shap",
+    "feature-importance",
+    "calibration",
+    "explainability"
+  ],
+  "sources": [
+    "shap-docs",
+    "sklearn"
+  ],
+  "libraries": [
+    "scikit-learn",
+    "shap",
+    "xgboost",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Phân biệt Gini importance mặc định dễ thiên lệch và Permutation Importance trên validation.",
+    "Dùng SHAP TreeExplainer giải thích cả toàn cục lẫn từng dự đoán cá nhân.",
+    "Kiểm tra và hiệu chỉnh xác suất bằng CalibratedClassifierCV và Brier score."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "tiers": {
+    "quick": "## Bài toán thực tế\n\nKhi bộ phận chăm sóc khách hàng dùng mô hình `XGBoost` để dự đoán nguy cơ rời bỏ (`datasets/telecom_churn.csv`), hai câu hỏi nghiệp vụ lập tức xuất hiện: thứ nhất, *\"Tại sao hệ thống lại báo khách hàng A có `90.3%` nguy cơ rời mạng, và yếu tố nào kéo tăng hay kéo giảm rủi ro này?\"*; thứ hai, *\"Con số `90.3%` đó có thực sự phản ánh đúng tần suất rời bỏ ngoài đời để tính giá trị vòng đời kỳ vọng và ngân sách giữ chân không?\"*. Bài học này giải quyết trọn vẹn bài toán **Giải thích mô hình (Explainability)** với **`permutation_importance`** và **`shap.TreeExplainer`**, kết hợp **Hiệu chỉnh xác suất (`CalibratedClassifierCV`)** đo bằng **`brier_score_loss`**.\n\n## Lý thuyết đủ dùng\n\nĐể tin cậy một mô hình dạng hộp đen trên dữ liệu bảng, ta cần ba lớp kiểm chứng độc lập:\n\n1. **Permutation Importance trên tập Validation:** Thay vì tin thuộc tính `feature_importances_` (Gini/Gain MDI) tính ngay trên tập Train (thường thiên vị các biến số liên tục hoặc nhiều hạng mục, thậm chí chấm điểm dương cho cột nhiễu ngẫu nhiên), Permutation Importance xáo trộn ngẫu nhiên một cột $X_j$ trên tập `Validation` giữ kín và đo độ sụt giảm của metric (như `ROC-AUC`).\n2. **SHAP (`TreeExplainer`) dựa trên giá trị Shapley:** Phân rã chính xác mỗi dự đoán cá nhân $f(x)$ thành tổng mức nền kỳ vọng $\\phi_0 = \\mathbb{E}[f(X)]$ cộng với đóng góp có dấu $\\phi_j$ của từng đặc trưng (xem dạng biểu đồ thác nước **Waterfall**):\n\n$$\nf(x) = \\phi_0 + \\sum_{j=1}^{d} \\phi_j, \\qquad \\text{Global Importance}_j = \\frac{1}{n}\\sum_{i=1}^{n} \\lvert \\phi_j^{(i)} \\rvert\n$$\n\n3. **Model Calibration và Brier Score:** Một mô hình xếp hạng tốt (`ROC-AUC` cao) vẫn có thể dự đoán xác suất bị đẩy sát hai biên hoặc lệch dưới tỷ lệ thực tế. Hiệu chỉnh **Sigmoid (Platt scaling)** khớp thêm một đường cong logistic 2 tham số trên tập Calibration, còn **Isotonic Regression** khớp hàm đơn điệu phi tham số. Chất lượng xác suất đo bằng **Brier Score** (càng nhỏ càng tốt):\n\n$$\n\\text{Brier Score} = \\frac{1}{n}\\sum_{i=1}^{n}\\left(\\hat{p}^{(i)} - y^{(i)}\\right)^2\n$$\n\n![Sơ đồ giải thích mô hình và hiệu chỉnh xác suất: Permutation Importance, SHAP Waterfall và CalibratedClassifierCV](/diagrams/mla-04.svg)\n\n**Quan sát hình:** Khối 1 minh họa cách `Permutation Importance` xáo trộn từng cột trên tập `Val` để loại bỏ các cột nhiễu. Khối 2 mô tả biểu đồ `SHAP Waterfall`: bắt đầu từ mức nền `phi_0`, các thanh đỏ đẩy log-odds tăng (`+phi_j`), thanh xanh kéo giảm (`-phi_j`) để cộng ra đúng dự đoán cá nhân `f(x)`. Khối 3 đối chiếu đường cong độ tin cậy (Reliability Diagram) trước và sau `CalibratedClassifierCV`, đưa xác suất dự đoán sát đường chéo lý tưởng và giảm `Brier Score`.\n\n**Đầu vào và đầu ra:** Đầu vào gồm `Pipeline` đã huấn luyện, tập `Validation` giữ kín cho `permutation_importance` và `CalibratedClassifierCV`, cùng tập `Test` cho `shap.TreeExplainer` và đánh giá `brier_score_loss`; đầu ra gồm bảng xếp hạng đặc trưng toàn cục, phân rã SHAP từng mẫu và bộ dự đoán xác suất đã hiệu chỉnh.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Mọi dự án triển khai cho nghiệp vụ cần giải trình (tín dụng, bảo hiểm, y tế, giữ chân khách hàng) và mọi bài toán sử dụng xác suất $\\hat{p}$ để nhân với giá trị tiền tệ hoặc đặt ngưỡng chi phí Bayes.\n- **Cẩn trọng / Không nên dùng:** Không tính Permutation Importance hay chạy Calibration trên chính dữ liệu vừa dùng để train mô hình gốc; không dùng `Isotonic Regression` khi tập calibration có quá ít mẫu (`< 500 - 1,000` mẫu) vì dễ overfit đường bậc thang.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `shap` ([tài liệu](https://shap.readthedocs.io/)) | Tính giá trị Shapley chính xác cho mô hình cây và vẽ Waterfall | `shap.TreeExplainer`, `explainer(X)`, `shap.plots.waterfall`, `shap.summary_plot` | Mô hình cây + bảng đặc trưng -> đối tượng `Explanation` (`.values`, `.base_values`) | Truyền sai không gian dữ liệu (chưa mã hóa khi mô hình học trên OHE); trên `XGBoost` binary, `TreeExplainer` mặc định giải thích ở thang `log-odds` (logit), cần qua `sigmoid` để ra xác suất | `shap.Explainer` tổng quát cho mô hình bất kỳ |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/calibration.html)) | Tính Permutation Importance và hiệu chỉnh xác suất | `permutation_importance`, `CalibratedClassifierCV`, `FrozenEstimator`, `brier_score_loss`, `CalibrationDisplay` | `Pipeline` + `(X_val, y_val)` -> tầm quan trọng & xác suất hiệu chỉnh | Trên `scikit-learn >= 1.6/1.8`, `cv=\"prefit\"` đã bị gỡ bỏ; phải bọc mô hình đã fit bằng `FrozenEstimator(pipe)` hoặc dùng `cv=5` trên tập huấn luyện | `sklearn.inspection.PartialDependenceDisplay` |\n| `xgboost` ([tài liệu](https://xgboost.readthedocs.io/)) | Mô hình cây cơ sở để kiểm chứng MDI, SHAP và Calibration | `XGBClassifier` | Bảng đã xử lý -> logit / xác suất | Để cây quá sâu (`max_depth=6, lr=0.15`) trên tập nhỏ làm xác suất bị lệch biên | `LGBMClassifier`, `RandomForestClassifier` |\n| `matplotlib` ([tài liệu](https://matplotlib.org/)) | Vẽ thanh ngang SHAP global và đường cong hiệu chỉnh xác suất | `plt.subplots`, `ax.barh` | Mảng SHAP / xác suất -> biểu đồ chẩn đoán | Quên `plt.close(fig)` trong script hàng loạt gây tốn RAM | `shap.plots` tích hợp |\n\n## Workflow thực tế\n\nQuy trình giải thích và hiệu chỉnh mô hình chuẩn gồm 6 bước tách biệt dữ liệu rõ ràng:\n\n1. **Chia 3 phần phân tầng (`Train 60% / Val-Calib 20% / Test 20%`):** Trên `datasets/telecom_churn.csv`, dùng `480` mẫu huấn luyện, `160` mẫu vừa để đo Permutation Importance và hiệu chỉnh xác suất, khóa `160` mẫu `Test` đến cuối cùng.\n2. **Kiểm chứng độ trung thực của cột bằng `permutation_importance` trên `Val`:** Xáo trộn từng cột gốc (như `contract_type`, `tenure_months`, `support_tickets`) trên `X_val` (kèm thử một cột nhiễu giả `random_noise`) để tách tín hiệu thật khỏi thiên vị của Gini/Gain MDI.\n3. **Phân tích toàn cục bằng `shap.TreeExplainer`:** Chuyển dữ liệu qua bước tiền xử lý (giữ nguyên tên cột bằng `.set_output(transform=\"pandas\")`), gọi `explainer(X_test_enc)` và xếp hạng theo trung bình trị tuyệt đối `mean(|SHAP|)`.\n4. **Giải thích cục bộ dạng Waterfall cho từng khách hàng:** Chọn ca rủi ro cao nhất, đọc `base_value` $\\phi_0$ và top đóng góp $\\phi_j$ giúp nhân viên CSKH hiểu ngay nguyên nhân cụ thể (ví dụ hợp đồng theo tháng + nhiều vé hỗ trợ).\n5. **Kiểm tra độ hiệu chỉnh xác suất trên `Test`:** Nếu `brier_score_loss`, `log_loss` hoặc `mean(p_hat)` lệch xa tỷ lệ thật, tiến hành hiệu chỉnh bằng `CalibratedClassifierCV(FrozenEstimator(raw_pipe), method=\"sigmoid\")` (hoặc `\"isotonic\"` nếu tập calib đủ lớn) trên `X_val`.\n6. **Xác nhận lại trên `Test`:** Đảm bảo phương pháp hiệu chỉnh giảm `brier_score_loss` và `log_loss` mà không làm tụt `ROC-AUC`.",
+    "summary": "## Tổng kết nhanh\n\n- **Khi nào dùng:** Khi cần giải trình lý do mô hình quyết định (toàn cục và từng cá nhân) và khi cần xác suất $\\hat{p}$ tin cậy theo đúng tần suất thật.\n- **MDI vs Permutation:** Gini/Gain MDI tính trên Train hay chấm điểm cao giả tạo cho cột nhiễu và cột nhiều mức; `permutation_importance` trên tập `Validation` phản ánh giá trị đóng góp thực tế vào metric dự đoán.\n- **SHAP `TreeExplainer`:** Cung cấp thuộc tính cộng tính chính xác $f(x) = \\phi_0 + \\sum \\phi_j$ cho cả xếp hạng toàn cục (`mean(|SHAP|)`) lẫn biểu đồ cục bộ Waterfall từng mẫu.\n- **Calibration trong sklearn 1.8:** Bọc mô hình đã huấn luyện bằng `FrozenEstimator(model)` bên trong `CalibratedClassifierCV` (hoặc dùng `cv=5`) thay cho `cv=\"prefit\"` đã bị gỡ bỏ.\n- **Chọn Sigmoid vs Isotonic:** Trên tập calibration nhỏ (`160` mẫu), `Sigmoid (Platt)` ổn định và giảm tốt `Brier Score` lẫn `LogLoss`, trong khi `Isotonic` dễ quá khớp.",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode đầy đủ tại [mla-04.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/ml-advanced/mla-04.py) chạy hoàn chỉnh trên `datasets/telecom_churn.csv`:\n\n1. **Khối chuẩn bị 3 tập và giữ tên cột (`load_and_split_three_way`, `build_xgb_pipeline`):** Chia dữ liệu thành `Train (480) / Val (160) / Test (160)`. `ColumnTransformer(..., verbose_feature_names_out=False).set_output(transform=\"pandas\")` giữ nguyên tên cột dễ đọc sau `OneHotEncoder` để truyền thẳng vào `shap.TreeExplainer`.\n2. **Khối kiểm chứng MDI vs Permutation (`compare_mdi_vs_permutation`):** Thêm một cột `random_noise ~ N(0, 1)` độc lập hoàn toàn với `churn`, huấn luyện `XGBoost` rồi đối chiếu `feature_importances_` trên tập Train với `permutation_importance(..., n_repeats=20, scoring=\"roc_auc\")` trên tập `Val`.\n3. **Khối giải thích SHAP (`explain_with_shap`):** Dùng `shap.TreeExplainer(xgb_clf)` sinh ma trận Shapley trên tập `Test`, tính `mean(|SHAP|)` toàn cục, chọn mẫu có xác suất churn cao nhất để trích top 5 yếu tố kéo tăng/giảm và kiểm chứng đồng nhất thức $\\sigma(\\phi_0 + \\sum \\phi_j) = \\hat{p}$.\n4. **Khối hiệu chỉnh xác suất (`evaluate_calibration`):** Huấn luyện `XGBoost` cấu hình sâu (`max_depth=6, lr=0.15`) để quan sát hiện tượng lệch xác suất, sau đó bọc qua `FrozenEstimator(raw_pipe)` vào `CalibratedClassifierCV` với `method=\"sigmoid\"` và `method=\"isotonic\"` trên `X_val`, đo `brier_score_loss`, `log_loss`, `roc_auc` và `mean_pred_prob` trên `X_test`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/ml-advanced/mla-04.py` trên `datasets/telecom_churn.csv` (`Train = 480`, `Val/Calib = 160`, `Test = 160`):\n\n1. **Bẫy MDI bị vạch trần bởi Permutation Importance:**\n   - Trên tập Train, Gini/Gain MDI chấm cho cột nhiễu thuần túy `random_noise` tỷ trọng `0.0386`, bằng đúng mức điểm của một biến thật là `monthly_fee` (`0.0386`)!\n   - Khi chuyển sang `permutation_importance` trên tập `Val`, ba biến dẫn đầu là `contract_type` (`0.1028`), `tenure_months` (`0.0899`) và `support_tickets` (`0.0713`), trong khi `random_noise` nhận điểm âm `-0.0085 +- 0.0089`, chứng minh cột này hoàn toàn vô dụng (thậm chí gây nhiễu nhẹ).\n2. **Giải thích toàn cục và cục bộ (Waterfall) bằng `SHAP TreeExplainer`:**\n   - Xếp hạng toàn cục `mean(|SHAP|)` trên thang logit: `contract_type_Month-to-month` (`0.6556`), `tenure_months` (`0.5581`), `support_tickets` (`0.5318`), `monthly_fee` (`0.3467`), `contract_type_Two year` (`0.3255`) và `usage_gb` (`0.2765`).\n   - Tại mẫu Test `#65` có rủi ro cao nhất: mức nền $\\phi_0 = -1.0221$, tổng các đóng góp SHAP kéo log-odds lên `final_logit = +2.2316`, tương ứng $\\sigma(2.2316) = 0.9031$ khớp chính xác `P(churn) = 0.9031`. Các động lực đẩy rủi ro mạnh nhất là `support_tickets = 4.0` (`+1.6720`), `contract_type_Month-to-month = 1.0` (`+0.6017`) và `monthly_fee = 384.4` (`+0.5350`).\n3. **Hiệu quả của `CalibratedClassifierCV` trên tập `Test` (tỷ lệ churn thật `0.2625`):**\n   - `Uncalibrated XGB`: `mean_pred_prob = 0.2051` (bị lệch thấp khá xa mức thật `0.2625`), `Brier = 0.1504`, `LogLoss = 0.4959`, `ROC-AUC = 0.8493`.\n   - `Sigmoid (Platt)`: giữ nguyên hoàn toàn thứ tự xếp hạng `ROC-AUC = 0.8493`, kéo `mean_pred_prob` lên `0.2584` (sát tỷ lệ thật `0.2625`), đồng thời giảm `Brier Score` xuống `0.1454` và giảm mạnh `LogLoss` xuống `0.4543`.\n   - `Isotonic Regression`: do chỉ fit hàm bậc thang trên `160` mẫu calibration nên bị quá khớp nhẹ (`Brier = 0.1517`, `LogLoss = 0.6579`, `ROC-AUC = 0.8384`). Đây là minh chứng thực nghiệm rõ nét cho quy tắc chọn `method=\"sigmoid\"` khi tập hiệu chỉnh nhỏ.\n\n## AI Coding Practice\n\nPrompt mẫu để AI coding assistant triển khai đúng chuẩn giải thích và hiệu chỉnh mô hình trên `scikit-learn 1.8` và `shap`:\n\n```text\nTôi có file datasets/telecom_churn.csv với nhãn churn và các cột [tenure_months, monthly_fee, usage_gb, support_tickets, is_vip, contract_type, payment_method].\nHãy viết script Python dùng scikit-learn 1.8+, xgboost và shap:\n1. Tách phân tầng Train (60%), Val (20%), Test (20%) với random_state=42.\n2. Dùng ColumnTransformer(...).set_output(transform=\"pandas\") + XGBClassifier trong Pipeline, sau đó tính permutation_importance trên tập Val.\n3. Dùng shap.TreeExplainer trên bước clf của Pipeline cho tập Test: in top 6 mean(|SHAP|) và 5 yếu tố đóng góp lớn nhất (cùng base_value) cho mẫu có xác suất churn cao nhất.\n4. Dùng CalibratedClassifierCV(FrozenEstimator(raw_pipe), method=\"sigmoid\") và method=\"isotonic\" fit trên Val, rồi in brier_score_loss, log_loss và roc_auc trên Test.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] `permutation_importance` có chạy trên tập `Val` (hoặc `Test`) giữ kín thay vì tập `Train` không?\n- [ ] Khi truyền dữ liệu vào `shap.TreeExplainer(model)`, dữ liệu đó đã đi qua đúng bước `.named_steps[\"prep\"].transform(...)` để khớp số cột và thứ tự cột với lúc `fit` chưa?\n- [ ] Code hiệu chỉnh xác suất trên `scikit-learn 1.8` có dùng `FrozenEstimator(pipe)` (hoặc `cv=5`) thay vì `cv=\"prefit\"` đã bị loại bỏ không?\n- [ ] Tác giả có kiểm tra `brier_score_loss` và `log_loss` trên `Test` để tránh trường hợp `Isotonic` bị quá khớp khi tập calibration quá nhỏ không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n**Giá trị Shapley (Shapley Values)** xuất phát từ lý thuyết trò chơi hợp tác: đóng góp công bằng $\\phi_j$ của đặc trưng $j$ là trung bình có trọng số mức chênh lệch dự đoán khi thêm đặc trưng $j$ vào mọi tập con đặc trưng $S \\subseteq F \\setminus \\{j\\}$:\n\n$$\n\\phi_j(f, x) = \\sum_{S \\subseteq F \\setminus \\{j\\}} \\frac{\\lvert S \\rvert!\\,(\\lvert F \\rvert - \\lvert S \\rvert - 1)!}{\\lvert F \\rvert!} \\Big[ f_{S \\cup \\{j\\}}(x_{S \\cup \\{j\\}}) - f_S(x_S) \\Big]\n$$\n\nVới mô hình bất kỳ, tính tổng trên $2^{\\lvert F \\rvert}$ tập con là bất khả thi khi $\\lvert F \\rvert$ lớn. Tuy nhiên, thuật toán **TreeSHAP** (Lundberg et al., 2020) khai thác cấu trúc cây quyết định bằng cách theo dõi đồng thời tỷ lệ mẫu đi qua các nhánh để tính **chính xác** giá trị Shapley trong thời gian đa thức $O(T L D^2)$ (với $T$ cây, $L$ lá và độ sâu tối đa $D$).\n\nVề **Hiệu chỉnh xác suất**: Platt Scaling (Sigmoid) biến đổi đầu ra $f(x)$ qua hai tham số học bằng MLE trên tập calibration:\n\n$$\n\\hat{p}_{\\text{cal}}(x) = \\frac{1}{1 + \\exp(A f(x) + B)}\n$$\n\nPhép biến đổi đơn điệu dương giữ nguyên thứ tự xếp hạng (`ROC-AUC` không đổi khi $A < 0$) nhưng kéo chỉnh độ tự tin để khớp tần suất thực nghiệm. Trong khi đó, Isotonic Regression tối ưu một hàm bậc thang không giảm gồm nhiều tham số tự do hơn (PAVA algorithm), nên chỉ phát huy ưu thế khi dữ liệu hiệu chỉnh đủ lớn (thường trên $1,000$ mẫu) và độ lệch xác suất không mang dạng chữ S đơn thuần.\n\n## Tài liệu chính thức và tham khảo\n\n- Scott M. Lundberg & Su-In Lee (`shap-docs`), *A Unified Approach to Interpreting Model Predictions* (NeurIPS 2017) & *From Local Explanations to Global Understanding with Explainable AI for Trees* (Nature Machine Intelligence 2020).\n- scikit-learn Developers (`sklearn`), *1.16 Probability Calibration (`CalibratedClassifierCV`, `FrozenEstimator`)* và *4.2 Permutation Feature Importance*.\n- Alexandria Niculescu-Mizil & Rich Caruana (2005), *Predicting Good Probabilities with Supervised Learning* (ICML 2005)."
+  },
+  "tierHeadings": {
+    "quick": [
+      {
+        "level": 2,
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
+      }
+    ],
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      }
+    ],
+    "deep": [
+      {
+        "level": 2,
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
+      }
+    ]
+  },
+  "readingStats": {
+    "quickWords": 1136,
+    "summaryWords": 161,
+    "practiceWords": 630,
+    "deepWords": 351,
+    "defaultWords": 1297,
+    "totalWords": 2278,
+    "quickMinutes": 8,
+    "practiceMinutes": 13,
+    "deepMinutes": 3
+  },
+  "diagramUrl": "diagrams/mla-04.svg",
+  "quizzes": [
+    {
+      "id": "mla-04-q1",
+      "type": "single_choice",
+      "question": "Khi kiểm chứng trên `telecom_churn.csv` có chèn thêm cột nhiễu ngẫu nhiên `random_noise`, vì sao `permutation_importance` trên tập `Val` đáng tin hơn thuộc tính `feature_importances_` (MDI) của cây quyết định?",
+      "options": [
+        "Vì MDI đo trên tập Train thường gán điểm dương cho cả cột nhiễu nhiều giá trị liên tục, còn Permutation trên Validation đo mức sụt metric thực tế ngoài mẫu",
+        "Vì `permutation_importance` luôn trả về giá trị dương lớn hơn `0.1` cho mọi đặc trưng",
+        "Vì `feature_importances_` chỉ chạy được với Logistic Regression",
+        "Vì `permutation_importance` tự động loại bỏ các cột tương quan cao mà không ảnh hưởng điểm số"
+      ],
+      "correctAnswer": 0,
+      "explanation": "MDI cộng dồn mức giảm bất thuần ngay trên tập Train nên cột `random_noise` vẫn được dùng để chia nhánh (`0.0386`); khi xáo trộn trên Validation, `random_noise` cho `perm_auc_drop = -0.0085`, lật tẩy ngay tính vô dụng của nó."
+    },
+    {
+      "id": "mla-04-q2",
+      "type": "true_false",
+      "question": "Trong `scikit-learn 1.8`, khi hiệu chỉnh xác suất cho một mô hình đã huấn luyện sẵn trên tập `X_train`, ta truyền `cv='prefit'` trực tiếp vào `CalibratedClassifierCV`.",
+      "correctAnswer": false,
+      "explanation": "Sai. Tham số `cv='prefit'` đã bị loại bỏ trong `scikit-learn 1.8`; thay vào đó phải bọc mô hình đã fit bằng `FrozenEstimator(model)` rồi truyền vào `CalibratedClassifierCV(FrozenEstimator(model), method='sigmoid').fit(X_val, y_val)`."
+    },
+    {
+      "id": "mla-04-q3",
+      "type": "single_choice",
+      "question": "Khi tập hiệu chỉnh (Calibration set) chỉ có kích thước nhỏ (ví dụ `160` mẫu trên `telecom_churn.csv`), phương pháp hiệu chỉnh nào thường an toàn hơn và vì sao?",
+      "options": [
+        "`Isotonic Regression` vì nó khớp được mọi hình dạng đường cong phi tuyến với rất nhiều bậc thang",
+        "`Sigmoid (Platt scaling)` vì chỉ ước lượng 2 tham số nên ít quá khớp, giúp giảm cả `Brier Score` và `LogLoss`",
+        "Không cần tách tập hiệu chỉnh, fit luôn `Isotonic` trên `X_train`",
+        "Đặt `learning_rate` thật cao để mô hình cây tự hiệu chỉnh"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Thực nghiệm trên `160` mẫu calibration của `telecom_churn.csv` cho thấy `Sigmoid` giảm `Brier Score` (`0.1504 -> 0.1454`) và `LogLoss` (`0.4959 -> 0.4543`), trong khi `Isotonic` quá khớp làm `LogLoss` tăng vọt lên `0.6579`."
+    },
+    {
+      "id": "mla-04-q4",
+      "type": "code_output",
+      "question": "Với mô hình XGBoost nhị phân, `shap.TreeExplainer` cho mẫu Test có `base_value = -1.0` và tổng các giá trị SHAP $\\sum \\phi_j = +2.0$ trên thang log-odds. Xác suất dự đoán lớp 1 thu được là bao nhiêu?\n```python\nimport math\nlogit = -1.0 + 2.0\np = 1.0 / (1.0 + math.exp(-logit))\nprint(round(p, 4))\n```",
+      "options": [
+        "0.5",
+        "0.8808",
+        "0.7311",
+        "1.0"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Nhờ thuộc tính cộng tính của SHAP trên thang log-odds, `logit = -1.0 + 2.0 = 1.0`, đưa qua hàm Sigmoid cho `1 / (1 + e^-1) = 0.7311`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "mla-04-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích cấu trúc SHAP TreeExplainer và Calibration",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đọc đoạn code dưới đây và hoàn thiện hàm `analyze_explain_calib_code()` trả về 4 thông tin:\n1. `'shap_output_scale'`: Thang đo mặc định mà `shap.TreeExplainer(xgb_clf)` giải thích cho mô hình phân loại nhị phân (`'log-odds (logit)'`).\n2. `'calibration_split'`: Tập dữ liệu dùng để gọi `.fit(...)` cho `CalibratedClassifierCV` (`'X_val (tập hiệu chỉnh độc lập)'`).\n3. `'sklearn18_api'`: Lớp bọc mô hình đã huấn luyện sẵn trên `scikit-learn 1.8` (`'FrozenEstimator(pipe)'`).\n4. `'brier_goal'`: Chiều cải thiện của `brier_score_loss` (`'Thấp hơn là xác suất hiệu chỉnh tốt hơn'`).",
+      "starterCode": "# Đoạn code cần đọc:\n# explainer = shap.TreeExplainer(raw_pipe.named_steps[\"clf\"])\n# shap_exp = explainer(X_test_enc)\n# cal = CalibratedClassifierCV(FrozenEstimator(raw_pipe), method=\"sigmoid\").fit(X_val, y_val)\n# score = brier_score_loss(y_test, cal.predict_proba(X_test)[:, 1])\n\ndef analyze_explain_calib_code() -> dict:\n    return {\n        \"shap_output_scale\": \"\",\n        \"calibration_split\": \"\",\n        \"sklearn18_api\": \"\",\n        \"brier_goal\": \"\",\n    }\n\nprint(analyze_explain_calib_code())",
+      "sampleInput": "Code SHAP TreeExplainer + CalibratedClassifierCV(FrozenEstimator)",
+      "sampleOutput": "{'shap_output_scale': 'log-odds (logit)', 'calibration_split': 'X_val (tập hiệu chỉnh độc lập)', 'sklearn18_api': 'FrozenEstimator(pipe)', 'brier_goal': 'Thấp hơn là xác suất hiệu chỉnh tốt hơn'}",
+      "hints": [
+        "`TreeExplainer` của `XGBClassifier` mặc định cộng các giá trị SHAP trên thang raw margin (logit) trước khi qua sigmoid.",
+        "`CalibratedClassifierCV` không được fit trên `X_train` (đã quá khớp) hay `X_test` (rò rỉ).",
+        "`Brier Score` là MSE giữa xác suất dự đoán và nhãn `0/1` nên càng nhỏ càng chuẩn."
+      ],
+      "solution": "def analyze_explain_calib_code() -> dict:\n    return {\n        \"shap_output_scale\": \"log-odds (logit)\",\n        \"calibration_split\": \"X_val (tập hiệu chỉnh độc lập)\",\n        \"sklearn18_api\": \"FrozenEstimator(pipe)\",\n        \"brier_goal\": \"Thấp hơn là xác suất hiệu chỉnh tốt hơn\",\n    }",
+      "explanation": "Nắm rõ thang đo đầu ra của `TreeExplainer`, cách tách tập hiệu chỉnh độc lập `X_val`, API `FrozenEstimator` của `scikit-learn 1.8` và ý nghĩa `Brier Score` giúp tránh sai lầm khi triển khai thực tế.",
+      "rubric": [
+        "Xác định đúng thang đo logit của SHAP XGBoost.",
+        "Nhận diện đúng tập hiệu chỉnh X_val và FrozenEstimator.",
+        "Hiểu đúng chiều tối ưu của Brier Score."
+      ]
+    },
+    {
+      "id": "mla-04-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Đổi metric Permutation Importance sang ROC-AUC",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Trên phân tách 60/20/20 phân tầng của `datasets/telecom_churn.csv` (`random_state=42`), hãy huấn luyện `XGBClassifier(n_estimators=140, max_depth=4, learning_rate=0.06, subsample=0.85, colsample_bytree=0.85, eval_metric='logloss', random_state=42, n_jobs=1)` sau `ColumnTransformer` (giữ tên cột với `.set_output(transform='pandas')`) rồi chạy `permutation_importance` trên `(X_val, y_val)` với `scoring='roc_auc'`, `n_repeats=15`, `random_state=42`. Trả về dictionary 3 đặc trưng đầu bảng theo độ giảm ROC-AUC (làm tròn 4 chữ số).",
+      "starterCode": "import pandas as pd\nimport xgboost as xgb\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.inspection import permutation_importance\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\n\ndef top_permutation_features_roc_auc(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(top_permutation_features_roc_auc(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'contract_type': 0.1098, 'tenure_months': 0.1014, 'support_tickets': 0.0637}",
+      "hints": [
+        "Gọi `permutation_importance(pipe, X_val, y_val, n_repeats=15, scoring='roc_auc', random_state=42, n_jobs=1)` trực tiếp lên `Pipeline` để nó tự xáo trộn từng cột gốc của `X_val`.",
+        "Ghép `zip(X_val.columns, perm.importances_mean)` rồi sắp xếp giảm dần lấy 3 phần tử đầu."
+      ],
+      "solution": "def top_permutation_features_roc_auc(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n        (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), cat_cols),\n    ], verbose_feature_names_out=False).set_output(transform=\"pandas\")\n    clf = xgb.XGBClassifier(n_estimators=140, max_depth=4, learning_rate=0.06, subsample=0.85, colsample_bytree=0.85, eval_metric=\"logloss\", random_state=42, n_jobs=1)\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", clf)]).fit(X_train, y_train)\n    perm = permutation_importance(pipe, X_val, y_val, n_repeats=15, scoring=\"roc_auc\", random_state=42, n_jobs=1)\n    pairs = sorted(zip(X_val.columns, perm.importances_mean), key=lambda x: x[1], reverse=True)[:3]\n    return {col: round(float(val), 4) for col, val in pairs}",
+      "explanation": "Chạy `permutation_importance` trên `Pipeline` giúp đánh giá theo từng cột nghiệp vụ gốc (`contract_type`, `tenure_months`, `support_tickets`) mà không bị phân tán thành nhiều cột One-Hot.",
+      "rubric": [
+        "Tách 3 tập phân tầng và chỉ chạy permutation_importance trên X_val.",
+        "Dùng đúng scoring='roc_auc' và n_repeats=15.",
+        "Trích xuất đúng top 3 đặc trưng theo importances_mean."
+      ]
+    },
+    {
+      "id": "mla-04-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi Calibration scikit-learn 1.8 và rò rỉ tập Train",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code Calibration dưới đây có 2 lỗi: (1) dùng `cv='prefit'` đã bị gỡ bỏ trong `scikit-learn 1.8`, và (2) gọi `.fit(X_train, y_train)` cho bước hiệu chỉnh ngay trên chính tập vừa dùng để train mô hình sâu `XGBClassifier(max_depth=6, learning_rate=0.15, n_estimators=220)`. Hãy viết hàm `fixed_calibration_sklearn18(df)` dùng `FrozenEstimator(raw_pipe)` fit trên `(X_val, y_val)` với `method='sigmoid'`, rồi trả về `raw_brier`, `sigmoid_brier` và `sigmoid_logloss` trên `X_test`.",
+      "starterCode": "# CẢNH BÁO: CODE SỬ DỤNG API CŨ VÀ FIT CALIBRATION SAI TẬP\nimport pandas as pd\nimport xgboost as xgb\nfrom sklearn.calibration import CalibratedClassifierCV\nfrom sklearn.metrics import brier_score_loss, log_loss\n\n# Buggy:\n# cal = CalibratedClassifierCV(raw_pipe, method=\"sigmoid\", cv=\"prefit\").fit(X_train, y_train)\n\ndef fixed_calibration_sklearn18(df: pd.DataFrame) -> dict[str, float]:\n    # Viết bản sửa sạch lỗi tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_calibration_sklearn18(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'raw_brier': 0.1504, 'sigmoid_brier': 0.1454, 'sigmoid_logloss': 0.4543}",
+      "hints": [
+        "Import `FrozenEstimator` từ `sklearn.frozen`.",
+        "Huấn luyện `raw_pipe` trên `(X_train, y_train)`, rồi gọi `CalibratedClassifierCV(FrozenEstimator(raw_pipe), method='sigmoid').fit(X_val, y_val)`.",
+        "Đánh giá `brier_score_loss` và `log_loss` trên `(X_test, y_test)`."
+      ],
+      "solution": "from sklearn.compose import ColumnTransformer\nfrom sklearn.frozen import FrozenEstimator\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\n\ndef fixed_calibration_sklearn18(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([(\"num\", SimpleImputer(strategy=\"median\"), num_cols), (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), cat_cols)], verbose_feature_names_out=False).set_output(transform=\"pandas\")\n    clf = xgb.XGBClassifier(n_estimators=220, max_depth=6, learning_rate=0.15, subsample=0.85, colsample_bytree=0.85, eval_metric=\"logloss\", random_state=42, n_jobs=1)\n    raw_pipe = Pipeline([(\"prep\", prep), (\"clf\", clf)]).fit(X_train, y_train)\n    sig_cal = CalibratedClassifierCV(FrozenEstimator(raw_pipe), method=\"sigmoid\").fit(X_val, y_val)\n    p_raw = raw_pipe.predict_proba(X_test)[:, 1]\n    p_sig = sig_cal.predict_proba(X_test)[:, 1]\n    return {\n        \"raw_brier\": round(float(brier_score_loss(y_test, p_raw)), 4),\n        \"sigmoid_brier\": round(float(brier_score_loss(y_test, p_sig)), 4),\n        \"sigmoid_logloss\": round(float(log_loss(y_test, p_sig)), 4),\n    }",
+      "explanation": "Dùng `FrozenEstimator` khóa trọng số mô hình gốc và chỉ ước lượng 2 tham số đường cong Sigmoid trên tập `X_val` giữ kín giúp giảm cả `Brier Score` (`0.1504 -> 0.1454`) và `LogLoss` (`0.4959 -> 0.4543`).",
+      "rubric": [
+        "Thay thế cv='prefit' bằng FrozenEstimator chuẩn scikit-learn 1.8.",
+        "Fit CalibratedClassifierCV trên X_val độc lập thay vì X_train.",
+        "Tính đúng brier_score_loss và log_loss trên X_test."
+      ]
+    },
+    {
+      "id": "mla-04-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Tính SHAP toàn cục và xác nhận cộng tính cục bộ",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Áp dụng `shap.TreeExplainer` cho `XGBClassifier(n_estimators=140, max_depth=4, learning_rate=0.06, subsample=0.85, colsample_bytree=0.85, random_state=42)` (sau `ColumnTransformer(...).set_output(transform='pandas')`) huấn luyện trên `X_train` (split 60/20/20). Trả về dictionary gồm `'top3_global_shap'` (top 3 đặc trưng theo `mean(|SHAP|)` trên `X_test`) và `'sample0_prob_from_shap'` (xác suất lớp 1 suy ra từ `sigmoid(base_values[0] + sum(values[0]))`).",
+      "starterCode": "import numpy as np\nimport pandas as pd\nimport shap\nimport xgboost as xgb\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\n\ndef apply_shap_global_and_local(df: pd.DataFrame) -> dict[str, object]:\n    # Áp dụng shap.TreeExplainer trên X_test đã mã hóa\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(apply_shap_global_and_local(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'top3_global_shap': {'contract_type_Month-to-month': 0.6556, 'tenure_months': 0.5581, 'support_tickets': 0.5318}, 'sample0_prob_from_shap': 0.0245}",
+      "hints": [
+        "Gọi `X_te_enc = pipe.named_steps['prep'].transform(X_test)` để thu DataFrame đã biến đổi có đúng tên cột.",
+        "Khởi tạo `explainer = shap.TreeExplainer(pipe.named_steps['clf'])` và `sv = explainer(X_te_enc)`.",
+        "Tính `margin0 = float(sv.base_values[0]) + float(np.sum(sv.values[0]))`, rồi quy đổi `1.0 / (1.0 + np.exp(-margin0))`."
+      ],
+      "solution": "def apply_shap_global_and_local(df: pd.DataFrame) -> dict[str, object]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    prep = ColumnTransformer([\n        (\"num\", SimpleImputer(strategy=\"median\"), [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]),\n        (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), [\"contract_type\", \"payment_method\"]),\n    ], verbose_feature_names_out=False).set_output(transform=\"pandas\")\n    clf = xgb.XGBClassifier(n_estimators=140, max_depth=4, learning_rate=0.06, subsample=0.85, colsample_bytree=0.85, eval_metric=\"logloss\", random_state=42, n_jobs=1)\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", clf)]).fit(X_train, y_train)\n    X_te_enc = pipe.named_steps[\"prep\"].transform(X_test)\n    sv = shap.TreeExplainer(pipe.named_steps[\"clf\"])(X_te_enc)\n    top3 = sorted(zip(X_te_enc.columns, np.abs(sv.values).mean(axis=0)), key=lambda x: x[1], reverse=True)[:3]\n    margin0 = float(sv.base_values[0]) + float(np.sum(sv.values[0]))\n    return {\n        \"top3_global_shap\": {k: round(float(v), 4) for k, v in top3},\n        \"sample0_prob_from_shap\": round(float(1.0 / (1.0 + np.exp(-margin0))), 4),\n    }",
+      "explanation": "Tổng của `base_values[0]` và tất cả đóng góp đặc trưng `values[0]` qua hàm `sigmoid` tái tạo chính xác xác suất dự đoán `0.0245` của khách hàng ít rủi ro đầu tiên trong tập Test.",
+      "rubric": [
+        "Truyền đúng ma trận đã biến đổi khớp với lúc fit vào TreeExplainer.",
+        "Xếp hạng chính xác top 3 mean(|SHAP|) toàn cục.",
+        "Kiểm chứng đúng công thức cộng tính logit và chuyển sang xác suất bằng sigmoid."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

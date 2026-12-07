@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import numpy as np
+import torch
+import torchvision.ops as tv_ops
 
 
 def compute_iou_matrix(boxes_a: np.ndarray, boxes_b: np.ndarray) -> np.ndarray:
@@ -196,3 +198,44 @@ if __name__ == "__main__":
     report_75 = evaluate_map_single_threshold(preds_sample, gts_sample, num_classes=2, iou_threshold=0.75)
     print("mAP@0.50:", report_50)
     print("mAP@0.75:", report_75)
+
+
+def verify_nms_with_torchvision(
+    boxes: np.ndarray,
+    scores: np.ndarray,
+    labels: np.ndarray,
+    iou_threshold: float = 0.5,
+) -> dict[str, list[int]]:
+    """Đối chiếu trực tiếp torchvision.ops.nms (agnostic) với torchvision.ops.batched_nms (class-aware)."""
+    bt = torch.tensor(boxes, dtype=torch.float32)
+    st = torch.tensor(scores, dtype=torch.float32)
+    lt = torch.tensor(labels, dtype=torch.int64)
+    agnostic_keep = tv_ops.nms(bt, st, iou_threshold=iou_threshold).tolist()
+    aware_keep = tv_ops.batched_nms(bt, st, lt, iou_threshold=iou_threshold).tolist()
+    return {"agnostic_keep": agnostic_keep, "class_aware_keep": aware_keep}
+
+
+def convert_yolo_cxcywh_to_pixel_xyxy(
+    boxes_cxcywh: np.ndarray,
+    img_w: float,
+    img_h: float,
+) -> np.ndarray:
+    """Quy đổi hộp [cx, cy, w, h] chuẩn hóa [0, 1] sang pixel xyxy kẹp gọn trong [0, W] x [0, H]."""
+    arr = np.asarray(boxes_cxcywh, dtype=np.float64)
+    if arr.ndim != 2 or arr.shape[1] != 4 or img_w <= 0 or img_h <= 0:
+        raise ValueError("boxes_cxcywh phải có shape (N, 4) và img_w, img_h > 0.")
+    cx = arr[:, 0] * img_w
+    cy = arr[:, 1] * img_h
+    bw = arr[:, 2] * img_w
+    bh = arr[:, 3] * img_h
+    x1 = np.clip(cx - 0.5 * bw, 0.0, img_w)
+    y1 = np.clip(cy - 0.5 * bh, 0.0, img_h)
+    x2 = np.clip(cx + 0.5 * bw, 0.0, img_w)
+    y2 = np.clip(cy + 0.5 * bh, 0.0, img_h)
+    return np.round(np.stack([x1, y1, x2, y2], axis=1), 2)
+
+
+if __name__ == "__main__":
+    print("ex2:", verify_nms_with_torchvision(boxes_nms, scores_nms, labels_nms, iou_threshold=0.5))
+    yolo_boxes = np.array([[0.5, 0.5, 0.4, 0.5], [0.1, 0.1, 0.3, 0.3]], dtype=np.float64)
+    print("ex3:", convert_yolo_cxcywh_to_pixel_xyxy(yolo_boxes, 100.0, 80.0).tolist())

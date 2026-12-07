@@ -1,0 +1,137 @@
+{
+  "lessonId": "ml-18",
+  "quizzes": [
+    {
+      "id": "ml-18-q1",
+      "type": "single_choice",
+      "question": "Vì sao chạy `SelectKBest(k=15).fit_transform(X, y)` trên toàn bộ bảng trước khi gọi `cross_val_score` lại khiến tập dữ liệu nhiễu thuần đạt Accuracy cao giả tạo (`~0.74`)?",
+      "options": [
+        "Vì `SelectKBest` đã dùng nhãn `y` của cả các fold kiểm định để chọn ra 15 cột tình cờ tương quan với mẫu kiểm định",
+        "Vì `cross_val_score` luôn tự động bật `shuffle=False` nếu đầu vào đã giảm chiều",
+        "Vì `StandardScaler` không thể tính phương sai khi số cột giảm xuống còn 15",
+        "Vì `LogisticRegression` mặc định dùng tập validation để cập nhật trọng số"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Khi chọn đặc trưng trên toàn bộ `(X, y)` bên ngoài CV, nhãn của fold validation bị lộ gián tiếp vào bước lọc đặc trưng. Khi đặt `SelectKBest` vào trong `Pipeline`, kết quả trở về mức đoán ngẫu nhiên thực sự (`~0.47`)."
+    },
+    {
+      "id": "ml-18-q2",
+      "type": "single_choice",
+      "question": "Khi dữ liệu y tế gồm 240 lần đo từ 30 bệnh nhân (mỗi bệnh nhân có 8 lần tái khám cùng nhãn), chiến lược nào ngăn mô hình học thuộc đặc điểm từng cá nhân bệnh nhân?",
+      "options": [
+        "`KFold(n_splits=5, shuffle=True)`",
+        "`StratifiedKFold(n_splits=5, shuffle=True)`",
+        "`GroupKFold(n_splits=5)` kèm tham số `groups=patient_id`",
+        "`train_test_split(test_size=0.2, random_state=42)` không truyền nhóm"
+      ],
+      "correctAnswer": 2,
+      "explanation": "`GroupKFold` bảo đảm mọi lần đo của cùng một bệnh nhân nằm trọn trong Train hoặc trọn trong Validation, ngăn hoàn toàn việc nhận mặt cá nhân khiến Accuracy vọt ảo."
+    },
+    {
+      "id": "ml-18-q3",
+      "type": "true_false",
+      "question": "Trên chuỗi thời gian có xu hướng hoặc tự tương quan như `retail_sales_daily.csv`, dùng `KFold(shuffle=True)` cho phép mô hình học từ các ngày tương lai để nội suy quá khứ, làm `RMSE` thấp hơn giả tạo so với `TimeSeriesSplit`.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Trong thực nghiệm của `ml-18.py`, `KFold(shuffle=True)` cho `RMSE = 17.4577` còn `TimeSeriesSplit` đo đúng khả năng dự báo tương lai cho `RMSE = 21.2534`."
+    },
+    {
+      "id": "ml-18-q4",
+      "type": "code_output",
+      "question": "Đoạn code dưới đây kiểm tra phân bố lớp dương ở từng fold khi nhãn `y` xếp cuối bảng sẽ in ra hai danh sách nào?\n```python\nimport numpy as np\nfrom sklearn.model_selection import KFold, StratifiedKFold\n\ny = np.array([0] * 160 + [1] * 40)\nX = np.zeros((200, 1))\nkf = [int(y[va].sum()) for _, va in KFold(n_splits=5, shuffle=False).split(X)]\nskf = [int(y[va].sum()) for _, va in StratifiedKFold(n_splits=5, shuffle=True, random_state=42).split(X, y)]\nprint(kf, skf)\n```",
+      "options": [
+        "[8, 8, 8, 8, 8] [0, 0, 0, 0, 40]",
+        "[0, 0, 0, 0, 40] [8, 8, 8, 8, 8]",
+        "[10, 10, 10, 10, 0] [8, 8, 8, 8, 8]",
+        "[0, 0, 0, 20, 20] [4, 8, 8, 10, 10]"
+      ],
+      "correctAnswer": 1,
+      "explanation": "`KFold(shuffle=False)` cắt tuần tự 5 khúc nên cả 40 mẫu dương ở cuối dồn hết vào fold thứ 5 (`[0, 0, 0, 0, 40]`), còn `StratifiedKFold` giữ đều mỗi fold 8 mẫu dương (`[8, 8, 8, 8, 8]`)."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-18-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Bắt bệnh 2 lỗi rò rỉ dữ liệu trong quy trình CV y tế",
+      "dataset": "Dữ liệu bệnh nhân có nhiều lần đo mỗi người (patient_id)",
+      "prompt": "Đọc đoạn code dưới đây và trả lời 4 khóa trong `analyze_leakage_scenario()`:\n1. `'has_scaling_leakage'`: Bool cho biết bước chuẩn hóa có bị rò rỉ trước CV không.\n2. `'has_group_leakage'`: Bool cho biết cách chia fold có làm rò rỉ theo bệnh nhân không.\n3. `'correct_splitter'`: Tên lớp splitter đúng cần thay thế (`'GroupKFold'` hay `'StratifiedKFold'`).\n4. `'fix_summary'`: Một câu tóm tắt ngắn cách sửa chuẩn.",
+      "starterCode": "# Đoạn code cần đọc:\n# X_scaled = StandardScaler().fit_transform(X)\n# cv = KFold(n_splits=5, shuffle=True, random_state=42)\n# scores = cross_val_score(LogisticRegression(), X_scaled, y, cv=cv)\n# (Biết bảng X có nhiều lần tái khám cho mỗi patient_id nằm trong mảng groups)\n\ndef analyze_leakage_scenario() -> dict:\n    return {\n        \"has_scaling_leakage\": None,\n        \"has_group_leakage\": None,\n        \"correct_splitter\": \"\",\n        \"fix_summary\": \"\",\n    }\n\nprint(analyze_leakage_scenario())",
+      "sampleInput": "Code gọi StandardScaler().fit_transform(X) trước KFold trên dữ liệu theo patient_id",
+      "sampleOutput": "{'has_scaling_leakage': True, 'has_group_leakage': True, 'correct_splitter': 'GroupKFold', 'fix_summary': 'Đưa StandardScaler vào trong Pipeline và thay KFold bằng GroupKFold theo patient_id.'}",
+      "hints": [
+        "Kiểm tra `StandardScaler().fit_transform(X)` có chạy trên toàn bộ `X` trước `cross_val_score` không.",
+        "Kiểm tra xem `patient_id` có được bảo vệ không bị tách đôi qua các fold không.",
+        "Dùng `Pipeline` và `GroupKFold` kèm `groups=patient_id`."
+      ],
+      "solution": "def analyze_leakage_scenario() -> dict:\n    return {\n        \"has_scaling_leakage\": True,\n        \"has_group_leakage\": True,\n        \"correct_splitter\": \"GroupKFold\",\n        \"fix_summary\": \"Đưa StandardScaler vào trong Pipeline và thay KFold bằng GroupKFold theo patient_id.\",\n    }",
+      "explanation": "Đoạn code mắc cùng lúc hai bẫy leakage: tính mean/std toàn tập trước khi tách fold và trộn các lần đo của cùng bệnh nhân vào cả Train lẫn Validation.",
+      "rubric": [
+        "Nhận diện đúng cả hai lỗi scaling leakage và group leakage.",
+        "Chọn đúng `GroupKFold` và giải pháp `Pipeline`."
+      ]
+    },
+    {
+      "id": "ml-18-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tạo dự đoán Out-of-Fold (OOF) sạch trên telecom_churn.csv",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Hoàn thiện hàm `compute_churn_oof_metrics(df_churn, n_splits=5)` để:\n1. Khóa riêng 20% Test (`stratify=y, random_state=42`).\n2. Trên 80% Dev còn lại (`X_dev, y_dev`), chạy `StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)` với `Pipeline` (`ColumnTransformer` + `LogisticRegression(max_iter=1000, random_state=42)`).\n3. Điền đầy vector `oof_probs` theo `val_idx` và trả về `fold_aucs`, `oof_roc_auc`, `oof_pr_auc` (làm tròn 4 chữ số).",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import average_precision_score, roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef compute_churn_oof_metrics(df_churn: pd.DataFrame, n_splits: int = 5) -> dict[str, object]:\n    # Chỉnh sửa code tại đây để trả về fold_aucs, oof_roc_auc, oof_pr_auc\n    pass\n\ndf_c = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compute_churn_oof_metrics(df_c, n_splits=5))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng, khóa 20% Test -> 640 dòng Dev)",
+      "sampleOutput": "{'fold_aucs': [0.8429, 0.7894, 0.8154, 0.8714, 0.8773], 'oof_roc_auc': 0.8394, 'oof_pr_auc': 0.6224}",
+      "hints": [
+        "Khởi tạo `oof_probs = np.empty(len(X_dev), dtype=np.float64)` trước vòng lặp `StratifiedKFold`.",
+        "Dùng `X_dev.iloc[tr_idx]` và `y_dev.iloc[tr_idx]` khi fit `Pipeline` ở từng fold.",
+        "Gán `oof_probs[va_idx] = pipe.predict_proba(X_dev.iloc[va_idx])[:, 1]` để bảo toàn thứ tự mẫu."
+      ],
+      "solution": "def compute_churn_oof_metrics(df_churn: pd.DataFrame, n_splits: int = 5) -> dict[str, object]:\n    X = df_churn.drop(columns=[\"churn\"])\n    y = df_churn[\"churn\"]\n    X_dev, _, y_dev, _ = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=SEED)\n    oof_probs = np.empty(len(X_dev), dtype=np.float64)\n    fold_aucs: list[float] = []\n    for tr_idx, va_idx in skf.split(X_dev, y_dev):\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=SEED))])\n        pipe.fit(X_dev.iloc[tr_idx], y_dev.iloc[tr_idx])\n        probs = pipe.predict_proba(X_dev.iloc[va_idx])[:, 1]\n        oof_probs[va_idx] = probs\n        fold_aucs.append(round(float(roc_auc_score(y_dev.iloc[va_idx], probs)), 4))\n    return {\n        \"fold_aucs\": fold_aucs,\n        \"oof_roc_auc\": round(float(roc_auc_score(y_dev, oof_probs)), 4),\n        \"oof_pr_auc\": round(float(average_precision_score(y_dev, oof_probs)), 4),\n    }",
+      "explanation": "Vector `oof_probs` tích hợp dự đoán sạch trên toàn bộ 640 mẫu Dev mà không làm rò rỉ nhãn, giúp đo trung thực `OOF ROC-AUC = 0.8394` và `OOF PR-AUC = 0.6224`.",
+      "rubric": [
+        "Tách khóa Test trước khi chạy StratifiedKFold.",
+        "Đặt tiền xử lý vào trong từng fold và điền đúng chỉ số `oof_probs[va_idx]`."
+      ]
+    },
+    {
+      "id": "ml-18-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Chữa lỗi SelectKBest ngoài CV và Group Leakage",
+      "dataset": "Dữ liệu nhóm 25 thực thể x 8 lần đo (200 dòng)",
+      "prompt": "Đoạn code lỗi gọi `SelectKBest(k=8).fit_transform(X, y)` bên ngoài CV và dùng `KFold(shuffle=True)` khiến Accuracy bị thổi giả tạo lên trên `0.90`. Hãy viết lại hàm `fixed_group_cv(X, y, groups)` đưa `SelectKBest`, `StandardScaler`, `LogisticRegression(max_iter=1000, random_state=42)` vào `Pipeline` và dùng `GroupKFold(n_splits=5)` để trả về Accuracy trung bình thật (làm tròn 4 chữ số).",
+      "starterCode": "import numpy as np\nfrom sklearn.datasets import make_classification\nfrom sklearn.feature_selection import SelectKBest, f_classif\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import GroupKFold, cross_val_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\nSEED = 42\n\n# Buggy code:\n# X_sel = SelectKBest(f_classif, k=8).fit_transform(X, y)\n# acc = cross_val_score(LogisticRegression(), X_sel, y, cv=KFold(5, shuffle=True, random_state=SEED)).mean()\n\ndef fixed_group_cv(X: np.ndarray, y: np.ndarray, groups: np.ndarray) -> float:\n    # Viết bản sửa sạch rò rỉ tại đây\n    pass\n\nrng = np.random.default_rng(SEED)\nn_groups, per_grp = 25, 8\ngroups_demo = np.repeat(np.arange(n_groups), per_grp)\nX_base, _ = make_classification(n_samples=n_groups * per_grp, n_features=16, n_informative=4, random_state=SEED)\nX_demo = X_base + rng.normal(0.0, 0.2, size=X_base.shape)\ny_demo = rng.integers(0, 2, size=n_groups)[groups_demo]\nprint(fixed_group_cv(X_demo, y_demo, groups_demo))",
+      "sampleInput": "25 nhóm, mỗi nhóm 8 dòng có nhãn ngẫu nhiên theo nhóm",
+      "sampleOutput": "0.495",
+      "hints": [
+        "Đặt `('select', SelectKBest(score_func=f_classif, k=min(8, X.shape[1])))` là bước đầu tiên của `Pipeline`.",
+        "Thêm `('scaler', StandardScaler())` và `('clf', LogisticRegression(max_iter=1000, random_state=SEED))`.",
+        "Truyền `groups=groups, cv=GroupKFold(n_splits=5)` vào `cross_val_score`."
+      ],
+      "solution": "def fixed_group_cv(X: np.ndarray, y: np.ndarray, groups: np.ndarray) -> float:\n    k_eff = min(8, X.shape[1])\n    pipe = Pipeline([\n        (\"select\", SelectKBest(score_func=f_classif, k=k_eff)),\n        (\"scaler\", StandardScaler()),\n        (\"clf\", LogisticRegression(max_iter=1000, random_state=SEED)),\n    ])\n    scores = cross_val_score(pipe, X, y, groups=groups, cv=GroupKFold(n_splits=5))\n    return round(float(scores.mean()), 4)",
+      "explanation": "Nhãn các nhóm vốn gán ngẫu nhiên nên năng lực tổng quát cho nhóm mới phải quanh `0.50`. Khi sửa hết rò rỉ bằng `Pipeline` và `GroupKFold`, Accuracy phản ánh đúng thực chất là `0.495`.",
+      "rubric": [
+        "Đưa `SelectKBest` và `StandardScaler` vào bên trong `Pipeline`.",
+        "Dùng `GroupKFold(n_splits=5)` kèm tham số `groups=groups`."
+      ]
+    },
+    {
+      "id": "ml-18-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): KFold ngẫu nhiên vs TimeSeriesSplit trên retail_sales_daily.csv",
+      "dataset": "datasets/retail_sales_daily.csv",
+      "prompt": "Sắp xếp `retail_sales_daily.csv` theo cột `date`, tạo cột chỉ số thời gian `t_idx = 0..n-1` và dùng `KNeighborsRegressor(n_neighbors=3)` trên 4 đặc trưng `['t_idx', 'promo', 'is_holiday', 'temperature_c']` để dự báo `sales`. Hãy viết hàm `compare_time_cv_leakage(df_retail)` đo `RMSE` trung bình qua `KFold(n_splits=5, shuffle=True, random_state=42)` so với `TimeSeriesSplit(n_splits=5)` và trả về dictionary gồm `kfold_leaky_rmse` và `timeseriessplit_clean_rmse`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.model_selection import KFold, TimeSeriesSplit, cross_val_score\nfrom sklearn.neighbors import KNeighborsRegressor\n\nSEED = 42\n\ndef compare_time_cv_leakage(df_retail: pd.DataFrame) -> dict[str, float]:\n    # So sánh RMSE của KFold(shuffle=True) với TimeSeriesSplit\n    pass\n\ndf_r = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(compare_time_cv_leakage(df_r))",
+      "sampleInput": "datasets/retail_sales_daily.csv (730 dòng)",
+      "sampleOutput": "{'kfold_leaky_rmse': 17.4577, 'timeseriessplit_clean_rmse': 21.2534}",
+      "hints": [
+        "Gọi `df_sorted = df_retail.sort_values('date').reset_index(drop=True)` trước khi gán `t_idx = np.arange(len(df_sorted), dtype=float)`.",
+        "Dùng `scoring='neg_root_mean_squared_error'` trong `cross_val_score` rồi lấy `-scores.mean()`.",
+        "So sánh `KFold(n_splits=5, shuffle=True, random_state=SEED)` và `TimeSeriesSplit(n_splits=5)`."
+      ],
+      "solution": "def compare_time_cv_leakage(df_retail: pd.DataFrame) -> dict[str, float]:\n    df_sorted = df_retail.sort_values(\"date\").reset_index(drop=True).copy()\n    df_sorted[\"t_idx\"] = np.arange(len(df_sorted), dtype=float)\n    X = df_sorted[[\"t_idx\", \"promo\", \"is_holiday\", \"temperature_c\"]].to_numpy()\n    y = df_sorted[\"sales\"].to_numpy()\n    knn = KNeighborsRegressor(n_neighbors=3)\n    kf_rmse = -cross_val_score(knn, X, y, cv=KFold(n_splits=5, shuffle=True, random_state=SEED), scoring=\"neg_root_mean_squared_error\").mean()\n    ts_rmse = -cross_val_score(knn, X, y, cv=TimeSeriesSplit(n_splits=5), scoring=\"neg_root_mean_squared_error\").mean()\n    return {\n        \"kfold_leaky_rmse\": round(float(kf_rmse), 4),\n        \"timeseriessplit_clean_rmse\": round(float(ts_rmse), 4),\n    }",
+      "explanation": "`KFold(shuffle=True)` cho phép KNN mượn hàng xóm ngay phía sau trong tương lai nên giảm giả tạo RMSE xuống `17.4577`, còn `TimeSeriesSplit` kiểm chứng dự báo tương lai thật sự cho RMSE `21.2534`.",
+      "rubric": [
+        "Sắp xếp dữ liệu theo `date` tăng dần.",
+        "Chạy đúng cả hai splitter với cùng mô hình và cùng metric RMSE."
+      ]
+    }
+  ]
+}

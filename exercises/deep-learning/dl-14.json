@@ -4,68 +4,141 @@
     {
       "id": "dl-14-q1",
       "type": "single_choice",
-      "question": "Một ảnh đầu vào có kích thước không gian $H_{\\text{in}} = W_{\\text{in}} = 28$ đi qua lớp `nn.Conv2d` với `kernel_size=5`, `padding=2`, `stride=2`, `dilation=1`. Kích thước không gian đầu ra $(H_{\\text{out}}, W_{\\text{out}})$ là bao nhiêu?",
+      "question": "Trong PyTorch, quy ước thứ tự chiều của tensor ảnh 4D đưa vào `nn.Conv2d` là gì?",
       "options": [
-        "`(14, 14)`",
-        "`(28, 28)`",
-        "`(15, 15)`",
-        "`(12, 12)`"
+        "`(N, H, W, C)` (Channels-Last giống OpenCV/NumPy)",
+        "`(N, C, H, W)` (Batch, Channels, Height, Width - Channels-First)",
+        "`(C, N, H, W)`",
+        "`(N, H*W*C)` (vector phẳng 2D)"
       ],
-      "correctAnswer": 0,
-      "explanation": "Áp dụng công thức sàn nguyên: $H_{\\text{out}} = \\lfloor (28 + 2 \\cdot 2 - 5) / 2 \\rfloor + 1 = \\lfloor 27 / 2 \\rfloor + 1 = 14$, tương tự $W_{\\text{out}} = 14$."
+      "correctAnswer": 1,
+      "explanation": "PyTorch dùng chuẩn Channels-First `(N, C, H, W)`. Khi nhận ảnh từ NumPy/OpenCV `(N, H, W, C)`, bắt buộc gọi `.permute(0, 3, 1, 2)` trước khi đưa vào `nn.Conv2d`."
     },
     {
       "id": "dl-14-q2",
       "type": "code_output",
-      "question": "Đoạn code PyTorch sau in ra kích thước tensor nào?\n```python\nimport torch\nimport torch.nn as nn\n\nx = torch.randn(4, 3, 16, 16)\nblock = nn.Sequential(\n    nn.Conv2d(3, 8, kernel_size=3, stride=1, padding=1),\n    nn.ReLU(),\n    nn.MaxPool2d(kernel_size=2, stride=2),\n    nn.Conv2d(8, 16, kernel_size=1, stride=1, padding=0),\n)\nprint(tuple(block(x).shape))\n```",
+      "question": "Cho tensor đặc trưng đầu vào kích thước `(8, 16, 32, 32)` đi qua `nn.Conv2d(16, 32, kernel_size=3, padding=1, stride=2)`. Kích thước đầu ra chính xác là bao nhiêu?",
       "options": [
-        "`(4, 16, 16, 16)`",
-        "`(4, 16, 8, 8)`",
-        "`(4, 16, 6, 6)`",
-        "`(4, 8, 8, 8)`"
+        "`(8, 32, 16, 16)` (do $H_{\\text{out}} = \\lfloor (32 + 2 - 3) / 2 \\rfloor + 1 = 16$)",
+        "`(8, 32, 32, 32)`",
+        "`(8, 16, 16, 16)`",
+        "`(8, 32, 15, 15)`"
       ],
-      "correctAnswer": 1,
-      "explanation": "`Conv2d(3, 8, 3, padding=1)` giữ `16 x 16` với `8` kênh, `MaxPool2d(2, 2)` giảm còn `(4, 8, 8, 8)`, và `Conv2d(8, 16, 1)` tăng lên `16` kênh thành `(4, 16, 8, 8)`."
+      "correctAnswer": 0,
+      "explanation": "Áp dụng công thức $\\lfloor (32 + 2\\times 1 - 3) / 2 \\rfloor + 1 = \\lfloor 31 / 2 \\rfloor + 1 = 15 + 1 = 16$, kết hợp số kênh đầu ra `32` cho ra `(8, 32, 16, 16)`."
     },
     {
       "id": "dl-14-q3",
       "type": "true_false",
-      "question": "Nếu dùng cùng lớp `nn.Conv2d(3, 32, kernel_size=5, bias=True)`, mô hình nhận ảnh `224 x 224` sẽ có số tham số học được nhiều hơn mô hình nhận ảnh `32 x 32`.",
-      "correctAnswer": false,
-      "explanation": "Sai. Nhờ chia sẻ trọng số, mỗi bộ lọc `5 x 5` trên `3` kênh chỉ có `32 * (3 * 5 * 5 + 1) = 2432` tham số, hoàn toàn độc lập với $(H, W)$."
+      "question": "Lớp `nn.AdaptiveAvgPool2d((1, 1))` trước lớp `nn.Linear` giúp mạng CNN tiếp nhận được ảnh đầu vào với nhiều độ phân giải `(H, W)` khác nhau mà không làm thay đổi số chiều đầu vào của lớp `nn.Linear` cuối cùng.",
+      "correctAnswer": true,
+      "explanation": "Đúng. `AdaptiveAvgPool2d((1, 1))` luôn lấy trung bình toàn bộ mỗi bản đồ kênh `(H, W)` về đúng `(1, 1)`, biến `(N, C, H, W)` thành `(N, C, 1, 1)` dù `H, W` là 28 hay 40."
     },
     {
       "id": "dl-14-q4",
       "type": "single_choice",
-      "question": "Xét cùng số kênh $C_{\\text{in}} = C_{\\text{out}} = C$, vì sao các kiến trúc CNN hiện đại thường xếp chồng hai lớp `Conv 3x3` (`stride=1, padding=1`) thay vì dùng một lớp `Conv 5x5` (`stride=1, padding=2`)?",
+      "question": "Tác dụng thực tế của lớp `nn.Conv2d(in_channels, out_channels, kernel_size=1)` (tích chập 1x1) trong các kiến trúc CNN hiện đại là gì?",
       "options": [
-        "Hai lớp `3x3` tự động nhân đôi số lượng kênh đầu ra mà không cần khai báo `out_channels`",
-        "Lớp `Conv 5x5` không hỗ trợ ảnh có nhiều hơn `1` kênh màu",
-        "Cùng đạt vùng cảm thụ `5x5`, nhưng hai lớp `3x3` tiêu tốn ít tham số hơn (`18C^2` so với `25C^2`) và chèn thêm được một hàm kích hoạt phi tuyến ở giữa",
-        "Hai lớp `3x3` cho vùng cảm thụ `6x6` lớn hơn và loại bỏ hoàn toàn nhu cầu dùng hàm kích hoạt"
+        "Tăng kích thước chiều cao và chiều rộng `(H, W)` lên gấp đôi",
+        "Thay thế hoàn toàn hàm kích hoạt phi tuyến `ReLU`",
+        "Làm phẳng tensor 4D thành vector 1D",
+        "Trộn thông tin xuyên suốt các kênh tại mỗi điểm ảnh để tăng hoặc nén số kênh đặc trưng với rất ít tham số, giữ nguyên `(H, W)`"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Tích chập `1x1` hoạt động như một tầng chiếu tuyến tính tại từng tọa độ không gian `(h, w)`, giúp nén hoặc mở rộng số kênh nhanh chóng (được dùng rộng rãi trong ResNet Bottleneck và Inception)."
+    },
+    {
+      "id": "dl-14-q5",
+      "type": "code_output",
+      "question": "Bắt đầu từ ảnh gốc ($r_0 = 1, j_0 = 1$), cho chuỗi 4 tầng lần lượt là `Conv(3x3, s=1, p=1)`, `Conv(3x3, s=1, p=1)`, `MaxPool(2x2, s=2)` và `Conv(3x3, s=1, p=1)`. Vùng cảm thụ (Receptive Field) sau tầng thứ tư có kích thước bao nhiêu?",
+      "options": [
+        "`6x6`",
+        "`8x8`",
+        "`10x10` (do sau `MaxPool` bước nhảy hiệu dụng `jump` tăng lên `2`)",
+        "`5x5`"
       ],
       "correctAnswer": 2,
-      "explanation": "Hai lớp `3x3` (`stride=1`) đạt vùng cảm thụ $r_2 = 1 + 2 + 2 = 5$, chỉ tốn $18C^2$ trọng số thay vì $25C^2$ của `5x5` và thêm một lớp phi tuyến."
+      "explanation": "Theo công thức $r_\\ell = r_{\\ell-1} + (k_\\ell - 1) j_{\\ell-1}$: qua hai lớp `3x3` (`j=1`) cho `3 -> 5`; qua `MaxPool(2x2, s=2)` cho `r=5+(2-1)*1=6` và `j=2`; qua lớp `Conv(3x3)` cuối cho `r=6+(3-1)*2=10`, tức `10x10`."
     }
   ],
   "exercises": [
     {
       "id": "dl-14-ex1",
-      "title": "Cài đặt Conv2D đa kênh và MaxPool2D bằng NumPy",
-      "prompt": "Viết hai hàm `conv2d_nchw(X, W, b=None, stride=1, padding=0)` và `maxpool2d_nchw(X, kernel_size=2, stride=2, padding=0)` bằng NumPy cho tensor ảnh 4 chiều dạng `(N, C, H, W)`. Hàm `conv2d_nchw` nhận `X` kích thước `(N, C_in, H_in, W_in)`, bộ lọc `W` kích thước `(C_out, C_in, K_h, K_w)`, vector `b` tùy chọn kích thước `(C_out,)`, đệm số `0` theo hai trục không gian khi `padding > 0` và tính cross-correlation đúng chuẩn `torch.nn.functional.conv2d`. Hàm `maxpool2d_nchw` đệm `-np.inf` khi `padding > 0` và lấy giá trị cực đại trên từng cửa sổ `kernel_size x kernel_size` độc lập theo từng kênh. Cả hai hàm phải kiểm tra tính hợp lệ của số chiều, số kênh, siêu tham số và kích thước đầu ra (`>= 1`), ném `ValueError` nếu vi phạm.",
-      "starterCode": "import numpy as np\n\ndef conv2d_nchw(\n    X: np.ndarray,\n    W: np.ndarray,\n    b: np.ndarray | None = None,\n    stride: int = 1,\n    padding: int = 0,\n) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef maxpool2d_nchw(\n    X: np.ndarray,\n    kernel_size: int = 2,\n    stride: int = 2,\n    padding: int = 0,\n) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\nx_sample = np.array(\n    [[[[1.0, 2.0, 0.0, 3.0], [4.0, 1.0, 2.0, 1.0], [0.0, 3.0, 1.0, 2.0], [2.0, 1.0, 0.0, 1.0]]]]\n)\nw_sample = np.array([[[[1.0, 0.0], [-1.0, 2.0]]]])\nb_sample = np.array([1.0])\n\nc_out = conv2d_nchw(x_sample, w_sample, b=b_sample, stride=1, padding=0)\np_out = maxpool2d_nchw(c_out, kernel_size=2, stride=1, padding=0)\nprint(\"conv_shape:\", c_out.shape)\nprint(\"conv_row0:\", c_out[0, 0, 0].astype(int).tolist())\nprint(\"pool_shape:\", p_out.shape)\nprint(\"pool_vals:\", p_out[0, 0].astype(int).tolist())",
-      "sampleInput": "X=(1, 1, 4, 4), W=(1, 1, 2, 2), b=[1.0], conv stride=1, padding=0 -> pool kernel_size=2, stride=1",
-      "sampleOutput": "conv_shape: (1, 1, 3, 3)\nconv_row0: [0, 6, 1]\npool_shape: (1, 1, 2, 2)\npool_vals: [[11, 6], [11, 6]]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Truy vết tensor shape qua Conv2d, MaxPool2d và AdaptiveAvgPool2d",
+      "dataset": "Tensor đầu vào (8, 3, 32, 32)",
+      "prompt": "Đọc chuỗi lớp tích chập sau cho đầu vào `x = torch.randn(8, 3, 32, 32)` và hoàn thành `trace_cnn_shapes()`:\n- `conv1 = nn.Conv2d(3, 16, kernel_size=3, padding=1, stride=1)`\n- `pool1 = nn.MaxPool2d(kernel_size=2, stride=2)`\n- `conv2 = nn.Conv2d(16, 32, kernel_size=3, padding=1, stride=2)`\n- `gap = nn.AdaptiveAvgPool2d((1, 1))`\nTrả về dictionary các shape tuple `'after_conv1'`, `'after_pool1'`, `'after_conv2'`, `'after_gap'`.",
+      "starterCode": "def trace_cnn_shapes() -> dict[str, object]:\n    return {\n        \"after_conv1\": None,\n        \"after_pool1\": None,\n        \"after_conv2\": None,\n        \"after_gap\": None,\n    }\n\nprint(trace_cnn_shapes())",
+      "sampleInput": "x (8, 3, 32, 32)",
+      "sampleOutput": "{'after_conv1': (8, 16, 32, 32), 'after_pool1': (8, 16, 16, 16), 'after_conv2': (8, 32, 8, 8), 'after_gap': (8, 32, 1, 1)}",
       "hints": [
-        "Kiểm tra `X.ndim == 4`, `W.ndim == 4`, `X.shape[1] == W.shape[1]`, `stride > 0`, `padding >= 0` và tính kích thước đầu ra `out_dim = (size_in + 2 * padding - kernel) // stride + 1`, ném `ValueError` nếu `out_dim <= 0`.",
-        "Dùng `np.pad(x_arr, ((0, 0), (0, 0), (padding, padding), (padding, padding)), mode='constant', constant_values=0.0)` cho `conv2d_nchw`; tại mỗi vị trí `(oh, ow)`, cắt cửa sổ `patch = x_padded[:, :, oh*stride : oh*stride+k_h, ow*stride : ow*stride+k_w]` rồi nhân tích vô hướng với `w_arr` qua `np.einsum('nchw,ochw->no', patch, w_arr)`.",
-        "Với `maxpool2d_nchw`, dùng `constant_values=-np.inf` khi đệm để phần đệm không làm sai kết quả `np.max(window, axis=(2, 3))`."
+        "`kernel_size=3, padding=1, stride=1` bảo toàn nguyên vẹn `(32, 32)`.",
+        "`MaxPool2d(2, 2)` chia đôi còn `(16, 16)`, sau đó `Conv2d` với `stride=2` chia đôi tiếp xuống `(8, 8)`."
       ],
-      "solution": "import numpy as np\n\ndef _compute_out_dim(size_in: int, kernel_size: int, padding: int, stride: int) -> int:\n    if size_in <= 0 or kernel_size <= 0 or stride <= 0 or padding < 0:\n        raise ValueError(\"size_in, kernel_size, stride phải > 0 và padding phải >= 0.\")\n    out_dim = (size_in + 2 * padding - kernel_size) // stride + 1\n    if out_dim <= 0:\n        raise ValueError(\"Kích thước đầu ra <= 0; hãy kiểm tra lại kernel_size, stride, padding.\")\n    return out_dim\n\ndef conv2d_nchw(\n    X: np.ndarray,\n    W: np.ndarray,\n    b: np.ndarray | None = None,\n    stride: int = 1,\n    padding: int = 0,\n) -> np.ndarray:\n    x_arr = np.asarray(X, dtype=np.float64)\n    w_arr = np.asarray(W, dtype=np.float64)\n    if x_arr.ndim != 4 or w_arr.ndim != 4:\n        raise ValueError(\"X phải có 4 chiều (N, C_in, H, W_in) và W phải có 4 chiều (C_out, C_in, K_h, K_w).\")\n    n_batch, c_in, h_in, w_in = x_arr.shape\n    c_out, w_c_in, k_h, k_w = w_arr.shape\n    if n_batch == 0 or c_in == 0 or c_out == 0:\n        raise ValueError(\"Số lượng mẫu và số kênh phải lớn hơn 0.\")\n    if c_in != w_c_in:\n        raise ValueError(\"Số kênh đầu vào của X và W phải khớp nhau.\")\n    b_arr = None\n    if b is not None:\n        b_arr = np.asarray(b, dtype=np.float64)\n        if b_arr.shape != (c_out,):\n            raise ValueError(f\"bias b phải có dạng ({c_out},).\")\n    h_out = _compute_out_dim(h_in, k_h, padding, stride)\n    w_out = _compute_out_dim(w_in, k_w, padding, stride)\n    if padding > 0:\n        x_padded = np.pad(x_arr, ((0, 0), (0, 0), (padding, padding), (padding, padding)), mode=\"constant\", constant_values=0.0)\n    else:\n        x_padded = x_arr\n    out = np.zeros((n_batch, c_out, h_out, w_out), dtype=np.float64)\n    for oh in range(h_out):\n        hs = oh * stride\n        for ow in range(w_out):\n            ws = ow * stride\n            patch = x_padded[:, :, hs : hs + k_h, ws : ws + k_w]\n            out[:, :, oh, ow] = np.einsum(\"nchw,ochw->no\", patch, w_arr)\n    if b_arr is not None:\n        out += b_arr.reshape(1, c_out, 1, 1)\n    return out\n\ndef maxpool2d_nchw(\n    X: np.ndarray,\n    kernel_size: int = 2,\n    stride: int = 2,\n    padding: int = 0,\n) -> np.ndarray:\n    x_arr = np.asarray(X, dtype=np.float64)\n    if x_arr.ndim != 4 or x_arr.shape[0] == 0 or x_arr.shape[1] == 0:\n        raise ValueError(\"X phải là tensor 4 chiều khác rỗng (N, C, H, W).\")\n    n_batch, channels, h_in, w_in = x_arr.shape\n    h_out = _compute_out_dim(h_in, kernel_size, padding, stride)\n    w_out = _compute_out_dim(w_in, kernel_size, padding, stride)\n    if padding > 0:\n        x_padded = np.pad(x_arr, ((0, 0), (0, 0), (padding, padding), (padding, padding)), mode=\"constant\", constant_values=-np.inf)\n    else:\n        x_padded = x_arr\n    out = np.zeros((n_batch, channels, h_out, w_out), dtype=np.float64)\n    for oh in range(h_out):\n        hs = oh * stride\n        for ow in range(w_out):\n            ws = ow * stride\n            window = x_padded[:, :, hs : hs + kernel_size, ws : ws + kernel_size]\n            out[:, :, oh, ow] = np.max(window, axis=(2, 3))\n    return out",
+      "solution": "def trace_cnn_shapes() -> dict[str, object]:\n    return {\n        \"after_conv1\": (8, 16, 32, 32),\n        \"after_pool1\": (8, 16, 16, 16),\n        \"after_conv2\": (8, 32, 8, 8),\n        \"after_gap\": (8, 32, 1, 1),\n    }",
+      "explanation": "Nắm công thức $\\lfloor (H + 2P - K) / S \\rfloor + 1$ giúp xác định chính xác kích thước không gian từng tầng trước khi gọi `.forward()`.",
       "rubric": [
-        "Kiểm tra đầy đủ số chiều tensor, sự khớp nhau của số kênh đầu vào C_in, kích thước bias và tính hợp lệ của kích thước đầu ra.",
-        "Cài đặt chính xác tích chập 2D đa kênh (cộng dồn trên C_in, K_h, K_w) và đệm số 0 đúng hai trục không gian (H, W).",
-        "Cài đặt chính xác Max Pooling 2D độc lập theo kênh với đệm -np.inf, khớp đầu ra mẫu và đối chiếu đúng với PyTorch."
+        "Tính đúng số kênh `C` và kích thước `(H, W)` sau từng bước `Conv2d`, `MaxPool2d` và `AdaptiveAvgPool2d`."
+      ]
+    },
+    {
+      "id": "dl-14-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Thiết kế FlexibleAdaptiveCNN dùng Conv 1x1 và GAP",
+      "dataset": "Ảnh (2, 3, 28, 28) và (2, 3, 40, 40)",
+      "prompt": "Hoàn thiện lớp `FlexibleAdaptiveCNN(in_channels=3, num_classes=5)` gồm: `Conv2d(in_channels, 32, 3, padding=1, bias=False) -> BatchNorm2d(32) -> ReLU()`, nối tiếp bằng tích chập nén kênh `Conv2d(32, 16, kernel_size=1, bias=False) -> BatchNorm2d(16) -> ReLU()`, kết thúc bằng `AdaptiveAvgPool2d((1, 1))`, `torch.flatten(..., start_dim=1)` và `Linear(16, num_classes)` để chạy được trên cả ảnh 28x28 lẫn 40x40.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\nclass FlexibleAdaptiveCNN(nn.Module):\n    def __init__(self, in_channels: int = 3, num_classes: int = 5) -> None:\n        super().__init__()\n        # Định nghĩa self.backbone (có Conv 1x1 nén 32 -> 16 và GAP) và self.head\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        pass\n\ntorch.manual_seed(42)\nacnn = FlexibleAdaptiveCNN(in_channels=3, num_classes=5)\nacnn.eval()\nwith torch.no_grad():\n    o28 = acnn(torch.randn(2, 3, 28, 28))\n    o40 = acnn(torch.randn(2, 3, 40, 40))\nprint({\"out_28\": tuple(o28.shape), \"out_40\": tuple(o40.shape), \"params\": sum(p.numel() for p in acnn.parameters())})",
+      "sampleInput": "Ảnh 28x28 và 40x40 qua cùng mô hình FlexibleAdaptiveCNN",
+      "sampleOutput": "{'out_28': (2, 5), 'out_40': (2, 5), 'params': 1557}",
+      "hints": [
+        "Đặt `bias=False` ở các lớp `Conv2d` ngay trước `BatchNorm2d`.",
+        "Dùng `torch.flatten(self.backbone(x), start_dim=1)` trước `self.head`."
+      ],
+      "solution": "class FlexibleAdaptiveCNN(nn.Module):\n    def __init__(self, in_channels: int = 3, num_classes: int = 5) -> None:\n        super().__init__()\n        self.backbone = nn.Sequential(\n            nn.Conv2d(in_channels, 32, kernel_size=3, padding=1, bias=False),\n            nn.BatchNorm2d(32),\n            nn.ReLU(),\n            nn.Conv2d(32, 16, kernel_size=1, bias=False),\n            nn.BatchNorm2d(16),\n            nn.ReLU(),\n            nn.AdaptiveAvgPool2d((1, 1)),\n        )\n        self.head = nn.Linear(16, num_classes)\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        return self.head(torch.flatten(self.backbone(x), start_dim=1))",
+      "explanation": "Nhờ `Conv 1x1` nén chiều và `AdaptiveAvgPool2d((1, 1))`, mô hình chỉ tốn `1,557` tham số và tự động thích nghi cả ảnh 28x28 lẫn 40x40.",
+      "rubric": [
+        "Có đủ `Conv 3x3`, `Conv 1x1`, `BatchNorm2d` và `AdaptiveAvgPool2d((1, 1))`.",
+        "Dùng `torch.flatten(..., start_dim=1)` trước `Linear(16, num_classes)`."
+      ]
+    },
+    {
+      "id": "dl-14-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi layout NHWC, dtype uint8 và view(-1) gộp nhầm trục batch",
+      "dataset": "Batch ảnh NumPy (4, 16, 16, 3) kiểu uint8",
+      "prompt": "Đoạn code gợi ý mắc ba lỗi khi nhận ảnh `uint8` dạng `(N, H, W, C)` từ OpenCV/NumPy: truyền thẳng vào `Conv2d` (sai trục kênh), giữ kiểu `uint8` chưa chia `255.0`, và dùng `x.view(-1)` trước `Linear` làm gộp cả trục batch `N`. Hãy sửa `fixed_cnn_image_forward(img_nhwc_uint8)` để đổi sang `(N, C, H, W)` `float32` chia `255.0`, cho qua `Conv2d(3, 8, 3, padding=1, bias=False) -> BatchNorm2d(8) -> ReLU -> AdaptiveAvgPool2d((1, 1)) -> Flatten(start_dim=1) -> Linear(8, 4)` (seed `42`, `eval()` + `no_grad()`).",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\n\ndef fixed_cnn_image_forward(img_nhwc_uint8: np.ndarray) -> dict[str, object]:\n    # Chuyển (N, H, W, C) uint8 -> (N, C, H, W) float32 / 255.0 và dùng nn.Flatten(start_dim=1)\n    pass\n\nprint(fixed_cnn_image_forward(np.full((4, 16, 16, 3), 255, dtype=np.uint8)))",
+      "sampleInput": "Mảng uint8 (4, 16, 16, 3) giá trị 255",
+      "sampleOutput": "{'input_nchw_shape': (4, 3, 16, 16), 'logits_shape': (4, 4), 'input_max': 1.0}",
+      "hints": [
+        "Gọi `torch.from_numpy(img_nhwc_uint8).permute(0, 3, 1, 2).contiguous().float() / 255.0`.",
+        "Thay `view(-1)` bằng `nn.Flatten(start_dim=1)` để bảo toàn trục batch `4`."
+      ],
+      "solution": "def fixed_cnn_image_forward(img_nhwc_uint8: np.ndarray) -> dict[str, object]:\n    torch.manual_seed(42)\n    x_nchw = torch.from_numpy(img_nhwc_uint8).permute(0, 3, 1, 2).contiguous().float() / 255.0\n    net = nn.Sequential(\n        nn.Conv2d(3, 8, kernel_size=3, padding=1, bias=False),\n        nn.BatchNorm2d(8),\n        nn.ReLU(),\n        nn.AdaptiveAvgPool2d((1, 1)),\n        nn.Flatten(start_dim=1),\n        nn.Linear(8, 4),\n    )\n    net.eval()\n    with torch.no_grad():\n        logits = net(x_nchw)\n    return {\n        \"input_nchw_shape\": tuple(x_nchw.shape),\n        \"logits_shape\": tuple(logits.shape),\n        \"input_max\": float(x_nchw.max().item()),\n    }",
+      "explanation": "Đổi trục `.permute(0, 3, 1, 2)` đưa kênh `3` lên đúng vị trí thứ hai, chia `255.0` chuẩn hóa về `[0, 1]` và `Flatten(start_dim=1)` giữ nguyên batch size `4`.",
+      "rubric": [
+        "Đổi đúng thứ tự trục sang `(N, C, H, W)` và kiểu `float32` trong `[0, 1]`.",
+        "Giữ nguyên trục batch `N` bằng `nn.Flatten(start_dim=1)`."
+      ]
+    },
+    {
+      "id": "dl-14-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): DigitMLP vs DigitCNN trên ảnh gốc và ảnh dịch 1 pixel",
+      "dataset": "sklearn.datasets.load_digits (1,797 ảnh 8x8)",
+      "prompt": "Viết hàm `compare_mlp_vs_cnn_shift()` nạp `load_digits()`, đưa pixel về `[0, 1]` shape `(N, 1, 8, 8)`, tách `train_test_split(test_size=0.20, stratify=labels, random_state=42)`. Lần lượt huấn luyện (15 epochs, `batch_size=64, shuffle=True`, `AdamW(lr=5e-3, weight_decay=1e-3)`, `seed=42`) mô hình `'MLP'` (`Flatten(1) -> Linear(64, 48) -> ReLU -> Linear(48, 10)`) và `'CNN'` (`Conv2d(1, 12, 3, padding=1, bias=False) -> BN -> ReLU -> MaxPool2d(2) -> Conv2d(12, 24, 3, padding=1, bias=False) -> BN -> ReLU -> AdaptiveAvgPool2d((1, 1)) -> Flatten(1) -> Linear(24, 10)`). Đo Test Accuracy trên `X_te` gốc và `X_te_shift` dịch phải 1 pixel, trả về `{params, acc_orig, acc_shift_1px}`.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\nfrom sklearn.datasets import load_digits\nfrom sklearn.model_selection import train_test_split\nfrom torch.utils.data import DataLoader, TensorDataset\n\ndef compare_mlp_vs_cnn_shift() -> dict[str, dict[str, float]]:\n    # So sánh MLP và CNN trên tập Digits gốc và tập dịch 1 pixel\n    pass\n\nprint(compare_mlp_vs_cnn_shift())",
+      "sampleInput": "load_digits (8x8), 15 epochs AdamW",
+      "sampleOutput": "{'MLP': {'params': 3610, 'acc_orig': 0.9722, 'acc_shift_1px': 0.4694}, 'CNN': {'params': 3022, 'acc_orig': 0.975, 'acc_shift_1px': 0.9167}}",
+      "hints": [
+        "Tạo ảnh dịch phải 1 pixel bằng `X_te_shift = np.zeros_like(X_te); X_te_shift[:, :, :, 1:] = X_te[:, :, :, :-1]`.",
+        "Reset `torch.manual_seed(42)` ngay trước mỗi mô hình và dùng `DataLoader(..., batch_size=64, shuffle=True)`."
+      ],
+      "solution": "def compare_mlp_vs_cnn_shift() -> dict[str, dict[str, float]]:\n    digits = load_digits()\n    images = (digits.images / 16.0).astype(np.float32)[:, None, :, :]\n    labels = digits.target.astype(np.int64)\n    X_tr, X_te, y_tr, y_te = train_test_split(images, labels, test_size=0.20, stratify=labels, random_state=42)\n    X_te_shift = np.zeros_like(X_te)\n    X_te_shift[:, :, :, 1:] = X_te[:, :, :, :-1]\n    X_te_t, y_te_t = torch.from_numpy(X_te), torch.from_numpy(y_te)\n    X_shift_t = torch.from_numpy(X_te_shift)\n    criterion = nn.CrossEntropyLoss()\n    results: dict[str, dict[str, float]] = {}\n    def make_mlp() -> nn.Module:\n        return nn.Sequential(nn.Flatten(1), nn.Linear(64, 48), nn.ReLU(), nn.Linear(48, 10))\n    def make_cnn() -> nn.Module:\n        return nn.Sequential(\n            nn.Conv2d(1, 12, kernel_size=3, padding=1, bias=False), nn.BatchNorm2d(12), nn.ReLU(), nn.MaxPool2d(2),\n            nn.Conv2d(12, 24, kernel_size=3, padding=1, bias=False), nn.BatchNorm2d(24), nn.ReLU(),\n            nn.AdaptiveAvgPool2d((1, 1)), nn.Flatten(1), nn.Linear(24, 10),\n        )\n    for name, builder in [(\"MLP\", make_mlp), (\"CNN\", make_cnn)]:\n        torch.manual_seed(42)\n        loader = DataLoader(TensorDataset(torch.from_numpy(X_tr), torch.from_numpy(y_tr)), batch_size=64, shuffle=True)\n        model = builder()\n        opt = torch.optim.AdamW(model.parameters(), lr=5e-3, weight_decay=1e-3)\n        for _ in range(15):\n            model.train()\n            for bx, by in loader:\n                opt.zero_grad(set_to_none=True)\n                criterion(model(bx), by).backward()\n                opt.step()\n        model.eval()\n        with torch.no_grad():\n            acc_orig = float((model(X_te_t).argmax(dim=1) == y_te_t).float().mean().item())\n            acc_shift = float((model(X_shift_t).argmax(dim=1) == y_te_t).float().mean().item())\n        results[name] = {\"params\": sum(p.numel() for p in model.parameters()), \"acc_orig\": round(acc_orig, 4), \"acc_shift_1px\": round(acc_shift, 4)}\n    return results",
+      "explanation": "Với ít tham số hơn (`3,022` so với `3,610`), `CNN` đạt độ chính xác cao hơn trên ảnh gốc (`0.9750`) và vượt trội tuyệt đối khi dịch 1 pixel (`0.9167` so với `0.4694` của `MLP`).",
+      "rubric": [
+        "Chuẩn hóa và tách dữ liệu phân tầng khớp yêu cầu.",
+        "Đánh giá công bằng cả hai mô hình trên ảnh gốc và ảnh dịch 1 pixel trong `eval() + no_grad()`."
       ]
     }
   ]

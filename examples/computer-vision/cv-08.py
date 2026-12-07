@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
+import tempfile
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 
@@ -11,7 +13,10 @@ import numpy as np
 from sklearn.model_selection import train_test_split
 import torch
 import torch.nn as nn
+from torch.utils.data import DataLoader, TensorDataset
+from torchvision import datasets as tv_datasets
 import torchvision.models as tv_models
+from torchvision.transforms import v2
 
 SEED = 42
 CLASS_NAMES = [
@@ -327,7 +332,33 @@ def train_and_evaluate_pipeline() -> None:
         f"Train RGB mean={[round(float(v), 3) for v in train_mean]}"
     )
 
-    # Kiểm tra nhanh tương thích shape với torchvision ResNet-18 (không tải trọng số từ mạng)
+    # Minh họa quy trình chuẩn torchvision ImageFolder + DataLoader + transforms.v2 trên thư mục ảnh tạm
+    v2_eval_tf = v2.Compose(
+        [
+            v2.Resize((32, 32), antialias=True),
+            v2.ToImage(),
+            v2.ToDtype(torch.float32, scale=True),
+            v2.Normalize(mean=train_mean.tolist(), std=train_std.tolist()),
+        ]
+    )
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        ds_root = Path(tmp_dir)
+        for cls_idx, cls_name in enumerate(CLASS_NAMES):
+            cls_dir = ds_root / cls_name
+            cls_dir.mkdir(parents=True, exist_ok=True)
+            sample_indices = np.where(y_tr == cls_idx)[0][:2]
+            for j, idx in enumerate(sample_indices):
+                cv2.imwrite(str(cls_dir / f"sample_{j}.png"), x_tr_bgr[idx])
+        folder_ds = tv_datasets.ImageFolder(root=str(ds_root), transform=v2_eval_tf)
+        folder_loader = DataLoader(folder_ds, batch_size=4, shuffle=False)
+        batch_imgs, batch_lbls = next(iter(folder_loader))
+        print(
+            f"ImageFolder demo: n={len(folder_ds)}, class_to_idx={folder_ds.class_to_idx} | "
+            f"DataLoader batch={tuple(batch_imgs.shape)}, labels={batch_lbls.tolist()}"
+        )
+
+    # Kiểm tra nhanh tương thích shape với torchvision ResNet-18 (weights=None offline;
+    # trong thực tế dùng tv_models.resnet18(weights=tv_models.ResNet18_Weights.DEFAULT))
     resnet_ref = tv_models.resnet18(weights=None, num_classes=len(CLASS_NAMES))
     resnet_ref.eval()
     with torch.no_grad():
@@ -340,15 +371,13 @@ def train_and_evaluate_pipeline() -> None:
 
     best_val_acc = -1.0
     best_state: dict[str, torch.Tensor] | None = None
-    batch_size = 100
+    train_loader = DataLoader(TensorDataset(x_tr, y_tr_t), batch_size=100, shuffle=True)
 
     for epoch in range(1, 13):
         model.train()
-        perm = torch.randperm(x_tr.size(0))
-        for start in range(0, x_tr.size(0), batch_size):
-            idx = perm[start : start + batch_size]
+        for xb, yb in train_loader:
             optimizer.zero_grad()
-            loss = criterion(model(x_tr[idx]), y_tr_t[idx])
+            loss = criterion(model(xb), yb)
             loss.backward()
             optimizer.step()
 

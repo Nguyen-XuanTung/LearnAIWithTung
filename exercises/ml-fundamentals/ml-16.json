@@ -1,0 +1,156 @@
+{
+  "lessonId": "ml-16",
+  "quizzes": [
+    {
+      "id": "ml-16-q1",
+      "type": "single_choice",
+      "question": "Sự khác biệt thực tế quan trọng nhất giữa phạt L1 (`Lasso`) và phạt L2 (`Ridge`) khi các đặc trưng đã được `StandardScaler` là gì?",
+      "options": [
+        "`Ridge` bắt buộc không được dùng `StandardScaler` vì làm hỏng ma trận hiệp phương sai",
+        "`Ridge` luôn đưa hơn 50% số đặc trưng về `0`, còn `Lasso` không bao giờ tạo hệ số 0",
+        "`Lasso` chỉ dùng được cho bài toán phân loại nhị phân",
+        "`Lasso` có thể đưa chính xác trọng số của biến dư thừa hoặc trùng lặp về `0`, còn `Ridge` thu nhỏ chúng đồng đều về gần 0"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Miền ràng buộc L1 có các góc nhọn nằm trên trục tọa độ nên nghiệm tối ưu thường chạm đỉnh tại `w_j = 0`, giúp chọn lọc đặc trưng tự động. Miền L2 là hình cầu tròn trơn nên co trọng số nhưng giữ mọi biến khác 0."
+    },
+    {
+      "id": "ml-16-q2",
+      "type": "single_choice",
+      "question": "Vì sao bắt buộc phải đặt `StandardScaler` trước `Ridge` hoặc `Lasso` trên bảng `housing_prices.csv` (nơi `area_m2` lên tới 200 còn `bedrooms` chỉ từ 1 đến 6)?",
+      "options": [
+        "Để biến mục tiêu `price_billion` chuyển về phân phối nhị phân",
+        "Vì `Lasso` không chấp nhận số thực dương nếu chưa trừ trung bình",
+        "Vì hình phạt L1/L2 tính trực tiếp trên độ lớn hệ số `w_j`; nếu không chuẩn hóa, biến có đơn vị nhỏ sẽ có `w_j` lớn và bị phạt bất công",
+        "Để tăng số chiều cột sau `OneHotEncoder`"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Nếu `area_m2` có độ lớn gấp hàng chục lần `house_age`, hệ số `w` đi với `area_m2` tự nhiên nhỏ hơn và ít bị phạt `alpha * w^2` hơn dù ảnh hưởng thực tế lớn, làm sai lệch bản chất Regularization."
+    },
+    {
+      "id": "ml-16-q3",
+      "type": "true_false",
+      "question": "Khi thêm hai biến cộng tuyến hoàn hảo (`area_m2` và `area_sqft = 10.7639 * area_m2`), `OLS` giữ nguyên trọng số nhỏ đẹp còn `Ridge` bị bùng nổ hai hệ số trái dấu.",
+      "correctAnswer": false,
+      "explanation": "Sai. Chính `OLS` mới bị bùng nổ trọng số trái dấu hàng chục đơn vị (`-27.08` và `+29.21` trên `housing_prices.csv`) vì ma trận gần suy biến, còn `Ridge` chia đều trọng số ổn định (`~1.06` và `~1.07`)."
+    },
+    {
+      "id": "ml-16-q4",
+      "type": "code_output",
+      "question": "Đoạn code sau minh họa cơ chế chọn biến của Lasso. Kết quả in ra có ý nghĩa gì?\n```python\nimport numpy as np\nfrom sklearn.linear_model import Lasso\nfrom sklearn.preprocessing import StandardScaler\nrng = np.random.default_rng(42)\nx1 = np.linspace(1, 10, 50)\nx_noise = rng.normal(0, 1, 50)\nX = StandardScaler().fit_transform(np.column_stack([x1, x_noise]))\ny = 3.0 * x1 + 2.0\nm = Lasso(alpha=0.5).fit(X, y)\nprint([round(float(c), 2) for c in m.coef_])\n```",
+      "options": [
+        "[0.0, 8.21]",
+        "[7.71, 0.0]",
+        "[3.0, 3.0]",
+        "[0.0, 0.0]"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Vì `x_noise` không tương quan với `y`, dưới lực phạt L1 `alpha=0.5`, `Lasso` nén hệ số của cột nhiễu về đúng `0.0` và giữ lại tín hiệu chính `x1`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-16-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân biệt hành vi của Ridge, Lasso và vai trò StandardScaler",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Đọc đoạn code so sánh `Ridge` và `Lasso` dưới đây và hoàn thành `analyze_regularization_code()` trả về dictionary 4 khóa:\n1. `'l1_feature_selection'`: Bool cho biết Lasso có khả năng loại bỏ biến về 0 hay không.\n2. `'l2_shrinks_together'`: Bool cho biết Ridge có chia nhỏ trọng số các biến tương quan cao hay không.\n3. `'scaler_required'`: Bool cho biết `StandardScaler` có bắt buộc trên cột số khi dùng Ridge/Lasso không.\n4. `'zero_weights_penalty'`: Chuỗi `'L1'` hoặc `'L2'`.",
+      "starterCode": "from sklearn.linear_model import Lasso, Ridge\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\n# ridge_pipe = Pipeline([('sc', StandardScaler()), ('reg', Ridge(alpha=10.0))])\n# lasso_pipe = Pipeline([('sc', StandardScaler()), ('reg', Lasso(alpha=0.05))])\n\ndef analyze_regularization_code() -> dict:\n    return {\n        \"l1_feature_selection\": None,\n        \"l2_shrinks_together\": None,\n        \"scaler_required\": None,\n        \"zero_weights_penalty\": \"\",\n    }\n\nprint(analyze_regularization_code())",
+      "sampleInput": "Cấu trúc Pipeline StandardScaler + Ridge / Lasso",
+      "sampleOutput": "{'l1_feature_selection': True, 'l2_shrinks_together': True, 'scaler_required': True, 'zero_weights_penalty': 'L1'}",
+      "hints": [
+        "L1 (`Lasso`) tạo nghiệm thưa (nhiều trọng số đúng bằng 0).",
+        "L2 (`Ridge`) co đều các trọng số có tương quan mạnh với nhau.",
+        "Regularization tuyến tính luôn phụ thuộc vào thang đo của biến đầu vào."
+      ],
+      "solution": "def analyze_regularization_code() -> dict:\n    return {\n        \"l1_feature_selection\": True,\n        \"l2_shrinks_together\": True,\n        \"scaler_required\": True,\n        \"zero_weights_penalty\": \"L1\",\n    }",
+      "explanation": "L1 là cơ chế chọn lọc đặc trưng nhúng ngay trong hàm mất mát, L2 giúp ổn định các nhóm biến cộng tuyến, và cả hai đều yêu cầu `StandardScaler` để hình phạt tác động đồng đều.",
+      "rubric": [
+        "Phân biệt đúng cơ chế tạo hệ số 0 của L1 so với L2.",
+        "Hiểu vai trò chia sẻ trọng số của Ridge khi có cộng tuyến.",
+        "Nhận ra sự phụ thuộc vào chuẩn hóa thang đo."
+      ]
+    },
+    {
+      "id": "ml-16-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Đo tác động của StandardScaler lên Ridge",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Chỉnh sửa hàm `compare_ridge_scaling(df)` để huấn luyện `Ridge(alpha=10.0)` trên `housing_prices.csv` (`test_size=0.20, random_state=42`) theo 2 nhánh: có `StandardScaler` cho `num_cols` và không có `StandardScaler`. Trả về `scaled_rmse`, `unscaled_rmse`, `scaled_l2_norm`, `unscaled_l2_norm` làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef compare_ridge_scaling(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa: fit 2 pipeline có và không có StandardScaler\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(compare_ridge_scaling(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'scaled_rmse': 0.624, 'unscaled_rmse': 0.6008, 'scaled_l2_norm': 2.9852, 'unscaled_l2_norm': 1.8371}",
+      "hints": [
+        "Cả hai nhánh đều dùng `SimpleImputer(strategy='median')` cho cột số và `SimpleImputer(strategy='most_frequent') + OneHotEncoder(handle_unknown='ignore', sparse_output=False)` cho cột chữ.",
+        "Dùng `np.linalg.norm(pipe.named_steps['reg'].coef_)` để lấy chuẩn L2 của vector trọng số."
+      ],
+      "solution": "def compare_ridge_scaling(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"price_billion\"])\n    y = df[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    def make_prep(use_scaler: bool) -> ColumnTransformer:\n        steps = [(\"imp\", SimpleImputer(strategy=\"median\"))]\n        if use_scaler:\n            steps.append((\"sc\", StandardScaler()))\n        return ColumnTransformer([\n            (\"num\", Pipeline(steps), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n    p_sc = Pipeline([(\"prep\", make_prep(True)), (\"reg\", Ridge(alpha=10.0))]).fit(X_tr, y_tr)\n    p_un = Pipeline([(\"prep\", make_prep(False)), (\"reg\", Ridge(alpha=10.0))]).fit(X_tr, y_tr)\n    return {\n        \"scaled_rmse\": round(float(root_mean_squared_error(y_te, p_sc.predict(X_te))), 4),\n        \"unscaled_rmse\": round(float(root_mean_squared_error(y_te, p_un.predict(X_te))), 4),\n        \"scaled_l2_norm\": round(float(np.linalg.norm(p_sc.named_steps[\"reg\"].coef_)), 4),\n        \"unscaled_l2_norm\": round(float(np.linalg.norm(p_un.named_steps[\"reg\"].coef_)), 4),\n    }",
+      "explanation": "Khi không chuẩn hóa, `alpha=10` hầu như chỉ co trọng số của biến thang đo nhỏ hoặc các biến OneHot thay vì áp dụng phạt đồng đều, làm `l2_norm` và RMSE thay đổi lệch lạc; lưu ý luôn dùng CV (`RidgeCV`) để chọn `alpha` tối ưu sau khi đã scale.",
+      "rubric": [
+        "Giữ nguyên pipeline điền missing và OneHot giữa hai nhánh.",
+        "Tính chính xác RMSE Test và `np.linalg.norm(coef_)`."
+      ]
+    },
+    {
+      "id": "ml-16-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Khắc phục Lasso thiếu StandardScaler và xử lý nhãn lạ",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Đoạn code dưới đây dùng `Lasso(alpha=0.1, max_iter=10000, random_state=42)` nhưng bỏ quên `StandardScaler` trên cột số và đặt `OneHotEncoder()` mặc định dễ gây lỗi khi tập Test có hạng mục chưa gặp. Hãy sửa lại hàm `fixed_lasso_pipeline(df)` và trả về `test_rmse` và `nonzero_coefs` (số trọng số có `|w| > 1e-4`).",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Lasso\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fixed_lasso_pipeline(df: pd.DataFrame) -> dict[str, float | int]:\n    # Code lỗi cần sửa: thiếu StandardScaler và handle_unknown='ignore'\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(fixed_lasso_pipeline(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'test_rmse': 0.8481, 'nonzero_coefs': 8}",
+      "hints": [
+        "Đưa `StandardScaler()` ngay sau `SimpleImputer(strategy='median')` trong nhánh `num`.",
+        "Đặt `OneHotEncoder(handle_unknown='ignore', sparse_output=False)` trong nhánh `cat`.",
+        "Đếm `int(np.sum(np.abs(coef) > 1e-4))`."
+      ],
+      "solution": "def fixed_lasso_pipeline(df: pd.DataFrame) -> dict[str, float | int]:\n    X = df.drop(columns=[\"price_billion\"])\n    y = df[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"reg\", Lasso(alpha=0.1, max_iter=10000, random_state=42))]).fit(X_tr, y_tr)\n    coef = pipe.named_steps[\"reg\"].coef_\n    return {\n        \"test_rmse\": round(float(root_mean_squared_error(y_te, pipe.predict(X_te))), 4),\n        \"nonzero_coefs\": int(np.sum(np.abs(coef) > 1e-4)),\n    }",
+      "explanation": "Với `alpha=0.1` trên dữ liệu đã chuẩn hóa, `Lasso` tự động giữ lại 8 đặc trưng có tín hiệu mạnh nhất và đưa một nửa số cột còn lại về 0.",
+      "rubric": [
+        "Thêm đầy đủ `StandardScaler` và `handle_unknown='ignore'`.",
+        "Đếm chính xác số hệ số khác 0 còn lại sau phạt L1."
+      ]
+    },
+    {
+      "id": "ml-16-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Kiểm chứng Lasso loại biến trùng lặp và 4 cột nhiễu",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Viết hàm `test_lasso_on_collinear_and_noise(df)`: tạo bản sao `work = df.copy()`, thêm cột trùng lặp tuyến tính `area_sqft = work['area_m2'] * 10.7639` và 4 cột nhiễu chuẩn `noise_0..noise_3` từ `rng = np.random.default_rng(42)`. Huấn luyện `Lasso(alpha=0.1, max_iter=10000, random_state=42)` trong `Pipeline` (đã chuẩn hóa số) trên `test_size=0.20, random_state=42`. Trả về trọng số `area_m2_coef`, `area_sqft_coef` và số cột nhiễu bị đưa về 0 (`|w| <= 1e-4`).",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Lasso\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef test_lasso_on_collinear_and_noise(df: pd.DataFrame) -> dict[str, float | int]:\n    # Bổ sung area_sqft, noise_0..3 và huấn luyện Lasso(alpha=0.1)\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(test_lasso_on_collinear_and_noise(df))",
+      "sampleInput": "datasets/housing_prices.csv + 1 cột cộng tuyến + 4 cột nhiễu",
+      "sampleOutput": "{'area_m2_coef': 2.0664, 'area_sqft_coef': 0.0, 'noise_zeroed': 4}",
+      "hints": [
+        "Tạo `noise_0` đến `noise_3` tuần tự bằng `rng.normal(0.0, 1.0, size=len(work))` để khớp seed ngẫu nhiên.",
+        "Dùng `pipe.named_steps['prep'].get_feature_names_out()` để tra cứu trọng số theo tên `num__area_m2`, `num__area_sqft`, `num__noise_i`."
+      ],
+      "solution": "def test_lasso_on_collinear_and_noise(df: pd.DataFrame) -> dict[str, float | int]:\n    work = df.copy()\n    work[\"area_sqft\"] = work[\"area_m2\"] * 10.7639\n    rng = np.random.default_rng(42)\n    noise_cols = []\n    for i in range(4):\n        col = f\"noise_{i}\"\n        work[col] = rng.normal(0.0, 1.0, size=len(work))\n        noise_cols.append(col)\n    X = work.drop(columns=[\"price_billion\"])\n    y = work[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    num_cols = [\"area_m2\", \"area_sqft\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"] + noise_cols\n    cat_cols = [\"district\", \"condition\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"reg\", Lasso(alpha=0.1, max_iter=10000, random_state=42))]).fit(X_tr, y_tr)\n    fnames = list(pipe.named_steps[\"prep\"].get_feature_names_out())\n    coef_map = dict(zip(fnames, pipe.named_steps[\"reg\"].coef_))\n    noise_zeroed = sum(1 for col in noise_cols if abs(coef_map[f\"num__{col}\"]) <= 1e-4)\n    return {\n        \"area_m2_coef\": round(float(coef_map[\"num__area_m2\"]), 4),\n        \"area_sqft_coef\": round(float(coef_map[\"num__area_sqft\"]), 4),\n        \"noise_zeroed\": int(noise_zeroed),\n    }",
+      "explanation": "`Lasso(alpha=0.1)` chọn giữ `area_m2` (trọng số `2.0664`), triệt tiêu biến bản sao `area_sqft` về `0.0` và loại sạch cả `4/4` cột nhiễu ngẫu nhiên.",
+      "rubric": [
+        "Tạo đúng cột trùng lặp và 4 cột nhiễu với seed 42.",
+        "Truy xuất chính xác hệ số qua `get_feature_names_out()`."
+      ]
+    },
+    {
+      "id": "ml-16-ex5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện): Tự động chọn alpha bằng RidgeCV và ElasticNetCV",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Viết hàm `improve_with_cv_regularization(df)` để so sánh `LinearRegression()`, `RidgeCV(alphas=np.logspace(-3, 3, 25))` và `ElasticNetCV(l1_ratio=[0.2, 0.5, 0.8], cv=5, max_iter=10000, random_state=42)` trong `Pipeline` trên `housing_prices.csv` (`test_size=0.20, random_state=42`). Trả về Test RMSE của cả 3 mô hình kèm `alpha_` tốt nhất của `RidgeCV`, `ElasticNetCV` và `enet_best_r2`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import ElasticNetCV, LinearRegression, RidgeCV\nfrom sklearn.metrics import r2_score, root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef improve_with_cv_regularization(df: pd.DataFrame) -> dict[str, float]:\n    # So sánh OLS, RidgeCV và ElasticNetCV\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(improve_with_cv_regularization(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'ols_rmse': 0.5652, 'ridge_cv_rmse': 0.5652, 'ridge_best_alpha': 0.0178, 'enet_cv_rmse': 0.567, 'enet_best_alpha': 0.003, 'enet_best_r2': 0.9627}",
+      "hints": [
+        "Mọi biến `RidgeCV` và `ElasticNetCV` đều nằm sau `ColumnTransformer` có `StandardScaler` để tự chọn alpha nội bộ trên tập Train.",
+        "Lấy `alpha_` thông qua `pipe.named_steps['reg'].alpha_`."
+      ],
+      "solution": "def improve_with_cv_regularization(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"price_billion\"])\n    y = df[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    def make_prep() -> ColumnTransformer:\n        return ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n    ols = Pipeline([(\"prep\", make_prep()), (\"reg\", LinearRegression())]).fit(X_tr, y_tr)\n    ridge_cv = Pipeline([(\"prep\", make_prep()), (\"reg\", RidgeCV(alphas=np.logspace(-3, 3, 25)))]).fit(X_tr, y_tr)\n    enet_cv = Pipeline([(\"prep\", make_prep()), (\"reg\", ElasticNetCV(l1_ratio=[0.2, 0.5, 0.8], cv=5, max_iter=10000, random_state=42))]).fit(X_tr, y_tr)\n    return {\n        \"ols_rmse\": round(float(root_mean_squared_error(y_te, ols.predict(X_te))), 4),\n        \"ridge_cv_rmse\": round(float(root_mean_squared_error(y_te, ridge_cv.predict(X_te))), 4),\n        \"ridge_best_alpha\": round(float(ridge_cv.named_steps[\"reg\"].alpha_), 4),\n        \"enet_cv_rmse\": round(float(root_mean_squared_error(y_te, enet_cv.predict(X_te))), 4),\n        \"enet_best_alpha\": round(float(enet_cv.named_steps[\"reg\"].alpha_), 4),\n        \"enet_best_r2\": round(float(r2_score(y_te, enet_cv.predict(X_te))), 4),\n    }",
+      "explanation": "Thay vì đoán mò `alpha=10` (làm underfit nhẹ với RMSE 0.6240), `RidgeCV` và `ElasticNetCV` tự động dò lưới alpha phù hợp bằng cross-validation trên tập Train, giữ RMSE sát `0.565` tỷ đồng.",
+      "rubric": [
+        "Dùng `RidgeCV` và `ElasticNetCV` trong `Pipeline` tách biệt tập Test.",
+        "Trích xuất đúng `alpha_` và các metric đánh giá trên tập Test."
+      ]
+    }
+  ]
+}

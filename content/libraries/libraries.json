@@ -1,0 +1,1010 @@
+[
+  {
+    "id": "numpy",
+    "name": "NumPy",
+    "category": "data",
+    "purpose": "Thư viện tính toán mảng đa chiều (ndarray) hiệu năng cao tầng C, làm nền cho pandas, scikit-learn và PyTorch.",
+    "whenToUse": "Xử lý ma trận số, phép toán vector hóa, biến đổi log/clip, tạo dữ liệu ngẫu nhiên tái lập bằng default_rng.",
+    "whenNotToUse": "Bảng dữ liệu có nhiều cột lẫn kiểu (chuỗi, ngày tháng, missing) hãy dùng pandas hoặc Polars; cần tự động lấy gradient hoặc GPU hãy dùng PyTorch.",
+    "commonApis": [
+      "np.array",
+      "np.asarray",
+      "np.random.default_rng",
+      "np.clip",
+      "np.where",
+      "np.linalg.norm"
+    ],
+    "snippet": "import numpy as np\nrng = np.random.default_rng(42)\nX = rng.normal(0.0, 1.0, size=(100, 4))\nX_clipped = np.clip(X, -2.5, 2.5)\nprint('Shape:', X_clipped.shape, 'Mean:', round(float(X_clipped.mean()), 4))",
+    "executableInCoreEnv": true,
+    "ioDescription": "Nhận list/array số -> ndarray đồng nhất dtype (thường float64 hoặc float32) có thuộc tính .shape, .dtype.",
+    "keyParameters": [
+      "dtype (float32/float64)",
+      "axis (0 theo cột, 1 theo hàng)",
+      "ddof (bậc tự do độ lệch chuẩn)"
+    ],
+    "pitfalls": [
+      "Slicing mảng tạo view dùng chung bộ nhớ thay vì bản sao (dùng .copy() khi cần)",
+      "Quên truyền axis nên sum/mean gộp toàn bộ mảng thành 1 số",
+      "Broadcasting sai chiều ngầm giữa (n,) và (n, 1)"
+    ],
+    "alternatives": [
+      "PyTorch Tensor (khi cần GPU/Autograd)",
+      "pandas (khi cần tên cột và mixed dtype)"
+    ],
+    "docsUrl": "https://numpy.org/doc/stable/",
+    "tasks": [
+      "Tính toán ma trận",
+      "Vector hóa",
+      "Tạo dữ liệu giả lập",
+      "Cắt ngưỡng outlier"
+    ],
+    "relatedLessons": [
+      "fnd-02",
+      "fnd-04"
+    ]
+  },
+  {
+    "id": "pandas",
+    "name": "pandas",
+    "category": "data",
+    "purpose": "Đọc ghi dữ liệu bảng (CSV, JSON, Parquet), làm sạch dữ liệu thiếu, lọc, tổng hợp groupby và tạo đặc trưng bảng.",
+    "whenToUse": "Hầu hết bài toán dữ liệu bảng dưới vài trăm MB đến 1-2 GB; giai đoạn EDA, chuẩn bị feature, xử lý timestamp.",
+    "whenNotToUse": "Bảng hàng chục triệu dòng tràn RAM (dùng Polars hoặc DuckDB) hoặc dữ liệu ảnh/tensor nhiều chiều.",
+    "commonApis": [
+      "pd.read_csv",
+      "pd.read_parquet",
+      "df.isna",
+      "df.groupby",
+      "pd.merge",
+      "pd.to_datetime"
+    ],
+    "snippet": "import pandas as pd\ndf = pd.DataFrame({'district': ['Q1', 'Q7', 'Q1'], 'price': [8.5, 5.2, None]})\nsummary = df.groupby('district', as_index=False)['price'].mean()\nprint(summary.to_dict(orient='records'))",
+    "executableInCoreEnv": true,
+    "ioDescription": "Đọc file/dict/array -> DataFrame 2D có nhãn cột & index; xuất sang CSV, Parquet hoặc NumPy.",
+    "keyParameters": [
+      "parse_dates",
+      "na_values",
+      "dtype",
+      "as_index=False"
+    ],
+    "pitfalls": [
+      "Sửa trực tiếp trên slice gây SettingWithCopyWarning (luôn dùng .copy() hoặc .loc)",
+      "Quên drop cột ID hoặc target khỏi X trước khi fit",
+      "Điền missing bằng mean toàn bảng trước khi chia train/test"
+    ],
+    "alternatives": [
+      "Polars (nhanh hơn, ít RAM hơn trên bảng lớn)",
+      "DuckDB (truy vấn SQL trực tiếp trên Parquet)"
+    ],
+    "docsUrl": "https://pandas.pydata.org/docs/",
+    "tasks": [
+      "Đọc CSV JSON Parquet",
+      "Xử lý missing values",
+      "Lọc và gộp bảng",
+      "Tạo đặc trưng thời gian"
+    ],
+    "relatedLessons": [
+      "fnd-03",
+      "ml-02",
+      "ts-01"
+    ]
+  },
+  {
+    "id": "polars",
+    "name": "Polars",
+    "category": "data",
+    "purpose": "Thư viện DataFrame đa luồng viết bằng Rust giúp đọc và biến đổi bảng dữ liệu lớn nhanh gấp nhiều lần pandas.",
+    "whenToUse": "Bảng dữ liệu lớn (hàng triệu dòng, file Parquet nhiều GB), cần pipeline ETL có tối ưu truy vấn lười (LazyFrame).",
+    "whenNotToUse": "Dataset nhỏ vài nghìn dòng hoặc khi truyền thẳng DataFrame vào hàm thư viện cũ chỉ hỗ trợ pandas index.",
+    "commonApis": [
+      "pl.read_parquet",
+      "pl.scan_csv",
+      "pl.col",
+      "df.with_columns",
+      "df.group_by",
+      "df.collect"
+    ],
+    "snippet": "import polars as pl\ndf = pl.DataFrame({'area': [50.0, 80.0, 100.0], 'price': [4.0, 7.2, 9.5]})\nres = df.with_columns((pl.col('price') / pl.col('area')).alias('price_per_m2'))\nprint(res)",
+    "executableInCoreEnv": false,
+    "ioDescription": "Đọc CSV/Parquet -> DataFrame hoặc LazyFrame -> xuất Arrow/NumPy/pandas khi đưa vào scikit-learn/LightGBM.",
+    "keyParameters": [
+      "scan_parquet (lazy execution)",
+      "alias",
+      "over (window function)"
+    ],
+    "pitfalls": [
+      "Nhầm API pandas (.loc, inplace=True) vào Polars vốn dùng biểu thức bất biến",
+      "Cần gọi .to_pandas() hoặc .to_numpy() nếu thư viện model chưa nhận trực tiếp Polars"
+    ],
+    "alternatives": [
+      "pandas",
+      "DuckDB"
+    ],
+    "docsUrl": "https://docs.pola.rs/",
+    "tasks": [
+      "Xử lý dữ liệu lớn",
+      "Đọc Parquet nhanh",
+      "Lazy feature engineering"
+    ],
+    "relatedLessons": [
+      "fnd-03",
+      "kag-02"
+    ]
+  },
+  {
+    "id": "matplotlib",
+    "name": "matplotlib",
+    "category": "viz",
+    "purpose": "Thư viện vẽ biểu đồ nền tảng trong Python để kiểm tra phân phối dữ liệu, phần dư mô hình và đường cong học tập.",
+    "whenToUse": "Vẽ đồ thị chẩn đoán mô hình (loss curve, residual plot, ROC curve, ảnh mẫu kèm bounding box) và tùy chỉnh chi tiết trục.",
+    "whenNotToUse": "Khi muốn vẽ biểu đồ thống kê nhiều nhóm gọn bằng 1 dòng code (dùng seaborn) hoặc dashboard tương tác web (dùng Plotly/Streamlit).",
+    "commonApis": [
+      "plt.subplots",
+      "ax.scatter",
+      "ax.plot",
+      "ax.hist",
+      "ax.axhline",
+      "plt.tight_layout"
+    ],
+    "snippet": "import matplotlib\nmatplotlib.use('Agg')\nimport matplotlib.pyplot as plt\nfig, ax = plt.subplots(figsize=(4, 3))\nax.plot([1, 2, 3], [2.1, 3.9, 6.2], marker='o')\nax.set_title('Loss check')\nplt.close(fig)\nprint('Plot created cleanly')",
+    "executableInCoreEnv": true,
+    "ioDescription": "Mảng số 1D/2D -> Figure / Axes để hiển thị trong Notebook hoặc lưu file PNG/SVG.",
+    "keyParameters": [
+      "figsize",
+      "alpha",
+      "linestyle",
+      "dpi"
+    ],
+    "pitfalls": [
+      "Quên plt.close(fig) trong vòng lặp gây rò rỉ bộ nhớ",
+      "Chạy trên server không có màn hình khi chưa đặt backend Agg"
+    ],
+    "alternatives": [
+      "seaborn",
+      "Plotly (tương tác zoom/hover)"
+    ],
+    "docsUrl": "https://matplotlib.org/stable/",
+    "tasks": [
+      "Vẽ biểu đồ phân phối",
+      "Kiểm tra phần dư",
+      "Vẽ loss curve",
+      "Hiển thị ảnh"
+    ],
+    "relatedLessons": [
+      "fnd-08",
+      "ml-03",
+      "ev-03"
+    ]
+  },
+  {
+    "id": "seaborn",
+    "name": "seaborn",
+    "category": "viz",
+    "purpose": "Thư viện trực quan hóa thống kê xây trên matplotlib, hỗ trợ vẽ nhanh boxplot, violinplot, heatmap và phân nhóm theo hue.",
+    "whenToUse": "Giai đoạn EDA trên DataFrame: xem phân phối theo lớp mục tiêu, phát hiện ngoại lai và vẽ ma trận tương quan.",
+    "whenNotToUse": "Khi cần vẽ hàng chục nghìn điểm quá nặng hoặc vẽ ảnh/khung hộp CV phức tạp.",
+    "commonApis": [
+      "sns.histplot",
+      "sns.boxplot",
+      "sns.heatmap",
+      "sns.scatterplot",
+      "sns.pairplot"
+    ],
+    "snippet": "import matplotlib\nmatplotlib.use('Agg')\nimport matplotlib.pyplot as plt\nimport pandas as pd\nimport seaborn as sns\ndf = pd.DataFrame({'x': [1, 2, 3, 4], 'y': [2.1, 4.0, 5.9, 8.1]})\nax = sns.heatmap(df.corr(), annot=True, cmap='Blues')\nplt.close(ax.figure)\nprint('Seaborn heatmap OK')",
+    "executableInCoreEnv": true,
+    "ioDescription": "pandas DataFrame + tên cột x, y, hue -> đồ thị matplotlib Axes.",
+    "keyParameters": [
+      "hue (chia màu theo nhóm)",
+      "annot=True",
+      "kde=True"
+    ],
+    "pitfalls": [
+      "Gọi sns.pairplot trên bảng có quá 15 cột làm treo notebook",
+      "Quên truyền fig, ax để quản lý kích thước"
+    ],
+    "alternatives": [
+      "matplotlib",
+      "Plotly Express"
+    ],
+    "docsUrl": "https://seaborn.pydata.org/",
+    "tasks": [
+      "EDA trực quan",
+      "Vẽ correlation heatmap",
+      "Vẽ boxplot ngoại lai",
+      "Vẽ confusion matrix"
+    ],
+    "relatedLessons": [
+      "fnd-08",
+      "ds-04",
+      "ml-17"
+    ]
+  },
+  {
+    "id": "scipy",
+    "name": "SciPy",
+    "category": "data",
+    "purpose": "Cung cấp kiểm định giả thuyết thống kê, đo tương quan Spearman/Pearson, kiểm tra trôi phân phối KS-test và tối ưu số học.",
+    "whenToUse": "Kiểm chứng A/B test, kiểm định phân phối trôi (Data Drift với ks_2samp), đo tương quan phi tuyến đơn điệu hoặc giải tối ưu hàm nhỏ.",
+    "whenNotToUse": "Huấn luyện mô hình ML tiêu chuẩn (dùng scikit-learn) hoặc tính toán trên GPU (dùng PyTorch).",
+    "commonApis": [
+      "scipy.stats.pearsonr",
+      "scipy.stats.spearmanr",
+      "scipy.stats.ttest_ind",
+      "scipy.stats.ks_2samp",
+      "scipy.optimize.minimize"
+    ],
+    "snippet": "from scipy import stats\nx = [10, 20, 30, 40, 50]\ny = [12, 21, 29, 43, 52]\nr, p = stats.pearsonr(x, y)\nks_stat, ks_p = stats.ks_2samp([1, 2, 3, 4], [1.1, 2.1, 3.0, 3.9])\nprint(f'r={r:.4f}, p={p:.4e}, ks_p={ks_p:.4f}')",
+    "executableInCoreEnv": true,
+    "ioDescription": "Hai mảng mẫu 1D -> thống kê kiểm định (statistic, p_value).",
+    "keyParameters": [
+      "alternative ('two-sided', 'less', 'greater')",
+      "equal_var=False (Welch t-test)"
+    ],
+    "pitfalls": [
+      "Nhầm p-value nhỏ với độ lớn tác động thực tế trên mẫu cực lớn",
+      "Dùng pearsonr khi dữ liệu có ngoại lai mạnh thay vì spearmanr"
+    ],
+    "alternatives": [
+      "statsmodels (mô hình hồi quy suy luận, chuỗi thời gian)"
+    ],
+    "docsUrl": "https://docs.scipy.org/doc/scipy/",
+    "tasks": [
+      "Kiểm định thống kê",
+      "Đo correlation",
+      "Phát hiện data drift KS-test",
+      "Tối ưu hàm mục tiêu"
+    ],
+    "relatedLessons": [
+      "ds-04",
+      "ts-03",
+      "ops-04"
+    ]
+  },
+  {
+    "id": "scikit-learn",
+    "name": "scikit-learn",
+    "category": "ml",
+    "purpose": "Bộ công cụ chuẩn công nghiệp cho Machine Learning cổ điển: tiền xử lý Pipeline, chia tập, huấn luyện, đánh giá và hiệu chỉnh mô hình.",
+    "whenToUse": "Mọi dự án dữ liệu bảng, phân loại văn bản TF-IDF, đánh giá metric, xây dựng baseline và đóng gói Pipeline chống data leakage.",
+    "whenNotToUse": "Deep Learning trên ảnh/văn bản dài (dùng PyTorch / Transformers) hoặc bảng nhiều triệu dòng cần tốc độ tối đa trên GPU (dùng LightGBM/XGBoost).",
+    "commonApis": [
+      "train_test_split",
+      "Pipeline",
+      "ColumnTransformer",
+      "StratifiedKFold",
+      "RandomForestClassifier",
+      "roc_auc_score",
+      "ConfusionMatrixDisplay"
+    ],
+    "snippet": "from sklearn.datasets import load_iris\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score\nX, y = load_iris(return_X_y=True)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, stratify=y, random_state=42)\nclf = make_pipeline(StandardScaler(), LogisticRegression(max_iter=300)).fit(X_tr, y_tr)\nprint('Accuracy:', round(accuracy_score(y_te, clf.predict(X_te)), 4))",
+    "executableInCoreEnv": true,
+    "ioDescription": "X dạng 2D (n, d) và y dạng 1D (n,) -> estimator đã fit xuất .predict() / .predict_proba().",
+    "keyParameters": [
+      "random_state",
+      "stratify",
+      "class_weight='balanced'",
+      "handle_unknown='ignore'"
+    ],
+    "pitfalls": [
+      "Fit StandardScaler hay SimpleImputer trước khi split gây data leakage",
+      "Dùng API cũ như squared=False đã xóa ở sklearn >= 1.6",
+      "So sánh accuracy khi lớp mất cân bằng nặng"
+    ],
+    "alternatives": [
+      "XGBoost / LightGBM / CatBoost (hiệu năng cao hơn trên bảng lớn)",
+      "PyTorch (Deep Learning)"
+    ],
+    "docsUrl": "https://scikit-learn.org/stable/user_guide.html",
+    "tasks": [
+      "Chia dữ liệu",
+      "Xử lý missing values",
+      "Chuẩn hóa feature",
+      "Train Random Forest",
+      "Tính ROC AUC",
+      "Vẽ confusion matrix"
+    ],
+    "relatedLessons": [
+      "ml-02",
+      "ml-03",
+      "ml-11",
+      "ml-17",
+      "ml-18"
+    ]
+  },
+  {
+    "id": "statsmodels",
+    "name": "statsmodels",
+    "category": "ml",
+    "purpose": "Ước lượng mô hình thống kê có khoảng tin cậy, p-value kiểm định hệ số và dự báo chuỗi thời gian cổ điển ARIMA/SARIMAX/ETS.",
+    "whenToUse": "Cần suy luận thống kê (kiểm định xem biến đầu vào có ý nghĩa thống kê thật không) hoặc dựng mô hình chuỗi thời gian ARIMA/SARIMA/ExponentialSmoothing.",
+    "whenNotToUse": "Bài toán dự báo thuần túy với hàng trăm đặc trưng phi tuyến (dùng scikit-learn hoặc LightGBM).",
+    "commonApis": [
+      "sm.OLS",
+      "sm.add_constant",
+      "SARIMAX",
+      "ExponentialSmoothing"
+    ],
+    "snippet": "import numpy as np\nimport statsmodels.api as sm\nX = sm.add_constant(np.array([[1.0], [2.0], [3.0], [4.0], [5.0]]))\ny = np.array([2.1, 4.0, 5.9, 8.2, 9.8])\nres = sm.OLS(y, X).fit()\nprint('R2:', round(res.rsquared, 4), 'p-vals:', [round(float(p), 4) for p in res.pvalues])",
+    "executableInCoreEnv": true,
+    "ioDescription": "Ma trận X có cột hằng số hoặc chuỗi thời gian 1D -> đối tượng kết quả chứa .params, .pvalues, .forecast().",
+    "keyParameters": [
+      "order=(p,d,q)",
+      "seasonal_order=(P,D,Q,s)",
+      "trend='add'"
+    ],
+    "pitfalls": [
+      "Quên gọi sm.add_constant khiến hồi quy mất hệ số chặn",
+      "Không kiểm tra tính dừng và mùa vụ trước khi chọn tham số (p, d, q)"
+    ],
+    "alternatives": [
+      "scikit-learn (dự đoán nhanh)",
+      "Prophet / LightGBM (chuỗi thời gian nhiều biến ngoại sinh)"
+    ],
+    "docsUrl": "https://www.statsmodels.org/stable/",
+    "tasks": [
+      "Kiểm định p-value hồi quy",
+      "Dự báo ARIMA SARIMA",
+      "Exponential smoothing"
+    ],
+    "relatedLessons": [
+      "ml-03",
+      "ts-02"
+    ]
+  },
+  {
+    "id": "xgboost",
+    "name": "XGBoost",
+    "category": "ml",
+    "purpose": "Thư viện Gradient Boosting hiệu năng cao với điều chuẩn L1/L2, histogram binning và xử lý thiếu dữ liệu tự động.",
+    "whenToUse": "Bài toán dữ liệu bảng (phân loại, hồi quy, xếp hạng) cần độ chính xác cao, triển khai ổn định trong sản xuất.",
+    "whenNotToUse": "Ảnh thô, chuỗi văn bản dài, hoặc bài toán cần ngoại suy tuyến tính vượt quá vùng giá trị huấn luyện.",
+    "commonApis": [
+      "XGBClassifier",
+      "XGBRegressor",
+      "eval_set",
+      "early_stopping_rounds"
+    ],
+    "snippet": "from sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import train_test_split\nfrom xgboost import XGBClassifier\nX, y = load_breast_cancer(return_X_y=True)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, stratify=y, random_state=42)\nclf = XGBClassifier(n_estimators=100, learning_rate=0.05, max_depth=4, tree_method='hist', random_state=42).fit(X_tr, y_tr)\nprint('Test Acc:', round(float(clf.score(X_te, y_te)), 4))",
+    "executableInCoreEnv": true,
+    "ioDescription": "ndarray hoặc DataFrame (hỗ trợ NaN và category khi bật enable_categorical=True) -> dự đoán hoặc xác suất.",
+    "keyParameters": [
+      "n_estimators",
+      "learning_rate",
+      "max_depth",
+      "subsample",
+      "colsample_bytree",
+      "reg_lambda",
+      "tree_method='hist'"
+    ],
+    "pitfalls": [
+      "Đưa tập Test vào eval_set của early stopping",
+      "Để mặc định learning_rate quá cao kết hợp max_depth sâu gây overfit"
+    ],
+    "alternatives": [
+      "LightGBM",
+      "CatBoost",
+      "HistGradientBoostingClassifier"
+    ],
+    "docsUrl": "https://xgboost.readthedocs.io/",
+    "tasks": [
+      "Huấn luyện GBDT dữ liệu bảng",
+      "Early stopping",
+      "Xử lý NaN tự động"
+    ],
+    "relatedLessons": [
+      "ml-14",
+      "kag-01"
+    ]
+  },
+  {
+    "id": "lightgbm",
+    "name": "LightGBM",
+    "category": "ml",
+    "purpose": "Thư viện Gradient Boosting tốc độ rất nhanh nhờ mọc cây theo lá (leaf-wise) và rời rạc hóa histogram tối ưu bộ nhớ.",
+    "whenToUse": "Bảng dữ liệu kích thước vừa đến rất lớn (hàng chục nghìn đến hàng triệu dòng) cần lặp thí nghiệm nhanh trong CV và Kaggle.",
+    "whenNotToUse": "Tập dữ liệu cực nhỏ (dưới vài trăm mẫu) với nhiều lá sâu vì dễ overfit nhanh nếu không giới hạn num_leaves.",
+    "commonApis": [
+      "LGBMClassifier",
+      "LGBMRegressor",
+      "lgb.early_stopping"
+    ],
+    "snippet": "from sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import train_test_split\nfrom lightgbm import LGBMClassifier\nX, y = load_breast_cancer(return_X_y=True)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, stratify=y, random_state=42)\nclf = LGBMClassifier(n_estimators=100, num_leaves=15, learning_rate=0.05, random_state=42, verbose=-1).fit(X_tr, y_tr)\nprint('Test Acc:', round(float(clf.score(X_te, y_te)), 4))",
+    "executableInCoreEnv": true,
+    "ioDescription": "DataFrame hoặc ndarray (hỗ trợ trực tiếp dtype category của pandas) -> nhãn hoặc xác suất.",
+    "keyParameters": [
+      "num_leaves (< 2^max_depth)",
+      "min_child_samples",
+      "learning_rate",
+      "subsample",
+      "subsample_freq=1"
+    ],
+    "pitfalls": [
+      "Quên đặt subsample_freq=1 khiến subsample bị bỏ qua",
+      "Để num_leaves=31 trên bảng nhỏ gây overfitting",
+      "Quên khóa categories của pandas giữa train và val/test"
+    ],
+    "alternatives": [
+      "XGBoost",
+      "CatBoost"
+    ],
+    "docsUrl": "https://lightgbm.readthedocs.io/",
+    "tasks": [
+      "Huấn luyện bảng tốc độ cao",
+      "Dự báo chuỗi thời gian bằng cây",
+      "Kaggle tabular baseline"
+    ],
+    "relatedLessons": [
+      "ml-14",
+      "ts-02",
+      "ml-26"
+    ]
+  },
+  {
+    "id": "catboost",
+    "name": "CatBoost",
+    "category": "ml",
+    "purpose": "Thư viện Gradient Boosting dùng cây đối xứng và Ordered Target Statistics chuyên xử lý bảng nhiều cột phân loại mà ít cần tuning.",
+    "whenToUse": "Dữ liệu bảng chứa nhiều cột phân loại (chuỗi, mã danh mục) hoặc khi cần baseline mạnh ngay với cấu hình mặc định.",
+    "whenNotToUse": "Bảng thuần số cực lớn cần tốc độ huấn luyện CPU nhanh nhất (LightGBM thường nhanh hơn).",
+    "commonApis": [
+      "CatBoostClassifier",
+      "CatBoostRegressor",
+      "cat_features"
+    ],
+    "snippet": "import pandas as pd\nfrom catboost import CatBoostClassifier\nX = pd.DataFrame({'city': ['HN', 'HCM', 'HN', 'DN', 'HCM', 'HN'], 'score': [10, 8, 9, 3, 4, 9]})\ny = [1, 1, 1, 0, 0, 1]\nclf = CatBoostClassifier(iterations=30, depth=3, verbose=0, allow_writing_files=False, random_seed=42).fit(X, y, cat_features=['city'])\nprint('Pred:', clf.predict(X).tolist())",
+    "executableInCoreEnv": true,
+    "ioDescription": "DataFrame chứa cả cột số và cột chuỗi/category kèm danh sách cat_features -> dự đoán.",
+    "keyParameters": [
+      "iterations",
+      "depth",
+      "learning_rate",
+      "cat_features",
+      "l2_leaf_reg"
+    ],
+    "pitfalls": [
+      "Cột chuỗi trong cat_features chứa giá trị NaN dạng float chưa ép sang chuỗi 'missing'",
+      "Không truyền verbose=0 làm log tràn màn hình trong CV"
+    ],
+    "alternatives": [
+      "LightGBM",
+      "XGBoost"
+    ],
+    "docsUrl": "https://catboost.ai/docs/",
+    "tasks": [
+      "Xử lý biến phân loại tự động",
+      "Baseline mạnh dữ liệu bảng"
+    ],
+    "relatedLessons": [
+      "ml-14",
+      "kag-02"
+    ]
+  },
+  {
+    "id": "optuna",
+    "name": "Optuna",
+    "category": "ml",
+    "purpose": "Framework tối ưu siêu tham số hiện đại (TPE Bayesian Optimization) hỗ trợ không gian tìm kiếm động và cắt tỉa trial kém (pruning).",
+    "whenToUse": "Sau khi đã có baseline sạch, feature tốt và validation split chuẩn; muốn tinh chỉnh 3 đến 6 siêu tham số quan trọng.",
+    "whenNotToUse": "Khi dataset chưa làm sạch hoặc dùng làm cái cớ thay cho feature engineering; tuyệt đối không tối ưu trực tiếp trên tập Test.",
+    "commonApis": [
+      "optuna.create_study",
+      "study.optimize",
+      "trial.suggest_float",
+      "trial.suggest_int"
+    ],
+    "snippet": "import optuna\noptuna.logging.set_verbosity(optuna.logging.WARNING)\ndef obj(trial):\n    x = trial.suggest_float('x', -5.0, 5.0)\n    return (x - 2.0) ** 2\nstudy = optuna.create_study(direction='minimize', sampler=optuna.samplers.TPESampler(seed=42))\nstudy.optimize(obj, n_trials=20)\nprint('Best x:', round(study.best_params['x'], 4))",
+    "executableInCoreEnv": true,
+    "ioDescription": "Hàm objective(trial) trả về điểm CV -> best_params và best_value.",
+    "keyParameters": [
+      "direction ('maximize' / 'minimize')",
+      "n_trials",
+      "suggest_float(..., log=True)",
+      "TPESampler(seed=42)"
+    ],
+    "pitfalls": [
+      "Tối ưu trên một tập validation nhỏ hàng trăm vòng gây overfit vào tập validation",
+      "Không cố định seed trong sampler và mô hình"
+    ],
+    "alternatives": [
+      "RandomizedSearchCV / GridSearchCV (scikit-learn)"
+    ],
+    "docsUrl": "https://optuna.readthedocs.io/",
+    "tasks": [
+      "Tune hyperparameter",
+      "Tối ưu siêu tham số Bayesian"
+    ],
+    "relatedLessons": [
+      "ml-19",
+      "ml-26"
+    ]
+  },
+  {
+    "id": "shap",
+    "name": "SHAP",
+    "category": "ml",
+    "purpose": "Giải thích đóng góp từng đặc trưng ở mức toàn cục lẫn từng dự đoán cá nhân dựa trên giá trị Shapley lý thuyết trò chơi.",
+    "whenToUse": "Cần giải thích minh bạch cho khách hàng/nghiệp vụ lý do mô hình chấm điểm cao hay thấp (ví dụ rủi ro tín dụng, rời bỏ dịch vụ).",
+    "whenNotToUse": "Khi xem đóng góp SHAP là chứng minh quan hệ nhân quả, hoặc chạy KernelExplainer quá chậm trên hàng chục nghìn dòng.",
+    "commonApis": [
+      "shap.TreeExplainer",
+      "shap.LinearExplainer",
+      "explainer.shap_values",
+      "shap.summary_plot"
+    ],
+    "snippet": "import numpy as np\nimport shap\nfrom xgboost import XGBRegressor\nrng = np.random.default_rng(42)\nX = rng.normal(size=(80, 3))\ny = 3.0 * X[:, 0] - 1.5 * X[:, 1] + rng.normal(scale=0.1, size=80)\nmodel = XGBRegressor(n_estimators=20, max_depth=3, random_state=42).fit(X, y)\nvals = shap.TreeExplainer(model).shap_values(X[:5])\nprint('SHAP shape:', vals.shape)",
+    "executableInCoreEnv": true,
+    "ioDescription": "Mô hình đã fit + ma trận dữ liệu X -> mảng shap_values cùng shape với X (hoặc thêm chiều lớp).",
+    "keyParameters": [
+      "TreeExplainer (nhanh cho XGB/LGB/RF)",
+      "feature_perturbation"
+    ],
+    "pitfalls": [
+      "Giải thích SHAP cho mô hình đang bị overfitting nặng",
+      "Lẫn lộn chiều mảng shap_values giữa bài toán nhị phân ở các phiên bản sklearn/shap khác nhau"
+    ],
+    "alternatives": [
+      "permutation_importance (scikit-learn)"
+    ],
+    "docsUrl": "https://shap.readthedocs.io/",
+    "tasks": [
+      "Giải thích mô hình",
+      "Feature importance đáng tin cậy"
+    ],
+    "relatedLessons": [
+      "mla-04"
+    ]
+  },
+  {
+    "id": "imbalanced-learn",
+    "name": "imbalanced-learn",
+    "category": "ml",
+    "purpose": "Cung cấp bộ lấy mẫu lại (SMOTE, RandomUnderSampler) và Pipeline tích hợp chặt để không bị leakage trong cross-validation.",
+    "whenToUse": "Bài toán lệch lớp nặng khi muốn thử nghiệm tăng mẫu thiểu số (SMOTE) hoặc giảm mẫu đa số bên trong từng fold CV.",
+    "whenNotToUse": "Đừng bao giờ gọi SMOTE trước train_test_split hay trên scikit-learn Pipeline thường; ưu tiên kiểm tra class_weight và chỉnh ngưỡng trước.",
+    "commonApis": [
+      "imblearn.over_sampling.SMOTE",
+      "imblearn.under_sampling.RandomUnderSampler",
+      "imblearn.pipeline.Pipeline"
+    ],
+    "snippet": "from imblearn.over_sampling import SMOTE\nfrom imblearn.pipeline import Pipeline\nfrom sklearn.linear_model import LogisticRegression\n# Chỉ dùng bên trong imblearn.pipeline.Pipeline khi chạy CV\npipe = Pipeline([('smote', SMOTE(random_state=42)), ('clf', LogisticRegression())])\nprint(pipe.named_steps.keys())",
+    "executableInCoreEnv": false,
+    "ioDescription": "X_train, y_train -> tập train đã cân bằng lại chỉ trong lúc fit; hàm predict trên val/test giữ nguyên dữ liệu gốc.",
+    "keyParameters": [
+      "sampling_strategy",
+      "k_neighbors (SMOTE)",
+      "random_state"
+    ],
+    "pitfalls": [
+      "Chạy SMOTE trên toàn bộ X trước khi chia fold làm rò rỉ điểm tổng hợp sang tập validation",
+      "Dùng SMOTE bừa bãi làm méo xác suất dự đoán thực tế"
+    ],
+    "alternatives": [
+      "class_weight='balanced' + threshold tuning (scikit-learn)"
+    ],
+    "docsUrl": "https://imbalanced-learn.org/stable/",
+    "tasks": [
+      "Xử lý dữ liệu mất cân bằng",
+      "SMOTE an toàn chống leakage"
+    ],
+    "relatedLessons": [
+      "ml-20"
+    ]
+  },
+  {
+    "id": "pytorch",
+    "name": "PyTorch",
+    "category": "dl-cv",
+    "purpose": "Framework Deep Learning chuẩn nghiên cứu và sản xuất: Tensor CPU/GPU, đồ thị tính toán động Autograd, nn.Module và DataLoader.",
+    "whenToUse": "Xây dựng và fine-tune mạng nơ-ron cho ảnh, âm thanh, văn bản, chuỗi phức tạp hoặc mô hình tùy biến gradient.",
+    "whenNotToUse": "Dữ liệu bảng cỡ nhỏ đến vừa mà LightGBM/XGBoost/Ridge đã giải nhanh và chính xác hơn.",
+    "commonApis": [
+      "torch.tensor",
+      "nn.Module",
+      "Dataset",
+      "DataLoader",
+      "torch.optim.AdamW",
+      "nn.CrossEntropyLoss",
+      "torch.no_grad"
+    ],
+    "snippet": "import torch\nimport torch.nn as nn\nmodel = nn.Sequential(nn.Linear(4, 16), nn.ReLU(), nn.Linear(16, 2))\nx = torch.randn(8, 4)\nwith torch.no_grad():\n    out = model(x)\nprint('Logits shape:', tuple(out.shape))",
+    "executableInCoreEnv": true,
+    "ioDescription": "Tensor float32 shape (N, ...) -> logits hoặc dự đoán cùng thiết bị cpu/cuda.",
+    "keyParameters": [
+      "dtype=torch.float32 / torch.long",
+      "device",
+      "model.train() / model.eval()"
+    ],
+    "pitfalls": [
+      "Quên optimizer.zero_grad() làm cộng dồn gradient",
+      "Quên model.eval() và torch.no_grad() khi đánh giá",
+      "Đặt Softmax trước CrossEntropyLoss",
+      "Lệch dtype float64 từ NumPy với float32 của nn.Linear"
+    ],
+    "alternatives": [
+      "scikit-learn / LightGBM (cho dữ liệu bảng)",
+      "Hugging Face Transformers (gói sẵn LLM/BERT)"
+    ],
+    "docsUrl": "https://docs.pytorch.org/docs/stable/",
+    "tasks": [
+      "Huấn luyện mạng neural",
+      "Autograd",
+      "DataLoader batching",
+      "Lưu và load state_dict"
+    ],
+    "relatedLessons": [
+      "dl-08",
+      "dl-09",
+      "dl-14",
+      "dl-20"
+    ]
+  },
+  {
+    "id": "torchvision",
+    "name": "torchvision",
+    "category": "dl-cv",
+    "purpose": "Cung cấp pretrained backbone (ResNet, MobileNet, ViT, Faster R-CNN, Mask R-CNN), transforms.v2 tăng cường ảnh và ops box_iou/nms.",
+    "whenToUse": "Mọi bài toán Thị giác máy tính trong PyTorch: Transfer Learning, Data Augmentation, Object Detection và Segmentation.",
+    "whenNotToUse": "Xử lý ảnh quy trình thuần OpenCV không cần mạng neural hoặc bài toán bảng/văn bản.",
+    "commonApis": [
+      "torchvision.models",
+      "torchvision.transforms.v2",
+      "torchvision.ops.box_iou",
+      "torchvision.ops.nms"
+    ],
+    "snippet": "import torch\nfrom torchvision.ops import box_iou\nb1 = torch.tensor([[0.0, 0.0, 10.0, 10.0]])\nb2 = torch.tensor([[5.0, 0.0, 15.0, 10.0]])\nprint('IoU:', round(float(box_iou(b1, b2)[0, 0]), 4))",
+    "executableInCoreEnv": true,
+    "ioDescription": "Ảnh Tensor (N, C, H, W) hoặc bounding box (N, 4) -> đặc trưng, logits, box lọc NMS hoặc pretrained weights.",
+    "keyParameters": [
+      "weights='DEFAULT'",
+      "antialias=True",
+      "iou_threshold"
+    ],
+    "pitfalls": [
+      "Quên gọi weights.transforms() chuẩn hóa mean/std ImageNet tương ứng của mô hình pretrained",
+      "Áp dụng random augmentation lên tập validation/test"
+    ],
+    "alternatives": [
+      "timm (nhiều vision backbone mới hơn)",
+      "ultralytics YOLO (object detection tốc độ cao)"
+    ],
+    "docsUrl": "https://pytorch.org/vision/stable/",
+    "tasks": [
+      "Load pretrained model",
+      "Image augmentation",
+      "Tính IoU và NMS",
+      "Transfer learning ảnh"
+    ],
+    "relatedLessons": [
+      "cv-08",
+      "cv-09",
+      "cv-10",
+      "cv-11",
+      "cv-12"
+    ]
+  },
+  {
+    "id": "opencv",
+    "name": "OpenCV",
+    "category": "dl-cv",
+    "purpose": "Thư viện thị giác máy tính nhanh bằng C++: đọc ghi ảnh/video, đổi không gian màu, lọc nhiễu, tìm đường bao và tiền xử lý OCR.",
+    "whenToUse": "Đọc/cắt/xoay ảnh, tiền xử lý tài liệu scan trước OCR, vẽ bounding box/mask trực quan lên ảnh hoặc xử lý luồng camera.",
+    "whenNotToUse": "Thay thế CNN/Transformer học biểu diễn sâu (hãy dùng OpenCV cho tiền xử lý kết hợp PyTorch cho suy luận).",
+    "commonApis": [
+      "cv2.imread",
+      "cv2.cvtColor",
+      "cv2.resize",
+      "cv2.GaussianBlur",
+      "cv2.threshold",
+      "cv2.findContours"
+    ],
+    "snippet": "import cv2\nimport numpy as np\nbgr = np.zeros((32, 32, 3), dtype=np.uint8)\nbgr[:, :, 2] = 200  # Kênh đỏ trong BGR\nrgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)\nprint('RGB red channel mean:', int(rgb[:, :, 0].mean()))",
+    "executableInCoreEnv": true,
+    "ioDescription": "Mảng NumPy uint8 shape (H, W, 3) mặc định thứ tự kênh BGR -> mảng ảnh đã biến đổi.",
+    "keyParameters": [
+      "cv2.COLOR_BGR2RGB",
+      "interpolation=cv2.INTER_AREA (khi thu nhỏ)"
+    ],
+    "pitfalls": [
+      "Quên cv2.imread trả về BGR chứ không phải RGB khiến màu đảo ngược khi đưa vào PyTorch",
+      "cv2.resize nhận kích thước (width, height) ngược với numpy shape (height, width)"
+    ],
+    "alternatives": [
+      "Pillow (PIL)",
+      "torchvision.transforms.v2"
+    ],
+    "docsUrl": "https://docs.opencv.org/",
+    "tasks": [
+      "Đọc và tiền xử lý ảnh",
+      "Chuyển BGR sang RGB",
+      "Tiền xử lý OCR"
+    ],
+    "relatedLessons": [
+      "cv-01",
+      "cv-17"
+    ]
+  },
+  {
+    "id": "transformers",
+    "name": "Hugging Face Transformers",
+    "category": "nlp-llm",
+    "purpose": "Hệ sinh thái chuẩn tải và fine-tune các mô hình ngôn ngữ và đa phương thức (BERT, PhoBERT, GPT, Qwen, Llama).",
+    "whenToUse": "Phân loại văn bản ngữ cảnh phức tạp, NER, hỏi đáp, sinh văn bản hoặc fine-tune LLM với LoRA/PEFT.",
+    "whenNotToUse": "Phân loại văn bản đơn giản từ khóa rõ mà TF-IDF + LinearSVC chạy nhanh hơn gấp 100 lần và đạt độ chính xác tương đương.",
+    "commonApis": [
+      "AutoTokenizer",
+      "AutoModelForSequenceClassification",
+      "AutoModelForCausalLM",
+      "pipeline"
+    ],
+    "snippet": "from transformers import AutoTokenizer\ntok = AutoTokenizer.from_pretrained('bert-base-uncased')\nout = tok('Hoc AI thuc dung', truncation=True, max_length=16, return_tensors='pt')\nprint(out['input_ids'].shape)",
+    "executableInCoreEnv": false,
+    "ioDescription": "Chuỗi văn bản hoặc danh sách câu -> dict input_ids, attention_mask -> logits / hidden states / token sinh ra.",
+    "keyParameters": [
+      "truncation=True",
+      "padding=True",
+      "max_length",
+      "device_map='auto'"
+    ],
+    "pitfalls": [
+      "Quên truncation=True gây lỗi vượt quá 512 token của BERT",
+      "Không truyền attention_mask khi batch các câu độ dài khác nhau",
+      "Tải mô hình quá nặng tràn RAM Colab miễn phí (cần chọn bản nhỏ hoặc 4-bit)"
+    ],
+    "alternatives": [
+      "scikit-learn TfidfVectorizer (cho bài toán cổ điển nhẹ)",
+      "vLLM / llama.cpp (suy luận LLM tốc độ cao)"
+    ],
+    "docsUrl": "https://huggingface.co/docs/transformers/",
+    "tasks": [
+      "Load pretrained model",
+      "Tokenize văn bản",
+      "Fine-tune BERT và LLM"
+    ],
+    "relatedLessons": [
+      "nlp-09",
+      "nlp-10",
+      "gen-01",
+      "gen-06"
+    ]
+  },
+  {
+    "id": "sentence-transformers",
+    "name": "Sentence Transformers",
+    "category": "nlp-llm",
+    "purpose": "Tạo vector embedding ngữ nghĩa chất lượng cao cho câu/đoạn văn và cung cấp Cross-Encoder để xếp hạng lại kết quả tìm kiếm.",
+    "whenToUse": "Tìm kiếm ngữ nghĩa, gom cụm văn bản, xây dựng hệ thống RAG và lọc trùng lặp ngữ nghĩa.",
+    "whenNotToUse": "Tìm kiếm khớp chính xác mã SKU/số hóa đơn (hãy kết hợp BM25/TF-IDF).",
+    "commonApis": [
+      "SentenceTransformer",
+      "model.encode",
+      "CrossEncoder"
+    ],
+    "snippet": "from sentence_transformers import SentenceTransformer\nmodel = SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')\nembs = model.encode(['Du bao gia nha', 'Uoc luong gia can ho'], normalize_embeddings=True)\nprint('Cosine sim:', float(embs[0] @ embs[1]))",
+    "executableInCoreEnv": false,
+    "ioDescription": "Danh sách chuỗi văn bản -> ma trận embedding shape (N, dim) đã chuẩn hóa L2.",
+    "keyParameters": [
+      "normalize_embeddings=True",
+      "batch_size",
+      "show_progress_bar"
+    ],
+    "pitfalls": [
+      "Dùng sai mô hình tiếng Anh thuần cho văn bản tiếng Việt dẫn đến điểm tương đồng kém",
+      "Quên normalize_embeddings=True khi tính dot product"
+    ],
+    "alternatives": [
+      "TfidfVectorizer (khớp từ khóa)",
+      "Hugging Face AutoModel + mean pooling"
+    ],
+    "docsUrl": "https://sbert.net/",
+    "tasks": [
+      "Tạo sentence embedding",
+      "Tìm kiếm ngữ nghĩa",
+      "Reranking kết quả RAG"
+    ],
+    "relatedLessons": [
+      "nlp-11",
+      "gen-02",
+      "gen-03"
+    ]
+  },
+  {
+    "id": "faiss",
+    "name": "FAISS",
+    "category": "nlp-llm",
+    "purpose": "Thư viện lập chỉ mục và tìm kiếm láng giềng gần nhất trên hàng trăm nghìn đến hàng tỷ vector embedding tốc độ mili-giây.",
+    "whenToUse": "Tầng truy xuất vector (vector retrieval) trong RAG, tìm kiếm ảnh tương đồng hoặc hệ thống gợi ý quy mô lớn.",
+    "whenNotToUse": "Kho dữ liệu dưới vài nghìn vector (một phép nhân ma trận NumPy `embs @ q` đã đủ nhanh và không cần cài thêm thư viện).",
+    "commonApis": [
+      "faiss.IndexFlatIP",
+      "faiss.IndexFlatL2",
+      "faiss.normalize_L2",
+      "index.add",
+      "index.search"
+    ],
+    "snippet": "import faiss, numpy as np\nvecs = np.random.default_rng(42).normal(size=(100, 32)).astype('float32')\nfaiss.normalize_L2(vecs)\nindex = faiss.IndexFlatIP(32)\nindex.add(vecs)\ndistances, indices = index.search(vecs[:1], k=3)\nprint(indices[0].tolist())",
+    "executableInCoreEnv": false,
+    "ioDescription": "Ma trận float32 (N, dim) -> chỉ mục tìm Top-k (distances, indices).",
+    "keyParameters": [
+      "dim",
+      "k",
+      "IndexFlatIP (cosine sau khi normalize_L2)",
+      "nprobe (với IndexIVFFlat)"
+    ],
+    "pitfalls": [
+      "Truyền float64 thay vì float32 gây TypeError",
+      "Quên lưu ánh xạ từ index số nguyên sang văn bản/metadata gốc"
+    ],
+    "alternatives": [
+      "NumPy matrix multiply (dưới 50,000 vector)",
+      "Qdrant / Chroma / pgvector (khi cần filter metadata và lưu trữ bền vững)"
+    ],
+    "docsUrl": "https://faiss.ai/",
+    "tasks": [
+      "Tìm kiếm vector nhanh",
+      "Xây dựng kho tri thức RAG",
+      "Tìm kiếm ảnh tương đồng"
+    ],
+    "relatedLessons": [
+      "gen-02",
+      "gen-03",
+      "cv-17"
+    ]
+  },
+  {
+    "id": "mlflow",
+    "name": "MLflow",
+    "category": "mlops",
+    "purpose": "Theo dõi thí nghiệm (tham số, metric, biểu đồ, mã nguồn), đóng gói và quản lý phiên bản mô hình trong vòng đời MLOps.",
+    "whenToUse": "Khi chạy nhiều thử nghiệm mô hình/feature khác nhau và cần so sánh công bằng, lưu lại artifact để phục dựng và triển khai.",
+    "whenNotToUse": "Script thử nghiệm 1 lần nhỏ lẻ mà một bảng CSV nhật ký đã đáp ứng đủ.",
+    "commonApis": [
+      "mlflow.start_run",
+      "mlflow.log_params",
+      "mlflow.log_metric",
+      "mlflow.sklearn.log_model"
+    ],
+    "snippet": "import mlflow\nwith mlflow.start_run(run_name='ridge-baseline'):\n    mlflow.log_param('alpha', 1.0)\n    mlflow.log_metric('val_rmse', 0.5625)",
+    "executableInCoreEnv": false,
+    "ioDescription": "Tham số, metric, file biểu đồ và mô hình -> lưu vào thư mục mlruns hoặc tracking server.",
+    "keyParameters": [
+      "experiment_name",
+      "tracking_uri",
+      "registered_model_name"
+    ],
+    "pitfalls": [
+      "Log thí nghiệm nhưng quên log seed, danh sách feature hoặc phiên bản dữ liệu",
+      "Ghi đè artifact cũ khi không đặt run name rõ ràng"
+    ],
+    "alternatives": [
+      "Weights & Biases (wandb)",
+      "Nhật ký JSON/CSV kèm joblib metadata"
+    ],
+    "docsUrl": "https://mlflow.org/docs/latest/",
+    "tasks": [
+      "Theo dõi thí nghiệm ML",
+      "Quản lý phiên bản mô hình",
+      "Lưu metric và artifact"
+    ],
+    "relatedLessons": [
+      "kag-02",
+      "ops-03"
+    ]
+  },
+  {
+    "id": "fastapi",
+    "name": "FastAPI",
+    "category": "mlops",
+    "purpose": "Framework Python hiện đại xây dựng REST API suy luận mô hình ML với kiểm tra kiểu dữ liệu tự động bằng Pydantic và hiệu năng cao.",
+    "whenToUse": "Triển khai mô hình đã huấn luyện thành dịch vụ API phục vụ web, mobile hoặc tích hợp hệ thống backend.",
+    "whenNotToUse": "Chỉ cần giao diện demo nhanh nội bộ cho người không biết kỹ thuật (dùng Streamlit hoặc Gradio).",
+    "commonApis": [
+      "FastAPI",
+      "@app.post",
+      "@app.get",
+      "BaseModel",
+      "fastapi.testclient.TestClient"
+    ],
+    "snippet": "from fastapi import FastAPI\nfrom fastapi.testclient import TestClient\nfrom pydantic import BaseModel\n\napp = FastAPI()\nclass Item(BaseModel):\n    area_m2: float\n@app.post('/predict')\ndef predict(item: Item):\n    return {'price': round(item.area_m2 * 0.08, 2)}\nresp = TestClient(app).post('/predict', json={'area_m2': 75.0})\nprint(resp.status_code, resp.json())",
+    "executableInCoreEnv": true,
+    "ioDescription": "HTTP JSON request được Pydantic kiểm tra hợp lệ -> HTTP JSON response kèm mã trạng thái.",
+    "keyParameters": [
+      "Pydantic BaseModel validation",
+      "status_code",
+      "lifespan (tải model 1 lần khi khởi động)"
+    ],
+    "pitfalls": [
+      "Tải lại file joblib bên trong hàm @app.post ở mỗi request làm API cực chậm",
+      "Không đồng nhất tên cột giữa JSON đầu vào và DataFrame của Pipeline"
+    ],
+    "alternatives": [
+      "Litestar",
+      "Flask (truyền thống)",
+      "Streamlit / Gradio (cho demo UI)"
+    ],
+    "docsUrl": "https://fastapi.tiangolo.com/",
+    "tasks": [
+      "Triển khai ML API",
+      "Kiểm thử API inference",
+      "Validate dữ liệu đầu vào"
+    ],
+    "relatedLessons": [
+      "ops-01",
+      "ops-02"
+    ]
+  },
+  {
+    "id": "streamlit",
+    "name": "Streamlit",
+    "category": "mlops",
+    "purpose": "Biến script Python thành ứng dụng web tương tác trực quan (upload CSV, kéo thanh trượt, biểu đồ) chỉ trong vài chục dòng code.",
+    "whenToUse": "Tạo công cụ demo nội bộ, dashboard EDA cho đội nghiệp vụ hoặc thử nghiệm mô hình tương tác nhanh.",
+    "whenNotToUse": "Xây API backend lưu lượng lớn cho ứng dụng di động (dùng FastAPI).",
+    "commonApis": [
+      "st.title",
+      "st.slider",
+      "st.file_uploader",
+      "st.cache_resource",
+      "st.dataframe"
+    ],
+    "snippet": "import streamlit as st\n@st.cache_resource\ndef load_assets():\n    return {'model_version': 'v1.0'}\nst.title('Du bao gia nha')\narea = st.slider('Dien tich (m2)', 30, 200, 75)\nst.write('Uoc tinh (ty):', round(area * 0.08, 2))",
+    "executableInCoreEnv": false,
+    "ioDescription": "Widget người dùng chọn (slider, file, text) -> script Python chạy lại và cập nhật giao diện web.",
+    "keyParameters": [
+      "@st.cache_resource (tránh load lại model mỗi lần bấm nút)",
+      "st.session_state"
+    ],
+    "pitfalls": [
+      "Quên @st.cache_resource khiến mô hình PyTorch/joblib bị nạp lại mỗi lần đổi thanh trượt"
+    ],
+    "alternatives": [
+      "Gradio",
+      "FastAPI + React/HTML"
+    ],
+    "docsUrl": "https://docs.streamlit.io/",
+    "tasks": [
+      "Tạo demo web ML",
+      "Dashboard tương tác"
+    ],
+    "relatedLessons": [
+      "ops-02"
+    ]
+  },
+  {
+    "id": "gradio",
+    "name": "Gradio",
+    "category": "mlops",
+    "purpose": "Tạo giao diện web demo cho mô hình AI (văn bản, ảnh, âm thanh, chatbot RAG) chỉ với hàm Python đầu vào và đầu ra.",
+    "whenToUse": "Demo nhanh mô hình Thị giác máy tính, NLP, LLM Chatbot hoặc chia sẻ trên Hugging Face Spaces.",
+    "whenNotToUse": "Ứng dụng dashboard bảng dữ liệu phức tạp nhiều trang (Streamlit phù hợp hơn).",
+    "commonApis": [
+      "gr.Interface",
+      "gr.Blocks",
+      "gr.ChatInterface"
+    ],
+    "snippet": "import gradio as gr\ndef predict_sentiment(text: str) -> str:\n    return 'Tich cuc' if 'tot' in text.lower() else 'Can kiem tra'\ndemo = gr.Interface(fn=predict_sentiment, inputs='text', outputs='text')",
+    "executableInCoreEnv": false,
+    "ioDescription": "Hàm Python nhận text/image/audio -> giao diện web tự sinh kèm nút thử ví dụ và API endpoint.",
+    "keyParameters": [
+      "inputs",
+      "outputs",
+      "examples",
+      "demo.launch()"
+    ],
+    "pitfalls": [
+      "Hàm dự đoán chặn luồng xử lý lâu mà không bật queue() khi nhiều người thử cùng lúc"
+    ],
+    "alternatives": [
+      "Streamlit",
+      "FastAPI + UI riêng"
+    ],
+    "docsUrl": "https://www.gradio.app/docs/",
+    "tasks": [
+      "Demo ảnh và NLP",
+      "Giao diện chatbot RAG"
+    ],
+    "relatedLessons": [
+      "ops-02",
+      "gen-03"
+    ]
+  }
+]

@@ -1,0 +1,153 @@
+{
+  "lessonId": "gen-03",
+  "quizzes": [
+    {
+      "id": "gen03-q1",
+      "type": "single_choice",
+      "question": "Tại sao Reciprocal Rank Fusion (RRF) sử dụng thứ hạng r_i(d) thay vì cộng trực tiếp điểm thô của BM25 và Cosine Similarity?",
+      "options": [
+        "Vì Cosine Similarity luôn âm.",
+        "Vì RRF không cần chạy bất kỳ thuật toán tìm kiếm nào.",
+        "Vì thang điểm BM25 (không giới hạn trên, phụ thuộc độ dài/IDF) và Cosine (nằm trong [-1, 1]) khác hẳn đơn vị đo, khó cộng trực tiếp ổn định.",
+        "Vì BM25 không dùng được cho tiếng Việt."
+      ],
+      "correctAnswer": 2,
+      "explanation": "Điểm thô của BM25 có thể dao động từ 2 đến 25 trong khi Cosine thường ở 0.2 đến 0.9. Dùng thứ hạng qua 1 / (k0 + rank) giúp kết hợp hài hòa hai bộ tìm kiếm mà không cần tinh chỉnh hệ số chuẩn hóa phức tạp."
+    },
+    {
+      "id": "gen03-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Khi chạy Cross-Encoder để rerank, mô hình vẫn mã hóa độc lập câu hỏi và đoạn văn thành hai vector rời nhau rồi mới lấy tích vô hướng.",
+      "correctAnswer": false,
+      "explanation": "Đó là cách làm của Bi-Encoder. Cross-Encoder đưa cặp [CLS] query [SEP] doc [SEP] vào chung một Transformer để các tầng Attention đối chiếu chéo từng token hai bên."
+    },
+    {
+      "id": "gen03-q3",
+      "type": "code_output",
+      "question": "Hàm tính MRR@3 sau trả về bao nhiêu cho 2 truy vấn mà vị trí tài liệu đúng đầu tiên lần lượt là hạng 1 và hạng 2?\n```python\nranks = [1, 2]\nmrr = sum(1.0 / r for r in ranks) / len(ranks)\nprint(round(mrr, 4))\n```",
+      "options": [
+        "0.6667",
+        "0.5",
+        "1.0",
+        "0.75"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Truy vấn 1 đóng góp 1/1 = 1.0; truy vấn 2 đóng góp 1/2 = 0.5. Trung bình cộng (1.0 + 0.5) / 2 = 0.75."
+    },
+    {
+      "id": "gen03-q4",
+      "type": "single_choice",
+      "question": "Cơ chế nào giúp ngăn LLM bịa ra câu trả lời tự tin khi kho tài liệu hoàn toàn không đề cập tới câu hỏi của người dùng?",
+      "options": [
+        "Áp dụng ngưỡng từ chối trả lời (Abstention Threshold) khi điểm truy xuất cao nhất quá thấp.",
+        "Tăng temperature lên 1.5 để LLM đoán rộng hơn.",
+        "Xóa toàn bộ citation [C1] khỏi prompt.",
+        "Dùng Fixed Chunking kích thước 20 ký tự."
+      ],
+      "correctAnswer": 0,
+      "explanation": "Khi điểm relevance của đoạn tốt nhất nằm dưới ngưỡng an toàn min_score, hệ thống nên từ chối suy diễn (Abstain) thay vì ép LLM tự chế thông tin."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "gen03-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Tính bộ ba Recall@k, MRR@k và NDCG@k cho danh sách xếp hạng",
+      "dataset": "Kết quả truy xuất 3 truy vấn mẫu",
+      "prompt": "Viết hàm compute_metrics(ranked_lists, gold_sets, k=3) nhận vào danh sách ID tài liệu hệ thống xếp hạng và tập ID chuẩn của từng truy vấn, trả về trung bình Recall@k, MRR@k và NDCG@k.",
+      "starterCode": "import math\n\ndef compute_metrics(ranked_lists: list[list[str]], gold_sets: list[set[str]], k: int = 3) -> dict[str, float]:\n    # TODO: Tính Recall@k, MRR@k, NDCG@k\n    pass\n",
+      "sampleInput": "ranked=[['C2','C1','C3'], ['C4','C2','C1']], gold=[{'C1'}, {'C2','C4'}], k=3",
+      "sampleOutput": "Recall@3=1.0, MRR@3=0.75, NDCG@3=0.8155",
+      "hints": [
+        "Với NDCG@k, tính DCG bằng tổng rel_idx / math.log2(idx + 2) trên idx chạy qua enumerate(topk), trong đó rel_idx bằng 1.0 nếu d thuộc gold.",
+        "IDCG lý tưởng có min(len(gold), k) phần tử đầu đều bằng 1."
+      ],
+      "solution": "Hàm tính chuẩn xác bộ 3 chỉ số xếp hạng IR độc lập với bước sinh văn bản LLM.",
+      "explanation": "Recall@k kiểm tra có tìm thấy không, MRR@k thưởng hạng đầu tiên, còn NDCG@k đánh giá toàn bộ trật tự nhiều tài liệu đúng trong Top-k.",
+      "rubric": [
+        "Recall@k, MRR@k, NDCG@k đúng công thức chuẩn hóa IDCG.",
+        "Xử lý an toàn khi tập gold rỗng."
+      ]
+    },
+    {
+      "id": "gen03-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Cài đặt Reciprocal Rank Fusion (RRF) trộn BM25 và Dense",
+      "dataset": "Hai bảng xếp hạng từ khóa và ngữ nghĩa",
+      "prompt": "Viết hàm rrf_merge(bm25_ids, dense_ids, k0=60, top_k=3) cộng điểm 1 / (k0 + rank) (rank tính từ 1) cho từng doc_id xuất hiện ở một hoặc cả hai danh sách và trả về Top-k ID.",
+      "starterCode": "def rrf_merge(bm25_ids: list[str], dense_ids: list[str], k0: int = 60, top_k: int = 3) -> list[tuple[str, float]]:\n    # TODO: Trộn thứ hạng theo RRF\n    pass\n",
+      "sampleInput": "bm25=['D2', 'D1', 'D3'], dense=['D1', 'D4', 'D2']",
+      "sampleOutput": "Top-1='D1' với điểm cao nhất",
+      "hints": [
+        "Dùng dictionary scores để cộng dồn cho từng danh sách xếp hạng.",
+        "Chú ý enumerate(ranked_ids, start=1) để hạng đầu tiên là 1."
+      ],
+      "solution": "RRF cộng điểm nghịch đảo thứ hạng k0=60, giúp tài liệu xuất hiện cao ở cả hai nhánh (như D1 ở hạng 2 và hạng 1) vượt lên đứng Top-1.",
+      "explanation": "RRF miễn nhiễm với sự lệch thang điểm giữa BM25 và Cosine nên rất ổn định khi triển khai nhanh.",
+      "rubric": [
+        "Rank bắt đầu từ 1, dùng k0=60.",
+        "Sắp xếp giảm dần và cắt đúng top_k."
+      ]
+    },
+    {
+      "id": "gen03-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Phát hiện Hallucination bịa mã nguồn giả và sai số liệu",
+      "dataset": "Câu trả lời LLM và kho chunk ngữ cảnh",
+      "prompt": "Hàm verify_answer bên dưới chỉ kiểm tra xem câu trả lời có dấu '[' và ']' hay không nên bỏ lọt cả hai lỗi: (1) LLM bịa mã trích dẫn giả [C99] không có trong ngữ cảnh; (2) trích đúng [C1] nhưng sửa số '24 giờ' thành '72 giờ'. Hãy viết lại kiểm tra đủ cả trích dẫn hợp lệ lẫn đối chiếu con số.",
+      "starterCode": "def buggy_verify(answer: str, context_map: dict[str, str]) -> bool:\n    return '[' in answer and ']' in answer\n",
+      "sampleInput": "context={'C1': 'Hoan tien trong 24 gio.'}, answer='Hoan tien trong 72 gio [C1].'",
+      "sampleOutput": "Trả về False vì số 72 không xuất hiện trong C1",
+      "hints": [
+        "Dùng re.findall(r'\\[(C\\d+)\\]', answer) kiểm tra mọi ID trích dẫn phải thuộc context_map.",
+        "Dùng re.findall(r'\\d+', answer) đối chiếu toàn bộ số với tập số trong các chunk đã trích."
+      ],
+      "solution": "Hàm kiểm tra xác thực cả tập ID trích dẫn lẫn đối chiếu toàn bộ token số trong câu trả lời so với nội dung chunk được trích dẫn.",
+      "explanation": "LLM rất hay giữ nguyên format trích dẫn [C1] nhưng tự sửa số tiền/ngày. Đối chiếu số liệu giữa câu trả lời và chunk nguồn là tuyến kiểm soát hữu hiệu cho bài toán nghiệp vụ.",
+      "rubric": [
+        "Phát hiện citation rỗng hoặc citation giả không thuộc context_map.",
+        "Phát hiện số liệu không có trong các chunk được trích dẫn."
+      ]
+    },
+    {
+      "id": "gen03-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Chặn Out-of-Scope bằng ngưỡng Abstention",
+      "dataset": "Câu hỏi hợp lệ và câu hỏi ngoài phạm vi tài liệu",
+      "prompt": "Bổ sung ngưỡng min_score = 0.35 vào pipeline kiểm chứng để hệ thống trả về trạng thái ABSTAINED khi top_score < 0.35, chỉ cho chạy bước đối chiếu trích dẫn khi top_score >= 0.35.",
+      "starterCode": "def safe_rag_guard(answer: str, top_score: float, context_map: dict[str, str], min_score: float = 0.35) -> str:\n    # TODO: Kiểm tra abstention trước, rồi mới kiểm tra faithfulness\n    pass\n",
+      "sampleInput": "top_score=0.14 cho câu hỏi giá vé máy bay trên kho đồ điện tử",
+      "sampleOutput": "ABSTAINED",
+      "hints": [
+        "Kiểm tra điều kiện top_score < min_score ngay đầu hàm.",
+        "Trả về 1 trong 3 nhãn: 'ABSTAINED', 'VERIFIED', 'HALLUCINATION_DETECTED'."
+      ],
+      "solution": "Hàm tách luồng rõ ràng: điểm truy xuất dưới 0.35 lập tức trả 'ABSTAINED' thay vì để câu trả lời phỏng đoán đi tiếp.",
+      "explanation": "Abstention giúp giảm mạnh rủi ro trải nghiệm sai lệch khi người dùng hỏi ngoài phạm vi kho tri thức.",
+      "rubric": [
+        "Trả về ABSTAINED khi top_score < min_score.",
+        "Phân tách đúng 3 trạng thái VERIFIED, HALLUCINATION_DETECTED, ABSTAINED."
+      ]
+    },
+    {
+      "id": "gen03-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Cross-Rerank trên tập ứng viên rộng hơn Top-k",
+      "dataset": "Tập 6 chunk chính sách + 4 câu hỏi thử nghiệm",
+      "prompt": "Xây dựng hàm rerank_candidates(query, candidates, top_k=3) kết hợp tỷ lệ trùng từ khóa query, tỷ lệ phủ cặp bigram liền kề và điểm ban đầu để xếp lại từ Top-6 ứng viên xuống Top-3. Chứng minh MRR@3 cải thiện so với thứ tự ban đầu.",
+      "starterCode": "def rerank_candidates(query: str, candidates: list[tuple[str, str, float]], top_k: int = 3):\n    # candidates mỗi phần tử là (doc_id, text, base_score)\n    pass\n",
+      "sampleInput": "query='phi giao hang hoa toc 35000 dong', candidates có ứng viên đúng nằm ở hạng 3",
+      "sampleOutput": "Ứng viên đúng được đẩy lên hạng 1",
+      "hints": [
+        "Tách token chuẩn hóa chữ thường của query và từng candidate text.",
+        "Thưởng điểm thêm cho overlap unigram và cặp bigram liên tiếp khớp chính xác cụm từ."
+      ],
+      "solution": "Hàm tính điểm kết hợp overlap từ, khớp cụm bigram liền kề và base_score để đẩy đoạn chứa đúng cụm 'giao hang hoa toc 35000' lên vị trí Top-1.",
+      "explanation": "Lấy tập ứng viên đủ rộng từ bước đầu rồi dùng bộ chấm điểm sâu (Cross-Encoder/heuristic cụm từ) ở bước 2 khắc phục hiện tượng tài liệu đúng bị chìm ở hạng 2-5.",
+      "rubric": [
+        "Chấm điểm kết hợp từ đơn, cụm từ bigram và điểm truy xuất gốc.",
+        "Đẩy đúng tài liệu chứa câu trả lời lên thứ hạng cao hơn."
+      ]
+    }
+  ]
+}

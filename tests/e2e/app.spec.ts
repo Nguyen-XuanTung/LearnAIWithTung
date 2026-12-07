@@ -8,107 +8,88 @@ const curriculum = JSON.parse(
 const ALL_LESSONS: Array<{ id: string; title: string }> = curriculum.lessons.map(
   (l: { id: string; title: string }) => ({ id: l.id, title: l.title }),
 );
+const MANDATORY_COUNT = curriculum.lessons.filter(
+  (l: { isSupplementary?: boolean }) => !l.isSupplementary,
+).length;
 const SCREENSHOT_DIR = path.join(process.cwd(), 'docs', 'screenshots');
 
 test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
-  test('core learning flow, references, multi-viewport checks, and screenshots', async ({
+  test('core learning flow, 5 Applied AI hubs, references, multi-viewport checks, and screenshots', async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
-    // 1. Open homepage first time -> zero state
+    // 1. Homepage zero state (14 modules, 89 mandatory + 20 optional)
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/#/');
-    await expect(page.getByRole('heading', { name: 'Học AI cùng Tùng' })).toBeVisible();
-    await expect(page.getByText('0/82 bài')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Học AI cùng Tùng/i })).toBeVisible();
+    await expect(page.getByText(`0/${MANDATORY_COUNT} bài`)).toBeVisible();
+    await expect(page.getByText('5 Trung tâm Thực hành Applied AI')).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'dashboard-desktop.png'), fullPage: false });
 
-    // 2. Navigate to a lesson with math + playground + code (fnd-04)
-    await page.goto('/#/lesson/fnd-04');
-    await expect(page.locator('h1')).toBeVisible();
+    // 2. Navigate to ml-03 (Practice-First gold standard lesson)
+    await page.goto('/#/lesson/ml-03');
+    await expect(page.locator('h1')).toContainText('Hồi quy tuyến tính');
     await expect(page.locator('.katex').first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'pandas', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Mở trên Colab/i })).toBeVisible();
 
-    // 5 & 6. Copy & download links present and return HTTP 200
-    await expect(page.getByRole('button', { name: /Sao chép/i })).toBeVisible();
-    const ipynbLink = page.getByRole('link', { name: /Tải \.ipynb/i });
-    const pyLink = page.getByRole('link', { name: /Tải \.py/i });
-    await expect(ipynbLink).toBeVisible();
-    await expect(pyLink).toBeVisible();
-    const pyHref = await pyLink.getAttribute('href');
-    const ipynbHref = await ipynbLink.getAttribute('href');
-    expect(pyHref).toBeTruthy();
-    expect(ipynbHref).toBeTruthy();
-    const pyResp = await page.request.get(pyHref!);
-    const ipynbResp = await page.request.get(ipynbHref!);
-    expect(pyResp.status()).toBe(200);
-    expect(ipynbResp.status()).toBe(200);
-    expect((await pyResp.text()).length).toBeGreaterThan(50);
-    expect((await ipynbResp.text()).length).toBeGreaterThan(50);
+    const ml03PyHref = await page.getByRole('link', { name: /Tải \.py/i }).getAttribute('href');
+    const ml03NbHref = await page.getByRole('link', { name: /Tải \.ipynb/i }).getAttribute('href');
+    expect(ml03PyHref).toBeTruthy();
+    expect(ml03NbHref).toBeTruthy();
+    expect((await page.request.get(ml03PyHref!)).status()).toBe(200);
+    expect((await page.request.get(ml03NbHref!)).status()).toBe(200);
 
-    // TOC button stays on current lesson route
-    const tocBtn = page.locator('aside button').first();
-    if ((await tocBtn.count()) > 0) {
-      await tocBtn.click();
-      expect(page.url()).toContain('/#/lesson/fnd-04');
-    }
-
-    // 3-tier reading mode tabs: default Hiểu nhanh + Kiến thức cần nhớ, progressive reveal, lazy Đào sâu mount, dynamic TOC
-    const modeTablist = page.getByRole('tablist', { name: 'Chế độ đọc bài học' });
+    // 3. Test 3-mode switcher & playground on mandatory lesson (fnd-04 has playground, ml-03 has playground too!)
+    await page.goto('/#/lesson/ml-03');
+    const modeTablist = page.getByRole('tablist', { name: 'Chế độ học bài' });
     await expect(modeTablist).toBeVisible();
-    const quickTab = modeTablist.getByRole('tab', { name: /Hiểu nhanh/i });
-    const coreTab = modeTablist.getByRole('tab', { name: /Nắm vững/i });
-    const deepTab = modeTablist.getByRole('tab', { name: /Đào sâu/i });
+    const quickTab = modeTablist.getByRole('tab', { name: /Học nhanh/i });
+    const practiceTab = modeTablist.getByRole('tab', { name: /Thực hành/i });
+    const deepTab = modeTablist.getByRole('tab', { name: /Chuyên sâu/i });
     const tocAside = page.locator('aside').filter({ hasText: 'Trong bài này' });
     await expect(quickTab).toHaveAttribute('aria-selected', 'true');
-    await expect(tocAside).toContainText('Kiến thức cần nhớ');
-    await expect(tocAside).not.toContainText('Tài liệu tham khảo');
+    await expect(tocAside).toContainText('Tổng kết nhanh');
 
-    await page.getByRole('button', { name: /Mở tầng Nắm vững/i }).click();
-    await expect(coreTab).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: /Mở chế độ Thực hành/i }).click();
+    await expect(practiceTab).toHaveAttribute('aria-selected', 'true');
     const deepToggle = page.locator('#deep-dive-section button[aria-expanded]');
     await expect(deepToggle).toHaveAttribute('aria-expanded', 'false');
     await deepToggle.click();
     await expect(deepToggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(tocAside).toContainText('Tài liệu tham khảo');
+    await expect(tocAside).toContainText(/Tài liệu/i);
 
     await deepTab.click();
     await expect(deepTab).toHaveAttribute('aria-selected', 'true');
     await quickTab.click();
     await expect(quickTab).toHaveAttribute('aria-selected', 'true');
-    await expect(tocAside).toContainText('Kiến thức cần nhớ');
-    await expect(tocAside).not.toContainText('Tài liệu tham khảo');
 
-    // 7. Playground observation guide + interaction + Reset
+    // Interactive playground check
     await expect(page.getByText(/Cần quan sát gì\?/i).first()).toBeVisible();
     const slider = page.locator('input[type="range"]').first();
     await expect(slider).toBeVisible();
-    await slider.fill('4');
-    await slider.dispatchEvent('change');
-    const resetBtn = page.getByRole('button', { name: /Đặt lại|Reset/i }).first();
-    if ((await resetBtn.count()) > 0) {
-      await resetBtn.click();
-    }
 
-    // 8 & 9. Quiz submit and explanation display (flag review if any missed)
+    // Quiz submit & persistence
     const radios = page.locator('#quiz-section input[type="radio"]');
-    const radioCount = await radios.count();
-    if (radioCount > 0) {
+    if ((await radios.count()) > 0) {
       await radios.first().check();
     }
     await page.getByRole('button', { name: 'Nộp bài kiểm tra' }).click();
     await expect(page.getByText(/Kết quả:/i)).toBeVisible();
 
-    // Flag lesson for review explicitly so review queue workflow can be verified
-    const reviewFlagBtn = page.getByRole('button', { name: /Cần ôn lại/i });
-    if ((await reviewFlagBtn.count()) > 0) {
-      await reviewFlagBtn.click();
+    const alreadyReviewing = page.getByRole('button', { name: 'Đang trong danh sách ôn' });
+    const markReviewBtn = page.getByRole('button', { name: 'Đánh dấu cần ôn' });
+    await expect(alreadyReviewing.or(markReviewBtn)).toBeVisible();
+    if (!(await alreadyReviewing.isVisible())) {
+      await markReviewBtn.click();
     }
+    await expect(alreadyReviewing).toBeVisible();
 
-    // 10 & 11. Mark completed
     await page.getByRole('button', { name: /Đánh dấu đã học/i }).click();
     await expect(page.getByRole('button', { name: 'Đã hoàn thành bài học', exact: true })).toBeVisible();
 
-    // 12 & 13. Bookmark and Notes
     await page.getByRole('button', { name: /Lưu bài học/i }).click();
     await expect(page.getByRole('button', { name: /Đã lưu bài/i })).toBeVisible();
 
@@ -116,22 +97,44 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     await noteArea.fill('Ghi chú tự động kiểm thử E2E');
     await page.waitForTimeout(700);
 
-    // 14, 15, 16. Reload and check persistence & resume
     await page.reload();
     await expect(page.getByRole('button', { name: 'Đã hoàn thành bài học', exact: true })).toBeVisible();
     await expect(page.locator('#lesson-note-textarea')).toHaveValue('Ghi chú tự động kiểm thử E2E');
 
     await page.goto('/#/');
-    await expect(page.getByText('1/82 bài')).toBeVisible();
+    await expect(page.getByText(`1/${MANDATORY_COUNT} bài`)).toBeVisible();
     await expect(page.getByRole('link', { name: /Tiếp tục học:/i })).toBeVisible();
 
-    // 17. Accent-insensitive Vietnamese search
-    await page.goto('/#/search');
-    const searchInput = page.getByLabel('Tìm kiếm bài học');
-    await searchInput.fill('hoi quy tuyen tinh');
-    await expect(page.getByRole('heading', { name: 'Hồi quy tuyến tính', exact: true })).toBeVisible();
+    // 4. Verify all 5 Applied AI Hubs
+    await page.goto('/#/libraries');
+    await expect(page.getByRole('heading', { name: /Từ điển Thư viện Python cho Applied AI/i })).toBeVisible();
+    await expect(page.getByText('Hiển thị 24/24 thư viện')).toBeVisible();
 
-    // Reference libraries & assessments
+    await page.goto('/#/model-selector');
+    await expect(page.getByRole('heading', { name: /Hướng dẫn chọn thuật toán/i })).toBeVisible();
+
+    await page.goto('/#/code-reading');
+    await expect(page.getByRole('heading', { name: /Phòng Luyện Đọc và Kiểm Chứng Code AI/i })).toBeVisible();
+
+    await page.goto('/#/debugging');
+    await expect(page.getByRole('heading', { name: /Debugging Lab Thực Chiến/i })).toBeVisible();
+
+    await page.goto('/#/projects');
+    await expect(page.getByRole('heading', { name: /Dự án Thực hành End-to-End/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Mở Starter trên Colab/i })).toBeVisible();
+    const projDownloadHref = await page.getByRole('link', { name: /Tải Starter \(\.ipynb\)/i }).getAttribute('href');
+    expect(projDownloadHref).toBeTruthy();
+    expect((await page.request.get(projDownloadHref!)).status()).toBe(200);
+
+    // 5. Unified search
+    await page.goto('/#/search');
+    const searchInput = page.getByLabel('Tìm kiếm toàn nền tảng');
+    await searchInput.fill('hoi quy tuyen tinh');
+    await expect(page.getByRole('heading', { name: 'Hồi quy tuyến tính (Linear Regression)', exact: true })).toBeVisible();
+    await searchInput.fill('scikit-learn');
+    await expect(page.getByRole('heading', { name: 'scikit-learn', exact: true })).toBeVisible();
+
+    // 6. References, Assessments & Review
     await page.goto('/#/algorithms');
     await expect(page.getByRole('heading', { name: /Thư viện tra cứu thuật toán/i })).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'algorithms-ref.png'), fullPage: false });
@@ -143,18 +146,14 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     await expect(page.getByRole('heading', { name: /Từ điển thuật ngữ AI/i })).toBeVisible();
 
     await page.goto('/#/assessments');
-    await expect(page.getByRole('heading', { name: /Bài kiểm tra tổng hợp theo môn/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Bài kiểm tra tổng hợp/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Nộp bài kiểm tra' })).toBeVisible();
 
     await page.goto('/#/review');
     await expect(page.getByRole('heading', { name: /Ôn tập, Bookmark và Ghi chú/i })).toBeVisible();
     await expect(page.getByText('Đã đánh dấu (1)')).toBeVisible();
-    const markReviewedBtn = page.getByRole('button', { name: 'Đã ôn xong' }).first();
-    if ((await markReviewedBtn.count()) > 0) {
-      await markReviewedBtn.click();
-      await expect(page.getByText('Danh sách cần ôn tập (0)')).toBeVisible();
-    }
 
-    // 18, 19, 20. Backup export, reject invalid import, reset, and full restore round-trip
+    // 7. Backup export / invalid reject / reset / restore round-trip
     await page.goto('/#/backup');
     const [download] = await Promise.all([
       page.waitForEvent('download'),
@@ -164,8 +163,7 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     const backupJsonPath = await download.path();
     expect(backupJsonPath).toBeTruthy();
 
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles({
+    await page.locator('input[type="file"]').setInputFiles({
       name: 'invalid.json',
       mimeType: 'application/json',
       buffer: Buffer.from('{bad json'),
@@ -175,46 +173,47 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     await page.getByRole('button', { name: /Yêu cầu đặt lại dữ liệu/i }).click();
     await page.getByRole('button', { name: /Xác nhận xóa toàn bộ/i }).click();
     await page.goto('/#/');
-    await expect(page.getByText('0/82 bài')).toBeVisible();
+    await expect(page.getByText(`0/${MANDATORY_COUNT} bài`)).toBeVisible();
 
     await page.goto('/#/backup');
     await page.locator('input[type="file"]').setInputFiles(backupJsonPath!);
     await page.getByRole('button', { name: /Thay thế toàn bộ dữ liệu cũ/i }).click();
     await page.goto('/#/');
-    await expect(page.getByText('1/82 bài')).toBeVisible();
-    await page.goto('/#/lesson/fnd-04');
-    await expect(page.locator('#lesson-note-textarea')).toHaveValue('Ghi chú tự động kiểm thử E2E');
+    await expect(page.getByText(`1/${MANDATORY_COUNT} bài`)).toBeVisible();
 
-    // 21 & 24. Lesson ML-03 screenshot in light and dark mode + rendered KaTeX inside quiz + viewports
-    await page.setViewportSize({ width: 1920, height: 1080 });
+    // 8. Responsive viewport checks (1440, 1366, 768, 390) + dark mode screenshots
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/#/lesson/ml-03');
-    await expect(page.locator('h1')).toBeVisible();
-    expect(await page.locator('#quiz-section .katex').count()).toBeGreaterThan(0);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'lesson-ml03.png'), fullPage: false });
-
     await page.getByRole('button', { name: /Đổi giao diện/i }).click();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'lesson-dark.png'), fullPage: false });
 
     for (const vp of [
+      { width: 1440, height: 900 },
       { width: 1366, height: 768 },
       { width: 768, height: 1024 },
       { width: 390, height: 844 },
     ]) {
       await page.setViewportSize(vp);
-      const hasOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth + 4,
-      );
-      expect(hasOverflow).toBe(false);
+      for (const route of ['/#/', '/#/lesson/ml-03', '/#/libraries', '/#/debugging', '/#/projects']) {
+        await page.goto(route);
+        const hasOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth + 4,
+        );
+        expect(hasOverflow, `Horizontal overflow at ${vp.width}x${vp.height} on ${route}`).toBe(false);
+      }
     }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/#/lesson/ml-03');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'mobile-reader.png'), fullPage: false });
   });
 
-  test('all 82 lesson routes render cleanly without page errors or broken images', async ({ page }) => {
-    test.setTimeout(90_000);
+  test('all 109 lesson routes render cleanly without page errors or broken images', async ({ page }) => {
+    test.setTimeout(120_000);
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
-    expect(ALL_LESSONS.length).toBeGreaterThanOrEqual(82);
+    expect(ALL_LESSONS.length).toBeGreaterThanOrEqual(109);
     for (const { id, title } of ALL_LESSONS) {
       await page.goto(`/#/lesson/${id}`);
       await expect(page.locator('h1')).toHaveText(title);

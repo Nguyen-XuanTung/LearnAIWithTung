@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { CodeBlock } from '../../components/code/CodeBlock';
 import { loadAlgorithms, loadIslpSupplementary, type IslpSupplementaryData } from '../../lib/contentLoader';
 import type { AlgorithmRef } from '../../types/curriculum';
 import { RichText } from '../lesson-reader/MarkdownView';
@@ -86,23 +87,25 @@ export const AlgorithmsPage: React.FC = () => {
               )}
               <div className="grid gap-3 sm:grid-cols-2 text-xs">
                 <div>
-                  <p className="font-semibold m-0 mb-1">Giả định & Siêu tham số:</p>
+                  <p className="font-semibold m-0 mb-1">Giả định &amp; Siêu tham số:</p>
                   <ul className="m-0 pl-4 space-y-0.5">
                     {alg.assumptions.map((x, i) => <li key={i}>{x}</li>)}
                     <li><strong>Siêu tham số:</strong> {alg.hyperparameters.join(', ')}</li>
                   </ul>
                 </div>
                 <div>
-                  <p className="font-semibold m-0 mb-1">Điểm mạnh & Giới hạn:</p>
+                  <p className="font-semibold m-0 mb-1">Điểm mạnh &amp; Giới hạn:</p>
                   <ul className="m-0 pl-4 space-y-0.5">
                     {alg.strengths.map((x, i) => <li key={`s-${i}`}>+ {x}</li>)}
                     {alg.limitations.map((x, i) => <li key={`l-${i}`}>- {x}</li>)}
                   </ul>
                 </div>
               </div>
-              <pre className="rounded-md bg-[var(--bg-code)] text-slate-100 p-3 text-xs overflow-x-auto m-0">
-                <code>{alg.minimalCode}</code>
-              </pre>
+              <CodeBlock
+                code={alg.minimalCode}
+                language="python"
+                title={`Code tối thiểu: ${alg.name}`}
+              />
             </article>
           ))}
         </div>

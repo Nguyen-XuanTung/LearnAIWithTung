@@ -1,159 +1,247 @@
 {
   "id": "ml-18",
   "slug": "cross-validation-resampling",
-  "course": "machine-learning",
-  "order": 18,
-  "title": "Cross-validation và Resampling",
-  "englishTitle": "Cross-validation and Resampling",
+  "course": "model-evaluation",
+  "order": 2,
+  "title": "Train/Val/Test, Cross-Validation, OOF và chống Data Leakage",
+  "englishTitle": "Data Splitting, CV, OOF & Anti-Leakage",
   "difficulty": "intermediate",
-  "estimatedMinutes": 13,
+  "estimatedMinutes": 15,
   "prerequisites": [
     "ml-02",
     "ml-17"
   ],
   "tags": [
     "cross-validation",
-    "bootstrap",
-    "leakage"
+    "stratified",
+    "group-kfold",
+    "oof",
+    "data-leakage"
   ],
   "sources": [
-    "islp",
-    "sklearn"
+    "sklearn",
+    "islp"
+  ],
+  "libraries": [
+    "pandas",
+    "scikit-learn"
+  ],
+  "objectives": [
+    "Chọn đúng chiến lược chia: StratifiedKFold, GroupKFold (tránh trùng user/group) và TimeSeriesSplit.",
+    "Hiểu và tạo Out-of-Fold (OOF) predictions để đánh giá công bằng và phục vụ ensembling.",
+    "Nhận diện 5 kiểu data leakage hay gặp nhất trong thực tế."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Cross-validation ($K$-Fold CV)** và **Bootstrap** là hai kỹ thuật tái lấy mẫu giúp đánh giá trung thực khả năng tổng quát hóa và độ bất định của mô hình. Chúng giải quyết hạn chế của một lần chia cố định `train_test_split`: vừa lãng phí dữ liệu học, vừa khiến điểm số nhảy theo `random_state`, đồng thời giúp phát hiện và ngăn rò rỉ từ nhóm thực thể trùng lặp hay chuỗi thời gian.\n\n$K$-Fold CV xoay vòng $K$ phần rời nhau làm tập kiểm định để mọi mẫu đều có dự đoán ngoài mẫu (**Out-of-Fold**, OOF), với điều kiện mọi bước học từ dữ liệu như `StandardScaler` hay `SelectKBest` nằm gọn trong `Pipeline`. Song song đó, Bootstrap rút mẫu có hoàn lại $n$ lần qua $B$ vòng, chừa lại khoảng `36.8%` mẫu **Out-of-Bag (OOB)** để ước lượng khoảng tin cậy 95%. Hai đại lượng cốt lõi là sai số CV trung bình và xác suất OOB giới hạn:\n\n$$\n\\text{CV}_{(K)} = \\sum_{k=1}^{K} \\frac{n_k}{n} \\text{Err}_k, \\qquad P(\\text{mẫu } i \\text{ là OOB}) = \\left(1 - \\frac{1}{n}\\right)^n \\xrightarrow{n \\to \\infty} e^{-1} \\approx 0.3679\n$$\n\n![Sơ đồ K-Fold Cross-validation, chiến lược tách Fold theo cấu trúc dữ liệu và Bootstrap OOB](/diagrams/ml-18.svg)\n\n**Quan sát hình:** Ở khối 1 bên trái, theo dõi vòng quay `Val` qua 3 fold và hộp `Mỗi fold fit riêng trên Train`: mọi bước `SelectKBest -> Scaler -> Model` chỉ gọi `fit` trên `Train` và ghép các phần `Val` lại thành dự đoán `OOF`. Ở khối 2 ở giữa, đối chiếu ba bộ tách chuẩn với số liệu thực nghiệm (`GroupKFold` hạ Accuracy ảo `0.92` về `0.445`, `TimeSeriesSplit` không xáo trộn tương lai). Ở khối 3 bên phải, quan sát thanh tỷ lệ `~63.2% In-Bag` và `~36.8% OOB` tiệm cận từ $(1 - 1/n)^n \\to e^{-1}$.\n\n| Chiến lược | Khi nào bắt buộc dùng | Rủi ro nếu dùng `KFold` ngẫu nhiên |\n| --- | --- | --- |\n| **`StratifiedKFold`** | Phân loại, nhất là khi lớp dương hiếm | Fold kiểm định có thể mất sạch mẫu dương |\n| **`GroupKFold`** | Nhiều dòng thuộc cùng bệnh nhân, user | Mô hình nhớ dấu hiệu nhóm, cho điểm ảo (`0.92` vs `0.445`) |\n| **`TimeSeriesSplit`** | Dữ liệu chuỗi thời gian dự báo tương lai | Dữ liệu tương lai lọt vào tập train |\n\n**Khi nào nên dùng và ví dụ đơn giản:** Luôn dùng $K = 5$ hoặc $10$ kèm splitter khớp cấu trúc dữ liệu, kết hợp Bootstrap ($B \\ge 200$) khi cần khoảng tin cậy trên OOF hoặc test; tránh dùng Leave-One-Out khi tập trung bình/lớn vì phương sai cao và tốn chi phí (trừ công thức Hat-Matrix cho OLS). Trong `ml-18.py`, trên 6 mẫu hồi quy chia 3 fold, sai số các fold là `[0.37, 1.00, 0.37]` cho $\\text{CV}_{(3)} = 0.5800 \\pm 0.2100$; còn trên `160` mẫu có `500` cột nhiễu, đặt `SelectKBest` đúng vào trong `Pipeline` kéo Accuracy ảo `0.70` về đúng bản chất `0.4813`.",
-    "core": "## $K$-Fold CV, độ bất định và công thức rút gọn LOOCV\n\nChia tập dữ liệu phát triển gồm $n$ mẫu thành $K$ fold rời nhau $C_1, \\dots, C_K$ ($n_k = \\lvert C_k \\rvert$). Tại vòng $k$, mô hình $\\hat{f}^{(-k)}$ (kèm toàn bộ `Pipeline` tiền xử lý) chỉ học trên $D \\setminus C_k$ và tính sai số $\\text{Err}_k = \\frac{1}{n_k}\\sum_{i \\in C_k} L(y^{(i)}, \\hat{f}^{(-k)}(x^{(i)}))$. Sai số CV toàn cục và sai số chuẩn xấp xỉ giữa các fold là:\n\n$$\n\\text{CV}_{(K)} = \\sum_{k=1}^{K} \\frac{n_k}{n} \\text{Err}_k, \\qquad \\widehat{\\text{SE}}_{\\text{CV}} = \\sqrt{\\frac{1}{K(K - 1)} \\sum_{k=1}^{K} \\big(\\text{Err}_k - \\overline{\\text{Err}}\\big)^2}\n$$\n\n- Chọn $K = 5$ hoặc $K = 10$ cân bằng tốt giữa độ chệch, phương sai và chi phí chạy.\n- Khi $K = n$ (**Leave-One-Out CV**, LOOCV), độ chệch rất thấp nhưng $n$ tập huấn luyện chồng lấn tới $n - 2$ mẫu nên sai số các lần tương quan mạnh, làm phương sai ước lượng tổng thể thường cao hơn $5$-Fold hay $10$-Fold CV. Riêng với Hồi quy tuyến tính OLS (`ml-03`), LOOCV tính chính xác chỉ sau một lần khớp qua đòn bẩy $h_i \\in [1/n, 1)$ trên đường chéo ma trận mũ $H$ (giả định $X_{\\text{aug}}^\\top X_{\\text{aug}}$ khả nghịch):\n\n$$\n\\text{CV}_{(n)} = \\frac{1}{n} \\sum_{i=1}^{n} \\left( \\frac{y^{(i)} - \\hat{y}^{(i)}}{1 - h_i} \\right)^2\n$$\n\nTrên bộ 6 mẫu hồi quy tính tay trong `ml-18.py` ($x = [1, 2, 3, 4, 5, 6]^\\top$, $y = [1, 2, 4, 3, 5, 6]^\\top$), chia 3 fold tuần tự $C_1 = \\{0, 1\\}$, $C_2 = \\{2, 3\\}$, $C_3 = \\{4, 5\\}$ và khớp hồi quy tuyến tính $\\hat{y} = w x + b$:\n- **Fold 1** (train $\\{2, 3, 4, 5\\}$): $w_1 = 0.80, b_1 = 0.90$, dự đoán $\\hat{y}_{C_1} = [1.7, 2.5]^\\top \\implies \\text{Err}_1 = \\frac{0.7^2 + 0.5^2}{2} = 0.3700$.\n- **Fold 2** (train $\\{0, 1, 4, 5\\}$): $w_2 = 1.00, b_2 = 0.00$, dự đoán $[3.0, 4.0]^\\top \\implies \\text{Err}_2 = \\frac{1.0^2 + 1.0^2}{2} = 1.0000$.\n- **Fold 3** (train $\\{0, 1, 2, 3\\}$): $w_3 = 0.80, b_3 = 0.50$, dự đoán $[4.5, 5.3]^\\top \\implies \\text{Err}_3 = \\frac{0.5^2 + 0.7^2}{2} = 0.3700$.\n- Tổng hợp: $\\text{CV}_{(3)} = \\frac{0.37 + 1.00 + 0.37}{3} = 0.5800$, sai số chuẩn $\\widehat{\\text{SE}}_{\\text{CV}} = \\sqrt{\\frac{(0.37-0.58)^2 + (1.00-0.58)^2 + (0.37-0.58)^2}{3 \\times 2}} = 0.2100$. Đồng thời công thức Hat-Matrix trả về `0.503833` khớp tới $10^{-12}$ với `LeaveOneOut` chạy 6 vòng.\n\n## Chọn splitter đúng cấu trúc và Bootstrap OOB\n\n| Chiến lược | Khi nào bắt buộc dùng | Rủi ro nếu chọn sai sang `KFold` ngẫu nhiên |\n| --- | --- | --- |\n| **`StratifiedKFold`** | Phân loại, đặc biệt khi lớp dương hiếm (`ml-17`, `ml-20`) | Fold validation có thể mất sạch mẫu dương (`[0,0,0,0,20]`) |\n| **`GroupKFold` / `StratifiedGroupKFold`** | Nhiều bản ghi cùng một bệnh nhân, user, phiên giao dịch | Mô hình học vẹt dấu hiệu nhóm (`0.92` ảo thay vì `0.445` thật) |\n| **`TimeSeriesSplit`** | Chuỗi thời gian dự báo tương lai từ quá khứ | Dữ liệu tương lai lọt vào train khiến RMSE giảm giả tạo > 4 lần |\n| **Bootstrap ($B \\ge 200$)** | Ước lượng sai số chuẩn và khoảng tin cậy 95% trên OOF/test | Đánh giá trực tiếp trên tập In-Bag bị trùng mẫu sẽ quá lạc quan |\n\nVới **Bootstrap**, mỗi lần rút ngẫu nhiên có hoàn lại $n$ phần tử từ tập gốc kích thước $n$, xác suất một mẫu cụ thể vắng mặt hoàn toàn (rơi vào tập **Out-of-Bag**, OOB) là:\n\n$$\nP(i \\notin D^{*b}) = \\left(1 - \\frac{1}{n}\\right)^n \\xrightarrow{n \\to \\infty} e^{-1} \\approx 0.3679\n$$\n\nKhoảng $63.21\\%$ mẫu duy nhất xuất hiện trong tập In-Bag và $36.79\\%$ nằm ngoài làm tập kiểm định tự nhiên (nền tảng cho Bagging/Random Forest ở `ml-11`). Khoảng tin cậy phân vị mức $1 - \\gamma$ (ví dụ 95% khi $\\gamma = 0.05$ và $B \\ge 200$, thường chọn $B = 1000$) lấy hai phân vị $Q_{\\gamma/2}$ và $Q_{1-\\gamma/2}$ trên $B$ giá trị thống kê Bootstrap $\\{\\hat{\\alpha}^{*b}\\}_{b=1}^B$, với sai số chuẩn $\\widehat{\\text{SE}}_B(\\hat{\\alpha}) = \\sqrt{\\frac{1}{B-1}\\sum_{b=1}^B (\\hat{\\alpha}^{*b} - \\bar{\\alpha}^*)^2}$.\n\n**Ví dụ Bootstrap tính tay ($n = 4, B = 3$):** Với $z = [10, 12, 14, 16]$:\n- Lần $b = 1$ rút chỉ số `[0, 0, 2, 3]` ($[10, 10, 14, 16]$): trung bình $\\hat{\\alpha}^{*1} = 12.5$, OOB là `{1}` (`25%`).\n- Lần $b = 2$ rút `[1, 2, 2, 3]` ($[12, 14, 14, 16]$): $\\hat{\\alpha}^{*2} = 14.0$, OOB là `{0}`.\n- Lần $b = 3$ rút `[0, 1, 1, 2]` ($[10, 12, 12, 14]$): $\\hat{\\alpha}^{*3} = 12.0$, OOB là `{3}`.\n- Trung bình $\\bar{\\alpha}^* = 12.8333$ và sai số chuẩn $\\widehat{\\text{SE}}_3 = \\sqrt{\\frac{(12.5-12.8333)^2 + (14.0-12.8333)^2 + (12.0-12.8333)^2}{2}} \\approx 1.0408$.\n\n## Quy trình chuẩn và thực hành Pipeline sạch\n\nQuy trình chuẩn gồm năm bước: (1) khóa tập `test` cuối cùng trước khi chạy bất kỳ vòng CV nào; (2) chọn splitter khớp cấu trúc dữ liệu (`StratifiedKFold`, `GroupKFold`, `TimeSeriesSplit`, hoặc `RepeatedStratifiedKFold` cho tập nhỏ); (3) đóng gói mọi phép biến đổi học từ dữ liệu (`SelectKBest`, `StandardScaler`, `SMOTE`) vào `Pipeline` để tự động `fit` trên train fold; (4) thu thập dự đoán Out-of-Fold (`oof_probs`) phục vụ chọn ngưỡng (`ml-20`); và (5) dùng Bootstrap $B = 1000$ tính khoảng tin cậy 95% thay vì báo cáo một con số đơn lẻ.\n\nĐoạn code sau trích từ [ml-18.py](file:///c:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/machine-learning/ml-18.py) cài đặt công thức LOOCV ổn định số học bằng phân rã QR và minh họa chuẩn hóa `Pipeline` chống rò rỉ trong CV:\n\n```python\ndef loocv_ols_hat_shortcut(X: np.ndarray, y: np.ndarray) -> float:\n    X_aug = np.column_stack([np.ones(X.shape[0], dtype=np.float64), X])\n    q_mat, _ = np.linalg.qr(X_aug, mode=\"reduced\")\n    hat_diag = np.sum(q_mat**2, axis=1)\n    y_hat = q_mat @ (q_mat.T @ y)\n    return float(np.mean(((y - y_hat) / (1.0 - hat_diag)) ** 2))\n\npipe = Pipeline([\n    (\"select\", SelectKBest(score_func=f_classif, k=15)),\n    (\"scaler\", StandardScaler()),\n    (\"clf\", LogisticRegression(max_iter=1000, random_state=42)),\n])\n```\n\n- **Bẫy chọn đặc trưng trước CV**: Trong `ml-18.py`, trên `160` mẫu và `500` đặc trưng nhiễu Gaussian độc lập hoàn toàn với nhãn `y`, chạy `SelectKBest(k=15)` bên ngoài `cross_val_score` tạo Accuracy ảo `0.70` vì các cột nhiễu tình cờ tương quan với mẫu kiểm định được chọn trước; đưa vào `Pipeline` kéo kết quả về đúng thực chất `0.4813` (ngang đoán ngẫu nhiên `0.50`).\n- **Tác hại chọn sai splitter**: Trên 200 mẫu lệch lớp có 20 mẫu dương dồn cuối mảng, `KFold(shuffle=False)` tạo phân bố `[0, 0, 0, 0, 20]` làm 4 fold đầu không tính được Recall hay AUC, còn `StratifiedKFold` giữ đều `[4, 4, 4, 4, 4]`. Trên 25 bệnh nhân, `KFold` ngẫu nhiên cho Accuracy ảo `0.92` thay vì `0.445` với `GroupKFold`; trên chuỗi thời gian 180 bước, `KFold` nội suy tương lai cho RMSE ảo `0.6261` so với `2.956` của `TimeSeriesSplit`.\n- **Ghi nhận dự đoán Out-of-Fold (OOF)**: Mỗi fold ghi xác suất validation vào đúng chỉ số `val_idx` để tạo mảng `oof_probs` sạch cho bước tối ưu ngưỡng (`ml-20`) hoặc xếp chồng mô hình.\n- **Khớp thực nghiệm OOB**: Với `n=500, B=1000`, tỷ lệ OOB đo thực tế đạt `0.3683`, khớp sát giới hạn lý thuyết $e^{-1} \\approx 0.3679$.\n- **Giới hạn của điểm CV khi chọn siêu tham số**: Nếu thử hàng trăm cấu hình trên cùng tập CV, cấu hình thắng cuộc có thể ăn may trên chính bộ fold đó. Để báo cáo khách quan sau khi chọn siêu tham số, luôn kiểm chứng trên tập `test` độc lập hoặc dùng Nested Cross-Validation (`ml-19`).\n\n## Khi nào nên chọn và lỗi thường gặp\n\nDùng `KFold` hoặc `StratifiedKFold` ($K = 5$ hoặc $10$) làm mặc định cho dữ liệu bảng độc lập (chọn `RepeatedStratifiedKFold` khi tập nhỏ dưới vài trăm mẫu); bắt buộc dùng `GroupKFold` / `StratifiedGroupKFold` khi một thực thể sinh ra nhiều hàng dữ liệu; bắt buộc dùng `TimeSeriesSplit` khi dữ liệu có thứ tự thời gian; chỉ dùng LOOCV khi $n < 50$ hoặc tận dụng công thức Hat-Matrix cho hồi quy tuyến tính; và dùng Bootstrap ($B = 1000$) khi cần ước lượng sai số chuẩn và khoảng tin cậy 95%.\n\nBốn lỗi hay gặp nhất cần tránh tuyệt đối: (1) gọi `scaler.fit_transform(X)`, `SMOTE().fit_resample(X, y)` hay `SelectKBest().fit_transform(X, y)` trước vòng lặp `cross_val_score` làm rò rỉ thông tin fold kiểm định vào bước huấn luyện; (2) dùng `KFold` ngẫu nhiên trên dữ liệu nhóm bệnh nhân hoặc chuỗi thời gian; (3) nhầm tưởng LOOCV luôn có phương sai thấp nhất dù $n$ mô hình chồng lấn $n-2$ mẫu khiến các sai số tương quan rất cao; và (4) đánh giá sai số tổng quát hóa trực tiếp trên tập In-Bag của Bootstrap vốn chứa nhiều mẫu trùng lặp với tập gốc.",
-    "summary": "## Kiến thức cần nhớ\n\n- $K$-Fold CV ($K = 5$ hoặc $10$) giúp mọi mẫu đều được kiểm định Out-of-Fold và ước lượng được độ dao động $\\widehat{\\text{SE}}_{\\text{CV}}$ giữa các fold.\n- Chọn splitter theo cấu trúc dữ liệu: `StratifiedKFold` cho nhãn lệch, `GroupKFold` cho dữ liệu theo nhóm thực thể, `TimeSeriesSplit` cho chuỗi thời gian.\n- Toàn bộ `SelectKBest`, `StandardScaler`, bộ mã hóa và tái lấy mẫu phải nằm trong `Pipeline` để chỉ `fit` trên tập train của từng fold.\n- Bootstrap tái lấy mẫu có hoàn lại giữ lại khoảng `36.8%` mẫu OOB và cung cấp khoảng tin cậy phân vị không tham số cho mọi thước đo.",
-    "deep": "## Đào sâu: Chứng minh công thức Hat-Matrix LOOCV và sai số chuẩn CV\n\nVì sao chỉ khớp OLS một lần lại suy ra được chính xác sai số khi bỏ từng mẫu thứ $i$ ra khỏi tập huấn luyện? Gọi $\\hat{f}^{(-i)}$ là nghiệm OLS khi bỏ mẫu $(x^{(i)}, y^{(i)})$ và $X_{\\text{aug}} = [\\mathbf{1}, X]$. Đặt $\\tilde{y}$ là vector giống $y$ ở mọi vị trí $j \\neq i$ nhưng tại vị trí $i$ thay bằng $\\tilde{y}^{(i)} = \\hat{f}^{(-i)}(x^{(i)})$. Vì cặp $(x^{(i)}, \\hat{f}^{(-i)}(x^{(i)}))$ có phần dư bằng không với $\\hat{f}^{(-i)}$, nghiệm OLS khớp trên $(X_{\\text{aug}}, \\tilde{y})$ trùng khít với $\\hat{f}^{(-i)}$!\n\nNhờ tính tuyến tính của phép chiếu mũ $\\hat{y} = H y$ với $H = X_{\\text{aug}}(X_{\\text{aug}}^\\top X_{\\text{aug}})^{-1} X_{\\text{aug}}^\\top = Q Q^\\top$, tại hàng thứ $i$:\n\n$$\n\\hat{f}^{(-i)}(x^{(i)}) = (H \\tilde{y})_i = \\sum_{j \\neq i} H_{ij} y^{(j)} + h_i \\hat{f}^{(-i)}(x^{(i)}) = \\hat{y}^{(i)} - h_i y^{(i)} + h_i \\hat{f}^{(-i)}(x^{(i)})\n$$\n\nChuyển vế $y^{(i)} - \\hat{f}^{(-i)}(x^{(i)})$ ta thu được ngay đồng nhất thức đại số tuyệt đẹp:\n\n$$\ny^{(i)} - \\hat{f}^{(-i)}(x^{(i)}) = \\frac{y^{(i)} - \\hat{y}^{(i)}}{1 - h_i}\n$$\n\nĐiều này cũng giải thích vì sao dùng phân rã $X_{\\text{aug}} = Q R$ trong `loocv_ols_hat_shortcut` lại ưu việt: ma trận chiếu $H = Q Q^\\top$ có đường chéo $h_i = \\sum_c Q_{ic}^2$, tránh hoàn toàn phép bình phương số điều kiện khi tính $(X_{\\text{aug}}^\\top X_{\\text{aug}})^{-1}$. Lưu ý thêm rằng $\\widehat{\\text{SE}}_{\\text{CV}}$ ở $K$-Fold chỉ là xấp xỉ hữu ích để so sánh độ ổn định chứ không phải sai số chuẩn độc lập tuyệt đối, vì các tập train $D \\setminus C_k$ vẫn chia sẻ $(K - 2)/K$ phần dữ liệu chung (theo Bengio & Grandvalet, 2004, không tồn tại bộ ước lượng không thiên lệch tổng quát cho phương sai của $K$-Fold CV).\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 5 (Resampling Methods: Cross-Validation và The Bootstrap).\n- scikit-learn developers (nguồn `sklearn`), *Model Selection User Guide & API Reference* (`KFold`, `StratifiedKFold`, `GroupKFold`, `TimeSeriesSplit`, `LeaveOneOut`, `cross_val_score`, `Pipeline`)."
+    "quick": "## Bài toán thực tế\n\nKhi xây dựng mô hình dự đoán churn (`telecom_churn.csv`), dự đoán y tế có nhiều lần khám cho mỗi bệnh nhân, hoặc dự báo doanh số bán lẻ theo ngày (`retail_sales_daily.csv`), việc chia ngẫu nhiên một lần bằng `train_test_split` vừa làm điểm số nhảy bất thường theo `random_state`, vừa không thể phát hiện rò rỉ dữ liệu ẩn trong cấu trúc bảng. Kết quả là nhiều mô hình đạt `Accuracy = 97%` hoặc `ROC-AUC = 0.96` lúc phát triển, nhưng tụt xuống mức đoán ngẫu nhiên (`~48%`) ngay khi đưa vào vận hành thực tế. Bài học này trình bày hệ thống chia tách dữ liệu và Cross-Validation chuẩn chống rò rỉ, quy trình tạo **Out-of-Fold (OOF) predictions**, cùng 5 bẫy Data Leakage kinh điển được chứng minh trực tiếp bằng thực nghiệm.\n\n## Lý thuyết đủ dùng\n\n**Cross-Validation ($K$-Fold CV)** chia tập phát triển $D_{\\text{dev}}$ (sau khi đã tách và khóa tập `Test` riêng) thành $K$ phần rời nhau $C_1, \\dots, C_K$. Tại vòng $k$, toàn bộ `Pipeline` tiền xử lý và mô hình chỉ gọi `fit` trên $D_{\\text{dev}} \\setminus C_k$, rồi sinh dự đoán ngoài mẫu trên $C_k$. Khi ghép dự đoán của cả $K$ vòng lại theo đúng chỉ số dòng ban đầu, ta thu được mảng **Out-of-Fold (OOF)** phủ 100% tập phát triển mà không dòng nào từng dùng chính nhãn của nó để dự đoán.\n\n$$\n\\text{CV}_{(K)} = \\frac{1}{K} \\sum_{k=1}^{K} \\text{Err}_k, \\qquad \\widehat{\\text{SE}}_{\\text{CV}} = \\sqrt{\\frac{1}{K(K-1)} \\sum_{k=1}^{K} \\left(\\text{Err}_k - \\overline{\\text{Err}}\\right)^2}\n$$\n\n![Sơ đồ K-Fold Cross-validation, chiến lược tách Fold theo cấu trúc dữ liệu và Bootstrap OOB](/diagrams/ml-18.svg)\n\n**Quan sát hình:** Khối 1 minh họa nguyên tắc cốt lõi của $K$-Fold: mọi bước `SelectKBest -> Scaler -> Model` đều phải nằm trong `Pipeline` để tự học lại từ đầu trên tập Train của từng fold, rồi ghép các phần Val thành tập dự đoán `OOF`. Khối 2 đối chiếu ba bộ chia theo cấu trúc dữ liệu (`StratifiedKFold`, `GroupKFold`, `TimeSeriesSplit`) và Khối 3 nhắc lại cơ chế Bootstrap OOB (`~36.8%` mẫu nằm ngoài).\n\n**Chọn đúng bộ chia dữ liệu theo cấu trúc bài toán:**\n\n| Chiến lược | Khi nào bắt buộc dùng | Rủi ro nếu dùng sai sang `KFold` ngẫu nhiên |\n| --- | --- | --- |\n| **`train_test_split(..., stratify=y)`** | Tách khóa tập `Test` cuối cùng ngay từ đầu | Chạm hoặc tối ưu tham số lên `Test` làm điểm báo cáo hết khách quan |\n| **`StratifiedKFold`** | Phân loại nhị phân hoặc đa lớp, đặc biệt khi mất cân bằng hoặc bảng sắp xếp theo nhãn | Có fold mất sạch mẫu dương (`[0, 0, 0, 0, 40]`), không tính được Recall/AUC |\n| **`GroupKFold`** | Nhiều dòng thuộc cùng một người dùng, bệnh nhân, cửa hàng hoặc phiên giao dịch | Mô hình học thuộc dấu hiệu nhóm (`Acc = 0.9708` ảo vs `0.4833` thật) |\n| **`TimeSeriesSplit`** | Dữ liệu có thứ tự thời gian, dự báo tương lai từ quá khứ | Nội suy từ ngày tương lai về quá khứ khiến `RMSE` giảm giả tạo |\n\n**5 bẫy Data Leakage phổ biến nhất cần tránh tuyệt đối:**\n1. **Tiền xử lý / Target Encoding trước khi tách dữ liệu:** Tính trung bình, trung vị, `StandardScaler` hoặc bảng mã hóa mục tiêu trên toàn tập trước `train_test_split` / CV làm thống kê tập kiểm định lọt vào tập huấn luyện.\n2. **Chọn đặc trưng (`SelectKBest`) bên ngoài vòng lặp CV:** Chấm điểm tương quan giữa $X$ và $y$ trên toàn bộ bảng trước `cross_val_score` giúp cả các cột nhiễu ngẫu nhiên đạt Accuracy cao giả tạo.\n3. **Rò rỉ theo nhóm (Group leakage):** Dùng `KFold` ngẫu nhiên thay cho `GroupKFold` khi một bệnh nhân hoặc user xuất hiện nhiều lần.\n4. **Rò rỉ thời gian (Temporal leakage):** Dùng `KFold(shuffle=True)` trên chuỗi thời gian khiến các điểm tương lai tham gia huấn luyện.\n5. **Biến hậu kiểm (Post-event / Target proxy):** Đưa cột sinh ra *sau* khi sự kiện mục tiêu xảy ra (ví dụ cờ `account_closed_flag` ghi nhận sau khi khách đã rời mạng) vào ma trận đặc trưng `X`.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/cross_validation.html)) | Tách dữ liệu theo lớp/nhóm/thời gian, chạy CV an toàn qua `Pipeline` | `train_test_split`, `StratifiedKFold`, `GroupKFold`, `TimeSeriesSplit`, `Pipeline`, `cross_val_score` | `(X, y, groups)` -> cặp chỉ số `(train_idx, val_idx)` | Quên truyền `groups=groups` cho `GroupKFold`; đặt `SelectKBest` hoặc `StandardScaler` ngoài `Pipeline` | `StratifiedGroupKFold` khi vừa cần phân tầng vừa giữ nhóm |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc CSV, sắp xếp theo thời gian, tách `X`, `y` và tạo cột kiểm chứng | `pd.read_csv`, `df.sort_values`, `.iloc` | File CSV -> `DataFrame` sạch | Cắt `df[idx]` thay vì `df.iloc[val_idx]` dễ gây `KeyError` khi index không liên tục | `Polars` cho dữ liệu lớn |\n\n## Workflow thực tế\n\n1. **Rà soát nguồn gốc từng cột trước khi split:** Loại bỏ các cột ID định danh hoặc cột phát sinh sau thời điểm ra quyết định (tránh bẫy Post-event proxy).\n2. **Khóa kín tập Test ngay từ đầu:** Chia `X_dev, X_test, y_dev, y_test = train_test_split(..., stratify=y, random_state=42)` (hoặc cắt cuối theo thời gian / theo nhóm). Không chạy CV hay chọn ngưỡng trên `X_test`.\n3. **Chọn đúng CV Splitter khớp cấu trúc dữ liệu:** `StratifiedKFold` cho phân loại độc lập; `GroupKFold` khi có `groups`; `TimeSeriesSplit` cho chuỗi thời gian.\n4. **Đóng gói toàn bộ biến đổi có học tham số vào `Pipeline`:** Toàn bộ `SimpleImputer`, `StandardScaler`, `OneHotEncoder`, `SelectKBest` phải nằm trong `Pipeline` để tự động `fit` lại riêng trên `X_dev.iloc[tr_idx]` ở mỗi fold.\n5. **Thu thập Out-of-Fold (`oof_probs`) trên `X_dev`:** Ghi `oof_probs[va_idx] = pipe.predict_proba(X_dev.iloc[va_idx])[:, 1]` để đo điểm CV toàn cục và tìm ngưỡng quyết định $\\tau^*$ tối ưu.\n6. **Huấn luyện lại trên toàn bộ `X_dev` và kiểm chứng 1 lần trên `X_test`:** Áp dụng đúng mô hình và $\\tau^*$ vừa chốt lên `X_test` để báo cáo năng lực tổng quát hóa cuối cùng.",
+    "summary": "## Tổng kết nhanh\n\n- Không có một chiến lược chia duy nhất cho mọi bài toán: dùng `StratifiedKFold` cho phân loại chuẩn, `GroupKFold` khi có nhiều dòng mỗi thực thể, và `TimeSeriesSplit` cho dữ liệu thời gian.\n- Mọi phép toán học tham số từ dữ liệu (imputation, scaling, encoding, feature selection) bắt buộc đặt bên trong `Pipeline` của từng fold huấn luyện.\n- Thu thập dự đoán **Out-of-Fold (OOF)** giúp tối ưu ngưỡng quyết định hoặc xếp chồng mô hình (stacking) trên toàn bộ tập phát triển mà không làm rò rỉ tập `Test`.\n- Năm cái bẫy Data Leakage (chuẩn hóa/mã hóa trước split, `SelectKBest` ngoài CV, trộn nhóm, trộn thời gian, biến hậu kiểm) đều tạo ra điểm số lạc quan giả tạo nhưng vô dụng ngoài thực tế.",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode thực hành đầy đủ tại [ml-18.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/model-evaluation/ml-18.py) kiểm chứng cả chiến lược chia Fold, OOF trên `telecom_churn.csv` và 5 bẫy Data Leakage qua ba khối:\n\n1. **Khối so sánh các Splitter (`compare_cv_splitters`):** Chứng minh khác biệt giữa `KFold(shuffle=False)` với `StratifiedKFold` trên nhãn chưa trộn, giữa `KFold` với `GroupKFold` trên dữ liệu có nhiều dòng cùng user, và giữa `KFold(shuffle=True)` với `TimeSeriesSplit` trên chuỗi thời gian `retail_sales_daily.csv`.\n2. **Khối tạo Out-of-Fold chuẩn (`run_oof_pipeline_churn`):** Tách `telecom_churn.csv` thành `640` dòng Dev và `160` dòng Test, chạy `StratifiedKFold(n_splits=5)` kèm `Pipeline` tiền xử lý riêng từng fold để điền đầy mảng `oof_probs`, chọn ngưỡng tối ưu chi phí (`C_FP=1, C_FN=5`) trên `oof_probs`, rồi mới đánh giá trên Test.\n3. **Khối thực nghiệm 5 bẫy Data Leakage (`demonstrate_five_leakage_traps`):** Tái lập cặp đối chứng **Leaky vs Clean** cho cả 5 tình huống rò rỉ ngoài đời thực (Target/Preprocessing trước split, `SelectKBest` ngoài CV trên dữ liệu nhiễu thuần, Group leakage, Time leakage, và Post-event proxy trên `telecom_churn.csv`).\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/model-evaluation/ml-18.py`, số liệu đối chứng ghi nhận như sau:\n\n1. **Chọn sai Splitter:**\n   - Trên 200 mẫu có 40 ca dương xếp cuối bảng: `KFold(shuffle=False)` tạo phân bố `[0, 0, 0, 0, 40]` khiến 4 fold đầu không có mẫu dương nào; `StratifiedKFold` giữ đều `[8, 8, 8, 8, 8]`.\n   - Trên dữ liệu nhóm (30 user, mỗi user 8 bản ghi, nhãn gán ngẫu nhiên theo user): `KFold` đạt `Acc = 0.9708` vì nhận diện dấu vết từng user, trong khi `GroupKFold` trả về đúng bản chất `Acc = 0.4833` (ngang đoán ngẫu nhiên `0.50`).\n   - Trên `retail_sales_daily.csv`: `KFold(shuffle=True)` đạt `RMSE = 17.4577` nhờ nội suy từ các ngày tương lai kề bên, còn `TimeSeriesSplit` cho mức sai số dự báo tương lai thật là `RMSE = 21.2534`.\n2. **Kết quả Out-of-Fold (OOF) trên `telecom_churn.csv`:**\n   - Điểm ROC-AUC qua 5 fold lần lượt là `[0.8429, 0.7894, 0.8154, 0.8714, 0.8773]`.\n   - Tổng hợp toàn bộ `oof_probs` (640 mẫu Dev) đạt `OOF ROC-AUC = 0.8394`, `OOF PR-AUC = 0.6224`, chọn được ngưỡng tối ưu chi phí `tau* = 0.175`.\n   - Khi kiểm chứng một lần trên 160 mẫu Test độc lập, mô hình đạt `Test ROC-AUC = 0.8436` và `Test PR-AUC = 0.6563`, khớp rất sát với điểm OOF không rò rỉ.\n3. **Bảng đối chứng 5 bẫy Data Leakage (Leaky vs Clean):**\n   - **Bẫy 1 (Target encoding / Preprocessing trước split):** `Acc` bị thổi từ `0.6000` (Clean) lên `0.7500` (Leaky).\n   - **Bẫy 2 (`SelectKBest` ngoài CV trên 500 cột nhiễu thuần):** `Acc` bị thổi từ `0.4688` (đúng bản chất nhiễu ngẫu nhiên) lên `0.7375`.\n   - **Bẫy 3 (Group leakage bằng `KFold`):** `Acc` ảo `0.9708` so với thực chất `0.4833`.\n   - **Bẫy 4 (Time leakage bằng `KFold`):** `RMSE` ảo `17.4577` so với `21.2534`.\n   - **Bẫy 5 (Cột hậu kiểm `account_closed_flag` trên `telecom_churn.csv`):** `ROC-AUC` vọt giả tạo lên `0.9560` thay vì năng lực dự báo trước rời mạng thực sự là `0.8436`.\n\n## AI Coding Practice\n\nKhi giao AI viết pipeline Cross-Validation hoặc phát hiện leakage cho dự án thực tế, hãy chỉ định rõ cấu trúc nhóm/thời gian và yêu cầu dùng `Pipeline` + `OOF`:\n\n```text\nTôi có dữ liệu khách hàng có thể xuất hiện nhiều dòng theo user_id (hoặc chuỗi thời gian theo cột date).\nHãy viết script Python dùng scikit-learn:\n1. Tách riêng tập Test 20% theo nhóm user_id (hoặc cắt phần cuối theo thời gian), tuyệt đối không đụng Test trong CV.\n2. Dùng GroupKFold(n_splits=5) (hoặc StratifiedKFold nếu mỗi dòng là một khách hàng độc lập như datasets/telecom_churn.csv) trên tập Dev.\n3. Đặt SimpleImputer, StandardScaler, OneHotEncoder(handle_unknown=\"ignore\") và SelectKBest vào bên trong Pipeline để chỉ fit trên train_idx của mỗi fold.\n4. Thu thập mảng oof_probs, tính OOF ROC-AUC, OOF PR-AUC, tối ưu ngưỡng trên oof_probs và kiểm chứng đúng 1 lần trên Test.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Tất cả `SimpleImputer`, `StandardScaler`, `SelectKBest`, `SMOTE` hay Target Encoding có nằm *bên trong* vòng lặp `for tr_idx, va_idx in cv.split(...)` hoặc trong `Pipeline` không?\n- [ ] Nếu dữ liệu có nhiều hàng cùng một thực thể (`user_id`, `patient_id`), AI có dùng `GroupKFold` hoặc `StratifiedGroupKFold` kèm `groups=...` không?\n- [ ] Mảng `oof_probs` có được gán đúng chỉ số `oof_probs[va_idx] = ...` và dùng `X_dev.iloc[tr_idx]` an toàn với pandas index không?\n- [ ] Có cột nào trong `X` là thông tin phát sinh sau khi nhãn $y$ đã xảy ra (post-event leakage) mà AI quên loại bỏ không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nVì sao cùng dữ liệu `telecom_churn.csv` nhưng đôi khi điểm CV trung bình qua các fold lại lệch nhẹ so với điểm tính gộp trên toàn mảng OOF? Với các chỉ số tuyến tính như `Accuracy` hay `MSE` khi kích thước các fold gần bằng nhau, trung bình điểm từng fold gần như trùng với điểm trên OOF. Ngược lại, với các chỉ số phi tuyến phụ thuộc xếp hạng toàn cục như `ROC-AUC` và `PR-AUC`, xếp hạng bên trong từng fold nhỏ (`128` mẫu) không hoàn toàn tương đương việc so sánh cặp chéo giữa các fold trong mảng `oof_probs` (`640` mẫu); do đó, kiểm tra cả `mean(fold_aucs)` lẫn `roc_auc_score(y_dev, oof_probs)` giúp phát hiện ngay trường hợp xác suất giữa các fold bị lệch thang đo.\n\nNgoài ra, khi thử nghiệm hàng trăm cấu hình siêu tham số qua `GridSearchCV` hoặc `Optuna`, chính quy trình chọn cấu hình thắng cuộc trên cùng tập CV có thể tạo ra **Model Selection Bias** (chọn nhầm cấu hình ăn may trên chính cách chia fold đó). Trong tình huống tập dữ liệu nhỏ hoặc vừa, kỹ thuật **Nested Cross-Validation** dùng vòng lặp trong để tìm siêu tham số và vòng lặp ngoài để ước lượng sai số tổng quát hóa khách quan, tương tự nguyên lý khóa kín tập `Test` trong quy trình `Train / Val / Test`.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *3.1 Cross-validation: evaluating estimator performance* (`StratifiedKFold`, `GroupKFold`, `TimeSeriesSplit`, `Pipeline`).\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 5 (*Resampling Methods: Cross-Validation and The Bootstrap*).\n- pandas Developers (`pandas-docs`), *Indexing and selecting data* (`.iloc`, `sort_values`)."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "$K$-Fold CV, độ bất định và công thức rút gọn LOOCV",
-        "id": "k--fold-cv-do-bat-dinh-va-cong-thuc-rut-gon-loocv"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Chọn splitter đúng cấu trúc và Bootstrap OOB",
-        "id": "chon-splitter-dung-cau-truc-va-bootstrap-oob"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình chuẩn và thực hành Pipeline sạch",
-        "id": "quy-trinh-chuan-va-thuc-hanh-pipeline-sach"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Khi nào nên chọn và lỗi thường gặp",
-        "id": "khi-nao-nen-chon-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Chứng minh công thức Hat-Matrix LOOCV và sai số chuẩn CV",
-        "id": "dao-sau-chung-minh-cong-thuc-hat-matrix-loocv-va-sai-so-chuan-cv"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 498,
-    "coreWords": 1479,
-    "deepWords": 342,
-    "defaultWords": 1977,
-    "totalWords": 2319,
-    "quickMinutes": 4,
-    "coreMinutes": 14
+    "quickWords": 1033,
+    "summaryWords": 133,
+    "practiceWords": 638,
+    "deepWords": 287,
+    "defaultWords": 1166,
+    "totalWords": 2091,
+    "quickMinutes": 8,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-18.svg",
   "quizzes": [
     {
       "id": "ml-18-q1",
       "type": "single_choice",
-      "question": "Vì sao việc gọi `SelectKBest(...).fit_transform(X, y)` trên toàn bộ tập dữ liệu trước khi đưa vào `cross_val_score` lại gây ra độ chính xác cao giả tạo?",
+      "question": "Vì sao chạy `SelectKBest(k=15).fit_transform(X, y)` trên toàn bộ bảng trước khi gọi `cross_val_score` lại khiến tập dữ liệu nhiễu thuần đạt Accuracy cao giả tạo (`~0.74`)?",
       "options": [
-        "Vì bước chọn đặc trưng đã dùng nhãn `y` của cả các mẫu nằm trong fold kiểm định để chấm điểm tương quan, gây rò rỉ dữ liệu",
-        "Vì `cross_val_score` luôn mặc định chạy Leave-One-Out khi đầu vào đã qua `SelectKBest`",
-        "Vì `StandardScaler` không thể hoạt động sau khi số lượng đặc trưng đã bị giảm xuống",
-        "Vì `SelectKBest` tự động nhân bản các mẫu thuộc lớp thiểu số sang tất cả các fold"
+        "Vì `SelectKBest` đã dùng nhãn `y` của cả các fold kiểm định để chọn ra 15 cột tình cờ tương quan với mẫu kiểm định",
+        "Vì `cross_val_score` luôn tự động bật `shuffle=False` nếu đầu vào đã giảm chiều",
+        "Vì `StandardScaler` không thể tính phương sai khi số cột giảm xuống còn 15",
+        "Vì `LogisticRegression` mặc định dùng tập validation để cập nhật trọng số"
       ],
       "correctAnswer": 0,
-      "explanation": "Chọn biến trên toàn bộ $(X, y)$ trước khi chia fold làm nhãn tập kiểm định tham gia chọn đặc trưng, khiến biến nhiễu trùng hợp ngẫu nhiên cũng lọt vào và thổi phồng điểm CV."
+      "explanation": "Khi chọn đặc trưng trên toàn bộ `(X, y)` bên ngoài CV, nhãn của fold validation bị lộ gián tiếp vào bước lọc đặc trưng. Khi đặt `SelectKBest` vào trong `Pipeline`, kết quả trở về mức đoán ngẫu nhiên thực sự (`~0.47`)."
     },
     {
       "id": "ml-18-q2",
       "type": "single_choice",
-      "question": "Khi đánh giá mô hình chẩn đoán y tế với dữ liệu gồm 250 bản ghi thu thập từ 25 bệnh nhân (mỗi bệnh nhân có 10 lần tái khám), chiến lược tách fold nào giúp đo đúng khả năng tổng quát hóa cho bệnh nhân mới?",
+      "question": "Khi dữ liệu y tế gồm 240 lần đo từ 30 bệnh nhân (mỗi bệnh nhân có 8 lần tái khám cùng nhãn), chiến lược nào ngăn mô hình học thuộc đặc điểm từng cá nhân bệnh nhân?",
       "options": [
-        "`LeaveOneOut` vì mỗi lần chỉ bỏ ra 1 bản ghi nên mô hình học được nhiều dữ liệu nhất",
-        "`GroupKFold` với tham số `groups=patient_id` để các lần đo của cùng một bệnh nhân không bao giờ nằm ở cả train và validation",
-        "`KFold(n_splits=5, shuffle=True)` để trộn ngẫu nhiên mọi bản ghi trước khi chia",
-        "`Bootstrap` với hoàn lại vì mỗi mẫu có xác suất khoảng $63.2\\%$ xuất hiện trong tập huấn luyện"
+        "`KFold(n_splits=5, shuffle=True)`",
+        "`StratifiedKFold(n_splits=5, shuffle=True)`",
+        "`GroupKFold(n_splits=5)` kèm tham số `groups=patient_id`",
+        "`train_test_split(test_size=0.2, random_state=42)` không truyền nhóm"
       ],
-      "correctAnswer": 1,
-      "explanation": "Các lần đo của cùng bệnh nhân chia sẻ đặc trưng riêng và thường cùng nhãn. `GroupKFold` buộc mọi bản ghi của một bệnh nhân nằm trọn một fold, tránh học vẹt."
+      "correctAnswer": 2,
+      "explanation": "`GroupKFold` bảo đảm mọi lần đo của cùng một bệnh nhân nằm trọn trong Train hoặc trọn trong Validation, ngăn hoàn toàn việc nhận mặt cá nhân khiến Accuracy vọt ảo."
     },
     {
       "id": "ml-18-q3",
       "type": "true_false",
-      "question": "Trong kỹ thuật Bootstrap với kích thước mẫu $n$ đủ lớn, mỗi tập mẫu tái lấy mẫu có hoàn lại kích thước $n$ sẽ bỏ sót trung bình khoảng $36.8\\%$ số mẫu gốc (gọi là tập Out-of-Bag).",
+      "question": "Trên chuỗi thời gian có xu hướng hoặc tự tương quan như `retail_sales_daily.csv`, dùng `KFold(shuffle=True)` cho phép mô hình học từ các ngày tương lai để nội suy quá khứ, làm `RMSE` thấp hơn giả tạo so với `TimeSeriesSplit`.",
       "correctAnswer": true,
-      "explanation": "Đúng. Qua $n$ lần rút độc lập có hoàn lại, xác suất một mẫu cụ thể không lần nào được chọn là $(1 - 1/n)^n$, tiến về $e^{-1} \\approx 0.3679$ khi $n$ lớn."
+      "explanation": "Đúng. Trong thực nghiệm của `ml-18.py`, `KFold(shuffle=True)` cho `RMSE = 17.4577` còn `TimeSeriesSplit` đo đúng khả năng dự báo tương lai cho `RMSE = 21.2534`."
     },
     {
       "id": "ml-18-q4",
       "type": "code_output",
-      "question": "Đoạn code dưới đây tính ước lượng 3-Fold CV MSE sẽ in ra giá trị bao nhiêu?\n```python\nimport numpy as np\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.model_selection import KFold\n\nX = np.array([[1.0], [2.0], [3.0], [4.0], [5.0], [6.0]])\ny = np.array([1.0, 2.0, 4.0, 3.0, 5.0, 6.0])\nmses = []\nfor tr, va in KFold(n_splits=3, shuffle=False).split(X):\n    pred = LinearRegression().fit(X[tr], y[tr]).predict(X[va])\n    mses.append(np.mean((y[va] - pred) ** 2))\nprint(round(float(np.mean(mses)), 2))\n```",
+      "question": "Đoạn code dưới đây kiểm tra phân bố lớp dương ở từng fold khi nhãn `y` xếp cuối bảng sẽ in ra hai danh sách nào?\n```python\nimport numpy as np\nfrom sklearn.model_selection import KFold, StratifiedKFold\n\ny = np.array([0] * 160 + [1] * 40)\nX = np.zeros((200, 1))\nkf = [int(y[va].sum()) for _, va in KFold(n_splits=5, shuffle=False).split(X)]\nskf = [int(y[va].sum()) for _, va in StratifiedKFold(n_splits=5, shuffle=True, random_state=42).split(X, y)]\nprint(kf, skf)\n```",
       "options": [
-        "0.37",
-        "1.00",
-        "0.58",
-        "0.50"
+        "[8, 8, 8, 8, 8] [0, 0, 0, 0, 40]",
+        "[0, 0, 0, 0, 40] [8, 8, 8, 8, 8]",
+        "[10, 10, 10, 10, 0] [8, 8, 8, 8, 8]",
+        "[0, 0, 0, 20, 20] [4, 8, 8, 10, 10]"
       ],
-      "correctAnswer": 2,
-      "explanation": "Ba fold có MSE lần lượt là `0.37`, `1.00`, và `0.37`. Trung bình cộng của ba giá trị này là $(0.37 + 1.00 + 0.37) / 3 = 1.74 / 3 = 0.58$."
+      "correctAnswer": 1,
+      "explanation": "`KFold(shuffle=False)` cắt tuần tự 5 khúc nên cả 40 mẫu dương ở cuối dồn hết vào fold thứ 5 (`[0, 0, 0, 0, 40]`), còn `StratifiedKFold` giữ đều mỗi fold 8 mẫu dương (`[8, 8, 8, 8, 8]`)."
     }
   ],
   "exercises": [
     {
       "id": "ml-18-ex1",
-      "title": "Xây dựng quy trình Stratified K-Fold CV sạch, Out-of-Fold và Bootstrap 95% CI",
-      "prompt": "Viết hàm `evaluate_stratified_cv_oof(X, y, n_splits=5, k_best=8, seed=42)` thực hiện đánh giá phân loại nhị phân không rò rỉ dữ liệu: (1) tách fold bằng `StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)`; (2) trong mỗi fold, huấn luyện `Pipeline` gồm `SelectKBest(score_func=f_classif, k=min(k_best, X.shape[1]))`, `StandardScaler()` và `LogisticRegression(max_iter=1000, random_state=seed)` chỉ trên `train_idx`; (3) lưu xác suất lớp 1 lên mảng `oof_probs` tại đúng vị trí `val_idx` và ghi `accuracy` của fold (làm tròn 4 chữ số) vào `fold_scores`; (4) tính `mean_fold_acc` (trung bình các độ chính xác chưa làm tròn qua các fold, làm tròn 4 chữ số) và `oof_acc` khi ngưỡng hóa `oof_probs >= 0.5`, rồi dùng `n_boot=500` lần tái lấy mẫu Bootstrap (`np.random.default_rng(seed)`) trên vector đúng/sai của dự đoán OOF để tính khoảng tin cậy 95% `oof_ci_95` (theo phân vị `0.025` và `0.975`), trả về dict gồm 4 khóa `fold_scores`, `mean_fold_acc`, `oof_acc`, `oof_ci_95`.",
-      "starterCode": "import numpy as np\nfrom sklearn.datasets import make_classification\nfrom sklearn.feature_selection import SelectKBest, f_classif\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score\nfrom sklearn.model_selection import StratifiedKFold\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\nSEED = 42\n\ndef evaluate_stratified_cv_oof(\n    X: np.ndarray,\n    y: np.ndarray,\n    n_splits: int = 5,\n    k_best: int = 8,\n    seed: int = SEED,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\nX_demo, y_demo = make_classification(\n    n_samples=180, n_features=20, n_informative=5, n_redundant=2, weights=[0.8, 0.2], random_state=SEED\n)\nres = evaluate_stratified_cv_oof(X_demo, y_demo, n_splits=5, k_best=8, seed=SEED)\nprint(\"Fold accuracies:\", res[\"fold_scores\"])\nprint(\"Mean fold acc  :\", res[\"mean_fold_acc\"])\nprint(\"OOF acc        :\", res[\"oof_acc\"])\nprint(\"OOF 95% CI     :\", res[\"oof_ci_95\"])",
-      "sampleInput": "X_demo shape (180, 20), y_demo mất cân bằng 80/20, n_splits=5, k_best=8, seed=42",
-      "sampleOutput": "Fold accuracies: [0.9167, 0.9444, 0.9444, 1.0, 0.8611]\nMean fold acc  : 0.9333\nOOF acc        : 0.9333\nOOF 95% CI     : [0.8944, 0.9722]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Bắt bệnh 2 lỗi rò rỉ dữ liệu trong quy trình CV y tế",
+      "dataset": "Dữ liệu bệnh nhân có nhiều lần đo mỗi người (patient_id)",
+      "prompt": "Đọc đoạn code dưới đây và trả lời 4 khóa trong `analyze_leakage_scenario()`:\n1. `'has_scaling_leakage'`: Bool cho biết bước chuẩn hóa có bị rò rỉ trước CV không.\n2. `'has_group_leakage'`: Bool cho biết cách chia fold có làm rò rỉ theo bệnh nhân không.\n3. `'correct_splitter'`: Tên lớp splitter đúng cần thay thế (`'GroupKFold'` hay `'StratifiedKFold'`).\n4. `'fix_summary'`: Một câu tóm tắt ngắn cách sửa chuẩn.",
+      "starterCode": "# Đoạn code cần đọc:\n# X_scaled = StandardScaler().fit_transform(X)\n# cv = KFold(n_splits=5, shuffle=True, random_state=42)\n# scores = cross_val_score(LogisticRegression(), X_scaled, y, cv=cv)\n# (Biết bảng X có nhiều lần tái khám cho mỗi patient_id nằm trong mảng groups)\n\ndef analyze_leakage_scenario() -> dict:\n    return {\n        \"has_scaling_leakage\": None,\n        \"has_group_leakage\": None,\n        \"correct_splitter\": \"\",\n        \"fix_summary\": \"\",\n    }\n\nprint(analyze_leakage_scenario())",
+      "sampleInput": "Code gọi StandardScaler().fit_transform(X) trước KFold trên dữ liệu theo patient_id",
+      "sampleOutput": "{'has_scaling_leakage': True, 'has_group_leakage': True, 'correct_splitter': 'GroupKFold', 'fix_summary': 'Đưa StandardScaler vào trong Pipeline và thay KFold bằng GroupKFold theo patient_id.'}",
       "hints": [
-        "Khởi tạo mảng `oof_probs = np.empty(n_samples, dtype=np.float64)` trước vòng lặp `for train_idx, val_idx in skf.split(X_arr, y_arr):` để mỗi fold ghi xác suất dự đoán vào đúng chỉ số `val_idx`.",
-        "Đưa cả `SelectKBest` và `StandardScaler` vào cùng một `Pipeline` với `LogisticRegression` và chỉ gọi `pipe.fit(X_arr[train_idx], y_arr[train_idx])` để tránh rò rỉ dữ liệu.",
-        "Tạo vector nhị phân `hits = ((oof_probs >= 0.5).astype(np.int64) == y_arr).astype(np.float64)`, sau đó dùng `rng = np.random.default_rng(seed)` lấy `rng.integers(0, n_samples, size=n_samples)` 500 lần rồi gọi `np.quantile(boot_accs, [0.025, 0.975])`."
+        "Kiểm tra `StandardScaler().fit_transform(X)` có chạy trên toàn bộ `X` trước `cross_val_score` không.",
+        "Kiểm tra xem `patient_id` có được bảo vệ không bị tách đôi qua các fold không.",
+        "Dùng `Pipeline` và `GroupKFold` kèm `groups=patient_id`."
       ],
-      "solution": "import numpy as np\nfrom sklearn.feature_selection import SelectKBest, f_classif\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score\nfrom sklearn.model_selection import StratifiedKFold\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\nSEED = 42\n\ndef evaluate_stratified_cv_oof(\n    X: np.ndarray,\n    y: np.ndarray,\n    n_splits: int = 5,\n    k_best: int = 8,\n    seed: int = SEED,\n) -> dict[str, object]:\n    X_arr = np.asarray(X, dtype=np.float64)\n    y_arr = np.asarray(y, dtype=np.int64)\n    if X_arr.ndim != 2 or y_arr.ndim != 1 or X_arr.shape[0] != y_arr.shape[0]:\n        raise ValueError(\"X phải có shape (n, d) và y phải có shape (n,).\")\n    if n_splits < 2:\n        raise ValueError(\"n_splits phải >= 2.\")\n    n_samples, n_features = X_arr.shape\n    k_eff = min(k_best, n_features)\n    skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)\n    raw_fold_scores: list[float] = []\n    fold_scores: list[float] = []\n    oof_probs = np.empty(n_samples, dtype=np.float64)\n    for train_idx, val_idx in skf.split(X_arr, y_arr):\n        pipe = Pipeline(\n            steps=[\n                (\"select\", SelectKBest(score_func=f_classif, k=k_eff)),\n                (\"scaler\", StandardScaler()),\n                (\"clf\", LogisticRegression(max_iter=1000, random_state=seed)),\n            ]\n        )\n        pipe.fit(X_arr[train_idx], y_arr[train_idx])\n        val_probs = pipe.predict_proba(X_arr[val_idx])[:, 1]\n        oof_probs[val_idx] = val_probs\n        val_preds = (val_probs >= 0.5).astype(np.int64)\n        acc_val = float(accuracy_score(y_arr[val_idx], val_preds))\n        raw_fold_scores.append(acc_val)\n        fold_scores.append(round(acc_val, 4))\n    oof_preds = (oof_probs >= 0.5).astype(np.int64)\n    oof_acc = float(accuracy_score(y_arr, oof_preds))\n    hits = (oof_preds == y_arr).astype(np.float64)\n    rng = np.random.default_rng(seed)\n    n_boot = 500\n    boot_accs = np.empty(n_boot, dtype=np.float64)\n    for b in range(n_boot):\n        boot_idx = rng.integers(0, n_samples, size=n_samples)\n        boot_accs[b] = float(np.mean(hits[boot_idx]))\n    ci_low, ci_high = np.quantile(boot_accs, [0.025, 0.975])\n    return {\n        \"fold_scores\": fold_scores,\n        \"mean_fold_acc\": round(float(np.mean(raw_fold_scores)), 4),\n        \"oof_acc\": round(oof_acc, 4),\n        \"oof_ci_95\": [round(float(ci_low), 4), round(float(ci_high), 4)],\n    }",
+      "solution": "def analyze_leakage_scenario() -> dict:\n    return {\n        \"has_scaling_leakage\": True,\n        \"has_group_leakage\": True,\n        \"correct_splitter\": \"GroupKFold\",\n        \"fix_summary\": \"Đưa StandardScaler vào trong Pipeline và thay KFold bằng GroupKFold theo patient_id.\",\n    }",
+      "explanation": "Đoạn code mắc cùng lúc hai bẫy leakage: tính mean/std toàn tập trước khi tách fold và trộn các lần đo của cùng bệnh nhân vào cả Train lẫn Validation.",
       "rubric": [
-        "Dùng `StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)` và đặt toàn bộ `SelectKBest`, `StandardScaler`, `LogisticRegression` vào bên trong `Pipeline` huấn luyện riêng trên `train_idx`.",
-        "Thu thập đầy đủ vector xác suất Out-of-Fold `oof_probs` tại đúng `val_idx` để tính `oof_acc` không bị rò rỉ dữ liệu.",
-        "Thực hiện tái lấy mẫu Bootstrap 500 lần trên mảng đúng/sai của dự đoán OOF với `np.random.default_rng(seed)` để trả về `oof_ci_95 = [0.8944, 0.9722]` khớp kết quả mẫu."
+        "Nhận diện đúng cả hai lỗi scaling leakage và group leakage.",
+        "Chọn đúng `GroupKFold` và giải pháp `Pipeline`."
+      ]
+    },
+    {
+      "id": "ml-18-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tạo dự đoán Out-of-Fold (OOF) sạch trên telecom_churn.csv",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Hoàn thiện hàm `compute_churn_oof_metrics(df_churn, n_splits=5)` để:\n1. Khóa riêng 20% Test (`stratify=y, random_state=42`).\n2. Trên 80% Dev còn lại (`X_dev, y_dev`), chạy `StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)` với `Pipeline` (`ColumnTransformer` + `LogisticRegression(max_iter=1000, random_state=42)`).\n3. Điền đầy vector `oof_probs` theo `val_idx` và trả về `fold_aucs`, `oof_roc_auc`, `oof_pr_auc` (làm tròn 4 chữ số).",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import average_precision_score, roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef compute_churn_oof_metrics(df_churn: pd.DataFrame, n_splits: int = 5) -> dict[str, object]:\n    # Chỉnh sửa code tại đây để trả về fold_aucs, oof_roc_auc, oof_pr_auc\n    pass\n\ndf_c = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compute_churn_oof_metrics(df_c, n_splits=5))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng, khóa 20% Test -> 640 dòng Dev)",
+      "sampleOutput": "{'fold_aucs': [0.8429, 0.7894, 0.8154, 0.8714, 0.8773], 'oof_roc_auc': 0.8394, 'oof_pr_auc': 0.6224}",
+      "hints": [
+        "Khởi tạo `oof_probs = np.empty(len(X_dev), dtype=np.float64)` trước vòng lặp `StratifiedKFold`.",
+        "Dùng `X_dev.iloc[tr_idx]` và `y_dev.iloc[tr_idx]` khi fit `Pipeline` ở từng fold.",
+        "Gán `oof_probs[va_idx] = pipe.predict_proba(X_dev.iloc[va_idx])[:, 1]` để bảo toàn thứ tự mẫu."
+      ],
+      "solution": "def compute_churn_oof_metrics(df_churn: pd.DataFrame, n_splits: int = 5) -> dict[str, object]:\n    X = df_churn.drop(columns=[\"churn\"])\n    y = df_churn[\"churn\"]\n    X_dev, _, y_dev, _ = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=SEED)\n    oof_probs = np.empty(len(X_dev), dtype=np.float64)\n    fold_aucs: list[float] = []\n    for tr_idx, va_idx in skf.split(X_dev, y_dev):\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=SEED))])\n        pipe.fit(X_dev.iloc[tr_idx], y_dev.iloc[tr_idx])\n        probs = pipe.predict_proba(X_dev.iloc[va_idx])[:, 1]\n        oof_probs[va_idx] = probs\n        fold_aucs.append(round(float(roc_auc_score(y_dev.iloc[va_idx], probs)), 4))\n    return {\n        \"fold_aucs\": fold_aucs,\n        \"oof_roc_auc\": round(float(roc_auc_score(y_dev, oof_probs)), 4),\n        \"oof_pr_auc\": round(float(average_precision_score(y_dev, oof_probs)), 4),\n    }",
+      "explanation": "Vector `oof_probs` tích hợp dự đoán sạch trên toàn bộ 640 mẫu Dev mà không làm rò rỉ nhãn, giúp đo trung thực `OOF ROC-AUC = 0.8394` và `OOF PR-AUC = 0.6224`.",
+      "rubric": [
+        "Tách khóa Test trước khi chạy StratifiedKFold.",
+        "Đặt tiền xử lý vào trong từng fold và điền đúng chỉ số `oof_probs[va_idx]`."
+      ]
+    },
+    {
+      "id": "ml-18-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Chữa lỗi SelectKBest ngoài CV và Group Leakage",
+      "dataset": "Dữ liệu nhóm 25 thực thể x 8 lần đo (200 dòng)",
+      "prompt": "Đoạn code lỗi gọi `SelectKBest(k=8).fit_transform(X, y)` bên ngoài CV và dùng `KFold(shuffle=True)` khiến Accuracy bị thổi giả tạo lên trên `0.90`. Hãy viết lại hàm `fixed_group_cv(X, y, groups)` đưa `SelectKBest`, `StandardScaler`, `LogisticRegression(max_iter=1000, random_state=42)` vào `Pipeline` và dùng `GroupKFold(n_splits=5)` để trả về Accuracy trung bình thật (làm tròn 4 chữ số).",
+      "starterCode": "import numpy as np\nfrom sklearn.datasets import make_classification\nfrom sklearn.feature_selection import SelectKBest, f_classif\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import GroupKFold, cross_val_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\nSEED = 42\n\n# Buggy code:\n# X_sel = SelectKBest(f_classif, k=8).fit_transform(X, y)\n# acc = cross_val_score(LogisticRegression(), X_sel, y, cv=KFold(5, shuffle=True, random_state=SEED)).mean()\n\ndef fixed_group_cv(X: np.ndarray, y: np.ndarray, groups: np.ndarray) -> float:\n    # Viết bản sửa sạch rò rỉ tại đây\n    pass\n\nrng = np.random.default_rng(SEED)\nn_groups, per_grp = 25, 8\ngroups_demo = np.repeat(np.arange(n_groups), per_grp)\nX_base, _ = make_classification(n_samples=n_groups * per_grp, n_features=16, n_informative=4, random_state=SEED)\nX_demo = X_base + rng.normal(0.0, 0.2, size=X_base.shape)\ny_demo = rng.integers(0, 2, size=n_groups)[groups_demo]\nprint(fixed_group_cv(X_demo, y_demo, groups_demo))",
+      "sampleInput": "25 nhóm, mỗi nhóm 8 dòng có nhãn ngẫu nhiên theo nhóm",
+      "sampleOutput": "0.495",
+      "hints": [
+        "Đặt `('select', SelectKBest(score_func=f_classif, k=min(8, X.shape[1])))` là bước đầu tiên của `Pipeline`.",
+        "Thêm `('scaler', StandardScaler())` và `('clf', LogisticRegression(max_iter=1000, random_state=SEED))`.",
+        "Truyền `groups=groups, cv=GroupKFold(n_splits=5)` vào `cross_val_score`."
+      ],
+      "solution": "def fixed_group_cv(X: np.ndarray, y: np.ndarray, groups: np.ndarray) -> float:\n    k_eff = min(8, X.shape[1])\n    pipe = Pipeline([\n        (\"select\", SelectKBest(score_func=f_classif, k=k_eff)),\n        (\"scaler\", StandardScaler()),\n        (\"clf\", LogisticRegression(max_iter=1000, random_state=SEED)),\n    ])\n    scores = cross_val_score(pipe, X, y, groups=groups, cv=GroupKFold(n_splits=5))\n    return round(float(scores.mean()), 4)",
+      "explanation": "Nhãn các nhóm vốn gán ngẫu nhiên nên năng lực tổng quát cho nhóm mới phải quanh `0.50`. Khi sửa hết rò rỉ bằng `Pipeline` và `GroupKFold`, Accuracy phản ánh đúng thực chất là `0.495`.",
+      "rubric": [
+        "Đưa `SelectKBest` và `StandardScaler` vào bên trong `Pipeline`.",
+        "Dùng `GroupKFold(n_splits=5)` kèm tham số `groups=groups`."
+      ]
+    },
+    {
+      "id": "ml-18-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): KFold ngẫu nhiên vs TimeSeriesSplit trên retail_sales_daily.csv",
+      "dataset": "datasets/retail_sales_daily.csv",
+      "prompt": "Sắp xếp `retail_sales_daily.csv` theo cột `date`, tạo cột chỉ số thời gian `t_idx = 0..n-1` và dùng `KNeighborsRegressor(n_neighbors=3)` trên 4 đặc trưng `['t_idx', 'promo', 'is_holiday', 'temperature_c']` để dự báo `sales`. Hãy viết hàm `compare_time_cv_leakage(df_retail)` đo `RMSE` trung bình qua `KFold(n_splits=5, shuffle=True, random_state=42)` so với `TimeSeriesSplit(n_splits=5)` và trả về dictionary gồm `kfold_leaky_rmse` và `timeseriessplit_clean_rmse`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.model_selection import KFold, TimeSeriesSplit, cross_val_score\nfrom sklearn.neighbors import KNeighborsRegressor\n\nSEED = 42\n\ndef compare_time_cv_leakage(df_retail: pd.DataFrame) -> dict[str, float]:\n    # So sánh RMSE của KFold(shuffle=True) với TimeSeriesSplit\n    pass\n\ndf_r = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(compare_time_cv_leakage(df_r))",
+      "sampleInput": "datasets/retail_sales_daily.csv (730 dòng)",
+      "sampleOutput": "{'kfold_leaky_rmse': 17.4577, 'timeseriessplit_clean_rmse': 21.2534}",
+      "hints": [
+        "Gọi `df_sorted = df_retail.sort_values('date').reset_index(drop=True)` trước khi gán `t_idx = np.arange(len(df_sorted), dtype=float)`.",
+        "Dùng `scoring='neg_root_mean_squared_error'` trong `cross_val_score` rồi lấy `-scores.mean()`.",
+        "So sánh `KFold(n_splits=5, shuffle=True, random_state=SEED)` và `TimeSeriesSplit(n_splits=5)`."
+      ],
+      "solution": "def compare_time_cv_leakage(df_retail: pd.DataFrame) -> dict[str, float]:\n    df_sorted = df_retail.sort_values(\"date\").reset_index(drop=True).copy()\n    df_sorted[\"t_idx\"] = np.arange(len(df_sorted), dtype=float)\n    X = df_sorted[[\"t_idx\", \"promo\", \"is_holiday\", \"temperature_c\"]].to_numpy()\n    y = df_sorted[\"sales\"].to_numpy()\n    knn = KNeighborsRegressor(n_neighbors=3)\n    kf_rmse = -cross_val_score(knn, X, y, cv=KFold(n_splits=5, shuffle=True, random_state=SEED), scoring=\"neg_root_mean_squared_error\").mean()\n    ts_rmse = -cross_val_score(knn, X, y, cv=TimeSeriesSplit(n_splits=5), scoring=\"neg_root_mean_squared_error\").mean()\n    return {\n        \"kfold_leaky_rmse\": round(float(kf_rmse), 4),\n        \"timeseriessplit_clean_rmse\": round(float(ts_rmse), 4),\n    }",
+      "explanation": "`KFold(shuffle=True)` cho phép KNN mượn hàng xóm ngay phía sau trong tương lai nên giảm giả tạo RMSE xuống `17.4577`, còn `TimeSeriesSplit` kiểm chứng dự báo tương lai thật sự cho RMSE `21.2534`.",
+      "rubric": [
+        "Sắp xếp dữ liệu theo `date` tăng dần.",
+        "Chạy đúng cả hai splitter với cùng mô hình và cùng metric RMSE."
       ]
     }
   ],

@@ -1,0 +1,137 @@
+{
+  "lessonId": "ts-04",
+  "quizzes": [
+    {
+      "id": "ts-04-q1",
+      "type": "single_choice",
+      "question": "Sự khác biệt cốt lõi giữa đánh giá Walk-Forward dạng **Expanding Window** và **Sliding Window** là gì?",
+      "options": [
+        "Expanding xáo trộn ngẫu nhiên các tháng, còn Sliding giữ đúng thứ tự thời gian",
+        "Expanding giữ cố định điểm bắt đầu `0` và mở rộng tập huấn luyện dần theo thời gian, còn Sliding giữ độ dài cửa sổ quá khứ cố định $W$ để thích nghi khi thị trường dịch chuyển chế độ",
+        "Sliding Window luôn cho dữ liệu tập Train lớn hơn Expanding Window",
+        "Expanding Window không thể dùng `StandardScaler` bên trong cửa sổ"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Expanding tích lũy toàn bộ lịch sử `[0 .. t)`, thích hợp khi quy luật ổn định; Sliding trượt cửa sổ `[t - W .. t)`, loại bỏ dữ liệu quá cũ khi thị trường thay đổi cấu trúc biến động."
+    },
+    {
+      "id": "ts-04-q2",
+      "type": "single_choice",
+      "question": "Trong mô phỏng backtesting, điều gì xảy ra nếu tính tín hiệu Z-score bằng `StandardScaler().fit_transform(df[['close']])` trên toàn bộ 800 ngày rồi mới chia Walk-Forward?",
+      "options": [
+        "Không có vấn đề gì vì `StandardScaler` chỉ là phép biến đổi tuyến tính",
+        "Làm tăng chi phí giao dịch `bps` lên gấp đôi",
+        "Gây Look-Ahead Bias nặng do biết trước trung bình và độ lệch chuẩn của các năm tương lai, có thể thổi Sharpe từ âm thành dương ảo",
+        "Làm mất toàn bộ các dòng đầu tiên của chuỗi"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Trên `stock_returns_daily.csv`, chuẩn hóa toàn mẫu làm `Sharpe` vọt giả tạo lên `+0.592` (`final_equity = 1.3303`) trong khi chuẩn hóa nhân quả `expanding()` thực chất chỉ đạt `-0.073` (`0.8950`)."
+    },
+    {
+      "id": "ts-04-q3",
+      "type": "true_false",
+      "question": "Một chiến lược backtesting sạch (không có Look-Ahead Bias, đã trừ phí `10 bps`) đạt `Sharpe = 1.5` trên dữ liệu lịch sử bảo đảm chắc chắn sẽ mang lại lợi nhuận khi giao dịch tiền thật trong tương lai.",
+      "correctAnswer": false,
+      "explanation": "Sai tuyệt đối. Backtesting chỉ kiểm tra độ vững và hành vi rủi ro của phương pháp trên giả lập quá khứ; thị trường tương lai luôn thay đổi chế độ, trượt giá và rủi ro đuôi nên kết quả backtest không bao giờ bảo đảm lợi nhuận tương lai."
+    },
+    {
+      "id": "ts-04-q4",
+      "type": "code_output",
+      "question": "Cho lợi suất 4 ngày `[0.02, -0.04, 0.01, 0.01]` với vị thế nắm giữ cố định `1.0` từ ngày đầu (chỉ tốn `10 bps = 0.001` ở ngày 0 khi mở vị thế). Đoạn code tính đường vốn và Max Drawdown dưới đây in ra kết quả nào?\n```python\nimport numpy as np\nret = np.array([0.02, -0.04, 0.01, 0.01])\npos = np.array([1.0, 1.0, 1.0, 1.0])\nturn = np.abs(np.diff(np.concatenate(([0.0], pos))))\nnet = pos * ret - turn * 0.001\neq = np.cumprod(1.0 + net)\ndd = (eq - np.maximum.accumulate(eq)) / np.maximum.accumulate(eq)\nprint(round(float(eq[-1]), 4), round(float(np.min(dd)) * 100, 2))\n```",
+      "options": [
+        "1.0000 -2.0",
+        "0.9980 -3.9",
+        "1.0190 -4.0",
+        "0.9978 -4.0"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Ngày 0 ròng `+0.019` (`eq=1.019`), ngày 1 lỗ `-4%` kéo `eq` xuống `0.97824` (giảm đúng `4.00%` từ đỉnh `1.019`), sau đó hồi lên `0.9978` ở cuối ngày 3."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ts-04-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Bắt lỗi Look-Ahead Bias và thiếu chi phí trong script Backtest",
+      "dataset": "datasets/stock_returns_daily.csv",
+      "prompt": "Đọc đoạn code backtesting dưới đây và điền 4 giá trị Boolean vào hàm `detect_backtest_lookahead()`:\n1. `'has_same_bar_leak'`: Có mắc lỗi dùng chính giá đóng cửa ngày `t` cho giao dịch ngày `t` (thiếu `.shift(1)`) không.\n2. `'has_scaler_leak'`: Có mắc lỗi chuẩn hóa `StandardScaler` trên toàn bộ chuỗi trước khi tách thời gian không.\n3. `'has_transaction_cost'`: Có trừ chi phí giao dịch `bps` theo turnover không.\n4. `'guarantees_live_profit'`: Kết quả backtest đẹp có bảo đảm lợi nhuận thật tương lai không.",
+      "starterCode": "# Đoạn code cần đọc:\n# z = StandardScaler().fit_transform(df[[\"close\"]]).ravel()\n# pos = (z < 0.0).astype(float)\n# equity = np.cumprod(1.0 + pos * df[\"simple_ret\"].to_numpy())\n\ndef detect_backtest_lookahead() -> dict[str, bool]:\n    return {\n        \"has_same_bar_leak\": None,\n        \"has_scaler_leak\": None,\n        \"has_transaction_cost\": None,\n        \"guarantees_live_profit\": None,\n    }\n\nprint(detect_backtest_lookahead())",
+      "sampleInput": "Đoạn code fit StandardScaler toàn bảng, thiếu .shift(1) và không trừ bps",
+      "sampleOutput": "{'has_same_bar_leak': True, 'has_scaler_leak': True, 'has_transaction_cost': False, 'guarantees_live_profit': False}",
+      "hints": [
+        "`pos` nhân thẳng với `simple_ret` mà không qua `.shift(1)` -> Same-bar leak (`True`).",
+        "`StandardScaler().fit_transform(df[['close']])` nhìn hết tương lai -> Scaler leak (`True`).",
+        "Công thức `equity` thiếu phần trừ `turnover * cost_bps / 10000` -> `has_transaction_cost = False`."
+      ],
+      "solution": "def detect_backtest_lookahead() -> dict[str, bool]:\n    return {\n        \"has_same_bar_leak\": True,\n        \"has_scaler_leak\": True,\n        \"has_transaction_cost\": False,\n        \"guarantees_live_profit\": False,\n    }",
+      "explanation": "Đoạn code mắc cả 3 sai lầm cổ điển: tính mean/std toàn mẫu, quên `.shift(1)` và bỏ qua chi phí giao dịch `bps`.",
+      "rubric": [
+        "Phát hiện đúng cả hai dạng Look-Ahead Bias và việc thiếu chi phí giao dịch.",
+        "Xác nhận đúng nguyên tắc backtest không bảo đảm lợi nhuận tương lai."
+      ]
+    },
+    {
+      "id": "ts-04-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa bẫy StandardScaler toàn mẫu và thiếu .shift(1) trong Z-score backtest",
+      "dataset": "datasets/stock_returns_daily.csv",
+      "prompt": "Đoạn code bị lỗi dùng `StandardScaler` toàn bộ 800 ngày và quên `.shift(1)` tạo Sharpe ảo `+0.592`. Hãy viết lại hàm `fixed_zscore_backtest(df_stock, cost_bps=10.0)` sử dụng `expanding(min_periods=60)` để tính mean/std nhân quả của `close`, áp `.shift(1)` lên tín hiệu `(z_causal < 0.0)`, rồi đánh giá trên lát cắt `iloc[60:]` (`simple_ret = exp(return_pct/100) - 1`) với phí `cost_bps`, trả về `final_equity`, `sharpe`, `max_dd_pct`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\n\ndef fixed_zscore_backtest(df_stock: pd.DataFrame, cost_bps: float = 10.0) -> dict[str, float]:\n    # Sửa thành expanding(min_periods=60) + .shift(1) + phí cost_bps\n    pass\n\ndf_s = pd.read_csv(\"datasets/stock_returns_daily.csv\")\nprint(fixed_zscore_backtest(df_s, cost_bps=10.0))",
+      "sampleInput": "datasets/stock_returns_daily.csv (800 dòng, đánh giá từ dòng 60)",
+      "sampleOutput": "{'final_equity': 0.895, 'sharpe': -0.073, 'max_dd_pct': -39.58}",
+      "hints": [
+        "Tính `exp_mean = work['close'].expanding(min_periods=60).mean()` và `exp_std = work['close'].expanding(min_periods=60).std().replace(0.0, 1.0)`.",
+        "Dịch vị thế bằng `pos_clean = (z_causal < 0.0).astype(float).shift(1).fillna(0.0)`.",
+        "Cắt `.iloc[60:]` cho cả `simple_ret` lẫn `pos_clean` trước khi trừ phí `turnover * (cost_bps / 10000.0)`."
+      ],
+      "solution": "def fixed_zscore_backtest(df_stock: pd.DataFrame, cost_bps: float = 10.0) -> dict[str, float]:\n    work = df_stock.sort_values(\"date\").reset_index(drop=True).copy()\n    work[\"simple_ret\"] = np.exp(work[\"return_pct\"] / 100.0) - 1.0\n    exp_mean = work[\"close\"].expanding(min_periods=60).mean()\n    exp_std = work[\"close\"].expanding(min_periods=60).std().replace(0.0, 1.0)\n    z_causal = (work[\"close\"] - exp_mean) / exp_std\n    pos = (z_causal < 0.0).astype(float).shift(1).fillna(0.0).iloc[60:].to_numpy()\n    ret = work[\"simple_ret\"].iloc[60:].to_numpy()\n    turnover = np.abs(np.diff(np.concatenate(([0.0], pos))))\n    net_ret = pos * ret - turnover * (cost_bps / 10000.0)\n    equity = np.cumprod(1.0 + net_ret)\n    peak = np.maximum.accumulate(equity)\n    max_dd = float(np.min((equity - peak) / peak))\n    sharpe = float(np.mean(net_ret) * 252.0) / float(np.std(net_ret, ddof=1) * np.sqrt(252.0))\n    return {\n        \"final_equity\": round(float(equity[-1]), 4),\n        \"sharpe\": round(sharpe, 3),\n        \"max_dd_pct\": round(max_dd * 100.0, 2),\n    }",
+      "explanation": "Khi sửa đúng sang `expanding` và `.shift(1)`, toàn bộ lợi nhuận ảo `+33%` biến mất và cho thấy chiến lược Z-score thô này thực chất lỗ (`final_equity = 0.895, sharpe = -0.073`).",
+      "rubric": [
+        "Thay thế chuẩn hóa toàn mẫu bằng `expanding(min_periods=60)`.",
+        "Gọi `.shift(1)` trên vị thế và trừ đúng phí `bps`."
+      ]
+    },
+    {
+      "id": "ts-04-ex3",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tính Net Return với phí bps, Sharpe, Sortino và Max Drawdown",
+      "dataset": "Chuỗi lợi suất và vị thế 5 phiên",
+      "prompt": "Hoàn thiện hàm `compute_net_risk_metrics(simple_ret, position, cost_bps=10.0)` để:\n1. Tính lượng xoay vòng `turnover = |pos[t] - pos[t-1]|` (với vị thế khởi đầu bằng `0.0`) và lợi suất ròng `net_ret = pos * simple_ret - turnover * (cost_bps / 10000.0)`.\n2. Tính `final_equity` (tích lũy từ `1.0`), `sharpe` (theo `std(ddof=1) * sqrt(252)`), `sortino` (theo `sqrt(mean(minimum(net_ret, 0)^2)) * sqrt(252)`) và `max_dd_pct`.",
+      "starterCode": "import numpy as np\n\ndef compute_net_risk_metrics(simple_ret: np.ndarray, position: np.ndarray, cost_bps: float = 10.0) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\nret_sample = np.array([0.01, -0.02, 0.015, 0.005, -0.01])\npos_sample = np.array([0.0, 1.0, 1.0, 1.0, 0.0])\nprint(compute_net_risk_metrics(ret_sample, pos_sample, cost_bps=10.0))",
+      "sampleInput": "ret = [0.01, -0.02, 0.015, 0.005, -0.01], pos = [0, 1, 1, 1, 0], cost_bps = 10.0",
+      "sampleOutput": "{'final_equity': 0.9977, 'sharpe': -0.483, 'sortino': -0.675, 'max_dd_pct': -2.1}",
+      "hints": [
+        "Dùng `np.diff(np.concatenate(([0.0], pos)))` để lấy chênh lệch vị thế ở từng phiên.",
+        "Dùng `np.maximum.accumulate(equity)` để theo dõi đỉnh tích lũy.",
+        "Với Sortino, lấy `downside = np.minimum(net_ret, 0.0)` và `down_dev = np.sqrt(np.mean(downside ** 2)) * np.sqrt(252.0)`."
+      ],
+      "solution": "def compute_net_risk_metrics(simple_ret: np.ndarray, position: np.ndarray, cost_bps: float = 10.0) -> dict[str, float]:\n    ret = np.asarray(simple_ret, dtype=np.float64)\n    pos = np.asarray(position, dtype=np.float64)\n    turnover = np.abs(np.diff(np.concatenate(([0.0], pos))))\n    net_ret = pos * ret - turnover * (cost_bps / 10000.0)\n    equity = np.cumprod(1.0 + net_ret)\n    peak = np.maximum.accumulate(equity)\n    max_dd = float(np.min((equity - peak) / peak))\n    ann_ret = float(np.mean(net_ret) * 252.0)\n    ann_vol = float(np.std(net_ret, ddof=1) * np.sqrt(252.0))\n    sharpe = ann_ret / ann_vol if ann_vol > 1e-12 else 0.0\n    downside = np.minimum(net_ret, 0.0)\n    down_dev = float(np.sqrt(np.mean(downside ** 2)) * np.sqrt(252.0))\n    sortino = ann_ret / down_dev if down_dev > 1e-12 else 0.0\n    return {\n        \"final_equity\": round(float(equity[-1]), 4),\n        \"sharpe\": round(float(sharpe), 3),\n        \"sortino\": round(float(sortino), 3),\n        \"max_dd_pct\": round(float(max_dd * 100.0), 2),\n    }",
+      "explanation": "Lệnh mở vị thế ở phiên 1 và đóng vị thế ở phiên 4 cùng tốn `10 bps` (`0.001`), đưa vốn cuối về `0.9977` và phản ánh đúng độ sụt giảm `-2.1%`.",
+      "rubric": [
+        "Tính chính xác turnover và khấu trừ `cost_bps / 10000`.",
+        "Tính đúng đồng bộ `final_equity`, `sharpe`, `sortino`, `max_dd_pct`."
+      ]
+    },
+    {
+      "id": "ts-04-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): Walk-Forward Expanding vs Sliding Window trên stock_returns_daily.csv",
+      "dataset": "datasets/stock_returns_daily.csv",
+      "prompt": "Viết hàm `compare_expanding_vs_sliding_wf(df_stock, initial_train=300, step=50, window=250)` xây dựng 4 đặc trưng nhân quả `['abs_lag1', 'abs_roll5', 'abs_roll20', 'vol_ratio']` (đều đã `.shift(1)`) để dự báo `|return_pct|` ngày tiếp theo bằng `Pipeline([StandardScaler(), Ridge(alpha=5.0)])`, chạy song song cửa sổ **Expanding** (`[:start]`) và **Sliding** (`[start-window:start]`) rồi trả về `expanding_rmse`, `sliding_rmse`, `expanding_corr`, `sliding_corr`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef compare_expanding_vs_sliding_wf(df_stock: pd.DataFrame, initial_train: int = 300, step: int = 50, window: int = 250) -> dict[str, float]:\n    # Chạy so sánh Walk-Forward Expanding vs Sliding tại đây\n    pass\n\ndf_s = pd.read_csv(\"datasets/stock_returns_daily.csv\")\nprint(compare_expanding_vs_sliding_wf(df_s, initial_train=300, step=50, window=250))",
+      "sampleInput": "datasets/stock_returns_daily.csv (780 dòng sạch sau dropna, initial_train=300, step=50)",
+      "sampleOutput": "{'expanding_rmse': 1.2121, 'sliding_rmse': 1.2065, 'expanding_corr': 0.3998, 'sliding_corr': 0.4077}",
+      "hints": [
+        "Tính `vol_ratio = (volume / volume.shift(1).rolling(20).mean()).shift(1)` và `abs_roll5 = abs_ret.shift(1).rolling(5).mean()` rồi `dropna().reset_index(drop=True)`.",
+        "Duyệt `for start in range(initial_train, len(work), step):` để dự đoán đoạn `[start:min(start+step, len(work))]`.",
+        "Ghép tất cả đoạn ngoài mẫu bằng `np.concatenate` trước khi tính `root_mean_squared_error` và `np.corrcoef`."
+      ],
+      "solution": "def compare_expanding_vs_sliding_wf(df_stock: pd.DataFrame, initial_train: int = 300, step: int = 50, window: int = 250) -> dict[str, float]:\n    work = df_stock.sort_values(\"date\").reset_index(drop=True).copy()\n    work[\"abs_ret\"] = work[\"return_pct\"].abs()\n    work[\"abs_lag1\"] = work[\"abs_ret\"].shift(1)\n    work[\"abs_roll5\"] = work[\"abs_ret\"].shift(1).rolling(5).mean()\n    work[\"abs_roll20\"] = work[\"abs_ret\"].shift(1).rolling(20).mean()\n    work[\"vol_ratio\"] = (work[\"volume\"] / work[\"volume\"].shift(1).rolling(20).mean()).shift(1)\n    work = work.dropna().reset_index(drop=True)\n    X = work[[\"abs_lag1\", \"abs_roll5\", \"abs_roll20\", \"vol_ratio\"]].to_numpy()\n    y = work[\"abs_ret\"].to_numpy()\n    exp_p, sld_p, y_all = [], [], []\n    for start in range(initial_train, len(work), step):\n        end = min(start + step, len(work))\n        p_e = Pipeline([(\"sc\", StandardScaler()), (\"reg\", Ridge(alpha=5.0))]).fit(X[:start], y[:start]).predict(X[start:end])\n        w0 = max(0, start - window)\n        p_s = Pipeline([(\"sc\", StandardScaler()), (\"reg\", Ridge(alpha=5.0))]).fit(X[w0:start], y[w0:start]).predict(X[start:end])\n        exp_p.append(p_e)\n        sld_p.append(p_s)\n        y_all.append(y[start:end])\n    yt, pe, ps = np.concatenate(y_all), np.concatenate(exp_p), np.concatenate(sld_p)\n    return {\n        \"expanding_rmse\": round(float(root_mean_squared_error(yt, pe)), 4),\n        \"sliding_rmse\": round(float(root_mean_squared_error(yt, ps)), 4),\n        \"expanding_corr\": round(float(np.corrcoef(yt, pe)[0, 1]), 4),\n        \"sliding_corr\": round(float(np.corrcoef(yt, ps)[0, 1]), 4),\n    }",
+      "explanation": "Sliding window (`RMSE = 1.2065`, `Corr = 0.4077`) bám sát sự thay đổi chế độ biến động hơn nhẹ so với Expanding (`RMSE = 1.2121`, `Corr = 0.3998`), hoàn toàn không dính Look-Ahead Bias.",
+      "rubric": [
+        "Đảm bảo mọi đặc trưng đều dịch `.shift(1)` và `StandardScaler` chỉ fit trong cửa sổ.",
+        "So sánh chính xác Expanding và Sliding trên toàn bộ chuỗi OOS hợp nhất."
+      ]
+    }
+  ]
+}

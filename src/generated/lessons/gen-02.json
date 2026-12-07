@@ -1,0 +1,277 @@
+{
+  "id": "gen-02",
+  "slug": "embeddings-chunking-faiss",
+  "course": "genai-llm",
+  "order": 2,
+  "title": "Embeddings, Document Chunking và Vector Search với FAISS",
+  "englishTitle": "Chunking, Embeddings & FAISS Vector Search",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 15,
+  "prerequisites": [
+    "nlp-11",
+    "gen-01"
+  ],
+  "tags": [
+    "chunking",
+    "embeddings",
+    "faiss",
+    "vector-search"
+  ],
+  "sources": [
+    "faiss-docs",
+    "sentence-transformers-docs"
+  ],
+  "libraries": [
+    "numpy",
+    "scikit-learn",
+    "faiss"
+  ],
+  "objectives": [
+    "Chia tài liệu theo đoạn có chồng lấp (chunk size & overlap) bảo toàn ngữ cảnh câu.",
+    "Chuẩn hóa L2 embedding và xây dựng chỉ mục tìm kiếm vector nhanh với FAISS / chỉ mục tương đương.",
+    "Kiểm tra chất lượng tìm kiếm bằng truy vấn thực tế và lọc metadata."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "tiers": {
+    "quick": "## Bài toán thực tế\n\nDoanh nghiệp có hàng nghìn trang tài liệu bảo hành, quy định giao hàng, hướng dẫn kỹ thuật thiết bị điện tử và thiết bị gia dụng. LLM không thể đọc trọn bộ tài liệu trong một lần gọi vì vượt giới hạn ngữ cảnh, tăng chi phí và làm giảm độ tập trung ở giữa văn bản dài (hiện tượng Lost in the Middle).\n\nNếu cắt văn bản quá thô (ví dụ cắt cứng mỗi 150 ký tự không chồng lấn), các câu quan trọng như *\"Phí giao hỏa tốc là 35000 đồng\"* bị chẻ làm hai mảnh, khiến hệ thống tìm kiếm không bắt đúng đoạn chứa câu trả lời. Ngược lại, nếu tìm kiếm vector toàn cục mà không lọc trước theo siêu dữ liệu (`category`), truy vấn về *\"nồi chiên không dầu\"* có thể kéo nhầm quy định bảo hành chung chung.\n\n## Lý thuyết đủ dùng\n\n![Quy trình Document Chunking, L2 Normalization và tìm kiếm vector với FAISS](/diagrams/gen-02.svg)\n\n**Quan sát hình:** Tài liệu gốc đi qua bộ cắt đoạn ưu tiên ranh giới câu (`Recursive Sentence Overlap`) kèm metadata (`category`, `doc_id`). Sau bước mã hóa và chuẩn hóa L2, các vector nằm trên mặt cầu đơn vị được nạp vào chỉ mục FAISS để tính điểm tương đồng siêu nhanh và lọc theo metadata trước khi trả về Top-k đoạn liên quan nhất.\n\nHai chiến lược cắt đoạn phổ biến gồm:\n1. **Fixed-size Chunking**: cắt theo cửa sổ ký tự/token cố định; dễ triển khai nhưng thường xuyên cắt ngang từ hoặc giữa mệnh đề.\n2. **Recursive Overlap Chunking**: chia ưu tiên từ phân cấp lớn tới nhỏ (đoạn văn `\\n\\n` -> câu `.` -> khoảng trắng) dưới ngưỡng `chunk_size`, đồng thời giữ lại `chunk_overlap` ký tự/token ở biên để ý nghĩa không bị đứt gãy giữa hai đoạn kề nhau.\n\nVề mặt hình học, sau khi chuẩn hóa L2 mọi vector tài liệu $u$ và truy vấn $v$ sao cho $\\|u\\|_2 = \\|v\\|_2 = 1$, ta có đồng nhất thức cốt lõi nối liền hai chỉ mục phổ biến nhất trong FAISS:\n\n$$\n\\|u - v\\|_2^2 = \\|u\\|_2^2 + \\|v\\|_2^2 - 2 u^\\top v = 2(1 - u^\\top v)\n$$\n\nHệ quả thực tiễn:\n- Khi vector đã chuẩn hóa L2, tối đa hóa tích vô hướng `IndexFlatIP` cho thứ tự xếp hạng giống hệt tối thiểu hóa bình phương khoảng cách Euclidean `IndexFlatL2`, đồng thời chính bằng Cosine Similarity.\n- Khi số vector tăng lên hàng triệu, `IndexFlatIP` (brute-force chính xác 100%) có thể chậm; khi đó ta chuyển sang các chỉ mục gần đúng như `IndexIVFFlat` (chia cụm Voronoi) hoặc `IndexHNSWFlat` (đồ thị đa tầng) để đổi lấy tốc độ truy vấn dưới 10 mili-giây.\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Phương pháp | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| Recursive Chunking + Overlap | Tài liệu chính sách, hướng dẫn, FAQ có cấu trúc câu và đoạn rõ ràng | Bảng tính CSV nhiều cột rời rạc hoặc mã nguồn có cú pháp lồng nhau (nên tách theo dòng hoặc AST) |\n| FAISS `IndexFlatIP` | Corpus dưới ~100,000 chunk, cần độ chính xác tìm kiếm láng giềng tuyệt đối 100% | Kho dữ liệu hàng chục triệu vector đòi hỏi cân bằng RAM và độ trễ bằng ANN (`IVF`/`HNSW`) hoặc cần truy vấn SQL phức tạp (nên dùng Vector DB chuyên dụng) |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| FAISS (`faiss-cpu`) | Lập chỉ mục và tìm kiếm vector láng giềng nhanh | `faiss.IndexFlatIP(d)`, `faiss.normalize_L2(X)`, `index.search(q, k)` | Input: `np.float32` shape `(n, d)`; Output: `(scores, indices)` | Bắt buộc ép kiểu `np.float32` và `normalize_L2` trước khi add nếu dùng Cosine | `scikit-learn` `NearestNeighbors`, `hnswlib`, `Qdrant`, `Chroma` |\n| Sentence Transformers (Sản xuất) | Mã hóa câu và đoạn văn bản thành dense vector ngữ nghĩa | `SentenceTransformer(...).encode(..., normalize_embeddings=True)` | Input: `list[str]`; Output: `np.ndarray` `(n, d)` | Quên `normalize_embeddings=True` làm lệch điểm IP về vector dài | `OpenAI` / `Gemini` Embedding API, BGE-M3 |\n| `scikit-learn` (Offline / Baseline) | Tạo vector TF-IDF subword và tìm kiếm lân cận bằng phép nhân ma trận hoặc `NearestNeighbors` | `TfidfVectorizer(analyzer=\"char_wb\")`, `NearestNeighbors(metric=\"cosine\")` | Input: corpus `list[str]`; Output: vector chuẩn hóa L2 | Không đặt `sublinear_tf=True` dễ làm từ lặp nhiều áp đảo | `scipy.spatial.distance` |\n| `numpy` | Tính trực tiếp điểm tương đồng `X @ q`, kiểm chứng chuẩn L2 | `np.linalg.norm`, phép nhân `@`, `np.argsort` | Input: mảng `float32`; Output: điểm và thứ tự Top-k | Chia cho `0.0` khi gặp chunk rỗng chưa làm sạch (cần `np.clip(..., 1e-12, None)`) | `torch.nn.functional.normalize` |\n\n## Workflow thực tế\n\n1. **Làm sạch và gắn Metadata**: giữ lại `doc_id`, tiêu đề mục và `category` cho mỗi tài liệu trước khi tách đoạn.\n2. **Chọn tham số Chunking**: đặt `chunk_size` vừa tầm 180-500 ký tự (hoặc 256-512 token cho mô hình nhúng) cùng `overlap` khoảng 15%-25% và tách theo ranh giới câu để tránh đứt câu.\n3. **Mã hóa và chuẩn hóa L2**: sinh ma trận `float32` kích thước `(N, D)` và kiểm tra chuẩn mọi vector đều xấp xỉ `1.0`.\n4. **Nạp chỉ mục và lọc Metadata**: khi nhận truy vấn có `category` (ví dụ `delivery` hoặc `electronics`), lọc trước tập ứng viên phù hợp hoặc oversample Top-$K$ trong FAISS rồi mới lọc.\n5. **Đo Recall@k định kỳ**: lập bộ truy vấn chuẩn có nhãn đoạn đúng để kiểm chứng kích thước chunk và ngưỡng overlap trước khi kết nối sang bước sinh câu trả lời LLM.",
+    "summary": "## Tổng kết nhanh\n\n- Recursive Sentence Chunking có chồng lấn (`overlap`) bảo toàn ranh giới câu và giảm mạnh lỗi mất ngữ cảnh ở đầu hoặc cuối đoạn.\n- Chuẩn hóa vector L2 biến `IndexFlatIP` thành phép đo Cosine Similarity, thỏa mãn $\\|u-v\\|_2^2 = 2(1 - u^\\top v)$.\n- Metadata Pre-filtering giúp khoanh vùng đúng nhóm tài liệu (`delivery`, `electronics`, `home`), tránh nhiễu từ các chính sách trùng từ vựng nhưng khác ngữ cảnh.\n- Với tập dữ liệu dưới vài chục nghìn chunk, `VectorIndexFlatIP` bằng NumPy hoặc `faiss.IndexFlatIP` đủ nhanh trong vài mili-giây và đạt độ chính xác truy xuất tuyệt đối.\n- Luôn kiểm định bằng Recall@k trên tập câu hỏi thật thay vì chọn bừa kích thước `chunk_size`.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [gen-02.py](file:///examples/genai-llm/gen-02.py) chạy độc lập offline, mô phỏng bộ mã hóa ký tự con (`char_wb` 2-4 gram kết hợp `TruncatedSVD` từ `scikit-learn`) và chỉ mục `VectorIndexFlatIP` tương đương API `faiss.IndexFlatIP`:\n\n- **Khối `chunking`**: so sánh trực tiếp `fixed_size_chunking` (cắt cứng mỗi `chunk_size` ký tự) với `recursive_sentence_chunking` (tách câu trước khi ghép chunk và giữ chồng lấn câu biên theo `overlap`). Có hàm đếm số chunk bị cắt ngang giữa câu để đo tổn thất cấu trúc.\n- **Khối `faiss_sim`**: xây dựng `DenseTextEncoder` để tạo vector chuẩn hóa L2 và `VectorIndexFlatIP` mô phỏng chuẩn `faiss.IndexFlatIP` kèm tính năng `metadata_filter` trên trường `category`. Hàm `main()` chạy đồng thời kiểm chứng Recall@1 trên 4 truy vấn thực tế và kiểm chứng số học đẳng thức Euclidean vs Inner Product.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/genai-llm/gen-02.py`, kết quả thực nghiệm đo được như sau:\n\n```text\nFixed (size=150, overlap=0): 11 chunks | Số chunk bị cắt ngang câu: 7\nRecursive Overlap (size=180, overlap=45): 12 chunks | Số chunk cắt ngang câu: 0\n```\n\nNhờ ưu tiên tách theo ranh giới câu, `Recursive Overlap` giảm tỷ lệ cắt ngang câu từ 7/11 chunk xuống còn `0` chunk.\n\nKết quả truy xuất trên 4 câu hỏi thử nghiệm chính sách và kỹ thuật bằng `VectorIndexFlatIP`:\n- `POL-01` (`filter=None`): điểm `0.2472`, khớp đúng chính sách đổi trả và hoàn tiền ví điện tử trong 24 giờ.\n- `POL-02` (`filter=delivery`): điểm `0.4436`, khớp đúng phí giao hỏa tốc `35000` đồng.\n- `TECH-01` (`filter=electronics`): điểm `0.3955`, khớp đúng cảnh báo pin yếu dưới 10 phần trăm cạnh phím CapsLock.\n- `TECH-02` (`filter=home`): điểm `0.3035`, khớp đúng tài liệu nồi chiên không dầu 6 lít.\n- Tổng hợp: `Recall@1 trên 4 truy vấn: 4/4 (100.00%) | Thời gian truy vấn: 2.82 ms`.\n- Kiểm chứng đẳng thức toán học chuẩn L2 trên hai vector đầu tiên: `||u-v||_2^2 = 1.478432 vs 2*(1 - u^T v) = 1.478432` (khớp tuyệt đối đến 6 chữ số thập phân).\n\n## AI Coding Practice\n\nKhi yêu cầu AI viết pipeline chuẩn bị dữ liệu và tìm kiếm vector với FAISS, hãy dùng prompt cụ thể sau:\n\n```text\nViết module Python chunking văn bản tiếng Việt theo ranh giới câu có tham số max_chars và overlap_chars, gắn kèm metadata (doc_id, category) cho mỗi chunk. Hãy viết wrapper VectorIndex hỗ trợ chuẩn hóa L2, truy vấn top_k kèm metadata pre-filtering, mặc định dùng faiss.IndexFlatIP nếu có thư viện faiss và fallback sang phép nhân ma trận NumPy để test được ở môi trường không có GPU/FAISS.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Chunk có bị cắt đứt giữa từ hoặc giữa câu ở biên nối không?\n- [ ] Vector có được chuẩn hóa L2 và ép kiểu `float32` trước khi nạp vào chỉ mục không?\n- [ ] Khi bật `metadata_filter` làm số ứng viên ít hơn `top_k`, code có xử lý an toàn mà không bị lỗi index out-of-bounds hoặc trả về giá trị `-1` của FAISS không?\n- [ ] Có tách biệt tài liệu đánh giá kiểm thử khỏi logic chunking để đo Recall@k khách quan không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Trade-off giữa Chunk nhỏ và Chunk lớn (Parent Document Retrieval)\n\n- **Chunk quá nhỏ** (dưới 100 ký tự): vector rất sắc nét về một ý hẹp nhưng thiếu ngữ cảnh bao quanh để LLM trả lời đầy đủ (ví dụ mất chủ ngữ hoặc điều kiện áp dụng ở câu đầu đoạn).\n- **Chunk quá lớn** (trên 1,500 ký tự): chứa nhiều chủ đề khác nhau trong cùng một đoạn, làm vector trung bình bị loãng (\"nhòe ngữ nghĩa\") khiến điểm Cosine giảm khi truy vấn chi tiết.\n\nGiải pháp thực tế được dùng nhiều trong sản xuất là **Small-to-Big (Parent Document Retrieval)**: lập chỉ mục FAISS bằng các chunk nhỏ 150-300 ký tự để đạt độ chính xác tìm kiếm cao nhất, nhưng sau khi tìm được Top-$k$ chunk, ta ánh xạ ngược qua `parent_id` để đưa toàn bộ đoạn cha (khoảng 600-1,000 ký tự) vào prompt cho LLM đọc.\n\n### Khi nào nên nâng cấp từ IndexFlatIP sang IndexIVFFlat hoặc IndexHNSWFlat\n\nVới $N = 100{,}000$ vector 768 chiều (`float32`), bộ nhớ thô chỉ khoảng $100{,}000 \\times 768 \\times 4 \\approx 307\\text{ MB}$ và phép quét `IndexFlatIP` trên CPU vẫn hoàn thành trong vài chục mili-giây. Chỉ khi $N$ vượt mức hàng triệu vector hoặc yêu cầu tải cao đồng thời (QPS lớn), bạn mới cần `IndexHNSWFlat` (nhanh nhưng tốn thêm RAM lưu đồ thị liên kết) hoặc `IndexIVFFlat` kết hợp quantization `PQ` (tiết kiệm RAM nhưng cần bước `index.train()` trên tập mẫu đại diện trước khi add).\n\n## Tài liệu chính thức và tham khảo\n\n- `faiss-docs`: Tài liệu chính thức FAISS (Meta AI Research), hướng dẫn chọn `IndexFlatIP`, `IndexFlatL2`, `IVF`, `HNSW` và lưu ý ép kiểu `float32`.\n- `sentence-transformers-docs`: Tài liệu chính thức Sentence Transformers (Retrieve & Re-rank, L2 normalization và asymmetric search)."
+  },
+  "tierHeadings": {
+    "quick": [
+      {
+        "level": 2,
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
+      }
+    ],
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      }
+    ],
+    "deep": [
+      {
+        "level": 2,
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "Trade-off giữa Chunk nhỏ và Chunk lớn (Parent Document Retrieval)",
+        "id": "trade-off-giua-chunk-nho-va-chunk-lon-parent-document-retrieval"
+      },
+      {
+        "level": 3,
+        "text": "Khi nào nên nâng cấp từ IndexFlatIP sang IndexIVFFlat hoặc IndexHNSWFlat",
+        "id": "khi-nao-nen-nang-cap-tu-indexflatip-sang-indexivfflat-hoac-indexhnswflat"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
+      }
+    ]
+  },
+  "readingStats": {
+    "quickWords": 973,
+    "summaryWords": 122,
+    "practiceWords": 435,
+    "deepWords": 304,
+    "defaultWords": 1095,
+    "totalWords": 1834,
+    "quickMinutes": 8,
+    "practiceMinutes": 11,
+    "deepMinutes": 3
+  },
+  "diagramUrl": "diagrams/gen-02.svg",
+  "quizzes": [
+    {
+      "id": "gen02-q1",
+      "type": "single_choice",
+      "question": "Khi toàn bộ vector tài liệu và vector truy vấn đã được chuẩn hóa L2 về độ dài bằng 1, chỉ mục FAISS IndexFlatIP và IndexFlatL2 khác nhau thế nào về thứ tự xếp hạng Top-k?",
+      "options": [
+        "IndexFlatIP không hỗ trợ tìm theo Cosine.",
+        "IndexFlatIP luôn chậm hơn 10 lần IndexFlatL2.",
+        "IndexFlatL2 chỉ chạy được cho vector chiều chẵn.",
+        "Cho thứ tự xếp hạng hoàn toàn giống nhau vì ||u - v||_2^2 = 2 * (1 - u^T v)."
+      ],
+      "correctAnswer": 3,
+      "explanation": "Khi ||u||_2 = ||v||_2 = 1, bình phương khoảng cách Euclidean tỷ lệ nghịch tuyến tính với tích vô hướng u^T v, nên cực tiểu hóa L2 cho thứ tự hệt cực đại hóa Inner Product."
+    },
+    {
+      "id": "gen02-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Dùng Fixed-size chunking cắt cứng mỗi 150 ký tự mà không xét ranh giới câu thường làm gãy mệnh đề quan trọng ở biên đoạn.",
+      "correctAnswer": true,
+      "explanation": "Cắt theo độ dài ký tự cố định không nhận biết dấu chấm câu hay từ ghép, dễ chia đôi con số hoặc chủ ngữ sang hai chunk rời rạc."
+    },
+    {
+      "id": "gen02-q3",
+      "type": "code_output",
+      "question": "Đoạn code NumPy sau in ra xấp xỉ giá trị nào?\n```python\nimport numpy as np\nu = np.array([0.6, 0.8], dtype=np.float32)\nv = np.array([0.8, 0.6], dtype=np.float32)\ndiff_sq = float(np.sum((u - v) ** 2))\ncos_formula = float(2.0 * (1.0 - np.dot(u, v)))\nprint(round(diff_sq, 4), round(cos_formula, 4))\n```",
+      "options": [
+        "0.08 0.08",
+        "0.96 0.96",
+        "0.08 0.92",
+        "1.0 0.0"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Cả u và v đều có chuẩn L2 bằng 1 (0.6^2 + 0.8^2 = 1). Dot product bằng 0.96 nên 2 * (1 - 0.96) = 0.08, khớp ||u - v||_2^2 = 0.2^2 + (-0.2)^2 = 0.08."
+    },
+    {
+      "id": "gen02-q4",
+      "type": "single_choice",
+      "question": "Mục đích chính của Metadata Pre-filtering (như lọc category='electronics') trước hoặc trong quá trình Vector Search là gì?",
+      "options": [
+        "Nén vector float32 xuống 1 bit.",
+        "Thu hẹp tập tìm kiếm về đúng phạm vi danh mục để giảm nhiễu từ các tài liệu khác miền.",
+        "Loại bỏ bước cần dùng chuẩn hóa L2.",
+        "Thay thế hoàn toàn nhu cầu chunking văn bản."
+      ],
+      "correctAnswer": 1,
+      "explanation": "Khi kho tài liệu có nhiều mảng (giao hàng, điện tử, gia dụng), lọc metadata ngăn truy vấn 'máy lạnh' hoặc 'bàn phím' kéo nhầm chính sách danh mục khác có từ vựng gần giống."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "gen02-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm chứng đồng nhất thức L2 và Inner Product",
+      "dataset": "Cặp vector chuẩn hóa L2 ngẫu nhiên",
+      "prompt": "Viết hàm kiểm chứng ngẫu nhiên 100 cặp vector d=64 chiều đã chuẩn hóa L2 bằng float32 để chứng minh max | ||u - v||_2^2 - 2*(1 - u^T v) | < 1e-5.",
+      "starterCode": "import numpy as np\n\ndef verify_l2_ip_identity(n_pairs: int = 100, dim: int = 64) -> float:\n    # TODO: Sinh vector, chuẩn hóa L2 và trả về sai lệch tối đa\n    pass\n",
+      "sampleInput": "n_pairs=100, dim=64",
+      "sampleOutput": "max_diff < 1e-5",
+      "hints": [
+        "Chuẩn hóa L2 bằng x / np.clip(np.linalg.norm(x, axis=1, keepdims=True), 1e-12, None).",
+        "Tính hiệu tuyệt đối giữa np.sum((u - v) ** 2, axis=1) và 2.0 * (1.0 - np.sum(u * v, axis=1))."
+      ],
+      "solution": "Hàm sinh cặp vector float32 chuẩn hóa L2 và đo max_diff giữa bình phương khoảng cách Euclidean với 2*(1 - dot), đảm bảo < 1e-5.",
+      "explanation": "Đây là cơ sở toán học lý giải vì sao FAISS IndexFlatIP trên vector chuẩn hóa L2 tương đương thứ tự xếp hạng với IndexFlatL2.",
+      "rubric": [
+        "Chuẩn hóa L2 an toàn chống chia cho 0.",
+        "Sai số thực nghiệm dưới ngưỡng 1e-5."
+      ]
+    },
+    {
+      "id": "gen02-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Cài đặt Recursive Sentence Overlap Chunking không cắt ngang câu",
+      "dataset": "Văn bản chính sách đa câu tiếng Việt",
+      "prompt": "Viết hàm recursive_sentence_chunking(text, max_chars=180, overlap_sentences=1) tách câu theo dấu kết câu, gom thành từng chunk dưới max_chars và giữ lại overlap_sentences câu cuối của chunk trước làm ngữ cảnh nối cho chunk kế tiếp.",
+      "starterCode": "import re\n\ndef recursive_sentence_chunking(text: str, max_chars: int = 180, overlap_sentences: int = 1) -> list[str]:\n    # TODO: Tách câu và gom thành các chunk có overlap theo câu\n    pass\n",
+      "sampleInput": "Đoạn văn chính sách gồm 5 câu (~420 ký tự)",
+      "sampleOutput": "3 chunks, 0 chunk cắt ngang câu",
+      "hints": [
+        "Tách câu bằng re.split(r'(?<=[.!?])\\s+', text.strip()).",
+        "Khi thêm câu kế tiếp vượt max_chars, chốt chunk hiện tại và giữ chunk_buf[-overlap_sentences:] cho chunk sau."
+      ],
+      "solution": "Hàm tách câu an toàn theo dấu câu, giữ các câu trọn vẹn vào chunk <= max_chars và mang theo overlap_sentences câu biên sang chunk kế tiếp để không mất mạch nghĩa.",
+      "explanation": "Tách ở ranh giới câu kết hợp câu chồng lấn giúp mọi đại từ hoặc điều kiện ở đầu đoạn vẫn giữ nguyên ngữ cảnh tham chiếu.",
+      "rubric": [
+        "Không cắt ngang giữa câu khi câu đơn nhỏ hơn max_chars.",
+        "Bảo toàn overlap_sentences câu biên ở chunk tiếp theo."
+      ]
+    },
+    {
+      "id": "gen02-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa lỗi quên chuẩn hóa L2 khiến tài liệu dài áp đảo kết quả",
+      "dataset": "Ma trận vector không đồng nhất độ dài",
+      "prompt": "Hàm search_unnormalized dưới đây dùng trực tiếp tích vô hướng thô mà quên chuẩn hóa L2, khiến một chunk spam lặp từ có chuẩn L2 = 10.0 luôn thắng chunk đúng có chuẩn L2 = 1.0 dù lệch hướng. Hãy sửa lại hàm bằng L2 Normalization chuẩn.",
+      "starterCode": "import numpy as np\n\ndef buggy_ip_search(corpus_vecs: np.ndarray, query_vec: np.ndarray) -> int:\n    scores = corpus_vecs @ query_vec\n    return int(np.argmax(scores))\n",
+      "sampleInput": "doc[0] = [10.0, 0.0], doc[1] = [0.6, 0.8], query = [0.6, 0.8]",
+      "sampleOutput": "Trước khi sửa chọn doc 0; sau khi sửa chọn doc 1 (Cosine=1.0)",
+      "hints": [
+        "Chuẩn hóa cả corpus_vecs (axis=1) và query_vec về vector đơn vị trước phép nhân @.",
+        "Dùng np.clip(..., 1e-12, None) để tránh NaN nếu gặp vector 0."
+      ],
+      "solution": "Chuẩn hóa L2 cả hai phía giúp điểm tích vô hướng phản ánh đúng góc ngữ nghĩa (Cosine=1.0 cho doc 1 thay vì bị chuẩn L2 lớn của doc 0 đánh lừa).",
+      "explanation": "Inner Product thô phụ thuộc tỷ lệ thuận vào norm của vector. Chuẩn hóa L2 là điều kiện bắt buộc để IndexFlatIP đo độ tương đồng hướng ngữ nghĩa.",
+      "rubric": [
+        "Chuẩn hóa L2 cho cả corpus lẫn query.",
+        "Trả về đúng index doc 1 trùng hướng tuyệt đối với query."
+      ]
+    },
+    {
+      "id": "gen02-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Vector Index kèm Metadata Pre-filtering",
+      "dataset": "Chính sách giao hàng, bảo hành và hướng dẫn kỹ thuật",
+      "prompt": "Xây dựng lớp MiniFlatIPIndex hỗ trợ add(embeddings, metadatas) và search(query_vec, top_k=2, category=None). Nếu truyền category, chỉ tính điểm và xếp hạng trên các chunk thuộc category đó.",
+      "starterCode": "import numpy as np\n\nclass MiniFlatIPIndex:\n    def __init__(self):\n        self.vecs = None\n        self.metas = []\n\n    # TODO: add và search hỗ trợ lọc category\n",
+      "sampleInput": "4 chunk thuộc category ['delivery', 'electronics', 'home', 'delivery'], filter='electronics'",
+      "sampleOutput": "Chỉ trả về chunk thuộc category='electronics'",
+      "hints": [
+        "Tạo mặt nạ index thỏa meta['category'] == category trước khi slice ma trận.",
+        "Giới hạn top_k <= len(filtered_indices) để không lỗi slice."
+      ],
+      "solution": "Lớp MiniFlatIPIndex lưu ma trận vector chuẩn hóa L2 kèm metadata, lọc danh sách vị trí khớp category trước khi tính scores = sub_vecs @ q.",
+      "explanation": "Pre-filtering thu hẹp không gian tìm kiếm trước khi xếp hạng giúp loại trừ nhiễu khác danh mục ngay từ tầng truy xuất.",
+      "rubric": [
+        "Chuẩn hóa L2 lúc add và lúc search.",
+        "Hỗ trợ filter theo category và xử lý an toàn khi số kết quả ít hơn top_k."
+      ]
+    },
+    {
+      "id": "gen02-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Kiểm tra tác động của Chunk Size lên Recall@1",
+      "dataset": "Kho chính sách 6 tài liệu + 4 truy vấn chuẩn",
+      "prompt": "So sánh cùng bộ encoder TF-IDF char_wb trên hai cấu hình chunking: cắt cứng 80 ký tự không overlap vs Recursive 180 ký tự có overlap 1 câu. Báo cáo số chunk tạo thành và Recall@1 trên bộ truy vấn thử nghiệm.",
+      "starterCode": "from sklearn.feature_extraction.text import TfidfVectorizer\nimport numpy as np\n# TODO: So sánh Recall@1 giữa fixed_80 và recursive_180\n",
+      "sampleInput": "Tài liệu chính sách + 4 câu hỏi chi tiết",
+      "sampleOutput": "Recursive Recall@1 >= Fixed Recall@1",
+      "hints": [
+        "Fit TfidfVectorizer trên toàn bộ chunks của từng cấu hình để chuyển về vector chuẩn hóa L2.",
+        "Kiểm tra chuỗi đáp án kỳ vọng (expected_keyword) có nằm trong chunk Top-1 không."
+      ],
+      "solution": "Benchmark thực nghiệm cho thấy Recursive 180 ký tự giữ nguyên vẹn câu điều kiện và con số nên đạt Recall@1 vượt trội so với cắt vụn 80 ký tự.",
+      "explanation": "Đánh giá định lượng bằng Recall@1 trên tập câu hỏi thật giúp xác định tham số chunk_size tối ưu thay vì chọn cảm tính.",
+      "rubric": [
+        "So sánh công bằng cùng bộ truy vấn giữa 2 cấu hình.",
+        "Đo cả số chunk tạo ra lẫn Recall@1."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

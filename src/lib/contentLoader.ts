@@ -1,12 +1,17 @@
 import curriculumJson from '../generated/curriculum-manifest.json';
 import type {
   AlgorithmRef,
+  AssessmentTrackId,
+  CodeReadingLab,
   CourseAssessment,
-  CourseId,
   CurriculumManifest,
+  DebuggingLab,
   FormulaRef,
   GlossaryTerm,
   LessonPayload,
+  LibraryEntry,
+  ModelSelectionGuide,
+  ProjectSpec,
   SearchIndexEntry,
   VerifiedExamplePayload,
 } from '../types/curriculum';
@@ -61,10 +66,10 @@ export async function loadFormulas(): Promise<FormulaRef[]> {
   return mod.default;
 }
 
-export async function loadAssessments(): Promise<Partial<Record<CourseId, CourseAssessment>>> {
+export async function loadAssessments(): Promise<Partial<Record<AssessmentTrackId, CourseAssessment>>> {
   const loader = topLevelGenerated['../generated/assessments.json'];
   if (!loader) return {};
-  const mod = (await loader()) as { default: Partial<Record<CourseId, CourseAssessment>> };
+  const mod = (await loader()) as { default: Partial<Record<AssessmentTrackId, CourseAssessment>> };
   return mod.default;
 }
 
@@ -82,8 +87,48 @@ export async function loadIslpSupplementary(): Promise<IslpSupplementaryData | n
   return mod.default;
 }
 
+export async function loadLibraries(): Promise<LibraryEntry[]> {
+  const loader = topLevelGenerated['../generated/libraries.json'];
+  if (!loader) return [];
+  const mod = (await loader()) as { default: LibraryEntry[] };
+  return mod.default;
+}
+
+export async function loadModelSelection(): Promise<ModelSelectionGuide | null> {
+  const loader = topLevelGenerated['../generated/model-selection.json'];
+  if (!loader) return null;
+  const mod = (await loader()) as { default: ModelSelectionGuide };
+  return mod.default;
+}
+
+export async function loadCodeReadingLabs(): Promise<CodeReadingLab[]> {
+  const loader = topLevelGenerated['../generated/code-reading-labs.json'];
+  if (!loader) return [];
+  const mod = (await loader()) as { default: CodeReadingLab[] };
+  return mod.default;
+}
+
+export async function loadDebuggingLabs(): Promise<DebuggingLab[]> {
+  const loader = topLevelGenerated['../generated/debugging-labs.json'];
+  if (!loader) return [];
+  const mod = (await loader()) as { default: DebuggingLab[] };
+  return mod.default;
+}
+
+export async function loadProjects(): Promise<ProjectSpec[]> {
+  const loader = topLevelGenerated['../generated/projects.json'];
+  if (!loader) return [];
+  const mod = (await loader()) as { default: ProjectSpec[] };
+  return mod.default;
+}
+
 export function assetPath(relativePath: string): string {
   const base = import.meta.env.BASE_URL || '/';
   const cleanRel = relativePath.replace(/^\/+/, '');
   return `${base}${cleanRel}`;
+}
+
+export function colabNotebookUrl(repoRelativePath: string): string {
+  const cleanRel = repoRelativePath.replace(/^\/+/, '');
+  return `https://colab.research.google.com/github/Nguyen-XuanTung/LearnAIWithTung/blob/main/${cleanRel}`;
 }

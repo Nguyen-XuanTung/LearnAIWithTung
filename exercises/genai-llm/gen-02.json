@@ -1,0 +1,153 @@
+{
+  "lessonId": "gen-02",
+  "quizzes": [
+    {
+      "id": "gen02-q1",
+      "type": "single_choice",
+      "question": "Khi toàn bộ vector tài liệu và vector truy vấn đã được chuẩn hóa L2 về độ dài bằng 1, chỉ mục FAISS IndexFlatIP và IndexFlatL2 khác nhau thế nào về thứ tự xếp hạng Top-k?",
+      "options": [
+        "IndexFlatIP không hỗ trợ tìm theo Cosine.",
+        "IndexFlatIP luôn chậm hơn 10 lần IndexFlatL2.",
+        "IndexFlatL2 chỉ chạy được cho vector chiều chẵn.",
+        "Cho thứ tự xếp hạng hoàn toàn giống nhau vì ||u - v||_2^2 = 2 * (1 - u^T v)."
+      ],
+      "correctAnswer": 3,
+      "explanation": "Khi ||u||_2 = ||v||_2 = 1, bình phương khoảng cách Euclidean tỷ lệ nghịch tuyến tính với tích vô hướng u^T v, nên cực tiểu hóa L2 cho thứ tự hệt cực đại hóa Inner Product."
+    },
+    {
+      "id": "gen02-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Dùng Fixed-size chunking cắt cứng mỗi 150 ký tự mà không xét ranh giới câu thường làm gãy mệnh đề quan trọng ở biên đoạn.",
+      "correctAnswer": true,
+      "explanation": "Cắt theo độ dài ký tự cố định không nhận biết dấu chấm câu hay từ ghép, dễ chia đôi con số hoặc chủ ngữ sang hai chunk rời rạc."
+    },
+    {
+      "id": "gen02-q3",
+      "type": "code_output",
+      "question": "Đoạn code NumPy sau in ra xấp xỉ giá trị nào?\n```python\nimport numpy as np\nu = np.array([0.6, 0.8], dtype=np.float32)\nv = np.array([0.8, 0.6], dtype=np.float32)\ndiff_sq = float(np.sum((u - v) ** 2))\ncos_formula = float(2.0 * (1.0 - np.dot(u, v)))\nprint(round(diff_sq, 4), round(cos_formula, 4))\n```",
+      "options": [
+        "0.08 0.08",
+        "0.96 0.96",
+        "0.08 0.92",
+        "1.0 0.0"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Cả u và v đều có chuẩn L2 bằng 1 (0.6^2 + 0.8^2 = 1). Dot product bằng 0.96 nên 2 * (1 - 0.96) = 0.08, khớp ||u - v||_2^2 = 0.2^2 + (-0.2)^2 = 0.08."
+    },
+    {
+      "id": "gen02-q4",
+      "type": "single_choice",
+      "question": "Mục đích chính của Metadata Pre-filtering (như lọc category='electronics') trước hoặc trong quá trình Vector Search là gì?",
+      "options": [
+        "Nén vector float32 xuống 1 bit.",
+        "Thu hẹp tập tìm kiếm về đúng phạm vi danh mục để giảm nhiễu từ các tài liệu khác miền.",
+        "Loại bỏ bước cần dùng chuẩn hóa L2.",
+        "Thay thế hoàn toàn nhu cầu chunking văn bản."
+      ],
+      "correctAnswer": 1,
+      "explanation": "Khi kho tài liệu có nhiều mảng (giao hàng, điện tử, gia dụng), lọc metadata ngăn truy vấn 'máy lạnh' hoặc 'bàn phím' kéo nhầm chính sách danh mục khác có từ vựng gần giống."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "gen02-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm chứng đồng nhất thức L2 và Inner Product",
+      "dataset": "Cặp vector chuẩn hóa L2 ngẫu nhiên",
+      "prompt": "Viết hàm kiểm chứng ngẫu nhiên 100 cặp vector d=64 chiều đã chuẩn hóa L2 bằng float32 để chứng minh max | ||u - v||_2^2 - 2*(1 - u^T v) | < 1e-5.",
+      "starterCode": "import numpy as np\n\ndef verify_l2_ip_identity(n_pairs: int = 100, dim: int = 64) -> float:\n    # TODO: Sinh vector, chuẩn hóa L2 và trả về sai lệch tối đa\n    pass\n",
+      "sampleInput": "n_pairs=100, dim=64",
+      "sampleOutput": "max_diff < 1e-5",
+      "hints": [
+        "Chuẩn hóa L2 bằng x / np.clip(np.linalg.norm(x, axis=1, keepdims=True), 1e-12, None).",
+        "Tính hiệu tuyệt đối giữa np.sum((u - v) ** 2, axis=1) và 2.0 * (1.0 - np.sum(u * v, axis=1))."
+      ],
+      "solution": "Hàm sinh cặp vector float32 chuẩn hóa L2 và đo max_diff giữa bình phương khoảng cách Euclidean với 2*(1 - dot), đảm bảo < 1e-5.",
+      "explanation": "Đây là cơ sở toán học lý giải vì sao FAISS IndexFlatIP trên vector chuẩn hóa L2 tương đương thứ tự xếp hạng với IndexFlatL2.",
+      "rubric": [
+        "Chuẩn hóa L2 an toàn chống chia cho 0.",
+        "Sai số thực nghiệm dưới ngưỡng 1e-5."
+      ]
+    },
+    {
+      "id": "gen02-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Cài đặt Recursive Sentence Overlap Chunking không cắt ngang câu",
+      "dataset": "Văn bản chính sách đa câu tiếng Việt",
+      "prompt": "Viết hàm recursive_sentence_chunking(text, max_chars=180, overlap_sentences=1) tách câu theo dấu kết câu, gom thành từng chunk dưới max_chars và giữ lại overlap_sentences câu cuối của chunk trước làm ngữ cảnh nối cho chunk kế tiếp.",
+      "starterCode": "import re\n\ndef recursive_sentence_chunking(text: str, max_chars: int = 180, overlap_sentences: int = 1) -> list[str]:\n    # TODO: Tách câu và gom thành các chunk có overlap theo câu\n    pass\n",
+      "sampleInput": "Đoạn văn chính sách gồm 5 câu (~420 ký tự)",
+      "sampleOutput": "3 chunks, 0 chunk cắt ngang câu",
+      "hints": [
+        "Tách câu bằng re.split(r'(?<=[.!?])\\s+', text.strip()).",
+        "Khi thêm câu kế tiếp vượt max_chars, chốt chunk hiện tại và giữ chunk_buf[-overlap_sentences:] cho chunk sau."
+      ],
+      "solution": "Hàm tách câu an toàn theo dấu câu, giữ các câu trọn vẹn vào chunk <= max_chars và mang theo overlap_sentences câu biên sang chunk kế tiếp để không mất mạch nghĩa.",
+      "explanation": "Tách ở ranh giới câu kết hợp câu chồng lấn giúp mọi đại từ hoặc điều kiện ở đầu đoạn vẫn giữ nguyên ngữ cảnh tham chiếu.",
+      "rubric": [
+        "Không cắt ngang giữa câu khi câu đơn nhỏ hơn max_chars.",
+        "Bảo toàn overlap_sentences câu biên ở chunk tiếp theo."
+      ]
+    },
+    {
+      "id": "gen02-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa lỗi quên chuẩn hóa L2 khiến tài liệu dài áp đảo kết quả",
+      "dataset": "Ma trận vector không đồng nhất độ dài",
+      "prompt": "Hàm search_unnormalized dưới đây dùng trực tiếp tích vô hướng thô mà quên chuẩn hóa L2, khiến một chunk spam lặp từ có chuẩn L2 = 10.0 luôn thắng chunk đúng có chuẩn L2 = 1.0 dù lệch hướng. Hãy sửa lại hàm bằng L2 Normalization chuẩn.",
+      "starterCode": "import numpy as np\n\ndef buggy_ip_search(corpus_vecs: np.ndarray, query_vec: np.ndarray) -> int:\n    scores = corpus_vecs @ query_vec\n    return int(np.argmax(scores))\n",
+      "sampleInput": "doc[0] = [10.0, 0.0], doc[1] = [0.6, 0.8], query = [0.6, 0.8]",
+      "sampleOutput": "Trước khi sửa chọn doc 0; sau khi sửa chọn doc 1 (Cosine=1.0)",
+      "hints": [
+        "Chuẩn hóa cả corpus_vecs (axis=1) và query_vec về vector đơn vị trước phép nhân @.",
+        "Dùng np.clip(..., 1e-12, None) để tránh NaN nếu gặp vector 0."
+      ],
+      "solution": "Chuẩn hóa L2 cả hai phía giúp điểm tích vô hướng phản ánh đúng góc ngữ nghĩa (Cosine=1.0 cho doc 1 thay vì bị chuẩn L2 lớn của doc 0 đánh lừa).",
+      "explanation": "Inner Product thô phụ thuộc tỷ lệ thuận vào norm của vector. Chuẩn hóa L2 là điều kiện bắt buộc để IndexFlatIP đo độ tương đồng hướng ngữ nghĩa.",
+      "rubric": [
+        "Chuẩn hóa L2 cho cả corpus lẫn query.",
+        "Trả về đúng index doc 1 trùng hướng tuyệt đối với query."
+      ]
+    },
+    {
+      "id": "gen02-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Vector Index kèm Metadata Pre-filtering",
+      "dataset": "Chính sách giao hàng, bảo hành và hướng dẫn kỹ thuật",
+      "prompt": "Xây dựng lớp MiniFlatIPIndex hỗ trợ add(embeddings, metadatas) và search(query_vec, top_k=2, category=None). Nếu truyền category, chỉ tính điểm và xếp hạng trên các chunk thuộc category đó.",
+      "starterCode": "import numpy as np\n\nclass MiniFlatIPIndex:\n    def __init__(self):\n        self.vecs = None\n        self.metas = []\n\n    # TODO: add và search hỗ trợ lọc category\n",
+      "sampleInput": "4 chunk thuộc category ['delivery', 'electronics', 'home', 'delivery'], filter='electronics'",
+      "sampleOutput": "Chỉ trả về chunk thuộc category='electronics'",
+      "hints": [
+        "Tạo mặt nạ index thỏa meta['category'] == category trước khi slice ma trận.",
+        "Giới hạn top_k <= len(filtered_indices) để không lỗi slice."
+      ],
+      "solution": "Lớp MiniFlatIPIndex lưu ma trận vector chuẩn hóa L2 kèm metadata, lọc danh sách vị trí khớp category trước khi tính scores = sub_vecs @ q.",
+      "explanation": "Pre-filtering thu hẹp không gian tìm kiếm trước khi xếp hạng giúp loại trừ nhiễu khác danh mục ngay từ tầng truy xuất.",
+      "rubric": [
+        "Chuẩn hóa L2 lúc add và lúc search.",
+        "Hỗ trợ filter theo category và xử lý an toàn khi số kết quả ít hơn top_k."
+      ]
+    },
+    {
+      "id": "gen02-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Kiểm tra tác động của Chunk Size lên Recall@1",
+      "dataset": "Kho chính sách 6 tài liệu + 4 truy vấn chuẩn",
+      "prompt": "So sánh cùng bộ encoder TF-IDF char_wb trên hai cấu hình chunking: cắt cứng 80 ký tự không overlap vs Recursive 180 ký tự có overlap 1 câu. Báo cáo số chunk tạo thành và Recall@1 trên bộ truy vấn thử nghiệm.",
+      "starterCode": "from sklearn.feature_extraction.text import TfidfVectorizer\nimport numpy as np\n# TODO: So sánh Recall@1 giữa fixed_80 và recursive_180\n",
+      "sampleInput": "Tài liệu chính sách + 4 câu hỏi chi tiết",
+      "sampleOutput": "Recursive Recall@1 >= Fixed Recall@1",
+      "hints": [
+        "Fit TfidfVectorizer trên toàn bộ chunks của từng cấu hình để chuyển về vector chuẩn hóa L2.",
+        "Kiểm tra chuỗi đáp án kỳ vọng (expected_keyword) có nằm trong chunk Top-1 không."
+      ],
+      "solution": "Benchmark thực nghiệm cho thấy Recursive 180 ký tự giữ nguyên vẹn câu điều kiện và con số nên đạt Recall@1 vượt trội so với cắt vụn 80 ký tự.",
+      "explanation": "Đánh giá định lượng bằng Recall@1 trên tập câu hỏi thật giúp xác định tham số chunk_size tối ưu thay vì chọn cảm tính.",
+      "rubric": [
+        "So sánh công bằng cùng bộ truy vấn giữa 2 cấu hình.",
+        "Đo cả số chunk tạo ra lẫn Recall@1."
+      ]
+    }
+  ]
+}

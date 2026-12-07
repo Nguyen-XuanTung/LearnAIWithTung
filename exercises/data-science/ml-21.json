@@ -1,0 +1,119 @@
+{
+  "lessonId": "ml-21",
+  "quizzes": [
+    {
+      "id": "ml-21-q1",
+      "type": "single_choice",
+      "question": "Khi xử lý một cột phân loại có hơn 100 danh mục khác nhau, vì sao không được tính trung bình biến mục tiêu `y` trên toàn tập huấn luyện (`Naive In-Fold Target Encoding`) rồi dùng lại chính giá trị đó để train?",
+      "options": [
+        "Vì phép chia trung bình luôn tạo ra giá trị âm",
+        "Vì mô hình cây không nhận đầu vào dạng số thực",
+        "Vì nhãn `y` của chính hàng đó bị lọt vào đặc trưng của chính nó (target leakage), khiến các nhãn hiếm học vẹt `y` trên Train và tụt điểm mạnh trên Test",
+        "Vì `pandas` không cho phép gọi `groupby().mean()` trên cột chuỗi"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Nếu danh mục chỉ xuất hiện 1 lần, trung bình nhóm chính bằng đúng nhãn của hàng đó; mô hình sẽ học vẹt đặc trưng giả này trên Train và thất bại khi gặp mẫu mới ở Test. Dùng `TargetEncoder` với cross-fitting Out-of-Fold khắc phục triệt để lỗi này."
+    },
+    {
+      "id": "ml-21-q2",
+      "type": "code_output",
+      "question": "Cho cột giờ trong ngày `hour = 0` và `hour = 24`. Kết quả in ra của mã hóa chu kỳ `(sin, cos)` dưới đây là gì?\n```python\nimport numpy as np\nh0 = 0.0\nh24 = 24.0\ns0, c0 = np.sin(2 * np.pi * h0 / 24), np.cos(2 * np.pi * h0 / 24)\ns24, c24 = np.sin(2 * np.pi * h24 / 24), np.cos(2 * np.pi * h24 / 24)\nprint(round(float(s0), 2), round(float(c0), 2), round(float(s24), 2), round(float(c24), 2))\n```",
+      "options": [
+        "1.0 0.0 1.0 0.0",
+        "0.0 1.0 -0.0 1.0",
+        "0.0 0.0 1.0 1.0",
+        "0.0 -1.0 0.0 1.0"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Tại góc `0` và `2*pi`, `sin = 0` và `cos = 1`, chứng minh cặp `(sin, cos)` đưa hai đầu mút chu kỳ về cùng một vị trí liên tục trên đường tròn đơn vị."
+    },
+    {
+      "id": "ml-21-q3",
+      "type": "true_false",
+      "question": "Nếu một đặc trưng có giá trị Permutation Importance rất cao trên tập validation, ta có thể khẳng định ngay rằng tác động trực tiếp vào đặc trưng đó ngoài đời thực chắc chắn sẽ làm thay đổi biến mục tiêu.",
+      "correctAnswer": false,
+      "explanation": "Sai. Permutation Importance đo sức mạnh dự đoán $\\mathbb{E}[Y \\mid X]$, nhưng một biến đại diện (proxy) có thể tương quan mạnh với $Y$ chỉ vì cùng chịu ảnh hưởng của biến ẩn chung $U$ mà không có tác động nhân quả thật."
+    },
+    {
+      "id": "ml-21-q4",
+      "type": "single_choice",
+      "question": "Khi hai đặc trưng `area_m2` và `log_area` có mặt đồng thời trong mô hình và được đánh giá bằng `permutation_importance` trên tập validation, hiện tượng gì thường xảy ra?",
+      "options": [
+        "Cả hai đều có `pi_mean` bị đẩy về đúng 0",
+        "Điểm quan trọng của cả hai tăng gấp đôi",
+        "Hàm `permutation_importance` báo lỗi không chạy được",
+        "Hai biến chia sẻ thông tin nên điểm `pi_mean` của mỗi biến bị chia nhỏ bớt so với khi chỉ giữ một biến"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Khi xáo trộn `area_m2`, mô hình vẫn đọc được phần lớn thông tin kích thước qua `log_area`, nên độ sụt điểm bị giảm nhẹ cho từng biến riêng lẻ."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-21-ex1",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Thêm đặc trưng miền giá nhà và đo 5-fold CV",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Hoàn thiện hàm `evaluate_housing_domain_fe(df)` trên `datasets/housing_prices.csv` để:\n1. Tạo bản sao `work = df.copy()` và thêm 2 đặc trưng: `log_area = np.log1p(work[\"area_m2\"])` và `center_proximity = 1.0 / (1.0 + work[\"distance_km\"])`.\n2. Đưa 2 cột mới vào `num_cols` trong `ColumnTransformer` (`SimpleImputer(median)` + `StandardScaler`), giữ nguyên `cat_cols = [\"district\", \"condition\"]` qua `OneHotEncoder(handle_unknown=\"ignore\")`.\n3. Chạy `cross_val_score` với `Ridge(alpha=1.0)`, `KFold(n_splits=5, shuffle=True, random_state=42)` và `scoring=\"neg_root_mean_squared_error\"`, trả về `{'cv_rmse': ..., 'n_num_features': 8}`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.model_selection import KFold, cross_val_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef evaluate_housing_domain_fe(df: pd.DataFrame) -> dict[str, float | int]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(evaluate_housing_domain_fe(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'cv_rmse': 0.5224, 'n_num_features': 8}",
+      "hints": [
+        "Tính `work[\"log_area\"] = np.log1p(work[\"area_m2\"])` và `work[\"center_proximity\"] = 1.0 / (1.0 + work[\"distance_km\"])`.",
+        "Truyền `num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\", \"log_area\", \"center_proximity\"]`.",
+        "Chú ý đặt `SimpleImputer(strategy=\"median\")` trước `StandardScaler()` vì `distance_km` có giá trị thiếu nên `center_proximity` cũng có `NaN`."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.model_selection import KFold, cross_val_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef evaluate_housing_domain_fe(df: pd.DataFrame) -> dict[str, float | int]:\n    work = df.copy()\n    work[\"log_area\"] = np.log1p(work[\"area_m2\"])\n    work[\"center_proximity\"] = 1.0 / (1.0 + work[\"distance_km\"])\n    X = work.drop(columns=[\"price_billion\"])\n    y = work[\"price_billion\"]\n    num_cols = [\n        \"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\",\n        \"log_area\", \"center_proximity\",\n    ]\n    cat_cols = [\"district\", \"condition\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"reg\", Ridge(alpha=1.0))])\n    cv = KFold(n_splits=5, shuffle=True, random_state=42)\n    scores = cross_val_score(pipe, X, y, cv=cv, scoring=\"neg_root_mean_squared_error\")\n    return {\"cv_rmse\": round(float(-scores.mean()), 4), \"n_num_features\": len(num_cols)}",
+      "explanation": "Hai biến phi tuyến `log_area` và `center_proximity` giúp mô hình tuyến tính `Ridge` giảm 5-fold CV RMSE xuống còn `0.5224` so với `0.5346` của tập biến thô.",
+      "rubric": [
+        "Không sửa trực tiếp DataFrame gốc.",
+        "Xử lý được `NaN` lan truyền từ `distance_km` sang `center_proximity` bằng `SimpleImputer` trong Pipeline.",
+        "Đánh giá đúng bằng 5-fold CV với `neg_root_mean_squared_error`."
+      ]
+    },
+    {
+      "id": "ml-21-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi Naive Target Encoding leakage bằng sklearn TargetEncoder",
+      "dataset": "datasets/housing_prices.csv (kèm cột listing_tag 120 nhãn)",
+      "prompt": "Đoạn code dưới đây dùng `y_tr.groupby(X_tr[col]).mean()` trực tiếp lên chính tập Train (Naive In-Fold TE) khiến mô hình học vẹt nhãn của cột nhiễu 120 danh mục `listing_tag`. Hãy viết lại hàm `fixed_oof_target_encoding(df)` dùng `sklearn.preprocessing.TargetEncoder(cv=5, smooth=\"auto\", target_type=\"continuous\", random_state=42)` bên trong `ColumnTransformer` + `Pipeline` với `RandomForestRegressor(n_estimators=80, max_depth=8, random_state=42)` trên split `test_size=0.25, random_state=42`.",
+      "starterCode": "# CẢNH BÁO: ĐOẠN CODE NÀY CÓ LỖI RÒ RỈ TARGET ENCODING\nimport numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import RandomForestRegressor\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import TargetEncoder\n\n# Buggy code:\n# col_map = y_tr.groupby(X_tr[\"listing_tag\"]).mean().to_dict()\n# X_tr[\"listing_tag\"] = X_tr[\"listing_tag\"].map(col_map)\n\ndef fixed_oof_target_encoding(df: pd.DataFrame) -> dict[str, float]:\n    # Thay thế bằng TargetEncoder OOF của scikit-learn trong ColumnTransformer\n    pass\n\nrng = np.random.default_rng(42)\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\ndf[\"listing_tag\"] = [f\"TAG_{k:03d}\" for k in rng.integers(0, 120, size=len(df))]\nprint(fixed_oof_target_encoding(df))",
+      "sampleInput": "datasets/housing_prices.csv kèm cột nhiễu listing_tag (120 nhãn)",
+      "sampleOutput": "{'train_rmse': 0.414, 'test_rmse': 0.9267}",
+      "hints": [
+        "Tách `X = df.drop(columns=[\"price_billion\"])`, `y = df[\"price_billion\"]` và `train_test_split(X, y, test_size=0.25, random_state=42)`.",
+        "Nhánh phân loại đặt `SimpleImputer(strategy=\"most_frequent\")` rồi tới `TargetEncoder(cv=5, smooth=\"auto\", target_type=\"continuous\", random_state=42)` cho `[\"district\", \"condition\", \"listing_tag\"]`.",
+        "Huấn luyện `RandomForestRegressor(n_estimators=80, max_depth=8, random_state=42)` và tính `root_mean_squared_error` trên Train và Test."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import RandomForestRegressor\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import TargetEncoder\n\ndef fixed_oof_target_encoding(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"price_billion\"])\n    y = df[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, random_state=42)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\", \"listing_tag\"]\n    prep = ColumnTransformer([\n        (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"te\", TargetEncoder(cv=5, smooth=\"auto\", target_type=\"continuous\", random_state=42))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"rf\", RandomForestRegressor(n_estimators=80, max_depth=8, random_state=42))]).fit(X_tr, y_tr)\n    return {\n        \"train_rmse\": round(float(root_mean_squared_error(y_tr, pipe.predict(X_tr))), 4),\n        \"test_rmse\": round(float(root_mean_squared_error(y_te, pipe.predict(X_te))), 4),\n    }",
+      "explanation": "`TargetEncoder` của `scikit-learn` thực hiện cross-fitting OOF nội bộ 5 fold kết hợp làm mịn tự động, ngăn chặn tình trạng nhãn hiếm `TAG_xxx` tự lộ đáp án `y` vào trong tập huấn luyện.",
+      "rubric": [
+        "Thay thế hoàn toàn cách tính `groupby().mean()` Naive bằng `TargetEncoder` OOF.",
+        "Chỉ định đúng `target_type=\"continuous\"` cho bài toán hồi quy.",
+        "Đóng gói sạch trong `ColumnTransformer` + `Pipeline`."
+      ]
+    },
+    {
+      "id": "ml-21-ex3",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện): Thêm đặc trưng chu kỳ ngày trong tuần cho doanh số bán lẻ",
+      "dataset": "datasets/retail_sales_daily.csv",
+      "prompt": "Trên `datasets/retail_sales_daily.csv` (tách tuần tự theo thời gian: `80%` đầu Train, `20%` cuối Test), mô hình `Ridge(alpha=1.0)` chỉ dùng `[\"promo\", \"is_holiday\", \"temperature_c\"]` đạt `Test RMSE = 17.413`. Hãy viết hàm `improve_retail_sales_fe(df)` trích xuất `is_weekend`, `sin_dow` và `cos_dow` từ cột `date` để hạ `Test RMSE` xuống sâu và trả về `baseline_rmse`, `improved_rmse`, `rmse_drop`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef improve_retail_sales_fe(df: pd.DataFrame) -> dict[str, float]:\n    # Tạo đặc trưng thời gian/chu kỳ từ date và đo mức giảm RMSE\n    pass\n\ndf = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(improve_retail_sales_fe(df))",
+      "sampleInput": "datasets/retail_sales_daily.csv (730 ngày)",
+      "sampleOutput": "{'baseline_rmse': 17.413, 'improved_rmse': 14.4279, 'rmse_drop': 2.9852}",
+      "hints": [
+        "Dùng `dt = pd.to_datetime(work[\"date\"])` và `dow = dt.dt.dayofweek`.",
+        "Tính `is_weekend = (dow >= 5).astype(int)`, `sin_dow = np.sin(2.0 * np.pi * dow / 7.0)`, `cos_dow = np.cos(2.0 * np.pi * dow / 7.0)`.",
+        "Chia đúng mốc `split_idx = int(len(work) * 0.80)` bằng `.iloc[:split_idx]` và `.iloc[split_idx:]`."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef improve_retail_sales_fe(df: pd.DataFrame) -> dict[str, float]:\n    work = df.copy()\n    dt = pd.to_datetime(work[\"date\"])\n    dow = dt.dt.dayofweek\n    work[\"is_weekend\"] = (dow >= 5).astype(int)\n    work[\"sin_dow\"] = np.sin(2.0 * np.pi * dow / 7.0)\n    work[\"cos_dow\"] = np.cos(2.0 * np.pi * dow / 7.0)\n    split_idx = int(len(work) * 0.80)\n    y_tr, y_te = work.iloc[:split_idx][\"sales\"], work.iloc[split_idx:][\"sales\"]\n    base_cols = [\"promo\", \"is_holiday\", \"temperature_c\"]\n    fe_cols = base_cols + [\"is_weekend\", \"sin_dow\", \"cos_dow\"]\n    p_base = Pipeline([(\"sc\", StandardScaler()), (\"reg\", Ridge(alpha=1.0))]).fit(work.iloc[:split_idx][base_cols], y_tr)\n    p_fe = Pipeline([(\"sc\", StandardScaler()), (\"reg\", Ridge(alpha=1.0))]).fit(work.iloc[:split_idx][fe_cols], y_tr)\n    b_rmse = float(root_mean_squared_error(y_te, p_base.predict(work.iloc[split_idx:][base_cols])))\n    i_rmse = float(root_mean_squared_error(y_te, p_fe.predict(work.iloc[split_idx:][fe_cols])))\n    return {\n        \"baseline_rmse\": round(b_rmse, 4),\n        \"improved_rmse\": round(i_rmse, 4),\n        \"rmse_drop\": round(b_rmse - i_rmse, 4),\n    }",
+      "explanation": "Chỉ bằng 3 đặc trưng thời gian/chu kỳ nắm bắt hành vi mua sắm cuối tuần, cùng một mô hình `Ridge(alpha=1.0)` đã cắt giảm gần 3 đơn vị RMSE (`17.413 -> 14.4279`) mà không gây rò rỉ tương lai.",
+      "rubric": [
+        "Giữ cố định cách chia tuần tự theo thời gian 80/20.",
+        "Trích xuất đúng `is_weekend` và cặp chu kỳ `sin_dow`, `cos_dow`.",
+        "Chứng minh giảm rõ rệt `RMSE` trên tập Test."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,153 @@
+{
+  "lessonId": "ml-06",
+  "quizzes": [
+    {
+      "id": "ml-06-q1",
+      "type": "single_choice",
+      "question": "Khi chạy `LogisticRegression` trên `telecom_churn.csv`, trọng số của biến `contract_type_Month-to-month` là `+1.2062` (Odds Ratio `3.3407`). Con số này cho biết điều gì?",
+      "options": [
+        "Khách hàng dùng hợp đồng theo tháng chắc chắn không bao giờ rời bỏ",
+        "Khi giữ nguyên các biến khác, hợp đồng theo tháng làm tăng gấp hơn `3.34` lần tỷ số khả năng rời bỏ (odds churn) so với trạng thái 0",
+        "Học phí mỗi tháng của khách hàng tăng thêm 3.34 lần",
+        "Mô hình đang bị overfitting vì Odds Ratio lớn hơn 1"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Trong Logistic Regression, hệ số `w_j` tác động tuyến tính lên log-odds, nên `exp(w_j)` chính là hệ số nhân Odds Ratio: `exp(1.2062) ~ 3.34`."
+    },
+    {
+      "id": "ml-06-q2",
+      "type": "single_choice",
+      "question": "Để tối ưu ngưỡng cắt `threshold` sao cho tăng Recall hoặc F1 trên bài toán giữ chân khách hàng rời bỏ, bước nào dưới đây ĐÚNG quy trình chống rò rỉ dữ liệu?",
+      "options": [
+        "Lặp nhiều ngưỡng trên `X_test` rồi báo cáo ngưỡng nào cho `Test F1` cao nhất",
+        "Truyền `pipe.predict(X_test)` (nhãn 0/1) vào hàm `roc_auc_score`",
+        "Gán cứng `threshold = 0.95` vì xác suất càng cao càng tốt",
+        "Tìm ngưỡng tốt nhất trên `cross_val_predict(..., method='predict_proba')` ở tập Train (OOF), sau đó mới áp ngưỡng đó đúng 1 lần lên `X_test`"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Dùng `X_test` để chọn `threshold` chính là data leakage mức mô hình. Phải quét ngưỡng trên xác suất Out-Of-Fold (`cross_val_predict`) của tập Train, rồi đóng băng ngưỡng đó khi đánh giá `X_test`."
+    },
+    {
+      "id": "ml-06-q3",
+      "type": "true_false",
+      "question": "`LogisticRegression` mặc định dùng ngưỡng `0.50` khi gọi `.predict()`, nhưng trong bài toán mất cân bằng nhãn (26.5% churn) ngưỡng này thường cho Recall thấp.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Trên `telecom_churn.csv`, ngưỡng mặc định `0.50` chỉ đạt `Recall = 0.5000` (bỏ sót một nửa khách sắp rời bỏ), trong khi hạ xuống ngưỡng OOF `0.30` giúp `Recall` tăng lên `0.7381` và `F1` tăng từ `0.5753` lên `0.6596`."
+    },
+    {
+      "id": "ml-06-q4",
+      "type": "code_output",
+      "question": "Nếu một hồ sơ có logit `z = w^T x + b = 0.0` (ngay trên siêu phẳng phân tách), xác suất `P(y = 1 | x)` bằng bao nhiêu?\n```python\nimport math\nz = 0.0\np = 1.0 / (1.0 + math.exp(-z))\nprint(round(p, 2))\n```",
+      "options": [
+        "0.0",
+        "0.25",
+        "0.5",
+        "1.0"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Tại `z = 0`, `exp(0) = 1`, nên `sigmoid(0) = 1 / (1 + 1) = 0.5`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-06-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Diễn giải hệ số Logit và Odds Ratio trên dữ liệu Churn",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Quan sát bảng trọng số trích từ `LogisticRegression` trên `telecom_churn.csv`:\n- `contract_type_Two year`: `coef=-1.2199, odds_ratio=0.2953`\n- `contract_type_Month-to-month`: `coef=+1.2062, odds_ratio=3.3407`\n- `tenure_months`: `coef=-0.8541, odds_ratio=0.4257`\n- `support_tickets`: `coef=+0.7437, odds_ratio=2.1037`\nHoàn thành hàm `interpret_logistic_coefs()` xác định biến tăng rủi ro mạnh nhất, biến giảm rủi ro mạnh nhất, ý nghĩa `Odds Ratio > 1` và tên hàm chuyển logit thành xác suất.",
+      "starterCode": "def interpret_logistic_coefs() -> dict[str, str]:\n    return {\n        \"highest_risk_feature\": \"\",\n        \"lowest_risk_feature\": \"\",\n        \"odds_ratio_gt_1_means\": \"\",\n        \"probability_function\": \"\",\n    }\n\nprint(interpret_logistic_coefs())",
+      "sampleInput": "Bảng hệ số LogisticRegression và exp(coef) trên telecom_churn.csv",
+      "sampleOutput": "{'highest_risk_feature': 'contract_type_Month-to-month', 'lowest_risk_feature': 'contract_type_Two year', 'odds_ratio_gt_1_means': 'Tăng odds rời bỏ', 'probability_function': 'sigmoid'}",
+      "hints": [
+        "Hệ số dương lớn nhất đi với `odds_ratio` cao nhất; hệ số âm nhỏ nhất đi với `odds_ratio` thấp nhất.",
+        "Hàm chuẩn ánh xạ `(-oo, +oo) -> (0, 1)` trong hồi quy Logistic là hàm `sigmoid`."
+      ],
+      "solution": "def interpret_logistic_coefs() -> dict[str, str]:\n    return {\n        \"highest_risk_feature\": \"contract_type_Month-to-month\",\n        \"lowest_risk_feature\": \"contract_type_Two year\",\n        \"odds_ratio_gt_1_means\": \"Tăng odds rời bỏ\",\n        \"probability_function\": \"sigmoid\",\n    }",
+      "explanation": "Khác với nhiều mô hình hộp đen, hệ số và Odds Ratio của `LogisticRegression` sau `StandardScaler` cho phép giải thích rõ ràng yếu tố giữ chân hay đẩy khách rời bỏ.",
+      "rubric": [
+        "Đọc đúng đặc trưng kéo odds tăng mạnh nhất và giảm mạnh nhất.",
+        "Hiểu đúng hàm `sigmoid` chuyển đổi logit."
+      ]
+    },
+    {
+      "id": "ml-06-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): So sánh Precision, Recall, F1 tại ngưỡng 0.30 và 0.50",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Hoàn thiện hàm `evaluate_thresholds(df)` huấn luyện `LogisticRegression(C=1.0, max_iter=1000, random_state=42)` trong `Pipeline` trên `telecom_churn.csv` (`test_size=0.20, stratify=y, random_state=42`), lấy xác suất `predict_proba(X_test)[:, 1]` và tính `precision`, `recall`, `f1` tại hai mốc ngưỡng `0.30` và `0.50`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import f1_score, precision_score, recall_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef evaluate_thresholds(df: pd.DataFrame) -> dict[str, dict[str, float]]:\n    # Chỉnh sửa để đánh giá 2 ngưỡng 0.30 và 0.50 từ predict_proba\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(evaluate_thresholds(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'tau_0.30': {'precision': 0.5962, 'recall': 0.7381, 'f1': 0.6596}, 'tau_0.50': {'precision': 0.6774, 'recall': 0.5, 'f1': 0.5753}}",
+      "hints": [
+        "Chuyển xác suất thành nhãn 0/1 theo từng ngưỡng bằng `(prob >= tau).astype(int)`.",
+        "Định dạng khóa dictionary là `f'tau_{tau:.2f}'` (`'tau_0.30'` và `'tau_0.50'`)."
+      ],
+      "solution": "def evaluate_thresholds(df: pd.DataFrame) -> dict[str, dict[str, float]]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(C=1.0, max_iter=1000, random_state=42))]).fit(X_tr, y_tr)\n    prob = pipe.predict_proba(X_te)[:, 1]\n    out = {}\n    for tau in (0.30, 0.50):\n        pred = (prob >= tau).astype(int)\n        out[f\"tau_{tau:.2f}\"] = {\n            \"precision\": round(float(precision_score(y_te, pred)), 4),\n            \"recall\": round(float(recall_score(y_te, pred)), 4),\n            \"f1\": round(float(f1_score(y_te, pred)), 4),\n        }\n    return out",
+      "explanation": "Hạ ngưỡng từ `0.50` xuống `0.30` giúp phát hiện được `73.81%` khách rời bỏ (thay vì `50.00%`) và kéo điểm `F1` tăng thêm hơn `0.084` điểm.",
+      "rubric": [
+        "Dùng xác suất liên tục `predict_proba[:, 1]` thay vì gọi `.predict()` cố định ở `0.5`.",
+        "Tính chính xác đánh đổi Precision-Recall-F1 ở cả hai mốc."
+      ]
+    },
+    {
+      "id": "ml-06-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Không truyền nhãn 0/1 vào roc_auc_score và sửa lỗi thiếu Scaler",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Một lỗi rất hay gặp là truyền `pipe.predict(X_te)` (nhãn 0/1 cứng) thay vì `pipe.predict_proba(X_te)[:, 1]` vào `roc_auc_score`, làm điểm ROC-AUC bị kéo tụt giả tạo từ `0.8436` xuống `0.7076`. Hãy hoàn thành `fix_roc_auc_and_scaler(df)` (dùng đầy đủ `StandardScaler` + `max_iter=1000`) trả về `wrong_auc_with_predict`, `true_roc_auc` và `test_log_loss`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import log_loss, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fix_roc_auc_and_scaler(df: pd.DataFrame) -> dict[str, float]:\n    # Tính sai số khi truyền predict() vs truyền đúng predict_proba()[:, 1]\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fix_roc_auc_and_scaler(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'wrong_auc_with_predict': 0.7076, 'true_roc_auc': 0.8436, 'test_log_loss': 0.417}",
+      "hints": [
+        "Gọi `roc_auc_score(y_te, pipe.predict(X_te))` để ghi nhận giá trị sai, và `roc_auc_score(y_te, prob)` cho giá trị đúng.",
+        "`log_loss(y_te, prob)` cũng yêu cầu đầu vào là xác suất liên tục."
+      ],
+      "solution": "def fix_roc_auc_and_scaler(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(C=1.0, max_iter=1000, random_state=42))]).fit(X_tr, y_tr)\n    hard_pred = pipe.predict(X_te)\n    prob = pipe.predict_proba(X_te)[:, 1]\n    return {\n        \"wrong_auc_with_predict\": round(float(roc_auc_score(y_te, hard_pred)), 4),\n        \"true_roc_auc\": round(float(roc_auc_score(y_te, prob)), 4),\n        \"test_log_loss\": round(float(log_loss(y_te, prob)), 4),\n    }",
+      "explanation": "Đường cong ROC cần thứ tự xếp hạng xác suất liên tục qua mọi ngưỡng; truyền `predict()` chỉ còn duy nhất 1 điểm gãy, làm tụt ROC-AUC sai lệch hơn `0.136` điểm.",
+      "rubric": [
+        "Đặt `StandardScaler` và `max_iter=1000` để tối ưu Log-Loss hội tụ sạch.",
+        "Phân biệt rõ `predict()` và `predict_proba()[:, 1]` khi tính ROC-AUC và Log-Loss."
+      ]
+    },
+    {
+      "id": "ml-06-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Chọn ngưỡng cắt bằng cross_val_predict (OOF) chống leakage",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `tune_threshold_with_oof(df)` sử dụng `cross_val_predict(pipe, X_tr, y_tr, cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42), method='predict_proba')[:, 1]` trên tập Train của `telecom_churn.csv` (`test_size=0.20, stratify=y, random_state=42`), duyệt các ngưỡng `[0.25, 0.30, 0.35, 0.40, 0.50]` chọn `best_oof_threshold` tối đa hóa F1 trên OOF, rồi fit `pipe` trên toàn bộ `X_tr` và đánh giá trên `X_te`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import f1_score, recall_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_predict, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef tune_threshold_with_oof(df: pd.DataFrame) -> dict[str, float]:\n    # Dùng cross_val_predict trên X_tr, y_tr để chọn ngưỡng tối ưu rồi đánh giá trên X_te\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(tune_threshold_with_oof(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'best_oof_threshold': 0.3, 'best_oof_f1': 0.643, 'test_f1_at_best': 0.6596, 'test_recall_at_best': 0.7381}",
+      "hints": [
+        "Tuyệt đối không dùng `y_te` hoặc `X_te` trong vòng lặp chọn ngưỡng.",
+        "Sau khi chọn `best_tau` từ OOF, gọi `pipe.fit(X_tr, y_tr)` rồi đánh giá `(pipe.predict_proba(X_te)[:, 1] >= best_tau)`."
+      ],
+      "solution": "def tune_threshold_with_oof(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(C=1.0, max_iter=1000, random_state=42))])\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    oof_prob = cross_val_predict(pipe, X_tr, y_tr, cv=cv, method=\"predict_proba\")[:, 1]\n    best_tau, best_oof_f1 = 0.50, -1.0\n    for tau in (0.25, 0.30, 0.35, 0.40, 0.50):\n        f1 = float(f1_score(y_tr, (oof_prob >= tau).astype(int)))\n        if f1 > best_oof_f1:\n            best_oof_f1 = f1\n            best_tau = tau\n    pipe.fit(X_tr, y_tr)\n    test_pred = (pipe.predict_proba(X_te)[:, 1] >= best_tau).astype(int)\n    return {\n        \"best_oof_threshold\": float(best_tau),\n        \"best_oof_f1\": round(best_oof_f1, 4),\n        \"test_f1_at_best\": round(float(f1_score(y_te, test_pred)), 4),\n        \"test_recall_at_best\": round(float(recall_score(y_te, test_pred)), 4),\n    }",
+      "explanation": "Ngưỡng `0.30` được chọn sạch từ Out-Of-Fold tập Train đạt `F1 = 0.6430` và giữ ổn định khi chạy trên tập Test với `F1 = 0.6596`, `Recall = 0.7381`.",
+      "rubric": [
+        "Chọn ngưỡng hoàn toàn trên xác suất OOF của tập Train.",
+        "Fit lại mô hình trên toàn bộ tập Train và áp đúng ngưỡng đã chọn lên Test."
+      ]
+    },
+    {
+      "id": "ml-06-ex5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện): Dùng class_weight='balanced' cho tập dữ liệu mất cân bằng",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "So sánh `LogisticRegression(C=1.0, max_iter=1000, random_state=42)` mặc định và `LogisticRegression(C=1.0, class_weight='balanced', max_iter=1000, random_state=42)` ở ngưỡng `.predict()` mặc định trên `telecom_churn.csv` (`test_size=0.20, stratify=y, random_state=42`). Trả về `default_acc`, `default_recall`, `default_f1`, `balanced_acc`, `balanced_recall`, `balanced_f1`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, f1_score, recall_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef compare_class_weight(df: pd.DataFrame) -> dict[str, float]:\n    # So sánh Logistic mặc định vs class_weight='balanced'\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compare_class_weight(df))",
+      "sampleInput": "datasets/telecom_churn.csv (73.5% lớp 0, 26.5% lớp 1)",
+      "sampleOutput": "{'default_acc': 0.8063, 'default_recall': 0.5, 'default_f1': 0.5753, 'balanced_acc': 0.7937, 'balanced_recall': 0.7619, 'balanced_f1': 0.6598}",
+      "hints": [
+        "Cả hai pipeline dùng chung tiền xử lý `ColumnTransformer`.",
+        "Đo bằng `.predict(X_te)` để thấy hiệu ứng dịch trọng số mất mát của `class_weight='balanced'`."
+      ],
+      "solution": "def compare_class_weight(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def make_prep() -> ColumnTransformer:\n        return ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n    p_def = Pipeline([(\"prep\", make_prep()), (\"clf\", LogisticRegression(C=1.0, max_iter=1000, random_state=42))]).fit(X_tr, y_tr)\n    p_bal = Pipeline([(\"prep\", make_prep()), (\"clf\", LogisticRegression(C=1.0, class_weight=\"balanced\", max_iter=1000, random_state=42))]).fit(X_tr, y_tr)\n    pred_def, pred_bal = p_def.predict(X_te), p_bal.predict(X_te)\n    return {\n        \"default_acc\": round(float(accuracy_score(y_te, pred_def)), 4),\n        \"default_recall\": round(float(recall_score(y_te, pred_def)), 4),\n        \"default_f1\": round(float(f1_score(y_te, pred_def)), 4),\n        \"balanced_acc\": round(float(accuracy_score(y_te, pred_bal)), 4),\n        \"balanced_recall\": round(float(recall_score(y_te, pred_bal)), 4),\n        \"balanced_f1\": round(float(f1_score(y_te, pred_bal)), 4),\n    }",
+      "explanation": "Đặt `class_weight='balanced'` phạt nặng hơn lỗi bỏ sót lớp thiểu số (`churn=1`), giúp Recall nhảy vọt từ `0.5000` lên `0.7619` và F1 lên `0.6598` dù chỉ gọi `.predict()` mặc định.",
+      "rubric": [
+        "Giữ cùng split và tiền xử lý cho cả hai mô hình.",
+        "Tính chính xác Accuracy, Recall và F1 trên tập Test."
+      ]
+    }
+  ]
+}

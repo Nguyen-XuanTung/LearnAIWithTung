@@ -1,161 +1,267 @@
 {
   "id": "nlp-03",
   "slug": "traditional-text-classification",
-  "course": "natural-language-processing",
+  "course": "nlp",
   "order": 3,
-  "title": "Phân loại văn bản truyền thống",
-  "englishTitle": "Traditional Text Classification",
+  "title": "Text Classification và Sentiment Analysis: Truyền thống vs Hiện đại",
+  "englishTitle": "Text Classification & Sentiment Analysis",
   "difficulty": "beginner",
-  "estimatedMinutes": 12,
+  "estimatedMinutes": 14,
   "prerequisites": [
     "nlp-02",
     "ml-06",
-    "ml-08",
-    "ml-17"
+    "ml-08"
   ],
   "tags": [
     "text-classification",
-    "naive-bayes",
-    "logistic"
+    "sentiment-analysis",
+    "pipeline"
   ],
   "sources": [
     "slp3",
     "sklearn"
   ],
+  "libraries": [
+    "pandas",
+    "scikit-learn",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Xây dựng mô hình phân loại đánh giá sản phẩm tiếng Việt trên product_reviews_vi.csv với TF-IDF + LogisticRegression/LinearSVC.",
+    "So sánh hiệu năng/tốc độ của TF-IDF tuyến tính với mô hình Neural/Transformer trước khi quyết định nâng cấp."
+  ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Multinomial Naive Bayes (MNB)** và **Logistic Regression / Linear SVM** là hai họ mô hình tuyến tính chuẩn mực để phân loại văn bản từ vector thưa BoW hoặc TF-IDF.\n\nChúng giải quyết nhanh các bài toán phân loại cảm xúc phản hồi tiếng Việt, lọc thư rác và gắn nhãn chủ đề trên CPU khi dữ liệu từ vài trăm đến vài chục nghìn mẫu.\n\n![So sánh quy trình phân loại văn bản truyền thống giữa Multinomial Naive Bayes và Logistic Regression](/diagrams/nlp-03.svg)\n\n**Quan sát hình:** Văn bản tách từ thành vector thưa $\\lvert V \\rvert$ chiều (từ ngoài từ vựng như `\"nhưng\"` bị bỏ qua), rồi chia hai nhánh: MNB đếm tần suất theo lớp kèm làm mịn $\\alpha$ trong không gian log, còn Logistic Regression tối ưu đồng thời ma trận trọng số $W$ theo Cross-Entropy có phạt L2.\n\n**Công thức quan trọng nhất:** Điểm log-xác suất hậu nghiệm của lớp $c$ trong MNB giúp tránh tràn số dưới:\n\n$$\\ell_c(x) = \\ln \\hat{P}(c) + \\sum_{v \\in V} x_v \\ln \\hat{P}(v \\mid c)$$\n\nMỗi từ cộng trực tiếp trọng số vào từng lớp, nên cả MNB lẫn mô hình tuyến tính đều dễ diễn giải từ khóa.\n\n**Khi nào nên sử dụng:** Luôn gộp bước vector hóa vào `Pipeline` khớp trên tập train để tránh rò rỉ dữ liệu, và thêm `ngram_range=(1, 2)` để bắt cụm phủ định tiếng Việt như `\"không tốt\"`.\n\n| Mô hình | Cơ chế học | Thế mạnh chính | Lưu ý |\n| --- | --- | --- | --- |\n| **MNB** | Sinh, đếm một lượt | Cực nhanh khi ít mẫu | Giả định các từ độc lập |\n| **LogReg** | Phân biệt, Cross-Entropy + L2 | Xác suất tốt, dễ giải thích | Cần chỉnh tham số `C` |\n| **Linear SVM** | Tối đa hóa lề thưa | Macro-F1 cao với TF-IDF | Không xuất xác suất trực tiếp |\n\n**Ví dụ đơn giản:** Câu `\"giao nhanh nhưng lỗi\"` (`|V| = 8`, bỏ qua `\"nhưng\"`) cho xác suất MNB khớp nhau giữa code tự viết và scikit-learn: $P(0 \\mid d) = 0.60$, $P(1 \\mid d) = 0.40$. Trên tập phản hồi tiếng Việt (`112` train, `38` test), `TF-IDF + LinearSVC (1,2-gram)` đạt `Macro-F1 = 0.9465`, vượt `LogReg` (`0.8927`) và `MNB` (`0.8682`).",
-    "core": "## Mô hình sinh và mô hình phân biệt trên không gian thưa\n\nNối tiếp biểu diễn BoW/TF-IDF ở `nlp-02`, Cross-Entropy và điều chuẩn L2 của Logistic Regression ở `ml-06`, giả định độc lập Naive Bayes ở `ml-08` và đánh giá Macro-F1 ở `ml-17`, ta xây dựng bộ phân loại văn bản hoàn chỉnh trên dữ liệu có số chiều $\\lvert V \\rvert$ lên tới hàng chục nghìn nhưng chỉ vài chục phần tử khác `0` mỗi câu.\n\n| Tiêu chí | Multinomial Naive Bayes | Logistic Regression đa lớp | Linear SVM (`LinearSVC`) |\n| --- | --- | --- | --- |\n| Bản chất | Mô hình sinh (Generative) | Mô hình phân biệt (Discriminative) | Mô hình phân biệt tìm biên cực đại |\n| Cách học tham số | Công thức đóng kín (1 lượt đếm) | Tối ưu lồi Cross-Entropy + L2 | Tối ưu Hinge Loss bình phương + L2 |\n| Xử lý từ tương quan | Nhân dồn xác suất, dễ đẩy sát `0`/`1` | Chia sẻ trọng số giữa từ đồng nghĩa | Chia sẻ trọng số, ít nhạy nhiễu |\n| Xác suất hậu nghiệm | Có, nhưng thường quá tự tin | Hiệu chỉnh xác suất tin cậy nhất | Không trực tiếp xuất xác suất |\n| Khi nào nên chọn | Tập dữ liệu nhỏ, cần chạy cực nhanh | Dữ liệu vừa/lớn, cần xác suất & ngưỡng | Dữ liệu vừa/lớn, chỉ cần nhãn chuẩn |\n\nNgoài việc chọn mô hình, mở rộng sang `ngram_range=(1, 2)` đưa cặp từ liền kề (bigram) thành đặc trưng độc lập. Nhờ đó, cụm `\"không tốt\"` hoặc `\"bị lỗi\"` nhận trọng số riêng thay vì bị từ `\"tốt\"` đơn lẻ kéo sang lớp tích cực.\n\n## Công thức Multinomial Naive Bayes và Softmax Regression\n\nVới tập huấn luyện gồm $n$ văn bản thuộc $K \\ge 2$ lớp và bộ từ vựng $V$ kích thước $\\lvert V \\rvert$, mỗi văn bản là vector đặc trưng không âm $x \\in \\mathbb{R}_{\\ge 0}^{\\lvert V \\rvert}$.\n\n**1. Multinomial Naive Bayes trong không gian log:** Xác suất tiên nghiệm của lớp $c$ là $\\hat{P}(c) = n_c / n$ (với $n_c \\ge 1$). Xác suất có điều kiện của từ $v \\in V$ khi biết lớp $c$ dùng tham số làm mịn Laplace ($\\alpha = 1$) hoặc Lidstone ($\\alpha > 0$) để tránh xác suất `0`:\n\n$$\n\\hat{P}(v \\mid c) = \\frac{\\text{count}(v, c) + \\alpha}{\\sum_{v' \\in V} \\text{count}(v', c) + \\alpha |V|}\n$$\n\nĐể tránh tràn số dưới khi nhân nhiều xác suất nhỏ, ta cộng trong không gian logarit tự nhiên và khôi phục xác suất hậu nghiệm bằng thủ thuật **Log-Sum-Exp** (với $m = \\max_k \\ell_k(x)$):\n\n$$\n\\ell_c(x) = \\ln \\hat{P}(c) + \\sum_{v \\in V} x_v \\ln \\hat{P}(v \\mid c), \\qquad \\hat{P}(y = c \\mid x) = \\frac{\\exp(\\ell_c(x) - m)}{\\sum_{k=0}^{K-1} \\exp(\\ell_k(x) - m)}\n$$\n\n**2. Logistic Regression đa lớp (Softmax Regression):** Dùng ma trận trọng số $W \\in \\mathbb{R}^{K \\times \\lvert V \\rvert}$ và bias $b \\in \\mathbb{R}^K$, chuẩn hóa logits $z_c = W_c^\\top x + b_c$ qua Softmax rồi tối ưu Cross-Entropy cộng điều chuẩn L2 lên $W$ (siêu tham số `C` càng nhỏ thì phạt càng mạnh):\n\n$$\n\\hat{p}_c = \\frac{\\exp(W_c^\\top x + b_c)}{\\sum_{k=0}^{K-1} \\exp(W_k^\\top x + b_k)}, \\qquad J(W, b) = -\\frac{1}{n} \\sum_{i=1}^{n} \\sum_{c=0}^{K-1} \\mathbb{I}(y^{(i)} = c) \\ln \\hat{p}_c^{(i)} + \\frac{1}{2n C_{\\text{reg}}} \\|W\\|_F^2\n$$\n\n**Ví dụ tính bằng tay:** Xét 4 câu huấn luyện thuộc 2 lớp (`1`: Tích cực gồm `\"giao nhanh hàng tốt\"`, `\"hàng đẹp giao tốt\"`; `0`: Tiêu cực gồm `\"giao chậm hàng lỗi\"`, `\"hàng tệ giao lỗi\"`). Bộ từ vựng theo thứ tự chữ cái là `[\"chậm\", \"giao\", \"hàng\", \"lỗi\", \"nhanh\", \"tệ\", \"tốt\", \"đẹp\"]` ($\\lvert V \\rvert = 8$). Có $n_0 = 2, n_1 = 2$ nên $\\hat{P}(0) = \\hat{P}(1) = 0.5$. Tổng lượt từ trong mỗi lớp đều là $4 + 4 = 8$, nên mẫu số Laplace ($\\alpha = 1$) bằng $8 + 1 \\times 8 = 16$:\n- Ở lớp `1`: `giao` xuất hiện 2 lần ($\\hat{P} = \\frac{3}{16}$), `nhanh` 1 lần ($\\frac{2}{16}$), `lỗi` 0 lần ($\\frac{1}{16}$).\n- Ở lớp `0`: `giao` xuất hiện 2 lần ($\\frac{3}{16}$), `nhanh` 0 lần ($\\frac{1}{16}$), `lỗi` 2 lần ($\\frac{3}{16}$).\n\nXét câu kiểm tra `\"giao nhanh nhưng lỗi\"`: từ `\"nhưng\"` nằm ngoài từ vựng $V$ (OOV) nên bị bỏ qua, chỉ còn `giao`, `nhanh`, `lỗi`. Tính điểm log cho hai lớp:\n- $\\ell_1 = \\ln(0.5) + \\ln(3/16) + \\ln(2/16) + \\ln(1/16) = \\ln(0.5 \\times 6/4096) \\approx -7.219155$.\n- $\\ell_0 = \\ln(0.5) + \\ln(3/16) + \\ln(1/16) + \\ln(3/16) = \\ln(0.5 \\times 9/4096) \\approx -6.813690$.\n- Chuẩn hóa bằng Log-Sum-Exp với $m = \\ell_0$: $\\exp(\\ell_0 - m) = 1.0$ và $\\exp(\\ell_1 - m) = \\exp(\\ln(3/4.5)) = 2/3$. Chia cho tổng $1 + 2/3 = 5/3$ cho ra xác suất hậu nghiệm $\\hat{P}(y = 0 \\mid d) = 0.600000$ và $\\hat{P}(y = 1 \\mid d) = 0.400000$. Từ `\"lỗi\"` nghiêng hẳn về lớp Tiêu cực đã thắng `\"nhanh\"` ở lớp Tích cực, còn `\"giao\"` xuất hiện đều ở cả hai lớp nên tự triệt tiêu khi so hiệu.\n\n## Code mẫu: Multinomial Naive Bayes trong không gian log\n\nĐoạn trích từ `examples/natural-language-processing/nlp-03.py` cài đặt lớp `MultinomialNaiveBayesScratch` với làm mịn $\\alpha$ và chuẩn hóa Log-Sum-Exp ổn định số học:\n\n```python\ndef logsumexp_rows(logits: np.ndarray) -> np.ndarray:\n    max_val = np.max(logits, axis=1, keepdims=True)\n    return max_val + np.log(np.sum(np.exp(logits - max_val), axis=1, keepdims=True))\n\nclass MultinomialNaiveBayesScratch:\n    def fit(self, X: np.ndarray, y: np.ndarray) -> MultinomialNaiveBayesScratch:\n        classes, counts = np.unique(y, return_counts=True)\n        self.classes_ = classes\n        self.class_log_prior_ = np.log(counts / len(y))\n        feature_counts = np.array([np.sum(X[y == cls], axis=0) for cls in classes])\n        smoothed = feature_counts + self.alpha\n        self.feature_log_prob_ = np.log(smoothed) - np.log(np.sum(smoothed, axis=1, keepdims=True))\n        return self\n\n    def predict_log_proba(self, X: np.ndarray) -> np.ndarray:\n        joint_log = X @ self.feature_log_prob_.T + self.class_log_prior_\n        return joint_log - logsumexp_rows(joint_log)\n```\n\n- **Khớp tuyệt đối với `scikit-learn`:** Trên ví dụ 4 câu ($\\lvert V \\rvert = 8$), cả bản tự cài đặt lẫn `MultinomialNB(alpha=1.0)` đều trả về chính xác `P(0|d)=0.600000, P(1|d)=0.400000`.\n- **Thực nghiệm trên 150 câu phản hồi (`112` train, `38` test):** `Count + MNB (1-gram)` đạt `Accuracy=0.8684, Macro-F1=0.8682`; `TF-IDF + MNB (1,2-gram)` (`alpha=0.5`) đạt `0.8158` do vector chuẩn hóa L2 có tổng nhỏ dễ bị làm mịn quá mức; `TF-IDF + LogReg (1,2-gram)` đạt `0.8947` (`Macro-F1=0.8927`) và `TF-IDF + LinearSVC (1,2-gram)` đạt `0.9474` (`Macro-F1=0.9465`).\n- **Diễn giải trọng số và phân tích lỗi:** Trọng số cao nhất của `LogReg` lộ rõ từ khóa đặc trưng (`kém +1.164`, `bình thường +1.134`, `rất +1.981`), nhưng câu `\"âm thanh rè nghe rất tệ không đáng tiền mua\"` bị đoán nhầm sang `Tích cực` vì từ `\"rất\"` mang trọng số dương quá lớn (`+1.981`).\n\n## Quy trình Pipeline và lỗi thường gặp\n\nMột quy trình phân loại văn bản truyền thống an toàn gồm năm bước:\n1. **Chia tập phân tầng trước khi tách từ:** Gọi `train_test_split(..., stratify=y)` để giữ nguyên tỷ lệ lớp giữa tập huấn luyện và tập kiểm thử.\n2. **Đóng gói Vectorizer và bộ phân loại trong `Pipeline`:** Gói `TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)` cùng bộ phân loại để từ điển và vector IDF luôn chỉ khớp trên tập huấn luyện của từng fold khi chạy Cross-Validation.\n3. **Chạy mốc nền Naive Bayes:** Thử `MultinomialNB` trước để kiểm chứng tín hiệu dữ liệu và lấy mốc Macro-F1 trong vài mili-giây.\n4. **Nâng cấp sang mô hình phân biệt:** Tinh chỉnh `C` của `LogisticRegression` hoặc `LinearSVC` trên tập validation để khai thác bigram phủ định và chia sẻ trọng số giữa các từ đồng nghĩa.\n5. **Đọc ma trận nhầm lẫn và phân tích lỗi:** Kiểm tra các từ có trọng số cao nhất mỗi lớp để phát hiện học vẹt từ nhiễu và xem lại từng câu đoán sai.\n\nNăm lỗi cần tránh trong thực tế: (1) khớp `TfidfVectorizer` trước khi chia train/test gây rò rỉ dữ liệu; (2) dùng mặc định `alpha=1.0` cho `MultinomialNB` trên TF-IDF đã chuẩn hóa L2 (vì tổng hàng nhỏ quanh `2`-`4` nên dễ bị làm mịn quá mức, cần hạ `alpha` xuống `0.1`-`0.5` hoặc dùng `ComplementNB`); (3) giữ `token_pattern` mặc định `r\"(?u)\\b\\w\\w+\\b\"` làm rơi từ 1 ký tự tiếng Việt; (4) nhân trực tiếp xác suất thay vì cộng trong không gian log; (5) chỉ đánh giá bằng Accuracy trên dữ liệu lệch lớp thay vì Macro-F1.",
-    "summary": "## Kiến thức cần nhớ\n\n- **Multinomial Naive Bayes** (mô hình sinh) học đóng kín chỉ qua một lượt đếm với làm mịn $\\alpha > 0$, phù hợp dữ liệu nhỏ nhưng hay đẩy xác suất quá sát `0`/`1` do giả định độc lập.\n- **Logistic Regression** và **Linear SVM** (mô hình phân biệt) tối ưu đồng thời toàn bộ trọng số trên Cross-Entropy hoặc Hinge Loss có điều chuẩn L2, chia sẻ trọng số tốt hơn khi dữ liệu đủ lớn.\n- Mọi cài đặt Naive Bayes thực tế phải cộng trong không gian log và chuẩn hóa bằng **Log-Sum-Exp** để tránh tràn số dưới, đồng thời bỏ qua từ OOV khi suy luận.\n- Đóng gói `TfidfVectorizer(ngram_range=(1, 2))` trong `Pipeline` giúp nắm bắt cụm từ phủ định cục bộ, loại trừ rò rỉ dữ liệu và đánh giá đúng bằng Macro-F1.",
-    "deep": "## Đào sâu: Tương đương tuyến tính của Naive Bayes và ổn định Log-Sum-Exp\n\nDù xuất phát từ hai triết lý trái ngược, nếu viết lại log điểm số của Multinomial Naive Bayes dưới dạng tích vô hướng:\n\n$$\n\\ell_c(x) = \\big(w_c^{\\text{NB}}\\big)^\\top x + b_c^{\\text{NB}}, \\qquad w_{c, v}^{\\text{NB}} = \\ln \\hat{P}(v \\mid c), \\qquad b_c^{\\text{NB}} = \\ln \\hat{P}(c)\n$$\n\nta thấy cả Multinomial Naive Bayes lẫn Logistic Regression đều phân loại bằng **siêu phẳng tuyến tính** trên cùng không gian đặc trưng $x \\in \\mathbb{R}^{\\lvert V \\rvert}$. Khác biệt nằm ở định lý kinh điển về cặp mô hình sinh và phân biệt (Ng & Jordan, 2001): vì MNB ước lượng từng tọa độ $w_{c, v}^{\\text{NB}}$ độc lập nhau qua đếm tần suất, nó có phương sai ước lượng thấp và hội tụ nhanh ở cỡ mẫu rất nhỏ ($n$ nhỏ), nhưng khi có tương quan mạnh giữa các từ, giả định độc lập tạo ra độ chệch hệ thống và đếm lặp trọng số. Ngược lại, Logistic Regression tối ưu trực tiếp xác suất có điều kiện $P(y \\mid x)$ nên đạt sai số tiệm cận thấp hơn khi dữ liệu lớn, nhưng cần điều chuẩn L2 (`C`) để kiểm soát phương sai trên $\\lvert V \\rvert$ chiều thưa.\n\nVề mặt số học, phép tính tổng hàm mũ trực tiếp $\\sum_k \\exp(\\ell_k)$ dễ tràn số dưới về `0.0` (khi $\\ell_k < -745$ trong `float64`) hoặc tràn số trên thành `inf`. Bằng cách rút $m = \\max_k \\ell_k$, ta có đồng nhất thức:\n\n$$\n\\ln \\sum_{k=0}^{K-1} e^{\\ell_k} = m + \\ln \\sum_{k=0}^{K-1} e^{\\ell_k - m}\n$$\n\nVì $\\ell_k - m \\le 0$ với mọi $k$ và tồn tại ít nhất một lớp có $\\ell_{k^*} - m = 0 \\implies e^0 = 1$, tổng trong dấu logarit luôn nằm trong $[1, K]$, bảo đảm không bao giờ tràn số trên hay chia cho `0`.\n\n## Tài liệu tham khảo\n\n- Giáo trình *Speech and Language Processing* (3rd ed. draft, nguồn `slp3`) của Daniel Jurafsky và James H. Martin, Chương 4 (*Naive Bayes, Text Classification, and Sentiment*) và Chương 5 (*Logistic Regression*) tại https://web.stanford.edu/~jurafsky/slp3/.\n- Tài liệu chính thức *scikit-learn User Guide* (nguồn `sklearn`), mục *Working With Text Data*, *Naive Bayes* và *Logistic Regression* tại https://scikit-learn.org/stable/modules/naive_bayes.html."
+    "quick": "## Bài toán thực tế\n\nBộ phận vận hành sàn thương mại điện tử cần phân loại tự động hàng chục nghìn đánh giá tiếng Việt mỗi ngày trong `datasets/product_reviews_vi.csv` thành Hai nhãn: Tiêu cực (`0`) để ưu tiên CSKH xử lý sớm và Tích cực (`1`) để thống kê uy tín gian hàng.\n\nNhiều dự án mới làm thường gặp hai ảo giác nguy hiểm:\n1. Dùng `train_test_split` ngẫu nhiên trên tập dữ liệu có câu mẫu lặp lại (như `product_reviews_vi.csv` có 300 dòng nhưng xuất phát từ 28 câu duy nhất), khiến độ chính xác báo cáo trên Test lên tới ~99% giả tạo vì mô hình học thuộc lòng câu cũ đã thấy lúc Train.\n2. Nghĩ rằng bài toán nào cũng phải dùng ngay mô hình LLM hoặc PhoBERT nặng hàng trăm MB dù `TF-IDF + LinearSVC` chạy trên CPU trong chưa đầy 10 mili-giây đã có thể giải quyết phần lớn đánh giá rõ nghĩa.\n\n## Lý thuyết đủ dùng\n\n![So sánh đường chạy Text Classification Truyền thống (TF-IDF + LinearSVC) vs Hiện đại (Transformer)](/diagrams/nlp-03.svg)\n\n**Quan sát hình:** Nhánh truyền thống đưa văn bản sạch qua `Pipeline([('tfidf', TfidfVectorizer), ('clf', LinearSVC/LogisticRegression)])` cho tốc độ huấn luyện và dự đoán tính bằng mili-giây trên CPU. Nhánh hiện đại mã hóa ngữ cảnh hai chiều qua Transformer (BERT/PhoBERT) hoặc LLM giúp nắm bắt cấu trúc tương phản tinh tế (\"giao nhanh nhưng sản phẩm lỗi\") khi có đủ dữ liệu hoặc mô hình tiền huấn luyện lớn.\n\nHai nguyên tắc đánh giá phân loại văn bản thực chiến:\n1. **Chống Data Leakage bằng `GroupShuffleSplit` và `Pipeline`**:\n   - Nhóm các dòng trùng nội dung `groups=df[\"text\"]` để chắc chắn một câu đánh giá chỉ nằm trọn ở Train hoặc trọn ở Test (`0 câu trùng`).\n   - Đặt `TfidfVectorizer` bên trong `sklearn.pipeline.Pipeline` để đảm bảo mỗi bước cross-validation hay inference chỉ `fit` bộ từ điển trên phần Train tương ứng.\n2. **Đọc trọng số (Model Interpretability) và Ma trận nhầm lẫn (Confusion Matrix)**:\n   - Với `LogisticRegression` hoặc `LinearSVC`, ta trích xuất trực tiếp trọng số `coef_[0]` ứng với từng n-gram để kiểm tra mô hình đang học đúng từ khóa cảm xúc (`bi`, `loi`, `cham` kéo về âm; `dep`, `tot` kéo về dương) hay học nhầm từ nhiễu danh mục.\n   - Đánh giá thêm trên tập câu mới hoàn toàn (`Challenge Set`) có cấu trúc tương phản `\"nhưng\"` để nhìn thấy rõ giới hạn của Bag-of-N-grams.\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Kiến trúc | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| `TF-IDF(1,2-gram)` + `LogisticRegression` / `LinearSVC` | Cần baseline nhanh dưới 10 ms trên CPU, văn bản ngắn gọn mang từ khóa rõ, ngân sách phần cứng thấp | Câu dài có mệnh đề tương phản phức tạp (*\"Giao hàng siêu nhanh nhưng máy hỏng ngay ngày đầu\"*), mỉa mai, hoặc dữ liệu đa miền nhiều từ đồng nghĩa |\n| Pretrained Transformer (PhoBERT / XLM-R) hoặc LLM | Có câu đảo nghĩa phức tạp, cần phân tích khía cạnh tinh tế và có GPU/ngân sách suy luận | Tập dữ liệu quá nhỏ không qua tinh chỉnh hợp lý hoặc bài toán thuần lọc từ khóa tốc độ cao |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` (`Pipeline`) | Đóng gói đồng bộ vectorizer và bộ phân loại chống leakage | `Pipeline`, `TfidfVectorizer`, `LinearSVC`, `LogisticRegression`, `MultinomialNB` | Input: `list[str]`, `y`; Output: nhãn dự đoán và xác suất/điểm quyết định | Dùng `MultinomialNB` với đặc trưng có giá trị âm (sẽ lỗi) hoặc quên chuẩn hóa nhãn trùng trước `train_test_split` | `SGDClassifier(loss=\"log_loss\")` cho dữ liệu streaming lớn |\n| `scikit-learn` (`model_selection`, `metrics`) | Chia nhóm không rò rỉ và chấm Confusion Matrix, Macro-F1 | `GroupShuffleSplit`, `confusion_matrix`, `classification_report`, `f1_score` | Input: `y_true`, `y_pred`; Output: ma trận nhầm lẫn và Macro-F1 | Chỉ nhìn `accuracy` khi dữ liệu lệch lớp; bỏ qua `Challenge Set` ngoài phân phối | `StratifiedGroupKFold` khi vừa muốn cân bằng lớp vừa giữ nhóm |\n| `pandas` + `matplotlib` | Thống kê phân bố nhãn, xuất bảng so sánh và vẽ Confusion Matrix | `pd.DataFrame`, `plt.imshow` | Input: CSV và kết quả đánh giá; Output: bảng metrics và biểu đồ | Hardcode đường dẫn file nội bộ mà không giữ fallback URL cho Colab | `seaborn.heatmap` |\n\n## Workflow thực tế\n\n1. **Kiểm toán trùng lặp ngay lúc nạp CSV**: đếm số dòng vs `nunique()` trên cột `text`. Dùng `GroupShuffleSplit(groups=df[\"text\"])` để chia Train/Test mà không lọt bản sao giữa hai tập.\n2. **Xây 3 Pipeline cơ sở trong cùng một khung đánh giá**: so sánh `TF-IDF(1g) + MultinomialNB`, `TF-IDF(1,2g) + LogisticRegression` và `TF-IDF(1,2g) + LinearSVC`.\n3. **Thiết kế tập Challenge Set thực tế chưa từng thấy**: tự viết 6-10 câu mới ngoài CSV chứa phủ định (`\"không tốt\"`), tương phản (`\"giao nhanh nhưng sản phẩm lỗi\"`) và từ đồng nghĩa mới.\n4. **Kiểm tra lỗi bằng Confusion Matrix & Từ khóa `coef_`**: đọc từng câu dự đoán sai trên Challenge Set để biết lỗi đến từ thiếu Bigram, thiếu từ vựng OOV hay hạn chế cộng tuyến tính trọng số của mô hình tuyến tính.\n5. **Quyết định giữ hay nâng cấp**: dùng mô hình truyền thống làm tầng lọc nhanh tuyến đầu nếu đạt yêu cầu SLA, chỉ chuyển các ca phân vân (điểm quyết định gần 0) sang Transformer/LLM ở tầng 2.",
+    "summary": "## Tổng kết nhanh\n\n- Đánh giá trên `product_reviews_vi.csv` bằng `train_test_split` ngẫu nhiên làm rò rỉ tới `24` câu trùng giữa Train và Test; dùng `GroupShuffleSplit` đưa số câu trùng về `0`.\n- Đóng gói `TfidfVectorizer` + mô hình phân loại vào `Pipeline` giúp huấn luyện trên CPU chỉ mất vài mili-giây và đảm bảo công bằng khi đánh giá.\n- `TF-IDF + LogisticRegression / LinearSVC` dễ giải thích nhờ kiểm tra trực tiếp từ khóa có trọng số âm/dương mạnh nhất (`coef_`).\n- Khi gặp câu có cấu trúc tương phản hai vế (*\"Giao hàng nhanh nhưng sản phẩm bên trong bị lỗi nặng\"*), mô hình tuyến tính dựa trên tổng trọng số n-gram dễ bị kéo sai về Tích cực, đánh dấu điểm chuyển giao hợp lý sang Transformer/LLM.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [nlp-03.py](file:///examples/nlp/nlp-03.py) thực hành quy trình phân loại cảm xúc tiếng Việt chuẩn công nghiệp trên `datasets/product_reviews_vi.csv`:\n\n- **Khối `split_audit`**: nạp CSV với cơ chế fallback GitHub, sau đó đặt phép chia `train_test_split` ngẫu nhiên cạnh `GroupShuffleSplit(groups=df[\"text\"])` để đo số câu văn bản bị trùng chéo giữa Train và Test.\n- **Khối `sklearn_pipelines`**: đóng gói 3 biến thể cổ điển (`MultinomialNB`, `LogisticRegression`, `LinearSVC`) vào `Pipeline`, huấn luyện đo thời gian `time_ms` và đánh giá đồng thời trên cả Group Test lẫn tập Challenge Set.\n- **Khối `challenge_audit`**: chạy 8 câu chưa từng thấy (gồm câu đảo ý và cấu trúc `\"nhưng\"`), xuất `Confusion Matrix`, `classification_report`, in ra đúng các câu bị dự đoán nhầm cùng Top 5 từ khóa kéo mạnh nhất về hai cực Tiêu cực / Tích cực.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/nlp/nlp-03.py`, kết quả thực nghiệm ghi nhận như sau:\n\n```text\n=== 1. Kiểm toán dữ liệu và chống trùng lặp mẫu ===\nCSV: 300 dòng (28 câu duy nhất)\nNaive split bị trùng văn bản giữa Train/Test: 24 câu\nGroupShuffleSplit trùng văn bản           : 0 câu\nTrain=235 dòng (21 câu) | Test=65 dòng (7 câu)\n```\n\nSo sánh hiệu năng 3 mô hình trên Group Test và unseen Challenge Set:\n- `TF-IDF(1g) + MultinomialNB`: `group_test_acc = 0.7692`, `group_test_f1 = 0.7636`, `challenge_acc = 0.75`, `challenge_f1 = 0.75`, `time_ms = 6.57`.\n- `TF-IDF(1,2g) + LogisticRegression`: `group_test_acc = 0.7692`, `group_test_f1 = 0.7636`, `challenge_acc = 0.75`, `challenge_f1 = 0.75`, `time_ms = 7.62`.\n- `TF-IDF(1,2g) + LinearSVC`: `group_test_acc = 0.7692`, `group_test_f1 = 0.7636`, `challenge_acc = 0.75`, `challenge_f1 = 0.75`, `time_ms = 6.71`.\n\nPhần kiểm toán lỗi (Error Analysis) trên 8 câu Challenge Set (`Confusion Matrix = [[3, 1], [1, 3]]`):\n- Hai ca bị đoán nhầm lộ rõ giới hạn của mô hình đếm từ truyền thống:\n  - `[Gold=0, Pred=1] Giao hang nhanh nhung san pham ben trong bi loi nang` (vế đầu `\"Giao hang nhanh\"` kéo điểm dương cộng dồn áp đảo vế sau `\"bi loi\"`).\n  - `[Gold=1, Pred=0] Gia hop ly so voi chat luong, dong goi can than` (nhiều từ vựng mới ít xuất hiện trong 21 câu Train).\n- Top từ khóa trọng số từ `LogisticRegression`:\n  - Kéo về Tiêu cực: `['bi', 'bat', 'loi', 'hoi', 'cham']`.\n  - Kéo về Tích cực: `['noi', 'dep', 'ho', 'tay', 'ro']`.\n\n## AI Coding Practice\n\nDùng prompt dưới đây để AI xây dựng pipeline phân loại văn bản chống leakage:\n\n```text\nViết script Python sử dụng scikit-learn Pipeline gồm TfidfVectorizer (ngram_range=(1, 2)) và LinearSVC / LogisticRegression để phân loại cảm xúc trên datasets/product_reviews_vi.csv (có fallback URL GitHub). Yêu cầu bắt buộc: chia Train/Test bằng GroupShuffleSplit trên cột text để chống trùng câu, in Confusion Matrix, liệt kê các mẫu dự đoán sai và trích Top 5 đặc trưng có trọng số coef_ dương/âm mạnh nhất.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Code có dùng `GroupShuffleSplit` hoặc lọc `drop_duplicates(subset=[\"text\"])` trước khi chia tập thay vì `train_test_split` thô trên CSV có câu lặp không?\n- [ ] `TfidfVectorizer` và bộ phân loại có nằm chung trong `Pipeline` thay vì fit rời bên ngoài không?\n- [ ] Bảng đánh giá có báo cáo `Macro-F1` và `Confusion Matrix` thay vì chỉ in mỗi `Accuracy` không?\n- [ ] Có đoạn kiểm tra các câu dự đoán sai thực tế (`Gold != Pred`) và trọng số `coef_` để giải thích mô hình không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Khi nào nâng cấp từ LinearSVC/LogisticRegression lên PhoBERT hoặc LLM\n\nPhân tích lỗi ở trên giải thích chính xác hai ngưỡng chuyển giao kiến trúc:\n1. **Bài toán cấu trúc tương phản (Contrast / Concession)**: câu `\"Giao hang nhanh nhung san pham ben trong bi loi nang\"` chứa cả tín hiệu tốt và xấu. Mô hình tuyến tính cộng điểm độc lập $\\sum w_i x_i$ không hiểu liên từ `\"nhưng\"` làm vế sau mang trọng số quyết định cao hơn vế trước; trong khi cơ chế Self-Attention đa tầng của Transformer có thể chú ý trực tiếp vào tương tác giữa `\"nhưng\"` và `\"lỗi nặng\"`.\n2. **Chiến lược Hybrid Cascade (Rẻ + Chính xác)**: trong thực tế vận hành khối lượng lớn, giữ `TF-IDF + LogisticRegression` ở tầng 1 (~7 ms CPU) để tự động phân loại các ca có độ tự tin cao (ví dụ xác suất $> 0.85$ hoặc $< 0.15$), và chỉ chuyển vùng phân vân `0.15..0.85` sang mô hình Transformer/LLM ở tầng 2 giúp tiết kiệm phần lớn chi phí GPU/API.\n\n## Tài liệu chính thức và tham khảo\n\n- `slp3`: Daniel Jurafsky & James H. Martin, *Speech and Language Processing* (3rd ed.), Chapter 4 (Naive Bayes, Sentiment) & Chapter 5 (Logistic Regression for Text Classification).\n- `sklearn`: Tài liệu scikit-learn về `Pipeline`, `GroupShuffleSplit`, `LinearSVC`, `LogisticRegression` và Working With Text Data."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Mô hình sinh và mô hình phân biệt trên không gian thưa",
-        "id": "mo-hinh-sinh-va-mo-hinh-phan-biet-tren-khong-gian-thua"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức Multinomial Naive Bayes và Softmax Regression",
-        "id": "cong-thuc-multinomial-naive-bayes-va-softmax-regression"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Code mẫu: Multinomial Naive Bayes trong không gian log",
-        "id": "code-mau-multinomial-naive-bayes-trong-khong-gian-log"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình Pipeline và lỗi thường gặp",
-        "id": "quy-trinh-pipeline-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Tương đương tuyến tính của Naive Bayes và ổn định Log-Sum-Exp",
-        "id": "dao-sau-tuong-duong-tuyen-tinh-cua-naive-bayes-va-on-dinh-log-sum-exp"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "Khi nào nâng cấp từ LinearSVC/LogisticRegression lên PhoBERT hoặc LLM",
+        "id": "khi-nao-nang-cap-tu-linearsvc-logisticregression-len-phobert-hoac-llm"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 387,
-    "coreWords": 1432,
-    "deepWords": 374,
-    "defaultWords": 1819,
-    "totalWords": 2193,
-    "quickMinutes": 4,
-    "coreMinutes": 13
+    "quickWords": 941,
+    "summaryWords": 131,
+    "practiceWords": 464,
+    "deepWords": 233,
+    "defaultWords": 1072,
+    "totalWords": 1769,
+    "quickMinutes": 7,
+    "practiceMinutes": 11,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/nlp-03.svg",
   "quizzes": [
     {
-      "id": "nlp-03-q1",
+      "id": "nlp03-q1",
       "type": "single_choice",
-      "question": "Trong bài toán phân loại văn bản, vì sao Multinomial Naive Bayes thường tạo ra xác suất dự đoán $P(c \\mid x)$ quá tự tin (sát `0` hoặc `1`) so với Logistic Regression?",
+      "question": "Vì sao chia Train/Test ngẫu nhiên (train_test_split) trực tiếp trên datasets/product_reviews_vi.csv lại làm điểm Accuracy cao giả tạo?",
       "options": [
-        "Vì Multinomial Naive Bayes bỏ qua toàn bộ từ xuất hiện hơn một lần trong văn bản",
-        "Vì Naive Bayes không có xác suất tiên nghiệm $P(c)$",
-        "Vì Logistic Regression chỉ dùng được cho bài toán 2 lớp",
-        "Vì Naive Bayes giả định các từ xuất hiện độc lập có điều kiện, nên các từ tương quan đi cùng nhau sẽ bị nhân xác suất trùng lặp nhiều lần"
+        "Vì train_test_split mặc định xóa mất nhãn 0.",
+        "Vì LogisticRegression không chạy được với train_test_split.",
+        "Vì file CSV không có cột sentiment.",
+        "Vì 300 dòng CSV được lấy mẫu từ 28 câu duy nhất nên cùng một câu xuất hiện ở cả Train lẫn Test (24 câu bị rò rỉ)."
       ],
       "correctAnswer": 3,
-      "explanation": "Giả định độc lập có điều kiện khiến các từ tương quan bị nhân xác suất trùng lặp, đẩy hiệu điểm log quá lớn nên xác suất sau Log-Sum-Exp bị ép sát về `0` hoặc `1`."
+      "explanation": "GroupShuffleSplit(groups=df['text']) đưa số câu trùng văn bản giữa Train và Test về 0, phản ánh trung thực khả năng dự đoán trên câu mới."
     },
     {
-      "id": "nlp-03-q2",
+      "id": "nlp03-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Đóng gói TfidfVectorizer và LinearSVC vào cùng một sklearn.pipeline.Pipeline đảm bảo mọi phép biến đổi dữ liệu trong cross-validation không bị rò rỉ từ tập kiểm định.",
+      "correctAnswer": true,
+      "explanation": "Pipeline tự động fit vectorizer chỉ trên fold huấn luyện ở mỗi vòng lặp CV và transform riêng trên fold kiểm định."
+    },
+    {
+      "id": "nlp03-q3",
       "type": "code_output",
-      "question": "Xét bài toán Multinomial Naive Bayes với từ vựng $\\lvert V \\rvert = 8$, tổng số lượt từ trong lớp `0` là `8`, trong lớp `1` là `8`, và tiên nghiệm đều bằng `0.5`. Giả sử với $\\alpha = 1.0$, câu kiểm tra có các từ `giao` (xuất hiện 2 lần ở lớp 0, 2 lần ở lớp 1), `nhanh` (0 lần ở lớp 0, 1 lần ở lớp 1) và `lỗi` (2 lần ở lớp 0, 0 lần ở lớp 1). Đoạn code sau in ra kết quả nào?\n```python\nimport numpy as np\n# Mẫu số làm mịn Laplace cho mỗi lớp: 8 + 1 * 8 = 16\np_c0 = 0.5 * (3/16) * (1/16) * (3/16)\np_c1 = 0.5 * (3/16) * (2/16) * (1/16)\ntotal = p_c0 + p_c1\nprint(round(p_c0 / total, 4), round(p_c1 / total, 4))\n```",
+      "question": "Đoạn code phân tích trọng số LogisticRegression sau trả ra loại từ nào ở biến top_neg?\n```python\nimport numpy as np\nnames = np.array(['dep', 'loi', 'nhanh', 'cham'])\ncoef = np.array([1.8, -2.5, 1.2, -1.9])\ntop_neg = names[np.argsort(coef)[:2]].tolist()\nprint(top_neg)\n```",
       "options": [
-        "0.6 0.4",
-        "0.4 0.6",
-        "0.5 0.5",
-        "0.75 0.25"
+        "['loi', 'cham']",
+        "['dep', 'nhanh']",
+        "['cham', 'loi']",
+        "['nhanh', 'loi']"
       ],
       "correctAnswer": 0,
-      "explanation": "Tích xác suất không chuẩn hóa của lớp `0` là $0.5 \\times \\frac{9}{4096} = \\frac{4.5}{4096}$ và lớp `1` là $\\frac{3}{4096}$, chuẩn hóa theo tổng cho $P(0 \\mid d) = 0.6$ và $P(1 \\mid d) = 0.4$."
+      "explanation": "np.argsort(coef) sắp xếp tăng dần nên 2 phần tử đầu là trọng số âm mạnh nhất (-2.5 ứng 'loi', -1.9 ứng 'cham')."
     },
     {
-      "id": "nlp-03-q3",
-      "type": "true_false",
-      "question": "Khi dùng `TfidfVectorizer` kết hợp với `LogisticRegression`, ta nên chạy `fit_transform` của `TfidfVectorizer` trên toàn bộ tập dữ liệu trước khi gọi `train_test_split` để tránh bỏ sót từ vựng ở tập kiểm tra.",
-      "correctAnswer": false,
-      "explanation": "Sai. Khớp `TfidfVectorizer` trước khi chia train/test làm rò rỉ từ vựng và trọng số IDF của tập kiểm thử; luôn đóng gói vào `Pipeline` và chỉ `fit` trên tập train."
-    },
-    {
-      "id": "nlp-03-q4",
+      "id": "nlp03-q4",
       "type": "single_choice",
-      "question": "Trong bài toán phân tích cảm xúc tiếng Việt dùng mô hình tuyến tính trên vector TF-IDF, vì sao bổ sung `ngram_range=(1, 2)` giúp xử lý tốt hơn câu như \"sản phẩm không tốt\"?",
+      "question": "Vì sao mô hình tuyến tính TF-IDF + LogisticRegression dễ đoán nhầm câu 'Giao hàng nhanh nhưng sản phẩm bên trong bị lỗi nặng' sang Tích cực?",
       "options": [
-        "Vì bigram giảm kích thước từ vựng $\\lvert V \\rvert$ xuống còn một nửa so với unigram",
-        "Vì bigram `'không tốt'` trở thành một đặc trưng riêng có thể nhận trọng số âm, bù lại trọng số dương của unigram `'tốt'`",
-        "Vì bigram loại bỏ hoàn toàn mọi từ ngoài từ vựng OOV",
-        "Vì `ngram_range=(1, 2)` chuẩn hóa toàn bộ trọng số TF-IDF của các từ phủ định về giá trị dương"
+        "Vì TF-IDF xóa bỏ hoàn toàn chữ 'lỗi'.",
+        "Vì điểm cộng dương của cụm 'giao hàng nhanh' bù trừ tuyến tính cho điểm âm của vế sau mà không hiểu liên từ tương phản 'nhưng'.",
+        "Vì LogisticRegression chỉ chấp nhận câu dưới 5 từ.",
+        "Vì nhãn 1 luôn lớn hơn nhãn 0."
       ],
       "correctAnswer": 1,
-      "explanation": "Unigram chỉ thấy hai từ rời `'không'` và `'tốt'` nên dễ nhầm, còn thêm bigram tạo đặc trưng độc lập `'không tốt'` mang trọng số âm mạnh về lớp Tiêu cực."
+      "explanation": "Mô hình tuyến tính cộng trọng số n-gram độc lập, thiếu cơ chế chú ý ngữ cảnh hai chiều như Transformer để nhận biết vế sau từ 'nhưng' mang trọng tâm phủ định."
     }
   ],
   "exercises": [
     {
-      "id": "nlp-03-ex1",
-      "title": "Cài đặt Multinomial Naive Bayes trong không gian log",
-      "prompt": "Viết hàm `train_and_predict_mnb(X_train, y_train, X_test, alpha=1.0)` huấn luyện Multinomial Naive Bayes có làm mịn Laplace/Lidstone trên ma trận đặc trưng không âm `X_train` kích thước `(n_train, V)` và nhãn lớp `y_train` kích thước `(n_train,)`, sau đó suy luận trên `X_test` kích thước `(n_test, V)`. Hàm phải tính toán trong không gian log và dùng thủ thuật Log-Sum-Exp để trả về tuple `(preds, probs)` trong đó `preds` là mảng 1D nhãn dự đoán và `probs` là mảng 2D `(n_test, K)` chứa xác suất hậu nghiệm theo thứ tự lớp tăng dần của `np.unique(y_train)`. Kiểm tra đầu vào chặt chẽ và ném `ValueError` nếu `alpha <= 0`, số chiều hoặc số cột không khớp, tập dữ liệu rỗng, số lớp nhỏ hơn `2`, hoặc ma trận đầu vào có giá trị âm.",
-      "starterCode": "import numpy as np\n\ndef train_and_predict_mnb(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_test: np.ndarray,\n    alpha: float = 1.0,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\nX_tr_sample = np.array([\n    [0, 1, 1, 0, 1, 0, 1, 0],\n    [0, 1, 1, 0, 0, 0, 1, 1],\n    [1, 1, 1, 1, 0, 0, 0, 0],\n    [0, 1, 1, 1, 0, 1, 0, 0],\n])\ny_tr_sample = np.array([1, 1, 0, 0])\nX_te_sample = np.array([[0, 1, 0, 1, 1, 0, 0, 0]])\npreds_out, probs_out = train_and_predict_mnb(X_tr_sample, y_tr_sample, X_te_sample, alpha=1.0)\nprint(\"preds:\", preds_out.tolist())\nprint(\"probs:\", np.round(probs_out, 6).tolist())",
-      "sampleInput": "X_train (4x8), y_train = [1, 1, 0, 0], X_test = [[0, 1, 0, 1, 1, 0, 0, 0]], alpha = 1.0",
-      "sampleOutput": "preds: [0]\nprobs: [[0.6, 0.4]]",
+      "id": "nlp03-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Đo lượng câu rò rỉ của Naive Split vs GroupShuffleSplit",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Viết hàm `audit_split_overlap(df)` so sánh phép chia `train_test_split(..., test_size=0.25, random_state=42, stratify=df['sentiment'])` với `GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)` theo `groups=df['text']`. Trả về số câu văn bản trùng giữa Train và Test của cả hai cách kèm kích thước Train/Test của GroupShuffleSplit.",
+      "starterCode": "import pandas as pd\nfrom sklearn.model_selection import GroupShuffleSplit, train_test_split\n\ndef audit_split_overlap(df: pd.DataFrame) -> dict[str, int]:\n    # TODO: So sánh số câu trùng giữa Train và Test cho 2 cách chia tập\n    pass\n\ndf = pd.read_csv(\"datasets/product_reviews_vi.csv\")\nprint(audit_split_overlap(df))",
+      "sampleInput": "datasets/product_reviews_vi.csv (300 dòng, 28 câu duy nhất)",
+      "sampleOutput": "{'naive_overlap': 24, 'group_overlap': 0, 'group_train_rows': 235, 'group_test_rows': 65}",
       "hints": [
-        "Kiểm tra `alpha > 0`, `X_tr.ndim == 2`, `X_te.ndim == 2`, `y_tr.ndim == 1`, `X_tr.shape[0] == y_tr.shape[0] > 0`, `X_te.shape[0] > 0`, `X_tr.shape[1] == X_te.shape[1]`, không có giá trị âm, và `len(np.unique(y_tr)) >= 2`.",
-        "Với mỗi lớp `c` trong `classes`, tính tổng tần suất đặc trưng `feature_counts[idx] = np.sum(X_tr[y_tr == cls], axis=0)`, cộng `alpha` rồi trừ đi log tổng của từng lớp để thu được `feature_log_prob` kích thước `(K, V)`.",
-        "Tính `joint_log = X_te @ feature_log_prob.T + log_prior`, trừ đi `max_log = np.max(joint_log, axis=1, keepdims=True)` trước khi lấy `np.exp` để chuẩn hóa Log-Sum-Exp."
+        "Tính `len(set(tr['text']) & set(te['text']))` cho cả hai phương pháp.",
+        "Truyền `groups=df['text']` vào `splitter.split(df, df['sentiment'], groups=df['text'])`."
       ],
-      "solution": "import numpy as np\n\ndef train_and_predict_mnb(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_test: np.ndarray,\n    alpha: float = 1.0,\n) -> tuple[np.ndarray, np.ndarray]:\n    if alpha <= 0.0:\n        raise ValueError(\"Tham số làm mịn alpha phải lớn hơn 0.\")\n\n    X_tr = np.asarray(X_train, dtype=np.float64)\n    y_tr = np.asarray(y_train)\n    X_te = np.asarray(X_test, dtype=np.float64)\n\n    if X_tr.ndim != 2 or X_te.ndim != 2 or y_tr.ndim != 1:\n        raise ValueError(\"X_train, X_test phải là ma trận 2D và y_train phải là vector 1D.\")\n    if X_tr.shape[0] == 0 or X_te.shape[0] == 0 or X_tr.shape[1] == 0:\n        raise ValueError(\"Tập huấn luyện và tập kiểm tra phải có ít nhất 1 mẫu và 1 đặc trưng.\")\n    if X_tr.shape[0] != y_tr.shape[0]:\n        raise ValueError(\"Số mẫu của X_train và y_train phải bằng nhau.\")\n    if X_tr.shape[1] != X_te.shape[1]:\n        raise ValueError(\"Số đặc trưng của X_train và X_test phải bằng nhau.\")\n    if np.any(X_tr < 0.0) or np.any(X_te < 0.0):\n        raise ValueError(\"Ma trận đặc trưng đầu vào không được chứa giá trị âm.\")\n\n    classes, counts = np.unique(y_tr, return_counts=True)\n    if len(classes) < 2:\n        raise ValueError(\"Cần ít nhất 2 lớp khác nhau trong y_train.\")\n\n    n_samples, n_features = X_tr.shape\n    n_classes = len(classes)\n\n    log_prior = np.log(counts / n_samples)\n    feature_counts = np.zeros((n_classes, n_features), dtype=np.float64)\n    for idx, cls in enumerate(classes):\n        feature_counts[idx] = np.sum(X_tr[y_tr == cls], axis=0)\n\n    smoothed = feature_counts + float(alpha)\n    totals = np.sum(smoothed, axis=1, keepdims=True)\n    feature_log_prob = np.log(smoothed) - np.log(totals)\n\n    joint_log = X_te @ feature_log_prob.T + log_prior\n    max_log = np.max(joint_log, axis=1, keepdims=True)\n    log_norm = max_log + np.log(np.sum(np.exp(joint_log - max_log), axis=1, keepdims=True))\n    probs = np.exp(joint_log - log_norm)\n    preds = classes[np.argmax(joint_log, axis=1)]\n\n    return preds, probs",
+      "solution": "import pandas as pd\nfrom sklearn.model_selection import GroupShuffleSplit, train_test_split\n\ndef audit_split_overlap(df: pd.DataFrame) -> dict[str, int]:\n    tr_n, te_n = train_test_split(df, test_size=0.25, random_state=42, stratify=df[\"sentiment\"])\n    naive_overlap = len(set(tr_n[\"text\"]) & set(te_n[\"text\"]))\n    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\n    tr_idx, te_idx = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\n    tr_g, te_g = df.iloc[tr_idx], df.iloc[te_idx]\n    group_overlap = len(set(tr_g[\"text\"]) & set(te_g[\"text\"]))\n    return {\n        \"naive_overlap\": naive_overlap,\n        \"group_overlap\": group_overlap,\n        \"group_train_rows\": len(tr_g),\n        \"group_test_rows\": len(te_g),\n    }",
+      "explanation": "`train_test_split` ngẫu nhiên làm rò rỉ 24/28 câu giữa Train và Test, trong khi `GroupShuffleSplit` đưa số câu trùng về đúng `0`.",
       "rubric": [
-        "Kiểm tra đầy đủ điều kiện hợp lệ cho alpha > 0, kích thước ma trận, số lớp >= 2 và tính không âm của đặc trưng.",
-        "Tính chính xác xác suất tiên nghiệm và xác suất từ theo lớp có làm mịn alpha trong không gian log.",
-        "Chuẩn hóa xác suất hậu nghiệm bằng Log-Sum-Exp ổn định số học và trả về đúng cặp (preds, probs)."
+        "Tính đúng overlap trên cột `text` cho cả hai phép chia.",
+        "Đạt `group_overlap == 0` với `GroupShuffleSplit`."
+      ]
+    },
+    {
+      "id": "nlp03-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): So sánh 3 Pipeline cổ điển trên Group Test",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Viết hàm `benchmark_text_pipelines(df)` chia tập bằng `GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)` theo `df['text']`, đóng gói 3 `Pipeline` (`TF-IDF(1g)+MultinomialNB`, `TF-IDF(1,2g)+LogisticRegression`, `TF-IDF(1,2g)+LinearSVC`) rồi trả về `acc` và `macro_f1` làm tròn 4 chữ số cho từng mô hình trên Group Test.",
+      "starterCode": "import pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.naive_bayes import MultinomialNB\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.svm import LinearSVC\n\ndef benchmark_text_pipelines(df: pd.DataFrame) -> dict[str, dict[str, float]]:\n    # TODO: Huấn luyện và đánh giá 3 Pipeline trên Group Test\n    pass\n\ndf = pd.read_csv(\"datasets/product_reviews_vi.csv\")\nprint(benchmark_text_pipelines(df))",
+      "sampleInput": "Group Train 235 dòng, Group Test 65 dòng từ product_reviews_vi.csv",
+      "sampleOutput": "{'NB(1g)': {'acc': 0.7692, 'macro_f1': 0.7636}, 'LogReg(1,2g)': {'acc': 0.7692, 'macro_f1': 0.7636}, 'LinearSVC(1,2g)': {'acc': 0.7692, 'macro_f1': 0.7636}}",
+      "hints": [
+        "Dùng `Pipeline([('tfidf', TfidfVectorizer(...)), ('clf', ...)])` cho cả 3 mô hình.",
+        "Đặt `max_iter=1000, random_state=42` cho `LogisticRegression` và `random_state=42` cho `LinearSVC`."
+      ],
+      "solution": "import pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.naive_bayes import MultinomialNB\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.svm import LinearSVC\n\ndef benchmark_text_pipelines(df: pd.DataFrame) -> dict[str, dict[str, float]]:\n    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\n    tr_idx, te_idx = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\n    tr_df, te_df = df.iloc[tr_idx], df.iloc[te_idx]\n    pipes = {\n        \"NB(1g)\": Pipeline([(\"tfidf\", TfidfVectorizer(ngram_range=(1, 1))), (\"clf\", MultinomialNB())]),\n        \"LogReg(1,2g)\": Pipeline([(\"tfidf\", TfidfVectorizer(ngram_range=(1, 2))), (\"clf\", LogisticRegression(max_iter=1000, random_state=42))]),\n        \"LinearSVC(1,2g)\": Pipeline([(\"tfidf\", TfidfVectorizer(ngram_range=(1, 2))), (\"clf\", LinearSVC(random_state=42))]),\n    }\n    out: dict[str, dict[str, float]] = {}\n    for name, p in pipes.items():\n        p.fit(tr_df[\"text\"], tr_df[\"sentiment\"])\n        preds = p.predict(te_df[\"text\"])\n        out[name] = {\n            \"acc\": round(float(accuracy_score(te_df[\"sentiment\"], preds)), 4),\n            \"macro_f1\": round(float(f1_score(te_df[\"sentiment\"], preds, average=\"macro\")), 4),\n        }\n    return out",
+      "explanation": "Cả 3 pipeline tuyến tính trong `Pipeline` đều đạt `Acc = 0.7692` và `Macro-F1 = 0.7636` chỉ trong vài mili-giây trên CPU, tạo mốc baseline sạch trước khi xét mô hình sâu.",
+      "rubric": [
+        "Đóng gói vectorizer và bộ phân loại chung trong `Pipeline`.",
+        "Tính đúng `Accuracy` và `Macro-F1` trên tập Group Test."
+      ]
+    },
+    {
+      "id": "nlp03-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Giải mã sai sót qua Confusion Matrix và trọng số coef_",
+      "dataset": "datasets/product_reviews_vi.csv và 8 câu Challenge Set",
+      "prompt": "Viết hàm `audit_challenge_errors(df, challenge_cases)` huấn luyện `Pipeline(TfidfVectorizer(ngram_range=(1, 2)), LogisticRegression(max_iter=1000, random_state=42))` trên Group Train, đánh giá trên `challenge_cases` để trả về `confusion_matrix`, danh sách các câu đoán nhầm, cùng `top_neg` và `top_pos` (5 n-gram có trọng số `coef_[0]` âm/dương mạnh nhất).",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import confusion_matrix\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\n\ndef audit_challenge_errors(\n    df: pd.DataFrame,\n    challenge_cases: list[tuple[str, int]],\n) -> dict[str, object]:\n    # TODO: Error analysis trên Challenge Set và trích Top 5 từ khóa âm/dương từ coef_\n    pass\n\nCHALLENGE_TEXTS = [\n    (\"Giao hang nhanh nhung san pham ben trong bi loi nang\", 0),\n    (\"May chay em ru, pin ben va rat dang mua\", 1),\n    (\"Khong nhu quang cao, chat luong qua kem\", 0),\n    (\"Nhan vien tu van nhiet tinh, giao dung hen\", 1),\n    (\"Dong goi so sai lam vo hop va tray xuoc\", 0),\n    (\"Gia hop ly so voi chat luong, dong goi can than\", 1),\n    (\"Nhan hang bi thieu phu kien, hoi thi khong ai tra loi\", 0),\n    (\"Hoat dong on dinh, dung mot thang van rat muot\", 1),\n]\ndf = pd.read_csv(\"datasets/product_reviews_vi.csv\")\nprint(audit_challenge_errors(df, CHALLENGE_TEXTS))",
+      "sampleInput": "8 câu unseen Challenge Set + Group Train từ product_reviews_vi.csv",
+      "sampleOutput": "{'cm': [[3, 1], [1, 3]], 'wrong_texts': ['Giao hang nhanh nhung san pham ben trong bi loi nang', 'Gia hop ly so voi chat luong, dong goi can than'], 'top_neg': ['bat', 'hoi', 'cham', 'bi', 'loi'], 'top_pos': ['noi', 'dep', 'tay', 'ho', 'ro']}",
+      "hints": [
+        "Truy cập `vec = pipe.named_steps['tfidf']` và `clf = pipe.named_steps['clf']`.",
+        "Dùng `np.argsort(clf.coef_[0])[:5]` lấy 5 từ khóa âm và `np.argsort(-clf.coef_[0])[:5]` lấy 5 từ khóa dương."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import confusion_matrix\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\n\ndef audit_challenge_errors(\n    df: pd.DataFrame,\n    challenge_cases: list[tuple[str, int]],\n) -> dict[str, object]:\n    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\n    tr_idx, _ = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\n    tr_df = df.iloc[tr_idx]\n    pipe = Pipeline([\n        (\"tfidf\", TfidfVectorizer(ngram_range=(1, 2))),\n        (\"clf\", LogisticRegression(max_iter=1000, random_state=42)),\n    ]).fit(tr_df[\"text\"], tr_df[\"sentiment\"])\n    texts = [t for t, _ in challenge_cases]\n    gold = [y for _, y in challenge_cases]\n    pred = pipe.predict(texts).tolist()\n    cm = confusion_matrix(gold, pred).tolist()\n    wrong = [t for t, g, p in zip(texts, gold, pred) if g != p]\n    names = pipe.named_steps[\"tfidf\"].get_feature_names_out()\n    coef = pipe.named_steps[\"clf\"].coef_[0]\n    return {\n        \"cm\": cm,\n        \"wrong_texts\": wrong,\n        \"top_neg\": [str(names[i]) for i in np.argsort(coef)[:5]],\n        \"top_pos\": [str(names[i]) for i in np.argsort(-coef)[:5]],\n    }",
+      "explanation": "Phân tích lỗi vạch trần đúng 2 ca sai trên Challenge Set, trong đó câu `'Giao hang nhanh nhung san pham ben trong bi loi nang'` bị điểm dương vế đầu kéo nhầm về nhãn `1`.",
+      "rubric": [
+        "Trích xuất đúng `confusion_matrix` và danh sách câu bị đoán sai.",
+        "Lấy chính xác Top 5 đặc trưng âm và dương từ `coef_[0]`."
+      ]
+    },
+    {
+      "id": "nlp03-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Tầng lọc tự tin cho kiến trúc Cascade",
+      "dataset": "Xác suất dự đoán từ LogisticRegression Pipeline trên 8 câu Challenge Set",
+      "prompt": "Viết hàm `cascade_route(pipe, texts, low_th=0.25, high_th=0.75)` phân chia bình luận thành 3 luồng: `'AUTO_NEGATIVE'` (`p <= low_th`), `'AUTO_POSITIVE'` (`p >= high_th`) và `'ESCALATE_TO_LLM'` (vùng phân vân), đồng thời tính tỷ lệ % câu xử lý tự động.",
+      "starterCode": "from sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\nimport pandas as pd\n\ndef cascade_route(\n    pipe: Pipeline,\n    texts: list[str],\n    low_th: float = 0.25,\n    high_th: float = 0.75,\n) -> dict[str, object]:\n    # TODO: Phân tuyến dựa trên predict_proba[:, 1] và tính auto_handled_pct\n    pass\n\ndf = pd.read_csv(\"datasets/product_reviews_vi.csv\")\ntr_idx, _ = next(GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42).split(df, df[\"sentiment\"], groups=df[\"text\"]))\npipe = Pipeline([(\"tfidf\", TfidfVectorizer(ngram_range=(1, 2))), (\"clf\", LogisticRegression(max_iter=1000, random_state=42))]).fit(df.iloc[tr_idx][\"text\"], df.iloc[tr_idx][\"sentiment\"])\nsample_texts = [\"Giao hang nhanh nhung san pham ben trong bi loi nang\", \"May chay em ru, pin ben va rat dang mua\", \"Khong nhu quang cao, chat luong qua kem\", \"Gia hop ly so voi chat luong, dong goi can than\"]\nprint(cascade_route(pipe, sample_texts, low_th=0.35, high_th=0.65))",
+      "sampleInput": "4 câu mẫu từ Challenge Set với low_th=0.35, high_th=0.65",
+      "sampleOutput": "{'routes': ['ESCALATE_TO_LLM', 'ESCALATE_TO_LLM', 'AUTO_NEGATIVE', 'ESCALATE_TO_LLM'], 'auto_handled_pct': 25.0}",
+      "hints": [
+        "Lấy xác suất lớp tích cực bằng `pipe.predict_proba(texts)[:, 1]`.",
+        "Tính `auto_handled_pct = round(100.0 * sum(r != 'ESCALATE_TO_LLM' for r in routes) / len(routes), 1)`."
+      ],
+      "solution": "from sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\nimport pandas as pd\n\ndef cascade_route(\n    pipe: Pipeline,\n    texts: list[str],\n    low_th: float = 0.25,\n    high_th: float = 0.75,\n) -> dict[str, object]:\n    probs = pipe.predict_proba(texts)[:, 1]\n    routes = []\n    for p in probs:\n        if p <= low_th:\n            routes.append(\"AUTO_NEGATIVE\")\n        elif p >= high_th:\n            routes.append(\"AUTO_POSITIVE\")\n        else:\n            routes.append(\"ESCALATE_TO_LLM\")\n    auto_pct = 100.0 * sum(1 for r in routes if r != \"ESCALATE_TO_LLM\") / len(routes)\n    return {\"routes\": routes, \"auto_handled_pct\": round(auto_pct, 1)}",
+      "explanation": "Định tuyến Cascade giúp bộ phân loại CPU xử lý tức thì các ca tự tin và chỉ chuyển các ca vùng biên phân vân sang Transformer hoặc LLM để tiết kiệm chi phí.",
+      "rubric": [
+        "Áp dụng đúng ngưỡng `low_th` và `high_th` trên `predict_proba[:, 1]`.",
+        "Tính chính xác phần trăm các mẫu không cần gọi mô hình nặng."
+      ]
+    },
+    {
+      "id": "nlp03-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Cải thiện xử lý câu tương phản bằng mẫu huấn luyện cân bằng",
+      "dataset": "Group Train + 4 câu tương phản chứa 'nhung' có nhãn chuẩn",
+      "prompt": "Viết hàm `augment_contrast_examples(df)` bổ sung 4 câu tương phản cân bằng (2 câu nhãn `0`, 2 câu nhãn `1`) vào tập Group Train, huấn luyện lại `TfidfVectorizer(ngram_range=(1, 2)) + LogisticRegression(C=3.0, max_iter=1000, random_state=42)` và kiểm tra dự đoán trên câu `'Giao hang nhanh nhung san pham ben trong bi loi nang'` cùng độ chính xác trên Challenge Set.",
+      "starterCode": "import pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\n\ndef augment_contrast_examples(df: pd.DataFrame) -> dict[str, int | float]:\n    # TODO: Bổ sung 4 mẫu tương phản vào Group Train và kiểm định lại\n    pass\n\ndf = pd.read_csv(\"datasets/product_reviews_vi.csv\")\nprint(augment_contrast_examples(df))",
+      "sampleInput": "Group Train + 4 câu tương phản cân bằng, kiểm thử câu chứa 'nhung'",
+      "sampleOutput": "{'contrast_pred': 0, 'challenge_acc': 0.875}",
+      "hints": [
+        "Bổ sung đủ 2 câu tiêu cực (`giao nhanh nhung bi loi`) và 2 câu tích cực (`giao cham nhung chat luong tot`) để tránh lệch nhãn.",
+        "So sánh dự đoán trên câu tương phản mục tiêu về nhãn `0`."
+      ],
+      "solution": "import pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\n\ndef augment_contrast_examples(df: pd.DataFrame) -> dict[str, int | float]:\n    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\n    tr_idx, _ = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\n    tr_df = df.iloc[tr_idx]\n    extra_texts = [\n        \"Giao nhanh nhung san pham bi loi nang\",\n        \"Giao hang rat nhanh nhung dung duoc hai ngay thi hong\",\n        \"Giao hang hoi cham nhung san pham dung rat tot va ben\",\n        \"Gia hoi cao nhung chat luong rat xuat sac va dang mua\",\n    ]\n    extra_labels = [0, 0, 1, 1]\n    aug_x = tr_df[\"text\"].tolist() + extra_texts\n    aug_y = tr_df[\"sentiment\"].tolist() + extra_labels\n    pipe = Pipeline([\n        (\"tfidf\", TfidfVectorizer(ngram_range=(1, 2))),\n        (\"clf\", LogisticRegression(C=3.0, max_iter=1000, random_state=42)),\n    ]).fit(aug_x, aug_y)\n    chal = [\n        (\"Giao hang nhanh nhung san pham ben trong bi loi nang\", 0),\n        (\"May chay em ru, pin ben va rat dang mua\", 1),\n        (\"Khong nhu quang cao, chat luong qua kem\", 0),\n        (\"Nhan vien tu van nhiet tinh, giao dung hen\", 1),\n        (\"Dong goi so sai lam vo hop va tray xuoc\", 0),\n        (\"Gia hop ly so voi chat luong, dong goi can than\", 1),\n        (\"Nhan hang bi thieu phu kien, hoi thi khong ai tra loi\", 0),\n        (\"Hoat dong on dinh, dung mot thang van rat muot\", 1),\n    ]\n    preds = pipe.predict([t for t, _ in chal])\n    acc = round(float(accuracy_score([y for _, y in chal], preds)), 4)\n    return {\"contrast_pred\": int(preds[0]), \"challenge_acc\": acc}",
+      "explanation": "Bổ sung đúng các mẫu tương phản cân bằng sau khi phân tích lỗi giúp mô hình đảo dự đoán câu có liên từ `'nhưng'` về đúng nhãn `0`.",
+      "rubric": [
+        "Thêm các ví dụ tương phản cân bằng cả hai lớp vào tập Train.",
+        "Kiểm định lại độ chính xác trên tập Challenge Set."
       ]
     }
   ],

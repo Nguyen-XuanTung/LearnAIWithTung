@@ -1,0 +1,249 @@
+{
+  "id": "ts-01",
+  "slug": "time-series-features-validation",
+  "course": "time-series-finance",
+  "order": 1,
+  "title": "Lag Features, Rolling Statistics và Time Series Validation",
+  "englishTitle": "Lag, Rolling Features & Time Series Split",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 14,
+  "prerequisites": [
+    "fnd-03",
+    "ml-18"
+  ],
+  "tags": [
+    "time-series",
+    "lag-features",
+    "rolling",
+    "validation"
+  ],
+  "sources": [
+    "pandas-docs",
+    "sklearn"
+  ],
+  "libraries": [
+    "pandas",
+    "scikit-learn",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Tạo lag features, rolling mean/std với shift(1) đúng cách để không dính dữ liệu tương lai.",
+    "Dùng naive baseline (last value, seasonal naive) làm thước đo tối thiểu.",
+    "Chia tập theo thời gian bằng TimeSeriesSplit thay vì random split."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "tiers": {
+    "quick": "## Bài toán thực tế\n\nMột chuỗi bán lẻ cần dự báo doanh số hàng ngày (`retail_sales_daily.csv`, gồm `730` ngày từ `2024-01-01` đến `2025-12-30`) dựa trên lịch sử bán hàng, chương trình khuyến mãi (`promo`), ngày lễ (`is_holiday`) và nhiệt độ (`temperature_c`). Khác với dữ liệu bảng độc lập, các dòng trong chuỗi thời gian phụ thuộc chặt chẽ vào quá khứ gần (như hôm qua hoặc cùng thứ tuần trước). Nếu lập đặc trưng trung bình trượt bằng `.rolling(7).mean()` mà quên gọi `.shift(1)`, hoặc chia tập kiểm định bằng `KFold(shuffle=True)`, mô hình sẽ nhìn lén trực tiếp doanh số ngày hiện tại hoặc tương lai và sụp đổ khi dự báo thực tế.\n\n## Lý thuyết đủ dùng\n\nĐể biến chuỗi thời gian 1 chiều thành bảng đặc trưng cho mô hình học máy mà không vi phạm tính nhân quả (tại thời điểm dự báo $t$, chỉ được phép dùng thông tin tới $t - 1$), ta xây dựng ba nhóm đặc trưng:\n\n1. **Đặc trưng trễ (Lag features):** `sales.shift(k)` lấy giá trị thực tế cách $k$ ngày trước, chẳng hạn `lag_1` ($y_{t-1}$), `lag_2` ($y_{t-2}$), `lag_3` ($y_{t-3}$), `lag_7` ($y_{t-7}$, cùng thứ tuần trước) và `lag_14`.\n2. **Thống kê trượt (Rolling statistics) có `shift(1)`:** Bắt buộc dịch 1 bước trước khi tính cửa sổ trượt để chỉ gom $[t - w, \\dots, t - 1]$:\n\n$$\n\\text{roll\\_mean}_w(t) = \\frac{1}{w} \\sum_{i=1}^{w} y_{t-i}, \\qquad \\text{Code chuẩn: } \\texttt{df[\"sales\"].shift(1).rolling(w).mean()}\n$$\n\n   Nếu quên `.shift(1)`, cửa sổ trượt sẽ gom $[t - w + 1, \\dots, t]$, kéo trực tiếp mục tiêu $y_t$ vào tập đặc trưng `X`.\n3. **Đặc trưng lịch và ngoại sinh:** `dayofweek`, `is_weekend`, `month` trích từ cột `date`, kết hợp các biến đã biết trước như `promo`, `is_holiday`.\n\n![Sơ đồ tạo đặc trưng trễ Lag, Rolling có shift(1) chống rò rỉ và TimeSeriesSplit](/diagrams/ts-01.svg)\n\n**Quan sát hình:** Bên trái minh họa quy tắc sống còn `.shift(1).rolling(7)` chỉ gom `[t-7 .. t-1]` tách bạch khỏi `y[t]`, đối lập với `.rolling(7)` quên `.shift(1)` làm rò rỉ trực tiếp `sales[t]`. Bên phải minh họa `TimeSeriesSplit` mở rộng dần tập Train theo chiều mũi tên thời gian ($t_{\\text{train}} < t_{\\text{val}}$) cùng hai mốc baseline bắt buộc: **Naive** ($\\hat{y}_t = y_{t-1}$) và **Seasonal-Naive** ($\\hat{y}_t = y_{t-7}$).\n\n**Khi nào dùng và hạn chế:**\n- **Nên dùng:** Mọi bài toán dự báo chuỗi thời gian (bán lẻ, lưu lượng, nhu cầu tồn kho) trước khi thử ARIMA hay LightGBM.\n- **Không nên dùng sai:** Tuyệt đối không dùng `train_test_split(..., shuffle=True)` hay `KFold(shuffle=True)` cho chuỗi thời gian; lưu ý các hàng đầu tiên sau `shift(k)` và `rolling(w)` sẽ có `NaN` nên cần `dropna()` trước khi đưa vào `Ridge` hoặc mô hình tuyến tính.\n- **Đầu vào và đầu ra:** Đầu vào là bảng chuỗi thời gian đã sắp xếp tăng dần theo `date`; đầu ra là ma trận đặc trưng nhân quả cùng điểm MAE/RMSE qua các fold `TimeSeriesSplit`.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Sắp xếp ngày, tạo biến trễ `shift`, thống kê trượt `rolling` và thuộc tính lịch | `pd.to_datetime`, `sort_values`, `.shift(k)`, `.rolling(w).mean()`, `.dt.dayofweek` | Bảng CSV -> `DataFrame` đặc trưng sạch | Quên `sort_values(\"date\")` làm `shift(1)` lấy nhầm ngày; quên `.shift(1)` trước `.rolling()` gây rò rỉ tương lai | `Polars` với `.shift()` và `.rolling_mean()` |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html)) | Chia tập theo thứ tự thời gian, chuẩn hóa trong fold và huấn luyện `Ridge` | `TimeSeriesSplit`, `Pipeline`, `StandardScaler`, `Ridge`, `root_mean_squared_error` | Ma trận đặc trưng nhân quả -> điểm CV `MAE` / `RMSE` | Truyền nhầm `KFold(shuffle=True)` làm mô hình nội suy từ tương lai | `Expanding` / `Sliding` Walk-Forward tự viết (`ts-04`) |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ chuỗi doanh số gốc và đường trung bình trượt 28 ngày | `plt.subplots`, `ax.plot` | Cột `date` và `sales` -> biểu đồ xu hướng | Quên `plt.close(fig)` khi chạy trong script hàng loạt | `seaborn.lineplot` |\n\n## Workflow thực tế\n\n1. **Ép kiểu `datetime` và sắp xếp tăng dần theo `date`:** Không bao giờ mặc định CSV đã được sắp xếp đúng trình tự thời gian.\n2. **Tạo đặc trưng trễ và rolling với `.shift(1)`:** Tính `lag_1, lag_2, lag_3, lag_7, lag_14`, `shift(1).rolling(7).mean()`, `shift(1).rolling(7).std()`, `shift(1).rolling(28).mean()`, đặc trưng lịch (`dayofweek`, `is_weekend`, `month`), rồi `dropna().reset_index(drop=True)`.\n3. **Tính trước hai mốc Baseline không cần huấn luyện:** Đo `Naive` (`lag_1`) và `Seasonal-Naive` (`lag_7`) trên chính các tập validation của `TimeSeriesSplit` để biết ngưỡng tối thiểu mô hình ML phải đánh bại.\n4. **Đánh giá bằng `TimeSeriesSplit(n_splits=5)`:** Đảm bảo ở mọi fold, dữ liệu huấn luyện luôn xảy ra trước dữ liệu kiểm định; đặt `StandardScaler` vào trong `Pipeline` để chỉ học mean/std trên tập train của fold đó.\n5. **Kiểm tra chéo dấu hiệu rò rỉ:** Nếu RMSE trên CV bỗng thấp bất thường so với kinh nghiệm miền hoặc rớt mạnh khi chạy ngoài mẫu, kiểm tra ngay xem có cột rolling/diff nào quên `.shift(1)` hay không.",
+    "summary": "## Tổng kết nhanh\n\n- Luôn sắp xếp tăng dần theo cột thời gian trước khi tạo bất kỳ phép dịch `shift` hay cửa sổ trượt `rolling` nào.\n- Mọi hàm `rolling` trên biến mục tiêu bắt buộc viết dạng `series.shift(1).rolling(w).mean()`; quên `.shift(1)` sẽ làm rò rỉ chính mục tiêu $y_t$ vào đầu vào.\n- Hai baseline tối thiểu cho chuỗi có mùa vụ tuần là **Naive** ($y_{t-1}$) và **Seasonal-Naive** ($y_{t-7}$); nếu mô hình phức tạp không thắng nổi chúng thì không nên triển khai.\n- Bắt buộc dùng `TimeSeriesSplit` (hoặc Walk-Forward) khi đánh giá chuỗi thời gian, tuyệt đối tránh `KFold(shuffle=True)` gây nội suy ngược từ tương lai.",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode hoàn chỉnh nằm tại [ts-01.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/time-series-finance/ts-01.py), tự động đọc file cục bộ hoặc tải từ GitHub raw khi chạy trên Google Colab. Ba khối cốt lõi gồm:\n\n1. **Khối tạo đặc trưng nhân quả (`build_ts_features`):** Tạo các cột trễ `lag_1, lag_2, lag_3, lag_7, lag_14`, các biến thống kê trượt `roll_mean_7`, `roll_std_7`, `roll_mean_28` từ `sales.shift(1)` và đặc trưng lịch (`dayofweek`, `is_weekend`, `month`). Tham số `include_leaky_roll=True` tạo thêm `leaky_roll_mean_7 = sales.rolling(7).mean()` để đối chứng trực tiếp hậu quả khi quên `.shift(1)`.\n2. **Khối thực nghiệm rò rỉ chuỗi thời gian (`demonstrate_ts_leakage`):** Chạy cùng mô hình `Pipeline([StandardScaler, Ridge])` trên ba kịch bản: sạch (`TimeSeriesSplit` + `shift(1)`), quên `.shift(1)` trên rolling mean, và chia ngẫu nhiên `KFold(shuffle=True)`.\n3. **Khối so sánh Baselines và `Ridge` (`evaluate_tscv_baselines`):** Chạy đồng bộ 4 phương pháp (`Naive`, `Seasonal-Naive`, `RollingMean-7`, `Ridge + Lag/Cal/Exog`) qua 5 fold của `TimeSeriesSplit` và tổng hợp `cv_mae`, `cv_rmse` cùng `last_fold_rmse`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/time-series-finance/ts-01.py` trên `datasets/retail_sales_daily.csv` (`730` dòng từ `2024-01-01` đến `2025-12-30`, còn `702` dòng sạch sau `dropna()`):\n\n1. **Tổng quan chuỗi doanh số:** Giá trị trung bình `150.57`, độ lệch chuẩn `20.78`, dao động từ `102.73` đến `215.18`.\n2. **Bằng chứng định lượng về hai bẫy rò rỉ chuỗi thời gian:**\n   - Quy trình sạch (`TimeSeriesSplit` + `.shift(1)`): `RMSE = 10.4385`.\n   - Khi quên `.shift(1)` (`sales.rolling(7).mean()`): `RMSE` tụt giả tạo xuống `8.8418` vì mô hình lấy chính $1/7$ giá trị `sales[t]` làm đặc trưng đầu vào.\n   - Khi dùng `KFold(shuffle=True)` trên tập đặc trưng sạch: `RMSE` giảm ảo xuống `9.2620` vì mô hình được phép học từ các ngày liền sau để nội suy ngày ở giữa.\n3. **Đối chiếu Baselines và `Ridge` trên 5-fold `TimeSeriesSplit`:**\n   - `Naive (y_{t-1})`: `CV MAE = 15.7377`, `CV RMSE = 20.2362` (khá cao do doanh số cuối tuần nhảy vọt so với ngày thường).\n   - `Seasonal-Naive (y_{t-7})`: `CV MAE = 14.2684`, `CV RMSE = 18.6081` (cải thiện rõ rệt nhờ bắt đúng chu kỳ 7 ngày).\n   - `RollingMean-7 (shift(1))`: `CV MAE = 13.6921`, `CV RMSE = 17.0155`.\n   - `Ridge + Lag/Cal/Exog`: `CV MAE = 9.1131`, `CV RMSE = 11.0884` (fold cuối đạt `8.3333`), giảm hơn `40%` sai số RMSE so với `Seasonal-Naive` nhờ kết hợp đồng thời các biến trễ, ngày trong tuần và thông tin khuyến mãi/ngày lễ.\n\n## AI Coding Practice\n\nKhi nhờ AI tạo đặc trưng và chạy đánh giá cho bài toán chuỗi thời gian, hãy nêu rõ yêu cầu `.shift(1)` và `TimeSeriesSplit`:\n\n```text\nTôi có file datasets/retail_sales_daily.csv gồm các cột [date, sales, promo, is_holiday, temperature_c].\nHãy viết script Python dùng pandas và scikit-learn:\n1. Chuyển date sang datetime và sort_values(\"date\") trước khi tạo đặc trưng.\n2. Tạo lag_1, lag_2, lag_7, lag_14 và roll_mean_7, roll_std_7 từ sales.shift(1).rolling(7) (tuyệt đối không để thiếu .shift(1)), kèm dayofweek, is_weekend, month.\n3. Đánh giá Naive (lag_1), Seasonal-Naive (lag_7) và Pipeline(StandardScaler + Ridge) qua 5-fold TimeSeriesSplit, in CV MAE và CV RMSE.\n4. Viết một hàm đối chứng cho thấy RMSE giảm giả tạo khi quên .shift(1) hoặc dùng KFold(shuffle=True).\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Mọi biến `rolling` trên cột `sales` có gọi `.shift(1)` trước `.rolling(...)` không?\n- [ ] Dữ liệu có được `sort_values(\"date\")` trước khi tính `shift` và chia `TimeSeriesSplit` không?\n- [ ] AI có đặt `StandardScaler` bên trong từng vòng lặp `TimeSeriesSplit` (hoặc trong `Pipeline`) thay vì `fit_transform` toàn bộ `X` trước CV không?\n- [ ] Code có so sánh ít nhất với `Naive` và `Seasonal-Naive` trên cùng các fold của `TimeSeriesSplit` không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nỞ góc nhìn thống kê chuỗi thời gian, `TimeSeriesSplit` thực hiện đánh giá dạng **expanding origin** với $K$ điểm cắt $T_1 < T_2 < \\dots < T_K$: ở fold $k$, mô hình học trên đoạn $[1, T_k]$ và kiểm định trên đoạn $[T_k + 1, T_{k+1}]$. So với một lần cắt đơn `train/test`, `TimeSeriesSplit` kiểm tra được độ ổn định của mô hình qua nhiều giai đoạn thời gian khác nhau (mùa thấp điểm, mùa cao điểm, khi xu hướng dịch chuyển).\n\nCần lưu ý hai tình huống tinh tế trong thực tế triển khai:\n- **Khoảng cách trễ dự báo (Forecast horizon $h > 1$):** Nếu bài toán đòi hỏi hôm nay phải dự báo cùng lúc `7` ngày tiếp theo thay vì chỉ ngày mai (`1-step`), thì tại bước $t + h$ ($h \\ge 2$), các giá trị $y_{t+1}, \\dots, y_{t+h-1}$ chưa xảy ra; lúc đó mọi đặc trưng lag cho ngày thứ $h$ chỉ được phép dùng từ `shift(h)` trở về trước, hoặc phải thực hiện dự báo đệ quy từng bước (recursive forecasting).\n- **Khoảng cách đệm (Gap) chống chồng lấn:** Trong tài chính khi mục tiêu là lợi suất gộp $5$ ngày tới, nhãn tại ngày $t$ chứa thông tin đến $t+5$, nên cần đặt tham số `gap=5` trong `TimeSeriesSplit(n_splits=5, gap=5)` để tập train không chạm vào nhãn đang mở của tập validation.\n\n## Tài liệu chính thức và tham khảo\n\n- pandas Developers (`pandas-docs`), *Time series / date functionality* (`Series.shift`, `Series.rolling`, `DatetimeIndex`).\n- scikit-learn Developers (`sklearn`), *TimeSeriesSplit* và *3.1 Cross-validation: evaluating estimator performance*.\n- Matplotlib Developers (`matplotlib-docs`), *Plotting dates and time series*."
+  },
+  "tierHeadings": {
+    "quick": [
+      {
+        "level": 2,
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
+      }
+    ],
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      }
+    ],
+    "deep": [
+      {
+        "level": 2,
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
+      }
+    ]
+  },
+  "readingStats": {
+    "quickWords": 854,
+    "summaryWords": 109,
+    "practiceWords": 494,
+    "deepWords": 275,
+    "defaultWords": 963,
+    "totalWords": 1732,
+    "quickMinutes": 7,
+    "practiceMinutes": 10,
+    "deepMinutes": 3
+  },
+  "diagramUrl": "diagrams/ts-01.svg",
+  "quizzes": [
+    {
+      "id": "ts-01-q1",
+      "type": "single_choice",
+      "question": "Khi tạo trung bình trượt 7 ngày cho biến mục tiêu `sales`, vì sao viết `df['sales'].rolling(7).mean()` (thiếu `.shift(1)`) lại gây ra lỗi Data Leakage nghiêm trọng?",
+      "options": [
+        "Vì cửa sổ trượt tại dòng `t` bao gồm cả giá trị `sales[t]` của chính ngày đang cần dự đoán, làm sai số giảm giả tạo",
+        "Vì `.rolling(7)` tự động xóa các cột phân loại",
+        "Vì pandas chỉ tính được `.rolling()` sau khi gọi `StandardScaler`",
+        "Vì thiếu `.shift(1)` khiến `rolling(7)` không sinh ra giá trị `NaN` ở đầu chuỗi"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Không gọi `.shift(1)` trước `.rolling(7)` làm cửa sổ gồm `[t-6 .. t]`, đưa trực tiếp mục tiêu `sales[t]` vào đặc trưng đầu vào (trên `retail_sales_daily.csv`, RMSE tụt ảo từ `10.4385` xuống `8.8418`)."
+    },
+    {
+      "id": "ts-01-q2",
+      "type": "single_choice",
+      "question": "Trên chuỗi doanh số bán lẻ theo ngày có chu kỳ cuối tuần rõ rệt (`retail_sales_daily.csv`), baseline nào bắt được nhịp thứ trong tuần mà không cần huấn luyện?",
+      "options": [
+        "`Naive` lấy `sales.shift(1)`",
+        "`Seasonal-Naive` lấy `sales.shift(7)` (doanh số đúng ngày này tuần trước)",
+        "Dự đoán hằng số `0` cho mọi ngày",
+        "`DummyRegressor` lấy giá trị nhỏ nhất lịch sử"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Trên `retail_sales_daily.csv`, `Seasonal-Naive` (`lag_7`) đạt CV RMSE `18.6081`, vượt trội `Naive` (`lag_1`, RMSE `20.2362`) nhờ khớp đúng thứ trong tuần."
+    },
+    {
+      "id": "ts-01-q3",
+      "type": "true_false",
+      "question": "Nếu đã tạo đầy đủ các cột trễ `lag_1..lag_7` và `shift(1).rolling(7).mean()`, ta có thể dùng `KFold(n_splits=5, shuffle=True)` để đánh giá mô hình chuỗi thời gian như dữ liệu bảng thông thường.",
+      "correctAnswer": false,
+      "explanation": "Sai. Dùng `KFold(shuffle=True)` vẫn làm dữ liệu tương lai (ví dụ thứ Bảy tuần sau) lọt vào tập huấn luyện khi mô hình dự đoán ngày ở giữa, dẫn tới RMSE ảo (`9.2620` so với `10.4385` của `TimeSeriesSplit`)."
+    },
+    {
+      "id": "ts-01-q4",
+      "type": "code_output",
+      "question": "Đoạn code pandas dưới đây tính đặc trưng `roll_mean_3` có `.shift(1)` sẽ in ra hai giá trị nào?\n```python\nimport pandas as pd\ns = pd.Series([10.0, 20.0, 30.0, 40.0, 50.0])\nroll = s.shift(1).rolling(3).mean()\nprint(round(float(roll.iloc[3]), 1), round(float(roll.iloc[4]), 1))\n```",
+      "options": [
+        "30.0 40.0",
+        "25.0 35.0",
+        "20.0 30.0",
+        "15.0 25.0"
+      ],
+      "correctAnswer": 2,
+      "explanation": "`s.shift(1)` tạo `[NaN, 10, 20, 30, 40]`. Tại chỉ số `3`, cửa sổ 3 phần tử là `(10+20+30)/3 = 20.0`; tại chỉ số `4`, cửa sổ là `(20+30+40)/3 = 30.0`, hoàn toàn không chứa `50.0`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ts-01-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm tra rò rỉ trong đoạn code tạo đặc trưng chuỗi thời gian",
+      "dataset": "datasets/retail_sales_daily.csv",
+      "prompt": "Đọc đoạn code tạo đặc trưng chuỗi thời gian dưới đây và trả về 4 câu trả lời trong `inspect_ts_feature_block()`:\n1. `'sorted_by_date'`: Bool cho biết dữ liệu đã được sắp xếp tăng dần theo `date` trước khi tạo lag chưa.\n2. `'rolling_has_leakage'`: Bool cho biết cột `roll_7` có rò rỉ dữ liệu tương lai/mục tiêu không.\n3. `'leakage_cause'`: Chuỗi giải thích nguyên nhân rò rỉ.\n4. `'valid_splitter'`: Tên bộ chia chuẩn của `scikit-learn` cần thay thế cho `KFold`.",
+      "starterCode": "# Đoạn code cần đọc:\n# df[\"date\"] = pd.to_datetime(df[\"date\"])\n# df = df.sort_values(\"date\").reset_index(drop=True)\n# df[\"lag_1\"] = df[\"sales\"].shift(1)\n# df[\"roll_7\"] = df[\"sales\"].rolling(7).mean()\n# scores = cross_val_score(Ridge(), X, y, cv=KFold(n_splits=5, shuffle=True))\n\ndef inspect_ts_feature_block() -> dict:\n    return {\n        \"sorted_by_date\": None,\n        \"rolling_has_leakage\": None,\n        \"leakage_cause\": \"\",\n        \"valid_splitter\": \"\",\n    }\n\nprint(inspect_ts_feature_block())",
+      "sampleInput": "Đoạn code sort theo date, tạo lag_1, rolling(7) trực tiếp và dùng KFold(shuffle=True)",
+      "sampleOutput": "{'sorted_by_date': True, 'rolling_has_leakage': True, 'leakage_cause': 'Quên .shift(1) trước .rolling(7) khiến giá trị mục tiêu sales[t] lọt vào đặc trưng.', 'valid_splitter': 'TimeSeriesSplit'}",
+      "hints": [
+        "Kiểm tra dòng `df.sort_values('date')` ở đầu đoạn code.",
+        "Soi dòng `df['sales'].rolling(7).mean()` xem có `.shift(1)` trước `.rolling(7)` không.",
+        "Chuỗi thời gian bắt buộc dùng `TimeSeriesSplit`."
+      ],
+      "solution": "def inspect_ts_feature_block() -> dict:\n    return {\n        \"sorted_by_date\": True,\n        \"rolling_has_leakage\": True,\n        \"leakage_cause\": \"Quên .shift(1) trước .rolling(7) khiến giá trị mục tiêu sales[t] lọt vào đặc trưng.\",\n        \"valid_splitter\": \"TimeSeriesSplit\",\n    }",
+      "explanation": "Dù đã sort đúng thứ tự ngày, đoạn code vẫn mắc hai lỗi: quên `.shift(1)` làm `roll_7` chứa `sales[t]`, và dùng `KFold(shuffle=True)` làm rò rỉ tương lai.",
+      "rubric": [
+        "Nhận ra dữ liệu đã sort nhưng `rolling(7)` bị rò rỉ do thiếu `.shift(1)`.",
+        "Chỉ định đúng `TimeSeriesSplit`."
+      ]
+    },
+    {
+      "id": "ts-01-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi quên .shift(1) và KFold trên retail_sales_daily.csv",
+      "dataset": "datasets/retail_sales_daily.csv",
+      "prompt": "Đoạn code gốc tính `df['sales'].rolling(7).mean()` (thiếu `.shift(1)`) và dùng `KFold(shuffle=True)`. Hãy viết lại hàm `fixed_retail_tscv(df_retail)` để:\n1. Chuyển `date` sang datetime và `sort_values('date')`.\n2. Tạo `lag_1 = sales.shift(1)`, `lag_7 = sales.shift(7)`, `roll_mean_7 = sales.shift(1).rolling(7).mean()`, `dayofweek`, rồi `dropna().reset_index(drop=True)`.\n3. Đánh giá `Pipeline([('sc', StandardScaler()), ('reg', Ridge(alpha=1.0))])` qua `TimeSeriesSplit(n_splits=5)` trên 7 cột `['lag_1', 'lag_7', 'roll_mean_7', 'dayofweek', 'promo', 'is_holiday', 'temperature_c']`, trả về CV RMSE trung bình làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import TimeSeriesSplit\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef fixed_retail_tscv(df_retail: pd.DataFrame) -> float:\n    # Sửa lỗi thiếu .shift(1) và dùng TimeSeriesSplit tại đây\n    pass\n\ndf_r = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(fixed_retail_tscv(df_r))",
+      "sampleInput": "datasets/retail_sales_daily.csv (730 dòng)",
+      "sampleOutput": "10.9219",
+      "hints": [
+        "Gọi `work['roll_mean_7'] = work['sales'].shift(1).rolling(7).mean()`.",
+        "Tách `tr_idx, va_idx` bằng `TimeSeriesSplit(n_splits=5).split(X)`.",
+        "Fit `Pipeline([('sc', StandardScaler()), ('reg', Ridge(alpha=1.0))])` trên `X[tr_idx], y[tr_idx]` và tính `root_mean_squared_error` trên `va_idx`."
+      ],
+      "solution": "def fixed_retail_tscv(df_retail: pd.DataFrame) -> float:\n    work = df_retail.copy()\n    work[\"date\"] = pd.to_datetime(work[\"date\"])\n    work = work.sort_values(\"date\").reset_index(drop=True)\n    work[\"lag_1\"] = work[\"sales\"].shift(1)\n    work[\"lag_7\"] = work[\"sales\"].shift(7)\n    work[\"roll_mean_7\"] = work[\"sales\"].shift(1).rolling(7).mean()\n    work[\"dayofweek\"] = work[\"date\"].dt.dayofweek\n    work = work.dropna().reset_index(drop=True)\n    feats = [\"lag_1\", \"lag_7\", \"roll_mean_7\", \"dayofweek\", \"promo\", \"is_holiday\", \"temperature_c\"]\n    X = work[feats].to_numpy()\n    y = work[\"sales\"].to_numpy()\n    tscv = TimeSeriesSplit(n_splits=5)\n    rmses = []\n    for tr_idx, va_idx in tscv.split(X):\n        pipe = Pipeline([(\"sc\", StandardScaler()), (\"reg\", Ridge(alpha=1.0))]).fit(X[tr_idx], y[tr_idx])\n        pred = pipe.predict(X[va_idx])\n        rmses.append(float(root_mean_squared_error(y[va_idx], pred)))\n    return round(float(np.mean(rmses)), 4)",
+      "explanation": "Đặt `.shift(1)` trước `.rolling(7)` và dùng `TimeSeriesSplit(n_splits=5)` cho kết quả trung thực là `10.9219` mà không dính dữ liệu tương lai.",
+      "rubric": [
+        "Sửa đúng `sales.shift(1).rolling(7).mean()`.",
+        "Chuyển sang `TimeSeriesSplit(n_splits=5)` và đặt `StandardScaler` trong `Pipeline`."
+      ]
+    },
+    {
+      "id": "ts-01-ex3",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tạo bộ đặc trưng trễ và đo hai mốc Baseline",
+      "dataset": "datasets/retail_sales_daily.csv",
+      "prompt": "Viết hàm `build_lag_and_baselines(df_retail)` thực hiện:\n1. Tạo `lag_1`, `lag_7`, `roll_mean_7 = sales.shift(1).rolling(7).mean()`, `dayofweek` và `is_weekend = (dayofweek >= 5).astype(int)`.\n2. Loại bỏ các dòng đầu chứa `NaN` bằng `dropna().reset_index(drop=True)`.\n3. Trả về dictionary gồm `rows_after_dropna`, `naive_rmse` (dùng `lag_1`) và `seasonal_naive_rmse` (dùng `lag_7`) trên toàn bộ bảng sạch.",
+      "starterCode": "import pandas as pd\nfrom sklearn.metrics import root_mean_squared_error\n\ndef build_lag_and_baselines(df_retail: pd.DataFrame) -> dict[str, object]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf_r = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(build_lag_and_baselines(df_r))",
+      "sampleInput": "datasets/retail_sales_daily.csv (730 dòng)",
+      "sampleOutput": "{'rows_after_dropna': 723, 'naive_rmse': 19.9309, 'seasonal_naive_rmse': 18.2936}",
+      "hints": [
+        "Vì cửa sổ dài nhất là `lag_7` và `shift(1).rolling(7)` cùng mất `7` dòng đầu, `730 - 7 = 723` dòng hợp lệ.",
+        "Dùng `root_mean_squared_error(work['sales'], work['lag_1'])` cho Naive và `work['lag_7']` cho Seasonal-Naive."
+      ],
+      "solution": "def build_lag_and_baselines(df_retail: pd.DataFrame) -> dict[str, object]:\n    work = df_retail.copy()\n    work[\"date\"] = pd.to_datetime(work[\"date\"])\n    work = work.sort_values(\"date\").reset_index(drop=True)\n    work[\"lag_1\"] = work[\"sales\"].shift(1)\n    work[\"lag_7\"] = work[\"sales\"].shift(7)\n    work[\"roll_mean_7\"] = work[\"sales\"].shift(1).rolling(7).mean()\n    work[\"dayofweek\"] = work[\"date\"].dt.dayofweek\n    work[\"is_weekend\"] = (work[\"dayofweek\"] >= 5).astype(int)\n    work = work.dropna().reset_index(drop=True)\n    return {\n        \"rows_after_dropna\": int(len(work)),\n        \"naive_rmse\": round(float(root_mean_squared_error(work[\"sales\"], work[\"lag_1\"])), 4),\n        \"seasonal_naive_rmse\": round(float(root_mean_squared_error(work[\"sales\"], work[\"lag_7\"])), 4),\n    }",
+      "explanation": "Mất 7 dòng đầu để khởi tạo `lag_7` và `shift(1).rolling(7)`. Trên `723` ngày còn lại, `Seasonal-Naive` (`18.2936`) vượt rõ `Naive` (`19.9309`) nhờ chu kỳ 7 ngày.",
+      "rubric": [
+        "Tạo đủ 5 đặc trưng thời gian và gọi `dropna()`.",
+        "Tính chính xác RMSE của Naive và Seasonal-Naive."
+      ]
+    },
+    {
+      "id": "ts-01-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): Naive vs Seasonal-Naive vs Ridge trên 5-fold TimeSeriesSplit",
+      "dataset": "datasets/retail_sales_daily.csv",
+      "prompt": "Viết hàm `compare_tscv_models(df_retail)` đánh giá cùng lúc `Naive`, `SeasonalNaive`, và `Ridge` (`Pipeline([StandardScaler, Ridge(alpha=5.0)])` dùng `['lag_1', 'lag_7', 'roll_mean_7', 'dayofweek', 'is_weekend', 'promo', 'is_holiday', 'temperature_c']`) trên cùng 5 fold của `TimeSeriesSplit(n_splits=5)`, trả về dictionary CV RMSE trung bình làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import TimeSeriesSplit\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef compare_tscv_models(df_retail: pd.DataFrame) -> dict[str, float]:\n    # So sánh công bằng 3 phương pháp trên cùng TimeSeriesSplit\n    pass\n\ndf_r = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(compare_tscv_models(df_r))",
+      "sampleInput": "datasets/retail_sales_daily.csv (723 dòng sạch sau dropna)",
+      "sampleOutput": "{'Naive': 20.1804, 'SeasonalNaive': 18.5797, 'Ridge': 10.6553}",
+      "hints": [
+        "Trên từng `(tr_idx, va_idx)` của `TimeSeriesSplit(n_splits=5)`, tính RMSE cho `lag_1[va_idx]`, `lag_7[va_idx]` và dự đoán của `Ridge`.",
+        "Lấy trung bình qua 5 fold bằng `np.mean(...)` và làm tròn 4 chữ số."
+      ],
+      "solution": "def compare_tscv_models(df_retail: pd.DataFrame) -> dict[str, float]:\n    work = df_retail.copy()\n    work[\"date\"] = pd.to_datetime(work[\"date\"])\n    work = work.sort_values(\"date\").reset_index(drop=True)\n    work[\"lag_1\"] = work[\"sales\"].shift(1)\n    work[\"lag_7\"] = work[\"sales\"].shift(7)\n    work[\"roll_mean_7\"] = work[\"sales\"].shift(1).rolling(7).mean()\n    work[\"dayofweek\"] = work[\"date\"].dt.dayofweek\n    work[\"is_weekend\"] = (work[\"dayofweek\"] >= 5).astype(int)\n    work = work.dropna().reset_index(drop=True)\n    feats = [\"lag_1\", \"lag_7\", \"roll_mean_7\", \"dayofweek\", \"is_weekend\", \"promo\", \"is_holiday\", \"temperature_c\"]\n    X, y = work[feats].to_numpy(), work[\"sales\"].to_numpy()\n    tscv = TimeSeriesSplit(n_splits=5)\n    n_s, sn_s, r_s = [], [], []\n    for tr_idx, va_idx in tscv.split(X):\n        n_s.append(float(root_mean_squared_error(y[va_idx], work[\"lag_1\"].iloc[va_idx])))\n        sn_s.append(float(root_mean_squared_error(y[va_idx], work[\"lag_7\"].iloc[va_idx])))\n        pipe = Pipeline([(\"sc\", StandardScaler()), (\"reg\", Ridge(alpha=5.0))]).fit(X[tr_idx], y[tr_idx])\n        r_s.append(float(root_mean_squared_error(y[va_idx], pipe.predict(X[va_idx]))))\n    return {\"Naive\": round(float(np.mean(n_s)), 4), \"SeasonalNaive\": round(float(np.mean(sn_s)), 4), \"Ridge\": round(float(np.mean(r_s)), 4)}",
+      "explanation": "`Ridge` kết hợp trễ, lịch và biến ngoại sinh giảm CV RMSE xuống `10.6553`, gần một nửa so với `Naive` (`20.1804`) và vượt xa `SeasonalNaive` (`18.5797`).",
+      "rubric": [
+        "Đánh giá cả 3 mô hình trên cùng 5 fold `TimeSeriesSplit`.",
+        "Tránh mọi rò rỉ dữ liệu tương lai trong đặc trưng và scaling."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

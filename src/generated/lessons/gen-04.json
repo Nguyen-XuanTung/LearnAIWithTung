@@ -1,0 +1,275 @@
+{
+  "id": "gen-04",
+  "slug": "tool-calling-ai-agents",
+  "course": "genai-llm",
+  "order": 4,
+  "title": "Tool Calling, AI Agents và Agent Workflows",
+  "englishTitle": "Tool Calling & Agent Workflows",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 15,
+  "prerequisites": [
+    "gen-01",
+    "gen-03"
+  ],
+  "tags": [
+    "tool-calling",
+    "ai-agents",
+    "workflows"
+  ],
+  "sources": [
+    "hf-nlp",
+    "fastapi-docs"
+  ],
+  "libraries": [
+    "python",
+    "pydantic"
+  ],
+  "objectives": [
+    "Định nghĩa schema công cụ (tool signature, validation, timeout) để LLM gọi hàm Python an toàn.",
+    "Phân biệt quy trình cố định (workflow) với tác tử tự chủ vòng lặp (agent loop có giới hạn bước).",
+    "Kiểm thử thực thi tool và ghi log vết gọi để debug hành vi agent."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "tiers": {
+    "quick": "## Bài toán thực tế\n\nKhi trợ lý AI không chỉ trả lời câu hỏi tĩnh từ RAG mà cần tra cứu đơn hàng `ORD-1024`, tính số tiền hoàn trả theo quy định 7 ngày và đối chiếu chính sách vận chuyển, LLM tự nó không thể truy cập trực tiếp vào cơ sở dữ liệu nội bộ hay thực hiện phép tính tài chính chính xác tuyệt đối.\n\nĐưa công cụ cho LLM giải quyết vấn đề trên, nhưng nếu triển khai cẩu thả sẽ phát sinh 3 rủi ro nghiêm trọng:\n1. LLM gọi sai tên hàm không tồn tại hoặc truyền sai định dạng tham số (ví dụ truyền `\"1024\"` thay vì `\"ORD-1024\"`).\n2. Mô hình rơi vào vòng lặp vô hạn (infinite loop) khi tự gọi đi gọi lại một công cụ thất bại, làm cháy ngân sách API.\n3. Gắn nhầm `eval()` hoặc cho LLM tùy ý sinh lệnh SQL/Shell không qua Allow-list Registry gây lỗ hổng thực thi mã tùy ý.\n\n## Lý thuyết đủ dùng\n\n![So sánh Fixed Agent Workflow và Autonomous Tool-Calling Loop an toàn](/diagrams/gen-04.svg)\n\n**Quan sát hình:** Hình bên trái là **Fixed Agent Workflow** với chuỗi bước xác định sẵn (tra đơn -> tính tiền hoàn -> trả lời), chi phí và độ trễ ổn định. Hình bên phải là **Autonomous Agent Loop** hoạt động theo chu kỳ `Plan -> Validate Schema -> Safe Dispatch -> Observe`: mỗi lời gọi hàm đi qua Pydantic validation; nếu sai, lỗi cấu trúc được gửi lại như một `observation` để LLM tự sửa tham số, đồng thời bộ đếm `max_steps` luôn đóng vai trò cầu chì ngắt mạch.\n\nBa nguyên tắc vàng khi thiết kế hệ thống gọi công cụ:\n1. **Allow-list Registry thay vì thực thi động**: LLM chỉ chọn tên hàm từ danh sách đăng ký tĩnh (`TOOL_REGISTRY`). Không bao giờ truyền chuỗi từ LLM vào `eval`, `exec`, hay câu SQL ghép chuỗi.\n2. **Validation Error là tín hiệu học tại thời điểm chạy**: khi `OrderLookupArgs` từ chối `\"1024\"`, việc trả về chuỗi `\"Sai tham số tại ('order_id',): String should match pattern '^ORD-\\\\d{4}$'\"` giúp mô hình tự điều chỉnh thành `\"ORD-1024\"` ngay ở bước kế tiếp.\n3. **Ưu tiên Workflow trước, Agent sau**: nếu quy trình nghiệp vụ đã biết trước thứ tự bước (ví dụ 90% ca hỗ trợ hoàn tiền chỉ gồm 2 bước tuần tự), hãy dùng **Fixed Workflow** (rẻ, nhanh, dễ test) thay vì nhường quyền điều phối hoàn toàn cho vòng lặp Agent tự trị.\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Kiến trúc | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| Fixed Agent Workflow | Quy trình nghiệp vụ ổn định, số bước cố định (như tra cứu -> tính toán -> phản hồi), cần độ tin cậy và độ trễ thấp | Bài toán có đường đi phụ thuộc nhiều vào dữ liệu trả về không đoán trước được |\n| Autonomous Agent Loop (có `max_steps`) | Tác vụ nghiên cứu, gỡ lỗi hoặc xử lý yêu cầu đa nhánh phức tạp cần phản ứng linh hoạt với kết quả quan sát trung gian | Các nghiệp vụ đơn giản 1-2 bước (gây dư thừa lượt gọi LLM, tốn chi phí và khó tái lập) |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| Pydantic v2 | Kiểm định chặt chẽ tham số từng tool trước khi chạm backend | `BaseModel`, `Field(pattern=...)`, `model_validate()` | Input: `dict` args từ LLM; Output: object tham số hợp lệ hoặc lỗi | Quên `Field(ge=0)` cho số tiền/số ngày hoặc thiếu regex khóa định dạng ID | JSON Schema Validator thuần |\n| FastAPI (Sản xuất) | Công bố tool nội bộ thành microservice REST API có sẵn OpenAPI schema cho Agent gọi | `FastAPI()`, `@app.post(...)`, `Depends()` | Input: Pydantic request model; Output: JSON observation có cấu trúc | Chưa tách biệt tool chỉ đọc (`GET`) và tool ghi dữ liệu có tác dụng phụ (`POST/DELETE`) cần xác nhận người dùng | MCP (Model Context Protocol) server |\n| Python `dataclasses` + `time` | Lưu vết thực thi `TraceStep` để kiểm toán từng bước gọi hàm | `perf_counter()`, `ToolSpec` | Input: kết quả từng tool; Output: log cấu trúc `step`, `tool`, `ok`, `latency_ms` | Không ghi lại `Trace Log` làm đội ngũ không thể gỡ lỗi khi Agent trả sai | OpenTelemetry, LangSmith |\n| OpenAI / Gemini / Anthropic SDK (Sản xuất) | Cung cấp danh sách `tools` JSON Schema cho LLM và nhận về `tool_calls` | `tools=[...]`, `tool_choice=\"auto\"` | Input: lịch sử hội thoại + schema; Output: lời gọi tool hoặc câu trả lời cuối | Không truyền kết quả tool kèm đúng `tool_call_id` trong lịch sử tin nhắn | `LangGraph`, `SmolAgents` |\n\n## Workflow thực tế\n\n1. **Liệt kê và phân quyền Tool**: tách riêng tool chỉ đọc an toàn (`lookup_order`, `search_policy`) khỏi hành động nhạy cảm (chuyển khoản, xóa dữ liệu - vốn luôn cần Human-in-the-Loop).\n2. **Định nghĩa Pydantic Schema cho từng Tool**: đặt `pattern`, phạm vi số (`ge`, `le`) và `description` rõ ràng để LLM hiểu đúng định dạng ngay từ đầu.\n3. **Cài đặt `dispatch_tool` an toàn**: kiểm tra tên tool trong `TOOL_REGISTRY`, xác thực tham số bằng `model_validate`, bắt ngoại lệ trả về JSON `{\"ok\": False, \"error\": ...}` kèm thời gian thực thi `latency_ms`.\n4. **Giới hạn `max_steps` và theo dõi `TraceStep`**: chạy vòng lặp phản hồi lỗi Schema nếu có, nhưng ngắt ngay với trạng thái `STOPPED_MAX_STEPS` nếu chạm trần bước.\n5. **Tối ưu kiến trúc**: trích các nhánh thường gặp nhất ra thành **Fixed Workflow** thuần túy để giảm số lượt gọi LLM từ 4-5 lần xuống còn 1-2 lần gọi hoặc thậm chí 0 lần LLM ở phần điều phối.",
+    "summary": "## Tổng kết nhanh\n\n- Không bao giờ để LLM thực thi mã tùy ý; mọi công cụ phải nằm trong Allow-list Registry và đi qua Pydantic validation.\n- Trả thông báo `ValidationError` có cấu trúc cho LLM ở bước tiếp theo giúp Agent tự sửa lỗi định dạng tham số một cách đáng tin cậy.\n- Luôn đặt cầu chì `max_steps` để chặn đứng vòng lặp vô hạn và bảo vệ chi phí hệ thống.\n- Trong phần lớn bài toán doanh nghiệp, **Fixed Workflow** đơn giản luôn nhanh, rẻ và dễ kiểm soát hơn **Autonomous Agent Loop**.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [gen-04.py](file:///examples/genai-llm/gen-04.py) cài đặt hoàn chỉnh hai mô hình điều phối công cụ chạy offline 100%:\n\n- **Khối `tool_schemas`**: định nghĩa 3 Pydantic model chuẩn hóa tham số (`OrderLookupArgs` với regex `^ORD-\\d{4}$`, `RefundCalcArgs` với số tiền dương và số ngày `0..365`, `PolicySearchArgs`), cùng `TOOL_REGISTRY` chỉ cho phép 3 hàm Python thuần tương ứng.\n- **Khối `safe_dispatcher`**: hàm `dispatch_tool` kiểm tra tính hợp lệ của tên tool, xác thực tham số qua `spec.args_model.model_validate(raw_args)`, gọi hàm thực thi và đo thời gian `latency_ms` ở mức sub-millisecond.\n- **Khối `agent_loop`**: xây dựng cả `run_agent_loop` (kèm planner mô phỏng kịch bản sai mã đơn ở bước 1 rồi tự sửa ở bước 2, và kịch bản kẹt vòng lặp vượt `max_steps=3`) lẫn `run_fixed_workflow` (thực thi tuần tự cố định chỉ trong 2 bước).\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/genai-llm/gen-04.py`, toàn bộ log thực thi ghi lại các bước như sau:\n\n```text\n=== 1. Chạy Agent Loop với phục hồi lỗi Pydantic Schema và Trace Log ===\nTrạng thái: COMPLETED | Số bước: 4\nCâu trả lời cuối: Đơn ORD-1024 đủ điều kiện hoàn 1,200,000 đồng (phí 0 đồng).\n  Step 1 | tool=lookup_order | ok=False | obs={'ok': False, 'error': \"Sai tham số tại ('order_id',): String should match pattern '^ORD-\\\\d{4}$'\", 'latency_ms': 0.665}\n  Step 2 | tool=lookup_order | ok=True | obs={'ok': True, 'data': {'found': True, 'order_id': 'ORD-1024', 'item': 'Bàn phím cơ', 'amount_vnd': 1200000, 'days_since_delivery': 5, 'status': 'delivered'}, 'latency_ms': 0.423}\n  Step 3 | tool=calculate_refund | ok=True | obs={'ok': True, 'data': {'eligible': True, 'refund_vnd': 1200000, 'fee_vnd': 0}, 'latency_ms': 0.016}\n```\n\nCác kết quả đối chiếu còn lại cho thấy rõ hai cơ chế an toàn:\n- Khi cho planner cố tình lặp truy vấn hỏng trong kịch bản vòng lặp vô hạn với `max_steps = 3`, hàm ngắt đúng hạn tại bước thứ 3: `Trạng thái chặn vòng lặp: STOPPED_MAX_STEPS | Steps=3`.\n- Khi chuyển bài toán cố định trên sang `run_fixed_workflow`, hệ thống hoàn thành chính xác trong đúng 2 bước xác định không qua vòng lặp thử sai: `Fixed Workflow: status=COMPLETED | steps=2 | Đơn ORD-1024 hoàn 1,200,000 đồng.`\n\n## AI Coding Practice\n\nDùng prompt dưới đây để nhờ AI dựng bộ khung Tool Dispatcher an toàn:\n\n```text\nViết bộ khung Tool Calling bằng Python và Pydantic v2 gồm: (1) Registry ánh xạ tên tool sang Pydantic args model và hàm thực thi, tuyệt đối không dùng eval/exec; (2) hàm dispatch_tool kiểm tra tên tool trong Registry, validate tham số, trả về dictionary chuẩn {ok, data, error, latency_ms}; (3) vòng lặp run_agent_loop có giới hạn max_steps, ghi lại TraceStep từng bước và dừng an toàn với trạng thái STOPPED_MAX_STEPS nếu vượt ngân sách.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Có chắc chắn code không dùng `eval()`, `getattr()` không kiểm soát hay chạy câu lệnh shell từ chuỗi LLM sinh ra không?\n- [ ] Khi tham số tool không hợp lệ, `dispatch_tool` có trả thông báo lỗi có ích cho LLM tự sửa thay vì làm sập chương trình không?\n- [ ] Tham số `max_steps` có phải điều kiện dừng cứng trong vòng lặp `for/while` không?\n- [ ] Các hành động có tác dụng phụ ghi dữ liệu hoặc tài chính có được tách riêng khỏi nhóm công cụ tự động chạy không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Chuyển đổi từ ReAct tự do sang Typed Graph Workflow\n\nMẫu ReAct cổ điển (`Thought -> Action -> Observation`) rất linh hoạt ở giai đoạn thử nghiệm (PoC), nhưng trong sản xuất thường gặp ba vấn đề: khó dự đoán chi phí token, nhạy cảm với thay đổi nhỏ trong prompt, và dễ lặp bước thừa khi một tool trả về rỗng. Khi đã tích lũy đủ log thực tế từ giai đoạn PoC, đội ngũ kỹ thuật thường chuyển luồng chạy thành **Stateful Directed Graph** (như máy trạng thái hoặc mô hình LangGraph), trong đó LLM chỉ đảm nhận đúng các nút phân nhánh hoặc trích xuất dữ liệu đầu cuối, còn toàn bộ phần chuyển trạng thái, kiểm tra điều kiện số tiền và gọi API thanh toán nằm trong code Python có unit test 100%.\n\n### Thiết kế Idempotency cho các Tool có tác dụng phụ\n\nNếu Agent phải thực hiện thao tác thay đổi dữ liệu (ví dụ tạo phiếu hoàn tiền `create_refund_ticket`), mạng chập chờn hoặc vòng lặp retry có thể làm Agent gọi hàm đó 2 lần cho cùng một đơn hàng. Do đó mọi công cụ ghi dữ liệu cần nhận thêm trường `idempotency_key` (ví dụ ghép từ `conversation_id` + `order_id` + `action`) để backend đảm bảo gọi lặp 2 lần vẫn chỉ thực thi giao dịch đúng 1 lần.\n\n## Tài liệu chính thức và tham khảo\n\n- `hf-nlp`: Hugging Face NLP Course và Agents Course, giới thiệu Tool Calling, Function Calling và vòng lặp ReAct an toàn.\n- `fastapi-docs`: Tài liệu FastAPI về tích hợp Pydantic v2 validation cho API công cụ phục vụ Agent và sinh OpenAPI Schema tự động."
+  },
+  "tierHeadings": {
+    "quick": [
+      {
+        "level": 2,
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
+      }
+    ],
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      }
+    ],
+    "deep": [
+      {
+        "level": 2,
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "Chuyển đổi từ ReAct tự do sang Typed Graph Workflow",
+        "id": "chuyen-doi-tu-react-tu-do-sang-typed-graph-workflow"
+      },
+      {
+        "level": 3,
+        "text": "Thiết kế Idempotency cho các Tool có tác dụng phụ",
+        "id": "thiet-ke-idempotency-cho-cac-tool-co-tac-dung-phu"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
+      }
+    ]
+  },
+  "readingStats": {
+    "quickWords": 1003,
+    "summaryWords": 99,
+    "practiceWords": 375,
+    "deepWords": 288,
+    "defaultWords": 1102,
+    "totalWords": 1765,
+    "quickMinutes": 8,
+    "practiceMinutes": 10,
+    "deepMinutes": 3
+  },
+  "diagramUrl": "diagrams/gen-04.svg",
+  "quizzes": [
+    {
+      "id": "gen04-q1",
+      "type": "single_choice",
+      "question": "Vì sao Safe Tool Dispatcher phải dùng Allow-list Registry thay vì gọi trực tiếp eval() hoặc getattr() tự do trên chuỗi tên hàm do LLM sinh ra?",
+      "options": [
+        "Vì Python không hỗ trợ eval() với tham số chuỗi.",
+        "Để ngăn lỗ hổng thực thi mã tùy ý (RCE) nếu LLM bị đánh lừa sinh ra tên hàm nguy hiểm hoặc lệnh hệ thống.",
+        "Để giảm số lượng trường trong Pydantic.",
+        "Vì Allow-list Registry tự động kết nối GPU."
+      ],
+      "correctAnswer": 1,
+      "explanation": "Allow-list Registry giới hạn chặt Agent chỉ được kích hoạt các hàm đã khai báo trước kèm Pydantic schema riêng, triệt tiêu rủi ro thực thi hàm không mong muốn."
+    },
+    {
+      "id": "gen04-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Khi gặp quy trình nghiệp vụ 2-3 bước cố định và đã biết rõ thứ tự (ví dụ tra đơn hàng rồi tính tiền hoàn), nên ưu tiên dùng Fixed Workflow thay vì Autonomous Agent Loop.",
+      "correctAnswer": true,
+      "explanation": "Fixed Workflow nhanh hơn, chi phí gọi LLM thấp hơn, dễ kiểm thử đơn vị và không có rủi ro kẹt vòng lặp vô hạn."
+    },
+    {
+      "id": "gen04-q3",
+      "type": "code_output",
+      "question": "Đoạn code kiểm tra Pydantic Schema công cụ sau trả về kết quả nào?\n```python\nfrom pydantic import BaseModel, Field, ValidationError\n\nclass OrderArgs(BaseModel):\n    order_id: str = Field(pattern=r'^ORD-\\d{4}$')\n\ntry:\n    OrderArgs.model_validate({'order_id': '1024'})\n    print('OK')\nexcept ValidationError:\n    print('INVALID_ORDER_ID')\n```",
+      "options": [
+        "OK",
+        "TypeError",
+        "INVALID_ORDER_ID",
+        "ValueError"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Chuỗi '1024' thiếu tiền tố 'ORD-' theo biểu thức '^ORD-\\d{4}$', nên Pydantic ném ValidationError và chương trình in 'INVALID_ORDER_ID'."
+    },
+    {
+      "id": "gen04-q4",
+      "type": "single_choice",
+      "question": "Chốt chặn max_steps trong run_agent_loop có vai trò gì?",
+      "options": [
+        "Tự động bỏ qua kiểm định Pydantic.",
+        "Tăng nhiệt độ LLM sau mỗi bước.",
+        "Xóa bỏ lịch sử observation sau 1 bước.",
+        "Ngắt mạch an toàn (circuit breaker) ngăn Agent gọi tool lặp vô hạn gây cháy ngân sách API."
+      ],
+      "correctAnswer": 3,
+      "explanation": "max_steps đóng vai trò cầu chì ngân sách, dừng vòng lặp ngay khi chạm ngưỡng bước cho phép và trả trạng thái STOPPED_MAX_STEPS."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "gen04-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Khóa tham số công cụ với Pydantic v2 và Allow-list Registry",
+      "dataset": "Kho đơn hàng giả lập ORD-1024",
+      "prompt": "Định nghĩa OrderLookupArgs (order_id khớp regex ^ORD-\\d{4}$) và TOOL_REGISTRY cho phép tra cứu từ kho giả lập. Kiểm chứng trường hợp truyền '1024' bị từ chối và 'ORD-1024' trả về thông tin đơn.",
+      "starterCode": "from pydantic import BaseModel, Field\n\nclass OrderLookupArgs(BaseModel):\n    order_id: str = Field(pattern=r'^ORD-\\d{4}$')\n\n# TODO: Định nghĩa hàm lookup_order và TOOL_REGISTRY\n",
+      "sampleInput": "'1024' và 'ORD-1024'",
+      "sampleOutput": "{'ok': False} rồi {'ok': True, 'amount_vnd': 1200000}",
+      "hints": [
+        "Đóng gói mỗi tool trong TOOL_REGISTRY gồm args_model và fn.",
+        "Trả dict {'ok': True, 'data': ...} khi hợp lệ và {'ok': False, 'error': ...} khi ValidationError."
+      ],
+      "solution": "Tạo lớp OrderLookupArgs, tra bảng ORDERS và trả observation có cấu trúc thống nhất để Agent đọc hiểu.",
+      "explanation": "Registry tĩnh giúp kiểm soát tuyệt đối bề mặt API mà Agent được chạm tới.",
+      "rubric": [
+        "order_id bị chặn nếu không đúng mẫu ORD-xxxx.",
+        "Trả cấu trúc observation chuẩn có trường ok."
+      ]
+    },
+    {
+      "id": "gen04-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Thêm Tool tính hoàn tiền có kiểm tra ràng buộc số dương",
+      "dataset": "Quy định hoàn tiền 7 ngày",
+      "prompt": "Bổ sung RefundCalcArgs(amount_vnd > 0, days_since_delivery trong 0..365) và hàm calculate_refund (miễn phí nếu <= 7 ngày, quá 7 ngày không đủ điều kiện). Đăng ký vào TOOL_REGISTRY.",
+      "starterCode": "from pydantic import BaseModel, Field\n\nclass RefundCalcArgs(BaseModel):\n    amount_vnd: int = Field(gt=0)\n    days_since_delivery: int = Field(ge=0, le=365)\n\n# TODO: Hàm calculate_refund và đăng ký Registry\n",
+      "sampleInput": "amount_vnd=1200000, days_since_delivery=5",
+      "sampleOutput": "{'eligible': True, 'refund_vnd': 1200000, 'fee_vnd': 0}",
+      "hints": [
+        "Kiểm tra điều kiện args.days_since_delivery <= 7.",
+        "Nếu quá 7 ngày trả {'eligible': False, 'refund_vnd': 0, 'fee_vnd': 0}."
+      ],
+      "solution": "Hàm tính hoàn tiền tách rời logic nghiệp vụ chuẩn xác bằng Python thuần thay vì nhờ LLM tính nhẩm.",
+      "explanation": "LLM không nên làm phép tính tài chính trong đầu; hãy giao phần tính toán xác định cho Tool và chỉ dùng LLM diễn giải kết quả.",
+      "rubric": [
+        "Chặn amount_vnd <= 0 và days_since_delivery < 0.",
+        "Áp dụng đúng quy tắc 7 ngày."
+      ]
+    },
+    {
+      "id": "gen04-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa Agent Loop bị kẹt vòng lặp vô hạn khi thiếu max_steps",
+      "dataset": "Kịch bản planner liên tục gửi tham số sai",
+      "prompt": "Vòng lặp while True dưới đây sẽ treo vĩnh viễn nếu planner không bao giờ trả final_answer. Hãy chuyển thành vòng lặp có giới hạn max_steps=3, ghi lại Trace Log và trả trạng thái STOPPED_MAX_STEPS khi chạm trần.",
+      "starterCode": "def buggy_agent_loop(planner, dispatcher):\n    history = []\n    while True:\n        action = planner(history)\n        if action['type'] == 'final':\n            return action['text']\n        obs = dispatcher(action['tool'], action['args'])\n        history.append(obs)\n",
+      "sampleInput": "planner luôn trả tool lookup_order hỏng 10 lần liên tiếp, max_steps=3",
+      "sampleOutput": "status='STOPPED_MAX_STEPS', steps=3",
+      "hints": [
+        "Lặp for step in range(1, max_steps + 1).",
+        "Lưu trace list các dict {step, tool, ok, latency_ms} để kiểm toán."
+      ],
+      "solution": "Vòng lặp dừng đúng sau 3 bước gọi hàm thất bại và trả status='STOPPED_MAX_STEPS' thay vì treo vĩnh viễn.",
+      "explanation": "Giới hạn bước là lớp bảo vệ tài chính bắt buộc khi triển khai bất kỳ Agent tự trị nào.",
+      "rubric": [
+        "Dừng chính xác tại max_steps.",
+        "Ghi trace log đầy đủ cho từng bước."
+      ]
+    },
+    {
+      "id": "gen04-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Chuyển bài toán tra đơn hoàn tiền sang Fixed Workflow",
+      "dataset": "Đơn ORD-1024",
+      "prompt": "Viết hàm run_fixed_refund_workflow(order_id) gọi tuần tự tool lookup_order rồi tool calculate_refund qua dispatch_tool trong đúng 2 bước không cần planner lặp. Nếu đơn không tồn tại hoặc quá hạn 7 ngày thì trả thông báo phù hợp.",
+      "starterCode": "def run_fixed_refund_workflow(order_id: str) -> dict:\n    # TODO: Bước 1 lookup_order, Bước 2 calculate_refund\n    pass\n",
+      "sampleInput": "'ORD-1024' và 'ORD-9999'",
+      "sampleOutput": "ORD-1024 -> steps=2, hoàn 1,200,000 đồng; ORD-9999 -> steps=1, không tìm thấy",
+      "hints": [
+        "Kiểm tra step1['ok'] và step1['data']['found'] trước khi chạy step2.",
+        "Trả dict gồm status, steps và message."
+      ],
+      "solution": "Workflow xác định chạy xong trong 2 bước cho đơn hợp lệ và dừng ngay ở bước 1 nếu mã đơn sai hoặc không có trong DB.",
+      "explanation": "Tách quy trình rõ ràng thành Fixed Workflow giảm độ trễ, bỏ hoàn toàn chi phí thử sai của Agent Loop.",
+      "rubric": [
+        "Xử lý đủ 2 nhánh: đơn hợp lệ và đơn không tồn tại.",
+        "Không dùng vòng lặp đoán bước."
+      ]
+    },
+    {
+      "id": "gen04-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Tự phục hồi Schema Error trong Agent Loop",
+      "dataset": "Kịch bản bước 1 gọi sai '1024', bước 2 tự sửa thành 'ORD-1024'",
+      "prompt": "Mô phỏng một planner đọc thông báo lỗi Schema từ observation của bước 1 để tự sửa '1024' -> 'ORD-1024' ở bước 2, hoàn thành tính hoàn tiền ở bước 3 và trả lời cuối ở bước 4 trong run_agent_loop.",
+      "starterCode": "def self_healing_planner(history: list[dict]) -> dict:\n    # TODO: Dựa vào độ dài history và history[-1]['error'] để tự điều chỉnh args\n    pass\n",
+      "sampleInput": "max_steps=5",
+      "sampleOutput": "status='COMPLETED', steps=4, refund_vnd=1200000",
+      "hints": [
+        "Bước đầu trả args {'order_id': '1024'}.",
+        "Khi thấy history[-1]['ok'] is False và có pattern ORD-, sửa thành 'ORD-1024'."
+      ],
+      "solution": "Agent Loop tự phục hồi lỗi định dạng nhờ feedback rõ ràng từ Pydantic ValidationError và hoàn thành tác vụ trong 4 bước.",
+      "explanation": "Khả năng nhận phản hồi lỗi cấu trúc là yếu tố biến Tool Dispatcher thành Agent biết tự sửa sai an toàn.",
+      "rubric": [
+        "Thể hiện bước 1 fail, bước 2 tự sửa ok=True, bước 3 calculate_refund, bước 4 final.",
+        "Hoàn thành dưới max_steps."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

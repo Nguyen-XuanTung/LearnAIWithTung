@@ -1,0 +1,113 @@
+{
+  "lessonId": "ops-04",
+  "quizzes": [
+    {
+      "id": "ops-04-q1",
+      "type": "single_choice",
+      "question": "Sự khác biệt cốt lõi giữa **Data Drift** và **Concept Drift** trong giám sát mô hình sản xuất là gì?",
+      "options": [
+        "Data Drift chỉ xảy ra trên mô hình cây, còn Concept Drift chỉ xảy ra trên mạng neural",
+        "Data Drift là phân phối đầu vào $P(X)$ thay đổi (đo được ngay không cần nhãn); Concept Drift là quan hệ $P(y \\mid X)$ thay đổi (chỉ kiểm chứng được khi có nhãn thật)",
+        "Data Drift làm thay đổi nhãn $y$ nhưng giữ nguyên $P(X)$",
+        "Hai khái niệm hoàn toàn giống nhau và cùng đo bằng `accuracy_score`"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Data Drift phản ánh sự dịch chuyển phân phối đặc trưng đầu vào $P(X)$ và phát hiện được ngay bằng PSI/KS-test trên dữ liệu mới. Concept Drift xảy ra khi quy luật sinh nhãn $P(y \\mid X)$ thay đổi theo thời gian."
+    },
+    {
+      "id": "ops-04-q2",
+      "type": "single_choice",
+      "question": "Theo quy ước thực hành chuẩn khi giám sát mô hình bằng chỉ số **PSI (Population Stability Index)**, mức giá trị nào cảnh báo phân phối đã dịch chuyển nghiêm trọng (`DRIFT`)?",
+      "options": [
+        "`PSI < 0.05`",
+        "`PSI` nằm trong `[0.01, 0.09]`",
+        "`PSI >= 0.25`",
+        "`PSI == 0.0`"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Mức chuẩn ngành: `PSI < 0.10` là ổn định (`OK`), `0.10 <= PSI < 0.25` cần theo dõi (`WARN`), và `PSI >= 0.25` là dịch chuyển nghiêm trọng (`DRIFT`)."
+    },
+    {
+      "id": "ops-04-q3",
+      "type": "true_false",
+      "question": "Khi tính PSI cho một lô dữ liệu sản xuất mới, ta phải tính các mốc biên phân vị (`np.quantile`) trên tập chuẩn `Reference` và mở rộng hai biên ngoài cùng thành `-inf` và `+inf`, thay vì chia lại khoảng phân vị trên dữ liệu mới.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Các giỏ (bins) phải cố định theo phân phối `Reference` để đo xem tỷ lệ mẫu mới rơi vào từng giỏ cũ lệch đi bao nhiêu; mở rộng `[-inf, +inf]` giúp các giá trị ngoại lai mới không bị rơi ra ngoài histogram."
+    },
+    {
+      "id": "ops-04-q4",
+      "type": "code_output",
+      "question": "Đoạn code sau áp dụng cổng quyết định Retrain trên hai lô giám sát. Kết quả in ra là gì?\n```python\ndef gate(drifted_feats, pred_psi):\n    if drifted_feats >= 2 or pred_psi >= 0.25:\n        return 'TRIGGER_RETRAIN'\n    if drifted_feats == 1 or pred_psi >= 0.10:\n        return 'INVESTIGATE'\n    return 'HEALTHY'\nprint(gate(0, 0.0113), gate(3, 0.6245))\n```",
+      "options": [
+        "TRIGGER_RETRAIN HEALTHY",
+        "INVESTIGATE TRIGGER_RETRAIN",
+        "HEALTHY INVESTIGATE",
+        "HEALTHY TRIGGER_RETRAIN"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Lô 1 có `0` biến drift và `pred_psi = 0.0113 < 0.10` nên là `HEALTHY`; lô 2 có `3` biến drift và `pred_psi = 0.6245 >= 0.25` nên kích hoạt `TRIGGER_RETRAIN`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ops-04-ex1",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Cài đặt hàm tính Population Stability Index (PSI)",
+      "dataset": "Hai mảng phân phối mẫu Reference và Current",
+      "prompt": "Viết hàm `compute_psi_from_ref(reference, current, n_bins=10)` kiểm tra mảng không rỗng (ném `ValueError` nếu rỗng), tạo biên giỏ từ `np.unique(np.quantile(ref, np.linspace(0, 1, n_bins + 1)))`, mở rộng 2 đầu ra `-np.inf` và `np.inf`, đếm bằng `np.histogram`, kẹp tỷ lệ tối thiểu `1e-6` và trả về giá trị PSI làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\n\ndef compute_psi_from_ref(\n    reference: np.ndarray | list[float],\n    current: np.ndarray | list[float],\n    n_bins: int = 10,\n) -> float:\n    # Viết công thức tính PSI an toàn tại đây\n    pass\n\nprint(compute_psi_from_ref([10.0, 12.0, 14.0, 16.0, 18.0, 20.0], [18.0, 20.0, 22.0, 24.0, 26.0, 28.0], n_bins=3))",
+      "sampleInput": "reference=[10..20], current=[18..28], n_bins=3",
+      "sampleOutput": "9.2103",
+      "hints": [
+        "Nếu `len(edges) < 3` sau `np.unique(...)`, trả về `0.0`.",
+        "Gán `edges[0] = -np.inf; edges[-1] = np.inf` trước khi gọi `np.histogram`.",
+        "Áp dụng `np.sum((cur_pct - ref_pct) * np.log(cur_pct / ref_pct))` sau khi `np.clip(..., 1e-6, None)`."
+      ],
+      "solution": "def compute_psi_from_ref(reference: np.ndarray | list[float], current: np.ndarray | list[float], n_bins: int = 10) -> float:\n    ref = np.asarray(reference, dtype=np.float64)\n    cur = np.asarray(current, dtype=np.float64)\n    if len(ref) == 0 or len(cur) == 0:\n        raise ValueError(\"Mảng reference và current không được rỗng.\")\n    edges = np.unique(np.quantile(ref, np.linspace(0.0, 1.0, n_bins + 1)))\n    if len(edges) < 3:\n        return 0.0\n    edges[0] = -np.inf\n    edges[-1] = np.inf\n    ref_cnt, _ = np.histogram(ref, bins=edges)\n    cur_cnt, _ = np.histogram(cur, bins=edges)\n    ref_pct = np.clip(ref_cnt / float(len(ref)), 1e-6, None)\n    cur_pct = np.clip(cur_cnt / float(len(cur)), 1e-6, None)\n    return round(float(np.sum((cur_pct - ref_pct) * np.log(cur_pct / ref_pct))), 4)",
+      "explanation": "Hai phân phối gần như tách rời hoàn toàn ở các khoảng đầu và cuối tạo giá trị `PSI = 9.2103` rất lớn, nhờ kẹp `1e-6` nên không gặp lỗi `log(0)`.",
+      "rubric": [
+        "Tính biên phân vị chỉ từ `reference` và mở rộng hai biên vô cực.",
+        "Làm mịn `1e-6` tránh chia cho 0 hoặc `log(0)`."
+      ]
+    },
+    {
+      "id": "ops-04-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Phát hiện Data Drift trên sensor_telemetry.csv bằng PSI và KS-test",
+      "dataset": "datasets/sensor_telemetry.csv",
+      "prompt": "Viết hàm `detect_sensor_drift_batch(df_sensor, temp_shift=4.2)` sắp xếp theo `timestamp_idx`, lấy `300` dòng đầu làm `Reference`, `150` dòng cuối (`iloc[450:600]`) cộng thêm `temp_shift` vào `temp_c` làm lô sản xuất. Tính `PSI` và `scipy.stats.ks_2samp` cho `temp_c` cùng `PSI` cho cột không đổi `pressure_bar`, trả về `{'temp_psi', 'temp_ks_stat', 'temp_ks_pval', 'temp_alert', 'pressure_psi'}`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom scipy.stats import ks_2samp\n\ndef detect_sensor_drift_batch(df_sensor: pd.DataFrame, temp_shift: float = 4.2) -> dict[str, object]:\n    # Tính PSI và ks_2samp giữa Reference và Batch bị trôi nhiệt độ\n    pass\n\ndf_s = pd.read_csv(\"datasets/sensor_telemetry.csv\")\nprint(detect_sensor_drift_batch(df_s, temp_shift=4.2))",
+      "sampleInput": "datasets/sensor_telemetry.csv (600 dòng)",
+      "sampleOutput": "{'temp_psi': 2.4952, 'temp_ks_stat': 0.53, 'temp_ks_pval': 0.0, 'temp_alert': True, 'pressure_psi': 0.1358}",
+      "hints": [
+        "Nhớ gọi `df_sensor.sort_values('timestamp_idx').reset_index(drop=True)` trước khi cắt `[:300]` và `[450:600]`.",
+        "Gọi `ks_res = ks_2samp(ref['temp_c'].to_numpy(), batch['temp_c'].to_numpy())`.",
+        "Đặt `temp_alert = bool(psi_temp >= 0.25 and ks_res.pvalue < 0.05)`."
+      ],
+      "solution": "def detect_sensor_drift_batch(df_sensor: pd.DataFrame, temp_shift: float = 4.2) -> dict[str, object]:\n    work = df_sensor.sort_values(\"timestamp_idx\").reset_index(drop=True)\n    ref = work.iloc[:300]\n    batch = work.iloc[450:600].copy()\n    batch[\"temp_c\"] = batch[\"temp_c\"] + temp_shift\n    psi_temp = compute_psi_from_ref(ref[\"temp_c\"].to_numpy(), batch[\"temp_c\"].to_numpy())\n    ks_res = ks_2samp(ref[\"temp_c\"].to_numpy(), batch[\"temp_c\"].to_numpy())\n    psi_press = compute_psi_from_ref(ref[\"pressure_bar\"].to_numpy(), batch[\"pressure_bar\"].to_numpy())\n    return {\n        \"temp_psi\": psi_temp,\n        \"temp_ks_stat\": round(float(ks_res.statistic), 4),\n        \"temp_ks_pval\": round(float(ks_res.pvalue), 6),\n        \"temp_alert\": bool(psi_temp >= 0.25 and ks_res.pvalue < 0.05),\n        \"pressure_psi\": psi_press,\n    }",
+      "explanation": "Cảm biến `temp_c` tăng `4.2` độ tạo ra `PSI = 2.4952` và `ks_stat = 0.53` (`p = 0.0`), bật cờ `temp_alert = True`; trong khi `pressure_bar` chỉ có `PSI = 0.1358`.",
+      "rubric": [
+        "Sắp xếp thời gian đúng thứ tự `timestamp_idx` trước khi chia cửa sổ.",
+        "Kết hợp cả `PSI` và `ks_2samp` cho tín hiệu cảnh báo."
+      ]
+    },
+    {
+      "id": "ops-04-ex3",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Cài đặt luật quyết định kích hoạt Tái huấn luyện",
+      "dataset": "Chỉ số tổng hợp từ Batch Monitoring",
+      "prompt": "Viết hàm `evaluate_retrain_policy(drifted_features, pred_psi)` theo quy tắc vận hành:\n- Nếu `drifted_features >= 2` hoặc `pred_psi >= 0.25`: trả về `'TRIGGER_RETRAIN'`.\n- Ngược lại nếu `drifted_features == 1` hoặc `pred_psi >= 0.10`: trả về `'INVESTIGATE'`.\n- Còn lại: trả về `'HEALTHY'`.",
+      "starterCode": "def evaluate_retrain_policy(drifted_features: int, pred_psi: float) -> str:\n    # Cài đặt luật quyết định cảnh báo\n    pass\n\nprint([evaluate_retrain_policy(0, 0.05), evaluate_retrain_policy(1, 0.12), evaluate_retrain_policy(3, 0.62)])",
+      "sampleInput": "(0, 0.05), (1, 0.12), (3, 0.62)",
+      "sampleOutput": "['HEALTHY', 'INVESTIGATE', 'TRIGGER_RETRAIN']",
+      "hints": [
+        "Kiểm tra điều kiện `'TRIGGER_RETRAIN'` trước điều kiện `'INVESTIGATE'`."
+      ],
+      "solution": "def evaluate_retrain_policy(drifted_features: int, pred_psi: float) -> str:\n    if drifted_features >= 2 or pred_psi >= 0.25:\n        return \"TRIGGER_RETRAIN\"\n    if drifted_features == 1 or pred_psi >= 0.10:\n        return \"INVESTIGATE\"\n    return \"HEALTHY\"",
+      "explanation": "Cổng quyết định phân tầng giúp tránh tái huấn luyện tốn kém khi chỉ mới có biến động nhỏ ở 1 cột (`INVESTIGATE`), và chỉ kích hoạt `TRIGGER_RETRAIN` khi dịch chuyển rõ rệt.",
+      "rubric": [
+        "Đúng thứ tự ưu tiên các nhánh cảnh báo."
+      ]
+    }
+  ]
+}

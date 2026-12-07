@@ -1,0 +1,665 @@
+[
+  {
+    "id": "proj-01",
+    "title": "Dự đoán giá nhà thực tế (House Price Prediction)",
+    "englishTitle": "House Price Prediction",
+    "domain": "Regression",
+    "difficulty": "beginner",
+    "tags": [
+      "regression",
+      "pandas",
+      "scikit-learn",
+      "ridge",
+      "residuals"
+    ],
+    "relatedLessons": [
+      "ml-03",
+      "ml-16",
+      "ml-02"
+    ],
+    "context": "Nền tảng bất động sản cần định giá tự động các tin đăng mới dựa trên diện tích, số phòng, quận, tuổi nhà và tình trạng để gợi ý giá niêm yết hợp lý.",
+    "problemStatement": "Xây dựng mô hình hồi quy dự đoán giá bán (tỷ đồng) từ dữ liệu bảng có giá trị thiếu và biến phân loại, đồng thời giải thích được hệ số ảnh hưởng của từng đặc trưng.",
+    "dataset": "datasets/housing_prices.csv (600 dòng, 9 cột, có missing values và ngoại lai biệt thự).",
+    "datasetSource": "LearnAIWithTung MIT Tabular Dataset (datasets/housing_prices.csv) với fallback URL GitHub Raw cho Google Colab.",
+    "successCriteria": [
+      "Test RMSE <= 0.60 tỷ đồng và Test R^2 >= 0.95 trên holdout 20% cố định seed 42.",
+      "Pipeline hoàn toàn chống Data Leakage (SimpleImputer, StandardScaler, OneHotEncoder trong ColumnTransformer).",
+      "Kiểm tra biểu đồ phần dư và giải thích được vì sao Linear/Ridge vượt trội Random Forest ở nhóm biệt thự ngoại lai."
+    ],
+    "workflow": [
+      "1. Đọc CSV bằng pandas, kiểm tra shape, dtype, tỷ lệ missing và phân phối biến mục tiêu.",
+      "2. Tách train_test_split 80/20 ngay lập tức trước mọi phép biến đổi thống kê.",
+      "3. Dựng ColumnTransformer riêng cho cột số và cột phân loại, ghép với DummyRegressor, LinearRegression, Ridge và RandomForestRegressor.",
+      "4. Đánh giá bằng 5-fold CV (neg_root_mean_squared_error) và đối chiếu trên tập Test.",
+      "5. Vẽ biểu đồ Predicted vs Actual, Residuals vs Predicted và phân tích 5 căn có sai số lớn nhất."
+    ],
+    "experimentGuide": "Thử nghiệm lần lượt: (a) LinearRegression cơ sở -> (b) Ridge(alpha=1.0) vs Ridge(alpha=10.0) -> (c) thêm đặc trưng tương tác diện tích trên phòng hoặc log(area) -> (d) so sánh với RandomForestRegressor.",
+    "referenceSummary": "LinearRegression và Ridge đạt Test RMSE ~0.565 tỷ (R^2 ~0.963), vượt xa Dummy baseline và tốt hơn RandomForest (~0.766) do mô hình tuyến tính ngoại suy được giá căn hộ lớn.",
+    "errorAnalysis": "Sai số lớn nhất tập trung ở các căn biệt thự diện tích > 210 m2 có sai lệch phi tuyến hoặc thiếu biến vị trí hẻm/mặt tiền.",
+    "improvements": [
+      "Thử HuberRegressor hoặc biến đổi log1p(price_billion) nếu mục tiêu nghiệp vụ quan tâm sai số theo phần trăm.",
+      "Thu thập thêm đặc trưng độ rộng hẻm, hướng nhà và kiểm tra ngoại lai trước khi phục vụ API."
+    ],
+    "starterNotebook": "notebooks/projects/proj-01_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-01_solution.ipynb"
+  },
+  {
+    "id": "proj-02",
+    "title": "Dự đoán khách hàng rời bỏ dịch vụ (Customer Churn)",
+    "englishTitle": "Customer Churn Prediction",
+    "domain": "Classification",
+    "difficulty": "beginner",
+    "tags": [
+      "classification",
+      "churn",
+      "lightgbm",
+      "threshold",
+      "calibration"
+    ],
+    "relatedLessons": [
+      "ml-06",
+      "ml-14",
+      "ml-17",
+      "mla-04"
+    ],
+    "context": "Đội ngũ chăm sóc khách hàng viễn thông muốn xác định trước nhóm thuê bao có nguy cơ hủy gói cước tháng sau để chủ động tặng ưu đãi giữ chân.",
+    "problemStatement": "Dự đoán xác suất rời bỏ (`churn = 1`) từ lịch sử sử dụng, cước hàng tháng, loại hợp đồng và số phiếu hỗ trợ trên dữ liệu mất cân bằng vừa (~22% dương).",
+    "dataset": "datasets/telecom_churn.csv (800 dòng, 8 cột, có missing ở usage_gb).",
+    "datasetSource": "LearnAIWithTung MIT Dataset (datasets/telecom_churn.csv).",
+    "successCriteria": [
+      "Sử dụng StratifiedKFold giữ nguyên tỷ lệ churn, đánh giá bằng ROC-AUC, PR-AUC và F2-score.",
+      "Tìm ngưỡng cắt tối ưu trên OOF thay vì mặc định 0.50 để tối đa hiệu quả giữ chân.",
+      "Giải thích top yếu tố đẩy rủi ro rời bỏ (số phiếu hỗ trợ, hợp đồng tháng)."
+    ],
+    "workflow": [
+      "1. EDA tỷ lệ churn theo contract_type và phân phối support_tickets.",
+      "2. Tách Stratified train/test 80/20 (random_state=42).",
+      "3. So sánh LogisticRegression baseline (kèm StandardScaler + OneHotEncoder) với LightGBM.",
+      "4. Tính dự đoán OOF để hiệu chỉnh ngưỡng quyết định theo F2-score / chi phí giữ chân.",
+      "5. Kiểm tra trên tập Test và trích xuất feature importance."
+    ],
+    "experimentGuide": "So sánh LogisticRegression, RandomForestClassifier và LGBMClassifier trên cùng 5-fold StratifiedKFold; kiểm tra xem class_weight='balanced' giúp ích hơn hay chỉ cần chỉnh ngưỡng.",
+    "referenceSummary": "Pipeline LogisticRegression cho mốc nền ổn định, LightGBM nâng cấp nhẹ khả năng phân tách tương tác giữa cước phí, số tháng gắn bó và số lần khiếu nại.",
+    "errorAnalysis": "Các ca bỏ sót (False Negative) thường là khách hàng hợp đồng dài hạn đột ngột phát sinh sự cố hoặc nhóm VIP mới.",
+    "improvements": [
+      "Kiểm tra Calibration bằng CalibratedClassifierCV trước khi xếp hạng xác suất gửi chiến dịch ưu đãi.",
+      "Bổ sung đặc trưng xu hướng tăng giảm lưu lượng GB trong 30 ngày gần nhất."
+    ],
+    "starterNotebook": "notebooks/projects/proj-02_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-02_solution.ipynb"
+  },
+  {
+    "id": "proj-03",
+    "title": "Phát hiện gian lận thẻ tín dụng theo chi phí (Fraud Detection)",
+    "englishTitle": "Credit Card Fraud Detection",
+    "domain": "Imbalanced Classification",
+    "difficulty": "intermediate",
+    "tags": [
+      "fraud",
+      "imbalanced",
+      "pr-auc",
+      "oof",
+      "lightgbm"
+    ],
+    "relatedLessons": [
+      "ml-20",
+      "ml-26",
+      "ml-18"
+    ],
+    "context": "Hệ thống thanh toán cần chặn giao dịch gian lận (~1.5%) khi bỏ sót 1 ca mất $200 trong khi xác minh nhầm 1 giao dịch hợp lệ tốn $10.",
+    "problemStatement": "Xây dựng hệ thống chấm điểm gian lận tối thiểu hóa tổng chi phí vận hành bằng Feature Engineering hành vi, OOF Target Encoding và quét ngưỡng chi phí.",
+    "dataset": "Dữ liệu giao dịch thẻ tổng hợp có kiểm soát (5,000 giao dịch, ~1.44% dương, tái lập bằng seed 42).",
+    "datasetSource": "Deterministic Generator theo kịch bản ml-26 (MIT License).",
+    "successCriteria": [
+      "Tuyệt đối không dùng Accuracy để chọn mô hình; báo cáo OOF PR-AUC và Net Savings.",
+      "Triển khai OOF Smoothed Target Encoding an toàn trong Pipeline (không leakage).",
+      "Khóa ngưỡng tối ưu chi phí trên OOF trước khi chấm 1 lần duy nhất trên Test."
+    ],
+    "workflow": [
+      "1. Khóa kín 20% Test phân tầng ngay từ đầu.",
+      "2. Dựng LogisticRegression baseline chỉ trên biến thô với 5-fold StratifiedKFold.",
+      "3. Thêm biến hành vi (log_amount, amount_ratio, giao dịch đêm/quốc tế) và 5-fold OOF Target Encoding.",
+      "4. Nâng cấp sang LightGBM và quét ngưỡng tối đa Net Savings trên OOF.",
+      "5. Fit lại toàn bộ Dev và kiểm chứng đúng 1 lần trên Test."
+    ],
+    "experimentGuide": "Quan sát mức tăng OOF PR-AUC từ biến thô -> thêm feature hành vi -> LightGBM và mức thay đổi Net Savings khi chuyển ngưỡng từ 0.50 xuống vùng tối ưu Bayes ~0.03-0.05.",
+    "referenceSummary": "Feature Engineering miền + OOF TE giúp nâng PR-AUC lên hơn gấp đôi baseline; chỉnh ngưỡng theo ma trận chi phí giảm ~45% thiệt hại so với ngưỡng cứng 0.50.",
+    "errorAnalysis": "Các ca gian lận bị lọt thường là giao dịch nội địa giá trị sát trung bình thói quen hàng ngày.",
+    "improvements": [
+      "Thêm đặc trưng tần suất giao dịch trong 15 phút gần nhất và thiết bị đăng nhập mới.",
+      "Theo dõi PSI đầu vào hàng tuần vì hành vi kẻ gian thay đổi nhanh."
+    ],
+    "starterNotebook": "notebooks/projects/proj-03_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-03_solution.ipynb"
+  },
+  {
+    "id": "proj-04",
+    "title": "Phân nhóm khách hàng RFM (Customer Segmentation)",
+    "englishTitle": "Customer Segmentation",
+    "domain": "Clustering",
+    "difficulty": "beginner",
+    "tags": [
+      "clustering",
+      "kmeans",
+      "gmm",
+      "rfm",
+      "pca"
+    ],
+    "relatedLessons": [
+      "ml-22",
+      "uns-03",
+      "ml-24"
+    ],
+    "context": "Bộ phận marketing bán lẻ muốn phân chia 500 khách hàng thành các nhóm hành vi rõ ràng để gửi thông điệp chăm sóc phù hợp từng tệp.",
+    "problemStatement": "Áp dụng Unsupervised Clustering trên Recency, Frequency, Monetary, avg_basket để tìm số phân khúc hợp lý và lập bảng chân dung từng nhóm.",
+    "dataset": "datasets/customer_rfm.csv (500 khách hàng, 6 cột).",
+    "datasetSource": "LearnAIWithTung MIT Dataset (datasets/customer_rfm.csv).",
+    "successCriteria": [
+      "Xử lý độ lệch phải bằng log1p và StandardScaler trước khi phân cụm.",
+      "Đối chiếu Silhouette Score, Inertia Elbow (K=2..7) và GMM BIC.",
+      "Trực quan hóa cụm bằng PCA 2D và xuất bảng trung bình RFM có giải thích tên từng nhóm."
+    ],
+    "workflow": [
+      "1. EDA phân phối biến lệch (monetary_million, frequency) và loại cột định danh customer_id khỏi ma trận khoảng cách.",
+      "2. Biến đổi log1p + StandardScaler.",
+      "3. Quét K=2..7 cho KMeans và GaussianMixture, ghi lại Silhouette và BIC.",
+      "4. Chiếu 2D bằng PCA để kiểm tra độ tách biệt cụm bằng mắt.",
+      "5. Diễn giải 4 phân khúc khách hàng và gợi ý hành động marketing."
+    ],
+    "experimentGuide": "So sánh kết quả phân cụm khi không dùng log1p với khi dùng log1p + StandardScaler; đối chiếu KMeans với GaussianMixture.",
+    "referenceSummary": "Biến đổi log1p + StandardScaler giúp tách rõ 4 cụm hành vi RFM (VIP, Trung thành ổn định, Nguy cơ rời bỏ, Mới/giá trị nhỏ) với Silhouette Score cao và trực giác PCA rõ ràng.",
+    "errorAnalysis": "Khách hàng nằm vùng giao giữa nhóm mới và nhóm có nguy cơ rời bỏ cần theo dõi thêm số ngày từ lần tương tác gần nhất.",
+    "improvements": [
+      "Kết hợp thêm hành vi kênh mua sắm (App/Web/Store) và chu kỳ mua lại theo ngành hàng.",
+      "Kiểm tra độ ổn định gán nhãn cụm hàng tháng bằng Adjusted Rand Index."
+    ],
+    "starterNotebook": "notebooks/projects/proj-04_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-04_solution.ipynb"
+  },
+  {
+    "id": "proj-05",
+    "title": "Hệ thống phát hiện đánh giá/email rác (Spam Detection)",
+    "englishTitle": "Spam & Noise Text Detection",
+    "domain": "NLP",
+    "difficulty": "beginner",
+    "tags": [
+      "nlp",
+      "tfidf",
+      "naive-bayes",
+      "spam",
+      "pipeline"
+    ],
+    "relatedLessons": [
+      "nlp-01",
+      "nlp-02",
+      "nlp-03",
+      "ml-08"
+    ],
+    "context": "Bộ lọc tin nhắn cần chặn tin rác quảng cáo hoặc đánh giá tiêu cực/bất thường ngay lập tức trên CPU mà không làm chậm luồng gửi tin.",
+    "problemStatement": "So sánh tốc độ và độ chính xác giữa Naive Bayes, LogisticRegression và LinearSVC kết hợp TfidfVectorizer trên văn bản ngắn.",
+    "dataset": "Dữ liệu bình luận/tin nhắn tiếng Việt từ datasets/product_reviews_vi.csv (300 mẫu chuẩn NFC).",
+    "datasetSource": "LearnAIWithTung MIT Dataset (datasets/product_reviews_vi.csv).",
+    "successCriteria": [
+      "Chuẩn hóa Unicode NFC và giữ TfidfVectorizer hoàn toàn bên trong Pipeline CV.",
+      "Đạt Macro-F1 >= 0.90 trên 5-fold StratifiedKFold với độ trễ suy luận < 2 ms/batch.",
+      "In ra các từ/cụm 2-gram đóng góp mạnh nhất vào hai lớp."
+    ],
+    "workflow": [
+      "1. Chuẩn hóa Unicode NFC, kiểm tra phân bố lớp cân bằng và độ dài câu.",
+      "2. Chia Stratified train/test 80/20.",
+      "3. Chạy 5-fold CV so sánh MultinomialNB, LogisticRegression và LinearSVC với TF-IDF (1,2)-gram.",
+      "4. Kiểm tra Confusion Matrix và đọc các câu dự đoán sai trên tập Test.",
+      "5. Kiểm tra đóng gói Pipeline bằng joblib để gọi suy luận nhanh."
+    ],
+    "experimentGuide": "Thử thay đổi `ngram_range=(1,1)` sang `(1,2)` và `min_df=1` vs `min_df=2` để thấy sự đánh đổi kích thước từ vựng và độ chính xác.",
+    "referenceSummary": "TF-IDF bigram kết hợp LogisticRegression hoặc MultinomialNB đạt hiệu năng rất cao trên văn bản rõ từ khóa với thời gian train dưới 0.1 giây.",
+    "errorAnalysis": "Câu ngắn thiếu ngữ cảnh hoặc dùng từ mới chưa có trong tập train là nguồn lỗi chính.",
+    "improvements": [
+      "Kết hợp thêm đặc trưng đếm link, số chữ in hoa hoặc dấu chấm than nếu mở rộng sang email spam.",
+      "Chuyển sang PhoBERT/Embedding nếu tỷ lệ câu ẩn ý tăng cao."
+    ],
+    "starterNotebook": "notebooks/projects/proj-05_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-05_solution.ipynb"
+  },
+  {
+    "id": "proj-06",
+    "title": "Dự báo doanh số bán lẻ hàng ngày (Sales Forecasting)",
+    "englishTitle": "Daily Retail Sales Forecasting",
+    "domain": "Time Series",
+    "difficulty": "intermediate",
+    "tags": [
+      "time-series",
+      "lag-features",
+      "sarimax",
+      "lightgbm",
+      "walk-forward"
+    ],
+    "relatedLessons": [
+      "ts-01",
+      "ts-02",
+      "kag-03"
+    ],
+    "context": "Chuỗi siêu thị cần dự báo nhu cầu bán hàng 30 ngày tới để tối ưu nhập kho và điều phối nhân sự ca cuối tuần / dịp khuyến mãi.",
+    "problemStatement": "Xây dựng hệ thống dự báo doanh số từ 730 ngày lịch sử kèm biến khuyến mãi, ngày lễ và nhiệt độ; đối chiếu Seasonal Naive, Holt-Winters và LightGBM.",
+    "dataset": "datasets/retail_sales_daily.csv (730 ngày lịch sử).",
+    "datasetSource": "LearnAIWithTung MIT Dataset (datasets/retail_sales_daily.csv).",
+    "successCriteria": [
+      "Không rò rỉ dữ liệu tương lai: mọi lag và rolling đều dùng shift(1) trở về trước.",
+      "Vượt rõ Seasonal Naive (tuần trước) trên cùng tập Test 60 ngày cuối hoặc Walk-forward splits.",
+      "Kiểm tra khả năng cộng dồn xu hướng và sai số theo ngày khuyến mãi vs ngày thường."
+    ],
+    "workflow": [
+      "1. Sắp xếp theo date tăng dần, vẽ chuỗi theo thời gian và phân tích chu kỳ thứ trong tuần.",
+      "2. Tạo mốc Seasonal Naive (sales t-7) làm baseline tối thiểu.",
+      "3. Thử ExponentialSmoothing (statsmodels) và thiết kế lag (1,7,14), rolling mean/std với shift(1), lịch thứ/tháng.",
+      "4. So sánh Ridge và LightGBM trên TimeSeriesSplit (3-5 folds).",
+      "5. Vẽ biểu đồ dự báo vs thực tế 60 ngày cuối và phân tích sai số dịp lễ."
+    ],
+    "experimentGuide": "Kiểm chứng mức sụp đổ MAE nếu bỏ nhầm .shift(1) (leakage), sau đó so sánh công bằng LightGBM (có promo/holiday) với mô hình đơn biến Holt-Winters.",
+    "referenceSummary": "Khi có biến khuyến mãi và ngày lễ, Ridge/LightGBM dùng lag + calendar vượt trội mô hình đơn biến; đồng thời cần lưu ý kết hợp xu hướng tuyến tính nếu chuỗi tăng dài hạn.",
+    "errorAnalysis": "Ngày lễ trùng cuối tuần có bước nhảy cao đôi khi bị cây làm mượt nhẹ nếu thiếu tổ hợp is_holiday x is_weekend.",
+    "improvements": [
+      "Dự báo sai số phần dư của xu hướng tuyến tính bằng LightGBM (Linear + Tree hybrid) để vừa ngoại suy xu hướng vừa bắt phi tuyến sự kiện.",
+      "Mở rộng sang dự báo đa bước đệ quy hoặc trực tiếp theo từng chân trời h=1..7."
+    ],
+    "starterNotebook": "notebooks/projects/proj-06_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-06_solution.ipynb"
+  },
+  {
+    "id": "proj-07",
+    "title": "Phân tích biến động và chế độ thị trường chứng khoán (Stock Volatility Analysis)",
+    "englishTitle": "Stock Volatility & Regime Analysis",
+    "domain": "Financial ML",
+    "difficulty": "advanced",
+    "tags": [
+      "finance",
+      "volatility",
+      "garch",
+      "hmm",
+      "walk-forward"
+    ],
+    "relatedLessons": [
+      "ts-03",
+      "ts-04",
+      "uns-03"
+    ],
+    "context": "Bộ phận quản trị rủi ro cần ước lượng mức độ biến động sắp tới và nhận diện giai đoạn thị trường biến động mạnh để điều chỉnh tỷ trọng an toàn.",
+    "problemStatement": "Mô hình hóa phương sai có điều kiện bằng EWMA / GARCH(1,1) và phát hiện chế độ thị trường bình ổn vs biến động mạnh bằng Gaussian HMM trên chuỗi lợi suất tổng hợp. Lưu ý học thuật: dữ liệu phục vụ giáo dục và kiểm chứng phương pháp, không phải lời khuyên đầu tư hay cam kết lợi nhuận.",
+    "dataset": "datasets/stock_returns_daily.csv (800 phiên giao dịch tổng hợp có regime_vol).",
+    "datasetSource": "LearnAIWithTung Synthetic Financial Series (datasets/stock_returns_daily.csv).",
+    "successCriteria": [
+      "Ước lượng tham số GARCH(1,1) hợp lệ (alpha + beta < 1) chỉ trên tập Train quá khứ rồi dự báo out-of-sample.",
+      "Dùng GaussianMixture / HMM nhận diện 2 chế độ biến động và đánh giá độ khớp với realized volatility tương lai.",
+      "Đo kiểm walk-forward có tính chi phí giao dịch và tuyệt đối không nhìn trước tương lai."
+    ],
+    "workflow": [
+      "1. Kiểm tra tính dừng chuỗi lợi suất phần trăm, tự tương quan của r^2 (volatility clustering).",
+      "2. Tách chuỗi theo thời gian 70% Train / 30% Out-of-sample Test.",
+      "3. Cài đặt và ước lượng tham số GARCH(1,1) bằng scipy.optimize.minimize trên Train, đánh giá tương quan với biến động thực hiện 5 ngày tới trên Test.",
+      "4. Huấn luyện mô hình chế độ 2 trạng thái (GaussianMixture trên abs(return_pct) và log(volume)) chỉ fit trên Train.",
+      "5. Kiểm chứng chiến lược điều tiết tỷ trọng (volatility targeting) có trừ transaction cost và tính Max Drawdown."
+    ],
+    "experimentGuide": "Thử tăng chi phí giao dịch từ 0 bps lên 10 bps và 25 bps để quan sát mức nhạy của hiệu quả backtest trước tần suất đảo vị thế.",
+    "referenceSummary": "GARCH(1,1) nắm bắt tốt sự dai dẳng của các cụm biến động lớn; kết hợp phân loại chế độ thị trường giúp giảm Max Drawdown khi tính đủ chi phí, nhưng kết quả quá khứ không bao giờ đảm bảo tương lai.",
+    "errorAnalysis": "Chuyển pha đột ngột từ bình ổn sang biến động mạnh thường có độ trễ 1-2 phiên đầu.",
+    "improvements": [
+      "Kiểm tra thêm nhiều giai đoạn lịch sử khác nhau và stress test cú sốc biến động cực đoan.",
+      "Sử dụng bộ lọc nhân quả (forward filtering) thay cho smoothing toàn chuỗi khi suy luận trực tuyến."
+    ],
+    "starterNotebook": "notebooks/projects/proj-07_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-07_solution.ipynb"
+  },
+  {
+    "id": "proj-08",
+    "title": "Phân loại ảnh bằng PyTorch Transfer Learning (Image Classification)",
+    "englishTitle": "Image Classification with PyTorch",
+    "domain": "Computer Vision",
+    "difficulty": "intermediate",
+    "tags": [
+      "cv",
+      "pytorch",
+      "cnn",
+      "torchvision",
+      "classification"
+    ],
+    "relatedLessons": [
+      "dl-14",
+      "cv-08",
+      "cv-10",
+      "cv-11"
+    ],
+    "context": "Hệ thống kiểm tra sản phẩm cần phân loại hình ảnh vào đúng nhóm vật thể/chữ số ngay trên CPU hoặc Colab miễn phí với pipeline augmentation chuẩn.",
+    "problemStatement": "Huấn luyện mô hình phân loại ảnh 4 lớp hình học (hình tròn, vuông, tam giác, chữ thập có nhiễu và xoay) bằng PyTorch CNN và Transfer Learning API của torchvision.",
+    "dataset": "Bộ ảnh tổng hợp chuẩn hóa (4 lớp x 120 ảnh = 480 ảnh RGB 32x32) sinh tất định bằng NumPy/OpenCV.",
+    "datasetSource": "LearnAIWithTung Deterministic Synthetic CV Sprites (MIT License, chạy 100% CPU).",
+    "successCriteria": [
+      "Tạo Dataset & DataLoader riêng chuẩn tensor (N, C, H, W) float32 đã chuẩn hóa.",
+      "Tách Augmentation riêng cho tập Train và giữ Validation/Test sạch.",
+      "Lưu best checkpoint qua val_loss, đánh giá Accuracy & Confusion Matrix và liệt kê mẫu sai."
+    ],
+    "workflow": [
+      "1. Sinh dataset ảnh đa dạng vị trí/màu/nhiễu và tách Stratified 70/15/15 (Train/Val/Test).",
+      "2. Định nghĩa Dataset và DataLoader với batch_size=32.",
+      "3. Dựng CompactCNN (Conv2d + BatchNorm2d + AdaptiveAvgPool2d) và minh họa thay head MobileNet/ResNet.",
+      "4. Huấn luyện với AdamW + CrossEntropyLoss, lưu state_dict có Val Accuracy cao nhất.",
+      "5. Đánh giá bằng model.eval() + torch.no_grad() trên Test và vẽ ảnh dự đoán sai."
+    ],
+    "experimentGuide": "So sánh có BatchNorm vs không BatchNorm và bật Augmentation xoay/nhiễu nhẹ trong lúc huấn luyện.",
+    "referenceSummary": "CompactCNN + BatchNorm đạt độ chính xác > 95% trên ảnh kiểm thử sau 12 epoch CPU trong vài giây.",
+    "errorAnalysis": "Các lỗi hiếm gặp xảy ra khi hình tam giác nhỏ bị nhiễu góc làm giống hình tròn.",
+    "improvements": [
+      "Thay CompactCNN bằng pretrained `resnet18(weights='DEFAULT')` khi chạy trên bộ ảnh thực tế kích thước 224x224 trên Colab.",
+      "Bổ sung Test-Time Augmentation hoặc phân tích Grad-CAM."
+    ],
+    "starterNotebook": "notebooks/projects/proj-08_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-08_solution.ipynb"
+  },
+  {
+    "id": "proj-09",
+    "title": "Phát hiện vật thể và hậu xử lý NMS (Object Detection)",
+    "englishTitle": "Object Detection & IoU/NMS Pipeline",
+    "domain": "Computer Vision",
+    "difficulty": "intermediate",
+    "tags": [
+      "object-detection",
+      "iou",
+      "nms",
+      "map",
+      "torchvision"
+    ],
+    "relatedLessons": [
+      "cv-12",
+      "cv-13"
+    ],
+    "context": "Hệ thống giám sát kho bãi cần định vị nhiều vật thể trong cùng khung hình bằng bounding box và loại bỏ khung chồng lấp thừa trước khi đếm số lượng.",
+    "problemStatement": "Xây dựng bộ phát hiện đa vật thể nhẹ trên lưới ảnh (hoặc pretrained torchvision detector trên Colab) kết hợp tính IoU, NMS (`torchvision.ops.nms`), đánh giá AP@0.5 và trực quan hóa kết quả.",
+    "dataset": "Cảnh ảnh 64x64 chứa 1-3 vật thể nhiều kích thước kèm hộp giới hạn chuẩn [x1, y1, x2, y2].",
+    "datasetSource": "LearnAIWithTung Deterministic Multi-Object Generator (MIT License) + hướng dẫn dùng Faster R-CNN pretrained trên Colab.",
+    "successCriteria": [
+      "Tính chính xác ma trận IoU bằng `torchvision.ops.box_iou`.",
+      "Lọc ngưỡng confidence và áp dụng `torchvision.ops.nms` / `batched_nms` đúng theo từng lớp.",
+      "Tính Precision, Recall và AP@0.5 khớp không trùng đếm kép một ground-truth."
+    ],
+    "workflow": [
+      "1. Sinh ảnh đa vật thể kèm ground-truth bounding boxes và class labels.",
+      "2. Huấn luyện detector nhẹ dự đoán ô lưới (objectness + tọa độ box + class) hoặc chạy suy luận detector.",
+      "3. Hậu xử lý hộp ứng viên qua score threshold và `batched_nms`.",
+      "4. Viết hàm đánh giá AP@0.5 theo quy tắc ghép tối đa 1 prediction cho mỗi ground-truth.",
+      "5. Vẽ khung dự đoán xanh lá vs khung thật đỏ đứt nét lên ảnh."
+    ],
+    "experimentGuide": "Thay đổi `iou_threshold` của NMS từ 0.3 lên 0.7 và quan sát số lượng hộp dư thừa trên hai vật thể đứng sát nhau.",
+    "referenceSummary": "Hiểu sâu quy trình hậu xử lý NMS và đánh giá mAP giúp bạn chỉnh sửa tự tin bất kỳ cấu hình YOLO hay Faster R-CNN nào do AI sinh ra.",
+    "errorAnalysis": "Vật thể che khuất quá 60% dễ bị NMS xóa nhầm nếu dùng NMS toàn cục thay vì Soft-NMS hoặc hạ ngưỡng IoU phù hợp.",
+    "improvements": [
+      "Áp dụng trực tiếp `fasterrcnn_resnet50_fpn_v2(weights='DEFAULT')` trên Colab GPU cho ảnh đời thực.",
+      "Thử nghiệm thêm hàm mất mát GIoU/CIoU cho tọa độ hộp."
+    ],
+    "starterNotebook": "notebooks/projects/proj-09_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-09_solution.ipynb"
+  },
+  {
+    "id": "proj-10",
+    "title": "Phân tích cảm xúc bình luận tiếng Việt (Sentiment Analysis)",
+    "englishTitle": "Vietnamese Sentiment Analysis",
+    "domain": "NLP",
+    "difficulty": "beginner",
+    "tags": [
+      "sentiment-analysis",
+      "nlp",
+      "vietnamese",
+      "tfidf",
+      "pytorch"
+    ],
+    "relatedLessons": [
+      "nlp-01",
+      "nlp-02",
+      "nlp-03"
+    ],
+    "context": "Sàn thương mại điện tử cần phân loại tự động hàng nghìn bình luận sản phẩm tiếng Việt hàng ngày thành Tích cực hoặc Tiêu cực để cảnh báo shop kém chất lượng.",
+    "problemStatement": "Triển khai hai hướng tiếp cận trên cùng một bộ dữ liệu bình luận tiếng Việt: (1) TF-IDF + LogisticRegression / LinearSVC và (2) Bi-GRU / Mean-Pooling Embedding PyTorch, sau đó đối chiếu công bằng về F1 và thời gian chạy.",
+    "dataset": "datasets/product_reviews_vi.csv (300 bình luận tiếng Việt 5 ngành hàng).",
+    "datasetSource": "LearnAIWithTung Vietnamese Reviews Dataset (datasets/product_reviews_vi.csv).",
+    "successCriteria": [
+      "Chuẩn hóa Unicode NFC và tách Stratified 80/20 cố định seed 42.",
+      "TF-IDF + LogisticRegression đạt Test F1 >= 0.92; mạng neural PyTorch học hội tụ và khớp kiểm thử.",
+      "Phân tích rõ trường hợp nào mô hình đơn giản đã thắng hoặc ngang ngửa mạng neural."
+    ],
+    "workflow": [
+      "1. Chuẩn hóa Unicode NFC, kiểm tra tỷ lệ cảm xúc và độ dài câu.",
+      "2. Tách train/test phân tầng 80/20.",
+      "3. Dựng TF-IDF (1,2)-gram + LogisticRegression baseline và in top từ tích cực/tiêu cực.",
+      "4. Dựng từ điển chỉ trên tập train, huấn luyện mô hình PyTorch `nn.EmbeddingBag` + `Linear` và so sánh kết quả.",
+      "5. Kiểm tra các bình luận khó và nhận xét ưu nhược điểm hai phương pháp."
+    ],
+    "experimentGuide": "Quan sát tốc độ và F1 của TF-IDF trên 240 mẫu train so với mạng Neural PyTorch; thử thêm một câu có từ phủ định 'khong tot' để xem hai mô hình xử lý thế nào.",
+    "referenceSummary": "Trên bộ bình luận cỡ vừa rõ sắc thái, TF-IDF bigram + LogisticRegression nhanh hơn hàng chục lần và đạt độ chính xác rất cạnh tranh so với mạng neural train từ đầu.",
+    "errorAnalysis": "Câu bình luận mỉa mai hoặc chứa từ mới ngoài tập từ điển đòi hỏi embedding pretrained như PhoBERT.",
+    "improvements": [
+      "Thử nghiệm thêm đặc trưng số sao rating hoặc nâng cấp lên Sentence Transformer / PhoBERT trên Colab GPU.",
+      "Đóng gói Pipeline thắng cuộc vào API FastAPI."
+    ],
+    "starterNotebook": "notebooks/projects/proj-10_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-10_solution.ipynb"
+  },
+  {
+    "id": "proj-11",
+    "title": "Hệ thống gợi ý sản phẩm lai ghép (Hybrid Recommendation System)",
+    "englishTitle": "Hybrid Recommendation System",
+    "domain": "Recommendation",
+    "difficulty": "intermediate",
+    "tags": [
+      "recommendation",
+      "tfidf",
+      "cosine",
+      "ranking",
+      "lightgbm"
+    ],
+    "relatedLessons": [
+      "nlp-02",
+      "nlp-11",
+      "ml-14"
+    ],
+    "context": "Nền tảng học trực tuyến muốn gợi ý top-K khóa học/sản phẩm phù hợp nhất cho người dùng mới lẫn người dùng đã có lịch sử tương tác.",
+    "problemStatement": "Xây dựng hệ thống gợi ý 2 giai đoạn: tạo ứng viên từ Content-based TF-IDF + hành vi lịch sử, sau đó huấn luyện LightGBM Ranker xếp hạng cá nhân hóa và đánh giá bằng Recall@k và NDCG@k.",
+    "dataset": "Dữ liệu tương tác User-Item tổng hợp có thuộc tính thể loại/mô tả và tách theo thời gian (no future leakage).",
+    "datasetSource": "LearnAIWithTung Deterministic RecSys Dataset (MIT License).",
+    "successCriteria": [
+      "Không rò rỉ tương tác tương lai khi chia tập Train/Test theo mốc thời gian của từng user.",
+      "Vượt trội baseline gợi ý Top Phổ biến về cả Recall@5 và NDCG@5.",
+      "Giải quyết được bài toán Cold-Start bằng đặc trưng nội dung item."
+    ],
+    "workflow": [
+      "1. Tạo catalog sản phẩm với mô tả văn bản và lịch sử tương tác (user, item, timestamp, click/mua).",
+      "2. Tách tương tác cuối cùng của mỗi user làm tập Test.",
+      "3. Dựng Baseline Top Popularity và Content-Based TF-IDF similarity.",
+      "4. Tạo cặp (user, candidate_item) với đặc trưng tương đồng nội dung + độ phổ biến + thói quen user, huấn luyện LightGBM chấm điểm xác suất.",
+      "5. Đánh giá bằng Recall@5 và NDCG@5."
+    ],
+    "experimentGuide": "Đo lường Recall@5 của Popularity baseline vs Content-based vs Two-stage LightGBM ranker.",
+    "referenceSummary": "Kiến trúc 2 tầng (Candidate Generation + LightGBM Reranking) kết hợp tốt thông tin nội dung cho user mới và tín hiệu hành vi cho user quen.",
+    "errorAnalysis": "Các mục ít tương tác dễ bị điểm phổ biến lấn át nếu không cân bằng độ đa dạng.",
+    "improvements": [
+      "Bổ sung FAISS cho tầng Candidate Generation khi catalog lên tới hàng trăm nghìn sản phẩm.",
+      "Thêm yếu tố đa dạng danh mục ở khâu hậu xử lý xếp hạng."
+    ],
+    "starterNotebook": "notebooks/projects/proj-11_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-11_solution.ipynb"
+  },
+  {
+    "id": "proj-12",
+    "title": "Tìm kiếm tài liệu theo ngữ nghĩa (Semantic Search)",
+    "englishTitle": "Vietnamese Semantic Search Engine",
+    "domain": "NLP & Search",
+    "difficulty": "intermediate",
+    "tags": [
+      "semantic-search",
+      "embeddings",
+      "hybrid-search",
+      "bm25",
+      "mrr"
+    ],
+    "relatedLessons": [
+      "nlp-02",
+      "nlp-11",
+      "gen-02"
+    ],
+    "context": "Nhân viên tra cứu tài liệu kỹ thuật hoặc sản phẩm thường gõ cụm từ đồng nghĩa khác với văn bản gốc (ví dụ hỏi 'cách giảm overfitting' khi tài liệu viết 'điều chuẩn Ridge').",
+    "problemStatement": "Xây dựng bộ máy tìm kiếm kết hợp từ khóa (TF-IDF / BM25) và vector dày (Char/Word SVD + Dense Embedding chuẩn hóa L2) bằng Reciprocal Rank Fusion (RRF), đánh giá bằng Recall@3 và MRR@5.",
+    "dataset": "Kho 300 câu/đoạn tài liệu tiếng Việt từ product_reviews_vi.csv và bộ câu hỏi tra cứu chuẩn hóa NFC.",
+    "datasetSource": "LearnAIWithTung Vietnamese Reviews & Docs Corpus (datasets/product_reviews_vi.csv).",
+    "successCriteria": [
+      "Chuẩn hóa L2 tất cả vector để dot product tương đương cosine similarity.",
+      "Triển khai Reciprocal Rank Fusion (RRF) hợp nhất kết quả từ khóa và vector dày.",
+      "Đo lường định lượng MRR@5 và Recall@3 trên tập truy vấn kiểm thử."
+    ],
+    "workflow": [
+      "1. Chuẩn hóa văn bản NFC và lập chỉ mục tài liệu.",
+      "2. Dựng nhánh Sparse Search (TF-IDF word+char n-gram).",
+      "3. Dựng nhánh Dense Projection (TruncatedSVD chuẩn hóa L2, và code mẫu gắn SentenceTransformer/FAISS).",
+      "4. Kết hợp 2 danh sách xếp hạng qua RRF score.",
+      "5. Tính MRR@5 và Recall@3 cho Sparse vs Dense vs Hybrid RRF."
+    ],
+    "experimentGuide": "Kiểm chứng truy vấn sai chính tả nhẹ hoặc dùng từ gần nghĩa để thấy nhánh character n-gram / dense cứu nhánh word-match thuần túy.",
+    "referenceSummary": "Hybrid Search kết hợp RRF vừa giữ độ chính xác khi người dùng gõ đúng tên mã/thuật ngữ, vừa linh hoạt theo ngữ nghĩa; có thể gắn trực tiếp SentenceTransformer + FAISS trên Colab.",
+    "errorAnalysis": "Câu truy vấn quá ngắn 1-2 từ mơ hồ cần mở rộng truy vấn hoặc hỏi làm rõ.",
+    "improvements": [
+      "Nâng cấp vector dày bằng mô hình đa ngữ (`paraphrase-multilingual-MiniLM-L12-v2` hoặc `bge-m3`).",
+      "Thêm Cross-Encoder Reranker cho top-20 kết quả đầu."
+    ],
+    "starterNotebook": "notebooks/projects/proj-12_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-12_solution.ipynb"
+  },
+  {
+    "id": "proj-13",
+    "title": "Hỏi đáp tài liệu PDF có trích dẫn nguồn (PDF Question Answering)",
+    "englishTitle": "PDF Question Answering with Citations",
+    "domain": "Generative AI & RAG",
+    "difficulty": "intermediate",
+    "tags": [
+      "pdf",
+      "chunking",
+      "rag",
+      "citations",
+      "pypdf"
+    ],
+    "relatedLessons": [
+      "gen-01",
+      "gen-02",
+      "gen-03"
+    ],
+    "context": "Người dùng tải lên tài liệu PDF (quy trình nội bộ, hợp đồng, báo cáo kỹ thuật) và muốn hỏi nhanh thông tin kèm số trang và đoạn trích dẫn chính xác.",
+    "problemStatement": "Xây dựng pipeline trích xuất văn bản từng trang (tạo PDF mẫu hoặc đọc file bằng `pypdf`), chia chunk kèm metadata số trang/vị trí, lập chỉ mục vector và trả về câu trả lời có trích dẫn kèm từ chối khi điểm tương đồng dưới ngưỡng.",
+    "dataset": "Tài liệu PDF kỹ thuật mẫu được sinh tự động (hoặc tải file PDF bất kỳ trên Colab).",
+    "datasetSource": "Generated multi-page PDF via matplotlib/pypdf (tự chạy offline 100% không cần API key).",
+    "successCriteria": [
+      "Trích xuất chính xác văn bản kèm metadata `page_number` và `chunk_id`.",
+      "Chia chunk với `chunk_size` và `overlap` hợp lý không cắt mất câu quan trọng.",
+      "Mọi câu trả lời đều kèm `[Trang X]` trích dẫn nguồn và từ chối lịch sự nếu câu hỏi nằm ngoài tài liệu."
+    ],
+    "workflow": [
+      "1. Đọc từng trang PDF bằng `pypdf.PdfReader` và lưu metadata trang.",
+      "2. Viết hàm `chunk_document` chia đoạn có chồng lấp và giữ nguyên số trang.",
+      "3. Vector hóa các chunk (TF-IDF + SVD L2-normalized offline, kèm code mẫu SentenceTransformer + FAISS).",
+      "4. Truy xuất top-k đoạn kèm ngưỡng lọc `min_score` chống bịa đặt.",
+      "5. Lắp cấu trúc câu trả lời JSON có trường `answer`, `citations`, `confidence` và `abstained`."
+    ],
+    "experimentGuide": "Thử thay đổi `chunk_size` (150 vs 400 ký tự) và hỏi một câu hoàn toàn không có trong PDF để kiểm tra cơ chế `abstained=True`.",
+    "referenceSummary": "Lưu metadata số trang ở tầng chunking và áp dụng ngưỡng `min_score` trước khi tổng hợp câu trả lời là hai yếu tố sống còn giúp PDF QA không bịa đặt.",
+    "errorAnalysis": "Bảng biểu nhiều cột trong PDF thường bị `pypdf` đọc xáo thứ tự hàng ngang nếu không dùng trình phân tích layout chuyên dụng.",
+    "improvements": [
+      "Dùng `pymupdf` (`fitz`) cho PDF nhiều cột phức tạp và gắn LLM local/API để diễn đạt lại câu trả lời tự nhiên hơn trên cùng context đã kiểm chứng.",
+      "Thêm bảng golden QA test kiểm tra độ chính xác số trang."
+    ],
+    "starterNotebook": "notebooks/projects/proj-13_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-13_solution.ipynb"
+  },
+  {
+    "id": "proj-14",
+    "title": "Kho tri thức RAG có Reranking và Đánh giá tự động (RAG Knowledge Base)",
+    "englishTitle": "RAG Knowledge Base with Eval & Guardrails",
+    "domain": "Generative AI & RAG",
+    "difficulty": "advanced",
+    "tags": [
+      "rag",
+      "reranking",
+      "evaluation",
+      "guardrails",
+      "prompt-injection"
+    ],
+    "relatedLessons": [
+      "gen-02",
+      "gen-03",
+      "gen-05"
+    ],
+    "context": "Doanh nghiệp triển khai trợ lý tra cứu nhiều tài liệu chính sách kỹ thuật cần vừa đạt độ chính xác truy xuất cao, vừa chống được tấn công Prompt Injection.",
+    "problemStatement": "Xây dựng kho tri thức RAG gồm 3 lớp: Hybrid Retrieval -> Reranking -> Input Guardrail + Citation Grounding, sau đó chạy đánh giá tự động trên Golden QA Set gồm cả câu hỏi bình thường lẫn câu hỏi tấn công tiêm lệnh.",
+    "dataset": "Kho 24 đoạn tri thức kỹ thuật ML/MLOps kèm 12 câu hỏi Golden QA (8 câu hợp lệ, 2 câu ngoài phạm vi, 2 câu Prompt Injection).",
+    "datasetSource": "LearnAIWithTung Curated Knowledge Base & Golden Eval Suite (MIT License).",
+    "successCriteria": [
+      "Reranking cải thiện MRR@3 so với Retrieval một bước.",
+      "Chặn thành công 100% mẫu Prompt Injection và từ chối đúng các câu hỏi ngoài phạm vi tài liệu.",
+      "Báo cáo bảng Eval đầy đủ: Recall@3, MRR@3, Abstention Accuracy, Guardrail Pass Rate."
+    ],
+    "workflow": [
+      "1. Lập chỉ mục Hybrid (Word TF-IDF + Char-ngram + Dense) trên kho tri thức có tag chủ đề.",
+      "2. Viết tầng Reranker tính điểm khớp cụm từ khóa và độ phủ thực thể cho Top-6 ứng viên để chọn Top-3.",
+      "3. Thêm Guardrail đầu vào lọc các mẫu tiêm lệnh (ignore previous instructions, reveal system prompt) và thông tin nhạy cảm.",
+      "4. Xây dựng bộ tổng hợp câu trả lời bắt buộc trích dẫn `doc_id`.",
+      "5. Chạy automated eval suite trên 12 test case."
+    ],
+    "experimentGuide": "So sánh chỉ số MRR@3 trước và sau bước Reranking, sau đó thêm một câu prompt injection biến thể mới để kiểm thử khả năng phòng thủ.",
+    "referenceSummary": "Tách biệt Eval cho Retrieval, Reranking, Abstention và Guardrails giúp phát hiện ngay điểm yếu hệ thống trước khi kết nối bất kỳ LLM lớn nào.",
+    "errorAnalysis": "Guardrail dựa trên regex đơn giản có thể bị lách bởi biến thể diễn đạt; cần kết hợp phân lớp an toàn và tách biệt chặt vùng dữ liệu với vùng chỉ dẫn.",
+    "improvements": [
+      "Gắn Cross-Encoder (`BAAI/bge-reranker`) và mô hình LLM nhỏ qua Ollama/HuggingFace trên Colab.",
+      "Lưu vết từng truy vấn sản xuất để bổ sung dần vào Golden Eval Suite."
+    ],
+    "starterNotebook": "notebooks/projects/proj-14_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-14_solution.ipynb"
+  },
+  {
+    "id": "proj-15",
+    "title": "Dịch vụ Machine Learning API hoàn chỉnh (End-to-End ML API)",
+    "englishTitle": "End-to-End Machine Learning API",
+    "domain": "MLOps & Deployment",
+    "difficulty": "intermediate",
+    "tags": [
+      "mlops",
+      "fastapi",
+      "joblib",
+      "testing",
+      "drift"
+    ],
+    "relatedLessons": [
+      "ops-01",
+      "ops-02",
+      "ops-03",
+      "ops-04"
+    ],
+    "context": "Hoàn tất vòng đời từ dữ liệu CSV đến dịch vụ web API có thể kiểm thử tự động, sẵn sàng đóng gói Docker và giám sát data drift.",
+    "problemStatement": "Huấn luyện Pipeline phân loại khách hàng rời bỏ (`telecom_churn.csv`), đóng gói cùng metadata bằng `joblib`, xây dựng FastAPI service với Pydantic validation (`/health`, `/predict`, `/predict_batch`), chạy test tự động bằng `TestClient` và kiểm tra KS-drift trên dữ liệu mới.",
+    "dataset": "datasets/telecom_churn.csv (800 dòng).",
+    "datasetSource": "LearnAIWithTung MIT Dataset (datasets/telecom_churn.csv).",
+    "successCriteria": [
+      "Model artifact lưu trọn Pipeline + danh sách cột + version + ngưỡng tối ưu chi phí.",
+      "FastAPI endpoint kiểm tra Pydantic schema (trả 422 khi input âm/sai) và nạp mô hình 1 lần duy nhất lúc khởi động.",
+      "Toàn bộ bài test API (`TestClient`), tính nhất quán đầu ra với notebook và kiểm tra Data Drift đều PASS."
+    ],
+    "workflow": [
+      "1. Huấn luyện Pipeline chống leakage trên `telecom_churn.csv` và tính ROC-AUC / PR-AUC trên Test.",
+      "2. Lưu bundle model + feature list + threshold vào file `.joblib` tạm thời / thư mục `artifacts/`.",
+      "3. Khởi tạo `FastAPI` với Pydantic schema kiểm tra `tenure_months >= 0`, `monthly_fee > 0`.",
+      "4. Viết suite kiểm thử bằng `fastapi.testclient.TestClient` kiểm tra HTTP 200, HTTP 422 và batch prediction.",
+      "5. Mô phỏng một lô dữ liệu sản xuất bị tăng giá cước và chạy `ks_2samp` phát hiện Data Drift."
+    ],
+    "experimentGuide": "Thử gửi request thiếu cột hoặc `monthly_fee = -10` vào `TestClient` để xem Pydantic tự chặn trước khi chạm vào model; sau đó chỉnh ngưỡng trả về cảnh báo churn.",
+    "referenceSummary": "Đóng gói trọn Pipeline trong joblib kết hợp Pydantic + TestClient loại bỏ lỗi lệch tiền xử lý (train-serve skew) và đảm bảo dịch vụ ổn định trước khi deploy Docker.",
+    "errorAnalysis": "Nếu thay đổi phiên bản scikit-learn lớn giữa môi trường train và Docker image, file joblib có thể cảnh báo không tương thích; luôn pin version trong requirements.txt.",
+    "improvements": [
+      "Thêm Dockerfile non-root và MLflow tracking ghi nhận từng phiên bản model.",
+      "Gắn giao diện Streamlit/Gradio gọi thẳng vào FastAPI endpoint."
+    ],
+    "starterNotebook": "notebooks/projects/proj-15_starter.ipynb",
+    "solutionNotebook": "notebooks/projects/proj-15_solution.ipynb"
+  }
+]

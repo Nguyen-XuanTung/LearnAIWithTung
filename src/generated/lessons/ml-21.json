@@ -1,160 +1,228 @@
 {
   "id": "ml-21",
   "slug": "feature-engineering-selection",
-  "course": "machine-learning",
-  "order": 21,
-  "title": "Feature Engineering và Feature Selection",
-  "englishTitle": "Feature Engineering and Selection",
+  "course": "data-science",
+  "order": 3,
+  "title": "Feature Engineering và Feature Selection thực chiến",
+  "englishTitle": "Applied Feature Engineering & Selection",
   "difficulty": "intermediate",
   "estimatedMinutes": 14,
   "prerequisites": [
     "ml-02",
-    "ml-16",
-    "ml-18"
+    "ml-03"
   ],
   "tags": [
     "feature-engineering",
+    "feature-selection",
     "target-encoding",
-    "permutation-importance"
+    "permutation"
   ],
   "sources": [
-    "islp",
-    "sklearn"
+    "sklearn",
+    "islp"
+  ],
+  "libraries": [
+    "pandas",
+    "scikit-learn"
+  ],
+  "objectives": [
+    "Tạo đặc trưng có ý nghĩa miền bài toán (tỷ lệ, log-transform, tương tác, thời gian).",
+    "Áp dụng Out-of-Fold Target Encoding và loại đặc trưng dư thừa bằng Permutation Importance.",
+    "Đo lường khách quan xem feature mới có thực sự cải thiện validation score hay không."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Feature Engineering** biến đổi biến thô thành đặc trưng giàu tín hiệu dự đoán, còn **Feature Selection** sàng lọc để loại bỏ các cột nhiễu hoặc dư thừa. Trên dữ liệu bảng, kỹ thuật này giải quyết các nút thắt thường gặp: phân phối lệch phải mạnh, giờ trong ngày đứt quãng giữa `23h` và `0h`, và cột phân loại hàng trăm nhãn gây bùng nổ One-Hot Encoding.\n\nCác biến đổi không dùng nhãn như $\\log(1+x)$, tỷ số nghiệp vụ hay $(\\sin, \\cos)$ giúp tuyến tính hóa quy luật. Với cột nhiều hạng mục, **Out-of-Fold Smoothed Target Encoding** nén nhãn thành trung bình làm mịn Bayes với tham số $m \\ge 0$:\n\n$$\n\\hat{e}_c = \\frac{n_c \\, \\bar{y}_c + m \\, \\bar{y}_{\\text{global}}}{n_c + m}\n$$\n\nGiá trị $\\hat{e}_c$ cho mỗi mẫu huấn luyện chỉ tính từ $K - 1$ fold còn lại để kéo hạng mục hiếm về $\\bar{y}_{\\text{global}}$ và triệt tiêu tự rò rỉ nhãn. Sau huấn luyện, **Permutation Importance** xáo trộn từng cột trên tập validation sạch để đo độ sụt điểm thật, khắc phục thiên vị của MDI tập train và tách bạch biến dự đoán với đòn bẩy nhân quả.\n\n![Sơ đồ Feature Engineering và Feature Selection](/diagrams/ml-21.svg)\n\n**Quan sát hình:** Khối 1 tính `e_c` từ các fold khác để không lộ nhãn `y^(i)` của chính hàng đó. Khối 2 xáo trộn cột `x_j*` trên `X_val` sạch để đo `PI_j`. Khối 3 đối chiếu biến ẩn `U` tạo tương quan giả cho `x_proxy` (`do = 0`) khác với `x_causal`.\n\n**Khi nào dùng và ví dụ:** Đầu tư vào Feature Engineering trước khi đổi sang mô hình nặng hơn khi bảng có thang đo lệch, chu kỳ thời gian hoặc cột từ `15` nhãn trở lên; dùng Permutation Importance trên validation sạch (kèm kiểm tra tương quan cụm) để rút gọn biến, tránh dựa vào MDI tập train. Trong `ml-21.py` (`2,400` mẫu có cột nhiễu `160` nhãn), Naive Target Encoding đạt `Train AUC = 0.9716` ảo nhưng tụt còn `Test AUC = 0.6847`, còn Out-of-Fold TE ($m = 10$) giữ `Test AUC = 0.7754` và Permutation Importance kéo hai cột nhiễu về `+0.0035` và `+0.0005`.",
-    "core": "## Biến đổi đặc trưng và Out-of-Fold Smoothed Target Encoding\n\nBa nhóm biến đổi đặc trưng nền tảng cho dữ liệu bảng gồm:\n- **Biến đổi phân phối và tỷ số**: Áp dụng $\\log(1 + x)$ cho cột lệch phải dương (thu nhập, giá trị giao dịch), tạo tỷ số nghiệp vụ như `debt / income` để cô đọng tương tác phi tuyến thành một chiều tuyến tính rõ nét.\n- **Mã hóa chu kỳ (Cyclical encoding)**: Ánh xạ biến tuần hoàn $t \\in [0, T)$ (giờ trong ngày, ngày trong tuần) lên cặp $\\big(\\sin(2\\pi t / T), \\cos(2\\pi t / T)\\big)$ để `23h` nằm sát `0h` trên đường tròn đơn vị.\n- **Out-of-Fold Smoothed Target Encoding**: Nén cột phân loại nhiều nhãn $c \\in \\{1, \\dots, C\\}$ thành một cột số liên tục mà không làm bùng nổ số chiều như One-Hot. Trên tập huấn luyện con $D_{\\text{tr}}$, công thức làm trơn Bayes (M-estimate) với tham số $m \\ge 0$ tính:\n\n$$\n\\hat{e}_c(D_{\\text{tr}}) = \\frac{n_c \\, \\bar{y}_c + m \\, \\bar{y}_{\\text{global}}}{n_c + m} = \\lambda(n_c)\\,\\bar{y}_c + \\big(1 - \\lambda(n_c)\\big)\\bar{y}_{\\text{global}}, \\qquad \\lambda(n_c) = \\frac{n_c}{n_c + m}\n$$\n\nTrong đó $\\bar{y}_{\\text{global}}$ là trung bình nhãn toàn cục, $n_c$ và $\\bar{y}_c$ là số mẫu và trung bình nhãn riêng của hạng mục $c$. Khi $n_c = 0$ (nhãn mới hoặc hiếm), đầu ra kéo về $\\bar{y}_{\\text{global}}$; khi $n_c \\gg m$, giá trị tiệm cận $\\bar{y}_c$. Để triệt tiêu rò rỉ nhãn, tập huấn luyện được chia thành $K_{\\text{te}} \\ge 2$ fold nội bộ $I_1, \\dots, I_{K_{\\text{te}}}$ và mẫu $i \\in I_r$ chỉ nhận $\\hat{e}$ tính trên $D_{\\text{train}} \\setminus I_r$; còn tập validation/test dùng bảng ánh xạ tính trên toàn bộ $D_{\\text{train}}$.\n\nTrên ví dụ 6 mẫu (`HN, HN, HCM` ở Fold 1 và `HN, HCM, DN` ở Fold 2) với nhãn $[1, 0, 1, 1, 0, 0]$ và $m = 2.0$:\n- **Mã hóa Fold 1** chỉ dùng Fold 2 ($\\bar{y}_{\\text{global}}^{(2)} = 1/3$): `HN` ($n=1, \\bar{y}=1.0$) nhận $\\frac{1 + 2(1/3)}{3} = 0.5556$; `HCM` ($n=1, \\bar{y}=0$) nhận $\\frac{0 + 2(1/3)}{3} = 0.2222 \\implies [0.5556, 0.5556, 0.2222]$.\n- **Mã hóa Fold 2** chỉ dùng Fold 1 ($\\bar{y}_{\\text{global}}^{(1)} = 2/3$): `HN` ($n=2, \\bar{y}=0.5$) nhận $\\frac{1 + 4/3}{4} = 0.5833$; `HCM` ($n=1, \\bar{y}=1.0$) nhận $\\frac{1 + 4/3}{3} = 0.7778$; nhãn mới `DN` ($n=0$) nhận trung bình toàn cục `0.6667` thay vì lộ nhãn thật `0` $\\implies [0.5833, 0.7778, 0.6667]$.\n- **Ánh xạ Test** dùng trọn 6 mẫu ($\\bar{y} = 0.50$): `HN = 0.6000`, `HCM = 0.5000`, `DN = 0.3333`, nhãn lạ nhận `0.5000`.\n\n## Permutation Importance và ranh giới dự đoán với nhân quả\n\nVới mô hình đã học $\\hat{f}$, điểm gốc $s_{\\text{base}} = s(\\hat{f}, X_{\\text{val}}, y_{\\text{val}})$ trên tập validation độc lập và $R \\ge 1$ lần xáo trộn ngẫu nhiên riêng cột $j$ tạo $\\tilde{X}_{\\text{val}}^{(j, r)}$, độ quan trọng hoán vị là:\n\n$$\n\\mathrm{PI}_j = s_{\\text{base}} - \\frac{1}{R} \\sum_{r=1}^{R} s\\!\\left(\\hat{f},\\, \\tilde{X}_{\\text{val}}^{(j, r)},\\, y_{\\text{val}}\\right)\n$$\n\n| Tiêu chí | MDI (`feature_importances_` trên train) | Permutation Importance ($\\mathrm{PI}_j$ trên val) | Causal Importance ($\\tau_j(\\Delta)$) |\n| --- | --- | --- | --- |\n| Bản chất | Cộng dồn giảm bất thuần khiết lúc dựng cây | Đo độ sụt giảm điểm dự đoán khi phá vỡ cột $j$ | Đo phản ứng $\\mathbb{E}[Y \\mid \\mathrm{do}(X_j \\leftarrow X_j + \\Delta)] - \\mathbb{E}[Y]$ |\n| Dữ liệu đo | Tập huấn luyện (dễ khớp nhiễu) | Tập validation độc lập (chưa học) | Thí nghiệm A/B hoặc đồ thị nhân quả |\n| Thiên vị biến nhiều nhãn | Thiên vị nặng biến liên tục / nhiều giá trị | Công bằng hơn, đưa biến nhiễu về gần `0` | Không xét vai trò dự đoán thuần túy |\n| Ảnh hưởng đa cộng tuyến | Chia nhỏ điểm giữa các biến trùng nhau | Chia nhỏ $\\mathrm{PI}_j$ khi giữ cả cặp bản sao | Tách được biến gốc khỏi biến đại diện (proxy) |\n\nNếu tồn tại biến ẩn chung $U$ tác động lên cả $x_{\\text{proxy}}$ và $Y$, mô hình quan sát thấy $\\mathrm{PI}(x_{\\text{proxy}})$ rất cao vì $x_{\\text{proxy}}$ phản ánh $U$, nhưng can thiệp trực tiếp lên $x_{\\text{proxy}}$ cho tác động nhân quả bằng đúng `0`.\n\n**Ví dụ tính tay Permutation Importance:** Cho mô hình $\\hat{f}(x_1, x_2) = 2x_1$ trên 4 mẫu validation $x_1 = [1, 2, 3, 4]^\\top$, $x_2 = [5, 3, 8, 2]^\\top$, $y_{\\text{val}} = [2, 4, 6, 8]^\\top$ với $s = -\\mathrm{MSE}$. Điểm gốc $s_{\\text{base}} = 0.0$. Khi hoán vị cột $x_1$ thành $[3, 1, 4, 2]^\\top$, dự đoán mới $[6, 2, 8, 4]^\\top$ cho sai số $[-4, 2, -2, 4]^\\top$ và $\\mathrm{MSE} = 10.0 \\implies \\mathrm{PI}_1 = 0 - (-10) = 10.0$. Hoán vị $x_2$ không làm đổi dự đoán nên $\\mathrm{PI}_2 = 0.0$.\n\n## Quy trình an toàn và thực hành Out-of-Fold Target Encoding\n\nQuy trình năm bước chống rò rỉ gồm: (1) tách kín tập `Test` phân tầng ngay từ đầu; (2) tạo các phép biến đổi không dùng nhãn (stateless) như $\\log(1+x)$, tỷ số và $(\\sin, \\cos)$; (3) bọc `OutOfFoldTargetEncoder` hoặc `TargetEncoder` và `StandardScaler` vào `Pipeline` trong từng fold CV; (4) tính $\\mathrm{PI}_j$ trên validation sạch kết hợp kiểm tra ma trận tương quan để không xóa nhầm nhóm biến đa cộng tuyến; và (5) tách bạch mục tiêu dự đoán với mục tiêu can thiệp nhân quả.\n\nĐoạn code sau trích từ lớp `OutOfFoldTargetEncoder` trong [ml-21.py](file:///c:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/machine-learning/ml-21.py) cài đặt mã hóa Out-of-Fold an toàn chuẩn `scikit-learn`:\n\n```python\nfor tr_idx, val_idx in split_iter:\n    for j in range(n_cols):\n        series = pd.Series(y_arr[tr_idx]).groupby(X_arr[tr_idx, j], sort=False)\n        counts, means = series.count(), series.mean()\n        global_mean = float(np.mean(y_arr[tr_idx]))\n        smoothed = (counts * means + self.smoothing * global_mean) / (counts + self.smoothing)\n        fold_map = smoothed.to_dict()\n        oof_encoded[val_idx, j] = [\n            fold_map.get(val, global_mean) for val in X_arr[val_idx, j]\n        ]\n\nself.fit(X_arr, y_arr)  # Lưu bảng ánh xạ trên toàn tập train để dùng cho val/test\n```\n\n- **Chống rò rỉ nhãn ngoạn mục (`ml-21.py`, `2,400` mẫu có `region` 20 nhãn thật và cột nhiễu `noise_cat` 160 nhãn)**: Naive In-Fold TE với làm trơn yếu $m = 0.5$ đạt `Train AUC = 0.9716` ảo vì nhãn hiếm học vẹt `y` nhưng sụp xuống `CV Val AUC = 0.6694` và `Test AUC = 0.6847`; Out-of-Fold TE ($m = 10.0$) đạt `CV Val AUC = 0.8080` và `Test AUC = 0.7754` (tương đương `sklearn.preprocessing.TargetEncoder` đạt `0.8037` và vượt `One-Hot + LogReg` đạt `0.7607`).\n- **Sức mạnh tạo đặc trưng và lọc biến**: Thay ba biến thô `income, debt, hour` bằng `log_income`, `debt_to_income` và mã hóa chu kỳ `sin_hour, cos_hour` nâng `LogisticRegression` Val AUC từ `0.7899` lên `0.8121`. Trên Random Forest (`Val AUC = 0.8031`), `MDI(train)` gán điểm cao cho hai cột nhiễu `te_noise_cat` (`0.0547`) và `noise_num` (`0.0506`, tổng bằng `76%` điểm của `debt_to_income`), trong khi `PI(val)` kéo cả hai về gần không (`+0.0035` và `+0.0005`). Lưu ý `sin_hour` cũng có `PI(val) = +0.0015` gần không do quy luật rủi ro ban đêm đối xứng theo `cos`.\n- **Đa cộng tuyến chia nhỏ Permutation Importance**: Khi giữ cả cặp bản sao `corr_a, corr_b`, `PI(val)` của `corr_a` chỉ là `+0.0553`; loại bỏ `corr_b` và ba biến nhiễu giúp `PI(val)` của `corr_a` nhảy lên `+0.1219` và vẫn bảo toàn `Test AUC = 0.7811` (so với `0.7837` đủ 9 cột).\n- **Thực nghiệm dự đoán và nhân quả**: Khi $y = 2x_{\\text{causal}} + 3U + \\epsilon_y$ và $x_{\\text{proxy}} = 1.2U + \\epsilon_1$, cả `Ridge` lẫn `RandomForestRegressor` đều chấm `x_proxy` cao hơn hẳn (`RF PermImp = +1.2706` so với `+0.4995`), dù tác động can thiệp thật của `x_proxy` là `0.0000`.\n\n## Khi nào nên dùng và lỗi thường gặp\n\nĐầu tư vào Feature Engineering trước khi thử mô hình phức tạp hơn mỗi khi dữ liệu bảng có thang đo lệch mạnh, quan hệ tỷ lệ nghiệp vụ rõ ràng hoặc biến thời gian chu kỳ; đặc biệt dùng **Out-of-Fold Smoothed Target Encoding** khi cột phân loại có từ $15$ đến vài nghìn nhãn để tránh ma trận thưa One-Hot. Dùng **Permutation Importance trên validation sạch** kết hợp phân tích tương quan cụm khi muốn rút gọn biến, giảm độ trễ suy luận hoặc giải thích mô hình dự đoán.\n\nNăm lỗi thường gặp cần tránh gồm: (1) tính Target Encoding trên toàn tập huấn luyện mà không qua cơ chế Out-of-Fold; (2) đặt Target Encoding trước khi chia Cross-Validation khiến nhãn tập kiểm định lọt vào đặc trưng; (3) dùng MDI (`feature_importances_`) trên tập train để xếp hạng và loại biến, vô tình giữ lại biến nhiều nhãn nhiễu; (4) xóa sạch mọi biến có $\\mathrm{PI}_j$ thấp trong cụm đa cộng tuyến mà không kiểm tra ma trận tương quan; và (5) đánh đồng đặc trưng có $\\mathrm{PI}_j$ cao với đòn bẩy can thiệp nhân quả thay vì kiểm chứng bằng A/B testing hay suy luận nhân quả.",
-    "summary": "## Kiến thức cần nhớ\n\n- Dùng $\\log(1+x)$, tỷ số nghiệp vụ và cặp $(\\sin, \\cos)$ (stateless transforms) để đưa phân phối lệch và biến chu kỳ về dạng mô hình dễ học.\n- Out-of-Fold Smoothed Target Encoding nén biến phân loại nhiều nhãn bằng trung bình làm trơn Bayes trên $K - 1$ fold còn lại, triệt tiêu rò rỉ nhãn của chính hàng huấn luyện.\n- Permutation Importance đo độ sụt giảm điểm trên validation sạch, loại bỏ thiên vị của MDI tập train nhưng bị chia nhỏ khi hai biến tương quan mạnh.\n- Sức mạnh dự đoán ($\\mathbb{E}[Y \\mid X]$) khác bản chất với tác động nhân quả ($\\mathbb{E}[Y \\mid \\mathrm{do}(X = x)]$).",
-    "deep": "## Đào sâu: Phân loại rò rỉ dữ liệu và lý thuyết mã hóa Out-of-Fold\n\nRò rỉ dữ liệu (Data Leakage) trong quy trình đặc trưng thường xuất hiện ở ba dạng chính:\n1. **Rò rỉ tiền xử lý (Preprocessing leakage)**: Fit `StandardScaler`, `SimpleImputer`, `SelectKBest` hay `SMOTE` trước khi tách fold CV (`ml-02`, `ml-18`, `ml-20`).\n2. **Rò rỉ mục tiêu trực tiếp (Target leakage trong cùng hàng)**: Trong Naive Target Encoding, đặc trưng $\\hat{e}^{(i)}$ chứa đóng góp $y^{(i)} / n_c$. Khi $n_c = 1$ (nhãn xuất hiện một lần), $\\hat{e}^{(i)} \\approx y^{(i)}$, biến đặc trưng thành bản sao nhiễu của nhãn mục tiêu và khiến cây quyết định chia tách gần như hoàn hảo trên tập train nhưng vô dụng ngoài tập test.\n3. **Rò rỉ phân phối thời gian hoặc nhóm (Temporal / Group leakage)**: Tổng hợp đặc trưng cửa sổ trượt dùng cả giao dịch tương lai, hoặc mã hóa OOF dùng `KFold` ngẫu nhiên trên dữ liệu có `group_id` lặp lại (nên dùng `GroupKFold` trong bộ mã hóa OOF khi các hàng cùng thực thể chia sẻ nhãn).\n\nVề mặt thống kê, **Out-of-Fold Smoothed Target Encoding** tương ứng với bộ ước lượng Bayes thực nghiệm (Empirical Bayes / Shrinkage Estimator): giả sử trung bình thật của hạng mục $c$ có phân phối tiên nghiệm quanh $\\bar{y}_{\\text{global}}$ với phương sai tiên nghiệm tỷ lệ nghịch $m$, còn dữ liệu quan sát gồm $n_c$ mẫu độc lập. Khi đó $\\hat{e}_c = \\frac{n_c \\bar{y}_c + m \\bar{y}_{\\text{global}}}{n_c + m}$ là kỳ vọng hậu nghiệm tối thiểu hóa sai số bình phương trung bình (MMSE). Dùng cơ chế OOF đảm bảo phân phối sai số giữa $\\hat{e}_c(D_{\\text{train}} \\setminus I_r)$ và $y^{(i)}$ ($i \\in I_r$) độc lập có điều kiện, giữ nguyên tính chất nhất quán cho mô hình tuyến tính lẫn GBDT ở các bài sau như dự án gian lận `ml-26`.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 6 (Subset Selection và Regularization) và Chương 8 (Tree-Based Methods, Variable Importance).\n- scikit-learn developers (nguồn `sklearn`), *Target Encoder (`sklearn.preprocessing.TargetEncoder`)* và *Permutation feature importance (`sklearn.inspection.permutation_importance`)*.\n- Daniele Micci-Barreca (2001), *A Preprocessing Scheme for High-Cardinality Categorical Attributes in Classification and Prediction Problems*, ACM SIGKDD Explorations Newsletter, tập 3, số 1, trang 27-32."
+    "quick": "## Bài toán thực tế\n\nTrên dữ liệu nhà ở (`housing_prices.csv`) hay doanh số bán lẻ (`retail_sales_daily.csv`), các cột thô như `area_m2`, `distance_km` hay chuỗi ngày `2024-01-01` chưa phản ánh hết quy luật bài toán. Chẳng hạn, độ nhạy giá nhà giảm nhanh khi ra xa trung tâm, doanh thu bán lẻ nhảy vọt cuối tuần, hoặc một cột phân loại có tới `120` nhãn khiến `OneHotEncoder` tạo ra ma trận thưa khổng lồ. **Feature Engineering** giúp chuyển biến thô thành tín hiệu giàu thông tin hơn, còn **Feature Selection** bằng **Permutation Importance** giúp sàng lọc biến nhiễu để giữ lại tập đặc trưng gọn, khỏe và giải thích được.\n\n## Lý thuyết đủ dùng\n\n**Ba nhóm Feature Engineering thực chiến không gây rò rỉ (stateless):**\n- **Tỷ lệ nghiệp vụ và biến đổi phi tuyến:** Với dữ liệu lệch phải dương như `area_m2` hoặc thu nhập, phép $\\log(1 + x)$ (`np.log1p`) kéo đuôi dài về dạng cân đối hơn; tạo biến tỷ lệ như `area_per_room = area_m2 / bedrooms` hay hàm suy giảm khoảng cách `center_proximity = 1 / (1 + distance_km)` giúp mô hình tuyến tính (`Ridge`) nắm được quan hệ cong mà vẫn giữ nguyên tốc độ.\n- **Đặc trưng thời gian và mã hóa chu kỳ:** Từ cột ngày `date`, trích xuất `dayofweek`, `is_weekend` và ánh xạ chu kỳ $t \\in [0, T)$ lên cặp $\\big(\\sin(2\\pi t / T), \\cos(2\\pi t / T)\\big)$ (với $T = 7$ cho ngày trong tuần, $T = 24$ cho giờ trong ngày) để Chủ Nhật (`6`) và Thứ Hai (`0`) nằm sát nhau liên tục trên đường tròn đơn vị.\n\n**Out-of-Fold Smoothed Target Encoding (`TargetEncoder`):** Khi cột phân loại có hàng chục đến hàng trăm nhãn, có thể nén mỗi nhãn $c$ thành trung bình làm mịn Bayes của mục tiêu với hệ số làm trơn $m \\ge 0$:\n\n$$\n\\hat{e}_c = \\frac{n_c \\, \\bar{y}_c + m \\, \\bar{y}_{\\text{global}}}{n_c + m}\n$$\n\nTuyệt đối không tính thẳng trên cùng tập train (`Naive In-Fold`), vì nhãn hiếm ($n_c = 1$) sẽ bị thay bằng chính $y^{(i)}$ gây tự rò rỉ nhãn nghiêm trọng. Dùng `sklearn.preprocessing.TargetEncoder(cv=5, smooth=\"auto\")` tự động chạy cross-fitting **Out-of-Fold** (mỗi fold dùng bảng tính từ $K - 1$ fold còn lại) kết hợp làm mịn tự động về trung bình toàn cục.\n\n**Permutation Importance (`permutation_importance`) trên validation sạch:** Xáo trộn ngẫu nhiên một cột $j$ trên tập validation chưa từng học và đo độ sụt điểm dự đoán:\n\n$$\n\\mathrm{PI}_j = s_{\\text{base}} - \\frac{1}{R} \\sum_{r=1}^{R} s\\!\\left(\\hat{f},\\, \\tilde{X}_{\\text{val}}^{(j, r)},\\, y_{\\text{val}}\\right)\n$$\n\nBiến nhiễu sẽ có $\\mathrm{PI}_j \\approx 0$ hoặc âm. Lưu ý hai đặc trưng tương quan cao (như `area_m2` và `log_area`) sẽ chia sẻ điểm $\\mathrm{PI}_j$ với nhau, và biến có $\\mathrm{PI}_j$ cao chỉ có giá trị dự đoán $\\mathbb{E}[Y \\mid X]$ chứ chưa chứng minh tác động can thiệp nhân quả $\\mathbb{E}[Y \\mid \\mathrm{do}(X = x)]$.\n\n![Sơ đồ Feature Engineering và Feature Selection](/diagrams/ml-21.svg)\n\n**Quan sát hình:** Khối 1 minh họa **Out-of-Fold Target Encoding** tính $e_c$ trên các fold khác để không lộ nhãn `y^(i)` của chính mẫu đó (tránh cảnh báo Naive In-Fold TE màu đỏ). Khối 2 minh họa **Permutation Importance** xáo trộn cột `x_j*` trên `X_val` sạch để đo độ sụt điểm. Khối 3 đối chiếu biến đại diện `x_proxy` (nhận tương quan từ biến ẩn `U` nhưng `do = 0`) với biến nhân quả thật `x_causal`.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Tạo tỷ lệ/log/chu kỳ khi biểu đồ EDA lộ rõ độ lệch, chu kỳ thời gian hoặc quan hệ cong; dùng `TargetEncoder(cv=5)` cho cột phân loại từ `15` nhãn trở lên; dùng `permutation_importance` trên validation sạch để loại biến nhiễu.\n- **Không nên dùng:** Tính Target Encoding trước `train_test_split`, hoặc giữ mọi feature mới bất kể validation score có tăng hay không (luôn đối chiếu CV score trước khi chốt giữ lại).\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Tạo biến tỷ lệ, log, trích xuất `dayofweek` từ `pd.to_datetime` | `pd.to_datetime`, `.dt.dayofweek`, `.copy()` | `DataFrame` -> `DataFrame` mở rộng cột | Quên `.copy()` làm sửa bảng gốc; tạo đặc trưng dùng cột mục tiêu `y` gây target leakage | `Polars` cho feature pipeline lớn |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/preprocessing.html#target-encoder)) | Out-of-Fold Target Encoding, kiểm tra CV và tính Permutation Importance | `TargetEncoder`, `permutation_importance`, `ColumnTransformer`, `cross_val_score` | `(X, y)` -> ma trận mã hóa & bảng tầm quan trọng | Dùng `TargetEncoder` cho `target_type=\"continuous\"` khi nhãn là số thực hồi quy; bỏ qua dấu trừ ở `scoring=\"neg_root_mean_squared_error\"` | `OneHotEncoder(min_frequency=...)` khi số nhãn ít (`<= 15`) |\n\n## Workflow thực tế\n\nQuy trình 6 bước phát triển và kiểm chứng đặc trưng chuẩn mực:\n\n1. **Tách tập cố định làm chuẩn đối chiếu:** Tách `Test` (hoặc thiết lập `KFold` cố định `random_state=42`) và ghi nhận điểm CV baseline trên bộ cột gốc.\n2. **Tạo đặc trưng không dùng nhãn (Stateless FE):** Sinh các biến tỷ lệ (`area_per_room`), biến đổi phi tuyến (`log_area`, `center_proximity`), và đặc trưng thời gian/chu kỳ (`is_weekend`, `sin_dow`, `cos_dow`) chỉ từ các cột đầu vào.\n3. **Đặt `TargetEncoder` vào trong `ColumnTransformer` + `Pipeline`:** Chỉ dùng `TargetEncoder(cv=5, smooth=\"auto\")` cho cột phân loại nhiều nhãn bên trong Pipeline để `cross_val_score` không bao giờ rò rỉ nhãn tập validation.\n4. **Đối chiếu Validation / CV Score:** Kiểm tra khách quan xem bộ đặc trưng mới có thực sự giảm `RMSE` (hoặc tăng `AUC`/`F1`) so với baseline không; bỏ ngay feature làm điểm xấu đi.\n5. **Đo `permutation_importance` trên Validation sạch:** Dùng `n_repeats=10` để loại bỏ các biến có `pi_mean <= 0` hoặc gần 0; luôn kiểm tra thêm ma trận tương quan trước khi xóa cặp biến đa cộng tuyến.\n6. **Kiểm chứng lần cuối trên tập `Test`:** Đánh giá pipeline cuối cùng đúng một lần trên tập `Test` đã khóa.",
+    "summary": "## Tổng kết nhanh\n\n- Đặc trưng tỷ lệ, $\\log(1+x)$ và cặp $(\\sin, \\cos)$ là phép biến đổi phi trạng thái không chạm nhãn nên có thể tính sạch theo từng dòng mà không gây rò rỉ.\n- Với cột phân loại nhiều nhãn, dùng `sklearn.preprocessing.TargetEncoder` (chạy Out-of-Fold cross-fitting + làm mịn Bayes) thay vì Naive In-Fold Target Encoding tự viết dễ gây overfitting nặng.\n- `permutation_importance` trên tập validation sạch đưa biến nhiễu về gần 0, khắc phục thiên vị của `feature_importances_` (MDI) trên tập train.\n- Không phải feature engineering nào cũng cải thiện mô hình: luôn kiểm chứng bằng CV trên cùng một cách chia dữ liệu.",
+    "practice": "## Giải thích code mẫu theo khối\n\nMã nguồn đầy đủ tại `examples/data-science/ml-21.py` trình bày ba thí nghiệm thực tế trên `housing_prices.csv` và `retail_sales_daily.csv`:\n\n1. **Khối `ratio_and_time_fe` (`add_housing_domain_features`, `evaluate_retail_time_features`):** Tạo 4 đặc trưng miền bất động sản (`total_rooms`, `area_per_room`, `log_area`, `center_proximity`) và trích xuất `is_weekend`, `sin_dow`, `cos_dow` từ cột `date` của bảng doanh số bán lẻ. Tập train/test của `retail_sales_daily.csv` được chia tuần tự theo thời gian `80%` đầu và `20%` cuối để không rò rỉ tương lai.\n2. **Khối `oof_target_encoding` (`compare_target_encoding_leakage`):** Thêm cột giả định `listing_tag` có `120` nhãn ngẫu nhiên vào `housing_prices.csv` để đối chứng trực diện: (a) Naive In-Fold TE tính trung bình `y` ngay trên tập train và dùng luôn trên train; (b) `sklearn.preprocessing.TargetEncoder(cv=5, smooth=\"auto\", target_type=\"continuous\")` bên trong `ColumnTransformer`; và (c) `Ridge + OneHotEncoder` trên các cột gốc.\n3. **Khối `permutation_selection` (`run_feature_selection_permutation`):** Chèn một cột nhiễu chuẩn tắc `noise_feature` vào `housing_prices.csv`, huấn luyện `RandomForestRegressor` và chạy `permutation_importance(..., n_repeats=10)` trên tập validation sạch. Cuối cùng chạy `cross_val_score` 5-fold cho `Ridge` để xác nhận định lượng xem các feature mới có giúp giảm CV RMSE không.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/data-science/ml-21.py` trong `.venv` với `SEED = 42`, output thực tế thu được như sau:\n\n1. **Hiệu quả đặc trưng thời gian & chu kỳ trên `retail_sales_daily.csv`:** Mô hình `Ridge` chỉ dùng 3 biến thô `promo, is_holiday, temperature_c` đạt `Test RMSE = 17.413`. Khi bổ sung `is_weekend`, `sin_dow` và `cos_dow`, `Test RMSE` giảm mạnh xuống **`14.4279`** (giảm gần 3 đơn vị sai số nhờ nắm bắt được nhịp tăng mua sắm cuối tuần).\n2. **Bẫy Naive Target Encoding vs `sklearn TargetEncoder` (OOF) trên `housing_prices.csv` + `listing_tag` (120 nhãn nhiễu):**\n   - `Naive In-Fold TE` tạo `Train RMSE = 0.3687` thấp giả tạo vì cây quyết định học vẹt giá từng `TAG_xxx`, nhưng vọt lên `Test RMSE = 0.9314` khi ra tập Test.\n   - `OOF TargetEncoder` giữ `Train RMSE = 0.414` trung thực hơn và giảm `Test RMSE` xuống `0.9267`. Tuy nhiên, vì `listing_tag` thực chất là cột nhiễu và `OneHotEncoder` chỉ giữ cột quận/tình trạng gốc ít nhãn, `Ridge + OneHot` đạt `Test RMSE = 0.6296` vượt trội. Bài học là không giữ cột ID nhiễu kể cả khi đã mã hóa OOF.\n3. **Xếp hạng `Permutation Importance` trên Validation sạch (`RF Val R^2 = 0.9217`, `RMSE = 0.8906`):**\n   - Hai biến dẫn đầu là `log_area` (`+1.2433`) và `area_m2` (`+1.0460`), theo sau là `center_proximity` (`+0.5145`) và `distance_km` (`+0.3833`). Notice cặp biến tương quan cao (`log_area` và `area_m2`) chia nhau độ quan trọng.\n   - Cột nhiễu `noise_feature` đứng cuối bảng với **`pi_mean = -0.0012 +/- 0.0019`** (hoàn toàn vô ích và cần loại bỏ).\n4. **Kiểm chứng bằng 5-fold CV cho `Ridge`:** Thêm 3 đặc trưng miền (`log_area`, `center_proximity`, `area_per_room`) giúp `Ridge` cải thiện `5-fold CV RMSE` từ `0.5346` xuống **`0.5208`**.\n\n## AI Coding Practice\n\n```text\nTôi có file CSV datasets/housing_prices.csv và datasets/retail_sales_daily.csv.\nHãy viết script Python dùng pandas và scikit-learn:\n1. Tạo đặc trưng tỷ lệ và phi tuyến (log_area = np.log1p(area_m2), center_proximity = 1 / (1 + distance_km)) trên bản sao DataFrame.\n2. Đóng gói ColumnTransformer với SimpleImputer, TargetEncoder(cv=5, smooth=\"auto\", target_type=\"continuous\") cho các cột phân loại và huấn luyện RandomForestRegressor trong Pipeline.\n3. Chạy permutation_importance trên tập validation sạch (25%, random_state=42) để lọc ra các đặc trưng có pi_mean > 0.01 và đối chiếu lại 5-fold cross_val_score của Ridge trước và sau khi thêm đặc trưng mới.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] AI có dùng `sklearn.preprocessing.TargetEncoder` (hoặc cross-fitting OOF) thay vì tính `groupby(col)[target].mean()` trên toàn bộ tập train không?\n- [ ] Khi chạy `permutation_importance`, AI có truyền **tập validation độc lập** (`X_val, y_val`) thay vì `X_train, y_train` không?\n- [ ] Khi xử lý chuỗi ngày tháng trên dữ liệu bán lẻ, AI có chia tập tuần tự theo thời gian thay vì `train_test_split` ngẫu nhiên làm rò rỉ tương lai không?\n- [ ] Sau khi tạo feature mới, AI có đối chiếu CV score giữa trước và sau khi thêm feature để quyết định giữ hay bỏ không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nVề mặt thống kê, công thức làm trơn Bayes (Empirical Bayes Shrinkage) trong Target Encoding:\n\n$$\n\\hat{e}_c = \\frac{n_c \\, \\bar{y}_c + m \\, \\bar{y}_{\\text{global}}}{n_c + m} = \\lambda(n_c)\\,\\bar{y}_c + \\big(1 - \\lambda(n_c)\\big)\\bar{y}_{\\text{global}}, \\qquad \\lambda(n_c) = \\frac{n_c}{n_c + m}\n$$\n\nchính là bộ ước lượng co giãn cực tiểu hóa sai số bình phương trung bình hậu nghiệm (MMSE) khi giả sử trung bình thật của hạng mục $c$ có phân phối tiên nghiệm quanh $\\bar{y}_{\\text{global}}$. Tham số `smooth=\"auto\"` trong `scikit-learn` ước lượng tự động $m$ dựa trên tỷ lệ phương sai trong nhóm và phương sai giữa các nhóm: hạng mục xuất hiện nhiều lần có độ tin cậy cao nên giữ sát $\\bar{y}_c$, còn hạng mục hiếm bị kéo mạnh về mức nền chung $\\bar{y}_{\\text{global}}$.\n\nKhi kết hợp `TargetEncoder` trong cơ chế **Out-of-Fold**, mẫu $i$ thuộc fold $r$ chỉ nhận ánh xạ tính từ $D_{\\text{train}} \\setminus I_r$, nên phân phối sai số giữa đặc trưng mã hóa và nhãn $y^{(i)}$ được giữ độc lập có điều kiện. Tuy nhiên, nếu tập dữ liệu có cấu trúc theo nhóm thực thể lặp lại (ví dụ nhiều giao dịch của cùng một `customer_id`), chia fold ngẫu nhiên vẫn có thể làm rò rỉ thông tin giữa các dòng của cùng khách hàng; khi đó cần truyền `GroupKFold` hoặc cấu trúc cross-validation theo nhóm phù hợp.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *Target Encoder (`sklearn.preprocessing.TargetEncoder`)* và *Permutation feature importance (`sklearn.inspection.permutation_importance`)*.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 6 (Feature Selection) và Chương 8 (Variable Importance).\n- Daniele Micci-Barreca (2001), *A Preprocessing Scheme for High-Cardinality Categorical Attributes in Classification and Prediction Problems*, ACM SIGKDD Explorations."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Biến đổi đặc trưng và Out-of-Fold Smoothed Target Encoding",
-        "id": "bien-doi-dac-trung-va-out-of-fold-smoothed-target-encoding"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Permutation Importance và ranh giới dự đoán với nhân quả",
-        "id": "permutation-importance-va-ranh-gioi-du-doan-voi-nhan-qua"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình an toàn và thực hành Out-of-Fold Target Encoding",
-        "id": "quy-trinh-an-toan-va-thuc-hanh-out-of-fold-target-encoding"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Khi nào nên dùng và lỗi thường gặp",
-        "id": "khi-nao-nen-dung-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Phân loại rò rỉ dữ liệu và lý thuyết mã hóa Out-of-Fold",
-        "id": "dao-sau-phan-loai-ro-ri-du-lieu-va-ly-thuyet-ma-hoa-out-of-fold"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 360,
-    "coreWords": 1499,
-    "deepWords": 390,
-    "defaultWords": 1859,
-    "totalWords": 2249,
-    "quickMinutes": 3,
-    "coreMinutes": 13
+    "quickWords": 1006,
+    "summaryWords": 110,
+    "practiceWords": 581,
+    "deepWords": 295,
+    "defaultWords": 1116,
+    "totalWords": 1992,
+    "quickMinutes": 8,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-21.svg",
   "quizzes": [
     {
       "id": "ml-21-q1",
       "type": "single_choice",
-      "question": "Khi sử dụng Target Encoding cho một biến phân loại có nhiều nhãn hiếm (high cardinality), vì sao việc tính giá trị trung bình mục tiêu trực tiếp trên toàn tập huấn luyện rồi biến đổi chính tập đó (naive in-fold target encoding) lại gây hại cho mô hình?",
+      "question": "Khi xử lý một cột phân loại có hơn 100 danh mục khác nhau, vì sao không được tính trung bình biến mục tiêu `y` trên toàn tập huấn luyện (`Naive In-Fold Target Encoding`) rồi dùng lại chính giá trị đó để train?",
       "options": [
-        "Vì naive target encoding biến đổi tất cả các nhãn thành số nguyên âm khiến cây quyết định không chia được nút",
-        "Vì đặc trưng mã hóa của mẫu $i$ đã chứa thông tin nhãn thật $y^{(i)}$ của chính mẫu đó (target leakage); các nhãn hiếm dễ khớp hoàn hảo với $y$ trên tập train khiến mô hình học vẹt vào biến mã hóa và tổng quát hóa kém trên tập test",
-        "Vì naive target encoding làm tăng số lượng cột từ 1 lên C cột giống One-Hot Encoding",
-        "Vì chỉ có mô hình hồi quy tuyến tính mới dùng được Target Encoding, còn mô hình cây thì không"
+        "Vì phép chia trung bình luôn tạo ra giá trị âm",
+        "Vì mô hình cây không nhận đầu vào dạng số thực",
+        "Vì nhãn `y` của chính hàng đó bị lọt vào đặc trưng của chính nó (target leakage), khiến các nhãn hiếm học vẹt `y` trên Train và tụt điểm mạnh trên Test",
+        "Vì `pandas` không cho phép gọi `groupby().mean()` trên cột chuỗi"
       ],
-      "correctAnswer": 1,
-      "explanation": "Tính trung bình trên chính mẫu đang xét khiến nhãn hiếm mang giá trị gần nhãn thật $y^{(i)}$, gây học vẹt ở train và sụp ở test; dùng OOF làm trơn Bayes sẽ tránh rò rỉ."
+      "correctAnswer": 2,
+      "explanation": "Nếu danh mục chỉ xuất hiện 1 lần, trung bình nhóm chính bằng đúng nhãn của hàng đó; mô hình sẽ học vẹt đặc trưng giả này trên Train và thất bại khi gặp mẫu mới ở Test. Dùng `TargetEncoder` với cross-fitting Out-of-Fold khắc phục triệt để lỗi này."
     },
     {
       "id": "ml-21-q2",
-      "type": "true_false",
-      "question": "Nếu một đặc trưng có Permutation Importance trên tập validation sạch đứng cao nhất trong toàn bộ mô hình, ta có thể kết luận chắc chắn rằng can thiệp thay đổi đặc trưng đó trong thực tế sẽ tạo ra tác động nhân quả lớn nhất lên biến mục tiêu.",
-      "correctAnswer": false,
-      "explanation": "Sai. Permutation Importance đo đóng góp dự đoán $\\mathbb{E}[Y \\mid X]$, không đo nhân quả $\\mathbb{E}[Y \\mid \\mathrm{do}(X = x)]$. Biến proxy của yếu tố ẩn vẫn đạt `PI` cao dù nhân quả bằng `0`."
+      "type": "code_output",
+      "question": "Cho cột giờ trong ngày `hour = 0` và `hour = 24`. Kết quả in ra của mã hóa chu kỳ `(sin, cos)` dưới đây là gì?\n```python\nimport numpy as np\nh0 = 0.0\nh24 = 24.0\ns0, c0 = np.sin(2 * np.pi * h0 / 24), np.cos(2 * np.pi * h0 / 24)\ns24, c24 = np.sin(2 * np.pi * h24 / 24), np.cos(2 * np.pi * h24 / 24)\nprint(round(float(s0), 2), round(float(c0), 2), round(float(s24), 2), round(float(c24), 2))\n```",
+      "options": [
+        "1.0 0.0 1.0 0.0",
+        "0.0 1.0 -0.0 1.0",
+        "0.0 0.0 1.0 1.0",
+        "0.0 -1.0 0.0 1.0"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Tại góc `0` và `2*pi`, `sin = 0` và `cos = 1`, chứng minh cặp `(sin, cos)` đưa hai đầu mút chu kỳ về cùng một vị trí liên tục trên đường tròn đơn vị."
     },
     {
       "id": "ml-21-q3",
-      "type": "code_output",
-      "question": "Đoạn code Python sau tính giá trị Smoothed Target Encoding với tham số làm trơn $m = 2.0$ cho nhãn `DN` khi biết thống kê trên tập huấn luyện ngoài fold là $n_{\\text{DN}} = 0$ và $\\bar{y}_{\\text{global}} = 2/3$, đồng thời tính Permutation Importance theo độ giảm $-\\mathrm{MSE}$ cho một lần hoán vị. Kết quả in ra là gì?\n```python\nimport numpy as np\n\ny_tr = np.array([1.0, 0.0, 1.0])\nglobal_mean = float(np.mean(y_tr))\nn_dn, mean_dn, m = 0.0, 0.0, 2.0\nenc_dn = (n_dn * mean_dn + m * global_mean) / (n_dn + m)\n\ny_val = np.array([2.0, 4.0, 6.0, 8.0])\nbase_neg_mse = -float(np.mean((y_val - y_val) ** 2))\nperm_pred = 2.0 * np.array([3.0, 1.0, 4.0, 2.0])\nperm_neg_mse = -float(np.mean((y_val - perm_pred) ** 2))\nprint(round(enc_dn, 4), round(base_neg_mse - perm_neg_mse, 1))\n```",
-      "options": [
-        "0.3333 4.0",
-        "0.0 10.0",
-        "0.6667 10.0",
-        "0.6667 -10.0"
-      ],
-      "correctAnswer": 2,
-      "explanation": "Vì $n_{\\text{DN}} = 0$, công thức trả về $\\bar{y}_{\\text{global}} \\approx 0.6667$. Sau khi hoán vị, sai số $[4, -2, 2, -4]$ cho $\\mathrm{MSE} = 10.0$ và độ giảm điểm là $0 - (-10) = 10.0$."
+      "type": "true_false",
+      "question": "Nếu một đặc trưng có giá trị Permutation Importance rất cao trên tập validation, ta có thể khẳng định ngay rằng tác động trực tiếp vào đặc trưng đó ngoài đời thực chắc chắn sẽ làm thay đổi biến mục tiêu.",
+      "correctAnswer": false,
+      "explanation": "Sai. Permutation Importance đo sức mạnh dự đoán $\\mathbb{E}[Y \\mid X]$, nhưng một biến đại diện (proxy) có thể tương quan mạnh với $Y$ chỉ vì cùng chịu ảnh hưởng của biến ẩn chung $U$ mà không có tác động nhân quả thật."
     },
     {
       "id": "ml-21-q4",
       "type": "single_choice",
-      "question": "Điều gì thường xảy ra với Permutation Importance khi hai đặc trưng $X_1$ và $X_2$ tương quan tuyến tính rất mạnh (đa cộng tuyến) trong một mô hình Random Forest?",
+      "question": "Khi hai đặc trưng `area_m2` và `log_area` có mặt đồng thời trong mô hình và được đánh giá bằng `permutation_importance` trên tập validation, hiện tượng gì thường xảy ra?",
       "options": [
-        "Permutation Importance luôn trả về giá trị bằng đúng hệ số góc của Hồi quy tuyến tính",
-        "Permutation Importance của cả hai tự động nhân đôi so với trường hợp chỉ giữ một biến",
-        "Random Forest sẽ báo lỗi không tính được Permutation Importance khi độ tương quan vượt quá 0.9",
-        "Độ quan trọng của cả $X_1$ và $X_2$ đều bị chia nhỏ (giảm xuống) vì khi hoán vị $X_1$, mô hình vẫn khai thác thông tin gần như tương đương từ $X_2$ còn giữ nguyên"
+        "Cả hai đều có `pi_mean` bị đẩy về đúng 0",
+        "Điểm quan trọng của cả hai tăng gấp đôi",
+        "Hàm `permutation_importance` báo lỗi không chạy được",
+        "Hai biến chia sẻ thông tin nên điểm `pi_mean` của mỗi biến bị chia nhỏ bớt so với khi chỉ giữ một biến"
       ],
       "correctAnswer": 3,
-      "explanation": "Khi hoán vị riêng $X_1$, mô hình vẫn dựa vào $X_2$ còn nguyên nên điểm giảm ít hơn thực chất. Luôn kiểm tra tương quan nhóm biến trước khi loại biến có `PI` thấp."
+      "explanation": "Khi xáo trộn `area_m2`, mô hình vẫn đọc được phần lớn thông tin kích thước qua `log_area`, nên độ sụt điểm bị giảm nhẹ cho từng biến riêng lẻ."
     }
   ],
   "exercises": [
     {
       "id": "ml-21-ex1",
-      "title": "Cài đặt Out-of-Fold Smoothed Target Encoding và Permutation Importance",
-      "prompt": "Viết hai hàm bằng NumPy: (1) `smoothed_oof_target_encode(categories, y, folds, smoothing=2.0)` nhận mảng 1 chiều `categories` (shape `(n,)`), mảng 1 chiều `y` (shape `(n,)`), danh sách các cặp chỉ số `(train_idx, val_idx)` trong `folds`, và hệ số làm trơn `smoothing >= 0.0` (kiểm tra `ndim == 1`, cùng độ dài, `n >= 2`, `folds` không rỗng và `smoothing >= 0.0`, ném `ValueError` nếu sai). Với từng fold, tính bảng ánh xạ làm trơn `(count_c * mean_c + smoothing * global_mean) / (count_c + smoothing)` chỉ trên `train_idx` rồi gán cho `val_idx` (nhãn chưa gặp trả về `global_mean` của fold đó). Đồng thời tính `full_mapping` và `full_global` trên toàn bộ `(categories, y)`, trả về `(oof_encoded, full_mapping, full_global)`. (2) `compute_permutation_importance(predict_fn, X_val, y_val, score_fn, n_repeats=5, seed=42)` nhận hàm dự đoán `predict_fn`, ma trận `X_val` có shape `(n_val, d)`, vector `y_val` có shape `(n_val,)`, hàm chấm điểm `score_fn(y_true, y_pred)` (càng cao càng tốt), sử dụng `rng = np.random.default_rng(seed)` để hoán vị từng cột `j` trong vòng lặp ngoài và `r` trong vòng lặp trong với `rng.permutation(X_val[:, j])`, trả về `(importances_mean, importances_std)` (dùng `ddof=0`) có shape `(d,)`.",
-      "starterCode": "from collections.abc import Callable\nimport numpy as np\n\ndef smoothed_oof_target_encode(\n    categories: np.ndarray,\n    y: np.ndarray,\n    folds: list[tuple[np.ndarray, np.ndarray]],\n    smoothing: float = 2.0,\n) -> tuple[np.ndarray, dict[object, float], float]:\n    # Viết code Out-of-Fold Smoothed Target Encoding tại đây\n    pass\n\ndef compute_permutation_importance(\n    predict_fn: Callable[[np.ndarray], np.ndarray],\n    X_val: np.ndarray,\n    y_val: np.ndarray,\n    score_fn: Callable[[np.ndarray, np.ndarray], float],\n    n_repeats: int = 5,\n    seed: int = 42,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code tính Permutation Importance tại đây\n    pass\n\ncities = np.array([\"HN\", \"HN\", \"HCM\", \"HN\", \"HCM\", \"DN\"], dtype=object)\ny_bin = np.array([1.0, 0.0, 1.0, 1.0, 0.0, 0.0])\nfolds_demo = [\n    (np.array([3, 4, 5]), np.array([0, 1, 2])),\n    (np.array([0, 1, 2]), np.array([3, 4, 5])),\n]\noof_vals, full_map, full_g = smoothed_oof_target_encode(cities, y_bin, folds_demo, smoothing=2.0)\nprint(\"OOF encoded:\", np.round(oof_vals, 4).tolist())\nprint(\"Full mapping:\", {k: round(v, 4) for k, v in sorted(full_map.items())}, \"| global:\", round(full_g, 4))\n\nX_v = np.array([[1.0, 5.0, 0.2], [2.0, 3.0, 0.9], [3.0, 8.0, 0.1], [4.0, 2.0, 0.7]])\ny_v = np.array([2.0, 4.0, 6.0, 8.0])\npi_mean, pi_std = compute_permutation_importance(\n    lambda X_in: 2.0 * X_in[:, 0],\n    X_v,\n    y_v,\n    lambda yt, yp: -float(np.mean((yt - yp) ** 2)),\n    n_repeats=10,\n    seed=42,\n)\nprint(\"PI mean:\", np.round(pi_mean, 4).tolist())\nprint(\"PI std:\", np.round(pi_std, 4).tolist())",
-      "sampleInput": "cities=['HN','HN','HCM','HN','HCM','DN'], y=[1,0,1,1,0,0], 2 folds, smoothing=2.0; X_v shape (4, 3), n_repeats=10, seed=42",
-      "sampleOutput": "OOF encoded: [0.5556, 0.5556, 0.2222, 0.5833, 0.7778, 0.6667]\nFull mapping: {'DN': 0.3333, 'HCM': 0.5, 'HN': 0.6} | global: 0.5\nPI mean: [9.8, 0.0, 0.0]\nPI std: [6.7201, 0.0, 0.0]",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Thêm đặc trưng miền giá nhà và đo 5-fold CV",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Hoàn thiện hàm `evaluate_housing_domain_fe(df)` trên `datasets/housing_prices.csv` để:\n1. Tạo bản sao `work = df.copy()` và thêm 2 đặc trưng: `log_area = np.log1p(work[\"area_m2\"])` và `center_proximity = 1.0 / (1.0 + work[\"distance_km\"])`.\n2. Đưa 2 cột mới vào `num_cols` trong `ColumnTransformer` (`SimpleImputer(median)` + `StandardScaler`), giữ nguyên `cat_cols = [\"district\", \"condition\"]` qua `OneHotEncoder(handle_unknown=\"ignore\")`.\n3. Chạy `cross_val_score` với `Ridge(alpha=1.0)`, `KFold(n_splits=5, shuffle=True, random_state=42)` và `scoring=\"neg_root_mean_squared_error\"`, trả về `{'cv_rmse': ..., 'n_num_features': 8}`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.model_selection import KFold, cross_val_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef evaluate_housing_domain_fe(df: pd.DataFrame) -> dict[str, float | int]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(evaluate_housing_domain_fe(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'cv_rmse': 0.5224, 'n_num_features': 8}",
       "hints": [
-        "Tách một hàm phụ `_fit_category_mapping(cat_train, y_train, smoothing)` để dùng lại cho từng fold và cho toàn bộ dữ liệu cuối cùng; nhớ dùng `val.item()` nếu phần tử là kiểu NumPy scalar để key của dictionary nhất quán.",
-        "Với mỗi fold `(tr_idx, val_idx)`, tuyệt đối không dùng `y[val_idx]` để tính `global_mean` hay `mean_c`; chỉ ánh xạ các nhãn trong `categories[val_idx]` bằng `fold_map.get(v, fold_global)`.",
-        "Trong `compute_permutation_importance`, tạo `rng = np.random.default_rng(seed)` một lần trước vòng lặp `for j in range(d): for r in range(n_repeats):`, sao chép `X_perm = X_arr.copy()`, hoán vị cột `j` bằng `rng.permutation(X_arr[:, j])` và lưu `base_score - perm_score`."
+        "Tính `work[\"log_area\"] = np.log1p(work[\"area_m2\"])` và `work[\"center_proximity\"] = 1.0 / (1.0 + work[\"distance_km\"])`.",
+        "Truyền `num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\", \"log_area\", \"center_proximity\"]`.",
+        "Chú ý đặt `SimpleImputer(strategy=\"median\")` trước `StandardScaler()` vì `distance_km` có giá trị thiếu nên `center_proximity` cũng có `NaN`."
       ],
-      "solution": "from collections.abc import Callable\nimport numpy as np\n\ndef _fit_category_mapping(\n    cat_train: np.ndarray,\n    y_train: np.ndarray,\n    smoothing: float,\n) -> tuple[dict[object, float], float]:\n    global_mean = float(np.mean(y_train))\n    mapping: dict[object, float] = {}\n    for cat in np.unique(cat_train):\n        mask = cat_train == cat\n        count = float(np.sum(mask))\n        cat_mean = float(np.mean(y_train[mask]))\n        key = cat.item() if hasattr(cat, \"item\") else cat\n        mapping[key] = (count * cat_mean + smoothing * global_mean) / (count + smoothing)\n    return mapping, global_mean\n\ndef smoothed_oof_target_encode(\n    categories: np.ndarray,\n    y: np.ndarray,\n    folds: list[tuple[np.ndarray, np.ndarray]],\n    smoothing: float = 2.0,\n) -> tuple[np.ndarray, dict[object, float], float]:\n    cat_arr = np.asarray(categories, dtype=object)\n    y_arr = np.asarray(y, dtype=np.float64)\n    if cat_arr.ndim != 1 or y_arr.ndim != 1 or cat_arr.shape[0] != y_arr.shape[0]:\n        raise ValueError(\"categories và y phải là mảng 1 chiều có cùng độ dài.\")\n    if cat_arr.shape[0] < 2:\n        raise ValueError(\"Cần ít nhất 2 mẫu dữ liệu (n >= 2).\")\n    if smoothing < 0.0:\n        raise ValueError(\"Tham số làm trơn smoothing phải không âm (>= 0).\")\n    if not folds:\n        raise ValueError(\"Danh sách folds không được rỗng.\")\n\n    oof_encoded = np.full(cat_arr.shape[0], np.nan, dtype=np.float64)\n    for tr_idx, val_idx in folds:\n        tr_idx_arr = np.asarray(tr_idx, dtype=int)\n        val_idx_arr = np.asarray(val_idx, dtype=int)\n        if tr_idx_arr.size == 0 or val_idx_arr.size == 0:\n            raise ValueError(\"Mỗi fold phải có cả chỉ số train và validation khác rỗng.\")\n        fold_map, fold_global = _fit_category_mapping(cat_arr[tr_idx_arr], y_arr[tr_idx_arr], smoothing)\n        oof_encoded[val_idx_arr] = [\n            fold_map.get(v.item() if hasattr(v, \"item\") else v, fold_global) for v in cat_arr[val_idx_arr]\n        ]\n\n    if np.any(np.isnan(oof_encoded)):\n        raise ValueError(\"Danh sách folds phải phủ kín toàn bộ các mẫu từ 0 đến n - 1.\")\n\n    full_mapping, full_global = _fit_category_mapping(cat_arr, y_arr, smoothing)\n    return oof_encoded, full_mapping, full_global\n\ndef compute_permutation_importance(\n    predict_fn: Callable[[np.ndarray], np.ndarray],\n    X_val: np.ndarray,\n    y_val: np.ndarray,\n    score_fn: Callable[[np.ndarray, np.ndarray], float],\n    n_repeats: int = 5,\n    seed: int = 42,\n) -> tuple[np.ndarray, np.ndarray]:\n    X_arr = np.asarray(X_val, dtype=np.float64)\n    y_arr = np.asarray(y_val, dtype=np.float64)\n    if X_arr.ndim != 2 or X_arr.shape[0] < 1 or X_arr.shape[1] < 1:\n        raise ValueError(\"X_val phải là mảng 2 chiều (n_val, d) với n_val >= 1 và d >= 1.\")\n    if y_arr.ndim != 1 or y_arr.shape[0] != X_arr.shape[0]:\n        raise ValueError(\"y_val phải là mảng 1 chiều khớp số hàng của X_val.\")\n    if n_repeats < 1:\n        raise ValueError(\"n_repeats phải >= 1.\")\n\n    base_score = float(score_fn(y_arr, predict_fn(X_arr)))\n    n_features = X_arr.shape[1]\n    drops = np.empty((n_features, n_repeats), dtype=np.float64)\n    rng = np.random.default_rng(seed)\n\n    for j in range(n_features):\n        for r in range(n_repeats):\n            X_perm = X_arr.copy()\n            X_perm[:, j] = rng.permutation(X_arr[:, j])\n            perm_score = float(score_fn(y_arr, predict_fn(X_perm)))\n            drops[j, r] = base_score - perm_score\n\n    return np.mean(drops, axis=1), np.std(drops, axis=1, ddof=0)",
+      "solution": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.model_selection import KFold, cross_val_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef evaluate_housing_domain_fe(df: pd.DataFrame) -> dict[str, float | int]:\n    work = df.copy()\n    work[\"log_area\"] = np.log1p(work[\"area_m2\"])\n    work[\"center_proximity\"] = 1.0 / (1.0 + work[\"distance_km\"])\n    X = work.drop(columns=[\"price_billion\"])\n    y = work[\"price_billion\"]\n    num_cols = [\n        \"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\",\n        \"log_area\", \"center_proximity\",\n    ]\n    cat_cols = [\"district\", \"condition\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"reg\", Ridge(alpha=1.0))])\n    cv = KFold(n_splits=5, shuffle=True, random_state=42)\n    scores = cross_val_score(pipe, X, y, cv=cv, scoring=\"neg_root_mean_squared_error\")\n    return {\"cv_rmse\": round(float(-scores.mean()), 4), \"n_num_features\": len(num_cols)}",
+      "explanation": "Hai biến phi tuyến `log_area` và `center_proximity` giúp mô hình tuyến tính `Ridge` giảm 5-fold CV RMSE xuống còn `0.5224` so với `0.5346` của tập biến thô.",
       "rubric": [
-        "Kiểm tra đúng các điều kiện biên đầu vào (shape, độ dài, smoothing >= 0, n_repeats >= 1, folds khác rỗng) và ném ValueError hợp lệ.",
-        "Tính Out-of-Fold Target Encoding hoàn toàn từ tập train của mỗi fold (rơi về global_mean khi gặp nhãn mới) và không làm rò rỉ nhãn của mẫu validation.",
-        "Tính đúng Permutation Importance trên từng cột bằng bản sao X_perm, trả về (mean, std) với ddof=0 khớp tuyệt đối sampleOutput."
+        "Không sửa trực tiếp DataFrame gốc.",
+        "Xử lý được `NaN` lan truyền từ `distance_km` sang `center_proximity` bằng `SimpleImputer` trong Pipeline.",
+        "Đánh giá đúng bằng 5-fold CV với `neg_root_mean_squared_error`."
+      ]
+    },
+    {
+      "id": "ml-21-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi Naive Target Encoding leakage bằng sklearn TargetEncoder",
+      "dataset": "datasets/housing_prices.csv (kèm cột listing_tag 120 nhãn)",
+      "prompt": "Đoạn code dưới đây dùng `y_tr.groupby(X_tr[col]).mean()` trực tiếp lên chính tập Train (Naive In-Fold TE) khiến mô hình học vẹt nhãn của cột nhiễu 120 danh mục `listing_tag`. Hãy viết lại hàm `fixed_oof_target_encoding(df)` dùng `sklearn.preprocessing.TargetEncoder(cv=5, smooth=\"auto\", target_type=\"continuous\", random_state=42)` bên trong `ColumnTransformer` + `Pipeline` với `RandomForestRegressor(n_estimators=80, max_depth=8, random_state=42)` trên split `test_size=0.25, random_state=42`.",
+      "starterCode": "# CẢNH BÁO: ĐOẠN CODE NÀY CÓ LỖI RÒ RỈ TARGET ENCODING\nimport numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import RandomForestRegressor\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import TargetEncoder\n\n# Buggy code:\n# col_map = y_tr.groupby(X_tr[\"listing_tag\"]).mean().to_dict()\n# X_tr[\"listing_tag\"] = X_tr[\"listing_tag\"].map(col_map)\n\ndef fixed_oof_target_encoding(df: pd.DataFrame) -> dict[str, float]:\n    # Thay thế bằng TargetEncoder OOF của scikit-learn trong ColumnTransformer\n    pass\n\nrng = np.random.default_rng(42)\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\ndf[\"listing_tag\"] = [f\"TAG_{k:03d}\" for k in rng.integers(0, 120, size=len(df))]\nprint(fixed_oof_target_encoding(df))",
+      "sampleInput": "datasets/housing_prices.csv kèm cột nhiễu listing_tag (120 nhãn)",
+      "sampleOutput": "{'train_rmse': 0.414, 'test_rmse': 0.9267}",
+      "hints": [
+        "Tách `X = df.drop(columns=[\"price_billion\"])`, `y = df[\"price_billion\"]` và `train_test_split(X, y, test_size=0.25, random_state=42)`.",
+        "Nhánh phân loại đặt `SimpleImputer(strategy=\"most_frequent\")` rồi tới `TargetEncoder(cv=5, smooth=\"auto\", target_type=\"continuous\", random_state=42)` cho `[\"district\", \"condition\", \"listing_tag\"]`.",
+        "Huấn luyện `RandomForestRegressor(n_estimators=80, max_depth=8, random_state=42)` và tính `root_mean_squared_error` trên Train và Test."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import RandomForestRegressor\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import TargetEncoder\n\ndef fixed_oof_target_encoding(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"price_billion\"])\n    y = df[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, random_state=42)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\", \"listing_tag\"]\n    prep = ColumnTransformer([\n        (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"te\", TargetEncoder(cv=5, smooth=\"auto\", target_type=\"continuous\", random_state=42))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"rf\", RandomForestRegressor(n_estimators=80, max_depth=8, random_state=42))]).fit(X_tr, y_tr)\n    return {\n        \"train_rmse\": round(float(root_mean_squared_error(y_tr, pipe.predict(X_tr))), 4),\n        \"test_rmse\": round(float(root_mean_squared_error(y_te, pipe.predict(X_te))), 4),\n    }",
+      "explanation": "`TargetEncoder` của `scikit-learn` thực hiện cross-fitting OOF nội bộ 5 fold kết hợp làm mịn tự động, ngăn chặn tình trạng nhãn hiếm `TAG_xxx` tự lộ đáp án `y` vào trong tập huấn luyện.",
+      "rubric": [
+        "Thay thế hoàn toàn cách tính `groupby().mean()` Naive bằng `TargetEncoder` OOF.",
+        "Chỉ định đúng `target_type=\"continuous\"` cho bài toán hồi quy.",
+        "Đóng gói sạch trong `ColumnTransformer` + `Pipeline`."
+      ]
+    },
+    {
+      "id": "ml-21-ex3",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện): Thêm đặc trưng chu kỳ ngày trong tuần cho doanh số bán lẻ",
+      "dataset": "datasets/retail_sales_daily.csv",
+      "prompt": "Trên `datasets/retail_sales_daily.csv` (tách tuần tự theo thời gian: `80%` đầu Train, `20%` cuối Test), mô hình `Ridge(alpha=1.0)` chỉ dùng `[\"promo\", \"is_holiday\", \"temperature_c\"]` đạt `Test RMSE = 17.413`. Hãy viết hàm `improve_retail_sales_fe(df)` trích xuất `is_weekend`, `sin_dow` và `cos_dow` từ cột `date` để hạ `Test RMSE` xuống sâu và trả về `baseline_rmse`, `improved_rmse`, `rmse_drop`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef improve_retail_sales_fe(df: pd.DataFrame) -> dict[str, float]:\n    # Tạo đặc trưng thời gian/chu kỳ từ date và đo mức giảm RMSE\n    pass\n\ndf = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(improve_retail_sales_fe(df))",
+      "sampleInput": "datasets/retail_sales_daily.csv (730 ngày)",
+      "sampleOutput": "{'baseline_rmse': 17.413, 'improved_rmse': 14.4279, 'rmse_drop': 2.9852}",
+      "hints": [
+        "Dùng `dt = pd.to_datetime(work[\"date\"])` và `dow = dt.dt.dayofweek`.",
+        "Tính `is_weekend = (dow >= 5).astype(int)`, `sin_dow = np.sin(2.0 * np.pi * dow / 7.0)`, `cos_dow = np.cos(2.0 * np.pi * dow / 7.0)`.",
+        "Chia đúng mốc `split_idx = int(len(work) * 0.80)` bằng `.iloc[:split_idx]` và `.iloc[split_idx:]`."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef improve_retail_sales_fe(df: pd.DataFrame) -> dict[str, float]:\n    work = df.copy()\n    dt = pd.to_datetime(work[\"date\"])\n    dow = dt.dt.dayofweek\n    work[\"is_weekend\"] = (dow >= 5).astype(int)\n    work[\"sin_dow\"] = np.sin(2.0 * np.pi * dow / 7.0)\n    work[\"cos_dow\"] = np.cos(2.0 * np.pi * dow / 7.0)\n    split_idx = int(len(work) * 0.80)\n    y_tr, y_te = work.iloc[:split_idx][\"sales\"], work.iloc[split_idx:][\"sales\"]\n    base_cols = [\"promo\", \"is_holiday\", \"temperature_c\"]\n    fe_cols = base_cols + [\"is_weekend\", \"sin_dow\", \"cos_dow\"]\n    p_base = Pipeline([(\"sc\", StandardScaler()), (\"reg\", Ridge(alpha=1.0))]).fit(work.iloc[:split_idx][base_cols], y_tr)\n    p_fe = Pipeline([(\"sc\", StandardScaler()), (\"reg\", Ridge(alpha=1.0))]).fit(work.iloc[:split_idx][fe_cols], y_tr)\n    b_rmse = float(root_mean_squared_error(y_te, p_base.predict(work.iloc[split_idx:][base_cols])))\n    i_rmse = float(root_mean_squared_error(y_te, p_fe.predict(work.iloc[split_idx:][fe_cols])))\n    return {\n        \"baseline_rmse\": round(b_rmse, 4),\n        \"improved_rmse\": round(i_rmse, 4),\n        \"rmse_drop\": round(b_rmse - i_rmse, 4),\n    }",
+      "explanation": "Chỉ bằng 3 đặc trưng thời gian/chu kỳ nắm bắt hành vi mua sắm cuối tuần, cùng một mô hình `Ridge(alpha=1.0)` đã cắt giảm gần 3 đơn vị RMSE (`17.413 -> 14.4279`) mà không gây rò rỉ tương lai.",
+      "rubric": [
+        "Giữ cố định cách chia tuần tự theo thời gian 80/20.",
+        "Trích xuất đúng `is_weekend` và cặp chu kỳ `sin_dow`, `cos_dow`.",
+        "Chứng minh giảm rõ rệt `RMSE` trên tập Test."
       ]
     }
   ],

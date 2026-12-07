@@ -1,161 +1,267 @@
 {
   "id": "nlp-10",
   "slug": "transformer-language-models",
-  "course": "natural-language-processing",
-  "order": 10,
-  "title": "Mô hình ngôn ngữ Transformer: BERT và GPT",
-  "englishTitle": "Transformer Language Models",
+  "course": "nlp",
+  "order": 7,
+  "title": "BERT và Transformer cho NLP ứng dụng",
+  "englishTitle": "Applied BERT & Transformer NLP",
   "difficulty": "advanced",
-  "estimatedMinutes": 15,
+  "estimatedMinutes": 14,
   "prerequisites": [
     "dl-19",
-    "nlp-08",
     "nlp-09"
   ],
   "tags": [
     "bert",
     "gpt",
-    "mlm",
-    "clm"
+    "transformers",
+    "huggingface"
   ],
   "sources": [
     "slp3",
-    "hf-nlp"
+    "hf-nlp",
+    "transformers-docs"
+  ],
+  "libraries": [
+    "torch",
+    "transformers-api"
+  ],
+  "objectives": [
+    "Phân biệt Encoder-only (BERT cho phân loại/NER), Decoder-only (GPT cho sinh văn bản) và Encoder-Decoder.",
+    "Đọc hiểu chuẩn API AutoTokenizer + AutoModelForSequenceClassification và chạy mô hình nhẹ trên CPU/Colab."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**BERT**, **GPT** và **T5** là ba họ mô hình ngôn ngữ Transformer tiền huấn luyện nền tảng, thay thế vector tĩnh của Word2Vec bằng **biểu diễn ngữ cảnh động** thay đổi theo từng câu.\n\nChúng đóng vai trò xương sống cho hầu hết ứng dụng NLP hiện đại: phân loại, NER và tìm kiếm ngữ nghĩa (BERT), sinh văn bản và hội thoại tự hồi quy (GPT), hay dịch máy và tóm tắt có điều kiện (T5).\n\n![Sơ đồ so sánh kiến trúc BERT (Encoder / MLM) và GPT (Decoder / CLM)](/diagrams/nlp-10.svg)\n\n**Quan sát hình:** Cùng nhận đầu vào chuỗi token, nhánh **BERT** dùng mặt nạ hai chiều (chỉ chặn `[PAD]`) để khôi phục 15% token bị che (**MLM**, quy tắc 80/10/10); nhánh **GPT** dùng **Causal Mask** che mọi vị trí tương lai $j > i$ để tối ưu dự đoán token kế tiếp (**CLM**) và Perplexity.\n\n**Công thức quan trọng nhất:** Cơ chế chọn hướng nhìn ngữ cảnh của các kiến trúc nằm ở ma trận mặt nạ cộng $M$ trước Softmax:\n\n$$\\alpha = \\operatorname{softmax}\\!\\left(\\frac{Q K^\\top}{\\sqrt{d_k}} + M\\right)$$\n\nĐặt $M = -\\infty$ tại cột `[PAD]` cho phép nhìn hai chiều như BERT, còn đặt thêm $M_{i, j} = -\\infty$ với $j > i$ ép mô hình chỉ nhìn quá khứ như GPT.\n\n**Khi nào nên sử dụng:** Chọn kiến trúc theo hướng luồng thông tin của bài toán; lưu ý embedding thô của BERT chưa tinh chỉnh thường bị dồn góc (**dị hướng**), cần trừ trung bình hoặc tinh chỉnh tương phản (`nlp-11`).\n\n| Họ mô hình | Kiến trúc & Mặt nạ | Mục tiêu tiền huấn luyện | Phù hợp cho |\n| --- | --- | --- | --- |\n| **BERT** | Encoder-only, hai chiều | MLM (che 15% token) | Phân loại, NER, hỏi đáp, embedding |\n| **GPT** | Decoder-only, nhân quả ($j \\le i$) | CLM (đoán từ tiếp theo) | Sinh văn bản, viết code, đối thoại |\n| **T5** | Encoder-Decoder + Cross-Attn | Khôi phục đoạn che (Span) | Dịch máy, tóm tắt, chuyển đổi chuỗi |\n\n**Ví dụ đơn giản:** Trên `256` câu tiếng Việt, khi điền từ giữa câu phụ thuộc vế phải như `\"hôm nay minh mang [MASK] ra sân cầu lông\"`, `Mini-BERT` đạt `14/16 = 0.8750`, áp đảo `Mini-GPT` (`1/16 = 0.0625`). Ngược lại, `Mini-GPT` sinh tự hồi quy mạch lạc với `Val Perplexity = 1.9297`.",
-    "core": "## So sánh Word2Vec, BERT Encoder và GPT Decoder\n\nKế thừa khối Transformer Pre-LN ở `dl-19`, mặt nạ Padding/Causal ở `nlp-08`, bộ tách subword với special tokens ở `nlp-09`, và khái niệm Perplexity từ `nlp-04`, bảng dưới đây tóm tắt bước nhảy từ biểu diễn tĩnh sang mô hình ngôn ngữ Transformer:\n\n| Tiêu chí so sánh | Word2Vec (`nlp-05`) | BERT (Encoder-only) | GPT (Decoder-only) |\n| --- | --- | --- | --- |\n| Biểu diễn mỗi từ | Một vector tĩnh duy nhất cho mọi câu | Vector động thay đổi theo ngữ cảnh 2 chiều | Vector động chỉ phụ thuộc tiền tố bên trái |\n| Mặt nạ Self-Attention | Không có Attention | Chỉ che cột `[PAD]` | Che cả `[PAD]` lẫn vị trí tương lai ($j > i$) |\n| Mục tiêu tiền huấn luyện | Dự đoán lân cận cửa sổ (SGNS/CBOW) | **MLM**: che 15% theo tỷ lệ 80/10/10 | **CLM**: dự đoán token kế tiếp $x_{t+1}$ |\n| Đầu vào đặc trưng | Chỉ số từ trong từ điển | Token + Positional + Segment (`[CLS]`, `[SEP]`) | Token + Positional (`[BOS]`, `[EOS]`) |\n| Điểm mạnh ứng dụng | Nhẹ, nhanh trên CPU | Phân loại, NER, hỏi đáp, tìm kiếm ngữ nghĩa | Sinh văn bản, viết code, đối thoại tự hồi quy |\n\n## Mặt nạ chú ý và mục tiêu MLM so với CLM\n\nTrên mini-batch kích thước `(N, T)` với chiều ẩn `d_model` và $h$ head ($d_k = d_{\\text{model}} / h$), bảng dưới đây tóm tắt quy ước các tensor chính:\n\n| Thành phần | Kích thước tensor | Kiểu dữ liệu và ý nghĩa |\n| --- | --- | --- |\n| `input_ids` / `segment_ids` | `(N, T)` | `int64`, chỉ số token và mã phân đoạn (`0` câu A, `1` câu B cho BERT) |\n| `attn_mask` | `(N, 1, T, T)` | `float32`, `0.0` ở ô hợp lệ, `-inf` ở cột `[PAD]` hoặc $j > i$ |\n| `hidden` / `logits` | `(N, T, d_model)` / `(N, T, V)` | Biểu diễn tầng cuối và điểm thô qua `lm_head` chia sẻ trọng số |\n| `mlm_labels` / `clm_targets` | `(N, T)` | `int64`, nhãn thật tại vị trí tính loss và `-100` ở vị trí bỏ qua |\n\nMa trận điểm chú ý thô $S = \\frac{QK^\\top}{\\sqrt{d_k}}$ đi qua mặt nạ cộng $M$ (`0` ở ô hợp lệ, $-\\infty$ ở ô bị chặn) trước Softmax:\n\n$$\n\\alpha = \\operatorname{softmax}\\!\\left(\\frac{Q K^\\top}{\\sqrt{d_k}} + M\\right), \\qquad M_{n, i, j} = \\begin{cases} -\\infty & \\text{nếu } p_{n, j} = \\text{True} \\text{ (cột [PAD])} \\\\ -\\infty & \\text{nếu chế độ causal và } j > i \\\\ 0 & \\text{ngược lại} \\end{cases}\n$$\n\n**1. BERT và quy tắc MLM 80/10/10:** Để không bị rò rỉ đáp án qua ngữ cảnh hai chiều nhưng cũng tránh lệch phân phối giữa lúc train (có `[MASK]`) và lúc suy luận (không có `[MASK]`), trên 15% token được chọn vào tập $\\mathcal{M}$, BERT thay `80%` bằng `[MASK]`, `10%` bằng token ngẫu nhiên, và `10%` giữ nguyên token gốc. Các vị trí ngoài $\\mathcal{M}$ đặt nhãn `-100` để `CrossEntropyLoss(ignore_index=-100)` bỏ qua:\n\n$$\nL_{\\text{MLM}}(\\theta) = -\\frac{1}{|\\mathcal{M}|} \\sum_{t \\in \\mathcal{M}} \\log P_\\theta(x_t \\mid \\tilde{x})\n$$\n\n**2. GPT và CLM + Perplexity:** Mô hình hóa trực tiếp tích xác suất chuỗi từ trái sang phải $P_\\theta(x_{1:T}) = \\prod_{t=1}^T P_\\theta(x_t \\mid x_{<t})$. Trên tập vị trí hợp lệ $\\mathcal{V}$ (khác `[PAD]`), mất mát và Perplexity là:\n\n$$\nL_{\\text{CLM}}(\\theta) = -\\frac{1}{|\\mathcal{V}|} \\sum_{t \\in \\mathcal{V}} \\log P_\\theta(x_t \\mid x_{<t}), \\qquad \\operatorname{PPL}(x) = \\exp\\!\\left(L_{\\text{CLM}}(\\theta)\\right)\n$$\n\nCả BERT và GPT thường áp dụng **Weight Tying** ($W_{\\text{vocab}} = E$) giữa bảng embedding và đầu dự đoán từ vựng để giảm mạnh số tham số. Để rút trích vector câu từ BERT, ta dùng **Masked Mean Pooling** (chỉ cộng trung bình trên các token thật rồi chuẩn hóa $\\ell_2$) thay vì chỉ lấy `[CLS]`. Điều này mở đường cho việc thích ứng mô hình lớn bằng Full Fine-tuning hoặc nhánh hạng thấp **LoRA** ($W = W_0 + \\frac{\\alpha}{r}BA$) ở `nlp-11`.\n\n**Ví dụ tính bằng tay:**\n- **Attention trên chuỗi `[\"[CLS]\", \"trời\", \"mưa\", \"[PAD]\"]` ($d_k = 4$):** Với $q_0=[2,0,0,0], q_1=[0,2,0,0], q_2=[0,2,2,0], q_3=[5,5,5,5]$, điểm thô tại $t = 1$ (`\"trời\"`) là $[0, 2, 2, 5]$. Ở **BERT**, chỉ che cột `3` (`[PAD]`), tổng $1 + e^2 + e^2 = 15.7781$ cho trọng số $[0.0634, 0.4683, 0.4683, 0.0]$ và đầu ra $[0.1268, 1.8732, 0.9366, 0.0]$ (nhận tín hiệu $0.9366$ từ từ tương lai `\"mưa\"`). Ở **GPT**, che thêm $j = 2$ (`\"mưa\"`), tổng $1 + e^2 = 8.3891$ cho trọng số $[0.1192, 0.8808, 0.0, 0.0]$ và đầu ra $[0.2384, 1.7616, 0.0, 0.0]$ (thành phần thứ ba bằng `0.0`).\n- **Hàm mất mát trên 4 token:** Nếu 1 vị trí che có logits `[0, 1, 2, 0]` (nhãn `2`), $p = 7.3891 / 12.1073 \\approx 0.6103 \\implies L_{\\text{MLM}} \\approx 0.4938$. Nếu CLM có 2 bước (nhãn `1` với logits `[0, 1.5, 0.5, 0]` cho $L_0 \\approx 0.5956$, và nhãn `2` với $L_1 \\approx 0.4938$), trung bình $L_{\\text{CLM}} \\approx 0.5447$ và $\\text{PPL} = \\exp(0.5447) \\approx 1.7241$.\n\n## Code mẫu: Mặt nạ chú ý chung cho BERT và GPT\n\nĐoạn trích từ `examples/natural-language-processing/nlp-10.py` tạo additive mask `(N, 1, T, T)` dùng chung cho cả Encoder hai chiều và Decoder nhân quả:\n\n```python\ndef build_attention_mask(\n    seq_len: int,\n    is_causal: bool,\n    pad_mask: torch.Tensor | None = None,\n) -> torch.Tensor:\n    batch_size = pad_mask.shape[0] if pad_mask is not None else 1\n    device = pad_mask.device if pad_mask is not None else torch.device(\"cpu\")\n    mask = torch.zeros((batch_size, 1, seq_len, seq_len), dtype=torch.float32, device=device)\n    if is_causal:\n        future = torch.triu(torch.ones((seq_len, seq_len), dtype=torch.bool, device=device), diagonal=1)\n        mask = mask.masked_fill(future.unsqueeze(0).unsqueeze(0), float(\"-inf\"))\n    if pad_mask is not None:\n        mask = mask.masked_fill(pad_mask.unsqueeze(1).unsqueeze(2), float(\"-inf\"))\n    return mask\n```\n\n- **Chặt tương lai bằng `diagonal=1`:** Giữ nguyên đường chéo chính ($j = i$) ở `0.0` và chỉ gán `-inf` cho các cột $j > i$ khi `is_causal=True`.\n- **Phát sóng `pad_mask` qua trục khóa `(N, 1, 1, T)`:** Chỉ chặn cột $j$ là `[PAD]`, không chặn hàng truy vấn.\n- **Thực nghiệm đối chiếu `Mini-BERT` vs `Mini-GPT` (`256` câu tiếng Việt, `d_model=48`, `2` lớp, `20` epoch):** Trên 16 câu điền từ chưa từng thấy có tiền tố giống hệt nhau (`\"hôm nay minh mang [MASK] ra ...\"`), nhờ nhìn thấy ngữ cảnh phải, `BERT Cloze=0.8750` (`14/16`) áp đảo hoàn toàn `GPT=0.0625` (`1/16`, đoán lặp `'ấm'`). Ở chiều ngược lại, `Mini-GPT` đạt `Val CLM Loss = 0.6574` (`Val Perplexity = 1.9297`) và sinh tự hồi quy mạch lạc tiền tố `\"hôm nay minh mang máy\"` thành `\"hôm nay minh mang máy ra phòng lập trình\"`. Khi thử Mean-Pooling Cosine trên BERT chưa fine-tune, điểm thô giữa cùng và khác chủ đề đều dồn vào `0.93-0.98` (`Top-1 = 0.2500`), nhưng sau trừ trung bình cộng tăng lên `Top-1 = 0.3125` (`cos = 0.5289` cho truy vấn công nghệ).\n\n## Quy trình tiền huấn luyện, lựa chọn kiến trúc và lỗi thường gặp\n\nQuy trình dựng mô hình Transformer LM chuẩn gồm năm bước: (1) đóng gói đầu vào (`[CLS] + tokens + [SEP]` cho BERT hoặc cặp dịch 1 bước `[BOS] + tokens`, `tokens + [EOS]` với padding `-100` cho GPT); (2) tạo additive mask `(N, 1, T, T)` chặn `[PAD]` và thêm tam giác trên nếu là GPT; (3) tạo mặt nạ động 80/10/10 cho MLM ở từng epoch; (4) truyền qua chồng khối Transformer Pre-LN và chiếu ra từ điển có `weight tying`; (5) tối ưu bằng `AdamW` kèm `clip_grad_norm_`, đánh giá BERT qua Cloze/Cosine và GPT qua Validation Perplexity.\n\n| Họ kiến trúc | Đại diện tiêu biểu | Phù hợp cho | Giới hạn cần lưu ý |\n| --- | --- | --- | --- |\n| **Encoder-only** | BERT, RoBERTa, PhoBERT | Phân loại, NER, tìm kiếm ngữ nghĩa | Không sinh văn bản tự nhiên trực tiếp |\n| **Decoder-only** | GPT, LLaMA, Qwen | Sinh văn bản, viết code, đối thoại | Kém tối ưu hơn Encoder cho embedding nếu chưa fine-tune |\n| **Encoder-Decoder** | T5, BART, mBART | Dịch máy, tóm tắt điều kiện dài | Hai nhánh nặng hơn khi chỉ cần phân loại hoặc sinh |\n\nNăm lỗi hay gặp: quên đặt `-100` trong `mlm_labels`/`clm_targets` làm mô hình học đoán `[PAD]` (`0`); quên dịch nhãn 1 bước ở GPT khiến mô hình học hàm đồng nhất; gom cả vector `[PAD]` khi Mean Pooling; dùng Cosine thô của BERT chưa trừ dị hướng hoặc chưa fine-tuning đối chiếu (`nlp-11`); và nhầm quy ước boolean của `nn.MultiheadAttention` (`True` là bị chặn).",
-    "summary": "## Kiến thức cần nhớ\n\n- **BERT (Encoder-only)** dùng Attention hai chiều và mục tiêu **MLM** (che 15% token theo quy tắc 80/10/10), vượt trội ở các tác vụ hiểu ngữ cảnh (như điền từ Cloze đạt `0.8750` so với `0.0625` của GPT).\n- **GPT (Decoder-only)** dùng **Causal Mask** che vị trí $j > i$ để huấn luyện song song mục tiêu **CLM**, tối ưu xác suất chuỗi và **Perplexity** cho bài toán sinh văn bản.\n- **Weight Tying** chia sẻ ma trận `lm_head` với `token_emb`, còn **Masked Mean Pooling** kết hợp trừ dị hướng (hoặc fine-tuning ở `nlp-11`) giúp rút trích embedding câu chất lượng cho tìm kiếm ngữ nghĩa.",
-    "deep": "## Đào sâu: Hiện tượng dị hướng (Anisotropy) trong không gian Embedding ngữ cảnh\n\nMột kết quả thực nghiệm đáng chú ý trong `nlp-10.py` là ngay cả sau khi tiền huấn luyện MLM thành công, độ tương đồng Cosine thô giữa các câu **cùng chủ đề lẫn khác chủ đề** từ Mean Pooling của BERT đều bị dồn chặt vào khoảng rất cao `0.93-0.98`, khiến Top-1 tìm kiếm chỉ đạt `0.2500`. Hiện tượng hình học này gọi là **tính dị hướng (anisotropy)**: thay vì trải đều theo mọi hướng trên mặt cầu đơn vị (đẳng hướng), các vector biểu diễn tầng cuối của Transformer thường tập trung thành một **hình nón hẹp** quanh một hướng trung bình chung $\\mu \\neq \\mathbf{0}$.\n\nNguyên nhân sâu xa đến từ hai yếu tố: (1) hàm mục tiêu Softmax kết hợp **Weight Tying** ép vector ẩn hướng về các từ phổ biến có tần suất cao chiếm nhiều không gian trong biểu diễn trung bình; (2) phép cộng Residual cùng `LayerNorm` qua nhiều tầng bảo toàn thành phần phổ biến giữa các câu. Khi hai câu bất kỳ $u, v$ cùng chia sẻ thành phần dịch chuyển $\\mu$, tích vô hướng $u^\\top v$ bị chi phối bởi $\\lVert \\mu \\rVert_2^2$ khiến $\\cos(u, v) \\to 1$ ngay cả khi nội dung hoàn toàn khác nhau.\n\nHai cách xử lý trực tiếp hiện tượng này là:\n1. **Hậu xử lý trừ trung bình cộng (Mean-Centering / Whitening):** Tính vector trung bình $\\mu = \\frac{1}{M}\\sum_{j=1}^M e_j$ trên tập tài liệu, dịch chuyển $\\tilde{e}_j = e_j - \\mu$ rồi chuẩn hóa lại $\\ell_2$, giúp tách rõ phương sai phân biệt chủ đề (đưa điểm Cosine truy vấn công nghệ từ `0.9466` thổi phồng về `0.5289` thực chất và nâng Top-1 lên `0.3125`).\n2. **Fine-tuning tương phản (InfoNCE / Contrastive Learning):** Huấn luyện trực tiếp trên cặp câu đồng nghĩa để kéo các cặp dương lại gần và đẩy các cặp âm ra xa trên mặt cầu đơn vị, giải quyết triệt để dị hướng như sẽ thực hành ở `nlp-11`.\n\n## Tài liệu tham khảo\n\n- Giáo trình *Speech and Language Processing* (nguồn `slp3`, Daniel Jurafsky và James H. Martin, bản nháp web ấn bản thứ 3), các chương về *Transformers*, *Large Language Models* và *Masked Language Models* tại https://web.stanford.edu/~jurafsky/slp3/.\n- Khóa học *Hugging Face NLP Course* (nguồn `hf-nlp`), Chương 1 và Chương 2 (*Transformer Models*) tại https://huggingface.co/learn/nlp-course/."
+    "quick": "## Bài toán thực tế\n\nỞ bài `nlp-03`, mô hình tuyến tính `TF-IDF + LinearSVC` xử lý rất nhanh nhưng vẫn bị đánh lừa bởi câu có vế tương phản (*\"Giao hàng nhanh nhưng sản phẩm bên trong bị lỗi nặng\"*). Để giải mã đúng quan hệ phụ thuộc hai chiều giữa các từ cách xa nhau trong câu, ta cần kiến trúc **Transformer**.\n\nTuy nhiên, khi đưa Transformer vào bài toán phân loại đánh giá trên `datasets/product_reviews_vi.csv`, nhiều kỹ sư mới thường mắc hai sai lầm đắt giá:\n1. Nhầm lẫn cách dùng mặt nạ Attention (quên che `[PAD]` hoặc dùng nhầm mặt nạ causal một chiều cho bài toán phân loại cần đọc hai chiều).\n2. Khởi tạo một mô hình Transformer từ đầu (**from scratch**) trên vài trăm dòng dữ liệu rồi kỳ vọng nó đánh bại TF-IDF: thực tế một kiến trúc nhiều tham số không có tiền huấn luyện sẽ nhanh chóng học vẹt tập Train (`loss -> 0.001`) và dự đoán tệ trên tập Test mới!\n\n## Lý thuyết đủ dùng\n\n![So sánh mặt nạ hai chiều BERT Encoder vs mặt nạ nhân quả GPT Decoder và Classifier](/diagrams/nlp-10.svg)\n\n**Quan sát hình:** Hình minh họa ma trận mặt nạ Attention $M \\in \\mathbb{R}^{T \\times T}$ cộng vào trước bước Softmax. Bên trái (**BERT / Encoder**), mọi token hợp lệ nhìn thấy nhau theo cả hai hướng quá khứ lẫn tương lai và chỉ gán $-\\infty$ tại các cột `[PAD]`. Bên phải (**GPT / Causal Decoder**), nửa tam giác trên bị che bằng $-\\infty$ để bước $t$ chỉ đọc thông tin từ $0 \\dots t$ khi sinh văn bản.\n\nĐiểm mấu chốt để lập trình Transformer đúng trong PyTorch:\n1. **Quy ước Padding Mask của PyTorch `nn.TransformerEncoder`**:\n   - Với hàm cộng điểm thủ công $\\text{softmax}\\!\\left(\\frac{QK^\\top}{\\sqrt{d_k}} + M\\right)$, vị trí bị che mang giá trị `-inf` (hoặc `-1e9`).\n   - Nhưng trong `nn.TransformerEncoder.forward(..., src_key_padding_mask=...)`, giá trị boolean `True` nghĩa là **vị trí đó bị che (`[PAD]`)**, còn `False` nghĩa là token thật được phép chú ý! Nhầm dấu boolean sẽ làm toàn bộ token thật bị che đi!\n2. **Tại sao Pretraining (PhoBERT / XLM-RoBERTa) là bắt buộc khi dữ liệu nhỏ**:\n   - Transformer không có sẵn thiên kiến quy nạp cục bộ như CNN hay đếm từ như TF-IDF; nó cần hàng trăm triệu đến hàng tỷ token tiền huấn luyện (Masked Language Modeling ở BERT) để học sẵn ngữ pháp, đồng nghĩa và ngữ nghĩa từ phủ định *\"nhưng\"*.\n   - Nếu chỉ train từ đầu trên 21 câu mẫu duy nhất của `product_reviews_vi.csv`, mạng dễ rơi vào overfitting cục bộ và lệch lớp. Trong thực tế luôn tải checkpoint tiền huấn luyện bằng `AutoModelForSequenceClassification` rồi tinh chỉnh (fine-tune) nhẹ vài epoch.\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Mô hình | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| Transformer Pretrained Encoder (`PhoBERT`, `XLM-R`) | Phân loại cảm xúc có phủ định/tương phản, NER, gán nhãn ngữ cảnh sâu trên tập có vài trăm đến vài vạn mẫu gán nhãn | Tập quá nhỏ dưới 100 câu đa dạng và yêu cầu chạy CPU dưới 10 ms; khi đó ưu tiên `TF-IDF + LinearSVC` hoặc Bi-Encoder nhẹ |\n| Transformer train từ đầu (Random Init) | Chỉ dùng để học hiểu cơ chế toán học hoặc có bộ dữ liệu khổng lồ hàng triệu mẫu chuyên biệt | Mọi bài toán ứng dụng công nghiệp cỡ nhỏ và vừa |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` (`nn.TransformerEncoder`) | Cài đặt khối Self-Attention hai chiều, Causal Mask và Classifier | `nn.TransformerEncoderLayer(batch_first=True)`, `src_key_padding_mask` | Input: tensor `input_ids` `(B, T)`; Output: logits `(B, C)` | Đảo ngược True/False ở `src_key_padding_mask` hoặc quên `batch_first=True` gây sai chiều tensor | Tự viết Multi-Head Attention cho kiểm soát từng đầu attention |\n| HuggingFace `transformers` (`transformers-api` trên Colab) | Tải mô hình tiền huấn luyện PhoBERT / XLM-R kèm tokenizer tương thích | `AutoTokenizer.from_pretrained(...)`, `AutoModelForSequenceClassification.from_pretrained(...)` | Input: văn bản thô; Output: logits, loss, `hidden_states` | Fine-tune quên đưa `attention_mask` vào mô hình hoặc dùng PhoBERT mà quên tách từ ghép tiếng Việt | API `Trainer` của `transformers`, `vLLM` |\n| `scikit-learn` | Chia tập `GroupShuffleSplit` chống leakage và đo Macro-F1 | `GroupShuffleSplit`, `accuracy_score`, `f1_score` | Input: `y_true`, `y_pred`; Output: Accuracy & Macro-F1 | Đánh giá chỉ Accuracy mà bỏ qua Macro-F1 khiến không phát hiện mô hình đoán thiên về lớp đa số | `evaluate` (HuggingFace) |\n\n## Workflow thực tế\n\n1. **Kiểm chứng mặt nạ trước khi chạy mô hình**: xác nhận trọng số chú ý vào `[PAD]` bằng `0.0` (ở cả Encoder lẫn Decoder) và trọng số tương lai bằng `0.0` (chỉ ở Causal Decoder).\n2. **Làm sạch và tách tập không rò rỉ**: áp dụng `GroupShuffleSplit` trên `product_reviews_vi.csv` để đánh giá trung thực khả năng tổng quát hóa lên câu mới.\n3. **Chẩn đoán bằng Baseline cổ điển trước, Transformer sau**: so sánh `Transformer` train từ đầu với `TF-IDF + LinearSVC` ở bài `nlp-03` để kiểm chứng vai trò quyết định của tiền huấn luyện.\n4. **Chuyển sang `AutoModelForSequenceClassification` trên Colab/GPU**: dùng `vinai/phobert-base-v2` (có nối từ `_`) hoặc `xlm-roberta-base` với `lr = 2e-5` đến `5e-5`, fine-tune 3-5 epoch có Early Stopping theo Validation Macro-F1.",
+    "summary": "## Tổng kết nhanh\n\n- Encoder (BERT/PhoBERT) dùng mặt nạ **hai chiều** (chỉ che `[PAD]`), phù hợp phân loại và trích xuất thực thể; Decoder (GPT) dùng mặt nạ **nhân quả (causal)** che tương lai để sinh tuần tự từng token.\n- Trong PyTorch `nn.TransformerEncoder`, vị trí `[PAD]` phải truyền giá trị `True` trong `src_key_padding_mask`, đồng thời cần Masked Mean Pooling trước đầu phân loại để bỏ ảnh hưởng của đệm.\n- Thực nghiệm chạy offline trên `product_reviews_vi.csv` chứng minh một `TransformerSequenceClassifier` train từ đầu giảm train loss về `0.0010` nhưng Group Test `Macro-F1` chỉ đạt `0.4091` (thua `0.7636` của `TF-IDF + LinearSVC`) - bài học thực tế chứng minh vì sao ngoài đời luôn phải fine-tune **Pretrained Transformer** (`PhoBERT` / `XLM-R`).",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [nlp-10.py](file:///examples/nlp/nlp-10.py) minh họa hai phần cốt lõi chạy hoàn toàn trên CPU mà không cần tải checkpoint nặng trăm MB:\n\n- **Khối `attention_masks`**: hàm `build_attention_mask(seq_len, is_causal, pad_mask)` dựng chính xác mặt nạ 4D kết hợp cả điều kiện nhân quả (`torch.triu(..., diagonal=1)`) và điều kiện che `[PAD]`. Khi chạy thực nghiệm tại bước $t = 1$ trên chuỗi 4 token với token thứ 4 là `[PAD]`, ta nhìn thấy rõ sự khác biệt trọng số Attention giữa BERT và GPT.\n- **Khối `transformer_classifier`**: định nghĩa lớp `TransformerSequenceClassifier` đầy đủ (`token_emb`, `pos_emb`, `nn.TransformerEncoder` 2 tầng 4 head `batch_first=True`, `LayerNorm`, `Masked Mean Pooling`, `Linear`), nạp `datasets/product_reviews_vi.csv` (kèm fallback URL GitHub), chia bằng `GroupShuffleSplit` chống leakage và huấn luyện 35 epoch với `AdamW` + gradient clipping `1.0`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/nlp/nlp-10.py`, kết quả xác thực cho thấy:\n\n```text\n=== 1. Kiểm chứng mặt nạ BERT (2 chiều) vs GPT (Causal) ===\nBERT weights[t=1] (nhìn 2 chiều, che [PAD]): [0.06340000033378601, 0.4683000147342682, 0.4683000147342682, 0.0]\nGPT  weights[t=1] (causal, che tương lai)  : [0.11919999867677689, 0.8808000087738037, 0.0, 0.0]\n```\n\n- Ở vị trí `t=1`: **BERT** chú ý tới cả quá khứ (`0.0634`), hiện tại (`0.4683`) lẫn tương lai `t=2` (`0.4683`), đồng thời gán đúng `0.0` cho `[PAD]` ở `t=3`. Ngược lại, **GPT** gán `0.0` cho cả tương lai `t=2` lẫn `[PAD]` ở `t=3`.\n\nTrên tập `product_reviews_vi.csv` khi huấn luyện `TransformerSequenceClassifier` từ đầu (`vocab_size = 164` fit trên Train):\n- `Loss: 0.7360 -> 0.0010` (mô hình học khớp gần như tuyệt đối 21 câu mẫu trong Train).\n- `Test Accuracy = 0.6923 | Test Macro-F1 = 0.4091`.\n- `Sample logits[0]=[-2.0364, 2.8772] -> probs=[0.0073, 0.9927] (gold=0)`: mô hình tự tin tới 99.27% vào nhãn sai trên câu chưa thấy ở tập Test!\n- Ý nghĩa thực tế: đây là minh chứng rõ ràng nhất cho thấy **không bao giờ nên train Transformer từ đầu trên tập dữ liệu nhỏ**; trên Google Colab/Sản xuất, ta phải tải trọng số đã tiền huấn luyện qua `AutoModelForSequenceClassification.from_pretrained(\"vinai/phobert-base-v2\")` hoặc `\"xlm-roberta-base\"`.\n\n## AI Coding Practice\n\nDùng prompt sau để AI viết cấu trúc fine-tune Transformer chuẩn trên PyTorch hoặc HuggingFace:\n\n```text\nViết hai phần code: (1) lớp PyTorch TransformerSequenceClassifier có nn.TransformerEncoder(batch_first=True), truyền đúng src_key_padding_mask=(input_ids == pad_id) và thực hiện Masked Mean Pooling trước lớp Linear phân loại; (2) đoạn snippet chuẩn HuggingFace sử dụng AutoTokenizer và AutoModelForSequenceClassification cho mô hình tiếng Việt (vinai/phobert-base-v2) với DataCollatorWithPadding và chú thích rõ yêu cầu tách từ nối dấu gạch dưới cho PhoBERT.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] `src_key_padding_mask` truyền vào `nn.TransformerEncoder` có đúng chuẩn PyTorch (`True` tại vị trí `[PAD]`) không?\n- [ ] Lớp phân loại đầu ra có dùng Masked Mean Pooling (hoặc `[CLS]` sau Encoder) thay vì tính trung bình cộng gộp cả vector `[PAD]` không?\n- [ ] Khi dùng snippet `vinai/phobert-base-v2` trong HuggingFace, đã có nhắc bước tách từ nối `_` (như `pyvi`/`underthesea`) cho khớp dữ liệu tiền huấn luyện của PhoBERT chưa?\n- [ ] Có tách tập bằng `GroupShuffleSplit` và báo cáo `Macro-F1` thay vì chỉ `Accuracy` không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Giải phẫu quy trình Fine-tuning `AutoModelForSequenceClassification` trên Colab\n\nTrong môi trường Colab có GPU và thư viện `transformers`, bạn chỉ cần thay toàn bộ phần khởi tạo ngẫu nhiên bằng checkpoint đã học sẵn ngữ nghĩa tiếng Việt từ hàng chục GB văn bản:\n\n```python\n# Chạy trên Google Colab GPU (không chạy offline trong môi trường không cài transformers)\nfrom transformers import AutoTokenizer, AutoModelForSequenceClassification\n\nmodel_name = \"xlm-roberta-base\"  # hoặc \"vinai/phobert-base-v2\" (nếu đã word-segment '_')\n# tokenizer = AutoTokenizer.from_pretrained(model_name)\n# model = AutoModelForSequenceClassification.from_pretrained(model_name, num_labels=2)\n# batch = tokenizer(texts, padding=True, truncation=True, max_length=128, return_tensors=\"pt\")\n# outputs = model(**batch, labels=labels)\n```\n\nLưu ý ba mẹo tối ưu khi fine-tune PhoBERT/XLM-R: dùng learning rate nhỏ (`2e-5` đến `3e-5`), khởi động ấm (`warmup_ratio=0.1`) để tránh phá vỡ trọng số tiền huấn luyện ở các bước đầu, và kiểm soát `max_length` theo phân vị p95 độ dài token của tập huấn luyện.\n\n## Tài liệu chính thức và tham khảo\n\n- `slp3`: Daniel Jurafsky & James H. Martin, *Speech and Language Processing* (3rd ed.), Chapter 10 & 11: Transformers, Pretrained Language Models (BERT, Masked LM, Causal LM).\n- `hf-nlp`: Hugging Face NLP Course, Chapter 3: Fine-tuning a Pretrained Model (`AutoTokenizer`, `AutoModelForSequenceClassification`, `Trainer`).\n- `transformers-docs`: Tài liệu chính thức Hugging Face Transformers (`AutoModelForSequenceClassification`, attention masks và model cards tiếng Việt)."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "So sánh Word2Vec, BERT Encoder và GPT Decoder",
-        "id": "so-sanh-word2vec-bert-encoder-va-gpt-decoder"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Mặt nạ chú ý và mục tiêu MLM so với CLM",
-        "id": "mat-na-chu-y-va-muc-tieu-mlm-so-voi-clm"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Code mẫu: Mặt nạ chú ý chung cho BERT và GPT",
-        "id": "code-mau-mat-na-chu-y-chung-cho-bert-va-gpt"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình tiền huấn luyện, lựa chọn kiến trúc và lỗi thường gặp",
-        "id": "quy-trinh-tien-huan-luyen-lua-chon-kien-truc-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Hiện tượng dị hướng (Anisotropy) trong không gian Embedding ngữ cảnh",
-        "id": "dao-sau-hien-tuong-di-huong-anisotropy-trong-khong-gian-embedding-ngu-canh"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "Giải phẫu quy trình Fine-tuning `AutoModelForSequenceClassification` trên Colab",
+        "id": "giai-phau-quy-trinh-fine-tuning-automodelforsequenceclassification-tren-colab"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 404,
-    "coreWords": 1466,
-    "deepWords": 400,
-    "defaultWords": 1870,
-    "totalWords": 2270,
-    "quickMinutes": 4,
-    "coreMinutes": 13
+    "quickWords": 919,
+    "summaryWords": 122,
+    "practiceWords": 423,
+    "deepWords": 167,
+    "defaultWords": 1041,
+    "totalWords": 1631,
+    "quickMinutes": 7,
+    "practiceMinutes": 10,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/nlp-10.svg",
   "quizzes": [
     {
-      "id": "nlp-10-q1",
+      "id": "nlp10-q1",
       "type": "single_choice",
-      "question": "Khi tiền huấn luyện BERT theo mục tiêu Masked Language Modeling (MLM), với 15% số token được chọn để dự đoán, quy tắc thay thế 80/10/10 được áp dụng nhằm mục đích chính là gì?",
+      "question": "Sự khác biệt cốt lõi giữa mặt nạ Attention của BERT (Encoder) và GPT (Decoder) là gì?",
       "options": [
-        "Giảm sự lệch phân phối giữa giai đoạn tiền huấn luyện (có token `[MASK]`) và giai đoạn fine-tuning/suy luận (không có `[MASK]`), đồng thời buộc mô hình giữ biểu diễn ngữ nghĩa tốt cho cả các token không bị che",
-        "Giảm 20% số phép nhân ma trận trong cơ chế Self-Attention để tăng tốc huấn luyện trên GPU",
-        "Ngăn các lớp Decoder nhìn thấy các token tương lai khi sinh văn bản tự hồi quy",
-        "Đảm bảo mọi từ trong bảng từ điển đều có tần suất xuất hiện bằng nhau trong mỗi mini-batch"
+        "BERT cho phép token nhìn hai chiều (trái và phải, chỉ che [PAD]), còn GPT dùng mặt nạ nhân quả (causal) che toàn bộ các token tương lai.",
+        "GPT nhìn hai chiều còn BERT chỉ nhìn từ cuối câu lên đầu câu.",
+        "BERT không bao giờ dùng Attention Mask cho [PAD].",
+        "GPT chỉ nhận vào đúng 1 từ mỗi câu."
       ],
       "correctAnswer": 0,
-      "explanation": "Giữ nguyên 10% và thay ngẫu nhiên 10% giảm lệch phân phối vì `[MASK]` không xuất hiện khi suy luận thật, đồng thời buộc Encoder học biểu diễn tốt cho mọi token."
+      "explanation": "BERT được tiền huấn luyện theo Masked LM nên đọc ngữ cảnh hai chiều; GPT sinh từ trái sang phải nên vị trí t bị che hoàn toàn tương lai > t bằng -inf."
     },
     {
-      "id": "nlp-10-q2",
+      "id": "nlp10-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Khi truyền src_key_padding_mask vào torch.nn.TransformerEncoder, giá trị True biểu thị vị trí là token thật và False biểu thị vị trí [PAD].",
+      "correctAnswer": false,
+      "explanation": "Quy ước của PyTorch TransformerEncoder ngược lại với attention_mask của HuggingFace: trong src_key_padding_mask, True nghĩa là vị trí ĐỆM BỊ CHE ([PAD]), False nghĩa là token thật."
+    },
+    {
+      "id": "nlp10-q3",
       "type": "code_output",
-      "question": "Một mô hình GPT (CLM) dự đoán token kế tiếp tại 2 vị trí hợp lệ trên bộ từ điển 3 token (`[0, 1, 2]`). Tại bước 0 (nhãn thật `1`), logits là `[0.0, 2.0, 0.0]`. Tại bước 1 (nhãn thật `2`), logits là `[0.0, 0.0, 2.0]`. Giá trị `loss` trung bình và `perplexity` lần lượt gần nhất với đáp án nào?",
+      "question": "Ma trận tam giác trên k=1 dùng làm Causal Mask kích thước (3, 3) khi chuyển về bool có dạng nào?\n```python\nimport torch\nmask = torch.triu(torch.ones(3, 3, dtype=torch.bool), diagonal=1)\nprint(mask.int().tolist())\n```",
       "options": [
-        "`loss = 0.4790, perplexity = 1.6145`",
-        "`loss = 0.2395, perplexity = 1.2707`",
-        "`loss = 0.2395, perplexity = 0.7870`",
-        "`loss = 0.7870, perplexity = 2.1968`"
+        "[[1, 0, 0], [1, 1, 0], [1, 1, 1]]",
+        "[[0, 1, 1], [0, 0, 1], [0, 0, 0]]",
+        "[[0, 0, 0], [1, 0, 0], [1, 1, 0]]",
+        "[[1, 1, 1], [0, 1, 1], [0, 0, 1]]"
       ],
       "correctAnswer": 1,
-      "explanation": "Xác suất Softmax nhãn đúng tại mỗi bước là $e^{2} / (2 + e^{2}) \\approx 0.7870$, cho loss trung bình $-\\ln(0.7870) \\approx 0.2395$ và Perplexity bằng $\\exp(0.2395) \\approx 1.2707$."
+      "explanation": "diagonal=1 đặt phần tử phía trên đường chéo chính bằng True (1), tức tại hàng t=0 che t=1,2 và hàng t=1 che t=2."
     },
     {
-      "id": "nlp-10-q3",
-      "type": "true_false",
-      "question": "Trong kiến trúc Transformer Decoder của GPT, việc gán giá trị `-inf` vào tam giác trên ($j > i$) của ma trận điểm số chú ý trước hàm Softmax khiến token tại vị trí $i$ chỉ tổng hợp thông tin từ các token ở vị trí $\\le i$, nhưng vẫn cho phép chuỗi được huấn luyện song song trên toàn bộ $T$ bước thời gian cùng lúc.",
-      "correctAnswer": true,
-      "explanation": "Đúng. Mặt nạ nhân quả đưa xác suất chú ý tương lai ($j > i$) về `0` sau Softmax nhưng vẫn cho phép tính song song một lượt toàn bộ ma trận $(T, T)$ khi huấn luyện."
-    },
-    {
-      "id": "nlp-10-q4",
+      "id": "nlp10-q4",
       "type": "single_choice",
-      "question": "Khi dùng mô hình BERT tiền huấn luyện để biểu diễn một câu tiếng Việt thành vector cố định phục vụ tìm kiếm ngữ nghĩa bằng Cosine Similarity, nhận định nào sau đây là chính xác?",
+      "question": "Vì sao trong thực nghiệm trên product_reviews_vi.csv (chỉ 21 câu mẫu Train), TransformerEncoder train từ đầu chỉ đạt Test Macro-F1 = 0.4091 trong khi TF-IDF + LinearSVC đạt 0.7636?",
       "options": [
-        "Bắt buộc phải giữ cả các vector `[PAD]` khi tính trung bình để giữ nguyên độ dài chuẩn hóa của mọi câu",
-        "Phải bật Causal Mask cho BERT ở bước suy luận thì vector `[CLS]` mới chứa thông tin của toàn câu",
-        "Có thể dùng Mean Pooling trên đầu ra tầng cuối của các token không phải `[PAD]` (hoặc fine-tuning đối chiếu cặp câu) để thu được vector câu có khả năng phân biệt chủ đề tốt hơn qua $\\cos(u, v) = \\frac{u^\\top v}{\\|u\\|_2 \\|v\\|_2}$",
-        "Cosine Similarity giữa hai vector đã chuẩn hóa L2 nằm trong đoạn $[0, +\\infty)$ nên càng lớn càng gần nhau"
+        "Vì Transformer không thể tính cross_entropy trên 2 lớp.",
+        "Vì LinearSVC tự động tải PhoBERT về máy.",
+        "Vì Transformer cần khối lượng ngữ liệu lớn (hoặc trọng số tiền huấn luyện PhoBERT/XLM-R) để học ngữ nghĩa và tránh overfit tập mẫu nhỏ.",
+        "Vì product_reviews_vi.csv bị ngược nhãn."
       ],
       "correctAnswer": 2,
-      "explanation": "Masked Mean Pooling tổng hợp đều ngữ nghĩa trên các token thật mà không bị `[PAD]` làm nhiễu; bật Causal Mask sẽ chặn `[CLS]` nhìn về sau, còn Cosine luôn thuộc $[-1, 1]$."
+      "explanation": "Khởi tạo ngẫu nhiên một Transformer nhiều tham số trên tập dữ liệu rất nhỏ khiến mô hình học thuộc lòng Train (loss -> 0.001) và sụp đổ khái quát hóa trên Test."
     }
   ],
   "exercises": [
     {
-      "id": "nlp-10-ex1",
-      "title": "Cài đặt Masked Self-Attention (BERT/GPT) và hàm mất mát MLM/CLM bằng NumPy",
-      "prompt": "Viết hai hàm `masked_self_attention(q, k, v, pad_mask, is_causal=False)` và `compute_lm_loss(logits, targets, ignore_index=-100)` bằng NumPy thuần. Hàm `masked_self_attention` nhận các mảng 2D `q, k, v` kích thước `(T, d_k)`, mảng boolean `pad_mask` kích thước `(T,)` (`True` tại vị trí `[PAD]`) và cờ `is_causal`: tính điểm số `Q K^T / sqrt(d_k)`, che cột `j` nếu `pad_mask[j]` là `True` và (nếu `is_causal=True`) che các vị trí tương lai `j > i`, sau đó tính Softmax ổn định số học theo hàng để trả về `(weights, output)`. Hàm `compute_lm_loss` nhận `logits` kích thước `(T, V)` và `targets` kích thước `(T,)`, chỉ tính Cross-Entropy trung bình trên các vị trí có `targets != ignore_index` rồi trả về `(mean_loss, perplexity)` (trả về `(0.0, 1.0)` nếu không có vị trí hợp lệ).",
-      "starterCode": "import numpy as np\n\ndef masked_self_attention(\n    q: np.ndarray,\n    k: np.ndarray,\n    v: np.ndarray,\n    pad_mask: np.ndarray,\n    is_causal: bool = False,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\ndef compute_lm_loss(\n    logits: np.ndarray,\n    targets: np.ndarray,\n    ignore_index: int = -100,\n) -> tuple[float, float]:\n    # Viết code của bạn tại đây\n    pass\n\nqkv = np.array([\n    [2.0, 0.0, 0.0, 0.0],\n    [0.0, 2.0, 0.0, 0.0],\n    [0.0, 2.0, 2.0, 0.0],\n    [5.0, 5.0, 5.0, 5.0],\n], dtype=np.float64)\npad_mask = np.array([False, False, False, True])\nw_bert, o_bert = masked_self_attention(qkv, qkv, qkv, pad_mask, is_causal=False)\nw_gpt, o_gpt = masked_self_attention(qkv, qkv, qkv, pad_mask, is_causal=True)\nprint(\"BERT weights[1]:\", np.round(w_bert[1], 4).tolist())\nprint(\"GPT  weights[1]:\", np.round(w_gpt[1], 4).tolist())\nprint(\"BERT output[1] :\", np.round(o_bert[1], 4).tolist())\nprint(\"GPT  output[1] :\", np.round(o_gpt[1], 4).tolist())\nmlm_logits = np.array([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 1.0, 2.0, 0.0], [5.0, 0.0, 0.0, 0.0]], dtype=np.float64)\nmlm_targets = np.array([-100, -100, 2, -100])\nloss_mlm, ppl_mlm = compute_lm_loss(mlm_logits, mlm_targets)\nprint(f\"MLM loss={loss_mlm:.4f}, ppl={ppl_mlm:.4f}\")",
-      "sampleInput": "qkv=(4, 4), pad_mask=[False, False, False, True], mlm_targets=[-100, -100, 2, -100]",
-      "sampleOutput": "BERT weights[1]: [0.0634, 0.4683, 0.4683, 0.0]\nGPT  weights[1]: [0.1192, 0.8808, 0.0, 0.0]\nBERT output[1] : [0.1268, 1.8732, 0.9366, 0.0]\nGPT  output[1] : [0.2384, 1.7616, 0.0, 0.0]\nMLM loss=0.4938, ppl=1.6386",
+      "id": "nlp10-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Xây mặt nạ BERT hai chiều và mặt nạ GPT nhân quả",
+      "dataset": "Ma trận Q, K mẫu kích thước (1, 4, 4) có vị trí cuối là [PAD]",
+      "prompt": "Viết hàm `build_attention_mask(seq_len, is_causal, pad_mask=None)` trả về tensor mặt nạ 4D cộng được vào `scores` với giá trị `-inf` ở vị trí bị che. Kiểm chứng tại `t=1` của chuỗi 4 token khi `t=3` là `[PAD]`: BERT gán trọng số dương cho `t=2` và `0.0` cho `t=3`; GPT gán `0.0` cho cả `t=2` và `t=3`.",
+      "starterCode": "import math\nimport torch\n\ndef build_attention_mask(seq_len: int, is_causal: bool, pad_mask: torch.Tensor | None = None) -> torch.Tensor:\n    # pad_mask shape (B, seq_len), True ở vị trí [PAD]\n    pass\n\nqkv = torch.tensor([[[2.0, 0.0, 0.0, 0.0], [0.0, 2.0, 0.0, 0.0], [0.0, 2.0, 2.0, 0.0], [5.0, 5.0, 5.0, 5.0]]])\npad_mask = torch.tensor([[False, False, False, True]])\nscores = torch.matmul(qkv, qkv.transpose(-2, -1)) / math.sqrt(4.0)\nw_bert = torch.softmax(scores + build_attention_mask(4, False, pad_mask).squeeze(1), dim=-1)\nw_gpt = torch.softmax(scores + build_attention_mask(4, True, pad_mask).squeeze(1), dim=-1)\nprint(\"BERT[t=1]:\", [round(float(x), 4) for x in w_bert[0, 1]])\nprint(\"GPT [t=1]:\", [round(float(x), 4) for x in w_gpt[0, 1]])",
+      "sampleInput": "seq_len=4, pad_mask=[[False, False, False, True]]",
+      "sampleOutput": "BERT[t=1]: [0.0634, 0.4683, 0.4683, 0.0]\nGPT [t=1]: [0.1192, 0.8808, 0.0, 0.0]",
       "hints": [
-        "Để tạo mặt nạ kết hợp từ `pad_mask` kích thước `(T,)` và `is_causal`, hãy mở rộng `pad_mask[None, :]` sang `(T, T)` rồi phép OR với `np.triu(np.ones((T, T), dtype=bool), k=1)` khi `is_causal=True`.",
-        "Khi tính Softmax theo hàng, trừ `max` của các phần tử không bị che trước khi lấy `np.exp`, sau đó gán `0.0` cho các ô bị che rồi chia cho tổng hàng.",
-        "Trong `compute_lm_loss`, lọc các chỉ số `valid_idx = np.where(targets != ignore_index)[0]` trước khi tính log-softmax để tránh tính toán hoặc chia trung bình nhầm lên các vị trí không được giám sát."
+        "Dùng `torch.triu(torch.ones((seq_len, seq_len), dtype=torch.bool), diagonal=1)` khi `is_causal=True`.",
+        "Mở rộng `pad_mask.unsqueeze(1).unsqueeze(2)` rồi gọi `.masked_fill(..., float('-inf'))`."
       ],
-      "solution": "import numpy as np\n\ndef masked_self_attention(\n    q: np.ndarray,\n    k: np.ndarray,\n    v: np.ndarray,\n    pad_mask: np.ndarray,\n    is_causal: bool = False,\n) -> tuple[np.ndarray, np.ndarray]:\n    if q.ndim != 2 or k.shape != q.shape or v.shape != q.shape:\n        raise ValueError(\"q, k, v phải là mảng 2D có cùng kích thước (T, d_k).\")\n    seq_len, d_k = q.shape\n    if pad_mask.shape != (seq_len,):\n        raise ValueError(\"pad_mask phải có kích thước (T,).\")\n    scores = (q @ k.T) / np.sqrt(float(d_k))\n    blocked = np.broadcast_to(pad_mask.astype(bool)[None, :], (seq_len, seq_len)).copy()\n    if is_causal:\n        blocked = blocked | np.triu(np.ones((seq_len, seq_len), dtype=bool), k=1)\n    masked_scores = np.where(blocked, -np.inf, scores)\n    row_max = np.max(masked_scores, axis=-1, keepdims=True)\n    safe_max = np.where(np.isfinite(row_max), row_max, 0.0)\n    exp_scores = np.where(blocked, 0.0, np.exp(masked_scores - safe_max))\n    denom = np.sum(exp_scores, axis=-1, keepdims=True)\n    weights = np.where(denom > 0.0, exp_scores / np.maximum(denom, 1e-12), 0.0)\n    return weights, weights @ v\n\ndef compute_lm_loss(\n    logits: np.ndarray,\n    targets: np.ndarray,\n    ignore_index: int = -100,\n) -> tuple[float, float]:\n    if logits.ndim != 2 or targets.ndim != 1 or logits.shape[0] != targets.shape[0]:\n        raise ValueError(\"logits phải có dạng (T, V) và targets có dạng (T,).\")\n    valid_idx = np.where(targets != ignore_index)[0]\n    if len(valid_idx) == 0:\n        return 0.0, 1.0\n    valid_logits = logits[valid_idx]\n    valid_targets = targets[valid_idx]\n    shifted = valid_logits - np.max(valid_logits, axis=-1, keepdims=True)\n    log_probs = shifted - np.log(np.sum(np.exp(shifted), axis=-1, keepdims=True))\n    losses = -log_probs[np.arange(len(valid_targets)), valid_targets]\n    mean_loss = float(np.mean(losses))\n    return mean_loss, float(np.exp(mean_loss))",
+      "solution": "import math\nimport torch\n\ndef build_attention_mask(seq_len: int, is_causal: bool, pad_mask: torch.Tensor | None = None) -> torch.Tensor:\n    bsz = pad_mask.shape[0] if pad_mask is not None else 1\n    device = pad_mask.device if pad_mask is not None else torch.device(\"cpu\")\n    mask = torch.zeros((bsz, 1, seq_len, seq_len), dtype=torch.float32, device=device)\n    if is_causal:\n        future = torch.triu(torch.ones((seq_len, seq_len), dtype=torch.bool, device=device), diagonal=1)\n        mask = mask.masked_fill(future.unsqueeze(0).unsqueeze(0), float(\"-inf\"))\n    if pad_mask is not None:\n        mask = mask.masked_fill(pad_mask.unsqueeze(1).unsqueeze(2), float(\"-inf\"))\n    return mask",
+      "explanation": "Nắm chắc thao tác broadcasting mặt nạ 4D giúp kiểm soát hoàn toàn hành vi Self-Attention cho cả Encoder lẫn Decoder.",
       "rubric": [
-        "Cài đặt chính xác phép nhân QK^T / sqrt(d_k), padding mask trên cột khóa và causal mask tam giác trên (j > i) khi `is_causal=True`.",
-        "Tính Softmax ổn định số học (trừ row_max) và đảm bảo các ô bị che có trọng số bằng 0.0 chính xác.",
-        "Lọc đúng các vị trí `targets != ignore_index` trong `compute_lm_loss` và tính đúng trung bình Cross-Entropy cùng `exp(mean_loss)` cho Perplexity."
+        "Đúng cả điều kiện `is_causal=False` và `is_causal=True`.",
+        "Trọng số Softmax tại vị trí bị che bằng đúng `0.0`."
+      ]
+    },
+    {
+      "id": "nlp10-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): TransformerSequenceClassifier với Masked Mean Pooling",
+      "dataset": "Batch chuỗi ID có đệm [PAD]=0",
+      "prompt": "Hoàn thiện lớp `TransformerSequenceClassifier` dùng `nn.TransformerEncoder` với `batch_first=True`, truyền đúng `src_key_padding_mask=(input_ids == pad_id)` và tính trung bình cộng có mặt nạ trước lớp Linear đầu ra.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\nclass TransformerSequenceClassifier(nn.Module):\n    def __init__(self, vocab_size: int, num_classes: int = 2, d_model: int = 32, nhead: int = 4, num_layers: int = 2, max_len: int = 24, pad_id: int = 0) -> None:\n        super().__init__()\n        # TODO: token_emb, pos_emb, TransformerEncoder(enable_nested_tensor=False), norm, classifier\n        pass\n\n    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:\n        # TODO: Tính masked mean pooling trên hidden states rồi qua classifier\n        pass\n\ntorch.manual_seed(42)\ntorch.set_num_threads(1)\nmodel = TransformerSequenceClassifier(vocab_size=50, num_classes=2, d_model=32, nhead=4, num_layers=2, max_len=24, pad_id=0)\nmodel.eval()\nx = torch.tensor([[2, 5, 9, 3, 0, 0, 0, 0], [2, 8, 4, 7, 6, 3, 0, 0]])\nwith torch.no_grad():\n    logits = model(x)\nprint(\"shape:\", tuple(logits.shape), \"| finite:\", bool(torch.isfinite(logits).all()))\nprint(\"row0:\", [round(float(v), 4) for v in logits[0]])",
+      "sampleInput": "Batch (2, 8) với [PAD]=0",
+      "sampleOutput": "shape: (2, 2) | finite: True\nrow0: [0.2998, 0.0597]",
+      "hints": [
+        "Đặt `key_padding_mask = (input_ids == self.pad_id)` và `enable_nested_tensor=False` ở `TransformerEncoder`.",
+        "Tính `valid = (~key_padding_mask).unsqueeze(-1).float()` và `(hidden * valid).sum(dim=1) / valid.sum(dim=1).clamp(min=1.0)`."
+      ],
+      "solution": "import torch\nimport torch.nn as nn\n\nclass TransformerSequenceClassifier(nn.Module):\n    def __init__(self, vocab_size: int, num_classes: int = 2, d_model: int = 32, nhead: int = 4, num_layers: int = 2, max_len: int = 24, pad_id: int = 0) -> None:\n        super().__init__()\n        self.pad_id = pad_id\n        self.token_emb = nn.Embedding(vocab_size, d_model, padding_idx=pad_id)\n        self.pos_emb = nn.Embedding(max_len, d_model)\n        enc_layer = nn.TransformerEncoderLayer(\n            d_model=d_model,\n            nhead=nhead,\n            dim_feedforward=d_model * 2,\n            dropout=0.1,\n            activation=\"gelu\",\n            batch_first=True,\n            norm_first=True,\n        )\n        self.encoder = nn.TransformerEncoder(enc_layer, num_layers=num_layers, enable_nested_tensor=False)\n        self.norm = nn.LayerNorm(d_model)\n        self.classifier = nn.Linear(d_model, num_classes)\n\n    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:\n        bsz, seq_len = input_ids.shape\n        pos_ids = torch.arange(seq_len, device=input_ids.device).unsqueeze(0).expand(bsz, seq_len)\n        x = self.token_emb(input_ids) + self.pos_emb(pos_ids)\n        key_padding_mask = input_ids == self.pad_id\n        hidden = self.norm(self.encoder(x, src_key_padding_mask=key_padding_mask))\n        valid_mask = (~key_padding_mask).unsqueeze(-1).float()\n        pooled = (hidden * valid_mask).sum(dim=1) / valid_mask.sum(dim=1).clamp(min=1.0)\n        return self.classifier(pooled)",
+      "explanation": "Kết hợp `src_key_padding_mask` và Masked Mean Pooling giúp biểu diễn câu miễn nhiễm với độ dài phần đệm.",
+      "rubric": [
+        "Truyền đúng `src_key_padding_mask` vào `nn.TransformerEncoder`.",
+        "Dùng Masked Mean Pooling bỏ qua các vị trí `pad_id`."
+      ]
+    },
+    {
+      "id": "nlp10-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa lỗi đảo ngược dấu Boolean src_key_padding_mask",
+      "dataset": "Batch chuỗi ID có đệm [PAD]=0 truyền vào TransformerEncoderLayer",
+      "prompt": "Đoạn code truyền nhầm `valid_mask = (input_ids != 0)` vào `src_key_padding_mask` khiến mọi token thật bị che sạch và sinh `NaN`. Hãy viết `safe_encode_mean(encoder, emb, input_ids, pad_id=0)` truyền đúng `input_ids == pad_id` và kiểm chứng đầu ra hữu hạn.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef safe_encode_mean(encoder: nn.TransformerEncoder, emb: nn.Embedding, input_ids: torch.Tensor, pad_id: int = 0) -> torch.Tensor:\n    # TODO: Sửa src_key_padding_mask thành (input_ids == pad_id) và Masked Mean Pool\n    pass\n\ntorch.manual_seed(42)\nemb = nn.Embedding(20, 16, padding_idx=0)\nlayer = nn.TransformerEncoderLayer(d_model=16, nhead=4, dim_feedforward=32, dropout=0.0, batch_first=True)\nenc = nn.TransformerEncoder(layer, num_layers=1, enable_nested_tensor=False)\nx_full = torch.tensor([[2, 5, 7, 3]])\nx_pad = torch.tensor([[2, 5, 7, 3, 0, 0, 0, 0]])\nwith torch.no_grad():\n    q_full = emb(x_full)\n    buggy_attn, _ = layer.self_attn(q_full, q_full, q_full, key_padding_mask=(x_full != 0))\n    fixed = safe_encode_mean(enc, emb, x_pad, pad_id=0)\nprint(f\"buggy_nan={bool(torch.isnan(buggy_attn).any())} | fixed_finite={bool(torch.isfinite(fixed).all())} | norm={float(fixed.norm()):.4f}\")",
+      "sampleInput": "Batch chuỗi dài 4 token thật đệm thêm 4 [PAD]=0",
+      "sampleOutput": "buggy_nan=True | fixed_finite=True | norm=2.2520",
+      "hints": [
+        "Đổi điều kiện thành `key_padding_mask = (input_ids == pad_id)`.",
+        "Tính trung bình trên các vị trí `~key_padding_mask`."
+      ],
+      "solution": "import torch\nimport torch.nn as nn\n\ndef safe_encode_mean(encoder: nn.TransformerEncoder, emb: nn.Embedding, input_ids: torch.Tensor, pad_id: int = 0) -> torch.Tensor:\n    key_padding_mask = input_ids == pad_id\n    hidden = encoder(emb(input_ids), src_key_padding_mask=key_padding_mask)\n    valid = (~key_padding_mask).unsqueeze(-1).float()\n    return (hidden * valid).sum(dim=1) / valid.sum(dim=1).clamp(min=1.0)",
+      "explanation": "Quy ước `True` nghĩa là vị trí bị che trong PyTorch TransformerEncoder trái ngược với HuggingFace `attention_mask`; đảo dấu đúng làm hết sạch `NaN`.",
+      "rubric": [
+        "Sửa đúng mặt nạ sang `input_ids == pad_id`.",
+        "Xác nhận kết quả hữu hạn hoàn toàn không chứa `NaN`."
+      ]
+    },
+    {
+      "id": "nlp10-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Đánh giá Transformer train từ đầu trên product_reviews_vi.csv",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Nạp `datasets/product_reviews_vi.csv` kèm fallback URL GitHub, chia tập bằng `GroupShuffleSplit`, xây từ điển chỉ trên tập Train, huấn luyện `TransformerSequenceClassifier` trong 35 epoch rồi in Loss, Group Test Accuracy và Test Macro-F1.",
+      "starterCode": "from pathlib import Path\nimport numpy as np\nimport pandas as pd\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.metrics import accuracy_score, f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\n\nGITHUB_RAW_URL = \"https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv\"\n\ndef train_transformer_on_reviews(data_path: Path) -> dict[str, float]:\n    # TODO: Chia GroupShuffleSplit -> word2id train-only -> train 35 epoch -> đánh giá Test\n    pass\n\npath = Path(\"datasets/product_reviews_vi.csv\")\nprint(train_transformer_on_reviews(path))",
+      "sampleInput": "datasets/product_reviews_vi.csv",
+      "sampleOutput": "{'vocab': 164, 'loss_start': 0.736, 'loss_end': 0.001, 'test_acc': 0.6923, 'test_f1': 0.4091}",
+      "hints": [
+        "Khởi tạo từ điển chỉ từ `train_df['text']` kèm 4 token `[PAD]=0, [UNK]=1, [CLS]=2, [SEP]=3`.",
+        "Dùng `AdamW(lr=3e-3, weight_decay=1e-2)` và `nn.utils.clip_grad_norm_(model.parameters(), 1.0)`."
+      ],
+      "solution": "from pathlib import Path\nimport numpy as np\nimport pandas as pd\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.metrics import accuracy_score, f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\n\nGITHUB_RAW_URL = \"https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv\"\n\nclass _SeqTransformer(nn.Module):\n    def __init__(self, vocab_size: int, num_classes: int = 2, d_model: int = 32, nhead: int = 4, num_layers: int = 2, max_len: int = 20, pad_id: int = 0) -> None:\n        super().__init__()\n        self.pad_id = pad_id\n        self.token_emb = nn.Embedding(vocab_size, d_model, padding_idx=pad_id)\n        self.pos_emb = nn.Embedding(max_len, d_model)\n        enc_layer = nn.TransformerEncoderLayer(d_model=d_model, nhead=nhead, dim_feedforward=d_model * 2, dropout=0.1, activation=\"gelu\", batch_first=True, norm_first=True)\n        self.encoder = nn.TransformerEncoder(enc_layer, num_layers=num_layers, enable_nested_tensor=False)\n        self.norm = nn.LayerNorm(d_model)\n        self.classifier = nn.Linear(d_model, num_classes)\n\n    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:\n        bsz, seq_len = input_ids.shape\n        pos_ids = torch.arange(seq_len, device=input_ids.device).unsqueeze(0).expand(bsz, seq_len)\n        kpm = input_ids == self.pad_id\n        h = self.norm(self.encoder(self.token_emb(input_ids) + self.pos_emb(pos_ids), src_key_padding_mask=kpm))\n        valid = (~kpm).unsqueeze(-1).float()\n        return self.classifier((h * valid).sum(dim=1) / valid.sum(dim=1).clamp(min=1.0))\n\ndef _encode(texts: list[str], w2i: dict[str, int], max_len: int = 20) -> torch.Tensor:\n    mat = np.zeros((len(texts), max_len), dtype=np.int64)\n    for r, text in enumerate(texts):\n        toks = [t.strip(\".,!?\") for t in text.lower().split() if t.strip(\".,!?\")]\n        seq = [2] + [w2i.get(t, 1) for t in toks[: max_len - 2]] + [3]\n        mat[r, : len(seq)] = seq\n    return torch.from_numpy(mat)\n\ndef train_transformer_on_reviews(data_path: Path) -> dict[str, float]:\n    np.random.seed(42)\n    torch.manual_seed(42)\n    torch.set_num_threads(1)\n    df = pd.read_csv(data_path if data_path.exists() else GITHUB_RAW_URL)\n    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\n    tr_idx, te_idx = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\n    train_df, test_df = df.iloc[tr_idx], df.iloc[te_idx]\n    w2i = {\"[PAD]\": 0, \"[UNK]\": 1, \"[CLS]\": 2, \"[SEP]\": 3}\n    for text in train_df[\"text\"]:\n        for tok in [t.strip(\".,!?\") for t in text.lower().split() if t.strip(\".,!?\")]:\n            w2i.setdefault(tok, len(w2i))\n    X_tr = _encode(train_df[\"text\"].tolist(), w2i, max_len=20)\n    X_te = _encode(test_df[\"text\"].tolist(), w2i, max_len=20)\n    y_tr = torch.tensor(train_df[\"sentiment\"].to_numpy(), dtype=torch.long)\n    y_te = test_df[\"sentiment\"].to_numpy()\n    model = _SeqTransformer(vocab_size=len(w2i))\n    opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=1e-2)\n    losses: list[float] = []\n    for _ in range(35):\n        model.train()\n        opt.zero_grad()\n        loss = F.cross_entropy(model(X_tr), y_tr)\n        loss.backward()\n        nn.utils.clip_grad_norm_(model.parameters(), 1.0)\n        opt.step()\n        losses.append(float(loss.item()))\n    model.eval()\n    with torch.no_grad():\n        preds = model(X_te).argmax(dim=-1).numpy()\n    return {\n        \"vocab\": len(w2i),\n        \"loss_start\": round(losses[0], 4),\n        \"loss_end\": round(losses[-1], 4),\n        \"test_acc\": round(float(accuracy_score(y_te, preds)), 4),\n        \"test_f1\": round(float(f1_score(y_te, preds, average=\"macro\")), 4),\n    }",
+      "explanation": "Thực nghiệm xác nhận trên tập nhỏ chỉ 21 câu mẫu, Transformer từ đầu nhanh chóng học thuộc Train mà kém tổng quát hóa, chứng minh giá trị của mô hình tiền huấn luyện.",
+      "rubric": [
+        "Có fallback URL GitHub và chia tập bằng `GroupShuffleSplit`.",
+        "Báo cáo đủ Loss đầu cuối, Test Accuracy và Test Macro-F1."
+      ]
+    },
+    {
+      "id": "nlp10-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Kiểm tra tính bất biến padding của đầu ra Encoder",
+      "dataset": "Cùng một câu gắn 4 [PAD] và gắn 10 [PAD]",
+      "prompt": "Viết hàm `measure_pad_invariance(model, prefix_ids, pad_len_short=8, pad_len_long=14)` đặt `model.eval()` và chứng minh sai khác tối đa `max_diff < 1e-5` khi thay đổi số lượng `[PAD]` gắn cuối câu.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef measure_pad_invariance(model: nn.Module, prefix_ids: list[int], pad_len_short: int = 8, pad_len_long: int = 14) -> float:\n    # TODO: Đặt model.eval(), chạy torch.no_grad() trên 2 độ dài đệm và trả max abs diff\n    pass\n\ntorch.manual_seed(42)\nclass TinyEnc(nn.Module):\n    def __init__(self):\n        super().__init__()\n        self.emb = nn.Embedding(20, 16, padding_idx=0)\n        self.pos = nn.Embedding(20, 16)\n        layer = nn.TransformerEncoderLayer(16, 4, 32, dropout=0.1, batch_first=True)\n        self.enc = nn.TransformerEncoder(layer, 1, enable_nested_tensor=False)\n        self.head = nn.Linear(16, 2)\n    def forward(self, ids):\n        pos = torch.arange(ids.size(1)).unsqueeze(0).expand_as(ids)\n        kpm = ids == 0\n        h = self.enc(self.emb(ids) + self.pos(pos), src_key_padding_mask=kpm)\n        v = (~kpm).unsqueeze(-1).float()\n        return self.head((h * v).sum(1) / v.sum(1).clamp(min=1.0))\n\ndiff = measure_pad_invariance(TinyEnc(), [2, 5, 7, 3], 8, 14)\nprint(f\"max_diff={diff:.2e} | invariant={diff < 1e-5}\")",
+      "sampleInput": "Câu [2, 5, 7, 3] đệm thành chiều dài 8 và 14",
+      "sampleOutput": "max_diff=1.49e-08 | invariant=True",
+      "hints": [
+        "Bắt buộc gọi `model.eval()` để tắt Dropout ngẫu nhiên khi so sánh.",
+        "Chạy suy luận trong khối `with torch.no_grad():` rồi tính `(out_a - out_b).abs().max()`."
+      ],
+      "solution": "import torch\nimport torch.nn as nn\n\ndef measure_pad_invariance(model: nn.Module, prefix_ids: list[int], pad_len_short: int = 8, pad_len_long: int = 14) -> float:\n    model.eval()\n    seq_a = torch.tensor([prefix_ids + [0] * (pad_len_short - len(prefix_ids))], dtype=torch.long)\n    seq_b = torch.tensor([prefix_ids + [0] * (pad_len_long - len(prefix_ids))], dtype=torch.long)\n    with torch.no_grad():\n        out_a = model(seq_a)\n        out_b = model(seq_b)\n    return float((out_a - out_b).abs().max().item())",
+      "explanation": "Bài kiểm tra unit test này xác nhận không có rò rỉ thông tin từ `[PAD]` ở cả Self-Attention lẫn tầng Pooling.",
+      "rubric": [
+        "Gọi `model.eval()` và `torch.no_grad()` trước khi suy luận.",
+        "Sai khác tối đa giữa độ dài 8 và 14 nhỏ hơn `1e-5`."
       ]
     }
   ],

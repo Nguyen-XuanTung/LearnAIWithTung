@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
+import torch
+from torchvision.transforms import v2
 
 
 def compute_iou(
@@ -117,3 +120,54 @@ if __name__ == "__main__":
     print("lam_adj:", res["lam_adj"])
     print("mixed_y:", res["mixed_y"])
     print("soft_ce:", res["soft_ce"])
+
+
+def build_train_and_eval_v2_pipelines(
+    mean: tuple[float, float, float] = (0.485, 0.456, 0.406),
+    std: tuple[float, float, float] = (0.229, 0.224, 0.225),
+    size: tuple[int, int] = (32, 32),
+) -> tuple[v2.Compose, v2.Compose]:
+    """Tạo train_tf (có tăng cường ngẫu nhiên) và eval_tf (tất định hoàn toàn)."""
+    train_tf = v2.Compose(
+        [
+            v2.Resize(size, antialias=True),
+            v2.RandomHorizontalFlip(p=0.5),
+            v2.ColorJitter(brightness=0.2, contrast=0.2),
+            v2.ToImage(),
+            v2.ToDtype(torch.float32, scale=True),
+            v2.Normalize(mean=list(mean), std=list(std)),
+        ]
+    )
+    eval_tf = v2.Compose(
+        [
+            v2.Resize(size, antialias=True),
+            v2.ToImage(),
+            v2.ToDtype(torch.float32, scale=True),
+            v2.Normalize(mean=list(mean), std=list(std)),
+        ]
+    )
+    return train_tf, eval_tf
+
+
+def sync_resize_image_and_mask(
+    img_bgr: np.ndarray,
+    mask: np.ndarray,
+    target_wh: tuple[int, int],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Chuyển BGR->RGB, resize ảnh bằng INTER_LINEAR nhưng bắt buộc resize mask bằng INTER_NEAREST."""
+    img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+    img_resized = cv2.resize(img_rgb, target_wh, interpolation=cv2.INTER_LINEAR)
+    mask_resized = cv2.resize(mask.astype(np.uint8), target_wh, interpolation=cv2.INTER_NEAREST)
+    return img_resized, mask_resized
+
+
+if __name__ == "__main__":
+    tr_tf, ev_tf = build_train_and_eval_v2_pipelines()
+    sample_rgb = np.full((32, 32, 3), 128, dtype=np.uint8)
+    e1, e2 = ev_tf(sample_rgb), ev_tf(sample_rgb)
+    print("ex2_eval_deterministic:", bool(torch.equal(e1, e2)), "eval_shape:", tuple(e1.shape))
+
+    m4 = np.array([[0, 0, 2, 2], [0, 0, 2, 2], [0, 0, 2, 2], [0, 0, 2, 2]], dtype=np.uint8)
+    b4 = np.zeros((4, 4, 3), dtype=np.uint8)
+    r_img, r_mask = sync_resize_image_and_mask(b4, m4, (5, 5))
+    print("ex3_mask_labels:", np.unique(r_mask).tolist(), "img_shape:", r_img.shape)

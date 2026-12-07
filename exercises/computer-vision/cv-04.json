@@ -51,7 +51,9 @@
   "exercises": [
     {
       "id": "cv-04-ex1",
-      "title": "Cài đặt bộ dò gradient Sobel và Non-Maximum Suppression bằng NumPy",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Cài đặt bộ dò gradient Sobel và Non-Maximum Suppression bằng NumPy",
+      "dataset": "Ma trận ảnh xám 5x5 uint8 có dải chuyển tiếp cường độ 20..120",
       "prompt": "Viết hai hàm `sobel_gradient_magnitude(gray)` và `non_max_suppression(mag, angle_rad)` bằng NumPy. Hàm `sobel_gradient_magnitude(gray)` nhận ảnh xám 2D `gray` kích thước `(H, W)` với `H >= 3, W >= 3`, chuyển sang `float64`, đệm phản xạ (`mode='reflect'`) 1 pixel ở mỗi cạnh rồi tính đạo hàm Sobel $G_x, G_y$, trả về bộ `(mag, angle_rad)` gồm độ lớn $\\sqrt{G_x^2 + G_y^2}$ và góc `arctan2(G_y, G_x)`. Hàm `non_max_suppression(mag, angle_rad)` nhận hai mảng 2D cùng kích thước `(H, W)` (`mag >= 0`), quy góc về `[0, 180)` độ theo 4 hướng (`0, 45, 90, 135`) và giữ lại các pixel ở phần lõi `(1..H-2, 1..W-2)` đạt cực đại địa phương so với hai lân cận dọc hướng gradient (viền ngoài giữ `0.0`). Kiểm tra đầu vào chặt chẽ và ném `ValueError` khi vi phạm kích thước hoặc giá trị âm.",
       "starterCode": "import numpy as np\n\ndef sobel_gradient_magnitude(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\ndef non_max_suppression(mag: np.ndarray, angle_rad: np.ndarray) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\npatch = np.array([\n    [20, 20, 120, 120, 20],\n    [20, 20, 120, 120, 20],\n    [20, 60, 120,  80, 20],\n    [20, 120, 120, 20, 20],\n    [20, 120, 60,  20, 20],\n], dtype=np.uint8)\nmag, ang = sobel_gradient_magnitude(patch)\nnms = non_max_suppression(mag, ang)\nprint(\"mag_center:\", round(float(mag[2, 2]), 3))\nprint(\"mag_2_1:\", round(float(mag[2, 1]), 3))\nprint(\"mag_2_3:\", round(float(mag[2, 3]), 3))\nprint(\"nms_2_1:\", round(float(nms[2, 1]), 3))\nprint(\"nms_2_2:\", round(float(nms[2, 2]), 3))\nprint(\"nms_nonzero:\", int(np.sum(nms > 0.0)))",
       "sampleInput": "patch 5x5 uint8 [[20,20,120,120,20], [20,20,120,120,20], [20,60,120,80,20], [20,120,120,20,20], [20,120,60,20,20]]",
@@ -62,10 +64,51 @@
         "Trong `non_max_suppression`, tính `deg = np.degrees(angle_rad) % 180.0`, phân 4 khoảng `[0, 22.5) U [157.5, 180)` (so với `(r, c+1)` và `(r, c-1)`), `[22.5, 67.5)` (so với `(r+1, c+1)` và `(r-1, c-1)`), `[67.5, 112.5)` (so với `(r+1, c)` và `(r-1, c)`), còn lại `[112.5, 157.5)` (so với `(r+1, c-1)` và `(r-1, c+1)`)."
       ],
       "solution": "import numpy as np\n\ndef sobel_gradient_magnitude(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray]:\n    img = np.asarray(gray)\n    if img.ndim != 2 or img.shape[0] < 3 or img.shape[1] < 3:\n        raise ValueError(\"gray phải là mảng 2D (H, W) với H >= 3 và W >= 3.\")\n    img_f = img.astype(np.float64)\n    padded = np.pad(img_f, ((1, 1), (1, 1)), mode=\"reflect\")\n    kx = np.array([[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]], dtype=np.float64)\n    ky = np.array([[-1.0, -2.0, -1.0], [0.0, 0.0, 0.0], [1.0, 2.0, 1.0]], dtype=np.float64)\n    h, w = img_f.shape\n    gx = np.zeros((h, w), dtype=np.float64)\n    gy = np.zeros((h, w), dtype=np.float64)\n    for dr in range(3):\n        for dc in range(3):\n            patch = padded[dr : dr + h, dc : dc + w]\n            gx += kx[dr, dc] * patch\n            gy += ky[dr, dc] * patch\n    return np.hypot(gx, gy), np.arctan2(gy, gx)\n\ndef non_max_suppression(mag: np.ndarray, angle_rad: np.ndarray) -> np.ndarray:\n    m = np.asarray(mag, dtype=np.float64)\n    ang = np.asarray(angle_rad, dtype=np.float64)\n    if m.ndim != 2 or m.shape != ang.shape or m.shape[0] < 3 or m.shape[1] < 3:\n        raise ValueError(\"mag và angle_rad phải là mảng 2D cùng kích thước với H >= 3, W >= 3.\")\n    if np.any(m < 0.0):\n        raise ValueError(\"Độ lớn gradient mag không được âm.\")\n    h, w = m.shape\n    suppressed = np.zeros((h, w), dtype=np.float64)\n    deg = np.degrees(ang) % 180.0\n    for r in range(1, h - 1):\n        for c in range(1, w - 1):\n            a = deg[r, c]\n            if (0.0 <= a < 22.5) or (157.5 <= a < 180.0):\n                q, p = m[r, c + 1], m[r, c - 1]\n            elif 22.5 <= a < 67.5:\n                q, p = m[r + 1, c + 1], m[r - 1, c - 1]\n            elif 67.5 <= a < 112.5:\n                q, p = m[r + 1, c], m[r - 1, c]\n            else:\n                q, p = m[r + 1, c - 1], m[r - 1, c + 1]\n            if m[r, c] >= q and m[r, c] >= p:\n                suppressed[r, c] = m[r, c]\n    return suppressed",
+      "explanation": "Tính gradient Sobel trên `float64` với đệm phản xạ giữ nguyên các đạo hàm âm ở sườn sáng sang tối, sau đó NMS lượng tử hóa `4` hướng để gọt đường biên dày thành viền mảnh `1` pixel.",
       "rubric": [
         "Kiểm tra đúng điều kiện mảng 2D, kích thước tối thiểu 3x3 và giá trị không âm cho mag, ném ValueError khi vi phạm.",
         "Tính Sobel trên kiểu float64 với đệm reflect để giữ nguyên các đáp ứng biên âm trước khi tính hypot và arctan2.",
         "Lượng tử hóa góc đúng 4 hướng (0, 45, 90, 135 độ) và giữ đúng cực đại địa phương trong phần lõi."
+      ]
+    },
+    {
+      "id": "cv-04-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Hoàn thiện Hysteresis Thresholding nối biên yếu kề biên mạnh",
+      "dataset": "Bản đồ biên mảnh NMS (5, 5) float64 gồm biên mạnh >= 100 và biên yếu trong [40, 100)",
+      "prompt": "Viết hàm `hysteresis_connect_edges(nms, low_thresh, high_thresh)` thực hiện bước 4 của thuật toán Canny: đánh dấu các pixel biên mạnh (`nms >= high_thresh`) là `255`, dùng duyệt BFS `8` lân cận (`collections.deque`) xuất phát từ các pixel biên mạnh để giữ lại các pixel biên yếu (`low_thresh <= nms < high_thresh`) nối thông tới biên mạnh, và loại bỏ mọi pixel biên yếu cô lập về `0`. Kiểm tra `nms` là mảng 2D không rỗng có giá trị `>= 0` và `0 < low_thresh < high_thresh`.",
+      "starterCode": "import collections\nimport numpy as np\n\ndef hysteresis_connect_edges(\n    nms: np.ndarray,\n    low_thresh: float,\n    high_thresh: float,\n) -> np.ndarray:\n    # Khởi tạo edges=255 tại strong, dùng deque nối các pixel weak trong 8 lân cận\n    pass\n\nnms_5x5 = np.array([\n    [0.0, 0.0, 0.0, 0.0, 60.0],\n    [0.0, 120.0, 50.0, 0.0, 0.0],\n    [0.0, 0.0, 0.0, 55.0, 0.0],\n    [0.0, 0.0, 0.0, 0.0, 0.0],\n    [70.0, 0.0, 0.0, 0.0, 0.0],\n], dtype=np.float64)\nedges_hyst = hysteresis_connect_edges(nms_5x5, low_thresh=40.0, high_thresh=100.0)\nprint(\"ex2_count:\", int((edges_hyst == 255).sum()), \"pos_2_3:\", int(edges_hyst[2, 3]), \"pos_0_4:\", int(edges_hyst[0, 4]), \"pos_4_0:\", int(edges_hyst[4, 0]))",
+      "sampleInput": "nms_5x5 (5, 5) float64, low_thresh=40.0, high_thresh=100.0",
+      "sampleOutput": "ex2_count: 3 pos_2_3: 255 pos_0_4: 0 pos_4_0: 0",
+      "hints": [
+        "Khởi tạo hàng đợi bằng `collections.deque(zip(*np.where(strong)))` và bật `edges[strong] = 255`.",
+        "Duyệt 8 hướng `(dr, dc)` trong `(-1, 0, 1)` bỏ `(0, 0)`; nếu `weak[nr, nc]` và `edges[nr, nc] == 0` thì gán `255` và `queue.append((nr, nc))`."
+      ],
+      "solution": "import collections\nimport numpy as np\n\ndef hysteresis_connect_edges(\n    nms: np.ndarray,\n    low_thresh: float,\n    high_thresh: float,\n) -> np.ndarray:\n    arr = np.asarray(nms, dtype=np.float64)\n    if arr.ndim != 2 or arr.size == 0 or np.any(arr < 0.0):\n        raise ValueError(\"nms phải là mảng 2D không rỗng có giá trị >= 0.\")\n    if not (0.0 < low_thresh < high_thresh):\n        raise ValueError(\"Phải thỏa 0 < low_thresh < high_thresh.\")\n    h, w = arr.shape\n    strong = arr >= high_thresh\n    weak = (arr >= low_thresh) & (~strong)\n    edges = np.zeros((h, w), dtype=np.uint8)\n    edges[strong] = 255\n    queue = collections.deque(zip(*np.where(strong)))\n    while queue:\n        r, c = queue.popleft()\n        for dr in (-1, 0, 1):\n            for dc in (-1, 0, 1):\n                if dr == 0 and dc == 0:\n                    continue\n                nr, nc = r + dr, c + dc\n                if 0 <= nr < h and 0 <= nc < w and weak[nr, nc] and edges[nr, nc] == 0:\n                    edges[nr, nc] = 255\n                    queue.append((nr, nc))\n    return edges",
+      "explanation": "Điểm mạnh `(1, 1) = 120.0` nối thông `8` lân cận qua `(1, 2) = 50.0` tới `(2, 3) = 55.0` nên cả 3 điểm đều được giữ (`255`), còn các điểm nhiễu cô lập `(0, 4)` và `(4, 0)` bị loại về `0`.",
+      "rubric": [
+        "Kiểm tra đúng mảng 2D không âm và điều kiện `0 < low_thresh < high_thresh`.",
+        "Duyệt BFS `8` lân cận nối đúng các điểm biên yếu liên thông tới biên mạnh và loại biên yếu cô lập."
+      ]
+    },
+    {
+      "id": "cv-04-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Sửa lỗi CV_8U mất biên âm và lỗi tráo kênh BGR2GRAY trên ảnh RGB",
+      "dataset": "Ảnh màu RGB (16, 16, 3) uint8 có ô vuông đỏ trên nền xanh dương",
+      "prompt": "Đoạn code gợi ý dưới đây dùng `cv2.COLOR_BGR2GRAY` trên ảnh đầu vào `RGB` và truyền `cv2.CV_8U` vào `cv2.Sobel`, làm mất sạch biên âm và lệch độ chói. Hãy sửa hàm `fixed_rgb_sobel_edges(img_rgb)` để chuyển sang ảnh xám bằng `cv2.COLOR_RGB2GRAY`, tính `Gx` và `Gy` bằng `cv2.Sobel(..., cv2.CV_64F, ..., ksize=3)` và trả về dictionary thống kê chính xác.",
+      "starterCode": "import cv2\nimport numpy as np\n\ndef fixed_rgb_sobel_edges(img_rgb: np.ndarray) -> dict[str, object]:\n    # Code lỗi mẫu:\n    # gray = cv2.cvtColor(img_rgb, cv2.COLOR_BGR2GRAY)\n    # gx = cv2.Sobel(gray, cv2.CV_8U, 1, 0, ksize=3)\n    # gy = cv2.Sobel(gray, cv2.CV_8U, 0, 1, ksize=3)\n    pass\n\nimg_rgb = np.zeros((16, 16, 3), dtype=np.uint8)\nimg_rgb[:, :] = [20, 40, 180]\nimg_rgb[4:12, 4:12] = [220, 30, 30]\nprint(\"ex3:\", fixed_rgb_sobel_edges(img_rgb))",
+      "sampleInput": "img_rgb (16, 16, 3) uint8 nền xanh dương [20, 40, 180], ô vuông đỏ [220, 30, 30]",
+      "sampleOutput": "ex3: {'gray_center': 87, 'gx_min': -148.0, 'gx_max': 148.0, 'neg_count': 20, 'max_mag': 156.98}",
+      "hints": [
+        "Vì đầu vào đã ở hệ `RGB`, bắt buộc dùng `cv2.COLOR_RGB2GRAY` để tâm đỏ `[220, 30, 30]` có độ sáng đúng bằng `87` thay vì `52`.",
+        "Dùng `cv2.CV_64F` cho cả `Gx` và `Gy` để bảo toàn `20` điểm đạo hàm âm (cực tiểu `-148.0`)."
+      ],
+      "solution": "import cv2\nimport numpy as np\n\ndef fixed_rgb_sobel_edges(img_rgb: np.ndarray) -> dict[str, object]:\n    arr = np.asarray(img_rgb)\n    if arr.ndim != 3 or arr.shape[2] != 3 or arr.dtype != np.uint8:\n        raise ValueError(\"img_rgb phải có shape (H, W, 3) kiểu uint8.\")\n    gray = cv2.cvtColor(arr, cv2.COLOR_RGB2GRAY)\n    gx = cv2.Sobel(gray, cv2.CV_64F, 1, 0, ksize=3)\n    gy = cv2.Sobel(gray, cv2.CV_64F, 0, 1, ksize=3)\n    mag = np.hypot(gx, gy)\n    return {\n        \"gray_center\": int(gray[8, 8]),\n        \"gx_min\": round(float(gx.min()), 1),\n        \"gx_max\": round(float(gx.max()), 1),\n        \"neg_count\": int((gx < 0).sum()),\n        \"max_mag\": round(float(mag.max()), 2),\n    }",
+      "explanation": "Đổi đúng `COLOR_RGB2GRAY` giữ độ sáng vùng đỏ tại `87` và dùng `cv2.CV_64F` bảo toàn trọn vẹn `20` pixel có đạo hàm ngang âm (`gx_min = -148.0`) ở sườn bên phải ô vuông.",
+      "rubric": [
+        "Dùng `cv2.COLOR_RGB2GRAY` đúng cho đầu vào hệ `RGB`.",
+        "Dùng `cv2.CV_64F` trong `cv2.Sobel` để bảo toàn nửa biên đạo hàm âm."
       ]
     }
   ]

@@ -1,0 +1,138 @@
+{
+  "lessonId": "ml-24",
+  "quizzes": [
+    {
+      "id": "ml-24-q1",
+      "type": "single_choice",
+      "question": "Khi chạy `PCA` trên 4 cột RFM của `datasets/customer_rfm.csv` mà quên `StandardScaler`, hiện tượng gì xảy ra?",
+      "options": [
+        "`PCA` tự động chuẩn hóa mọi cột về trung bình 0 và phương sai 1",
+        "Cả 4 thành phần chính đều nhận chính xác `25%` phương sai bằng nhau",
+        "Cột `recency_days` có biên độ lớn nuốt trọn `97.04%` phương sai của `PC1` với hệ số tải `0.9858`, bỏ qua gần như hoàn toàn `avg_basket` (`0.0043`)",
+        "Hàm `explained_variance_ratio_` trả về toàn số âm"
+      ],
+      "correctAnswer": 2,
+      "explanation": "PCA chỉ đưa dữ liệu về tâm chứ không chia cho độ lệch chuẩn. Vì vậy cột nào có phương sai gốc lớn nhất (`recency_days`) sẽ thống trị trục `PC1`."
+    },
+    {
+      "id": "ml-24-q2",
+      "type": "true_false",
+      "question": "Trong `scikit-learn 1.8`, khi khởi tạo `sklearn.manifold.TSNE`, ta truyền tham số `n_iter=1000` để điều khiển số vòng lặp tối đa.",
+      "correctAnswer": false,
+      "explanation": "Sai. Từ `scikit-learn 1.5+` và trên bản `1.8`, tham số `n_iter` đã bị loại bỏ và thay bằng `max_iter=1000`."
+    },
+    {
+      "id": "ml-24-q3",
+      "type": "single_choice",
+      "question": "Trên biểu đồ `t-SNE` 2D, cụm `C` nằm cách cụm `A` một khoảng gần bằng cụm `B` cách cụm `A`. Kết luận nào đúng nhất?",
+      "options": [
+        "Trong không gian gốc, cụm `C` chắc chắn cách `A` đúng bằng khoảng cách từ `B` đến `A`",
+        "Nên dùng `t-SNE` thay thế `PCA` bên trong `Pipeline` dự đoán khách hàng mới trên tập `Test`",
+        "`t-SNE` giữ nguyên tỷ lệ khoảng cách xa tốt hơn `PCA`",
+        "Không được suy diễn khoảng cách toàn cục hay kích thước cụm từ đồ thị `t-SNE`, vì phép chiếu phi tuyến bảo toàn láng giềng gần làm méo tỷ lệ khoảng cách xa (ví dụ tỷ lệ thật `10.16x` bị nén còn `1.99x`)"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Trong t-SNE, các cụm tách rời có xác suất cặp $p_{ij} \\approx 0$ nên không bị ràng buộc khoảng cách xa; đồng thời t-SNE không có hàm `.transform()` chuẩn để chiếu mẫu `X_test` mới."
+    },
+    {
+      "id": "ml-24-q4",
+      "type": "code_output",
+      "question": "Một phép phân rã SVD của ma trận $X_c$ ($n = 5$ mẫu) cho hai giá trị kỳ dị $\\sigma_1 = 4.0$ và $\\sigma_2 = 2.0$. Tỷ lệ phương sai giải thích `EVR_1` của trục chính thứ nhất bằng bao nhiêu?\n```python\nimport numpy as np\ns = np.array([4.0, 2.0])\nevr = (s ** 2) / np.sum(s ** 2)\nprint(round(float(evr[0]), 2))\n```",
+      "options": [
+        "0.8",
+        "0.67",
+        "0.9",
+        "0.5"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Vì $\\lambda_j = \\sigma_j^2 / (n - 1)$, tỷ lệ phương sai tỷ lệ với bình phương giá trị kỳ dị: `16 / (16 + 4) = 16 / 20 = 0.80`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-24-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích Pipeline PCA chống leakage và phân biệt PCA vs UMAP vs t-SNE",
+      "dataset": "datasets/telecom_churn.csv & datasets/customer_rfm.csv",
+      "prompt": "Đọc đoạn code dưới đây và trả về dictionary 4 khóa từ `analyze_dim_reduction_code()`:\n1. `'pca_leakage_safe'`: Bool cho biết bước `PCA` trong `Pipeline` sau `train_test_split` có tránh rò rỉ không.\n2. `'tsne_iter_param_sklearn18'`: Tên tham số số vòng lặp của `TSNE` trong `scikit-learn 1.8` (`'max_iter'`).\n3. `'tsne_supports_transform_new'`: Bool cho biết `sklearn.manifold.TSNE` có phương thức `.transform(X_test)` để chiếu tập mới như `PCA` hay không.\n4. `'when_use_umap_vs_pca'`: Chuỗi tóm tắt khi nào dùng `PCA` và khi nào dùng `UMAP` / `t-SNE`.",
+      "starterCode": "# Đoạn code cần đọc:\n# X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n# pipe = Pipeline([(\"prep\", prep), (\"pca\", PCA(n_components=0.90, random_state=42)), (\"clf\", LogisticRegression())]).fit(X_tr, y_tr)\n# Z_2d = TSNE(n_components=2, perplexity=30.0, max_iter=1000, init=\"pca\", learning_rate=\"auto\", random_state=42).fit_transform(X_sc)\n\ndef analyze_dim_reduction_code() -> dict:\n    return {\n        \"pca_leakage_safe\": None,\n        \"tsne_iter_param_sklearn18\": \"\",\n        \"tsne_supports_transform_new\": None,\n        \"when_use_umap_vs_pca\": \"\",\n    }\n\nprint(analyze_dim_reduction_code())",
+      "sampleInput": "Code Pipeline(PCA) + TSNE(max_iter=1000)",
+      "sampleOutput": "{'pca_leakage_safe': True, 'tsne_iter_param_sklearn18': 'max_iter', 'tsne_supports_transform_new': False, 'when_use_umap_vs_pca': 'Dùng PCA cho nén chiều ổn định trong Pipeline ML; dùng UMAP/t-SNE để trực quan hóa 2D (UMAP nhanh hơn t-SNE trên tập lớn).'}",
+      "hints": [
+        "`train_test_split` chạy trước `pipe.fit(X_tr, y_tr)` nên `PCA` không thấy phân phối của `X_te`.",
+        "Trên `scikit-learn 1.8`, `TSNE` nhận `max_iter` và chỉ có `fit_transform`."
+      ],
+      "solution": "def analyze_dim_reduction_code() -> dict:\n    return {\n        \"pca_leakage_safe\": True,\n        \"tsne_iter_param_sklearn18\": \"max_iter\",\n        \"tsne_supports_transform_new\": False,\n        \"when_use_umap_vs_pca\": \"Dùng PCA cho nén chiều ổn định trong Pipeline ML; dùng UMAP/t-SNE để trực quan hóa 2D (UMAP nhanh hơn t-SNE trên tập lớn).\",\n    }",
+      "explanation": "Nắm vững vai trò tuyến tính ổn định của `PCA` trong `Pipeline`, tham số `max_iter` của `TSNE` trên sklearn 1.8 và sự khác biệt với `UMAP` giúp dùng đúng công cụ cho đúng mục đích.",
+      "rubric": [
+        "Xác định đúng PCA trong Pipeline chống leakage.",
+        "Nêu đúng tên tham số max_iter và giới hạn không có .transform() của TSNE.",
+        "Phân biệt chính xác mục đích dùng PCA vs UMAP/t-SNE."
+      ]
+    },
+    {
+      "id": "ml-24-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Cấu hình TSNE chuẩn scikit-learn 1.8 trên customer_rfm.csv",
+      "dataset": "datasets/customer_rfm.csv",
+      "prompt": "Viết hàm `run_tsne_rfm_p25(df)` chuẩn hóa 4 cột RFM bằng `StandardScaler()` rồi chạy `TSNE(n_components=2, perplexity=25.0, max_iter=1000, init='pca', learning_rate='auto', random_state=42)`. Trả về `kl_divergence` (`tsne.kl_divergence_`) và `trustworthiness(X_sc, Z, n_neighbors=10)` làm tròn 4 chữ số.",
+      "starterCode": "import pandas as pd\nfrom sklearn.manifold import TSNE, trustworthiness\nfrom sklearn.preprocessing import StandardScaler\n\ndef run_tsne_rfm_p25(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(run_tsne_rfm_p25(df))",
+      "sampleInput": "datasets/customer_rfm.csv (500 dòng)",
+      "sampleOutput": "{'kl_divergence': 0.3641, 'trustworthiness': 0.9962}",
+      "hints": [
+        "Sử dụng `max_iter=1000` (không dùng `n_iter`).",
+        "Đo `trustworthiness(X_sc, Z, n_neighbors=10)` để đánh giá độ bảo toàn láng giềng cục bộ."
+      ],
+      "solution": "def run_tsne_rfm_p25(df: pd.DataFrame) -> dict[str, float]:\n    X_sc = StandardScaler().fit_transform(df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]])\n    tsne = TSNE(n_components=2, perplexity=25.0, max_iter=1000, init=\"pca\", learning_rate=\"auto\", random_state=42)\n    Z = tsne.fit_transform(X_sc)\n    return {\"kl_divergence\": round(float(tsne.kl_divergence_), 4), \"trustworthiness\": round(float(trustworthiness(X_sc, Z, n_neighbors=10)), 4)}",
+      "explanation": "Với `max_iter=1000` và `init='pca'`, t-SNE bảo toàn gần như hoàn hảo cấu trúc láng giềng 4D của khách hàng RFM xuống mặt phẳng 2D (`trustworthiness = 0.9962`).",
+      "rubric": [
+        "Áp dụng StandardScaler trước khi chạy TSNE.",
+        "Dùng đúng max_iter=1000, init='pca', learning_rate='auto'.",
+        "Trả về đúng kl_divergence và trustworthiness."
+      ]
+    },
+    {
+      "id": "ml-24-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi fit PCA trước khi chia Train/Test và thiếu StandardScaler",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code dưới đây mắc 2 lỗi: (1) gọi `PCA.fit_transform` trước `train_test_split` làm rò rỉ dữ liệu `X_test`, và (2) quên `StandardScaler()` cho các cột số khiến cột có đơn vị lớn chi phối các thành phần chính. Hãy sửa lại hàm `fixed_supervised_pca_churn(df)` dùng `Pipeline` chứa `ColumnTransformer` (có `SimpleImputer + StandardScaler` cho cột số, `OneHotEncoder` cho cột phân loại), `PCA(n_components=0.90, random_state=42)` và `LogisticRegression(max_iter=1000, random_state=42)` sau bước `train_test_split(..., test_size=0.20, stratify=y, random_state=42)`. Trả về `n_components` và `test_roc_auc`.",
+      "starterCode": "# CẢNH BÁO: PCA FIT TRƯỚC SPLIT VÀ QUÊN SCALER\nimport pandas as pd\nfrom sklearn.decomposition import PCA\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import train_test_split\n\ndef fixed_supervised_pca_churn(df: pd.DataFrame) -> dict[str, float]:\n    # Viết bản sửa lỗi hoàn chỉnh tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_supervised_pca_churn(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'n_components': 7, 'test_roc_auc': 0.8228}",
+      "hints": [
+        "Gọi `train_test_split` ngay đầu hàm trước mọi phép biến đổi.",
+        "Đưa `StandardScaler()` vào nhánh `num` của `ColumnTransformer`, sau đó đặt `('pca', PCA(n_components=0.90, random_state=42))` trong cùng `Pipeline`.",
+        "Đọc số chiều giữ lại qua `pipe.named_steps['pca'].n_components_`."
+      ],
+      "solution": "from sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fixed_supervised_pca_churn(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]),\n        (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), [\"contract_type\", \"payment_method\"]),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"pca\", PCA(n_components=0.90, random_state=42)), (\"clf\", LogisticRegression(max_iter=1000, random_state=42))]).fit(X_tr, y_tr)\n    return {\"n_components\": int(pipe.named_steps[\"pca\"].n_components_), \"test_roc_auc\": round(float(roc_auc_score(y_te, pipe.predict_proba(X_te)[:, 1])), 4)}",
+      "explanation": "Gói `StandardScaler` và `PCA` vào trong `Pipeline` sau `train_test_split` đảm bảo không có rò rỉ dữ liệu nào từ `X_te`, nén 12 cột sau mã hóa còn `7` chiều chính.",
+      "rubric": [
+        "Chia train/test phân tầng trước mọi bước fit.",
+        "Đưa StandardScaler và PCA vào Pipeline.",
+        "Trả về đúng n_components và test_roc_auc."
+      ]
+    },
+    {
+      "id": "ml-24-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): Bảo toàn khoảng cách toàn cục giữa PCA và t-SNE",
+      "dataset": "3 cụm 5D tách biệt (d(A,C)/d(A,B) ~ 10x)",
+      "prompt": "Tạo 3 cụm 5 chiều với `rng = np.random.default_rng(42)` (`n_per = 80`, `scale = 0.7`): `A` tại gốc `0`, `B` tại `[5, 0, 0, 0, 0]` và `C` tại `[50, 0, 0, 0, 0]`. Hãy viết hàm `compare_pca_tsne_global_ratio()` tính tỷ lệ khoảng cách tâm cụm `||c0 - c2|| / ||c0 - c1||` trong không gian gốc 5D (`true_ratio`), trên hình chiếu `PCA(n_components=2, random_state=42)` (`pca_ratio`) và trên `TSNE(n_components=2, perplexity=30.0, max_iter=1000, init='pca', learning_rate='auto', random_state=42)` (`tsne_ratio`), làm tròn 3 chữ số.",
+      "starterCode": "import numpy as np\nfrom sklearn.decomposition import PCA\nfrom sklearn.manifold import TSNE\n\ndef compare_pca_tsne_global_ratio() -> dict[str, float]:\n    # So sánh tỷ lệ khoảng cách d(A,C)/d(A,B) giữa gốc 5D, PCA 2D và TSNE 2D\n    pass\n\nprint(compare_pca_tsne_global_ratio())",
+      "sampleInput": "3 cụm 5D có tâm cách nhau 5 và 50 đơn vị",
+      "sampleOutput": "{'true_ratio': 10.16, 'pca_ratio': 10.176, 'tsne_ratio': 1.99}",
+      "hints": [
+        "Dùng `rng.normal(..., 0.7, size=(80, 5))` tạo 3 cụm và gộp thành `X_5d`.",
+        "Tính tâm từng cụm bằng `Z[labels == k].mean(axis=0)` rồi lấy tỷ số chuẩn Euclid `np.linalg.norm(c0 - c2) / np.linalg.norm(c0 - c1)`."
+      ],
+      "solution": "def compare_pca_tsne_global_ratio() -> dict[str, float]:\n    rng = np.random.default_rng(42)\n    n_per = 80\n    X_5d = np.vstack([rng.normal(0.0, 0.7, size=(n_per, 5)), rng.normal([5.0, 0.0, 0.0, 0.0, 0.0], 0.7, size=(n_per, 5)), rng.normal([50.0, 0.0, 0.0, 0.0, 0.0], 0.7, size=(n_per, 5))])\n    labels = np.array([0] * n_per + [1] * n_per + [2] * n_per)\n    def ratio(Z: np.ndarray) -> float:\n        c0, c1, c2 = Z[labels == 0].mean(axis=0), Z[labels == 1].mean(axis=0), Z[labels == 2].mean(axis=0)\n        return float(np.linalg.norm(c0 - c2) / np.linalg.norm(c0 - c1))\n    Z_pca = PCA(n_components=2, random_state=42).fit_transform(X_5d)\n    Z_tsne = TSNE(n_components=2, perplexity=30.0, max_iter=1000, init=\"pca\", learning_rate=\"auto\", random_state=42).fit_transform(X_5d)\n    return {\"true_ratio\": round(ratio(X_5d), 3), \"pca_ratio\": round(ratio(Z_pca), 3), \"tsne_ratio\": round(ratio(Z_tsne), 3)}",
+      "explanation": "PCA giữ nguyên vẹn tỷ lệ khoảng cách toàn cục (`10.176x` so với `10.160x` gốc), trong khi t-SNE nén méo tỷ lệ xuống còn `1.990x` chứng minh không bao giờ được đo khoảng cách giữa các cụm xa trên đồ thị t-SNE.",
+      "rubric": [
+        "Tạo đúng dữ liệu 5D với seed 42.",
+        "Sử dụng TSNE với max_iter=1000 chuẩn scikit-learn 1.8.",
+        "Tính chính xác 3 tỷ lệ khoảng cách."
+      ]
+    }
+  ]
+}

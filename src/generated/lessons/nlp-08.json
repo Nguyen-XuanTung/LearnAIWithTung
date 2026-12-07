@@ -1,42 +1,68 @@
 {
   "id": "nlp-08",
   "slug": "attention-for-nlp",
-  "course": "natural-language-processing",
-  "order": 8,
-  "title": "Attention trong bài toán NLP",
-  "englishTitle": "Attention for NLP",
+  "course": "nlp",
+  "order": 12,
+  "title": "Chuyên sâu: Attention Bahdanau và Luong trong dịch máy",
+  "englishTitle": "Optional Deep Dive: Bahdanau & Luong Attention",
   "difficulty": "intermediate",
   "estimatedMinutes": 13,
   "prerequisites": [
-    "dl-18",
-    "nlp-07"
+    "dl-18"
   ],
   "tags": [
     "attention",
-    "alignment",
-    "padding-mask"
+    "alignment"
   ],
   "sources": [
     "slp3",
     "d2l"
   ],
+  "libraries": [
+    "torch"
+  ],
+  "objectives": [
+    "Hiểu cách Attention căn gióng trực tiếp bước giải mã với từng vị trí nguồn."
+  ],
   "playground": null,
-  "isSupplementary": false,
+  "isSupplementary": true,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Cross-Attention** là cơ chế cho phép Decoder ở mỗi bước giải mã tự động tra cứu lại toàn bộ dãy trạng thái ẩn của Encoder để tổng hợp **vector ngữ cảnh động** $c_t$ thay cho một vector tĩnh duy nhất.\n\nCơ chế này giải quyết trực tiếp hai nút thắt của Seq2Seq cơ bản (`nlp-07`): thông tin bị phai mờ trên câu dài và hiện tượng **đảo trật tự từ** giữa các ngôn ngữ (như `\"mèo đen nhỏ\"` trong tiếng Việt dịch sang `\"small black cat\"` trong tiếng Anh).\n\n![Sơ đồ Cross-Attention, Padding Mask và Ma trận Alignment trong Seq2Seq](/diagrams/nlp-08.svg)\n\n**Quan sát hình:** Encoder giữ lại toàn bộ $h_1, \\dots, h_{T_x}$; Decoder dùng trạng thái $s_{t-1}$ làm Query tính điểm tương thích, gán $-\\infty$ tại `<pad>` **trước** Softmax để trọng số đệm bằng `0.000`, rồi kết hợp thành **ma trận Alignment** căn chỉnh chéo phụ khi dịch đảo trật tự.\n\n**Công thức quan trọng nhất:** Trọng số chú ý $\\alpha_{t, j}$ sau khi che `<pad>` và vector ngữ cảnh động $c_t$ tại bước $t$ là:\n\n$$\\alpha_{t, j} = \\operatorname{softmax}_j(\\tilde{e}_{t, j}), \\qquad c_t = \\sum_{j=1}^{T_x} \\alpha_{t, j} h_j$$\n\nVới $\\tilde{e}_{t, j} = -\\infty$ ở vị trí `<pad>`, trọng số đệm về đúng `0` mà tổng các token thật vẫn giữ đúng `1`.\n\n**Khi nào nên sử dụng:** Luôn bật Cross-Attention cho tác vụ Seq2Seq có câu dài hoặc khác cấu trúc ngữ pháp; luôn nhớ che `<pad>` **trước** Softmax (che sau Softmax làm tổng trọng số sụt dưới `1` và rò rỉ nhiễu từ phần đệm). Trong kiến trúc hiện đại, nguyên lý này được mở rộng thành Multi-Head Attention của Transformer (`nlp-10`).\n\n**Ví dụ đơn giản:** Với chuỗi `['mèo', 'đen', 'nhỏ', '<pad>']` và điểm thô `[1.0, 3.0, 0.5, 4.0]`, nếu không mask, `<pad>` hút tới `0.6907` trọng số; mask $-\\infty$ trước Softmax đưa `<pad>` về `0.0` và tổng về `1.0000`. Trên `80` câu validation đảo trật tự Việt-Anh, `AttnSeq2Seq` nâng `exact_seq` từ `0.0875` (`PlainSeq2Seq`) lên `1.0000`, dịch chuẩn `\"mèo nâu nhỏ chạy trong nhà\"` thành `\"small brown cat runs in house\"`.",
-    "core": "## Vector ngữ cảnh động, Alignment và Padding Mask\n\nNối tiếp cơ chế Query-Key-Value ở `dl-18` và kiến trúc Encoder-Decoder cùng Teacher Forcing ở `nlp-07`, Cross-Attention biến vector ngữ cảnh $c$ từ hằng số cố định thành hàm động theo từng bước $t$. Khi Encoder là BiGRU hai chiều kích thước ẩn $d_h$ mỗi nhánh, mỗi vector $h_j = [\\overrightarrow{h}_j ; \\overleftarrow{h}_j] \\in \\mathbb{R}^{2d_h}$ đã chứa ngữ cảnh cả hai phía của từ nguồn $x_j$.\n\nĐể tính điểm tương đồng thô $e_{t, j}$ giữa truy vấn Decoder và khóa Encoder $h_j$, có hai công thức kinh điển:\n\n- **Bahdanau Attention (Additive Attention):** Dùng trạng thái trước cập nhật $s_{t-1} \\in \\mathbb{R}^{d_{\\text{dec}}}$ đi qua một lớp $\\tanh$ kích thước $d_a$:\n\n$$\ne_{t, j} = v_a^\\top \\tanh\\!\\big(W_s s_{t-1} + W_h h_j\\big)\n$$\n\n- **Luong General / Scaled Dot-Product Cross-Attention:** Cập nhật $s_t$ trước rồi nhân song tuyến tính $e_{t,j} = s_t^\\top W_a h_j$ hoặc chiếu về cùng chiều $d_k$ để tính $\\frac{(W_Q^\\top s_t)^\\top (W_K^\\top h_j)}{\\sqrt{d_k}}$.\n\nVới mặt nạ nguồn $m_j \\in \\{0, 1\\}$ (`1` ở token thật, `0` ở `<pad>`, giả định $\\sum m_k \\ge 1$), ta gán $-\\infty$ tại $m_j = 0$ **trước** Softmax rồi tổng hợp ngữ cảnh động $c_t$ và cập nhật GRU Decoder:\n\n$$\n\\tilde{e}_{t, j} = \\begin{cases} e_{t, j} & \\text{nếu } m_j = 1 \\\\ -\\infty & \\text{nếu } m_j = 0 \\end{cases}, \\qquad \\alpha_{t, j} = \\frac{\\exp(\\tilde{e}_{t, j})}{\\sum_{k=1}^{T_x} \\exp(\\tilde{e}_{t, k})}, \\qquad c_t = \\sum_{j=1}^{T_x} \\alpha_{t, j} h_j\n$$\n\n$$\ns_t = \\text{GRU}\\!\\big([e(y_{t-1}) \\,;\\, c_t],\\, s_{t-1}\\big), \\qquad P(y_t \\mid y_{<t}, x_{1:T_x}) = \\text{softmax}\\!\\big([s_t \\,;\\, c_t \\,;\\, e(y_{t-1})] W_o + b_o\\big)\n$$\n\nTrong PyTorch (`batch_first=True`), quy ước kích thước tensor của mô hình BiGRU-Attention như sau:\n\n| Tensor | Kích thước chuẩn | Ý nghĩa và giả định |\n| --- | --- | --- |\n| `src_ids` / `src_valid_mask` | `(N, T_x)` | Chỉ số nguồn (`PAD_ID = 0`) và mặt nạ boolean `src_ids != PAD_ID` |\n| `enc_outputs` | `(N, T_x, 2 * d_h)` | Đầu ra BiGRU mọi bước thời gian, đóng vai trò Key và Value |\n| `attn_weights` | `(N, T_y, T_x)` | Ma trận Alignment; mỗi hàng cộng lại bằng `1` trên các cột thật |\n| `context_t` / `logits` | `(N, 2 * d_h)` / `(N, T_y, V_tgt)` | Ngữ cảnh động tại bước $t$ và điểm thô trước Softmax |\n\nLưu ý Attention giải quyết nút thắt Encoder nhưng **không** tự xóa **Exposure Bias**: lúc train dùng Teacher Forcing nên truy vấn $s_{t-1}$ đi đúng quỹ đạo, còn lúc suy luận tự hồi quy một lỗi $\\hat{y}_{t-1}$ vẫn có thể làm lệch hướng chú ý ở bước sau.\n\n**Ví dụ tính bằng tay:** Xét câu nguồn `[\"mèo\", \"đen\", \"nhỏ\", \"<pad>\"]` với $m = [1, 1, 1, 0]$, điểm thô $e_t = [1.0, 3.0, 0.5, 4.0]$ ($e^{1.0} \\approx 2.7183$, $e^{3.0} \\approx 20.0855$, $e^{0.5} \\approx 1.6487$, $e^{4.0} \\approx 54.5982$) và giá trị $h_1=[1,0], h_2=[0,2], h_3=[2,1], h_4=[10,10]$:\n- **Không mask:** `<pad>` hút `69.07%` trọng số ($\\alpha = [0.0344, 0.2541, 0.0209, 0.6907]$), kéo lệch $c \\approx [6.9828, 7.4358]$.\n- **Che sai sau Softmax:** Nhân $\\alpha$ với `[1, 1, 1, 0]` cho $[0.0344, 0.2541, 0.0209, 0.0]$, tổng chỉ còn `0.3093` nên $c$ bị co nhỏ bất thường về $[0.0761, 0.5290]$.\n- **Mask chuẩn (`-inf` trước Softmax):** $\\exp(-\\infty) = 0$, mẫu số chỉ còn $24.4525$, cho $\\alpha^{\\text{masked}} \\approx [0.1112, 0.8214, 0.0674, 0.0]$ (tổng bằng `1.0000`, dồn `82.14%` vào `\"đen\"`) và $c^{\\text{masked}} \\approx [0.2460, 1.7102]$.\n\n## Code mẫu: Lớp `BahdanauAttention` với bộ nhớ đệm chiếu khóa\n\nĐoạn trích từ `examples/natural-language-processing/nlp-08.py` cài đặt Bahdanau Cross-Attention có cache phép chiếu `W_h(enc_outputs)` và Padding Mask `-inf`:\n\n```python\nclass BahdanauAttention(nn.Module):\n    def __init__(self, dec_dim: int, enc_dim: int, attn_dim: int) -> None:\n        super().__init__()\n        self.w_s = nn.Linear(dec_dim, attn_dim, bias=False)\n        self.w_h = nn.Linear(enc_dim, attn_dim, bias=False)\n        self.v_a = nn.Linear(attn_dim, 1, bias=False)\n\n    def forward(\n        self,\n        dec_state: torch.Tensor,\n        enc_outputs: torch.Tensor,\n        src_valid_mask: torch.Tensor,\n        enc_proj_cache: torch.Tensor | None = None,\n    ) -> tuple[torch.Tensor, torch.Tensor]:\n        q_proj = self.w_s(dec_state).unsqueeze(1)  # (N, 1, attn_dim)\n        k_proj = enc_proj_cache if enc_proj_cache is not None else self.w_h(enc_outputs)\n        scores = self.v_a(torch.tanh(q_proj + k_proj)).squeeze(-1)  # (N, T_x)\n        scores = scores.masked_fill(~src_valid_mask, float(\"-inf\"))\n        attn_weights = torch.softmax(scores, dim=-1)  # (N, T_x)\n        context = torch.bmm(attn_weights.unsqueeze(1), enc_outputs).squeeze(1)\n        return context, attn_weights\n```\n\n- **Tính trước `enc_proj_cache`:** Vì `enc_outputs` không đổi trong suốt $T_y$ bước giải mã, `w_h(enc_outputs)` chỉ cần tính một lần ngoài vòng lặp, giảm chi phí phép nhân ma trận.\n- **`masked_fill(~src_valid_mask, float(\"-inf\"))`:** Đặt $-\\infty$ trực tiếp trên cột `<pad>` trước Softmax, cho sai lệch `0.00e+00` so với cài đặt NumPy.\n- **Kết quả đối chiếu từ `nlp-08.py` (`240` train / `80` val câu đảo trật tự Việt-Anh):** Sau `20` epoch (`hidden_dim = 32`), `PlainSeq2Seq` tụt xuống `tok_acc = 0.7207`, `exact_seq = 0.0875` (`long_seq >= 7` chỉ `0.0435`) khi suy luận tự hồi quy; trong khi `AttnSeq2Seq` đạt `1.0000` ở cả Teacher-Forced và Autoregressive. Trên câu `\"mèo nâu nhỏ chạy trong nhà\"`, Alignment tập trung `0.586` vào `\"nhỏ\"` khi sinh `\"small\"`, `0.899` vào `\"nâu\"` khi sinh `\"brown\"`, `0.836` vào `\"mèo\"` khi sinh `\"cat\"` và `0.000` trên mọi `<pad>`. Khi tiêm nhiễu `+50.0` vào `<pad>`, có Padding Mask giữ `max|delta_logits| = 0.00e+00`, còn tắt Mask làm sai lệch vọt lên `173.4834`.\n\n## Quy trình cài đặt, lựa chọn kiến trúc và lỗi thường gặp\n\nMột chu trình đầy đủ của Seq2Seq + Cross-Attention gồm năm bước: (1) mã hóa nguồn hai chiều qua BiGRU và `pack_padded_sequence` để tạo `enc_outputs` kích thước `(N, T_x, 2 * d_h)` cùng trạng thái khởi tạo $s_0$; (2) tạo mặt nạ nguồn `valid_mask = (src_ids != PAD_ID)` và tính trước `W_h(enc_outputs)` ngoài vòng lặp; (3) tại mỗi bước $t$, tính điểm Alignment rồi gán `-inf` vào `~valid_mask` trước Softmax để thu $\\alpha_t$; (4) tính $c_t = \\sum_j \\alpha_{t, j} h_j$ bằng `torch.bmm`, ghép `[emb(y_{t-1}), c_t]` qua `GRUCell` rồi chiếu ra logits; (5) huấn luyện bằng Teacher Forcing (`ignore_index=PAD_ID`) và đánh giá suy luận tự hồi quy kèm trực quan hóa ma trận Alignment.\n\n| Cơ chế | Phù hợp cho | Lưu ý triển khai |\n| --- | --- | --- |\n| Seq2Seq không Attention (`nlp-07`) | Chuỗi rất ngắn (< 5 token), ít đảo trật tự | Nhẹ nhưng suy giảm nhanh khi câu dài |\n| BiGRU + Bahdanau Attention | Dịch máy/chuyển chuỗi dữ liệu vừa và nhỏ | Giải mã tuần tự theo $T_y$, khó song song hóa như Transformer |\n| Scaled Dot-Product Attention (`dl-18`) | Tập dữ liệu lớn trên GPU | Nhân ma trận $Q K^\\top$ song song nhanh khi chuỗi dài |\n\nNăm lỗi cần tránh: che `<pad>` sau Softmax làm tổng trọng số khác `1`; phát sóng sai trục Padding Mask (phải dùng `(N, 1, T_k)` để che theo trục khóa $T_k$, không che trục truy vấn); diễn giải trọng số Alignment như đồng nghĩa từ-từng-từ tuyệt đối vì BiGRU đã trộn ngữ cảnh lân cận vào $h_j$ (như `\"trong\"` mang thông tin `\"nhà\"` nên nhận `0.961` khi sinh `\"house\"`); quên `ignore_index=PAD_ID` ở Decoder loss; và chỉ đánh giá trên Teacher Forcing thay vì tự hồi quy.",
-    "summary": "## Kiến thức cần nhớ\n\n- **Cross-Attention** thay vector ngữ cảnh tĩnh của Seq2Seq bằng vector ngữ cảnh động $c_t = \\sum_{j=1}^{T_x} \\alpha_{t,j} h_j$ riêng cho từng bước giải mã.\n- **Ma trận Alignment** $A \\in \\mathbb{R}^{T_y \\times T_x}$ ghi lại liên kết mềm giữa từ đích và từ nguồn, xử lý tự nhiên hiện tượng đảo trật tự từ và câu dài.\n- **Padding Mask** bắt buộc phải gán $-\\infty$ vào vị trí `<pad>` **trước** hàm Softmax để trọng số đệm bằng `0` và tổng trọng số các token thật bằng `1`.\n- Attention không tự triệt tiêu **Exposure Bias** do Teacher Forcing, nên luôn phải đánh giá mô hình bằng giải mã tự hồi quy hoàn chỉnh.",
-    "deep": "## Đào sâu: Toán học của Bahdanau Alignment và chứng minh Padding Mask\n\nXét phép tính Attention tại bước $t$ với điểm thô $e_{t, j} \\in \\mathbb{R}$, tập vị trí hợp lệ $\\mathcal{V} = \\{j : m_j = 1\\} \\neq \\emptyset$ và tập đệm $\\mathcal{P} = \\{j : m_j = 0\\}$.\n\n**1. Chứng minh tính bảo toàn chuẩn hóa và triệt tiêu gradient của Pre-Softmax Masking:** Khi đặt $\\tilde{e}_{t, j} = -\\infty$ với mọi $j \\in \\mathcal{P}$, theo quy ước mở rộng $\\exp(-\\infty) = 0$:\n\n$$\n\\alpha_{t, j} = \\frac{\\exp(\\tilde{e}_{t, j})}{\\sum_{k \\in \\mathcal{V}} \\exp(e_{t, k}) + \\sum_{k \\in \\mathcal{P}} 0} = \\begin{cases} \\frac{\\exp(e_{t, j})}{\\sum_{k \\in \\mathcal{V}} \\exp(e_{t, k})} & \\text{nếu } j \\in \\mathcal{V} \\\\ 0 & \\text{nếu } j \\in \\mathcal{P} \\end{cases}\n$$\n\nDo đó $\\sum_{j \\in \\mathcal{V}} \\alpha_{t, j} = 1$ chính xác tuyệt đối và $c_t = \\sum_{j \\in \\mathcal{V}} \\alpha_{t, j} h_j$ **hoàn toàn độc lập** với giá trị $h_j$ tại mọi $j \\in \\mathcal{P}$, kéo theo $\\frac{\\partial c_t}{\\partial h_j} = \\mathbf{0}$ và $\\frac{\\partial \\alpha_{t, k}}{\\partial e_{t, j}} = 0$ với mọi $j \\in \\mathcal{P}$. Ngược lại, nếu che sau Softmax ($\\alpha^{\\text{after}}_j = m_j \\alpha^{\\text{raw}}_j$), mẫu số $Z_{\\text{all}} = \\sum_{k \\in \\mathcal{V}} e^{e_{t, k}} + \\sum_{k \\in \\mathcal{P}} e^{e_{t, k}}$ vẫn giữ nguyên phần tử đệm, làm tổng $\\sum_{j \\in \\mathcal{V}} \\alpha^{\\text{after}}_j < 1$ và gradient $\\frac{\\partial L}{\\partial e_{t, p}}$ tại vị trí `<pad>` vẫn khác `0` do phụ thuộc qua $Z_{\\text{all}}$.\n\n**2. So sánh Bahdanau MLP với Scaled Dot-Product Attention:** Bahdanau dùng phép cộng phát sóng `W_s s_{t-1} + W_h h_j` tạo tensor trung gian bậc 3 kích thước `(N, T_y, T_x, d_a)`, tốn bộ nhớ $O(N T_y T_x d_a)$ nhưng có tính phi tuyến $\\tanh$ linh hoạt khi $d_{\\text{dec}} \\neq d_{\\text{enc}}$ trên tập dữ liệu vừa. Ngược lại, Scaled Dot-Product Attention $\\frac{(Q)(K)^\\top}{\\sqrt{d_k}}$ dùng trực tiếp phép nhân ma trận tối ưu trên GPU (BLAS/cuBLAS), chỉ tốn bộ nhớ $O(N T_y T_x)$ cho ma trận điểm, trở thành nền tảng tiêu chuẩn cho kiến trúc Transformer (`dl-19`, `nlp-10`).\n\n## Tài liệu tham khảo\n\n- Giáo trình *Speech and Language Processing* (nguồn `slp3`, Daniel Jurafsky và James H. Martin, bản nháp web ấn bản thứ 3), Chương về *Encoder-Decoder Models, Attention, and Contextual Embeddings* tại https://web.stanford.edu/~jurafsky/slp3/.\n- Giáo trình *Dive into Deep Learning* (nguồn `d2l`, Aston Zhang và cộng sự), Chương 11, Mục 11.4: *The Bahdanau Attention Mechanism* tại https://d2l.ai/."
+    "quick": "## Bài toán thực tế\n\n**Cross-Attention** là cơ chế cho phép Decoder ở mỗi bước giải mã tự động tra cứu lại toàn bộ dãy trạng thái ẩn của Encoder để tổng hợp **vector ngữ cảnh động** $c_t$ thay cho một vector tĩnh duy nhất.\n\nCơ chế này giải quyết trực tiếp hai nút thắt của Seq2Seq cơ bản (`nlp-07`): thông tin bị phai mờ trên câu dài và hiện tượng **đảo trật tự từ** giữa các ngôn ngữ (như `\"mèo đen nhỏ\"` trong tiếng Việt dịch sang `\"small black cat\"` trong tiếng Anh).\n\n## Lý thuyết đủ dùng\n\n![Sơ đồ Cross-Attention, Padding Mask và Ma trận Alignment trong Seq2Seq](/diagrams/nlp-08.svg)\n\n**Quan sát hình:** Encoder giữ lại toàn bộ $h_1, \\dots, h_{T_x}$; Decoder dùng trạng thái $s_{t-1}$ làm Query tính điểm tương thích, gán $-\\infty$ tại `<pad>` **trước** Softmax để trọng số đệm bằng `0.000`, rồi kết hợp thành **ma trận Alignment** căn chỉnh chéo phụ khi dịch đảo trật tự.\n\nTrọng số chú ý $\\alpha_{t, j}$ sau khi che `<pad>` và vector ngữ cảnh động $c_t$ tại bước $t$ là:\n\n$$\n\\alpha_{t, j} = \\operatorname{softmax}_j(\\tilde{e}_{t, j}), \\qquad c_t = \\sum_{j=1}^{T_x} \\alpha_{t, j} h_j\n$$\n\nVới $\\tilde{e}_{t, j} = -\\infty$ ở vị trí `<pad>`, trọng số đệm về đúng `0` mà tổng các token thật vẫn giữ đúng `1`. Nếu che sau Softmax, tổng trọng số giảm dưới `1` và gradient từ `<pad>` vẫn rò rỉ vào mô hình.\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Cơ chế | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| BiGRU + Bahdanau Cross-Attention | Dịch máy/chuyển chuỗi độ dài vừa và nhỏ có đảo trật tự từ, cần quan sát ma trận Alignment | Tập lớn trên GPU cần song song hóa toàn chuỗi (chuyển sang Multi-Head Self-Attention của Transformer ở `nlp-10`) |\n| Seq2Seq thuần không Attention | Chuỗi cực ngắn (< 5 token) ít đảo trật tự | Câu dài hoặc khác cấu trúc ngữ pháp giữa nguồn và đích |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` | Xây dựng lớp `BahdanauAttention`, `AttnSeq2Seq` (BiGRU) và áp Padding Mask | `scores.masked_fill(~valid_mask, float(\"-inf\"))`, `torch.bmm` | Input: `enc_outputs` `(N, T_x, 2*d_h)`, `dec_state`; Output: `context_t`, `attn_weights` | Đặt mặt nạ sau `torch.softmax` thay vì trước Softmax; quên tính trước `W_h(enc_outputs)` làm chậm vòng lặp | `nn.MultiheadAttention(batch_first=True)` |\n| `numpy` | Tính kiểm chứng đối chiếu ma trận Alignment bằng tay và kiểm tra rò rỉ `<pad>` | `np.where`, `np.exp`, `np.matmul` | Input: `Q`, `K`, `V`, `valid_key_mask`; Output: trọng số Alignment chính xác | Tràn số `exp()` khi quên trừ `max` theo trục khóa | `scipy.special.softmax` |\n\n## Workflow thực tế\n\n1. **Mã hóa nguồn hai chiều qua BiGRU**: dùng `pack_padded_sequence` để tạo `enc_outputs` kích thước `(N, T_x, 2 * d_h)`.\n2. **Tạo mặt nạ hợp lệ và cache chiếu khóa**: đặt `valid_mask = (src_ids != PAD_ID)` và tính sẵn `W_h(enc_outputs)` một lần trước vòng lặp giải mã.\n3. **Mask `-inf` trước Softmax ở mọi bước $t$**: dùng `scores.masked_fill(~valid_mask, float(\"-inf\"))` bảo đảm cột `<pad>` bằng `0.0`.\n4. **Cập nhật ngữ cảnh động $c_t$ và đầu ra**: tính $c_t = \\sum_j \\alpha_{t, j} h_j$ bằng `torch.bmm`, ghép `[emb(y_{t-1}), c_t]` qua `GRUCell`.\n5. **Kiểm tra rò rỉ `<pad>` và đánh giá tự hồi quy**: tiêm giá trị nhiễu lớn vào `<pad>` và kiểm tra `max|delta_logits| == 0.0` trước khi chốt mô hình.",
+    "summary": "## Tổng kết nhanh\n\n- **Cross-Attention** thay vector ngữ cảnh tĩnh của Seq2Seq bằng vector ngữ cảnh động $c_t = \\sum_{j=1}^{T_x} \\alpha_{t, j} h_j$ riêng cho từng bước giải mã.\n- **Ma trận Alignment** $A \\in \\mathbb{R}^{T_y \\times T_x}$ ghi lại liên kết mềm giữa từ đích và từ nguồn, xử lý tự nhiên hiện tượng đảo trật tự từ (`exact_seq` tăng từ `0.0875` ở `PlainSeq2Seq` lên `1.0000` ở `AttnSeq2Seq`).\n- **Padding Mask** bắt buộc phải gán $-\\infty$ vào vị trí `<pad>` **trước** hàm Softmax (mask chuẩn giữ `max|delta_logits| = 0.00e+00` trước nhiễu `+50.0`, còn thiếu mask vọt sai lệch tới `173.4834`).\n- Attention giải quyết nút thắt độ dài nhưng không tự xóa **Exposure Bias**, nên vẫn cần đánh giá bằng giải mã tự hồi quy.",
+    "practice": "## Vector ngữ cảnh động, Alignment và Padding Mask\n\nNối tiếp cơ chế Query-Key-Value ở `dl-18` và kiến trúc Encoder-Decoder cùng Teacher Forcing ở `nlp-07`, Cross-Attention biến vector ngữ cảnh $c$ từ hằng số cố định thành hàm động theo từng bước $t$. Khi Encoder là BiGRU hai chiều kích thước ẩn $d_h$ mỗi nhánh, mỗi vector $h_j = [\\overrightarrow{h}_j ; \\overleftarrow{h}_j] \\in \\mathbb{R}^{2d_h}$ đã chứa ngữ cảnh cả hai phía của từ nguồn $x_j$.\n\nĐể tính điểm tương đồng thô $e_{t, j}$ giữa truy vấn Decoder và khóa Encoder $h_j$, có hai công thức kinh điển:\n\n- **Bahdanau Attention (Additive Attention):** Dùng trạng thái trước cập nhật $s_{t-1} \\in \\mathbb{R}^{d_{\\text{dec}}}$ đi qua một lớp $\\tanh$ kích thước $d_a$:\n\n$$\ne_{t, j} = v_a^\\top \\tanh\\!\\big(W_s s_{t-1} + W_h h_j\\big)\n$$\n\n- **Luong General / Scaled Dot-Product Cross-Attention:** Cập nhật $s_t$ trước rồi nhân song tuyến tính $e_{t, j} = s_t^\\top W_a h_j$ hoặc chiếu về cùng chiều $d_k$ để tính $\\frac{(W_Q^\\top s_t)^\\top (W_K^\\top h_j)}{\\sqrt{d_k}}$.\n\nVới mặt nạ nguồn $m_j \\in \\{0, 1\\}$ (`1` ở token thật, `0` ở `<pad>`, giả định $\\sum m_k \\ge 1$), ta gán $-\\infty$ tại $m_j = 0$ **trước** Softmax rồi tổng hợp ngữ cảnh động $c_t$ và cập nhật GRU Decoder:\n\n$$\n\\tilde{e}_{t, j} = \\begin{cases} e_{t, j} & \\text{nếu } m_j = 1 \\\\ -\\infty & \\text{nếu } m_j = 0 \\end{cases}, \\qquad \\alpha_{t, j} = \\frac{\\exp(\\tilde{e}_{t, j})}{\\sum_{k=1}^{T_x} \\exp(\\tilde{e}_{t, k})}, \\qquad c_t = \\sum_{j=1}^{T_x} \\alpha_{t, j} h_j\n$$\n\n$$\ns_t = \\text{GRU}\\!\\big([e(y_{t-1}) \\,;\\, c_t],\\, s_{t-1}\\big), \\qquad P(y_t \\mid y_{<t}, x_{1:T_x}) = \\text{softmax}\\!\\big([s_t \\,;\\, c_t \\,;\\, e(y_{t-1})] W_o + b_o\\big)\n$$\n\nTrong PyTorch (`batch_first=True`), quy ước kích thước tensor của mô hình BiGRU-Attention như sau:\n\n| Tensor | Kích thước chuẩn | Ý nghĩa và giả định |\n| --- | --- | --- |\n| `src_ids` / `src_valid_mask` | `(N, T_x)` | Chỉ số nguồn (`PAD_ID = 0`) và mặt nạ boolean `src_ids != PAD_ID` |\n| `enc_outputs` | `(N, T_x, 2 * d_h)` | Đầu ra BiGRU mọi bước thời gian, đóng vai trò Key và Value |\n| `attn_weights` | `(N, T_y, T_x)` | Ma trận Alignment; mỗi hàng cộng lại bằng `1` trên các cột thật |\n| `context_t` / `logits` | `(N, 2 * d_h)` / `(N, T_y, V_tgt)` | Ngữ cảnh động tại bước $t$ và điểm thô trước Softmax |\n\n**Ví dụ tính bằng tay:** Xét câu nguồn `[\"mèo\", \"đen\", \"nhỏ\", \"<pad>\"]` với $m = [1, 1, 1, 0]$, điểm thô $e_t = [1.0, 3.0, 0.5, 4.0]$ ($e^{1.0} \\approx 2.7183$, $e^{3.0} \\approx 20.0855$, $e^{0.5} \\approx 1.6487$, $e^{4.0} \\approx 54.5982$) và giá trị $h_1=[1,0], h_2=[0,2], h_3=[2,1], h_4=[10,10]$:\n- **Không mask:** `<pad>` hút `69.07%` trọng số ($\\alpha = [0.0344, 0.2541, 0.0209, 0.6907]$), kéo lệch $c \\approx [6.9828, 7.4358]$.\n- **Che sai sau Softmax:** Nhân $\\alpha$ với `[1, 1, 1, 0]` cho $[0.0344, 0.2541, 0.0209, 0.0]$, tổng chỉ còn `0.3093` nên $c$ bị co nhỏ bất thường về $[0.0761, 0.5290]$.\n- **Mask chuẩn (`-inf` trước Softmax):** $\\exp(-\\infty) = 0$, mẫu số chỉ còn $24.4525$, cho $\\alpha^{\\text{masked}} \\approx [0.1112, 0.8214, 0.0674, 0.0]$ (tổng bằng `1.0000`, dồn `82.14%` vào `\"đen\"`) và $c^{\\text{masked}} \\approx [0.2460, 1.7102]$.\n\n## Giải thích code mẫu theo khối\n\nFile [nlp-08.py](file:///examples/nlp/nlp-08.py) cài đặt hoàn chỉnh Seq2Seq + Bahdanau Cross-Attention chạy CPU qua 4 khối:\n\n- **Khối `alignment_and_padding_mask`**: đối chiếu 3 kịch bản masking (không mask, che sau Softmax, và mask `-inf` trước Softmax) giữa NumPy và PyTorch với sai lệch `0.00e+00`, kèm phép kiểm ma trận điểm Bahdanau `2x3`.\n- **Khối `attention_decoder_model`**: xây dựng tập câu đảo trật tự Việt-Anh và lớp `BahdanauAttention` có `enc_proj_cache` chiếu sẵn khóa `W_h(enc_outputs)` ngoài vòng lặp cùng `AttnSeq2Seq`.\n- **Khối `reordering_experiment`**: huấn luyện đối chiếu `PlainSeq2Seq` vs `AttnSeq2Seq` trên `240` câu Train / `80` câu Val và in ma trận Alignment chi tiết cho câu `\"mèo nâu nhỏ chạy trong nhà\"`.\n- **Khối `attention_mask_leakage_test`**: thay thế giá trị tại các vị trí `<pad>` bằng `+50.0` để đo mức độ rò rỉ sang logits khi bật và khi tắt Padding Mask.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/nlp/nlp-08.py`, toàn bộ số liệu thực nghiệm ghi nhận như sau:\n\n```text\n=== Kiểm chứng ví dụ tính tay (Padding Mask & Context Vector) ===\nSource tokens       : ['mèo', 'đen', 'nhỏ', '<pad>']\nRaw alignment scores: [1.0, 3.0, 0.5, 4.0]\n1) Không mask       : w = [0.0344, 0.2541, 0.0209, 0.6907], sum=1.0000, c=[6.9828, 7.4358]\n2) Che sau Softmax  : w = [0.0344, 0.2541, 0.0209, 0.0], sum=0.3093, c=[0.0761, 0.529]\n3) Mask chuẩn (-inf): w = [0.1112, 0.8214, 0.0674, 0.0], sum=1.0000, c=[0.246, 1.7102]\n```\n\nKết quả đối chiếu trên `80` câu Validation dịch đảo trật tự Việt-Anh:\n- `PlainSeq2Seq` (Autoregressive): `tok_acc = 0.7207`, `exact_seq = 0.0875`, `long_seq (>= 7) = 0.0435` (dịch sai câu `\"mèo nâu nhỏ chạy trong nhà\"` thành `\"small brown cat runs near table\"`).\n- `AttnSeq2Seq` (Autoregressive): đạt `tok_acc = 1.0000`, `exact_seq = 1.0000`, `long_seq (>= 7) = 1.0000` (dịch chính xác `\"small brown cat runs in house\"`).\n- Trong ma trận Alignment của `AttnSeq2Seq`: `small` chú ý `0.586` vào `\"nhỏ\"`, `brown` chú ý `0.899` vào `\"nâu\"`, `cat` chú ý `0.836` vào `\"mèo\"`, `runs` chú ý `0.982` vào `\"chạy\"`, còn toàn bộ cột `<pad>` bằng đúng `0.000`.\n- Kiểm chứng nhiễu `+50.0` tại `<pad>`: có Padding Mask giữ `max|delta_logits| = 0.00e+00`, còn thiếu Padding Mask đẩy sai lệch lên `173.4834`.\n\n## AI Coding Practice\n\nDùng prompt dưới đây để nhờ AI viết lớp Cross-Attention sạch lỗi rò rỉ padding:\n\n```text\nViết lớp PyTorch BahdanauAttention nhận dec_state (N, dec_dim), enc_outputs (N, T_x, enc_dim) và src_valid_mask (N, T_x). Yêu cầu cache phép chiếu W_h(enc_outputs), đặt float('-inf') tại ~src_valid_mask trước torch.softmax, trả về bộ (context, attn_weights) và viết unit test kiểm tra rằng khi thay enc_outputs[~src_valid_mask] = +50.0 thì context và attn_weights hoàn toàn bất biến (max diff = 0.0).\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] `masked_fill(~src_valid_mask, float(\"-inf\"))` có được gọi **trước** `torch.softmax` thay vì nhân mask sau Softmax không?\n- [ ] Phát sóng mặt nạ trên Scaled Dot-Product hoặc Bahdanau có đúng trục khóa `T_k` (tức `(N, 1, T_k)`) không?\n- [ ] Phép chiếu khóa `W_h(enc_outputs)` có được tính trước ngoài vòng lặp giải mã để giảm chi phí không?\n- [ ] Đã viết test bơm giá trị cực lớn vào vị trí `<pad>` để khẳng định `max|delta_context| == 0.0` chưa?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Toán học của Bahdanau Alignment và chứng minh Padding Mask\n\nXét phép tính Attention tại bước $t$ với điểm thô $e_{t, j} \\in \\mathbb{R}$, tập vị trí hợp lệ $\\mathcal{V} = \\{j : m_j = 1\\} \\neq \\emptyset$ và tập đệm $\\mathcal{P} = \\{j : m_j = 0\\}$.\n\n**1. Chứng minh tính bảo toàn chuẩn hóa và triệt tiêu gradient của Pre-Softmax Masking:** Khi đặt $\\tilde{e}_{t, j} = -\\infty$ với mọi $j \\in \\mathcal{P}$, theo quy ước mở rộng $\\exp(-\\infty) = 0$:\n\n$$\n\\alpha_{t, j} = \\frac{\\exp(\\tilde{e}_{t, j})}{\\sum_{k \\in \\mathcal{V}} \\exp(e_{t, k}) + \\sum_{k \\in \\mathcal{P}} 0} = \\begin{cases} \\frac{\\exp(e_{t, j})}{\\sum_{k \\in \\mathcal{V}} \\exp(e_{t, k})} & \\text{nếu } j \\in \\mathcal{V} \\\\ 0 & \\text{nếu } j \\in \\mathcal{P} \\end{cases}\n$$\n\nDo đó $\\sum_{j \\in \\mathcal{V}} \\alpha_{t, j} = 1$ chính xác tuyệt đối và $c_t = \\sum_{j \\in \\mathcal{V}} \\alpha_{t, j} h_j$ **hoàn toàn độc lập** với giá trị $h_j$ tại mọi $j \\in \\mathcal{P}$, kéo theo $\\frac{\\partial c_t}{\\partial h_j} = \\mathbf{0}$ và $\\frac{\\partial \\alpha_{t, k}}{\\partial e_{t, j}} = 0$ với mọi $j \\in \\mathcal{P}$. Ngược lại, nếu che sau Softmax ($\\alpha^{\\text{after}}_j = m_j \\alpha^{\\text{raw}}_j$), mẫu số $Z_{\\text{all}} = \\sum_{k \\in \\mathcal{V}} e^{e_{t, k}} + \\sum_{k \\in \\mathcal{P}} e^{e_{t, k}}$ vẫn giữ nguyên phần tử đệm, làm tổng $\\sum_{j \\in \\mathcal{V}} \\alpha^{\\text{after}}_j < 1$ và gradient $\\frac{\\partial L}{\\partial e_{t, p}}$ tại vị trí `<pad>` vẫn khác `0` do phụ thuộc qua $Z_{\\text{all}}$.\n\n**2. So sánh Bahdanau MLP với Scaled Dot-Product Attention:** Bahdanau dùng phép cộng phát sóng `W_s s_{t-1} + W_h h_j` tạo tensor trung gian bậc 3 kích thước `(N, T_y, T_x, d_a)`, tốn bộ nhớ $O(N T_y T_x d_a)$ nhưng có tính phi tuyến $\\tanh$ linh hoạt khi $d_{\\text{dec}} \\neq d_{\\text{enc}}$ trên tập dữ liệu vừa. Ngược lại, Scaled Dot-Product Attention $\\frac{Q K^\\top}{\\sqrt{d_k}}$ dùng trực tiếp phép nhân ma trận tối ưu trên GPU (BLAS/cuBLAS), chỉ tốn bộ nhớ $O(N T_y T_x)$ cho ma trận điểm, trở thành nền tảng tiêu chuẩn cho kiến trúc Transformer (`dl-19`, `nlp-10`).\n\n## Tài liệu chính thức và tham khảo\n\n- `slp3`: Daniel Jurafsky & James H. Martin, *Speech and Language Processing* (3rd ed.), Chương *Encoder-Decoder Models, Attention, and Contextual Embeddings*.\n- `d2l`: Aston Zhang và cộng sự, *Dive into Deep Learning*, Chương 11, Mục 11.4: *The Bahdanau Attention Mechanism*."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
-    "core": [
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
       {
         "level": 2,
         "text": "Vector ngữ cảnh động, Alignment và Padding Mask",
@@ -44,43 +70,48 @@
       },
       {
         "level": 2,
-        "text": "Code mẫu: Lớp `BahdanauAttention` với bộ nhớ đệm chiếu khóa",
-        "id": "code-mau-lop-bahdanauattention-voi-bo-nho-dem-chieu-khoa"
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
       },
       {
         "level": 2,
-        "text": "Quy trình cài đặt, lựa chọn kiến trúc và lỗi thường gặp",
-        "id": "quy-trinh-cai-dat-lua-chon-kien-truc-va-loi-thuong-gap"
-      }
-    ],
-    "summary": [
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Toán học của Bahdanau Alignment và chứng minh Padding Mask",
-        "id": "dao-sau-toan-hoc-cua-bahdanau-alignment-va-chung-minh-padding-mask"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "Toán học của Bahdanau Alignment và chứng minh Padding Mask",
+        "id": "toan-hoc-cua-bahdanau-alignment-va-chung-minh-padding-mask"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 344,
-    "coreWords": 1188,
-    "deepWords": 394,
-    "defaultWords": 1532,
-    "totalWords": 1926,
-    "quickMinutes": 3,
-    "coreMinutes": 11
+    "quickWords": 608,
+    "summaryWords": 127,
+    "practiceWords": 926,
+    "deepWords": 387,
+    "defaultWords": 735,
+    "totalWords": 2048,
+    "quickMinutes": 5,
+    "practiceMinutes": 11,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/nlp-08.svg",
   "quizzes": [
@@ -134,7 +165,7 @@
   "exercises": [
     {
       "id": "nlp-08-ex1",
-      "title": "Cài đặt Padding Mask và Cross-Attention trích xuất ma trận Alignment",
+      "title": "Dạng D (Vận dụng thực tế): Padding Mask và Cross-Attention trích xuất ma trận Alignment",
       "prompt": "Viết hai hàm `compute_padding_mask(src_lens, max_len)` và `cross_attention_alignment(queries, keys, values, valid_key_mask)` bằng NumPy. Hàm `compute_padding_mask(src_lens: list[int], max_len: int) -> np.ndarray` tạo mảng boolean kích thước `(N, max_len)` với `True` cho `length` vị trí hợp lệ đầu tiên của mỗi câu và `False` cho phần đệm `<pad>` (ném `ValueError` nếu `max_len <= 0`, `src_lens` rỗng hoặc có độ dài ngoài `[1, max_len]`). Hàm `cross_attention_alignment` nhận `queries` dạng `(N, T_q, d_k)`, `keys` dạng `(N, T_k, d_k)`, `values` dạng `(N, T_k, d_v)` và `valid_key_mask` dạng `(N, T_k)`; kiểm tra tính hợp lệ của kích thước và đảm bảo mỗi câu có ít nhất một khóa hợp lệ (ném `ValueError` nếu sai); tính điểm Scaled Dot-Product `Q K^T / sqrt(d_k)`, gán `-inf` cho vị trí `<pad>` trước khi áp dụng Softmax ổn định số học theo trục cuối để trả về bộ `(context, attn_weights)` với kích thước lần lượt là `(N, T_q, d_v)` và `(N, T_q, T_k)`.",
       "starterCode": "import numpy as np\n\ndef compute_padding_mask(src_lens: list[int], max_len: int) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef cross_attention_alignment(\n    queries: np.ndarray,\n    keys: np.ndarray,\n    values: np.ndarray,\n    valid_key_mask: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\nsrc_lens = [3, 2]\nmask = compute_padding_mask(src_lens, max_len=4)\nq = np.array([\n    [[1.0, 0.0], [0.0, 1.0]],\n    [[1.0, 1.0], [0.5, -0.5]],\n])\nk = np.array([\n    [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0], [9.0, 9.0]],\n    [[1.0, 0.0], [0.0, 1.0], [9.0, 9.0], [9.0, 9.0]],\n])\nv = np.array([\n    [[2.0, 0.0], [0.0, 2.0], [1.0, 1.0], [50.0, 50.0]],\n    [[3.0, 1.0], [1.0, 3.0], [50.0, 50.0], [50.0, 50.0]],\n])\nctx, attn = cross_attention_alignment(q, k, v, mask)\nprint(\"Mask:\\n\", mask.astype(int))\nprint(\"Attn[0]:\\n\", np.round(attn[0], 4))\nprint(\"Attn[1]:\\n\", np.round(attn[1], 4))\nprint(\"Context[0]:\\n\", np.round(ctx[0], 4))\nprint(\"Context[1]:\\n\", np.round(ctx[1], 4))",
       "sampleInput": "src_lens=[3, 2], max_len=4, queries shape=(2, 2, 2), keys shape=(2, 4, 2), values shape=(2, 4, 2)",
@@ -145,10 +176,33 @@
         "Khi tính Softmax ổn định số học, trừ đi giá trị lớn nhất trên từng hàng (`np.max(masked_scores, axis=-1, keepdims=True)`) và đặt `np.exp(...)` tại các ô bị che bằng `0.0` trước khi chia cho tổng hàng."
       ],
       "solution": "import numpy as np\n\ndef compute_padding_mask(src_lens: list[int], max_len: int) -> np.ndarray:\n    if max_len <= 0:\n        raise ValueError(\"max_len phải là số nguyên dương.\")\n    if not src_lens:\n        raise ValueError(\"src_lens không được rỗng.\")\n    mask = np.zeros((len(src_lens), max_len), dtype=bool)\n    for idx, length in enumerate(src_lens):\n        if not isinstance(length, int) or length <= 0 or length > max_len:\n            raise ValueError(\n                f\"Độ dài câu tại chỉ số {idx} không hợp lệ: {length} (phải nằm trong [1, {max_len}]).\"\n            )\n        mask[idx, :length] = True\n    return mask\n\ndef cross_attention_alignment(\n    queries: np.ndarray,\n    keys: np.ndarray,\n    values: np.ndarray,\n    valid_key_mask: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray]:\n    q = np.asarray(queries, dtype=np.float64)\n    k = np.asarray(keys, dtype=np.float64)\n    v = np.asarray(values, dtype=np.float64)\n    mask = np.asarray(valid_key_mask, dtype=bool)\n    if q.ndim != 3 or k.ndim != 3 or v.ndim != 3:\n        raise ValueError(\"queries, keys và values đều phải là tensor 3 chiều (N, T, d).\")\n    n_q, t_q, d_k = q.shape\n    n_k, t_k, d_k2 = k.shape\n    n_v, t_v, _ = v.shape\n    if not (n_q == n_k == n_v) or t_k != t_v or d_k != d_k2 or d_k <= 0:\n        raise ValueError(\"Kích thước giữa queries, keys và values không tương thích.\")\n    if mask.shape != (n_k, t_k):\n        raise ValueError(f\"valid_key_mask phải có kích thước ({n_k}, {t_k}), nhận được {mask.shape}.\")\n    if not np.all(np.any(mask, axis=-1)):\n        raise ValueError(\"Mỗi câu trong batch phải có ít nhất một vị trí hợp lệ.\")\n    scores = np.matmul(q, np.swapaxes(k, -2, -1)) / np.sqrt(float(d_k))\n    expanded_mask = mask[:, None, :]\n    masked_scores = np.where(expanded_mask, scores, -np.inf)\n    row_max = np.max(masked_scores, axis=-1, keepdims=True)\n    exp_scores = np.where(expanded_mask, np.exp(masked_scores - row_max), 0.0)\n    attn_weights = exp_scores / np.sum(exp_scores, axis=-1, keepdims=True)\n    context = np.matmul(attn_weights, v)\n    return context, attn_weights",
+      "explanation": "Gán `-inf` vào cột `<pad>` trước Softmax triệt tiêu hoàn toàn ảnh hưởng của vector đệm nhiễu `[50.0, 50.0]` khỏi vector ngữ cảnh đầu ra và giữ tổng trọng số trên mỗi hàng bằng đúng `1.0`.",
       "rubric": [
         "Hàm `compute_padding_mask` sinh đúng mặt nạ boolean `(N, max_len)` và kiểm tra đầy đủ các trường hợp đầu vào không hợp lệ.",
         "Hàm `cross_attention_alignment` chia tỉ lệ đúng cho `sqrt(d_k)`, áp dụng Padding Mask `-inf` trước Softmax theo đúng trục `T_k` và tính đúng tích `attn_weights @ values`.",
         "Toàn bộ vị trí `<pad>` có trọng số bằng đúng `0.0` và không rò rỉ giá trị lớn từ `keys` hay `values` sang `context`."
+      ],
+      "exerciseType": "apply",
+      "dataset": "Ma trận Q, K, V tổng hợp có phần tử đệm <pad> mang nhiễu [50.0, 50.0]"
+    },
+    {
+      "id": "nlp-08-ex2",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): Đối chiếu 3 chế độ Masking Softmax và điểm Bahdanau Alignment",
+      "dataset": "Câu nguồn ['mèo', 'đen', 'nhỏ', '<pad>'] với giá trị đệm nhiễu [10.0, 10.0]",
+      "prompt": "Viết hàm `compare_softmax_masks_and_bahdanau(scores, valid_mask, enc_values, dec_s, enc_s, w_s, w_h, v_a)` đối chiếu 3 cách tính trọng số Attention (`no_mask`, `post_softmax_zero`, `pre_softmax_neg_inf`) trên vector `scores` có phần tử `<pad>` đạt điểm thô cao nhất (`4.0`), đồng thời tính ma trận điểm Bahdanau `v_a^T tanh(W_s s + W_h h)` kích thước `(2, 3)`.",
+      "starterCode": "import numpy as np\n\ndef compare_softmax_masks_and_bahdanau(\n    scores: np.ndarray,\n    valid_mask: np.ndarray,\n    enc_values: np.ndarray,\n    dec_s: np.ndarray,\n    enc_s: np.ndarray,\n    w_s: np.ndarray,\n    w_h: np.ndarray,\n    v_a: np.ndarray,\n) -> dict[str, object]:\n    # TODO: So sánh 3 chế độ mask và tính ma trận Bahdanau (2x3)\n    pass\n\nscores = np.array([1.0, 3.0, 0.5, 4.0], dtype=np.float64)\nvalid_mask = np.array([True, True, True, False])\nenc_values = np.array([[1.0, 0.0], [0.0, 2.0], [2.0, 1.0], [10.0, 10.0]], dtype=np.float64)\ndec_s = np.array([[0.5, -0.2], [0.1, 0.8]], dtype=np.float64)\nenc_s = np.array([[1.0, 0.0, -0.5], [0.0, 1.0, 0.5], [0.2, -0.4, 1.0]], dtype=np.float64)\nw_s = np.array([[0.3, -0.1], [0.2, 0.4]], dtype=np.float64)\nw_h = np.array([[0.1, 0.2], [-0.3, 0.5], [0.4, -0.2]], dtype=np.float64)\nv_a = np.array([0.7, -0.5], dtype=np.float64)\nprint(compare_softmax_masks_and_bahdanau(scores, valid_mask, enc_values, dec_s, enc_s, w_s, w_h, v_a))",
+      "sampleInput": "scores=[1.0, 3.0, 0.5, 4.0], valid_mask=[True, True, True, False], ma trận Bahdanau 2x3",
+      "sampleOutput": "{'no_mask_pad_w': 0.6907, 'post_mask_sum': 0.3093, 'pre_mask_sum': 1.0, 'pre_mask_context': [0.246, 1.7102], 'bahdanau_scores': [[-0.0772, -0.1248, 0.6273], [-0.2092, -0.2425, 0.4611]]}",
+      "hints": [
+        "Ở chế độ `post_softmax_zero`, chỉ gán `0.0` cho vị trí `~valid_mask` sau khi đã chạy Softmax không che (không chia lại tổng).",
+        "Với Bahdanau, tính `np.tanh((dec_s @ w_s)[:, None, :] + (enc_s @ w_h)[None, :, :]) @ v_a`."
+      ],
+      "solution": "import numpy as np\n\ndef compare_softmax_masks_and_bahdanau(\n    scores: np.ndarray,\n    valid_mask: np.ndarray,\n    enc_values: np.ndarray,\n    dec_s: np.ndarray,\n    enc_s: np.ndarray,\n    w_s: np.ndarray,\n    w_h: np.ndarray,\n    v_a: np.ndarray,\n) -> dict[str, object]:\n    raw_shifted = scores - np.max(scores)\n    w_no = np.exp(raw_shifted) / np.sum(np.exp(raw_shifted))\n    w_post = np.where(valid_mask, w_no, 0.0)\n    masked_s = np.where(valid_mask, scores, -np.inf)\n    max_v = np.max(masked_s[valid_mask])\n    exp_v = np.where(valid_mask, np.exp(masked_s - max_v), 0.0)\n    w_pre = exp_v / np.sum(exp_v)\n    energy = np.tanh((dec_s @ w_s)[:, None, :] + (enc_s @ w_h)[None, :, :])\n    b_scores = energy @ v_a\n    return {\n        \"no_mask_pad_w\": round(float(w_no[-1]), 4),\n        \"post_mask_sum\": round(float(w_post.sum()), 4),\n        \"pre_mask_sum\": round(float(w_pre.sum()), 4),\n        \"pre_mask_context\": np.round(w_pre @ enc_values, 4).tolist(),\n        \"bahdanau_scores\": np.round(b_scores, 4).tolist(),\n    }",
+      "explanation": "Không mask làm `<pad>` hút `0.6907` trọng số; che sau Softmax làm tổng sụt còn `0.3093`; chỉ che `-inf` trước Softmax giữ nguyên tổng `1.0` và tính chuẩn `context = [0.246, 1.7102]`.",
+      "rubric": [
+        "Phân biệt rạch ròi 3 chế độ che Softmax.",
+        "Tính chính xác ma trận điểm Bahdanau `(2, 3)` qua phép cộng phát sóng."
       ]
     }
   ],

@@ -2,11 +2,11 @@
   "id": "cv-15",
   "slug": "vision-transformer",
   "course": "computer-vision",
-  "order": 15,
-  "title": "Vision Transformer (ViT)",
-  "englishTitle": "Vision Transformer",
+  "order": 9,
+  "title": "Vision Transformer (ViT) thực dụng",
+  "englishTitle": "Practical Vision Transformer",
   "difficulty": "advanced",
-  "estimatedMinutes": 15,
+  "estimatedMinutes": 14,
   "prerequisites": [
     "cv-09",
     "dl-19"
@@ -14,93 +14,103 @@
   "tags": [
     "vit",
     "patch-embedding",
-    "self-attention"
+    "vision-transformer"
   ],
   "sources": [
-    "szeliski",
+    "pytorch-docs",
     "d2l"
+  ],
+  "libraries": [
+    "torch",
+    "torchvision"
+  ],
+  "objectives": [
+    "Hiểu cách ViT cắt ảnh thành patch 16x16 và dùng torchvision.models.vit_b_16.",
+    "So sánh khi nào ViT vượt trội (pretrain lớn) và khi nào CNN nhẹ vẫn hợp lý hơn."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Vision Transformer (ViT)** áp dụng trực tiếp bộ mã hóa Transformer (`dl-19`) cho ảnh bằng cách coi bức ảnh như một chuỗi các mảnh vuông (**patch**) kích thước $P \\times P$. ViT được dùng làm mạng xương sống đa năng cho phân loại ảnh quy mô lớn, phát hiện vật thể, phân vùng và mô hình đa phương thức thị giác-ngôn ngữ.\n\nĐưa từng pixel vào Self-Attention làm ảnh `224 x 224` tạo chuỗi `50,176` phần tử, khiến ma trận chú ý phình lên `2.5` tỷ ô. ViT giải quyết bằng cách cắt ảnh `(N, C, H, W)` thành các patch không chồng lấn qua `Conv2d(C, d_model, kernel_size=P, stride=P)`, chèn token `[CLS]` đại diện toàn ảnh, cộng bảng **Positional Embedding** $E_{\\text{pos}}$ giữ tọa độ 2D, rồi đưa qua $L$ khối Pre-LN Encoder để mọi vùng tương tác toàn cục ngay từ tầng đầu.\n\nCông thức tính số patch token $N_p$ cho ảnh kích thước $H \\times W$:\n\n$$\nN_p = \\frac{H \\cdot W}{P^2}\n$$\n\nVới ảnh `224 x 224` và `P = 16`, độ dài chuỗi giảm mạnh từ `50,176` pixel xuống chỉ còn `196` token.\n\n| Tiêu chí | CNN (ResNet / ConvNeXt) | Vision Transformer (ViT) |\n| --- | --- | --- |\n| **Thiên kiến quy nạp** | Mạnh (cục bộ, đẳng biến dịch chuyển) | Ít (học vị trí không gian qua $E_{\\text{pos}}$) |\n| **Vùng cảm thụ** | Mở rộng dần theo chiều sâu tầng | Toàn cục ngay từ tầng Self-Attention đầu tiên |\n| **Nhu cầu dữ liệu** | Hội tụ tốt trên tập nhỏ và vừa | Mạnh nhất trên tập lớn hoặc fine-tune pre-trained |\n| **Độ phức tạp** | Tuyến tính theo số pixel $O(HW)$ | Bậc hai theo số patch $O(N_p^2)$ |\n\n**Ví dụ đơn giản nhất:** Chia ảnh RGB `4 x 4` thành patch `P = 2` tạo đúng `N_p = 4` token (`Conv2d` khớp chiếu `Linear` tới `1.19e-07`), cộng `[CLS]` thành `5` token. Trong thí nghiệm `MiniViT` (`48,340` tham số) phân biệt bố cục màu các góc, bản đủ `PosEmbed` đạt `Test Acc = 1.0000`, bỏ `PosEmbed` làm hai lớp đảo góc tụt xuống `0.667` và `0.611` (`0.8194` chung), còn quên `BGR -> RGB` rơi về `0.0000`.\n\n![Sơ đồ kiến trúc Vision Transformer (ViT)](/diagrams/cv-15.svg)\n\n**Quan sát hình:** Đường ống gồm ba chặng: đổi `BGR -> RGB` và cắt lưới thành $N_p$ patch qua `Conv2d(k=P, s=P)`, gắn `[CLS]` kèm `E_pos` bảo toàn vị trí 2D, rồi qua $L$ khối Pre-LN Encoder lấy `[CLS]` cuối xuất logits.",
-    "core": "## Patch Embedding, Positional Encoding và Pre-LN Encoder\n\n### 1. Chuẩn hóa đầu vào và Patch Embedding\n\nMọi đường ống ViT nối từ OpenCV sang PyTorch phải kiểm soát chặt bốn thuộc tính đầu vào:\n\n| Giai đoạn / Thư viện | Hệ màu | Hình dạng tensor | Kiểu dữ liệu và xử lý kích thước |\n| --- | --- | --- | --- |\n| OpenCV (`cv2.imread`) | `BGR` | `(H, W, 3)` | `uint8` `[0, 255]`; đổi `BGR -> RGB` |\n| Resize / Pad chuẩn hóa | `RGB` | `(H', W', 3)` | Đảm bảo $H' \\bmod P = 0$ và $W' \\bmod P = 0$ (ví dụ `5x5 -> 4x4` với `P=2`) |\n| PyTorch / Torchvision ViT | `RGB` | `(N, 3, H', W')` | `float32` chia `255.0` và chuẩn hóa theo $(\\mu, \\sigma)$ tập Train / ImageNet |\n\nSố mảnh ảnh thu được sau khi chia lưới kích thước $P \\times P$ là:\n\n$$\nN_p = \\frac{H \\cdot W}{P^2}\n$$\n\nTrải phẳng từng mảnh theo thứ tự từ trên xuống dưới, trái sang phải thành $x_p^{(i)} \\in \\mathbb{R}^{P^2 C}$ rồi chiếu qua ma trận $E \\in \\mathbb{R}^{(P^2 C) \\times d_{\\text{model}}}$, ghép thêm $x_{\\text{cls}} \\in \\mathbb{R}^{1 \\times d_{\\text{model}}}$ vào vị trí `0` và cộng bảng vị trí học được $E_{\\text{pos}} \\in \\mathbb{R}^{(1 + N_p) \\times d_{\\text{model}}}$:\n\n$$\nZ_0 = \\left[\\, x_{\\text{cls}} \\;;\\; x_p^{(1)\\top} E \\;;\\; \\dots \\;;\\; x_p^{(N_p)\\top} E \\,\\right] + E_{\\text{pos}} \\in \\mathbb{R}^{(1 + N_p) \\times d_{\\text{model}}}\n$$\n\nTrong PyTorch, phép trải phẳng và chiếu trên toàn lưới tương đương chính xác một lớp `nn.Conv2d(C, d_model, kernel_size=P, stride=P)` theo sau bởi `.flatten(2).transpose(1, 2)`. Với mảnh `5 x 5` resize về `4 x 4` (`P = 2`), ta thu được `N_p = 4` mảnh có chiều gốc $3 \\times 2 \\times 2 = 12$.\n\n### 2. Khối Pre-LN Transformer Encoder và độ phức tạp MHSA\n\nVới độ dài chuỗi $T = 1 + N_p$, mỗi khối $\\ell \\in \\{1, \\dots, L\\}$ áp dụng chuẩn hóa Pre-LN, Multi-Head Self-Attention ($h$ đầu, $d_k = d_{\\text{model}} / h$) và `GELU MLP` (hệ số mở rộng thường $r = 4$):\n\n$$\nZ'_\\ell = \\operatorname{MSA}\\big(\\operatorname{LN}(Z_{\\ell-1})\\big) + Z_{\\ell-1}, \\qquad Z_\\ell = \\operatorname{MLP}\\big(\\operatorname{LN}(Z'_\\ell)\\big) + Z'_\\ell\n$$\n\n$$\nA_m = \\operatorname{softmax}\\!\\left(\\frac{Q_m K_m^\\top}{\\sqrt{d_k}}\\right) \\in \\mathbb{R}^{T \\times T}, \\qquad \\hat{z} = \\operatorname{LN}(Z_L^{(0)}) W_{\\text{head}} + b_{\\text{head}} \\in \\mathbb{R}^{1 \\times K}\n$$\n\nMỗi lớp MHSA có **độ phức tạp thời gian** $O\\big((1 + N_p)^2 d_{\\text{model}} + (1 + N_p) d_{\\text{model}}^2\\big)$ và **độ phức tạp bộ nhớ** $O\\big(h \\cdot (1 + N_p)^2\\big)$ cho ma trận chú ý. Giảm `P` một nửa (như `16 -> 8`) làm $N_p$ tăng `4` lần và bộ nhớ chú ý tăng gần `16` lần.\n\n## So sánh CNN vs Vision Transformer\n\n| Tiêu chí so sánh | Mạng tích chập CNN (`ResNet`) | Vision Transformer (`ViT`) |\n| --- | --- | --- |\n| Thiên kiến cục bộ & bất biến dịch chuyển | Rất mạnh, cài sẵn trong phép tích chập | Rất yếu, chỉ có ở tầng chiếu Patch Embedding |\n| Vùng cảm thụ ở tầng 1 | Cục bộ theo kích thước kernel (`3 x 3`) | Toàn cục trên toàn bộ $N_p$ mảnh ngay từ tầng 1 |\n| Bảo toàn thứ tự không gian | Tự nhiên qua cấu trúc lưới 2D | Phụ thuộc hoàn toàn vào Positional Embedding |\n| Nhu cầu dữ liệu khi học từ đầu | Hiệu quả tốt ngay cả trên tập vừa và nhỏ | Dễ quá khớp trên tập nhỏ nếu thiếu tiền huấn luyện hoặc tăng cường dữ liệu |\n| Chi phí theo độ phân giải | Tuyến tính theo số pixel $O(HW)$ | Bậc hai theo số patch $O\\big((HW/P^2)^2 d_{\\text{model}}\\big)$, bộ nhớ $O\\big(h(HW/P^2)^2\\big)$ |\n\n## Ví dụ tính tay ViT `4 x 4` (`P = 2`, `d_model = 4`, `h = 2`)\n\nẢnh `4 x 4` `BGR` có ba điểm góc `(0,0)` đỏ ($R=1$), `(0,2)` lục ($G=1$), `(2,0)` lam ($B=1$) và mảnh dưới-phải toàn `0`. Sau `PatchEmbedding` với trọng số chiếu góc `(0,0)` về `[0.5, 0.5, -0.5, -0.5]` (Đỏ), `[0.5, -0.5, 0.5, -0.5]` (Lục), `[-0.5, 0.5, 0.5, -0.5]` (Lam), ghép `cls_token = [0.5, 0.5, -0.5, -0.5]` và cộng `pos_embed`, ta được `5 x 4` ma trận $Z_0$: hàng 0 (`[CLS]`) và hàng 1 là `[1, 1, -1, -1]`, các hàng còn lại là `[1, -1, 1, -1]`, `[-1, 1, 1, -1]`, `[1, -1, -1, 1]`.\n\n1. **Pre-LayerNorm**: Mọi hàng đều có trung bình `0` và phương sai `1`, nên $\\operatorname{LN}(Z_0) \\approx Z_0$.\n2. **MHSA tại `[CLS]` (`W_Q = W_K = W_V = W_O = I_4`, `d_k = 2`)**: Ở Head 0, $q_0 = [1, 1]$ cho tích vô hướng chia $\\sqrt{2}$ bằng $[\\sqrt{2}, \\sqrt{2}, 0, 0, 0]$. Lấy Softmax ($e^{\\sqrt{2}} \\approx 4.1133$, tổng $11.2265$) thu được trọng số chú ý $\\alpha_{\\text{head0}} = [0.3664, 0.3664, 0.0891, 0.0891, 0.0891]$, tổng hợp $v$ thành $[0.8218, 0.6437]$. Head 1 cho $[-0.6437, -0.8218]$.\n3. **Residual và đầu phân loại**: Vector `[CLS]` sau cộng tắt là $[1.8218, 1.6437, -1.6437, -1.8218]$. Qua $W_{\\text{head}} = \\begin{bmatrix} 1 & 1 & 0 & 0 \\\\ -1 & 0 & 1 & 0 \\end{bmatrix}^\\top$ cho raw logits `[3.4655, -3.4655]`.\n\n## Minh họa code mẫu và thực nghiệm\n\nĐoạn trích `TransformerEncoderBlock` từ `examples/computer-vision/cv-15.py` cài đặt một khối Pre-LN Transformer Encoder chuẩn của ViT:\n\n```python\nclass TransformerEncoderBlock(nn.Module):\n    \"\"\"Một khối ViT Encoder dùng chuẩn hóa Pre-LN, GELU MLP và kết nối tắt Residual.\"\"\"\n\n    def __init__(self, d_model: int, num_heads: int, mlp_ratio: float = 2.0, dropout: float = 0.1) -> None:\n        super().__init__()\n        hidden_dim = int(d_model * mlp_ratio)\n        self.norm1 = nn.LayerNorm(d_model)\n        self.attn = MultiHeadSelfAttention(d_model, num_heads, dropout=dropout)\n        self.norm2 = nn.LayerNorm(d_model)\n        self.mlp = nn.Sequential(\n            nn.Linear(d_model, hidden_dim),\n            nn.GELU(),\n            nn.Dropout(dropout),\n            nn.Linear(hidden_dim, d_model),\n            nn.Dropout(dropout),\n        )\n\n    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:\n        attn_out, attn_weights = self.attn(self.norm1(x))\n        x = x + attn_out\n        x = x + self.mlp(self.norm2(x))\n        return x, attn_weights\n```\n\nThực nghiệm trên CPU trong `cv-15.py` (`SEED = 42`) xác nhận bốn kết quả quan trọng:\n\n- **Tương đương toán học**: Trên mảnh `5 x 5` resize về `4 x 4`, `Conv2d(3, 4, kernel_size=2, stride=2)` và `unfold + Linear` cho sai lệch tối đa chỉ `1.19e-07`. Kiến trúc chuẩn `torchvision.models.vit_b_16(weights=None, num_classes=4)` biến đổi `(1, 3, 224, 224) -> (1, 4)` với `85,801,732` tham số.\n- **Ablation Positional Embedding trên `MiniViT` (`48,340` params, `360` ảnh `32 x 32`, `P = 8`)**: Khi bật `PosEmbed`, độ chính xác Test đạt `1.0000` trên cả 4 lớp. Khi tắt `PosEmbed`, Test Acc tụt xuống `0.8194`: hai lớp đồng màu giữ `1.000`, nhưng hai lớp phụ thuộc thứ tự góc (`red_tl_blue_br` và `blue_tl_red_br`) rơi xuống `0.667` và `0.611`.\n- **Bản đồ chú ý và bẫy `BGR`**: Ở tầng cuối, `[CLS]` tập trung `0.2915` vào `Patch 0` (trên-trái) và `0.2641` vào `Patch 15` (dưới-phải), chiếm hơn `55%` tổng chú ý (các patch nền chỉ nhận khoảng `0.04`); ngược lại, quên đổi `BGR -> RGB` làm Test Acc rơi xuống `0.0000`.\n\n### Quy trình 5 bước triển khai ViT và các lỗi thường gặp\n\n1. Chuyển OpenCV `BGR` `(H, W, 3)` `uint8` sang `RGB`, đảm bảo `H, W` chia hết cho `P` (qua resize hoặc padding), chia `255.0` thành `float32`, hoán vị sang `(N, 3, H, W)` và chuẩn hóa $(\\mu, \\sigma)$ khóa trên tập Train.\n2. Chiếu thành chuỗi token `(N, N_p, d_model)` qua `Conv2d(3, d_model, kernel_size=P, stride=P)`.\n3. Nối `cls_token` vào vị trí `0` thành `(N, 1 + N_p, d_model)` và cộng bảng `pos_embed` học được cùng kích thước.\n4. Truyền qua $L$ khối Pre-LN Encoder (`LayerNorm -> MHSA -> Residual`, `LayerNorm -> GELU MLP -> Residual`).\n5. Đưa `LayerNorm(Z_L)[:, 0]` qua `Linear(d_model, K)` lấy raw logits tối ưu trực tiếp bằng `nn.CrossEntropyLoss` và `AdamW`.\n\n| Tình huống thực tế | Lựa chọn kiến trúc phù hợp | Lý do kỹ thuật |\n| --- | --- | --- |\n| Dữ liệu ít, huấn luyện từ đầu trên CPU/GPU nhỏ | CNN gọn nhẹ hoặc ViT đã tiền huấn luyện | CNN có thiên kiến cục bộ nên ít quá khớp hơn khi ít mẫu |\n| Có mô hình ViT tiền huấn luyện lớn để fine-tune | Vision Transformer (`ViT-B/16`) | Tổng hợp ngữ cảnh toàn ảnh hiệu quả sau tiền huấn luyện lớn |\n| Ảnh độ phân giải rất cao hoặc cần chi tiết mịn | Tăng `P` hợp lý hoặc dùng mô hình lai CNN-Attention | Giảm `P` làm $N_p$ tăng nhanh và bộ nhớ Attention tăng $O(N_p^2)$ |\n\n- **Lỗi cần tránh**: Quên chuyển `BGR -> RGB` khi suy luận (kéo tụt độ chính xác về `0.0000` dù không lỗi cú pháp); truyền ảnh có kích thước không chia hết cho `P` làm lệch lưới; truyền thẳng `(H, W, C)` `uint8` chưa chuẩn hóa $(\\mu, \\sigma)$; bỏ `pos_embed` hoặc quên nội suy song bậc ba bảng `pos_embed` 2D khi đổi độ phân giải ảnh kiểm tra; hoặc đặt `P` quá nhỏ trên ảnh lớn (ví dụ `P=4` trên `224 x 224` tạo `3,136` patch gây tràn bộ nhớ chú ý bậc hai).",
-    "summary": "## Kiến thức cần nhớ\n\n- ViT biến ảnh `(N, 3, H, W)` `RGB` thành $N_p = (H \\cdot W)/P^2$ token bằng `Conv2d(3, d_model, kernel_size=P, stride=P)`, ghép `[CLS]` và cộng `pos_embed`.\n- Pre-LN Encoder dùng `LayerNorm -> MHSA -> Residual` và `LayerNorm -> GELU MLP -> Residual`; đầu phân loại chỉ đọc biểu diễn `[CLS]`.\n- MHSA tốn thời gian $O((1+N_p)^2 d_{\\text{model}} + (1+N_p) d_{\\text{model}}^2)$ và bộ nhớ $O(h(1+N_p)^2)$, nên giảm `P` làm chi phí tăng rất nhanh.\n- Không có thiên kiến cục bộ và vị trí như CNN, ViT bắt buộc phải có Positional Embedding và phát huy ưu thế rõ nhất khi có tiền huấn luyện lớn hoặc tăng cường dữ liệu mạnh.",
-    "deep": "## Đào sâu: Thiên kiến quy nạp theo quy mô dữ liệu và bài toán tỷ lệ bậc hai\n\nMối quan hệ giữa **thiên kiến quy nạp (inductive bias)** và **quy mô dữ liệu** giải thích vì sao ViT vượt trội CNN ở quy mô hàng chục triệu ảnh nhưng lại thua thiệt khi dữ liệu hạn chế. Trong CNN, mỗi lớp tích chập ép hai giả định cấu trúc: mọi tương tác trực tiếp chỉ xảy ra trong lân cận $k \\times k$ (locality) và quy luật trích xuất đặc trưng giống nhau tại mọi tọa độ (translation equivariance). Nhờ không gian giả thuyết bị thu hẹp đúng hướng cho ảnh tự nhiên, CNN hội tụ nhanh trên vài trăm đến vài nghìn mẫu. Ngược lại, một tầng Self-Attention hoàn toàn **hoán vị bất biến (permutation-equivariant)** nếu bỏ qua `pos_embed`: tập các patch chỉ là một tập hợp không thứ tự, và mọi quan hệ giữa `Patch 0` với `Patch 15` hay `Patch 1` đều phải tự học thông qua ma trận $Q K^\\top$ và bảng `pos_embed`. Khi dữ liệu nhỏ, sự tự do này khiến ViT dễ khớp nhiễu; nhưng khi tiền huấn luyện trên quy mô lớn (ImageNet-21k, JFT-300M) kết hợp tăng cường mạnh (CutMix, Mixup, RandAugment), ViT học được các mối liên hệ tầm xa linh hoạt mà cấu trúc cục bộ của CNN bị giới hạn bởi kích thước kernel.\n\nTuy nhiên, rào cản lớn nhất của ViT thuần túy khi áp dụng vào ảnh độ phân giải cao (phát hiện vật thể, phân vùng ảnh) nằm ở chi phí bậc hai của ma trận chú ý $T \\times T$. Nếu tăng độ phân giải từ `224 x 224` lên `896 x 896` với `P = 16`, $N_p$ tăng từ `196` lên `3,136` token, làm bộ nhớ ma trận chú ý mỗi head tăng $16^2 = 256$ lần (`38,809` lên hơn `9.8` triệu phần tử). Đây là động lực thúc đẩy các kiến trúc lai CNN-Transformer (như ConvNeXt, Swin Transformer dùng cửa sổ cục bộ dịch chuyển để đưa độ phức tạp về tuyến tính theo số pixel, hoặc MobileViT cho thiết bị biên).\n\n## Tài liệu tham khảo\n\n- Richard Szeliski, *Computer Vision: Algorithms and Applications* (2nd Edition, Springer Nature, 2022, nguồn `szeliski`), Chapter 5 *Deep Learning* (mục Vision Transformers) tại https://szeliski.org/Book/.\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola, *Dive into Deep Learning* (PyTorch Edition, nguồn `d2l`), Chapter 11.8 *Vision Transformers* tại https://d2l.ai/."
+    "quick": "## Bài toán thực tế\n\nSau một thập kỷ thống trị của CNN (`ResNet`, `EfficientNet`), kiến trúc **Vision Transformer (ViT)** đã chứng minh rằng mô hình Transformer thuần túy không cần phép tích chập nhiều tầng vẫn có thể đạt đỉnh cao trên phân loại ảnh lớn, phát hiện vật thể, phân vùng và đặc biệt là các mô hình đa phương thức (như CLIP, VLM). Tuy nhiên, người làm thực tế cần trả lời hai câu hỏi rõ ràng: ViT biến đổi ma trận ảnh thành chuỗi token như thế nào để chạy được với `torchvision.models.vit_b_16`, và khi nào nên dùng ViT thay vì chọn một CNN gọn nhẹ (`ResNet-18`, `EfficientNet-B0`)?\n\n## Lý thuyết đủ dùng\n\nĐưa từng pixel của ảnh `224 x 224` vào Self-Attention tạo chuỗi dài `50,176`, khiến ma trận chú ý phình tới `2.5` tỷ ô. **ViT** giải quyết qua bốn bước:\n\n1. **Patch Embedding (`Conv2d(C, d_model, kernel_size=P, stride=P)`):** Chia ảnh `(N, C, H, W)` thành $N_p$ mảnh vuông không chồng lấn cỡ $P \\times P$ và chiếu tuyến tính sang chiều $d_{\\text{model}}$:\n\n$$\nN_p = \\frac{H \\cdot W}{P^2}\n$$\n\nVới `224 x 224` và `P = 16` (`ViT-B/16`), số token rút gọn còn `196` (cộng `1` token `[CLS]` thành `197`).\n2. **Token `[CLS]` và Positional Embedding ($E_{\\text{pos}}$):** Nối vector `[CLS]` vào đầu chuỗi và cộng bảng vị trí học được $E_{\\text{pos}} \\in \\mathbb{R}^{(1+N_p) \\times d_{\\text{model}}}$. Vì Self-Attention có tính bất biến hoán vị, thiếu $E_{\\text{pos}}$ mô hình không phân biệt nổi mảng màu ở góc trên hay góc dưới.\n3. **Pre-LN Transformer Encoder:** Lặp $L$ khối `LayerNorm -> MHSA -> Residual` và `LayerNorm -> GELU MLP -> Residual`. Đầu phân loại chỉ đọc vector `[CLS]` cuối cùng.\n4. **Độ phức tạp bậc hai $O(N_p^2)$:** Giảm một nửa kích thước mảnh `P` (từ `16` xuống `8`) làm $N_p$ tăng `4` lần và bộ nhớ ma trận chú ý tăng gần `16` lần.\n\n![Sơ đồ kiến trúc Vision Transformer (ViT)](/diagrams/cv-15.svg)\n\n**Quan sát hình:** Đường ống gồm ba chặng: đổi `BGR -> RGB` và cắt lưới thành $N_p$ patch qua `Conv2d(k=P, s=P)`, gắn `[CLS]` kèm `E_pos` bảo toàn vị trí 2D, rồi qua $L$ khối Pre-LN Encoder đọc biểu diễn `[CLS]` cuối xuất logits.\n\n| Tiêu chí | CNN (`ResNet-18`, `EfficientNet-B0`) | Vision Transformer (`ViT-B/16`) |\n| --- | --- | --- |\n| **Thiên kiến quy nạp** | Mạnh (cục bộ $k \\times k$, bất biến dịch chuyển) | Rất yếu (phải tự học vị trí qua $E_{\\text{pos}}$) |\n| **Vùng cảm thụ ở tầng 1** | Cục bộ theo kernel `3x3` | Toàn cục trên mọi $N_p$ mảnh ngay từ tầng đầu |\n| **Dữ liệu ít / Train từ đầu** | Hội tụ tốt, ít quá khớp | Dễ quá khớp; cần pretrain lớn hoặc augmentation mạnh |\n| **Chi phí bộ nhớ & tốc độ** | Nhẹ (`11.7M` / `5.3M` params), tuyến tính $O(HW)$ | Nặng (`85.8M` params với `ViT-B/16`), bậc hai $O(N_p^2)$ |\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Dùng `ViT-B/16` (pretrained) khi fine-tune trên bài toán nhiều ngữ cảnh toàn ảnh, nối kết với văn bản (CLIP/VLM), hoặc khi có GPU mạnh và dữ liệu đủ đa dạng.\n- **Không nên dùng:** Nếu dữ liệu chỉ có vài trăm ảnh, phải train từ đầu, hoặc chạy trên CPU/thiết bị biên bị giới hạn độ trễ và RAM, chọn `MobileNetV2` hoặc `EfficientNet-B0` (`cv-09`) thực tế hơn nhiều.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` ([tài liệu](https://pytorch.org/docs/stable/)) | Dựng Patch Embedding, `MultiheadAttention`, `LayerNorm`, `MiniViT` | `nn.Conv2d(..., kernel_size=P, stride=P)`, `nn.MultiheadAttention`, `nn.LayerNorm` | Tensor `(N, 3, H, W)` -> `(N, K)` + `attn_weights` | Truyền ảnh có `(H, W)` không chia hết cho `P` làm cắt lẹm biên; quên `batch_first=True` ở `MultiheadAttention` | `nn.TransformerEncoderLayer(..., norm_first=True)` |\n| `torchvision` ([tài liệu](https://pytorch.org/vision/stable/models.html#vision-transformer)) | Nạp kiến trúc chuẩn `ViT-B/16` và thay đầu phân loại `heads.head` | `tv_models.vit_b_16` | Tensor `(N, 3, 224, 224)` -> `(N, K)` | Offline test dùng `weights=None`, thực tế dùng `ViT_B_16_Weights.DEFAULT`; thay head bằng `model.heads.head = nn.Linear(768, K)` (khác `model.fc` của ResNet) | `timm` (`vit_tiny_patch16_224`, `swin_tiny`) hoặc `transformers` |\n\n## Workflow thực tế\n\n1. **Chuẩn hóa `BGR -> RGB` và kiểm tra chia hết cho `P`:** Đảm bảo chiều `(H, W)` khớp kích thước mô hình yêu cầu (`224 x 224` cho `ViT-B/16` hoặc chia hết cho `P`), chia `255.0` và chuẩn hóa $(\\mu, \\sigma)$ chuẩn ImageNet.\n2. **Nạp hoặc dựng mô hình đúng đầu ra (`heads.head`):** Trong sản phẩm dùng `tv_models.vit_b_16(weights=ViT_B_16_Weights.DEFAULT)` và thay `model.heads.head = nn.Linear(model.heads.head.in_features, num_classes)` (offline dùng `weights=None`).\n3. **Fine-tune cẩn trọng với AdamW + Cosine LR + Augmentation mạnh:** Khi fine-tune `ViT`, dùng `AdamW`, learning rate nhỏ kèm warmup và augmentation mạnh (`cv-11`) để tránh phá vỡ `pos_embed` và trọng số Attention.\n4. **Kiểm tra phân bố Attention & suy luận:** Kiểm tra bản đồ chú ý từ `[CLS]` tới các patch để xác nhận mô hình đang nhìn vào vùng đối tượng thật thay vì nền giả.",
+    "summary": "## Tổng kết nhanh\n\n- **Cách ViT đọc ảnh:** Chiếu từng mảnh $P \\times P$ thành token bằng `Conv2d(3, d_model, k=P, s=P)`, gắn `[CLS]` và cộng `pos_embed` để bảo toàn tọa độ 2D.\n- **Vai trò sống còn của `PosEmbed`:** Thiếu bảng vị trí, Self-Attention hoàn toàn mù vị trí và sụp đổ ngay ở những bài toán cần phân biệt góc trên-trái với góc dưới-phải.\n- **Thay head `ViT-B/16` trong `torchvision`:** Điểm nối head nằm ở `model.heads.head` (`in_features=768`), không phải `model.fc` như ResNet.\n- **Đánh đổi thực dụng CNN vs ViT:** `ViT-B/16` nặng `~85.8M` tham số và chi phí chú ý bậc hai $O(N_p^2)$, phù hợp fine-tune từ pretrained lớn trên GPU; CNN nhẹ (`ResNet-18`, `EfficientNet-B0`) vẫn thắng về tốc độ CPU và dữ liệu nhỏ train từ đầu.",
+    "practice": "## Giải thích code mẫu theo khối\n\nToàn bộ thí nghiệm CPU trong [cv-15.py](file:///examples/computer-vision/cv-15.py) (và notebook [cv-15.ipynb](file:///notebooks/computer-vision/cv-15.ipynb)) gồm bốn khối hàm:\n\n1. **Khối `patch_embedding_and_bgr_prep` (`PatchEmbedding`, `demo_patch_embedding_equivalence`):** Cài đặt cắt patch bằng `Conv2d(3, d_model, k=P, s=P)` và chứng minh sai lệch tối đa chỉ `1.19e-07` so với phép tự tách `unfold + Linear`.\n2. **Khối `hand_worked_vit_forward` (`MultiHeadSelfAttention`, `verify_hand_worked_vit`):** Tính tay hoàn toàn trên ảnh `4x4` (`P=2`, `d_model=4`, `h=2`): đối chiếu Pre-LN, trọng số chú ý từ `[CLS]` ở Head 0, tổng hợp Residual và raw logits đầu ra với PyTorch.\n3. **Khối `vit_encoder_and_tiny_model` (`TransformerEncoderBlock`, `MiniViT`, `train_minivit`):** Xây dựng mô hình `MiniViT` hỗ trợ công tắc `use_pos_embed` (`True`/`False`) và trích xuất ma trận chú ý tầng cuối.\n4. **Khối `vit_ablation_and_attention` (`run_experiments`):** Kiểm tra `tv_models.vit_b_16(weights=None)` offline (`85.8M` params), huấn luyện ablation bật/tắt `PosEmbed` trên `360` ảnh `32 x 32` (`4` lớp đối xứng góc), đo bẫy quên `BGR -> RGB` và in Top-4 patch nhận chú ý cao nhất từ `[CLS]`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/computer-vision/cv-15.py` với `SEED = 42` (`2.87s` CPU), output thực tế ghi nhận:\n\n1. **Patch Embedding và tính tay ViT `4x4`:**\n   - Ảnh `5x5 BGR` resize về `(1, 3, 4, 4)` cho `N_p = 4` patch (`12` chiều mỗi patch), độ lệch `Conv2d` vs `Linear` chỉ `1.19e-07`.\n   - Trọng số chú ý của `[CLS]` ở Head 0 đạt `[0.3664, 0.3664, 0.0891, 0.0891, 0.0891]`, vector `[CLS]` sau Residual là `[1.8218, 1.6437, -1.6437, -1.8218]` cho logits `[3.4655, -3.4655]`.\n2. **Kiểm tra `torchvision ViT-B/16` (`weights=None`) và Ablation `PosEmbed` trên `MiniViT` (`48,340` params):**\n   - `vit_b_16(weights=None, num_classes=4)` nhận `(1, 3, 224, 224)` trả về logits `(1, 4)` với `85,801,732` tham số (gấp `7.3` lần `ResNet-18` và `16.2` lần `EfficientNet-B0`).\n   - `MiniViT + PosEmbed` (đúng `RGB`): `Test Acc = 1.0000` trên cả 4 lớp.\n   - `MiniViT KHÔNG PosEmbed`: `Test Acc` chung tụt xuống `0.8194`; trong đó hai lớp đồng màu (`same_red`, `same_blue`) giữ `1.000`, còn hai lớp phân biệt góc đối xứng (`red_tl_blue_br`, `blue_tl_red_br`) sụp xuống `0.667` và `0.611`.\n   - **Bẫy quên `BGR -> RGB`:** `Test Acc` rơi thẳng xuống `0.0000`.\n3. **Top-4 patch nhận chú ý cao nhất từ `[CLS]`:**\n   - `Patch 0` (trên-trái: `0.2915`) và `Patch 15` (dưới-phải: `0.2641`) chiếm hơn `55%` tổng chú ý, trong khi các patch nền như `Patch 1` (`0.0434`) và `Patch 12` (`0.0424`) rất thấp.\n\n## Ghi chú triển khai thực tế\n\n- **Cố định đúng cỡ ảnh `224 x 224` khi dùng `ViT-B/16` mặc định:** Khác với `ResNet` có `AdaptiveAvgPool2d` nhận mọi kích thước, bảng `pos_embed` cố định của `vit_b_16` kỳ vọng đúng `196` patch (`224 x 224`); nếu đổi độ phân giải ảnh (ví dụ `384 x 384`), phải nội suy song bậc ba lưới 2D của `pos_embed` trước khi truyền vào Encoder.\n- **Đường dẫn head của `torchvision.models.vit_b_16`:** Lớp tuyến tính cuối cùng nằm tại `model.heads.head`, không phải `model.fc` hay `model.classifier`.\n- **Dùng biến thể nhẹ hoặc lai CNN-Transformer khi thiếu tài nguyên:** Nếu `ViT-B/16` (`85.8M` params) quá nặng cho bài toán, hãy cân nhắc `vit_b_16` chỉ khi có GPU/fine-tune, hoặc chuyển sang `EfficientNet-B0` / `ConvNeXt-Tiny` / `Swin-Tiny`.\n\n## AI Coding Practice\n\n```text\nTôi muốn áp dụng torchvision.models.vit_b_16 để fine-tune phân loại 5 loại sản phẩm từ ảnh OpenCV BGR.\nHãy viết script PyTorch hoàn chỉnh:\n1. Khởi tạo vit_b_16 (hỗ trợ weights=None khi test offline và ViT_B_16_Weights.DEFAULT khi chạy thực tế), thay đúng lớp model.heads.head sang 5 lớp.\n2. Viết hàm preprocess_bgr_for_vit(img_bgr) dùng torchvision.transforms.v2 (BGR->RGB, Resize((224, 224)), ToImage, ToDtype(float32, scale=True), Normalize ImageNet).\n3. Viết chế độ đóng băng toàn bộ encoder và chỉ huấn luyện model.heads.head (Linear Probing) với AdamW và kiểm tra số tham số trainable.\n4. Viết unit test xác minh ảnh (H, W, 3) bất kỳ sau tiền xử lý cho đầu ra logits shape (1, 5) mà không lỗi lệch số patch.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Có thay đúng `model.heads.head = nn.Linear(model.heads.head.in_features, 5)` (thay vì `model.fc`) không?\n- [ ] Pipeline tiền xử lý có resize về đúng `(224, 224)` và chuyển `BGR -> RGB` chuẩn ImageNet không?\n- [ ] Khi chạy test offline tự động, có truyền `weights=None` để tránh lỗi tải Internet không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nMối quan hệ giữa **thiên kiến quy nạp (inductive bias)** và **quy mô dữ liệu** giải thích vì sao ViT vượt trội CNN ở quy mô hàng chục triệu ảnh nhưng lại thua thiệt khi dữ liệu hạn chế. Trong CNN, mỗi lớp tích chập ép hai giả định cấu trúc: tương tác cục bộ $k \\times k$ (locality) và bất biến dịch chuyển (translation equivariance). Nhờ không gian giả thuyết bị thu hẹp đúng hướng cho ảnh tự nhiên, CNN hội tụ nhanh trên vài trăm đến vài nghìn mẫu. Ngược lại, tầng Self-Attention hoàn toàn đối xứng hoán vị nếu thiếu `pos_embed`: tập các patch ban đầu là một tập hợp không thứ tự, nên mọi quan hệ không gian đều phải tự học qua ma trận $Q K^\\top$ và $E_{\\text{pos}}$. Khi dữ liệu nhỏ, sự tự do này khiến ViT dễ khớp nhiễu; nhưng khi tiền huấn luyện quy mô lớn kết hợp augmentation mạnh (`Mixup`, `CutMix`, `RandAugment`), ViT học được các mối liên hệ tầm xa mà nhân tích chập cục bộ khó nắm bắt.\n\nRào cản lớn thứ hai của ViT thuần túy khi đưa vào ảnh độ phân giải cao nằm ở chi phí bậc hai $O(N_p^2)$ của ma trận chú ý $T \\times T$. Tăng kích thước ảnh từ `224 x 224` lên `896 x 896` với `P = 16` đẩy $N_p$ từ `196` lên `3,136` token, làm bộ nhớ ma trận chú ý mỗi head tăng $16^2 = 256$ lần. Vì vậy, các kiến trúc hiện đại cho detection và segmentation thường dùng **Swin Transformer** (chia cửa sổ cục bộ dịch chuyển đưa độ phức tạp về tuyến tính theo số pixel) hoặc **ConvNeXt / MobileViT**.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch & Torchvision Developers (`pytorch-docs`), *Vision Transformer (`vit_b_16`, `ViT_B_16_Weights`)*, https://pytorch.org/vision/stable/models/vision_transformer.html.\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (`d2l`), *Dive into Deep Learning*, Chương 11.8 (*Vision Transformers*), https://d2l.ai/.\n- Richard Szeliski (`szeliski`), *Computer Vision: Algorithms and Applications*, 2nd Edition (2022), Chương 5 (*Deep Learning*), https://szeliski.org/Book/."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Patch Embedding, Positional Encoding và Pre-LN Encoder",
-        "id": "patch-embedding-positional-encoding-va-pre-ln-encoder"
-      },
-      {
-        "level": 3,
-        "text": "1. Chuẩn hóa đầu vào và Patch Embedding",
-        "id": "1-chuan-hoa-dau-vao-va-patch-embedding"
-      },
-      {
-        "level": 3,
-        "text": "2. Khối Pre-LN Transformer Encoder và độ phức tạp MHSA",
-        "id": "2-khoi-pre-ln-transformer-encoder-va-do-phuc-tap-mhsa"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "So sánh CNN vs Vision Transformer",
-        "id": "so-sanh-cnn-vs-vision-transformer"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ tính tay ViT `4 x 4` (`P = 2`, `d_model = 4`, `h = 2`)",
-        "id": "vi-du-tinh-tay-vit-4-x-4-p-2-d-model-4-h-2"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Minh họa code mẫu và thực nghiệm",
-        "id": "minh-hoa-code-mau-va-thuc-nghiem"
-      },
-      {
-        "level": 3,
-        "text": "Quy trình 5 bước triển khai ViT và các lỗi thường gặp",
-        "id": "quy-trinh-5-buoc-trien-khai-vit-va-cac-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Thiên kiến quy nạp theo quy mô dữ liệu và bài toán tỷ lệ bậc hai",
-        "id": "dao-sau-thien-kien-quy-nap-theo-quy-mo-du-lieu-va-bai-toan-ty-le-bac-hai"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 422,
-    "coreWords": 1518,
-    "deepWords": 413,
-    "defaultWords": 1940,
-    "totalWords": 2353,
-    "quickMinutes": 4,
-    "coreMinutes": 14
+    "quickWords": 865,
+    "summaryWords": 130,
+    "practiceWords": 571,
+    "deepWords": 348,
+    "defaultWords": 995,
+    "totalWords": 1914,
+    "quickMinutes": 7,
+    "practiceMinutes": 11,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/cv-15.svg",
   "quizzes": [
@@ -154,6 +164,7 @@
   "exercises": [
     {
       "id": "cv-15-ex1",
+      "exerciseType": "apply",
       "title": "Cài đặt Patch Embedding từ ảnh OpenCV BGR và bước Pre-LN Self-Attention của ViT",
       "prompt": "Viết hai hàm `bgr_uint8_to_patch_tokens(image_bgr, patch_size, proj_weight, proj_bias=None)` và `vit_preln_attention_step(patch_tokens, cls_token, pos_embed, w_q, w_k, w_v, w_o, num_heads, eps=1e-5)` bằng NumPy. Hàm thứ nhất nhận ảnh OpenCV BGR dạng `(H, W, 3)` kiểu `uint8`, kiểm tra `H` và `W` chia hết cho `patch_size`, chuyển `BGR` sang `RGB`, chia `255.0` về `float32`, cắt thành `N_p = (H // patch_size) * (W // patch_size)` patch theo thứ tự từ trên xuống dưới, trái sang phải (mỗi patch trải phẳng theo thứ tự `(C, P, P)` để khớp `Conv2d` PyTorch) và chiếu tuyến tính bằng `patches @ proj_weight + proj_bias`. Hàm thứ hai ghép `cls_token` vào đầu `patch_tokens`, cộng `pos_embed`, chuẩn hóa `LayerNorm` theo trục đặc trưng cuối (Pre-LN), tính Multi-Head Self-Attention ổn định số học với `num_heads` đầu, cộng kết nối tắt Residual và trả về dict gồm `out_tokens` và `cls_attn_weights` (làm tròn 4 chữ số thập phân). Cả hai hàm phải kiểm tra đầu vào hợp lệ và ném `ValueError` nếu vi phạm.",
       "starterCode": "import numpy as np\n\ndef bgr_uint8_to_patch_tokens(\n    image_bgr: np.ndarray,\n    patch_size: int,\n    proj_weight: np.ndarray,\n    proj_bias: np.ndarray | None = None,\n) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef vit_preln_attention_step(\n    patch_tokens: np.ndarray,\n    cls_token: np.ndarray,\n    pos_embed: np.ndarray,\n    w_q: np.ndarray,\n    w_k: np.ndarray,\n    w_v: np.ndarray,\n    w_o: np.ndarray,\n    num_heads: int,\n    eps: float = 1e-5,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\nimg_bgr = np.zeros((4, 4, 3), dtype=np.uint8)\nimg_bgr[0, 0] = [0, 0, 255]\nimg_bgr[0, 2] = [0, 255, 0]\nimg_bgr[2, 0] = [255, 0, 0]\n\nw_e = np.zeros((12, 4), dtype=np.float32)\nw_e[0] = [0.5, 0.5, -0.5, -0.5]\nw_e[4] = [0.5, -0.5, 0.5, -0.5]\nw_e[8] = [-0.5, 0.5, 0.5, -0.5]\n\np_tokens = bgr_uint8_to_patch_tokens(img_bgr, patch_size=2, proj_weight=w_e)\ncls_tok = np.array([[0.5, 0.5, -0.5, -0.5]], dtype=np.float64)\npos_emb = np.array(\n    [\n        [0.5, 0.5, -0.5, -0.5],\n        [0.5, 0.5, -0.5, -0.5],\n        [0.5, -0.5, 0.5, -0.5],\n        [-0.5, 0.5, 0.5, -0.5],\n        [1.0, -1.0, -1.0, 1.0],\n    ],\n    dtype=np.float64,\n)\neye4 = np.eye(4, dtype=np.float64)\nres = vit_preln_attention_step(\n    p_tokens, cls_tok, pos_emb, w_q=eye4, w_k=eye4, w_v=eye4, w_o=eye4, num_heads=2\n)\nprint(\"patch_tokens_shape:\", p_tokens.shape)\nprint(\"patch_tokens:\", np.round(p_tokens, 4).tolist())\nprint(\"cls_attn_head0:\", res[\"cls_attn_weights\"][0])\nprint(\"cls_out:\", res[\"out_tokens\"][0])",
@@ -165,10 +176,49 @@
         "Để chia `num_heads` đầu, reshape `(T, d_model)` thành `(T, num_heads, d_k)` và chuyển sang `(num_heads, T, d_k)`, tính `softmax((Q @ K^T) / sqrt(d_k))` ổn định số học bằng cách trừ `max` trên trục cuối trước khi lấy `exp`."
       ],
       "solution": "import numpy as np\n\ndef bgr_uint8_to_patch_tokens(\n    image_bgr: np.ndarray,\n    patch_size: int,\n    proj_weight: np.ndarray,\n    proj_bias: np.ndarray | None = None,\n) -> np.ndarray:\n    img = np.asarray(image_bgr)\n    if img.ndim != 3 or img.shape[0] == 0 or img.shape[1] == 0 or img.shape[2] != 3:\n        raise ValueError(\"image_bgr phải có dạng (H, W, 3) khác rỗng.\")\n    if img.dtype != np.uint8:\n        raise ValueError(\"image_bgr phải có kiểu uint8 trong đoạn [0, 255].\")\n    if not isinstance(patch_size, (int, np.integer)) or patch_size < 1:\n        raise ValueError(\"patch_size phải là số nguyên >= 1.\")\n    h, w, _ = img.shape\n    if h % patch_size != 0 or w % patch_size != 0:\n        raise ValueError(\"Chiều cao H và chiều rộng W phải chia hết cho patch_size.\")\n    patch_dim = 3 * int(patch_size) * int(patch_size)\n    w_proj = np.asarray(proj_weight, dtype=np.float32)\n    if w_proj.ndim != 2 or w_proj.shape[0] != patch_dim or w_proj.shape[1] < 1:\n        raise ValueError(f\"proj_weight phải có dạng ({patch_dim}, d_model) với d_model >= 1.\")\n    d_model = w_proj.shape[1]\n    if proj_bias is not None:\n        b_proj = np.asarray(proj_bias, dtype=np.float32)\n        if b_proj.shape != (d_model,):\n            raise ValueError(f\"proj_bias phải có dạng ({d_model},).\")\n    else:\n        b_proj = np.zeros((d_model,), dtype=np.float32)\n    rgb_chw = np.transpose(img[..., ::-1].astype(np.float32) / 255.0, (2, 0, 1))\n    gh, gw = h // int(patch_size), w // int(patch_size)\n    patches = (\n        rgb_chw.reshape(3, gh, int(patch_size), gw, int(patch_size))\n        .transpose(1, 3, 0, 2, 4)\n        .reshape(gh * gw, patch_dim)\n    )\n    return (patches @ w_proj + b_proj).astype(np.float32)\n\ndef vit_preln_attention_step(\n    patch_tokens: np.ndarray,\n    cls_token: np.ndarray,\n    pos_embed: np.ndarray,\n    w_q: np.ndarray,\n    w_k: np.ndarray,\n    w_v: np.ndarray,\n    w_o: np.ndarray,\n    num_heads: int,\n    eps: float = 1e-5,\n) -> dict[str, object]:\n    p_tok = np.asarray(patch_tokens, dtype=np.float64)\n    c_tok = np.asarray(cls_token, dtype=np.float64)\n    pos = np.asarray(pos_embed, dtype=np.float64)\n    if p_tok.ndim != 2 or p_tok.shape[0] < 1 or p_tok.shape[1] < 1:\n        raise ValueError(\"patch_tokens phải có dạng (N_p, d_model) với N_p >= 1, d_model >= 1.\")\n    n_patches, d_model = p_tok.shape\n    seq_len = 1 + n_patches\n    if c_tok.shape != (1, d_model):\n        raise ValueError(f\"cls_token phải có dạng (1, {d_model}).\")\n    if pos.shape != (seq_len, d_model):\n        raise ValueError(f\"pos_embed phải có dạng ({seq_len}, {d_model}).\")\n    if not isinstance(num_heads, (int, np.integer)) or num_heads < 1 or d_model % int(num_heads) != 0:\n        raise ValueError(\"num_heads phải là số nguyên >= 1 và là ước của d_model.\")\n    if eps <= 0:\n        raise ValueError(\"eps phải > 0.\")\n    wq = np.asarray(w_q, dtype=np.float64)\n    wk = np.asarray(w_k, dtype=np.float64)\n    wv = np.asarray(w_v, dtype=np.float64)\n    wo = np.asarray(w_o, dtype=np.float64)\n    for mat_name, mat in ((\"w_q\", wq), (\"w_k\", wk), (\"w_v\", wv), (\"w_o\", wo)):\n        if mat.shape != (d_model, d_model):\n            raise ValueError(f\"{mat_name} phải có dạng ({d_model}, {d_model}).\")\n    tokens = np.vstack([c_tok, p_tok]) + pos\n    mean = np.mean(tokens, axis=-1, keepdims=True)\n    var = np.var(tokens, axis=-1, keepdims=True)\n    normed = (tokens - mean) / np.sqrt(var + eps)\n    h = int(num_heads)\n    d_k = d_model // h\n    q = (normed @ wq).reshape(seq_len, h, d_k).transpose(1, 0, 2)\n    k = (normed @ wk).reshape(seq_len, h, d_k).transpose(1, 0, 2)\n    v = (normed @ wv).reshape(seq_len, h, d_k).transpose(1, 0, 2)\n    scores = np.matmul(q, k.transpose(0, 2, 1)) / np.sqrt(float(d_k))\n    shifted = scores - np.max(scores, axis=-1, keepdims=True)\n    exp_s = np.exp(shifted)\n    attn_weights = exp_s / np.sum(exp_s, axis=-1, keepdims=True)\n    context = np.matmul(attn_weights, v).transpose(1, 0, 2).reshape(seq_len, d_model)\n    out_tokens = tokens + (context @ wo)\n    return {\n        \"out_tokens\": np.round(out_tokens, 4).tolist(),\n        \"cls_attn_weights\": np.round(attn_weights[:, 0, :], 4).tolist(),\n    }",
+      "explanation": "Tầng `Pre-LN` chuẩn hóa token trước khi tính `Multi-Head Self-Attention` và cộng residual giữ luồng gradient ổn định, trong đó hàng đầu của ma trận attention cho thấy `[CLS]` đang dồn trọng số vào patch nào.",
       "rubric": [
         "Kiểm tra đầy đủ số chiều, kiểu uint8, tính chia hết của H và W cho patch_size, số head chia hết d_model và eps > 0.",
         "Chuyển chính xác BGR sang RGB, chuẩn hóa [0, 1] float32, cắt patch theo thứ tự row-major và kênh (C, P, P).",
         "Ghép [CLS], cộng Positional Embedding, tính LayerNorm Pre-LN, Multi-Head Self-Attention ổn định số học và kết nối Residual."
+      ]
+    },
+    {
+      "id": "cv-15-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Thay đầu phân loại torchvision.models.vit_b_16 cho số lớp tùy ý",
+      "prompt": "Hoàn thiện hàm `adapt_vit_b16_head_offline(num_classes=5)` khởi tạo `torchvision.models.vit_b_16(weights=None)`, thay đúng lớp tuyến tính `vit.heads.head` sang `num_classes`, chạy thử ở `.eval()` trên tensor `(1, 3, 224, 224)` và trả về `{'logits_shape': ..., 'total_params': ...}`.",
+      "starterCode": "import torch\nimport torch.nn as nn\nimport torchvision.models as tv_models\n\ndef adapt_vit_b16_head_offline(num_classes: int = 5) -> dict[str, object]:\n    # Khởi tạo vit_b_16(weights=None), thay vit.heads.head và đếm tổng tham số\n    pass\n\nprint(\"ex2:\", adapt_vit_b16_head_offline(num_classes=5))",
+      "sampleInput": "num_classes=5 với vit_b_16(weights=None)",
+      "sampleOutput": "ex2: {'logits_shape': (1, 5), 'total_params': 85802501}",
+      "hints": [
+        "Trong `torchvision.models.vit_b_16`, đầu phân loại nằm tại `vit.heads.head`, không phải `.fc` như ResNet.",
+        "Lấy chiều đầu vào bằng `vit.heads.head.in_features` (`768`)."
+      ],
+      "solution": "import torch\nimport torch.nn as nn\nimport torchvision.models as tv_models\n\ndef adapt_vit_b16_head_offline(num_classes: int = 5) -> dict[str, object]:\n    vit = tv_models.vit_b_16(weights=None)\n    vit.heads.head = nn.Linear(vit.heads.head.in_features, num_classes)\n    vit.eval()\n    with torch.no_grad():\n        logits = vit(torch.zeros((1, 3, 224, 224), dtype=torch.float32))\n    total_params = sum(p.numel() for p in vit.parameters())\n    return {\"logits_shape\": tuple(logits.shape), \"total_params\": int(total_params)}",
+      "explanation": "Thay `vit.heads.head` chuyển đổi đầu ra từ `1000` lớp ImageNet sang `5` lớp tùy ý với tổng cộng `85.80M` tham số.",
+      "rubric": [
+        "Dùng `weights=None` và thay đúng `vit.heads.head`.",
+        "Trả về `logits_shape == (1, 5)` và `total_params == 85802501`."
+      ]
+    },
+    {
+      "id": "cv-15-ex3",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Tính độ dài chuỗi token và chi phí ma trận chú ý T^2 của ViT",
+      "prompt": "Viết hàm `compute_vit_sequence_stats(img_h, img_w, patch_size)` kiểm tra kích thước dương và chia hết cho `patch_size` (ném `ValueError` nếu sai), sau đó trả về số lượng patch `n_patches`, độ dài chuỗi `seq_len = 1 + n_patches` (tính cả `[CLS]`) và số phần tử ma trận Self-Attention trên mỗi đầu `attn_elements_per_head = seq_len ** 2`.",
+      "starterCode": "def compute_vit_sequence_stats(img_h: int, img_w: int, patch_size: int) -> dict[str, int]:\n    # Tính n_patches, seq_len và attn_elements_per_head\n    pass\n\nprint(\"ex3_224_p16:\", compute_vit_sequence_stats(224, 224, 16))",
+      "sampleInput": "img_h=224, img_w=224, patch_size=16",
+      "sampleOutput": "ex3_224_p16: {'n_patches': 196, 'seq_len': 197, 'attn_elements_per_head': 38809}",
+      "hints": [
+        "Khi kích thước ảnh tăng gấp đôi theo mỗi cạnh (`224 -> 448`), số patch tăng `4` lần và kích thước ma trận attention tăng `16` lần.",
+        "Kiểm tra điều kiện `img_h % patch_size != 0 or img_w % patch_size != 0`."
+      ],
+      "solution": "def compute_vit_sequence_stats(img_h: int, img_w: int, patch_size: int) -> dict[str, int]:\n    if img_h <= 0 or img_w <= 0 or patch_size <= 0 or img_h % patch_size != 0 or img_w % patch_size != 0:\n        raise ValueError(\"H và W phải dương và chia hết cho patch_size.\")\n    n_patches = (img_h // patch_size) * (img_w // patch_size)\n    seq_len = 1 + n_patches\n    return {\"n_patches\": n_patches, \"seq_len\": seq_len, \"attn_elements_per_head\": seq_len * seq_len}",
+      "explanation": "Với ảnh `224 x 224` chia patch `16 x 16`, ta thu được `14 x 14 = 196` patch cộng `1` `[CLS]` thành chuỗi `197`, tạo ma trận chú ý `197 x 197 = 38,809` phần tử mỗi head.",
+      "rubric": [
+        "Kiểm tra chia hết và dương cho cả ba tham số.",
+        "Tính đúng `196`, `197` và `38809`."
       ]
     }
   ],

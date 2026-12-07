@@ -1,154 +1,253 @@
 {
   "id": "ml-20",
   "slug": "imbalanced-classification",
-  "course": "machine-learning",
-  "order": 20,
-  "title": "Phân loại dữ liệu mất cân bằng",
-  "englishTitle": "Imbalanced Classification",
+  "course": "ml-advanced",
+  "order": 5,
+  "title": "Xử lý dữ liệu mất cân bằng (Imbalanced Learning)",
+  "englishTitle": "Imbalanced Learning",
   "difficulty": "intermediate",
   "estimatedMinutes": 14,
   "prerequisites": [
+    "ml-14",
     "ml-17",
     "ml-18"
   ],
   "tags": [
     "imbalanced",
-    "smote",
-    "pr-auc"
+    "class-weight",
+    "pr-auc",
+    "threshold",
+    "smote"
   ],
   "sources": [
     "sklearn",
+    "imblearn-docs",
     "islp"
+  ],
+  "libraries": [
+    "pandas",
+    "scikit-learn"
+  ],
+  "objectives": [
+    "Hiểu vì sao Accuracy đánh lừa trên bài toán lệch lớp và chuyển sang PR-AUC, F1/F2 và chi phí sai sót.",
+    "Sử dụng class_weight, threshold tuning và resampling chỉ bên trong từng fold CV.",
+    "Biết khi nào nên giữ nguyên xác suất gốc kèm calibration thay vì SMOTE."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Phân loại dữ liệu mất cân bằng** là tập hợp kỹ thuật huấn luyện, tái lấy mẫu và hiệu chỉnh ngưỡng cho bài toán nhị phân khi lớp dương chỉ chiếm `0.1%` đến `5%`. Nó ngăn mô hình đoán toàn lớp đa số (Accuracy `99%`, Recall bằng không) hoặc dùng ngưỡng `0.50` khiến bỏ sót hầu hết ca gian lận và bệnh hiếm.\n\nGiải pháp chuẩn phối hợp ba khâu: đánh giá bằng **PR-AUC** (`ml-17`), tăng phạt lớp thiểu số bằng **`class_weight=\"balanced\"`** hoặc sinh mẫu **SMOTE**, rồi quét lại ngưỡng $\\tau^*$ trên xác suất **Out-of-Fold (OOF)**. Trong từng train fold đã chuẩn hóa, SMOTE nội suy giữa điểm gốc $x^{(i)}$ và láng giềng cùng lớp $x^{(\\text{nn})}$ với $\\lambda \\sim \\mathcal{U}(0, 1)$:\n\n$$\nx_{\\text{syn}} = x^{(i)} + \\lambda \\left( x^{(\\text{nn})} - x^{(i)} \\right)\n$$\n\nMọi bước chuẩn hóa và SMOTE chỉ chạy bên trong train fold, giữ nguyên tỷ lệ lệch gốc ở validation và test; cả `class_weight` lẫn SMOTE đều đẩy xác suất lên cao nên buộc chỉnh lại $\\tau^*$.\n\n![Sơ đồ phân loại dữ liệu mất cân bằng: SMOTE trong từng fold, nội suy thiểu số và tối ưu ngưỡng theo PR-AUC](/diagrams/ml-20.svg)\n\n**Quan sát hình:** Khối 1 đối chiếu luồng `SAI` (SMOTE trước CV làm rò rỉ sang Validation) với `ĐÚNG` (`SMOTE chỉ trong Train Fold`). Khối 2 vẽ điểm nội suy `x_syn` giữa `x_i` và `x_nn`. Khối 3 dịch điểm cắt `tau* (max F1)` trên đường cong PR.\n\n| Chiến lược | Tác động | Khi nào ưu tiên / Lưu ý |\n| --- | --- | --- |\n| **`class_weight=\"balanced\"`** | Tăng phạt lỗi lớp thiểu số | Mặc định nhanh cho Logistic, SVM, GBDT |\n| **SMOTE trong từng fold** | Nội suy thêm mẫu thiểu số | Lớp thiểu số thưa trên biến số thực; tránh one-hot thưa |\n| **Chỉnh ngưỡng trên OOF** | Chọn $\\tau^*$ theo $F_\\beta$ hoặc chi phí | Bắt buộc dùng, nhất là sau weight hoặc SMOTE |\n\n**Khi nào dùng và ví dụ:** Trên dữ liệu bảng dùng GBDT, ưu tiên `class_weight` kết hợp chỉnh ngưỡng OOF trước khi dùng SMOTE. Trong `ml-20.py` (`1,600` mẫu, `5.06%` dương), SMOTE trước CV cho `CV F1 = 0.9934` ảo do rò rỉ, còn đặt trong từng fold cho `CV PR-AUC = 0.8866` (`Test PR-AUC = 0.8192`). Với `HistGradientBoosting(class_weight=\"balanced\")`, chỉnh ngưỡng OOF về `tau = 0.385` nâng `Test F1` từ `0.7429` lên `0.7895`.",
-    "core": "## Trọng số lớp, dịch chuyển xác suất và nội suy SMOTE\n\nXét bài toán nhị phân $n = n_0 + n_1$ với lớp thiểu số $1 \\le n_1 \\ll n_0$. Khi huấn luyện Cross-Entropy có trọng số lớp $w_c > 0$, quy ước `class_weight=\"balanced\"` đặt:\n\n$$\nw_c = \\frac{n}{2 \\, n_c} \\implies \\frac{w_1}{w_0} = \\frac{n_0}{n_1}\n$$\n\nNhân thêm tỷ lệ $r = w_1 / w_0$ làm tổng gradient lớp thiểu số cân bằng với lớp đa số, nhưng về mặt xác suất Bayes, tỷ số odds đầu ra bị nhân lên $r$ lần:\n\n$$\n\\frac{\\hat{p}_{\\text{weighted}}(x)}{1 - \\hat{p}_{\\text{weighted}}(x)} = r \\cdot \\frac{\\hat{p}_{\\text{orig}}(x)}{1 - \\hat{p}_{\\text{orig}}(x)}\n$$\n\nDo đó $\\hat{p}_{\\text{weighted}}(x)$ không còn phản ánh xác suất thực đã hiệu chuẩn và ngưỡng `0.50` không còn hợp lệ.\n\nThay vì gán trọng số, **SMOTE** sinh mẫu tổng hợp từ ma trận lớp thiểu số $X_{\\min} \\in \\mathbb{R}^{n_1 \\times d}$ ($n_1 \\ge 2$). Với mỗi điểm gốc $x^{(i)}$, chọn ngẫu nhiên một trong $k$ láng giềng gần nhất $x^{(\\text{nn})}$ trong $X_{\\min}$ và hệ số $\\lambda \\sim \\mathcal{U}(0, 1)$:\n\n$$\nx_{\\text{syn}} = x^{(i)} + \\lambda \\left( x^{(\\text{nn})} - x^{(i)} \\right)\n$$\n\n- **Giả định và điều kiện dùng**: SMOTE giả định vùng lồi giữa hai điểm thiểu số gần nhau vẫn thuộc lớp thiểu số và khoảng cách Euclid có nghĩa đồng đều. Do đó bắt buộc chuẩn hóa (`StandardScaler`) bên trong từng fold trước SMOTE, và tránh lạm dụng SMOTE khi dữ liệu toàn biến one-hot thưa nhiều chiều.\n\n## So sánh các chiến lược và tối ưu ngưỡng OOF\n\n| Chiến lược | Cơ chế tác động | Ảnh hưởng tới xác suất $\\hat{p}$ | Lưu ý khi triển khai |\n| --- | --- | --- | --- |\n| **`class_weight=\"balanced\"`** | Tăng phạt sai sót lớp thiểu số trong loss | Đẩy $\\hat{p}$ tăng lên theo tỷ lệ $n_0/n_1$ | Nhanh, không tạo dữ liệu giả; buộc chỉnh lại $\\tau^*$ |\n| **SMOTE trong từng fold** | Nội suy tuyến tính thêm mẫu thiểu số trên train fold | Làm đặc vùng thiểu số, đẩy $\\hat{p}$ tăng cao | Phải đứng sau `StandardScaler` và chỉ trong train fold |\n| **Chỉnh ngưỡng trên OOF** | Chọn $\\tau^* = \\arg\\max_\\tau F_\\beta(\\tau)$ hoặc min chi phí | Không làm đổi ranking (PR-AUC giữ nguyên) | Quét trên `oof_probs`, khóa $\\tau^*$ trước khi đo test |\n\nTrên ví dụ 6 mẫu trong `ml-20.py` và hai điểm 2D $A=(1, 2), B=(2, 4)$ với $\\lambda = 0.4$, nội suy SMOTE tạo $x_{\\text{syn}} = [1.4, 2.8]$. Với thước đo, luôn ưu tiên **PR-AUC (AP)** (`ml-17`) vì mốc ngẫu nhiên bằng đúng tỷ lệ dương $\\pi = n_1 / n$ và chọn $\\tau^*$ theo $F_\\beta$ ($\\beta = 2$ đặt trọng số $\\beta^2 = 4$ cho Recall).\n\n**Ví dụ tính bằng tay SMOTE và PR-AUC / $F_1$:**\n- **Nội suy SMOTE 2D**: Cho 3 mẫu thiểu số $A = [1, 2]^\\top, B = [2, 4]^\\top, C = [4, 3]^\\top$. Khoảng cách từ $A$ tới $B$ là $\\sqrt{5} \\approx 2.2361$, gần hơn $C$ ($\\sqrt{10} \\approx 3.1623$). Chọn $B$ làm láng giềng với $\\lambda = 0.4$ cho $x_{\\text{syn}} = [1, 2]^\\top + 0.4([2, 4]^\\top - [1, 2]^\\top) = [1.4, 2.8]^\\top$.\n- **Tính PR-AUC và $F_1$ trên $n = 6$ mẫu ($n_1 = 2, n_0 = 4$)** với $\\hat{p} = [0.90, 0.70, 0.60, 0.40, 0.20, 0.10]$ và $y = [1, 0, 1, 0, 0, 0]$: chỉ tại hai vị trí dương $m = 1$ ($P_1 = 1/1, \\Delta R_1 = 0.50$) và $m = 3$ ($P_3 = 2/3, \\Delta R_3 = 0.50$) làm Recall tăng, cho $\\mathrm{AP} = 0.5 \\times 1.0 + 0.5 \\times \\frac{2}{3} = \\frac{5}{6} \\approx 0.8333$ (trong khi $\\mathrm{ROC\\text{-}AUC} = \\frac{4 + 3}{8} = 0.8750$). Tại ngưỡng $\\tau = 0.80$, $\\mathrm{TP}=1, \\mathrm{FP}=0, \\mathrm{FN}=1 \\implies F_1 = 0.6667$; tại $\\tau = 0.60$ (hoặc $0.50$), $\\mathrm{TP}=2, \\mathrm{FP}=1, \\mathrm{FN}=0 \\implies P = 2/3, R = 1.0, F_1 = 0.8000$.\n\n## Quy trình chuẩn và thực hành SMOTE sạch trong Fold\n\nQuy trình xử lý dữ liệu lệch lớp an toàn gồm năm bước: (1) tách phân tầng `X_dev` và đóng băng `X_test` ngay từ đầu (`stratify=y`); (2) dùng `StratifiedKFold` trên `X_dev`; (3) chỉ gọi `StandardScaler().fit_transform` rồi `smote_resample` trên tập `train fold`, giữ `val fold` ở phân phối gốc; (4) thu thập xác suất OOF để so sánh PR-AUC và chọn ngưỡng $\\tau^*$ theo $F_\\beta$ hoặc hàm chi phí; (5) huấn luyện lại trên `X_dev` và kiểm chứng một lần trên `X_test` với $\\tau^*$ đã khóa.\n\nĐoạn code dưới đây trích từ [ml-20.py](file:///c:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/machine-learning/ml-20.py) minh họa lõi nội suy SMOTE chỉ dùng trên train fold:\n\n```python\nX_min = X_arr[y_arr == min_class]\nk = min(k_neighbors, n_min - 1)\nnn = NearestNeighbors(n_neighbors=k + 1, metric=\"euclidean\").fit(X_min)\nneighbor_indices = nn.kneighbors(X_min, return_distance=False)[:, 1:]\n\nrng = np.random.default_rng(random_state)\nbase_indices = rng.integers(0, n_min, size=n_synthetic)\npicked_neighbors = rng.integers(0, k, size=n_synthetic)\nlambdas = rng.random(size=(n_synthetic, 1))\n\nX_syn = X_min[base_indices] + lambdas * (\n    X_min[neighbor_indices[base_indices, picked_neighbors]] - X_min[base_indices]\n)\nX_res = np.vstack([X_arr, X_syn])\ny_res = np.concatenate([y_arr, np.full(n_synthetic, min_class, dtype=y_arr.dtype)])\n```\n\n- **Tác hại rò rỉ khi SMOTE trước CV (`ml-20.py`, `1,600` mẫu, `5.06%` dương, tách `1,200` Dev và `400` Test có `20` mẫu dương)**: Chạy `StandardScaler` và `SMOTE` trước `StratifiedKFold` khiến `CV PR-AUC = 0.9998` và `CV F1 = 0.9934` ảo vì mẫu nội suy nằm sát hàng xóm rơi vào validation fold; đặt đúng cả hai bước vào trong từng fold cho kết quả trung thực `CV PR-AUC = 0.8866` (`CV F1 = 0.8403`), sát với `Test PR-AUC = 0.8192` (`Test F1 = 0.8205`).\n- **Ngưỡng `0.50` phá hỏng mô hình có trọng số**: Trên `LogisticRegression`, giữ nguyên không can thiệp đạt `OOF PR-AUC = 0.6620`, chỉnh ngưỡng OOF xuống `0.360` nâng `Test F1` từ `0.5806` lên `0.6061`. Khi bật `class_weight=\"balanced\"`, `F1@0.5` rơi xuống `0.3546` do xác suất bị đẩy cao, nhưng chỉnh lại ngưỡng OOF lên `tau = 0.896` giúp `OOF F1` hồi phục ngay lên `0.5905` (tương tự `LogReg + SMOTE` tăng từ `0.4916` lên `0.6415` tại `tau = 0.825`).\n- **Tối ưu ngưỡng nâng mạnh mô hình cây**: `HistGradientBoostingClassifier(class_weight=\"balanced\")` đạt `OOF PR-AUC = 0.8859`, `Test PR-AUC = 0.8344`; áp dụng ngưỡng `tau = 0.385` học từ OOF lên test giúp `F1` tăng từ `0.7429` lên `0.7895` (`Precision = 0.8333, Recall = 0.7500`).\n- **Tránh nội suy trên biến rời rạc thưa và năm lỗi hay gặp**: Với dữ liệu bảng hiện đại dùng cây GBDT, thường ưu tiên `class_weight` hoặc `scale_pos_weight` kèm chỉnh ngưỡng OOF trước khi dùng SMOTE; chỉ cân nhắc SMOTE bên trong từng fold khi lớp thiểu số quá thưa với đặc trưng số thực liên tục đã chuẩn hóa, và tránh SMOTE khi có hàng trăm cột one-hot thưa vì phép nội suy dễ sinh điểm vô nghĩa nằm xen vào vùng lớp đa số.\n\nNăm lỗi cần tránh tuyệt đối gồm: (1) tái lấy mẫu SMOTE trước khi chia `StratifiedKFold` làm điểm nội suy rò rỉ sang validation fold; (2) chạy SMOTE trước khi chuẩn hóa thang đo khiến cột biên độ lớn chi phối láng giềng Euclid; (3) giữ nguyên ngưỡng mặc định `0.50` sau khi dùng `class_weight=\"balanced\"` hay SMOTE làm tăng vọt báo động giả; (4) quét ngưỡng $\\tau^*$ trực tiếp trên tập `X_test`; và (5) chỉ báo cáo Accuracy hoặc ROC-AUC mà quên PR-AUC cùng ma trận nhầm lẫn tại ngưỡng vận hành.",
-    "summary": "## Kiến thức cần nhớ\n\n- Không đánh giá bài toán lệch lớp bằng Accuracy đơn lẻ; dùng PR-AUC để chọn mô hình và $F_\\beta$ hoặc chi phí để chọn ngưỡng quyết định.\n- Mọi phép chuẩn hóa và tái lấy mẫu SMOTE bắt buộc thực hiện riêng bên trong tập train của từng fold, giữ nguyên validation và test ở tỷ lệ lệch tự nhiên.\n- Cả `class_weight=\"balanced\"` lẫn SMOTE đều làm dịch chuyển xác suất dự đoán, nên bắt buộc phải tối ưu lại ngưỡng $\\tau^*$ trên xác suất OOF.\n- Dùng `NearestNeighbors(..., n_neighbors=k + 1)[:, 1:]` để loại bỏ chính điểm gốc khỏi danh sách láng giềng khi cài đặt SMOTE.",
-    "deep": "## Đào sâu: Giới hạn của SMOTE và hiệu chỉnh xác suất (Calibration Curves)\n\nDù hiệu quả trên không gian liên tục thấp chiều, SMOTE chuẩn dễ gặp ba hạn chế: sinh nhiễu giữa vùng lớp đa số nếu một điểm thiểu số nằm cô lập (Borderline-SMOTE và ADASYN khắc phục bằng cách chỉ nội suy các điểm vùng biên khó phân biệt), suy giảm chất lượng khoảng cách Euclid ở không gian nhiều chiều, và làm lệch xác suất hậu nghiệm tương tự `class_weight`.\n\nKhi hệ thống cần **xác suất thật đáng tin cậy** (ví dụ tính kỳ vọng thiệt hại tiền tệ hoặc ngưỡng Bayes $\\tau_{\\text{Bayes}} = C_{\\text{FP}} / (C_{\\text{FP}} + C_{\\text{FN}})$) thay vì chỉ xếp hạng thứ tự, ta cần kiểm tra **đường cong hiệu chỉnh (Calibration Curve / Reliability Diagram)**: chia xác suất dự đoán $[0, 1]$ thành các bin rồi vẽ trung bình xác suất dự đoán trên trục hoành theo tần suất dương thật trên trục tung; mô hình hiệu chuẩn hoàn hảo nằm đúng trên đường chéo $y = x$.\n\nNếu mô hình bị lệch xác suất do `class_weight`, SMOTE, hay cấu trúc cây (như Random Forest thường đẩy xác suất ra xa `0` và `1` kém sắc nét), có hai cách hiệu chỉnh trên tập validation riêng hoặc `CalibratedClassifierCV`:\n- **Platt Scaling (`method=\"sigmoid\"`)**: Khớp một hàm Logistic 1D $\\hat{p}_{\\text{cal}} = \\sigma(a f(x) + b)$ lên đầu ra thô, ít tham số nên ổn định khi dữ liệu ít.\n- **Isotonic Regression (`method=\"isotonic\"`)**: Khớp một hàm đơn điệu tăng bậc thang phi tham số, linh hoạt hơn nhưng đòi hỏi hàng nghìn mẫu validation để không quá khớp. Với tỷ số odds bị nhân $r = w_1/w_0$ từ `class_weight`, biến đổi nghịch đảo $\\text{logit}(\\hat{p}_{\\text{orig}}) = \\text{logit}(\\hat{p}_{\\text{weighted}}) - \\ln r$ cũng khôi phục trực tiếp hiệu chuẩn Bayes.\n\n## Tài liệu tham khảo\n\n- scikit-learn developers (nguồn `sklearn`), *Precision-Recall* (`precision_recall_curve`, `average_precision_score`), *Stratified k-fold* và *LogisticRegression / HistGradientBoostingClassifier (`class_weight`)*.\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 4 (Classification, mục Sensitivity, Specificity, ROC Curves và Thresholding).\n- Nitesh V. Chawla, Kevin W. Bowyer, Lawrence O. Hall, W. Philip Kegelmeyer (2002), *SMOTE: Synthetic Minority Over-sampling Technique*, Journal of Artificial Intelligence Research, tập 16, trang 321-357."
+    "quick": "## Bài toán thực tế\n\nTrên dữ liệu phát hiện giao dịch gian lận (`5%` ca dương) hoặc dự đoán khách hàng rời bỏ (`datasets/telecom_churn.csv`, `26.5%` rời bỏ), một mô hình ngây thơ đoán toàn bộ là lớp đa số vẫn đạt `Accuracy = 94.5%` trong khi bỏ sót `100%` ca cần bắt (`Recall = 0`). Hơn nữa, chi phí bỏ sót một khách hàng rời bỏ hoặc một giao dịch gian lận (`FN`, ví dụ thiệt hại `6` đơn vị) thường đắt hơn nhiều lần chi phí gửi ưu đãi nhầm cho khách ở lại (`FP`, `1` đơn vị). Bài học này trình bày bộ công cụ xử lý mất cân bằng lớp an toàn: chọn thước đo **PR-AUC**, gán trọng số **`class_weight=\"balanced\"`**, tối ưu ngưỡng $\\tau^*$ theo **$F_1 / F_2$ / chi phí**, thực hiện **SMOTE sạch trong từng fold CV** và hiểu rõ đánh đổi với **Calibration**.\n\n## Lý thuyết đủ dùng\n\nKhi lớp thiểu số chiếm tỷ lệ nhỏ $\\pi = n_1 / n \\ll 0.5$, hai vấn đề xảy ra đồng thời: thứ nhất, thước đo `Accuracy` và thậm chí `ROC-AUC` bị pha loãng bởi số lượng `TN` khổng lồ; thứ hai, ngưỡng quyết định mặc định $\\tau = 0.50$ hiếm khi khớp với tỷ lệ chi phí thực tế.\n\n1. **Ưu tiên PR-AUC (Average Precision) và $F_\\beta$ / Chi phí:** PR-AUC bỏ qua `TN`, lấy nền ngẫu nhiên bằng đúng tỷ lệ dương $\\pi$ nên phản ánh trung thực mức độ báo động giả (`FP`). Tại điểm vận hành $\\tau$, dùng $F_2$ (ưu tiên Recall gấp đôi Precision) hoặc cực tiểu hóa tổng chi phí:\n\n$$\nF_\\beta = (1 + \\beta^2)\\frac{\\text{Precision}\\cdot\\text{Recall}}{\\beta^2\\text{Precision} + \\text{Recall}}, \\qquad \\text{Cost}(\\tau) = C_{\\text{FP}}\\cdot\\text{FP}(\\tau) + C_{\\text{FN}}\\cdot\\text{FN}(\\tau)\n$$\n\n2. **Tác động của `class_weight=\"balanced\"` lên xác suất:** Đặt trọng số nghịch đảo tần suất $w_c = \\frac{n}{2\\,n_c}$ nhân tỷ lệ phạt lớp thiểu số lên $r = n_0 / n_1$, nhưng đồng thời làm **dịch chuyển xác suất dự đoán $\\hat{p}$ tăng lên**:\n\n$$\n\\frac{\\hat{p}_{\\text{weighted}}(x)}{1 - \\hat{p}_{\\text{weighted}}(x)} = \\frac{n_0}{n_1} \\cdot \\frac{\\hat{p}_{\\text{orig}}(x)}{1 - \\hat{p}_{\\text{orig}}(x)}\n$$\n\nVì vậy cả `class_weight=\"balanced\"` lẫn **SMOTE** ($x_{\\text{syn}} = x^{(i)} + \\lambda(x^{(\\text{nn})} - x^{(i)})$) đều làm thay đổi thang xác suất gốc, buộc phải tối ưu lại ngưỡng $\\tau^*$ trên dự đoán **Out-of-Fold (OOF)** hoặc hiệu chỉnh lại bằng `CalibratedClassifierCV` khi cần xác suất thật.\n\n![Sơ đồ phân loại dữ liệu mất cân bằng: SMOTE trong từng fold, nội suy thiểu số và tối ưu ngưỡng theo PR-AUC](/diagrams/ml-20.svg)\n\n**Quan sát hình:** Khối 1 chỉ ra lỗi chí mạng khi chạy `SMOTE` trước `StratifiedKFold`: các điểm nội suy sinh ra gần bản gốc sẽ rơi lẫn vào cả train fold và validation fold gây rò rỉ dữ liệu nặng; luồng đúng bắt buộc đặt `StandardScaler` và `SMOTE` hoàn toàn bên trong train fold. Khối 2 minh họa công thức nội suy tuyến tính $x_{\\text{syn}}$ giữa $x_i$ và láng giềng cùng lớp $x_{\\text{nn}}$. Khối 3 cho thấy dịch điểm cắt $\\tau^*$ trên đường cong PR để tối ưu vận hành thay vì dùng cứng `0.50`.\n\n**Đầu vào và đầu ra:** Đầu vào là bảng đặc trưng lệch lớp `(n_samples, n_features)` với nhãn nhị phân `0/1`; đầu ra gồm mô hình xếp hạng tốt (`PR-AUC` cao) và ngưỡng vận hành $\\tau^*$ khóa từ xác suất OOF hoặc xác suất đã hiệu chỉnh.\n\n**Khi nào nên dùng và không nên dùng từng kỹ thuật:**\n- **Ưu tiên `class_weight` + Threshold Tuning trên OOF:** Áp dụng mặc định cho hầu hết bài toán bảng dùng `LogisticRegression`, `RandomForest`, `HistGradientBoostingClassifier`, `XGBoost` (`scale_pos_weight`) vì nhanh, không tạo mẫu giả và giữ nguyên cấu trúc phân phối gốc khi cần hiệu chỉnh.\n- **Chỉ dùng SMOTE (trong fold CV):** Khi lớp thiểu số quá thưa trên không gian đặc trưng số thực liên tục đã chuẩn hóa; tránh dùng SMOTE khi dữ liệu chứa nhiều cột phân loại rời rạc hoặc hàng trăm cột one-hot thưa vì nội suy dễ tạo điểm vô nghĩa xen vào vùng đa số.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.average_precision_score.html)) | Tính PR-AUC, F1/F2, trọng số lớp, hiệu chỉnh xác suất và tìm láng giềng SMOTE | `average_precision_score`, `fbeta_score`, `brier_score_loss`, `HistGradientBoostingClassifier(class_weight=\"balanced\")`, `CalibratedClassifierCV`, `NearestNeighbors` | `(X, y)` -> xác suất OOF & ngưỡng tối ưu | Quên truyền `zero_division=0` ở `f1_score`/`fbeta_score` gây cảnh báo; quên loại chính điểm gốc `[:, 1:]` khi tìm k-NN cho SMOTE | `imbalanced-learn` (`imblearn.pipeline.Pipeline`) |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc `telecom_churn.csv`, tổng hợp bảng đối chiếu chiến lược | `pd.read_csv`, `DataFrame` | CSV -> `DataFrame` `(800, 8)` | Quên `stratify=y` khi chia tập khiến tỷ lệ lớp dương giữa Dev và Test bị lệch | `NumPy` cho dữ liệu thuần ma trận |\n| `imbalanced-learn` ([tài liệu](https://imbalanced-learn.org/stable/)) | Đóng gói `SMOTE` và `RandomUnderSampler` an toàn trong Pipeline CV | `imblearn.over_sampling.SMOTE`, `imblearn.pipeline.Pipeline` | `(X_train_fold, y_train_fold)` -> dữ liệu tái lấy mẫu | Dùng `SMOTE().fit_resample(X, y)` ngoài `imblearn.pipeline.Pipeline` trước `cross_val_score` gây rò rỉ nặng | Tự viết lõi `NearestNeighbors` trong từng train fold hoặc ưu tiên `class_weight` + threshold tuning |\n\n## Workflow thực tế\n\nQuy trình xử lý dữ liệu mất cân bằng chuẩn mực gồm 6 bước:\n\n1. **Tách phân tầng và khóa `X_test`:** Luôn dùng `train_test_split(..., stratify=y, random_state=42)` để bảo toàn tỷ lệ lớp thiểu số ở cả `Dev` và `Test`.\n2. **Đặt Baseline với `DummyClassifier` và dùng `PR-AUC`:** Đo `PR-AUC` của `DummyClassifier` (bằng đúng tỷ lệ lớp dương) để làm sàn so sánh thay cho `Accuracy`.\n3. **Chạy `StratifiedKFold` thu thập xác suất Out-of-Fold (`oof_probs`):** Nếu sử dụng tái lấy mẫu `SMOTE`, chỉ chạy `StandardScaler` và nội suy `SMOTE` bên trong `train fold` (`X_dev[tr_idx]`), giữ nguyên `val fold` ở phân phối gốc.\n4. **Thử nghiệm `class_weight=\"balanced\"` vs mô hình gốc:** Đối chiếu cả `PR-AUC` (khả năng xếp hạng) lẫn `brier_score_loss` (độ chính xác xác suất).\n5. **Quét ngưỡng $\\tau^*$ trên `oof_probs` theo mục tiêu nghiệp vụ:** Tối ưu $F_1$, $F_2$ (ưu tiên Recall), hoặc cực tiểu hóa hàm chi phí $C_{\\text{FP}}\\cdot\\text{FP} + C_{\\text{FN}}\\cdot\\text{FN}$. Tuyệt đối không quét $\\tau^*$ trên `X_test`.\n6. **Huấn luyện lại trên `X_dev` (và hiệu chỉnh bằng `CalibratedClassifierCV` nếu cần xác suất thật) rồi đo một lần trên `X_test`** tại đúng ngưỡng $\\tau^*$ đã khóa.",
+    "summary": "## Tổng kết nhanh\n\n- **Khi nào dùng:** Mọi bài toán phân loại mà lớp dương hiếm (`0.1% - 30%`) hoặc sai sót `FN` đắt hơn nhiều lần `FP`.\n- **Thước đo chuẩn:** Đánh giá khả năng xếp hạng bằng **PR-AUC (`average_precision_score`)** thay cho `Accuracy`; chốt điểm cắt vận hành bằng $F_1$, $F_2$ hoặc hàm chi phí.\n- **Chống Leakage với SMOTE:** Bắt buộc đặt `StandardScaler` và `SMOTE` vào trong từng `train fold` (hoặc dùng `imblearn.pipeline.Pipeline`), tuyệt đối không resample trước `StratifiedKFold`.\n- **Hệ quả của `class_weight` và `SMOTE`:** Cả hai đều đẩy xác suất dự đoán $\\hat{p}$ tăng cao hơn thực tế, làm tăng `Brier Score` và khiến ngưỡng `0.50` sai lệch.\n- **Khi nào chọn `Calibration` + Threshold Tuning:** Khi cần giữ phân phối xác suất chân thực để tính rủi ro kỳ vọng, hãy giữ phân phối gốc (hoặc bọc `CalibratedClassifierCV`) kết hợp chọn $\\tau^*$ trên OOF thay vì lạm dụng SMOTE.",
+    "practice": "## Giải thích code mẫu theo khối\n\nScript mẫu tại [ml-20.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/ml-advanced/ml-20.py) minh họa trên cả dữ liệu tổng hợp lệch `5%` và tập thực tế `datasets/telecom_churn.csv`:\n\n1. **Khối bẫy Accuracy (`demonstrate_accuracy_vs_pr_auc`):** Sinh bảng `1,600` mẫu có `~5%` lớp dương để đối chiếu `DummyClassifier`, `LogisticRegression` và `HistGradientBoostingClassifier` qua `Accuracy@0.5`, `F1@0.5`, `ROC-AUC` và `PR-AUC`.\n2. **Khối SMOTE an toàn vs rò rỉ (`smote_in_fold`, `compare_leaky_vs_cv_safe_smote`):** Cài đặt gọn thuật toán nội suy SMOTE bằng `NearestNeighbors(n_neighbors=k+1)` (cắt `[:, 1:]` bỏ chính điểm gốc) rồi đối chiếu hai kịch bản: chạy SMOTE trước `StratifiedKFold` (leaky) và chạy riêng trong từng `train fold` (CV-safe).\n3. **Khối tối ưu ngưỡng OOF (`sweep_optimal_thresholds`):** Quét lưới 181 điểm $\\tau \\in [0.05, 0.95]$ trên `oof_probs` để khóa ba ngưỡng $\\tau_{F1}^*$, $\\tau_{F2}^*$ và $\\tau_{\\text{cost}}^*$ (với $C_{\\text{FP}} = 1.0$, $C_{\\text{FN}} = 6.0$).\n4. **Khối đối chiếu trên `telecom_churn.csv` (`evaluate_churn_imbalanced_strategies`):** Chạy 5-fold OOF cho 4 chiến lược (`LogReg default`, `LogReg balanced`, `HistGB balanced`, `HistGB balanced + CalibratedClassifierCV`), so sánh `PR-AUC`, `Brier Score`, `F1@0.5`, `Cost@0.5`, `F2@tau_f2` và `Cost@tau_cost` trên tập `Test`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/ml-advanced/ml-20.py` trên cả tập tổng hợp lệch `5%` và `datasets/telecom_churn.csv` (`640` Dev, `160` Test):\n\n1. **Bẫy Accuracy trên tập tổng hợp lệch lớp (`5.5%` dương ở Test):**\n   - `Dummy (most_frequent)` đạt `Acc@0.5 = 0.9450` rất đẹp mắt nhưng `F1 = 0.0000` và `PR-AUC = 0.0550`.\n   - Trong khi `ROC-AUC` tăng từ `0.8565` (`LogReg`) lên `0.9082` (`HistGB`), thước đo `PR-AUC` cho thấy độ phân tách vượt trội hơn hẳn: tăng từ `0.4241` lên `0.6850`.\n2. **Thảm họa Data Leakage khi SMOTE trước CV (`1,600` mẫu, `5%` dương):**\n   - **SMOTE trước `StratifiedKFold` (Sai):** Cho điểm ảo `CV PR-AUC = 0.9929` và `CV F1@0.5 = 0.9566` vì các điểm nội suy giống hệt nhau bị chia sang cả train fold lẫn validation fold.\n   - **SMOTE chỉ trong từng Train Fold (Đúng):** Điểm `CV PR-AUC = 0.4962`, `CV F1@0.5 = 0.4503` (trung thực và không bị thổi phồng như `0.9929`), còn trên tập `Test` sạch đạt `Test PR-AUC = 0.7578`.\n3. **Đối chiếu chiến lược trên `datasets/telecom_churn.csv` ($C_{\\text{FP}}=1, C_{\\text{FN}}=6$):**\n   - `LogReg (default)`: `PR-AUC = 0.6563`, `Brier = 0.1333`, dùng ngưỡng mặc định `0.5` tốn chi phí tới `Cost@0.5 = 136.0`; nhưng chỉ cần chỉnh ngưỡng trên OOF (`tau_f2 = 0.135` và `tau_cost`), `F2` tăng lên `0.7570` và chi phí giảm gần một nửa xuống còn `69.0`!\n   - `LogReg (balanced)`: giữ nguyên `PR-AUC ~ 0.6542` (vì `class_weight` chỉ đổi thang xác suất của mô hình tuyến tính), làm `Brier` xấu đi từ `0.1333` thành `0.1524`, nhưng đưa ngưỡng tối ưu về gần vùng trung tâm hơn (`tau_f2 = 0.290`, `Cost@0.5 = 83.0 -> Cost@tau_cost = 69.0`).\n   - `HistGB (balanced)`: đạt `Test PR-AUC = 0.6797`, `Brier = 0.1266`, `F1@0.5 = 0.6897`, hạ chi phí từ `87.0` xuống `66.0` nhờ chỉnh ngưỡng.\n   - `HistGB (balanced + Calibrated)`: bọc thêm `CalibratedClassifierCV(method=\"sigmoid\", cv=5)` đưa xác suất bị đẩy cao bởi `class_weight` về lại thang chuẩn (khiến ngưỡng cứng `0.5` mất cân bằng tạm thời với `F1@0.5 = 0.5161`), nhưng sau khi chọn lại ngưỡng trên OOF (`tau_f2 = 0.190`), đạt `F2 = 0.7724` cao nhất và chi phí thấp nhất toàn bảng chỉ `64.0`.\n\n## AI Coding Practice\n\nPrompt giao việc cho AI coding assistant xử lý dữ liệu lệch lớp an toàn:\n\n```text\nTôi có bài toán phân loại nhị phân mất cân bằng trên datasets/telecom_churn.csv (cột mục tiêu churn, chi phí FP=1, FN=6).\nHãy viết script Python dùng pandas và scikit-learn:\n1. Tách phân tầng Dev (80%) và Test (20%) với random_state=42.\n2. Trong StratifiedKFold(5) trên X_dev, tính xác suất Out-of-Fold (OOF) cho LogisticRegression(class_weight=\"balanced\") và HistGradientBoostingClassifier(class_weight=\"balanced\") đóng gói trong Pipeline (SimpleImputer + StandardScaler + OneHotEncoder).\n3. Viết hàm quét ngưỡng trên oof_probs để tìm ngưỡng tối ưu cho F1, F2 (fbeta_score beta=2) và tổng chi phí 1*FP + 6*FN.\n4. Khóa các ngưỡng tìm được từ OOF, refit mô hình trên X_dev (và thử kèm CalibratedClassifierCV), rồi đánh giá PR-AUC, Brier score và tổng chi phí một lần duy nhất trên X_test.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Nếu có bước SMOTE hay UnderSampling, nó có nằm hoàn toàn bên trong vòng lặp fold (chỉ áp dụng lên `X_train_fold`) và tuyệt đối không chạm `val_fold` hay `X_test` không?\n- [ ] Ngưỡng quyết định $\\tau^*$ có được quét trên `oof_probs` / `val_probs` thay vì quét trực tiếp trên `X_test` không?\n- [ ] Code có báo cáo `average_precision_score` (PR-AUC) và ma trận nhầm lẫn / chi phí thay vì chỉ in `accuracy_score` không?\n- [ ] Khi bật `class_weight=\"balanced\"`, tác giả có tối ưu lại ngưỡng $\\tau^*$ hoặc hiệu chỉnh bằng `CalibratedClassifierCV` thay vì giữ cứng ngưỡng `0.5` không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nVề mặt thống kê Bayes, khi gán trọng số $w_1$ cho lớp dương và $w_0$ cho lớp âm (với $r = w_1 / w_0 = n_0 / n_1$ trong `class_weight=\"balanced\"`), phân phối hậu nghiệm hiệu dụng bị biến đổi theo định lý Bayes tương ứng với tỷ lệ tiên nghiệm mới $P'(Y=1) = 0.5$:\n\n$$\n\\frac{\\hat{p}_{\\text{weighted}}(x)}{1 - \\hat{p}_{\\text{weighted}}(x)} = r \\cdot \\frac{\\hat{p}_{\\text{orig}}(x)}{1 - \\hat{p}_{\\text{orig}}(x)} \\implies \\text{logit}\\big(\\hat{p}_{\\text{weighted}}(x)\\big) = \\text{logit}\\big(\\hat{p}_{\\text{orig}}(x)\\big) + \\ln(r)\n$$\n\nPhép cộng hằng số $\\ln(r)$ vào log-odds không làm thay đổi thứ tự xếp hạng các điểm (nên `ROC-AUC` và `PR-AUC` của Logistic Regression hầu như giữ nguyên), nhưng kéo xác suất dự đoán vượt xa tỷ lệ thật $\\pi$, làm tăng `Brier Score` nếu không hiệu chỉnh lại bằng `CalibratedClassifierCV` hoặc đổi ngưỡng quyết định.\n\nKhi biết chi phí sai sót $(C_{\\text{FP}}, C_{\\text{FN}})$ và có mô hình hiệu chỉnh tốt xác suất thật $\\hat{p}_{\\text{cal}}(x)$, ngưỡng tối ưu kỳ vọng chi phí theo lý thuyết quyết định Bayes là:\n\n$$\n\\tau_{\\text{Bayes}} = \\frac{C_{\\text{FP}}}{C_{\\text{FP}} + C_{\\text{FN}}}\n$$\n\nVới $C_{\\text{FP}} = 1, C_{\\text{FN}} = 6$, $\\tau_{\\text{Bayes}} = 1/7 \\approx 0.1429$. Thực tế trên tập hữu hạn, quét ngưỡng trực tiếp trên `oof_probs` vẫn luôn an toàn hơn vì bù đắp được sai lệch hiệu chỉnh còn sót lại của từng họ mô hình.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *3.4.2.5 Precision-Recall & Average Precision*, *1.16 Probability Calibration*, và *Tuning the decision threshold for class prediction*.\n- Guillaume Lemaître, Fernando Nogueira, Christos K. Aridas (`imblearn-docs`), *imbalanced-learn Documentation: Common pitfalls and recommended practices (`imblearn.pipeline.Pipeline`)*.\n- Nitesh V. Chawla et al. (2002), *SMOTE: Synthetic Minority Over-sampling Technique*, JAIR Vol. 16.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 4: Classification."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Trọng số lớp, dịch chuyển xác suất và nội suy SMOTE",
-        "id": "trong-so-lop-dich-chuyen-xac-suat-va-noi-suy-smote"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "So sánh các chiến lược và tối ưu ngưỡng OOF",
-        "id": "so-sanh-cac-chien-luoc-va-toi-uu-nguong-oof"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình chuẩn và thực hành SMOTE sạch trong Fold",
-        "id": "quy-trinh-chuan-va-thuc-hanh-smote-sach-trong-fold"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Giới hạn của SMOTE và hiệu chỉnh xác suất (Calibration Curves)",
-        "id": "dao-sau-gioi-han-cua-smote-va-hieu-chinh-xac-suat-calibration-curves"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 404,
-    "coreWords": 1260,
-    "deepWords": 384,
-    "defaultWords": 1664,
-    "totalWords": 2048,
-    "quickMinutes": 4,
-    "coreMinutes": 12
+    "quickWords": 1066,
+    "summaryWords": 155,
+    "practiceWords": 654,
+    "deepWords": 297,
+    "defaultWords": 1221,
+    "totalWords": 2172,
+    "quickMinutes": 8,
+    "practiceMinutes": 13,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-20.svg",
   "quizzes": [
     {
       "id": "ml-20-q1",
       "type": "single_choice",
-      "question": "Trong bài toán phát hiện gian lận có tỷ lệ giao dịch dương tính là $1\\%$, vì sao Accuracy là thước đo gây hiểu lầm và nên ưu tiên dùng PR-AUC thay cho ROC-AUC?",
+      "question": "Khi đánh giá mô hình trên dữ liệu gian lận chỉ có `5%` ca dương, vì sao ưu tiên **PR-AUC (`average_precision_score`)** hơn `Accuracy` và `ROC-AUC`?",
       "options": [
-        "Vì PR-AUC tự động cân bằng lại tập kiểm tra mà không cần dùng ngưỡng quyết định",
-        "Vì PR-AUC luôn nằm trong khoảng $[-1, 1]$ nên dễ tối ưu bằng Gradient Descent hơn Accuracy",
-        "Một bộ phân loại luôn dự đoán nhãn âm tính vẫn đạt Accuracy $99\\%$ nhưng Recall bằng $0$; ngoài ra ROC-AUC chia số dương tính giả (FP) cho tổng mẫu âm tính rất lớn nên ít nhạy với báo động giả, trong khi Precision trong PR-AUC so sánh trực tiếp TP với tổng TP + FP",
-        "Vì ROC-AUC chỉ định nghĩa được khi hai lớp có số lượng mẫu bằng nhau $50\\% - 50\\%$"
+        "Vì `PR-AUC` tự động cân bằng lại lớp dữ liệu khi huấn luyện",
+        "Vì `PR-AUC` luôn lớn hơn `ROC-AUC` trên mọi tập dữ liệu",
+        "Vì `Accuracy` luôn đạt `95%` ngay cả khi mô hình đoán mù toàn lớp âm, còn `PR-AUC` bỏ qua `TN` nên nhạy hơn nhiều với lượng cảnh báo giả `FP`",
+        "Vì `PR-AUC` chỉ chạy được khi mô hình dùng `class_weight='balanced'`"
       ],
       "correctAnswer": 2,
-      "explanation": "Accuracy bị lớp âm $99\\%$ che lấp, còn $\\mathrm{FPR} = \\mathrm{FP}/(\\mathrm{FP}+\\mathrm{TN})$ của ROC bị pha loãng bởi lượng `TN` khổng lồ. Trục tung `Precision = TP/(TP+FP)` giúp PR-AUC nhạy ngay với báo động giả."
+      "explanation": "Trong dữ liệu mất cân bằng nặng, lượng `TN` khổng lồ làm `Accuracy` cao ảo và giữ `FPR` trong `ROC-AUC` rất nhỏ. `PR-AUC` lấy đường nền đúng bằng tỷ lệ dương `0.05` và phạt trực tiếp các ca báo động giả."
     },
     {
       "id": "ml-20-q2",
       "type": "true_false",
-      "question": "Áp dụng SMOTE lên toàn bộ tập huấn luyện phát triển (`X_dev, y_dev`) trước khi chạy `StratifiedKFold` là an toàn miễn là không chạm vào tập kiểm tra cuối cùng (`X_test`).",
+      "question": "Gọi `SMOTE` một lần trên toàn bộ tập phát triển `X_dev` rồi mới đưa vào `StratifiedKFold` là cách làm an toàn vì tập `X_test` vẫn được tách riêng từ đầu.",
       "correctAnswer": false,
-      "explanation": "Sai. SMOTE trước khi chia CV khiến các điểm nội suy rơi vào cả train và validation fold, làm rò rỉ láng giềng và thổi phồng giả tạo điểm CV PR-AUC và F1."
+      "explanation": "Sai. Nội suy `SMOTE` trước `StratifiedKFold` làm các mẫu tổng hợp sinh ra cạnh nhau rơi vào cả train fold lẫn validation fold, đẩy `CV PR-AUC` lên mức ảo `0.9929` thay vì `0.4962`. Phải đặt `StandardScaler` và `SMOTE` vào trong từng train fold."
     },
     {
       "id": "ml-20-q3",
-      "type": "code_output",
-      "question": "Đoạn code Python sau tính một bước nội suy SMOTE và giá trị F1 tại ngưỡng $\\tau = 0.60$. Kết quả in ra là gì?\n```python\nimport numpy as np\nfrom sklearn.metrics import f1_score\n\nx_i = np.array([1.0, 2.0])\nx_nn = np.array([2.0, 4.0])\nlam = 0.4\nx_syn = x_i + lam * (x_nn - x_i)\n\ny_true = np.array([1, 0, 1, 0, 0, 0])\np_pred = np.array([0.90, 0.70, 0.60, 0.40, 0.20, 0.10])\nf1 = f1_score(y_true, (p_pred >= 0.60).astype(int))\nprint(np.round(x_syn, 1).tolist(), round(float(f1), 2))\n```",
+      "type": "single_choice",
+      "question": "Việc bật `class_weight='balanced'` trong `LogisticRegression` hoặc `HistGradientBoostingClassifier` có hệ quả trực tiếp gì lên xác suất dự đoán $\\hat{p}$?",
       "options": [
-        "[1.4, 2.8] 0.67",
-        "[1.6, 3.2] 0.67",
-        "[1.5, 3.0] 0.8",
-        "[1.4, 2.8] 0.8"
+        "Làm giảm `ROC-AUC` của mô hình xuống mức `0.50`",
+        "Giữ nguyên xác suất dự đoán đã hiệu chuẩn như khi không dùng trọng số",
+        "Tự động tạo thêm các điểm nội suy tổng hợp giống hệt SMOTE",
+        "Đẩy xác suất dự đoán $\\hat{p}$ tăng lên cao hơn tần suất thực tế, khiến `Brier Score` tăng và ngưỡng mặc định `0.50` không còn chuẩn"
       ],
       "correctAnswer": 3,
-      "explanation": "Nội suy cho $x_{\\text{syn}} = [1.0, 2.0] + 0.4 \\times [1.0, 2.0] = [1.4, 2.8]$. Tại ngưỡng `0.60`, ta có `TP=2, FP=1, FN=0`, suy ra `Precision=2/3, Recall=1.0` và `F1 = 0.8`."
+      "explanation": "Gán trọng số nghịch đảo tần suất nhân tỷ lệ chênh odds lên $n_0/n_1$ lần, buộc ta phải tối ưu lại ngưỡng $\\tau^*$ trên OOF hoặc hiệu chỉnh lại bằng `CalibratedClassifierCV`."
     },
     {
       "id": "ml-20-q4",
-      "type": "single_choice",
-      "question": "Sau khi huấn luyện Hồi quy Logistic với `class_weight=\"balanced\"` hoặc sau khi áp dụng SMOTE trên tập huấn luyện, vì sao ta thường không nên giữ nguyên ngưỡng mặc định $\\tau = 0.50$ mà cần chọn lại ngưỡng trên xác suất out-of-fold (OOF)?",
+      "type": "code_output",
+      "question": "Trong bài toán giữ chân khách hàng với chi phí tặng ưu đãi nhầm `C_FP = 1.0` và chi phí mất khách `C_FN = 6.0`, một mô hình đạt `TP=35, FP=28, FN=7, TN=90`. Tổng chi phí và Recall là bao nhiêu?\n```python\ntp, fp, fn, tn = 35, 28, 7, 90\ncost = 1.0 * fp + 6.0 * fn\nrecall = tp / (tp + fn)\nprint(round(cost, 1), round(recall, 4))\n```",
       "options": [
-        "Vì gán trọng số lớp hoặc thêm mẫu tổng hợp làm thay đổi tỷ lệ tiên nghiệm hiệu dụng trong quá trình huấn luyện, đẩy xác suất dự đoán $P(y = 1 \\mid x)$ dịch chuyển lên cao so với phân phối gốc; nếu giữ $\\tau = 0.50$ mô hình sẽ báo động giả quá mức",
-        "Vì chọn ngưỡng trên tập Test giúp mô hình tổng quát hóa tốt hơn",
-        "Vì `class_weight=\"balanced\"` làm đầu ra của `predict_proba` có thể nhỏ hơn 0 hoặc lớn hơn 1",
-        "Vì scikit-learn tự động đặt ngưỡng mặc định thành $0.10$ khi dùng `class_weight=\"balanced\"`"
+        "70.0 0.8333",
+        "63.0 0.5556",
+        "105.0 0.8333",
+        "35.0 0.9048"
       ],
       "correctAnswer": 0,
-      "explanation": "Trọng số lớp và SMOTE đẩy xác suất dự đoán tăng cao hơn phân phối thật. Cần chọn lại ngưỡng $\\tau^*$ trên xác suất OOF theo $F_\\beta$ hoặc chi phí thay cho `0.50`."
+      "explanation": "`cost = 1.0 * 28 + 6.0 * 7 = 28 + 42 = 70.0`, và `Recall = 35 / (35 + 7) = 35 / 42 = 0.8333`."
     }
   ],
   "exercises": [
     {
       "id": "ml-20-ex1",
-      "title": "Cài đặt SMOTE nội suy láng giềng và tối ưu ngưỡng F-beta",
-      "prompt": "Viết hai hàm bằng NumPy và `scikit-learn`: (1) `smote_minority_interpolate(X_min, n_synthetic, k_neighbors=3, seed=42)` nhận ma trận mẫu lớp thiểu số `X_min` có shape `(n_min, d)` (kiểm tra `ndim == 2`, `n_min >= 2`, `n_synthetic >= 0`, `k_neighbors >= 1`, ném `ValueError` nếu sai), dùng `NearestNeighbors` với `k = min(k_neighbors, n_min - 1)` để lấy các láng giềng gần nhất (bỏ cột 0 là chính nó), rồi sinh `n_synthetic` mẫu tổng hợp bằng `rng = np.random.default_rng(seed)` theo thứ tự: chọn `base_idx = rng.integers(0, n_min, size=n_synthetic)`, `nn_rank = rng.integers(0, k, size=n_synthetic)`, `lam = rng.random(size=(n_synthetic, 1))`, trả về mảng `(n_synthetic, d)` tính theo `x_base + lam * (x_nn - x_base)`. (2) `find_best_threshold_fbeta(y_true, y_prob, beta=1.0)` kiểm tra shape khớp, không rỗng và `beta > 0`, dùng `precision_recall_curve` để tìm ngưỡng tối đa hóa $F_\\beta$ trên tập validation và trả về `(best_threshold, best_fbeta)`.",
-      "starterCode": "import numpy as np\nfrom sklearn.metrics import precision_recall_curve\nfrom sklearn.neighbors import NearestNeighbors\n\ndef smote_minority_interpolate(\n    X_min: np.ndarray,\n    n_synthetic: int,\n    k_neighbors: int = 3,\n    seed: int = 42,\n) -> np.ndarray:\n    # Viết code sinh mẫu SMOTE tại đây\n    pass\n\ndef find_best_threshold_fbeta(\n    y_true: np.ndarray,\n    y_prob: np.ndarray,\n    beta: float = 1.0,\n) -> tuple[float, float]:\n    # Viết code tìm ngưỡng tối ưu F-beta tại đây\n    pass\n\nX_minor = np.array([[1.0, 2.0], [2.0, 4.0], [4.0, 3.0], [1.5, 2.5]])\nX_syn = smote_minority_interpolate(X_minor, n_synthetic=3, k_neighbors=2, seed=42)\nprint(\"X_syn shape:\", X_syn.shape)\nprint(\"X_syn:\", np.round(X_syn, 4).tolist())\n\ny_val = np.array([1, 0, 1, 0, 0, 0])\np_val = np.array([0.90, 0.70, 0.60, 0.40, 0.20, 0.10])\ntau_f1, best_f1 = find_best_threshold_fbeta(y_val, p_val, beta=1.0)\ntau_f2, best_f2 = find_best_threshold_fbeta(y_val, p_val, beta=2.0)\nprint(f\"Best F1: tau={tau_f1:.2f}, score={best_f1:.4f}\")\nprint(f\"Best F2: tau={tau_f2:.2f}, score={best_f2:.4f}\")",
-      "sampleInput": "X_minor shape (4, 2), n_synthetic=3, k_neighbors=2, seed=42; y_val=[1, 0, 1, 0, 0, 0], p_val=[0.90, 0.70, 0.60, 0.40, 0.20, 0.10]",
-      "sampleOutput": "X_syn shape: (3, 2)\nX_syn: [[1.3487, 2.3487], [1.4529, 2.4529], [1.5609, 2.5122]]\nBest F1: tau=0.60, score=0.8000\nBest F2: tau=0.60, score=0.9091",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích quy trình xử lý mất cân bằng chuẩn CV",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đọc các nguyên tắc của pipeline mất cân bằng và hoàn thiện hàm `analyze_imbalanced_pipeline()` trả về 4 khóa:\n1. `'accuracy_trap'`: Lý do ngắn giải thích vì sao `Accuracy` đánh lừa trên dữ liệu lệch lớp.\n2. `'ranking_metric'`: Metric ưu tiên để chọn mô hình (`'PR-AUC (average_precision_score)'`).\n3. `'smote_placement'`: Vị trí bắt buộc phải đặt bước nội suy `SMOTE`.\n4. `'threshold_source'`: Nguồn dữ liệu hợp lệ dùng để quét chọn ngưỡng $\\tau^*$.",
+      "starterCode": "def analyze_imbalanced_pipeline() -> dict:\n    return {\n        \"accuracy_trap\": \"\",\n        \"ranking_metric\": \"\",\n        \"smote_placement\": \"\",\n        \"threshold_source\": \"\",\n    }\n\nprint(analyze_imbalanced_pipeline())",
+      "sampleInput": "Quy trình Imbalanced Learning: PR-AUC + SMOTE trong Train Fold + quét ngưỡng OOF",
+      "sampleOutput": "{'accuracy_trap': 'Accuracy cao giả tạo do lớp âm chiếm đa số tuyệt đối', 'ranking_metric': 'PR-AUC (average_precision_score)', 'smote_placement': 'Chỉ chạy bên trong tập train của từng fold CV sau StandardScaler', 'threshold_source': 'Dự đoán Out-of-Fold (OOF) hoặc tập Validation giữ kín'}",
       "hints": [
-        "Kiểm tra `X_arr.ndim != 2 or X_arr.shape[0] < 2`, `n_synthetic < 0`, `k_neighbors < 1` để ném `ValueError`; nếu `n_synthetic == 0` trả về `np.empty((0, X_arr.shape[1]), dtype=np.float64)`.",
-        "Fit `NearestNeighbors(n_neighbors=k + 1, metric='euclidean')` trên `X_arr`, rồi lấy `neighbor_indices = nn.kneighbors(X_arr, return_distance=False)[:, 1:]` để bỏ chỉ số của chính điểm đó ở cột 0.",
-        "Trong `find_best_threshold_fbeta`, nhớ rằng `precision_recall_curve` trả về mảng `precisions` và `recalls` dài hơn `thresholds` đúng 1 phần tử (ứng với điểm `recall=0, precision=1` ở cuối), nên cần cắt `p = precisions[:-1]` và `r = recalls[:-1]` trước khi tính `F_beta`."
+        "Khi lớp âm chiếm 95%, chỉ đoán 0 luôn cho Accuracy = 95%.",
+        "Thước đo không phụ thuộc số lượng True Negative và nhạy với Precision ở lớp hiếm là PR-AUC.",
+        "Không bao giờ chạy SMOTE hoặc quét ngưỡng trên dữ liệu chứa thông tin Validation/Test."
       ],
-      "solution": "import numpy as np\nfrom sklearn.metrics import precision_recall_curve\nfrom sklearn.neighbors import NearestNeighbors\n\ndef smote_minority_interpolate(\n    X_min: np.ndarray,\n    n_synthetic: int,\n    k_neighbors: int = 3,\n    seed: int = 42,\n) -> np.ndarray:\n    X_arr = np.asarray(X_min, dtype=np.float64)\n    if X_arr.ndim != 2 or X_arr.shape[0] < 2:\n        raise ValueError(\"X_min phải là mảng 2 chiều (n_min, d) với n_min >= 2.\")\n    if n_synthetic < 0:\n        raise ValueError(\"n_synthetic phải không âm (>= 0).\")\n    if k_neighbors < 1:\n        raise ValueError(\"k_neighbors phải >= 1.\")\n    if n_synthetic == 0:\n        return np.empty((0, X_arr.shape[1]), dtype=np.float64)\n\n    n_min = X_arr.shape[0]\n    k = min(k_neighbors, n_min - 1)\n    nn = NearestNeighbors(n_neighbors=k + 1, metric=\"euclidean\")\n    nn.fit(X_arr)\n    neighbor_indices = nn.kneighbors(X_arr, return_distance=False)[:, 1:]\n\n    rng = np.random.default_rng(seed)\n    base_idx = rng.integers(0, n_min, size=n_synthetic)\n    nn_rank = rng.integers(0, k, size=n_synthetic)\n    lam = rng.random(size=(n_synthetic, 1))\n\n    x_base = X_arr[base_idx]\n    x_nn = X_arr[neighbor_indices[base_idx, nn_rank]]\n    return x_base + lam * (x_nn - x_base)\n\ndef find_best_threshold_fbeta(\n    y_true: np.ndarray,\n    y_prob: np.ndarray,\n    beta: float = 1.0,\n) -> tuple[float, float]:\n    y_arr = np.asarray(y_true)\n    p_arr = np.asarray(y_prob, dtype=np.float64)\n    if y_arr.ndim != 1 or p_arr.ndim != 1 or y_arr.shape[0] != p_arr.shape[0]:\n        raise ValueError(\"y_true và y_prob phải là mảng 1 chiều có cùng độ dài.\")\n    if y_arr.shape[0] == 0:\n        raise ValueError(\"Dữ liệu đầu vào không được rỗng.\")\n    if np.any(np.isnan(p_arr)):\n        raise ValueError(\"y_prob không được chứa NaN.\")\n    if beta <= 0.0:\n        raise ValueError(\"Tham số beta phải dương (> 0).\")\n\n    precisions, recalls, thresholds = precision_recall_curve(y_arr, p_arr)\n    if len(thresholds) == 0:\n        return 0.5, 0.0\n\n    p = precisions[:-1]\n    r = recalls[:-1]\n    denom = (beta**2) * p + r\n    num = (1.0 + beta**2) * p * r\n    f_scores = np.divide(num, denom, out=np.zeros_like(denom), where=denom > 0.0)\n    best_idx = int(np.argmax(f_scores))\n    return float(thresholds[best_idx]), float(f_scores[best_idx])",
+      "solution": "def analyze_imbalanced_pipeline() -> dict:\n    return {\n        \"accuracy_trap\": \"Accuracy cao giả tạo do lớp âm chiếm đa số tuyệt đối\",\n        \"ranking_metric\": \"PR-AUC (average_precision_score)\",\n        \"smote_placement\": \"Chỉ chạy bên trong tập train của từng fold CV sau StandardScaler\",\n        \"threshold_source\": \"Dự đoán Out-of-Fold (OOF) hoặc tập Validation giữ kín\",\n    }",
+      "explanation": "Bốn nguyên tắc này đóng khung quy trình chuẩn chống rò rỉ dữ liệu và đánh giá trung thực cho mọi bài toán lệch lớp.",
       "rubric": [
-        "Kiểm tra đúng các điều kiện biên đầu vào của cả hai hàm và ném ValueError hợp lệ.",
-        "Loại bỏ chính mẫu đang xét (cột 0 của kneighbors) và nội suy chính xác theo k láng giềng gần nhất trong lớp thiểu số.",
-        "Cắt đúng mảng precisions[:-1] và recalls[:-1] khớp độ dài thresholds, tránh chia cho 0 khi tính F-beta và trả về kết quả khớp sampleOutput."
+        "Giải thích đúng bẫy Accuracy.",
+        "Chọn đúng metric PR-AUC và vị trí chạy SMOTE trong fold.",
+        "Chỉ rõ nguồn dữ liệu OOF/Validation khi tìm ngưỡng tối ưu."
+      ]
+    },
+    {
+      "id": "ml-20-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tối ưu ngưỡng cho F2-Score trên OOF",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Trên `datasets/telecom_churn.csv` (`X_dev 80% / X_test 20%`, `stratify=y, random_state=42`), hãy thu thập xác suất Out-of-Fold (`5-fold StratifiedKFold`) của `Pipeline` (`SimpleImputer + StandardScaler + OneHotEncoder + LogisticRegression(max_iter=1000, class_weight='balanced', random_state=42)`). Thay vì tối ưu `F1`, hãy quét lưới `np.linspace(0.05, 0.95, 181)` trên `oof_probs` để chọn ngưỡng `tau_f2` tối đa hóa `fbeta_score(..., beta=2.0)` (ưu tiên Recall), rồi refit trên `X_dev` và trả về `tau_f2`, `test_f2`, `test_recall` trên `X_test`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.base import clone\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import fbeta_score, recall_score\nfrom sklearn.model_selection import StratifiedKFold, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef optimize_f2_threshold_churn(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(optimize_f2_threshold_churn(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'tau_f2': 0.29, 'test_f2': 0.757, 'test_recall': 0.9048}",
+      "hints": [
+        "Dùng `clone(base_pipe)` bên trong từng vòng lặp `cv.split(X_dev, y_dev)` để fit sạch trên train fold và ghi vào `oof[val_i]`.",
+        "Tìm `tau` trên lưới `np.linspace(0.05, 0.95, 181)` đạt `fbeta_score(y_dev, (oof >= tau).astype(int), beta=2.0, zero_division=0)` lớn nhất.",
+        "Áp dụng đúng `best_tau` đã khóa lên dự đoán xác suất của `X_test`."
+      ],
+      "solution": "def optimize_f2_threshold_churn(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int).to_numpy()\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]),\n        (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), [\"contract_type\", \"payment_method\"]),\n    ])\n    base = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, class_weight=\"balanced\", random_state=42))])\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    oof = np.zeros(len(y_dev), dtype=float)\n    for tr_i, val_i in cv.split(X_dev, y_dev):\n        oof[val_i] = clone(base).fit(X_dev.iloc[tr_i], y_dev[tr_i]).predict_proba(X_dev.iloc[val_i])[:, 1]\n    best_f2, best_tau = -1.0, 0.5\n    for tau in np.linspace(0.05, 0.95, 181):\n        s = float(fbeta_score(y_dev, (oof >= tau).astype(int), beta=2.0, zero_division=0))\n        if s > best_f2:\n            best_f2, best_tau = s, float(tau)\n    p_te = clone(base).fit(X_dev, y_dev).predict_proba(X_test)[:, 1]\n    preds_te = (p_te >= best_tau).astype(int)\n    return {\"tau_f2\": round(best_tau, 4), \"test_f2\": round(float(fbeta_score(y_test, preds_te, beta=2.0, zero_division=0)), 4), \"test_recall\": round(float(recall_score(y_test, preds_te, zero_division=0)), 4)}",
+      "explanation": "Hạ ngưỡng cắt trên OOF xuống `0.29` theo mục tiêu $F_2$ giúp mô hình bắt được tới `90.48%` khách hàng có nguy cơ rời mạng trên tập Test độc lập.",
+      "rubric": [
+        "Thu thập xác suất OOF sạch bằng StratifiedKFold trên X_dev.",
+        "Quét ngưỡng theo fbeta_score beta=2.0 trên OOF chứ không trên X_test.",
+        "Áp dụng đúng ngưỡng khóa lên tập Test."
+      ]
+    },
+    {
+      "id": "ml-20-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi rò rỉ SMOTE trước Cross-Validation",
+      "dataset": "make_classification(n_samples=1600, weights=[0.95, 0.05], random_state=42)",
+      "prompt": "Đoạn code dưới đây chạy `StandardScaler` và `SMOTE` trên toàn bộ `X_dev` trước khi chia `StratifiedKFold`, làm `CV PR-AUC` vọt ảo lên `0.9929`. Hãy viết hàm `fixed_cv_safe_smote()` đưa cả `StandardScaler` lẫn nội suy SMOTE (`_smote_fold`, `k=5`) vào bên trong từng train fold của `StratifiedKFold(5, shuffle=True, random_state=42)` với `HistGradientBoostingClassifier(max_iter=120, learning_rate=0.06, max_leaf_nodes=15, random_state=42)`, trả về `cv_pr_auc` trung thực và `test_pr_auc`.",
+      "starterCode": "# CẢNH BÁO: SMOTE ĐẶT TRƯỚC CV GÂY LEAKAGE\nimport numpy as np\nfrom sklearn.datasets import make_classification\nfrom sklearn.ensemble import HistGradientBoostingClassifier\nfrom sklearn.metrics import average_precision_score\nfrom sklearn.model_selection import StratifiedKFold, train_test_split\nfrom sklearn.neighbors import NearestNeighbors\nfrom sklearn.preprocessing import StandardScaler\n\ndef fixed_cv_safe_smote() -> dict[str, float]:\n    # Sửa quy trình để StandardScaler và SMOTE chỉ chạy trong từng train fold\n    pass\n\nprint(fixed_cv_safe_smote())",
+      "sampleInput": "make_classification(1600 mẫu, 5% lớp dương)",
+      "sampleOutput": "{'cv_pr_auc': 0.4962, 'test_pr_auc': 0.7578}",
+      "hints": [
+        "Tách `X_dev, X_test` (`test_size=0.25, stratify=y_syn, random_state=42`).",
+        "Trong từng fold `idx, (tr_i, val_i)`, fit `StandardScaler` trên `X_dev[tr_i]`, transform `X_dev[val_i]`, rồi gọi `_smote_fold(X_tr_sc, y_dev[tr_i], 42 + idx)`.",
+        "Giữ nguyên `X_val_sc` và `X_test` ở tỷ lệ mất cân bằng gốc."
+      ],
+      "solution": "def _smote_fold(X_arr: np.ndarray, y_arr: np.ndarray, seed: int) -> tuple[np.ndarray, np.ndarray]:\n    classes, counts = np.unique(y_arr, return_counts=True)\n    min_c = classes[int(np.argmin(counts))]\n    n_min, n_maj = int(np.min(counts)), int(np.max(counts))\n    n_syn = n_maj - n_min\n    X_min = X_arr[y_arr == min_c]\n    k = min(5, n_min - 1)\n    nbrs = NearestNeighbors(n_neighbors=k + 1).fit(X_min).kneighbors(X_min, return_distance=False)[:, 1:]\n    rng = np.random.default_rng(seed)\n    b_idx, p_idx = rng.integers(0, n_min, size=n_syn), rng.integers(0, k, size=n_syn)\n    X_syn = X_min[b_idx] + rng.random(size=(n_syn, 1)) * (X_min[nbrs[b_idx, p_idx]] - X_min[b_idx])\n    return np.vstack([X_arr, X_syn]), np.concatenate([y_arr, np.full(n_syn, min_c, dtype=y_arr.dtype)])\n\ndef fixed_cv_safe_smote() -> dict[str, float]:\n    X_syn, y_syn = make_classification(n_samples=1600, n_features=12, n_informative=7, n_redundant=2, weights=[0.95, 0.05], flip_y=0.01, random_state=42)\n    X_dev, X_test, y_dev, y_test = train_test_split(X_syn, y_syn, test_size=0.25, stratify=y_syn, random_state=42)\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    oof = np.zeros(len(y_dev), dtype=float)\n    for idx, (tr_i, val_i) in enumerate(cv.split(X_dev, y_dev)):\n        sc = StandardScaler()\n        X_tr_sc, X_va_sc = sc.fit_transform(X_dev[tr_i]), sc.transform(X_dev[val_i])\n        X_res, y_res = _smote_fold(X_tr_sc, y_dev[tr_i], 42 + idx)\n        clf = HistGradientBoostingClassifier(max_iter=120, learning_rate=0.06, max_leaf_nodes=15, random_state=42).fit(X_res, y_res)\n        oof[val_i] = clf.predict_proba(X_va_sc)[:, 1]\n    sc_f = StandardScaler()\n    X_res_f, y_res_f = _smote_fold(sc_f.fit_transform(X_dev), y_dev, 42)\n    final_clf = HistGradientBoostingClassifier(max_iter=120, learning_rate=0.06, max_leaf_nodes=15, random_state=42).fit(X_res_f, y_res_f)\n    return {\"cv_pr_auc\": round(float(average_precision_score(y_dev, oof)), 4), \"test_pr_auc\": round(float(average_precision_score(y_test, final_clf.predict_proba(sc_f.transform(X_test))[:, 1])), 4)}",
+      "explanation": "Đặt `StandardScaler` và `SMOTE` vào đúng bên trong từng train fold loại bỏ ảo giác `0.9929`, cho kết quả đánh giá trung thực trước khi huấn luyện lại trên `X_dev` để đo `Test PR-AUC = 0.7578`.",
+      "rubric": [
+        "Đặt StandardScaler và nội suy SMOTE hoàn toàn trong train fold.",
+        "Không tổng hợp mẫu giả trên val fold hay X_test.",
+        "Trả về đúng cv_pr_auc và test_pr_auc."
+      ]
+    },
+    {
+      "id": "ml-20-ex4",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện kết quả): Kết hợp Calibration và ngưỡng chi phí để giảm thiệt hại",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Khi bọc `CalibratedClassifierCV(..., method='sigmoid', cv=cv)` quanh `HistGradientBoostingClassifier(class_weight='balanced')` trên `telecom_churn.csv`, ngưỡng mặc định `0.50` bị thiệt hại rất lớn (`cost = 160.0` với $C_{\\text{FP}}=1, C_{\\text{FN}}=6$). Hãy viết hàm `improve_retention_cost_calibrated(df)` quét ngưỡng tối ưu chi phí trên xác suất OOF của chính mô hình `CalibratedClassifierCV` rồi đánh giá trên `X_test` để giảm chi phí xuống tối thiểu, trả về `cost_at_0_5`, `cost_at_tau` và `test_pr_auc`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.base import clone\nfrom sklearn.calibration import CalibratedClassifierCV\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import HistGradientBoostingClassifier\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import average_precision_score, confusion_matrix\nfrom sklearn.model_selection import StratifiedKFold, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef improve_retention_cost_calibrated(df: pd.DataFrame) -> dict[str, float]:\n    # Tối ưu ngưỡng chi phí trên OOF của mô hình đã hiệu chỉnh\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(improve_retention_cost_calibrated(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng, FP=1, FN=6)",
+      "sampleOutput": "{'cost_at_0_5': 160.0, 'cost_at_tau': 64.0, 'test_pr_auc': 0.6751}",
+      "hints": [
+        "Bọc `Pipeline(..., HistGradientBoostingClassifier(max_iter=120, learning_rate=0.05, max_leaf_nodes=15, class_weight='balanced', random_state=42))` bằng `CalibratedClassifierCV(..., method='sigmoid', cv=StratifiedKFold(5, shuffle=True, random_state=42))`.",
+        "Thu thập `oof` bằng vòng lặp 5-fold CV trên `X_dev` rồi quét lưới `np.linspace(0.05, 0.95, 181)` cực tiểu hóa `1.0 * fp + 6.0 * fn`.",
+        "So sánh chi phí trên `X_test` giữa ngưỡng `0.5` và ngưỡng `best_tau`."
+      ],
+      "solution": "def improve_retention_cost_calibrated(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int).to_numpy()\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]),\n        (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), [\"contract_type\", \"payment_method\"]),\n    ])\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    cal_clf = CalibratedClassifierCV(Pipeline([(\"prep\", prep), (\"clf\", HistGradientBoostingClassifier(max_iter=120, learning_rate=0.05, max_leaf_nodes=15, class_weight=\"balanced\", random_state=42))]), method=\"sigmoid\", cv=cv)\n    oof = np.zeros(len(y_dev), dtype=float)\n    for tr_i, val_i in cv.split(X_dev, y_dev):\n        oof[val_i] = clone(cal_clf).fit(X_dev.iloc[tr_i], y_dev[tr_i]).predict_proba(X_dev.iloc[val_i])[:, 1]\n    best_cost, best_tau = float(\"inf\"), 0.5\n    for tau in np.linspace(0.05, 0.95, 181):\n        _, fp, fn, _ = confusion_matrix(y_dev, (oof >= tau).astype(int), labels=[0, 1]).ravel()\n        if 1.0 * fp + 6.0 * fn < best_cost:\n            best_cost, best_tau = 1.0 * fp + 6.0 * fn, float(tau)\n    cal_clf.fit(X_dev, y_dev)\n    p_te = cal_clf.predict_proba(X_test)[:, 1]\n    _, fp05, fn05, _ = confusion_matrix(y_test, (p_te >= 0.5).astype(int), labels=[0, 1]).ravel()\n    _, fp_opt, fn_opt, _ = confusion_matrix(y_test, (p_te >= best_tau).astype(int), labels=[0, 1]).ravel()\n    return {\"cost_at_0_5\": round(float(fp05 + 6.0 * fn05), 1), \"cost_at_tau\": round(float(fp_opt + 6.0 * fn_opt), 1), \"test_pr_auc\": round(float(average_precision_score(y_test, p_te)), 4)}",
+      "explanation": "Kết hợp xác suất hiệu chỉnh cùng ngưỡng tối ưu theo chi phí giúp cắt giảm thiệt hại trên `X_test` từ `160.0` xuống còn `64.0` (giảm `60%` tổng chi phí sai sót).",
+      "rubric": [
+        "Giữ nguyên quy trình OOF tìm ngưỡng trên X_dev.",
+        "Hiệu chỉnh xác suất đúng cách bằng CalibratedClassifierCV.",
+        "Giảm rõ rệt tổng chi phí so với ngưỡng mặc định 0.5."
       ]
     }
   ],

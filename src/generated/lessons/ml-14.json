@@ -1,166 +1,254 @@
 {
   "id": "ml-14",
   "slug": "xgboost-lightgbm-catboost",
-  "course": "machine-learning",
-  "order": 14,
-  "title": "XGBoost, LightGBM và CatBoost",
-  "englishTitle": "XGBoost, LightGBM and CatBoost",
+  "course": "ml-advanced",
+  "order": 1,
+  "title": "XGBoost, LightGBM, CatBoost và HistGradientBoosting",
+  "englishTitle": "Modern GBDT Libraries",
   "difficulty": "intermediate",
-  "estimatedMinutes": 14,
+  "estimatedMinutes": 15,
   "prerequisites": [
     "ml-13",
-    "fnd-03",
-    "fnd-07"
+    "ml-02"
   ],
   "tags": [
     "xgboost",
     "lightgbm",
     "catboost",
+    "histgbdt",
     "tabular"
   ],
   "sources": [
     "gbdt-docs",
-    "islp"
+    "sklearn"
+  ],
+  "libraries": [
+    "pandas",
+    "scikit-learn",
+    "xgboost",
+    "lightgbm",
+    "catboost"
+  ],
+  "objectives": [
+    "Huấn luyện thành thạo XGBoost, LightGBM, CatBoost và HistGradientBoostingClassifier trên dữ liệu bảng thực tế.",
+    "Xử lý biến phân loại gốc (category/cat_features) và giá trị thiếu đúng chuẩn chống rò rỉ.",
+    "Cấu hình early stopping trên validation set tách biệt khỏi tập test."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**XGBoost**, **LightGBM** và **CatBoost** là ba thư viện Gradient Boosting hiện đại cho dữ liệu bảng, nâng cấp mô hình học cây tuần tự (`ml-13`) bằng tối ưu bậc hai và rời rạc hóa histogram. Chúng giải quyết ba nút thắt của GBDT cổ điển trên bảng lớn: tìm ngưỡng chậm, xử lý giá trị thiếu `NaN` và rò rỉ nhãn khi mã hóa cột phân loại nhiều hạng mục.\n\nThay vì sắp xếp cột số tại mọi nút, cả ba gom mẫu vào $B$ giỏ (histogram bins) cộng dồn đạo hàm $(G_b, H_b)$ rồi quét tuyến tính $B - 1$ ranh giới, tự học hướng rẽ cho `NaN` và dùng **Early Stopping** trên validation để chốt số cây. Độ giảm hàm mục tiêu khi tách nhánh trái $L$ và phải $R$ là:\n\n$$\n\\text{Gain} = \\frac{1}{2} \\left[ \\frac{G_L^2}{H_L + \\lambda} + \\frac{G_R^2}{H_R + \\lambda} - \\frac{(G_L + G_R)^2}{H_L + H_R + \\lambda} \\right] - \\gamma\n$$\n\nPhép chia chỉ giữ lại khi $\\text{Gain} > 0$, giúp cây tự cắt tỉa nhánh kém hiệu quả.\n\n![Sơ đồ minh họa XGBoost, LightGBM và CatBoost: Histogram Split Gain, ba chiến lược mọc cây và Early Stopping](/diagrams/ml-14.svg)\n\n**Quan sát hình:** Khối 1 gom mẫu vào `B` bin `(G_b, H_b)` để quét `Gain` trừ phạt `gamma`. Khối 2 đối chiếu dáng cây cân bằng theo tầng (XGBoost), nhánh sâu lợi ích cao (LightGBM) và đối xứng theo tầng (CatBoost). Khối 3 cho thấy đường `Val` chạm đáy tại `best_iter` rồi mới dừng sớm.\n\n| Thư viện | Mọc cây | Biến phân loại | Khi nào ưu tiên |\n| --- | --- | --- | --- |\n| **XGBoost** | Theo tầng | Chia tập con $G/H$ | Cần điều chuẩn chặt, hệ sinh thái rộng |\n| **LightGBM** | Chọn lá lợi ích cao | Hỗ trợ trực tiếp `category` | Bảng rất lớn cần tốc độ cao |\n| **CatBoost** | Đối xứng theo tầng | Ordered Target Statistics | Nhiều cột phân loại, ít thời gian tinh chỉnh |\n\n**Khi nào dùng và ví dụ:** Dùng cho hầu hết bài toán dữ liệu bảng; tránh dùng cho ảnh thô, văn bản dài hoặc ngoại suy tuyến tính. Trên 4 mẫu $X = [10, 20, 30, 40]$, $y = [1, 2, 4, 5]$, $\\hat{y}^{(0)} = 3.0$, $\\lambda = 1.0$: chia tại $x \\le 25$ cho $\\text{Gain} = 3.0$ (`xgb_raw_gain = 6.0`). Đặt `gamma = 5.9` cây tách thành `[2, 2, 4, 4]`, nâng `gamma = 6.1` nhánh bị cắt tỉa.",
-    "core": "## Tối ưu bậc hai và Split Gain trong XGBoost\n\nKế thừa khung cộng dồn từ `ml-13`, tại bước thứ $t$, XGBoost thêm cây $f_t(x)$ với $T$ lá và vector trọng số lá $w \\in \\mathbb{R}^T$ để cực tiểu hóa hàm mục tiêu gồm sai số bậc hai và thành phần phạt cấu trúc:\n\n$$\n\\tilde{\\mathcal{L}}^{(t)} = \\sum_{j=1}^{T} \\left[ G_j w_j + \\frac{1}{2}(H_j + \\lambda) w_j^2 \\right] + \\gamma T\n$$\n\nTrong đó:\n- $G_j = \\sum_{i \\in I_j} g_i$ và $H_j = \\sum_{i \\in I_j} h_i$ lần lượt là tổng đạo hàm bậc một và bậc hai (Hessian) của hàm mất mát $L(y^{(i)}, \\hat{y}_i^{(t-1)})$ trên tập mẫu $I_j$ rơi vào lá $j$ (giả định $L$ khả vi hai lần và $h_i \\ge 0$).\n- $\\lambda \\ge 0$ (`reg_lambda`) co trọng số lá về không theo chuẩn $L_2$; $\\gamma \\ge 0$ (`gamma` hoặc `min_split_loss`) là mức phạt cố định cho mỗi lá thêm vào.\n\nLấy đạo hàm theo $w_j$ và cho bằng không thu được trọng số lá tối ưu $w_j^* = -\\frac{G_j}{H_j + \\lambda}$. Khi tách một nút cha thành hai nhánh trái $I_L$ và phải $I_R$, độ giảm hàm mục tiêu là:\n\n$$\n\\text{Gain} = \\frac{1}{2} \\left[ \\frac{G_L^2}{H_L + \\lambda} + \\frac{G_R^2}{H_R + \\lambda} - \\frac{(G_L + G_R)^2}{H_L + H_R + \\lambda} \\right] - \\gamma\n$$\n\nPhép chia chỉ được giữ khi $\\text{Gain} > 0$ và hai nhánh thỏa mãn $H_L, H_R \\ge \\text{min\\_child\\_weight}$. Với `log_loss`, $h_i = p_i(1 - p_i)$ nên các vùng xác suất gần không hoặc một đòi hỏi nhiều mẫu hơn mới đủ điều kiện tách. Lưu ý kỹ thuật: mã nguồn C++ nội bộ của `xgboost` in ra giá trị `gain` gấp đôi công thức bài báo trên (bỏ hệ số $1/2$) để so trực tiếp với tham số `gamma`.\n\n**Ví dụ tính tay Split Gain:** Xét 4 mẫu $X = [10, 20, 30, 40]^\\top$, mục tiêu $y = [1, 2, 4, 5]^\\top$, hàm mất mát $\\frac{1}{2}(y - \\hat{y})^2$ tại dự đoán khởi đầu $\\hat{y}^{(0)} = 3.0$ và $\\lambda = 1.0$. Khi đó $g = \\hat{y}^{(0)} - y = [2.0, 1.0, -1.0, -2.0]^\\top$ và $h = [1.0, 1.0, 1.0, 1.0]^\\top$. Thử chia tại ngưỡng $x \\le 25$:\n- Nhánh trái $I_L = \\{0, 1\\}$ có $G_L = 3.0, H_L = 2.0$, suy ra trọng số lá tối ưu $w_L^* = -3.0 / (2.0 + 1.0) = -1.0$.\n- Nhánh phải $I_R = \\{2, 3\\}$ có $G_R = -3.0, H_R = 2.0$, suy ra $w_R^* = +1.0$ (dự đoán mới thành `[2.0, 2.0, 4.0, 4.0]`).\n- Giá trị Gain theo bài báo là $\\frac{1}{2}\\big[\\frac{3^2}{3} + \\frac{(-3)^2}{3} - \\frac{0^2}{5}\\big] = 3.0$, còn giá trị nội bộ `xgb_raw_gain` là `6.0`. Vì vậy khi chạy `XGBRegressor`, đặt `gamma = 5.9 < 6.0` cây sẽ tách nhánh, còn nâng `gamma = 6.1 > 6.0` phép chia bị cắt tỉa hoàn toàn và giữ nguyên dự đoán `[3.0, 3.0, 3.0, 3.0]`.\n\n## So sánh XGBoost, LightGBM và CatBoost\n\n| Tiêu chí | XGBoost | LightGBM | CatBoost |\n| --- | --- | --- | --- |\n| Chiến lược mọc cây mặc định | Depth-wise theo từng tầng | Leaf-wise chọn lá gain cao nhất | Oblivious đối xứng theo tầng |\n| Tìm ngưỡng chia | Exact hoặc Histogram (`tree_method=\"hist\"`) | Histogram + GOSS / EFB | Histogram + bảng tra nhị phân đối xứng |\n| Xử lý biến phân loại gốc | `enable_categorical=True` (chia tập con theo $G/H$) | Hỗ trợ cột `category` trực tiếp | Ordered Target Statistics + tổ hợp cặp tự động |\n| Xử lý giá trị thiếu (`NaN`) | Tự học hướng rẽ mặc định theo Gain | Tự học hướng rẽ mặc định theo Gain | Đẩy `NaN` về min hoặc max tùy Gain |\n| Điểm mạnh nổi bật | Cân bằng tốt, điều chuẩn phong phú, hệ sinh thái rộng | Huấn luyện cực nhanh trên bảng dữ liệu lớn | Ổn định với nhiều cột phân loại, ít cần tinh chỉnh |\n| Rủi ro cần canh chừng | Chậm nếu giữ `tree_method=\"exact\"` trên dữ liệu lớn | Dễ quá khớp nếu `num_leaves` cao và `min_child_samples` nhỏ | Chậm hơn LightGBM trên dữ liệu thuần số rất lớn |\n\n## Histogram binning và Ordered Target Statistics\n\nThay vì sắp xếp cột số với chi phí $O(n \\log n)$ tại mọi nút, cả ba thư viện rời rạc hóa trước mỗi cột số thành $B$ bin (`max_bin` khoảng 64 đến 256). Khi xét nút cần chia, thuật toán cộng dồn $(g_i, h_i)$ vào $B$ bin trong $O(n)$ rồi quét tuyến tính $B - 1$ ranh giới. Hơn nữa, histogram của nhánh phải bằng đúng histogram nút cha trừ đi nhánh trái (`histogram subtraction`), cắt một nửa thời gian tính toán.\n\nVới biến phân loại, nếu thay hạng mục bằng trung bình nhãn toàn tập huấn luyện (Naive Target Encoding), chính nhãn của hàng hiện tại bị trộn vào đầu vào và gây rò rỉ. CatBoost khắc phục bằng **Ordered Target Statistics**: chọn ngẫu nhiên một hoán vị $\\sigma$ trên tập huấn luyện và chỉ tính thống kê trên các mẫu đứng trước vị trí hiện tại:\n\n$$\n\\hat{x}_k^{(i)} = \\frac{\\sum_{j : x_k^{(j)} = x_k^{(i)},\\; \\sigma(j) < \\sigma(i)} y^{(j)} + a \\cdot p_{\\text{prior}}}{\\lvert \\{j \\mid x_k^{(j)} = x_k^{(i)},\\; \\sigma(j) < \\sigma(i)\\} \\rvert + a}\n$$\n\nTrong đó $p_{\\text{prior}}$ là trung bình nhãn tập huấn luyện và $a > 0$ là hệ số làm mượt giúp kéo các hạng mục hiếm về gần $p_{\\text{prior}}$. Ví dụ với chuỗi thành phố `['HN', 'HCM', 'HN', 'DN', 'HN']`, nhãn `[1, 0, 1, 0, 0]`, $p_{\\text{prior}} = 0.4$ và $a = 1.0$: mã hóa ngây thơ gán `0.0` cho cả `HCM` lẫn `DN` làm lộ nhãn, còn Ordered Target Encoding lần lượt trả về `[0.4, 0.4, 0.7, 0.4, 0.8]`. Khi suy luận trên validation hay test, toàn bộ tập train đóng vai trò lịch sử đứng trước.\n\n## Thực hành quy trình an toàn với Early Stopping\n\nĐoạn code dưới đây trích từ [ml-14.py](file:///c:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/machine-learning/ml-14.py) minh họa cách đồng bộ danh mục `Categorical` từ tập train và kích hoạt dừng sớm trên tập validation cho XGBoost và LightGBM:\n\n```python\nX_tr_cat, X_val_cat, X_te_cat = X_tr.copy(), X_val.copy(), X_te.copy()\nfor col in cat_cols:\n    cats = sorted(X_tr[col].unique().tolist())\n    for frame in (X_tr_cat, X_val_cat, X_te_cat):\n        frame[col] = pd.Categorical(frame[col], categories=cats)\n\nxgb_nat = xgb.XGBClassifier(\n    n_estimators=250, learning_rate=0.06, max_depth=4,\n    tree_method=\"hist\", enable_categorical=True,\n    early_stopping_rounds=15, eval_metric=\"logloss\", random_state=42,\n).fit(X_tr_cat, y_tr, eval_set=[(X_val_cat, y_val)], verbose=False)\n\nlgb_nat = lgb.LGBMClassifier(\n    n_estimators=250, learning_rate=0.06, num_leaves=15,\n    random_state=42, verbose=-1,\n).fit(\n    X_tr_cat, y_tr, eval_set=[(X_val_cat, y_val)],\n    callbacks=[lgb.early_stopping(stopping_rounds=15, verbose=False)],\n)\n```\n\n- **Đồng bộ danh mục từ `train`**: Ép cùng danh sách `categories` trích từ `X_tr` sang `val` và `test` để tránh lệch mã số nguyên ngầm bên dưới.\n- **Không truyền `test` vào `eval_set`**: Dừng sớm chỉ dùng `(X_val, y_val)` để chọn `best_iteration`, giữ kín tập test cho bước đo cuối.\n- **Kiểm soát cấu trúc lá**: Trên thí nghiệm 3,500 mẫu, tăng `num_leaves=63, min_child_samples=5` ở LightGBM kéo `Train LogLoss` xuống `0.0003` nhưng đẩy `Test LogLoss` lên `0.1783` so với `0.1389` ở `num_leaves=15`.\n- **So sánh biến phân loại**: Trên bảng 1,800 dòng có `NaN` và 4 cột phân loại, giữ nguyên 9 cột dạng native giúp chạy nhanh hơn One-Hot Encoding (37 cột), trong đó CatBoost đạt `Test AUC = 0.7792` và `Test LogLoss = 0.5492`.\n\n## Khi nào nên chọn, quy trình và lỗi thường gặp\n\nQuy trình chuẩn khi triển khai GBDT gồm năm bước: (1) tách kín tập `test` ngay từ đầu và không tính bất kỳ thống kê mã hóa hay binning nào trên `test`; (2) giữ nguyên `NaN` để cây tự học hướng rẽ và chuyển cột phân loại sang kiểu `category` (đồng bộ danh mục từ `train`) hoặc `cat_features`; (3) rời rạc hóa histogram `max_bin`; (4) phát triển cây theo chiến lược đặc thù kèm kiểm soát điều chuẩn $\\lambda, \\gamma$; và (5) dùng tốc độ học `0.03` đến `0.1` kết hợp `early_stopping_rounds` trên tập `validation` rồi kiểm thử một lần trên `test`.\n\nƯu tiên LightGBM khi bảng có hàng trăm nghìn đến hàng triệu dòng cần lặp nhanh, chọn CatBoost khi nhiều biến phân loại tương tác mạnh, và chọn XGBoost khi cần giải pháp cân bằng hoặc triển khai rộng. Tránh GBDT cho ảnh thô, văn bản tự do dài, hoặc bài toán cần ngoại suy tuyến tính vượt miền nhãn huấn luyện. Lỗi hay gặp nhất là đưa tập test vào `eval_set`, quên khóa `categories` từ train, đặt `num_leaves >= 2**max_depth` gây quá khớp nhánh sâu, hoặc so sánh mô hình chỉ qua một lần chia ngẫu nhiên trên tập dữ liệu nhỏ thay vì dùng `StratifiedKFold` (`ml-18`).",
-    "summary": "## Kiến thức cần nhớ\n\n- XGBoost tối ưu xấp xỉ Taylor bậc hai $(g_i, h_i)$ cùng phạt cấu trúc $\\gamma T + \\frac{1}{2}\\lambda \\sum w_j^2$, cho nghiệm đóng $w_j^* = -G_j / (H_j + \\lambda)$ tại mỗi lá.\n- Histogram binning giảm chi phí tìm ngưỡng chia từ $O(n \\log n)$ xuống $O(n)$ cộng quét $B - 1$ bin, kết hợp phép trừ histogram nút cha.\n- Depth-wise (XGBoost), leaf-wise (LightGBM) và oblivious tree (CatBoost) khác nhau ở tốc độ giảm loss và độ ổn định cấu trúc.\n- Ordered Target Statistics của CatBoost chỉ thống kê trên các hàng đứng trước trong hoán vị ngẫu nhiên để triệt tiêu rò rỉ nhãn.\n- Mọi mô hình GBDT dùng dừng sớm đều phải tách riêng `validation` cho `eval_set` và đồng bộ phân loại từ tập `train`.",
-    "deep": "## Đào sâu: Lịch sử từ GBDT bậc một sang tối ưu bậc hai và Ordered Boosting\n\nỞ `ml-13`, cây hồi quy được khớp vào giả phần dư bậc một $r_i = -g_i$ rồi mới giải bài toán tối ưu 1 chiều trên từng lá. XGBoost hợp nhất hai bước này bằng khai triển Taylor bậc hai: xem Hessian $h_i$ như trọng số mẫu của bài toán bình phương có trọng số với mục tiêu $-g_i / h_i$. Khi $h_i$ thay đổi mạnh giữa các mẫu (ví dụ `log_loss` trên xác suất cận biên), thông tin độ cong giúp bước nhảy $w_j^*$ không bị vọt quá đà và giữ bất biến tốt hơn trước thang đo mất mát.\n\nLightGBM bổ sung hai kỹ thuật tăng tốc khi $n$ và $d$ rất lớn: **GOSS (Gradient-based One-Side Sampling)** giữ toàn bộ mẫu có gradient lớn và lấy mẫu ngẫu nhiên phần gradient nhỏ kèm hệ số hiệu chỉnh để giữ nguyên phân phối gain; **EFB (Exclusive Feature Bundling)** gộp các cột thưa gần như không đồng thời khác không thành một cột duy nhất, giảm chiều dữ liệu trước khi dựng histogram.\n\nVới CatBoost, ngoài Ordered Target Statistics, phiên bản **Ordered Boosting** còn duy trì nhiều mô hình phụ huấn luyện trên các tiền tố hoán vị để ước lượng gradient không thiên lệch cho chính mẫu hiện tại, tránh hiện tượng **prediction shift** khi cùng một dữ liệu vừa dùng để ước lượng $g_i$ vừa dùng để khớp cây. Với tập dữ liệu nhỏ trên CPU, chế độ `boosting_type=\"Plain\"` chạy nhanh hơn đáng kể trong khi vẫn giữ được cây đối xứng oblivious: mỗi tầng chia chỉ dùng đúng một cặp `(feature, threshold)`, cho phép suy luận bằng thao tác bit trên bảng tra kích thước $2^d$ lá cực kỳ thân thiện với bộ nhớ đệm CPU.\n\n## Tài liệu tham khảo\n\n- Tianqi Chen, Carlos Guestrin (nguồn `gbdt-docs`), *XGBoost: A Scalable Tree Boosting System* (KDD 2016) & XGBoost Official Documentation (`tree_method='hist'`, Categorical Data Support).\n- Guolin Ke et al. (nguồn `gbdt-docs`), *LightGBM: A Highly Efficient Gradient Boosting Decision Tree* (NeurIPS 2017) & LightGBM Documentation (`Leaf-wise Tree Growth`, `Categorical Feature Support`).\n- Liudmila Prokhorenkova et al. (nguồn `gbdt-docs`), *CatBoost: unbiased boosting with categorical features* (NeurIPS 2018) & CatBoost Documentation (`Ordered Boosting`, `Oblivious Trees`).\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 8 (Tree-Based Methods, mục Boosting)."
+    "quick": "## Bài toán thực tế\n\nMột nhà mạng viễn thông cần dự đoán khách hàng có nguy cơ rời bỏ dịch vụ (`churn`) trong tháng tới dựa trên thời gian gắn bó (`tenure_months`), cước hàng tháng (`monthly_fee`), lưu lượng sử dụng (`usage_gb`, thường xuyên bị thiếu dữ liệu ở khách hàng mới), số lần gọi hỗ trợ (`support_tickets`), loại hợp đồng (`contract_type`), phương thức thanh toán (`payment_method`) và trạng thái VIP (`is_vip`). Đây là bài toán **Phân loại nhị phân trên dữ liệu dạng bảng hỗn hợp**, trong đó cây quyết định cổ điển chạy chậm và One-Hot Encoding dễ làm phình số chiều khi xuất hiện nhiều hạng mục phân loại. Bốn thư viện Gradient Boosted Decision Trees (GBDT) hiện đại gồm **XGBoost**, **LightGBM**, **CatBoost** và **`HistGradientBoostingClassifier`** của `scikit-learn` giải quyết trực tiếp bài toán này với tốc độ cao, tự học hướng rẽ cho `NaN` và hỗ trợ trực tiếp biến phân loại.\n\n## Lý thuyết đủ dùng\n\nCả bốn thư viện GBDT hiện đại đều xây dựng tuần tự $M$ cây quyết định sao cho mỗi cây mới sửa sai cho tổng dự đoán của các cây trước bằng cách cực tiểu hóa hàm mất mát kèm điều chuẩn bậc hai. Thay vì sắp xếp toàn bộ giá trị số ở từng nút với chi phí $O(n \\log n)$, thuật toán rời rạc hóa các cột liên tục vào $B$ giỏ (histogram bins) rồi cộng dồn đạo hàm bậc một ($G_b$) và bậc hai ($H_b$) để quét nhanh $B - 1$ ngưỡng cắt.\n\n$$\n\\text{Gain} = \\frac{1}{2}\\left[\\frac{G_L^2}{H_L + \\lambda} + \\frac{G_R^2}{H_R + \\lambda} - \\frac{(G_L + G_R)^2}{H_L + H_R + \\lambda}\\right] - \\gamma, \\qquad w_j^* = -\\frac{G_j}{H_j + \\lambda}\n$$\n\nTrong đó $\\lambda$ (`reg_lambda`) co trọng số lá $w_j^*$ theo chuẩn L2 để chống quá khớp, còn $\\gamma$ là ngưỡng phạt cắt tỉa các nhánh không giảm mất mát đáng kể.\n\n![Sơ đồ minh họa XGBoost, LightGBM và CatBoost: Histogram Split Gain, ba chiến lược mọc cây và Early Stopping](/diagrams/ml-14.svg)\n\n**Quan sát hình:** Khối 1 minh họa cách gom mẫu vào `B` bin `(G_b, H_b)` để quét ngưỡng cắt theo Gain bậc hai. Khối 2 đối chiếu ba chiến lược mọc cây: **XGBoost** mọc cân bằng theo từng tầng (depth-wise), **LightGBM** và **HistGradientBoosting** mọc theo lá có Gain lớn nhất (leaf-wise), còn **CatBoost** mọc cây đối xứng (oblivious tree) dùng chung một điều kiện chia trên cả tầng. Khối 3 nhấn mạnh cơ chế **Early Stopping**: theo dõi lỗi trên tập `Validation` để dừng tại `best_iter`, tuyệt đối không chạm vào tập `Test`.\n\n**Đầu vào và đầu ra:** Đầu vào là bảng đặc trưng hỗn hợp `(n_samples, n_features)` có thể giữ nguyên `NaN` ở cột số và dùng kiểu `category` (hoặc `cat_features`) ở cột chuỗi; đầu ra là nhãn dự đoán `0/1` hoặc xác suất rời bỏ `predict_proba(X)[:, 1]` kích thước `(n_samples,)`.\n\n**Khác biệt cốt lõi giữa 4 thư viện:**\n- **XGBoost (`tree_method=\"hist\"`, `enable_categorical=True`)**: Mọc cây theo tầng, điều chuẩn mạnh, chia tập con hạng mục phân loại tối ưu theo $G/H$.\n- **LightGBM (`LGBMClassifier`)**: Mọc theo lá (leaf-wise), cực nhanh trên bảng hàng trăm nghìn dòng, hỗ trợ trực tiếp kiểu `pandas.Categorical`, nhưng dễ quá khớp nếu đặt `num_leaves` quá lớn hoặc `min_child_samples` quá nhỏ.\n- **CatBoost (`CatBoostClassifier`)**: Dùng cây đối xứng chống quá khớp tốt và **Ordered Target Statistics** tự động cho `cat_features` mà không làm rò rỉ nhãn, rất mạnh khi bảng nhiều cột phân loại.\n- **`HistGradientBoostingClassifier` (`scikit-learn`)**: Lấy cảm hứng từ LightGBM, tích hợp sẵn trong `scikit-learn` (không cần cài thêm thư viện ngoài), bật `categorical_features=\"from_dtype\"` để đọc thẳng cột `category`.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Lựa chọn mặc định số một cho hầu hết bài toán phân loại và hồi quy trên dữ liệu dạng bảng có quan hệ phi tuyến, tương tác biến phức tạp và chứa giá trị thiếu.\n- **Không nên dùng:** Dữ liệu ảnh thô, âm thanh, văn bản tự do dài (nên dùng CNN hoặc Transformer), hoặc bài toán hồi quy cần ngoại suy tuyến tính vượt biên giá trị đã thấy trong tập huấn luyện.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc CSV, đồng bộ `pd.Categorical` từ Train sang Val/Test | `pd.read_csv`, `pd.Categorical` | CSV -> `DataFrame` `(800, 8)` | Quên khóa danh sách `categories` từ `X_train` làm lệch mã ngầm giữa Train và Test | `Polars` với bảng hàng triệu dòng |\n| `xgboost` ([tài liệu](https://xgboost.readthedocs.io/)) | Huấn luyện GBDT theo tầng với histogram và native categorical | `XGBClassifier`, `fit(..., eval_set=...)` | `DataFrame` có cột `category` -> xác suất | Quên `enable_categorical=True` khiến lỗi kiểu chuỗi; dùng `eval_set=[(X_test, y_test)]` gây leakage | `LightGBM`, `CatBoost` |\n| `lightgbm` ([tài liệu](https://lightgbm.readthedocs.io/)) | Huấn luyện GBDT leaf-wise tốc độ cao | `LGBMClassifier`, `lgb.early_stopping` | `DataFrame` có `category` -> xác suất | Trên LightGBM 4.7+, dùng `eval_X` và `eval_y` thay cho `eval_set` đã deprecated; đặt `num_leaves` quá lớn gây overfit | `HistGradientBoostingClassifier` |\n| `catboost` ([tài liệu](https://catboost.ai/docs/)) | Xử lý gốc nhiều cột phân loại bằng Ordered Target Statistics | `CatBoostClassifier`, `cat_features` | `DataFrame` (giữ nguyên cột chuỗi) -> xác suất | Để `NaN` trong cột chuỗi `cat_features` gây lỗi; quên `allow_writing_files=False` sinh thư mục log `catboost_info` | `XGBoost`, `LightGBM` |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/ensemble.html#histogram-based-gradient-boosting)) | Chia tập phân tầng, GBDT tích hợp sẵn và tính ROC-AUC / PR-AUC | `train_test_split`, `HistGradientBoostingClassifier`, `roc_auc_score`, `log_loss` | `DataFrame` có `category` -> xác suất | Quên `categorical_features=\"from_dtype\"` khiến cột chuỗi báo lỗi; dùng `validation_fraction` nội bộ để dừng sớm | `LightGBM` khi dữ liệu rất lớn |\n\n## Workflow thực tế\n\nQuy trình huấn luyện bốn thư viện GBDT trên `datasets/telecom_churn.csv` tuân thủ 6 bước chống rò rỉ dữ liệu:\n\n1. **Tách Train / Validation / Test phân tầng ngay từ đầu:** Chia `80/20` lấy `Test` (`160` khách hàng) khóa kín, rồi tách tiếp `25%` từ phần còn lại làm `Validation` (`160` mẫu) và giữ `480` mẫu cho `Train` với `stratify=y` để giữ tỷ lệ `churn = 26.5%`.\n2. **Giữ nguyên `NaN` ở cột số và khóa `Categorical` từ `Train`:** Không cần điền trung vị cho `usage_gb` vì GBDT tự học hướng rẽ tối ưu cho `NaN`. Trích danh mục duy nhất từ `X_train` để tạo `pd.Categorical(..., categories=cats)` đồng bộ cho `Train`, `Val` và `Test`.\n3. **Chọn cách mã hóa phù hợp:** Dùng native categorical (`enable_categorical=True` ở XGBoost, `category` ở LightGBM/HistGB, `cat_features` ở CatBoost) thay vì `OneHotEncoder` để cây tách trực tiếp tập con hạng mục mà không làm loãng số cột.\n4. **Cấu hình Early Stopping chỉ trên `Validation`:** Đặt ngân sách cây lớn (`n_estimators=300`), tốc độ học nhỏ (`learning_rate=0.05`) kèm dừng sớm `20` vòng theo dõi `(X_val, y_val)` (hoặc `validation_fraction=0.25` trên tập phát triển với `HistGradientBoostingClassifier`).\n5. **Kiểm soát độ phức tạp cây:** Giới hạn `max_depth=4` (XGBoost/CatBoost) hoặc `num_leaves=15`, `min_child_samples=15` (LightGBM/HistGB) và kết hợp lấy mẫu con `subsample=0.85`, `colsample_bytree=0.85`.\n6. **Đánh giá một lần trên `Test`:** Đối chiếu đồng thời `Test LogLoss`, `Test ROC-AUC`, `Test PR-AUC` và thời gian huấn luyện để chọn mô hình tối ưu.",
+    "summary": "## Tổng kết nhanh\n\n- **Khi nào dùng:** Lựa chọn hàng đầu cho dữ liệu dạng bảng hỗn hợp có `NaN` và biến phân loại; tránh dùng cho ảnh thô, văn bản dài hoặc ngoại suy tuyến tính.\n- **Khác biệt bốn thư viện:** `XGBoost` cân bằng theo tầng, `LightGBM` leaf-wise cực nhanh, `CatBoost` mạnh về biến phân loại qua Ordered Target Statistics, `HistGradientBoostingClassifier` có sẵn trong `scikit-learn`.\n- **Xử lý `NaN` và danh mục:** Giữ nguyên `NaN` để cây tự học hướng rẽ; đồng bộ `pd.Categorical(categories=cats)` từ `X_train` cho cả `Val` và `Test`.\n- **Early Stopping chuẩn:** Luôn đặt `learning_rate` nhỏ (khoảng `0.03` đến `0.1`) và theo dõi `eval_metric` trên tập `Validation` độc lập, tuyệt đối không đưa `Test` vào `eval_set`/`eval_X`.\n- **Rủi ro cần canh chừng:** Thả lỏng `num_leaves=63, min_child_samples=3` không có dừng sớm khiến LightGBM học vẹt tập train (`Train LogLoss = 0.0001` nhưng `Test LogLoss` vọt lên `1.0951`).",
+    "practice": "## Giải thích code mẫu theo khối\n\nScript mẫu đầy đủ tại [ml-14.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/ml-advanced/ml-14.py) chạy trên `datasets/telecom_churn.csv` và tự động tải từ GitHub nếu thiếu file cục bộ. Bốn khối hàm cốt lõi gồm:\n\n1. **Khối chuẩn bị và khóa danh mục (`load_and_split_churn`, `lock_categorical_dtypes`):** Tách bảng `800` dòng thành `Train (480) / Val (160) / Test (160)` phân tầng theo `churn`, sau đó trích danh sách giá trị của `contract_type` và `payment_method` từ riêng `X_train` để ép kiểu `pd.Categorical` đồng nhất.\n2. **Khối đối chiếu OHE và Native (`compare_xgb_ohe_vs_native`):** Chạy `XGBClassifier` trên cùng dữ liệu dưới hai hình thức: qua `OneHotEncoder` (`12` cột) và dùng trực tiếp `enable_categorical=True` (`7` cột), theo dõi số cây dừng sớm, thời gian chạy và `Test LogLoss` / `ROC-AUC`.\n3. **Khối benchmark 4 thư viện (`benchmark_four_gbdt_libraries`):** Huấn luyện `XGBoost`, `LightGBM` (dùng tham số `eval_X`, `eval_y` mới của LightGBM 4.7+), `CatBoost` (`boosting_type=\"Plain\"`, `allow_writing_files=False`) và `HistGradientBoostingClassifier` (`categorical_features=\"from_dtype\"`) cùng ngân sách `300` cây và dừng sớm `20` vòng.\n4. **Khối kiểm chứng quá khớp (`inspect_leaf_wise_overfitting`):** Đối chiếu cấu hình LightGBM kiểm soát lá (`num_leaves=15, min_child_samples=15` + Early Stopping) với cấu hình thả lỏng (`num_leaves=63, min_child_samples=3`, tắt dừng sớm) để thấy rõ chênh lệch `Train LogLoss` và `Test LogLoss`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/ml-advanced/ml-14.py` trên `800` khách hàng của `datasets/telecom_churn.csv` (`212/800` ca churn, tỷ lệ `26.50%`, có `15` ô thiếu ở `usage_gb`):\n\n1. **One-Hot Encoding vs Native Categorical trên XGBoost:**\n   - `XGBoost + OHE (12 cols)`: dừng tại `115` cây sau `0.6943s`, đạt `Test LogLoss = 0.4255`, `Test ROC-AUC = 0.8452`.\n   - `XGBoost Native (7 cols)`: dừng sớm hơn tại `102` cây chỉ mất `0.0699s` (nhanh hơn gần `10` lần), đồng thời cải thiện cả hai chỉ số lên `Test LogLoss = 0.4192` và `Test ROC-AUC = 0.8491`.\n2. **Bảng so sánh 4 thư viện GBDT với Early Stopping trên cùng tập Test (`160` mẫu):**\n   - `XGBoost (Native)`: chọn `109` cây trong `0.0632s`, đạt `Test LogLoss = 0.4031`, `Test ROC-AUC = 0.8662`, `Test PR-AUC = 0.6158`.\n   - `LightGBM (Native)`: dừng tại `71` cây trong `0.0991s`, đạt `Test LogLoss = 0.4083`, `Test ROC-AUC = 0.8594`, `Test PR-AUC = 0.6468` (cao nhất về PR-AUC).\n   - `CatBoost (Native)`: dừng tại `169` cây trong `5.6844s` (do tính Ordered Target Statistics trên tập nhỏ), đạt `Test LogLoss = 0.4091`, `Test ROC-AUC = 0.8606`, `Test PR-AUC = 0.6134`.\n   - `HistGB (sklearn)`: dừng tại `43` cây trong `2.6907s`, đạt `Test LogLoss = 0.4163`, `Test ROC-AUC = 0.8562`, `Test PR-AUC = 0.6211`.\n   - **Bài học chọn thư viện:** Cả bốn thư viện đều đạt `Test ROC-AUC ~ 0.856 - 0.866` rất sát nhau nhờ dữ liệu có `800` dòng và ít cột phân loại; khi muốn không phải cài thêm thư viện ngoài thì `HistGradientBoostingClassifier` đã đáp ứng rất tốt, còn trên bảng lớn `XGBoost` và `LightGBM` vượt trội về tốc độ.\n3. **Bằng chứng quá khớp khi thả lỏng `num_leaves` ở LightGBM:**\n   - Cấu hình kiểm soát (`num_leaves=15, min_child_samples=15` + Early Stopping): `Train LogLoss = 0.2520`, `Test LogLoss = 0.4170`, `Test ROC-AUC = 0.8527`.\n   - Cấu hình quá phức tạp (`num_leaves=63, min_child_samples=3`, tắt Early Stopping): `Train LogLoss` tụt xuống `0.0001` (thuộc lòng gần như tuyệt đối tập train), nhưng `Test LogLoss` vọt gấp hơn 2.5 lần lên `1.0951` và `Test ROC-AUC` giảm còn `0.8362`.\n\n## AI Coding Practice\n\nKhi yêu cầu AI coding assistant viết pipeline GBDT trên dữ liệu thực tế, hãy chỉ định rõ cơ chế chia tập, kiểu phân loại và API không lỗi thời:\n\n```text\nTôi có file CSV datasets/telecom_churn.csv gồm các cột số [tenure_months, monthly_fee, usage_gb, support_tickets, is_vip] (usage_gb có NaN), các cột phân loại [contract_type, payment_method] và nhãn nhị phân churn.\nHãy viết script Python dùng pandas, scikit-learn, xgboost và lightgbm:\n1. Tách phân tầng Train (60%), Val (20%), Test (20%) với random_state=42 TRƯỚC mọi phép mã hóa.\n2. Đồng bộ kiểu pd.Categorical cho 2 cột phân loại bằng danh mục lấy từ X_train; giữ nguyên NaN ở usage_gb.\n3. Huấn luyện XGBClassifier(enable_categorical=True, early_stopping_rounds=20) và LGBMClassifier với eval_X/eval_y + lgb.early_stopping(20) chỉ trên Val.\n4. Huấn luyện HistGradientBoostingClassifier(categorical_features=\"from_dtype\", early_stopping=True) và in bảng so sánh Test LogLoss, Test ROC-AUC, Test PR-AUC, thời gian chạy và số cây tối ưu.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Tập `Test` có được tách kín trước khi suy ra danh sách `categories` cho `pd.Categorical` không?\n- [ ] Hàm `fit` dùng cho Early Stopping có truyền `(X_val, y_val)` thay vì truyền nhầm `(X_test, y_test)` không?\n- [ ] LightGBM 4.7+ có dùng `eval_X` và `eval_y` kèm `callbacks=[lgb.early_stopping(...)]` thay vì truyền tham số cũ gây cảnh báo không?\n- [ ] `CatBoostClassifier` có truyền đúng `cat_features=cat_cols` và bật `allow_writing_files=False` để tránh tạo thư mục rác không?\n- [ ] Code có giới hạn `num_leaves` / `max_depth` và `min_child_samples` thay vì để cây phát triển tự do làm `Train LogLoss` về `0` không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTại bước lặp thứ $t$, XGBoost khai triển Taylor bậc hai quanh dự đoán tích lũy $\\hat{y}_i^{(t-1)}$ với đạo hàm bậc một $g_i = \\partial_{\\hat{y}} L(y^{(i)}, \\hat{y}_i^{(t-1)})$ và đạo hàm bậc hai $h_i = \\partial_{\\hat{y}}^2 L(y^{(i)}, \\hat{y}_i^{(t-1)})$:\n\n$$\n\\tilde{\\mathcal{L}}^{(t)} = \\sum_{j=1}^{T}\\left[ G_j w_j + \\frac{1}{2}(H_j + \\lambda)w_j^2 \\right] + \\gamma T, \\qquad G_j = \\sum_{i \\in I_j} g_i, \\quad H_j = \\sum_{i \\in I_j} h_i\n$$\n\nVới hàm mất mát Binary Log-Loss, $g_i = \\hat{p}_i - y_i$ và $h_i = \\hat{p}_i(1 - \\hat{p}_i)$. Điều này giúp Hessian $h_i$ đóng vai trò trọng số độ tin cậy: các điểm có xác suất bão hòa gần `0` hoặc `1` có $h_i$ rất nhỏ, nên điều kiện `min_child_weight` (tổng $H_j$ tối thiểu tại lá) ngăn cây tách ra các lá chỉ chứa vài điểm cực đoan.\n\nVề xử lý biến phân loại gốc:\n- **XGBoost & LightGBM** sắp xếp các hạng mục tại nút hiện tại theo tỷ số $G_c / (H_c + \\lambda)$ (được Fisher chứng minh là tìm được phân hoạch nhị phân tối ưu trong $O(K \\log K)$ thay vì duyệt $2^{K-1}$ tập con).\n- **CatBoost** tiến xa hơn với **Ordered Target Statistics**: với mỗi hoán vị ngẫu nhiên $\\sigma$ trên tập train, giá trị mã hóa của mẫu $i$ chỉ thống kê nhãn của các mẫu cùng hạng mục đứng trước $\\sigma(j) < \\sigma(i)$ kèm hệ số làm mượt $a \\cdot p_{\\text{prior}}$, triệt tiêu rò rỉ nhãn của chính hàng $i$ và hạn chế hiện tượng prediction shift.\n\n## Tài liệu chính thức và tham khảo\n\n- Tianqi Chen, Carlos Guestrin (`gbdt-docs`), *XGBoost: A Scalable Tree Boosting System* (KDD 2016) và XGBoost Documentation (`Categorical Data`, `Early Stopping`).\n- Guolin Ke et al. (`gbdt-docs`), *LightGBM: A Highly Efficient Gradient Boosting Decision Tree* (NeurIPS 2017) và LightGBM Python API (`LGBMClassifier.fit`).\n- Liudmila Prokhorenkova et al. (`gbdt-docs`), *CatBoost: unbiased boosting with categorical features* (NeurIPS 2018) và CatBoost Documentation (`cat_features`).\n- scikit-learn Developers (`sklearn`), *1.11.1.2 Histogram-Based Gradient Boosting (`HistGradientBoostingClassifier`)*."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Tối ưu bậc hai và Split Gain trong XGBoost",
-        "id": "toi-uu-bac-hai-va-split-gain-trong-xgboost"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "So sánh XGBoost, LightGBM và CatBoost",
-        "id": "so-sanh-xgboost-lightgbm-va-catboost"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Histogram binning và Ordered Target Statistics",
-        "id": "histogram-binning-va-ordered-target-statistics"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Thực hành quy trình an toàn với Early Stopping",
-        "id": "thuc-hanh-quy-trinh-an-toan-voi-early-stopping"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào nên chọn, quy trình và lỗi thường gặp",
-        "id": "khi-nao-nen-chon-quy-trinh-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Lịch sử từ GBDT bậc một sang tối ưu bậc hai và Ordered Boosting",
-        "id": "dao-sau-lich-su-tu-gbdt-bac-mot-sang-toi-uu-bac-hai-va-ordered-boosting"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 422,
-    "coreWords": 1509,
-    "deepWords": 410,
-    "defaultWords": 1931,
-    "totalWords": 2341,
-    "quickMinutes": 4,
-    "coreMinutes": 14
+    "quickWords": 1210,
+    "summaryWords": 152,
+    "practiceWords": 691,
+    "deepWords": 333,
+    "defaultWords": 1362,
+    "totalWords": 2386,
+    "quickMinutes": 8,
+    "practiceMinutes": 14,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-14.svg",
   "quizzes": [
     {
       "id": "ml-14-q1",
       "type": "single_choice",
-      "question": "Trong hàm mục tiêu xấp xỉ bậc hai của XGBoost, vai trò của hai siêu tham số điều chuẩn $\\lambda$ (`reg_lambda`) và $\\gamma$ (`gamma`) là gì?",
+      "question": "Trong cấu hình XGBoost, LightGBM, CatBoost và `HistGradientBoostingClassifier` trên `datasets/telecom_churn.csv`, quy trình nào xử lý biến phân loại (`contract_type`, `payment_method`) và giá trị thiếu (`usage_gb`) an toàn nhất?",
       "options": [
-        "$\\lambda$ thu nhỏ trọng số lá $w_j^* = -G_j / (H_j + \\lambda)$ theo chuẩn $L_2$, còn $\\gamma$ đặt ngưỡng phạt tối thiểu cho mỗi lá mới để cắt tỉa phép chia có $\\text{Gain} \\le 0$",
-        "$\\lambda$ làm tăng độ lớn của $w_j^*$ khi tổng Hessian $H_j$ nhỏ, còn $\\gamma$ buộc cây luôn mọc đối xứng",
-        "$\\lambda$ ép số cây `n_estimators` phải dừng lại, còn $\\gamma$ chuẩn hóa dữ liệu đầu vào về trung bình $0$",
-        "$\\lambda$ chỉ áp dụng cho biến phân loại, còn $\\gamma$ điều chỉnh kích thước bin của histogram"
+        "Giữ nguyên `NaN` ở `usage_gb` để cây tự học hướng rẽ, đồng bộ danh mục `pd.Categorical` từ `X_train` cho `Val` và `Test`",
+        "Điền trung bình toàn bộ cột `usage_gb` và chạy `LabelEncoder` trên cả bảng `df` trước khi `train_test_split`",
+        "Xóa toàn bộ các dòng có `usage_gb` là `NaN` ở cả `Train` lẫn `Test`",
+        "Ép cột `contract_type` sang chuỗi rồi truyền trực tiếp vào `HistGradientBoostingClassifier` với `categorical_features=None`"
       ],
       "correctAnswer": 0,
-      "explanation": "Phạt $\\Omega(f_t) = \\gamma T + \\frac{1}{2}\\lambda \\sum w_j^2$ giúp $\\lambda$ co nhỏ $w_j^* = -G_j / (H_j + \\lambda)$, còn $\\gamma$ chỉ giữ phép chia có mức giảm vượt quá $\\gamma$."
+      "explanation": "Các thư viện GBDT hiện đại tự học hướng rẽ tối ưu cho `NaN` trong lúc tách nút, còn đồng bộ `pd.Categorical(categories=cats)` từ riêng `X_train` giúp giữ nhất quán mã số nguyên giữa Train/Val/Test mà không gây rò rỉ dữ liệu."
     },
     {
       "id": "ml-14-q2",
-      "type": "code_output",
-      "question": "Đoạn code Python sau mô phỏng cách tính Ordered Target Encoding theo đúng thứ tự duyệt từ đầu đến cuối với `prior=0.4` và `a=1.0`. Kết quả in ra là gì?\n```python\ncats = [\"HN\", \"HCM\", \"HN\", \"DN\", \"HN\"]\ny = [1, 0, 1, 0, 0]\nprior, a = 0.4, 1.0\nsums, cnts, out = {}, {}, []\nfor c, target in zip(cats, y):\n    s, cnt = sums.get(c, 0.0), cnts.get(c, 0)\n    out.append(round((s + a * prior) / (cnt + a), 2))\n    sums[c] = s + target\n    cnts[c] = cnt + 1\nprint(out)\n```",
-      "options": [
-        "[0.4, 0.0, 0.7, 0.0, 0.8]",
-        "[0.4, 0.4, 0.7, 0.4, 0.8]",
-        "[0.67, 0.0, 0.67, 0.0, 0.67]",
-        "[1.0, 0.0, 1.0, 0.0, 0.67]"
-      ],
-      "correctAnswer": 1,
-      "explanation": "Mẫu 0 (HN), 1 (HCM) và 3 (DN) chưa có lịch sử trước đó nên nhận `prior = 0.4`. Mẫu 2 (HN) đạt `(1+0.4)/2 = 0.7`, mẫu 4 (HN) đạt `(2+0.4)/3 = 0.8`."
+      "type": "true_false",
+      "question": "Khi chạy Early Stopping cho `LGBMClassifier` hoặc `XGBClassifier`, truyền `(X_test, y_test)` vào `eval_X`/`eval_set` giúp chọn được số cây dừng tối ưu hơn vì mô hình biết chính xác lúc nào lỗi trên Test đạt cực tiểu.",
+      "correctAnswer": false,
+      "explanation": "Sai. Early Stopping trực tiếp quyết định `best_iteration` dựa trên tập giám sát; đưa `X_test` vào đây là hành vi data leakage làm điểm đánh giá cuối cùng bị lạc quan giả tạo. Phải dùng một tập Validation tách riêng từ `X_dev`."
     },
     {
       "id": "ml-14-q3",
-      "type": "true_false",
-      "question": "Trên tập dữ liệu kích thước nhỏ hoặc vừa, đặt `num_leaves` thật lớn (ví dụ `num_leaves=127`) kèm `min_child_samples=1` trong LightGBM luôn giúp mô hình tổng quát hóa tốt hơn vì chiến lược leaf-wise luôn chọn lá có độ giảm mất mát lớn nhất.",
-      "correctAnswer": false,
-      "explanation": "Sai. Chiến lược leaf-wise mở rộng không đối xứng rất nhanh vào các nhánh có gain lớn; nếu `num_leaves` quá cao và `min_child_samples` quá nhỏ, cây sẽ mọc nhánh sâu để khớp nhiễu và quá khớp nặng."
+      "type": "single_choice",
+      "question": "Trên thí nghiệm `telecom_churn.csv` với LightGBM (`learning_rate=0.06`), khi tăng `num_leaves=63, min_child_samples=3` và tắt Early Stopping, hiện tượng gì xảy ra?",
+      "options": [
+        "Mô hình hội tụ nhanh hơn và `Test LogLoss` giảm mạnh hơn nữa",
+        "`Train LogLoss` giảm sát `0.0001` nhưng `Test LogLoss` vọt lên `1.0951` do quá khớp nhánh sâu",
+        "LightGBM tự động chuyển sang chiến lược mọc cây đối xứng như CatBoost",
+        "Giá trị thiếu `NaN` ở cột `usage_gb` bị loại bỏ tự động khỏi phép tính Gain"
+      ],
+      "correctAnswer": 1,
+      "explanation": "LightGBM mọc cây theo lá có Gain lớn nhất (leaf-wise). Khi `num_leaves` quá lớn và `min_child_samples` quá nhỏ trên tập 480 mẫu train, cây tạo ra nhiều nhánh sâu học thuộc lòng nhiễu huấn luyện."
     },
     {
       "id": "ml-14-q4",
-      "type": "single_choice",
-      "question": "Khi sử dụng `early_stopping_rounds` trong XGBoost, LightGBM hoặc CatBoost, quy trình nào sau đây tránh được rò rỉ dữ liệu?",
+      "type": "code_output",
+      "question": "Đoạn code dưới đây dùng công thức Split Gain của XGBoost cho 4 mẫu với $G_L = 3, H_L = 2, G_R = -3, H_R = 2, \\lambda = 1.0, \\gamma = 1.0$. Kết quả in ra là gì?\n```python\nG_L, H_L, G_R, H_R, lam, gamma = 3.0, 2.0, -3.0, 2.0, 1.0, 1.0\nG_tot, H_tot = G_L + G_R, H_L + H_R\ngain = 0.5 * (G_L**2/(H_L+lam) + G_R**2/(H_R+lam) - G_tot**2/(H_tot+lam)) - gamma\nw_left = -G_L / (H_L + lam)\nprint(round(gain, 2), round(w_left, 2))\n```",
       "options": [
-        "Bỏ qua tập validation và tăng `learning_rate` lên `1.0` để mô hình tự dừng sau vài cây",
-        "Truyền thẳng `(X_test, y_test)` vào `eval_set` để chọn `best_iteration` đạt lỗi thấp nhất trên tập test",
-        "Tách riêng tập validation độc lập từ phần dữ liệu huấn luyện (hoặc dùng trong từng fold CV) để theo dõi `eval_metric`, rồi chỉ đánh giá cuối cùng một lần trên tập test",
-        "Mã hóa toàn bộ nhãn `y` trên cả tập train và tập test bằng Target Encoding trung bình trước khi bật dừng sớm"
+        "3.0 -1.0",
+        "5.0 -1.5",
+        "2.0 -1.0",
+        "2.0 1.0"
       ],
       "correctAnswer": 2,
-      "explanation": "Dừng sớm chọn `best_iteration` trực tiếp dựa trên `eval_set`. Nếu truyền tập test vào `eval_set`, số cây tối ưu đã rò rỉ thông tin từ test, khiến điểm đánh giá cuối cùng bị lạc quan giả tạo."
+      "explanation": "`0.5 * (9/3 + 9/3 - 0/5) - 1.0 = 0.5 * 6.0 - 1.0 = 2.0`, và trọng số lá trái tối ưu `w_left = -3.0 / (2.0 + 1.0) = -1.0`."
     }
   ],
   "exercises": [
     {
       "id": "ml-14-ex1",
-      "title": "Tìm ngưỡng chia tối ưu theo Split Gain bậc hai của XGBoost",
-      "prompt": "Viết hàm `xgb_find_best_split(feature_values, grad, hess, reg_lambda=1.0, gamma=0.0, min_child_weight=1.0)` bằng NumPy. Hàm cần: (1) kiểm tra `feature_values`, `grad`, `hess` là mảng 1 chiều khác rỗng cùng độ dài, `hess >= 0`, và `reg_lambda`, `gamma`, `min_child_weight >= 0` (ném `ValueError` nếu vi phạm); (2) duyệt qua các ngưỡng trung điểm `0.5 * (u[k] + u[k+1])` của các giá trị phân biệt đã sắp xếp của `feature_values`, chia thành nhánh trái `x <= thresh` và nhánh phải `x > thresh`; (3) bỏ qua mọi ngưỡng khiến `H_L < min_child_weight` hoặc `H_R < min_child_weight`; (4) tính Gain theo công thức bài báo XGBoost `0.5 * (G_L^2/(H_L+lambda) + G_R^2/(H_R+lambda) - G_total^2/(H_total+lambda)) - gamma`; (5) trả về tuple `(best_threshold, best_gain, w_left, w_right)` nếu có ngưỡng đạt `best_gain > 0` (với `w = -G / (H + reg_lambda)`), ngược lại trả về `(None, 0.0, w_parent, w_parent)`.",
-      "starterCode": "import numpy as np\n\ndef xgb_find_best_split(\n    feature_values: np.ndarray,\n    grad: np.ndarray,\n    hess: np.ndarray,\n    reg_lambda: float = 1.0,\n    gamma: float = 0.0,\n    min_child_weight: float = 1.0,\n) -> tuple[float | None, float, float, float]:\n    # Viết code của bạn tại đây\n    pass\n\nx_ex = np.array([10.0, 20.0, 30.0, 40.0])\ng_ex = np.array([2.0, 1.0, -1.0, -2.0])\nh_ex = np.array([1.0, 1.0, 1.0, 1.0])\n\nprint(\"gamma=0.5 ->\", xgb_find_best_split(x_ex, g_ex, h_ex, reg_lambda=1.0, gamma=0.5, min_child_weight=1.0))\nprint(\"gamma=3.5 ->\", xgb_find_best_split(x_ex, g_ex, h_ex, reg_lambda=1.0, gamma=3.5, min_child_weight=1.0))",
-      "sampleInput": "x=[10,20,30,40], g=[2,1,-1,-2], h=[1,1,1,1], reg_lambda=1.0, min_child_weight=1.0, gamma=0.5 vs 3.5",
-      "sampleOutput": "gamma=0.5 -> (25.0, 2.5, -1.0, 1.0)\ngamma=3.5 -> (None, 0.0, 0.0, 0.0)",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích quy trình khóa Categorical và Early Stopping",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đọc đoạn code dưới đây và hoàn thiện hàm `analyze_gbdt_snippet()` trả về dictionary 4 khóa:\n1. `'leakage_safe'`: Bool cho biết quy trình chia tập, đồng bộ `Categorical` và Early Stopping có tránh data leakage hay không.\n2. `'cat_sync_source'`: Tên biến DataFrame làm chuẩn trích xuất danh sách `categories` (`'X_train'`, `'X_val'`, hay `'df'`).\n3. `'lgbm_early_stop_api'`: Tên cặp tham số và callback chuẩn trên LightGBM 4.7+ (`'eval_X/eval_y + lgb.early_stopping'`).\n4. `'nan_handling'`: Chuỗi ngắn giải thích vì sao không cần `SimpleImputer` cho cột số trước GBDT.",
+      "starterCode": "# Đoạn code cần đọc:\n# X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n# X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n# for col in cat_cols:\n#     cats = sorted(X_train[col].dropna().unique().tolist())\n#     for frame in (X_train, X_val, X_test):\n#         frame[col] = pd.Categorical(frame[col], categories=cats)\n# lgb_clf.fit(X_train, y_train, eval_X=X_val, eval_y=y_val, callbacks=[lgb.early_stopping(20, verbose=False)])\n\ndef analyze_gbdt_snippet() -> dict:\n    return {\n        \"leakage_safe\": None,\n        \"cat_sync_source\": \"\",\n        \"lgbm_early_stop_api\": \"\",\n        \"nan_handling\": \"\",\n    }\n\nprint(analyze_gbdt_snippet())",
+      "sampleInput": "Đoạn code đồng bộ pd.Categorical từ X_train và dừng sớm trên X_val",
+      "sampleOutput": "{'leakage_safe': True, 'cat_sync_source': 'X_train', 'lgbm_early_stop_api': 'eval_X/eval_y + lgb.early_stopping', 'nan_handling': 'Giữ nguyên NaN để GBDT tự học hướng rẽ tối ưu theo Gain'}",
       "hints": [
-        "Kiểm tra `ndim == 1`, cùng độ dài khác 0, `np.any(h < 0)` và tính không âm của `reg_lambda, gamma, min_child_weight`. Tính trước `G_total`, `H_total`, `w_parent = -G_total / (H_total + reg_lambda)` và `score_parent = G_total**2 / (H_total + reg_lambda)`.",
-        "Lấy `unique_vals = np.unique(x)`. Nếu có ít hơn 2 giá trị phân biệt thì trả về `(None, 0.0, w_parent, w_parent)`. Ngược lại duyệt qua các trung điểm `0.5 * (unique_vals[:-1] + unique_vals[1:])`.",
-        "Với mỗi ngưỡng `thresh`, tạo mặt nạ `x <= thresh`, kiểm tra `H_L >= min_child_weight` và `H_R >= min_child_weight`, rồi tính `gain = 0.5 * (G_L**2/(H_L+reg_lambda) + G_R**2/(H_R+reg_lambda) - score_parent) - gamma` và cập nhật nghiệm khi `gain > best_gain + 1e-12`."
+        "Kiểm tra xem danh sách `categories` và `eval_X/eval_y` có hoàn toàn tách biệt khỏi `X_test` hay không.",
+        "Trên LightGBM 4.7, `eval_X` và `eval_y` thay thế cho `eval_set` để không phát sinh cảnh báo deprecation.",
+        "XGBoost, LightGBM, CatBoost và HistGradientBoosting đều tự học hướng rẽ mặc định cho `NaN` trong lúc tách nút."
       ],
-      "solution": "import numpy as np\n\ndef xgb_find_best_split(\n    feature_values: np.ndarray,\n    grad: np.ndarray,\n    hess: np.ndarray,\n    reg_lambda: float = 1.0,\n    gamma: float = 0.0,\n    min_child_weight: float = 1.0,\n) -> tuple[float | None, float, float, float]:\n    x = np.asarray(feature_values, dtype=np.float64)\n    g = np.asarray(grad, dtype=np.float64)\n    h = np.asarray(hess, dtype=np.float64)\n\n    if x.ndim != 1 or g.ndim != 1 or h.ndim != 1:\n        raise ValueError(\"feature_values, grad và hess phải là mảng 1 chiều.\")\n    if x.shape[0] == 0 or x.shape[0] != g.shape[0] or x.shape[0] != h.shape[0]:\n        raise ValueError(\"Các mảng đầu vào phải khác rỗng và có cùng độ dài.\")\n    if np.any(h < 0.0):\n        raise ValueError(\"Giá trị Hessian phải không âm.\")\n    if reg_lambda < 0.0 or gamma < 0.0 or min_child_weight < 0.0:\n        raise ValueError(\"reg_lambda, gamma và min_child_weight phải >= 0.\")\n\n    G_total = float(np.sum(g))\n    H_total = float(np.sum(h))\n    denom_parent = H_total + reg_lambda\n    w_parent = -G_total / denom_parent if denom_parent > 0.0 else 0.0\n    if abs(w_parent) < 1e-15:\n        w_parent = 0.0\n    score_parent = (G_total**2) / denom_parent if denom_parent > 0.0 else 0.0\n\n    unique_vals = np.unique(x)\n    if unique_vals.shape[0] < 2:\n        return None, 0.0, w_parent, w_parent\n\n    best_gain = 0.0\n    best_thresh: float | None = None\n    best_w_left = w_parent\n    best_w_right = w_parent\n\n    thresholds = 0.5 * (unique_vals[:-1] + unique_vals[1:])\n    for thresh in thresholds:\n        left_mask = x <= thresh\n        right_mask = ~left_mask\n        H_L = float(np.sum(h[left_mask]))\n        H_R = float(np.sum(h[right_mask]))\n        if H_L < min_child_weight or H_R < min_child_weight:\n            continue\n        G_L = float(np.sum(g[left_mask]))\n        G_R = float(np.sum(g[right_mask]))\n        denom_L = H_L + reg_lambda\n        denom_R = H_R + reg_lambda\n        if denom_L <= 0.0 or denom_R <= 0.0:\n            continue\n        gain = 0.5 * ((G_L**2) / denom_L + (G_R**2) / denom_R - score_parent) - gamma\n        if gain > best_gain + 1e-12:\n            best_gain = float(gain)\n            best_thresh = float(thresh)\n            best_w_left = float(-G_L / denom_L)\n            best_w_right = float(-G_R / denom_R)\n\n    if best_thresh is None:\n        return None, 0.0, float(w_parent), float(w_parent)\n    return best_thresh, best_gain, best_w_left, best_w_right",
+      "solution": "def analyze_gbdt_snippet() -> dict:\n    return {\n        \"leakage_safe\": True,\n        \"cat_sync_source\": \"X_train\",\n        \"lgbm_early_stop_api\": \"eval_X/eval_y + lgb.early_stopping\",\n        \"nan_handling\": \"Giữ nguyên NaN để GBDT tự học hướng rẽ tối ưu theo Gain\",\n    }",
+      "explanation": "Quy trình tách `X_test` từ đầu, lấy danh sách `categories` từ riêng `X_train` và theo dõi `eval_X=X_val, eval_y=y_val` đảm bảo không có rò rỉ dữ liệu nào từ `Test`, đồng thời giữ nguyên `NaN` tận dụng cơ chế tách thiếu tự nhiên của GBDT.",
       "rubric": [
-        "Kiểm tra đúng các điều kiện biên đầu vào (mảng 1 chiều cùng độ dài khác rỗng, Hessian >= 0, siêu tham số >= 0) và ném ValueError.",
-        "Lọc đúng điều kiện min_child_weight dựa trên tổng Hessian ở cả hai nhánh con H_L và H_R.",
-        "Tính chính xác Gain bậc hai với reg_lambda, gamma và trả về trọng số lá tối ưu w = -G / (H + reg_lambda) hoặc (None, 0.0, w_parent, w_parent) khi bị cắt tỉa."
+        "Xác định chính xác pipeline an toàn chống leakage (True) và nguồn danh mục từ X_train.",
+        "Gọi đúng tên API eval_X/eval_y + lgb.early_stopping của LightGBM 4.7+.",
+        "Giải thích đúng cơ chế tự xử lý NaN của mô hình GBDT."
+      ]
+    },
+    {
+      "id": "ml-14-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Cấu hình HistGradientBoostingClassifier gốc với Early Stopping",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Hoàn thiện hàm `run_histgb_churn(df)` trên `datasets/telecom_churn.csv`:\n1. Tách `X_dev, X_test, y_dev, y_test` với `test_size=0.20, stratify=y, random_state=42`.\n2. Khóa kiểu `pd.Categorical` cho `['contract_type', 'payment_method']` dựa trên `X_dev`.\n3. Huấn luyện `HistGradientBoostingClassifier(max_iter=200, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=15, categorical_features='from_dtype', early_stopping=True, validation_fraction=0.20, n_iter_no_change=15, random_state=42)` trên `(X_dev, y_dev)`.\n4. Trả về dictionary gồm `n_iter` (int), `test_roc_auc` và `test_logloss` làm tròn 4 chữ số thập phân.",
+      "starterCode": "import pandas as pd\nfrom sklearn.ensemble import HistGradientBoostingClassifier\nfrom sklearn.metrics import log_loss, roc_auc_score\nfrom sklearn.model_selection import train_test_split\n\ndef run_histgb_churn(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(run_histgb_churn(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'n_iter': 41, 'test_roc_auc': 0.8537, 'test_logloss': 0.4233}",
+      "hints": [
+        "Gọi `work = df.copy()` trước khi đổi kiểu cột phân loại sang `pd.Categorical`.",
+        "Truyền `categorical_features='from_dtype'` để `HistGradientBoostingClassifier` nhận trực tiếp cột `category`.",
+        "Lấy số cây đã dừng qua thuộc tính `clf.n_iter_`."
+      ],
+      "solution": "def run_histgb_churn(df: pd.DataFrame) -> dict[str, float]:\n    work = df.copy()\n    X = work.drop(columns=[\"churn\"])\n    y = work[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    for col in [\"contract_type\", \"payment_method\"]:\n        cats = sorted(X_dev[col].dropna().unique().tolist())\n        X_dev[col] = pd.Categorical(X_dev[col], categories=cats)\n        X_test[col] = pd.Categorical(X_test[col], categories=cats)\n    clf = HistGradientBoostingClassifier(\n        max_iter=200, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=15,\n        categorical_features=\"from_dtype\", early_stopping=True, validation_fraction=0.20,\n        n_iter_no_change=15, random_state=42,\n    ).fit(X_dev, y_dev)\n    probs = clf.predict_proba(X_test)[:, 1]\n    return {\n        \"n_iter\": int(clf.n_iter_),\n        \"test_roc_auc\": round(float(roc_auc_score(y_test, probs)), 4),\n        \"test_logloss\": round(float(log_loss(y_test, probs)), 4),\n    }",
+      "explanation": "`HistGradientBoostingClassifier` tự trích xuất `20%` của `X_dev` làm validation nội bộ khi `early_stopping=True`, dừng sớm tại cây thứ `41` và đạt `Test ROC-AUC = 0.8537` mà không cần cài thêm thư viện ngoài.",
+      "rubric": [
+        "Tách phân tầng 80/20 và đồng bộ pd.Categorical từ X_dev.",
+        "Bật đúng categorical_features='from_dtype' và các tham số early_stopping.",
+        "Trả về đúng n_iter, test_roc_auc và test_logloss."
+      ]
+    },
+    {
+      "id": "ml-14-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi leak tập Test và overfitting ở LightGBM",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code dưới đây mắc **3 lỗi nghiêm trọng**: (1) truyền nhầm `(X_test, y_test)` vào `eval_set` gây rò rỉ dữ liệu, (2) không ép kiểu `pd.Categorical` từ `X_train` nên LightGBM báo lỗi cột chuỗi, và (3) đặt `num_leaves=127, min_child_samples=1` làm cây quá khớp nặng. Hãy sửa lại hoàn chỉnh hàm `fixed_lgbm_early_stopping(df)` (chia 60/20/20 phân tầng, dùng `num_leaves=15, min_child_samples=15, learning_rate=0.05, n_estimators=250`, `eval_X=X_val, eval_y=y_val`, `stopping_rounds=20`) và trả về `train_logloss`, `test_logloss`, `test_roc_auc`.",
+      "starterCode": "# CẢNH BÁO: CODE MẪU CÓ LỖI CỐ Ý\nimport lightgbm as lgb\nimport pandas as pd\nfrom sklearn.metrics import log_loss, roc_auc_score\nfrom sklearn.model_selection import train_test_split\n\n# Buggy:\n# clf = lgb.LGBMClassifier(n_estimators=250, num_leaves=127, min_child_samples=1)\n# clf.fit(X_train, y_train, eval_set=[(X_test, y_test)], callbacks=[lgb.early_stopping(20)])\n\ndef fixed_lgbm_early_stopping(df: pd.DataFrame) -> dict[str, float]:\n    # Viết bản sửa sạch lỗi tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_lgbm_early_stopping(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'train_logloss': 0.2613, 'test_logloss': 0.419, 'test_roc_auc': 0.8505}",
+      "hints": [
+        "Tách `X_dev, X_test` (`test_size=0.20, stratify=y, random_state=42`) rồi tách tiếp `X_train, X_val` (`test_size=0.25, stratify=y_dev, random_state=42`).",
+        "Đổi `['contract_type', 'payment_method']` sang `pd.Categorical` với danh mục lấy từ `X_train`.",
+        "Truyền `eval_X=X_val, eval_y=y_val` (chuẩn LightGBM 4.7+) vào `.fit(...)`."
+      ],
+      "solution": "def fixed_lgbm_early_stopping(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    for col in [\"contract_type\", \"payment_method\"]:\n        cats = sorted(X_train[col].dropna().unique().tolist())\n        for frame in (X_train, X_val, X_test):\n            frame[col] = pd.Categorical(frame[col], categories=cats)\n    clf = lgb.LGBMClassifier(\n        n_estimators=250, learning_rate=0.05, num_leaves=15, min_child_samples=15,\n        random_state=42, n_jobs=1, verbose=-1,\n    )\n    clf.fit(X_train, y_train, eval_X=X_val, eval_y=y_val, callbacks=[lgb.early_stopping(stopping_rounds=20, verbose=False)])\n    return {\n        \"train_logloss\": round(float(log_loss(y_train, clf.predict_proba(X_train)[:, 1])), 4),\n        \"test_logloss\": round(float(log_loss(y_test, clf.predict_proba(X_test)[:, 1])), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_test, clf.predict_proba(X_test)[:, 1])), 4),\n    }",
+      "explanation": "Việc tách riêng `X_val` làm tập theo dõi Early Stopping giúp `X_test` hoàn toàn độc lập; đồng thời giới hạn `num_leaves=15` và `min_child_samples=15` giữ `Test LogLoss` ở mức `0.4190` thay vì bùng nổ quá khớp.",
+      "rubric": [
+        "Loại bỏ rò rỉ X_test khỏi quá trình dừng sớm.",
+        "Khóa đúng kiểu pd.Categorical từ X_train cho 3 tập.",
+        "Kiểm soát cấu trúc lá chống overfitting trên LightGBM."
+      ]
+    },
+    {
+      "id": "ml-14-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh mô hình): Đối chiếu XGBoost, LightGBM và HistGradientBoosting",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "So sánh `XGBClassifier(n_estimators=250, learning_rate=0.05, max_depth=4, tree_method='hist', enable_categorical=True, early_stopping_rounds=20, eval_metric='logloss', random_state=42, n_jobs=1)`, `LGBMClassifier(n_estimators=250, learning_rate=0.05, num_leaves=15, min_child_samples=15, random_state=42, n_jobs=1, verbose=-1)` và `HistGradientBoostingClassifier(max_iter=250, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=15, categorical_features='from_dtype', early_stopping=True, validation_fraction=0.25, n_iter_no_change=20, random_state=42)` trên cùng split 60/20/20 (`random_state=42`) của `telecom_churn.csv` (lưu ý `HistGB` fit trên phần gộp `X_train + X_val` với `validation_fraction=0.25`). Trả về dict ánh xạ tên thư viện tới `Test ROC-AUC` làm tròn 4 chữ số.",
+      "starterCode": "import lightgbm as lgb\nimport pandas as pd\nimport xgboost as xgb\nfrom sklearn.ensemble import HistGradientBoostingClassifier\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import train_test_split\n\ndef compare_gbdt_native_auc(df: pd.DataFrame) -> dict[str, float]:\n    # Chạy 3 thư viện GBDT ở chế độ native categorical trên cùng tập Test\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compare_gbdt_native_auc(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'XGBoost': 0.8491, 'LightGBM': 0.8505, 'HistGB': 0.8562}",
+      "hints": [
+        "Chuẩn bị `X_train, X_val, X_test` với cột phân loại đã đồng bộ `pd.Categorical` từ `X_train`.",
+        "Dùng `eval_set=[(X_val, y_val)]` cho XGBoost và `eval_X=X_val, eval_y=y_val` cho LightGBM.",
+        "Với `HistGradientBoostingClassifier`, nối `pd.concat([X_train, X_val])` vì nó tự tách `validation_fraction=0.25` nội bộ."
+      ],
+      "solution": "def compare_gbdt_native_auc(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    for col in [\"contract_type\", \"payment_method\"]:\n        cats = sorted(X_train[col].dropna().unique().tolist())\n        for frame in (X_train, X_val, X_test):\n            frame[col] = pd.Categorical(frame[col], categories=cats)\n    xgb_clf = xgb.XGBClassifier(\n        n_estimators=250, learning_rate=0.05, max_depth=4, tree_method=\"hist\",\n        enable_categorical=True, early_stopping_rounds=20, eval_metric=\"logloss\", random_state=42, n_jobs=1,\n    ).fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)\n    lgb_clf = lgb.LGBMClassifier(\n        n_estimators=250, learning_rate=0.05, num_leaves=15, min_child_samples=15,\n        random_state=42, n_jobs=1, verbose=-1,\n    ).fit(X_train, y_train, eval_X=X_val, eval_y=y_val, callbacks=[lgb.early_stopping(stopping_rounds=20, verbose=False)])\n    hgb_clf = HistGradientBoostingClassifier(\n        max_iter=250, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=15,\n        categorical_features=\"from_dtype\", early_stopping=True, validation_fraction=0.25,\n        n_iter_no_change=20, random_state=42,\n    ).fit(pd.concat([X_train, X_val]), pd.concat([y_train, y_val]))\n    return {\n        \"XGBoost\": round(float(roc_auc_score(y_test, xgb_clf.predict_proba(X_test)[:, 1])), 4),\n        \"LightGBM\": round(float(roc_auc_score(y_test, lgb_clf.predict_proba(X_test)[:, 1])), 4),\n        \"HistGB\": round(float(roc_auc_score(y_test, hgb_clf.predict_proba(X_test)[:, 1])), 4),\n    }",
+      "explanation": "Cả ba thư viện đều tận dụng trực tiếp cột `category` và đạt `Test ROC-AUC` rất sát nhau (`0.8491 - 0.8562`), khẳng định tầm quan trọng của tách tập sạch và điều chuẩn hợp lý hơn là chạy đua đổi thư viện.",
+      "rubric": [
+        "Dùng chung phân tách dữ liệu và cấu hình Early Stopping tương đương.",
+        "Bật đúng chế độ native categorical cho từng thư viện.",
+        "Đo đúng ROC-AUC trên cùng tập Test."
       ]
     }
   ],

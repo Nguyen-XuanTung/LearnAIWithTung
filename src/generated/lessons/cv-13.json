@@ -2,112 +2,117 @@
   "id": "cv-13",
   "slug": "object-detection-architectures",
   "course": "computer-vision",
-  "order": 13,
-  "title": "Kiến trúc Object Detection: Faster R-CNN, SSD, YOLO và DETR",
-  "englishTitle": "Object Detection Architectures",
+  "order": 7,
+  "title": "Object Detection ứng dụng: Faster R-CNN, YOLO và DETR",
+  "englishTitle": "Applied Object Detection",
   "difficulty": "advanced",
-  "estimatedMinutes": 16,
+  "estimatedMinutes": 15,
   "prerequisites": [
     "cv-09",
-    "cv-12",
-    "dl-19"
+    "cv-12"
   ],
   "tags": [
     "faster-rcnn",
     "yolo",
-    "ssd",
-    "detr"
+    "detr",
+    "object-detection"
   ],
   "sources": [
-    "szeliski",
+    "pytorch-docs",
     "cs231n"
+  ],
+  "libraries": [
+    "torch",
+    "torchvision",
+    "cv2"
+  ],
+  "objectives": [
+    "Sử dụng detector dựng sẵn trong torchvision.models.detection (Faster R-CNN / SSD / FCOS) và hiểu định dạng dict boxes/labels/scores.",
+    "Biết cách chọn giữa YOLO (real-time), Faster R-CNN (chi tiết nhỏ) và DETR (anchor-free)."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Kiến trúc Object Detection** là các họ mạng neural dự đoán đồng thời nhãn lớp và khung hộp cho số lượng đối tượng bất kỳ trên một mạng xương sống chung. Chúng phục vụ giám sát giao thông, xe tự hành, kiểm đếm kho vận và phát hiện lỗi sản xuất với những đánh đổi khác nhau giữa tốc độ và độ chính xác.\n\nThay cho cửa sổ trượt rời rạc, detector hiện đại chia thành ba triết lý: **hai giai đoạn** (**Faster R-CNN** dùng RPN đề xuất vùng từ anchor rồi RoIAlign tinh chỉnh), **một giai đoạn** (**SSD** dự đoán đa tỷ lệ; **YOLO** hồi quy trực tiếp trên lưới $S \\times S$), và **Transformer tập hợp** (**DETR** dùng Object Queries với khớp cặp song ánh Hungary để bỏ cả anchor lẫn `NMS`).\n\nCông thức giải mã tọa độ từ ô lưới $(g_x, g_y)$ bước lưới $s$ trong YOLO:\n\n$$\n\\hat{c}_x = \\big(g_x + \\sigma(z_x)\\big)s, \\qquad \\hat{w} = s \\exp(z_w)\n$$\n\nHàm $\\sigma$ khóa tâm vật thể trong ô lưới sở hữu nó, còn $\\exp$ bảo đảm kích thước hộp luôn dương.\n\n| Họ kiến trúc | Cơ chế chính | Anchor & NMS | Khi nào nên sử dụng |\n| --- | --- | --- | --- |\n| **Faster R-CNN** | Hai giai đoạn: RPN + RoIAlign | Cần Anchor + NMS | Cần chính xác cao cho vật nhỏ, không gắt tốc độ |\n| **YOLO** | Một giai đoạn trên lưới $S \\times S$ | Cần NMS (bản mới bỏ anchor) | Cần tốc độ thời gian thực trên camera, drone, edge GPU |\n| **DETR** | Transformer + khớp cặp Hungary | Không Anchor, không NMS | Cần đường ống đầu-cuối gọn, vật thể chồng chéo nhiều |\n\n**Ví dụ đơn giản nhất:** Trên lưới stride `16`, ô `(2, 2)` tạo Anchor `[24, 24, 56, 56]` khớp Ground Truth `[28, 20, 60, 52]` với `IoU = 0.6203`, mục tiêu `t* = [0.125, -0.125, 0.0, 0.0]` và `Smooth L1 = 0.0052`. Ở DETR (`3` Query, `2` GT), thuật toán Hungary gán `(0 -> 0)` và `(1 -> 1)` (chi phí `-0.1649`), đẩy Query `2` về `no-object` mà không cần `NMS`.\n\n![Sơ đồ so sánh bốn họ kiến trúc Object Detection: Faster R-CNN, SSD, YOLO và DETR](/diagrams/cv-13.svg)\n\n**Quan sát hình:** Bốn nhánh đối chiếu luồng xử lý: Faster R-CNN qua RPN và RoIAlign `7x7`, SSD đa tỷ lệ, YOLO trên lưới $S \\times S$ (đều cần `NMS`), và DETR dùng Transformer cùng ghép cặp Hungary bỏ qua `NMS`.",
-    "core": "## Tiền xử lý ảnh và cơ chế dự đoán của các họ Detector\n\nĐầu vào từ OpenCV `BGR` `(H, W, 3)` `uint8` phải chuyển sang PyTorch `RGB` `float32` trong `[0, 1]` dạng `(N, 3, H, W)` (hoặc `list[(3, H_i, W_i)]` với `torchvision.models.detection` do mô hình tự resize và pad batch nội bộ). Ví dụ trên mảnh `5 x 5`, pixel `(2, 2)` màu `BGR = [30, 80, 220]` chuyển sang `RGB = [220, 80, 30]` và chia `255.0` cho `[0.8627, 0.3137, 0.1176]`. Tọa độ pixel `xyxy` $(x_1, y_1, x_2, y_2)$ trên ảnh $(W, H)$ quy đổi sang `cxcywh` chuẩn hóa trong `[0, 1]^4` (dùng trong YOLO và DETR) qua:\n\n$$\nc_x = \\frac{x_1 + x_2}{2W}, \\qquad c_y = \\frac{y_1 + y_2}{2H}, \\qquad w = \\frac{x_2 - x_1}{W}, \\qquad h = \\frac{y_2 - y_1}{H}\n$$\n\nVí dụ vùng lát cắt `[1:4, 1:4]` tương ứng `xyxy = (1, 1, 4, 4)` trên ảnh `5 x 5` cho `cxcywh = [0.5, 0.5, 0.6, 0.6]`.\n\n### 1. Faster R-CNN và SSD: Mã hóa Anchor Box và Smooth L1\n\nTại ô lưới $(r, c)$ với `stride` $s$, tâm anchor đặt ở $c_x^a = (c + 0.5)s$, $c_y^a = (r + 0.5)s$ và kích thước $(w_a, h_a)$. Mạng học độ lệch bất biến tỷ lệ $t^* = (t_x^*, t_y^*, t_w^*, t_h^*)$ so với anchor thay vì tọa độ pixel tuyệt đối:\n\n$$\nt_x^* = \\frac{c_x^g - c_x^a}{w_a}, \\qquad t_y^* = \\frac{c_y^g - c_y^a}{h_a}, \\qquad t_w^* = \\ln\\!\\left(\\frac{w_g}{w_a}\\right), \\qquad t_h^* = \\ln\\!\\left(\\frac{h_g}{h_a}\\right)\n$$\n\nHàm mất mát hồi quy dùng **Smooth L1** ($\\beta > 0$, mặc định `1.0`) để mượt quanh `0` như $L_2$ và chống bùng nổ gradient trước điểm ngoại lai như $L_1$:\n\n$$\n\\text{Smooth}_{L_1}(d; \\beta) = \\begin{cases} 0.5\\,d^2 / \\beta, & |d| < \\beta \\\\ |d| - 0.5\\,\\beta, & |d| \\ge \\beta \\end{cases}, \\qquad \\mathcal{L}_{\\text{loc}} = \\sum_{u \\in \\{x, y, w, h\\}} \\text{Smooth}_{L_1}(t_u - t_u^*; \\beta)\n$$\n\nĐiểm khác biệt then chốt của Faster R-CNN là lớp **RoIAlign** dùng nội suy song tuyến tính tại các điểm lấy mẫu thực thay cho làm tròn tọa độ nguyên của RoI Pooling, tránh lệch vị trí vài pixel gây tụt `mAP@0.75` trên vật thể nhỏ. Trong khi đó, SSD dự đoán thẳng trên nhiều feature map và áp dụng Hard Negative Mining (tỷ lệ âm:dương `3:1`) để cân bằng lớp nền.\n\n### 2. YOLO: Dự đoán lưới trực tiếp\n\nChia ảnh thành lưới $S \\times S$ (`stride` $s = W/S$), ô $(g_y, g_x)$ chứa tâm vật thể dùng hàm Sigmoid $\\sigma(\\cdot) \\in (0, 1)$ khóa tâm bên trong ô và hàm mũ cho kích thước:\n\n$$\n\\hat{c}_x = \\big(g_x + \\sigma(z_x)\\big)s, \\qquad \\hat{c}_y = \\big(g_y + \\sigma(z_y)\\big)s, \\qquad \\hat{w} = s \\exp(z_w), \\qquad \\hat{h} = s \\exp(z_h)\n$$\n\nCác biến thể YOLO hiện đại bổ sung neck FPN/PANet và đầu anchor-free nhưng vẫn suy luận một lượt và cần `NMS`.\n\n### 3. DETR: GIoU và khớp cặp song ánh Hungary\n\nDETR xuất cố định $N_q > M$ dự đoán (gồm phân phối $\\hat{p}_i$ trên $K$ lớp cộng lớp nền $\\varnothing$, và hộp $\\hat{b}_i \\in [0, 1]^4$). Để giữ gradient ngay cả khi hai hộp rời nhau (`IoU = 0`), DETR dùng **Generalized IoU (GIoU)** với $C$ là hộp bao nhỏ nhất chứa $A$ và $B$:\n\n$$\n\\text{GIoU}(A, B) = \\text{IoU}(A, B) - \\frac{|C \\setminus (A \\cup B)|}{|C|} \\in (-1, 1]\n$$\n\nMa trận chi phí $C_{\\text{match}}(i, j) = -\\lambda_{\\text{cls}} \\hat{p}_i(c_j) + \\lambda_{L_1}\\lVert b_j - \\hat{b}_i\\rVert_1 + \\lambda_{\\text{giou}}\\big(1 - \\text{GIoU}(b_j, \\hat{b}_i)\\big)$ được giải bằng thuật toán Hungary để ghép 1-1 tối ưu, các query dư nhận nhãn $\\varnothing$ (giảm trọng số xuống `0.1-0.35`).\n\n## So sánh Faster R-CNN (Two-stage) vs YOLO (One-stage) vs DETR\n\n| Tiêu chí | Two-stage (`Faster R-CNN`) | One-stage (`YOLO` / `SSD`) | Transformer (`DETR`) |\n| --- | --- | --- | --- |\n| Cơ chế cốt lõi | Backbone (+ FPN) -> RPN -> RoIAlign -> Head tinh chỉnh | Backbone (+ FPN/PAN) -> Dự đoán dày đặc trên lưới hoặc đa tầng | Backbone CNN -> Transformer Encoder-Decoder với $N_q$ Object Queries |\n| Anchor và hậu xử lý | Phụ thuộc anchor và bắt buộc chạy `NMS` | Grid/anchor-based (hoặc anchor-free đời mới), cần `NMS` | Không dùng anchor thủ công và **không cần `NMS`** |\n| Tốc độ suy luận | Trung bình - chậm hơn do 2 giai đoạn tuần tự | Rất nhanh, tối ưu cho thời gian thực và thiết bị biên | Trung bình (Attention bậc hai theo số token không gian) |\n| Thế mạnh & đánh đổi | Định vị vật nhỏ và cảnh chồng lấn tốt nhờ RoIAlign + FPN | Dễ triển khai thực tế; dễ xung đột gán nhãn nếu vật thể tụ dày | Nắm ngữ cảnh toàn cục tốt; cần nhiều dữ liệu hoặc nhiều epoch hội tụ hơn |\n\n## Ví dụ tính tay: Anchor 5x5 và DETR Bipartite Matching\n\n1. **Anchor trên lưới `5 x 5` (ảnh `80 x 80`, `stride = 16`, ô `(2, 2)`)**: Tâm anchor $(40, 40)$, cỡ `32 x 32` cho `anchor = [24, 24, 56, 56]`. Với hộp thật `gt = [28, 20, 60, 52]` (tâm $(44, 36)$, cỡ `32 x 32`), giao `28 x 28 = 784`, hợp `1264`, cho $\\text{IoU} = 0.6203 \\ge 0.5$ (mẫu dương). Độ lệch mục tiêu là $t^* = [0.125, -0.125, 0.0, 0.0]$. Với dự đoán $t = [0.25, -0.05, 0.10, -0.10]$, sai số $d = [0.125, 0.075, 0.10, -0.10]$ đều nhỏ hơn $\\beta = 1.0$, nên $\\mathcal{L}_{\\text{loc}} = 0.5(0.125^2 + 0.075^2 + 0.10^2 + 0.10^2) = 0.0206$ (trung bình `0.0052`).\n2. **Khớp cặp DETR ($\\lambda_{\\text{cls}} = 1, \\lambda_{L_1} = 5, \\lambda_{\\text{giou}} = 2$, `3` queries, `2` GT)**: Với `Query 0` (`p(cls 0) = 0.70`, lệch tâm `cx` bằng `0.02`, `GIoU = 0.8182` với `gt_0`), chi phí là $C_{\\text{match}}(0, 0) = -0.70 + 5(0.02) + 2(1 - 0.8182) = -0.2364$. Tương tự $C_{\\text{match}}(1, 1) = 0.0714$. Thuật toán Hungary chọn `[(0, 0), (1, 1)]` với tổng chi phí `-0.1649`, còn `Query 2` gán lớp `no-object`.\n\n## Minh họa code mẫu và thực nghiệm\n\nĐoạn trích `compute_giou_matrix_np` từ `examples/computer-vision/cv-13.py` tính vectorized ma trận Generalized IoU dùng trực tiếp trong khớp cặp DETR:\n\n```python\ndef compute_giou_matrix_np(boxes_a: np.ndarray, boxes_b: np.ndarray) -> np.ndarray:\n    \"\"\"Tính ma trận Generalized IoU kích thước (N, M) giữa hai tập hộp xyxy bằng vector hóa NumPy.\"\"\"\n    a = np.asarray(boxes_a, dtype=np.float64)[:, np.newaxis, :]\n    b = np.asarray(boxes_b, dtype=np.float64)[np.newaxis, :, :]\n    ix1, iy1 = np.maximum(a[..., 0], b[..., 0]), np.maximum(a[..., 1], b[..., 1])\n    ix2, iy2 = np.minimum(a[..., 2], b[..., 2]), np.minimum(a[..., 3], b[..., 3])\n    inter = np.maximum(0.0, ix2 - ix1) * np.maximum(0.0, iy2 - iy1)\n    area_a = np.maximum(0.0, a[..., 2] - a[..., 0]) * np.maximum(0.0, a[..., 3] - a[..., 1])\n    area_b = np.maximum(0.0, b[..., 2] - b[..., 0]) * np.maximum(0.0, b[..., 3] - b[..., 1])\n    union = area_a + area_b - inter\n    iou = np.where(union > 0.0, inter / np.where(union > 0.0, union, 1.0), 0.0)\n\n    cx1, cy1 = np.minimum(a[..., 0], b[..., 0]), np.minimum(a[..., 1], b[..., 1])\n    cx2, cy2 = np.maximum(a[..., 2], b[..., 2]), np.maximum(a[..., 3], b[..., 3])\n    area_c = np.maximum(0.0, cx2 - cx1) * np.maximum(0.0, cy2 - cy1)\n    return iou - np.where(area_c > 0.0, (area_c - union) / np.where(area_c > 0.0, area_c, 1.0), 0.0)\n```\n\nKết quả thực thi trên CPU của `cv-13.py` (`SEED = 42`) cho thấy:\n\n- **Kiểm chứng Torchvision offline (`weights=None, weights_backbone=None`)**: `fasterrcnn_mobilenet_v3_large_320_fpn` và `ssdlite320_mobilenet_v3_large` đều xuất từ điển `boxes, scores, labels` chuẩn khi nhận danh sách tensor `RGB` `[0, 1]`.\n- **`TinyGridYOLO` trên `160` ảnh `80 x 80` (`100/20/40`, 20 epoch)**: Đạt `Val Recall@0.5 = 0.9706`, `Test Mean IoU = 0.7297` và `Recall@0.5 = 0.9333`, với số hộp trung bình mỗi ảnh giảm từ `2.05` xuống `1.57` sau `batched_nms`.\n- **`TinyDETR` (`N_q = 4`, không cần `NMS`)**: Sau `10` bước tối ưu mất mát tập hợp, loss giảm từ `7.0060` xuống `3.3882`, xuất trực tiếp tensor `(2, 4, 3)` và `(2, 4, 4)`, toàn bộ kịch bản chạy trong `2.16s` trên CPU.\n\n### Quy trình 5 bước thiết kế Detector và lỗi thường gặp\n\n1. Đồng bộ kênh `BGR -> RGB`, chuẩn giá trị `[0, 1]` `float32` và hệ tọa độ `xyxy` hoặc `cxcywh` sau mọi phép co giãn kích thước ảnh.\n2. Trích xuất bản đồ đặc trưng qua Backbone (`ResNet`, `VGG`, `MobileNet`) kèm FPN nếu cần bắt các vật thể kích thước nhỏ.\n3. Sinh ứng viên bằng RPN + RoIAlign (Faster R-CNN), đa tầng đặc trưng (SSD), lưới $S \\times S$ (YOLO), hoặc chuỗi Object Queries + Positional Encoding 2D (DETR).\n4. Gán nhãn dương theo ngưỡng IoU / ô chứa tâm (kèm Hard Negative Mining hoặc Focal Loss) hoặc khớp song ánh Hungary trong DETR.\n5. Chạy `NMS` cho Faster R-CNN, SSD, YOLO (DETR chỉ cần lọc query vượt ngưỡng tự tin) trước khi đánh giá `IoU`, `Recall` và `mAP`.\n\n- **Lỗi cần tránh**: Quên hoán đổi `BGR -> RGB` hoặc quên chia `255.0`; truyền nhầm hộp chuẩn hóa `[0, 1]` vào hàm tính pixel `xyxy`; dùng RoI Pooling làm tròn nguyên gây lệch vài pixel ở ngưỡng `IoU = 0.75`; bỏ qua mất cân bằng lớp nền ở one-stage khiến mô hình dự đoán toàn nền; hoặc đặt trọng số lớp $\\varnothing$ bằng `1.0` khiến DETR sụp về toàn bộ `no-object`.",
-    "summary": "## Kiến thức cần nhớ\n\n- Kiểm soát chặt chẽ kênh `BGR -> RGB`, tensor `float32` và quy đổi giữa `xyxy` (Faster R-CNN) với `cxcywh` chuẩn hóa `[0, 1]` (YOLO, DETR).\n- **Faster R-CNN** tách hai chặng (`RPN` + `RoIAlign` nội suy song tuyến tính), **SSD** dự đoán đa tầng kèm Hard Negative Mining, **YOLO** dự đoán một lượt theo lưới $S \\times S$; cả ba đều cần `NMS`.\n- **DETR** biến phát hiện thành dự đoán tập hợp bằng $N_q$ Object Queries và khớp cặp Hungary tối thiểu hóa chi phí lớp + $L_1$ + `1 - GIoU`, loại bỏ cả anchor thủ công lẫn `NMS`.",
-    "deep": "## Đào sâu: Khớp cặp song ánh Hungary, đạo hàm GIoU và gán tỷ lệ FPN\n\nVì sao DETR dùng `GIoU` thay cho `IoU` thuần? Khi hai hộp $A$ và $B$ chưa giao nhau, $\\text{Inter}(A, B) = 0 \\implies \\text{IoU}(A, B) = 0$ với mọi vị trí rời nhau, khiến gradient của hàm mất mát $1 - \\text{IoU}$ triệt tiêu hoàn toàn. Trong `GIoU`, thành phần phạt thứ hai $\\frac{\\lvert C \\setminus (A \\cup B)\\rvert}{\\lvert C\\rvert}$ đo tỷ lệ khoảng trống thừa bên trong hộp bao nhỏ nhất $C$ chứa cả $A$ và $B$. Khi $A$ và $B$ dịch lại gần nhau hơn, diện tích $\\lvert C\\rvert$ thu hẹp dù chúng chưa chạm nhau, làm $\\text{GIoU}$ tăng đơn điệu từ giới hạn dưới `-1` (khi hai hộp rất nhỏ và rất xa nhau) lên `1` (khi trùng khít) và tạo gradient trơn kéo hai hộp xích lại gần.\n\nỞ bài toán khớp cặp song ánh, với $M$ vật thể thật và $N_q > M$ truy vấn, tìm một ánh xạ đơn ánh $\\sigma \\in \\mathfrak{S}_{N_q}$ sao cho tổng chi phí khớp nhỏ nhất:\n\n$$\n\\hat{\\sigma} = \\arg\\min_{\\sigma \\in \\mathfrak{S}_{N_q}} \\sum_{i=1}^{M} C_{\\text{match}}\\big(\\sigma(i), i\\big)\n$$\n\nThuật toán Hungary giải bài toán phân công tuyến tính này trong thời gian $O(N_q^3)$ (rất nhanh vì $N_q \\approx 100$), đảm bảo tính bất biến theo hoán vị: thứ tự các query không quan trọng, mỗi vật thể thật nhận đúng một query thắng cuộc duy nhất. Trong khi đó, các bộ phát hiện CNN hiện đại như Faster R-CNN hay YOLO v4+ dùng **Feature Pyramid Network (FPN)** để gán từng vật thể về đúng mức độ phân giải $k = \\lfloor k_0 + \\log_2(\\sqrt{wh} / 224) \\rfloor$, giúp giữ độ chính xác định vị cao cho cả vật thể rất nhỏ lẫn vật thể lớn chiếm gần toàn khung hình.\n\n## Tài liệu tham khảo\n\n- Richard Szeliski (2022), *Computer Vision: Algorithms and Applications* (2nd ed., nguồn `szeliski`), Chương 6 (*Recognition: Object Detection*), tại https://szeliski.org/Book/.\n- Stanford University, *CS231n: Deep Learning for Computer Vision* (nguồn `cs231n`), Bài giảng *Detection and Segmentation*, tại https://cs231n.stanford.edu/.\n- Shaoqing Ren et al. (2015), *Faster R-CNN: Towards Real-Time Object Detection with Region Proposal Networks*; Wei Liu et al. (2016), *SSD: Single Shot MultiBox Detector*; Joseph Redmon et al. (2016), *You Only Look Once*; Nicolas Carion et al. (2020), *End-to-End Object Detection with Transformers (DETR)*."
+    "quick": "## Bài toán thực tế\n\nSau khi nắm rõ thước đo IoU, NMS và mAP (`cv-12`), câu hỏi thực tế tiếp theo là chọn và vận hành đúng kiến trúc Object Detection cho từng bài toán cụ thể: đếm linh kiện siêu nhỏ trên băng chuyền cần độ chính xác định vị cao, camera an ninh thời gian thực đòi hỏi trên `30 FPS` ở thiết bị biên, hay cảnh giao thông đông đúc nhiều xe chồng lấn. Hiểu rõ ba họ đại diện **Faster R-CNN**, **YOLO** và **DETR** cùng cách kiểm tra chuẩn đầu ra dictionary `boxes / labels / scores` từ `torchvision.models.detection` giúp bạn lựa chọn và tích hợp mô hình vào sản phẩm nhanh và đúng chỗ.\n\n## Lý thuyết đủ dùng\n\nBa họ Object Detector hiện đại khác nhau ở cách đề xuất và gán nhãn hộp:\n\n1. **Two-stage (`Faster R-CNN`):** Qua backbone (+ FPN) -> **RPN** đề xuất vùng ứng viên từ tập anchor -> **RoIAlign** (nội suy song tuyến tính không làm tròn tọa độ nguyên) trích đặc trưng từng vùng -> head phân loại và tinh chỉnh hộp bằng **Smooth L1**. Định vị vật thể nhỏ tốt nhưng chạy tuần tự 2 chặng nên chậm hơn.\n2. **One-stage (`YOLO` / `SSD`):** Dự đoán một lượt trên lưới $S \\times S$ (bước lưới $s$). Ô chứa tâm vật thể dùng Sigmoid $\\sigma(\\cdot) \\in (0, 1)$ khóa tâm bên trong ô và $\\exp(\\cdot)$ bảo đảm kích thước dương (các phiên bản YOLO mới bỏ anchor thủ công dùng anchor-free head nhưng vẫn chạy một lượt và bắt buộc cần `NMS`):\n\n$$\n\\hat{c}_x = \\big(g_x + \\sigma(z_x)\\big)s, \\qquad \\hat{c}_y = \\big(g_y + \\sigma(z_y)\\big)s, \\qquad \\hat{w} = s \\exp(z_w), \\qquad \\hat{h} = s \\exp(z_h)\n$$\n\n3. **Query-based Transformer (`DETR`):** Dùng cố định $N_q$ **Object Queries** đi qua Transformer Encoder-Decoder, tối ưu mất mát tập hợp với **GIoU** (vẫn có gradient ngay cả khi `IoU = 0`) và **khớp cặp song ánh Hungary** để gán 1-1 với Ground Truth (các query dư nhận nhãn nền $\\varnothing$), nhờ vậy **không cần anchor lẫn `NMS`**:\n\n$$\n\\text{GIoU}(A, B) = \\text{IoU}(A, B) - \\frac{\\lvert C \\setminus (A \\cup B) \\rvert}{\\lvert C \\rvert} \\in (-1, 1]\n$$\n\n![Sơ đồ so sánh bốn họ kiến trúc Object Detection: Faster R-CNN, SSD, YOLO và DETR](/diagrams/cv-13.svg)\n\n**Quan sát hình:** Bốn nhánh đối chiếu luồng xử lý: Faster R-CNN qua RPN và RoIAlign `7x7`, SSD đa tỷ lệ, YOLO trên lưới $S \\times S$ (cả ba đều cần `NMS`), và DETR dùng Transformer cùng ghép cặp Hungary bỏ qua `NMS`.\n\n| Tiêu chí | Two-stage (`Faster R-CNN`) | One-stage (`YOLO` / `SSD`) | Transformer (`DETR`) |\n| --- | --- | --- | --- |\n| Cơ chế cốt lõi | Backbone + FPN -> RPN -> RoIAlign -> Head | Backbone + FPN/PAN -> Dự đoán dày đặc một lượt | CNN Backbone -> Transformer + $N_q$ Object Queries |\n| Anchor & Hậu xử lý | Cần Anchor + `NMS` | Anchor hoặc Anchor-free đời mới; bắt buộc `NMS` | Không Anchor, **không cần `NMS`** |\n| Điểm mạnh thực tế | Chuẩn API sẵn trong `torchvision`, mạnh vật thể nhỏ | Tốc độ thời gian thực rất nhanh trên camera/edge | Xử lý vật thể chồng lấn mượt mà nhờ attention toàn cục |\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Chọn `YOLO` khi cần tốc độ thực tế trên edge/GPU; chọn `Faster R-CNN` qua API `fasterrcnn_resnet50_fpn` khi cần mốc chính xác cao, nhiều vật thể nhỏ hoặc tích hợp thuần PyTorch; chọn `DETR` khi cảnh có nhiều vật che khuất và có đủ dữ liệu huấn luyện.\n- **Không nên dùng:** Nếu bài toán chỉ cần biết ảnh thuộc loại nào chứ không cần tọa độ từng vật, hãy dùng bài toán phân loại ảnh nhẹ hơn ở `cv-08`; nếu cần đường viền pixel chính xác từng vật thể, chuyển sang phân vùng ảnh ở `cv-14`.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` ([tài liệu](https://pytorch.org/docs/stable/)) | Dựng TinyYOLO/TinyDETR, tính `smooth_l1_loss`, tối ưu AdamW | `nn.MultiheadAttention`, `F.smooth_l1_loss`, `torch.no_grad()` | Tensor `(N, 3, H, W)` `[0, 1]` -> loss & dự đoán | Truyền nhầm ảnh `[0, 255]` chưa chia `255.0` vào detector `torchvision` | `ultralytics` (YOLO) hoặc `transformers` (DETR/RT-DETR) |\n| `torchvision` ([tài liệu](https://pytorch.org/vision/stable/models.html#object-detection)) | Detector dựng sẵn chuẩn `boxes/labels/scores` và `generalized_box_iou` | `tv_det.fasterrcnn_resnet50_fpn`, `ssdlite320_mobilenet_v3_large`, `tv_ops.generalized_box_iou`, `tv_ops.batched_nms` | List `[tensor(3, H, W)]` -> List `[{'boxes', 'labels', 'scores'}]` | Offline test dùng `weights=None, weights_backbone=None`; thực tế dùng `weights=\"DEFAULT\"`; lưu ý `Faster R-CNN` ở chế độ `.train()` bắt buộc truyền `targets`, chỉ `.eval()` mới xuất dự đoán | `torchvision.models.detection.fcos_resnet50_fpn` (anchor-free) |\n| `cv2` ([tài liệu](https://docs.opencv.org/)) | Đọc ảnh `BGR -> RGB`, vẽ khung `boxes` sau lọc ngưỡng score | `cvtColor`, `rectangle`, `putText` | Mảng `uint8 (H, W, 3)` -> ảnh gắn nhãn bbox | Quên ép `int(...)` tọa độ `boxes` trước khi truyền vào `cv2.rectangle` | `torchvision.utils.draw_bounding_boxes` |\n\n## Workflow thực tế\n\n1. **Chuẩn bị đầu vào `[0, 1]` `RGB` dạng danh sách tensor:** Với `torchvision.models.detection`, chuyển từng ảnh OpenCV `BGR` sang `RGB`, chia `255.0` về `(3, H, W)` `float32` (mô hình tự resize và chuẩn hóa bên trong qua `GeneralizedRCNNTransform`).\n2. **Nạp detector và phân biệt `.train()` vs `.eval()`:** Khi kiểm tra offline dùng `weights=None, weights_backbone=None`, thực tế dùng `FasterRCNN_ResNet50_FPN_Weights.DEFAULT`. Gọi `model.eval()` và `with torch.no_grad():` khi suy luận.\n3. **Đọc dict đầu ra và lọc theo ngưỡng tự tin (`score`):** Mỗi ảnh trả về `out[i]` gồm `boxes (M, 4)` dạng `xyxy`, `labels (M,)` `int64` (chú ý `0` thường là nền background trong COCO `torchvision`), và `scores (M,)`; lọc `keep = out[i]['scores'] >= conf_thresh`.\n4. **Hậu xử lý và đánh giá chuẩn `mAP`:** `Faster R-CNN` và `SSD` đã tích hợp sẵn `NMS` bên trong khi `.eval()`, còn với `YOLO` tự xây bắt buộc chạy `batched_nms` trước khi tính `IoU` và `mAP` (`cv-12`).",
+    "summary": "## Tổng kết nhanh\n\n- **Chuẩn API `torchvision.models.detection`:** Đầu vào là `list[Tensor(3, H, W)]` trong `[0, 1]` `RGB`; khi `.eval()`, đầu ra luôn là `list[dict]` chứa đúng 3 khóa `'boxes'`, `'labels'`, `'scores'`.\n- **Phân biệt ba triết lý kiến trúc:** `Faster R-CNN` dùng hai chặng RPN và RoIAlign mạnh cho chi tiết nhỏ; `YOLO`/`SSD` dự đoán một lượt tối ưu tốc độ; `DETR` dùng Object Queries kết hợp GIoU và thuật toán Hungary để loại bỏ hoàn toàn anchor và `NMS`.\n- **Vì sao DETR dùng `GIoU` thay cho `IoU`:** Khi hai hộp chưa giao nhau, `IoU = 0` khiến gradient triệt tiêu, còn `GIoU` giữ được gradient hướng hai hộp lại gần nhau.\n- **Lưu ý offline vs production:** Kiểm tra kiến trúc/pipeline offline bằng `weights=None, weights_backbone=None`, còn trong sản phẩm thực tế bật `weights=\"DEFAULT\"` (hoặc thay đầu `FastRCNNPredictor` cho tập nhãn riêng).",
+    "practice": "## Giải thích code mẫu theo khối\n\nToàn bộ thí nghiệm CPU trong [cv-13.py](file:///examples/computer-vision/cv-13.py) (và notebook [cv-13.ipynb](file:///notebooks/computer-vision/cv-13.ipynb)) gồm bốn khối hàm:\n\n1. **Khối `bgr_rgb_box_prep` (`bgr_uint8_to_nchw_float32`, `xyxy_to_cxcywh`, `demo_5x5_bgr_and_box`):** Chuẩn hóa ảnh `5x5 BGR -> RGB` `[0, 1]` và chuyển hộp `xyxy` sang `cxcywh` chuẩn hóa.\n2. **Khối `anchor_iou_smooth_l1` (`encode_anchor_deltas`, `decode_anchor_deltas`, `smooth_l1_loss_np`, `verify_hand_worked_anchor`):** Kiểm chứng tính tay trên ô lưới `(2, 2)` `stride=16`: tính IoU giữa anchor và GT, mã hóa $t^*$, giải mã dự đoán $t$ và tính Smooth L1 ($\\beta = 1.0$).\n3. **Khối `detr_bipartite_matching` (`compute_giou_matrix_np`, `detr_hungarian_match`, `verify_detr_matching_hand_worked`):** Vector hóa ma trận GIoU `3 x 2`, lập ma trận chi phí $C_{\\text{match}}$ và giải khớp cặp song ánh bằng `scipy.optimize.linear_sum_assignment`.\n4. **Khối `architectures_cpu_demo` (`TinyGridYOLO`, `TinyDETR`, `verify_torchvision_detectors`, `run_architectures_demo`):** Kiểm tra trực tiếp dict `['boxes', 'labels', 'scores']` từ `fasterrcnn_resnet50_fpn`, `fasterrcnn_mobilenet_v3_large_320_fpn` và `ssdlite320_mobilenet_v3_large` (đều `weights=None` offline), rồi huấn luyện đối chứng `TinyGridYOLO` (`20` epoch, có `batched_nms`) và `TinyDETR` (`10` bước set loss, không NMS) trên `160` ảnh `80 x 80`.\n\n## Đọc kết quả thực tế\n\nKhi chạy trực tiếp `examples/computer-vision/cv-13.py` với `SEED = 42`, output thực tế ghi nhận:\n\n1. **Kiểm chứng tay Anchor (`5x5` lưới) và DETR Hungarian matching:**\n   - Ô `(2, 2)` `stride=16` tạo `Anchor = [24.0, 24.0, 56.0, 56.0]` khớp `GT = [28.0, 20.0, 60.0, 52.0]` với `IoU = 0.6203`, mục tiêu `t* = [0.125, -0.125, 0.0, 0.0]` và `Smooth L1 = 0.0206` (`mean = 0.0052`).\n   - Trên `N_q = 3` queries và `M = 2` GT, ma trận `GIoU` có cặp chéo `0.8182` và `0.7143`; thuật toán Hungary chọn `[(0, 0), (1, 1)]` (tổng chi phí `-0.1649`) và đẩy `Query 2` về `no-object`.\n2. **Kiểm tra đầu ra `torchvision.models.detection` (`weights=None` offline):**\n   - `fasterrcnn_resnet50_fpn`: trả về dict đúng 3 khóa `['boxes', 'labels', 'scores']` với shape `boxes=(100, 4)`, `labels=(100,)`, `scores=(100,)`.\n   - `fasterrcnn_mobilenet_v3_large_320_fpn`: `boxes=(100, 4)`, `scores=(100,)`; `ssdlite320_mobilenet_v3_large`: `boxes=(128, 4)`, `scores=(128,)`.\n3. **Thực nghiệm `TinyGridYOLO` vs `TinyDETR` trên CPU (`4.48s`):**\n   - `TinyGridYOLO` (`20` epoch, `100` Train / `20` Val / `40` Test): đạt `Val Mean IoU = 0.7617`, `Val Recall@0.5 = 0.9706`, và trên Test đạt `Mean IoU = 0.7297`, `Recall@0.5 = 0.9333` (lớp `batched_nms` giảm hộp trung bình mỗi ảnh từ `2.05 -> 1.57`).\n   - `TinyDETR` (`N_q = 4`, không NMS): xuất tensor `(2, 4, 3)` và `(2, 4, 4)`, Set Loss giảm liên tục từ `7.0060` ở bước `1` xuống `3.3882` ở bước `10`.\n\n## Ghi chú triển khai thực tế\n\n- **Không chuẩn hóa ImageNet thủ công khi dùng `torchvision.models.detection`:** Khác với mô hình phân loại (`cv-08`, `cv-10`), `Faster R-CNN` và `SSDLite` của `torchvision` đã gắn sẵn lớp `GeneralizedRCNNTransform` tự trừ ImageNet mean/std và tự resize ảnh; chỉ cần đưa vào tensor `RGB` `float32` trong dải `[0.0, 1.0]`.\n- **Tránh nhầm chỉ số nền `0` khi fine-tune Faster R-CNN:** Trong COCO / `torchvision`, nhãn `0` mặc định dành cho lớp `__background__`, vì vậy với `C` lớp đối tượng thật bạn phải truyền `num_classes = C + 1` (ví dụ `2` hình + `1` nền = `3`).\n- **Đặt trọng số lớp `no-object` nhỏ trong DETR:** Vì số lượng query $N_q$ thường lớn hơn nhiều số vật thể trong ảnh, nếu đặt trọng số $\\varnothing$ bằng `1.0`, mô hình sẽ nhanh chóng sụp về đoán toàn bộ là `no-object`; thực tế luôn giảm xuống khoảng `0.1..0.35`.\n\n## AI Coding Practice\n\n```text\nTôi muốn sử dụng torchvision.models.detection.fasterrcnn_resnet50_fpn để phát hiện vật thể trên ảnh đọc từ OpenCV.\nHãy viết script Python rõ ràng và an toàn:\n1. Khởi tạo fasterrcnn_resnet50_fpn (hỗ trợ weights=None, weights_backbone=None khi test offline và FasterRCNN_ResNet50_FPN_Weights.DEFAULT khi suy luận thực tế), đặt .eval().\n2. Hàm preprocess_for_detection(img_bgr) chuyển BGR -> RGB, hoán vị sang tensor (3, H, W) float32 trong [0, 1] (KHÔNG tự trừ ImageNet mean/std lần hai).\n3. Chạy suy luận trong torch.no_grad(), lọc các phát hiện có score >= 0.6 từ dict ['boxes', 'labels', 'scores'] và vẽ hộp + nhãn lên bản sao ảnh RGB bằng OpenCV/Matplotlib.\n4. Viết kiểm thử unit test xác nhận đầu ra chứa đúng khóa boxes, labels, scores và số hộp lọc khớp độ dài scores >= thresh.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Có giữ ảnh đầu vào cho `fasterrcnn_resnet50_fpn` ở dải `[0, 1]` `RGB` (không tự chuẩn hóa ImageNet thêm lần nữa) không?\n- [ ] Khi suy luận, đã gọi `model.eval()` và đặt trong `with torch.no_grad():` chưa?\n- [ ] Khi chạy test offline tự động, có dùng `weights=None, weights_backbone=None` không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nVì sao DETR dùng `GIoU` thay cho `IoU` thuần? Khi hai hộp $A$ và $B$ chưa giao nhau, $\\text{Inter}(A, B) = 0 \\implies \\text{IoU}(A, B) = 0$ với mọi vị trí rời nhau, khiến gradient của mất mát $1 - \\text{IoU}$ triệt tiêu hoàn toàn. Trong `GIoU`, thành phần phạt thứ hai đo tỷ lệ khoảng trống thừa bên trong hộp bao nhỏ nhất $C$ chứa cả $A$ và $B$: khi $A$ và $B$ dịch lại gần nhau dù chưa chạm, diện tích $\\lvert C \\rvert$ thu hẹp làm $\\text{GIoU}$ tăng đơn điệu từ giới hạn dưới `-1` lên `1` và tạo gradient trơn kéo hai hộp lại gần.\n\nỞ bài toán khớp cặp song ánh, với $M$ vật thể thật và $N_q > M$ truy vấn, ta tìm ánh xạ đơn ánh $\\sigma \\in \\mathfrak{S}_{N_q}$ sao cho tổng chi phí khớp nhỏ nhất:\n\n$$\n\\hat{\\sigma} = \\arg\\min_{\\sigma \\in \\mathfrak{S}_{N_q}} \\sum_{i=1}^{M} C_{\\text{match}}\\big(\\sigma(i), i\\big)\n$$\n\nThuật toán Hungary giải bài toán phân công tuyến tính này trong $O(N_q^3)$ (rất nhanh vì $N_q \\approx 100$), bảo đảm mỗi vật thể thật nhận đúng một query thắng cuộc duy nhất. Trong khi đó, Faster R-CNN và YOLO hiện đại dùng **Feature Pyramid Network (FPN)** gán từng vật thể về mức phân giải $k = \\lfloor k_0 + \\log_2(\\sqrt{wh} / 224) \\rfloor$ phù hợp diện tích để vừa giữ Recall cho vật thể nhỏ, vừa đạt IoU cao.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch & Torchvision Developers (`pytorch-docs`), *Torchvision Object Detection Models (`fasterrcnn_resnet50_fpn`, `ssdlite320_mobilenet_v3_large`)*, https://pytorch.org/vision/stable/models.html#object-detection.\n- Stanford University (`cs231n`), *CS231n: Detection and Segmentation*, https://cs231n.stanford.edu/.\n- Richard Szeliski (`szeliski`), *Computer Vision: Algorithms and Applications*, 2nd Edition (2022), Chương 6 (*Recognition: Object Detection*), https://szeliski.org/Book/."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Tiền xử lý ảnh và cơ chế dự đoán của các họ Detector",
-        "id": "tien-xu-ly-anh-va-co-che-du-doan-cua-cac-ho-detector"
-      },
-      {
-        "level": 3,
-        "text": "1. Faster R-CNN và SSD: Mã hóa Anchor Box và Smooth L1",
-        "id": "1-faster-r-cnn-va-ssd-ma-hoa-anchor-box-va-smooth-l1"
-      },
-      {
-        "level": 3,
-        "text": "2. YOLO: Dự đoán lưới trực tiếp",
-        "id": "2-yolo-du-doan-luoi-truc-tiep"
-      },
-      {
-        "level": 3,
-        "text": "3. DETR: GIoU và khớp cặp song ánh Hungary",
-        "id": "3-detr-giou-va-khop-cap-song-anh-hungary"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "So sánh Faster R-CNN (Two-stage) vs YOLO (One-stage) vs DETR",
-        "id": "so-sanh-faster-r-cnn-two-stage-vs-yolo-one-stage-vs-detr"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ tính tay: Anchor 5x5 và DETR Bipartite Matching",
-        "id": "vi-du-tinh-tay-anchor-5x5-va-detr-bipartite-matching"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Minh họa code mẫu và thực nghiệm",
-        "id": "minh-hoa-code-mau-va-thuc-nghiem"
-      },
-      {
-        "level": 3,
-        "text": "Quy trình 5 bước thiết kế Detector và lỗi thường gặp",
-        "id": "quy-trinh-5-buoc-thiet-ke-detector-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Khớp cặp song ánh Hungary, đạo hàm GIoU và gán tỷ lệ FPN",
-        "id": "dao-sau-khop-cap-song-anh-hungary-dao-ham-giou-va-gan-ty-le-fpn"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 426,
-    "coreWords": 1470,
-    "deepWords": 394,
-    "defaultWords": 1896,
-    "totalWords": 2290,
-    "quickMinutes": 4,
-    "coreMinutes": 14
+    "quickWords": 1013,
+    "summaryWords": 144,
+    "practiceWords": 600,
+    "deepWords": 289,
+    "defaultWords": 1157,
+    "totalWords": 2046,
+    "quickMinutes": 8,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/cv-13.svg",
   "quizzes": [
@@ -161,6 +166,7 @@
   "exercises": [
     {
       "id": "cv-13-ex1",
+      "exerciseType": "apply",
       "title": "Mã hóa Anchor Box và Khớp cặp song ánh DETR (Hungarian Matching)",
       "prompt": "Viết hai hàm `encode_anchor_targets(anchors_xyxy, gt_xyxy)` và `detr_bipartite_match(pred_probs, pred_boxes_xyxy, gt_labels, gt_boxes_xyxy, lambda_cls=1.0, lambda_l1=5.0, lambda_giou=2.0)` bằng NumPy và `scipy.optimize.linear_sum_assignment`. Hàm đầu nhận mảng `anchors_xyxy` dạng `(A, 4)` và hộp thật `gt_xyxy` dạng `(4,)`, trả về `(deltas, ious)` trong đó `deltas` có dạng `(A, 4)` gồm `(tx, ty, tw, th)` và `ious` có dạng `(A,)`. Hàm thứ hai nhận ma trận xác suất `(N_q, K + 1)` (cột cuối là lớp `no-object`), hộp dự đoán `(N_q, 4)` dạng `xyxy` chuẩn hóa, nhãn thật `(M,)` và hộp thật `(M, 4)` dạng `xyxy`, tính ma trận chi phí kết hợp `-p(c_j)`, sai số L1 trên `cxcywh` và `1 - GIoU`, rồi trả về dict gồm `pairs`, `unmatched_queries` và `total_cost` (làm tròn 4 chữ số). Cả hai hàm phải kiểm tra đầu vào hợp lệ (`x2 > x1`, `y2 > y1`, `M <= N_q`) và ném `ValueError` nếu vi phạm.",
       "starterCode": "import numpy as np\nfrom scipy.optimize import linear_sum_assignment\n\ndef encode_anchor_targets(\n    anchors_xyxy: np.ndarray,\n    gt_xyxy: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\ndef detr_bipartite_match(\n    pred_probs: np.ndarray,\n    pred_boxes_xyxy: np.ndarray,\n    gt_labels: np.ndarray,\n    gt_boxes_xyxy: np.ndarray,\n    lambda_cls: float = 1.0,\n    lambda_l1: float = 5.0,\n    lambda_giou: float = 2.0,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\nanchors_sample = np.array([[24.0, 24.0, 56.0, 56.0], [8.0, 8.0, 40.0, 40.0]], dtype=np.float64)\ngt_sample = np.array([28.0, 20.0, 60.0, 52.0], dtype=np.float64)\ndeltas_out, ious_out = encode_anchor_targets(anchors_sample, gt_sample)\n\nprobs_sample = np.array([[0.70, 0.20, 0.10], [0.15, 0.75, 0.10], [0.10, 0.10, 0.80]], dtype=np.float64)\npboxes_sample = np.array([[0.22, 0.20, 0.42, 0.40], [0.50, 0.50, 0.80, 0.80], [0.10, 0.10, 0.20, 0.20]], dtype=np.float64)\nglabels_sample = np.array([0, 1], dtype=np.int64)\ngboxes_sample = np.array([[0.20, 0.20, 0.40, 0.40], [0.55, 0.50, 0.85, 0.80]], dtype=np.float64)\nmatch_out = detr_bipartite_match(probs_sample, pboxes_sample, glabels_sample, gboxes_sample)\n\nprint(\"ious:\", [round(float(v), 4) for v in ious_out])\nprint(\"anchor0_deltas:\", [round(float(v), 4) for v in deltas_out[0]])\nprint(\"match_pairs:\", match_out[\"pairs\"])\nprint(\"unmatched_queries:\", match_out[\"unmatched_queries\"])\nprint(\"total_cost:\", match_out[\"total_cost\"])",
@@ -172,10 +178,49 @@
         "Tính `GIoU = IoU - (area_C - union) / area_C` với `C` là hộp bao nhỏ nhất chứa cả hai hộp, lập ma trận chi phí `N_q x M` rồi truyền vào `linear_sum_assignment(cost_matrix)`."
       ],
       "solution": "import numpy as np\nfrom scipy.optimize import linear_sum_assignment\n\ndef encode_anchor_targets(\n    anchors_xyxy: np.ndarray,\n    gt_xyxy: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray]:\n    anchors = np.asarray(anchors_xyxy, dtype=np.float64)\n    gt = np.asarray(gt_xyxy, dtype=np.float64)\n    if anchors.ndim == 1:\n        anchors = anchors[np.newaxis, ...]\n    if anchors.ndim != 2 or anchors.shape[0] == 0 or anchors.shape[1] != 4:\n        raise ValueError(\"anchors_xyxy phải có dạng (A, 4) với A >= 1.\")\n    if gt.shape != (4,):\n        raise ValueError(\"gt_xyxy phải có dạng (4,).\")\n    wa = anchors[:, 2] - anchors[:, 0]\n    ha = anchors[:, 3] - anchors[:, 1]\n    wg = gt[2] - gt[0]\n    hg = gt[3] - gt[1]\n    if np.any(wa <= 0) or np.any(ha <= 0) or wg <= 0 or hg <= 0:\n        raise ValueError(\"Mọi hộp phải thỏa mãn x2 > x1 và y2 > y1.\")\n    cxa = anchors[:, 0] + 0.5 * wa\n    cya = anchors[:, 1] + 0.5 * ha\n    cxg = gt[0] + 0.5 * wg\n    cyg = gt[1] + 0.5 * hg\n    deltas = np.stack([(cxg - cxa) / wa, (cyg - cya) / ha, np.log(wg / wa), np.log(hg / ha)], axis=-1)\n    ix1 = np.maximum(anchors[:, 0], gt[0])\n    iy1 = np.maximum(anchors[:, 1], gt[1])\n    ix2 = np.minimum(anchors[:, 2], gt[2])\n    iy2 = np.minimum(anchors[:, 3], gt[3])\n    inter = np.maximum(0.0, ix2 - ix1) * np.maximum(0.0, iy2 - iy1)\n    union = wa * ha + wg * hg - inter\n    ious = np.where(union > 0.0, inter / union, 0.0)\n    return deltas, ious\n\ndef _xyxy_to_cxcywh(boxes: np.ndarray) -> np.ndarray:\n    return np.stack([0.5 * (boxes[:, 0] + boxes[:, 2]), 0.5 * (boxes[:, 1] + boxes[:, 3]), boxes[:, 2] - boxes[:, 0], boxes[:, 3] - boxes[:, 1]], axis=-1)\n\ndef _giou_matrix(boxes_a: np.ndarray, boxes_b: np.ndarray) -> np.ndarray:\n    n, m = boxes_a.shape[0], boxes_b.shape[0]\n    giou = np.zeros((n, m), dtype=np.float64)\n    for i in range(n):\n        for j in range(m):\n            ix1, iy1 = max(boxes_a[i, 0], boxes_b[j, 0]), max(boxes_a[i, 1], boxes_b[j, 1])\n            ix2, iy2 = min(boxes_a[i, 2], boxes_b[j, 2]), min(boxes_a[i, 3], boxes_b[j, 3])\n            inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)\n            area_a = max(0.0, boxes_a[i, 2] - boxes_a[i, 0]) * max(0.0, boxes_a[i, 3] - boxes_a[i, 1])\n            area_b = max(0.0, boxes_b[j, 2] - boxes_b[j, 0]) * max(0.0, boxes_b[j, 3] - boxes_b[j, 1])\n            union = area_a + area_b - inter\n            iou = inter / union if union > 0.0 else 0.0\n            cx1, cy1 = min(boxes_a[i, 0], boxes_b[j, 0]), min(boxes_a[i, 1], boxes_b[j, 1])\n            cx2, cy2 = max(boxes_a[i, 2], boxes_b[j, 2]), max(boxes_a[i, 3], boxes_b[j, 3])\n            area_c = max(0.0, cx2 - cx1) * max(0.0, cy2 - cy1)\n            giou[i, j] = iou - ((area_c - union) / area_c if area_c > 0.0 else 0.0)\n    return giou\n\ndef detr_bipartite_match(\n    pred_probs: np.ndarray,\n    pred_boxes_xyxy: np.ndarray,\n    gt_labels: np.ndarray,\n    gt_boxes_xyxy: np.ndarray,\n    lambda_cls: float = 1.0,\n    lambda_l1: float = 5.0,\n    lambda_giou: float = 2.0,\n) -> dict[str, object]:\n    probs = np.asarray(pred_probs, dtype=np.float64)\n    pb = np.asarray(pred_boxes_xyxy, dtype=np.float64)\n    gl = np.asarray(gt_labels, dtype=np.int64)\n    gb = np.asarray(gt_boxes_xyxy, dtype=np.float64)\n    if probs.ndim != 2 or probs.shape[0] == 0 or probs.shape[1] < 2:\n        raise ValueError(\"pred_probs phải có dạng (N_q, K + 1).\")\n    n_q, n_cls_total = probs.shape\n    if pb.shape != (n_q, 4) or gl.ndim != 1 or gb.ndim != 2 or gb.shape != (gl.shape[0], 4):\n        raise ValueError(\"Kích thước hộp hoặc nhãn không khớp.\")\n    if gl.shape[0] > n_q:\n        raise ValueError(\"M không được lớn hơn N_q.\")\n    if np.any(gl < 0) or np.any(gl >= n_cls_total - 1):\n        raise ValueError(\"gt_labels nằm ngoài phạm vi lớp vật thể.\")\n    if np.any(pb[:, 2] <= pb[:, 0]) or np.any(pb[:, 3] <= pb[:, 1]) or np.any(gb[:, 2] <= gb[:, 0]) or np.any(gb[:, 3] <= gb[:, 1]):\n        raise ValueError(\"Hộp phải thỏa mãn x2 > x1 và y2 > y1.\")\n    if gl.shape[0] == 0:\n        return {\"pairs\": [], \"unmatched_queries\": list(range(n_q)), \"total_cost\": 0.0}\n    pb_c = _xyxy_to_cxcywh(pb)\n    gb_c = _xyxy_to_cxcywh(gb)\n    cost_cls = -probs[:, gl]\n    cost_l1 = np.sum(np.abs(pb_c[:, np.newaxis, :] - gb_c[np.newaxis, :, :]), axis=-1)\n    giou_mat = _giou_matrix(pb, gb)\n    cost_matrix = lambda_cls * cost_cls + lambda_l1 * cost_l1 + lambda_giou * (1.0 - giou_mat)\n    row_ind, col_ind = linear_sum_assignment(cost_matrix)\n    matched = set(row_ind.tolist())\n    return {\n        \"pairs\": [(int(r), int(c)) for r, c in zip(row_ind, col_ind)],\n        \"unmatched_queries\": [q for q in range(n_q) if q not in matched],\n        \"total_cost\": round(float(cost_matrix[row_ind, col_ind].sum()), 4),\n    }",
+      "explanation": "Bộ dò anchor mã hóa độ lệch tương đối của hộp thật so với anchor tốt nhất, còn DETR dùng thuật toán Hungary tìm song ánh cực tiểu hóa tổng chi phí phân loại và vị trí.",
       "rubric": [
         "Kiểm tra chặt chẽ chiều mảng, điều kiện x2 > x1, y2 > y1, miền nhãn và điều kiện M <= N_q.",
         "Tính chính xác IoU và mã hóa độ lệch Anchor (tx, ty, tw, th).",
         "Tính đúng ma trận chi phí khớp cặp DETR gồm thành phần phân loại, L1 trên cxcywh và Generalized IoU, giải đúng bằng thuật toán Hungary."
+      ]
+    },
+    {
+      "id": "cv-13-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Kiểm tra cấu trúc đầu ra Faster R-CNN ở chế độ offline",
+      "prompt": "Hoàn thiện hàm `inspect_fasterrcnn_offline(img_bgr, score_thresh=0.5)` chuyển `img_bgr` `uint8` sang tensor `(3, H, W)` `float32` `[0, 1]` hệ `RGB`, chạy suy luận bằng `fasterrcnn_resnet50_fpn(weights=None, weights_backbone=None, num_classes=3, min_size=128, max_size=128).eval()` và trả về dictionary gồm `'keys'`, `'boxes_shape'` và `'n_above_thresh'`.",
+      "starterCode": "import numpy as np\nimport torch\nimport torchvision.models.detection as tv_det\n\ndef inspect_fasterrcnn_offline(img_bgr: np.ndarray, score_thresh: float = 0.5) -> dict[str, object]:\n    # Chuyển BGR->RGB [0, 1], chạy Faster R-CNN offline và trả về thông tin out[0]\n    pass\n\ndummy_bgr = np.zeros((64, 64, 3), dtype=np.uint8)\nprint(\"ex2:\", inspect_fasterrcnn_offline(dummy_bgr, score_thresh=0.5))",
+      "sampleInput": "dummy_bgr (64, 64, 3) uint8, score_thresh=0.5",
+      "sampleOutput": "ex2: {'keys': ['boxes', 'labels', 'scores'], 'boxes_shape': (100, 4), 'n_above_thresh': 100}",
+      "hints": [
+        "Faster R-CNN nhận danh sách các tensor 3D `[tensor_img]` chứ không phải một tensor 4D trực tiếp trong `eval()` khi kích thước từng ảnh có thể khác nhau.",
+        "Đừng quên truyền `weights=None` và `weights_backbone=None` để không tải trọng số từ internet."
+      ],
+      "solution": "import numpy as np\nimport torch\nimport torchvision.models.detection as tv_det\n\ndef inspect_fasterrcnn_offline(img_bgr: np.ndarray, score_thresh: float = 0.5) -> dict[str, object]:\n    if img_bgr.ndim != 3 or img_bgr.shape[2] != 3 or img_bgr.dtype != np.uint8:\n        raise ValueError(\"img_bgr phải có dạng (H, W, 3) kiểu uint8.\")\n    rgb_chw = np.transpose(img_bgr[..., ::-1].astype(np.float32) / 255.0, (2, 0, 1))\n    tensor_img = torch.from_numpy(rgb_chw)\n    model = tv_det.fasterrcnn_resnet50_fpn(\n        weights=None, weights_backbone=None, num_classes=3, min_size=128, max_size=128\n    ).eval()\n    with torch.no_grad():\n        out = model([tensor_img])[0]\n    keep = out[\"scores\"] >= score_thresh\n    return {\n        \"keys\": sorted(out.keys()),\n        \"boxes_shape\": tuple(out[\"boxes\"].shape),\n        \"n_above_thresh\": int(keep.sum().item()),\n    }",
+      "explanation": "Khác với bộ phân loại nhận ảnh đã chuẩn hóa ImageNet, họ detector trong `torchvision` tự chuẩn hóa nội bộ và yêu cầu danh sách tensor `[0, 1]` hệ `RGB`, trả về dictionary `{boxes, labels, scores}`.",
+      "rubric": [
+        "Chuyển đúng `BGR -> RGB` `[0, 1]` `(3, H, W)` và truyền dạng `[tensor_img]`.",
+        "Khởi tạo với `weights=None, weights_backbone=None` và đọc đủ 3 khóa."
+      ]
+    },
+    {
+      "id": "cv-13-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Giải mã tọa độ ô lưới YOLO bằng Sigmoid tâm và hàm mũ kích thước",
+      "prompt": "Đoạn code gợi ý ban đầu lấy trực tiếp `(gx + raw_tx) * stride` mà quên áp hàm `sigmoid` lên `raw_tx, raw_ty` khiến tâm hộp có thể văng khỏi ô lưới `(gx, gy)`, đồng thời quên hàm `exp` lên `raw_tw, raw_th`. Hãy sửa hàm `decode_yolo_grid_cell(gx, gy, stride, raw_tx, raw_ty, raw_tw, raw_th)` để giải mã ra đúng `[x1, y1, x2, y2]` làm tròn `3` chữ số thập phân.",
+      "starterCode": "import numpy as np\n\ndef decode_yolo_grid_cell(\n    gx: int,\n    gy: int,\n    stride: float,\n    raw_tx: float,\n    raw_ty: float,\n    raw_tw: float,\n    raw_th: float,\n) -> list[float]:\n    # Áp sigmoid cho offset tâm trong ô lưới (gx, gy) và exp cho chiều rộng/cao\n    pass\n\nprint(\"ex3_xyxy:\", decode_yolo_grid_cell(2, 2, 16.0, 0.0, 0.0, 0.0, 0.0))",
+      "sampleInput": "gx=2, gy=2, stride=16.0, raw=(0, 0, 0, 0)",
+      "sampleOutput": "ex3_xyxy: [32.0, 32.0, 48.0, 48.0]",
+      "hints": [
+        "`dx = 1 / (1 + exp(-raw_tx))` nằm gọn trong `(0, 1)`, nên tâm hộp nằm tại `(gx + dx) * stride`.",
+        "Khi `raw_tw = raw_th = 0`, `exp(0) * stride = 16.0` và tâm ở `(2.5 * 16, 2.5 * 16) = (40, 40)`."
+      ],
+      "solution": "import numpy as np\n\ndef decode_yolo_grid_cell(\n    gx: int,\n    gy: int,\n    stride: float,\n    raw_tx: float,\n    raw_ty: float,\n    raw_tw: float,\n    raw_th: float,\n) -> list[float]:\n    dx = 1.0 / (1.0 + float(np.exp(-raw_tx)))\n    dy = 1.0 / (1.0 + float(np.exp(-raw_ty)))\n    cx = (gx + dx) * stride\n    cy = (gy + dy) * stride\n    bw = float(np.exp(raw_tw)) * stride\n    bh = float(np.exp(raw_th)) * stride\n    return [round(v, 3) for v in (cx - 0.5 * bw, cy - 0.5 * bh, cx + 0.5 * bw, cy + 0.5 * bh)]",
+      "explanation": "Hàm `sigmoid` ràng buộc tâm hộp nằm chặt bên trong ô lưới trách nhiệm `(gx, gy)`, còn hàm `exp` giữ chiều rộng/cao luôn dương.",
+      "rubric": [
+        "Dùng `sigmoid` cho `raw_tx, raw_ty` và `exp` cho `raw_tw, raw_th`.",
+        "Trả về đúng `[32.0, 32.0, 48.0, 48.0]`."
       ]
     }
   ],

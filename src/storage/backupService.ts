@@ -1,5 +1,5 @@
 import type { BackupPayloadV1, LessonProgressRecord } from '../types/progress';
-import { type LearnAIWithTungDB, db } from './db';
+import { type LearnAIWithTungDB, db, resolveMigratedCourseId } from './db';
 
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -248,7 +248,12 @@ export function validateBackupJsonText(rawText: string): ImportPreview {
     schemaVersion: 1,
     app: 'LearnAIWithTung',
     exportedAt: typeof candidate.exportedAt === 'string' ? candidate.exportedAt : new Date().toISOString(),
-    lessonProgress: candidate.lessonProgress,
+    lessonProgress: candidate.lessonProgress.map((lp) => ({
+      ...lp,
+      courseId: resolveMigratedCourseId(lp.lessonId, lp.courseId),
+      reviewIntervalDays: lp.reviewIntervalDays ?? 3,
+      nextReviewDate: lp.nextReviewDate ?? null,
+    })),
     notes: candidate.notes,
     bookmarks: candidate.bookmarks,
     quizAttempts: Array.isArray(candidate.quizAttempts) ? candidate.quizAttempts : [],

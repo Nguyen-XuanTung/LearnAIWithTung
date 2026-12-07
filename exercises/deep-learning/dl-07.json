@@ -4,68 +4,129 @@
     {
       "id": "dl-07-q1",
       "type": "single_choice",
-      "question": "Với tầng tuyến tính $Z = XW + b$ nhận batch đầu vào $X \\in \\mathbb{R}^{N \\times d_{\\text{in}}}$, ma trận trọng số $W \\in \\mathbb{R}^{d_{\\text{in}} \\times d_{\\text{out}}}$ và đã biết gradient ngược dòng $\\frac{\\partial L}{\\partial Z} \\in \\mathbb{R}^{N \\times d_{\\text{out}}}$, biểu thức đúng của $\\frac{\\partial L}{\\partial W}$ là gì?",
+      "question": "Tại sao khi gọi `loss.backward()` rồi đọc `h.grad` của một tensor ẩn trung gian `h = torch.relu(fc1(X))`, PyTorch thường trả về `None` kèm cảnh báo?",
       "options": [
-        "$\\left(\\frac{\\partial L}{\\partial Z}\\right)^\\top X^\\top$",
-        "$\\frac{\\partial L}{\\partial Z} X^\\top$",
-        "$X^\\top \\frac{\\partial L}{\\partial Z}$",
-        "$X \\frac{\\partial L}{\\partial Z}$"
+        "Vì `h` không phải leaf tensor (`h.is_leaf == False`), nên để tiết kiệm RAM, PyTorch mặc định giải phóng gradient trung gian ngay sau khi truyền qua, trừ khi gọi `h.retain_grad()` trước `backward()`",
+        "Vì `torch.relu` là hàm không khả vi nên không bao giờ có gradient",
+        "Vì `fc1` không có `bias=True`",
+        "Vì quên chuyển `loss` từ `float32` sang `float64`"
       ],
-      "correctAnswer": 2,
-      "explanation": "Nhân $X^\\top$ kích thước $(d_{\\text{in}}, N)$ với $\\frac{\\partial L}{\\partial Z}$ kích thước $(N, d_{\\text{out}})$ vừa khớp shape của $W$ vừa cộng dồn gradient qua $N$ mẫu."
+      "correctAnswer": 0,
+      "explanation": "PyTorch chỉ lưu `.grad` ở các leaf tensor (`fc1.weight`, `fc1.bias`); nếu muốn kiểm tra gradient của tensor trung gian `z1` hay `a1`, phải gọi `.retain_grad()` trước khi `backward()`."
     },
     {
       "id": "dl-07-q2",
-      "type": "single_choice",
-      "question": "Khi lan truyền ngược qua lớp tuyến tính $Z = H W + \\mathbf{1}_N b$ với $H \\in \\mathbb{R}^{N \\times p}$, $W \\in \\mathbb{R}^{p \\times q}$ và gradient ngược dòng $G_Z = \\frac{\\partial L}{\\partial Z} \\in \\mathbb{R}^{N \\times q}$, công thức truyền tín hiệu sai số về đầu vào $H$ là gì?",
+      "type": "code_output",
+      "question": "Nếu gọi `loss1.backward()` rồi chạy tiếp `loss2.backward()` trên cùng một tầng `layer` với cùng dữ liệu mà **quên** gọi `zero_grad()`, độ lớn `layer.weight.grad.norm()` sau lượt 2 thay đổi thế nào?",
       "options": [
-        "$\\frac{\\partial L}{\\partial H} = W^\\top G_Z \\in \\mathbb{R}^{q \\times q}$",
-        "$\\frac{\\partial L}{\\partial H} = H^\\top G_Z \\in \\mathbb{R}^{p \\times q}$",
-        "$\\frac{\\partial L}{\\partial H} = G_Z W \\in \\mathbb{R}^{N \\times q}$",
-        "$\\frac{\\partial L}{\\partial H} = G_Z W^\\top \\in \\mathbb{R}^{N \\times p}$"
+        "Bằng `0.0`",
+        "Giữ nguyên `1.0x` vì lượt 2 ghi đè lượt 1",
+        "Tăng gấp `2.0x` vì PyTorch cộng dồn gradient mới vào `.grad` cũ",
+        "Báo lỗi `RuntimeError` ngay lập tức ở lượt 2"
       ],
-      "correctAnswer": 3,
-      "explanation": "Lượt ngược nhân $G_Z$ $(N, q)$ với $W^\\top$ $(q, p)$ để trả về $\\frac{\\partial L}{\\partial H}$ có đúng kích thước $(N, p)$ của $H$."
+      "correctAnswer": 2,
+      "explanation": "PyTorch thiết kế mặc định `.backward()` để **cộng dồn** gradient (`accumulate`) phục vụ kỹ thuật Gradient Accumulation; do đó vòng lặp mini-batch chuẩn luôn phải gọi `optimizer.zero_grad(set_to_none=True)`."
     },
     {
       "id": "dl-07-q3",
       "type": "true_false",
-      "question": "Nếu một neuron có đầu vào trước kích hoạt $z_j = -0.1 < 0$ đi qua hàm $\\text{ReLU}(z) = \\max(0, z)$, gradient truyền ngược qua cổng ReLU tại vị trí $j$ sẽ bị nhân với $0$ bất kể tín hiệu $\\frac{\\partial L}{\\partial a_j}$ từ lớp sau lớn đến đâu.",
-      "correctAnswer": true,
-      "explanation": "Đúng. Đạo hàm $\\text{ReLU}$ tại $z_j < 0$ bằng $0$, nên $\\frac{\\partial L}{\\partial z_j} = \\frac{\\partial L}{\\partial a_j} \\cdot 0 = 0$, gây ra hiện tượng neuron chết (dying ReLU)."
+      "question": "Khối `with torch.no_grad():` chỉ tắt `requires_grad` cho bản thân các tham số trọng số vĩnh viễn, chứ không ảnh hưởng tới các tensor đầu ra tính toán bên trong nó.",
+      "correctAnswer": false,
+      "explanation": "Sai. Trong ngữ cảnh `with torch.no_grad():`, PyTorch vẫn giữ nguyên `requires_grad=True` của trọng số khi ra khỏi khối, nhưng các tensor tính toán **bên trong** khối đó sẽ có `requires_grad=False` và `grad_fn=None` để không dựng đồ thị tính toán."
     },
     {
       "id": "dl-07-q4",
       "type": "single_choice",
-      "question": "Khi đối chiếu gradient giữa cài đặt NumPy ($Z = XW + b$) và lớp `nn.Linear(d_in, d_out)` trong PyTorch, vì sao cần lấy chuyển vị `linear.weight.grad.T`?",
+      "question": "Trong mạng 8 tầng `Linear(32, 32)` có `Sigmoid` so với `ReLU + He init` và `ReLU + std=0.35`, dấu hiệu nào cho biết mô hình đang gặp **bùng nổ gradient (exploding gradients)** khi đo `.grad.norm()`?",
       "options": [
-        "Vì `nn.Linear` lưu ma trận trọng số ở kích thước `(d_out, d_in)` và tính $X W_{\\text{pt}}^\\top + b$",
-        "Vì NumPy lưu mảng theo thứ tự cột còn PyTorch lưu theo thứ tự hàng",
-        "Vì PyTorch luôn tính gradient theo chiều ngược lại của ma trận Jacobian",
-        "Vì hàm `loss.backward()` tự động chia gradient cho kích thước batch trước khi trả về"
+        "Chuẩn gradient tầng 1 tụt còn `2.1553e-04` trong khi tầng 8 là `1.1144e-01`",
+        "Chuẩn gradient phình to bất thường lên hàng nghìn (`L1 = 1.8754e+03`, `L8 = 2.7957e+03`) khi đi ngược từ tầng cuối về tầng đầu",
+        "Chuẩn gradient giữ ổn định quanh `1.2e+01` ở cả tầng 1 và tầng 8",
+        "Giá trị `grad_fn` bằng `AddmmBackward0`"
       ],
-      "correctAnswer": 0,
-      "explanation": "`nn.Linear(d_in, d_out)` lưu `weight` và `weight.grad` theo shape `(d_out, d_in)`, nên cần chuyển vị `.T` khi so với quy ước $W \\in \\mathbb{R}^{d_{\\text{in}} \\times d_{\\text{out}}}$."
+      "correctAnswer": 1,
+      "explanation": "Triệt tiêu gradient làm `.grad.norm()` ở tầng đầu teo nhỏ gần 0 (`2.1553e-04`), còn bùng nổ gradient làm chuẩn gradient tăng vọt lên hàng nghìn (`1.8754e+03`), dễ gây `NaN` khi cập nhật trọng số."
     }
   ],
   "exercises": [
     {
       "id": "dl-07-ex1",
-      "title": "Cài đặt lượt xuôi và lan truyền ngược cho MLP 2 lớp",
-      "prompt": "Viết hàm `two_layer_relu_backward(X, y, W1, b1, W2, b2)` tính hàm mất mát $L = \\frac{1}{2N} \\sum_{i=1}^{N} \\sum_{k=1}^{d_{\\text{out}}} (\\hat{y}_{ik} - y_{ik})^2$ và trả về `(loss, grads)` cho mạng 2 lớp (`Z1 = X @ W1 + b1`, `A1 = np.maximum(0.0, Z1)`, `y_hat = A1 @ W2 + b2`) theo quy ước kích thước `X`: `(N, d_in)`, `W1`: `(d_in, d_h)`, `b1`: `(1, d_h)`, `W2`: `(d_h, d_out)`, `b2`: `(1, d_out)` và `y`: `(N, d_out)`. Hàm cần kiểm tra `X.ndim == 2`, `X.shape[0] >= 1` và tính tương thích kích thước trên (ném `ValueError` nếu sai), sau đó trả về `loss` (làm tròn 6 chữ số thập phân) và `dict` `grads` gồm `'W1'`, `'b1'`, `'W2'`, `'b2'` ở kiểu `float64` (làm tròn 6 chữ số thập phân).",
-      "starterCode": "import numpy as np\n\ndef two_layer_relu_backward(X, y, W1, b1, W2, b2):\n    # Viết code của bạn tại đây\n    pass\n\nX_sample = np.array([[1.0, 2.0]])\ny_sample = np.array([[1.0]])\nW1_sample = np.array([[0.5, -0.5], [0.5, 0.2]])\nb1_sample = np.array([[0.0, 0.0]])\nW2_sample = np.array([[0.8], [-1.2]])\nb2_sample = np.array([[0.3]])\nloss_val, grad_dict = two_layer_relu_backward(X_sample, y_sample, W1_sample, b1_sample, W2_sample, b2_sample)\nprint('Loss =', loss_val)\nprint('grad_W1 =', grad_dict['W1'].tolist())",
-      "sampleInput": "X=[[1.0, 2.0]], y=[[1.0]], W1=[[0.5, -0.5], [0.5, 0.2]], b1=[[0.0, 0.0]], W2=[[0.8], [-1.2]], b2=[[0.3]]",
-      "sampleOutput": "Loss = 0.125\ngrad_W1 = [[0.4, 0.0], [0.8, 0.0]]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích leaf tensor, retain_grad và hành vi mặc định của backward()",
+      "dataset": "Đoạn code Autograd 2 tầng tuyến tính",
+      "prompt": "Đọc đoạn code Autograd dưới đây và hoàn thành `analyze_autograd_mechanics()` trả về:\n1. `'weight_is_leaf'`: Bool cho biết `fc1.weight.is_leaf` bằng `True` hay `False`.\n2. `'hidden_is_leaf'`: Bool cho biết tensor trung gian `h = torch.relu(fc1(X))` có `is_leaf` là `True` hay `False`.\n3. `'needs_retain_grad_for_hidden'`: Bool cho biết có cần gọi `h.retain_grad()` trước `loss.backward()` để đọc `h.grad` hay không.\n4. `'default_backward_behavior'`: Chuỗi `'accumulate'` hoặc `'overwrite'` mô tả hành vi mặc định của PyTorch khi gọi `.backward()` nhiều lần mà không `zero_grad`.",
+      "starterCode": "def analyze_autograd_mechanics() -> dict[str, object]:\n    # Code tham khảo:\n    # fc1 = nn.Linear(2, 3); fc2 = nn.Linear(3, 1)\n    # h = torch.relu(fc1(X))\n    # loss = nn.MSELoss()(fc2(h), y)\n    # loss.backward()\n    return {\n        \"weight_is_leaf\": None,\n        \"hidden_is_leaf\": None,\n        \"needs_retain_grad_for_hidden\": None,\n        \"default_backward_behavior\": \"\",\n    }\n\nprint(analyze_autograd_mechanics())",
+      "sampleInput": "fc1 -> ReLU -> fc2 -> MSELoss",
+      "sampleOutput": "{'weight_is_leaf': True, 'hidden_is_leaf': False, 'needs_retain_grad_for_hidden': True, 'default_backward_behavior': 'accumulate'}",
       "hints": [
-        "Chuyển tất cả đầu vào sang `np.float64` bằng `np.asarray(..., dtype=np.float64)` rồi kiểm tra kích thước `X`, `W1`, `b1`, `W2`, `b2`, `y` và ném `ValueError` nếu không khớp.",
-        "Ở lượt xuôi, lưu `Z1` và `A1` để dùng cho lượt ngược. Tính `dL_dy_hat = (y_hat - y) / X.shape[0]`.",
-        "Lần lượt tính `grad_W2 = A1.T @ dL_dy_hat`, `grad_b2 = np.sum(dL_dy_hat, axis=0, keepdims=True)`, `dL_dZ1 = (dL_dy_hat @ W2.T) * (Z1 > 0.0)`, rồi `grad_W1 = X.T @ dL_dZ1` và `grad_b1 = np.sum(dL_dZ1, axis=0, keepdims=True)`."
+        "Tham số của `nn.Module` được người dùng/PyTorch tạo trực tiếp với `requires_grad=True` nên là leaf tensor (`is_leaf=True`).",
+        "`h` là kết quả của phép toán trên `fc1(X)` nên `is_leaf=False` và mang `grad_fn`."
       ],
-      "solution": "import numpy as np\n\ndef two_layer_relu_backward(X, y, W1, b1, W2, b2):\n    X_arr = np.asarray(X, dtype=np.float64)\n    y_arr = np.asarray(y, dtype=np.float64)\n    W1_arr = np.asarray(W1, dtype=np.float64)\n    b1_arr = np.asarray(b1, dtype=np.float64)\n    W2_arr = np.asarray(W2, dtype=np.float64)\n    b2_arr = np.asarray(b2, dtype=np.float64)\n    if X_arr.ndim != 2 or X_arr.shape[0] == 0:\n        raise ValueError(\"Ma trận X phải là mảng 2 chiều (N, d_in) với N >= 1.\")\n    if W1_arr.ndim != 2 or W2_arr.ndim != 2:\n        raise ValueError(\"W1 và W2 phải là ma trận 2 chiều.\")\n    if X_arr.shape[1] != W1_arr.shape[0] or W1_arr.shape[1] != W2_arr.shape[0]:\n        raise ValueError(\"Kích thước giữa X, W1, W2 không tương thích.\")\n    if b1_arr.shape != (1, W1_arr.shape[1]) or b2_arr.shape != (1, W2_arr.shape[1]):\n        raise ValueError(\"Kích thước b1 hoặc b2 phải có dạng (1, out_features).\")\n    if y_arr.shape != (X_arr.shape[0], W2_arr.shape[1]):\n        raise ValueError(\"Kích thước y phải bằng (N, d_out).\")\n    n_samples = X_arr.shape[0]\n    Z1 = X_arr @ W1_arr + b1_arr\n    A1 = np.maximum(0.0, Z1)\n    y_hat = A1 @ W2_arr + b2_arr\n    residual = y_hat - y_arr\n    loss = float(0.5 * np.sum(residual ** 2) / n_samples)\n    dL_dy_hat = residual / n_samples\n    grad_W2 = A1.T @ dL_dy_hat\n    grad_b2 = np.sum(dL_dy_hat, axis=0, keepdims=True)\n    dL_dA1 = dL_dy_hat @ W2_arr.T\n    dL_dZ1 = dL_dA1 * (Z1 > 0.0).astype(np.float64)\n    grad_W1 = X_arr.T @ dL_dZ1\n    grad_b1 = np.sum(dL_dZ1, axis=0, keepdims=True)\n    grads = {\n        \"W1\": np.round(grad_W1, 6),\n        \"b1\": np.round(grad_b1, 6),\n        \"W2\": np.round(grad_W2, 6),\n        \"b2\": np.round(grad_b2, 6),\n    }\n    return round(loss, 6), grads",
+      "solution": "def analyze_autograd_mechanics() -> dict[str, object]:\n    return {\n        \"weight_is_leaf\": True,\n        \"hidden_is_leaf\": False,\n        \"needs_retain_grad_for_hidden\": True,\n        \"default_backward_behavior\": \"accumulate\",\n    }",
+      "explanation": "Trọng số tầng là leaf tensor nên tự động giữ `.grad`, còn tensor ẩn `h` không phải leaf nên cần `retain_grad()` nếu muốn xem đạo hàm riêng tại nút trung gian; mọi lần `.backward()` đều cộng dồn vào `.grad`.",
       "rubric": [
-        "Kiểm tra đúng các điều kiện đầu vào (số chiều, batch rỗng, khớp chiều ma trận và bias) bằng ValueError.",
-        "Tính đúng lượt xuôi (Z1, A1, y_hat, loss) và lưu biến trung gian để tính lượt ngược.",
-        "Áp dụng đúng quy tắc dây chuyền cho cổng ReLU (mask Z1 > 0) và chia cho N trong gradient, khớp cả kết quả tính tay lẫn PyTorch autograd."
+        "Phân biệt chính xác `is_leaf` của trọng số và tensor trung gian.",
+        "Nắm đúng vai trò của `retain_grad()` và hành vi cộng dồn gradient."
+      ]
+    },
+    {
+      "id": "dl-07-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Giữ lại gradient tầng ẩn bằng retain_grad() và đo chuẩn L2",
+      "dataset": "Mạng 2 tầng (2 -> 3 -> 1) trên batch nhỏ (2, 2)",
+      "prompt": "Hoàn thiện hàm `inspect_hidden_and_weight_grads(X, y)` dùng `torch.manual_seed(42)`, tạo `fc1 = nn.Linear(X.shape[1], 3)` và `fc2 = nn.Linear(3, 1)`, tính `h = torch.relu(fc1(X))`, gọi `h.retain_grad()` để giữ lại gradient trung gian, tính `loss = nn.MSELoss()(fc2(h), y)` rồi `loss.backward()`. Trả về `loss`, `h_grad_shape`, `h_grad_norm` và `fc1_grad_norm` làm tròn 4 chữ số.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef inspect_hidden_and_weight_grads(X: torch.Tensor, y: torch.Tensor) -> dict[str, object]:\n    # Khởi tạo mạng, gọi h.retain_grad(), backward và trả về các chỉ số gradient\n    pass\n\nprint(inspect_hidden_and_weight_grads(torch.tensor([[1.0, 2.0], [-1.0, 0.5]]), torch.tensor([[1.0], [0.0]])))",
+      "sampleInput": "X shape (2, 2), y shape (2, 1)",
+      "sampleOutput": "{'loss': 0.5168, 'h_grad_shape': (2, 3), 'h_grad_norm': 0.6766, 'fc1_grad_norm': 0.7104}",
+      "hints": [
+        "Gọi `h.retain_grad()` ngay sau khi tính `h = torch.relu(fc1(X))` và trước `loss.backward()`.",
+        "Chuẩn L2 tính bằng `tensor.grad.norm().item()`."
+      ],
+      "solution": "def inspect_hidden_and_weight_grads(X: torch.Tensor, y: torch.Tensor) -> dict[str, object]:\n    torch.manual_seed(42)\n    fc1 = nn.Linear(X.shape[1], 3)\n    fc2 = nn.Linear(3, 1)\n    h = torch.relu(fc1(X))\n    h.retain_grad()\n    loss = nn.MSELoss()(fc2(h), y)\n    loss.backward()\n    return {\n        \"loss\": round(float(loss.item()), 4),\n        \"h_grad_shape\": tuple(h.grad.shape),\n        \"h_grad_norm\": round(float(h.grad.norm().item()), 4),\n        \"fc1_grad_norm\": round(float(fc1.weight.grad.norm().item()), 4),\n    }",
+      "explanation": "Nhờ `h.retain_grad()`, ta đọc được `h.grad` có kích thước `(2, 3)` và chuẩn `0.6766` ngay trước khi truyền qua cổng ReLU về trọng số tầng 1 (`fc1_grad_norm = 0.7104`).",
+      "rubric": [
+        "Gọi `h.retain_grad()` đúng thời điểm trước `backward()`.",
+        "Đo đúng `h.grad.shape`, `h.grad.norm()` và `fc1.weight.grad.norm()`."
+      ]
+    },
+    {
+      "id": "dl-07-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi in-place phá đồ thị Autograd, quên zero_grad và thiếu no_grad lúc suy luận",
+      "dataset": "Mạng 2 tầng (2 -> 4 -> 1) cập nhật 3 bước bằng SGD(lr=0.05)",
+      "prompt": "Đoạn code gợi ý mắc 3 lỗi: (1) dùng phép in-place `h.relu_()` hoặc chỉnh sửa in-place làm hỏng đồ thị tính toán của Autograd, (2) thiếu `optimizer.zero_grad(set_to_none=True)` khiến gradient bị cộng dồn sai, và (3) quên bọc `with torch.no_grad():` ở bước suy luận cuối cùng. Hãy sửa hoàn chỉnh `fixed_autograd_step(X, y)` dùng `torch.manual_seed(42)`, `SGD(lr=0.05)` chạy 3 bước và trả về danh sách `losses` (3 phần tử làm tròn 4 chữ số) cùng `infer_requires_grad`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef fixed_autograd_step(X: torch.Tensor, y: torch.Tensor) -> dict[str, object]:\n    # Code lỗi cần sửa:\n    # 1. Không dùng thao tác in-place ghi đè tensor trung gian\n    # 2. Phải gọi optimizer.zero_grad(set_to_none=True) ở đầu mỗi bước\n    # 3. Bọc suy luận cuối trong with torch.no_grad():\n    pass\n\nprint(fixed_autograd_step(torch.tensor([[1.0, 2.0], [-1.0, 0.5]]), torch.tensor([[1.0], [0.0]])))",
+      "sampleInput": "X (2, 2), y (2, 1), 3 bước SGD lr=0.05",
+      "sampleOutput": "{'losses': [0.3214, 0.1448, 0.0946], 'infer_requires_grad': False}",
+      "hints": [
+        "Dùng `h = torch.relu(fc1(X))` thay vì chỉnh sửa in-place.",
+        "Đảm bảo thứ tự `optimizer.zero_grad(set_to_none=True) -> loss -> backward() -> optimizer.step()` trong mỗi lần lặp."
+      ],
+      "solution": "def fixed_autograd_step(X: torch.Tensor, y: torch.Tensor) -> dict[str, object]:\n    torch.manual_seed(42)\n    fc1 = nn.Linear(X.shape[1], 4)\n    fc2 = nn.Linear(4, 1)\n    optimizer = torch.optim.SGD(list(fc1.parameters()) + list(fc2.parameters()), lr=0.05)\n    losses: list[float] = []\n    for _ in range(3):\n        optimizer.zero_grad(set_to_none=True)\n        h = torch.relu(fc1(X))\n        pred = fc2(h)\n        loss = nn.MSELoss()(pred, y)\n        loss.backward()\n        optimizer.step()\n        losses.append(round(float(loss.item()), 4))\n    with torch.no_grad():\n        final_pred = fc2(torch.relu(fc1(X)))\n    return {\n        \"losses\": losses,\n        \"infer_requires_grad\": bool(final_pred.requires_grad),\n    }",
+      "explanation": "Loss giảm đều qua từng bước (`0.3214 -> 0.1448 -> 0.0946`) và tensor dự đoán cuối cùng trong `with torch.no_grad():` có `requires_grad=False`, không tiêu tốn bộ nhớ lưu đồ thị.",
+      "rubric": [
+        "Loại bỏ thao tác in-place làm hỏng version counter của Autograd.",
+        "Gọi `zero_grad(set_to_none=True)` đúng vị trí và dùng `with torch.no_grad():` khi suy luận."
+      ]
+    },
+    {
+      "id": "dl-07-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Kiểm chứng Autograd của Linear(2, 1) bằng sai phân trung tâm trên float64",
+      "dataset": "Lớp Linear(2, 1) độ chính xác kép float64",
+      "prompt": "Viết hàm `check_autograd_vs_finite_diff()` kiểm chứng gradient của `Autograd` trên `nn.Linear(2, 1, dtype=torch.float64)` (seed `42`) với `X = [[1.0, -2.0], [0.5, 1.5]]`, `y = [[2.0], [-1.0]]` và `nn.MSELoss()`. Hãy tính gradient `ag_grad` bằng `.backward()`, rồi dùng `with torch.no_grad():` dịch từng phần tử `weight[0, j]` cộng/trừ `h = 1e-6` để tính gradient xấp xỉ `(L(w+h) - L(w-h)) / (2h)`. Trả về `max_diff_scientific` (`f'{max_diff:.2e}'`) và `passed_1e_8` (`max_diff < 1e-8`).",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef check_autograd_vs_finite_diff() -> dict[str, object]:\n    # Đối chiếu Autograd và sai phân trung tâm trên float64 với h=1e-6\n    pass\n\nprint(check_autograd_vs_finite_diff())",
+      "sampleInput": "Linear(2, 1) float64, h=1e-6",
+      "sampleOutput": "{'max_diff_scientific': '1.30e-10', 'passed_1e_8': True}",
+      "hints": [
+        "Nhớ khôi phục `layer.weight[0, j] = orig` sau khi đo `lp` và `lm` trước khi chuyển sang phần tử kế tiếp.",
+        "Bắt buộc dùng `torch.float64` vì `float32` chỉ có ~7 chữ số có nghĩa, không đủ độ chính xác khi chia cho `2e-6`."
+      ],
+      "solution": "def check_autograd_vs_finite_diff() -> dict[str, object]:\n    torch.manual_seed(42)\n    layer = nn.Linear(2, 1, dtype=torch.float64)\n    X = torch.tensor([[1.0, -2.0], [0.5, 1.5]], dtype=torch.float64)\n    y = torch.tensor([[2.0], [-1.0]], dtype=torch.float64)\n    criterion = nn.MSELoss()\n    criterion(layer(X), y).backward()\n    ag_grad = layer.weight.grad.clone()\n    h = 1e-6\n    num_grad = torch.zeros_like(layer.weight)\n    with torch.no_grad():\n        for j in range(layer.weight.shape[1]):\n            orig = float(layer.weight[0, j].item())\n            layer.weight[0, j] = orig + h\n            lp = float(criterion(layer(X), y).item())\n            layer.weight[0, j] = orig - h\n            lm = float(criterion(layer(X), y).item())\n            layer.weight[0, j] = orig\n            num_grad[0, j] = (lp - lm) / (2.0 * h)\n    max_diff = float(torch.max(torch.abs(ag_grad - num_grad)).item())\n    return {\"max_diff_scientific\": f\"{max_diff:.2e}\", \"passed_1e_8\": max_diff < 1e-8}",
+      "explanation": "Sai lệch tối đa giữa đạo hàm giải tích của PyTorch Autograd và sai phân trung tâm chỉ ở mức `1.30e-10`, khẳng định Autograd tính chính xác tuyệt đối Chain Rule.",
+      "rubric": [
+        "Tính gradient số trên `torch.float64` trong khối `with torch.no_grad():`.",
+        "Khôi phục trọng số gốc sau mỗi chiều và kiểm tra ngưỡng `1e-8`."
       ]
     }
   ]

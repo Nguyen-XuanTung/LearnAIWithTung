@@ -1,167 +1,262 @@
 {
   "id": "ml-15",
   "slug": "support-vector-machine",
-  "course": "machine-learning",
-  "order": 15,
-  "title": "Support Vector Machine",
-  "englishTitle": "Support Vector Machine",
+  "course": "ml-fundamentals",
+  "order": 10,
+  "title": "Support Vector Machine (SVM) thực dụng",
+  "englishTitle": "Practical Support Vector Machine",
   "difficulty": "intermediate",
-  "estimatedMinutes": 15,
+  "estimatedMinutes": 14,
   "prerequisites": [
-    "fnd-04",
-    "fnd-07",
+    "ml-02",
     "ml-06"
   ],
   "tags": [
     "svm",
-    "margin",
-    "kernel"
+    "svc",
+    "rbf",
+    "margin"
   ],
   "sources": [
     "islp",
-    "mml",
     "sklearn",
     "mlcb"
+  ],
+  "libraries": [
+    "scikit-learn",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Sử dụng LinearSVC và SVC(kernel='rbf') luôn đi kèm StandardScaler trong Pipeline.",
+    "Hiểu tác động của tham số C (biên mềm) và gamma (độ cong vùng ảnh hưởng).",
+    "Biết khi nào không nên dùng SVC RBF do chi phí O(n^2) khi dữ liệu lớn."
   ],
   "playground": "svm-margin-kernel",
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Support Vector Machine (SVM)** là thuật toán phân loại tìm siêu phẳng nằm chính giữa hành lang trống rộng nhất ngăn cách hai lớp, gọi là **lề cực đại**. Thuật toán khắc phục điểm yếu của các đường cắt nằm sát mép dữ liệu (dễ đoán sai khi gặp nhiễu mới) và xử lý được ranh giới phi tuyến xoắn nhau nhờ **thủ thuật Kernel**.\n\nChỉ những điểm nằm sát hai bờ hành lang hoặc lọt vào trong lề mới cố định siêu phẳng quyết định (**Support Vector**). Khi dữ liệu có nhiễu chồng lấn, Soft-Margin SVM tối ưu tổng phạt độ cong và Hinge Loss trên nhãn $y^{(i)} \\in \\{-1, +1\\}$:\n\n$$\nJ(w, b) = \\frac{1}{2}\\lVert w \\rVert_2^2 + C \\sum_{i=1}^{n} \\max\\Big(0,\\, 1 - y^{(i)}\\big(w^\\top x^{(i)} + b\\big)\\Big)\n$$\n\nTăng `C` phạt nặng điểm vi phạm nên thu hẹp bề rộng lề $2 / \\lVert w \\rVert_2$; giảm `C` giữ đường cắt mượt hơn. Với dữ liệu phi tuyến, hàm nhân RBF đo độ tương đồng trong không gian nhiều chiều mà không phải tạo đặc trưng thủ công.\n\n![Sơ đồ lề cực đại của Support Vector Machine và ý tưởng phép biến đổi Kernel](/diagrams/ml-15.svg)\n\n**Quan sát hình:** Khối 1 bên trái vẽ dải hành lang kẹp giữa `f(x) = -1` và `f(x) = +1` rộng `2 / ||w||`, các điểm khoanh đỏ là Support Vector giữ ranh giới, còn vòng cam nét đứt là điểm lọt vào lề với `xi > 0`. Khối 2 bên phải minh họa hai vòng tròn đồng tâm tách phẳng sau ánh xạ `phi(x)` qua `K(x, x')`.\n\n**Khi nào nên dùng và ví dụ:** Phù hợp tập nhỏ đến vừa (dưới `20,000` mẫu cho `SVC` nhân RBF) hoặc dữ liệu thưa nhiều chiều (`LinearSVC`), luôn bắt buộc bọc `StandardScaler` trong `Pipeline`. Tránh `SVC(kernel=\"rbf\")` trên bảng hàng trăm nghìn dòng vì chi phí $O(n^2)$ đến $O(n^3)$. Trên 3 điểm 2D $x^{(1)} = (1, 1)$ ($y = -1$), $x^{(2)} = (3, 1)$ ($y = +1$) và $x^{(3)} = (4, 3)$ ($y = +1$), siêu phẳng lề cực đại là $x_1 = 2$ ($w = (1, 0)^\\top, b = -2$) cho bề rộng lề `2.0`, chỉ do hai Support Vector $x^{(1)}, x^{(2)}$ giữ cố định.",
-    "core": "## Hard-Margin SVM và độ rộng lề\n\nVới tập dữ liệu $X \\in \\mathbb{R}^{n \\times d}$ và nhãn nhị phân quy ước $y \\in \\{-1, +1\\}^n$, giả sử hai lớp tách tuyến tính được bởi siêu phẳng $w^\\top x + b = 0$ ($w \\in \\mathbb{R}^d, b \\in \\mathbb{R}$). Nhờ bất biến thang đo khi nhân $(w, b)$ với cùng hằng số dương, ta chuẩn hóa hai biên gần nhất của hai lớp thành $w^\\top x + b = +1$ và $w^\\top x + b = -1$.\n\nKhoảng cách Euclid từ điểm $x$ đến siêu phẳng là $\\frac{\\lvert w^\\top x + b \\rvert}{\\lVert w \\rVert_2}$, nên khoảng trống toàn phần giữa hai biên bằng $\\frac{2}{\\lVert w \\rVert_2}$. Cực đại hóa lề tương đương cực tiểu hóa $\\frac{1}{2}\\lVert w \\rVert_2^2$:\n\n$$\n\\min_{w \\in \\mathbb{R}^d,\\, b \\in \\mathbb{R}} \\; \\frac{1}{2}\\|w\\|_2^2 \\qquad \\text{với điều kiện} \\quad y^{(i)}\\big(w^\\top x^{(i)} + b\\big) \\ge 1, \\quad \\forall i = 1, \\dots, n\n$$\n\n- Đại lượng $y^{(i)}(w^\\top x^{(i)} + b)$ là **lề hàm số**, buộc mọi mẫu nằm đúng phía và ngoài hành lang lề, trong đó $\\lVert w \\rVert_2 = \\sqrt{\\sum_{j=1}^d w_j^2}$ là chuẩn Euclid của vector pháp tuyến $w$ vuông góc với siêu phẳng quyết định.\n- **Độ nhạy và giả định**: Dạng Hard-Margin giả định dữ liệu tách tuyến tính tuyệt đối không có ngoại lai; chỉ cần một điểm nhiễu lọt sang phía sai, bài toán lập tức vô nghiệm. Ngoài ra, vì độ rộng lề $\\frac{2}{\\lVert w \\rVert_2}$ và chuẩn $\\lVert w \\rVert_2^2$ phụ thuộc trực tiếp vào đơn vị đo của từng chiều $x_j$, dữ liệu bắt buộc phải chuẩn hóa trước khi tối ưu.\n\n## Soft-Margin SVM, Hinge Loss và Kernel RBF\n\nĐể chịu nhiễu, Soft-Margin SVM thêm biến bù $\\xi_i \\ge 0$ cho phép mẫu $i$ vi phạm lề: $0 < \\xi_i \\le 1$ là điểm nằm trong hành lang nhưng đúng phía, còn $\\xi_i > 1$ là điểm bị phân loại sai. Giá trị nhỏ nhất của $\\xi_i$ chính là hàm mất mát **Hinge Loss** $\\max(0, 1 - y^{(i)}(w^\\top x^{(i)} + b))$, đưa về dạng tối ưu không ràng buộc:\n\n$$\nJ(w, b) = \\frac{1}{2}\\|w\\|_2^2 + C \\sum_{i=1}^{n} \\max\\Big(0,\\, 1 - y^{(i)}\\big(w^\\top x^{(i)} + b\\big)\\Big)\n$$\n\nSiêu tham số $C > 0$ kiểm soát đánh đổi giữa lề rộng và lỗi phân loại: tăng `C` phạt nặng các điểm vi phạm nên thu hẹp lề $2/\\lVert w \\rVert_2$ (dễ quá khớp nếu quá lớn); giảm `C` chấp nhận thêm vi phạm để giữ ranh giới mượt và lề rộng hơn. Đặt tập vi phạm $A = \\{i \\mid y^{(i)}(w^\\top x^{(i)} + b) < 1\\}$, ta tối ưu trực tiếp $J(w, b)$ bằng **Subgradient Descent** với $g_w = w - C \\sum_{i \\in A} y^{(i)} x^{(i)}$ và $g_b = -C \\sum_{i \\in A} y^{(i)}$.\n\nKhi ranh giới phi tuyến, hàm dự đoán có dạng $f(x) = \\sum_{i \\in S} \\alpha_i y^{(i)} K(x^{(i)}, x) + b$ chỉ tính tổng trên tập Support Vector $S = \\{i \\mid \\alpha_i > 0\\}$, trong đó $K(x, x')$ là hàm Kernel thay cho tích vô hướng $\\phi(x)^\\top \\phi(x')$:\n\n- **Linear**: $K(x, x') = x^\\top x'$, phù hợp dữ liệu nhiều chiều hoặc thưa (như văn bản TF-IDF).\n- **Polynomial**: $K(x, x') = (\\gamma x^\\top x' + r)^p$ ($\\gamma > 0, r \\ge 0$, bậc $p \\ge 2$).\n- **RBF (Radial Basis Function)**: $K(x, x') = \\exp(-\\gamma \\lVert x - x' \\rVert_2^2)$ với $\\gamma > 0$. Tăng `gamma` làm bán kính ảnh hưởng quanh mỗi mẫu thu hẹp, ranh giới uốn lượn bám sát từng điểm và tỷ lệ Support Vector tăng vọt.\n\n## Ví dụ tính bằng tay gọn\n\nXét 3 điểm 2D: $x^{(1)} = (1, 1)^\\top$ ($y^{(1)} = -1$), $x^{(2)} = (3, 1)^\\top$ ($y^{(2)} = +1$), $x^{(3)} = (4, 3)^\\top$ ($y^{(3)} = +1$). Đường trung trực của cặp gần nhất $x^{(1)}, x^{(2)}$ là $x_1 = 2$, ứng với $w = (1, 0)^\\top$ và $b = -2$:\n- Mẫu 1 cho lề $(-1)(1 - 2) = 1$ (Support Vector biên âm); mẫu 2 cho lề $(+1)(3 - 2) = 1$ (Support Vector biên dương); mẫu 3 cho lề $(+1)(4 - 2) = 2 > 1$ (nằm ngoài lề).\n- Độ rộng hành lang lề là $\\frac{2}{\\lVert w \\rVert_2} = 2.0$. Với $\\gamma = 0.5$, độ tương đồng RBF giữa $x^{(1)}$ và $x^{(2)}$ là $\\exp(-0.5 \\times [(1-3)^2 + 0]) = e^{-2} \\approx 0.1353$.\n\nĐể kiểm chứng một bước **Subgradient Descent** trên Hinge Loss, khởi tạo $w^{(0)} = (0, 0)^\\top, b^{(0)} = 0.0$ với $C = 1.0, \\eta = 0.1$. Ban đầu mọi mẫu đều cho $w^{(0)\\top} x^{(i)} + b^{(0)} = 0$ nên cả 3 mẫu đều thuộc tập vi phạm $A = \\{1, 2, 3\\}$ và hàm mục tiêu là $J^{(0)} = 0 + 1.0 \\times (1 + 1 + 1) = 3.0$. Subgradient tại bước 0 là:\n\n$$\ng_w = \\begin{bmatrix} 0 \\\\ 0 \\end{bmatrix} - 1.0\\Big((-1)\\begin{bmatrix} 1 \\\\ 1 \\end{bmatrix} + \\begin{bmatrix} 3 \\\\ 1 \\end{bmatrix} + \\begin{bmatrix} 4 \\\\ 3 \\end{bmatrix}\\Big) = \\begin{bmatrix} -6 \\\\ -3 \\end{bmatrix}, \\qquad g_b = -1.0(-1 + 1 + 1) = -1.0\n$$\n\nCập nhật với $\\eta = 0.1$ thu được $w^{(1)} = [0.6, 0.3]^\\top$ và $b^{(1)} = 0.1$. Đánh giá lại: mẫu 1 cho $y^{(1)} f(x^{(1)}) = -1.0$ (Hinge Loss `2.0`), còn mẫu 2 và 3 đạt lề `2.2` và `3.4` (Hinge Loss `0.0`), nên hàm mục tiêu giảm mạnh xuống $J^{(1)} = \\frac{1}{2}(0.6^2 + 0.3^2) + 1.0 \\times 2.0 = 2.225$.\n\n## Quy trình triển khai và thực hành Linear SVM\n\nQuy trình chuẩn gồm năm bước: (1) chia dữ liệu phân tầng và đóng gói `StandardScaler` trước `SVC` trong `Pipeline`; (2) bắt đầu bằng `LinearSVC` làm mốc cơ sở cho dữ liệu nhiều chiều hoặc thưa, chỉ chuyển sang `SVC(kernel=\"rbf\")` khi đường thẳng chưa khớp; (3) quét `C` và `gamma` trên thang logarit bằng `StratifiedKFold` (`ml-19`); (4) theo dõi số lượng Support Vector `n_support_` (nếu vượt `70%` tập train là dấu hiệu `gamma` quá lớn gây quá khớp); và (5) bật `probability=True` hoặc `CalibratedClassifierCV` nếu hệ thống cần xác suất hiệu chỉnh.\n\nĐoạn code sau trích từ lớp `LinearSVMScratch` trong [ml-15.py](file:///c:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/machine-learning/ml-15.py) minh họa vòng lặp Subgradient Descent trên Hinge Loss:\n\n```python\nw = np.zeros(X_arr.shape[1], dtype=np.float64)\nb = 0.0\nloss_history = []\n\nfor step in range(n_iters):\n    margins = y_arr * (X_arr @ w + b)\n    hinge = np.maximum(0.0, 1.0 - margins)\n    loss_history.append(float(0.5 * np.sum(w ** 2) + C * np.sum(hinge)))\n\n    active = margins < 1.0\n    if np.any(active):\n        dw = w - C * (X_arr[active].T @ y_arr[active])\n        db = -C * float(np.sum(y_arr[active]))\n    else:\n        dw, db = w.copy(), 0.0\n\n    step_lr = lr / (1.0 + 0.005 * step)\n    w -= step_lr * dw\n    b -= step_lr * db\n```\n\n- **Bắt buộc chuẩn hóa đặc trưng**: Vì cả $\\lVert w \\rVert_2^2$ lẫn $\\lVert x - x' \\rVert_2^2$ phụ thuộc trực tiếp vào đơn vị đo, phải bọc `StandardScaler` vào `Pipeline` trước `SVC`. Thí nghiệm trong `ml-15.py` cho thấy bỏ `StandardScaler` trên dữ liệu lệch thang đo 100 lần làm `Test Acc` của RBF SVM tụt từ `0.9500` xuống `0.8750`.\n- **Ảnh hưởng của `C` và `gamma`**: Khi tăng `C` từ `0.01` lên `100.0`, $\\lVert w \\rVert_2$ tăng từ `0.6970` lên `6.1977`, lề $2/\\lVert w \\rVert_2$ thu hẹp từ `2.8693` xuống `0.3227`, còn số Support Vector giảm từ `80` xuống `5`. Trên dữ liệu vòng tròn `make_circles`, Linear SVM chỉ đạt `0.4933` còn RBF (`gamma='scale'`) đạt `0.9867`; nhưng đẩy `gamma=20.0` làm `177/225` mẫu biến thành Support Vector (quá khớp cục bộ).\n- **Quy ước nhãn và xác suất**: Tự cài đặt Hinge Loss bắt buộc chuyển nhãn sang $\\{-1, +1\\}$; đầu ra `decision_function` là khoảng cách có dấu chứ không phải xác suất (cần `probability=True` hoặc `CalibratedClassifierCV` nếu muốn xác suất).\n- **Giới hạn quy mô**: `SVC(kernel=\"rbf\")` tốn $O(n^2)$ đến $O(n^3)$ nên phù hợp cỡ dưới `20,000` mẫu hoặc dữ liệu nhiều chiều $d > n$; dữ liệu lớn hàng trăm nghìn dòng nên chuyển sang `LinearSVC` hoặc GBDT.\n\n## Lỗi thường gặp và phạm vi áp dụng\n\nSVM mạnh khi số mẫu $n$ nhỏ đến trung bình (dưới `20,000` mẫu cho Kernel RBF), hoặc khi số chiều $d$ rất cao như văn bản TF-IDF, hay ranh giới phi tuyến trơn gọn. Không nên dùng trực tiếp `SVC(kernel=\"rbf\")` cho dữ liệu hàng trăm nghìn dòng vì chi phí bộ nhớ và thời gian cỡ $O(n^2)$ đến $O(n^3)$, thay vào đó dùng `LinearSVC`, `SGDClassifier` hoặc GBDT; cũng tránh dùng SVM khi bảng dữ liệu có nhiều cột phân loại rời rạc pha giá trị thiếu.\n\nBa lỗi phổ biến nhất gồm: quên `StandardScaler` làm đặc trưng biên độ lớn phá hỏng cả $\\lVert w \\rVert_2^2$ lẫn RBF; nhầm chiều ảnh hưởng của `C` và `gamma` (`C` lớn thu hẹp lề, `gamma` lớn làm ranh giới uốn lượn hơn); và quên đổi nhãn sang `{-1, +1}` khi tự viết Hinge Loss khiến lớp âm không học được.",
-    "summary": "## Kiến thức cần nhớ\n\n- SVM cực đại hóa độ rộng hành lang lề $\\frac{2}{\\lVert w \\rVert_2}$ (tương đương cực tiểu $\\frac{1}{2}\\lVert w \\rVert_2^2$) để tăng khả năng tổng quát hóa.\n- Soft-Margin SVM tương đương tối ưu tổng thành phần điều chuẩn $L_2$ và Hinge Loss $C \\sum \\max(0, 1 - y^{(i)}(w^\\top x^{(i)} + b))$ trên tập nhãn $\\{-1, +1\\}$.\n- Siêu tham số `C` lớn ép ít vi phạm và thu hẹp lề; `gamma` lớn trong Kernel RBF thu hẹp vùng ảnh hưởng quanh từng điểm và dễ gây quá khớp.\n- Nhờ tính thưa của nghiệm đối ngẫu, chỉ các điểm có $\\alpha_i > 0$ (Support Vector) tham gia định hình ranh giới quyết định.\n- Luôn đặt `StandardScaler` trong `Pipeline` trước SVM và tránh `SVC` phi tuyến trên tập quá lớn.",
-    "deep": "## Đào sâu: Bài toán đối ngẫu Lagrange và điều kiện KKT\n\nĐể chuyển dạng Soft-Margin có ràng buộc bất đẳng thức $y^{(i)}(w^\\top x^{(i)} + b) \\ge 1 - \\xi_i$ và $\\xi_i \\ge 0$ sang bài toán đối ngẫu dùng được Kernel, ta lập hàm Lagrange với hai nhóm nhân tử không âm $\\alpha_i \\ge 0$ và $\\mu_i \\ge 0$:\n\n$$\n\\mathcal{L}(w, b, \\xi, \\alpha, \\mu) = \\frac{1}{2}\\|w\\|_2^2 + C\\sum_{i=1}^{n}\\xi_i - \\sum_{i=1}^{n}\\alpha_i\\big[y^{(i)}(w^\\top x^{(i)} + b) - 1 + \\xi_i\\big] - \\sum_{i=1}^{n}\\mu_i\\xi_i\n$$\n\nDo bài toán là tối ưu lồi thỏa mãn điều kiện Slater, đối ngẫu mạnh đạt được và điểm tối ưu thỏa mãn hệ điều kiện Karush-Kuhn-Tucker (KKT). Cho đạo hàm bậc nhất theo $(w, b, \\xi_i)$ bằng không thu được:\n\n$$\nw = \\sum_{i=1}^{n} \\alpha_i y^{(i)} x^{(i)}, \\qquad \\sum_{i=1}^{n} \\alpha_i y^{(i)} = 0, \\qquad 0 \\le \\alpha_i \\le C \\quad (\\text{vì } \\mu_i = C - \\alpha_i \\ge 0)\n$$\n\nThay ngược vào $\\mathcal{L}$, bài toán đối ngẫu chỉ còn phụ thuộc vào tích vô hướng $x^{(i)\\top} x^{(j)}$, cho phép thay thế bằng hàm Kernel $K(x^{(i)}, x^{(j)})$ thỏa điều kiện Mercer (ma trận Gram đối xứng nửa xác định dương):\n\n$$\n\\max_{\\alpha \\in \\mathbb{R}^n} \\; \\sum_{i=1}^{n} \\alpha_i - \\frac{1}{2} \\sum_{i=1}^{n} \\sum_{j=1}^{n} \\alpha_i \\alpha_j y^{(i)} y^{(j)} K(x^{(i)}, x^{(j)}) \\qquad \\text{với} \\quad 0 \\le \\alpha_i \\le C,\\; \\sum_{i=1}^{n} \\alpha_i y^{(i)} = 0\n$$\n\nTừ điều kiện bù KKT $\\alpha_i [y^{(i)}(w^\\top x^{(i)} + b) - 1 + \\xi_i] = 0$ và $(C - \\alpha_i)\\xi_i = 0$, ta phân loại được vai trò mọi mẫu:\n1. Mẫu nằm an toàn ngoài lề ($y^{(i)}f(x^{(i)}) > 1, \\xi_i = 0$) bắt buộc có $\\alpha_i = 0$, hoàn toàn không ảnh hưởng tới $w$.\n2. Mẫu nằm đúng trên hai đường biên ($y^{(i)}f(x^{(i)}) = 1, \\xi_i = 0$) có $0 < \\alpha_i < C$, dùng để suy ra hệ số chặn $b$ ổn định nhất.\n3. Mẫu vi phạm hành lang ($\\xi_i > 0$) buộc phải bão hòa tại $\\alpha_i = C$.\n\nTrong ví dụ 3 điểm tính tay ở trên, $\\alpha_3 = 0$, còn $\\alpha_1 = \\alpha_2 = 0.5$ giúp cả hàm mục tiêu gốc và đối ngẫu cùng khớp giá trị `0.5`.\n\n## Tài liệu tham khảo\n\n- Giáo trình *An Introduction to Statistical Learning: with Applications in Python* (nguồn `islp`), Chương 9: *Support Vector Machines* tại https://www.statlearning.com/.\n- Giáo trình *Mathematics for Machine Learning* (nguồn `mml`), Chương 12: *Classification with Support Vector Machines* tại https://mml-book.github.io/.\n- Tài liệu chính thức *scikit-learn User Guide* (nguồn `sklearn`), Mục 1.4: *Support Vector Machines* tại https://scikit-learn.org/stable/modules/svm.html.\n- Bài viết *Support Vector Machine* và *Soft Margin SVM* trên *Machine Learning cơ bản* của Vũ Hữu Tiệp (nguồn `mlcb`) tại https://machinelearningcoban.com/."
+    "quick": "## Bài toán thực tế\n\nTrên bộ dữ liệu chẩn đoán ung thư vú `load_breast_cancer` (`569` hồ sơ, `30` chỉ số tế bào liên tục) hoặc dữ liệu giữ chân thuê bao `telecom_churn.csv` (`800` khách hàng), ranh giới giữa hai lớp có thể là một mặt phẳng tuyến tính hoặc đường cong phi tuyến mượt đòi hỏi khoảng an toàn rộng nhất tránh phân nhầm các ca sát biên. **Support Vector Machine (SVM)** tìm ranh giới có **hành lang lề (margin) cực đại**, chỉ dựa vào một nhóm ít điểm khó nằm sát ranh giới gọi là **Support Vector**. Tuy nhiên trong thực hành, SVM cũng rất nhạy với **hai cái bẫy kinh điển**: quên `StandardScaler` làm sụp đổ khoảng cách trong nhân RBF, và đẩy `C` hoặc `gamma` quá cao khiến toàn bộ dữ liệu Train trở thành Support Vector (`sv_ratio = 1.0`).\n\n## Lý thuyết đủ dùng\n\n**Hard/Soft-Margin SVM** tìm siêu phẳng $f(x) = w^\\top x + b = 0$ sao cho bề rộng hành lang lề $\\frac{2}{\\lVert w \\rVert_2}$ đạt cực đại, đồng thời cho phép một số điểm vi phạm với độ trượt $\\xi_i \\ge 0$ (bị phạt bởi siêu tham số $C$):\n\n$$\n\\min_{w, b, \\xi} \\; \\frac{1}{2} \\lVert w \\rVert_2^2 + C \\sum_{i=1}^{n} \\xi_i \\qquad \\text{sao cho } y^{(i)}(w^\\top x^{(i)} + b) \\ge 1 - \\xi_i\n$$\n\nĐể tách các tập dữ liệu có ranh giới cong phi tuyến mà không cần tự sinh hàng nghìn cột đa thức, **`SVC(kernel=\"rbf\")`** thay thế tích vô hướng bằng **Kernel RBF (Gaussian)**:\n\n$$\nK(x, x') = \\exp\\big(-\\gamma \\lVert x - x' \\rVert_2^2\\big)\n$$\n\n![Sơ đồ hành lang lề cực đại và Kernel Trick của Support Vector Machine](/diagrams/ml-15.svg)\n\n**Quan sát hình:** Nửa trái vẽ hai đường biên song song $f(x) = -1$ và $f(x) = +1$ cách nhau hành lang lề rộng `2 / ||w||`; các điểm khoanh đỏ nằm sát biên là Support Vector quyết định siêu phẳng, còn điểm màu cam mang biến trượt $\\xi > 0$. Nửa phải minh họa Kernel Trick $\\phi(x)$ nâng dữ liệu vòng tròn đồng tâm lên không gian mới để cắt gọn bằng một siêu phẳng tuyến tính.\n\n**Hai siêu tham số quyết định hành vi của SVM:**\n- **`C` (Biên mềm):** `C` nhỏ ưu tiên lề rộng mượt (chấp nhận vài ca vi phạm để tránh overfit); `C` quá lớn ép mọi điểm Train phải đúng phía khiến lề thu hẹp và dễ overfitting.\n- **`gamma` (Độ cong vùng ảnh hưởng của Kernel RBF):** `gamma` nhỏ tạo vùng ảnh hưởng rộng, ranh giới mượt (`gamma=\"scale\"` là mặc định an toàn); `gamma` quá lớn thu hẹp bán kính ảnh hưởng quanh từng điểm Train như từng hòn đảo nhỏ, đẩy tỷ lệ Support Vector tiến tới `100%` và phá hỏng độ chính xác trên tập Test.\n\n**Lưu ý API thực chiến giữa `LinearSVC` và `SVC`:**\n- **Bắt buộc `StandardScaler()`:** Cả hai biến thể đều phụ thuộc trực tiếp vào chuẩn $\\lVert w \\rVert_2$ và khoảng cách bình phương $\\lVert x - x' \\rVert_2^2$.\n- **Không nhầm `.predict_proba()`:** `LinearSVC` chạy rất nhanh trên tập lớn nhiều chiều (tuyến tính $O(nd)$) nhưng **không có `.predict_proba()`**; hãy dùng `.decision_function(X_test)` để tính `roc_auc_score`. Ngược lại, `SVC(kernel=\"rbf\")` tốn $O(n^2)$ đến $O(n^3)$ và chỉ xuất `.predict_proba()` nếu bật `probability=True` (tốn thêm thời gian hiệu chỉnh nội bộ).\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** `SVC(kernel=\"rbf\")` cho dữ liệu số thực cỡ nhỏ và vừa (thường dưới `20,000` mẫu) có ranh giới phi tuyến trơn gọn; `LinearSVC` cho văn bản TF-IDF hoặc bảng nhiều chiều kích thước lớn.\n- **Không nên dùng:** Tập dữ liệu lớn hàng trăm nghìn dòng cho `SVC(kernel=\"rbf\")` vì chi phí $O(n^2)$ làm nghẽn bộ nhớ và thời gian, hoặc bảng có nhiều cột rời rạc và giá trị thiếu nặng (khi đó nên ưu tiên `RandomForest` / `GradientBoosting`).\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/svm.html)) | Chuẩn hóa `StandardScaler` trong `Pipeline`, huấn luyện `LinearSVC` / `SVC` và quét `C`, `gamma` | `LinearSVC`, `SVC`, `StandardScaler`, `ColumnTransformer`, `StratifiedKFold`, `decision_function` | `X` `(n, d)` đã scale -> nhãn `(n,)` và điểm lề `decision_function` | Quên `StandardScaler`; gọi `.predict_proba()` trên `LinearSVC`; đẩy `gamma` quá lớn làm `sv_ratio -> 1.0`; dùng `SVC(rbf)` trên hơn 50k mẫu | `LogisticRegression`, `SGDClassifier`, `HistGradientBoostingClassifier` |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc `telecom_churn.csv`, tổng hợp bảng đo `cv_roc_auc` và `sv_ratio` | `pd.read_csv`, `DataFrame` | CSV/URL -> `DataFrame` | Quên mã hóa `OneHotEncoder` cho biến chữ trước `SVM` | `Polars` |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ đối chiếu `Test Accuracy` và `Support Vector Ratio` qua từng cặp `(C, gamma)` | `plt.subplots`, `ax.plot` | Bảng kết quả lưới `(C, gamma)` -> đồ thị | Quên `plt.close(fig)` | `seaborn` |\n\n## Workflow thực tế\n\nQuy trình áp dụng SVM thực dụng gồm 6 bước:\n\n1. **Tách `train_test_split(..., stratify=y)`:** Khóa tập Test trước khi scale dữ liệu.\n2. **Kiểm tra quy mô mẫu $n$ để chọn `LinearSVC` hay `SVC(kernel=\"rbf\")`:** Nếu bảng quá lớn (vài chục nghìn đến hàng trăm nghìn dòng), chọn `LinearSVC` hoặc `SGDClassifier`; nếu cỡ vừa (`< 20,000` dòng), có thể thử cả hai.\n3. **Đóng gói `Pipeline` có `StandardScaler()` bắt buộc:** Chuẩn hóa cột số về trung bình 0, phương sai 1 và One-Hot cột chữ.\n4. **Dò `(C, gamma)` qua 5-fold `StratifiedKFold` CV trên `X_train`:** Giữ mốc `gamma=\"scale\"` ban đầu, thử dải logarit của `C` (`0.1, 1.0, 10.0`) rồi kiểm tra tinh chỉnh `gamma`.\n5. **Theo dõi `n_support_ / len(X_train)` (`sv_ratio`) và `Train vs Test Acc`:** Nếu `sv_ratio` tăng sát `1.0` và `Test Acc` tụt mạnh, ngay lập tức giảm `gamma` hoặc giảm `C`.\n6. **Chốt mô hình và đánh giá một lần cuối trên `X_test`:** Dùng `.decision_function()` (với `LinearSVC`) hoặc `.predict_proba()` (nếu bật `probability=True` ở `SVC`) để đo `ROC-AUC`.",
+    "summary": "## Tổng kết nhanh\n\n- **Bản chất SVM:** Tối đa hóa bề rộng hành lang lề $2/\\lVert w \\rVert_2$, chỉ giữ lại nhóm điểm biên Support Vector để định hình ranh giới.\n- **Chuẩn hóa bắt buộc:** Luôn đặt `StandardScaler` trong `Pipeline` trước `LinearSVC` và `SVC(kernel=\"rbf\")`.\n- **Ý nghĩa `C` và `gamma`:** `C` lớn thu hẹp lề (dễ overfit), `gamma` lớn co hẹp bán kính RBF tạo các đảo riêng quanh điểm Train (`sv_ratio` tăng vọt tới `1.0`).\n- **Khác biệt `LinearSVC` vs `SVC`:** `LinearSVC` nhanh $O(nd)$ nhưng chỉ có `decision_function` (không có `predict_proba`); `SVC(rbf)` tốn $O(n^2)$ nên tránh dùng trên dữ liệu quá lớn.\n- **Không mặc định phi tuyến là thắng:** Trên dữ liệu ít cong như `telecom_churn.csv`, `LinearSVC` vẫn có thể vượt qua `SVC(kernel=\"rbf\")`.\n- **Bước tiếp theo:** Học `ml-13` (Gradient Boosting) để bước vào gia đình thuật toán học tuần tự mạnh nhất trên dữ liệu dạng bảng.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [ml-15.py](file:///examples/ml-fundamentals/ml-15.py) trình bày 3 thí nghiệm thực tế trên `load_breast_cancer` và `telecom_churn.csv`:\n\n1. **Khối chứng minh Scaling trên dữ liệu y tế (`benchmark_cancer_svm`):** So sánh trực tiếp `SVC(kernel=\"rbf\")` không scaler, `Scaler + LinearSVC` và `Scaler + SVC(kernel=\"rbf\")` về Accuracy, F1, ROC-AUC và số Support Vector `n_support_`.\n2. **Khối khảo sát `C`, `gamma` và tỷ lệ Support Vector (`sweep_c_and_gamma`):** Chạy 5-fold `StratifiedKFold` trên 7 cặp `(C, gamma)` từ vùng mượt (`C=0.1, scale`) tới vùng cực gắt (`C=10.0, gamma=5.0`), ghi lại đồng thời `cv_roc_auc`, `train_acc`, `test_acc` và `sv_ratio`.\n3. **Khối ứng dụng trên dữ liệu viễn thông (`benchmark_churn_svm`):** Kết hợp `ColumnTransformer` (`SimpleImputer` + `StandardScaler` + `OneHotEncoder`) để so sánh công bằng giữa `LinearSVC` và hai cấu hình `SVC(kernel=\"rbf\")` trên `telecom_churn.csv`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/ml-fundamentals/ml-15.py`, các kết quả thu được khẳng định rõ từng nguyên tắc:\n\n1. **Tác động sống còn của `StandardScaler` trên `load_breast_cancer`:**\n   - `SVC(rbf) WITHOUT Scaler`: `Test Acc = 0.9298`, `ROC-AUC = 0.9696`, cần tới `124` Support Vector.\n   - `Scaler + LinearSVC(C=1.0)`: tăng lên `Test Acc = 0.9649`, `ROC-AUC = 0.9927`.\n   - `Scaler + SVC(rbf, C=1.0)`: vươn lên **`Test Acc = 0.9825`**, `F1 = 0.9861`, `ROC-AUC = 0.9950` và chỉ cần `97` Support Vector.\n2. **Cảnh báo từ `sv_ratio` khi quét `(C, gamma)` trên `load_breast_cancer`:**\n   - Vùng cân bằng đẹp nhất là `C = 1.0, gamma = 'scale'` (`CV AUC = 0.9956`, `Train Acc = 0.9824`, `Test Acc = 0.9825`, **`sv_ratio = 0.2132`** chỉ dùng 21.3% mẫu Train làm Support Vector) và `C = 1.0, gamma = 0.05` (`CV AUC = 0.9957`, `Test Acc = 0.9825`, `sv_ratio = 0.2637`).\n   - Khi đẩy `gamma = 0.5`: `Train Acc = 1.0000` nhưng `Test Acc` rơi xuống `0.8333` và `sv_ratio` nhảy lên `0.9363`.\n   - Khi đẩy `C = 10.0, gamma = 5.0`: `Train Acc = 1.0000` nhưng `Test Acc` sụp còn `0.6316` và **`sv_ratio = 1.0000`** (100% điểm Train đều biến thành Support Vector!).\n3. **Đối chiếu `LinearSVC` vs `SVC(rbf)` trên `telecom_churn.csv`:**\n   - `LinearSVC(C=1.0)` đơn giản hơn lại đạt kết quả cao nhất: `Test Acc = 0.8063`, `Test F1 = 0.5753`, `Test ROC-AUC = 0.8440`.\n   - `SVC(rbf, C=1.0, gamma=\"scale\")` chỉ đạt `Test Acc = 0.7875`, `ROC-AUC = 0.8281` với `336` Support Vector (hơn một nửa tập Train); `SVC(rbf, C=5.0, gamma=0.1)` đạt `Test Acc = 0.7937`, `ROC-AUC = 0.8234`.\n\n## AI Coding Practice\n\nPrompt giao cho AI dựng và kiểm soát mô hình SVM thực dụng:\n\n```text\nTôi có hai bài toán: dữ liệu y tế load_breast_cancer(as_frame=True) và dữ liệu bảng datasets/telecom_churn.csv.\nHãy viết script Python dùng scikit-learn:\n1. Tách train_test_split 80/20 có stratify=y, random_state=42.\n2. Luôn đặt StandardScaler() trong Pipeline trước LinearSVC và SVC(kernel=\"rbf\"). Với telecom_churn.csv, dùng ColumnTransformer chuẩn hóa 5 cột số và OneHotEncoder cho 2 cột phân loại.\n3. Trên load_breast_cancer, quét C in [0.1, 1.0, 10.0] và gamma in [\"scale\", 0.05, 0.5] bằng 5-fold StratifiedKFold trên X_train, in kèm tỷ lệ Support Vector sv_ratio = sum(n_support_) / len(X_train).\n4. Tính ROC-AUC bằng decision_function() cho LinearSVC (không gọi predict_proba trên LinearSVC).\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `StandardScaler()` có nằm sau `train_test_split` trong `Pipeline` trước mọi `LinearSVC` và `SVC` không?\n- [ ] AI có gọi nhầm `.predict_proba()` trên `LinearSVC` (gây `AttributeError`) thay vì dùng `.decision_function()` không?\n- [ ] Có kiểm tra `sv_ratio` và `Train vs Test Acc` để phát hiện `gamma` quá lớn gây overfit không?\n- [ ] AI có cố ép `SVC(kernel=\"rbf\")` lên bảng hàng trăm nghìn dòng nơi lẽ ra nên chọn `LinearSVC` không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nBài toán gốc Soft-Margin SVM có hàm Lagrange với hai bộ nhân tử không âm $\\alpha_i \\ge 0$ và $\\mu_i \\ge 0$:\n\n$$\n\\mathcal{L}(w, b, \\xi, \\alpha, \\mu) = \\frac{1}{2}\\|w\\|_2^2 + C\\sum_{i=1}^{n}\\xi_i - \\sum_{i=1}^{n}\\alpha_i\\big[y^{(i)}(w^\\top x^{(i)} + b) - 1 + \\xi_i\\big] - \\sum_{i=1}^{n}\\mu_i\\xi_i\n$$\n\nLấy đạo hàm theo $(w, b, \\xi_i)$ bằng 0 thu được biểu diễn trọng số $w = \\sum_{i=1}^n \\alpha_i y^{(i)} x^{(i)}$, điều kiện $\\sum \\alpha_i y^{(i)} = 0$ và giới hạn $0 \\le \\alpha_i \\le C$. Thay vào $\\mathcal{L}$, bài toán **đối ngẫu (Dual)** chỉ phụ thuộc tích vô hướng dữ liệu, cho phép thế thẳng bằng Kernel Mercer $K(x^{(i)}, x^{(j)})$:\n\n$$\n\\max_{\\alpha \\in \\mathbb{R}^n} \\; \\sum_{i=1}^{n} \\alpha_i - \\frac{1}{2} \\sum_{i=1}^{n} \\sum_{j=1}^{n} \\alpha_i \\alpha_j y^{(i)} y^{(j)} K(x^{(i)}, x^{(j)}) \\qquad \\text{với } 0 \\le \\alpha_i \\le C,\\; \\sum_{i=1}^{n} \\alpha_i y^{(i)} = 0\n$$\n\nTừ điều kiện bù KKT $\\alpha_i [y^{(i)}(w^\\top x^{(i)} + b) - 1 + \\xi_i] = 0$: các điểm nằm an toàn ngoài hành lang ($y^{(i)}f(x^{(i)}) > 1$) bắt buộc có $\\alpha_i = 0$ (không tham gia vào công thức ranh giới); các điểm nằm đúng trên biên lề ($\\xi_i = 0$) có $0 < \\alpha_i < C$; còn các điểm vi phạm hành lang ($\\xi_i > 0$) chạm trần $\\alpha_i = C$. Đó là lý do `sv_ratio` nhỏ chứng tỏ mô hình tìm được lề gọn và tổng quát tốt.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *1.4 Support Vector Machines* (`LinearSVC`, `SVC`, `StandardScaler`), https://scikit-learn.org/stable/modules/svm.html.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 9: Support Vector Machines, https://www.statlearning.com/.\n- Marc Peter Deisenroth et al. (`mml`), *Mathematics for Machine Learning*, Chương 12: Classification with Support Vector Machines, https://mml-book.github.io/.\n- Vũ Hữu Tiệp (`mlcb`), *Machine Learning cơ bản*, Bài 19 & Bài 20: Support Vector Machine và Soft Margin SVM, https://machinelearningcoban.com/."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Hard-Margin SVM và độ rộng lề",
-        "id": "hard-margin-svm-va-do-rong-le"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Soft-Margin SVM, Hinge Loss và Kernel RBF",
-        "id": "soft-margin-svm-hinge-loss-va-kernel-rbf"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ tính bằng tay gọn",
-        "id": "vi-du-tinh-bang-tay-gon"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình triển khai và thực hành Linear SVM",
-        "id": "quy-trinh-trien-khai-va-thuc-hanh-linear-svm"
-      },
-      {
-        "level": 2,
-        "text": "Lỗi thường gặp và phạm vi áp dụng",
-        "id": "loi-thuong-gap-va-pham-vi-ap-dung"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Bài toán đối ngẫu Lagrange và điều kiện KKT",
-        "id": "dao-sau-bai-toan-doi-ngau-lagrange-va-dieu-kien-kkt"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 372,
-    "coreWords": 1528,
-    "deepWords": 444,
-    "defaultWords": 1900,
-    "totalWords": 2344,
-    "quickMinutes": 4,
-    "coreMinutes": 14
+    "quickWords": 997,
+    "summaryWords": 152,
+    "practiceWords": 487,
+    "deepWords": 315,
+    "defaultWords": 1149,
+    "totalWords": 1951,
+    "quickMinutes": 8,
+    "practiceMinutes": 11,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-15.svg",
   "quizzes": [
     {
       "id": "ml-15-q1",
       "type": "single_choice",
-      "question": "Trong mô hình Linear SVM tách tuyến tính chuẩn hóa $y^{(i)}(w^\\top x^{(i)} + b) \\ge 1$, khoảng cách hình học giữa hai đường biên lề $w^\\top x + b = +1$ và $w^\\top x + b = -1$ bằng bao nhiêu?",
+      "question": "Khi kiểm chứng trên tập `load_breast_cancer` với `SVC(kernel='rbf', C=1.0)`, vì sao thiếu `StandardScaler` làm `Test Accuracy` rớt từ `0.9825` xuống `0.9298`?",
       "options": [
-        "$\\frac{2}{|b|}$, vì hệ số chặn $b$ quyết định trực tiếp độ rộng của hành lang lề",
-        "$2\\|w\\|_2$, nên cực tiểu hóa $\\|w\\|_2^2$ sẽ thu hẹp lề phân loại",
-        "$\\frac{1}{\\|w\\|_2}$, và mọi điểm dữ liệu huấn luyện đều có $\\alpha_i > 0$",
-        "$\\frac{2}{\\|w\\|_2}$, và vector trọng số $w$ chỉ phụ thuộc vào các Support Vector có hệ số đối ngẫu $\\alpha_i > 0$"
+        "Vì `C = 1.0` chỉ chạy được khi các nhãn là chuỗi",
+        "Vì `SVC` tự động bỏ qua tất cả cột số thực",
+        "Vì `StandardScaler` tạo thêm các đặc trưng đa thức bậc 3",
+        "Vì nhân RBF tính `exp(-gamma * ||x - x'||^2)`: khi một vài cột có giá trị hàng nghìn, khoảng cách bình phương trở nên khổng lồ và làm `K(x, x')` sụp về 0 với hầu hết các cặp điểm"
       ],
       "correctAnswer": 3,
-      "explanation": "Khoảng cách từ mỗi biên $\\pm 1$ tới siêu phẳng là $\\frac{1}{\\|w\\|_2}$, nên hành lang lề rộng $\\frac{2}{\\|w\\|_2}$. Theo KKT, chỉ Support Vector ($\\alpha_i > 0$) xác định $w$."
+      "explanation": "Cả `LinearSVC` (tối ưu chuẩn `||w||`) lẫn `SVC(kernel='rbf')` (đo khoảng cách Euclid trong hàm mũ) đều phụ thuộc trực tiếp vào thang đo; không scale khiến biến thang đo lớn bóp nghẹt mọi biến khác."
     },
     {
       "id": "ml-15-q2",
-      "type": "code_output",
-      "question": "Đoạn code dưới đây tính giá trị hàm mục tiêu Soft-Margin SVM và độ tương đồng Kernel RBF trên 2 mẫu dữ liệu. Kết quả in ra gần nhất với phương án nào?\n```python\nimport numpy as np\nX = np.array([[1.0, 1.0], [3.0, 1.0]])\ny = np.array([-1.0, 1.0])\nw = np.array([0.5, 0.0])\nb = -1.0\nC = 2.0\nmargins = y * (X @ w + b)\nobj = 0.5 * np.sum(w ** 2) + C * np.sum(np.maximum(0.0, 1.0 - margins))\nk_rbf = np.exp(-0.5 * np.sum((X[0] - X[1]) ** 2))\nprint(round(float(obj), 4), round(float(k_rbf), 4))\n```",
+      "type": "single_choice",
+      "question": "Trong bảng khảo sát `C` và `gamma` cho `SVC(kernel='rbf')` trên `load_breast_cancer`, khi đẩy `C=10.0, gamma=5.0`, chỉ số nào cho thấy mô hình đang ghi nhớ từng điểm dữ liệu Train (Overfitting nặng)?",
       "options": [
-        "2.125 0.1353",
-        "0.125 0.1353",
-        "2.125 0.3679",
-        "1.125 0.1353"
+        "`Train Accuracy = 1.0000` nhưng `Test Accuracy` tụt thê thảm xuống `0.6316` và `sv_ratio = 1.0000` (100% mẫu Train biến thành Support Vector)",
+        "`sv_ratio` giảm về `0.01`",
+        "`CV ROC-AUC` tăng lên `0.9999`",
+        "Hàm `decision_function` trả về hằng số 0"
       ],
       "correctAnswer": 0,
-      "explanation": "Ta có $\\frac{1}{2}\\|w\\|_2^2 = 0.125$ và lề hai mẫu đều bằng $0.5$, nên mục tiêu là $0.125 + 2.0 \\times (0.5 + 0.5) = 2.125$. Độ tương đồng RBF là $\\exp(-0.5 \\times 4) = e^{-2} \\approx 0.1353$."
+      "explanation": "`gamma` quá lớn làm bán kính ảnh hưởng quanh mỗi điểm Train co nhỏ xíu như hòn đảo riêng; cả 100% mẫu Train trở thành Support Vector (`sv_ratio = 1.0`) nên mô hình mất hoàn toàn khả năng tổng quát hóa."
     },
     {
       "id": "ml-15-q3",
       "type": "true_false",
-      "question": "Khi sử dụng `SVC(kernel=\"rbf\")`, nếu các đặc trưng đầu vào có thang đo chênh lệch nhau hàng trăm lần, bạn không cần chuẩn hóa dữ liệu bằng `StandardScaler` vì Kernel RBF tự động bất biến với thang đo của từng chiều đặc trưng.",
+      "question": "Ta có thể gọi trực tiếp `.predict_proba(X_test)` ngay trên `LinearSVC()` mặc định giống như `LogisticRegression()`.",
       "correctAnswer": false,
-      "explanation": "Sai. Kernel RBF dựa trên khoảng cách Euclid $\\|x - x'\\|_2^2$, nên đặc trưng có biên độ lớn sẽ áp đảo hoàn toàn khoảng cách. Luôn phải đặt `StandardScaler` trước SVM trong `Pipeline`."
+      "explanation": "Sai. `LinearSVC()` mặc định chỉ xuất điểm biên `decision_function()` chứ không có phương thức `.predict_proba()`. Muốn tính ROC-AUC có thể truyền `decision_function()` hoặc bọc `CalibratedClassifierCV` (còn với `SVC`, cần truyền `probability=True` rất tốn thời gian hơn)."
     },
     {
       "id": "ml-15-q4",
-      "type": "single_choice",
-      "question": "Khi huấn luyện `SVC(kernel=\"rbf\", C=1.0, gamma=...)` trên một tập dữ liệu phi tuyến, điều gì thường xảy ra nếu bạn tăng `gamma` từ `1.0` lên rất lớn (ví dụ `gamma=100.0`)?",
+      "type": "code_output",
+      "question": "Trong SVM lề cứng/lề mềm chuẩn hóa, bề rộng lề (margin width) giữa hai siêu phẳng biên bằng `2 / ||w||`. Nếu vector pháp tuyến `w = [3.0, 4.0]`, bề rộng lề bằng bao nhiêu?\n```python\nimport numpy as np\nw = np.array([3.0, 4.0])\nmargin_width = 2.0 / np.linalg.norm(w)\nprint(round(float(margin_width), 2))\n```",
       "options": [
-        "Hàm mục tiêu chuyển từ đối ngẫu sang hồi quy tuyến tính và giảm số Support Vector về `1`",
-        "Vùng ảnh hưởng của từng điểm huấn luyện thu hẹp mạnh, ranh giới quyết định trở nên uốn lượn bám sát từng điểm và tỷ lệ Support Vector tăng vọt, dễ gây quá khớp (overfitting)",
-        "Siêu phẳng trở nên phẳng hơn và gần giống Linear SVM, dễ gây chưa khớp (underfitting)",
-        "Độ phức tạp suy luận giảm xuống độc lập với số Support Vector"
+        "0.2",
+        "0.4",
+        "2.5",
+        "5.0"
       ],
       "correctAnswer": 1,
-      "explanation": "Giá trị `gamma` lớn làm $\\exp(-\\gamma \\|x - x'\\|_2^2)$ suy giảm rất nhanh, khiến ranh giới uốn lượn thành các đảo nhỏ quanh điểm train và dễ gây quá khớp."
+      "explanation": "`||w|| = sqrt(3^2 + 4^2) = 5.0`, suy ra bề rộng lề bằng `2.0 / 5.0 = 0.4`."
     }
   ],
   "exercises": [
     {
       "id": "ml-15-ex1",
-      "title": "Huấn luyện Linear Soft-Margin SVM bằng Subgradient Descent trên Hinge Loss",
-      "prompt": "Viết hàm `train_linear_svm_hinge(X, y, C=1.0, lr=0.01, n_iters=500)` huấn luyện Linear Soft-Margin SVM bằng Subgradient Descent trên hàm mục tiêu gốc $J(w, b) = \\frac{1}{2}\\|w\\|_2^2 + C \\sum_{i=1}^{n} \\max(0, 1 - y^{(i)}(w^\\top x^{(i)} + b))$. Đầu vào gồm ma trận đặc trưng `X` kích thước `(n, d)`, vector nhãn `y` kích thước `(n,)` chỉ nhận giá trị `-1` hoặc `+1`, siêu tham số phạt `C > 0`, tốc độ học ban đầu `lr > 0` và số vòng lặp `n_iters >= 1`. Hàm khởi tạo `w = np.zeros(d)` và `b = 0.0`. Tại mỗi bước `step` từ `0` đến `n_iters - 1`, tính lề `margins = y * (X @ w + b)`, ghi nhận giá trị hàm mục tiêu vào `loss_history`, tính subgradient trên tập mẫu vi phạm `margins < 1.0` và cập nhật tham số với tốc độ học giảm dần `step_lr = lr / (1.0 + 0.005 * step)`. Trả về tuple `(w, b, loss_history)` và ném `ValueError` nếu đầu vào vi phạm kích thước, tập nhãn `{-1, +1}` hoặc siêu tham số.",
-      "starterCode": "import numpy as np\n\ndef train_linear_svm_hinge(\n    X: np.ndarray,\n    y: np.ndarray,\n    C: float = 1.0,\n    lr: float = 0.01,\n    n_iters: int = 500,\n) -> tuple[np.ndarray, float, list[float]]:\n    # Viết code của bạn tại đây\n    pass\n\nX_sample = np.array([[1.0, 1.0], [3.0, 1.0], [4.0, 3.0]])\ny_sample = np.array([-1, 1, 1])\nw1, b1, hist1 = train_linear_svm_hinge(X_sample, y_sample, C=1.0, lr=0.1, n_iters=1)\nprint(\"1 bước -> w:\", np.round(w1, 4).tolist(), \"b:\", round(b1, 4), \"loss_0:\", round(hist1[0], 4))\nw_conv, b_conv, hist_conv = train_linear_svm_hinge(X_sample, y_sample, C=10.0, lr=0.02, n_iters=600)\nprint(\"600 bước -> w:\", np.round(w_conv, 4).tolist(), \"b:\", round(b_conv, 4), \"loss_last:\", round(hist_conv[-1], 4))",
-      "sampleInput": "X_sample = [[1.0, 1.0], [3.0, 1.0], [4.0, 3.0]], y_sample = [-1, 1, 1]",
-      "sampleOutput": "1 bước -> w: [0.6, 0.3] b: 0.1 loss_0: 3.0\n600 bước -> w: [1.1264, -0.0076] b: -2.2361 loss_last: 0.6408",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Đọc bảng chẩn đoán C, gamma và tỷ lệ Support Vector",
+      "dataset": "sklearn.datasets.load_breast_cancer",
+      "prompt": "Quan sát kết quả chạy lưới `SVC(kernel='rbf')` trên `load_breast_cancer`:\n- `C=1.0, gamma=0.05`: `cv_roc_auc=0.9957`, `train_acc=0.9824`, `test_acc=0.9825`, `sv_ratio=0.2637`\n- `C=10.0, gamma=5.0`: `cv_roc_auc=0.9185`, `train_acc=1.0000`, `test_acc=0.6316`, `sv_ratio=1.0000`\nHoàn thành hàm `analyze_svm_diagnostics()`.",
+      "starterCode": "def analyze_svm_diagnostics() -> dict:\n    return {\n        \"overfit_config\": \"\",\n        \"sv_ratio_warning\": None,\n        \"requires_scaler\": None,\n        \"margin_width_formula\": \"\",\n    }\n\nprint(analyze_svm_diagnostics())",
+      "sampleInput": "Bảng khảo sát C, gamma và sv_ratio trên load_breast_cancer",
+      "sampleOutput": "{'overfit_config': 'C=10.0, gamma=5.0', 'sv_ratio_warning': 1.0, 'requires_scaler': True, 'margin_width_formula': '2 / ||w||'}",
       "hints": [
-        "Ép kiểu `X_arr = np.asarray(X, dtype=np.float64)` và `y_arr = np.asarray(y, dtype=np.float64)`, kiểm tra `X_arr.ndim == 2`, `y_arr.ndim == 1`, `X_arr.shape[0] == y_arr.shape[0] > 0`, `np.all((y_arr == -1.0) | (y_arr == 1.0))`, `C > 0`, `lr > 0`, `n_iters >= 1`.",
-        "Trong mỗi bước `step`, tính `margins = y_arr * (X_arr @ w + b)`, `hinge = np.maximum(0.0, 1.0 - margins)` và ghi nhận `0.5 * float(np.sum(w ** 2)) + C * float(np.sum(hinge))` vào `loss_history`.",
-        "Xác định mặt nạ `active = margins < 1.0`. Nếu có ít nhất một mẫu active, tính `dw = w - C * (X_arr[active].T @ y_arr[active])` và `db = -C * float(np.sum(y_arr[active]))`; ngược lại `dw = w.copy()` và `db = 0.0`. Sau đó cập nhật bằng `step_lr = lr / (1.0 + 0.005 * step)`."
+        "Cấu hình có `sv_ratio = 1.0` và `test_acc = 0.6316` là `C=10.0, gamma=5.0`.",
+        "SVM luôn bắt buộc đi kèm `StandardScaler`."
       ],
-      "solution": "import numpy as np\n\ndef train_linear_svm_hinge(\n    X: np.ndarray,\n    y: np.ndarray,\n    C: float = 1.0,\n    lr: float = 0.01,\n    n_iters: int = 500,\n) -> tuple[np.ndarray, float, list[float]]:\n    X_arr = np.asarray(X, dtype=np.float64)\n    y_arr = np.asarray(y, dtype=np.float64)\n\n    if X_arr.ndim != 2 or y_arr.ndim != 1:\n        raise ValueError(\"X phải là ma trận 2D (n, d) và y phải là vector 1D (n,).\")\n    if X_arr.shape[0] == 0 or X_arr.shape[0] != y_arr.shape[0]:\n        raise ValueError(\"Số mẫu của X và y phải khớp nhau và lớn hơn 0.\")\n    if not np.all((y_arr == -1.0) | (y_arr == 1.0)):\n        raise ValueError(\"Nhãn y của SVM chỉ được phép nhận giá trị -1 hoặc +1.\")\n    if C <= 0.0:\n        raise ValueError(\"Siêu tham số phạt C phải lớn hơn 0.\")\n    if lr <= 0.0:\n        raise ValueError(\"Tốc độ học lr phải lớn hơn 0.\")\n    if n_iters < 1:\n        raise ValueError(\"Số vòng lặp n_iters phải >= 1.\")\n\n    _, n_features = X_arr.shape\n    w = np.zeros(n_features, dtype=np.float64)\n    b = 0.0\n    loss_history: list[float] = []\n\n    for step in range(n_iters):\n        margins = y_arr * (X_arr @ w + b)\n        hinge = np.maximum(0.0, 1.0 - margins)\n        loss = 0.5 * float(np.sum(w ** 2)) + C * float(np.sum(hinge))\n        loss_history.append(loss)\n\n        active = margins < 1.0\n        if np.any(active):\n            dw = w - C * (X_arr[active].T @ y_arr[active])\n            db = -C * float(np.sum(y_arr[active]))\n        else:\n            dw = w.copy()\n            db = 0.0\n\n        step_lr = lr / (1.0 + 0.005 * step)\n        w -= step_lr * dw\n        b -= step_lr * db\n\n    return w, (0.0 if abs(b) < 1e-12 else float(b)), loss_history",
+      "solution": "def analyze_svm_diagnostics() -> dict:\n    return {\n        \"overfit_config\": \"C=10.0, gamma=5.0\",\n        \"sv_ratio_warning\": 1.0,\n        \"requires_scaler\": True,\n        \"margin_width_formula\": \"2 / ||w||\",\n    }",
+      "explanation": "Theo dõi tỷ lệ `n_support_ / N_train` là mẹo thực chiến hữu hiệu: nếu `sv_ratio` tiến sát `1.0` kèm `Test Accuracy` lao dốc, chắc chắn `gamma` hoặc `C` đang quá lớn.",
       "rubric": [
-        "Kiểm tra đầy đủ hình dạng X (n, d), y (n,), tập nhãn hợp lệ {-1, +1} và siêu tham số C, lr, n_iters.",
-        "Tính chính xác hàm mục tiêu Soft-Margin SVM gồm thành phần điều chuẩn L2 trên w (không phạt bias b) và tổng Hinge Loss.",
-        "Tính đúng subgradient chỉ trên các mẫu có margins < 1.0, áp dụng lịch giảm tốc độ học step_lr và khớp kết quả mẫu."
+        "Nhận diện đúng cấu hình overfit `C=10.0, gamma=5.0`.",
+        "Nắm đúng công thức bề rộng lề `2 / ||w||`."
+      ]
+    },
+    {
+      "id": "ml-15-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): So sánh SVC(rbf) trước và sau StandardScaler",
+      "dataset": "sklearn.datasets.load_breast_cancer",
+      "prompt": "Hoàn thiện hàm `compare_cancer_svm_scaling()` trên `load_breast_cancer(as_frame=True)` (`test_size=0.20, stratify=y, random_state=42`) so sánh `SVC(kernel='rbf', C=1.0, random_state=42)` chạy trực tiếp và chạy sau `StandardScaler()`. Trả về `unscaled_acc`, `scaled_acc`, `unscaled_n_sv` và `scaled_n_sv`.",
+      "starterCode": "import numpy as np\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.metrics import accuracy_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\n\ndef compare_cancer_svm_scaling() -> dict[str, float | int]:\n    # Chỉnh sửa để đo độ chính xác và tổng số Support Vector khi có/không Scaler\n    pass\n\nprint(compare_cancer_svm_scaling())",
+      "sampleInput": "sklearn.datasets.load_breast_cancer (569 mẫu, 30 cột)",
+      "sampleOutput": "{'unscaled_acc': 0.9298, 'scaled_acc': 0.9825, 'unscaled_n_sv': 124, 'scaled_n_sv': 97}",
+      "hints": [
+        "Tổng số Support Vector lấy qua `int(np.sum(svm_obj.n_support_))`.",
+        "Nhớ chỉ gọi `StandardScaler` bên trong `Pipeline` fit trên `X_tr`."
+      ],
+      "solution": "def compare_cancer_svm_scaling() -> dict[str, float | int]:\n    data = load_breast_cancer(as_frame=True)\n    X_tr, X_te, y_tr, y_te = train_test_split(data.data, data.target, test_size=0.20, stratify=data.target, random_state=42)\n    unscaled = SVC(kernel=\"rbf\", C=1.0, random_state=42).fit(X_tr, y_tr)\n    scaled = Pipeline([(\"sc\", StandardScaler()), (\"svm\", SVC(kernel=\"rbf\", C=1.0, random_state=42))]).fit(X_tr, y_tr)\n    return {\n        \"unscaled_acc\": round(float(accuracy_score(y_te, unscaled.predict(X_te))), 4),\n        \"scaled_acc\": round(float(accuracy_score(y_te, scaled.predict(X_te))), 4),\n        \"unscaled_n_sv\": int(np.sum(unscaled.n_support_)),\n        \"scaled_n_sv\": int(np.sum(scaled.named_steps[\"svm\"].n_support_)),\n    }",
+      "explanation": "Đặt `StandardScaler` vào Pipeline không chỉ nâng độ chính xác từ `0.9298` lên `0.9825`, mà còn giảm số Support Vector từ 124 xuống 97 giúp biên quyết định gọn và tổng quát hơn.",
+      "rubric": [
+        "So sánh đúng hai nhánh trên cùng split.",
+        "Trích xuất chính xác tổng số Support Vector qua `n_support_`."
+      ]
+    },
+    {
+      "id": "ml-15-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Sửa lỗi gọi predict_proba trên LinearSVC và thiếu Scaler",
+      "dataset": "sklearn.datasets.load_breast_cancer",
+      "prompt": "Đoạn code gợi ý dưới đây gọi `LinearSVC(C=1.0)` trực tiếp không qua `StandardScaler()` (gây cảnh báo không hội tụ) rồi gọi `pipe.predict_proba(X_te)` làm phát sinh `AttributeError: 'LinearSVC' object has no attribute 'predict_proba'`. Hãy sửa lại hàm `fixed_linearsvc_auc()` sử dụng `Pipeline([('sc', StandardScaler()), ('svm', LinearSVC(C=1.0, max_iter=5000, random_state=42))])` và truyền `.decision_function(X_te)` vào `roc_auc_score`.",
+      "starterCode": "from sklearn.datasets import load_breast_cancer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import LinearSVC\n\ndef fixed_linearsvc_auc() -> dict[str, float]:\n    # Code lỗi cần sửa: LinearSVC thiếu StandardScaler và gọi nhầm predict_proba\n    pass\n\nprint(fixed_linearsvc_auc())",
+      "sampleInput": "sklearn.datasets.load_breast_cancer (569 mẫu)",
+      "sampleOutput": "{'test_acc': 0.9649, 'test_roc_auc': 0.9927}",
+      "hints": [
+        "`roc_auc_score` chấp nhận điểm liên tục `decision_function(X_te)` của `LinearSVC` để xếp hạng các mẫu.",
+        "Tăng `max_iter=5000` sau `StandardScaler()` giúp `LinearSVC` hội tụ triệt để."
+      ],
+      "solution": "def fixed_linearsvc_auc() -> dict[str, float]:\n    data = load_breast_cancer(as_frame=True)\n    X_tr, X_te, y_tr, y_te = train_test_split(data.data, data.target, test_size=0.20, stratify=data.target, random_state=42)\n    pipe = Pipeline([(\"sc\", StandardScaler()), (\"svm\", LinearSVC(C=1.0, max_iter=5000, random_state=42))]).fit(X_tr, y_tr)\n    return {\n        \"test_acc\": round(float(accuracy_score(y_te, pipe.predict(X_te))), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_te, pipe.decision_function(X_te))), 4),\n    }",
+      "explanation": "Dùng `StandardScaler()` kết hợp `.decision_function(X_te)` giúp `LinearSVC` đạt `ROC-AUC = 0.9927` với tốc độ rất nhanh và không cần tốn chi phí calibration nội bộ như `SVC(probability=True)`.",
+      "rubric": [
+        "Thay `.predict_proba()` bằng `.decision_function()` khi tính ROC-AUC cho `LinearSVC`.",
+        "Đặt `StandardScaler` trong `Pipeline`."
+      ]
+    },
+    {
+      "id": "ml-15-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Chọn tham số C qua 5-fold StratifiedKFold CV",
+      "dataset": "sklearn.datasets.load_breast_cancer",
+      "prompt": "Viết hàm `tune_svm_c_via_cv()` khảo sát `C` trong `(0.1, 1.0, 10.0)` với `SVC(kernel='rbf', gamma='scale', random_state=42)` sau `StandardScaler()` bằng 5-fold `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` (`scoring='roc_auc'`) trên `X_train` của `load_breast_cancer`. Fit lại cấu hình cao điểm nhất trên `X_train` và trả về `best_c`, `best_cv_auc`, `test_acc` và `sv_ratio` (`sum(n_support_) / len(X_train)`).",
+      "starterCode": "import numpy as np\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.metrics import accuracy_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\n\ndef tune_svm_c_via_cv() -> dict[str, float]:\n    # Duyệt C in (0.1, 1.0, 10.0) bằng CV rồi báo cáo test_acc và sv_ratio\n    pass\n\nprint(tune_svm_c_via_cv())",
+      "sampleInput": "sklearn.datasets.load_breast_cancer (X_train 455 mẫu)",
+      "sampleOutput": "{'best_c': 1.0, 'best_cv_auc': 0.9956, 'test_acc': 0.9825, 'sv_ratio': 0.2132}",
+      "hints": [
+        "Dùng `Pipeline` trong `cross_val_score` để mỗi fold tự scale riêng.",
+        "`sv_ratio = float(np.sum(best_pipe.named_steps['svm'].n_support_)) / float(len(X_tr))`."
+      ],
+      "solution": "def tune_svm_c_via_cv() -> dict[str, float]:\n    data = load_breast_cancer(as_frame=True)\n    X_tr, X_te, y_tr, y_te = train_test_split(data.data, data.target, test_size=0.20, stratify=data.target, random_state=42)\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    best_c, best_auc = 1.0, -1.0\n    for c_val in (0.1, 1.0, 10.0):\n        pipe = Pipeline([(\"sc\", StandardScaler()), (\"svm\", SVC(kernel=\"rbf\", C=c_val, gamma=\"scale\", random_state=42))])\n        auc = float(cross_val_score(pipe, X_tr, y_tr, cv=cv, scoring=\"roc_auc\").mean())\n        if auc > best_auc:\n            best_auc, best_c = auc, c_val\n    best_pipe = Pipeline([(\"sc\", StandardScaler()), (\"svm\", SVC(kernel=\"rbf\", C=best_c, gamma=\"scale\", random_state=42))]).fit(X_tr, y_tr)\n    sv_ratio = float(np.sum(best_pipe.named_steps[\"svm\"].n_support_)) / float(len(X_tr))\n    return {\n        \"best_c\": float(best_c),\n        \"best_cv_auc\": round(best_auc, 4),\n        \"test_acc\": round(float(accuracy_score(y_te, best_pipe.predict(X_te))), 4),\n        \"sv_ratio\": round(sv_ratio, 4),\n    }",
+      "explanation": "`C=1.0` đạt `CV ROC-AUC = 0.9956`, chỉ dùng `21.32%` số mẫu Train làm Support Vector và đạt `Test Accuracy = 0.9825`.",
+      "rubric": [
+        "Chạy CV bên trong `X_tr, y_tr` với `Pipeline` chống leakage.",
+        "Tính chính xác tỷ lệ Support Vector `sv_ratio`."
+      ]
+    },
+    {
+      "id": "ml-15-ex5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện): So sánh LinearSVC và SVC(rbf) trên bảng dữ liệu viễn thông",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Trên bài toán thực tế có biến dạng bảng `telecom_churn.csv` (`test_size=0.20, stratify=y, random_state=42`), hãy hoàn thiện `compare_linear_vs_rbf_on_churn(df)` dùng `ColumnTransformer` (`SimpleImputer` + `StandardScaler` cho số; `SimpleImputer` + `OneHotEncoder` cho chữ) để kiểm chứng xem `LinearSVC(C=1.0, max_iter=5000, random_state=42)` hay `SVC(kernel='rbf', C=1.0, gamma='scale', probability=True, random_state=42)` tốt hơn.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\nfrom sklearn.svm import LinearSVC, SVC\n\ndef compare_linear_vs_rbf_on_churn(df: pd.DataFrame) -> dict[str, float]:\n    # So sánh LinearSVC vs SVC(rbf) trên telecom_churn.csv\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compare_linear_vs_rbf_on_churn(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'linear_acc': 0.8063, 'linear_auc': 0.844, 'rbf_acc': 0.7875, 'rbf_auc': 0.8281}",
+      "hints": [
+        "Dùng `decision_function(X_te)` cho `LinearSVC` và `predict_proba(X_te)[:, 1]` cho `SVC(probability=True)`."
+      ],
+      "solution": "def compare_linear_vs_rbf_on_churn(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def make_pipe(est) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"svm\", est)])\n    p_lin = make_pipe(LinearSVC(C=1.0, max_iter=5000, random_state=42)).fit(X_tr, y_tr)\n    p_rbf = make_pipe(SVC(kernel=\"rbf\", C=1.0, gamma=\"scale\", probability=True, random_state=42)).fit(X_tr, y_tr)\n    return {\n        \"linear_acc\": round(float(accuracy_score(y_te, p_lin.predict(X_te))), 4),\n        \"linear_auc\": round(float(roc_auc_score(y_te, p_lin.decision_function(X_te))), 4),\n        \"rbf_acc\": round(float(accuracy_score(y_te, p_rbf.predict(X_te))), 4),\n        \"rbf_auc\": round(float(roc_auc_score(y_te, p_rbf.predict_proba(X_te)[:, 1])), 4),\n    }",
+      "explanation": "Không phải lúc nào kernel RBF phi tuyến cũng thắng: trên dữ liệu `telecom_churn.csv` ít nhiễu phi tuyến cục bộ, `LinearSVC` đơn giản hơn lại nhỉnh hơn (`Acc 0.8063` vs `0.7875`, `ROC-AUC 0.8440` vs `0.8281`).",
+      "rubric": [
+        "Dùng chung `ColumnTransformer` tiền xử lý cho cả 2 biến thể SVM.",
+        "Trích xuất đúng score đánh giá ROC-AUC tương ứng cho từng loại."
       ]
     }
   ],

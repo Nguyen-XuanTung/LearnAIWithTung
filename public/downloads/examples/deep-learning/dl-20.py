@@ -9,13 +9,14 @@ from pathlib import Path
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 
+import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.datasets import load_digits
 from sklearn.metrics import classification_report, confusion_matrix, f1_score
 from sklearn.model_selection import train_test_split
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader, TensorDataset
+from torch.utils.data import DataLoader, Dataset
 
 SEED = 42
 # Bật True khi chạy trên Google Colab có GPU để tải và huấn luyện trên Fashion-MNIST (28x28)
@@ -33,6 +34,20 @@ def set_seed(seed: int = SEED) -> np.random.Generator:
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
     return rng
+
+
+class DigitsImageDataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):
+    """Custom Dataset đóng gói ảnh (N, C, H, W) float32 và nhãn phân loại int64."""
+
+    def __init__(self, images: np.ndarray, labels: np.ndarray) -> None:
+        self.images = torch.from_numpy(np.asarray(images, dtype=np.float32)).clone()
+        self.labels = torch.from_numpy(np.asarray(labels, dtype=np.int64)).clone()
+
+    def __len__(self) -> int:
+        return int(self.images.shape[0])
+
+    def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor]:
+        return self.images[idx], self.labels[idx]
 
 
 # === SNIPPET: data_pipeline | Chuẩn bị dữ liệu chống rò rỉ và DataLoader ===
@@ -86,9 +101,9 @@ def build_dataloaders(
     x_val_norm = (x_val_np - train_mean) / (train_std + eps)
     x_test_norm = (x_test_np - train_mean) / (train_std + eps)
 
-    train_ds = TensorDataset(torch.from_numpy(x_tr_norm), torch.from_numpy(y_tr_np))
-    val_ds = TensorDataset(torch.from_numpy(x_val_norm), torch.from_numpy(y_val_np))
-    test_ds = TensorDataset(torch.from_numpy(x_test_norm), torch.from_numpy(y_test_np))
+    train_ds = DigitsImageDataset(x_tr_norm, y_tr_np)
+    val_ds = DigitsImageDataset(x_val_norm, y_val_np)
+    test_ds = DigitsImageDataset(x_test_norm, y_test_np)
 
     dl_gen = torch.Generator().manual_seed(seed)
     train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, generator=dl_gen)
@@ -377,6 +392,14 @@ def analyze_errors(
             f"  test_idx={idx:3d} | true={t_lbl} (p={t_prob:.4f}) "
             f"| pred={p_lbl} (p={p_prob:.4f})"
         )
+
+    # Vẽ ma trận nhầm lẫn ở chế độ non-GUI rồi đóng ngay để tránh rò rỉ bộ nhớ
+    fig, ax = plt.subplots(figsize=(5, 4))
+    ax.imshow(cm, cmap="Blues")
+    ax.set_title("Confusion Matrix (Test)")
+    ax.set_xlabel("Predicted")
+    ax.set_ylabel("True")
+    plt.close(fig)
 
 
 def main() -> None:

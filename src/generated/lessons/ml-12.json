@@ -1,32 +1,37 @@
 {
   "id": "ml-12",
   "slug": "adaboost",
-  "course": "machine-learning",
-  "order": 12,
-  "title": "AdaBoost",
-  "englishTitle": "AdaBoost",
+  "course": "ml-fundamentals",
+  "order": 14,
+  "title": "Chuyên sâu: AdaBoost",
+  "englishTitle": "Optional Deep Dive: AdaBoost",
   "difficulty": "intermediate",
   "estimatedMinutes": 12,
   "prerequisites": [
-    "ml-10",
-    "ml-11"
+    "ml-10"
   ],
   "tags": [
-    "boosting",
     "adaboost",
-    "ensemble"
+    "boosting"
   ],
   "sources": [
-    "sklearn",
-    "islp"
+    "islp",
+    "sklearn"
+  ],
+  "libraries": [
+    "scikit-learn"
+  ],
+  "objectives": [
+    "Hiểu cơ chế tăng trọng số cho mẫu phân loại sai qua từng cây nông (decision stump).",
+    "Nhận diện vì sao AdaBoost nhạy cảm với nhiễu nhãn."
   ],
   "playground": null,
-  "isSupplementary": false,
+  "isSupplementary": true,
   "tiers": {
     "quick": "## Hiểu nhanh\n\n**Đây là gì?** AdaBoost (Adaptive Boosting) là thuật toán học kết hợp **tuần tự**, ghép nhiều bộ học yếu nông (thường là Decision Stump sâu 1 tầng) bằng cách tăng dần trọng số các mẫu bị đoán sai.\n\n**Dùng để làm gì?** Xử lý tình huống Bagging (`ml-11`) không giải quyết được khi bộ học cơ sở có độ chệch quá cao: một stump chỉ cắt thẳng song song một trục nên bị chưa khớp nặng trên dữ liệu phi tuyến.\n\n**Bản chất hoạt động:** Ban đầu mọi mẫu có trọng số đều `1/n`. Sau mỗi vòng `m`, mẫu đoán sai được nhân thêm hệ số $\\exp(\\alpha_m)$ rồi chuẩn hóa lại để ép vòng sau tập trung sửa sai; đồng thời bộ học có sai số $\\varepsilon_m$ càng nhỏ nhận hệ số biểu quyết $\\alpha_m$ càng lớn.\n\n![Sơ đồ minh họa thuật toán AdaBoost qua 3 vòng tái trọng số mẫu](/diagrams/ml-12.svg)\n\n**Quan sát hình:** Khối 1 vẽ vòng 1 với trọng số `1/6`: stump `x2 <= 1.5` sai mỗi `x5` (`eps1 = 0.1667`), lập tức đẩy trọng số `x5` lên `0.50`. Khối 2 cho thấy vòng 2 và 3 đặt đường cắt `x1 <= 2.5` và `x1 <= 3.5` xử lý `x5` cùng các mẫu sai mới. Khối 3 ghép ba đường cắt thành ranh giới đạt 100%.\n\n**Công thức quan trọng nhất:** Hệ số biểu quyết $\\alpha_m$ theo quy ước SAMME (tốc độ học $\\eta$) và dự đoán tổng hợp:\n\n$$\n\\alpha_m = \\eta \\ln\\left(\\frac{1 - \\varepsilon_m}{\\varepsilon_m}\\right), \\qquad \\hat{y}(x) = \\operatorname{sign}\\left(\\sum_{m=1}^{M} \\alpha_m h_m(x)\\right)\n$$\n\nSai số $\\varepsilon_m$ càng nhỏ thì $\\alpha_m$ càng lớn; nếu bộ học chỉ ngang đoán mò ($\\varepsilon_m = 0.5$) thì $\\alpha_m = 0$.\n\n**Khi nào nên sử dụng?** Hiệu quả trên dữ liệu bảng cỡ vừa ít nhiễu nhãn khi muốn ghép các luật cắt đơn giản (`max_depth=1` hoặc `2`). Vì ngầm tối ưu hàm mất mát mũ $\\exp(-y F(x))$, AdaBoost rất nhạy với nhãn sai; khi nhiều nhiễu nên dùng Random Forest (`ml-11`) hoặc Gradient Boosting (`ml-13`).\n\n**Ví dụ đơn giản nhất:** Trên 6 điểm 2D: vòng 1 stump `x2 <= 1.5` sai mỗi `x5` ($\\varepsilon_1 = 1/6, \\alpha_1 = 1.6094$) và đẩy trọng số `x5` lên `0.50`; vòng 2 và 3 thêm hai đường cắt dọc ($\\alpha_2 = 1.3863, \\alpha_3 = 1.9459$) giúp $F_3(x)$ phân loại đúng 100% cả 6 điểm.",
-    "core": "## Cơ chế hoạt động\n\nKế thừa cây quyết định (`ml-10`) và tư duy học kết hợp (`ml-11`), quy trình huấn luyện và suy luận của AdaBoost nhị phân diễn ra tuần tự qua năm bước:\n\n1. **Khởi tạo phân phối trọng số đều**: Đặt $w_i^{(1)} = 1/n$ cho tất cả `n` mẫu huấn luyện ($\\sum w_i = 1$).\n2. **Huấn luyện bộ học yếu có trọng số**: Ở vòng $m = 1, \\dots, M$, tìm `DecisionTreeClassifier(max_depth=1)` tối thiểu hóa tổng trọng số các mẫu bị đoán sai $\\varepsilon_m$.\n3. **Kiểm tra điều kiện dừng và tính $\\alpha_m$**: Nếu $\\varepsilon_m = 0$ thì dừng sớm vì đã tách sạch; nếu $\\varepsilon_m \\ge 0.5$ (không tốt hơn đoán ngẫu nhiên) thì dừng vòng lặp. Ngược lại tính hệ số biểu quyết $\\alpha_m$.\n4. **Cập nhật và chuẩn hóa trọng số mẫu**: Phóng đại trọng số các mẫu đoán sai bằng hệ số $\\exp(\\alpha_m)$ rồi chuẩn hóa tổng vector về 1 cho vòng $m + 1$.\n5. **Tổng hợp dự đoán và điều chỉnh siêu tham số**: Lấy dấu của tổng có trọng số $F_M(x)$. Trong thực tế, cần tinh chỉnh cặp `n_estimators` (`M`) và `learning_rate` ($\\eta$) qua Cross-Validation vì $\\eta$ nhỏ giúp giảm quá khớp khi tăng `M`.\n\n## Công thức cần nhớ\n\nVới nhãn $y \\in \\{-1, +1\\}^n$ và bộ học yếu $h_m(x) \\in \\{-1, +1\\}$, tại vòng `m` (giả sử $0 < \\varepsilon_m < 0.5$) ta tính sai số có trọng số $\\varepsilon_m$ và hệ số biểu quyết theo quy ước SAMME của `scikit-learn` (lưu ý quy ước Freund-Schapire trong giáo trình ISLP là $\\alpha_m^{\\text{FS}} = \\frac{1}{2}\\alpha_m^{\\text{SAMME}}$ cho cùng nhãn dự đoán):\n\n$$\n\\varepsilon_m = \\sum_{i=1}^{n} w_i^{(m)} \\, \\mathbb{I}\\!\\left(y^{(i)} \\neq h_m(x^{(i)})\\right), \\qquad \\alpha_m = \\eta \\ln\\left(\\frac{1 - \\varepsilon_m}{\\varepsilon_m}\\right)\n$$\n\nKhi $\\varepsilon_m \\to 0^+$, $\\alpha_m \\to +\\infty$ (bộ học cực uy tín); khi $\\varepsilon_m = 0.5$, $\\alpha_m = 0$ (bộ học đoán mò bị triệt tiêu tiếng nói). Sau đó, trọng số mẫu sai được cập nhật và chuẩn hóa lại để sang vòng kế tiếp, còn dự đoán cuối cùng lấy dấu tổng có trọng số:\n\n$$\n\\tilde{w}_i^{(m+1)} = w_i^{(m)} \\exp\\!\\left(\\alpha_m \\, \\mathbb{I}\\!\\left(y^{(i)} \\neq h_m(x^{(i)})\\right)\\right), \\qquad \\hat{y}(x) = \\operatorname{sign}\\!\\left(\\sum_{m=1}^{M} \\alpha_m h_m(x)\\right)\n$$\n\nVề bản chất tối ưu, AdaBoost tương đương việc cực tiểu hóa từng bước **hàm mất mát mũ** $L_{\\exp}(y, F(x)) = \\exp(-y F(x))$. Vì hàm mũ tăng cực nhanh khi biên $y F(x) < 0$, các điểm bị gán nhãn sai (label noise) sẽ bị dồn trọng số rất lớn và dễ kéo lệch mô hình.\n\n## Ví dụ cụ thể\n\nXét 6 điểm 2D: lớp `+1` gồm `x1(1,3)`, `x2(2,4)`, `x3(4,2)` và lớp `-1` gồm `x4(1,1)`, `x5(3,4)`, `x6(3,1)`. Khởi tạo $w^{(1)} = [1/6, \\dots, 1/6]^\\top$ và chạy 3 vòng với $\\eta = 1.0$:\n\n1. **Vòng 1**: Stump $h_1$ chọn `x2 <= 1.5 -> -1` (sai duy nhất `x5`). Suy ra $\\varepsilon_1 = 1/6 \\approx 0.1667$, $\\alpha_1 = \\ln(5) \\approx 1.6094$. Nhân trọng số `x5` với 5 rồi chuẩn hóa cho $w^{(2)} = [0.1, 0.1, 0.1, 0.1, 0.5, 0.1]^\\top$.\n2. **Vòng 2**: Vì `x5` chiếm 50% trọng số, stump $h_2$ chọn `x1 <= 2.5 -> +1` (sửa đúng `x5`, sai `x3, x4`). Suy ra $\\varepsilon_2 = 0.1 + 0.1 = 0.2000$, $\\alpha_2 = \\ln(4) \\approx 1.3863$. Nhân `x3, x4` với 4 rồi chuẩn hóa cho $w^{(3)} = [0.0625, 0.0625, 0.25, 0.25, 0.3125, 0.0625]^\\top$.\n3. **Vòng 3**: Stump $h_3$ chọn `x1 <= 3.5 -> -1` (chỉ sai `x1, x2`). Suy ra $\\varepsilon_3 = 0.1250$, $\\alpha_3 = \\ln(7) \\approx 1.9459$.\n4. **Tổng hợp $F_3(x) = 1.6094 h_1(x) + 1.3863 h_2(x) + 1.9459 h_3(x)$**:\n   - `x1, x2`: $+1.6094 + 1.3863 - 1.9459 = +1.0498 > 0 \\implies +1$.\n   - `x3`: $+1.6094 - 1.3863 + 1.9459 = +2.1691 \\implies +1$.\n   - `x4`: $-2.1691 \\implies -1$; `x5`: $-1.7228 \\implies -1$; `x6`: $-4.9416 \\implies -1$. Đúng 100% cả 6 mẫu.\n\n## Code minh họa\n\nĐoạn mã lõi trích từ `examples/machine-learning/ml-12.py` cài đặt vòng lặp huấn luyện của `AdaBoostBinaryScratch` theo quy ước SAMME:\n\n```python\n        w = np.full(n_samples, 1.0 / n_samples, dtype=np.float64)\n        for m in range(self.n_estimators):\n            stump = WeightedDecisionStump().fit(X_arr, y_signed, w)\n            preds = stump.predict(X_arr)\n            incorrect = preds != y_signed\n            err = float(np.sum(w[incorrect]))\n            if err <= 1e-12:\n                self.estimators_.append(stump)\n                alphas.append(1.0 if m == 0 else self.learning_rate * 10.0)\n                break\n            if err >= 0.5 - 1e-12:\n                break\n            alpha = self.learning_rate * float(np.log((1.0 - err) / err))\n            self.estimators_.append(stump)\n            alphas.append(alpha)\n            w = w * np.exp(alpha * incorrect.astype(np.float64))\n            w = w / float(np.sum(w))\n```\n\n- **Quy đổi nhãn về `{-1, +1}`**: Giúp hàm `decision_function` chỉ cần cộng `alpha * stump.predict(X)` rồi lấy dấu ở ngưỡng 0.\n- **Bảo vệ biên `err`**: Xử lý riêng trường hợp phân tách hoàn hảo (`err <= 1e-12`) hoặc không tốt hơn tung xu (`err >= 0.5`) để không gặp `log(0)` hoặc `alpha <= 0`.\n- **Kiểm chứng thực nghiệm trong `ml-12.py`**: Trên ví dụ 6 điểm, `AdaBoostBinaryScratch` khớp 100% với `AdaBoostClassifier` của `scikit-learn`. Trên `make_moons(300, noise=0.22)`, 1 Decision Stump đơn lẻ chỉ đạt Test Acc `0.7667`, còn AdaBoost tăng lên `0.9111` ở `M = 20..50`. Tuy nhiên, khi đảo 25% nhãn tập train (label noise), `AdaBoost(max_depth=1)` giảm từ `0.9000` xuống `0.8667`, còn `AdaBoost(max_depth=3)` lao dốc từ `0.9222` xuống `0.7556` do cố khớp nhiễu, trong khi Random Forest giữ ổn định hơn (`0.8889 -> 0.8222`).\n\nXem toàn bộ lớp `WeightedDecisionStump`, `AdaBoostBinaryScratch`, thực nghiệm nhiễu nhãn và đầu ra kiểm chứng trong script `examples/machine-learning/ml-12.py` và notebook `notebooks/machine-learning/ml-12.ipynb` bên dưới.\n\n## Khi nào nên sử dụng?\n\nAdaBoost phù hợp với dữ liệu bảng cỡ vừa có ít nhiễu nhãn, khi muốn ghép các luật ngưỡng đơn giản (`max_depth=1` hoặc `2`) thành ranh giới phi tuyến gọn nhẹ.\n\nKhông nên ưu tiên AdaBoost khi dữ liệu có nhiều nhãn sai hoặc điểm ngoại lai nặng, hoặc khi cần tối ưu các hàm mất mát tùy biến cho hồi quy/xếp hạng. Khi có nhiễu nhãn nên chuyển sang Random Forest (`ml-11`), còn khi cần linh hoạt hàm mất mát hãy dùng Gradient Boosting (`ml-13`) và XGBoost/LightGBM (`ml-14`).\n\n## Sai lầm thường gặp\n\n- **Dùng cây cơ sở quá sâu (`max_depth >= 3`) trên dữ liệu nhiễu**: Cây sâu cộng với hàm mất mát mũ làm mô hình bám chặt các điểm gán nhãn sai.\n- **Tăng mạnh `n_estimators` mà giữ `learning_rate=1.0`**: Dễ quá khớp; nên giảm `learning_rate` (ví dụ 0.1 hoặc 0.5) và chọn qua Cross-Validation.\n- **Nhầm cơ chế của AdaBoost với Gradient Boosting**: AdaBoost cập nhật **trọng số mẫu $w_i$** gắn với hàm mất mát mũ, còn Gradient Boosting giữ nguyên trọng số mẫu và đổi nhãn mục tiêu của cây sang **giả phần dư**.\n- **Tìm tham số `algorithm=\"SAMME.R\"` cũ**: Từ `scikit-learn` 1.6+, `AdaBoostClassifier` chỉ dùng SAMME (tham số `algorithm` đã bị loại bỏ ở bản 1.8) và dừng sớm nếu sai số $\\ge 1 - 1/K$.",
-    "summary": "## Kiến thức cần nhớ\n\n- AdaBoost huấn luyện tuần tự các bộ học yếu nông (thường là Decision Stump) bằng cách tăng trọng số mẫu bị đoán sai ở mỗi vòng nhằm giảm độ chệch.\n- Trọng số biểu quyết theo SAMME là $\\alpha_m = \\eta \\ln(\\frac{1-\\varepsilon_m}{\\varepsilon_m})$ và trọng số mẫu sai được nhân thêm $\\exp(\\alpha_m)$ trước khi chuẩn hóa.\n- Ở bài toán nhị phân với $\\eta = 1$, quy ước Freund-Schapire và SAMME cho cùng phân phối trọng số và cùng dự đoán cuối cùng.\n- Vì tối ưu ngầm hàm mất mát mũ $\\exp(-y F(x))$, AdaBoost rất nhạy với nhiễu nhãn và ngoại lai, nhất là khi cây cơ sở quá sâu.",
-    "deep": "## Đào sâu: Tối ưu từng bước hàm mất mát mũ và cân bằng 50/50\n\nFriedman, Hastie và Tibshirani chứng minh AdaBoost chính là thuật toán hạ độ dốc từng bước cho hàm mất mát mũ $L_{\\exp}(y, F(x)) = \\exp(-y F(x))$. Tại vòng `m`, với mô hình hiện tại $F_{m-1}(x)$, ta tìm bộ học $h_m$ và bước nhảy $\\alpha_m^{\\text{FS}}$ cực tiểu hóa tổng mất mát:\n\n$$\n\\sum_{i=1}^{n} \\exp\\!\\left(-y^{(i)}\\big(F_{m-1}(x^{(i)}) + \\alpha h_m(x^{(i)})\\big)\\right) = \\sum_{i=1}^{n} \\tilde{w}_i^{(m)} \\exp\\!\\left(-\\alpha y^{(i)} h_m(x^{(i)})\\right)\n$$\n\nTrong đó $\\tilde{w}_i^{(m)} = \\exp(-y^{(i)} F_{m-1}(x^{(i)}))$ sau chuẩn hóa chính là trọng số $w_i^{(m)}$. Tách tổng trên thành nhóm đoán đúng ($y^{(i)}h_m = +1$, tổng trọng số $1 - \\varepsilon_m$) và nhóm đoán sai ($y^{(i)}h_m = -1$, tổng trọng số $\\varepsilon_m$), lấy đạo hàm theo $\\alpha$ và đặt bằng 0 cho ta $(1 - \\varepsilon_m)e^{-\\alpha} = \\varepsilon_m e^{\\alpha}$, suy ra ngay $\\alpha_m^{\\text{FS}} = \\frac{1}{2}\\ln\\frac{1 - \\varepsilon_m}{\\varepsilon_m}$.\n\nNhờ nhân nhóm đúng với $e^{-\\alpha^{\\text{FS}}}$ và nhóm sai với $e^{+\\alpha^{\\text{FS}}}$, hay nhân riêng nhóm sai với $e^{2\\alpha^{\\text{FS}}} = e^{\\alpha^{\\text{SAMME}}} = \\frac{1 - \\varepsilon_m}{\\varepsilon_m}$, cả hai quy ước sau chuẩn hóa đều biến tổng trọng số nhóm vừa đoán sai thành $\\frac{\\varepsilon_m (1 - \\varepsilon_m)/\\varepsilon_m}{(1 - \\varepsilon_m) + (1 - \\varepsilon_m)} = 0.5$ và nhóm đoán đúng thành $0.5$. Sự cân bằng 50/50 này ép bộ học kế tiếp $h_{m+1}$ không thể lặp lại nguyên trạng $h_m$. Đồng thời, khi một điểm bị gán nhãn sai mang $y F(x) < 0$ sâu, trọng số $e^{-y F(x)}$ tăng theo hàm mũ và chi phối hoàn toàn các vòng sau.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 8 (Tree-Based Methods, mục 8.2.3 Boosting).\n- scikit-learn developers (nguồn `sklearn`), *Ensemble methods User Guide & API Reference* (`AdaBoostClassifier`, thuật toán SAMME)."
+    "summary": "## Tổng kết nhanh\n\n- AdaBoost huấn luyện tuần tự các bộ học yếu nông (thường là Decision Stump) bằng cách tăng trọng số mẫu bị đoán sai ở mỗi vòng nhằm giảm độ chệch.\n- Trọng số biểu quyết theo SAMME là $\\alpha_m = \\eta \\ln(\\frac{1-\\varepsilon_m}{\\varepsilon_m})$ và trọng số mẫu sai được nhân thêm $\\exp(\\alpha_m)$ trước khi chuẩn hóa.\n- Ở bài toán nhị phân với $\\eta = 1$, quy ước Freund-Schapire và SAMME cho cùng phân phối trọng số và cùng dự đoán cuối cùng.\n- Vì tối ưu ngầm hàm mất mát mũ $\\exp(-y F(x))$, AdaBoost rất nhạy với nhiễu nhãn và ngoại lai, nhất là khi cây cơ sở quá sâu; với dữ liệu thực tế có nhiễu nên ưu tiên Random Forest hoặc Gradient Boosting.",
+    "practice": "## Cơ chế hoạt động\n\nKế thừa cây quyết định (`ml-10`) và tư duy học kết hợp (`ml-11`), quy trình huấn luyện và suy luận của AdaBoost nhị phân diễn ra tuần tự qua năm bước:\n\n1. **Khởi tạo phân phối trọng số đều**: Đặt $w_i^{(1)} = 1/n$ cho tất cả `n` mẫu huấn luyện ($\\sum w_i = 1$).\n2. **Huấn luyện bộ học yếu có trọng số**: Ở vòng $m = 1, \\dots, M$, tìm `DecisionTreeClassifier(max_depth=1)` tối thiểu hóa tổng trọng số các mẫu bị đoán sai $\\varepsilon_m$.\n3. **Kiểm tra điều kiện dừng và tính $\\alpha_m$**: Nếu $\\varepsilon_m = 0$ thì dừng sớm vì đã tách sạch; nếu $\\varepsilon_m \\ge 0.5$ (không tốt hơn đoán ngẫu nhiên) thì dừng vòng lặp. Ngược lại tính hệ số biểu quyết $\\alpha_m$.\n4. **Cập nhật và chuẩn hóa trọng số mẫu**: Phóng đại trọng số các mẫu đoán sai bằng hệ số $\\exp(\\alpha_m)$ rồi chuẩn hóa tổng vector về 1 cho vòng $m + 1$.\n5. **Tổng hợp dự đoán và điều chỉnh siêu tham số**: Lấy dấu của tổng có trọng số $F_M(x)$. Trong thực tế, cần tinh chỉnh cặp `n_estimators` (`M`) và `learning_rate` ($\\eta$) qua Cross-Validation vì $\\eta$ nhỏ giúp giảm quá khớp khi tăng `M`.\n\n## Công thức cần nhớ\n\nVới nhãn $y \\in \\{-1, +1\\}^n$ và bộ học yếu $h_m(x) \\in \\{-1, +1\\}$, tại vòng `m` (giả sử $0 < \\varepsilon_m < 0.5$) ta tính sai số có trọng số $\\varepsilon_m$ và hệ số biểu quyết theo quy ước SAMME của `scikit-learn` (lưu ý quy ước Freund-Schapire trong giáo trình ISLP là $\\alpha_m^{\\text{FS}} = \\frac{1}{2}\\alpha_m^{\\text{SAMME}}$ cho cùng nhãn dự đoán):\n\n$$\n\\varepsilon_m = \\sum_{i=1}^{n} w_i^{(m)} \\, \\mathbb{I}\\!\\left(y^{(i)} \\neq h_m(x^{(i)})\\right), \\qquad \\alpha_m = \\eta \\ln\\left(\\frac{1 - \\varepsilon_m}{\\varepsilon_m}\\right)\n$$\n\nKhi $\\varepsilon_m \\to 0^+$, $\\alpha_m \\to +\\infty$ (bộ học cực uy tín); khi $\\varepsilon_m = 0.5$, $\\alpha_m = 0$ (bộ học đoán mò bị triệt tiêu tiếng nói). Sau đó, trọng số mẫu sai được cập nhật và chuẩn hóa lại để sang vòng kế tiếp, còn dự đoán cuối cùng lấy dấu tổng có trọng số:\n\n$$\n\\tilde{w}_i^{(m+1)} = w_i^{(m)} \\exp\\!\\left(\\alpha_m \\, \\mathbb{I}\\!\\left(y^{(i)} \\neq h_m(x^{(i)})\\right)\\right), \\qquad \\hat{y}(x) = \\operatorname{sign}\\!\\left(\\sum_{m=1}^{M} \\alpha_m h_m(x)\\right)\n$$\n\nVề bản chất tối ưu, AdaBoost tương đương việc cực tiểu hóa từng bước **hàm mất mát mũ** $L_{\\exp}(y, F(x)) = \\exp(-y F(x))$. Vì hàm mũ tăng cực nhanh khi biên $y F(x) < 0$, các điểm bị gán nhãn sai (label noise) sẽ bị dồn trọng số rất lớn và dễ kéo lệch mô hình.\n\n## Ví dụ cụ thể\n\nXét 6 điểm 2D: lớp `+1` gồm `x1(1,3)`, `x2(2,4)`, `x3(4,2)` và lớp `-1` gồm `x4(1,1)`, `x5(3,4)`, `x6(3,1)`. Khởi tạo $w^{(1)} = [1/6, \\dots, 1/6]^\\top$ và chạy 3 vòng với $\\eta = 1.0$:\n\n1. **Vòng 1**: Stump $h_1$ chọn `x2 <= 1.5 -> -1` (sai duy nhất `x5`). Suy ra $\\varepsilon_1 = 1/6 \\approx 0.1667$, $\\alpha_1 = \\ln(5) \\approx 1.6094$. Nhân trọng số `x5` với 5 rồi chuẩn hóa cho $w^{(2)} = [0.1, 0.1, 0.1, 0.1, 0.5, 0.1]^\\top$.\n2. **Vòng 2**: Vì `x5` chiếm 50% trọng số, stump $h_2$ chọn `x1 <= 2.5 -> +1` (sửa đúng `x5`, sai `x3, x4`). Suy ra $\\varepsilon_2 = 0.1 + 0.1 = 0.2000$, $\\alpha_2 = \\ln(4) \\approx 1.3863$. Nhân `x3, x4` với 4 rồi chuẩn hóa cho $w^{(3)} = [0.0625, 0.0625, 0.25, 0.25, 0.3125, 0.0625]^\\top$.\n3. **Vòng 3**: Stump $h_3$ chọn `x1 <= 3.5 -> -1` (chỉ sai `x1, x2`). Suy ra $\\varepsilon_3 = 0.1250$, $\\alpha_3 = \\ln(7) \\approx 1.9459$.\n4. **Tổng hợp $F_3(x) = 1.6094 h_1(x) + 1.3863 h_2(x) + 1.9459 h_3(x)$**:\n   - `x1, x2`: $+1.6094 + 1.3863 - 1.9459 = +1.0498 > 0 \\implies +1$.\n   - `x3`: $+1.6094 - 1.3863 + 1.9459 = +2.1691 \\implies +1$.\n   - `x4`: $-2.1691 \\implies -1$; `x5`: $-1.7228 \\implies -1$; `x6`: $-4.9416 \\implies -1$. Đúng 100% cả 6 mẫu.\n\n## Giải thích code mẫu theo khối\n\nFile `examples/ml-fundamentals/ml-12.py` gồm ba khối:\n\n1. **Khối `WeightedDecisionStump`:** Tìm cặp `(feature_idx, threshold, polarity)` tối thiểu hóa tổng trọng số các mẫu phân loại sai ở độ sâu 1 tầng.\n2. **Khối `AdaBoostBinaryScratch`:** Quy đổi nhãn về `{-1, +1}`, chạy tối đa `n_estimators` vòng, tính `alpha = learning_rate * log((1 - err) / err)` theo chuẩn SAMME của `scikit-learn` và chuẩn hóa lại phân phối trọng số mẫu.\n3. **Khối thực nghiệm `scikit-learn` (`run_adaboost_experiments`):** Thử nghiệm trên `make_moons(300, noise=0.22)`, quét `n_estimators` và `learning_rate`, sau đó đảo ngẫu nhiên 25% nhãn tập Train để kiểm tra độ nhạy nhiễu so với `RandomForestClassifier`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/ml-fundamentals/ml-12.py` (`SEED = 42`), kết quả kiểm chứng thu được:\n\n1. **Ví dụ tay 6 mẫu:** Ba vòng đạt `eps = 0.1667, 0.2000, 0.1250` và `alpha_SAMME = 1.6094, 1.3863, 1.9459`, khớp 100% với `AdaBoostClassifier` của `scikit-learn` (`Acc = 1.00`).\n2. **Tăng `n_estimators` trên `make_moons`:** 1 stump đơn lẻ đạt `Test Acc = 0.7667`; ghép AdaBoost kéo lên `0.8333` (`M=5`), `0.9111` (`M=20, 50`) và `0.9000` (`M=150`).\n3. **Thử nghiệm 25% nhiễu nhãn (Label Noise):**\n   - `AdaBoost (max_depth=1, M=150)`: tụt nhẹ từ `0.9000` xuống `0.8667`.\n   - `AdaBoost (max_depth=3, M=150)`: lao dốc từ `0.9222` xuống `0.7556` vì cây sâu cố bám theo các mẫu bị đảo nhãn mang trọng số mũ lớn.\n   - `RandomForest (max_depth=5, M=150)`: giữ bền hơn từ `0.8889` xuống `0.8222`.\n\n## AI Coding Practice\n\nKhi nhờ AI tạo benchmark so sánh AdaBoost và các thuật toán Boosting/Bagging hiện đại trên dữ liệu thật:\n\n```text\nHãy viết script Python dùng scikit-learn trên dữ liệu phân loại có nguy cơ nhiễu nhãn:\n1. Tách train/test 80/20 (stratify=y, random_state=42).\n2. So sánh AdaBoostClassifier(estimator=DecisionTreeClassifier(max_depth=1), learning_rate=0.5, n_estimators=100), GradientBoostingClassifier và RandomForestClassifier trên Test Accuracy và ROC-AUC.\n3. Lưu ý tương thích scikit-learn >= 1.6 (không truyền tham số deprecated algorithm=\"SAMME.R\").\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] AI có tránh truyền `algorithm=\"SAMME.R\"` (đã bị loại bỏ trong `scikit-learn >= 1.6`) vào `AdaBoostClassifier` không?\n- [ ] Cây cơ sở truyền vào `estimator=` có giữ độ sâu nông (`max_depth=1` hoặc `2`) để tránh khuếch đại nhiễu nhãn không?\n- [ ] Pipeline có tách `train_test_split(..., stratify=y)` trước khi đánh giá và đối chiếu với `RandomForestClassifier` / `GradientBoostingClassifier` không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nFriedman, Hastie và Tibshirani chứng minh AdaBoost chính là thuật toán hạ độ dốc từng bước cho hàm mất mát mũ $L_{\\exp}(y, F(x)) = \\exp(-y F(x))$. Tại vòng `m`, với mô hình hiện tại $F_{m-1}(x)$, ta tìm bộ học $h_m$ và bước nhảy $\\alpha_m^{\\text{FS}}$ cực tiểu hóa tổng mất mát:\n\n$$\n\\sum_{i=1}^{n} \\exp\\!\\left(-y^{(i)}\\big(F_{m-1}(x^{(i)}) + \\alpha h_m(x^{(i)})\\big)\\right) = \\sum_{i=1}^{n} \\tilde{w}_i^{(m)} \\exp\\!\\left(-\\alpha y^{(i)} h_m(x^{(i)})\\right)\n$$\n\nTrong đó $\\tilde{w}_i^{(m)} = \\exp(-y^{(i)} F_{m-1}(x^{(i)}))$ sau chuẩn hóa chính là trọng số $w_i^{(m)}$. Tách tổng trên thành nhóm đoán đúng ($y^{(i)}h_m = +1$, tổng trọng số $1 - \\varepsilon_m$) và nhóm đoán sai ($y^{(i)}h_m = -1$, tổng trọng số $\\varepsilon_m$), lấy đạo hàm theo $\\alpha$ và đặt bằng 0 cho ta $(1 - \\varepsilon_m)e^{-\\alpha} = \\varepsilon_m e^{\\alpha}$, suy ra ngay $\\alpha_m^{\\text{FS}} = \\frac{1}{2}\\ln\\frac{1 - \\varepsilon_m}{\\varepsilon_m}$.\n\nNhờ nhân nhóm đúng với $e^{-\\alpha^{\\text{FS}}}$ và nhóm sai với $e^{+\\alpha^{\\text{FS}}}$, hay nhân riêng nhóm sai với $e^{2\\alpha^{\\text{FS}}} = e^{\\alpha^{\\text{SAMME}}} = \\frac{1 - \\varepsilon_m}{\\varepsilon_m}$, cả hai quy ước sau chuẩn hóa đều biến tổng trọng số nhóm vừa đoán sai thành $\\frac{\\varepsilon_m (1 - \\varepsilon_m)/\\varepsilon_m}{(1 - \\varepsilon_m) + (1 - \\varepsilon_m)} = 0.5$ và nhóm đoán đúng thành $0.5$. Sự cân bằng 50/50 này ép bộ học kế tiếp $h_{m+1}$ không thể lặp lại nguyên trạng $h_m$. Đồng thời, khi một điểm bị gán nhãn sai mang $y F(x) < 0$ sâu, trọng số $e^{-y F(x)}$ tăng theo hàm mũ và chi phối hoàn toàn các vòng sau.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *1.11.4 AdaBoost (`AdaBoostClassifier`)* tại https://scikit-learn.org/stable/modules/ensemble.html#adaboost.\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 8 (Tree-Based Methods, Mục 8.2.3 Boosting)."
   },
   "tierHeadings": {
     "quick": [
@@ -36,7 +41,14 @@
         "id": "hieu-nhanh"
       }
     ],
-    "core": [
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
       {
         "level": 2,
         "text": "Cơ chế hoạt động",
@@ -54,48 +66,43 @@
       },
       {
         "level": 2,
-        "text": "Code minh họa",
-        "id": "code-minh-hoa"
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
       },
       {
         "level": 2,
-        "text": "Khi nào nên sử dụng?",
-        "id": "khi-nao-nen-su-dung"
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
       },
       {
         "level": 2,
-        "text": "Sai lầm thường gặp",
-        "id": "sai-lam-thuong-gap"
-      }
-    ],
-    "summary": [
-      {
-        "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Tối ưu từng bước hàm mất mát mũ và cân bằng 50/50",
-        "id": "dao-sau-toi-uu-tung-buoc-ham-mat-mat-mu-va-can-bang-50-50"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
     "quickWords": 391,
-    "coreWords": 1161,
-    "deepWords": 302,
-    "defaultWords": 1552,
-    "totalWords": 1854,
+    "summaryWords": 130,
+    "practiceWords": 964,
+    "deepWords": 289,
+    "defaultWords": 521,
+    "totalWords": 1774,
     "quickMinutes": 4,
-    "coreMinutes": 11
+    "practiceMinutes": 10,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-12.svg",
   "quizzes": [
@@ -144,12 +151,49 @@
       ],
       "correctAnswer": 0,
       "explanation": "Khi $\\varepsilon_m = 0.5$, $\\alpha_m = \\eta \\ln(1) = 0$: bộ học chỉ ngang tung đồng xu nên không được đóng góp vào tổ hợp cuối."
+    },
+    {
+      "id": "ml-12-q5",
+      "type": "single_choice",
+      "question": "Trong `scikit-learn >= 1.6`, khi khởi tạo `AdaBoostClassifier` cho dữ liệu có khả năng nhiễu nhãn, cấu hình nào sau đây đúng chuẩn?",
+      "options": [
+        "Bắt buộc truyền `algorithm=\"SAMME.R\"` và dùng cây cơ sở sâu `max_depth=15`",
+        "Không truyền tham số đã bị gỡ bỏ `algorithm=\"SAMME.R\"`, đồng thời giữ cây cơ sở nông (`max_depth=1` hoặc `2`) qua `estimator=DecisionTreeClassifier(...)`",
+        "Phải đặt `StandardScaler()` trước `DecisionTreeClassifier` nếu không AdaBoost sẽ lỗi",
+        "Đặt `learning_rate=0.0` để mọi bộ học yếu có trọng số bằng nhau"
+      ],
+      "correctAnswer": 1,
+      "explanation": "`algorithm=\"SAMME.R\"` đã bị loại bỏ trong `scikit-learn >= 1.6` (gây `TypeError` khi truyền vào) và cây cơ sở nông hạn chế việc AdaBoost học vẹt các điểm nhiễu nhãn."
     }
   ],
   "exercises": [
     {
       "id": "ml-12-ex1",
-      "title": "Cài đặt cập nhật trọng số một vòng AdaBoost và bầu chọn có trọng số",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích công thức SAMME, trọng số mẫu và độ nhạy nhiễu",
+      "dataset": "Snippet cấu hình AdaBoostClassifier và vòng cập nhật SAMME",
+      "prompt": "Đọc kỹ đoạn code AdaBoost dưới đây và điền câu trả lời vào hàm `analyze_adaboost_snippet()`:\n1. `'base_estimator_type'`: Chuỗi `'decision_stump'` hoặc `'deep_tree'` mô tả bộ học cơ sở `DecisionTreeClassifier(max_depth=1)`.\n2. `'alpha_at_eps_half'`: Giá trị số thực của `alpha` khi `eps = 0.5` (`float`).\n3. `'underlying_loss'`: Tên hàm mất mát mà AdaBoost tối ưu ngầm (`'exponential'` hay `'hinge'`).\n4. `'samme_r_removed_in_sklearn_1_6'`: `bool` cho biết tham số `algorithm=\"SAMME.R\"` có bị gỡ bỏ từ scikit-learn 1.6+ hay không.",
+      "starterCode": "# Đoạn code cần đọc:\n# ada = AdaBoostClassifier(\n#     estimator=DecisionTreeClassifier(max_depth=1, random_state=42),\n#     n_estimators=50, learning_rate=0.5, random_state=42,\n# )\n# alpha_m = learning_rate * np.log((1.0 - eps_m) / eps_m)\n# w_next = w * np.exp(alpha_m * (y_pred != y_true))\n\ndef analyze_adaboost_snippet() -> dict[str, object]:\n    return {\n        \"base_estimator_type\": \"\",\n        \"alpha_at_eps_half\": None,\n        \"underlying_loss\": \"\",\n        \"samme_r_removed_in_sklearn_1_6\": None,\n    }\n\nprint(analyze_adaboost_snippet())",
+      "sampleInput": "Snippet AdaBoostClassifier(max_depth=1) và công thức SAMME",
+      "sampleOutput": "{'base_estimator_type': 'decision_stump', 'alpha_at_eps_half': 0.0, 'underlying_loss': 'exponential', 'samme_r_removed_in_sklearn_1_6': True}",
+      "hints": [
+        "Cây quyết định `max_depth=1` chỉ cắt một ngưỡng duy nhất nên gọi là Decision Stump.",
+        "Khi `eps = 0.5`, `(1 - eps) / eps = 1` và `ln(1) = 0.0`.",
+        "AdaBoost tương đương hạ độ dốc từng bước cho hàm mất mát mũ `exponential`, còn `SAMME.R` đã bị loại bỏ trong `scikit-learn >= 1.6`."
+      ],
+      "solution": "def analyze_adaboost_snippet() -> dict[str, object]:\n    return {\n        \"base_estimator_type\": \"decision_stump\",\n        \"alpha_at_eps_half\": 0.0,\n        \"underlying_loss\": \"exponential\",\n        \"samme_r_removed_in_sklearn_1_6\": True,\n    }",
+      "explanation": "Dùng `max_depth=1` (decision stump) làm bộ học yếu chuẩn của AdaBoost, triệt tiêu tiếng nói của bộ học đoán mò (`alpha = 0.0` khi `eps = 0.5`), hiểu gốc rễ nhạy nhiễu từ hàm mất mát mũ `exponential`, và tránh tham số `SAMME.R` đã bị xóa.",
+      "rubric": [
+        "Nhận biết đúng `decision_stump` cho `max_depth=1`.",
+        "Tính đúng `alpha = 0.0` tại `eps = 0.5` và hàm mất mát `exponential`.",
+        "Nắm thay đổi API `algorithm=\"SAMME.R\"` trên `scikit-learn >= 1.6`."
+      ]
+    },
+    {
+      "id": "ml-12-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Cài đặt cập nhật trọng số một vòng AdaBoost và bầu chọn có trọng số",
+      "dataset": "Tập 6 điểm 2D mẫu với 3 vòng Boosting",
       "prompt": "Viết hai hàm NumPy sau: (1) `adaboost_step_update(y_true, y_pred, sample_weight, learning_rate=1.0)` kiểm tra `y_true`, `y_pred`, `sample_weight` là mảng 1 chiều cùng độ dài khác 0, nhãn chỉ gồm `-1` hoặc `+1`, `sample_weight >= 0` có tổng dương và `learning_rate > 0` (ném `ValueError` nếu vi phạm). Chuẩn hóa `sample_weight` về tổng 1, tính sai số có trọng số `eps`, nếu `eps >= 0.5` trả về `(eps, 0.0, w_norm)`, nếu `eps <= 1e-12` trả về `(0.0, learning_rate * 10.0, w_norm)`, ngược lại tính `alpha = learning_rate * np.log((1.0 - eps) / eps)`, cập nhật `w_next = w_norm * np.exp(alpha * (y_pred != y_true))` rồi chuẩn hóa tổng bằng 1 và trả về `(eps, alpha, w_next)`. (2) `adaboost_weighted_vote(preds_matrix, alphas)` nhận ma trận dự đoán `(M, m)` gồm `-1/+1` và vector `alphas` `(M,)` (ném `ValueError` nếu kích thước không hợp lệ hoặc rỗng), trả về nhãn `1` nếu tổng có trọng số `>= 0` và `-1` nếu ngược lại.",
       "starterCode": "import numpy as np\n\ndef adaboost_step_update(\n    y_true: np.ndarray,\n    y_pred: np.ndarray,\n    sample_weight: np.ndarray,\n    learning_rate: float = 1.0,\n) -> tuple[float, float, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\ndef adaboost_weighted_vote(preds_matrix: np.ndarray, alphas: np.ndarray) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ny_true_ex = np.array([1, 1, 1, -1, -1, -1])\ny_p1 = np.array([1, 1, 1, -1, 1, -1])\nw1 = np.full(6, 1.0 / 6.0)\neps1, a1, w2 = adaboost_step_update(y_true_ex, y_p1, w1, learning_rate=1.0)\n\ny_p2 = np.array([1, 1, -1, 1, -1, -1])\neps2, a2, w3 = adaboost_step_update(y_true_ex, y_p2, w2, learning_rate=1.0)\n\ny_p3 = np.array([-1, -1, 1, -1, -1, -1])\neps3, a3, w4 = adaboost_step_update(y_true_ex, y_p3, w3, learning_rate=1.0)\n\nfinal_preds = adaboost_weighted_vote(np.vstack([y_p1, y_p2, y_p3]), np.array([a1, a2, a3]))\nprint(f\"Vòng 1: eps={eps1:.4f}, alpha={a1:.4f}, w_next={np.round(w2, 4).tolist()}\")\nprint(f\"Vòng 2: eps={eps2:.4f}, alpha={a2:.4f}, w_next={np.round(w3, 4).tolist()}\")\nprint(f\"Vòng 3: eps={eps3:.4f}, alpha={a3:.4f}, w_next={np.round(w4, 4).tolist()}\")\nprint(\"Dự đoán tổ hợp:\", final_preds.tolist())",
       "sampleInput": "y_true=[1, 1, 1, -1, -1, -1], 3 vòng dự đoán với trọng số ban đầu đều 1/6",
@@ -160,10 +204,33 @@
         "Trong `adaboost_weighted_vote`, tích vô hướng theo hàng `scores = a @ P` cho ngay tổng có trọng số shape `(m,)`, sau đó dùng `np.where(scores >= 0.0, 1, -1)`."
       ],
       "solution": "import numpy as np\n\ndef adaboost_step_update(\n    y_true: np.ndarray,\n    y_pred: np.ndarray,\n    sample_weight: np.ndarray,\n    learning_rate: float = 1.0,\n) -> tuple[float, float, np.ndarray]:\n    y_t = np.asarray(y_true, dtype=np.float64)\n    y_p = np.asarray(y_pred, dtype=np.float64)\n    w = np.asarray(sample_weight, dtype=np.float64)\n\n    if y_t.ndim != 1 or y_p.ndim != 1 or w.ndim != 1:\n        raise ValueError(\"y_true, y_pred và sample_weight phải là mảng 1 chiều.\")\n    if not (y_t.shape[0] == y_p.shape[0] == w.shape[0]) or y_t.shape[0] == 0:\n        raise ValueError(\"Các mảng đầu vào phải khác rỗng và có cùng độ dài.\")\n    if not np.all(np.isin(y_t, [-1.0, 1.0])) or not np.all(np.isin(y_p, [-1.0, 1.0])):\n        raise ValueError(\"y_true và y_pred chỉ được chứa nhãn -1 hoặc +1.\")\n    if np.any(w < 0.0) or float(np.sum(w)) <= 0.0:\n        raise ValueError(\"sample_weight phải không âm và có tổng dương.\")\n    if learning_rate <= 0.0:\n        raise ValueError(\"learning_rate phải dương (> 0).\")\n\n    w_norm = w / float(np.sum(w))\n    incorrect = y_p != y_t\n    eps = float(np.sum(w_norm[incorrect]))\n\n    if eps >= 0.5:\n        return eps, 0.0, w_norm.copy()\n    if eps <= 1e-12:\n        return 0.0, float(learning_rate * 10.0), w_norm.copy()\n\n    alpha = float(learning_rate * np.log((1.0 - eps) / eps))\n    w_next = w_norm * np.exp(alpha * incorrect.astype(np.float64))\n    w_next = w_next / float(np.sum(w_next))\n    return eps, alpha, w_next\n\ndef adaboost_weighted_vote(preds_matrix: np.ndarray, alphas: np.ndarray) -> np.ndarray:\n    P = np.asarray(preds_matrix, dtype=np.float64)\n    a = np.asarray(alphas, dtype=np.float64)\n    if P.ndim != 2 or a.ndim != 1 or P.shape[0] != a.shape[0]:\n        raise ValueError(\"preds_matrix phải có shape (M, m) và alphas phải có shape (M,).\")\n    if P.shape[0] == 0 or P.shape[1] == 0:\n        raise ValueError(\"preds_matrix không được rỗng.\")\n    scores = a @ P\n    return np.where(scores >= 0.0, 1, -1)",
+      "explanation": "Sau 3 vòng tái phân phối trọng số và tính `alpha` theo chuẩn SAMME, tổ hợp tuyến tính có trọng số đạt `100%` độ chính xác `[1, 1, 1, -1, -1, -1]` dù không một stump đơn lẻ nào tách đúng cả 6 điểm.",
       "rubric": [
-        "Xác thực đầy đủ điều kiện biên đầu vào (shape, độ dài khớp, nhãn thuộc {-1, +1}, trọng số hợp lệ, learning_rate > 0).",
-        "Tính chính xác sai số có trọng số eps, hệ số alpha theo SAMME và cập nhật chuẩn hóa trọng số w_next.",
-        "Tổng hợp dự đoán đúng bằng phép nhân ma trận alphas @ preds_matrix và cho kết quả khớp 3 vòng mẫu."
+        "Xác thực đầy đủ điều kiện biên đầu vào (shape, độ dài khớp, nhãn thuộc `{-1, +1}`, trọng số hợp lệ, `learning_rate > 0`).",
+        "Tính chính xác sai số có trọng số `eps`, hệ số `alpha` theo SAMME và cập nhật chuẩn hóa trọng số `w_next`.",
+        "Tổng hợp dự đoán đúng bằng phép nhân ma trận `alphas @ preds_matrix`."
+      ]
+    },
+    {
+      "id": "ml-12-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi API SAMME.R, thiếu ColumnTransformer và đối chiếu độ bền nhiễu nhãn",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code bên dưới chạy `AdaBoostClassifier` trên `datasets/telecom_churn.csv` nhưng mắc **2 lỗi runtime** và **1 thiếu sót đánh giá**: (1) truyền `algorithm=\"SAMME.R\"` gây `TypeError` trong `scikit-learn >= 1.6`, (2) đưa thẳng DataFrame chứa cột chuỗi và giá trị `NaN` (`usage_gb`) vào cây gây `ValueError`, và (3) quên đối chiếu mức suy giảm khi 20% nhãn Train bị đảo ngẫu nhiên so với `RandomForestClassifier(n_estimators=150, max_depth=6, random_state=42)`. Hãy viết lại hàm `fixed_adaboost_noise_benchmark(df)` dùng `train_test_split(..., test_size=0.20, stratify=y, random_state=42)`, đảo 20% nhãn Train với `np.random.default_rng(42)` (`replace=False`), rồi đánh giá `AdaBoostClassifier(max_depth=1)` (trên dữ liệu sạch lẫn nhiễu), `AdaBoostClassifier(max_depth=3)` và `RandomForestClassifier(max_depth=6)` (`n_estimators=100, learning_rate=0.5` cho AdaBoost).",
+      "starterCode": "# CẢNH BÁO: ĐOẠN CODE NÀY CÓ LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import AdaBoostClassifier, RandomForestClassifier\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.tree import DecisionTreeClassifier\n\n# Buggy code:\n# clf = AdaBoostClassifier(estimator=DecisionTreeClassifier(max_depth=1), algorithm=\"SAMME.R\")\n# clf.fit(df.drop(columns=[\"churn\"]), df[\"churn\"])\n\ndef fixed_adaboost_noise_benchmark(df: pd.DataFrame) -> dict[str, float]:\n    # Sửa lỗi SAMME.R, thêm ColumnTransformer và đo độ bền trước 20% nhiễu nhãn\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_adaboost_noise_benchmark(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng, đảo ngẫu nhiên 20% nhãn tập Train)",
+      "sampleOutput": "{'ada_stump_clean_auc': 0.85, 'ada_stump_noisy_auc': 0.7176, 'ada_depth3_noisy_acc': 0.7188, 'rf_noisy_auc': 0.801, 'rf_noisy_acc': 0.7562}",
+      "hints": [
+        "Bỏ hoàn toàn tham số `algorithm=\"SAMME.R\"` khi khởi tạo `AdaBoostClassifier`.",
+        "Bọc `ColumnTransformer` gồm `SimpleImputer(strategy=\"median\")` cho 5 cột số và `SimpleImputer(strategy=\"most_frequent\") + OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False)` cho 2 cột phân loại.",
+        "Tạo `flip_idx = rng.choice(len(y_tr_noisy), size=int(0.20 * len(y_tr_noisy)), replace=False)` với `rng = np.random.default_rng(42)` rồi gán `y_tr_noisy[flip_idx] = 1 - y_tr_noisy[flip_idx]`."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import AdaBoostClassifier, RandomForestClassifier\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.tree import DecisionTreeClassifier\n\ndef fixed_adaboost_noise_benchmark(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n\n    rng = np.random.default_rng(42)\n    y_tr_noisy = y_tr.to_numpy().copy()\n    flip_idx = rng.choice(len(y_tr_noisy), size=int(0.20 * len(y_tr_noisy)), replace=False)\n    y_tr_noisy[flip_idx] = 1 - y_tr_noisy[flip_idx]\n\n    def make_pipe(est) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"model\", est)])\n\n    ada_clean = make_pipe(\n        AdaBoostClassifier(estimator=DecisionTreeClassifier(max_depth=1, random_state=42), n_estimators=100, learning_rate=0.5, random_state=42)\n    ).fit(X_tr, y_tr)\n    ada_stump = make_pipe(\n        AdaBoostClassifier(estimator=DecisionTreeClassifier(max_depth=1, random_state=42), n_estimators=100, learning_rate=0.5, random_state=42)\n    ).fit(X_tr, y_tr_noisy)\n    ada_depth3 = make_pipe(\n        AdaBoostClassifier(estimator=DecisionTreeClassifier(max_depth=3, random_state=42), n_estimators=100, learning_rate=0.5, random_state=42)\n    ).fit(X_tr, y_tr_noisy)\n    rf_noisy = make_pipe(\n        RandomForestClassifier(n_estimators=150, max_depth=6, random_state=42)\n    ).fit(X_tr, y_tr_noisy)\n\n    return {\n        \"ada_stump_clean_auc\": round(float(roc_auc_score(y_te, ada_clean.predict_proba(X_te)[:, 1])), 4),\n        \"ada_stump_noisy_auc\": round(float(roc_auc_score(y_te, ada_stump.predict_proba(X_te)[:, 1])), 4),\n        \"ada_depth3_noisy_acc\": round(float(accuracy_score(y_te, ada_depth3.predict(X_te))), 4),\n        \"rf_noisy_auc\": round(float(roc_auc_score(y_te, rf_noisy.predict_proba(X_te)[:, 1])), 4),\n        \"rf_noisy_acc\": round(float(accuracy_score(y_te, rf_noisy.predict(X_te))), 4),\n    }",
+      "explanation": "Loại bỏ `algorithm=\"SAMME.R\"` và đóng gói `ColumnTransformer` giúp pipeline chạy mượt trên dữ liệu thực; thực nghiệm cho thấy khi có 20% nhiễu nhãn, `AdaBoost` sụt `ROC-AUC` từ `0.85` xuống `0.7176` trong khi `RandomForest` giữ vững `0.8010` (`Acc = 0.7562`).",
+      "rubric": [
+        "Loại bỏ tham số `algorithm=\"SAMME.R\"` tương thích `scikit-learn >= 1.6`.",
+        "Xử lý đầy đủ giá trị thiếu và cột chuỗi trong `ColumnTransformer` sau `train_test_split`.",
+        "So sánh khách quan độ bền trước nhiễu nhãn giữa `AdaBoost` và `RandomForest`."
       ]
     }
   ],

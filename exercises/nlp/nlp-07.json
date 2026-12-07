@@ -1,0 +1,95 @@
+{
+  "lessonId": "nlp-07",
+  "quizzes": [
+    {
+      "id": "nlp-07-q1",
+      "type": "single_choice",
+      "question": "Cho câu đích có chỉ số token là `[5, 8, 9]`, với quy ước `<pad>=0`, `<bos>=1`, `<eos>=2`. Khi chuẩn bị batch huấn luyện Teacher Forcing độ dài cố định `T_y = 5`, cặp đầu vào decoder `tgt_in` và nhãn mục tiêu `tgt_out` đúng là gì?",
+      "options": [
+        "`tgt_in = [5, 8, 9, 2, 0]`, `tgt_out = [1, 5, 8, 9, 0]`",
+        "`tgt_in = [1, 5, 8, 9, 2]`, `tgt_out = [1, 5, 8, 9, 2]`",
+        "`tgt_in = [0, 1, 5, 8, 9]`, `tgt_out = [5, 8, 9, 0, 2]`",
+        "`tgt_in = [1, 5, 8, 9, 0]`, `tgt_out = [5, 8, 9, 2, 0]`"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Decoder nhận `<bos>` (`1`) ở bước đầu để đoán `5` và đoán `<eos>` (`2`) sau từ cuối `9`, phần dư đệm `<pad>` (`0`) ở cuối được loại khỏi loss qua `ignore_index=0`."
+    },
+    {
+      "id": "nlp-07-q2",
+      "type": "code_output",
+      "question": "Cho tensor `targets = [[3, 2, 0]]` (`<pad>=0`) và `logits` sao cho xác suất Softmax tại 3 vị trí cho nhãn mục tiêu tương ứng là `p = [0.80, 0.50, 0.99]`. Giá trị Masked Cross-Entropy trung bình tính theo `nn.CrossEntropyLoss(ignore_index=0)` (làm tròn 4 chữ số thập phân) là bao nhiêu?",
+      "options": [
+        "`0.4581`",
+        "`0.2231`",
+        "`0.9163`",
+        "`0.3088`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Vị trí cuối mang nhãn `0` (`<pad>`) bị `ignore_index=0` bỏ qua khỏi tử số lẫn mẫu số, nên loss trung bình trên 2 token thật là `-(ln(0.80) + ln(0.50)) / 2 = 0.4581`."
+    },
+    {
+      "id": "nlp-07-q3",
+      "type": "true_false",
+      "question": "Khi huấn luyện mô hình Seq2Seq hoàn toàn bằng Teacher Forcing (`teacher_forcing_ratio = 1.0`), phân phối đầu vào mà Decoder nhìn thấy lúc huấn luyện luôn trùng khớp hoàn toàn với phân phối đầu vào khi suy luận tự hồi quy.",
+      "correctAnswer": false,
+      "explanation": "Sai. Lúc train bằng Teacher Forcing, Decoder nhận từ chuẩn $y_{t-1}$, còn lúc suy luận tự hồi quy phải dùng dự đoán $\\hat{y}_{t-1}$, tạo ra lệch phân phối Exposure Bias."
+    },
+    {
+      "id": "nlp-07-q4",
+      "type": "single_choice",
+      "question": "Trong kiến trúc Seq2Seq Encoder-Decoder thuần túy dùng RNN/GRU, hiện tượng nút thắt cổ chai thông tin (information bottleneck) và vai trò của chuẩn hóa độ dài trong Beam Search là gì?",
+      "options": [
+        "Nút thắt cổ chai xảy ra do dùng `ignore_index=0`; còn chuẩn hóa độ dài giúp Teacher Forcing chạy song song trên GPU",
+        "Encoder phải nén toàn bộ câu nguồn độ dài bất kỳ vào một vector cố định $c \\in \\mathbb{R}^{d_h}$; còn chuẩn hóa độ dài chia tổng log-xác suất cho $L^{\\alpha}$ để tránh Beam Search thiên vị các câu ngắn",
+        "Decoder chỉ được phép sinh tối đa $d_h$ token; còn chuẩn hóa độ dài nhân log-xác suất với $L^{\\alpha}$ để ép câu dài hơn",
+        "Encoder bị giới hạn chỉ đọc từ có trong từ điển đích; còn chuẩn hóa độ dài dùng để loại bỏ token `<bos>` ở đầu câu"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Seq2Seq nén toàn bộ câu nguồn vào vector $c \\in \\mathbb{R}^{d_h}$ cố định gây nút thắt thông tin trên câu dài, còn chia tổng log-xác suất âm cho $L^{\\alpha}$ giúp Beam Search không thiên vị câu ngắn."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "nlp-07-ex1",
+      "title": "Dạng D (Vận dụng thực tế): Batch có mặt nạ đệm, Masked Cross-Entropy và Beam Search",
+      "prompt": "Viết ba hàm bằng NumPy thuần: (1) `build_seq2seq_batch_masks(tgt_seqs, bos_id=1, eos_id=2, pad_id=0)` kiểm tra `tgt_seqs` không rỗng, ba ID đặc biệt phân biệt và nội dung `tgt_seqs` không chứa ID đặc biệt, rồi trả về `(tgt_in, tgt_out, mask)` kích thước `(N, T_y)` với `tgt_in` bắt đầu bằng `bos_id`, `tgt_out` kết thúc bằng `eos_id` và `mask` là `float64` (`1.0` ở token thật, `0.0` ở `pad_id`); (2) `masked_seq_cross_entropy(logits, tgt_out, pad_id=0)` tính Cross-Entropy trung bình ổn định số học (dùng trick trừ `max`) chỉ trên các vị trí có `tgt_out != pad_id`, ném `ValueError` nếu lệch kích thước hoặc không có token hợp lệ; (3) `beam_search_decode(step_fn, init_state, bos_id=1, eos_id=2, pad_id=0, max_len=12, beam_width=2, alpha=0.6)` trả về `(best_seq, norm_score)` bằng Beam Search có chuẩn hóa độ dài `score / (max(1, len(seq)) ** alpha)` và bỏ qua `pad_id`.",
+      "starterCode": "from typing import Callable\nimport numpy as np\n\ndef build_seq2seq_batch_masks(\n    tgt_seqs: list[list[int]],\n    bos_id: int = 1,\n    eos_id: int = 2,\n    pad_id: int = 0,\n) -> tuple[np.ndarray, np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\ndef masked_seq_cross_entropy(\n    logits: np.ndarray,\n    tgt_out: np.ndarray,\n    pad_id: int = 0,\n) -> float:\n    # Viết code của bạn tại đây\n    pass\n\ndef beam_search_decode(\n    step_fn: Callable[[int, object], tuple[np.ndarray, object]],\n    init_state: object,\n    bos_id: int = 1,\n    eos_id: int = 2,\n    pad_id: int = 0,\n    max_len: int = 12,\n    beam_width: int = 2,\n    alpha: float = 0.6,\n) -> tuple[list[int], float]:\n    # Viết code của bạn tại đây\n    pass\n\ntgt_in, tgt_out, mask = build_seq2seq_batch_masks([[3, 4], [5]], bos_id=1, eos_id=2, pad_id=0)\nprint(\"tgt_in:\\n\", tgt_in)\nprint(\"tgt_out:\\n\", tgt_out)\nprint(\"mask:\\n\", mask)\n\nsample_logits = np.array(\n    [\n        [[0.0, 0.0, 0.0, 2.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 2.0, 0.0], [0.0, 0.0, 1.5, 0.0, 0.0, 0.0]],\n        [[0.0, 0.0, 0.0, 0.0, 0.0, 2.0], [0.0, 0.0, 1.5, 0.0, 0.0, 0.0], [5.0, 0.0, 0.0, 0.0, 0.0, 0.0]],\n    ],\n    dtype=np.float64,\n)\nloss = masked_seq_cross_entropy(sample_logits, tgt_out, pad_id=0)\nprint(f\"masked_ce={loss:.4f}\")\n\ntransition = {\n    (1, 0): np.array([-10.0, -10.0, -10.0, -0.5, -0.7, -5.0]),\n    (3, 1): np.array([-10.0, -10.0, -2.5, -3.0, -3.0, -3.0]),\n    (4, 1): np.array([-10.0, -10.0, -5.0, -5.0, -5.0, -0.1]),\n    (5, 2): np.array([-10.0, -10.0, -0.1, -5.0, -5.0, -5.0]),\n}\n\ndef toy_step(tok: int, step: int) -> tuple[np.ndarray, int]:\n    default_logits = np.array([-10.0, -10.0, -0.2, -5.0, -5.0, -5.0])\n    return transition.get((tok, step), default_logits), step + 1\n\nbest_seq, best_score = beam_search_decode(toy_step, init_state=0, beam_width=2, max_len=5, alpha=0.6)\nprint(f\"beam_seq={best_seq}, norm_score={best_score:.4f}\")",
+      "sampleInput": "tgt_seqs=[[3, 4], [5]], sample_logits.shape=(2, 3, 6), beam_width=2",
+      "sampleOutput": "tgt_in:\n [[1 3 4]\n [1 5 0]]\ntgt_out:\n [[3 4 2]\n [5 2 0]]\nmask:\n [[1. 1. 1.]\n [1. 1. 0.]]\nmasked_ce=0.6098\nbeam_seq=[4, 5], norm_score=-0.5600",
+      "hints": [
+        "Độ dài `max_len` của ma trận đích bằng `max(len(seq) for seq in tgt_seqs) + 1` vì mỗi câu phải chèn thêm `<bos>` ở `tgt_in` hoặc `<eos>` ở `tgt_out`.",
+        "Trong `masked_seq_cross_entropy`, dùng `log_probs = shifted - np.log(np.sum(np.exp(shifted), axis=-1, keepdims=True))` với `shifted = logits - np.max(logits, axis=-1, keepdims=True)` rồi chỉ cộng các vị trí có `tgt_out != pad_id`.",
+        "Trong `beam_search_decode`, khi một nhánh sinh ra `eos_id`, không thêm `eos_id` vào chuỗi đầu ra mà đánh dấu nhánh đó `ended = True` để giữ nguyên ở các bước sau trong khi các nhánh chưa kết thúc tiếp tục mở rộng."
+      ],
+      "solution": "from typing import Callable\nimport numpy as np\n\ndef build_seq2seq_batch_masks(\n    tgt_seqs: list[list[int]],\n    bos_id: int = 1,\n    eos_id: int = 2,\n    pad_id: int = 0,\n) -> tuple[np.ndarray, np.ndarray, np.ndarray]:\n    if not tgt_seqs:\n        raise ValueError(\"tgt_seqs không được rỗng.\")\n    if len({bos_id, eos_id, pad_id}) < 3:\n        raise ValueError(\"bos_id, eos_id và pad_id phải là ba chỉ số khác nhau.\")\n    n = len(tgt_seqs)\n    max_len = max(len(seq) for seq in tgt_seqs) + 1\n    tgt_in = np.full((n, max_len), pad_id, dtype=np.int64)\n    tgt_out = np.full((n, max_len), pad_id, dtype=np.int64)\n    for i, seq in enumerate(tgt_seqs):\n        for tok in seq:\n            if tok in (bos_id, eos_id, pad_id):\n                raise ValueError(f\"Chuỗi đích chứa token đặc biệt không hợp lệ ở nội dung: {tok}\")\n        in_row = [bos_id] + list(seq)\n        out_row = list(seq) + [eos_id]\n        tgt_in[i, : len(in_row)] = np.asarray(in_row, dtype=np.int64)\n        tgt_out[i, : len(out_row)] = np.asarray(out_row, dtype=np.int64)\n    mask = (tgt_out != pad_id).astype(np.float64)\n    return tgt_in, tgt_out, mask\n\ndef masked_seq_cross_entropy(\n    logits: np.ndarray,\n    tgt_out: np.ndarray,\n    pad_id: int = 0,\n) -> float:\n    logits_arr = np.asarray(logits, dtype=np.float64)\n    targets_arr = np.asarray(tgt_out, dtype=np.int64)\n    if logits_arr.ndim != 3:\n        raise ValueError(\"logits phải là mảng 3 chiều (N, T_y, V).\")\n    if targets_arr.shape != logits_arr.shape[:2]:\n        raise ValueError(\"Kích thước tgt_out phải khớp với hai trục đầu của logits.\")\n    mask = (targets_arr != pad_id).astype(np.float64)\n    valid_count = float(mask.sum())\n    if valid_count <= 0.0:\n        raise ValueError(\"Không có token hợp lệ nào khác pad_id để tính mất mát.\")\n    max_logits = np.max(logits_arr, axis=-1, keepdims=True)\n    shifted = logits_arr - max_logits\n    log_probs = shifted - np.log(np.sum(np.exp(shifted), axis=-1, keepdims=True))\n    n_idx = np.arange(targets_arr.shape[0])[:, None]\n    t_idx = np.arange(targets_arr.shape[1])[None, :]\n    target_log_probs = log_probs[n_idx, t_idx, targets_arr]\n    return float(-np.sum(target_log_probs * mask) / valid_count)\n\ndef beam_search_decode(\n    step_fn: Callable[[int, object], tuple[np.ndarray, object]],\n    init_state: object,\n    bos_id: int = 1,\n    eos_id: int = 2,\n    pad_id: int = 0,\n    max_len: int = 12,\n    beam_width: int = 2,\n    alpha: float = 0.6,\n) -> tuple[list[int], float]:\n    if beam_width < 1 or max_len < 1:\n        raise ValueError(\"beam_width và max_len phải >= 1.\")\n    beams: list[tuple[float, list[int], object, bool]] = [(0.0, [], init_state, False)]\n    for _ in range(max_len):\n        candidates: list[tuple[float, list[int], object, bool]] = []\n        all_ended = True\n        for score, seq, state, ended in beams:\n            if ended:\n                candidates.append((score, seq, state, True))\n                continue\n            all_ended = False\n            last_tok = seq[-1] if seq else bos_id\n            logits, next_state = step_fn(last_tok, state)\n            logits_arr = np.asarray(logits, dtype=np.float64)\n            shifted = logits_arr - np.max(logits_arr)\n            log_probs = shifted - np.log(np.sum(np.exp(shifted)))\n            top_indices = np.argsort(log_probs)[::-1]\n            added = 0\n            for idx in top_indices:\n                tok_id = int(idx)\n                if tok_id == pad_id:\n                    continue\n                new_score = score + float(log_probs[tok_id])\n                if tok_id == eos_id:\n                    candidates.append((new_score, seq, next_state, True))\n                else:\n                    candidates.append((new_score, seq + [tok_id], next_state, False))\n                added += 1\n                if added >= beam_width:\n                    break\n        if all_ended or not candidates:\n            break\n        candidates.sort(key=lambda item: item[0] / (max(1, len(item[1])) ** alpha), reverse=True)\n        beams = candidates[:beam_width]\n        if all(b[3] for b in beams):\n            break\n    best = max(beams, key=lambda item: item[0] / (max(1, len(item[1])) ** alpha))\n    return best[1], float(best[0] / (max(1, len(best[1])) ** alpha))",
+      "explanation": "Dịch pha `tgt_in`/`tgt_out` khớp từng bước Decoder, Masked Cross-Entropy loại bỏ hoàn toàn `<pad>` khỏi mẫu số và Beam Search chuẩn hóa độ dài chọn được nhánh tối ưu toàn cục `[4, 5]` thay vì tham lam `[3]`.",
+      "rubric": [
+        "Tạo đúng cấu trúc dịch phải giữa `tgt_in` (`<bos> + seq`) và `tgt_out` (`seq + <eos>`), đồng thời kiểm tra đầu vào hợp lệ.",
+        "Cài đặt `masked_seq_cross_entropy` ổn định số học (log-sum-exp) và loại bỏ hoàn toàn các vị trí `<pad>` khỏi cả tử số lẫn mẫu số.",
+        "Cài đặt Beam Search giữ đúng `beam_width` giả thuyết tốt nhất theo điểm chuẩn hóa độ dài và xử lý chính xác nhánh đã kết thúc với `<eos>`."
+      ],
+      "exerciseType": "apply",
+      "dataset": "Chuỗi đích tổng hợp (batch N=2) và đồ thị giải mã mẫu"
+    },
+    {
+      "id": "nlp-07-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa lỗi quên pack_padded_sequence và quên ignore_index trong Seq2Seq",
+      "dataset": "Batch câu nguồn có đệm <pad> và ma trận logits đích (2, 3, 4)",
+      "prompt": "Đoạn code Seq2Seq mắc 2 lỗi phổ biến: (1) chạy thẳng `gru(emb(x_padded))` qua cả các vị trí `<pad>=0` làm trạng thái ẩn cuối bị trôi lệch so với câu sạch `x_clean`; (2) quên `ignore_index=0` trong `F.cross_entropy` làm loss tụt giả tạo. Hãy viết hàm `fix_seq2seq_padding_bugs()` dùng `pack_padded_sequence` và `ignore_index=0`, trả về sai lệch trạng thái ẩn trước/sau khi sửa và giá trị `unmasked_ce` vs `masked_ce` làm tròn 6 chữ số.",
+      "starterCode": "import torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom torch.nn.utils.rnn import pack_padded_sequence\n\ndef fix_seq2seq_padding_bugs(seed: int = 42) -> dict[str, float]:\n    # TODO: So sánh naive gru(pad) vs pack_padded_sequence và unmasked vs masked CE\n    pass\n\nprint(fix_seq2seq_padding_bugs(seed=42))",
+      "sampleInput": "x_clean=[[4, 5]], x_padded=[[4, 5, 0, 0, 0]], targets=[[3, 2, 0], [3, 3, 2]]",
+      "sampleOutput": "{'drift_without_pack': 0.573029, 'drift_with_pack': 0.0, 'unmasked_ce': 0.388646, 'masked_ce': 0.455677}",
+      "hints": [
+        "Dùng `pack_padded_sequence(emb(x_padded), torch.tensor([2]), batch_first=True, enforce_sorted=False)` trước khi đưa vào `gru`.",
+        "Tính `F.cross_entropy(logits.reshape(-1, 4), targets.reshape(-1), ignore_index=0)` cho `masked_ce`."
+      ],
+      "solution": "import torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom torch.nn.utils.rnn import pack_padded_sequence\n\ndef fix_seq2seq_padding_bugs(seed: int = 42) -> dict[str, float]:\n    torch.manual_seed(seed)\n    emb = nn.Embedding(10, 4, padding_idx=0)\n    gru = nn.GRU(4, 6, batch_first=True)\n    x_clean = torch.tensor([[4, 5]], dtype=torch.long)\n    x_padded = torch.tensor([[4, 5, 0, 0, 0]], dtype=torch.long)\n    lens = torch.tensor([2], dtype=torch.long)\n    with torch.no_grad():\n        _, h_clean = gru(emb(x_clean))\n        _, h_naive = gru(emb(x_padded))\n        _, h_packed = gru(pack_padded_sequence(emb(x_padded), lens, batch_first=True, enforce_sorted=False))\n    targets = torch.tensor([[3, 2, 0], [3, 3, 2]], dtype=torch.long)\n    logits = torch.tensor(\n        [\n            [[0.0, 0.0, 0.0, 2.0], [0.0, 0.0, 1.5, 0.0], [4.0, 0.0, 0.0, 0.0]],\n            [[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 2.0], [0.0, 0.0, 2.0, 0.0]],\n        ],\n        dtype=torch.float32,\n    )\n    unmasked_ce = float(F.cross_entropy(logits.reshape(-1, 4), targets.reshape(-1)).item())\n    masked_ce = float(F.cross_entropy(logits.reshape(-1, 4), targets.reshape(-1), ignore_index=0).item())\n    return {\n        \"drift_without_pack\": round(float((h_clean - h_naive).abs().max().item()), 6),\n        \"drift_with_pack\": round(float((h_clean - h_packed).abs().max().item()), 6),\n        \"unmasked_ce\": round(unmasked_ce, 6),\n        \"masked_ce\": round(masked_ce, 6),\n    }",
+      "explanation": "`pack_padded_sequence` đưa sai lệch trạng thái ẩn Encoder về `0.0` (thay vì `0.573029`), còn `ignore_index=0` khôi phục đúng `Masked CE = 0.455677` thay cho `0.388646` bị kéo thấp giả tạo.",
+      "rubric": [
+        "Sử dụng `pack_padded_sequence` đúng chuẩn với `batch_first=True`.",
+        "Đặt `ignore_index=0` trong `F.cross_entropy` và khớp các con số kiểm chứng."
+      ]
+    }
+  ]
+}

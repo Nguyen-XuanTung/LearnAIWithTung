@@ -1,0 +1,227 @@
+{
+  "id": "ops-02",
+  "slug": "fastapi-streamlit-gradio-serving",
+  "course": "mlops",
+  "order": 2,
+  "title": "Xây dựng ML API với FastAPI, API Testing và Demo UI",
+  "englishTitle": "FastAPI Serving, Testing & Demo UI",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 15,
+  "prerequisites": [
+    "ops-01"
+  ],
+  "tags": [
+    "fastapi",
+    "streamlit",
+    "gradio",
+    "api-testing"
+  ],
+  "sources": [
+    "fastapi-docs",
+    "streamlit-docs",
+    "gradio-docs"
+  ],
+  "libraries": [
+    "fastapi",
+    "httpx",
+    "joblib",
+    "pydantic"
+  ],
+  "objectives": [
+    "Đóng gói mô hình đã huấn luyện thành REST API với FastAPI và kiểm tra dữ liệu đầu vào bằng Pydantic.",
+    "Viết test tự động gọi endpoint `/health` và `/predict` bằng `fastapi.testclient.TestClient`.",
+    "Biết cách tạo giao diện demo nhanh bằng Streamlit và Gradio kết nối tới Pipeline suy luận."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "tiers": {
+    "quick": "## Bài toán thực tế\n\nMột mô hình phân loại khách hàng rời mạng (`telecom_churn.csv`) sau khi được đóng gói thành `churn_bundle.joblib` ở bài `ops-01` vẫn chưa thể phục vụ hệ thống CRM hay ứng dụng web nếu chưa có giao diện lập trình qua mạng (**REST API**) hoặc giao diện thử nghiệm trực quan cho đội kinh doanh. Nếu viết server thủ công mà không kiểm tra kiểu dữ liệu JSON gửi lên, một giá trị âm (`monthly_fee = -100`) hoặc chuỗi sai chính tả (`contract_type = \"Lifetime\"`) có thể lọt thẳng vào mô hình và trả về xác suất vô nghĩa. Bài học này hướng dẫn cách xây dựng REST API chuẩn sản xuất với **FastAPI** và **Pydantic**, kiểm thử tự động toàn bộ endpoint ngoại tuyến bằng **`TestClient`**, và kết nối với giao diện demo nhanh qua **Streamlit** và **Gradio**.\n\n## Lý thuyết đủ dùng\n\nKiến trúc phục vụ mô hình (Model Serving) chuẩn thực tế tách bạch ba tầng rõ ràng:\n\n1. **Tầng xác thực Schema với `Pydantic` (`BaseModel`):**\n   - Định nghĩa chặt chẽ kiểu dữ liệu, giá trị mặc định cho phép thiếu (`usage_gb: float | None = None`) và miền giá trị hợp lệ bằng `Field(..., gt=0.0, le=5000.0)` hoặc `Literal[\"Month-to-month\", \"One year\", \"Two year\"]`.\n   - Mọi request sai định dạng đều bị `FastAPI` tự động chặn ngay ở cửa với mã HTTP **`422 Unprocessable Entity`** trước khi chạm tới hàm `predict_proba` của mô hình.\n2. **Tầng dịch vụ `FastAPI` (`/health`, `/predict`, `/predict/batch`):**\n   - Nạp file `.joblib` **một lần duy nhất** lúc khởi tạo `app` (không đọc lại từ ổ cứng mỗi request!).\n   - Bắt buộc có endpoint `GET /health` trả về `status`, `model_loaded` và `model_version` để Docker (`HEALTHCHECK`) hoặc Kubernetes biết dịch vụ đã sẵn sàng nhận lưu lượng.\n   - Hỗ trợ cả `POST /predict` (1 khách hàng) và `POST /predict/batch` (tối đa 100 khách hàng/lần) để tối ưu hiệu năng vector hóa.\n3. **Kiểm thử API tự động với `fastapi.testclient.TestClient`:**\n   - `TestClient(app)` (chạy trên nền `httpx`) cho phép gửi request `GET`/`POST` giả lập trực tiếp vào ứng dụng `FastAPI` trong bộ nhớ mà không cần mở cổng mạng hay chạy `uvicorn` nền, cực kỳ thuận tiện cho CI/CD và Google Colab.\n4. **Tầng Demo UI nhanh (`Streamlit` và `Gradio`):**\n   - Khi cần thuyết trình với khách hàng hoặc cho đội vận hành nhập thử thông số trên trình duyệt, `Streamlit` (`st.form`, `st.slider`) hoặc `Gradio` (`gr.Interface`) chỉ cần vài chục dòng code gọi `httpx.post(\"http://localhost:8000/predict\", json=...)`.\n\n![Sơ đồ triển khai ML API bằng FastAPI, Pydantic, TestClient và Demo UI](/diagrams/ops-02.svg)\n\n**Quan sát hình:** Khối 1 minh họa người dùng tương tác qua Streamlit/Gradio gửi JSON payload. Khối 2 thể hiện lõi xử lý: `Pydantic ChurnRequest` lọc bỏ payload lỗi (`422`), còn payload hợp lệ đi qua `churn_bundle.joblib` (đã nạp 1 lần) tới các endpoint `/health`, `/predict`, `/predict/batch`. Khối 3 trình bày kết quả kiểm thử tự động offline bằng `TestClient` cho cả ca rủi ro cao (`0.9242`), ca thiếu `usage_gb = null` (`0.0879`), ca sai dữ liệu (`422`) và batch scoring (`16.65 ms`).\n\n**Khi nào dùng và giới hạn:**\n- **Nên dùng:** `FastAPI` + `Pydantic` cho mọi dịch vụ ML API cần tốc độ cao, tài liệu OpenAPI `/docs` tự động và kiểm soát schema nghiêm ngặt; `Streamlit`/`Gradio` cho bản prototype demo nội bộ.\n- **Hạn chế:** `Streamlit` chạy lại toàn bộ script từ trên xuống mỗi lần người dùng bấm nút nên không phù hợp làm API backend chịu tải cao; với mô hình nặng (Deep Learning) cần dùng `lifespan` event bất đồng bộ hoặc cơ chế gộp lô động (`dynamic batching`).\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `fastapi` ([tài liệu](https://fastapi.tiangolo.com/)) | Xây dựng REST API bất đồng bộ kèm kiểm thử nội bộ qua `TestClient` | `FastAPI`, `@app.get`, `@app.post`, `TestClient` | HTTP JSON -> JSON Response + mã HTTP | Nạp `joblib.load()` bên trong hàm `@app.post(\"/predict\")` khiến mỗi request phải đọc lại file từ đĩa | `Flask`, `Litestar`, `BentoML` |\n| `pydantic` ([tài liệu](https://docs.pydantic.dev/)) | Khai báo và ép kiểu schema request/response tự động | `BaseModel`, `Field`, `Literal`, `model_dump()` | JSON thô -> đối tượng Python đã kiểm chứng | Dùng nhầm `.dict()` (Pydantic v1) thay vì `.model_dump()` trên Pydantic v2 | `marshmallow`, `attrs` |\n| `httpx` ([tài liệu](https://www.python-httpx.org/)) | Client HTTP hiện đại được `TestClient` dùng bên dưới và dùng trong Demo UI gọi API | `httpx.post`, `httpx.Client` | URL + JSON -> `Response` | Quên đặt `timeout=5.0` khi UI gọi API làm treo giao diện nếu server chậm | `requests`, `aiohttp` |\n| `streamlit` / `gradio` ([docs](https://docs.streamlit.io/)) | Tạo web demo tương tác cho đội nghiệp vụ dùng thử mô hình | `st.form`, `gr.Interface` | Widget người dùng -> gọi API hiển thị kết quả | Nhúng thẳng code huấn luyện nặng vào file Streamlit làm app treo khi nhiều người mở | `Dash`, frontend React gọi FastAPI |\n\n## Workflow thực tế\n\n1. **Chuẩn bị Artifact từ bước huấn luyện:** Xuất `Pipeline` phân loại Churn (`telecom_churn.csv`) kèm ngưỡng và phiên bản bằng `joblib.dump`.\n2. **Định nghĩa Pydantic Schemas (`ChurnRequest`, `ChurnResponse`, `BatchChurnRequest`):** Đặt rõ `ge`/`gt`/`le` cho số, `Literal[...]` cho biến phân loại và `| None = None` cho biến cho phép thiếu (`usage_gb`).\n3. **Viết hàm `build_ml_api(artifact_path)`:** Nạp `joblib` một lần khi khởi tạo `FastAPI`, viết hàm dùng chung `_score_rows` phục vụ cả `/predict` lẫn `/predict/batch` và khai báo `/health`.\n4. **Chạy bộ Test tự động với `TestClient`:** Kiểm tra ít nhất 4 kịch bản: `/health` (`200`), `/predict` hợp lệ (`200`), `/predict` chứa `null` hợp lệ (`200`), `/predict` sai ràng buộc (`422`) và `/predict/batch` (`200`).\n5. **Tách rời Demo UI (`Streamlit` / `Gradio`) gọi qua HTTP API:** Kết nối giao diện demo tới `/predict` thông qua `httpx.post(..., timeout=5.0)` thay vì trộn logic ML vào code giao diện.",
+    "summary": "## Tổng kết nhanh\n\n- Sử dụng **FastAPI** kết hợp **Pydantic (`BaseModel`, `Field`, `Literal`)** để tự động chặn dữ liệu lỗi bằng mã `422` trước khi gọi mô hình.\n- Luôn nạp model bundle từ `joblib` **một lần lúc khởi động** và cung cấp endpoint `GET /health` kèm `model_version` phục vụ giám sát hạ tầng.\n- Dùng `fastapi.testclient.TestClient` để kiểm thử tự động toàn bộ luồng `/health`, `/predict`, xử lý `null` và lỗi `422` ngay trong script/CI mà không cần bật server thật.\n- Xây dựng Demo UI bằng **Streamlit** hoặc **Gradio** giao tiếp với FastAPI qua HTTP JSON (`httpx`) để giữ ranh giới kiến trúc sạch giữa giao diện và mô hình.",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode hoàn chỉnh tại `examples/mlops/ops-02.py` minh họa quy trình đóng gói và kiểm thử API hoàn chỉnh mà không cần mở cổng mạng hay cài đặt thêm server phụ thuộc:\n\n1. **Khối huấn luyện Artifact (`train_and_export_churn_model`):** Chia `telecom_churn.csv` `80/20` phân tầng, fit `Pipeline(ColumnTransformer + LogisticRegression)` và xuất bundle gồm `pipeline`, `version = \"churn-lr-1.0.0\"`, `feature_columns`, `threshold = 0.50`, `test_auc` vào `TemporaryDirectory`.\n2. **Khối Schema & Ứng dụng FastAPI (`ChurnRequest`, `ChurnResponse`, `build_ml_api`):** Khai báo đầy đủ ràng buộc Pydantic v2 (`Field(..., gt=0.0, le=5000.0)`, `Literal[\"Month-to-month\", \"One year\", \"Two year\"]`, `usage_gb: float | None = Field(default=None)`). Hàm `build_ml_api` nạp bundle một lần và định nghĩa `/health`, `/predict`, `/predict/batch` dùng chung hàm `_score_rows` để tránh lặp code.\n3. **Khối kiểm thử tích hợp (`run_api_tests`):** Dùng `TestClient(app)` bắn 5 request thật qua luồng ASGI: kiểm tra `/health`, dự đoán ca rủi ro cao, dự đoán ca thiếu `usage_gb: None`, kiểm tra `422` với `monthly_fee: -100` và `contract_type: \"Lifetime\"`, và kiểm tra `/predict/batch`.\n4. **Khối mẫu Demo UI (`STREAMLIT_DEMO_SNIPPET`, `GRADIO_DEMO_SNIPPET`):** Cung cấp cấu hình hoàn chỉnh cho Streamlit (`17` dòng) và Gradio (`12` dòng) gọi endpoint `/predict` bằng `httpx.post` (được lưu dạng chuỗi cấu hình để script chạy sạch trong môi trường CI không cài Streamlit/Gradio).\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/mlops/ops-02.py`, kết quả kiểm thử tích hợp `TestClient` thu được như sau:\n\n1. **Kiểm tra trạng thái `/health`:** Trả về HTTP `200` với `{'status': 'ok', 'model_loaded': True, 'model_version': 'churn-lr-1.0.0', 'test_auc': 0.8436}`.\n2. **Dự đoán ca rủi ro cao (`POST /predict`):** Với khách hàng `tenure_months=2, monthly_fee=350.0, usage_gb=18.5, support_tickets=4, contract_type=\"Month-to-month\"`, API trả về `{'churn_probability': 0.9242, 'will_churn': True, 'risk_tier': 'HIGH', 'model_version': 'churn-lr-1.0.0'}`.\n3. **Dự đoán khi thiếu `usage_gb: null`:** Khách hàng `Two year, support_tickets=0, usage_gb=None` không gây lỗi `NaN` mà được `SimpleImputer(median)` xử lý trơn tru và trả về `{'churn_probability': 0.0879, 'will_churn': False, 'risk_tier': 'LOW', 'model_version': 'churn-lr-1.0.0'}`.\n4. **Chặn dữ liệu lỗi và đo hiệu năng:** Payload chứa `monthly_fee = -100.0` và `contract_type = \"Lifetime\"` bị Pydantic chặn ngay với mã trạng thái **`422`**; `/predict/batch` chấm `2` bản ghi thành công và tổng độ trễ ASGI qua `TestClient` chỉ mất **`16.65 ms`**.\n\n## AI Coding Practice\n\nKhi yêu cầu AI xây dựng API phục vụ mô hình ML bằng FastAPI, hãy nêu rõ cấu trúc Pydantic, endpoint và test bằng `TestClient`:\n\n```text\nTôi đã có mô hình phân loại churn lưu bằng joblib gồm dict {\"pipeline\", \"version\", \"feature_columns\", \"threshold\"}.\nHãy viết script Python dùng fastapi, pydantic và joblib:\n1. Định nghĩa Pydantic v2 BaseModel ChurnRequest (chặn monthly_fee > 0, tenure_months >= 0, contract_type thuộc Literal[\"Month-to-month\", \"One year\", \"Two year\"], cho phép usage_gb: float | None = None).\n2. Xây dựng FastAPI app nạp joblib 1 lần khi khởi tạo với 3 route: GET /health, POST /predict và POST /predict/batch.\n3. Viết hàm test dùng fastapi.testclient.TestClient kiểm tra HTTP 200 cho /health, /predict hợp lệ, /predict có usage_gb=None, và HTTP 422 khi monthly_fee âm hoặc contract_type sai.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `joblib.load()` có được gọi **bên ngoài** hàm `@app.post(\"/predict\")` (chỉ nạp 1 lần khi startup) không?\n- [ ] Pydantic model có dùng `.model_dump()` (chuẩn v2) thay cho `.dict()` (deprecated) và có khai báo `| None = None` cho cột có thể thiếu không?\n- [ ] Endpoint `POST /predict` có trả về đầy đủ `model_version` để truy vết khi xảy ra sự cố không?\n- [ ] Bộ test bằng `TestClient` có kiểm tra cả đường thành công (`200`) lẫn đường bị từ chối (`422`) không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nKhi đưa FastAPI lên môi trường thực tế bằng `uvicorn app.main:app --workers 4`, cần nắm hai điểm kỹ thuật quan trọng về đồng thời (concurrency) và hiệu năng:\n\n1. **`def predict(...)` đồng bộ vs `async def predict(...)`:** Trong FastAPI, hàm `async def` chạy trực tiếp trên vòng lặp sự kiện chính (event loop). Vì `scikit-learn` / `LightGBM` thực hiện tính toán CPU-bound đồng bộ, nếu viết `async def predict(...)` rồi gọi thẳng `pipe.predict_proba(...)` bên trong, một request nặng sẽ chặn đứng toàn bộ event loop (kể cả `/health` cũng bị treo). Viết bằng hàm **`def predict_one(...)` thông thường** (như trong `ops-02.py`) khiến FastAPI tự động đẩy tác vụ CPU vào threadpool riêng, giữ `/health` luôn phản hồi tức thì.\n2. **Đa tiến trình (`--workers`) và bộ nhớ RAM:** Mỗi worker của `uvicorn`/`gunicorn` là một tiến trình Python độc lập tự nạp bản sao `churn_bundle.joblib` vào RAM. Nếu mô hình nhỏ (`2 KB` đến `50 MB`) như dữ liệu bảng, chạy `4` workers rất hiệu quả; nhưng nếu phục vụ mô hình nhúng/LLM nặng hàng GB, phải giới hạn số worker hoặc dùng chung dịch vụ suy luận chuyên dụng để tránh tràn OOM RAM container.\n\n## Tài liệu chính thức và tham khảo\n\n- FastAPI Documentation (`fastapi-docs`), *Testing (`TestClient`)*, *Request Body (`Pydantic BaseModel`)* và *Deployment (`uvicorn`, `async` vs `def`)*.\n- Streamlit Documentation (`streamlit-docs`), *Forms (`st.form`) & Execution Model*.\n- Gradio Documentation (`gradio-docs`), *Quickstart (`gr.Interface`)*."
+  },
+  "tierHeadings": {
+    "quick": [
+      {
+        "level": 2,
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
+      }
+    ],
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      }
+    ],
+    "deep": [
+      {
+        "level": 2,
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
+      }
+    ]
+  },
+  "readingStats": {
+    "quickWords": 997,
+    "summaryWords": 113,
+    "practiceWords": 478,
+    "deepWords": 241,
+    "defaultWords": 1110,
+    "totalWords": 1829,
+    "quickMinutes": 8,
+    "practiceMinutes": 11,
+    "deepMinutes": 3
+  },
+  "diagramUrl": "diagrams/ops-02.svg",
+  "quizzes": [
+    {
+      "id": "ops-02-q1",
+      "type": "single_choice",
+      "question": "Trong `FastAPI` phục vụ mô hình `scikit-learn` / `LightGBM` (tác vụ CPU-bound đồng bộ), vì sao ta nên viết route `/predict` bằng `def predict(...)` thay vì `async def predict(...)`?",
+      "options": [
+        "Vì `TestClient` chỉ kiểm thử được hàm `def` thông thường",
+        "Vì `async def` không hỗ trợ Pydantic `BaseModel`",
+        "Vì `def` tự động lưu cache JSON trên ổ cứng",
+        "Vì `def` giúp FastAPI tự động đẩy hàm suy luận CPU vào threadpool riêng, tránh làm treo vòng lặp sự kiện (event loop) và giữ `/health` luôn phản hồi tức thì"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Hàm `async def` chạy trực tiếp trên event loop chính; nếu gọi `pipe.predict_proba(...)` đồng bộ nặng bên trong, toàn bộ server sẽ bị chặn cho tới khi tính xong."
+    },
+    {
+      "id": "ops-02-q2",
+      "type": "single_choice",
+      "question": "Khi client gửi JSON chứa `monthly_fee: -50.0` và `contract_type: 'Lifetime'` tới route `POST /predict` đã gắn `ChurnPayload(BaseModel)`, chuyện gì xảy ra?",
+      "options": [
+        "`FastAPI` trả mã HTTP `422 Unprocessable Entity` ngay tại tầng Pydantic trước khi chạm tới `pipe.predict_proba`",
+        "Mô hình cố dự đoán và trả về xác suất âm",
+        "Server sập với mã HTTP `500 Internal Server Error`",
+        "Pydantic tự động đổi `-50.0` thành `+50.0`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Các ràng buộc `Field(..., gt=0.0)` và `Literal['Month-to-month', 'One year', 'Two year']` chặn mọi dữ liệu lỗi ngay ở lớp kiểm chứng đầu vào với mã HTTP `422`."
+    },
+    {
+      "id": "ops-02-q3",
+      "type": "true_false",
+      "question": "Với `fastapi.testclient.TestClient(app)`, ta có thể kiểm thử tự động các endpoint `/health` và `/predict` hoàn toàn ngoại tuyến trong Python hoặc CI/CD mà không cần mở cổng mạng hay chạy `uvicorn` nền.",
+      "correctAnswer": true,
+      "explanation": "Đúng. `TestClient` gọi trực tiếp vào giao diện ASGI của đối tượng `FastAPI` trong bộ nhớ thông qua `httpx`."
+    },
+    {
+      "id": "ops-02-q4",
+      "type": "code_output",
+      "question": "Đoạn code phân tầng rủi ro trong endpoint `/predict` sau in ra kết quả nào?\n```python\ndef risk_tier(prob):\n    return 'HIGH' if prob >= 0.65 else ('MEDIUM' if prob >= 0.35 else 'LOW')\nprint(risk_tier(0.9242), risk_tier(0.0879))\n```",
+      "options": [
+        "HIGH MEDIUM",
+        "HIGH LOW",
+        "MEDIUM LOW",
+        "LOW HIGH"
+      ],
+      "correctAnswer": 1,
+      "explanation": "`0.9242 >= 0.65` cho ra `'HIGH'`, còn `0.0879 < 0.35` cho ra `'LOW'`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ops-02-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Đánh giá thiết kế Route và Vòng đời Nạp Model trong FastAPI",
+      "dataset": "Thiết kế kiến trúc FastAPI cho Pipeline scikit-learn",
+      "prompt": "Viết hàm `explain_sync_vs_async_route()` trả về dictionary 3 khóa:\n1. `'prefer_sync_def_for_sklearn'`: Bool cho biết có nên dùng `def` thường cho suy luận CPU-bound `scikit-learn` không.\n2. `'blocks_event_loop_if_async_def'`: Bool cho biết hàm `async def` chứa `pipe.predict_proba` nặng có làm nghẽn event loop không.\n3. `'load_model_per_request'`: Bool cho biết có nên gọi `joblib.load()` mỗi lần nhận request `/predict` không.",
+      "starterCode": "def explain_sync_vs_async_route() -> dict[str, object]:\n    # Trả về 3 đánh giá kiến trúc chuẩn FastAPI\n    pass\n\nprint(explain_sync_vs_async_route())",
+      "sampleInput": "Kiến trúc FastAPI phục vụ Pipeline joblib",
+      "sampleOutput": "{'prefer_sync_def_for_sklearn': True, 'blocks_event_loop_if_async_def': True, 'load_model_per_request': False}",
+      "hints": [
+        "Dùng `def` cho phép FastAPI chạy trong threadpool không nghẽn event loop.",
+        "Model bundle phải nạp đúng 1 lần lúc khởi tạo ứng dụng, không đọc đĩa mỗi request."
+      ],
+      "solution": "def explain_sync_vs_async_route() -> dict[str, object]:\n    return {\n        \"prefer_sync_def_for_sklearn\": True,\n        \"blocks_event_loop_if_async_def\": True,\n        \"load_model_per_request\": False,\n    }",
+      "explanation": "Nạp model một lần khi startup và dùng route `def` đồng bộ cho suy luận CPU giúp FastAPI phục vụ đồng thời nhiều request mà không khóa `/health`.",
+      "rubric": [
+        "Hiểu đúng cơ chế threadpool của `def` vs event loop của `async def`.",
+        "Tránh lỗi nạp lại model từ đĩa ở mỗi request."
+      ]
+    },
+    {
+      "id": "ops-02-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Xây dựng ứng dụng FastAPI kèm Pydantic validation",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Hoàn thiện hàm `build_test_churn_app(df)` huấn luyện `Pipeline(ColumnTransformer + LogisticRegression)` trên `80%` dữ liệu `telecom_churn.csv` (`stratify=y, random_state=42`), tạo đối tượng `FastAPI()` có route `GET /health` trả về `{'status': 'ok', 'model_loaded': True}` và route `POST /predict` nhận `ChurnPayload` (dùng Pydantic `Field` kiểm tra `monthly_fee > 0`, `usage_gb: float | None = None`, `contract_type` thuộc `Literal['Month-to-month', 'One year', 'Two year']`) trả về `churn_probability` và `will_churn`.",
+      "starterCode": "from typing import Literal\nimport numpy as np\nimport pandas as pd\nfrom fastapi import FastAPI\nfrom fastapi.testclient import TestClient\nfrom pydantic import BaseModel, Field\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\nFEATURE_COLS = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\", \"contract_type\", \"payment_method\"]\n\nclass ChurnPayload(BaseModel):\n    tenure_months: int = Field(..., ge=0, le=120)\n    monthly_fee: float = Field(..., gt=0.0, le=5000.0)\n    usage_gb: float | None = Field(default=None, ge=0.0, le=1000.0)\n    support_tickets: int = Field(..., ge=0, le=50)\n    is_vip: Literal[0, 1] = 0\n    contract_type: Literal[\"Month-to-month\", \"One year\", \"Two year\"]\n    payment_method: str = Field(..., min_length=2)\n\ndef build_test_churn_app(df: pd.DataFrame) -> FastAPI:\n    # Huấn luyện Pipeline và trả về đối tượng FastAPI có /health và /predict\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\napp_test = build_test_churn_app(df)\nprint(TestClient(app_test).get(\"/health\").json())",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'status': 'ok', 'model_loaded': True}",
+      "hints": [
+        "Gọi `row = pd.DataFrame([payload.model_dump()])[FEATURE_COLS]` trong route `/predict`.",
+        "Trả về `{'churn_probability': prob, 'will_churn': prob >= 0.5}`."
+      ],
+      "solution": "def build_test_churn_app(df: pd.DataFrame) -> FastAPI:\n    X = df[FEATURE_COLS]\n    y = df[\"churn\"].to_numpy(dtype=np.int64)\n    X_tr, _, y_tr, _ = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), [\"contract_type\", \"payment_method\"]),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=SEED))]).fit(X_tr, y_tr)\n    app = FastAPI()\n    @app.get(\"/health\")\n    def health() -> dict[str, object]:\n        return {\"status\": \"ok\", \"model_loaded\": True}\n    @app.post(\"/predict\")\n    def predict(payload: ChurnPayload) -> dict[str, object]:\n        row = pd.DataFrame([payload.model_dump()])[FEATURE_COLS]\n        prob = round(float(pipe.predict_proba(row)[0, 1]), 4)\n        return {\"churn_probability\": prob, \"will_churn\": prob >= 0.5}\n    return app",
+      "explanation": "Ứng dụng `FastAPI` nạp sẵn `pipe` một lần trong phạm vi đóng gói (closure), dùng `payload.model_dump()` (Pydantic v2) chuyển JSON thành DataFrame đúng thứ tự `FEATURE_COLS`.",
+      "rubric": [
+        "Đóng gói `Pipeline` tiền xử lý để hỗ trợ `usage_gb=None`.",
+        "Định nghĩa chính xác 2 route `/health` và `/predict`."
+      ]
+    },
+    {
+      "id": "ops-02-ex3",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Kiểm thử tích hợp API bằng TestClient (200 OK và 422 Validation)",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `verify_api_with_testclient(df)` sử dụng `TestClient(build_test_churn_app(df))` gửi 4 request: `GET /health`, `POST /predict` hợp lệ (`tenure_months=2, monthly_fee=350.0, usage_gb=18.5, support_tickets=4, is_vip=0, contract_type='Month-to-month', payment_method='E-wallet'`), `POST /predict` có `usage_gb=None` (`tenure_months=24, monthly_fee=200.0, support_tickets=0, is_vip=1, contract_type='Two year', payment_method='Cash'`), và `POST /predict` sai schema (`monthly_fee=-50.0, contract_type='Invalid'`). Trả về status code và xác suất tương ứng.",
+      "starterCode": "from fastapi.testclient import TestClient\n\ndef verify_api_with_testclient(df: pd.DataFrame) -> dict[str, object]:\n    # Chạy 4 request qua TestClient và trả về status + xác suất\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(verify_api_with_testclient(df))",
+      "sampleInput": "datasets/telecom_churn.csv + 4 kịch bản HTTP request",
+      "sampleOutput": "{'health_status': 200, 'valid_status': 200, 'valid_prob': 0.9242, 'null_usage_status': 200, 'null_usage_prob': 0.0142, 'invalid_status': 422}",
+      "hints": [
+        "Gọi `client.get('/health')` và `client.post('/predict', json=...)`.",
+        "Truy cập `r.status_code` và `r.json()['churn_probability']`."
+      ],
+      "solution": "def verify_api_with_testclient(df: pd.DataFrame) -> dict[str, object]:\n    app = build_test_churn_app(df)\n    client = TestClient(app)\n    r_h = client.get(\"/health\")\n    r_ok = client.post(\"/predict\", json={\"tenure_months\": 2, \"monthly_fee\": 350.0, \"usage_gb\": 18.5, \"support_tickets\": 4, \"is_vip\": 0, \"contract_type\": \"Month-to-month\", \"payment_method\": \"E-wallet\"})\n    r_null = client.post(\"/predict\", json={\"tenure_months\": 24, \"monthly_fee\": 200.0, \"usage_gb\": None, \"support_tickets\": 0, \"is_vip\": 1, \"contract_type\": \"Two year\", \"payment_method\": \"Cash\"})\n    r_bad = client.post(\"/predict\", json={\"tenure_months\": 2, \"monthly_fee\": -50.0, \"usage_gb\": 10.0, \"support_tickets\": 1, \"is_vip\": 0, \"contract_type\": \"Invalid\", \"payment_method\": \"Cash\"})\n    return {\"health_status\": r_h.status_code, \"valid_status\": r_ok.status_code, \"valid_prob\": r_ok.json()[\"churn_probability\"], \"null_usage_status\": r_null.status_code, \"null_usage_prob\": r_null.json()[\"churn_probability\"], \"invalid_status\": r_bad.status_code}",
+      "explanation": "TestClient chứng thực cả luồng thành công (`200`), luồng điền thiếu (`usage_gb=None -> 200`) và luồng từ chối schema sai (`422`) mà không cần bật server ngoài.",
+      "rubric": [
+        "Kiểm tra đủ cả `200` và `422` bằng `TestClient`."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

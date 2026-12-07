@@ -1,0 +1,153 @@
+{
+  "lessonId": "nlp-12",
+  "quizzes": [
+    {
+      "id": "nlp12-q1",
+      "type": "single_choice",
+      "question": "Việc kết hợp đặc trưng từ vựng (word 1,2-gram) và đặc trưng ký tự con (char_wb 3-gram) trong bài toán phân loại cảm xúc tiếng Việt giải quyết nhược điểm nào?",
+      "options": [
+        "Xóa bỏ toàn bộ dấu tiếng Việt trước khi phân loại.",
+        "Tăng dung lượng file model lên gấp 1,000 lần.",
+        "Giảm tổn thất thông tin khi gặp từ lạ (OOV), chữ viết không dấu hoặc biến thể từ mới so với chỉ dùng từ đơn.",
+        "Bỏ qua hoàn toàn bước chuẩn hóa Unicode NFC."
+      ],
+      "correctAnswer": 2,
+      "explanation": "Đặc trưng ký tự con chia sẻ chung các hình vị 3 ký tự giữa các biến thể từ mới/cũ hoặc viết tắt, làm mô hình bền vững hơn hẳn khi ra ngoài thực tế."
+    },
+    {
+      "id": "nlp12-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Khi xuất xưởng mô hình bằng joblib.dump(pipeline, path), chỉ cần lưu riêng bộ phân loại LinearSVC/LogisticRegression là đủ mà không cần lưu kèm TfidfVectorizer.",
+      "correctAnswer": false,
+      "explanation": "Nếu không lưu đúng bộ TfidfVectorizer (và FeatureUnion) đã fit trên Train bên trong Pipeline, ánh xạ cột từ vựng lúc phục vụ sẽ sai lệch hoàn toàn hoặc không transform được văn bản thô."
+    },
+    {
+      "id": "nlp12-q3",
+      "type": "code_output",
+      "question": "Đoạn code kiểm tra Train-Serve Parity sau in ra kết quả gì?\n```python\nimport numpy as np\np_orig = 0.321226\np_loaded = 0.321226\nprint(np.isclose(p_orig, p_loaded, atol=1e-9))\n```",
+      "options": [
+        "False",
+        "None",
+        "AssertionError",
+        "True"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Sau khi nạp lại từ tệp .joblib, pipeline cho xác suất khớp tuyệt đối tới mức sai số máy tính (True)."
+    },
+    {
+      "id": "nlp12-q4",
+      "type": "single_choice",
+      "question": "Khi cả TF-IDF + LogisticRegression (~8 ms) và Neural Subword PyTorch (~1630 ms) cùng đạt Challenge F1 = 1.0 và Group Test F1 = 0.7636, lựa chọn triển khai hợp lý cho tầng lọc CPU ban đầu là gì?",
+      "options": [
+        "Chọn TF-IDF + LogisticRegression đóng gói joblib (~11 KB) để phục vụ tức thì, và chỉ chuyển ca phân vân sang mô hình sâu hoặc GenAI khi cần.",
+        "Luôn chọn mô hình tốn nhiều mili-giây nhất.",
+        "Bỏ bước GroupShuffleSplit để lấy độ chính xác 99% giả tạo.",
+        "Không cần chạy Error Analysis trước khi deploy."
+      ],
+      "correctAnswer": 0,
+      "explanation": "Trong kỹ thuật AI thực chiến, nếu chất lượng ngang bằng thì luôn ưu tiên mô hình nhẹ, giải thích được, dễ bảo trì và nhanh hơn gấp 200 lần."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "nlp12-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Bộ tiền xử lý NFC và trích song song từ với char-3gram",
+      "dataset": "Câu phản hồi tiếng Việt kèm thẻ HTML",
+      "prompt": "Viết hàm `preprocess_vietnamese_review(text)` chuẩn hóa NFC, hạ chữ thường, làm sạch ký tự thừa nhưng giữ nguyên từ tiếng Việt; cùng hàm `extract_word_and_char3(text)` trả về danh sách kết hợp từ đơn và mảnh ký tự con 3-gram dạng `c3:<mảnh>` với biên `<` và `>`.",
+      "starterCode": "import re\nimport unicodedata\n\ndef preprocess_vietnamese_review(text: str) -> str:\n    # TODO: NFC -> lower -> xóa HTML/URL -> bỏ dấu câu nhiễu\n    pass\n\ndef extract_word_and_char3(text: str) -> list[str]:\n    # TODO: Kết hợp từ đơn và ký tự con 3-gram có biên '<' và '>'\n    pass\n\nclean = preprocess_vietnamese_review(\"<b>Pin</b> tụt nhanh!!!\")\ntoks = extract_word_and_char3(\"<b>Pin</b> tụt nhanh!!!\")\nprint(f\"clean={clean!r}\")\nprint(f\"prefix6={toks[:6]} | total={len(toks)}\")",
+      "sampleInput": "'<b>Pin</b> tụt nhanh!!!'",
+      "sampleOutput": "clean='pin tụt nhanh'\nprefix6=['pin', 'c3:<pi', 'c3:pin', 'c3:in>', 'tụt', 'c3:<tụ'] | total=14",
+      "hints": [
+        "Xóa HTML/URL bằng `re.sub(r'<[^>]+>|https?://\\S+', ' ', nfc)`.",
+        "Với mỗi từ `w`, bọc biên `'<' + w + '>'` trước khi trượt cửa sổ độ dài 3."
+      ],
+      "solution": "import re\nimport unicodedata\n\ndef preprocess_vietnamese_review(text: str) -> str:\n    nfc = unicodedata.normalize(\"NFC\", str(text)).lower()\n    nfc = re.sub(r\"<[^>]+>|https?://\\S+\", \" \", nfc)\n    nfc = re.sub(r\"[^\\w\\s]\", \" \", nfc, flags=re.UNICODE)\n    return re.sub(r\"\\s+\", \" \", nfc).strip()\n\ndef extract_word_and_char3(text: str) -> list[str]:\n    clean = preprocess_vietnamese_review(text)\n    tokens: list[str] = []\n    for w in clean.split():\n        tokens.append(w)\n        padded = f\"<{w}>\"\n        if len(padded) >= 3:\n            for i in range(len(padded) - 2):\n                tokens.append(f\"c3:{padded[i : i + 3]}\")\n    return tokens",
+      "explanation": "Biểu diễn song song từ đơn và hình vị 3 ký tự chuẩn NFC giúp không bỏ sót tín hiệu khi gặp từ mới hoặc thiếu dấu.",
+      "rubric": [
+        "Chuẩn hóa NFC và làm sạch HTML an toàn.",
+        "Sinh đúng tập 3-gram từ các từ có biên `<` và `>`."
+      ]
+    },
+    {
+      "id": "nlp12-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Pipeline TF-IDF(1,2) với LogisticRegression và LinearSVC",
+      "dataset": "datasets/product_reviews_vi.csv kèm 8 câu Challenge Set",
+      "prompt": "Nạp `product_reviews_vi.csv` có fallback URL GitHub, chia bằng `GroupShuffleSplit`, xây dựng Pipeline dùng `TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, token_pattern=r'(?u)\\b\\w+\\b')` cho cả `LogisticRegression` và `LinearSVC`, rồi đo Group Test Macro-F1 và Challenge F1.",
+      "starterCode": "import re\nimport unicodedata\nfrom pathlib import Path\nimport numpy as np\nimport pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.svm import LinearSVC\n\nGITHUB_RAW_URL = \"https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv\"\n\ndef evaluate_tfidf_pipelines(data_path: Path) -> dict[str, dict[str, float]]:\n    # TODO: Huấn luyện Pipeline LogisticRegression(C=2.0) và LinearSVC(C=1.0)\n    pass\n\nres = evaluate_tfidf_pipelines(Path(\"datasets/product_reviews_vi.csv\"))\nfor k, v in res.items():\n    print(f\"{k:18s} -> {v}\")",
+      "sampleInput": "datasets/product_reviews_vi.csv + 8 câu Challenge Set",
+      "sampleOutput": "LogisticRegression -> {'group_test_f1': 0.7636, 'challenge_f1': 1.0}\nLinearSVC          -> {'group_test_f1': 0.7636, 'challenge_f1': 1.0}",
+      "hints": [
+        "Dùng `TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, token_pattern=r'(?u)\\b\\w+\\b')`.",
+        "Đặt `C=2.0` cho `LogisticRegression` và `C=1.0` cho `LinearSVC` với `random_state=42`."
+      ],
+      "solution": "import re\nimport unicodedata\nfrom pathlib import Path\nimport numpy as np\nimport pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.svm import LinearSVC\n\nGITHUB_RAW_URL = \"https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv\"\n\ndef _clean(text: str) -> str:\n    nfc = unicodedata.normalize(\"NFC\", str(text)).lower()\n    nfc = re.sub(r\"<[^>]+>|https?://\\S+\", \" \", nfc)\n    nfc = re.sub(r\"[^\\w\\s]\", \" \", nfc, flags=re.UNICODE)\n    return re.sub(r\"\\s+\", \" \", nfc).strip()\n\ndef evaluate_tfidf_pipelines(data_path: Path) -> dict[str, dict[str, float]]:\n    df = pd.read_csv(data_path if data_path.exists() else GITHUB_RAW_URL)\n    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\n    tr_idx, te_idx = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\n    train_df, test_df = df.iloc[tr_idx], df.iloc[te_idx]\n    X_tr = [_clean(t) for t in train_df[\"text\"]]\n    y_tr = train_df[\"sentiment\"].to_numpy()\n    X_te = [_clean(t) for t in test_df[\"text\"]]\n    y_te = test_df[\"sentiment\"].to_numpy()\n    cases = [\n        (\"Giao hang nhanh nhung san pham bi loi nut nguon\", 0),\n        (\"Khong he ben nhu quang cao, dung hai ngay da hong\", 0),\n        (\"Vai dep nhung form bi chat va nhan nhieu\", 0),\n        (\"Nhan tin hoi bao hanh khong thay tra loi, that vong\", 0),\n        (\"Hop hoi mop ben ngoai nhung may chay em va ben\", 1),\n        (\"Giao hoi cham mot chut nhung nhan vien tu van nhiet tinh\", 1),\n        (\"Tai nghe am thanh ro net, pin trau ca tuan\", 1),\n        (\"Gia hop ly, dong goi can than, dung rat ung y\", 1),\n    ]\n    X_ch = [_clean(c[0]) for c in cases]\n    y_ch = np.array([c[1] for c in cases], dtype=np.int64)\n    out: dict[str, dict[str, float]] = {}\n    for name, clf in [\n        (\"LogisticRegression\", LogisticRegression(C=2.0, max_iter=1000, random_state=42)),\n        (\"LinearSVC\", LinearSVC(C=1.0, random_state=42)),\n    ]:\n        pipe = Pipeline([\n            (\"tfidf\", TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, token_pattern=r\"(?u)\\b\\w+\\b\")),\n            (\"clf\", clf),\n        ]).fit(X_tr, y_tr)\n        out[name] = {\n            \"group_test_f1\": round(float(f1_score(y_te, pipe.predict(X_te), average=\"macro\")), 4),\n            \"challenge_f1\": round(float(f1_score(y_ch, pipe.predict(X_ch), average=\"macro\")), 4),\n        }\n    return out",
+      "explanation": "Đóng gói chuẩn trong Pipeline giữ đồng bộ hoàn toàn bộ biến đổi TF-IDF với mô hình phân loại khi huấn luyện và kiểm thử.",
+      "rubric": [
+        "Sử dụng `TfidfVectorizer(1, 2)` với `sublinear_tf=True` bên trong `Pipeline`.",
+        "Đánh giá đủ cả Group Test và Challenge Set."
+      ]
+    },
+    {
+      "id": "nlp12-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Kiểm chứng Train-Serve Parity bằng joblib trong thư mục tạm",
+      "dataset": "Pipeline LogisticRegression đã huấn luyện trên dữ liệu đánh giá",
+      "prompt": "Viết hàm `verify_joblib_parity(pipe, sample_text)` lưu Pipeline bằng `joblib.dump` vào thư mục tạm `tempfile.TemporaryDirectory()`, đọc lại bằng `joblib.load()`, kiểm tra kích thước tệp và đối chiếu xác suất `predict_proba` trước với sau khi nạp lại khớp trong sai số `1e-9`.",
+      "starterCode": "from pathlib import Path\nimport tempfile\nimport joblib\nimport numpy as np\n\ndef verify_joblib_parity(pipe, sample_text: str) -> dict[str, float | int | bool]:\n    # TODO: dump -> load -> so sánh P_orig và P_loaded với atol=1e-9\n    pass\n\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\n\ntrain_x = [\"pin trau giao nhanh\", \"san pham tot dung ben\", \"pin yeu sac cham\", \"giao tre hong nut\"]\ntrain_y = [1, 1, 0, 0]\npipe = Pipeline([\n    (\"tfidf\", TfidfVectorizer(ngram_range=(1, 2), token_pattern=r\"(?u)\\b\\w+\\b\")),\n    (\"clf\", LogisticRegression(C=2.0, random_state=42)),\n]).fit(train_x, train_y)\nprint(verify_joblib_parity(pipe, \"pin hoi yeu nhung giao nhanh\"))",
+      "sampleInput": "'pin hoi yeu nhung giao nhanh'",
+      "sampleOutput": "{'size_bytes': 2305, 'p_orig': 0.539138, 'p_load': 0.539138, 'parity_ok': True, 'max_diff': 0.0}",
+      "hints": [
+        "Dùng `with tempfile.TemporaryDirectory() as tmpdir:` để không để lại tệp tạm trong repo.",
+        "Tính `p_orig = float(pipe.predict_proba([sample_text])[0, 1])` và đối chiếu với `loaded`."
+      ],
+      "solution": "from pathlib import Path\nimport tempfile\nimport joblib\nimport numpy as np\n\ndef verify_joblib_parity(pipe, sample_text: str) -> dict[str, float | int | bool]:\n    with tempfile.TemporaryDirectory() as tmpdir:\n        bundle_path = Path(tmpdir) / \"sentiment_vi_pipeline.joblib\"\n        joblib.dump(pipe, bundle_path)\n        size_bytes = bundle_path.stat().st_size\n        loaded = joblib.load(bundle_path)\n        p_orig = float(pipe.predict_proba([sample_text])[0, 1])\n        p_load = float(loaded.predict_proba([sample_text])[0, 1])\n        diff = abs(p_orig - p_load)\n        return {\n            \"size_bytes\": size_bytes,\n            \"p_orig\": round(p_orig, 6),\n            \"p_load\": round(p_load, 6),\n            \"parity_ok\": bool(np.isclose(p_orig, p_load, atol=1e-9)),\n            \"max_diff\": diff,\n        }",
+      "explanation": "Không bao giờ đưa file model ra sản xuất nếu chưa kiểm chứng nạp lại để bảo đảm độ khớp dự đoán giữa môi trường train và serve.",
+      "rubric": [
+        "Lưu vào thư mục tạm tự động dọn dẹp.",
+        "Khẳng định `p_orig` khớp `p_load` trong sai số `1e-9`."
+      ]
+    },
+    {
+      "id": "nlp12-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Gợi ý Top-2 phản hồi CSKH tương tự bằng Cosine",
+      "dataset": "28 câu đánh giá duy nhất trong datasets/product_reviews_vi.csv",
+      "prompt": "Tận dụng lại bước `tfidf` đã fit bên trong Pipeline bằng `pipe.named_steps['tfidf'].transform(...)` để mã hóa toàn bộ 28 câu duy nhất trong CSV và tìm Top-2 phản hồi lịch sử tương tự nhất cho câu khiếu nại `'Pin tut nhanh sac khong vao dien'`.",
+      "starterCode": "import re\nimport unicodedata\nfrom pathlib import Path\nimport numpy as np\nimport pandas as pd\nfrom sklearn.metrics.pairwise import cosine_similarity\n\ndef find_top_similar_reviews(pipe, corpus_raw: list[str], query_raw: str, top_k: int = 2) -> list[tuple[float, str]]:\n    # TODO: Dùng pipe.named_steps['tfidf'].transform và cosine_similarity trả Top-k\n    pass\n\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\n\ndf = pd.read_csv(Path(\"datasets/product_reviews_vi.csv\"))\ndef clean_fn(t):\n    s = unicodedata.normalize(\"NFC\", str(t)).lower()\n    s = re.sub(r\"[^\\w\\s]\", \" \", re.sub(r\"<[^>]+>|https?://\\S+\", \" \", s), flags=re.UNICODE)\n    return re.sub(r\"\\s+\", \" \", s).strip()\n\nsplitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\ntr_idx, _ = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\npipe = Pipeline([\n    (\"tfidf\", TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, token_pattern=r\"(?u)\\b\\w+\\b\")),\n    (\"clf\", LogisticRegression(C=2.0, max_iter=1000, random_state=42)),\n]).fit([clean_fn(t) for t in df.iloc[tr_idx][\"text\"]], df.iloc[tr_idx][\"sentiment\"])\nunique_texts = df[\"text\"].drop_duplicates().tolist()\nfor score, txt in find_top_similar_reviews(pipe, unique_texts, \"Pin tut nhanh sac khong vao dien\", top_k=2):\n    print(f\"[{score:.4f}] {txt}\")",
+      "sampleInput": "'Pin tut nhanh sac khong vao dien'",
+      "sampleOutput": "[0.7482] Pin tut nhanh, sac khong vao dien sau mot tuan su dung\n[0.0810] Giao hang sieu nhanh, dong goi can than, san pham xuat sac",
+      "hints": [
+        "Làm sạch `corpus_raw` và `query_raw` thống nhất trước khi gọi `.transform`.",
+        "Tính `cosine_similarity(q_vec, corpus_mat).ravel()` rồi lấy `np.argsort(-sims)[:top_k]`."
+      ],
+      "solution": "import re\nimport unicodedata\nfrom pathlib import Path\nimport numpy as np\nimport pandas as pd\nfrom sklearn.metrics.pairwise import cosine_similarity\n\ndef _clean_review(t: str) -> str:\n    s = unicodedata.normalize(\"NFC\", str(t)).lower()\n    s = re.sub(r\"<[^>]+>|https?://\\S+\", \" \", s)\n    s = re.sub(r\"[^\\w\\s]\", \" \", s, flags=re.UNICODE)\n    return re.sub(r\"\\s+\", \" \", s).strip()\n\ndef find_top_similar_reviews(pipe, corpus_raw: list[str], query_raw: str, top_k: int = 2) -> list[tuple[float, str]]:\n    tfidf = pipe.named_steps[\"tfidf\"]\n    corpus_mat = tfidf.transform([_clean_review(t) for t in corpus_raw])\n    q_vec = tfidf.transform([_clean_review(query_raw)])\n    sims = cosine_similarity(q_vec, corpus_mat).ravel()\n    top_idx = np.argsort(-sims)[:top_k]\n    return [(round(float(sims[i]), 4), corpus_raw[int(i)]) for i in top_idx]",
+      "explanation": "Một pipeline phân loại đã huấn luyện có thể tái sử dụng ngay tầng TF-IDF để tra cứu ca CSKH tương tự mà không phải bảo trì hai vectorizer riêng.",
+      "rubric": [
+        "Tái sử dụng đúng bước `tfidf` bên trong `pipe.named_steps`.",
+        "Trả về Top-2 phản hồi đúng thứ tự điểm Cosine giảm dần."
+      ]
+    },
+    {
+      "id": "nlp12-ex-5",
+      "exerciseType": "compare",
+      "title": "Dạng E (So sánh và đối chiếu): Neural Subword Classifier PyTorch với Sklearn Pipeline",
+      "dataset": "datasets/product_reviews_vi.csv kèm 8 câu Challenge Set",
+      "prompt": "Xây dựng mạng PyTorch `NeuralSubwordClassifier` (Embedding từ subword 3-gram + Masked Mean Pooling + Linear), huấn luyện trên Group Train và lập bảng so sánh với `TF-IDF + LogisticRegression` và `LinearSVC` về `Group Test F1`, `Challenge F1` và số tham số mô hình.",
+      "starterCode": "import re\nimport unicodedata\nfrom pathlib import Path\nimport numpy as np\nimport pandas as pd\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.svm import LinearSVC\n\ndef compare_sklearn_vs_neural(data_path: Path) -> list[dict[str, float | int | str]]:\n    # TODO: Huấn luyện 3 mô hình trên cùng Group Train và trả về bảng kết quả\n    pass\n\nfor row in compare_sklearn_vs_neural(Path(\"datasets/product_reviews_vi.csv\")):\n    print(row)",
+      "sampleInput": "Group Train 235 dòng từ product_reviews_vi.csv",
+      "sampleOutput": "{'model': 'TF-IDF + LogReg', 'group_test_f1': 0.7636, 'challenge_f1': 1.0, 'params': 359}\n{'model': 'TF-IDF + LinearSVC', 'group_test_f1': 0.7636, 'challenge_f1': 1.0, 'params': 359}\n{'model': 'Neural Subword', 'group_test_f1': 0.7636, 'challenge_f1': 1.0, 'params': 13570}",
+      "hints": [
+        "Fit từ điển subword 3-gram chỉ trên tập `X_tr` với token `[PAD]=0`, `[UNK]=1`.",
+        "Dùng `sum(p.numel() for p in nn_model.parameters())` so với số trọng số tuyến tính của mô hình sklearn."
+      ],
+      "solution": "import re\nimport unicodedata\nfrom pathlib import Path\nimport numpy as np\nimport pandas as pd\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.svm import LinearSVC\n\nGITHUB_RAW_URL = \"https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv\"\n\ndef _clean(t: str) -> str:\n    s = unicodedata.normalize(\"NFC\", str(t)).lower()\n    s = re.sub(r\"<[^>]+>|https?://\\S+\", \" \", s)\n    s = re.sub(r\"[^\\w\\s]\", \" \", s, flags=re.UNICODE)\n    return re.sub(r\"\\s+\", \" \", s).strip()\n\ndef _subwords(t: str) -> list[str]:\n    toks: list[str] = []\n    for w in _clean(t).split():\n        toks.append(w)\n        p = f\"<{w}>\"\n        for i in range(max(0, len(p) - 2)):\n            toks.append(f\"c3:{p[i : i + 3]}\")\n    return toks\n\nclass _NeuralSubword(nn.Module):\n    def __init__(self, vocab_size: int, emb_dim: int = 32) -> None:\n        super().__init__()\n        self.emb = nn.Embedding(vocab_size, emb_dim, padding_idx=0)\n        self.head = nn.Linear(emb_dim, 2)\n\n    def forward(self, ids: torch.Tensor) -> torch.Tensor:\n        x = self.emb(ids)\n        m = (ids != 0).unsqueeze(-1).float()\n        pooled = F.normalize((x * m).sum(dim=1) / m.sum(dim=1).clamp(min=1.0), p=2, dim=-1)\n        return self.head(pooled)\n\ndef compare_sklearn_vs_neural(data_path: Path) -> list[dict[str, float | int | str]]:\n    np.random.seed(42)\n    torch.manual_seed(42)\n    torch.set_num_threads(1)\n    df = pd.read_csv(data_path if data_path.exists() else GITHUB_RAW_URL)\n    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\n    tr_idx, te_idx = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\n    tr_df, te_df = df.iloc[tr_idx], df.iloc[te_idx]\n    X_tr, y_tr = [_clean(t) for t in tr_df[\"text\"]], tr_df[\"sentiment\"].to_numpy()\n    X_te, y_te = [_clean(t) for t in te_df[\"text\"]], te_df[\"sentiment\"].to_numpy()\n    cases = [\n        (\"Giao hang nhanh nhung san pham bi loi nut nguon\", 0),\n        (\"Khong he ben nhu quang cao, dung hai ngay da hong\", 0),\n        (\"Vai dep nhung form bi chat va nhan nhieu\", 0),\n        (\"Nhan tin hoi bao hanh khong thay tra loi, that vong\", 0),\n        (\"Hop hoi mop ben ngoai nhung may chay em va ben\", 1),\n        (\"Giao hoi cham mot chut nhung nhan vien tu van nhiet tinh\", 1),\n        (\"Tai nghe am thanh ro net, pin trau ca tuan\", 1),\n        (\"Gia hop ly, dong goi can than, dung rat ung y\", 1),\n    ]\n    X_ch = [_clean(c[0]) for c in cases]\n    y_ch = np.array([c[1] for c in cases], dtype=np.int64)\n\n    rows: list[dict[str, float | int | str]] = []\n    for name, clf in [\n        (\"TF-IDF + LogReg\", LogisticRegression(C=2.0, max_iter=1000, random_state=42)),\n        (\"TF-IDF + LinearSVC\", LinearSVC(C=1.0, random_state=42)),\n    ]:\n        pipe = Pipeline([\n            (\"tfidf\", TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, token_pattern=r\"(?u)\\b\\w+\\b\")),\n            (\"clf\", clf),\n        ]).fit(X_tr, y_tr)\n        rows.append({\n            \"model\": name,\n            \"group_test_f1\": round(float(f1_score(y_te, pipe.predict(X_te), average=\"macro\")), 4),\n            \"challenge_f1\": round(float(f1_score(y_ch, pipe.predict(X_ch), average=\"macro\")), 4),\n            \"params\": int(pipe.named_steps[\"clf\"].coef_.size + 1),\n        })\n\n    vocab = {\"[PAD]\": 0, \"[UNK]\": 1}\n    for t in X_tr:\n        for tok in _subwords(t):\n            vocab.setdefault(tok, len(vocab))\n\n    def enc(texts: list[str], ml: int = 64) -> torch.Tensor:\n        mat = np.zeros((len(texts), ml), dtype=np.int64)\n        for r, txt in enumerate(texts):\n            for c, tok in enumerate(_subwords(txt)[:ml]):\n                mat[r, c] = vocab.get(tok, 1)\n        return torch.from_numpy(mat)\n\n    t_tr, t_te, t_ch = enc(X_tr), enc(X_te), enc(X_ch)\n    nn_model = _NeuralSubword(len(vocab), 32)\n    opt = torch.optim.AdamW(nn_model.parameters(), lr=0.03, weight_decay=1e-2)\n    y_tr_t = torch.tensor(y_tr, dtype=torch.long)\n    for _ in range(45):\n        nn_model.train()\n        opt.zero_grad()\n        loss = F.cross_entropy(nn_model(t_tr), y_tr_t)\n        loss.backward()\n        opt.step()\n    nn_model.eval()\n    with torch.no_grad():\n        te_p = nn_model(t_te).argmax(1).numpy()\n        ch_p = nn_model(t_ch).argmax(1).numpy()\n    rows.append({\n        \"model\": \"Neural Subword\",\n        \"group_test_f1\": round(float(f1_score(y_te, te_p, average=\"macro\")), 4),\n        \"challenge_f1\": round(float(f1_score(y_ch, ch_p, average=\"macro\")), 4),\n        \"params\": sum(p.numel() for p in nn_model.parameters()),\n    })\n    return rows",
+      "explanation": "Bảng đối chiếu định lượng khẳng định khi độ chính xác ngang bằng, Sklearn Pipeline dùng ít tham số hơn hẳn và là lựa chọn tối ưu cho tuyến đầu trên CPU.",
+      "rubric": [
+        "Chạy cả 3 mô hình trên cùng tập dữ liệu tách nhóm `GroupShuffleSplit`.",
+        "Báo cáo đủ `group_test_f1`, `challenge_f1` và số tham số `params`."
+      ]
+    }
+  ]
+}

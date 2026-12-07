@@ -1,0 +1,251 @@
+{
+  "id": "ev-03",
+  "slug": "baseline-bias-variance-error-analysis",
+  "course": "model-evaluation",
+  "order": 3,
+  "title": "Baseline, Overfitting/Underfitting và Error Analysis",
+  "englishTitle": "Baselines, Fit Diagnostics & Error Analysis",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 14,
+  "prerequisites": [
+    "ml-17",
+    "ml-18"
+  ],
+  "tags": [
+    "baseline",
+    "overfitting",
+    "underfitting",
+    "error-analysis"
+  ],
+  "sources": [
+    "sklearn",
+    "islp"
+  ],
+  "libraries": [
+    "pandas",
+    "scikit-learn",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Xây dựng DummyRegressor/DummyClassifier và Linear/Logistic baseline trước khi thử mô hình nặng.",
+    "Chẩn đoán Underfitting (High Bias) vs Overfitting (High Variance) qua learning curves và train-val gap.",
+    "Thực hiện Error Analysis trên các mẫu sai nặng nhất để tìm hướng cải tiến có cơ sở."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "tiers": {
+    "quick": "## Bài toán thực tế\n\nKhi giải một bài toán mới, sai lầm tốn thời gian nhất là nhảy thẳng vào huấn luyện mô hình phức tạp (Random Forest, Gradient Boosting) mà không biết ngưỡng tối thiểu cần vượt qua là bao nhiêu, cũng không biết khi mô hình cho `RMSE = 1.9` hoặc `AUC = 0.78` thì nên **thêm dữ liệu**, **giảm độ phức tạp**, hay **tạo đặc trưng mới**. Nếu chẩn đoán sai (ví dụ đổ thêm hàng nghìn dòng dữ liệu cho một mô hình đang bị High Bias), toàn bộ công sức thu thập dữ liệu sẽ không giúp sai số giảm thêm. Bài học này hướng dẫn quy trình ba bước thực chiến: dựng thang Baseline, đọc `learning_curve` để tách bạch High Bias vs High Variance, và thực hiện **Error Analysis có cấu trúc** trên tập OOF để cải thiện mô hình có cơ sở.\n\n## Lý thuyết đủ dùng\n\nMột quy trình chẩn đoán bài bản phối hợp ba công cụ:\n\n1. **Thang đo Baseline (`Dummy` -> `Linear/Logistic` -> Mô hình phi tuyến):**\n   - `DummyRegressor(strategy=\"median\")` / `DummyClassifier(strategy=\"most_frequent\")`: không dùng đặc trưng $X$, cho biết mức điểm sàn nếu chỉ đoán ngây thơ.\n   - `LinearRegression` / `LogisticRegression`: baseline tuyến tính nhanh, ít siêu tham số. Một mô hình GBDT hay Random Forest nặng hơn chỉ đáng đưa vào sử dụng nếu vượt qua baseline tuyến tính một cách rõ rệt trên tập kiểm định sạch.\n2. **Đường cong học tập (`learning_curve`) chẩn đoán Bias và Variance:**\n   - **High Bias (Underfitting):** Sai số trên cả `Train` lẫn `Validation` đều cao và nằm gần sát nhau (`gap` nhỏ). Ngay cả khi tăng số mẫu huấn luyện từ nhỏ đến lớn, đường `Validation` vẫn đi ngang ở mức lỗi cao. Cách sửa: tăng độ phức tạp mô hình (tăng `max_depth`, giảm điều chuẩn, chuyển từ cây nông sang tuyến tính/GBDT) hoặc bổ sung đặc trưng có tín hiệu mới.\n   - **High Variance (Overfitting):** Sai số `Train` rất thấp (thậm chí bằng `0.0000`), nhưng sai số `Validation` cao hơn hẳn tạo thành khoảng cách lớn (`Train-Val gap` rộng). Khi tăng số mẫu huấn luyện, đường `Validation` có xu hướng đi xuống. Cách sửa: điều chuẩn (`alpha`, `C`, giới hạn `max_depth`, `min_samples_leaf`), giảm bớt cột nhiễu hoặc thu thập thêm dữ liệu huấn luyện.\n3. **Error Analysis có cấu trúc (Structured Error Analysis):**\n   - Tuyệt đối không dùng tập `Test` để soi lỗi (gây rò rỉ gián tiếp khi sửa mô hình theo Test). Hãy dùng dự đoán **Out-of-Fold (OOF)** qua `cross_val_predict` trên tập `Train`/`Dev`, sắp xếp các mẫu có sai số lớn nhất ($\\lvert y - \\hat{y} \\rvert$ hoặc $\\lvert y - \\hat{p} \\rvert$), sau đó nhóm (slice) sai số theo từng thuộc tính miền (`district`, `area_bucket`, `contract_type`) để phát hiện mô hình đang hỏng có hệ thống ở phân khúc nào.\n\n![Sơ đồ tầng Baseline, chẩn đoán Learning Curve Bias-Variance và quy trình Error Analysis có cấu trúc](/diagrams/ev-03.svg)\n\n**Quan sát hình:** Khối 1 đặt thứ tự nâng cấp mô hình qua 3 tầng từ `Dummy` lên `Linear/Logistic` rồi mới đến `GBDT`. Khối 2 đối chiếu trực quan hai hình thái `learning_curve`: ở **High Bias**, hai đường `Train` và `Val` hội tụ ở mức lỗi cao; ở **High Variance**, đường `Train` sát `0` tạo khoảng cách lớn với `Val`. Khối 3 tóm tắt vòng lặp Error Analysis trên dự đoán OOF: tìm ca sai nặng nhất, cắt lát theo phân khúc để phát hiện nguyên nhân gốc.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/learning_curve.html)) | Dựng Dummy baseline, vẽ Learning Curve và sinh dự đoán OOF sạch | `DummyRegressor`, `DummyClassifier`, `learning_curve`, `cross_val_predict` | `Pipeline`, `(X_train, y_train)` -> đường lỗi Train/Val và mảng OOF | Truyền `cv` không `Stratified` cho phân loại; quên lấy dấu trừ `-scores` khi dùng `neg_root_mean_squared_error` | `validation_curve` để quét 1 siêu tham số |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Tạo phân khúc (`pd.cut`) và tổng hợp sai số theo nhóm (`groupby`) | `pd.cut`, `DataFrame.groupby`, `sort_values` | Bảng dữ liệu + sai số OOF -> bảng thống kê lỗi theo nhóm | Nhầm lẫn dùng `X_test` thay cho `X_train` OOF khi phân tích lỗi | `Polars` với bảng lớn |\n| `matplotlib` ([tài liệu](https://matplotlib.pydata.org/stable/)) | Vẽ cặp đường Train vs Validation của `learning_curve` | `plt.subplots`, `ax.plot` | Mảng `train_sizes` và điểm Train/Val -> biểu đồ chẩn đoán | Quên đặt chung trục tung `sharey=True` làm khó so sánh độ cao lỗi giữa các mô hình | `yellowbrick` |\n\n## Workflow thực tế\n\n1. **Khóa tập Test và chạy Dummy baseline trên tập Train/Val:** Đo ngay hiệu năng của `DummyRegressor` / `DummyClassifier` làm mốc sàn `0%` kỹ năng.\n2. **Dựng baseline tuyến tính sạch trong `Pipeline`:** Chạy `LinearRegression` hoặc `LogisticRegression` với `ColumnTransformer` để lấy mốc chuẩn đầu tiên.\n3. **Chạy `learning_curve` để chẩn đoán chế độ lỗi:** Vẽ điểm số Train và Validation theo 5 mốc kích thước dữ liệu (`20%` tới `100%`). Quan sát cả độ cao tuyệt đối của Validation lẫn khoảng cách `Train-Val gap`.\n4. **Hành động đúng theo chẩn đoán:** Nếu bị High Bias, bổ sung đặc trưng hoặc đổi họ mô hình phù hợp hơn; nếu bị High Variance, siết chặt regularization (`max_depth`, `min_samples_leaf`, `alpha`) hoặc bổ sung dữ liệu.\n5. **Sinh dự đoán OOF trên Train bằng `cross_val_predict`:** Tính sai số từng dòng mà vẫn giữ tập `Test` hoàn toàn sạch.\n6. **Cắt lát và soi Top ca sai nặng nhất:** Sắp xếp giảm dần theo $\\lvert y - \\hat{y} \\rvert$ hoặc $\\lvert y - \\hat{p} \\rvert$ và `groupby` theo từng phân khúc để tìm giả thuyết cải tiến cụ thể (thiếu biến tương tác, ngoại lai hay nhiễu nhãn).",
+    "summary": "## Tổng kết nhanh\n\n- Luôn bắt đầu bằng `DummyRegressor`/`DummyClassifier` và baseline tuyến tính; mô hình phức tạp hơn chỉ được giữ nếu thắng baseline rõ rệt trên validation.\n- **High Bias (Underfitting):** cả Train và Validation cùng kém, gap nhỏ; thêm dữ liệu hầu như không giúp ích mà cần tăng năng lực mô hình hoặc cải thiện đặc trưng.\n- **High Variance (Overfitting):** Train rất tốt nhưng Validation kém, gap lớn; cần regularization, giảm độ phức tạp hoặc bổ sung thêm mẫu huấn luyện.\n- Thực hiện **Error Analysis** trên dự đoán OOF của tập Train/Validation (không soi Test), kết hợp soi Top mẫu sai nặng nhất và thống kê `groupby` theo phân khúc.",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode thực hành đầy đủ tại [ev-03.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/model-evaluation/ev-03.py) chạy trọn vẹn quy trình chẩn đoán trên `housing_prices.csv` và `telecom_churn.csv` qua ba khối:\n\n1. **Khối thang đo Baseline (`run_baseline_ladder`):** Tách `80/20` trên `housing_prices.csv` (so sánh `DummyRegressor`, `LinearRegression`, `GradientBoostingRegressor`) và `80/20` phân tầng trên `telecom_churn.csv` (so sánh `DummyClassifier`, `LogisticRegression`, `RandomForestClassifier`).\n2. **Khối chẩn đoán Learning Curve (`diagnose_learning_curves`):** Gọi `learning_curve` 5-fold CV với 5 mức kích thước mẫu trên `480` căn nhà Train cho ba chế độ đại diện: `DecisionTreeRegressor(max_depth=2)` (High Bias), `LinearRegression` (Cân bằng) và `DecisionTreeRegressor(max_depth=None)` (High Variance).\n3. **Khối Error Analysis có cấu trúc (`structured_error_analysis`):** Dùng `cross_val_predict` tạo dự đoán OOF hoàn toàn trên `Train` (480 mẫu nhà và 640 mẫu churn), trích xuất Top 5 ca sai nặng nhất và cắt lát sai số theo `pd.cut(area_m2)` và `contract_type`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/model-evaluation/ev-03.py`, dữ liệu thực tế cho thấy những chẩn đoán rất rõ nét:\n\n1. **Thang đo Baseline:**\n   - Trên `housing_prices.csv`: `DummyRegressor(median)` có `Test RMSE = 2.9746`, `LinearRegression` giảm mạnh còn `0.5652` (`MAE = 0.3617`), trong khi `GradientBoosting` đạt `Train RMSE = 0.4369` nhưng `Test RMSE = 0.7227` (thua baseline tuyến tính vì dữ liệu có xu hướng ngoại suy tuyến tính ở phân khúc diện tích lớn).\n   - Trên `telecom_churn.csv`: `DummyClassifier` có `AUC = 0.5000`, `LogisticRegression` nhảy lên `Test AUC = 0.8436` với khoảng cách Train-Test rất hẹp (`gap = 0.0103`), còn `RandomForest(depth=6)` đạt `Train AUC = 0.9499` và `Test AUC = 0.8614` (`gap = 0.0885`, bắt đầu có dấu hiệu variance nhẹ).\n2. **Đọc `learning_curve` trên 480 mẫu Train giá nhà (5-fold CV, tối đa `384` mẫu mỗi fold Train):**\n   - **High Bias (`Tree(depth=2)`):** Tại `n = 76`, `Train RMSE = 1.6506, Val RMSE = 2.3997`. Khi tăng gấp 5 lần lên `n = 384`, `Train RMSE = 1.7705, Val RMSE = 1.9378` (`gap = 0.1673`). Đường lỗi Validation chững lại ở mức gần `1.94 tỷ`, chứng minh thêm dữ liệu không cứu được mô hình quá nông.\n   - **Balanced (`LinearRegression`):** Tại `n = 76`, `Train = 0.4820, Val = 0.5914`; tại `n = 384`, `Train = 0.4962, Val = 0.5173`, `gap = 0.0212` cực nhỏ và hai đường hội tụ sát nhau.\n   - **High Variance (`Tree(depth=None)`):** Ở mọi kích thước mẫu, `Train RMSE = 0.0000` (học thuộc lòng 100% tập huấn luyện) trong khi tại `n = 384`, `Val RMSE` vẫn là `1.1841` (`gap = 1.1841`). Khi tăng mẫu từ `76` lên `384`, `Val RMSE` giảm từ `1.9798` xuống `1.1841`, dấu hiệu kinh điển của Overfitting.\n3. **Phát hiện từ Structured Error Analysis (OOF trên Train):**\n   - **Giá nhà (`housing_prices.csv`):** Bốn trong năm căn sai số lớn nhất đều có diện tích lớn (`245 m2`, `260 m2`, `220 m2` với sai số `1.90` đến `3.36 tỷ`). Khi cắt lát theo `area_bucket`, phân khúc `(60, 100] m2` có sai số trung bình chỉ `0.347 tỷ`, còn phân khúc `(150, 500] m2` (6 căn) vọt lên `mean = 1.704 tỷ`, gấp gần `5 lần`. Đây là bằng chứng định lượng rõ ràng để đề xuất tách riêng phân khúc biệt thự hoặc kiểm tra quan hệ phi tuyến ở diện tích lớn.\n   - **Khách hàng rời mạng (`telecom_churn.csv`):** Top 5 ca tự tin sai nặng nhất đều là các ca bỏ đi bất ngờ (`y_true = 1` dù xác suất dự đoán chỉ `0.019` đến `0.069`) trên hợp đồng dài hạn hoặc thâm niên cao. Khi cắt lát theo `contract_type`, nhóm `Month-to-month` (`325` khách) có tỷ lệ đoán sai tại ngưỡng `0.5` là `29.2%` (`prob_err = 0.382`), gấp gần `7 lần` nhóm `Two year` (`4.2%`, `prob_err = 0.086`). Điều này gợi ý cần bổ sung biến tương tác hành vi sử dụng gần đây cho nhóm khách hợp đồng từng tháng.\n\n## AI Coding Practice\n\nKhi nhờ AI thực hiện chẩn đoán overfitting và phân tích lỗi có cấu trúc, hãy yêu cầu AI dùng `learning_curve` và `cross_val_predict` thay vì tự soi trên `Test`:\n\n```text\nTôi muốn chẩn đoán mô hình hồi quy trên datasets/housing_prices.csv và phân tích các mẫu sai nặng nhất mà KHÔNG làm rò rỉ tập Test.\nHãy viết script Python:\n1. Tách train/test 80/20 (random_state=42) và giữ kín Test.\n2. Chạy DummyRegressor(median) và LinearRegression trong Pipeline làm hai mức baseline.\n3. Dùng sklearn.model_selection.learning_curve trên X_train với 5-fold CV để so sánh DecisionTreeRegressor(max_depth=2), LinearRegression và DecisionTreeRegressor(max_depth=None), in bảng Train RMSE, Val RMSE và Train-Val gap ở từng kích thước mẫu.\n4. Dùng cross_val_predict trên X_train để lấy dự đoán OOF, liệt kê Top 5 căn nhà sai số tuyệt đối lớn nhất và tính sai số trung bình theo từng nhóm area_m2 bằng pd.cut.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `learning_curve` và `cross_val_predict` có chạy hoàn toàn trên `X_train` (không truyền toàn bộ `X` hay `X_test`) không?\n- [ ] Khi truyền `scoring=\"neg_root_mean_squared_error\"` vào `learning_curve`, AI có đổi dấu `-scores` để lấy RMSE dương không?\n- [ ] Mọi bước `SimpleImputer`, `StandardScaler`, `OneHotEncoder` có nằm gọn trong `Pipeline` truyền vào `learning_curve` và `cross_val_predict` không?\n- [ ] Phần Error Analysis có gom nhóm bằng `groupby` theo phân khúc nghiệp vụ thay vì chỉ in ra vài dòng đơn lẻ không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nVề mặt thống kê, kỳ vọng sai số bình phương dự đoán tại một điểm $x_0$ mới (với nhiễu không thể khử $\\epsilon$ có phương sai $\\sigma_\\epsilon^2$) phân rã thành ba thành phần bất biến:\n\n$$\n\\mathbb{E}\\Big[\\big(y_0 - \\hat{f}(x_0)\\big)^2\\Big] = \\underbrace{\\Big(\\mathbb{E}[\\hat{f}(x_0)] - f(x_0)\\Big)^2}_{\\text{Bias}^2} + \\underbrace{\\operatorname{Var}\\big(\\hat{f}(x_0)\\big)}_{\\text{Variance}} + \\underbrace{\\sigma_\\epsilon^2}_{\\text{Irreducible Error}}\n$$\n\n- **$\\text{Bias}^2$ (Độ chệch bình phương):** sai lệch hệ thống do giả định của mô hình quá đơn giản so với quy luật thật $f(x)$ (như `DecisionTreeRegressor(max_depth=2)` xấp xỉ mặt phẳng giá nhà liên tục bằng tối đa 4 bậc thang cố định). Thành phần này quyết định trần hiệu năng khi dữ liệu tiến ra vô hạn.\n- **$\\text{Variance}$ (Phương sai):** mức độ biến động của hàm dự đoán $\\hat{f}$ nếu ta thay đổi sang một tập huấn luyện khác cùng phân phối (như `Tree(depth=None)` khớp sát từng điểm nhiễu dẫn tới khoảng cách `Train-Val gap` rất lớn).\n- **$\\sigma_\\epsilon^2$ (Nhiễu không thể khử):** phần biến thiên ngẫu nhiên do các yếu tố chưa được đo lường trong bảng dữ liệu (ví dụ nội thất độc bản, cảm xúc người mua, hay lý do cá nhân khiến khách hàng `Two year` đột ngột hủy hợp đồng). Đây chính là lý do Error Analysis tập trung phân biệt đâu là lỗi do thiếu đặc trưng có thể sửa và đâu là giới hạn nhiễu tự nhiên $\\sigma_\\epsilon^2$ để tránh chạy theo tối ưu hóa quá mức (overfitting tập validation).\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *3.3 Validation curves: plotting scores to evaluate models* (`learning_curve`, `DummyRegressor`, `DummyClassifier`, `cross_val_predict`).\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 2, Mục 2.2.2 (*The Bias-Variance Trade-Off*).\n- pandas Developers (`pandas-docs`), `pandas.cut` và `DataFrame.groupby`.\n- Matplotlib Developers (`matplotlib-docs`), `matplotlib.pyplot.subplots`."
+  },
+  "tierHeadings": {
+    "quick": [
+      {
+        "level": 2,
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
+      }
+    ],
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      }
+    ],
+    "deep": [
+      {
+        "level": 2,
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
+      }
+    ]
+  },
+  "readingStats": {
+    "quickWords": 983,
+    "summaryWords": 116,
+    "practiceWords": 746,
+    "deepWords": 303,
+    "defaultWords": 1099,
+    "totalWords": 2148,
+    "quickMinutes": 8,
+    "practiceMinutes": 13,
+    "deepMinutes": 3
+  },
+  "diagramUrl": "diagrams/ev-03.svg",
+  "quizzes": [
+    {
+      "id": "ev-03-q1",
+      "type": "single_choice",
+      "question": "Vì sao phải xây dựng `DummyRegressor` / `DummyClassifier` và một baseline tuyến tính (`LinearRegression` / `LogisticRegression`) trước khi huấn luyện Random Forest hay GBDT?",
+      "options": [
+        "Vì `scikit-learn` bắt buộc phải gọi `DummyClassifier.fit()` trước khi tạo `ColumnTransformer`",
+        "Vì `DummyRegressor` tự động tìm siêu tham số tối ưu cho `GradientBoostingRegressor`",
+        "Để đo mức sàn tối thiểu khi không dùng đặc trưng và xác nhận mô hình phức tạp hơn có thật sự tạo giá trị vượt trội trên validation hay không",
+        "Vì baseline tuyến tính luôn đạt sai số thấp hơn mô hình cây trên mọi bài toán"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Tầng baseline xác lập ngưỡng điểm tối thiểu (`0%` kỹ năng của `Dummy`) và chuẩn nhanh dễ giải thích (`Linear`/`Logistic`). Chẳng hạn trên `housing_prices.csv`, `LinearRegression` (`Test RMSE = 0.5652`) thực tế còn thắng cả `GradientBoosting` mặc định (`0.7227`)."
+    },
+    {
+      "id": "ev-03-q2",
+      "type": "single_choice",
+      "question": "Khi đọc kết quả `learning_curve` trên `housing_prices.csv`, một mô hình cho `Train RMSE = 1.7705` và `Val RMSE = 1.9378` ở kích thước lớn nhất (`n = 384`), đồng thời cả hai đường đều đi ngang từ `n = 230`. Chẩn đoán nào đúng nhất?",
+      "options": [
+        "High Variance (Overfitting) - cần thu thập thêm dữ liệu gấp đôi",
+        "High Bias (Underfitting) - mô hình quá đơn giản nên thêm dữ liệu ít hiệu quả, cần tăng độ phức tạp mô hình hoặc bổ sung đặc trưng",
+        "Data Leakage - cần giảm độ sâu cây xuống `max_depth=1`",
+        "Mô hình đã hội tụ tối ưu toàn cục và không thể cải thiện thêm"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Cả lỗi Train (`1.77`) lẫn Val (`1.94`) đều rất cao so với baseline tuyến tính (`~0.50`) và `gap` giữa hai đường hẹp, báo hiệu **High Bias (Underfitting)**."
+    },
+    {
+      "id": "ev-03-q3",
+      "type": "true_false",
+      "question": "Để phân tích lỗi có cấu trúc (Error Analysis) tìm xem mô hình sai nặng ở phân khúc nào, ta nên dùng dự đoán Out-of-Fold (`cross_val_predict`) trên tập Train/Validation thay vì soi trực tiếp trên tập Test khóa kín.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Nếu soi lỗi trực tiếp trên tập Test để rồi thêm đặc trưng hoặc chỉnh luật xử lý, ta đã vô tình làm rò rỉ thông tin Test vào quyết định thiết kế mô hình."
+    },
+    {
+      "id": "ev-03-q4",
+      "type": "code_output",
+      "question": "Cho kết quả đo sai số của 3 mô hình trên `housing_prices.csv` trong đoạn code sau:\n```python\nrows = {\n    'Dummy': (2.9571, 2.9746),\n    'Linear': (0.4989, 0.5652),\n    'TreeRaw': (0.0, 1.0257),\n}\ngaps = {k: round(v[1] - v[0], 4) for k, v in rows.items()}\nprint(gaps['Linear'], gaps['TreeRaw'])\n```",
+      "options": [
+        "0.5652 0.0",
+        "0.0175 1.0257",
+        "0.4989 1.0257",
+        "0.0663 1.0257"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Khoảng cách Train-Test của `Linear` là `0.5652 - 0.4989 = 0.0663` (cân bằng tốt), còn `TreeRaw` có `Train RMSE = 0.0` và `Test RMSE = 1.0257` tạo `gap = 1.0257` (Overfitting nặng)."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ev-03-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Chẩn đoán High Bias vs High Variance từ kết quả Learning Curve",
+      "dataset": "Kết quả learning_curve (train_rmse, val_rmse)",
+      "prompt": "Viết hàm `diagnose_fit_from_curve(train_rmse, val_rmse)` để phân loại chế độ của mô hình hồi quy (với ngưỡng chuẩn của bài toán `~0.5 tỷ`) theo quy tắc sau:\n- Nếu `val_rmse - train_rmse >= 0.35`: `'regime'` là `'High Variance (Overfitting)'`, `'action'` là `'Giảm độ phức tạp mô hình (giới hạn max_depth, tăng regularization) hoặc thu thập thêm dữ liệu.'`\n- Ngược lại nếu `val_rmse > 1.2`: `'regime'` là `'High Bias (Underfitting)'`, `'action'` là `'Tăng năng lực mô hình hoặc bổ sung đặc trưng mới; chỉ thêm dữ liệu sẽ ít cải thiện.'`\n- Còn lại: `'regime'` là `'Balanced Fit'`, `'action'` là `'Mô hình khớp tốt; giữ làm chuẩn và chuyển sang bước Error Analysis theo phân khúc.'`",
+      "starterCode": "def diagnose_fit_from_curve(train_rmse: float, val_rmse: float) -> dict[str, str]:\n    # Viết logic chẩn đoán tại đây\n    pass\n\nprint(diagnose_fit_from_curve(train_rmse=0.0, val_rmse=1.1841))",
+      "sampleInput": "train_rmse = 0.0, val_rmse = 1.1841 (từ DecisionTreeRegressor(max_depth=None))",
+      "sampleOutput": "{'regime': 'High Variance (Overfitting)', 'action': 'Giảm độ phức tạp mô hình (giới hạn max_depth, tăng regularization) hoặc thu thập thêm dữ liệu.'}",
+      "hints": [
+        "Tính `gap = float(val_rmse - train_rmse)` trước tiên.",
+        "Kiểm tra điều kiện `gap >= 0.35` cho High Variance trước điều kiện `val_rmse > 1.2` cho High Bias.",
+        "Trả về dictionary có đúng 2 khóa `'regime'` và `'action'`."
+      ],
+      "solution": "def diagnose_fit_from_curve(train_rmse: float, val_rmse: float) -> dict[str, str]:\n    gap = float(val_rmse - train_rmse)\n    if gap >= 0.35:\n        return {\n            \"regime\": \"High Variance (Overfitting)\",\n            \"action\": \"Giảm độ phức tạp mô hình (giới hạn max_depth, tăng regularization) hoặc thu thập thêm dữ liệu.\",\n        }\n    if val_rmse > 1.2:\n        return {\n            \"regime\": \"High Bias (Underfitting)\",\n            \"action\": \"Tăng năng lực mô hình hoặc bổ sung đặc trưng mới; chỉ thêm dữ liệu sẽ ít cải thiện.\",\n        }\n    return {\n        \"regime\": \"Balanced Fit\",\n        \"action\": \"Mô hình khớp tốt; giữ làm chuẩn và chuyển sang bước Error Analysis theo phân khúc.\",\n    }",
+      "explanation": "Khi `train_rmse = 0.0` và `val_rmse = 1.1841`, `gap = 1.1841 >= 0.35` chỉ ra mô hình đã học vẹt tập huấn luyện (High Variance) và cần siết độ phức tạp hoặc bổ sung mẫu.",
+      "rubric": [
+        "Phân tách đúng 3 chế độ dựa trên `gap` và mức tuyệt đối `val_rmse`.",
+        "Đề xuất đúng hướng xử lý tương ứng từng chế độ."
+      ]
+    },
+    {
+      "id": "ev-03-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): So sánh Dummy, LinearRegression và DecisionTree trên housing_prices.csv",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Viết hàm `evaluate_baseline_and_tree_gap(df_housing)` tách Train/Test `80/20` (`random_state=42`), đóng gói `ColumnTransformer` vào `Pipeline` cho ba mô hình `'DummyMedian'` (`DummyRegressor(strategy='median')`), `'LinearRegression'`, và `'DecisionTreeRaw'` (`DecisionTreeRegressor(random_state=42)`). Trả về dictionary ánh xạ tên mô hình sang `{'train_rmse': ..., 'test_rmse': ..., 'gap': ...}` (làm tròn 4 chữ số).",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.dummy import DummyRegressor\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\nfrom sklearn.tree import DecisionTreeRegressor\n\nSEED = 42\n\ndef evaluate_baseline_and_tree_gap(df_housing: pd.DataFrame) -> dict[str, dict[str, float]]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf_h = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(evaluate_baseline_and_tree_gap(df_h))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'DummyMedian': {'train_rmse': 2.9571, 'test_rmse': 2.9746, 'gap': 0.0175}, 'LinearRegression': {'train_rmse': 0.4989, 'test_rmse': 0.5652, 'gap': 0.0663}, 'DecisionTreeRaw': {'train_rmse': 0.0, 'test_rmse': 1.0257, 'gap': 1.0257}}",
+      "hints": [
+        "Với mỗi estimator, tạo một `Pipeline` gồm `prep` (`num_cols` + `cat_cols`) và `('reg', est)`.",
+        "Tính `tr_rmse = float(root_mean_squared_error(y_tr, pipe.predict(X_tr)))` và `te_rmse = float(root_mean_squared_error(y_te, pipe.predict(X_te)))`.",
+        "Tính `gap = round(te_rmse - tr_rmse, 4)`."
+      ],
+      "solution": "def evaluate_baseline_and_tree_gap(df_housing: pd.DataFrame) -> dict[str, dict[str, float]]:\n    X = df_housing.drop(columns=[\"price_billion\"])\n    y = df_housing[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=SEED)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    models = {\n        \"DummyMedian\": DummyRegressor(strategy=\"median\"),\n        \"LinearRegression\": LinearRegression(),\n        \"DecisionTreeRaw\": DecisionTreeRegressor(random_state=SEED),\n    }\n    out = {}\n    for name, est in models.items():\n        pipe = Pipeline([(\"prep\", prep), (\"reg\", est)]).fit(X_tr, y_tr)\n        tr_rmse = float(root_mean_squared_error(y_tr, pipe.predict(X_tr)))\n        te_rmse = float(root_mean_squared_error(y_te, pipe.predict(X_te)))\n        out[name] = {\"train_rmse\": round(tr_rmse, 4), \"test_rmse\": round(te_rmse, 4), \"gap\": round(te_rmse - tr_rmse, 4)}\n    return out",
+      "explanation": "`DummyMedian` đặt sàn tại `2.9746 tỷ`; `LinearRegression` giảm lỗi xuống `0.5652` với gap nhỏ (`0.0663`); còn `DecisionTreeRaw` ghi nhớ 100% tập train (`0.0`) nhưng lỗi Test vọt lên `1.0257`.",
+      "rubric": [
+        "Dùng `Pipeline` sạch cho cả 3 mô hình trên cùng split.",
+        "Tính chính xác `train_rmse`, `test_rmse` và `gap`."
+      ]
+    },
+    {
+      "id": "ev-03-ex3",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Error Analysis có cấu trúc bằng OOF theo phân khúc diện tích",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Không chạm vào tập Test (`test_size=0.20, random_state=42`), hãy viết hàm `slice_housing_oof_errors(df_housing)` dùng `cross_val_predict(..., cv=5)` trên `X_train` với `LinearRegression` Pipeline để tính sai số tuyệt đối từng căn nhà, sau đó chia nhóm diện tích bằng `pd.cut(..., bins=[0, 60, 100, 150, 500])` và trả về `top1_abs_err`, `bucket_60_100_mean` và `bucket_gt150_mean` (làm tròn 4 chữ số).",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.model_selection import cross_val_predict, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef slice_housing_oof_errors(df_housing: pd.DataFrame) -> dict[str, float]:\n    # Chạy cross_val_predict trên X_train và cắt lát sai số theo diện tích\n    pass\n\ndf_h = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(slice_housing_oof_errors(df_h))",
+      "sampleInput": "datasets/housing_prices.csv (480 căn Train)",
+      "sampleOutput": "{'top1_abs_err': 3.363, 'bucket_60_100_mean': 0.3469, 'bucket_gt150_mean': 1.704}",
+      "hints": [
+        "Dùng `oof_pred = cross_val_predict(pipe, X_tr, y_tr, cv=5)` trên tập Train.",
+        "Tính `abs_err = np.abs(y_tr.to_numpy() - oof_pred)` và gán `pd.cut(work['area_m2'], bins=[0, 60, 100, 150, 500])`.",
+        "Gọi `grp = work.groupby('bucket', observed=False)['abs_err'].mean()` rồi lấy `grp.iloc[1]` cho `(60, 100]` và `grp.iloc[3]` cho `(150, 500]`."
+      ],
+      "solution": "def slice_housing_oof_errors(df_housing: pd.DataFrame) -> dict[str, float]:\n    X = df_housing.drop(columns=[\"price_billion\"])\n    y = df_housing[\"price_billion\"]\n    X_tr, _, y_tr, _ = train_test_split(X, y, test_size=0.20, random_state=SEED)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"reg\", LinearRegression())])\n    oof_pred = cross_val_predict(pipe, X_tr, y_tr, cv=5)\n    work = X_tr.copy()\n    work[\"abs_err\"] = np.abs(y_tr.to_numpy() - oof_pred)\n    work[\"bucket\"] = pd.cut(work[\"area_m2\"], bins=[0, 60, 100, 150, 500])\n    grp = work.groupby(\"bucket\", observed=False)[\"abs_err\"].mean()\n    return {\n        \"top1_abs_err\": round(float(work[\"abs_err\"].max()), 4),\n        \"bucket_60_100_mean\": round(float(grp.iloc[1]), 4),\n        \"bucket_gt150_mean\": round(float(grp.iloc[3]), 4),\n    }",
+      "explanation": "Phân khúc `(60, 100] m2` chỉ sai trung bình `0.3469 tỷ`, trong khi nhóm biệt thự `> 150 m2` sai trung bình tới `1.704 tỷ` (gấp gần 5 lần), chỉ rõ điểm yếu cần khắc phục.",
+      "rubric": [
+        "Dùng `cross_val_predict` trên `X_train` mà không chạm Test.",
+        "Phân nhóm đúng theo `pd.cut` và tính trung bình sai số chính xác."
+      ]
+    },
+    {
+      "id": "ev-03-ex4",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện): Siết độ phức tạp DecisionTree đang bị High Variance",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "`DecisionTreeRegressor(random_state=42)` không giới hạn độ sâu đạt `Train RMSE = 0.0` nhưng `Test RMSE = 1.0257` (Overfitting nặng). Hãy viết hàm `fix_overfit_tree(df_housing)` đối chứng cây gốc với phiên bản điều chuẩn `DecisionTreeRegressor(max_depth=6, min_samples_leaf=5, random_state=42)` trên cùng split `80/20` (`random_state=42`) và trả về `raw_train_rmse`, `raw_test_rmse`, `reg_train_rmse`, `reg_test_rmse`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\nfrom sklearn.tree import DecisionTreeRegressor\n\nSEED = 42\n\ndef fix_overfit_tree(df_housing: pd.DataFrame) -> dict[str, float]:\n    # So sánh cây không giới hạn với cây có max_depth=6, min_samples_leaf=5\n    pass\n\ndf_h = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(fix_overfit_tree(df_h))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'raw_train_rmse': 0.0, 'raw_test_rmse': 1.0257, 'reg_train_rmse': 0.7054, 'reg_test_rmse': 0.8772}",
+      "hints": [
+        "Giữ nguyên `ColumnTransformer` và split `train_test_split(..., test_size=0.20, random_state=42)`.",
+        "Thay tham số cây thứ hai bằng `max_depth=6, min_samples_leaf=5, random_state=SEED`.",
+        "Đo `root_mean_squared_error` trên cả Train và Test cho hai cây."
+      ],
+      "solution": "def fix_overfit_tree(df_housing: pd.DataFrame) -> dict[str, float]:\n    X = df_housing.drop(columns=[\"price_billion\"])\n    y = df_housing[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=SEED)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    raw_tree = Pipeline([(\"prep\", prep), (\"reg\", DecisionTreeRegressor(random_state=SEED))]).fit(X_tr, y_tr)\n    reg_tree = Pipeline([(\"prep\", prep), (\"reg\", DecisionTreeRegressor(max_depth=6, min_samples_leaf=5, random_state=SEED))]).fit(X_tr, y_tr)\n    return {\n        \"raw_train_rmse\": round(float(root_mean_squared_error(y_tr, raw_tree.predict(X_tr))), 4),\n        \"raw_test_rmse\": round(float(root_mean_squared_error(y_te, raw_tree.predict(X_te))), 4),\n        \"reg_train_rmse\": round(float(root_mean_squared_error(y_tr, reg_tree.predict(X_tr))), 4),\n        \"reg_test_rmse\": round(float(root_mean_squared_error(y_te, reg_tree.predict(X_te))), 4),\n    }",
+      "explanation": "Chấp nhận tăng nhẹ `Train RMSE` từ `0.0` lên `0.7054` thông qua điều chuẩn `max_depth=6, min_samples_leaf=5` giúp cắt giảm đáng kể `Test RMSE` từ `1.0257` xuống `0.8772` và thu hẹp gap overfitting.",
+      "rubric": [
+        "Giữ nguyên tập split để so sánh công bằng.",
+        "Áp dụng đúng `max_depth=6` và `min_samples_leaf=5` để giảm variance."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

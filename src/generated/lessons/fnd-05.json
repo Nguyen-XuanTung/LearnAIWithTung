@@ -1,14 +1,14 @@
 {
   "id": "fnd-05",
   "slug": "derivatives-and-gradients",
-  "course": "foundations",
-  "order": 5,
-  "title": "Đạo hàm và gradient",
-  "englishTitle": "Derivatives and Gradients",
-  "difficulty": "beginner",
+  "course": "data-science",
+  "order": 6,
+  "title": "Chuyên sâu: Đạo hàm, Gradient và Chain Rule",
+  "englishTitle": "Optional Deep Dive: Derivatives & Gradients",
+  "difficulty": "intermediate",
   "estimatedMinutes": 13,
   "prerequisites": [
-    "fnd-04"
+    "fnd-02"
   ],
   "tags": [
     "calculus",
@@ -19,13 +19,20 @@
     "mml",
     "d2l"
   ],
+  "libraries": [
+    "numpy"
+  ],
+  "objectives": [
+    "Hiểu vector gradient chỉ hướng tăng nhanh nhất và cơ sở của quy tắc dây chuyền.",
+    "Kiểm chứng đạo hàm giải tích bằng sai phân hữu hạn khi cần debug custom loss."
+  ],
   "playground": null,
-  "isSupplementary": false,
+  "isSupplementary": true,
   "tiers": {
     "quick": "## Hiểu nhanh\n\n**Đây là gì?** Đạo hàm (cho hàm 1 biến) và gradient (vector gồm toàn bộ đạo hàm riêng bậc một của hàm nhiều biến) đo độ nhạy của hàm mất mát `L` khi tham số thay đổi.\n\n**Dùng để làm gì?** Mô hình học máy thường khởi tạo ngẫu nhiên với rất nhiều trọng số nên không thể dò mò thủ công. Gradient chỉ ra cần tăng hay giảm từng trọng số bao nhiêu để sai số dự đoán giảm nhanh nhất.\n\n**Bản chất hoạt động:** Vector gradient $\\nabla_\\theta L$ chỉ hướng làm `L` tăng nhanh nhất, nên bước ngược theo $-\\nabla_\\theta L$ sẽ kéo mất mát xuống. Với biểu thức lồng nhau, **quy tắc dây chuyền** tách đồ thị thành **lượt xuôi** (tính từ đầu vào tới `L`, lưu giá trị trung gian) rồi đi **lượt ngược** (nhân dần đạo hàm cục bộ về từng tham số).\n\n![Sơ đồ minh họa đạo hàm, quy tắc dây chuyền và hướng gradient](/diagrams/fnd-05.svg)\n\n**Quan sát hình:** Khối 1 vẽ parabol có độ dốc `0` tại đáy `x = 2` và độ dốc `f'(3) = 2`; khối 2 tách đồ thị 1 mẫu thành lượt xuôi xanh (`w, b -> y_hat -> L`) và lượt ngược đỏ nhân đạo hàm cục bộ (`grad_w = -2.0, grad_b = -1.0`); khối 3 đối chiếu `+grad L` hướng ra ngoài tăng loss với `-grad L` hướng thẳng vào cực tiểu.\n\n**Công thức quan trọng nhất:** Trên batch `n` mẫu $X \\in \\mathbb{R}^{n \\times d}$ với $\\hat{y} = Xw + b\\mathbf{1}_n$ và mất mát $L = \\frac{1}{2n}\\lVert \\hat{y} - y \\rVert_2^2$, gradient theo $w$ là:\n\n$$\n\\nabla_w L = \\frac{1}{n} X^\\top (\\hat{y} - y) \\in \\mathbb{R}^d\n$$\n\nỞ đây $\\hat{y} - y$ là sai số dự đoán của từng mẫu, phép nhân $X^\\top$ gom đóng góp sai số về đúng từng chiều trọng số $w$, và chia `n` khớp với trung bình toàn batch.\n\n**Khi nào nên sử dụng?** Dù PyTorch hay JAX có vi phân tự động, bạn vẫn cần gradient giải tích khi viết thuật toán bằng NumPy hoặc tầng tùy biến; riêng sai phân trung tâm chỉ dùng để kiểm tra độ đúng khi lập trình, không dùng huấn luyện vì tốn `2d` lượt tính mỗi bước.\n\n**Ví dụ đơn giản nhất:** Với một mẫu `x = 2.0, y = 5.0` và `w = 1.5, b = 1.0`, lượt xuôi cho `y_hat = 4.0`, sai số `y_hat - y = -1.0`, mất mát `L = 0.5`. Lượt ngược nhân sai số với `x` cho `grad_w = -2.0` và `grad_b = -1.0`, báo hiệu cần tăng `w` và `b` để giảm sai số.",
-    "core": "## Cơ chế hoạt động\n\nQuy trình tính và kiểm chứng gradient cho một mô hình bất kỳ trong NumPy diễn ra qua bốn bước nhất quán:\n\n1. **Lượt xuôi (forward pass)**: Tính tuần tự các nút trung gian từ đầu vào đến hàm mất mát vô hướng `L`, lưu lại dự đoán `y_hat` và sai số dự đoán `e = y_hat - y`.\n2. **Lượt ngược (backward pass)**: Áp dụng quy tắc dây chuyền từ cuối đồ thị về đầu, nhân đạo hàm truyền về từ nút sau với đạo hàm cục bộ tại nút hiện tại.\n3. **Khớp chiều vector**: Đảm bảo mọi gradient có hình dạng khớp hoàn toàn với tham số tương ứng (`grad_w.shape == w.shape`).\n4. **Kiểm tra gradient bằng số (gradient check)**: Đối chiếu công thức giải tích với xấp xỉ sai phân trung tâm trên tập nhỏ dùng kiểu `float64`; chỉ tin tưởng khi sai số tương đối dưới `1e-7`.\n\n## Công thức cần nhớ\n\nĐể kiểm thử đạo hàm của hàm khả vi $f: \\mathbb{R} \\to \\mathbb{R}$ tại `x` bằng số học, ta dùng **sai phân trung tâm** với bước nhiễu nhỏ $h \\in [10^{-5}, 10^{-4}]$:\n\n$$\nf'(x) \\approx \\frac{f(x + h) - f(x - h)}{2h}\n$$\n\nCông thức giả định `f` trơn trong lân cận `[x - h, x + h]` và tính độ dốc tức thời đạt độ chính xác bậc $O(h^2)$.\n\nVới hàm mất mát nhiều biến $L: \\mathbb{R}^d \\to \\mathbb{R}$ nhận vector tham số $\\theta \\in \\mathbb{R}^d$, **vector gradient** gom toàn bộ `d` đạo hàm riêng bậc một thành vector cùng kích thước với $\\theta$:\n\n$$\n\\nabla_\\theta L(\\theta) = \\begin{bmatrix} \\dfrac{\\partial L}{\\partial \\theta_1} \\\\ \\vdots \\\\ \\dfrac{\\partial L}{\\partial \\theta_d} \\end{bmatrix} \\in \\mathbb{R}^d\n$$\n\nNhờ cùng kích thước với $\\theta$, ta thực hiện được phép cập nhật $\\theta - \\eta \\nabla_\\theta L(\\theta)$ với tốc độ học $\\eta > 0$. Trường hợp tầng tính toán trả về vector $f: \\mathbb{R}^d \\to \\mathbb{R}^m$, tập đạo hàm riêng bậc một tạo thành **ma trận Jacobian** $J \\in \\mathbb{R}^{m \\times d}$ với phần tử $J_{ij} = \\frac{\\partial f_i}{\\partial x_j}$.\n\nTrên một mẫu đơn lẻ `(x, y)` với dự đoán $\\hat{y} = wx + b$ và mất mát $L = \\frac{1}{2}(\\hat{y} - y)^2$, quy tắc dây chuyền cho đạo hàm theo trọng số `w` và hệ số chặn `b` là:\n\n$$\n\\frac{\\partial L}{\\partial w} = (\\hat{y} - y) \\cdot x, \\qquad \\frac{\\partial L}{\\partial b} = \\hat{y} - y\n$$\n\nHệ số `1/2` giúp triệt tiêu số `2` khi đạo hàm bình phương; cần phân biệt đại lượng `sai số dự đoán` $e = \\hat{y} - y$ ngược dấu với `phần dư` thống kê $y - \\hat{y}$. Mở rộng lên cả batch gồm `n >= 1` mẫu $X \\in \\mathbb{R}^{n \\times d}$, mục tiêu $y \\in \\mathbb{R}^n$, dự đoán $\\hat{y} = Xw + b\\mathbf{1}_n$ và mất mát $L = \\frac{1}{2n} \\lVert \\hat{y} - y \\rVert_2^2$, gradient giải tích theo ma trận là:\n\n$$\n\\nabla_w L = \\frac{1}{n} X^\\top (\\hat{y} - y) \\in \\mathbb{R}^d, \\qquad \\frac{\\partial L}{\\partial b} = \\frac{1}{n} \\sum_{i=1}^{n} (\\hat{y}_i - y_i) \\in \\mathbb{R}\n$$\n\nPhép nhân $X^\\top e$ chuyển đổi ma trận `(d, n)` nhân vector `(n,)` về đúng chiều `(d,)` của `w`, và phép chia cho `n` đồng bộ với hệ số trung bình trong hàm mất mát.\n\n## Ví dụ cụ thể\n\n1. **Sai phân trung tâm**: Cho $f(x) = x^2 - 4x + 5$ tại `x = 3`. Đạo hàm giải tích là `f'(3) = 2(3) - 4 = 2.0`. Với `h = 1e-4`, ta có `(f(3.0001) - f(2.9999)) / 0.0002 = (2.00020001 - 1.99980001) / 0.0002 = 2.0`.\n2. **Quy tắc dây chuyền 1 mẫu**: Với `x = 2.0, y = 5.0, w = 1.5, b = 1.0`, lượt xuôi cho `y_hat = 4.0`, `e = -1.0`, `L = 0.5`; lượt ngược cho `grad_w = -1.0 * 2.0 = -2.0` và `grad_b = -1.0`.\n3. **Gradient theo batch**: Cho `X = [[1, 2], [2, 0]]`, `y = [5, 3]`, `w = [1, 1]`, `b = 0.0`. Dự đoán `y_hat = [3, 2]`, sai số dự đoán `e = [-2, -1]`, mất mát `L = (4 + 1) / 4 = 1.25`. Khi đó `grad_w = (1/2) * X.T @ e = [-2.0, -2.0]` và `grad_b = (-2 - 1)/2 = -1.5`.\n\n## Code minh họa\n\nĐoạn trích từ `examples/foundations/fnd-05.py` cài đặt gradient giải tích theo batch và hàm sai phân trung tâm 1 biến:\n\n```python\ndef central_difference_scalar(fn, x: float, h: float = 1e-4) -> float:\n    if h <= 0.0:\n        raise ValueError(\"Bước sai phân h phải dương.\")\n    return (fn(x + h) - fn(x - h)) / (2.0 * h)\n\ndef mse_loss_and_grad(\n    X: np.ndarray, y: np.ndarray, w: np.ndarray, b: float\n) -> tuple[float, np.ndarray, float]:\n    if X.ndim != 2 or X.shape[0] == 0 or y.shape != (X.shape[0],) or w.shape != (X.shape[1],):\n        raise ValueError(\"Kích thước X, y hoặc w không hợp lệ.\")\n    n_samples = X.shape[0]\n    pred_error = (X @ w + b) - y\n    loss = float(0.5 * np.mean(pred_error ** 2))\n    grad_w = (X.T @ pred_error) / n_samples\n    grad_b = float(np.mean(pred_error))\n    return loss, grad_w, grad_b\n```\n\n- `pred_error` được tính một lần ở lượt xuôi rồi tái sử dụng cho cả `loss`, `grad_w` và `grad_b`.\n- `(X.T @ pred_error) / n_samples` ánh xạ sai số `(n,)` qua `X.T` `(d, n)` để khớp kích thước `(d,)` của `w` và khớp hệ số `1/n` trong `np.mean`.\n- Đối chiếu `grad_w` với `numerical_gradient_vector` trong script gốc cho sai số tương đối chỉ `3.28e-12`.\n\nXem toàn bộ mã nguồn đã kiểm chứng (gồm `single_sample_backward` và bước giảm loss thực tế trên dữ liệu ngẫu nhiên) cùng notebook thực hành ở thẻ Code / Notebook bên dưới.\n\n## Khi nào nên dùng và sai lầm thường gặp\n\nDù PyTorch hay JAX cung cấp vi phân tự động (autograd), nắm vững gradient giải tích và gradient check vẫn bắt buộc khi bạn viết tầng tùy biến, tối ưu mô hình nhẹ bằng NumPy hoặc gỡ lỗi mất mát không giảm. Lưu ý sai phân hữu hạn chỉ dùng để **kiểm tra** lúc phát triển chứ không dùng để **huấn luyện**, vì với `d` tham số nó cần đánh giá hàm `2d` lần cho mỗi bước.\n\n- **Quên chia cho `n` trong gradient**: Hàm loss có `np.mean` nhưng thiếu `/ n_samples` ở `grad_w` sẽ phóng đại bước nhảy gấp `n` lần.\n- **Nhầm `X @ pred_error` thay vì `X.T @ pred_error`**: Lỗi chiều kinh điển gây sai toán học hoàn toàn nếu `n == d`.\n- **Chọn `h` quá nhỏ hoặc dùng `float32`**: Đặt `h = 1e-12` gây triệt tiêu chữ số có nghĩa; luôn dùng `float64` với `h` quanh `1e-5`.\n- **Kiểm tra tại điểm gãy không khả vi**: Tại `x = 0` của `ReLU` hoặc `abs(x)`, sai phân trung tâm hai phía có thể lệch với đạo hàm một phía.",
-    "summary": "## Kiến thức cần nhớ\n\n- Gradient $\\nabla_\\theta L$ cùng kích thước với $\\theta$ và chỉ hướng tăng nhanh nhất; bước theo $-\\nabla_\\theta L$ làm giảm mất mát.\n- Quy tắc dây chuyền nhân đạo hàm cục bộ từ cuối đồ thị tính toán về từng tham số; với batch MSE, $\\nabla_w L = \\frac{1}{n}X^\\top (\\hat{y} - y)$.\n- Sai phân trung tâm đạt độ chính xác bậc $O(h^2)$ dùng để kiểm chứng gradient giải tích trên kiểu `float64`.",
-    "deep": "## Đào sâu: Chứng minh bậc sai số $O(h^2)$ và công thức kiểm tra gradient\n\nĐể thấy vì sao sai phân trung tâm chính xác vượt trội so với sai phân tiến, ta viết khai triển Taylor quanh điểm `x` cho hàm khả vi liên tục ba lần:\n\n$$\nf(x + h) = f(x) + h f'(x) + \\frac{h^2}{2} f''(x) + \\frac{h^3}{6} f'''(\\xi_1), \\qquad f(x - h) = f(x) - h f'(x) + \\frac{h^2}{2} f''(x) - \\frac{h^3}{6} f'''(\\xi_2)\n$$\n\nKhi lấy $f(x + h) - f(x - h)$, các số hạng bậc chẵn gồm $f(x)$ và $\\frac{h^2}{2}f''(x)$ triệt tiêu hoàn toàn, còn lại $2h f'(x) + O(h^3)$. Chia cả hai vế cho $2h$, ta thu được sai số cắt cụt chỉ còn bậc $O(h^2)$, nhỏ hơn nhiều so với $O(h)$ của sai phân tiến $\\frac{f(x + h) - f(x)}{h}$.\n\nTrong thực hành số học máy tính với `float64` (độ chính xác máy khoảng `2.2e-16`), bước `h` quá lớn làm sai số cắt cụt $O(h^2)$ tăng, còn `h` quá nhỏ (như `1e-12`) làm phép trừ `f(x + h) - f(x - h)` mất hết chữ số có nghĩa do sai số làm tròn chia cho `2h`. Chọn $h \\in [10^{-5}, 10^{-4}]$ là điểm cân bằng tối ưu. Khi đối chiếu gradient giải tích $g_{\\text{analytic}}$ và gradient số $g_{\\text{num}}$ qua sai số tương đối:\n\n$$\n\\text{rel\\_error} = \\frac{\\lVert g_{\\text{analytic}} - g_{\\text{num}} \\rVert_2}{\\max(\\lVert g_{\\text{analytic}} \\rVert_2 + \\lVert g_{\\text{num}} \\rVert_2, 10^{-12})}\n$$\n\ntrên hàm trơn với `float64`, giá trị dưới `1e-8` xác nhận công thức đạo hàm giải tích hoàn toàn chính xác.\n\n## Tài liệu tham khảo\n\n- Marc Peter Deisenroth, A. Aldo Faisal, Cheng Soon Ong (nguồn `mml`), *Mathematics for Machine Learning*, Chương 5: Vector Calculus.\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (nguồn `d2l`), *Dive into Deep Learning*, Chương 2, Mục 2.4: Calculus và Mục 2.5: Automatic Differentiation."
+    "summary": "## Tổng kết nhanh\n\n- Gradient $\\nabla_\\theta L$ cùng kích thước với $\\theta$ và chỉ hướng tăng nhanh nhất; bước theo $-\\nabla_\\theta L$ làm giảm mất mát.\n- Quy tắc dây chuyền nhân đạo hàm cục bộ từ cuối đồ thị tính toán về từng tham số; với batch MSE, $\\nabla_w L = \\frac{1}{n}X^\\top (\\hat{y} - y)$.\n- Sai phân trung tâm đạt độ chính xác bậc $O(h^2)$ dùng để kiểm chứng gradient giải tích trên kiểu `float64` khi debug custom loss.",
+    "practice": "## Cơ chế hoạt động\n\nQuy trình tính và kiểm chứng gradient cho một mô hình bất kỳ trong NumPy diễn ra qua bốn bước nhất quán:\n\n1. **Lượt xuôi (forward pass)**: Tính tuần tự các nút trung gian từ đầu vào đến hàm mất mát vô hướng `L`, lưu lại dự đoán `y_hat` và sai số dự đoán `e = y_hat - y`.\n2. **Lượt ngược (backward pass)**: Áp dụng quy tắc dây chuyền từ cuối đồ thị về đầu, nhân đạo hàm truyền về từ nút sau với đạo hàm cục bộ tại nút hiện tại.\n3. **Khớp chiều vector**: Đảm bảo mọi gradient có hình dạng khớp hoàn toàn với tham số tương ứng (`grad_w.shape == w.shape`).\n4. **Kiểm tra gradient bằng số (gradient check)**: Đối chiếu công thức giải tích với xấp xỉ sai phân trung tâm trên tập nhỏ dùng kiểu `float64`; chỉ tin tưởng khi sai số tương đối dưới `1e-7`.\n\n## Công thức cần nhớ\n\nĐể kiểm thử đạo hàm của hàm khả vi $f: \\mathbb{R} \\to \\mathbb{R}$ tại `x` bằng số học, ta dùng **sai phân trung tâm** với bước nhiễu nhỏ $h \\in [10^{-5}, 10^{-4}]$:\n\n$$\nf'(x) \\approx \\frac{f(x + h) - f(x - h)}{2h}\n$$\n\nCông thức giả định `f` trơn trong lân cận `[x - h, x + h]` và tính độ dốc tức thời đạt độ chính xác bậc $O(h^2)$.\n\nVới hàm mất mát nhiều biến $L: \\mathbb{R}^d \\to \\mathbb{R}$ nhận vector tham số $\\theta \\in \\mathbb{R}^d$, **vector gradient** gom toàn bộ `d` đạo hàm riêng bậc một thành vector cùng kích thước với $\\theta$:\n\n$$\n\\nabla_\\theta L(\\theta) = \\begin{bmatrix} \\dfrac{\\partial L}{\\partial \\theta_1} \\\\ \\vdots \\\\ \\dfrac{\\partial L}{\\partial \\theta_d} \\end{bmatrix} \\in \\mathbb{R}^d\n$$\n\nNhờ cùng kích thước với $\\theta$, ta thực hiện được phép cập nhật $\\theta - \\eta \\nabla_\\theta L(\\theta)$ với tốc độ học $\\eta > 0$. Trường hợp tầng tính toán trả về vector $f: \\mathbb{R}^d \\to \\mathbb{R}^m$, tập đạo hàm riêng bậc một tạo thành **ma trận Jacobian** $J \\in \\mathbb{R}^{m \\times d}$ với phần tử $J_{ij} = \\frac{\\partial f_i}{\\partial x_j}$.\n\nTrên một mẫu đơn lẻ `(x, y)` với dự đoán $\\hat{y} = wx + b$ và mất mát $L = \\frac{1}{2}(\\hat{y} - y)^2$, quy tắc dây chuyền cho đạo hàm theo trọng số `w` và hệ số chặn `b` là:\n\n$$\n\\frac{\\partial L}{\\partial w} = (\\hat{y} - y) \\cdot x, \\qquad \\frac{\\partial L}{\\partial b} = \\hat{y} - y\n$$\n\nHệ số `1/2` giúp triệt tiêu số `2` khi đạo hàm bình phương; cần phân biệt đại lượng `sai số dự đoán` $e = \\hat{y} - y$ ngược dấu với `phần dư` thống kê $y - \\hat{y}$. Mở rộng lên cả batch gồm `n >= 1` mẫu $X \\in \\mathbb{R}^{n \\times d}$, mục tiêu $y \\in \\mathbb{R}^n$, dự đoán $\\hat{y} = Xw + b\\mathbf{1}_n$ và mất mát $L = \\frac{1}{2n} \\lVert \\hat{y} - y \\rVert_2^2$, gradient giải tích theo ma trận là:\n\n$$\n\\nabla_w L = \\frac{1}{n} X^\\top (\\hat{y} - y) \\in \\mathbb{R}^d, \\qquad \\frac{\\partial L}{\\partial b} = \\frac{1}{n} \\sum_{i=1}^{n} (\\hat{y}_i - y_i) \\in \\mathbb{R}\n$$\n\nPhép nhân $X^\\top e$ chuyển đổi ma trận `(d, n)` nhân vector `(n,)` về đúng chiều `(d,)` của `w`, và phép chia cho `n` đồng bộ với hệ số trung bình trong hàm mất mát.\n\n## Ví dụ cụ thể\n\n1. **Sai phân trung tâm**: Cho $f(x) = x^2 - 4x + 5$ tại `x = 3`. Đạo hàm giải tích là `f'(3) = 2(3) - 4 = 2.0`. Với `h = 1e-4`, ta có `(f(3.0001) - f(2.9999)) / 0.0002 = (2.00020001 - 1.99980001) / 0.0002 = 2.0`.\n2. **Quy tắc dây chuyền 1 mẫu**: Với `x = 2.0, y = 5.0, w = 1.5, b = 1.0`, lượt xuôi cho `y_hat = 4.0`, `e = -1.0`, `L = 0.5`; lượt ngược cho `grad_w = -1.0 * 2.0 = -2.0` và `grad_b = -1.0`.\n3. **Gradient theo batch**: Cho `X = [[1, 2], [2, 0]]`, `y = [5, 3]`, `w = [1, 1]`, `b = 0.0`. Dự đoán `y_hat = [3, 2]`, sai số dự đoán `e = [-2, -1]`, mất mát `L = (4 + 1) / 4 = 1.25`. Khi đó `grad_w = (1/2) * X.T @ e = [-2.0, -2.0]` và `grad_b = (-2 - 1)/2 = -1.5`.\n\n## Code minh họa\n\nĐoạn trích từ `examples/data-science/fnd-05.py` cài đặt gradient giải tích theo batch và hàm sai phân trung tâm 1 biến:\n\n```python\ndef central_difference_scalar(fn, x: float, h: float = 1e-4) -> float:\n    if h <= 0.0:\n        raise ValueError(\"Bước sai phân h phải dương.\")\n    return (fn(x + h) - fn(x - h)) / (2.0 * h)\n\ndef mse_loss_and_grad(\n    X: np.ndarray, y: np.ndarray, w: np.ndarray, b: float\n) -> tuple[float, np.ndarray, float]:\n    if X.ndim != 2 or X.shape[0] == 0 or y.shape != (X.shape[0],) or w.shape != (X.shape[1],):\n        raise ValueError(\"Kích thước X, y hoặc w không hợp lệ.\")\n    n_samples = X.shape[0]\n    pred_error = (X @ w + b) - y\n    loss = float(0.5 * np.mean(pred_error ** 2))\n    grad_w = (X.T @ pred_error) / n_samples\n    grad_b = float(np.mean(pred_error))\n    return loss, grad_w, grad_b\n```\n\n## Giải thích code mẫu theo khối\n\nCode đầy đủ trong `examples/data-science/fnd-05.py` tổ chức thành ba khối chính:\n\n1. **Khối `finite_diff` (`central_difference_scalar`):** Xấp xỉ đạo hàm hàm vô hướng bằng sai phân đối xứng hai phía `x + h` và `x - h`.\n2. **Khối `chain_rule_single` (`single_sample_backward`):** Tách rõ pha forward (`y_hat`, `pred_error`, `loss`) và pha backward (`dloss_dy_hat`, `dloss_dw`, `dloss_db`) trên một mẫu.\n3. **Khối `batch_grad_check` (`mse_loss_and_grad`, `numerical_gradient_vector`):** Tính gradient giải tích theo batch bằng `X.T @ pred_error / n_samples` rồi kiểm chứng từng tọa độ trên vector `theta` kiểu `float64`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/data-science/fnd-05.py` với `SEED = 42`, output thực tế thu được như sau:\n\n1. **Đạo hàm vô hướng:** Tại `x = 3.0`, đạo hàm giải tích là `2.000000` và sai phân trung tâm là `2.000000`; tại cực tiểu `x = 2.0`, sai phân đạt `0.000000`.\n2. **Quy tắc dây chuyền 1 mẫu:** Với `x = 2.0, y = 5.0, w = 1.5, b = 1.0`, lượt xuôi cho `y_hat = 4.00`, `pred_error = -1.00`, `loss = 0.50`; lượt ngược cho `grad_w = -2.00`, `grad_b = -1.00`.\n3. **Gradient batch và kiểm chứng số:** Trên batch 2 mẫu, `Loss = 1.2500`, `grad_w` giải tích và số đều bằng `[-2.0, -2.0]`, `grad_b = -1.5000`, sai số tương đối chỉ `3.28e-12` (nhỏ hơn rất nhiều ngưỡng `1e-7`).\n4. **Kiểm chứng hướng giảm mất mát:** Trên 20 mẫu ngẫu nhiên với `eta = 0.1`, một bước theo `-grad` kéo `Loss` từ `4.0860` xuống `3.1970`.\n\n## Khi nào nên dùng và sai lầm thường gặp\n\nDù PyTorch hay JAX cung cấp vi phân tự động (autograd), nắm vững gradient giải tích và gradient check vẫn bắt buộc khi bạn viết tầng tùy biến, tối ưu mô hình nhẹ bằng NumPy hoặc gỡ lỗi mất mát không giảm. Lưu ý sai phân hữu hạn chỉ dùng để **kiểm tra** lúc phát triển chứ không dùng để **huấn luyện**, vì với `d` tham số nó cần đánh giá hàm `2d` lần cho mỗi bước.\n\n- **Quên chia cho `n` trong gradient**: Hàm loss có `np.mean` nhưng thiếu `/ n_samples` ở `grad_w` sẽ phóng đại bước nhảy gấp `n` lần.\n- **Nhầm `X @ pred_error` thay vì `X.T @ pred_error`**: Lỗi chiều kinh điển gây sai toán học hoàn toàn nếu `n == d`.\n- **Chọn `h` quá nhỏ hoặc dùng `float32`**: Đặt `h = 1e-12` gây triệt tiêu chữ số có nghĩa; luôn dùng `float64` với `h` quanh `1e-5`.\n- **Kiểm tra tại điểm gãy không khả vi**: Tại `x = 0` của `ReLU` hoặc `abs(x)`, sai phân trung tâm hai phía có thể lệch với đạo hàm một phía.\n\n## AI Coding Practice\n\n```text\nTôi muốn kiểm tra hàm tính loss và gradient giải tích cho custom loss Huber hoặc MSE trong NumPy.\nHãy viết hàm Python:\n1. Nhận hàm vô hướng fn(theta) và vector theta (kiểu float64, khác rỗng).\n2. Tính gradient số bằng sai phân trung tâm với bước h=1e-5, không làm biến đổi mảng theta gốc.\n3. Tính sai số tương đối giữa grad_analytic và grad_numeric, trả về True nếu rel_error < 1e-7.\n4. Thêm test minh họa cho thấy dùng float32 với h=1e-5 làm sai số tăng vọt so với float64.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] AI có ép kiểu về `np.float64` và gọi `.copy()` khi nhiễu từng tọa độ không?\n- [ ] AI có dùng sai phân trung tâm `(f(x+h) - f(x-h)) / (2*h)` thay vì sai phân tiến không?\n- [ ] Công thức sai số tương đối có bảo vệ mẫu số bằng `max(..., 1e-12)` để tránh chia cho 0 khi gradient bằng 0 không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn): Chứng minh bậc sai số $O(h^2)$ và công thức kiểm tra gradient\n\nĐể thấy vì sao sai phân trung tâm chính xác vượt trội so với sai phân tiến, ta viết khai triển Taylor quanh điểm `x` cho hàm khả vi liên tục ba lần:\n\n$$\nf(x + h) = f(x) + h f'(x) + \\frac{h^2}{2} f''(x) + \\frac{h^3}{6} f'''(\\xi_1), \\qquad f(x - h) = f(x) - h f'(x) + \\frac{h^2}{2} f''(x) - \\frac{h^3}{6} f'''(\\xi_2)\n$$\n\nKhi lấy $f(x + h) - f(x - h)$, các số hạng bậc chẵn gồm $f(x)$ và $\\frac{h^2}{2}f''(x)$ triệt tiêu hoàn toàn, còn lại $2h f'(x) + O(h^3)$. Chia cả hai vế cho $2h$, ta thu được sai số cắt cụt chỉ còn bậc $O(h^2)$, nhỏ hơn nhiều so với $O(h)$ của sai phân tiến $\\frac{f(x + h) - f(x)}{h}$.\n\nTrong thực hành số học máy tính với `float64` (độ chính xác máy khoảng `2.2e-16`), bước `h` quá lớn làm sai số cắt cụt $O(h^2)$ tăng, còn `h` quá nhỏ (như `1e-12`) làm phép trừ `f(x + h) - f(x - h)` mất hết chữ số có nghĩa do sai số làm tròn chia cho `2h`. Chọn $h \\in [10^{-5}, 10^{-4}]$ là điểm cân bằng tối ưu. Khi đối chiếu gradient giải tích $g_{\\text{analytic}}$ và gradient số $g_{\\text{num}}$ qua sai số tương đối:\n\n$$\n\\text{rel\\_error} = \\frac{\\lVert g_{\\text{analytic}} - g_{\\text{num}} \\rVert_2}{\\max(\\lVert g_{\\text{analytic}} \\rVert_2 + \\lVert g_{\\text{num}} \\rVert_2, 10^{-12})}\n$$\n\ntrên hàm trơn với `float64`, giá trị dưới `1e-8` xác nhận công thức đạo hàm giải tích hoàn toàn chính xác.\n\n## Tài liệu chính thức và tham khảo\n\n- Marc Peter Deisenroth, A. Aldo Faisal, Cheng Soon Ong (`mml`), *Mathematics for Machine Learning*, Chương 5: Vector Calculus.\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (`d2l`), *Dive into Deep Learning*, Chương 2, Mục 2.4: Calculus và Mục 2.5: Automatic Differentiation.\n- NumPy Developers (`numpy-docs`), *NumPy Reference*: Broadcasting, `np.linalg.norm`, phép nhân ma trận `@`."
   },
   "tierHeadings": {
     "quick": [
@@ -35,7 +42,14 @@
         "id": "hieu-nhanh"
       }
     ],
-    "core": [
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
       {
         "level": 2,
         "text": "Cơ chế hoạt động",
@@ -58,38 +72,48 @@
       },
       {
         "level": 2,
-        "text": "Khi nào nên dùng và sai lầm thường gặp",
-        "id": "khi-nao-nen-dung-va-sai-lam-thuong-gap"
-      }
-    ],
-    "summary": [
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Khi nào nên dùng và sai lầm thường gặp",
+        "id": "khi-nao-nen-dung-va-sai-lam-thuong-gap"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Chứng minh bậc sai số $O(h^2)$ và công thức kiểm tra gradient",
-        "id": "dao-sau-chung-minh-bac-sai-so-o-h-2-va-cong-thuc-kiem-tra-gradient"
+        "text": "Kiến thức chuyên sâu (Tùy chọn): Chứng minh bậc sai số $O(h^2)$ và công thức kiểm tra gradient",
+        "id": "kien-thuc-chuyen-sau-tuy-chon-chung-minh-bac-sai-so-o-h-2-va-cong-thuc-kiem-tra-gradient"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
     "quickWords": 441,
-    "coreWords": 1103,
-    "deepWords": 311,
-    "defaultWords": 1544,
-    "totalWords": 1855,
+    "summaryWords": 82,
+    "practiceWords": 1257,
+    "deepWords": 329,
+    "defaultWords": 523,
+    "totalWords": 2109,
     "quickMinutes": 4,
-    "coreMinutes": 11
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/fnd-05.svg",
   "quizzes": [
@@ -138,12 +162,49 @@
       ],
       "correctAnswer": 2,
       "explanation": "Đánh giá đối xứng tại $x + h$ và $x - h$ triệt tiêu các số hạng bậc chẵn trong khai triển Taylor, đưa sai số cắt cụt xuống bậc $O(h^2)$ thay vì $O(h)$ như sai phân tiến."
+    },
+    {
+      "id": "fnd-05-q5",
+      "type": "single_choice",
+      "question": "Khi thực hiện gradient checking cho custom loss bằng sai phân trung tâm, vì sao ta phải dùng kiểu `float64` với bước $h \\approx 10^{-5}$ thay vì dùng `float32` hoặc chọn $h = 10^{-12}$?",
+      "options": [
+        "Vì NumPy không hỗ trợ phép cộng mảng trên kiểu `float32`",
+        "Vì chọn $h = 10^{-12}$ luôn ép gradient giải tích bằng `0`",
+        "Vì `float64` tự động tính thêm ma trận Hessian bậc hai",
+        "Vì `float32` chỉ giữ được khoảng 7 chữ số có nghĩa, còn `h` quá nhỏ làm phép trừ `f(x+h) - f(x-h)` mất chữ số có nghĩa và đẩy sai số tăng vọt"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Trong tính toán dấu phẩy động, bước `h` quá nhỏ hoặc độ chính xác đơn `float32` gây hiện tượng triệt tiêu chữ số có nghĩa (catastrophic cancellation) khi trừ hai giá trị gần bằng nhau rồi chia cho `2h`."
     }
   ],
   "exercises": [
     {
       "id": "fnd-05-ex1",
-      "title": "Cài đặt hàm tính gradient bằng sai phân trung tâm",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích lượt xuôi, lượt ngược và kiểm tra gradient",
+      "dataset": "Snippet tính gradient giải tích MSE theo batch và gradient checking",
+      "prompt": "Đọc kỹ đoạn code tính gradient giải tích và kiểm tra sai số tương đối dưới đây, sau đó hoàn thành hàm `analyze_grad_snippet()`:\n1. `'pred_error_sign'`: Chuỗi `'y_hat_minus_y'` hoặc `'y_minus_y_hat'` mô tả định nghĩa biến `pred_error` khớp với gradient `X.T @ pred_error / n`.\n2. `'divides_by_n'`: `bool` cho biết `grad_w` có chia cho số lượng mẫu `n_samples` để đồng bộ với `np.mean` trong hàm loss hay không.\n3. `'mutates_input_theta'`: `bool` cho biết phép tính sai phân có làm biến đổi mảng `theta` truyền vào hay không.\n4. `'pass_threshold'`: Ngưỡng sai số tương đối chuẩn (`float`) dùng để xác nhận gradient giải tích đúng.",
+      "starterCode": "# Đoạn code cần đọc:\n# pred_error = (X @ w + b) - y\n# loss = float(0.5 * np.mean(pred_error ** 2))\n# grad_w = (X.T @ pred_error) / X.shape[0]\n# arr = np.asarray(theta, dtype=np.float64)\n# grad[idx] = (fn(arr + step) - fn(arr - step)) / (2.0 * h)\n# passed = rel_error < 1e-7\n\ndef analyze_grad_snippet() -> dict[str, object]:\n    return {\n        \"pred_error_sign\": \"\",\n        \"divides_by_n\": None,\n        \"mutates_input_theta\": None,\n        \"pass_threshold\": 0.0,\n    }\n\nprint(analyze_grad_snippet())",
+      "sampleInput": "Snippet mse_loss_and_grad và numerical_gradient_vector với rel_error < 1e-7",
+      "sampleOutput": "{'pred_error_sign': 'y_hat_minus_y', 'divides_by_n': True, 'mutates_input_theta': False, 'pass_threshold': 1e-07}",
+      "hints": [
+        "Quan sát dòng `pred_error = (X @ w + b) - y` ngược dấu với phần dư thống kê `y - y_hat`.",
+        "Phép cộng `arr + step` tạo mảng mới nên không sửa trực tiếp mảng `arr` hay `theta`.",
+        "Trên hàm trơn với `float64`, sai số tương đối dưới `1e-7` xác nhận đạo hàm giải tích chính xác."
+      ],
+      "solution": "def analyze_grad_snippet() -> dict[str, object]:\n    return {\n        \"pred_error_sign\": \"y_hat_minus_y\",\n        \"divides_by_n\": True,\n        \"mutates_input_theta\": False,\n        \"pass_threshold\": 1e-7,\n    }",
+      "explanation": "Định nghĩa `pred_error = y_hat - y` kết hợp chia cho `n_samples` đồng bộ với trung bình `0.5 * np.mean(...)`, và việc cộng trừ `step` trên mảng mới bảo vệ nguyên vẹn vector `theta` gốc khi kiểm tra dưới ngưỡng `1e-7`.",
+      "rubric": [
+        "Phân biệt đúng dấu của sai số dự đoán `y_hat - y` với phần dư.",
+        "Nhận biết cần chia cho `n` khi hàm mất mát lấy trung bình theo batch.",
+        "Xác định đúng ngưỡng `1e-7` và hành vi bất biến đầu vào."
+      ]
+    },
+    {
+      "id": "fnd-05-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Cài đặt hàm tính gradient bằng sai phân trung tâm",
+      "dataset": "Hàm vô hướng khả vi fn(theta) trên vector float64",
       "prompt": "Viết hàm `numerical_gradient(fn, theta, h=1e-5)` nhận một hàm vô hướng `fn` (nhận mảng NumPy 1 chiều và trả về `float`), một vector tham số 1 chiều `theta` dạng `np.ndarray`, và bước sai phân `h`. Hàm trả về vector gradient gần đúng dạng mảng `float64` cùng kích thước với `theta` bằng công thức sai phân trung tâm (giữ nguyên độ chính xác số thực để phục vụ gradient checking). Nếu `theta` không phải mảng 1 chiều khác rỗng hoặc `h <= 0`, hãy ném `ValueError`.",
       "starterCode": "import numpy as np\n\ndef numerical_gradient(fn, theta: np.ndarray, h: float = 1e-5) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\nsample_theta = np.array([1.0, -2.0, 3.0])\ndef sample_fn(v: np.ndarray) -> float:\n    return float(np.sum(v ** 2) + 2.0 * v[0] - 4.0 * v[1])\nprint(np.round(numerical_gradient(sample_fn, sample_theta), 6))",
       "sampleInput": "theta = np.array([1.0, -2.0, 3.0]), fn(v) = sum(v^2) + 2*v[0] - 4*v[1]",
@@ -154,10 +215,33 @@
         "Tính `grad[idx] = (fn(arr + step) - fn(arr - step)) / (2.0 * h)` và trả về `grad` (chỉ làm tròn lúc in nếu cần để không mất độ chính xác khi gradient check)."
       ],
       "solution": "import numpy as np\n\ndef numerical_gradient(fn, theta: np.ndarray, h: float = 1e-5) -> np.ndarray:\n    arr = np.asarray(theta, dtype=np.float64)\n    if arr.ndim != 1 or arr.size == 0:\n        raise ValueError(\"Tham số theta phải là mảng 1 chiều khác rỗng.\")\n    if h <= 0.0:\n        raise ValueError(\"Bước sai phân h phải lớn hơn 0.\")\n    grad = np.zeros_like(arr, dtype=np.float64)\n    for idx in range(arr.size):\n        step = np.zeros_like(arr, dtype=np.float64)\n        step[idx] = h\n        grad[idx] = (fn(arr + step) - fn(arr - step)) / (2.0 * h)\n    return grad",
+      "explanation": "Sai phân trung tâm đánh giá đối xứng hai phía `arr + step` và `arr - step` trên `float64`, triệt tiêu sai số bậc một của khai triển Taylor để đạt độ chính xác bậc $O(h^2)$ khớp gradient giải tích `[4.0, -8.0, 6.0]`.",
       "rubric": [
-        "Kiểm tra đúng điều kiện mảng 1 chiều khác rỗng và h > 0 bằng ValueError.",
+        "Kiểm tra đúng điều kiện mảng 1 chiều khác rỗng và `h > 0` bằng `ValueError`.",
         "Dùng sai phân trung tâm đối xứng trên bản sao `float64`, không làm biến đổi trực tiếp mảng `theta` truyền vào.",
-        "Trả về vector gradient khớp kết quả giải tích [4.0, -8.0, 6.0]."
+        "Trả về vector gradient khớp kết quả giải tích `[4.0, -8.0, 6.0]`."
+      ]
+    },
+    {
+      "id": "fnd-05-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi ngược dấu gradient, thiếu chia n và ép kiểu float32 trên dữ liệu giá nhà",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Đoạn code kiểm tra gradient cho hồi quy tuyến tính trên 2 cột chuẩn hóa `[\"area_m2\", \"distance_km\"]` của `datasets/housing_prices.csv` mắc **3 lỗi kinh điển**: (1) tính sai số đảo dấu `y - y_hat` làm gradient ngược chiều tăng loss, (2) quên chia cho `n_samples` trong `grad_w` dù hàm mất mát `0.5 * np.mean(...)` có chia `n_samples`, và (3) ép `w` sang `np.float32` khi tính sai phân trung tâm làm hỏng gradient check. Hãy hoàn thiện hàm `fixed_mse_grad_check(df, w, b)` lọc sạch `NaN` trên 3 cột liên quan, sửa sạch cả 3 lỗi với kiểu `float64` và trả về `loss`, `grad_w`, `grad_b` (làm tròn 4 chữ số) cùng `rel_error_lt_1e7`.",
+      "starterCode": "# CẢNH BÁO: ĐOẠN CODE NÀY CÓ LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport numpy as np\nimport pandas as pd\n\n# Buggy code:\n# err = y - (X_std @ w + b)\n# loss = float(0.5 * np.mean(err ** 2))\n# grad_w = X_std.T @ err\n# w_f32 = w.astype(np.float32)\n# num_grad[i] = (loss_fn(w_f32 + step) - loss_fn(w_f32 - step)) / (2.0 * 1e-5)\n\ndef fixed_mse_grad_check(df: pd.DataFrame, w: np.ndarray, b: float) -> dict[str, object]:\n    # Sửa 3 lỗi và kiểm chứng rel_error < 1e-7 trên float64\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(fixed_mse_grad_check(df, np.array([1.5, -0.5]), 5.0))",
+      "sampleInput": "datasets/housing_prices.csv, w = [1.5, -0.5], b = 5.0",
+      "sampleOutput": "{'loss': 3.3762, 'grad_w': [-0.9357, 0.9318], 'grad_b': -2.0604, 'rel_error_lt_1e7': True}",
+      "hints": [
+        "Lọc `clean = df[[\"area_m2\", \"distance_km\", \"price_billion\"]].dropna()` rồi chuẩn hóa cột `X_std = (X - X.mean(axis=0)) / X.std(axis=0)` với kiểu `np.float64`.",
+        "Tính `pred_error = (X_std @ w_arr + b) - y`, `grad_w = (X_std.T @ pred_error) / X_std.shape[0]` và `grad_b = float(np.mean(pred_error))`.",
+        "Chạy sai phân trung tâm hoàn toàn trên `np.float64` với `h = 1e-5` và đối chiếu `norm(grad_w - num_grad_w) / max(norm(grad_w) + norm(num_grad_w), 1e-12) < 1e-7`."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\n\ndef fixed_mse_grad_check(df: pd.DataFrame, w: np.ndarray, b: float) -> dict[str, object]:\n    clean = df[[\"area_m2\", \"distance_km\", \"price_billion\"]].dropna()\n    X = clean[[\"area_m2\", \"distance_km\"]].to_numpy(dtype=np.float64)\n    y = clean[\"price_billion\"].to_numpy(dtype=np.float64)\n    X_std = (X - X.mean(axis=0)) / X.std(axis=0)\n    w_arr = np.asarray(w, dtype=np.float64).copy()\n\n    def loss_fn(weights: np.ndarray) -> float:\n        err_inner = (X_std @ weights + b) - y\n        return float(0.5 * np.mean(err_inner ** 2))\n\n    n_samples = X_std.shape[0]\n    pred_error = (X_std @ w_arr + b) - y\n    loss = float(0.5 * np.mean(pred_error ** 2))\n    grad_w = (X_std.T @ pred_error) / n_samples\n    grad_b = float(np.mean(pred_error))\n\n    h = 1e-5\n    num_grad_w = np.zeros_like(w_arr, dtype=np.float64)\n    for idx in range(w_arr.size):\n        step = np.zeros_like(w_arr, dtype=np.float64)\n        step[idx] = h\n        num_grad_w[idx] = (loss_fn(w_arr + step) - loss_fn(w_arr - step)) / (2.0 * h)\n\n    rel_error = float(\n        np.linalg.norm(grad_w - num_grad_w)\n        / max(np.linalg.norm(grad_w) + np.linalg.norm(num_grad_w), 1e-12)\n    )\n    return {\n        \"loss\": round(loss, 4),\n        \"grad_w\": np.round(grad_w, 4).tolist(),\n        \"grad_b\": round(grad_b, 4),\n        \"rel_error_lt_1e7\": bool(rel_error < 1e-7),\n    }",
+      "explanation": "Khi sửa đúng dấu `y_hat - y`, chia cho `n_samples` và tính sai phân trung tâm trên `float64`, sai số tương đối giảm xuống khoảng `1.14e-11 < 1e-7`, chứng minh gradient giải tích hoàn toàn chính xác.",
+      "rubric": [
+        "Tính đúng dấu `pred_error = (X_std @ w + b) - y` và chia `grad_w` cho `n_samples`.",
+        "Loại bỏ `np.float32` để tính gradient kiểm chứng trên `np.float64`.",
+        "Đạt `rel_error_lt_1e7 == True` và giá trị khớp kết quả mẫu."
       ]
     }
   ],

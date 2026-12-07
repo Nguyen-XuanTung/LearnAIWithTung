@@ -1,0 +1,153 @@
+{
+  "lessonId": "gen-04",
+  "quizzes": [
+    {
+      "id": "gen04-q1",
+      "type": "single_choice",
+      "question": "Vì sao Safe Tool Dispatcher phải dùng Allow-list Registry thay vì gọi trực tiếp eval() hoặc getattr() tự do trên chuỗi tên hàm do LLM sinh ra?",
+      "options": [
+        "Vì Python không hỗ trợ eval() với tham số chuỗi.",
+        "Để ngăn lỗ hổng thực thi mã tùy ý (RCE) nếu LLM bị đánh lừa sinh ra tên hàm nguy hiểm hoặc lệnh hệ thống.",
+        "Để giảm số lượng trường trong Pydantic.",
+        "Vì Allow-list Registry tự động kết nối GPU."
+      ],
+      "correctAnswer": 1,
+      "explanation": "Allow-list Registry giới hạn chặt Agent chỉ được kích hoạt các hàm đã khai báo trước kèm Pydantic schema riêng, triệt tiêu rủi ro thực thi hàm không mong muốn."
+    },
+    {
+      "id": "gen04-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Khi gặp quy trình nghiệp vụ 2-3 bước cố định và đã biết rõ thứ tự (ví dụ tra đơn hàng rồi tính tiền hoàn), nên ưu tiên dùng Fixed Workflow thay vì Autonomous Agent Loop.",
+      "correctAnswer": true,
+      "explanation": "Fixed Workflow nhanh hơn, chi phí gọi LLM thấp hơn, dễ kiểm thử đơn vị và không có rủi ro kẹt vòng lặp vô hạn."
+    },
+    {
+      "id": "gen04-q3",
+      "type": "code_output",
+      "question": "Đoạn code kiểm tra Pydantic Schema công cụ sau trả về kết quả nào?\n```python\nfrom pydantic import BaseModel, Field, ValidationError\n\nclass OrderArgs(BaseModel):\n    order_id: str = Field(pattern=r'^ORD-\\d{4}$')\n\ntry:\n    OrderArgs.model_validate({'order_id': '1024'})\n    print('OK')\nexcept ValidationError:\n    print('INVALID_ORDER_ID')\n```",
+      "options": [
+        "OK",
+        "TypeError",
+        "INVALID_ORDER_ID",
+        "ValueError"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Chuỗi '1024' thiếu tiền tố 'ORD-' theo biểu thức '^ORD-\\d{4}$', nên Pydantic ném ValidationError và chương trình in 'INVALID_ORDER_ID'."
+    },
+    {
+      "id": "gen04-q4",
+      "type": "single_choice",
+      "question": "Chốt chặn max_steps trong run_agent_loop có vai trò gì?",
+      "options": [
+        "Tự động bỏ qua kiểm định Pydantic.",
+        "Tăng nhiệt độ LLM sau mỗi bước.",
+        "Xóa bỏ lịch sử observation sau 1 bước.",
+        "Ngắt mạch an toàn (circuit breaker) ngăn Agent gọi tool lặp vô hạn gây cháy ngân sách API."
+      ],
+      "correctAnswer": 3,
+      "explanation": "max_steps đóng vai trò cầu chì ngân sách, dừng vòng lặp ngay khi chạm ngưỡng bước cho phép và trả trạng thái STOPPED_MAX_STEPS."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "gen04-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Khóa tham số công cụ với Pydantic v2 và Allow-list Registry",
+      "dataset": "Kho đơn hàng giả lập ORD-1024",
+      "prompt": "Định nghĩa OrderLookupArgs (order_id khớp regex ^ORD-\\d{4}$) và TOOL_REGISTRY cho phép tra cứu từ kho giả lập. Kiểm chứng trường hợp truyền '1024' bị từ chối và 'ORD-1024' trả về thông tin đơn.",
+      "starterCode": "from pydantic import BaseModel, Field\n\nclass OrderLookupArgs(BaseModel):\n    order_id: str = Field(pattern=r'^ORD-\\d{4}$')\n\n# TODO: Định nghĩa hàm lookup_order và TOOL_REGISTRY\n",
+      "sampleInput": "'1024' và 'ORD-1024'",
+      "sampleOutput": "{'ok': False} rồi {'ok': True, 'amount_vnd': 1200000}",
+      "hints": [
+        "Đóng gói mỗi tool trong TOOL_REGISTRY gồm args_model và fn.",
+        "Trả dict {'ok': True, 'data': ...} khi hợp lệ và {'ok': False, 'error': ...} khi ValidationError."
+      ],
+      "solution": "Tạo lớp OrderLookupArgs, tra bảng ORDERS và trả observation có cấu trúc thống nhất để Agent đọc hiểu.",
+      "explanation": "Registry tĩnh giúp kiểm soát tuyệt đối bề mặt API mà Agent được chạm tới.",
+      "rubric": [
+        "order_id bị chặn nếu không đúng mẫu ORD-xxxx.",
+        "Trả cấu trúc observation chuẩn có trường ok."
+      ]
+    },
+    {
+      "id": "gen04-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Thêm Tool tính hoàn tiền có kiểm tra ràng buộc số dương",
+      "dataset": "Quy định hoàn tiền 7 ngày",
+      "prompt": "Bổ sung RefundCalcArgs(amount_vnd > 0, days_since_delivery trong 0..365) và hàm calculate_refund (miễn phí nếu <= 7 ngày, quá 7 ngày không đủ điều kiện). Đăng ký vào TOOL_REGISTRY.",
+      "starterCode": "from pydantic import BaseModel, Field\n\nclass RefundCalcArgs(BaseModel):\n    amount_vnd: int = Field(gt=0)\n    days_since_delivery: int = Field(ge=0, le=365)\n\n# TODO: Hàm calculate_refund và đăng ký Registry\n",
+      "sampleInput": "amount_vnd=1200000, days_since_delivery=5",
+      "sampleOutput": "{'eligible': True, 'refund_vnd': 1200000, 'fee_vnd': 0}",
+      "hints": [
+        "Kiểm tra điều kiện args.days_since_delivery <= 7.",
+        "Nếu quá 7 ngày trả {'eligible': False, 'refund_vnd': 0, 'fee_vnd': 0}."
+      ],
+      "solution": "Hàm tính hoàn tiền tách rời logic nghiệp vụ chuẩn xác bằng Python thuần thay vì nhờ LLM tính nhẩm.",
+      "explanation": "LLM không nên làm phép tính tài chính trong đầu; hãy giao phần tính toán xác định cho Tool và chỉ dùng LLM diễn giải kết quả.",
+      "rubric": [
+        "Chặn amount_vnd <= 0 và days_since_delivery < 0.",
+        "Áp dụng đúng quy tắc 7 ngày."
+      ]
+    },
+    {
+      "id": "gen04-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa Agent Loop bị kẹt vòng lặp vô hạn khi thiếu max_steps",
+      "dataset": "Kịch bản planner liên tục gửi tham số sai",
+      "prompt": "Vòng lặp while True dưới đây sẽ treo vĩnh viễn nếu planner không bao giờ trả final_answer. Hãy chuyển thành vòng lặp có giới hạn max_steps=3, ghi lại Trace Log và trả trạng thái STOPPED_MAX_STEPS khi chạm trần.",
+      "starterCode": "def buggy_agent_loop(planner, dispatcher):\n    history = []\n    while True:\n        action = planner(history)\n        if action['type'] == 'final':\n            return action['text']\n        obs = dispatcher(action['tool'], action['args'])\n        history.append(obs)\n",
+      "sampleInput": "planner luôn trả tool lookup_order hỏng 10 lần liên tiếp, max_steps=3",
+      "sampleOutput": "status='STOPPED_MAX_STEPS', steps=3",
+      "hints": [
+        "Lặp for step in range(1, max_steps + 1).",
+        "Lưu trace list các dict {step, tool, ok, latency_ms} để kiểm toán."
+      ],
+      "solution": "Vòng lặp dừng đúng sau 3 bước gọi hàm thất bại và trả status='STOPPED_MAX_STEPS' thay vì treo vĩnh viễn.",
+      "explanation": "Giới hạn bước là lớp bảo vệ tài chính bắt buộc khi triển khai bất kỳ Agent tự trị nào.",
+      "rubric": [
+        "Dừng chính xác tại max_steps.",
+        "Ghi trace log đầy đủ cho từng bước."
+      ]
+    },
+    {
+      "id": "gen04-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Chuyển bài toán tra đơn hoàn tiền sang Fixed Workflow",
+      "dataset": "Đơn ORD-1024",
+      "prompt": "Viết hàm run_fixed_refund_workflow(order_id) gọi tuần tự tool lookup_order rồi tool calculate_refund qua dispatch_tool trong đúng 2 bước không cần planner lặp. Nếu đơn không tồn tại hoặc quá hạn 7 ngày thì trả thông báo phù hợp.",
+      "starterCode": "def run_fixed_refund_workflow(order_id: str) -> dict:\n    # TODO: Bước 1 lookup_order, Bước 2 calculate_refund\n    pass\n",
+      "sampleInput": "'ORD-1024' và 'ORD-9999'",
+      "sampleOutput": "ORD-1024 -> steps=2, hoàn 1,200,000 đồng; ORD-9999 -> steps=1, không tìm thấy",
+      "hints": [
+        "Kiểm tra step1['ok'] và step1['data']['found'] trước khi chạy step2.",
+        "Trả dict gồm status, steps và message."
+      ],
+      "solution": "Workflow xác định chạy xong trong 2 bước cho đơn hợp lệ và dừng ngay ở bước 1 nếu mã đơn sai hoặc không có trong DB.",
+      "explanation": "Tách quy trình rõ ràng thành Fixed Workflow giảm độ trễ, bỏ hoàn toàn chi phí thử sai của Agent Loop.",
+      "rubric": [
+        "Xử lý đủ 2 nhánh: đơn hợp lệ và đơn không tồn tại.",
+        "Không dùng vòng lặp đoán bước."
+      ]
+    },
+    {
+      "id": "gen04-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Tự phục hồi Schema Error trong Agent Loop",
+      "dataset": "Kịch bản bước 1 gọi sai '1024', bước 2 tự sửa thành 'ORD-1024'",
+      "prompt": "Mô phỏng một planner đọc thông báo lỗi Schema từ observation của bước 1 để tự sửa '1024' -> 'ORD-1024' ở bước 2, hoàn thành tính hoàn tiền ở bước 3 và trả lời cuối ở bước 4 trong run_agent_loop.",
+      "starterCode": "def self_healing_planner(history: list[dict]) -> dict:\n    # TODO: Dựa vào độ dài history và history[-1]['error'] để tự điều chỉnh args\n    pass\n",
+      "sampleInput": "max_steps=5",
+      "sampleOutput": "status='COMPLETED', steps=4, refund_vnd=1200000",
+      "hints": [
+        "Bước đầu trả args {'order_id': '1024'}.",
+        "Khi thấy history[-1]['ok'] is False và có pattern ORD-, sửa thành 'ORD-1024'."
+      ],
+      "solution": "Agent Loop tự phục hồi lỗi định dạng nhờ feedback rõ ràng từ Pydantic ValidationError và hoàn thành tác vụ trong 4 bước.",
+      "explanation": "Khả năng nhận phản hồi lỗi cấu trúc là yếu tố biến Tool Dispatcher thành Agent biết tự sửa sai an toàn.",
+      "rubric": [
+        "Thể hiện bước 1 fail, bước 2 tự sửa ok=True, bước 3 calculate_refund, bước 4 final.",
+        "Hoàn thành dưới max_steps."
+      ]
+    }
+  ]
+}

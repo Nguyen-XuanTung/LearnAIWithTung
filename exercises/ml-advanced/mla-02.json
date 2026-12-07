@@ -1,0 +1,141 @@
+{
+  "lessonId": "mla-02",
+  "quizzes": [
+    {
+      "id": "mla-02-q1",
+      "type": "single_choice",
+      "question": "Khi kết hợp các mô hình trong Ensemble Learning, điều kiện nào giúp tổ hợp vượt trội rõ rệt so với một mô hình đơn lẻ?",
+      "options": [
+        "Nhân bản cùng một mô hình `RandomForest` với cùng `random_state` nhiều lần rồi lấy trung bình",
+        "Các mô hình thành viên đều đủ tốt nhưng thuộc các họ khác nhau (Linear, Bagging, Boosting) để sai số không tương quan hoàn toàn",
+        "Huấn luyện meta-learner trực tiếp trên `predict_proba(X_train)` của các mô hình vừa fit xong trên `X_train`",
+        "Chỉ dùng `voting='hard'` cho mọi bài toán cần xếp hạng `ROC-AUC`"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Nếu các mô hình giống hệt nhau, trung bình hóa không giảm thêm phương sai. Kết hợp đa dạng họ (tuyến tính + rừng cây + GBDT) giúp sai số độc lập triệt tiêu lẫn nhau."
+    },
+    {
+      "id": "mla-02-q2",
+      "type": "true_false",
+      "question": "Trên tập dữ liệu kích thước vừa (`Dev = 640` mẫu), một `StackingClassifier` phức tạp luôn bắt buộc thắng `Soft Voting` đơn giản trên tập Test.",
+      "correctAnswer": false,
+      "explanation": "Sai. Như thực nghiệm trên `telecom_churn.csv` cho thấy, `Soft Voting` có trọng số (`ROC-AUC = 0.8783`, `PR-AUC = 0.6788`) vượt qua cả `StackingClassifier` (`0.8697`) lẫn `Blending` (`0.8575`) vì không cần ước lượng thêm hệ số tầng 2 trên tập mẫu hữu hạn và cột dự đoán tương quan cao."
+    },
+    {
+      "id": "mla-02-q3",
+      "type": "single_choice",
+      "question": "Điểm khác biệt chính giữa `StackingClassifier` (dùng K-Fold OOF) và `Blending` (dùng 1 holdout Validation) là gì?",
+      "options": [
+        "Stacking không hỗ trợ `Pipeline` có `StandardScaler`",
+        "Blending bắt buộc dùng nhiều fold CV hơn Stacking",
+        "Stacking tận dụng 100% tập `X_dev` cho cả mô hình nền lẫn meta-learner qua Out-of-Fold, còn Blending chỉ dùng một phần `X_dev` cho mỗi tầng nhưng chạy nhanh và dễ cài đặt",
+        "Blending luôn tránh được đa cộng tuyến mà không cần phạt L2"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Stacking tạo dự đoán OOF qua K-Fold nên mọi mẫu trong `X_dev` đều tham gia học ở cả tầng 1 và tầng 2; Blending chia đứt `X_dev` làm 2 nửa Train/Val nên giảm cỡ mẫu cho mỗi tầng nhưng rất nhanh với tập dữ liệu lớn."
+    },
+    {
+      "id": "mla-02-q4",
+      "type": "code_output",
+      "question": "Đoạn code dưới đây tính xác suất Soft Voting có trọng số `[1, 1, 2]` cho 3 mô hình có xác suất dự đoán lần lượt `[0.40, 0.50, 0.85]`. Kết quả in ra là gì?\n```python\nimport numpy as np\np = np.array([0.40, 0.50, 0.85])\nw = np.array([1.0, 1.0, 2.0])\nprint(round(float(np.sum(w * p) / np.sum(w)), 3))\n```",
+      "options": [
+        "0.583",
+        "0.85",
+        "0.725",
+        "0.65"
+      ],
+      "correctAnswer": 3,
+      "explanation": "`(1*0.40 + 1*0.50 + 2*0.85) / (1 + 1 + 2) = (0.40 + 0.50 + 1.70) / 4 = 2.60 / 4 = 0.65`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "mla-02-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích cấu trúc StackingClassifier sạch leakage",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đọc đoạn code `StackingClassifier` dưới đây và trả về dictionary trong hàm `analyze_stacking_code()`:\n1. `'oof_leakage_safe'`: Bool cho biết meta-learner có học trên dự đoán Out-of-Fold sạch rò rỉ không.\n2. `'stack_method_used'`: Giá trị tham số `stack_method` được truyền vào.\n3. `'meta_input_cols'`: Số cột đặc trưng đầu vào mà `final_estimator` nhận được cho bài toán nhị phân với 3 base model (`int`).\n4. `'why_regularize_meta'`: Chuỗi giải thích vì sao chọn `LogisticRegression(C=0.2)` làm `final_estimator`.",
+      "starterCode": "# Đoạn code cần đọc:\n# cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n# stacker = StackingClassifier(\n#     estimators=[(\"logreg\", lr_pipe), (\"rf\", rf_pipe), (\"lgbm\", lgb_pipe)],\n#     final_estimator=LogisticRegression(max_iter=1000, C=0.2, random_state=42),\n#     cv=cv,\n#     stack_method=\"predict_proba\",\n# ).fit(X_dev, y_dev)\n\ndef analyze_stacking_code() -> dict:\n    return {\n        \"oof_leakage_safe\": None,\n        \"stack_method_used\": \"\",\n        \"meta_input_cols\": 0,\n        \"why_regularize_meta\": \"\",\n    }\n\nprint(analyze_stacking_code())",
+      "sampleInput": "Code StackingClassifier dùng StratifiedKFold(5) và LogisticRegression(C=0.2)",
+      "sampleOutput": "{'oof_leakage_safe': True, 'stack_method_used': 'predict_proba', 'meta_input_cols': 3, 'why_regularize_meta': 'Dự đoán của các mô hình nền tương quan cao nên meta-learner cần phạt L2 (C nhỏ) để tránh đa cộng tuyến.'}",
+      "hints": [
+        "Khi truyền `cv=StratifiedKFold(5)` vào `StackingClassifier`, scikit-learn tự động sinh dự đoán Out-of-Fold trên từng fold trước khi fit `final_estimator`.",
+        "Với phân loại nhị phân, `predict_proba` mỗi base estimator đóng góp 1 cột xác suất lớp dương cho meta-learner -> 3 mô hình cho 3 cột.",
+        "Vì 3 mô hình cùng dự đoán 1 nhãn nên xác suất tương quan cao, cần điều chuẩn L2 chặt (`C` nhỏ)."
+      ],
+      "solution": "def analyze_stacking_code() -> dict:\n    return {\n        \"oof_leakage_safe\": True,\n        \"stack_method_used\": \"predict_proba\",\n        \"meta_input_cols\": 3,\n        \"why_regularize_meta\": \"Dự đoán của các mô hình nền tương quan cao nên meta-learner cần phạt L2 (C nhỏ) để tránh đa cộng tuyến.\",\n    }",
+      "explanation": "`StackingClassifier` tự động fit bản sao của từng base `Pipeline` trên 4/5 dữ liệu, xuất `predict_proba` trên 1/5 còn lại (OOF) tạo thành ma trận `(n_dev, 3)` sạch leakage cho `final_estimator`, rồi mới refit base models trên 100% `X_dev`.",
+      "rubric": [
+        "Nhận diện đúng cơ chế OOF chống leakage của StackingClassifier.",
+        "Xác định đúng số cột meta đầu vào (3) cho bài toán nhị phân.",
+        "Giải thích đúng lý do điều chuẩn L2 cho meta-learner."
+      ]
+    },
+    {
+      "id": "mla-02-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Chuyển sang Soft Voting có trọng số",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Xây dựng hàm `train_weighted_soft_voting(df)` trên `datasets/telecom_churn.csv` (split phân tầng `80/20`, `random_state=42`) kết hợp 3 `Pipeline` (`logreg`, `rf(n_estimators=150, max_depth=8, min_samples_leaf=5)`, `lgbm(n_estimators=120, learning_rate=0.05, num_leaves=15, min_child_samples=15)`) trong `VotingClassifier(voting='soft', weights=[1.0, 1.0, 2.0])`. Trả về `roc_auc`, `pr_auc` và `f1` trên tập `Test` làm tròn 4 chữ số.",
+      "starterCode": "import lightgbm as lgb\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import RandomForestClassifier, VotingClassifier\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import average_precision_score, f1_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef train_weighted_soft_voting(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(train_weighted_soft_voting(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'roc_auc': 0.8789, 'pr_auc': 0.6853, 'f1': 0.5915}",
+      "hints": [
+        "Dùng `SimpleImputer(strategy='median') + StandardScaler()` cho cột số ở `logreg`, chỉ dùng `SimpleImputer(strategy='median')` cho `rf` và `lgbm`.",
+        "Dùng `OneHotEncoder(handle_unknown='ignore', sparse_output=False)` cho `['contract_type', 'payment_method']`.",
+        "Gọi `VotingClassifier(..., voting='soft', weights=[1.0, 1.0, 2.0])` rồi tính xác suất lớp 1 bằng `.predict_proba(X_test)[:, 1]`."
+      ],
+      "solution": "def train_weighted_soft_voting(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    lr_prep = ColumnTransformer([(\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols), (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), cat_cols)])\n    tr_prep = ColumnTransformer([(\"num\", SimpleImputer(strategy=\"median\"), num_cols), (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), cat_cols)])\n    bases = [\n        (\"logreg\", Pipeline([(\"prep\", lr_prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=42))])),\n        (\"rf\", Pipeline([(\"prep\", tr_prep), (\"clf\", RandomForestClassifier(n_estimators=150, max_depth=8, min_samples_leaf=5, random_state=42, n_jobs=1))])),\n        (\"lgbm\", Pipeline([(\"prep\", tr_prep), (\"clf\", lgb.LGBMClassifier(n_estimators=120, learning_rate=0.05, num_leaves=15, min_child_samples=15, random_state=42, n_jobs=1, verbose=-1))])),\n    ]\n    voter = VotingClassifier(estimators=bases, voting=\"soft\", weights=[1.0, 1.0, 2.0]).fit(X_dev, y_dev)\n    probs = voter.predict_proba(X_test)[:, 1]\n    return {\n        \"roc_auc\": round(float(roc_auc_score(y_test, probs)), 4),\n        \"pr_auc\": round(float(average_precision_score(y_test, probs)), 4),\n        \"f1\": round(float(f1_score(y_test, (probs >= 0.5).astype(int))), 4),\n    }",
+      "explanation": "Ưu tiên trọng số gấp đôi cho LightGBM kết hợp cùng LogisticRegression và RandomForest mang lại `Test ROC-AUC = 0.8789` và `PR-AUC = 0.6853`, mượt hơn và tổng quát hóa tốt hơn từng mô hình riêng lẻ.",
+      "rubric": [
+        "Đóng gói Pipeline tiền xử lý riêng phù hợp cho cả Linear và Tree.",
+        "Đặt đúng voting='soft' và weights=[1.0, 1.0, 2.0].",
+        "Tính chính xác ROC-AUC, PR-AUC và F1 trên X_test."
+      ]
+    },
+    {
+      "id": "mla-02-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi Data Leakage trong Blending Holdout",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code Blending dưới đây bị lỗi leakage nghiêm trọng: meta-learner `LogisticRegression` được fit trực tiếp trên dự đoán `pipe.predict_proba(X_dev)` của chính dữ liệu vừa dùng để train các mô hình nền (khiến `rf` nhận trọng số ảo cực lớn vì khớp in-sample). Hãy viết lại hàm `fixed_blending_holdout(df)` chia `X_dev` thành `X_tr (75%)` và `X_val (25%)` phân tầng (`random_state=42`), fit base models trên `X_tr`, lấy `Z_val` trên `X_val` để fit `LogisticRegression(C=0.2)` và trả về `test_roc_auc`, `test_logloss` trên `X_test`.",
+      "starterCode": "# CẢNH BÁO: ĐOẠN CODE BỊ LEAKAGE TẦNG META\nimport lightgbm as lgb\nimport numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import log_loss, roc_auc_score\nfrom sklearn.model_selection import train_test_split\n\n# Buggy blending:\n# for _, p in bases: p.fit(X_dev, y_dev)\n# Z_leak = np.column_stack([p.predict_proba(X_dev)[:, 1] for _, p in bases])\n# meta = LogisticRegression().fit(Z_leak, y_dev)\n\ndef fixed_blending_holdout(df: pd.DataFrame) -> dict[str, float]:\n    # Viết bản sửa sạch leakage tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_blending_holdout(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'test_roc_auc': 0.8567, 'test_logloss': 0.4584}",
+      "hints": [
+        "Sau khi tách `X_dev, X_test`, gọi thêm một lần `train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)` để có `X_tr, X_val`.",
+        "Fit từng base `Pipeline` trên `(X_tr, y_tr)` rồi chỉ xuất dự đoán `X_val` làm `Z_val` cho meta-learner.",
+        "Dùng `LogisticRegression(max_iter=1000, C=0.2, random_state=42)` để điều chuẩn trọng số Blending."
+      ],
+      "solution": "from sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import RandomForestClassifier\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fixed_blending_holdout(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_tr, X_val, y_tr, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    lr_prep = ColumnTransformer([(\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols), (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), cat_cols)])\n    tr_prep = ColumnTransformer([(\"num\", SimpleImputer(strategy=\"median\"), num_cols), (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), cat_cols)])\n    bases = [\n        Pipeline([(\"prep\", lr_prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=42))]),\n        Pipeline([(\"prep\", tr_prep), (\"clf\", RandomForestClassifier(n_estimators=150, max_depth=8, min_samples_leaf=5, random_state=42, n_jobs=1))]),\n        Pipeline([(\"prep\", tr_prep), (\"clf\", lgb.LGBMClassifier(n_estimators=120, learning_rate=0.05, num_leaves=15, min_child_samples=15, random_state=42, n_jobs=1, verbose=-1))]),\n    ]\n    val_cols, test_cols = [], []\n    for p in bases:\n        p.fit(X_tr, y_tr)\n        val_cols.append(p.predict_proba(X_val)[:, 1])\n        test_cols.append(p.predict_proba(X_test)[:, 1])\n    meta = LogisticRegression(max_iter=1000, C=0.2, random_state=42).fit(np.column_stack(val_cols), y_val)\n    p_te = meta.predict_proba(np.column_stack(test_cols))[:, 1]\n    return {\n        \"test_roc_auc\": round(float(roc_auc_score(y_test, p_te)), 4),\n        \"test_logloss\": round(float(log_loss(y_test, p_te)), 4),\n    }",
+      "explanation": "Tách riêng `X_val` giúp meta-learner nhìn thấy độ tổng quát hóa ngoài mẫu thực sự của các mô hình nền. Tuy nhiên do `X_val` chỉ có `160` mẫu trên tập dữ liệu vừa, kết quả vẫn thấp hơn `Stacking` OOF hay `Soft Voting`.",
+      "rubric": [
+        "Tách tách bạch X_tr và X_val bên trong X_dev.",
+        "Fit tầng 1 trên X_tr và fit meta-learner chỉ trên Z_val.",
+        "Trả về đúng test_roc_auc và test_logloss trên X_test."
+      ]
+    },
+    {
+      "id": "mla-02-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh mô hình): Single LightGBM vs Soft Voting vs Stacking OOF",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Trên cùng phân tách `X_dev (80%)` và `X_test (20%)` của `datasets/telecom_churn.csv` (`random_state=42`), hãy so sánh `Single_LGBM`, `Voting_Soft_Weighted` (`weights=[1, 1, 2]`), và `Stacking_OOF` (`cv=StratifiedKFold(5, shuffle=True, random_state=42)`, `final_estimator=LogisticRegression(C=0.2)`) qua chỉ số `Test PR-AUC` (`average_precision_score`).",
+      "starterCode": "import lightgbm as lgb\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import RandomForestClassifier, StackingClassifier, VotingClassifier\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import average_precision_score\nfrom sklearn.model_selection import StratifiedKFold, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef compare_single_vs_ensembles(df: pd.DataFrame) -> dict[str, float]:\n    # So sánh PR-AUC trên Test của 3 phương pháp\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compare_single_vs_ensembles(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'Single_LGBM': 0.6568, 'Voting_Soft_Weighted': 0.6853, 'Stacking_OOF': 0.6743}",
+      "hints": [
+        "Tạo 3 `Pipeline` cơ sở dùng chung cho cả `VotingClassifier` và `StackingClassifier`.",
+        "Truyền `stack_method='predict_proba'` vào `StackingClassifier`.",
+        "Tính `average_precision_score(y_test, model.predict_proba(X_test)[:, 1])` cho từng phương án."
+      ],
+      "solution": "def compare_single_vs_ensembles(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def make_bases():\n        lr_prep = ColumnTransformer([(\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols), (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), cat_cols)])\n        tr_prep = ColumnTransformer([(\"num\", SimpleImputer(strategy=\"median\"), num_cols), (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), cat_cols)])\n        return [\n            (\"logreg\", Pipeline([(\"prep\", lr_prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=42))])),\n            (\"rf\", Pipeline([(\"prep\", tr_prep), (\"clf\", RandomForestClassifier(n_estimators=150, max_depth=8, min_samples_leaf=5, random_state=42, n_jobs=1))])),\n            (\"lgbm\", Pipeline([(\"prep\", tr_prep), (\"clf\", lgb.LGBMClassifier(n_estimators=120, learning_rate=0.05, num_leaves=15, min_child_samples=15, random_state=42, n_jobs=1, verbose=-1))])),\n        ]\n    lgbm_only = make_bases()[2][1].fit(X_dev, y_dev)\n    soft_voter = VotingClassifier(estimators=make_bases(), voting=\"soft\", weights=[1.0, 1.0, 2.0]).fit(X_dev, y_dev)\n    stacker = StackingClassifier(\n        estimators=make_bases(),\n        final_estimator=LogisticRegression(max_iter=1000, C=0.2, random_state=42),\n        cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42),\n        stack_method=\"predict_proba\",\n        n_jobs=1,\n    ).fit(X_dev, y_dev)\n    return {\n        \"Single_LGBM\": round(float(average_precision_score(y_test, lgbm_only.predict_proba(X_test)[:, 1])), 4),\n        \"Voting_Soft_Weighted\": round(float(average_precision_score(y_test, soft_voter.predict_proba(X_test)[:, 1])), 4),\n        \"Stacking_OOF\": round(float(average_precision_score(y_test, stacker.predict_proba(X_test)[:, 1])), 4),\n    }",
+      "explanation": "Cả hai phương pháp Ensemble đều cải thiện `Test PR-AUC` so với `Single_LGBM` (`0.6568`), trong đó `Voting_Soft_Weighted` (`0.6853`) vượt `Stacking_OOF` (`0.6743`) nhờ tránh được sai số ước lượng trọng số tầng 2 trên tập mẫu `640` dòng.",
+      "rubric": [
+        "Giữ cố định cùng tập Dev/Test và cùng cấu hình 3 mô hình nền.",
+        "Dùng đúng OOF StratifiedKFold cho StackingClassifier.",
+        "Đo đúng average_precision_score trên tập Test."
+      ]
+    }
+  ]
+}

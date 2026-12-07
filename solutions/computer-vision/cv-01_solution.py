@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
+import torch
+from torchvision.transforms import v2
 
 
 def bgr_uint8_to_nchw_tensor(
@@ -80,3 +83,43 @@ if __name__ == "__main__":
         f"ROI shape={roi.shape}, shares_memory={np.shares_memory(img_rgb_sample, roi)}, "
         f"mean_luma={mean_luma:.2f}"
     )
+
+
+def inspect_tensor_layout_and_trap(img_bgr: np.ndarray) -> dict[str, object]:
+    """Đọc cấu trúc tensor BGR->RGB, so sánh permute vs reshape và kiểm chứng tràn số uint8."""
+    img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+    t_perm = torch.from_numpy(img_rgb).permute(2, 0, 1).unsqueeze(0).float() / 255.0
+    t_res = torch.from_numpy(img_rgb).float().reshape(1, 3, img_bgr.shape[0], img_bgr.shape[1]) / 255.0
+    wrap_val = int((np.array([[220]], dtype=np.uint8) + np.array([[60]], dtype=np.uint8))[0, 0])
+    return {
+        "nchw_shape": tuple(t_perm.shape),
+        "permute_vs_reshape_equal": bool(torch.equal(t_perm, t_res)),
+        "uint8_overflow_val": wrap_val,
+    }
+
+
+def safe_bgr_roi_preprocess_v2(
+    img_bgr: np.ndarray,
+    bbox_xyxy: tuple[int, int, int, int],
+    target_wh: tuple[int, int],
+) -> tuple[int, ...]:
+    """Cắt ROI độc lập từ ảnh BGR, chuyển RGB, resize (W, H) và chuẩn hóa qua transforms.v2."""
+    x1, y1, x2, y2 = bbox_xyxy
+    roi_bgr = img_bgr[y1:y2, x1:x2].copy()
+    roi_rgb = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2RGB)
+    resized_rgb = cv2.resize(roi_rgb, target_wh, interpolation=cv2.INTER_LINEAR)
+    pipe = v2.Compose(
+        [
+            v2.ToImage(),
+            v2.ToDtype(torch.float32, scale=True),
+            v2.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        ]
+    )
+    out_t = pipe(resized_rgb).unsqueeze(0)
+    return tuple(out_t.shape)
+
+
+if __name__ == "__main__":
+    print("ex2:", inspect_tensor_layout_and_trap(img_bgr_sample))
+    big_bgr = np.zeros((32, 48, 3), dtype=np.uint8)
+    print("ex3_shape:", safe_bgr_roi_preprocess_v2(big_bgr, (4, 6, 24, 22), (16, 12)))

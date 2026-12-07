@@ -1,163 +1,249 @@
 {
   "id": "ml-23",
   "slug": "hierarchical-clustering-dbscan",
-  "course": "machine-learning",
-  "order": 23,
-  "title": "Phân cụm phân cấp và DBSCAN",
-  "englishTitle": "Hierarchical Clustering and DBSCAN",
+  "course": "unsupervised",
+  "order": 2,
+  "title": "DBSCAN, HDBSCAN và Hierarchical Clustering",
+  "englishTitle": "DBSCAN, HDBSCAN & Hierarchical",
   "difficulty": "intermediate",
   "estimatedMinutes": 13,
   "prerequisites": [
     "ml-22"
   ],
   "tags": [
-    "hierarchical",
     "dbscan",
+    "hdbscan",
+    "hierarchical",
     "clustering"
   ],
   "sources": [
-    "islp",
-    "sklearn"
+    "sklearn",
+    "islp"
+  ],
+  "libraries": [
+    "scikit-learn",
+    "scipy",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Xử lý cụm hình dạng phi cầu và nhiễu ngoại lai bằng DBSCAN và HDBSCAN trong scikit-learn.",
+    "Vẽ dendrogram với scipy và chọn số cụm cho AgglomerativeClustering.",
+    "Hiểu vai trò của eps, min_samples và khoảng cách k-distance."
   ],
   "playground": "dbscan-explorer",
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Phân cụm phân cấp hợp nhất (HAC)** và **DBSCAN** là hai phương pháp phân cụm không giám sát bổ sung cho K-Means (`ml-22`) bằng cách dựng cây phân cấp cụm hoặc gom vùng mật độ liên thông. Chúng giải quyết ba hạn chế của K-Means: không cần chốt trước số cụm $K$, tách được cụm phi lồi hình trăng khuyết và tự cô lập điểm ngoại lai.\n\nHAC gộp dần các cặp cụm gần nhất theo tiêu chí liên kết (`single`, `complete`, `average`, `ward`) thành cây **dendrogram** để chọn mức cắt $K$ sau khi chạy. Ngược lại, **DBSCAN** loang cụm theo vùng mật độ cao từ các **điểm lõi** trong bán kính $\\varepsilon$:\n\n$$\n\\left\\lvert N_\\varepsilon(x^{(i)}) \\right\\rvert \\ge \\text{MinPts}, \\qquad N_\\varepsilon(x^{(i)}) = \\left\\{x^{(j)} \\in X \\mid \\lVert x^{(i)} - x^{(j)} \\rVert_2 \\le \\varepsilon\\right\\}\n$$\n\nChỉ điểm lõi mở rộng cụm, điểm biên nhập cụm rồi dừng, còn điểm thưa nhận nhãn nhiễu `-1`. Cả hai đều bắt buộc chuẩn hóa `StandardScaler` trước khi tính khoảng cách.\n\n![Sơ đồ phân cụm phân cấp Dendrogram và thuật toán DBSCAN theo mật độ](/diagrams/ml-23.svg)\n\n**Quan sát hình:** Khối 1 vẽ cây dendrogram hợp nhất cụm và cắt tại `K=3`. Khối 2 phân biệt điểm lõi xanh đậm (`|N_eps| >= MinPts`), điểm biên cam bám cụm và điểm đỏ nhiễu `-1`. Khối 3 đối chiếu `K-Means / Ward` cắt đôi trăng khuyết với `DBSCAN` tách trọn hai cung.\n\n| Thuật toán | Biết trước $K$ | Điểm mạnh & Điểm yếu | Khi nào ưu tiên |\n| --- | --- | --- | --- |\n| **HAC (`ward`)** | Không lúc dựng cây | Giữ phân tầng, tốn bộ nhớ $O(n^2)$ | Dữ liệu vừa ($n \\lesssim 10,000$) cần dendrogram |\n| **DBSCAN** | Không | Tách cụm bất kỳ, lọc nhiễu `-1`, nhạy chênh mật độ | Cụm phi lồi đồng mật độ, nhiều ngoại lai |\n| **K-Means (`ml-22`)** | Có | Nhanh $O(nKd)$, yếu trên cụm cong | Bảng lớn có cụm dạng cầu |\n\n**Khi nào dùng và ví dụ:** Dùng đồ thị $k$-distance tìm điểm khuỷu tay chọn $\\varepsilon$ và không dùng Silhouette chấm cụm phi lồi hoặc chứa nhãn `-1`. Trên `260` điểm trăng khuyết kèm `6` ngoại lai trong `ml-23.py`, `K-Means` chỉ đạt `ARI = 0.4561`, còn `DBSCAN (eps=0.30, min=5)` tách trọn đạt `ARI = 1.0000` và bắt đúng `6/6` ngoại lai vào `-1`.",
-    "core": "## Phân cụm phân cấp hợp nhất và bốn tiêu chí liên kết\n\nCho hai cụm rời nhau $A, B \\subset \\{0, \\dots, n - 1\\}$ trên dữ liệu đã chuẩn hóa $X \\in \\mathbb{R}^{n \\times d}$, phép đo khoảng cách liên kết $D(A, B)$ quyết định cặp cụm được gộp ở mỗi bước:\n\n- **Single linkage**: $D_{\\text{single}}(A, B) = \\min_{i \\in A,\\, j \\in B} \\lVert x^{(i)} - x^{(j)} \\rVert_2$. Nối được dải dài nhưng rất nhạy với hiệu ứng dây chuyền qua vài điểm nhiễu.\n- **Complete linkage**: $D_{\\text{complete}}(A, B) = \\max_{i \\in A,\\, j \\in B} \\lVert x^{(i)} - x^{(j)} \\rVert_2$. Tạo cụm gọn đường kính nhỏ nhưng nhạy với điểm lệch xa.\n- **Average linkage**: $D_{\\text{avg}}(A, B) = \\frac{1}{\\lvert A \\rvert \\lvert B \\rvert} \\sum_{i \\in A, j \\in B} \\lVert x^{(i)} - x^{(j)} \\rVert_2$.\n- **Ward linkage**: Tối thiểu hóa mức tăng tổng bình phương sai số nội cụm $\\Delta \\mathrm{SSE}(A, B) = \\frac{\\lvert A \\rvert \\lvert B \\rvert}{\\lvert A \\rvert + \\lvert B \\rvert} \\lVert \\mu_A - \\mu_B \\rVert_2^2$. Theo quy ước SciPy/Scikit-learn, độ cao nhánh dendrogram là $D_{\\text{ward}}(A, B) = \\sqrt{2\\,\\Delta \\mathrm{SSE}(A, B)}$, giả định cụm gọn lồi quanh tâm tương tự K-Means.\n\nTrên 7 điểm 2D tính tay trong `ml-23.py` ($P_0=(0,0), P_1=(1,0), P_2=(0,1.4), P_3=(3,0), P_4=(3,1.5), P_5=(4.2,0)$ và ngoại lai $P_6=(7,4)$):\n- Hai bước đầu gộp $\\{P_0, P_1\\}$ ($1.00$) và $\\{P_3, P_5\\}$ ($1.20$), rồi thu $P_2$ vào cụm trái và $P_4$ vào cụm phải để tạo $A = \\{P_0, P_1, P_2\\}$ và $B = \\{P_3, P_4, P_5\\}$.\n- Khi hợp nhất $A$ và $B$ ở bước 5: Single cho `2.0000` ($d(P_1, P_3)$), Complete cho `4.4272` ($d(P_2, P_5)$), Average cho `3.2215`, và Ward tính từ hai tâm $\\mu_A = [1/3, 1.4/3]^\\top$, $\\mu_B = [10.2/3, 1.5/3]^\\top$ cho $\\Delta\\mathrm{SSE} = \\frac{3\\times 3}{6}\\big[(9.2/3)^2 + (0.1/3)^2\\big] \\approx 14.1083 \\implies D_{\\text{ward}} = \\sqrt{2 \\times 14.1083} = 5.3119$. Nếu cắt cây ở $K=3$, thu được hai cụm chính và $\\{P_6\\}$.\n\n## Phân cụm mật độ DBSCAN và chọn bán kính\n\nVới bán kính $\\varepsilon > 0$ (`eps`) và ngưỡng số điểm tối thiểu $\\text{MinPts} \\ge 1$ (`min_samples`), tập lân cận của $x^{(i)}$ (tính cả chính nó) là $N_\\varepsilon(x^{(i)}) = \\{x^{(j)} \\in X \\mid \\lVert x^{(i)} - x^{(j)} \\rVert_2 \\le \\varepsilon\\}$:\n\n1. **Điểm lõi (core)**: $\\lvert N_\\varepsilon(x^{(i)}) \\rvert \\ge \\text{MinPts}$, có nhiệm vụ khởi tạo và mở rộng cụm qua thành phần liên thông mật độ.\n2. **Điểm biên (border)**: $\\lvert N_\\varepsilon(x^{(i)}) \\rvert < \\text{MinPts}$ nhưng thuộc $N_\\varepsilon(x^{(p)})$ của một điểm lõi $x^{(p)}$, nên được hấp thụ vào cụm nhưng không mở rộng tiếp.\n3. **Điểm nhiễu (noise)**: Không phải lõi cũng không kề lõi nào, nhận nhãn `-1`.\n\nĐộ nhạy chính của DBSCAN nằm ở giả định **mật độ cụm tương đối đồng nhất**: một cặp $(\\varepsilon, \\text{MinPts})$ khó tách tốt cùng lúc cụm quá đặc và cụm quá thưa. Để chọn $\\varepsilon$, vẽ đường cong **$k$-distance** sắp xếp tăng dần khoảng cách tới láng giềng thứ $\\text{MinPts}$ (thường khởi đầu `min_samples` từ $d+1$ đến $2d$) và đặt $\\varepsilon$ ngay tại điểm khuỷu tay trước đoạn dốc đứng của nhiễu.\n\n**Theo dõi tay DBSCAN ($\\varepsilon = 1.6, \\text{MinPts} = 3$) trên 7 điểm trên:** $N_{1.6}(P_0) = \\{P_0, P_1, P_2\\}$ đủ `3` điểm nên $P_0$ là điểm lõi; $P_1, P_2$ chỉ có `2` láng giềng nên là điểm biên cụm `0`. Tương tự $N_{1.6}(P_3) = \\{P_3, P_4, P_5\\}$ đưa $P_3$ thành điểm lõi cụm `1` cùng hai điểm biên $P_4, P_5$. Riêng $P_6$ cô lập chỉ có `{P_6}` nên nhận nhãn nhiễu `-1`. Kết quả nhãn là `[0, 0, 0, 1, 1, 1, -1]`.\n\n## So sánh K-Means, Phân cụm phân cấp và DBSCAN\n\n| Tiêu chí | K-Means (`ml-22`) | Phân cụm phân cấp (HAC) | DBSCAN |\n| --- | --- | --- | --- |\n| Cần biết trước số cụm $K$ | Có, chọn trước khi fit | Không lúc dựng cây, cắt cây sau | Không, tự suy ra từ $\\varepsilon$ và $\\text{MinPts}$ |\n| Hình dạng cụm xử lý tốt | Cầu lồi, đẳng hướng | Cầu lồi với Ward/Complete; dải dài với Single | Hình dạng bất kỳ như trăng khuyết, vòng cung |\n| Xử lý ngoại lai / nhiễu | Ép vào cụm, kéo lệch tâm | Không tách nhãn nhiễu; Single dễ tách riêng 1 điểm | Tự động cô lập nhiễu thành nhãn `-1` |\n| Độ nhạy mật độ khác nhau | Trung bình | Tốt với Ward trên cụm gọn | Kém nếu mật độ các cụm chênh lệch lớn |\n| Chi phí bộ nhớ / thời gian | Nhanh $O(nKd)$, mở rộng tốt tới $n$ lớn | $O(n^2)$ bộ nhớ ma trận khoảng cách | $O(n \\log n)$ với cây không gian, $O(n^2)$ nếu ma trận đầy đủ |\n\n## Thực hành DBSCAN từ đầu và đối chiếu thực nghiệm\n\nĐoạn code dưới đây trích từ `dbscan_from_scratch` trong [ml-23.py](file:///c:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/machine-learning/ml-23.py):\n\n```python\ndiff = X_arr[:, np.newaxis, :] - X_arr[np.newaxis, :, :]\nadj = np.sqrt(np.sum(diff * diff, axis=2)) <= eps\ncore_mask = np.sum(adj, axis=1) >= min_samples\nlabels = np.full(X_arr.shape[0], -1, dtype=np.int64)\ncluster_id = 0\n\nfor i in range(X_arr.shape[0]):\n    if labels[i] != -1 or not core_mask[i]:\n        continue\n    labels[i] = cluster_id\n    queue = deque([i])\n    while queue:\n        curr = queue.popleft()\n        for nb in np.flatnonzero(adj[curr]):\n            if labels[nb] == -1:\n                labels[nb] = cluster_id\n                if core_mask[nb]:\n                    queue.append(int(nb))\n    cluster_id += 1\n```\n\n- **Khớp chuẩn Scikit-learn trên ví dụ 7 điểm**: Với `eps=1.6, min_samples=3`, cả `dbscan_from_scratch` và `DBSCAN` trả về `labels = [0, 0, 0, 1, 1, 1, -1]` và hai điểm lõi `[0, 3]`.\n- **Dữ liệu phi lồi có ngoại lai (`ml-23.py`, 260 điểm trăng khuyết + 6 ngoại lai)**: `K-Means` đạt `ARI = 0.4561` (nhưng `Sil = 0.4756` cao giả tạo vì Silhouette thiên vị cụm lồi); `HAC (single, K=2)` tụt xuống `ARI = 0.0000` do tách riêng 1 ngoại lai; trong khi `DBSCAN (eps=0.30, min=5)` tách hoàn hảo `ARI = 1.0000` và bắt đúng `6/6` ngoại lai vào `-1`.\n- **Giới hạn cụm khác mật độ**: Trên 3 cụm Gauss có độ lệch chuẩn `[0.35, 1.25, 0.55]`, `HAC (ward)` đạt `ARI = 1.0000`, còn DBSCAN bị kẹt giữa việc mất `21` điểm cụm thưa (`eps=0.25, ARI=0.9141`) hoặc gộp nhầm hai cụm gần nhau (`eps=0.65, ARI=0.5686`).\n- **Chọn `eps` qua $k$-distance, quy trình và cảnh báo Silhouette**: Quy trình năm bước gồm làm sạch và chuẩn hóa `StandardScaler` -> chọn chiến lược HAC (`ward`) hay DBSCAN -> dựng dendrogram chọn khoảng cắt dọc dài nhất hoặc đồ thị $k$-distance tìm điểm khuỷu tay -> kiểm tra độ nhạy quanh $\\varepsilon$ -> diễn giải thống kê từng cụm và nhóm nhiễu `-1` trên dữ liệu gốc chưa chuẩn hóa. Khi thêm cột mới, khoảng cách tăng theo $\\sqrt{d}$ nên phải vẽ lại $k$-distance; khi tính Silhouette cho DBSCAN, luôn lọc bỏ nhãn `-1` trước để không coi đám nhiễu phân tán là một cụm, và nhớ rằng `ARI(inlier)` trên hai trăng khuyết mới phản ánh đúng chất lượng tách cụm phi lồi. Thực nghiệm trong `ml-23.py` cho thấy khoảng cách tới láng giềng thứ 5 tăng êm từ `0.1381` (phân vị `50%`) tới `0.3189` (`97%`) rồi vọt lên `1.1919` (`99%`): đặt `eps=0.15` vỡ thành `15` cụm với `33` nhiễu (`ARI=0.1878`), vùng khuỷu tay `0.30..0.42` đạt ổn định `ARI=1.0000`, còn tăng tới `0.75` gộp cả hai trăng khuyết làm một.\n\n## Khi nào nên chọn và lỗi thường gặp\n\nƯu tiên **Agglomerative Clustering** (`linkage=\"ward\"`) khi cần dựng cây phân cấp trực quan, chưa chốt trước $K$ và muốn thử nhiều mức cắt trên dữ liệu cỡ vừa ($n \\lesssim 10,000$). Chọn **DBSCAN** khi cụm có hình dạng bất kỳ, số cụm chưa biết hoặc cần tách riêng nhiễu `-1`; khi cụm vừa phi lồi vừa khác mật độ lớn, chuyển sang **HDBSCAN**. Tránh dùng trực tiếp ma trận khoảng cách $O(n^2)$ trên tập hàng triệu dòng hoặc hàng trăm chiều thưa mà chưa giảm chiều trước.\n\nBốn lỗi hay gặp nhất gồm: (1) quên chuẩn hóa thang đo trước HAC/DBSCAN; (2) tin vào Silhouette Score để chấm điểm cụm phi lồi; (3) giữ nguyên nhãn `-1` như một cụm khi tính Silhouette làm tụt điểm giả tạo; và (4) dùng Single linkage ép $K$ quá nhỏ khi có ngoại lai khiến một điểm ngoại lai tách thành cụm riêng còn toàn bộ dữ liệu bị dồn chung.",
-    "summary": "## Kiến thức cần nhớ\n\n- Phân cụm phân cấp dựng cây dendrogram một lần theo tiêu chí `single`, `complete`, `average` hoặc `ward` (tối thiểu $\\Delta\\mathrm{SSE}$), cho phép cắt ra $K$ cụm tùy ý.\n- DBSCAN gom cụm theo thành phần liên thông mật độ qua $(\\varepsilon, \\text{MinPts})$: chỉ điểm lõi mới mở rộng cụm, điểm biên nhập cụm và dừng lại, điểm thưa nhận nhãn nhiễu `-1`.\n- Luôn chuẩn hóa thang đo trước khi chạy HAC/DBSCAN, dùng đồ thị $k$-distance để tìm $\\varepsilon$ tại vùng khuỷu tay, và không dùng Silhouette chấm điểm cho cụm phi lồi hoặc chứa nhãn `-1`.",
-    "deep": "## Đào sâu: Từ DBSCAN đến HDBSCAN và Spectral Clustering\n\nHai tình huống vượt quá giới hạn của DBSCAN chuẩn và Ward HAC dẫn tự nhiên sang các phương pháp mật độ phân cấp và đồ thị phổ:\n\n1. **HDBSCAN (Hierarchical DBSCAN)**: Khắc phục điểm yếu lớn nhất của DBSCAN là mật độ đồng nhất. HDBSCAN định nghĩa **khoảng cách tiếp cận tương hỗ (mutual reachability distance)** $d_{\\text{mreach}}(a, b) = \\max\\{\\text{core}_k(a), \\text{core}_k(b), d(a, b)\\}$ nhằm đẩy các điểm vùng thưa ra xa nhau hơn, dựng cây phân cấp mật độ (Minimum Spanning Tree rồi thu gọn cây) và rút trích các cụm ổn định nhất qua dải ngưỡng mật độ thay vì một $\\varepsilon$ cố định. Do đó HDBSCAN xử lý tốt đồng thời cụm phi lồi và cụm khác mật độ (`sklearn.cluster.HDBSCAN`).\n2. **Spectral Clustering (Phân cụm phổ)**: Thay vì tách trực tiếp trong không gian tọa độ gốc, Spectral Clustering xem $n$ mẫu như đỉnh đồ thị với ma trận tương đồng $W$ (thường dùng nhân RBF $W_{ij} = \\exp(-\\gamma \\lVert x^{(i)} - x^{(j)} \\rVert_2^2)$ hoặc $k$-NN graph), tính ma trận Laplacian đồ thị $L = D - W$ (hoặc bản chuẩn hóa), lấy $K$ vector riêng ứng với $K$ trị riêng nhỏ nhất để nhúng các dải phi lồi về không gian mới tách tuyến tính được, rồi mới chạy K-Means ở bước cuối. Nhược điểm của Spectral Clustering so với DBSCAN là vẫn cần biết trước $K$, nhạy với tham số $\\gamma$ của đồ thị lân cận, và chi phí $O(n^3)$ nếu không dùng xấp xỉ thưa.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 12 (Unsupervised Learning, mục 12.4.2 Hierarchical Clustering).\n- scikit-learn developers (nguồn `sklearn`), *Clustering* (`AgglomerativeClustering`, `DBSCAN` và so sánh các thuật toán phân cụm trên dữ liệu phi lồi).\n- Martin Ester, Hans-Peter Kriegel, Jörg Sander, Xiaowei Xu (1996), *A Density-Based Algorithm for Discovering Clusters in Large Spatial Databases with Noise*, KDD-96 Proceedings, trang 226-231."
+    "quick": "## Bài toán thực tế\n\nKhông phải tập dữ liệu nào cũng gom gọn thành các cụm hình cầu đều đặn như K-Means giả định. Trong thực tế, dữ liệu vị trí địa lý hay cảm biến tạo ra các dải cong đan xen (hình trăng khuyết), chứa những cụm có mật độ dày thưa khác nhau, và trên dữ liệu khách hàng `datasets/customer_rfm.csv` luôn tồn tại một nhóm khách mua bất thường hoặc vãng lai đơn lẻ cần tách riêng thay vì ép vào một phân khúc lớn. Bài học này sử dụng **DBSCAN**, **HDBSCAN** (tích hợp sẵn trong `sklearn.cluster.HDBSCAN`) và **Phân cụm phân cấp (`AgglomerativeClustering` + `scipy.cluster.hierarchy` dendrogram)** để giải quyết trọn vẹn các tình huống đó.\n\n## Lý thuyết đủ dùng\n\nBa thuật toán bổ sung cho K-Means theo hai hướng hoàn toàn khác nhau:\n\n1. **DBSCAN (Density-Based Spatial Clustering of Applications with Noise):** Định nghĩa cụm là vùng có mật độ liên thông trong bán kính $\\varepsilon$ (`eps`). Một điểm $x^{(i)}$ là **điểm lõi (core point)** nếu số láng giềng trong bán kính $\\varepsilon$ đạt ngưỡng tối thiểu:\n\n$$\n\\left\\lvert N_\\varepsilon(x^{(i)}) \\right\\rvert \\ge \\text{MinPts}, \\qquad N_\\varepsilon(x^{(i)}) = \\left\\{x^{(j)} \\in X \\mid \\lVert x^{(i)} - x^{(j)} \\rVert_2 \\le \\varepsilon\\right\\}\n$$\n\nChỉ điểm lõi mới mở rộng được cụm sang các điểm lân cận; **điểm biên (border)** bám vào cụm rồi dừng; điểm không kề điểm lõi nào nhận nhãn **nhiễu `-1`**. Để chọn $\\varepsilon$, vẽ đồ thị **$k$-distance** (sắp xếp tăng dần khoảng cách tới láng giềng thứ `MinPts`) và chọn điểm khuỷu tay ngay trước đoạn tăng dốc đứng.\n\n2. **HDBSCAN (`sklearn.cluster.HDBSCAN`):** Khắc phục nhược điểm cố định một bán kính $\\varepsilon$ duy nhất của DBSCAN. HDBSCAN dựng cây phân cấp theo mật độ bằng khoảng cách tiếp cận tương hỗ (mutual reachability distance) rồi tự trích xuất các cụm ổn định nhất ở nhiều mức mật độ khác nhau chỉ qua tham số dễ chọn hơn nhiều là **`min_cluster_size`**.\n\n3. **Phân cụm phân cấp hợp nhất (`AgglomerativeClustering` & `scipy.cluster.hierarchy`):** Bắt đầu từ $n$ điểm riêng lẻ và gộp dần từng cặp cụm gần nhất theo tiêu chí liên kết (`ward`, `complete`, `average`, `single`) thành cây **Dendrogram**, cho phép quan sát toàn bộ cấu trúc phân tầng trước khi cắt ở số cụm $K$ mong muốn.\n\n![Sơ đồ phân cụm phân cấp Dendrogram và thuật toán DBSCAN theo mật độ](/diagrams/ml-23.svg)\n\n**Quan sát hình:** Khối 1 minh họa cây **Dendrogram** hợp nhất từng bước từ các lá `P0..P6` và đường cắt ngang chọn `K=3` tách riêng ngoại lai `P6`. Khối 2 phân biệt 3 loại điểm trong **DBSCAN**: điểm lõi xanh đậm (`|N_eps| >= MinPts`), điểm biên cam và điểm nhiễu đỏ `-1`. Khối 3 đối chiếu thất bại của `K-Means / Ward` (cắt đôi hai dải trăng khuyết và ép ngoại lai vào cụm) với `DBSCAN` (tách trọn hai dải cong và cô lập ngoại lai vào `-1`).\n\n**Đầu vào và đầu ra:** Đầu vào bắt buộc là bảng đặc trưng số đã qua `StandardScaler` kích thước `(n_samples, n_features)`; đầu ra là mảng nhãn cụm `0, 1, ...` (riêng DBSCAN/HDBSCAN có thêm nhãn `-1` cho điểm nhiễu) hoặc ma trận liên kết `Z` kích thước `(n - 1, 4)` của SciPy để vẽ `dendrogram`.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Dùng `DBSCAN`:** Cụm hình dạng bất kỳ đồng mật độ hoặc cần cô lập ngoại lai rõ ràng.\n- **Dùng `HDBSCAN` (`sklearn.cluster.HDBSCAN`):** Cụm phi cầu có mật độ chênh lệch lớn giữa các nhóm hoặc không muốn dò thủ công bán kính $\\varepsilon$.\n- **Dùng `AgglomerativeClustering` (`ward`) + Dendrogram:** Tập dữ liệu nhỏ/vừa ($n \\lesssim 10,000$) cần cây phân cấp trực quan để chọn mức cắt linh hoạt. Tránh chạy ma trận khoảng cách $O(n^2)$ của phân cụm phân cấp trên tập hàng trăm nghìn dòng.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/clustering.html#dbscan)) | Chạy DBSCAN, HDBSCAN tích hợp, Agglomerative và k-distance | `DBSCAN`, `HDBSCAN`, `AgglomerativeClustering`, `NearestNeighbors`, `StandardScaler` | Ma trận đã chuẩn hóa -> mảng nhãn (có `-1` với DBSCAN/HDBSCAN) | Dùng `HDBSCAN` của `sklearn.cluster` kèm `copy=True` trên sklearn 1.8 để tránh cảnh báo `FutureWarning`; quên lọc bỏ nhãn `-1` khi tính `silhouette_score`; quên `StandardScaler` | `OPTICS` cho dữ liệu mật độ biến thiên |\n| `scipy` ([tài liệu](https://docs.scipy.org/doc/scipy/reference/cluster.hierarchy.html)) | Tính ma trận hợp nhất phân cấp và vẽ cây dendrogram | `linkage`, `dendrogram`, `fcluster` | `X_scaled` -> ma trận liên kết `Z` `(n-1, 4)` | Gọi `linkage` trên bảng hàng chục nghìn dòng gây tràn RAM $O(n^2)$; `linkage=\"ward\"` chỉ nhận metric Euclid | `AgglomerativeClustering` khi không cần vẽ dendrogram |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ dendrogram, đồ thị $k$-distance và scatter cụm phi cầu | `plt.subplots`, `ax.plot`, `dendrogram(..., ax=ax)` | `Z` / `k_dists` -> biểu đồ phân tích | Quên `truncate_mode=\"lastp\"` khiến dendrogram với `500` lá bị rậm chữ không đọc nổi | `seaborn.clustermap` |\n\n## Workflow thực tế\n\nQuy trình áp dụng DBSCAN, HDBSCAN và Hierarchical Clustering thực tế gồm 6 bước:\n\n1. **Chuẩn hóa đặc trưng bằng `StandardScaler`:** Mọi thuật toán mật độ và liên kết đều phụ thuộc trực tiếp vào khoảng cách giữa các điểm; tuyệt đối không chạy trên dữ liệu thô lệch đơn vị.\n2. **Kiểm tra hình dạng và mật độ dữ liệu:** Nếu nghi ngờ cụm phi cầu hoặc khác mật độ, ưu tiên thử `DBSCAN` / `HDBSCAN` trước `KMeans` và `Ward`.\n3. **Vẽ đường cong $k$-distance để chọn $\\varepsilon$ cho `DBSCAN`:** Chọn `min_samples` khởi điểm từ `d + 1` đến `2 * d`, lấy khoảng cách tới láng giềng thứ `k` bằng `NearestNeighbors`, sắp xếp tăng dần và đọc giá trị $\\varepsilon$ tại vùng khuỷu tay (thường quanh phân vị `90% - 97%`).\n4. **Thử `HDBSCAN` tích hợp của `scikit-learn`:** Khi dữ liệu thực tế (như `customer_rfm.csv`) có cụm đặc xen cụm thưa khiến một giá trị $\\varepsilon$ duy nhất khó vừa ý, chuyển sang `HDBSCAN(min_cluster_size=15, min_samples=5, copy=True)` để thuật toán tự cắt ở mật độ thích hợp và tách ngoại lai `-1`.\n5. **Dựng Dendrogram (`scipy.cluster.hierarchy.linkage`) cho bài toán phân tầng:** Xem các độ cao hợp nhất cuối cùng `Z[:, 2]` để chọn số cụm tại khoảng cách nhảy vọt lớn nhất, tránh dùng `linkage=\"single\"` khi có ngoại lai.\n6. **Đánh giá an toàn:** Không dùng `silhouette_score` để chấm cụm phi cầu như hình trăng khuyết; với dữ liệu thực tế, lọc bỏ nhãn `-1` trước khi tính Silhouette và phân tích riêng đặc điểm của nhóm bị gắn nhãn `-1`.",
+    "summary": "## Tổng kết nhanh\n\n- **Khi nào dùng:** `DBSCAN` cho cụm phi cầu đồng mật độ, `HDBSCAN` (`sklearn.cluster.HDBSCAN`) cho cụm đa mật độ và tự động lọc nhiễu, `AgglomerativeClustering` + `scipy` dendrogram khi cần phân cấp rõ ràng.\n- **Chuẩn hóa là bắt buộc:** Luôn chạy `StandardScaler` trước khi tính $k$-distance, `DBSCAN`, `HDBSCAN` hay `linkage`.\n- **Chọn tham số DBSCAN:** Đặt `min_samples >= d + 1` và đọc $\\varepsilon$ tại điểm khuỷu tay trên đồ thị $k$-distance thay vì đoán mò.\n- **Cẩn trọng khi đánh giá:** Nhãn `-1` là nhiễu chứ không phải một cụm; luôn loại bỏ `labels == -1` trước khi tính `silhouette_score` và nhớ rằng Silhouette thiên vị cụm hình cầu.\n- **Tránh bẫy `single` linkage:** Chỉ một điểm ngoại lai cũng có thể làm `AgglomerativeClustering(linkage=\"single\")` tách riêng 1 điểm thành cụm và dồn phần còn lại vào một khối.",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode đầy đủ tại [ml-23.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/unsupervised/ml-23.py) chạy trên cả dữ liệu phi cầu, dữ liệu đa mật độ và `datasets/customer_rfm.csv`:\n\n1. **Khối cụm phi cầu (`compare_on_moons_with_outliers`):** Tạo `260` điểm `make_moons` cộng thêm `6` điểm ngoại lai, chuẩn hóa `StandardScaler` rồi đối chiếu `KMeans`, `Agglomerative (ward/single)`, `DBSCAN` và `HDBSCAN(copy=True)` bằng số cụm tìm được, số điểm nhiễu `-1` và `ari_inliers`.\n2. **Khối cụm khác mật độ (`compare_varying_density`):** Sinh 3 cụm có độ lệch chuẩn chênh nhau hơn 4 lần (`0.28`, `1.20`, `0.45`) để minh họa giới hạn của `DBSCAN` cố định $\\varepsilon$ so với khả năng thích nghi của `HDBSCAN`.\n3. **Khối RFM với $k$-distance, DBSCAN và HDBSCAN (`run_density_clustering_on_rfm`):** Trên `customer_rfm.csv`, tính phân vị `85%, 95%, 99%` của `5`-distance, chạy `DBSCAN` và `HDBSCAN`, tách riêng nhóm khách hàng bị gắn nhãn ngoại lai `-1` để kiểm tra chân dung thực tế.\n4. **Khối phân cấp SciPy (`run_hierarchical_rfm`):** Tính `linkage(X_scaled, method=\"ward\")`, kiểm tra 6 độ cao hợp nhất cuối cùng trên cây và đối chiếu 4 tiêu chí `ward`, `complete`, `average`, `single` tại $K=4$, đồng thời xác nhận `fcluster` của SciPy trùng khớp `AgglomerativeClustering(ward)`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/unsupervised/ml-23.py`, các con số thu được phản ánh rõ ưu và nhược điểm của từng thuật toán:\n\n1. **Dữ liệu phi cầu (`260` điểm trăng khuyết + `6` ngoại lai):**\n   - `KMeans (K=2)` và `Agglomerative (ward, K=2)` cắt ngang hai dải cong, chỉ đạt `ARI_inliers = 0.4457` và `0.5902`, không bắt được ngoại lai nào (`0`).\n   - `Agglomerative (single, K=2)` bị sụp đổ về `ARI_inliers = 0.0000` vì tách một điểm ngoại lai làm cụm riêng và gộp cả 2 trăng khuyết làm một!\n   - `DBSCAN (eps=0.30, min=5)` tách hoàn hảo đạt `ARI_inliers = 1.0000` và cô lập chính xác `6` ngoại lai vào `-1`. `HDBSCAN (min_cluster=12)` cũng đạt `ARI_inliers = 0.9923` (`7` điểm nhiễu) mà không cần dò tham số `eps`.\n2. **Dữ liệu 3 cụm khác mật độ (`cluster_std = [0.28, 1.20, 0.45]`):**\n   - `DBSCAN (eps=0.20, min=6)` vỡ vụn cụm thưa thành `6` cụm nhỏ với `96` điểm bị loại thành nhiễu (`ARI = 0.8299`). Tăng lên `eps=0.55` lại gộp cả 3 cụm thành `1` khối (`ARI = 0.0035`).\n   - `HDBSCAN (min_cluster=15)` thích nghi mật độ kép ổn định hơn hẳn với `ARI = 0.7981` và không phải dò bán kính `eps`.\n3. **Áp dụng trên `datasets/customer_rfm.csv` (`500` khách hàng):**\n   - Phân vị `k-distance (k=5)`: `q85 = 0.4487`, `q95 = 0.6597`, tăng vọt lên `q99 = 1.5591` (báo hiệu điểm thưa).\n   - Vì dữ liệu khách hàng RFM nối tiếp liên tục theo độ chi tiêu, `DBSCAN (eps=0.75, min=5)` gộp đa số khách vào `1` cụm lớn và chỉ tách `8` ca xa nhất; ngược lại, **`HDBSCAN (min_cluster=15)`** tìm ra `3` lõi khách hàng rõ nét (`Silhouette non-noise = 0.4054`) và cô lập `86` khách hàng hành vi thưa / bất thường (`-1`) như `KH1001`, `KH1008`, `KH1012` (chỉ mua `1` lần với `avg_basket` cao bất thường `3.08 - 6.93` triệu).\n4. **Cây phân cấp Dendrogram (Ward) trên `customer_rfm.csv`:**\n   - 6 độ cao hợp nhất cuối cùng của Ward là `[8.5955, 8.8967, 14.3629, 19.8593, 26.9652, 43.4704]`, cho thấy bước nhảy rất lớn từ `19.86 -> 26.97 -> 43.47` (gợi ý cắt tại `K = 3` hoặc `K = 4`).\n   - Tại $K=4$: `ward` tạo kích thước cân đối nhất `[233, 136, 98, 33]` (`Sil = 0.4428`), trong khi `single` bị hiệu ứng dây chuyền tạo cụm cực lệch `[497, 1, 1, 1]` (`Sil = 0.3317`).\n\n## AI Coding Practice\n\nPrompt giao việc cho AI coding assistant triển khai đúng API mới trên `scikit-learn 1.8` và `scipy`:\n\n```text\nTôi có file datasets/customer_rfm.csv gồm các cột RFM [recency_days, frequency, monetary_million, avg_basket].\nHãy viết script Python dùng scikit-learn 1.8+, scipy và matplotlib:\n1. Chuẩn hóa 4 cột RFM bằng StandardScaler().\n2. Tính k-distance (k=5) bằng NearestNeighbors để gợi ý eps, sau đó chạy DBSCAN và sklearn.cluster.HDBSCAN(min_cluster_size=15, copy=True). Lọc bỏ nhãn -1 trước khi tính silhouette_score và in 5 khách hàng bị HDBSCAN gán nhãn -1.\n3. Dùng scipy.cluster.hierarchy.linkage(..., method=\"ward\") in 6 độ cao hợp nhất cuối cùng và vẽ dendrogram có truncate_mode=\"lastp\".\n4. Chạy AgglomerativeClustering(n_clusters=4) với cả 4 linkage [ward, complete, average, single] và in kích thước từng cụm.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] AI có import `HDBSCAN` trực tiếp từ `sklearn.cluster` (và truyền `copy=True`) thay vì cố import thư viện ngoài không có trong môi trường không?\n- [ ] Trước khi chạy `DBSCAN`, `HDBSCAN`, `AgglomerativeClustering` hay `linkage`, dữ liệu có được chuẩn hóa bằng `StandardScaler` không?\n- [ ] Khi tính `silhouette_score` cho `DBSCAN` hoặc `HDBSCAN`, code có lọc bỏ `labels != -1` và kiểm tra số cụm hợp lệ `>= 2` không?\n- [ ] Vẽ `dendrogram` trên dữ liệu 500 dòng có dùng `truncate_mode=\"lastp\"` để biểu đồ dễ đọc và không rối nhãn lá không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTrong phân cụm phân cấp hợp nhất, bốn tiêu chí liên kết cập nhật khoảng cách giữa cụm mới $A \\cup B$ và cụm $C$ theo công thức tổng quát Lance-Williams. Riêng **Ward linkage** cực tiểu hóa mức tăng tổng bình phương sai số nội cụm ($\\Delta \\mathrm{SSE}$) khi gộp hai cụm $A$ và $B$:\n\n$$\n\\Delta \\mathrm{SSE}(A, B) = \\frac{\\lvert A \\rvert \\lvert B \\rvert}{\\lvert A \\rvert + \\lvert B \\rvert} \\left\\lVert \\mu_A - \\mu_B \\right\\rVert_2^2, \\qquad D_{\\text{ward}}(A, B) = \\sqrt{2\\,\\Delta \\mathrm{SSE}(A, B)}\n$$\n\nĐộ cao $D_{\\text{ward}}$ tăng rất mạnh khi gộp hai cụm lớn cách xa nhau, lý giải vì sao nhánh trên cùng của cây Ward thường có khoảng hở dọc rõ rệt giúp chọn $K$.\n\nVới **HDBSCAN**, thay vì dùng khoảng cách Euclid thô $d(a, b)$, thuật toán định nghĩa **khoảng cách lõi (core distance)** $\\text{core}_k(x)$ là khoảng cách tới láng giềng thứ $k$, rồi xác định **mutual reachability distance**:\n\n$$\nd_{\\text{mreach-}k}(a, b) = \\max\\left\\{\\text{core}_k(a),\\; \\text{core}_k(b),\\; d(a, b)\\right\\}\n$$\n\nPhép biến đổi này đẩy các điểm ở vùng thưa ra xa nhau hơn trong khi giữ nguyên cấu trúc vùng dày đặc. Dựng cây khung nhỏ nhất (MST) trên đồ thị khoảng cách mới này và nén cây phân cấp theo ngưỡng `min_cluster_size`, HDBSCAN chọn tập hợp cụm có tổng độ bền (stability) $\\sum_{C}\\sum_{x \\in C}(\\lambda_{\\text{death}}(x) - \\lambda_{\\text{birth}}(C))$ lớn nhất mà không cần cố định một giá trị $\\varepsilon$ duy nhất.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *2.3.5 Hierarchical clustering*, *2.3.7 DBSCAN* và *2.3.8 HDBSCAN* (`sklearn.cluster.HDBSCAN`).\n- SciPy Developers (`scipy-docs`), *Hierarchical clustering (`scipy.cluster.hierarchy.linkage`, `dendrogram`, `fcluster`)*.\n- Ricardo J. G. B. Campello, Davoud Moulavi, Jörg Sander (2013), *Density-Based Clustering Based on Hierarchical Density Estimates* (PAKDD 2013).\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 12: Hierarchical Clustering."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Phân cụm phân cấp hợp nhất và bốn tiêu chí liên kết",
-        "id": "phan-cum-phan-cap-hop-nhat-va-bon-tieu-chi-lien-ket"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Phân cụm mật độ DBSCAN và chọn bán kính",
-        "id": "phan-cum-mat-do-dbscan-va-chon-ban-kinh"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "So sánh K-Means, Phân cụm phân cấp và DBSCAN",
-        "id": "so-sanh-k-means-phan-cum-phan-cap-va-dbscan"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Thực hành DBSCAN từ đầu và đối chiếu thực nghiệm",
-        "id": "thuc-hanh-dbscan-tu-dau-va-doi-chieu-thuc-nghiem"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào nên chọn và lỗi thường gặp",
-        "id": "khi-nao-nen-chon-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Từ DBSCAN đến HDBSCAN và Spectral Clustering",
-        "id": "dao-sau-tu-dbscan-den-hdbscan-va-spectral-clustering"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 400,
-    "coreWords": 1412,
-    "deepWords": 343,
-    "defaultWords": 1812,
-    "totalWords": 2155,
-    "quickMinutes": 4,
-    "coreMinutes": 13
+    "quickWords": 1115,
+    "summaryWords": 144,
+    "practiceWords": 712,
+    "deepWords": 311,
+    "defaultWords": 1259,
+    "totalWords": 2282,
+    "quickMinutes": 8,
+    "practiceMinutes": 14,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-23.svg",
   "quizzes": [
     {
       "id": "ml-23-q1",
       "type": "single_choice",
-      "question": "Sự khác biệt cốt lõi giữa liên kết đơn (`single linkage`) và liên kết Ward (`ward linkage`) trong phân cụm phân cấp hợp nhất (Agglomerative Clustering) là gì?",
+      "question": "Khi chạy phân cụm trên hai dải trăng khuyết `make_moons` kèm `6` điểm ngoại lai, thuật toán nào thất bại nặng nề nhất (`ARI_inliers = 0.0`) và vì sao?",
       "options": [
-        "Single linkage luôn cho hệ số Silhouette cao hơn Ward linkage trên mọi bộ dữ liệu",
-        "Ward linkage chỉ áp dụng được với khoảng cách Cosine và không chạy được trên dữ liệu Euclid",
-        "Single linkage yêu cầu biết trước số cụm $K$ trước khi dựng dendrogram, còn Ward linkage không dùng dendrogram",
-        "Single linkage đo khoảng cách gần nhất giữa hai cụm nên dễ bị hiệu ứng dây chuyền kéo hai cụm nối qua vài điểm nhiễu, còn Ward linkage tối thiểu hóa mức tăng tổng bình phương sai số nội cụm $\\Delta \\mathrm{SSE}$ nên tạo các cụm gọn và cân đối hơn"
+        "`DBSCAN` vì không biết trước số cụm $K$",
+        "`StandardScaler` vì làm biến dạng hai dải cong",
+        "`HDBSCAN` vì yêu cầu `copy=True`",
+        "`AgglomerativeClustering(n_clusters=2, linkage='single')` vì hiệu ứng dây chuyền tách riêng 1 ngoại lai thành cụm đơn và gộp cả hai trăng khuyết làm một"
       ],
       "correctAnswer": 3,
-      "explanation": "Single linkage lấy $\\min d(x^{(i)}, x^{(j)})$ nên dễ dính hiệu ứng dây chuyền qua vài điểm nhiễu. Ward linkage tối thiểu hóa $\\Delta \\mathrm{SSE}$, tạo cụm đặc và cân đối hơn."
+      "explanation": "Với `single linkage` đo khoảng cách nhỏ nhất giữa hai điểm gần nhất, chỉ cần một điểm ngoại lai xa hẳn toàn bộ dữ liệu sẽ đứng thành 1 cụm và ép $n-1$ điểm còn lại vào cụm kia khi cắt ở $K=2$."
     },
     {
       "id": "ml-23-q2",
       "type": "true_false",
-      "question": "Trong thuật toán DBSCAN, một điểm biên (border point) $q$ nằm trong lân cận bán kính $\\varepsilon$ của một điểm lõi $p$ có thể tiếp tục mở rộng cụm sang các điểm khác nằm trong lân cận $N_\\varepsilon(q)$.",
+      "question": "Trong `scikit-learn`, khi tính `silhouette_score(X_scaled, labels)` cho kết quả từ `DBSCAN` hoặc `HDBSCAN`, ta nên giữ nguyên các điểm mang nhãn `-1` để chấm điểm cả cụm nhiễu.",
       "correctAnswer": false,
-      "explanation": "Sai. Điểm biên $q$ có $\\lvert N_\\varepsilon(q) \\rvert < \\mathrm{MinPts}$ nên không phải điểm lõi. Điểm $q$ được nhận vào cụm từ điểm lõi $p$ nhưng không đủ mật độ để loang tiếp sang láng giềng của nó."
+      "explanation": "Sai. Nhãn `-1` biểu thị các điểm nhiễu rời rạc không thuộc cụm nào. Giữ `-1` khiến `silhouette_score` coi toàn bộ điểm nhiễu phân tán khắp nơi là một cụm và kéo tụt điểm số giả tạo; phải lọc `labels != -1` trước."
     },
     {
       "id": "ml-23-q3",
-      "type": "code_output",
-      "question": "Đoạn code Python sau chạy `DBSCAN` với `eps=1.6` và `min_samples=3` trên 7 điểm 2D trong ví dụ tính tay. Kết quả in ra là gì?\n```python\nimport numpy as np\nfrom sklearn.cluster import DBSCAN\n\nX = np.array([\n    [0.0, 0.0], [1.0, 0.0], [0.0, 1.4],\n    [3.0, 0.0], [3.0, 1.5], [4.2, 0.0],\n    [7.0, 4.0],\n])\ndb = DBSCAN(eps=1.6, min_samples=3).fit(X)\nprint(db.labels_.tolist(), db.core_sample_indices_.tolist())\n```",
+      "type": "single_choice",
+      "question": "Ưu điểm lớn nhất của `sklearn.cluster.HDBSCAN` so với `DBSCAN` là gì?",
       "options": [
-        "[0, 0, 0, 1, 1, 1, -1] [0, 3]",
-        "[0, 0, 0, 0, 0, 0, -1] [0, 1, 3]",
-        "[0, 0, -1, 1, 1, -1, -1] [0, 3]",
-        "[0, 0, 0, 1, 1, 1, 2] [0, 1, 3, 5]"
+        "Không cần chọn bán kính cố định `eps` và tự thích nghi tốt khi các cụm có mật độ dày thưa khác nhau",
+        "Bắt buộc người dùng chọn chính xác bán kính $\\varepsilon$ và số cụm $K$ trước khi chạy",
+        "Chỉ dùng được cho dữ liệu hình cầu giống K-Means",
+        "Tự động bỏ qua bước chuẩn hóa `StandardScaler`"
       ],
       "correctAnswer": 0,
-      "explanation": "Chỉ số `0` và `3` có đủ `3` điểm trong bán kính `1.6` nên là điểm lõi tạo cụm `0` và cụm `1`, còn điểm `(7.0, 4.0)` cô lập nhận nhãn nhiễu `-1`."
+      "explanation": "HDBSCAN dùng mutual reachability distance dựng cây phân cấp mật độ và trích xuất cụm bền vững nhất qua `min_cluster_size`, xử lý tốt cụm chênh mật độ nơi một giá trị `eps` duy nhất của DBSCAN bị kẹt."
     },
     {
       "id": "ml-23-q4",
-      "type": "single_choice",
-      "question": "Khi dùng đồ thị $k$-distance (với $k = \\mathrm{MinPts} - 1$ bỏ chính điểm đó, hoặc cột thứ $\\mathrm{MinPts}$ tính cả chính điểm đó) để chọn bán kính $\\varepsilon$ cho DBSCAN trên dữ liệu bảng có nhiều đơn vị đo khác nhau, bước nào là bắt buộc trước khi tính khoảng cách?",
+      "type": "code_output",
+      "question": "Cho ma trận lân cận trong `DBSCAN` với `eps = 1.6` và `min_samples = 3`, biết số điểm nằm trong bán kính `eps` (tính cả chính nó) của 7 điểm lần lượt là `[3, 2, 2, 3, 2, 2, 1]`. Có bao nhiêu điểm lõi và bao nhiêu điểm nhiễu (biết điểm cuối cô lập không kề điểm lõi nào)?\n```python\ncounts = [3, 2, 2, 3, 2, 2, 1]\nmin_samples = 3\ncore_cnt = sum(c >= min_samples for c in counts)\nnoise_cnt = sum(c == 1 for c in counts)\nprint(core_cnt, noise_cnt)\n```",
       "options": [
-        "Chạy K-Means với $K = 10$ trước rồi lấy khoảng cách giữa các tâm cụm làm `eps`",
-        "Chuẩn hóa các đặc trưng về cùng thang đo (ví dụ `StandardScaler`) rồi mới dựng đồ thị $k$-distance và tìm điểm gập khuỷu tay nơi khoảng cách tăng vọt",
-        "Đặt `eps` bằng giá trị lớn nhất của đường cong $k$-distance để không có điểm nào bị gắn nhãn `-1`",
-        "Chuyển toàn bộ nhãn cụm sang dạng one-hot trước khi fit DBSCAN"
+        "3 2",
+        "2 1",
+        "2 5",
+        "4 1"
       ],
       "correctAnswer": 1,
-      "explanation": "Khoảng cách Euclid phụ thuộc trực tiếp vào thang đo. Cần chuẩn hóa đặc trưng trước, sau đó vẽ đường cong $k$-distance và chọn $\\varepsilon$ tại vùng khuỷu tay."
+      "explanation": "Có 2 điểm đạt `>= 3` láng giềng là điểm lõi (chỉ số `0` và `3`), 4 điểm có `2` láng giềng là điểm biên bám vào lõi, và 1 điểm cô lập có đúng `1` láng giềng là chính nó nên thành điểm nhiễu `-1`."
     }
   ],
   "exercises": [
     {
       "id": "ml-23-ex1",
-      "title": "Cài đặt khoảng cách linkage phân cấp và thuật toán DBSCAN từ đầu",
-      "prompt": "Hoàn thành hai hàm bằng NumPy: (1) `cluster_linkage_distance(A, B, method='ward')` nhận hai ma trận điểm `A` shape `(n_A, d)` và `B` shape `(n_B, d)` (ném `ValueError` nếu không phải mảng 2D, rỗng, khác số chiều `d`, hoặc `method` không thuộc `{'single', 'complete', 'average', 'ward'}`), trả về khoảng cách giữa hai cụm theo công thức Single, Complete, Average hoặc Ward $D_{\\text{ward}}(A, B) = \\sqrt{2 \\cdot \\Delta \\mathrm{SSE}(A, B)}$. (2) `dbscan_fit_predict(X, eps, min_samples)` kiểm tra `X` là mảng 2D khác rỗng, `eps > 0`, `min_samples >= 1` (ném `ValueError` nếu sai), cài đặt thuật toán DBSCAN trả về `(labels, core_mask)` với nhãn cụm `0, 1, ...`, nhãn `-1` cho điểm nhiễu và `core_mask` kiểu boolean shape `(n,)`.",
-      "starterCode": "from collections import deque\nimport numpy as np\n\ndef cluster_linkage_distance(\n    A: np.ndarray,\n    B: np.ndarray,\n    method: str = \"ward\",\n) -> float:\n    # Viết code tính khoảng cách single, complete, average, ward tại đây\n    pass\n\ndef dbscan_fit_predict(\n    X: np.ndarray,\n    eps: float,\n    min_samples: int,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code cài đặt thuật toán DBSCAN từ đầu tại đây\n    pass\n\ncluster_a = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.4]])\ncluster_b = np.array([[3.0, 0.0], [3.0, 1.5], [4.2, 0.0]])\nfor m in [\"single\", \"complete\", \"average\", \"ward\"]:\n    print(f\"linkage={m:<8} -> {cluster_linkage_distance(cluster_a, cluster_b, method=m):.4f}\")\n\nX_pts = np.vstack([cluster_a, cluster_b, np.array([[7.0, 4.0]])])\nlbls, core = dbscan_fit_predict(X_pts, eps=1.6, min_samples=3)\nprint(\"labels:\", lbls.tolist())\nprint(\"core_indices:\", np.flatnonzero(core).tolist())",
-      "sampleInput": "cluster_a shape (3, 2), cluster_b shape (3, 2); X_pts shape (7, 2), eps=1.6, min_samples=3",
-      "sampleOutput": "linkage=single   -> 2.0000\nlinkage=complete -> 4.4272\nlinkage=average  -> 3.2215\nlinkage=ward     -> 5.3119\nlabels: [0, 0, 0, 1, 1, 1, -1]\ncore_indices: [0, 3]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích cấu trúc DBSCAN, HDBSCAN và xử lý nhãn nhiễu",
+      "dataset": "datasets/customer_rfm.csv",
+      "prompt": "Đọc đoạn code mật độ dưới đây và hoàn thiện hàm `analyze_density_clustering_code()` trả về 4 khóa:\n1. `'noise_label_value'`: Số nguyên mà `DBSCAN` và `HDBSCAN` gán cho điểm nhiễu.\n2. `'silhouette_noise_rule'`: Chuỗi giải thích quy tắc xử lý nhãn nhiễu trước khi gọi `silhouette_score`.\n3. `'hdbscan_module'`: Đường dẫn class `HDBSCAN` tích hợp sẵn trong scikit-learn (`'sklearn.cluster.HDBSCAN'`).\n4. `'why_hdbscan_over_dbscan'`: Chuỗi nêu ưu thế chính của `HDBSCAN` khi mật độ các cụm chênh lệch.",
+      "starterCode": "# Đoạn code cần đọc:\n# from sklearn.cluster import DBSCAN, HDBSCAN\n# hdb = HDBSCAN(min_cluster_size=15, min_samples=5, copy=True).fit(X_scaled)\n# valid = hdb.labels_ != -1\n# sil = silhouette_score(X_scaled[valid], hdb.labels_[valid])\n\ndef analyze_density_clustering_code() -> dict:\n    return {\n        \"noise_label_value\": None,\n        \"silhouette_noise_rule\": \"\",\n        \"hdbscan_module\": \"\",\n        \"why_hdbscan_over_dbscan\": \"\",\n    }\n\nprint(analyze_density_clustering_code())",
+      "sampleInput": "Code sklearn.cluster.HDBSCAN + lọc nhãn -1 khi tính Silhouette",
+      "sampleOutput": "{'noise_label_value': -1, 'silhouette_noise_rule': 'Phải lọc bỏ nhãn -1 trước khi tính silhouette_score vì -1 không phải một cụm.', 'hdbscan_module': 'sklearn.cluster.HDBSCAN', 'why_hdbscan_over_dbscan': 'HDBSCAN tự thích nghi với nhiều mức mật độ khác nhau mà không cần dò tham số eps thủ công.'}",
       "hints": [
-        "Với `method == 'ward'`, tính `mu_a = np.mean(A_arr, axis=0)`, `mu_b = np.mean(B_arr, axis=0)`, `delta_sse = (n_a * n_b / (n_a + n_b)) * np.sum((mu_a - mu_b) ** 2)` rồi trả về `float(np.sqrt(2.0 * delta_sse))` để khớp với quy ước SciPy.",
-        "Với các phương pháp `single`, `complete`, `average`, dùng broadcasting `A_arr[:, None, :] - B_arr[None, :, :]` để tính ma trận khoảng cách Euclid đôi một `(n_A, n_B)` rồi lấy `np.min`, `np.max` hoặc `np.mean`.",
-        "Trong `dbscan_fit_predict`, xác định `adj = dist_matrix <= eps` (tính cả chính điểm đó ở đường chéo) và `core_mask = np.sum(adj, axis=1) >= min_samples`. Khi duyệt hàng đợi `deque` từ một điểm lõi chưa gán nhãn, gán nhãn cho mọi láng giềng đang có `labels[nb] == -1`, nhưng chỉ đẩy `nb` vào hàng đợi nếu `core_mask[nb]` là `True`."
+        "Quan sát dòng `valid = hdb.labels_ != -1`.",
+        "Từ `scikit-learn >= 1.3`, `HDBSCAN` nằm ngay trong `sklearn.cluster`.",
+        "HDBSCAN không đòi hỏi tham số `eps` cố định như DBSCAN."
       ],
-      "solution": "from collections import deque\nimport numpy as np\n\ndef cluster_linkage_distance(\n    A: np.ndarray,\n    B: np.ndarray,\n    method: str = \"ward\",\n) -> float:\n    A_arr = np.asarray(A, dtype=np.float64)\n    B_arr = np.asarray(B, dtype=np.float64)\n    if A_arr.ndim != 2 or B_arr.ndim != 2 or A_arr.shape[0] == 0 or B_arr.shape[0] == 0:\n        raise ValueError(\"A và B phải là ma trận 2 chiều khác rỗng.\")\n    if A_arr.shape[1] != B_arr.shape[1]:\n        raise ValueError(\"A và B phải có cùng số chiều đặc trưng d.\")\n\n    valid_methods = {\"single\", \"complete\", \"average\", \"ward\"}\n    if method not in valid_methods:\n        raise ValueError(f\"method phải thuộc {sorted(valid_methods)}.\")\n\n    if method == \"ward\":\n        n_a, n_b = A_arr.shape[0], B_arr.shape[0]\n        mu_a = np.mean(A_arr, axis=0)\n        mu_b = np.mean(B_arr, axis=0)\n        delta_sse = (n_a * n_b / (n_a + n_b)) * float(np.sum((mu_a - mu_b) ** 2))\n        return float(np.sqrt(2.0 * delta_sse))\n\n    diff = A_arr[:, np.newaxis, :] - B_arr[np.newaxis, :, :]\n    pairwise = np.sqrt(np.sum(diff * diff, axis=2))\n    if method == \"single\":\n        return float(np.min(pairwise))\n    if method == \"complete\":\n        return float(np.max(pairwise))\n    return float(np.mean(pairwise))\n\ndef dbscan_fit_predict(\n    X: np.ndarray,\n    eps: float,\n    min_samples: int,\n) -> tuple[np.ndarray, np.ndarray]:\n    X_arr = np.asarray(X, dtype=np.float64)\n    if X_arr.ndim != 2 or X_arr.shape[0] == 0:\n        raise ValueError(\"X phải là ma trận 2 chiều (n, d) với n >= 1.\")\n    if eps <= 0.0:\n        raise ValueError(\"Tham số eps phải dương (> 0).\")\n    if min_samples < 1:\n        raise ValueError(\"Tham số min_samples phải >= 1.\")\n\n    n = X_arr.shape[0]\n    diff = X_arr[:, np.newaxis, :] - X_arr[np.newaxis, :, :]\n    dist_matrix = np.sqrt(np.sum(diff * diff, axis=2))\n\n    adj = dist_matrix <= eps\n    core_mask = np.sum(adj, axis=1) >= min_samples\n\n    labels = np.full(n, -1, dtype=np.int64)\n    cluster_id = 0\n\n    for i in range(n):\n        if labels[i] != -1 or not core_mask[i]:\n            continue\n        labels[i] = cluster_id\n        queue: deque[int] = deque([i])\n        while queue:\n            curr = queue.popleft()\n            if not core_mask[curr]:\n                continue\n            for nb in np.flatnonzero(adj[curr]):\n                if labels[nb] == -1:\n                    labels[nb] = cluster_id\n                    if core_mask[nb]:\n                        queue.append(int(nb))\n        cluster_id += 1\n\n    return labels, core_mask",
+      "solution": "def analyze_density_clustering_code() -> dict:\n    return {\n        \"noise_label_value\": -1,\n        \"silhouette_noise_rule\": \"Phải lọc bỏ nhãn -1 trước khi tính silhouette_score vì -1 không phải một cụm.\",\n        \"hdbscan_module\": \"sklearn.cluster.HDBSCAN\",\n        \"why_hdbscan_over_dbscan\": \"HDBSCAN tự thích nghi với nhiều mức mật độ khác nhau mà không cần dò tham số eps thủ công.\",\n    }",
+      "explanation": "Nắm vững quy ước nhãn nhiễu `-1`, vị trí module `sklearn.cluster.HDBSCAN` và cách lọc nhiễu trước khi tính Silhouette giúp tránh lỗi đánh giá sai phân cụm mật độ.",
       "rubric": [
-        "Kiểm tra đúng các điều kiện biên đầu vào cho cả hai hàm và ném ValueError hợp lệ.",
-        "Tính chính xác khoảng cách single, complete, average và ward (bao gồm hệ số căn 2 nhân delta SSE) khớp SciPy.",
-        "Phân biệt đúng điểm lõi và điểm biên trong DBSCAN: chỉ điểm lõi được mở rộng cụm, điểm không tiếp cận mật độ từ bất kỳ điểm lõi nào giữ nhãn -1."
+        "Xác định đúng nhãn nhiễu -1 và module sklearn.cluster.HDBSCAN.",
+        "Nêu chính xác quy tắc lọc nhiễu khi tính Silhouette.",
+        "Giải thích đúng lợi thế đa mật độ của HDBSCAN."
+      ]
+    },
+    {
+      "id": "ml-23-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Đổi AgglomerativeClustering sang Ward linkage trên RFM",
+      "dataset": "datasets/customer_rfm.csv",
+      "prompt": "Trên 4 cột số RFM của `datasets/customer_rfm.csv` đã chuẩn hóa bằng `StandardScaler()`, hãy đổi từ `linkage='single'` (gây dây chuyền lệch cụm `[497, 1, 1, 1]`) sang `AgglomerativeClustering(n_clusters=4, linkage='ward')` trong hàm `run_ward_rfm(df)` và trả về `silhouette`, `min_cluster_size`, `max_cluster_size`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.cluster import AgglomerativeClustering\nfrom sklearn.metrics import silhouette_score\nfrom sklearn.preprocessing import StandardScaler\n\ndef run_ward_rfm(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(run_ward_rfm(df))",
+      "sampleInput": "datasets/customer_rfm.csv (500 dòng)",
+      "sampleOutput": "{'silhouette': 0.4428, 'min_cluster_size': 33, 'max_cluster_size': 233}",
+      "hints": [
+        "Chuẩn hóa 4 cột `['recency_days', 'frequency', 'monetary_million', 'avg_basket']` bằng `StandardScaler().fit_transform(...)`.",
+        "Gọi `AgglomerativeClustering(n_clusters=4, linkage='ward').fit_predict(X_sc)`.",
+        "Tính `np.bincount(labels)` để lấy kích thước cụm nhỏ nhất và lớn nhất."
+      ],
+      "solution": "def run_ward_rfm(df: pd.DataFrame) -> dict[str, float]:\n    X_sc = StandardScaler().fit_transform(df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]])\n    labels = AgglomerativeClustering(n_clusters=4, linkage=\"ward\").fit_predict(X_sc)\n    counts = np.bincount(labels)\n    return {\n        \"silhouette\": round(float(silhouette_score(X_sc, labels)), 4),\n        \"min_cluster_size\": int(np.min(counts)),\n        \"max_cluster_size\": int(np.max(counts)),\n    }",
+      "explanation": "Chuyển sang `linkage='ward'` cực tiểu hóa mức tăng phương sai nội cụm $\\Delta \\mathrm{SSE}$, tạo ra 4 nhóm khách hàng cân đối `[233, 136, 98, 33]` và đạt `Silhouette = 0.4428`.",
+      "rubric": [
+        "Chuẩn hóa dữ liệu RFM bằng StandardScaler trước khi phân cụm.",
+        "Cấu hình đúng linkage='ward' và n_clusters=4.",
+        "Tính đúng silhouette, min_cluster_size và max_cluster_size."
+      ]
+    },
+    {
+      "id": "ml-23-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi quên Scaler và chấm Silhouette lẫn nhãn nhiễu -1",
+      "dataset": "make_moons(260, noise=0.06) + 6 outliers",
+      "prompt": "Đoạn code dưới đây dùng `HDBSCAN(min_cluster_size=12)` trên dữ liệu trăng khuyết kèm ngoại lai nhưng mắc 2 lỗi: (1) chưa chuẩn hóa `StandardScaler`, và (2) truyền cả các điểm nhiễu `-1` vào `silhouette_score`. Hãy viết hàm `fixed_hdbscan_moons()` khắc phục đủ 2 lỗi (dùng `HDBSCAN(min_cluster_size=12, copy=True)`), trả về số cụm hợp lệ (`clusters`), số điểm nhiễu (`noise_points`) và `sil_non_noise`.",
+      "starterCode": "# CẢNH BÁO: CODE QUÊN SCALER VÀ LẪN NHÃN NHIỄU -1 KHI TÍNH SILHOUETTE\nimport numpy as np\nfrom sklearn.cluster import HDBSCAN\nfrom sklearn.datasets import make_moons\nfrom sklearn.metrics import silhouette_score\nfrom sklearn.preprocessing import StandardScaler\n\ndef fixed_hdbscan_moons() -> dict[str, object]:\n    # Viết bản sửa lỗi hoàn chỉnh tại đây\n    pass\n\nprint(fixed_hdbscan_moons())",
+      "sampleInput": "make_moons(260) + 6 ngoại lai cố định",
+      "sampleOutput": "{'clusters': 2, 'noise_points': 7, 'sil_non_noise': 0.3782}",
+      "hints": [
+        "Dùng đúng `outliers = np.array([[-1.6, 1.4], [2.4, 1.3], [0.5, -1.3], [-1.3, -0.8], [2.2, -0.9], [0.4, 1.7]])` ghép sau `make_moons(n_samples=260, noise=0.06, random_state=42)`.",
+        "Chuẩn hóa `X_sc = StandardScaler().fit_transform(X_all)` rồi gọi `HDBSCAN(min_cluster_size=12, copy=True).fit_predict(X_sc)`.",
+        "Tạo mặt nạ `valid = labels != -1` rồi chỉ tính `silhouette_score(X_sc[valid], labels[valid])`."
+      ],
+      "solution": "def fixed_hdbscan_moons() -> dict[str, object]:\n    X_moons, _ = make_moons(n_samples=260, noise=0.06, random_state=42)\n    outliers = np.array([[-1.6, 1.4], [2.4, 1.3], [0.5, -1.3], [-1.3, -0.8], [2.2, -0.9], [0.4, 1.7]])\n    X_sc = StandardScaler().fit_transform(np.vstack([X_moons, outliers]))\n    labels = HDBSCAN(min_cluster_size=12, copy=True).fit_predict(X_sc)\n    valid = labels != -1\n    return {\n        \"clusters\": len(set(labels[valid])),\n        \"noise_points\": int(np.sum(labels == -1)),\n        \"sil_non_noise\": round(float(silhouette_score(X_sc[valid], labels[valid])), 4),\n    }",
+      "explanation": "Chuẩn hóa trước khi chạy `HDBSCAN(copy=True)` và tách riêng mặt nạ `labels != -1` trước khi tính Silhouette giúp loại bỏ nhiễu và phản ánh đúng độ tách giữa 2 cụm tìm được.",
+      "rubric": [
+        "Áp dụng StandardScaler trước HDBSCAN.",
+        "Đặt copy=True chuẩn scikit-learn 1.8.",
+        "Lọc bỏ nhãn -1 trước khi gọi silhouette_score."
+      ]
+    },
+    {
+      "id": "ml-23-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): KMeans vs Ward vs DBSCAN vs HDBSCAN trên dữ liệu phi cầu",
+      "dataset": "make_moons(260, noise=0.06) + 6 outliers",
+      "prompt": "Trên tập trăng khuyết `make_moons(n_samples=260, noise=0.06, random_state=42)` cộng 6 ngoại lai đã chuẩn hóa `StandardScaler`, hãy so sánh `KMeans(n_clusters=2, init='k-means++', n_init=10, random_state=42)`, `AgglomerativeClustering(n_clusters=2, linkage='ward')`, `DBSCAN(eps=0.30, min_samples=5)` và `HDBSCAN(min_cluster_size=12, copy=True)` qua `adjusted_rand_score` trên `260` điểm inliers (`[:260]`). Trả về dict ánh xạ tên thuật toán tới `ari_inliers`.",
+      "starterCode": "import numpy as np\nfrom sklearn.cluster import DBSCAN, HDBSCAN, AgglomerativeClustering, KMeans\nfrom sklearn.datasets import make_moons\nfrom sklearn.metrics import adjusted_rand_score\nfrom sklearn.preprocessing import StandardScaler\n\ndef compare_moons_algorithms() -> dict[str, float]:\n    # So sánh 4 thuật toán trên cùng dữ liệu phi cầu đã chuẩn hóa\n    pass\n\nprint(compare_moons_algorithms())",
+      "sampleInput": "make_moons(260) + 6 ngoại lai",
+      "sampleOutput": "{'KMeans': 0.4457, 'Agglomerative_Ward': 0.5902, 'DBSCAN': 1.0, 'HDBSCAN': 0.9923}",
+      "hints": [
+        "Ghép `outliers = np.array([[-1.6, 1.4], [2.4, 1.3], [0.5, -1.3], [-1.3, -0.8], [2.2, -0.9], [0.4, 1.7]])` vào sau `X_moons`.",
+        "Sau khi `fit_predict(X_sc)`, cắt `labels[:260]` để tính `adjusted_rand_score(y_moons, labels[:260])`."
+      ],
+      "solution": "def compare_moons_algorithms() -> dict[str, float]:\n    X_moons, y_moons = make_moons(n_samples=260, noise=0.06, random_state=42)\n    outliers = np.array([[-1.6, 1.4], [2.4, 1.3], [0.5, -1.3], [-1.3, -0.8], [2.2, -0.9], [0.4, 1.7]])\n    X_sc = StandardScaler().fit_transform(np.vstack([X_moons, outliers]))\n    algos = {\n        \"KMeans\": KMeans(n_clusters=2, init=\"k-means++\", n_init=10, random_state=42),\n        \"Agglomerative_Ward\": AgglomerativeClustering(n_clusters=2, linkage=\"ward\"),\n        \"DBSCAN\": DBSCAN(eps=0.30, min_samples=5),\n        \"HDBSCAN\": HDBSCAN(min_cluster_size=12, copy=True),\n    }\n    return {k: round(float(adjusted_rand_score(y_moons, est.fit_predict(X_sc)[:len(X_moons)])), 4) for k, est in algos.items()}",
+      "explanation": "Hai thuật toán mật độ (`DBSCAN = 1.0`, `HDBSCAN = 0.9923`) bám sát hình dạng dải cong phi cầu vượt trội hoàn toàn `KMeans (0.4457)` và `Ward (0.5902)`.",
+      "rubric": [
+        "Chuẩn hóa cùng một tập dữ liệu cho cả 4 thuật toán.",
+        "Đánh giá ARI công bằng trên đúng 260 điểm inliers.",
+        "Sử dụng đúng HDBSCAN từ sklearn.cluster với copy=True."
       ]
     }
   ],

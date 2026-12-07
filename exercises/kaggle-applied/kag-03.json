@@ -1,0 +1,116 @@
+{
+  "lessonId": "kag-03",
+  "quizzes": [
+    {
+      "id": "kag-03-q1",
+      "type": "single_choice",
+      "question": "Khi giải bài toán Regression trên `housing_prices.csv` được chấm bằng `RMSLE`, vì sao `Ridge_raw` (`0.0866`) lại đạt `OOF RMSLE` tốt hơn `Ridge_log1p` (`0.1132`)?",
+      "options": [
+        "Vì `RMSLE` luôn cấm dùng phép biến đổi logarit ở mục tiêu",
+        "Vì `TransformedTargetRegressor` không hoạt động được với `ColumnTransformer`",
+        "Vì giá nhà trong bộ dữ liệu này có quan hệ cộng tính gần tuyến tính theo diện tích và khoảng cách, nên ép mô hình tuyến tính fit trên `log1p(y)` biến đường thẳng thành đường cong hàm mũ sai quy luật",
+        "Vì `Ridge_raw` được phép dùng nhãn tập Test để chuẩn hóa"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Không phải lúc nào biến đổi `log1p(y)` cũng giúp cải thiện `RMSLE`. Nếu quy luật sinh dữ liệu mang tính cộng tính tuyến tính, mô hình tuyến tính fit trên thang gốc sẽ khớp đúng xu hướng hơn và vẫn cho `RMSLE` thấp nhất khi đo trên CV."
+    },
+    {
+      "id": "kag-03-q2",
+      "type": "single_choice",
+      "question": "Trong Submission Pipeline Validator, lỗi nào xảy ra phổ biến nhất khi gọi `sub_df.to_csv('submission.csv')` mà quên truyền `index=False`?",
+      "options": [
+        "pandas tự động xóa mất cột `id` cuối cùng",
+        "Các giá trị dự đoán bị làm tròn thành số nguyên",
+        "File CSV bị chuyển sang định dạng nhị phân Parquet",
+        "pandas ghi thêm cột chỉ số dòng không tên (`Unnamed: 0`), làm sai số lượng cột so với `sample_submission.csv` và bị hệ thống chấm bài từ chối"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Mặc định `to_csv` có `index=True`, chèn thêm một cột index thừa vào đầu file. Luôn phải gọi `to_csv(..., index=False)` và kiểm tra khớp 100% danh sách cột với `sample_submission`."
+    },
+    {
+      "id": "kag-03-q3",
+      "type": "true_false",
+      "question": "Trong bài toán dự báo chuỗi thời gian `retail_sales_daily.csv`, việc dùng `sales.rolling(7).mean()` (không có `.shift(1)`) sẽ tạo đặc trưng hợp lệ miễn là bạn vẫn dùng `TimeSeriesSplit`.",
+      "correctAnswer": false,
+      "explanation": "Sai. Dù chia tập bằng `TimeSeriesSplit`, hàm `rolling(7).mean()` không có `.shift(1)` vẫn gộp chính giá trị mục tiêu `sales[t]` của ngày hiện tại vào đầu vào, gây rò rỉ dữ liệu nghiêm trọng."
+    },
+    {
+      "id": "kag-03-q4",
+      "type": "code_output",
+      "question": "Đoạn code Python sau tính chỉ số `SMAPE (%)` giữa thực tế `y = [100.0, 200.0]` và dự đoán `y_hat = [120.0, 180.0]`. Kết quả in ra là gì?\n```python\nimport numpy as np\ny = np.array([100.0, 200.0])\ny_hat = np.array([120.0, 180.0])\nsmape = 100.0 * np.mean(2.0 * np.abs(y_hat - y) / (np.abs(y) + np.abs(y_hat)))\nprint(round(float(smape), 2))\n```",
+      "options": [
+        "14.35",
+        "10.53",
+        "15.0",
+        "20.0"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tại mẫu 1: `2 * 20 / 220 = 0.1818`; tại mẫu 2: `2 * 20 / 380 = 0.1053`. Trung bình nhân 100% bằng `14.35`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "kag-03-ex1",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh mô hình): Đối chứng Ridge mục tiêu gốc vs log1p cho metric RMSLE",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Trên `housing_prices.csv` (chia `80% Dev / 20% Test` với `random_state=42`), hãy viết hàm `compare_housing_raw_vs_log1p(df_housing)` chạy 5-fold `KFold(n_splits=5, shuffle=True, random_state=42)` trên `Dev` để so sánh `Ridge(alpha=1.0)` học trên nhãn gốc (`ridge_raw_rmsle`) và `TransformedTargetRegressor(Ridge(alpha=1.0), func=np.log1p, inverse_func=np.expm1)` (`ridge_log1p_rmsle`). Kẹp dự đoán `np.clip(..., 0.1, None)` và trả về dictionary hai giá trị `OOF RMSLE` làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer, TransformedTargetRegressor\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_log_error\nfrom sklearn.model_selection import KFold, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef compare_housing_raw_vs_log1p(df_housing: pd.DataFrame) -> dict[str, float]:\n    # So sánh Ridge raw vs TransformedTargetRegressor(log1p) bằng 5-fold KFold OOF\n    pass\n\ndf_h = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(compare_housing_raw_vs_log1p(df_h))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'ridge_raw_rmsle': 0.0866, 'ridge_log1p_rmsle': 0.1132}",
+      "hints": [
+        "Tách `X_dev, _, y_dev, _ = train_test_split(X, y, test_size=0.20, random_state=42)`.",
+        "Đặt `TransformedTargetRegressor` làm bước `('reg', ...)` bên trong `Pipeline` sau `ColumnTransformer`.",
+        "Gọi `np.clip(pipe.predict(...), 0.1, None)` trước khi tính `root_mean_squared_log_error(y_dev, oof)`."
+      ],
+      "solution": "def compare_housing_raw_vs_log1p(df_housing: pd.DataFrame) -> dict[str, float]:\n    X = df_housing.drop(columns=[\"price_billion\"])\n    y = df_housing[\"price_billion\"].to_numpy(dtype=np.float64)\n    X_dev, _, y_dev, _ = train_test_split(X, y, test_size=0.20, random_state=SEED)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    kf = KFold(n_splits=5, shuffle=True, random_state=SEED)\n    def eval_oof(use_log: bool) -> float:\n        oof = np.zeros(len(X_dev), dtype=np.float64)\n        for tr, va in kf.split(X_dev):\n            prep = ColumnTransformer([\n                (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n                (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n            ])\n            reg = TransformedTargetRegressor(Ridge(alpha=1.0), func=np.log1p, inverse_func=np.expm1) if use_log else Ridge(alpha=1.0)\n            pipe = Pipeline([(\"prep\", prep), (\"reg\", reg)]).fit(X_dev.iloc[tr], y_dev[tr])\n            oof[va] = np.clip(pipe.predict(X_dev.iloc[va]), 0.1, None)\n        return round(float(root_mean_squared_log_error(y_dev, oof)), 4)\n    return {\"ridge_raw_rmsle\": eval_oof(False), \"ridge_log1p_rmsle\": eval_oof(True)}",
+      "explanation": "Kết quả chứng minh phải luôn đo trực tiếp CV: trên dữ liệu giá nhà tuyến tính `housing_prices.csv`, `Ridge_raw` (`0.0866`) vượt trội rõ rệt so với `Ridge_log1p` (`0.1132`).",
+      "rubric": [
+        "So sánh đúng hai cấu hình trên cùng 5 fold `KFold`.",
+        "Kẹp giá trị dương trước khi tính `root_mean_squared_log_error`."
+      ]
+    },
+    {
+      "id": "kag-03-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi thiếu sort_values và thiếu shift(1) trong dự báo bán lẻ",
+      "dataset": "datasets/retail_sales_daily.csv",
+      "prompt": "Viết hàm `fix_causal_ts_features_and_eval(df_sales)` tạo đặc trưng nhân quả chuẩn cho `retail_sales_daily.csv`: chuyển `date` sang datetime và `sort_values('date')`, tạo `lag_1`, `lag_7`, `roll_mean_7` từ `sales.shift(1).rolling(7).mean()`, `dayofweek`, rồi `dropna()`. Lấy phần `Dev` (`iloc[:-90]`), đánh giá `SeasonalNaive (lag_7)` và `Pipeline([StandardScaler(), Ridge(alpha=5.0)])` qua `TimeSeriesSplit(n_splits=5)` và trả về `naive_smape`, `ridge_smape`, `ridge_rmse` (làm tròn 4 chữ số).",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import TimeSeriesSplit\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef smape(y_true: np.ndarray, y_pred: np.ndarray) -> float:\n    denom = np.abs(y_true) + np.abs(y_pred) + 1e-8\n    return float(100.0 * np.mean(2.0 * np.abs(y_pred - y_true) / denom))\n\ndef fix_causal_ts_features_and_eval(df_sales: pd.DataFrame) -> dict[str, float]:\n    # Cài đặt pipeline đặc trưng nhân quả + TimeSeriesSplit sạch\n    pass\n\ndf_s = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(fix_causal_ts_features_and_eval(df_s))",
+      "sampleInput": "datasets/retail_sales_daily.csv (730 ngày)",
+      "sampleOutput": "{'naive_smape': 9.2499, 'ridge_smape': 5.6967, 'ridge_rmse': 10.5264}",
+      "hints": [
+        "Gọi `work['date'] = pd.to_datetime(work['date'])` và `work = work.sort_values('date').reset_index(drop=True)` trước tiên.",
+        "Dùng danh sách cột `['lag_1', 'lag_7', 'roll_mean_7', 'dayofweek', 'promo', 'is_holiday', 'temperature_c']`.",
+        "Lấy trung bình qua 5 fold của `TimeSeriesSplit(n_splits=5)`."
+      ],
+      "solution": "def fix_causal_ts_features_and_eval(df_sales: pd.DataFrame) -> dict[str, float]:\n    work = df_sales.copy()\n    work[\"date\"] = pd.to_datetime(work[\"date\"])\n    work = work.sort_values(\"date\").reset_index(drop=True)\n    work[\"lag_1\"] = work[\"sales\"].shift(1)\n    work[\"lag_7\"] = work[\"sales\"].shift(7)\n    work[\"roll_mean_7\"] = work[\"sales\"].shift(1).rolling(7).mean()\n    work[\"dayofweek\"] = work[\"date\"].dt.dayofweek\n    work = work.dropna().reset_index(drop=True)\n    dev = work.iloc[:-90].reset_index(drop=True)\n    cols = [\"lag_1\", \"lag_7\", \"roll_mean_7\", \"dayofweek\", \"promo\", \"is_holiday\", \"temperature_c\"]\n    X_dev, y_dev = dev[cols], dev[\"sales\"].to_numpy(dtype=np.float64)\n    tscv = TimeSeriesSplit(n_splits=5)\n    naive_smapes, ridge_smapes, ridge_rmses = [], [], []\n    for tr, va in tscv.split(X_dev):\n        naive_smapes.append(smape(y_dev[va], X_dev.iloc[va][\"lag_7\"].to_numpy()))\n        pipe = Pipeline([(\"sc\", StandardScaler()), (\"reg\", Ridge(alpha=5.0))]).fit(X_dev.iloc[tr], y_dev[tr])\n        pred = np.clip(pipe.predict(X_dev.iloc[va]), 0.0, None)\n        ridge_rmses.append(float(root_mean_squared_error(y_dev[va], pred)))\n        ridge_smapes.append(smape(y_dev[va], pred))\n    return {\n        \"naive_smape\": round(float(np.mean(naive_smapes)), 4),\n        \"ridge_smape\": round(float(np.mean(ridge_smapes)), 4),\n        \"ridge_rmse\": round(float(np.mean(ridge_rmses)), 4),\n    }",
+      "explanation": "Nhờ đặc trưng nhân quả `shift(1)` và `TimeSeriesSplit`, mô hình `Ridge` cắt giảm `SMAPE` từ `9.2499%` (`SeasonalNaive`) xuống `5.6967%` mà hoàn toàn không rò rỉ tương lai.",
+      "rubric": [
+        "Sắp xếp thời gian tăng dần trước khi dịch `shift`.",
+        "Đánh giá sạch bằng `TimeSeriesSplit` không xáo trộn ngẫu nhiên."
+      ]
+    },
+    {
+      "id": "kag-03-ex3",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Xây dựng Submission Validator kiểm tra schema và ghi CSV an toàn",
+      "dataset": "DataFrame dự đoán và sample_submission mẫu",
+      "prompt": "Viết hàm `validate_submission_schema(sub_df, sample_sub, id_col, target_col)` kiểm tra 5 điều kiện bắt buộc: (1) danh sách và thứ tự cột khớp `sample_sub`; (2) số dòng khớp `sample_sub`; (3) thứ tự và giá trị cột `id_col` khớp 100%; (4) không có `NaN` hay `Inf`; (5) mọi giá trị `target_col >= 0`. Nếu vi phạm, ném `ValueError`. Nếu hợp lệ, ghi file tạm bằng `to_csv(..., index=False)` trong `tempfile.TemporaryDirectory()`, đọc lại bằng `pd.read_csv` và trả về `{'rows': ..., 'cols': ..., 'valid': True}`.",
+      "starterCode": "import tempfile\nfrom pathlib import Path\nimport numpy as np\nimport pandas as pd\n\ndef validate_submission_schema(\n    sub_df: pd.DataFrame,\n    sample_sub: pd.DataFrame,\n    id_col: str,\n    target_col: str,\n) -> dict[str, object]:\n    # Viết 5 cổng kiểm tra và xuất file CSV an toàn trong TemporaryDirectory\n    pass\n\nsample = pd.DataFrame({\"id\": [1, 2, 3], \"sales\": [0.0, 0.0, 0.0]})\nsub = pd.DataFrame({\"id\": [1, 2, 3], \"sales\": [120.5, 145.0, 160.2]})\nprint(validate_submission_schema(sub, sample, \"id\", \"sales\"))",
+      "sampleInput": "sample và sub gồm 3 dòng với cột ['id', 'sales']",
+      "sampleOutput": "{'rows': 3, 'cols': ['id', 'sales'], 'valid': True}",
+      "hints": [
+        "So sánh `list(sub_df.columns) != list(sample_sub.columns)` và `len(sub_df) != len(sample_sub)`.",
+        "Kiểm tra `(sub_df[id_col].values == sample_sub[id_col].values).all()` và `np.isnan`, `np.isinf`, `vals < 0.0`.",
+        "Dùng `with tempfile.TemporaryDirectory() as tmpdir:` và `sub_df.to_csv(..., index=False)` để giữ sạch thư mục làm việc."
+      ],
+      "solution": "def validate_submission_schema(\n    sub_df: pd.DataFrame,\n    sample_sub: pd.DataFrame,\n    id_col: str,\n    target_col: str,\n) -> dict[str, object]:\n    if list(sub_df.columns) != list(sample_sub.columns):\n        raise ValueError(\"Sai tên hoặc thứ tự cột.\")\n    if len(sub_df) != len(sample_sub):\n        raise ValueError(\"Sai số dòng.\")\n    if not (sub_df[id_col].values == sample_sub[id_col].values).all():\n        raise ValueError(\"Sai thứ tự cột ID.\")\n    vals = sub_df[target_col].to_numpy(dtype=np.float64)\n    if np.isnan(vals).any() or np.isinf(vals).any() or np.any(vals < 0.0):\n        raise ValueError(\"Giá trị dự đoán chứa NaN/Inf hoặc âm.\")\n    with tempfile.TemporaryDirectory() as tmpdir:\n        out_path = Path(tmpdir) / \"submission.csv\"\n        sub_df.to_csv(out_path, index=False)\n        reloaded = pd.read_csv(out_path)\n        return {\"rows\": len(reloaded), \"cols\": list(reloaded.columns), \"valid\": True}",
+      "explanation": "Đặt bộ kiểm tra schema tự động trước khi ghi `index=False` giúp loại bỏ 100% lỗi nộp sai format hoặc sót giá trị `NaN` ở phút chót.",
+      "rubric": [
+        "Kiểm tra đầy đủ cả 5 điều kiện và ném `ValueError` khi vi phạm.",
+        "Dùng `to_csv(..., index=False)` bên trong `TemporaryDirectory`."
+      ]
+    }
+  ]
+}

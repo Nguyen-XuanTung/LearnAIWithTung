@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import torch
 import torch.nn as nn
+import torchvision.models as tv_models
 
 
 def compute_receptive_field(layers: list[tuple[int, int]]) -> tuple[int, int]:
@@ -126,3 +127,47 @@ if __name__ == "__main__":
     print("inception_params:", sum(p.numel() for p in inc.parameters()))
     print("dw_out_shape:", tuple(y_dw.shape))
     print("dw_params:", sum(p.numel() for p in dw.parameters()))
+
+
+def compare_cnn_head_ratio(num_classes: int = 10) -> dict[str, dict[str, float]]:
+    """So sánh tổng tham số và tỷ lệ đầu phân loại của ResNet-18, MobileNetV2 và EfficientNet-B0 (weights=None)."""
+    specs = [
+        ("resnet18", tv_models.resnet18(weights=None, num_classes=num_classes), "fc"),
+        ("mobilenet_v2", tv_models.mobilenet_v2(weights=None, num_classes=num_classes), "classifier"),
+        ("efficientnet_b0", tv_models.efficientnet_b0(weights=None, num_classes=num_classes), "classifier"),
+    ]
+    summary: dict[str, dict[str, float]] = {}
+    for name, net, attr in specs:
+        total_p = sum(p.numel() for p in net.parameters())
+        head_p = sum(p.numel() for p in getattr(net, attr).parameters())
+        summary[name] = {
+            "total_m": round(total_p / 1e6, 2),
+            "head_pct": round(100.0 * head_p / total_p, 2),
+        }
+    return summary
+
+
+def replace_backbone_head(model_name: str, num_classes: int = 6) -> tuple[int, ...]:
+    """Khởi tạo backbone offline, thay đúng tầng đầu phân loại cuối và kiểm tra shape đầu ra."""
+    if model_name == "resnet18":
+        model = tv_models.resnet18(weights=None)
+        model.fc = nn.Linear(model.fc.in_features, num_classes)
+    elif model_name == "mobilenet_v2":
+        model = tv_models.mobilenet_v2(weights=None)
+        in_f = model.classifier[-1].in_features
+        model.classifier[-1] = nn.Linear(in_f, num_classes)
+    elif model_name == "efficientnet_b0":
+        model = tv_models.efficientnet_b0(weights=None)
+        in_f = model.classifier[-1].in_features
+        model.classifier[-1] = nn.Linear(in_f, num_classes)
+    else:
+        raise ValueError("model_name phải thuộc {'resnet18', 'mobilenet_v2', 'efficientnet_b0'}.")
+    model.eval()
+    with torch.no_grad():
+        out = model(torch.zeros((2, 3, 224, 224), dtype=torch.float32))
+    return tuple(out.shape)
+
+
+if __name__ == "__main__":
+    print("ex2:", compare_cnn_head_ratio(num_classes=10))
+    print("ex3_eff:", replace_backbone_head("efficientnet_b0", num_classes=6))

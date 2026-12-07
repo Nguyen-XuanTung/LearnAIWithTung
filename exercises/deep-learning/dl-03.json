@@ -4,68 +4,133 @@
     {
       "id": "dl-03-q1",
       "type": "single_choice",
-      "question": "Điều gì xảy ra nếu xây dựng mạng MLP gồm 5 lớp tuyến tính liên tiếp nhưng không đặt bất kỳ hàm kích hoạt phi tuyến nào ở giữa?",
+      "question": "Điều gì xảy ra nếu ta xếp chồng 5 tầng `nn.Linear` liên tiếp mà không đặt bất kỳ hàm kích hoạt phi tuyến nào (như `nn.ReLU` hoặc `nn.GELU`) ở giữa?",
       "options": [
-        "Mạng tự động học được hàm XOR vì có tới 5 ma trận trọng số",
-        "Mạng vẫn chỉ biểu diễn được một phép biến đổi tuyến tính duy nhất tương đương mạng 1 lớp",
-        "Đầu ra của mạng luôn nằm trong khoảng từ 0 đến 1",
-        "Số lượng tham số giảm xuống bằng số tham số của 1 lớp tuyến tính"
+        "Mạng học nhanh gấp 5 lần trên dữ liệu vòng tròn đồng tâm `make_circles`",
+        "Toàn bộ 5 tầng gộp lại vẫn tương đương một phép biến đổi affine duy nhất $x W_{\\text{eq}}^\\top + b_{\\text{eq}}$ và không thể học ranh giới cong phi tuyến",
+        "PyTorch tự động chèn `nn.ReLU()` vào giữa các lớp `nn.Linear` trong `nn.Sequential`",
+        "Trọng số ở các tầng giữa tự động đóng băng không cập nhật khi `backward()`"
       ],
       "correctAnswer": 1,
-      "explanation": "Hợp thành của nhiều phép biến đổi affine liên tiếp vẫn là một phép biến đổi affine dạng $W_{\\text{eq}} x + b_{\\text{eq}}$, nên không tạo thêm sức biểu diễn phi tuyến."
+      "explanation": "Tích của các phép biến đổi tuyến tính vẫn là một phép biến đổi tuyến tính (max diff trên thực nghiệm chỉ `1.19e-07` do sai số float32). Không có hàm kích hoạt phi tuyến, mạng 2 tầng chỉ đạt Test Accuracy 0.4250 trên `make_circles`."
     },
     {
       "id": "dl-03-q2",
-      "type": "single_choice",
-      "question": "Một batch ảnh màu có kích thước `(32, 3, 28, 28)` theo quy ước `(N, C, H, W)` được làm phẳng bằng `nn.Flatten()` rồi đưa qua lớp `nn.Linear(in_features=2352, out_features=128)`. Kích thước của tensor đầu ra và ma trận `weight` của lớp `nn.Linear` này lần lượt là bao nhiêu?",
+      "type": "code_output",
+      "question": "Một lớp `nn.Linear(784, 32)` tiếp nối bởi `nn.ReLU()` và `nn.Linear(32, 10)` (có `bias=True` mặc định) có tổng cộng bao nhiêu tham số học được?",
       "options": [
-        "Đầu ra `(32, 3, 28, 128)`, `weight` có shape `(128, 28)`",
-        "Đầu ra `(32, 128)`, `weight` có shape `(2352, 128)`",
-        "Đầu ra `(32, 128)`, `weight` có shape `(128, 2352)`",
-        "Đầu ra `(128, 32)`, `weight` có shape `(128, 2352)`"
+        "`25,450` tham số",
+        "`25,088` tham số",
+        "`826` tham số",
+        "`25,418` tham số"
       ],
-      "correctAnswer": 2,
-      "explanation": "`nn.Flatten()` biến `(32, 3, 28, 28)` thành `(32, 2352)`, qua `nn.Linear(2352, 128)` cho đầu ra `(32, 128)` với `weight` lưu theo `(out_features, in_features) = (128, 2352)`."
+      "correctAnswer": 0,
+      "explanation": "Lớp đầu: `784 * 32 + 32 = 25,120` tham số; `nn.ReLU()` không có tham số; lớp sau: `32 * 10 + 10 = 330` tham số. Tổng cộng `25,120 + 330 = 25,450` tham số."
     },
     {
       "id": "dl-03-q3",
-      "type": "code_output",
-      "question": "Đoạn code PyTorch sau in ra kích thước tensor đầu ra nào?\n```python\nimport torch\nfrom torch import nn\n\nx = torch.randn(4, 10, 64)  # (N, T, d_model)\nffn = nn.Sequential(nn.Linear(64, 256), nn.ReLU(), nn.Linear(256, 32))\ny = ffn(x)\nprint(tuple(y.shape))\n```",
-      "options": [
-        "Báo lỗi RuntimeError vì nn.Linear chỉ nhận tensor 2 chiều",
-        "(4, 32)",
-        "(40, 32)",
-        "(4, 10, 32)"
-      ],
-      "correctAnswer": 3,
-      "explanation": "`nn.Linear` áp dụng phép chiếu tuyến tính độc lập lên chiều cuối của tensor và giữ nguyên các chiều trước `(N, T)`, nên `(4, 10, 64)` cho đầu ra `(4, 10, 32)`."
+      "type": "true_false",
+      "question": "Khi truyền một tensor chuỗi 3 chiều có kích thước `(batch=4, seq_len=5, d_model=16)` trực tiếp vào `nn.Linear(16, 64)`, PyTorch luôn báo lỗi vì `nn.Linear` chỉ nhận tensor 2 chiều `(N, d)`.",
+      "correctAnswer": false,
+      "explanation": "Sai. `nn.Linear(d_in, d_out)` áp dụng phép biến đổi tuyến tính độc lập lên trục cuối cùng (`*`, `d_in`) -> (`*`, `d_out`), nên đầu vào `(4, 5, 16)` trả về đúng `(4, 5, 64)`. Chỉ tensor ảnh `(N, C, H, W)` muốn dồn toàn ảnh vào MLP mới cần `nn.Flatten(start_dim=1)`."
     },
     {
       "id": "dl-03-q4",
-      "type": "true_false",
-      "question": "Một mạng MLP nhận ảnh kích thước `(N, C, H, W)` làm phẳng thành `(N, C*H*W)` vẫn bảo toàn nguyên vẹn thông tin vị trí không gian 2D giữa các điểm ảnh lân cận như mạng tích chập (CNN).",
-      "correctAnswer": false,
-      "explanation": "Sai. Làm phẳng ảnh 2D thành vector biến mọi điểm ảnh thành các cột độc lập, đánh mất cấu trúc lân cận không gian và tính bất biến dịch chuyển."
+      "type": "single_choice",
+      "question": "Trên bộ dữ liệu chi phí y tế phi tuyến `medical_insurance.csv`, so sánh với mô hình tuyến tính `Ridge(alpha=1.0)`, `PyTorch MLP` (2 tầng ẩn 48 -> 24 với ReLU) thể hiện điều gì?",
+      "options": [
+        "Giảm Test RMSE từ `3.0452` xuống `2.1437` và nâng $R^2$ từ `0.9133` lên `0.9570` nhờ tự học được các tương tác phi tuyến",
+        "Đạt kết quả tệ hơn `Ridge` vì MLP không dùng được trên dữ liệu hồi quy",
+        "Bắt buộc phải có thêm lớp `Softmax` ở đầu ra hồi quy mới tính được $R^2$",
+        "Chỉ hội tụ được nếu xóa cột `smoker` trước khi đưa vào `nn.Linear`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Mối quan hệ giữa tuổi, BMI và tình trạng hút thuốc trong `medical_insurance.csv` là phi tuyến mạnh; tầng ẩn ReLU giúp MLP tự bắt quy luật tương tác và cải thiện rõ rệt Test RMSE lẫn $R^2$."
     }
   ],
   "exercises": [
     {
       "id": "dl-03-ex1",
-      "title": "Lan truyền xuôi MLP 1 lớp ẩn và đếm số tham số",
-      "prompt": "Viết hàm `mlp_forward_and_count(X, W1, b1, W2, b2)` bằng NumPy thực hiện lan truyền xuôi cho MLP 1 lớp ẩn với hàm kích hoạt ReLU ở lớp ẩn và đầu ra tuyến tính ở lớp cuối. Nếu `X` có 4 chiều `(N, C, H, W)`, hãy tự động làm phẳng về `(N, d)` với `d = C * H * W`; nếu `X` có 2 chiều `(N, d)`, giữ nguyên. Theo quy ước ma trận theo hàng dùng trong bài, `W1` phải có shape `(d, h)`, `b1` có shape `(h,)`, `W2` có shape `(h, K)` và `b2` có shape `(K,)` (với `N, d, h, K > 0`); các số chiều khác hoặc kích thước không khớp phải ném `ValueError`. Hàm trả về tuple `(logits_rounded, total_params)` trong đó `logits_rounded` được làm tròn 6 chữ số thập phân bằng `np.round(..., 6)` và `total_params` là tổng số phần tử của `W1`, `b1`, `W2`, `b2`.",
-      "starterCode": "import numpy as np\n\ndef mlp_forward_and_count(\n    X: np.ndarray,\n    W1: np.ndarray,\n    b1: np.ndarray,\n    W2: np.ndarray,\n    b2: np.ndarray,\n) -> tuple[np.ndarray, int]:\n    # Viết code của bạn tại đây\n    pass\n\nX_xor = np.array([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]])\nW1 = np.array([[1.0, 1.0], [1.0, 1.0]])\nb1 = np.array([0.0, -1.0])\nW2 = np.array([[1.0], [-2.0]])\nb2 = np.array([0.0])\nout, n_params = mlp_forward_and_count(X_xor, W1, b1, W2, b2)\nprint(out.ravel().tolist(), n_params)",
-      "sampleInput": "X_xor shape (4, 2), W1 shape (2, 2), b1 shape (2,), W2 shape (2, 1), b2 shape (1,)",
-      "sampleOutput": "[0.0, 1.0, 1.0, 0.0] 9",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Tính tensor shape qua Flatten và tổng tham số Image MLP",
+      "dataset": "Mạng nn.Sequential xử lý tensor ảnh (8, 3, 16, 16)",
+      "prompt": "Đọc định nghĩa mạng sau khi truyền `x = torch.randn(8, 3, 16, 16)` và hoàn thành hàm `inspect_image_mlp_params()` trả về:\n1. `'flat_shape'`: Tuple shape ngay sau `nn.Flatten(start_dim=1)`.\n2. `'out_shape'`: Tuple shape ở đầu ra cuối cùng.\n3. `'fc1_weight_shape'`: Tuple shape của trọng số tầng `nn.Linear` đầu tiên.\n4. `'total_params'`: Tổng số tham số học được của cả mô hình.",
+      "starterCode": "def inspect_image_mlp_params() -> dict[str, object]:\n    # Code tham khảo:\n    # x = torch.randn(8, 3, 16, 16)\n    # model = nn.Sequential(\n    #     nn.Flatten(start_dim=1),\n    #     nn.Linear(3 * 16 * 16, 32),\n    #     nn.ReLU(),\n    #     nn.Linear(32, 5),\n    # )\n    return {\n        \"flat_shape\": None,\n        \"out_shape\": None,\n        \"fc1_weight_shape\": None,\n        \"total_params\": 0,\n    }\n\nprint(inspect_image_mlp_params())",
+      "sampleInput": "x (8, 3, 16, 16) qua Flatten -> Linear(768, 32) -> ReLU -> Linear(32, 5)",
+      "sampleOutput": "{'flat_shape': (8, 768), 'out_shape': (8, 5), 'fc1_weight_shape': (32, 768), 'total_params': 24773}",
       "hints": [
-        "Kiểm tra `X.ndim`: nếu bằng 4 thì kiểm tra các chiều dương và gọi `X.reshape(X.shape[0], -1)`; nếu bằng 2 giữ nguyên; nếu khác thì ném `ValueError`.",
-        "Kiểm tra khớp chiều giữa `X_flat` có shape `(N, d)`, `W1` `(d, h)`, `b1` `(h,)`, `W2` `(h, K)` và `b2` `(K,)`.",
-        "Tính `hidden = np.maximum(0.0, X_flat @ W1 + b1)`, sau đó `logits = np.round(hidden @ W2 + b2, 6)` và `total_params = int(W1.size + b1.size + W2.size + b2.size)`."
+        "`nn.Flatten(start_dim=1)` giữ nguyên trục `batch=8` và nhân `3 * 16 * 16 = 768`.",
+        "Tổng tham số gồm `(768 * 32 + 32) + (32 * 5 + 5) = 24608 + 165 = 24773`."
       ],
-      "solution": "import numpy as np\n\ndef mlp_forward_and_count(\n    X: np.ndarray,\n    W1: np.ndarray,\n    b1: np.ndarray,\n    W2: np.ndarray,\n    b2: np.ndarray,\n) -> tuple[np.ndarray, int]:\n    if X.ndim == 2:\n        X_flat = X.astype(np.float64)\n    elif X.ndim == 4:\n        if min(X.shape) <= 0:\n            raise ValueError(\"Các chiều của batch ảnh (N, C, H, W) phải dương.\")\n        X_flat = X.reshape(X.shape[0], -1).astype(np.float64)\n    else:\n        raise ValueError(\"X phải có 2 chiều (N, d) hoặc 4 chiều (N, C, H, W).\")\n\n    if X_flat.shape[0] == 0 or X_flat.shape[1] == 0:\n        raise ValueError(\"X không được rỗng.\")\n\n    d = X_flat.shape[1]\n    if W1.ndim != 2 or W1.shape[0] != d:\n        raise ValueError(\"W1 phải có shape (d, h) khớp với số đặc trưng sau làm phẳng.\")\n    h = W1.shape[1]\n    if h == 0:\n        raise ValueError(\"Số neuron lớp ẩn h phải lớn hơn 0.\")\n    if b1.ndim != 1 or b1.shape[0] != h:\n        raise ValueError(\"b1 phải là vector 1D có shape (h,).\")\n    if W2.ndim != 2 or W2.shape[0] != h or W2.shape[1] == 0:\n        raise ValueError(\"W2 phải có shape (h, K) với K > 0.\")\n    k = W2.shape[1]\n    if b2.ndim != 1 or b2.shape[0] != k:\n        raise ValueError(\"b2 phải là vector 1D có shape (K,).\")\n\n    hidden = np.maximum(0.0, X_flat @ W1 + b1)\n    logits = np.round(hidden @ W2 + b2, 6)\n    total_params = int(W1.size + b1.size + W2.size + b2.size)\n    return logits, total_params",
+      "solution": "def inspect_image_mlp_params() -> dict[str, object]:\n    return {\n        \"flat_shape\": (8, 768),\n        \"out_shape\": (8, 5),\n        \"fc1_weight_shape\": (32, 768),\n        \"total_params\": 24773,\n    }",
+      "explanation": "Tầng `Flatten(start_dim=1)` bảo toàn trục batch 8, dồn `3*16*16=768` chiều vào vector; lớp `Linear(768, 32)` có ma trận trọng số `(32, 768)` và tổng cả mạng là `24,773` tham số.",
       "rubric": [
-        "Xử lý đúng cả hai quy ước đầu vào `(N, d)` và `(N, C, H, W)` (tự động làm phẳng về `(N, C*H*W)`).",
-        "Kiểm tra đầy đủ điều kiện biên và ném `ValueError` khi kích thước giữa `X`, `W1`, `b1`, `W2`, `b2` không khớp.",
-        "Áp dụng đúng hàm kích hoạt ReLU ở lớp ẩn và đếm chính xác tổng số tham số."
+        "Tính đúng shape sau `Flatten` và ở đầu ra.",
+        "Nhớ đúng quy ước `weight.shape == (out_features, in_features)`.",
+        "Cộng đủ cả weight và bias của cả hai tầng `Linear`."
+      ]
+    },
+    {
+      "id": "dl-03-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Mở rộng kiến trúc DeepGeluMLP bằng nn.Sequential",
+      "dataset": "Tensor đầu vào (4, 6)",
+      "prompt": "Hoàn thiện lớp `DeepGeluMLP(in_dim, out_dim)` kế thừa `nn.Module` có đúng 2 tầng ẩn kích thước `32` rồi `16`, dùng `nn.GELU()` làm hàm kích hoạt sau mỗi tầng ẩn, và một tầng `nn.Linear(16, out_dim)` ở cuối.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\nclass DeepGeluMLP(nn.Module):\n    def __init__(self, in_dim: int, out_dim: int) -> None:\n        super().__init__()\n        # Khai báo self.net gồm in_dim -> 32 -> 16 -> out_dim với nn.GELU()\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        pass\n\ntorch.manual_seed(42)\ngelu_net = DeepGeluMLP(in_dim=6, out_dim=3)\nout_gelu = gelu_net(torch.randn(4, 6))\nprint({\"out_shape\": tuple(out_gelu.shape), \"params\": sum(p.numel() for p in gelu_net.parameters())})",
+      "sampleInput": "in_dim=6, out_dim=3, batch (4, 6)",
+      "sampleOutput": "{'out_shape': (4, 3), 'params': 803}",
+      "hints": [
+        "Sắp xếp trong `nn.Sequential`: `Linear(in_dim, 32), GELU(), Linear(32, 16), GELU(), Linear(16, out_dim)`.",
+        "Với `in_dim=6, out_dim=3`, tổng tham số bằng `(6*32+32) + (32*16+16) + (16*3+3) = 224 + 528 + 51 = 803`."
+      ],
+      "solution": "class DeepGeluMLP(nn.Module):\n    def __init__(self, in_dim: int, out_dim: int) -> None:\n        super().__init__()\n        self.net = nn.Sequential(\n            nn.Linear(in_dim, 32),\n            nn.GELU(),\n            nn.Linear(32, 16),\n            nn.GELU(),\n            nn.Linear(16, out_dim),\n        )\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        return self.net(x)",
+      "explanation": "Hai tầng ẩn dùng `nn.GELU()` giúp mạng trơn mượt hơn ReLU và giữ đúng tổng `803` tham số cho cấu hình `6 -> 32 -> 16 -> 3`.",
+      "rubric": [
+        "Gọi `super().__init__()` và dựng đúng thứ tự lớp trong `nn.Sequential`.",
+        "Không đặt hàm kích hoạt `nn.GELU()` sau tầng đầu ra cuối cùng.",
+        "Trả về đúng shape `(4, 3)` và `803` tham số."
+      ]
+    },
+    {
+      "id": "dl-03-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi thiếu Flatten và thiếu hàm kích hoạt cho ảnh 4D",
+      "dataset": "Batch ảnh xám tổng hợp (4, 1, 8, 8)",
+      "prompt": "Một lập trình viên viết MLP nhận trực tiếp ảnh 4D `(4, 1, 8, 8)` vào `nn.Linear(64, 16)` mà quên `nn.Flatten(start_dim=1)` (lỗi `mat1 and mat2 shapes cannot be multiplied`), đồng thời quên thêm `nn.ReLU()` giữa hai tầng `Linear`. Hãy hoàn thiện hàm `fixed_image_mlp_forward(x_img)` dùng `torch.manual_seed(42)` và kiến trúc `Flatten -> Linear(64, 16) -> ReLU -> Linear(16, 10)`, trả về `out_shape`, `has_nonlinearity` và `total_params`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef fixed_image_mlp_forward(x_img: torch.Tensor) -> dict[str, object]:\n    # Code lỗi mẫu:\n    # model = nn.Sequential(nn.Linear(64, 16), nn.Linear(16, 10))\n    # logits = model(x_img) -> lỗi nhân ma trận trên ảnh 4D và sụp đổ tuyến tính\n    pass\n\ntorch.manual_seed(42)\nprint(fixed_image_mlp_forward(torch.randn(4, 1, 8, 8)))",
+      "sampleInput": "x_img shape (4, 1, 8, 8)",
+      "sampleOutput": "{'out_shape': (4, 10), 'has_nonlinearity': True, 'total_params': 1210}",
+      "hints": [
+        "Đặt `nn.Flatten(start_dim=1)` ở đầu `nn.Sequential` để chuyển `(4, 1, 8, 8)` thành `(4, 64)`.",
+        "Chèn `nn.ReLU()` giữa `nn.Linear(64, 16)` và `nn.Linear(16, 10)`."
+      ],
+      "solution": "def fixed_image_mlp_forward(x_img: torch.Tensor) -> dict[str, object]:\n    torch.manual_seed(42)\n    model = nn.Sequential(\n        nn.Flatten(start_dim=1),\n        nn.Linear(1 * 8 * 8, 16),\n        nn.ReLU(),\n        nn.Linear(16, 10),\n    )\n    with torch.no_grad():\n        logits = model(x_img)\n    return {\n        \"out_shape\": tuple(logits.shape),\n        \"has_nonlinearity\": any(isinstance(m, nn.ReLU) for m in model),\n        \"total_params\": sum(p.numel() for p in model.parameters()),\n    }",
+      "explanation": "`nn.Flatten(start_dim=1)` gộp các trục không gian và kênh thành 64 chiều khớp `Linear(64, 16)`, còn `nn.ReLU()` ngăn hai tầng tuyến tính sụp đổ thành một tầng duy nhất.",
+      "rubric": [
+        "Dùng `nn.Flatten(start_dim=1)` trước lớp `Linear` đầu tiên.",
+        "Có hàm kích hoạt phi tuyến `nn.ReLU()` ở giữa hai lớp `Linear`.",
+        "Đầu ra có shape `(4, 10)` và `1,210` tham số."
+      ]
+    },
+    {
+      "id": "dl-03-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): Đối chiếu mạng tuyến tính và MLP có ReLU trên make_circles",
+      "dataset": "make_circles (300 mẫu, noise=0.08, factor=0.45)",
+      "prompt": "Viết hàm `compare_linear_vs_mlp_circles()` tạo dữ liệu `make_circles(n_samples=300, noise=0.08, factor=0.45, random_state=42)`, chia `train_test_split(test_size=0.25, stratify=y, random_state=42)`. Lần lượt huấn luyện (với `torch.manual_seed(42)`, `CrossEntropyLoss()`, `Adam(lr=0.05)` trong 120 bước trên toàn bộ tập train) hai mô hình: `'LinearOnly'` (`nn.Linear(2, 2)`) và `'MLP_ReLU'` (`nn.Sequential(nn.Linear(2, 16), nn.ReLU(), nn.Linear(16, 2))`). Trả về dictionary Test Accuracy làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\nfrom sklearn.datasets import make_circles\nfrom sklearn.model_selection import train_test_split\n\ndef compare_linear_vs_mlp_circles() -> dict[str, float]:\n    # So sánh LinearOnly và MLP_ReLU trên dữ liệu vòng tròn đồng tâm\n    pass\n\nprint(compare_linear_vs_mlp_circles())",
+      "sampleInput": "make_circles 300 mẫu",
+      "sampleOutput": "{'LinearOnly': 0.4667, 'MLP_ReLU': 1.0}",
+      "hints": [
+        "Chuyển `X` sang `torch.float32` và `y` sang `torch.int64` cho `CrossEntropyLoss`.",
+        "Đặt `torch.manual_seed(42)` trước khi khởi tạo mỗi mô hình và đánh giá trong `model.eval()` + `torch.no_grad()`."
+      ],
+      "solution": "def compare_linear_vs_mlp_circles() -> dict[str, float]:\n    X, y = make_circles(n_samples=300, noise=0.08, factor=0.45, random_state=42)\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)\n    X_tr_t = torch.from_numpy(X_tr.astype(np.float32))\n    y_tr_t = torch.from_numpy(y_tr.astype(np.int64))\n    X_te_t = torch.from_numpy(X_te.astype(np.float32))\n    y_te_t = torch.from_numpy(y_te.astype(np.int64))\n    criterion = nn.CrossEntropyLoss()\n    results: dict[str, float] = {}\n    for name, builder in [\n        (\"LinearOnly\", lambda: nn.Linear(2, 2)),\n        (\"MLP_ReLU\", lambda: nn.Sequential(nn.Linear(2, 16), nn.ReLU(), nn.Linear(16, 2))),\n    ]:\n        torch.manual_seed(42)\n        m = builder()\n        opt = torch.optim.Adam(m.parameters(), lr=0.05)\n        m.train()\n        for _ in range(120):\n            opt.zero_grad(set_to_none=True)\n            loss = criterion(m(X_tr_t), y_tr_t)\n            loss.backward()\n            opt.step()\n        m.eval()\n        with torch.no_grad():\n            acc = float((m(X_te_t).argmax(dim=1) == y_te_t).float().mean().item())\n        results[name] = round(acc, 4)\n    return results",
+      "explanation": "Một tầng tuyến tính không thể cắt tách hai vòng tròn đồng tâm (`0.4667`), trong khi chỉ một tầng ẩn 16 neuron có `ReLU` đã uốn không gian và đạt `1.0` trên tập kiểm tra.",
+      "rubric": [
+        "Giữ nguyên cấu hình split và seed 42 cho cả hai mô hình.",
+        "Sử dụng đúng `CrossEntropyLoss` và vòng lặp `zero_grad -> backward -> step`.",
+        "Trả về đúng Test Accuracy của `LinearOnly` và `MLP_ReLU`."
       ]
     }
   ]

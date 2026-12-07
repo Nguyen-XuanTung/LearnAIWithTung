@@ -1,0 +1,114 @@
+{
+  "lessonId": "ops-01",
+  "quizzes": [
+    {
+      "id": "ops-01-q1",
+      "type": "single_choice",
+      "question": "Vì sao khi lưu mô hình dự đoán giá nhà để triển khai thực tế, bạn bắt buộc phải gọi `joblib.dump` cho toàn bộ `sklearn.pipeline.Pipeline` (gồm `ColumnTransformer` và `Ridge`) kèm `feature_columns`, thay vì chỉ lưu riêng `Ridge()`?",
+      "options": [
+        "Để tránh Train-Serve Skew: đảm bảo giá trị `median` điền thiếu, `mean/std` của `StandardScaler`, bảng `OneHotEncoder` và thứ tự cột lúc phục vụ khớp 100% lúc huấn luyện",
+        "Vì `joblib.dump` báo lỗi nếu đối tượng được lưu không phải là `Pipeline`",
+        "Vì lưu riêng `Ridge()` chiếm dung lượng gấp 100 lần lưu cả `Pipeline`",
+        "Vì `Pipeline` tự động chuyển mã Python thành container Docker"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Nếu chỉ lưu `Ridge()`, phía triển khai phải viết lại toàn bộ logic điền thiếu, chuẩn hóa và one-hot encoding, rất dễ lệch công thức hoặc đảo thứ tự cột gây sai kết quả âm thầm."
+    },
+    {
+      "id": "ops-01-q2",
+      "type": "single_choice",
+      "question": "Khi chạy benchmark trên `housing_prices.csv` trong `ops-01.py`, vì sao suy luận cả lô `120` dòng (`11.099 ms`) lại mất thời gian gần ngang bằng với suy luận `1` dòng đơn lẻ (`10.323 ms`)?",
+      "options": [
+        "Vì `Ridge` chỉ tính toán cho dòng đầu tiên rồi sao chép kết quả cho 119 dòng sau",
+        "Vì chi phí điều phối `DataFrame` và kiểm tra trong `ColumnTransformer` chiếm khoảng `10 ms` cố định cho mỗi lần gọi, còn phép nhân ma trận cho `120` dòng chạy vector hóa rất nhanh",
+        "Vì `joblib` tự động lưu cache kết quả của 120 dòng Test",
+        "Vì `pandas` bỏ qua 119 dòng còn lại khi gọi `.predict()`"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Chi phí khởi tạo và kiểm tra của pandas/scikit-learn gần như không đổi giữa 1 dòng và 120 dòng, nên gom yêu cầu thành batch giúp tiết kiệm CPU gấp hàng chục lần."
+    },
+    {
+      "id": "ops-01-q3",
+      "type": "true_false",
+      "question": "Bạn có thể yên tâm gọi `joblib.load()` trên bất kỳ tệp `.joblib` nào do người lạ gửi qua Internet vì định dạng nén của `joblib` hoàn toàn miễn nhiễm với lỗi thực thi mã độc.",
+      "correctAnswer": false,
+      "explanation": "Sai. `joblib` sử dụng giao thức `pickle` bên dưới nên có thể thực thi mã Python tùy ý khi giải tuần tự hóa. Chỉ gọi `joblib.load()` trên tệp do chính pipeline tin cậy của bạn tạo ra hoặc đã kiểm định chữ ký."
+    },
+    {
+      "id": "ops-01-q4",
+      "type": "code_output",
+      "question": "Đoạn code kiểm thử hành vi mô hình giá nhà sau đây in ra kết quả nào?\n```python\nimport numpy as np\np_base, p_bigger = 7.42, 11.85\nparity_ok = np.allclose([p_base, p_bigger], [7.42, 11.85], atol=1e-12)\nmonotonic_ok = p_bigger > p_base\nprint(parity_ok, monotonic_ok)\n```",
+      "options": [
+        "False True",
+        "True False",
+        "True True",
+        "False False"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Hai mảng trùng khớp tuyệt đối trong sai số `1e-12` (`parity_ok = True`) và giá nhà căn lớn hơn cao hơn căn nhỏ (`11.85 > 7.42`, `monotonic_ok = True`)."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ops-01-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Đánh giá rủi ro Train-Serve Skew và bảo mật Artifact",
+      "dataset": "Quy trình lưu và nạp mô hình scikit-learn bằng joblib",
+      "prompt": "Trả về dictionary `audit_serialization_risks()` trả lời chính xác 3 câu hỏi sau:\n1. `'prevents_train_serve_skew'`: Bool cho biết việc đóng gói chung `ColumnTransformer` + `Estimator` vào `Pipeline` có chống sai khác tiền xử lý giữa train và serve không.\n2. `'safe_for_untrusted_files'`: Bool cho biết `joblib.load()` có an toàn với file không rõ nguồn gốc hay không.\n3. `'recommended_bundle_keys'`: Danh sách chính xác `['pipeline', 'feature_columns', 'sklearn_version']`.",
+      "starterCode": "def audit_serialization_risks() -> dict[str, object]:\n    # Điền đánh giá đúng chuẩn MLOps\n    return {\n        \"prevents_train_serve_skew\": None,\n        \"safe_for_untrusted_files\": None,\n        \"recommended_bundle_keys\": [],\n    }\n\nprint(audit_serialization_risks())",
+      "sampleInput": "Kiểm tra quy ước đóng gói Pipeline bằng joblib",
+      "sampleOutput": "{'prevents_train_serve_skew': True, 'safe_for_untrusted_files': False, 'recommended_bundle_keys': ['pipeline', 'feature_columns', 'sklearn_version']}",
+      "hints": [
+        "Đặt mọi bước tiền xử lý vào `Pipeline` giúp đóng băng cùng lúc cả thống kê train lẫn mô hình (`True`).",
+        "Cả `pickle` và `joblib` đều có rủi ro thực thi mã khi giải tuần tự hóa file lạ (`False`)."
+      ],
+      "solution": "def audit_serialization_risks() -> dict[str, object]:\n    return {\n        \"prevents_train_serve_skew\": True,\n        \"safe_for_untrusted_files\": False,\n        \"recommended_bundle_keys\": [\"pipeline\", \"feature_columns\", \"sklearn_version\"],\n    }",
+      "explanation": "Đóng gói `Pipeline` loại bỏ Train-Serve Skew, lưu thêm `feature_columns` và `sklearn_version` giúp phát hiện sớm lệch schema hoặc lệch thư viện, và không bao giờ nạp file `.joblib` từ nguồn không tin cậy.",
+      "rubric": [
+        "Xác định đúng vai trò chống Train-Serve Skew của `Pipeline`.",
+        "Nhận thức đúng rủi ro bảo mật của `joblib.load`."
+      ]
+    },
+    {
+      "id": "ops-01-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Lưu Pipeline với joblib và kiểm chứng Parity trong TemporaryDirectory",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Viết hàm `serialize_and_verify_parity(df)` tách `housing_prices.csv` theo `80/20` (`random_state=42`), huấn luyện `Pipeline(ColumnTransformer + Ridge(alpha=1.0))`, lưu dict `{'pipeline': pipe, 'feature_columns': FEATURE_COLS, 'sklearn_version': sklearn.__version__}` bằng `joblib.dump(..., compress=3)` bên trong `tempfile.TemporaryDirectory()`, nạp lại bằng `joblib.load()` và kiểm tra `np.allclose(..., atol=1e-12)`. Trả về `{'parity_ok', 'max_diff', 'size_kb'}`.",
+      "starterCode": "import tempfile\nfrom pathlib import Path\nimport joblib\nimport numpy as np\nimport pandas as pd\nimport sklearn\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\nFEATURE_COLS = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\", \"district\", \"condition\"]\n\ndef serialize_and_verify_parity(df: pd.DataFrame) -> dict[str, object]:\n    # Lưu và nạp joblib trong TemporaryDirectory rồi kiểm chứng parity\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(serialize_and_verify_parity(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'parity_ok': True, 'max_diff': 0.0, 'size_kb': 2.01}",
+      "hints": [
+        "Tạo `with tempfile.TemporaryDirectory() as tmpdir:` và ghi vào `Path(tmpdir) / 'bundle.joblib'`.",
+        "So sánh `orig_pred = pipe.predict(X_te)` với `new_pred = loaded['pipeline'].predict(X_te)`."
+      ],
+      "solution": "def serialize_and_verify_parity(df: pd.DataFrame) -> dict[str, object]:\n    X = df[FEATURE_COLS]\n    y = df[\"price_billion\"]\n    X_tr, X_te, y_tr, _ = train_test_split(X, y, test_size=0.20, random_state=SEED)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"model\", Ridge(alpha=1.0))]).fit(X_tr, y_tr)\n    orig_pred = pipe.predict(X_te)\n    with tempfile.TemporaryDirectory() as tmpdir:\n        path = Path(tmpdir) / \"bundle.joblib\"\n        joblib.dump({\"pipeline\": pipe, \"feature_columns\": FEATURE_COLS, \"sklearn_version\": sklearn.__version__}, path, compress=3)\n        loaded = joblib.load(path)\n        new_pred = loaded[\"pipeline\"].predict(X_te)\n        max_diff = float(np.max(np.abs(orig_pred - new_pred)))\n        return {\"parity_ok\": bool(np.allclose(orig_pred, new_pred, atol=1e-12)), \"max_diff\": round(max_diff, 12), \"size_kb\": round(path.stat().st_size / 1024.0, 2)}",
+      "explanation": "Gói artifact chỉ chiếm `2.01 KB` nhưng giữ nguyên 100% dự đoán (`max_diff = 0.0`) và tự dọn sạch thư mục tạm khi thoát khối `with`.",
+      "rubric": [
+        "Dùng `TemporaryDirectory` không để sót file `.joblib` trong repo.",
+        "Kiểm chứng chính xác `np.allclose(..., atol=1e-12)` sau `joblib.load`."
+      ]
+    },
+    {
+      "id": "ops-01-ex3",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Viết Schema Guard và bài test bất biến đơn điệu",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Viết hàm `schema_guard_and_monotonic_test(df)` huấn luyện `Pipeline(ColumnTransformer + Ridge(alpha=1.0))` trên `80%` train (`random_state=42`), cài đặt hàm con `safe_predict(in_df)` kiểm tra thiếu cột hoặc `area_m2 <= 0` thì ném `ValueError` và chọn đúng thứ tự `in_df[FEATURE_COLS]`. Kiểm thử xem `safe_predict` có từ chối `area_m2 = -10.0` và dự đoán căn `120 m2` cao hơn căn `50 m2` không, trả về `{'rejected_negative_area': True, 'monotonic_area_ok': True}`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\nFEATURE_COLS = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\", \"district\", \"condition\"]\n\ndef schema_guard_and_monotonic_test(df: pd.DataFrame) -> dict[str, bool]:\n    # Cài đặt safe_predict và kiểm tra 2 bất biến\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(schema_guard_and_monotonic_test(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'rejected_negative_area': True, 'monotonic_area_ok': True}",
+      "hints": [
+        "Kiểm tra `missing = [c for c in FEATURE_COLS if c not in in_df.columns]` và `(in_df['area_m2'].dropna() <= 0).any()`.",
+        "Dùng khối `try ... except ValueError:` để xác nhận mẫu `area_m2 = -10.0` bị chặn đúng.",
+        "Tạo 2 mẫu giống hệt mọi cột chỉ khác `area_m2 = 50.0` và `120.0` để kiểm tra tính đơn điệu."
+      ],
+      "solution": "def schema_guard_and_monotonic_test(df: pd.DataFrame) -> dict[str, bool]:\n    X = df[FEATURE_COLS]\n    y = df[\"price_billion\"]\n    X_tr, _, y_tr, _ = train_test_split(X, y, test_size=0.20, random_state=SEED)\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), [\"district\", \"condition\"]),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"model\", Ridge(alpha=1.0))]).fit(X_tr, y_tr)\n    def safe_predict(in_df: pd.DataFrame) -> np.ndarray:\n        missing = [c for c in FEATURE_COLS if c not in in_df.columns]\n        if missing:\n            raise ValueError(f\"Thiếu cột: {missing}\")\n        if (in_df[\"area_m2\"].dropna() <= 0).any():\n            raise ValueError(\"area_m2 phải dương.\")\n        return pipe.predict(in_df[FEATURE_COLS])\n    rejected = False\n    try:\n        safe_predict(pd.DataFrame([{\"area_m2\": -10.0, \"bedrooms\": 2, \"bathrooms\": 1, \"distance_km\": 4.0, \"house_age\": 5.0, \"floor\": 3, \"district\": \"Quan 1\", \"condition\": \"Tot\"}]))\n    except ValueError:\n        rejected = True\n    s1 = pd.DataFrame([{\"area_m2\": 50.0, \"bedrooms\": 2, \"bathrooms\": 2, \"distance_km\": 4.0, \"house_age\": 5.0, \"floor\": 5, \"district\": \"Binh Thanh\", \"condition\": \"Tot\"}])\n    s2 = pd.DataFrame([{\"area_m2\": 120.0, \"bedrooms\": 2, \"bathrooms\": 2, \"distance_km\": 4.0, \"house_age\": 5.0, \"floor\": 5, \"district\": \"Binh Thanh\", \"condition\": \"Tot\"}])\n    return {\"rejected_negative_area\": rejected, \"monotonic_area_ok\": bool(safe_predict(s2)[0] > safe_predict(s1)[0])}",
+      "explanation": "Lớp Schema Guard bảo vệ mô hình khỏi đầu vào vô nghĩa trước khi dự đoán, còn kiểm thử đơn điệu xác nhận mô hình học đúng quy luật tăng diện tích là tăng giá.",
+      "rubric": [
+        "Chủ động ném `ValueError` với dữ liệu sai miền.",
+        "Kiểm tra được bất biến đơn điệu giữa `50 m2` và `120 m2`."
+      ]
+    }
+  ]
+}

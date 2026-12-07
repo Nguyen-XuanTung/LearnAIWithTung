@@ -1,0 +1,153 @@
+{
+  "lessonId": "ml-08",
+  "quizzes": [
+    {
+      "id": "ml-08-q1",
+      "type": "single_choice",
+      "question": "Khi phân loại bình luận tiếng Việt trên `product_reviews_vi.csv`, nếu gặp một từ mới trong tập Test chưa từng xuất hiện ở lớp Tiêu cực của tập Train và ta đặt `alpha = 0`, điều gì xảy ra?",
+      "options": [
+        "Hàm `log_loss` luôn giảm về đúng `0.0`",
+        "Mô hình tự động chuyển sang `LogisticRegression`",
+        "Độ dài từ vựng tự động tăng gấp đôi",
+        "Xác suất hậu nghiệm `P(c | x)` cho lớp đó sụp đổ về `0` khi nhân tích nhiều từ, lấn át toàn bộ các từ khác trong câu"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Không có Laplace smoothing (`alpha > 0`), bất kỳ từ nào có tần suất `0` trong lớp `c` đều làm `P(w_j | c) = 0`, kéo tích xác suất cả văn bản về `0`."
+    },
+    {
+      "id": "ml-08-q2",
+      "type": "single_choice",
+      "question": "Giữa `GaussianNB`, `MultinomialNB` và `BernoulliNB`, biến thể nào phù hợp nhất với bộ đặc trưng đếm tần suất hoặc TF-IDF từ `product_reviews_vi.csv`, và biến thể nào phù hợp với các cột số thực liên tục của `load_breast_cancer`?",
+      "options": [
+        "`MultinomialNB` cho văn bản (`product_reviews_vi.csv`) và `GaussianNB` cho dữ liệu số liên tục (`load_breast_cancer`)",
+        "`GaussianNB` dùng tốt nhất cho ma trận TF-IDF thưa có 10.000 từ",
+        "`BernoulliNB` cho dữ liệu số thực liên tục và `GaussianNB` cho đếm từ",
+        "`MultinomialNB` dùng trực tiếp với `StandardScaler` chứa số âm"
+      ],
+      "correctAnswer": 0,
+      "explanation": "`MultinomialNB` mô hình hóa tần suất/TF-IDF không âm trên văn bản, còn `GaussianNB` ước lượng trung bình và phương sai Gaussian cho từng cột số thực liên tục (có thể âm)."
+    },
+    {
+      "id": "ml-08-q3",
+      "type": "true_false",
+      "question": "Nhờ giả định độc lập có điều kiện, `Naive Bayes` chỉ cần ước lượng xác suất biên của từng đặc trưng theo từng lớp nên có thể huấn luyện nhanh hơn nhiều mô hình phức tạp và cho xếp hạng `ROC-AUC` cao ngay cả trên tập dữ liệu nhỏ.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Trên `load_breast_cancer`, `GaussianNB` đạt `ROC-AUC = 0.9878`; còn trên `product_reviews_vi.csv`, `MultinomialNB` fit chỉ khoảng `5 - 12 ms` và phân loại chính xác các bình luận mới."
+    },
+    {
+      "id": "ml-08-q4",
+      "type": "code_output",
+      "question": "Tại sao `GaussianNB` đạt `ROC-AUC = 0.9878` trên `load_breast_cancer` nhưng `LogLoss = 0.3713` và `Brier = 0.0486` lại kém hơn `LogisticRegression` (`LogLoss = 0.0777`, `Brier = 0.0215`)?\n```python\n# prob_gnb thường bị đẩy rất sát 0.0 hoặc 1.0 dù dự đoán sai\nprint(round(0.3713 / 0.0777, 1))\n```",
+      "options": [
+        "1.0",
+        "2.5",
+        "4.8",
+        "10.0"
+      ],
+      "correctAnswer": 2,
+      "explanation": "`0.3713 / 0.0777 = 4.78` (`~4.8` lần). Do giả định các biến độc lập nhau khi nhiều cột khối u thực chất tương quan mạnh, `Naive Bayes` cộng dồn bằng chứng nhiều lần khiến xác suất hậu nghiệm bị 'tự tin thái quá' sát 0 hoặc 1."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-08-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Giải mã thiết kế MultinomialNB chống underflow và xác suất 0",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Đọc đoạn pipeline phân loại cảm xúc tiếng Việt:\n```python\npipe = Pipeline([('vec', TfidfVectorizer(ngram_range=(1, 2))), ('clf', MultinomialNB(alpha=1.0))])\n```\nHoàn thành hàm `analyze_naive_bayes_design()` mô tả cách khắc phục xác suất 0, giả định cốt lõi, lựa chọn biến thể văn bản và lý do tính toán trong không gian log.",
+      "starterCode": "def analyze_naive_bayes_design() -> dict:\n    return {\n        \"zero_prob_fix\": \"\",\n        \"independence_assumption\": None,\n        \"best_for_text\": \"\",\n        \"log_space_reason\": \"\",\n    }\n\nprint(analyze_naive_bayes_design())",
+      "sampleInput": "Pipeline TfidfVectorizer + MultinomialNB(alpha=1.0)",
+      "sampleOutput": "{'zero_prob_fix': 'Laplace smoothing (alpha > 0)', 'independence_assumption': True, 'best_for_text': 'MultinomialNB', 'log_space_reason': 'Tránh tràn số dưới (underflow) khi nhân nhiều xác suất nhỏ'}",
+      "hints": [
+        "`alpha = 1.0` chính là Laplace smoothing.",
+        "Chuyển tích `P(w_1|c) * ... * P(w_d|c)` sang tổng các `log P(w_j|c)` giúp tránh tràn số về 0.0."
+      ],
+      "solution": "def analyze_naive_bayes_design() -> dict:\n    return {\n        \"zero_prob_fix\": \"Laplace smoothing (alpha > 0)\",\n        \"independence_assumption\": True,\n        \"best_for_text\": \"MultinomialNB\",\n        \"log_space_reason\": \"Tránh tràn số dưới (underflow) khi nhân nhiều xác suất nhỏ\",\n    }",
+      "explanation": "Hai trụ cột giúp `MultinomialNB` chạy ổn định trong thực tế là cộng làm trơn `alpha > 0` để loại xác suất 0 và tính cộng log-probability để tránh underflow dấu phẩy động.",
+      "rubric": [
+        "Nêu đúng tên cơ chế `Laplace smoothing (alpha > 0)`.",
+        "Giải thích chính xác lý do chuyển sang log-space."
+      ]
+    },
+    {
+      "id": "ml-08-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Phân loại cảm xúc tiếng Việt và dự đoán câu mới",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Hoàn thiện hàm `evaluate_text_nb(df)` tách `train_test_split(df['text'], df['sentiment'], test_size=0.20, stratify=df['sentiment'], random_state=42)`, fit `Pipeline([('vec', TfidfVectorizer(ngram_range=(1, 2))), ('clf', MultinomialNB(alpha=1.0))])` và trả về `test_acc`, `test_roc_auc`, `test_log_loss`, cùng `neg_review_prob` (xác suất Tích cực của bình luận `'Hang kem chat luong, dong goi qua te va giao cham'`).",
+      "starterCode": "import pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics import accuracy_score, log_loss, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.naive_bayes import MultinomialNB\nfrom sklearn.pipeline import Pipeline\n\ndef evaluate_text_nb(df: pd.DataFrame) -> dict[str, float]:\n    # Fit Pipeline TF-IDF + MultinomialNB và dự đoán bình luận tiêu cực mẫu\n    pass\n\ndf = pd.read_csv(\"datasets/product_reviews_vi.csv\")\nprint(evaluate_text_nb(df))",
+      "sampleInput": "datasets/product_reviews_vi.csv (300 bình luận)",
+      "sampleOutput": "{'test_acc': 1.0, 'test_roc_auc': 1.0, 'test_log_loss': 0.0112, 'neg_review_prob': 0.2475}",
+      "hints": [
+        "Gọi `pipe.predict_proba(['Hang kem chat luong, dong goi qua te va giao cham'])[0, 1]` để lấy xác suất nhãn 1 (Tích cực).",
+        "Đảm bảo fit `TfidfVectorizer` bên trong `Pipeline` sau `train_test_split`."
+      ],
+      "solution": "def evaluate_text_nb(df: pd.DataFrame) -> dict[str, float]:\n    X_tr, X_te, y_tr, y_te = train_test_split(df[\"text\"], df[\"sentiment\"], test_size=0.20, stratify=df[\"sentiment\"], random_state=42)\n    pipe = Pipeline([(\"vec\", TfidfVectorizer(ngram_range=(1, 2))), (\"clf\", MultinomialNB(alpha=1.0))]).fit(X_tr, y_tr)\n    pred = pipe.predict(X_te)\n    prob = pipe.predict_proba(X_te)[:, 1]\n    sample_prob = float(pipe.predict_proba([\"Hang kem chat luong, dong goi qua te va giao cham\"])[0, 1])\n    return {\n        \"test_acc\": round(float(accuracy_score(y_te, pred)), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_te, prob)), 4),\n        \"test_log_loss\": round(float(log_loss(y_te, prob)), 4),\n        \"neg_review_prob\": round(sample_prob, 4),\n    }",
+      "explanation": "`TfidfVectorizer` với unigram + bigram giúp `MultinomialNB` tách sạch câu khen và câu chê (`test_log_loss = 0.0112`), đồng thời gán câu chê mẫu xác suất tích cực thấp (`0.2475`).",
+      "rubric": [
+        "Tách train/test trước khi fit `TfidfVectorizer`.",
+        "Tính đúng 4 chỉ số đầu ra làm tròn 4 chữ số."
+      ]
+    },
+    {
+      "id": "ml-08-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Loại bỏ data leakage khi fit TfidfVectorizer trên toàn tập văn bản",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Đoạn code gợi ý ban đầu gọi `TfidfVectorizer().fit_transform(df['text'])` trước khi gọi `train_test_split`, khiến bộ từ vựng (`vocabulary_`) và trọng số IDF học lén từ tập Test (gây rò rỉ dữ liệu). Hãy sửa lại hàm `fixed_text_pipeline(df)` để tách `train_test_split` trước rồi đóng gói vào `Pipeline`, trả về `test_acc`, `test_log_loss` và `vocab_size` (số từ vựng chỉ học trên Train).",
+      "starterCode": "import pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics import accuracy_score, log_loss\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.naive_bayes import MultinomialNB\nfrom sklearn.pipeline import Pipeline\n\ndef fixed_text_pipeline(df: pd.DataFrame) -> dict[str, float | int]:\n    # Code lỗi cần sửa: fit TfidfVectorizer trước train_test_split gây leakage\n    pass\n\ndf = pd.read_csv(\"datasets/product_reviews_vi.csv\")\nprint(fixed_text_pipeline(df))",
+      "sampleInput": "datasets/product_reviews_vi.csv (300 dòng)",
+      "sampleOutput": "{'test_acc': 1.0, 'test_log_loss': 0.0112, 'vocab_size': 414}",
+      "hints": [
+        "Sau khi tách `X_tr, X_te`, fit `Pipeline([('vec', TfidfVectorizer(ngram_range=(1, 2))), ('clf', MultinomialNB(alpha=1.0))])` trên `X_tr, y_tr`.",
+        "Lấy kích thước từ điển đã học qua `len(pipe.named_steps['vec'].vocabulary_)`."
+      ],
+      "solution": "def fixed_text_pipeline(df: pd.DataFrame) -> dict[str, float | int]:\n    X_tr, X_te, y_tr, y_te = train_test_split(df[\"text\"], df[\"sentiment\"], test_size=0.20, stratify=df[\"sentiment\"], random_state=42)\n    pipe = Pipeline([(\"vec\", TfidfVectorizer(ngram_range=(1, 2))), (\"clf\", MultinomialNB(alpha=1.0))]).fit(X_tr, y_tr)\n    pred = pipe.predict(X_te)\n    prob = pipe.predict_proba(X_te)[:, 1]\n    return {\n        \"test_acc\": round(float(accuracy_score(y_te, pred)), 4),\n        \"test_log_loss\": round(float(log_loss(y_te, prob)), 4),\n        \"vocab_size\": int(len(pipe.named_steps[\"vec\"].vocabulary_)),\n    }",
+      "explanation": "Đặt `TfidfVectorizer` vào trong `Pipeline` sau `train_test_split` giữ nguyên 414 n-gram sạch học từ tập Train và cho phép `MultinomialNB` tự bỏ qua từ lạ khi suy luận trên Test.",
+      "rubric": [
+        "Tách `train_test_split` trước khi fit vectorizer.",
+        "Trả về đúng kích thước từ điển `414` trên tập Train."
+      ]
+    },
+    {
+      "id": "ml-08-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Thử nghiệm var_smoothing trên GaussianNB với dữ liệu y tế",
+      "dataset": "sklearn.datasets.load_breast_cancer",
+      "prompt": "Viết hàm `sweep_gaussian_var_smoothing()` trên `load_breast_cancer(as_frame=True)` (`test_size=0.20, stratify=y, random_state=42`), chạy `GaussianNB(var_smoothing=vs)` lần lượt với `vs` trong `(1e-9, 1e-4, 1e-2)` và trả về `{str(vs): {'test_acc': ..., 'roc_auc': ..., 'brier_score': ...}}`.",
+      "starterCode": "from sklearn.datasets import load_breast_cancer\nfrom sklearn.metrics import accuracy_score, brier_score_loss, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.naive_bayes import GaussianNB\n\ndef sweep_gaussian_var_smoothing() -> dict[str, dict[str, float]]:\n    # Khảo sát var_smoothing của GaussianNB trên load_breast_cancer\n    pass\n\nprint(sweep_gaussian_var_smoothing())",
+      "sampleInput": "sklearn.datasets.load_breast_cancer (569 mẫu, 30 cột số)",
+      "sampleOutput": "{'1e-09': {'test_acc': 0.9386, 'roc_auc': 0.9878, 'brier_score': 0.0486}, '0.0001': {'test_acc': 0.9123, 'roc_auc': 0.9683, 'brier_score': 0.0768}, '0.01': {'test_acc': 0.9123, 'roc_auc': 0.9583, 'brier_score': 0.0764}}",
+      "hints": [
+        "Dùng `brier_score_loss(y_te, prob)` với `prob = clf.predict_proba(X_te)[:, 1]` để đo chất lượng hiệu chỉnh xác suất.",
+        "Chuyển key sang `str(vs)` (`'1e-09'`, `'0.0001'`, `'0.01'`)."
+      ],
+      "solution": "def sweep_gaussian_var_smoothing() -> dict[str, dict[str, float]]:\n    data = load_breast_cancer(as_frame=True)\n    X_tr, X_te, y_tr, y_te = train_test_split(data.data, data.target, test_size=0.20, stratify=data.target, random_state=42)\n    out = {}\n    for vs in (1e-9, 1e-4, 1e-2):\n        clf = GaussianNB(var_smoothing=vs).fit(X_tr, y_tr)\n        pred = clf.predict(X_te)\n        prob = clf.predict_proba(X_te)[:, 1]\n        out[str(vs)] = {\n            \"test_acc\": round(float(accuracy_score(y_te, pred)), 4),\n            \"roc_auc\": round(float(roc_auc_score(y_te, prob)), 4),\n            \"brier_score\": round(float(brier_score_loss(y_te, prob)), 4),\n        }\n    return out",
+      "explanation": "Khi chưa chuẩn hóa trên `load_breast_cancer`, `var_smoothing` lấy theo phương sai cột lớn nhất (`worst area` lên tới hàng nghìn), nên tăng `var_smoothing` lên `1e-2` sẽ làm nhòe phương sai các cột thang đo nhỏ và hạ ROC-AUC.",
+      "rubric": [
+        "Lặp đúng 3 mốc `var_smoothing` với seed `42`.",
+        "Tính chính xác Accuracy, ROC-AUC và Brier score."
+      ]
+    },
+    {
+      "id": "ml-08-ex5",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): Đối chiếu xác suất giữa GaussianNB và LogisticRegression",
+      "dataset": "sklearn.datasets.load_breast_cancer",
+      "prompt": "Viết hàm `compare_gnb_vs_logistic()` so sánh `GaussianNB()` và `Pipeline([('sc', StandardScaler()), ('clf', LogisticRegression(max_iter=1000, random_state=42))])` trên `load_breast_cancer` (`test_size=0.20, stratify=y, random_state=42`) qua 4 chỉ số: `test_acc`, `roc_auc`, `log_loss`, `brier_score`.",
+      "starterCode": "from sklearn.datasets import load_breast_cancer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, brier_score_loss, log_loss, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.naive_bayes import GaussianNB\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef compare_gnb_vs_logistic() -> dict[str, dict[str, float]]:\n    # So sánh GaussianNB và LogisticRegression trên chất lượng xác suất\n    pass\n\nprint(compare_gnb_vs_logistic())",
+      "sampleInput": "sklearn.datasets.load_breast_cancer (569 mẫu)",
+      "sampleOutput": "{'GaussianNB': {'test_acc': 0.9386, 'roc_auc': 0.9878, 'log_loss': 0.3713, 'brier_score': 0.0486}, 'LogisticRegression': {'test_acc': 0.9825, 'roc_auc': 0.9954, 'log_loss': 0.0777, 'brier_score': 0.0215}}",
+      "hints": [
+        "Nhớ bọc `StandardScaler()` trước `LogisticRegression` để tối ưu hội tụ tốt.",
+        "Lấy `prob = est.predict_proba(X_te)[:, 1]` để truyền cho `roc_auc_score`, `log_loss`, `brier_score_loss`."
+      ],
+      "solution": "def compare_gnb_vs_logistic() -> dict[str, dict[str, float]]:\n    data = load_breast_cancer(as_frame=True)\n    X_tr, X_te, y_tr, y_te = train_test_split(data.data, data.target, test_size=0.20, stratify=data.target, random_state=42)\n    models = {\n        \"GaussianNB\": GaussianNB(),\n        \"LogisticRegression\": Pipeline([(\"sc\", StandardScaler()), (\"clf\", LogisticRegression(max_iter=1000, random_state=42))]),\n    }\n    out = {}\n    for name, est in models.items():\n        est.fit(X_tr, y_tr)\n        pred = est.predict(X_te)\n        prob = est.predict_proba(X_te)[:, 1]\n        out[name] = {\n            \"test_acc\": round(float(accuracy_score(y_te, pred)), 4),\n            \"roc_auc\": round(float(roc_auc_score(y_te, prob)), 4),\n            \"log_loss\": round(float(log_loss(y_te, prob)), 4),\n            \"brier_score\": round(float(brier_score_loss(y_te, prob)), 4),\n        }\n    return out",
+      "explanation": "So với baseline cực nhanh `GaussianNB` (`ROC-AUC = 0.9878`), mô hình phân biệt `LogisticRegression` hiệu chỉnh xác suất tốt hơn hẳn (`LogLoss` giảm từ `0.3713` xuống `0.0777`, `Brier` giảm hơn một nửa).",
+      "rubric": [
+        "Giữ cùng split phân tầng `random_state=42`.",
+        "Tính đủ 4 metric phân loại và hiệu chỉnh xác suất."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,153 @@
+{
+  "lessonId": "nlp-06",
+  "quizzes": [
+    {
+      "id": "nlp06-q1",
+      "type": "single_choice",
+      "question": "Trong lược đồ BIO, cụm thực thể 'Công ty ABC' gồm 3 từ liên tiếp được gán chuỗi nhãn nào sau đây?",
+      "options": [
+        "B-ORG, I-ORG, I-ORG",
+        "B-ORG, B-ORG, B-ORG",
+        "I-ORG, I-ORG, B-ORG",
+        "O, B-ORG, I-ORG"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Từ đầu cụm thực thể gán B-ORG (Begin), các từ tiếp theo thuộc cùng thực thể gán I-ORG (Inside)."
+    },
+    {
+      "id": "nlp06-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Chuyển nhãn O -> I-PER là hợp lệ trong lược đồ BIO tiêu chuẩn.",
+      "correctAnswer": false,
+      "explanation": "Mọi thực thể mới phải bắt đầu bằng nhãn B-PER; nhãn O đi thẳng sang I-PER là chuyển nhãn bất hợp lệ (illegal BIO transition)."
+    },
+    {
+      "id": "nlp06-q3",
+      "type": "code_output",
+      "question": "Hàm kiểm tra illegal BIO dưới đây đếm được bao nhiêu lỗi chuyển nhãn cho chuỗi ['O', 'I-PER', 'B-ORG', 'I-LOC']?\n```python\ntags = ['O', 'I-PER', 'B-ORG', 'I-LOC']\nerrs = 0\nfor prev, cur in zip(['O'] + tags[:-1], tags):\n    if cur.startswith('I-'):\n        tp = cur[2:]\n        if prev == 'O' or prev[2:] != tp:\n            errs += 1\nprint(errs)\n```",
+      "options": [
+        "1",
+        "2",
+        "0",
+        "3"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Có 2 lỗi: 'O' -> 'I-PER' (mở đầu thiếu B-) và 'B-ORG' -> 'I-LOC' (đổi loại thực thể giữa chừng)."
+    },
+    {
+      "id": "nlp06-q4",
+      "type": "single_choice",
+      "question": "Vì sao PyTorch BiLSTM đạt Span F1 cao vượt trội hơn hẳn UniLSTM trên các câu có nhập nhằng ngữ cảnh bên phải?",
+      "options": [
+        "Vì BiLSTM không cần hàm mất mát CrossEntropy.",
+        "Vì UniLSTM luôn gán tất cả nhãn là O.",
+        "Vì BiLSTM đọc theo cả hai chiều trái->phải và phải->trái nên tại mỗi vị trí t đều biết từ đi sau nó.",
+        "Vì BiLSTM dùng gấp 100 lần số lớp Attention."
+      ],
+      "correctAnswer": 2,
+      "explanation": "Để phân biệt 'Nam làm ở Ngân hàng' (PER) với 'Nam đi du lịch ở Nam Định' (LOC), mô hình cần đọc thông tin đứng sau từ 'Nam'."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "nlp06-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Chuyển đổi BIO tagging sang Span và phát hiện lỗi chuyển nhãn",
+      "dataset": "Chuỗi nhãn BIO mẫu có lỗi ranh giới",
+      "prompt": "Viết hai hàm `bio_to_spans(tags)` trả về danh sách tuple `(start, end, type)` và `count_illegal_bio_transitions(tags)` đếm số chuyển nhãn sai như `O -> I-` hoặc `B-A -> I-B`.",
+      "starterCode": "def bio_to_spans(tags: list[str]) -> list[tuple[int, int, str]]:\n    # TODO: Giải mã tập (start, end, type) theo thứ tự xuất hiện\n    pass\n\ndef count_illegal_bio_transitions(tags: list[str]) -> int:\n    # TODO: Đếm chuyển nhãn sai quy tắc BIO\n    pass\n\nseq = [\"B-PER\", \"I-PER\", \"B-PER\", \"O\", \"I-LOC\"]\nprint(f\"spans={bio_to_spans(seq)} | illegal={count_illegal_bio_transitions(seq)}\")",
+      "sampleInput": "['B-PER', 'I-PER', 'B-PER', 'O', 'I-LOC']",
+      "sampleOutput": "spans=[(0, 1, 'PER'), (2, 2, 'PER'), (4, 4, 'LOC')] | illegal=1",
+      "hints": [
+        "Khi đang mở một span mà gặp `'B-'` mới hoặc `'O'` hoặc `'I-'` khác loại thì phải đóng span cũ trước.",
+        "Nhớ đóng span cuối cùng nếu vòng lặp kết thúc khi vẫn đang mở."
+      ],
+      "solution": "def bio_to_spans(tags: list[str]) -> list[tuple[int, int, str]]:\n    spans: list[tuple[int, int, str]] = []\n    start: int | None = None\n    ent_type: str | None = None\n    for idx, tag in enumerate(tags):\n        if tag == \"O\":\n            if start is not None and ent_type is not None:\n                spans.append((start, idx - 1, ent_type))\n                start, ent_type = None, None\n        elif tag.startswith(\"B-\"):\n            if start is not None and ent_type is not None:\n                spans.append((start, idx - 1, ent_type))\n            start, ent_type = idx, tag[2:]\n        elif tag.startswith(\"I-\"):\n            cur = tag[2:]\n            if start is not None and ent_type == cur:\n                continue\n            if start is not None and ent_type is not None:\n                spans.append((start, idx - 1, ent_type))\n            start, ent_type = idx, cur\n    if start is not None and ent_type is not None:\n        spans.append((start, len(tags) - 1, ent_type))\n    return spans\n\ndef count_illegal_bio_transitions(tags: list[str]) -> int:\n    illegal = 0\n    prev_type: str | None = None\n    for tag in tags:\n        if tag == \"O\":\n            prev_type = None\n        elif tag.startswith(\"B-\"):\n            prev_type = tag[2:]\n        elif tag.startswith(\"I-\"):\n            cur = tag[2:]\n            if prev_type != cur:\n                illegal += 1\n            prev_type = cur\n    return illegal",
+      "explanation": "Đóng gói chuẩn `bio_to_spans` là nền tảng bắt buộc để tính Span-level F1 thay cho Token Accuracy.",
+      "rubric": [
+        "Tách rạch ròi hai nhãn `B-` cùng loại đứng liền nhau.",
+        "Đếm chính xác mọi chuyển nhãn `I-` sai ngữ cảnh."
+      ]
+    },
+    {
+      "id": "nlp06-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Cài đặt Span-level Entity F1 và đối chiếu với Token Accuracy",
+      "dataset": "Cặp nhãn gold và pred có lệch ranh giới thực thể",
+      "prompt": "Viết hàm `compute_span_f1(gold_seqs, pred_seqs)` tính precision, recall và span F1 trên tập tuple `(sent_idx, start, end, type)`. Kiểm chứng trên cặp mẫu có độ chính xác từng token cao nhưng Span F1 thấp.",
+      "starterCode": "def _spans_from_bio(tags: list[str]) -> set[tuple[int, int, str]]:\n    spans, start, tp = set(), None, None\n    for i, t in enumerate(tags):\n        if t.startswith(\"B-\"):\n            if start is not None:\n                spans.add((start, i - 1, tp))\n            start, tp = i, t[2:]\n        elif t.startswith(\"I-\") and start is not None and tp == t[2:]:\n            continue\n        else:\n            if start is not None:\n                spans.add((start, i - 1, tp))\n            start, tp = (i, t[2:]) if t.startswith(\"I-\") else (None, None)\n    if start is not None:\n        spans.add((start, len(tags) - 1, tp))\n    return spans\n\ndef compute_span_f1(gold_seqs: list[list[str]], pred_seqs: list[list[str]]) -> dict[str, float]:\n    # TODO: Tính precision, recall, span_f1\n    pass\n\ngold = [[\"B-PER\", \"I-PER\", \"O\", \"B-ORG\", \"I-ORG\", \"O\", \"B-LOC\"]]\npred = [[\"B-PER\", \"O\", \"O\", \"B-ORG\", \"B-ORG\", \"O\", \"B-LOC\"]]\ntok_acc = round(sum(g == p for g, p in zip(gold[0], pred[0])) / len(gold[0]), 4)\nprint(f\"TokenAcc={tok_acc:.4f} vs {compute_span_f1(gold, pred)}\")",
+      "sampleInput": "gold=[['B-PER','I-PER','O','B-ORG','I-ORG','O','B-LOC']], pred=[['B-PER','O','O','B-ORG','B-ORG','O','B-LOC']]",
+      "sampleOutput": "TokenAcc=0.7143 vs {'precision': 0.25, 'recall': 0.3333, 'span_f1': 0.2857}",
+      "hints": [
+        "Chuyển từng câu `i` sang `{(i, s, e, tp) for s, e, tp in _spans_from_bio(seq)}`.",
+        "Tính `tp = len(gold_set & pred_set)` và kiểm tra mẫu số khác `0`."
+      ],
+      "solution": "def _spans_from_bio(tags: list[str]) -> set[tuple[int, int, str]]:\n    spans, start, tp = set(), None, None\n    for i, t in enumerate(tags):\n        if t.startswith(\"B-\"):\n            if start is not None:\n                spans.add((start, i - 1, tp))\n            start, tp = i, t[2:]\n        elif t.startswith(\"I-\") and start is not None and tp == t[2:]:\n            continue\n        else:\n            if start is not None:\n                spans.add((start, i - 1, tp))\n            start, tp = (i, t[2:]) if t.startswith(\"I-\") else (None, None)\n    if start is not None:\n        spans.add((start, len(tags) - 1, tp))\n    return spans\n\ndef compute_span_f1(gold_seqs: list[list[str]], pred_seqs: list[list[str]]) -> dict[str, float]:\n    gold_set = {(i, s, e, tp) for i, seq in enumerate(gold_seqs) for s, e, tp in _spans_from_bio(seq)}\n    pred_set = {(i, s, e, tp) for i, seq in enumerate(pred_seqs) for s, e, tp in _spans_from_bio(seq)}\n    tp = len(gold_set & pred_set)\n    p = tp / len(pred_set) if pred_set else 0.0\n    r = tp / len(gold_set) if gold_set else 0.0\n    f1 = (2.0 * p * r / (p + r)) if (p + r) > 0 else 0.0\n    return {\"precision\": round(p, 4), \"recall\": round(r, 4), \"span_f1\": round(f1, 4)}",
+      "explanation": "Sai ranh giới giữa span khiến nhiều thực thể bị tính sai hoàn toàn dù độ chính xác từng token vẫn cao.",
+      "rubric": [
+        "Chấm chính xác theo cả bộ 4 thành phần `(sent_idx, start, end, type)`.",
+        "Xử lý an toàn trường hợp mẫu số bằng 0."
+      ]
+    },
+    {
+      "id": "nlp06-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Bỏ qua Padding Tag khi tính CrossEntropy và giải mã NER",
+      "dataset": "Batch 2 câu NER có độ dài 4 và 6 từ đệm về 8",
+      "prompt": "Hàm đánh giá batch NER dùng `CrossEntropyLoss()` mặc định nên tính cả mất mát trên các vị trí đệm và giải mã đủ 8 nhãn. Hãy sửa `evaluate_ner_batch(logits, gold_tags, lengths, pad_tag_id)` dùng `ignore_index=pad_tag_id` và cắt độ dài thật theo `lengths`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef evaluate_ner_batch(logits: torch.Tensor, gold_tags: torch.Tensor, lengths: list[int], pad_tag_id: int = -100) -> tuple[float, list[list[int]]]:\n    # TODO: Tính loss bỏ qua pad_tag_id và cắt preds theo lengths\n    pass\n\ntorch.manual_seed(42)\nlogits = torch.randn(2, 8, 5)\ngold = torch.full((2, 8), -100, dtype=torch.long)\ngold[0, :4] = torch.tensor([1, 2, 0, 0])\ngold[1, :6] = torch.tensor([0, 1, 0, 3, 4, 0])\nloss_val, decoded = evaluate_ner_batch(logits, gold, [4, 6], pad_tag_id=-100)\nprint(f\"loss={loss_val:.4f} | decoded_lens={[len(x) for x in decoded]} | valid_tokens={sum(len(x) for x in decoded)}\")",
+      "sampleInput": "Batch 2 câu dài 4 và 6 từ được đệm về 8 với pad_tag_id=-100",
+      "sampleOutput": "loss=2.0921 | decoded_lens=[4, 6] | valid_tokens=10",
+      "hints": [
+        "Dùng `nn.CrossEntropyLoss(ignore_index=pad_tag_id)`.",
+        "Lúc giải mã, dùng `lengths` cắt `pred_ids[i, :lengths[i]].tolist()`."
+      ],
+      "solution": "import torch\nimport torch.nn as nn\n\ndef evaluate_ner_batch(logits: torch.Tensor, gold_tags: torch.Tensor, lengths: list[int], pad_tag_id: int = -100) -> tuple[float, list[list[int]]]:\n    loss_fn = nn.CrossEntropyLoss(ignore_index=pad_tag_id)\n    loss = loss_fn(logits.view(-1, logits.size(-1)), gold_tags.view(-1))\n    pred_ids = logits.argmax(dim=-1)\n    decoded = [pred_ids[i, : lengths[i]].tolist() for i in range(len(lengths))]\n    return float(loss.item()), decoded",
+      "explanation": "Trong câu ngắn được đệm dài, hơn nửa vị trí có thể là đệm; quên `ignore_index` làm hỏng gradient và làm nhiễu chuỗi nhãn giải mã.",
+      "rubric": [
+        "Đặt `ignore_index=pad_tag_id` trong `CrossEntropyLoss`.",
+        "Cắt đúng độ dài thật từng câu khi chuyển sang danh sách nhãn."
+      ]
+    },
+    {
+      "id": "nlp06-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): So sánh UniLSTM và BiLSTM trên dữ liệu nhập nhằng",
+      "dataset": "Tập câu NER tiếng Việt có từ nhập nhằng ngữ cảnh bên phải",
+      "prompt": "Cài đặt lớp `BiLSTMTagger(vocab_size, num_tags, emb_dim=24, hidden_dim=32, bidirectional=True)` dùng `pack_padded_sequence` và so sánh `UniLSTM` (`bidirectional=False`) với `BiLSTM` (`bidirectional=True`) trên tập câu nhập nhằng ngữ cảnh bên phải.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\nfrom torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence\n\nclass BiLSTMTagger(nn.Module):\n    def __init__(self, vocab_size: int, num_tags: int, emb_dim: int = 24, hidden_dim: int = 32, bidirectional: bool = True) -> None:\n        super().__init__()\n        # TODO: Khởi tạo Embedding, LSTM và Linear phù hợp với bidirectional\n        pass\n\n    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:\n        # TODO: pack_padded_sequence -> LSTM -> pad_packed_sequence -> classifier\n        pass\n\nfrom sklearn.model_selection import train_test_split\nfrom torch.utils.data import DataLoader, TensorDataset\ntorch.set_num_threads(1)\n\ndef bio_to_spans_eval(tags):\n    spans, s, tp = set(), None, None\n    for i, t in enumerate(tags):\n        if t.startswith(\"B-\"):\n            if s is not None: spans.add((s, i - 1, tp))\n            s, tp = i, t[2:]\n        elif t.startswith(\"I-\") and s is not None and tp == t[2:]:\n            continue\n        else:\n            if s is not None: spans.add((s, i - 1, tp))\n            s, tp = (i, t[2:]) if t.startswith(\"I-\") else (None, None)\n    if s is not None: spans.add((s, len(tags) - 1, tp))\n    return spans\n\ndef span_f1_eval(gs, ps):\n    gset = {(i, a, b, c) for i, seq in enumerate(gs) for a, b, c in bio_to_spans_eval(seq)}\n    pset = {(i, a, b, c) for i, seq in enumerate(ps) for a, b, c in bio_to_spans_eval(seq)}\n    tp = len(gset & pset)\n    p = tp / len(pset) if pset else 0.0; r = tp / len(gset) if gset else 0.0\n    return round(2 * p * r / (p + r), 4) if (p + r) > 0 else 0.0\n\nsents, tseqs = [], []\nfor sub in [\"Minh\", \"Lan\", \"Hùng\", \"Trang\"]:\n    for vb in [\"nhắc\", \"nói\", \"viết\"]:\n        for tl in [\"trong_lớp\", \"hôm_qua\", \"rất_vui\", \"ở_nhà\"]:\n            sents.append([sub, vb, \"đến\", \"Nam\", tl]); tseqs.append([\"B-PER\", \"O\", \"O\", \"B-PER\", \"O\"])\n            sents.append([sub, vb, \"đến\", \"Nam\", \"Bộ\", tl]); tseqs.append([\"B-PER\", \"O\", \"O\", \"B-LOC\", \"I-LOC\", \"O\"])\n            sents.append([sub, vb, \"đến\", \"Nam\", \"Á\", \"Bank\", tl]); tseqs.append([\"B-PER\", \"O\", \"O\", \"B-ORG\", \"I-ORG\", \"I-ORG\", \"O\"])\ntr_s, va_s, tr_t, va_t = train_test_split(sents, tseqs, test_size=0.25, random_state=42, shuffle=True)\nw2i = {\"[PAD]\": 0, \"[UNK]\": 1}\nfor s in tr_s:\n    for w in s: w2i.setdefault(w, len(w2i))\ntags_sorted = sorted({t for seq in tr_t for t in seq})\nt2i = {t: i for i, t in enumerate(tags_sorted)}; i2t = {i: t for t, i in t2i.items()}\nmlen = max(len(s) for s in sents)\ndef enc(ss, ts):\n    x = np.zeros((len(ss), mlen), dtype=np.int64); y = np.full((len(ss), mlen), -100, dtype=np.int64)\n    for r, (toks, tgs) in enumerate(zip(ss, ts)):\n        for c, (w, tg) in enumerate(zip(toks, tgs)): x[r, c] = w2i.get(w, 1); y[r, c] = t2i[tg]\n    return torch.from_numpy(x), torch.from_numpy(y)\nx_tr, y_tr = enc(tr_s, tr_t); x_va, _ = enc(va_s, va_t)\nfor name, bidir in [(\"UniLSTM\", False), (\"BiLSTM\", True)]:\n    np.random.seed(42); torch.manual_seed(42)\n    loader = DataLoader(TensorDataset(x_tr, y_tr), batch_size=24, shuffle=True)\n    model = BiLSTMTagger(len(w2i), len(t2i), bidirectional=bidir)\n    opt = torch.optim.Adam(model.parameters(), lr=0.02)\n    crit = nn.CrossEntropyLoss(ignore_index=-100)\n    for _ in range(35):\n        model.train()\n        for xb, yb in loader:\n            opt.zero_grad(); loss = crit(model(xb).view(-1, len(t2i)), yb.view(-1)); loss.backward(); opt.step()\n    model.eval()\n    with torch.no_grad(): pids = model(x_va).argmax(-1).numpy()\n    preds = [[i2t[int(pids[i, t])] for t in range(len(va_s[i]))] for i in range(len(va_s))]\n    print(f\"{name:8s} | SpanF1={span_f1_eval(va_t, preds):.4f}\")",
+      "sampleInput": "Tập câu Train/Val chứa thực thể 'Nam' (PER), 'Nam Bộ' (LOC), 'Nam Á Bank' (ORG)",
+      "sampleOutput": "UniLSTM  | SpanF1=0.5875\nBiLSTM   | SpanF1=1.0000",
+      "hints": [
+        "Nhân đôi kích thước đầu ra LSTM `(hidden_dim * 2)` khi `bidirectional=True`.",
+        "Truyền `total_length=input_ids.size(1)` vào `pad_packed_sequence` để giữ nguyên shape batch."
+      ],
+      "solution": "import numpy as np\nimport torch\nimport torch.nn as nn\nfrom torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence\n\nclass BiLSTMTagger(nn.Module):\n    def __init__(self, vocab_size: int, num_tags: int, emb_dim: int = 24, hidden_dim: int = 32, bidirectional: bool = True) -> None:\n        super().__init__()\n        self.pad_id = 0\n        self.embedding = nn.Embedding(vocab_size, emb_dim, padding_idx=0)\n        self.lstm = nn.LSTM(emb_dim, hidden_dim, batch_first=True, bidirectional=bidirectional)\n        out_dim = hidden_dim * (2 if bidirectional else 1)\n        self.classifier = nn.Linear(out_dim, num_tags)\n\n    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:\n        emb = self.embedding(input_ids)\n        lengths = (input_ids != self.pad_id).sum(dim=1).clamp(min=1).cpu()\n        packed = pack_padded_sequence(emb, lengths, batch_first=True, enforce_sorted=False)\n        packed_out, _ = self.lstm(packed)\n        feats, _ = pad_packed_sequence(packed_out, batch_first=True, total_length=input_ids.size(1))\n        return self.classifier(feats)",
+      "explanation": "Khả năng đọc hai chiều của BiLSTM giúp giải mã chính xác ranh giới thực thể phụ thuộc vào các từ đi sau.",
+      "rubric": [
+        "Hỗ trợ bật tắt `bidirectional` qua đầu ra `hidden_dim * 2`.",
+        "Dùng `pack_padded_sequence` và `pad_packed_sequence` đúng thứ tự."
+      ]
+    },
+    {
+      "id": "nlp06-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Bộ hậu kiểm sửa chuyển nhãn BIO bất hợp lệ",
+      "dataset": "Chuỗi dự đoán thô có lỗi 'O -> I-ORG' và 'B-PER -> I-LOC'",
+      "prompt": "Viết hàm `enforce_valid_bio(tags)` thực hiện hậu kiểm chuỗi dự đoán BIO sao cho bất kỳ vị trí `I-X` nào theo sau `O` hoặc theo sau loại thực thể khác `Y` đều tự động chuyển thành `B-X` hợp lệ.",
+      "starterCode": "def enforce_valid_bio(tags: list[str]) -> list[str]:\n    # TODO: Sửa I-X sai ngữ cảnh thành B-X\n    pass\n\nraw = [\"O\", \"I-ORG\", \"I-ORG\", \"B-PER\", \"I-LOC\"]\nfixed = enforce_valid_bio(raw)\nprint(f\"raw={raw}\")\nprint(f\"fixed={fixed}\")",
+      "sampleInput": "['O', 'I-ORG', 'I-ORG', 'B-PER', 'I-LOC']",
+      "sampleOutput": "raw=['O', 'I-ORG', 'I-ORG', 'B-PER', 'I-LOC']\nfixed=['O', 'B-ORG', 'I-ORG', 'B-PER', 'B-LOC']",
+      "hints": [
+        "Giữ biến theo dõi loại thực thể trước đó `prev_type`.",
+        "Khi gặp `I-X` mà `prev_type != X` thì đổi nhãn thành `'B-' + X`."
+      ],
+      "solution": "def enforce_valid_bio(tags: list[str]) -> list[str]:\n    fixed: list[str] = []\n    prev_type: str | None = None\n    for tag in tags:\n        if tag == \"O\":\n            fixed.append(\"O\")\n            prev_type = None\n        elif tag.startswith(\"B-\"):\n            fixed.append(tag)\n            prev_type = tag[2:]\n        elif tag.startswith(\"I-\"):\n            cur = tag[2:]\n            fixed.append(tag if prev_type == cur else f\"B-{cur}\")\n            prev_type = cur\n        else:\n            fixed.append(tag)\n            prev_type = None\n    return fixed",
+      "explanation": "Bước hậu kiểm nhẹ này loại sạch chuyển nhãn vô nghĩa sau bước suy luận mà không cần thêm tham số mô hình.",
+      "rubric": [
+        "Sửa đúng cả hai trường hợp `O -> I-X` và `B-Y -> I-X`.",
+        "Giữ nguyên các nhãn `I-X` tiếp nối hợp lệ."
+      ]
+    }
+  ]
+}

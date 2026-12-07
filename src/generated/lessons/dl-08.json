@@ -2,164 +2,251 @@
   "id": "dl-08",
   "slug": "pytorch-fundamentals",
   "course": "deep-learning",
-  "order": 8,
-  "title": "PyTorch căn bản",
-  "englishTitle": "PyTorch Fundamentals",
+  "order": 2,
+  "title": "PyTorch thực dụng: Tensor, Dataset, DataLoader và nn.Module",
+  "englishTitle": "Practical PyTorch: Tensor, Dataset & nn.Module",
   "difficulty": "beginner",
   "estimatedMinutes": 14,
   "prerequisites": [
     "fnd-02",
-    "dl-07"
+    "dl-01"
   ],
   "tags": [
     "pytorch",
-    "autograd",
+    "tensor",
+    "dataset",
+    "dataloader",
     "nn-module"
   ],
   "sources": [
     "pytorch-docs",
     "d2l"
   ],
+  "libraries": [
+    "torch",
+    "numpy"
+  ],
+  "objectives": [
+    "Khởi tạo Tensor, kiểm tra shape/dtype/device và chuyển đổi an toàn từ NumPy.",
+    "Viết custom Dataset, DataLoader với batch_size/shuffle và đóng gói mô hình bằng nn.Module.",
+    "Tránh lỗi float64 vs float32 và lệch device CPU/GPU."
+  ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**PyTorch** là thư viện học sâu cung cấp bốn thành phần nền tảng làm việc cùng nhau: `torch.Tensor` (tính toán đa thiết bị CPU/GPU với mặc định `float32`), `Autograd` (đồ thị tính toán động tự lấy đạo hàm), `nn.Module` (đóng gói các tầng và tham số) và `Dataset`/`DataLoader` (chia mini-batch, xáo trộn dữ liệu).\n\nHệ sinh thái này giải quyết hai nút thắt lớn của NumPy thuần trong bài `dl-07`: tự viết `backward` thủ công rất dễ sai dấu khi kiến trúc mở rộng sang CNN hay Transformer, đồng thời `ndarray` không thể chạy tăng tốc trên GPU.\n\nVề cơ chế, khác với mảng tĩnh trong NumPy, mọi phép toán đi qua tensor có `requires_grad=True` đều được `Autograd` tự động ghi vết ngay lúc chạy lượt xuôi (`define-by-run`) qua thuộc tính `grad_fn`. Khi gọi `loss.backward()`, gradient tự động chảy ngược về và **cộng dồn** vào thuộc tính `.grad` của các tensor lá (như trọng số trong `nn.Module`), rồi `Optimizer` cập nhật tham số trước khi dọn sạch gradient cho bước mới. Quy ước shape chuẩn giữ nguyên: bảng `(N, d)`, ảnh `(N, C, H, W)` và chuỗi `(N, T, d_model)`.\n\n![Sơ đồ luồng xử lý cốt lõi trong PyTorch gồm Tensor, nn.Module, Autograd và Optimizer](/diagrams/dl-08.svg)\n\n**Quan sát hình:** Luồng dữ liệu đi từ `Dataset`/`DataLoader` thành các mini-batch `Tensor`, đi qua `nn.Module` sinh đồ thị `Autograd` ở lượt xuôi, gọi `loss.backward()` lấy `.grad` và nhờ `Optimizer` cập nhật tham số trước khi dọn sạch gradient.\n\n**Khi nào nên sử dụng:** Bộ tứ `Tensor` + `nn.Module` + `Autograd` + `DataLoader` là tiêu chuẩn cho mọi quy trình huấn luyện trong Deep Learning. Khi dùng cần nhớ ba lưu ý: luôn gọi `optimizer.zero_grad()` trước mỗi bước lặp để tránh cộng dồn gradient từ batch cũ; luôn kết hợp `model.eval()` và `with torch.no_grad():` khi kiểm định hoặc suy luận để đổi chế độ Dropout/BatchNorm và giải phóng đồ thị; chú ý `torch.from_numpy` dùng chung bộ nhớ với NumPy và ép `float32` cho đặc trưng, `torch.long` cho nhãn `CrossEntropyLoss`.\n\n**Ví dụ đơn giản nhất:** Trong `dl-08.py`, đưa batch $X = [[1.0, 2.0], [-1.0, 0.5]]$ và $y = [[0.0], [1.0]]$ qua `nn.Linear(2, 1)` có $W = [[0.5, -1.0]]$, $b = [0.2]$ cho đầu ra $\\hat{y} = [-1.3, -0.8]^\\top$ (`grad_fn=AddmmBackward0`) và `MSELoss = 2.465`. Gọi `loss.backward()` tính ngay `grad_W = [[0.5, -3.5]]`, `grad_b = [-3.1]`; nếu quên `zero_grad()` ở lượt kế tiếp, `grad_W` cộng dồn thành `[[1.0, -7.0]]`, còn một bước SGD `lr=0.1` cập nhật `W` thành `[[0.45, -0.65]]` và `b` thành `[0.51]`.",
-    "core": "## Tensor PyTorch, cầu nối NumPy và `nn.Linear`\n\nĐể tiết kiệm một nửa bộ nhớ và tăng tốc phần cứng học sâu, `torch.tensor` cho số thực mặc định dùng `torch.float32`, trong khi NumPy mặc định dùng `float64`. Hàm `torch.from_numpy(arr)` tạo liên kết không sao chép (zero-copy) dùng chung vùng nhớ CPU và giữ nguyên kiểu `float64` của NumPy: sửa `arr[0, 0]` làm tensor đổi theo ngay lập tức, nên nếu muốn tách biệt và ép về `float32` cho mạng neuron cần gọi `.clone().float()`.\n\nVới mini-batch $X \\in \\mathbb{R}^{N \\times d_{\\text{in}}}$ nằm cùng thiết bị (`cpu` hoặc `cuda`) với mô hình, tầng tuyến tính `nn.Linear(d_in, d_out)` lưu `layer.weight` dạng `(d_out, d_in)` và `layer.bias` dạng `(d_out,)`, thực hiện:\n\n$$\n\\hat{y} = X W^\\top + \\mathbf{1}_N b^\\top \\in \\mathbb{R}^{N \\times d_{\\text{out}}}\n$$\n\n| Dạng dữ liệu | Quy ước kích thước | Ý nghĩa từng chiều | Lưu ý chuyển đổi / sử dụng tầng mạng |\n| --- | --- | --- | --- |\n| Dữ liệu bảng / MLP | `(N, d)` | `N`: batch size, `d`: số đặc trưng | Truyền thẳng vào `nn.Linear(d, out_dim)` -> `(N, out_dim)` |\n| Ảnh 2D / CNN | `(N, C, H, W)` | `N`: batch, `C`: số kênh, `H`: cao, `W`: rộng | Ảnh NumPy/OpenCV `(H, W, C)` cần `.permute(2, 0, 1).unsqueeze(0)` |\n| Chuỗi / Transformer | `(N, T, d_model)` | `N`: batch, `T`: độ dài chuỗi, `d_model`: chiều vector | `nn.Linear(d_model, out_dim)` chiếu trục cuối -> `(N, T, out_dim)` |\n\n## Cơ chế Autograd và ví dụ tính bằng tay\n\nMỗi tensor tạo ra từ phép toán có đầu vào `requires_grad=True` tự gắn `grad_fn` trỏ ngược về phép toán sinh ra nó. Xét hàm mất mát mặc định `nn.MSELoss(reduction=\"mean\")` trên $N$ mẫu và $d_{\\text{out}}$ chiều ra:\n\n$$\nL(W, b) = \\frac{1}{N \\cdot d_{\\text{out}}} \\sum_{i=1}^{N} \\sum_{k=1}^{d_{\\text{out}}} \\left(\\hat{y}_{ik} - y_{ik}\\right)^2, \\qquad W \\leftarrow W - \\eta \\nabla_W L, \\quad b \\leftarrow b - \\eta \\nabla_b L\n$$\n\nTa kiểm chứng từng dòng `loss.backward()` và `optimizer.step()` trên `nn.Linear(2, 1)` với $W = \\begin{bmatrix} 0.5 & -1.0 \\end{bmatrix}$, $b = [0.2]$, batch $X = \\begin{bmatrix} 1.0 & 2.0 \\\\ -1.0 & 0.5 \\end{bmatrix}$ và $y = \\begin{bmatrix} 0.0 \\\\ 1.0 \\end{bmatrix}$:\n1. **Lượt xuôi**:\n   - Mẫu 0: $\\hat{y}_0 = 1.0(0.5) + 2.0(-1.0) + 0.2 = -1.3$.\n   - Mẫu 1: $\\hat{y}_1 = (-1.0)(0.5) + 0.5(-1.0) + 0.2 = -0.8$. Suy ra $\\hat{y} = [-1.3, -0.8]^\\top$ có `grad_fn=AddmmBackward0` và `is_leaf=False`.\n   - Mất mát ($N=2, d_{\\text{out}}=1$): $L = \\frac{(-1.3 - 0)^2 + (-0.8 - 1.0)^2}{2} = \\frac{1.69 + 3.24}{2} = 2.465$ (`grad_fn=MseLossBackward0`).\n2. **Lượt ngược (`loss.backward()`)**:\n   - $\\frac{\\partial L}{\\partial \\hat{y}} = \\frac{2}{2}(\\hat{y} - y) = [-1.3, -1.8]^\\top$.\n   - $\\nabla_W L = [-1.3, -1.8] \\begin{bmatrix} 1.0 & 2.0 \\\\ -1.0 & 0.5 \\end{bmatrix} = [0.5, -3.5]$ (shape `(1, 2)` khớp `layer.weight`).\n   - $\\nabla_b L = -1.3 + (-1.8) = -3.1$ (shape `(1,)` khớp `layer.bias`).\n3. **Một bước SGD ($\\eta = 0.1$)**: $W_{\\text{new}} = [0.5, -1.0] - 0.1[0.5, -3.5] = [0.45, -0.65]$ và $b_{\\text{new}} = 0.2 - 0.1(-3.1) = 0.51$. Nếu quên `zero_grad()` ở lượt tính thứ 2 với cùng đầu vào, `layer.weight.grad` cộng dồn thành `[[1.0, -7.0]]`.\n\n## Thực hành `nn.Module`, `DataLoader` và vòng huấn luyện cơ bản\n\nĐoạn mã rút gọn từ `examples/deep-learning/dl-08.py` đóng gói kiến trúc trong `nn.Module` (tự động đăng ký `nn.Parameter` cho `model.parameters()`) và lặp qua các mini-batch từ `DataLoader`:\n\n```python\nclass TabularMLP(nn.Module):\n    def __init__(self, in_dim: int, hidden_dim: int, num_classes: int) -> None:\n        super().__init__()\n        self.net = nn.Sequential(\n            nn.Linear(in_dim, hidden_dim), nn.ReLU(), nn.Linear(hidden_dim, num_classes)\n        )\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        return self.net(x)  # Trả về raw logits (N, num_classes)\n\ntrain_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=32, shuffle=True)\nmodel = TabularMLP(in_dim=4, hidden_dim=24, num_classes=3)\noptimizer = torch.optim.Adam(model.parameters(), lr=0.02)\ncriterion = nn.CrossEntropyLoss()\n\nfor bx, by in train_loader:\n    optimizer.zero_grad()\n    loss = criterion(model(bx), by)\n    loss.backward()\n    optimizer.step()\n```\n\n- **Kiểm chứng `tensor_shapes_bridge` và `autograd_graph_and_hand`**: Xác nhận `np_arr[0, 0] = 99.0` làm `t_shared` đổi theo còn `t_cloned` giữ nguyên `1.0`, đối chiếu ví dụ tính tay `Loss = 2.465000`, và trong `with torch.no_grad():` tensor ra có `requires_grad=False`, `grad_fn=None`.\n- **Kiểm tra `nn_module_and_dataloader`**: `TabularMLP(4, 16, 3)` có tổng cộng `131` tham số (`64 + 16 + 48 + 3`). Với `100` mẫu và `batch_size=32` (`drop_last=False`), `DataLoader` chia thành 4 mini-batch kích thước `32, 32, 32, 4`. Các shape qua `Linear` và `Conv2d` cũng được kiểm chứng cho bảng `(8, 4) -> (8, 3)`, ảnh `(4, 3, 16, 16) -> (4, 6, 16, 16)` và chuỗi `(4, 5, 16) -> (4, 5, 8)`.\n- **Kết quả phân loại 3 vòng tròn (`pytorch_training_demo`, `N=300`, chia 80/20)**: Chuẩn hóa train-only để tránh rò rỉ dữ liệu rồi huấn luyện 40 epoch với `Adam(lr=0.02)` đưa `train_loss` từ `0.9320` xuống `0.0072` (`train_acc=1.0000`, `test_acc=0.9667`).\n\n## Khi nào sử dụng và lỗi thường gặp\n\n- **Khi nào chuyển sang PyTorch**: Khi xây dựng mạng kết hợp nhiều tầng (`Linear`, `Conv2d`, `LayerNorm`, Attention) nơi tự viết `backward` bằng NumPy rất dễ sai dấu hoặc lệch chiều, hoặc khi huấn luyện trên GPU với hàng chục nghìn ảnh `(N, C, H, W)` và chuỗi `(N, T, d_model)` cần `DataLoader` cùng `.to(device)` tăng tốc hàng chục lần; với tiền xử lý dữ liệu bảng nhỏ ngoài mạng, NumPy và Scikit-learn vẫn rất tiện trước khi gọi `torch.from_numpy`.\n- **Quên `optimizer.zero_grad()`**: PyTorch mặc định cộng dồn gradient vào `.grad` qua từng lần gọi `.backward()`, khiến mô hình cập nhật theo tổng nhiều batch và nhanh chóng phân kỳ.\n- **Gọi `model.forward(x)` thay cho `model(x)`**: Bỏ qua các hook (như `register_forward_hook`) và cơ chế quản lý nội bộ của `nn.Module`; luôn gọi như một hàm `model(x)`.\n- **Lệch kiểu `float64` từ `from_numpy` với `float32` của `nn.Linear`**: Gây lỗi `expected scalar type Float but found Double`; `CrossEntropyLoss` cũng bắt buộc nhãn là `torch.long` (`int64`) 1D `(N,)`, và mọi tensor với trọng số phải nằm trên cùng `device`.\n- **Phép toán in-place (`x.add_(1)`) trên tensor cần gradient hoặc `.view()` sau `permute()`**: Làm hỏng saved tensors gây lỗi version counter của Autograd, hoặc lỗi bước nhảy bộ nhớ non-contiguous (nên dùng `.reshape()` hoặc `.contiguous().view()`).\n- **Đặt `nn.Softmax` cuối `forward` khi dùng `nn.CrossEntropyLoss`**: Nén xác suất hai lần và làm sai lệch gradient.",
-    "summary": "## Kiến thức cần nhớ\n\n- `torch.Tensor` mặc định dùng `float32`, hỗ trợ `.to(device)` và theo dõi đồ thị `Autograd` qua `requires_grad` và `grad_fn`.\n- `nn.Module` quản lý tham số tự động qua `model.parameters()`; `nn.Linear(d_in, d_out)` lưu trọng số shape `(d_out, d_in)`.\n- Chu trình chuẩn trên từng mini-batch là: `optimizer.zero_grad()` -> `logits = model(bx)` -> `loss = criterion(logits, by)` -> `loss.backward()` -> `optimizer.step()`.\n- Khi kiểm định hoặc suy luận, luôn dùng đồng thời `model.eval()` và `with torch.no_grad():`.",
-    "deep": "## Đào sâu: Đồ thị tính toán động và cơ chế quản lý bộ nhớ của Autograd\n\nKhác với đồ thị tĩnh (define-and-run) phải biên dịch trước cấu trúc cố định, PyTorch sử dụng **đồ thị tính toán động (define-by-run)**: đồ thị các nút `Function` (`grad_fn`) được dựng mới hoàn toàn sau mỗi lần chạy `forward()`, cho phép dùng trực tiếp câu lệnh `if/else` và vòng lặp Python tùy biến theo từng batch.\n\nMỗi nút `grad_fn` trong đồ thị chỉ lưu giữ những tensor tối thiểu cần thiết cho đạo hàm cục bộ (saved tensors). Ví dụ, nút `MmBackward0` của phép nhân `X @ W.T` giữ tham chiếu tới `X` và `W`; nút `ReluBackward0` chỉ cần lưu mặt nạ boolean `Z > 0` (hoặc đầu ra). Để phát hiện việc người dùng vô tình sửa đổi in-place một tensor đang nằm trong danh sách saved tensors (làm sai giá trị phục vụ `backward()`), PyTorch gắn cho mỗi tensor một bộ đếm phiên bản (`_version`). Bất kỳ phép toán in-place nào tăng `_version` sau khi tensor đã được lưu đều khiến `loss.backward()` lập tức ném `RuntimeError` thay vì tính sai âm thầm.\n\nNgay khi `loss.backward()` hoàn tất duyệt ngược theo thứ tự tô-pô từ gốc mất mát về các nút lá (`is_leaf=True`, như `layer.weight`), toàn bộ các nút trung gian và saved tensors của đồ thị được tự động giải phóng (trừ khi truyền `retain_graph=True`). Đó là lý do các vòng lặp PyTorch không bị phình bộ nhớ theo từng bước, miễn là bạn không lưu trực tiếp đối tượng tensor `loss` vào danh sách lịch sử (hãy luôn trích `float(loss.item())`).\n\n## Tài liệu tham khảo\n\n- PyTorch Documentation & Tutorials (nguồn `pytorch-docs`), *Learn the Basics*: Tensors, Datasets & DataLoaders, Build the Neural Network, Automatic Differentiation with `torch.autograd`, Optimizing Model Parameters.\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (nguồn `d2l`), *Dive into Deep Learning*, Chương 2 (Preliminaries: Data Manipulation, Automatic Differentiation) và Chương 6 (Builders' Guide: Layers and Modules)."
+    "quick": "## Bài toán thực tế\n\nBạn đã có bảng chi phí bảo hiểm y tế `medical_insurance.csv` (500 hồ sơ) và muốn xây dựng mô hình dự đoán chi phí `charges_million` bằng PyTorch thay cho `Ridge`. Nhưng ngay khi đưa mảng từ NumPy hay scikit-learn vào tầng `nn.Linear`, chương trình lập tức báo lỗi `mat1 and mat2 must have the same dtype, but got Double and Float`. Chưa kể nếu nạp toàn bộ dữ liệu cùng lúc sẽ tràn bộ nhớ khi tập ảnh/bảng lên tới hàng trăm nghìn mẫu, hoặc sửa mảng NumPy làm hỏng dữ liệu tensor đang dùng chung vùng nhớ. Bài học này cung cấp bộ công cụ thực hành chuẩn của PyTorch: `Tensor`, `Dataset`, `DataLoader` và `nn.Module`.\n\n## Lý thuyết đủ dùng\n\nMột pipeline huấn luyện PyTorch chuẩn nối tiếp bốn thành phần gọn nhẹ:\n\n1. **Tensor (`torch.Tensor`):** Mảng đa chiều giống `numpy.ndarray` nhưng chạy được trên GPU/CPU và ghi vết tự động cho Autograd. Ba thuộc tính cần kiểm tra đầu tiên là `.shape`, `.dtype` và `.device`. Khác biệt quan trọng nhất với NumPy: NumPy mặc định `float64` (Double), còn các tầng PyTorch (`nn.Linear`, `nn.Conv2d`) mặc định `torch.float32` (Float). Ngoài ra, `torch.from_numpy(arr)` dùng chung bộ nhớ CPU (zero-copy) nên cần `.clone().float()` nếu muốn tách độc lập.\n2. **Dataset (`torch.utils.data.Dataset`):** Lớp trừu tượng quản lý dữ liệu theo từng mẫu. Một custom `Dataset` chỉ cần viết 3 phương thức: `__init__` (nạp hoặc lưu tensor đã chuẩn hóa), `__len__` (trả về số lượng mẫu $N$) và `__getitem__(idx)` (trả về cặp `(x_i, y_i)` cho một mẫu).\n3. **DataLoader (`torch.utils.data.DataLoader`):** Tự động lấy các chỉ số từ `Dataset`, gộp thành mini-batch kích thước `(B, ...)`, xáo trộn ngẫu nhiên mỗi epoch (`shuffle=True` cho Train, `False` cho Val/Test). Mặc định `drop_last=False`, nên nếu $N$ không chia hết cho `batch_size`, batch cuối cùng sẽ nhỏ hơn (ví dụ 400 mẫu với `batch_size=32` tạo 12 batch 32 và 1 batch cuối 16).\n4. **Module (`torch.nn.Module`):** Lớp cơ sở cho mọi mạng và tầng nơ-ron. Bắt buộc gọi `super().__init__()` trong `__init__` để PyTorch đăng ký các trọng số con vào `model.parameters()` và `model.state_dict()`, rồi cài đặt luồng tính toán trong `forward(x)`. Khi chạy suy luận hoặc huấn luyện, luôn gọi `model(x)` (kích hoạt hook của `nn.Module`), không gọi trực tiếp `model.forward(x)`.\n\n![Luồng xử lý cốt lõi trong PyTorch: Tensor, nn.Module và Autograd](/diagrams/dl-08.svg)\n\n**Quan sát hình:** Sơ đồ chia quy trình PyTorch làm hai nửa gắn kết: cột bên trái là dòng chảy dữ liệu từ `Dataset -> DataLoader` cấp từng mini-batch `X: (N, d) float32` và nhãn qua `.to(device)` vào `nn.Module`; cột bên phải là đồ thị tính toán động (Define-by-Run) ghi lại mỗi phép tính lúc `forward` để `loss.backward()` tính `.grad` cho từng tham số trước khi `optimizer.step()` cập nhật trọng số.\n\n## Thư viện sử dụng\n\n- `torch`: Khởi tạo tensor (`torch.tensor`, `torch.from_numpy`), quản lý thiết bị (`torch.device`), xây dựng kiến trúc (`nn.Module`, `nn.Sequential`, `nn.Linear`, `nn.ReLU`), hàm mất mát `nn.MSELoss` và bộ tối ưu `torch.optim.AdamW`.\n- `torch.utils.data` (`Dataset`, `DataLoader`): Đóng gói dữ liệu bảng `InsuranceDataset` và phân chia mini-batch tự động.\n- `numpy` & `scikit-learn`: Tiền xử lý bảng `medical_insurance.csv` trên tập Train rồi chuyển sang `float32` trước khi đưa vào `Dataset`.\n\n## Workflow thực tế\n\n1. **Chọn thiết bị nhất quán:** Khai báo `device = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")` rồi đưa cả `model.to(device)` và từng batch `bx, by = bx.to(device), by.to(device)`.\n2. **Đóng gói `Dataset` an toàn kiểu:** Ép `np.float32` cho đặc trưng đầu vào; với bài toán hồi quy hay phân loại nhị phân dùng `BCEWithLogitsLoss`, nhớ `.unsqueeze(1)` để nhãn từ `(N,)` khớp đầu ra `(N, 1)` của mô hình; với `CrossEntropyLoss` giữ nhãn 1D `(N,)` kiểu `torch.int64`.\n3. **Kiểm tra mô hình trước khi train:** In `model.named_parameters()`, tổng số tham số và một batch đầu từ `DataLoader` để bắt lỗi lệch shape hoặc sai dtype ngay trước vòng lặp huấn luyện.",
+    "summary": "## Tổng kết nhanh\n\n- NumPy mặc định `float64`, còn `nn.Linear` của PyTorch dùng `float32`; luôn ép `.astype(np.float32)` hoặc `.float()` trước khi đưa qua tầng mạng.\n- `torch.from_numpy(arr)` dùng chung bộ nhớ CPU (sửa mảng gốc làm đổi tensor); thêm `.clone()` khi muốn tách vùng nhớ độc lập.\n- Custom `Dataset` chỉ cần `__init__`, `__len__`, `__getitem__`; còn `DataLoader` tự gộp mini-batch và xáo trộn từng epoch (`shuffle=True` cho Train).\n- Mọi lớp con `nn.Module` phải gọi `super().__init__()` ở đầu `__init__`, gọi qua `model(x)` thay vì `model.forward(x)`, và kiểm tra tham số bằng `model.state_dict()`.",
+    "practice": "## Giải thích code mẫu theo khối\n\n- **Khối `tensor_bridge_and_device` (`inspect_tensors_and_bridge`):** Đối chiếu kiểu mặc định giữa `np.array` (`float64`) và `torch.tensor` (`float32`), chứng minh cơ chế chia sẻ vùng nhớ của `torch.from_numpy` khi gán `np_arr[0, 0] = 99.0` làm `t_shared[0, 0]` đổi theo trong khi `t_safe = t_shared.clone().float().to(device)` vẫn bảo toàn `1.0`. Đồng thời in ra 3 chuẩn shape bảng `(4, 3)`, ảnh NCHW `(1, 3, 8, 8)` và chuỗi `(2, 5, 16)`.\n- **Khối `custom_dataset_dataloader` (`InsuranceDataset`, `prepare_insurance_dataloaders`):** Tách `train_test_split(test_size=0.20)` trước trên `medical_insurance.csv`, chuẩn hóa cột số và mã hóa One-Hot cột chữ chỉ học từ tập Train, sau đó bọc vào `InsuranceDataset` (ép `float32` và `unsqueeze(1)` cho `charges_million`) và tạo `train_loader` (`shuffle=True`), `test_loader` (`shuffle=False`).\n- **Khối `nn_module_and_state` (`InsuranceMLP`, `inspect_module_and_batches`):** Xây dựng lớp `InsuranceMLP(nn.Module)` có kiểm tra tham số đầu vào dương, liệt kê từng tên, kích thước và số phần tử trong `named_parameters()`, đếm tổng `833` tham số, in danh sách khóa `state_dict()` và kiểm tra kích thước 13 batch từ `train_loader`.\n- **Khối `training_with_dataloader` (`train_insurance_demo`):** Đưa `InsuranceMLP` lên `device`, tối ưu `nn.MSELoss()` bằng `AdamW(lr=0.02, weight_decay=1e-3)` trong 30 epochs, theo dõi `Train RMSE` và `Test RMSE` qua hàm đánh giá đặt `model.eval()` cùng `torch.no_grad()`.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-08.py` trên CPU:\n\n```text\n=== 1. Tensor PyTorch, dtype float32/float64 và cầu nối NumPy ===\nThiết bị thực thi: cpu\nNumPy dtype=float64 | torch.tensor dtype=torch.float32 | from_numpy dtype=torch.float64\nSau khi sửa np_arr[0,0]=99 -> t_shared[0,0]=99.0, t_safe[0,0]=1.0\nShapes -> Bảng: (4, 3) | Ảnh NCHW: (1, 3, 8, 8) | Chuỗi: (2, 5, 16)\n\n=== 2. Custom Dataset, DataLoader và kiến trúc nn.Module ===\n  net.0.weight   | shape=(32, 8)  | numel=256\n  net.0.bias     | shape=(32,)    | numel=32\n  net.2.weight   | shape=(16, 32) | numel=512\n  net.2.bias     | shape=(16,)    | numel=16\n  net.4.weight   | shape=(1, 16)  | numel=16\n  net.4.bias     | shape=(1,)     | numel=1\nTổng số tham số học được: 833\nCác khóa trong state_dict: ['net.0.weight', 'net.0.bias', 'net.2.weight', 'net.2.bias', 'net.4.weight', 'net.4.bias']\nTrain DataLoader (400 mẫu, bs=32) -> 13 batch: [32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 16]\nBatch đầu: X=(32, 8) (torch.float32), y=(32, 1) (torch.float32)\n\n=== 3. Huấn luyện InsuranceMLP trên medical_insurance.csv ===\nEpoch 01 | Train RMSE=10.7081 | Test RMSE=11.6274\nEpoch 10 | Train RMSE=2.3914 | Test RMSE=2.2433\nEpoch 20 | Train RMSE=2.1680 | Test RMSE=2.0750\nEpoch 30 | Train RMSE=2.1941 | Test RMSE=2.1799\n```\n\nQuan sát bảng tham số: sau bước One-Hot trên tập Train của `medical_insurance.csv`, đầu vào có 8 chiều nên tầng `net.0` (`Linear(8, 32)`) có `32*8 = 256` trọng số và `32` bias, cộng hai tầng sau đạt tổng `833` tham số. Trong `train_loader` gồm 400 mẫu, 12 batch đầu đủ 32 mẫu và batch thứ 13 còn 16 mẫu. Chỉ sau 20 epochs, `Test RMSE` giảm từ `11.6274` xuống `2.0750` triệu đồng.\n\n## AI Coding Practice\n\nKhi nhờ AI viết pipeline dữ liệu cho PyTorch từ file CSV hoặc thư mục ảnh, hãy yêu cầu đầy đủ quy chuẩn an toàn về kiểu dữ liệu và bộ nhớ:\n\n```text\nHãy viết module PyTorch hoàn chỉnh cho datasets/medical_insurance.csv dự đoán cột charges_million:\n1. Tách train_test_split 80/20 (random_state=42) rồi mới fit ColumnTransformer trên tập Train.\n2. Tạo Custom Dataset kế thừa torch.utils.data.Dataset trả về (X_i float32, y_i float32 shape (1,)).\n3. Tạo DataLoader với shuffle=True cho Train và shuffle=False cho Test.\n4. Viết class InsuranceMLP kế thừa nn.Module có gọi super().__init__(), nhận in_dim động và đẩy qua device = cuda nếu có else cpu.\n5. Trước khi train, in batch_size của batch đầu, dtype và tổng số tham số trong model.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Lớp `Dataset` đã ép `X` và `y` về `float32`, đồng thời gọi `.unsqueeze(1)` cho nhãn hồi quy chưa?\n- [ ] `DataLoader` tập Test/Validation có đặt `shuffle=False` (tránh làm xáo trộn khi phân tích lỗi) không?\n- [ ] Lớp `nn.Module` có gọi `super().__init__()` trước khi gán `self.net = ...` không?\n- [ ] Khi chạy trên GPU, cả `model` lẫn mọi cặp `(bx, by)` lấy ra từ `DataLoader` có gọi `.to(device)` đồng bộ không?\n\n## Ghi chú triển khai thực tế\n\n- **Bẫy chia sẻ bộ nhớ khi chuyển đổi hàng loạt:** Trên CPU, `torch.from_numpy(arr)` nhanh vì không cấp phát thêm RAM, nhưng nếu phía sau vẫn chỉnh sửa `arr` tại chỗ (`inplace`) sẽ âm thầm làm biến dạng dữ liệu huấn luyện; dùng `.clone()` nếu `arr` còn thay đổi.\n- **Đừng quên `squeeze` hoặc `unsqueeze` khi tính MSE:** Nếu mô hình trả về `(B, 1)` còn `y` lại có shape `(B,)`, PyTorch sẽ tự phát sóng (broadcast) phép trừ thành ma trận `(B, B)` thay vì từng cặp mẫu một, dẫn tới loss sai hoàn toàn mà không hề báo lỗi.\n- **Lưu mô hình bằng `state_dict()`:** Khi lưu checkpoint, chỉ nên lưu `torch.save(model.state_dict(), path)` thay vì pickle toàn bộ đối tượng `model`, giúp mã nguồn sau này nạp lại bằng `torch.load(path, weights_only=True)` an toàn và không phụ thuộc đường dẫn module cũ.",
+    "deep": "## Kiến thức chuyên sâu (tùy chọn)\n\nVề mặt kiến trúc phần mềm, PyTorch phân biệt rạch ròi **Tensor dữ liệu gốc** trên CPU/GPU với cơ chế **Strided Memory View** và **Autograd Tape**:\n\n1. **Contiguous và Stride:** Các phép biến đổi trục như `.permute(0, 3, 1, 2)` hay `.transpose(1, 2)` không sao chép dữ liệu trong bộ nhớ mà chỉ đổi bảng bước nhảy `stride`. Tuy nhiên, các phép gọi `.view(...)` đòi hỏi vùng nhớ liền mạch (`is_contiguous() == True`); vì vậy khi xử lý tensor vừa `permute`, ta dùng `.reshape(...)` hoặc `.contiguous().view(...)` để tránh `RuntimeError`.\n2. **Cơ chế `set_to_none=True` trong `zero_grad`:** Thay vì điền số `0.0` vào toàn bộ các tensor `.grad` sau mỗi bước cập nhật, `optimizer.zero_grad(set_to_none=True)` giải phóng tham chiếu `.grad = None`, vừa giảm chi phí ghi bộ nhớ vừa tăng nhẹ tốc độ trên tập dữ liệu lớn.\n3. **Tối ưu đọc dữ liệu song song:** Khi huấn luyện ảnh/video lớn trên GPU, có thể đặt `num_workers > 0` và `pin_memory=True` trong `DataLoader` để luồng CPU đọc và chuẩn bị batch kế tiếp song song lúc GPU đang tính bước hiện tại (trên Windows hoặc notebook nhỏ CPU, `num_workers=0` ổn định và tránh lỗi đa tiến trình).\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *Datasets & DataLoaders, Build the Neural Network & Tensor Tutorial*, https://pytorch.org/tutorials/beginner/basics/data_tutorial.html.\n- PyTorch Contributors (`pytorch-docs`), *torch.nn.Module & Saving/Loading Models*, https://pytorch.org/docs/stable/generated/torch.nn.Module.html.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Chương 6: Builders' Guide - Layers and Modules), https://d2l.ai/chapter_builders-guide/model-construction.html."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Tensor PyTorch, cầu nối NumPy và `nn.Linear`",
-        "id": "tensor-pytorch-cau-noi-numpy-va-nn-linear"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Cơ chế Autograd và ví dụ tính bằng tay",
-        "id": "co-che-autograd-va-vi-du-tinh-bang-tay"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Thực hành `nn.Module`, `DataLoader` và vòng huấn luyện cơ bản",
-        "id": "thuc-hanh-nn-module-dataloader-va-vong-huan-luyen-co-ban"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Khi nào sử dụng và lỗi thường gặp",
-        "id": "khi-nao-su-dung-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Đồ thị tính toán động và cơ chế quản lý bộ nhớ của Autograd",
-        "id": "dao-sau-do-thi-tinh-toan-dong-va-co-che-quan-ly-bo-nho-cua-autograd"
+        "text": "Kiến thức chuyên sâu (tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 419,
-    "coreWords": 1022,
-    "deepWords": 332,
-    "defaultWords": 1441,
-    "totalWords": 1773,
-    "quickMinutes": 4,
-    "coreMinutes": 10
+    "quickWords": 644,
+    "summaryWords": 93,
+    "practiceWords": 552,
+    "deepWords": 253,
+    "defaultWords": 737,
+    "totalWords": 1542,
+    "quickMinutes": 5,
+    "practiceMinutes": 9,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/dl-08.svg",
   "quizzes": [
     {
       "id": "dl-08-q1",
       "type": "single_choice",
-      "question": "Giả sử `arr = np.array([1.0, 2.0, 3.0])` được tạo bằng NumPy và bạn gọi `t = torch.from_numpy(arr)`. Phát biểu nào sau đây đúng về `t`?",
+      "question": "Vì sao khi đưa mảng `X_np = np.array([[1.0, 2.0]])` mặc định của NumPy (`float64`) trực tiếp vào `nn.Linear(2, 4)` thông qua `torch.from_numpy(X_np)` lại dễ phát sinh lỗi `RuntimeError`?",
       "options": [
-        "`t` tự động được chuyển lên GPU nếu máy có CUDA",
-        "`t` có kiểu `torch.float64` và chia sẻ cùng vùng nhớ CPU với `arr`, nên sửa `arr[0]` sẽ làm `t[0]` đổi theo",
-        "`t` mặc định có `requires_grad=True` để sẵn sàng cho lan truyền ngược",
-        "`t` tự động được ép sang `torch.float32` và sao chép sang một vùng nhớ độc lập"
+        "Vì `torch.from_numpy` giữ nguyên dtype `torch.float64` của NumPy, trong khi trọng số `nn.Linear` mặc định là `torch.float32` nên không thể nhân ma trận lệch kiểu",
+        "Vì `torch.from_numpy` tự động đổi thứ tự chiều từ hàng sang cột",
+        "Vì `nn.Linear` chỉ chấp nhận tensor kiểu `torch.int64`",
+        "Vì `torch.from_numpy` luôn ép chuyển tensor lên GPU ngay lập tức"
       ],
-      "correctAnswer": 1,
-      "explanation": "`torch.from_numpy(arr)` tạo tensor dùng chung vùng nhớ CPU (zero-copy) và giữ nguyên kiểu `float64` của NumPy; muốn tách vùng nhớ và đổi kiểu cần gọi `.clone().float()`."
+      "correctAnswer": 0,
+      "explanation": "`torch.from_numpy` chia sẻ trực tiếp bộ nhớ CPU nên giữ nguyên kiểu `float64` từ NumPy; cần ép `.float()` hoặc `.astype(np.float32)` để khớp với trọng số `float32` của `nn.Linear`."
     },
     {
       "id": "dl-08-q2",
-      "type": "single_choice",
-      "question": "Một tập dữ liệu gồm `100` mẫu được đưa vào `DataLoader(dataset, batch_size=32, shuffle=True)` (mặc định `drop_last=False`). Khi lặp qua một epoch, `DataLoader` sinh ra bao nhiêu mini-batch và kích thước batch cuối cùng bằng bao nhiêu?",
-      "options": [
-        "4 mini-batch đều có kích thước 25",
-        "3 mini-batch đều có kích thước 32 và bỏ qua 4 mẫu dư",
-        "4 mini-batch có kích thước lần lượt là 32, 32, 32, 4",
-        "3 mini-batch có kích thước lần lượt là 32, 32, 36"
-      ],
-      "correctAnswer": 2,
-      "explanation": "Với `drop_last=False` mặc định, `DataLoader` chia `100 = 32 * 3 + 4` thành 3 mini-batch đầy `32` mẫu và 1 mini-batch phần dư cuối gồm `4` mẫu, tổng cộng `4` mini-batch."
+      "type": "true_false",
+      "question": "Một lớp con kế thừa `nn.Module` tự định nghĩa bắt buộc phải gọi `super().__init__()` trong `__init__`, cài đặt phương thức `forward()`, nhưng không cần định nghĩa lại `__call__` vì PyTorch sẽ tự quản lý hook khi gọi `model(x)`.",
+      "correctAnswer": true,
+      "explanation": "Đúng. `super().__init__()` khởi tạo sổ đăng ký `_parameters` và `_modules` để `model.parameters()` và `.to(device)` thu thập được tham số; còn khi chạy mô hình luôn gọi `model(x)` thay vì gọi trực tiếp `model.forward(x)`."
     },
     {
       "id": "dl-08-q3",
       "type": "code_output",
-      "question": "Đoạn code PyTorch sau in ra tổng số tham số học được (`numel()`) là bao nhiêu?\n```python\nimport torch.nn as nn\n\nclass Net(nn.Module):\n    def __init__(self):\n        super().__init__()\n        self.net = nn.Sequential(\n            nn.Linear(4, 16),\n            nn.ReLU(),\n            nn.Linear(16, 3),\n        )\n\nmodel = Net()\nprint(sum(p.numel() for p in model.parameters()))\n```",
+      "question": "Cho `np_arr = np.array([[1.0, 2.0]])`, `t_shared = torch.from_numpy(np_arr)` và `t_safe = t_shared.clone().float()`. Sau khi gán `np_arr[0, 0] = 99.0`, giá trị `t_shared[0, 0].item()` và `t_safe[0, 0].item()` lần lượt là bao nhiêu?",
       "options": [
-        "128",
-        "112",
-        "83",
-        "131"
+        "`1.0` và `99.0`",
+        "`1.0` và `1.0`",
+        "`99.0` và `99.0`",
+        "`99.0` và `1.0`"
       ],
       "correctAnswer": 3,
-      "explanation": "`Linear(4, 16)` có `4 * 16 + 16 = 80` tham số, `ReLU()` có `0`, và `Linear(16, 3)` có `16 * 3 + 3 = 51`; tổng cộng là `131`."
+      "explanation": "`torch.from_numpy` dùng chung vùng nhớ (zero-copy) nên `t_shared` phản ánh ngay `99.0`, còn `t_safe` đã gọi `.clone()` tạo vùng nhớ độc lập nên vẫn giữ `1.0`."
     },
     {
       "id": "dl-08-q4",
       "type": "single_choice",
-      "question": "Trong chu trình đánh giá mô hình trên tập kiểm tra trong PyTorch, sự khác nhau giữa `model.eval()` và `with torch.no_grad():` là gì?",
+      "question": "Khi dùng `DataLoader(train_ds, batch_size=32, shuffle=True)` trên 400 mẫu huấn luyện, tổng số batch và kích thước của batch cuối cùng trong 1 epoch là bao nhiêu?",
       "options": [
-        "`model.eval()` chuyển hành vi các tầng như Dropout và BatchNorm sang chế độ suy luận, còn `torch.no_grad()` tắt việc xây dựng đồ thị Autograd để tiết kiệm bộ nhớ",
-        "`model.eval()` tự động tắt đồ thị Autograd nên không cần `torch.no_grad()`, còn `torch.no_grad()` chỉ khóa Dropout",
-        "Hai lệnh này hoàn toàn giống nhau và chỉ cần gọi một trong hai",
-        "`model.eval()` đặt `requires_grad=False` vĩnh viễn cho mọi tham số, còn `torch.no_grad()` xóa `.grad` cũ"
+        "12 batch, batch cuối có 16 mẫu",
+        "13 batch, batch cuối có 16 mẫu (vì `drop_last=False` mặc định)",
+        "12 batch, batch cuối có 32 mẫu vì PyTorch tự bỏ 16 mẫu lẻ",
+        "13 batch, tất cả 13 batch đều tự nhân bản lên 32 mẫu"
       ],
-      "correctAnswer": 0,
-      "explanation": "`model.eval()` chỉ đổi hành vi của Dropout và BatchNorm, còn `torch.no_grad()` tắt theo dõi đồ thị Autograd, nên khi kiểm định bắt buộc phải kết hợp cả hai."
+      "correctAnswer": 1,
+      "explanation": "Với 400 mẫu và `batch_size=32`, có 12 batch đầy (384 mẫu) cộng thêm 1 batch dư 16 mẫu vì mặc định `drop_last=False`, tổng cộng 13 batch."
     }
   ],
   "exercises": [
     {
       "id": "dl-08-ex1",
-      "title": "Cài đặt nn.Module và một bước cập nhật Autograd trong PyTorch",
-      "prompt": "Hãy hoàn thiện lớp `MiniMLP(nn.Module)` (kiến trúc `Linear(in_dim, hidden_dim) -> ReLU -> Linear(hidden_dim, out_dim)`, kiểm tra `in_dim > 0`, `hidden_dim > 0`, `out_dim >= 2` trong `__init__` và đầu vào `x` 2D `(N, in_dim)` với `N >= 1` trong `forward`, trả về raw logits) và hàm `run_single_sgd_step(model, X, y, lr=0.1)`. Hàm `run_single_sgd_step` phải kiểm tra `X`, `y` là `torch.Tensor`, `X` có dạng 2D `(N, in_dim)` với `N >= 1`, `y` là tensor 1D kiểu `torch.long` độ dài `N`, và `lr > 0` (ném `ValueError` nếu sai), sau đó gọi `model.zero_grad()`, tính `nn.CrossEntropyLoss()(logits, y)`, gọi `loss.backward()`, cập nhật tham số bằng `with torch.no_grad(): param -= lr * param.grad`, và trả về `(round(float(loss.item()), 6), tuple(logits.shape))`.",
-      "starterCode": "import torch\nimport torch.nn as nn\n\nclass MiniMLP(nn.Module):\n    def __init__(self, in_dim: int, hidden_dim: int, out_dim: int) -> None:\n        super().__init__()\n        # Viết code khởi tạo fc1, act, fc2 tại đây\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        # Viết code lượt xuôi tại đây\n        pass\n\ndef run_single_sgd_step(model: MiniMLP, X: torch.Tensor, y: torch.Tensor, lr: float = 0.1):\n    # Viết code thực hiện 1 bước huấn luyện tại đây\n    pass\n\ntorch.manual_seed(42)\nnet = MiniMLP(in_dim=3, hidden_dim=4, out_dim=2)\nX_sample = torch.tensor([[1.0, -0.5, 0.2], [0.0, 1.5, -1.0]], dtype=torch.float32)\ny_sample = torch.tensor([0, 1], dtype=torch.long)\nloss_val, logits_shape = run_single_sgd_step(net, X_sample, y_sample, lr=0.1)\nprint(f'Loss = {loss_val} | logits_shape = {logits_shape}')",
-      "sampleInput": "in_dim=3, hidden_dim=4, out_dim=2, X=[[1.0, -0.5, 0.2], [0.0, 1.5, -1.0]], y=[0, 1], lr=0.1, seed=42",
-      "sampleOutput": "Loss = 0.764897 | logits_shape = (2, 2)",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Tính số batch, tổng tham số nn.Module và chia sẻ bộ nhớ",
+      "dataset": "Đoạn code PyTorch Dataset, DataLoader và nn.Module",
+      "prompt": "Đọc đoạn code dưới đây và hoàn thành `analyze_dataloader_module()` trả về dict gồm 4 khóa:\n1. `'num_batches'`: Số batch mỗi epoch khi `N=100`, `batch_size=32`, `drop_last=False`.\n2. `'last_batch_size'`: Số mẫu trong batch cuối cùng.\n3. `'param_count'`: Tổng số tham số học được (gồm weight và bias) của `nn.Sequential(nn.Linear(8, 13), nn.ReLU(), nn.Linear(13, 1))`.\n4. `'shares_memory'`: Bool cho biết `torch.from_numpy(x_np)` có dùng chung vùng nhớ CPU với `x_np` hay không.",
+      "starterCode": "def analyze_dataloader_module() -> dict[str, object]:\n    # Code tham khảo:\n    # loader = DataLoader(TensorDataset(X, y), batch_size=32, shuffle=True, drop_last=False) # len(X)=100\n    # model = nn.Sequential(nn.Linear(8, 13), nn.ReLU(), nn.Linear(13, 1))\n    # t = torch.from_numpy(x_np)\n    return {\n        \"num_batches\": 0,\n        \"last_batch_size\": 0,\n        \"param_count\": 0,\n        \"shares_memory\": None,\n    }\n\nprint(analyze_dataloader_module())",
+      "sampleInput": "N=100, batch_size=32, MLP 8 -> 13 -> 1",
+      "sampleOutput": "{'num_batches': 4, 'last_batch_size': 4, 'param_count': 131, 'shares_memory': True}",
       "hints": [
-        "Trong `MiniMLP.__init__`, gọi `super().__init__()` trước rồi khai báo `self.fc1 = nn.Linear(in_dim, hidden_dim)`, `self.act = nn.ReLU()`, `self.fc2 = nn.Linear(hidden_dim, out_dim)`. Nhớ không đặt `nn.Softmax` ở cuối `forward`.",
-        "Trong `run_single_sgd_step`, kiểm tra `X.ndim == 2`, `X.shape[0] >= 1`, `X.shape[1] == model.fc1.in_features`, `y.ndim == 1`, `y.shape[0] == X.shape[0]`, `y.dtype == torch.long`, và `lr > 0`; nếu sai hãy `raise ValueError(...)`.",
-        "Gọi `model.zero_grad()`, tính `logits = model(X)`, `loss = nn.CrossEntropyLoss()(logits, y)`, chạy `loss.backward()`, rồi dùng `with torch.no_grad():` lặp qua `model.parameters()` để trừ `lr * param.grad`."
+        "`100 = 3 * 32 + 4` nên có 4 batch và batch cuối chứa 4 mẫu vì `drop_last=False`.",
+        "Tổng tham số gồm `Linear(8, 13)` có `8*13 + 13 = 117`, `ReLU` có `0` và `Linear(13, 1)` có `13*1 + 1 = 14`, tổng cộng `131`."
       ],
-      "solution": "import torch\nimport torch.nn as nn\n\nclass MiniMLP(nn.Module):\n    def __init__(self, in_dim: int, hidden_dim: int, out_dim: int) -> None:\n        super().__init__()\n        if in_dim <= 0 or hidden_dim <= 0 or out_dim < 2:\n            raise ValueError(\"in_dim, hidden_dim phải > 0 và out_dim phải >= 2.\")\n        self.fc1 = nn.Linear(in_dim, hidden_dim)\n        self.act = nn.ReLU()\n        self.fc2 = nn.Linear(hidden_dim, out_dim)\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        if x.ndim != 2 or x.shape[0] == 0:\n            raise ValueError(\"Tensor đầu vào x phải có dạng 2D (N, in_dim) với N >= 1.\")\n        return self.fc2(self.act(self.fc1(x)))\n\ndef run_single_sgd_step(model: MiniMLP, X: torch.Tensor, y: torch.Tensor, lr: float = 0.1):\n    if not isinstance(X, torch.Tensor) or not isinstance(y, torch.Tensor):\n        raise ValueError(\"X và y phải là torch.Tensor.\")\n    if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] != model.fc1.in_features:\n        raise ValueError(\"Kích thước X không khớp (N, in_dim) với N >= 1.\")\n    if y.ndim != 1 or y.shape[0] != X.shape[0] or y.dtype != torch.long:\n        raise ValueError(\"Nhãn y phải là tensor 1D kiểu torch.long có độ dài N.\")\n    if lr <= 0.0:\n        raise ValueError(\"Tốc độ học lr phải lớn hơn 0.\")\n    model.zero_grad()\n    logits = model(X)\n    loss = nn.CrossEntropyLoss()(logits, y)\n    loss.backward()\n    with torch.no_grad():\n        for param in model.parameters():\n            if param.grad is not None:\n                param -= lr * param.grad\n    return round(float(loss.item()), 6), tuple(logits.shape)",
+      "solution": "def analyze_dataloader_module() -> dict[str, object]:\n    return {\n        \"num_batches\": 4,\n        \"last_batch_size\": 4,\n        \"param_count\": 131,\n        \"shares_memory\": True,\n    }",
+      "explanation": "Với 100 mẫu và `batch_size=32`, có 4 batch với batch cuối gồm 4 mẫu (`100 % 32 = 4`); mạng `8 -> 13 -> 1` có tổng `131` tham số và `torch.from_numpy` dùng chung bộ nhớ CPU với mảng NumPy gốc.",
       "rubric": [
-        "Định nghĩa đúng lớp `MiniMLP(nn.Module)` có `super().__init__()` và trả về raw logits kích thước `(N, out_dim)`.",
-        "Kiểm tra đầy đủ điều kiện kích thước, kiểu dữ liệu của `X`, `y` và giá trị dương của `lr` bằng `ValueError`.",
-        "Thực hiện đúng thứ tự `zero_grad()`, `forward`, `CrossEntropyLoss`, `backward()` và cập nhật tham số trong `torch.no_grad()`."
+        "Tính đúng số lượng batch và kích thước batch cuối cùng khi `drop_last=False`.",
+        "Xác định đúng số tham số khớp cấu trúc trong bài và hiểu `torch.from_numpy` chia sẻ vùng nhớ."
+      ]
+    },
+    {
+      "id": "dl-08-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Viết Custom Dataset ép kiểu float32 và shape chuẩn",
+      "dataset": "Mảng NumPy đầu vào (N, d) và nhãn 1D (N,)",
+      "prompt": "Hoàn thiện lớp `CustomTabularDataset(Dataset)` sao cho:\n- Kiểm tra `X` phải là mảng 2D `(N, d)` và `y` phải là 1D `(N,)` cùng số mẫu `N` (ném `ValueError` nếu sai).\n- Chuyển `X` thành tensor `float32` độc lập bộ nhớ (`.clone()`), chuyển `y` thành tensor `float32` và `unsqueeze(1)` thành shape `(N, 1)`.\n- Cài đặt đầy đủ `__len__` và `__getitem__`.",
+      "starterCode": "import numpy as np\nimport torch\nfrom torch.utils.data import DataLoader, Dataset\n\nclass CustomTabularDataset(Dataset):\n    def __init__(self, X: np.ndarray, y: np.ndarray) -> None:\n        # Chỉnh sửa để kiểm tra shape, ép float32 và reshape y thành (N, 1)\n        pass\n\n    def __len__(self) -> int:\n        pass\n\n    def __getitem__(self, idx: int):\n        pass\n\nds = CustomTabularDataset(np.ones((10, 4), dtype=np.float64), np.arange(10, dtype=np.float64))\nbx, by = next(iter(DataLoader(ds, batch_size=4, shuffle=False)))\nprint({\"len\": len(ds), \"bx_shape\": tuple(bx.shape), \"bx_dtype\": str(bx.dtype), \"by_shape\": tuple(by.shape)})",
+      "sampleInput": "X float64 (10, 4), y float64 (10,)",
+      "sampleOutput": "{'len': 10, 'bx_shape': (4, 4), 'bx_dtype': 'torch.float32', 'by_shape': (4, 1)}",
+      "hints": [
+        "Ép `np.asarray(X, dtype=np.float32)` và `np.asarray(y, dtype=np.float32)` ngay trong `__init__`.",
+        "Gọi `.clone()` sau `torch.from_numpy(...)` và dùng `.unsqueeze(1)` trên `self.y`."
+      ],
+      "solution": "class CustomTabularDataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):\n    def __init__(self, X: np.ndarray, y: np.ndarray) -> None:\n        X_arr = np.asarray(X, dtype=np.float32)\n        y_arr = np.asarray(y, dtype=np.float32)\n        if X_arr.ndim != 2 or y_arr.ndim != 1 or X_arr.shape[0] != y_arr.shape[0]:\n            raise ValueError(\"X phải là 2D (N, d) và y phải là 1D (N,).\")\n        self.X = torch.from_numpy(X_arr).clone()\n        self.y = torch.from_numpy(y_arr).clone().unsqueeze(1)\n\n    def __len__(self) -> int:\n        return int(self.X.shape[0])\n\n    def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor]:\n        return self.X[idx], self.y[idx]",
+      "explanation": "`CustomTabularDataset` bảo vệ pipeline khỏi lỗi lệch kiểu `float64`/`float32` và đảm bảo nhãn hồi quy trả về từng mẫu có shape `(1,)` để ghép batch thành `(B, 1)`.",
+      "rubric": [
+        "Kiểm tra đúng số chiều 2D/1D và khớp số mẫu `X.shape[0] == y.shape[0]`.",
+        "Chuyển `X` và `y` sang `torch.float32` bằng bản sao độc lập và `y` có shape `(N, 1)`.",
+        "Cài đặt đúng `__len__` và `__getitem__` tương thích `DataLoader`."
+      ]
+    },
+    {
+      "id": "dl-08-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi quên super().__init__(), lệch dtype và quên zero_grad()",
+      "dataset": "Batch nhỏ 2 mẫu, 3 đặc trưng, 2 lớp",
+      "prompt": "Đoạn code gợi ý mắc 3 lỗi kinh điển: (1) lớp `nn.Module` thiếu `super().__init__()`, (2) đưa `X_np` kiểu `float64` vào `nn.Linear`, và (3) thiếu `optimizer.zero_grad()` trước khi `backward()`. Hãy sửa hoàn chỉnh hàm `fixed_module_and_step(X_np, y_np)` dùng `CleanNet` (`in_dim -> 8 -> 2` với `ReLU`), `torch.manual_seed(42)`, `CrossEntropyLoss()` và `SGD(lr=0.1)` chạy 1 bước, trả về `logits_shape`, `loss` (làm tròn 4 chữ số) và `dtype`.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\n\ndef fixed_module_and_step(X_np: np.ndarray, y_np: np.ndarray) -> dict[str, object]:\n    # Code lỗi cần sửa:\n    # 1. class CleanNet quên gọi super().__init__()\n    # 2. X_t giữ dtype float64 của NumPy\n    # 3. Quên optimizer.zero_grad(set_to_none=True)\n    pass\n\nprint(fixed_module_and_step(np.array([[1.0, -0.5, 0.2], [0.0, 1.5, -1.0]]), np.array([0, 1])))",
+      "sampleInput": "X_np shape (2, 3), y_np=[0, 1]",
+      "sampleOutput": "{'logits_shape': (2, 2), 'loss': 0.686, 'dtype': 'torch.float32'}",
+      "hints": [
+        "Luôn đặt `super().__init__()` ở dòng đầu tiên trong `__init__` của lớp kế thừa `nn.Module`.",
+        "Ép `X_np` sang `np.float32` và `y_np` sang `np.int64` (cho `CrossEntropyLoss`).",
+        "Đặt `torch.manual_seed(42)` trước khi khởi tạo `CleanNet` để kết quả khớp hoàn toàn."
+      ],
+      "solution": "def fixed_module_and_step(X_np: np.ndarray, y_np: np.ndarray) -> dict[str, object]:\n    class CleanNet(nn.Module):\n        def __init__(self, in_dim: int) -> None:\n            super().__init__()\n            self.fc1 = nn.Linear(in_dim, 8)\n            self.act = nn.ReLU()\n            self.fc2 = nn.Linear(8, 2)\n\n        def forward(self, x: torch.Tensor) -> torch.Tensor:\n            return self.fc2(self.act(self.fc1(x)))\n\n    torch.manual_seed(42)\n    X_t = torch.from_numpy(np.asarray(X_np, dtype=np.float32)).clone()\n    y_t = torch.from_numpy(np.asarray(y_np, dtype=np.int64)).clone()\n    model = CleanNet(in_dim=X_t.shape[1])\n    criterion = nn.CrossEntropyLoss()\n    optimizer = torch.optim.SGD(model.parameters(), lr=0.1)\n    model.train()\n    optimizer.zero_grad(set_to_none=True)\n    logits = model(X_t)\n    loss = criterion(logits, y_t)\n    loss.backward()\n    optimizer.step()\n    return {\"logits_shape\": tuple(logits.shape), \"loss\": round(float(loss.item()), 4), \"dtype\": str(logits.dtype)}",
+      "explanation": "`super().__init__()` cho phép `nn.Module` đăng ký các tầng con, ép `float32`/`int64` giúp `Linear` và `CrossEntropyLoss` chạy đúng, và `zero_grad(set_to_none=True)` xóa gradient trước mỗi bước cập nhật.",
+      "rubric": [
+        "Gọi `super().__init__()` đúng chuẩn trong `CleanNet`.",
+        "Chuyển `X_t` về `float32` và `y_t` về `int64`.",
+        "Thực hiện đúng thứ tự `zero_grad -> forward -> loss -> backward -> step`."
+      ]
+    },
+    {
+      "id": "dl-08-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Đóng gói TensorDataset, DataLoader và chạy 1 epoch chuẩn",
+      "dataset": "Dữ liệu bảng tổng hợp 70 mẫu, 5 đặc trưng, 2 lớp",
+      "prompt": "Viết hàm `run_dataloader_epoch_demo()` tạo 70 mẫu bảng bằng `rng = np.random.default_rng(42)`, `X_np = rng.normal(size=(70, 5)).astype(np.float32)`, nhãn `y_np = (X_np[:, 0] + 0.5 * X_np[:, 1] > 0).astype(np.int64)`. Đóng gói vào `TensorDataset` và `DataLoader(batch_size=20, shuffle=False)`, khởi tạo với `torch.manual_seed(42)` mô hình `nn.Sequential(nn.Linear(5, 12), nn.ReLU(), nn.Linear(12, 2))`, tối ưu `AdamW(lr=0.01)` qua 1 epoch với `CrossEntropyLoss()`. Trả về `total_params`, `batch_count`, `first_batch_loss` và `last_batch_loss` làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\nfrom torch.utils.data import DataLoader, TensorDataset\n\ndef run_dataloader_epoch_demo() -> dict[str, object]:\n    # Tạo dữ liệu, TensorDataset, DataLoader và chạy 1 epoch huấn luyện\n    pass\n\nprint(run_dataloader_epoch_demo())",
+      "sampleInput": "70 mẫu, 5 chiều, batch_size=20",
+      "sampleOutput": "{'total_params': 98, 'batch_count': 4, 'first_batch_loss': 0.6884, 'last_batch_loss': 0.49}",
+      "hints": [
+        "Tổng tham số của `5 -> 12 -> 2` gồm `(5*12 + 12) + (12*2 + 2) = 72 + 26 = 98`.",
+        "70 mẫu chia `batch_size=20` cho đúng 4 batch (`[20, 20, 20, 10]`)."
+      ],
+      "solution": "def run_dataloader_epoch_demo() -> dict[str, object]:\n    rng = np.random.default_rng(42)\n    X_np = rng.normal(size=(70, 5)).astype(np.float32)\n    y_np = (X_np[:, 0] + 0.5 * X_np[:, 1] > 0).astype(np.int64)\n    ds = TensorDataset(torch.from_numpy(X_np), torch.from_numpy(y_np))\n    loader = DataLoader(ds, batch_size=20, shuffle=False)\n    torch.manual_seed(42)\n    model = nn.Sequential(nn.Linear(5, 12), nn.ReLU(), nn.Linear(12, 2))\n    criterion = nn.CrossEntropyLoss()\n    optimizer = torch.optim.AdamW(model.parameters(), lr=0.01)\n    batch_losses: list[float] = []\n    model.train()\n    for bx, by in loader:\n        optimizer.zero_grad(set_to_none=True)\n        loss = criterion(model(bx), by)\n        loss.backward()\n        optimizer.step()\n        batch_losses.append(round(float(loss.item()), 4))\n    return {\n        \"total_params\": sum(p.numel() for p in model.parameters()),\n        \"batch_count\": len(batch_losses),\n        \"first_batch_loss\": batch_losses[0],\n        \"last_batch_loss\": batch_losses[-1],\n    }",
+      "explanation": "Chỉ trong 1 epoch gồm 4 mini-batch liên tiếp với `AdamW`, loss giảm rõ từ `0.6884` ở batch đầu xuống `0.49` ở batch cuối.",
+      "rubric": [
+        "Sinh đúng dữ liệu tái lập bằng `default_rng(42)` và đóng gói qua `TensorDataset`/`DataLoader`.",
+        "Chạy đủ 4 bước cập nhật trong 1 epoch với `zero_grad -> backward -> step`.",
+        "Trả về đúng `total_params=98`, `batch_count=4`, `first_batch_loss` và `last_batch_loss`."
       ]
     }
   ],

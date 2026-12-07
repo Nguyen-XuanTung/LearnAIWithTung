@@ -1,15 +1,14 @@
 {
   "id": "nlp-02",
   "slug": "bag-of-words-tfidf",
-  "course": "natural-language-processing",
+  "course": "nlp",
   "order": 2,
-  "title": "Bag of Words và TF-IDF",
-  "englishTitle": "Bag of Words and TF-IDF",
+  "title": "Bag of Words và TF-IDF với scikit-learn",
+  "englishTitle": "BoW & TF-IDF with scikit-learn",
   "difficulty": "beginner",
-  "estimatedMinutes": 11,
+  "estimatedMinutes": 12,
   "prerequisites": [
     "nlp-01",
-    "fnd-04",
     "ml-02"
   ],
   "tags": [
@@ -21,140 +20,251 @@
     "slp3",
     "sklearn"
   ],
+  "libraries": [
+    "pandas",
+    "scikit-learn"
+  ],
+  "objectives": [
+    "Biến đổi văn bản thành ma trận thưa bằng CountVectorizer và TfidfVectorizer.",
+    "Chỉnh tham số ngram_range, min_df, max_df và chặn rò rỉ từ vựng khi chỉ fit trên tập train."
+  ],
   "playground": "tfidf-explorer",
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Bag of Words (BoW)** và **TF-IDF** biến văn bản có độ dài bất kỳ thành vector số thực cùng số chiều, kết hợp **Cosine Similarity** để đo độ tương đồng theo hướng.\n\nCả hai đưa văn bản thô vào mô hình học máy cổ điển và hệ thống tìm kiếm từ khóa. Trong tiếng Việt, nếu chỉ đếm tần suất thô, các từ phổ biến xuất hiện ở mọi tài liệu sẽ lấn át từ khóa đặc trưng, còn văn bản dài dễ làm lệch phép so sánh so với văn bản ngắn cùng chủ đề.\n\n![Sơ đồ đường ống chuyển văn bản thành vector Bag of Words, tính trọng số TF-IDF chuẩn hóa L2 và đo độ tương đồng Cosine](/diagrams/nlp-02.svg)\n\n**Quan sát hình:** Trên ba tài liệu (`V = 5`), quy trình đi qua ba bước: đếm ma trận BoW, nhân trọng số `smooth_idf` kèm chuẩn hóa $\\ell_2$ ($\\lVert \\hat{v} \\rVert_2 = 1$) lưu dạng thưa CSR, và xếp hạng truy vấn `q` bằng tích vô hướng.\n\n**Công thức quan trọng nhất:** Trọng số TF-IDF làm mịn và Cosine Similarity được tính theo:\n\n$$w_{t, d} = \\text{tf}(t, d) \\cdot \\left(\\ln\\frac{1 + N}{1 + \\text{df}(t)} + 1\\right), \\qquad \\cos(u, v) = \\frac{u^\\top v}{\\lVert u \\rVert_2 \\, \\lVert v \\rVert_2}$$\n\nTừ lặp lại nhiều trong $d$ nhưng ít xuất hiện trên kho $N$ văn bản ($\\text{df}(t)$ nhỏ) nhận trọng số cao, còn chuẩn hóa $\\ell_2$ giữ phép đo bất biến với độ dài.\n\n**Khi nào nên sử dụng:** Chọn TF-IDF + Cosine cho tìm kiếm từ khóa và phân loại tuyến tính; dùng BoW khi cần đếm tần suất thô cho Naive Bayes (`nlp-03`). Cả hai mất trật tự từ với unigram (`\"đúng không hề sai\"` trùng `\"sai không hề đúng\"`), cần thêm bigram.\n\n| Phương pháp | Trọng số | Phù hợp cho | Hạn chế |\n| --- | --- | --- | --- |\n| **BoW** | Đếm tần suất nguyên | Baseline đơn giản, Naive Bayes | Từ đại trà lấn át, nhạy độ dài |\n| **TF-IDF** | $\\text{tf}\\cdot\\text{idf}$ chuẩn $\\ell_2$ | Tìm kiếm từ khóa, phân loại | Mất trật tự từ nếu chỉ 1-gram |\n\n**Ví dụ đơn giản:** Với `V = 5`, từ phổ biến `học_máy` (`df = 3`) có `smooth_idf = 1.00`, còn `dữ_liệu` (`df = 1`) đạt `1.6931`. Truy vấn `\"tìm_kiếm vector\"` đạt Cosine `0.905` với tài liệu khớp chủ đề, và giữ nguyên `1.0000` khi nhân đôi văn bản (trái với Euclid vọt lên `2.2361`).",
-    "core": "## Từ túi từ rời rạc đến trọng số TF-IDF\n\nNối tiếp bước chuẩn hóa Unicode `NFC` và tách từ ghép ở `nlp-01` cùng kiến thức không gian vector, chuẩn $\\ell_2$ và tích vô hướng ở `fnd-04`, bài toán đặt ra là ánh xạ các văn bản dài ngắn khác nhau vào cùng không gian $\\mathbb{R}^V$ để tính toán hoặc đưa vào mô hình tuyến tính (`ml-02`).\n\nNếu chỉ đếm thô (BoW), hai sai lệch xảy ra ngay lập tức: các từ xuất hiện ở hầu hết tài liệu mang ít thông tin phân biệt nhưng lại có tần suất lớn, và việc lặp lại toàn bộ một văn bản làm khoảng cách Euclid tăng vọt dù chủ đề không đổi. Bảng dưới đây đối chiếu trực tiếp hai biểu diễn:\n\n| Tiêu chí | Bag of Words (BoW) | TF-IDF (Term Frequency - Inverse Document Frequency) |\n| --- | --- | --- |\n| Giá trị mỗi phần tử | Số nguyên đếm thô $\\text{count}(t, d)$ | Trọng số thực $\\text{tf}(t, d) \\cdot \\text{idf}(t)$, thường kèm chuẩn hóa $\\ell_2$ |\n| Xử lý từ phổ biến toàn kho | Không giảm trọng số; từ xuất hiện dày đặc dễ chi phối vector | Hạ trọng số mạnh các từ có $\\text{df}(t)$ lớn, tôn vinh từ khóa hiếm |\n| Ảnh hưởng độ dài văn bản | Vector dài hơn có chuẩn $\\ell_2$ lớn hơn, lệch khoảng cách Euclid | Chuẩn hóa $\\ell_2$ triệt tiêu ảnh hưởng độ dài khi đo Cosine |\n| Kiểm soát nhồi nhét từ khóa | Tăng tuyến tính theo số lần lặp lại | Tùy chọn `sublinear_tf=True` nén theo logarit $1 + \\ln(\\text{count})$ |\n| Thứ tự từ và từ đồng nghĩa | Bỏ qua thứ tự từ (trừ khi thêm N-gram); không nhận ra từ đồng nghĩa | Vẫn bỏ qua thứ tự từ; cần `ngram_range=(1, 2)` hoặc Embedding |\n\nBạn có thể thử thay đổi tần suất từ và quan sát điểm số ngay trên công cụ tương tác `tfidf-explorer`.\n\n## Công thức TF-IDF, chuẩn hóa $\\ell_2$ và Cosine Similarity\n\nCho kho gồm $N$ văn bản $\\mathcal{D}$ và từ vựng $\\mathcal{V}$ kích thước $V = \\lvert \\mathcal{V} \\rvert$. Gọi $\\text{count}(t_j, d_i) \\in \\mathbb{Z}_{\\ge 0}$ là số lần xuất hiện của token $t_j$ trong văn bản $d_i$, tạo nên ma trận đếm thưa $X_{\\text{BoW}} \\in \\mathbb{R}^{N \\times V}$.\n\nThành phần **TF** có hai dạng phổ biến: TF tuyến tính $\\text{tf}(t, d) = \\text{count}(t, d)$ và TF dưới tuyến tính (`sublinear_tf=True`) giúp giảm tác động khi một từ bị lặp quá nhiều lần:\n\n$$\n\\text{tf}_{\\text{sub}}(t, d) = \\begin{cases} 1 + \\ln\\big(\\text{count}(t, d)\\big), & \\text{nếu } \\text{count}(t, d) > 0 \\\\ 0, & \\text{ngược lại} \\end{cases}\n$$\n\nThành phần **IDF** dựa trên số văn bản chứa từ $t$, ký hiệu $\\text{df}(t) = \\lvert \\{d \\in \\mathcal{D} : t \\in d\\} \\rvert$. Công thức sách giáo khoa $\\log_{10}(N / \\text{df}(t))$ đưa từ xuất hiện ở mọi văn bản ($\\text{df} = N$) về `0` và lỗi nếu $\\text{df} = 0$. Do đó `scikit-learn` mặc định dùng `smooth_idf=True`:\n\n$$\n\\text{idf}_{\\text{sklearn}}(t) = \\ln\\!\\left(\\frac{1 + N}{1 + \\text{df}(t)}\\right) + 1, \\qquad v_{d, j} = \\text{tf}(t_j, d) \\cdot \\text{idf}(t_j)\n$$\n\nSau đó, chuẩn hóa từng vector tài liệu theo chuẩn $\\ell_2$ (giữ nguyên vector $0$ nếu chuẩn bằng $0$) giúp **Cosine Similarity** giữa hai vector bất kỳ rút gọn thành tích vô hướng đơn giản trên mặt cầu đơn vị:\n\n$$\n\\hat{v}_d = \\frac{v_d}{\\|v_d\\|_2}, \\qquad \\cos(u, v) = \\frac{u^\\top v}{\\|u\\|_2 \\, \\|v\\|_2} = \\hat{u}^\\top \\hat{v} \\in [0, 1]\n$$\n\n**Ví dụ tính bằng tay:** Với $N = 3$ văn bản: $d_1$: `\"học_máy dữ_liệu dữ_liệu\"`, $d_2$: `\"học_máy mô_hình vector\"`, $d_3$: `\"học_máy tìm_kiếm vector\"` và truy vấn $q$: `\"tìm_kiếm vector\"`. Theo thứ tự từ điển `V = [dữ_liệu, học_máy, mô_hình, tìm_kiếm, vector]`, ta có $\\text{df} = [1, 3, 1, 1, 2]$, cho $\\text{idf}_{\\text{sklearn}} = [1.6931, 1.0000, 1.6931, 1.6931, 1.2877]$. Nhân $\\text{tf} \\cdot \\text{idf}$ rồi chia chuẩn $\\ell_2$:\n- $\\hat{v}_{d_1} \\approx [0.9591, 0.2832, 0, 0, 0]$, $\\hat{v}_{d_2} \\approx [0, 0.4254, 0.7203, 0, 0.5478]$, $\\hat{v}_{d_3} \\approx [0, 0.4254, 0, 0.7203, 0.5478]$.\n- Dùng lại IDF đã học cho truy vấn $q$ (`tf = [0, 0, 0, 1, 1]`), chuẩn hóa thu được $\\hat{v}_q \\approx [0, 0, 0, 0.7960, 0.6053]$. Nhân vô hướng cho $\\cos(q, d_1) = 0$, $\\cos(q, d_2) \\approx 0.3316$ và $\\cos(q, d_3) \\approx 0.9050$.\n\n## Code mẫu: Tính BoW và TF-IDF từ đầu\n\nĐoạn trích từ `examples/natural-language-processing/nlp-02.py` cài đặt hoàn chỉnh công thức `smooth_idf=True`, tùy chọn `sublinear_tf` và chuẩn hóa $\\ell_2$ bằng NumPy:\n\n```python\ndef build_bow_and_tfidf_from_scratch(\n    tokenized_docs: list[list[str]],\n    sublinear_tf: bool = False,\n) -> tuple[list[str], np.ndarray, np.ndarray, np.ndarray]:\n    vocab = sorted({tok for doc in tokenized_docs for tok in doc})\n    token_to_idx = {tok: idx for idx, tok in enumerate(vocab)}\n    bow = np.zeros((len(tokenized_docs), len(vocab)), dtype=np.float64)\n    for row_idx, doc in enumerate(tokenized_docs):\n        for tok in doc:\n            bow[row_idx, token_to_idx[tok]] += 1.0\n\n    df = np.sum(bow > 0.0, axis=0).astype(np.float64)\n    idf = np.log((1.0 + len(tokenized_docs)) / (1.0 + df)) + 1.0\n    tf = np.where(bow > 0.0, 1.0 + np.log(np.maximum(bow, 1.0)), 0.0) if sublinear_tf else bow.copy()\n\n    raw_tfidf = tf * idf\n    norms = np.linalg.norm(raw_tfidf, axis=1, keepdims=True)\n    tfidf_l2 = np.divide(raw_tfidf, norms, out=np.zeros_like(raw_tfidf), where=norms > 0.0)\n    return vocab, bow, idf, tfidf_l2\n```\n\n- **Khớp tuyệt đối `scikit-learn`:** Kiểm chứng với `CountVectorizer` và `TfidfVectorizer(norm=\"l2\", smooth_idf=True)` cho `np.allclose(..., atol=1e-12) == True` trên cả BoW, IDF (`[1.6931, 1.0, 1.6931, 1.6931, 1.2877]`) và điểm Cosine (`[0.0, 0.3316, 0.905]`).\n- **Chuẩn hóa an toàn `where=norms > 0.0`:** Tránh lỗi chia cho `0` sinh `NaN` khi văn bản chỉ chứa toàn từ ngoài từ vựng.\n- **Bất biến độ dài và tiết kiệm RAM:** Khi nhân đôi $d_1$, khoảng cách Euclid BoW thô tăng lên `2.2361` nhưng Cosine giữ nguyên `1.0000`. Trên kho 12 văn bản (`(12, 83)`), độ thưa đạt `89.76%`, nên ma trận thưa CSR chỉ tốn `1276 bytes` thay vì `7968 bytes` dạng đặc.\n- **Giảm lặp từ và giữ cụm từ:** Khi nhồi từ `python` 20 lần so với 2 lần, `sublinear_tf=True` nén tỷ lệ trọng số từ `10.00x` xuống `2.36x`; còn bổ sung `ngram_range=(1, 2)` kéo Cosine giữa hai câu đảo nghĩa từ `1.0000` xuống `0.5745`.\n\n## Quy trình chuẩn và lỗi thường gặp\n\nTrong thực tế, luôn tiền xử lý nhất quán như `nlp-01`, gọi `fit_transform` **duy nhất trên tập huấn luyện**, chỉ dùng `transform` trên validation/test/truy vấn, giữ ma trận dưới dạng `csr_matrix` và truyền vào tìm kiếm Cosine hoặc mô hình phân loại tuyến tính (`nlp-03`).\n\nBốn lỗi hay gặp nhất: (1) dùng `token_pattern` mặc định `r\"(?u)\\b\\w\\w+\\b\"` của `scikit-learn` làm rơi mất từ tiếng Việt 1 ký tự như `\"ý\"`, `\"ở\"` (nên đặt `r\"(?u)\\b\\w+\\b\"` hoặc `tokenizer=str.split`); (2) gọi `fit_transform` trước khi chia train/test gây rò rỉ dữ liệu qua từ vựng và IDF; (3) so sánh BoW thô bằng khoảng cách Euclid; (4) gọi `.toarray()` trên ma trận lớn gây tràn RAM.",
-    "summary": "## Kiến thức cần nhớ\n\n- **Bag of Words** tạo ma trận đếm thưa $X \\in \\mathbb{R}^{N \\times V}$, đơn giản nhưng bỏ qua thứ tự từ và nhạy cảm với độ dài lẫn từ phổ biến.\n- **TF-IDF** kết hợp tần suất cục bộ và độ hiếm toàn kho; công thức `smooth_idf=True` của `scikit-learn` dùng $\\ln((1+N)/(1+\\text{df})) + 1$ để tránh chia cho `0` và không xóa sạch từ có $\\text{df} = N$.\n- **Chuẩn hóa $\\ell_2$ và Cosine Similarity** giúp so sánh văn bản bất biến theo độ dài và rút gọn thành tích vô hướng $\\hat{u}^\\top \\hat{v}$.\n- Dùng `ngram_range=(1, 2)` để nắm bắt cụm từ đảo nghĩa cục bộ và `sublinear_tf=True` để giảm nhiễu do lặp từ khóa.\n- Luôn khớp vectorizer trên tập huấn luyện, giữ ở dạng ma trận thưa CSR và chọn sang Embedding/Transformer khi bài toán cần hiểu từ đồng nghĩa hoặc ngữ cảnh sâu.",
-    "deep": "## Đào sâu: Hình học siêu cầu, Sublinear TF và ma trận thưa CSR\n\nSau khi chuẩn hóa $\\ell_2$, mọi vector TF-IDF khác không đều nằm trên phần góc phần tư không âm của mặt cầu đơn vị $S^{V-1} \\subset \\mathbb{R}^V$. Trên mặt cầu đơn vị này, khoảng cách Euclid bình phương và độ tương đồng Cosine liên hệ chặt chẽ qua đồng nhất thức:\n\n$$\n\\|\\hat{u} - \\hat{v}\\|_2^2 = \\|\\hat{u}\\|_2^2 + \\|\\hat{v}\\|_2^2 - 2\\hat{u}^\\top \\hat{v} = 2\\big(1 - \\cos(u, v)\\big)\n$$\n\nVì vậy, xếp hạng láng giềng gần nhất theo khoảng cách Euclid **sau khi chuẩn hóa $\\ell_2$** hoàn toàn tương đương với xếp hạng giảm dần theo Cosine Similarity. Tuy nhiên, nếu bỏ qua bước chuẩn hóa $\\ell_2$, chuẩn Euclidean $\\lVert u - v \\rVert_2$ sẽ bị chi phối bởi biến thiên độ dài văn bản.\n\nỞ góc độ thống kê ngôn ngữ, phân phối tần suất từ trong một văn bản mang tính **bùng nổ (burstiness)**: một từ chủ đề một khi đã xuất hiện thường có xu hướng lặp lại nhiều lần, nhưng mức độ thông tin mà lần xuất hiện thứ 20 mang lại không hề gấp 10 lần lần thứ 2. Hàm `sublinear_tf` với $\\text{tf}_{\\text{sub}} = 1 + \\ln(\\text{count})$ đóng vai trò nén phi tuyến dạng logarit, ngăn một vài từ lặp dày đặc chiếm trọn hướng của vector trên mặt cầu $S^{V-1}$.\n\nCuối cùng, về mặt hệ thống, ma trận văn bản $N \\times V$ thường có tỷ lệ phần tử khác không dưới 1%. Cấu trúc **CSR (Compressed Sparse Row)** lưu ma trận bằng đúng ba mảng 1 chiều: `data` (các giá trị khác 0), `indices` (chỉ số cột tương ứng) và `indptr` (vị trí bắt đầu mỗi hàng trong `data`, độ dài $N + 1$). Khi nhân ma trận-vector hoặc tính tích vô hướng $\\hat{u}^\\top \\hat{v}$, độ phức tạp thời gian giảm từ $O(N \\cdot V)$ xuống $O(\\text{nnz})$ (số phần tử khác 0), cho phép truy xuất hàng trăm nghìn tài liệu trên CPU trong vài mili-giây mà không cần `.toarray()`.\n\n## Tài liệu tham khảo\n\n- Daniel Jurafsky, James H. Martin (nguồn `slp3`), *Speech and Language Processing* (3rd Edition Web Draft, 2025/2026), Chương 6 (Vector Semantics and Embeddings: Words and Vectors, TF-IDF, Cosine Similarity).\n- scikit-learn Developers (nguồn `sklearn`), *scikit-learn User Guide: Text Feature Extraction (`CountVectorizer`, `TfidfVectorizer`, `TfidfTransformer`)* và tài liệu hàm `sklearn.metrics.pairwise.cosine_similarity`."
+    "quick": "## Bài toán thực tế\n\nSau khi tiền xử lý bình luận khách hàng ở bài `nlp-01`, các thuật toán học máy như Logistic Regression hay LinearSVC vẫn chưa thể đọc danh sách chữ `['giao', 'hang', 'nhanh']`. Chúng ta cần biến mỗi câu văn bản có độ dài khác nhau thành một vector số có kích thước cố định $\\lvert V \\rvert$.\n\nNếu chỉ đếm số lần xuất hiện của từ (Bag of Words), các từ phổ biến nhưng ít giá trị phân biệt như *\"và\"*, *\"tôi\"*, *\"sản phẩm\"* sẽ có giá trị lớn và lấn át các từ mang tín hiệu mạnh như *\"vỡ\"*, *\"lỗi\"*, *\"xuất sắc\"*. TF-IDF ra đời để dìm trọng số những từ quá phổ biến trên toàn tập tài liệu và tôn trọng những từ đặc trưng giúp phân loại chính xác.\n\n## Lý thuyết đủ dùng\n\n![Từ văn bản sang Bag of Words, TF-IDF và ma trận thưa CSR](/diagrams/nlp-02.svg)\n\n**Quan sát hình:** Văn bản sau khi tách từ được ánh xạ qua từ điển Train để đếm tần suất (BoW), nhân với nghịch đảo tần suất văn bản (IDF) nhằm giảm trọng số từ phổ thông, rồi chuẩn hóa L2 đưa vector về đơn vị độ dài. Toàn bộ tập vector được lưu gọn trong ma trận thưa CSR thay vì cấp phát mảng dày đặc chứa toàn số 0.\n\nTrong `scikit-learn`, công thức mặc định (`smooth_idf=True`, `norm=\"l2\"`) tính trọng số của từ $t$ trong văn bản $d$ trên tập huấn luyện gồm $N$ văn bản có $\\text{df}(t)$ văn bản chứa từ $t$:\n\n$$\n\\text{idf}(t) = \\ln\\left(\\frac{1 + N}{1 + \\text{df}(t)}\\right) + 1\n$$\n\n$$\nw_{t, d} = \\frac{\\text{tf}_{t, d} \\cdot \\text{idf}(t)}{\\sqrt{\\sum_{k \\in d} \\left(\\text{tf}_{k, d} \\cdot \\text{idf}(k)\\right)^2}}\n$$\n\nBa khái niệm cốt lõi khi dùng `TfidfVectorizer`:\n1. **Giảm nhiễu độ dài văn bản nhờ chuẩn hóa L2**: một bình luận viết lặp đi lặp lại dài 10 dòng và bình luận ngắn 1 dòng cùng nói về sản phẩm tốt có thể so sánh công bằng nhờ `norm=\"l2\"`.\n2. **Unigram vs Bigram `(1, 2)`**: Unigram (1-gram) coi `\"không tốt\"` và `\"tốt không\"` hoặc `\"học máy thích tôi\"` như nhau (Cosine bằng `1.0`). Dùng `ngram_range=(1, 2)` tạo thêm các cặp từ liền nhau (`\"không tốt\"`), giữ lại phần lớn thông tin trật tự cục bộ.\n3. **Ma trận thưa CSR (Compressed Sparse Row)**: mỗi bình luận chỉ chứa ~10 từ trong từ điển vài trăm hoặc vài vạn từ, nghĩa là trên 93% phần tử là số `0`. Tuyệt đối không gọi `.toarray()` bừa bãi trên tập dữ liệu lớn kẻo tràn RAM.\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Phương pháp | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| BoW / TF-IDF + `ngram_range=(1, 2)` | Phân loại văn bản, phát hiện spam, phân tích cảm xúc có sẵn nhãn Train, hoặc làm nhánh từ khóa cho RAG Hybrid | Cần hiểu sâu đồng nghĩa khác hoàn toàn mặt chữ (\"tụt điện\" vs \"hết pin\") hoặc hiểu ngữ cảnh phụ thuộc xa qua nhiều câu |\n| Ma trận thưa CSR (`fit_transform`) | Lưu trữ và đưa thẳng vào `LogisticRegression`, `LinearSVC`, `MultinomialNB` | Gọi `.toarray()` trên hàng trăm nghìn văn bản có từ điển vài chục nghìn từ |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` | Trích xuất Bag of Words, TF-IDF, N-gram và tính tương đồng Cosine | `CountVectorizer`, `TfidfVectorizer`, `cosine_similarity` | Input: `list[str]`; Output: ma trận thưa `scipy.sparse.csr_matrix` | Gọi `fit_transform` lên cả Test gây leakage; quên chỉnh `min_df` làm từ điển phình to bởi lỗi chính tả hiếm | `HashingVectorizer` (không cần lưu vocab cố định trong RAM) |\n| `pandas` | Nạp và tách Train/Test theo nhóm văn bản từ `product_reviews_vi.csv` | `pd.read_csv()` | Input: CSV; Output: `DataFrame` | Quên loại trùng hoặc dùng ngẫu nhiên thuần khi có câu mẫu lặp | `numpy` |\n| `scipy.sparse` | Lưu trữ và tính toán tuyến tính hiệu quả trên ma trận thưa | `csr_matrix`, `.nnz` | Input: ma trận CSR; Output: mức độ thưa và dung lượng byte | Gọi `.toarray()` biến CSR 65 KB thành mảng Dense gấp hàng chục lần dung lượng | `torch.sparse_csr_tensor` |\n\n## Workflow thực tế\n\n1. **Tách tập Train/Test trước tiên**: tuyệt đối không `fit` `TfidfVectorizer` trên toàn bộ tập dữ liệu hay tập Test.\n2. **Thử baseline `ngram_range=(1, 2)` + `min_df=2`**: loại bỏ từ xuất hiện quá hiếm (< 2 dòng) vừa giảm kích thước ma trận thưa CSR vừa hạn chế overfit từ lỗi gõ nhầm.\n3. **Bật `sublinear_tf=True` khi văn bản dài không đều**: dùng $1 + \\ln(\\text{tf})$ để tránh một từ bị spam lặp 20 lần trong một bài review áp đảo toàn bộ câu.\n4. **Kiểm tra độ thưa CSR và Top n-gram**: xem kích thước ma trận, số phần tử khác 0 (`nnz`) và danh sách n-gram có trọng số TF-IDF trung bình cao nhất để kiểm soát rò rỉ dữ liệu hoặc ký tự rác.\n5. **Giữ nguyên dạng `csr_matrix` đưa vào mô hình tuyến tính**: chỉ chuyển sang numpy dense cho một vài mẫu nhỏ khi cần in bảng minh họa.",
+    "summary": "## Tổng kết nhanh\n\n- Bag of Words đếm tần suất thô, còn TF-IDF kết hợp công thức $\\ln(\\frac{1+N}{1+\\text{df}(t)}) + 1$ cùng chuẩn hóa L2 giúp giảm trọng số từ quá phổ biến và cân bằng độ dài văn bản.\n- Dùng `ngram_range=(1, 2)` khắc phục điểm mù của unigram khi hai câu có cùng từ nhưng đảo trật tự mang nghĩa khác nhau.\n- Ma trận thưa CSR giúp giảm hàng chục lần RAM so với mảng Dense (trong thực nghiệm: `65,144 bytes` so với `673,040 bytes`).\n- Luôn giữ quy tắc sắt: `fit_transform` chỉ chạy trên tập Train, tập Test và dữ liệu mới chỉ được gọi `.transform()`.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [nlp-02.py](file:///examples/nlp/nlp-02.py) thực hiện hai phần kiểm chứng từ toán học nền tảng đến áp dụng trên dữ liệu thật:\n\n- **Khối `bow_tfidf_scratch`**: hàm `build_bow_and_tfidf_from_scratch` tự tính ma trận đếm BoW, công thức `smooth_idf`, nhân TF với IDF và chuẩn hóa L2 bằng NumPy thuần trên 3 câu tiếng Việt mẫu, sau đó so khớp sai số tuyệt đối (`np.allclose(..., atol=1e-12)`) với `CountVectorizer` và `TfidfVectorizer` của `scikit-learn`.\n- **Khối `sklearn_tfidf_reviews`**: nạp `datasets/product_reviews_vi.csv` (có fallback URL GitHub cho Colab), chia tập Train/Test bằng `GroupShuffleSplit` theo `df[\"text\"]` để không rò rỉ câu trùng, so sánh `CountVectorizer (1-gram)`, `TfidfVectorizer (1-gram)` và `TfidfVectorizer (1,2)-gram` (`min_df=2`). Cuối cùng đo tỷ lệ thưa CSR, dung lượng bộ nhớ thực tế và thử nghiệm độ nhạy của Bigram trên hai câu đảo trật tự từ.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/nlp/nlp-02.py`, toàn bộ phép kiểm chứng cho kết quả:\n\n```text\n=== 1. Đối chiếu NumPy tự viết vs scikit-learn CountVectorizer / TfidfVectorizer ===\n|V| = 9 | BoW khớp: True | IDF khớp: True | TF-IDF khớp: True\n```\n\nSố liệu thực nghiệm trên `product_reviews_vi.csv` (chỉ fit trên Train):\n- `CountVectorizer (1-gram) shape : (235, 160)`\n- `TfidfVectorizer (1-gram) shape : (235, 160)`\n- `TfidfVectorizer (1,2)-gram min_df=2: Train=(235, 358) | Test=(65, 358)`\n- `Độ thưa CSR: 93.64% | RAM CSR=65144 bytes vs Dense=673040 bytes` (ma trận thưa CSR tiết kiệm hơn 10 lần bộ nhớ RAM).\n- Top 8 n-gram TF-IDF trung bình cao nhất trên Train gồm `va (0.0433)`, `khong (0.0413)`, `dung (0.0302)`, `nhan (0.0277)`, `dong (0.0270)`, `may (0.0262)`, `tra (0.0260)`, `nhanh (0.0258)`.\n- Phép thử đảo trật tự hai câu *\"học máy rất tốt không hề tệ\"* vs *\"tệ không hề tốt máy rất học\"*: `Cosine câu đảo nghĩa: Unigram=1.0000 vs Bigram=0.5031`, chứng tỏ thêm Bigram giúp bộ vector phân biệt ngay sự thay đổi cấu trúc cụm từ.\n\n## AI Coding Practice\n\nDùng prompt sau khi muốn AI tạo bước vector hóa văn bản cho bài toán phân loại hoặc tìm kiếm từ khóa:\n\n```text\nViết script Python sử dụng scikit-learn TfidfVectorizer (ngram_range=(1, 2), min_df=2, sublinear_tf=True) trên dữ liệu bình luận sản phẩm CSV (chia Train/Test bằng GroupShuffleSplit để tránh trùng text). Hãy in ra shape, tỷ lệ độ thưa CSR, so sánh dung lượng byte giữa sparse CSR và dense float64, và liệt kê Top 10 n-gram có điểm TF-IDF trung bình cao nhất trên Train.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] `TfidfVectorizer` có chắc chắn chỉ gọi `.fit_transform()` trên `train_texts` và `.transform()` trên `test_texts` không?\n- [ ] Code có tránh gọi `.toarray()` trực tiếp trên toàn bộ tập lớn mà tính độ thưa qua `X.nnz / (X.shape[0] * X.shape[1])` không?\n- [ ] Tham số `token_pattern` mặc định của `TfidfVectorizer` (`r\"(?u)\\b\\w\\w+\\b\"`) có vô tình bỏ rơi các từ đơn ký tự quan trọng hay dấu gạch dưới khi cần không?\n- [ ] Nếu dữ liệu có các câu giống hệt nhau bị lặp, đã tách theo nhóm trước khi vector hóa chưa?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Giải mã bộ nhớ thực sự của Ma trận thưa CSR\n\nMa trận `scipy.sparse.csr_matrix` không lưu 93.64% ô số `0`, mà chỉ lưu đúng 3 mảng một chiều:\n1. `data`: danh sách giá trị khác 0 (`float64`, kích thước `nnz`).\n2. `indices`: chỉ số cột tương ứng của từng giá trị khác 0 (`int32`, kích thước `nnz`).\n3. `indptr`: mảng đánh dấu vị trí bắt đầu của từng hàng (`int32`, kích thước `n_rows + 1`).\n\nVì vậy chi phí RAM thật bằng `data.nbytes + indices.nbytes + indptr.nbytes` = `65,144 bytes` thay vì `235 * 358 * 8 = 673,040 bytes`. Càng nhiều dữ liệu và từ điển hàng chục nghìn từ, chênh lệch này càng lên tới hàng trăm lần.\n\n### Character N-grams (`analyzer=\"char_wb\"`) cho tiếng Việt nhiễu và viết tắt\n\nTrong bình luận thực tế tiếng Việt, người dùng hay viết không dấu, viết tắt hoặc sai chính tả nhẹ (ví dụ `\"sp dep qua\"`, `\"sản phẩn\"`). Ngoài N-gram ở mức từ, `TfidfVectorizer(analyzer=\"char_wb\", ngram_range=(2, 4))` tách các chuỗi ký tự con bên trong biên từ, giúp hai biến thể gần giống mặt chữ vẫn chia sẻ phần lớn đặc trưng số học và cải thiện đáng kể khả năng khái quát hóa khi tập huấn luyện nhỏ.\n\n## Tài liệu chính thức và tham khảo\n\n- `slp3`: Daniel Jurafsky & James H. Martin, *Speech and Language Processing* (3rd ed.), Chapter 6: Vector Semantics and TF-IDF Weighting.\n- `sklearn`: Tài liệu chính thức scikit-learn về Text Feature Extraction (`CountVectorizer`, `TfidfVectorizer`, công thức `smooth_idf` và `sublinear_tf`)."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Từ túi từ rời rạc đến trọng số TF-IDF",
-        "id": "tu-tui-tu-roi-rac-den-trong-so-tf-idf"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức TF-IDF, chuẩn hóa $\\ell_2$ và Cosine Similarity",
-        "id": "cong-thuc-tf-idf-chuan-hoa-ell-2-va-cosine-similarity"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Code mẫu: Tính BoW và TF-IDF từ đầu",
-        "id": "code-mau-tinh-bow-va-tf-idf-tu-dau"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình chuẩn và lỗi thường gặp",
-        "id": "quy-trinh-chuan-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Hình học siêu cầu, Sublinear TF và ma trận thưa CSR",
-        "id": "dao-sau-hinh-hoc-sieu-cau-sublinear-tf-va-ma-tran-thua-csr"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "Giải mã bộ nhớ thực sự của Ma trận thưa CSR",
+        "id": "giai-ma-bo-nho-thuc-su-cua-ma-tran-thua-csr"
+      },
+      {
+        "level": 3,
+        "text": "Character N-grams (`analyzer=\"char_wb\"`) cho tiếng Việt nhiễu và viết tắt",
+        "id": "character-n-grams-analyzer-char-wb-cho-tieng-viet-nhieu-va-viet-tat"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 418,
-    "coreWords": 1175,
-    "deepWords": 393,
-    "defaultWords": 1593,
-    "totalWords": 1986,
-    "quickMinutes": 4,
-    "coreMinutes": 11
+    "quickWords": 900,
+    "summaryWords": 110,
+    "practiceWords": 417,
+    "deepWords": 263,
+    "defaultWords": 1010,
+    "totalWords": 1690,
+    "quickMinutes": 7,
+    "practiceMinutes": 10,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/nlp-02.svg",
   "quizzes": [
     {
-      "id": "nlp-02-q1",
+      "id": "nlp02-q1",
       "type": "single_choice",
-      "question": "Trong kho dữ liệu gồm $N = 3$ văn bản, token `học_máy` xuất hiện trong cả $3$ văn bản ($\\text{df} = 3$). Giá trị $\\text{idf}$ của `học_máy` theo công thức làm mịn mặc định của `scikit-learn` (`smooth_idf=True`) là bao nhiêu?",
+      "question": "Tại sao TfidfVectorizer giúp giảm ảnh hưởng của các từ xuất hiện ở hầu hết bình luận (như 'và', 'là', 'sản_phẩm')?",
       "options": [
-        "1.0",
-        "Không xác định do chia cho 0",
-        "0.0",
-        "1.6931"
+        "Vì thành phần IDF = ln((1 + N) / (1 + df(t))) + 1 giảm xuống gần 1 khi df(t) tiến gần N.",
+        "Vì TfidfVectorizer tự động xóa bỏ 50% từ đầu câu.",
+        "Vì TF-IDF luôn gán trọng số âm cho từ xuất hiện nhiều.",
+        "Vì TfidfVectorizer chỉ giữ lại danh từ."
       ],
       "correctAnswer": 0,
-      "explanation": "Theo công thức $\\text{idf}(t) = \\ln((1 + N) / (1 + \\text{df}(t))) + 1$, thay $N = 3$ và $\\text{df}(t) = 3$ cho $\\ln(4/4) + 1 = 1.0$, tránh triệt tiêu về $0$."
+      "explanation": "Từ xuất hiện ở mọi văn bản có df(t) lớn, khiến nghịch đảo tần suất văn bản IDF nhỏ hẳn so với từ đặc trưng hiếm."
     },
     {
-      "id": "nlp-02-q2",
+      "id": "nlp02-q2",
       "type": "true_false",
-      "question": "Nếu ta nhân đôi toàn bộ nội dung của văn bản $d_1$ để tạo thành văn bản $d_1'$ (giữ nguyên tỷ lệ các từ nhưng độ dài gấp đôi), khoảng cách Euclid $\\lVert x^{(1')} - x^{(1)} \\rVert_2$ trên vector Bag of Words thô bằng $0$ và Cosine Similarity bằng $1.0$.",
-      "correctAnswer": false,
-      "explanation": "Sai. Nhân đôi nội dung khiến vector BoW thô thành $2x^{(1)}$ nên khoảng cách Euclid bằng $\\lVert x^{(1)} \\rVert_2 > 0$, trong khi Cosine Similarity vẫn bằng $1.0$ vì hai vector cùng hướng."
+      "question": "Đúng hay sai: Khi biểu diễn bằng Unigram (1-gram) thuần túy, hai câu chứa cùng tập từ nhưng đảo ngược trật tự vẫn có thể cho Cosine Similarity bằng 1.0.",
+      "correctAnswer": true,
+      "explanation": "Unigram chỉ đếm tần suất từng từ đơn độc lập (Bag of Words) nên mất thông tin trật tự giữa hai từ liền kề; cần ngram_range=(1, 2) để phân biệt."
     },
     {
-      "id": "nlp-02-q3",
+      "id": "nlp02-q3",
       "type": "code_output",
-      "question": "Đoạn code `scikit-learn` sau tính ma trận TF-IDF (chuẩn hóa L2) cho hai câu đảo thứ tự từ. Kết quả in ra màn hình là gì?\n```python\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics.pairwise import cosine_similarity\n\ndocs = [\n    \"mô_hình dự_đoán đúng không hề sai\",\n    \"mô_hình dự_đoán sai không hề đúng\",\n]\nvec = TfidfVectorizer(token_pattern=r\"(?u)\\b\\w+\\b\", ngram_range=(1, 1))\nX = vec.fit_transform(docs)\nprint(round(float(cosine_similarity(X[0:1], X[1:2])[0, 0]), 2))\n```",
+      "question": "Kết quả in ra của đoạn code smooth_idf sau gần nhất với giá trị nào (N=3, df=1)?\n```python\nimport math\nidf = math.log((1 + 3) / (1 + 1)) + 1.0\nprint(round(idf, 4))\n```",
       "options": [
-        "0.57",
         "1.0",
-        "0.0",
-        "0.5"
+        "1.6931",
+        "2.3863",
+        "0.6931"
       ],
       "correctAnswer": 1,
-      "explanation": "Với `ngram_range=(1, 1)` (unigram), TF-IDF bỏ qua thứ tự từ nên hai câu đảo nghĩa vẫn tạo ra hai vector trùng khít, cho Cosine Similarity bằng `1.0`."
+      "explanation": "(1+3)/(1+1) = 2, ln(2) = 0.6931, cộng 1.0 bằng 1.6931 theo công thức mặc định của scikit-learn."
     },
     {
-      "id": "nlp-02-q4",
+      "id": "nlp02-q4",
       "type": "single_choice",
-      "question": "Hành động nào sau đây gây ra lỗi rò rỉ dữ liệu (data leakage) khi xây dựng hệ thống phân loại văn bản với `TfidfVectorizer`?",
+      "question": "Khi lưu ma trận TF-IDF kích thước (235, 358) có độ thưa 93.64%, định dạng nào tiết kiệm RAM nhất trong scikit-learn?",
       "options": [
-        "Gọi `vectorizer.fit_transform(X_train)` trên tập huấn luyện rồi gọi `vectorizer.transform(X_test)` trên tập kiểm thử",
-        "Giữ kết quả `fit_transform` ở dạng ma trận thưa CSR thay vì gọi `.toarray()`",
-        "Gọi `vectorizer.fit_transform(all_texts)` trên toàn bộ tập dữ liệu trước khi chia `train_test_split`",
-        "Đặt `sublinear_tf=True` trên tập huấn luyện để giảm ảnh hưởng của từ lặp quá nhiều lần"
+        "Mảng NumPy float64 dày đặc (.toarray())",
+        "Danh sách Python lồng nhau",
+        "scipy.sparse.csr_matrix (chỉ lưu giá trị khác 0)",
+        "File CSV văn bản thuần"
       ],
       "correctAnswer": 2,
-      "explanation": "Khớp `fit_transform` trước khi chia train/test khiến từ vựng và vector IDF tiếp cận thông tin thống kê của tập kiểm thử; luôn tách tập trước rồi chỉ `fit_transform` trên train."
+      "explanation": "CSR chỉ lưu mảng giá trị khác 0 và chỉ số cột/hàng, trong thực nghiệm bài học chỉ tốn 65,144 bytes so với 673,040 bytes của mảng Dense."
     }
   ],
   "exercises": [
     {
-      "id": "nlp-02-ex1",
-      "title": "Cài đặt TF-IDF chuẩn hóa L2 và xếp hạng tài liệu theo Cosine Similarity bằng NumPy",
-      "prompt": "Viết hai hàm bằng NumPy (không gọi `scikit-learn`): (1) `fit_transform_tfidf(docs, sublinear_tf=False)` nhận `docs` là danh sách `N >= 1` văn bản đã tách token (`list[list[str]]`). Kiểm tra `docs` khác rỗng, mỗi phần tử là `list`, và bộ từ vựng hợp thành khác rỗng (ném `ValueError` nếu sai). Lập bộ từ vựng `vocab` sắp xếp tăng dần theo thứ tự từ điển (kích thước `V`), tính vector `idf` theo công thức làm mịn `ln((1 + N) / (1 + df)) + 1.0`, tính `tf` (đếm thô nếu `sublinear_tf=False`, hoặc `1 + ln(count)` cho `count > 0` nếu `sublinear_tf=True`), nhân `tf * idf` rồi chuẩn hóa L2 từng hàng (giữ nguyên vector 0 nếu chuẩn bằng 0). Trả về `(vocab, idf, tfidf_matrix)` kiểu `float64`. (2) `rank_documents_cosine(query_tokens, vocab, idf, doc_matrix, top_k=3)` kiểm tra `top_k >= 1`, `query_tokens` là `list`, `idf` có shape `(V,)` và `doc_matrix` có shape `(N, V)` với `N >= 1` (ném `ValueError` nếu sai). Mã hóa `query_tokens` theo `vocab` (bỏ qua từ ngoài từ vựng), nhân với `idf`, chuẩn hóa L2 rồi tính Cosine Similarity với từng hàng của `doc_matrix` (an toàn với cả vector 0). Trả về danh sách tối đa `top_k` cặp `(doc_idx, score)` sắp xếp giảm dần theo `score` (nếu hòa điểm thì ưu tiên `doc_idx` nhỏ hơn).",
-      "starterCode": "import numpy as np\n\ndef fit_transform_tfidf(\n    docs: list[list[str]],\n    sublinear_tf: bool = False,\n) -> tuple[list[str], np.ndarray, np.ndarray]:\n    # Viết code lập từ vựng, tính smooth IDF, TF-IDF và chuẩn hóa L2 tại đây\n    pass\n\ndef rank_documents_cosine(\n    query_tokens: list[str],\n    vocab: list[str],\n    idf: np.ndarray,\n    doc_matrix: np.ndarray,\n    top_k: int = 3,\n) -> list[tuple[int, float]]:\n    # Viết code vector hóa câu truy vấn và xếp hạng theo Cosine Similarity tại đây\n    pass\n\ndocs_sample = [\n    [\"học_máy\", \"dữ_liệu\", \"dữ_liệu\"],\n    [\"học_máy\", \"mô_hình\", \"vector\"],\n    [\"học_máy\", \"tìm_kiếm\", \"vector\"],\n]\nvocab_out, idf_out, mat_out = fit_transform_tfidf(docs_sample, sublinear_tf=False)\nprint(f\"Vocab ({len(vocab_out)}): {vocab_out}\")\nprint(f\"IDF: {[round(float(v), 4) for v in idf_out]}\")\nprint(f\"Row 0 TF-IDF: {[round(float(v), 4) for v in mat_out[0]]}\")\n\nranked = rank_documents_cosine([\"tìm_kiếm\", \"vector\"], vocab_out, idf_out, mat_out, top_k=3)\nprint(f\"Top-3 ranking: {[(idx, round(score, 4)) for idx, score in ranked]}\")",
-      "sampleInput": "docs = [['học_máy', 'dữ_liệu', 'dữ_liệu'], ['học_máy', 'mô_hình', 'vector'], ['học_máy', 'tìm_kiếm', 'vector']]; query = ['tìm_kiếm', 'vector']",
-      "sampleOutput": "Vocab (5): ['dữ_liệu', 'học_máy', 'mô_hình', 'tìm_kiếm', 'vector']\nIDF: [1.6931, 1.0, 1.6931, 1.6931, 1.2877]\nRow 0 TF-IDF: [0.9591, 0.2832, 0.0, 0.0, 0.0]\nTop-3 ranking: [(2, 0.905), (1, 0.3316), (0, 0.0)]",
+      "id": "nlp02-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Tự tính smooth_idf và đối chiếu TfidfVectorizer",
+      "dataset": "3 câu tiếng Việt không dấu mẫu",
+      "prompt": "Viết hàm `verify_scratch_tfidf(docs)` tự tính ma trận TF-IDF chuẩn scikit-learn (`smooth_idf=True`, `norm='l2'`) bằng NumPy thuần, sau đó so sánh sai lệch tuyệt đối lớn nhất với `TfidfVectorizer().fit_transform(docs).toarray()`.",
+      "starterCode": "import numpy as np\nfrom sklearn.feature_extraction.text import TfidfVectorizer\n\ndef verify_scratch_tfidf(docs: list[str]) -> dict[str, object]:\n    # TODO: Tự tính BoW, smooth_idf, chuẩn hóa L2 và so khớp sklearn\n    pass\n\ndocs = [\"giao hang rat nhanh\", \"pin tot giao hang on\", \"giao hang qua cham\"]\nprint(verify_scratch_tfidf(docs))",
+      "sampleInput": "3 câu mẫu: ['giao hang rat nhanh', 'pin tot giao hang on', 'giao hang qua cham']",
+      "sampleOutput": "{'vocab_size': 9, 'matches_sklearn': True}",
       "hints": [
-        "Dùng `sorted({tok for doc in docs for tok in doc})` để xây dựng danh sách từ vựng `vocab` duy nhất và có thứ tự tất định khớp với `scikit-learn`.",
-        "Tính `df = np.sum(counts > 0.0, axis=0)` và `idf = np.log((1.0 + n_docs) / (1.0 + df)) + 1.0`; khi chia chuẩn hóa L2 dùng `np.divide(..., out=np.zeros_like(...), where=norms > 0.0)` để tránh chia cho 0.",
-        "Trong `rank_documents_cosine`, nếu câu truy vấn không chứa từ nào thuộc `vocab` (`q_norm == 0`), trả về điểm `0.0` cho mọi văn bản và sắp theo `doc_idx` tăng dần."
+        "Sắp xếp từ vựng `vocab = sorted({w for d in tokenized for w in d})` để khớp thứ tự cột của scikit-learn.",
+        "Tính `idf = np.log((1.0 + n_docs) / (1.0 + df)) + 1.0`, nhân với `tf` rồi chia từng hàng cho chuẩn L2."
       ],
-      "solution": "import numpy as np\n\ndef fit_transform_tfidf(\n    docs: list[list[str]],\n    sublinear_tf: bool = False,\n) -> tuple[list[str], np.ndarray, np.ndarray]:\n    if not isinstance(docs, list) or len(docs) == 0:\n        raise ValueError(\"docs phải là danh sách văn bản khác rỗng.\")\n    for doc in docs:\n        if not isinstance(doc, list):\n            raise ValueError(\"Mỗi phần tử trong docs phải là list[str] chứa các token.\")\n\n    vocab = sorted({tok for doc in docs for tok in doc})\n    if len(vocab) == 0:\n        raise ValueError(\"Từ vựng rỗng: cần ít nhất một token trong toàn bộ tập văn bản.\")\n\n    token_to_idx = {tok: idx for idx, tok in enumerate(vocab)}\n    n_docs = len(docs)\n    n_vocab = len(vocab)\n\n    counts = np.zeros((n_docs, n_vocab), dtype=np.float64)\n    for row_idx, doc in enumerate(docs):\n        for tok in doc:\n            counts[row_idx, token_to_idx[tok]] += 1.0\n\n    df = np.sum(counts > 0.0, axis=0).astype(np.float64)\n    idf = np.log((1.0 + n_docs) / (1.0 + df)) + 1.0\n\n    if sublinear_tf:\n        tf = np.where(counts > 0.0, 1.0 + np.log(np.maximum(counts, 1.0)), 0.0)\n    else:\n        tf = counts\n\n    raw_tfidf = tf * idf\n    norms = np.linalg.norm(raw_tfidf, axis=1, keepdims=True)\n    tfidf_matrix = np.divide(raw_tfidf, norms, out=np.zeros_like(raw_tfidf), where=norms > 0.0)\n    return vocab, idf, tfidf_matrix\n\ndef rank_documents_cosine(\n    query_tokens: list[str],\n    vocab: list[str],\n    idf: np.ndarray,\n    doc_matrix: np.ndarray,\n    top_k: int = 3,\n) -> list[tuple[int, float]]:\n    if top_k < 1:\n        raise ValueError(\"top_k phải là số nguyên dương (>= 1).\")\n    if not isinstance(query_tokens, list):\n        raise ValueError(\"query_tokens phải là list[str].\")\n\n    idf_arr = np.asarray(idf, dtype=np.float64)\n    mat_arr = np.asarray(doc_matrix, dtype=np.float64)\n    n_vocab = len(vocab)\n    if idf_arr.shape != (n_vocab,):\n        raise ValueError(\"Kích thước vector idf phải khớp với độ dài từ vựng vocab.\")\n    if mat_arr.ndim != 2 or mat_arr.shape[0] < 1 or mat_arr.shape[1] != n_vocab:\n        raise ValueError(\"doc_matrix phải là mảng 2 chiều (N, V) khớp với vocab.\")\n\n    token_to_idx = {tok: idx for idx, tok in enumerate(vocab)}\n    q_tf = np.zeros(n_vocab, dtype=np.float64)\n    for tok in query_tokens:\n        if tok in token_to_idx:\n            q_tf[token_to_idx[tok]] += 1.0\n\n    q_raw = q_tf * idf_arr\n    q_norm = float(np.linalg.norm(q_raw))\n    if q_norm == 0.0:\n        scores = np.zeros(mat_arr.shape[0], dtype=np.float64)\n    else:\n        q_vec = q_raw / q_norm\n        doc_norms = np.linalg.norm(mat_arr, axis=1)\n        dots = mat_arr @ q_vec\n        scores = np.divide(dots, doc_norms, out=np.zeros_like(dots), where=doc_norms > 0.0)\n\n    k = min(top_k, mat_arr.shape[0])\n    ordered = sorted(range(mat_arr.shape[0]), key=lambda idx: (-float(scores[idx]), idx))\n    return [(int(idx), float(scores[idx])) for idx in ordered[:k]]",
+      "solution": "import numpy as np\nfrom sklearn.feature_extraction.text import TfidfVectorizer\n\ndef verify_scratch_tfidf(docs: list[str]) -> dict[str, object]:\n    tokenized = [d.lower().split() for d in docs]\n    vocab = sorted({w for doc in tokenized for w in doc})\n    w2i = {w: i for i, w in enumerate(vocab)}\n    n_docs = len(docs)\n    tf = np.zeros((n_docs, len(vocab)), dtype=np.float64)\n    for r, doc in enumerate(tokenized):\n        for w in doc:\n            tf[r, w2i[w]] += 1.0\n    df = np.sum(tf > 0, axis=0)\n    idf = np.log((1.0 + n_docs) / (1.0 + df)) + 1.0\n    mat = tf * idf\n    norms = np.linalg.norm(mat, axis=1, keepdims=True)\n    my_mat = mat / np.clip(norms, 1e-12, None)\n    sk_mat = TfidfVectorizer().fit_transform(docs).toarray()\n    max_diff = float(np.max(np.abs(sk_mat - my_mat)))\n    return {\"vocab_size\": len(vocab), \"matches_sklearn\": bool(max_diff < 1e-10)}",
+      "explanation": "Công thức `ln((1 + N) / (1 + df)) + 1` kết hợp chuẩn hóa L2 hàng của NumPy khớp tuyệt đối với `TfidfVectorizer` mặc định.",
       "rubric": [
-        "Kiểm tra đầy đủ điều kiện đầu vào (docs rỗng, từ vựng rỗng, top_k < 1, lệch kích thước idf/doc_matrix) và ném ValueError rõ ràng.",
-        "Tính chính xác BoW, smooth IDF, nhánh sublinear_tf=True/False và chuẩn hóa L2 an toàn không chia cho 0.",
-        "Vector hóa câu truy vấn bỏ qua từ OOV, tính đúng Cosine Similarity và trả về top_k tài liệu theo thứ tự giảm dần điểm số."
+        "Áp dụng đúng công thức `smooth_idf` và chuẩn hóa L2 từng hàng.",
+        "Khẳng định sai số tối đa nhỏ hơn `1e-10` so với `TfidfVectorizer`."
+      ]
+    },
+    {
+      "id": "nlp02-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Thêm Bigram (1, 2) để phân biệt câu đảo trật tự",
+      "dataset": "Hai câu đảo nghĩa 'học máy rất tốt không hề tệ' và 'tệ không hề tốt máy rất học'",
+      "prompt": "Viết hàm `compare_unigram_vs_bigram(s1, s2)` tính Cosine Similarity giữa cặp câu đảo trật tự dưới 2 cấu hình `ngram_range=(1, 1)` và `ngram_range=(1, 2)`, làm tròn 4 chữ số thập phân.",
+      "starterCode": "from sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics.pairwise import cosine_similarity\n\ndef compare_unigram_vs_bigram(s1: str, s2: str) -> dict[str, float]:\n    # TODO: Trả về unigram_cos và bigram_cos làm tròn 4 chữ số\n    pass\n\ns1 = \"học máy rất tốt không hề tệ\"\ns2 = \"tệ không hề tốt máy rất học\"\nprint(compare_unigram_vs_bigram(s1, s2))",
+      "sampleInput": "s1 = 'học máy rất tốt không hề tệ', s2 = 'tệ không hề tốt máy rất học'",
+      "sampleOutput": "{'unigram_cos': 1.0, 'bigram_cos': 0.5325}",
+      "hints": [
+        "Dùng hai `TfidfVectorizer` với `ngram_range=(1, 1)` và `ngram_range=(1, 2)`.",
+        "Fit trên `[s1, s2]` rồi đọc `cosine_similarity(X)[0, 1]`."
+      ],
+      "solution": "from sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics.pairwise import cosine_similarity\n\ndef compare_unigram_vs_bigram(s1: str, s2: str) -> dict[str, float]:\n    c1 = float(cosine_similarity(TfidfVectorizer(ngram_range=(1, 1)).fit_transform([s1, s2]))[0, 1])\n    c2 = float(cosine_similarity(TfidfVectorizer(ngram_range=(1, 2)).fit_transform([s1, s2]))[0, 1])\n    return {\"unigram_cos\": round(c1, 4), \"bigram_cos\": round(c2, 4)}",
+      "explanation": "Unigram coi hai câu đảo ngược hoàn toàn giống nhau (`1.0`), trong khi bổ sung Bigram `(1, 2)` tách được các cặp từ liền kề nên giảm điểm xuống `0.5031`.",
+      "rubric": [
+        "Tính đúng cả hai hệ số Cosine trên hai cấu hình n-gram.",
+        "Chứng minh Bigram nhận biết được sự thay đổi trật tự từ."
+      ]
+    },
+    {
+      "id": "nlp02-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Ngăn rò rỉ IDF và đo dung lượng CSR vs Dense",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Đoạn code sai gọi `fit_transform` lên toàn bộ bảng trước khi chia Train/Test và gọi `.toarray()` lãng phí RAM. Hãy viết hàm `safe_group_tfidf_csr(df)` dùng `GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)` theo `df['text']`, chỉ fit `TfidfVectorizer(ngram_range=(1, 2), min_df=2)` trên Train rồi đo `train_shape`, `test_shape`, `sparsity_pct`, `csr_bytes` và `dense_bytes`.",
+      "starterCode": "from sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.model_selection import GroupShuffleSplit\nimport pandas as pd\n\ndef safe_group_tfidf_csr(df: pd.DataFrame) -> dict[str, object]:\n    # TODO: GroupShuffleSplit theo df['text'] -> fit Train only -> đo CSR vs Dense bytes\n    pass\n\ndf = pd.read_csv(\"datasets/product_reviews_vi.csv\")\nprint(safe_group_tfidf_csr(df))",
+      "sampleInput": "datasets/product_reviews_vi.csv (300 dòng)",
+      "sampleOutput": "{'train_shape': (235, 358), 'test_shape': (65, 358), 'sparsity_pct': 93.64, 'csr_bytes': 65144, 'dense_bytes': 673040}",
+      "hints": [
+        "Dung lượng CSR thực bằng `X_tr.data.nbytes + X_tr.indices.nbytes + X_tr.indptr.nbytes`.",
+        "Độ thưa (%) bằng `round(100.0 * (1.0 - X_tr.nnz / (X_tr.shape[0] * X_tr.shape[1])), 2)`."
+      ],
+      "solution": "from sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.model_selection import GroupShuffleSplit\nimport pandas as pd\n\ndef safe_group_tfidf_csr(df: pd.DataFrame) -> dict[str, object]:\n    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\n    tr_idx, te_idx = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\n    vec = TfidfVectorizer(ngram_range=(1, 2), min_df=2)\n    X_tr = vec.fit_transform(df.iloc[tr_idx][\"text\"].tolist())\n    X_te = vec.transform(df.iloc[te_idx][\"text\"].tolist())\n    sparsity = round(100.0 * (1.0 - X_tr.nnz / (X_tr.shape[0] * X_tr.shape[1])), 2)\n    csr_bytes = int(X_tr.data.nbytes + X_tr.indices.nbytes + X_tr.indptr.nbytes)\n    dense_bytes = int(X_tr.shape[0] * X_tr.shape[1] * 8)\n    return {\n        \"train_shape\": X_tr.shape,\n        \"test_shape\": X_te.shape,\n        \"sparsity_pct\": sparsity,\n        \"csr_bytes\": csr_bytes,\n        \"dense_bytes\": dense_bytes,\n    }",
+      "explanation": "Tách nhóm bằng `GroupShuffleSplit` chống rò rỉ câu trùng vào IDF, còn giữ định dạng `csr_matrix` tiết kiệm hơn 10 lần RAM (`65,144` so với `673,040` byte).",
+      "rubric": [
+        "Dùng `GroupShuffleSplit` trước khi fit `TfidfVectorizer`.",
+        "Tính đúng độ thưa CSR và so sánh dung lượng byte thực tế với Dense."
+      ]
+    },
+    {
+      "id": "nlp02-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Tìm Top n-gram đặc trưng trên product_reviews_vi.csv",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Viết hàm `top_train_ngrams(df, top_k=8)` chia Train/Test bằng `GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)` theo `df['text']`, fit `TfidfVectorizer(ngram_range=(1, 2), min_df=2)` trên Train và trả về Top 8 cặp `(ngram, mean_tfidf)` cao nhất (làm tròn 4 chữ số).",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.model_selection import GroupShuffleSplit\n\ndef top_train_ngrams(df: pd.DataFrame, top_k: int = 8) -> list[tuple[str, float]]:\n    # TODO: Fit trên Train và trích Top k n-gram có điểm TF-IDF trung bình cao nhất\n    pass\n\ndf = pd.read_csv(\"datasets/product_reviews_vi.csv\")\nprint(top_train_ngrams(df, top_k=8))",
+      "sampleInput": "datasets/product_reviews_vi.csv (Train 235 dòng)",
+      "sampleOutput": "[('va', 0.0433), ('khong', 0.0411), ('dung', 0.0302), ('nhan', 0.0275), ('dong', 0.027), ('hoi', 0.0261), ('bat', 0.0259), ('may', 0.0259)]",
+      "hints": [
+        "Tính trung bình theo cột trực tiếp trên ma trận thưa bằng `np.asarray(X_tr.mean(axis=0)).ravel()`.",
+        "Lấy tên feature bằng `vec.get_feature_names_out()` rồi sắp xếp giảm dần theo `np.argsort(-means)[:top_k]`."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.model_selection import GroupShuffleSplit\n\ndef top_train_ngrams(df: pd.DataFrame, top_k: int = 8) -> list[tuple[str, float]]:\n    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\n    tr_idx, _ = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\n    vec = TfidfVectorizer(ngram_range=(1, 2), min_df=2)\n    X_tr = vec.fit_transform(df.iloc[tr_idx][\"text\"].tolist())\n    means = np.asarray(X_tr.mean(axis=0)).ravel()\n    names = vec.get_feature_names_out()\n    return [(str(names[i]), round(float(means[i]), 4)) for i in np.argsort(-means)[:top_k]]",
+      "explanation": "Kiểm tra Top TF-IDF trực tiếp trên ma trận thưa Train giúp rà soát nhanh xem có ký tự rác hoặc stopword làm nhiễu phân bố đặc trưng hay không.",
+      "rubric": [
+        "Chỉ fit `TfidfVectorizer` trên tập Train.",
+        "Tính trung bình theo cột trực tiếp trên `csr_matrix` không tốn RAM chuyển toàn bộ sang Dense."
+      ]
+    },
+    {
+      "id": "nlp02-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): So sánh sublinear_tf=True chống spam lặp từ",
+      "dataset": "Bình luận bình thường vs bình luận spam lặp chữ 'tot' 15 lần",
+      "prompt": "Viết hàm `compare_sublinear_tf(spam_doc, normal_doc)` sử dụng `TfidfVectorizer(use_idf=False, norm=None)` với hai cấu hình `sublinear_tf=False` và `sublinear_tf=True` trên `[spam_doc, normal_doc]` để trích xuất trọng số chưa chuẩn hóa của từ `'tot'` ở câu spam và tỷ lệ suy giảm.",
+      "starterCode": "from sklearn.feature_extraction.text import TfidfVectorizer\n\ndef compare_sublinear_tf(spam_doc: str, normal_doc: str) -> dict[str, float]:\n    # TODO: So sánh raw tf vs 1 + ln(tf) trên từ 'tot' của spam_doc\n    pass\n\nprint(compare_sublinear_tf(\"tot \" * 15, \"giao hang tot pin on\"))",
+      "sampleInput": "spam_doc = 'tot ' * 15, normal_doc = 'giao hang tot pin on'",
+      "sampleOutput": "{'raw_tf': 15.0, 'sublinear_tf': 3.7081, 'compression_ratio': 4.0453}",
+      "hints": [
+        "Tìm chỉ số cột của `'tot'` bằng `list(vec.get_feature_names_out()).index('tot')`.",
+        "Đọc giá trị hàng `0` tại cột `'tot'` cho cả hai cấu hình `sublinear_tf=False` và `True`."
+      ],
+      "solution": "from sklearn.feature_extraction.text import TfidfVectorizer\n\ndef compare_sublinear_tf(spam_doc: str, normal_doc: str) -> dict[str, float]:\n    docs = [spam_doc, normal_doc]\n    v_raw = TfidfVectorizer(use_idf=False, norm=None, sublinear_tf=False)\n    v_sub = TfidfVectorizer(use_idf=False, norm=None, sublinear_tf=True)\n    raw_val = float(v_raw.fit_transform(docs)[0, list(v_raw.get_feature_names_out()).index(\"tot\")])\n    sub_val = float(v_sub.fit_transform(docs)[0, list(v_sub.get_feature_names_out()).index(\"tot\")])\n    return {\n        \"raw_tf\": round(raw_val, 4),\n        \"sublinear_tf\": round(sub_val, 4),\n        \"compression_ratio\": round(raw_val / sub_val, 4),\n    }",
+      "explanation": "Phép biến đổi logarit $1 + \\ln(15) \\approx 3.7081$ kìm hãm trọng số từ lặp 15 lần giảm hơn 4 lần, giúp mô hình không bị đánh lừa bởi bài viết nhồi từ khóa.",
+      "rubric": [
+        "Đối chiếu đúng giữa `sublinear_tf=False` và `sublinear_tf=True`.",
+        "Tính chính xác hệ số thu gọn trên từ lặp."
       ]
     }
   ],

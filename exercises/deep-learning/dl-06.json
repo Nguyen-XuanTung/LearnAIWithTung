@@ -52,12 +52,21 @@
       ],
       "correctAnswer": 1,
       "explanation": "`Conv2d` đổi số kênh từ 3 thành 6 cho `(8, 6, 16, 16)`, `Flatten(1)` gộp thành `(8, 1536)` và `Linear(1536, 10)` xuất ra `(8, 10)`."
+    },
+    {
+      "id": "dl-06-q5",
+      "type": "true_false",
+      "question": "Khi dùng `nn.CrossEntropyLoss()` trong PyTorch cho mạng MLP phân loại $K$ lớp, ta nên đặt một lớp `nn.Softmax(dim=1)` ở đầu ra tầng cuối trước khi truyền vào hàm mất mát để tăng độ ổn định số.",
+      "correctAnswer": false,
+      "explanation": "Sai. `nn.CrossEntropyLoss` nhận trực tiếp raw logits và tự gọi LogSumExp bên trong; nếu đặt `Softmax` trước đó sẽ bị nén xác suất hai lần và làm yếu gradient."
     }
   ],
   "exercises": [
     {
       "id": "dl-06-ex1",
-      "title": "Cài đặt lan truyền xuôi MLP 2 tầng kèm bộ đệm và kiểm tra shape",
+      "exerciseType": "apply",
+      "title": "Dạng A (Ứng dụng): Cài đặt lan truyền xuôi MLP 2 tầng kèm bộ đệm và kiểm tra shape",
+      "dataset": "Mini-batch 2 mẫu qua mạng MLP 2-2-2",
       "prompt": "Viết hàm `mlp_forward_with_cache(X, W1, b1, W2, b2)` bằng NumPy thực hiện lan truyền xuôi cho mạng MLP 2 tầng theo quy ước PyTorch (`W1` shape `(h, d_in)`, `W2` shape `(K, h)`): `Z1 = X @ W1.T + b1`, `A1 = ReLU(Z1)`, `logits = A1 @ W2.T + b2`, rồi tính xác suất `probs` bằng Softmax ổn định số (trừ max theo hàng). Hàm phải kiểm tra các điều kiện kích thước hợp lệ và ném `ValueError` nếu sai, cuối cùng trả về tuple `(logits, probs, cache)` với `cache` là từ điển chứa các khóa `'X'`, `'Z1'`, `'A1'`, `'logits'`.",
       "starterCode": "import numpy as np\n\ndef mlp_forward_with_cache(\n    X: np.ndarray,\n    W1: np.ndarray,\n    b1: np.ndarray,\n    W2: np.ndarray,\n    b2: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    # Viết code của bạn tại đây\n    pass\n\nX_sample = np.array([[1.0, 2.0], [2.0, -1.0]], dtype=np.float64)\nW1_sample = np.array([[0.5, -0.5], [1.0, 0.5]], dtype=np.float64)\nb1_sample = np.array([0.0, -0.5], dtype=np.float64)\nW2_sample = np.array([[1.0, 0.5], [-0.5, 1.0]], dtype=np.float64)\nb2_sample = np.array([0.0, 0.5], dtype=np.float64)\n\nlogits, probs, cache = mlp_forward_with_cache(X_sample, W1_sample, b1_sample, W2_sample, b2_sample)\nprint(\"Logits:\", np.round(logits, 4).tolist())\nprint(\"Probs:\", np.round(probs, 4).tolist())\nprint(\"Cache keys:\", sorted(cache.keys()))",
       "sampleInput": "X=[[1.0, 2.0], [2.0, -1.0]], W1=[[0.5, -0.5], [1.0, 0.5]], b1=[0.0, -0.5], W2=[[1.0, 0.5], [-0.5, 1.0]], b2=[0.0, 0.5]",
@@ -68,10 +77,71 @@
         "Để tính `probs` an toàn không tràn số, trừ `np.max(logits, axis=1, keepdims=True)` trước khi lấy `np.exp(...)` rồi chia cho tổng theo `axis=1, keepdims=True`."
       ],
       "solution": "import numpy as np\n\ndef mlp_forward_with_cache(\n    X: np.ndarray,\n    W1: np.ndarray,\n    b1: np.ndarray,\n    W2: np.ndarray,\n    b2: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:\n    if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] == 0:\n        raise ValueError(\"X phải là ma trận 2D không rỗng có shape (N, d_in).\")\n    if W1.ndim != 2 or W1.shape[0] == 0 or W1.shape[1] != X.shape[1]:\n        raise ValueError(\"W1 phải có shape (h, d_in) với h >= 1 và khớp số cột của X.\")\n    if b1.ndim != 1 or b1.shape[0] != W1.shape[0]:\n        raise ValueError(\"b1 phải là vector 1D có độ dài bằng số hàng h của W1.\")\n    if W2.ndim != 2 or W2.shape[0] == 0 or W2.shape[1] != W1.shape[0]:\n        raise ValueError(\"W2 phải có shape (K, h) với K >= 1 và khớp số chiều ẩn h.\")\n    if b2.ndim != 1 or b2.shape[0] != W2.shape[0]:\n        raise ValueError(\"b2 phải là vector 1D có độ dài bằng số lớp K của W2.\")\n\n    Z1 = X @ W1.T + b1\n    A1 = np.maximum(0.0, Z1)\n    logits = A1 @ W2.T + b2\n\n    max_logits = np.max(logits, axis=1, keepdims=True)\n    exp_shifted = np.exp(logits - max_logits)\n    probs = exp_shifted / np.sum(exp_shifted, axis=1, keepdims=True)\n\n    cache = {\"X\": X, \"Z1\": Z1, \"A1\": A1, \"logits\": logits}\n    return logits, probs, cache",
+      "explanation": "Nhân theo quy ước hàng `X @ W1.T + b1` giúp ma trận trọng số khớp thẳng `nn.Linear(d_in, d_out)`, trừ `max` theo hàng chống tràn `exp` và `cache` giữ đủ tensor trung gian cho pha lan truyền ngược.",
       "rubric": [
         "Kiểm tra đúng tính hợp lệ và khớp kích thước cho cả năm tham số đầu vào X, W1, b1, W2, b2.",
         "Áp dụng đúng công thức ma trận theo quy ước hàng X @ W1.T + b1 và hàm kích hoạt ReLU.",
         "Tính Softmax ổn định số bằng kỹ thuật trừ max theo hàng và lưu đủ 4 tensor vào cache."
+      ]
+    },
+    {
+      "id": "dl-06-ex2",
+      "exerciseType": "read_code",
+      "title": "Dạng B (Đọc code): Truy vết shape và tham số trên mạng MLP không vuông",
+      "dataset": "Batch X shape `(5, 4)` qua `Linear(4, 7) -> ReLU -> Linear(7, 3)`",
+      "prompt": "Cho mini-batch đầu vào `X` có kích thước `(5, 4)` đi qua mạng `nn.Sequential(nn.Linear(4, 7), nn.ReLU(), nn.Linear(7, 3))`. Hoàn thành hàm `trace_non_square_mlp_forward()` trả về:\n1. `'W1_shape'`: Shape ma trận trọng số tầng thứ nhất.\n2. `'Z1_shape'`: Shape tiền kích hoạt sau tầng thứ nhất.\n3. `'logits_shape'`: Shape đầu ra logits cuối cùng.\n4. `'total_params'`: Tổng số tham số học được của cả mạng.",
+      "starterCode": "def trace_non_square_mlp_forward() -> dict[str, object]:\n    return {\n        \"W1_shape\": None,\n        \"Z1_shape\": None,\n        \"logits_shape\": None,\n        \"total_params\": 0,\n    }\n\nprint(trace_non_square_mlp_forward())",
+      "sampleInput": "X shape (5, 4), Linear(4, 7) -> ReLU -> Linear(7, 3)",
+      "sampleOutput": "{'W1_shape': (7, 4), 'Z1_shape': (5, 7), 'logits_shape': (5, 3), 'total_params': 59}",
+      "hints": [
+        "`nn.Linear(4, 7)` có `weight` shape `(7, 4)` và `bias` shape `(7,)`.",
+        "Tổng tham số gồm `(4 * 7 + 7) + (7 * 3 + 3) = 35 + 24 = 59`."
+      ],
+      "solution": "def trace_non_square_mlp_forward() -> dict[str, object]:\n    return {\n        \"W1_shape\": (7, 4),\n        \"Z1_shape\": (5, 7),\n        \"logits_shape\": (5, 3),\n        \"total_params\": 59,\n    }",
+      "explanation": "Kiểm tra kích thước không vuông `(5, 4) -> (5, 7) -> (5, 3)` buộc phải phân biệt rõ `(out_features, in_features)` của `W1 (7, 4)` và tránh nhầm trục khi nhân ma trận.",
+      "rubric": [
+        "Xác định đúng `W1_shape = (7, 4)`, `Z1_shape = (5, 7)` và `logits_shape = (5, 3)`.",
+        "Cộng đủ cả weight và bias ở hai tầng tuyến tính bằng `59`."
+      ]
+    },
+    {
+      "id": "dl-06-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi quên W.T và tràn số np.exp trên logits lớn",
+      "dataset": "Batch X (2, 4) với W (3, 4) sinh logits cỡ 950",
+      "prompt": "Đoạn code gợi ý mắc hai lỗi nghiêm trọng: viết `X @ W + b` dù `W` lưu theo chuẩn PyTorch `(K, d)` nên sập với `(2, 4) @ (3, 4)`, và tính `np.exp(logits)` trực tiếp trên logits quanh `950` gây tràn thành `inf`/`nan`. Hãy hoàn thiện hàm `fixed_stable_ce_and_linear(X, W, b, y_true)` tính `logits = X @ W.T + b`, dùng LogSumExp ổn định số để trả về `logits_shape`, `loss` (làm tròn 6 chữ số), `probs_row0` (làm tròn 4 chữ số) và `is_finite`.",
+      "starterCode": "import numpy as np\n\ndef fixed_stable_ce_and_linear(\n    X: np.ndarray,\n    W: np.ndarray,\n    b: np.ndarray,\n    y_true: np.ndarray,\n) -> dict[str, object]:\n    # Sửa thành X @ W.T + b và tính LogSumExp ổn định số\n    pass\n\nX_ov = np.array([[1.0, 2.0, -1.0, 0.5], [-0.5, 1.0, 2.0, -1.0]], dtype=np.float64)\nW_ov = np.array([[100.0, 200.0, 50.0, 0.0], [100.0, 201.0, 50.0, 0.0], [99.0, 199.0, 50.0, 0.0]], dtype=np.float64)\nb_ov = np.array([500.0, 500.0, 500.0], dtype=np.float64)\ny_ov = np.array([1, 0], dtype=np.int64)\nprint(fixed_stable_ce_and_linear(X_ov, W_ov, b_ov, y_ov))",
+      "sampleInput": "X (2, 4), W (3, 4), b (3,), y_true [1, 0]",
+      "sampleOutput": "{'logits_shape': (2, 3), 'loss': 0.798607, 'probs_row0': [0.1185, 0.8756, 0.0059], 'is_finite': True}",
+      "hints": [
+        "Dùng `logits = X @ W.T + b` và lấy `m = np.max(logits, axis=1, keepdims=True)`.",
+        "Tính `log_sum_exp = m + np.log(np.sum(np.exp(logits - m), axis=1, keepdims=True))`, `log_probs = logits - log_sum_exp`, rồi `loss = float(-np.mean(log_probs[np.arange(X.shape[0]), y_true]))`."
+      ],
+      "solution": "def fixed_stable_ce_and_linear(\n    X: np.ndarray,\n    W: np.ndarray,\n    b: np.ndarray,\n    y_true: np.ndarray,\n) -> dict[str, object]:\n    logits = X @ W.T + b\n    m = np.max(logits, axis=1, keepdims=True)\n    log_sum_exp = m + np.log(np.sum(np.exp(logits - m), axis=1, keepdims=True))\n    log_probs = logits - log_sum_exp\n    probs = np.exp(log_probs)\n    loss = float(-np.mean(log_probs[np.arange(X.shape[0]), y_true]))\n    return {\n        \"logits_shape\": tuple(logits.shape),\n        \"loss\": round(loss, 6),\n        \"probs_row0\": [round(float(v), 4) for v in probs[0]],\n        \"is_finite\": bool(np.isfinite(loss) and np.all(np.isfinite(probs))),\n    }",
+      "explanation": "Chuyển vị `W.T` giải quyết lệch chiều `(2, 4) @ (4, 3)`, còn trừ `m = max(logits)` đưa mọi số mũ về `<= 0` để tránh tràn số `float64` khi logits vượt `709`.",
+      "rubric": [
+        "Áp dụng đúng `X @ W.T + b` cho `W` dạng `(K, d)`.",
+        "Sử dụng LogSumExp trừ cực đại theo hàng để tính `probs` và `loss` hữu hạn chính xác."
+      ]
+    },
+    {
+      "id": "dl-06-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): Đối chiếu NumPy forward thủ công và PyTorch nn.Linear + CrossEntropyLoss",
+      "dataset": "Batch ngẫu nhiên X (6, 3) qua MLP 3 -> 5 -> 4 (float64)",
+      "prompt": "Viết hàm `compare_numpy_vs_pytorch_forward()` dùng `rng = np.random.default_rng(42)` tạo `X (6, 3)`, `y = [0, 2, 1, 3, 2, 0]`, `W1 (5, 3)`, `b1 (5,)`, `W2 (4, 5)`, `b2 (4,)` (trọng số `scale=0.5`, bias `scale=0.1`). Tính logits và Cross-Entropy loss bằng NumPy từ đầu, sau đó nạp đúng bộ trọng số đó vào `nn.Linear(..., dtype=torch.float64)` + `nn.CrossEntropyLoss()` để đối chiếu sai lệch tối đa giữa hai vector logits.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\n\ndef compare_numpy_vs_pytorch_forward() -> dict[str, object]:\n    # Tạo dữ liệu float64 với rng = np.random.default_rng(42) và đối chiếu NumPy vs PyTorch\n    pass\n\nprint(compare_numpy_vs_pytorch_forward())",
+      "sampleInput": "X (6, 3) -> Linear(3, 5) -> ReLU -> Linear(5, 4) trên float64",
+      "sampleOutput": "{'logits_shape': (6, 4), 'loss_np': 1.678567, 'loss_pt': 1.678567, 'max_logits_diff': 0.0}",
+      "hints": [
+        "Sao chép trọng số sang PyTorch trong khối `with torch.no_grad(): l1.weight.copy_(torch.from_numpy(W1))`.",
+        "Giữ `dtype=torch.float64` cho cả tensor đầu vào lẫn hai lớp `nn.Linear` để đạt sai lệch `0.0`."
+      ],
+      "solution": "def compare_numpy_vs_pytorch_forward() -> dict[str, object]:\n    rng = np.random.default_rng(42)\n    X = rng.normal(size=(6, 3))\n    y = np.array([0, 2, 1, 3, 2, 0], dtype=np.int64)\n    W1 = rng.normal(scale=0.5, size=(5, 3))\n    b1 = rng.normal(scale=0.1, size=(5,))\n    W2 = rng.normal(scale=0.5, size=(4, 5))\n    b2 = rng.normal(scale=0.1, size=(4,))\n    Z1 = X @ W1.T + b1\n    A1 = np.maximum(0.0, Z1)\n    logits_np = A1 @ W2.T + b2\n    m = np.max(logits_np, axis=1, keepdims=True)\n    log_probs = logits_np - (m + np.log(np.sum(np.exp(logits_np - m), axis=1, keepdims=True)))\n    loss_np = float(-np.mean(log_probs[np.arange(X.shape[0]), y]))\n    l1 = nn.Linear(3, 5, dtype=torch.float64)\n    l2 = nn.Linear(5, 4, dtype=torch.float64)\n    with torch.no_grad():\n        l1.weight.copy_(torch.from_numpy(W1))\n        l1.bias.copy_(torch.from_numpy(b1))\n        l2.weight.copy_(torch.from_numpy(W2))\n        l2.bias.copy_(torch.from_numpy(b2))\n        logits_pt = l2(torch.relu(l1(torch.from_numpy(X))))\n        loss_pt = float(nn.CrossEntropyLoss()(logits_pt, torch.from_numpy(y)).item())\n    diff = float(np.max(np.abs(logits_np - logits_pt.numpy())))\n    return {\n        \"logits_shape\": tuple(logits_np.shape),\n        \"loss_np\": round(loss_np, 6),\n        \"loss_pt\": round(loss_pt, 6),\n        \"max_logits_diff\": round(diff, 12),\n    }",
+      "explanation": "Khi đồng nhất quy ước hàng và `dtype=float64`, kết quả cài đặt thủ công bằng NumPy trùng khít từng bit (`max_logits_diff = 0.0`, `loss = 1.678567`) với `nn.Linear` và `nn.CrossEntropyLoss` của PyTorch.",
+      "rubric": [
+        "Sinh đúng ma trận trọng số không vuông bằng `np.random.default_rng(42)` theo đúng thứ tự.",
+        "Nạp trọng số và tính đối chiếu trên `float64`, trả về sai lệch gần `0.0`."
       ]
     }
   ]

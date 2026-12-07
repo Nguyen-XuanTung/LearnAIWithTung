@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate LearnAIWithTung curriculum, lessons, exercises, references, and build generated JSON."""
+"""Validate LearnAIWithTung v2 curriculum, lessons, exercises, hubs, and build generated JSON."""
 
 from __future__ import annotations
 
@@ -19,36 +19,38 @@ SOLUTIONS_DIR = ROOT / "solutions"
 EXAMPLES_DIR = ROOT / "examples"
 NOTEBOOKS_DIR = ROOT / "notebooks"
 DIAGRAMS_DIR = ROOT / "public" / "diagrams"
+DOWNLOADS_DIR = ROOT / "public" / "downloads"
 GENERATED_DIR = ROOT / "src" / "generated"
 
-TIER_MARKERS = ("quick", "core", "deep")
-TIER_MARKER_RE = re.compile(r"^\s*<!--\s*tier\s*:\s*(quick|core|deep)\s*-->\s*$", re.I | re.M)
-SUMMARY_HEADING_RE = re.compile(r"^##\s+Kiến thức cần nhớ\s*$", re.I | re.M)
+TIER_MARKERS = ("quick", "practice", "deep")
+TIER_MARKER_RE = re.compile(r"^\s*<!--\s*tier\s*:\s*(quick|practice|deep)\s*-->\s*$", re.I | re.M)
+SUMMARY_HEADING_RE = re.compile(r"^##\s+Tổng kết nhanh\s*$", re.I | re.M)
 
+VALID_EXERCISE_TYPES = {"read_code", "modify_code", "debug", "apply", "improve", "compare"}
 PLACEHOLDER_PATTERNS = ("TODO", "TBD", "coming soon", "sẽ bổ sung sau", "lorem ipsum")
 
 
-def split_core_summary(core_md: str) -> tuple[str, str, list[str], list[str]]:
-    """Separate trailing '## Kiến thức cần nhớ' from core body and verify 3-5 bullet items."""
-    matches = list(SUMMARY_HEADING_RE.finditer(core_md))
+def split_quick_summary(quick_md: str) -> tuple[str, str, list[str], list[str]]:
+    """Separate trailing '## Tổng kết nhanh' from quick tier and verify 3-7 bullet items."""
+    matches = list(SUMMARY_HEADING_RE.finditer(quick_md))
     if not matches:
-        return core_md, "", [], ["core tier missing required heading 'Kiến thức cần nhớ'"]
+        return quick_md, "", [], ["quick tier missing required heading 'Tổng kết nhanh'"]
     if len(matches) > 1:
-        return core_md, "", [], ["duplicate '## Kiến thức cần nhớ' heading in core tier"]
+        return quick_md, "", [], ["duplicate '## Tổng kết nhanh' heading in quick tier"]
     pos = matches[0].start()
-    core_body = core_md[:pos].strip()
-    summary_md = core_md[pos:].strip()
-    bullets = [l.strip() for l in summary_md.splitlines() if re.match(r"^\s*[-*]\s+", l)]
+    quick_body = quick_md[:pos].strip()
+    summary_md = quick_md[pos:].strip()
+    bullets = [line.strip() for line in summary_md.splitlines() if re.match(r"^\s*[-*]\s+", line)]
     errs: list[str] = []
-    if len(bullets) < 3 or len(bullets) > 5:
-        errs.append(f"'Kiến thức cần nhớ' must contain 3 to 5 bullets (found {len(bullets)})")
+    if len(bullets) < 3 or len(bullets) > 7:
+        errs.append(f"'Tổng kết nhanh' must contain 3 to 7 bullets (found {len(bullets)})")
     if re.search(r"^##\s+", summary_md[matches[0].end() - pos :], re.M):
-        errs.append("'Kiến thức cần nhớ' must be the final section in core tier")
-    return core_body, summary_md, bullets, errs
+        errs.append("'Tổng kết nhanh' must be the final section in quick tier")
+    return quick_body, summary_md, bullets, errs
 
 
 def split_tiers(body: str) -> tuple[dict[str, str] | None, list[str]]:
-    """Parse <!-- tier:quick -->, <!-- tier:core -->, <!-- tier:deep --> sections if present."""
+    """Parse <!-- tier:quick -->, <!-- tier:practice -->, <!-- tier:deep --> sections."""
     matches = list(TIER_MARKER_RE.finditer(body))
     if not matches:
         return None, []
@@ -65,7 +67,7 @@ def split_tiers(body: str) -> tuple[dict[str, str] | None, list[str]]:
         tiers[key] = chunk
         seen_order.append(key)
     if tuple(seen_order) != TIER_MARKERS:
-        errs.append(f"tiers must appear once in order quick, core, deep (got {seen_order})")
+        errs.append(f"tiers must appear once in order quick, practice, deep (got {seen_order})")
     for req in TIER_MARKERS:
         if not tiers.get(req):
             errs.append(f"tier '{req}' is missing or empty")
@@ -120,7 +122,7 @@ def extract_headings(body: str) -> list[dict[str, object]]:
 def check_dag(lessons: list[dict[str, object]]) -> list[str]:
     errors: list[str] = []
     by_id = {l["id"]: l for l in lessons}
-    state: dict[str, int] = {}  # 0 unvisited, 1 visiting, 2 done
+    state: dict[str, int] = {}
 
     def dfs(lid: str) -> None:
         s = state.get(lid, 0)
@@ -189,50 +191,52 @@ def validate_lesson(
     for te in tier_errs:
         errors.append(f"{lid}: {te}")
     if tiers is None:
-        errors.append(f"{lid}: missing required 3-tier markers (<!-- tier:quick/core/deep -->)")
+        errors.append(f"{lid}: missing required 3-tier markers (<!-- tier:quick/practice/deep -->)")
         return errors, None, None
 
-    core_body, summary_md, _, sum_errs = split_core_summary(tiers["core"])
+    quick_body, summary_md, _, sum_errs = split_quick_summary(tiers["quick"])
     for se in sum_errs:
         errors.append(f"{lid}: {se}")
 
     tier_payload = {
-        "quick": tiers["quick"],
-        "core": core_body,
+        "quick": quick_body,
         "summary": summary_md,
+        "practice": tiers["practice"],
         "deep": tiers["deep"],
     }
-    tier_headings = {k: extract_headings(tier_payload[k]) for k in ("quick", "core", "summary", "deep")}
+    tier_headings = {k: extract_headings(tier_payload[k]) for k in ("quick", "summary", "practice", "deep")}
     headings = [
         *tier_headings["quick"],
-        *tier_headings["core"],
         *tier_headings["summary"],
+        *tier_headings["practice"],
         *tier_headings["deep"],
     ]
-    clean_markdown = "\n\n".join(tier_payload[k] for k in ("quick", "core", "summary", "deep"))
+    clean_markdown = "\n\n".join(tier_payload[k] for k in ("quick", "summary", "practice", "deep"))
     deep_h_lower = " ".join(str(h["text"]).lower() for h in tier_headings["deep"])
-    if "tài liệu tham khảo" not in deep_h_lower:
-        errors.append(f"{lid}: deep tier missing required heading 'Tài liệu tham khảo'")
+    if "tài liệu" not in deep_h_lower:
+        errors.append(f"{lid}: deep tier missing required heading 'Tài liệu chính thức và tham khảo'")
 
     qw = count_prose_words(tier_payload["quick"])
     sw = count_prose_words(tier_payload["summary"])
-    cw = count_prose_words(tier_payload["core"]) + sw
+    pw = count_prose_words(tier_payload["practice"])
     dw = count_prose_words(tier_payload["deep"])
-    default_words = qw + cw
+    default_words = qw + sw
     reading_stats = {
         "quickWords": qw,
-        "coreWords": cw,
+        "summaryWords": sw,
+        "practiceWords": pw,
         "deepWords": dw,
         "defaultWords": default_words,
-        "totalWords": default_words + dw,
-        "quickMinutes": max(3, min(5, round((qw + sw) / 140))) if qw > 0 else 3,
-        "coreMinutes": max(6, round(default_words / 140)) if default_words > 0 else int(lesson["estimatedMinutes"]),
+        "totalWords": default_words + pw + dw,
+        "quickMinutes": max(3, min(8, round(default_words / 145))) if default_words > 0 else 4,
+        "practiceMinutes": max(5, round((default_words + pw) / 145)) if pw > 0 else int(lesson["estimatedMinutes"]),
+        "deepMinutes": max(3, round(dw / 145)) if dw > 0 else 4,
     }
 
-    # Check raw | inside inline math
     for line_no, line in enumerate(body.splitlines(), start=1):
         for m in re.finditer(r"(?<!\$)\$(?!\$)([^$\n]+)(?<!\$)\$(?!\$)", line):
-            if "|" in m.group(1) and "\\mid" not in m.group(1) and "\\lvert" not in m.group(1) and "\\rvert" not in m.group(1):
+            expr = m.group(1)
+            if re.search(r"(?<!\\)\|", expr) and "\\mid" not in expr and "\\lvert" not in expr and "\\rvert" not in expr:
                 errors.append(f"{lid}.md:{line_no}: raw '|' inside inline math '{m.group(0)}'; use \\mid")
 
     if not svg_path.exists():
@@ -268,14 +272,20 @@ def validate_lesson(
         exercises = ex_data.get("exercises", [])
         if len(quizzes) < 3:
             errors.append(f"{lid}: needs >= 3 quizzes, found {len(quizzes)}")
-        if len(exercises) < 1:
-            errors.append(f"{lid}: needs >= 1 exercise, found {len(exercises)}")
+        min_ex = 2 if lesson.get("isSupplementary") else 3
+        if len(exercises) < min_ex and require_full:
+            errors.append(f"{lid}: needs >= {min_ex} exercises, found {len(exercises)}")
         for q in quizzes:
             if not q.get("explanation"):
                 errors.append(f"{lid}: quiz {q.get('id')} missing explanation")
         for ex in exercises:
             if not ex.get("solution") or not ex.get("hints"):
                 errors.append(f"{lid}: exercise {ex.get('id')} missing solution or hints")
+            ex_type = ex.get("exerciseType")
+            if require_full and ex_type not in VALID_EXERCISE_TYPES:
+                errors.append(f"{lid}: exercise {ex.get('id')} missing/invalid exerciseType '{ex_type}'")
+            if require_full and not ex.get("explanation"):
+                errors.append(f"{lid}: exercise {ex.get('id')} missing explanation")
 
     lesson_payload = {
         **lesson,
@@ -290,14 +300,16 @@ def validate_lesson(
         "hasSolution": sol_path.exists(),
     }
 
-    # Strip fenced code blocks and display/inline LaTeX boilerplate before indexing search words
     prose_only = re.sub(r"```.*?```", " ", clean_markdown, flags=re.S)
     prose_only = re.sub(r"\$\$.*?\$\$", " ", prose_only, flags=re.S)
     prose_only = re.sub(r"\\[a-zA-Z]+", " ", prose_only)
     plain_text = re.sub(r"[#`*_\[\]()>$]", " ", prose_only)
     plain_text = re.sub(r"\s+", " ", plain_text).strip()
+    lib_tokens = " ".join(str(x) for x in lesson.get("libraries", []))  # type: ignore[union-attr]
+    obj_tokens = " ".join(str(x) for x in lesson.get("objectives", []))  # type: ignore[union-attr]
     raw_norm = strip_accents(
-        f"{lesson['title']} {lesson['englishTitle']} {' '.join(lesson.get('tags', []))} {' '.join(str(h['text']) for h in headings)} {plain_text}"
+        f"{lesson['title']} {lesson['englishTitle']} {' '.join(lesson.get('tags', []))} "
+        f"{lib_tokens} {obj_tokens} {' '.join(str(h['text']) for h in headings)} {plain_text}"
     )
     dedup_tokens = list(dict.fromkeys(tok for tok in re.split(r"[^a-z0-9_.-]+", raw_norm) if tok))
     search_entry = {
@@ -307,6 +319,7 @@ def validate_lesson(
         "title": lesson["title"],
         "englishTitle": lesson["englishTitle"],
         "tags": lesson.get("tags", []),
+        "libraries": lesson.get("libraries", []),
         "headings": [h["text"] for h in headings],
         "excerpt": plain_text[:260],
         "normalizedText": " ".join(dedup_tokens),
@@ -315,9 +328,92 @@ def validate_lesson(
     return errors, lesson_payload, search_entry
 
 
+def validate_hubs(seen_ids: set[str], require_full: bool) -> list[str]:
+    errors: list[str] = []
+
+    # 1. Library Guide
+    lib_src = CONTENT_DIR / "libraries" / "libraries.json"
+    if lib_src.exists():
+        libs = json.loads(lib_src.read_text(encoding="utf-8"))
+        if require_full and len(libs) < 20:
+            errors.append(f"libraries.json needs >= 20 libraries, found {len(libs)}")
+        for lib in libs:
+            for lid in lib.get("relatedLessons", []):
+                if lid not in seen_ids:
+                    errors.append(f"libraries.json#{lib.get('id')}: invalid lesson '{lid}'")
+        (GENERATED_DIR / "libraries.json").write_text(json.dumps(libs, ensure_ascii=False, indent=2), encoding="utf-8")
+    elif require_full:
+        errors.append("Missing content/libraries/libraries.json")
+
+    # 2. Model Selection Guide
+    ms_src = CONTENT_DIR / "labs" / "model-selection.json"
+    if ms_src.exists():
+        ms = json.loads(ms_src.read_text(encoding="utf-8"))
+        domains = ms.get("domains", [])
+        if require_full and len(domains) < 9:
+            errors.append(f"model-selection.json needs >= 9 domains, found {len(domains)}")
+        for dom in domains:
+            for c in dom.get("constraints", []):
+                for lid in c.get("lessonIds", []):
+                    if lid not in seen_ids:
+                        errors.append(f"model-selection.json#{dom.get('id')}/{c.get('id')}: invalid lesson '{lid}'")
+        (GENERATED_DIR / "model-selection.json").write_text(json.dumps(ms, ensure_ascii=False, indent=2), encoding="utf-8")
+    elif require_full:
+        errors.append("Missing content/labs/model-selection.json")
+
+    # 3. Code Reading Labs
+    crl_src = CONTENT_DIR / "labs" / "code-reading-labs.json"
+    if crl_src.exists():
+        crl = json.loads(crl_src.read_text(encoding="utf-8"))
+        if require_full and len(crl) < 12:
+            errors.append(f"code-reading-labs.json needs >= 12 labs, found {len(crl)}")
+        for item in crl:
+            if not item.get("code") or not item.get("questions"):
+                errors.append(f"code-reading-labs.json#{item.get('id')}: missing code or questions")
+        (GENERATED_DIR / "code-reading-labs.json").write_text(json.dumps(crl, ensure_ascii=False, indent=2), encoding="utf-8")
+    elif require_full:
+        errors.append("Missing content/labs/code-reading-labs.json")
+
+    # 4. Debugging Labs
+    dbg_src = CONTENT_DIR / "labs" / "debugging-labs.json"
+    if dbg_src.exists():
+        dbg = json.loads(dbg_src.read_text(encoding="utf-8"))
+        if require_full and len(dbg) < 15:
+            errors.append(f"debugging-labs.json needs >= 15 labs, found {len(dbg)}")
+        for item in dbg:
+            for req in ("buggyCode", "errorMessage", "rootCause", "fixedCode", "prevention"):
+                if not item.get(req):
+                    errors.append(f"debugging-labs.json#{item.get('id')}: missing {req}")
+        (GENERATED_DIR / "debugging-labs.json").write_text(json.dumps(dbg, ensure_ascii=False, indent=2), encoding="utf-8")
+    elif require_full:
+        errors.append("Missing content/labs/debugging-labs.json")
+
+    # 5. Projects
+    proj_src = CONTENT_DIR / "projects" / "projects.json"
+    if proj_src.exists():
+        projs = json.loads(proj_src.read_text(encoding="utf-8"))
+        if require_full and len(projs) < 15:
+            errors.append(f"projects.json needs >= 15 projects, found {len(projs)}")
+        for pr in projs:
+            for lid in pr.get("relatedLessons", []):
+                if lid not in seen_ids:
+                    errors.append(f"projects.json#{pr.get('id')}: invalid lesson '{lid}'")
+            for nb_key in ("starterNotebook", "solutionNotebook"):
+                rel = str(pr.get(nb_key, ""))
+                if not rel or not (ROOT / rel).exists():
+                    errors.append(f"projects.json#{pr.get('id')}: missing {nb_key} '{rel}'")
+                elif require_full and not (DOWNLOADS_DIR / rel).exists():
+                    errors.append(f"projects.json#{pr.get('id')}: missing download copy 'public/downloads/{rel}'")
+        (GENERATED_DIR / "projects.json").write_text(json.dumps(projs, ensure_ascii=False, indent=2), encoding="utf-8")
+    elif require_full:
+        errors.append("Missing content/projects/projects.json")
+
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate curriculum and compile generated JSON payloads.")
-    parser.add_argument("--partial", action="store_true", help="Allow incomplete curriculum during early milestones.")
+    parser.add_argument("--partial", action="store_true", help="Allow incomplete curriculum during intermediate milestones.")
     args = parser.parse_args()
 
     curriculum = json.loads((CONTENT_DIR / "curriculum.json").read_text(encoding="utf-8"))
@@ -325,11 +421,14 @@ def main() -> int:
     courses = curriculum["courses"]
 
     errors: list[str] = []
-    if len(lessons) < 82:
-        errors.append(f"Expected >= 82 lessons, got {len(lessons)}")
+    if len(courses) < 14:
+        errors.append(f"Expected >= 14 courses, got {len(courses)}")
+    if len(lessons) < 109:
+        errors.append(f"Expected >= 109 lessons, got {len(lessons)}")
 
     seen_ids: set[str] = set()
     seen_slugs: set[str] = set()
+    course_ids = {c["id"] for c in courses}
     for l in lessons:
         if l["id"] in seen_ids:
             errors.append(f"Duplicate lesson ID: {l['id']}")
@@ -337,8 +436,15 @@ def main() -> int:
         if l["slug"] in seen_slugs:
             errors.append(f"Duplicate lesson slug: {l['slug']}")
         seen_slugs.add(l["slug"])
+        if l["course"] not in course_ids:
+            errors.append(f"{l['id']}: invalid course '{l['course']}'")
         if l["estimatedMinutes"] <= 0:
             errors.append(f"{l['id']}: non-positive estimatedMinutes")
+
+    for c in courses:
+        mand = sum(1 for l in lessons if l["course"] == c["id"] and not l.get("isSupplementary"))
+        if mand != c["mandatoryCount"]:
+            errors.append(f"Course {c['id']}: mandatoryCount={c['mandatoryCount']} != actual {mand}")
 
     errors.extend(check_dag(lessons))
     valid_sources = parse_source_ids()
@@ -348,8 +454,8 @@ def main() -> int:
     coverage_rows: list[str] = [
         "# Curriculum Coverage Matrix",
         "",
-        "Course | Lesson ID | Source | Theory | Formula | Example | Notebook | Quiz | Exercise | Review Status",
-        "---|---|---|---|---|---|---|---|---|---",
+        "Module | Lesson ID | Type | Source | Prose | Formula | Example | Notebook | Quiz | Exercise | Review Status",
+        "---|---|---|---|---|---|---|---|---|---|---",
     ]
 
     ex_manifest_path = GENERATED_DIR / "examples-manifest.json"
@@ -363,6 +469,7 @@ def main() -> int:
 
     for lesson in lessons:
         lid = str(lesson["id"])
+        kind = "Optional" if lesson.get("isSupplementary") else "Core"
         l_errs, payload, s_entry = validate_lesson(lesson, valid_sources, require_full=not args.partial)
         errors.extend(l_errs)
         if payload is not None and s_entry is not None:
@@ -377,16 +484,18 @@ def main() -> int:
             nb_ok = nb_manifest.get(lid, {}).get("status") == "PASS"
             has_formula = "$" in "".join(str(v) for v in payload["tiers"].values())  # type: ignore[union-attr]
             coverage_rows.append(
-                f"{lesson['course']} | {lid} | {', '.join(lesson['sources'])} | PASS | {'PASS' if has_formula else 'N/A'} | "
-                f"{'PASS' if ex_ok else 'PENDING'} | {'PASS' if nb_ok else 'PENDING'} | {len(payload['quizzes'])} | {len(payload['exercises'])} | "
+                f"{lesson['course']} | {lid} | {kind} | {', '.join(lesson['sources'])} | PASS | "
+                f"{'PASS' if has_formula else 'N/A'} | {'PASS' if ex_ok else 'PENDING'} | "
+                f"{'PASS' if nb_ok else 'PENDING'} | {len(payload['quizzes'])} | {len(payload['exercises'])} | "
                 f"{'VERIFIED' if (ex_ok and nb_ok and not l_errs) else 'DRAFT'}"
             )
         else:
             coverage_rows.append(
-                f"{lesson['course']} | {lid} | {', '.join(lesson['sources'])} | TODO | TODO | TODO | TODO | 0 | 0 | TODO"
+                f"{lesson['course']} | {lid} | {kind} | {', '.join(lesson['sources'])} | TODO | TODO | TODO | TODO | 0 | 0 | TODO"
             )
 
-    # Validate optional reference datasets if present or full mode
+    errors.extend(validate_hubs(seen_ids, require_full=not args.partial))
+
     glossary_path = CONTENT_DIR / "glossary" / "glossary.json"
     glossary_count = 0
     if glossary_path.exists():
@@ -410,7 +519,6 @@ def main() -> int:
         formula_count = len(f_data)
         (GENERATED_DIR / "formulas.json").write_text(json.dumps(f_data, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # Validate course assessments in full mode
     assessments_out: dict[str, object] = {}
     assessment_mins = {
         "foundations": 15,
@@ -432,8 +540,7 @@ def main() -> int:
 
     (GENERATED_DIR / "assessments.json").write_text(json.dumps(assessments_out, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # ISLP supplementary notes
-    supp_path = CONTENT_DIR / "machine-learning" / "islp-supplementary.json"
+    supp_path = CONTENT_DIR / "references" / "islp-supplementary.json"
     if supp_path.exists():
         (GENERATED_DIR / "islp-supplementary.json").write_text(supp_path.read_text(encoding="utf-8"), encoding="utf-8")
 

@@ -1,148 +1,145 @@
-"""Lời giải bài tập DL-16: Cài đặt lan truyền xuôi RNN và BPTT bằng NumPy."""
+"""Lời giải tham khảo DL-16 (4 dạng bài tập): RNN cho dữ liệu chuỗi với PyTorch."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
+import pandas as pd
+import torch
+import torch.nn as nn
+from sklearn.metrics import accuracy_score
+from sklearn.preprocessing import StandardScaler
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
-def rnn_forward_numpy(
-    X: np.ndarray,
-    W_xh: np.ndarray,
-    W_hh: np.ndarray,
-    b_h: np.ndarray,
-    W_hq: np.ndarray,
-    b_q: np.ndarray,
-    h_0: np.ndarray | None = None,
-) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:
-    """Tính lan truyền xuôi của RNN một tầng với kích hoạt tanh cho tensor (N, T, d_in)."""
-    x_arr = np.asarray(X, dtype=np.float64)
-    w_xh = np.asarray(W_xh, dtype=np.float64)
-    w_hh = np.asarray(W_hh, dtype=np.float64)
-    bh_arr = np.asarray(b_h, dtype=np.float64)
-    w_hq = np.asarray(W_hq, dtype=np.float64)
-    bq_arr = np.asarray(b_q, dtype=np.float64)
-
-    if x_arr.ndim != 3:
-        raise ValueError("X phải là tensor 3 chiều dạng (N, T, d_in).")
-    n_batch, seq_len, d_in = x_arr.shape
-    if n_batch <= 0 or seq_len <= 0 or d_in <= 0:
-        raise ValueError("Các chiều N, T, d_in phải lớn hơn 0.")
-
-    if w_xh.ndim != 2 or w_xh.shape[0] != d_in:
-        raise ValueError(f"W_xh phải có dạng ({d_in}, d_h).")
-    d_h = w_xh.shape[1]
-    if w_hh.shape != (d_h, d_h):
-        raise ValueError(f"W_hh phải có dạng ({d_h}, {d_h}).")
-    if bh_arr.shape != (d_h,):
-        raise ValueError(f"b_h phải có dạng ({d_h},).")
-    if w_hq.ndim != 2 or w_hq.shape[0] != d_h:
-        raise ValueError(f"W_hq phải có dạng ({d_h}, d_out).")
-    d_out = w_hq.shape[1]
-    if bq_arr.shape != (d_out,):
-        raise ValueError(f"b_q phải có dạng ({d_out},).")
-
-    if h_0 is None:
-        h_prev = np.zeros((n_batch, d_h), dtype=np.float64)
-    else:
-        h_prev = np.asarray(h_0, dtype=np.float64)
-        if h_prev.shape != (n_batch, d_h):
-            raise ValueError(f"h_0 phải có dạng ({n_batch}, {d_h}).")
-
-    h_init = h_prev.copy()
-    h_states = np.zeros((n_batch, seq_len, d_h), dtype=np.float64)
-    y_hat = np.zeros((n_batch, seq_len, d_out), dtype=np.float64)
-
-    for t in range(seq_len):
-        z_t = x_arr[:, t, :] @ w_xh + h_prev @ w_hh + bh_arr
-        h_t = np.tanh(z_t)
-        y_t = h_t @ w_hq + bq_arr
-        h_states[:, t, :] = h_t
-        y_hat[:, t, :] = y_t
-        h_prev = h_t
-
-    cache = {
-        "X": x_arr,
-        "H": h_states,
-        "h_init": h_init,
-        "W_xh": w_xh,
-        "W_hh": w_hh,
-        "W_hq": w_hq,
+def analyze_rnn_shapes() -> dict[str, object]:
+    """Dạng A (Đọc code): Phân tích out và h_n của nn.RNN(batch_first=True)."""
+    # nn.RNN(input_size=8, hidden_size=16, num_layers=2, batch_first=True) trên x (4, 12, 8)
+    return {
+        "out_shape": (4, 12, 16),
+        "hn_shape": (2, 4, 16),
+        "uses_batch_first": True,
+        "last_layer_hn_matches_last_step": True,
     }
-    return h_states, y_hat, cache
 
 
-def rnn_bptt_mse(
-    X: np.ndarray,
-    Y: np.ndarray,
-    W_xh: np.ndarray,
-    W_hh: np.ndarray,
-    b_h: np.ndarray,
-    W_hq: np.ndarray,
-    b_q: np.ndarray,
-    h_0: np.ndarray | None = None,
-) -> tuple[float, np.ndarray, np.ndarray, dict[str, np.ndarray]]:
-    """Tính mất mát L = (1/N) * sum 0.5*||Y_hat - Y||^2 và gradient BPTT."""
-    y_arr = np.asarray(Y, dtype=np.float64)
-    h_states, y_hat, cache = rnn_forward_numpy(X, W_xh, W_hh, b_h, W_hq, b_q, h_0=h_0)
-    if y_arr.shape != y_hat.shape:
-        raise ValueError(f"Y phải có dạng {y_hat.shape}, nhận được {y_arr.shape}.")
+class SensorRNNPredictor(nn.Module):
+    """Dạng B (Chỉnh sửa code): Hỗ trợ cấu hình bidirectional ghép đúng trạng thái cuối hai chiều."""
 
-    n_batch, seq_len, d_out = y_hat.shape
-    x_arr = cache["X"]
-    w_xh = cache["W_xh"]
-    w_hh = cache["W_hh"]
-    w_hq = cache["W_hq"]
-    h_init = cache["h_init"]
+    def __init__(self, in_dim: int, hidden_dim: int, num_classes: int, bidirectional: bool = False) -> None:
+        super().__init__()
+        self.bidirectional = bidirectional
+        self.rnn = nn.RNN(
+            input_size=in_dim,
+            hidden_size=hidden_dim,
+            num_layers=1,
+            batch_first=True,
+            bidirectional=bidirectional,
+        )
+        feat_dim = hidden_dim * (2 if bidirectional else 1)
+        self.fc = nn.Linear(feat_dim, num_classes)
 
-    loss = float(0.5 * np.sum((y_hat - y_arr) ** 2) / n_batch)
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        _, h_n = self.rnn(x)
+        if self.bidirectional:
+            # h_n có shape (2, N, H): ghép chiều xuôi h_n[-2] và chiều ngược h_n[-1]
+            feat = torch.cat([h_n[-2], h_n[-1]], dim=-1)
+        else:
+            feat = h_n[-1]
+        return self.fc(feat)
 
-    d_w_xh = np.zeros_like(w_xh)
-    d_w_hh = np.zeros_like(w_hh)
-    d_b_h = np.zeros(w_hh.shape[0], dtype=np.float64)
-    d_w_hq = np.zeros_like(w_hq)
-    d_b_q = np.zeros(d_out, dtype=np.float64)
-    dh_next = np.zeros((n_batch, w_hh.shape[0]), dtype=np.float64)
 
-    for t in range(seq_len - 1, -1, -1):
-        dy_t = (y_hat[:, t, :] - y_arr[:, t, :]) / n_batch
-        h_t = h_states[:, t, :]
-        h_prev = h_init if t == 0 else h_states[:, t - 1, :]
+def fixed_padded_rnn_classification(
+    seqs: torch.Tensor,
+    lengths: torch.Tensor,
+    labels: torch.Tensor,
+) -> dict[str, object]:
+    """Dạng C (Debug): Sửa 3 lỗi thiếu batch_first=True, lấy nhầm bước padding cuối và quên clip_grad_norm_."""
+    torch.manual_seed(42)
+    rnn = nn.RNN(input_size=seqs.shape[2], hidden_size=12, batch_first=True)
+    head = nn.Linear(12, 2)
+    opt = torch.optim.AdamW(list(rnn.parameters()) + list(head.parameters()), lr=0.02)
+    crit = nn.CrossEntropyLoss()
 
-        d_w_hq += h_t.T @ dy_t
-        d_b_q += np.sum(dy_t, axis=0)
+    for _ in range(15):
+        opt.zero_grad(set_to_none=True)
+        out, _ = rnn(seqs)
+        # Chỉ lấy trạng thái tại bước thực cuối cùng lengths - 1 (tránh bước <PAD>)
+        last_valid = out[torch.arange(seqs.size(0)), lengths - 1]
+        loss = crit(head(last_valid), labels)
+        loss.backward()
+        grad_norm = float(torch.nn.utils.clip_grad_norm_(list(rnn.parameters()) + list(head.parameters()), max_norm=1.0).item())
+        opt.step()
 
-        dh_t = dy_t @ w_hq.T + dh_next
-        dz_t = dh_t * (1.0 - h_t ** 2)
-
-        d_w_xh += x_arr[:, t, :].T @ dz_t
-        d_w_hh += h_prev.T @ dz_t
-        d_b_h += np.sum(dz_t, axis=0)
-        dh_next = dz_t @ w_hh.T
-
-    grads = {
-        "dW_xh": d_w_xh,
-        "dW_hh": d_w_hh,
-        "db_h": d_b_h,
-        "dW_hq": d_w_hq,
-        "db_q": d_b_q,
-        "dh_0": dh_next,
+    with torch.no_grad():
+        out_eval, _ = rnn(seqs)
+        valid_eval = out_eval[torch.arange(seqs.size(0)), lengths - 1]
+        acc = float((head(valid_eval).argmax(dim=1) == labels).float().mean().item())
+    return {
+        "valid_hidden_shape": tuple(valid_eval.shape),
+        "final_loss": round(float(loss.item()), 4),
+        "last_grad_norm_before_clip": round(grad_norm, 4),
+        "acc": round(acc, 4),
     }
-    return loss, h_states, y_hat, grads
+
+
+def train_sensor_rnn_window(df: pd.DataFrame) -> dict[str, object]:
+    """Dạng D (Áp dụng): Chia theo thời gian trên sensor_telemetry.csv, tạo cửa sổ T=10 và chạy nn.RNN."""
+    df_sorted = df.sort_values("timestamp_idx").reset_index(drop=True)
+    cols = ["temp_c", "vibration_mm", "pressure_bar", "current_a"]
+    split = int(0.75 * len(df_sorted))
+
+    sc = StandardScaler()
+    x_tr_raw = sc.fit_transform(df_sorted[cols].iloc[:split].to_numpy(dtype=np.float32))
+    x_te_raw = sc.transform(df_sorted[cols].iloc[split:].to_numpy(dtype=np.float32))
+    y_tr_raw = df_sorted["is_anomaly"].iloc[:split].to_numpy(dtype=np.float32)
+    y_te_raw = df_sorted["is_anomaly"].iloc[split:].to_numpy(dtype=np.float32)
+
+    def make_win(X: np.ndarray, y: np.ndarray, w: int = 10) -> tuple[torch.Tensor, torch.Tensor]:
+        xs = [X[i : i + w] for i in range(len(X) - w + 1)]
+        ys = [y[i + w - 1] for i in range(len(X) - w + 1)]
+        return torch.from_numpy(np.asarray(xs, dtype=np.float32)), torch.from_numpy(np.asarray(ys, dtype=np.float32)).unsqueeze(1)
+
+    X_tr, y_tr = make_win(x_tr_raw, y_tr_raw, w=10)
+    X_te, y_te = make_win(x_te_raw, y_te_raw, w=10)
+
+    torch.manual_seed(42)
+    model = SensorRNNPredictor(in_dim=4, hidden_dim=16, num_classes=1, bidirectional=False)
+    opt = torch.optim.AdamW(model.parameters(), lr=0.01)
+    crit = nn.BCEWithLogitsLoss()
+
+    last_loss = 0.0
+    model.train()
+    for _ in range(30):
+        opt.zero_grad(set_to_none=True)
+        loss = crit(model(X_tr), y_tr)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        last_loss = float(loss.item())
+
+    model.eval()
+    with torch.no_grad():
+        preds = (torch.sigmoid(model(X_te)).numpy() >= 0.5).astype(int).reshape(-1)
+    return {
+        "train_windows": int(X_tr.shape[0]),
+        "test_acc": round(float(accuracy_score(y_te.numpy().reshape(-1), preds)), 4),
+        "last_loss": round(last_loss, 4),
+    }
 
 
 if __name__ == "__main__":
-    x_sample = np.array([[[1.0], [2.0]]], dtype=np.float64)
-    y_sample = np.array([[[0.5], [1.0]]], dtype=np.float64)
-    w_xh_s = np.array([[0.5]], dtype=np.float64)
-    w_hh_s = np.array([[0.5]], dtype=np.float64)
-    b_h_s = np.array([0.0], dtype=np.float64)
-    w_hq_s = np.array([[1.0]], dtype=np.float64)
-    b_q_s = np.array([0.0], dtype=np.float64)
-
-    loss_s, h_s, _, grads_s = rnn_bptt_mse(x_sample, y_sample, w_xh_s, w_hh_s, b_h_s, w_hq_s, b_q_s)
-    print("H_shape:", h_s.shape)
-    print("H_vals:", [round(float(v), 4) for v in h_s[0, :, 0]])
-    print("loss:", round(loss_s, 6))
-    print("dW_xh:", round(float(grads_s["dW_xh"][0, 0]), 6))
-    print("dW_hh:", round(float(grads_s["dW_hh"][0, 0]), 6))
-    print("dW_hq:", round(float(grads_s["dW_hq"][0, 0]), 6))
+    print("EX1:", analyze_rnn_shapes())
+    torch.manual_seed(42)
+    bi_net = SensorRNNPredictor(in_dim=4, hidden_dim=10, num_classes=3, bidirectional=True)
+    out_bi = bi_net(torch.randn(3, 8, 4))
+    print("EX2:", {"out_shape": tuple(out_bi.shape), "params": sum(p.numel() for p in bi_net.parameters())})
+    torch.manual_seed(42)
+    s_seqs = torch.randn(6, 5, 3)
+    s_lens = torch.tensor([2, 4, 3, 5, 2, 4], dtype=torch.long)
+    s_lbls = torch.tensor([0, 1, 0, 1, 0, 1], dtype=torch.long)
+    print("EX3:", fixed_padded_rnn_classification(s_seqs, s_lens, s_lbls))
+    df_sensor = pd.read_csv(ROOT / "datasets" / "sensor_telemetry.csv")
+    print("EX4:", train_sensor_rnn_window(df_sensor))

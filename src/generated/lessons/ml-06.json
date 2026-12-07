@@ -1,171 +1,263 @@
 {
   "id": "ml-06",
   "slug": "logistic-regression",
-  "course": "machine-learning",
-  "order": 6,
-  "title": "Hồi quy Logistic",
+  "course": "ml-fundamentals",
+  "order": 5,
+  "title": "Hồi quy Logistic cho phân loại",
   "englishTitle": "Logistic Regression",
   "difficulty": "beginner",
   "estimatedMinutes": 14,
   "prerequisites": [
-    "ml-03",
-    "fnd-06",
-    "fnd-07"
+    "ml-01",
+    "ml-02"
   ],
   "tags": [
     "classification",
-    "sigmoid",
-    "cross-entropy"
+    "logistic-regression",
+    "predict-proba"
   ],
   "sources": [
     "islp",
     "sklearn",
     "mlcb"
   ],
+  "libraries": [
+    "pandas",
+    "scikit-learn",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Dùng LogisticRegression dự đoán xác suất rời bỏ dịch vụ (telecom churn) trong Pipeline.",
+    "Phân biệt predict cho nhãn cứng và predict_proba cho xác suất điều chỉnh được ngưỡng.",
+    "Diễn giải log-odds và trọng số của mô hình phân loại tuyến tính."
+  ],
   "playground": "logistic-threshold",
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Đây là gì?** Hồi quy Logistic (Logistic Regression) là thuật toán phân loại tuyến tính theo xác suất, đưa tổ hợp `z = w^T x + b` qua hàm Sigmoid để thu được xác suất thuộc lớp dương trong `(0, 1)`.\n\n**Dùng để làm gì?** Giải quyết phân loại nhị phân như lọc thư rác, phát hiện gian lận, khắc phục nhược điểm đầu ra vượt ngoài `[0, 1]` và dễ bị ngoại lai kéo lệch của Hồi quy tuyến tính.\n\n**Bản chất hoạt động:** Mô hình tối ưu hàm mất mát lồi Binary Cross-Entropy cộng phạt L2 trên `w` (`C = 1 / lambda`), phạt nặng dự đoán sai nhưng quá tự tin và tạo ranh giới phân tách là siêu phẳng $w^\\top x + b = 0$ (hoặc chỉnh ngưỡng $\\tau$ trên tập validation).\n\n![Sơ đồ hàm Sigmoid và ranh giới quyết định tuyến tính của Hồi quy Logistic](/diagrams/ml-06.svg)\n\n**Quan sát hình:** Khối 1 vẽ đường chữ S của hàm Sigmoid `1 / (1 + exp(-z))` bị kẹp trong `(0, 1)` qua ngưỡng `0.5` tại `z = 0`, đối chiếu đường hồi quy vượt biên. Khối 2 minh họa mặt phẳng chia đôi bởi siêu phẳng `w^T x + b = 0` với vector pháp tuyến `w`.\n\n**Công thức quan trọng nhất:** Xác suất $\\hat{p} = P(Y = 1 \\mid X = x)$ gắn với log-odds (tỷ lệ chênh):\n\n$$\n\\hat{p} = \\sigma(z) = \\frac{1}{1 + e^{-z}}, \\qquad z = w^\\top x + b = \\ln\\left(\\frac{\\hat{p}}{1 - \\hat{p}}\\right)\n$$\n\nHàm Sigmoid giữ $\\hat{p} \\in (0, 1)$, còn log-odds cho biết tăng đặc trưng $x_j$ thêm 1 đơn vị sẽ nhân tỷ lệ chênh lên $e^{w_j}$ lần.\n\n**Khi nào nên sử dụng?** Làm baseline nhanh, xác suất hiệu chỉnh tốt trên dữ liệu bảng hoặc TF-IDF; không dùng trực tiếp khi ranh giới phi tuyến phức tạp (như vòng tròn đồng tâm).\n\n| Tiêu chí | Hồi quy tuyến tính | Hồi quy Logistic |\n| --- | --- | --- |\n| **Bài toán, đầu ra** | Hồi quy, $\\hat{y} \\in \\mathbb{R}$ | Phân loại, $\\hat{p} \\in (0, 1)$ |\n| **Hàm mất mát** | MSE | Binary Cross-Entropy |\n| **Tìm tham số** | Nghiệm đóng SVD hoặc GD | Tối ưu lặp (GD, L-BFGS) |\n\n**Ví dụ đơn giản nhất:** Với 4 mẫu `X = [-2, -1, 1, 2]`, nhãn `[0, 0, 1, 1]` từ `w=0, b=0` (`Log-Loss = 0.6931`), sau 1 bước GD (`lr = 1.0`) ta được `w = 0.75, b = 0.0`, xác suất `[0.1824, 0.3208, 0.6792, 0.8176]` và `Log-Loss = 0.2941`.",
-    "core": "## Cơ chế hoạt động\n\nTiếp nối biểu diễn tuyến tính (`ml-03`), xác suất có điều kiện (`fnd-06`) và Gradient Descent (`fnd-07`), bảng dưới đây phân biệt rạch ròi giữa hai mô hình hay bị nhầm tên:\n\n| Tiêu chí | Linear Regression (`ml-03`) | Logistic Regression (`ml-06`) |\n| --- | --- | --- |\n| **Loại bài toán** | Hồi quy (số thực liên tục) | Phân loại (xác suất và nhãn rời rạc) |\n| **Đầu ra dự đoán** | $\\hat{y} = w^\\top x + b \\in (-\\infty, +\\infty)$ | $\\hat{p} = \\sigma(w^\\top x + b) \\in (0, 1)$ |\n| **Hàm mất mát** | MSE $\\frac{1}{n}\\sum (y^{(i)} - \\hat{y}^{(i)})^2$ | Binary Cross-Entropy (Log-Loss) |\n| **Cách tìm tham số** | Nghiệm đóng SVD (`lstsq`) hoặc GD | Tối ưu lặp (GD, L-BFGS); không có nghiệm đóng |\n| **Độ nhạy ngoại lai** | Kéo nghiêng đường hồi quy mạnh | Bị ảnh hưởng ít hơn nhờ bão hòa Sigmoid |\n\nQuy trình chuẩn khi huấn luyện và triển khai gồm năm bước:\n\n1. **Chia dữ liệu phân tầng và chuẩn hóa**: Tách `train/val/test` với `stratify=y`. Khi bật điều chuẩn L2, phải đặt `StandardScaler` trong `Pipeline` để mọi trọng số $w_j$ chịu mức phạt công bằng và tránh rò rỉ dữ liệu.\n2. **Khởi tạo bằng 0**: Đặt `w = 0`, `b = 0` (khác với mạng neural, hàm mục tiêu lồi nên khởi tạo 0 hoàn toàn hợp lệ và cho xuất phát điểm trung lập $\\hat{p} = 0.5$).\n3. **Tính logits, xác suất và Log-Loss ổn định số học**: Dùng công thức tách nhánh dấu của `z` để tránh tràn `exp`.\n4. **Tối ưu hóa**: Cập nhật theo gradient gọn nhẹ (hoặc dùng bộ giải `L-BFGS` mặc định trong `scikit-learn`).\n5. **Tinh chỉnh ngưỡng quyết định $\\tau$ trên tập validation**: Thay vì giữ cứng $\\tau = 0.5$, chọn $\\tau$ trên tập validation để cân bằng Precision, Recall và F1 theo chi phí sai sót thực tế (`ml-17`).\n\n## Công thức cần nhớ\n\nVới đầu vào $x \\in \\mathbb{R}^d$, logit $z = w^\\top x + b$ đi qua hàm Sigmoid $\\sigma(z)$ cho xác suất dự đoán $\\hat{p} = P(Y = 1 \\mid X = x)$ và diễn giải trực tiếp theo **log-odds** (tỷ lệ chênh):\n\n$$\n\\hat{p} = \\sigma(z) = \\frac{1}{1 + e^{-z}}, \\qquad \\ln\\left(\\frac{\\hat{p}}{1 - \\hat{p}}\\right) = w^\\top x + b\n$$\n\nCông thức log-odds cho biết khi giữ nguyên các cột khác và tăng đặc trưng thứ `j` thêm 1 đơn vị, tỷ lệ chênh $\\frac{\\hat{p}}{1 - \\hat{p}}$ nhân lên $e^{w_j}$ lần. Quy tắc phân loại theo ngưỡng $\\tau \\in (0, 1)$ gán $\\hat{y} = 1$ nếu $\\hat{p} \\ge \\tau$.\n\nTừ nguyên lý Hợp lý cực đại trên phân phối Bernoulli kết hợp điều chuẩn L2 (với $\\lambda \\ge 0$, không phạt `b` để tránh kéo lệch tỷ lệ lớp; trong `scikit-learn` dùng nghịch đảo $C = 1/\\lambda$), ta tối thiểu hóa hàm mục tiêu lồi và thu được gradient gọn gàng:\n\n$$\nJ(w, b) = -\\frac{1}{n} \\sum_{i=1}^{n} \\Big[ y^{(i)} \\ln(\\hat{p}^{(i)}) + (1 - y^{(i)}) \\ln(1 - \\hat{p}^{(i)}) \\Big] + \\frac{\\lambda}{2n} \\lVert w \\rVert_2^2\n$$\n\n$$\n\\nabla_w J(w, b) = \\frac{1}{n} X^\\top (\\hat{p} - y) + \\frac{\\lambda}{n} w, \\qquad \\frac{\\partial J}{\\partial b} = \\frac{1}{n} \\sum_{i=1}^{n} (\\hat{p}^{(i)} - y^{(i)})\n$$\n\nKhi cài đặt bằng số thực `float64`, để không bị tràn `exp(1000)` hay `log(0)` khi $\\lvert z \\rvert$ lớn, ta tách nhánh Sigmoid theo dấu của `z` và tính BCE trực tiếp từ logits:\n\n$$\n\\sigma(z) = \\begin{cases} \\dfrac{1}{1 + e^{-z}} & z \\ge 0 \\\\ \\dfrac{e^{z}}{1 + e^{z}} & z < 0 \\end{cases}, \\qquad \\text{BCE}(z, y) = \\max(z, 0) - y z + \\ln\\big(1 + e^{-|z|}\\big)\n$$\n\n## Ví dụ cụ thể\n\nXét 4 mẫu 1 chiều với `X = [-2.0, -1.0, 1.0, 2.0]` và nhãn `y = [0, 0, 1, 1]`, khởi tạo `w_0 = 0.0, b_0 = 0.0`, dùng `lr = 1.0` và không điều chuẩn ($\\lambda = 0$).\n\n1. **Tại bước 0**: `z_0 = [0, 0, 0, 0]` nên $\\hat{p}_0 = [0.5, 0.5, 0.5, 0.5]$. Hàm mất mát ban đầu là $J(0, 0) = -\\ln(0.5) \\approx 0.693147$. Vector sai số $\\hat{p}_0 - y = [0.5, 0.5, -0.5, -0.5]$ cho gradient:\n   - $\\frac{\\partial J}{\\partial w} = \\frac{1}{4}[0.5(-2) + 0.5(-1) - 0.5(1) - 0.5(2)] = -0.75$ và $\\frac{\\partial J}{\\partial b} = 0.0$.\n   - Cập nhật 1 bước: $w_1 = 0.0 - 1.0(-0.75) = 0.75$, $b_1 = 0.0$.\n2. **Đánh giá tại bước 1 (`w_1 = 0.75, b_1 = 0.0`)**: Logits mới `z_1 = [-1.5, -0.75, 0.75, 1.5]` cho xác suất `[0.182426, 0.320821, 0.679179, 0.817574]`. Nhờ đối xứng, Loss giảm mạnh xuống còn $J(0.75, 0) = -\\frac{1}{4}[2\\ln(0.817574) + 2\\ln(0.679179)] \\approx 0.294142$. Tại `x = 2.0`, `odds = e^{1.5} \\approx 4.4817`; nếu `x` tăng thêm 1 đơn vị thì odds nhân lên $e^{0.75} \\approx 2.117$ lần.\n\n## Code minh họa\n\nĐoạn mã lõi trích từ `examples/machine-learning/ml-06.py` cài đặt Sigmoid, BCE ổn định số học và vòng lặp huấn luyện `LogisticRegressionScratch`:\n\n```python\ndef sigmoid(z: np.ndarray) -> np.ndarray:\n    z_arr = np.asarray(z, dtype=np.float64)\n    pos_mask = z_arr >= 0.0\n    out = np.empty_like(z_arr, dtype=np.float64)\n    out[pos_mask] = 1.0 / (1.0 + np.exp(-z_arr[pos_mask]))\n    exp_z = np.exp(z_arr[~pos_mask])\n    out[~pos_mask] = exp_z / (1.0 + exp_z)\n    return out\n\ndef bce_from_logits(z: np.ndarray, y: np.ndarray) -> float:\n    z_arr, y_arr = np.asarray(z, dtype=np.float64), np.asarray(y, dtype=np.float64)\n    loss = np.maximum(z_arr, 0.0) - y_arr * z_arr + np.log1p(np.exp(-np.abs(z_arr)))\n    return float(np.mean(loss))\n\n# Bên trong vòng lặp fit() của LogisticRegressionScratch:\nfor _ in range(self.n_iters):\n    logits = X_arr @ self.w + self.b\n    probs = sigmoid(logits)\n    error = probs - y_arr\n    dw = (X_arr.T @ error) / n_samples + (self.l2_lambda / n_samples) * self.w\n    db = float(np.mean(error))\n    self.w -= self.lr * dw\n    self.b -= self.lr * db\n```\n\n- **An toàn trước giá trị cực đoan**: Ở cả hai nhánh `sigmoid` và `np.log1p(np.exp(-np.abs(z_arr)))`, số mũ truyền vào `exp` luôn $\\le 0$, xử lý sạch `z = [-1000, 1000]` không sinh `NaN`.\n- **Không phạt `b`**: Thành phần điều chuẩn `(l2_lambda / n_samples) * self.w` chỉ áp dụng cho `w`, giữ nguyên `db = mean(error)`.\n- **Kiểm chứng trong `ml-06.py`**: Trên dữ liệu 200 mẫu 2D (`C=1.0`, `l2_lambda=1.0`), bản NumPy cho sai khác xác suất tối đa `1.49e-06` so với `Pipeline(StandardScaler(), LogisticRegression(C=1.0))` (`Log-Loss ~ 0.1253`). Hạ ngưỡng trên tập validation xuống `tau = 0.3` đưa Validation F1 lên `1.0000` và Test F1 lên `0.9600`.\n\nXem toàn bộ lớp `LogisticRegressionScratch`, phân tích ngưỡng và đầu ra kiểm chứng trong script `examples/machine-learning/ml-06.py` và notebook `notebooks/machine-learning/ml-06.ipynb` bên dưới.\n\n## Khi nào nên sử dụng?\n\nHồi quy Logistic là mô hình baseline hàng đầu cho dữ liệu bảng hoặc đặc trưng văn bản thưa (TF-IDF) khi cần tốc độ nhanh, ít tham số, xác suất đầu ra hiệu chỉnh tốt (well-calibrated) và khả năng giải thích qua `w_j` hay tỷ lệ chênh $e^{w_j}$.\n\nKhông nên dùng trực tiếp khi ranh giới giữa các lớp phi tuyến phức tạp (như vòng tròn đồng tâm hoặc XOR) mà chưa tạo thêm đặc trưng bậc cao, hoặc trên ảnh và âm thanh thô chưa trích xuất đặc trưng.\n\n## Sai lầm thường gặp\n\n- **Quên chuẩn hóa đặc trưng khi bật L2**: Mặc định `scikit-learn` đặt `C=1.0` (có phạt L2); đặc trưng biên độ lớn tự nhiên có `w_j` nhỏ nên ít bị phạt hơn, làm lệch ranh giới tối ưu.\n- **Nhầm chiều tham số `C`**: `C = 1 / \\lambda`, nên giảm `C` mới tăng phạt, còn tăng `C` là giảm điều chuẩn.\n- **Viết ngây thơ `1 / (1 + np.exp(-z))` và `np.log(p)`**: Gây tràn số và `NaN` khi dữ liệu tách tuyến tính đẩy `|z|` lên lớn.\n- **Giữ cứng ngưỡng `0.5` khi dữ liệu mất cân bằng**: Cần quét ngưỡng $\\tau$ trên tập validation (không chạm vào test) theo bài toán nghiệp vụ.\n- **Chuẩn hóa trước `train_test_split`**: Gây rò rỉ dữ liệu; luôn bọc `StandardScaler` vào `Pipeline`.",
-    "summary": "## Kiến thức cần nhớ\n\n- Logistic Regression dự đoán xác suất $\\hat{p} = \\sigma(w^\\top x + b) \\in (0, 1)$, trong đó logit là log-odds và ranh giới quyết định tại $\\tau = 0.5$ là siêu phẳng $w^\\top x + b = 0$.\n- Tối ưu Binary Cross-Entropy cộng phạt L2 trên `w` (không phạt `b`) cho hàm mục tiêu lồi với gradient $\\frac{1}{n}X^\\top(\\hat{p} - y) + \\frac{\\lambda}{n}w$.\n- Luôn cài đặt Sigmoid hai nhánh dấu và BCE trực tiếp từ logits để tránh tràn số.\n- Tham số `C` trong `scikit-learn` tỷ lệ nghịch với cường độ điều chuẩn ($\\lambda = 1/C$), đòi hỏi chuẩn hóa đặc trưng trong `Pipeline`.",
-    "deep": "## Đào sâu: Suy ra Binary Cross-Entropy từ MLE và đạo hàm triệt tiêu Sigmoid\n\nGiả sử nhãn nhị phân $y^{(i)} \\in \\{0, 1\\}$ tuân theo phân phối Bernoulli với tham số $\\hat{p}^{(i)} = \\sigma(z^{(i)})$ và $z^{(i)} = w^\\top x^{(i)} + b$. Hợp lý trên `n` mẫu độc lập là $\\prod_{i=1}^{n} (\\hat{p}^{(i)})^{y^{(i)}} (1 - \\hat{p}^{(i)})^{1 - y^{(i)}}$. Lấy logarit tự nhiên, đổi dấu và chia trung bình cho `n` tạo thành hàm mất mát Binary Cross-Entropy $\\frac{1}{n}\\sum_{i=1}^{n} \\ell_i$.\n\nĐể lấy đạo hàm của mất mát mẫu $\\ell = -\\big[y\\ln \\hat{p} + (1 - y)\\ln(1 - \\hat{p})\\big]$ theo logit `z`, ta áp dụng quy tắc dây chuyền cùng tính chất $\\sigma'(z) = \\hat{p}(1 - \\hat{p})$:\n\n$$\n\\frac{\\partial \\ell}{\\partial z} = -\\left(\\frac{y}{\\hat{p}} - \\frac{1 - y}{1 - \\hat{p}}\\right) \\hat{p}(1 - \\hat{p}) = -\\big(y(1 - \\hat{p}) - (1 - y)\\hat{p}\\big) = \\hat{p} - y\n$$\n\nNhờ thừa số $\\hat{p}(1 - \\hat{p})$ của đạo hàm Sigmoid triệt tiêu hoàn toàn mẫu số, đạo hàm theo `z` chỉ còn đúng sai số $(\\hat{p} - y)$. Điều này mang lại hai hệ quả quyết định: thứ nhất, không xảy ra hiện tượng triệt tiêu gradient khi mô hình dự đoán sai cực đoan (như khi ghép Sigmoid với MSE); thứ hai, đạo hàm bậc hai theo `w` là $\\frac{1}{n}X^\\top \\operatorname{diag}(\\hat{p}(1 - \\hat{p})) X + \\frac{\\lambda}{n}I \\succeq 0$, chứng minh $J(w, b)$ là hàm lồi (lồi chặt khi $\\lambda > 0$). Ngược lại, nếu dữ liệu tách tuyến tính hoàn toàn mà $\\lambda = 0$, độ lớn $\\lVert w \\rVert_2$ sẽ tiến ra $+\\infty$ để đẩy xác suất tiến sát 0 và 1.\n\n## Tài liệu tham khảo\n\n- Giáo trình *An Introduction to Statistical Learning: with Applications in Python* (nguồn `islp`), Chương 4, Mục 4.3: *Logistic Regression* tại https://www.statlearning.com/.\n- Tài liệu chính thức *scikit-learn User Guide* (nguồn `sklearn`), Mục 1.1.11: *Logistic Regression* tại https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression.\n- Bài viết *Logistic Regression* trên *Machine Learning cơ bản* của Vũ Hữu Tiệp (nguồn `mlcb`) tại https://machinelearningcoban.com/."
+    "quick": "## Bài toán thực tế\n\nBộ phận chăm sóc khách hàng của một nhà mạng cần phát hiện sớm nhóm thuê bao sắp hủy hợp đồng trên tập `telecom_churn.csv` (800 khách hàng, trong đó `26.5%` rời bỏ dịch vụ). Tuy nhiên, đội ngũ vận hành không chỉ muốn câu trả lời cứng \"có hoặc không\": họ cần **xác suất rủi ro liên tục** cho từng khách hàng để ưu tiên gửi mã giảm giá cho nhóm nguy cơ cao, đồng thời phải chấp nhận thực tế rằng chi phí bỏ sót một khách sắp rời bỏ cao hơn nhiều chi phí gọi nhầm một khách trung thành. **Hồi quy Logistic (`LogisticRegression`)** là baseline chuẩn mực nhất giúp ước lượng xác suất hiệu chỉnh tốt, diễn giải rạch ròi từng yếu tố tăng giảm rủi ro và cho phép điều chỉnh ngưỡng quyết định theo bài toán kinh doanh.\n\n## Lý thuyết đủ dùng\n\nThay vì xuất giá trị không bị chặn như hồi quy tuyến tính, **Hồi quy Logistic** đưa tổ hợp tuyến tính $z = w^\\top x + b$ (gọi là **logit** hay **log-odds**) qua hàm **Sigmoid** để kẹp xác suất $\\hat{p} = P(Y = 1 \\mid X = x)$ gọn trong $(0, 1)$:\n\n$$\n\\hat{p} = \\sigma(z) = \\frac{1}{1 + e^{-z}}, \\qquad \\ln\\left(\\frac{\\hat{p}}{1 - \\hat{p}}\\right) = w^\\top x + b\n$$\n\nTừ phương trình log-odds, khi tăng đặc trưng $x_j$ lên 1 đơn vị và giữ nguyên các cột khác, **tỷ lệ chênh (Odds Ratio)** $\\frac{\\hat{p}}{1 - \\hat{p}}$ nhân lên đúng $e^{w_j}$ lần. Mô hình học $(w, b)$ bằng cách cực tiểu hóa hàm mất mát **Binary Cross-Entropy (Log-Loss)** cộng phạt L2 trên trọng số $w$ (với nghịch đảo cường độ điều chuẩn `C = 1 / lambda`).\n\n![Sơ đồ hàm Sigmoid và ranh giới quyết định tuyến tính của Hồi quy Logistic](/diagrams/ml-06.svg)\n\n**Quan sát hình:** Nửa trái so sánh đường Sigmoid chữ S mượt bị chặn trong `(0, 1)` đi qua điểm giữa `0.5` tại `z = 0` so với đường thẳng hồi quy vượt biên. Nửa phải minh họa siêu phẳng tuyến tính `w^T x + b = 0` với vector pháp tuyến `w` chỉ về vùng có xác suất thuộc lớp dương lớn hơn ngưỡng `0.5`.\n\n**Hai nguyên tắc thực chiến quan trọng:**\n- **Phân biệt `predict()` và `predict_proba()`:** Hàm `.predict(X)` dùng cứng ngưỡng `0.50` nên thường cho **Recall thấp** khi lớp dương thiểu số (chỉ đạt `50%` Recall trên `telecom_churn.csv`). Hàm `.predict_proba(X)[:, 1]` trả về xác suất thực giúp ta tinh chỉnh ngưỡng $\\tau$ (ví dụ `0.30`) hoặc truyền vào `roc_auc_score`, `log_loss`.\n- **Chống data leakage khi chỉnh ngưỡng:** Không bao giờ thử nhiều ngưỡng trên `X_test` rồi chọn ngưỡng đẹp nhất; phải lấy xác suất **Out-Of-Fold (`cross_val_predict`) trên `X_train`** để chọn ngưỡng tối ưu, hoặc bật `class_weight=\"balanced\"`.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Làm baseline hàng đầu cho mọi bài toán phân loại dữ liệu bảng và văn bản TF-IDF; khi cần tốc độ nhanh, xác suất hiệu chỉnh tốt và giải thích rõ ràng qua trọng số `coef_` / Odds Ratio.\n- **Không nên dùng:** Khi ranh giới giữa các lớp là phi tuyến phức tạp (như vòng tròn lồng nhau hoặc nhiều quy luật ngưỡng cắt ghép); lúc đó hãy chuyển sang **SVM RBF**, **Random Forest** hoặc **Gradient Boosting** (`ml-15`, `ml-11`, `ml-13`).\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc `telecom_churn.csv`, kiểm tra tỷ lệ lớp dương và dựng bảng trọng số / Odds Ratio | `pd.read_csv`, `DataFrame` | CSV hoặc URL -> `DataFrame` `(800, 8)` | Quên bỏ cột `churn` khỏi `X` gây rò rỉ 100% | `Polars` |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression)) | Tách phân tầng, đóng gói `Pipeline`, huấn luyện `LogisticRegression` và quét ngưỡng OOF | `LogisticRegression`, `StratifiedKFold`, `cross_val_predict`, `roc_auc_score`, `log_loss`, `classification_report` | `X` `(n, d)` -> xác suất `(n, 2)` hoặc nhãn `(n,)` | Quên `StandardScaler` gây chậm hội tụ và phạt L2 lệch; truyền `predict()` vào `roc_auc_score`; `max_iter=100` mặc định đôi khi chưa đủ hội tụ | `SGDClassifier(loss=\"log_loss\")` khi dữ liệu cực lớn |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ đường cong ROC từ xác suất mô hình | `RocCurveDisplay.from_estimator`, `plt.subplots` | Estimator đã fit và `(X_test, y_test)` -> đường ROC | Quên `plt.close(fig)` | `PrecisionRecallDisplay` khi lớp rất lệch |\n\n## Workflow thực tế\n\nQuy trình chuẩn cho bài toán phân loại rời bỏ khách hàng gồm 6 bước:\n\n1. **Tách `train_test_split` có `stratify=y`:** Giữ nguyên tỷ lệ `26.5%` churn ở cả Train (`640` mẫu) và Test (`160` mẫu) trước khi chạy bất kỳ bộ biến đổi nào.\n2. **Đóng gói `ColumnTransformer` + `Pipeline`:** Điền missing và chạy `StandardScaler` cho 5 cột số, `OneHotEncoder(handle_unknown=\"ignore\")` cho `contract_type`, `payment_method`, sau đó đưa vào `LogisticRegression(C=1.0, max_iter=1000)`.\n3. **Đánh giá chất lượng xác suất gốc (`LogLoss`, `ROC-AUC`, `PR-AUC`):** Kiểm tra mô hình trên Train và Test xem có chênh lệch lớn không, đảm bảo xác suất phân hạng tốt.\n4. **Diễn giải hệ số `coef_` và Odds Ratio `np.exp(coef_)`:** Đọc nhóm yếu tố đẩy rủi ro tăng mạnh nhất và yếu tố giữ chân khách hàng.\n5. **Quét ngưỡng trên OOF tập Train (`cross_val_predict`) hoặc dùng `class_weight=\"balanced\"`:** Tìm ngưỡng `threshold` tối đa hóa F1 hoặc đạt mức Recall nghiệp vụ yêu cầu hoàn toàn trong phạm vi `X_train, y_train`.\n6. **Chạy đánh giá 1 lần cuối trên `X_test`:** Đối chiếu bảng Precision, Recall, F1 tại ngưỡng mặc định `0.50`, ngưỡng tối ưu OOF và mô hình cân bằng lớp.",
+    "summary": "## Tổng kết nhanh\n\n- **Hàm Sigmoid & Log-odds:** Ánh xạ $z = w^\\top x + b$ sang xác suất $\\hat{p} \\in (0, 1)$, trọng số $w_j$ tương ứng hệ số nhân Odds Ratio $e^{w_j}$.\n- **`predict` vs `predict_proba`:** Dùng `predict_proba[:, 1]` cho `roc_auc_score`, `log_loss` và cho phép điều chỉnh ngưỡng theo chi phí sai sót.\n- **Tỷ lệ nghịch của `C`:** Trong `scikit-learn`, `C = 1 / lambda`; giảm `C` là tăng điều chuẩn L2 và luôn đòi hỏi `StandardScaler` đi trước.\n- **Chọn ngưỡng không leakage:** Quét ngưỡng qua `cross_val_predict(..., cv=StratifiedKFold)` trên tập Train, tuyệt đối không dò ngưỡng trên Test.\n- **Dữ liệu mất cân bằng:** Có thể hạ ngưỡng quyết định hoặc bật `class_weight=\"balanced\"` để tăng mạnh Recall lớp dương.\n- **Bước tiếp theo:** Học `ml-07` (KNN) để làm quen họ mô hình phi tuyến dựa trên khoảng cách.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [ml-06.py](file:///examples/ml-fundamentals/ml-06.py) triển khai quy trình chuẩn trên `telecom_churn.csv`:\n\n1. **Khối nạp và tách phân tầng (`load_and_split_churn`):** Chia 80/20 có `stratify=y` giữ tỷ lệ nhãn đồng đều trước khi tiền xử lý `usage_gb` bị thiếu.\n2. **Khối Pipeline và hàm đo theo ngưỡng (`build_logistic_pipeline`, `evaluate_at_threshold`):** Chuẩn hóa biến số bằng `StandardScaler`, mã hóa `contract_type` và `payment_method`, đồng thời tách hàm `evaluate_at_threshold(y_true, probs, threshold)` để đo Precision, Recall, F1 ở mọi mốc $\\tau$.\n3. **Khối tinh chỉnh ngưỡng an toàn OOF (`tune_threshold_oof`, `main`):** Chạy `cross_val_predict` 5-fold ngay trên `X_train` để chọn `best_thr` tối đa hóa F1, sau đó đối chiếu 3 chế độ trên tập Test độc lập (`Default 0.50`, `Tuned OOF`, và `class_weight=\"balanced\"`).\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/ml-fundamentals/ml-06.py` trên 800 mẫu `datasets/telecom_churn.csv` (`26.50%` churn, `usage_gb` thiếu 15 ô):\n\n1. **Đánh giá xác suất và kiểm tra overfitting (`LogisticRegression(C=1.0)`):**\n   - `Train LogLoss = 0.4095 | ROC-AUC = 0.8540`.\n   - `Test  LogLoss = 0.4170 | ROC-AUC = 0.8436 | PR-AUC = 0.6563`. Khoảng cách rất sát giữa Train và Test khẳng định mô hình tuyến tính ổn định, không bị quá khớp.\n2. **Giải thích các yếu tố tác động mạnh nhất:**\n   - `cat__contract_type_Two year`: `coef = -1.2199`, `odds_ratio = 0.2953` (hợp đồng 2 năm giảm mạnh odds rời bỏ xuống chỉ còn chưa tới 30%).\n   - `cat__contract_type_Month-to-month`: `coef = +1.2062`, `odds_ratio = 3.3407` (hợp đồng từng tháng đẩy odds rời bỏ lên gấp `3.34` lần).\n   - `num__tenure_months`: `coef = -0.8541` (`OR = 0.4257`) -> khách hàng càng gắn bó lâu càng ít rời bỏ.\n   - `num__support_tickets`: `coef = +0.7437` (`OR = 2.1037`) -> tăng 1 độ lệch chuẩn số lần gọi hỗ trợ làm tăng hơn gấp đôi odds rời bỏ.\n   - `num__monthly_fee` (`+0.3015`, `OR = 1.3519`) và `num__is_vip` (`-0.2702`, `OR = 0.7632`).\n3. **Tác động rõ rệt của tinh chỉnh ngưỡng OOF và `class_weight`:**\n   - Quét 5-fold OOF trên `X_train`: ngưỡng `0.50` chỉ đạt `Recall = 0.4882, F1 = 0.5646`; ngưỡng tối ưu OOF là `threshold = 0.30` đạt `F1 = 0.6430` (`Recall = 0.7471`).\n   - Áp lên tập `X_test` (`160` khách, có `42` khách churn):\n     - `Default (tau=0.50)`: `Acc = 0.8063`, `Precision = 0.6774`, `Recall = 0.5000`, `F1 = 0.5753` (bỏ sót đúng `21/42` khách sắp rời bỏ!).\n     - `Tuned OOF (tau=0.30)`: `Acc = 0.8000`, `Precision = 0.5962`, `Recall = 0.7381`, `F1 = 0.6596` (bắt được `31/42` khách rủi ro).\n     - `class_weight=\"balanced\" (tau=0.50)`: `Acc = 0.7937`, `Precision = 0.5818`, `Recall = 0.7619`, `F1 = 0.6598` (đạt hiệu quả tương đương mà vẫn giữ ngưỡng gọi `.predict()` mặc định).\n\n## AI Coding Practice\n\nPrompt giao cho AI thực hiện bài toán phân loại rời bỏ khách hàng với xác suất và tinh chỉnh ngưỡng chống rò rỉ dữ liệu:\n\n```text\nTrên dữ liệu datasets/telecom_churn.csv (nhãn churn mất cân bằng 26.5%, usage_gb thiếu giá trị):\n1. Tách train/test 80/20 với stratify=y và random_state=42.\n2. Đóng gói ColumnTransformer (SimpleImputer + StandardScaler cho cột số, SimpleImputer + OneHotEncoder(handle_unknown=\"ignore\") cho cột phân loại) cùng LogisticRegression(max_iter=1000).\n3. In Test LogLoss, ROC-AUC, PR-AUC (từ predict_proba[:, 1]) và bảng top 6 đặc trưng theo |coef_| kèm Odds Ratio np.exp(coef_).\n4. Dùng cross_val_predict(cv=5, method=\"predict_proba\") CHỈ trên X_train để tìm ngưỡng tối ưu F1, rồi so sánh trên X_test với ngưỡng mặc định 0.50 và mô hình class_weight=\"balanced\".\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] AI có truyền `predict_proba(X_test)[:, 1]` vào `roc_auc_score` và `log_loss` thay vì truyền nhãn rời rạc `predict(X_test)` không?\n- [ ] `train_test_split` có tham số `stratify=y` không?\n- [ ] Bước quét ngưỡng quyết định có dùng OOF (`cross_val_predict`) trên `X_train` thay vì thử trực tiếp trên `X_test` không?\n- [ ] `StandardScaler` có được bọc bên trong `Pipeline` và `LogisticRegression` có đặt `max_iter` đủ lớn (ví dụ `1000`) không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nXuất phát từ nguyên lý Hợp lý cực đại (MLE) trên phân phối Bernoulli với $\\hat{p}^{(i)} = \\sigma(z^{(i)})$, tối đa hóa $\\prod_{i=1}^n (\\hat{p}^{(i)})^{y^{(i)}}(1 - \\hat{p}^{(i)})^{1 - y^{(i)}}$ tương đương tối thiểu hóa hàm mục tiêu Binary Cross-Entropy cộng điều chuẩn L2:\n\n$$\nJ(w, b) = -\\frac{1}{n} \\sum_{i=1}^{n} \\Big[ y^{(i)} \\ln(\\hat{p}^{(i)}) + (1 - y^{(i)}) \\ln(1 - \\hat{p}^{(i)}) \\Big] + \\frac{\\lambda}{2n} \\lVert w \\rVert_2^2\n$$\n\nNhờ đẳng thức đạo hàm đặc biệt của hàm Sigmoid là $\\sigma'(z) = \\hat{p}(1 - \\hat{p})$, khi lấy đạo hàm của mất mát mẫu $\\ell = -\\big[y\\ln \\hat{p} + (1 - y)\\ln(1 - \\hat{p})\\big]$ theo logit $z$:\n\n$$\n\\frac{\\partial \\ell}{\\partial z} = -\\left(\\frac{y}{\\hat{p}} - \\frac{1 - y}{1 - \\hat{p}}\\right)\\hat{p}(1 - \\hat{p}) = \\hat{p} - y\n$$\n\nPhần mẫu số bị triệt tiêu hoàn toàn, cho ra vector gradient cực gọn $\\nabla_w J = \\frac{1}{n}X^\\top (\\hat{p} - y) + \\frac{\\lambda}{n}w$. Hơn nữa, ma trận Hessian $\\nabla_w^2 J = \\frac{1}{n}X^\\top \\operatorname{diag}(\\hat{p}(1-\\hat{p})) X + \\frac{\\lambda}{n}I \\succeq 0$ chứng tỏ $J(w, b)$ là hàm lồi toàn cục (lồi chặt khi $\\lambda > 0$, tức `C < infinity`), bảo đảm mọi thuật toán tối ưu hội tụ như L-BFGS trong `scikit-learn` đều tìm về đúng cực tiểu duy nhất.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *1.1.11 Logistic Regression*, `LogisticRegression`, `cross_val_predict`, https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 4: Classification (Mục 4.3: Logistic Regression), https://www.statlearning.com/.\n- Vũ Hữu Tiệp (`mlcb`), *Machine Learning cơ bản*, Bài 10: Logistic Regression, https://machinelearningcoban.com/."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Cơ chế hoạt động",
-        "id": "co-che-hoat-dong"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức cần nhớ",
-        "id": "cong-thuc-can-nho"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ cụ thể",
-        "id": "vi-du-cu-the"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Code minh họa",
-        "id": "code-minh-hoa"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào nên sử dụng?",
-        "id": "khi-nao-nen-su-dung"
-      },
-      {
-        "level": 2,
-        "text": "Sai lầm thường gặp",
-        "id": "sai-lam-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Suy ra Binary Cross-Entropy từ MLE và đạo hàm triệt tiêu Sigmoid",
-        "id": "dao-sau-suy-ra-binary-cross-entropy-tu-mle-va-dao-ham-triet-tieu-sigmoid"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 432,
-    "coreWords": 1294,
-    "deepWords": 327,
-    "defaultWords": 1726,
-    "totalWords": 2053,
-    "quickMinutes": 4,
-    "coreMinutes": 12
+    "quickWords": 950,
+    "summaryWords": 143,
+    "practiceWords": 539,
+    "deepWords": 260,
+    "defaultWords": 1093,
+    "totalWords": 1892,
+    "quickMinutes": 8,
+    "practiceMinutes": 11,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-06.svg",
   "quizzes": [
     {
       "id": "ml-06-q1",
       "type": "single_choice",
-      "question": "Vì sao trong Hồi quy Logistic ta không dùng hàm mất mát bình phương sai số (MSE) trên đầu ra $\\hat{p} = \\sigma(w^\\top x + b)$ mà dùng Binary Cross-Entropy?",
+      "question": "Khi chạy `LogisticRegression` trên `telecom_churn.csv`, trọng số của biến `contract_type_Month-to-month` là `+1.2062` (Odds Ratio `3.3407`). Con số này cho biết điều gì?",
       "options": [
-        "Vì MSE kết hợp với hàm phi tuyến Sigmoid tạo ra hàm mục tiêu không lồi với nhiều điểm uốn phẳng dễ làm Gradient Descent bị chậm hoặc kẹt ở cực tiểu địa phương, còn Binary Cross-Entropy cho hàm mục tiêu lồi theo $(w, b)$",
-        "Vì Binary Cross-Entropy luôn cho đầu ra $w$ bằng `0` sau 1 vòng lặp",
-        "Vì hàm Sigmoid không có đạo hàm nên không tính được gradient của MSE",
-        "Vì MSE chỉ dùng được khi nhãn $y$ là số âm"
+        "Khách hàng dùng hợp đồng theo tháng chắc chắn không bao giờ rời bỏ",
+        "Khi giữ nguyên các biến khác, hợp đồng theo tháng làm tăng gấp hơn `3.34` lần tỷ số khả năng rời bỏ (odds churn) so với trạng thái 0",
+        "Học phí mỗi tháng của khách hàng tăng thêm 3.34 lần",
+        "Mô hình đang bị overfitting vì Odds Ratio lớn hơn 1"
       ],
-      "correctAnswer": 0,
-      "explanation": "MSE kết hợp Sigmoid không lồi và dễ triệt tiêu gradient khi đoán sai, còn Binary Cross-Entropy tạo hàm mục tiêu lồi với gradient đơn giản $\\frac{1}{n}X^\\top(\\hat{p} - y)$."
+      "correctAnswer": 1,
+      "explanation": "Trong Logistic Regression, hệ số `w_j` tác động tuyến tính lên log-odds, nên `exp(w_j)` chính là hệ số nhân Odds Ratio: `exp(1.2062) ~ 3.34`."
     },
     {
       "id": "ml-06-q2",
-      "type": "code_output",
-      "question": "Với mô hình Hồi quy Logistic có $w = [0.75]$, $b = 0.0$ và đầu vào $x = [2.0]$, đoạn code sau in ra kết quả gần nhất với phương án nào?\n```python\nimport numpy as np\nz = 0.75 * 2.0 + 0.0\np = 1.0 / (1.0 + np.exp(-z))\nodds = p / (1.0 - p)\nprint(round(float(p), 4), round(float(odds), 4))\n```",
+      "type": "single_choice",
+      "question": "Để tối ưu ngưỡng cắt `threshold` sao cho tăng Recall hoặc F1 trên bài toán giữ chân khách hàng rời bỏ, bước nào dưới đây ĐÚNG quy trình chống rò rỉ dữ liệu?",
       "options": [
-        "0.5000 1.0000",
-        "0.8176 4.4817",
-        "0.8176 1.5000",
-        "0.6792 2.1170"
+        "Lặp nhiều ngưỡng trên `X_test` rồi báo cáo ngưỡng nào cho `Test F1` cao nhất",
+        "Truyền `pipe.predict(X_test)` (nhãn 0/1) vào hàm `roc_auc_score`",
+        "Gán cứng `threshold = 0.95` vì xác suất càng cao càng tốt",
+        "Tìm ngưỡng tốt nhất trên `cross_val_predict(..., method='predict_proba')` ở tập Train (OOF), sau đó mới áp ngưỡng đó đúng 1 lần lên `X_test`"
       ],
-      "correctAnswer": 1,
-      "explanation": "Logit $z = 0.75 \\times 2.0 = 1.5$. Xác suất $\\hat{p} = \\sigma(1.5) = 1 / (1 + e^{-1.5}) \\approx 0.8176$. Tỷ lệ chênh (odds) là $\\hat{p} / (1 - \\hat{p}) = e^z = e^{1.5} \\approx 4.4817$."
+      "correctAnswer": 3,
+      "explanation": "Dùng `X_test` để chọn `threshold` chính là data leakage mức mô hình. Phải quét ngưỡng trên xác suất Out-Of-Fold (`cross_val_predict`) của tập Train, rồi đóng băng ngưỡng đó khi đánh giá `X_test`."
     },
     {
       "id": "ml-06-q3",
       "type": "true_false",
-      "question": "Trong `sklearn.linear_model.LogisticRegression(C=...)`, giá trị `C` càng lớn thì mức độ phạt điều chuẩn L2 càng mạnh.",
-      "correctAnswer": false,
-      "explanation": "Sai. Trong `scikit-learn`, $C = 1/\\lambda$ tỷ lệ nghịch với cường độ phạt L2: `C` càng nhỏ phạt càng mạnh, `C` càng lớn điều chuẩn càng yếu."
+      "question": "`LogisticRegression` mặc định dùng ngưỡng `0.50` khi gọi `.predict()`, nhưng trong bài toán mất cân bằng nhãn (26.5% churn) ngưỡng này thường cho Recall thấp.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Trên `telecom_churn.csv`, ngưỡng mặc định `0.50` chỉ đạt `Recall = 0.5000` (bỏ sót một nửa khách sắp rời bỏ), trong khi hạ xuống ngưỡng OOF `0.30` giúp `Recall` tăng lên `0.7381` và `F1` tăng từ `0.5753` lên `0.6596`."
     },
     {
       "id": "ml-06-q4",
-      "type": "single_choice",
-      "question": "Trong bài toán sàng lọc bệnh lý nguy hiểm (chi phí bỏ sót ca bệnh thật cao hơn nhiều so với cảnh báo nhầm), nếu mô hình Hồi quy Logistic đã được hiệu chỉnh xác suất tốt, bạn nên điều chỉnh ngưỡng quyết định $\\tau$ (mặc định `0.5`) theo hướng nào?",
+      "type": "code_output",
+      "question": "Nếu một hồ sơ có logit `z = w^T x + b = 0.0` (ngay trên siêu phẳng phân tách), xác suất `P(y = 1 | x)` bằng bao nhiêu?\n```python\nimport math\nz = 0.0\np = 1.0 / (1.0 + math.exp(-z))\nprint(round(p, 2))\n```",
       "options": [
-        "Tăng ngưỡng $\\tau$ lên `0.9` để tăng Recall",
-        "Giữ cố định $\\tau = 0.5$ vì thay đổi ngưỡng sẽ làm thay đổi trọng số $w$ đã học",
-        "Giảm ngưỡng $\\tau$ xuống dưới `0.5` (ví dụ `0.3`) để tăng Recall, chấp nhận Precision có thể giảm nhẹ",
-        "Loại bỏ hàm Sigmoid và phân loại trực tiếp bằng dấu của $y$"
+        "0.0",
+        "0.25",
+        "0.5",
+        "1.0"
       ],
       "correctAnswer": 2,
-      "explanation": "Đổi ngưỡng $\\tau$ không làm thay đổi trọng số $w, b$ hay xác suất $\\hat{p}$, mà chỉ hạ chuẩn gán nhãn dương để bắt được nhiều ca bệnh hơn (tăng Recall)."
+      "explanation": "Tại `z = 0`, `exp(0) = 1`, nên `sigmoid(0) = 1 / (1 + 1) = 0.5`."
     }
   ],
   "exercises": [
     {
       "id": "ml-06-ex1",
-      "title": "Huấn luyện Hồi quy Logistic bằng Gradient Descent có điều chuẩn L2",
-      "prompt": "Viết hàm `train_logistic_gd(X, y, lr=0.5, n_iters=300, l2_lambda=0.0)` huấn luyện Hồi quy Logistic nhị phân bằng Batch Gradient Descent. Đầu vào gồm ma trận đặc trưng `X` kích thước `(n, d)`, vector nhãn nhị phân `y` kích thước `(n,)` chỉ nhận giá trị `0` hoặc `1`, tốc độ học `lr > 0`, số bước `n_iters >= 1` và hệ số điều chuẩn `l2_lambda >= 0`. Hàm khởi tạo `w = np.zeros(d)` và `b = 0.0`, dùng công thức Sigmoid và Binary Cross-Entropy ổn định số học, cộng thêm thành phần điều chuẩn L2 chỉ lên trọng số `w` là `(l2_lambda / (2 * n)) * sum(w**2)`, lưu giá trị loss trước mỗi bước cập nhật vào `loss_history`, rồi trả về tuple `(w, b, loss_history)`. Kiểm tra đầu vào chặt chẽ và ném `ValueError` nếu vi phạm điều kiện hình dạng, nhãn hoặc siêu tham số.",
-      "starterCode": "import numpy as np\n\ndef sigmoid(z: np.ndarray) -> np.ndarray:\n    z_arr = np.asarray(z, dtype=np.float64)\n    pos_mask = z_arr >= 0.0\n    out = np.empty_like(z_arr, dtype=np.float64)\n    out[pos_mask] = 1.0 / (1.0 + np.exp(-z_arr[pos_mask]))\n    exp_z = np.exp(z_arr[~pos_mask])\n    out[~pos_mask] = exp_z / (1.0 + exp_z)\n    return out\n\ndef train_logistic_gd(\n    X: np.ndarray,\n    y: np.ndarray,\n    lr: float = 0.5,\n    n_iters: int = 300,\n    l2_lambda: float = 0.0,\n) -> tuple[np.ndarray, float, list[float]]:\n    # Viết code của bạn tại đây\n    pass\n\nX_sample = np.array([[-2.0], [-1.0], [1.0], [2.0]])\ny_sample = np.array([0, 0, 1, 1])\nw_hat, b_hat, history = train_logistic_gd(X_sample, y_sample, lr=1.0, n_iters=50, l2_lambda=0.0)\nprint(\"w:\", np.round(w_hat, 6).tolist(), \"b:\", round(b_hat, 6))\nprint(\"loss_0:\", round(history[0], 6), \"loss_last:\", round(history[-1], 6))",
-      "sampleInput": "X_sample = [[-2.0], [-1.0], [1.0], [2.0]], y_sample = [0, 0, 1, 1], lr=1.0, n_iters=50, l2_lambda=0.0",
-      "sampleOutput": "w: [3.394839] b: 0.0\nloss_0: 0.693147 loss_last: 0.01737",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Diễn giải hệ số Logit và Odds Ratio trên dữ liệu Churn",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Quan sát bảng trọng số trích từ `LogisticRegression` trên `telecom_churn.csv`:\n- `contract_type_Two year`: `coef=-1.2199, odds_ratio=0.2953`\n- `contract_type_Month-to-month`: `coef=+1.2062, odds_ratio=3.3407`\n- `tenure_months`: `coef=-0.8541, odds_ratio=0.4257`\n- `support_tickets`: `coef=+0.7437, odds_ratio=2.1037`\nHoàn thành hàm `interpret_logistic_coefs()` xác định biến tăng rủi ro mạnh nhất, biến giảm rủi ro mạnh nhất, ý nghĩa `Odds Ratio > 1` và tên hàm chuyển logit thành xác suất.",
+      "starterCode": "def interpret_logistic_coefs() -> dict[str, str]:\n    return {\n        \"highest_risk_feature\": \"\",\n        \"lowest_risk_feature\": \"\",\n        \"odds_ratio_gt_1_means\": \"\",\n        \"probability_function\": \"\",\n    }\n\nprint(interpret_logistic_coefs())",
+      "sampleInput": "Bảng hệ số LogisticRegression và exp(coef) trên telecom_churn.csv",
+      "sampleOutput": "{'highest_risk_feature': 'contract_type_Month-to-month', 'lowest_risk_feature': 'contract_type_Two year', 'odds_ratio_gt_1_means': 'Tăng odds rời bỏ', 'probability_function': 'sigmoid'}",
       "hints": [
-        "Ép kiểu `X_arr = np.asarray(X, dtype=np.float64)` và `y_arr = np.asarray(y, dtype=np.float64)`, kiểm tra `X_arr.ndim == 2`, `y_arr.ndim == 1`, `X_arr.shape[0] == y_arr.shape[0] > 0`, `np.all((y_arr == 0.0) | (y_arr == 1.0))`, `lr > 0`, `n_iters >= 1` và `l2_lambda >= 0`.",
-        "Trong mỗi vòng lặp, tính `logits = X_arr @ w + b`, `probs = sigmoid(logits)`, và loss ổn định số học `np.mean(np.maximum(logits, 0.0) - y_arr * logits + np.log1p(np.exp(-np.abs(logits)))) + (l2_lambda / (2.0 * n_samples)) * float(np.sum(w ** 2))`.",
-        "Tính gradient `error = probs - y_arr`, `dw = (X_arr.T @ error) / n_samples + (l2_lambda / n_samples) * w`, `db = float(np.mean(error))`, rồi cập nhật `w -= lr * dw` và `b -= lr * db`."
+        "Hệ số dương lớn nhất đi với `odds_ratio` cao nhất; hệ số âm nhỏ nhất đi với `odds_ratio` thấp nhất.",
+        "Hàm chuẩn ánh xạ `(-oo, +oo) -> (0, 1)` trong hồi quy Logistic là hàm `sigmoid`."
       ],
-      "solution": "import numpy as np\n\ndef sigmoid(z: np.ndarray) -> np.ndarray:\n    z_arr = np.asarray(z, dtype=np.float64)\n    pos_mask = z_arr >= 0.0\n    out = np.empty_like(z_arr, dtype=np.float64)\n    out[pos_mask] = 1.0 / (1.0 + np.exp(-z_arr[pos_mask]))\n    exp_z = np.exp(z_arr[~pos_mask])\n    out[~pos_mask] = exp_z / (1.0 + exp_z)\n    return out\n\ndef train_logistic_gd(\n    X: np.ndarray,\n    y: np.ndarray,\n    lr: float = 0.5,\n    n_iters: int = 300,\n    l2_lambda: float = 0.0,\n) -> tuple[np.ndarray, float, list[float]]:\n    X_arr = np.asarray(X, dtype=np.float64)\n    y_arr = np.asarray(y, dtype=np.float64)\n\n    if X_arr.ndim != 2 or y_arr.ndim != 1:\n        raise ValueError(\"X phải là ma trận 2D (n, d) và y phải là vector 1D (n,).\")\n    if X_arr.shape[0] == 0 or X_arr.shape[1] == 0 or X_arr.shape[0] != y_arr.shape[0]:\n        raise ValueError(\"Số mẫu và số đặc trưng của X phải lớn hơn 0, khớp số hàng với y.\")\n    if not np.all((y_arr == 0.0) | (y_arr == 1.0)):\n        raise ValueError(\"Nhãn y chỉ được phép nhận giá trị 0 hoặc 1.\")\n    if lr <= 0.0:\n        raise ValueError(\"Tốc độ học lr phải lớn hơn 0.\")\n    if n_iters < 1:\n        raise ValueError(\"Số vòng lặp n_iters phải >= 1.\")\n    if l2_lambda < 0.0:\n        raise ValueError(\"Hệ số điều chuẩn l2_lambda phải >= 0.\")\n\n    n_samples, n_features = X_arr.shape\n    w = np.zeros(n_features, dtype=np.float64)\n    b = 0.0\n    loss_history: list[float] = []\n\n    for _ in range(n_iters):\n        logits = X_arr @ w + b\n        probs = sigmoid(logits)\n        bce = float(np.mean(np.maximum(logits, 0.0) - y_arr * logits + np.log1p(np.exp(-np.abs(logits)))))\n        reg = (l2_lambda / (2.0 * n_samples)) * float(np.sum(w ** 2))\n        loss_history.append(bce + reg)\n\n        error = probs - y_arr\n        dw = (X_arr.T @ error) / n_samples + (l2_lambda / n_samples) * w\n        db = float(np.mean(error))\n\n        w -= lr * dw\n        b -= lr * db\n\n    return w, (0.0 if abs(b) < 1e-12 else float(b)), loss_history",
+      "solution": "def interpret_logistic_coefs() -> dict[str, str]:\n    return {\n        \"highest_risk_feature\": \"contract_type_Month-to-month\",\n        \"lowest_risk_feature\": \"contract_type_Two year\",\n        \"odds_ratio_gt_1_means\": \"Tăng odds rời bỏ\",\n        \"probability_function\": \"sigmoid\",\n    }",
+      "explanation": "Khác với nhiều mô hình hộp đen, hệ số và Odds Ratio của `LogisticRegression` sau `StandardScaler` cho phép giải thích rõ ràng yếu tố giữ chân hay đẩy khách rời bỏ.",
       "rubric": [
-        "Kiểm tra đầy đủ hình dạng mảng X (n, d), y (n,), nhãn nhị phân {0, 1} và siêu tham số lr, n_iters, l2_lambda.",
-        "Tính hàm Sigmoid và Binary Cross-Entropy ổn định số học, cộng điều chuẩn L2 đúng hệ số chỉ cho vector trọng số w (không phạt bias b).",
-        "Cập nhật chính xác gradient dw và db theo Batch Gradient Descent và trả về (w, b, loss_history) khớp kết quả mẫu."
+        "Đọc đúng đặc trưng kéo odds tăng mạnh nhất và giảm mạnh nhất.",
+        "Hiểu đúng hàm `sigmoid` chuyển đổi logit."
+      ]
+    },
+    {
+      "id": "ml-06-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): So sánh Precision, Recall, F1 tại ngưỡng 0.30 và 0.50",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Hoàn thiện hàm `evaluate_thresholds(df)` huấn luyện `LogisticRegression(C=1.0, max_iter=1000, random_state=42)` trong `Pipeline` trên `telecom_churn.csv` (`test_size=0.20, stratify=y, random_state=42`), lấy xác suất `predict_proba(X_test)[:, 1]` và tính `precision`, `recall`, `f1` tại hai mốc ngưỡng `0.30` và `0.50`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import f1_score, precision_score, recall_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef evaluate_thresholds(df: pd.DataFrame) -> dict[str, dict[str, float]]:\n    # Chỉnh sửa để đánh giá 2 ngưỡng 0.30 và 0.50 từ predict_proba\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(evaluate_thresholds(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'tau_0.30': {'precision': 0.5962, 'recall': 0.7381, 'f1': 0.6596}, 'tau_0.50': {'precision': 0.6774, 'recall': 0.5, 'f1': 0.5753}}",
+      "hints": [
+        "Chuyển xác suất thành nhãn 0/1 theo từng ngưỡng bằng `(prob >= tau).astype(int)`.",
+        "Định dạng khóa dictionary là `f'tau_{tau:.2f}'` (`'tau_0.30'` và `'tau_0.50'`)."
+      ],
+      "solution": "def evaluate_thresholds(df: pd.DataFrame) -> dict[str, dict[str, float]]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(C=1.0, max_iter=1000, random_state=42))]).fit(X_tr, y_tr)\n    prob = pipe.predict_proba(X_te)[:, 1]\n    out = {}\n    for tau in (0.30, 0.50):\n        pred = (prob >= tau).astype(int)\n        out[f\"tau_{tau:.2f}\"] = {\n            \"precision\": round(float(precision_score(y_te, pred)), 4),\n            \"recall\": round(float(recall_score(y_te, pred)), 4),\n            \"f1\": round(float(f1_score(y_te, pred)), 4),\n        }\n    return out",
+      "explanation": "Hạ ngưỡng từ `0.50` xuống `0.30` giúp phát hiện được `73.81%` khách rời bỏ (thay vì `50.00%`) và kéo điểm `F1` tăng thêm hơn `0.084` điểm.",
+      "rubric": [
+        "Dùng xác suất liên tục `predict_proba[:, 1]` thay vì gọi `.predict()` cố định ở `0.5`.",
+        "Tính chính xác đánh đổi Precision-Recall-F1 ở cả hai mốc."
+      ]
+    },
+    {
+      "id": "ml-06-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Không truyền nhãn 0/1 vào roc_auc_score và sửa lỗi thiếu Scaler",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Một lỗi rất hay gặp là truyền `pipe.predict(X_te)` (nhãn 0/1 cứng) thay vì `pipe.predict_proba(X_te)[:, 1]` vào `roc_auc_score`, làm điểm ROC-AUC bị kéo tụt giả tạo từ `0.8436` xuống `0.7076`. Hãy hoàn thành `fix_roc_auc_and_scaler(df)` (dùng đầy đủ `StandardScaler` + `max_iter=1000`) trả về `wrong_auc_with_predict`, `true_roc_auc` và `test_log_loss`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import log_loss, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fix_roc_auc_and_scaler(df: pd.DataFrame) -> dict[str, float]:\n    # Tính sai số khi truyền predict() vs truyền đúng predict_proba()[:, 1]\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fix_roc_auc_and_scaler(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'wrong_auc_with_predict': 0.7076, 'true_roc_auc': 0.8436, 'test_log_loss': 0.417}",
+      "hints": [
+        "Gọi `roc_auc_score(y_te, pipe.predict(X_te))` để ghi nhận giá trị sai, và `roc_auc_score(y_te, prob)` cho giá trị đúng.",
+        "`log_loss(y_te, prob)` cũng yêu cầu đầu vào là xác suất liên tục."
+      ],
+      "solution": "def fix_roc_auc_and_scaler(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(C=1.0, max_iter=1000, random_state=42))]).fit(X_tr, y_tr)\n    hard_pred = pipe.predict(X_te)\n    prob = pipe.predict_proba(X_te)[:, 1]\n    return {\n        \"wrong_auc_with_predict\": round(float(roc_auc_score(y_te, hard_pred)), 4),\n        \"true_roc_auc\": round(float(roc_auc_score(y_te, prob)), 4),\n        \"test_log_loss\": round(float(log_loss(y_te, prob)), 4),\n    }",
+      "explanation": "Đường cong ROC cần thứ tự xếp hạng xác suất liên tục qua mọi ngưỡng; truyền `predict()` chỉ còn duy nhất 1 điểm gãy, làm tụt ROC-AUC sai lệch hơn `0.136` điểm.",
+      "rubric": [
+        "Đặt `StandardScaler` và `max_iter=1000` để tối ưu Log-Loss hội tụ sạch.",
+        "Phân biệt rõ `predict()` và `predict_proba()[:, 1]` khi tính ROC-AUC và Log-Loss."
+      ]
+    },
+    {
+      "id": "ml-06-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Chọn ngưỡng cắt bằng cross_val_predict (OOF) chống leakage",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `tune_threshold_with_oof(df)` sử dụng `cross_val_predict(pipe, X_tr, y_tr, cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42), method='predict_proba')[:, 1]` trên tập Train của `telecom_churn.csv` (`test_size=0.20, stratify=y, random_state=42`), duyệt các ngưỡng `[0.25, 0.30, 0.35, 0.40, 0.50]` chọn `best_oof_threshold` tối đa hóa F1 trên OOF, rồi fit `pipe` trên toàn bộ `X_tr` và đánh giá trên `X_te`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import f1_score, recall_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_predict, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef tune_threshold_with_oof(df: pd.DataFrame) -> dict[str, float]:\n    # Dùng cross_val_predict trên X_tr, y_tr để chọn ngưỡng tối ưu rồi đánh giá trên X_te\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(tune_threshold_with_oof(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'best_oof_threshold': 0.3, 'best_oof_f1': 0.643, 'test_f1_at_best': 0.6596, 'test_recall_at_best': 0.7381}",
+      "hints": [
+        "Tuyệt đối không dùng `y_te` hoặc `X_te` trong vòng lặp chọn ngưỡng.",
+        "Sau khi chọn `best_tau` từ OOF, gọi `pipe.fit(X_tr, y_tr)` rồi đánh giá `(pipe.predict_proba(X_te)[:, 1] >= best_tau)`."
+      ],
+      "solution": "def tune_threshold_with_oof(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(C=1.0, max_iter=1000, random_state=42))])\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    oof_prob = cross_val_predict(pipe, X_tr, y_tr, cv=cv, method=\"predict_proba\")[:, 1]\n    best_tau, best_oof_f1 = 0.50, -1.0\n    for tau in (0.25, 0.30, 0.35, 0.40, 0.50):\n        f1 = float(f1_score(y_tr, (oof_prob >= tau).astype(int)))\n        if f1 > best_oof_f1:\n            best_oof_f1 = f1\n            best_tau = tau\n    pipe.fit(X_tr, y_tr)\n    test_pred = (pipe.predict_proba(X_te)[:, 1] >= best_tau).astype(int)\n    return {\n        \"best_oof_threshold\": float(best_tau),\n        \"best_oof_f1\": round(best_oof_f1, 4),\n        \"test_f1_at_best\": round(float(f1_score(y_te, test_pred)), 4),\n        \"test_recall_at_best\": round(float(recall_score(y_te, test_pred)), 4),\n    }",
+      "explanation": "Ngưỡng `0.30` được chọn sạch từ Out-Of-Fold tập Train đạt `F1 = 0.6430` và giữ ổn định khi chạy trên tập Test với `F1 = 0.6596`, `Recall = 0.7381`.",
+      "rubric": [
+        "Chọn ngưỡng hoàn toàn trên xác suất OOF của tập Train.",
+        "Fit lại mô hình trên toàn bộ tập Train và áp đúng ngưỡng đã chọn lên Test."
+      ]
+    },
+    {
+      "id": "ml-06-ex5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện): Dùng class_weight='balanced' cho tập dữ liệu mất cân bằng",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "So sánh `LogisticRegression(C=1.0, max_iter=1000, random_state=42)` mặc định và `LogisticRegression(C=1.0, class_weight='balanced', max_iter=1000, random_state=42)` ở ngưỡng `.predict()` mặc định trên `telecom_churn.csv` (`test_size=0.20, stratify=y, random_state=42`). Trả về `default_acc`, `default_recall`, `default_f1`, `balanced_acc`, `balanced_recall`, `balanced_f1`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, f1_score, recall_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef compare_class_weight(df: pd.DataFrame) -> dict[str, float]:\n    # So sánh Logistic mặc định vs class_weight='balanced'\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compare_class_weight(df))",
+      "sampleInput": "datasets/telecom_churn.csv (73.5% lớp 0, 26.5% lớp 1)",
+      "sampleOutput": "{'default_acc': 0.8063, 'default_recall': 0.5, 'default_f1': 0.5753, 'balanced_acc': 0.7937, 'balanced_recall': 0.7619, 'balanced_f1': 0.6598}",
+      "hints": [
+        "Cả hai pipeline dùng chung tiền xử lý `ColumnTransformer`.",
+        "Đo bằng `.predict(X_te)` để thấy hiệu ứng dịch trọng số mất mát của `class_weight='balanced'`."
+      ],
+      "solution": "def compare_class_weight(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def make_prep() -> ColumnTransformer:\n        return ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n    p_def = Pipeline([(\"prep\", make_prep()), (\"clf\", LogisticRegression(C=1.0, max_iter=1000, random_state=42))]).fit(X_tr, y_tr)\n    p_bal = Pipeline([(\"prep\", make_prep()), (\"clf\", LogisticRegression(C=1.0, class_weight=\"balanced\", max_iter=1000, random_state=42))]).fit(X_tr, y_tr)\n    pred_def, pred_bal = p_def.predict(X_te), p_bal.predict(X_te)\n    return {\n        \"default_acc\": round(float(accuracy_score(y_te, pred_def)), 4),\n        \"default_recall\": round(float(recall_score(y_te, pred_def)), 4),\n        \"default_f1\": round(float(f1_score(y_te, pred_def)), 4),\n        \"balanced_acc\": round(float(accuracy_score(y_te, pred_bal)), 4),\n        \"balanced_recall\": round(float(recall_score(y_te, pred_bal)), 4),\n        \"balanced_f1\": round(float(f1_score(y_te, pred_bal)), 4),\n    }",
+      "explanation": "Đặt `class_weight='balanced'` phạt nặng hơn lỗi bỏ sót lớp thiểu số (`churn=1`), giúp Recall nhảy vọt từ `0.5000` lên `0.7619` và F1 lên `0.6598` dù chỉ gọi `.predict()` mặc định.",
+      "rubric": [
+        "Giữ cùng split và tiền xử lý cho cả hai mô hình.",
+        "Tính chính xác Accuracy, Recall và F1 trên tập Test."
       ]
     }
   ],

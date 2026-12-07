@@ -1,0 +1,253 @@
+{
+  "id": "ts-03",
+  "slug": "financial-volatility-garch-hmm",
+  "course": "time-series-finance",
+  "order": 3,
+  "title": "Dự báo biến động: GARCH, Hidden Markov Model và Gaussian Mixture HMM",
+  "englishTitle": "Volatility Prediction: GARCH & HMM",
+  "difficulty": "advanced",
+  "estimatedMinutes": 15,
+  "prerequisites": [
+    "ts-01",
+    "uns-03"
+  ],
+  "tags": [
+    "volatility",
+    "garch",
+    "hmm",
+    "finance"
+  ],
+  "sources": [
+    "statsmodels-docs",
+    "scipy-docs"
+  ],
+  "libraries": [
+    "pandas",
+    "numpy",
+    "scipy",
+    "scikit-learn",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Hiểu hiện tượng cụm biến động (volatility clustering) trong chuỗi lợi suất tài chính.",
+    "Mô hình hóa phương sai có điều kiện bằng GARCH(1,1) và phát hiện chế độ thị trường với Gaussian/GMM HMM.",
+    "Diễn giải trạng thái thị trường bình ổn vs biến động mạnh phục vụ quản trị rủi ro."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "tiers": {
+    "quick": "## Bài toán thực tế\n\nTrong dữ liệu thị trường tài chính (`stock_returns_daily.csv`, bộ dữ liệu giáo dục tổng hợp gồm `800` phiên giao dịch với `close`, `return_pct`, `volume`, `regime_vol`), việc dự đoán chính xác ngày mai giá tăng hay giảm gần như bất khả thi vì lợi suất có dấu biến thiên rất gần nhiễu trắng. Tuy nhiên, **độ lớn của biến động (volatility)** lại có tính tụ cụm rất mạnh: những phiên rung lắc lớn thường kéo theo nhiều phiên biến động mạnh tiếp theo, còn những giai đoạn yên ả có xu hướng duy trì êm đềm. Bài học này xây dựng hệ thống ước lượng biến động theo thời gian thực (**EWMA** và **GARCH(1,1)**) kết hợp mô hình chuyển đổi chế độ (**GMM-HMM**) để đo lường rủi ro và cảnh báo chế độ biến động mạnh. **Lưu ý quan trọng:** `stock_returns_daily.csv` là tập dữ liệu tổng hợp phục vụ mục đích học tập, và các mô hình biến động chỉ hỗ trợ quản trị rủi ro chứ tuyệt đối không cam kết lợi nhuận đầu tư.\n\n## Lý thuyết đủ dùng\n\nBa khái niệm nền tảng trong mô hình hóa rủi ro chuỗi lợi suất tài chính:\n\n1. **Cụm biến động (Volatility Clustering):** Tự tương quan `ACF(1)` của lợi suất có dấu $r_t$ thường xấp xỉ `0`, nhưng `ACF(k)` của lợi suất bình phương $r_t^2$ và trị tuyệt đối $\\lvert r_t \\rvert$ lại dương rõ rệt và suy giảm chậm qua nhiều phiên, xác nhận phương sai thay đổi theo thời gian (heteroskedasticity).\n2. **EWMA và GARCH(1,1):** Với phần dư lợi suất $\\epsilon_t = r_t - \\mu$, phương sai có điều kiện $\\sigma_t^2 = \\operatorname{Var}(r_t \\mid \\mathcal{F}_{t-1})$ được cập nhật đệ quy chỉ từ thông tin quá khứ tới $t - 1$:\n\n$$\n\\text{EWMA: } \\sigma_t^2 = \\lambda \\sigma_{t-1}^2 + (1 - \\lambda)\\epsilon_{t-1}^2 \\qquad (\\lambda = 0.94)\n$$\n\n$$\n\\text{GARCH(1,1): } \\sigma_t^2 = \\omega + \\alpha \\epsilon_{t-1}^2 + \\beta \\sigma_{t-1}^2 \\qquad (\\omega > 0,\\ \\alpha \\ge 0,\\ \\beta \\ge 0,\\ \\alpha + \\beta < 1)\n$$\n\n   Các tham số $(\\omega, \\alpha, \\beta)$ được khớp trên tập Train bằng phương pháp Hợp lý cực đại (MLE) qua `scipy.optimize.minimize` nhằm tối thiểu hóa hàm Gaussian Negative Log-Likelihood $\\frac{1}{2}\\sum_t \\big[\\ln(\\sigma_t^2) + \\epsilon_t^2 / \\sigma_t^2\\big]$. Tổng $\\alpha + \\beta < 1$ đo **độ dai dẳng (persistence)** của cú sốc biến động và bảo đảm phương sai dài hạn hội tụ về $\\bar{\\sigma}^2 = \\omega / (1 - \\alpha - \\beta)$.\n3. **Phát hiện chế độ thị trường với GMM và Bộ lọc Markov (Causal GMM-HMM):** `GaussianMixture(n_components=2)` khớp trên $[\\lvert r_t \\rvert, \\ln(\\text{volume}_t)]$ của tập Train để phân tách trạng thái `0` (Yên ả) và trạng thái `1` (Biến động mạnh). Sau khi ước lượng ma trận xác suất chuyển trạng thái $T_{ij} = P(S_t = j \\mid S_{t-1} = i)$ trên Train, ta chạy **bộ lọc tiến nhân quả (Forward Filter)** để cập nhật xác suất trạng thái $P(S_t \\mid x_{1:t})$ tại từng phiên Test mà không nhìn lén tương lai.\n\n![Sơ đồ cụm biến động tài chính, mô hình GARCH(1,1) và nhận diện chế độ thị trường GMM-HMM](/diagrams/ts-03.svg)\n\n**Quan sát hình:** Khối 1 đối chiếu `ACF(1)` của $r_t$ (gần `0`) với `ACF(1)` của $r_t^2$ (`0.3175`) làm nổi bật các cụm bão biến động. Khối 2 biểu diễn phương trình đệ quy của `GARCH(1,1)` và `EWMA` khớp chỉ trên tập Train và chấm điểm ngoài mẫu bằng `QLIKE` và tương quan với $\\lvert \\epsilon_t \\rvert$. Khối 3 phác họa hai trạng thái Markov (`Yên ả` và `Sóng lớn`) chuyển tiếp qua $P_{01}, P_{10}$ và lọc nhân quả theo thời gian thực.\n\n**Nguyên tắc sử dụng và giới hạn:**\n- **Phạm vi ứng dụng:** Tính Value-at-Risk (VaR) động, điều chỉnh kích thước vị thế theo biến động, kích hoạt cảnh báo stress thị trường.\n- **Không thể làm gì:** Không dự đoán được hướng tăng/giảm của giá ngày mai và **không bao giờ bảo đảm lợi nhuận giao dịch**.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scipy` ([tài liệu](https://docs.scipy.org/doc/scipy/reference/optimize.html)) | Tối ưu hàm log-likelihood âm để ước lượng $(\\omega, \\alpha, \\beta)$ của GARCH(1,1) và mật độ chuẩn nhiều chiều | `scipy.optimize.minimize`, `scipy.stats.multivariate_normal.pdf` | Hàm mục tiêu NLL + `x0` -> tham số $(\\omega, \\alpha, \\beta)$ | Không ràng buộc $\\omega > 0$ và $\\alpha + \\beta < 1$ gây $\\ln(\\sigma_t^2)$ bị `NaN` hoặc phương sai nổ | Thư viện `arch` (`arch_model`) |\n| `statsmodels` ([tài liệu](https://www.statsmodels.org/stable/)) | Kiểm định tự tương quan cụm biến động Ljung-Box | `acorr_ljungbox` | Chuỗi $r_t$ và $r_t^2$ -> thống kê & `p-value` | Nhầm lẫn kiểm định Ljung-Box trên $r_t$ với $r_t^2$ | `pandas.Series.autocorr` |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/mixture.html)) | Chuẩn hóa đặc trưng trong Train và học phân phối 2 chế độ bằng GMM | `StandardScaler`, `GaussianMixture`, `roc_auc_score` | Ma trận Train `[abs_ret, log_vol]` -> xác suất cụm | Quên sắp xếp lại thứ tự nhãn cụm (`0` vs `1`) sau khi fit GMM ngẫu nhiên; fit `StandardScaler` trên cả Test | `hmmlearn.GaussianHMM` |\n| `numpy` / `pandas` | Tính chuỗi đệ quy phương sai, ma trận chuyển $T$ và điểm QLIKE | `np.log`, `np.corrcoef`, `.autocorr()` | Chuỗi lợi suất & khối lượng -> bảng chẩn đoán ngoài mẫu | Để lẫn index hoặc khởi tạo $\\sigma_0^2$ bằng phương sai toàn bộ tập gồm cả Test | `Polars` |\n\n## Workflow thực tế\n\n1. **Tải và sắp xếp dữ liệu theo `date`:** Khai báo rõ `stock_returns_daily.csv` là dữ liệu tổng hợp giáo dục.\n2. **Kiểm tra Volatility Clustering:** Tính `autocorr(1)` và `acorr_ljungbox` cho cả $r_t$ (có dấu) và $r_t^2$, $\\lvert r_t \\rvert$. Chỉ tiếp tục mô hình hóa GARCH khi $r_t^2$ có tự tương quan có ý nghĩa thống kê.\n3. **Chia Train / Test theo thứ tự thời gian (`560` ngày đầu / `240` ngày cuối):** Khóa chặt 240 ngày cuối.\n4. **Ước lượng EWMA và GARCH(1,1) trên Train, kiểm chứng ngoài mẫu:** Tối thiểu hóa NLL trên `eps_train`, lấy $(\\omega, \\alpha, \\beta)$ cố định để cập nhật tuần tự $\\sigma_t^2$ sang Test và đo điểm `QLIKE` (càng thấp càng tốt) cùng `Corr(sigma_hat, |eps|)`.\n5. **Huấn luyện GMM và bộ lọc Markov nhân quả:** Fit `StandardScaler` và `GaussianMixture(n_components=2)` trên Train, sắp xếp nhãn `0 = Yên ả`, `1 = Biến động mạnh`, ước lượng ma trận chuyển $T$ làm mượt Laplace, rồi chạy Forward Filter từng bước trên Test để xuất $P(S_t = 1 \\mid x_{1:t})$.",
+    "summary": "## Tổng kết nhanh\n\n- Chuỗi lợi suất tài chính thường có tự tương quan gần `0` ở chiều hướng $r_t$, nhưng lại tự tương quan rất mạnh ở bình phương $r_t^2$ (hiện tượng cụm biến động).\n- `GARCH(1,1)` mở rộng `EWMA` bằng hằng số nền $\\omega > 0$ giúp phương sai dài hạn hồi về trung bình khi cú sốc qua đi, với điều kiện dừng $\\alpha + \\beta < 1$.\n- Toàn bộ việc tối ưu MLE của GARCH lẫn khớp `StandardScaler` / `GaussianMixture` / ma trận chuyển $T$ chỉ được phép thực hiện trên tập Train; khi suy luận trên Test phải chạy bộ lọc tiến nhân quả không nhìn trước tương lai.\n- Cả GARCH lẫn GMM-HMM chỉ dùng để đo lường và cảnh báo rủi ro (volatility & regime), không dự đoán chiều giá và không phải công cụ bảo đảm lợi nhuận.",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode hoàn chỉnh tại [ts-03.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/time-series-finance/ts-03.py) cài đặt trực tiếp quy trình định lượng rủi ro qua ba khối:\n\n1. **Khối chẩn đoán cụm biến động (`diagnose_volatility_clustering`):** Tính `autocorr` bậc 1, bậc 5 và `acorr_ljungbox(lags=[10])` cho cả `return_pct`, `return_pct**2` và `abs(return_pct)`.\n2. **Khối EWMA và GARCH(1,1) (`fit_garch11_mle`, `evaluate_volatility_models`):** Hàm `fit_garch11_mle` định nghĩa hàm Gaussian Negative Log-Likelihood kèm phạt biên $\\omega \\le 10^{-6}$ hoặc $\\alpha + \\beta \\ge 0.999$, tối ưu bằng `scipy.optimize.minimize(..., method=\"Nelder-Mead\")` chỉ trên `560` ngày Train. Sau đó `evaluate_volatility_models` chạy đệ quy $\\sigma_t^2$ cho `ConstantVariance`, `EWMA(lambda=0.94)` và `GARCH(1,1)` sang `240` ngày Test để chấm điểm `QLIKE` ($\\mathbb{E}[\\ln\\hat{\\sigma}_t^2 + \\epsilon_t^2 / \\hat{\\sigma}_t^2]$), `MSE(sigma^2, eps^2)` và `Corr(sigma_hat, |eps|)`.\n3. **Khối GMM và Bộ lọc Markov nhân quả (`detect_market_regimes`):** Chuẩn hóa `[abs_ret, log_vol]` theo thống kê Train, khớp `GaussianMixture(n_components=2)`, chuẩn hóa nhãn để State `1` luôn ứng với biến động lớn hơn, tính ma trận chuyển $T$ có làm mượt Laplace và thời lượng kỳ vọng $1/(1 - T_{ii})$, rồi chạy Forward Filter $P(S_t \\mid x_{1:t})$ và đối chiếu với `regime_vol` trên `240` ngày Test.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/time-series-finance/ts-03.py` trên `datasets/stock_returns_daily.csv` (`800` phiên từ `2023-06-01` đến `2026-06-24`):\n\n1. **Chẩn đoán Volatility Clustering:**\n   - Lợi suất có dấu `r_t`: `ACF(1) = 0.0099` (`Ljung-Box p = 0.0307`), gần như không dự đoán được chiều tăng/giảm từ phiên trước.\n   - Bình phương lợi suất `r_t^2`: `ACF(1) = 0.3175`, `ACF(5) = 0.2348` (`Ljung-Box p = 0.000000`), và `ACF(1)` của `|r_t|` đạt `0.3018`, khẳng định hiện tượng cụm biến động rất rõ nét.\n2. **Kết quả GARCH(1,1) khớp trên `560` ngày Train và kiểm chứng trên `240` ngày Test:**\n   - Tham số MLE hội tụ: $\\omega = 0.1274$, $\\alpha = 0.1930$, $\\beta = 0.7817$, độ dai dẳng $\\alpha + \\beta = 0.9746 < 1$ (cú sốc biến động kéo dài nhiều phiên trước khi lắng xuống).\n   - So sánh ngoài mẫu trên 240 ngày Test:\n     - `ConstantVariance` (phương sai tĩnh): `QLIKE = 2.5428`, `MSE = 103.32`, `Corr(sigma, |eps|) = 0.0000`.\n     - `EWMA(lambda=0.94)`: `QLIKE = 2.2384`, `MSE = 90.09`, `Corr = 0.4076`.\n     - `GARCH(1,1)`: **`QLIKE = 2.1119`, `MSE = 88.08`, `Corr = 0.4705`**, thắng cả hai đối thủ trên mọi tiêu chí ngoài mẫu.\n3. **Kết quả Regime Detection (`GMM` vs `Causal GMM-HMM Filter`):**\n   - Ma trận chuyển ước lượng trên Train: $T_{00} = 0.7533$ (xác suất từ Yên ả sang Sóng lớn $T_{01} = 0.2467$), $T_{11} = 0.4890$ (từ Sóng lớn về Yên ả $T_{10} = 0.5110$), tương ứng thời lượng kỳ vọng trung bình ở chế độ Yên ả là `4.05` ngày và Biến động mạnh là `1.96` ngày.\n   - Trên 240 ngày Test, `GaussianMixture` thuần (đánh giá độc lập từng ngày, không nhớ chuỗi) đạt `ROC-AUC = 0.8788` (`Acc = 0.8167`). Khi bổ sung **Causal Markov Forward Filter** tích lũy lịch sử chuyển trạng thái từ `t-1`, `ROC-AUC` tăng lên **`0.8957`** và `Acc` đạt **`0.8375`** (`F1 = 0.6286`) mà không hề dùng thông tin tương lai.\n\n## AI Coding Practice\n\nKhi giao AI coding agent viết code GARCH(1,1) và Regime Detection, hãy yêu cầu tách chặt Train/Test và cấm sử dụng smoothing nhìn trước tương lai:\n\n```text\nTôi có file dữ liệu tổng hợp datasets/stock_returns_daily.csv (date, close, return_pct, volume, regime_vol).\nHãy viết script Python dùng numpy, pandas, scipy và scikit-learn:\n1. Ghi chú rõ đây là dữ liệu giáo dục tổng hợp để quản trị rủi ro, không dự báo lợi nhuận.\n2. Tính ACF(1) của return_pct và return_pct^2 cùng Ljung-Box test.\n3. Tách 560 ngày đầu làm Train, 240 ngày cuối làm Test. Khớp GARCH(1,1) bằng scipy.optimize.minimize (ràng buộc omega > 0, alpha + beta < 1) trên Train, sau đó tính QLIKE và Corr(sigma, |eps|) của ConstantVariance, EWMA(0.94) và GARCH(1,1) trên Test.\n4. Fit StandardScaler và GaussianMixture(n_components=2) trên [|return_pct|, log(volume)] của Train, ước lượng ma trận chuyển Markov và chạy Forward Filter nhân quả trên Test để đối chiếu ROC-AUC với regime_vol.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `StandardScaler`, `GaussianMixture`, trung bình $\\mu_{\\text{tr}}$ và hàm MLE GARCH có chỉ chạy trên `Train` (560 ngày đầu) thay vì toàn bộ 800 ngày không?\n- [ ] Khi chạy lọc chế độ trên Test, AI có dùng **Forward Filter** $P(S_t \\mid x_{1:t})$ thay vì Viterbi/Forward-Backward smoothing dùng cả $x_{t+1:T}$ (gây look-ahead bias) không?\n- [ ] GARCH có bảo đảm ràng buộc $\\omega > 0, \\alpha \\ge 0, \\beta \\ge 0, \\alpha + \\beta < 1$ và đánh giá bằng hàm mất mát phù hợp cho phương sai như `QLIKE` không?\n- [ ] Code và bình luận có giữ đúng kỷ luật không tuyên bố dự đoán chiều giá hay cam kết sinh lời không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nVì sao trong đánh giá dự báo phương sai người ta chuộng **QLIKE** hơn **MSE**? Với thước đo mục tiêu thay thế $\\tilde{\\sigma}_t^2 = \\epsilon_t^2$ (vốn là ước lượng không chệch nhưng rất nhiễu của phương sai ẩn thật $\\sigma_{\\text{true}, t}^2$), Patton (2011) chứng minh rằng chỉ một lớp hẹp các hàm mất mát (gọi là Bregman loss, trong đó tiêu biểu nhất là **MSE** và **QLIKE**) mới bảo đảm giữ nguyên thứ tự xếp hạng đúng của mô hình so với phương sai ẩn thật. Tuy nhiên, MSE $(\\hat{\\sigma}_t^2 - \\epsilon_t^2)^2$ nhạy cảm thái quá với một vài phiên biến động cực đoan bậc bốn ($\\epsilon_t^4$), trong khi **QLIKE**:\n\n$$\n\\text{QLIKE}(\\hat{\\sigma}_t^2, \\epsilon_t^2) = \\ln(\\hat{\\sigma}_t^2) + \\frac{\\epsilon_t^2}{\\hat{\\sigma}_t^2}\n$$\n\nxuất phát trực tiếp từ Gaussian Negative Log-Likelihood nên chỉ phụ thuộc tỷ lệ $\\epsilon_t^2 / \\hat{\\sigma}_t^2$, xử phạt nặng tình huống *đánh giá thấp rủi ro* ($\\hat{\\sigma}_t^2 \\ll \\epsilon_t^2$) và ổn định hơn nhiều trước ngoại lai. Còn trong mô hình Markov 2 trạng thái, xác suất lọc nhân quả tại bước $t$ cập nhật theo đúng quy tắc Bayes đệ quy:\n\n$$\nP(S_t = j \\mid x_{1:t}) \\propto f_j(x_t) \\sum_{i \\in \\{0, 1\\}} P(S_{t-1} = i \\mid x_{1:t-1})\\, T_{ij}\n$$\n\nNhờ chuẩn hóa ở mỗi bước, bộ lọc tích lũy mượt mà bằng chứng qua các phiên liên tiếp mà vẫn giữ độ trễ bằng không và hoàn toàn nhân quả.\n\n## Tài liệu chính thức và tham khảo\n\n- SciPy Developers (`scipy-docs`), *Optimization (`scipy.optimize.minimize`)* và *Statistical functions (`scipy.stats.multivariate_normal`)*.\n- Statsmodels Developers (`statsmodels-docs`), *Diagnostic Tests* (`acorr_ljungbox`).\n- scikit-learn Developers (`sklearn`), *2.1 Gaussian mixture models* (`GaussianMixture`) và `StandardScaler`.\n- Bollerslev, T. (1986) & Patton, A. J. (2011), *Generalized Autoregressive Conditional Heteroskedasticity* và *Volatility forecast comparison using imperfect volatility proxies*."
+  },
+  "tierHeadings": {
+    "quick": [
+      {
+        "level": 2,
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
+      }
+    ],
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      }
+    ],
+    "deep": [
+      {
+        "level": 2,
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
+      }
+    ]
+  },
+  "readingStats": {
+    "quickWords": 1104,
+    "summaryWords": 148,
+    "practiceWords": 649,
+    "deepWords": 295,
+    "defaultWords": 1252,
+    "totalWords": 2196,
+    "quickMinutes": 8,
+    "practiceMinutes": 13,
+    "deepMinutes": 3
+  },
+  "diagramUrl": "diagrams/ts-03.svg",
+  "quizzes": [
+    {
+      "id": "ts-03-q1",
+      "type": "single_choice",
+      "question": "Trên chuỗi lợi suất tài chính `stock_returns_daily.csv`, dấu hiệu thực nghiệm nào xác nhận sự tồn tại của cụm biến động (volatility clustering)?",
+      "options": [
+        "`ACF(1)` của lợi suất có dấu $r_t$ đạt `0.95`, còn `ACF(1)` của $r_t^2$ bằng `0.0`",
+        "Giá cổ phiếu luôn tăng tuyến tính mỗi ngày không đổi",
+        "`ACF(1)` của $r_t$ rất nhỏ (`~0.01`) nhưng `ACF(1)` của $r_t^2$ và $\\lvert r_t \\rvert$ dương rõ rệt (`~0.30-0.32`) với `Ljung-Box p < 0.001`",
+        "Khối lượng giao dịch luôn bằng 0 ở chế độ yên ả"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Trong tài chính, chiều hướng tăng/giảm $r_t$ hầu như không tương quan (`ACF(1) = 0.0099`), nhưng độ lớn biến động $r_t^2$ lại tụ cụm mạnh (`ACF(1) = 0.3175`, `p = 0.0`)."
+    },
+    {
+      "id": "ts-03-q2",
+      "type": "single_choice",
+      "question": "Trong mô hình `GARCH(1,1)` ($\\sigma_t^2 = \\omega + \\alpha \\epsilon_{t-1}^2 + \\beta \\sigma_{t-1}^2$), điều kiện ràng buộc nào bảo đảm quá trình phương sai dừng và không bùng nổ ra vô hạn?",
+      "options": [
+        "$\\omega < 0$ và $\\alpha + \\beta > 1$",
+        "$\\omega = 0$ và $\\beta = -0.94$",
+        "$\\alpha = 1.0$ và $\\beta = 1.0$",
+        "$\\omega > 0,\\ \\alpha \\ge 0,\\ \\beta \\ge 0$ và $\\alpha + \\beta < 1$"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Tổng $\\alpha + \\beta < 1$ đảm bảo độ dai dẳng nhỏ hơn 1 để phương sai có điều kiện hồi về phương sai dài hạn $\\omega / (1 - \\alpha - \\beta)$ khi cú sốc qua đi."
+    },
+    {
+      "id": "ts-03-q3",
+      "type": "true_false",
+      "question": "Nếu mô hình `GARCH(1,1)` và `GaussianMixture HMM` dự báo được biến động và chế độ thị trường với `ROC-AUC = 0.8957` trên tập dữ liệu tổng hợp, ta có thể khẳng định mô hình đó dự đoán chính xác chiều giá và bảo đảm lợi nhuận khi đầu tư thực tế.",
+      "correctAnswer": false,
+      "explanation": "Sai hoàn toàn. Thứ nhất, `stock_returns_daily.csv` là bộ dữ liệu tổng hợp giáo dục. Thứ hai, GARCH và mô hình chế độ biến động chỉ đo độ lớn rủi ro (volatility/regime) phục vụ quản trị rủi ro chứ không dự đoán chiều tăng/giảm giá và không bao giờ cam kết lợi nhuận."
+    },
+    {
+      "id": "ts-03-q4",
+      "type": "code_output",
+      "question": "Với bộ tham số `GARCH(1,1)` là `omega = 0.12`, `alpha = 0.20`, `beta = 0.75`, tại phiên `t-1` có `sigma2_prev = 2.0` và cú sốc `eps_prev = 3.0`. Đoạn code sau in ra phương sai có điều kiện `sigma2_next` bằng bao nhiêu?\n```python\nomega, alpha, beta = 0.12, 0.20, 0.75\nsigma2_prev, eps_prev = 2.0, 3.0\nsigma2_next = omega + alpha * (eps_prev ** 2) + beta * sigma2_prev\nprint(round(sigma2_next, 2))\n```",
+      "options": [
+        "3.42",
+        "2.22",
+        "5.22",
+        "1.92"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Thay số trực tiếp: `0.12 + 0.20 * (3.0^2) + 0.75 * 2.0 = 0.12 + 1.80 + 1.50 = 3.42`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ts-03-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm tra ràng buộc GARCH(1,1) và tính nhân quả của bộ lọc HMM",
+      "dataset": "datasets/stock_returns_daily.csv",
+      "prompt": "Đọc đoạn code khớp GARCH(1,1) và GaussianMixture + Markov Filter, sau đó điền 4 khóa trong `analyze_garch_hmm_rules()`:\n1. `'stationarity_constraint'`: Chuỗi điều kiện dừng của tham số GARCH(1,1) (`'alpha + beta < 1'`).\n2. `'scaler_fit_scope'`: Phạm vi dữ liệu được phép fit `StandardScaler` và `GaussianMixture` (`'train_only'` hay `'full_dataset'`).\n3. `'causal_filter_avoids_future'`: Bool cho biết bộ lọc tiến $P(S_t \\mid x_{1:t})$ có tránh nhìn trước tương lai không.\n4. `'guarantees_profit'`: Bool cho biết mô hình biến động có cam kết sinh lời không.",
+      "starterCode": "# Đoạn code cần đọc:\n# if omega <= 1e-6 or alpha < 0 or beta < 0 or (alpha + beta) >= 0.999: return 1e12\n# scaler = StandardScaler().fit(work.iloc[:train_size][[\"abs_ret\", \"log_vol\"]])\n# gmm = GaussianMixture(n_components=2, random_state=42).fit(X_tr)\n# prior_t = init_prior if t == 0 else post_hmm[t - 1] @ trans_mat\n# post_hmm[t] = (prior_t * lik_t) / np.sum(prior_t * lik_t)\n\ndef analyze_garch_hmm_rules() -> dict:\n    return {\n        \"stationarity_constraint\": \"\",\n        \"scaler_fit_scope\": \"\",\n        \"causal_filter_avoids_future\": None,\n        \"guarantees_profit\": None,\n    }\n\nprint(analyze_garch_hmm_rules())",
+      "sampleInput": "Đoạn code ràng buộc GARCH, fit trên train_size và lọc Bayes tuần tự",
+      "sampleOutput": "{'stationarity_constraint': 'alpha + beta < 1', 'scaler_fit_scope': 'train_only', 'causal_filter_avoids_future': True, 'guarantees_profit': False}",
+      "hints": [
+        "Kiểm tra điều kiện `if (alpha + beta) >= 0.999` phạt nghiệm không dừng.",
+        "`StandardScaler` và `GaussianMixture` chỉ fit trên `:train_size` (`train_only`).",
+        "Mô hình rủi ro không bao giờ cam kết sinh lời (`guarantees_profit = False`)."
+      ],
+      "solution": "def analyze_garch_hmm_rules() -> dict:\n    return {\n        \"stationarity_constraint\": \"alpha + beta < 1\",\n        \"scaler_fit_scope\": \"train_only\",\n        \"causal_filter_avoids_future\": True,\n        \"guarantees_profit\": False,\n    }",
+      "explanation": "Đảm bảo `alpha + beta < 1`, chỉ fit thống kê trên tập Train và cập nhật xác suất trạng thái tuần tự giúp bộ lọc hoàn toàn nhân quả cho quản trị rủi ro.",
+      "rubric": [
+        "Hiểu đúng điều kiện dừng GARCH và phạm vi fit chống rò rỉ.",
+        "Xác nhận tính nhân quả của Forward Filter và không cam kết lợi nhuận."
+      ]
+    },
+    {
+      "id": "ts-03-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Ước lượng biến động EWMA (lambda=0.94) ngoài mẫu",
+      "dataset": "datasets/stock_returns_daily.csv",
+      "prompt": "Hoàn thiện hàm `compute_ewma_volatility_test(df_stock, train_size=560, lam=0.94)` để:\n1. Tính trung bình lợi suất `mu_tr` và phương sai khởi tạo `var0` CHỈ trên `train_size` phiên đầu của `return_pct`.\n2. Cập nhật chuỗi phương sai `s2[t] = lam * s2[t-1] + (1 - lam) * eps[t-1]**2` toàn chuỗi.\n3. Trên đoạn Test (`[train_size:]`), trả về `test_qlike = mean(log(s2_te) + eps_te^2 / s2_te)` và `corr_sigma_abs_eps = corrcoef(sqrt(s2_te), |eps_te|)` làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\nimport pandas as pd\n\ndef compute_ewma_volatility_test(df_stock: pd.DataFrame, train_size: int = 560, lam: float = 0.94) -> dict[str, float]:\n    # Cài đặt đệ quy EWMA và đánh giá trên Test tại đây\n    pass\n\ndf_s = pd.read_csv(\"datasets/stock_returns_daily.csv\")\nprint(compute_ewma_volatility_test(df_s, train_size=560, lam=0.94))",
+      "sampleInput": "datasets/stock_returns_daily.csv (800 dòng, 560 Train / 240 Test)",
+      "sampleOutput": "{'test_qlike': 2.2384, 'corr_sigma_abs_eps': 0.4076}",
+      "hints": [
+        "Gán `mu_tr = float(np.mean(r[:train_size]))` và `eps = r - mu_tr`.",
+        "Khởi tạo `s2[0] = float(np.var(eps[:train_size]))` rồi chạy vòng lặp `for t in range(1, len(r))`.",
+        "Chỉ lấy lát cắt `s2[train_size:]` và `eps[train_size:]` để tính `test_qlike` và `corr`."
+      ],
+      "solution": "def compute_ewma_volatility_test(df_stock: pd.DataFrame, train_size: int = 560, lam: float = 0.94) -> dict[str, float]:\n    r = df_stock[\"return_pct\"].to_numpy(dtype=np.float64)\n    mu_tr = float(np.mean(r[:train_size]))\n    eps = r - mu_tr\n    var0 = float(np.var(eps[:train_size]))\n    s2 = np.empty(len(r), dtype=np.float64)\n    s2[0] = var0\n    for t in range(1, len(r)):\n        s2[t] = lam * s2[t - 1] + (1.0 - lam) * (eps[t - 1] ** 2)\n    s2_te, eps_te = s2[train_size:], eps[train_size:]\n    qlike = float(np.mean(np.log(s2_te) + (eps_te ** 2) / s2_te))\n    corr = float(np.corrcoef(np.sqrt(s2_te), np.abs(eps_te))[0, 1])\n    return {\"test_qlike\": round(qlike, 4), \"corr_sigma_abs_eps\": round(corr, 4)}",
+      "explanation": "EWMA với `lambda = 0.94` chỉ dùng giá trị quá khứ tới `t-1`, đạt `QLIKE = 2.2384` (tốt hơn hẳn `2.5428` của phương sai tĩnh) và tương quan `0.4076` với độ lớn cú sốc thực tế.",
+      "rubric": [
+        "Khởi tạo `mu_tr` và `var0` chỉ từ `[:train_size]`.",
+        "Tính chính xác công thức đệ quy EWMA và điểm QLIKE trên Test."
+      ]
+    },
+    {
+      "id": "ts-03-ex3",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Ước lượng ma trận chuyển Markov và thời lượng kỳ vọng các chế độ",
+      "dataset": "Chuỗi trạng thái chế độ nhị phân {0, 1}",
+      "prompt": "Cho một chuỗi trạng thái chế độ rời rạc `states` gồm `{0, 1}` qua các ngày liên tiếp. Hãy viết hàm `estimate_markov_transitions(states)` để đếm số lượt chuyển $(S_{t-1}, S_t)$, áp dụng làm mượt Laplace (`+1` cho mỗi ô đếm trước khi chia tổng hàng) để tính ma trận chuyển `T`, rồi trả về `p00`, `p01`, `p10`, `p11` (làm tròn 4 chữ số) và thời lượng kỳ vọng `dur0 = 1/(1 - p00)`, `dur1 = 1/(1 - p11)` (làm tròn 2 chữ số).",
+      "starterCode": "import numpy as np\n\ndef estimate_markov_transitions(states: np.ndarray) -> dict[str, float]:\n    # Áp dụng đếm chuyển trạng thái có làm mượt Laplace và tính dur0, dur1\n    pass\n\nsample_states = np.array([0, 0, 0, 1, 1, 0, 0, 1, 0, 0])\nprint(estimate_markov_transitions(sample_states))",
+      "sampleInput": "states = [0, 0, 0, 1, 1, 0, 0, 1, 0, 0]",
+      "sampleOutput": "{'p00': 0.625, 'p01': 0.375, 'p10': 0.6, 'p11': 0.4, 'dur0': 2.67, 'dur1': 1.67}",
+      "hints": [
+        "Duyệt từng cặp `zip(st[:-1], st[1:])` để cộng vào ma trận `counts` kích thước `(2, 2)`.",
+        "Tính `t_mat = (counts + 1.0) / (counts.sum(axis=1, keepdims=True) + 2.0)`.",
+        "Tính `dur0 = 1.0 / (1.0 - t_mat[0, 0])` và `dur1 = 1.0 / (1.0 - t_mat[1, 1])`."
+      ],
+      "solution": "def estimate_markov_transitions(states: np.ndarray) -> dict[str, float]:\n    st = np.asarray(states, dtype=int)\n    counts = np.zeros((2, 2), dtype=np.float64)\n    for s_prev, s_next in zip(st[:-1], st[1:]):\n        counts[s_prev, s_next] += 1.0\n    t_mat = (counts + 1.0) / (counts.sum(axis=1, keepdims=True) + 2.0)\n    return {\n        \"p00\": round(float(t_mat[0, 0]), 4),\n        \"p01\": round(float(t_mat[0, 1]), 4),\n        \"p10\": round(float(t_mat[1, 0]), 4),\n        \"p11\": round(float(t_mat[1, 1]), 4),\n        \"dur0\": round(float(1.0 / (1.0 - t_mat[0, 0])), 2),\n        \"dur1\": round(float(1.0 / (1.0 - t_mat[1, 1])), 2),\n    }",
+      "explanation": "Làm mượt Laplace giúp tránh xác suất chuyển bằng 0 ở các chuỗi ngắn, đồng thời $1 / (1 - P_{ii})$ cho biết số phiên trung bình thị trường lưu lại mỗi chế độ.",
+      "rubric": [
+        "Đếm chính xác lượt chuyển tiếp giữa trạng thái kề nhau.",
+        "Áp dụng làm mượt Laplace và công thức kỳ vọng thời lượng hình học."
+      ]
+    },
+    {
+      "id": "ts-03-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): ConstantVariance vs EWMA vs GARCH(1,1) trên Test QLIKE",
+      "dataset": "datasets/stock_returns_daily.csv",
+      "prompt": "Viết hàm `compare_volatility_test_qlike(df_stock, train_size=560)` khớp tham số `GARCH(1,1)` bằng `scipy.optimize.minimize(..., method='Nelder-Mead', x0=[0.15, 0.10, 0.80])` CHỈ trên `train_size` ngày đầu của `return_pct`, sau đó đánh giá điểm `QLIKE` ngoài mẫu trên `240` ngày cuối cho 3 mô hình: `ConstVar`, `EWMA` (`lambda=0.94`), và `GARCH11` (làm tròn 4 chữ số).",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom scipy.optimize import minimize\n\ndef compare_volatility_test_qlike(df_stock: pd.DataFrame, train_size: int = 560) -> dict[str, float]:\n    # Khớp GARCH(1,1) trên Train và so sánh QLIKE ngoài mẫu trên Test\n    pass\n\ndf_s = pd.read_csv(\"datasets/stock_returns_daily.csv\")\nprint(compare_volatility_test_qlike(df_s, train_size=560))",
+      "sampleInput": "datasets/stock_returns_daily.csv (560 Train, 240 Test)",
+      "sampleOutput": "{'ConstVar': 2.5428, 'EWMA': 2.2384, 'GARCH11': 2.1119}",
+      "hints": [
+        "Trong hàm `neg_ll`, trả về `1e12` nếu `omega <= 1e-6` hoặc `alpha < 0` hoặc `beta < 0` hoặc `alpha + beta >= 0.999`.",
+        "Dùng chung `mu_tr` và `var0` tính từ `[:train_size]` để khởi tạo chuỗi đệ quy cho cả EWMA và GARCH.",
+        "QLIKE trên Test bằng `np.mean(np.log(s2_te) + (eps_te ** 2) / s2_te)`."
+      ],
+      "solution": "def compare_volatility_test_qlike(df_stock: pd.DataFrame, train_size: int = 560) -> dict[str, float]:\n    r = df_stock[\"return_pct\"].to_numpy(dtype=np.float64)\n    mu_tr = float(np.mean(r[:train_size]))\n    eps = r - mu_tr\n    eps_tr = eps[:train_size]\n    var0 = float(np.var(eps_tr))\n    def neg_ll(params):\n        omega, alpha, beta = params\n        if omega <= 1e-6 or alpha < 0.0 or beta < 0.0 or (alpha + beta) >= 0.999:\n            return 1e12\n        s2 = np.empty(len(eps_tr), dtype=np.float64)\n        s2[0] = var0\n        for t in range(1, len(eps_tr)):\n            s2[t] = omega + alpha * (eps_tr[t - 1] ** 2) + beta * s2[t - 1]\n        return float(0.5 * np.sum(np.log(s2) + (eps_tr ** 2) / s2))\n    opt = minimize(neg_ll, x0=np.array([0.15, 0.10, 0.80]), method=\"Nelder-Mead\", options={\"maxiter\": 2500})\n    omega, alpha, beta = [float(v) for v in opt.x]\n    n = len(r)\n    s2_g, s2_e = np.empty(n, dtype=np.float64), np.empty(n, dtype=np.float64)\n    s2_g[0] = s2_e[0] = var0\n    for t in range(1, n):\n        s2_g[t] = omega + alpha * (eps[t - 1] ** 2) + beta * s2_g[t - 1]\n        s2_e[t] = 0.94 * s2_e[t - 1] + 0.06 * (eps[t - 1] ** 2)\n    e2_te = eps[train_size:] ** 2\n    s2_c_te = np.full(len(e2_te), var0)\n    return {\n        \"ConstVar\": round(float(np.mean(np.log(s2_c_te) + e2_te / s2_c_te)), 4),\n        \"EWMA\": round(float(np.mean(np.log(s2_e[train_size:]) + e2_te / s2_e[train_size:])), 4),\n        \"GARCH11\": round(float(np.mean(np.log(s2_g[train_size:]) + e2_te / s2_g[train_size:])), 4),\n    }",
+      "explanation": "`GARCH(1,1)` đạt QLIKE ngoài mẫu thấp nhất (`2.1119`), đánh bại cả `EWMA` (`2.2384`) và phương sai hằng (`2.5428`) nhờ cơ chế hồi về phương sai trung bình dài hạn.",
+      "rubric": [
+        "Tối ưu GARCH(1,1) bằng `scipy.optimize.minimize` chỉ trên Train.",
+        "Đánh giá công bằng 3 mô hình trên cùng lát cắt Test 240 ngày cuối."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

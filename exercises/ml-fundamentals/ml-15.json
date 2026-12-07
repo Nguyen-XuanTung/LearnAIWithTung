@@ -1,0 +1,152 @@
+{
+  "lessonId": "ml-15",
+  "quizzes": [
+    {
+      "id": "ml-15-q1",
+      "type": "single_choice",
+      "question": "Khi kiểm chứng trên tập `load_breast_cancer` với `SVC(kernel='rbf', C=1.0)`, vì sao thiếu `StandardScaler` làm `Test Accuracy` rớt từ `0.9825` xuống `0.9298`?",
+      "options": [
+        "Vì `C = 1.0` chỉ chạy được khi các nhãn là chuỗi",
+        "Vì `SVC` tự động bỏ qua tất cả cột số thực",
+        "Vì `StandardScaler` tạo thêm các đặc trưng đa thức bậc 3",
+        "Vì nhân RBF tính `exp(-gamma * ||x - x'||^2)`: khi một vài cột có giá trị hàng nghìn, khoảng cách bình phương trở nên khổng lồ và làm `K(x, x')` sụp về 0 với hầu hết các cặp điểm"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Cả `LinearSVC` (tối ưu chuẩn `||w||`) lẫn `SVC(kernel='rbf')` (đo khoảng cách Euclid trong hàm mũ) đều phụ thuộc trực tiếp vào thang đo; không scale khiến biến thang đo lớn bóp nghẹt mọi biến khác."
+    },
+    {
+      "id": "ml-15-q2",
+      "type": "single_choice",
+      "question": "Trong bảng khảo sát `C` và `gamma` cho `SVC(kernel='rbf')` trên `load_breast_cancer`, khi đẩy `C=10.0, gamma=5.0`, chỉ số nào cho thấy mô hình đang ghi nhớ từng điểm dữ liệu Train (Overfitting nặng)?",
+      "options": [
+        "`Train Accuracy = 1.0000` nhưng `Test Accuracy` tụt thê thảm xuống `0.6316` và `sv_ratio = 1.0000` (100% mẫu Train biến thành Support Vector)",
+        "`sv_ratio` giảm về `0.01`",
+        "`CV ROC-AUC` tăng lên `0.9999`",
+        "Hàm `decision_function` trả về hằng số 0"
+      ],
+      "correctAnswer": 0,
+      "explanation": "`gamma` quá lớn làm bán kính ảnh hưởng quanh mỗi điểm Train co nhỏ xíu như hòn đảo riêng; cả 100% mẫu Train trở thành Support Vector (`sv_ratio = 1.0`) nên mô hình mất hoàn toàn khả năng tổng quát hóa."
+    },
+    {
+      "id": "ml-15-q3",
+      "type": "true_false",
+      "question": "Ta có thể gọi trực tiếp `.predict_proba(X_test)` ngay trên `LinearSVC()` mặc định giống như `LogisticRegression()`.",
+      "correctAnswer": false,
+      "explanation": "Sai. `LinearSVC()` mặc định chỉ xuất điểm biên `decision_function()` chứ không có phương thức `.predict_proba()`. Muốn tính ROC-AUC có thể truyền `decision_function()` hoặc bọc `CalibratedClassifierCV` (còn với `SVC`, cần truyền `probability=True` rất tốn thời gian hơn)."
+    },
+    {
+      "id": "ml-15-q4",
+      "type": "code_output",
+      "question": "Trong SVM lề cứng/lề mềm chuẩn hóa, bề rộng lề (margin width) giữa hai siêu phẳng biên bằng `2 / ||w||`. Nếu vector pháp tuyến `w = [3.0, 4.0]`, bề rộng lề bằng bao nhiêu?\n```python\nimport numpy as np\nw = np.array([3.0, 4.0])\nmargin_width = 2.0 / np.linalg.norm(w)\nprint(round(float(margin_width), 2))\n```",
+      "options": [
+        "0.2",
+        "0.4",
+        "2.5",
+        "5.0"
+      ],
+      "correctAnswer": 1,
+      "explanation": "`||w|| = sqrt(3^2 + 4^2) = 5.0`, suy ra bề rộng lề bằng `2.0 / 5.0 = 0.4`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-15-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Đọc bảng chẩn đoán C, gamma và tỷ lệ Support Vector",
+      "dataset": "sklearn.datasets.load_breast_cancer",
+      "prompt": "Quan sát kết quả chạy lưới `SVC(kernel='rbf')` trên `load_breast_cancer`:\n- `C=1.0, gamma=0.05`: `cv_roc_auc=0.9957`, `train_acc=0.9824`, `test_acc=0.9825`, `sv_ratio=0.2637`\n- `C=10.0, gamma=5.0`: `cv_roc_auc=0.9185`, `train_acc=1.0000`, `test_acc=0.6316`, `sv_ratio=1.0000`\nHoàn thành hàm `analyze_svm_diagnostics()`.",
+      "starterCode": "def analyze_svm_diagnostics() -> dict:\n    return {\n        \"overfit_config\": \"\",\n        \"sv_ratio_warning\": None,\n        \"requires_scaler\": None,\n        \"margin_width_formula\": \"\",\n    }\n\nprint(analyze_svm_diagnostics())",
+      "sampleInput": "Bảng khảo sát C, gamma và sv_ratio trên load_breast_cancer",
+      "sampleOutput": "{'overfit_config': 'C=10.0, gamma=5.0', 'sv_ratio_warning': 1.0, 'requires_scaler': True, 'margin_width_formula': '2 / ||w||'}",
+      "hints": [
+        "Cấu hình có `sv_ratio = 1.0` và `test_acc = 0.6316` là `C=10.0, gamma=5.0`.",
+        "SVM luôn bắt buộc đi kèm `StandardScaler`."
+      ],
+      "solution": "def analyze_svm_diagnostics() -> dict:\n    return {\n        \"overfit_config\": \"C=10.0, gamma=5.0\",\n        \"sv_ratio_warning\": 1.0,\n        \"requires_scaler\": True,\n        \"margin_width_formula\": \"2 / ||w||\",\n    }",
+      "explanation": "Theo dõi tỷ lệ `n_support_ / N_train` là mẹo thực chiến hữu hiệu: nếu `sv_ratio` tiến sát `1.0` kèm `Test Accuracy` lao dốc, chắc chắn `gamma` hoặc `C` đang quá lớn.",
+      "rubric": [
+        "Nhận diện đúng cấu hình overfit `C=10.0, gamma=5.0`.",
+        "Nắm đúng công thức bề rộng lề `2 / ||w||`."
+      ]
+    },
+    {
+      "id": "ml-15-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): So sánh SVC(rbf) trước và sau StandardScaler",
+      "dataset": "sklearn.datasets.load_breast_cancer",
+      "prompt": "Hoàn thiện hàm `compare_cancer_svm_scaling()` trên `load_breast_cancer(as_frame=True)` (`test_size=0.20, stratify=y, random_state=42`) so sánh `SVC(kernel='rbf', C=1.0, random_state=42)` chạy trực tiếp và chạy sau `StandardScaler()`. Trả về `unscaled_acc`, `scaled_acc`, `unscaled_n_sv` và `scaled_n_sv`.",
+      "starterCode": "import numpy as np\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.metrics import accuracy_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\n\ndef compare_cancer_svm_scaling() -> dict[str, float | int]:\n    # Chỉnh sửa để đo độ chính xác và tổng số Support Vector khi có/không Scaler\n    pass\n\nprint(compare_cancer_svm_scaling())",
+      "sampleInput": "sklearn.datasets.load_breast_cancer (569 mẫu, 30 cột)",
+      "sampleOutput": "{'unscaled_acc': 0.9298, 'scaled_acc': 0.9825, 'unscaled_n_sv': 124, 'scaled_n_sv': 97}",
+      "hints": [
+        "Tổng số Support Vector lấy qua `int(np.sum(svm_obj.n_support_))`.",
+        "Nhớ chỉ gọi `StandardScaler` bên trong `Pipeline` fit trên `X_tr`."
+      ],
+      "solution": "def compare_cancer_svm_scaling() -> dict[str, float | int]:\n    data = load_breast_cancer(as_frame=True)\n    X_tr, X_te, y_tr, y_te = train_test_split(data.data, data.target, test_size=0.20, stratify=data.target, random_state=42)\n    unscaled = SVC(kernel=\"rbf\", C=1.0, random_state=42).fit(X_tr, y_tr)\n    scaled = Pipeline([(\"sc\", StandardScaler()), (\"svm\", SVC(kernel=\"rbf\", C=1.0, random_state=42))]).fit(X_tr, y_tr)\n    return {\n        \"unscaled_acc\": round(float(accuracy_score(y_te, unscaled.predict(X_te))), 4),\n        \"scaled_acc\": round(float(accuracy_score(y_te, scaled.predict(X_te))), 4),\n        \"unscaled_n_sv\": int(np.sum(unscaled.n_support_)),\n        \"scaled_n_sv\": int(np.sum(scaled.named_steps[\"svm\"].n_support_)),\n    }",
+      "explanation": "Đặt `StandardScaler` vào Pipeline không chỉ nâng độ chính xác từ `0.9298` lên `0.9825`, mà còn giảm số Support Vector từ 124 xuống 97 giúp biên quyết định gọn và tổng quát hơn.",
+      "rubric": [
+        "So sánh đúng hai nhánh trên cùng split.",
+        "Trích xuất chính xác tổng số Support Vector qua `n_support_`."
+      ]
+    },
+    {
+      "id": "ml-15-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Sửa lỗi gọi predict_proba trên LinearSVC và thiếu Scaler",
+      "dataset": "sklearn.datasets.load_breast_cancer",
+      "prompt": "Đoạn code gợi ý dưới đây gọi `LinearSVC(C=1.0)` trực tiếp không qua `StandardScaler()` (gây cảnh báo không hội tụ) rồi gọi `pipe.predict_proba(X_te)` làm phát sinh `AttributeError: 'LinearSVC' object has no attribute 'predict_proba'`. Hãy sửa lại hàm `fixed_linearsvc_auc()` sử dụng `Pipeline([('sc', StandardScaler()), ('svm', LinearSVC(C=1.0, max_iter=5000, random_state=42))])` và truyền `.decision_function(X_te)` vào `roc_auc_score`.",
+      "starterCode": "from sklearn.datasets import load_breast_cancer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import LinearSVC\n\ndef fixed_linearsvc_auc() -> dict[str, float]:\n    # Code lỗi cần sửa: LinearSVC thiếu StandardScaler và gọi nhầm predict_proba\n    pass\n\nprint(fixed_linearsvc_auc())",
+      "sampleInput": "sklearn.datasets.load_breast_cancer (569 mẫu)",
+      "sampleOutput": "{'test_acc': 0.9649, 'test_roc_auc': 0.9927}",
+      "hints": [
+        "`roc_auc_score` chấp nhận điểm liên tục `decision_function(X_te)` của `LinearSVC` để xếp hạng các mẫu.",
+        "Tăng `max_iter=5000` sau `StandardScaler()` giúp `LinearSVC` hội tụ triệt để."
+      ],
+      "solution": "def fixed_linearsvc_auc() -> dict[str, float]:\n    data = load_breast_cancer(as_frame=True)\n    X_tr, X_te, y_tr, y_te = train_test_split(data.data, data.target, test_size=0.20, stratify=data.target, random_state=42)\n    pipe = Pipeline([(\"sc\", StandardScaler()), (\"svm\", LinearSVC(C=1.0, max_iter=5000, random_state=42))]).fit(X_tr, y_tr)\n    return {\n        \"test_acc\": round(float(accuracy_score(y_te, pipe.predict(X_te))), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_te, pipe.decision_function(X_te))), 4),\n    }",
+      "explanation": "Dùng `StandardScaler()` kết hợp `.decision_function(X_te)` giúp `LinearSVC` đạt `ROC-AUC = 0.9927` với tốc độ rất nhanh và không cần tốn chi phí calibration nội bộ như `SVC(probability=True)`.",
+      "rubric": [
+        "Thay `.predict_proba()` bằng `.decision_function()` khi tính ROC-AUC cho `LinearSVC`.",
+        "Đặt `StandardScaler` trong `Pipeline`."
+      ]
+    },
+    {
+      "id": "ml-15-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Chọn tham số C qua 5-fold StratifiedKFold CV",
+      "dataset": "sklearn.datasets.load_breast_cancer",
+      "prompt": "Viết hàm `tune_svm_c_via_cv()` khảo sát `C` trong `(0.1, 1.0, 10.0)` với `SVC(kernel='rbf', gamma='scale', random_state=42)` sau `StandardScaler()` bằng 5-fold `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` (`scoring='roc_auc'`) trên `X_train` của `load_breast_cancer`. Fit lại cấu hình cao điểm nhất trên `X_train` và trả về `best_c`, `best_cv_auc`, `test_acc` và `sv_ratio` (`sum(n_support_) / len(X_train)`).",
+      "starterCode": "import numpy as np\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.metrics import accuracy_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\n\ndef tune_svm_c_via_cv() -> dict[str, float]:\n    # Duyệt C in (0.1, 1.0, 10.0) bằng CV rồi báo cáo test_acc và sv_ratio\n    pass\n\nprint(tune_svm_c_via_cv())",
+      "sampleInput": "sklearn.datasets.load_breast_cancer (X_train 455 mẫu)",
+      "sampleOutput": "{'best_c': 1.0, 'best_cv_auc': 0.9956, 'test_acc': 0.9825, 'sv_ratio': 0.2132}",
+      "hints": [
+        "Dùng `Pipeline` trong `cross_val_score` để mỗi fold tự scale riêng.",
+        "`sv_ratio = float(np.sum(best_pipe.named_steps['svm'].n_support_)) / float(len(X_tr))`."
+      ],
+      "solution": "def tune_svm_c_via_cv() -> dict[str, float]:\n    data = load_breast_cancer(as_frame=True)\n    X_tr, X_te, y_tr, y_te = train_test_split(data.data, data.target, test_size=0.20, stratify=data.target, random_state=42)\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    best_c, best_auc = 1.0, -1.0\n    for c_val in (0.1, 1.0, 10.0):\n        pipe = Pipeline([(\"sc\", StandardScaler()), (\"svm\", SVC(kernel=\"rbf\", C=c_val, gamma=\"scale\", random_state=42))])\n        auc = float(cross_val_score(pipe, X_tr, y_tr, cv=cv, scoring=\"roc_auc\").mean())\n        if auc > best_auc:\n            best_auc, best_c = auc, c_val\n    best_pipe = Pipeline([(\"sc\", StandardScaler()), (\"svm\", SVC(kernel=\"rbf\", C=best_c, gamma=\"scale\", random_state=42))]).fit(X_tr, y_tr)\n    sv_ratio = float(np.sum(best_pipe.named_steps[\"svm\"].n_support_)) / float(len(X_tr))\n    return {\n        \"best_c\": float(best_c),\n        \"best_cv_auc\": round(best_auc, 4),\n        \"test_acc\": round(float(accuracy_score(y_te, best_pipe.predict(X_te))), 4),\n        \"sv_ratio\": round(sv_ratio, 4),\n    }",
+      "explanation": "`C=1.0` đạt `CV ROC-AUC = 0.9956`, chỉ dùng `21.32%` số mẫu Train làm Support Vector và đạt `Test Accuracy = 0.9825`.",
+      "rubric": [
+        "Chạy CV bên trong `X_tr, y_tr` với `Pipeline` chống leakage.",
+        "Tính chính xác tỷ lệ Support Vector `sv_ratio`."
+      ]
+    },
+    {
+      "id": "ml-15-ex5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện): So sánh LinearSVC và SVC(rbf) trên bảng dữ liệu viễn thông",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Trên bài toán thực tế có biến dạng bảng `telecom_churn.csv` (`test_size=0.20, stratify=y, random_state=42`), hãy hoàn thiện `compare_linear_vs_rbf_on_churn(df)` dùng `ColumnTransformer` (`SimpleImputer` + `StandardScaler` cho số; `SimpleImputer` + `OneHotEncoder` cho chữ) để kiểm chứng xem `LinearSVC(C=1.0, max_iter=5000, random_state=42)` hay `SVC(kernel='rbf', C=1.0, gamma='scale', probability=True, random_state=42)` tốt hơn.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\nfrom sklearn.svm import LinearSVC, SVC\n\ndef compare_linear_vs_rbf_on_churn(df: pd.DataFrame) -> dict[str, float]:\n    # So sánh LinearSVC vs SVC(rbf) trên telecom_churn.csv\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compare_linear_vs_rbf_on_churn(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'linear_acc': 0.8063, 'linear_auc': 0.844, 'rbf_acc': 0.7875, 'rbf_auc': 0.8281}",
+      "hints": [
+        "Dùng `decision_function(X_te)` cho `LinearSVC` và `predict_proba(X_te)[:, 1]` cho `SVC(probability=True)`."
+      ],
+      "solution": "def compare_linear_vs_rbf_on_churn(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def make_pipe(est) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"svm\", est)])\n    p_lin = make_pipe(LinearSVC(C=1.0, max_iter=5000, random_state=42)).fit(X_tr, y_tr)\n    p_rbf = make_pipe(SVC(kernel=\"rbf\", C=1.0, gamma=\"scale\", probability=True, random_state=42)).fit(X_tr, y_tr)\n    return {\n        \"linear_acc\": round(float(accuracy_score(y_te, p_lin.predict(X_te))), 4),\n        \"linear_auc\": round(float(roc_auc_score(y_te, p_lin.decision_function(X_te))), 4),\n        \"rbf_acc\": round(float(accuracy_score(y_te, p_rbf.predict(X_te))), 4),\n        \"rbf_auc\": round(float(roc_auc_score(y_te, p_rbf.predict_proba(X_te)[:, 1])), 4),\n    }",
+      "explanation": "Không phải lúc nào kernel RBF phi tuyến cũng thắng: trên dữ liệu `telecom_churn.csv` ít nhiễu phi tuyến cục bộ, `LinearSVC` đơn giản hơn lại nhỉnh hơn (`Acc 0.8063` vs `0.7875`, `ROC-AUC 0.8440` vs `0.8281`).",
+      "rubric": [
+        "Dùng chung `ColumnTransformer` tiền xử lý cho cả 2 biến thể SVM.",
+        "Trích xuất đúng score đánh giá ROC-AUC tương ứng cho từng loại."
+      ]
+    }
+  ]
+}

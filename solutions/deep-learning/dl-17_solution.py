@@ -1,101 +1,137 @@
-"""Lời giải bài tập DL-17: Cài đặt LSTM cell và lan truyền xuôi theo chuỗi bằng NumPy."""
+"""Lời giải tham khảo DL-17 (4 dạng bài tập): LSTM và GRU thực dụng với PyTorch."""
 
 from __future__ import annotations
 
 import numpy as np
+import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader, TensorDataset
 
 
-def _sigmoid(z: np.ndarray) -> np.ndarray:
-    """Tính hàm Sigmoid ổn định số học."""
-    z_clip = np.clip(z, -60.0, 60.0)
-    return 1.0 / (1.0 + np.exp(-z_clip))
+def analyze_lstm_gru_outputs() -> dict[str, object]:
+    """Dạng A (Đọc code): Phân tích khác biệt chữ ký đầu ra và tỷ lệ tham số của LSTM vs GRU."""
+    return {
+        "lstm_state_tuple": "(h_n, c_n)",
+        "gru_returns_cell_state": False,
+        "gru_to_lstm_param_ratio": 0.75,
+        "cell_state_purpose": "Đường cao tốc truyền thông tin dài hạn giúp giảm triệt tiêu gradient.",
+    }
 
 
-def lstm_cell_forward(
-    x_t: np.ndarray,
-    h_prev: np.ndarray,
-    c_prev: np.ndarray,
-    W_x: np.ndarray,
-    W_h: np.ndarray,
-    b: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Tính một bước thời gian LSTM cho batch (N, d_in) theo thứ tự cổng [i, f, g, o]."""
-    x_arr = np.asarray(x_t, dtype=np.float64)
-    h_arr = np.asarray(h_prev, dtype=np.float64)
-    c_arr = np.asarray(c_prev, dtype=np.float64)
-    wx_arr = np.asarray(W_x, dtype=np.float64)
-    wh_arr = np.asarray(W_h, dtype=np.float64)
-    b_arr = np.asarray(b, dtype=np.float64)
+class SequenceGatedClassifier(nn.Module):
+    """Dạng B (Chỉnh sửa code): Hỗ trợ chọn lstm hoặc gru, tự xử lý dropout khi num_layers == 1."""
 
-    if x_arr.ndim != 2 or h_arr.ndim != 2 or c_arr.ndim != 2:
-        raise ValueError("x_t, h_prev và c_prev phải là mảng 2 chiều.")
-    if h_arr.shape != c_arr.shape or x_arr.shape[0] != h_arr.shape[0] or x_arr.shape[0] == 0:
-        raise ValueError("Kích thước batch của x_t, h_prev, c_prev phải khớp nhau và khác 0.")
+    def __init__(
+        self,
+        cell_type: str,
+        in_dim: int,
+        hidden_dim: int,
+        num_classes: int,
+        num_layers: int = 1,
+        dropout: float = 0.0,
+    ) -> None:
+        super().__init__()
+        self.cell_type = cell_type.strip().lower()
+        effective_drop = dropout if num_layers > 1 else 0.0
+        if self.cell_type == "lstm":
+            self.rnn: nn.Module = nn.LSTM(
+                in_dim, hidden_dim, num_layers=num_layers, batch_first=True, dropout=effective_drop
+            )
+        elif self.cell_type == "gru":
+            self.rnn = nn.GRU(
+                in_dim, hidden_dim, num_layers=num_layers, batch_first=True, dropout=effective_drop
+            )
+        else:
+            raise ValueError("cell_type phải là 'lstm' hoặc 'gru'.")
+        self.head = nn.Linear(hidden_dim, num_classes)
 
-    _, d_in = x_arr.shape
-    _, d_h = h_arr.shape
-    if wx_arr.shape != (4 * d_h, d_in) or wh_arr.shape != (4 * d_h, d_h) or b_arr.shape != (4 * d_h,):
-        raise ValueError("Kích thước W_x, W_h hoặc b không khớp với (4*d_h, d_in), (4*d_h, d_h), (4*d_h,).")
-
-    gates = x_arr @ wx_arr.T + h_arr @ wh_arr.T + b_arr
-    g_i, g_f, g_g, g_o = np.split(gates, 4, axis=1)
-
-    i_t = _sigmoid(g_i)
-    f_t = _sigmoid(g_f)
-    c_tilde = np.tanh(g_g)
-    o_t = _sigmoid(g_o)
-
-    c_t = f_t * c_arr + i_t * c_tilde
-    h_t = o_t * np.tanh(c_t)
-    return h_t, c_t
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if self.cell_type == "lstm":
+            _, (h_n, _) = self.rnn(x)
+        else:
+            _, h_n = self.rnn(x)
+        return self.head(h_n[-1])
 
 
-def lstm_sequence_forward(
-    X: np.ndarray,
-    W_x: np.ndarray,
-    W_h: np.ndarray,
-    b: np.ndarray,
-    h0: np.ndarray | None = None,
-    c0: np.ndarray | None = None,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Lan truyền xuôi LSTM cho chuỗi 3D (N, T, d_in) và trả về (H_seq, h_T, c_T)."""
-    x_arr = np.asarray(X, dtype=np.float64)
-    if x_arr.ndim != 3:
-        raise ValueError("X phải là tensor 3 chiều dạng (N, T, d_in).")
-    n_batch, seq_len, d_in = x_arr.shape
-    if n_batch == 0 or seq_len == 0 or d_in == 0:
-        raise ValueError("N, T và d_in phải lớn hơn 0.")
+def fixed_lstm_forward_bugs(x: torch.Tensor) -> dict[str, object]:
+    """Dạng C (Debug): Sửa 3 lỗi thiếu batch_first=True, unpack sai (h_n, c_n) và lấy sai chiều h_n."""
+    torch.manual_seed(42)
+    lstm = nn.LSTM(input_size=x.shape[2], hidden_size=12, num_layers=2, batch_first=True)
+    head = nn.Linear(12, 3)
+    out, (h_n, c_n) = lstm(x)
+    logits = head(h_n[-1])
+    return {
+        "out_shape": tuple(out.shape),
+        "hn_shape": tuple(h_n.shape),
+        "cn_shape": tuple(c_n.shape),
+        "logits_shape": tuple(logits.shape),
+    }
 
-    wx_arr = np.asarray(W_x, dtype=np.float64)
-    if wx_arr.ndim != 2 or wx_arr.shape[0] == 0 or wx_arr.shape[0] % 4 != 0 or wx_arr.shape[1] != d_in:
-        raise ValueError("W_x phải có dạng (4*d_h, d_in).")
-    d_h = wx_arr.shape[0] // 4
 
-    h_t = np.zeros((n_batch, d_h), dtype=np.float64) if h0 is None else np.asarray(h0, dtype=np.float64)
-    c_t = np.zeros((n_batch, d_h), dtype=np.float64) if c0 is None else np.asarray(c0, dtype=np.float64)
+def compare_rnn_lstm_gru_memory() -> dict[str, dict[str, float]]:
+    """Dạng D (So sánh): Đối chiếu RNN, GRU và LSTM trên bài toán nhớ xa T=30 (Adding Problem)."""
+    rng = np.random.default_rng(42)
+    n_samples, seq_len = 480, 30
+    x_val = rng.uniform(0.0, 1.0, size=(n_samples, seq_len)).astype(np.float32)
+    mask = np.zeros((n_samples, seq_len), dtype=np.float32)
+    y = np.zeros((n_samples, 1), dtype=np.float32)
+    for i in range(n_samples):
+        p1 = rng.integers(0, seq_len // 2)
+        p2 = rng.integers(seq_len // 2, seq_len)
+        mask[i, p1] = 1.0
+        mask[i, p2] = 1.0
+        y[i, 0] = 1.0 if (x_val[i, p1] + x_val[i, p2]) > 1.0 else 0.0
+    X = np.stack([x_val, mask], axis=-1)
 
-    h_seq = np.zeros((n_batch, seq_len, d_h), dtype=np.float64)
-    for t in range(seq_len):
-        h_t, c_t = lstm_cell_forward(x_arr[:, t, :], h_t, c_t, W_x, W_h, b)
-        h_seq[:, t, :] = h_t
-    return h_seq, h_t, c_t
+    X_tr, y_tr = torch.from_numpy(X[:360]), torch.from_numpy(y[:360])
+    X_va, y_va = torch.from_numpy(X[360:]), torch.from_numpy(y[360:])
+    loader = DataLoader(TensorDataset(X_tr, y_tr), batch_size=64, shuffle=True)
+
+    res: dict[str, dict[str, float]] = {}
+    for cell in ("rnn", "gru", "lstm"):
+        torch.manual_seed(42)
+        if cell == "rnn":
+            seq: nn.Module = nn.RNN(2, 28, batch_first=True)
+        elif cell == "gru":
+            seq = nn.GRU(2, 28, batch_first=True)
+        else:
+            seq = nn.LSTM(2, 28, batch_first=True)
+        if cell in ("gru", "lstm"):
+            for name, p in seq.named_parameters():
+                if "bias" in name:
+                    with torch.no_grad():
+                        p[28:56].fill_(1.5)
+        head = nn.Linear(28, 1)
+        params = list(seq.parameters()) + list(head.parameters())
+        opt = torch.optim.AdamW(params, lr=0.015)
+        crit = nn.BCEWithLogitsLoss()
+
+        for _ in range(50):
+            seq.train()
+            head.train()
+            for xb, yb in loader:
+                opt.zero_grad(set_to_none=True)
+                out_tuple = seq(xb)
+                h_n = out_tuple[1][0] if cell == "lstm" else out_tuple[1]
+                crit(head(h_n[-1]), yb).backward()
+                torch.nn.utils.clip_grad_norm_(params, 1.0)
+                opt.step()
+
+        seq.eval()
+        head.eval()
+        with torch.no_grad():
+            out_eval = seq(X_va)
+            h_eval = out_eval[1][0] if cell == "lstm" else out_eval[1]
+            acc = float(((torch.sigmoid(head(h_eval[-1])) >= 0.5).float() == y_va).float().mean().item())
+        res[cell.upper()] = {"params": sum(p.numel() for p in params), "val_acc": round(acc, 4)}
+    return res
 
 
 if __name__ == "__main__":
-    X_sample = np.array([[[1.0, 0.0], [0.0, 1.0]]], dtype=np.float64)
-    W_x_sample = np.array(
-        [
-            [0.0, 0.0], [0.0, 0.0],
-            [1.0, 0.0], [0.0, 1.0],
-            [1.0, 0.5], [-0.5, 1.0],
-            [0.0, 1.0], [1.0, 0.0],
-        ],
-        dtype=np.float64,
-    )
-    W_h_sample = np.zeros((8, 2), dtype=np.float64)
-    b_sample = np.zeros(8, dtype=np.float64)
-
-    H_seq, h_last, c_last = lstm_sequence_forward(X_sample, W_x_sample, W_h_sample, b_sample)
-    print("H_seq_shape:", H_seq.shape)
-    print("c_last:", np.round(c_last[0], 4).tolist())
-    print("h_last:", np.round(h_last[0], 4).tolist())
+    print("EX1:", analyze_lstm_gru_outputs())
+    torch.manual_seed(42)
+    gru_clf = SequenceGatedClassifier("gru", in_dim=6, hidden_dim=16, num_classes=4, num_layers=1, dropout=0.3)
+    print("EX2:", {"out_shape": tuple(gru_clf(torch.randn(3, 10, 6)).shape), "params": sum(p.numel() for p in gru_clf.parameters())})
+    torch.manual_seed(42)
+    print("EX3:", fixed_lstm_forward_bugs(torch.randn(5, 7, 4)))
+    print("EX4:", compare_rnn_lstm_gru_memory())

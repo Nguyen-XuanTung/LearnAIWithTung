@@ -1,170 +1,262 @@
 {
   "id": "ml-08",
   "slug": "naive-bayes",
-  "course": "machine-learning",
-  "order": 8,
-  "title": "Naive Bayes",
+  "course": "ml-fundamentals",
+  "order": 7,
+  "title": "Naive Bayes cho phân loại nhanh",
   "englishTitle": "Naive Bayes",
   "difficulty": "beginner",
   "estimatedMinutes": 12,
   "prerequisites": [
-    "fnd-06",
-    "ml-01"
+    "ml-01",
+    "ml-02"
   ],
   "tags": [
-    "bayes",
+    "naive-bayes",
     "classification",
-    "probabilistic"
+    "text"
   ],
   "sources": [
     "islp",
     "sklearn",
     "mlcb"
   ],
+  "libraries": [
+    "scikit-learn",
+    "pandas"
+  ],
+  "objectives": [
+    "Chọn đúng biến thể GaussianNB, MultinomialNB và BernoulliNB theo loại dữ liệu.",
+    "Dựng baseline phân loại văn bản cực nhanh chỉ trong vài mili-giây.",
+    "Hiểu tác dụng của tham số làm mượt alpha và nhược điểm xác suất quá tự tin."
+  ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Đây là gì?** Naive Bayes là họ mô hình phân loại sinh dựa trên định lý Bayes cùng giả định độc lập có điều kiện: khi biết nhãn lớp `y`, các đặc trưng đầu vào độc lập với nhau.\n\n**Dùng để làm gì?** Phân loại cực nhanh dữ liệu nhiều chiều hoặc ít mẫu (như lọc thư rác từ hàng chục nghìn từ vựng) mà việc ước lượng phân phối đồng thời bị bùng nổ tham số.\n\n**Bản chất hoạt động:** Giả định độc lập giảm số tham số về $O(Kd)$, giúp học xong chỉ sau một lượt đếm thống kê. Khi suy luận, ta cộng điểm trong không gian log để tránh tràn số dưới và bật làm mịn Laplace (`alpha > 0`) để từ mới không triệt tiêu xác suất cả lớp.\n\n![Sơ đồ minh họa thuật toán Naive Bayes: Định lý Bayes, Làm mịn Laplace và Ba biến thể](/diagrams/ml-08.svg)\n\n**Quan sát hình:** Khối 1 vẽ nhãn `y = c` trỏ độc lập xuống `x_1..x_d` kèm công thức cộng log-space. Khối 2 minh họa email `[1, 1, 0, 1]`: `alpha = 0` làm tích lớp Ham sụp về 0, còn `alpha = 1.0` cho `Ham = 15.6%, Spam = 84.4%`. Khối 3 tóm tắt ba biến thể.\n\n**Công thức quan trọng nhất:** Điểm log-score theo lớp và xác suất từ có điều kiện với làm mịn $\\alpha > 0$:\n\n$$\n\\ell_c(x) = \\log P(y = c) + \\sum_{j=1}^{d} \\log P(x_j \\mid y = c), \\qquad P(w_j \\mid y = c) = \\frac{N_{c, j} + \\alpha}{N_c + \\alpha d}\n$$\n\nCộng log giữ ổn định số học khi nhân hàng nghìn từ, còn $\\alpha > 0$ bảo đảm mọi từ vựng chưa gặp vẫn có xác suất dương.\n\n**Khi nào nên sử dụng?** Rất mạnh làm baseline cho văn bản (`MultinomialNB` cho đếm/TF-IDF, `BernoulliNB` cho nhị phân) hoặc dữ liệu số liên tục (`GaussianNB`), và hỗ trợ `partial_fit`; không nên tin tuyệt đối xác suất đầu ra nếu đặc trưng tương quan mạnh.\n\n**Ví dụ đơn giản nhất:** Trên 5 email với từ điển 4 từ và `alpha = 1.0`, email `[1, 1, 0, 1]` chứa từ `khuyen_mai` vắng mặt ở lớp Bình thường. Nhờ làm mịn giữ xác suất từ này ở `1/15` thay vì `0`, mô hình cho $P(\\text{Spam} \\mid x) = 0.8440$ và $P(\\text{Ham} \\mid x) = 0.1560$.",
-    "core": "## Cơ chế hoạt động\n\nTiếp nối định lý Bayes (`fnd-06`) và khái niệm phân loại (`ml-01`), khác với Hồi quy Logistic (mô hình phân biệt học thẳng $P(y \\mid x)$), Naive Bayes là **mô hình sinh**: nó học xác suất tiên nghiệm $P(y = c)$ và phân phối sinh dữ liệu $P(x \\mid y = c)$ của từng lớp rồi đảo ngược bằng quy tắc Bayes. Dù giả định độc lập có điều kiện thường bị vi phạm trong văn bản thật (các từ hay đi kèm nhau), Naive Bayes vẫn xếp hạng đúng lớp cực đại rất tốt.\n\nTùy kiểu dữ liệu của đặc trưng, ta chọn một trong ba biến thể:\n\n- **`GaussianNB`**: Cho đặc trưng số thực liên tục, giả định mỗi đặc trưng trong mỗi lớp tuân theo phân phối chuẩn $\\mathcal{N}(\\mu_{c,j}, \\sigma_{c,j}^2)$.\n- **`MultinomialNB`**: Cho dữ liệu đếm tần suất nguyên không âm hoặc trọng số TF-IDF không âm.\n- **`BernoulliNB`**: Cho đặc trưng nhị phân `0/1` đánh dấu sự có mặt hay vắng mặt của từ.\n\nQuy trình chuẩn gồm năm bước: tách tập train/test trước khi lập từ điển vectorizer (`ml-02`) $\\to$ chọn biến thể đúng kiểu dữ liệu $\\to$ ước lượng tiên nghiệm và hợp lý trong một lượt quét $\\to$ cộng log-xác suất và chuẩn hóa bằng Log-Sum-Exp $\\to$ tinh chỉnh `alpha` hoặc `var_smoothing` qua Cross-Validation.\n\n## Công thức cần nhớ\n\nTheo định lý Bayes và giả định độc lập có điều kiện $P(x_1, \\dots, x_d \\mid y = c) = \\prod_{j=1}^{d} P(x_j \\mid y = c)$, nhãn dự đoán được chọn bằng cách cộng điểm số trong không gian log (tránh phép nhân nhiều số nhỏ tràn về `0.0`) rồi khôi phục xác suất chuẩn hóa bằng thủ thuật Log-Sum-Exp với $m = \\max_k \\ell_k(x)$:\n\n$$\n\\ell_c(x) = \\log P(y = c) + \\sum_{j=1}^{d} \\log P(x_j \\mid y = c), \\qquad P(y = c \\mid x) = \\frac{\\exp(\\ell_c(x) - m)}{\\sum_{k=0}^{K-1} \\exp(\\ell_k(x) - m)}\n$$\n\nỞ `MultinomialNB`, với $N_{c, j}$ là tổng số lần xuất hiện của từ `j` trong lớp `c`, $N_c = \\sum_j N_{c, j}$ là tổng lượt từ của lớp `c`, `d` là kích thước từ điển và siêu tham số làm mịn Laplace/Lidstone $\\alpha > 0$ (mặc định `1.0`), xác suất từ có điều kiện là:\n\n$$\nP(w_j \\mid y = c) = \\frac{N_{c, j} + \\alpha}{N_c + \\alpha d}\n$$\n\nĐiều kiện $\\alpha > 0$ là bắt buộc về mặt thực hành: nếu $\\alpha = 0$, chỉ một từ chưa từng xuất hiện trong tập huấn luyện của lớp `c` sẽ cho $P(w_j \\mid y = c) = 0$ và kéo xác suất hậu nghiệm của lớp đó về 0 tuyệt đối. Với `GaussianNB`, mật độ mỗi chiều dùng $\\mu_{c,j}$ và phương sai cộng thêm hằng số ổn định `var_smoothing * max(Var(X))` để tránh chia cho 0.\n\n## Ví dụ cụ thể\n\nXét 5 email huấn luyện trên từ điển `d = 4` từ `[khuyen_mai, mien_phi, hop_nhom, bao_cao]` với làm mịn Laplace `alpha = 1.0`:\n- 2 email Spam (`y = 1`) có tổng tần suất từ $N_{1, \\cdot} = [3, 3, 0, 1]$ ($N_1 = 7$), tiên nghiệm $P(y=1) = 2/5 = 0.4$.\n- 3 email Bình thường (`y = 0`) có tổng tần suất từ $N_{0, \\cdot} = [0, 1, 6, 4]$ ($N_0 = 11$), tiên nghiệm $P(y=0) = 3/5 = 0.6$.\n\nMẫu số làm mịn cho lớp 0 là $11 + 1 \\times 4 = 15$, cho lớp 1 là $7 + 1 \\times 4 = 11$:\n- **Lớp 0**: $P(w \\mid y=0) = [1/15,\\; 2/15,\\; 7/15,\\; 5/15]$.\n- **Lớp 1**: $P(w \\mid y=1) = [4/11,\\; 4/11,\\; 1/11,\\; 2/11]$.\n\nDự đoán email mới $x_{\\text{query}} = [1, 1, 0, 1]^\\top$:\n- Tử số lớp 0: $0.6 \\times \\frac{1}{15} \\times \\frac{2}{15} \\times \\frac{5}{15} \\approx 0.001778$ (log-score $\\approx -6.3324$).\n- Tử số lớp 1: $0.4 \\times \\frac{4}{11} \\times \\frac{4}{11} \\times \\frac{2}{11} \\approx 0.009617$ (log-score $\\approx -4.6442$).\n- Chuẩn hóa tổng về 1 cho kết quả $P(y=0 \\mid x) \\approx 0.1560$ và $P(y=1 \\mid x) \\approx 0.8440$ $\\implies$ **Spam**. Nếu đặt $\\alpha = 0$, từ `khuyen_mai` có đếm bằng 0 trong lớp 0 sẽ làm tử số lớp 0 sụp về 0.\n\n## Code minh họa\n\nĐoạn mã cốt lõi trích từ `examples/machine-learning/ml-08.py` cài đặt `MultinomialNBScratch` với làm mịn Laplace và chuẩn hóa Log-Sum-Exp:\n\n```python\nclass MultinomialNBScratch:\n    def __init__(self, alpha: float = 1.0) -> None:\n        if alpha <= 0.0:\n            raise ValueError(\"Tham số làm mịn alpha phải dương (> 0).\")\n        self.alpha = alpha\n\n    def fit(self, X: np.ndarray, y: np.ndarray) -> \"MultinomialNBScratch\":\n        X_arr, y_arr = np.asarray(X, dtype=np.float64), np.asarray(y)\n        self.classes_ = np.unique(y_arr)\n        class_counts = np.array([np.sum(y_arr == c) for c in self.classes_], dtype=np.float64)\n        feature_counts = np.array([np.sum(X_arr[y_arr == c], axis=0) for c in self.classes_])\n        self.class_log_prior_ = np.log(class_counts / float(X_arr.shape[0]))\n        smoothed_fc = feature_counts + self.alpha\n        self.feature_log_prob_ = np.log(smoothed_fc / np.sum(smoothed_fc, axis=1, keepdims=True))\n        return self\n\n    def predict_log_proba(self, X: np.ndarray) -> np.ndarray:\n        joint = np.asarray(X, dtype=np.float64) @ self.feature_log_prob_.T + self.class_log_prior_\n        max_log = np.max(joint, axis=1, keepdims=True)\n        return joint - (max_log + np.log(np.sum(np.exp(joint - max_log), axis=1, keepdims=True)))\n```\n\n- **Chống xác suất bằng 0**: Cộng `self.alpha` vào cả tử số và tổng theo hàng trước khi lấy `np.log`.\n- **Cộng log vector hóa**: `X @ self.feature_log_prob_.T + self.class_log_prior_` tính đồng thời log-hợp lý cho toàn bộ batch rồi trừ `log_sum_exp`.\n- **Kiểm chứng thực nghiệm trong `ml-08.py`**: Cả `MultinomialNBScratch` lẫn `GaussianNBScratch` khớp hoàn toàn với `scikit-learn` tới sai số `4.44e-16`. Trên 120 văn bản ngắn, đặt `alpha = 1e-4` đẩy `LogLoss` lên `2.3429` vì gán xác suất quá nhỏ cho từ hiếm, trong khi `alpha = 1.0` giữ nguyên Accuracy `0.9286` và hạ `LogLoss` còn `0.2049`. Khi hai đặc trưng tương quan mạnh ($\\rho = 0.9$), `GaussianNB` đạt Accuracy `0.8250` nhưng Brier score xấu đi (`0.1266`) so với `LogisticRegression` (`0.1206`) do đếm lặp bằng chứng.\n\nXem thêm `GaussianNBScratch`, thí nghiệm tương quan đặc trưng và đầu ra kiểm chứng đầy đủ trong script `examples/machine-learning/ml-08.py` và notebook `notebooks/machine-learning/ml-08.ipynb` bên dưới.\n\n## Khi nào nên sử dụng?\n\nNaive Bayes là mô hình cơ sở cực nhanh và hiệu quả cho phân loại văn bản (Bag of Words, TF-IDF), dữ liệu có số chiều lớn trong khi cỡ mẫu nhỏ, hoặc hệ thống cần huấn luyện tăng dần (`partial_fit`) theo luồng.\n\nNgược lại, không nên kỳ vọng Naive Bayes dẫn đầu khi các đặc trưng tương quan hoặc tương tác phi tuyến phức tạp, hoặc khi bài toán đòi hỏi xác suất đầu ra được hiệu chuẩn chính xác để tính rủi ro (hãy dùng Logistic Regression, Gradient Boosting hoặc hiệu chuẩn lại bằng Platt Scaling).\n\n## Sai lầm thường gặp\n\n- **Đưa dữ liệu có số âm (như sau `StandardScaler`) vào `MultinomialNB`**: Phân phối Multinomial chỉ nhận giá trị không âm; dữ liệu số thực âm/dương phải dùng `GaussianNB`.\n- **Đặt `alpha = 0` trong phân loại văn bản**: Gặp từ lạ sẽ triệt tiêu xác suất cả lớp và gây `log(0)`.\n- **Nhân xác suất thô thay vì cộng trong không gian log**: Dễ gây tràn số dưới về `0.0` và lỗi `0.0 / 0.0 = NaN` khi số chiều lớn.\n- **Tin tuyệt đối vào độ tự tin của `predict_proba`**: Khi các đặc trưng tương quan mạnh, xác suất thường bị đẩy về quá sát 0 hoặc 1.\n- **Fit `CountVectorizer` / `TfidfVectorizer` trước khi chia `train/test`**: Gây rò rỉ từ vựng và trọng số IDF của tập kiểm tra.",
-    "summary": "## Kiến thức cần nhớ\n\n- Naive Bayes dùng định lý Bayes và giả định các đặc trưng độc lập có điều kiện theo lớp, giảm độ phức tạp từ hàm mũ xuống $O(Kd)$.\n- Luôn chuyển phép nhân xác suất sang phép cộng trong không gian log và chuẩn hóa bằng Log-Sum-Exp.\n- Làm mịn Laplace ($\\alpha > 0$) ngăn xác suất rơi về 0 khi gặp từ chưa từng thấy ở tập huấn luyện.\n- Chọn đúng biến thể theo dữ liệu: `GaussianNB` (số thực liên tục), `MultinomialNB` (đếm tần suất / TF-IDF), `BernoulliNB` (nhị phân `0/1`).\n- Mô hình huấn luyện cực nhanh nhưng dễ bị quá tự tin về xác suất nếu các đặc trưng tương quan mạnh.",
-    "deep": "## Đào sâu: Không gian Log-Sum-Exp, tiên nghiệm Dirichlet và hiệu chuẩn xác suất\n\nKhi nhân tích $\\prod_{j=1}^{d} P(x_j \\mid y = c)$ trên văn bản dài `d = 500` từ, giả sử mỗi xác suất trung bình cỡ `1e-3`, tích nhận giá trị cỡ $10^{-1500}$, nhỏ hơn rất nhiều ngưỡng biểu diễn nhỏ nhất của `float64` ($\\approx 2.2 \\times 10^{-308}$) và lập tức biến thành `0.0`. Chuyển sang log-score $\\ell_c(x)$ biến tích thành tổng, còn trừ $m = \\max_k \\ell_k(x)$ trước khi lấy `exp` đảm bảo mọi số mũ $\\ell_c(x) - m \\le 0$: giá trị lớn nhất bằng $\\exp(0) = 1$ nên mẫu số luôn $\\ge 1$, triệt tiêu hoàn toàn cả overflow lẫn underflow.\n\nDưới góc độ thống kê Bayes, công thức làm mịn Lidstone $P(w_j \\mid y = c) = \\frac{N_{c, j} + \\alpha}{N_c + \\alpha d}$ chính là ước lượng hậu nghiệm kỳ vọng khi đặt một phân phối tiên nghiệm Dirichlet đối xứng $\\operatorname{Dir}(\\alpha, \\dots, \\alpha)$ lên phân phối từ vựng của lớp `c`. Khi số liệu quan sát ít, $\\alpha$ kéo xác suất từ hiếm về phân phối đều $1/d$ để tránh cực đoan.\n\nCuối cùng, nếu hai đặc trưng giống hệt hoặc tương quan cao ($\\rho = 0.9$), Naive Bayes coi chúng là hai nguồn bằng chứng độc lập hoàn toàn và cộng đôi log-hợp lý $\\log P(x_1 \\mid y) + \\log P(x_2 \\mid y)$. Hiện tượng đếm lặp này vẫn giữ đúng dấu phân tách nếu cấu trúc đối xứng (nên Accuracy ít tụt), nhưng làm Brier score $\\frac{1}{n}\\sum (\\hat{p}^{(i)} - y^{(i)})^2$ xấu đi rõ rệt vì xác suất dự đoán bị đẩy quá sát 0 và 1.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 4 (Classification, mục Generative Models for Classification và Naive Bayes).\n- scikit-learn developers (nguồn `sklearn`), *Naive Bayes User Guide & API Reference* (`GaussianNB`, `MultinomialNB`, `BernoulliNB`).\n- Vũ Hữu Tiệp (nguồn `mlcb`), *Machine Learning cơ bản*, Bài 31: Naive Bayes Classifier."
+    "quick": "## Bài toán thực tế\n\nMột sàn thương mại điện tử nhận hàng nghìn bình luận tiếng Việt mỗi ngày (`product_reviews_vi.csv`, 300 mẫu cân bằng hai lớp Tích cực và Tiêu cực) và muốn dựng ngay một bộ lọc cảm xúc chạy dưới vài mili-giây trước khi cân nhắc các mô hình nặng. Song song đó, ở bài toán y tế như bộ `load_breast_cancer` (569 hồ sơ, 30 chỉ số tế bào liên tục), bác sĩ cần một baseline xác suất nhanh gọn để xếp hạng nguy cơ khối u. Thay vì tìm ma trận trọng số qua nhiều vòng lặp như `LogisticRegression` hay đo khoảng cách tốn $O(nd)$ như KNN, họ thuật toán **Naive Bayes** chỉ cần đếm tần suất hoặc tính trung bình-phương sai theo từng lớp là dự đoán được ngay lập tức.\n\n## Lý thuyết đủ dùng\n\n**Naive Bayes** áp dụng trực tiếp định lý Bayes kết hợp giả định \"ngây thơ\" rằng các đặc trưng $x_1, \\dots, x_d$ độc lập có điều kiện với nhau khi đã biết nhãn lớp $y = c$. Nhờ đó, xác suất hậu nghiệm tính cực nhanh bằng phép cộng trong không gian log (tránh tràn số dưới khi nhân hàng trăm từ):\n\n$$\n\\log P(y = c \\mid x) = \\log P(y = c) + \\sum_{j=1}^{d} \\log P(x_j \\mid y = c) + \\text{const}\n$$\n\nVới phân loại văn bản (`MultinomialNB`), nếu một từ trong bình luận mới chưa từng xuất hiện ở lớp $c$ trong tập huấn luyện, xác suất $0$ sẽ triệt tiêu toàn bộ tích. Ta khắc phục bằng **làm mịn Laplace / Lidstone (`alpha > 0`)**:\n\n$$\nP(w_j \\mid y = c) = \\frac{N_{c, j} + \\alpha}{N_c + \\alpha \\lvert V \\rvert}\n$$\n\n**Chọn đúng biến thể theo kiểu dữ liệu:**\n\n| Biến thể trong `scikit-learn` | Loại dữ liệu đầu vào | Giả định phân phối | Ví dụ áp dụng |\n| --- | --- | --- | --- |\n| **`MultinomialNB`** | Đếm tần suất từ hoặc TF-IDF (bắt buộc không âm) | Phân phối đa thức theo từ vựng | `product_reviews_vi.csv` |\n| **`BernoulliNB`** | Vector nhị phân `0 / 1` (từ có xuất hiện hay không) | Độc lập có/không từng đặc trưng | Lọc tin nhắn ngắn, văn bản nhị phân |\n| **`GaussianNB`** | Đặc trưng số thực liên tục (cho phép số âm) | Mỗi cột tuân theo phân phối chuẩn $\\mathcal{N}(\\mu_{c,j}, \\sigma_{c,j}^2)$ | `load_breast_cancer`, dữ liệu bảng số ít |\n\n![Sơ đồ Naive Bayes: Độc lập có điều kiện, làm mịn Laplace và 3 biến thể](/diagrams/ml-08.svg)\n\n**Quan sát hình:** Khối trái minh họa cấu trúc đồ thị từ nhãn lớp `y = c` tỏa đều ra từng đặc trưng `x_1..x_d` và công thức cộng log chống underflow. Khối giữa cho thấy tác động của `alpha = 0` khiến lớp Ham sụp về `0%` khi gặp một từ lạ, còn bật Laplace `alpha = 1.0` giữ xác suất ổn định (`Ham = 15.6%`, `Spam = 84.4%`). Khối phải tóm tắt ba biến thể `GaussianNB`, `MultinomialNB` và `BernoulliNB`.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Làm baseline đầu tiên siêu nhanh (huấn luyện $O(nd)$ một lượt duy nhất) cho phân loại văn bản (Bag-of-Words, TF-IDF), dữ liệu chiều cao ít mẫu hoặc hệ thống cần học tăng dần (`partial_fit`).\n- **Không nên dùng:** Khi các đặc trưng tương quan chặt chẽ với nhau và hệ thống đòi hỏi **xác suất đầu ra được hiệu chỉnh chuẩn xác** (ví dụ tính rủi ro tài chính hoặc định giá bảo hiểm), vì Naive Bayes đếm lặp bằng chứng khiến xác suất bị đẩy sát `0` hoặc `1` quá mức tự tin.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/naive_bayes.html)) | Vector hóa văn bản trong `Pipeline` và huấn luyện 3 biến thể Naive Bayes | `TfidfVectorizer`, `CountVectorizer`, `MultinomialNB`, `BernoulliNB`, `GaussianNB`, `brier_score_loss` | Văn bản -> ma trận TF-IDF `(n, V)` -> nhãn `(n,)` và `predict_proba` | Fit `TfidfVectorizer` trước `train_test_split` gây data leakage; truyền số âm (sau `StandardScaler`) vào `MultinomialNB` làm văng `ValueError` | `LogisticRegression`, `LinearSVC` cho văn bản |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc `product_reviews_vi.csv`, thống kê phân bố lớp và gom bảng so sánh | `pd.read_csv`, `DataFrame` | CSV/URL -> `DataFrame` `(300, 5)` | Nhầm giữa cột `sentiment` (nhị phân) và `rating` (1 đến 5 sao) | `Polars` |\n| `numpy` ([tài liệu](https://numpy.org/doc/)) | Trích xuất chênh lệch log-xác suất `feature_log_prob_` để soi từ khóa đắt giá | `np.argsort`, `np.array` | Mảng `vocab` và `log_ratio` -> top từ khóa | Quên rằng `feature_log_prob_` đã ở thang log tự nhiên | `pandas.Series.nlargest` |\n\n## Workflow thực tế\n\nQuy trình chuẩn cho bài toán văn bản và dữ liệu bảng với Naive Bayes gồm 5 bước:\n\n1. **Tách `train_test_split(..., stratify=y)` ngay từ văn bản thô:** Tuyệt đối không chạy `TfidfVectorizer` hoặc `CountVectorizer` trên toàn bộ bảng trước khi tách tập, nếu không từ điển `vocabulary_` và trọng số IDF sẽ rò rỉ từ tập Test.\n2. **Đóng gói `Pipeline([(\"vec\", TfidfVectorizer(...)), (\"clf\", MultinomialNB(alpha=1.0))])`:** Giữ bộ từ điển hoàn toàn sạch trên Train và tự động bỏ qua từ chưa gặp khi suy luận trên Test.\n3. **Thử các biểu diễn `TF-IDF`, `Count` (unigram + bigram) và `BernoulliNB(binary=True)`:** Kiểm tra đồng thời Accuracy, ROC-AUC và `log_loss` cùng thời gian fit (`fit_ms`).\n4. **Giải thích mô hình qua `feature_log_prob_`:** Lấy hiệu `clf.feature_log_prob_[1] - clf.feature_log_prob_[0]` để đọc ngay top cụm từ đẩy xác suất sang Tích cực hoặc Tiêu cực.\n5. **Đối chiếu với `LogisticRegression` về độ hiệu chỉnh xác suất (`log_loss`, `brier_score_loss`):** Trên dữ liệu số thực liên tục (`GaussianNB`), kiểm tra xem xác suất có bị tự tin thái quá hay không.",
+    "summary": "## Tổng kết nhanh\n\n- **Tốc độ vượt trội:** Naive Bayes học tham số trong một lần duyệt dữ liệu ($O(nd)$), mất vài mili-giây trên hàng trăm đến hàng nghìn văn bản.\n- **Đúng người đúng việc:** Dùng `MultinomialNB` cho văn bản TF-IDF/đếm từ (không âm), `BernoulliNB` cho đặc trưng nhị phân `0/1`, và `GaussianNB` cho cột số thực liên tục.\n- **Chống sập xác suất 0:** Luôn giữ làm mịn Laplace `alpha > 0` (mặc định `alpha=1.0`) và cộng trong không gian log.\n- **Cẩn trọng xác suất tự tin quá mức:** Vì giả định các biến độc lập nhau, khi dữ liệu tương quan mạnh, `GaussianNB` xếp hạng `ROC-AUC` vẫn rất cao nhưng `LogLoss` và `Brier score` kém hơn `LogisticRegression`.\n- **Chống rò rỉ văn bản:** Luôn đặt `TfidfVectorizer` / `CountVectorizer` bên trong `Pipeline` sau bước `train_test_split`.\n- **Bước tiếp theo:** Học `ml-10` (Decision Tree) để bắt đầu nhóm mô hình cây không cần giả định độc lập hay chuẩn hóa thang đo.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [ml-08.py](file:///examples/ml-fundamentals/ml-08.py) thực hành cả hai nhánh văn bản tiếng Việt và dữ liệu số y tế:\n\n1. **Khối phân loại cảm xúc văn bản (`benchmark_text_naive_bayes`):** Đọc `product_reviews_vi.csv`, tách `80/20` có `stratify=y`, rồi đóng gói 5 `Pipeline` (`MultinomialNB` với `TF-IDF`, `Count` `alpha=1.0` vs `alpha=1e-4`, `BernoulliNB`, và `LogisticRegression`) đo đồng thời chất lượng dự đoán lẫn tốc độ `fit_ms`.\n2. **Khối dữ liệu số liên tục (`benchmark_gaussian_nb_cancer`):** Dùng `load_breast_cancer(as_frame=True)` so sánh `GaussianNB()` mặc định, `GaussianNB(var_smoothing=1e-2)` và `StandardScaler + LogisticRegression` bằng cả `ROC-AUC`, `LogLoss` lẫn `Brier score`.\n3. **Khối diễn giải từ khóa và dự đoán mới (`inspect_top_tokens_and_predict`):** Truy xuất `vec.get_feature_names_out()` và hiệu log-prob `feature_log_prob_[1] - feature_log_prob_[0]` để liệt kê các từ phân biệt mạnh nhất và thử chấm điểm ngay hai bình luận mới.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/ml-fundamentals/ml-08.py`, output thật cho thấy những con số rất rõ ràng:\n\n1. **Trên `product_reviews_vi.csv` `(300, 5)` (`{0: 150, 1: 150}`):**\n   - Cả `MultinomialNB` (`TF-IDF` hoặc `Count`), `BernoulliNB` và `LogisticRegression` đều đạt `Test Acc = 1.0`, `Test F1 = 1.0`, `ROC-AUC = 1.0`.\n   - Tuy nhiên, điểm `LogLoss` thể hiện rõ sự khác biệt: `MultinomialNB(TF-IDF, alpha=1.0)` đạt `LogLoss = 0.0112` trong `11.82 ms`, còn `MultinomialNB(Count, alpha=1.0)` fit chỉ mất `5.15 ms`.\n   - Khi soi từ khóa phân biệt: nhóm kéo về Tích cực (`sentiment=1`) gồm `['dep', 'chan', 'em', 'ho', 'noi']`; nhóm kéo về Tiêu cực (`sentiment=0`) gồm `['cham', 'bi', 'bat', 'hoi', 'loi']`.\n   - Dự đoán hai bình luận mới: `\"Giao hang rat nhanh, san pham dep va dung chat luong\"` nhận nhãn `1` (`P(tich cuc) = 0.6806`), còn `\"Hang kem chat luong, dong goi qua te va giao cham\"` nhận nhãn `0` (`P(tich cuc) = 0.2475`).\n2. **Trên dữ liệu số liên tục `load_breast_cancer` (`569` mẫu, `30` cột):**\n   - `GaussianNB(default)`: đạt `Test Acc = 0.9386`, `ROC-AUC = 0.9878` rất cao, nhưng `LogLoss = 0.3713` và `Brier score = 0.0486`.\n   - `GaussianNB(var_smoothing=1e-2)`: tụt xuống `Test Acc = 0.9123`, `ROC-AUC = 0.9583` vì các cột khối u chưa được chuẩn hóa nên tham số làm trơn theo biến thang đo lớn (`worst area`) làm nhòe phương sai các cột nhỏ.\n   - `Scaler + LogisticRegression`: đạt `Test Acc = 0.9825`, `ROC-AUC = 0.9954`, đồng thời hạ `LogLoss` xuống `0.0777` (gần gấp 5 lần tốt hơn) và `Brier score = 0.0215`. Điều này chứng minh `GaussianNB` phân hạng rất tốt nhưng **tự tin xác suất thái quá** khi 30 đặc trưng tế bào tương quan mạnh với nhau.\n\n## AI Coding Practice\n\nPrompt chuẩn để nhờ AI dựng bộ lọc văn bản tiếng Việt bằng `MultinomialNB` và kiểm tra từ khóa:\n\n```text\nTôi có file datasets/product_reviews_vi.csv gồm cột text (bình luận tiếng Việt không dấu/có dấu) và nhãn sentiment (0=Tiêu cực, 1=Tích cực).\nHãy viết script Python dùng scikit-learn:\n1. Tách train_test_split 80/20 với stratify=y, random_state=42 TRƯỚC khi fit TfidfVectorizer.\n2. Tạo Pipeline([(\"vec\", TfidfVectorizer(ngram_range=(1, 2))), (\"clf\", MultinomialNB(alpha=1.0))]), so sánh với LogisticRegression(max_iter=1000).\n3. Báo cáo Accuracy, F1, ROC-AUC, LogLoss và thời gian fit trên tập Test.\n4. Trích xuất top 5 cụm từ có (feature_log_prob_[1] - feature_log_prob_[0]) cao nhất và thấp nhất để kiểm tra mô hình đang dựa vào từ khóa nào.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `TfidfVectorizer` có nằm gọn trong `Pipeline` (tuyệt đối không gọi `.fit_transform(df[\"text\"])` trước `train_test_split`) không?\n- [ ] AI có dùng đúng `MultinomialNB` cho văn bản (không dùng `GaussianNB` lên ma trận sparse hay dùng `MultinomialNB` sau `StandardScaler` chứa số âm) không?\n- [ ] Có kiểm tra thêm `log_loss` hoặc `brier_score_loss` bên cạnh `Accuracy` để phát hiện tình trạng xác suất quá tự tin không?\n- [ ] Tham số `alpha` có dương (ví dụ `alpha=1.0`) để tránh xác suất 0 khi gặp từ mới trên tập Test không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nKhi nhân trực tiếp tích $\\prod_{j=1}^{d} P(x_j \\mid y = c)$ trên văn bản có hàng trăm từ (ví dụ mỗi xác suất cỡ $10^{-3}$ với $d = 500$), tích xác suất rơi xuống khoảng $10^{-1500}$, vượt xa ngưỡng nhỏ nhất của chuẩn `float64` ($\\approx 2.2 \\times 10^{-308}$) và bị làm tròn thành đúng `0.0` (underflow). Bằng cách tính các điểm số logarit $\\ell_c(x) = \\log P(y=c) + \\sum_{j=1}^d \\log P(x_j \\mid y=c)$ và trừ đi $m = \\max_k \\ell_k(x)$ trong thủ thuật **Log-Sum-Exp**:\n\n$$\nP(y = c \\mid x) = \\frac{\\exp\\big(\\ell_c(x) - m\\big)}{\\sum_{k} \\exp\\big(\\ell_k(x) - m\\big)}\n$$\n\nMọi số mũ luôn $\\le 0$ và ít nhất một số hạng bằng $\\exp(0) = 1$, triệt tiêu cả tràn số trên lẫn tràn số dưới.\n\nDưới góc độ suy luận Bayes, công thức làm mịn $\\frac{N_{c,j} + \\alpha}{N_c + \\alpha \\lvert V \\rvert}$ chính là giá trị kỳ vọng hậu nghiệm khi đặt một phân phối tiên nghiệm **Dirichlet đối xứng** $\\operatorname{Dir}(\\alpha, \\dots, \\alpha)$ lên xác suất xuất hiện từ vựng của lớp $c$. Còn khi nhiều đặc trưng liên tục tương quan mạnh (như 30 đặc trưng hình thái khối u ở `load_breast_cancer`), `GaussianNB` giả định ma trận hiệp phương sai theo từng lớp là đường chéo (bỏ qua toàn bộ phần tử ngoài đường chéo), dẫn tới việc đếm lặp bằng chứng nhiều lần và đẩy xác suất dự đoán sát về 0 hoặc 1 (khiến `LogLoss` và `Brier score` xấu đi rõ rệt dù ranh giới phân tách vẫn giữ `ROC-AUC` cao).\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *1.9 Naive Bayes* (`GaussianNB`, `MultinomialNB`, `BernoulliNB`), https://scikit-learn.org/stable/modules/naive_bayes.html.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 4 (Generative Models for Classification & Naive Bayes), https://www.statlearning.com/.\n- Vũ Hữu Tiệp (`mlcb`), *Machine Learning cơ bản*, Bài 31: Naive Bayes Classifier, https://machinelearningcoban.com/."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Cơ chế hoạt động",
-        "id": "co-che-hoat-dong"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức cần nhớ",
-        "id": "cong-thuc-can-nho"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ cụ thể",
-        "id": "vi-du-cu-the"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Code minh họa",
-        "id": "code-minh-hoa"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào nên sử dụng?",
-        "id": "khi-nao-nen-su-dung"
-      },
-      {
-        "level": 2,
-        "text": "Sai lầm thường gặp",
-        "id": "sai-lam-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Không gian Log-Sum-Exp, tiên nghiệm Dirichlet và hiệu chuẩn xác suất",
-        "id": "dao-sau-khong-gian-log-sum-exp-tien-nghiem-dirichlet-va-hieu-chuan-xac-suat"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 395,
-    "coreWords": 1232,
-    "deepWords": 345,
-    "defaultWords": 1627,
-    "totalWords": 1972,
-    "quickMinutes": 4,
-    "coreMinutes": 12
+    "quickWords": 988,
+    "summaryWords": 165,
+    "practiceWords": 533,
+    "deepWords": 320,
+    "defaultWords": 1153,
+    "totalWords": 2006,
+    "quickMinutes": 8,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-08.svg",
   "quizzes": [
     {
       "id": "ml-08-q1",
       "type": "single_choice",
-      "question": "Giả định \"ngây thơ\" (naive) trong thuật toán Naive Bayes phát biểu điều gì về các đặc trưng đầu vào $x_1, x_2, \\dots, x_d$?",
+      "question": "Khi phân loại bình luận tiếng Việt trên `product_reviews_vi.csv`, nếu gặp một từ mới trong tập Test chưa từng xuất hiện ở lớp Tiêu cực của tập Train và ta đặt `alpha = 0`, điều gì xảy ra?",
       "options": [
-        "Tất cả các đặc trưng bắt buộc phải có phân phối chuẩn hóa trung bình $0$ và phương sai $1$",
-        "Các đặc trưng luôn có trọng số tuyến tính bằng nhau trong hàm mất mát Cross-Entropy",
-        "Khi biết trước nhãn lớp $y = c$, các đặc trưng $x_1, \\dots, x_d$ độc lập có điều kiện với nhau nên $P(x \\mid y = c) = \\prod_{j=1}^d P(x_j \\mid y = c)$",
-        "Các đặc trưng đầu vào phải độc lập hoàn toàn với nhau ngay cả khi không biết nhãn $y$, tức $P(x_1, x_2) = P(x_1) P(x_2)$"
+        "Hàm `log_loss` luôn giảm về đúng `0.0`",
+        "Mô hình tự động chuyển sang `LogisticRegression`",
+        "Độ dài từ vựng tự động tăng gấp đôi",
+        "Xác suất hậu nghiệm `P(c | x)` cho lớp đó sụp đổ về `0` khi nhân tích nhiều từ, lấn át toàn bộ các từ khác trong câu"
       ],
-      "correctAnswer": 2,
-      "explanation": "Naive Bayes không giả định các đặc trưng độc lập biên, mà giả định chúng độc lập có điều kiện khi đã biết nhãn lớp $y = c$ để tách hàm hợp lý thành tích $d$ thừa số."
+      "correctAnswer": 3,
+      "explanation": "Không có Laplace smoothing (`alpha > 0`), bất kỳ từ nào có tần suất `0` trong lớp `c` đều làm `P(w_j | c) = 0`, kéo tích xác suất cả văn bản về `0`."
     },
     {
       "id": "ml-08-q2",
-      "type": "code_output",
-      "question": "Đoạn code NumPy sau tính xác suất hậu nghiệm cho bài toán Multinomial Naive Bayes 2 lớp với làm mịn Laplace $\\alpha = 1$. Kết quả in ra là gì?\n```python\nimport numpy as np\n\n# Lớp 0: tổng từ [0, 3], N_0 = 3; Lớp 1: tổng từ [3, 0], N_1 = 3; d = 2, alpha = 1\nprior = np.array([0.5, 0.5])\ncounts = np.array([[0.0, 3.0], [3.0, 0.0]])\nalpha = 1.0\nd = 2\nprob_w = (counts + alpha) / (counts.sum(axis=1, keepdims=True) + alpha * d)\nx_q = np.array([1.0, 0.0])\nlog_joint = np.log(prior) + x_q @ np.log(prob_w.T)\nm = np.max(log_joint)\npost = np.exp(log_joint - m) / np.sum(np.exp(log_joint - m))\nprint(np.round(post, 2).tolist())\n```",
+      "type": "single_choice",
+      "question": "Giữa `GaussianNB`, `MultinomialNB` và `BernoulliNB`, biến thể nào phù hợp nhất với bộ đặc trưng đếm tần suất hoặc TF-IDF từ `product_reviews_vi.csv`, và biến thể nào phù hợp với các cột số thực liên tục của `load_breast_cancer`?",
       "options": [
-        "[0.5, 0.5]",
-        "[0.0, 1.0]",
-        "[0.25, 0.75]",
-        "[0.2, 0.8]"
+        "`MultinomialNB` cho văn bản (`product_reviews_vi.csv`) và `GaussianNB` cho dữ liệu số liên tục (`load_breast_cancer`)",
+        "`GaussianNB` dùng tốt nhất cho ma trận TF-IDF thưa có 10.000 từ",
+        "`BernoulliNB` cho dữ liệu số thực liên tục và `GaussianNB` cho đếm từ",
+        "`MultinomialNB` dùng trực tiếp với `StandardScaler` chứa số âm"
       ],
-      "correctAnswer": 3,
-      "explanation": "Mẫu số làm mịn hai lớp đều bằng $3 + 2 = 5$, nên từ đầu có xác suất $0.2$ ở lớp $0$ và $0.8$ ở lớp $1$. Tiên nghiệm đều cho hậu nghiệm `[0.2, 0.8]`."
+      "correctAnswer": 0,
+      "explanation": "`MultinomialNB` mô hình hóa tần suất/TF-IDF không âm trên văn bản, còn `GaussianNB` ước lượng trung bình và phương sai Gaussian cho từng cột số thực liên tục (có thể âm)."
     },
     {
       "id": "ml-08-q3",
       "type": "true_false",
-      "question": "Trong `MultinomialNB`, nếu bỏ qua làm mịn Laplace ($\\alpha = 0$) và một từ trong câu truy vấn chưa từng xuất hiện trong tập huấn luyện của lớp $c$, thì xác suất hậu nghiệm ước lượng cho lớp $c$ sẽ bị kéo về đúng $0$ bất chấp các từ còn lại mạnh đến đâu.",
+      "question": "Nhờ giả định độc lập có điều kiện, `Naive Bayes` chỉ cần ước lượng xác suất biên của từng đặc trưng theo từng lớp nên có thể huấn luyện nhanh hơn nhiều mô hình phức tạp và cho xếp hạng `ROC-AUC` cao ngay cả trên tập dữ liệu nhỏ.",
       "correctAnswer": true,
-      "explanation": "Đúng. Chỉ một từ lạ có $P(w_j \\mid y = c) = 0$ sẽ kéo toàn bộ tích hợp lý về $0$ (tức $\\log 0 = -\\infty$); làm mịn Laplace ($\\alpha > 0$) ngăn xác suất bằng $0$."
+      "explanation": "Đúng. Trên `load_breast_cancer`, `GaussianNB` đạt `ROC-AUC = 0.9878`; còn trên `product_reviews_vi.csv`, `MultinomialNB` fit chỉ khoảng `5 - 12 ms` và phân loại chính xác các bình luận mới."
     },
     {
       "id": "ml-08-q4",
-      "type": "single_choice",
-      "question": "Khi các đặc trưng đầu vào là số thực liên tục (như chiều cao, cân nặng, điểm thi) và khi nhận dạng sự xuất hiện nhị phân của từ khóa (`0` hoặc `1`), cặp mô hình Naive Bayes nào phù hợp tương ứng nhất?",
+      "type": "code_output",
+      "question": "Tại sao `GaussianNB` đạt `ROC-AUC = 0.9878` trên `load_breast_cancer` nhưng `LogLoss = 0.3713` và `Brier = 0.0486` lại kém hơn `LogisticRegression` (`LogLoss = 0.0777`, `Brier = 0.0215`)?\n```python\n# prob_gnb thường bị đẩy rất sát 0.0 hoặc 1.0 dù dự đoán sai\nprint(round(0.3713 / 0.0777, 1))\n```",
       "options": [
-        "`GaussianNB` cho đặc trưng số thực liên tục và `BernoulliNB` cho đặc trưng nhị phân `0/1`",
-        "`BernoulliNB` cho đặc trưng số thực liên tục và `MultinomialNB` chỉ dùng khi có đúng 2 lớp",
-        "Cả ba biến thể đều cho kết quả giống hệt nhau nên chọn lớp nào cũng được",
-        "`MultinomialNB` cho đặc trưng số thực liên tục âm/dương và `GaussianNB` cho văn bản đếm từ"
+        "1.0",
+        "2.5",
+        "4.8",
+        "10.0"
       ],
-      "correctAnswer": 0,
-      "explanation": "`GaussianNB` mô hình hóa số thực liên tục bằng phân phối chuẩn, `MultinomialNB` dùng cho dữ liệu đếm không âm, còn `BernoulliNB` xử lý đặc trưng nhị phân `0/1`."
+      "correctAnswer": 2,
+      "explanation": "`0.3713 / 0.0777 = 4.78` (`~4.8` lần). Do giả định các biến độc lập nhau khi nhiều cột khối u thực chất tương quan mạnh, `Naive Bayes` cộng dồn bằng chứng nhiều lần khiến xác suất hậu nghiệm bị 'tự tin thái quá' sát 0 hoặc 1."
     }
   ],
   "exercises": [
     {
       "id": "ml-08-ex1",
-      "title": "Cài đặt Multinomial Naive Bayes trong không gian Log",
-      "prompt": "Viết hai hàm `fit_multinomial_nb(X_train, y_train, alpha=1.0)` và `predict_proba_multinomial_nb(X_query, classes, class_log_prior, feature_log_prob)` bằng NumPy. Trong `fit_multinomial_nb`: kiểm tra `X_train` shape `(n, d)` khác rỗng và không âm, `y_train` shape `(n,)` khớp số mẫu, `alpha > 0` (ném `ValueError` nếu vi phạm); ước lượng `classes = np.unique(y_train)`, `class_log_prior = log(n_c / n)`, và `feature_log_prob = log((N_{c,j} + alpha) / (N_c + alpha * d))`. Trong `predict_proba_multinomial_nb`: kiểm tra `X_query` shape `(m, d)` khác rỗng, không âm, khớp số đặc trưng; cộng log tiên nghiệm với `X_query @ feature_log_prob.T`, chuẩn hóa theo hàng bằng thủ thuật Log-Sum-Exp và trả về xác suất hậu nghiệm shape `(m, K)`.",
-      "starterCode": "import numpy as np\n\ndef fit_multinomial_nb(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    alpha: float = 1.0,\n) -> tuple[np.ndarray, np.ndarray, np.ndarray]:\n    # Viết code huấn luyện tại đây\n    pass\n\ndef predict_proba_multinomial_nb(\n    X_query: np.ndarray,\n    classes: np.ndarray,\n    class_log_prior: np.ndarray,\n    feature_log_prob: np.ndarray,\n) -> np.ndarray:\n    # Viết code dự đoán xác suất tại đây\n    pass\n\nX_tr = np.array([\n    [2, 1, 0, 0],\n    [1, 2, 0, 1],\n    [0, 0, 2, 1],\n    [0, 1, 1, 2],\n    [0, 0, 3, 1],\n])\ny_tr = np.array([1, 1, 0, 0, 0])\nX_q = np.array([[1, 1, 0, 1], [0, 0, 2, 1]])\n\nclasses, log_prior, feat_log_prob = fit_multinomial_nb(X_tr, y_tr, alpha=1.0)\nprobs = predict_proba_multinomial_nb(X_q, classes, log_prior, feat_log_prob)\npreds = classes[np.argmax(probs, axis=1)]\nprint(\"Probs:\", np.round(probs, 4).tolist())\nprint(\"Preds:\", preds.tolist())",
-      "sampleInput": "X_tr shape (5, 4), y_tr=[1, 1, 0, 0, 0], X_q=[[1, 1, 0, 1], [0, 0, 2, 1]], alpha=1.0",
-      "sampleOutput": "Probs: [[0.156, 0.844], [0.9864, 0.0136]]\nPreds: [1, 0]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Giải mã thiết kế MultinomialNB chống underflow và xác suất 0",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Đọc đoạn pipeline phân loại cảm xúc tiếng Việt:\n```python\npipe = Pipeline([('vec', TfidfVectorizer(ngram_range=(1, 2))), ('clf', MultinomialNB(alpha=1.0))])\n```\nHoàn thành hàm `analyze_naive_bayes_design()` mô tả cách khắc phục xác suất 0, giả định cốt lõi, lựa chọn biến thể văn bản và lý do tính toán trong không gian log.",
+      "starterCode": "def analyze_naive_bayes_design() -> dict:\n    return {\n        \"zero_prob_fix\": \"\",\n        \"independence_assumption\": None,\n        \"best_for_text\": \"\",\n        \"log_space_reason\": \"\",\n    }\n\nprint(analyze_naive_bayes_design())",
+      "sampleInput": "Pipeline TfidfVectorizer + MultinomialNB(alpha=1.0)",
+      "sampleOutput": "{'zero_prob_fix': 'Laplace smoothing (alpha > 0)', 'independence_assumption': True, 'best_for_text': 'MultinomialNB', 'log_space_reason': 'Tránh tràn số dưới (underflow) khi nhân nhiều xác suất nhỏ'}",
       "hints": [
-        "Kiểm tra `ndim`, số hàng khớp giữa `X_train` và `y_train`, `np.any(X < 0)`, `X_train.shape[1] > 0` và `alpha <= 0` để ném `ValueError`.",
-        "Với mỗi lớp trong `classes`, lọc `X_train[y_train == cls]` để đếm `n_c` và tổng từng cột `feature_counts[idx] = np.sum(..., axis=0)`. Sau đó cộng `alpha` vào tử số và `alpha * d` vào mẫu số.",
-        "Ở bước dự đoán, tính `joint_log = q @ feature_log_prob.T + class_log_prior`, trừ `max_log = np.max(joint_log, axis=1, keepdims=True)` rồi tính `exp(joint_log - max_log)` chia cho tổng theo `axis=1`."
+        "`alpha = 1.0` chính là Laplace smoothing.",
+        "Chuyển tích `P(w_1|c) * ... * P(w_d|c)` sang tổng các `log P(w_j|c)` giúp tránh tràn số về 0.0."
       ],
-      "solution": "import numpy as np\n\ndef fit_multinomial_nb(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    alpha: float = 1.0,\n) -> tuple[np.ndarray, np.ndarray, np.ndarray]:\n    X_arr = np.asarray(X_train, dtype=np.float64)\n    y_arr = np.asarray(y_train)\n\n    if X_arr.ndim != 2 or y_arr.ndim != 1:\n        raise ValueError(\"X_train phải là mảng 2 chiều (n, d) và y_train phải là mảng 1 chiều (n,).\")\n    if X_arr.shape[0] == 0 or X_arr.shape[1] == 0:\n        raise ValueError(\"X_train không được rỗng và phải có ít nhất 1 đặc trưng.\")\n    if X_arr.shape[0] != y_arr.shape[0]:\n        raise ValueError(\"Số mẫu của X_train và y_train phải khớp nhau.\")\n    if np.any(X_arr < 0.0):\n        raise ValueError(\"X_train không được chứa giá trị âm.\")\n    if alpha <= 0.0:\n        raise ValueError(\"Tham số làm mịn alpha phải dương (> 0).\")\n\n    classes = np.unique(y_arr)\n    num_classes = len(classes)\n    num_features = X_arr.shape[1]\n\n    class_counts = np.zeros(num_classes, dtype=np.float64)\n    feature_counts = np.zeros((num_classes, num_features), dtype=np.float64)\n    for idx, cls in enumerate(classes):\n        mask = y_arr == cls\n        class_counts[idx] = float(np.sum(mask))\n        feature_counts[idx] = np.sum(X_arr[mask], axis=0)\n\n    class_log_prior = np.log(class_counts / float(X_arr.shape[0]))\n    smoothed_counts = feature_counts + alpha\n    smoothed_totals = np.sum(smoothed_counts, axis=1, keepdims=True)\n    if np.any(smoothed_totals == 0.0):\n        raise ValueError(\"Tổng tần suất bằng 0 và alpha=0 gây chia cho 0.\")\n    feature_log_prob = np.log(smoothed_counts / smoothed_totals)\n    return classes, class_log_prior, feature_log_prob\n\ndef predict_proba_multinomial_nb(\n    X_query: np.ndarray,\n    classes: np.ndarray,\n    class_log_prior: np.ndarray,\n    feature_log_prob: np.ndarray,\n) -> np.ndarray:\n    q = np.asarray(X_query, dtype=np.float64)\n    if q.ndim != 2 or q.shape[0] == 0:\n        raise ValueError(\"X_query phải là mảng 2 chiều khác rỗng.\")\n    if np.any(q < 0.0):\n        raise ValueError(\"X_query không được chứa giá trị âm.\")\n    if q.shape[1] != feature_log_prob.shape[1]:\n        raise ValueError(\"Số đặc trưng của X_query không khớp với feature_log_prob.\")\n    if len(classes) != len(class_log_prior) or len(classes) != feature_log_prob.shape[0]:\n        raise ValueError(\"Kích thước các mảng tham số không nhất quán.\")\n\n    joint_log = q @ feature_log_prob.T + class_log_prior\n    max_log = np.max(joint_log, axis=1, keepdims=True)\n    log_norm = max_log + np.log(np.sum(np.exp(joint_log - max_log), axis=1, keepdims=True))\n    return np.exp(joint_log - log_norm)",
+      "solution": "def analyze_naive_bayes_design() -> dict:\n    return {\n        \"zero_prob_fix\": \"Laplace smoothing (alpha > 0)\",\n        \"independence_assumption\": True,\n        \"best_for_text\": \"MultinomialNB\",\n        \"log_space_reason\": \"Tránh tràn số dưới (underflow) khi nhân nhiều xác suất nhỏ\",\n    }",
+      "explanation": "Hai trụ cột giúp `MultinomialNB` chạy ổn định trong thực tế là cộng làm trơn `alpha > 0` để loại xác suất 0 và tính cộng log-probability để tránh underflow dấu phẩy động.",
       "rubric": [
-        "Kiểm tra đầy đủ điều kiện biên đầu vào (shape, độ dài khớp, không chứa số âm, alpha > 0) và ném ValueError.",
-        "Tính đúng log tiên nghiệm và xác suất có điều kiện từng đặc trưng có làm mịn Laplace/Lidstone theo từng lớp.",
-        "Cộng điểm trong log-space và chuẩn hóa ổn định bằng Log-Sum-Exp, trả về xác suất hậu nghiệm khớp hoàn toàn với ví dụ mẫu."
+        "Nêu đúng tên cơ chế `Laplace smoothing (alpha > 0)`.",
+        "Giải thích chính xác lý do chuyển sang log-space."
+      ]
+    },
+    {
+      "id": "ml-08-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Phân loại cảm xúc tiếng Việt và dự đoán câu mới",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Hoàn thiện hàm `evaluate_text_nb(df)` tách `train_test_split(df['text'], df['sentiment'], test_size=0.20, stratify=df['sentiment'], random_state=42)`, fit `Pipeline([('vec', TfidfVectorizer(ngram_range=(1, 2))), ('clf', MultinomialNB(alpha=1.0))])` và trả về `test_acc`, `test_roc_auc`, `test_log_loss`, cùng `neg_review_prob` (xác suất Tích cực của bình luận `'Hang kem chat luong, dong goi qua te va giao cham'`).",
+      "starterCode": "import pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics import accuracy_score, log_loss, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.naive_bayes import MultinomialNB\nfrom sklearn.pipeline import Pipeline\n\ndef evaluate_text_nb(df: pd.DataFrame) -> dict[str, float]:\n    # Fit Pipeline TF-IDF + MultinomialNB và dự đoán bình luận tiêu cực mẫu\n    pass\n\ndf = pd.read_csv(\"datasets/product_reviews_vi.csv\")\nprint(evaluate_text_nb(df))",
+      "sampleInput": "datasets/product_reviews_vi.csv (300 bình luận)",
+      "sampleOutput": "{'test_acc': 1.0, 'test_roc_auc': 1.0, 'test_log_loss': 0.0112, 'neg_review_prob': 0.2475}",
+      "hints": [
+        "Gọi `pipe.predict_proba(['Hang kem chat luong, dong goi qua te va giao cham'])[0, 1]` để lấy xác suất nhãn 1 (Tích cực).",
+        "Đảm bảo fit `TfidfVectorizer` bên trong `Pipeline` sau `train_test_split`."
+      ],
+      "solution": "def evaluate_text_nb(df: pd.DataFrame) -> dict[str, float]:\n    X_tr, X_te, y_tr, y_te = train_test_split(df[\"text\"], df[\"sentiment\"], test_size=0.20, stratify=df[\"sentiment\"], random_state=42)\n    pipe = Pipeline([(\"vec\", TfidfVectorizer(ngram_range=(1, 2))), (\"clf\", MultinomialNB(alpha=1.0))]).fit(X_tr, y_tr)\n    pred = pipe.predict(X_te)\n    prob = pipe.predict_proba(X_te)[:, 1]\n    sample_prob = float(pipe.predict_proba([\"Hang kem chat luong, dong goi qua te va giao cham\"])[0, 1])\n    return {\n        \"test_acc\": round(float(accuracy_score(y_te, pred)), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_te, prob)), 4),\n        \"test_log_loss\": round(float(log_loss(y_te, prob)), 4),\n        \"neg_review_prob\": round(sample_prob, 4),\n    }",
+      "explanation": "`TfidfVectorizer` với unigram + bigram giúp `MultinomialNB` tách sạch câu khen và câu chê (`test_log_loss = 0.0112`), đồng thời gán câu chê mẫu xác suất tích cực thấp (`0.2475`).",
+      "rubric": [
+        "Tách train/test trước khi fit `TfidfVectorizer`.",
+        "Tính đúng 4 chỉ số đầu ra làm tròn 4 chữ số."
+      ]
+    },
+    {
+      "id": "ml-08-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Loại bỏ data leakage khi fit TfidfVectorizer trên toàn tập văn bản",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Đoạn code gợi ý ban đầu gọi `TfidfVectorizer().fit_transform(df['text'])` trước khi gọi `train_test_split`, khiến bộ từ vựng (`vocabulary_`) và trọng số IDF học lén từ tập Test (gây rò rỉ dữ liệu). Hãy sửa lại hàm `fixed_text_pipeline(df)` để tách `train_test_split` trước rồi đóng gói vào `Pipeline`, trả về `test_acc`, `test_log_loss` và `vocab_size` (số từ vựng chỉ học trên Train).",
+      "starterCode": "import pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics import accuracy_score, log_loss\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.naive_bayes import MultinomialNB\nfrom sklearn.pipeline import Pipeline\n\ndef fixed_text_pipeline(df: pd.DataFrame) -> dict[str, float | int]:\n    # Code lỗi cần sửa: fit TfidfVectorizer trước train_test_split gây leakage\n    pass\n\ndf = pd.read_csv(\"datasets/product_reviews_vi.csv\")\nprint(fixed_text_pipeline(df))",
+      "sampleInput": "datasets/product_reviews_vi.csv (300 dòng)",
+      "sampleOutput": "{'test_acc': 1.0, 'test_log_loss': 0.0112, 'vocab_size': 414}",
+      "hints": [
+        "Sau khi tách `X_tr, X_te`, fit `Pipeline([('vec', TfidfVectorizer(ngram_range=(1, 2))), ('clf', MultinomialNB(alpha=1.0))])` trên `X_tr, y_tr`.",
+        "Lấy kích thước từ điển đã học qua `len(pipe.named_steps['vec'].vocabulary_)`."
+      ],
+      "solution": "def fixed_text_pipeline(df: pd.DataFrame) -> dict[str, float | int]:\n    X_tr, X_te, y_tr, y_te = train_test_split(df[\"text\"], df[\"sentiment\"], test_size=0.20, stratify=df[\"sentiment\"], random_state=42)\n    pipe = Pipeline([(\"vec\", TfidfVectorizer(ngram_range=(1, 2))), (\"clf\", MultinomialNB(alpha=1.0))]).fit(X_tr, y_tr)\n    pred = pipe.predict(X_te)\n    prob = pipe.predict_proba(X_te)[:, 1]\n    return {\n        \"test_acc\": round(float(accuracy_score(y_te, pred)), 4),\n        \"test_log_loss\": round(float(log_loss(y_te, prob)), 4),\n        \"vocab_size\": int(len(pipe.named_steps[\"vec\"].vocabulary_)),\n    }",
+      "explanation": "Đặt `TfidfVectorizer` vào trong `Pipeline` sau `train_test_split` giữ nguyên 414 n-gram sạch học từ tập Train và cho phép `MultinomialNB` tự bỏ qua từ lạ khi suy luận trên Test.",
+      "rubric": [
+        "Tách `train_test_split` trước khi fit vectorizer.",
+        "Trả về đúng kích thước từ điển `414` trên tập Train."
+      ]
+    },
+    {
+      "id": "ml-08-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Thử nghiệm var_smoothing trên GaussianNB với dữ liệu y tế",
+      "dataset": "sklearn.datasets.load_breast_cancer",
+      "prompt": "Viết hàm `sweep_gaussian_var_smoothing()` trên `load_breast_cancer(as_frame=True)` (`test_size=0.20, stratify=y, random_state=42`), chạy `GaussianNB(var_smoothing=vs)` lần lượt với `vs` trong `(1e-9, 1e-4, 1e-2)` và trả về `{str(vs): {'test_acc': ..., 'roc_auc': ..., 'brier_score': ...}}`.",
+      "starterCode": "from sklearn.datasets import load_breast_cancer\nfrom sklearn.metrics import accuracy_score, brier_score_loss, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.naive_bayes import GaussianNB\n\ndef sweep_gaussian_var_smoothing() -> dict[str, dict[str, float]]:\n    # Khảo sát var_smoothing của GaussianNB trên load_breast_cancer\n    pass\n\nprint(sweep_gaussian_var_smoothing())",
+      "sampleInput": "sklearn.datasets.load_breast_cancer (569 mẫu, 30 cột số)",
+      "sampleOutput": "{'1e-09': {'test_acc': 0.9386, 'roc_auc': 0.9878, 'brier_score': 0.0486}, '0.0001': {'test_acc': 0.9123, 'roc_auc': 0.9683, 'brier_score': 0.0768}, '0.01': {'test_acc': 0.9123, 'roc_auc': 0.9583, 'brier_score': 0.0764}}",
+      "hints": [
+        "Dùng `brier_score_loss(y_te, prob)` với `prob = clf.predict_proba(X_te)[:, 1]` để đo chất lượng hiệu chỉnh xác suất.",
+        "Chuyển key sang `str(vs)` (`'1e-09'`, `'0.0001'`, `'0.01'`)."
+      ],
+      "solution": "def sweep_gaussian_var_smoothing() -> dict[str, dict[str, float]]:\n    data = load_breast_cancer(as_frame=True)\n    X_tr, X_te, y_tr, y_te = train_test_split(data.data, data.target, test_size=0.20, stratify=data.target, random_state=42)\n    out = {}\n    for vs in (1e-9, 1e-4, 1e-2):\n        clf = GaussianNB(var_smoothing=vs).fit(X_tr, y_tr)\n        pred = clf.predict(X_te)\n        prob = clf.predict_proba(X_te)[:, 1]\n        out[str(vs)] = {\n            \"test_acc\": round(float(accuracy_score(y_te, pred)), 4),\n            \"roc_auc\": round(float(roc_auc_score(y_te, prob)), 4),\n            \"brier_score\": round(float(brier_score_loss(y_te, prob)), 4),\n        }\n    return out",
+      "explanation": "Khi chưa chuẩn hóa trên `load_breast_cancer`, `var_smoothing` lấy theo phương sai cột lớn nhất (`worst area` lên tới hàng nghìn), nên tăng `var_smoothing` lên `1e-2` sẽ làm nhòe phương sai các cột thang đo nhỏ và hạ ROC-AUC.",
+      "rubric": [
+        "Lặp đúng 3 mốc `var_smoothing` với seed `42`.",
+        "Tính chính xác Accuracy, ROC-AUC và Brier score."
+      ]
+    },
+    {
+      "id": "ml-08-ex5",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): Đối chiếu xác suất giữa GaussianNB và LogisticRegression",
+      "dataset": "sklearn.datasets.load_breast_cancer",
+      "prompt": "Viết hàm `compare_gnb_vs_logistic()` so sánh `GaussianNB()` và `Pipeline([('sc', StandardScaler()), ('clf', LogisticRegression(max_iter=1000, random_state=42))])` trên `load_breast_cancer` (`test_size=0.20, stratify=y, random_state=42`) qua 4 chỉ số: `test_acc`, `roc_auc`, `log_loss`, `brier_score`.",
+      "starterCode": "from sklearn.datasets import load_breast_cancer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, brier_score_loss, log_loss, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.naive_bayes import GaussianNB\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef compare_gnb_vs_logistic() -> dict[str, dict[str, float]]:\n    # So sánh GaussianNB và LogisticRegression trên chất lượng xác suất\n    pass\n\nprint(compare_gnb_vs_logistic())",
+      "sampleInput": "sklearn.datasets.load_breast_cancer (569 mẫu)",
+      "sampleOutput": "{'GaussianNB': {'test_acc': 0.9386, 'roc_auc': 0.9878, 'log_loss': 0.3713, 'brier_score': 0.0486}, 'LogisticRegression': {'test_acc': 0.9825, 'roc_auc': 0.9954, 'log_loss': 0.0777, 'brier_score': 0.0215}}",
+      "hints": [
+        "Nhớ bọc `StandardScaler()` trước `LogisticRegression` để tối ưu hội tụ tốt.",
+        "Lấy `prob = est.predict_proba(X_te)[:, 1]` để truyền cho `roc_auc_score`, `log_loss`, `brier_score_loss`."
+      ],
+      "solution": "def compare_gnb_vs_logistic() -> dict[str, dict[str, float]]:\n    data = load_breast_cancer(as_frame=True)\n    X_tr, X_te, y_tr, y_te = train_test_split(data.data, data.target, test_size=0.20, stratify=data.target, random_state=42)\n    models = {\n        \"GaussianNB\": GaussianNB(),\n        \"LogisticRegression\": Pipeline([(\"sc\", StandardScaler()), (\"clf\", LogisticRegression(max_iter=1000, random_state=42))]),\n    }\n    out = {}\n    for name, est in models.items():\n        est.fit(X_tr, y_tr)\n        pred = est.predict(X_te)\n        prob = est.predict_proba(X_te)[:, 1]\n        out[name] = {\n            \"test_acc\": round(float(accuracy_score(y_te, pred)), 4),\n            \"roc_auc\": round(float(roc_auc_score(y_te, prob)), 4),\n            \"log_loss\": round(float(log_loss(y_te, prob)), 4),\n            \"brier_score\": round(float(brier_score_loss(y_te, prob)), 4),\n        }\n    return out",
+      "explanation": "So với baseline cực nhanh `GaussianNB` (`ROC-AUC = 0.9878`), mô hình phân biệt `LogisticRegression` hiệu chỉnh xác suất tốt hơn hẳn (`LogLoss` giảm từ `0.3713` xuống `0.0777`, `Brier` giảm hơn một nửa).",
+      "rubric": [
+        "Giữ cùng split phân tầng `random_state=42`.",
+        "Tính đủ 4 metric phân loại và hiệu chỉnh xác suất."
       ]
     }
   ],

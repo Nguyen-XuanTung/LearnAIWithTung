@@ -1,0 +1,153 @@
+{
+  "lessonId": "ml-10",
+  "quizzes": [
+    {
+      "id": "ml-10-q1",
+      "type": "single_choice",
+      "question": "Khi chạy `DecisionTreeClassifier` trên `telecom_churn.csv` mà không đặt `max_depth` hoặc `min_samples_leaf`, điều gì xảy ra?",
+      "options": [
+        "Cây đạt `Train Accuracy = 1.0000` với 121 lá nhưng `Test ROC-AUC` tụt xuống `0.6925` do học thuộc nhiễu",
+        "Cây dừng ngay ở độ sâu 1 nên bị underfitting nặng",
+        "Thuật toán báo lỗi vì bắt buộc phải chạy `StandardScaler` trước",
+        "`Test Accuracy` luôn đạt `1.0000` giống như tập Train"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Cây mọc tự do chia đến khi mọi lá đều thuần khiết (hoặc hết biến phân tách), dẫn tới 121 lá và 20 tầng trên 640 mẫu Train, ghi nhớ nhiễu nên tổng quát hóa kém hơn nhiều so với `max_depth=4..6`."
+    },
+    {
+      "id": "ml-10-q2",
+      "type": "single_choice",
+      "question": "Nếu nhân toàn bộ cột `monthly_fee` với `1000` (từ nghìn đồng sang đồng), dự đoán của `DecisionTreeClassifier` thay đổi thế nào?",
+      "options": [
+        "Độ sâu cây tăng gấp 1000 lần",
+        "Dự đoán trên tập Test thay đổi hoàn toàn giống `KNeighborsClassifier`",
+        "Chỉ tiêu Gini đổi từ 0.5 sang 500",
+        "Không thay đổi: cây chỉ đổi ngưỡng chia từ `x <= t` thành `x <= 1000*t` nên dự đoán giống hệt 100%"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Cây quyết định chỉ dùng các phép so sánh thứ tự trên từng cột đơn lẻ (`<= t`), nên mọi phép co giãn đơn điệu dương giữ nguyên thứ tự đều cho ra cây và dự đoán giống hệt."
+    },
+    {
+      "id": "ml-10-q3",
+      "type": "true_false",
+      "question": "Tham số `ccp_alpha` trong `DecisionTreeClassifier` càng lớn thì cây sau khi hậu cắt tỉa càng sâu và nhiều lá hơn.",
+      "correctAnswer": false,
+      "explanation": "Sai. Công thức Cost-Complexity Pruning là `R_alpha(T) = R(T) + alpha * |T|`. Khi `alpha` tăng, hình phạt cho mỗi nút lá `|T|` nặng hơn nên cây bị cắt bớt nhánh và còn ít lá hơn."
+    },
+    {
+      "id": "ml-10-q4",
+      "type": "code_output",
+      "question": "Giá trị Gini Impurity tại một nút chứa 60 khách ở lại và 40 khách rời bỏ xấp xỉ bao nhiêu?\n```python\np0, p1 = 0.6, 0.4\ngini = 1.0 - (p0**2 + p1**2)\nprint(round(gini, 2))\n```",
+      "options": [
+        "0.24",
+        "0.48",
+        "0.5",
+        "0.96"
+      ],
+      "correctAnswer": 1,
+      "explanation": "`Gini = 1 - (0.6^2 + 0.4^2) = 1 - (0.36 + 0.16) = 1 - 0.52 = 0.48`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-10-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Đọc luật cây và tính chất bất biến thang đo",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đọc đoạn output của `export_text(tree_model)` trên `telecom_churn.csv` dưới đây và hoàn thành `analyze_tree_rules()`:\n```text\n|--- cat__contract_type_Month-to-month <= 0.50\n|   |--- num__tenure_months <= 7.50\n...\n```\nTrả về `'needs_scaler'` (bool), `'split_criterion'` (`'Gini'` theo mặc định `sklearn`), `'root_feature'` (tên biến chia ở gốc) và `'unconstrained_risk'` (`'overfitting'` hay `'underfitting'`).",
+      "starterCode": "from sklearn.tree import DecisionTreeClassifier, export_text\n\ndef analyze_tree_rules() -> dict:\n    return {\n        \"needs_scaler\": None,\n        \"split_criterion\": \"\",\n        \"root_feature\": \"\",\n        \"unconstrained_risk\": \"\",\n    }\n\nprint(analyze_tree_rules())",
+      "sampleInput": "Output từ export_text trên cây quyết định max_depth=4",
+      "sampleOutput": "{'needs_scaler': False, 'split_criterion': 'Gini', 'root_feature': 'cat__contract_type_Month-to-month', 'unconstrained_risk': 'overfitting'}",
+      "hints": [
+        "Dòng đầu tiên ngay sau `|--- ` trong `export_text` chính là đặc trưng chia gốc.",
+        "Cây dùng so sánh đơn biến nên không cần `StandardScaler`, mặc định `criterion='gini'`."
+      ],
+      "solution": "def analyze_tree_rules() -> dict:\n    return {\n        \"needs_scaler\": False,\n        \"split_criterion\": \"Gini\",\n        \"root_feature\": \"cat__contract_type_Month-to-month\",\n        \"unconstrained_risk\": \"overfitting\",\n    }",
+      "explanation": "Nút gốc tách ngay theo việc khách hàng có ký hợp đồng theo tháng (`Month-to-month`) hay không, không phụ thuộc đơn vị đo và rất dễ overfitting nếu bỏ trống giới hạn độ sâu.",
+      "rubric": [
+        "Xác định đúng đặc trưng gốc từ cây `export_text`.",
+        "Nhận biết cây không cần `StandardScaler` và dễ overfit khi mọc tự do."
+      ]
+    },
+    {
+      "id": "ml-10-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): So sánh cây tự do và tiền cắt tỉa (max_depth, min_samples_leaf)",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `compare_free_vs_pruned_tree(df)` so sánh hai cấu hình trên `telecom_churn.csv` (`test_size=0.20, stratify=y, random_state=42`): (1) `DecisionTreeClassifier(random_state=42)` và (2) `DecisionTreeClassifier(max_depth=4, min_samples_leaf=10, random_state=42)`. Trả về độ sâu (`get_depth()`), `train_acc` và `test_roc_auc` của cả hai cây.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.tree import DecisionTreeClassifier\n\ndef compare_free_vs_pruned_tree(df: pd.DataFrame) -> dict[str, float | int]:\n    # Chỉnh sửa để fit cây tự do và cây tiền cắt tỉa\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compare_free_vs_pruned_tree(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'free_depth': 20, 'free_train_acc': 1.0, 'free_test_auc': 0.6925, 'pruned_depth': 4, 'pruned_train_acc': 0.7969, 'pruned_test_auc': 0.8154}",
+      "hints": [
+        "Cột số dùng `SimpleImputer(strategy='median')`; cột chữ dùng `SimpleImputer(strategy='most_frequent') + OneHotEncoder(handle_unknown='ignore', sparse_output=False)`.",
+        "Gọi `pipe.named_steps['model'].get_depth()` để lấy độ sâu thực tế."
+      ],
+      "solution": "def compare_free_vs_pruned_tree(df: pd.DataFrame) -> dict[str, float | int]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def make_pipe(est: DecisionTreeClassifier) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"model\", est)])\n    p_free = make_pipe(DecisionTreeClassifier(random_state=42)).fit(X_tr, y_tr)\n    p_pruned = make_pipe(DecisionTreeClassifier(max_depth=4, min_samples_leaf=10, random_state=42)).fit(X_tr, y_tr)\n    return {\n        \"free_depth\": int(p_free.named_steps[\"model\"].get_depth()),\n        \"free_train_acc\": round(float(accuracy_score(y_tr, p_free.predict(X_tr))), 4),\n        \"free_test_auc\": round(float(roc_auc_score(y_te, p_free.predict_proba(X_te)[:, 1])), 4),\n        \"pruned_depth\": int(p_pruned.named_steps[\"model\"].get_depth()),\n        \"pruned_train_acc\": round(float(accuracy_score(y_tr, p_pruned.predict(X_tr))), 4),\n        \"pruned_test_auc\": round(float(roc_auc_score(y_te, p_pruned.predict_proba(X_te)[:, 1])), 4),\n    }",
+      "explanation": "Chỉ bằng hai ràng buộc đơn giản (`max_depth=4, min_samples_leaf=10`), độ sâu giảm từ 20 xuống 4 còn `Test ROC-AUC` nhảy vọt từ `0.6925` lên `0.8154`.",
+      "rubric": [
+        "Không thêm `StandardScaler` vào pipeline cây một cách không cần thiết.",
+        "Trả về đúng độ sâu, `train_acc` và `test_roc_auc`."
+      ]
+    },
+    {
+      "id": "ml-10-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Khắc phục lỗi truyền thẳng cột chuỗi vào DecisionTreeClassifier",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code bên dưới truyền thẳng DataFrame chứa cột chuỗi (`contract_type`, `payment_method`) và giá trị thiếu (`usage_gb`) vào `DecisionTreeClassifier()`, gây lỗi `ValueError: could not convert string to float`. Hãy sửa lại hàm `fixed_tree_pipeline(df)` dùng `ColumnTransformer` + `Pipeline` với `max_depth=4, min_samples_leaf=10, random_state=42`, trả về `test_acc`, `test_roc_auc` và `n_leaves`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.tree import DecisionTreeClassifier\n\ndef fixed_tree_pipeline(df: pd.DataFrame) -> dict[str, float | int]:\n    # Code lỗi mẫu: DecisionTreeClassifier().fit(X_tr, y_tr) báo lỗi vì cột chuỗi\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_tree_pipeline(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'test_acc': 0.7812, 'test_roc_auc': 0.8154, 'n_leaves': 13}",
+      "hints": [
+        "Cây trong `scikit-learn` vẫn cần `OneHotEncoder` cho cột phân loại dạng văn bản (`contract_type`, `payment_method`).",
+        "Lấy số lá qua `pipe.named_steps['model'].get_n_leaves()`."
+      ],
+      "solution": "def fixed_tree_pipeline(df: pd.DataFrame) -> dict[str, float | int]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"model\", DecisionTreeClassifier(max_depth=4, min_samples_leaf=10, random_state=42))]).fit(X_tr, y_tr)\n    return {\n        \"test_acc\": round(float(accuracy_score(y_te, pipe.predict(X_te))), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_te, pipe.predict_proba(X_te)[:, 1])), 4),\n        \"n_leaves\": int(pipe.named_steps[\"model\"].get_n_leaves()),\n    }",
+      "explanation": "Dù không cần chuẩn hóa thang đo, cây quyết định trong `scikit-learn` vẫn yêu cầu mã hóa cột chuỗi sang dạng số bằng `OneHotEncoder` (hoặc `OrdinalEncoder`) trước khi fit.",
+      "rubric": [
+        "Mã hóa đầy đủ 2 cột phân loại và điền giá trị thiếu.",
+        "Trả về đúng `test_acc`, `test_roc_auc` và `n_leaves`."
+      ]
+    },
+    {
+      "id": "ml-10-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Chọn ccp_alpha bằng 5-fold CV (Cost-Complexity Pruning)",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `tune_ccp_alpha_cv(df)` duyệt `alpha` trong `[0.0, 0.002, 0.005, 0.01]` trên `X_train, y_train` (`test_size=0.20, stratify=y, random_state=42`) bằng 5-fold `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` với `scoring='roc_auc'`. Chọn `best_alpha` cao điểm nhất, fit lại trên toàn bộ `X_train` và trả về `best_alpha`, `best_cv_auc`, `best_n_leaves`, `test_auc`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.tree import DecisionTreeClassifier\n\ndef tune_ccp_alpha_cv(df: pd.DataFrame) -> dict[str, float | int]:\n    # Hậu cắt tỉa bằng ccp_alpha qua StratifiedKFold CV\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(tune_ccp_alpha_cv(df))",
+      "sampleInput": "4 mốc ccp_alpha trên telecom_churn.csv",
+      "sampleOutput": "{'best_alpha': 0.005, 'best_cv_auc': 0.7584, 'best_n_leaves': 11, 'test_auc': 0.8015}",
+      "hints": [
+        "Truyền `DecisionTreeClassifier(ccp_alpha=alpha, random_state=42)` vào `Pipeline`.",
+        "Chỉ chạy `cross_val_score` trên `(X_tr, y_tr)` trước khi chạm vào `(X_te, y_te)`."
+      ],
+      "solution": "def tune_ccp_alpha_cv(df: pd.DataFrame) -> dict[str, float | int]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def make_pipe(est: DecisionTreeClassifier) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"model\", est)])\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    best_alpha, best_cv_auc = 0.0, -1.0\n    for alpha in (0.0, 0.002, 0.005, 0.01):\n        pipe = make_pipe(DecisionTreeClassifier(ccp_alpha=alpha, random_state=42))\n        cv_auc = float(cross_val_score(pipe, X_tr, y_tr, cv=cv, scoring=\"roc_auc\").mean())\n        if cv_auc > best_cv_auc:\n            best_cv_auc = cv_auc\n            best_alpha = alpha\n    best_pipe = make_pipe(DecisionTreeClassifier(ccp_alpha=best_alpha, random_state=42)).fit(X_tr, y_tr)\n    return {\n        \"best_alpha\": float(best_alpha),\n        \"best_cv_auc\": round(best_cv_auc, 4),\n        \"best_n_leaves\": int(best_pipe.named_steps[\"model\"].get_n_leaves()),\n        \"test_auc\": round(float(roc_auc_score(y_te, best_pipe.predict_proba(X_te)[:, 1])), 4),\n    }",
+      "explanation": "Hậu cắt tỉa với `ccp_alpha=0.005` giảm cây từ 121 lá xuống còn 11 lá, đồng thời nâng `CV ROC-AUC` lên `0.7584` và `Test ROC-AUC` lên `0.8015`.",
+      "rubric": [
+        "Không dùng tập Test để chọn `ccp_alpha`.",
+        "Trích xuất chính xác `get_n_leaves()` và `Test ROC-AUC`."
+      ]
+    },
+    {
+      "id": "ml-10-ex5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện): Kiểm chứng bất biến thang đo và top 3 đặc trưng quan trọng",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `check_invariance_and_top_features(df)` huấn luyện `DecisionTreeClassifier(max_depth=4, min_samples_leaf=10, random_state=42)` trên dữ liệu gốc và trên bản sao nhân `monthly_fee * 1000.0`, kiểm tra `scale_invariant` (dự đoán trên Test có khớp 100% không) và liệt kê `top3_features` theo `feature_importances_` giảm dần.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.tree import DecisionTreeClassifier\n\ndef check_invariance_and_top_features(df: pd.DataFrame) -> dict:\n    # Kiểm tra bất biến thang đo và trích xuất top 3 đặc trưng MDI\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(check_invariance_and_top_features(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'scale_invariant': True, 'top3_features': ['cat__contract_type_Month-to-month', 'num__tenure_months', 'num__support_tickets']}",
+      "hints": [
+        "Nhân cả `X_tr_scaled['monthly_fee']` và `X_te_scaled['monthly_fee']` với `1000.0` trước khi fit và predict.",
+        "Lấy tên biến từ `p1.named_steps['prep'].get_feature_names_out()`."
+      ],
+      "solution": "def check_invariance_and_top_features(df: pd.DataFrame) -> dict:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def make_pipe() -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"model\", DecisionTreeClassifier(max_depth=4, min_samples_leaf=10, random_state=42))])\n    p1 = make_pipe().fit(X_tr, y_tr)\n    X_tr_s, X_te_s = X_tr.copy(), X_te.copy()\n    X_tr_s[\"monthly_fee\"] *= 1000.0\n    X_te_s[\"monthly_fee\"] *= 1000.0\n    p2 = make_pipe().fit(X_tr_s, y_tr)\n    fnames = list(p1.named_steps[\"prep\"].get_feature_names_out())\n    imps = p1.named_steps[\"model\"].feature_importances_\n    top3 = [fnames[i] for i in np.argsort(imps)[-3:][::-1]]\n    return {\"scale_invariant\": bool(np.array_equal(p1.predict(X_te), p2.predict(X_te_s))), \"top3_features\": top3}",
+      "explanation": "Cây quyết định bất biến hoàn toàn với phép nhân dương thang đo và tự động rút ra ba biến quyết định cốt lõi: loại hợp đồng theo tháng, thâm niên sử dụng và số vé hỗ trợ.",
+      "rubric": [
+        "Kiểm tra khớp hoàn toàn bằng `np.array_equal` trên tập Test.",
+        "Sắp xếp đúng thứ tự top 3 `feature_importances_`."
+      ]
+    }
+  ]
+}

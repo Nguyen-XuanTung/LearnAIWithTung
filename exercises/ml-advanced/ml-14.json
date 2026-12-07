@@ -1,0 +1,141 @@
+{
+  "lessonId": "ml-14",
+  "quizzes": [
+    {
+      "id": "ml-14-q1",
+      "type": "single_choice",
+      "question": "Trong cấu hình XGBoost, LightGBM, CatBoost và `HistGradientBoostingClassifier` trên `datasets/telecom_churn.csv`, quy trình nào xử lý biến phân loại (`contract_type`, `payment_method`) và giá trị thiếu (`usage_gb`) an toàn nhất?",
+      "options": [
+        "Giữ nguyên `NaN` ở `usage_gb` để cây tự học hướng rẽ, đồng bộ danh mục `pd.Categorical` từ `X_train` cho `Val` và `Test`",
+        "Điền trung bình toàn bộ cột `usage_gb` và chạy `LabelEncoder` trên cả bảng `df` trước khi `train_test_split`",
+        "Xóa toàn bộ các dòng có `usage_gb` là `NaN` ở cả `Train` lẫn `Test`",
+        "Ép cột `contract_type` sang chuỗi rồi truyền trực tiếp vào `HistGradientBoostingClassifier` với `categorical_features=None`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Các thư viện GBDT hiện đại tự học hướng rẽ tối ưu cho `NaN` trong lúc tách nút, còn đồng bộ `pd.Categorical(categories=cats)` từ riêng `X_train` giúp giữ nhất quán mã số nguyên giữa Train/Val/Test mà không gây rò rỉ dữ liệu."
+    },
+    {
+      "id": "ml-14-q2",
+      "type": "true_false",
+      "question": "Khi chạy Early Stopping cho `LGBMClassifier` hoặc `XGBClassifier`, truyền `(X_test, y_test)` vào `eval_X`/`eval_set` giúp chọn được số cây dừng tối ưu hơn vì mô hình biết chính xác lúc nào lỗi trên Test đạt cực tiểu.",
+      "correctAnswer": false,
+      "explanation": "Sai. Early Stopping trực tiếp quyết định `best_iteration` dựa trên tập giám sát; đưa `X_test` vào đây là hành vi data leakage làm điểm đánh giá cuối cùng bị lạc quan giả tạo. Phải dùng một tập Validation tách riêng từ `X_dev`."
+    },
+    {
+      "id": "ml-14-q3",
+      "type": "single_choice",
+      "question": "Trên thí nghiệm `telecom_churn.csv` với LightGBM (`learning_rate=0.06`), khi tăng `num_leaves=63, min_child_samples=3` và tắt Early Stopping, hiện tượng gì xảy ra?",
+      "options": [
+        "Mô hình hội tụ nhanh hơn và `Test LogLoss` giảm mạnh hơn nữa",
+        "`Train LogLoss` giảm sát `0.0001` nhưng `Test LogLoss` vọt lên `1.0951` do quá khớp nhánh sâu",
+        "LightGBM tự động chuyển sang chiến lược mọc cây đối xứng như CatBoost",
+        "Giá trị thiếu `NaN` ở cột `usage_gb` bị loại bỏ tự động khỏi phép tính Gain"
+      ],
+      "correctAnswer": 1,
+      "explanation": "LightGBM mọc cây theo lá có Gain lớn nhất (leaf-wise). Khi `num_leaves` quá lớn và `min_child_samples` quá nhỏ trên tập 480 mẫu train, cây tạo ra nhiều nhánh sâu học thuộc lòng nhiễu huấn luyện."
+    },
+    {
+      "id": "ml-14-q4",
+      "type": "code_output",
+      "question": "Đoạn code dưới đây dùng công thức Split Gain của XGBoost cho 4 mẫu với $G_L = 3, H_L = 2, G_R = -3, H_R = 2, \\lambda = 1.0, \\gamma = 1.0$. Kết quả in ra là gì?\n```python\nG_L, H_L, G_R, H_R, lam, gamma = 3.0, 2.0, -3.0, 2.0, 1.0, 1.0\nG_tot, H_tot = G_L + G_R, H_L + H_R\ngain = 0.5 * (G_L**2/(H_L+lam) + G_R**2/(H_R+lam) - G_tot**2/(H_tot+lam)) - gamma\nw_left = -G_L / (H_L + lam)\nprint(round(gain, 2), round(w_left, 2))\n```",
+      "options": [
+        "3.0 -1.0",
+        "5.0 -1.5",
+        "2.0 -1.0",
+        "2.0 1.0"
+      ],
+      "correctAnswer": 2,
+      "explanation": "`0.5 * (9/3 + 9/3 - 0/5) - 1.0 = 0.5 * 6.0 - 1.0 = 2.0`, và trọng số lá trái tối ưu `w_left = -3.0 / (2.0 + 1.0) = -1.0`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-14-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích quy trình khóa Categorical và Early Stopping",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đọc đoạn code dưới đây và hoàn thiện hàm `analyze_gbdt_snippet()` trả về dictionary 4 khóa:\n1. `'leakage_safe'`: Bool cho biết quy trình chia tập, đồng bộ `Categorical` và Early Stopping có tránh data leakage hay không.\n2. `'cat_sync_source'`: Tên biến DataFrame làm chuẩn trích xuất danh sách `categories` (`'X_train'`, `'X_val'`, hay `'df'`).\n3. `'lgbm_early_stop_api'`: Tên cặp tham số và callback chuẩn trên LightGBM 4.7+ (`'eval_X/eval_y + lgb.early_stopping'`).\n4. `'nan_handling'`: Chuỗi ngắn giải thích vì sao không cần `SimpleImputer` cho cột số trước GBDT.",
+      "starterCode": "# Đoạn code cần đọc:\n# X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n# X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n# for col in cat_cols:\n#     cats = sorted(X_train[col].dropna().unique().tolist())\n#     for frame in (X_train, X_val, X_test):\n#         frame[col] = pd.Categorical(frame[col], categories=cats)\n# lgb_clf.fit(X_train, y_train, eval_X=X_val, eval_y=y_val, callbacks=[lgb.early_stopping(20, verbose=False)])\n\ndef analyze_gbdt_snippet() -> dict:\n    return {\n        \"leakage_safe\": None,\n        \"cat_sync_source\": \"\",\n        \"lgbm_early_stop_api\": \"\",\n        \"nan_handling\": \"\",\n    }\n\nprint(analyze_gbdt_snippet())",
+      "sampleInput": "Đoạn code đồng bộ pd.Categorical từ X_train và dừng sớm trên X_val",
+      "sampleOutput": "{'leakage_safe': True, 'cat_sync_source': 'X_train', 'lgbm_early_stop_api': 'eval_X/eval_y + lgb.early_stopping', 'nan_handling': 'Giữ nguyên NaN để GBDT tự học hướng rẽ tối ưu theo Gain'}",
+      "hints": [
+        "Kiểm tra xem danh sách `categories` và `eval_X/eval_y` có hoàn toàn tách biệt khỏi `X_test` hay không.",
+        "Trên LightGBM 4.7, `eval_X` và `eval_y` thay thế cho `eval_set` để không phát sinh cảnh báo deprecation.",
+        "XGBoost, LightGBM, CatBoost và HistGradientBoosting đều tự học hướng rẽ mặc định cho `NaN` trong lúc tách nút."
+      ],
+      "solution": "def analyze_gbdt_snippet() -> dict:\n    return {\n        \"leakage_safe\": True,\n        \"cat_sync_source\": \"X_train\",\n        \"lgbm_early_stop_api\": \"eval_X/eval_y + lgb.early_stopping\",\n        \"nan_handling\": \"Giữ nguyên NaN để GBDT tự học hướng rẽ tối ưu theo Gain\",\n    }",
+      "explanation": "Quy trình tách `X_test` từ đầu, lấy danh sách `categories` từ riêng `X_train` và theo dõi `eval_X=X_val, eval_y=y_val` đảm bảo không có rò rỉ dữ liệu nào từ `Test`, đồng thời giữ nguyên `NaN` tận dụng cơ chế tách thiếu tự nhiên của GBDT.",
+      "rubric": [
+        "Xác định chính xác pipeline an toàn chống leakage (True) và nguồn danh mục từ X_train.",
+        "Gọi đúng tên API eval_X/eval_y + lgb.early_stopping của LightGBM 4.7+.",
+        "Giải thích đúng cơ chế tự xử lý NaN của mô hình GBDT."
+      ]
+    },
+    {
+      "id": "ml-14-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Cấu hình HistGradientBoostingClassifier gốc với Early Stopping",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Hoàn thiện hàm `run_histgb_churn(df)` trên `datasets/telecom_churn.csv`:\n1. Tách `X_dev, X_test, y_dev, y_test` với `test_size=0.20, stratify=y, random_state=42`.\n2. Khóa kiểu `pd.Categorical` cho `['contract_type', 'payment_method']` dựa trên `X_dev`.\n3. Huấn luyện `HistGradientBoostingClassifier(max_iter=200, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=15, categorical_features='from_dtype', early_stopping=True, validation_fraction=0.20, n_iter_no_change=15, random_state=42)` trên `(X_dev, y_dev)`.\n4. Trả về dictionary gồm `n_iter` (int), `test_roc_auc` và `test_logloss` làm tròn 4 chữ số thập phân.",
+      "starterCode": "import pandas as pd\nfrom sklearn.ensemble import HistGradientBoostingClassifier\nfrom sklearn.metrics import log_loss, roc_auc_score\nfrom sklearn.model_selection import train_test_split\n\ndef run_histgb_churn(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(run_histgb_churn(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'n_iter': 41, 'test_roc_auc': 0.8537, 'test_logloss': 0.4233}",
+      "hints": [
+        "Gọi `work = df.copy()` trước khi đổi kiểu cột phân loại sang `pd.Categorical`.",
+        "Truyền `categorical_features='from_dtype'` để `HistGradientBoostingClassifier` nhận trực tiếp cột `category`.",
+        "Lấy số cây đã dừng qua thuộc tính `clf.n_iter_`."
+      ],
+      "solution": "def run_histgb_churn(df: pd.DataFrame) -> dict[str, float]:\n    work = df.copy()\n    X = work.drop(columns=[\"churn\"])\n    y = work[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    for col in [\"contract_type\", \"payment_method\"]:\n        cats = sorted(X_dev[col].dropna().unique().tolist())\n        X_dev[col] = pd.Categorical(X_dev[col], categories=cats)\n        X_test[col] = pd.Categorical(X_test[col], categories=cats)\n    clf = HistGradientBoostingClassifier(\n        max_iter=200, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=15,\n        categorical_features=\"from_dtype\", early_stopping=True, validation_fraction=0.20,\n        n_iter_no_change=15, random_state=42,\n    ).fit(X_dev, y_dev)\n    probs = clf.predict_proba(X_test)[:, 1]\n    return {\n        \"n_iter\": int(clf.n_iter_),\n        \"test_roc_auc\": round(float(roc_auc_score(y_test, probs)), 4),\n        \"test_logloss\": round(float(log_loss(y_test, probs)), 4),\n    }",
+      "explanation": "`HistGradientBoostingClassifier` tự trích xuất `20%` của `X_dev` làm validation nội bộ khi `early_stopping=True`, dừng sớm tại cây thứ `41` và đạt `Test ROC-AUC = 0.8537` mà không cần cài thêm thư viện ngoài.",
+      "rubric": [
+        "Tách phân tầng 80/20 và đồng bộ pd.Categorical từ X_dev.",
+        "Bật đúng categorical_features='from_dtype' và các tham số early_stopping.",
+        "Trả về đúng n_iter, test_roc_auc và test_logloss."
+      ]
+    },
+    {
+      "id": "ml-14-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi leak tập Test và overfitting ở LightGBM",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code dưới đây mắc **3 lỗi nghiêm trọng**: (1) truyền nhầm `(X_test, y_test)` vào `eval_set` gây rò rỉ dữ liệu, (2) không ép kiểu `pd.Categorical` từ `X_train` nên LightGBM báo lỗi cột chuỗi, và (3) đặt `num_leaves=127, min_child_samples=1` làm cây quá khớp nặng. Hãy sửa lại hoàn chỉnh hàm `fixed_lgbm_early_stopping(df)` (chia 60/20/20 phân tầng, dùng `num_leaves=15, min_child_samples=15, learning_rate=0.05, n_estimators=250`, `eval_X=X_val, eval_y=y_val`, `stopping_rounds=20`) và trả về `train_logloss`, `test_logloss`, `test_roc_auc`.",
+      "starterCode": "# CẢNH BÁO: CODE MẪU CÓ LỖI CỐ Ý\nimport lightgbm as lgb\nimport pandas as pd\nfrom sklearn.metrics import log_loss, roc_auc_score\nfrom sklearn.model_selection import train_test_split\n\n# Buggy:\n# clf = lgb.LGBMClassifier(n_estimators=250, num_leaves=127, min_child_samples=1)\n# clf.fit(X_train, y_train, eval_set=[(X_test, y_test)], callbacks=[lgb.early_stopping(20)])\n\ndef fixed_lgbm_early_stopping(df: pd.DataFrame) -> dict[str, float]:\n    # Viết bản sửa sạch lỗi tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_lgbm_early_stopping(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'train_logloss': 0.2613, 'test_logloss': 0.419, 'test_roc_auc': 0.8505}",
+      "hints": [
+        "Tách `X_dev, X_test` (`test_size=0.20, stratify=y, random_state=42`) rồi tách tiếp `X_train, X_val` (`test_size=0.25, stratify=y_dev, random_state=42`).",
+        "Đổi `['contract_type', 'payment_method']` sang `pd.Categorical` với danh mục lấy từ `X_train`.",
+        "Truyền `eval_X=X_val, eval_y=y_val` (chuẩn LightGBM 4.7+) vào `.fit(...)`."
+      ],
+      "solution": "def fixed_lgbm_early_stopping(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    for col in [\"contract_type\", \"payment_method\"]:\n        cats = sorted(X_train[col].dropna().unique().tolist())\n        for frame in (X_train, X_val, X_test):\n            frame[col] = pd.Categorical(frame[col], categories=cats)\n    clf = lgb.LGBMClassifier(\n        n_estimators=250, learning_rate=0.05, num_leaves=15, min_child_samples=15,\n        random_state=42, n_jobs=1, verbose=-1,\n    )\n    clf.fit(X_train, y_train, eval_X=X_val, eval_y=y_val, callbacks=[lgb.early_stopping(stopping_rounds=20, verbose=False)])\n    return {\n        \"train_logloss\": round(float(log_loss(y_train, clf.predict_proba(X_train)[:, 1])), 4),\n        \"test_logloss\": round(float(log_loss(y_test, clf.predict_proba(X_test)[:, 1])), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_test, clf.predict_proba(X_test)[:, 1])), 4),\n    }",
+      "explanation": "Việc tách riêng `X_val` làm tập theo dõi Early Stopping giúp `X_test` hoàn toàn độc lập; đồng thời giới hạn `num_leaves=15` và `min_child_samples=15` giữ `Test LogLoss` ở mức `0.4190` thay vì bùng nổ quá khớp.",
+      "rubric": [
+        "Loại bỏ rò rỉ X_test khỏi quá trình dừng sớm.",
+        "Khóa đúng kiểu pd.Categorical từ X_train cho 3 tập.",
+        "Kiểm soát cấu trúc lá chống overfitting trên LightGBM."
+      ]
+    },
+    {
+      "id": "ml-14-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh mô hình): Đối chiếu XGBoost, LightGBM và HistGradientBoosting",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "So sánh `XGBClassifier(n_estimators=250, learning_rate=0.05, max_depth=4, tree_method='hist', enable_categorical=True, early_stopping_rounds=20, eval_metric='logloss', random_state=42, n_jobs=1)`, `LGBMClassifier(n_estimators=250, learning_rate=0.05, num_leaves=15, min_child_samples=15, random_state=42, n_jobs=1, verbose=-1)` và `HistGradientBoostingClassifier(max_iter=250, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=15, categorical_features='from_dtype', early_stopping=True, validation_fraction=0.25, n_iter_no_change=20, random_state=42)` trên cùng split 60/20/20 (`random_state=42`) của `telecom_churn.csv` (lưu ý `HistGB` fit trên phần gộp `X_train + X_val` với `validation_fraction=0.25`). Trả về dict ánh xạ tên thư viện tới `Test ROC-AUC` làm tròn 4 chữ số.",
+      "starterCode": "import lightgbm as lgb\nimport pandas as pd\nimport xgboost as xgb\nfrom sklearn.ensemble import HistGradientBoostingClassifier\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import train_test_split\n\ndef compare_gbdt_native_auc(df: pd.DataFrame) -> dict[str, float]:\n    # Chạy 3 thư viện GBDT ở chế độ native categorical trên cùng tập Test\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compare_gbdt_native_auc(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'XGBoost': 0.8491, 'LightGBM': 0.8505, 'HistGB': 0.8562}",
+      "hints": [
+        "Chuẩn bị `X_train, X_val, X_test` với cột phân loại đã đồng bộ `pd.Categorical` từ `X_train`.",
+        "Dùng `eval_set=[(X_val, y_val)]` cho XGBoost và `eval_X=X_val, eval_y=y_val` cho LightGBM.",
+        "Với `HistGradientBoostingClassifier`, nối `pd.concat([X_train, X_val])` vì nó tự tách `validation_fraction=0.25` nội bộ."
+      ],
+      "solution": "def compare_gbdt_native_auc(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    for col in [\"contract_type\", \"payment_method\"]:\n        cats = sorted(X_train[col].dropna().unique().tolist())\n        for frame in (X_train, X_val, X_test):\n            frame[col] = pd.Categorical(frame[col], categories=cats)\n    xgb_clf = xgb.XGBClassifier(\n        n_estimators=250, learning_rate=0.05, max_depth=4, tree_method=\"hist\",\n        enable_categorical=True, early_stopping_rounds=20, eval_metric=\"logloss\", random_state=42, n_jobs=1,\n    ).fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)\n    lgb_clf = lgb.LGBMClassifier(\n        n_estimators=250, learning_rate=0.05, num_leaves=15, min_child_samples=15,\n        random_state=42, n_jobs=1, verbose=-1,\n    ).fit(X_train, y_train, eval_X=X_val, eval_y=y_val, callbacks=[lgb.early_stopping(stopping_rounds=20, verbose=False)])\n    hgb_clf = HistGradientBoostingClassifier(\n        max_iter=250, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=15,\n        categorical_features=\"from_dtype\", early_stopping=True, validation_fraction=0.25,\n        n_iter_no_change=20, random_state=42,\n    ).fit(pd.concat([X_train, X_val]), pd.concat([y_train, y_val]))\n    return {\n        \"XGBoost\": round(float(roc_auc_score(y_test, xgb_clf.predict_proba(X_test)[:, 1])), 4),\n        \"LightGBM\": round(float(roc_auc_score(y_test, lgb_clf.predict_proba(X_test)[:, 1])), 4),\n        \"HistGB\": round(float(roc_auc_score(y_test, hgb_clf.predict_proba(X_test)[:, 1])), 4),\n    }",
+      "explanation": "Cả ba thư viện đều tận dụng trực tiếp cột `category` và đạt `Test ROC-AUC` rất sát nhau (`0.8491 - 0.8562`), khẳng định tầm quan trọng của tách tập sạch và điều chuẩn hợp lý hơn là chạy đua đổi thư viện.",
+      "rubric": [
+        "Dùng chung phân tách dữ liệu và cấu hình Early Stopping tương đương.",
+        "Bật đúng chế độ native categorical cho từng thư viện.",
+        "Đo đúng ROC-AUC trên cùng tập Test."
+      ]
+    }
+  ]
+}

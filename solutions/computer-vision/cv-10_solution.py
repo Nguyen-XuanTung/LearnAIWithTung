@@ -116,3 +116,43 @@ if __name__ == "__main__":
     print("linear_probe:", {k: cfg_lp[k] for k in ("total_params", "trainable_params", "frozen_bn_eval_count")})
     print("partial_ft:", {k: cfg_partial[k] for k in ("total_params", "trainable_params", "frozen_bn_eval_count")})
     print("partial_lrs:", [g["lr"] for g in cfg_partial["param_groups"]])
+
+
+def fixed_frozen_bn_epoch_step(
+    model: nn.Module,
+    x_batch: torch.Tensor,
+    y_batch: torch.Tensor,
+    opt: torch.optim.Optimizer,
+) -> float:
+    """Thực hiện bước train nhưng giữ các BatchNorm đóng băng ở .eval() để running_mean không bị trôi."""
+    model.train()
+    for mod in model.modules():
+        if isinstance(mod, (nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d)):
+            if not any(p.requires_grad for p in mod.parameters()):
+                mod.eval()
+    opt.zero_grad()
+    loss = nn.functional.cross_entropy(model(x_batch), y_batch)
+    loss.backward()
+    opt.step()
+    first_bn = next(m for m in model.modules() if isinstance(m, nn.BatchNorm2d))
+    return round(float(torch.linalg.vector_norm(first_bn.running_mean).item()), 6)
+
+
+def select_transfer_strategy(n_train_per_class: int, domain_shift: str) -> dict[str, object]:
+    """Chọn chế độ Transfer Learning chuẩn theo quy mô dữ liệu đích và độ lệch miền."""
+    if domain_shift not in {"low", "high"}:
+        raise ValueError("domain_shift phải thuộc {'low', 'high'}.")
+    if n_train_per_class < 200 and domain_shift == "low":
+        return {"regime": "linear_probe", "freeze_backbone": True, "lr_backbone": 0.0}
+    if n_train_per_class < 200 and domain_shift == "high":
+        return {"regime": "partial_ft", "freeze_backbone": False, "lr_backbone": 5e-4}
+    return {"regime": "full_ft", "freeze_backbone": False, "lr_backbone": 2e-4}
+
+
+if __name__ == "__main__":
+    torch.manual_seed(42)
+    cfg_lp2 = configure_transfer_model(demo_net, unfreeze_prefixes=(), head_prefix="head")
+    opt_lp2 = torch.optim.AdamW(cfg_lp2["param_groups"])
+    bn_drift = fixed_frozen_bn_epoch_step(demo_net, torch.ones((2, 3, 8, 8)) * 5.0, torch.tensor([0, 1]), opt_lp2)
+    print("ex2_bn_mean_norm:", bn_drift)
+    print("ex3:", select_transfer_strategy(80, "high"), select_transfer_strategy(1200, "low"))

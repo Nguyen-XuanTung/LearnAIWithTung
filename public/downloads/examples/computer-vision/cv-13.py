@@ -365,17 +365,29 @@ class TinyDETR(nn.Module):
 
 
 def verify_torchvision_detectors(sample_list: list[torch.Tensor]) -> None:
-    """Kiểm tra API và định dạng đầu ra của Faster R-CNN & SSDLite (không tải weights từ Internet)."""
-    frcnn = tv_det.fasterrcnn_mobilenet_v3_large_320_fpn(weights=None, weights_backbone=None, num_classes=3)
-    ssd = tv_det.ssdlite320_mobilenet_v3_large(weights=None, weights_backbone=None, num_classes=3)
-    frcnn.eval()
-    ssd.eval()
+    """Kiểm tra API và dict đầu ra (boxes, labels, scores) của Faster R-CNN và SSDLite (weights=None)."""
+    # Ghi chú thực tế: dùng weights="DEFAULT" (ví dụ FasterRCNN_ResNet50_FPN_Weights.DEFAULT) để suy luận pretrained
+    frcnn_r50 = tv_det.fasterrcnn_resnet50_fpn(
+        weights=None, weights_backbone=None, num_classes=3, min_size=128, max_size=128
+    ).eval()
+    frcnn_mob = tv_det.fasterrcnn_mobilenet_v3_large_320_fpn(
+        weights=None, weights_backbone=None, num_classes=3
+    ).eval()
+    ssd = tv_det.ssdlite320_mobilenet_v3_large(
+        weights=None, weights_backbone=None, num_classes=3
+    ).eval()
     with torch.no_grad():
-        out_frcnn = frcnn(sample_list)
+        out_r50 = frcnn_r50(sample_list)
+        out_mob = frcnn_mob(sample_list)
         out_ssd = ssd(sample_list)
     print(
-        f"Torchvision Faster R-CNN (weights=None): boxes={tuple(out_frcnn[0]['boxes'].shape)}, "
-        f"scores={tuple(out_frcnn[0]['scores'].shape)}"
+        f"Torchvision FasterRCNN-ResNet50-FPN (weights=None): keys={sorted(out_r50[0].keys())}, "
+        f"boxes={tuple(out_r50[0]['boxes'].shape)}, labels={tuple(out_r50[0]['labels'].shape)}, "
+        f"scores={tuple(out_r50[0]['scores'].shape)}"
+    )
+    print(
+        f"Torchvision FasterRCNN-MobileNetV3 (weights=None): boxes={tuple(out_mob[0]['boxes'].shape)}, "
+        f"scores={tuple(out_mob[0]['scores'].shape)}"
     )
     print(
         f"Torchvision SSDLite (weights=None): boxes={tuple(out_ssd[0]['boxes'].shape)}, "

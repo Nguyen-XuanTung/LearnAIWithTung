@@ -32,7 +32,7 @@
       "type": "true_false",
       "question": "Nếu loại bỏ hoàn toàn Positional Encoding khỏi một khối Transformer Encoder thuần túy (chỉ gồm Multi-Head Self-Attention, Residual, LayerNorm và FFN), mô hình vẫn phân biệt được hai câu có cùng tập token nhưng đảo thứ tự từ.",
       "correctAnswer": false,
-      "explanation": "Sai. Self-Attention, LayerNorm và FFN đều đồng biến hoán vị, nên thiếu Positional Encoding thì hoán đổi vị trí từ chỉ hoán vị vector đầu ra và cho kết quả pooling y hệt."
+      "explanation": "Sai. Self-Attention, LayerNorm và FFN đều đồng biến hoán vị, nên thiếu Positional Encoding thì hoán đổi vị trí từ chỉ hoán vị vector đầu ra (`sai lệch = 3.73e-08`) và không phân biệt được thứ tự."
     },
     {
       "id": "dl-19-q4",
@@ -46,26 +46,100 @@
       ],
       "correctAnswer": 1,
       "explanation": "Cross-Attention dùng $Q$ từ Decoder (dài $T_t$) để truy vấn thông tin từ $K$ và $V$ ở đầu ra Encoder (dài $T_s$), giữ nguyên độ dài $T_t$ của Decoder."
+    },
+    {
+      "id": "dl-19-q5",
+      "type": "single_choice",
+      "question": "Khi dùng `nn.TransformerEncoderLayer(..., batch_first=True, norm_first=True)`, cách truyền `src_key_padding_mask` kiểu `bool` nào là đúng chuẩn PyTorch cho `token_ids` có token đệm `pad_id = 0`?",
+      "options": [
+        "Đặt `src_key_padding_mask = (token_ids != 0)` để giữ token thật bằng `True`",
+        "Không cần truyền mask vì `nn.Embedding(..., padding_idx=0)` tự động ẩn token đệm trong Self-Attention",
+        "Đặt `src_key_padding_mask = (token_ids == 0)` để đánh dấu vị trí `<PAD>` cần bỏ qua bằng `True`",
+        "Đặt `is_causal=True` để thay thế cho padding mask"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Trong `nn.MultiheadAttention` và `nn.TransformerEncoderLayer`, `key_padding_mask` dùng `True` để chỉ vị trí `<PAD>` cần bỏ qua (ngược với `F.scaled_dot_product_attention`)."
     }
   ],
   "exercises": [
     {
       "id": "dl-19-ex1",
-      "title": "Cài đặt Multi-Head Self-Attention từ đầu bằng NumPy",
-      "prompt": "Viết hàm `multi_head_self_attention_numpy(x, w_q, w_k, w_v, w_o, num_heads, causal=False)` thực hiện Multi-Head Self-Attention cho mảng đầu vào `x` kích thước `(N, T, d_model)` bằng NumPy thuần. Các ma trận trọng số `w_q`, `w_k`, `w_v`, `w_o` có kích thước `(d_model, d_model)` và áp dụng theo quy ước `nn.Linear` không có bias (`x @ w.T`). Kiểm tra `x.ndim == 3`, `N >= 1`, `T >= 1`, `num_heads` nguyên dương là ước của `d_model`, và kích thước 4 ma trận trọng số đều bằng `(d_model, d_model)` (ném `ValueError` nếu sai). Khi `causal=True`, che phần tam giác trên nghiêm ngặt (`k > q`) bằng `-np.inf` trước softmax. Trả về bộ đôi `(output, attn_weights)` ở kiểu `float64` với kích thước lần lượt `(N, T, d_model)` và `(N, num_heads, T, T)`, làm tròn 6 chữ số thập phân.",
-      "starterCode": "import numpy as np\n\ndef multi_head_self_attention_numpy(x, w_q, w_k, w_v, w_o, num_heads, causal=False):\n    # Viết code của bạn tại đây\n    pass\n\nx_sample = np.array([[[1.0, 0.0, 0.0, 2.0], [0.0, 1.0, 2.0, 0.0]]], dtype=np.float64)\neye4 = np.eye(4, dtype=np.float64)\nout, weights = multi_head_self_attention_numpy(x_sample, eye4, eye4, eye4, eye4, num_heads=2, causal=True)\nprint('output =', out.tolist())\nprint('head0_token1 =', weights[0, 0, 1].tolist())\nprint('head1_token1 =', weights[0, 1, 1].tolist())",
-      "sampleInput": "x=[[[1,0,0,2],[0,1,2,0]]], w_q=w_k=w_v=w_o=I_4, num_heads=2, causal=True",
-      "sampleOutput": "output = [[[1.0, 0.0, 0.0, 2.0], [0.330238, 0.669762, 1.888386, 0.111614]]]\nhead0_token1 = [0.330238, 0.669762]\nhead1_token1 = [0.055807, 0.944193]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích kích thước head, Pre-LN và quy ước mask của nn.Transformer",
+      "dataset": "Khối TransformerEncoderLayer(d_model=32, nhead=4, norm_first=True)",
+      "prompt": "Đọc thiết kế chuẩn trong bài cho `nn.TransformerEncoderLayer(d_model=32, nhead=4, batch_first=True, norm_first=True)` và hoàn thành `analyze_transformer_block()` trả về:\n1. `'head_dim'`: Chiều `d_k` của mỗi head (`d_model // nhead`).\n2. `'pre_ln_flag'`: Chuỗi `'norm_first=True'`.\n3. `'key_padding_mask_true_means'`: Chuỗi `'ignored (padded)'` mô tả ý nghĩa `True` trong `src_key_padding_mask`.\n4. `'needs_positional_encoding'`: Bool cho biết Transformer có cần cộng PE để phân biệt thứ tự hay không.",
+      "starterCode": "def analyze_transformer_block() -> dict[str, object]:\n    return {\n        \"head_dim\": 0,\n        \"pre_ln_flag\": \"\",\n        \"key_padding_mask_true_means\": \"\",\n        \"needs_positional_encoding\": None,\n    }\n\nprint(analyze_transformer_block())",
+      "sampleInput": "nn.TransformerEncoderLayer(d_model=32, nhead=4, norm_first=True)",
+      "sampleOutput": "{'head_dim': 8, 'pre_ln_flag': 'norm_first=True', 'key_padding_mask_true_means': 'ignored (padded)', 'needs_positional_encoding': True}",
       "hints": [
-        "Kiểm tra điều kiện đầu vào (`x.ndim == 3`, `N >= 1`, `T >= 1`, `num_heads > 0` và `d_model % num_heads == 0`, cùng shape `(d_model, d_model)` cho 4 ma trận trọng số), ném `ValueError` nếu không hợp lệ.",
-        "Chiếu `q_proj = x_arr @ wq_arr.T`, tương tự cho `k_proj`, `v_proj`. Sau đó `reshape(N, T, num_heads, head_dim).transpose(0, 2, 1, 3)` để đưa về dạng `(N, num_heads, T, head_dim)`.",
-        "Tính `scores = np.matmul(q, k.transpose(0, 1, 3, 2)) / np.sqrt(head_dim)`. Nếu `causal=True`, tạo mask `np.triu(np.ones((T, T), dtype=bool), k=1)` và gán `-np.inf` vào `scores`, tính softmax ổn định số học (trừ `np.max`), nhân với `v`, ghép lại thành `(N, T, d_model)` rồi nhân `wo_arr.T`."
+        "Với `d_model=32` chia cho `4` head, mỗi head nhận `32 // 4 = 8` chiều.",
+        "`src_key_padding_mask` đánh dấu `True` tại các token `<PAD>` bị bỏ qua."
       ],
-      "solution": "import numpy as np\n\ndef _stable_softmax(x):\n    shifted = x - np.max(x, axis=-1, keepdims=True)\n    exp_vals = np.exp(shifted)\n    return exp_vals / np.sum(exp_vals, axis=-1, keepdims=True)\n\ndef multi_head_self_attention_numpy(x, w_q, w_k, w_v, w_o, num_heads, causal=False):\n    x_arr = np.asarray(x, dtype=np.float64)\n    wq_arr = np.asarray(w_q, dtype=np.float64)\n    wk_arr = np.asarray(w_k, dtype=np.float64)\n    wv_arr = np.asarray(w_v, dtype=np.float64)\n    wo_arr = np.asarray(w_o, dtype=np.float64)\n    if x_arr.ndim != 3 or x_arr.shape[0] < 1 or x_arr.shape[1] < 1 or x_arr.shape[2] < 1:\n        raise ValueError(\"Đầu vào x phải là mảng 3 chiều (N, T, d_model) với N >= 1, T >= 1, d_model >= 1.\")\n    batch_size, seq_len, d_model = x_arr.shape\n    if isinstance(num_heads, bool) or not isinstance(num_heads, int) or num_heads <= 0 or d_model % num_heads != 0:\n        raise ValueError(f\"num_heads phải là số nguyên dương và là ước của d_model ({d_model}).\")\n    head_dim = d_model // num_heads\n    for name, mat in ((\"w_q\", wq_arr), (\"w_k\", wk_arr), (\"w_v\", wv_arr), (\"w_o\", wo_arr)):\n        if mat.shape != (d_model, d_model):\n            raise ValueError(f\"Ma trận {name} phải có kích thước ({d_model}, {d_model}).\")\n    q_proj = x_arr @ wq_arr.T\n    k_proj = x_arr @ wk_arr.T\n    v_proj = x_arr @ wv_arr.T\n    q = q_proj.reshape(batch_size, seq_len, num_heads, head_dim).transpose(0, 2, 1, 3)\n    k = k_proj.reshape(batch_size, seq_len, num_heads, head_dim).transpose(0, 2, 1, 3)\n    v = v_proj.reshape(batch_size, seq_len, num_heads, head_dim).transpose(0, 2, 1, 3)\n    scores = np.matmul(q, k.transpose(0, 1, 3, 2)) / np.sqrt(float(head_dim))\n    if causal:\n        causal_mask = np.triu(np.ones((seq_len, seq_len), dtype=bool), k=1)\n        scores = np.where(causal_mask[None, None, :, :], -np.inf, scores)\n    attn_weights = _stable_softmax(scores)\n    context = np.matmul(attn_weights, v)\n    concat = context.transpose(0, 2, 1, 3).reshape(batch_size, seq_len, d_model)\n    output = concat @ wo_arr.T\n    return np.round(output, 6), np.round(attn_weights, 6)",
+      "solution": "def analyze_transformer_block() -> dict[str, object]:\n    return {\n        \"head_dim\": 8,\n        \"pre_ln_flag\": \"norm_first=True\",\n        \"key_padding_mask_true_means\": \"ignored (padded)\",\n        \"needs_positional_encoding\": True,\n    }",
+      "explanation": "Bốn thông số này quyết định khả năng chia hết head, độ ổn định Pre-LN, quy ước che padding và việc nhận biết thứ tự token của Transformer.",
       "rubric": [
-        "Kiểm tra đúng các điều kiện đầu vào (tensor 3D (N, T, d_model), num_heads là ước dương của d_model, và kích thước (d_model, d_model) cho 4 ma trận trọng số) bằng ValueError.",
-        "Cài đặt chính xác bước chiếu tuyến tính X @ W^T, tách h head theo dạng (N, h, T, d_k), co giãn bởi 1/sqrt(d_k) và áp dụng causal mask tam giác trên nghiêm ngặt khi causal=True.",
-        "Tính softmax ổn định số học, ghép các head về (N, T, d_model), chiếu qua W_o^T và trả về đúng cặp (output, attn_weights) làm tròn 6 chữ số thập phân."
+        "Tính đúng `head_dim = 8` và xác định đúng `norm_first=True` cho Pre-LN.",
+        "Nắm đúng quy ước `True = ignored (padded)` của `key_padding_mask` và nhu cầu Positional Encoding."
+      ]
+    },
+    {
+      "id": "dl-19-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Xây dựng PreLNTransformerClassifier kèm Masked Mean Pooling",
+      "dataset": "Batch token_ids (2, 5) với pad_id=0",
+      "prompt": "Hoàn thiện lớp `PreLNTransformerClassifier(vocab_size, d_model, nhead, num_classes, max_len=32, pad_id=0)`: kiểm tra `d_model % nhead == 0`, tạo bảng `Sinusoidal` `pe` lưu bằng `register_buffer`, ghép 2 lớp `nn.TransformerEncoderLayer(..., dim_feedforward=d_model*2, dropout=0.0, activation='gelu', batch_first=True, norm_first=True)` vào `nn.TransformerEncoder(..., enable_nested_tensor=False)`. Trong `forward()`, truyền `src_key_padding_mask=(token_ids == self.pad_id)` và thực hiện **Masked Mean Pooling** trên các token hợp lệ trước `nn.Linear(d_model, num_classes)`.",
+      "starterCode": "import math\nimport torch\nimport torch.nn as nn\n\nclass PreLNTransformerClassifier(nn.Module):\n    def __init__(self, vocab_size: int, d_model: int, nhead: int, num_classes: int, max_len: int = 32, pad_id: int = 0) -> None:\n        super().__init__()\n        # Kiểm tra chia hết nhead, đăng ký buffer pe, khởi tạo emb, Pre-LN encoder và head\n        pass\n\n    def forward(self, token_ids: torch.Tensor) -> torch.Tensor:\n        pass\n\ntorch.manual_seed(42)\nclf = PreLNTransformerClassifier(vocab_size=20, d_model=16, nhead=4, num_classes=3, pad_id=0)\nclf.eval()\nwith torch.no_grad():\n    logits = clf(torch.tensor([[1, 5, 7, 0, 0], [3, 4, 8, 9, 0]]))\nprint({\"logits_shape\": tuple(logits.shape), \"params\": sum(p.numel() for p in clf.parameters())})",
+      "sampleInput": "vocab_size=20, d_model=16, nhead=4, num_classes=3, token_ids (2, 5)",
+      "sampleOutput": "{'logits_shape': (2, 3), 'params': 4819}",
+      "hints": [
+        "Công thức tần số `div = torch.exp(torch.arange(0, d_model, 2, dtype=torch.float32) * (-math.log(10000.0) / d_model))` và gán `pe[:, 0::2] = sin`, `pe[:, 1::2] = cos`.",
+        "Masked Mean Pooling: `valid = (~pad_mask).unsqueeze(-1).float(); pooled = (h * valid).sum(dim=1) / valid.sum(dim=1).clamp(min=1.0)`."
+      ],
+      "solution": "class PreLNTransformerClassifier(nn.Module):\n    def __init__(self, vocab_size: int, d_model: int, nhead: int, num_classes: int, max_len: int = 32, pad_id: int = 0) -> None:\n        super().__init__()\n        if d_model % nhead != 0:\n            raise ValueError(\"d_model phải chia hết cho nhead.\")\n        self.pad_id = pad_id\n        self.emb = nn.Embedding(vocab_size, d_model, padding_idx=pad_id)\n        pos = torch.arange(max_len, dtype=torch.float32).unsqueeze(1)\n        div = torch.exp(torch.arange(0, d_model, 2, dtype=torch.float32) * (-math.log(10000.0) / d_model))\n        pe = torch.zeros(max_len, d_model, dtype=torch.float32)\n        pe[:, 0::2] = torch.sin(pos * div)\n        pe[:, 1::2] = torch.cos(pos * div)\n        self.register_buffer(\"pe\", pe.unsqueeze(0))\n        enc_layer = nn.TransformerEncoderLayer(\n            d_model=d_model,\n            nhead=nhead,\n            dim_feedforward=d_model * 2,\n            dropout=0.0,\n            activation=\"gelu\",\n            batch_first=True,\n            norm_first=True,\n        )\n        self.encoder = nn.TransformerEncoder(enc_layer, num_layers=2, enable_nested_tensor=False)\n        self.head = nn.Linear(d_model, num_classes)\n\n    def forward(self, token_ids: torch.Tensor) -> torch.Tensor:\n        pad_mask = token_ids == self.pad_id\n        x = self.emb(token_ids) + self.pe[:, : token_ids.size(1), :]\n        h = self.encoder(x, src_key_padding_mask=pad_mask)\n        valid = (~pad_mask).unsqueeze(-1).float()\n        pooled = (h * valid).sum(dim=1) / valid.sum(dim=1).clamp(min=1.0)\n        return self.head(pooled)",
+      "explanation": "Lớp kết hợp đầy đủ Positional Encoding sin/cos, khối Pre-LN (`norm_first=True`) và Masked Mean Pooling tránh `<PAD>`, cho đúng `4,819` tham số và đầu ra `(2, 3)`.",
+      "rubric": [
+        "Cài đặt chính xác `Sinusoidal` PE bằng `register_buffer` và kiểm tra `d_model % nhead == 0`.",
+        "Truyền đúng `src_key_padding_mask` và thực hiện Masked Mean Pooling loại bỏ `<PAD>`."
+      ]
+    },
+    {
+      "id": "dl-19-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi thiếu batch_first, đảo ngược src_key_padding_mask và sai nhead",
+      "dataset": "token_ids [[1, 2, 0, 0], [3, 4, 5, 0]] với pad_id=0",
+      "prompt": "Đoạn code gợi ý bị 3 lỗi: quên `batch_first=True` trong `TransformerEncoderLayer`, đặt `nhead=3` không chia hết `d_model=16`, và đảo ngược `src_key_padding_mask = (token_ids != pad_id)` (che nhầm token thật thay vì `<PAD>`). Hãy sửa `fixed_transformer_masks(token_ids, pad_id=0)` dùng `d_model=16, nhead=4, dim_feedforward=32, batch_first=True, norm_first=True, seed=42` trả về `out_shape`, `pad_positions_sample0`, `head_dim`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef fixed_transformer_masks(token_ids: torch.Tensor, pad_id: int = 0) -> dict[str, object]:\n    # Sửa d_model=16, nhead=4, batch_first=True và src_key_padding_mask = (token_ids == pad_id)\n    pass\n\nprint(fixed_transformer_masks(torch.tensor([[1, 2, 0, 0], [3, 4, 5, 0]]), pad_id=0))",
+      "sampleInput": "token_ids shape (2, 4), pad_id=0",
+      "sampleOutput": "{'out_shape': (2, 4, 16), 'pad_positions_sample0': 2, 'head_dim': 4}",
+      "hints": [
+        "Trong `TransformerEncoderLayer`, `src_key_padding_mask` đặt `True` ở các phần tử bằng `pad_id`.",
+        "Đặt `enc.eval()` và chạy trong `with torch.no_grad():`."
+      ],
+      "solution": "def fixed_transformer_masks(token_ids: torch.Tensor, pad_id: int = 0) -> dict[str, object]:\n    torch.manual_seed(42)\n    d_model, nhead = 16, 4\n    emb = nn.Embedding(20, d_model, padding_idx=pad_id)\n    enc = nn.TransformerEncoderLayer(\n        d_model=d_model,\n        nhead=nhead,\n        dim_feedforward=32,\n        dropout=0.0,\n        batch_first=True,\n        norm_first=True,\n    )\n    enc.eval()\n    src_key_padding_mask = token_ids == pad_id\n    with torch.no_grad():\n        h = enc(emb(token_ids), src_key_padding_mask=src_key_padding_mask)\n    return {\n        \"out_shape\": tuple(h.shape),\n        \"pad_positions_sample0\": int(src_key_padding_mask[0].sum().item()),\n        \"head_dim\": d_model // nhead,\n    }",
+      "explanation": "Sửa đúng `nhead=4` (chia hết `16`), `batch_first=True` và `token_ids == pad_id` giúp đánh dấu chính xác 2 vị trí `<PAD>` ở mẫu 0 và xuất đầu ra `(2, 4, 16)`.",
+      "rubric": [
+        "Khắc phục đúng `nhead` chia hết `d_model` và bật `batch_first=True`.",
+        "Sửa đúng hướng boolean của `src_key_padding_mask` (`True` = `<PAD>`)."
+      ]
+    },
+    {
+      "id": "dl-19-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Kiểm chứng Causal Mask trong TransformerEncoderLayer chặn rò rỉ tương lai",
+      "dataset": "Tensor chuỗi ngẫu nhiên (2, 6, 16) với nhiễu tại bước cuối t=5",
+      "prompt": "Viết hàm `run_causal_transformer_probe()` khởi tạo (`seed=42`) `nn.TransformerEncoderLayer(d_model=16, nhead=4, dim_feedforward=32, dropout=0.0, batch_first=True, norm_first=True)` ở chế độ `eval()`. Tạo `x = torch.randn(2, 6, 16)` và bản sao `x_mod` cộng thêm `5.0` vào duy nhất bước cuối `t=5`. Truyền cả hai qua tầng Encoder kèm `src_mask=nn.Transformer.generate_square_subsequent_mask(6), is_causal=True` để kiểm chứng sai lệch tối đa ở `t=0..4` (`past_tokens_max_diff`) và biến đổi ở `t=5` (`last_token_changed`).",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef run_causal_transformer_probe() -> dict[str, object]:\n    # Dùng generate_square_subsequent_mask(6) + is_causal=True kiểm chứng cách ly tương lai\n    pass\n\nprint(run_causal_transformer_probe())",
+      "sampleInput": "x (2, 6, 16), sửa đổi token t=5, seed=42",
+      "sampleOutput": "{'out_shape': (2, 6, 16), 'past_tokens_max_diff': 0.0, 'last_token_changed': True}",
+      "hints": [
+        "Gọi `layer(x, src_mask=causal_mask, is_causal=True)` trong `with torch.no_grad():` sau `layer.eval()`.",
+        "So sánh `y_orig[:, :5, :]` với `y_mod[:, :5, :]` để kiểm chứng các vị trí quá khứ bất biến tuyệt đối."
+      ],
+      "solution": "def run_causal_transformer_probe() -> dict[str, object]:\n    torch.manual_seed(42)\n    layer = nn.TransformerEncoderLayer(\n        d_model=16,\n        nhead=4,\n        dim_feedforward=32,\n        dropout=0.0,\n        batch_first=True,\n        norm_first=True,\n    )\n    layer.eval()\n    x = torch.randn(2, 6, 16)\n    x_mod = x.clone()\n    x_mod[:, -1, :] += 5.0\n    causal_mask = nn.Transformer.generate_square_subsequent_mask(6)\n    with torch.no_grad():\n        y_orig = layer(x, src_mask=causal_mask, is_causal=True)\n        y_mod = layer(x_mod, src_mask=causal_mask, is_causal=True)\n    diff_past = float(torch.max(torch.abs(y_orig[:, :5, :] - y_mod[:, :5, :])).item())\n    diff_last = float(torch.max(torch.abs(y_orig[:, 5, :] - y_mod[:, 5, :])).item())\n    return {\n        \"out_shape\": tuple(y_orig.shape),\n        \"past_tokens_max_diff\": round(diff_past, 7),\n        \"last_token_changed\": diff_last > 0.1,\n    }",
+      "explanation": "Thử nghiệm xác nhận Causal Mask chặn hoàn toàn luồng thông tin từ bước tương lai `t=5` quay ngược về `t=0..4` (`past_tokens_max_diff = 0.0`) trong khi chỉ bước `t=5` thay đổi.",
+      "rubric": [
+        "Tạo đúng `generate_square_subsequent_mask(6)` và truyền `is_causal=True`.",
+        "Kiểm chứng đúng hai vế: quá khứ không đổi (`0.0`) và bước cuối thay đổi (`True`)."
       ]
     }
   ]

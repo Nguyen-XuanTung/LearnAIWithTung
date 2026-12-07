@@ -1,0 +1,153 @@
+{
+  "lessonId": "gen-06",
+  "quizzes": [
+    {
+      "id": "gen06-q1",
+      "type": "single_choice",
+      "question": "Vì sao trong công thức LoRA h = W_0 x + (alpha / r) * B A x, ma trận B luôn được khởi tạo bằng toàn số 0 ở bước đầu?",
+      "options": [
+        "Vì PyTorch không hỗ trợ khởi tạo ngẫu nhiên cho nhiều hơn một ma trận.",
+        "Để tắt cơ chế lan truyền ngược qua ma trận A.",
+        "Để giảm kích thước đầu ra của W_0 xuống một nửa.",
+        "Để tại bước 0 trước khi học, nhánh bổ sung (alpha / r) * B A x bằng 0 và đầu ra khớp nguyên vẹn mô hình gốc W_0 x."
+      ],
+      "correctAnswer": 3,
+      "explanation": "Khởi tạo B = 0 và A theo phân phối chuẩn nhỏ giúp Delta W = B @ A = 0 ở thời điểm khởi đầu nhưng vẫn có gradient khác 0 chảy vào B để bắt đầu học ở bước 1."
+    },
+    {
+      "id": "gen06-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: LoRA làm tăng vĩnh viễn độ trễ khi phục vụ người dùng vì luôn phải tính song song hai nhánh W_0 và B @ A.",
+      "correctAnswer": false,
+      "explanation": "Sau khi huấn luyện xong, ta có thể gọi merge_weights() để gộp trực tiếp W_merged = W_0 + (alpha / r) * B @ A vào một ma trận duy nhất, loại bỏ 100% độ trễ phụ trội lúc suy luận."
+    },
+    {
+      "id": "gen06-q3",
+      "type": "code_output",
+      "question": "Một lớp tuyến tính kích thước d_in = 1024, d_out = 1024 gắn LoRA với r = 4 có tổng số tham số của hai ma trận A và B là bao nhiêu?\n```python\nd_in, d_out, r = 1024, 1024, 4\nparams_A = r * d_in\nparams_B = d_out * r\nprint(params_A + params_B, round(100 * (params_A + params_B) / (d_in * d_out), 2))\n```",
+      "options": [
+        "8192 0.78",
+        "16384 1.56",
+        "4096 0.39",
+        "1048576 100.0"
+      ],
+      "correctAnswer": 0,
+      "explanation": "params_A = 4 * 1024 = 4096, params_B = 1024 * 4 = 4096, tổng là 8192 so với 1,048,576 tham số của W_0 (chỉ khoảng 0.78%)."
+    },
+    {
+      "id": "gen06-q4",
+      "type": "single_choice",
+      "question": "Khi cửa hàng muốn LLM trả lời đúng giá bán thay đổi từng ngày và trích xuất số liệu kho hàng chính xác, nên ưu tiên giải pháp nào?",
+      "options": [
+        "Fine-tuning lại toàn bộ LLM mỗi giờ bằng Full Fine-tuning.",
+        "Dùng RAG kết nối cơ sở dữ liệu cập nhật theo thời gian thực (có thể kết hợp LoRA chỉ để chuẩn hóa văn phong trả lời).",
+        "Giảm rank r của LoRA về 0.",
+        "Xóa bỏ tập kiểm định dữ liệu."
+      ],
+      "correctAnswer": 1,
+      "explanation": "Fine-tuning không phù hợp để lưu kiến thức thay đổi liên tục từng giờ; RAG giải quyết dữ liệu động và trích nguồn, còn LoRA giữ vai trò điều chỉnh định dạng hoặc miền ngôn ngữ."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "gen06-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm chứng khởi tạo B = 0 và tính tham số đóng băng",
+      "dataset": "Lớp PyTorch LoRALinear (in=64, out=64, r=4)",
+      "prompt": "Viết lớp LoRALinear(nn.Linear gốc, r=4, alpha=8) với weight và bias gốc đóng băng (requires_grad=False), A khởi tạo phân phối chuẩn * 0.02 và B khởi tạo bằng 0. Kiểm chứng sai khác đầu ra so với base_linear ở bước 0 bằng 0.0.",
+      "starterCode": "import torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass LoRALinear(nn.Module):\n    def __init__(self, base_linear: nn.Linear, r: int = 4, alpha: int = 8) -> None:\n        super().__init__()\n        # TODO: Đóng băng base_linear, tạo lora_A và lora_B\n",
+      "sampleInput": "Batch ngẫu nhiên (8, 64)",
+      "sampleOutput": "max_diff=0.00000000, trainable_pct < 15%",
+      "hints": [
+        "Dùng base_linear.weight.requires_grad_(False) và tương tự với bias nếu có.",
+        "Shape của lora_A là (r, in_features), lora_B là (out_features, r)."
+      ],
+      "solution": "Lớp LoRALinear giữ nguyên đầu ra gốc tại bước 0 (max_diff = 0.0) và chỉ bật gradient cho lora_A, lora_B.",
+      "explanation": "Đóng băng W_0 và khởi tạo B = 0 là nền tảng giúp LoRA không phá vỡ tri thức tiền huấn luyện khi bắt đầu fine-tune.",
+      "rubric": [
+        "W_0 đóng băng hoàn toàn requires_grad == False.",
+        "max_diff bước 0 bằng 0.0."
+      ]
+    },
+    {
+      "id": "gen06-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Cài đặt merge_weights() để xóa bỏ độ trễ khi suy luận",
+      "dataset": "Lớp LoRALinear sau cập nhật trọng số",
+      "prompt": "Bổ sung phương thức merge_weights(self) -> nn.Linear cho LoRALinear, gộp W_merged = W_0 + (alpha / r) * (lora_B @ lora_A) vào một nn.Linear mới và kiểm chứng đầu ra giữa lớp trước và sau gộp khớp trong sai số float32 (< 1e-4).",
+      "starterCode": "def merge_weights(self) -> nn.Linear:\n    # TODO: Trả về nn.Linear có weight = base + scaling * (B @ A)\n    pass\n",
+      "sampleInput": "LoRALinear đã cập nhật trọng số khác 0",
+      "sampleOutput": "merge_max_diff < 1e-4",
+      "hints": [
+        "Bọc trong torch.no_grad().",
+        "merged.weight.copy_(self.base_linear.weight + self.scaling * (self.lora_B @ self.lora_A))."
+      ],
+      "solution": "merge_weights() tạo ra một lớp nn.Linear chuẩn có trọng số hợp nhất, cho phép chạy suy luận chỉ bằng một phép nhân ma trận.",
+      "explanation": "Nhờ tính tuyến tính của phép cộng ma trận, nhánh LoRA hoàn toàn biến mất khi gộp trước lúc deploy.",
+      "rubric": [
+        "Sao chép đúng cả weight đã cộng Delta W và bias gốc nếu có.",
+        "Đầu ra khớp trong sai số số học float32."
+      ]
+    },
+    {
+      "id": "gen06-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa lỗi khởi tạo cả A và B bằng 0 làm Gradient bị triệt tiêu",
+      "dataset": "Mạng 1 lớp LoRA kiểm tra gradient sau backward()",
+      "prompt": "Nếu khởi tạo cả lora_A = 0 lẫn lora_B = 0, khi gọi loss.backward(), đạo hàm của lora_B sẽ luôn bằng 0 khiến trọng số B không bao giờ học được. Hãy chứng minh lỗi đó bằng assert và sửa lại đúng chuẩn (A ~ Normal, B = 0).",
+      "starterCode": "# TODO: Chứng minh khi A=0, B=0 thì lora_B.grad toàn 0; sau khi A ~ N(0, 0.02^2), B=0 thì lora_B.grad != 0\n",
+      "sampleInput": "x ngẫu nhiên (4, 16), target y (4, 8)",
+      "sampleOutput": "A=0,B=0 -> B.grad max=0.0; A!=0,B=0 -> B.grad max > 0.0",
+      "hints": [
+        "Vì dL/dB tỷ lệ với x @ A^T, nếu A = 0 thì gradient của B bằng 0 ngay ở bước 1.",
+        "Chỉ cần khởi tạo A bằng nn.init.normal_(..., std=0.02) và giữ B = 0."
+      ],
+      "solution": "Kiểm chứng gradient trực tiếp với PyTorch cho thấy A phải khác 0 để dòng gradient kích hoạt học cho B từ bước đầu tiên.",
+      "explanation": "Đây là chi tiết lý giải vì sao bài báo LoRA gốc quy định khởi tạo bất đối xứng: A Gaussian, B zero.",
+      "rubric": [
+        "Thể hiện rõ sự khác biệt grad khi A=0 vs A!=0.",
+        "Sau sửa, bước backward đầu tiên tạo gradient khác 0 cho lora_B."
+      ]
+    },
+    {
+      "id": "gen06-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Huấn luyện LoRA trên product_reviews_vi.csv chống rò rỉ dữ liệu",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Nạp datasets/product_reviews_vi.csv (dùng fallback URL GitHub nếu cần), tách Train/Test bằng GroupShuffleSplit(groups=df['text']), trích đặc trưng TF-IDF char_wb, gắn LoRA (r=2, alpha=4) vào mạng phân loại PyTorch và báo cáo tỷ lệ tham số bị đóng băng (%) cùng Test Accuracy / Macro-F1.",
+      "starterCode": "from pathlib import Path\nimport pandas as pd\nfrom sklearn.model_selection import GroupShuffleSplit\n\n# TODO: Tách dữ liệu không leakage, gắn LoRA vào MLP 2 tầng và đánh giá\n",
+      "sampleInput": "product_reviews_vi.csv (300 dòng, 28 câu duy nhất)",
+      "sampleOutput": "frozen > 95%, Test Macro-F1 >= 0.70",
+      "hints": [
+        "Đóng băng các lớp ẩn gốc, chỉ bật requires_grad cho LoRALinear và head phân loại (hoặc đầu ra cuối).",
+        "Dùng GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42) trên cột text."
+      ],
+      "solution": "Pipeline tách dữ liệu không trùng lặp giữa Train/Test và huấn luyện mạng phân loại có gắn LoRA giúp đóng băng trên 95% tham số mà vẫn giữ độ chính xác tương đương Full FT.",
+      "explanation": "Bài tập nối liền chống leakage dữ liệu từ NLP-03 với kiến trúc tiết kiệm tham số LoRA trên dữ liệu thực tế tiếng Việt.",
+      "rubric": [
+        "Sử dụng GroupShuffleSplit theo df['text'].",
+        "Đạt tỷ lệ đóng băng > 95% và báo cáo đủ Accuracy lẫn Macro-F1."
+      ]
+    },
+    {
+      "id": "gen06-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Bộ ước lượng VRAM giữa Full FT, LoRA FP16 và QLoRA 4-bit",
+      "dataset": "Mô hình 7 tỷ và 13 tỷ tham số",
+      "prompt": "Viết hàm estimate_training_vram_gb(num_params_b, mode, trainable_ratio=0.01) ước lượng bộ nhớ cho trọng số + gradient + AdamW FP32 states theo 3 chế độ 'full_fp16', 'lora_fp16', 'qlora_4bit'. Kiểm tra xem chế độ nào chạy vừa GPU 16 GB cho mô hình 7B.",
+      "starterCode": "def estimate_training_vram_gb(num_params_b: float, mode: str, trainable_ratio: float = 0.01) -> float:\n    # TODO: Tính GB VRAM cho weights + gradients + AdamW FP32 states (12 bytes/trainable param)\n    pass\n",
+      "sampleInput": "num_params_b=7.0",
+      "sampleOutput": "full_fp16~112.0 GB, lora_fp16~14.9 GB, qlora_4bit~4.4 GB (vừa GPU 16 GB)",
+      "hints": [
+        "Với full_fp16: weights=2*P, grads=2*P, AdamW states=12*P (tổng 16*P GB khi P tính theo tỷ tham số).",
+        "Với qlora_4bit: base weights=0.5*P (+~20% overhead quantization -> ~0.6*P), còn grads + AdamW chỉ tính trên P * trainable_ratio."
+      ],
+      "solution": "Hàm tính toán rõ nguyên nhân AdamW trạng thái FP32 chiếm phần lớn VRAM và chứng minh vì sao QLoRA đưa mô hình 7B xuống vừa GPU 16 GB.",
+      "explanation": "Hiểu giải phẫu bộ nhớ giúp kỹ sư tự tin tính toán phần cứng cần thuê trước khi bắt tay vào fine-tune LLM.",
+      "rubric": [
+        "Tính đủ 3 thành phần weights, gradients và optimizer states.",
+        "Phản ánh đúng chênh lệch giữa Full FT (~112 GB) và LoRA/QLoRA."
+      ]
+    }
+  ]
+}

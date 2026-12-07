@@ -1,10 +1,10 @@
 {
   "id": "fnd-02",
   "slug": "numpy-fundamentals",
-  "course": "foundations",
+  "course": "python-practical",
   "order": 2,
   "title": "NumPy và tính toán vector hóa",
-  "englishTitle": "NumPy",
+  "englishTitle": "NumPy and Vectorization",
   "difficulty": "beginner",
   "estimatedMinutes": 10,
   "prerequisites": [
@@ -19,145 +19,207 @@
     "numpy-docs",
     "d2l"
   ],
+  "libraries": [
+    "numpy"
+  ],
+  "objectives": [
+    "Đọc hiểu shape, dtype, axis và broadcasting của mảng nhiều chiều.",
+    "Thay thế vòng lặp Python chậm bằng phép toán vector hóa của NumPy.",
+    "Phát hiện lỗi lệch chiều (shape mismatch) trước khi đưa vào thư viện ML/DL."
+  ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Đây là gì?** NumPy là thư viện tính toán mảng đa chiều nền tảng của Python AI, xoay quanh cấu trúc `ndarray` lưu các phần tử cùng một kiểu dữ liệu (`dtype`) trên vùng nhớ liên tiếp để thực thi trực tiếp ở tầng C.\n\n**Dùng để làm gì?** Trong huấn luyện mô hình, ta phải chuẩn hóa hàng loạt cột đặc trưng, nhân ma trận trọng số và tính hàm mất mát trên hàng trăm nghìn mẫu. Nếu dùng vòng lặp `for` trên `list` Python thuần, chi phí kiểm tra kiểu từng phần tử sẽ làm bài toán chậm đi hàng chục lần.\n\n**Bản chất hoạt động:** NumPy loại bỏ vòng lặp Python bằng **vector hóa**, cho phép áp dụng một phép toán đồng thời lên toàn bộ mảng trên RAM liên tiếp. Khi cần trừ một vector thống kê cột cho cả ma trận lớn, cơ chế **Broadcasting** tự so khớp kích thước từ phải sang trái và mở rộng ảo chiều có kích thước `1` mà không nhân bản bộ nhớ. Đồng thời, tham số `axis=0` gộp dữ liệu theo cột (qua các hàng), còn `axis=1` gộp theo từng hàng.\n\n![Sơ đồ tính toán theo trục, Broadcasting và nhân ma trận trong NumPy](/diagrams/fnd-02.svg)\n\n**Quan sát hình:** Luồng xử lý gồm ba khối: khối 1 gom ma trận `X` shape `(5, 2)` theo `axis=0` ra hai vector `(2,)` là `mean = [5.0, 10.0]` và `std = [2.0, 4.0]`; khối 2 mở rộng ảo `(2,)` thành `(5, 2)` qua Broadcasting để tính `X_norm` không tốn thêm RAM; khối 3 nhân ma trận `(5, 2) @ (2,)` rồi cộng vô hướng `b = 6.5` để thu được vector dự đoán `y_hat` shape `(5,)` trong một lượt.\n\n**Khi nào nên sử dụng?** Dùng NumPy cho mọi phép tính ma trận số đồng nhất và cài đặt thuật toán từ đầu; lưu ý phân biệt nhân từng phần tử `*` với nhân ma trận `@`, và gọi `.copy()` khi cần sửa lát cắt độc lập với mảng gốc. Nếu bảng dữ liệu còn lẫn chuỗi hay `NaN`, hãy xử lý trước bằng Pandas (`fnd-03`); khi cần chạy GPU và tự động tính đạo hàm, hãy chuyển sang PyTorch Tensor.\n\n**Ví dụ đơn giản nhất:** Với ma trận `X` kích thước `(5, 2)` của 5 sinh viên `[[2, 5], [4, 7], [5, 9], [6, 13], [8, 16]]`, gọi `X.mean(axis=0)` và `X.std(axis=0, ddof=0)` cho `mean = [5.0, 10.0]` và `std = [2.0, 4.0]`. Phép chuẩn hóa `(X - mean) / std` đưa hàng đầu thành `[-1.5, -1.25]` và hàng cuối thành `[1.5, 1.5]`; sau đó `X_norm @ [1.2, 0.8] + 6.5` trả về ngay cả 5 dự đoán `[3.7, 5.3, 6.3, 7.7, 9.5]`.",
-    "core": "## Cơ chế hoạt động\n\nMỗi `ndarray` mang bốn thuộc tính chính: `shape` (kích thước từng chiều), `ndim` (số chiều), `size` (tổng phần tử) và `dtype` (kiểu đồng nhất như `float64`, `float32`, `uint8`). Trên ma trận dữ liệu `(n, d)`, bạn cần phân biệt rõ trục tính toán, hai toán tử nhân và cách cắt lát bộ nhớ:\n\n| Thao tác | Cú pháp | Kết quả | Lưu ý thực hành |\n| --- | --- | --- | --- |\n| Gộp theo hàng | `X.mean(axis=0)` | Shape `(d,)` | Thu gọn trục `0` để lấy thống kê từng cột đặc trưng |\n| Gộp theo cột | `X.mean(axis=1)` | Shape `(n,)` | Thêm `keepdims=True` ra `(n, 1)` để trừ trực tiếp cho `X` |\n| Nhân từng phần tử | `A * B` | Theo Broadcasting | Lỗi nếu `shape` không khớp từng cặp từ phải sang trái |\n| Nhân ma trận | `A @ B` | `(m, p)` | Yêu cầu `(m, k) @ (k, p)` khớp chiều giữa `k` |\n| Cắt lát mảng | `X[:, :2]` | Trả về `view` | Chung RAM với `X`; gọi `.copy()` khi cần sửa độc lập |\n\n## Công thức cần nhớ\n\nTrong tiền xử lý, chuẩn hóa Z-score đưa từng cột đặc trưng của ma trận $X \\in \\mathbb{R}^{n \\times d}$ về trung bình `0` và độ lệch chuẩn `1`:\n\n$$\n\\mu_j = \\frac{1}{n} \\sum_{i=1}^{n} X_{i,j}, \\qquad \\sigma_j = \\sqrt{\\frac{1}{n} \\sum_{i=1}^{n} (X_{i,j} - \\mu_j)^2}\n$$\n\nGom theo `axis=0` thành hai vector `mu`, `sigma` có shape `(d,)`, phép chuẩn hóa qua Broadcasting và suy luận tuyến tính cho cả batch là:\n\n$$\nX_{\\text{norm}} = \\frac{X - \\mu}{\\sigma}, \\qquad \\hat{y} = X_{\\text{norm}} w + b\n$$\n\nỞ đây `w` là vector trọng số shape `(d,)`, `b` là hệ số chặn vô hướng, và $\\hat{y} \\in \\mathbb{R}^n$ là dự đoán cho `n` mẫu. Điều kiện áp dụng là `n >= 1` và $\\sigma_j > 0$; nếu cột nào là hằng số ($\\sigma_j = 0$), phải thay mẫu số cột đó bằng `1.0` để tránh `NaN`. Mặc định NumPy dùng `ddof=0` (chia cho `n`), khác với `ddof=1` (chia cho `n - 1`) khi ước lượng thống kê mẫu.\n\nPhép nhân ma trận tổng quát `A @ B` giữa $A \\in \\mathbb{R}^{m \\times k}$ và $B \\in \\mathbb{R}^{k \\times p}$ tính từng phần tử theo:\n\n$$\nC_{i,j} = \\sum_{r=1}^{k} A_{i,r} B_{r,j}\n$$\n\nĐầu vào bắt buộc khớp chiều trong `k`, trả về ma trận `C` shape `(m, p)`. Do độ nhạy của $\\hat{y}$ tỷ lệ trực tiếp với độ lớn đặc trưng, chuẩn hóa các cột về cùng thang đo giúp thuật toán tối ưu hội tụ ổn định hơn.\n\n## Ví dụ cụ thể\n\nVới bảng `(5, 2)` gồm 5 sinh viên `[[2, 5], [4, 7], [5, 9], [6, 13], [8, 16]]`:\n\n1. Trung bình theo cột (`axis=0`): `mu = [5.0, 10.0]`.\n2. Độ lệch chuẩn (`ddof=0`): cột 0 có $\\sigma_0 = \\sqrt{(9+1+0+1+9)/5} = 2.0$, cột 1 có $\\sigma_1 = \\sqrt{(25+9+1+9+36)/5} = 4.0$.\n3. Chuẩn hóa qua Broadcasting: hàng đầu `[2, 5]` thành `[-1.5, -1.25]`, hàng cuối `[8, 16]` thành `[1.5, 1.5]`.\n4. Dự đoán với `w = [1.2, 0.8]` và `b = 6.5`: hàng 0 cho `(-1.5)(1.2) + (-1.25)(0.8) + 6.5 = 3.7`, cả batch cho `y_hat = [3.7, 5.3, 6.3, 7.7, 9.5]`.\n\n## Code minh họa\n\nĐoạn trích từ `examples/foundations/fnd-02.py` cài đặt chuẩn hóa Z-score an toàn và suy luận tuyến tính:\n\n```python\ndef standardize_features(X: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:\n    if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] == 0:\n        raise ValueError(\"Ma trận X phải có 2 chiều và ít nhất 1 mẫu, 1 đặc trưng.\")\n    mean = X.mean(axis=0)\n    std = X.std(axis=0, ddof=0)\n    safe_std = np.where(std == 0.0, 1.0, std)\n    return (X - mean) / safe_std, mean, std\n\ndef linear_predict(X: np.ndarray, weights: np.ndarray, bias: float) -> np.ndarray:\n    if X.ndim != 2 or weights.ndim != 1 or X.shape[1] != weights.shape[0]:\n        raise ValueError(\"Kích thước X và weights không hợp lệ để nhân ma trận.\")\n    return X @ weights + bias\n```\n\n- `axis=0` gom theo các hàng để thu được `mean` và `std` có shape `(d,)`.\n- `np.where(std == 0.0, 1.0, std)` tránh phép chia cho `0` ở cột hằng số.\n- `X @ weights + bias` nhân `(n, d) @ (d,)` thành `(n,)` rồi cộng `bias` qua Broadcasting.\n\nXem toàn bộ mã nguồn đã kiểm chứng (gồm minh họa `view` vs `.copy()` và benchmark `100,000` phần tử) cùng notebook thực hành ở thẻ Code / Notebook bên dưới.\n\n## Khi nào nên dùng và sai lầm thường gặp\n\nDùng NumPy cho mọi phép tính ma trận số đồng nhất và cài đặt thuật toán từ đầu. Khi dữ liệu bảng còn lẫn chuỗi, ngày tháng hay `NaN`, hãy xử lý trước bằng Pandas (`fnd-03`); khi cần chạy trên GPU kèm tự động tính đạo hàm, hãy chuyển sang PyTorch Tensor.\n\n- **Nhầm chiều `axis`**: `axis=0` tính thống kê từng cột, còn `axis=1` tính cho từng hàng.\n- **Quên `keepdims=True`**: Viết `X - X.mean(axis=1)` trên `(5, 2)` sẽ lỗi vì `(5,)` không khớp chiều cuối `2`; cần `X.mean(axis=1, keepdims=True)` ra `(5, 1)`.\n- **Ghi đè mảng gốc qua `view`**: Lát cắt `X[:, :2]` dùng chung vùng nhớ với `X`; hãy gọi `.copy()` trước khi sửa.\n- **Nhầm `*` với `@`**: Chỉ `@` thực hiện nhân ma trận.",
-    "summary": "## Kiến thức cần nhớ\n\n- `ndarray` lưu dữ liệu đồng nhất `dtype` trên vùng nhớ liên tiếp, giúp phép toán vector hóa chạy ở tầng C nhanh hơn nhiều lần vòng lặp Python.\n- Broadcasting so khớp `shape` từ phải sang trái: hai chiều tương thích khi bằng nhau hoặc một trong hai bằng `1`.\n- Giữ `keepdims=True` khi trừ theo hàng, dùng `@` cho nhân ma trận và `.copy()` khi cần bản sao độc lập.",
-    "deep": "## Đào sâu: Quy tắc Broadcasting, view theo stride và bộ nhớ liên tiếp\n\nCơ chế Broadcasting của NumPy tuân theo thuật toán hai bước: nếu hai mảng có số chiều `ndim` khác nhau, NumPy tự động chèn thêm các chiều kích thước `1` vào bên trái của mảng ít chiều hơn; sau đó, từng cặp kích thước tương ứng từ phải sang trái phải bằng nhau hoặc một trong hai bằng `1` (chiều bằng `1` sẽ được lặp ảo theo chiều kia). Khi thực hiện `X - mean` giữa `(5, 2)` và `(2,)`, mảng `(2,)` được xem như `(1, 2)` rồi mở rộng ảo lên `(5, 2)`. Bên dưới tầng C, NumPy chỉ đặt bước nhảy bộ nhớ (`stride`) của trục vừa mở rộng bằng `0` byte, nghĩa là đọc lặp lại cùng một vùng nhớ mà không cấp phát thêm bản sao nào trong RAM.\n\nTương tự, một lát cắt như `base[1:3]` trả về một `view`: một đối tượng `ndarray` mới dùng chung con trỏ vùng nhớ gốc nhưng thay đổi điểm bắt đầu (`offset`) và bước nhảy (`strides`). Trong khi đó, cắt lọc bằng danh sách chỉ số rời rạc (`fancy indexing`, ví dụ `base[[0, 2]]`) hoặc điều kiện logic (`boolean masking`, ví dụ `base[base > 10]`) luôn tạo ra bản sao mới vì các phần tử được chọn không còn nằm cách đều nhau trong bộ nhớ liên tiếp. Hiểu rõ sự khác biệt giữa `view` và `copy` giúp bạn tránh lỗi ghi đè dữ liệu huấn luyện gốc một cách âm thầm khi tiền xử lý các tập con đặc trưng.\n\n## Tài liệu tham khảo\n\n- Tài liệu chính thức NumPy (nguồn `numpy-docs`): *NumPy fundamentals*, *Broadcasting* và *Copies and views* tại https://numpy.org/doc/stable/.\n- Giáo trình *Dive into Deep Learning* (nguồn `d2l`), Chương 2, Mục 2.1 và 2.3: *Data Manipulation* và *Linear Algebra* tại https://d2l.ai/."
+    "quick": "## Bài toán thực tế\n\nKhi chuẩn bị dữ liệu từ bảng `housing_prices.csv` (600 căn nhà) hoặc xử lý hàng trăm nghìn bản ghi cảm biến để đưa vào mô hình học máy, ta liên tục phải tính trung bình từng cột đặc trưng, chuẩn hóa thang đo về cùng đơn vị, lọc các căn nhà có diện tích từ `120 m2` trở lên và nhân ma trận đặc trưng với vector trọng số. Nếu viết vòng lặp `for` lồng nhau trên `list` Python thuần, code vừa dài dòng, dễ nhầm chỉ số vừa chậm hơn gấp nhiều lần. NumPy giải quyết triệt để bài toán này nhờ cấu trúc mảng `ndarray` liên tiếp trên RAM và tính toán vector hóa ở tầng C.\n\n## Lý thuyết đủ dùng\n\n**`ndarray` và bốn thuộc tính cốt lõi:** Mọi mảng NumPy mang `shape` (kích thước từng trục, ví dụ `(600, 3)` cho 600 mẫu và 3 đặc trưng), `ndim` (số chiều), `size` (tổng số phần tử) và `dtype` (kiểu dữ liệu đồng nhất như `float64`, `float32`, `int64`, `uint8`). Ép mảng số từ `float64` (8 byte/số) sang `float32` (4 byte/số) giúp giảm ngay một nửa lượng RAM tiêu thụ khi làm việc với dữ liệu lớn.\n\n**Trục tính toán (`axis`), `keepdims=True` và nhân ma trận:**\n- Với ma trận 2D `X` kích thước `(n, d)` (`n` hàng mẫu, `d` cột đặc trưng), tham số `axis=0` thu gọn dọc theo các hàng để trả về thống kê của từng cột có shape `(d,)` (ví dụ `X.mean(axis=0)`).\n- Ngược lại, `axis=1` thu gọn dọc theo từng hàng để trả về shape `(n,)`. Khi muốn trừ trực tiếp trung bình hàng cho `X`, bắt buộc truyền `keepdims=True` để giữ shape `(n, 1)` tương thích phép trừ.\n- Phân biệt hai toán tử nhân: `A * B` là nhân từng phần tử (element-wise), còn `A @ B` là nhân ma trận chuẩn đại số tuyến tính đòi hỏi chiều trong khớp nhau `(m, k) @ (k, p) -> (m, p)`.\n\n**Broadcasting và `view` vs `.copy()`:** Cơ chế **Broadcasting** tự mở rộng ảo mảng nhỏ hơn cho khớp với mảng lớn mà không nhân bản dữ liệu trên RAM (ví dụ trừ vector `mean` shape `(d,)` cho ma trận `X` shape `(n, d)`). Lưu ý quan trọng: lát cắt liên tục `arr[1:3]` trả về một **`view`** dùng chung vùng nhớ gốc, nên sửa phần tử trên `view` sẽ sửa thẳng mảng gốc; chỉ khi gọi `.copy()` hoặc lọc bằng mặt nạ điều kiện (`X[mask]`) mới tạo ra vùng nhớ độc lập.\n\n![Sơ đồ tính toán theo trục, Broadcasting và nhân ma trận trong NumPy](/diagrams/fnd-02.svg)\n\n**Quan sát hình:** Luồng xử lý gồm ba khối: khối 1 gom ma trận `X` shape `(5, 2)` theo `axis=0` thành hai vector `(2,)` là `mean = [5.0, 10.0]` và `std = [2.0, 4.0]`; khối 2 mở rộng ảo `(2,)` thành `(5, 2)` qua Broadcasting để tính `X_norm` không tốn thêm RAM; khối 3 nhân ma trận `(5, 2) @ (2,)` rồi cộng vô hướng `b = 6.5` để thu được vector dự đoán `y_hat` shape `(5,)` trong một lượt.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Mọi phép toán ma trận số đồng nhất, chuẩn hóa đặc trưng, lọc ngưỡng bằng boolean masking và kiểm tra `shape` trước khi truyền vào `scikit-learn`.\n- **Không nên dùng:** Bảng dữ liệu thô còn lẫn chuỗi tên quận, ngày tháng và nhiều ô trống `NaN` (hãy làm sạch bằng `pandas` ở bài `fnd-03` trước), hoặc khi cần chạy huấn luyện mạng neural trên GPU có tự động tính đạo hàm (hãy dùng PyTorch Tensor).\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `numpy` ([tài liệu](https://numpy.org/doc/stable/)) | Lưu ma trận số `ndarray`, chuẩn hóa theo `axis`, broadcasting và nhân ma trận | `np.asarray`, `.mean(axis=0)`, `.std(axis=0, ddof=0)`, `np.where`, `@`, `.copy()` | Mảng số `(n, d)` -> mảng kết quả theo shape đầu ra | Quên `keepdims=True` khi trừ theo `axis=1` gây `ValueError`; sửa nhầm mảng gốc qua `view`; dùng `ddof=0` khác với `ddof=1` của `pandas` | `PyTorch` khi cần chạy GPU và autograd |\n\n## Workflow thực tế\n\nQuy trình chuẩn khi biến đổi dữ liệu số bằng NumPy gồm 5 bước kiểm soát chặt `shape` và `dtype`:\n\n1. **Nạp mảng với `dtype` rõ ràng:** Chuyển danh sách số sang `np.asarray(..., dtype=np.float64)` (hoặc `float32` nếu cần tiết kiệm RAM) và kiểm tra ngay `X.ndim`, `X.shape`, `X.dtype`.\n2. **Kiểm tra điều kiện biên trước khi tính:** Đảm bảo ma trận không rỗng, khớp số chiều đầu vào giữa `X` và `weights` trước khi thực hiện phép nhân `@`.\n3. **Tính thống kê cột và chuẩn hóa qua Broadcasting:** Gọi `X.mean(axis=0)` và `X.std(axis=0, ddof=0)`, dùng `np.where(std == 0.0, 1.0, std)` để tránh chia cho 0 tại cột hằng số.\n4. **Lọc và cắt lát an toàn:** Dùng boolean mask (`X[:, 0] >= 120.0`) để trích tập con độc lập; gọi `.copy()` bất cứ khi nào cần chỉnh sửa một lát cắt `X[:, :2]`.\n5. **Thay thế vòng lặp Python bằng phép toán vector:** Gộp toàn bộ phép tính cộng, bình phương, tính tổng về biểu thức mảng một dòng để chạy ở tầng C.",
+    "summary": "## Tổng kết nhanh\n\n- Mỗi `ndarray` được xác định bởi `shape`, `ndim`, `size` và `dtype`; chuyển `float64` sang `float32` giảm một nửa bộ nhớ RAM.\n- `axis=0` gộp theo cột cho ra `(d,)`; `axis=1` gộp theo hàng và cần `keepdims=True` nếu muốn Broadcast ngược lại vào ma trận `(n, d)`.\n- Phân biệt nhân từng phần tử `*` với nhân ma trận `@`, và luôn gọi `.copy()` khi cần sửa lát cắt độc lập với mảng gốc.\n- Luôn bảo vệ phép chia độ lệch chuẩn bằng `np.where(std == 0.0, 1.0, std)` để ngăn `NaN` lan truyền.",
+    "practice": "## Giải thích code mẫu theo khối\n\nMã nguồn đầy đủ nằm tại `examples/python-practical/fnd-02.py`, được chia thành ba khối chính:\n\n1. **Khối `standardize` (`standardize_features`):** Kiểm tra `X` phải là mảng 2D khác rỗng, tính `mean` và `std` (`ddof=0`) dọc theo `axis=0`, thay cột có độ lệch chuẩn bằng `0` thành `1.0` bằng `np.where`, rồi trừ và chia qua Broadcasting.\n2. **Khối `linear_predict` (`linear_predict`):** Kiểm tra `X` là 2D, `weights` là 1D và `X.shape[1] == weights.shape[0]` trước khi trả về `X @ weights + bias` (tránh lỗi im lặng hoặc traceback khó hiểu ở tầng dưới).\n3. **Khối `view_vs_copy` và ứng dụng thực tế (`demonstrate_view_vs_copy`, `load_housing_numeric_matrix`, `benchmark_vectorization`):** Chứng minh sửa `view_slice` làm biến đổi mảng `base`, đối chiếu dung lượng RAM giữa `float64` và `float32` trên 600 căn nhà của `datasets/housing_prices.csv`, lọc nhà diện tích lớn bằng boolean mask và đo tốc độ giữa vòng lặp Python với vector hóa NumPy trên `100,000` phần tử.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/python-practical/fnd-02.py` trong `.venv` với `SEED = 42`, output thực tế thu được như sau:\n\n1. **Chuẩn hóa Z-score trên ma trận mẫu `(5, 2)`:** `mean = [5.0, 10.0]`, `std = [2.0, 4.0]`. Hàng đầu sau chuẩn hóa thành `[-1.5, -1.25]`, hàng cuối thành `[1.5, 1.5]`. Phép suy luận `X_norm @ [1.2, 0.8] + 6.5` cho ra `[3.7, 5.3, 6.3, 7.7, 9.5]` trong một phép tính.\n2. **Bẫy `view` vs `.copy()` và `keepdims`:** Mảng gốc `[10, 20, 30, 40]` bị biến đổi thành `[10, 99, 30, 40]` sau khi gán `view_slice[0] = 99`, trong khi `safe_copy[1] = -1` chỉ đổi bản sao thành `[20, -1]`. Trừ theo hàng với `keepdims=True` giữ đúng shape `(5, 2)`.\n3. **Trên ma trận giá nhà `housing_prices.csv` (`600` căn, `3` cột):** Mảng `float64` tốn `14400` bytes trong khi `float32` chỉ tốn `7200` bytes (giảm đúng 50%). Lọc bằng mặt nạ `X_house[:, 0] >= 120.0` tìm ra `29` căn nhà lớn có giá trung bình `13.609 tỷ` đồng.\n4. **Benchmark `100,000` phần tử:** Vòng lặp Python tốn `0.00222s`, còn `np.sum(arr * arr)` chỉ tốn `0.00046s` (nhanh hơn `4.8x` ngay trên một mảng nhỏ `100,000` số, và độ chênh lệch sẽ còn lớn hơn nhiều ở phép nhân ma trận 2D).\n\n## AI Coding Practice\n\n```text\nTôi có một ma trận đặc trưng X dạng numpy.ndarray kích thước (n, d) và một vector weights kích thước (d,).\nHãy viết script Python dùng NumPy:\n1. Kiểm tra X là mảng 2D khác rỗng, weights là 1D và X.shape[1] == weights.shape[0]; nếu sai thì ném ValueError ghi rõ shape thực tế.\n2. Chuẩn hóa từng hàng của X về chuẩn L2 = 1 bằng np.linalg.norm(..., axis=1, keepdims=True), bảo vệ trường hợp hàng có chuẩn bằng 0.\n3. Trích ra các hàng có cột đầu tiên lớn hơn ngưỡng threshold bằng boolean mask và .copy(), sau đó tính tổng bình phương vector hóa thay cho vòng lặp for.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] AI có truyền `keepdims=True` khi thực hiện phép toán chuẩn hóa theo từng hàng `axis=1` không?\n- [ ] AI có bảo vệ mẫu số bằng `0` (dùng `np.where` hoặc thay `0` bằng `1.0`) trước khi chia không?\n- [ ] Khi cần chỉnh sửa tập con hoặc lát cắt, AI có gọi `.copy()` để tránh ghi đè mảng gốc qua `view` không?\n- [ ] AI có kiểm tra tràn kiểu (ví dụ cộng trừ trực tiếp trên `uint8` mà không ép sang `float32` / `int32` trước) không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nCơ chế **Broadcasting** của NumPy hoạt động theo hai bước so khớp kích thước: đầu tiên, nếu hai mảng khác số chiều `ndim`, NumPy chèn thêm các chiều kích thước `1` vào **bên trái** mảng có ít chiều hơn; sau đó, duyệt từng cặp kích thước từ **phải sang trái**, hai chiều tương thích khi bằng nhau hoặc một trong hai bằng `1`. Khi thực hiện `X - mean` với `X` shape `(5, 2)` và `mean` shape `(2,)`, mảng `mean` được xem như `(1, 2)` rồi mở rộng ảo lên `(5, 2)`. Bên dưới tầng C, NumPy chỉ đặt bước nhảy bộ nhớ (`stride`) của trục vừa mở rộng bằng `0` byte, nghĩa là đọc lặp lại đúng vùng nhớ cũ mà không tốn thêm RAM sao chép.\n\nKhác với `list` Python lưu một mảng con trỏ rời rạc tới từng object số, `ndarray` cấp phát một khối bộ nhớ liên tục theo thứ tự hàng (C-contiguous). Khi bạn cắt lát đều đặn như `base[1:3]` hay lấy cột `X[:, ::2]`, NumPy chỉ tạo một header mới trỏ vào cùng con trỏ bộ nhớ gốc kèm `offset` và `strides` đã chỉnh sửa, nên gọi là `view`. Ngược lại, khi dùng mặt nạ logic (`X[X[:, 0] >= 120.0]`) hoặc danh sách chỉ số rời rạc (`X[[0, 3, 5]]`), các phần tử không còn cách đều trong bộ nhớ nên NumPy bắt buộc cấp phát bản sao mới.\n\n## Tài liệu chính thức và tham khảo\n\n- NumPy Developers (`numpy-docs`), *NumPy fundamentals*, *Broadcasting*, *Data types (`dtype`)* và *Copies and views*.\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (`d2l`), *Dive into Deep Learning*, Chương 2, Mục 2.1: Data Manipulation."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Cơ chế hoạt động",
-        "id": "co-che-hoat-dong"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức cần nhớ",
-        "id": "cong-thuc-can-nho"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ cụ thể",
-        "id": "vi-du-cu-the"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Code minh họa",
-        "id": "code-minh-hoa"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào nên dùng và sai lầm thường gặp",
-        "id": "khi-nao-nen-dung-va-sai-lam-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Quy tắc Broadcasting, view theo stride và bộ nhớ liên tiếp",
-        "id": "dao-sau-quy-tac-broadcasting-view-theo-stride-va-bo-nho-lien-tiep"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 452,
-    "coreWords": 867,
-    "deepWords": 310,
-    "defaultWords": 1319,
-    "totalWords": 1629,
-    "quickMinutes": 4,
-    "coreMinutes": 9
+    "quickWords": 898,
+    "summaryWords": 98,
+    "practiceWords": 472,
+    "deepWords": 286,
+    "defaultWords": 996,
+    "totalWords": 1754,
+    "quickMinutes": 7,
+    "practiceMinutes": 10,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/fnd-02.svg",
   "quizzes": [
     {
       "id": "fnd-02-q1",
       "type": "single_choice",
-      "question": "Mảng `A` có kích thước `(4, 3)`. Theo quy tắc Broadcasting của NumPy, phép cộng `A + B` sẽ báo lỗi `ValueError` khi `B` có kích thước nào sau đây?",
+      "question": "Cho ma trận `X` kích thước `(600, 4)`. Khi gọi `X.mean(axis=1)` mà muốn lấy kết quả trừ trực tiếp cho `X` (chuẩn hóa theo từng hàng), cần truyền thêm tham số nào để không bị lỗi Broadcasting?",
       "options": [
-        "`(4, 1)`",
-        "`(1, 3)`",
-        "`(3,)`",
-        "`(4,)`"
+        "`ddof=1`",
+        "`keepdims=True` để giữ kích thước `(600, 1)`",
+        "`dtype=np.int64`",
+        "`axis=0` thay cho `axis=1`"
       ],
-      "correctAnswer": 3,
-      "explanation": "NumPy so khớp kích thước từ phải sang trái: chiều cuối của `(4, 3)` và `(4,)` là `3` và `4`, khác nhau và không bằng `1` nên không thể broadcast."
+      "correctAnswer": 1,
+      "explanation": "Mặc định `X.mean(axis=1)` trả về shape `(600,)`, không khớp chiều cuối `4` của `(600, 4)`. Bật `keepdims=True` giữ shape `(600, 1)` để Broadcasting mở rộng hợp lệ sang `(600, 4)`."
     },
     {
       "id": "fnd-02-q2",
       "type": "code_output",
-      "question": "Đoạn code NumPy sau in ra kết quả nào?\n```python\nimport numpy as np\na = np.array([10, 20, 30, 40])\ns = a[1:3]\ns[0] = 99\nprint(a[1])\n```",
+      "question": "Đoạn code NumPy sau in ra mảng `base` bằng bao nhiêu?\n```python\nimport numpy as np\nbase = np.array([10, 20, 30, 40])\nv = base[1:3]\nc = base[1:3].copy()\nv[0] = 99\nc[1] = -1\nprint(base.tolist())\n```",
       "options": [
-        "99",
-        "30",
-        "Báo lỗi ValueError",
-        "20"
+        "[10, 20, 30, 40]",
+        "[10, 99, -1, 40]",
+        "[99, 20, 30, 40]",
+        "[10, 99, 30, 40]"
       ],
-      "correctAnswer": 0,
-      "explanation": "Phép cắt lát `a[1:3]` trả về `view` dùng chung bộ nhớ với `a`, nên gán `s[0] = 99` đổi luôn `a[1]` thành `99`; cần gọi `.copy()` để tách rời."
+      "correctAnswer": 3,
+      "explanation": "Lát cắt `v = base[1:3]` là một `view` dùng chung bộ nhớ nên `v[0] = 99` ghi trực tiếp vào `base[1]`. Ngược lại, `c` là bản sao `.copy()` nên `c[1] = -1` không ảnh hưởng tới `base`."
     },
     {
       "id": "fnd-02-q3",
       "type": "true_false",
-      "question": "Cho ma trận `X` có kích thước `(5, 2)` gồm 5 mẫu dữ liệu và 2 đặc trưng. Lời gọi `X.mean(axis=0)` trả về mảng kích thước `(2,)` chứa trung bình của từng cột đặc trưng.",
+      "question": "Chuyển đổi một ma trận số thực lớn từ `np.float64` sang `np.float32` giúp giảm một nửa dung lượng RAM mà vẫn giữ nguyên `shape` của mảng.",
       "correctAnswer": true,
-      "explanation": "Đúng. Tham số `axis=0` gộp theo chiều dọc qua 5 hàng, giữ lại 2 cột nên kết quả có shape `(2,)`."
+      "explanation": "Đúng. Kiểu `float64` dùng 8 byte cho mỗi phần tử còn `float32` dùng 4 byte, nên `nbytes` giảm đúng 50% trong khi `shape` không thay đổi."
     },
     {
       "id": "fnd-02-q4",
       "type": "single_choice",
-      "question": "Cho `A` có shape `(3, 4)` và `B` có shape `(4, 2)`. Kết quả của `A @ B` và `A * B` lần lượt là gì?",
+      "question": "Nếu một cột đặc trưng trong ma trận `X` có tất cả giá trị giống hệt nhau (ví dụ đều bằng `5.0`, nên `std == 0.0`), điều gì xảy ra nếu ta tính `(X - mean) / std` mà không bảo vệ mẫu số?",
       "options": [
-        "Cả hai phép tính đều cho mảng có shape `(3, 2)`",
-        "`A @ B` có shape `(3, 2)`, còn `A * B` báo lỗi do không khớp shape",
-        "Cả hai phép tính đều cho mảng có shape `(4, 4)`",
-        "`A @ B` báo lỗi, còn `A * B` có shape `(3, 2)`"
+        "Cột đó xuất hiện giá trị `NaN` vì phép chia `0.0 / 0.0`",
+        "NumPy tự động gán toàn cột đó bằng `1.0`",
+        "Hàm `X.std(axis=0)` tự động bỏ qua cột đó",
+        "Mọi cột khác đều bị chuyển thành số nguyên"
       ],
-      "correctAnswer": 1,
-      "explanation": "Toán tử `@` nhân ma trận `(3, 4) @ (4, 2)` ra shape `(3, 2)`, còn `*` nhân từng phần tử nên báo lỗi vì hai shape không tương thích để broadcast."
+      "correctAnswer": 0,
+      "explanation": "Khi cột là hằng số, `X - mean` bằng `0.0` và `std` bằng `0.0`, phép chia `0.0 / 0.0` trong dấu phẩy động tạo `NaN`. Cần thay `std == 0.0` bằng `1.0` qua `np.where` trước khi chia."
     }
   ],
   "exercises": [
     {
       "id": "fnd-02-ex1",
-      "title": "Chuẩn hóa Min-Max theo từng cột bằng Broadcasting",
-      "prompt": "Viết hàm `min_max_scale_columns(X)` nhận một mảng NumPy 2D kích thước `(n, d)` và chuẩn hóa từng cột đặc trưng về đoạn `[0, 1]` bằng phép toán vector hóa (không dùng vòng lặp `for` của Python). Nếu `X` không phải mảng 2D hoặc bị rỗng thì ném `ValueError`. Nếu một cột có `max == min` thì toàn bộ cột đó nhận giá trị `0.0`.",
-      "starterCode": "import numpy as np\n\ndef min_max_scale_columns(X: np.ndarray) -> np.ndarray:\n    # Viết code vector hóa của bạn tại đây\n    pass\n\nsample = np.array([[2.0, 10.0, 5.0], [4.0, 20.0, 5.0], [6.0, 50.0, 5.0]])\nprint(min_max_scale_columns(sample).tolist())",
-      "sampleInput": "np.array([[2.0, 10.0, 5.0], [4.0, 20.0, 5.0], [6.0, 50.0, 5.0]])",
-      "sampleOutput": "[[0.0, 0.0, 0.0], [0.5, 0.25, 0.0], [1.0, 1.0, 0.0]]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích shape, axis, view và toán tử nhân NumPy",
+      "dataset": "Ma trận đặc trưng NumPy mẫu (5, 3)",
+      "prompt": "Đọc đoạn code NumPy dưới đây và điền câu trả lời vào dictionary trả về của hàm `analyze_numpy_snippet()`:\n1. `'axis0_shape'`: Chuỗi mô tả shape của `col_means = X.mean(axis=0)`.\n2. `'view_mutates_base'`: Bool cho biết sửa `sub[0, 0] = -1` có làm thay đổi `X` gốc không.\n3. `'row_norm_needs_keepdims'`: Bool cho biết phép tính `X - X.mean(axis=1)` có cần thêm `keepdims=True` để tránh lỗi shape không.\n4. `'matmul_operator'`: Ký tự toán tử nhân ma trận chuẩn giữa `(5, 3)` và `(3,)`.",
+      "starterCode": "import numpy as np\n\n# Đoạn code cần đọc:\n# X = np.ones((5, 3), dtype=np.float64)\n# col_means = X.mean(axis=0)\n# sub = X[:2, :2]\n# sub[0, 0] = -1.0\n# w = np.array([1.0, 2.0, 3.0])\n# row_centered = X - X.mean(axis=1, keepdims=True)\n# y_hat = X @ w\n\ndef analyze_numpy_snippet() -> dict:\n    return {\n        \"axis0_shape\": \"\",\n        \"view_mutates_base\": None,\n        \"row_norm_needs_keepdims\": None,\n        \"matmul_operator\": \"\",\n    }\n\nprint(analyze_numpy_snippet())",
+      "sampleInput": "Ma trận X shape (5, 3), vector w shape (3,)",
+      "sampleOutput": "{'axis0_shape': '(3,)', 'view_mutates_base': True, 'row_norm_needs_keepdims': True, 'matmul_operator': '@'}",
       "hints": [
-        "Kiểm tra `X.ndim != 2 or X.shape[0] == 0 or X.shape[1] == 0` để ném `ValueError`.",
-        "Tính `col_min = X.min(axis=0)` và `col_max = X.max(axis=0)` để thu được hai vector shape `(d,)`.",
-        "Tính `span = col_max - col_min`, dùng `np.where(span == 0.0, 1.0, span)` làm mẫu số an toàn rồi trả về `(X - col_min) / safe_span`."
+        "`axis=0` gộp 5 hàng theo từng cột, nên 3 cột sẽ cho vector có shape `(3,)`.",
+        "Slicing liên tục `X[:2, :2]` tạo `view` dùng chung vùng nhớ với `X`.",
+        "Phép nhân ma trận `(5, 3)` với `(3,)` dùng toán tử `@` thay cho `*`."
       ],
-      "solution": "import numpy as np\n\ndef min_max_scale_columns(X: np.ndarray) -> np.ndarray:\n    if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] == 0:\n        raise ValueError(\"Đầu vào X phải là mảng 2D không rỗng.\")\n    X_float = X.astype(np.float64, copy=False)\n    col_min = X_float.min(axis=0)\n    col_max = X_float.max(axis=0)\n    span = col_max - col_min\n    safe_span = np.where(span == 0.0, 1.0, span)\n    return (X_float - col_min) / safe_span",
+      "solution": "def analyze_numpy_snippet() -> dict:\n    return {\n        \"axis0_shape\": \"(3,)\",\n        \"view_mutates_base\": True,\n        \"row_norm_needs_keepdims\": True,\n        \"matmul_operator\": \"@\",\n    }",
+      "explanation": "Gộp dọc theo `axis=0` trên `(5, 3)` ra `(3,)`. Cắt lát `X[:2, :2]` tạo view nên làm đổi `X`. Trừ trung bình hàng cần `keepdims=True` để giữ `(5, 1)`, còn nhân ma trận dùng `@`.",
       "rubric": [
-        "Kiểm tra đúng điều kiện mảng 2D không rỗng và ném ValueError khi vi phạm.",
-        "Sử dụng axis=0 và broadcasting thay vì vòng lặp Python theo từng cột.",
-        "Xử lý an toàn cột hằng số (span == 0) để kết quả là 0.0 thay vì NaN."
+        "Xác định đúng shape sau `axis=0` reduction.",
+        "Nhận biết cơ chế dùng chung bộ nhớ của `view` và nhu cầu `keepdims=True`.",
+        "Phân biệt đúng toán tử nhân ma trận `@` với `*`."
+      ]
+    },
+    {
+      "id": "fnd-02-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi axis, chia 0 ở cột hằng số và nhân ma trận sai",
+      "dataset": "Ma trận đặc trưng mẫu có 1 cột hằng số",
+      "prompt": "Đoạn code chuẩn hóa và suy luận tuyến tính dưới đây mắc **3 lỗi NumPy nghiêm trọng**: (1) dùng sai `axis=1` thay vì `axis=0` khi chuẩn hóa cột, (2) không bảo vệ cột hằng số có `std == 0` gây `NaN`, và (3) dùng `X_norm * w` rồi trả về ma trận 2D thay vì nhân ma trận `X_norm @ w + b` ra vector 1D. Hãy viết lại hàm `fixed_numpy_predict(X, w, b)` trả về danh sách dự đoán làm tròn 4 chữ số.",
+      "starterCode": "# CẢNH BÁO: ĐOẠN CODE NÀY CÓ LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport numpy as np\n\n# Buggy code:\n# def bad_predict(X, w, b):\n#     mean = X.mean(axis=1)\n#     std = X.std(axis=1)\n#     X_norm = (X - mean) / std\n#     return X_norm * w + b\n\ndef fixed_numpy_predict(X: np.ndarray, w: np.ndarray, b: float) -> list[float]:\n    # Viết bản sửa hoàn chỉnh tại đây\n    pass\n\nX_sample = np.array([[1.0, 5.0], [1.0, 5.0], [5.0, 5.0], [5.0, 5.0]], dtype=np.float64)\nw_sample = np.array([1.5, 2.0], dtype=np.float64)\nprint(fixed_numpy_predict(X_sample, w_sample, 3.0))",
+      "sampleInput": "X_sample shape (4, 2) có cột 1 là hằng số 5.0, w = [1.5, 2.0], b = 3.0",
+      "sampleOutput": "[1.5, 1.5, 4.5, 4.5]",
+      "hints": [
+        "Tính `mean = X.mean(axis=0)` và `std = X.std(axis=0, ddof=0)` để chuẩn hóa từng cột.",
+        "Bảo vệ cột hằng số bằng `safe_std = np.where(std == 0.0, 1.0, std)` trước khi chia.",
+        "Tính dự đoán bằng `preds = X_norm @ w + b`, sau đó trả về `[round(float(v), 4) for v in preds]`."
+      ],
+      "solution": "import numpy as np\n\ndef fixed_numpy_predict(X: np.ndarray, w: np.ndarray, b: float) -> list[float]:\n    if X.ndim != 2 or w.ndim != 1 or X.shape[1] != w.shape[0]:\n        raise ValueError(\"Kích thước X hoặc w không hợp lệ.\")\n    mean = X.mean(axis=0)\n    std = X.std(axis=0, ddof=0)\n    safe_std = np.where(std == 0.0, 1.0, std)\n    X_norm = (X - mean) / safe_std\n    preds = X_norm @ w + b\n    return [round(float(v), 4) for v in preds]",
+      "explanation": "Dùng `axis=0` chuẩn hóa đúng từng đặc trưng; `np.where(std == 0.0, 1.0, std)` đưa cột hằng số về `0.0` thay vì `NaN`; và `@` thực hiện tích vô hướng từng hàng với `w` cho vector 1D `[1.5, 1.5, 4.5, 4.5]`.",
+      "rubric": [
+        "Sửa đúng sang `axis=0` với `ddof=0`.",
+        "Bảo vệ chia cho 0 bằng `np.where` khi cột có độ lệch chuẩn bằng 0.",
+        "Dùng `@` để tính `X_norm @ w + b` và kiểm tra shape đầu vào."
+      ]
+    },
+    {
+      "id": "fnd-02-ex3",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Lọc vector hóa, tính giá/m2 và tối ưu dtype trên dữ liệu nhà ở",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Đọc các cột `[area_m2, floor, price_billion]` từ `datasets/housing_prices.csv` vào ma trận NumPy `float64` kích thước `(600, 3)`. Viết hàm `analyze_large_apartments(arr)` dùng hoàn toàn phép toán vector hóa của NumPy (không dùng vòng lặp `for` hay `pandas`) để:\n1. Tạo mặt nạ lọc các căn có `area_m2 >= 100.0` và sao chép bằng `.copy()`.\n2. Tính vector `price_per_m2_million = (price * 1000.0) / area` cho nhóm căn nhà này.\n3. Trả về dictionary gồm `count_large`, `mean_price` (làm tròn 3 chữ số), `mean_price_per_m2` (làm tròn 2 chữ số) và `f32_nbytes` (dung lượng byte khi ép `arr` sang `np.float32`).",
+      "starterCode": "import csv\nfrom pathlib import Path\nimport numpy as np\n\ndef analyze_large_apartments(arr: np.ndarray) -> dict[str, float | int]:\n    # Áp dụng boolean mask, phép toán vector hóa và kiểm tra dtype tại đây\n    pass\n\nwith Path(\"datasets/housing_prices.csv\").open(\"r\", encoding=\"utf-8\") as f:\n    rows = [[float(r[\"area_m2\"]), float(r[\"floor\"]), float(r[\"price_billion\"])] for r in csv.DictReader(f)]\narr = np.asarray(rows, dtype=np.float64)\nprint(analyze_large_apartments(arr))",
+      "sampleInput": "Ma trận NumPy (600, 3) trích từ datasets/housing_prices.csv",
+      "sampleOutput": "{'count_large': 106, 'mean_price': 10.662, 'mean_price_per_m2': 88.91, 'f32_nbytes': 7200}",
+      "hints": [
+        "Lọc bằng mặt nạ logic: `mask = arr[:, 0] >= 100.0` và `sub = arr[mask].copy()`.",
+        "Tính đơn giá vector hóa: `ppm = (sub[:, 2] * 1000.0) / sub[:, 0]`.",
+        "Ép kiểu `arr.astype(np.float32).nbytes` để lấy dung lượng byte dạng `float32`."
+      ],
+      "solution": "import csv\nfrom pathlib import Path\nimport numpy as np\n\ndef analyze_large_apartments(arr: np.ndarray) -> dict[str, float | int]:\n    if arr.ndim != 2 or arr.shape[1] < 3:\n        raise ValueError(\"Mảng đầu vào phải là 2D có ít nhất 3 cột.\")\n    mask = arr[:, 0] >= 100.0\n    sub = arr[mask].copy()\n    ppm = (sub[:, 2] * 1000.0) / sub[:, 0]\n    return {\n        \"count_large\": int(sub.shape[0]),\n        \"mean_price\": round(float(np.mean(sub[:, 2])), 3),\n        \"mean_price_per_m2\": round(float(np.mean(ppm)), 2),\n        \"f32_nbytes\": int(arr.astype(np.float32).nbytes),\n    }",
+      "explanation": "Boolean mask lọc gọn 106 căn từ `100 m2` trở lên mà không cần vòng lặp Python; ép `float32` thu gọn ma trận `(600, 3)` xuống còn `600 * 3 * 4 = 7200` bytes.",
+      "rubric": [
+        "Dùng boolean masking và phép toán vector hóa trên cột thay cho vòng lặp.",
+        "Không sửa trực tiếp mảng `arr` gốc.",
+        "Tính đúng số lượng, giá trung bình, đơn giá m2 và `nbytes` của `float32`."
       ]
     }
   ],

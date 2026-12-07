@@ -1,120 +1,136 @@
-"""Lời giải bài tập DL-14: Cài đặt Conv2D đa kênh và MaxPool2D bằng NumPy."""
+"""Lời giải tham khảo DL-14 (4 dạng bài tập): CNN thực hành với PyTorch."""
 
 from __future__ import annotations
 
 import numpy as np
+import torch
+import torch.nn as nn
+from sklearn.datasets import load_digits
+from sklearn.model_selection import train_test_split
+from torch.utils.data import DataLoader, TensorDataset
 
 
-def _compute_out_dim(size_in: int, kernel_size: int, padding: int, stride: int) -> int:
-    """Tính kích thước đầu ra 1 chiều và kiểm tra tính hợp lệ."""
-    if size_in <= 0 or kernel_size <= 0 or stride <= 0 or padding < 0:
-        raise ValueError("size_in, kernel_size, stride phải > 0 và padding phải >= 0.")
-    out_dim = (size_in + 2 * padding - kernel_size) // stride + 1
-    if out_dim <= 0:
-        raise ValueError("Kích thước đầu ra <= 0; hãy kiểm tra lại kernel_size, stride, padding.")
-    return out_dim
+def trace_cnn_shapes() -> dict[str, object]:
+    """Dạng A (Đọc code): Tính chính xác tensor shape qua từng tầng CNN."""
+    # Input: (8, 3, 32, 32)
+    # Conv2d(3, 16, k=3, p=1, s=1) -> (8, 16, 32, 32)
+    # MaxPool2d(k=2, s=2) -> (8, 16, 16, 16)
+    # Conv2d(16, 32, k=3, p=1, s=2) -> (8, 32, 8, 8)
+    # AdaptiveAvgPool2d((1, 1)) -> (8, 32, 1, 1)
+    return {
+        "after_conv1": (8, 16, 32, 32),
+        "after_pool1": (8, 16, 16, 16),
+        "after_conv2": (8, 32, 8, 8),
+        "after_gap": (8, 32, 1, 1),
+    }
 
 
-def conv2d_nchw(
-    X: np.ndarray,
-    W: np.ndarray,
-    b: np.ndarray | None = None,
-    stride: int = 1,
-    padding: int = 0,
-) -> np.ndarray:
-    """Cài đặt tích chập 2D đa kênh trên tensor (N, C_in, H, W_in) bằng NumPy."""
-    x_arr = np.asarray(X, dtype=np.float64)
-    w_arr = np.asarray(W, dtype=np.float64)
+class FlexibleAdaptiveCNN(nn.Module):
+    """Dạng B (Chỉnh sửa code): Thêm Conv 1x1 nén kênh và AdaptiveAvgPool2d nhận mọi (H, W)."""
 
-    if x_arr.ndim != 4 or w_arr.ndim != 4:
-        raise ValueError("X phải có 4 chiều (N, C_in, H, W_in) và W phải có 4 chiều (C_out, C_in, K_h, K_w).")
-
-    n_batch, c_in, h_in, w_in = x_arr.shape
-    c_out, w_c_in, k_h, k_w = w_arr.shape
-    if n_batch == 0 or c_in == 0 or c_out == 0:
-        raise ValueError("Số lượng mẫu và số kênh phải lớn hơn 0.")
-    if c_in != w_c_in:
-        raise ValueError("Số kênh đầu vào của X và W phải khớp nhau.")
-    if stride <= 0 or padding < 0:
-        raise ValueError("stride phải >= 1 và padding phải >= 0.")
-
-    b_arr: np.ndarray | None = None
-    if b is not None:
-        b_arr = np.asarray(b, dtype=np.float64)
-        if b_arr.shape != (c_out,):
-            raise ValueError(f"bias b phải có dạng ({c_out},).")
-
-    h_out = _compute_out_dim(h_in, k_h, padding, stride)
-    w_out = _compute_out_dim(w_in, k_w, padding, stride)
-
-    if padding > 0:
-        x_padded = np.pad(
-            x_arr,
-            ((0, 0), (0, 0), (padding, padding), (padding, padding)),
-            mode="constant",
-            constant_values=0.0,
+    def __init__(self, in_channels: int = 3, num_classes: int = 5) -> None:
+        super().__init__()
+        self.backbone = nn.Sequential(
+            nn.Conv2d(in_channels, 32, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(32),
+            nn.ReLU(),
+            nn.Conv2d(32, 16, kernel_size=1, bias=False),  # Bottleneck 1x1 nén 32 -> 16 kênh
+            nn.BatchNorm2d(16),
+            nn.ReLU(),
+            nn.AdaptiveAvgPool2d((1, 1)),
         )
-    else:
-        x_padded = x_arr
+        self.head = nn.Linear(16, num_classes)
 
-    out = np.zeros((n_batch, c_out, h_out, w_out), dtype=np.float64)
-    for oh in range(h_out):
-        hs = oh * stride
-        for ow in range(w_out):
-            ws = ow * stride
-            patch = x_padded[:, :, hs : hs + k_h, ws : ws + k_w]
-            out[:, :, oh, ow] = np.einsum("nchw,ochw->no", patch, w_arr)
-
-    if b_arr is not None:
-        out += b_arr.reshape(1, c_out, 1, 1)
-    return out
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.head(torch.flatten(self.backbone(x), start_dim=1))
 
 
-def maxpool2d_nchw(
-    X: np.ndarray,
-    kernel_size: int = 2,
-    stride: int = 2,
-    padding: int = 0,
-) -> np.ndarray:
-    """Cài đặt Max Pooling 2D độc lập theo kênh cho tensor (N, C, H, W) bằng NumPy."""
-    x_arr = np.asarray(X, dtype=np.float64)
-    if x_arr.ndim != 4 or x_arr.shape[0] == 0 or x_arr.shape[1] == 0:
-        raise ValueError("X phải là tensor 4 chiều khác rỗng (N, C, H, W).")
+def fixed_cnn_image_forward(img_nhwc_uint8: np.ndarray) -> dict[str, object]:
+    """Dạng C (Debug): Sửa lỗi đưa ảnh (N, H, W, C) vào Conv2d, dùng view(-1) gộp nhầm trục N, thiếu float()."""
+    torch.manual_seed(42)
+    # Chuyển từ (N, H, W, C) uint8 sang (N, C, H, W) float32 trong [0, 1]
+    x_nchw = torch.from_numpy(img_nhwc_uint8).permute(0, 3, 1, 2).contiguous().float() / 255.0
+    net = nn.Sequential(
+        nn.Conv2d(3, 8, kernel_size=3, padding=1, bias=False),
+        nn.BatchNorm2d(8),
+        nn.ReLU(),
+        nn.AdaptiveAvgPool2d((1, 1)),
+        nn.Flatten(start_dim=1),  # Giữ nguyên trục batch N
+        nn.Linear(8, 4),
+    )
+    net.eval()
+    with torch.no_grad():
+        logits = net(x_nchw)
+    return {
+        "input_nchw_shape": tuple(x_nchw.shape),
+        "logits_shape": tuple(logits.shape),
+        "input_max": float(x_nchw.max().item()),
+    }
 
-    n_batch, channels, h_in, w_in = x_arr.shape
-    h_out = _compute_out_dim(h_in, kernel_size, padding, stride)
-    w_out = _compute_out_dim(w_in, kernel_size, padding, stride)
 
-    if padding > 0:
-        x_padded = np.pad(
-            x_arr,
-            ((0, 0), (0, 0), (padding, padding), (padding, padding)),
-            mode="constant",
-            constant_values=-np.inf,
+def compare_mlp_vs_cnn_shift() -> dict[str, dict[str, float]]:
+    """Dạng D (So sánh): So sánh DigitMLP và DigitCNN trên ảnh gốc và ảnh dịch 1px của load_digits."""
+    digits = load_digits()
+    images = (digits.images / 16.0).astype(np.float32)[:, None, :, :]
+    labels = digits.target.astype(np.int64)
+    X_tr, X_te, y_tr, y_te = train_test_split(images, labels, test_size=0.20, stratify=labels, random_state=42)
+
+    X_te_shift = np.zeros_like(X_te)
+    X_te_shift[:, :, :, 1:] = X_te[:, :, :, :-1]
+    X_te_t, y_te_t = torch.from_numpy(X_te), torch.from_numpy(y_te)
+    X_shift_t = torch.from_numpy(X_te_shift)
+
+    criterion = nn.CrossEntropyLoss()
+    results: dict[str, dict[str, float]] = {}
+
+    def make_mlp() -> nn.Module:
+        return nn.Sequential(nn.Flatten(1), nn.Linear(64, 48), nn.ReLU(), nn.Linear(48, 10))
+
+    def make_cnn() -> nn.Module:
+        return nn.Sequential(
+            nn.Conv2d(1, 12, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(12),
+            nn.ReLU(),
+            nn.MaxPool2d(2),
+            nn.Conv2d(12, 24, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(24),
+            nn.ReLU(),
+            nn.AdaptiveAvgPool2d((1, 1)),
+            nn.Flatten(1),
+            nn.Linear(24, 10),
         )
-    else:
-        x_padded = x_arr
 
-    out = np.zeros((n_batch, channels, h_out, w_out), dtype=np.float64)
-    for oh in range(h_out):
-        hs = oh * stride
-        for ow in range(w_out):
-            ws = ow * stride
-            window = x_padded[:, :, hs : hs + kernel_size, ws : ws + kernel_size]
-            out[:, :, oh, ow] = np.max(window, axis=(2, 3))
-    return out
+    for name, builder in [("MLP", make_mlp), ("CNN", make_cnn)]:
+        torch.manual_seed(42)
+        loader = DataLoader(TensorDataset(torch.from_numpy(X_tr), torch.from_numpy(y_tr)), batch_size=64, shuffle=True)
+        model = builder()
+        opt = torch.optim.AdamW(model.parameters(), lr=5e-3, weight_decay=1e-3)
+        for _ in range(15):
+            model.train()
+            for bx, by in loader:
+                opt.zero_grad(set_to_none=True)
+                criterion(model(bx), by).backward()
+                opt.step()
+        model.eval()
+        with torch.no_grad():
+            acc_orig = float((model(X_te_t).argmax(dim=1) == y_te_t).float().mean().item())
+            acc_shift = float((model(X_shift_t).argmax(dim=1) == y_te_t).float().mean().item())
+        results[name] = {
+            "params": sum(p.numel() for p in model.parameters()),
+            "acc_orig": round(acc_orig, 4),
+            "acc_shift_1px": round(acc_shift, 4),
+        }
+    return results
 
 
 if __name__ == "__main__":
-    x_sample = np.array(
-        [[[[1.0, 2.0, 0.0, 3.0], [4.0, 1.0, 2.0, 1.0], [0.0, 3.0, 1.0, 2.0], [2.0, 1.0, 0.0, 1.0]]]]
-    )
-    w_sample = np.array([[[[1.0, 0.0], [-1.0, 2.0]]]])
-    b_sample = np.array([1.0])
-
-    c_out = conv2d_nchw(x_sample, w_sample, b=b_sample, stride=1, padding=0)
-    p_out = maxpool2d_nchw(c_out, kernel_size=2, stride=1, padding=0)
-    print("conv_shape:", c_out.shape)
-    print("conv_row0:", c_out[0, 0, 0].astype(int).tolist())
-    print("pool_shape:", p_out.shape)
-    print("pool_vals:", p_out[0, 0].astype(int).tolist())
+    print("EX1:", trace_cnn_shapes())
+    torch.manual_seed(42)
+    acnn = FlexibleAdaptiveCNN(in_channels=3, num_classes=5)
+    acnn.eval()
+    with torch.no_grad():
+        o28 = acnn(torch.randn(2, 3, 28, 28))
+        o40 = acnn(torch.randn(2, 3, 40, 40))
+    print("EX2:", {"out_28": tuple(o28.shape), "out_40": tuple(o40.shape), "params": sum(p.numel() for p in acnn.parameters())})
+    print("EX3:", fixed_cnn_image_forward(np.full((4, 16, 16, 3), 255, dtype=np.uint8)))
+    print("EX4:", compare_mlp_vs_cnn_shift())

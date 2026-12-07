@@ -88,6 +88,26 @@ ALLOWED_CAPS_WORDS = {
     "UTF-8", "CSV", "SVG", "HTML", "Markdown", "KaTeX", "Vite", "React",
     "TypeScript", "MIT", "CC", "BY", "SA", "v1.0", "MIT", "Hugging", "Face",
     "Học", "Tùng", "Việt", "Nam", "Anh",
+    "FastAPI", "Streamlit", "Gradio", "Docker", "MLflow", "FAISS", "RAG", "LLM",
+    "Pydantic", "Polars", "Statsmodels", "Seaborn", "SHAP", "ARIMA", "SARIMA",
+    "GARCH", "HMM", "ETS", "HDBSCAN", "GMM", "OOF", "OCR", "Parquet", "Prompt",
+    "Tool", "Agent", "Agents", "Guardrails", "Hallucination", "Reranking", "Chunking",
+    "Ablation", "Backtesting", "Walk-forward", "Extra", "Trees", "Histogram",
+    "Stacking", "Blending", "Calibration", "Drift", "Serialization", "Inference",
+    "Structured", "Output", "Workflow", "Practice", "Coding", "Debug", "Debugging",
+    "Paper", "Baseline", "Limitations", "Checklist", "Starter", "Solution", "MLOps",
+    "FinML", "GenAI", "Joblib", "Transformers", "Sentence", "Imbalanced-learn",
+    "PyArrow", "Transfer", "Augmentation", "Detection", "Segmentation", "Instance",
+    "Backbone", "ResNet", "MobileNet", "EfficientNet", "Pretrained", "Submission",
+    "Experiment", "Tracking", "Monitoring", "Deployment", "Reproducibility",
+    "Study", "Case", "Venv", "SQLite", "Residual", "Residuals", "Volatility",
+    "Lag", "Rolling", "Semantic", "Sentiment", "Tokenization", "Vector",
+    "Embedding", "Embeddings", "Retrieval", "Metric", "Metrics", "Threshold",
+    "Leakage", "Overfitting", "Underfitting", "Bias", "Variance", "Loss",
+    "Optimizer", "Epoch", "Tensor", "Tensors", "Cross-Validation", "Target-Encoding",
+    "TestClient", "LightGBM", "XGBoost", "CatBoost", "SciPy", "Optuna", "PEFT",
+    "Injection", "Evaluation", "Selection", "Calling", "Workflows", "Abstract",
+    "Method", "BPE", "WordPiece", "BERT", "PhoBERT", "OpenAI", "PyTorch",
 }
 
 VIETNAMESE_LOWER_WORDS = {
@@ -186,7 +206,11 @@ def extract_json_strings(obj: object, prefix: str = "") -> list[tuple[int, str]]
     items: list[tuple[int, str]] = []
     if isinstance(obj, dict):
         for k, v in obj.items():
-            if k in {"starterCode", "code", "sampleInput", "sampleOutput", "latex", "formula", "solution", "minimalCode"}:
+            if k in {
+                "starterCode", "code", "sampleInput", "sampleOutput", "latex",
+                "formula", "solution", "minimalCode", "buggyCode", "fixedCode",
+                "snippet", "errorMessage",
+            }:
                 continue
             items.extend(extract_json_strings(v, f"{prefix}.{k}"))
     elif isinstance(obj, list):

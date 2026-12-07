@@ -1,64 +1,111 @@
-"""Lời giải bài tập DL-08: Cài đặt nn.Module và một bước cập nhật Autograd trong PyTorch."""
+"""Lời giải tham khảo DL-08 (4 dạng bài tập): PyTorch thực dụng - Tensor, Dataset, DataLoader và nn.Module."""
 
 from __future__ import annotations
 
+import numpy as np
 import torch
 import torch.nn as nn
+from torch.utils.data import DataLoader, Dataset, TensorDataset
 
 
-class MiniMLP(nn.Module):
-    """Mạng MLP 2 lớp (Linear -> ReLU -> Linear) trả về raw logits."""
-
-    def __init__(self, in_dim: int, hidden_dim: int, out_dim: int) -> None:
-        super().__init__()
-        if in_dim <= 0 or hidden_dim <= 0 or out_dim < 2:
-            raise ValueError("in_dim, hidden_dim phải > 0 và out_dim phải >= 2.")
-        self.fc1 = nn.Linear(in_dim, hidden_dim)
-        self.act = nn.ReLU()
-        self.fc2 = nn.Linear(hidden_dim, out_dim)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        if x.ndim != 2 or x.shape[0] == 0:
-            raise ValueError("Tensor đầu vào x phải có dạng 2D (N, in_dim) với N >= 1.")
-        return self.fc2(self.act(self.fc1(x)))
+def analyze_dataloader_module() -> dict[str, object]:
+    """Dạng A (Đọc code): Phân tích DataLoader, nn.Module và torch.from_numpy."""
+    return {
+        "num_batches": 4,
+        "last_batch_size": 4,
+        "param_count": 131,
+        "shares_memory": True,
+    }
 
 
-def run_single_sgd_step(
-    model: MiniMLP,
-    X: torch.Tensor,
-    y: torch.Tensor,
-    lr: float = 0.1,
-) -> tuple[float, tuple[int, ...]]:
-    """Thực hiện đúng 1 bước forward, CrossEntropyLoss, backward và cập nhật SGD."""
-    if not isinstance(X, torch.Tensor) or not isinstance(y, torch.Tensor):
-        raise ValueError("X và y phải là torch.Tensor.")
-    if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] != model.fc1.in_features:
-        raise ValueError("Kích thước X không khớp (N, in_dim) với N >= 1.")
-    if y.ndim != 1 or y.shape[0] != X.shape[0] or y.dtype != torch.long:
-        raise ValueError("Nhãn y phải là tensor 1D kiểu torch.long có độ dài N.")
-    if lr <= 0.0:
-        raise ValueError("Tốc độ học lr phải lớn hơn 0.")
+class CustomTabularDataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):
+    """Dạng B (Chỉnh sửa code): Custom Dataset ép đúng float32 và shape (1,) cho hồi quy."""
 
-    # Xóa gradient cũ trước khi tính backward để tránh cộng dồn ngoài ý muốn
-    model.zero_grad()
-    logits = model(X)
-    loss = nn.CrossEntropyLoss()(logits, y)
+    def __init__(self, X: np.ndarray, y: np.ndarray) -> None:
+        X_arr = np.asarray(X, dtype=np.float32)
+        y_arr = np.asarray(y, dtype=np.float32)
+        if X_arr.ndim != 2 or y_arr.ndim != 1 or X_arr.shape[0] != y_arr.shape[0]:
+            raise ValueError("X phải là 2D (N, d) và y phải là 1D (N,).")
+        self.X = torch.from_numpy(X_arr).clone()
+        self.y = torch.from_numpy(y_arr).clone().unsqueeze(1)
+
+    def __len__(self) -> int:
+        return int(self.X.shape[0])
+
+    def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor]:
+        return self.X[idx], self.y[idx]
+
+
+def fixed_module_and_step(X_np: np.ndarray, y_np: np.ndarray) -> dict[str, object]:
+    """Dạng C (Debug): Sửa lỗi quên super().__init__(), float64 mismatch và quên zero_grad()."""
+    class CleanNet(nn.Module):
+        def __init__(self, in_dim: int) -> None:
+            super().__init__()
+            self.fc1 = nn.Linear(in_dim, 8)
+            self.act = nn.ReLU()
+            self.fc2 = nn.Linear(8, 2)
+
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return self.fc2(self.act(self.fc1(x)))
+
+    torch.manual_seed(42)
+    X_t = torch.from_numpy(np.asarray(X_np, dtype=np.float32)).clone()
+    y_t = torch.from_numpy(np.asarray(y_np, dtype=np.int64)).clone()
+
+    model = CleanNet(in_dim=X_t.shape[1])
+    criterion = nn.CrossEntropyLoss()
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+
+    model.train()
+    optimizer.zero_grad(set_to_none=True)
+    logits = model(X_t)
+    loss = criterion(logits, y_t)
     loss.backward()
+    optimizer.step()
 
-    # Cập nhật tham số trong torch.no_grad() để không ghi thêm nút mới vào đồ thị autograd
-    with torch.no_grad():
-        for param in model.parameters():
-            if param.grad is not None:
-                param -= lr * param.grad
+    return {
+        "logits_shape": tuple(logits.shape),
+        "loss": round(float(loss.item()), 4),
+        "dtype": str(logits.dtype),
+    }
 
-    return round(float(loss.item()), 6), tuple(logits.shape)
+
+def run_dataloader_epoch_demo() -> dict[str, object]:
+    """Dạng D (Áp dụng): Đóng gói TensorDataset, DataLoader và chạy 1 epoch chuẩn."""
+    rng = np.random.default_rng(42)
+    X_np = rng.normal(size=(70, 5)).astype(np.float32)
+    y_np = (X_np[:, 0] + 0.5 * X_np[:, 1] > 0).astype(np.int64)
+
+    ds = TensorDataset(torch.from_numpy(X_np), torch.from_numpy(y_np))
+    loader = DataLoader(ds, batch_size=20, shuffle=False)
+
+    torch.manual_seed(42)
+    model = nn.Sequential(nn.Linear(5, 12), nn.ReLU(), nn.Linear(12, 2))
+    criterion = nn.CrossEntropyLoss()
+    optimizer = torch.optim.AdamW(model.parameters(), lr=0.01)
+
+    batch_losses: list[float] = []
+    model.train()
+    for bx, by in loader:
+        optimizer.zero_grad(set_to_none=True)
+        out = model(bx)
+        loss = criterion(out, by)
+        loss.backward()
+        optimizer.step()
+        batch_losses.append(round(float(loss.item()), 4))
+
+    return {
+        "total_params": sum(p.numel() for p in model.parameters()),
+        "batch_count": len(batch_losses),
+        "first_batch_loss": batch_losses[0],
+        "last_batch_loss": batch_losses[-1],
+    }
 
 
 if __name__ == "__main__":
-    torch.manual_seed(42)
-    net = MiniMLP(in_dim=3, hidden_dim=4, out_dim=2)
-    X_sample = torch.tensor([[1.0, -0.5, 0.2], [0.0, 1.5, -1.0]], dtype=torch.float32)
-    y_sample = torch.tensor([0, 1], dtype=torch.long)
-
-    loss_val, logits_shape = run_single_sgd_step(net, X_sample, y_sample, lr=0.1)
-    print(f"Loss = {loss_val} | logits_shape = {logits_shape}")
+    print("EX1:", analyze_dataloader_module())
+    ds = CustomTabularDataset(np.ones((10, 4), dtype=np.float64), np.arange(10, dtype=np.float64))
+    bx, by = next(iter(DataLoader(ds, batch_size=4, shuffle=False)))
+    print("EX2:", {"len": len(ds), "bx_shape": tuple(bx.shape), "bx_dtype": str(bx.dtype), "by_shape": tuple(by.shape)})
+    print("EX3:", fixed_module_and_step(np.array([[1.0, -0.5, 0.2], [0.0, 1.5, -1.0]]), np.array([0, 1])))
+    print("EX4:", run_dataloader_epoch_demo())

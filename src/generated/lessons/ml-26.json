@@ -1,157 +1,248 @@
 {
   "id": "ml-26",
   "slug": "end-to-end-ml-project",
-  "course": "machine-learning",
-  "order": 26,
-  "title": "Dự án Machine Learning hoàn chỉnh: Phát hiện gian lận",
-  "englishTitle": "End-to-end Machine Learning Project",
+  "course": "kaggle-applied",
+  "order": 4,
+  "title": "Case Study Imbalanced Classification: Phát hiện gian lận",
+  "englishTitle": "Fraud Detection Imbalanced Case Study",
   "difficulty": "intermediate",
   "estimatedMinutes": 18,
   "prerequisites": [
     "ml-14",
     "ml-19",
     "ml-20",
-    "ml-21"
+    "kag-01"
   ],
   "tags": [
     "project",
     "fraud-detection",
-    "end-to-end"
+    "imbalanced",
+    "cost-matrix"
   ],
   "sources": [
     "islp",
     "sklearn",
     "gbdt-docs"
   ],
+  "libraries": [
+    "pandas",
+    "scikit-learn",
+    "lightgbm",
+    "optuna"
+  ],
+  "objectives": [
+    "Xây dựng giải pháp hoàn chỉnh cho dữ liệu gian lận lệch lớp với ma trận chi phí FN/FP bất đối xứng.",
+    "Chạy 5-fold StratifiedKFold OOF, Feature Engineering + OOF Target Encoding trong Pipeline và tối ưu ngưỡng chi phí."
+  ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\nBài học cuối khóa này triển khai một **dự án Machine Learning hoàn chỉnh** từ đầu đến cuối cho bài toán phát hiện gian lận thẻ tín dụng (~`1.44%` giao dịch dương), kết nối các trụ cột `ml-14`, `ml-19`, `ml-20` và `ml-21`. Nó giải quyết bài toán lệch lớp có chi phí sai sót bất đối xứng ngoài thực tế: bỏ sót một ca gian lận mất $C_{\\mathrm{FN}} = 200\\text{ USD}$, trong khi kiểm tra một cảnh báo giả chỉ tốn $C_{\\mathrm{FP}} = 10\\text{ USD}$, khiến Accuracy và ngưỡng `0.50` gây thiệt hại nặng.\n\nQuy trình chuẩn khóa kín `20%` tập `Test` phân tầng ngay từ đầu, chạy **5-fold `StratifiedKFold` Out-of-Fold (OOF)** trên `80%` `Dev`, đóng gói đặc trưng hành vi (`log_amount`, `amount_ratio`, cờ đêm/quốc tế) và **5-fold OOF Smoothed Target Encoding** vào trong `Pipeline`, rồi nâng cấp từ `LogReg Baseline` đến `LogReg + FE/TE` và `LightGBM` tinh chỉnh `Optuna`. Thay vì giữ ngưỡng `0.50`, hệ thống quét ngưỡng $\\tau^*$ trên OOF để cực tiểu hóa tổng chi phí và tối đa **Net Savings**:\n\n$$\n\\mathrm{Cost}(\\tau) = \\mathrm{FN}(\\tau) \\cdot C_{\\mathrm{FN}} + \\mathrm{FP}(\\tau) \\cdot C_{\\mathrm{FP}}, \\qquad \\mathrm{Savings}(\\tau) = \\mathrm{Cost}_{\\text{no-model}} - \\mathrm{Cost}(\\tau)\n$$\n\nSau khi khóa $\\tau^*$, mô hình được huấn luyện lại trên toàn bộ `Dev` và kiểm chứng đúng một lần trên `Test`.\n\n![Sơ đồ quy trình dự án Machine Learning hoàn chỉnh phát hiện gian lận thẻ tín dụng](/diagrams/ml-26.svg)\n\n**Quan sát hình:** Ở khối 1 bên trái, theo dõi việc tách phân tầng `80% Dev` (`4,000` mẫu) và đóng băng `20% Test` (`1,000` mẫu) ngay từ đầu. Ở khối 2 ở giữa, quan sát `Pipeline` chống rò rỉ trong từng fold cùng đà tăng vọt của `OOF PR-AUC` từ mốc `LogReg Base` qua bước thêm Feature Engineering miền đến `LightGBM Optuna`. Ở khối 3 bên phải, xem bước tối ưu `Cost = 200*FN + 10*FP` để khóa ngưỡng thấp `tau*` trên OOF trước khi kiểm chứng một lần trên `Test`.\n\n**Khi nào nên dùng và ví dụ đơn giản:** Áp dụng khuôn mẫu 7 bước này cho mọi bài toán bảng lệch lớp có chi phí bất đối xứng (gian lận, rời bỏ khách hàng, rủi ro tín dụng); ưu tiên `LightGBM + FE/TE` khi cần hiệu năng tối đa và giữ `LogReg + FE/TE` khi cần giải thích tuyến tính chặt chẽ. Trên `5,000` giao dịch trong `ml-26.py`, `OOF PR-AUC` tăng từ `0.1510` (`LogReg Baseline`) lên `0.3616` (`LogReg + FE/TE`), `0.4167` (`LightGBM`) và `0.4235` (`LightGBM Optuna`, đạt `OOF Savings = $8,060` tại $\\tau^* = 0.0292$). Mở tập `Test` (`1,000` mẫu, `14` gian lận, thiệt hại gốc `$2,800`), $\\tau^* = 0.0292$ nâng `Recall` từ `0.2143` (tại `tau=0.50`) lên `0.5714` (`TP=8, FP=29, FN=6`) và tăng `Savings` từ `$580` lên `$1,310`.",
-    "core": "## Đặc trưng miền, Target Encoding an toàn và hàm chi phí\n\nVới giao dịch $i$ có giá trị $a^{(i)} > 0$ và chi tiêu trung bình lịch sử của chủ thẻ $\\bar{a}_{\\text{user}}^{(i)} > 0$, ta thiết kế các đặc trưng hành vi (`ml-21`) kết hợp cùng **Smoothed Target Encoding** cho `merchant_category` (làm mịn Bayes với $m = 10$ và $\\bar{y}_{\\text{train}}$):\n\n$$\n\\text{log\\_amount}^{(i)} = \\ln\\left(1 + a^{(i)}\\right), \\qquad \\text{amount\\_ratio}^{(i)} = \\frac{a^{(i)}}{\\bar{a}_{\\text{user}}^{(i)} + \\epsilon}, \\qquad \\mathrm{TE}(c) = \\frac{s_c + m \\cdot \\bar{y}_{\\text{train}}}{n_c + m}\n$$\n\nTrong đó $\\epsilon = 10^{-6}$ tránh chia cho `0`, $n_c$ và $s_c$ là số giao dịch và số ca gian lận của danh mục $c$ trong tập huấn luyện của fold (khi $n_c = 0$, $\\mathrm{TE}(c) = \\bar{y}_{\\text{train}}$). Các biến hành vi khác gồm `log_distance`, cờ giao dịch đêm `is_night` (từ `0h` đến `5h`), cờ tốc độ cao quốc tế `high_velocity_intl` và `night_online_ratio` được tính độc lập trên từng hàng mà không sử dụng nhãn. Tại ngưỡng quyết định $\\tau \\in (0, 1)$, tổng chi phí vận hành và tiết kiệm ròng (**Net Savings**) so với kịch bản không dùng mô hình ($\\mathrm{Cost}_{\\text{no-model}} = n_1 \\cdot C_{\\mathrm{FN}}$) được định nghĩa bởi:\n\n$$\n\\mathrm{Cost}(\\tau) = \\mathrm{FN}(\\tau) \\cdot C_{\\mathrm{FN}} + \\mathrm{FP}(\\tau) \\cdot C_{\\mathrm{FP}}, \\qquad \\mathrm{Savings}(\\tau) = \\mathrm{Cost}_{\\text{no-model}} - \\mathrm{Cost}(\\tau)\n$$\n\nVới $C_{\\mathrm{FN}} = 200\\text{ USD}, C_{\\mathrm{FP}} = 10\\text{ USD}$, ngưỡng Bayes lý thuyết $\\tau_{\\text{Bayes}} \\approx \\frac{10}{10 + 200} = 0.0476$ nhỏ hơn rất nhiều so với `0.50`.\n\n**Ví dụ tính tay Feature Engineering, TE và chi phí theo ngưỡng (`ml-26.py`):**\n- **Đặc trưng và TE ngoài fold**: Trong train fold, danh mục `\"electronics\"` có $n_c = 3$ giao dịch với $s_c = 1$ ca gian lận, tỷ lệ nền $\\bar{y}_{\\text{train}} = 0.015$, làm mịn $m = 10$. Với một giao dịch validation có `amount = 999.0, user_avg_amount = 125.0, merchant_category = \"electronics\"`: ta tính `log_amount` $= \\ln(1000) \\approx 6.9078$, `amount_ratio` $= 999 / 125 = 7.9920$, và $\\mathrm{TE}(\\text{electronics}) = \\frac{1 + 10 \\times 0.015}{3 + 10} = \\frac{1.15}{13} \\approx 0.0885$.\n- **So sánh hai ngưỡng trên $n = 100$ giao dịch ($n_1 = 2$ gian lận, thiệt hại gốc `$400`)**: Tại $\\tau_1 = 0.50$ (`TP=1, FN=1, FP=1`), `Prec=0.50, Rec=0.50, F1=0.50, F2=0.50`, chi phí `$210` (`Savings = $190`). Tại $\\tau_2 = 0.25$ (`TP=2, FN=0, FP=5`), dù `F1` hạ còn `0.4444` (`Prec=0.2857, Rec=1.0`), nhưng `F2` tăng lên `0.6667`, chi phí giảm còn `$50` và tiết kiệm tới `$350` (gần gấp đôi $\\tau_1$).\n\n## Quy trình 7 bước và thực hành Pipeline OOF chống rò rỉ\n\nToàn bộ dự án đi theo bảy bước: (1) chốt mục tiêu chi phí bất đối xứng và `SEED = 42`; (2) EDA và tách phân tầng `80% Dev / 20% Test`, đóng băng `Test`; (3) dựng `LogReg Baseline` trên 5-fold `StratifiedKFold` OOF; (4) đưa `FraudFeatureEngineer` (tỷ lệ chi tiêu, logarit, cờ đêm/tốc độ cao quốc tế và 5-fold OOF `merchant_te`) vào `Pipeline`; (5) nâng cấp sang `LightGBM` và phân tích sai số `FN`, `FP` trên OOF; (6) dùng `Optuna` tối ưu OOF PR-AUC và khóa ngưỡng $\\tau^*$ cực tiểu hóa chi phí; (7) fit lại trên trọn bộ `Dev` và kiểm chứng một lần trên `Test`.\n\nĐoạn code sau trích từ lớp `FraudFeatureEngineer` trong [ml-26.py](file:///c:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/machine-learning/ml-26.py), thực hiện 5-fold OOF Target Encoding nội bộ trong `fit_transform` để nhãn mẫu huấn luyện không tự lọt vào đặc trưng của chính nó:\n\n```python\ndef fit_transform(self, X: pd.DataFrame, y: np.ndarray | pd.Series | None = None) -> pd.DataFrame:\n    y_arr = np.asarray(y, dtype=np.float64)\n    out = self._add_stateless_features(X)\n    oof_te = np.empty(len(X), dtype=np.float64)\n    skf = StratifiedKFold(n_splits=self.n_splits, shuffle=True, random_state=self.random_state)\n    cats = X[\"merchant_category\"].values\n    for tr_idx, val_idx in skf.split(X, y_arr):\n        te_map, g_mean = self._compute_te_map(cats[tr_idx], y_arr[tr_idx])\n        oof_te[val_idx] = pd.Series(cats[val_idx]).map(te_map).fillna(g_mean).to_numpy()\n    out[\"merchant_te\"] = oof_te\n    self.fit(X, y_arr)  # Lưu bảng ánh xạ toàn fold cho bước transform() trên Val / Test\n    return out\n```\n\nTrên `5,000` giao dịch tổng hợp (`72` gian lận = `1.44%`, số tiền trung vị `$42.59` ở gian lận so với `$36.25` ở hợp lệ, tỷ lệ quốc tế ở nhóm gian lận tới `51.39%` so với `12.78%` ở nhóm hợp lệ, danh mục rủi ro cao nhất là `electronics 2.22%` và `travel 2.12%` so với `gaming 0.49%`; tách `Dev = 4,000` có `58` gian lận và `Test = 1,000` có `14` gian lận), bảng đối chiếu trên cùng 5-fold OOF cho thấy bước nhảy chất lượng qua từng giai đoạn:\n\n| Giai đoạn / Mô hình (`ml-26.py`) | OOF PR-AUC | OOF ROC-AUC | OOF $F_2$ | Net Savings trên Dev |\n| --- | --- | --- | --- | --- |\n| `LogReg Baseline` (chỉ biến thô) | `0.1510` | `0.8537` | `0.3059` | `$3,670` |\n| `LogReg + FE/TE` (tạo đặc trưng + 5-fold OOF TE) | `0.3616` | `0.9109` | `0.4251` | `$6,200` |\n| `LightGBM + FE/TE` (cấu hình chuẩn) | `0.4167` | `0.9267` | `0.5448` | `$7,640` |\n| `LightGBM Optuna` (8 vòng TPE tối ưu OOF PR-AUC) | `0.4235` | `—` | `0.5690` | `$8,060` tại $\\tau^* = 0.0292$ |\n\n- **Lưu ý thực nghiệm khi tối ưu xếp hạng với Optuna**: Trong cấu hình LightGBM của `ml-26.py`, cần bật `\"subsample\": 0.85` kèm `\"subsample_freq\": 1` để lấy mẫu con theo dòng có hiệu lực; đồng thời tăng nhẹ `OOF PR-AUC` từ `0.4167` lên `0.4235` giúp xếp hạng tổng quát tốt hơn trên toàn miền xác suất, nhưng không mặc nhiên đảm bảo mọi trial tăng PR-AUC đều tăng `Net Savings` tại một điểm cắt đơn lẻ, nên sau khi chốt siêu tham số ta bắt buộc quét lại ngưỡng $\\tau^*$ theo hàm chi phí.\n- **Phân tích sai số OOF (`58` gian lận ở `Dev`)**: Mô hình bắt được `TP = 47` với `59.57%` là giao dịch quốc tế và tần suất trung bình `2.32` lần/giờ; đồng thời bỏ sót `FN = 11` với chỉ `18.18%` quốc tế và `median_ratio = 0.88` (thấp hơn `1.28` ở nhóm `TP`), tức các ca gian lận nội địa giả dạng thói quen bình thường. Ở chiều ngược lại, `FP = 134` cảnh báo giả có trung vị `$51.52` và `30.60%` quốc tế, gợi ý bổ sung đặc trưng lịch sử thiết bị (device fingerprint) và vị trí người dùng ở vòng cải tiến tiếp theo.\n- **Kiểm chứng một lần duy nhất trên tập `Test` (`1,000` mẫu, `14` gian lận, thiệt hại gốc `$2,800`)**:\n  - Giữ ngưỡng mặc định `tau = 0.5000`: chỉ bắt `3/14` ca (`Precision = 0.6000, Recall = 0.2143, F1 = 0.3158, Cost = $2,220, Savings = $580`) vì xác suất tự nhiên bám sát tỷ lệ nền `1.44%`.\n  - Áp dụng ngưỡng `tau* = 0.0292` khóa từ OOF: đạt `Test PR-AUC=0.3806`, `ROC-AUC=0.8774`, `Precision=0.2162`, `Recall=0.5714`, `F1=0.3137`, `F2=0.4301` (`TP=8, FP=29, FN=6, TN=957`), giảm tổng chi phí xuống `$1,490` và đạt **`Savings=$1,310`** (giảm `46.8%` chi phí rủi ro).\n\n## Khi nào áp dụng và lỗi thường gặp\n\nKhuôn mẫu 7 bước này áp dụng trực tiếp cho mọi bài toán dữ liệu bảng lệch lớp có chi phí sai sót bất đối xứng như gian lận tài chính, dự đoán rời bỏ khách hàng, chấm điểm rủi ro tín dụng, phát hiện lỗi dây chuyền sản xuất và sàng lọc y tế. Về lựa chọn mô hình, LightGBM kết hợp Feature Engineering miền và tối ưu ngưỡng chi phí trên OOF thường cân bằng nhất về tốc độ lẫn độ chính xác; riêng `LogReg + FE/TE` vẫn rất đáng giá khi quy định kiểm toán yêu cầu giải thích rõ từng hệ số tuyến tính.\n\nBa lỗi nghiêm trọng nhất cần tránh trong dự án cuối khóa: (1) đo thành công bằng Accuracy hay giữ cứng `tau = 0.50` khiến Recall sụp đổ; (2) tinh chỉnh Optuna hoặc quét ngưỡng $\\tau^*$ dựa trên phản hồi của tập `Test`; và (3) tính `merchant_te`, `StandardScaler` hay lọc ngoại lai trên toàn bộ `Dev` trước khi chia `StratifiedKFold` thay vì đóng gói vào `Pipeline`.",
-    "summary": "## Kiến thức cần nhớ\n\n- Dự án lệch lớp luôn bắt đầu từ ma trận chi phí bất đối xứng ($C_{\\mathrm{FN}}$ so với $C_{\\mathrm{FP}}$), dùng PR-AUC để xếp hạng và hàm chi phí để khóa ngưỡng $\\tau^*$ trên OOF.\n- Luôn dựng baseline đơn giản trước rồi mới nâng cấp Feature Engineering miền và mô hình phi tuyến LightGBM trên cùng bộ fold `StratifiedKFold`.\n- Đóng gói 5-fold OOF Target Encoding bên trong `fit_transform` của `Pipeline` để triệt tiêu cả target leakage lẫn fold leakage.\n- Phân tích sai số (`FN` và `FP`) trên OOF chỉ ra điểm mù dữ liệu cần thu thập thêm trước khi mở khóa tập `Test` đúng một lần ở bước cuối.",
-    "deep": "## Đào sâu: Rò rỉ OOF lồng nhau và các giới hạn khi đưa lên Production\n\nMột chi tiết tinh tế trong `FraudFeatureEngineer` là vì sao phải chạy **5-fold OOF nội bộ ngay bên trong `fit_transform`** của từng fold CV bên ngoài? Nếu trong một fold ngoài ta tính bảng Target Encoding trên toàn bộ train fold đó rồi dùng ngay chính bảng đó để biến đổi train fold, những giao dịch gian lận hiếm ở các danh mục nhỏ sẽ mang dấu vết nhãn của chính nó, làm LightGBM đặt ngưỡng chia thiên vị lên cột `merchant_te` và tạo hiệu ứng lệch phân phối giữa `merchant_te` trên train fold (rò rỉ nhẹ) với `val fold` (sạch hoàn toàn). Chạy OOF lồng nhau đảm bảo phân phối `merchant_te` ở train khớp với phân phối ngoài mẫu của validation và test.\n\nKhi đưa mô hình phát hiện gian lận từ thực nghiệm lên hệ thống vận hành thật (Production), cần giải quyết thêm ba thách thức vượt ra ngoài tập dữ liệu tĩnh:\n1. **Dịch chuyển khái niệm (Concept Drift)**: Kẻ gian liên tục đổi kịch bản né luật cũ, đòi hỏi giám sát phân phối xác suất đầu ra hàng tuần (PSI) và tái huấn luyện định kỳ theo cửa sổ trượt thời gian (`TimeSeriesSplit` ở `ml-18` thay cho `StratifiedKFold` khi có dấu thời gian thực).\n2. **Độ trễ nhãn và thiên lệch chọn mẫu (Label Delay & Selection Bias)**: Nhãn gian lận thật thường chỉ về sau nhiều ngày hoặc nhiều tuần khi chủ thẻ khiếu nại (`chargeback`); đồng thời với các giao dịch bị hệ thống chặn tự động, ta không biết chắc chúng có thật sự gian lận nếu được cho qua hay không, cần dành một tỷ lệ nhỏ lưu lượng kiểm tra ngẫu nhiên để hiệu chuẩn lại.\n3. **Hàm chi phí phụ thuộc giá trị giao dịch**: Thay vì đặt cố định $C_{\\mathrm{FN}} = 200\\text{ USD}$, các hệ thống thực tế tối ưu kỳ vọng thiệt hại theo từng giao dịch $C_{\\mathrm{FN}}^{(i)} = \\text{amount}^{(i)}$ để ưu tiên chặn các giao dịch giá trị cao.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 4 (Classification, Thresholding) và Chương 5 (Resampling Methods).\n- scikit-learn developers (nguồn `sklearn`), *Pipelines and composite estimators* (`Pipeline`, `ColumnTransformer`), *Cross-validation* (`StratifiedKFold`) và *Metrics* (`average_precision_score`, `precision_recall_curve`).\n- LightGBM & Optuna Documentation (nguồn `gbdt-docs`), *LightGBM Parameters Tuning for Imbalanced Data* (`max_depth`, `num_leaves`, `min_child_samples`) và *Optuna TPESampler*."
+    "quick": "## Bài toán thực tế\n\nMột hệ thống thanh toán thẻ tín dụng xử lý hàng nghìn giao dịch mỗi ngày nhưng tỷ lệ gian lận thực tế chỉ chiếm khoảng `1.44%`. Nếu áp dụng cách làm thông thường là tối ưu `Accuracy` và giữ nguyên ngưỡng quyết định mặc định $\\tau = 0.50$, mô hình hoàn toàn có thể đạt `98.55%` Accuracy bằng cách đoán tất cả đều hợp lệ (`Recall = 0%`) và gây thiệt hại tài chính toàn phần. Trong thực tế vận hành, bỏ sót một ca gian lận tốn trung bình $C_{\\mathrm{FN}} = 200\\text{ USD}$, trong khi kiểm tra một cảnh báo giả chỉ tốn $C_{\\mathrm{FP}} = 10\\text{ USD}$ (tỷ lệ phạt `20:1`). Bài học này triển khai trọn vẹn một case study phát hiện gian lận từ EDA, thoát bẫy `Accuracy`, xử lý mất cân bằng (`scale_pos_weight` so với giữ xác suất tự nhiên), tạo đặc trưng hành vi + OOF Target Encoding trong `Pipeline`, tinh chỉnh `Optuna` và tối ưu ngưỡng theo **ma trận chi phí**.\n\n## Lý thuyết đủ dùng\n\nQuy trình giải quyết bài toán phân loại mất cân bằng gắn với chi phí nghiệp vụ dựa trên ba trụ cột:\n\n1. **Thoát bẫy Accuracy và dùng `PR-AUC` làm thước đo xếp hạng:**\n   - Khi lớp dương chiếm `1.44%`, ngay cả `DummyClassifier(strategy=\"most_frequent\")` cũng đạt `Accuracy = 0.9855` dù không bắt được một ca gian lận nào.\n   - `ROC-AUC` có thể vẫn cao giả tạo nhờ số lượng `True Negative` khổng lồ (`98.5%`), trong khi **`PR-AUC` (`average_precision_score`)** đo trực tiếp chất lượng Precision theo từng mức Recall trên lớp thiểu số (mức sàn ngẫu nhiên bằng chính tỷ lệ dương `~0.0145`).\n2. **Ma trận chi phí bất đối xứng và tối ưu ngưỡng $\\tau^*$ trên OOF:**\n   - Thay vì cắt tại $\\tau = 0.50$, ta tìm ngưỡng $\\tau^*$ trên vector xác suất Out-of-Fold (`oof_probs`) để cực tiểu hóa tổng chi phí vận hành và tối đa hóa tiết kiệm ròng (**Net Savings**):\n\n$$\n\\mathrm{Cost}(\\tau) = \\mathrm{FN}(\\tau) \\cdot C_{\\mathrm{FN}} + \\mathrm{FP}(\\tau) \\cdot C_{\\mathrm{FP}}, \\qquad \\mathrm{Savings}(\\tau) = n_1 \\cdot C_{\\mathrm{FN}} - \\mathrm{Cost}(\\tau)\n$$\n\n   - Theo lý thuyết quyết định Bayes với $C_{\\mathrm{FN}} = 200, C_{\\mathrm{FP}} = 10$, điểm cắt lý thuyết vào khoảng $\\tau_{\\text{Bayes}} = \\frac{C_{\\mathrm{FP}}}{C_{\\mathrm{FP}} + C_{\\mathrm{FN}}} = \\frac{10}{210} \\approx 0.0476$.\n3. **`scale_pos_weight` hay giữ xác suất tự nhiên + dịch ngưỡng $\\tau^*$?**\n   - Đặt `scale_pos_weight = n_neg / n_pos` đẩy xác suất dự đoán tăng vọt nên cải thiện `Recall` ngay tại ngưỡng `0.50`, nhưng đồng thời làm lệch hiệu chuẩn xác suất và thay đổi cấu trúc tách nhánh của cây. Khi bài toán đã có bước quét ngưỡng $\\tau^*$ trên OOF theo ma trận chi phí, việc huấn luyện trên phân phối gốc rồi quét ngưỡng $\\tau^*$ thường giữ `PR-AUC` và `Net Savings` tốt hơn.\n4. **Feature Engineering hành vi + OOF Smoothed Target Encoding lồng nhau:**\n   - Tạo đặc trưng miền (`log_amount`, `amount_ratio = amount / (user_avg_amount + eps)`, `is_night`, `high_velocity_intl`, `night_online_ratio`) và **Smoothed Target Encoding** $\\mathrm{TE}(c) = \\frac{s_c + m \\cdot \\bar{y}_{\\text{train}}}{n_c + m}$ chạy bằng 5-fold OOF nội bộ ngay bên trong `fit_transform` của `Pipeline`.\n\n![Sơ đồ Case Study Imbalanced Classification phát hiện gian lận thẻ tín dụng](/diagrams/ml-26.svg)\n\n**Quan sát hình:** Khối 1 đối chứng cái bẫy `98.55% Accuracy` của `DummyClassifier` (`Savings = $0`) và thiết lập ma trận chi phí `200:10`. Khối 2 theo dõi bước nhảy `OOF PR-AUC` từ `0.1510` (`LogReg Base`) lên `0.3616` (`LogReg + FE/TE`), `0.4167` (`LightGBM + FE/TE`) và `0.4235` (`LGBM Optuna`), đồng thời cho thấy `LGBM scale_pos_w` bị giảm `PR-AUC` xuống `0.3762`. Khối 3 minh họa việc khóa ngưỡng $\\tau^* = 0.0292$ trên OOF giúp nâng `Test Recall` từ `21.4%` lên `57.1%` và tiết kiệm `$1,310` trên `1,000` giao dịch Test.\n\n**Khi nào dùng và giới hạn:**\n- **Nên dùng:** Mọi bài toán lệch lớp có chi phí sai lầm chênh lệch rõ rệt (gian lận, rủi ro tín dụng, rời mạng, lỗi sản xuất, sàng lọc y tế).\n- **Hạn chế:** Tập `Test` chỉ được mở đúng một lần sau khi đã khóa siêu tham số `Optuna` và ngưỡng $\\tau^*$ từ OOF; trong thực tế triển khai cần theo dõi độ trễ nhãn (`chargeback` về sau nhiều tuần) và biến thiên chi phí theo giá trị giao dịch.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/model_evaluation.html)) | Tách phân tầng, đóng gói `FraudFeatureEngineer`, quét đường PR và tính metric | `StratifiedKFold`, `DummyClassifier`, `average_precision_score`, `precision_recall_curve`, `confusion_matrix` | `(X, y)` -> `oof_probs`, `PR-AUC`, chi phí | Dùng `accuracy_score` ở lớp `1.44%` gây ngộ nhận; quét ngưỡng trên `Test` gây leakage | `imblearn` nếu cần thử SMOTE/Undersampling trong fold |\n| `lightgbm` ([tài liệu](https://lightgbm.readthedocs.io/)) | Mô hình GBDT nắm bắt tương tác phi tuyến tốc độ cao + quốc tế | `LGBMClassifier` | Ma trận FE/TE -> xác suất gian lận | Đặt `subsample` mà quên `subsample_freq=1` khiến lấy mẫu dòng không chạy; lạm dụng `scale_pos_weight` khi đã tune ngưỡng | `XGBClassifier`, `CatBoostClassifier` |\n| `optuna` ([tài liệu](https://optuna.readthedocs.io/)) | Tối ưu siêu tham số `LightGBM` theo `OOF PR-AUC` bằng `TPESampler` | `optuna.create_study`, `TPESampler(seed=42)` | Không gian tham số -> bộ tham số tốt nhất | Quên cố định `TPESampler(seed=42)` làm kết quả không tái lập; tối ưu trực tiếp trên Test | `RandomizedSearchCV` |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Khám phá EDA theo nhóm và phân tích lỗi `TP`, `FN`, `FP` trên OOF | `groupby`, `median`, `loc` | Bảng giao dịch -> thống kê từng phân khúc | Soi lỗi trực tiếp trên `X_test` thay vì trên `OOF` của `Dev` | `Polars` khi hàng triệu giao dịch |\n\n## Workflow thực tế\n\n1. **Chốt ma trận chi phí và metric xếp hạng:** Xác định $C_{\\mathrm{FN}} = 200$, $C_{\\mathrm{FP}} = 10$, dùng `PR-AUC` để xếp hạng và `Net Savings` tại ngưỡng $\\tau^*$ để ra quyết định kinh doanh.\n2. **EDA và tách phân tầng `80% Dev / 20% Test`:** Khóa chặt `Test` (`1,000` mẫu, `14` gian lận) từ đầu; dùng `DummyClassifier(most_frequent)` để thấy rõ mức sàn bẫy Accuracy.\n3. **Đóng gói `FraudFeatureEngineer` vào `Pipeline`:** Tính biến hành vi trên từng dòng và `5-fold` OOF Smoothed Target Encoding cho `merchant_category` nội bộ trong `fit_transform`.\n4. **So sánh trên cùng `5-fold StratifiedKFold OOF`:** Đối chiếu `LogReg Baseline`, `LogReg + FE/TE`, `LightGBM + FE/TE`, và `LightGBM(scale_pos_weight)`.\n5. **Tinh chỉnh bằng `Optuna` và quét $\\tau^*$ trên OOF:** Chọn siêu tham số tối đa `OOF PR-AUC`, khóa ngưỡng $\\tau^*$ cực tiểu hóa `Cost` trên OOF, sau đó phân tích đặc điểm các ca `FN` và `FP` trên OOF.\n6. **Huấn luyện lại trên toàn bộ `Dev` và kiểm chứng 1 lần trên `Test`:** Áp dụng đúng $\\tau^*$ đã khóa để đối chứng với ngưỡng mặc định `0.50`.",
+    "summary": "## Tổng kết nhanh\n\n- Trên dữ liệu mất cân bằng (`1.44%` gian lận), `Accuracy = 98.55%` là cái bẫy vô nghĩa; hãy dùng **`PR-AUC`** để đánh giá chất lượng xếp hạng và **`Cost(FN, FP)`** để chọn ngưỡng quyết định.\n- Đóng gói `FraudFeatureEngineer` (tạo biến tỷ lệ + 5-fold OOF Smoothed Target Encoding nội bộ) vào trong `Pipeline` để triệt tiêu hoàn toàn rò rỉ nhãn khi chạy `StratifiedKFold`.\n- Khi đã tối ưu ngưỡng $\\tau^*$ theo ma trận chi phí trên OOF, giữ nguyên phân phối tự nhiên trong `LightGBM` (`OOF PR-AUC = 0.4167`, `Savings = $7,640`) hiệu quả hơn ép `scale_pos_weight` (`0.3762`, `Savings = $6,130`).\n- Tinh chỉnh `Optuna` nâng `OOF PR-AUC` lên `0.4235` và khóa ngưỡng $\\tau^* = 0.0292$ trên OOF, giúp cắt giảm `46.8%` thiệt hại gian lận trên tập `Test` độc lập (`Savings = $1,310` so với `$580` ở ngưỡng `0.50`).",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode hoàn chỉnh tại `examples/kaggle-applied/ml-26.py` triển khai dự án hoàn chỉnh qua bốn khối cốt lõi:\n\n1. **Khối sinh dữ liệu và kiểm chứng tính tay (`generate_fraud_transactions`, `verify_hand_worked_example`):** Tạo `5,000` giao dịch thẻ tín dụng có cấu trúc phi tuyến sát thực tế (`72` gian lận = `1.44%`), đồng thời in kiểm chứng ví dụ tính tay Smoothed Target Encoding (`0.0885`) và chi phí tại $\\tau_1 = 0.50$ so với $\\tau_2 = 0.25$.\n2. **Khối đặc trưng miền & OOF Target Encoding (`FraudFeatureEngineer`):** Tính `log_amount`, `amount_ratio`, `log_distance`, `is_night`, `high_velocity_intl`, `night_online_ratio`, và chạy `5-fold StratifiedKFold` nội bộ ngay trong `fit_transform` để tính `merchant_te` cho tập train fold mà không tự rò rỉ nhãn của chính nó.\n3. **Khối OOF, `scale_pos_weight`, tối ưu ngưỡng và `Optuna` (`compute_oof_probabilities`, `find_cost_optimal_threshold`, `tune_lightgbm_with_optuna`):** Đánh giá đồng bộ `DummyClassifier`, `LogReg Baseline`, `LogReg + FE/TE`, `LightGBM + FE/TE`, `LGBM scale_pos_w`, và `LightGBM Optuna` (8 vòng `TPESampler`) trên cùng 5 fold của `Dev`.\n4. **Khối Error Analysis và kiểm chứng `Test` (`run_error_analysis`, `main`):** Soi hồ sơ nhóm `TP`, `FN`, `FP` trên `OOF`, sau đó huấn luyện lại mô hình `LightGBM Optuna` trên trọn bộ `Dev` (`4,000` mẫu) và áp dụng đúng một lần ngưỡng khóa `tau* = 0.0292` lên `Test` (`1,000` mẫu).\n\n## Đọc kết quả thực tế\n\nKết quả chạy thực tế từ `examples/kaggle-applied/ml-26.py` minh họa rõ từng quyết định kỹ thuật:\n\n1. **Bẫy Accuracy trên `Dev` (`4,000` mẫu, `58` gian lận, thiệt hại gốc `$11,600`):** `Dummy(most_freq)` đạt `Accuracy = 0.9855` nhưng `PR-AUC = 0.0145`, `Recall = 0.0000`, `Cost = $11,600`, `Savings = $0`.\n2. **Tiến trình nâng cấp trên 5-fold OOF (`Dev`):**\n   - `LogReg Baseline` (chỉ biến thô, `class_weight=\"balanced\"`): `OOF PR-AUC = 0.1510`, `ROC-AUC = 0.8537`, `Savings = $3,670`.\n   - `LogReg + FE/TE`: `OOF PR-AUC` tăng hơn gấp đôi lên `0.3616`, `ROC-AUC = 0.9109`, `Savings = $6,200`.\n   - `LightGBM + FE/TE`: `OOF PR-AUC = 0.4167`, `ROC-AUC = 0.9267`, `Rec@0.5 = 0.1379`, tối ưu tại `tau* = 0.027` đạt **`Savings = $7,640`**.\n   - `LGBM scale_pos_w` (`scale_pos_weight = 67.97`): `Rec@0.5` tăng vọt lên `0.5862`, nhưng `OOF PR-AUC` giảm còn `0.3762` (`ROC-AUC = 0.9048`) và `Savings` tối ưu chỉ đạt `$6,130` (kém `$1,510` so với giữ xác suất gốc rồi hạ ngưỡng).\n   - `LightGBM Optuna` (8 trials): đạt `OOF PR-AUC = 0.4235`, `F2 = 0.5690`, khóa ngưỡng **`tau* = 0.0292`** với `Precision = 0.2597`, `Recall = 0.8103`, `Cost = $3,540`, **`Savings = $8,060`**.\n3. **Phân tích sai số trên OOF (`58` ca gian lận ở `Dev`):** Mô hình bắt được `TP = 47` (`59.57%` quốc tế, `median_ratio = 1.28`), bỏ sót `FN = 11` (chỉ `18.18%` quốc tế, `median_ratio = 0.88`, tức các giao dịch nội địa hành vi bình thường) và tạo `FP = 134` cảnh báo giả (`30.60%` quốc tế).\n4. **Kiểm chứng một lần trên `Test` (`1,000` mẫu, `14` gian lận, thiệt hại gốc `$2,800`):**\n   - Ngưỡng mặc định `tau = 0.5000`: chỉ bắt `3/14` ca (`Recall = 0.2143`, `Cost = $2,220`, `Savings = $580`).\n   - Ngưỡng khóa từ OOF `tau* = 0.0292`: đạt `Test PR-AUC = 0.3806`, `ROC-AUC = 0.8774`, `Recall = 0.5714`, `Precision = 0.2162`, `F2 = 0.4301` (`TP=8, FP=29, FN=6, TN=957`), giảm chi phí xuống `$1,490` và mang lại **`Savings = $1,310`**.\n\n## AI Coding Practice\n\nKhi yêu cầu AI viết pipeline phát hiện gian lận lệch lớp, hãy mô tả tường minh ma trận chi phí, chống leakage OOF và cấm chỉnh ngưỡng trên tập Test:\n\n```text\nTôi có bài toán phát hiện gian lận thẻ tín dụng (~1.5% nhãn dương), chi phí bỏ sót FN = 200 USD và cảnh báo giả FP = 10 USD.\nHãy viết script Python dùng scikit-learn, lightgbm và optuna:\n1. Tách 80% Dev / 20% Test có stratify=y, random_state=42 và khóa Test tới bước cuối cùng.\n2. Viết Transformer FraudFeatureEngineer tính log_amount, amount_ratio và Smoothed Target Encoding có 5-fold StratifiedKFold OOF nội bộ trong fit_transform.\n3. Chạy 5-fold StratifiedKFold trên Dev để so sánh DummyClassifier (minh họa bẫy Accuracy), LogisticRegression, LGBMClassifier (mặc định vs scale_pos_weight) theo OOF PR-AUC và Net Savings.\n4. Quét precision_recall_curve trên OOF để chọn ngưỡng tau* cực tiểu hóa (200*FN + 10*FP), rồi đánh giá 1 lần trên Test.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Code có dùng `PR-AUC` (`average_precision_score`) và ma trận chi phí thay vì tối ưu theo `Accuracy` không?\n- [ ] `FraudFeatureEngineer` có chạy OOF nội bộ trong `fit_transform` để tránh target leakage ngay trên tập train fold không?\n- [ ] Ngưỡng `tau*` và siêu tham số `Optuna` có được khóa hoàn toàn từ `OOF` trên `Dev` mà không chạm vào `X_test, y_test` không?\n- [ ] Có đối chiếu giữa ngưỡng mặc định `0.50` và ngưỡng `tau*` trên cùng tập `Test` không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTại sao `LightGBM` không đặt `scale_pos_weight` lại vượt `LGBM scale_pos_weight` tới `0.0405` điểm `OOF PR-AUC` và `$1,510` `Net Savings` trong thí nghiệm trên? Về mặt tối ưu hàm mất mát **Binary Cross-Entropy**, khi nhân trọng số lớp dương lên $\\approx 68$ lần, gradient từ mỗi ca gian lận đơn lẻ (kể cả một số ít ca nhiễu biên) bị khuếch đại gấp `68` lần, làm cây ưu tiên tách những vùng nhiễu cục bộ với ít mẫu (`leaf` nhỏ dễ overfit) và làm xác suất đầu ra bị đẩy lệch mạnh khỏi tỷ lệ hậu nghiệm thực tế (mất tính hiệu chuẩn). Ngược lại, giữ trọng số tự nhiên `1.0` cho phép cây học ranh giới xếp hạng mượt mà theo log-odds thực, sau đó bài toán chi phí bất đối xứng được giải quyết chính xác về mặt lý thuyết quyết định thông qua ngưỡng Bayes $\\tau^*$.\n\nTrong hệ thống vận hành thực tế ở ngân hàng hoặc cổng thanh toán, quy trình còn phải đối mặt với ba thách thức nâng cao: (1) **Độ trễ nhãn (Label Delay):** giao dịch gian lận thường chỉ được xác nhận sau 7 đến 45 ngày khi chủ thẻ khiếu nại; (2) **Thiên lệch chọn mẫu (Selection Bias):** các giao dịch bị chặn tự động không bao giờ hoàn tất để kiểm chứng nhãn thật, đòi hỏi trích một tỷ lệ nhỏ lưu lượng kiểm tra ngẫu nhiên; và (3) **Chi phí phụ thuộc giá trị giao dịch:** thay vì $C_{\\mathrm{FN}} = 200\\text{ USD}$ cố định, chi phí bỏ sót thực tế tỷ lệ thuận với `amount` của từng giao dịch.\n\n## Tài liệu chính thức và tham khảo\n\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 4 (Classification, Thresholding) và Chương 5 (Resampling Methods).\n- scikit-learn Developers (`sklearn`), *Pipelines and composite estimators*, *StratifiedKFold*, `average_precision_score`, `precision_recall_curve`.\n- LightGBM & Optuna Documentation (`gbdt-docs`), *LightGBM Parameters Tuning* và *Optuna TPESampler*."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Đặc trưng miền, Target Encoding an toàn và hàm chi phí",
-        "id": "dac-trung-mien-target-encoding-an-toan-va-ham-chi-phi"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Quy trình 7 bước và thực hành Pipeline OOF chống rò rỉ",
-        "id": "quy-trinh-7-buoc-va-thuc-hanh-pipeline-oof-chong-ro-ri"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Khi nào áp dụng và lỗi thường gặp",
-        "id": "khi-nao-ap-dung-va-loi-thuong-gap"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Rò rỉ OOF lồng nhau và các giới hạn khi đưa lên Production",
-        "id": "dao-sau-ro-ri-oof-long-nhau-va-cac-gioi-han-khi-dua-len-production"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 453,
-    "coreWords": 1350,
-    "deepWords": 422,
-    "defaultWords": 1803,
-    "totalWords": 2225,
-    "quickMinutes": 4,
-    "coreMinutes": 13
+    "quickWords": 1151,
+    "summaryWords": 147,
+    "practiceWords": 663,
+    "deepWords": 331,
+    "defaultWords": 1298,
+    "totalWords": 2292,
+    "quickMinutes": 8,
+    "practiceMinutes": 14,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-26.svg",
   "quizzes": [
     {
       "id": "ml-26-q1",
       "type": "single_choice",
-      "question": "Trong một dự án phát hiện gian lận thẻ tín dụng có tỷ lệ gian lận $1.5\\%$, vì sao mô hình LightGBM tối ưu trên xác suất out-of-fold (OOF) thường đạt Recall gần bằng $0$ ở ngưỡng mặc định $\\tau = 0.50$ dù PR-AUC vẫn cao?",
+      "question": "Trong một dự án phát hiện gian lận thẻ tín dụng có tỷ lệ gian lận `1.44%`, vì sao mô hình LightGBM huấn luyện trên phân phối tự nhiên thường đạt `Recall` rất thấp (`~0.138`) ở ngưỡng mặc định `0.50` dù `PR-AUC` cao?",
       "options": [
-        "Vì LightGBM huấn luyện trên phân phối tự nhiên chỉ có $1.5\\%$ lớp dương tính nên xác suất hậu nghiệm $P(y = 1 \\mid x)$ có hiệu chuẩn sát phân phối nền; nhiều ca rủi ro cao chỉ có xác suất từ $0.03$ đến $0.25$, nằm dưới ngưỡng $0.50$",
-        "Vì LightGBM không hỗ trợ phân loại nhị phân nếu không truyền tham số `is_unbalance=True`",
-        "Vì ngưỡng $\\tau = 0.50$ chỉ dùng được cho các mô hình tuyến tính như Hồi quy Logistic",
-        "Vì `StratifiedKFold` tự động nhân xác suất đầu ra với hệ số $0.1$"
+        "Vì LightGBM không hỗ trợ phân loại nhị phân nếu không truyền tham số `scale_pos_weight`",
+        "Vì xác suất hậu nghiệm $P(y = 1 \\mid x)$ bám sát tỷ lệ nền `1.44%`; nhiều ca rủi ro cao chỉ có xác suất từ `0.03` đến `0.25`, nằm dưới ngưỡng `0.50`",
+        "Vì ngưỡng `0.50` chỉ dùng được cho các mô hình tuyến tính như Hồi quy Logistic",
+        "Vì `StratifiedKFold` tự động nhân xác suất đầu ra với hệ số `0.1`"
       ],
-      "correctAnswer": 0,
-      "explanation": "Xác suất đầu ra của LightGBM giữ sát tỷ lệ nền $1.5\\%$ nên đa số ca rủi ro vẫn dưới $0.50$. Vì $C_{\\mathrm{FN}} \\gg C_{\\mathrm{FP}}$, ta phải tối ưu lại ngưỡng thấp $\\tau^*$ trên OOF."
+      "correctAnswer": 1,
+      "explanation": "Xác suất đầu ra của LightGBM giữ sát tỷ lệ nền `1.44%` nên đa số ca rủi ro vẫn dưới `0.50`. Vì $C_{\\mathrm{FN}} \\gg C_{\\mathrm{FP}}$, ta phải tối ưu lại ngưỡng thấp $\\tau^*$ trên OOF."
     },
     {
       "id": "ml-26-q2",
       "type": "true_false",
-      "question": "Nếu một Pipeline đặt bộ biến đổi `FraudFeatureEngineer` (tính Target Encoding cho `merchant_category`) và `StandardScaler` vào bên trong `sklearn.pipeline.Pipeline` rồi mới chạy `StratifiedKFold`, thì thống kê nhãn của `validation fold` sẽ hoàn toàn không bị rò rỉ vào quá trình huấn luyện.",
+      "question": "Nếu đặt `FraudFeatureEngineer` (tính Smoothed Target Encoding nội bộ 5-fold OOF trong `fit_transform`) và `StandardScaler` vào bên trong `sklearn.pipeline.Pipeline` rồi mới chạy `StratifiedKFold`, thì nhãn của validation fold sẽ hoàn toàn không bị rò rỉ vào quá trình huấn luyện.",
       "correctAnswer": true,
-      "explanation": "Đúng. Khi mọi bộ biến đổi nằm trong `Pipeline`, ở mỗi vòng lặp CV chỉ phần train fold được gọi `fit`, còn `X_val_fold` chỉ đi qua `transform` nên không rò rỉ thống kê hay nhãn."
+      "explanation": "Đúng. Khi mọi bộ biến đổi nằm trong `Pipeline`, ở mỗi vòng lặp CV chỉ phần train fold được gọi `fit_transform` (tính OOF nội bộ), còn validation fold chỉ đi qua `transform`."
     },
     {
       "id": "ml-26-q3",
       "type": "code_output",
-      "question": "Đoạn code Python sau tính giá trị Smoothed Target Encoding cho nhóm `electronics` từ 3 giao dịch train fold với tỷ lệ nền $\\bar{y} = 0.015$, hệ số làm mịn $m = 10$, và tính tổng chi phí tại ngưỡng $\\tau_2 = 0.25$ ($\\mathrm{FN}=0, \\mathrm{FP}=5, C_{\\mathrm{FN}}=200, C_{\\mathrm{FP}}=10$). Kết quả in ra là gì?\n```python\ns_c, n_c, m, y_bar = 1.0, 3, 10.0, 0.015\nte = (s_c + m * y_bar) / (n_c + m)\ncost = 0 * 200 + 5 * 10\nprint(round(te, 4), cost)\n```",
+      "question": "Đoạn code Python sau tính giá trị Smoothed Target Encoding cho nhóm `electronics` từ 3 giao dịch train fold với tỷ lệ nền `y_bar = 0.015`, hệ số làm mịn `m = 10`, và tính tổng chi phí tại ngưỡng `tau = 0.25` (`FN=0, FP=5, C_FN=200, C_FP=10`). Kết quả in ra là gì?\n```python\ns_c, n_c, m, y_bar = 1.0, 3, 10.0, 0.015\nte = (s_c + m * y_bar) / (n_c + m)\ncost = 0 * 200 + 5 * 10\nprint(round(te, 4), cost)\n```",
       "options": [
         "0.3333 50",
-        "0.0885 50",
         "0.0885 210",
+        "0.0885 50",
         "0.1150 50"
       ],
-      "correctAnswer": 1,
-      "explanation": "Áp dụng công thức làm mịn: $\\mathrm{TE} = \\frac{1.0 + 10.0 \\times 0.015}{3 + 10.0} = \\frac{1.15}{13} \\approx 0.0885$. Chi phí vận hành tại ngưỡng $\\tau_2$ là $0 \\times 200 + 5 \\times 10 = 50$."
+      "correctAnswer": 2,
+      "explanation": "Áp dụng công thức làm mịn: `TE = (1.0 + 10.0 * 0.015) / (3 + 10.0) = 1.15 / 13 = 0.0885`. Chi phí vận hành tại ngưỡng đó là `0 * 200 + 5 * 10 = 50`."
     },
     {
       "id": "ml-26-q4",
       "type": "single_choice",
-      "question": "Trong giai đoạn tối ưu siêu tham số với Optuna và lựa chọn ngưỡng $\\tau^*$, thao tác nào sau đây vi phạm nguyên tắc tái lập và chống rò rỉ dữ liệu?",
+      "question": "Khi đã áp dụng bước quét ngưỡng $\\tau^*$ tối thiểu hóa ma trận chi phí trên OOF, so sánh giữa `LightGBM` mặc định và `LightGBM(scale_pos_weight=67.97)` trên `ml-26.py` cho thấy điều gì?",
       "options": [
-        "Huấn luyện lại Pipeline tốt nhất trên toàn bộ `X_dev, y_dev` sau khi đã chốt siêu tham số từ CV",
-        "Khóa ngưỡng $\\tau^*$ từ OOF của `X_dev` trước khi đánh giá một lần duy nhất trên `X_test`",
-        "Dùng `X_test, y_test` làm tập validation để Optuna chọn tham số có Test PR-AUC cao nhất, hoặc quét ngưỡng trên `X_test`",
-        "Cố định `TPESampler(seed=42)` và tối ưu điểm trung bình OOF PR-AUC trên 5 fold của `X_dev`"
+        "`scale_pos_weight` làm giảm `Recall` ở ngưỡng `0.50` về `0.0`",
+        "Bật `scale_pos_weight` luôn tăng gấp đôi `PR-AUC` trên mọi bài toán",
+        "`scale_pos_weight` bắt buộc phải dùng nếu không mô hình không chạy được `predict_proba`",
+        "Bật `scale_pos_weight` nâng `Rec@0.5` nhưng làm méo xác suất, giảm `OOF PR-AUC` (`0.4167 -> 0.3762`) và giảm `Savings` (`$7,640 -> $6,130`)"
       ],
-      "correctAnswer": 2,
-      "explanation": "Tập `Test` chỉ được mở một lần cuối cùng để kiểm chứng độc lập. Dùng `Test` trong Optuna hoặc chọn $\\tau^*$ sẽ làm rò rỉ dữ liệu và khiến kết quả đánh giá bị lạc quan giả."
+      "correctAnswer": 3,
+      "explanation": "Nhân trọng số lớp dương quá mạnh khiến cây tách nhánh theo các điểm nhiễu biên và làm lệch xác suất hậu nghiệm. Huấn luyện trên phân phối tự nhiên rồi chọn ngưỡng $\\tau^*$ trên OOF giữ `PR-AUC` và `Net Savings` cao hơn."
     }
   ],
   "exercises": [
     {
       "id": "ml-26-ex1",
-      "title": "Cài đặt Smoothed Target Encoding an toàn theo fold và chọn ngưỡng tối thiểu chi phí",
-      "prompt": "Viết hai hàm bằng NumPy và `scikit-learn`: (1) `smoothed_target_encoding_fold(train_cats, y_train, val_cats, smoothing=10.0)` nhận mảng 1 chiều hạng mục huấn luyện `train_cats`, nhãn nhị phân `y_train`, hạng mục kiểm định `val_cats` và hệ số làm mịn `smoothing > 0` (kiểm tra mảng 1 chiều, không rỗng, độ dài `train_cats == y_train` và `smoothing > 0`, ném `ValueError` nếu sai), tính `global_mean = mean(y_train)` và ánh xạ mỗi hạng mục ở `val_cats` bằng `(s_c + smoothing * global_mean) / (n_c + smoothing)`, các hạng mục chưa từng thấy ở train lấy `global_mean`. (2) `select_cost_optimal_threshold(y_true, y_prob, cost_fn=200.0, cost_fp=10.0)` kiểm tra mảng 1 chiều cùng độ dài khác 0 và `cost_fn > 0, cost_fp > 0`, dùng `precision_recall_curve` quét qua mảng `thresholds` để tìm ngưỡng tối thiểu hóa `fn * cost_fn + fp * cost_fp`, trả về `(best_threshold, min_cost, net_savings)` với `net_savings = sum(y_true == 1) * cost_fn - min_cost`.",
-      "starterCode": "import numpy as np\nfrom sklearn.metrics import confusion_matrix, precision_recall_curve\n\ndef smoothed_target_encoding_fold(\n    train_cats: np.ndarray | list[str],\n    y_train: np.ndarray | list[int],\n    val_cats: np.ndarray | list[str],\n    smoothing: float = 10.0,\n) -> np.ndarray:\n    # Viết code tính Smoothed Target Encoding tại đây\n    pass\n\ndef select_cost_optimal_threshold(\n    y_true: np.ndarray | list[int],\n    y_prob: np.ndarray | list[float],\n    cost_fn: float = 200.0,\n    cost_fp: float = 10.0,\n) -> tuple[float, float, float]:\n    # Viết code tìm ngưỡng tối ưu chi phí tại đây\n    pass\n\ntr_cats = [\"electronics\", \"electronics\", \"electronics\", \"grocery\", \"grocery\", \"dining\"]\ny_tr = [1, 0, 0, 0, 0, 0]\nva_cats = [\"electronics\", \"grocery\", \"travel\"]\nval_te = smoothed_target_encoding_fold(tr_cats, y_tr, va_cats, smoothing=10.0)\nprint(\"val_te:\", np.round(val_te, 4).tolist())\n\ny_oof = [1, 0, 1, 0, 0, 0, 0, 0]\np_oof = [0.85, 0.55, 0.30, 0.25, 0.20, 0.15, 0.10, 0.05]\ntau_star, min_cost, savings = select_cost_optimal_threshold(y_oof, p_oof, cost_fn=200.0, cost_fp=10.0)\nprint(f\"tau*={tau_star:.2f}, min_cost={min_cost:.1f}, savings={savings:.1f}\")",
-      "sampleInput": "tr_cats=6 items, y_tr=[1,0,0,0,0,0], va_cats=['electronics','grocery','travel']; y_oof=8 items, p_oof=[0.85..0.05]",
-      "sampleOutput": "val_te: [0.2051, 0.1389, 0.1667]\ntau*=0.30, min_cost=10.0, savings=390.0",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Cài đặt Smoothed Target Encoding an toàn theo fold",
+      "dataset": "Dữ liệu danh mục giao dịch thẻ tín dụng (mẫu nội bộ)",
+      "prompt": "Viết hàm `smoothed_target_encoding_fold(train_cats, y_train, val_cats, smoothing=10.0)` nhận mảng 1 chiều `train_cats`, nhãn nhị phân `y_train`, `val_cats` và hệ số `smoothing > 0` (kiểm tra mảng 1 chiều, không rỗng, `len(train_cats) == len(y_train)` và `smoothing > 0`, ném `ValueError` nếu vi phạm). Tính `global_mean = mean(y_train)` và ánh xạ từng hạng mục ở `val_cats` theo `(s_c + smoothing * global_mean) / (n_c + smoothing)`, hạng mục lạ lấy `global_mean`.",
+      "starterCode": "import numpy as np\n\ndef smoothed_target_encoding_fold(\n    train_cats: np.ndarray | list[str],\n    y_train: np.ndarray | list[int],\n    val_cats: np.ndarray | list[str],\n    smoothing: float = 10.0,\n) -> np.ndarray:\n    # Viết code tính Smoothed Target Encoding tại đây\n    pass\n\ntr_cats = [\"electronics\", \"electronics\", \"electronics\", \"grocery\", \"grocery\", \"dining\"]\ny_tr = [1, 0, 0, 0, 0, 0]\nva_cats = [\"electronics\", \"grocery\", \"travel\"]\nval_te = smoothed_target_encoding_fold(tr_cats, y_tr, va_cats, smoothing=10.0)\nprint(\"val_te:\", np.round(val_te, 4).tolist())",
+      "sampleInput": "tr_cats=6 items, y_tr=[1,0,0,0,0,0], va_cats=['electronics','grocery','travel']",
+      "sampleOutput": "val_te: [0.2051, 0.1389, 0.1667]",
       "hints": [
-        "Kiểm tra `ndim != 1`, `len == 0`, độ dài `train_cats != y_train`, `smoothing <= 0`, `cost_fn <= 0` hoặc `cost_fp <= 0` để ném `ValueError`.",
-        "Trong `smoothed_target_encoding_fold`, chỉ dùng `train_cats` và `y_train` để lập từ điển `mapping[cat] = (s_c + smoothing * global_mean) / (n_c + smoothing)`. Khi ánh xạ sang `val_cats`, dùng `mapping.get(v, global_mean)` để xử lý danh mục mới chưa gặp.",
-        "Trong `select_cost_optimal_threshold`, lấy `_, _, thresholds = precision_recall_curve(y_arr, p_arr)`, duyệt từng `tau` trong `thresholds` để tính `tn, fp, fn, tp = confusion_matrix(y_arr, (p_arr >= tau).astype(int), labels=[0, 1]).ravel()` và cập nhật ngưỡng nếu `cost < min_cost`."
+        "Kiểm tra `ndim != 1`, `len == 0`, `len(tr_c) != len(y_arr)` và `smoothing <= 0.0` để ném `ValueError`.",
+        "Lập bảng ánh xạ `mapping[cat] = (s_c + smoothing * global_mean) / (n_c + smoothing)` chỉ từ `train_cats, y_train`.",
+        "Ánh xạ `val_cats` bằng `mapping.get(..., global_mean)` cho các danh mục chưa gặp."
       ],
-      "solution": "import numpy as np\nfrom sklearn.metrics import confusion_matrix, precision_recall_curve\n\ndef smoothed_target_encoding_fold(\n    train_cats: np.ndarray | list[str],\n    y_train: np.ndarray | list[int],\n    val_cats: np.ndarray | list[str],\n    smoothing: float = 10.0,\n) -> np.ndarray:\n    tr_c = np.asarray(train_cats)\n    y_arr = np.asarray(y_train, dtype=np.float64)\n    va_c = np.asarray(val_cats)\n\n    if tr_c.ndim != 1 or y_arr.ndim != 1 or va_c.ndim != 1:\n        raise ValueError(\"train_cats, y_train và val_cats phải là mảng 1 chiều.\")\n    if len(tr_c) == 0 or len(tr_c) != len(y_arr):\n        raise ValueError(\"train_cats và y_train phải có cùng độ dài khác 0.\")\n    if len(va_c) == 0:\n        raise ValueError(\"val_cats không được rỗng.\")\n    if smoothing <= 0.0:\n        raise ValueError(\"Tham số làm mịn smoothing phải dương (> 0).\")\n\n    global_mean = float(np.mean(y_arr))\n    mapping: dict[object, float] = {}\n    for cat in np.unique(tr_c):\n        mask = tr_c == cat\n        n_c = float(np.sum(mask))\n        s_c = float(np.sum(y_arr[mask]))\n        mapping[cat.item() if hasattr(cat, \"item\") else cat] = (s_c + smoothing * global_mean) / (n_c + smoothing)\n\n    encoded = np.array(\n        [mapping.get(v.item() if hasattr(v, \"item\") else v, global_mean) for v in va_c],\n        dtype=np.float64,\n    )\n    return encoded\n\ndef select_cost_optimal_threshold(\n    y_true: np.ndarray | list[int],\n    y_prob: np.ndarray | list[float],\n    cost_fn: float = 200.0,\n    cost_fp: float = 10.0,\n) -> tuple[float, float, float]:\n    y_arr = np.asarray(y_true, dtype=np.int64)\n    p_arr = np.asarray(y_prob, dtype=np.float64)\n\n    if y_arr.ndim != 1 or p_arr.ndim != 1 or len(y_arr) != len(p_arr):\n        raise ValueError(\"y_true và y_prob phải là mảng 1 chiều có cùng độ dài.\")\n    if len(y_arr) == 0:\n        raise ValueError(\"Dữ liệu đầu vào không được rỗng.\")\n    if cost_fn <= 0.0 or cost_fp <= 0.0:\n        raise ValueError(\"cost_fn và cost_fp phải dương (> 0).\")\n\n    no_model_cost = float(np.sum(y_arr == 1) * cost_fn)\n    _, _, thresholds = precision_recall_curve(y_arr, p_arr)\n    if len(thresholds) == 0:\n        return 0.5, no_model_cost, 0.0\n\n    best_tau = 0.5\n    min_cost = float(\"inf\")\n    for tau in thresholds:\n        y_pred = (p_arr >= tau).astype(np.int64)\n        _, fp, fn, _ = confusion_matrix(y_arr, y_pred, labels=[0, 1]).ravel()\n        cost = float(fn * cost_fn + fp * cost_fp)\n        if cost < min_cost:\n            min_cost = cost\n            best_tau = float(tau)\n\n    net_savings = no_model_cost - min_cost\n    return best_tau, min_cost, net_savings",
+      "solution": "def smoothed_target_encoding_fold(\n    train_cats: np.ndarray | list[str],\n    y_train: np.ndarray | list[int],\n    val_cats: np.ndarray | list[str],\n    smoothing: float = 10.0,\n) -> np.ndarray:\n    tr_c = np.asarray(train_cats)\n    y_arr = np.asarray(y_train, dtype=np.float64)\n    va_c = np.asarray(val_cats)\n    if tr_c.ndim != 1 or y_arr.ndim != 1 or va_c.ndim != 1:\n        raise ValueError(\"train_cats, y_train và val_cats phải là mảng 1 chiều.\")\n    if len(tr_c) == 0 or len(tr_c) != len(y_arr):\n        raise ValueError(\"train_cats và y_train phải có cùng độ dài khác 0.\")\n    if len(va_c) == 0:\n        raise ValueError(\"val_cats không được rỗng.\")\n    if smoothing <= 0.0:\n        raise ValueError(\"Tham số làm mịn smoothing phải dương (> 0).\")\n    global_mean = float(np.mean(y_arr))\n    mapping: dict[object, float] = {}\n    for cat in np.unique(tr_c):\n        mask = tr_c == cat\n        n_c = float(np.sum(mask))\n        s_c = float(np.sum(y_arr[mask]))\n        mapping[cat.item() if hasattr(cat, \"item\") else cat] = (s_c + smoothing * global_mean) / (n_c + smoothing)\n    return np.array([mapping.get(v.item() if hasattr(v, \"item\") else v, global_mean) for v in va_c], dtype=np.float64)",
+      "explanation": "Nhóm `electronics` có `(1 + 10*(1/6)) / (3 + 10) = 0.2051`, `grocery` có `(0 + 10*(1/6)) / (2 + 10) = 0.1389`, còn `travel` chưa xuất hiện trong train nhận đúng `global_mean = 0.1667`.",
       "rubric": [
-        "Kiểm tra đầy đủ điều kiện biên đầu vào cho cả hai hàm và ném ValueError hợp lệ.",
-        "Tính đúng Smoothed Target Encoding chỉ từ (train_cats, y_train) và fallback về global_mean cho hạng mục lạ trên val_cats.",
-        "Quét ngưỡng từ precision_recall_curve chính xác để tối thiểu hóa tổng chi phí FN * cost_fn + FP * cost_fp và trả về kết quả khớp sampleOutput."
+        "Kiểm tra đầy đủ điều kiện biên và ném `ValueError`.",
+        "Chỉ dùng tập train để lập bảng ánh xạ và fallback `global_mean` cho danh mục mới."
+      ]
+    },
+    {
+      "id": "ml-26-ex2",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện): Quét ngưỡng tối ưu ma trận chi phí FN/FP trên OOF",
+      "dataset": "Vector xác suất OOF và nhãn gian lận nhị phân",
+      "prompt": "Viết hàm `select_cost_optimal_threshold(y_true, y_prob, cost_fn=200.0, cost_fp=10.0)` kiểm tra mảng 1 chiều cùng độ dài khác 0 và `cost_fn > 0, cost_fp > 0`. Dùng `precision_recall_curve` lấy mảng `thresholds`, quét qua từng ngưỡng để tìm `(best_threshold, min_cost, net_savings)` với `cost = fn * cost_fn + fp * cost_fp` và `net_savings = sum(y_true == 1) * cost_fn - min_cost`.",
+      "starterCode": "import numpy as np\nfrom sklearn.metrics import confusion_matrix, precision_recall_curve\n\ndef select_cost_optimal_threshold(\n    y_true: np.ndarray | list[int],\n    y_prob: np.ndarray | list[float],\n    cost_fn: float = 200.0,\n    cost_fp: float = 10.0,\n) -> tuple[float, float, float]:\n    # Quét ngưỡng trên precision_recall_curve cực tiểu hóa tổng chi phí\n    pass\n\ny_oof = [1, 0, 1, 0, 0, 0, 0, 0]\np_oof = [0.85, 0.55, 0.30, 0.25, 0.20, 0.15, 0.10, 0.05]\ntau_star, min_cost, savings = select_cost_optimal_threshold(y_oof, p_oof, cost_fn=200.0, cost_fp=10.0)\nprint(f\"tau*={tau_star:.2f}, min_cost={min_cost:.1f}, savings={savings:.1f}\")",
+      "sampleInput": "y_oof=[1,0,1,0,0,0,0,0], p_oof=[0.85,0.55,0.30,0.25,0.20,0.15,0.10,0.05]",
+      "sampleOutput": "tau*=0.30, min_cost=10.0, savings=390.0",
+      "hints": [
+        "Dùng `_, _, thresholds = precision_recall_curve(y_arr, p_arr)`.",
+        "Gọi `_, fp, fn, _ = confusion_matrix(y_arr, (p_arr >= tau).astype(int), labels=[0, 1]).ravel()`.",
+        "Lưu lại `best_tau` và `min_cost` nhỏ nhất khi `cost < min_cost`."
+      ],
+      "solution": "def select_cost_optimal_threshold(\n    y_true: np.ndarray | list[int],\n    y_prob: np.ndarray | list[float],\n    cost_fn: float = 200.0,\n    cost_fp: float = 10.0,\n) -> tuple[float, float, float]:\n    y_arr = np.asarray(y_true, dtype=np.int64)\n    p_arr = np.asarray(y_prob, dtype=np.float64)\n    if y_arr.ndim != 1 or p_arr.ndim != 1 or len(y_arr) != len(p_arr) or len(y_arr) == 0:\n        raise ValueError(\"y_true và y_prob phải là mảng 1 chiều cùng độ dài khác 0.\")\n    if cost_fn <= 0.0 or cost_fp <= 0.0:\n        raise ValueError(\"cost_fn và cost_fp phải dương (> 0).\")\n    no_model_cost = float(np.sum(y_arr == 1) * cost_fn)\n    _, _, thresholds = precision_recall_curve(y_arr, p_arr)\n    if len(thresholds) == 0:\n        return 0.5, no_model_cost, 0.0\n    best_tau, min_cost = 0.5, float(\"inf\")\n    for tau in thresholds:\n        _, fp, fn, _ = confusion_matrix(y_arr, (p_arr >= tau).astype(np.int64), labels=[0, 1]).ravel()\n        cost = float(fn * cost_fn + fp * cost_fp)\n        if cost < min_cost:\n            min_cost, best_tau = cost, float(tau)\n    return best_tau, min_cost, no_model_cost - min_cost",
+      "explanation": "Tại ngưỡng `tau* = 0.30`, mô hình bắt cả 2 ca gian lận (`FN = 0`), chỉ vướng `1` cảnh báo giả tại `0.55` (`FP = 1`), giúp giảm chi phí từ `$400` xuống `$10` (`savings = $390`).",
+      "rubric": [
+        "Dùng `labels=[0, 1]` trong `confusion_matrix` để tránh lỗi unpack khi chỉ có 1 lớp dự đoán.",
+        "Tính chính xác `min_cost` và `net_savings`."
+      ]
+    },
+    {
+      "id": "ml-26-ex3",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Chứng minh bẫy Accuracy 98% trên dữ liệu lệch lớp",
+      "dataset": "Mảng nhãn nhị phân lệch lớp tỷ lệ 2%",
+      "prompt": "Viết hàm `audit_accuracy_trap(y_true)` sử dụng `DummyClassifier(strategy='most_frequent')` khớp trên `y_true`, sau đó trả về dictionary gồm `accuracy`, `recall` (`zero_division=0`) và `pr_auc` (`average_precision_score`) làm tròn 4 chữ số để thấy rõ sự vô nghĩa của `Accuracy` khi lớp dương chỉ chiếm 2%.",
+      "starterCode": "import numpy as np\nfrom sklearn.dummy import DummyClassifier\nfrom sklearn.metrics import accuracy_score, average_precision_score, recall_score\n\ndef audit_accuracy_trap(y_true: list[int] | np.ndarray) -> dict[str, float]:\n    # Fit DummyClassifier(strategy='most_frequent') và trả về accuracy, recall, pr_auc\n    pass\n\ny_imb = [1] * 2 + [0] * 98\nprint(audit_accuracy_trap(y_imb))",
+      "sampleInput": "y_imb gồm 2 nhãn 1 và 98 nhãn 0",
+      "sampleOutput": "{'accuracy': 0.98, 'recall': 0.0, 'pr_auc': 0.02}",
+      "hints": [
+        "Tạo ma trận giả `X_dummy = np.zeros((len(y_arr), 1))` truyền vào `DummyClassifier(strategy='most_frequent').fit(X_dummy, y_arr)`.",
+        "Lấy xác suất bằng `clf.predict_proba(X_dummy)[:, 1]` cho `average_precision_score` và `clf.predict(X_dummy)` cho `accuracy_score`, `recall_score`."
+      ],
+      "solution": "def audit_accuracy_trap(y_true: list[int] | np.ndarray) -> dict[str, float]:\n    y_arr = np.asarray(y_true, dtype=np.int64)\n    X_dummy = np.zeros((len(y_arr), 1), dtype=np.float64)\n    clf = DummyClassifier(strategy=\"most_frequent\").fit(X_dummy, y_arr)\n    probs = clf.predict_proba(X_dummy)[:, 1]\n    preds = clf.predict(X_dummy)\n    return {\n        \"accuracy\": round(float(accuracy_score(y_arr, preds)), 4),\n        \"recall\": round(float(recall_score(y_arr, preds, zero_division=0)), 4),\n        \"pr_auc\": round(float(average_precision_score(y_arr, probs)), 4),\n    }",
+      "explanation": "`DummyClassifier` đạt `Accuracy = 0.98` nhưng `Recall = 0.0` (không phát hiện ca gian lận nào) và `PR-AUC = 0.02` (đúng bằng tỷ lệ lớp dương trong dữ liệu).",
+      "rubric": [
+        "Tính chính xác 3 chỉ số trên đầu ra của `DummyClassifier`.",
+        "Hiểu `PR-AUC` của mô hình đoán ngẫu nhiên/đa số luôn bằng tỷ lệ dương."
+      ]
+    },
+    {
+      "id": "ml-26-ex4",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi hoán đổi FN/FP khi tính ma trận chi phí",
+      "dataset": "Nhãn và xác suất dự đoán 5 giao dịch",
+      "prompt": "Một lập trình viên gọi `tn, fn, fp, tp = confusion_matrix(y_true, y_pred).ravel()` (viết ngược thứ tự `fn` và `fp`!) và truyền thiếu `labels=[0, 1]`. Hãy viết hàm `fix_cost_calculation_bug(y_true, y_prob, tau=0.05, cost_fn=200.0, cost_fp=10.0)` sửa đúng thứ tự unpack `tn, fp, fn, tp` của `scikit-learn` và trả về dictionary `{'tp', 'fp', 'fn', 'tn', 'cost'}`.",
+      "starterCode": "import numpy as np\nfrom sklearn.metrics import confusion_matrix\n\ndef fix_cost_calculation_bug(\n    y_true: list[int] | np.ndarray,\n    y_prob: list[float] | np.ndarray,\n    tau: float = 0.05,\n    cost_fn: float = 200.0,\n    cost_fp: float = 10.0,\n) -> dict[str, float]:\n    # Sửa lỗi thứ tự unpack ravel() và trả về tp, fp, fn, tn, cost\n    pass\n\nprint(fix_cost_calculation_bug([1, 0, 1, 0, 0], [0.08, 0.06, 0.04, 0.02, 0.01], tau=0.05))",
+      "sampleInput": "y_true=[1,0,1,0,0], y_prob=[0.08,0.06,0.04,0.02,0.01], tau=0.05",
+      "sampleOutput": "{'tp': 1, 'fp': 1, 'fn': 1, 'tn': 2, 'cost': 210.0}",
+      "hints": [
+        "Thứ tự chuẩn của `confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()` trong `scikit-learn` luôn là `(tn, fp, fn, tp)`.",
+        "Tính `cost = float(fn * cost_fn + fp * cost_fp)`."
+      ],
+      "solution": "def fix_cost_calculation_bug(\n    y_true: list[int] | np.ndarray,\n    y_prob: list[float] | np.ndarray,\n    tau: float = 0.05,\n    cost_fn: float = 200.0,\n    cost_fp: float = 10.0,\n) -> dict[str, float]:\n    y_arr = np.asarray(y_true, dtype=np.int64)\n    p_arr = np.asarray(y_prob, dtype=np.float64)\n    y_pred = (p_arr >= tau).astype(np.int64)\n    tn, fp, fn, tp = confusion_matrix(y_arr, y_pred, labels=[0, 1]).ravel()\n    return {\"tp\": int(tp), \"fp\": int(fp), \"fn\": int(fn), \"tn\": int(tn), \"cost\": float(fn * cost_fn + fp * cost_fp)}",
+      "explanation": "Trong `scikit-learn`, hàng là nhãn thật `[0, 1]` và cột là dự đoán `[0, 1]`, nên `ravel()` trả về `tn, fp, fn, tp`. Đọc nhầm `fn` thành `fp` sẽ làm đảo lộn hoàn toàn hàm tối ưu chi phí.",
+      "rubric": [
+        "Unpack chính xác thứ tự `tn, fp, fn, tp` và truyền `labels=[0, 1]`.",
+        "Tính đúng tổng chi phí `fn * cost_fn + fp * cost_fp`."
       ]
     }
   ],

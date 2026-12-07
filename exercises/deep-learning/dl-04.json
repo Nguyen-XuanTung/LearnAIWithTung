@@ -4,68 +4,130 @@
     {
       "id": "dl-04-q1",
       "type": "single_choice",
-      "question": "Vì sao việc dùng hàm kích hoạt Sigmoid ở các tầng ẩn của một mạng nhiều lớp sâu thường dẫn đến hiện tượng triệt tiêu gradient (vanishing gradient)?",
+      "question": "Khi thiết kế tầng ẩn cho một mạng MLP hoặc Transformer hiện đại, cặp hàm kích hoạt nào nên ưu tiên chọn mặc định?",
       "options": [
-        "Vì đạo hàm $\\sigma'(z) = \\sigma(z)(1 - \\sigma(z))$ đạt cực đại chỉ bằng $0.25$ tại $z = 0$ và tiến về $0$ khi $|z|$ lớn, nên tích qua nhiều tầng suy giảm theo hàm mũ",
-        "Vì Sigmoid luôn tạo giá trị âm ở đầu ra khiến trọng số đổi dấu liên tục",
-        "Vì đạo hàm của Sigmoid bằng $0$ tại mọi $z \\le 0$ nên mọi neuron âm đều chết vĩnh viễn",
-        "Vì Sigmoid làm thay đổi kích thước tensor từ 2D sang 1D sau mỗi tầng"
+        "`Sigmoid` hoặc `Tanh` ở mọi tầng ẩn để giới hạn giá trị trong `(0, 1)`",
+        "`ReLU` (gọn, nhanh, mặc định cho MLP/CNN) hoặc `GELU`/`SiLU` (mượt tại 0, giảm nguy cơ neuron chết, chuẩn cho Transformer)",
+        "`Softmax` ở giữa các tầng ẩn để tổng mọi tầng ẩn bằng 1",
+        "Hàm bậc thang `step` của Perceptron cổ điển"
       ],
-      "correctAnswer": 0,
-      "explanation": "Đạo hàm của $\\sigma(z)$ đạt tối đa là $0.25$ tại $z = 0$ và bão hòa gần $0$ ở hai đuôi, nên khi nhân liên tiếp qua nhiều tầng sâu, gradient bị thu nhỏ theo cấp số nhân."
+      "correctAnswer": 1,
+      "explanation": "`Sigmoid` bị bão hòa nặng khiến gradient qua 6 tầng giảm còn `1.42e-05`, còn `ReLU`, `GELU` và `SiLU` giữ gradient lớn hơn hàng vạn lần (`0.63` đến `1.19`) ở tầng đầu."
     },
     {
       "id": "dl-04-q2",
       "type": "code_output",
-      "question": "Đoạn code Python sau in ra kết quả nào?\n```python\nimport numpy as np\nz = np.array([-2.0, 0.0, 1.5])\nrelu_z = np.maximum(0.0, z)\nleaky_z = np.where(z >= 0.0, z, 0.1 * z)\nprint(relu_z[0], leaky_z[0])\n```",
+      "question": "Với tensor logits chuỗi 3 chiều `x` có kích thước `(batch=4, seq_len=5, num_classes=10)`, lệnh `torch.softmax(x, dim=-1)` chuẩn hóa xác suất sao cho điều gì xảy ra?",
       "options": [
-        "-2.0 -0.2",
-        "0.0 -0.2",
-        "0.0 -2.0",
-        "0.0 0.0"
+        "Tổng dọc theo trục `seq_len` (5 phần tử) bằng 1",
+        "Tổng dọc theo trục `batch` (4 phần tử) bằng 1",
+        "Tổng dọc theo trục `num_classes` (10 phần tử cuối cùng) bằng 1 và shape giữ nguyên `(4, 5, 10)`",
+        "Tensor trả về bị làm phẳng thành `(20, 10)`"
       ],
-      "correctAnswer": 1,
-      "explanation": "Tại phần tử đầu tiên `z[0] = -2.0 < 0`, `ReLU(-2.0) = max(0, -2.0) = 0.0`, còn `LeakyReLU(-2.0, slope=0.1) = 0.1 * (-2.0) = -0.2`."
+      "correctAnswer": 2,
+      "explanation": "Tham số `dim=-1` luôn trỏ tới trục cuối cùng của tensor (ở đây là `num_classes=10`), biến mỗi vector 10 phần tử của từng vị trí chuỗi thành phân phối xác suất có tổng bằng `1.0`."
     },
     {
       "id": "dl-04-q3",
       "type": "true_false",
-      "question": "Các hàm kích hoạt từng phần tử như `ReLU`, `Tanh`, `GELU` và cả `Softmax` theo `dim=-1` đều giữ nguyên kích thước tensor đầu vào như `(N, d)`, `(N, C, H, W)` hay `(N, T, d_model)`.",
-      "correctAnswer": true,
-      "explanation": "Đúng. Các hàm từng phần tử không đổi tọa độ nào, còn `Softmax(dim=-1)` chỉ chuẩn hóa dọc trục cuối để tổng bằng 1 nên shape đầu ra giữ nguyên."
+      "question": "Khi khai báo mô hình phân loại đa lớp dùng `nn.CrossEntropyLoss()`, ta nên đặt thêm một lớp `nn.Softmax(dim=-1)` ở cuối `nn.Sequential` để mất mát hội tụ nhanh hơn.",
+      "correctAnswer": false,
+      "explanation": "Sai. `nn.CrossEntropyLoss()` đã tích hợp sẵn `LogSoftmax` bên trong; nếu tự gắn thêm `nn.Softmax()` ở cuối, xác suất bị nén hai lần (Double Softmax) làm gradient yếu đi và loss dừng ở mức cao thay vì tiến về 0."
     },
     {
       "id": "dl-04-q4",
       "type": "single_choice",
-      "question": "Vì sao khi cài đặt `Softmax(z)` ta phải trừ `max(z)` theo trục tính toán trước khi gọi `np.exp`?",
+      "question": "Hiện tượng \"Dying ReLU\" xảy ra khi nào và biểu hiện ra sao?",
       "options": [
-        "Để biến đổi tất cả các giá trị logits âm thành số dương trước khi nhân ma trận",
-        "Để ép xác suất của lớp nhỏ nhất về chính xác 0.0",
-        "Để mọi số mũ sau khi dịch không dương, tránh tràn số học (overflow thành inf hoặc nan) mà không làm thay đổi phân phối xác suất đầu ra",
-        "Để giảm độ phức tạp tính toán từ $O(K^2)$ xuống $O(K)$"
+        "Khi đầu vào trước kích hoạt $z$ luôn âm trên mọi mẫu huấn luyện khiến $\\operatorname{ReLU}(z) = 0$ và đạo hàm bằng `0` vĩnh viễn, làm trọng số neuron không thể cập nhật thêm",
+        "Khi đầu ra `ReLU` vượt quá 1.0 dẫn tới tràn số thực `float32`",
+        "Khi `Softmax` chia cho 0 trên các logits bằng nhau",
+        "Khi đặt `bias=True` trong tầng cuối cùng của mạng hồi quy"
       ],
-      "correctAnswer": 2,
-      "explanation": "Trừ hằng số $m = \\max_j z_j$ rút gọn được thừa số $e^{-m}$ giữa tử và mẫu nên phân phối xác suất giữ nguyên, trong khi mọi số mũ $z_k - m \\le 0$ giúp tránh tràn `exp`."
+      "correctAnswer": 0,
+      "explanation": "Trong thực nghiệm với `bias = -3.0`, 100% neuron dùng `ReLU` bị tắt hoàn toàn với gradient bằng 0, còn `LeakyReLU(0.1)` và `GELU` vẫn duy trì 0% neuron chết hoàn toàn."
     }
   ],
   "exercises": [
     {
       "id": "dl-04-ex1",
-      "title": "Cài đặt hàm kích hoạt tổng quát và Softmax ổn định số học",
-      "prompt": "Viết hàm `activate_and_normalize(logits, kind='relu', negative_slope=0.01)` bằng NumPy hỗ trợ 5 chế độ `kind`: `'relu'`, `'leaky_relu'`, `'sigmoid'`, `'gelu'` (xấp xỉ tanh) và `'softmax'` (tính ổn định số học theo trục cuối `axis=-1`). Hàm chuyển `logits` sang `float64`, kiểm tra `logits` phải có ít nhất 1 chiều và khác rỗng, `negative_slope >= 0`, `kind` hợp lệ (nếu sai ném `ValueError`), rồi trả về mảng kết quả làm tròn 6 chữ số thập phân.",
-      "starterCode": "import numpy as np\n\ndef activate_and_normalize(logits: np.ndarray, kind: str = \"relu\", negative_slope: float = 0.01) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\nsample = np.array([[-2.0, -0.8, 0.5], [1000.0, 1001.0, 999.0]])\nprint(\"ReLU:\", activate_and_normalize(sample[0], kind=\"relu\").tolist())\nprint(\"Softmax:\", activate_and_normalize(sample, kind=\"softmax\").tolist())",
-      "sampleInput": "logits = np.array([[-2.0, -0.8, 0.5], [1000.0, 1001.0, 999.0]]), kind = 'softmax'",
-      "sampleOutput": "[[0.060596, 0.201187, 0.738216], [0.244728, 0.665241, 0.090031]]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Đọc trục Softmax, shape bảo toàn và đạo hàm ReLU vùng âm",
+      "dataset": "Đoạn code PyTorch Softmax và ReLU trên tensor 3D",
+      "prompt": "Đọc đoạn code sau và hoàn thành `analyze_activation_snippet()` trả về:\n1. `'softmax_dim'`: Số nguyên trục `dim` truyền vào `torch.softmax`.\n2. `'sum_axis_size'`: Kích thước của trục đang được chuẩn hóa tổng bằng 1.\n3. `'output_shape'`: Chuỗi shape của tensor `probs`.\n4. `'relu_neg_grad'`: Giá trị đạo hàm của `ReLU(z)` tại vùng `z < 0`.",
+      "starterCode": "def analyze_activation_snippet() -> dict[str, object]:\n    # Code tham khảo:\n    # logits = torch.randn(4, 5, 10)\n    # probs = torch.softmax(logits, dim=-1)\n    # z_neg = torch.tensor([-2.5], requires_grad=True)\n    # out = torch.relu(z_neg); out.backward()\n    return {\n        \"softmax_dim\": None,\n        \"sum_axis_size\": 0,\n        \"output_shape\": \"\",\n        \"relu_neg_grad\": None,\n    }\n\nprint(analyze_activation_snippet())",
+      "sampleInput": "logits (4, 5, 10) qua torch.softmax(logits, dim=-1)",
+      "sampleOutput": "{'softmax_dim': -1, 'sum_axis_size': 10, 'output_shape': '(4, 5, 10)', 'relu_neg_grad': 0.0}",
       "hints": [
-        "Ép kiểu `arr = np.asarray(logits, dtype=np.float64)` rồi kiểm tra `arr.ndim == 0 or arr.size == 0`, `negative_slope < 0.0` và `kind not in {'relu', 'leaky_relu', 'sigmoid', 'gelu', 'softmax'}` để ném `ValueError`.",
-        "Với `sigmoid`, tách phần tử `arr >= 0` và `arr < 0` để tránh tràn `exp`; với `gelu`, dùng công thức `0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3)))`.",
-        "Với `softmax`, trừ `np.max(arr, axis=-1, keepdims=True)` trước khi lấy `np.exp` và chia cho `np.sum(..., axis=-1, keepdims=True)`, cuối cùng trả về `np.round(out, 6)`."
+        "`dim=-1` chọn trục cuối cùng có kích thước `10` của tensor `(4, 5, 10)`.",
+        "Hàm `ReLU` cho đầu ra bằng `0` trên mọi `z < 0`, do đó đạo hàm riêng tại đó bằng `0.0`."
       ],
-      "solution": "import numpy as np\n\ndef activate_and_normalize(logits: np.ndarray, kind: str = \"relu\", negative_slope: float = 0.01) -> np.ndarray:\n    arr = np.asarray(logits, dtype=np.float64)\n    if arr.ndim == 0 or arr.size == 0:\n        raise ValueError(\"Mảng đầu vào logits phải có ít nhất 1 chiều và không được rỗng.\")\n    if negative_slope < 0.0:\n        raise ValueError(\"Hệ số negative_slope phải không âm.\")\n    valid_kinds = {\"relu\", \"leaky_relu\", \"sigmoid\", \"gelu\", \"softmax\"}\n    if kind not in valid_kinds:\n        raise ValueError(f\"Hàm kích hoạt không hợp lệ: {kind}\")\n    if kind == \"relu\":\n        out = np.maximum(0.0, arr)\n    elif kind == \"leaky_relu\":\n        out = np.where(arr >= 0.0, arr, negative_slope * arr)\n    elif kind == \"sigmoid\":\n        pos_mask = arr >= 0.0\n        out = np.empty_like(arr, dtype=np.float64)\n        out[pos_mask] = 1.0 / (1.0 + np.exp(-arr[pos_mask]))\n        exp_neg = np.exp(arr[~pos_mask])\n        out[~pos_mask] = exp_neg / (1.0 + exp_neg)\n    elif kind == \"gelu\":\n        c = np.sqrt(2.0 / np.pi)\n        out = 0.5 * arr * (1.0 + np.tanh(c * (arr + 0.044715 * (arr ** 3))))\n    else:\n        shifted = arr - np.max(arr, axis=-1, keepdims=True)\n        exp_vals = np.exp(shifted)\n        out = exp_vals / np.sum(exp_vals, axis=-1, keepdims=True)\n    return np.round(out, 6)",
+      "solution": "def analyze_activation_snippet() -> dict[str, object]:\n    return {\n        \"softmax_dim\": -1,\n        \"sum_axis_size\": 10,\n        \"output_shape\": \"(4, 5, 10)\",\n        \"relu_neg_grad\": 0.0,\n    }",
+      "explanation": "`torch.softmax(logits, dim=-1)` luôn giữ nguyên kích thước `(4, 5, 10)` và chuẩn hóa trên 10 phần tử cuối; đồng thời đạo hàm của `ReLU` tại điểm âm luôn bằng `0.0`.",
       "rubric": [
-        "Kiểm tra đầy đủ điều kiện mảng khác rỗng có số chiều >= 1, negative_slope >= 0 và kind hợp lệ bằng ValueError.",
-        "Cài đặt chính xác cả 5 chế độ kích hoạt và giữ nguyên shape đầu vào của logits.",
-        "Softmax trừ max theo trục cuối để không bị NaN trên đầu vào lớn như [1000.0, 1001.0, 999.0]."
+        "Xác định đúng `dim=-1` và trục cộng tổng kích thước `10`.",
+        "Hiểu `Softmax` bảo toàn shape đầu vào và biết đạo hàm nhánh âm của `ReLU` là `0.0`."
+      ]
+    },
+    {
+      "id": "dl-04-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Xây dựng hàm tạo MLP chọn linh hoạt activation",
+      "dataset": "Tensor ngẫu nhiên (5, 4)",
+      "prompt": "Hoàn thiện hàm `build_mlp_with_activation(in_dim, hidden_dim, out_dim, act_name)` trả về `nn.Sequential(nn.Linear(in_dim, hidden_dim), act, nn.Linear(hidden_dim, out_dim))`, hỗ trợ 4 tên (không phân biệt hoa thường): `'relu'` (`nn.ReLU()`), `'gelu'` (`nn.GELU()`), `'silu'` (`nn.SiLU()`), `'leaky_relu'` (`nn.LeakyReLU(0.1)`). Nếu tên khác thì ném `ValueError`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef build_mlp_with_activation(in_dim: int, hidden_dim: int, out_dim: int, act_name: str) -> nn.Module:\n    # Ánh xạ act_name sang đúng lớp kích hoạt PyTorch\n    pass\n\ntorch.manual_seed(42)\nm_gelu = build_mlp_with_activation(4, 12, 3, \"gelu\")\nh_act = m_gelu[1](m_gelu[0](torch.randn(5, 4)))\nprint({\"out_shape\": tuple(m_gelu(torch.randn(5, 4)).shape), \"gelu_min\": round(float(h_act.min().item()), 4)})",
+      "sampleInput": "in_dim=4, hidden_dim=12, out_dim=3, act_name='gelu'",
+      "sampleOutput": "{'out_shape': (5, 3), 'gelu_min': -0.1697}",
+      "hints": [
+        "Dùng dictionary `factories` ánh xạ chuỗi đã `.strip().lower()` sang module PyTorch tương ứng.",
+        "`GELU` có đáy lõm nhẹ âm quanh `-0.17`, không cắt cụt về 0 như `ReLU`."
+      ],
+      "solution": "def build_mlp_with_activation(in_dim: int, hidden_dim: int, out_dim: int, act_name: str) -> nn.Module:\n    factories: dict[str, nn.Module] = {\n        \"relu\": nn.ReLU(),\n        \"gelu\": nn.GELU(),\n        \"silu\": nn.SiLU(),\n        \"leaky_relu\": nn.LeakyReLU(0.1),\n    }\n    key = act_name.strip().lower()\n    if key not in factories:\n        raise ValueError(f\"act_name '{act_name}' không hợp lệ.\")\n    return nn.Sequential(\n        nn.Linear(in_dim, hidden_dim),\n        factories[key],\n        nn.Linear(hidden_dim, out_dim),\n    )",
+      "explanation": "Đặt bảng ánh xạ `factories` gọn gàng giúp thay đổi hàm kích hoạt dễ dàng khi thử nghiệm mà không lặp lại code kiến trúc, đồng thời xử lý lỗi sớm khi gặp tên không hợp lệ.",
+      "rubric": [
+        "Hỗ trợ đầy đủ 4 hàm `relu`, `gelu`, `silu`, `leaky_relu` (negative slope 0.1).",
+        "Ném `ValueError` khi `act_name` nằm ngoài danh sách hỗ trợ.",
+        "Trả về đúng shape `(5, 3)` và `gelu_min` âm nhẹ `-0.1697`."
+      ]
+    },
+    {
+      "id": "dl-04-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi Softmax(dim=0) sai trục và Sigmoid trước BCEWithLogitsLoss",
+      "dataset": "Logits đa lớp (2, 3) và logits nhị phân (2, 1)",
+      "prompt": "Đoạn code gợi ý mắc hai lỗi: (1) gọi `torch.softmax(logits_mc, dim=0)` làm tổng theo cột bằng 1 thay vì theo từng mẫu, và (2) gọi `torch.sigmoid(logits_bin)` trước khi đưa vào `nn.BCEWithLogitsLoss()`. Hãy sửa hàm `fixed_softmax_and_bce_logits(logits_mc, logits_bin, y_bin)` để trả về `row_sums` (tổng xác suất mỗi mẫu làm tròn 4 chữ số) và `bce_loss` làm tròn 4 chữ số.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef fixed_softmax_and_bce_logits(logits_mc: torch.Tensor, logits_bin: torch.Tensor, y_bin: torch.Tensor) -> dict[str, object]:\n    # Code lỗi cần sửa:\n    # probs_mc = torch.softmax(logits_mc, dim=0)\n    # bce_loss = nn.BCEWithLogitsLoss()(torch.sigmoid(logits_bin), y_bin)\n    pass\n\nprint(\n    fixed_softmax_and_bce_logits(\n        torch.tensor([[2.0, 1.0, 0.0], [0.5, 1.5, 2.5]]),\n        torch.tensor([[4.0], [-3.0]]),\n        torch.tensor([[1.0], [0.0]]),\n    )\n)",
+      "sampleInput": "logits_mc (2, 3), logits_bin [[4.0], [-3.0]], y_bin [[1.0], [0.0]]",
+      "sampleOutput": "{'row_sums': [1.0, 1.0], 'bce_loss': 0.0334}",
+      "hints": [
+        "Chuẩn hóa xác suất cho từng mẫu bằng `torch.softmax(logits_mc, dim=-1)` rồi tính tổng `.sum(dim=-1)`.",
+        "Truyền trực tiếp `logits_bin` vào `nn.BCEWithLogitsLoss()(logits_bin, y_bin)` không qua `torch.sigmoid`."
+      ],
+      "solution": "def fixed_softmax_and_bce_logits(logits_mc: torch.Tensor, logits_bin: torch.Tensor, y_bin: torch.Tensor) -> dict[str, object]:\n    probs_mc = torch.softmax(logits_mc, dim=-1)\n    row_sums = [round(float(v), 4) for v in probs_mc.sum(dim=-1)]\n    bce_loss = float(nn.BCEWithLogitsLoss()(logits_bin, y_bin).item())\n    return {\n        \"row_sums\": row_sums,\n        \"bce_loss\": round(bce_loss, 4),\n    }",
+      "explanation": "Khi sửa đúng `dim=-1`, tổng xác suất của từng mẫu đều đạt `1.0`, và truyền thẳng raw logits `4.0` / `-3.0` vào `BCEWithLogitsLoss` cho giá trị loss nhỏ đúng `0.0334` thay vì bị phạt bởi Double Sigmoid.",
+      "rubric": [
+        "Sửa trục Softmax thành `dim=-1` để mỗi hàng có tổng xác suất bằng 1.",
+        "Loại bỏ `torch.sigmoid` dư thừa trước `BCEWithLogitsLoss`."
+      ]
+    },
+    {
+      "id": "dl-04-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): Đo chuẩn gradient tầng đầu qua 6 tầng cho 4 hàm kích hoạt",
+      "dataset": "Mạng sâu 6 tầng Linear(32, 32), batch (64, 32)",
+      "prompt": "Viết hàm `compare_gradient_norms_by_activation()` cho chạy cùng thí nghiệm qua 6 tầng `Linear(32, 32)` (khởi tạo `xavier_normal_` cho `Sigmoid`, `Tanh` và `kaiming_normal_` với `nonlinearity='relu'` cho `ReLU`, `GELU`, `bias=0`, đặt `torch.manual_seed(42)` trước mỗi hàm). Truyền `torch.randn(64, 32)`, tính `loss = (h**2).mean()`, gọi `.backward()` và trả về dictionary chuẩn L2 của gradient tại trọng số tầng 1 (`net[0].weight.grad.norm()`) làm tròn 6 chữ số cho 4 hàm `['Sigmoid', 'Tanh', 'ReLU', 'GELU']`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef compare_gradient_norms_by_activation() -> dict[str, float]:\n    # Đo chuẩn gradient tầng đầu qua 6 tầng cho Sigmoid, Tanh, ReLU, GELU\n    pass\n\nprint(compare_gradient_norms_by_activation())",
+      "sampleInput": "4 hàm kích hoạt trên mạng sâu 6 tầng chiều rộng 32",
+      "sampleOutput": "{'Sigmoid': 1.8e-05, 'Tanh': 0.057779, 'ReLU': 1.330718, 'GELU': 1.223276}",
+      "hints": [
+        "Trước vòng lặp tạo 6 tầng cho từng hàm kích hoạt, luôn gọi `torch.manual_seed(42)` để đầu vào `torch.randn(64, 32)` và trọng số khởi tạo công bằng.",
+        "Kiểm tra `net[0].weight.grad.norm().item()` sau `backward()` và làm tròn `round(..., 6)`."
+      ],
+      "solution": "def compare_gradient_norms_by_activation() -> dict[str, float]:\n    results: dict[str, float] = {}\n    for name, act_cls in [\n        (\"Sigmoid\", nn.Sigmoid),\n        (\"Tanh\", nn.Tanh),\n        (\"ReLU\", nn.ReLU),\n        (\"GELU\", nn.GELU),\n    ]:\n        torch.manual_seed(42)\n        layers: list[nn.Module] = []\n        for _ in range(6):\n            lin = nn.Linear(32, 32)\n            if act_cls in (nn.Sigmoid, nn.Tanh):\n                nn.init.xavier_normal_(lin.weight)\n            else:\n                nn.init.kaiming_normal_(lin.weight, nonlinearity=\"relu\")\n            nn.init.zeros_(lin.bias)\n            layers.extend([lin, act_cls()])\n        net = nn.ModuleList(layers)\n        h = torch.randn(64, 32)\n        for m in net:\n            h = m(h)\n        (h**2).mean().backward()\n        results[name] = round(float(net[0].weight.grad.norm().item()), 6)\n    return results",
+      "explanation": "Kết quả cho thấy ngay cả khi dùng khởi tạo Xavier tốt nhất, `Sigmoid` qua 6 tầng vẫn làm gradient tầng đầu teo tóp còn `0.000018`, trong khi `ReLU` (`1.330718`) và `GELU` (`1.223276`) dẫn truyền gradient thông suốt.",
+      "rubric": [
+        "Dùng đúng khởi tạo `xavier_normal_` cho Sigmoid/Tanh và `kaiming_normal_` cho ReLU/GELU.",
+        "Reset `torch.manual_seed(42)` trước mỗi kiến trúc và đo đúng `net[0].weight.grad.norm()`."
       ]
     }
   ]

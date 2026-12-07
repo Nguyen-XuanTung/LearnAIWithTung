@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
 
 
@@ -96,3 +97,80 @@ if __name__ == "__main__":
         dtype=np.uint8,
     )
     print("Hamming matches:", lowe_ratio_match(q_bits, t_bits, metric="hamming", ratio=0.75))
+
+
+def classify_harris_patches(
+    patches: dict[str, np.ndarray],
+    k: float = 0.04,
+    threshold: float = 1000.0,
+) -> dict[str, tuple[float, str]]:
+    """Phân loại vùng corner, edge hoặc flat dựa trên đáp ứng Harris R."""
+    if not (0.0 < k < 0.25) or threshold <= 0.0:
+        raise ValueError("Tham số k phải thuộc (0, 0.25) và threshold > 0.")
+    out: dict[str, tuple[float, str]] = {}
+    for name, patch in patches.items():
+        arr = np.asarray(patch, dtype=np.float64)
+        if arr.shape != (5, 5):
+            raise ValueError("Mỗi patch phải có kích thước (5, 5).")
+        ix = 0.5 * (arr[1:4, 2:5] - arr[1:4, 0:3])
+        iy = 0.5 * (arr[2:5, 1:4] - arr[0:3, 1:4])
+        sxx = float(np.sum(ix * ix))
+        syy = float(np.sum(iy * iy))
+        sxy = float(np.sum(ix * iy))
+        r_val = (sxx * syy - sxy * sxy) - k * ((sxx + syy) ** 2)
+        if r_val > threshold:
+            label = "corner"
+        elif r_val < -threshold / 2.0:
+            label = "edge"
+        else:
+            label = "flat"
+        out[name] = (round(r_val, 1), label)
+    return out
+
+
+def fixed_feature_match_count(
+    img_a_bgr: np.ndarray,
+    img_b_bgr: np.ndarray,
+    method: str = "orb",
+    ratio: float = 0.75,
+) -> dict[str, object]:
+    """Đối khớp SIFT (L2) hoặc ORB (Hamming) với crossCheck=False và Lowe Ratio Test."""
+    if method not in {"sift", "orb"} or not (0.0 < ratio < 1.0):
+        raise ValueError("method phải là 'sift'/'orb' và ratio thuộc (0, 1).")
+    gray_a = cv2.cvtColor(img_a_bgr, cv2.COLOR_BGR2GRAY)
+    gray_b = cv2.cvtColor(img_b_bgr, cv2.COLOR_BGR2GRAY)
+    if method == "sift":
+        det = cv2.SIFT_create(nfeatures=200)
+        norm = cv2.NORM_L2
+    else:
+        det = cv2.ORB_create(nfeatures=200)
+        norm = cv2.NORM_HAMMING
+    kp_a, desc_a = det.detectAndCompute(gray_a, None)
+    kp_b, desc_b = det.detectAndCompute(gray_b, None)
+    if desc_a is None or desc_b is None or len(kp_b) < 2:
+        return {"kp_a": len(kp_a), "desc_dtype": None, "good_matches": 0}
+    matcher = cv2.BFMatcher(norm, crossCheck=False)
+    knn = matcher.knnMatch(desc_a, desc_b, k=2)
+    good = [pair[0] for pair in knn if len(pair) == 2 and pair[0].distance < ratio * pair[1].distance]
+    return {"kp_a": len(kp_a), "desc_dtype": str(desc_a.dtype), "good_matches": len(good)}
+
+
+if __name__ == "__main__":
+    c_5 = np.zeros((5, 5), dtype=np.float64)
+    c_5[2:, 2:] = 10.0
+    e_5 = np.zeros((5, 5), dtype=np.float64)
+    e_5[:, 2:] = 10.0
+    f_5 = np.full((5, 5), 10.0, dtype=np.float64)
+    print("ex2:", classify_harris_patches({"corner": c_5, "edge": e_5, "flat": f_5}, k=0.04, threshold=1000.0))
+
+    scene_a = np.full((128, 128, 3), 28, dtype=np.uint8)
+    for r in range(4):
+        for c in range(4):
+            if (r + c) % 2 == 0:
+                scene_a[16 + r * 12 : 28 + r * 12, 16 + c * 12 : 28 + c * 12] = (230, 200, 160)
+    cv2.rectangle(scene_a, (70, 20), (112, 62), (70, 185, 235), -1)
+    cv2.circle(scene_a, (64, 94), 20, (60, 130, 220), -1)
+    m_rot = cv2.getRotationMatrix2D((64.0, 64.0), 15.0, 0.9)
+    scene_b = cv2.warpAffine(scene_a, m_rot, (128, 128), borderValue=(28, 28, 28))
+    print("ex3_orb:", fixed_feature_match_count(scene_a, scene_b, method="orb", ratio=0.75))
+    print("ex3_sift:", fixed_feature_match_count(scene_a, scene_b, method="sift", ratio=0.75))

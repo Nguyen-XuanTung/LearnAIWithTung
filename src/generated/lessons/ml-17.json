@@ -1,10 +1,10 @@
 {
   "id": "ml-17",
   "slug": "model-evaluation",
-  "course": "machine-learning",
-  "order": 17,
-  "title": "Đánh giá mô hình và chọn ngưỡng",
-  "englishTitle": "Model Evaluation",
+  "course": "model-evaluation",
+  "order": 1,
+  "title": "Metrics hồi quy/phân loại, ROC/PR AUC và Threshold",
+  "englishTitle": "Evaluation Metrics, ROC/PR & Thresholds",
   "difficulty": "beginner",
   "estimatedMinutes": 15,
   "prerequisites": [
@@ -14,106 +14,125 @@
   "tags": [
     "metrics",
     "roc-auc",
-    "precision-recall"
+    "pr-auc",
+    "confusion-matrix",
+    "threshold"
   ],
   "sources": [
-    "islp",
-    "sklearn"
+    "sklearn",
+    "islp"
+  ],
+  "libraries": [
+    "scikit-learn",
+    "matplotlib",
+    "seaborn"
+  ],
+  "objectives": [
+    "Chọn đúng metric: MAE/RMSE/R^2 cho hồi quy; Accuracy/F1/ROC-AUC/PR-AUC cho phân loại.",
+    "Đọc Confusion Matrix và điều chỉnh ngưỡng quyết định theo chi phí thực tế.",
+    "Phát hiện lỗi dùng Accuracy hoặc ROC-AUC sai chỗ trên dữ liệu mất cân bằng."
   ],
   "playground": "confusion-matrix-metrics",
+  "isSupplementary": false,
   "extraPlaygrounds": [
     "roc-pr-explorer"
   ],
-  "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Đánh giá mô hình và chọn ngưỡng** là quy trình đo đúng khả năng xếp hạng xác suất và tìm điểm cắt $\\tau^*$ khớp mục tiêu vận hành. Nó tránh hai cái bẫy lớn trên dữ liệu lệch lớp: Accuracy gây ảo giác đẹp (`98%` dù bỏ sót hết `2%` gian lận) và ngưỡng cứng `0.50` gây thiệt hại nặng khi bỏ sót (`FN`) đắt hơn nhiều lần báo nhầm (`FP`).\n\nCần tách hai tầng: đánh giá xếp hạng tổng quát qua **ROC-AUC** hoặc **PR-AUC**, rồi quét ngưỡng $\\tau^*$ trên **validation** theo hàm chi phí $\\text{Cost}(\\tau) = C_{\\text{FP}} \\cdot \\text{FP} + C_{\\text{FN}} \\cdot \\text{FN}$ hoặc chỉ số $F_\\beta$:\n\n$$\nF_\\beta = (1 + \\beta^2) \\cdot \\frac{\\text{Precision} \\cdot \\text{Recall}}{\\beta^2 \\cdot \\text{Precision} + \\text{Recall}}, \\qquad \\text{Precision} = \\frac{\\text{TP}}{\\text{TP} + \\text{FP}}, \\qquad \\text{Recall} = \\frac{\\text{TP}}{\\text{TP} + \\text{FN}}\n$$\n\nĐặt $\\beta = 1$ cân bằng Precision và Recall; $\\beta = 2$ ưu tiên Recall. Khóa kín tập test và chỉ đo một lần sau khi chốt $\\tau^*$.\n\n![Sơ đồ ma trận nhầm lẫn, đường cong ROC, đường cong Precision-Recall và chọn ngưỡng quyết định](/diagrams/ml-17.svg)\n\n**Quan sát hình:** Khối 1 đối chiếu `TP, FN, FP, TN`: hạ ngưỡng `tau` làm `Recall` tăng nhưng dễ kéo `FP` tăng và `Precision` giảm. Khối 2 đặt điểm cắt `tau*` lên đường `ROC` (nền `0.5`) và `PR` (nền `P/N_all`).\n\n| Thước đo | Nội dung đo | Nền ngẫu nhiên | Khi nào ưu tiên |\n| --- | --- | --- | --- |\n| **Precision** | Độ sạch cảnh báo dương | Tỷ lệ dương $\\pi$ | Chi phí xác minh cảnh báo giả cao |\n| **Recall** | Tỷ lệ ca dương bắt được | $1 - \\tau$ | Bỏ sót ca dương gây hậu quả nặng |\n| **$F_1$ / $F_\\beta$** | Cân bằng hai chỉ số tại $\\tau$ | Phụ thuộc $\\tau$ | Cần chốt một điểm vận hành cụ thể |\n| **PR-AUC (AP)** | Xếp hạng không tính `TN` | Tỷ lệ dương $\\pi$ | Lớp dương hiếm (gian lận, bệnh hiếm) |\n\n**Khi nào dùng và ví dụ:** Ưu tiên PR-AUC khi lớp dương hiếm và đánh giá thêm Log-Loss khi cần xác suất hiệu chuẩn. Trên 6 mẫu trong `ml-17.py` (2 ca dương), ngưỡng `0.8` và `0.5` cùng đạt `Accuracy = 0.8333`; nhưng với $C_{\\text{FP}} = 2, C_{\\text{FN}} = 10$, ngưỡng `0.8` bỏ sót 1 ca dương nên tốn `Cost = 10.0` (`F1 = 0.6667`), còn ngưỡng `0.5` bắt đủ cả 2 ca nên chi phí giảm còn `2.0` (`F1 = 0.8000`).",
-    "core": "## Ma trận nhầm lẫn, Precision, Recall và F-score\n\nTại ngưỡng quyết định $\\tau \\in [0, 1]$, dự đoán $\\hat{y}^{(i)} = \\mathbb{I}(\\hat{p}^{(i)} \\ge \\tau)$ chia $n$ mẫu thành bốn số đếm $\\text{TP} + \\text{FP} + \\text{TN} + \\text{FN} = n$. Các chỉ số cốt lõi gồm:\n\n$$\n\\text{Accuracy} = \\frac{\\text{TP} + \\text{TN}}{n}, \\qquad \\text{Precision} = \\frac{\\text{TP}}{\\text{TP} + \\text{FP}}, \\qquad \\text{Recall (TPR)} = \\frac{\\text{TP}}{\\text{TP} + \\text{FN}}\n$$\n\n$$\n\\text{FPR} = \\frac{\\text{FP}}{\\text{FP} + \\text{TN}}, \\qquad F_\\beta = (1 + \\beta^2) \\cdot \\frac{\\text{Precision} \\cdot \\text{Recall}}{\\beta^2 \\cdot \\text{Precision} + \\text{Recall}}\n$$\n\n- **Precision** đo độ tinh khiết trong các cảnh báo dương; **Recall** (TPR) đo tỷ lệ ca dương thật sự bắt được; khi mẫu số bằng không, các chỉ số này quy ước bằng `0`.\n- Hệ số $\\beta > 0$ kiểm soát ưu tiên: $\\beta = 1$ cho trung bình điều hòa $F_1$ (xem FP và FN ngang nhau), $\\beta = 2$ ưu tiên Recall gấp đôi Precision, còn $\\beta = 0.5$ ưu tiên Precision.\n\n## Xếp hạng độc lập ngưỡng: ROC-AUC và PR-AUC (Average Precision)\n\nVới $P$ mẫu dương và $N$ mẫu âm ($P, N \\ge 1$), khi trượt ngưỡng $\\tau$ từ `1` về `0`, ta thu được đường cong ROC và đường cong Precision-Recall:\n\n$$\n\\text{ROC-AUC} = \\frac{1}{P \\cdot N} \\sum_{i : y^{(i)} = 1} \\sum_{j : y^{(j)} = 0} \\Big[ \\mathbb{I}\\big(\\hat{p}^{(i)} > \\hat{p}^{(j)}\\big) + 0.5\\,\\mathbb{I}\\big(\\hat{p}^{(i)} = \\hat{p}^{(j)}\\big) \\Big], \\qquad \\text{AP} = \\sum_{k} (R_k - R_{k-1}) P_k\n$$\n\nTrong đó $(R_k, P_k)$ là Recall và Precision tại từng ngưỡng xác suất duy nhất xếp giảm dần ($R_0 = 0$). Cả ROC-AUC và Average Precision (AP, đại diện cho PR-AUC) đều chỉ phụ thuộc thứ tự xếp hạng của $\\hat{p}$, nhưng độ nhạy với lệch lớp khác nhau rõ rệt:\n\n| Chỉ số | Công thức / Định nghĩa | Đường nền ngẫu nhiên | Độ nhạy với mất cân bằng lớp | Khi nào ưu tiên sử dụng |\n| --- | --- | --- | --- | --- |\n| **ROC-AUC** | Xác suất xếp điểm dương cao hơn âm | `0.50` | Thấp: `FPR` bị pha loãng bởi `TN` rất lớn | Hai lớp cân bằng vừa phải, cần đánh giá tách lớp tổng quát |\n| **PR-AUC (AP)** | $\\sum_k (R_k - R_{k-1})P_k$ | Tỷ lệ dương $\\pi = P / n$ | Cao: không dùng `TN`, rất nhạy với lượng `FP` | Lớp dương hiếm (gian lận, bất thường, bệnh hiếm) |\n| **Precision** | $\\text{TP} / (\\text{TP} + \\text{FP})$ tại ngưỡng $\\tau$ | Tỷ lệ dương $\\pi$ | Cao: đo trực tiếp tỷ lệ báo nhầm | Chi phí điều tra cảnh báo giả cao hoặc giới hạn nhân lực |\n| **Recall** | $\\text{TP} / (\\text{TP} + \\text{FN})$ tại ngưỡng $\\tau$ | $1 - \\tau$ (theo phân phối điểm) | Đo độ phủ lớp dương độc lập với `TN` | Bỏ sót ca dương gây hậu quả nghiêm trọng |\n| **$F_1$ / $F_\\beta$** | Trung bình điều hòa có trọng số $\\beta$ của Precision và Recall | Phụ thuộc ngưỡng $\\tau$ | Cân bằng cả `FP` lẫn `FN` tại một ngưỡng cố định | Cần một điểm vận hành cụ thể để chốt quyết định nhị phân |\n\nNếu bài toán cần xác suất phản ánh đúng tần suất thật (hiệu chỉnh xác suất) chứ không chỉ xếp hạng, đánh giá thêm **Log-Loss** và **Brier Score** $\\frac{1}{n}\\sum (\\hat{p}^{(i)} - y^{(i)})^2$ (càng nhỏ càng tốt; Log-Loss phạt nặng theo thang log các dự đoán quá tự tin nhưng sai). Với hồi quy (`ml-03`), dùng **MAE** (bền với ngoại lai), **RMSE** (phạt mạnh sai số lớn, cùng đơn vị $y$) và $R^2 = 1 - \\frac{\\sum (y^{(i)} - \\hat{y}^{(i)})^2}{\\sum (y^{(i)} - \\bar{y})^2}$ (nếu $R^2 < 0$ trên tập test, mô hình thua cả dự đoán hằng trung bình $\\bar{y}$).\n\n## Chọn ngưỡng theo chi phí và ví dụ tính bằng tay\n\nTrên tập validation, ngoài tối đa hóa $F_\\beta$ hay chỉ số Youden $J(\\tau) = \\text{TPR}(\\tau) - \\text{FPR}(\\tau)$ (tìm điểm xa đường chéo ngẫu nhiên nhất trên ROC), bài toán thực tế thường tối thiểu hóa tổng chi phí $\\text{Cost}(\\tau) = C_{\\text{FP}} \\cdot \\text{FP}(\\tau) + C_{\\text{FN}} \\cdot \\text{FN}(\\tau)$.\n\n**Phần 1: Phân loại ($n = 6, P = 2, N = 4$)** với $\\hat{p} = [0.90, 0.70, 0.60, 0.40, 0.30, 0.10]$ và $y = [1, 0, 1, 0, 0, 0]$:\n- **Tại $\\tau = 0.5$**: dự đoán $[1, 1, 1, 0, 0, 0]$ cho $\\text{TP}=2, \\text{FP}=1, \\text{TN}=3, \\text{FN}=0$. Suy ra `Accuracy = 5/6 = 0.8333`, `Precision = 2/3 = 0.6667`, `Recall = 1.0`, `FPR = 0.25` và $F_1 = 0.8000$.\n- **Tại $\\tau = 0.8$**: dự đoán $[1, 0, 0, 0, 0, 0]$ cho $\\text{TP}=1, \\text{FP}=0, \\text{TN}=4, \\text{FN}=1$. Dù vẫn đạt `Accuracy = 5/6 = 0.8333`, nhưng `Precision = 1.0`, `Recall = 0.50` và $F_1 = 0.6667$. Nếu $C_{\\text{FP}} = 2, C_{\\text{FN}} = 10$, ngưỡng `0.5` tốn `Cost = 2.0` còn ngưỡng `0.8` tốn tới `10.0`.\n- **Xếp hạng và xác suất**: Trên $2 \\times 4 = 8$ cặp, mẫu dương `0.90` thắng cả `4` mẫu âm còn `0.60` thắng `3` mẫu âm, nên $\\text{ROC-AUC} = (4+3)/8 = 0.8750$. Tại hai vị trí dương $k = 1$ ($\\Delta R = 0.5, P = 1.0$) và $k = 3$ ($\\Delta R = 0.5, P = 2/3$), $\\text{AP} = 0.5 \\times 1.0 + 0.5 \\times \\frac{2}{3} = \\frac{5}{6} \\approx 0.8333$. Brier Score đạt `0.1533`.\n\n**Phần 2: Hồi quy ($n = 4$)** với $y = [3, 5, 7, 9]$ ($\\bar{y} = 6.0, \\sum (y - \\bar{y})^2 = 20.0$): dự đoán tốt `[3.2, 4.8, 7.4, 8.6]` cho `MAE = 0.30, RMSE = 0.3162, R^2 = 0.9800`; còn dự đoán ngược `[8, 8, 4, 4]` cho `MAE = 4.0, RMSE = 4.1231` và $R^2 = 1 - 68/20 = -2.4000$ (kém hơn hẳn đoán hằng `6.0`).\n\n## Quy trình đánh giá và thực hành tính metrics\n\nQuy trình chuẩn gồm năm bước: (1) tách phân tầng `Train / Validation / Test` (`stratify=y`) và khóa kín `Test`; (2) so sánh các mô hình trên `Validation` bằng ROC-AUC, PR-AUC và Log-Loss cạnh `DummyClassifier`; (3) quét ngưỡng $\\tau^*$ trên xác suất `Validation` theo $F_\\beta$, Youden $J$ hoặc tổng chi phí; (4) kiểm tra số ca `FP`, `FN` so với năng lực vận hành thực tế; (5) đánh giá duy nhất một lần trên `Test` với mô hình và $\\tau^*$ đã khóa.\n\nĐoạn code sau trích từ [ml-17.py](file:///c:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/machine-learning/ml-17.py) cài đặt chuẩn xác ROC-AUC theo cặp và Average Precision bậc thang:\n\n```python\ndef roc_auc_pairwise(y_true: np.ndarray, y_prob: np.ndarray) -> float:\n    yt, yp = np.asarray(y_true, dtype=np.int64), np.asarray(y_prob, dtype=np.float64)\n    pos_scores, neg_scores = yp[yt == 1], yp[yt == 0]\n    diff = pos_scores[:, None] - neg_scores[None, :]\n    concordant = np.sum(diff > 0.0) + 0.5 * np.sum(diff == 0.0)\n    return float(concordant / (len(pos_scores) * len(neg_scores)))\n\ndef average_precision_scratch(y_true: np.ndarray, y_prob: np.ndarray) -> float:\n    yt, yp = np.asarray(y_true, dtype=np.int64), np.asarray(y_prob, dtype=np.float64)\n    order = np.argsort(-yp, kind=\"mergesort\")\n    yp_s, y_s = yp[order], yt[order]\n    distinct_idx = np.r_[np.where(np.diff(yp_s) != 0.0)[0], len(y_s) - 1]\n    tp_cum = np.cumsum(y_s)[distinct_idx]\n    precisions = tp_cum / (distinct_idx + 1)\n    recalls = tp_cum / int(np.sum(yt == 1))\n    delta_recall = recalls - np.concatenate(([0.0], recalls[:-1]))\n    return float(np.sum(delta_recall * precisions))\n```\n\n- **Khác biệt ROC-AUC và PR-AUC trên dữ liệu lệch (`4.33%` dương)**: Trong `ml-17.py`, `DummyClassifier` đạt `Acc@0.5 = 0.9567` nhưng `AP = 0.0433`. Khi so `LogisticRegression` và `RandomForest`, `ROC-AUC` chỉ nhích nhẹ từ `0.8874` lên `0.9022`, nhưng `PR-AUC` nhảy vọt từ `0.3823` lên `0.5735`.\n- **Không loại nhầm mô hình chỉ vì `F1@0.5` thấp**: Ở ngưỡng mặc định `0.5`, `RandomForest` chỉ đạt `F1 = 0.1429` và bỏ sót `12/13` ca dương trên test (`Cost = 120.0`) do xác suất tập trung ở vùng thấp. Khi hạ ngưỡng về `0.1000` (chọn trên validation theo `FP=1, FN=10`), `Recall` trên test tăng lên `0.6923` và tổng chi phí giảm hơn một nửa còn `58.0`.\n- **Khóa kín tập Test**: Không bao giờ quét ngưỡng $\\tau$ trực tiếp trên tập test; mọi tìm kiếm $\\tau^*$ phải thực hiện trên validation hoặc dự đoán out-of-fold (`ml-18`).\n\n## Lỗi thường gặp khi đánh giá và chọn ngưỡng\n\nTránh năm sai lầm phổ biến: (1) dùng Accuracy làm thước đo duy nhất khi dữ liệu lệch lớp nặng; (2) quét ngưỡng $\\tau$ trực tiếp trên tập `Test` để lấy $F_1$ đẹp nhất; (3) loại bỏ sớm mô hình có `PR-AUC` cao chỉ vì `F1@0.5` thấp; (4) tin tuyệt đối vào `ROC-AUC` khi lớp âm chiếm tới `99%` làm `FPR` che giấu hàng trăm cảnh báo giả gây quá tải vận hành; và (5) áp thẳng công thức Bayes lý thuyết $\\tau_{\\text{Bayes}} = C_{\\text{FP}} / (C_{\\text{FP}} + C_{\\text{FN}})$ lên xác suất thô chưa hiệu chỉnh của Random Forest hay SVM thay vì quét ngưỡng thực nghiệm trên tập Validation.",
-    "summary": "## Kiến thức cần nhớ\n\n- Accuracy gây ảo giác nặng trên dữ liệu mất cân bằng lớp; cần đối chiếu với Precision, Recall, $F_\\beta$ và đường cơ sở `DummyClassifier`.\n- ROC-AUC đo xác suất xếp hạng dương cao hơn âm trên mọi cặp, còn PR-AUC (Average Precision) bỏ qua `TN` nên nhạy hơn nhiều khi lớp dương hiếm.\n- Chọn ngưỡng $\\tau^*$ dựa trên $F_\\beta$, Youden $J$ hoặc tổng chi phí $C_{\\text{FP}}\\cdot\\text{FP} + C_{\\text{FN}}\\cdot\\text{FN}$ trên tập validation rồi mới đánh giá một lần trên test.\n- Khi cần xác suất tin cậy ngoài xếp hạng thứ tự, kiểm tra thêm Log-Loss và Brier Score.\n- Trong hồi quy, MAE bền với điểm ngoại lai, RMSE giữ đơn vị đo và phạt mạnh sai số lớn, còn $R^2 < 0$ báo hiệu mô hình tệ hơn đoán trung bình.",
-    "deep": "## Đào sâu: Ngưỡng tối ưu Bayes, hiệu chỉnh xác suất và sai số nội suy PR\n\nNếu xác suất dự đoán $\\hat{p} = P(Y = 1 \\mid X = x)$ được hiệu chỉnh chuẩn xác, kỳ vọng chi phí khi gắn nhãn dương tại điểm $x$ là $(1 - \\hat{p}) C_{\\text{FP}}$ và khi gắn nhãn âm là $\\hat{p} C_{\\text{FN}}$ (với giả định chi phí phân loại đúng bằng không). Quyết định gắn nhãn dương tối ưu hơn khi $(1 - \\hat{p}) C_{\\text{FP}} \\le \\hat{p} C_{\\text{FN}}$, dẫn trực tiếp tới ngưỡng lý thuyết Bayes:\n\n$$\n\\tau_{\\text{Bayes}} = \\frac{C_{\\text{FP}}}{C_{\\text{FP}} + C_{\\text{FN}}}\n$$\n\nChẳng hạn với $C_{\\text{FP}} = 1, C_{\\text{FN}} = 10$, $\\tau_{\\text{Bayes}} = 1/11 \\approx 0.0909$, rất sát ngưỡng thực nghiệm `0.1000` tìm được trên validation trong `ml-17.py`. Tuy nhiên, các mô hình như SVM (`decision_function`) hay Random Forest thường cho xác suất bị kéo lệch về khoảng giữa, khiến $\\tau_{\\text{Bayes}}$ kém chính xác nếu không qua bước hiệu chỉnh Platt scaling hoặc Isotonic Regression (`ml-20`). Do đó, quét ngưỡng trực tiếp trên tập validation vẫn an toàn hơn.\n\nMột chi tiết toán học tinh tế khác là sự khác biệt giữa **Average Precision (AP)** và phép tính diện tích hình thang (`auc(recall, precision)`): trên đường cong Precision-Recall, nội suy tuyến tính giữa hai điểm rời rạc tạo ra ước lượng lạc quan giả tạo vì Precision không biến thiên tuyến tính theo Recall. Công thức bậc thang $\\text{AP} = \\sum_k (R_k - R_{k-1}) P_k$ của `average_precision_score` giữ cố định bậc Precision cho từng khoảng nhảy của Recall (chú ý gộp các mẫu trùng điểm $\\hat{p}$ bằng `distinct_idx` để không phụ thuộc thứ tự ngẫu nhiên khi đồng hạng), phản ánh đúng diện tích dưới đường cong PR thực tế.\n\n## Tài liệu tham khảo\n\n- Giáo trình *An Introduction to Statistical Learning: with Applications in Python* (nguồn `islp`), Chương 4, Mục 4.4 và 4.7: *Evaluating Classifier Performance, ROC Curves* tại https://www.statlearning.com/.\n- Tài liệu chính thức *scikit-learn User Guide* (nguồn `sklearn`), Mục 3.4: *Metrics and scoring: quantifying the quality of predictions* tại https://scikit-learn.org/stable/modules/model_evaluation.html."
+    "quick": "## Bài toán thực tế\n\nMột đội ngũ khoa học dữ liệu cùng lúc vận hành hai hệ thống: định giá bất động sản (`housing_prices.csv`) và cảnh báo khách hàng có nguy cơ rời mạng viễn thông (`telecom_churn.csv`, với `26.5%` rời mạng). Nếu chỉ nhìn một con số mặc định như `R^2` ở hồi quy hoặc `Accuracy` tại ngưỡng `0.50` ở phân loại, mô hình dễ gây thiệt hại lớn ngoài thực tế: bỏ sót một căn biệt thự định giá lệch hàng tỷ đồng, hoặc bỏ lỡ phần lớn khách hàng sắp rời bỏ chỉ vì giữ cứng ngưỡng `0.50` trong khi chi phí mất một khách hàng (`C_FN = 5`) đắt gấp nhiều lần chi phí gửi mã giữ chân (`C_FP = 1`). Bài học này tổng hợp bộ thước đo chuẩn cho cả hồi quy và phân loại, cách tối ưu ngưỡng quyết định trên tập validation, và kiểm tra độ tin cậy xác suất qua hiệu chuẩn (calibration).\n\n## Lý thuyết đủ dùng\n\nTrong **Hồi quy (Regression)**, bốn chỉ số cốt lõi đo sai số giữa giá trị thực $y$ và dự đoán $\\hat{y}$ gồm:\n- **MAE** ($\\frac{1}{n}\\sum \\lvert y - \\hat{y} \\rvert$): giữ nguyên đơn vị biến mục tiêu và ít bị kéo lệch bởi vài điểm ngoại lai.\n- **MSE** ($\\frac{1}{n}\\sum (y - \\hat{y})^2$) và **RMSE** ($\\sqrt{\\text{MSE}}$): phạt nặng các sai số lớn theo bình phương; RMSE đưa sai số về đúng đơn vị đo gốc.\n- **$R^2$**: đo tỷ lệ phương sai của $y$ mà mô hình giải thích được so với việc đoán trung bình $\\bar{y}$. Nếu $R^2 \\le 0$ trên tập Test, mô hình đang tệ ngang hoặc tệ hơn đoán hằng trung bình.\n\nTrong **Phân loại nhị phân (Binary Classification)**, mọi dự đoán xác suất $\\hat{p} = P(Y = 1 \\mid X = x)$ được chuyển thành nhãn cứng $\\hat{y} = \\mathbb{I}(\\hat{p} \\ge \\tau)$ tại ngưỡng $\\tau \\in [0, 1]$, tạo thành **Ma trận nhầm lẫn (Confusion Matrix)** gồm 4 ô `TP, FP, TN, FN`:\n\n$$\n\\text{Precision} = \\frac{\\text{TP}}{\\text{TP} + \\text{FP}}, \\qquad \\text{Recall (TPR)} = \\frac{\\text{TP}}{\\text{TP} + \\text{FN}}, \\qquad F_\\beta = (1 + \\beta^2)\\frac{\\text{Precision}\\cdot\\text{Recall}}{\\beta^2\\cdot\\text{Precision} + \\text{Recall}}\n$$\n\n![Sơ đồ ma trận nhầm lẫn, đường cong ROC, đường cong Precision-Recall và chọn ngưỡng quyết định](/diagrams/ml-17.svg)\n\n**Quan sát hình:** Bên trái minh họa bốn ô `TP, FN, FP, TN` của ma trận nhầm lẫn tại một ngưỡng $\\tau$ cố định: khi giảm $\\tau$, `Recall` tăng nhưng `FP` dễ tăng theo làm giảm `Precision`. Bên phải đối chiếu hai đường cong xếp hạng độc lập ngưỡng là **ROC** (đường nền `0.5`, dễ bị pha loãng khi `TN` quá lớn) và **PR** (đường nền bằng tỷ lệ dương $\\pi = P/n$, nhạy hơn hẳn trên dữ liệu lệch lớp).\n\n**Khi nào dùng ngưỡng, ROC-AUC, PR-AUC và Calibration:**\n- **ROC-AUC** đo xác suất một ca dương ngẫu nhiên nhận điểm $\\hat{p}$ cao hơn một ca âm ngẫu nhiên; **PR-AUC (`average_precision_score`)** bỏ qua `TN` nên phản ánh trung thực hơn khi lớp dương hiếm.\n- **Tối ưu ngưỡng $\\tau^*$:** Luôn quét $\\tau^*$ trên tập **Validation** (hoặc dự đoán Out-of-Fold) theo `F1`, `F2` ($\\beta = 2$), chỉ số Youden $J = \\text{TPR} - \\text{FPR}$, hoặc tổng chi phí $\\text{Cost}(\\tau) = C_{\\text{FP}} \\cdot \\text{FP} + C_{\\text{FN}} \\cdot \\text{FN}$, sau đó mới kiểm chứng đúng 1 lần trên Test.\n- **Hiệu chuẩn xác suất (Calibration):** Nếu dùng $\\hat{p}$ làm xác suất rủi ro hoặc áp dụng ngưỡng Bayes $\\tau_{\\text{Bayes}} = C_{\\text{FP}}/(C_{\\text{FP}} + C_{\\text{FN}})$, phải đo **Brier score** ($\\frac{1}{n}\\sum (\\hat{p}^{(i)} - y^{(i)})^2$, càng nhỏ càng tốt) và vẽ `calibration_curve`. Các mô hình bật `class_weight=\"balanced\"`, Random Forest hay SVM thường đẩy xác suất lệch khỏi tần suất thật và cần `CalibratedClassifierCV` (`sigmoid` hoặc `isotonic`).\n- **Đầu vào và đầu ra:** Đầu vào là nhãn thật `y_true`, giá trị dự đoán `y_pred` (hồi quy) hoặc xác suất lớp dương `y_prob = predict_proba(X)[:, 1]` (phân loại); đầu ra là các metric vô hướng, ma trận nhầm lẫn và điểm cắt tối ưu $\\tau^*$.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/model_evaluation.html)) | Tính metric hồi quy/phân loại, vẽ Confusion Matrix, tối ưu và hiệu chuẩn xác suất | `root_mean_squared_error`, `ConfusionMatrixDisplay`, `roc_auc_score`, `average_precision_score`, `brier_score_loss`, `CalibratedClassifierCV` | `(y_true, y_pred)` hoặc `(y_true, y_prob)` -> số thực / biểu đồ | Truyền nhầm nhãn cứng `predict()` vào `roc_auc_score` thay vì `predict_proba()[:, 1]`; dùng nhầm `squared=False` đã gỡ bỏ | `torchmetrics` cho PyTorch |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc CSV giá nhà và churn, tổng hợp bảng so sánh metric | `pd.read_csv`, `pd.DataFrame` | File CSV -> `DataFrame` sạch | Quên tách `y` ra khỏi `X` trước khi split | `Polars` với bảng lớn |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ đường cong độ tin cậy (Calibration curve) và lưới biểu đồ chẩn đoán | `plt.subplots`, `ax.plot` | Tọa độ `(prob_pred, prob_true)` -> hình PNG | Quên gọi `plt.close(fig)` trong script hàng loạt | `seaborn` cho biểu đồ thống kê |\n| `seaborn` ([tài liệu](https://seaborn.pydata.org/docs/)) | Tô màu heatmap phân bố sai số hoặc ma trận nhầm lẫn | `sns.heatmap` | Ma trận 2D -> biểu đồ nhiệt | Nhầm trục nhãn thật (hàng) và dự đoán (cột) | `ConfusionMatrixDisplay` tích hợp sẵn |\n\n## Workflow thực tế\n\n1. **Tách tập theo cấu trúc bài toán trước mọi tiền xử lý:** Dùng `train_test_split` chia 80/20 cho hồi quy giá nhà và chia phân tầng `stratify=y` tỷ lệ `60 / 20 / 20` (`Train / Validation / Test`) cho phân loại churn; khóa kín `Test`.\n2. **Huấn luyện Pipeline sạch kèm Dummy baseline:** Đóng gói `SimpleImputer`, `StandardScaler`, `OneHotEncoder(handle_unknown=\"ignore\")` trong `ColumnTransformer` và so sánh từ `DummyRegressor`/`DummyClassifier` trở lên.\n3. **Đọc bộ chỉ số phù hợp với bài toán:** Với hồi quy luôn đọc đủ `MAE`, `RMSE` và `R^2`; với phân loại luôn đọc `ROC-AUC`, `PR-AUC`, `F1`, `Precision`, `Recall` và trực quan hóa qua `ConfusionMatrixDisplay`.\n4. **Hiệu chuẩn xác suất khi cần dùng xác suất thực:** Kiểm tra `Brier score`, `Log-Loss` và `calibration_curve`; nếu xác suất bị lệch (ví dụ khi dùng `class_weight=\"balanced\"`), bọc mô hình trong `CalibratedClassifierCV`.\n5. **Quét ngưỡng $\\tau^*$ trên tập Validation:** Tìm điểm cắt tối ưu `F1`, `F2` hoặc cực tiểu hóa tổng chi phí $C_{\\text{FP}} \\cdot \\text{FP} + C_{\\text{FN}} \\cdot \\text{FN}$ trên xác suất Validation.\n6. **Kiểm chứng duy nhất 1 lần trên Test:** Áp mô hình đã chốt cùng $\\tau^*$ lên tập `Test` và ghi nhận kết quả báo cáo cuối cùng.",
+    "summary": "## Tổng kết nhanh\n\n- Với hồi quy trên dữ liệu bảng, luôn đọc song song `MAE` (bền với ngoại lai), `RMSE` (phạt mạnh sai số lớn, giữ nguyên đơn vị) và $R^2$ (so với đoán trung bình).\n- Với phân loại, không bao giờ dựa mỗi `Accuracy` tại `0.50`; luôn đối chiếu `ConfusionMatrixDisplay`, `Precision`, `Recall`, `F1`, `ROC-AUC` và `PR-AUC`.\n- `PR-AUC` (`average_precision_score`) phản ánh độ sạch cảnh báo nhạy hơn `ROC-AUC` khi lớp dương chiếm thiểu số.\n- Mọi bước tìm ngưỡng tối ưu $\\tau^*$ (theo $F_\\beta$, Youden $J$ hay hàm chi phí) chỉ được thực hiện trên tập Validation hoặc Out-of-Fold, tuyệt đối không dò trên Test.\n- Kiểm tra `Brier score` và `calibration_curve` giúp phát hiện xác suất thô bị lệch, và `CalibratedClassifierCV` hiệu chuẩn lại xác suất mà vẫn giữ nguyên khả năng xếp hạng.",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode hoàn chỉnh nằm tại [ml-17.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/model-evaluation/ml-17.py), tự động đọc file cục bộ hoặc tải từ GitHub raw khi chạy trên Google Colab. Bốn khối chức năng chính gồm:\n\n1. **Khối đánh giá hồi quy (`evaluate_housing_regression`):** Chia 80/20 `housing_prices.csv`, đóng gói tiền xử lý vào `Pipeline`, so sánh `DummyRegressor(strategy=\"median\")`, `LinearRegression` và `RandomForestRegressor` qua cả 4 chỉ số `MAE`, `MSE`, `RMSE`, `R^2`, đồng thời kiểm chứng tình huống dự đoán tệ cho $R^2 < 0$.\n2. **Khối phân loại trên `telecom_churn.csv` (`prepare_churn_splits`, `evaluate_churn_models`):** Chia phân tầng `60 / 20 / 20` (`Train / Val / Test`) giữ nguyên tỷ lệ churn `~26.5%`, huấn luyện `DummyClassifier`, `LogisticRegression` và `RandomForestClassifier`, đo đồng bộ `Acc@0.5`, `Prec@0.5`, `Rec@0.5`, `F1@0.5`, `ROC-AUC`, `PR-AUC` và `Brier score` trên Validation.\n3. **Khối tối ưu ngưỡng quyết định (`optimize_threshold_and_test`):** Quét dải ngưỡng từ `0.10` đến `0.90` trên xác suất Validation của `LogisticRegression` để tìm $\\tau^*$ cho `F1`, `F2`, Youden $J$ và chi phí bất đối xứng ($C_{\\text{FP}} = 1, C_{\\text{FN}} = 5$), sau đó mới đánh giá 1 lần trên tập `Test` khóa kín.\n4. **Khối hiệu chuẩn xác suất và trực quan (`evaluate_probability_calibration`):** So sánh `LogisticRegression(class_weight=\"balanced\")` trước và sau `CalibratedClassifierCV` (`sigmoid` và `isotonic`, `cv=5`) bằng `calibration_curve`, `Brier score`, `Log-Loss`, kết hợp vẽ `ConfusionMatrixDisplay.from_predictions`.\n\n## Đọc kết quả thực tế\n\nKhi chạy trực tiếp `examples/model-evaluation/ml-17.py` trên hai bộ dữ liệu thực hành:\n\n1. **Kết quả hồi quy trên `housing_prices.csv` (480 train, 120 test):**\n   - `DummyRegressor(median)` đạt `RMSE = 2.9746`, `MAE = 2.2394`, `R^2 = -0.0278` (mốc sàn).\n   - `LinearRegression` đạt `MAE = 0.3617`, `MSE = 0.3195`, `RMSE = 0.5652`, `R^2 = 0.9629`, vượt trội `RandomForestRegressor` (`RMSE = 0.7656`, `R^2 = 0.9319`) do cây quyết định không ngoại suy tốt trên vài căn nhà diện tích lớn vượt miền train.\n   - Ở ví dụ đối chứng 4 điểm, mô hình đoán ngược xu hướng trả về `R^2 = -2.4000` (tệ hơn đoán trung bình).\n2. **Kết quả phân loại trên `telecom_churn.csv` (800 mẫu, tỷ lệ churn `0.2650`, chia `480 / 160 / 160`):**\n   - `Dummy(most_frequent)` đạt `Acc@0.5 = 0.7375` nhưng `F1 = 0.0000`, `ROC-AUC = 0.5000`, `PR-AUC = 0.2625`.\n   - `LogisticRegression` đạt `Acc@0.5 = 0.8313`, `Prec = 0.7419`, `Rec = 0.5476`, `F1 = 0.6301`, `ROC-AUC = 0.8828`, `PR-AUC = 0.7193`, `Brier = 0.1213`, tốt hơn rõ rệt so với `RandomForest` (`ROC-AUC = 0.8438`, `PR-AUC = 0.6918`).\n3. **Tác động của tối ưu ngưỡng trên tập Test khóa kín ($C_{\\text{FP}} = 1, C_{\\text{FN}} = 5$):**\n   - Tại ngưỡng mặc định `0.5000`: chỉ bắt được `TP = 20`, bỏ sót tới `FN = 22` khách hàng rời mạng (`Recall = 0.4762`, `F1 = 0.5556`), tổng chi phí lên tới `Cost = 120.0`.\n   - Dùng ngưỡng tối ưu `F1` tìm trên Validation (`tau = 0.2250`): `TP = 36`, `FN = 6`, nâng `Recall` lên `0.8571`, `F1` lên `0.6429`, giảm chi phí xuống `64.0`.\n   - Dùng ngưỡng tối ưu Chi phí / `F2` tìm trên Validation (`tau = 0.1750`): `TP = 38`, chỉ sót `FN = 4` (`Recall = 0.9048`), cắt tổng chi phí xuống đúng một nửa còn `Cost = 60.0`.\n4. **Kết quả hiệu chuẩn xác suất (Calibration):**\n   - `LogReg(balanced, raw)` giữ `ROC-AUC = 0.8824` nhưng bị lệch xác suất (`prob_pred = 0.874` trong khi tỷ lệ thật ở nhóm cao nhất là `0.760`), khiến `Brier = 0.1425`, `Log-Loss = 0.4370`.\n   - Sau `CalibratedClassifierCV(sigmoid)`: `Brier` giảm mạnh còn `0.1224`, `Log-Loss` giảm còn `0.3804`; bản `isotonic` giảm tiếp còn `Brier = 0.1201`, `Log-Loss = 0.3654` trong khi `ROC-AUC` vẫn giữ vững ở `0.8860`.\n\n## AI Coding Practice\n\nKhi nhờ AI coding agent viết script đánh giá toàn diện mô hình phân loại hoặc hồi quy, hãy yêu cầu rõ tách 3 tập và tách khâu chọn ngưỡng khỏi Test:\n\n```text\nTôi có file datasets/telecom_churn.csv gồm các cột số [tenure_months, monthly_fee, usage_gb, support_tickets, is_vip], cột phân loại [contract_type, payment_method] và nhãn churn.\nHãy viết script Python dùng pandas và scikit-learn:\n1. Chia Train/Validation/Test tỷ lệ 60/20/20 với stratify=y và random_state=42.\n2. Đóng gói SimpleImputer + StandardScaler + OneHotEncoder trong ColumnTransformer + Pipeline.\n3. So sánh DummyClassifier, LogisticRegression và CalibratedClassifierCV(sigmoid) trên Validation bằng ROC-AUC, PR-AUC (average_precision_score), Brier score và calibration_curve.\n4. Quét ngưỡng tau trên Validation để tối thiểu hóa Cost = 1*FP + 5*FN, sau đó đánh giá đúng 1 lần trên Test bằng ConfusionMatrixDisplay và in Precision, Recall, F1, Cost.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] AI có chia sẵn `Test` riêng biệt và tuyệt đối không quét ngưỡng $\\tau^*$ trên `Test` không?\n- [ ] AI có truyền xác suất `predict_proba(X)[:, 1]` vào `roc_auc_score`, `average_precision_score`, `brier_score_loss` và `calibration_curve` thay vì truyền nhãn cứng `predict(X)` không?\n- [ ] Ở bài toán hồi quy, AI có dùng `root_mean_squared_error` thay vì tham số `squared=False` đã bị loại bỏ trong `scikit-learn >= 1.6` không?\n- [ ] Khi chạy `CalibratedClassifierCV`, AI có truyền `Pipeline` chưa fit hoặc có cross-validation nội bộ thay vì hiệu chuẩn ngay trên chính tập Train đã fit đè không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nNếu xác suất dự đoán $\\hat{p} = P(Y = 1 \\mid X = x)$ đã được hiệu chuẩn chuẩn xác, kỳ vọng chi phí khi gắn nhãn dương là $(1 - \\hat{p}) C_{\\text{FP}}$ và khi gắn nhãn âm là $\\hat{p} C_{\\text{FN}}$. Quyết định gắn nhãn dương đạt chi phí kỳ vọng thấp hơn khi $(1 - \\hat{p}) C_{\\text{FP}} \\le \\hat{p} C_{\\text{FN}}$, suy ra **ngưỡng tối ưu Bayes**:\n\n$$\n\\tau_{\\text{Bayes}} = \\frac{C_{\\text{FP}}}{C_{\\text{FP}} + C_{\\text{FN}}}\n$$\n\nVới $C_{\\text{FP}} = 1, C_{\\text{FN}} = 5$, lý thuyết cho $\\tau_{\\text{Bayes}} = 1/6 \\approx 0.1667$, rất khớp với ngưỡng thực nghiệm `0.1750` tìm được trên Validation của `telecom_churn.csv`. Tuy nhiên khi bật `class_weight=\"balanced\"`, tỷ số odds bị nhân lên $n_0/n_1$ lần khiến xác suất thô không còn hiệu chuẩn; khi đó cần bước hiệu chuẩn **Platt scaling** (`method=\"sigmoid\"`, khớp đường logistic 1D trên điểm số) hoặc **Isotonic Regression** (`method=\"isotonic\"`, hàm đơn điệu phi tham số phù hợp khi có đủ dữ liệu để tránh overfit). Ngoài ra, `brier_score_loss` phân rã thành tổng ba thành phần gồm Độ tin cậy (Calibration error), Độ phân giải (Resolution) và Độ bất định nền (Uncertainty), giúp đo đồng thời cả độ khớp xác suất lẫn năng lực phân tách lớp.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *3.4 Metrics and scoring: quantifying the quality of predictions* và *1.16 Probability calibration* (`ConfusionMatrixDisplay`, `calibration_curve`, `CalibratedClassifierCV`).\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 3 & Chương 4 (*Evaluating Classifier Performance, ROC Curves*).\n- pandas Developers (`pandas-docs`), *pandas.DataFrame* và *pandas.read_csv*.\n- Matplotlib & Seaborn Developers (`matplotlib-docs`, `seaborn-docs`), tài liệu vẽ biểu đồ chẩn đoán và ma trận nhầm lẫn."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Ma trận nhầm lẫn, Precision, Recall và F-score",
-        "id": "ma-tran-nham-lan-precision-recall-va-f-score"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Xếp hạng độc lập ngưỡng: ROC-AUC và PR-AUC (Average Precision)",
-        "id": "xep-hang-doc-lap-nguong-roc-auc-va-pr-auc-average-precision"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Chọn ngưỡng theo chi phí và ví dụ tính bằng tay",
-        "id": "chon-nguong-theo-chi-phi-va-vi-du-tinh-bang-tay"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình đánh giá và thực hành tính metrics",
-        "id": "quy-trinh-danh-gia-va-thuc-hanh-tinh-metrics"
-      },
-      {
-        "level": 2,
-        "text": "Lỗi thường gặp khi đánh giá và chọn ngưỡng",
-        "id": "loi-thuong-gap-khi-danh-gia-va-chon-nguong"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Ngưỡng tối ưu Bayes, hiệu chỉnh xác suất và sai số nội suy PR",
-        "id": "dao-sau-nguong-toi-uu-bayes-hieu-chinh-xac-suat-va-sai-so-noi-suy-pr"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 425,
-    "coreWords": 1475,
-    "deepWords": 343,
-    "defaultWords": 1900,
-    "totalWords": 2243,
-    "quickMinutes": 4,
-    "coreMinutes": 14
+    "quickWords": 1101,
+    "summaryWords": 139,
+    "practiceWords": 727,
+    "deepWords": 286,
+    "defaultWords": 1240,
+    "totalWords": 2253,
+    "quickMinutes": 8,
+    "practiceMinutes": 14,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-17.svg",
   "quizzes": [
     {
       "id": "ml-17-q1",
       "type": "single_choice",
-      "question": "Một hệ thống phát hiện giao dịch gian lận trên tập dữ liệu chỉ có `2%` giao dịch gian lận đạt `Accuracy = 98.0%` bằng cách luôn dự đoán mọi giao dịch là hợp lệ ($\\hat{y} = 0$). Nhận định nào dưới đây là chính xác nhất?",
+      "question": "Khi đánh giá mô hình hồi quy dự đoán giá nhà (`housing_prices.csv`), khi nào nên ưu tiên đọc `MAE` song song với `RMSE` và cần phản ứng thế nào nếu `Test R^2 < 0`?",
       "options": [
-        "Mô hình đã đạt chất lượng rất tốt vì Accuracy trên `95%` chứng tỏ khả năng tổng quát hóa cao",
-        "Mô hình có Recall và F1 cho lớp gian lận đều bằng `0.0`, nên Accuracy cao ở đây hoàn toàn do mất cân bằng lớp và không có giá trị phát hiện gian lận",
-        "ROC-AUC của mô hình này chắc chắn đạt `0.98`",
-        "Mô hình có Precision cho lớp gian lận bằng `0.98` nhưng Recall bằng `0.50`"
+        "`MAE` nhạy với ngoại lai hơn `RMSE`, còn `Test R^2 < 0` chứng tỏ mô hình bị overfitting nhẹ",
+        "`MAE` bền vững hơn với vài căn nhà ngoại lai siêu đắt và giữ nguyên đơn vị đo, còn `Test R^2 < 0` báo hiệu mô hình dự đoán tệ hơn cả đoán hằng trung bình",
+        "`RMSE` luôn nhỏ hơn `MAE` trên mọi tập dữ liệu, còn `Test R^2 < 0` là không thể xảy ra",
+        "Chỉ cần giữ `MAE` khi tập test có kích thước lớn hơn 100 dòng"
       ],
       "correctAnswer": 1,
-      "explanation": "Khi đoán toàn `0`, `TP = 0` nên `Recall = 0` và `F1 = 0`. Accuracy `98%` chỉ phản ánh tỷ lệ lớp đa số, còn `ROC-AUC = 0.50` và `PR-AUC = 0.02`."
+      "explanation": "`MAE` lấy trung bình trị tuyệt đối sai số nên ít bị kéo bởi điểm ngoại lai, còn `RMSE` phạt bình phương sai số lớn. Nếu `Test R^2 < 0`, tổng bình phương sai số lớn hơn phương sai quanh giá trị trung bình nên mô hình kém hơn cả `DummyRegressor(mean)`."
     },
     {
       "id": "ml-17-q2",
       "type": "code_output",
-      "question": "Cho 6 mẫu có nhãn thật `y_true = [1, 0, 1, 0, 0, 0]` và xác suất dự đoán `y_prob = [0.90, 0.70, 0.60, 0.40, 0.30, 0.10]`. Đoạn code sau in ra kết quả nào?\n```python\nimport numpy as np\nfrom sklearn.metrics import f1_score, roc_auc_score\n\ny_true = np.array([1, 0, 1, 0, 0, 0])\ny_prob = np.array([0.90, 0.70, 0.60, 0.40, 0.30, 0.10])\ny_pred = (y_prob >= 0.5).astype(int)\nprint(round(float(f1_score(y_true, y_pred)), 4), round(float(roc_auc_score(y_true, y_prob)), 4))\n```",
+      "question": "Trên một tập kiểm định gồm 6 mẫu, đoạn code `scikit-learn` sau in ra kết quả nào?\n```python\nimport numpy as np\nfrom sklearn.metrics import f1_score, roc_auc_score\n\ny_true = np.array([1, 0, 1, 0, 0, 0])\ny_prob = np.array([0.90, 0.70, 0.60, 0.40, 0.30, 0.10])\ny_pred = (y_prob >= 0.5).astype(int)\nprint(round(float(f1_score(y_true, y_pred)), 4), round(float(roc_auc_score(y_true, y_prob)), 4))\n```",
       "options": [
         "0.6667 0.75",
         "0.8 0.8333",
@@ -121,47 +140,115 @@
         "0.8333 0.875"
       ],
       "correctAnswer": 2,
-      "explanation": "Tại ngưỡng `0.5`, ta có `TP=2, FP=1, FN=0`, suy ra `Precision=2/3, Recall=1.0` và `F1=0.8`. Trên `2 x 4 = 8` cặp dương-âm có `4 + 3 = 7` cặp đúng thứ tự nên `ROC-AUC = 0.875`."
+      "explanation": "Tại ngưỡng `0.5`, dự đoán là `[1, 1, 1, 0, 0, 0]` cho `TP=2, FP=1, FN=0`, suy ra `Precision=2/3, Recall=1.0` và `F1=0.8`. Trên `2 x 4 = 8` cặp dương-âm có 7 cặp xếp đúng thứ tự nên `ROC-AUC = 7/8 = 0.875`."
     },
     {
       "id": "ml-17-q3",
       "type": "true_false",
-      "question": "Với bài toán mất cân bằng lớp nghiêm trọng (ví dụ lớp dương chỉ chiếm `1%`), đường cong Precision-Recall (PR-AUC) thường phản ánh sự cải thiện của mô hình nhạy và trung thực hơn đường cong ROC-AUC.",
+      "question": "Khi lớp dương chiếm tỷ lệ nhỏ (dữ liệu mất cân bằng), `PR-AUC` (`average_precision_score`) bỏ qua `TN` nên nhạy hơn `ROC-AUC` trong việc phản ánh sự gia tăng của cảnh báo giả `FP`.",
       "correctAnswer": true,
-      "explanation": "Đúng. `FPR = FP / (FP + TN)` bị pha loãng bởi `TN` khổng lồ khi lớp âm áp đảo, còn `Precision = TP / (TP + FP)` không chứa `TN` nên nhạy ngay với báo nhầm."
+      "explanation": "Đúng. `FPR = FP / (FP + TN)` bị pha loãng khi số mẫu âm `TN` rất lớn, trong khi `Precision = TP / (TP + FP)` chỉ tập trung vào độ tinh khiết của các cảnh báo dương."
     },
     {
       "id": "ml-17-q4",
       "type": "single_choice",
-      "question": "Khi xây dựng quy trình chọn ngưỡng quyết định $\\tau^*$ để tối thiểu hóa chi phí sai lầm cho bài toán sàng lọc gian lận, đâu là quy trình hợp lệ?",
+      "question": "Trên `telecom_churn.csv`, khi bật `class_weight='balanced'` cho `LogisticRegression`, chỉ số `ROC-AUC` hầu như không đổi (`~0.882`) nhưng `Brier score` tăng từ `0.1213` lên `0.1425`. Nhận định nào đúng nhất?",
       "options": [
-        "Chỉ dùng ngưỡng mặc định `0.5` cho mọi bài toán vì thay đổi ngưỡng sẽ làm sai lệch xác suất đầu ra của mô hình",
-        "Quét trực tiếp ngưỡng $\\tau$ trên tập test để tìm giá trị có F1 cao nhất rồi báo cáo điểm F1 đó làm kết quả tổng quát hóa",
-        "Tính ngưỡng tối ưu $\\tau^*$ trên tập huấn luyện và không cần tách tập validation",
-        "Huấn luyện mô hình trên tập train, quét các ngưỡng ứng viên trên xác suất dự đoán của tập validation để chọn $\\tau^*$, rồi đánh giá một lần cuối cùng trên tập test"
+        "Trọng số lớp làm dịch chuyển xác suất dự đoán lệch khỏi tần suất thực tế nên cần hiệu chuẩn lại bằng `CalibratedClassifierCV` và kiểm tra qua `calibration_curve`",
+        "`class_weight='balanced'` làm hỏng thứ tự xếp hạng xác suất của mô hình",
+        "Nên dùng trực tiếp `predict()` thay cho `predict_proba()` khi tính `Brier score`",
+        "Cần hạ `n_bins` của `calibration_curve` xuống 1 để `Brier score` tự động giảm"
       ],
-      "correctAnswer": 3,
-      "explanation": "Ngưỡng $\\tau^*$ là siêu tham số quyết định nên phải tối ưu trên tập validation (hoặc out-of-fold) để tránh rò rỉ dữ liệu, rồi mới kiểm chứng duy nhất một lần trên tập test."
+      "correctAnswer": 0,
+      "explanation": "`class_weight='balanced'` nhân tỷ số odds lên theo tỷ lệ nghịch tần suất lớp nên làm xác suất thô bị đẩy cao và kém hiệu chuẩn. Dùng `CalibratedClassifierCV(sigmoid/isotonic)` đưa `Brier score` giảm về `~0.120` mà vẫn bảo toàn `ROC-AUC`."
     }
   ],
   "exercises": [
     {
       "id": "ml-17-ex1",
-      "title": "Tính ROC-AUC và chọn ngưỡng quyết định tối ưu theo chi phí",
-      "prompt": "Viết hai hàm `compute_roc_auc(y_true, y_prob)` và `select_cost_optimal_threshold(y_true, y_prob, fp_cost=1.0, fn_cost=5.0, thresholds=None)`. Trong đó: (1) `compute_roc_auc` tính ROC-AUC theo định nghĩa xác suất xếp hạng mọi cặp `(mẫu dương, mẫu âm)` (cộng `1.0` nếu điểm dương lớn hơn âm, `0.5` nếu bằng nhau); (2) `select_cost_optimal_threshold` duyệt qua danh sách ngưỡng ứng viên (mặc định `np.round(np.linspace(0.05, 0.95, 19), 4)`), tính ma trận nhầm lẫn `(tp, fp, tn, fn)` và các chỉ số `accuracy`, `precision`, `recall`, `fpr`, `f1` (trả `0.0` nếu mẫu số bằng `0`), tính tổng chi phí `fp_cost * fp + fn_cost * fn`, rồi trả về tuple `(best_threshold, min_cost, best_metrics)`. Nếu có nhiều ngưỡng cùng chi phí nhỏ nhất, ưu tiên ngưỡng có `f1` cao hơn, sau đó ưu tiên ngưỡng gần `0.5` hơn. Kiểm tra chặt chẽ đầu vào và ném `ValueError` nếu dữ liệu hoặc tham số không hợp lệ.",
-      "starterCode": "import numpy as np\n\ndef compute_roc_auc(y_true: np.ndarray, y_prob: np.ndarray) -> float:\n    # Viết code của bạn tại đây\n    pass\n\ndef select_cost_optimal_threshold(\n    y_true: np.ndarray,\n    y_prob: np.ndarray,\n    fp_cost: float = 1.0,\n    fn_cost: float = 5.0,\n    thresholds: np.ndarray | list[float] | None = None,\n) -> tuple[float, float, dict[str, float]]:\n    # Viết code của bạn tại đây\n    pass\n\ny_sample = np.array([1, 0, 1, 0, 0, 0])\np_sample = np.array([0.90, 0.70, 0.60, 0.40, 0.30, 0.10])\nauc_val = compute_roc_auc(y_sample, p_sample)\ntau_opt, cost_opt, metrics_opt = select_cost_optimal_threshold(\n    y_sample, p_sample, fp_cost=2.0, fn_cost=10.0\n)\nprint(f\"ROC-AUC: {round(auc_val, 6)}\")\nprint(f\"best_tau: {round(tau_opt, 4)}, min_cost: {round(cost_opt, 2)}\")\nprint(\n    f\"precision: {round(metrics_opt['precision'], 6)}, \"\n    f\"recall: {round(metrics_opt['recall'], 6)}, \"\n    f\"f1: {round(metrics_opt['f1'], 6)}\"\n)",
-      "sampleInput": "y_sample = [1, 0, 1, 0, 0, 0], p_sample = [0.90, 0.70, 0.60, 0.40, 0.30, 0.10], fp_cost=2.0, fn_cost=10.0",
-      "sampleOutput": "ROC-AUC: 0.875\nbest_tau: 0.5, min_cost: 2.0\nprecision: 0.666667, recall: 1.0, f1: 0.8",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích quy trình đánh giá, chọn ngưỡng và hiệu chuẩn",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đọc đoạn code đánh giá mô hình phân loại dưới đây và trả về dictionary gồm 4 khóa trong `analyze_evaluation_code()`:\n1. `'val_split_purpose'`: Chuỗi giải thích ngắn lý do phải quét ngưỡng trên tập Validation thay vì Test.\n2. `'roc_input_type'`: Tên phương thức của estimator cần truyền vào `roc_auc_score` (`'predict'` hay `'predict_proba'`).\n3. `'pr_auc_when_imbalanced'`: Bool cho biết có nên ưu tiên `average_precision_score` khi lớp dương hiếm không.\n4. `'calibration_metric'`: Tên chỉ số đo độ lệch xác suất (`'brier_score'` hay `'accuracy'`).",
+      "starterCode": "# Đoạn code cần đọc:\n# X_tv, X_te, y_tv, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n# X_tr, X_va, y_tr, y_va = train_test_split(X_tv, y_tv, test_size=0.25, stratify=y_tv, random_state=42)\n# cal_pipe = CalibratedClassifierCV(base_pipe, method=\"sigmoid\", cv=5).fit(X_tr, y_tr)\n# val_probs = cal_pipe.predict_proba(X_va)[:, 1]\n# brier = brier_score_loss(y_va, val_probs)\n# pr_auc = average_precision_score(y_va, val_probs)\n# best_tau = scan_min_cost(y_va, val_probs, fp_cost=1.0, fn_cost=5.0)\n\ndef analyze_evaluation_code() -> dict:\n    return {\n        \"val_split_purpose\": \"\",\n        \"roc_input_type\": \"\",\n        \"pr_auc_when_imbalanced\": None,\n        \"calibration_metric\": \"\",\n    }\n\nprint(analyze_evaluation_code())",
+      "sampleInput": "Đoạn code tách Train/Val/Test, hiệu chuẩn xác suất và quét ngưỡng trên Validation",
+      "sampleOutput": "{'val_split_purpose': 'Chọn ngưỡng quyết định tau* trên tập Validation để không làm rò rỉ tập Test.', 'roc_input_type': 'predict_proba', 'pr_auc_when_imbalanced': True, 'calibration_metric': 'brier_score'}",
       "hints": [
-        "Kiểm tra `yt.ndim == 1`, `yp.ndim == 1`, cùng độ dài khác `0`, `yt` chỉ gồm `{0, 1}`, `yp` nằm trong `[0, 1]` và không chứa `NaN`. Riêng `compute_roc_auc` cần kiểm tra có ít nhất một mẫu `1` và một mẫu `0`.",
-        "Để tính ROC-AUC theo cặp bằng NumPy không cần vòng lặp lồng nhau, dùng broadcasting `diff = pos_scores[:, None] - neg_scores[None, :]` rồi tính `(np.sum(diff > 0) + 0.5 * np.sum(diff == 0)) / (len(pos_scores) * len(neg_scores))`.",
-        "Trong `select_cost_optimal_threshold`, với mỗi ngưỡng `tau`, tạo `y_pred = (yp >= tau).astype(np.int64)`, tính `tp, fp, tn, fn`, `cost = fp_cost * fp + fn_cost * fn`, và so sánh thêm `f1` cùng `abs(tau - 0.5)` khi chi phí bằng nhau."
+        "Nếu quét ngưỡng trên Test, ngưỡng quyết định sẽ học lén dữ liệu Test và cho kết quả lạc quan giả tạo.",
+        "`roc_auc_score` và `average_precision_score` đòi hỏi xác suất liên tục từ `predict_proba(X)[:, 1]`.",
+        "`brier_score_loss` đo trung bình bình phương sai lệch giữa xác suất dự đoán và nhãn thật `{0, 1}`."
       ],
-      "solution": "import numpy as np\n\ndef compute_roc_auc(y_true: np.ndarray, y_prob: np.ndarray) -> float:\n    yt = np.asarray(y_true)\n    yp = np.asarray(y_prob, dtype=np.float64)\n\n    if yt.ndim != 1 or yp.ndim != 1 or yt.shape[0] == 0 or yt.shape[0] != yp.shape[0]:\n        raise ValueError(\"y_true và y_prob phải là vector 1D cùng kích thước và khác rỗng.\")\n    if not np.all((yt == 0) | (yt == 1)):\n        raise ValueError(\"y_true chỉ được phép nhận giá trị 0 hoặc 1.\")\n    if np.any(np.isnan(yp)) or np.any((yp < 0.0) | (yp > 1.0)):\n        raise ValueError(\"y_prob phải nằm trong đoạn [0, 1] và không chứa NaN.\")\n\n    pos_scores = yp[yt == 1]\n    neg_scores = yp[yt == 0]\n    if len(pos_scores) == 0 or len(neg_scores) == 0:\n        raise ValueError(\"y_true phải chứa ít nhất một mẫu lớp 1 và một mẫu lớp 0.\")\n\n    diff = pos_scores[:, None] - neg_scores[None, :]\n    concordant = float(np.sum(diff > 0.0) + 0.5 * np.sum(diff == 0.0))\n    return concordant / float(len(pos_scores) * len(neg_scores))\n\ndef select_cost_optimal_threshold(\n    y_true: np.ndarray,\n    y_prob: np.ndarray,\n    fp_cost: float = 1.0,\n    fn_cost: float = 5.0,\n    thresholds: np.ndarray | list[float] | None = None,\n) -> tuple[float, float, dict[str, float]]:\n    yt_raw = np.asarray(y_true)\n    yp = np.asarray(y_prob, dtype=np.float64)\n\n    if yt_raw.ndim != 1 or yp.ndim != 1 or yt_raw.shape[0] == 0 or yt_raw.shape[0] != yp.shape[0]:\n        raise ValueError(\"y_true và y_prob phải là vector 1D cùng kích thước và khác rỗng.\")\n    if not np.all((yt_raw == 0) | (yt_raw == 1)):\n        raise ValueError(\"y_true chỉ được phép nhận giá trị 0 hoặc 1.\")\n    yt = yt_raw.astype(np.int64)\n    if np.any(np.isnan(yp)) or np.any((yp < 0.0) | (yp > 1.0)):\n        raise ValueError(\"y_prob phải nằm trong đoạn [0, 1] và không chứa NaN.\")\n    if np.isnan(fp_cost) or np.isnan(fn_cost) or fp_cost < 0.0 or fn_cost < 0.0:\n        raise ValueError(\"fp_cost và fn_cost phải không âm và khác NaN.\")\n\n    if thresholds is None:\n        cand_arr = np.round(np.linspace(0.05, 0.95, 19), 4)\n    else:\n        cand_arr = np.asarray(thresholds, dtype=np.float64)\n        if cand_arr.ndim != 1 or cand_arr.shape[0] == 0:\n            raise ValueError(\"thresholds phải là danh sách hoặc mảng 1D khác rỗng.\")\n        if np.any(np.isnan(cand_arr)) or np.any((cand_arr < 0.0) | (cand_arr > 1.0)):\n            raise ValueError(\"Mỗi ngưỡng trong thresholds phải thuộc đoạn [0, 1] và khác NaN.\")\n\n    best_tau = float(cand_arr[0])\n    min_cost = float(\"inf\")\n    best_metrics: dict[str, float] = {}\n\n    for tau in cand_arr:\n        tau_val = float(tau)\n        y_pred = (yp >= tau_val).astype(np.int64)\n        tp = int(np.sum((yt == 1) & (y_pred == 1)))\n        fp = int(np.sum((yt == 0) & (y_pred == 1)))\n        tn = int(np.sum((yt == 0) & (y_pred == 0)))\n        fn = int(np.sum((yt == 1) & (y_pred == 0)))\n\n        acc = (tp + tn) / len(yt)\n        prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0\n        rec = tp / (tp + fn) if (tp + fn) > 0 else 0.0\n        fpr = fp / (fp + tn) if (fp + tn) > 0 else 0.0\n        f1 = (2.0 * prec * rec) / (prec + rec) if (prec + rec) > 0 else 0.0\n        cost = fp_cost * float(fp) + fn_cost * float(fn)\n\n        metrics = {\n            \"tp\": float(tp),\n            \"fp\": float(fp),\n            \"tn\": float(tn),\n            \"fn\": float(fn),\n            \"accuracy\": float(acc),\n            \"precision\": float(prec),\n            \"recall\": float(rec),\n            \"fpr\": float(fpr),\n            \"f1\": float(f1),\n        }\n\n        is_better = False\n        if cost < min_cost - 1e-12:\n            is_better = True\n        elif abs(cost - min_cost) <= 1e-12:\n            if f1 > best_metrics.get(\"f1\", -1.0) + 1e-12:\n                is_better = True\n            elif abs(f1 - best_metrics.get(\"f1\", -1.0)) <= 1e-12:\n                if abs(tau_val - 0.5) < abs(best_tau - 0.5) - 1e-12:\n                    is_better = True\n\n        if is_better:\n            min_cost = cost\n            best_tau = tau_val\n            best_metrics = metrics\n\n    return best_tau, float(min_cost), best_metrics",
+      "solution": "def analyze_evaluation_code() -> dict:\n    return {\n        \"val_split_purpose\": \"Chọn ngưỡng quyết định tau* trên tập Validation để không làm rò rỉ tập Test.\",\n        \"roc_input_type\": \"predict_proba\",\n        \"pr_auc_when_imbalanced\": True,\n        \"calibration_metric\": \"brier_score\",\n    }",
+      "explanation": "Quy trình chuẩn luôn khóa kín Test, dùng Validation để chọn ngưỡng $\\tau^*$, dùng `predict_proba` cho các metric xếp hạng và `brier_score_loss` để kiểm chứng độ hiệu chuẩn xác suất.",
       "rubric": [
-        "Kiểm tra đầy đủ điều kiện đầu vào cho y_true, y_prob, fp_cost, fn_cost và thresholds, ném ValueError khi vi phạm.",
-        "Tính chính xác ROC-AUC bằng so sánh cặp (bao gồm xử lý hòa điểm bằng 0.5) và khớp hoàn toàn với sklearn.metrics.roc_auc_score.",
-        "Tính đúng TP, FP, TN, FN, Precision, Recall, FPR, F1, tổng chi phí theo từng ngưỡng và trả về đúng ngưỡng tối ưu cùng bảng chỉ số."
+        "Giải thích đúng vai trò chống rò rỉ của tập Validation khi tối ưu ngưỡng.",
+        "Xác định đúng `predict_proba` và `brier_score`."
+      ]
+    },
+    {
+      "id": "ml-17-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Đánh giá ROC-AUC, PR-AUC, F1 và Brier score trên Validation",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Hoàn thiện hàm `evaluate_churn_validation(df_churn)` để:\n1. Tách `Train / Val / Test` tỷ lệ `60 / 20 / 20` có `stratify=y` và `random_state=42`.\n2. Đóng gói `ColumnTransformer` (median + `StandardScaler` cho cột số; most_frequent + `OneHotEncoder(handle_unknown='ignore')` cho cột phân loại) cùng `LogisticRegression(max_iter=1000, random_state=42)` vào `Pipeline`.\n3. Trả về dictionary gồm `roc_auc`, `pr_auc`, `f1_at_05` và `brier` tính trên tập `Validation`, làm tròn 4 chữ số thập phân.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import average_precision_score, brier_score_loss, f1_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef evaluate_churn_validation(df_churn: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf_c = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(evaluate_churn_validation(df_c))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng, 8 cột)",
+      "sampleOutput": "{'roc_auc': 0.8828, 'pr_auc': 0.7193, 'f1_at_05': 0.6301, 'brier': 0.1213}",
+      "hints": [
+        "Chia hai bước: `train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)` rồi `train_test_split(X_tv, y_tv, test_size=0.25, stratify=y_tv, random_state=42)`.",
+        "Lấy xác suất lớp dương bằng `probs = pipe.predict_proba(X_va)[:, 1]` và nhãn tại `0.5` bằng `(probs >= 0.50).astype(int)`.",
+        "Dùng `average_precision_score(y_va, probs)` cho `pr_auc` và `brier_score_loss(y_va, probs)` cho `brier`."
+      ],
+      "solution": "def evaluate_churn_validation(df_churn: pd.DataFrame) -> dict[str, float]:\n    X = df_churn.drop(columns=[\"churn\"])\n    y = df_churn[\"churn\"]\n    X_tv, _, y_tv, _ = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)\n    X_tr, X_va, y_tr, y_va = train_test_split(X_tv, y_tv, test_size=0.25, stratify=y_tv, random_state=SEED)\n\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=SEED))]).fit(X_tr, y_tr)\n    probs = pipe.predict_proba(X_va)[:, 1]\n    preds = (probs >= 0.50).astype(int)\n    return {\n        \"roc_auc\": round(float(roc_auc_score(y_va, probs)), 4),\n        \"pr_auc\": round(float(average_precision_score(y_va, probs)), 4),\n        \"f1_at_05\": round(float(f1_score(y_va, preds, zero_division=0)), 4),\n        \"brier\": round(float(brier_score_loss(y_va, probs)), 4),\n    }",
+      "explanation": "Phân tầng qua hai lần split giữ tỷ lệ churn ổn định ở Train/Val/Test (`~26.5%`), đồng thời `Pipeline` đảm bảo imputer và scaler chỉ học từ 480 dòng Train.",
+      "rubric": [
+        "Chia đúng 60/20/20 có stratify=y.",
+        "Đóng gói xử lý missing và scaling trong Pipeline.",
+        "Tính chính xác bộ 4 chỉ số `roc_auc`, `pr_auc`, `f1_at_05`, `brier` trên Validation."
+      ]
+    },
+    {
+      "id": "ml-17-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi đánh giá hồi quy trên housing_prices.csv",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Đoạn code gợi ý dưới đây mắc **3 lỗi nghiêm trọng**: (1) quên loại bỏ `price_billion` khỏi `X`, (2) điền missing và chuẩn hóa trên toàn bảng trước khi tách Train/Test, và (3) dùng tham số `squared=False` đã bị loại bỏ trong `scikit-learn >= 1.6`. Hãy viết hàm `fixed_housing_evaluation(df_housing)` sạch lỗi và trả về `mae`, `rmse`, `r2` trên tập Test (`test_size=0.20, random_state=42`).",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\n# Buggy snippet:\n# df_num = SimpleImputer(strategy=\"median\").fit_transform(df_housing.select_dtypes(\"number\"))\n# X_tr, X_te, y_tr, y_te = train_test_split(df_num, df_housing[\"price_billion\"], test_size=0.2, random_state=42)\n# rmse = mean_squared_error(y_te, pred, squared=False)\n\ndef fixed_housing_evaluation(df_housing: pd.DataFrame) -> dict[str, float]:\n    # Viết bản sửa lỗi hoàn chỉnh tại đây\n    pass\n\ndf_h = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(fixed_housing_evaluation(df_h))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng, 9 cột)",
+      "sampleOutput": "{'mae': 0.3617, 'rmse': 0.5652, 'r2': 0.9629}",
+      "hints": [
+        "Tách `X = df_housing.drop(columns=['price_billion'])` và `y = df_housing['price_billion']` trước tiên.",
+        "Gọi `train_test_split(X, y, test_size=0.20, random_state=42)` trước khi đưa `SimpleImputer`, `StandardScaler`, `OneHotEncoder` vào `ColumnTransformer`.",
+        "Dùng `root_mean_squared_error(y_te, pred)` để tính RMSE."
+      ],
+      "solution": "def fixed_housing_evaluation(df_housing: pd.DataFrame) -> dict[str, float]:\n    X = df_housing.drop(columns=[\"price_billion\"])\n    y = df_housing[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"model\", LinearRegression())]).fit(X_tr, y_tr)\n    pred = pipe.predict(X_te)\n    return {\n        \"mae\": round(float(mean_absolute_error(y_te, pred)), 4),\n        \"rmse\": round(float(root_mean_squared_error(y_te, pred)), 4),\n        \"r2\": round(float(r2_score(y_te, pred)), 4),\n    }",
+      "explanation": "Loại bỏ `price_billion` khỏi `X`, tách Train/Test trước khi fit `ColumnTransformer` và sử dụng `root_mean_squared_error` cho phép đánh giá chính xác năng lực ngoại suy của `LinearRegression` (`RMSE = 0.5652 tỷ`, `R^2 = 0.9629`).",
+      "rubric": [
+        "Xóa cột mục tiêu khỏi ma trận đặc trưng.",
+        "Tách Train/Test trước khi fit Pipeline tiền xử lý.",
+        "Dùng API chuẩn `root_mean_squared_error`."
+      ]
+    },
+    {
+      "id": "ml-17-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Tối ưu ngưỡng theo chi phí trên Validation và kiểm chứng Test",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Trong chiến dịch giữ chân khách hàng trên `telecom_churn.csv`, chi phí gửi ưu đãi nhầm là `fp_cost = 1.0`, còn chi phí bỏ sót một khách hàng rời mạng là `fn_cost = 5.0`. Hãy viết hàm `select_churn_cost_threshold(df_churn, fp_cost=1.0, fn_cost=5.0)` chia 60/20/20 phân tầng (`random_state=42`), huấn luyện `LogisticRegression(max_iter=1000, random_state=42)`, quét các ngưỡng `np.round(np.linspace(0.10, 0.90, 33), 4)` trên tập **Validation** để tối thiểu hóa tổng chi phí, rồi đánh giá đúng 1 lần trên **Test** và trả về `best_tau`, `test_recall`, `test_precision`, `test_cost`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import confusion_matrix, precision_score, recall_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef select_churn_cost_threshold(df_churn: pd.DataFrame, fp_cost: float = 1.0, fn_cost: float = 5.0) -> dict[str, float]:\n    # Áp dụng tối ưu ngưỡng trên Val và đánh giá Test\n    pass\n\ndf_c = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(select_churn_cost_threshold(df_c, fp_cost=1.0, fn_cost=5.0))",
+      "sampleInput": "datasets/telecom_churn.csv, fp_cost=1.0, fn_cost=5.0",
+      "sampleOutput": "{'best_tau': 0.175, 'test_recall': 0.9048, 'test_precision': 0.4872, 'test_cost': 60.0}",
+      "hints": [
+        "Ở mỗi ngưỡng `tau` trên `val_probs`, dùng `confusion_matrix(y_va, preds).ravel()` để lấy `tn, fp, fn, tp` và tính `cost = fp_cost * fp + fn_cost * fn`.",
+        "Lưu lại `best_tau` cho chi phí nhỏ nhất trên Validation.",
+        "Chỉ dùng `best_tau` đúng 1 lần lên `pipe.predict_proba(X_te)[:, 1]` để tính `test_recall`, `test_precision` và `test_cost`."
+      ],
+      "solution": "def select_churn_cost_threshold(df_churn: pd.DataFrame, fp_cost: float = 1.0, fn_cost: float = 5.0) -> dict[str, float]:\n    X = df_churn.drop(columns=[\"churn\"])\n    y = df_churn[\"churn\"]\n    X_tv, X_te, y_tv, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)\n    X_tr, X_va, y_tr, y_va = train_test_split(X_tv, y_tv, test_size=0.25, stratify=y_tv, random_state=SEED)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=SEED))]).fit(X_tr, y_tr)\n    val_probs = pipe.predict_proba(X_va)[:, 1]\n    y_va_arr = y_va.to_numpy()\n    best_tau, min_cost = 0.5, float(\"inf\")\n    for tau in np.round(np.linspace(0.10, 0.90, 33), 4):\n        preds = (val_probs >= tau).astype(int)\n        _, fp, fn, _ = confusion_matrix(y_va_arr, preds).ravel()\n        cost = fp_cost * float(fp) + fn_cost * float(fn)\n        if cost < min_cost:\n            min_cost, best_tau = cost, float(tau)\n    test_probs = pipe.predict_proba(X_te)[:, 1]\n    test_preds = (test_probs >= best_tau).astype(int)\n    _, fp_te, fn_te, _ = confusion_matrix(y_te.to_numpy(), test_preds).ravel()\n    return {\n        \"best_tau\": round(best_tau, 4),\n        \"test_recall\": round(float(recall_score(y_te, test_preds, zero_division=0)), 4),\n        \"test_precision\": round(float(precision_score(y_te, test_preds, zero_division=0)), 4),\n        \"test_cost\": round(fp_cost * float(fp_te) + fn_cost * float(fn_te), 1),\n    }",
+      "explanation": "Hạ ngưỡng từ `0.50` xuống `0.175` (tối ưu trên Validation) giúp `Recall` trên Test đạt `0.9048` và cắt giảm một nửa chi phí sai lầm từ `120.0` xuống còn `60.0`.",
+      "rubric": [
+        "Quét ngưỡng chỉ thực hiện trên Validation.",
+        "Tính đúng tổng chi phí `fp_cost * fp + fn_cost * fn`.",
+        "Đánh giá một lần cuối trên Test với `best_tau` đã khóa."
       ]
     }
   ],

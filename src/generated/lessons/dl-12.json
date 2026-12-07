@@ -2,163 +2,259 @@
   "id": "dl-12",
   "slug": "regularization-dl",
   "course": "deep-learning",
-  "order": 12,
-  "title": "Điều chuẩn trong Deep Learning",
-  "englishTitle": "Regularization in Deep Learning",
+  "order": 9,
+  "title": "Regularization và Normalization trong PyTorch",
+  "englishTitle": "Dropout, Weight Decay, BatchNorm & LayerNorm",
   "difficulty": "intermediate",
-  "estimatedMinutes": 12,
+  "estimatedMinutes": 14,
   "prerequisites": [
     "dl-09",
-    "ml-16"
+    "dl-10"
   ],
   "tags": [
     "dropout",
     "weight-decay",
+    "batchnorm",
+    "layernorm",
     "early-stopping"
   ],
   "sources": [
-    "d2l",
-    "pytorch-docs"
+    "pytorch-docs",
+    "d2l"
+  ],
+  "libraries": [
+    "torch"
+  ],
+  "objectives": [
+    "Áp dụng Dropout, Weight Decay trong AdamW và Early Stopping để giảm overfitting mạng neural.",
+    "Chọn BatchNorm cho CNN/ảnh (cẩn thận khi batch nhỏ) và LayerNorm cho Transformer/chuỗi.",
+    "Phát hiện lỗi quên gọi model.eval() làm Dropout và BatchNorm chạy sai lúc suy luận."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Điều chuẩn trong Deep Learning** là tập hợp kỹ thuật ràng buộc độ tự do của mạng nhiều tham số nhằm chống học thuộc nhiễu và hiện tượng **đồng thích nghi** (các neuron phụ thuộc nhau thay vì học đặc trưng độc lập), giúp thu hẹp khoảng cách giữa mất mát huấn luyện và kiểm định.\n\nBa trụ cột chính gồm: **Inverted Dropout** tắt ngẫu nhiên phần tử với xác suất $p$ khi `model.train()` và nhân phần còn lại với $\\frac{1}{1-p}$ để giữ nguyên đầu ra khi `model.eval()`; **Decoupled Weight Decay (`AdamW`)** co trọng số theo $(1 - \\eta\\lambda)$ tách biệt khỏi bước thích nghi của Adam (giữ `weight_decay=0.0` cho `bias` và tham số 1D); và **Early Stopping** lưu checkpoint có `val_loss` thấp nhất trước khi hết `patience`.\n\n![Sơ đồ ba trụ cột điều chuẩn trong Deep Learning](/diagrams/dl-12.svg)\n\n**Quan sát hình:** Nhánh 1 minh họa Inverted Dropout ($p = 0.5$) nhân mặt nạ cùng `scale = 2.0` trong `train()` rồi giữ nguyên ở `eval()`. Nhánh 2 tách `param_groups` trong `AdamW` để chỉ co ma trận `W` (`ndim >= 2`), kéo $\\lVert W \\rVert$ từ `13.65` xuống `10.37`. Nhánh 3 theo dõi đáy `Val Loss` để Early Stopping lưu bản tối ưu.\n\n**Công thức cốt lõi:** Với mặt nạ $M_{ij} \\sim \\text{Bernoulli}(1 - p)$, nhân hệ số ngược lúc huấn luyện bảo toàn kỳ vọng $\\mathbb{E}[\\tilde{H}] = H$, nên pha `eval()` không cần chia lại:\n\n$$\n\\tilde{H} = \\frac{1}{1 - p}\\left(M \\odot H\\right)\n$$\n\n**Khi nào nên sử dụng:**\n\n| Kỹ thuật | Khi nào sử dụng | Lưu ý áp dụng |\n| --- | --- | --- |\n| **Dropout / Dropout2d** | Mạng rộng dễ quá khớp trên bảng `(N, d)` hoặc ảnh `(N, C, H, W)` | Dùng `Dropout2d` tắt trọn kênh ảnh; luôn bật `model.eval()` khi suy luận |\n| **Weight Decay (`AdamW`)** | Mặc định cho hầu hết mạng sâu và Transformer | Tách `param_groups` để không phạt `bias`, `BatchNorm`, `LayerNorm` |\n| **Early Stopping** | Dữ liệu vừa và nhỏ có `val_loss` tăng ngược trở lại | Phối hợp `Label Smoothing` khi nhãn huấn luyện có nhiễu |\n\n**Ví dụ đơn giản:** Với ma trận `(2, 4)` có hàng đầu `[2.0, 0.0, 4.0, 1.0]`, Dropout $p = 0.5$ (`scale = 2.0`) và mặt nạ `[1, 0, 1, 0]` cho `[4.0, 0.0, 8.0, 0.0]` ở `train()`, còn `eval()` giữ nguyên `[2.0, 0.0, 4.0, 1.0]`. Trên MLP 3 lớp (`180` mẫu huấn luyện), bỏ điều chuẩn đẩy `TestL` lên `1.6958`, còn phối hợp Dropout `0.3`, Weight Decay và Early Stopping kéo `TestL` xuống `0.6226`.",
-    "core": "## Inverted Dropout theo từng dạng tensor\n\nKế thừa nguyên lý đánh đổi độ chệch và phương sai từ `ml-16` và quy trình `train()`/`eval()` ở `dl-09`, lớp Dropout lấy mẫu mặt nạ nhị phân $M_{ij} \\sim \\text{Bernoulli}(1 - p)$ độc lập với $p \\in [0, 1)$ ở chế độ `model.train()`:\n\n$$\n\\tilde{H} = \\frac{1}{1 - p} \\left(M \\odot H\\right), \\qquad \\frac{\\partial L}{\\partial H} = \\frac{1}{1 - p} \\left(M \\odot \\frac{\\partial L}{\\partial \\tilde{H}}\\right)\n$$\n\nVì $\\mathbb{E}[\\tilde{H}_{ij}] = \\frac{1}{1 - p}[(1 - p) H_{ij} + p \\cdot 0] = H_{ij}$, khi chuyển sang `model.eval()` ta giữ nguyên $\\tilde{H} = H$. Ví dụ trên ma trận $(2, 4)$ với $p = 0.5$ (hệ số $2.0$): nếu $H = \\begin{bmatrix} 2 & 0 & 4 & 1 \\\\ 1 & 3 & 0 & 2 \\end{bmatrix}$ và $M = \\begin{bmatrix} 1 & 0 & 1 & 0 \\\\ 0 & 1 & 1 & 0 \\end{bmatrix}$, đầu ra `train()` là $\\tilde{H} = \\begin{bmatrix} 4 & 0 & 8 & 0 \\\\ 0 & 6 & 0 & 0 \\end{bmatrix}$, còn lượt ngược dùng đúng mặt nạ $M$ nhân với $2.0$.\n\nCách chọn lớp Dropout phụ thuộc cấu trúc tensor:\n- **Dữ liệu bảng `(N, d)` và chuỗi `(N, T, d_model)`:** Dùng `nn.Dropout(p)` lấy mẫu độc lập từng phần tử (trong Transformer đặt trên trọng số attention và sau mỗi khối con).\n- **Ảnh 2D / CNN `(N, C, H, W)`:** Do các pixel lân cận tương quan mạnh, dùng `nn.Dropout2d(p)` (spatial dropout) lấy mẫu trên `(N, C, 1, 1)` để tắt trọn vẹn từng kênh đặc trưng.\n\n## Weight Decay tách rời, Label Smoothing và Early Stopping\n\nVới điều chuẩn $L_2$ trên trọng số $J(\\theta) = L(\\theta) + \\frac{\\lambda}{2}\\sum_l \\lVert W^{(l)} \\rVert_F^2$, bước cập nhật SGD có dạng $W_{t+1} = (1 - \\eta\\lambda)W_t - \\eta \\nabla_W L(\\theta_t)$. Khi dùng `AdamW`, phần co trọng số $(1 - \\eta\\lambda)W_t$ được tách khỏi bước chia phương sai gradient của Adam. Luôn tách `param_groups` để giữ `weight_decay = 0.0` cho `bias` và tham số 1D (như `LayerNorm`, `BatchNorm`): ví dụ với $w = [2.0, -1.0]$, $b = 0.5$, $\\nabla_w L = [1.0, -2.0]$, $\\nabla_b L = 0.4$, $\\eta = 0.1$, $\\lambda = 0.1$, trọng số giảm thành $w^{\\text{new}} = [1.88, -0.79]$ còn $b^{\\text{new}} = 0.4600$ (nếu phạt nhầm `bias` sẽ lệch thành `0.4550`).\n\nNgoài ra, **Label Smoothing** (`nn.CrossEntropyLoss(label_smoothing=0.1)`) thay nhãn cứng one-hot $y_k \\in \\{0, 1\\}$ bằng phân phối mềm $y_k^{\\text{smooth}} = (1 - \\epsilon)y_k + \\frac{\\epsilon}{K}$, ngăn logits phóng đại ra vô cực để ép xác suất về 1.0 khi học trên tập nhỏ. Song song đó, **Early Stopping** theo dõi `val_loss` ở cuối mỗi epoch: chỉ khi `val_loss < best_loss - min_delta` mới cập nhật `copy.deepcopy(model.state_dict())`, đặt lại bộ đếm `counter = 0`, và dừng vòng lặp khi `counter >= patience` trước khi khôi phục trọng số tốt nhất.\n\nDưới đây là quy ước kết hợp `Weight Decay` và `Dropout` theo từng họ mô hình:\n\n| Thành phần | Vị trí hoặc tham số áp dụng | Lưu ý thiết kế quan trọng |\n| --- | --- | --- |\n| `nn.Dropout(p)` | Sau kích hoạt tầng ẩn MLP `(N, d)` và khối Transformer `(N, T, d_model)` | Không đặt ngay sau tầng `logits` cuối cùng; tắt tự động khi `model.eval()` |\n| `nn.Dropout2d(p)` | Sau các khối tích chập CNN `(N, C, H, W)` | Tắt trọn vẹn từng bản đồ kênh `(H, W)` để chống tương quan không gian lân cận |\n| `AdamW` `param_groups` | Áp `weight_decay` cho ma trận trọng số `ndim >= 2` | Đặt `weight_decay = 0.0` cho `bias` và tham số 1D (`BatchNorm`, `LayerNorm`) |\n\n## Thực hành với PyTorch và thực nghiệm\n\nĐoạn trích từ `examples/deep-learning/dl-12.py` minh họa cách tách `param_groups` chuẩn cho `AdamW` nhằm bảo vệ `bias` và các tham số chuẩn hóa 1 chiều:\n\n```python\ndef build_optimizer_with_weight_decay(\n    model: nn.Module,\n    lr: float,\n    weight_decay: float,\n    optimizer_type: str = \"adamw\",\n) -> torch.optim.Optimizer:\n    decay_params: list[torch.nn.Parameter] = []\n    no_decay_params: list[torch.nn.Parameter] = []\n    for name, param in model.named_parameters():\n        if not param.requires_grad:\n            continue\n        if param.ndim < 2 or name.endswith(\".bias\"):\n            no_decay_params.append(param)\n        else:\n            decay_params.append(param)\n    param_groups = [\n        {\"params\": decay_params, \"weight_decay\": weight_decay},\n        {\"params\": no_decay_params, \"weight_decay\": 0.0},\n    ]\n    return torch.optim.AdamW(param_groups, lr=lr) if optimizer_type == \"adamw\" else torch.optim.SGD(param_groups, lr=lr)\n```\n\nThực nghiệm trên CPU với `SEED = 42` (`torch.manual_seed(SEED)` không đảm bảo tất định tuyệt đối giữa các backend phần cứng khác nhau):\n- **Kiểm chứng Inverted Dropout:** Monte Carlo 20,000 lần cho sai số kỳ vọng `0.0256`, xác nhận $\\mathbb{E}[\\tilde{H}] = H$; với ảnh `(2, 3, 4, 4)` qua `nn.Dropout2d(0.5)`, tổng các kênh ảnh 0 là `[32.0, 32.0, 0.0]`, cho thấy kênh thứ 3 bị tắt hoàn toàn.\n- **So sánh điều chuẩn trên MLP 3 lớp (`180 train / 150 val / 370 test`, full-batch 200 epoch):**\n  - Không điều chuẩn (Baseline): `TrainL = 0.0001`, `ValL = 0.7836`, `TestL = 1.6958`, `TestAcc = 75.4%`, $\\lVert W \\rVert = 13.65$.\n  - Chỉ Weight Decay (`wd=1.2` do chạy full-batch 1 bước/epoch): `TestL = 0.9409`, `TestAcc = 79.5%`, $\\lVert W \\rVert = 10.37$.\n  - Chỉ Dropout (`p=0.45`): `TestAcc = 79.5%`, nhưng `TestL = 1.7670` do xác suất bị đẩy ra biên.\n  - Kết hợp (`Drop=0.30, wd=1.2, Early Stopping`): đạt đỉnh kiểm định ở epoch 29, dừng ở epoch 54, cho `ValL = 0.4003`, `TestL = 0.6226` (giảm gần 3 lần cho xác suất hiệu chỉnh tốt hơn), `TestAcc = 76.8%`, $\\lVert W \\rVert = 8.68$.\n- **Kiểm tra `train()` vs `eval()`:** Quên `model.eval()` gây sai lệch `0.0660` giữa hai lần chạy trên cùng mẫu, trong khi bật `model.eval()` cùng `torch.no_grad()` cho độ lệch `0.0000e+00`.\n\n## Quy trình điều chuẩn chuẩn mực và khi nào nên dùng\n\nKhi xây dựng mạng neural trên PyTorch, áp dụng phối hợp các kỹ thuật theo trình tự năm bước:\n\n1. **Chèn Dropout đúng vị trí:** Đặt `nn.Dropout(p)` sau hàm kích hoạt ở các tầng ẩn ($p \\in [0.1, 0.3]$ cho Transformer hoặc MLP vừa, $p \\in [0.3, 0.5]$ trước tầng phân loại lớn khi ít dữ liệu), hoặc `nn.Dropout2d(p)` sau khối tích chập trong CNN. Tuyệt đối không đặt sau tầng `logits`.\n2. **Dùng `AdamW` tách `param_groups` làm mặc định:** Khởi tạo `weight_decay` khoảng `1e-4` đến `1e-2` cho ma trận trọng số `ndim >= 2` và giữ `0.0` cho `bias` cùng tham số chuẩn hóa.\n3. **Bật Early Stopping khi có tập validation tin cậy:** Đặc biệt hữu ích khi chưa rõ số epoch hội tụ tối ưu; nếu dùng `CosineAnnealingLR` kèm warmup, hãy chọn `patience` đủ lớn để tránh dừng sớm trước khi tốc độ học hạ xuống vùng mịn.\n4. **Phân tách rạch ròi pha huấn luyện và đánh giá:** Luôn gọi `model.train()` khi tối ưu và chuyển sang `model.eval()` kết hợp `with torch.no_grad():` lúc kiểm định. Sau khi vòng lặp kết thúc, nạp lại `model.load_state_dict(best_state)` trước khi chạm tập `test`.\n5. **Giảm điều chuẩn khi mô hình chưa khớp (underfitting):** Nếu cả `train_loss` và `val_loss` đều cao, hãy giảm `p`, giảm `weight_decay` hoặc tăng dung lượng mạng trước khi chỉnh lịch học.\n\n## Lỗi thường gặp\n\n- **Quên `model.eval()` hoặc `torch.no_grad()` khi suy luận:** Thiếu `model.eval()` khiến Dropout tiếp tục ngắt ngẫu nhiên neuron; thiếu `torch.no_grad()` làm đồ thị `autograd` vẫn lưu trung gian gây tốn bộ nhớ.\n- **Đặt Dropout ngay sau tầng logits cuối cùng:** Trực tiếp làm mất lớp dự đoán hoặc biến dạng phân phối xác suất của `CrossEntropyLoss`.\n- **Phạt `weight_decay` lên `bias` và lớp chuẩn hóa:** Kéo $\\gamma$ của `LayerNorm`/`BatchNorm` về 0 và làm lệch mức nền của đặc trưng.\n- **Lưu `best_state = model.state_dict()` mà không dùng `copy.deepcopy`:** `state_dict()` chỉ trả về tham chiếu, nên các bước `optimizer.step()` kế tiếp sẽ ghi đè bản lưu.",
-    "summary": "## Kiến thức cần nhớ\n\n- Inverted Dropout nhân $\\frac{1}{1 - p}$ khi `model.train()` để giữ $\\mathbb{E}[\\tilde{H}] = H$, nên `model.eval()` giữ nguyên đầu vào.\n- Dùng `nn.Dropout(p)` cho `(N, d)` hoặc `(N, T, d_model)` và `nn.Dropout2d(p)` cho bản đồ đặc trưng ảnh `(N, C, H, W)`.\n- Dùng `AdamW` với `param_groups` tách riêng để chỉ áp dụng `weight_decay` lên ma trận trọng số `ndim >= 2`, miễn phạt cho `bias` và tham số 1D.\n- Luôn sao chép sâu `copy.deepcopy(model.state_dict())` trong Early Stopping và kết hợp `model.eval()` + `torch.no_grad()` khi đánh giá.",
-    "deep": "## Đào sâu: Góc nhìn tập hợp con và sự khác biệt giữa L2 với AdamW\n\nDưới góc nhìn mô hình xác suất, một tầng ẩn có $m$ neuron áp dụng Dropout lấy mẫu từ không gian gồm $2^m$ kiến trúc mạng con (subnetwork) có thể có, trong đó tất cả đều **chia sẻ chung bộ trọng số** $\\theta$. Mỗi bước cập nhật trên mini-batch thực chất là một bước hạ gradient ngẫu nhiên lên một mạng con ngẫu nhiên được kích hoạt bởi mặt nạ $M$. Khi chuyển sang suy luận, thay vì chạy $2^m$ mạng con rồi lấy trung bình (bất khả thi theo hàm mũ), việc nhân tỉ lệ ở pha huấn luyện giúp một lượt truyền xuôi duy nhất với toàn bộ neuron bật sáng xấp xỉ kỳ vọng trung bình hình học hoặc số học của tập hợp khổng lồ các mạng con đó, nhờ vậy giảm mạnh phương sai dự đoán.\n\nVề mặt tối ưu hóa, nhiều tài liệu trước đây đánh đồng điều chuẩn $L_2$ với Weight Decay, nhưng sự tương đương này chỉ đúng cho SGD thuần. Khi cộng thêm $\\frac{\\lambda}{2} \\lVert W \\rVert_F^2$ vào hàm mất mát trong **Adam**, gradient hiệu dụng trở thành $\\tilde{g}_t = g_t + \\lambda W_t$. Hai bộ ước lượng mô-men $m_t$ và $v_t$ đều tích lũy thành phần $\\lambda W_t$, nên bước cập nhật trọng số trong Adam truyền thống là:\n\n$$\nW_{t+1} = W_t - \\eta \\frac{\\hat{m}_t(g + \\lambda W)}{\\sqrt{\\hat{v}_t(g + \\lambda W)} + \\epsilon}\n$$\n\nDo chia cho $\\sqrt{\\hat{v}_t} + \\epsilon$, các trọng số có biên độ gradient lịch sử lớn ($\\hat{v}_t$ lớn) lại chịu lực co $\\frac{\\eta \\lambda}{\\sqrt{\\hat{v}_t}}$ **nhỏ hơn**, phá vỡ tính đồng nhất của điều chuẩn. Ngược lại, **Decoupled Weight Decay (`AdamW`)** tách thành phần phạt ra khỏi bộ ước lượng mô-men thích nghi:\n\n$$\nW_{t+1} = (1 - \\eta \\lambda) W_t - \\eta \\frac{\\hat{m}_t(g)}{\\sqrt{\\hat{v}_t(g)} + \\epsilon}\n$$\n\nNhờ tách rời, tốc độ học $\\eta$ và hệ số suy giảm $\\lambda$ ít phụ thuộc chéo vào độ lớn gradient của từng lớp hơn, giúp hội tụ ổn định và cho phép tinh chỉnh siêu tham số dễ dàng trên các kiến trúc sâu như CNN và Transformer.\n\n## Tài liệu tham khảo\n\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (nguồn `d2l`), *Dive into Deep Learning*, Chương 3 Mục 3.7 (Weight Decay) và Chương 5 Mục 5.6 (Dropout).\n- PyTorch Contributors (nguồn `pytorch-docs`), *PyTorch Documentation*: `torch.nn.Dropout`, `torch.nn.Dropout2d`, `torch.optim.AdamW` và hướng dẫn quản lý chế độ `train()` / `eval()`."
+    "quick": "## Bài toán thực tế\n\nBạn huấn luyện một mạng MLP 2 tầng ẩn `96` nút trên tập dữ liệu `16` chiều chứa nhiều biến nhiễu (`12/16` cột là nhiễu ngẫu nhiên). Kết quả: `Train Loss` lao thẳng xuống `0.0001` gần như hoàn hảo, nhưng `Test Loss` lại phình ngược lên tới `2.6379` vì mạng học vẹt sạch cả nhiễu và tự tin thái quá vào các dự đoán sai. Ngược lại, nếu thêm `BatchNorm1d` và `Dropout` mà quên đặt `model.eval()` trước khi suy luận một mẫu đơn lẻ (`N=1`), hệ thống lập tức báo lỗi hoặc trả kết quả nhảy loạn mỗi lần chạy. Bài học này hướng dẫn cách phối hợp **Dropout**, **Weight Decay** tách nhóm tham số, **BatchNorm / LayerNorm** và **Early Stopping** trong PyTorch để kiểm soát quá khớp mà không làm hỏng pha suy luận.\n\n## Lý thuyết đủ dùng\n\nĐiều chuẩn (Regularization) và chuẩn hóa (Normalization) kiểm soát độ tự do của mạng nhiều tham số qua bốn cơ chế bổ trợ nhau:\n\n1. **Inverted Dropout (`nn.Dropout(p)` / `nn.Dropout2d(p)`):** Ở chế độ `model.train()`, mỗi phần tử (hoặc toàn bộ bản đồ kênh trong ảnh 4D với `Dropout2d`) bị tắt về `0` với xác suất $p$, còn các phần tử giữ lại được nhân hệ số $\\frac{1}{1 - p}$ để bảo toàn kỳ vọng:\n   $$\n   \\tilde{H} = \\frac{1}{1 - p} \\left( M \\odot H \\right), \\qquad M_{ij} \\sim \\text{Bernoulli}(1 - p)\n   $$\n   Nhờ nhân tỉ lệ sẵn lúc train, ở pha `model.eval()` mạng giữ nguyên đầu ra $\\tilde{H} = H$ mà không cần chia lại, giúp phá vỡ sự đồng thích nghi (co-adaptation) giữa các neuron.\n2. **Decoupled Weight Decay (`AdamW` + `param_groups`):** Co trực tiếp ma trận trọng số $W$ (`ndim >= 2`) sau mỗi bước cập nhật theo hệ số $(1 - \\eta \\lambda) W_t$, giữ nguyên `weight_decay = 0.0` cho `.bias` và tham số 1D của lớp chuẩn hóa để không làm lệch ngưỡng kích hoạt hay tỷ lệ co giãn $\\gamma$.\n3. **BatchNorm vs LayerNorm:** `BatchNorm` chuẩn hóa theo cột đặc trưng hoặc kênh xuyên suốt mini-batch `N` (nên đặt `bias=False` ở lớp đứng liền trước và bắt buộc bật `eval()` khi suy luận `N=1` để dùng `running_mean`/`running_var`); ngược lại, `LayerNorm` chuẩn hóa độc lập theo trục đặc trưng cuối trên từng mẫu nên chạy giống hệt nhau ở `train()` lẫn `eval()` cho mọi `N >= 1`.\n4. **Early Stopping:** Theo dõi `val_loss` sau mỗi epoch, chụp bản sao độc lập `copy.deepcopy(model.state_dict())` mỗi khi giảm vượt ngưỡng `min_delta` và dừng huấn luyện nếu quá `patience` epoch không cải thiện.\n\n| Kỹ thuật | Công cụ PyTorch | Trục / Cơ chế hoạt động | Lưu ý khi dùng thực tế |\n| :--- | :--- | :--- | :--- |\n| Inverted Dropout | `nn.Dropout(p)` / `nn.Dropout2d(p)` | Tắt ngẫu nhiên phần tử/kênh với xác suất $p$ và nhân $\\frac{1}{1-p}$ lúc `train()` | Tự tắt khi `model.eval()`; dùng `Dropout2d` cho bản đồ ảnh `(N, C, H, W)` |\n| Weight Decay chuẩn | `torch.optim.AdamW` kèm `param_groups` | Co trực tiếp các ma trận trọng số `ndim >= 2` | Không phạt `weight_decay` lên `.bias` và tham số 1D của Norm |\n| Batch Normalization | `nn.BatchNorm1d` / `nn.BatchNorm2d` | Chuẩn hóa theo **cột đặc trưng / kênh** xuyên suốt batch `N` | Đặt `bias=False` ở tầng `Linear`/`Conv2d` ngay trước; dễ lệch nếu `batch_size` nhỏ; cần `eval()` cho `N=1` |\n| Layer Normalization | `nn.LayerNorm` | Chuẩn hóa trên các **đặc trưng của từng mẫu** độc lập | Không phụ thuộc `batch_size` hay `train()/eval()`; chuẩn cho RNN và Transformer |\n| Early Stopping | Snapshot `copy.deepcopy(model.state_dict())` | Theo dõi `val_loss`, dừng nếu quá `patience` epoch không cải thiện | Phải `deepcopy` `state_dict()`, tránh bị các bước `step()` sau ghi đè tham chiếu |\n\n![Ba trụ cột điều chuẩn trong Deep Learning: Chống đồng thích nghi, co trọng số và dừng đúng lúc](/diagrams/dl-12.svg)\n\n**Quan sát hình:** Hình minh họa ba hàng rào chặn overfitting: (1) `Inverted Dropout` ($p=0.5$) tắt ngẫu nhiên nút ẩn và nhân $\\frac{1}{1-p}=2.0$ lúc `train()` để giữ nguyên giá trị ở `eval()`; (2) `Weight Decay` tách `param_groups` chỉ co ma trận `W` (`ndim >= 2`) giúp thu hẹp chuẩn $\\lVert W \\rVert$; và (3) `Early Stopping` ghi nhận đáy của `Val Loss` bằng `deepcopy(model.state_dict())` trước khi đường Val đi lên do học nhiễu.\n\n## Thư viện sử dụng\n\n- `torch.nn` (`nn.Dropout`, `nn.Dropout2d`, `nn.BatchNorm1d`, `nn.BatchNorm2d`, `nn.LayerNorm`): Điều chuẩn ngẫu nhiên và chuẩn hóa phân phối kích hoạt; nhớ chuyển `model.eval()` khi đánh giá để khóa hành vi Dropout và dùng thống kê trượt của BatchNorm. Thay thế `BatchNorm` bằng `nn.GroupNorm` nếu GPU chỉ chạy được `batch_size` rất nhỏ (`2` đến `4`).\n- `torch.optim.AdamW`: Tối ưu hóa kèm weight decay tách rời qua danh sách `param_groups` (`weight_decay > 0` cho ma trận trọng số 2D+, `0.0` cho bias và norm 1D).\n- `copy.deepcopy`: Tạo bản sao độc lập cho `model.state_dict()` trong `EarlyStopping` (tránh lỗi gán tham chiếu khiến trọng số tốt nhất bị `optimizer.step()` tiếp theo ghi đè).\n\n## Workflow thực tế\n\n1. **Thiết kế khối chuẩn theo loại dữ liệu:** Với dữ liệu bảng hoặc ảnh, ghép `Linear/Conv(bias=False) -> BatchNorm -> ReLU -> Dropout` (`Dropout2d` cho ảnh 4D); với chuỗi văn bản hoặc Transformer, ghép `LayerNorm` và `Dropout`.\n2. **Tách hai `param_groups` cho `AdamW`:** Lọc `param.ndim < 2 or name.endswith(\".bias\")` sang `weight_decay=0.0`, giữ `weight_decay > 0` (thường `1e-3` đến `5e-2`) cho các ma trận trọng số chính.\n3. **Bọc `EarlyStopping` quanh vòng Val và bật `eval()` lúc suy luận:** Lưu `copy.deepcopy(model.state_dict())` khi `val_loss < best_loss - min_delta`, khôi phục `load_state_dict` sau vòng lặp, và luôn chạy `model.eval()` cùng `torch.no_grad()` khi phục vụ `N=1`.",
+    "summary": "## Tổng kết nhanh\n\n- `Inverted Dropout` nhân các phần tử còn lại với $\\frac{1}{1-p}$ lúc `train()` để pha `eval()` giữ nguyên đầu ra; với bản đồ đặc trưng ảnh `(N, C, H, W)` nên dùng `nn.Dropout2d(p)` để tắt trọn từng kênh.\n- `AdamW` luôn đi cùng hai `param_groups`: chỉ phạt `weight_decay` lên ma trận trọng số `ndim >= 2`, đặt `0.0` cho `.bias` và tham số 1D của `BatchNorm`/`LayerNorm`.\n- `BatchNorm` phụ thuộc thống kê batch `N` nên cần `bias=False` ở lớp trước và bắt buộc `model.eval()` khi suy luận `N=1`; `LayerNorm` xử lý từng mẫu độc lập nên đồng nhất giữa `train()` và `eval()`.\n- Trong `EarlyStopping`, luôn lưu checkpoint bằng `copy.deepcopy(model.state_dict())` và khôi phục bản có `val_loss` tốt nhất trước khi kiểm thử tập Test.",
+    "practice": "## Giải thích code mẫu theo khối\n\nToàn bộ mã nguồn thực thi nằm tại `examples/deep-learning/dl-12.py`, được chia thành 3 khối rõ ràng:\n\n- **Khối `dropout_and_normalization` (`inspect_dropout_and_norms`):** Kiểm chứng hành vi thực tế của `nn.Dropout(0.5)` ở `train()` (nhân đôi giá trị `2.0` lên `4.0`) đối chiếu với `eval()` (`2.0`); kiểm tra `nn.Dropout2d(0.5)` tác động trên từng kênh `4x4` của ảnh 4D `(2, 3, 4, 4)`; và so sánh `BatchNorm1d` (học thống kê qua batch 2 mẫu rồi mới `eval()` trên `N=1`) với `LayerNorm` chạy trên `N=1` ở cả hai chế độ.\n- **Khối `weight_decay_param_groups` (`build_adamw_param_groups`, `demonstrate_param_groups`):** Duyệt `model.named_parameters()` để lọc riêng các tham số `requires_grad`: đưa `param.ndim < 2 or name.endswith(\".bias\")` vào nhóm `weight_decay=0.0` và ma trận trọng số `ndim >= 2` vào nhóm `weight_decay=0.05`, kiểm đếm số phần tử trên mạng `Linear(16, 32, bias=False) -> BatchNorm1d(32) -> ReLU -> Linear(32, 1)`.\n- **Khối `early_stopping_and_ablation` (`EarlyStopping`, `FlexibleTabularNet`, `run_regularization_ablation`):** Cài đặt `EarlyStopping` dùng `copy.deepcopy(model.state_dict())` và chạy thực nghiệm đối chứng trên dữ liệu 16 chiều (`4` chiều tín hiệu phi tuyến, `12` chiều nhiễu ngẫu nhiên; `180` Train, `150` Val, `370` Test) qua ba cấu hình tăng dần mức điều chuẩn, đo `Train Loss`, `Test Loss`, `Test Acc` và chuẩn Frobenius $\\lVert W \\rVert$.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-12.py` trên CPU:\n\n```text\n=== 1. Dropout, Dropout2d, BatchNorm và LayerNorm trong PyTorch ===\nDropout(0.5) train (nhân 1/(1-p)=2): [4.0, 4.0, 4.0, 4.0] | eval: [2.0, 2.0, 2.0, 2.0]\nDropout2d(0.5) tổng từng kênh ảnh 0 ở train(): [32.0, 32.0, 32.0]\nBatchNorm1d eval() (N=1) chạy an toàn: [[0.7627999782562256, 0.3650999963283539, 4.385900020599365, 4.195199966430664]]\nLayerNorm chạy trên N=1: sai lệch train() vs eval() = 0.00e+00\n\n=== 2. Tách param_groups trong AdamW (không phạt bias và BatchNorm/LayerNorm) ===\nSố phần tử chịu weight_decay=0.05 (2D weights): 544 | weight_decay=0.0 (BN/bias): 65\n\n=== 3. Thực nghiệm chống overfitting trên dữ liệu nhiều chiều nhiễu (16 chiều, 12 chiều nhiễu) ===\n  Baseline (không điều chuẩn)      | ep=90            | TrainL=0.0001 | TestL=2.6379 | TestAcc=0.6622 | ||W||=14.51\n  Dropout(0.35) + AdamW(wd=0.05)   | ep=90            | TrainL=0.0092 | TestL=1.7484 | TestAcc=0.6676 | ||W||=16.27\n  BN + Drop(0.3) + WD + EarlyStop  | stop@15(best@3)  | TrainL=0.5326 | TestL=0.6563 | TestAcc=0.6432 | ||W||=8.41\n```\n\nSố liệu thực nghiệm làm sáng tỏ ba điểm cốt lõi:\n1. **Chế độ suy luận `N=1` và Dropout2d:** `Dropout(0.5)` biến đầu vào `2.0` thành `4.0` khi `train()` (lần rút thăm với `SEED=42` giữ cả 4 phần tử ở hàng 0 và tương tự cả 3 kênh `4x4` ở mẫu ảnh 0 cho tổng `16 * 2.0 = 32.0`), rồi trả về `2.0` ở `eval()`. Với `LayerNorm`, sai lệch giữa `train()` và `eval()` trên `N=1` bằng đúng `0.00e+00`, còn `BatchNorm1d` chỉ chạy được với `N=1` sau khi đã cập nhật thống kê trượt ở pha `train()` và chuyển sang `eval()`.\n2. **Đếm tham số tách nhóm `AdamW`:** Tổng trọng số 2D bị phạt là `16*32 + 32*1 = 544`, còn `32 + 32` tham số của `BatchNorm1d(32)` cộng `1` bias cuối là `65` phần tử được miễn phạt (`weight_decay=0.0`).\n3. **Kiểm soát Overconfident Overfitting:** Ở thực nghiệm 16 chiều nhiều nhiễu, `Baseline` thuộc lòng tập Train (`TrainL=0.0001`) nhưng trả giá nặng về xác suất sai tự tin trên tập Test (`TestL=2.6379`). Khi phối hợp `BN + Dropout(0.3) + WeightDecay + EarlyStopping`, mô hình dừng sớm tại epoch `15` và khôi phục bản tốt nhất ở epoch `3`, kìm chuẩn trọng số xuống `8.41` và giảm `Test Loss` hơn `4` lần xuống còn `0.6563`.\n\n## AI Coding Practice\n\nKhi nhờ AI cài đặt khối điều chuẩn và vòng lặp Early Stopping cho PyTorch, hãy yêu cầu đầy đủ các chi tiết dễ bị bỏ sót:\n\n```text\nHãy viết lớp EarlyStopping và hàm tạo optimizer AdamW cho mô hình PyTorch dùng BatchNorm và Dropout:\n1. Tách model.named_parameters() thành hai nhóm: tham số ndim >= 2 và không kết thúc bằng '.bias' chịu weight_decay=0.05; còn lại đặt weight_decay=0.0.\n2. Đặt bias=False trên mọi lớp nn.Linear hoặc nn.Conv2d đứng ngay trước BatchNorm.\n3. Trong EarlyStopping, dùng copy.deepcopy(model.state_dict()) khi val_loss cải thiện vượt min_delta, và có hàm restore(model) nạp lại trọng số tốt nhất.\n4. Viết test nhỏ kiểm tra model.eval() + torch.no_grad() suy luận ổn định trên một mẫu đơn lẻ N=1.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `EarlyStopping` có dùng `copy.deepcopy(model.state_dict())` (chứ không chỉ gán `best_state = model.state_dict()`) không?\n- [ ] Các tham số `BatchNorm`/`LayerNorm` (`ndim == 1`) và `bias` đã được loại khỏi nhóm `weight_decay > 0` chưa?\n- [ ] Mọi lớp `Linear` hoặc `Conv2d` đứng ngay trước `BatchNorm` có tắt `bias=False` để tránh dư thừa không?\n- [ ] Với ảnh 4D, có dùng `nn.Dropout2d` thay vì `nn.Dropout` nếu đặt sau lớp tích chập không?\n\n## Ghi chú triển khai thực tế\n\n- **Cẩn thận khi `batch_size` quá nhỏ ở `BatchNorm`:** Nếu GPU chỉ chứa nổi `batch_size=2` hoặc `4` (thường gặp trong Object Detection / Segmentation), thống kê trung bình/phương sai của `BatchNorm` trở nên nhiễu nặng; lúc đó hãy chuyển sang `nn.GroupNorm` hoặc `nn.LayerNorm`.\n- **Thứ tự đặt `Dropout` với `BatchNorm`:** Khi phối hợp chung, thường đặt `Conv/Linear -> BatchNorm -> ReLU -> Dropout`. Tránh đặt `Dropout` ngay trước `BatchNorm` vì nhiễu do nhân `1/(1-p)` ở `train()` khác với `eval()` làm lệch thống kê `running_var` của `BatchNorm` (hiện tượng Variance Shift).\n- **Tránh dùng `Dropout` sau tầng logits cuối cùng và cân nhắc Label Smoothing:** Chỉ đặt `Dropout` sau các tầng ẩn biểu diễn, tuyệt đối không đặt sau tầng `Linear` cuối trước hàm loss. Khi nhãn huấn luyện có nhiễu, có thể bật `nn.CrossEntropyLoss(label_smoothing=0.1)` để tránh logits phóng ra vô cực.",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nỞ góc độ xác suất của **Inverted Dropout**, tại pha huấn luyện, mặt nạ $M_{ij} \\sim \\text{Bernoulli}(1 - p)$ tắt ngẫu nhiên từng đơn vị ẩn và nhân với $\\frac{1}{1 - p}$, nên kỳ vọng bậc nhất của đầu ra được bảo toàn tuyệt đối:\n\n$$\n\\mathbb{E}[\\tilde{h}] = \\frac{1}{1 - p} \\cdot \\mathbb{E}[M] \\odot h = \\frac{1 - p}{1 - p} h = h\n$$\n\nVì mỗi bước mini-batch lấy mẫu một \"mạng con\" khác nhau trong không gian $2^H$ mạng con khả dĩ (tất cả chia sẻ chung một bộ tham số), Dropout đóng vai trò như một phép xấp xỉ tổ hợp (ensemble) cấp số mũ. Khi chuyển sang `eval()`, một lượt truyền xuôi duy nhất với toàn bộ neuron mở sáng khớp với giá trị kỳ vọng của tổ hợp đó, buộc mọi neuron học đặc trưng độc lập thay vì dựa dẫm cộng sinh (co-adaptation).\n\nVề mặt tối ưu hóa, nhiều tài liệu cũ đánh đồng điều chuẩn $L_2$ với Weight Decay, nhưng sự tương đương này **chỉ đúng cho SGD thuần** với bước co $W_{t+1} = (1 - \\eta\\lambda) W_t - \\eta \\nabla_W L(\\theta_t)$. Khi cộng thêm $\\frac{\\lambda}{2} \\lVert W \\rVert_F^2$ vào hàm mất mát trong **Adam**, gradient hiệu dụng $\\tilde{g}_t = g_t + \\lambda W_t$ đi vào cả hai bộ ước lượng mô-men $m_t$ và $v_t$:\n\n$$\nW_{t+1}^{\\text{Adam}+L_2} = W_t - \\eta \\frac{\\hat{m}_t(g + \\lambda W)}{\\sqrt{\\hat{v}_t(g + \\lambda W)} + \\epsilon}\n$$\n\nDo chia cho $\\sqrt{\\hat{v}_t}$, những trọng số có gradient lịch sử lớn lại chịu lực phạt co nhỏ **yếu hơn**, phá vỡ tính đồng nhất của điều chuẩn. **Decoupled Weight Decay (`AdamW`)** tách thành phần co ra khỏi bước chia phương sai thích nghi:\n\n$$\nW_{t+1}^{\\text{AdamW}} = (1 - \\eta \\lambda) W_t - \\eta \\frac{\\hat{m}_t(g)}{\\sqrt{\\hat{v}_t(g)} + \\epsilon}\n$$\n\nNhờ tách rời hoàn toàn, việc tinh chỉnh tốc độ học $\\eta$ và hệ số suy giảm $\\lambda$ (chỉ áp lên trọng số `ndim >= 2`) trở nên độc lập và ổn định trên các mạng sâu lẫn Transformer. Tương tự, với bài toán phân loại nhiều lớp, **Label Smoothing** thay nhãn one-hot cứng $y_k \\in \\{0, 1\\}$ bằng nhãn mềm $y_k^{\\text{smooth}} = (1 - \\epsilon) y_k + \\frac{\\epsilon}{K}$, ngăn mạng đẩy hiệu logits về vô cực.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *Dropout Layers, Normalization Layers & AdamW*, https://pytorch.org/docs/stable/nn.html#normalization-layers.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Mục 3.7: Weight Decay, Mục 5.6: Dropout & Mục 8.5: Batch Normalization), https://d2l.ai/chapter_multilayer-perceptrons/dropout.html.\n- Nitish Srivastava et al. (2014), *Dropout: A Simple Way to Prevent Neural Networks from Overfitting*, JMLR; Ilya Loshchilov & Frank Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*, ICLR."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Inverted Dropout theo từng dạng tensor",
-        "id": "inverted-dropout-theo-tung-dang-tensor"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Weight Decay tách rời, Label Smoothing và Early Stopping",
-        "id": "weight-decay-tach-roi-label-smoothing-va-early-stopping"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Thực hành với PyTorch và thực nghiệm",
-        "id": "thuc-hanh-voi-pytorch-va-thuc-nghiem"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình điều chuẩn chuẩn mực và khi nào nên dùng",
-        "id": "quy-trinh-dieu-chuan-chuan-muc-va-khi-nao-nen-dung"
-      },
-      {
-        "level": 2,
-        "text": "Lỗi thường gặp",
-        "id": "loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Góc nhìn tập hợp con và sự khác biệt giữa L2 với AdamW",
-        "id": "dao-sau-goc-nhin-tap-hop-con-va-su-khac-biet-giua-l2-voi-adamw"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 431,
-    "coreWords": 1302,
-    "deepWords": 420,
-    "defaultWords": 1733,
-    "totalWords": 2153,
-    "quickMinutes": 4,
-    "coreMinutes": 12
+    "quickWords": 942,
+    "summaryWords": 128,
+    "practiceWords": 691,
+    "deepWords": 451,
+    "defaultWords": 1070,
+    "totalWords": 2212,
+    "quickMinutes": 7,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/dl-12.svg",
   "quizzes": [
     {
       "id": "dl-12-q1",
       "type": "single_choice",
-      "question": "Trong kỹ thuật Inverted Dropout với xác suất bỏ qua phần tử $p \\in [0, 1)$, vì sao các phần tử được giữ lại trong lúc huấn luyện phải nhân thêm hệ số $\\frac{1}{1 - p}$?",
+      "question": "Vì sao khi dùng `AdamW` với `weight_decay=0.05`, các chuyên gia thường tách riêng `bias` và tham số 1 chiều của `BatchNorm`/`LayerNorm` sang nhóm `weight_decay=0.0`?",
       "options": [
-        "Để tăng độ lớn gradient nhằm chống triệt tiêu gradient ở các tầng sâu",
-        "Để ép các trọng số lớp tuyến tính tiến về đúng $0$ tương tự điều chuẩn $L_1$",
-        "Để giữ nguyên giá trị kỳ vọng $\\mathbb{E}[\\tilde{h}] = h$ giữa lúc huấn luyện và lúc suy luận, giúp tầng suy luận không cần biến đổi gì thêm",
-        "Để tự động chuẩn hóa phân phối đầu ra về trung bình $0$ và phương sai $1$"
+        "Vì PyTorch cấm truyền tham số `ndim < 2` vào `AdamW`",
+        "Vì `weight_decay` nhằm kìm hãm độ lớn ma trận trọng số kết nối (`ndim >= 2`); ép co `bias` và tham số scale `gamma` của chuẩn hóa dễ làm lệch ngưỡng kích hoạt hoặc suy giảm năng lực biểu diễn",
+        "Vì đặt `weight_decay=0.0` giúp chuyển tự động `AdamW` thành `SGD`",
+        "Vì `bias` không bao giờ có gradient trong Autograd"
       ],
-      "correctAnswer": 2,
-      "explanation": "Do mỗi phần tử chỉ được giữ lại với xác suất $1 - p$, nhân thêm $\\frac{1}{1 - p}$ lúc huấn luyện giúp bảo toàn $\\mathbb{E}[\\tilde{h}] = h$ để `model.eval()` không cần chia lại."
+      "correctAnswer": 1,
+      "explanation": "Trong thực hành PyTorch, các tham số `param.ndim < 2 or name.endswith('.bias')` (gồm bias và tham số 1D của BatchNorm/LayerNorm) được đưa vào nhóm `weight_decay=0.0`, chỉ phạt các ma trận trọng số 2D trở lên."
     },
     {
       "id": "dl-12-q2",
       "type": "code_output",
-      "question": "Đoạn code PyTorch sau in ra giá trị nào cho `round(w.item(), 2)` sau một bước cập nhật SGD với `weight_decay=0.1`?\n```python\nimport torch\nw = torch.tensor([2.0], dtype=torch.float64, requires_grad=True)\nw.grad = torch.tensor([1.0], dtype=torch.float64)\nopt = torch.optim.SGD([w], lr=0.1, weight_decay=0.1)\nopt.step()\nprint(round(w.item(), 2))\n```",
+      "question": "Cho `x = torch.ones((2, 4)) * 2.0` đi qua `nn.Dropout(p=0.5)` ở chế độ `train()`. Giá trị các phần tử được giữ lại (không bị tắt về `0.0`) bằng bao nhiêu?",
       "options": [
-        "1.98",
-        "1.7",
-        "1.9",
-        "1.88"
+        "`1.0`",
+        "`2.0`",
+        "`4.0` (nhân hệ số $\\frac{1}{1 - 0.5} = 2$ để bảo toàn kỳ vọng ở pha `eval()`)",
+        "`0.5`"
       ],
-      "correctAnswer": 3,
-      "explanation": "Với `SGD`, `weight_decay` cộng thêm $\\lambda w$ vào gradient: $g_{\\text{eff}} = g + \\lambda w = 1.0 + 0.1 \\times 2.0 = 1.2$. Sau đó bước cập nhật tính $w_{\\text{new}} = 2.0 - 0.1 \\times 1.2 = 1.88$."
+      "correctAnswer": 2,
+      "explanation": "Inverted Dropout nhân các phần tử sống sót với $\\frac{1}{1-p} = 2.0$ trong pha `train()`, biến `2.0` thành `4.0` để lúc `eval()` đầu ra giữ nguyên `2.0` mà không cần chia lại."
     },
     {
       "id": "dl-12-q3",
       "type": "true_false",
-      "question": "Khi áp dụng cho tensor ảnh 4 chiều `(N, C, H, W)` từ tầng tích chập, lớp `nn.Dropout2d(p)` tắt ngẫu nhiên từng điểm ảnh riêng lẻ độc lập với nhau theo cách giống hệt `nn.Dropout(p)`.",
-      "correctAnswer": false,
-      "explanation": "Sai. Do các pixel lân cận tương quan mạnh, `nn.Dropout2d(p)` tắt ngẫu nhiên trọn vẹn từng kênh đặc trưng `(H, W)` thay vì tắt từng điểm ảnh đơn lẻ."
+      "question": "Khác với `nn.BatchNorm1d`, lớp `nn.LayerNorm` tính trung bình và phương sai theo trục đặc trưng của từng mẫu độc lập nên kết quả suy luận trên 1 mẫu đơn lẻ (`N=1`) đồng nhất giữa `train()` và `eval()`.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Trong thực nghiệm bài học, sai lệch giữa `train()` và `eval()` của `LayerNorm` trên `N=1` bằng `0.00e+00`, nên Transformer và RNN ưu tiên chọn `LayerNorm`."
     },
     {
       "id": "dl-12-q4",
       "type": "single_choice",
-      "question": "Khi cài đặt Early Stopping trong PyTorch, vì sao ta phải lưu `copy.deepcopy(model.state_dict())` thay vì gán trực tiếp `best_state = model.state_dict()`?",
+      "question": "Trong lớp `nn.Sequential(nn.Linear(8, 16, bias=False), nn.BatchNorm1d(16), ...)`, vì sao ta thường đặt `bias=False` ở tầng `Linear` ngay trước `BatchNorm1d`?",
       "options": [
-        "Vì `state_dict()` trả về từ điển chứa tham chiếu tới các tensor trọng số đang huấn luyện; nếu không sao chép sâu, các bước `optimizer.step()` sau đó sẽ ghi đè lên cả bản đã lưu",
-        "Vì `model.state_dict()` không chứa tham số của lớp `nn.Dropout`",
-        "Vì `copy.deepcopy` tự động chuyển trọng số từ GPU sang CPU và ép kiểu về `float64`",
-        "Vì PyTorch cấm nạp lại `state_dict()` nếu không dùng `deepcopy`"
+        "Vì phép trừ trung bình theo batch của `BatchNorm` sẽ triệt tiêu hoàn toàn hằng số cộng thêm từ `bias`, trong khi `BatchNorm` đã có tham số dịch chuyển `beta` riêng",
+        "Vì `BatchNorm1d` chỉ chạy được khi `Linear` có `bias=False`",
+        "Để biến `BatchNorm1d` thành `Dropout2d`",
+        "Để giảm số batch trong `DataLoader`"
       ],
       "correctAnswer": 0,
-      "explanation": "Vì `state_dict()` chỉ trả về tham chiếu tới các tensor đang cập nhật, nên không dùng `copy.deepcopy` sẽ khiến các bước `optimizer.step()` sau ghi đè luôn bản lưu tốt nhất."
+      "explanation": "Nếu giữ `bias` ở lớp `Linear`/`Conv2d` ngay trước `BatchNorm`, mọi cộng thêm đều bị bước trừ mean của `BatchNorm` xóa sạch, lãng phí tham số."
+    },
+    {
+      "id": "dl-12-q5",
+      "type": "single_choice",
+      "question": "Khi cài đặt `EarlyStopping` trong PyTorch, vì sao phải gọi `copy.deepcopy(model.state_dict())` thay vì viết trực tiếp `best_state = model.state_dict()`?",
+      "options": [
+        "Vì `model.state_dict()` trả về chuỗi JSON không nạp lại được bằng `load_state_dict`",
+        "Vì `copy.deepcopy` tự động chuyển trọng số từ `float32` sang `float64`",
+        "Vì `model.state_dict()` chỉ lưu được các lớp `Dropout` mà bỏ qua `Linear`",
+        "Vì `model.state_dict()` giữ tham chiếu tới các tensor trọng số đang huấn luyện; các bước `optimizer.step()` kế tiếp sẽ ghi đè làm hỏng bản lưu tốt nhất nếu không sao chép sâu"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Nếu không dùng `copy.deepcopy`, từ điển `best_state` trỏ thẳng vào cùng vùng nhớ với các tham số của `model`, nên ngay sau khi epoch tiếp theo gọi `optimizer.step()` thì bản lưu tốt nhất bị biến đổi theo."
     }
   ],
   "exercises": [
     {
       "id": "dl-12-ex1",
-      "title": "Cài đặt Inverted Dropout hai chiều bằng NumPy",
-      "prompt": "Viết hàm `inverted_dropout_step(H, grad_out, p, mask=None, training=True)` cài đặt cả lượt xuôi và lượt ngược của Inverted Dropout bằng NumPy (`float64`). Hàm cần kiểm tra `0.0 <= p < 1.0`, `H.size >= 1`, `grad_out.shape == H.shape`, và nếu `mask` được cung cấp thì `mask.shape == H.shape` (ném `ValueError` nếu vi phạm). Khi `training=False` hoặc `p == 0.0`, trả về bản sao của `(H, grad_out)`. Khi `training=True` và `p > 0`, nếu `mask=None` thì sinh mask ngẫu nhiên bằng `np.random.default_rng(42).random(H.shape) < (1.0 - p)`, nhân cả đầu ra và gradient với `mask / (1.0 - p)`, rồi trả về bộ `(H_out, grad_in)` đã làm tròn 6 chữ số thập phân.",
-      "starterCode": "import numpy as np\n\ndef inverted_dropout_step(H, grad_out, p, mask=None, training=True):\n    # Viết code của bạn tại đây\n    pass\n\nH_sample = np.array([[2.0, 0.0, 4.0, 1.0], [1.0, 3.0, 0.0, 2.0]])\ngrad_sample = np.array([[0.5, 1.0, -0.5, 2.0], [1.5, -1.0, 0.5, 1.0]])\nmask_sample = np.array([[1, 0, 1, 0], [0, 1, 1, 0]])\nH_train, grad_H = inverted_dropout_step(H_sample, grad_sample, p=0.5, mask=mask_sample, training=True)\nH_eval, _ = inverted_dropout_step(H_sample, grad_sample, p=0.5, mask=mask_sample, training=False)\nprint('H_train =', H_train.tolist())\nprint('grad_H =', grad_H.tolist())\nprint('H_eval =', H_eval.tolist())",
-      "sampleInput": "H=[[2.0, 0.0, 4.0, 1.0], [1.0, 3.0, 0.0, 2.0]], grad_out=[[0.5, 1.0, -0.5, 2.0], [1.5, -1.0, 0.5, 1.0]], p=0.5, mask=[[1, 0, 1, 0], [0, 1, 1, 0]]",
-      "sampleOutput": "H_train = [[4.0, 0.0, 8.0, 0.0], [0.0, 6.0, 0.0, 0.0]]\ngrad_H = [[1.0, 0.0, -1.0, 0.0], [0.0, -2.0, 1.0, 0.0]]\nH_eval = [[2.0, 0.0, 4.0, 1.0], [1.0, 3.0, 0.0, 2.0]]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích param_groups, BatchNorm, LayerNorm và Dropout2d",
+      "dataset": "Mạng PyTorch kết hợp BatchNorm1d, LayerNorm, Dropout2d và AdamW",
+      "prompt": "Đọc đoạn cấu hình điều chuẩn chuẩn trong bài và hoàn thành `analyze_reg_norm_snippet()` trả về:\n1. `'no_decay_targets'`: Chuỗi `'bias và tham số 1D (BatchNorm/LayerNorm)'`.\n2. `'bn_requires_eval_for_n1'`: Bool cho biết `BatchNorm1d` có cần chuyển sang `eval()` khi suy luận 1 mẫu (`N=1`) không.\n3. `'layernorm_depends_on_batch'`: Bool cho biết `LayerNorm` có phụ thuộc kích thước batch `N` hay không.\n4. `'spatial_dropout_class'`: Tên lớp PyTorch tắt trọn từng kênh đặc trưng `(H, W)` cho ảnh 4D (`'nn.Dropout2d'`).",
+      "starterCode": "def analyze_reg_norm_snippet() -> dict[str, object]:\n    return {\n        \"no_decay_targets\": \"\",\n        \"bn_requires_eval_for_n1\": None,\n        \"layernorm_depends_on_batch\": None,\n        \"spatial_dropout_class\": \"\",\n    }\n\nprint(analyze_reg_norm_snippet())",
+      "sampleInput": "Cấu hình AdamW + BatchNorm1d + LayerNorm + Dropout2d",
+      "sampleOutput": "{'no_decay_targets': 'bias và tham số 1D (BatchNorm/LayerNorm)', 'bn_requires_eval_for_n1': True, 'layernorm_depends_on_batch': False, 'spatial_dropout_class': 'nn.Dropout2d'}",
       "hints": [
-        "Ép kiểu `H` và `grad_out` sang `np.float64` bằng `np.asarray(..., dtype=np.float64)`. Kiểm tra điều kiện `0.0 <= p < 1.0`, `H_arr.size == 0` và `grad_arr.shape != H_arr.shape` để ném `ValueError`.",
-        "Xử lý nhánh `if not training or p == 0.0:` sớm bằng cách trả về bản sao `.copy()` của `H_arr` và `grad_arr` đã làm tròn 6 chữ số thập phân.",
-        "Khi `training=True` và `p > 0`, tính `scale = 1.0 / (1.0 - p)` rồi nhân từng phần tử cho cả `H_out = H_arr * mask_arr * scale` và `grad_in = grad_arr * mask_arr * scale`."
+        "`BatchNorm1d` không thể tính phương sai khi `N=1` ở chế độ `train()` nên bắt buộc chuyển `eval()` lúc suy luận đơn lẻ.",
+        "`nn.Dropout2d` tắt nguyên bản đồ kênh `(H, W)` thay vì tắt từng pixel rời rạc."
       ],
-      "solution": "import numpy as np\n\ndef inverted_dropout_step(H, grad_out, p, mask=None, training=True):\n    if not (0.0 <= p < 1.0):\n        raise ValueError(f\"Xác suất drop p phải nằm trong [0, 1), nhận được p={p}.\")\n    H_arr = np.asarray(H, dtype=np.float64)\n    grad_arr = np.asarray(grad_out, dtype=np.float64)\n    if H_arr.size == 0:\n        raise ValueError(\"Tensor đầu vào H không được rỗng.\")\n    if grad_arr.shape != H_arr.shape:\n        raise ValueError(f\"Kích thước grad_out {grad_arr.shape} phải khớp H {H_arr.shape}.\")\n    if mask is not None:\n        mask_arr = np.asarray(mask, dtype=np.float64)\n        if mask_arr.shape != H_arr.shape:\n            raise ValueError(f\"Kích thước mask {mask_arr.shape} phải khớp H {H_arr.shape}.\")\n    else:\n        mask_arr = None\n    if not training or p == 0.0:\n        return np.round(H_arr.copy(), 6), np.round(grad_arr.copy(), 6)\n    keep_prob = 1.0 - p\n    if mask_arr is None:\n        rng = np.random.default_rng(42)\n        mask_arr = (rng.random(H_arr.shape) < keep_prob).astype(np.float64)\n    scale = 1.0 / keep_prob\n    H_out = H_arr * mask_arr * scale\n    grad_in = grad_arr * mask_arr * scale\n    return np.round(H_out, 6), np.round(grad_in, 6)",
+      "solution": "def analyze_reg_norm_snippet() -> dict[str, object]:\n    return {\n        \"no_decay_targets\": \"bias và tham số 1D (BatchNorm/LayerNorm)\",\n        \"bn_requires_eval_for_n1\": True,\n        \"layernorm_depends_on_batch\": False,\n        \"spatial_dropout_class\": \"nn.Dropout2d\",\n    }",
+      "explanation": "Nhớ rõ bốn nguyên tắc này giúp tránh lỗi sập `BatchNorm` khi phục vụ suy luận `N=1`, tránh làm hỏng tính thống kê của Transformer/LayerNorm và tắt kênh đúng cách trên CNN.",
       "rubric": [
-        "Kiểm tra đầy đủ biên hợp lệ của p in [0, 1), kích thước tensor H, grad_out và mask bằng ValueError.",
-        "Phân biệt đúng chế độ training=True (nhân mask và scale 1/(1 - p)) với training=False (giữ nguyên đầu vào).",
-        "Lan truyền ngược đúng mặt nạ mask và hệ số scale, trả về kết quả khớp ví dụ tính tay."
+        "Xác định đúng nhóm không áp dụng `weight_decay`.",
+        "Phân biệt chuẩn sự phụ thuộc batch giữa `BatchNorm` và `LayerNorm`."
+      ]
+    },
+    {
+      "id": "dl-12-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tách param_groups AdamW cho ma trận trọng số và bias/1D",
+      "dataset": "Mạng `Linear(8, 16, bias=False) -> BatchNorm1d(16) -> Linear(16, 2)`",
+      "prompt": "Hoàn thiện hàm `split_decay_param_groups(model, weight_decay=0.01)` duyệt `model.named_parameters()`, bỏ qua tham số không `requires_grad`, đưa mọi tham số có `param.ndim < 2` hoặc `name.endswith('.bias')` vào nhóm `weight_decay: 0.0`, còn lại vào nhóm `weight_decay: weight_decay`. Trả về danh sách 2 dictionary cho `AdamW`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef split_decay_param_groups(model: nn.Module, weight_decay: float = 0.01) -> list[dict[str, object]]:\n    # Tách decay (ndim >= 2 và không phải .bias) với no_decay (weight_decay=0.0)\n    pass\n\nprobe = nn.Sequential(nn.Linear(8, 16, bias=False), nn.BatchNorm1d(16), nn.Linear(16, 2))\ngroups = split_decay_param_groups(probe, weight_decay=0.02)\nprint({\"decay_numel\": sum(p.numel() for p in groups[0][\"params\"]), \"no_decay_numel\": sum(p.numel() for p in groups[1][\"params\"])})",
+      "sampleInput": "Linear(8, 16, bias=False) + BatchNorm1d(16) + Linear(16, 2)",
+      "sampleOutput": "{'decay_numel': 160, 'no_decay_numel': 34}",
+      "hints": [
+        "Nhóm decay gồm trọng số `(16, 8)` (`128` phần tử) và `(2, 16)` (`32` phần tử), tổng `160`.",
+        "Nhóm no_decay gồm `weight` và `bias` của `BatchNorm1d(16)` (`16 + 16`) cộng `bias` của `Linear(16, 2)` (`2`), tổng `34`."
+      ],
+      "solution": "def split_decay_param_groups(model: nn.Module, weight_decay: float = 0.01) -> list[dict[str, object]]:\n    decay: list[torch.nn.Parameter] = []\n    no_decay: list[torch.nn.Parameter] = []\n    for name, param in model.named_parameters():\n        if not param.requires_grad:\n            continue\n        if param.ndim < 2 or name.endswith(\".bias\"):\n            no_decay.append(param)\n        else:\n            decay.append(param)\n    return [\n        {\"params\": decay, \"weight_decay\": weight_decay},\n        {\"params\": no_decay, \"weight_decay\": 0.0},\n    ]",
+      "explanation": "Đúng `160` tham số trọng số 2D chịu `weight_decay` còn `34` tham số `bias` và `BatchNorm1d` giữ `weight_decay=0.0`.",
+      "rubric": [
+        "Lọc đúng `param.requires_grad` và phân tách `param.ndim < 2 or name.endswith('.bias')`.",
+        "Trả về đúng 2 dictionary theo định dạng `param_groups` của `torch.optim.AdamW`."
+      ]
+    },
+    {
+      "id": "dl-12-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi BatchNorm/Dropout khi suy luận đơn lẻ N=1",
+      "dataset": "Batch train (8, 4) và mẫu suy luận đơn lẻ (1, 4)",
+      "prompt": "Đoạn code gợi ý gặp ba lỗi: dùng `BatchNorm1d` sau `Linear(..., bias=True)` dư thừa, quên chạy qua tập train trước khi bật `model.eval()` khiến `BatchNorm1d` báo lỗi với `N=1` và `Dropout(0.4)` gây nhiễu đầu ra, và quên `with torch.no_grad():`. Hãy sửa `fixed_bn_dropout_inference(x_train_batch, x_single)` dùng `seed=42`, chạy `model.train()` trên `x_train_batch` rồi chuyển `model.eval()` + `torch.no_grad()` suy luận 2 lần trên `x_single` để xác nhận `deterministic_diff == 0.0` và `requires_grad == False`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef fixed_bn_dropout_inference(x_train_batch: torch.Tensor, x_single: torch.Tensor) -> dict[str, object]:\n    # Đặt bias=False trước BatchNorm1d, bật train() qua x_train_batch, rồi eval() + no_grad() cho x_single\n    pass\n\ntorch.manual_seed(42)\nprint(fixed_bn_dropout_inference(torch.randn(8, 4), torch.randn(1, 4)))",
+      "sampleInput": "x_train_batch (8, 4), x_single (1, 4)",
+      "sampleOutput": "{'single_out_shape': (1, 2), 'deterministic_diff': 0.0, 'requires_grad': False}",
+      "hints": [
+        "Dùng `nn.Linear(x_train_batch.shape[1], 8, bias=False)` trước `nn.BatchNorm1d(8)`.",
+        "Chuyển `model.eval()` và `with torch.no_grad():` rồi chạy `out1 = model(x_single)` và `out2 = model(x_single)` để tính `max(abs(out1 - out2))`."
+      ],
+      "solution": "def fixed_bn_dropout_inference(x_train_batch: torch.Tensor, x_single: torch.Tensor) -> dict[str, object]:\n    torch.manual_seed(42)\n    model = nn.Sequential(\n        nn.Linear(x_train_batch.shape[1], 8, bias=False),\n        nn.BatchNorm1d(8),\n        nn.ReLU(),\n        nn.Dropout(p=0.4),\n        nn.Linear(8, 2),\n    )\n    model.train()\n    _ = model(x_train_batch)\n    model.eval()\n    with torch.no_grad():\n        out1 = model(x_single)\n        out2 = model(x_single)\n    max_diff = float(torch.max(torch.abs(out1 - out2)).item())\n    return {\n        \"single_out_shape\": tuple(out1.shape),\n        \"deterministic_diff\": max_diff,\n        \"requires_grad\": bool(out1.requires_grad),\n    }",
+      "explanation": "Chạy qua batch train cập nhật `running_mean`/`running_var` giúp `model.eval()` suy luận trên 1 mẫu đơn lẻ trơn tru, tắt `Dropout` nên hai lần chạy trùng nhau hoàn toàn (`0.0`).",
+      "rubric": [
+        "Đặt `bias=False` ở lớp ngay trước `BatchNorm1d`.",
+        "Gọi `model.eval()` và `with torch.no_grad():` trước khi suy luận `x_single`."
+      ]
+    },
+    {
+      "id": "dl-12-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): Thực nghiệm Baseline vs Dropout+AdamW vs BN+Dropout+EarlyStopping",
+      "dataset": "500 mẫu phi tuyến 14 chiều (150 Train, 130 Val, 220 Test)",
+      "prompt": "Viết hàm `compare_regularization_configs()` tạo 500 mẫu 14 chiều nhiễu theo logic bài học (`rng = np.random.default_rng(42)`), chia 150 Train / 130 Val / 220 Test, rồi so sánh 3 cấu hình dùng `hidden_dim=64`, `AdamW(split_decay_param_groups(m, wd), lr=0.01)`, `80 epochs`, `BCEWithLogitsLoss`, `seed=42`: `'Baseline'` (`drop=0, bn=False, wd=0, es=False`), `'Drop+AdamW'` (`drop=0.35, bn=False, wd=0.05, es=False`), và `'BN+Drop+ES'` (`drop=0.30, bn=True, wd=0.05, es=True` với `patience=12` và `copy.deepcopy`). Trả về `test_loss` và `test_acc` từng cấu hình.",
+      "starterCode": "import copy\nimport numpy as np\nimport torch\nimport torch.nn as nn\n\ndef compare_regularization_configs() -> dict[str, dict[str, float]]:\n    # Chạy 3 cấu hình điều chuẩn trên cùng dữ liệu nhiều chiều nhiễu\n    pass\n\nprint(compare_regularization_configs())",
+      "sampleInput": "500 mẫu 14 chiều nhiễu, 80 epochs",
+      "sampleOutput": "{'Baseline': {'test_loss': 1.4053, 'test_acc': 0.6455}, 'Drop+AdamW': {'test_loss': 1.0657, 'test_acc': 0.6182}, 'BN+Drop+ES': {'test_loss': 0.675, 'test_acc': 0.5864}}",
+      "hints": [
+        "Dùng `copy.deepcopy(m.state_dict())` khi `va_loss < best_loss - 1e-4` và khôi phục bằng `m.load_state_dict(best_state)` sau vòng lặp.",
+        "Reset `torch.manual_seed(42)` trước mỗi cấu hình để khởi tạo trọng số công bằng."
+      ],
+      "solution": "def compare_regularization_configs() -> dict[str, dict[str, float]]:\n    rng = np.random.default_rng(42)\n    X = rng.normal(0.0, 1.0, size=(500, 14)).astype(np.float32)\n    sig = X[:, 0] ** 2 - X[:, 1] ** 2 + 0.7 * X[:, 2] * X[:, 3] - 0.5\n    y = (rng.random(500) < (1.0 / (1.0 + np.exp(-2.0 * sig)))).astype(np.float32)\n    X_tr, y_tr = torch.from_numpy(X[:150]), torch.from_numpy(y[:150]).unsqueeze(1)\n    X_va, y_va = torch.from_numpy(X[150:280]), torch.from_numpy(y[150:280]).unsqueeze(1)\n    X_te, y_te = torch.from_numpy(X[280:]), torch.from_numpy(y[280:]).unsqueeze(1)\n    criterion = nn.BCEWithLogitsLoss()\n    res: dict[str, dict[str, float]] = {}\n    for name, drop_p, use_bn, wd, use_es in [\n        (\"Baseline\", 0.0, False, 0.0, False),\n        (\"Drop+AdamW\", 0.35, False, 0.05, False),\n        (\"BN+Drop+ES\", 0.30, True, 0.05, True),\n    ]:\n        torch.manual_seed(42)\n        m = nn.Sequential(\n            nn.Linear(14, 64, bias=not use_bn),\n            nn.BatchNorm1d(64) if use_bn else nn.Identity(),\n            nn.ReLU(),\n            nn.Dropout(drop_p),\n            nn.Linear(64, 1),\n        )\n        decay = [p for n, p in m.named_parameters() if p.requires_grad and p.ndim >= 2 and not n.endswith(\".bias\")]\n        no_decay = [p for n, p in m.named_parameters() if p.requires_grad and (p.ndim < 2 or n.endswith(\".bias\"))]\n        opt = torch.optim.AdamW([{\"params\": decay, \"weight_decay\": wd}, {\"params\": no_decay, \"weight_decay\": 0.0}], lr=0.01)\n        best_loss, best_state, patience_cnt = float(\"inf\"), None, 0\n        for _ in range(80):\n            m.train()\n            opt.zero_grad(set_to_none=True)\n            criterion(m(X_tr), y_tr).backward()\n            opt.step()\n            m.eval()\n            with torch.no_grad():\n                va_loss = float(criterion(m(X_va), y_va).item())\n            if use_es:\n                if va_loss < best_loss - 1e-4:\n                    best_loss = va_loss\n                    best_state = copy.deepcopy(m.state_dict())\n                    patience_cnt = 0\n                else:\n                    patience_cnt += 1\n                    if patience_cnt >= 12:\n                        break\n        if use_es and best_state is not None:\n            m.load_state_dict(best_state)\n        m.eval()\n        with torch.no_grad():\n            logits = m(X_te)\n            te_loss = float(criterion(logits, y_te).item())\n            te_acc = float(((torch.sigmoid(logits) >= 0.5).float() == y_te).float().mean().item())\n        res[name] = {\"test_loss\": round(te_loss, 4), \"test_acc\": round(te_acc, 4)}\n    return res",
+      "explanation": "Kết hợp `BatchNorm + Dropout + WeightDecay + EarlyStopping` cắt `test_loss` trên dữ liệu nhiều nhiễu từ `1.4053` xuống hơn một nửa còn `0.675`, ngăn hiện tượng tự tin sai lầm (overconfident overfitting) của mạng Baseline.",
+      "rubric": [
+        "Áp dụng đúng cấu hình và tách `param_groups` cho `AdamW`.",
+        "Lưu snapshot bằng `copy.deepcopy(m.state_dict())` và khôi phục khi dừng sớm."
       ]
     }
   ],

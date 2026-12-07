@@ -2,163 +2,257 @@
   "id": "dl-18",
   "slug": "attention-mechanism",
   "course": "deep-learning",
-  "order": 18,
-  "title": "Cơ chế Attention",
-  "englishTitle": "Attention Mechanism",
+  "order": 14,
+  "title": "Cơ chế Attention ở mức trực giác",
+  "englishTitle": "Attention Mechanism Intuition",
   "difficulty": "intermediate",
   "estimatedMinutes": 14,
   "prerequisites": [
-    "dl-17",
-    "fnd-04"
+    "dl-17"
   ],
   "tags": [
     "attention",
     "qkv",
-    "masking"
+    "scaled-dot-product"
   ],
   "sources": [
+    "pytorch-docs",
     "d2l",
     "slp3"
+  ],
+  "libraries": [
+    "torch",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Hiểu trực giác Query-Key-Value và trọng số tập trung theo ngữ cảnh.",
+    "Sử dụng F.scaled_dot_product_attention trong PyTorch và đọc attention mask."
   ],
   "playground": "attention-heatmap",
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Cơ chế Attention** là phép truy xuất từ điển mềm khả vi cho phép mỗi vị trí trong chuỗi liên kết trực tiếp với mọi vị trí liên quan và gán trọng số động theo ngữ cảnh. Nó giải phóng mô hình chuỗi khỏi nút thắt cổ chai của Encoder-Decoder dùng RNN/LSTM (`dl-17`, nơi cả câu dài bị nén vào một vector ẩn cố định), rút đường đi truyền tin giữa hai từ bất kỳ từ $O(T)$ xuống $O(1)$ và cho phép tính toán song song trên GPU.\n\nBản chất của Scaled Dot-Product Attention dùng bộ ba vector **Query ($Q$)** (nhu cầu tìm kiếm), **Key ($K$)** (nhãn chỉ mục đối chiếu) và **Value ($V$)** (nội dung cần tổng hợp). Ta tính điểm tương đồng $QK^\\top$, chia cho $\\sqrt{d_k}$ để phương sai không phình to khi $d_k$ lớn, cộng mặt nạ **Mask** ($-\\infty$ tại vị trí đệm hoặc tương lai) rồi qua Softmax để biến từng hàng thành phân phối trọng số nhân với $V$.\n\n![Luồng biến đổi tensor trong Scaled Dot-Product Attention](/diagrams/dl-18.svg)\n\n**Quan sát hình:** `Query (N, T_q, d_k)` nhân chuyển vị `Key (N, T_k, d_k)` rồi chia $\\sqrt{d_k}$ ra ma trận điểm `(N, T_q, T_k)`. Sau khi cộng `Mask` (`-inf` cho vị trí đệm hoặc tương lai), Softmax chuẩn hóa từng hàng có tổng bằng `1` thành ma trận trọng số $A$, rồi nhân `Value (N, T_k, d_v)` để ra vector ngữ cảnh `(N, T_q, d_v)`.\n\n**Công thức cốt lõi:** Chia $\\sqrt{d_k}$ giữ phương sai điểm thô ổn định quanh `1` tránh bão hòa Softmax, còn cộng mask $M \\in \\{0, -\\infty\\}$ trước Softmax bảo đảm các vị trí bị che có xác suất đúng bằng `0`:\n\n$$\n\\text{Attention}(Q, K, V) = \\text{softmax}\\!\\left(\\frac{QK^\\top}{\\sqrt{d_k}} + M\\right) V\n$$\n\n**Khi nào nên sử dụng:**\n\n| Biến thể / Mặt nạ | Nguồn gốc $(Q, K, V)$ | Khi nào nên sử dụng |\n| --- | --- | --- |\n| **Self-Attention** | $Q, K, V$ chiếu từ cùng chuỗi $X$ | Nắm ngữ cảnh hai chiều giữa mọi token trong Encoder; chi phí bộ nhớ $O(T^2)$ |\n| **Cross-Attention** | $Q$ từ Decoder; $K, V$ từ Encoder | Dịch máy, tóm tắt khi độ dài chuỗi đích và chuỗi nguồn khác nhau |\n| **Causal Mask** | Che cột tương lai $j > i$ bằng $-\\infty$ | Sinh văn bản tự hồi quy để token hiện tại không nhìn thấy tương lai |\n\n**Ví dụ đơn giản:** Với chuỗi `T=3` token, `Q, K` shape `(3, 4)` ($d_k=4 \\implies \\sqrt{d_k}=2$) và `V` shape `(3, 2)`, điểm tỉ lệ $QK^\\top/2$ có hàng đầu `[2.0, 1.0, 0.0]`. Khi không mask, Softmax ra `[0.6652, 0.2447, 0.0900]`; khi bật Causal Mask che tương lai, hàng đầu thành `[1.0, 0.0, 0.0]`, cho đầu ra `(3, 2)` khớp PyTorch tới sai số `2.22e-16`.",
-    "core": "## Scaled Dot-Product Attention và lý do chia cho $\\sqrt{d_k}$\n\nKế thừa tích vô hướng từ `fnd-04` và hạn chế tuần tự từ `dl-17`, cho biểu diễn đầu vào $X_q \\in \\mathbb{R}^{N \\times T_q \\times d_{\\text{model}}}$ và $X_{kv} \\in \\mathbb{R}^{N \\times T_k \\times d_{\\text{model}}}$, ta chiếu tuyến tính (không bias) để thu được $Q \\in \\mathbb{R}^{N \\times T_q \\times d_k}$, $K \\in \\mathbb{R}^{N \\times T_k \\times d_k}$ và $V \\in \\mathbb{R}^{N \\times T_k \\times d_v}$:\n\n$$\nQ = X_q W_Q, \\quad K = X_{kv} W_K, \\quad V = X_{kv} W_V\n$$\n\nCông thức **Scaled Dot-Product Attention** tính ma trận trọng số $A \\in \\mathbb{R}^{N \\times T_q \\times T_k}$ và đầu ra $\\text{Out} \\in \\mathbb{R}^{N \\times T_q \\times d_v}$ như sau:\n\n$$\nA = \\text{softmax}\\!\\left(\\frac{QK^\\top}{\\sqrt{d_k}} + M\\right), \\qquad \\text{Attention}(Q, K, V) = A V\n$$\n\nTrong đó $\\text{softmax}(\\cdot)$ áp dụng trên trục cuối $T_k$ để mỗi hàng là một phân phối xác suất ($\\alpha_{ij} \\ge 0$, $\\sum_{j=1}^{T_k} \\alpha_{ij} = 1$). So với **Bahdanau Attention** (dùng MLP $\\tanh(W_q q + W_k k)$), phép nhân ma trận $QK^\\top$ tận dụng trực tiếp nhân ma trận GEMM trên GPU nên nhanh và gọn bộ nhớ hơn.\n\nHệ số chia $\\frac{1}{\\sqrt{d_k}}$ là bắt buộc: nếu các thành phần của $q, k \\in \\mathbb{R}^{d_k}$ độc lập, kỳ vọng 0 và phương sai 1, thì $\\text{Var}(q^\\top k) = d_k$. Khi $d_k$ lớn (ví dụ 512), điểm thô trải rộng làm Softmax bão hòa về phân phối one-hot và gradient bị triệt tiêu; chia cho $\\sqrt{d_k}$ khôi phục $\\text{Var}(q^\\top k / \\sqrt{d_k}) = 1$.\n\n## Self-Attention, Cross-Attention và các loại Mask\n\nTùy nguồn gốc của $(Q, K, V)$ và cấu trúc mặt nạ $M \\in \\{0, -\\infty\\}$, ta có các cấu hình chuẩn:\n\n| Phân loại | Nguồn gốc $(Q, K, V)$ và kích thước | Vai trò và ngữ cảnh áp dụng |\n| --- | --- | --- |\n| **Self-Attention** | $Q, K, V$ chiếu từ cùng một chuỗi $X$ ($T_q = T_k = T$) | Mỗi token liên kết với mọi token khác trong cùng chuỗi (Encoder, Decoder) |\n| **Cross-Attention** | $Q$ từ Decoder ($T_q = T_{\\text{dec}}$); $K, V$ từ đầu ra Encoder ($T_k = T_{\\text{enc}}$) | Decoder tra cứu toàn bộ ngữ cảnh nguồn dù độ dài $T_{\\text{dec}} \\ne T_{\\text{enc}}$ |\n\nHai cơ chế che bắt buộc phải cộng vào điểm thô **trước** Softmax (vì $\\exp(-\\infty) = 0$; tuyệt đối không nhân `0` sau Softmax kẻo làm tổng hàng khác 1):\n\n| Loại Mask | Vị trí gán $-\\infty$ | Quy ước boolean và lưu ý PyTorch |\n| --- | --- | --- |\n| **Padding Mask** | Mọi cột $j$ là token đệm `<pad>` (dạng `(N, 1, T_k)`) | Trong `F.scaled_dot_product_attention(attn_mask=...)`, `True` = **giữ lại**, `False` = **che** |\n| **Causal Mask** | Tam giác trên $j > i$ trong chuỗi tự hồi quy | Trong `nn.MultiheadAttention(key_padding_mask=...)`, `True` lại nghĩa là **bị che** |\n\nLưu ý: nếu một hàng bị che toàn bộ bằng `-inf`, `softmax` sẽ cho `0 / 0 = NaN`, cần xử lý riêng các hàng toàn `-inf` như hàm `softmax_stable`. Ngoài ra, khi dùng mixed precision `float16`, nên dùng `float(\"-inf\")` hoặc `torch.finfo(scores.dtype).min` thay cho `-1e9`.\n\nQuy ước kích thước tensor qua từng kiến trúc trong khóa học được tổng hợp như sau:\n\n| Miền bài toán | Quy ước tensor | Ý nghĩa các trục và lưu ý kiến trúc |\n| --- | --- | --- |\n| Dữ liệu bảng / MLP | `(N, d)` | `N` mẫu độc lập, mỗi mẫu có `d` đặc trưng tĩnh |\n| Ảnh 2D / CNN (PyTorch) | `(N, C, H, W)` | `N` ảnh, `C` kênh, cao `H`, rộng `W`; tương quan cục bộ trên lưới 2D |\n| Chuỗi / Attention (NLP) | `(N, T, d_model)` | `N` chuỗi dài `T` token, mỗi token là vector `d_model`; đẳng biến hoán vị theo `T` nếu chưa có Positional Encoding |\n| Trọng số Attention | `(N, T_q, T_k)` | Mỗi hàng theo trục `T_k` là phân phối xác suất cho một truy vấn; chi phí thời gian $O(T_q T_k d_k)$ và bộ nhớ $O(T_q T_k)$ |\n\nMột tầng Scaled Dot-Product Attention đầy đủ vận hành theo năm bước tuần tự:\n1. **Chiếu tuyến tính tạo $Q, K, V$:** Nhân tensor `(N, T, d_model)` với $W_Q, W_K, W_V$ tạo `Q: (N, T_q, d_k)`, `K: (N, T_k, d_k)` và `V: (N, T_k, d_v)`.\n2. **Tính điểm tương đồng và chia tỉ lệ:** Tính `Q @ K.transpose(-2, -1) / sqrt(d_k)` thu được ma trận điểm `(N, T_q, T_k)` có phương sai ổn định.\n3. **Áp dụng mặt nạ:** Cộng Padding Mask che `<pad>` và Causal Mask (nếu sinh tự hồi quy) bằng `-inf` vào các ô bị cấm.\n4. **Chuẩn hóa Softmax trên trục cuối `T_k`:** Chuyển điểm thô thành xác suất không âm có tổng bằng 1, bảo vệ hàng toàn `-inf` khỏi `NaN`.\n5. **Tổng hợp ngữ cảnh:** Tính `attn_weights @ V` ra `(N, T_q, d_v)`. Trong PyTorch `2.0+`, `F.scaled_dot_product_attention` gói gọn các bước từ 2 đến 5 bằng kernel tối ưu bộ nhớ.\n\n## Ví dụ tính bằng tay\n\nXét chuỗi `T = 3` token với $d_k = 4$ ($\\sqrt{d_k} = 2$) và $d_v = 2$:\n\n$$\nQ = \\begin{bmatrix} 2 & 0 & 0 & 0 \\\\ 0 & 2 & 0 & 0 \\\\ 0 & 0 & 2 & 2 \\end{bmatrix}, \\quad\nK = \\begin{bmatrix} 2 & 0 & 0 & 0 \\\\ 1 & 2 & 0 & 0 \\\\ 0 & 1 & 2 & 0 \\end{bmatrix}, \\quad\nV = \\begin{bmatrix} 1 & 0 \\\\ 0 & 2 \\\\ 2 & 1 \\end{bmatrix}\n$$\n\n1. **Điểm tỉ lệ $S = QK^\\top / 2$:** $S = \\begin{bmatrix} 2.0 & 1.0 & 0.0 \\\\ 0.0 & 2.0 & 1.0 \\\\ 0.0 & 0.0 & 2.0 \\end{bmatrix}$.\n2. **Không mask (Bidirectional):** Softmax từng hàng cho $A_0 \\approx [0.6652, 0.2447, 0.0900]$, $A_1 \\approx [0.0900, 0.6652, 0.2447]$, $A_2 \\approx [0.1065, 0.1065, 0.7870]$. Nhân $A V$ cho các hàng đầu ra $[0.8453, 0.5795]$, $[0.5795, 1.5752]$ và $[1.6805, 1.0000]$.\n3. **Có Causal Mask ($j > i$ nhận $-\\infty$):** Hàng 0 thành $[1.0, 0.0, 0.0] \\implies [1.0, 0.0]$; hàng 1 có tổng $1 + e^2 \\approx 8.3891$ thành $[0.1192, 0.8808, 0.0] \\implies [0.1192, 1.7616]$; hàng 2 giữ nguyên $[1.6805, 1.0000]$.\n\n## Thực hành với PyTorch và thực nghiệm\n\nĐoạn trích phần lõi từ `scaled_dot_product_attention_numpy` trong `examples/deep-learning/dl-18.py` thể hiện đủ 4 bước tính điểm, cộng mask trước Softmax, chuẩn hóa ổn định và nhân $V$:\n\n```python\n    d_k = q_arr.shape[-1]\n    if d_k == 0 or q_arr.shape[-2] == 0 or k_arr.shape[-2] == 0:\n        raise ValueError(\"Các chiều kích thước của Q, K, V phải > 0.\")\n\n    # Bước 1: Tính điểm tương đồng (..., T_q, T_k) và chia cho sqrt(d_k)\n    scores = np.matmul(q_arr, np.swapaxes(k_arr, -1, -2)) / np.sqrt(float(d_k))\n\n    # Bước 2: Áp dụng mask trước Softmax để các vị trí bị che có trọng số bằng 0\n    if mask is not None:\n        mask_arr = np.asarray(mask)\n        if mask_arr.dtype == bool:\n            scores = np.where(mask_arr, scores, -np.inf)\n        else:\n            scores = scores + mask_arr.astype(np.float64)\n\n    # Bước 3-4: Softmax ổn định trên trục T_k và tổng hợp Value\n    attn_weights = softmax_stable(scores, axis=-1)\n    output = np.matmul(attn_weights, v_arr)\n    return output, attn_weights\n```\n\nKết quả thực nghiệm trên CPU (`SEED = 42`; `torch.manual_seed(SEED)` cố định trên CPU hiện tại nhưng không bảo đảm tất định tuyệt đối giữa các backend phần cứng khác nhau):\n- **Đối chiếu PyTorch SDPA:** Trên tensor 3D `(2, 4, 8)` kết hợp Padding Mask + Causal Mask, sai lệch tối đa giữa NumPy và `F.scaled_dot_product_attention` là `2.22e-16`.\n- **Thử nghiệm hệ số chia $\\sqrt{d_k}$ (`d_k` từ `4` đến `1024`):** Không chia $\\sqrt{d_k}$, `Var(q.k)` vọt từ `4.04` lên `1043.59`, `max_w` tăng từ `0.431` lên `0.961` (bão hòa) kéo chuẩn gradient sụt gần `7` lần từ `6.266e-05` xuống `9.184e-06`. Khi chia $\\sqrt{d_k}$, phương sai giữ quanh `1.0` (`0.964` đến `1.028`) và gradient ổn định quanh `6.06e-05` đến `8.39e-05`.\n- **Truy xuất có điều kiện với Padding Mask (`L = 6..14`, `MAX_LEN = 16`):** `MeanPoolClassifier` (`530` tham số) trộn lẫn hai chủ đề nên chỉ đạt `val_acc = 0.7275` (`val_loss = 0.3724`). `MaskedSelfAttentionClassifier` (`2,258` tham số) đạt `val_acc = 1.0000` (`val_loss = 0.0000`); trên mẫu kiểm tra `L = 6`, Query ở `t = 0` đặt đúng `0.000000` lên 10 vị trí `<pad>` và dồn `0.9844` trọng số vào token đánh giá đúng chủ đề ở `t = 5`.\n\n## Lỗi thường gặp\n\n- **Quên chia cho $\\sqrt{d_k}$:** Khi tăng $d_k$ lên 256 hoặc 512, Softmax bão hòa làm gradient triệt tiêu khiến mô hình học cực chậm.\n- **Che mask sau Softmax hoặc truyền sai chiều phát sóng:** Padding mask `(N, T_k)` phải `unsqueeze(1)` thành `(N, 1, T_k)` để phát sóng đúng với `scores` dạng `(N, T_q, T_k)`.\n- **Nhầm quy ước boolean giữa `F.scaled_dot_product_attention` và `nn.MultiheadAttention`:** Luôn kiểm tra trên một mẫu nhỏ xem `True` là giữ lại hay che đi trước khi huấn luyện.",
-    "summary": "## Kiến thức cần nhớ\n\n- Attention thay nút thắt vector cố định của RNN bằng truy cập trực tiếp $O(1)$ qua bộ ba $Q, K, V$: $\\text{softmax}(QK^\\top / \\sqrt{d_k} + M)V$.\n- Chia cho $\\sqrt{d_k}$ giữ phương sai tích vô hướng bằng 1, ngăn Softmax bão hòa và bảo toàn gradient.\n- Luôn cộng Padding Mask và Causal Mask (dùng `-inf`) **trước** Softmax, xử lý an toàn trường hợp hàng toàn `-inf` để tránh `NaN`.\n- Self-Attention liên kết token trong cùng một chuỗi ($T_q = T_k$); Cross-Attention lấy $Q$ từ chuỗi đích để tra cứu $K, V$ từ chuỗi nguồn ($T_q \\ne T_k$).",
-    "deep": "## Đào sâu: Chứng minh $\\text{Var}(q^\\top k) = d_k$, Jacobian Softmax và độ phức tạp\n\nGiả sử hai vector ngẫu nhiên $q, k \\in \\mathbb{R}^{d_k}$ có các thành phần $q_r, k_r$ độc lập nhau với $\\mathbb{E}[q_r] = \\mathbb{E}[k_r] = 0$ và $\\text{Var}(q_r) = \\text{Var}(k_r) = 1$. Khi đó tích vô hướng $z = q^\\top k = \\sum_{r=1}^{d_k} q_r k_r$ có kỳ vọng $\\mathbb{E}[z] = \\sum_{r=1}^{d_k} \\mathbb{E}[q_r]\\mathbb{E}[k_r] = 0$. Vì các số hạng $q_r k_r$ độc lập theo chỉ số $r$ và $\\mathbb{E}[(q_r k_r)^2] = \\mathbb{E}[q_r^2]\\mathbb{E}[k_r^2]$:\n\n$$\n\\text{Var}(q^\\top k) = \\sum_{r=1}^{d_k} \\text{Var}(q_r k_r) = \\sum_{r=1}^{d_k} \\left(\\mathbb{E}[q_r^2]\\mathbb{E}[k_r^2] - (\\mathbb{E}[q_r]\\mathbb{E}[k_r])^2\\right) = \\sum_{r=1}^{d_k} 1 \\cdot 1 = d_k\n$$\n\nDo đó $\\text{Var}(q^\\top k / \\sqrt{d_k}) = \\frac{1}{d_k} \\text{Var}(q^\\top k) = 1$. Vì sao phương sai lớn lại triệt tiêu gradient? Xét vector xác suất $p = \\text{softmax}(s) \\in \\mathbb{R}^{T_k}$. Ma trận Jacobian của hàm Softmax theo điểm thô $s$ là:\n\n$$\n\\frac{\\partial p}{\\partial s} = \\operatorname{diag}(p) - p p^\\top\n$$\n\nKhi phương sai của $s$ tăng theo $d_k$, giá trị lớn nhất vượt trội hẳn phần còn lại nên $p$ tiến sát vector one-hot $e_m$ ($p_m \\to 1$, $p_{j \\ne m} \\to 0$). Lúc đó $\\operatorname{diag}(e_m) - e_m e_m^\\top = \\mathbf{0}$, làm toàn bộ gradient truyền qua tầng Attention bị chặn đứng.\n\nVề **độ phức tạp tính toán** trên chuỗi dài $T$ với chiều ẩn $d$: phép chiếu $Q, K, V$ và $W_O$ tốn $O(T d^2)$, còn phép nhân ma trận điểm tương đồng $QK^\\top$ và tổng hợp $AV$ tốn $O(T^2 d)$ phép tính cùng $O(T^2)$ bộ nhớ lưu ma trận Attention. Trong khi đó, một lớp hồi quy (RNN/LSTM) tốn $O(T d^2)$ phép tính và $O(1)$ hoặc $O(T d)$ bộ nhớ nhưng phải chạy tuần tự $O(T)$ bước. Như vậy, Self-Attention nhanh hơn và kết nối đường đi $O(1)$ khi $T < d$ (tình huống rất phổ biến ở câu văn chuẩn), nhưng chi phí $O(T^2 d)$ sẽ vượt trội $O(T d^2)$ khi chuỗi rất dài $T \\gg d$.\n\n## Tài liệu tham khảo\n\n- Giáo trình *Dive into Deep Learning* (nguồn `d2l`), Chương 11: *Attention Mechanisms and Transformers*, Mục 11.1 đến 11.4 tại https://d2l.ai/.\n- Giáo trình *Speech and Language Processing* (nguồn `slp3`, bản thảo trực tuyến Ấn bản 3), Chương 7: *Transformers* (mục Self-Attention) tại https://web.stanford.edu/~jurafsky/slp3/.\n- Tài liệu chính thức *PyTorch Documentation* về `torch.nn.functional.scaled_dot_product_attention` tại https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html."
+    "quick": "## Bài toán thực tế\n\nDù LSTM và GRU đã có cổng giữ thông tin tốt hơn RNN thuần, chúng vẫn phải đi tuần tự từng bước thời gian $t = 1, 2, \\dots, T$ để nén toàn bộ quá khứ vào một vector trạng thái cố định, khiến các câu hoặc chuỗi rất dài dễ bị nghẽn cổ chai và khó tận dụng tính toán song song trên GPU. Ngược lại, **Attention** cho phép mỗi vị trí truy vấn trực tiếp tới toàn bộ các vị trí khác chỉ trong một bước nhân ma trận: từ `\"chuyển\"` có thể nhìn thẳng sang `\"tiền\"` hoặc `\"tài khoản\"` bất kể khoảng cách xa bao nhiêu. Tuy nhiên, nếu quên hệ số chia $\\sqrt{d_k}$, đặt nhầm quy ước boolean mask trong PyTorch 2.x hoặc điền `0.0` thay vì `-inf` khi mask `<PAD>`, kết quả chú ý sẽ bị lệch hoàn toàn. Bài học này trình bày trực giác Q-K-V và cách dùng `F.scaled_dot_product_attention`.\n\n## Lý thuyết đủ dùng\n\nHãy hình dung Attention như một **từ điển tra cứu mềm** gồm ba vai trò:\n- **Query ($Q$, kích thước `(N, T_q, d_k)`):** Câu hỏi hiện tại đang đi tìm thông tin gì.\n- **Key ($K$, kích thước `(N, T_k, d_k)`):** Nhãn mục lục của từng token đang có sẵn thông tin gì.\n- **Value ($V$, kích thước `(N, T_k, d_v)`):** Nội dung thực tế của từng token sẽ được pha trộn theo tỷ lệ chú ý.\n\nCông thức cốt lõi **Scaled Dot-Product Attention**:\n\n$$\n\\operatorname{Attention}(Q, K, V) = \\operatorname{softmax}\\left(\\frac{Q K^\\top}{\\sqrt{d_k}} + M\\right) V\n$$\n\n1. **Vì sao phải chia cho $\\sqrt{d_k}$:** Khi các chiều độc lập có phương sai 1, tích vô hướng $Q K^\\top$ có phương sai bằng $d_k$. Ở $d_k = 64$, độ lệch chuẩn nhảy lên ~`8.2`, khiến hàm `Softmax` bão hòa vào gần `[0, ..., 1, ..., 0]` và làm mất gradient. Chia cho $\\sqrt{d_k}$ kéo phương sai trở về `1`.\n2. **Hai loại Attention Mask thiết yếu:**\n   - **Causal Mask (`is_causal=True`):** Giữ tam giác dưới ($j \\le i$) để token tương lai không lộ vào hiện tại trong bài toán sinh văn bản tự hồi quy.\n   - **Padding Mask:** Điền `-inf` (chứ không phải `0.0`) vào các cột `<PAD>` trước `Softmax` để xác suất đổ vào token đệm bằng đúng `0.0`. Lưu ý: trong `F.scaled_dot_product_attention(..., attn_mask=mask_bool)`, **`True` nghĩa là được phép chú ý** (`attend`), ngược với `key_padding_mask` ở `nn.TransformerEncoderLayer`.\n\n![Luồng biến đổi tensor trong Scaled Dot-Product Attention](/diagrams/dl-18.svg)\n\n**Quan sát hình:** Hai luồng nhân ma trận diễn ra nối tiếp nhau: `Q` `(N, T_q, d_k)` nhân chuyển vị `K` để tạo ma trận điểm tương đồng `(N, T_q, T_k)`, chia $\\sqrt{d_k}$, áp mask `-inf` và chuẩn hóa bằng `Softmax(dim=-1)`, sau đó nhân trọng số này với `V` để thu được tensor ngữ cảnh đầu ra `(N, T_q, d_v)`.\n\n## Thư viện sử dụng\n\n- `torch.nn.functional.scaled_dot_product_attention`: Hàm Attention tối ưu hóa sẵn của PyTorch 2.x (hỗ trợ cả `is_causal=True` lẫn `attn_mask`, tự chọn nhân FlashAttention trên GPU khi khả dụng).\n- `matplotlib`: Vẽ bản đồ nhiệt (Attention Heatmap) minh họa cường độ chú ý giữa các từ trong câu ở chế độ non-GUI (`plt.close(fig)`).\n\n## Workflow thực tế\n\n1. **Chuẩn bị bộ ba `(Q, K, V)` đúng chiều:** Đảm bảo `Q` và `K` khớp chiều cuối `d_k`, còn `K` và `V` khớp số lượng token `T_k`.\n2. **Gọi `F.scaled_dot_product_attention` cho tốc độ và độ ổn định:** Dùng `is_causal=True` cho mô hình giải mã tự hồi quy, hoặc truyền `attn_mask` boolean shape `(N, T_q, T_k)` với `True` ở token hợp lệ và `False` ở `<PAD>`.\n3. **Khi cần trích trọng số để vẽ Heatmap hoặc kiểm chứng:** Tính tay `(Q @ K^T) / sqrt(d_k)`, gọi `.masked_fill(~mask, float(\"-inf\"))` rồi `torch.softmax(..., dim=-1)` trên trục cuối.",
+    "summary": "## Tổng kết nhanh\n\n- Attention là phép tra cứu mềm dùng Query so khớp với mọi Key để pha trộn có trọng số các vector Value chỉ trong một bước song song.\n- Phải chia điểm $Q K^\\top$ cho $\\sqrt{d_k}$ trước `Softmax` để giữ phương sai quanh `1`, tránh bão hòa Softmax ở $d_k$ lớn (`0.8857 -> 0.3644` ở `d_k=64`).\n- Khi che `<PAD>` hay tương lai trước `Softmax`, phải điền `-inf` (chứ không điền `0.0`) để xác suất sau $e^{-\\infty}$ bằng đúng `0`.\n- Trong PyTorch 2.x, `F.scaled_dot_product_attention` tính toán cực nhanh và khớp kết quả thủ công tới sai số `1.19e-07`, quy ước `attn_mask` bool `True = được chú ý`.",
+    "practice": "## Giải thích code mẫu theo khối\n\n- **Khối `qkv_and_sdpa_pytorch` (`inspect_qkv_and_sdpa`):** Đối chiếu từng con số giữa công thức `(Q @ K.T) / sqrt(d_k) -> Softmax(dim=-1) -> @ V` với `F.scaled_dot_product_attention(Q, K, V)`, đồng thời tạo batch ngẫu nhiên `d_k=64` chứng minh việc bỏ chia `sqrt(d_k)` đẩy độ lệch chuẩn lên `8.22` và làm trọng số cực đại tăng vọt lên `0.8857`.\n- **Khối `padding_and_causal_masks` (`inspect_causal_and_padding_masks`):** Minh họa `is_causal=True` giữ trọng số hàng đầu đúng `[1.0, 0.0, 0.0, 0.0]` và cách tạo `attn_mask` từ `valid_mask` để mọi cột `<PAD>` mang trọng số bằng đúng `0.0`.\n- **Khối `attention_heatmap_plot` (`run_contextual_attention_heatmap`):** Nhúng 5 token `[\"Tôi\", \"chuyển\", \"tiền\", \"nhanh\", \"<PAD>\"]` qua chiếu tuyến tính `W_Q, W_K, W_V`, tính ma trận chú ý có che `<PAD>` ở cột cuối và vẽ heatmap `5x5` bằng `matplotlib` rồi đóng `plt.close(fig)`.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-18.py` trên CPU:\n\n```text\n=== 1. Scaled Dot-Product Attention: công thức thủ công vs PyTorch 2.x ===\nShape Q=(1, 3, 4), V=(1, 3, 2) -> out=(1, 3, 2), weights=(1, 3, 3)\nSai lệch tối đa giữa tính tay và F.scaled_dot_product_attention: 1.19e-07\nTrọng số attention dòng 1: [0.09, 0.6652, 0.2447] (tổng=1.0)\nKhi d_k=64 -> std(raw)=8.22, max_attn=0.8857 | std(scaled)=1.03, max_attn=0.3644\n\n=== 2. Causal Mask và Padding Mask với F.scaled_dot_product_attention ===\nCausal mask: hàng 0 weights=[1.0, 0.0, 0.0, 0.0] | diff với PyTorch=3.58e-07\nPadding mask mẫu 0 (chỉ 2 token thật): cột PAD weights=[0.0, 0.0]\nOutput shape với padding mask: (2, 4, 8)\n\n=== 3. Bản đồ nhiệt Attention và trực quan hóa matplotlib ===\nContext shape=(1, 5, 8) | Tổng trọng số từ 'chuyển'=1.0 | Trọng số vào <PAD>=0.0000\nĐã dựng và đóng Attention Heatmap thành công ở chế độ non-GUI.\n```\n\nCác kết quả kiểm chứng khẳng định hai điểm cốt lõi:\n1. Hàm chuẩn `F.scaled_dot_product_attention` của PyTorch 2.x khớp tuyệt đối công thức Scaled Dot-Product Attention (`1.19e-07` ở phép thường và `3.58e-07` khi bật `is_causal=True`).\n2. Khi `d_k=64`, chia cho $\\sqrt{64}=8$ đưa độ lệch chuẩn điểm tương đồng từ `8.22` về `1.03`, tránh ép Softmax dồn cứng vào một điểm (`max_attn` hạ từ `0.8857` xuống `0.3644`), đồng thời cả padding mask lẫn causal mask đều đưa xác suất vào vị trí bị che về đúng `0.0000`.\n\n## AI Coding Practice\n\nKhi nhờ AI viết khối Self-Attention hoặc Cross-Attention trong PyTorch 2.x, hãy nhắc rõ chuẩn `F.scaled_dot_product_attention` và quy ước mask:\n\n```text\nHãy viết lớp Self-Attention tối ưu bằng PyTorch 2.x:\n1. Dùng nn.Linear cho các phép chiếu W_Q, W_K, W_V trên tensor chuỗi (N, T, d_model).\n2. Tận dụng F.scaled_dot_product_attention(Q, K, V, attn_mask=..., is_causal=...) cho bước tính ngữ cảnh chính.\n3. Hỗ trợ ghép padding mask boolean (True = token hợp lệ) sao cho kết quả trọng số chú ý vào token <PAD> bằng đúng 0.0.\n4. Viết hàm phụ trợ trích xuất ma trận attention weights (N, T, T) bằng cách chia sqrt(d_k), masked_fill(~mask, float('-inf')) và softmax(dim=-1) để vẽ heatmap.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Phép tính tay `weights` có chia cho `math.sqrt(d_k)` và chuẩn hóa `dim=-1` không?\n- [ ] Mặt nạ điền trước Softmax có dùng `float('-inf')` thay vì `0.0` không?\n- [ ] Quy ước True/False của `attn_mask` truyền vào `F.scaled_dot_product_attention` có đặt `True` cho vị trí được chú ý (và `False` cho `<PAD>`) không?\n- [ ] Nếu cả `is_causal=True` và `attn_mask` cùng bật, code có ghép thành một mask tổng hợp (vì một số phiên bản PyTorch không cho truyền đồng thời cả hai đối số) không?\n\n## Ghi chú triển khai thực tế\n\n- **Bẫy truyền cả `attn_mask` và `is_causal=True` vào `F.scaled_dot_product_attention`:** Trong PyTorch, truyền đồng thời `attn_mask` khác `None` và `is_causal=True` sẽ ném `RuntimeError`. Khi cần cả hai (như trong Decoder có padding), hãy ghép trước thành một `combined_mask = causal_bool & pad_bool` rồi truyền qua `attn_mask=combined_mask`.\n- **Cẩn thận trường hợp cả hàng bị mask toàn bộ (`all False`):** Nếu một token `<PAD>` truy vấn chuỗi nhưng mask cũng che luôn chính nó khiến cả hàng toàn `-inf`, `torch.softmax` sẽ sinh `NaN`! Luôn giữ token hiện tại hoặc tối thiểu 1 vị trí hợp lệ trong hàng, hoặc thay `NaN` đầu ra ở các token `<PAD>` trước khi pooling.\n- **Tối ưu tốc độ với `F.scaled_dot_product_attention`:** Khi chạy mô hình lớn trên GPU hỗ trợ Ampere/Hopper, PyTorch tự động điều phối qua FlashAttention-2 giúp giảm độ phức tạp bộ nhớ từ $O(T^2)$ xuống $O(T)$ mà không phải tự viết CUDA kernel.",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nLý giải xác suất của hệ số chia $\\frac{1}{\\sqrt{d_k}}$ xuất phát trực tiếp từ tổng các tích biến ngẫu nhiên độc lập. Giả sử các thành phần của vector truy vấn $q \\in \\mathbb{R}^{d_k}$ và khóa $k \\in \\mathbb{R}^{d_k}$ là các biến độc lập cùng có trung bình $0$ và phương sai $1$. Khi đó kỳ vọng và phương sai của tích vô hướng $q \\cdot k = \\sum_{r=1}^{d_k} q_r k_r$ lần lượt là:\n\n$$\n\\mathbb{E}[q \\cdot k] = 0, \\qquad \\operatorname{Var}(q \\cdot k) = \\sum_{r=1}^{d_k} \\operatorname{Var}(q_r k_r) = \\sum_{r=1}^{d_k} 1 = d_k\n$$\n\nDo đó độ lệch chuẩn tăng đúng theo $\\sqrt{d_k}$ (khớp con số đo thực nghiệm `std = 8.22` gần đúng bằng $\\sqrt{64} = 8$ khi $d_k=64$). Nếu không chia lại cho $\\sqrt{d_k}$, khoảng chênh lệch giữa điểm số lớn nhất và các điểm còn lại phình lớn, khiến đạo hàm Jacobian của Softmax $\\operatorname{diag}(p) - p p^\\top$ tiến nhanh về ma trận `0` vì một phần tử $p_{j^*} \\to 1$ và mọi $p_j \\to 0$.\n\nXét về độ phức tạp tính toán, trái với RNN có độ dài đường dẫn phụ thuộc giữa hai vị trí đầu-cuối là $O(T)$ bước tuần tự, Self-Attention nối thẳng mọi cặp token chỉ trong $O(1)$ bước tuần tự với chi phí tính ma trận $O(T^2 \\cdot d)$, cực kỳ phù hợp xử lý song song chuỗi độ dài vài trăm tới vài nghìn token.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *torch.nn.functional.scaled_dot_product_attention Documentation*, https://pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Chương 11: Attention Mechanisms and Transformers), https://d2l.ai/chapter_attention-mechanisms-and-transformers/index.html.\n- Daniel Jurafsky & James H. Martin (`slp3`), *Speech and Language Processing* (Chương 10: Transformers and Large Language Models), https://web.stanford.edu/~jurafsky/slp3/."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Scaled Dot-Product Attention và lý do chia cho $\\sqrt{d_k}$",
-        "id": "scaled-dot-product-attention-va-ly-do-chia-cho-sqrt-d-k"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Self-Attention, Cross-Attention và các loại Mask",
-        "id": "self-attention-cross-attention-va-cac-loai-mask"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ tính bằng tay",
-        "id": "vi-du-tinh-bang-tay"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Thực hành với PyTorch và thực nghiệm",
-        "id": "thuc-hanh-voi-pytorch-va-thuc-nghiem"
-      },
-      {
-        "level": 2,
-        "text": "Lỗi thường gặp",
-        "id": "loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Chứng minh $\\text{Var}(q^\\top k) = d_k$, Jacobian Softmax và độ phức tạp",
-        "id": "dao-sau-chung-minh-text-var-q-top-k-d-k-jacobian-softmax-va-do-phuc-tap"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 469,
-    "coreWords": 1476,
-    "deepWords": 386,
-    "defaultWords": 1945,
-    "totalWords": 2331,
-    "quickMinutes": 4,
-    "coreMinutes": 14
+    "quickWords": 622,
+    "summaryWords": 113,
+    "practiceWords": 512,
+    "deepWords": 293,
+    "defaultWords": 735,
+    "totalWords": 1540,
+    "quickMinutes": 5,
+    "practiceMinutes": 9,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/dl-18.svg",
   "quizzes": [
     {
       "id": "dl-18-q1",
       "type": "single_choice",
-      "question": "Trong công thức Scaled Dot-Product Attention $\\text{softmax}(QK^\\top / \\sqrt{d_k})V$, vì sao cần chia tích vô hướng $QK^\\top$ cho $\\sqrt{d_k}$?",
+      "question": "Trong công thức Scaled Dot-Product Attention $\\operatorname{Attention}(Q, K, V) = \\operatorname{softmax}\\left(\\frac{Q K^\\top}{\\sqrt{d_k}}\\right) V$, vì sao cần chia tích vô hướng cho $\\sqrt{d_k}$?",
       "options": [
-        "Để đưa phương sai của tích vô hướng $q^\\top k$ từ $d_k$ về $1$, tránh đẩy hàm Softmax vào vùng bão hòa khiến gradient bị triệt tiêu",
-        "Để đảm bảo tổng các cột trong ma trận trọng số Attention luôn bằng $1$ thay vì tổng các hàng",
-        "Để giảm độ phức tạp tính toán của phép nhân ma trận $QK^\\top$ từ $O(T^2 d_k)$ xuống $O(T d_k)$",
-        "Để ép các ma trận $Q$ và $K$ luôn có kích thước vuông $(T, T)$ trước khi nhân"
+        "Để biến đổi kích thước đầu ra từ `(N, T, d_k)` thành `(N, T, 1)`",
+        "Vì khi chiều $d_k$ lớn, phương sai của $Q K^\\top$ tăng tỷ lệ với $d_k$ (`std=8.22` ở `d_k=64`), đẩy `Softmax` vào vùng bão hòa có gradient cực nhỏ nếu không chia lại cho $\\sqrt{d_k}$",
+        "Để đảm bảo các giá trị trong ma trận `V` luôn dương",
+        "Vì PyTorch `F.scaled_dot_product_attention` chỉ hỗ trợ giá trị nhỏ hơn 1"
       ],
-      "correctAnswer": 0,
-      "explanation": "Với $q, k \\in \\mathbb{R}^{d_k}$ độc lập có phương sai $1$, $\\text{Var}(q^\\top k) = d_k$ dễ đẩy Softmax vào vùng bão hòa khi $d_k$ lớn. Chia $\\sqrt{d_k}$ đưa phương sai về $1$."
+      "correctAnswer": 1,
+      "explanation": "Trong thực nghiệm tại `d_k=64`, tích thô có `std=8.22` làm trọng số cực đại dồn vào 1 token lên tới `0.8857`; chia cho `sqrt(64)=8` đưa `std` về `1.03` và phân bố chú ý mềm mại hơn (`max_attn=0.3644`)."
     },
     {
       "id": "dl-18-q2",
       "type": "code_output",
-      "question": "Đoạn code PyTorch sau in ra hai tuple kích thước nào?\n```python\nimport math\nimport torch\nimport torch.nn.functional as F\n\nQ = torch.randn(2, 5, 16)\nK = torch.randn(2, 8, 16)\nV = torch.randn(2, 8, 32)\nscores = (Q @ K.transpose(-2, -1)) / math.sqrt(16)\nattn = F.softmax(scores, dim=-1)\nout = attn @ V\nprint(tuple(attn.shape), tuple(out.shape))\n```",
+      "question": "Trong `torch.nn.functional.scaled_dot_product_attention(Q, K, V, attn_mask=mask)`, khi truyền một `attn_mask` kiểu `torch.bool`, giá trị `True` và `False` có ý nghĩa gì?",
       "options": [
-        "`(2, 5, 8) (2, 8, 16)`",
-        "`(2, 5, 8) (2, 5, 32)`",
-        "`(2, 8, 5) (2, 8, 32)`",
-        "`(2, 16, 32) (2, 5, 32)`"
+        "`True` nghĩa là được phép chú ý (attend/keep), còn `False` là bị che bỏ (masked out)",
+        "`True` nghĩa là token `<PAD>` bị bỏ qua, còn `False` là token thật",
+        "`True` tự động bật `is_causal=True` cho toàn bộ chuỗi",
+        "`attn_mask` kiểu bool luôn cộng `+1.0` vào điểm số chú ý"
       ],
-      "correctAnswer": 1,
-      "explanation": "`Q @ K.transpose(-2, -1)` nhân `(2, 5, 16)` với `(2, 16, 8)` cho `attn` dạng `(2, 5, 8)`, rồi nhân `V` `(2, 8, 32)` trả về `out` dạng `(2, 5, 32)`."
+      "correctAnswer": 0,
+      "explanation": "Khác với quy ước `key_padding_mask` của `nn.TransformerEncoderLayer` (nơi `True` là bỏ qua `<PAD>`), trong `F.scaled_dot_product_attention`, mask kiểu boolean quy ước **`True` là được phép chú ý** và `False` là che bỏ."
     },
     {
       "id": "dl-18-q3",
       "type": "true_false",
-      "question": "Trong mô hình hóa ngôn ngữ tự hồi quy (autoregressive language modeling), vị trí token $i$ được phép gán trọng số Attention dương cho các token ở vị trí $j > i$ để tận dụng thông tin tương lai.",
-      "correctAnswer": false,
-      "explanation": "Sai. Trong mô hình tự hồi quy, vị trí $i$ chỉ được nhìn tới $j \\le i$; Causal Mask cộng $-\\infty$ vào các ô $j > i$ trước Softmax để ngăn rò rỉ tương lai."
+      "question": "Khi tạo mặt nạ che `<PAD>` bằng tay trên ma trận điểm số `scores`, ta phải điền giá trị `-inf` (chứ không phải `0.0`) vào các cột `<PAD>` **trước** khi gọi `torch.softmax(scores, dim=-1)`.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Nếu điền `0.0` trước `Softmax`, $e^0 = 1.0$ vẫn nhận trọng số xác suất dương khác 0; chỉ khi điền `-inf` thì $e^{-\\infty} = 0.0$ mới loại bỏ hoàn toàn token đệm."
     },
     {
       "id": "dl-18-q4",
       "type": "single_choice",
-      "question": "Xét cơ chế Cross-Attention trong kiến trúc Encoder-Decoder với batch size $N = 4$, chuỗi nguồn ở Encoder dài $T_{\\text{enc}} = 12$ và chuỗi đích ở Decoder dài $T_{\\text{dec}} = 7$. Nguồn gốc của $(Q, K, V)$ và kích thước ma trận trọng số Attention là gì?",
+      "question": "Với đầu vào `Q` kích thước `(N, T_q, d_k)` và `K` kích thước `(N, T_k, d_k)`, trọng số `attn_weights` và đầu ra `output` của Attention lần lượt có kích thước nào?",
       "options": [
-        "$Q$ tạo từ Encoder, $K$ và $V$ tạo từ Decoder; ma trận trọng số có dạng `(4, 12, 7)`",
-        "$Q$ và $K$ tạo từ Encoder, $V$ tạo từ Decoder; ma trận trọng số có dạng `(4, 12, 7)`",
-        "$Q$ tạo từ Decoder, $K$ và $V$ tạo từ Encoder; ma trận trọng số có dạng `(4, 7, 12)`",
-        "$Q, K, V$ đều tạo từ Decoder; ma trận trọng số có dạng `(4, 7, 7)`"
+        "`attn_weights` là `(N, d_k, d_k)` và `output` là `(N, T_k, d_k)`",
+        "`attn_weights` là `(N, T_q)` và `output` là `(N, d_v)`",
+        "`attn_weights` là `(N, T_q, T_k)` (tổng từng hàng theo trục cuối bằng `1.0`) và `output` là `(N, T_q, d_v)`",
+        "`attn_weights` và `output` đều có kích thước `(N, T_q, T_k, d_v)`"
       ],
       "correctAnswer": 2,
-      "explanation": "Trong Cross-Attention, Decoder cung cấp truy vấn $Q$ (dài $T_q = 7$) để tra cứu $K, V$ từ đầu ra Encoder (dài $T_k = 12$), tạo ma trận trọng số `(4, 7, 12)`."
+      "explanation": "`Q @ K^T` cho ma trận điểm tương đồng `(N, T_q, T_k)` chuẩn hóa Softmax theo `dim=-1` (`T_k`), rồi nhân `V (N, T_k, d_v)` trả về ngữ cảnh `(N, T_q, d_v)`."
+    },
+    {
+      "id": "dl-18-q5",
+      "type": "single_choice",
+      "question": "Khi vừa cần che token `<PAD>` vừa cần che tương lai (causal) trong `F.scaled_dot_product_attention`, cách làm đúng nào tránh lỗi `RuntimeError` và tránh sinh `NaN` ở Softmax?",
+      "options": [
+        "Truyền đồng thời cả `attn_mask=pad_mask` lẫn `is_causal=True` vào hàm",
+        "Điền `0.0` vào mọi vị trí không hợp lệ trước khi gọi `torch.softmax`",
+        "Đặt toàn bộ một hàng của `attn_mask` bằng `False` để tắt hoàn toàn token đó",
+        "Gộp thành một `combined_mask = causal_bool & valid_key_mask[:, None, :]` (bảo đảm mỗi hàng có ít nhất 1 vị trí `True`) rồi chỉ truyền `attn_mask=combined_mask`"
+      ],
+      "correctAnswer": 3,
+      "explanation": "PyTorch không cho truyền đồng thời `attn_mask` khác `None` và `is_causal=True`; đồng thời nếu cả hàng đều bị che (`all -inf`), `softmax` sẽ ra `NaN`. Ghép một mask boolean giao nhau là cách chuẩn xác và an toàn."
     }
   ],
   "exercises": [
     {
       "id": "dl-18-ex1",
-      "title": "Cài đặt Scaled Dot-Product Attention, Causal Mask và Padding Mask bằng NumPy",
-      "prompt": "Hoàn thiện ba hàm `create_causal_mask(seq_len)`, `create_padding_mask(lengths, max_len)` và `scaled_dot_product_attention(Q, K, V, mask=None)` bằng NumPy. Hàm `create_causal_mask` trả về ma trận boolean `(seq_len, seq_len)` với `True` tại `j <= i`. Hàm `create_padding_mask` nhận mảng `lengths` 1 chiều gồm `N` độ dài thật và trả về mảng boolean `(N, 1, max_len)` với `True` tại các vị trí hợp lệ (`pos < length`). Hàm `scaled_dot_product_attention` hỗ trợ cả tensor 2 chiều `(T, d)` và 3 chiều `(N, T, d)`, áp dụng chia $\\sqrt{d_k}$, xử lý mask boolean (`False` thành `-np.inf`) hoặc mask cộng trực tiếp, dùng Softmax ổn định số học (trả về `0.0` nếu cả hàng đều là `-np.inf` để không phát sinh `NaN`), rồi trả về cặp `(output, attn_weights)`. Ném `ValueError` nếu số chiều hoặc kích thước không hợp lệ.",
-      "starterCode": "import numpy as np\n\ndef create_causal_mask(seq_len: int) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef create_padding_mask(lengths: np.ndarray, max_len: int) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef scaled_dot_product_attention(\n    Q: np.ndarray,\n    K: np.ndarray,\n    V: np.ndarray,\n    mask: np.ndarray | None = None,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\nQ_sample = np.array([[2.0, 0.0, 0.0, 0.0], [0.0, 2.0, 0.0, 0.0], [0.0, 0.0, 2.0, 2.0]])\nK_sample = np.array([[2.0, 0.0, 0.0, 0.0], [1.0, 2.0, 0.0, 0.0], [0.0, 1.0, 2.0, 0.0]])\nV_sample = np.array([[1.0, 0.0], [0.0, 2.0], [2.0, 1.0]])\n\ncausal = create_causal_mask(3)\nout, weights = scaled_dot_product_attention(Q_sample, K_sample, V_sample, mask=causal)\npad_m = create_padding_mask(np.array([2, 3]), max_len=3)\nprint(\"weights_shape:\", weights.shape)\nprint(\"weights_row1:\", np.round(weights[1], 4).tolist())\nprint(\"output_row1:\", np.round(out[1], 4).tolist())\nprint(\"pad_mask_shape:\", pad_m.shape)\nprint(\"pad_mask_row0:\", pad_m[0, 0].tolist())",
-      "sampleInput": "Q=(3, 4), K=(3, 4), V=(3, 2), causal_mask(3); lengths=[2, 3], max_len=3",
-      "sampleOutput": "weights_shape: (3, 3)\nweights_row1: [0.1192, 0.8808, 0.0]\noutput_row1: [0.1192, 1.7616]\npad_mask_shape: (2, 1, 3)\npad_mask_row0: [True, True, False]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích hệ số scale, trục Softmax và quy ước mask của SDPA",
+      "dataset": "Hàm F.scaled_dot_product_attention trong PyTorch 2.x",
+      "prompt": "Đọc tài liệu sử dụng Attention trong bài và hoàn thành `analyze_attention_mechanics()` trả về:\n1. `'scale_divisor'`: Chuỗi `'sqrt(d_k)'`.\n2. `'softmax_dim'`: Trục chuẩn hóa tổng bằng 1 cho ma trận điểm `(N, T_q, T_k)` (`-1`).\n3. `'causal_keeps'`: Chuỗi điều kiện chỉ số token được nhìn thấy với Causal Mask (`'j <= i'`).\n4. `'sdpa_bool_mask_true_means'`: Chuỗi `'attend (allow)'` mô tả ý nghĩa `True` trong `attn_mask` bool của `F.scaled_dot_product_attention`.",
+      "starterCode": "def analyze_attention_mechanics() -> dict[str, object]:\n    return {\n        \"scale_divisor\": \"\",\n        \"softmax_dim\": 0,\n        \"causal_keeps\": \"\",\n        \"sdpa_bool_mask_true_means\": \"\",\n    }\n\nprint(analyze_attention_mechanics())",
+      "sampleInput": "Quy ước Scaled Dot-Product Attention trong PyTorch 2.x",
+      "sampleOutput": "{'scale_divisor': 'sqrt(d_k)', 'softmax_dim': -1, 'causal_keeps': 'j <= i', 'sdpa_bool_mask_true_means': 'attend (allow)'}",
       "hints": [
-        "Kiểm tra `Q.ndim == K.ndim == V.ndim` (bằng 2 hoặc 3), `Q.shape[-1] == K.shape[-1]`, `K.shape[-2] == V.shape[-2]` và khớp batch size nếu là 3 chiều; ném `ValueError` nếu vi phạm.",
-        "Tạo causal mask bằng `np.tril(np.ones((seq_len, seq_len), dtype=bool), k=0)` và padding mask bằng `(np.arange(max_len)[None, :] < lengths[:, None])[:, None, :]`.",
-        "Trước khi tính `np.exp(scores - row_max)`, kiểm tra `all_masked = np.all(np.isneginf(scores), axis=-1, keepdims=True)` và thay tạm các hàng đó bằng `0.0` rồi gán lại `0.0` sau Softmax để tránh `NaN`."
+        "Trục cuối cùng `dim=-1` chứa $T_k$ khóa tương ứng với từng truy vấn.",
+        "Causal mask giữ tam giác dưới `j <= i` để token `i` không nhìn thấy token tương lai `j > i`."
       ],
-      "solution": "import numpy as np\n\ndef _softmax_stable(scores: np.ndarray, axis: int = -1) -> np.ndarray:\n    scores_arr = np.asarray(scores, dtype=np.float64)\n    all_masked = np.all(np.isneginf(scores_arr), axis=axis, keepdims=True)\n    safe_scores = np.where(all_masked, 0.0, scores_arr)\n    row_max = np.max(safe_scores, axis=axis, keepdims=True)\n    exp_scores = np.exp(safe_scores - row_max)\n    exp_sum = np.sum(exp_scores, axis=axis, keepdims=True)\n    probs = exp_scores / np.where(exp_sum == 0.0, 1.0, exp_sum)\n    return np.where(all_masked, 0.0, probs)\n\ndef create_causal_mask(seq_len: int) -> np.ndarray:\n    if seq_len <= 0:\n        raise ValueError(\"seq_len phải lớn hơn 0.\")\n    return np.tril(np.ones((seq_len, seq_len), dtype=bool), k=0)\n\ndef create_padding_mask(lengths: np.ndarray, max_len: int) -> np.ndarray:\n    lengths_arr = np.asarray(lengths, dtype=np.int64)\n    if lengths_arr.ndim != 1 or lengths_arr.size == 0 or max_len <= 0:\n        raise ValueError(\"lengths phải là mảng 1 chiều khác rỗng và max_len phải > 0.\")\n    if np.any(lengths_arr < 0) or np.any(lengths_arr > max_len):\n        raise ValueError(\"Mỗi phần tử trong lengths phải nằm trong [0, max_len].\")\n    positions = np.arange(max_len)[None, :]\n    valid = positions < lengths_arr[:, None]\n    return valid[:, None, :]\n\ndef scaled_dot_product_attention(\n    Q: np.ndarray,\n    K: np.ndarray,\n    V: np.ndarray,\n    mask: np.ndarray | None = None,\n) -> tuple[np.ndarray, np.ndarray]:\n    q_arr = np.asarray(Q, dtype=np.float64)\n    k_arr = np.asarray(K, dtype=np.float64)\n    v_arr = np.asarray(V, dtype=np.float64)\n    if q_arr.ndim not in (2, 3) or k_arr.ndim != q_arr.ndim or v_arr.ndim != q_arr.ndim:\n        raise ValueError(\"Q, K, V phải cùng có 2 chiều (T, d) hoặc 3 chiều (N, T, d).\")\n    if q_arr.shape[-1] != k_arr.shape[-1]:\n        raise ValueError(\"Chiều d_k của Q và K phải bằng nhau.\")\n    if k_arr.shape[-2] != v_arr.shape[-2]:\n        raise ValueError(\"Số lượng token T_k của K và V phải bằng nhau.\")\n    if q_arr.ndim == 3 and not (q_arr.shape[0] == k_arr.shape[0] == v_arr.shape[0]):\n        raise ValueError(\"Batch size N của Q, K, V phải khớp nhau.\")\n    if q_arr.shape[-1] == 0 or q_arr.shape[-2] == 0 or k_arr.shape[-2] == 0:\n        raise ValueError(\"Kích thước các trục của Q, K, V phải lớn hơn 0.\")\n    d_k = q_arr.shape[-1]\n    scores = np.matmul(q_arr, np.swapaxes(k_arr, -1, -2)) / np.sqrt(float(d_k))\n    if mask is not None:\n        mask_arr = np.asarray(mask)\n        if mask_arr.dtype == bool:\n            scores = np.where(mask_arr, scores, -np.inf)\n        else:\n            scores = scores + mask_arr.astype(np.float64)\n    attn_weights = _softmax_stable(scores, axis=-1)\n    output = np.matmul(attn_weights, v_arr)\n    return output, attn_weights",
+      "solution": "def analyze_attention_mechanics() -> dict[str, object]:\n    return {\n        \"scale_divisor\": \"sqrt(d_k)\",\n        \"softmax_dim\": -1,\n        \"causal_keeps\": \"j <= i\",\n        \"sdpa_bool_mask_true_means\": \"attend (allow)\",\n    }",
+      "explanation": "Nắm chắc hai chi tiết dễ nhầm: chia `sqrt(d_k)`, Softmax dọc `dim=-1`, và `True` trong `F.scaled_dot_product_attention(..., attn_mask=bool)` mang nghĩa cho phép chú ý.",
       "rubric": [
-        "Kiểm tra đúng các điều kiện biên về số chiều (2D hoặc 3D), d_k, T_k, batch size N và ném ValueError khi không hợp lệ.",
-        "Cài đặt chính xác create_causal_mask và create_padding_mask với đúng kiểu boolean và kích thước (T, T) / (N, 1, max_len).",
-        "Tính đúng Scaled Dot-Product Attention có chia sqrt(d_k), áp dụng mask trước Softmax ổn định số học (không sinh NaN) và khớp hoàn toàn đầu ra mẫu."
+        "Xác định đúng hệ số chia `sqrt(d_k)` và trục chuẩn hóa `dim=-1`.",
+        "Nắm chính xác điều kiện nhân quả `j <= i` và quy ước `True = attend (allow)` trong SDPA."
+      ]
+    },
+    {
+      "id": "dl-18-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tính Attention kết hợp Causal Mask + Padding Mask và đối chiếu SDPA",
+      "dataset": "Q, K shape (2, 4, 8), V shape (2, 4, 6) kèm valid_key_mask",
+      "prompt": "Hoàn thiện hàm `compute_sdpa_with_weights(Q, K, V, is_causal=False, valid_key_mask=None)` ghép cả hai loại mặt nạ (nếu được bật) thành `combined_mask` bool `(N, T_q, T_k)`, tính `weights` và `manual_out` thủ công (điền `-inf` tại `~combined_mask`), đối chiếu với `F.scaled_dot_product_attention(Q, K, V, attn_mask=combined_mask)` và trả về `out_shape`, `weights_shape`, `row0_sum`, `last_col_masked_zero`, `max_diff_sdpa`.",
+      "starterCode": "import math\nimport torch\nimport torch.nn.functional as F\n\ndef compute_sdpa_with_weights(Q: torch.Tensor, K: torch.Tensor, V: torch.Tensor, is_causal: bool = False, valid_key_mask: torch.Tensor | None = None) -> dict[str, object]:\n    # Ghép causal mask và valid_key_mask, tính thủ công và so sánh với F.scaled_dot_product_attention\n    pass\n\ntorch.manual_seed(42)\nQ_t, K_t, V_t = torch.randn(2, 4, 8), torch.randn(2, 4, 8), torch.randn(2, 4, 6)\nv_mask = torch.tensor([[True, True, True, False], [True, True, False, False]])\nprint(compute_sdpa_with_weights(Q_t, K_t, V_t, is_causal=True, valid_key_mask=v_mask))",
+      "sampleInput": "Q (2,4,8), K (2,4,8), V (2,4,6), is_causal=True, valid_key_mask",
+      "sampleOutput": "{'out_shape': (2, 4, 6), 'weights_shape': (2, 4, 4), 'row0_sum': 1.0, 'last_col_masked_zero': True, 'max_diff_sdpa': 1e-07}",
+      "hints": [
+        "Tạo `causal = torch.tril(torch.ones((t_q, t_k), dtype=torch.bool, device=Q.device))` khi `is_causal=True` rồi giao `&` với `valid_key_mask[:, None, :].bool()`.",
+        "Điền `float('-inf')` vào vị trí `~combined_mask` trước `torch.softmax(..., dim=-1)`."
+      ],
+      "solution": "def compute_sdpa_with_weights(Q: torch.Tensor, K: torch.Tensor, V: torch.Tensor, is_causal: bool = False, valid_key_mask: torch.Tensor | None = None) -> dict[str, object]:\n    d_k = Q.shape[-1]\n    t_q, t_k = Q.shape[-2], K.shape[-2]\n    scores = (Q @ K.transpose(-2, -1)) / math.sqrt(float(d_k))\n    combined_mask = torch.ones((Q.shape[0], t_q, t_k), dtype=torch.bool, device=Q.device)\n    if is_causal:\n        causal = torch.tril(torch.ones((t_q, t_k), dtype=torch.bool, device=Q.device))\n        combined_mask = combined_mask & causal.unsqueeze(0)\n    if valid_key_mask is not None:\n        combined_mask = combined_mask & valid_key_mask[:, None, :].bool()\n    weights = torch.softmax(scores.masked_fill(~combined_mask, float(\"-inf\")), dim=-1)\n    manual_out = weights @ V\n    pytorch_out = F.scaled_dot_product_attention(Q, K, V, attn_mask=combined_mask)\n    max_diff = float(torch.max(torch.abs(manual_out - pytorch_out)).item())\n    return {\n        \"out_shape\": tuple(pytorch_out.shape),\n        \"weights_shape\": tuple(weights.shape),\n        \"row0_sum\": round(float(weights[0, 0].sum().item()), 4),\n        \"last_col_masked_zero\": bool(valid_key_mask is not None and torch.allclose(weights[:, :, -1], torch.zeros_like(weights[:, :, -1]))),\n        \"max_diff_sdpa\": round(max_diff, 7),\n    }",
+      "explanation": "Cài đặt thủ công trùng khít `F.scaled_dot_product_attention` tới `1e-07`, tổng từng hàng bằng `1.0` và cột đệm cuối cùng nhận trọng số đúng `0.0`.",
+      "rubric": [
+        "Kết hợp đúng giao `&` của hai mask boolean.",
+        "Che bằng `-inf` trước Softmax và đối chiếu khớp với `F.scaled_dot_product_attention`."
+      ]
+    },
+    {
+      "id": "dl-18-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi quên chia sqrt(d_k), Softmax sai trục và che bằng 0 thay vì -inf",
+      "dataset": "Q, K, V kèm mask vị trí hợp lệ",
+      "prompt": "Đoạn code gợi ý tính Attention bị ba lỗi: quên chia `sqrt(d_k)`, gọi `softmax(..., dim=-2)` thay vì `dim=-1`, và dùng `.masked_fill(~mask, 0.0)` thay vì `float('-inf')` (làm cột `<PAD>` vẫn có xác suất khác 0). Hãy sửa `fixed_attention_bugs(Q, K, V, valid_keys)` trả về `row_sums`, `padded_weight` (trọng số cột cuối của hàng 0 mẫu 0) và `out_shape`.",
+      "starterCode": "import math\nimport torch\n\ndef fixed_attention_bugs(Q: torch.Tensor, K: torch.Tensor, V: torch.Tensor, valid_keys: torch.Tensor) -> dict[str, object]:\n    # Chia sqrt(d_k), masked_fill(~mask, float('-inf')), softmax(dim=-1)\n    pass\n\ntorch.manual_seed(42)\nQ_t, K_t, V_t = torch.randn(2, 4, 8), torch.randn(2, 4, 8), torch.randn(2, 4, 6)\nv_mask = torch.tensor([[True, True, True, False], [True, True, False, False]])\nprint(fixed_attention_bugs(Q_t, K_t, V_t, v_mask))",
+      "sampleInput": "Q (2,4,8), K (2,4,8), V (2,4,6), valid_keys",
+      "sampleOutput": "{'row_sums': [1.0, 1.0, 1.0, 1.0], 'padded_weight': 0.0, 'out_shape': (2, 4, 6)}",
+      "hints": [
+        "Dùng `scores.masked_fill(~mask, float('-inf'))` trước khi gọi `torch.softmax(scores, dim=-1)`.",
+        "Đảm bảo `mask = valid_keys[:, None, :].expand(-1, Q.shape[1], -1).bool()`."
+      ],
+      "solution": "def fixed_attention_bugs(Q: torch.Tensor, K: torch.Tensor, V: torch.Tensor, valid_keys: torch.Tensor) -> dict[str, object]:\n    d_k = Q.shape[-1]\n    scores = (Q @ K.transpose(-2, -1)) / math.sqrt(float(d_k))\n    mask = valid_keys[:, None, :].expand(-1, Q.shape[1], -1).bool()\n    scores = scores.masked_fill(~mask, float(\"-inf\"))\n    weights = torch.softmax(scores, dim=-1)\n    out = weights @ V\n    return {\n        \"row_sums\": [round(float(x), 4) for x in weights[0].sum(dim=-1)],\n        \"padded_weight\": round(float(weights[0, 0, -1].item()), 6),\n        \"out_shape\": tuple(out.shape),\n    }",
+      "explanation": "Sửa đúng chia `sqrt(d_k)`, `-inf` và `dim=-1` đảm bảo tổng mỗi hàng đúng `1.0` và trọng số rơi vào token `<PAD>` bằng tuyệt đối `0.0`.",
+      "rubric": [
+        "Chia đúng `sqrt(d_k)` trước mask/Softmax.",
+        "Dùng `float('-inf')` cho vị trí bị che và chuẩn hóa theo `dim=-1`."
+      ]
+    },
+    {
+      "id": "dl-18-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): Bão hòa Softmax khi bỏ chia sqrt(d_k) ở chiều d_k=64",
+      "dataset": "Tensor ngẫu nhiên Q, K kích thước (16, 10, 64)",
+      "prompt": "Viết hàm `compare_unscaled_vs_scaled_dot_product(d_k=64)` đặt `torch.manual_seed(42)`, tạo `Q = torch.randn(16, 10, d_k)` và `K = torch.randn(16, 10, d_k)`. Tính `dots = Q @ K.transpose(-2, -1)`, so sánh độ lệch chuẩn của `dots` (`raw_std`) vs `dots / sqrt(d_k)` (`scaled_std`), và trung bình trọng số cực đại mỗi hàng sau Softmax (`unscaled_mean_max_weight` vs `scaled_mean_max_weight`), làm tròn 4 chữ số.",
+      "starterCode": "import math\nimport torch\n\ndef compare_unscaled_vs_scaled_dot_product(d_k: int = 64) -> dict[str, float]:\n    # So sánh độ lệch chuẩn và max attention weight khi có/không chia sqrt(d_k)\n    pass\n\nprint(compare_unscaled_vs_scaled_dot_product(d_k=64))",
+      "sampleInput": "Q, K shape (16, 10, 64), seed=42",
+      "sampleOutput": "{'raw_std': 8.175, 'scaled_std': 1.0219, 'unscaled_mean_max_weight': 0.8574, 'scaled_mean_max_weight': 0.3231}",
+      "hints": [
+        "Dùng `w.max(dim=-1).values.mean().item()` để đo trọng số lớn nhất trung bình trên mỗi hàng.",
+        "Khi chia cho `math.sqrt(64) = 8.0`, `std` thu gọn từ `8.175` về gần chuẩn tắc `1.0219`."
+      ],
+      "solution": "def compare_unscaled_vs_scaled_dot_product(d_k: int = 64) -> dict[str, float]:\n    torch.manual_seed(42)\n    Q = torch.randn(16, 10, d_k)\n    K = torch.randn(16, 10, d_k)\n    dots = Q @ K.transpose(-2, -1)\n    w_unscaled = torch.softmax(dots, dim=-1)\n    w_scaled = torch.softmax(dots / math.sqrt(float(d_k)), dim=-1)\n    return {\n        \"raw_std\": round(float(dots.std().item()), 4),\n        \"scaled_std\": round(float((dots / math.sqrt(float(d_k))).std().item()), 4),\n        \"unscaled_mean_max_weight\": round(float(w_unscaled.max(dim=-1).values.mean().item()), 4),\n        \"scaled_mean_max_weight\": round(float(w_scaled.max(dim=-1).values.mean().item()), 4),\n    }",
+      "explanation": "Không có bước chia `sqrt(d_k)`, `Softmax` dồn tới `85.74%` xác suất vào một khóa ngẫu nhiên và làm nghẹt gradient; phép co giãn đưa phương sai về ~1 để Softmax phân bổ mượt mà (`0.3231`).",
+      "rubric": [
+        "Dùng đúng `torch.manual_seed(42)` và kích thước `(16, 10, 64)`.",
+        "Tính đủ 4 chỉ số thống kê chứng minh vai trò chia `sqrt(d_k)`."
       ]
     }
   ],

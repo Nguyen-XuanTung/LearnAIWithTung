@@ -1,4 +1,20 @@
 export type CourseId =
+  | 'python-practical'
+  | 'data-science'
+  | 'ml-fundamentals'
+  | 'ml-advanced'
+  | 'unsupervised'
+  | 'model-evaluation'
+  | 'time-series-finance'
+  | 'deep-learning'
+  | 'computer-vision'
+  | 'nlp'
+  | 'genai-llm'
+  | 'kaggle-applied'
+  | 'mlops'
+  | 'paper-repro';
+
+export type AssessmentTrackId =
   | 'foundations'
   | 'machine-learning'
   | 'deep-learning'
@@ -10,6 +26,8 @@ export type Difficulty = 'beginner' | 'intermediate' | 'advanced';
 export interface CourseMeta {
   id: CourseId;
   order: number;
+  stage: number;
+  stageTitle: string;
   title: string;
   englishTitle: string;
   shortTitle: string;
@@ -37,6 +55,8 @@ export interface LessonMeta {
   prerequisites: string[];
   tags: string[];
   sources: string[];
+  libraries?: string[];
+  objectives?: string[];
   playground: string | null;
   extraPlaygrounds?: string[];
   isSupplementary: boolean;
@@ -75,42 +95,55 @@ export interface QuizQuestion {
   explanation: string;
 }
 
+export type ExerciseType =
+  | 'read_code'
+  | 'modify_code'
+  | 'debug'
+  | 'apply'
+  | 'improve'
+  | 'compare';
+
 export interface CodingExercise {
   id: string;
+  exerciseType?: ExerciseType;
   title: string;
+  dataset?: string;
   prompt: string;
   starterCode: string;
   sampleInput: string;
   sampleOutput: string;
   hints: string[];
   solution: string;
+  explanation?: string;
   rubric?: string[];
 }
 
-export type LearningTier = 'quick' | 'core' | 'deep';
+export type LearningTier = 'quick' | 'practice' | 'deep';
 
 export interface LessonTiers {
   quick: string;
-  core: string;
   summary: string;
+  practice: string;
   deep: string;
 }
 
 export interface LessonTierHeadings {
   quick: HeadingItem[];
-  core: HeadingItem[];
   summary: HeadingItem[];
+  practice: HeadingItem[];
   deep: HeadingItem[];
 }
 
 export interface LessonReadingStats {
   quickWords: number;
-  coreWords: number;
+  summaryWords: number;
+  practiceWords: number;
   deepWords: number;
   defaultWords: number;
   totalWords: number;
   quickMinutes: number;
-  coreMinutes: number;
+  practiceMinutes: number;
+  deepMinutes: number;
 }
 
 export interface LessonPayload extends LessonMeta {
@@ -152,6 +185,7 @@ export interface SearchIndexEntry {
   title: string;
   englishTitle: string;
   tags: string[];
+  libraries?: string[];
   headings: string[];
   excerpt: string;
   normalizedText: string;
@@ -203,8 +237,110 @@ export interface FormulaRef {
 }
 
 export interface CourseAssessment {
-  courseId: CourseId;
+  courseId: AssessmentTrackId;
   title: string;
   description: string;
   questions: QuizQuestion[];
+}
+
+export interface LibraryEntry {
+  id: string;
+  name: string;
+  category: 'data' | 'viz' | 'ml' | 'dl-cv' | 'nlp-llm' | 'mlops';
+  purpose: string;
+  whenToUse: string;
+  whenNotToUse: string;
+  commonApis: string[];
+  snippet: string;
+  executableInCoreEnv: boolean;
+  ioDescription: string;
+  keyParameters: string[];
+  pitfalls: string[];
+  alternatives: string[];
+  docsUrl: string;
+  tasks: string[];
+  relatedLessons: string[];
+}
+
+export interface ModelConstraintRule {
+  id: string;
+  label: string;
+  baseline: string[];
+  contenders: string[];
+  pros: string;
+  cons: string;
+  metrics: string[];
+  validation: string;
+  experimentNext: string;
+  lessonIds: string[];
+}
+
+export interface ModelDomainGuide {
+  id: string;
+  name: string;
+  description: string;
+  constraints: ModelConstraintRule[];
+}
+
+export interface ModelSelectionGuide {
+  version: number;
+  principle: string;
+  domains: ModelDomainGuide[];
+}
+
+export interface CodeReadingQuestion {
+  question: string;
+  answer: string;
+  explanation: string;
+}
+
+export interface CodeReadingLab {
+  id: string;
+  title: string;
+  englishTitle: string;
+  difficulty: Difficulty;
+  hasIntentionalBug: boolean;
+  bugNotice: string;
+  tags: string[];
+  scenario: string;
+  code: string;
+  questions: CodeReadingQuestion[];
+}
+
+export interface DebuggingLab {
+  id: string;
+  title: string;
+  errorType: string;
+  difficulty: Difficulty;
+  tags: string[];
+  errorDescription: string;
+  buggyCode: string;
+  errorMessage: string;
+  diagnosticQuestions: string[];
+  hints: string[];
+  rootCause: string;
+  fixedCode: string;
+  prevention: string;
+}
+
+export interface ProjectSpec {
+  id: string;
+  title: string;
+  englishTitle: string;
+  domain: string;
+  difficulty: Difficulty;
+  tags: string[];
+  relatedLessons: string[];
+  context: string;
+  problemStatement: string;
+  dataset: string;
+  datasetSource: string;
+  successCriteria: string[];
+  workflow: string[];
+  experimentGuide: string;
+  referenceSummary: string;
+  errorAnalysis: string;
+  improvements: string[];
+  starterNotebook: string;
+  solutionNotebook: string;
 }

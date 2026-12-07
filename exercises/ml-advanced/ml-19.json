@@ -1,0 +1,141 @@
+{
+  "lessonId": "ml-19",
+  "quizzes": [
+    {
+      "id": "ml-19-q1",
+      "type": "single_choice",
+      "question": "Khi khai báo không gian tìm kiếm Optuna cho `learning_rate` trong khoảng `[0.004, 0.30]` và `reg_lambda` trong `[1e-3, 15.0]`, vì sao bắt buộc đặt `log=True`?",
+      "options": [
+        "Để Optuna bỏ qua các giá trị lớn hơn `0.1`",
+        "Để Optuna tự động tắt `MedianPruner` trong lúc chạy",
+        "Vì `TPESampler` không hỗ trợ `suggest_float` không có `log=True`",
+        "Để chia đều xác suất thăm dò qua mọi bậc độ lớn thay vì dồn quá `90%` mẫu vào đoạn `[0.03, 0.30]`"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Nếu lấy mẫu tuyến tính đều trên `[0.004, 0.30]`, vùng `[0.004, 0.03]` chỉ chiếm chưa tới `9%` chiều dài đoạn dù chứa các `learning_rate` tốt nhất. Đặt `log=True` giúp phân bổ đều theo thập kỷ."
+    },
+    {
+      "id": "ml-19-q2",
+      "type": "true_false",
+      "question": "Sau khi `study.optimize(objective, n_trials=30)` kết thúc, đối tượng `study` đã tự động lưu sẵn mô hình được `fit` trên toàn bộ `X_dev` để gọi thẳng `study.predict(X_test)` giống `RandomizedSearchCV`.",
+      "correctAnswer": false,
+      "explanation": "Sai. Khác với `RandomizedSearchCV(refit=True)`, Optuna chỉ lưu `study.best_params` và `study.best_value`; người dùng bắt buộc tự khởi tạo lại `Pipeline` với `study.best_params` rồi gọi `.fit(X_dev, y_dev)` trước khi đánh giá `X_test`."
+    },
+    {
+      "id": "ml-19-q3",
+      "type": "single_choice",
+      "question": "Trong vòng lặp `StratifiedKFold` bên trong hàm `objective(trial)` của Optuna, cách dùng `MedianPruner` nào dưới đây là hợp lệ?",
+      "options": [
+        "Gọi `trial.report(running_mean_auc, step=fold_idx)` sau mỗi fold và ném `raise optuna.TrialPruned()` nếu `trial.should_prune()` đúng",
+        "Đo điểm trên `X_test` ở fold đầu tiên rồi truyền vào `trial.report`",
+        "Chỉ gọi `trial.should_prune()` sau khi đã chạy xong tất cả 5 fold",
+        "Tăng `n_startup_trials=1000` khi tổng số trial là `30`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Báo cáo trung bình tích lũy sau mỗi fold (`step=0..4`) cho phép `MedianPruner` cắt sớm các cấu hình có điểm tạm thời dưới trung vị sau `n_startup_trials` đầu tiên, tiết kiệm đáng kể chi phí huấn luyện."
+    },
+    {
+      "id": "ml-19-q4",
+      "type": "code_output",
+      "question": "Với ngân sách $B = 9$ thử nghiệm ngẫu nhiên độc lập, nếu vùng siêu tham số tối ưu trên trục chính chiếm tỷ lệ $p_0 = 0.25$, xác suất tìm trúng ít nhất một lần là bao nhiêu?\n```python\np0, B = 0.25, 9\nprob = 1.0 - (1.0 - p0) ** B\nprint(round(prob * 100, 2))\n```",
+      "options": [
+        "25.0",
+        "92.49",
+        "75.0",
+        "99.22"
+      ],
+      "correctAnswer": 1,
+      "explanation": "`1 - (1 - 0.25)^9 = 1 - 0.75^9 = 1 - 0.07508 = 0.9249` hay `92.49%`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-19-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Đánh giá thiết kế hàm mục tiêu Optuna trong CV",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đọc đoạn code Optuna dưới đây và trả về dictionary 4 khóa từ `analyze_optuna_design()`:\n1. `'leakage_safe'`: Bool cho biết hàm `objective` có tránh test leakage và fold leakage không.\n2. `'log_scale_params'`: Danh sách tên các tham số đang dùng thang logarit (`list[str]`).\n3. `'pruner_used'`: Tên lớp Pruner đang được cấu hình.\n4. `'post_study_required_step'`: Chuỗi nêu rõ bước bắt buộc phải làm ngay sau `study.optimize(...)` trước khi đo trên `X_test`.",
+      "starterCode": "# Đoạn code cần đọc:\n# def objective(trial):\n#     lr = trial.suggest_float(\"learning_rate\", 0.01, 0.25, log=True)\n#     reg = trial.suggest_float(\"reg_lambda\", 1e-3, 10.0, log=True)\n#     leaves = trial.suggest_int(\"num_leaves\", 6, 35)\n#     fold_scores = []\n#     for step, (tr_i, va_i) in enumerate(cv.split(X_dev, y_dev)):\n#         pipe = build_lgbm_pipeline(learning_rate=lr, reg_lambda=reg, num_leaves=leaves)\n#         pipe.fit(X_dev.iloc[tr_i], y_dev.iloc[tr_i])\n#         fold_scores.append(roc_auc_score(y_dev.iloc[va_i], pipe.predict_proba(X_dev.iloc[va_i])[:, 1]))\n#         trial.report(float(np.mean(fold_scores)), step=step)\n#         if trial.should_prune(): raise optuna.TrialPruned()\n#     return float(np.mean(fold_scores))\n# study = optuna.create_study(direction=\"maximize\", sampler=TPESampler(seed=42), pruner=MedianPruner(n_startup_trials=5))\n\ndef analyze_optuna_design() -> dict:\n    return {\n        \"leakage_safe\": None,\n        \"log_scale_params\": [],\n        \"pruner_used\": \"\",\n        \"post_study_required_step\": \"\",\n    }\n\nprint(analyze_optuna_design())",
+      "sampleInput": "Đoạn code Optuna dùng Pipeline trong StratifiedKFold và MedianPruner",
+      "sampleOutput": "{'leakage_safe': True, 'log_scale_params': ['learning_rate', 'reg_lambda'], 'pruner_used': 'MedianPruner', 'post_study_required_step': 'Khởi tạo mô hình mới với study.best_params và gọi .fit(X_dev, y_dev) trước khi đánh giá X_test.'}",
+      "hints": [
+        "Kiểm tra xem `objective` chỉ sử dụng `X_dev, y_dev` và bọc tiền xử lý trong `build_lgbm_pipeline` hay không.",
+        "Tìm các lệnh `suggest_float(..., log=True)`.",
+        "Optuna không tự refit mô hình cuối cùng trên toàn tập `X_dev`."
+      ],
+      "solution": "def analyze_optuna_design() -> dict:\n    return {\n        \"leakage_safe\": True,\n        \"log_scale_params\": [\"learning_rate\", \"reg_lambda\"],\n        \"pruner_used\": \"MedianPruner\",\n        \"post_study_required_step\": \"Khởi tạo mô hình mới với study.best_params và gọi .fit(X_dev, y_dev) trước khi đánh giá X_test.\",\n    }",
+      "explanation": "Hàm mục tiêu đặt toàn bộ `Pipeline` vào từng fold trên `X_dev` và tuyệt đối không chạm `X_test`, sử dụng thang log cho `learning_rate` và `reg_lambda`, đồng thời cần bước refit thủ công sau khi kết thúc `study.optimize`.",
+      "rubric": [
+        "Xác nhận đúng tính an toàn chống leakage.",
+        "Liệt kê đúng 2 tham số dùng log=True và tên MedianPruner.",
+        "Nêu đúng bước refit trên X_dev sau khi tối ưu."
+      ]
+    },
+    {
+      "id": "ml-19-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tối ưu HistGradientBoostingClassifier bằng Optuna + MedianPruner",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Hoàn thiện hàm `tune_histgb_with_optuna(df)` trên `datasets/telecom_churn.csv` (`X_dev 80% / X_test 20%`, đồng bộ `pd.Categorical` từ `X_dev`):\n1. Thiết kế không gian tìm kiếm trong 5-fold `StratifiedKFold(shuffle=True, random_state=42)` gồm: `max_iter` `[60, 220]`, `learning_rate` `[0.01, 0.20]` (`log=True`), `max_leaf_nodes` `[7, 35]`, `min_samples_leaf` `[8, 40]` và `l2_regularization` `[1e-3, 10.0]` (`log=True`).\n2. Dùng `TPESampler(seed=42)` và `MedianPruner(n_startup_trials=4, n_warmup_steps=1)` với `n_trials=12`, có báo cáo `trial.report(mean_auc, step)` sau mỗi fold.\n3. Refit mô hình với `study.best_params` trên toàn bộ `X_dev` và trả về `best_cv_auc` và `test_roc_auc`.",
+      "starterCode": "import numpy as np\nimport optuna\nimport pandas as pd\nfrom sklearn.ensemble import HistGradientBoostingClassifier\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, train_test_split\n\noptuna.logging.set_verbosity(optuna.logging.WARNING)\n\ndef tune_histgb_with_optuna(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(tune_histgb_with_optuna(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'best_cv_auc': 0.8131, 'test_roc_auc': 0.8602}",
+      "hints": [
+        "Đặt `categorical_features='from_dtype'` và `random_state=42` cho mọi `HistGradientBoostingClassifier`.",
+        "Trong vòng lặp `enumerate(cv.split(X_dev, y_dev))`, cộng dồn `fold_aucs` rồi gọi `trial.report(float(np.mean(fold_aucs)), step=step)` và kiểm tra `trial.should_prune()`.",
+        "Sau `study.optimize`, refit `HistGradientBoostingClassifier(**study.best_params, categorical_features='from_dtype', random_state=42).fit(X_dev, y_dev)`."
+      ],
+      "solution": "def tune_histgb_with_optuna(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    for col in [\"contract_type\", \"payment_method\"]:\n        cats = sorted(X_dev[col].dropna().unique().tolist())\n        X_dev[col] = pd.Categorical(X_dev[col], categories=cats)\n        X_test[col] = pd.Categorical(X_test[col], categories=cats)\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    def objective(trial: optuna.Trial) -> float:\n        params = {\n            \"max_iter\": trial.suggest_int(\"max_iter\", 60, 220),\n            \"learning_rate\": trial.suggest_float(\"learning_rate\", 0.01, 0.20, log=True),\n            \"max_leaf_nodes\": trial.suggest_int(\"max_leaf_nodes\", 7, 35),\n            \"min_samples_leaf\": trial.suggest_int(\"min_samples_leaf\", 8, 40),\n            \"l2_regularization\": trial.suggest_float(\"l2_regularization\", 1e-3, 10.0, log=True),\n            \"categorical_features\": \"from_dtype\",\n            \"random_state\": 42,\n        }\n        fold_aucs = []\n        for step, (tr_i, val_i) in enumerate(cv.split(X_dev, y_dev)):\n            clf = HistGradientBoostingClassifier(**params).fit(X_dev.iloc[tr_i], y_dev.iloc[tr_i])\n            fold_aucs.append(float(roc_auc_score(y_dev.iloc[val_i], clf.predict_proba(X_dev.iloc[val_i])[:, 1])))\n            trial.report(float(np.mean(fold_aucs)), step=step)\n            if trial.should_prune():\n                raise optuna.TrialPruned()\n        return float(np.mean(fold_aucs))\n    study = optuna.create_study(direction=\"maximize\", sampler=optuna.samplers.TPESampler(seed=42), pruner=optuna.pruners.MedianPruner(n_startup_trials=4, n_warmup_steps=1))\n    study.optimize(objective, n_trials=12, show_progress_bar=False)\n    best_clf = HistGradientBoostingClassifier(**study.best_params, categorical_features=\"from_dtype\", random_state=42).fit(X_dev, y_dev)\n    return {\"best_cv_auc\": round(float(study.best_value), 4), \"test_roc_auc\": round(float(roc_auc_score(y_test, best_clf.predict_proba(X_test)[:, 1])), 4)}",
+      "explanation": "Đưa cả quá trình CV và Pruning vào trong hàm mục tiêu trên `X_dev` rồi mới refit cho phép tìm được cấu hình `HistGradientBoostingClassifier` đạt `CV ROC-AUC = 0.8131` và `Test ROC-AUC = 0.8602`.",
+      "rubric": [
+        "Sử dụng log=True cho learning_rate và l2_regularization.",
+        "Triển khai đúng trial.report và TrialPruned trong vòng lặp CV.",
+        "Refit mô hình tốt nhất trên X_dev trước khi đánh giá X_test."
+      ]
+    },
+    {
+      "id": "ml-19-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 2 lỗi Leakage trong script Optuna cho LogisticRegression",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code dưới đây mắc 2 lỗi rò rỉ nghiêm trọng: (1) fit `StandardScaler` trước trên toàn `X_dev` bên ngoài CV, và (2) đánh giá `objective` trực tiếp bằng `roc_auc_score` trên `X_test`. Hãy viết lại hàm `fixed_optuna_logreg_cv(df)` bọc `ColumnTransformer(SimpleImputer+StandardScaler, OneHotEncoder)` bên trong `Pipeline`, tối ưu `C` trong `[1e-3, 50.0]` (`log=True`, `n_trials=15`, `TPESampler(seed=42)`) bằng 5-fold `StratifiedKFold` trên `X_dev`, rồi refit và trả về `best_cv_auc`, `test_roc_auc`.",
+      "starterCode": "# CẢNH BÁO: CODE BỊ LEAKAGE CỐ Ý\nimport numpy as np\nimport optuna\nimport pandas as pd\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split\n\noptuna.logging.set_verbosity(optuna.logging.WARNING)\n\n# Buggy:\n# X_dev_sc = scaler.fit_transform(X_dev_num)\n# def objective(trial):\n#     clf = LogisticRegression(C=trial.suggest_float('C', 1e-3, 50.0, log=True)).fit(X_dev_sc, y_dev)\n#     return roc_auc_score(y_test, clf.predict_proba(X_test_sc)[:, 1])\n\ndef fixed_optuna_logreg_cv(df: pd.DataFrame) -> dict[str, float]:\n    # Viết bản sửa sạch leakage tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_optuna_logreg_cv(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'best_cv_auc': 0.839, 'test_roc_auc': 0.8432}",
+      "hints": [
+        "Đưa cả `SimpleImputer(strategy='median')`, `StandardScaler()` và `OneHotEncoder(handle_unknown='ignore', sparse_output=False)` vào `ColumnTransformer` bên trong `Pipeline`.",
+        "Trong `objective(trial)`, gọi `cross_val_score(pipe, X_dev, y_dev, cv=cv, scoring='roc_auc')`.",
+        "Refit `Pipeline` với `study.best_params['C']` trên `(X_dev, y_dev)` rồi đo `X_test` một lần cuối."
+      ],
+      "solution": "from sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fixed_optuna_logreg_cv(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    def make_pipe(c_val: float) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(C=c_val, max_iter=1000, random_state=42))])\n    def objective(trial: optuna.Trial) -> float:\n        c_val = trial.suggest_float(\"C\", 1e-3, 50.0, log=True)\n        return float(np.mean(cross_val_score(make_pipe(c_val), X_dev, y_dev, cv=cv, scoring=\"roc_auc\")))\n    study = optuna.create_study(direction=\"maximize\", sampler=optuna.samplers.TPESampler(seed=42))\n    study.optimize(objective, n_trials=15, show_progress_bar=False)\n    best_pipe = make_pipe(float(study.best_params[\"C\"])).fit(X_dev, y_dev)\n    return {\"best_cv_auc\": round(float(study.best_value), 4), \"test_roc_auc\": round(float(roc_auc_score(y_test, best_pipe.predict_proba(X_test)[:, 1])), 4)}",
+      "explanation": "Đưa `ColumnTransformer` vào `Pipeline` giúp `StandardScaler` và `SimpleImputer` tự học trên 4/5 dữ liệu mỗi fold, còn việc khóa `X_test` khỏi `objective` giữ điểm `Test ROC-AUC = 0.8432` hoàn toàn trung thực.",
+      "rubric": [
+        "Đặt tiền xử lý vào trong Pipeline chạy bên trong cross_val_score.",
+        "Không để X_test xuất hiện trong hàm objective.",
+        "Refit đúng tham số tốt nhất trên X_dev."
+      ]
+    },
+    {
+      "id": "ml-19-ex4",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện kết quả): Nâng cấp CV ROC-AUC của LightGBM bằng Optuna",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Baseline `LGBMClassifier(n_estimators=100, learning_rate=0.08, num_leaves=31)` trên `X_dev` (`80%` của `telecom_churn.csv`, `5`-fold `StratifiedKFold`) chỉ đạt `CV ROC-AUC = 0.7802`. Hãy dùng Optuna (`15` trials, `TPESampler(seed=42)`) tối ưu 4 tham số `n_estimators [50, 220]`, `learning_rate [0.01, 0.20] (log=True)`, `num_leaves [5, 31]` và `min_child_samples [12, 45]` để nâng `CV ROC-AUC` vượt ngưỡng `0.81`, rồi refit trên `X_dev` và trả về `baseline_cv_auc`, `tuned_cv_auc`, `test_roc_auc`.",
+      "starterCode": "import lightgbm as lgb\nimport numpy as np\nimport optuna\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\n\noptuna.logging.set_verbosity(optuna.logging.WARNING)\n\ndef improve_lgbm_with_optuna(df: pd.DataFrame) -> dict[str, float]:\n    # Tối ưu siêu tham số trên X_dev và trả về 3 chỉ số so sánh\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(improve_lgbm_with_optuna(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'baseline_cv_auc': 0.7802, 'tuned_cv_auc': 0.8169, 'test_roc_auc': 0.8589}",
+      "hints": [
+        "Giữ cùng `cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` cho cả baseline lẫn Optuna.",
+        "Truyền `random_state=42, n_jobs=1, verbose=-1` vào `LGBMClassifier`.",
+        "Sau khi kết thúc 15 trial, refit `Pipeline` với `study.best_params` trên `(X_dev, y_dev)`."
+      ],
+      "solution": "def improve_lgbm_with_optuna(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    def make_pipe(**kw) -> Pipeline:\n        prep = ColumnTransformer([(\"num\", SimpleImputer(strategy=\"median\"), num_cols), (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), cat_cols)])\n        return Pipeline([(\"prep\", prep), (\"clf\", lgb.LGBMClassifier(random_state=42, n_jobs=1, verbose=-1, **kw))])\n    base_cv = float(np.mean(cross_val_score(make_pipe(n_estimators=100, learning_rate=0.08, num_leaves=31), X_dev, y_dev, cv=cv, scoring=\"roc_auc\")))\n    def objective(trial: optuna.Trial) -> float:\n        pipe = make_pipe(\n            n_estimators=trial.suggest_int(\"n_estimators\", 50, 220),\n            learning_rate=trial.suggest_float(\"learning_rate\", 0.01, 0.20, log=True),\n            num_leaves=trial.suggest_int(\"num_leaves\", 5, 31),\n            min_child_samples=trial.suggest_int(\"min_child_samples\", 12, 45),\n        )\n        return float(np.mean(cross_val_score(pipe, X_dev, y_dev, cv=cv, scoring=\"roc_auc\")))\n    study = optuna.create_study(direction=\"maximize\", sampler=optuna.samplers.TPESampler(seed=42))\n    study.optimize(objective, n_trials=15, show_progress_bar=False)\n    best_pipe = make_pipe(**study.best_params).fit(X_dev, y_dev)\n    return {\"baseline_cv_auc\": round(base_cv, 4), \"tuned_cv_auc\": round(float(study.best_value), 4), \"test_roc_auc\": round(float(roc_auc_score(y_test, best_pipe.predict_proba(X_test)[:, 1])), 4)}",
+      "explanation": "Chỉ cần 15 trial có chủ đích vào các tham số điều chỉnh độ phức tạp lá (`num_leaves`, `min_child_samples`, `learning_rate`), `CV ROC-AUC` tăng mạnh từ `0.7802` lên `0.8169`.",
+      "rubric": [
+        "Đo cùng CV splitter cho baseline và Optuna.",
+        "Thiết kế không gian tìm kiếm thu hẹp độ phức tạp phù hợp dữ liệu bảng 640 dòng.",
+        "Nâng rõ rệt tuned_cv_auc so với baseline."
+      ]
+    }
+  ]
+}

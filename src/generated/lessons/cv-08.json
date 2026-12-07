@@ -2,96 +2,118 @@
   "id": "cv-08",
   "slug": "cv-image-classification",
   "course": "computer-vision",
-  "order": 8,
-  "title": "Phân loại ảnh bằng CNN",
-  "englishTitle": "Image Classification",
+  "order": 2,
+  "title": "Image Classification với torchvision",
+  "englishTitle": "Image Classification with torchvision",
   "difficulty": "intermediate",
-  "estimatedMinutes": 11,
+  "estimatedMinutes": 14,
   "prerequisites": [
     "cv-01",
     "dl-14",
     "ml-17"
   ],
   "tags": [
-    "classification",
-    "top-k",
-    "error-analysis"
+    "image-classification",
+    "torchvision",
+    "top-k"
   ],
   "sources": [
-    "cs231n",
-    "pytorch-docs"
+    "pytorch-docs",
+    "cs231n"
+  ],
+  "libraries": [
+    "torch",
+    "torchvision",
+    "scikit-learn",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Xây dựng pipeline phân loại ảnh hoàn chỉnh bằng torchvision.transforms.v2 và DataLoader.",
+    "Đánh giá bằng Accuracy, Top-k, Confusion Matrix và phân tích ảnh dự đoán sai."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Phân loại ảnh bằng CNN** là đường ống học sâu hoàn chỉnh đưa ảnh thô qua mạng tích chập để dự đoán một nhãn lớp cho toàn ảnh, kèm quy trình đánh giá đa chỉ số và truy tìm lỗi dữ liệu. Đây là khung chuẩn cho nhận diện sản phẩm, sàng lọc ảnh y khoa và kiểm tra chất lượng tự động.\n\nBản chất pipeline chuẩn nằm ở sự nhất quán qua bốn chặng: đồng bộ ảnh OpenCV `BGR` `(H, W, C)` `uint8` sang PyTorch `RGB` `(N, C, H, W)` `float32` và chuẩn hóa theo mean/std của riêng tập Train; đưa raw logits `(N, K)` vào `nn.CrossEntropyLoss` khi huấn luyện; dùng Softmax lúc đánh giá để tính **Top-1**, **Top-k**, **Macro-F1** và **Confusion Matrix**; cuối cùng xếp hạng mẫu sai có độ tự tin cao nhất để phân biệt nhầm lẫn tự nhiên với lỗi gán nhãn hoặc lỗi tiền xử lý.\n\nThay vì phụ thuộc một con số `Accuracy` đơn lẻ, việc kết hợp **Top-1 / Top-k** (độ phủ dự đoán) với **Macro-F1** (bình quân F1 đều giữa các lớp) bảo đảm không bỏ sót lớp thiểu số hay lỗi lệch phân phối.\n\n**Khi nào nên sử dụng:** Áp dụng cho mọi bài toán phân loại ảnh đa lớp, đặc biệt khi dữ liệu mất cân bằng hoặc các lớp dễ nhầm lẫn hình dạng. Tuyệt đối không tính `(mean, std)` trên tập Test để tránh rò rỉ dữ liệu, và khóa nhất quán hệ màu `RGB` giữa huấn luyện và suy luận.\n\n**Ví dụ đơn giản nhất:** Trong thực nghiệm `5` lớp hình học (`300` Train, `100` Val, `100` Test), mô hình CNN đúng `RGB` đạt `Top-1 = 0.7300`, `Top-2 = 0.9700` và `Macro-F1 = 0.7190`; ma trận nhầm lẫn chỉ ra `14` mẫu `red_square` bị đoán nhầm thành `red_circle`. Nếu quên đổi `BGR -> RGB` lúc kiểm thử, `Top-1` rớt thẳng xuống `0.1900`.\n\n![Sơ đồ quy trình phân loại ảnh bằng CNN, đánh giá Top-k và phân tích sai số](/diagrams/cv-08.svg)\n\n**Quan sát hình:** Bốn khối nối tiếp theo dõi dòng dữ liệu từ tiền xử lý `BGR -> RGB` chuẩn hóa theo tập Train, qua CNN xuất raw logits cho `CrossEntropyLoss`, sang Softmax tính `Top-1`/`Top-k`, tới bước xếp hạng mẫu sai tự tin cao.",
-    "core": "## Tiền xử lý tensor, Softmax ổn định số học và Cross-Entropy\n\nKhi làm việc đồng thời với OpenCV và PyTorch, bảng sau tóm tắt quy ước dữ liệu bắt buộc phải khớp từ lúc huấn luyện đến lúc suy luận:\n\n| Thư viện / Giai đoạn | Thứ tự kênh | Hình dạng tensor | Kiểu dữ liệu & miền giá trị |\n| --- | --- | --- | --- |\n| OpenCV (`cv2.imread`) | `BGR` | `(H, W, C)` | `uint8` trong `[0, 255]` |\n| NumPy / Pillow chuẩn | `RGB` | `(H, W, C)` hoặc `(N, H, W, C)` | `uint8` hoặc `float32` |\n| PyTorch / Torchvision | `RGB` | `(N, C, H, W)` | `float32` chuẩn hóa theo $(\\mu, \\sigma)$ |\n\nTheo quy ước từ `cv-01`, sau khi đảo `BGR -> RGB`, chia `255.0` về $x^{(01)}_{c,h,w} \\in [0, 1]$ và hoán vị trục, ta chuẩn hóa từng kênh $c \\in \\{0, 1, 2\\}$:\n\n$$\n\\tilde{x}_{c, h, w} = \\frac{x^{(01)}_{c, h, w} - \\mu_c}{\\sigma_c}\n$$\n\nKhi huấn luyện từ đầu, $\\mu, \\sigma$ phải tính **duy nhất trên tập Train** (tránh rò rỉ dữ liệu); khi dùng backbone tiền huấn luyện ImageNet, dùng đúng $\\mu = (0.485, 0.456, 0.406)$ và $\\sigma = (0.229, 0.224, 0.225)$. Một quy trình huấn luyện và kiểm định chuẩn gồm năm bước: chia tách phân tầng Train/Val/Test và khóa thống kê trên Train; đồng bộ pipeline `BGR -> RGB -> NCHW`; ghép CNN (`Conv2d(bias=False) -> BatchNorm2d -> ReLU -> MaxPool2d -> AdaptiveAvgPool2d -> Linear`); tối ưu `nn.CrossEntropyLoss` với `AdamW` và lưu checkpoint theo `val_top1`; cuối cùng đánh giá một lần trên Test kèm phân tích sai số.\n\nMạng CNN xuất raw logits $z^{(i)} \\in \\mathbb{R}^K$. Để tránh tràn số mũ, Softmax trừ giá trị lớn nhất $m^{(i)} = \\max_c z^{(i)}_c$ trước khi lấy $\\exp$, và hàm mất mát Cross-Entropy trên mini-batch $n$ mẫu phạt theo logarit âm xác suất lớp thật $y^{(i)}$:\n\n$$\n\\hat{p}^{(i)}_c = \\frac{\\exp\\big(z^{(i)}_c - m^{(i)}\\big)}{\\sum_{j=0}^{K-1} \\exp\\big(z^{(i)}_j - m^{(i)}\\big)}, \\qquad \\mathcal{L}_{\\text{CE}} = -\\frac{1}{n} \\sum_{i=1}^{n} \\ln \\hat{p}^{(i)}_{y^{(i)}}\n$$\n\nKhông bao giờ đặt `nn.Softmax(dim=1)` trước `nn.CrossEntropyLoss()`, vì `CrossEntropyLoss` đã tích hợp sẵn `LogSoftmax` và `NLLLoss`.\n\n## Thước đo Top-1, Top-k, hiệu chuẩn xác suất và phân tích sai số\n\nGọi $\\pi^{(i)} = (\\pi^{(i)}_1, \\dots, \\pi^{(i)}_K)$ là thứ tự các lớp xếp theo $\\hat{p}^{(i)}$ giảm dần, dự đoán hạng nhất là $\\hat{y}^{(i)} = \\pi^{(i)}_1$. Các chỉ số đánh giá từ `ml-17` được mở rộng cho phân loại ảnh đa lớp gồm:\n\n$$\n\\text{Top-1} = \\frac{1}{n} \\sum_{i=1}^{n} \\mathbb{I}\\big(\\hat{y}^{(i)} = y^{(i)}\\big), \\qquad \\text{Top-}k = \\frac{1}{n} \\sum_{i=1}^{n} \\mathbb{I}\\Big(y^{(i)} \\in \\{\\pi^{(i)}_1, \\dots, \\pi^{(i)}_k\\}\\Big)\n$$\n\n$$\n\\text{Macro-}F_1 = \\frac{1}{K} \\sum_{c=0}^{K-1} \\frac{2 \\cdot \\text{Precision}_c \\cdot \\text{Recall}_c}{\\text{Precision}_c + \\text{Recall}_c}\n$$\n\nTrong thực tế, khoảng cách giữa `Top-1` và `Top-5` (hoặc `Top-2` với ít lớp) cho biết mô hình đang đoán ngẫu nhiên hay chỉ nhầm giữa các lớp gần nhau. Tuy nhiên, **xác suất Softmax mặc định thường không được hiệu chuẩn (calibrated)**: mạng CNN tối ưu Cross-Entropy có xu hướng đẩy độ lớn logits lên cao, gây hiện tượng **quá tự tin** (ví dụ báo $p_{\\text{pred}} = 0.95$ dù tỷ lệ đúng thực tế chỉ quanh $0.75$). Vì thế chỉ nên dùng $p_{\\text{pred}}$ như điểm xếp hạng tương đối (hoặc hiệu chuẩn bằng Temperature Scaling trên Validation) chứ không mặc định là xác suất tuyệt đối.\n\nKhi xếp hạng tập mẫu sai $\\mathcal{E} = \\{i : \\hat{y}^{(i)} \\neq y^{(i)}\\}$ theo $p_{\\text{pred}}^{(i)}$ giảm dần, hai nhóm lỗi hiện rõ:\n- **Lỗi tự tin rất cao ($p_{\\text{pred}}$ lớn, trượt cả Top-$k$)**: Thường chỉ ra lỗi gán nhãn sai trong dữ liệu gốc, che khuất nặng hoặc lỗi tiền xử lý (như tráo kênh `BGR`/`RGB`).\n- **Lỗi biên mờ ($p_{\\text{pred}}$ gần $p_{\\text{true}}$, đúng trong Top-$k$)**: Phản ánh sự giao thoa hình học tự nhiên giữa hai lớp gần nhau, cải thiện bằng tăng cường dữ liệu (`cv-11`) hoặc độ phân giải cao hơn.\n\n## Ví dụ tính tay: Chuẩn hóa 5x5 và chỉ số 5 mẫu x 3 lớp\n\n1. **Chuẩn hóa pixel tâm `(2, 2)` từ OpenCV `BGR = [20, 40, 220]`**: Đổi sang `RGB = [220, 40, 20]`, chia `255.0` rồi chuẩn hóa theo ImageNet cho kênh R: $(220/255 - 0.485)/0.229 \\approx 1.6495$; kênh G: $(40/255 - 0.456)/0.224 \\approx -1.3354$; kênh B: $(20/255 - 0.406)/0.225 \\approx -1.4559$.\n2. **Đánh giá trên `5` mẫu x `3` lớp** với nhãn thật $y = [0, 1, 2, 1, 2]$ và logits $Z$: hàng 0 `[2,1,0]`, hàng 1 `[1,3,0]`, hàng 2 `[2,0,1]`, hàng 3 `[0,1,2]`, hàng 4 `[3,1,0]`:\n   - Softmax hàng 0 (trừ $m=2$): $[1, e^{-1}, e^{-2}]/1.5032 = [0.6652, 0.2447, 0.0900]$. Tương tự: mẫu 1 $[0.1142, 0.8438, 0.0420]$, mẫu 2 $[0.6652, 0.0900, 0.2447]$, mẫu 3 $[0.0900, 0.2447, 0.6652]$, mẫu 4 $[0.8438, 0.1142, 0.0420]$.\n   - Mẫu 0, 1 đúng Top-1 (`2/5 = 0.4000`); mẫu 2, 3 sai Top-1 nhưng nhãn thật đứng hạng nhì nên đúng Top-2 (`4/5 = 0.8000`); $\\mathcal{L}_{\\text{CE}} = -\\frac{1}{5}(\\ln 0.6652 + \\ln 0.8438 + \\ln 0.2447 + \\ln 0.2447 + \\ln 0.0420) = 1.3125$.\n   - Ma trận nhầm lẫn $3 \\times 3$ (hàng là thật, cột là dự đoán) có $\\text{Precision}_0 = 1/3, \\text{Recall}_0 = 1 \\implies F_{1,0} = 0.5000$; $\\text{Precision}_1 = 1, \\text{Recall}_1 = 0.5 \\implies F_{1,1} = 0.6667$; $\\text{TP}_2 = 0 \\implies F_{1,2} = 0.0000$. Trung bình ba lớp cho $\\text{Macro-}F_1 = 0.3889$. Mẫu `4` đứng đầu danh sách phân tích sai số với $p_{\\text{pred}} = 0.8438$ và $p_{\\text{true}} = 0.0420$.\n\n## Minh họa Softmax ổn định, Cross-Entropy và Top-k bằng NumPy\n\nĐoạn trích dưới đây từ `examples/computer-vision/cv-08.py` tính Softmax ổn định số học, Cross-Entropy loss cùng bộ chỉ số `Top-1` và `Top-k`:\n\n```python\ndef stable_softmax_and_ce(logits: np.ndarray, targets: np.ndarray) -> tuple[np.ndarray, float]:\n    \"\"\"Tính xác suất Softmax ổn định số học và Cross-Entropy loss trung bình.\"\"\"\n    z = np.asarray(logits, dtype=np.float64)\n    y = np.asarray(targets, dtype=np.int64)\n    shifted = z - np.max(z, axis=1, keepdims=True)\n    exp_z = np.exp(shifted)\n    probs = exp_z / np.sum(exp_z, axis=1, keepdims=True)\n    log_probs = shifted - np.log(np.sum(exp_z, axis=1, keepdims=True))\n    ce_loss = float(-np.mean(log_probs[np.arange(len(y)), y]))\n    return probs, ce_loss\n\n# Trích xuất dự đoán Top-1 và Top-k từ ma trận xác suất probs (N, C)\npreds = np.argmax(probs, axis=1)\ntop1_acc = float(np.mean(preds == y))\ntopk_indices = np.argsort(-probs, axis=1, kind=\"stable\")[:, :k]\ntopk_acc = float(np.mean(np.any(topk_indices == y[:, np.newaxis], axis=1)))\n```\n\n- Chạy trên ví dụ 5 mẫu x 3 lớp, hàm trả về đúng `CE Loss = 1.3125`, `Top-1 = 0.4000`, `Top-2 = 0.8000` và `Macro-F1 = 0.3889`.\n- Trên tập dữ liệu tổng hợp `500` ảnh `32 x 32` thuộc `5` lớp (chia `300/100/100`, có `3%` nhiễu nhãn và che khuất), mô hình `ImageClassifierCNN` đạt `Test Top-1 = 0.7300`, `Top-2 = 0.9700` và `Macro-F1 = 0.7190` (lớp `red_square` chỉ đạt `F1 = 0.414` do `14/20` mẫu nhầm sang `red_circle`, giải thích khoảng nhảy lên `Top-2 = 0.9700`).\n- Danh sách lỗi tự tin cao chỉ thẳng tới `sample=86` (`p_pred=0.982, in_top2=False`), đúng là mẫu bị nhiễu nhãn; khi cố tình quên bước `BGR -> RGB` trên tập Test, `Top-1` sụt từ `0.7300` xuống `0.1900` (tương đương đoán ngẫu nhiên).\n\n## Lỗi thường gặp\n\n- **Quên chuyển `BGR` sang `RGB` lúc suy luận**: Kênh Đỏ và Xanh dương bị đảo khiến độ chính xác rơi về mức ngẫu nhiên (`0.1900` trên 5 lớp) mà không hề báo lỗi.\n- **Đặt `nn.Softmax(dim=1)` trước `nn.CrossEntropyLoss()`**: Gây áp dụng `LogSoftmax` hai lần, làm biến dạng mất mát và suy giảm gradient.\n- **Tính `mean`, `std` trên toàn bộ tập dữ liệu trước khi chia Train/Test**: Gây rò rỉ dữ liệu phân phối tập kiểm tra vào bước chuẩn hóa.\n- **Chỉ nhìn `Top-1 Accuracy` trên dữ liệu khó hoặc mất cân bằng**: Dễ bỏ qua tình trạng sụp đổ một lớp (như `red_square` đạt `F1 = 0.414`) hoặc lỗi gán nhãn trong dữ liệu.",
-    "summary": "## Kiến thức cần nhớ\n\n- Đồng bộ pipeline tiền xử lý: OpenCV `BGR` `(H, W, C)` `uint8` -> đổi `RGB` -> chia `255.0` `float32` -> `(N, C, H, W)` -> chuẩn hóa theo $(\\mu, \\sigma)$ khóa trên tập Train.\n- CNN xuất raw logits `(N, K)` cho `nn.CrossEntropyLoss()`; chỉ áp dụng Softmax ổn định số học (trừ `max`) khi đánh giá hoặc lấy độ tự tin.\n- Kết hợp `Top-1`, `Top-k`, ma trận nhầm lẫn và `Macro-F1` để nhìn rõ cả độ chính xác hạng nhất lẫn nhầm lẫn giữa các lớp gần nhau.\n- Xác suất Softmax thường quá tự tin (chưa hiệu chuẩn); hãy xếp hạng các mẫu sai có $p_{\\text{pred}}$ cao nhất để truy tìm lỗi nhãn, che khuất hoặc lỗi tiền xử lý.",
-    "deep": "## Đào sâu: Gradient của Cross-Entropy và hiệu chuẩn nhiệt độ Softmax\n\nĐể hiểu vì sao không được gắn thêm `Softmax` trước `nn.CrossEntropyLoss()` và vì sao mạng CNN hay bị quá tự tin, ta xét đạo hàm của hàm mất mát Cross-Entropy $\\mathcal{L}_{\\text{CE}} = -\\ln \\hat{p}_y$ trực tiếp theo raw logits $z_c$ (sử dụng thủ thuật LogSumExp $\\mathcal{L}_{\\text{CE}} = \\ln \\sum_j e^{z_j} - z_y$):\n\n$$\n\\frac{\\partial \\mathcal{L}_{\\text{CE}}}{\\partial z_c} = \\frac{e^{z_c}}{\\sum_{j=0}^{K-1} e^{z_j}} - \\mathbb{I}(c = y) = \\hat{p}_c - \\mathbb{I}(c = y)\n$$\n\nBiểu thức gradient cực kỳ gọn đẹp này tuyến tính theo độ lệch xác suất $(\\hat{p}_c - \\mathbb{I}(c = y))$ và không bị triệt tiêu trừ khi $\\hat{p}_y \\to 1$. Nếu bạn chèn thêm một tầng `Softmax` trước `CrossEntropyLoss`, hàm mất mát sẽ tính `Softmax` lần thứ hai lên vector xác suất $\\hat{p} \\in (0, 1)^K$, bóp hẹp dải logits hiệu dụng vào `[0, 1]` và làm suy giảm biên độ gradient nghiêm trọng.\n\nMặt khác, chính dạng hàm mũ của Softmax khiến mạng phân loại dễ **quá tự tin**: ngay cả khi đã phân loại đúng 100% mẫu huấn luyện, việc nhân toàn bộ vector logits với hệ số $\\gamma > 1$ vẫn tiếp tục làm giảm $\\mathcal{L}_{\\text{CE}}$ về `0`, nên bộ tối ưu hóa đẩy chuẩn $\\lVert z \\rVert$ ngày càng lớn. Để **hiệu chuẩn xác suất** sau khi huấn luyện xong mà không làm thay đổi thứ hạng dự đoán `Top-1` hay `Top-k`, phương pháp **Temperature Scaling** chia logits cho một tham số nhiệt độ dương $T > 0$ tối ưu trên tập Validation:\n\n$$\n\\hat{p}_c(T) = \\frac{\\exp(z_c / T)}{\\sum_{j=0}^{K-1} \\exp(z_j / T)}\n$$\n\nVới $T > 1$, phân phối xác suất được làm mềm bớt để giảm sai số hiệu chuẩn kỳ vọng (**ECE**, Expected Calibration Error, đo khoảng cách giữa độ tự tin trung bình và độ chính xác thực tế trong từng khoảng xác suất) trong khi giữ nguyên tuyệt đối thứ tự `argmax` và `Top-k`.\n\n## Tài liệu tham khảo\n\n- Bài giảng *CS231n: Deep Learning for Computer Vision* (nguồn `cs231n`), *Image Classification* và *Convolutional Neural Networks* tại https://cs231n.stanford.edu/.\n- Tài liệu chính thức *PyTorch Documentation* (nguồn `pytorch-docs`), *CrossEntropyLoss*, *Softmax* và *Training a Classifier* tại https://docs.pytorch.org/tutorials/beginner/blitz/cifar10_tutorial.html."
+    "quick": "## Bài toán thực tế\n\nPhân loại ảnh là nền tảng cho hàng loạt hệ thống AI trong thực tế: phân loại sản phẩm lỗi trên dây chuyền sản xuất, sàng lọc ảnh X-quang theo nhóm bệnh lý, hoặc gắn thẻ danh mục sản phẩm thương mại điện tử. Khi bước vào triển khai thực tế, thách thức không chỉ là thiết kế mạng CNN, mà là tổ chức thư mục ảnh chuẩn (`ImageFolder`), nạp dữ liệu theo mini-batch (`DataLoader`), biến đổi ảnh đồng bộ (`transforms.v2`), chọn metric phù hợp khi các lớp dễ nhầm nhau (`Top-1`, `Top-k`, `Macro-F1`, `Confusion Matrix`) và truy tìm nguyên nhân từ các ca dự đoán sai tự tin cao.\n\n## Lý thuyết đủ dùng\n\nMột đường ống Image Classification chuẩn với `torchvision` nối liền bốn chặng:\n\n1. **Đọc ảnh và biến đổi đồng bộ (`ImageFolder` + `transforms.v2`):** Khi ảnh xếp theo cấu trúc `<root>/<class_name>/image.png`, `ImageFolder` tự ánh xạ tên thư mục thành chỉ số lớp (`class_to_idx`) và áp dụng chuỗi `v2.Resize -> v2.ToImage -> v2.ToDtype(float32, scale=True) -> v2.Normalize(mean, std)`. Bộ `(mean, std)` bắt buộc tính **duy nhất trên tập Train** (hoặc dùng thống kê ImageNet nếu fine-tune pretrained model).\n2. **Hàm mất mát trên raw logits:** CNN trả về raw logits $z^{(i)} \\in \\mathbb{R}^K$ cho $K$ lớp. Để tránh tràn số mũ, Softmax dịch chuyển theo $m^{(i)} = \\max_c z^{(i)}_c$ và `nn.CrossEntropyLoss()` nhận trực tiếp raw logits (tuyệt đối không gắn thêm `nn.Softmax` trước loss):\n\n$$\n\\hat{p}^{(i)}_c = \\frac{\\exp(z^{(i)}_c - m^{(i)})}{\\sum_{j=0}^{K-1} \\exp(z^{(i)}_j - m^{(i)})}, \\qquad \\mathcal{L}_{\\text{CE}} = -\\frac{1}{n} \\sum_{i=1}^{n} \\ln \\hat{p}^{(i)}_{y^{(i)}}\n$$\n\n3. **Đánh giá `Top-1`, `Top-k` và `Macro-F1`:** Với $\\pi^{(i)}_1, \\dots, \\pi^{(i)}_K$ là các lớp xếp theo xác suất giảm dần:\n\n$$\n\\text{Top-1} = \\frac{1}{n} \\sum_{i=1}^{n} \\mathbb{I}(\\pi^{(i)}_1 = y^{(i)}), \\qquad \\text{Top-}k = \\frac{1}{n} \\sum_{i=1}^{n} \\mathbb{I}(y^{(i)} \\in \\{\\pi^{(i)}_1, \\dots, \\pi^{(i)}_k\\})\n$$\n\n4. **Phân tích sai số (Error Analysis):** Xếp hạng các mẫu đoán sai theo độ tự tin $p_{\\text{pred}}$ giảm dần giúp tách ngay hai nguyên nhân: lỗi tự tin cực cao và trượt cả Top-k thường do gán nhầm nhãn hoặc sai tiền xử lý (`BGR` vs `RGB`), còn lỗi lệch biên ($p_{\\text{pred}}$ gần $p_{\\text{true}}$, lọt Top-k) phản ánh sự tương đồng hình dạng giữa các lớp.\n\n![Sơ đồ quy trình phân loại ảnh bằng CNN, đánh giá Top-k và phân tích sai số](/diagrams/cv-08.svg)\n\n**Quan sát hình:** Bốn khối nối tiếp theo dõi luồng dữ liệu từ tiền xử lý `BGR -> RGB` chuẩn hóa theo tập Train, qua mạng CNN xuất raw logits cho `CrossEntropyLoss`, sang Softmax tính `Top-1`/`Top-k` và Confusion Matrix, tới bước lọc các ca sai tự tin cao để truy tìm lỗi.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Dùng quy ước `ImageFolder` + `DataLoader` + `CrossEntropyLoss` kết hợp bộ metric `Top-1`, `Top-k`, `Macro-F1` cho mọi bài toán phân loại đơn nhãn từ vài nghìn tới hàng triệu ảnh.\n- **Không nên dùng:** Nếu một bức ảnh chứa đồng thời nhiều đối tượng thuộc các lớp khác nhau cần gán nhiều nhãn một lúc, phải chuyển sang phân loại đa nhãn với `BCEWithLogitsLoss`, hoặc chuyển sang Object Detection (`cv-12`, `cv-13`) nếu cần biết vị trí từng vật thể.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` ([tài liệu](https://pytorch.org/docs/stable/)) | Dựng CNN, tối ưu `CrossEntropyLoss`, nạp batch qua `DataLoader` | `nn.Conv2d`, `nn.CrossEntropyLoss`, `DataLoader`, `TensorDataset` | Tensor `(N, 3, H, W)` -> logits `(N, K)` | Đặt thêm `nn.Softmax` trước `CrossEntropyLoss` làm suy giảm gradient | PyTorch Lightning để giảm boilerplate |\n| `torchvision` ([tài liệu](https://pytorch.org/vision/stable/)) | Đọc dataset theo thư mục, biến đổi `v2` và backbone chuẩn | `datasets.ImageFolder`, `transforms.v2`, `models.resnet18` | Thư mục ảnh -> `(batch_x, batch_y)` | Test offline dùng `weights=None`, thực tế dùng `ResNet18_Weights.DEFAULT` | `timm` cho nhiều backbone mới |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/model_evaluation.html)) | Chia tập phân tầng, tính `Macro-F1` và ma trận nhầm lẫn | `train_test_split(..., stratify=y)`, `confusion_matrix`, `f1_score` | Nhãn thật `y` & dự đoán -> bảng chỉ số | Quên `stratify=y` làm lệch tỷ lệ lớp ở Validation/Test | Tự tính bằng NumPy `np.bincount` |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ ảnh kiểm tra nhãn và Confusion Matrix | `plt.imshow`, `plt.subplots` | Mảng `RGB` / ma trận -> biểu đồ | Quên `plt.close()` trong vòng lặp nhiều biểu đồ | `seaborn.heatmap` cho ma trận lớn |\n\n## Workflow thực tế\n\n1. **Chia tách dữ liệu phân tầng trước mọi biến đổi:** Dùng `train_test_split(..., stratify=y)` chia Train/Val/Test và chỉ tính `(mean, std)` trên tập Train để tránh data leakage.\n2. **Tổ chức `Dataset` & `DataLoader` với `transforms.v2`:** Đọc ảnh từ `ImageFolder` (hoặc custom `Dataset` cho ảnh OpenCV `BGR` đã đổi `BGR2RGB`), dùng `shuffle=True` cho `train_loader` và `shuffle=False` cho `val_loader`/`test_loader`.\n3. **Huấn luyện chuẩn và lưu mô hình tốt nhất theo Validation:** Gọi `model.train()` khi lặp batch tối ưu `nn.CrossEntropyLoss` trên raw logits; chuyển `model.eval()` và `with torch.no_grad():` khi đo `val_top1` để chọn checkpoint.\n4. **Đánh giá một lần trên Test & phân tích sai số:** Báo cáo `Top-1`, `Top-k`, `Macro-F1`, `Confusion Matrix` từng lớp và kiểm tra Top mẫu sai có độ tự tin cao nhất để phát hiện lỗi nhãn hoặc lỗi kênh màu `BGR/RGB`.",
+    "summary": "## Tổng kết nhanh\n\n- **Tổ chức dữ liệu chuẩn torchvision:** `ImageFolder` + `transforms.v2` + `DataLoader` giúp tách bạch rõ biến đổi đầu vào, trộn batch trên Train và đánh giá xác định trên Val/Test.\n- **Không gắn `Softmax` trước `CrossEntropyLoss`:** CNN chỉ xuất raw logits `(N, K)`; Softmax ổn định số học (trừ `max`) chỉ dùng khi đọc xác suất dự đoán.\n- **Bộ metric đa chiều thay vì chỉ Accuracy:** Kết hợp `Top-1`, `Top-k`, `Confusion Matrix` và `Macro-F1` phát hiện ngay tình trạng hai lớp nhầm lẫn qua lại (như `Top-1` vừa phải nhưng `Top-2` rất cao).\n- **Truy vết lỗi bằng Error Analysis và kiểm chứng `BGR -> RGB`:** Soi các ca sai tự tin cao giúp lật mặt lỗi nhãn dữ liệu, còn tráo `BGR/RGB` lúc suy luận khiến `Top-1` tụt thẳng về mức đoán ngẫu nhiên.",
+    "practice": "## Giải thích code mẫu theo khối\n\nToàn bộ thí nghiệm phân loại ảnh chạy CPU trong [cv-08.py](file:///examples/computer-vision/cv-08.py) (và notebook [cv-08.ipynb](file:///notebooks/computer-vision/cv-08.ipynb)) gồm bốn khối hàm nối tiếp:\n\n1. **Khối `bgr_rgb_tensor_prep` (`bgr_uint8_to_nchw_float32`, `demo_5x5_bgr_to_nchw`):** Kiểm tra đầu vào `uint8`, đảo kênh `BGR -> RGB`, chuyển `(N, H, W, 3)` sang `(N, 3, H, W)` `float32`, chuẩn hóa theo `(mean, std)` và đối chiếu số liệu trên lưới `5x5`.\n2. **Khối `hand_worked_metrics` (`stable_softmax_and_ce`, `compute_classification_report`):** Cài đặt từ đầu bằng NumPy Softmax ổn định số học, Cross-Entropy, `Top-1`, `Top-k`, `Confusion Matrix`, `Precision/Recall/F1` từng lớp và xếp hạng danh sách `top_errors`, kiểm chứng trên bảng `5 mẫu x 3 lớp`.\n3. **Khối `cnn_classifier_pipeline` (`ImageClassifierCNN`, `train_and_evaluate_pipeline`):** Sinh `500` ảnh tổng hợp `5` lớp (`300/100/100`), minh họa đọc ảnh từ thư mục tạm bằng `torchvision.datasets.ImageFolder` + `DataLoader` + `transforms.v2`, kiểm tra shape `resnet18(weights=None)` offline (kèm chú thích dùng `ResNet18_Weights.DEFAULT` thực tế), và huấn luyện `ImageClassifierCNN` qua `DataLoader` trong `12` epoch.\n4. **Khối `topk_and_error_analysis` (`evaluate_test_and_bgr_trap`):** Đánh giá mô hình tốt nhất trên tập Test `100` ảnh, in ma trận nhầm lẫn `5x5`, liệt kê `4` ca sai tự tin cao nhất và thực nghiệm truyền nhầm ảnh `BGR` chưa đảo kênh để đo độ sụt giảm.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/computer-vision/cv-08.py` với `SEED = 42`, output thực tế ghi nhận:\n\n1. **Kiểm chứng tay `5x5` và bảng `5 mẫu x 3 lớp`:**\n   - Pixel tâm `BGR = [20, 40, 220]` đổi đúng sang `RGB = [220, 40, 20]` và chuẩn hóa ImageNet thành `[1.6495, -1.3354, -1.4559]`.\n   - Bảng `5` mẫu cho `CE Loss = 1.3125`, `Top-1 = 0.4000`, `Top-2 = 0.8000`, `Macro-F1 = 0.3889`; mẫu `4` (`true=2 -> pred=0`) dẫn đầu lỗi tự tin cao với `pred_prob = 0.8438`, `in_topk = False`.\n2. **Kiểm chứng `ImageFolder`, `ResNet-18` và huấn luyện `12` epoch:**\n   - `ImageFolder` trên `10` ảnh tạm nạp đúng `class_to_idx` cho `5` lớp, `DataLoader(batch_size=4)` xuất `(4, 3, 32, 32)` và `ResNet-18 (weights=None)` xuất logits `(2, 5)`.\n   - Validation `Top-1` tăng từ `0.5000` (epoch 1) lên `0.6200` (epoch 12), với `val_top2 = 0.9500`.\n3. **Đánh giá Test (`100` ảnh) và phân tích lỗi:**\n   - **Đúng `RGB`:** `Test loss = 0.7177`, `Top-1 = 0.6100`, `Top-2 = 0.9600`, `Macro-F1 = 0.5901`. Ma trận nhầm lẫn cho thấy `green_square` đạt `F1 = 0.905`, còn cặp cùng màu đỏ `red_circle` (`10/21` nhầm sang `red_square`) và `red_square` (`13/20` nhầm sang `red_circle`) là nguyên nhân chính khiến `Top-1 = 0.6100` trong khi `Top-2` vọt lên `0.9600`.\n   - **Mẫu sai tự tin cao nhất:** `sample=86` (`true=blue_triangle -> pred=green_square`, `p_pred=0.998, in_top2=False`) phát hiện đúng ca bị nhiễu nhãn hoặc che khuất nặng; các ca `90, 48, 55` nhầm giữa `blue_triangle` và `blue_circle` đều nằm trong `Top-2` (`in_top2=True`).\n   - **Bẫy quên `BGR -> RGB`:** `Top-1` và `Top-2` cùng rơi thẳng xuống `0.1900` (`Macro-F1 = 0.1854`), tương đương đoán ngẫu nhiên `1/5`.\n\n## Ghi chú triển khai thực tế\n\n- **Tránh tải weights từ mạng trong môi trường offline/CI:** Dùng `weights=None` khi chạy unit test kiểm tra kiến trúc/shape; khi huấn luyện thực tế hoặc fine-tune, bật `weights=tv_models.ResNet18_Weights.DEFAULT` và sử dụng đúng bộ `weights.transforms()` đi kèm.\n- **Đừng trộn biến đổi ngẫu nhiên vào `val_loader` / `test_loader`:** `ImageFolder` cho tập Validation/Test chỉ được phép dùng chuỗi cố định (`Resize -> ToImage -> ToDtype -> Normalize`) và giữ `shuffle=False` để ma trận nhầm lẫn và chỉ số Error Analysis khớp đúng chỉ số từng tệp ảnh (`dataset.samples[idx]`).\n- **Tối ưu tốc độ đọc ảnh trên CPU:** Khi dataset lớn chứa hàng chục nghìn tệp `.jpg`/`.png`, đặt `num_workers > 0` và `pin_memory=True` (khi dùng GPU) trong `DataLoader` để luồng đọc ảnh từ đĩa không làm nghẽn quá trình huấn luyện.\n\n## AI Coding Practice\n\n```text\nTôi có một bộ ảnh phân loại được tổ chức theo cấu trúc ImageFolder (train/ và val/ chứa thư mục con theo tên lớp).\nHãy viết script PyTorch + torchvision đầy đủ:\n1. Dùng torchvision.transforms.v2 tạo pipeline train_tf (có tăng cường nhẹ) và eval_tf (chỉ Resize, ToImage, ToDtype(float32, scale=True), Normalize ImageNet).\n2. Nạp datasets.ImageFolder và DataLoader (shuffle=True cho train, shuffle=False cho val).\n3. Khởi tạo resnet18 (cho phép tham số weights=None khi test offline hoặc ResNet18_Weights.DEFAULT trong thực tế) và thay lớp fc khớp số lớp.\n4. Viết vòng lặp đánh giá trả về Top-1, Top-2 (hoặc Top-k), Confusion Matrix, Macro-F1 và danh sách 5 ảnh sai có p_pred cao nhất kèm đường dẫn file ảnh.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `ImageFolder` cho tập Validation/Test có tách riêng `eval_tf` không chứa phép biến đổi ngẫu nhiên và đặt `shuffle=False` không?\n- [ ] Đầu ra của mô hình đi vào `nn.CrossEntropyLoss()` có phải raw logits (không gắn thêm `nn.Softmax`) không?\n- [ ] Khối đánh giá có gọi `model.eval()` và `with torch.no_grad():` trước khi tính Softmax và Top-k không?\n- [ ] Hàm phân tích lỗi có truy ngược đúng `dataset.samples[global_idx]` mà không bị lệch chỉ số do `shuffle=True` không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nĐể hiểu vì sao không được gắn thêm `Softmax` trước `nn.CrossEntropyLoss()` và vì sao mạng CNN hay bị quá tự tin, ta xét đạo hàm của hàm mất mát Cross-Entropy $\\mathcal{L}_{\\text{CE}} = -\\ln \\hat{p}_y$ trực tiếp theo raw logits $z_c$ (sử dụng thủ thuật LogSumExp $\\mathcal{L}_{\\text{CE}} = \\ln \\sum_j e^{z_j} - z_y$):\n\n$$\n\\frac{\\partial \\mathcal{L}_{\\text{CE}}}{\\partial z_c} = \\frac{e^{z_c}}{\\sum_{j=0}^{K-1} e^{z_j}} - \\mathbb{I}(c = y) = \\hat{p}_c - \\mathbb{I}(c = y)\n$$\n\nBiểu thức gradient này tuyến tính theo độ lệch xác suất $(\\hat{p}_c - \\mathbb{I}(c = y))$ và không bị triệt tiêu trừ khi $\\hat{p}_y \\to 1$. Nếu chèn thêm một tầng `Softmax` trước `CrossEntropyLoss`, hàm mất mát sẽ tính `Softmax` lần thứ hai lên vector xác suất $\\hat{p} \\in (0, 1)^K$, bóp hẹp dải logits hiệu dụng vào `[0, 1]` và làm suy giảm biên độ gradient nghiêm trọng.\n\nMặt khác, dạng hàm mũ của Softmax khiến mạng phân loại dễ **quá tự tin**: ngay cả khi đã phân loại đúng `100%` mẫu huấn luyện, nhân toàn bộ vector logits với hệ số $\\gamma > 1$ vẫn tiếp tục kéo $\\mathcal{L}_{\\text{CE}} \\to 0$, nên bộ tối ưu hóa đẩy chuẩn $\\lVert z \\rVert$ ngày càng lớn. Để **hiệu chuẩn xác suất** sau khi huấn luyện xong mà không làm thay đổi thứ hạng `Top-1` hay `Top-k`, kỹ thuật **Temperature Scaling** chia logits cho tham số nhiệt độ $T > 0$ tối ưu trên tập Validation:\n\n$$\n\\hat{p}_c(T) = \\frac{\\exp(z_c / T)}{\\sum_{j=0}^{K-1} \\exp(z_j / T)}\n$$\n\nVới $T > 1$, phân phối xác suất được làm mềm bớt để giảm sai số hiệu chuẩn kỳ vọng (ECE), đồng thời giữ nguyên tuyệt đối thứ tự `argmax` và `Top-k`.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch & Torchvision Developers (`pytorch-docs`), *`ImageFolder`, `transforms.v2`, `CrossEntropyLoss` & Training a Classifier*, https://docs.pytorch.org/vision/stable/generated/torchvision.datasets.ImageFolder.html.\n- Stanford University (`cs231n`), *CS231n: Convolutional Neural Networks for Visual Recognition (Image Classification)*, https://cs231n.stanford.edu/.\n- scikit-learn Developers (`sklearn`), *Model evaluation: classification metrics (`confusion_matrix`, `f1_score`)*, https://scikit-learn.org/stable/modules/model_evaluation.html."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Tiền xử lý tensor, Softmax ổn định số học và Cross-Entropy",
-        "id": "tien-xu-ly-tensor-softmax-on-dinh-so-hoc-va-cross-entropy"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Thước đo Top-1, Top-k, hiệu chuẩn xác suất và phân tích sai số",
-        "id": "thuoc-do-top-1-top-k-hieu-chuan-xac-suat-va-phan-tich-sai-so"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ tính tay: Chuẩn hóa 5x5 và chỉ số 5 mẫu x 3 lớp",
-        "id": "vi-du-tinh-tay-chuan-hoa-5x5-va-chi-so-5-mau-x-3-lop"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Minh họa Softmax ổn định, Cross-Entropy và Top-k bằng NumPy",
-        "id": "minh-hoa-softmax-on-dinh-cross-entropy-va-top-k-bang-numpy"
-      },
-      {
-        "level": 2,
-        "text": "Lỗi thường gặp",
-        "id": "loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Gradient của Cross-Entropy và hiệu chuẩn nhiệt độ Softmax",
-        "id": "dao-sau-gradient-cua-cross-entropy-va-hieu-chuan-nhiet-do-softmax"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 380,
-    "coreWords": 1304,
-    "deepWords": 365,
-    "defaultWords": 1684,
-    "totalWords": 2049,
-    "quickMinutes": 4,
-    "coreMinutes": 12
+    "quickWords": 888,
+    "summaryWords": 141,
+    "practiceWords": 697,
+    "deepWords": 331,
+    "defaultWords": 1029,
+    "totalWords": 2057,
+    "quickMinutes": 7,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/cv-08.svg",
   "quizzes": [
@@ -145,6 +167,7 @@
   "exercises": [
     {
       "id": "cv-08-ex1",
+      "exerciseType": "apply",
       "title": "Chuẩn hóa ảnh BGR sang NCHW và đánh giá Top-k, Macro-F1, phân tích sai số",
       "prompt": "Viết hai hàm `bgr_uint8_to_nchw_float32(images_bgr, mean, std)` và `evaluate_topk_and_errors(logits, targets, k=2, top_errors=3)` bằng NumPy. Hàm đầu nhận mảng ảnh BGR kiểu `uint8` dạng `(H, W, 3)` hoặc `(N, H, W, 3)`, đảo sang thứ tự RGB, chia `255.0` về `float32`, hoán vị sang `(N, 3, H, W)` và chuẩn hóa theo `(mean, std)`. Hàm thứ hai nhận ma trận raw logits `(N, C)` (`C >= 2`) và vector nhãn nguyên `targets` `(N,)`, tính Softmax ổn định số học (trừ `max` theo từng hàng), Cross-Entropy loss trung bình, `top1_acc`, `topk_acc`, ma trận nhầm lẫn `(C, C)`, `macro_f1` và danh sách `top_errors` gồm các mẫu sai sắp xếp theo xác suất dự đoán giảm dần (hòa thì tăng dần theo `index`). Cả hai hàm phải kiểm tra đầu vào hợp lệ và ném `ValueError` nếu vi phạm.",
       "starterCode": "import numpy as np\n\ndef bgr_uint8_to_nchw_float32(\n    images_bgr: np.ndarray,\n    mean: tuple[float, float, float] | np.ndarray = (0.485, 0.456, 0.406),\n    std: tuple[float, float, float] | np.ndarray = (0.229, 0.224, 0.225),\n) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef evaluate_topk_and_errors(\n    logits: np.ndarray,\n    targets: np.ndarray,\n    k: int = 2,\n    top_errors: int = 3,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\npatch_bgr = np.full((5, 5, 3), fill_value=[120, 60, 30], dtype=np.uint8)\npatch_bgr[1:4, 1:4] = np.array([20, 40, 220], dtype=np.uint8)\ntensor_out = bgr_uint8_to_nchw_float32(patch_bgr)\n\nlogits_sample = np.array(\n    [[2.0, 1.0, 0.0], [1.0, 3.0, 0.0], [2.0, 0.0, 1.0], [0.0, 1.0, 2.0], [3.0, 1.0, 0.0]],\n    dtype=np.float64,\n)\ntargets_sample = np.array([0, 1, 2, 1, 2], dtype=np.int64)\nmetrics = evaluate_topk_and_errors(logits_sample, targets_sample, k=2, top_errors=2)\n\nprint(\"nchw_shape:\", tensor_out.shape)\nprint(\"center_rgb_norm:\", [round(float(v), 4) for v in tensor_out[0, :, 2, 2]])\nprint(\"top1_acc:\", metrics[\"top1_acc\"])\nprint(\"topk_acc:\", metrics[\"topk_acc\"])\nprint(\"macro_f1:\", metrics[\"macro_f1\"])\nprint(\"top_errors:\", metrics[\"top_errors\"])",
@@ -156,10 +179,49 @@
         "Với các mẫu sai (`preds != y`), tạo danh sách dict gồm `index`, `true`, `pred`, `pred_prob`, `true_prob` và sắp xếp bằng `key=lambda item: (-item['pred_prob'], item['index'])`."
       ],
       "solution": "import numpy as np\n\ndef bgr_uint8_to_nchw_float32(\n    images_bgr: np.ndarray,\n    mean: tuple[float, float, float] | np.ndarray = (0.485, 0.456, 0.406),\n    std: tuple[float, float, float] | np.ndarray = (0.229, 0.224, 0.225),\n) -> np.ndarray:\n    arr = np.asarray(images_bgr)\n    if arr.ndim == 3:\n        arr = arr[np.newaxis, ...]\n    if arr.ndim != 4 or arr.shape[0] == 0 or arr.shape[1] == 0 or arr.shape[2] == 0 or arr.shape[-1] != 3:\n        raise ValueError(\"images_bgr phải có dạng (H, W, 3) hoặc (N, H, W, 3) khác rỗng.\")\n    if arr.dtype != np.uint8:\n        raise ValueError(\"images_bgr phải có kiểu uint8 trong đoạn [0, 255].\")\n    mean_arr = np.asarray(mean, dtype=np.float32)\n    std_arr = np.asarray(std, dtype=np.float32)\n    if mean_arr.shape != (3,) or std_arr.shape != (3,) or np.any(std_arr <= 0):\n        raise ValueError(\"mean và std phải có dạng (3,) và mọi phần tử std > 0.\")\n    rgb_float = arr[..., ::-1].astype(np.float32) / 255.0\n    nchw = np.transpose(rgb_float, (0, 3, 1, 2))\n    return (nchw - mean_arr.reshape(1, 3, 1, 1)) / std_arr.reshape(1, 3, 1, 1)\n\ndef evaluate_topk_and_errors(\n    logits: np.ndarray,\n    targets: np.ndarray,\n    k: int = 2,\n    top_errors: int = 3,\n) -> dict[str, object]:\n    z = np.asarray(logits, dtype=np.float64)\n    y = np.asarray(targets, dtype=np.int64)\n    if z.ndim != 2 or z.shape[0] == 0 or z.shape[1] < 2:\n        raise ValueError(\"logits phải có dạng (N, C) với N >= 1 và C >= 2.\")\n    n_samples, n_classes = z.shape\n    if y.shape != (n_samples,) or np.any(y < 0) or np.any(y >= n_classes):\n        raise ValueError(\"targets phải là vector 1 chiều độ dài N nằm trong [0, C - 1].\")\n    if not (1 <= k <= n_classes):\n        raise ValueError(\"k phải thỏa mãn 1 <= k <= C.\")\n    if top_errors < 0:\n        raise ValueError(\"top_errors phải >= 0.\")\n    shifted = z - np.max(z, axis=1, keepdims=True)\n    exp_z = np.exp(shifted)\n    probs = exp_z / np.sum(exp_z, axis=1, keepdims=True)\n    log_probs = shifted - np.log(np.sum(exp_z, axis=1, keepdims=True))\n    ce_loss = float(-np.mean(log_probs[np.arange(n_samples), y]))\n    preds = np.argmax(probs, axis=1)\n    top1_acc = float(np.mean(preds == y))\n    topk_indices = np.argsort(-probs, axis=1, kind=\"stable\")[:, :k]\n    topk_hits = np.any(topk_indices == y[:, np.newaxis], axis=1)\n    topk_acc = float(np.mean(topk_hits))\n    cm = np.zeros((n_classes, n_classes), dtype=np.int64)\n    for true_lbl, pred_lbl in zip(y, preds):\n        cm[true_lbl, pred_lbl] += 1\n    f1_scores = []\n    for c in range(n_classes):\n        tp = cm[c, c]\n        fp = int(np.sum(cm[:, c]) - tp)\n        fn = int(np.sum(cm[c, :]) - tp)\n        prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0\n        rec = tp / (tp + fn) if (tp + fn) > 0 else 0.0\n        f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0\n        f1_scores.append(float(f1))\n    macro_f1 = float(np.mean(f1_scores))\n    wrong_indices = np.where(preds != y)[0]\n    errors_sorted = sorted(\n        (\n            {\n                \"index\": int(idx),\n                \"true\": int(y[idx]),\n                \"pred\": int(preds[idx]),\n                \"pred_prob\": round(float(probs[idx, preds[idx]]), 4),\n                \"true_prob\": round(float(probs[idx, y[idx]]), 4),\n            }\n            for idx in wrong_indices\n        ),\n        key=lambda item: (-item[\"pred_prob\"], item[\"index\"]),\n    )\n    return {\n        \"loss\": round(ce_loss, 4),\n        \"top1_acc\": round(top1_acc, 4),\n        \"topk_acc\": round(topk_acc, 4),\n        \"macro_f1\": round(macro_f1, 4),\n        \"confusion_matrix\": cm.tolist(),\n        \"top_errors\": errors_sorted[:top_errors],\n    }",
+      "explanation": "Chuẩn hóa ảnh `BGR -> RGB` rồi `NCHW` bảo đảm thứ tự kênh khớp với bộ lọc đã học, còn kết hợp Top-k và lọc mẫu sai tự tin cao giúp phát hiện lỗi gán nhãn hoặc nhầm lớp chủ lực.",
       "rubric": [
         "Kiểm tra đầy đủ số chiều, kiểu uint8, giá trị std > 0, miền nhãn hợp lệ và khoảng giá trị của k.",
         "Đảo đúng kênh BGR sang RGB, chuyển chính xác trục từ (N, H, W, 3) sang (N, 3, H, W) float32 chuẩn hóa theo từng kênh.",
         "Tính đúng Softmax ổn định số học, Cross-Entropy, Top-1, Top-k, ma trận nhầm lẫn, Macro-F1 và sắp xếp đúng các mẫu sai có độ tự tin cao nhất."
+      ]
+    },
+    {
+      "id": "cv-08-ex2",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Đọc Confusion Matrix và tìm cặp lớp nhầm lẫn nhiều nhất",
+      "prompt": "Viết hàm `analyze_confusion_matrix_errors(cm, class_names)` tính F1 từng lớp và `macro_f1` từ ma trận nhầm lẫn vuông `cm` (hàng là nhãn thật, cột là nhãn dự đoán), đồng thời xác định cặp ngoài đường chéo bị nhầm nhiều nhất dạng `(true_name, pred_name, count)`. Mọi chỉ số làm tròn `4` chữ số thập phân.",
+      "starterCode": "import numpy as np\n\ndef analyze_confusion_matrix_errors(\n    cm: np.ndarray,\n    class_names: list[str],\n) -> dict[str, object]:\n    # Tính per_class_f1, macro_f1 và cặp (true_name, pred_name, count) lớn nhất ngoài đường chéo\n    pass\n\ncm_ex2 = np.array([[11, 0, 10], [0, 18, 2], [13, 0, 7]], dtype=np.int64)\nprint(\"ex2:\", analyze_confusion_matrix_errors(cm_ex2, [\"red_circle\", \"blue_circle\", \"red_square\"]))",
+      "sampleInput": "cm_ex2 3x3 cho 3 lớp ['red_circle', 'blue_circle', 'red_square']",
+      "sampleOutput": "ex2: {'per_class_f1': {'red_circle': 0.4889, 'blue_circle': 0.9474, 'red_square': 0.359}, 'macro_f1': 0.5984, 'worst_confusion': ('red_square', 'red_circle', 13)}",
+      "hints": [
+        "Từ `cm`, `tp = mat[i, i]`, `fp = mat[:, i].sum() - tp`, `fn = mat[i, :].sum() - tp`.",
+        "Tạo bản sao `off_diag = mat.copy()`, điền đường chéo bằng `-1` rồi dùng `np.unravel_index(np.argmax(off_diag), off_diag.shape)`."
+      ],
+      "solution": "import numpy as np\n\ndef analyze_confusion_matrix_errors(\n    cm: np.ndarray,\n    class_names: list[str],\n) -> dict[str, object]:\n    mat = np.asarray(cm, dtype=np.int64)\n    if mat.ndim != 2 or mat.shape[0] != mat.shape[1] or mat.shape[0] != len(class_names):\n        raise ValueError(\"Ma trận nhầm lẫn phải vuông và khớp độ dài class_names.\")\n    f1s: dict[str, float] = {}\n    for i, name in enumerate(class_names):\n        tp = int(mat[i, i])\n        fp = int(mat[:, i].sum() - tp)\n        fn = int(mat[i, :].sum() - tp)\n        prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0\n        rec = tp / (tp + fn) if (tp + fn) > 0 else 0.0\n        f1s[name] = round((2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0, 4)\n\n    off_diag = mat.copy()\n    np.fill_diagonal(off_diag, -1)\n    r_idx, c_idx = np.unravel_index(int(np.argmax(off_diag)), off_diag.shape)\n    return {\n        \"per_class_f1\": f1s,\n        \"macro_f1\": round(float(np.mean(list(f1s.values()))), 4),\n        \"worst_confusion\": (class_names[int(r_idx)], class_names[int(c_idx)], int(off_diag[r_idx, c_idx])),\n    }",
+      "explanation": "Đọc đúng hàng và cột của Confusion Matrix giúp phát hiện ngay `red_square` bị dự đoán nhầm thành `red_circle` `13` lần dù `blue_circle` đạt `F1 = 0.9474`.",
+      "rubric": [
+        "Kiểm tra kích thước vuông của `cm` và khớp `len(class_names)`.",
+        "Tính đúng `per_class_f1`, `macro_f1` và cặp nhầm ngoài đường chéo lớn nhất."
+      ]
+    },
+    {
+      "id": "cv-08-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Truyền raw logits thay vì Softmax vào F.cross_entropy",
+      "prompt": "Đoạn code gợi ý dưới đây gọi `F.cross_entropy(F.softmax(z, dim=1), y)` khiến hàm mất mát bị tính `log_softmax` hai lần. Hãy sửa hàm `fixed_classification_eval_step(logits_np, targets_np)` để truyền thẳng raw `logits` vào `F.cross_entropy(z, y)` và trả về `{'ce_loss': ..., 'top1_acc': ...}` làm tròn `4` chữ số thập phân.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn.functional as F\n\ndef fixed_classification_eval_step(\n    logits_np: np.ndarray,\n    targets_np: np.ndarray,\n) -> dict[str, float]:\n    # Sửa lỗi áp dụng softmax thừa trước F.cross_entropy và tính top1_acc\n    pass\n\nlogits_sample = np.array(\n    [[2.0, 1.0, 0.0], [1.0, 3.0, 0.0], [2.0, 0.0, 1.0], [0.0, 1.0, 2.0], [3.0, 1.0, 0.0]],\n    dtype=np.float64,\n)\ntargets_sample = np.array([0, 1, 2, 1, 2], dtype=np.int64)\nprint(\"ex3:\", fixed_classification_eval_step(logits_sample, targets_sample))",
+      "sampleInput": "logits_sample (5, 3) float64, targets_sample [0, 1, 2, 1, 2]",
+      "sampleOutput": "ex3: {'ce_loss': 1.3125, 'top1_acc': 0.4}",
+      "hints": [
+        "`torch.nn.functional.cross_entropy` đã tích hợp sẵn `log_softmax` ổn định số bên trong.",
+        "Chuyển `logits_np` sang `torch.float32` và `targets_np` sang `torch.long`."
+      ],
+      "solution": "import numpy as np\nimport torch\nimport torch.nn.functional as F\n\ndef fixed_classification_eval_step(\n    logits_np: np.ndarray,\n    targets_np: np.ndarray,\n) -> dict[str, float]:\n    z = torch.tensor(logits_np, dtype=torch.float32)\n    y = torch.tensor(targets_np, dtype=torch.long)\n    ce_loss = float(F.cross_entropy(z, y).item())\n    top1 = float((z.argmax(dim=1) == y).float().mean().item())\n    return {\"ce_loss\": round(ce_loss, 4), \"top1_acc\": round(top1, 4)}",
+      "explanation": "Truyền thẳng raw `logits` vào `F.cross_entropy` giữ nguyên thang độ lớn log và tránh bão hòa gradient do lấy softmax hai lần.",
+      "rubric": [
+        "Không gọi `softmax` trước `F.cross_entropy`.",
+        "Trả về đúng `ce_loss = 1.3125` và `top1_acc = 0.4`."
       ]
     }
   ],

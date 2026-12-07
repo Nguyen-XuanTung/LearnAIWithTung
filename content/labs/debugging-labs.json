@@ -1,0 +1,454 @@
+[
+  {
+    "id": "dbg-01",
+    "title": "Lệch kích thước tensor qua lớp Linear trong PyTorch",
+    "errorType": "Shape mismatch",
+    "difficulty": "beginner",
+    "tags": [
+      "pytorch",
+      "shape-mismatch",
+      "cnn"
+    ],
+    "errorDescription": "Mạng CNN phân loại ảnh 32x32 thất bại ngay lượt forward đầu tiên do kích thước đặc trưng sau khi làm phẳng (flatten) không khớp với lớp nn.Linear đầu tiên.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport torch\nimport torch.nn as nn\n\nmodel = nn.Sequential(\n    nn.Conv2d(3, 16, kernel_size=3, padding=1),\n    nn.ReLU(),\n    nn.MaxPool2d(2),\n    nn.Flatten(),\n    nn.Linear(16 * 32 * 32, 10)  # Lỗi tính nhầm sau MaxPool2d(2)\n)\nx = torch.randn(4, 3, 32, 32)\nlogits = model(x)",
+    "errorMessage": "RuntimeError: mat1 and mat2 shapes cannot be multiplied (4x4096 and 16384x10)",
+    "diagnosticQuestions": [
+      "Kích thước thực tế của tensor sau lớp MaxPool2d(2) trên ảnh 32x32 là bao nhiêu?",
+      "Tại sao nên dùng nn.AdaptiveAvgPool2d((1, 1)) hoặc nn.LazyLinear thay cho tính tay cố định?"
+    ],
+    "hints": [
+      "Lớp MaxPool2d(2) giảm một nửa cả chiều cao H lẫn chiều rộng W: 32 -> 16.",
+      "Số phần tử mỗi ảnh sau Flatten là 16 * 16 * 16 = 4096 chứ không phải 16 * 32 * 32 = 16384."
+    ],
+    "rootCause": "Tác giả quên tính tác động giảm một nửa chiều không gian của MaxPool2d(2), dẫn đến in_features của nn.Linear lớn gấp 4 lần kích thước thật.",
+    "fixedCode": "import torch\nimport torch.nn as nn\n\nmodel = nn.Sequential(\n    nn.Conv2d(3, 16, kernel_size=3, padding=1),\n    nn.ReLU(),\n    nn.MaxPool2d(2),\n    nn.AdaptiveAvgPool2d((4, 4)),  # Cố định đầu ra không gian 4x4 bất kể kích thước ảnh\n    nn.Flatten(),\n    nn.Linear(16 * 4 * 4, 10)\n)\nx = torch.randn(4, 3, 32, 32)\nlogits = model(x)\nassert logits.shape == (4, 10)\nprint('Fixed shape:', tuple(logits.shape))",
+    "prevention": "In shape từng lớp bằng một tensor giả khi dựng mô hình hoặc dùng nn.AdaptiveAvgPool2d trước nn.Linear để không phụ thuộc cứng độ phân giải."
+  },
+  {
+    "id": "dbg-02",
+    "title": "Truyền mảng 1D vào estimator yêu cầu ma trận 2D (n, d)",
+    "errorType": "Incorrect feature dimensions",
+    "difficulty": "beginner",
+    "tags": [
+      "scikit-learn",
+      "dimensions",
+      "predict"
+    ],
+    "errorDescription": "Khi đưa một mẫu dữ liệu đơn lẻ có 1 đặc trưng vào hàm predict hoặc fit của scikit-learn, chương trình ném lỗi Expected 2D array, got 1D array.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport numpy as np\nfrom sklearn.linear_model import LinearRegression\n\nX_train = np.array([30.0, 50.0, 70.0, 90.0])\ny_train = np.array([2.5, 4.5, 6.5, 8.5])\nmodel = LinearRegression().fit(X_train, y_train)",
+    "errorMessage": "ValueError: Expected 2D array, got 1D array instead: array=[30. 50. 70. 90.]. Reshape your data either using array.reshape(-1, 1) if your data has a single feature or array.reshape(1, -1) if it contains a single sample.",
+    "diagnosticQuestions": [
+      "Mảng 1 chiều [30, 50, 70, 90] khác gì với (4, 1) hay (1, 4)?",
+      "Khi suy luận một mẫu nhà có 3 đặc trưng, phải reshape thành (1, 3) hay (3, 1)?"
+    ],
+    "hints": [
+      "scikit-learn luôn quy ước X có 2 chiều (n_samples, n_features) và y có 1 chiều (n_samples,).",
+      "Với 4 mẫu mỗi mẫu 1 đặc trưng, dùng .reshape(-1, 1); với 1 mẫu có nhiều đặc trưng, dùng .reshape(1, -1) hoặc truyền DataFrame 1 dòng."
+    ],
+    "rootCause": "X_train có shape (4,) là vector 1D thay vì ma trận 2D (4, 1) theo quy ước API scikit-learn.",
+    "fixedCode": "import numpy as np\nfrom sklearn.linear_model import LinearRegression\n\nX_train = np.array([30.0, 50.0, 70.0, 90.0]).reshape(-1, 1)\ny_train = np.array([2.5, 4.5, 6.5, 8.5])\nmodel = LinearRegression().fit(X_train, y_train)\npred = model.predict(np.array([[80.0]]))\nprint('Prediction:', round(float(pred[0]), 2))",
+    "prevention": "Giữ thói quen truyền pandas DataFrame (luôn là 2D) hoặc kiểm tra assert X.ndim == 2 trước khi gọi fit/predict."
+  },
+  {
+    "id": "dbg-03",
+    "title": "Hàm mất mát biến thành NaN giữa lúc huấn luyện PyTorch",
+    "errorType": "NaN loss",
+    "difficulty": "intermediate",
+    "tags": [
+      "pytorch",
+      "nan-loss",
+      "numerical-stability"
+    ],
+    "errorDescription": "Sau vài bước huấn luyện mạng nơ-ron, loss vọt lên rất lớn rồi biến thành NaN, kéo theo toàn bộ trọng số mô hình hỏng hoàn toàn.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport torch\nimport torch.nn as nn\n\nmodel = nn.Linear(4, 1)\nopt = torch.optim.SGD(model.parameters(), lr=5.0)  # Learning rate quá lớn\nx = torch.randn(32, 4) * 20.0\ny = torch.randn(32, 1) * 50.0\nfor _ in range(10):\n    opt.zero_grad()\n    loss = nn.MSELoss()(model(x), y)\n    loss.backward()\n    opt.step()\nprint(loss.item())",
+    "errorMessage": "nan (hoặc loss tăng vọt theo hàm mũ lên 1e+38 rồi thành NaN do tràn float32)",
+    "diagnosticQuestions": [
+      "Tại sao kết hợp dữ liệu chưa chuẩn hóa độ lớn lớn (x * 20) với learning rate 5.0 làm gradient bùng nổ?",
+      "Những kỹ thuật nào cần kiểm tra ngay khi gặp NaN loss?"
+    ],
+    "hints": [
+      "Bước cập nhật lr * grad quá lớn đẩy trọng số ra xa cực tiểu khiến loss tăng vọt qua từng bước lặp.",
+      "Chuẩn hóa đầu vào, hạ learning rate (ví dụ 1e-2 hoặc 1e-3), đổi SGD sang AdamW và bật clip_grad_norm_."
+    ],
+    "rootCause": "Dữ liệu đầu vào có phương sai lớn chưa chuẩn hóa kết hợp learning rate quá cao gây bùng nổ gradient (exploding gradients) và tràn số float32 thành NaN.",
+    "fixedCode": "import torch\nimport torch.nn as nn\n\ntorch.manual_seed(42)\nmodel = nn.Linear(4, 1)\nopt = torch.optim.AdamW(model.parameters(), lr=1e-2)\nx = torch.randn(32, 4) * 20.0\nx_norm = (x - x.mean(dim=0)) / (x.std(dim=0) + 1e-6)\ny = torch.randn(32, 1) * 50.0\nfor _ in range(20):\n    opt.zero_grad()\n    loss = nn.MSELoss()(model(x_norm), y)\n    loss.backward()\n    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)\n    opt.step()\nassert torch.isfinite(loss)\nprint('Finite loss:', round(float(loss.item()), 2))",
+    "prevention": "Luôn chuẩn hóa dữ liệu đầu vào, dùng learning rate hợp lý (1e-4 đến 1e-2), dùng Loss nhận raw logits thay vì tự lấy log(softmax) và kiểm tra torch.isfinite(loss) cùng clip_grad_norm_."
+  },
+  {
+    "id": "dbg-04",
+    "title": "Tràn RAM / Out of Memory khi giữ đồ thị tính toán hoặc nhân ma trận khổng lồ",
+    "errorType": "Out of memory",
+    "difficulty": "intermediate",
+    "tags": [
+      "oom",
+      "pytorch",
+      "memory"
+    ],
+    "errorDescription": "Vòng lặp đánh giá qua nhiều epoch khiến bộ nhớ RAM/VRAM tăng liên tục và sập với lỗi OutOfMemoryError mặc dù batch size không đổi.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport torch\nimport torch.nn as nn\n\nmodel = nn.Linear(128, 10)\nloss_history = []\nfor _ in range(50):\n    logits = model(torch.randn(64, 128))\n    loss = logits.pow(2).mean()\n    loss_history.append(loss)  # Giữ nguyên tensor kèm đồ thị Autograd",
+    "errorMessage": "Triệu chứng: RAM/GPU memory tăng tuyến tính qua từng epoch và sập với CUDA out of memory / Process killed",
+    "diagnosticQuestions": [
+      "Lưu đối tượng tensor `loss` vào Python list khác gì với lưu `loss.item()`?",
+      "Ở bước validation, cần dùng context manager nào để không cấp phát đồ thị Autograd?"
+    ],
+    "hints": [
+      "Tensor `loss` vẫn giữ tham chiếu ngược tới toàn bộ đồ thị tính toán Autograd của batch đó.",
+      "Luôn gọi `float(loss.item())` khi ghi log, và bọc toàn bộ khối đánh giá bằng `with torch.no_grad():`."
+    ],
+    "rootCause": "Ghi trực tiếp tensor `loss` vào `loss_history` ngăn bộ thu gom rác giải phóng đồ thị Autograd trung gian sau mỗi bước; đồng thời thiếu `torch.no_grad()` khi chỉ đánh giá.",
+    "fixedCode": "import torch\nimport torch.nn as nn\n\nmodel = nn.Linear(128, 10)\nmodel.eval()\nloss_history: list[float] = []\nwith torch.no_grad():\n    for _ in range(50):\n        logits = model(torch.randn(64, 128))\n        loss = logits.pow(2).mean()\n        loss_history.append(float(loss.item()))\nprint('Logged scalar count:', len(loss_history), 'Last:', round(loss_history[-1], 4))",
+    "prevention": "Không bao giờ lưu tensor có `requires_grad=True` vào danh sách lịch sử; dùng `.item()` hoặc `.detach().cpu()`, bật `torch.no_grad()` khi suy luận và giảm `batch_size` nếu kích hoạt vượt quá VRAM."
+  },
+  {
+    "id": "dbg-05",
+    "title": "Thiếu cột dữ liệu khi suy luận trên môi trường thực tế",
+    "errorType": "Missing columns",
+    "difficulty": "beginner",
+    "tags": [
+      "pandas",
+      "column-transformer",
+      "inference"
+    ],
+    "errorDescription": "Pipeline đã huấn luyện bình thường bằng ColumnTransformer trên file CSV 8 cột, nhưng khi nhận bản ghi JSON từ API thiếu mất 1 cột tùy chọn, hàm predict ném KeyError.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.pipeline import Pipeline\n\ndf_tr = pd.DataFrame({'area': [50.0, 80.0, 100.0], 'floor': [2.0, 5.0, 8.0], 'price': [4.0, 6.5, 8.2]})\npipe = Pipeline([\n    ('prep', ColumnTransformer([('num', SimpleImputer(strategy='median'), ['area', 'floor'])])),\n    ('reg', Ridge())\n]).fit(df_tr[['area', 'floor']], df_tr['price'])\n\n# Request thực tế thiếu cột 'floor'\ndf_new = pd.DataFrame([{'area': 75.0}])\npipe.predict(df_new)",
+    "errorMessage": "ValueError: columns are missing: {'floor'}",
+    "diagnosticQuestions": [
+      "Vì sao `SimpleImputer` tự điền được `NaN` nếu cột có mặt, nhưng lại báo lỗi nếu thiếu hẳn tên cột?",
+      "Làm thế nào chuẩn hóa schema cột của DataFrame đầu vào trước khi đưa vào `pipe.predict`?"
+    ],
+    "hints": [
+      "`ColumnTransformer` truy cập danh sách tên cột trong DataFrame; nếu key không tồn tại trong DataFrame, pandas/sklearn báo thiếu cột.",
+      "Dùng `df_new.reindex(columns=expected_cols)` để tự bổ sung các cột thiếu bằng `NaN` (sau đó `SimpleImputer` xử lý tiếp) và bỏ cột thừa."
+    ],
+    "rootCause": "Dữ liệu suy luận thực tế thiếu cột `'floor'` khiến `ColumnTransformer` không chọn được tập cột đã khai báo lúc huấn luyện.",
+    "fixedCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.pipeline import Pipeline\n\nEXPECTED_COLS = ['area', 'floor']\ndf_tr = pd.DataFrame({'area': [50.0, 80.0, 100.0], 'floor': [2.0, 5.0, 8.0], 'price': [4.0, 6.5, 8.2]})\npipe = Pipeline([\n    ('prep', ColumnTransformer([('num', SimpleImputer(strategy='median'), EXPECTED_COLS)])),\n    ('reg', Ridge())\n]).fit(df_tr[EXPECTED_COLS], df_tr['price'])\n\ndf_new = pd.DataFrame([{'area': 75.0}]).reindex(columns=EXPECTED_COLS)\npred = pipe.predict(df_new)\nprint('Safe prediction:', round(float(pred[0]), 2))",
+    "prevention": "Lưu danh sách `expected_columns` vào metadata mô hình và dùng `df.reindex(columns=expected_columns)` trước mọi lời gọi `predict`."
+  },
+  {
+    "id": "dbg-06",
+    "title": "Lỗi mã hóa biến phân loại không đồng nhất hoặc lệch nhãn mới",
+    "errorType": "Incorrect categorical encoding",
+    "difficulty": "beginner",
+    "tags": [
+      "one-hot-encoder",
+      "categorical",
+      "inference"
+    ],
+    "errorDescription": "Dùng `pd.get_dummies` riêng lẻ trên tập train và tập test (hoặc gặp một hạng mục mới ở test) khiến số lượng cột và thứ tự cột giữa train và test lệch nhau hoàn toàn.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport pandas as pd\nfrom sklearn.linear_model import LogisticRegression\n\ntrain_df = pd.DataFrame({'city': ['HN', 'HCM', 'HN', 'HCM'], 'y': [1, 0, 1, 0]})\ntest_df = pd.DataFrame({'city': ['HN', 'DN']})  # Có giá trị mới 'DN'\n\nX_tr = pd.get_dummies(train_df[['city']])\nX_te = pd.get_dummies(test_df[['city']])\nclf = LogisticRegression().fit(X_tr, train_df['y'])\nclf.predict(X_te)  # Sập vì X_te có cột city_DN nhưng thiếu city_HCM",
+    "errorMessage": "ValueError: The feature names should match those that were passed during fit. Feature names unseen at fit time: - city_DN",
+    "diagnosticQuestions": [
+      "Tại sao `pd.get_dummies` không phù hợp để đưa vào quy trình inference sản xuất?",
+      "Tham số nào của `OneHotEncoder` xử lý an toàn giá trị chưa từng thấy lúc huấn luyện?"
+    ],
+    "hints": [
+      "`pd.get_dummies` là hàm không lưu trạng thái (stateless): nó không nhớ danh sách hạng mục đã học ở tập train.",
+      "Thay bằng `OneHotEncoder(handle_unknown='ignore', sparse_output=False)` đặt trong `Pipeline`."
+    ],
+    "rootCause": "`pd.get_dummies` tạo bộ cột hoàn toàn phụ thuộc vào giá trị xuất hiện trong từng lần gọi, dẫn đến sai khác feature names khi dữ liệu mới thiếu hạng mục cũ hoặc xuất hiện hạng mục lạ.",
+    "fixedCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\n\ntrain_df = pd.DataFrame({'city': ['HN', 'HCM', 'HN', 'HCM'], 'y': [1, 0, 1, 0]})\ntest_df = pd.DataFrame({'city': ['HN', 'DN']})\n\npipe = Pipeline([\n    ('prep', ColumnTransformer([('cat', OneHotEncoder(handle_unknown='ignore', sparse_output=False), ['city'])])),\n    ('clf', LogisticRegression())\n]).fit(train_df[['city']], train_df['y'])\nprint('Probs:', pipe.predict_proba(test_df[['city']]).round(3).tolist())",
+    "prevention": "Luôn dùng `OneHotEncoder(handle_unknown='ignore')` hoặc `OrdinalEncoder(handle_unknown='use_encoded_value', unknown_value=-1)` bên trong `Pipeline` thay cho `pd.get_dummies`."
+  },
+  {
+    "id": "dbg-07",
+    "title": "Data Leakage khi chuẩn hóa và chọn đặc trưng trước khi chia tập",
+    "errorType": "Data leakage",
+    "difficulty": "intermediate",
+    "tags": [
+      "data-leakage",
+      "cross-validation",
+      "pipeline"
+    ],
+    "errorDescription": "Pipeline cho điểm validation cao bất thường khi dùng dữ liệu thuần nhiễu ngẫu nhiên, nhưng khi chạy trên dữ liệu mới thật ngoài đời độ chính xác rớt về mức đoán bừa (50%).",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport numpy as np\nfrom sklearn.feature_selection import SelectKBest, f_classif\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import cross_val_score\n\nrng = np.random.default_rng(42)\nX = rng.normal(size=(120, 2000))  # Dữ liệu hoàn toàn ngẫu nhiên\ny = rng.integers(0, 2, size=120)\n\n# LỖI: SelectKBest nhìn cả nhãn của toàn bộ tập trước khi chạy CV\nX_leaked = SelectKBest(f_classif, k=15).fit_transform(X, y)\nleaked_acc = cross_val_score(LogisticRegression(), X_leaked, y, cv=5).mean()\nprint('Fake leaked accuracy:', leaked_acc)",
+    "errorMessage": "Triệu chứng: CV accuracy đạt ~0.90 dù dữ liệu X và y hoàn toàn độc lập ngẫu nhiên!",
+    "diagnosticQuestions": [
+      "Tại sao chỉ chọn 15 cột tương quan cao nhất trên toàn bộ (X, y) trước CV lại khiến cross-validation mất tác dụng?",
+      "Làm thế nào đặt `SelectKBest` đúng vị trí để kiểm chứng trung thực?"
+    ],
+    "hints": [
+      "Khi `SelectKBest` dùng nhãn `y` của cả 120 mẫu để chọn 15 cột 'may mắn trùng nhiễu', thông tin nhãn của tập validation đã lọt vào đặc trưng.",
+      "Đưa `SelectKBest` vào bên trong `Pipeline` truyền cho `cross_val_score`."
+    ],
+    "rootCause": "Thực hiện supervised feature selection (`SelectKBest`) trước khi tách fold cross-validation làm rò rỉ thông tin nhãn của tập validation.",
+    "fixedCode": "import numpy as np\nfrom sklearn.feature_selection import SelectKBest, f_classif\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score\nfrom sklearn.pipeline import make_pipeline\n\nrng = np.random.default_rng(42)\nX = rng.normal(size=(120, 2000))\ny = rng.integers(0, 2, size=120)\n\npipe = make_pipeline(SelectKBest(f_classif, k=15), LogisticRegression())\nhonest_acc = cross_val_score(pipe, X, y, cv=StratifiedKFold(5)).mean()\nprint('Honest CV accuracy on pure noise (~0.5):', round(float(honest_acc), 4))",
+    "prevention": "Mọi bước học thống kê từ X hoặc y (imputer, scaler, encoder, selector, SMOTE, PCA) đều phải nằm bên trong `Pipeline` để tự động fit lại trong từng fold."
+  },
+  {
+    "id": "dbg-08",
+    "title": "Tiền xử lý không đồng nhất: gọi fit_transform lần hai trên tập Test",
+    "errorType": "Inconsistent preprocessing",
+    "difficulty": "beginner",
+    "tags": [
+      "standard-scaler",
+      "preprocessing",
+      "pipeline"
+    ],
+    "errorDescription": "Huấn luyện và kiểm thử sử dụng hai đối tượng StandardScaler (hoặc gọi `.fit_transform(X_test)` thay vì `.transform(X_test)`), làm sai lệch hoàn toàn gốc tọa độ của dữ liệu kiểm thử.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport numpy as np\nfrom sklearn.linear_model import Ridge\nfrom sklearn.preprocessing import StandardScaler\n\nX_tr = np.array([[10.0], [20.0], [30.0], [40.0]])\ny_tr = np.array([10.0, 20.0, 30.0, 40.0])\nX_te = np.array([[100.0], [110.0]])  # Nhà lớn hơn hẳn tập train\n\nsc = StandardScaler()\nX_tr_s = sc.fit_transform(X_tr)\n# LỖI NGHIÊM TRỌNG: fit_transform lại trên X_te làm [100, 110] biến thành [-1, +1] giống [10..40]!\nX_te_s = StandardScaler().fit_transform(X_te)\nmodel = Ridge().fit(X_tr_s, y_tr)\nprint('Wrong pred:', model.predict(X_te_s))",
+    "errorMessage": "Triệu chứng: Dự đoán cho [100, 110] chỉ ra ~16 và ~33 thay vì gần 100 và 110!",
+    "diagnosticQuestions": [
+      "Khi gọi `fit_transform` lần nữa trên `X_test`, giá trị trung bình và độ lệch chuẩn mới tính trên 2 điểm [100, 110] đã biến đổi chúng thành gì?",
+      "Khi chỉ dự đoán 1 điểm duy nhất với `fit_transform`, độ lệch chuẩn bằng 0 sẽ làm toàn bộ feature biến thành 0!"
+    ],
+    "hints": [
+      "Tập Test phải chịu đúng phép biến đổi (cùng mean_ và scale_) mà tập Train đã học.",
+      "Dùng `sc.transform(X_test)` hoặc gói `StandardScaler` vào `Pipeline` để tự động gọi `transform` khi `predict`."
+    ],
+    "rootCause": "Gọi `.fit_transform` trên tập Test thay vì dùng lại scaler đã fit trên tập Train làm thay đổi thang đo đầu vào giữa lúc học và lúc dự đoán.",
+    "fixedCode": "import numpy as np\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\n\nX_tr = np.array([[10.0], [20.0], [30.0], [40.0]])\ny_tr = np.array([10.0, 20.0, 30.0, 40.0])\nX_te = np.array([[100.0], [110.0]])\n\npipe = make_pipeline(StandardScaler(), LinearRegression()).fit(X_tr, y_tr)\nprint('Correct pred:', pipe.predict(X_te).round(2).tolist())",
+    "prevention": "Không bao giờ tách rời scaler khỏi model; luôn nối bằng `Pipeline` để `predict()` luôn tự động chạy đúng chuỗi `.transform()` đã fit."
+  },
+  {
+    "id": "dbg-09",
+    "title": "Nhiễm bẩn Train/Test do trùng lặp bản ghi hoặc rò rỉ theo nhóm",
+    "errorType": "Train/test contamination",
+    "difficulty": "intermediate",
+    "tags": [
+      "group-kfold",
+      "duplicates",
+      "data-leakage"
+    ],
+    "errorDescription": "Tập dữ liệu bệnh án có nhiều lần khám của cùng một bệnh nhân (patient_id). Dùng `train_test_split` ngẫu nhiên chia theo dòng làm cùng một bệnh nhân vừa nằm ở Train vừa nằm ở Test.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport pandas as pd\nfrom sklearn.model_selection import train_test_split\n\ndf = pd.DataFrame({\n    'patient_id': ['P1', 'P1', 'P2', 'P2', 'P3', 'P3', 'P4', 'P4'],\n    'marker': [0.9, 0.91, 0.2, 0.19, 0.85, 0.86, 0.1, 0.12],\n    'label': [1, 1, 0, 0, 1, 1, 0, 0]\n})\n# Chia ngẫu nhiên theo dòng khiến cùng bệnh nhân xuất hiện ở cả Train và Test\ntr, te = train_test_split(df, test_size=0.25, random_state=42)",
+    "errorMessage": "Triệu chứng: Độ chính xác Test trên dữ liệu nội bộ rất cao (98%), nhưng khi thử tại bệnh viện mới (bệnh nhân chưa từng gặp) tụt xuống 72%.",
+    "diagnosticQuestions": [
+      "Tại sao cùng một đối tượng (bệnh nhân, user, hình chụp cùng sản phẩm) xuất hiện cả ở Train và Test lại gây đánh giá sai lệch?",
+      "Công cụ chia tập nào của scikit-learn đảm bảo các dòng cùng `patient_id` nằm trọn về một phía?"
+    ],
+    "hints": [
+      "Mô hình có thể ghi nhớ đặc điểm cá nhân của bệnh nhân thay vì dấu hiệu bệnh tổng quát.",
+      "Sử dụng `GroupShuffleSplit` hoặc `GroupKFold(n_splits=...)` kèm tham số `groups=df['patient_id']`."
+    ],
+    "rootCause": "Chia theo từng bản ghi riêng lẻ khi các bản ghi có mối liên hệ nhóm (`patient_id`, `user_id`, ảnh cắt từ cùng video) hoặc trùng lặp chưa deduplicate.",
+    "fixedCode": "import pandas as pd\nfrom sklearn.model_selection import GroupShuffleSplit\n\ndf = pd.DataFrame({\n    'patient_id': ['P1', 'P1', 'P2', 'P2', 'P3', 'P3', 'P4', 'P4'],\n    'marker': [0.9, 0.91, 0.2, 0.19, 0.85, 0.86, 0.1, 0.12],\n    'label': [1, 1, 0, 0, 1, 1, 0, 0]\n})\ngss = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\ntr_idx, te_idx = next(gss.split(df, df['label'], groups=df['patient_id']))\ntrain_patients = set(df.iloc[tr_idx]['patient_id'])\ntest_patients = set(df.iloc[te_idx]['patient_id'])\nassert train_patients.isdisjoint(test_patients)\nprint('Train groups:', sorted(train_patients), '| Test groups:', sorted(test_patients))",
+    "prevention": "Kiểm tra khóa định danh thực thể và loại bỏ dòng trùng lặp trước khi split; dùng `GroupKFold`/`StratifiedGroupKFold` bất cứ khi nào mỗi thực thể có nhiều quan sát."
+  },
+  {
+    "id": "dbg-10",
+    "title": "Dùng sai metric: đánh giá bài toán lệch lớp 1% bằng Accuracy",
+    "errorType": "Incorrect metric",
+    "difficulty": "beginner",
+    "tags": [
+      "metrics",
+      "imbalanced",
+      "pr-auc"
+    ],
+    "errorDescription": "Mô hình phát hiện gian lận báo cáo Accuracy = 98.5%, nhóm phát triển tưởng mô hình tốt nên đưa lên sử dụng, nhưng thực tế bỏ sót toàn bộ 100% ca gian lận.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport numpy as np\nfrom sklearn.dummy import DummyClassifier\nfrom sklearn.metrics import accuracy_score\n\ny_true = np.array([0] * 197 + [1] * 3)\nclf = DummyClassifier(strategy='most_frequent').fit(np.zeros((200, 2)), y_true)\nacc = accuracy_score(y_true, clf.predict(np.zeros((200, 2))))\nprint('Misleading accuracy:', acc)",
+    "errorMessage": "Triệu chứng: Accuracy = 0.9850 rất cao nhưng Recall của lớp gian lận bằng 0.0000!",
+    "diagnosticQuestions": [
+      "Một mô hình 'ngây thơ' luôn đoán 0 đạt Accuracy bao nhiêu trên bộ dữ liệu 98.5% âm tính?",
+      "Cần dùng metric nào thay thế Accuracy khi lớp dương hiếm và có xác suất dự đoán?"
+    ],
+    "hints": [
+      "Khi lớp dương chiếm 1.5%, đoán toàn bộ là âm tính mặc nhiên đạt 98.5% Accuracy.",
+      "Chuyển sang `average_precision_score` (PR-AUC), `recall_score`, `fbeta_score` hoặc hàm chi phí FN/FP."
+    ],
+    "rootCause": "Dùng Accuracy trên tập dữ liệu mất cân bằng nặng che lấp hoàn toàn việc mô hình dự đoán trượt toàn bộ lớp thiểu số.",
+    "fixedCode": "import numpy as np\nfrom sklearn.datasets import make_classification\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import average_precision_score, recall_score\nfrom sklearn.model_selection import train_test_split\n\nX, y = make_classification(n_samples=600, weights=[0.95, 0.05], random_state=42)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, stratify=y, test_size=0.25, random_state=42)\nclf = LogisticRegression(class_weight='balanced', random_state=42).fit(X_tr, y_tr)\nprobs = clf.predict_proba(X_te)[:, 1]\nprint('PR-AUC:', round(float(average_precision_score(y_te, probs)), 4), 'Recall:', round(float(recall_score(y_te, (probs >= 0.5).astype(int))), 4))",
+    "prevention": "Gắn metric vào mục tiêu kinh doanh và tỷ lệ lớp ngay từ bước 1: ưu tiên PR-AUC và ma trận nhầm lẫn khi dữ liệu mất cân bằng."
+  },
+  {
+    "id": "dbg-11",
+    "title": "Dùng cứng ngưỡng xác suất 0.50 cho bài toán mất cân bằng",
+    "errorType": "Incorrect probability threshold",
+    "difficulty": "intermediate",
+    "tags": [
+      "threshold",
+      "precision-recall",
+      "imbalanced"
+    ],
+    "errorDescription": "Mô hình LogisticRegression học được xác suất xếp hạng khá tốt (ROC-AUC = 0.90), nhưng gọi thẳng `.predict()` với ngưỡng mặc định 0.50 bắt được rất ít ca dương vì xác suất nền nhỏ.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nfrom sklearn.datasets import make_classification\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import recall_score\nfrom sklearn.model_selection import train_test_split\n\nX, y = make_classification(n_samples=800, weights=[0.96, 0.04], class_sep=1.3, random_state=42)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, stratify=y, test_size=0.25, random_state=42)\nclf = LogisticRegression().fit(X_tr, y_tr)\n# Ngưỡng cứng 0.50 khiến rất ít mẫu đạt p >= 0.50\nprint('Default threshold recall:', recall_score(y_te, clf.predict(X_te)))",
+    "errorMessage": "Triệu chứng: PR-AUC và ROC-AUC khá ổn nhưng `.predict()` cho Recall quá thấp dù bài toán cần phát hiện tối đa ca rủi ro.",
+    "diagnosticQuestions": [
+      "Tại sao khi tỷ lệ lớp dương trong Train là 4%, xác suất đầu ra `predict_proba` trung bình cũng dao động quanh 0.04?",
+      "Làm thế nào chọn ngưỡng cắt `tau` mới mà không bị rò rỉ tập Test?"
+    ],
+    "hints": [
+      "`.predict()` chỉ đơn giản cắt `predict_proba[:, 1] >= 0.5`.",
+      "Dùng dự đoán Out-of-Fold (hoặc tập Validation) để tìm ngưỡng `tau*` tối đa F1/F2 hoặc cực tiểu hóa chi phí, rồi mới áp lên tập Test."
+    ],
+    "rootCause": "Mặc định `0.50` chỉ hợp lý khi hai lớp cân bằng và chi phí sai FP/FN bằng nhau; với lớp thiểu số, xác suất hiệu chỉnh tự nhiên nằm rất thấp nên cần hạ ngưỡng cắt.",
+    "fixedCode": "import numpy as np\nfrom sklearn.datasets import make_classification\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import fbeta_score, recall_score\nfrom sklearn.model_selection import cross_val_predict, train_test_split\n\nX, y = make_classification(n_samples=800, weights=[0.96, 0.04], class_sep=1.3, random_state=42)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, stratify=y, test_size=0.25, random_state=42)\n\noof_probs = cross_val_predict(LogisticRegression(), X_tr, y_tr, cv=5, method='predict_proba')[:, 1]\nthresholds = np.linspace(0.05, 0.50, 19)\nbest_tau = max(thresholds, key=lambda t: fbeta_score(y_tr, (oof_probs >= t).astype(int), beta=2.0, zero_division=0))\n\nclf = LogisticRegression().fit(X_tr, y_tr)\ntest_probs = clf.predict_proba(X_te)[:, 1]\ntest_pred = (test_probs >= best_tau).astype(int)\nprint('Chosen OOF tau:', round(float(best_tau), 3), '| Test Recall:', round(float(recall_score(y_te, test_pred)), 4))",
+    "prevention": "Luôn dùng `.predict_proba()` và chọn ngưỡng quyết định dựa trên OOF/Validation theo mục tiêu Precision-Recall hoặc hàm chi phí."
+  },
+  {
+    "id": "dbg-12",
+    "title": "Dùng random split cho dữ liệu chuỗi thời gian",
+    "errorType": "Incorrect random split for time series",
+    "difficulty": "intermediate",
+    "tags": [
+      "time-series",
+      "look-ahead-bias",
+      "validation"
+    ],
+    "errorDescription": "Dự báo doanh thu ngày dùng `train_test_split(..., shuffle=True)` trộn lẫn ngày tương lai vào tập Train, tạo độ chính xác giả tạo cực cao nhưng thất bại khi dự báo tuần kế tiếp.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport pandas as pd\nfrom sklearn.linear_model import Ridge\nfrom sklearn.model_selection import train_test_split\n\ndf = pd.read_csv('datasets/retail_sales_daily.csv')\ndf['lag_1'] = df['sales'].shift(1)\ndf = df.dropna()\n# LỖI: shuffle=True mặc định làm các ngày tháng 12 lọt vào train khi dự báo tháng 6\nX_tr, X_te, y_tr, y_te = train_test_split(df[['lag_1', 'promo']], df['sales'], test_size=0.2, random_state=42)",
+    "errorMessage": "Triệu chứng: Đánh giá trên random split rất tốt nhưng dự báo 30 ngày tương lai bị lệch hẳn xu hướng.",
+    "diagnosticQuestions": [
+      "Tại sao dự báo ngày thứ t dựa vào các ngày t+1, t+2 trong lúc học lại vi phạm thực tế?",
+      "Phải thay `train_test_split` mặc định bằng cách chia nào cho chuỗi thời gian?"
+    ],
+    "hints": [
+      "Trong chuỗi thời gian thực tế, tại thời điểm hiện tại bạn không bao giờ biết giá trị ngày mai.",
+      "Đặt `shuffle=False` cho holdout cuối kỳ hoặc dùng `TimeSeriesSplit`."
+    ],
+    "rootCause": "Xáo trộn ngẫu nhiên làm phá vỡ thứ tự thời gian, cho phép mô hình nội suy từ các ngày tương lai gần kề.",
+    "fixedCode": "import pandas as pd\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import TimeSeriesSplit\n\ndf = pd.read_csv('datasets/retail_sales_daily.csv')\ndf['lag_1'] = df['sales'].shift(1)\ndf['rolling_7'] = df['sales'].shift(1).rolling(7).mean()\ndf = df.dropna().reset_index(drop=True)\n\nX = df[['lag_1', 'rolling_7', 'promo', 'is_holiday']]\ny = df['sales']\ntscv = TimeSeriesSplit(n_splits=3)\nrmses = []\nfor tr_idx, val_idx in tscv.split(X):\n    m = Ridge().fit(X.iloc[tr_idx], y.iloc[tr_idx])\n    rmses.append(root_mean_squared_error(y.iloc[val_idx], m.predict(X.iloc[val_idx])))\nprint('Walk-forward RMSE mean:', round(sum(rmses) / len(rmses), 2))",
+    "prevention": "Luôn sắp xếp theo thời gian tăng dần và kiểm tra ngày lớn nhất tập Train phải nhỏ hơn ngày nhỏ nhất tập Validation/Test."
+  },
+  {
+    "id": "dbg-13",
+    "title": "Lỗi tải lại mô hình lưu sai cách (chỉ lưu trọng số mà quên kiến trúc hoặc scaler)",
+    "errorType": "Model serialization error",
+    "difficulty": "intermediate",
+    "tags": [
+      "joblib",
+      "pytorch",
+      "serialization"
+    ],
+    "errorDescription": "Chỉ lưu mô hình `LinearRegression` hoặc chỉ lưu `state_dict` trong PyTorch mà không lưu kèm bộ `StandardScaler` / cấu hình lớp mạng khiến quá trình load ở service inference lỗi hoặc dự đoán sai bét.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport joblib\nimport tempfile\nfrom sklearn.linear_model import Ridge\nfrom sklearn.preprocessing import StandardScaler\n\nX = [[1.0, 100.0], [2.0, 200.0], [3.0, 300.0]]\ny = [10.0, 20.0, 30.0]\nX_s = StandardScaler().fit_transform(X)\nreg = Ridge().fit(X_s, y)\n# LỖI: Chỉ dump reg mà quên scaler; lúc load truyền dữ liệu thô [4.0, 400.0] thẳng vào reg",
+    "errorMessage": "Triệu chứng: Sau khi nạp file mô hình, truyền dữ liệu thật chưa scale vào cho ra dự đoán sai lệch hàng chục lần.",
+    "diagnosticQuestions": [
+      "Tại sao chỉ lưu đối tượng `reg` lại mất toàn bộ thông tin `mean_` và `scale_` của dữ liệu đầu vào?",
+      "Làm thế nào lưu gọn cả tiền xử lý, mô hình và metadata vào một file duy nhất?"
+    ],
+    "hints": [
+      "Nếu gộp tiền xử lý và estimator vào `sklearn.pipeline.Pipeline`, chỉ cần gọi `joblib.dump(pipeline, path)`.",
+      "Có thể lưu thêm dict metadata gồm tên cột đầu vào, phiên bản scikit-learn để kiểm chứng khi load."
+    ],
+    "rootCause": "Tách rời bước tiền xử lý khỏi mô hình khi lưu artifact, gây sai lệch phân phối đầu vào lúc suy luận (train-serve skew).",
+    "fixedCode": "import tempfile\nfrom pathlib import Path\nimport joblib\nimport pandas as pd\nfrom sklearn.linear_model import Ridge\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\n\nX_df = pd.DataFrame({'x1': [1.0, 2.0, 3.0], 'x2': [100.0, 200.0, 300.0]})\ny = [10.0, 20.0, 30.0]\npipe = make_pipeline(StandardScaler(), Ridge()).fit(X_df, y)\n\nwith tempfile.TemporaryDirectory() as tmpdir:\n    art_path = Path(tmpdir) / 'model_bundle.joblib'\n    joblib.dump({'pipeline': pipe, 'features': list(X_df.columns)}, art_path)\n    bundle = joblib.load(art_path)\n    pred = bundle['pipeline'].predict(pd.DataFrame([{'x1': 4.0, 'x2': 400.0}])[bundle['features']])\n    print('Reloaded prediction:', round(float(pred[0]), 2))",
+    "prevention": "Luôn lưu trọn vẹn `Pipeline` kèm danh sách tên cột và version vào cùng một bundle joblib; không dùng `torch.save(model)` toàn đối tượng mà lưu `state_dict` + `config`."
+  },
+  {
+    "id": "dbg-14",
+    "title": "Code lỗi do nâng cấp hoặc xung đột phiên bản thư viện",
+    "errorType": "Dependency incompatibility",
+    "difficulty": "intermediate",
+    "tags": [
+      "scikit-learn",
+      "pandas",
+      "versioning"
+    ],
+    "errorDescription": "Copy code trên mạng dùng tham số `squared=False` trong `mean_squared_error` hoặc `sparse=False` trong `OneHotEncoder` bị báo lỗi TypeError trên scikit-learn 1.6+ / 1.8.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nfrom sklearn.metrics import mean_squared_error\nfrom sklearn.preprocessing import OneHotEncoder\n\nohe = OneHotEncoder(sparse=False)  # TypeError trên sklearn >= 1.4\nrmse = mean_squared_error([1.0, 2.0], [1.2, 1.8], squared=False)  # TypeError trên sklearn >= 1.6",
+    "errorMessage": "TypeError: OneHotEncoder.__init__() got an unexpected keyword argument 'sparse' / mean_squared_error() got an unexpected keyword argument 'squared'",
+    "diagnosticQuestions": [
+      "Làm thế nào kiểm tra chính xác phiên bản thư viện đang chạy trong môi trường hiện tại?",
+      "API thay thế chuẩn trong scikit-learn mới cho hai lệnh trên là gì?"
+    ],
+    "hints": [
+      "Luôn kiểm tra `sklearn.__version__` và tra cứu tài liệu chính thức bản hiện tại.",
+      "Thay `sparse=False` bằng `sparse_output=False`, thay `mean_squared_error(..., squared=False)` bằng `root_mean_squared_error(...)`."
+    ],
+    "rootCause": "Mã nguồn AI tạo ra hoặc giáo trình cũ dùng tên tham số đã bị deprecated và gỡ bỏ trong scikit-learn phiên bản mới.",
+    "fixedCode": "import sklearn\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.preprocessing import OneHotEncoder\n\nohe = OneHotEncoder(sparse_output=False, handle_unknown='ignore')\nencoded = ohe.fit_transform([['A'], ['B']])\nrmse = root_mean_squared_error([1.0, 2.0], [1.2, 1.8])\nprint('sklearn:', sklearn.__version__, '| RMSE:', round(float(rmse), 4), '| encoded shape:', encoded.shape)",
+    "prevention": "Pin phiên bản rõ ràng trong `requirements.txt` và ưu tiên API hiện đại được kiểm chứng trong môi trường `.venv` trước khi đưa vào dự án."
+  },
+  {
+    "id": "dbg-15",
+    "title": "Lệch thiết bị (CPU vs CUDA) giữa Tensor đầu vào và trọng số mô hình",
+    "errorType": "Tensor device mismatch",
+    "difficulty": "beginner",
+    "tags": [
+      "pytorch",
+      "device",
+      "cuda"
+    ],
+    "errorDescription": "Đưa mô hình sang GPU (`model.to(device)`) nhưng quên đưa batch dữ liệu `bx` từ DataLoader sang cùng `device`, gây lỗi runtime ngay ở bước forward hoặc khi tính loss.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport torch\nimport torch.nn as nn\n\n# Mô phỏng lệch device khi model ở một thiết bị và tensor ở thiết bị khác\nclass TwoDeviceSim:\n    pass\n# Code lỗi thường gặp trên Colab GPU:\n# device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')\n# model = nn.Linear(4, 2).to(device)\n# bx = torch.randn(8, 4)  # Quên .to(device)!\n# out = model(bx)",
+    "errorMessage": "RuntimeError: Expected all tensors to be on the same device, but found at least two devices, cuda:0 and cpu!",
+    "diagnosticQuestions": [
+      "Trong vòng lặp PyTorch, những thành phần nào bắt buộc phải nằm trên cùng một `device`?",
+      "Làm thế nào viết code chạy trơn tru trên cả laptop chỉ có CPU lẫn Google Colab có GPU?"
+    ],
+    "hints": [
+      "Cả `model`, `bx` (đầu vào) và `by` (nhãn) đều phải gọi `.to(device)` trước khi tính `model(bx)` và `criterion(logits, by)`.",
+      "Dùng mẫu chuẩn `device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')` và viết hàm helper chuyển thiết bị thống nhất."
+    ],
+    "rootCause": "Mô hình nằm trên GPU nhưng tensor dữ liệu hoặc nhãn sinh ra từ CPU DataLoader chưa được chuyển sang cùng thiết bị.",
+    "fixedCode": "import torch\nimport torch.nn as nn\n\ndevice = torch.device('cuda' if torch.cuda.is_available() else 'cpu')\nmodel = nn.Linear(4, 2).to(device)\nbx = torch.randn(8, 4).to(device)\nby = torch.randint(0, 2, (8,)).to(device)\nlogits = model(bx)\nloss = nn.CrossEntropyLoss()(logits, by)\nassert logits.device == model.weight.device\nprint('Synced device:', device, '| Loss:', round(float(loss.item()), 4))",
+    "prevention": "Đặt biến `device` duy nhất ở đầu script; chuyển `model.to(device)` trước khi tạo optimizer và chuyển `bx, by = bx.to(device), by.to(device)` ngay đầu mỗi bước lặp batch."
+  },
+  {
+    "id": "dbg-16",
+    "title": "Huấn luyện không hội tụ hoặc dao động mạnh do quên zero_grad và mất chuẩn hóa",
+    "errorType": "Training instability",
+    "difficulty": "intermediate",
+    "tags": [
+      "pytorch",
+      "training-loop",
+      "zero-grad"
+    ],
+    "errorDescription": "Loss nhảy loạn xạ hoặc giữ nguyên không giảm qua các epoch vì quên gọi `optimizer.zero_grad()`, cộng dồn gradient cũ làm hướng cập nhật sai lệch.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport torch\nimport torch.nn as nn\n\ntorch.manual_seed(42)\nX = torch.linspace(-2, 2, 40).unsqueeze(1)\ny = 3.0 * X + 1.0\nmodel = nn.Linear(1, 1)\nopt = torch.optim.SGD(model.parameters(), lr=0.1)\nfor _ in range(15):\n    # LỖI: Quên opt.zero_grad()!\n    loss = nn.MSELoss()(model(X), y)\n    loss.backward()\n    opt.step()\nprint('Unstable loss:', float(loss.item()))",
+    "errorMessage": "Triệu chứng: Trọng số dao động quá đà và loss tăng vọt thay vì giảm đều về 0.",
+    "diagnosticQuestions": [
+      "Hành vi mặc định của `loss.backward()` đối với thuộc tính `.grad` trong PyTorch là ghi đè hay cộng dồn?",
+      "Thứ tự 5 lệnh chuẩn trong một bước lặp huấn luyện là gì?"
+    ],
+    "hints": [
+      "PyTorch cộng dồn gradient vào `.grad` để hỗ trợ kỹ thuật gradient accumulation.",
+      "Thứ tự bắt buộc: `opt.zero_grad()` -> `pred = model(X)` -> `loss = criterion(pred, y)` -> `loss.backward()` -> `opt.step()`."
+    ],
+    "rootCause": "Thiếu `opt.zero_grad()` khiến gradient các bước trước cộng dồn mãi vào `.grad`, đẩy tham số vọt quá điểm tối ưu.",
+    "fixedCode": "import torch\nimport torch.nn as nn\n\ntorch.manual_seed(42)\nX = torch.linspace(-2, 2, 40).unsqueeze(1)\ny = 3.0 * X + 1.0\nmodel = nn.Linear(1, 1)\nopt = torch.optim.AdamW(model.parameters(), lr=0.2)\nfor _ in range(40):\n    opt.zero_grad()\n    loss = nn.MSELoss()(model(X), y)\n    loss.backward()\n    opt.step()\nprint('Converged loss:', round(float(loss.item()), 5))",
+    "prevention": "Kiểm tra đủ bộ 5 dòng chuẩn của training loop và theo dõi biểu đồ train/val loss để phát hiện dao động sớm."
+  },
+  {
+    "id": "dbg-17",
+    "title": "Quên chuyển model.eval() khi đánh giá và suy luận PyTorch",
+    "errorType": "Incorrect evaluation mode",
+    "difficulty": "intermediate",
+    "tags": [
+      "pytorch",
+      "dropout",
+      "batchnorm",
+      "eval"
+    ],
+    "errorDescription": "Cùng một ảnh hoặc mẫu kiểm thử nhưng mỗi lần chạy dự đoán lại ra một xác suất khác nhau, và độ chính xác lúc suy luận trên batch nhỏ (size=1) tụt thảm hại.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport torch\nimport torch.nn as nn\n\nmodel = nn.Sequential(nn.Linear(8, 32), nn.BatchNorm1d(32), nn.ReLU(), nn.Dropout(0.5), nn.Linear(32, 2))\nx_test = torch.randn(4, 8)\n# LỖI: Quên model.eval() nên Dropout vẫn ngẫu nhiên tắt 50% neuron ở mỗi lần gọi\np1 = model(x_test)\np2 = model(x_test)\nassert not torch.allclose(p1, p2)",
+    "errorMessage": "Triệu chứng: Đầu ra `model(x_test)` thay đổi ngẫu nhiên giữa 2 lần chạy giống hệt nhau; `BatchNorm1d` báo lỗi `Expected more than 1 value per channel` nếu suy luận batch_size=1 ở chế độ train.",
+    "diagnosticQuestions": [
+      "Hai lớp nào trong PyTorch thay đổi hành vi giữa `model.train()` và `model.eval()`?",
+      "Tại sao truyền `batch_size=1` vào `BatchNorm` khi chưa bật `model.eval()` lại bị crash?"
+    ],
+    "hints": [
+      "`Dropout` tắt ngẫu nhiên phần tử ở `train()`, nhưng giữ nguyên toàn bộ neuron ở `eval()`.",
+      "`BatchNorm` tính mean/var của batch hiện tại ở `train()` (không tính được var của 1 mẫu!), còn ở `eval()` nó dùng running statistics đã lưu."
+    ],
+    "rootCause": "Mô hình vẫn đang ở trạng thái `training=True` mặc định khiến `Dropout` gây nhiễu ngẫu nhiên và `BatchNorm` không dùng thống kê đã học.",
+    "fixedCode": "import torch\nimport torch.nn as nn\n\nmodel = nn.Sequential(nn.Linear(8, 32), nn.BatchNorm1d(32), nn.ReLU(), nn.Dropout(0.5), nn.Linear(32, 2))\n# Chạy 1 bước train giả lập để BatchNorm cập nhật running stats\nmodel.train()\n_ = model(torch.randn(16, 8))\n\nmodel.eval()\nx_single = torch.randn(1, 8)\nwith torch.no_grad():\n    p1 = model(x_single)\n    p2 = model(x_single)\nassert torch.allclose(p1, p2)\nprint('Deterministic eval output shape:', tuple(p1.shape))",
+    "prevention": "Luôn đặt cặp `model.eval()` và `with torch.no_grad():` cho mọi hàm validation/inference và test kiểm tra tính tất định bằng `assert torch.allclose(p1, p2)`."
+  },
+  {
+    "id": "dbg-18",
+    "title": "Hỏng Inference Pipeline do lệch thứ tự cột và thiếu chuẩn hóa lúc triển khai",
+    "errorType": "Broken inference pipeline",
+    "difficulty": "intermediate",
+    "tags": [
+      "inference",
+      "fastapi",
+      "pipeline",
+      "production"
+    ],
+    "errorDescription": "Trong notebook huấn luyện đạt 92% độ chính xác, nhưng khi ghép API nhận JSON người dùng gửi lên, mã hóa thủ công ngược thứ tự hoặc quên chuẩn hóa khiến toàn bộ khách hàng bị phân loại thành một lớp duy nhất.",
+    "buggyCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport pandas as pd\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.preprocessing import StandardScaler\n\n# Train dùng DataFrame có thứ tự ['tenure', 'fee']\nX_tr = pd.DataFrame({'tenure': [2, 5, 40, 60], 'fee': [500, 450, 200, 180]})\ny_tr = [1, 1, 0, 0]\nsc = StandardScaler()\nclf = LogisticRegression().fit(sc.fit_transform(X_tr), y_tr)\n# API lấy dict gửi vào theo thứ tự ['fee', 'tenure'] rồi truyền thẳng vào clf không qua scaler!\npayload = {'fee': 500, 'tenure': 2}\nwrong_pred = clf.predict([[payload['fee'], payload['tenure']]])",
+    "errorMessage": "Triệu chứng: API chạy thông suốt HTTP 200 không báo lỗi nhưng toàn bộ dự đoán sai bét so với notebook!",
+    "diagnosticQuestions": [
+      "Lỗi âm thầm nào xảy ra khi truyền `[[fee, tenure]]` thay vì `[[tenure, fee]]` và bỏ qua `sc.transform`?",
+      "Làm thế nào đảm bảo API production chạy đúng 100% chuỗi biến đổi như lúc huấn luyện?"
+    ],
+    "hints": [
+      "Đảo thứ tự hai cột làm `tenure` nhận hệ số của `fee` và ngược lại.",
+      "Đóng gói `StandardScaler` + `LogisticRegression` vào `Pipeline` fit trên DataFrame có tên cột rõ ràng, và API tạo DataFrame theo đúng `feature_order` trước khi gọi `pipe.predict_proba`."
+    ],
+    "rootCause": "Tái cài đặt thủ công bước chuẩn hóa và ghép mảng bằng tay trên server API gây lệch thứ tự cột và thiếu bước biến đổi (train-serve skew).",
+    "fixedCode": "import pandas as pd\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\n\nFEATURE_ORDER = ['tenure', 'fee']\nX_tr = pd.DataFrame({'tenure': [2, 5, 40, 60], 'fee': [500, 450, 200, 180]})\ny_tr = [1, 1, 0, 0]\npipe = make_pipeline(StandardScaler(), LogisticRegression()).fit(X_tr[FEATURE_ORDER], y_tr)\n\npayload = {'fee': 500, 'tenure': 2}\ndf_req = pd.DataFrame([payload])[FEATURE_ORDER]\nprob_churn = float(pipe.predict_proba(df_req)[0, 1])\nassert prob_churn > 0.5\nprint('Consistent API inference prob:', round(prob_churn, 4))",
+    "prevention": "Không viết lại logic tiền xử lý ở tầng API; lưu trọn `Pipeline` và viết test đối chiếu đầu ra API với kết quả notebook trên ít nhất 3 mẫu chuẩn."
+  }
+]

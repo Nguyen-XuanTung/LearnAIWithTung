@@ -1,0 +1,140 @@
+{
+  "lessonId": "ml-17",
+  "quizzes": [
+    {
+      "id": "ml-17-q1",
+      "type": "single_choice",
+      "question": "Khi đánh giá mô hình hồi quy dự đoán giá nhà (`housing_prices.csv`), khi nào nên ưu tiên đọc `MAE` song song với `RMSE` và cần phản ứng thế nào nếu `Test R^2 < 0`?",
+      "options": [
+        "`MAE` nhạy với ngoại lai hơn `RMSE`, còn `Test R^2 < 0` chứng tỏ mô hình bị overfitting nhẹ",
+        "`MAE` bền vững hơn với vài căn nhà ngoại lai siêu đắt và giữ nguyên đơn vị đo, còn `Test R^2 < 0` báo hiệu mô hình dự đoán tệ hơn cả đoán hằng trung bình",
+        "`RMSE` luôn nhỏ hơn `MAE` trên mọi tập dữ liệu, còn `Test R^2 < 0` là không thể xảy ra",
+        "Chỉ cần giữ `MAE` khi tập test có kích thước lớn hơn 100 dòng"
+      ],
+      "correctAnswer": 1,
+      "explanation": "`MAE` lấy trung bình trị tuyệt đối sai số nên ít bị kéo bởi điểm ngoại lai, còn `RMSE` phạt bình phương sai số lớn. Nếu `Test R^2 < 0`, tổng bình phương sai số lớn hơn phương sai quanh giá trị trung bình nên mô hình kém hơn cả `DummyRegressor(mean)`."
+    },
+    {
+      "id": "ml-17-q2",
+      "type": "code_output",
+      "question": "Trên một tập kiểm định gồm 6 mẫu, đoạn code `scikit-learn` sau in ra kết quả nào?\n```python\nimport numpy as np\nfrom sklearn.metrics import f1_score, roc_auc_score\n\ny_true = np.array([1, 0, 1, 0, 0, 0])\ny_prob = np.array([0.90, 0.70, 0.60, 0.40, 0.30, 0.10])\ny_pred = (y_prob >= 0.5).astype(int)\nprint(round(float(f1_score(y_true, y_pred)), 4), round(float(roc_auc_score(y_true, y_prob)), 4))\n```",
+      "options": [
+        "0.6667 0.75",
+        "0.8 0.8333",
+        "0.8 0.875",
+        "0.8333 0.875"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Tại ngưỡng `0.5`, dự đoán là `[1, 1, 1, 0, 0, 0]` cho `TP=2, FP=1, FN=0`, suy ra `Precision=2/3, Recall=1.0` và `F1=0.8`. Trên `2 x 4 = 8` cặp dương-âm có 7 cặp xếp đúng thứ tự nên `ROC-AUC = 7/8 = 0.875`."
+    },
+    {
+      "id": "ml-17-q3",
+      "type": "true_false",
+      "question": "Khi lớp dương chiếm tỷ lệ nhỏ (dữ liệu mất cân bằng), `PR-AUC` (`average_precision_score`) bỏ qua `TN` nên nhạy hơn `ROC-AUC` trong việc phản ánh sự gia tăng của cảnh báo giả `FP`.",
+      "correctAnswer": true,
+      "explanation": "Đúng. `FPR = FP / (FP + TN)` bị pha loãng khi số mẫu âm `TN` rất lớn, trong khi `Precision = TP / (TP + FP)` chỉ tập trung vào độ tinh khiết của các cảnh báo dương."
+    },
+    {
+      "id": "ml-17-q4",
+      "type": "single_choice",
+      "question": "Trên `telecom_churn.csv`, khi bật `class_weight='balanced'` cho `LogisticRegression`, chỉ số `ROC-AUC` hầu như không đổi (`~0.882`) nhưng `Brier score` tăng từ `0.1213` lên `0.1425`. Nhận định nào đúng nhất?",
+      "options": [
+        "Trọng số lớp làm dịch chuyển xác suất dự đoán lệch khỏi tần suất thực tế nên cần hiệu chuẩn lại bằng `CalibratedClassifierCV` và kiểm tra qua `calibration_curve`",
+        "`class_weight='balanced'` làm hỏng thứ tự xếp hạng xác suất của mô hình",
+        "Nên dùng trực tiếp `predict()` thay cho `predict_proba()` khi tính `Brier score`",
+        "Cần hạ `n_bins` của `calibration_curve` xuống 1 để `Brier score` tự động giảm"
+      ],
+      "correctAnswer": 0,
+      "explanation": "`class_weight='balanced'` nhân tỷ số odds lên theo tỷ lệ nghịch tần suất lớp nên làm xác suất thô bị đẩy cao và kém hiệu chuẩn. Dùng `CalibratedClassifierCV(sigmoid/isotonic)` đưa `Brier score` giảm về `~0.120` mà vẫn bảo toàn `ROC-AUC`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-17-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích quy trình đánh giá, chọn ngưỡng và hiệu chuẩn",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đọc đoạn code đánh giá mô hình phân loại dưới đây và trả về dictionary gồm 4 khóa trong `analyze_evaluation_code()`:\n1. `'val_split_purpose'`: Chuỗi giải thích ngắn lý do phải quét ngưỡng trên tập Validation thay vì Test.\n2. `'roc_input_type'`: Tên phương thức của estimator cần truyền vào `roc_auc_score` (`'predict'` hay `'predict_proba'`).\n3. `'pr_auc_when_imbalanced'`: Bool cho biết có nên ưu tiên `average_precision_score` khi lớp dương hiếm không.\n4. `'calibration_metric'`: Tên chỉ số đo độ lệch xác suất (`'brier_score'` hay `'accuracy'`).",
+      "starterCode": "# Đoạn code cần đọc:\n# X_tv, X_te, y_tv, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n# X_tr, X_va, y_tr, y_va = train_test_split(X_tv, y_tv, test_size=0.25, stratify=y_tv, random_state=42)\n# cal_pipe = CalibratedClassifierCV(base_pipe, method=\"sigmoid\", cv=5).fit(X_tr, y_tr)\n# val_probs = cal_pipe.predict_proba(X_va)[:, 1]\n# brier = brier_score_loss(y_va, val_probs)\n# pr_auc = average_precision_score(y_va, val_probs)\n# best_tau = scan_min_cost(y_va, val_probs, fp_cost=1.0, fn_cost=5.0)\n\ndef analyze_evaluation_code() -> dict:\n    return {\n        \"val_split_purpose\": \"\",\n        \"roc_input_type\": \"\",\n        \"pr_auc_when_imbalanced\": None,\n        \"calibration_metric\": \"\",\n    }\n\nprint(analyze_evaluation_code())",
+      "sampleInput": "Đoạn code tách Train/Val/Test, hiệu chuẩn xác suất và quét ngưỡng trên Validation",
+      "sampleOutput": "{'val_split_purpose': 'Chọn ngưỡng quyết định tau* trên tập Validation để không làm rò rỉ tập Test.', 'roc_input_type': 'predict_proba', 'pr_auc_when_imbalanced': True, 'calibration_metric': 'brier_score'}",
+      "hints": [
+        "Nếu quét ngưỡng trên Test, ngưỡng quyết định sẽ học lén dữ liệu Test và cho kết quả lạc quan giả tạo.",
+        "`roc_auc_score` và `average_precision_score` đòi hỏi xác suất liên tục từ `predict_proba(X)[:, 1]`.",
+        "`brier_score_loss` đo trung bình bình phương sai lệch giữa xác suất dự đoán và nhãn thật `{0, 1}`."
+      ],
+      "solution": "def analyze_evaluation_code() -> dict:\n    return {\n        \"val_split_purpose\": \"Chọn ngưỡng quyết định tau* trên tập Validation để không làm rò rỉ tập Test.\",\n        \"roc_input_type\": \"predict_proba\",\n        \"pr_auc_when_imbalanced\": True,\n        \"calibration_metric\": \"brier_score\",\n    }",
+      "explanation": "Quy trình chuẩn luôn khóa kín Test, dùng Validation để chọn ngưỡng $\\tau^*$, dùng `predict_proba` cho các metric xếp hạng và `brier_score_loss` để kiểm chứng độ hiệu chuẩn xác suất.",
+      "rubric": [
+        "Giải thích đúng vai trò chống rò rỉ của tập Validation khi tối ưu ngưỡng.",
+        "Xác định đúng `predict_proba` và `brier_score`."
+      ]
+    },
+    {
+      "id": "ml-17-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Đánh giá ROC-AUC, PR-AUC, F1 và Brier score trên Validation",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Hoàn thiện hàm `evaluate_churn_validation(df_churn)` để:\n1. Tách `Train / Val / Test` tỷ lệ `60 / 20 / 20` có `stratify=y` và `random_state=42`.\n2. Đóng gói `ColumnTransformer` (median + `StandardScaler` cho cột số; most_frequent + `OneHotEncoder(handle_unknown='ignore')` cho cột phân loại) cùng `LogisticRegression(max_iter=1000, random_state=42)` vào `Pipeline`.\n3. Trả về dictionary gồm `roc_auc`, `pr_auc`, `f1_at_05` và `brier` tính trên tập `Validation`, làm tròn 4 chữ số thập phân.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import average_precision_score, brier_score_loss, f1_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef evaluate_churn_validation(df_churn: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf_c = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(evaluate_churn_validation(df_c))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng, 8 cột)",
+      "sampleOutput": "{'roc_auc': 0.8828, 'pr_auc': 0.7193, 'f1_at_05': 0.6301, 'brier': 0.1213}",
+      "hints": [
+        "Chia hai bước: `train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)` rồi `train_test_split(X_tv, y_tv, test_size=0.25, stratify=y_tv, random_state=42)`.",
+        "Lấy xác suất lớp dương bằng `probs = pipe.predict_proba(X_va)[:, 1]` và nhãn tại `0.5` bằng `(probs >= 0.50).astype(int)`.",
+        "Dùng `average_precision_score(y_va, probs)` cho `pr_auc` và `brier_score_loss(y_va, probs)` cho `brier`."
+      ],
+      "solution": "def evaluate_churn_validation(df_churn: pd.DataFrame) -> dict[str, float]:\n    X = df_churn.drop(columns=[\"churn\"])\n    y = df_churn[\"churn\"]\n    X_tv, _, y_tv, _ = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)\n    X_tr, X_va, y_tr, y_va = train_test_split(X_tv, y_tv, test_size=0.25, stratify=y_tv, random_state=SEED)\n\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=SEED))]).fit(X_tr, y_tr)\n    probs = pipe.predict_proba(X_va)[:, 1]\n    preds = (probs >= 0.50).astype(int)\n    return {\n        \"roc_auc\": round(float(roc_auc_score(y_va, probs)), 4),\n        \"pr_auc\": round(float(average_precision_score(y_va, probs)), 4),\n        \"f1_at_05\": round(float(f1_score(y_va, preds, zero_division=0)), 4),\n        \"brier\": round(float(brier_score_loss(y_va, probs)), 4),\n    }",
+      "explanation": "Phân tầng qua hai lần split giữ tỷ lệ churn ổn định ở Train/Val/Test (`~26.5%`), đồng thời `Pipeline` đảm bảo imputer và scaler chỉ học từ 480 dòng Train.",
+      "rubric": [
+        "Chia đúng 60/20/20 có stratify=y.",
+        "Đóng gói xử lý missing và scaling trong Pipeline.",
+        "Tính chính xác bộ 4 chỉ số `roc_auc`, `pr_auc`, `f1_at_05`, `brier` trên Validation."
+      ]
+    },
+    {
+      "id": "ml-17-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi đánh giá hồi quy trên housing_prices.csv",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Đoạn code gợi ý dưới đây mắc **3 lỗi nghiêm trọng**: (1) quên loại bỏ `price_billion` khỏi `X`, (2) điền missing và chuẩn hóa trên toàn bảng trước khi tách Train/Test, và (3) dùng tham số `squared=False` đã bị loại bỏ trong `scikit-learn >= 1.6`. Hãy viết hàm `fixed_housing_evaluation(df_housing)` sạch lỗi và trả về `mae`, `rmse`, `r2` trên tập Test (`test_size=0.20, random_state=42`).",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\n# Buggy snippet:\n# df_num = SimpleImputer(strategy=\"median\").fit_transform(df_housing.select_dtypes(\"number\"))\n# X_tr, X_te, y_tr, y_te = train_test_split(df_num, df_housing[\"price_billion\"], test_size=0.2, random_state=42)\n# rmse = mean_squared_error(y_te, pred, squared=False)\n\ndef fixed_housing_evaluation(df_housing: pd.DataFrame) -> dict[str, float]:\n    # Viết bản sửa lỗi hoàn chỉnh tại đây\n    pass\n\ndf_h = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(fixed_housing_evaluation(df_h))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng, 9 cột)",
+      "sampleOutput": "{'mae': 0.3617, 'rmse': 0.5652, 'r2': 0.9629}",
+      "hints": [
+        "Tách `X = df_housing.drop(columns=['price_billion'])` và `y = df_housing['price_billion']` trước tiên.",
+        "Gọi `train_test_split(X, y, test_size=0.20, random_state=42)` trước khi đưa `SimpleImputer`, `StandardScaler`, `OneHotEncoder` vào `ColumnTransformer`.",
+        "Dùng `root_mean_squared_error(y_te, pred)` để tính RMSE."
+      ],
+      "solution": "def fixed_housing_evaluation(df_housing: pd.DataFrame) -> dict[str, float]:\n    X = df_housing.drop(columns=[\"price_billion\"])\n    y = df_housing[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"model\", LinearRegression())]).fit(X_tr, y_tr)\n    pred = pipe.predict(X_te)\n    return {\n        \"mae\": round(float(mean_absolute_error(y_te, pred)), 4),\n        \"rmse\": round(float(root_mean_squared_error(y_te, pred)), 4),\n        \"r2\": round(float(r2_score(y_te, pred)), 4),\n    }",
+      "explanation": "Loại bỏ `price_billion` khỏi `X`, tách Train/Test trước khi fit `ColumnTransformer` và sử dụng `root_mean_squared_error` cho phép đánh giá chính xác năng lực ngoại suy của `LinearRegression` (`RMSE = 0.5652 tỷ`, `R^2 = 0.9629`).",
+      "rubric": [
+        "Xóa cột mục tiêu khỏi ma trận đặc trưng.",
+        "Tách Train/Test trước khi fit Pipeline tiền xử lý.",
+        "Dùng API chuẩn `root_mean_squared_error`."
+      ]
+    },
+    {
+      "id": "ml-17-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Tối ưu ngưỡng theo chi phí trên Validation và kiểm chứng Test",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Trong chiến dịch giữ chân khách hàng trên `telecom_churn.csv`, chi phí gửi ưu đãi nhầm là `fp_cost = 1.0`, còn chi phí bỏ sót một khách hàng rời mạng là `fn_cost = 5.0`. Hãy viết hàm `select_churn_cost_threshold(df_churn, fp_cost=1.0, fn_cost=5.0)` chia 60/20/20 phân tầng (`random_state=42`), huấn luyện `LogisticRegression(max_iter=1000, random_state=42)`, quét các ngưỡng `np.round(np.linspace(0.10, 0.90, 33), 4)` trên tập **Validation** để tối thiểu hóa tổng chi phí, rồi đánh giá đúng 1 lần trên **Test** và trả về `best_tau`, `test_recall`, `test_precision`, `test_cost`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import confusion_matrix, precision_score, recall_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef select_churn_cost_threshold(df_churn: pd.DataFrame, fp_cost: float = 1.0, fn_cost: float = 5.0) -> dict[str, float]:\n    # Áp dụng tối ưu ngưỡng trên Val và đánh giá Test\n    pass\n\ndf_c = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(select_churn_cost_threshold(df_c, fp_cost=1.0, fn_cost=5.0))",
+      "sampleInput": "datasets/telecom_churn.csv, fp_cost=1.0, fn_cost=5.0",
+      "sampleOutput": "{'best_tau': 0.175, 'test_recall': 0.9048, 'test_precision': 0.4872, 'test_cost': 60.0}",
+      "hints": [
+        "Ở mỗi ngưỡng `tau` trên `val_probs`, dùng `confusion_matrix(y_va, preds).ravel()` để lấy `tn, fp, fn, tp` và tính `cost = fp_cost * fp + fn_cost * fn`.",
+        "Lưu lại `best_tau` cho chi phí nhỏ nhất trên Validation.",
+        "Chỉ dùng `best_tau` đúng 1 lần lên `pipe.predict_proba(X_te)[:, 1]` để tính `test_recall`, `test_precision` và `test_cost`."
+      ],
+      "solution": "def select_churn_cost_threshold(df_churn: pd.DataFrame, fp_cost: float = 1.0, fn_cost: float = 5.0) -> dict[str, float]:\n    X = df_churn.drop(columns=[\"churn\"])\n    y = df_churn[\"churn\"]\n    X_tv, X_te, y_tv, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)\n    X_tr, X_va, y_tr, y_va = train_test_split(X_tv, y_tv, test_size=0.25, stratify=y_tv, random_state=SEED)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=SEED))]).fit(X_tr, y_tr)\n    val_probs = pipe.predict_proba(X_va)[:, 1]\n    y_va_arr = y_va.to_numpy()\n    best_tau, min_cost = 0.5, float(\"inf\")\n    for tau in np.round(np.linspace(0.10, 0.90, 33), 4):\n        preds = (val_probs >= tau).astype(int)\n        _, fp, fn, _ = confusion_matrix(y_va_arr, preds).ravel()\n        cost = fp_cost * float(fp) + fn_cost * float(fn)\n        if cost < min_cost:\n            min_cost, best_tau = cost, float(tau)\n    test_probs = pipe.predict_proba(X_te)[:, 1]\n    test_preds = (test_probs >= best_tau).astype(int)\n    _, fp_te, fn_te, _ = confusion_matrix(y_te.to_numpy(), test_preds).ravel()\n    return {\n        \"best_tau\": round(best_tau, 4),\n        \"test_recall\": round(float(recall_score(y_te, test_preds, zero_division=0)), 4),\n        \"test_precision\": round(float(precision_score(y_te, test_preds, zero_division=0)), 4),\n        \"test_cost\": round(fp_cost * float(fp_te) + fn_cost * float(fn_te), 1),\n    }",
+      "explanation": "Hạ ngưỡng từ `0.50` xuống `0.175` (tối ưu trên Validation) giúp `Recall` trên Test đạt `0.9048` và cắt giảm một nửa chi phí sai lầm từ `120.0` xuống còn `60.0`.",
+      "rubric": [
+        "Quét ngưỡng chỉ thực hiện trên Validation.",
+        "Tính đúng tổng chi phí `fp_cost * fp + fn_cost * fn`.",
+        "Đánh giá một lần cuối trên Test với `best_tau` đã khóa."
+      ]
+    }
+  ]
+}

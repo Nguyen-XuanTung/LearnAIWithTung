@@ -1,0 +1,233 @@
+{
+  "id": "py-04",
+  "slug": "python-env-debug-colab",
+  "course": "python-practical",
+  "order": 4,
+  "title": "Debugging Python, môi trường ảo và Google Colab",
+  "englishTitle": "Debugging, Venv & Google Colab",
+  "difficulty": "beginner",
+  "estimatedMinutes": 10,
+  "prerequisites": [
+    "fnd-01",
+    "fnd-03"
+  ],
+  "tags": [
+    "debugging",
+    "venv",
+    "dependencies",
+    "colab",
+    "jupyter"
+  ],
+  "sources": [
+    "pandas-docs",
+    "numpy-docs"
+  ],
+  "libraries": [
+    "python",
+    "pandas"
+  ],
+  "objectives": [
+    "Đọc traceback Python, đặt assertion kiểm tra shape và log trạng thái biến.",
+    "Quản lý môi trường ảo (.venv), requirements.txt và xử lý xung đột dependency.",
+    "Chạy notebook trên Jupyter và Google Colab miễn phí, gắn dataset an toàn không hardcode đường dẫn."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "tiers": {
+    "quick": "## Bài toán thực tế\n\nBạn viết xong một pipeline ML chạy mượt trên laptop, nhưng khi gửi sang máy đồng đội hoặc mở trên Google Colab thì chương trình lập tức báo lỗi `FileNotFoundError: C:\\Users\\TenBan\\housing_prices.csv`, hoặc lỗi `TypeError: got an unexpected keyword argument 'squared'` vì phiên bản `scikit-learn` trên hai máy khác nhau, hoặc lỗi `ValueError` về lệch `shape` giữa chừng huấn luyện. Thành thạo kỹ năng đọc traceback, cô lập thư viện bằng `.venv`, khóa phiên bản qua `requirements.txt` và thiết kế notebook Jupyter/Colab độc lập đường dẫn sẽ giúp bạn tiết kiệm hàng giờ sửa lỗi vặt khi làm việc nhóm.\n\n## Lý thuyết đủ dùng\n\nBa thói quen kỹ thuật giúp mã nguồn AI chạy ổn định trên mọi máy và nền tảng đám mây gồm:\n\n- **Đọc Traceback từ dưới lên và chặn lỗi sớm bằng `assert` / `ValueError`:** Khi Python ném ngoại lệ, thông báo `Traceback (most recent call last):` liệt kê ngăn xếp gọi hàm từ ngoài vào trong. Luôn đọc **dòng cuối cùng** trước để biết loại lỗi và nguyên nhân gốc (ví dụ `ValueError: Lệch chiều đặc trưng`), sau đó nhìn ngược lên dòng gần nhất nằm trong file code của bạn (không phải code nội bộ thư viện). Kết hợp kiểm tra tiền điều kiện (`X.ndim == 2`, `X.shape[1] == weights.shape[0]`, `not np.isnan(X).any()`) và `logging.info(...)` giúp lỗi lộ ngay tại cửa vào thay vì chìm sâu trong thư viện.\n- **Môi trường ảo `.venv` và `requirements.txt`:** Cài đặt mọi thư viện vào Python hệ thống dễ gây xung đột phiên bản giữa hai dự án (ví dụ dự án cũ cần `scikit-learn 1.4` trong khi dự án mới dùng `1.8`). Tạo môi trường ảo riêng bằng `python -m venv .venv`, kích hoạt (`.venv\\Scripts\\activate` trên Windows hoặc `source .venv/bin/activate` trên Linux/macOS), kiểm tra `sys.executable` trỏ đúng vào `.venv`, và khóa phiên bản thư viện bằng `requirements.txt` (ví dụ `numpy==2.4.4`, `pandas==3.0.6`, `scikit-learn==1.8.0`).\n- **Jupyter Notebook và Google Colab chuẩn mực:** Tránh bẫy trạng thái ẩn (hidden state) do chạy nhảy cóc các cell: luôn kiểm thử bằng **Restart Kernel and Run All Cells** từ trên xuống dưới. Trên Google Colab, không hardcode đường dẫn cục bộ như `C:\\Users\\...`; hãy dùng mẫu fallback đọc file tương đối nếu tồn tại, nếu không thì tải trực tiếp từ GitHub raw URL hoặc mount Google Drive qua `google.colab.drive`.\n\n![Sơ đồ Debugging Python, môi trường ảo .venv và quy trình chạy Jupyter Google Colab](/diagrams/py-04.svg)\n\n**Quan sát hình:** Sơ đồ gồm ba bước bảo vệ từ code tới hạ tầng: khối 1 minh họa cách đọc traceback từ dòng lỗi đỏ cuối cùng ngược lên hàm gọi, kèm các câu `assert` chặn lệch shape và `logging.info`; khối 2 tách riêng thư viện dự án trong `.venv` và khóa phiên bản qua `requirements.txt`; khối 3 trình bày cách nạp dataset đa môi trường (`local` vs `GITHUB_RAW_URL`), chạy lại notebook từ trên xuống và giữ cố định `SEED = 42`.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Tạo `.venv` cho mọi dự án Python mới, đặt kiểm tra shape và schema ở đầu mọi hàm tiền xử lý/huấn luyện, và dùng mẫu fallback `Path` + `GITHUB_RAW_URL` trong toàn bộ notebook học tập.\n- **Không nên dùng:** Tuyệt đối không viết `try: ... except Exception: pass` để nuốt lỗi âm thầm (làm sai kết quả mà không biết nguyên nhân), và không gắn cứng đường dẫn tuyệt đối máy cá nhân vào script hoặc notebook chia sẻ.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `sys`, `traceback`, `logging`, `importlib.metadata` (chuẩn Python) | Kiểm tra đường dẫn interpreter `.venv`, định dạng traceback và ghi log phiên bản gói | `sys.prefix != sys.base_prefix`, `traceback.format_exc()`, `logging.info()`, `importlib.metadata.version()` | Tên gói hoặc exception -> chuỗi thông tin chẩn đoán | Quên kiểm tra `sys.executable` khiến `pip install` cài nhầm ra ngoài `.venv` | `pdb` / debugger trong VS Code khi cần đặt breakpoint từng dòng |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc CSV an toàn từ `Path` cục bộ hoặc URL trên Colab và xác nhận schema cột | `pd.read_csv(local if local.exists() else url)` | File CSV hoặc URL -> `DataFrame` | Quên kiểm tra tên cột bắt buộc (`required_cols - set(df.columns)`) gây lỗi `KeyError` ở bước sau | `datasets` (Hugging Face) khi tải dữ liệu NLP/CV lớn |\n\n## Workflow thực tế\n\nQuy trình 5 bước để kiểm chứng môi trường, bắt lỗi và chạy notebook ổn định trên cả máy cá nhân lẫn Google Colab:\n\n1. **Khởi tạo và kiểm tra `.venv`:** Chạy `python -m venv .venv`, kích hoạt môi trường ảo, cài gói từ `requirements.txt`, rồi kiểm tra nhanh `sys.executable` và phiên bản gói cốt lõi bằng `importlib.metadata.version`.\n2. **Đặt kiểm tra schema và shape ở cửa hàm:** Trước khi gọi `fit()` hoặc nhân ma trận, kiểm tra `ndim`, khớp chiều cột và giá trị `NaN`, ném `ValueError` kèm thông tin shape thực tế.\n3. **Đọc traceback theo hướng từ dưới lên:** Khi gặp ngoại lệ, xác định loại lỗi ở dòng cuối, đọc ngược lên file mã nguồn của mình để tìm biến gây lệch.\n4. **Tải dữ liệu bằng đường dẫn tương đối + fallback URL:** Kiểm tra `local_path.exists()` trước khi rơi về `GITHUB_RAW_URL`; nếu chạy Colab riêng tư, gắn Drive có điều kiện chứ không hardcode đường dẫn Windows.\n5. **Chạy sạch từ đầu tới cuối và cố định `SEED`:** Đặt `SEED = 42` ở cell đầu tiên, trước khi lưu hoặc chia sẻ notebook luôn chạy `Restart & Run All` để bảo đảm không có biến rác từ thứ tự chạy sai.",
+    "summary": "## Tổng kết nhanh\n\n- Đọc traceback Python từ dòng lỗi cuối cùng ngược lên để tìm đúng dòng code gây ra ngoại lệ trong dự án của bạn.\n- Không dùng `try/except` nuốt lỗi âm thầm; hãy chặn lỗi sớm bằng kiểm tra `ndim`, `shape`, `NaN` và `logging.info`.\n- Cô lập mọi dự án bằng `.venv`, kiểm tra `sys.executable`, và khóa phiên bản thư viện trong `requirements.txt` để tránh xung đột API.\n- Notebook Jupyter/Colab phải đọc dữ liệu linh hoạt (`local` hoặc `GITHUB_RAW_URL`), cố định `SEED = 42` và luôn kiểm chứng bằng `Restart & Run All`.",
+    "practice": "## Giải thích code mẫu theo khối\n\nMã nguồn đầy đủ nằm tại `examples/python-practical/py-04.py`, minh họa ba kịch bản thường gặp nhất:\n\n1. **Khối `traceback_debug` (`predict_linear_checked`, `inspect_traceback_example`):** Hàm `predict_linear_checked` kiểm tra `TypeError` và `ValueError` về `ndim`, `shape[1] == weights.shape[0]` và `NaN` trước khi thực hiện `X @ weights + bias`. Hàm `inspect_traceback_example` cố ý truyền `X` `(10, 3)` và `weights` `(4,)` để thu chuỗi traceback thật qua `traceback.format_exc()`, sau đó chạy lại trường hợp hợp lệ và ghi log bằng `logger.info`.\n2. **Khối `env_check` (`inspect_runtime_environment`, `parse_requirements_lines`):** Kiểm tra Python có đang chạy bên trong môi trường ảo (`sys.prefix != sys.base_prefix` hoặc `.venv` trong `sys.executable`) hay không, đọc phiên bản thực tế của `numpy`, `pandas`, `scikit-learn` bằng `importlib.metadata.version`, và tách ràng buộc phiên bản (`==`, `>=`) từ nội dung `requirements.txt`.\n3. **Khối `colab_io` (`load_housing_portable`):** Thực thi mẫu nạp dataset tương thích đa môi trường: ưu tiên `Path(__file__).resolve().parents[2] / \"datasets\" / \"housing_prices.csv\"` trên máy cá nhân, tự chuyển sang `GITHUB_RAW_URL` khi thiếu file cục bộ (như trên Google Colab), và dùng `assert` xác nhận các cột bắt buộc đều có mặt.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/python-practical/py-04.py` trong `.venv`, output thực tế thu được như sau:\n\n1. **Đọc traceback lệch shape:** Bắt được traceback dài `9` dòng, trong đó dòng lỗi cuối cùng chỉ rõ nguyên nhân gốc: `ValueError: Lệch chiều đặc trưng: X có 3 cột nhưng weights có 4 phần tử.` Khi truyền đúng `weights` `(3,)`, logger ghi nhận thành công `y_ok.shape=(10,), mean=0.9024`.\n2. **Trạng thái môi trường `.venv`:** Hệ thống xác nhận đang chạy `Python: 3.14.3`, `Đang dùng môi trường ảo (.venv): True`, `Binary: python.exe`, với phiên bản các gói cốt lõi là `{'numpy': '2.4.4', 'pandas': '3.0.6', 'scikit-learn': '1.8.0'}`.\n3. **Phân tích `requirements.txt`:** Bộ phân tích tách sạch chuỗi cấu hình thành `[('numpy', '==2.4.4'), ('pandas', '>=3.0.0'), ('scikit-learn', '==1.8.0')]`, bỏ qua dòng chú thích `#` và dòng trống.\n4. **Nạp dữ liệu đa môi trường:** Kiểm chứng tìm thấy file cục bộ (`Nguồn dữ liệu: local`), đọc được `Shape: (600, 9)`, `Số cột: 9` và vượt qua kiểm tra `assert` các cột bắt buộc.\n\n## AI Coding Practice\n\n```text\nTôi muốn tạo một helper kiểm tra an toàn trước khi huấn luyện mô hình ML trong notebook Jupyter/Colab.\nHãy viết script Python:\n1. Kiểm tra các gói numpy, pandas, scikit-learn có cài đặt sẵn chưa bằng importlib.metadata.version và in cảnh báo rõ ràng nếu thiếu gói hoặc đang không chạy trong .venv.\n2. Viết hàm load_dataset_safe(local_path, fallback_url, required_cols) ưu tiên file cục bộ rồi mới tải từ URL, dùng assert kiểm tra đủ cột và không có cột nào bị toàn NaN.\n3. Viết hàm validate_feature_matrix(X, y) kiểm tra X là mảng 2D, y là 1D cùng số mẫu, không chứa NaN hay inf; nếu sai ném ValueError mô tả rõ shape thực tế.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] AI có tránh hardcode đường dẫn tuyệt đối máy cá nhân (`C:\\Users\\...` hoặc `/Users/...`) vào script hoặc notebook không?\n- [ ] AI có tuyệt đối tránh `except Exception: pass` che giấu lỗi thay vì log hoặc ném lại lỗi rõ ràng không?\n- [ ] Trong `requirements.txt` hoặc lệnh cài đặt cho Colab, AI có dùng đúng tên gói `scikit-learn` (thay vì tên cũ `sklearn` đã bị PyPI chặn cài đặt) không?\n- [ ] Notebook AI sinh ra có chạy được tuần tự từ cell 1 đến cell cuối sau khi `Restart Kernel` mà không phụ thuộc biến khai báo ở cell bên dưới không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nCơ chế môi trường ảo `venv` của Python hoạt động dựa trên biến `sys.prefix` và file cấu hình `pyvenv.cfg` nằm cạnh thư mục chứa file thực thi của `.venv`. Khi bạn chạy `.venv\\Scripts\\python.exe`, trình thông dịch đọc `pyvenv.cfg`, giữ nguyên bộ thư viện chuẩn từ Python gốc (`sys.base_prefix`), nhưng chuyển hướng đường dẫn tìm gói cài đặt (`site-packages`) sang thư mục riêng `.venv\\Lib\\site-packages`. Nếu một IDE như VS Code hoặc Jupyter Kernel đang trỏ nhầm vào Python hệ thống, kết quả kiểm tra `sys.prefix == sys.base_prefix` sẽ trả về `True` và mọi lệnh `import` thư viện dự án có thể báo `ModuleNotFoundError` hoặc nạp nhầm phiên bản cũ.\n\nTrên Google Colab, máy ảo đám mây đã cài sẵn các phiên bản `numpy`, `pandas`, `scikit-learn` và `torch` mặc định theo lịch phát hành của Colab. Tuy nhiên, nếu bài toán cần đúng một tính năng mới (ví dụ `root_mean_squared_error` hoặc `TargetEncoder` của `scikit-learn >= 1.6`), bạn nên kiểm tra phiên bản ở cell đầu tiên hoặc cài nâng cấp có kiểm soát (`pip install -q scikit-learn==1.8.0`). Cuối cùng, một thói quen quan trọng khi làm việc với Jupyter là tuyệt đối không sửa một cell ở giữa notebook rồi chạy lại riêng cell cuối: luôn thực hiện `Restart & Run All` trước khi xuất kết quả hoặc nộp bài để bảo đảm tính tái lập hoàn toàn.\n\n## Tài liệu chính thức và tham khảo\n\n- Python Software Foundation, *venv: Creation of virtual environments*, *traceback*, *logging* và *importlib.metadata*.\n- pip Developers, *Requirements File Format* và thực hành khóa phiên bản thư viện (`pip freeze` vs danh sách gói gốc).\n- pandas Developers (`pandas-docs`), *Essential basic functionality* và đọc dữ liệu từ URL HTTPS."
+  },
+  "tierHeadings": {
+    "quick": [
+      {
+        "level": 2,
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
+      }
+    ],
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      }
+    ],
+    "deep": [
+      {
+        "level": 2,
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
+      }
+    ]
+  },
+  "readingStats": {
+    "quickWords": 969,
+    "summaryWords": 99,
+    "practiceWords": 472,
+    "deepWords": 289,
+    "defaultWords": 1068,
+    "totalWords": 1829,
+    "quickMinutes": 7,
+    "practiceMinutes": 11,
+    "deepMinutes": 3
+  },
+  "diagramUrl": "diagrams/py-04.svg",
+  "quizzes": [
+    {
+      "id": "py-04-q1",
+      "type": "single_choice",
+      "question": "Khi Python in ra một `Traceback (most recent call last):` dài nhiều dòng qua nhiều file thư viện, ta nên đọc theo thứ tự nào để tìm ra lỗi nhanh nhất?",
+      "options": [
+        "Chỉ đọc dòng đầu tiên `Traceback (most recent call last):`",
+        "Xóa đoạn code đó và bọc lại bằng `except Exception: pass`",
+        "Đọc tuần tự từ file thư viện hệ thống ở giữa trở xuống",
+        "Đọc dòng lỗi cuối cùng trước để biết loại ngoại lệ và thông điệp, rồi đọc ngược lên dòng gần nhất thuộc file code của mình"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Dòng cuối của traceback nêu rõ loại lỗi (`ValueError`, `KeyError`...) và thông điệp gốc, còn các dòng phía trên cho thấy nơi dữ liệu sai được truyền vào từ mã nguồn của bạn."
+    },
+    {
+      "id": "py-04-q2",
+      "type": "code_output",
+      "question": "Đoạn code kiểm tra shape sau chạy và in ra thông báo gì?\n```python\nimport numpy as np\nX = np.ones((10, 3))\nw = np.ones((4,))\ntry:\n    assert X.shape[1] == w.shape[0], f\"Lệch {X.shape[1]} vs {w.shape[0]}\"\n    print(\"OK\")\nexcept AssertionError as e:\n    print(\"ERR:\", e)\n```",
+      "options": [
+        "OK",
+        "ERR: shapes (10, 3) not aligned",
+        "ERR: Lệch 3 vs 4",
+        "Không in gì cả"
+      ],
+      "correctAnswer": 2,
+      "explanation": "`X.shape[1]` bằng `3` khác `w.shape[0]` bằng `4`, nên câu lệnh `assert` thất bại và ném `AssertionError` mang thông điệp `Lệch 3 vs 4`."
+    },
+    {
+      "id": "py-04-q3",
+      "type": "true_false",
+      "question": "Trong Jupyter Notebook hoặc Google Colab, luôn nên chạy `Restart Kernel and Run All Cells` từ trên xuống dưới trước khi chia sẻ hoặc tin vào kết quả cuối.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Chạy từng cell rời rạc theo thứ tự lộn xộn dễ để lại biến cũ trong bộ nhớ (hidden state), khiến notebook hỏng ngay khi người khác chạy lại từ đầu."
+    },
+    {
+      "id": "py-04-q4",
+      "type": "single_choice",
+      "question": "Cách nào tốt nhất để notebook tải dữ liệu `datasets/housing_prices.csv` chạy trơn tru trên cả máy cá nhân lẫn Google Colab mà không bị lỗi đường dẫn?",
+      "options": [
+        "Viết thẳng đường dẫn `C:\\Users\\TenBan\\Downloads\\housing_prices.csv`",
+        "Kiểm tra `Path(\"datasets/housing_prices.csv\").exists()`; nếu chưa có cục bộ thì fallback sang URL GitHub raw",
+        "Dán toàn bộ 600 dòng CSV thành chuỗi trong cell cuối",
+        "Tắt kiểm tra `FileNotFoundError` bằng `try/except pass`"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Mẫu fallback kiểm tra file tương đối cục bộ rồi mới chuyển sang URL GitHub raw hoạt động đồng nhất trên Windows, macOS, Linux và Google Colab."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "py-04-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Giải mã Traceback và phát hiện bẫy nuốt lỗi",
+      "dataset": "Traceback giả lập từ pipeline dự đoán giá nhà",
+      "prompt": "Đọc đoạn Traceback dưới đây và điền câu trả lời vào dictionary trả về của hàm `analyze_traceback_case()`:\n1. `'root_error_type'`: Tên lớp ngoại lệ ở dòng cuối (`str`).\n2. `'failing_line_no'`: Số dòng (`int`) trong file `train.py` gây ra ngoại lệ.\n3. `'read_direction'`: Hướng đọc chuẩn (`'bottom_to_top'` hay `'top_to_bottom'`).\n4. `'silent_except_safe'`: Bool cho biết viết `except Exception: pass` có phải thói quen tốt không.",
+      "starterCode": "# Traceback cần đọc:\n# Traceback (most recent call last):\n#   File \"main.py\", line 29, in <module>\n#     score = run_eval(df)\n#   File \"train.py\", line 14, in run_eval\n#     preds = predict_linear(X, weights)\n# ValueError: Lệch chiều đặc trưng: X có 6 cột nhưng weights có 4 phần tử.\n\ndef analyze_traceback_case() -> dict:\n    return {\n        \"root_error_type\": \"\",\n        \"failing_line_no\": 0,\n        \"read_direction\": \"\",\n        \"silent_except_safe\": None,\n    }\n\nprint(analyze_traceback_case())",
+      "sampleInput": "Traceback gồm 2 khung gọi hàm trong main.py và train.py",
+      "sampleOutput": "{'root_error_type': 'ValueError', 'failing_line_no': 14, 'read_direction': 'bottom_to_top', 'silent_except_safe': False}",
+      "hints": [
+        "Nhìn dòng cuối cùng của Traceback để lấy tên lỗi trước dấu hai chấm `:`.",
+        "Nhìn dòng ngay phía trên dòng lỗi cuối để thấy `File \"train.py\", line 14`.",
+        "Nuốt lỗi bằng `except Exception: pass` làm chương trình chạy sai âm thầm mà không báo nguyên nhân."
+      ],
+      "solution": "def analyze_traceback_case() -> dict:\n    return {\n        \"root_error_type\": \"ValueError\",\n        \"failing_line_no\": 14,\n        \"read_direction\": \"bottom_to_top\",\n        \"silent_except_safe\": False,\n    }",
+      "explanation": "Đọc traceback từ dưới lên chỉ ra ngay lỗi gốc là `ValueError` phát sinh tại dòng `14` của `train.py` do truyền sai số chiều `weights`.",
+      "rubric": [
+        "Xác định đúng loại lỗi `ValueError` và số dòng `14`.",
+        "Hiểu quy trình đọc từ dưới lên trên.",
+        "Nhận ra nguy cơ của `except Exception: pass`."
+      ]
+    },
+    {
+      "id": "py-04-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Bỏ nuốt lỗi âm thầm và thêm kiểm tra shape/NaN rõ ràng",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Đoạn code dưới đây chứa **3 thói quen xấu**: (1) bọc `try/except: pass` che giấu lỗi khi thiếu cột, (2) không loại/kiểm tra `NaN` trước khi xuất NumPy, và (3) không `assert` khớp chiều `X.shape[1] == weights.shape[0]`. Hãy viết hàm `safe_prepare_and_score(df, feature_cols, weights)` kiểm tra chặt điều kiện và trả về `{'n_rows': 600, 'pred_mean': 7.2371}`.",
+      "starterCode": "# CẢNH BÁO: ĐOẠN CODE NÀY CÓ LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport numpy as np\nimport pandas as pd\n\n# Buggy code:\n# try:\n#     X = df[feature_cols].to_numpy()\n#     pred = X @ weights\n# except Exception:\n#     pass\n\ndef safe_prepare_and_score(df: pd.DataFrame, feature_cols: list[str], weights: np.ndarray) -> dict[str, int | float]:\n    # Kiểm tra đủ cột, không NaN, khớp shape rồi tính (X @ weights).mean()\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nw = np.array([0.08, 0.25, 0.02], dtype=np.float64)\nprint(safe_prepare_and_score(df, [\"area_m2\", \"bedrooms\", \"floor\"], w))",
+      "sampleInput": "datasets/housing_prices.csv, feature_cols=['area_m2', 'bedrooms', 'floor'], weights=[0.08, 0.25, 0.02]",
+      "sampleOutput": "{'n_rows': 600, 'pred_mean': 7.2371}",
+      "hints": [
+        "Kiểm tra `missing = set(feature_cols) - set(df.columns)`; nếu `missing` khác rỗng thì ném `ValueError`.",
+        "Lấy `X = df[feature_cols].dropna().to_numpy(dtype=np.float64)` và `assert not np.isnan(X).any()`.",
+        "Kiểm tra `if X.shape[1] != weights.shape[0]: raise ValueError(...)`, rồi trả về `n_rows` và `round(float((X @ weights).mean()), 4)`."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\n\ndef safe_prepare_and_score(df: pd.DataFrame, feature_cols: list[str], weights: np.ndarray) -> dict[str, int | float]:\n    missing_cols = set(feature_cols) - set(df.columns)\n    if missing_cols:\n        raise ValueError(f\"Thiếu cột bắt buộc: {sorted(missing_cols)}\")\n    X = df[feature_cols].dropna().to_numpy(dtype=np.float64)\n    if X.ndim != 2 or X.shape[0] == 0:\n        raise ValueError(\"Ma trận X sau lọc không được rỗng.\")\n    if weights.ndim != 1 or X.shape[1] != weights.shape[0]:\n        raise ValueError(f\"Lệch chiều: X có {X.shape[1]} cột, weights có {weights.shape[0]} phần tử.\")\n    if np.isnan(X).any():\n        raise ValueError(\"X vẫn còn giá trị NaN.\")\n    preds = X @ weights\n    return {\"n_rows\": int(X.shape[0]), \"pred_mean\": round(float(preds.mean()), 4)}",
+      "explanation": "Loại bỏ `except Exception: pass` và bổ sung kiểm tra từng bước giúp mọi lỗi thiếu cột, `NaN` hay lệch chiều đều báo rõ ràng ngay tại nguồn phát sinh.",
+      "rubric": [
+        "Không dùng `try/except pass` nuốt lỗi âm thầm.",
+        "Kiểm tra đầy đủ schema cột, `NaN` và khớp chiều `X.shape[1] == weights.shape[0]`.",
+        "Trả về đúng `n_rows` và `pred_mean` trên `housing_prices.csv`."
+      ]
+    },
+    {
+      "id": "py-04-ex3",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Kiểm tra môi trường .venv và đối chiếu requirements.txt",
+      "dataset": "Môi trường Python hiện tại và nội dung requirements.txt mẫu",
+      "prompt": "Viết hàm `audit_env_and_requirements(req_text)` dùng `sys`, `importlib.metadata` và `pathlib` để:\n1. Kiểm tra có đang chạy trong môi trường ảo (`sys.prefix != sys.base_prefix` hoặc `.venv` trong `sys.executable`) hay không.\n2. Tách danh sách tên gói từ chuỗi `req_text` (bỏ qua dòng trống và dòng chú thích `#`, tách trước `==`, `>=`, `<=`).\n3. Kiểm tra toàn bộ các gói đó đã cài trong môi trường chưa bằng `importlib.metadata.version(pkg)`, và lấy phiên bản chính (`major` dạng `int`) của gói `pandas`.",
+      "starterCode": "import importlib.metadata\nimport sys\n\ndef audit_env_and_requirements(req_text: str) -> dict[str, object]:\n    # Kiểm tra .venv, phân tích req_text và đọc phiên bản gói bằng importlib.metadata\n    pass\n\nsample_req = \"# Core packages\\nnumpy>=2.0\\npandas>=3.0\\nscikit-learn>=1.6\\n\"\nprint(audit_env_and_requirements(sample_req))",
+      "sampleInput": "Chuỗi requirements.txt chứa numpy>=2.0, pandas>=3.0, scikit-learn>=1.6",
+      "sampleOutput": "{'in_venv': True, 'parsed_count': 3, 'all_installed': True, 'pandas_major': 3}",
+      "hints": [
+        "Dùng `in_venv = (sys.prefix != sys.base_prefix) or ('.venv' in sys.executable.lower())`.",
+        "Duyệt `req_text.splitlines()`, bỏ dòng trống và dòng bắt đầu bằng `#`, tách tên gói bằng `.split(sep, 1)[0].strip()`.",
+        "Bắt `importlib.metadata.PackageNotFoundError` khi gọi `importlib.metadata.version(pkg)`, và lấy `int(importlib.metadata.version('pandas').split('.')[0])`."
+      ],
+      "solution": "import importlib.metadata\nimport sys\n\ndef audit_env_and_requirements(req_text: str) -> dict[str, object]:\n    in_venv = bool((sys.prefix != sys.base_prefix) or (\".venv\" in sys.executable.lower()))\n    pkgs: list[str] = []\n    for raw in req_text.splitlines():\n        line = raw.strip()\n        if not line or line.startswith(\"#\"):\n            continue\n        for sep in (\"==\", \">=\", \"<=\", \"~=\"):\n            if sep in line:\n                pkgs.append(line.split(sep, 1)[0].strip())\n                break\n        else:\n            pkgs.append(line)\n    all_ok = True\n    for pkg in pkgs:\n        try:\n            importlib.metadata.version(pkg)\n        except importlib.metadata.PackageNotFoundError:\n            all_ok = False\n    pandas_major = int(importlib.metadata.version(\"pandas\").split(\".\")[0])\n    return {\n        \"in_venv\": in_venv,\n        \"parsed_count\": len(pkgs),\n        \"all_installed\": all_ok,\n        \"pandas_major\": pandas_major,\n    }",
+      "explanation": "Hàm tự kiểm tra giúp phát hiện ngay từ cell đầu của notebook nếu IDE đang trỏ nhầm vào Python hệ thống hoặc thiếu một dependency trong `requirements.txt`.",
+      "rubric": [
+        "Kiểm tra đúng trạng thái `.venv` qua `sys.prefix` / `sys.executable`.",
+        "Bỏ qua comment `#` và tách chính xác tên gói khi gặp các toán tử `==`, `>=`, `<=`.",
+        "Sử dụng `importlib.metadata.version` an toàn khi kiểm tra cài đặt gói."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

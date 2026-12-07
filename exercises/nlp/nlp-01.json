@@ -1,0 +1,153 @@
+{
+  "lessonId": "nlp-01",
+  "quizzes": [
+    {
+      "id": "nlp01-q1",
+      "type": "single_choice",
+      "question": "Chuẩn Unicode nào được khuyến nghị làm bước đầu tiên cho mọi bài toán NLP tiếng Việt để thống nhất một chữ có dấu thành một code point duy nhất?",
+      "options": [
+        "Unicode NFD (tách rời chữ cái và dấu thanh)",
+        "Unicode NFC (Normalization Form Canonical Composition)",
+        "Mã ASCII 7-bit",
+        "ISO-8859-1"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Unicode NFC gom chữ cái và dấu thanh tổ hợp thành ký tự dựng sẵn duy nhất (như 'à' là 1 code point), tránh lỗi lệch so sánh chuỗi và vỡ token."
+    },
+    {
+      "id": "nlp01-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Nên xóa bỏ toàn bộ các từ như 'không', 'chưa', 'chẳng' trong danh sách stopword khi xây dựng mô hình phân tích cảm xúc (Sentiment Analysis).",
+      "correctAnswer": false,
+      "explanation": "Xóa bỏ từ phủ định sẽ đảo ngược nghĩa câu hoàn toàn (ví dụ 'không hài lòng' thành 'hài lòng'), làm tụt nặng độ chính xác phân tích cảm xúc."
+    },
+    {
+      "id": "nlp01-q3",
+      "type": "code_output",
+      "question": "Đoạn code Python sau in ra kết quả gì?\n```python\nimport unicodedata\nnfc = unicodedata.normalize('NFC', 'hòa')\nnfd = unicodedata.normalize('NFD', 'hòa')\nprint(nfc == nfd, unicodedata.normalize('NFC', nfd) == nfc)\n```",
+      "options": [
+        "True True",
+        "False False",
+        "False True",
+        "True False"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Chuỗi NFC và NFD khác nhau về mã code point nên phép so sánh trực tiếp trả False; sau khi đưa bản NFD về NFC thì bằng nhau (True)."
+    },
+    {
+      "id": "nlp01-q4",
+      "type": "single_choice",
+      "question": "Bộ từ điển word2id dùng cho mô hình phân loại văn bản nên được xây dựng (`fit`) trên tập dữ liệu nào để tránh rò rỉ dữ liệu?",
+      "options": [
+        "Fit trên toàn bộ CSV trước khi chia Train/Test",
+        "Chỉ fit trên tập Test",
+        "Không cần ánh xạ từ lạ về <UNK>",
+        "Chỉ fit trên tập Train; các từ mới ở Test quy về <UNK>"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Fit trên cả Test làm lộ từ vựng tương lai vào mô hình (data leakage) và tạo ảo giác hiệu năng."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "nlp01-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Chuẩn hóa Unicode NFC và làm sạch HTML, URL tiếng Việt",
+      "dataset": "Chuỗi bình luận NFD kết hợp thẻ HTML và URL",
+      "prompt": "Viết hàm `clean_vietnamese_text(text)` thực hiện tuần tự: chuẩn hóa Unicode NFC, xóa thẻ HTML (`<[^>]+>`), xóa URL (`https?://\\S+`), hạ chữ thường, loại bỏ dấu câu `[!?.,:;\"'()\\[\\]{}]+` và gộp khoảng trắng thừa.",
+      "starterCode": "import re\nimport unicodedata\n\ndef clean_vietnamese_text(text: str) -> str:\n    # TODO: NFC -> xóa HTML/URL -> lower -> bỏ dấu câu -> gộp khoảng trắng\n    pass\n\nraw = unicodedata.normalize(\"NFD\", \"<b>Hòa</b> mạng chậm quá https://example.com   !!!\")\nprint(repr(clean_vietnamese_text(raw)))",
+      "sampleInput": "Chuỗi NFD: '<b>Hòa</b> mạng chậm quá https://example.com   !!!'",
+      "sampleOutput": "'hòa mạng chậm quá'",
+      "hints": [
+        "Dùng `unicodedata.normalize('NFC', text)` trước tiên để hợp nhất ký tự tiếng Việt.",
+        "Xóa HTML bằng `re.sub(r'<[^>]+>', ' ', txt)` và URL bằng `re.sub(r'https?://\\S+', ' ', txt)` rồi chuẩn hóa khoảng trắng bằng `re.sub(r'\\s+', ' ', ...).strip()`."
+      ],
+      "solution": "import re\nimport unicodedata\n\ndef clean_vietnamese_text(text: str) -> str:\n    txt = unicodedata.normalize(\"NFC\", text)\n    txt = re.sub(r\"<[^>]+>\", \" \", txt)\n    txt = re.sub(r\"https?://\\S+\", \" \", txt)\n    txt = re.sub(r\"[!?.,:;\\\"'()\\[\\]{}]+\", \" \", txt.lower())\n    return re.sub(r\"\\s+\", \" \", txt).strip()",
+      "explanation": "Chạy `unicodedata.normalize('NFC', text)` trước bước regex giúp các ký tự tiếng Việt đồng nhất trên mọi hệ điều hành và không bị đứt dấu.",
+      "rubric": [
+        "Chuẩn hóa Unicode NFC ở bước đầu tiên.",
+        "Loại sạch thẻ HTML, URL, dấu câu và khoảng trắng thừa."
+      ]
+    },
+    {
+      "id": "nlp01-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Bộ tách từ ghép Longest Matching và giữ từ phủ định",
+      "dataset": "Câu bình luận chăm sóc khách hàng tiếng Việt",
+      "prompt": "Cài đặt `preprocess_tokens(text)` làm sạch NFC, gộp cụm 2 từ liên tiếp thuộc `MULTIWORDS` bằng dấu gạch dưới `_`, sau đó lọc stopword theo `STOPWORDS` nhưng bắt buộc giữ lại nhóm từ phủ định `NEGATIONS = {'không', 'khong', 'chưa', 'chẳng', 'ít'}`.",
+      "starterCode": "import re\nimport unicodedata\n\nMULTIWORDS = {\"giao hàng\", \"thất vọng\", \"bảo hành\", \"đóng gói\"}\nSTOPWORDS = {\"tại\", \"thì\", \"là\", \"và\", \"không\", \"rất\"}\nNEGATIONS = {\"không\", \"khong\", \"chưa\", \"chẳng\", \"ít\"}\n\ndef preprocess_tokens(text: str) -> list[str]:\n    # TODO: Làm sạch NFC -> Longest Matching 2 âm tiết -> lọc stopword nhưng giữ phủ định\n    pass\n\nprint(preprocess_tokens(\"giao hàng chậm tại không thấy phản hồi rất thất vọng\"))",
+      "sampleInput": "'giao hàng chậm tại không thấy phản hồi rất thất vọng'",
+      "sampleOutput": "['giao_hàng', 'chậm', 'không', 'thấy', 'phản', 'hồi', 'thất_vọng']",
+      "hints": [
+        "Kiểm tra cặp `f'{words[i]} {words[i + 1]}'` trong `MULTIWORDS`; nếu khớp thì thêm `f'{words[i]}_{words[i + 1]}'` và nhảy `i += 2`.",
+        "Tạo `effective_stop = STOPWORDS - NEGATIONS` trước khi lọc danh sách token."
+      ],
+      "solution": "import re\nimport unicodedata\n\nMULTIWORDS = {\"giao hàng\", \"thất vọng\", \"bảo hành\", \"đóng gói\"}\nSTOPWORDS = {\"tại\", \"thì\", \"là\", \"và\", \"không\", \"rất\"}\nNEGATIONS = {\"không\", \"khong\", \"chưa\", \"chẳng\", \"ít\"}\n\ndef preprocess_tokens(text: str) -> list[str]:\n    txt = unicodedata.normalize(\"NFC\", text)\n    txt = re.sub(r\"<[^>]+>|https?://\\S+\", \" \", txt)\n    txt = re.sub(r\"[!?.,:;\\\"'()\\[\\]{}]+\", \" \", txt.lower())\n    words = re.sub(r\"\\s+\", \" \", txt).strip().split()\n    segmented: list[str] = []\n    i = 0\n    while i < len(words):\n        if i + 1 < len(words) and f\"{words[i]} {words[i + 1]}\" in MULTIWORDS:\n            segmented.append(f\"{words[i]}_{words[i + 1]}\")\n            i += 2\n        else:\n            segmented.append(words[i])\n            i += 1\n    effective_stop = STOPWORDS - NEGATIONS\n    return [w for w in segmented if w not in effective_stop]",
+      "explanation": "Loại trừ tập `NEGATIONS` khỏi `STOPWORDS` ngăn lỗi đảo cực cảm xúc kinh điển khi xóa nhầm `'không'` trong bình luận tiêu cực.",
+      "rubric": [
+        "Gộp đúng cụm từ ghép 2 âm tiết thành token có dấu gạch dưới.",
+        "Bảo toàn hoàn toàn các từ thuộc `NEGATIONS`."
+      ]
+    },
+    {
+      "id": "nlp01-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa lỗi Data Leakage từ điển và KeyError với từ OOV",
+      "dataset": "Danh sách câu Train và Test có từ mới OOV",
+      "prompt": "Lớp `BuggyTokenizer` dưới đây mắc hai lỗi: khởi tạo thiếu `<UNK>=1` và ném `KeyError` khi gặp từ mới ở Test, đồng thời thiếu đệm `<PAD>=0` về `max_len`. Hãy hoàn thiện `TextTokenizer` chỉ gọi `.fit(train_texts)` trên tập Train và ánh xạ mọi từ lạ về `<UNK>=1`.",
+      "starterCode": "# Lỗi mẫu:\n# self.word2id = {'<PAD>': 0} -> thiếu '<UNK>': 1\n# return [self.word2id[w] for w in text.split()] -> ném KeyError cho từ OOV\n\nclass TextTokenizer:\n    def __init__(self) -> None:\n        # TODO: Khởi tạo <PAD>=0 và <UNK>=1\n        pass\n\n    def fit(self, train_texts: list[str]) -> \"TextTokenizer\":\n        # TODO: Chỉ học từ vựng trên train_texts\n        pass\n\n    def encode(self, text: str, max_len: int = 6) -> list[int]:\n        # TODO: Ánh xạ từ lạ về 1 (<UNK>), cắt/đệm 0 (<PAD>) về đúng max_len\n        pass\n\ntz = TextTokenizer().fit([\"giao hang nhanh\"])\nprint(\"vocab_size:\", len(tz.word2id), \"| encoded:\", tz.encode(\"giao hang sieu_toc\", max_len=6))",
+      "sampleInput": "train_texts=['giao hang nhanh'], test='giao hang sieu_toc', max_len=6",
+      "sampleOutput": "vocab_size: 5 | encoded: [2, 3, 1, 0, 0, 0]",
+      "hints": [
+        "Khởi tạo `self.word2id = {'<PAD>': 0, '<UNK>': 1}`.",
+        "Dùng `self.word2id.get(w, 1)` trong `encode()` và đệm `[0] * (max_len - len(ids))`."
+      ],
+      "solution": "class TextTokenizer:\n    def __init__(self) -> None:\n        self.word2id: dict[str, int] = {\"<PAD>\": 0, \"<UNK>\": 1}\n\n    def fit(self, train_texts: list[str]) -> \"TextTokenizer\":\n        for t in train_texts:\n            for w in t.lower().split():\n                if w not in self.word2id:\n                    self.word2id[w] = len(self.word2id)\n        return self\n\n    def encode(self, text: str, max_len: int = 6) -> list[int]:\n        ids = [self.word2id.get(w, 1) for w in text.lower().split()[:max_len]]\n        return ids + [0] * (max_len - len(ids))",
+      "explanation": "Đóng khung từ điển trên tập Train chống rò rỉ dữ liệu, còn `<UNK>=1` và `<PAD>=0` đảm bảo hệ thống không sập khi gặp từ mới và sẵn sàng ghép tensor batch.",
+      "rubric": [
+        "Cố định `<PAD>=0` và `<UNK>=1`.",
+        "Từ OOV ánh xạ về `1` không ném `KeyError` và đệm đủ `max_len`."
+      ]
+    },
+    {
+      "id": "nlp01-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Kiểm toán product_reviews_vi.csv với Colab Fallback",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Viết hàm `audit_reviews_csv(csv_path)` nạp `datasets/product_reviews_vi.csv` (có fallback sang GitHub Raw URL khi không có file cục bộ), chuẩn hóa NFC hạ chữ thường và bỏ dấu câu cho cột `text`, sau đó trả về dictionary gồm `shape`, `nulls`, `unique_texts`, `avg_token_len` (trên các câu duy nhất, làm tròn 2 chữ số) và `top5_tokens`.",
+      "starterCode": "import re\nimport unicodedata\nfrom collections import Counter\nfrom pathlib import Path\nimport pandas as pd\n\nRAW_URL = \"https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv\"\n\ndef audit_reviews_csv(csv_path: str = \"datasets/product_reviews_vi.csv\") -> dict[str, object]:\n    # TODO: Nạp CSV an toàn, lọc drop_duplicates(subset=['text']) và tính thống kê\n    pass\n\nprint(audit_reviews_csv(\"datasets/product_reviews_vi.csv\"))",
+      "sampleInput": "datasets/product_reviews_vi.csv (300 dòng, 5 cột)",
+      "sampleOutput": "{'shape': (300, 5), 'nulls': 0, 'unique_texts': 28, 'avg_token_len': 12.18, 'top5_tokens': [('va', 9), ('dung', 9), ('may', 6), ('dong', 6), ('ngay', 6)]}",
+      "hints": [
+        "Dùng `df.drop_duplicates(subset=['text'])` trước khi tính `avg_token_len` và `Counter`.",
+        "Tách token bằng `re.sub(r'[^\\w\\s]', ' ', unicodedata.normalize('NFC', str(s)).lower()).split()`."
+      ],
+      "solution": "import re\nimport unicodedata\nfrom collections import Counter\nfrom pathlib import Path\nimport pandas as pd\n\nRAW_URL = \"https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv\"\n\ndef audit_reviews_csv(csv_path: str = \"datasets/product_reviews_vi.csv\") -> dict[str, object]:\n    p = Path(csv_path)\n    df = pd.read_csv(p if p.exists() else RAW_URL)\n    uniq = df.drop_duplicates(subset=[\"text\"])\n    tok_lists = [\n        re.sub(r\"[^\\w\\s]\", \" \", unicodedata.normalize(\"NFC\", str(t)).lower()).split()\n        for t in uniq[\"text\"]\n    ]\n    avg_len = round(sum(len(xs) for xs in tok_lists) / len(tok_lists), 2)\n    top5 = Counter(w for xs in tok_lists for w in xs).most_common(5)\n    return {\n        \"shape\": df.shape,\n        \"nulls\": int(df.isna().sum().sum()),\n        \"unique_texts\": len(uniq),\n        \"avg_token_len\": avg_len,\n        \"top5_tokens\": top5,\n    }",
+      "explanation": "Kiểm toán sớm phơi bày ngay 272 dòng trùng lặp xuất phát từ 28 câu duy nhất trong `product_reviews_vi.csv`, làm cơ sở bắt buộc dùng `GroupShuffleSplit` ở bài sau.",
+      "rubric": [
+        "Có cơ chế fallback URL GitHub.",
+        "Tính đúng `shape`, `nulls`, `unique_texts`, `avg_token_len` và `top5_tokens`."
+      ]
+    },
+    {
+      "id": "nlp01-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Đóng gói Batch ID và Padding Mask tự động",
+      "dataset": "Hai câu bình luận khác độ dài",
+      "prompt": "Viết hàm `encode_batch(texts, word2id, max_len=10)` trả về bộ đôi ma trận NumPy `(input_ids, attention_mask)` kiểu `np.int64` hình dạng `(B, max_len)`, trong đó `attention_mask` bằng `1` tại token thật (gồm cả `<UNK>=1`) và `0` tại vị trí `<PAD>=0`.",
+      "starterCode": "import numpy as np\n\ndef encode_batch(\n    texts: list[str],\n    word2id: dict[str, int],\n    max_len: int = 10,\n) -> tuple[np.ndarray, np.ndarray]:\n    # TODO: Trả về input_ids và attention_mask kiểu np.int64\n    pass\n\nw2i = {\"<PAD>\": 0, \"<UNK>\": 1, \"giao\": 2, \"hang\": 3, \"nhanh\": 4, \"pin\": 5, \"tot\": 6, \"san\": 7, \"pham\": 8, \"dep\": 9}\nids, mask = encode_batch([\"giao hang nhanh sieu_toc\", \"pin tot san pham dep qua\"], w2i, max_len=10)\nprint(\"shape:\", ids.shape, \"mask_sums:\", mask.sum(axis=1).tolist(), \"row0:\", ids[0].tolist())",
+      "sampleInput": "2 câu dài 4 token và 6 token, max_len=10",
+      "sampleOutput": "shape: (2, 10) mask_sums: [4, 6] row0: [2, 3, 4, 1, 0, 0, 0, 0, 0, 0]",
+      "hints": [
+        "Khởi tạo hai mảng `np.zeros((len(texts), max_len), dtype=np.int64)`.",
+        "Với mỗi token trong `text.lower().split()[:max_len]`, gán `word2id.get(tok, 1)` vào `input_ids` và `1` vào `attention_mask`."
+      ],
+      "solution": "import numpy as np\n\ndef encode_batch(\n    texts: list[str],\n    word2id: dict[str, int],\n    max_len: int = 10,\n) -> tuple[np.ndarray, np.ndarray]:\n    input_ids = np.zeros((len(texts), max_len), dtype=np.int64)\n    attention_mask = np.zeros((len(texts), max_len), dtype=np.int64)\n    for row_idx, text in enumerate(texts):\n        toks = text.lower().split()[:max_len]\n        for col_idx, tok in enumerate(toks):\n            input_ids[row_idx, col_idx] = word2id.get(tok, 1)\n            attention_mask[row_idx, col_idx] = 1\n    return input_ids, attention_mask",
+      "explanation": "Sinh đồng bộ `input_ids` và `attention_mask` ngay tại bước tokenize giúp các lớp Embedding, Pooling và Attention phía sau triệt tiêu hoàn toàn ảnh hưởng của `<PAD>`.",
+      "rubric": [
+        "Cắt gọn chuỗi vượt `max_len` và đệm phần thiếu bằng `0`.",
+        "`attention_mask` bằng `1` ở token thật và `0` ở `<PAD>`."
+      ]
+    }
+  ]
+}

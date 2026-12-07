@@ -1,165 +1,229 @@
 {
   "id": "fnd-08",
   "slug": "data-visualization",
-  "course": "foundations",
-  "order": 8,
-  "title": "Trực quan hóa dữ liệu",
-  "englishTitle": "Data Visualization",
+  "course": "data-science",
+  "order": 1,
+  "title": "Exploratory Data Analysis và trực quan hóa",
+  "englishTitle": "EDA and Data Visualization",
   "difficulty": "beginner",
   "estimatedMinutes": 12,
   "prerequisites": [
-    "fnd-02",
-    "fnd-03",
-    "fnd-06"
+    "fnd-03"
   ],
   "tags": [
+    "eda",
     "matplotlib",
-    "visualization",
-    "eda"
+    "seaborn",
+    "visualization"
   ],
   "sources": [
     "matplotlib-docs",
+    "seaborn-docs",
     "islp"
+  ],
+  "libraries": [
+    "pandas",
+    "matplotlib",
+    "seaborn"
+  ],
+  "objectives": [
+    "Đặt câu hỏi EDA đúng trên dữ liệu thực tế trước khi huấn luyện mô hình.",
+    "Vẽ biểu đồ phân phối, boxplot phát hiện ngoại lai, heatmap tương quan bằng matplotlib và seaborn.",
+    "Đọc biểu đồ để nhận diện phân phối lệch, ngoại lai và mất cân bằng lớp."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Đây là gì?** Trực quan hóa dữ liệu trong giai đoạn phân tích khám phá (EDA) là cách biến bảng số thô thành biểu đồ bằng Matplotlib để quan sát trực tiếp phân phối, xu hướng và bất thường.\n\n**Dùng để làm gì?** Hai tập dữ liệu có cùng trung bình, độ lệch chuẩn và hệ số tương quan `r` vẫn có thể mang hình dạng trái ngược: đường thẳng gọn gàng, đường cong parabol, hoặc bị kéo lệch bởi một điểm ngoại lai. Biểu đồ giúp phát hiện lệch phân phối, ngoại lai và đa cộng tuyến trước khi huấn luyện mô hình.\n\n**Bản chất hoạt động:** Giao diện hướng đối tượng `fig, axes = plt.subplots(...)` tách khung tổng thể (`Figure`) khỏi từng ô đồ thị (`Axes`), giúp xếp nhiều góc nhìn trên một bảng kiểm tra từ một biến đơn lẻ đến ma trận nhiều biến.\n\n![Sơ đồ 4 loại biểu đồ cốt lõi trong EDA với Matplotlib](/diagrams/fnd-08.svg)\n\n**Quan sát hình:** Bốn thẻ là bốn biểu đồ nền tảng trong EDA: `1. Histogram` chia cột đếm tần suất xem độ lệch 1 biến; `2. Boxplot` hiển thị tứ phân vị `Q1, Q2, Q3` và chấm đỏ `Outlier` ngoài `1.5 x IQR`; `3. Scatter Plot` vẽ cặp `(x, y)` kèm đường xu hướng; `4. Heatmap` tô màu ma trận `d x d` để nhận diện đa cộng tuyến.\n\n**Khi nào nên sử dụng?** Chọn biểu đồ theo câu hỏi phân tích (đặt `MPLBACKEND=\"Agg\"` và gọi `plt.close(fig)` khi chạy không màn hình):\n\n| Câu hỏi cần kiểm tra | Biểu đồ nên chọn | Lưu ý nhanh |\n| --- | --- | --- |\n| Phân phối 1 biến lệch hay nhiều đỉnh? | `Histogram` | Chọn `bins` vừa phải |\n| So sánh nhóm hoặc bắt điểm ngoại lai? | `Boxplot` | Bắt điểm ngoài `1.5 * IQR` |\n| Hai biến liên hệ tuyến tính hay phi tuyến? | `Scatter plot` | Giảm `alpha` khi điểm dày |\n| Cặp đặc trưng nào tương quan mạnh? | `Heatmap` | Hợp khoảng `3` đến `25` cột |\n\n**Ví dụ đơn giản nhất:** Với 9 giá trị giờ tự học `[2, 4, 5, 6, 7, 8, 9, 11, 20]`, `analyze_1d_distribution(..., bins=3)` chia thành 3 khoảng biên `[2.0, 8.0, 14.0, 20.0]` với tần suất `[5, 3, 1]`, còn Boxplot tính `Q1 = 5.0`, `Q3 = 9.0`, `IQR = 4.0`, ngưỡng trên `15.0` và bắt đúng điểm ngoại lai `20.0`.",
-    "core": "## Cơ chế hoạt động\n\nGiao diện hướng đối tượng `fig, axes = plt.subplots(rows, cols)` tách biệt khung tổng thể `Figure` (nơi đặt kích thước, `suptitle` và lưu ảnh) khỏi từng ô đồ thị `Axes` (nơi đặt dữ liệu, nhãn trục và `legend`). Bốn biểu đồ cốt lõi trả lời bốn câu hỏi phân tích khác nhau:\n\n| Biểu đồ | Lệnh Matplotlib | Đối tượng phân tích | Mục tiêu kiểm tra |\n| --- | --- | --- | --- |\n| Histogram | `ax.hist(x, bins)` | 1 biến số liên tục | Độ lệch, nhiều đỉnh, quyết định biến đổi log hoặc chuẩn hóa |\n| Boxplot | `ax.boxplot(x)` | 1 biến theo các nhóm | Tứ phân vị `Q1, Q2, Q3`, so sánh nhóm và bắt ngoại lai |\n| Scatter plot | `ax.scatter(x, y)` | 2 biến số liên tục | Quan hệ tuyến tính, phi tuyến, cụm và điểm dị biệt |\n| Heatmap | `ax.imshow(R)` | Ma trận tương quan `(d, d)` | Đặc trưng dự báo mạnh và đa cộng tuyến giữa các cột đầu vào |\n\nMột quy trình vẽ EDA chuẩn gồm năm bước: lọc `NaN` cục bộ trước khi vẽ, khởi tạo `subplots` (kèm backend `Agg` khi chạy không màn hình), khảo sát đơn biến (Histogram, Boxplot), khảo sát đa biến (Scatter, Heatmap), rồi gọi `fig.tight_layout()` và `plt.close(fig)` để giải phóng RAM.\n\n## Công thức cần nhớ\n\nVới vector đặc trưng liên tục $x \\in \\mathbb{R}^n$ (`n >= 1`, $\\max(x) > \\min(x)$) chia làm `B >= 1` khoảng đều nhau trong **Histogram**, độ rộng khoảng $w_{\\text{bin}}$, các biên $b_k$ và tần suất $c_k$ đếm theo hàm chỉ báo $\\mathbf{1}(\\cdot)$ được xác định bởi:\n\n$$\nw_{\\text{bin}} = \\frac{\\max(x) - \\min(x)}{B}, \\qquad b_k = \\min(x) + k \\cdot w_{\\text{bin}}, \\qquad c_k = \\sum_{i=1}^{n} \\mathbf{1}(x_i \\in I_k)\n$$\n\nKhoảng thứ $k < B$ lấy nửa mở $[b_{k-1}, b_k)$, riêng khoảng cuối $I_B = [b_{B-1}, b_B]$ đóng cả hai đầu để không sót giá trị $\\max(x)$, bảo đảm $\\sum_{k=1}^B c_k = n$.\n\nTrong **Boxplot**, gọi $Q_1, Q_2, Q_3$ lần lượt là phân vị thứ 25, 50 (trung vị) và 75. Khoảng tứ phân vị $\\text{IQR}$ và hai ngưỡng Tukey phát hiện điểm ngoại lai là:\n\n$$\n\\text{IQR} = Q_3 - Q_1, \\qquad L_{\\text{lower}} = Q_1 - 1.5 \\cdot \\text{IQR}, \\qquad L_{\\text{upper}} = Q_3 + 1.5 \\cdot \\text{IQR}\n$$\n\n`IQR` đo độ trải của `50%` dữ liệu trung tâm nên ít bị méo bởi giá trị cực đoan hơn độ lệch chuẩn. Mọi điểm thỏa mãn $x_i < L_{\\text{lower}}$ hoặc $x_i > L_{\\text{upper}}$ được vẽ thành điểm ngoại lai rời biệt, còn hai đầu râu của Boxplot kéo tới giá trị nhỏ nhất và lớn nhất nằm gọn trong đoạn $[L_{\\text{lower}}, L_{\\text{upper}}]$.\n\nĐối với **Scatter plot** và **Heatmap**, hệ số tương quan Pearson $r_{uv} \\in [-1, 1]$ giữa hai đặc trưng có phương sai dương $u, v \\in \\mathbb{R}^n$ (`n >= 2`) được tính bởi:\n\n$$\nr_{uv} = \\frac{\\sum_{i=1}^{n} (u_i - \\bar{u})(v_i - \\bar{v})}{\\sqrt{\\sum_{i=1}^{n} (u_i - \\bar{u})^2} \\sqrt{\\sum_{i=1}^{n} (v_i - \\bar{v})^2}}\n$$\n\nGhép `d` cột đặc trưng tạo thành ma trận đối xứng $R \\in \\mathbb{R}^{d \\times d}$ có đường chéo chính `R_{jj} = 1`. Nếu thấy cặp đặc trưng đầu vào có giá trị ngoài đường chéo quá cao gần `1` hoặc `-1`, đó là dấu hiệu đa cộng tuyến; ngược lại $r_{uv}$ bằng `0` chỉ nói không có liên hệ *tuyến tính*, không loại trừ đường cong phi tuyến.\n\n## Ví dụ cụ thể\n\n1. **Histogram và Boxplot**: Cho dãy đã sắp xếp `x = [2, 4, 5, 6, 7, 8, 9, 11, 20]` (`n = 9`). Với `B = 3`, độ rộng khoảng `w_bin = (20 - 2) / 3 = 6.0` cho các biên `[2.0, 8.0, 14.0, 20.0]` và tần suất `[5, 3, 1]`. Theo `np.percentile`, chỉ số $m = \\frac{p}{100}(n - 1)$ cho `Q1 = x[2] = 5.0`, `Q2 = x[4] = 7.0`, `Q3 = x[6] = 9.0`. Suy ra `IQR = 4.0`, `L_lower = -1.0`, `L_upper = 15.0`, bắt đúng điểm ngoại lai `20.0` (hai râu dừng tại `2.0` và `11.0`).\n2. **Tương quan Pearson**: Với `u = [2, 4, 6, 8, 10]` ($\\bar{u} = 6.0$) và `v = [5, 3, 7, 9, 11]` ($\\bar{v} = 7.0$), tổng bình phương độ lệch mỗi biến đều bằng `40`, tích chéo bằng `36`, cho `r_uv = 36 / 40 = 0.9000`.\n\n## Code minh họa\n\nĐoạn trích từ `examples/foundations/fnd-08.py` tính Histogram, tứ phân vị và lọc điểm ngoại lai theo ngưỡng Tukey:\n\n```python\ndef analyze_1d_distribution(values: np.ndarray, bins: int = 3) -> dict[str, object]:\n    arr = np.asarray(values, dtype=np.float64)\n    if arr.ndim != 1 or arr.size == 0 or bins < 1:\n        raise ValueError(\"Đầu vào phải là vector 1D khác rỗng và bins >= 1.\")\n    counts, edges = np.histogram(arr, bins=bins)\n    q1, median, q3 = np.percentile(arr, [25.0, 50.0, 75.0])\n    iqr = float(q3 - q1)\n    lower_fence = float(q1 - 1.5 * iqr)\n    upper_fence = float(q3 + 1.5 * iqr)\n    outliers = arr[(arr < lower_fence) | (arr > upper_fence)]\n    return {\n        \"counts\": counts.tolist(),\n        \"edges\": [round(float(e), 4) for e in edges],\n        \"iqr\": round(iqr, 4),\n        \"outliers\": [round(float(v), 4) for v in outliers],\n    }\n```\n\n- `np.histogram` trả về mảng tần suất `counts` dài `B` và mảng biên `edges` dài `B + 1`.\n- `np.percentile(arr, [25.0, 50.0, 75.0])` tính đồng thời cả ba tứ phân vị trên một lượt sắp xếp.\n- Mặt nạ logic `(arr < lower_fence) | (arr > upper_fence)` trích xuất toàn bộ điểm ngoại lai mà không dùng vòng lặp.\n\nXem toàn bộ mã nguồn đã kiểm chứng (gồm `pearson_correlation` và dashboard 4 biểu đồ 120 mẫu dùng `Agg` và `plt.close`) cùng notebook thực hành ở thẻ Code / Notebook bên dưới.\n\n## Khi nào nên dùng và sai lầm thường gặp\n\nDùng Histogram (kết hợp Boxplot nếu dưới 20 mẫu) để soi phân phối một biến, dùng Boxplot so sánh phân phối cùng đơn vị giữa nhiều nhóm, dùng Scatter plot (giảm `alpha` khi dữ liệu dày) để soi xu hướng hay phần dư hồi quy, và dùng Heatmap khi có khoảng 3 đến 25 cột số.\n\n- **Gọi `plt.show()` trên server không màn hình**: Dễ treo tiến trình; luôn đặt `MPLBACKEND=\"Agg\"`, lưu ảnh qua `fig.savefig` và gọi `plt.close(fig)` chống rò rỉ RAM.\n- **Chọn `bins` quá ít hoặc quá nhiều**: Quá ít làm mất đỉnh phân phối, quá nhiều tạo biểu đồ răng cưa nhiễu loạn.\n- **Đồng nhất tương quan cao với nhân quả**: Hai biến có thể tương quan vì cùng chịu ảnh hưởng của biến thứ ba, và `r ≈ 0` vẫn có thể là đường parabol rõ rệt.\n- **Thiếu `fig.tight_layout()`**: Khiến nhãn trục biểu đồ dưới đè lên tiêu đề biểu đồ trên.",
-    "summary": "## Kiến thức cần nhớ\n\n- Giao diện hướng đối tượng `fig, axes = plt.subplots(...)` giúp kiểm soát độc lập từng vùng đồ thị `Axes` khi ghép nhiều biểu đồ.\n- Histogram kiểm tra hình dạng phân phối qua khoảng đều; Boxplot dùng `Q1, Q2, Q3` và ngưỡng `1.5 * IQR` để bắt điểm ngoại lai.\n- Scatter plot và Heatmap tương quan Pearson phơi bày xu hướng phi tuyến, ngoại lai đa biến và đa cộng tuyến trước khi huấn luyện.",
-    "deep": "## Đào sâu: Bộ tứ Anscombe, nội suy phân vị và chi tiết kỹ thuật Matplotlib\n\nHiện tượng kinh điển mang tên **bộ tứ Anscombe** gồm bốn tập dữ liệu khác hẳn nhau (một tập tuyến tính sạch, một đường cong parabol, một đường thẳng kèm một điểm ngoại lai cực đoan, và một cột thẳng đứng kèm một điểm lệch) nhưng lại có trung bình, phương sai, đường hồi quy và hệ số tương quan Pearson `r = 0.816` giống nhau đến hai chữ số thập phân. Đây là bằng chứng mạnh mẽ nhất giải thích vì sao bước vẽ Scatter plot không bao giờ được phép bỏ qua trong EDA.\n\nVề mặt tính toán, `np.percentile` của NumPy tính phân vị thứ `p` bằng chỉ số thực $m = \\frac{p}{100}(n - 1)$ trên mảng đã sắp xếp: nếu `m` không nguyên, hàm nội suy tuyến tính giữa hai phần tử liền kề `x[floor(m)]` và `x[ceil(m)]`. Tương tự, `np.histogram` dùng nửa khoảng mở bên phải cho mọi bin đầu nhưng bắt buộc dùng đoạn đóng $[b_{B-1}, b_B]$ ở bin cuối cùng để phần tử lớn nhất `max(x)` không bị rơi ra ngoài.\n\nKhi dựng dashboard đa biểu đồ trong Matplotlib, lưu ý rằng lời gọi `fig.colorbar(im, ax=ax_heat)` thực chất tạo thêm một đối tượng `Axes` phụ cho thanh thang màu; do đó một lưới `2 x 2` có colorbar sẽ có `len(fig.axes) == 5`. Trên hệ thống CI hoặc Docker không có GUI, đặt `MPLBACKEND=\"Agg\"` trước khi import `pyplot` và kết thúc bằng `plt.close(fig)` giúp giải phóng bộ nhớ an toàn qua hàng loạt vòng lặp trực quan hóa.\n\n## Tài liệu tham khảo\n\n- Tài liệu chính thức Matplotlib (nguồn `matplotlib-docs`): Pyplot, Histograms, Scatter, Boxplot, Heatmaps và Object-Oriented API (`https://matplotlib.org/stable/`).\n- Giáo trình *An Introduction to Statistical Learning: with Applications in Python* (nguồn `islp`), Chương 2, Mục 2.3: Lab Introduction to Python (mục đồ họa với Matplotlib và phân tích khám phá dữ liệu)."
+    "quick": "## Bài toán thực tế\n\nTrước khi đưa bảng dữ liệu `datasets/housing_prices.csv` (600 căn nhà, 9 cột) vào bất kỳ mô hình hồi quy nào, bạn cần trả lời các câu hỏi chẩn đoán cốt lõi: biến mục tiêu `price_billion` có bị lệch phải hay chứa căn biệt thự giá đột biến không, giá nhà giữa các quận chênh lệch ra sao, có cột nào bị thiếu dữ liệu hay thừa thông tin (đa cộng tuyến) với nhau không. Chỉ nhìn bảng `.describe()` dễ bỏ sót hình dạng phân phối, các cụm tách biệt hay đường cong phi tuyến. Phân tích khám phá dữ liệu (**EDA**) kết hợp trực quan hóa bằng `matplotlib` và `seaborn` giúp bạn đọc thấu dữ liệu chỉ trong vài phút.\n\n## Lý thuyết đủ dùng\n\n**Bốn câu hỏi EDA cốt lõi và bốn biểu đồ tương ứng:**\n- **Phân phối 1 biến có lệch hay nhiều đỉnh không (`Histogram`):** Chia miền giá trị liên tục thành các khoảng `bins` đều nhau để quan sát đỉnh phân phối, độ lệch (`skewness`) và so sánh vị trí trung bình (`mean`) với trung vị (`median`). Khi phân phối lệch phải mạnh (nhiều căn giá vừa, vài căn siêu đắt), `mean` sẽ bị kéo lớn hơn `median`.\n- **So sánh nhiều nhóm và bắt điểm ngoại lai (`Boxplot`):** Dựng hộp từ tứ phân vị thứ 25 (`Q1`) đến thứ 75 (`Q3`), vạch giữa là trung vị (`Q2`), và tính khoảng tứ phân vị $\\text{IQR} = Q_3 - Q_1$. Hai ngưỡng Tukey $[Q_1 - 1.5\\cdot\\text{IQR},\\; Q_3 + 1.5\\cdot\\text{IQR}]$ tự động đánh dấu mọi điểm vượt biên thành chấm ngoại lai rời biệt.\n- **Hai biến số liên hệ tuyến tính hay phi tuyến (`Scatter Plot`):** Vẽ từng cặp `(x, y)` để nhận ra xu hướng tăng/giảm, độ phân tán và các căn ngoại lai nằm tách khỏi đám mây chính (kèm hệ số tương quan Pearson $r \\in [-1, 1]$).\n- **Ma trận nhiều biến và đa cộng tuyến (`Heatmap`):** Tô màu ma trận tương quan `d x d` giúp nhìn nhanh biến nào kéo giá nhà mạnh nhất và cặp đặc trưng đầu vào nào trùng thông tin nhau (ví dụ `area_m2` và `bedrooms`).\n\n**`matplotlib` vs `seaborn` trong thực hành:** `matplotlib` dùng giao diện hướng đối tượng `fig, axes = plt.subplots(...)` để kiểm soát chi tiết từng ô đồ thị (`Axes`), đặt đường tham chiếu `axvline`, nhãn trục và lưu ảnh headless với backend `Agg` kèm `plt.close(fig)`. `seaborn` xây dựng trên nền `matplotlib`, hỗ trợ truyền thẳng `DataFrame` qua tham số `data=df, x=..., y=...`, vẽ cực nhanh `sns.boxplot` theo danh mục và `sns.heatmap(..., annot=True)` có sẵn thang màu và số trên từng ô.\n\n![Sơ đồ 4 loại biểu đồ cốt lõi trong EDA với Matplotlib](/diagrams/fnd-08.svg)\n\n**Quan sát hình:** Bốn thẻ đại diện cho bốn biểu đồ nền tảng trong EDA: `1. Histogram` chia khoảng đếm tần suất xem độ lệch 1 biến; `2. Boxplot` hiển thị `Q1, Q2, Q3` và bắt điểm đỏ `Outlier` ngoài `1.5 x IQR`; `3. Scatter Plot` vẽ cặp `(x, y)` kèm đường xu hướng `r`; `4. Heatmap` tô màu ma trận `d x d` để phát hiện đa cộng tuyến.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Luôn chạy EDA trước khi thiết kế `Pipeline` tiền xử lý (nhưng chỉ xem phân phối tổng thể và lưu ý đánh giá tách tập ở bước mô hình hóa). Dùng `matplotlib` khi cần tùy biến bố cục dashboard tinh vi; dùng `seaborn` khi muốn vẽ thống kê trực tiếp từ `DataFrame` nhanh gọn.\n- **Không nên dùng:** Vẽ Heatmap ma trận tương quan cho bảng có hơn `30` cột (chữ bị chồng chéo không đọc được; lúc đó hãy lọc top-15 cột tương quan cao nhất với nhãn mục tiêu), hoặc quên gọi `plt.close(fig)` trong vòng lặp khiến RAM tăng vọt.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc CSV, tính `skew()`, `corr()`, `groupby().agg()` cho báo cáo EDA | `pd.read_csv`, `.skew()`, `.corr(numeric_only=True)`, `.groupby()` | CSV / URL -> `DataFrame` & bảng tổng hợp | Quên `numeric_only=True` trong `corr()` gây lỗi khi bảng có cột chuỗi như `district` | `Polars` khi dữ liệu hàng triệu dòng |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ Histogram, Scatter Plot và quản lý lưới `Figure`/`Axes` | `plt.subplots`, `ax.hist`, `ax.scatter`, `ax.axvline`, `plt.close` | Mảng NumPy / Series -> `Figure` | Gọi `plt.show()` trên server không màn hình bị treo (cần `MPLBACKEND=\"Agg\"` và `plt.close(fig)`); thiếu `fig.tight_layout()` làm chữ đè nhau | `Plotly` khi cần đồ thị tương tác trên web |\n| `seaborn` ([tài liệu](https://seaborn.pydata.org/)) | Vẽ Boxplot phân nhóm và Heatmap ma trận tương quan có chú thích số | `sns.boxplot`, `sns.heatmap`, `sns.set_theme` | `DataFrame` / ma trận tương quan -> `Axes` | Truyền thiếu `hue=\"district\", legend=False` kèm `palette` gây cảnh báo deprecation ở `seaborn >= 0.13` | `matplotlib` thuần khi muốn giảm dependency |\n\n## Workflow thực tế\n\nQuy trình EDA tiêu chuẩn 6 bước trước khi bước vào tiền xử lý dữ liệu:\n\n1. **Kiểm tra cấu trúc tổng quan:** Đọc dữ liệu, kiểm tra `.shape`, `.dtypes`, tỷ lệ thiếu `.isna().sum()` và số dòng trùng lặp `.duplicated().sum()`.\n2. **Định lượng độ lệch và ngoại lai đơn biến:** Tính `.skew()` và các ngưỡng Tukey `Q1 - 1.5*IQR`, `Q3 + 1.5*IQR` trên biến mục tiêu và các đặc trưng số chính.\n3. **Vẽ Histogram và đường Mean/Median:** Quan sát hình dạng phân phối 1 biến, nhận diện phân phối lệch phải cần cân nhắc biến đổi $\\log(1+x)$ ở bước Feature Engineering.\n4. **Vẽ Boxplot theo nhóm phân loại:** Dùng `sns.boxplot` so sánh biến mục tiêu theo `district` để kiểm tra sự phân tầng giữa các quận và xác định điểm ngoại lai trong từng nhóm.\n5. **Vẽ Scatter Plot và Heatmap tương quan:** Đo mức độ liên hệ giữa từng đặc trưng với mục tiêu và kiểm tra đa cộng tuyến giữa các cột đầu vào (`bedrooms` vs `area_m2`).\n6. **Chốt danh sách hành động trước khi chia tập:** Ghi nhận cột cần `SimpleImputer`, cột có ngoại lai lớn cần kiểm tra lại khi đánh giá phần dư, và giải phóng bộ nhớ bằng `plt.close(fig)`.",
+    "summary": "## Tổng kết nhanh\n\n- Không bao giờ bỏ qua EDA: hai tập dữ liệu có cùng `mean` và `r` vẫn có thể mang hình dạng hoàn toàn khác nhau (như bộ tứ Anscombe).\n- Bộ bốn biểu đồ cốt lõi gồm Histogram để xem hình dạng phân phối 1 biến, Boxplot để so sánh nhóm và bắt ngoại lai theo `1.5 * IQR`, Scatter Plot để soi quan hệ cặp biến và Heatmap cho ma trận tương quan đa biến.\n- Dùng `seaborn` (`boxplot`, `heatmap`) trực tiếp trên `DataFrame` để tăng tốc EDA, kết hợp `matplotlib` OO API (`fig, axes = plt.subplots(...)`) để tùy biến chi tiết.\n- Luôn đặt `MPLBACKEND=\"Agg\"` trong script không màn hình, gọi `fig.tight_layout()` và kết thúc bằng `plt.close(fig)` để chống rò rỉ bộ nhớ.",
+    "practice": "## Giải thích code mẫu theo khối\n\nMã nguồn đầy đủ tại `examples/data-science/fnd-08.py` thực hiện EDA hoàn chỉnh trên `datasets/housing_prices.csv` qua ba khối:\n\n1. **Khối `eda_summary` (`load_housing_data`, `compute_iqr_outliers`, `summarize_housing_eda`):** Đọc bảng 600 căn nhà (có URL dự phòng cho Colab), tính tứ phân vị `[25%, 50%, 75%]`, hai ngưỡng Tukey `lower_fence`/`upper_fence` để đếm số lượng và giá trị ngoại lai lớn nhất, tính độ lệch `skew()` và bảng tổng hợp `count`, `mean`, `median` theo từng quận.\n2. **Khối `matplotlib_plots` (`create_matplotlib_eda_figure`):** Dựng khung `1 x 2` bằng `plt.subplots(1, 2, figsize=(11, 4.2))`; ô trái vẽ Histogram `price_billion` kèm đường trung bình (nét đứt đỏ) và trung vị (nét chấm xanh); ô phải vẽ Scatter `area_m2` vs `price_billion` kèm đường xu hướng bậc 1 từ `np.polyfit` và hệ số `r`.\n3. **Khối `seaborn_plots` (`create_seaborn_eda_figure`):** Sắp xếp quận theo trung vị giảm dần để vẽ `sns.boxplot` rõ xu hướng phân tầng, sau đó vẽ `sns.heatmap(corr_mat, annot=True, fmt=\".2f\", cmap=\"coolwarm\", vmin=-1.0, vmax=1.0)` trên 7 cột số. Cuối hàm `main()` đóng cả hai Figure bằng `plt.close()`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/data-science/fnd-08.py` trên `datasets/housing_prices.csv`, output thực tế thu được như sau:\n\n1. **Phân phối lệch phải và ngoại lai (`price_billion` và `area_m2`):**\n   - `price_billion` có `skewness = 1.0339` (lệch phải rõ): `Q1 = 5.057`, `Median = 6.792`, `Q3 = 8.797` tỷ (`IQR = 3.74`). Với ngưỡng trên `14.408` tỷ, Boxplot phát hiện `7` căn ngoại lai có giá lên tới `23.0` tỷ.\n   - `area_m2` có `skewness = 1.6944` (lệch phải mạnh): `Q1 = 62.175`, `Median = 78.25`, `Q3 = 93.05 m2` (`IQR = 30.875`). Với ngưỡng trên `139.363 m2`, phát hiện `8` căn ngoại lai rộng tới `260.0 m2`. Đây chính là nhóm nhà cao cấp từng gây sai số ngoại suy lớn khi dùng cây quyết định.\n2. **Tương quan tuyến tính với `price_billion`:** `area_m2` có tương quan dương mạnh nhất với `r = +0.8255`, tiếp theo là `bedrooms` đạt `+0.6002`, `bathrooms` đạt `+0.5238`, còn `distance_km` có tương quan âm rõ `r = -0.4954` do càng xa trung tâm giá càng giảm. Hai cột `house_age` (`-0.1324`) và `floor` (`+0.0732`) có liên hệ tuyến tính yếu hơn.\n3. **Phân tầng giá nhà theo quận:** Xếp theo trung vị giảm dần gồm `Quan 1` đạt `9.696` tỷ qua `74` căn, `Quan 3` đạt `8.516` tỷ qua `85` căn, `Binh Thanh` đạt `7.588` tỷ qua `112` căn, `Quan 7` đạt `6.615` tỷ qua `115` căn, `Thu Duc` đạt `5.348` tỷ qua `144` căn và `Go Vap` đạt `5.134` tỷ qua `70` căn.\n4. **Đối tượng đồ thị hợp lệ:** `Matplotlib Axes = 2`, còn `Seaborn Axes = 3` (gồm 2 ô biểu đồ chính và 1 thanh thang màu colorbar tự sinh bởi `sns.heatmap`).\n\n## AI Coding Practice\n\n```text\nTôi có file CSV datasets/housing_prices.csv gồm các cột số [area_m2, bedrooms, bathrooms, distance_km, house_age, floor, price_billion] và cột phân loại [district, condition].\nHãy viết script Python dùng pandas, matplotlib và seaborn:\n1. Viết hàm tính Q1, Median, Q3, IQR và đếm số ngoại lai vượt ngoài [Q1 - 1.5*IQR, Q3 + 1.5*IQR] cho cột số.\n2. Vẽ dashboard 2x2 lưu thành file PNG (không gọi plt.show() để chạy headless): Histogram price_billion có đường mean/median, Boxplot price_billion theo district đã sắp xếp theo median, Scatter area_m2 vs price_billion tô màu theo district, và Heatmap tương quan các cột số.\n3. Nhớ gọi fig.tight_layout() và plt.close(fig) sau khi lưu ảnh.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] AI có truyền `numeric_only=True` vào `df.corr()` để không bị lỗi khi gặp cột chuỗi `district` / `condition` không?\n- [ ] AI có xử lý backend `Agg`, lưu file qua `fig.savefig(...)` và gọi `plt.close(fig)` thay vì treo ở `plt.show()` không?\n- [ ] Khi vẽ `sns.boxplot` kèm `palette`, AI có truyền `hue=\"district\", legend=False` theo chuẩn `seaborn 0.13+` để tránh cảnh báo deprecation không?\n- [ ] Biểu đồ có đủ tiêu đề, nhãn trục có đơn vị rõ ràng (`m2`, `tỷ đồng`) và `fig.tight_layout()` chống đè chữ không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTại sao không bao giờ được bỏ qua biểu đồ Scatter dù chỉ số thống kê trông rất rõ ràng? Hiện tượng kinh điển **bộ tứ Anscombe** gồm bốn tập dữ liệu có hành vi hình học trái ngược hoàn toàn (tuyến tính sạch, đường cong parabol, đường thẳng kèm 1 điểm ngoại lai kéo lệch, và cột thẳng đứng kèm 1 điểm dị biệt) nhưng lại cho cùng giá trị trung bình, phương sai và hệ số tương quan Pearson $r = 0.816$. Nếu chỉ nhìn bảng số mà không vẽ biểu đồ, bạn sẽ chọn sai mô hình ngay từ bước đầu.\n\nVề chi tiết kỹ thuật khi tính phân vị và dựng biểu đồ: `np.percentile(arr, [25, 50, 75])` sử dụng chỉ số nội suy $m = \\frac{p}{100}(n - 1)$ trên mảng đã sắp xếp; nếu bảng chứa `NaN`, bắt buộc lọc `.dropna()` trước khi tính nếu không `np.percentile` sẽ trả về toàn `NaN` (hoặc dùng `np.nanpercentile`). Trong `seaborn.heatmap`, việc gắn `vmin=-1.0, vmax=1.0` kết hợp bảng màu phân kỳ như `coolwarm` cố định màu trắng trung tính tại đúng mốc tương quan `0`, giúp mắt người không bị đánh lừa khi so sánh ma trận giữa các tập dữ liệu khác nhau.\n\n## Tài liệu chính thức và tham khảo\n\n- Matplotlib Developers (`matplotlib-docs`), *Object-Oriented API, Histograms, Boxplots và Scatter plots*.\n- Seaborn Developers (`seaborn-docs`), *Statistical data visualization*: `sns.boxplot`, `sns.heatmap`, `sns.histplot`.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 2, Mục 2.3: Graphics and EDA."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Cơ chế hoạt động",
-        "id": "co-che-hoat-dong"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức cần nhớ",
-        "id": "cong-thuc-can-nho"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ cụ thể",
-        "id": "vi-du-cu-the"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Code minh họa",
-        "id": "code-minh-hoa"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào nên dùng và sai lầm thường gặp",
-        "id": "khi-nao-nen-dung-va-sai-lam-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Bộ tứ Anscombe, nội suy phân vị và chi tiết kỹ thuật Matplotlib",
-        "id": "dao-sau-bo-tu-anscombe-noi-suy-phan-vi-va-chi-tiet-ky-thuat-matplotlib"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 412,
-    "coreWords": 1093,
-    "deepWords": 325,
-    "defaultWords": 1505,
-    "totalWords": 1830,
-    "quickMinutes": 4,
-    "coreMinutes": 11
+    "quickWords": 1062,
+    "summaryWords": 130,
+    "practiceWords": 554,
+    "deepWords": 262,
+    "defaultWords": 1192,
+    "totalWords": 2008,
+    "quickMinutes": 8,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/fnd-08.svg",
   "quizzes": [
     {
       "id": "fnd-08-q1",
       "type": "single_choice",
-      "question": "Trong phân tích khám phá dữ liệu (EDA), vì sao bạn không nên chỉ kiểm tra giá trị trung bình, độ lệch chuẩn và hệ số tương quan mà cần vẽ thêm biểu đồ?",
+      "question": "Khi phân tích `housing_prices.csv`, phân phối giá nhà `price_billion` có độ lệch phải (`skewness = 1.0339`) và một số căn biệt thự đắt tiền. Nhận định nào sau đây đúng nhất?",
       "options": [
-        "Vì giá trị trung bình và độ lệch chuẩn không thể tính được cho số thực dấu phẩy động",
-        "Vì nhiều tập dữ liệu có hình dạng phân phối hoặc quan hệ phi tuyến hoàn toàn khác nhau nhưng vẫn cho cùng giá trị trung bình, độ lệch chuẩn và tương quan",
-        "Vì các mô hình học máy luôn đọc trực tiếp ảnh biểu đồ PNG thay vì ma trận số",
-        "Vì Matplotlib chạy nhanh hơn phép tính trung bình của NumPy trên mảng lớn"
+        "Giá trị trung bình (`mean`) sẽ bị kéo lớn hơn trung vị (`median`), nên dùng thêm Boxplot `1.5 * IQR` để kiểm tra ngoại lai",
+        "Trung vị (`median`) chắc chắn luôn lớn hơn trung bình (`mean`)",
+        "Không thể vẽ được Histogram cho biến có độ lệch phải",
+        "Độ lệch phải chứng tỏ dữ liệu bị lỗi Data Leakage"
       ],
-      "correctAnswer": 1,
-      "explanation": "Bộ tứ Anscombe chứng minh bốn tập dữ liệu có thể giống hệt trung bình, phương sai và tương quan Pearson nhưng đồ thị lại khác hẳn (tuyến tính, parabol hoặc bị lệch ngoại lai)."
+      "correctAnswer": 0,
+      "explanation": "Với phân phối lệch phải, các giá trị lớn ở đuôi phải kéo `mean` tăng lên so với `median`, trong khi Boxplot dùng `Q1`, `Q3` và ngưỡng `1.5 * IQR` nhận diện chính xác các điểm ngoại lai đó."
     },
     {
       "id": "fnd-08-q2",
       "type": "code_output",
-      "question": "Đoạn code NumPy sau in ra kết quả gì?\n```python\nimport numpy as np\n\nx = np.array([2.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 11.0, 20.0])\nq1, q3 = np.percentile(x, [25.0, 75.0])\niqr = q3 - q1\nupper = q3 + 1.5 * iqr\nprint(upper, x[x > upper].tolist())\n```",
+      "question": "Đoạn code EDA sau dùng quy tắc Tukey tính ngưỡng trên cho dãy giá nhà `[3, 4, 5, 6, 7, 8, 9, 10, 22]` (biết `Q1 = 5.0`, `Q3 = 9.0`). Kết quả in ra là bao nhiêu?\n```python\nimport numpy as np\nx = np.array([3, 4, 5, 6, 7, 8, 9, 10, 22], dtype=float)\nq1, q3 = np.percentile(x, [25, 75])\nupper = q3 + 1.5 * (q3 - q1)\nprint(round(upper, 1), int(np.sum(x > upper)))\n```",
       "options": [
-        "15.0 [11.0, 20.0]",
-        "12.0 [20.0]",
-        "15.0 [20.0]",
-        "13.5 [20.0]"
+        "13.0 1",
+        "14.0 2",
+        "15.0 1",
+        "15.0 0"
       ],
       "correctAnswer": 2,
-      "explanation": "Với 9 phần tử đã sắp xếp, `Q1 = 5.0` (chỉ số 2) và `Q3 = 9.0` (chỉ số 6), nên `IQR = 4.0`, ngưỡng trên `9.0 + 1.5 * 4.0 = 15.0` và chỉ `20.0` vượt ngưỡng."
+      "explanation": "`IQR = 9.0 - 5.0 = 4.0`, nên `upper = 9.0 + 1.5 * 4.0 = 15.0`. Chỉ có `1` điểm duy nhất là `22` vượt quá `15.0`."
     },
     {
       "id": "fnd-08-q3",
       "type": "true_false",
-      "question": "Khi vẽ nhiều biểu đồ con trên cùng một bảng trong Matplotlib, dùng giao diện hướng đối tượng `fig, axes = plt.subplots(2, 2)` giúp quản lý từng `Axes` độc lập và dễ bảo trì hơn so với gọi liên tiếp các hàm trạng thái toàn cục như `plt.title()`.",
-      "correctAnswer": true,
-      "explanation": "Đúng. Giao diện hướng đối tượng gắn rõ phương thức vẽ, tiêu đề và nhãn trục vào từng đối tượng `Axes` cụ thể, tránh nhầm lẫn biểu đồ đang hoạt động khi bố cục có nhiều hàng và cột."
+      "question": "Nếu hai biến có hệ số tương quan Pearson `r = 0.0` thì giữa chúng chắc chắn không có bất kỳ mối quan hệ nào kể cả phi tuyến.",
+      "correctAnswer": false,
+      "explanation": "Sai. Pearson `r` chỉ đo mức độ liên hệ tuyến tính. Như trong bộ tứ Anscombe hoặc đường parabol $y = x^2$ đối xứng quanh 0, `r` có thể bằng 0 dù `y` phụ thuộc chặt chẽ vào `x`."
     },
     {
       "id": "fnd-08-q4",
       "type": "single_choice",
-      "question": "Khi quan sát Heatmap của ma trận tương quan Pearson $R \\in \\mathbb{R}^{d \\times d}$ giữa các đặc trưng đầu vào, một ô ngoài đường chéo chính có giá trị $R_{jk} = 0.96$ gợi ý điều gì?",
+      "question": "Khi chạy script vẽ nhiều biểu đồ `matplotlib` và `seaborn` trên server không có màn hình (headless CI/Docker), cách làm nào an toàn nhất để tránh treo tiến trình và rò rỉ bộ nhớ RAM?",
       "options": [
-        "Đặc trưng thứ j có phương sai bằng 0 trên toàn bộ tập dữ liệu",
-        "Hai đặc trưng thứ j và thứ k hoàn toàn độc lập tuyến tính với nhau",
-        "Mô hình chắc chắn sẽ đạt độ chính xác 96% trên tập kiểm tra",
-        "Hai đặc trưng thứ j và thứ k có tương quan tuyến tính dương rất mạnh, có dấu hiệu đa cộng tuyến hoặc dư thừa thông tin"
+        "Gọi `plt.show()` liên tục trong mọi vòng lặp",
+        "Truyền `bins=1000` vào mọi Histogram",
+        "Chạy `df.corr()` mà không lọc cột số",
+        "Đặt backend `Agg`, lưu ảnh qua `fig.savefig(...)` và gọi `plt.close(fig)` sau mỗi biểu đồ"
       ],
       "correctAnswer": 3,
-      "explanation": "Pearson $R_{jk} = 0.96$ cho thấy hai đặc trưng tương quan tuyến tính dương rất mạnh, dễ gây đa cộng tuyến và làm bất ổn định ước lượng trọng số trong mô hình tuyến tính."
+      "explanation": "Backend `Agg` vẽ ra bộ đệm ảnh mà không đòi hỏi cửa sổ GUI, còn `plt.close(fig)` giải phóng ngay đối tượng `Figure` khỏi RAM."
     }
   ],
   "exercises": [
     {
       "id": "fnd-08-ex1",
-      "title": "Xây dựng hàm tóm tắt phân phối, phát hiện ngoại lai IQR và tương quan Pearson",
-      "prompt": "Viết hàm `eda_numeric_summary(data, col_x, col_y, bins=4)` nhận vào một `pd.DataFrame`, tên hai cột số `col_x`, `col_y` và số khoảng chia `bins`. Hàm cần: (1) kiểm tra nếu `data` rỗng, thiếu cột `col_x`/`col_y` hoặc `bins < 1` thì ném `ValueError`; (2) lọc bỏ các hàng chứa `NaN` ở hai cột này trên một bản sao (nếu còn ít hơn 2 hàng hợp lệ thì ném `ValueError`); (3) tính `hist_counts` và `hist_edges` của `col_x` bằng `np.histogram`, tính `q1`, `median`, `q3`, `iqr`, `lower_fence`, `upper_fence` và danh sách `outliers` theo quy tắc `1.5 * IQR`; (4) tính hệ số tương quan `pearson_r` giữa `col_x` và `col_y` (ném `ValueError` nếu phương sai bằng 0); (5) trả về dictionary gồm đúng các khóa `n_valid`, `hist_counts`, `hist_edges`, `q1`, `median`, `q3`, `iqr`, `lower_fence`, `upper_fence`, `outliers`, `pearson_r` (làm tròn các số thực đến 4 chữ số thập phân).",
-      "starterCode": "import numpy as np\nimport pandas as pd\n\ndef eda_numeric_summary(\n    data: pd.DataFrame,\n    col_x: str,\n    col_y: str,\n    bins: int = 4,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\nsample_df = pd.DataFrame({\n    \"hours\": [2.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 11.0, 20.0, np.nan],\n    \"score\": [4.0, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.5, 9.5, 8.0],\n})\nprint(\"Kết quả EDA:\", eda_numeric_summary(sample_df, \"hours\", \"score\", bins=3))",
-      "sampleInput": "sample_df (10 hàng với 1 hàng NaN ở cột hours), col_x='hours', col_y='score', bins=3",
-      "sampleOutput": "Kết quả EDA: {'n_valid': 9, 'hist_counts': [5, 3, 1], 'hist_edges': [2.0, 8.0, 14.0, 20.0], 'q1': 5.0, 'median': 7.0, 'q3': 9.0, 'iqr': 4.0, 'lower_fence': -1.0, 'upper_fence': 15.0, 'outliers': [20.0], 'pearson_r': 0.938}",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm tra cấu hình đồ thị Matplotlib và Seaborn",
+      "dataset": "Snippet EDA sử dụng matplotlib và seaborn",
+      "prompt": "Đọc đoạn code trực quan hóa EDA dưới đây và điền câu trả lời vào dictionary trả về của hàm `analyze_eda_plot_snippet()`:\n1. `'closes_figure'`: Bool cho biết đoạn code có giải phóng Figure để tránh rò rỉ RAM không.\n2. `'uses_numeric_only'`: Bool cho biết `df.corr(...)` có tránh được lỗi khi DataFrame có cột chuỗi không.\n3. `'heatmap_vmin_vmax'`: Chuỗi khoảng giá trị thang màu chuẩn cho ma trận tương quan (`'(-1, 1)'` hay `'(0, 1)'`).\n4. `'iqr_multiplier'`: Hệ số nhân `IQR` theo quy tắc Tukey (`float`).",
+      "starterCode": "# Đoạn code cần đọc:\n# fig, axes = plt.subplots(1, 2, figsize=(10, 4))\n# corr = df.corr(numeric_only=True)\n# sns.heatmap(corr, annot=True, cmap=\"coolwarm\", vmin=-1.0, vmax=1.0, ax=axes[1])\n# q1, q3 = np.percentile(x, [25.0, 75.0])\n# upper_fence = q3 + 1.5 * (q3 - q1)\n# fig.tight_layout()\n# plt.close(fig)\n\ndef analyze_eda_plot_snippet() -> dict:\n    return {\n        \"closes_figure\": None,\n        \"uses_numeric_only\": None,\n        \"heatmap_vmin_vmax\": \"\",\n        \"iqr_multiplier\": 0.0,\n    }\n\nprint(analyze_eda_plot_snippet())",
+      "sampleInput": "Code EDA gồm plt.subplots, df.corr(numeric_only=True), sns.heatmap và plt.close",
+      "sampleOutput": "{'closes_figure': True, 'uses_numeric_only': True, 'heatmap_vmin_vmax': '(-1, 1)', 'iqr_multiplier': 1.5}",
       "hints": [
-        "Kiểm tra điều kiện đầu vào (`data.empty`, tên cột, `bins < 1`) rồi dùng `clean_df = data[[col_x, col_y]].dropna().copy()` để không sửa bảng gốc.",
-        "Dùng `np.histogram(x, bins=bins)` để lấy tần suất và biên khoảng; dùng `np.percentile(x, [25.0, 50.0, 75.0])` để tính `q1`, `median`, `q3` và hai ngưỡng Tukey.",
-        "Tính `x_centered = x - np.mean(x)` và `y_centered = y - np.mean(y)`, kiểm tra mẫu số khác 0 trước khi chia để lấy hệ số tương quan Pearson."
+        "Kiểm tra dòng cuối cùng có gọi `plt.close(fig)` hay không.",
+        "Xem tham số truyền trong `df.corr(...)` và giá trị `vmin`, `vmax` của `sns.heatmap`.",
+        "Quy tắc Tukey chuẩn dùng hệ số `1.5` nhân với `IQR`."
       ],
-      "solution": "import numpy as np\nimport pandas as pd\n\ndef eda_numeric_summary(\n    data: pd.DataFrame,\n    col_x: str,\n    col_y: str,\n    bins: int = 4,\n) -> dict[str, object]:\n    if data.empty:\n        raise ValueError(\"Bảng dữ liệu đầu vào không được rỗng.\")\n    if col_x not in data.columns or col_y not in data.columns:\n        raise ValueError(f\"Thiếu cột '{col_x}' hoặc '{col_y}' trong DataFrame.\")\n    if bins < 1:\n        raise ValueError(\"Số khoảng bins phải lớn hơn hoặc bằng 1.\")\n    clean_df = data[[col_x, col_y]].dropna().copy()\n    if len(clean_df) < 2:\n        raise ValueError(\"Cần ít nhất 2 hàng hợp lệ sau khi loại bỏ giá trị thiếu.\")\n    x = clean_df.iloc[:, 0].to_numpy(dtype=np.float64)\n    y = clean_df.iloc[:, 1].to_numpy(dtype=np.float64)\n    counts, edges = np.histogram(x, bins=bins)\n    q1, median, q3 = np.percentile(x, [25.0, 50.0, 75.0])\n    iqr = float(q3 - q1)\n    lower_fence = float(q1 - 1.5 * iqr)\n    upper_fence = float(q3 + 1.5 * iqr)\n    outliers = x[(x < lower_fence) | (x > upper_fence)]\n    x_centered = x - np.mean(x)\n    y_centered = y - np.mean(y)\n    denom = float(np.sqrt(np.sum(x_centered ** 2)) * np.sqrt(np.sum(y_centered ** 2)))\n    if denom == 0.0:\n        raise ValueError(\"Không thể tính tương quan Pearson khi phương sai bằng 0.\")\n    pearson_r = float(np.sum(x_centered * y_centered) / denom)\n    return {\n        \"n_valid\": int(len(clean_df)),\n        \"hist_counts\": [int(c) for c in counts],\n        \"hist_edges\": [round(float(e), 4) for e in edges],\n        \"q1\": round(float(q1), 4),\n        \"median\": round(float(median), 4),\n        \"q3\": round(float(q3), 4),\n        \"iqr\": round(iqr, 4),\n        \"lower_fence\": round(lower_fence, 4),\n        \"upper_fence\": round(upper_fence, 4),\n        \"outliers\": [round(float(v), 4) for v in outliers],\n        \"pearson_r\": round(pearson_r, 4),\n    }",
+      "solution": "def analyze_eda_plot_snippet() -> dict:\n    return {\n        \"closes_figure\": True,\n        \"uses_numeric_only\": True,\n        \"heatmap_vmin_vmax\": \"(-1, 1)\",\n        \"iqr_multiplier\": 1.5,\n    }",
+      "explanation": "Đặt `vmin=-1.0, vmax=1.0` giữ màu trung tính cố định ở 0, `numeric_only=True` tránh lỗi cột chuỗi và `plt.close(fig)` giải phóng bộ nhớ sau khi dựng xong biểu đồ.",
       "rubric": [
-        "Kiểm tra đúng các trường hợp biên: bảng rỗng, thiếu cột, bins < 1, ít hơn 2 mẫu hợp lệ hoặc phương sai bằng 0.",
-        "Tính chính xác histogram, các tứ phân vị Q1, median, Q3, khoảng IQR và lọc ngoại lai theo ngưỡng 1.5 * IQR.",
-        "Tính đúng hệ số tương quan Pearson và trả về đủ các khóa với kiểu dữ liệu Python chuẩn."
+        "Nhận ra vai trò giải phóng RAM của `plt.close(fig)`.",
+        "Hiểu tác dụng của `numeric_only=True` và biên `(-1, 1)` trên Heatmap.",
+        "Xác định đúng hệ số Tukey `1.5`."
+      ]
+    },
+    {
+      "id": "fnd-08-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tính ngưỡng ngoại lai IQR và tương quan trên giá nhà",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Hoàn thiện hàm `summarize_col_eda(df, col)` trên `datasets/housing_prices.csv` để tính cho cột `area_m2`:\n1. Ngưỡng trên Tukey `upper_fence = Q3 + 1.5 * (Q3 - Q1)` (làm tròn 3 chữ số).\n2. Số lượng căn vượt quá `upper_fence` (`outlier_count`).\n3. Hệ số tương quan Pearson với `price_billion` (`corr_with_price`, làm tròn 4 chữ số).",
+      "starterCode": "import numpy as np\nimport pandas as pd\n\ndef summarize_col_eda(df: pd.DataFrame, col: str) -> dict[str, float | int]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(summarize_col_eda(df, \"area_m2\"))",
+      "sampleInput": "datasets/housing_prices.csv, col = 'area_m2'",
+      "sampleOutput": "{'upper_fence': 139.363, 'outlier_count': 8, 'corr_with_price': 0.8255}",
+      "hints": [
+        "Lọc `clean = df[col].dropna().to_numpy(dtype=np.float64)` trước khi gọi `np.percentile(clean, [25.0, 75.0])`.",
+        "Tính `upper_fence = float(q3 + 1.5 * (q3 - q1))` và đếm `int((clean > upper_fence).sum())`.",
+        "Tính tương quan bằng `df[col].corr(df[\"price_billion\"])`."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\n\ndef summarize_col_eda(df: pd.DataFrame, col: str) -> dict[str, float | int]:\n    clean = df[col].dropna().to_numpy(dtype=np.float64)\n    q1, q3 = np.percentile(clean, [25.0, 75.0])\n    upper_fence = float(q3 + 1.5 * (q3 - q1))\n    outlier_count = int((clean > upper_fence).sum())\n    corr = float(df[col].corr(df[\"price_billion\"]))\n    return {\n        \"upper_fence\": round(upper_fence, 3),\n        \"outlier_count\": outlier_count,\n        \"corr_with_price\": round(corr, 4),\n    }",
+      "explanation": "Thống kê cho thấy cột `area_m2` có `8` căn vượt ngưỡng trên `139.363 m2` và có tương quan dương rất mạnh (`0.8255`) với giá nhà.",
+      "rubric": [
+        "Bỏ `NaN` trước khi gọi `np.percentile`.",
+        "Tính chính xác ngưỡng Tukey và đếm ngoại lai vượt ngưỡng.",
+        "Tính đúng tương quan Pearson với biến mục tiêu."
+      ]
+    },
+    {
+      "id": "fnd-08-ex3",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Khám phá EDA cho bài toán rời bỏ dịch vụ (telecom_churn.csv)",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Áp dụng quy trình EDA vừa học cho bộ dữ liệu mới `datasets/telecom_churn.csv`. Viết hàm `eda_churn_report(df)` trả về dictionary gồm:\n1. `'churn_rate'`: Tỷ lệ lớp dương `churn == 1` (làm tròn 4 chữ số) để kiểm tra mức mất cân bằng lớp.\n2. `'usage_gb_outliers'`: Số giá trị `usage_gb` vượt ngưỡng trên `Q3 + 1.5 * IQR` (nhớ `.dropna()` vì `usage_gb` có 15 ô thiếu).\n3. `'top_abs_corr_col'` và `'top_abs_corr_val'`: Tên cột số có trị tuyệt đối tương quan Pearson cao nhất với `churn` và giá trị làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\nimport pandas as pd\n\ndef eda_churn_report(df: pd.DataFrame) -> dict[str, object]:\n    # Áp dụng EDA trên telecom_churn.csv tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(eda_churn_report(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng, 8 cột)",
+      "sampleOutput": "{'churn_rate': 0.265, 'usage_gb_outliers': 17, 'top_abs_corr_col': 'support_tickets', 'top_abs_corr_val': 0.3848}",
+      "hints": [
+        "Tỷ lệ lớp dương chính là `float(df[\"churn\"].mean())`.",
+        "Nhớ lọc `df[\"usage_gb\"].dropna().to_numpy(dtype=np.float64)` trước khi tính `Q1, Q3`.",
+        "Gọi `df.corr(numeric_only=True)[\"churn\"].drop(\"churn\").abs().sort_values(ascending=False)` để lấy cột đứng đầu."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\n\ndef eda_churn_report(df: pd.DataFrame) -> dict[str, object]:\n    ugb = df[\"usage_gb\"].dropna().to_numpy(dtype=np.float64)\n    q1, q3 = np.percentile(ugb, [25.0, 75.0])\n    upper_fence = float(q3 + 1.5 * (q3 - q1))\n    corrs = df.corr(numeric_only=True)[\"churn\"].drop(\"churn\").abs().sort_values(ascending=False)\n    return {\n        \"churn_rate\": round(float(df[\"churn\"].mean()), 4),\n        \"usage_gb_outliers\": int((ugb > upper_fence).sum()),\n        \"top_abs_corr_col\": str(corrs.index[0]),\n        \"top_abs_corr_val\": round(float(corrs.iloc[0]), 4),\n    }",
+      "explanation": "Dữ liệu `telecom_churn.csv` có tỷ lệ rời bỏ `26.5%`, cột `usage_gb` có `17` điểm ngoại lai phía trên, và số lần gửi phiếu hỗ trợ `support_tickets` tương quan mạnh nhất (`0.3848`) với hành vi rời bỏ.",
+      "rubric": [
+        "Kiểm tra đúng mức độ cân bằng lớp (`churn_rate`).",
+        "Xử lý `NaN` trước khi tính IQR ngoại lai cho `usage_gb`.",
+        "Truyền `numeric_only=True` khi tìm tương quan mạnh nhất với nhãn."
       ]
     }
   ],

@@ -1,48 +1,94 @@
-"""Lời giải bài tập DL-04: Cài đặt các hàm kích hoạt và Softmax ổn định số học."""
+"""Lời giải tham khảo DL-04 (4 dạng bài tập): Hàm kích hoạt ReLU, GELU, Sigmoid và Softmax."""
 
 from __future__ import annotations
 
-import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
 
 
-def activate_and_normalize(
-    logits: np.ndarray, kind: str = "relu", negative_slope: float = 0.01
-) -> np.ndarray:
-    """Áp dụng hàm kích hoạt hoặc Softmax theo trục cuối cho tensor NumPy bất kỳ chiều."""
-    arr = np.asarray(logits, dtype=np.float64)
-    if arr.ndim == 0 or arr.size == 0:
-        raise ValueError("Mảng đầu vào logits phải có ít nhất 1 chiều và không được rỗng.")
-    if negative_slope < 0.0:
-        raise ValueError("Hệ số negative_slope phải không âm.")
+def analyze_activation_snippet() -> dict[str, object]:
+    """Dạng A (Đọc code): Phân tích Softmax dim=-1, shape và Dying ReLU."""
+    return {
+        "softmax_dim": -1,
+        "sum_axis_size": 10,
+        "output_shape": "(4, 5, 10)",
+        "relu_neg_grad": 0.0,
+    }
 
-    valid_kinds = {"relu", "leaky_relu", "sigmoid", "gelu", "softmax"}
-    if kind not in valid_kinds:
-        raise ValueError(f"Hàm kích hoạt không hợp lệ: {kind}")
 
-    if kind == "relu":
-        out = np.maximum(0.0, arr)
-    elif kind == "leaky_relu":
-        out = np.where(arr >= 0.0, arr, negative_slope * arr)
-    elif kind == "sigmoid":
-        pos_mask = arr >= 0.0
-        out = np.empty_like(arr, dtype=np.float64)
-        out[pos_mask] = 1.0 / (1.0 + np.exp(-arr[pos_mask]))
-        exp_neg = np.exp(arr[~pos_mask])
-        out[~pos_mask] = exp_neg / (1.0 + exp_neg)
-    elif kind == "gelu":
-        c = np.sqrt(2.0 / np.pi)
-        out = 0.5 * arr * (1.0 + np.tanh(c * (arr + 0.044715 * (arr ** 3))))
-    else:
-        shifted = arr - np.max(arr, axis=-1, keepdims=True)
-        exp_vals = np.exp(shifted)
-        out = exp_vals / np.sum(exp_vals, axis=-1, keepdims=True)
+def build_mlp_with_activation(in_dim: int, hidden_dim: int, out_dim: int, act_name: str) -> nn.Module:
+    """Dạng B (Chỉnh sửa code): Xây dựng MLP linh hoạt chọn relu, gelu, silu hoặc leaky_relu."""
+    factories: dict[str, nn.Module] = {
+        "relu": nn.ReLU(),
+        "gelu": nn.GELU(),
+        "silu": nn.SiLU(),
+        "leaky_relu": nn.LeakyReLU(0.1),
+    }
+    key = act_name.strip().lower()
+    if key not in factories:
+        raise ValueError(f"act_name '{act_name}' không hợp lệ.")
+    return nn.Sequential(
+        nn.Linear(in_dim, hidden_dim),
+        factories[key],
+        nn.Linear(hidden_dim, out_dim),
+    )
 
-    return np.round(out, 6)
+
+def fixed_softmax_and_bce_logits(logits_mc: torch.Tensor, logits_bin: torch.Tensor, y_bin: torch.Tensor) -> dict[str, object]:
+    """Dạng C (Debug): Sửa lỗi Softmax(dim=0) sai trục và Sigmoid đặt trước BCEWithLogitsLoss."""
+    # Đúng: Softmax chuẩn hóa theo dim=-1 (theo từng mẫu)
+    probs_mc = torch.softmax(logits_mc, dim=-1)
+    row_sums = [round(float(v), 4) for v in probs_mc.sum(dim=-1)]
+
+    # Đúng: truyền thẳng raw logits vào BCEWithLogitsLoss (không gọi sigmoid trước)
+    bce_loss = float(nn.BCEWithLogitsLoss()(logits_bin, y_bin).item())
+    return {
+        "row_sums": row_sums,
+        "bce_loss": round(bce_loss, 4),
+    }
+
+
+def compare_gradient_norms_by_activation() -> dict[str, float]:
+    """Dạng D (So sánh): Đo chuẩn gradient tầng đầu qua 6 tầng Linear cho Sigmoid, Tanh, ReLU, GELU."""
+    results: dict[str, float] = {}
+    for name, act_cls in [
+        ("Sigmoid", nn.Sigmoid),
+        ("Tanh", nn.Tanh),
+        ("ReLU", nn.ReLU),
+        ("GELU", nn.GELU),
+    ]:
+        torch.manual_seed(42)
+        layers: list[nn.Module] = []
+        for _ in range(6):
+            lin = nn.Linear(32, 32)
+            if act_cls in (nn.Sigmoid, nn.Tanh):
+                nn.init.xavier_normal_(lin.weight)
+            else:
+                nn.init.kaiming_normal_(lin.weight, nonlinearity="relu")
+            nn.init.zeros_(lin.bias)
+            layers.extend([lin, act_cls()])
+        net = nn.ModuleList(layers)
+        h = torch.randn(64, 32)
+        for m in net:
+            h = m(h)
+        (h**2).mean().backward()
+        results[name] = round(float(net[0].weight.grad.norm().item()), 6)
+    return results
 
 
 if __name__ == "__main__":
-    sample = np.array([[-2.0, -0.8, 0.5], [1000.0, 1001.0, 999.0]])
-    print("ReLU:", activate_and_normalize(sample[0], kind="relu").tolist())
-    print("LeakyReLU:", activate_and_normalize(sample[0], kind="leaky_relu", negative_slope=0.1).tolist())
-    print("GELU:", activate_and_normalize(sample[0], kind="gelu").tolist())
-    print("Softmax:", activate_and_normalize(sample, kind="softmax").tolist())
+    print("EX1:", analyze_activation_snippet())
+    torch.manual_seed(42)
+    m_gelu = build_mlp_with_activation(4, 12, 3, "gelu")
+    h_act = m_gelu[1](m_gelu[0](torch.randn(5, 4)))
+    print("EX2:", {"out_shape": tuple(m_gelu(torch.randn(5, 4)).shape), "gelu_min": round(float(h_act.min().item()), 4)})
+    print(
+        "EX3:",
+        fixed_softmax_and_bce_logits(
+            torch.tensor([[2.0, 1.0, 0.0], [0.5, 1.5, 2.5]]),
+            torch.tensor([[4.0], [-3.0]]),
+            torch.tensor([[1.0], [0.0]]),
+        ),
+    )
+    print("EX4:", compare_gradient_norms_by_activation())

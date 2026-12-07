@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+import tempfile
+
 import numpy as np
+from sklearn.metrics import confusion_matrix
+import torch
+import torch.nn as nn
 
 
 def prepare_user_image_tensor(
@@ -117,3 +123,57 @@ if __name__ == "__main__":
     print("nchw_shape:", tensor_out.shape)
     print("center_rgb_norm:", [round(float(v), 4) for v in tensor_out[0, :, 2, 2]])
     print("metrics:", metrics)
+
+
+def analyze_worst_confidence_and_cm(
+    y_true: np.ndarray,
+    y_pred_probs: np.ndarray,
+    top_k: int = 2,
+) -> dict[str, object]:
+    """Lập Confusion Matrix bằng scikit-learn và lọc top_k mẫu dự đoán sai có độ tự tin cao nhất."""
+    yt = np.asarray(y_true, dtype=np.int64)
+    probs = np.asarray(y_pred_probs, dtype=np.float64)
+    preds = np.argmax(probs, axis=1)
+    cm = confusion_matrix(yt, preds, labels=list(range(probs.shape[1])))
+    errors = []
+    for i in range(len(yt)):
+        if preds[i] != yt[i]:
+            errors.append(
+                {
+                    "index": int(i),
+                    "true": int(yt[i]),
+                    "pred": int(preds[i]),
+                    "conf": round(float(probs[i, preds[i]]), 4),
+                }
+            )
+    errors.sort(key=lambda d: (-d["conf"], d["index"]))
+    return {"confusion_matrix": cm.tolist(), "top_errors": errors[:top_k]}
+
+
+def save_and_verify_state_dict(model: nn.Module, sample_x: torch.Tensor) -> dict[str, object]:
+    """Lưu model.state_dict() bằng torch.save, nạp lại an toàn weights_only=True và đối chiếu đầu ra."""
+    model.eval()
+    with torch.no_grad():
+        out_before = model(sample_x)
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        ckpt = Path(tmp_dir) / "weights.pt"
+        torch.save(model.state_dict(), ckpt)
+        clone = nn.Sequential(nn.Flatten(), nn.Linear(sample_x[0].numel(), out_before.shape[1]))
+        clone.load_state_dict(torch.load(ckpt, weights_only=True))
+        clone.eval()
+        with torch.no_grad():
+            out_after = clone(sample_x)
+        max_diff = float(torch.max(torch.abs(out_before - out_after)).item())
+        size_bytes = ckpt.stat().st_size
+    return {"max_diff": max_diff, "ckpt_exists": size_bytes > 0}
+
+
+if __name__ == "__main__":
+    yt_ex2 = np.array([0, 1, 2, 1, 2], dtype=np.int64)
+    pr_ex2 = np.array(
+        [[0.8, 0.1, 0.1], [0.2, 0.7, 0.1], [0.9, 0.05, 0.05], [0.6, 0.3, 0.1], [0.1, 0.1, 0.8]]
+    )
+    print("ex2:", analyze_worst_confidence_and_cm(yt_ex2, pr_ex2, top_k=2))
+    torch.manual_seed(42)
+    toy = nn.Sequential(nn.Flatten(), nn.Linear(12, 3))
+    print("ex3:", save_and_verify_state_dict(toy, torch.randn(2, 3, 2, 2)))

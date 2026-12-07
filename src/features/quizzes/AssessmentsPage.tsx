@@ -1,44 +1,52 @@
 import React, { useEffect, useState } from 'react';
-import { curriculum, loadAssessments } from '../../lib/contentLoader';
-import type { CourseAssessment, CourseId } from '../../types/curriculum';
+import { loadAssessments } from '../../lib/contentLoader';
+import type { AssessmentTrackId, CourseAssessment } from '../../types/curriculum';
 import { QuizPanel } from './QuizPanel';
 
+const ASSESSMENT_TRACKS: { id: AssessmentTrackId; label: string }[] = [
+  { id: 'foundations', label: 'Python & Nền tảng Dữ liệu' },
+  { id: 'machine-learning', label: 'Machine Learning Thực chiến' },
+  { id: 'deep-learning', label: 'Deep Learning (PyTorch)' },
+  { id: 'computer-vision', label: 'Computer Vision' },
+  { id: 'natural-language-processing', label: 'NLP & LLM' },
+];
+
 export const AssessmentsPage: React.FC = () => {
-  const [assessments, setAssessments] = useState<Partial<Record<CourseId, CourseAssessment>>>({});
-  const [selectedCourse, setSelectedCourse] = useState<CourseId>('foundations');
+  const [assessments, setAssessments] = useState<Partial<Record<AssessmentTrackId, CourseAssessment>>>({});
+  const [selectedTrack, setSelectedTrack] = useState<AssessmentTrackId>('foundations');
   const [lastScore, setLastScore] = useState<string>('');
 
   useEffect(() => {
     void loadAssessments().then(setAssessments);
   }, []);
 
-  const current = assessments[selectedCourse];
+  const current = assessments[selectedTrack];
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold m-0">Bài kiểm tra tổng hợp theo môn</h1>
+        <h1 className="text-2xl font-extrabold m-0">Bài kiểm tra tổng hợp theo nhóm kỹ năng</h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Đánh giá toàn diện kiến thức sau khi bạn hoàn thành các bài học trong từng môn.
+          Đánh giá toàn diện kiến thức thực hành sau khi bạn hoàn thành từng nhóm module.
         </p>
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {curriculum.courses.map((c) => (
+        {ASSESSMENT_TRACKS.map((track) => (
           <button
-            key={c.id}
+            key={track.id}
             type="button"
             onClick={() => {
-              setSelectedCourse(c.id);
+              setSelectedTrack(track.id);
               setLastScore('');
             }}
             className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-              selectedCourse === c.id
+              selectedTrack === track.id
                 ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
                 : 'border-[var(--border-color)] bg-[var(--bg-surface)]'
             }`}
           >
-            {c.shortTitle}
+            {track.label}
           </button>
         ))}
       </div>
@@ -51,17 +59,17 @@ export const AssessmentsPage: React.FC = () => {
 
       {!current ? (
         <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 text-sm text-[var(--text-muted)]">
-          Bài kiểm tra tổng hợp cho môn này sẽ sẵn sàng ngay khi môn học hoàn tất.
+          Đang tải bộ câu hỏi kiểm tra tổng hợp...
         </div>
       ) : (
         <div>
           <p className="text-sm text-[var(--text-secondary)]">{current.description}</p>
           <QuizPanel
-            key={selectedCourse}
-            lessonId={`assessment-${selectedCourse}`}
+            key={selectedTrack}
+            lessonId={`assessment-${selectedTrack}`}
             questions={current.questions}
             onSubmitted={(score, total) => {
-              setLastScore(`Điểm tổng hợp môn ${selectedCourse}: ${score}/${total} câu đúng.`);
+              setLastScore(`Điểm tổng hợp nhóm ${selectedTrack}: ${score}/${total} câu đúng.`);
             }}
           />
         </div>

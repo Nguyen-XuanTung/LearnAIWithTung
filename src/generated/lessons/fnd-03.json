@@ -1,10 +1,10 @@
 {
   "id": "fnd-03",
   "slug": "pandas-data-handling",
-  "course": "foundations",
+  "course": "python-practical",
   "order": 3,
-  "title": "Pandas và xử lý dữ liệu bảng",
-  "englishTitle": "Pandas and Data Handling",
+  "title": "pandas và đọc ghi CSV, JSON, Parquet",
+  "englishTitle": "pandas & Tabular I/O",
   "difficulty": "beginner",
   "estimatedMinutes": 12,
   "prerequisites": [
@@ -13,152 +13,217 @@
   ],
   "tags": [
     "pandas",
-    "dataframe",
-    "eda"
+    "csv",
+    "json",
+    "parquet",
+    "dataframe"
   ],
   "sources": [
     "pandas-docs",
-    "d2l"
+    "polars-docs"
+  ],
+  "libraries": [
+    "pandas",
+    "pyarrow"
+  ],
+  "objectives": [
+    "Đọc, kiểm tra và lưu dữ liệu bảng qua CSV, JSON và Parquet bằng pandas.",
+    "Thực hiện lọc, groupby, merge và kiểm tra kiểu dữ liệu không bị cảnh báo chained assignment.",
+    "Biết khi nào chuyển sang Polars khi bảng lớn vượt vài triệu dòng."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Đây là gì?** Pandas là thư viện xử lý dữ liệu bảng có gắn nhãn, cung cấp hai cấu trúc cốt lõi là `Series` (một cột 1 chiều gắn chỉ số `index`) và `DataFrame` (bảng 2 chiều gồm nhiều cột có thể mang kiểu dữ liệu khác nhau).\n\n**Dùng để làm gì?** Dữ liệu bảng thực tế từ CSV hay SQL thường chứa lẫn chuỗi, nhãn phân loại và các ô trống `NaN`. Nếu nạp thẳng vào NumPy, các cột khác kiểu sẽ gây lỗi hoặc làm `NaN` lan sang mọi phép tính. Pandas đóng vai trò cầu nối làm sạch bảng thô trước khi trích xuất thành ma trận số cho mô hình học máy.\n\n**Bản chất hoạt động:** `DataFrame` giữ tên cột và chỉ số hàng thống nhất để bạn kiểm tra nhanh ô trống (`.isna().sum()`), truy xuất theo nhãn (`.loc`) hoặc vị trí (`.iloc`), tách bản sao độc lập (`.copy()`) để loại hàng thiếu biến mục tiêu, điền khuyết các cột đặc trưng theo từng nhóm (`groupby().transform()`), ghép thêm bảng phụ (`pd.merge`), rồi xuất ra ma trận số đồng nhất qua `.to_numpy(dtype=np.float64)`.\n\n![Sơ đồ luồng xử lý dữ liệu bảng trong Pandas](/diagrams/fnd-03.svg)\n\n**Quan sát hình:** Quy trình đi từ trái sang phải qua ba giai đoạn: khối 1 nhận `DataFrame` thô `(6, 5)` có kiểu hỗn hợp và ô `NaN`; khối 2 sao chép độc lập với `.copy()`, điền khuyết đặc trưng theo nhóm bằng `groupby(\"group\").transform()`, tạo đặc trưng mới `effective_hours` và ghép bảng qua `pd.merge(..., how=\"left\")`; khối 3 xuất ma trận `X` và vector `y` sạch `NaN` qua `.to_numpy(float64)` sẵn sàng cho `model.fit(X, y)`.\n\n**Khi nào nên sử dụng?** Dùng Pandas khi đọc file bảng, phân tích khám phá (EDA), lọc dữ liệu, tính tổng hợp theo nhóm và nối bảng. Khi mọi đặc trưng đã thành số sạch để đưa vào tính toán ma trận dày đặc hay huấn luyện mạng neural, hãy chuyển sang NumPy `ndarray` hoặc PyTorch Tensor; nếu bảng lớn hơn RAM, hãy đọc theo lô với `chunksize`.\n\n**Ví dụ đơn giản nhất:** Từ bảng 6 sinh viên có `SV02` thiếu nhãn `score` và `SV05` thiếu `study_hours`, ta gọi `dropna(subset=[\"score\"]).copy()` để loại `SV02` (tránh bịa nhãn giả), giữ lại 5 mẫu hợp lệ. Sau đó `groupby(\"group\")[\"study_hours\"].transform(\"mean\")` lấy trung bình nhóm B từ `SV04` (`6.0`) và `SV06` (`10.0`) là `8.0` để điền cho `SV05`, tạo thêm cột `effective_hours = study_hours * attendance`, rồi xuất ra ma trận `X` shape `(5, 3)` và vector `y` shape `(5,)`.",
-    "core": "## Cơ chế hoạt động\n\nMỗi cột của `DataFrame` là một `Series` có kiểu dữ liệu riêng (`dtype`), còn toàn bảng dùng chung bộ chỉ số hàng (`index`). Khi truy xuất và chỉnh sửa bảng, bạn phải phân biệt rõ `.loc` và `.iloc`:\n\n| Thuộc tính | Cách đánh chỉ số | Cắt lát `[a:b]` | Gán giá trị an toàn |\n| --- | --- | --- | --- |\n| `.loc[row, col]` | Theo tên nhãn | Lấy cả hai đầu `a` và `b` | `df.loc[df[\"group\"] == \"A\", \"score\"] = 7.0` |\n| `.iloc[row, col]` | Theo vị trí nguyên từ `0` | Bỏ qua vị trí cuối `b` | `df.iloc[1:3, 0]` lấy hàng vị trí `1` và `2` |\n\nMột pipeline EDA và làm sạch chuẩn trên Pandas gồm năm bước: kiểm tra kích thước và ô trống (`.shape`, `.info()`, `.isna().sum()`), sao chép độc lập với `.copy()` và loại bỏ hàng thiếu nhãn mục tiêu (`dropna(subset=[target_col])`), điền khuyết các cột đặc trưng theo nhóm (`groupby().transform()`), tạo đặc trưng mới chỉ từ các cột đầu vào và ghép bảng phụ (`pd.merge(..., how=\"left\")` giữ nguyên mọi bản ghi chính, hay `groupby().agg()` để tóm tắt chỉ số từng nhóm), rồi cuối cùng xuất mảng `ndarray` qua `.to_numpy(dtype=np.float64)` sẵn sàng cho `scikit-learn` hoặc PyTorch.\n\n## Công thức cần nhớ\n\nSau khi làm sạch và chọn `d` cột đặc trưng số từ bảng gồm `n` mẫu hợp lệ (`n >= 1`, `d >= 1`, không còn `NaN` hay chuỗi), ta thu được ma trận đầu vào và vector mục tiêu:\n\n$$\nX \\in \\mathbb{R}^{n \\times d}, \\qquad y \\in \\mathbb{R}^{n}\n$$\n\nKhi cột đặc trưng số `c` bị thiếu dữ liệu ở một số hàng thuộc nhóm `g`, điền khuyết theo trung bình nhóm tính trên tập các hàng quan sát hợp lệ $I_g^{\\text{obs}} \\subseteq I_g$ theo quy tắc:\n\n$$\n\\hat{x}_{i,c} = \\begin{cases} x_{i,c}, & i \\in I_g^{\\text{obs}} \\\\ \\mu_{g,c} = \\dfrac{1}{\\lvert I_g^{\\text{obs}} \\rvert} \\sum_{k \\in I_g^{\\text{obs}}} x_{k,c}, & i \\in I_g \\setminus I_g^{\\text{obs}} \\end{cases}\n$$\n\nCông thức giả định mỗi nhóm có ít nhất một giá trị khác `NaN` ($\\lvert I_g^{\\text{obs}} \\rvert \\ge 1$); nếu cả nhóm đều trống, cần dự phòng bằng trung vị toàn cột.\n\nKhi gọi `.mean()`, `.var()` và `.std()` trên cột số có `n >= 2` phần tử hợp lệ, Pandas áp dụng quy ước mẫu hiệu chỉnh với bậc tự do `ddof=1`:\n\n$$\n\\bar{x} = \\frac{1}{n} \\sum_{i=1}^{n} x_i, \\qquad s^2 = \\frac{1}{n - 1} \\sum_{i=1}^{n} (x_i - \\bar{x})^2\n$$\n\nMẫu số `n - 1` khiến phương sai `s^2` của Pandas lớn hơn một chút so với mặc định `ddof=0` (chia cho `n`) của NumPy, đặc biệt đáng kể khi cỡ mẫu `n` nhỏ.\n\n## Ví dụ cụ thể\n\nXét bảng 6 sinh viên với `SV02` thiếu `score` và `SV05` thiếu `study_hours`:\n\n1. **Loại hàng thiếu biến mục tiêu**: Không bao giờ điền khuyết `score` vì sẽ tạo nhãn giả; gọi `dropna(subset=[\"score\"])` loại `SV02`, còn lại `n = 5` mẫu hợp lệ.\n2. **Điền khuyết đặc trưng theo nhóm**: Nhóm `A` (`SV01`, `SV03`) có `study_hours` là `[4.0, 8.0]`, nhóm `B` (`SV04`, `SV06`) có `[6.0, 10.0]` nên trung bình nhóm `B` là `(6.0 + 10.0)/2 = 8.0`. Ô thiếu của `SV05` được điền thành `8.0`.\n3. **Tạo đặc trưng mới**: `effective_hours = study_hours * attendance` cho `SV01` là `3.2`, `SV03` là `7.2`, `SV04` là `5.1`, `SV05` là `7.6`, `SV06` là `9.0`.\n4. **Đối chiếu bậc tự do trên `study_hours` (`[4, 8, 6, 8, 10]`)**: Trung bình $\\bar{x} = 7.2$, tổng bình phương độ lệch bằng `20.8`. Phương sai Pandas (`ddof=1`) là `20.8 / 4 = 5.2` ($s \\approx 2.2804$), còn mặc định NumPy (`ddof=0`) là `20.8 / 5 = 4.16`.\n\n## Code minh họa\n\nĐoạn trích từ `examples/foundations/fnd-03.py` cài đặt quy trình làm sạch, điền khuyết theo nhóm và trích xuất ma trận NumPy:\n\n```python\ndef clean_and_enrich(df_students: pd.DataFrame, df_groups: pd.DataFrame) -> pd.DataFrame:\n    df = df_students.dropna(subset=[\"score\"]).copy()\n    for col in (\"study_hours\", \"attendance\"):\n        group_means = df.groupby(\"group\")[col].transform(\"mean\")\n        df[col] = df[col].fillna(group_means)\n        if df[col].isna().any():\n            df[col] = df[col].fillna(df[col].median())\n    df[\"effective_hours\"] = (df[\"study_hours\"] * df[\"attendance\"]).round(4)\n    return pd.merge(df, df_groups, on=\"group\", how=\"left\")\n\ndef extract_ml_arrays(df_clean: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:\n    feature_cols = [\"study_hours\", \"attendance\", \"effective_hours\"]\n    X = df_clean[feature_cols].to_numpy(dtype=np.float64)\n    y = df_clean[\"score\"].to_numpy(dtype=np.float64)\n    return X, y\n```\n\n- `dropna(subset=[\"score\"]).copy()` loại mẫu thiếu nhãn mà không làm thay đổi bảng gốc.\n- `groupby(\"group\")[col].transform(\"mean\")` trả về `Series` cùng độ dài để `fillna` khớp đúng từng hàng, kèm dự phòng trung vị toàn cột.\n- `effective_hours` chỉ kết hợp các cột đầu vào, tuyệt đối không chạm vào cột mục tiêu `score`.\n\nXem toàn bộ mã nguồn đã kiểm chứng (gồm kiểm tra `.loc`/`.iloc` và đối chiếu `ddof`) cùng notebook thực hành ở thẻ Code / Notebook bên dưới.\n\n## Khi nào nên dùng và sai lầm thường gặp\n\nDùng Pandas khi đọc dữ liệu CSV/Parquet/SQL, khám phá dữ liệu (EDA), điền khuyết theo phân nhóm và ghép nhiều bảng. Khi đã có ma trận số đồng nhất để huấn luyện mạng neural hoặc xử lý ảnh, hãy chuyển sang NumPy hoặc PyTorch Tensor; nếu bảng lớn hơn RAM, hãy đọc theo lô (`chunksize`).\n\n- **Điền khuyết biến mục tiêu `y`**: Tuyệt đối không điền trung bình cho `score` thiếu, vì mô hình sẽ học theo nhãn giả tự bịa.\n- **Gán dây chuyền (chained assignment)**: Tránh `df[cond][\"col\"] = val`; hãy dùng một bước `df.loc[cond, \"col\"] = val`.\n- **Nhầm ranh giới `.loc` và `.iloc`**: `.loc[1:3]` lấy 3 hàng (`1, 2, 3`), còn `.iloc[1:3]` chỉ lấy 2 hàng (`1, 2`).\n- **Nhầm `ddof` giữa Pandas và NumPy**: Đồng bộ tham số `ddof` khi kiểm thử chéo giữa hai thư viện.",
-    "summary": "## Kiến thức cần nhớ\n\n- `Series` là cột 1D gắn nhãn chỉ số; `DataFrame` là bảng 2D gồm các cột có thể khác `dtype`.\n- `.loc` truy xuất theo nhãn (lấy cả hai đầu), còn `.iloc` truy xuất theo vị trí nguyên (bỏ đầu phải).\n- Dùng `groupby(...).transform(...)` để điền khuyết đặc trưng theo nhóm, `pd.merge` để ghép bảng và `.to_numpy(dtype=np.float64)` để xuất `(X, y)` sạch `NaN`.",
-    "deep": "## Đào sâu: Copy-on-Write, rò rỉ dữ liệu và rò rỉ biến mục tiêu\n\nTừ Pandas 3.0 trở đi, cơ chế Copy-on-Write (CoW) đảm bảo mọi phép cắt lát hoặc lọc bảng đều hoạt động như bản sao logic tách biệt với bảng gốc khi có thao tác ghi. Chính vì vậy, lối viết gán dây chuyền dạng `df[df[\"group\"] == \"A\"][\"score\"] = 7.0` sẽ gán vào một đối tượng tạm thời rồi bị hủy ngay sau đó, không cập nhật được vào `df` và phát sinh cảnh báo hoặc lỗi. Truy cập một bước bằng `df.loc[df[\"group\"] == \"A\", \"score\"] = 7.0` là chuẩn bắt buộc để sửa dữ liệu an toàn.\n\nTrong quy trình học máy thực tế, có hai dạng rò rỉ thông tin cực kỳ nguy hiểm liên quan đến tiền xử lý bảng:\n- **Rò rỉ dữ liệu (data leakage) khi điền khuyết trước khi tách tập**: Nếu bạn tính trung bình nhóm `groupby(\"group\")[col].transform(\"mean\")` trên toàn bộ bảng rồi mới chia `train`/`test`, thống kê phân phối của tập `test` đã lọt vào tập `train`. Quy trình đúng là tách tập `train`/`test` trước, chỉ tính giá trị điền khuyết từ tập `train`, rồi dùng bảng tra cứu đó áp sang `validation` và `test`.\n- **Rò rỉ biến mục tiêu (target leakage)**: Nếu bạn tạo cột đặc trưng mới có sử dụng cột mục tiêu (ví dụ `score / study_hours` trong khi đang dự đoán `score`), mô hình sẽ đạt sai số gần `0` khi huấn luyện nhưng hoàn toàn thất bại lúc suy luận thực tế vì lúc đó chưa hề có `score`.\n\n## Tài liệu tham khảo\n\n- Tài liệu chính thức Pandas (nguồn `pandas-docs`): User Guide mục 10 minutes to pandas, Indexing and selecting data, Group by, Merge và Working with missing data.\n- Giáo trình *Dive into Deep Learning* (nguồn `d2l`), Chương 2, Mục 2.2: Data Preprocessing."
+    "quick": "## Bài toán thực tế\n\nDữ liệu thực tế trong doanh nghiệp hiếm khi là một ma trận số sạch sẽ. Bảng `datasets/housing_prices.csv` gồm `600` căn nhà có lẫn số thực (`area_m2`), số nguyên (`bedrooms`, `floor`), chuỗi chữ (`district`, `condition`) và cả các ô bị thiếu dữ liệu (`NaN` ở `distance_km`, `house_age`, `condition`). Ngoài file CSV, dữ liệu còn thường được lưu dưới dạng JSON (khi lấy từ REST API) hoặc Parquet (trong kho dữ liệu hiện đại). Bạn cần dùng `pandas` để đọc ghi đúng định dạng, kiểm tra kiểu dữ liệu, gộp nhóm thống kê, nối bảng phụ và xuất ra ma trận NumPy sạch sẽ cho mô hình ML.\n\n## Lý thuyết đủ dùng\n\n**`DataFrame` và `Series`:** `Series` là một cột dữ liệu 1 chiều có gắn nhãn chỉ số (`index`), còn `DataFrame` là bảng 2 chiều ghép nhiều cột có thể mang `dtype` khác nhau (`int64`, `float64`, `str`/`object`).\n\n**Đọc ghi ba định dạng bảng phổ biến (`CSV`, `JSON`, `Parquet`):**\n- **CSV (`pd.read_csv`, `.to_csv(..., index=False)`):** Phổ biến nhất, mở xem trực tiếp bằng trình soạn thảo văn bản nhưng không lưu chặt `dtype` (ngày tháng bị biến thành chuỗi) và tốn dung lượng ổ cứng.\n- **JSON / JSON Lines (`pd.read_json`, `.to_json(orient=\"records\", lines=True)`):** Dễ trao đổi qua web API, nhưng lặp lại tên khóa ở mọi dòng nên kích thước file phình to gấp nhiều lần CSV.\n- **Parquet (`pd.read_parquet`, `.to_parquet(..., engine=\"pyarrow\")`):** Định dạng lưu trữ theo cột có nén của hệ sinh thái `pyarrow`, bảo toàn nguyên vẹn `dtype`, đọc cực nhanh theo từng cột được chọn và dung lượng nhỏ hơn rõ rệt so với CSV và JSON.\n\n**Truy xuất an toàn, `groupby`, `merge` và xuất NumPy:**\n- **`.loc` vs `.iloc`:** `.loc[a:b, col]` truy xuất theo **tên nhãn** và lấy **cả hai đầu** `a` và `b`; còn `.iloc[a:b, j]` truy xuất theo **vị trí số nguyên** từ `0` và **bỏ qua** vị trí cuối `b`. Khi sửa giá trị theo điều kiện, luôn viết một bước `df.loc[cond, \"col\"] = val` và tạo bản sao bằng `.copy()` để tránh lỗi gán dây chuyền (chained assignment).\n- **`groupby` & `merge`:** Dùng `groupby(\"col\").agg(...)` để tổng hợp bảng tóm tắt theo nhóm; dùng `groupby(\"col\")[target].transform(...)` để giữ nguyên số dòng khi tạo cột hoặc điền khuyết theo nhóm (trong EDA hoặc sau khi đã tách `train`/`test`); dùng `pd.merge(left, right, on=\"key\", how=\"left\")` để ghép bảng tra cứu mà không làm mất bản ghi chính.\n- **Chuyển sang NumPy và lưu ý `ddof`:** Khi mọi cột đặc trưng đã sạch `NaN`, gọi `df[num_cols].to_numpy(dtype=np.float64)` để lấy ma trận `(n, d)`. Lưu ý `.std()` của `pandas` mặc định chia cho `n - 1` (`ddof=1`), khác với mặc định `ddof=0` của NumPy.\n\n![Sơ đồ luồng xử lý dữ liệu bảng trong Pandas](/diagrams/fnd-03.svg)\n\n**Quan sát hình:** Hình minh họa quy trình biến bảng `DataFrame` thô có `NaN` thành ma trận số sạch: khối 1 kiểm tra bảng thô bằng `.isna().sum()`; khối 2 sao chép bằng `.copy()`, sửa an toàn qua `.loc`, điền khuyết theo nhóm bằng `groupby().transform()`, tạo đặc trưng mới và ghép bảng qua `pd.merge(..., how=\"left\")`; khối 3 xuất mảng `X` và `y` sạch `NaN` bằng `.to_numpy(float64)`.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng `pandas`:** Đọc ghi CSV/JSON/Parquet, khám phá bảng kích thước nhỏ đến vài trăm nghìn dòng (vừa RAM), tổng hợp `groupby`, nối bảng `merge` và chuẩn bị đầu vào cho `scikit-learn`.\n- **Nên chuyển sang `Polars` hoặc `chunksize`:** Khi bảng dữ liệu vượt vài triệu dòng hoặc lớn hơn RAM, `pandas` xử lý đơn luồng khá tốn bộ nhớ; hãy chuyển sang **Polars** (viết bằng Rust, chạy đa luồng và lazy evaluation trên Arrow/Parquet) hoặc dùng `pd.read_csv(..., chunksize=...)` để đọc từng lô.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc ghi bảng, kiểm tra `NaN`, lọc `.loc`/`.iloc`, `groupby`, `merge` | `read_csv`, `read_json`, `read_parquet`, `groupby`, `merge`, `to_numpy` | File hoặc URL -> `DataFrame` | Quên `index=False` khi `to_csv` tạo cột `Unnamed: 0`; viết gán dây chuyền `df[cond][col] = val` không lưu được thay đổi | `Polars` khi dữ liệu vài triệu dòng trở lên |\n| `pyarrow` ([tài liệu](https://arrow.apache.org/docs/python/)) | Engine đọc ghi định dạng cột nén Parquet cho `pandas` | `engine=\"pyarrow\"` trong `to_parquet` / `read_parquet` | `DataFrame` <-> file `.parquet` | Thiếu gói `pyarrow` gây `ImportError` khi lưu/đọc Parquet | `fastparquet` hoặc `Polars` tích hợp sẵn Arrow |\n\n## Workflow thực tế\n\nQuy trình 6 bước chuẩn khi đọc ghi và xử lý bảng bằng `pandas`:\n\n1. **Đọc dữ liệu có fallback an toàn:** Dùng đường dẫn tương đối cục bộ `Path(...)` nếu tồn tại, ngược lại dùng URL dữ liệu thô để notebook chạy mượt trên Colab.\n2. **Kiểm tra schema ngay sau khi đọc:** Gọi `.shape`, `.dtypes`, `.isna().sum()` và `.duplicated().sum()` để phát hiện sớm cột bị ép nhầm sang chuỗi hoặc thiếu dữ liệu.\n3. **Chọn định dạng lưu trữ trung gian hợp lý:** Lưu bảng trung gian bằng Parquet (`engine=\"pyarrow\"`) thay cho CSV hoặc JSON để giảm dung lượng và giữ nguyên `dtype`.\n4. **Sao chép và sửa đổi không chained assignment:** Gọi `.copy()` trước khi biến đổi, dùng `.loc[mask, col] = ...` để cập nhật giá trị một bước.\n5. **Tổng hợp và làm giàu bảng:** Dùng `groupby().agg()` để báo cáo theo nhóm, `pd.merge(..., how=\"left\")` để ghép metadata vùng/danh mục.\n6. **Kiểm tra `NaN` trước khi xuất NumPy:** Xác nhận không còn giá trị thiếu rồi mới xuất `.to_numpy(dtype=np.float64)` đưa vào bước mô hình hóa.",
+    "summary": "## Tổng kết nhanh\n\n- Dùng `pandas` cho bảng từ nhỏ đến vừa (dưới vài trăm nghìn dòng); khi bảng vượt vài triệu dòng hoặc sát ngưỡng RAM, hãy chuyển sang `Polars` để tận dụng đa luồng và lazy execution.\n- Parquet (với `pyarrow`) nén dữ liệu nhỏ hơn CSV và JSON nhiều lần, đồng thời bảo toàn nguyên vẹn `dtype` khi đọc lại.\n- Phân biệt `.loc` (theo nhãn, lấy cả hai đầu) với `.iloc` (theo vị trí nguyên, bỏ đầu phải), và luôn sửa bảng qua `.loc[cond, col] = val` trên bản sao `.copy()`.\n- Luôn nhớ `.std()` của `pandas` dùng `ddof=1`, khác với `ddof=0` mặc định của NumPy và `StandardScaler`.",
+    "practice": "## Giải thích code mẫu theo khối\n\nMã nguồn đầy đủ nằm tại `examples/python-practical/fnd-03.py`, tổ chức thành ba khối chính:\n\n1. **Khối `io_formats` (`load_housing_dataframe`, `benchmark_io_roundtrip`):** Đọc `datasets/housing_prices.csv` (fallback sang GitHub raw nếu thiếu file cục bộ), rồi ghi vào thư mục tạm `tempfile.TemporaryDirectory()` dưới 3 định dạng CSV, JSON Lines (`lines=True`) và Parquet (`engine=\"pyarrow\"`), đọc lại cả 3 để đo dung lượng byte và kiểm tra `dtype` của cột `floor`.\n2. **Khối `clean_merge` (`enrich_housing_with_districts`):** Tạo bản sao bằng `.copy()`, điền khuyết phục vụ bước tổng hợp EDA trên bảng sạch bằng `groupby(\"district\")[col].transform(\"median\")` và `df.loc[df[\"condition\"].isna(), \"condition\"] = \"Trung binh\"`, tạo đặc trưng `price_per_m2_million` và ghép bảng tra cứu vùng `zone` bằng `pd.merge(..., on=\"district\", how=\"left\")`.\n3. **Khối `to_numpy` (`extract_numeric_arrays`):** Xuất 6 cột số sang ma trận `X` `(600, 6)` và vector `y` `(600,)` kiểu `float64`, kèm kiểm tra chặn lỗi nếu vẫn còn `NaN`, đồng thời đối chiếu trực tiếp `std(ddof=1)` của `pandas` với `np.std(..., ddof=0)`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/python-practical/fnd-03.py` trong `.venv` trên `datasets/housing_prices.csv`, output thực tế thu được như sau:\n\n1. **Tổng quan bảng dữ liệu:** `Shape: (600, 9)` với 3 cột thiếu dữ liệu là `distance_km` (`12` ô), `house_age` (`18` ô) và `condition` (`10` ô).\n2. **So sánh kích thước 3 định dạng I/O:**\n   - `parquet` (`pyarrow`): chỉ tốn `16774 bytes` (nhỏ nhất).\n   - `csv`: tốn `25103 bytes` (lớn hơn Parquet ~50%).\n   - `json` (JSON Lines): phình lên `91754 bytes` (gấp `5.47` lần Parquet do lặp lại tên cột ở cả 600 dòng).\n   - Cả ba định dạng đều giữ được `shape = (600, 9)` và `floor_dtype = int64` khi đọc lại.\n3. **Đối chiếu `.iloc` vs `.loc`:** `df_raw.iloc[0:2]` trả về `2` dòng (chỉ số 0 và 1), trong khi `df_raw.loc[0:2]` trả về `3` dòng (nhãn 0, 1 và 2).\n4. **Thống kê theo vùng (`groupby` + `merge`):** Khu vực `Trung tam` (`Quan 1`, `Quan 3`, `159` căn) đạt giá trung bình `9.25 tỷ` (`119.99 triệu/m2`), vượt xa `Khu Dong` (`144` căn, `5.43 tỷ`, `66.44 triệu/m2`) và `Khu Bac` (`70` căn, `5.27 tỷ`, `66.82 triệu/m2`).\n5. **Xuất NumPy và `ddof`:** Thu được `X shape: (600, 6), dtype: float64` và `y shape: (600,), dtype: float64`. Độ lệch chuẩn `area_m2` của `pandas` (`ddof=1`) là `28.3748` nhỉnh hơn một chút so với `28.3512` của NumPy (`ddof=0`).\n\n## AI Coding Practice\n\n```text\nTôi có file CSV datasets/housing_prices.csv và muốn chuyển đổi định dạng sang Parquet để đọc nhanh hơn, đồng thời tổng hợp thống kê theo quận bằng pandas.\nHãy viết script Python dùng pandas và pyarrow:\n1. Đọc datasets/housing_prices.csv (có URL GitHub dự phòng) và kiểm tra shape, dtypes, số lượng NaN mỗi cột.\n2. Lưu dữ liệu ra file Parquet (engine=\"pyarrow\", index=False) trong thư mục tạm và so sánh dung lượng byte với CSV.\n3. Tạo cột price_per_m2 = (price_billion * 1000) / area_m2 trên bản sao .copy() (không sửa bảng gốc), dùng groupby(\"district\") tính count, mean và median của price_per_m2.\n4. Nếu có ô condition thiếu, dùng df.loc[df[\"condition\"].isna(), \"condition\"] = \"Trung binh\" (không dùng chained assignment).\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] AI có truyền `index=False` khi gọi `to_csv` và `to_parquet` để không sinh thêm cột chỉ số rác không?\n- [ ] Khi lọc hoặc sửa dữ liệu, AI có gọi `.copy()` và dùng `.loc[cond, col] = val` thay vì viết gán dây chuyền `df[cond][col] = val` hay `inplace=True` trên slice không?\n- [ ] AI có kiểm tra tên thư viện `pyarrow` khi xuất Parquet và không hardcode đường dẫn máy cá nhân không?\n- [ ] Lưu ý chống rò rỉ dữ liệu: nếu chuẩn bị huấn luyện mô hình ML (`ml-02`), AI có nhớ phải `train_test_split` trước khi tính trung vị điền khuyết không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTừ **pandas 3.0** trở đi, cơ chế **Copy-on-Write (CoW)** trở thành mặc định nhằm loại bỏ hành vi mơ hồ giữa `view` và `copy` ở các phiên bản cũ. Mọi `DataFrame` hay `Series` sinh ra từ phép cắt lát hoặc lọc đều cư xử như bản sao độc lập ở mức logic, nghĩa là sửa một biến con sẽ không bao giờ âm thầm làm thay đổi bảng gốc, đồng thời những cú pháp gán dây chuyền như `df[df[\"district\"] == \"Quan 1\"][\"floor\"] = 5` sẽ thất bại vì gán vào một đối tượng tạm thời bị hủy ngay sau câu lệnh. Viết gán một bước bằng `df.loc[df[\"district\"] == \"Quan 1\", \"floor\"] = 5` là quy chuẩn bắt buộc.\n\nVề hiệu năng lưu trữ và mở rộng sang **Polars**: CSV và JSON lưu theo hàng (row-oriented), nên dù bạn chỉ cần đọc 2 cột `area_m2` và `price_billion` từ một bảng 200 cột, hệ thống vẫn phải giải mã toàn bộ văn bản của cả 200 cột. Ngược lại, **Parquet** lưu theo từng cột (columnar storage) kết hợp nén theo kiểu dữ liệu đồng nhất (dictionary encoding cho chuỗi lặp như `district`, bit-packing cho số nguyên), giúp bạn chỉ đọc đúng các cột cần dùng (column pruning) và tiết kiệm 2 đến 6 lần dung lượng đĩa. Khi kích thước bảng thực tế vượt quá vài triệu dòng hoặc chạm ngưỡng RAM khả dụng, `pandas` xử lý từng thao tác theo kiểu eager trên đơn luồng có thể trở thành nút cổ chai; lúc này **Polars** (xây dựng trên định dạng bộ nhớ Apache Arrow, hỗ trợ lazy query planner tối ưu hóa truy vấn và chạy song song trên mọi nhân CPU) là phương án thay thế trực tiếp hiệu quả nhất.\n\n## Tài liệu chính thức và tham khảo\n\n- pandas Developers (`pandas-docs`), *10 minutes to pandas*, *IO tools (CSV, JSON, Parquet)*, *Indexing and selecting data*, *Copy-on-Write (CoW)*.\n- Polars Developers (`polars-docs`), *Polars User Guide*: Lazy API, Parquet scanning và so sánh kiến trúc với pandas.\n- Apache Arrow Developers, *PyArrow Documentation*: `pyarrow.parquet` và chuẩn bộ nhớ cột."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Cơ chế hoạt động",
-        "id": "co-che-hoat-dong"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức cần nhớ",
-        "id": "cong-thuc-can-nho"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ cụ thể",
-        "id": "vi-du-cu-the"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Code minh họa",
-        "id": "code-minh-hoa"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào nên dùng và sai lầm thường gặp",
-        "id": "khi-nao-nen-dung-va-sai-lam-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Copy-on-Write, rò rỉ dữ liệu và rò rỉ biến mục tiêu",
-        "id": "dao-sau-copy-on-write-ro-ri-du-lieu-va-ro-ri-bien-muc-tieu"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 416,
-    "coreWords": 934,
-    "deepWords": 312,
-    "defaultWords": 1350,
-    "totalWords": 1662,
-    "quickMinutes": 3,
-    "coreMinutes": 10
+    "quickWords": 946,
+    "summaryWords": 113,
+    "practiceWords": 502,
+    "deepWords": 355,
+    "defaultWords": 1059,
+    "totalWords": 1916,
+    "quickMinutes": 7,
+    "practiceMinutes": 11,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/fnd-03.svg",
   "quizzes": [
     {
       "id": "fnd-03-q1",
       "type": "single_choice",
-      "question": "Sự khác biệt chính giữa `.loc` và `.iloc` khi cắt lát một DataFrame có chỉ số mặc định `0, 1, 2, 3` là gì?",
+      "question": "Khi lưu một `DataFrame` gồm hàng trăm nghìn dòng để dùng lại giữa các bước tiền xử lý trong hệ sinh thái `pandas` + `pyarrow`, định dạng nào có dung lượng nhỏ nhất và giữ nguyên `dtype` các cột?",
       "options": [
-        "`.iloc[1:3]` lấy cả hai đầu 1 và 3, còn `.loc[1:3]` chỉ lấy vị trí 1 và 2",
-        "Hai cú pháp luôn trả về số lượng hàng giống hệt nhau trong mọi trường hợp",
-        "`.loc[1:3]` lấy các hàng có nhãn 1, 2 và 3 (bao gồm cả đầu cuối), còn `.iloc[1:3]` chỉ lấy vị trí 1 và 2",
-        "`.loc` chỉ dùng cho cột chuỗi, còn `.iloc` chỉ dùng cho cột số nguyên"
+        "Parquet (`df.to_parquet(..., engine=\"pyarrow\")`)",
+        "JSON Lines (`df.to_json(..., orient=\"records\", lines=True)`)",
+        "CSV (`df.to_csv(...)`)",
+        "File text thuần tách dấu tab"
       ],
-      "correctAnswer": 2,
-      "explanation": "`.loc` truy xuất theo nhãn nên lát cắt `[a:b]` bao gồm cả nhãn `b`. Ngược lại, `.iloc` truy xuất theo vị trí số nguyên giống slicing của Python và NumPy nên bỏ qua vị trí kết thúc `b`."
+      "correctAnswer": 0,
+      "explanation": "Parquet lưu dữ liệu theo cột kèm nén và lưu schema `dtype` đầy đủ, giúp kích thước file nhỏ hơn nhiều so với CSV/JSON và đọc lại cực nhanh theo từng cột."
     },
     {
       "id": "fnd-03-q2",
       "type": "code_output",
-      "question": "Đoạn code Pandas sau in ra kết quả gì?\n```python\nimport numpy as np\nimport pandas as pd\n\ndf = pd.DataFrame({\n    \"group\": [\"A\", \"A\", \"A\", \"B\"],\n    \"val\": [2.0, 6.0, np.nan, 10.0],\n})\nfilled = df[\"val\"].fillna(df.groupby(\"group\")[\"val\"].transform(\"mean\"))\nprint(filled.tolist())\n```",
+      "question": "Đoạn code `pandas` sau in ra kết quả nào?\n```python\nimport pandas as pd\ndf = pd.DataFrame({\"a\": [10, 20, 30, 40]})\nprint(len(df.iloc[0:2]), len(df.loc[0:2]))\n```",
       "options": [
-        "[2.0, 6.0, 5.0, 10.0]",
-        "[2.0, 6.0, 6.0, 10.0]",
-        "Báo lỗi ValueError vì nhóm B không có NaN",
-        "[2.0, 6.0, 4.0, 10.0]"
+        "3 3",
+        "2 3",
+        "2 2",
+        "3 2"
       ],
-      "correctAnswer": 3,
-      "explanation": "`transform(\"mean\")` giữ nguyên độ dài DataFrame: nhóm A có hai giá trị hợp lệ `2.0` và `6.0` (trung bình `4.0`), nên ô `NaN` của nhóm A được điền thành `4.0`."
+      "correctAnswer": 1,
+      "explanation": "`.iloc[0:2]` cắt theo vị trí nguyên nửa mở nên chỉ lấy hàng `0` và `1` (`2` dòng). Ngược lại, `.loc[0:2]` cắt theo tên nhãn bao gồm cả hai đầu `0, 1, 2` (`3` dòng)."
     },
     {
       "id": "fnd-03-q3",
       "type": "true_false",
-      "question": "Theo mặc định, phương thức `df[\"col\"].std()` trong Pandas tính độ lệch chuẩn với mẫu số `n - 1` (`ddof=1`), khác với mặc định `ddof=0` của `np.std()` trong NumPy.",
-      "correctAnswer": true,
-      "explanation": "Đúng. Pandas dùng ước lượng mẫu hiệu chỉnh `ddof=1` theo chuẩn thống kê, còn NumPy mặc định dùng `ddof=0`. Khi cần đối chiếu hai kết quả, bạn cần truyền rõ tham số `ddof`."
+      "question": "Cách viết `df[df[\"condition\"].isna()][\"condition\"] = \"Trung binh\"` luôn cập nhật thành công giá trị vào `df` trong `pandas 3.0` mà không gặp vấn đề gì.",
+      "correctAnswer": false,
+      "explanation": "Sai. Đây là gán dây chuyền (chained assignment): `df[cond]` trả về bản sao tạm thời dưới cơ chế Copy-on-Write nên phép gán không cập nhật được `df` gốc. Phải viết `df.loc[df[\"condition\"].isna(), \"condition\"] = \"Trung binh\"`."
     },
     {
       "id": "fnd-03-q4",
       "type": "single_choice",
-      "question": "Trong quy trình chuẩn bị dữ liệu cho học máy, vì sao không nên tính giá trị trung bình điền khuyết trên toàn bộ DataFrame trước khi tách tập train và tập test?",
+      "question": "Khi bảng dữ liệu thực tế lớn tới vài chục triệu dòng khiến `pandas` chạy chậm hoặc chạm ngưỡng RAM, thư viện bảng nào thường được dùng để thay thế nhờ hỗ trợ đa luồng và lazy execution trên Arrow/Parquet?",
       "options": [
-        "Vì hành động đó gây rò rỉ dữ liệu (data leakage) từ tập test vào quy trình huấn luyện",
-        "Vì hàm `to_numpy()` sẽ tự động xóa hết các giá trị đã được điền khuyết",
-        "Vì tập test luôn bắt buộc phải giữ nguyên toàn bộ giá trị NaN khi dự đoán",
-        "Vì Pandas không cho phép gọi `fillna()` trên một bảng có nhiều hơn 2 cột"
+        "`csv.DictReader`",
+        "`matplotlib`",
+        "`Polars`",
+        "`pickle`"
       ],
-      "correctAnswer": 0,
-      "explanation": "Dùng thống kê của cả tập test để điền khuyết làm thông tin phân phối chưa từng thấy lọt vào quá trình huấn luyện (rò rỉ dữ liệu), khiến đánh giá mô hình bị lạc quan sai lệch."
+      "correctAnswer": 2,
+      "explanation": "`Polars` được viết bằng Rust trên định dạng bộ nhớ Apache Arrow, hỗ trợ đa luồng và tối ưu hóa truy vấn lazy rất hiệu quả cho dữ liệu bảng hàng triệu dòng."
     }
   ],
   "exercises": [
     {
       "id": "fnd-03-ex1",
-      "title": "Xây dựng hàm tiền xử lý dữ liệu bất động sản bằng Pandas",
-      "prompt": "Viết hàm `prepare_housing_features(df_listings, df_districts)` thực hiện lần lượt các bước: (1) kiểm tra `df_listings` không rỗng, loại bỏ các hàng bị thiếu biến mục tiêu `price_billion` bằng `.dropna(subset=['price_billion']).copy()` (ném `ValueError` nếu kết quả sau lọc bị rỗng); (2) điền giá trị thiếu ở cột đặc trưng `area_m2` bằng trung vị (`median`) của từng `district` (nếu cả quận đều thiếu thì dự phòng bằng trung vị toàn cột); (3) ghép trái (`how='left'`) với `df_districts` theo khóa `district`; (4) tạo cột đặc trưng dẫn xuất `area_per_room = round(area_m2 / rooms, 4)` chỉ từ các đặc trưng đầu vào; (5) trả về bộ `(merged, X, y)` trong đó `X` là mảng NumPy `float64` gồm bốn cột `['area_m2', 'rooms', 'center_distance_km', 'area_per_room']` và `y` là mảng NumPy `float64` của cột `price_billion`.",
-      "starterCode": "import numpy as np\nimport pandas as pd\n\ndef prepare_housing_features(\n    df_listings: pd.DataFrame,\n    df_districts: pd.DataFrame,\n) -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\nsample_listings = pd.DataFrame({\n    \"listing_id\": [\"L01\", \"L02\", \"L03\", \"L04\", \"L05\"],\n    \"district\": [\"D1\", \"D1\", \"D2\", \"D2\", \"D2\"],\n    \"area_m2\": [50.0, 65.0, 60.0, np.nan, 80.0],\n    \"rooms\": [2, 2, 2, 2, 4],\n    \"price_billion\": [4.5, np.nan, 3.6, 4.2, 5.6],\n})\nsample_districts = pd.DataFrame({\n    \"district\": [\"D1\", \"D2\"],\n    \"center_distance_km\": [1.5, 6.0],\n})\nmerged_df, X_mat, y_vec = prepare_housing_features(sample_listings, sample_districts)\nprint(\"X shape:\", X_mat.shape, \"y shape:\", y_vec.shape)\nprint(\"X first three rows:\", X_mat[:3].tolist())\nprint(\"y:\", y_vec.tolist())",
-      "sampleInput": "sample_listings (5x5 với L02 thiếu price_billion và L04 thiếu area_m2) và sample_districts (D1->1.5km, D2->6.0km)",
-      "sampleOutput": "X shape: (4, 4) y shape: (4,)\nX first three rows: [[50.0, 2.0, 1.5, 25.0], [60.0, 2.0, 6.0, 30.0], [70.0, 2.0, 6.0, 35.0]]\ny: [4.5, 3.6, 4.2, 5.6]",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tính đơn giá m2 và xếp hạng top-3 quận bằng pandas",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Hoàn thiện hàm `top3_districts_by_ppm2(df)` trên `datasets/housing_prices.csv` để:\n1. Tạo bản sao độc lập `work = df.copy()`.\n2. Tạo cột `price_per_m2 = (work[\"price_billion\"] * 1000.0) / work[\"area_m2\"]`.\n3. Dùng `groupby(\"district\")` tính trung vị (`median`) của `price_per_m2`, sắp xếp giảm dần, lấy top 3 quận và làm tròn 2 chữ số thập phân dạng `dict`.",
+      "starterCode": "import pandas as pd\n\ndef top3_districts_by_ppm2(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(top3_districts_by_ppm2(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'Quan 1': 124.31, 'Quan 3': 111.04, 'Binh Thanh': 93.83}",
       "hints": [
-        "Kiểm tra `if df_listings.empty: raise ValueError(...)`, sau đó gọi `df = df_listings.dropna(subset=['price_billion']).copy()` để loại bỏ mẫu thiếu nhãn mục tiêu mà không sửa bảng gốc.",
-        "Tính trung vị diện tích theo quận bằng `group_medians = df.groupby('district')['area_m2'].transform('median')`, điền bằng `df['area_m2'].fillna(group_medians)` và dự phòng bằng `df['area_m2'].median()`.",
-        "Ghép bảng với `pd.merge(df, df_districts, on='district', how='left')`, tính `area_per_room = (merged['area_m2'] / merged['rooms']).round(4)` rồi xuất `X`, `y` bằng `.to_numpy(dtype=np.float64)`."
+        "Gọi `work = df.copy()` để tránh thay đổi DataFrame gốc.",
+        "Gán cột mới: `work[\"price_per_m2\"] = (work[\"price_billion\"] * 1000.0) / work[\"area_m2\"]`.",
+        "Dùng `work.groupby(\"district\")[\"price_per_m2\"].median().sort_values(ascending=False).head(3).round(2).to_dict()`."
       ],
-      "solution": "import numpy as np\nimport pandas as pd\n\ndef prepare_housing_features(\n    df_listings: pd.DataFrame,\n    df_districts: pd.DataFrame,\n) -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:\n    if df_listings.empty:\n        raise ValueError(\"Bảng tin đăng bất động sản không được rỗng.\")\n    df = df_listings.dropna(subset=[\"price_billion\"]).copy()\n    if df.empty:\n        raise ValueError(\"Không còn bản ghi hợp lệ sau khi loại bỏ hàng thiếu price_billion.\")\n    group_medians = df.groupby(\"district\")[\"area_m2\"].transform(\"median\")\n    df[\"area_m2\"] = df[\"area_m2\"].fillna(group_medians)\n    if df[\"area_m2\"].isna().any():\n        df[\"area_m2\"] = df[\"area_m2\"].fillna(df[\"area_m2\"].median())\n    merged = pd.merge(df, df_districts, on=\"district\", how=\"left\")\n    merged[\"area_per_room\"] = (merged[\"area_m2\"] / merged[\"rooms\"]).round(4)\n    X = merged[[\"area_m2\", \"rooms\", \"center_distance_km\", \"area_per_room\"]].to_numpy(dtype=np.float64)\n    y = merged[\"price_billion\"].to_numpy(dtype=np.float64)\n    return merged, X, y",
+      "solution": "import pandas as pd\n\ndef top3_districts_by_ppm2(df: pd.DataFrame) -> dict[str, float]:\n    work = df.copy()\n    work[\"price_per_m2\"] = (work[\"price_billion\"] * 1000.0) / work[\"area_m2\"]\n    top3 = (\n        work.groupby(\"district\")[\"price_per_m2\"]\n        .median()\n        .sort_values(ascending=False)\n        .head(3)\n        .round(2)\n    )\n    return {str(k): float(v) for k, v in top3.items()}",
+      "explanation": "Dùng `median` thay vì `mean` giúp bảng xếp hạng giá/m2 theo quận ít bị kéo lệch bởi vài căn biệt thự siêu rộng, đồng thời `.copy()` giữ nguyên DataFrame ban đầu.",
       "rubric": [
-        "Loại bỏ đúng các hàng thiếu biến mục tiêu price_billion thay vì điền khuyết nhãn y, và dùng .copy() để không sửa DataFrame gốc.",
-        "Điền giá trị thiếu ở đặc trưng area_m2 bằng trung vị theo quận via groupby(...).transform('median') kèm dự phòng trung vị toàn cột.",
-        "Ghép bảng với df_districts bằng pd.merge(..., how='left'), tạo area_per_room và xuất X, y đúng kiểu np.float64."
+        "Sao chép DataFrame gốc bằng `.copy()` trước khi thêm cột.",
+        "Tính đúng công thức đơn giá triệu đồng / m2.",
+        "Dùng `groupby` + `median` + `sort_values` lấy chính xác top 3 quận."
+      ]
+    },
+    {
+      "id": "fnd-03-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi chained assignment, nhầm .loc/.iloc và mất schema Parquet",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Đoạn code dưới đây mắc **3 lỗi pandas thường gặp**: (1) dùng chained assignment `df[cond][\"condition\"] = ...` không lưu được thay đổi, (2) dùng `.iloc[0:2]` khi muốn lấy 3 dòng đầu, và (3) quên lưu `index=False` khi xuất Parquet/CSV. Hãy viết hàm `fixed_pandas_cleaning(df)` trả về `{'null_condition_after': 0, 'first3_len': 3, 'parquet_same_shape': True}`.",
+      "starterCode": "# CẢNH BÁO: ĐOẠN CODE NÀY CÓ LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport tempfile\nfrom pathlib import Path\nimport pandas as pd\n\n# Buggy code:\n# df[df[\"condition\"].isna()][\"condition\"] = \"Trung binh\"\n# first3 = df.iloc[0:2]\n\ndef fixed_pandas_cleaning(df: pd.DataFrame) -> dict[str, int | bool]:\n    # Sửa lỗi bằng .copy(), .loc và kiểm tra đọc/ghi Parquet tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(fixed_pandas_cleaning(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng, 10 ô thiếu ở condition)",
+      "sampleOutput": "{'null_condition_after': 0, 'first3_len': 3, 'parquet_same_shape': True}",
+      "hints": [
+        "Trên bản sao `work = df.copy()`, gọi `work.loc[work[\"condition\"].isna(), \"condition\"] = \"Trung binh\"`.",
+        "Lấy 3 dòng đầu bằng `work.iloc[0:3]` hoặc `work.loc[0:2]`.",
+        "Dùng `tempfile.TemporaryDirectory()` lưu `work.to_parquet(pq_path, engine=\"pyarrow\", index=False)` rồi `pd.read_parquet(pq_path)` kiểm tra `.shape == work.shape`."
+      ],
+      "solution": "import tempfile\nfrom pathlib import Path\nimport pandas as pd\n\ndef fixed_pandas_cleaning(df: pd.DataFrame) -> dict[str, int | bool]:\n    work = df.copy()\n    work.loc[work[\"condition\"].isna(), \"condition\"] = \"Trung binh\"\n    first3 = work.iloc[0:3]\n    with tempfile.TemporaryDirectory() as td:\n        pq_path = Path(td) / \"clean.parquet\"\n        work.to_parquet(pq_path, engine=\"pyarrow\", index=False)\n        df_back = pd.read_parquet(pq_path, engine=\"pyarrow\")\n        same_shape = bool(df_back.shape == work.shape)\n    return {\n        \"null_condition_after\": int(work[\"condition\"].isna().sum()),\n        \"first3_len\": len(first3),\n        \"parquet_same_shape\": same_shape,\n    }",
+      "explanation": "Cú pháp một bước `work.loc[mask, col] = val` tương thích hoàn toàn với Copy-on-Write của pandas 3.0; `iloc[0:3]` lấy đúng 3 dòng; và `index=False` giữ nguyên số cột khi lưu/đọc Parquet.",
+      "rubric": [
+        "Thay thế chained assignment bằng `.loc[cond, col] = val` trên `.copy()`.",
+        "Lấy đúng 3 dòng bằng `.iloc[0:3]` hoặc `.loc[0:2]`.",
+        "Ghi và đọc lại Parquet bằng `pyarrow` kèm `index=False` bảo toàn đúng shape."
+      ]
+    },
+    {
+      "id": "fnd-03-ex3",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh định dạng): Đối chiếu kích thước lưu trữ CSV, JSON Lines và Parquet",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Viết hàm `compare_io_formats(df)` lưu cùng một bảng `datasets/housing_prices.csv` vào thư mục tạm dưới 3 định dạng: CSV (`index=False`), JSON Lines (`orient=\"records\", lines=True, force_ascii=False`) và Parquet (`engine=\"pyarrow\", index=False`). Đo kích thước file (byte) của từng định dạng và trả về dictionary gồm `csv_bytes`, `json_bytes`, `parquet_bytes` và `smallest_format`.",
+      "starterCode": "import tempfile\nfrom pathlib import Path\nimport pandas as pd\n\ndef compare_io_formats(df: pd.DataFrame) -> dict[str, int | str]:\n    # Ghi ra CSV, JSON Lines, Parquet trong TemporaryDirectory và so sánh kích thước byte\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(compare_io_formats(df))",
+      "sampleInput": "datasets/housing_prices.csv (600, 9)",
+      "sampleOutput": "{'csv_bytes': 25103, 'json_bytes': 91754, 'parquet_bytes': 16774, 'smallest_format': 'parquet'}",
+      "hints": [
+        "Dùng `with tempfile.TemporaryDirectory() as td:` để tự động dọn file tạm sau khi đo.",
+        "Đọc kích thước file bằng `file_path.stat().st_size`.",
+        "Tìm định dạng nhỏ nhất bằng `min([('csv', csv_b), ('json', json_b), ('parquet', pq_b)], key=lambda x: x[1])[0]`."
+      ],
+      "solution": "import tempfile\nfrom pathlib import Path\nimport pandas as pd\n\ndef compare_io_formats(df: pd.DataFrame) -> dict[str, int | str]:\n    with tempfile.TemporaryDirectory() as td:\n        p = Path(td)\n        csv_p = p / \"data.csv\"\n        json_p = p / \"data.jsonl\"\n        pq_p = p / \"data.parquet\"\n        df.to_csv(csv_p, index=False)\n        df.to_json(json_p, orient=\"records\", lines=True, force_ascii=False)\n        df.to_parquet(pq_p, engine=\"pyarrow\", index=False)\n        csv_b = int(csv_p.stat().st_size)\n        json_b = int(json_p.stat().st_size)\n        pq_b = int(pq_p.stat().st_size)\n    smallest = min([(\"csv\", csv_b), (\"json\", json_b), (\"parquet\", pq_b)], key=lambda item: item[1])[0]\n    return {\n        \"csv_bytes\": csv_b,\n        \"json_bytes\": json_b,\n        \"parquet_bytes\": pq_b,\n        \"smallest_format\": smallest,\n    }",
+      "explanation": "Kết quả thực nghiệm chứng minh Parquet (`16774` bytes) nhỏ hơn CSV (`25103` bytes) và nhỏ hơn gần 5.5 lần so với JSON Lines (`91754` bytes) do JSON lặp lại tên khóa trên mọi bản ghi.",
+      "rubric": [
+        "Lưu vào `TemporaryDirectory` sạch sẽ không làm rác thư mục dự án.",
+        "Truyền đúng tham số `index=False`, `lines=True`, `engine='pyarrow'`.",
+        "Đo và xác định chính xác `parquet` là định dạng tiết kiệm dung lượng nhất."
       ]
     }
   ],

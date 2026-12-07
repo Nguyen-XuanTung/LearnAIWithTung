@@ -1,0 +1,275 @@
+{
+  "id": "gen-01",
+  "slug": "prompt-structured-output-model-selection",
+  "course": "genai-llm",
+  "order": 1,
+  "title": "Prompt Engineering, Structured Output và Model Selection",
+  "englishTitle": "Prompt Engineering & Structured Output",
+  "difficulty": "beginner",
+  "estimatedMinutes": 14,
+  "prerequisites": [
+    "nlp-10"
+  ],
+  "tags": [
+    "prompt-engineering",
+    "structured-output",
+    "json-schema",
+    "model-selection"
+  ],
+  "sources": [
+    "hf-nlp",
+    "transformers-docs"
+  ],
+  "libraries": [
+    "python",
+    "pydantic"
+  ],
+  "objectives": [
+    "Thiết kế system prompt rõ vai trò, few-shot examples và ràng buộc đầu ra dạng JSON Schema / Pydantic.",
+    "Xác thực và parse an toàn đầu ra từ LLM thay vì tin tưởng chuỗi văn bản thô.",
+    "Chọn cỡ mô hình phù hợp độ trễ, chi phí và phương án chạy local/Colab miễn phí."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "tiers": {
+    "quick": "## Bài toán thực tế\n\nKhi xây dựng tính năng tóm tắt hoặc phân loại đánh giá khách hàng trên `datasets/product_reviews_vi.csv`, ứng dụng phần mềm không thể đọc văn bản tự do kiểu \"Đánh giá này khá tiêu cực vì giao chậm...\". Hệ thống backend cần đúng cấu trúc `{\"category\": \"delivery\", \"sentiment\": \"negative\", \"urgency\": \"high\", \"summary_vi\": \"...\"}` để lưu database hoặc định tuyến tự động sang bộ phận CSKH.\n\nVấn đề thường gặp khi gọi LLM trong sản xuất:\n1. LLM hay kèm lời chào hoặc bọc markdown ```` ```json ```` làm hàm `json.loads()` ném lỗi `JSONDecodeError`.\n2. Giá trị sinh ra sai kiểu hoặc ngoài danh sách cho phép (ví dụ `\"sentiment\": \"bad\"` thay vì `\"negative\"`).\n3. Đội ngũ chọn nhầm mô hình đắt tiền cho tác vụ phân loại đơn giản, khiến độ trễ và chi phí API tăng gấp 10-15 lần không cần thiết.\n\n## Lý thuyết đủ dùng\n\n![Quy trình ép Structured Output với Pydantic và chọn mô hình LLM](/diagrams/gen-01.svg)\n\n**Quan sát hình:** Hình minh họa chuỗi xử lý từ đầu vào thô, đóng gói prompt kèm schema, chạy mô hình ở `temperature = 0.0`, tách JSON và kiểm chứng bằng Pydantic v2. Khi `ValidationError` xảy ra, thông báo lỗi chi tiết được đưa ngược vào vòng lặp retry để mô hình tự sửa tối đa $K$ lần trước khi trả kết quả tin cậy hoặc fallback an toàn.\n\nVề mặt xác suất, ở mỗi bước sinh token $t$, mô hình chia logit $z_t$ cho nhiệt độ $\\tau > 0$ trước khi qua hàm softmax:\n\n$$\nP(w_i \\mid w_{<t}) = \\frac{\\exp(z_{t,i} / \\tau)}{\\sum_{j} \\exp(z_{t,j} / \\tau)}\n$$\n\n- Khi $\\tau \\to 0$ (ví dụ `temperature = 0.0`), phân phối dồn gần như toàn bộ khối lượng vào token có logit lớn nhất, giúp trích xuất JSON ổn định và tái lập kết quả tốt hơn.\n- Khi $\\tau$ tăng (`0.7` đến `1.0`), phân phối phẳng hơn, hữu ích cho viết sáng tạo nhưng làm tăng rủi ro sai khóa JSON hoặc bịa nhãn.\n\nBa trụ cột chọn mô hình thực dụng gồm:\n1. **Độ chính xác cấu trúc**: tỷ lệ pass schema ngay lần gọi đầu và sau vòng retry.\n2. **Độ trễ đầu ra**: thời gian tới token đầu tiên (TTFT - Time to First Token) quyết định cảm nhận tốc độ trên giao diện.\n3. **Ngân sách & ngữ cảnh**: độ dài cửa sổ ngữ cảnh (`context window`) và đơn giá trên 1 triệu token. Lưu ý rằng cùng độ dài ký tự, tiếng Việt nhiều dấu thường tách thành nhiều subword token hơn tiếng Anh khoảng 30% đến 60%, nên cần kiểm tra bằng tokenizer thực tế thay vì đếm số từ thô.\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Tình huống | Nên dùng Prompt + Structured Output khi | Không nên dùng khi |\n| --- | --- | --- |\n| Tác vụ trích xuất thực thể, phân loại linh hoạt, tóm tắt theo schema | Cần đọc văn bản tự do đa dạng ngữ cảnh mà luật regex khó phủ hết | Bài toán thuần kiểm đếm, regex cố định (như lọc số điện thoại) hoặc phân loại tốc độ mili-giây có sẵn 10,000 nhãn chuẩn cho LogisticRegression/LinearSVC |\n| Chọn kích thước mô hình | Bắt đầu từ mô hình nhỏ/nhanh với `temperature=0.0` và schema chặt | Dùng ngay mô hình reasoning đắt nhất cho mọi truy vấn đơn giản |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| Pydantic v2 | Định nghĩa schema và kiểm định kiểu dữ liệu JSON | `BaseModel`, `model_validate()`, `model_json_schema()` | Input: `dict` hoặc chuỗi JSON; Output: Object có kiểu chặt | `Literal[...]`, `Field(max_length=...)`; lỗi `ValidationError` khi sai kiểu hoặc thiếu khóa | `dataclasses` kết hợp `jsonschema`, hoặc `TypedDict` |\n| Python `json` + `re` | Tách khối JSON khỏi văn bản thừa và parse cấu trúc | `json.loads()`, `re.search()` | Input: chuỗi raw LLM; Output: `dict` Python | Quên bỏ cặp thẻ markdown ```` ```json ```` gây `JSONDecodeError` | Thư viện `dirtyjson` cho chuỗi hỏng nhẹ |\n| OpenAI / Gemini / Anthropic SDK (Sản xuất) | Gọi API LLM hỗ trợ Structured Outputs / JSON Mode | `client.beta.chat.completions.parse`, `response_schema` | Input: prompt + Pydantic model; Output: JSON đúng schema | Đặt `temperature=0.0` để giảm biến động; hết timeout cần backoff | `vLLM` / `Ollama` (chạy local open-weights), HuggingFace `transformers` |\n| HuggingFace `transformers` (Tùy chọn local) | Đo độ dài token tiếng Việt thực tế và chạy mô hình cục bộ | `AutoTokenizer.from_pretrained()`, `pipeline(\"text-generation\")` | Input: văn bản; Output: `input_ids` hoặc văn bản sinh | Nhầm độ dài từ tiếng Việt với số subword token thực tế | `tiktoken` (ước lượng token họ GPT) |\n\n## Workflow thực tế\n\n1. **Khóa đầu ra bằng Pydantic model**: liệt kê rõ trường bắt buộc, `Literal` cho danh mục/cảm xúc, độ dài tối đa cho tóm tắt.\n2. **Thiết kế prompt chuẩn 3 phần**: System prompt nêu rõ vai trò + quy tắc chỉ trả JSON; Schema JSON nhúng trực tiếp hoặc truyền qua `response_schema`; 1 đến 2 cặp ví dụ few-shot minh họa biên độ chuẩn.\n3. **Tắt ngẫu nhiên hóa khi trích xuất**: đặt `temperature=0.0`, giới hạn `max_tokens` hợp lý để tránh vòng lặp sinh thừa chi phí.\n4. **Chạy pipeline Parse + Retry**: tách khối JSON bằng regex an toàn, kiểm định với Pydantic; nếu `ValidationError` hoặc `JSONDecodeError`, gửi lại chính thông báo lỗi ngắn gọn cho lần thử kế tiếp (tối đa 2-3 lần).\n5. **Đo lường chọn model tier**: chạy thử 50 đến 200 mẫu đại diện trên 2-3 mức model (Small Local 3B-8B, Fast API Mini, Reasoning Flagship) để chốt phương án có pass rate đạt ngưỡng với chi phí và TTFT thấp nhất.",
+    "summary": "## Tổng kết nhanh\n\n- Không tin tưởng chuỗi văn bản thô từ LLM; luôn ép đầu ra đi qua bộ kiểm định schema như Pydantic v2.\n- Đặt `temperature = 0.0` cho mọi tác vụ trích xuất, phân loại và sinh JSON có cấu trúc.\n- Vòng lặp retry kèm thông báo `ValidationError` giúp cứu các ca lỗi định dạng nhẹ hoặc bọc markdown mà không cần đổi sang mô hình đắt hơn.\n- Tiếng Việt có dấu tốn nhiều subword token hơn tiếng Anh trên cùng độ dài ký tự, cần dự trù `max_tokens` và kiểm tra giới hạn context.\n- Chọn mô hình nhỏ và nhanh làm mặc định; chỉ nâng cấp lên mô hình reasoning đắt tiền cho phần truy vấn thực sự phức tạp sau khi có số liệu benchmark.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [gen-01.py](file:///examples/genai-llm/gen-01.py) chạy hoàn toàn offline bằng bộ mô phỏng LLM deterministic dựa trên dữ liệu thật `datasets/product_reviews_vi.csv`, minh họa đủ 4 khối kỹ thuật:\n\n- **Khối `pydantic_schema`**: định nghĩa lớp `ReviewExtraction(BaseModel)` với 4 trường chặt (`category`, `sentiment`, `urgency`, `summary_vi`) dùng `Literal` và `Field(min_length=5, max_length=140)`. Hàm `build_extraction_prompt` tự động nhúng `ReviewExtraction.model_json_schema()` vào prompt để model không đoán tên khóa.\n- **Khối `parse_retry`**: `extract_json_block` bóc tách JSON ngay cả khi model bọc thêm lời chào hay ```` ```json ````. Hàm `parse_with_retry` lặp tối đa `max_retries` lần, bắt cả `json.JSONDecodeError` lẫn `ValidationError` và truyền lại thông tin lỗi vào lượt gọi sau.\n- **Khối `offline_simulator`**: đọc `datasets/product_reviews_vi.csv` (kèm cơ chế fallback từ URL GitHub cho Colab), rồi cố tình mô phỏng 2 lỗi thực tế thường gặp khi dùng LLM ở lần gọi đầu: bọc markdown kèm tên khóa sai (`\"urgency\": \"urgent\"` thay vì `\"high\"`) cho đánh giá giao hàng khẩn cấp, và chèn lời dẫn trước JSON cho đánh giá dịch vụ.\n- **Khối `model_selection`**: tổng hợp bảng so sánh 3 tầng mô hình theo `context_k`, `ttft_ms`, `cost_per_1m_usd`, `json_pass_rate` và minh họa chênh lệch số lượng từ/âm tiết giữa câu tiếng Anh và câu tiếng Việt cùng 58 ký tự.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/genai-llm/gen-01.py`, đầu ra xác thực từ bộ kiểm thử cho thấy:\n\n```text\nTổng dòng: 300 | Số mẫu câu duy nhất: 28\nPhân bố category: {'electronics': 90, 'home': 60, 'fashion': 60, 'delivery': 45, 'service': 45}\n```\n\nTrên 8 đánh giá đại diện qua vòng lặp `parse_with_retry`:\n\n- `REV204` (`delivery`, `negative`, `high`): pass sau `attempts = 2` (lần 1 bị mô phỏng lỗi markdown + `\"urgency\": \"urgent\"`, bị Pydantic bắt lỗi `ValidationError` rồi tự sửa ở lần 2).\n- `REV010` (`service`, `negative`, `high`): pass sau `attempts = 2` (lần 1 dính văn bản dẫn thừa và sai định dạng).\n- 6 mẫu còn lại (`REV267`, `REV153`, `REV234`, `REV197`, `REV006`, `REV176`): pass ngay ở `attempts = 1`.\n- Tổng hợp: `Tỷ lệ pass schema: 8/8 (100.0%) | Số ca sửa thành công nhờ retry: 2 | Số lần gọi trung bình/mẫu: 1.25`.\n\nKhung lựa chọn mô hình và đo độ dài chuỗi cho thấy:\n- `Small Local (3B-8B, temp=0.0)`: `context_k=32`, `ttft_ms=140`, `cost_per_1m_usd=0.00`, `json_pass_rate=0.940`.\n- `Fast API Mini (temp=0.0)`: `context_k=128`, `ttft_ms=260`, `cost_per_1m_usd=0.15`, `json_pass_rate=0.980`.\n- `Reasoning Flagship (temp=0.2)`: `context_k=128`, `ttft_ms=820`, `cost_per_1m_usd=2.50`, `json_pass_rate=0.995`.\n- Với cùng 58 ký tự: `EN=58 chars (8 từ) vs VI=58 chars (12 âm tiết)`.\n\n## AI Coding Practice\n\nKhi nhờ AI viết code gọi LLM trích xuất dữ liệu sản xuất, bạn có thể dùng prompt chuẩn sau:\n\n```text\nViết module Python sử dụng Pydantic v2 để định nghĩa schema trích xuất đánh giá khách hàng tiếng Việt gồm category, sentiment, urgency và summary_vi (tối đa 140 ký tự). Hãy cài đặt hàm parse_with_retry cho phép bóc JSON kể cả khi có markdown code fence, bắt JSONDecodeError và pydantic.ValidationError, ghi lại số lần retry, không hardcode API key và hỗ trợ truyền client giả lập để viết unit test offline.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Schema có khóa cứng danh sách nhãn hợp lệ bằng `Literal` hoặc `Enum` thay vì `str` tự do không?\n- [ ] Vòng lặp retry có chặn cứng số lần tối đa (`max_retries`) để tránh kẹt chi phí API vô hạn không?\n- [ ] Bẫy lỗi có tách biệt rõ lỗi cú pháp JSON (`JSONDecodeError`) và lỗi sai quy tắc schema (`ValidationError`) không?\n- [ ] Có kiểm thử chạy offline với dữ liệu giả lập tình huống lỗi thật trước khi gắn API thật không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Structured Outputs ở tầng Decoding (Constrained Decoding)\n\nRetry ở tầng ứng dụng rất hữu ích khi gọi API thông thường, nhưng vẫn tốn thêm độ trễ khi phải gọi lại lần 2. Các engine suy luận hiện đại (như `vLLM`, `Outlines`, `llama.cpp` GBNF grammar hay tính năng Strict Structured Outputs của API thương mại) áp dụng kỹ thuật **Constrained Decoding** dùng máy trạng thái hữu hạn (FSM - Finite State Machine) chuyển từ JSON Schema:\n\n1. Ở từng bước sinh token $t$, engine đối chiếu tiền tố hiện tại với trạng thái hợp lệ tiếp theo trong JSON Schema (ví dụ sau dấu `:` bắt buộc phải là dấu ngoặc kép `\"` hoặc chữ số).\n2. Mọi token vi phạm ngữ pháp schema được gán logit bằng $-\\infty$ trước bước softmax, khiến xác suất chọn các token đó bằng đúng $0$.\n3. Nhờ vậy, xác suất đúng cú pháp JSON đạt 100% ngay trong một lần gọi, đồng thời có thể giảm chi phí prompt vài trăm token hướng dẫn định dạng.\n\n### Vì sao không được xem nhẹ chi phí Context Caching và Batching\n\nKhi gửi lặp lại cùng một System Prompt + JSON Schema dài 1,000 token cho 10,000 dòng đánh giá trong `product_reviews_vi.csv`, nếu không tách phần tiền tố bất biến (`system prompt + schema`) lên đầu chuỗi hoặc bật Batch API, bạn phải trả tiền đọc lại phần prompt tĩnh đó 10,000 lần. Luôn đặt nội dung tĩnh ở đầu prompt và đưa biến động (`review_text`) xuống cuối để tận dụng cơ chế Prefix Cache (KV Cache reuse).\n\n## Tài liệu chính thức và tham khảo\n\n- `hf-nlp`: Hugging Face NLP Course, chương về Prompting và sử dụng mô hình ngôn ngữ trong ứng dụng thực tế.\n- `transformers-docs`: Hugging Face Transformers Documentation (Generation Strategies, `temperature`, `do_sample`, AutoTokenizer và cấu hình chat templates).\n- Tài liệu chính thức Pydantic v2 (`docs.pydantic.dev`): `BaseModel`, `model_validate`, `model_json_schema` và `ValidationError`."
+  },
+  "tierHeadings": {
+    "quick": [
+      {
+        "level": 2,
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
+      }
+    ],
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      }
+    ],
+    "deep": [
+      {
+        "level": 2,
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "Structured Outputs ở tầng Decoding (Constrained Decoding)",
+        "id": "structured-outputs-o-tang-decoding-constrained-decoding"
+      },
+      {
+        "level": 3,
+        "text": "Vì sao không được xem nhẹ chi phí Context Caching và Batching",
+        "id": "vi-sao-khong-duoc-xem-nhe-chi-phi-context-caching-va-batching"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
+      }
+    ]
+  },
+  "readingStats": {
+    "quickWords": 383,
+    "summaryWords": 135,
+    "practiceWords": 281,
+    "deepWords": 328,
+    "defaultWords": 518,
+    "totalWords": 1127,
+    "quickMinutes": 4,
+    "practiceMinutes": 6,
+    "deepMinutes": 3
+  },
+  "diagramUrl": "diagrams/gen-01.svg",
+  "quizzes": [
+    {
+      "id": "gen01-q1",
+      "type": "single_choice",
+      "question": "Khi dùng LLM để trích xuất đánh giá khách hàng thành JSON theo schema cố định, tham số temperature nên đặt ở mức nào để kết quả ổn định nhất?",
+      "options": [
+        "temperature = 0.0 (hoặc rất gần 0)",
+        "temperature = 0.9 để đa dạng cấu trúc khóa JSON",
+        "temperature = 1.5 để tăng tốc độ sinh token",
+        "temperature không ảnh hưởng đến đầu ra JSON"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Nhiệt độ bằng 0.0 dồn xác suất về token có logit cao nhất (greedy decoding), giúp tên khóa và giá trị JSON nhất quán và tái lập được."
+    },
+    {
+      "id": "gen01-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Chỉ cần dùng regex cắt bỏ ```json ở đầu và cuối chuỗi là đủ đảm bảo đầu ra của LLM luôn đúng kiểu dữ liệu và không sai giá trị enum.",
+      "correctAnswer": false,
+      "explanation": "Cắt markdown chỉ xử lý vỏ bọc bên ngoài; vẫn có thể thiếu trường bắt buộc, sai kiểu số/chuỗi hoặc vượt độ dài. Cần thêm Pydantic model_validate() và vòng lặp retry."
+    },
+    {
+      "id": "gen01-q3",
+      "type": "code_output",
+      "question": "Đoạn code sau in ra kết quả gì?\n```python\nfrom pydantic import BaseModel, Field\nfrom typing import Literal\n\nclass Tag(BaseModel):\n    sentiment: Literal['positive', 'negative']\n    score: int = Field(ge=1, le=5)\n\ntry:\n    Tag.model_validate({'sentiment': 'bad', 'score': 5})\n    print('OK')\nexcept Exception as e:\n    print(type(e).__name__)\n```",
+      "options": [
+        "OK",
+        "ValidationError",
+        "JSONDecodeError",
+        "KeyError"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Giá trị 'bad' không nằm trong Literal['positive', 'negative'], nên Pydantic v2 ném ngoại lệ ValidationError."
+    },
+    {
+      "id": "gen01-q4",
+      "type": "single_choice",
+      "question": "Vì sao cùng 58 ký tự nhưng văn bản tiếng Việt có dấu thường tốn nhiều subword token hơn tiếng Anh?",
+      "options": [
+        "Mỗi dấu cách tiếng Việt được tính là 3 token.",
+        "Tiếng Việt bắt buộc phải mã hóa bằng UTF-32 khi đưa vào LLM.",
+        "Tokenizer đa ngôn ngữ thường tách các âm tiết tiếng Việt có dấu thành nhiều mảnh con hơn từ tiếng Anh phổ biến.",
+        "Tiếng Việt không thể chạy ở temperature = 0.0."
+      ],
+      "correctAnswer": 2,
+      "explanation": "Trong bộ từ điển BPE đa ngôn ngữ, tiếng Anh chiếm tỷ lệ nén rất cao, còn nhiều chữ tiếng Việt có dấu phụ bị tách thành 2-3 subword token, làm tăng số token và chi phí thực tế."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "gen01-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Truy vết lỗi JSON bọc Markdown và sửa nhờ Retry",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Hãy viết hàm bóc tách khối JSON nằm giữa cặp thẻ ```json ... ``` và chạy kiểm định qua Pydantic BaseModel có trường category, sentiment và urgency. In ra trạng thái có cần sửa bọc markdown hay không và đối tượng đã kiểm định.",
+      "starterCode": "import json\nimport re\nfrom typing import Literal\nfrom pydantic import BaseModel\n\nclass ReviewSchema(BaseModel):\n    category: Literal['electronics', 'home', 'fashion', 'delivery', 'service']\n    sentiment: Literal['positive', 'negative']\n    urgency: Literal['low', 'medium', 'high']\n\nraw_llm = 'Day la ket qua:\\n```json\\n{\"category\": \"delivery\", \"sentiment\": \"negative\", \"urgency\": \"high\"}\\n```'\n# TODO: Bóc chuỗi JSON sạch và validate bằng ReviewSchema\n",
+      "sampleInput": "raw_llm chứa lời dẫn + code block json",
+      "sampleOutput": "parsed={'category': 'delivery', 'sentiment': 'negative', 'urgency': 'high'}",
+      "hints": [
+        "Dùng regex re.search(r'\\{.*\\}', text, flags=re.DOTALL) để lấy phần từ dấu { đầu tới dấu } cuối.",
+        "Truyền dict từ json.loads() vào ReviewSchema.model_validate()."
+      ],
+      "solution": "import json\nimport re\nfrom typing import Literal\nfrom pydantic import BaseModel\n\nclass ReviewSchema(BaseModel):\n    category: Literal['electronics', 'home', 'fashion', 'delivery', 'service']\n    sentiment: Literal['positive', 'negative']\n    urgency: Literal['low', 'medium', 'high']\n\ndef extract_and_validate(raw_text: str) -> ReviewSchema:\n    match = re.search(r'\\{.*\\}', raw_text, flags=re.DOTALL)\n    if not match:\n        raise ValueError('Không tìm thấy khối JSON hợp lệ.')\n    payload = json.loads(match.group(0))\n    return ReviewSchema.model_validate(payload)\n",
+      "explanation": "LLM thường thêm lời dẫn hoặc code fence markdown quanh JSON. Kết hợp regex trích khối ngoặc nhọn với json.loads và ReviewSchema.model_validate bảo đảm cả cú pháp lẫn ràng buộc Literal.",
+      "rubric": [
+        "Tách sạch JSON khi có markdown code fence.",
+        "Kiểm định thành công qua Pydantic model_validate."
+      ]
+    },
+    {
+      "id": "gen01-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Mở rộng Schema kèm ràng buộc độ dài tóm tắt và rating",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Cập nhật Pydantic schema thêm trường rating kiểu int (giá trị từ 1 đến 5) và trường summary_vi (chuỗi dài 5 đến 100 ký tự, tự động cắt khoảng trắng thừa ở hai đầu). Kiểm chứng một ca hợp lệ và một ca vượt giới hạn rating=6.",
+      "starterCode": "from typing import Literal\nfrom pydantic import BaseModel, Field\n\nclass ReviewV2(BaseModel):\n    category: Literal['electronics', 'home', 'fashion', 'delivery', 'service']\n    sentiment: Literal['positive', 'negative']\n    # TODO: thêm rating (1..5) và summary_vi (5..100 ký tự, strip whitespace)\n",
+      "sampleInput": "{'category': 'home', 'sentiment': 'positive', 'rating': 6, 'summary_vi': '   Tot   '}",
+      "sampleOutput": "Valid ok | Invalid raised ValidationError",
+      "hints": [
+        "Dùng Field(ge=1, le=5) cho rating.",
+        "Dùng Annotated hoặc field_validator / Field(min_length=5, max_length=100) kèm ConfigDict(str_strip_whitespace=True)."
+      ],
+      "solution": "from typing import Literal\nfrom pydantic import BaseModel, ConfigDict, Field\n\nclass ReviewV2(BaseModel):\n    model_config = ConfigDict(str_strip_whitespace=True)\n    category: Literal['electronics', 'home', 'fashion', 'delivery', 'service']\n    sentiment: Literal['positive', 'negative']\n    rating: int = Field(ge=1, le=5)\n    summary_vi: str = Field(min_length=5, max_length=100)\n",
+      "explanation": "ConfigDict(str_strip_whitespace=True) giúp loại khoảng trắng thừa trước khi kiểm tra min_length=5, còn Field(ge=1, le=5) chặn dữ liệu thang điểm vô lý như 0 hay 6.",
+      "rubric": [
+        "Khóa chặt miền giá trị rating từ 1 đến 5.",
+        "Tự động strip whitespace và giới hạn độ dài summary_vi."
+      ]
+    },
+    {
+      "id": "gen01-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa vòng lặp Retry bị lặp vô hạn và bỏ sót JSONDecodeError",
+      "dataset": "Gói gọi mô phỏng LLM",
+      "prompt": "Đoạn code dưới đây mắc 2 lỗi nghiêm trọng: (1) vòng while True không giới hạn số lần retry; (2) chỉ bắt ValidationError mà bỏ sót JSONDecodeError khiến chương trình sập khi LLM trả văn bản không phải JSON. Hãy sửa lại an toàn.",
+      "starterCode": "import json\nfrom pydantic import ValidationError\n\ndef buggy_retry(call_fn, schema_cls):\n    while True:\n        raw = call_fn()\n        try:\n            return schema_cls.model_validate(json.loads(raw))\n        except ValidationError:\n            continue\n",
+      "sampleInput": "call_fn trả về chuỗi hỏng JSON 3 lần liên tiếp",
+      "sampleOutput": "Dừng sau max_retries=3 và ném RuntimeError chứa last_error",
+      "hints": [
+        "Đổi while True thành vòng for attempt in range(1, max_retries + 1).",
+        "Bắt cả (json.JSONDecodeError, ValidationError, ValueError) và truyền last_error vào call_fn(last_error)."
+      ],
+      "solution": "import json\nfrom pydantic import ValidationError\n\ndef safe_retry(call_fn, schema_cls, max_retries: int = 3):\n    last_error = None\n    for attempt in range(1, max_retries + 1):\n        raw = call_fn(attempt, last_error)\n        try:\n            return schema_cls.model_validate(json.loads(raw))\n        except (json.JSONDecodeError, ValidationError, ValueError) as exc:\n            last_error = str(exc)\n    raise RuntimeError(f'Thất bại sau {max_retries} lần thử: {last_error}')\n",
+      "explanation": "Vòng lặp không giới hạn trong hệ thống gọi LLM sẽ gây cháy ngân sách API khi gặp câu khó. Bắt đầy đủ lỗi JSON và gửi thông báo lỗi vào lần thử tiếp theo vừa kiểm soát chi phí vừa tăng khả năng tự sửa.",
+      "rubric": [
+        "Có tham số max_retries giới hạn cứng số lần gọi.",
+        "Bắt cả JSONDecodeError và ValidationError, truyền feedback lỗi cho lần gọi sau."
+      ]
+    },
+    {
+      "id": "gen01-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Chấm tỷ lệ Pass và Retry trên product_reviews_vi.csv",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Tải datasets/product_reviews_vi.csv (dùng fallback URL GitHub nếu chạy trên Colab), chọn 10 dòng đầu không trùng text, chạy hàm trích xuất mô phỏng có Retry loop rồi tính tỷ lệ pass schema (%) và số lần gọi trung bình trên mỗi review.",
+      "starterCode": "from pathlib import Path\nimport pandas as pd\n\nLOCAL_CSV = Path('datasets/product_reviews_vi.csv')\nRAW_URL = 'https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv'\n# TODO: Nạp CSV, dedup theo text, lấy 10 dòng và thống kê kết quả retry\n",
+      "sampleInput": "10 review duy nhất từ product_reviews_vi.csv",
+      "sampleOutput": "pass_rate=100.0%, avg_attempts=1.20",
+      "hints": [
+        "Dùng df.drop_duplicates(subset=['text']).head(10) để tránh lặp mẫu.",
+        "Kiểm tra review có urgency='high' (rating == 1) hoặc category=='service' để mô phỏng lỗi nhẹ lần 1."
+      ],
+      "solution": "Hàm pipeline đọc CSV qua cơ chế fallback, tách tối đa 10 câu duy nhất, chạy parse_with_retry với bộ mô phỏng tạo lỗi có kiểm soát ở lần 1 và tính tỷ lệ thành công cùng số lần gọi trung bình.",
+      "explanation": "Đo avg_attempts trên tập mẫu duy nhất giúp ước lượng chính xác chi phí token phát sinh thêm do retry trong sản xuất.",
+      "rubric": [
+        "Có cơ chế fallback đọc CSV khi file local không tồn tại.",
+        "Loại trùng theo text và báo cáo đúng pass_rate cùng avg_attempts."
+      ]
+    },
+    {
+      "id": "gen01-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Bộ chọn Model Tier tự động theo ngưỡng độ trễ và chi phí",
+      "dataset": "Bảng benchmark 3 tầng mô hình",
+      "prompt": "Viết hàm select_model_tier(candidates, max_ttft_ms, min_json_pass_rate, max_cost_per_1m) lọc các mô hình thỏa mọi ràng buộc sản xuất và chọn mô hình có chi phí thấp nhất (nếu bằng nhau thì chọn TTFT nhỏ nhất).",
+      "starterCode": "def select_model_tier(candidates, max_ttft_ms: int, min_json_pass_rate: float, max_cost_per_1m: float):\n    # TODO: Lọc và xếp hạng mô hình tối ưu chi phí\n    pass\n",
+      "sampleInput": "max_ttft_ms=300, min_json_pass_rate=0.97, max_cost_per_1m=0.5",
+      "sampleOutput": "Fast API Mini",
+      "hints": [
+        "Lọc danh sách ứng viên đạt đồng thời cả 3 điều kiện ngưỡng.",
+        "Sắp xếp bằng key=lambda m: (m['cost_per_1m_usd'], m['ttft_ms'])."
+      ],
+      "solution": "def select_model_tier(candidates, max_ttft_ms: int, min_json_pass_rate: float, max_cost_per_1m: float):\n    eligible = [\n        m for m in candidates\n        if m['ttft_ms'] <= max_ttft_ms and m['json_pass_rate'] >= min_json_pass_rate and m['cost_per_1m_usd'] <= max_cost_per_1m\n    ]\n    if not eligible:\n        return None\n    return min(eligible, key=lambda m: (m['cost_per_1m_usd'], m['ttft_ms']))\n",
+      "explanation": "Thay vì chọn mặc định mô hình đắt nhất, hàm quyết định tự động theo SLA độ trễ, chất lượng schema và ngân sách giúp tiết kiệm chi phí vận hành.",
+      "rubric": [
+        "Kiểm tra đủ 3 ràng buộc TTFT, json_pass_rate, cost_per_1m_usd.",
+        "Xử lý trường hợp không có ứng viên nào đạt chuẩn bằng giá trị None rõ ràng."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

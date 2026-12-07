@@ -1,0 +1,153 @@
+{
+  "lessonId": "nlp-11",
+  "quizzes": [
+    {
+      "id": "nlp11-q1",
+      "type": "single_choice",
+      "question": "Tại sao kiến trúc Sentence Transformers (Bi-Encoder) tìm kiếm trên kho 100,000 tài liệu nhanh hơn gấp nhiều lần so với đưa từng cặp qua Cross-Encoder BERT?",
+      "options": [
+        "Vì Bi-Encoder không dùng hàm Softmax hay lớp Attention.",
+        "Vì Cross-Encoder không chạy được trên dữ liệu tiếng Việt.",
+        "Vì Bi-Encoder tự động bỏ 90% tài liệu.",
+        "Vì Bi-Encoder tính sẵn và lưu toàn bộ vector tài liệu một lần; lúc truy vấn chỉ mã hóa duy nhất câu hỏi 1 lần rồi nhân ma trận tìm láng giềng."
+      ],
+      "correctAnswer": 3,
+      "explanation": "Cross-Encoder phải chạy Transformer cho cả 100,000 cặp (query, doc), còn Bi-Encoder tách hai nhánh độc lập để tiền tính toán toàn bộ vector kho tài liệu."
+    },
+    {
+      "id": "nlp11-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Khi lấy vector đại diện câu bằng Mean Pooling, có thể gọi thẳng hidden_states.mean(dim=1) mà không cần dùng attention_mask.",
+      "correctAnswer": false,
+      "explanation": "Nếu không nhân attention_mask, các vector tại vị trí [PAD] sẽ bị cộng chia đều vào trung bình câu, làm sai lệch hướng vector rất mạnh."
+    },
+    {
+      "id": "nlp11-q3",
+      "type": "code_output",
+      "question": "Khi câu có 2 token thật có embedding [1.0, 2.0] và [3.0, 0.0], cộng 2 vị trí [PAD] mang nhiễu [10.0, -10.0], Masked Mean Pooling trả về vector nào?\n```python\nimport torch\nh = torch.tensor([[[1.0, 2.0], [3.0, 0.0], [10.0, -10.0], [10.0, -10.0]]])\nmask = torch.tensor([[1.0, 1.0, 0.0, 0.0]]).unsqueeze(-1)\npooled = (h * mask).sum(dim=1) / mask.sum(dim=1)\nprint(pooled[0].tolist())\n```",
+      "options": [
+        "[2.0, 1.0]",
+        "[6.0, -4.5]",
+        "[4.0, 2.0]",
+        "[1.0, 1.0]"
+      ],
+      "correctAnswer": 0,
+      "explanation": "([1, 2] + [3, 0]) / 2 = [4, 2] / 2 = [2.0, 1.0]; hai vị trí [PAD] có mask = 0 hoàn toàn bị triệt tiêu."
+    },
+    {
+      "id": "nlp11-q4",
+      "type": "single_choice",
+      "question": "Trong InfoNCE (MultipleNegativesRankingLoss) với kích thước batch B, đâu là các mẫu âm (negatives) dùng để đẩy xa khỏi câu hỏi q_i?",
+      "options": [
+        "Chính câu hỏi q_i nhân với -1.",
+        "Tất cả các tài liệu dương d_j^+ (j != i) thuộc những cặp khác nằm trong cùng một batch.",
+        "Chỉ những token [PAD].",
+        "Toàn bộ từ điển 50,000 từ."
+      ],
+      "correctAnswer": 1,
+      "explanation": "Cơ chế In-batch Negatives tái sử dụng ngay (B - 1) tài liệu còn lại trong batch làm mẫu âm miễn phí mà không tốn thêm bước forward."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "nlp11-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm chứng Masked Mean Pooling miễn nhiễm với nhiễu [PAD]",
+      "dataset": "Batch tensor (1, 4, 2) có 2 token thật và 2 token [PAD] mang giá trị lớn",
+      "prompt": "Viết hàm `masked_mean_pool(hidden, mask)` nhân tensor ẩn với `attention_mask` và chia cho tổng token thật có `clamp(min=1e-9)`. Chứng minh `unmasked mean` ra `[5.0, -4.0]` trong khi `masked mean` ra chính xác `[1.0, 1.0]`.",
+      "starterCode": "import torch\n\ndef masked_mean_pool(hidden: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:\n    # hidden: (B, T, D), mask: (B, T)\n    pass\n\nh = torch.tensor([[[1.0, 1.0], [1.0, 1.0], [9.0, -9.0], [9.0, -9.0]]])\nm = torch.tensor([[1, 1, 0, 0]])\nunmasked = h.mean(dim=1)[0].tolist()\nmasked = masked_mean_pool(h, m)[0].tolist()\nprint(f\"unmasked={unmasked} | masked={masked}\")",
+      "sampleInput": "Token thật [1, 1], [1, 1]; token [PAD] [9, -9], [9, -9]",
+      "sampleOutput": "unmasked=[5.0, -4.0] | masked=[1.0, 1.0]",
+      "hints": [
+        "Mở rộng chiều cuối của `mask` bằng `mask.unsqueeze(-1).type_as(hidden)`.",
+        "Tránh chia cho 0 bằng `.clamp(min=1e-9)` ở mẫu số."
+      ],
+      "solution": "import torch\n\ndef masked_mean_pool(hidden: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:\n    mask_exp = mask.unsqueeze(-1).type_as(hidden)\n    summed = torch.sum(hidden * mask_exp, dim=1)\n    counts = torch.clamp(mask_exp.sum(dim=1), min=1e-9)\n    return summed / counts",
+      "explanation": "Đây là phép toán mặc định bên dưới lớp Pooling của thư viện `sentence-transformers` để loại nhiễu từ phần đệm.",
+      "rubric": [
+        "Nhân `mask` đúng chiều broadcasting `(B, T, 1)`.",
+        "Khớp kết quả `[1.0, 1.0]` trên mẫu kiểm thử."
+      ]
+    },
+    {
+      "id": "nlp11-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Cài đặt InfoNCE Loss với tham số nhiệt độ tau",
+      "dataset": "Cặp tensor q_vecs (B, D) và p_vecs (B, D)",
+      "prompt": "Viết hàm `infonce_loss(q_vecs, p_vecs, tau=0.1)` chuẩn hóa L2, tính ma trận tương đồng chia cho `tau` và tối ưu bằng `F.cross_entropy` với nhãn đường chéo `torch.arange(B)`.",
+      "starterCode": "import torch\nimport torch.nn.functional as F\n\ndef infonce_loss(q_vecs: torch.Tensor, p_vecs: torch.Tensor, tau: float = 0.1) -> torch.Tensor:\n    # TODO: Chuẩn hóa L2 -> Cosine / tau -> F.cross_entropy với nhãn đường chéo\n    pass\n\nq = torch.eye(4, dtype=torch.float32) * 3.0\np = torch.eye(4, dtype=torch.float32) * 0.5\nloss = infonce_loss(q, p, tau=0.1)\nprint(f\"loss={float(loss.item()):.6f} | below_0.2={float(loss.item()) < 0.2}\")",
+      "sampleInput": "B=4 cặp vector khớp nhau từng đôi một trên đường chéo",
+      "sampleOutput": "loss=0.000136 | below_0.2=True",
+      "hints": [
+        "Chuẩn hóa `F.normalize` cả `q_vecs` và `p_vecs` theo chiều `dim=-1`.",
+        "Đặt `labels = torch.arange(q_vecs.size(0), device=q_vecs.device)`."
+      ],
+      "solution": "import torch\nimport torch.nn.functional as F\n\ndef infonce_loss(q_vecs: torch.Tensor, p_vecs: torch.Tensor, tau: float = 0.1) -> torch.Tensor:\n    q_norm = F.normalize(q_vecs, p=2, dim=-1)\n    p_norm = F.normalize(p_vecs, p=2, dim=-1)\n    logits = (q_norm @ p_norm.t()) / tau\n    labels = torch.arange(logits.size(0), device=logits.device)\n    return F.cross_entropy(logits, labels)",
+      "explanation": "Hệ số nhiệt độ `tau` nhỏ làm sắc nét phân phối softmax, ép cặp dương phải cách biệt rõ rệt với `B-1` cặp âm trong batch.",
+      "rubric": [
+        "Chia ma trận tương đồng chuẩn hóa cho `tau` trước `F.cross_entropy`.",
+        "Nhãn chuẩn nằm trên đường chéo chính `torch.arange(B)`."
+      ]
+    },
+    {
+      "id": "nlp11-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa lỗi quên chuẩn hóa L2 và quên tau trong InfoNCE",
+      "dataset": "Hai ma trận embedding tuyến tính được tối ưu 120 bước",
+      "prompt": "Hàm `loss_buggy` dùng tích vô hướng chưa chuẩn hóa L2 và không chia cho `tau` nên độ lớn vector phình to thay vì tối ưu góc Cosine. Hãy cài đặt `loss_fixed(q, p, tau=0.2)` và chứng minh Cosine cặp dương tăng vượt `0.9` khi chuẩn vector giữ ổn định.",
+      "starterCode": "import torch\nimport torch.nn.functional as F\n\ndef loss_fixed(q: torch.Tensor, p: torch.Tensor, tau: float = 0.2) -> torch.Tensor:\n    # TODO: Chuẩn hóa L2 cho q, p rồi chia logits cho tau\n    pass\n\ntorch.manual_seed(42)\nq_param = torch.randn(4, 8, requires_grad=True)\np_param = torch.randn(4, 8, requires_grad=True)\nopt = torch.optim.Adam([q_param, p_param], lr=0.2)\nfor _ in range(120):\n    opt.zero_grad()\n    loss = loss_fixed(q_param, p_param, tau=0.2)\n    loss.backward()\n    opt.step()\nwith torch.no_grad():\n    cos_diag = float((F.normalize(q_param, dim=-1) * F.normalize(p_param, dim=-1)).sum(dim=-1).mean().item())\nprint(f\"loss={float(loss.item()):.4f} | mean_pos_cos={cos_diag:.4f} | gt_0.9={cos_diag > 0.9}\")",
+      "sampleInput": "q, p kích thước (4, 8) được tối ưu 120 bước với tau=0.2",
+      "sampleOutput": "loss=0.0043 | mean_pos_cos=0.9827 | gt_0.9=True",
+      "hints": [
+        "Gọi `q = F.normalize(q, dim=-1)` và `p = F.normalize(p, dim=-1)`.",
+        "Chia `q @ p.t()` cho `tau` trước khi đưa vào `F.cross_entropy`."
+      ],
+      "solution": "import torch\nimport torch.nn.functional as F\n\ndef loss_fixed(q: torch.Tensor, p: torch.Tensor, tau: float = 0.2) -> torch.Tensor:\n    q_n = F.normalize(q, p=2, dim=-1)\n    p_n = F.normalize(p, p=2, dim=-1)\n    logits = (q_n @ p_n.t()) / tau\n    labels = torch.arange(q.size(0), device=q.device)\n    return F.cross_entropy(logits, labels)",
+      "explanation": "Chuẩn hóa L2 cùng tham số nhiệt độ `tau` là hai điều kiện bắt buộc để Contrastive Learning hội tụ ổn định theo góc Cosine.",
+      "rubric": [
+        "Dùng `F.normalize` cho cả `q` và `p`.",
+        "Áp dụng nhiệt độ `tau=0.2` và kiểm chứng Cosine dương tăng vượt `0.9`."
+      ]
+    },
+    {
+      "id": "nlp11-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): So sánh TF-IDF với Bi-Encoder Frozen và InfoNCE trên FAQ tiếng Việt",
+      "dataset": "Bộ 6 tài liệu FAQ và 6 truy vấn đồng nghĩa tiếng Việt",
+      "prompt": "Cài đặt hàm `evaluate_faq_benchmark(epochs=60)` huấn luyện `SentenceBiEncoder` trên các cặp đồng nghĩa Train tách biệt hoàn toàn với 6 truy vấn Test, sau đó báo cáo `R@1`, `R@3` và `MRR` cho cả 3 hệ thống: `TF-IDF Lexical`, `Bi-Encoder Frozen` và `Bi-Encoder InfoNCE`.",
+      "starterCode": "import unicodedata\nimport numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics.pairwise import cosine_similarity\n\ndef evaluate_faq_benchmark(epochs: int = 60) -> dict[str, dict[str, float]]:\n    # TODO: Trả về metrics R@1, R@3, MRR cho 'tfidf', 'frozen', 'infonce'\n    pass\n\nres = evaluate_faq_benchmark(epochs=60)\nfor name, metrics in res.items():\n    print(f\"{name:8s} -> {metrics}\")",
+      "sampleInput": "6 cặp FAQ Test diễn đạt đồng nghĩa khác mặt chữ",
+      "sampleOutput": "tfidf    -> {'R@1': 0.5, 'R@3': 1.0, 'MRR': 0.75}\nfrozen   -> {'R@1': 0.3333, 'R@3': 0.3333, 'MRR': 0.4722}\ninfonce  -> {'R@1': 0.6667, 'R@3': 1.0, 'MRR': 0.8333}",
+      "hints": [
+        "Xây từ điển từ `docs` và `train_pairs`, không rò rỉ câu truy vấn Test vào từ điển hoặc tập Train.",
+        "Đánh giá `frozen` trước khi chạy vòng lặp tối ưu `infonce_loss` với `temperature=0.15`."
+      ],
+      "solution": "import unicodedata\nimport numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics.pairwise import cosine_similarity\n\nclass _BiEncoder(nn.Module):\n    def __init__(self, vocab_size: int, emb_dim: int = 32, out_dim: int = 24) -> None:\n        super().__init__()\n        self.emb = nn.Embedding(vocab_size, emb_dim, padding_idx=0)\n        self.proj = nn.Linear(emb_dim, out_dim)\n\n    def encode(self, ids: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:\n        x = F.gelu(self.proj(self.emb(ids)))\n        m = mask.unsqueeze(-1).type_as(x)\n        pooled = (x * m).sum(dim=1) / m.sum(dim=1).clamp(min=1e-9)\n        return F.normalize(pooled, p=2, dim=-1)\n\ndef _metrics(sim: np.ndarray, gold: list[int]) -> dict[str, float]:\n    ranked = np.argsort(-sim, axis=1)\n    r1 = r3 = mrr = 0.0\n    for i, g in enumerate(gold):\n        pos = int(np.where(ranked[i] == g)[0][0]) + 1\n        mrr += 1.0 / pos\n        r1 += float(pos <= 1)\n        r3 += float(pos <= 3)\n    n = len(gold)\n    return {\"R@1\": round(r1 / n, 4), \"R@3\": round(r3 / n, 4), \"MRR\": round(mrr / n, 4)}\n\ndef _pad(texts: list[str], w2i: dict[str, int], max_len: int = 16) -> tuple[torch.Tensor, torch.Tensor]:\n    ids = np.zeros((len(texts), max_len), dtype=np.int64)\n    mask = np.zeros((len(texts), max_len), dtype=np.int64)\n    for r, t in enumerate(texts):\n        for c, tok in enumerate(unicodedata.normalize(\"NFC\", t.lower()).split()[:max_len]):\n            ids[r, c] = w2i.get(tok, 1)\n            mask[r, c] = 1\n    return torch.from_numpy(ids), torch.from_numpy(mask)\n\ndef evaluate_faq_benchmark(epochs: int = 60) -> dict[str, dict[str, float]]:\n    np.random.seed(42)\n    torch.manual_seed(42)\n    torch.set_num_threads(1)\n    records = [\n        (\"quên mật khẩu cổng thông tin cần xác thực email để cấp lại\",\n         [\"mất password đăng nhập phải khôi phục thế nào\", \"không nhớ mã truy cập tài khoản thì lấy lại ở đâu\"],\n         [\"kẹt ngoài tài khoản do mất password\"]),\n        (\"thời hạn nộp học phí học kỳ mới qua chuyển khoản ngân hàng trước tuần ba\",\n         [\"hạn cuối đóng tiền học kỳ này là lúc nào\", \"thanh toán lệ phí đào tạo qua app ngân hàng\"],\n         [\"trễ ngày đóng tiền học có bị khóa lớp không\"]),\n        (\"thủ tục bảo lưu kết quả học tập yêu cầu đơn xin nghỉ có xác nhận cố vấn\",\n         [\"muốn tạm dừng học một năm giữ điểm đã thi\", \"xin tạm hoãn tiến độ đào tạo cần chữ ký thầy\"],\n         [\"làm hồ sơ tạm nghỉ một năm vẫn giữ điểm cũ\"]),\n        (\"đăng ký tín chỉ môn tự chọn mở trên trang web vào tối thứ năm\",\n         [\"mấy giờ cổng chọn học phần bắt đầu mở\", \"lịch ghi danh lớp tự chọn diễn ra tối nào\"],\n         [\"tối nay vào ghi danh giữ chỗ lớp học phần được chưa\"]),\n        (\"nhận bảng điểm chính thức có dấu đỏ tại phòng đào tạo tầng hai\",\n         [\"lấy bản in tổng kết điểm có mộc đỏ ở đâu\", \"xin phiếu chứng nhận điểm bản cứng\"],\n         [\"cần in giấy tổng kết kết quả có mộc đỏ xin việc\"]),\n        (\"thư viện cho phép mượn tối đa năm giáo trình trong vòng hai tuần\",\n         [\"được cầm bao nhiêu quyển sách tham khảo về nhà\", \"quá hạn mười bốn ngày chưa trả tài liệu giấy\"],\n         [\"mang tối đa mấy quyển sách tham khảo trong mười bốn ngày\"]),\n    ]\n    docs = [r[0] for r in records]\n    tr_pairs = [(q, i) for i, (_, tr, _) in enumerate(records) for q in tr]\n    te_pairs = [(q, i) for i, (_, _, te) in enumerate(records) for q in te]\n    gold = [i for _, i in te_pairs]\n\n    tv = TfidfVectorizer(token_pattern=r\"(?u)\\b\\w+\\b\")\n    m_tfidf = _metrics(cosine_similarity(tv.transform([q for q, _ in te_pairs]), tv.fit_transform(docs)), gold) if False else _metrics(cosine_similarity(TfidfVectorizer(token_pattern=r\"(?u)\\b\\w+\\b\").fit(docs).transform([q for q, _ in te_pairs]), TfidfVectorizer(token_pattern=r\"(?u)\\b\\w+\\b\").fit_transform(docs)), gold)\n\n    w2i = {\"[PAD]\": 0, \"[UNK]\": 1}\n    for s in docs + [q for q, _ in tr_pairs]:\n        for w in unicodedata.normalize(\"NFC\", s.lower()).split():\n            w2i.setdefault(w, len(w2i))\n    doc_ids, doc_mask = _pad(docs, w2i)\n    tr_q_ids, tr_q_mask = _pad([q for q, _ in tr_pairs], w2i)\n    tr_d_ids, tr_d_mask = _pad([docs[i] for _, i in tr_pairs], w2i)\n    te_q_ids, te_q_mask = _pad([q for q, _ in te_pairs], w2i)\n\n    model = _BiEncoder(len(w2i))\n    model.eval()\n    with torch.no_grad():\n        m_frozen = _metrics((model.encode(te_q_ids, te_q_mask) @ model.encode(doc_ids, doc_mask).t()).numpy(), gold)\n\n    opt = torch.optim.AdamW(model.parameters(), lr=0.02, weight_decay=1e-2)\n    for _ in range(epochs):\n        model.train()\n        opt.zero_grad()\n        logits = (model.encode(tr_q_ids, tr_q_mask) @ model.encode(tr_d_ids, tr_d_mask).t()) / 0.15\n        loss = F.cross_entropy(logits, torch.arange(logits.size(0)))\n        loss.backward()\n        opt.step()\n\n    model.eval()\n    with torch.no_grad():\n        m_tuned = _metrics((model.encode(te_q_ids, te_q_mask) @ model.encode(doc_ids, doc_mask).t()).numpy(), gold)\n    return {\"tfidf\": m_tfidf, \"frozen\": m_frozen, \"infonce\": m_tuned}",
+      "explanation": "Fine-tuning tương phản (InfoNCE) đóng vai trò quyết định để Bi-Encoder học được quan hệ đồng nghĩa chuyên ngành vượt lên trên mô hình chưa tinh chỉnh và TF-IDF.",
+      "rubric": [
+        "Tách riêng các câu truy vấn Test khỏi tập cặp Train.",
+        "Tính đủ `R@1`, `R@3` và `MRR` cho cả 3 mô hình."
+      ]
+    },
+    {
+      "id": "nlp11-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Ảnh hưởng của tham số nhiệt độ tau trong InfoNCE",
+      "dataset": "Hai mức nhiệt độ tau = 0.5 và tau = 0.08 trên cùng bộ FAQ",
+      "prompt": "Viết hàm `compare_temperatures(taus=(0.5, 0.08), epochs=60)` đặt lại cùng hạt giống ngẫu nhiên `SEED=42` trước mỗi lần khởi tạo `SentenceBiEncoder`, huấn luyện và in ra `final_loss`, `R@1` và `MRR` cho từng giá trị `tau`.",
+      "starterCode": "import unicodedata\nimport numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\ndef compare_temperatures(taus: tuple[float, ...] = (0.5, 0.08), epochs: int = 60) -> list[dict[str, float]]:\n    # TODO: So sánh kết quả InfoNCE trên các mức tau với cùng seed khởi tạo\n    pass\n\nfor row in compare_temperatures((0.5, 0.08), epochs=60):\n    print(row)",
+      "sampleInput": "taus = (0.5, 0.08), epochs = 60",
+      "sampleOutput": "{'tau': 0.5, 'loss': 1.0675, 'R@1': 0.6667, 'MRR': 0.8333}\n{'tau': 0.08, 'loss': 0.6938, 'R@1': 0.6667, 'MRR': 0.8333}",
+      "hints": [
+        "Đặt lại `np.random.seed(42)` và `torch.manual_seed(42)` trước khi tạo mô hình cho mỗi `tau`.",
+        "Chia ma trận Cosine cho `tau` trước khi gọi `F.cross_entropy`."
+      ],
+      "solution": "import unicodedata\nimport numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\ndef compare_temperatures(taus: tuple[float, ...] = (0.5, 0.08), epochs: int = 60) -> list[dict[str, float]]:\n    torch.set_num_threads(1)\n    records = [\n        (\"quên mật khẩu cổng thông tin cần xác thực email để cấp lại\", [\"mất password đăng nhập phải khôi phục thế nào\", \"không nhớ mã truy cập tài khoản thì lấy lại ở đâu\"], [\"kẹt ngoài tài khoản do mất password\"]),\n        (\"thời hạn nộp học phí học kỳ mới qua chuyển khoản ngân hàng trước tuần ba\", [\"hạn cuối đóng tiền học kỳ này là lúc nào\", \"thanh toán lệ phí đào tạo qua app ngân hàng\"], [\"trễ ngày đóng tiền học có bị khóa lớp không\"]),\n        (\"thủ tục bảo lưu kết quả học tập yêu cầu đơn xin nghỉ có xác nhận cố vấn\", [\"muốn tạm dừng học một năm giữ điểm đã thi\", \"xin tạm hoãn tiến độ đào tạo cần chữ ký thầy\"], [\"làm hồ sơ tạm nghỉ một năm vẫn giữ điểm cũ\"]),\n        (\"đăng ký tín chỉ môn tự chọn mở trên trang web vào tối thứ năm\", [\"mấy giờ cổng chọn học phần bắt đầu mở\", \"lịch ghi danh lớp tự chọn diễn ra tối nào\"], [\"tối nay vào ghi danh giữ chỗ lớp học phần được chưa\"]),\n        (\"nhận bảng điểm chính thức có dấu đỏ tại phòng đào tạo tầng hai\", [\"lấy bản in tổng kết điểm có mộc đỏ ở đâu\", \"xin phiếu chứng nhận điểm bản cứng\"], [\"cần in giấy tổng kết kết quả có mộc đỏ xin việc\"]),\n        (\"thư viện cho phép mượn tối đa năm giáo trình trong vòng hai tuần\", [\"được cầm bao nhiêu quyển sách tham khảo về nhà\", \"quá hạn mười bốn ngày chưa trả tài liệu giấy\"], [\"mang tối đa mấy quyển sách tham khảo trong mười bốn ngày\"]),\n    ]\n    docs = [r[0] for r in records]\n    tr_pairs = [(q, i) for i, (_, tr, _) in enumerate(records) for q in tr]\n    te_pairs = [(q, i) for i, (_, _, te) in enumerate(records) for q in te]\n    gold = [i for _, i in te_pairs]\n    w2i = {\"[PAD]\": 0, \"[UNK]\": 1}\n    for s in docs + [q for q, _ in tr_pairs]:\n        for w in unicodedata.normalize(\"NFC\", s.lower()).split():\n            w2i.setdefault(w, len(w2i))\n\n    def pad(texts: list[str], ml: int = 16) -> tuple[torch.Tensor, torch.Tensor]:\n        ids = np.zeros((len(texts), ml), dtype=np.int64)\n        mask = np.zeros((len(texts), ml), dtype=np.int64)\n        for r, t in enumerate(texts):\n            for c, tok in enumerate(unicodedata.normalize(\"NFC\", t.lower()).split()[:ml]):\n                ids[r, c] = w2i.get(tok, 1)\n                mask[r, c] = 1\n        return torch.from_numpy(ids), torch.from_numpy(mask)\n\n    doc_ids, doc_mask = pad(docs)\n    tr_q, tr_qm = pad([q for q, _ in tr_pairs])\n    tr_d, tr_dm = pad([docs[i] for _, i in tr_pairs])\n    te_q, te_qm = pad([q for q, _ in te_pairs])\n\n    rows: list[dict[str, float]] = []\n    for tau in taus:\n        np.random.seed(42)\n        torch.manual_seed(42)\n        emb = nn.Embedding(len(w2i), 32, padding_idx=0)\n        proj = nn.Linear(32, 24)\n        opt = torch.optim.AdamW(list(emb.parameters()) + list(proj.parameters()), lr=0.02, weight_decay=1e-2)\n\n        def encode(ids: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:\n            x = F.gelu(proj(emb(ids)))\n            m = mask.unsqueeze(-1).type_as(x)\n            return F.normalize((x * m).sum(1) / m.sum(1).clamp(min=1e-9), p=2, dim=-1)\n\n        loss_val = 0.0\n        for _ in range(epochs):\n            opt.zero_grad()\n            logits = (encode(tr_q, tr_qm) @ encode(tr_d, tr_dm).t()) / tau\n            loss = F.cross_entropy(logits, torch.arange(logits.size(0)))\n            loss.backward()\n            opt.step()\n            loss_val = float(loss.item())\n        with torch.no_grad():\n            sim = (encode(te_q, te_qm) @ encode(doc_ids, doc_mask).t()).numpy()\n        ranked = np.argsort(-sim, axis=1)\n        r1 = sum(int(np.where(ranked[i] == g)[0][0]) == 0 for i, g in enumerate(gold)) / len(gold)\n        mrr = sum(1.0 / (int(np.where(ranked[i] == g)[0][0]) + 1) for i, g in enumerate(gold)) / len(gold)\n        rows.append({\"tau\": tau, \"loss\": round(loss_val, 4), \"R@1\": round(r1, 4), \"MRR\": round(mrr, 4)})\n    return rows",
+      "explanation": "Tham số nhiệt độ `tau` điều chỉnh độ tập trung của phân phối softmax: `tau` quá lớn làm gradient mờ nhạt, còn `tau` vừa đủ nhỏ phân biệt tốt cặp gần đúng.",
+      "rubric": [
+        "Chạy cùng seed và cùng số epoch cho hai mức `tau`.",
+        "Báo cáo `loss`, `R@1` và `MRR` cho từng mức `tau`."
+      ]
+    }
+  ]
+}

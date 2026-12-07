@@ -1,0 +1,153 @@
+{
+  "lessonId": "ml-13",
+  "quizzes": [
+    {
+      "id": "ml-13-q1",
+      "type": "single_choice",
+      "question": "Sự khác biệt cốt lõi về cách xây dựng rừng cây giữa `RandomForestRegressor` và `GradientBoostingRegressor` là gì?",
+      "options": [
+        "Random Forest xây các cây sâu độc lập song song để giảm phương sai, còn Gradient Boosting xây chuỗi cây nông tuần tự sao cho mỗi cây mới khớp phần dư âm gradient của toàn bộ chuỗi trước đó để giảm sai lệch",
+        "Gradient Boosting luôn dùng `max_depth=50` và `learning_rate=10.0`",
+        "Random Forest xây cây tuần tự để sửa sai số cây trước; Gradient Boosting xây cây song song độc lập",
+        "Random Forest không thể dùng cho dữ liệu bảng `medical_insurance.csv`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Bagging/RF giảm Variance nhờ trung bình nhiều cây sâu độc lập; Boosting giảm Bias trước rồi khống chế Variance bằng shrinkage (`learning_rate` nhỏ), cây nông (`max_depth=2..4`) và dừng sớm."
+    },
+    {
+      "id": "ml-13-q2",
+      "type": "single_choice",
+      "question": "Khi chạy `GradientBoostingRegressor` trên `medical_insurance.csv`, tăng `learning_rate` lên `0.50` (cùng `M=150, depth=3`) làm `Train RMSE` xuống `0.6354` nhưng `Test RMSE` tệ hơn lên `2.4176` (so với `2.0853` ở `lr=0.05`). Giải pháp chuẩn nào đúng?",
+      "options": [
+        "Xóa cột `smoker` khỏi tập dữ liệu",
+        "Tăng `max_depth` lên `20` và `learning_rate` lên `1.0`",
+        "Đặt `n_estimators = 1` và giữ `lr = 0.50`",
+        "Hạ `learning_rate` nhỏ (`0.03 - 0.1`), giữ cây yếu nông (`max_depth=3`) và bật dừng sớm (`n_iter_no_change`) kết hợp `subsample < 1.0`"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Shrinkage (`learning_rate` nhỏ) cộng từng bước ngắn giúp tối ưu mượt và tổng quát hóa tốt hơn nhiều khi phối hợp với cây nông và Early Stopping."
+    },
+    {
+      "id": "ml-13-q3",
+      "type": "true_false",
+      "question": "Khi tập Train có các hồ sơ ngoại lai cực lớn (`+60 triệu đồng`), chuyển `loss='squared_error'` sang `loss='huber'` hoặc `loss='absolute_error'` sẽ ngăn cây kế tiếp dồn toàn bộ nỗ lực đuổi theo vài điểm ngoại lai đó.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Với `squared_error`, pseudo-residual chính là `y - F(x)` nên ngoại lai kéo gradient rất lớn; với `absolute_error`, gradient chỉ còn dấu `sign(y - F(x))` bằng `+1` hoặc `-1`, giúp `Clean Test MAE` giảm mạnh từ `3.5659` xuống `1.8509`."
+    },
+    {
+      "id": "ml-13-q4",
+      "type": "code_output",
+      "question": "Với hàm mất mát bình phương `L(y, F) = 0.5 * (y - F)^2`, nếu tại mẫu `i` có nhãn thật `y = 25.0` và dự đoán hiện tại `F = 18.0`, pseudo-residual mục tiêu mà cây tiếp theo cần học xấp xỉ bằng bao nhiêu?\n```python\ny_true, y_pred = 25.0, 18.0\npseudo_residual = y_true - y_pred\nprint(round(pseudo_residual, 1))\n```",
+      "options": [
+        "-7.0",
+        "7.0",
+        "12.5",
+        "49.0"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Đạo hàm âm `-dL/dF = -(F - y) = y - F = 25.0 - 18.0 = +7.0`. Cây yếu tiếp theo được huấn luyện để bù đúng khoảng thiếu dương này (sau đó nhân thêm `learning_rate`)."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-13-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Giải mã siêu tham số Gradient Boosting và hàm mất mát bền vững",
+      "dataset": "datasets/medical_insurance.csv",
+      "prompt": "Đọc kết quả thử nghiệm `GradientBoostingRegressor` trên `medical_insurance.csv`:\n- `lr=0.50, M=150, depth=3`: `train_rmse=0.6354, test_rmse=2.4176`\n- `lr=0.05, M=150, depth=3`: `train_rmse=1.7761, test_rmse=2.0853`\n- Tập Train có ngoại lai +60 triệu: `squared_error` cho `MAE=3.5659`, `absolute_error` cho `MAE=1.8509`\nHoàn thành hàm `analyze_boosting_behavior()`.",
+      "starterCode": "def analyze_boosting_behavior() -> dict:\n    return {\n        \"lr_0.5_diagnosis\": \"\",\n        \"trees_built_sequentially\": None,\n        \"outlier_robust_loss\": \"\",\n        \"early_stop_param\": \"\",\n    }\n\nprint(analyze_boosting_behavior())",
+      "sampleInput": "Kết quả chạy GradientBoostingRegressor với nhiều lr và loss",
+      "sampleOutput": "{'lr_0.5_diagnosis': 'overfitting', 'trees_built_sequentially': True, 'outlier_robust_loss': 'absolute_error', 'early_stop_param': 'n_iter_no_change'}",
+      "hints": [
+        "`lr=0.50` làm `train_rmse` tụt sâu nhưng `test_rmse` xấu đi -> dấu hiệu `overfitting`.",
+        "Tham số bật dừng sớm trên `GradientBoostingRegressor` của `scikit-learn` là `n_iter_no_change`."
+      ],
+      "solution": "def analyze_boosting_behavior() -> dict:\n    return {\n        \"lr_0.5_diagnosis\": \"overfitting\",\n        \"trees_built_sequentially\": True,\n        \"outlier_robust_loss\": \"absolute_error\",\n        \"early_stop_param\": \"n_iter_no_change\",\n    }",
+      "explanation": "Nắm vững 4 điểm cốt lõi của Gradient Boosting: học tuần tự, cẩn trọng overfitting khi `learning_rate` quá lớn, dùng `n_iter_no_change` để dừng sớm và đổi sang `absolute_error`/`huber` khi có ngoại lai.",
+      "rubric": [
+        "Nhận diện đúng hiện tượng overfit khi `learning_rate` lớn.",
+        "Gọi đúng tên tham số `n_iter_no_change` và loss chống ngoại lai."
+      ]
+    },
+    {
+      "id": "ml-13-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Theo dõi sai số giảm dần theo số cây bằng staged_predict",
+      "dataset": "datasets/medical_insurance.csv",
+      "prompt": "Hoàn thiện hàm `evaluate_staged_gbr(df)` để huấn luyện `GradientBoostingRegressor(n_estimators=150, learning_rate=0.05, max_depth=3, random_state=42)` trong `Pipeline` trên `medical_insurance.csv` với split `test_size=0.20, random_state=42`, rồi gọi `.staged_predict(X_te_proc)` để ghi lại Test RMSE tại cây thứ 20, cây thứ 80, cây thứ 150 (tương ứng chỉ số 19, 79, 149) và `final_r2`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import GradientBoostingRegressor\nfrom sklearn.metrics import r2_score, root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef evaluate_staged_gbr(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa để đo RMSE qua staged_predict tại các mốc cây 20, 80, 150\n    pass\n\ndf = pd.read_csv(\"datasets/medical_insurance.csv\")\nprint(evaluate_staged_gbr(df))",
+      "sampleInput": "datasets/medical_insurance.csv (500 dòng)",
+      "sampleOutput": "{'rmse_tree_20': 4.628, 'rmse_tree_80': 2.1733, 'rmse_tree_150': 2.0853, 'final_r2': 0.9593}",
+      "hints": [
+        "Cần biến đổi `X_te` qua `X_te_proc = pipe.named_steps['prep'].transform(X_te)` trước khi gọi `pipe.named_steps['model'].staged_predict(X_te_proc)`.",
+        "Chỉ số danh sách cho cây thứ 20 là `19`, cây thứ 80 là `79`, cây thứ 150 là `149`."
+      ],
+      "solution": "def evaluate_staged_gbr(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"charges_million\"])\n    y = df[\"charges_million\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    prep = ColumnTransformer([\n        (\"num\", StandardScaler(), [\"age\", \"bmi\", \"children\"]),\n        (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), [\"smoker\", \"region\"]),\n    ])\n    pipe = Pipeline([\n        (\"prep\", prep),\n        (\"model\", GradientBoostingRegressor(n_estimators=150, learning_rate=0.05, max_depth=3, random_state=42)),\n    ]).fit(X_tr, y_tr)\n    X_te_proc = pipe.named_steps[\"prep\"].transform(X_te)\n    staged = [float(root_mean_squared_error(y_te, p)) for p in pipe.named_steps[\"model\"].staged_predict(X_te_proc)]\n    return {\n        \"rmse_tree_20\": round(staged[19], 4),\n        \"rmse_tree_80\": round(staged[79], 4),\n        \"rmse_tree_150\": round(staged[149], 4),\n        \"final_r2\": round(float(r2_score(y_te, pipe.predict(X_te))), 4),\n    }",
+      "explanation": "Qua `.staged_predict()`, ta thấy trực tiếp lỗi Test hạ nhanh từ `4.628` tại cây 20 xuống `2.1733` tại cây 80 rồi hội tụ êm ở `2.0853` tại cây 150 với `R^2 = 0.9593`.",
+      "rubric": [
+        "Transform `X_te` qua bước `prep` trước khi gọi `staged_predict`.",
+        "Trả về chính xác RMSE tại mốc 20, 80, 150 và `final_r2`."
+      ]
+    },
+    {
+      "id": "ml-13-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Khắc phục Gradient Boosting overfitting bằng Early Stopping",
+      "dataset": "datasets/medical_insurance.csv",
+      "prompt": "Một mô hình cấu hình quá hung hăng với `n_estimators=300, learning_rate=0.5, max_depth=6` bị overfitting ở mức `Test RMSE = 2.8030`. Hãy viết `fix_overfitting_with_early_stopping(df)` để so sánh nó với cấu hình chuẩn đã sửa `n_estimators=400, learning_rate=0.05, max_depth=3, subsample=0.8, validation_fraction=0.15, n_iter_no_change=15, random_state=42`, trả về `overfit_test_rmse`, `early_stop_trees` từ `model.n_estimators_` và `early_stop_test_rmse`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import GradientBoostingRegressor\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fix_overfitting_with_early_stopping(df: pd.DataFrame) -> dict[str, float | int]:\n    # So sánh mô hình overfit vs Early Stopping\n    pass\n\ndf = pd.read_csv(\"datasets/medical_insurance.csv\")\nprint(fix_overfitting_with_early_stopping(df))",
+      "sampleInput": "datasets/medical_insurance.csv (500 dòng)",
+      "sampleOutput": "{'overfit_test_rmse': 2.803, 'early_stop_trees': 116, 'early_stop_test_rmse': 2.1551}",
+      "hints": [
+        "Lấy số cây thực tế đã dừng sớm qua `early.named_steps['model'].n_estimators_` (khác với tham số khởi tạo `400`).",
+        "Cả hai cấu hình chạy trên cùng split `test_size=0.20, random_state=42`."
+      ],
+      "solution": "def fix_overfitting_with_early_stopping(df: pd.DataFrame) -> dict[str, float | int]:\n    X = df.drop(columns=[\"charges_million\"])\n    y = df[\"charges_million\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    def make_pipe(est) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", StandardScaler(), [\"age\", \"bmi\", \"children\"]),\n            (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), [\"smoker\", \"region\"]),\n        ])\n        return Pipeline([(\"prep\", prep), (\"model\", est)])\n    overfit = make_pipe(GradientBoostingRegressor(n_estimators=300, learning_rate=0.5, max_depth=6, random_state=42)).fit(X_tr, y_tr)\n    early = make_pipe(\n        GradientBoostingRegressor(n_estimators=400, learning_rate=0.05, max_depth=3, subsample=0.8, validation_fraction=0.15, n_iter_no_change=15, random_state=42)\n    ).fit(X_tr, y_tr)\n    return {\n        \"overfit_test_rmse\": round(float(root_mean_squared_error(y_te, overfit.predict(X_te))), 4),\n        \"early_stop_trees\": int(early.named_steps[\"model\"].n_estimators_),\n        \"early_stop_test_rmse\": round(float(root_mean_squared_error(y_te, early.predict(X_te))), 4),\n    }",
+      "explanation": "Early Stopping tự động ngắt huấn luyện ngay ở cây thứ `116` (tiết kiệm gần 3/4 số cây so với 400) và giảm `Test RMSE` từ `2.8030` xuống `2.1551` triệu đồng.",
+      "rubric": [
+        "Thiết lập đầy đủ `subsample`, `validation_fraction`, `n_iter_no_change`.",
+        "Trích xuất đúng thuộc tính `n_estimators_` (có dấu gạch dưới ở cuối)."
+      ]
+    },
+    {
+      "id": "ml-13-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Phân loại hồ sơ bảo hiểm chi phí cao bằng GradientBoostingClassifier",
+      "dataset": "datasets/medical_insurance.csv",
+      "prompt": "Viết hàm `train_high_cost_gbc(df)` tạo nhãn nhị phân `y_bin = (df['charges_million'] >= 20.0).astype(int)`, tách `train_test_split(..., test_size=0.20, stratify=y_bin, random_state=42)`, huấn luyện `GradientBoostingClassifier(n_estimators=120, learning_rate=0.05, max_depth=3, random_state=42)` trong `Pipeline` và trả về `test_acc`, `test_f1`, `test_roc_auc`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import GradientBoostingClassifier\nfrom sklearn.metrics import accuracy_score, f1_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef train_high_cost_gbc(df: pd.DataFrame) -> dict[str, float]:\n    # Chuyển sang bài toán phân loại nhị phân >= 20 triệu và chạy GradientBoostingClassifier\n    pass\n\ndf = pd.read_csv(\"datasets/medical_insurance.csv\")\nprint(train_high_cost_gbc(df))",
+      "sampleInput": "datasets/medical_insurance.csv (500 dòng)",
+      "sampleOutput": "{'test_acc': 0.9, 'test_f1': 0.8438, 'test_roc_auc': 0.9701}",
+      "hints": [
+        "Nhớ bỏ cột gốc `charges_million` khỏi `X` để tránh rò rỉ nhãn 100%.",
+        "Dùng `stratify=y_bin` khi chia dữ liệu."
+      ],
+      "solution": "def train_high_cost_gbc(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"charges_million\"])\n    y_bin = (df[\"charges_million\"] >= 20.0).astype(int)\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y_bin, test_size=0.20, stratify=y_bin, random_state=42)\n    prep = ColumnTransformer([\n        (\"num\", StandardScaler(), [\"age\", \"bmi\", \"children\"]),\n        (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), [\"smoker\", \"region\"]),\n    ])\n    pipe = Pipeline([\n        (\"prep\", prep),\n        (\"model\", GradientBoostingClassifier(n_estimators=120, learning_rate=0.05, max_depth=3, random_state=42)),\n    ]).fit(X_tr, y_tr)\n    pred = pipe.predict(X_te)\n    prob = pipe.predict_proba(X_te)[:, 1]\n    return {\n        \"test_acc\": round(float(accuracy_score(y_te, pred)), 4),\n        \"test_f1\": round(float(f1_score(y_te, pred)), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_te, prob)), 4),\n    }",
+      "explanation": "Với cây nông `depth=3` và shrinkage `0.05`, `GradientBoostingClassifier` nhận diện rất sắc nét nhóm khách hàng rủi ro chi phí cao đạt `Accuracy = 0.9000` và `ROC-AUC = 0.9701`.",
+      "rubric": [
+        "Loại bỏ `charges_million` khỏi ma trận đặc trưng `X`.",
+        "Chia phân tầng đúng và tính đầy đủ 3 chỉ số phân loại."
+      ]
+    },
+    {
+      "id": "ml-13-ex5",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): Độ bền chống ngoại lai của squared_error, huber và absolute_error",
+      "dataset": "datasets/medical_insurance.csv",
+      "prompt": "Viết hàm `compare_outlier_losses(df)` tách `test_size=0.20, random_state=42`, sau đó bơm nhiễu `+60.0` triệu đồng vào đúng 12 dòng ngẫu nhiên của `y_train` theo chỉ số `idx = np.random.default_rng(42).choice(len(y_tr), size=12, replace=False)`. Huấn luyện `GradientBoostingRegressor` (`n_estimators=150, learning_rate=0.05, max_depth=3, random_state=42`) lần lượt với 3 hàm mất mát `squared_error`, `huber`, `absolute_error` và trả về `clean_test_mae` trên tập Test sạch.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import GradientBoostingRegressor\nfrom sklearn.metrics import mean_absolute_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef compare_outlier_losses(df: pd.DataFrame) -> dict[str, float]:\n    # Bơm +60 triệu vào 12 mẫu Train và đo Clean Test MAE theo từng loss\n    pass\n\ndf = pd.read_csv(\"datasets/medical_insurance.csv\")\nprint(compare_outlier_losses(df))",
+      "sampleInput": "y_train có 12 ngoại lai +60 triệu đồng",
+      "sampleOutput": "{'squared_error': 3.5659, 'huber': 2.2653, 'absolute_error': 1.8509}",
+      "hints": [
+        "Gọi `y_tr_out = y_tr.copy(); y_tr_out.iloc[idx] += 60.0` để không sửa trực tiếp Series gốc hoặc làm sai lệch `y_te`.",
+        "Đo `mean_absolute_error(y_te, pipe.predict(X_te))` trên tập Test sạch."
+      ],
+      "solution": "def compare_outlier_losses(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"charges_million\"])\n    y = df[\"charges_million\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    rng = np.random.default_rng(42)\n    y_tr_out = y_tr.copy()\n    idx = rng.choice(len(y_tr_out), size=12, replace=False)\n    y_tr_out.iloc[idx] += 60.0\n    out = {}\n    for loss_name in (\"squared_error\", \"huber\", \"absolute_error\"):\n        prep = ColumnTransformer([\n            (\"num\", StandardScaler(), [\"age\", \"bmi\", \"children\"]),\n            (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), [\"smoker\", \"region\"]),\n        ])\n        pipe = Pipeline([\n            (\"prep\", prep),\n            (\"model\", GradientBoostingRegressor(loss=loss_name, n_estimators=150, learning_rate=0.05, max_depth=3, random_state=42)),\n        ]).fit(X_tr, y_tr_out)\n        out[loss_name] = round(float(mean_absolute_error(y_te, pipe.predict(X_te))), 4)\n    return out",
+      "explanation": "Chỉ cần đổi tham số `loss='absolute_error'` hoặc `'huber'`, `GradientBoostingRegressor` kháng ngoại lai vượt trội so với `squared_error`, giảm gần một nửa sai số tuyệt đối trên dữ liệu sạch (`3.5659 -> 1.8509`).",
+      "rubric": [
+        "Chỉ bơm nhiễu vào `y_tr_out` của tập Train, giữ `y_te` hoàn toàn sạch.",
+        "So sánh đúng cả 3 hàm mất mát trên cùng một dữ liệu."
+      ]
+    }
+  ]
+}

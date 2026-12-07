@@ -1,4 +1,4 @@
-"""DL-04: Các hàm kích hoạt (Activation Functions) trong Deep Learning."""
+"""DL-04: Hàm kích hoạt ReLU, GELU, Sigmoid và Softmax thực hành với PyTorch."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import os
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn as nn
@@ -14,178 +15,121 @@ import torch.nn.functional as F
 SEED = 42
 
 
-# === SNIPPET: elementwise_activations | Các hàm kích hoạt từng phần tử (NumPy) ===
-def sigmoid(z: np.ndarray) -> np.ndarray:
-    """Tính hàm Sigmoid ổn định số học bằng cách tách nhánh theo dấu của z."""
-    arr = np.asarray(z, dtype=np.float64)
-    # Tránh tràn số exp(-z) khi z rất âm bằng công thức tương đương exp(z) / (1 + exp(z))
-    pos_mask = arr >= 0
-    out = np.empty_like(arr, dtype=np.float64)
-    out[pos_mask] = 1.0 / (1.0 + np.exp(-arr[pos_mask]))
-    exp_neg = np.exp(arr[~pos_mask])
-    out[~pos_mask] = exp_neg / (1.0 + exp_neg)
-    return out
+def set_seed(seed: int = SEED) -> None:
+    """Cố định seed cho NumPy và PyTorch trên CPU."""
+    np.random.seed(seed)
+    torch.manual_seed(seed)
 
 
-def tanh_act(z: np.ndarray) -> np.ndarray:
-    """Tính hàm Tanh đưa đầu ra về khoảng (-1, 1) đối xứng quanh 0."""
-    return np.tanh(np.asarray(z, dtype=np.float64))
+# === SNIPPET: pytorch_activations_and_softmax | So sánh ReLU, LeakyReLU, GELU, SiLU, Sigmoid và Softmax ===
+def inspect_pytorch_activations() -> None:
+    """Kiểm tra đầu ra các hàm kích hoạt PyTorch và tính ổn định của Softmax."""
+    print("=== 1. Các hàm kích hoạt PyTorch và Softmax ổn định số học ===")
+    z = torch.tensor([-2.0, -0.8, 0.0, 1.0, 2.0], dtype=torch.float32)
 
+    acts = {
+        "ReLU": nn.ReLU()(z),
+        "LeakyReLU(0.1)": nn.LeakyReLU(0.1)(z),
+        "GELU": nn.GELU()(z),
+        "SiLU": nn.SiLU()(z),
+        "Sigmoid": nn.Sigmoid()(z),
+        "Tanh": nn.Tanh()(z),
+    }
+    print("Đầu vào z       :", z.tolist())
+    for name, val in acts.items():
+        print(f"  {name:<14}: {[round(float(v), 4) for v in val]}")
 
-def relu(z: np.ndarray) -> np.ndarray:
-    """Tính ReLU(z) = max(0, z), triệt tiêu phần âm để tạo biểu diễn thưa."""
-    return np.maximum(0.0, np.asarray(z, dtype=np.float64))
+    # Softmax ổn định trên logits thông thường và logits cực lớn (không bị NaN)
+    logits = torch.tensor([[-0.8, 0.5, -0.5]], dtype=torch.float32)
+    extreme = torch.tensor([[1000.0, 1001.0, 999.0]], dtype=torch.float32)
+    p_norm = torch.softmax(logits, dim=-1)[0]
+    p_ext = torch.softmax(extreme, dim=-1)[0]
+    print(f"Softmax [-0.8, 0.5, -0.5] : {[round(float(v), 4) for v in p_norm]} (sum={p_norm.sum().item():.1f})")
+    print(f"Softmax [1000, 1001, 999] : {[round(float(v), 4) for v in p_ext]} (sum={p_ext.sum().item():.1f})")
 
-
-def leaky_relu(z: np.ndarray, negative_slope: float = 0.1) -> np.ndarray:
-    """Tính LeakyReLU giữ độ dốc nhỏ ở vùng âm để tránh neuron bị chết."""
-    if negative_slope < 0.0:
-        raise ValueError("Hệ số góc negative_slope phải không âm.")
-    arr = np.asarray(z, dtype=np.float64)
-    return np.where(arr >= 0.0, arr, negative_slope * arr)
-
-
-def gelu_tanh(z: np.ndarray) -> np.ndarray:
-    """Tính xấp xỉ GELU dạng tanh (khớp PyTorch F.gelu(..., approximate='tanh'))."""
-    arr = np.asarray(z, dtype=np.float64)
-    c = np.sqrt(2.0 / np.pi)
-    return 0.5 * arr * (1.0 + np.tanh(c * (arr + 0.044715 * (arr ** 3))))
-
-
-# === SNIPPET: softmax_stability | Hàm Softmax ổn định số học theo trục cuối ===
-def stable_softmax(logits: np.ndarray) -> np.ndarray:
-    """Chuyển vector hoặc batch logits thành phân phối xác suất theo trục cuối."""
-    arr = np.asarray(logits, dtype=np.float64)
-    if arr.ndim == 0 or arr.size == 0:
-        raise ValueError("Logits phải có ít nhất 1 chiều và không được rỗng.")
-    # Trừ giá trị lớn nhất theo trục cuối để mọi số mũ <= 0, chống tràn exp
-    shifted = arr - np.max(arr, axis=-1, keepdims=True)
-    exp_vals = np.exp(shifted)
-    return exp_vals / np.sum(exp_vals, axis=-1, keepdims=True)
-
-
-# === SNIPPET: tensor_shapes_and_dying_relu | Kiểm tra shape tensor, Dying ReLU và Vanishing Gradient ===
-def inspect_shape_preservation() -> dict[str, tuple[tuple[int, ...], tuple[int, ...]]]:
-    """Xác minh hàm kích hoạt bảo toàn shape cho tensor bảng, ảnh CNN và chuỗi NLP."""
-    # PyTorch seed kiểm soát CPU RNG tại đây; kết quả bit-for-bit giữa các GPU/backend khác nhau không được đảm bảo
-    torch.manual_seed(SEED)
+    # Kiểm tra bảo toàn shape cho bảng, ảnh và chuỗi
     x_tab = torch.randn(4, 8)
     x_img = torch.randn(2, 16, 8, 8)
     x_seq = torch.randn(2, 5, 12)
-    return {
-        "tabular_(N,d)": (tuple(x_tab.shape), tuple(F.relu(x_tab).shape)),
-        "image_(N,C,H,W)": (tuple(x_img.shape), tuple(F.gelu(x_img).shape)),
-        "sequence_(N,T,d_model)": (tuple(x_seq.shape), tuple(torch.softmax(x_seq, dim=-1).shape)),
-    }
+    print(
+        f"Bảo toàn shape -> Bảng ReLU: {tuple(F.relu(x_tab).shape)} | "
+        f"Ảnh GELU: {tuple(F.gelu(x_img).shape)} | Chuỗi Softmax(dim=-1): {tuple(torch.softmax(x_seq, dim=-1).shape)}"
+    )
 
 
-def measure_gradient_flow(activation_name: str, depth: int = 6, width: int = 32) -> float:
-    """Đo chuẩn L2 của gradient tại tầng đầu tiên trong MLP sâu để thấy hiện tượng triệt tiêu gradient."""
-    torch.manual_seed(SEED)
-    act_factory = {
-        "sigmoid": nn.Sigmoid,
-        "tanh": nn.Tanh,
-        "relu": nn.ReLU,
-        "gelu": nn.GELU,
-    }
-    if activation_name not in act_factory:
-        raise ValueError(f"Không hỗ trợ hàm kích hoạt: {activation_name}")
-
+# === SNIPPET: gradient_flow_and_dying_relu | Đo dòng gradient theo độ sâu và Dying ReLU ===
+def build_deep_mlp(act_cls: type[nn.Module], width: int = 32, depth: int = 6) -> nn.ModuleList:
+    """Tạo chuỗi tầng tuyến tính xen kẽ hàm kích hoạt để đo gradient ở tầng đầu."""
     layers: list[nn.Module] = []
     for _ in range(depth):
         lin = nn.Linear(width, width)
-        # Dùng Xavier cho sigmoid/tanh và Kaiming cho relu/gelu để so sánh công bằng
-        if activation_name in {"sigmoid", "tanh"}:
-            nn.init.xavier_uniform_(lin.weight)
+        if act_cls in (nn.Sigmoid, nn.Tanh):
+            nn.init.xavier_normal_(lin.weight)
         else:
             nn.init.kaiming_normal_(lin.weight, nonlinearity="relu")
         nn.init.zeros_(lin.bias)
         layers.append(lin)
-        layers.append(act_factory[activation_name]())
-
-    model = nn.Sequential(*layers)
-    x = torch.randn(16, width)
-    out = model(x).pow(2).mean()
-    out.backward()
-    first_grad = model[0].weight.grad
-    assert first_grad is not None
-    return float(first_grad.norm().item())
+        layers.append(act_cls())
+    return nn.ModuleList(layers)
 
 
-def measure_dead_neurons(negative_bias: float = -3.0) -> dict[str, float]:
-    """Đo tỉ lệ neuron có đầu ra bằng 0 trên toàn batch khi bias bị đẩy sâu về vùng âm."""
+def inspect_gradient_flow_and_dying_relu() -> None:
+    """So sánh chuẩn gradient tầng 1 giữa Sigmoid/Tanh/ReLU/GELU/SiLU và bẫy Dying ReLU."""
+    print("\n=== 2. Dòng chảy gradient qua 6 tầng và hiện tượng Dying ReLU ===")
+    for name, act_cls in [
+        ("Sigmoid", nn.Sigmoid),
+        ("Tanh", nn.Tanh),
+        ("ReLU", nn.ReLU),
+        ("LeakyReLU", nn.LeakyReLU),
+        ("GELU", nn.GELU),
+        ("SiLU", nn.SiLU),
+    ]:
+        torch.manual_seed(SEED)
+        x = torch.randn(64, 32)
+        net = build_deep_mlp(act_cls, width=32, depth=6)
+        h = x
+        for layer in net:
+            h = layer(h)
+        loss = (h**2).mean()
+        loss.backward()
+        grad_l1 = float(net[0].weight.grad.norm().item())
+        grad_last = float(net[-2].weight.grad.norm().item())
+        print(f"  {name:<10} | grad_norm tầng 1 = {grad_l1:.4e} | grad_norm tầng 6 = {grad_last:.4e}")
+
+    # Minh họa Dying ReLU khi learning rate quá lớn đẩy bias về âm sâu (-3.0)
     torch.manual_seed(SEED)
-    x = torch.randn(64, 16)
-    linear = nn.Linear(16, 32)
+    lin = nn.Linear(8, 32)
     with torch.no_grad():
-        linear.bias.fill_(negative_bias)
-    z = linear(x)
+        lin.bias.fill_(-3.0)
+    z = lin(torch.randn(128, 8))
+    dead_relu = float((F.relu(z).abs().sum(dim=0) == 0).float().mean().item())
+    dead_leaky = float((F.leaky_relu(z, negative_slope=0.1).abs().sum(dim=0) == 0).float().mean().item())
+    dead_gelu = float((F.gelu(z).abs().sum(dim=0) == 0).float().mean().item())
+    print(f"Tỷ lệ neuron tắt hoàn toàn khi bias=-3.0 -> ReLU: {dead_relu*100:.2f}% | LeakyReLU: {dead_leaky*100:.2f}% | GELU: {dead_gelu*100:.2f}%")
 
-    relu_out = F.relu(z)
-    leaky_out = F.leaky_relu(z, negative_slope=0.1)
-    gelu_out = F.gelu(z)
 
-    dead_relu = float((relu_out == 0).all(dim=0).float().mean().item())
-    dead_leaky = float((leaky_out == 0).all(dim=0).float().mean().item())
-    dead_gelu = float((gelu_out == 0).all(dim=0).float().mean().item())
-    return {
-        "relu_dead_ratio": dead_relu,
-        "leaky_relu_dead_ratio": dead_leaky,
-        "gelu_dead_ratio": dead_gelu,
-    }
+# === SNIPPET: plot_activation_curves | Vẽ đồ thị hàm kích hoạt ở chế độ non-GUI ===
+def verify_activation_plot() -> None:
+    """Tạo biểu đồ hàm kích hoạt trên CPU và đóng ngay để không rò rỉ bộ nhớ."""
+    z = torch.linspace(-4.0, 4.0, 200)
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.plot(z.numpy(), torch.relu(z).numpy(), label="ReLU")
+    ax.plot(z.numpy(), F.gelu(z).numpy(), label="GELU")
+    ax.plot(z.numpy(), torch.sigmoid(z).numpy(), label="Sigmoid")
+    ax.plot(z.numpy(), torch.tanh(z).numpy(), label="Tanh")
+    ax.axhline(0.0, color="gray", linewidth=0.8, linestyle="--")
+    ax.legend()
+    ax.set_title("Activation Curves")
+    plt.close(fig)
+    print("\n=== 3. Kiểm tra trực quan hóa matplotlib (non-GUI) ===")
+    print("Đã vẽ và đóng biểu đồ 4 hàm kích hoạt thành công trên [-4.0, 4.0].")
 
 
 def main() -> None:
-    # 1. Đối chiếu NumPy với PyTorch trên vector mẫu (gồm z = -0.8 giống playground)
-    z_np = np.array([-2.0, -0.8, 0.0, 1.0, 2.0], dtype=np.float64)
-    z_pt = torch.tensor(z_np, dtype=torch.float64)
-
-    print("=== 1. Đối chiếu giá trị NumPy và PyTorch ===")
-    pairs = [
-        ("Sigmoid", sigmoid(z_np), torch.sigmoid(z_pt).numpy()),
-        ("Tanh", tanh_act(z_np), torch.tanh(z_pt).numpy()),
-        ("ReLU", relu(z_np), F.relu(z_pt).numpy()),
-        ("LeakyReLU(0.1)", leaky_relu(z_np, 0.1), F.leaky_relu(z_pt, 0.1).numpy()),
-        ("GELU(tanh)", gelu_tanh(z_np), F.gelu(z_pt, approximate="tanh").numpy()),
-    ]
-    for name, val_np, val_pt in pairs:
-        max_diff = float(np.max(np.abs(val_np - val_pt)))
-        print(f"{name:15s}: {np.round(val_np, 4).tolist()} | max_diff = {max_diff:.2e}")
-
-    # 2. Tính tay tại z = -0.8 và Softmax ổn định số học
-    logits_demo = np.array([-0.8, 0.5, -0.5], dtype=np.float64)
-    probs_demo = stable_softmax(logits_demo)
-    large_logits = np.array([1000.0, 1001.0, 999.0], dtype=np.float64)
-    with np.errstate(over="ignore", invalid="ignore"):
-        naive_probs = np.exp(large_logits) / np.sum(np.exp(large_logits))
-    safe_probs = stable_softmax(large_logits)
-    pt_safe_probs = torch.softmax(torch.tensor(large_logits), dim=-1).numpy()
-
-    print("\n=== 2. Softmax và ổn định số học ===")
-    print("Softmax([-0.8, 0.5, -0.5]):", np.round(probs_demo, 4).tolist(), "| sum =", f"{probs_demo.sum():.4f}")
-    print("Naive Softmax([1000, 1001, 999]):", naive_probs.tolist())
-    print("Stable Softmax([1000, 1001, 999]):", np.round(safe_probs, 4).tolist())
-    print("Max diff với torch.softmax:", f"{float(np.max(np.abs(safe_probs - pt_safe_probs))):.2e}")
-
-    # 3. Kiểm tra bảo toàn shape tensor
-    print("\n=== 3. Bảo toàn kích thước tensor ===")
-    for label, (in_shape, out_shape) in inspect_shape_preservation().items():
-        print(f"{label:24s}: {in_shape} -> {out_shape}")
-
-    # 4. Vanishing gradient và Dying ReLU
-    print("\n=== 4. Lan truyền gradient qua 6 tầng và Dying ReLU ===")
-    print("Lưu ý: torch.manual_seed(42) cố định RNG trên CPU; kết quả giữa các backend/GPU khác nhau có thể sai khác nhỏ.")
-    for act_name in ["sigmoid", "tanh", "relu", "gelu"]:
-        grad_norm = measure_gradient_flow(act_name, depth=6, width=32)
-        print(f"Grad norm tầng đầu ({act_name:7s}): {grad_norm:.6e}")
-
-    dead_stats = measure_dead_neurons(negative_bias=-3.0)
-    print(
-        f"Tỉ lệ neuron chết khi bias=-3.0 -> "
-        f"ReLU: {dead_stats['relu_dead_ratio']:.2%}, "
-        f"LeakyReLU: {dead_stats['leaky_relu_dead_ratio']:.2%}, "
-        f"GELU: {dead_stats['gelu_dead_ratio']:.2%}"
-    )
+    set_seed(SEED)
+    inspect_pytorch_activations()
+    inspect_gradient_flow_and_dying_relu()
+    verify_activation_plot()
 
 
 if __name__ == "__main__":

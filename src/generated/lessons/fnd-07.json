@@ -1,14 +1,14 @@
 {
   "id": "fnd-07",
   "slug": "optimization-basics",
-  "course": "foundations",
-  "order": 7,
-  "title": "Tối ưu hóa cơ bản",
-  "englishTitle": "Optimization",
-  "difficulty": "beginner",
+  "course": "data-science",
+  "order": 8,
+  "title": "Chuyên sâu: Tối ưu hóa và Gradient Descent",
+  "englishTitle": "Optional Deep Dive: Optimization Basics",
+  "difficulty": "intermediate",
   "estimatedMinutes": 12,
   "prerequisites": [
-    "fnd-05"
+    "fnd-02"
   ],
   "tags": [
     "optimization",
@@ -19,13 +19,20 @@
     "mml",
     "d2l"
   ],
+  "libraries": [
+    "numpy"
+  ],
+  "objectives": [
+    "Quan sát ảnh hưởng của learning rate đến hội tụ, dao động và phân kỳ.",
+    "Phân biệt bài toán tối ưu lồi và không lồi trong huấn luyện mô hình."
+  ],
   "playground": "gradient-descent-1d2d",
-  "isSupplementary": false,
+  "isSupplementary": true,
   "tiers": {
     "quick": "## Hiểu nhanh\n\n**Đây là gì?** Tối ưu hóa liên tục là tập hợp phương pháp tìm bộ tham số $\\theta^*$ sao cho hàm mất mát $L(\\theta)$ đạt giá trị nhỏ nhất.\n\n**Dùng để làm gì?** Với mô hình phi tuyến hay mạng neural có hàng triệu tham số, phương trình $\\nabla_\\theta L(\\theta) = 0$ không có nghiệm đóng. Tối ưu hóa cung cấp thuật toán lặp giúp mô hình tự dò dần xuống điểm có sai số thấp nhất.\n\n**Bản chất hoạt động:** Thuật toán **Gradient Descent** đo độ dốc gradient tại điểm hiện tại rồi bước dần xuống thung lũng mất mát theo hướng ngược dấu $-\\nabla_\\theta L$. Trên hàm lồi dạng cái bát, mọi cực tiểu địa phương đều là cực tiểu toàn cục; còn trên hàm không lồi, thuật toán có thể đi qua điểm yên ngựa nơi một hướng dốc lên và hướng kia dốc xuống.\n\n![Sơ đồ tối ưu hóa cơ bản: Gradient Descent 1D, 2D và tính lồi](/diagrams/fnd-07.svg)\n\n**Quan sát hình:** Khối 1 vẽ các bước đỏ đi xuống đáy `w* = 3` (ổn định khi `eta = 0.2`, phân kỳ khi `eta > 1.0`); khối 2 trên đường đồng mức 2D đối chiếu đường mượt xanh (`lr = 0.1`) với đường zig-zag đỏ (`lr = 0.2`); khối 3 phân biệt hàm lồi một đáy với điểm yên ngựa uốn ngược chiều.\n\n**Công thức quan trọng nhất:** Tại mỗi bước lặp $t$, **Gradient Descent** cập nhật tham số theo quy tắc:\n\n$$\n\\theta_{t+1} = \\theta_t - \\eta \\nabla_\\theta L(\\theta_t)\n$$\n\nỞ đây $\\nabla_\\theta L(\\theta_t)$ chỉ hướng tăng mất mát nên dấu trừ đưa ta đi xuống dốc, còn tốc độ học $\\eta > 0$ kiểm soát độ dài bước nhảy để vừa đủ nhanh vừa không vọt qua đáy gây phân kỳ.\n\n**Khi nào nên sử dụng?** Dùng Batch Gradient Descent trên dữ liệu vừa phải khi muốn quỹ đạo ổn định và làm nền tảng học SGD, Mini-batch hay Adam. Nếu bài toán là hồi quy tuyến tính ít đặc trưng, giải trực tiếp bằng `np.linalg.solve` hay `lstsq` sẽ nhanh và chính xác hơn.\n\n**Ví dụ đơn giản nhất:** Với hàm lồi `L(w) = (w - 3)^2 + 1` có đáy `w* = 3`, xuất phát từ `w_0 = 8.0` (`L = 26.0`) và `eta = 0.2`, bước đầu giảm `0.2 * 10 = 2.0` xuống `w_1 = 6.0`; sau 3 bước ta đi qua `8.0 -> 6.0 -> 4.8 -> 4.08`, kéo mất mát xuống `2.17`.",
-    "core": "## Cơ chế hoạt động\n\nĐể biết thuật toán hạ gradient có dừng đúng đáy mong muốn hay không, ta xét điểm dừng nơi $\\nabla_\\theta L(\\theta_c) = \\mathbf{0}_d$ và phân loại nó qua trị riêng của ma trận đạo hàm bậc hai đối xứng **Hessian** $H(\\theta_c) = \\nabla^2_\\theta L(\\theta_c) \\in \\mathbb{R}^{d \\times d}$:\n\n| Điều kiện trị riêng của $H(\\theta_c)$ | Tên gọi | Ý nghĩa hình học |\n| --- | --- | --- |\n| Mọi $\\lambda_i > 0$ (xác định dương) | Cực tiểu địa phương chặt | Đáy thung lũng lồi lên theo mọi hướng |\n| Mọi $\\lambda_i < 0$ (xác định âm) | Cực đại địa phương chặt | Đỉnh đồi dốc xuống theo mọi hướng |\n| Có cả $\\lambda_i > 0$ và $\\lambda_j < 0$ | Điểm yên ngựa (saddle point) | Hướng đi lên, hướng đi xuống; phổ biến trong mạng neural |\n| Có $\\lambda_i = 0$, số còn lại cùng dấu | Chưa kết luận được | Vùng phẳng dọc theo phương có trị riêng bằng `0` |\n\nMột vòng lặp Gradient Descent thực tế gồm năm bước: định nghĩa hàm loss và gradient khớp chiều, khởi tạo $\\theta_0$ cùng $\\eta > 0$, kiểm tra dừng sớm khi chuẩn gradient $\\lVert \\nabla L(\\theta_t) \\rVert_2 < \\text{tol}$, cập nhật tham số kèm kiểm tra `np.isfinite` tránh tràn số, và theo dõi đường cong mất mát qua từng bước.\n\n## Công thức cần nhớ\n\nBài toán tối ưu không ràng buộc tìm vector tham số $\\theta^* \\in \\mathbb{R}^d$ (`d >= 1`) cực tiểu hóa hàm mất mát khả vi $L: \\mathbb{R}^d \\to \\mathbb{R}$:\n\n$$\n\\theta^* = \\arg\\min_{\\theta \\in \\mathbb{R}^d} L(\\theta)\n$$\n\nHàm `L` xác định trên tập lồi $\\mathcal{C} \\subseteq \\mathbb{R}^d$ được gọi là **hàm lồi** nếu với mọi $\\theta_1, \\theta_2 \\in \\mathcal{C}$ và $\\alpha \\in [0, 1]$, đoạn thẳng nối hai điểm luôn nằm trên hoặc trùng đồ thị (tương đương $\\nabla^2_\\theta L(\\theta) \\succeq 0$ khi khả vi hai lần):\n\n$$\nL(\\alpha \\theta_1 + (1 - \\alpha)\\theta_2) \\le \\alpha L(\\theta_1) + (1 - \\alpha) L(\\theta_2)\n$$\n\nTính lồi đảm bảo mọi cực tiểu địa phương đều là cực tiểu toàn cục, giúp thuật toán không bị kẹt ở thung lũng kém. Quy tắc cập nhật lặp của **Gradient Descent** tại bước `t` là:\n\n$$\n\\theta_{t+1} = \\theta_t - \\eta \\nabla_\\theta L(\\theta_t)\n$$\n\nTrong đó $\\eta > 0$ là tốc độ học (siêu tham số) và $\\nabla_\\theta L(\\theta_t) \\in \\mathbb{R}^d$ cùng kích thước với $\\theta_t$. Đối với hàm bậc hai lồi chặt $L(\\theta) = \\frac{1}{2} \\theta^\\top H \\theta - b^\\top \\theta$ có trị riêng nhỏ nhất $\\lambda_{\\min} > 0$ và lớn nhất $\\lambda_{\\max} > 0$, điều kiện cần và đủ để hội tụ từ mọi điểm xuất phát là:\n\n$$\n0 < \\eta < \\frac{2}{\\lambda_{\\max}}\n$$\n\nTỷ số $\\kappa = \\frac{\\lambda_{\\max}}{\\lambda_{\\min}} \\ge 1$ gọi là **hệ số điều kiện**. Khi $\\kappa$ lớn, thung lũng bị kéo dẹt thành elip hẹp khiến $\\eta$ bị kìm chặt bởi chiều cong gắt $\\lambda_{\\max}$ trong khi chiều phẳng $\\lambda_{\\min}$ tiến rất chậm.\n\n## Ví dụ cụ thể\n\n1. **Hàm lồi 1D**: Với `L(w) = (w - 3)^2 + 1`, ta có `L'(w) = 2(w - 3)` và `L''(w) = 2`, nên ngưỡng ổn định là `eta < 2 / 2 = 1.0`. Từ `w_0 = 8.0` với `eta = 0.2`: bước 0 có `L'(8) = 10`, ra `w_1 = 8 - 0.2*10 = 6.0`; bước 1 ra `4.8`; bước 2 ra `4.08`. Với `eta = 0.5 = 1 / L''(w)` nhảy đúng đáy `w_1 = 3.0` sau 1 bước; còn `eta = 1.1 > 1.0` nhảy sang `w_1 = -3.0` với `L = 37.0 > 26.0` (phân kỳ).\n2. **Đường đồng mức 2D dị hướng**: Với `L(w1, w2) = 0.5 * (w1^2 + 9 * w2^2)`, Hessian có `lambda_min = 1`, `lambda_max = 9` ($\\kappa = 9.0$), nên `eta < 2/9 ≈ 0.2222`. Xuất phát tại `[4.0, 2.0]` với `eta = 0.1` cho quỹ đạo mượt `[4.0, 2.0] -> [3.6, 0.2] -> [3.24, 0.02]`; nếu tăng lên `eta = 0.2`, tọa độ `w2` bị nhân với `(1 - 9*0.2) = -0.8` liên tục đổi dấu (`2.0 -> -1.6 -> 1.28`), tạo dao động zig-zag.\n\n## Code minh họa\n\nĐoạn trích từ `examples/foundations/fnd-07.py` cài đặt Gradient Descent tổng quát cho vector nhiều chiều có dừng sớm và bảo vệ tràn số:\n\n```python\ndef gradient_descent_nd(\n    loss_fn, grad_fn, w0: np.ndarray, lr: float, n_steps: int, tol: float = 1e-8\n) -> dict[str, object]:\n    w = np.asarray(w0, dtype=np.float64).copy()\n    trajectory, losses = [w.copy()], [float(loss_fn(w))]\n    diverged = False\n    for _ in range(n_steps):\n        grad = np.asarray(grad_fn(w), dtype=np.float64)\n        if float(np.linalg.norm(grad, ord=2)) < tol:\n            break\n        w_next = w - lr * grad\n        if not np.all(np.isfinite(w_next)) or float(np.linalg.norm(w_next)) > 1e12:\n            diverged = True\n            break\n        w = w_next\n        trajectory.append(w.copy())\n        losses.append(float(loss_fn(w)))\n    return {\"w_final\": w, \"loss_final\": losses[-1], \"diverged\": diverged}\n```\n\n- `w0.copy()` tạo bản sao độc lập để không làm thay đổi vector khởi tạo của người gọi.\n- `np.linalg.norm(grad, ord=2) < tol` dừng sớm khi mọi thành phần gradient đã tiệm cận `0`.\n- Kiểm tra `np.isfinite(w_next)` ngắt vòng lặp trước khi `lr` quá lớn gây tràn số `inf` hay `nan`.\n\nXem toàn bộ mã nguồn đã kiểm chứng (gồm `gradient_descent_1d`, `classify_critical_point` dùng `eigvalsh`, và huấn luyện hồi quy tuyến tính 40 mẫu) cùng notebook thực hành ở thẻ Code / Notebook bên dưới.\n\n## Khi nào nên dùng và sai lầm thường gặp\n\nBatch Gradient Descent phù hợp cho dữ liệu vừa phải khi muốn quỹ đạo ổn định và làm nền tảng để học SGD, Mini-batch hay Adam ở khóa sau. Tuy nhiên, nếu bài toán là hồi quy tuyến tính ít đặc trưng, giải trực tiếp bằng `np.linalg.solve` hoặc `lstsq` nhanh và chính xác hơn; còn với hàng triệu mẫu, cần chuyển sang Mini-batch Gradient Descent.\n\n- **Chọn `lr` quá lớn**: Loss tăng vọt thành `inf` hoặc `nan`; hãy giảm tốc độ học đi `5` đến `10` lần.\n- **Nhầm dấu thành `w + lr * grad`**: Biến thuật toán thành leo đồi (Gradient Ascent) làm loss tăng ngay từ bước đầu.\n- **Không chuẩn hóa đặc trưng khác thang đo**: Làm hệ số điều kiện $\\kappa$ tăng vọt, gây zig-zag và hội tụ cực chậm.\n- **Nhầm vùng phẳng yên ngựa là cực tiểu toàn cục**: Trên hàm không lồi, $\\lVert \\nabla L \\rVert_2$ nhỏ có thể chỉ đang đi qua điểm yên ngựa.",
-    "summary": "## Kiến thức cần nhớ\n\n- Gradient Descent cập nhật $\\theta_{t+1} = \\theta_t - \\eta \\nabla_\\theta L(\\theta_t)$ để giảm hàm mất mát qua từng bước lặp.\n- Tính lồi ($\\nabla^2 L \\succeq 0$) bảo đảm mọi cực tiểu địa phương đều là cực tiểu toàn cục; điểm dừng trên hàm không lồi cần phân loại bằng trị riêng Hessian.\n- Tốc độ học ổn định trên hàm bậc hai lồi chặt đòi hỏi $0 < \\eta < \\frac{2}{\\lambda_{\\max}}$, và chuẩn hóa đặc trưng giúp giảm hệ số điều kiện $\\kappa$.",
-    "deep": "## Đào sâu: Lồi chặt, lồi mạnh và chứng minh ngưỡng hội tụ $2 / \\lambda_{\\max}$\n\nMột hàm lồi ($\\nabla^2 L \\succeq 0$) đảm bảo không có cực tiểu địa phương tách biệt xấu hơn cực tiểu toàn cục, nhưng chưa chắc có nghiệm duy nhất (ví dụ hàm hằng hoặc đáy thung lũng phẳng dài). Khi hàm **lồi chặt** (chẳng hạn $\\nabla^2 L(\\theta) \\succ 0$ trên toàn miền), cực tiểu toàn cục nếu tồn tại sẽ là duy nhất. Mạnh hơn nữa, hàm **lồi mạnh** với hệ số $\\mu > 0$ ($\\nabla^2 L(\\theta) \\succeq \\mu I_d$) đảm bảo cực tiểu toàn cục luôn tồn tại, duy nhất và Gradient Descent hội tụ theo tốc độ hàm mũ.\n\nĐể thấy nguồn gốc ngưỡng $0 < \\eta < \\frac{2}{\\lambda_{\\max}}$, xét hàm bậc hai thuần nhất $L(w) = \\frac{1}{2} w^\\top H w$ với cực tiểu tại $w^* = 0$ và $H$ đối xứng xác định dương ($H = Q \\Lambda Q^\\top$). Quy tắc cập nhật là:\n\n$$\nw_{t+1} = w_t - \\eta H w_t = (I - \\eta H) w_t\n$$\n\nChuyển sang hệ tọa độ các vector riêng của $H$ ($\\tilde{w}_t = Q^\\top w_t$), mỗi tọa độ thứ $i$ biến đổi độc lập theo $\\tilde{w}_{t+1, i} = (1 - \\eta \\lambda_i) \\tilde{w}_{t, i}$. Để dãy tiến về `0` khi $t \\to \\infty$, hệ số nhân phải có giá trị tuyệt đối nhỏ hơn `1` ở mọi trục: $\\lvert 1 - \\eta \\lambda_i \\rvert < 1 \\iff 0 < \\eta \\lambda_i < 2$. Điều kiện chặt nhất rơi vào trị riêng lớn nhất $\\lambda_{\\max}$, cho ra đúng bất đẳng thức $0 < \\eta < \\frac{2}{\\lambda_{\\max}}$. Trong mạng neural không lồi nhiều chiều, xác suất mọi trị riêng tại điểm dừng đều cùng dấu dương rất thấp nên đa số điểm dừng thực chất là điểm yên ngựa, lý giải vì sao nhiễu từ Mini-batch SGD lại giúp thoát khỏi điểm yên ngựa hiệu quả.\n\n## Tài liệu tham khảo\n\n- Marc Peter Deisenroth, A. Aldo Faisal, Cheng Soon Ong (2020), *Mathematics for Machine Learning* (nguồn `mml`), Chương 7: Continuous Optimization, Mục 7.1 và 7.3.\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola, *Dive into Deep Learning* (nguồn `d2l`), Chương 11: Optimization Algorithms, Mục 11.1 (Optimization and Deep Learning), Mục 11.2 (Convexity) và Mục 11.3 (Gradient Descent)."
+    "summary": "## Tổng kết nhanh\n\n- Gradient Descent cập nhật $\\theta_{t+1} = \\theta_t - \\eta \\nabla_\\theta L(\\theta_t)$ để giảm hàm mất mát qua từng bước lặp.\n- Tính lồi ($\\nabla^2 L \\succeq 0$) bảo đảm mọi cực tiểu địa phương đều là cực tiểu toàn cục; điểm dừng trên hàm không lồi cần phân loại bằng trị riêng Hessian.\n- Tốc độ học ổn định trên hàm bậc hai lồi chặt đòi hỏi $0 < \\eta < \\frac{2}{\\lambda_{\\max}}$, và chuẩn hóa đặc trưng giúp giảm hệ số điều kiện $\\kappa$.",
+    "practice": "## Cơ chế hoạt động\n\nĐể biết thuật toán hạ gradient có dừng đúng đáy mong muốn hay không, ta xét điểm dừng nơi $\\nabla_\\theta L(\\theta_c) = \\mathbf{0}_d$ và phân loại nó qua trị riêng của ma trận đạo hàm bậc hai đối xứng **Hessian** $H(\\theta_c) = \\nabla^2_\\theta L(\\theta_c) \\in \\mathbb{R}^{d \\times d}$:\n\n| Điều kiện trị riêng của $H(\\theta_c)$ | Tên gọi | Ý nghĩa hình học |\n| --- | --- | --- |\n| Mọi $\\lambda_i > 0$ (xác định dương) | Cực tiểu địa phương chặt | Đáy thung lũng lồi lên theo mọi hướng |\n| Mọi $\\lambda_i < 0$ (xác định âm) | Cực đại địa phương chặt | Đỉnh đồi dốc xuống theo mọi hướng |\n| Có cả $\\lambda_i > 0$ và $\\lambda_j < 0$ | Điểm yên ngựa (saddle point) | Hướng đi lên, hướng đi xuống; phổ biến trong mạng neural |\n| Có $\\lambda_i = 0$, số còn lại cùng dấu | Chưa kết luận được | Vùng phẳng dọc theo phương có trị riêng bằng `0` |\n\nMột vòng lặp Gradient Descent thực tế gồm năm bước: định nghĩa hàm loss và gradient khớp chiều, khởi tạo $\\theta_0$ cùng $\\eta > 0$, kiểm tra dừng sớm khi chuẩn gradient $\\lVert \\nabla L(\\theta_t) \\rVert_2 < \\text{tol}$, cập nhật tham số kèm kiểm tra `np.isfinite` tránh tràn số, và theo dõi đường cong mất mát qua từng bước.\n\n## Công thức cần nhớ\n\nBài toán tối ưu không ràng buộc tìm vector tham số $\\theta^* \\in \\mathbb{R}^d$ (`d >= 1`) cực tiểu hóa hàm mất mát khả vi $L: \\mathbb{R}^d \\to \\mathbb{R}$:\n\n$$\n\\theta^* = \\arg\\min_{\\theta \\in \\mathbb{R}^d} L(\\theta)\n$$\n\nHàm `L` xác định trên tập lồi $\\mathcal{C} \\subseteq \\mathbb{R}^d$ được gọi là **hàm lồi** nếu với mọi $\\theta_1, \\theta_2 \\in \\mathcal{C}$ và $\\alpha \\in [0, 1]$, đoạn thẳng nối hai điểm luôn nằm trên hoặc trùng đồ thị (tương đương $\\nabla^2_\\theta L(\\theta) \\succeq 0$ khi khả vi hai lần):\n\n$$\nL(\\alpha \\theta_1 + (1 - \\alpha)\\theta_2) \\le \\alpha L(\\theta_1) + (1 - \\alpha) L(\\theta_2)\n$$\n\nTính lồi đảm bảo mọi cực tiểu địa phương đều là cực tiểu toàn cục, giúp thuật toán không bị kẹt ở thung lũng kém. Quy tắc cập nhật lặp của **Gradient Descent** tại bước `t` là:\n\n$$\n\\theta_{t+1} = \\theta_t - \\eta \\nabla_\\theta L(\\theta_t)\n$$\n\nTrong đó $\\eta > 0$ là tốc độ học (siêu tham số) và $\\nabla_\\theta L(\\theta_t) \\in \\mathbb{R}^d$ cùng kích thước với $\\theta_t$. Đối với hàm bậc hai lồi chặt $L(\\theta) = \\frac{1}{2} \\theta^\\top H \\theta - b^\\top \\theta$ có trị riêng nhỏ nhất $\\lambda_{\\min} > 0$ và lớn nhất $\\lambda_{\\max} > 0$, điều kiện cần và đủ để hội tụ từ mọi điểm xuất phát là:\n\n$$\n0 < \\eta < \\frac{2}{\\lambda_{\\max}}\n$$\n\nTỷ số $\\kappa = \\frac{\\lambda_{\\max}}{\\lambda_{\\min}} \\ge 1$ gọi là **hệ số điều kiện**. Khi $\\kappa$ lớn, thung lũng bị kéo dẹt thành elip hẹp khiến $\\eta$ bị kìm chặt bởi chiều cong gắt $\\lambda_{\\max}$ trong khi chiều phẳng $\\lambda_{\\min}$ tiến rất chậm.\n\n## Ví dụ cụ thể\n\n1. **Hàm lồi 1D**: Với `L(w) = (w - 3)^2 + 1`, ta có `L'(w) = 2(w - 3)` và `L''(w) = 2`, nên ngưỡng ổn định là `eta < 2 / 2 = 1.0`. Từ `w_0 = 8.0` với `eta = 0.2`: bước 0 có `L'(8) = 10`, ra `w_1 = 8 - 0.2*10 = 6.0`; bước 1 ra `4.8`; bước 2 ra `4.08`. Với `eta = 0.5 = 1 / L''(w)` nhảy đúng đáy `w_1 = 3.0` sau 1 bước; còn `eta = 1.1 > 1.0` nhảy sang `w_1 = -3.0` với `L = 37.0 > 26.0` (phân kỳ).\n2. **Đường đồng mức 2D dị hướng**: Với `L(w1, w2) = 0.5 * (w1^2 + 9 * w2^2)`, Hessian có `lambda_min = 1`, `lambda_max = 9` ($\\kappa = 9.0$), nên `eta < 2/9 ≈ 0.2222`. Xuất phát tại `[4.0, 2.0]` với `eta = 0.1` cho quỹ đạo mượt `[4.0, 2.0] -> [3.6, 0.2] -> [3.24, 0.02]`; nếu tăng lên `eta = 0.2`, tọa độ `w2` bị nhân với `(1 - 9*0.2) = -0.8` liên tục đổi dấu (`2.0 -> -1.6 -> 1.28`), tạo dao động zig-zag.\n\n## Code minh họa\n\nĐoạn trích từ `examples/data-science/fnd-07.py` cài đặt Gradient Descent tổng quát cho vector nhiều chiều có dừng sớm và bảo vệ tràn số:\n\n```python\ndef gradient_descent_nd(\n    loss_fn, grad_fn, w0: np.ndarray, lr: float, n_steps: int, tol: float = 1e-8\n) -> dict[str, object]:\n    w = np.asarray(w0, dtype=np.float64).copy()\n    trajectory, losses = [w.copy()], [float(loss_fn(w))]\n    diverged = False\n    for _ in range(n_steps):\n        grad = np.asarray(grad_fn(w), dtype=np.float64)\n        if float(np.linalg.norm(grad, ord=2)) < tol:\n            break\n        w_next = w - lr * grad\n        if not np.all(np.isfinite(w_next)) or float(np.linalg.norm(w_next)) > 1e12:\n            diverged = True\n            break\n        w = w_next\n        trajectory.append(w.copy())\n        losses.append(float(loss_fn(w)))\n    return {\"w_final\": w, \"loss_final\": losses[-1], \"diverged\": diverged}\n```\n\n## Giải thích code mẫu theo khối\n\nCode đầy đủ trong `examples/data-science/fnd-07.py` được chia thành ba khối hàm rõ ràng:\n\n1. **Khối `gd_1d` (`gradient_descent_1d`):** Minh họa tác động của `lr` lên hàm lồi 1 chiều, hỗ trợ dừng sớm khi `abs(grad_val) < tol` và cờ `diverged` khi `w_next` vượt biên hoặc sinh `inf`/`nan`.\n2. **Khối `gd_nd` (`gradient_descent_nd`):** Mở rộng lên vector nhiều chiều với `w0.copy()`, ghi lại `trajectory` và `losses` để vẽ đường đồng mức hoặc kiểm tra zig-zag.\n3. **Khối `hessian_check` (`classify_critical_point`):** Tính trị riêng bằng `np.linalg.eigvalsh(H)` cho ma trận Hessian đối xứng, tính hệ số điều kiện `kappa` và tốc độ học ổn định tối đa `2.0 / max_ev`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/data-science/fnd-07.py` với `SEED = 42`, output thực tế thu được như sau:\n\n1. **Gradient Descent 1D (`L(w) = (w - 3)^2 + 1`):**\n   - Với `lr = 0.2`, sau 3 bước `w` giảm từ `8.0000 -> 6.0000 -> 4.8000 -> 4.0800` (`L = 2.1664`), sau 10 bước đạt `w = 3.030233`, `L = 1.000914`.\n   - Với `lr = 0.02` tiến chậm (sau 5 bước chỉ tới `7.0769`), `lr = 0.5` nhảy trúng đáy `3.0000` ngay sau 1 bước, còn `lr = 1.1 > 1.0` phân kỳ sang `w = -9.4416` (`L = 155.7934`).\n2. **Quỹ đạo 2D dị hướng (`kappa = 9.0`):** Với `lr = 0.1`, sau 15 bước đạt `w = [0.823565, 0.0]`, `L = 0.339129`. Với `lr = 0.2` xuất hiện dao động zig-zag ở tọa độ thứ hai: `[[4.0, 2.0], [3.2, -1.6], [2.56, 1.28], [2.048, -1.024], [1.6384, 0.8192]]`.\n3. **Phân loại Hessian và ứng dụng MSE (`n = 40`):** `H_convex` có `eigvals = [1.0, 9.0]`, `lr` tối đa ổn định `0.2222`; `H_saddle` có `eigvals = [-2.0, 2.0]` là điểm yên ngựa. Khi tối ưu MSE hồi quy 1 biến, 80 bước Gradient Descent (`lr = 0.1`) kéo loss từ `8.4235` xuống `0.0196`, học được `[w, b] = [2.4706, -0.9934]` sát cặp thật `[2.5, -1.0]`.\n\n## Khi nào nên dùng và sai lầm thường gặp\n\nBatch Gradient Descent phù hợp cho dữ liệu vừa phải khi muốn quỹ đạo ổn định và làm nền tảng để học SGD, Mini-batch hay Adam ở khóa sau. Tuy nhiên, nếu bài toán là hồi quy tuyến tính ít đặc trưng, giải trực tiếp bằng `np.linalg.solve` hoặc `lstsq` nhanh và chính xác hơn; còn với hàng triệu mẫu, cần chuyển sang Mini-batch Gradient Descent.\n\n- **Chọn `lr` quá lớn**: Loss tăng vọt thành `inf` hoặc `nan`; hãy giảm tốc độ học đi `5` đến `10` lần.\n- **Nhầm dấu thành `w + lr * grad`**: Biến thuật toán thành leo đồi (Gradient Ascent) làm loss tăng ngay từ bước đầu.\n- **Không chuẩn hóa đặc trưng khác thang đo**: Làm hệ số điều kiện $\\kappa$ tăng vọt, gây zig-zag và hội tụ cực chậm.\n- **Nhầm vùng phẳng yên ngựa là cực tiểu toàn cục**: Trên hàm không lồi, $\\lVert \\nabla L \\rVert_2$ nhỏ có thể chỉ đang đi qua điểm yên ngựa.\n\n## AI Coding Practice\n\n```text\nTôi muốn mô phỏng Gradient Descent cho hàm bậc hai lồi chặt L(w) = 0.5 * w^T A w - b^T w để minh họa ảnh hưởng của learning rate và điều chuẩn đặc trưng.\nHãy viết script Python dùng NumPy:\n1. Kiểm tra A đối xứng, tính trị riêng bằng np.linalg.eigvalsh để tìm ngưỡng lr_max = 2 / lambda_max.\n2. Chạy vòng lặp Gradient Descent có tol=1e-6, kiểm tra np.isfinite để phát hiện phân kỳ.\n3. So sánh số bước hội tụ khi giữ nguyên điều kiện số kappa lớn và khi chuẩn hóa thang đo.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] AI có dùng `np.linalg.eigvalsh` cho ma trận Hessian đối xứng thay vì `eig` không?\n- [ ] Vòng lặp cập nhật có trừ gradient (`w - lr * grad`) và kiểm tra `np.isfinite` để tránh kẹt vô cực không?\n- [ ] Hàm có gọi `.copy()` trên `w0` để không sửa trực tiếp mảng đầu vào của người gọi không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn): Lồi chặt, lồi mạnh và chứng minh ngưỡng hội tụ $2 / \\lambda_{\\max}$\n\nMột hàm lồi ($\\nabla^2 L \\succeq 0$) đảm bảo không có cực tiểu địa phương tách biệt xấu hơn cực tiểu toàn cục, nhưng chưa chắc có nghiệm duy nhất (ví dụ hàm hằng hoặc đáy thung lũng phẳng dài). Khi hàm **lồi chặt** (chẳng hạn $\\nabla^2 L(\\theta) \\succ 0$ trên toàn miền), cực tiểu toàn cục nếu tồn tại sẽ là duy nhất. Mạnh hơn nữa, hàm **lồi mạnh** với hệ số $\\mu > 0$ ($\\nabla^2 L(\\theta) \\succeq \\mu I_d$) đảm bảo cực tiểu toàn cục luôn tồn tại, duy nhất và Gradient Descent hội tụ theo tốc độ hàm mũ.\n\nĐể thấy nguồn gốc ngưỡng $0 < \\eta < \\frac{2}{\\lambda_{\\max}}$, xét hàm bậc hai thuần nhất $L(w) = \\frac{1}{2} w^\\top H w$ với cực tiểu tại $w^* = 0$ và $H$ đối xứng xác định dương ($H = Q \\Lambda Q^\\top$). Quy tắc cập nhật là:\n\n$$\nw_{t+1} = w_t - \\eta H w_t = (I - \\eta H) w_t\n$$\n\nChuyển sang hệ tọa độ các vector riêng của $H$ ($\\tilde{w}_t = Q^\\top w_t$), mỗi tọa độ thứ $i$ biến đổi độc lập theo $\\tilde{w}_{t+1, i} = (1 - \\eta \\lambda_i) \\tilde{w}_{t, i}$. Để dãy tiến về `0` khi $t \\to \\infty$, hệ số nhân phải có giá trị tuyệt đối nhỏ hơn `1` ở mọi trục: $\\lvert 1 - \\eta \\lambda_i \\rvert < 1 \\iff 0 < \\eta \\lambda_i < 2$. Điều kiện chặt nhất rơi vào trị riêng lớn nhất $\\lambda_{\\max}$, cho ra đúng bất đẳng thức $0 < \\eta < \\frac{2}{\\lambda_{\\max}}$. Trong mạng neural không lồi nhiều chiều, xác suất mọi trị riêng tại điểm dừng đều cùng dấu dương rất thấp nên đa số điểm dừng thực chất là điểm yên ngựa, lý giải vì sao nhiễu từ Mini-batch SGD lại giúp thoát khỏi điểm yên ngựa hiệu quả.\n\n## Tài liệu chính thức và tham khảo\n\n- Marc Peter Deisenroth, A. Aldo Faisal, Cheng Soon Ong (`mml`), *Mathematics for Machine Learning*, Chương 7: Continuous Optimization, Mục 7.1 và 7.3.\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (`d2l`), *Dive into Deep Learning*, Chương 11: Optimization Algorithms, Mục 11.1 (Optimization and Deep Learning), Mục 11.2 (Convexity) và Mục 11.3 (Gradient Descent).\n- NumPy Developers (`numpy-docs`), *Linear algebra (`numpy.linalg`)*: `eigvalsh`, `norm`."
   },
   "tierHeadings": {
     "quick": [
@@ -35,7 +42,14 @@
         "id": "hieu-nhanh"
       }
     ],
-    "core": [
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
       {
         "level": 2,
         "text": "Cơ chế hoạt động",
@@ -58,38 +72,48 @@
       },
       {
         "level": 2,
-        "text": "Khi nào nên dùng và sai lầm thường gặp",
-        "id": "khi-nao-nen-dung-va-sai-lam-thuong-gap"
-      }
-    ],
-    "summary": [
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Khi nào nên dùng và sai lầm thường gặp",
+        "id": "khi-nao-nen-dung-va-sai-lam-thuong-gap"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Lồi chặt, lồi mạnh và chứng minh ngưỡng hội tụ $2 / \\lambda_{\\max}$",
-        "id": "dao-sau-loi-chat-loi-manh-va-chung-minh-nguong-hoi-tu-2-lambda-max"
+        "text": "Kiến thức chuyên sâu (Tùy chọn): Lồi chặt, lồi mạnh và chứng minh ngưỡng hội tụ $2 / \\lambda_{\\max}$",
+        "id": "kien-thuc-chuyen-sau-tuy-chon-loi-chat-loi-manh-va-chung-minh-nguong-hoi-tu-2-lambda-max"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
     "quickWords": 415,
-    "coreWords": 1074,
-    "deepWords": 387,
-    "defaultWords": 1489,
-    "totalWords": 1876,
-    "quickMinutes": 4,
-    "coreMinutes": 11
+    "summaryWords": 89,
+    "practiceWords": 1303,
+    "deepWords": 400,
+    "defaultWords": 504,
+    "totalWords": 2207,
+    "quickMinutes": 3,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/fnd-07.svg",
   "quizzes": [
@@ -138,12 +162,49 @@
       ],
       "correctAnswer": 0,
       "explanation": "Hệ số cập nhật theo trục $w_2$ là $1 - 9\\eta = 1 - 2.25 = -1.25$. Vì $\\lvert -1.25 \\rvert > 1$, $w_2$ đổi dấu và tăng bùng nổ theo cấp số nhân."
+    },
+    {
+      "id": "fnd-07-q5",
+      "type": "single_choice",
+      "question": "Tại một điểm dừng $\\theta_c$ thỏa $\\nabla L(\\theta_c) = \\mathbf{0}$, ma trận Hessian đối xứng $H(\\theta_c)$ có bộ trị riêng `[-2.0, 0.5, 4.0]`. Điểm $\\theta_c$ thuộc loại nào?",
+      "options": [
+        "Cực tiểu địa phương chặt vì có hai trị riêng dương",
+        "Điểm yên ngựa (saddle point) vì ma trận Hessian có cả trị riêng âm lẫn trị riêng dương",
+        "Cực đại địa phương chặt vì có trị riêng âm",
+        "Cực tiểu toàn cục của hàm lồi mạnh"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Khi Hessian tại điểm dừng chứa đồng thời trị riêng dương và trị riêng âm, đồ thị đi lên theo một số trục và đi xuống theo trục khác, tạo thành điểm yên ngựa."
     }
   ],
   "exercises": [
     {
       "id": "fnd-07-ex1",
-      "title": "Tối ưu hàm bậc hai tổng quát bằng Gradient Descent",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích ngưỡng hội tụ Hessian và phân loại điểm dừng",
+      "dataset": "Snippet phân tích ma trận Hessian đối xứng bằng np.linalg.eigvalsh",
+      "prompt": "Đọc đoạn code phân tích ma trận Hessian dưới đây cho $H = \\begin{bmatrix} 2.0 & 0.0 \\\\ 0.0 & 8.0 \\end{bmatrix}$ và điền câu trả lời vào hàm `analyze_hessian_snippet()`:\n1. `'eigen_api_used'`: Tên hàm NumPy được dùng để lấy trị riêng thực cho ma trận đối xứng (`'eigvalsh'` hay `'eig'`).\n2. `'condition_number'`: Hệ số điều kiện $\\kappa = \\lambda_{\\max} / \\lambda_{\\min}$ (`float`).\n3. `'max_stable_lr'`: Ngưỡng tốc độ học ổn định tối đa $2 / \\lambda_{\\max}$ (`float`).\n4. `'stationary_point_kind'`: Chuỗi `'strict_local_min'` hoặc `'saddle_point'` phân loại điểm dừng tương ứng.",
+      "starterCode": "# Đoạn code cần đọc:\n# H = np.array([[2.0, 0.0], [0.0, 8.0]])\n# eigvals = np.linalg.eigvalsh(H)\n# min_ev, max_ev = float(np.min(eigvals)), float(np.max(eigvals))\n# kappa = max_ev / min_ev\n# max_stable_lr = 2.0 / max_ev\n\ndef analyze_hessian_snippet() -> dict[str, object]:\n    return {\n        \"eigen_api_used\": \"\",\n        \"condition_number\": 0.0,\n        \"max_stable_lr\": 0.0,\n        \"stationary_point_kind\": \"\",\n    }\n\nprint(analyze_hessian_snippet())",
+      "sampleInput": "Ma trận Hessian H = [[2.0, 0.0], [0.0, 8.0]]",
+      "sampleOutput": "{'eigen_api_used': 'eigvalsh', 'condition_number': 4.0, 'max_stable_lr': 0.25, 'stationary_point_kind': 'strict_local_min'}",
+      "hints": [
+        "Hàm `np.linalg.eigvalsh(H)` trả về hai trị riêng thực là `2.0` và `8.0`.",
+        "Hệ số điều kiện bằng `8.0 / 2.0 = 4.0`, còn ngưỡng tốc độ học ổn định bằng `2.0 / 8.0 = 0.25`.",
+        "Vì mọi trị riêng đều dương chặt (`min_ev = 2.0 > 0`), điểm dừng là cực tiểu địa phương chặt (`'strict_local_min'`)."
+      ],
+      "solution": "def analyze_hessian_snippet() -> dict[str, object]:\n    return {\n        \"eigen_api_used\": \"eigvalsh\",\n        \"condition_number\": 4.0,\n        \"max_stable_lr\": 0.25,\n        \"stationary_point_kind\": \"strict_local_min\",\n    }",
+      "explanation": "Với hai trị riêng `2.0` và `8.0`, hệ số điều kiện bằng `4.0` và Gradient Descent chỉ hội tụ khi tốc độ học nhỏ hơn `2.0 / 8.0 = 0.25`; mọi trị riêng đều dương khẳng định điểm dừng là cực tiểu địa phương chặt.",
+      "rubric": [
+        "Nhận biết đúng API `eigvalsh` cho ma trận Hessian đối xứng.",
+        "Tính chính xác hệ số điều kiện `4.0` và ngưỡng tốc độ học `0.25`.",
+        "Phân loại đúng điểm dừng là `strict_local_min`."
+      ]
+    },
+    {
+      "id": "fnd-07-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tối ưu hàm bậc hai tổng quát bằng Gradient Descent",
+      "dataset": "Hàm bậc hai lồi chặt L(w) = 0.5 w^T A w - b^T w",
       "prompt": "Viết hàm `optimize_quadratic(A, b, w0, lr, n_steps, tol=1e-6)` bằng NumPy để tìm cực tiểu của hàm lồi $L(w) = \\frac{1}{2} w^\\top A w - b^\\top w$ (với ma trận $A$ đối xứng xác định dương) có gradient $\\nabla L(w) = A w - b$. Hàm kiểm tra `lr <= 0`, `n_steps < 1`, ma trận `A` rỗng/không vuông/không đối xứng, giá trị không hữu hạn (`NaN`/`inf`), hoặc kích thước không hợp lệ bằng `ValueError`, dừng sớm khi chuẩn $L_2$ của gradient nhỏ hơn `tol`, và trả về dict gồm `\"w\"` (làm tròn 6 chữ số), `\"loss\"` (làm tròn 6 chữ số) và `\"steps\"` (số bước thực tế đã cập nhật).",
       "starterCode": "import numpy as np\n\ndef optimize_quadratic(\n    A: np.ndarray,\n    b: np.ndarray,\n    w0: np.ndarray,\n    lr: float,\n    n_steps: int,\n    tol: float = 1e-6,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\nA = np.array([[1.0, 0.0], [0.0, 9.0]])\nb = np.array([2.0, 18.0])\nw0 = np.array([0.0, 0.0])\nres = optimize_quadratic(A, b, w0, lr=0.1, n_steps=200)\nprint(\"w:\", res[\"w\"].tolist(), \"| loss:\", res[\"loss\"], \"| steps:\", res[\"steps\"])",
       "sampleInput": "A = [[1.0, 0.0], [0.0, 9.0]], b = [2.0, 18.0], w0 = [0.0, 0.0], lr = 0.1, n_steps = 200",
@@ -154,10 +215,33 @@
         "Trong vòng lặp, tính grad = A_arr @ w - b_arr; nếu np.linalg.norm(grad, ord=2) < tol thì break, ngược lại cập nhật w_next = w - lr * grad, kiểm tra np.isfinite(w_next) và tăng biến đếm steps_done."
       ],
       "solution": "import numpy as np\n\ndef optimize_quadratic(\n    A: np.ndarray,\n    b: np.ndarray,\n    w0: np.ndarray,\n    lr: float,\n    n_steps: int,\n    tol: float = 1e-6,\n) -> dict[str, object]:\n    A_arr = np.asarray(A, dtype=np.float64)\n    b_arr = np.asarray(b, dtype=np.float64)\n    w = np.asarray(w0, dtype=np.float64).copy()\n\n    if lr <= 0.0:\n        raise ValueError(\"Tốc độ học lr phải lớn hơn 0.\")\n    if n_steps < 1:\n        raise ValueError(\"Số bước n_steps phải lớn hơn hoặc bằng 1.\")\n    if A_arr.ndim != 2 or A_arr.shape[0] == 0 or A_arr.shape[0] != A_arr.shape[1]:\n        raise ValueError(\"Ma trận A phải là ma trận vuông 2 chiều khác rỗng.\")\n    d = A_arr.shape[0]\n    if b_arr.shape != (d,) or w.shape != (d,):\n        raise ValueError(f\"Vector b và w0 phải có shape ({d},).\")\n    if not np.all(np.isfinite(A_arr)) or not np.all(np.isfinite(b_arr)) or not np.all(np.isfinite(w)):\n        raise ValueError(\"Đầu vào A, b, w0 phải chứa toàn giá trị hữu hạn.\")\n    if not np.allclose(A_arr, A_arr.T, atol=1e-9):\n        raise ValueError(\"Ma trận A phải đối xứng.\")\n\n    steps_done = 0\n    for _ in range(n_steps):\n        grad = A_arr @ w - b_arr\n        if float(np.linalg.norm(grad, ord=2)) < tol:\n            break\n        w_next = w - lr * grad\n        if not np.all(np.isfinite(w_next)):\n            raise ValueError(\"Quá trình tối ưu bị phân kỳ (sinh giá trị không hữu hạn).\")\n        w = w_next\n        steps_done += 1\n\n    final_loss = float(0.5 * (w @ A_arr @ w) - (b_arr @ w))\n    return {\n        \"w\": np.round(w, 6),\n        \"loss\": round(final_loss, 6),\n        \"steps\": steps_done,\n    }",
+      "explanation": "Gradient Descent dừng sớm ở bước `138` khi chuẩn $L_2$ của gradient rơi xuống dưới `1e-6`, đạt gần đúng nghiệm giải tích `w* = A^{-1} b = [2.0, 2.0]` và giá trị cực tiểu `loss = -20.0`.",
       "rubric": [
-        "Kiểm tra đúng các điều kiện biên (lr <= 0, n_steps < 1, sai kích thước ma trận/vector) bằng ValueError.",
-        "Tính đúng gradient A @ w - b và công thức hàm mất mát 0.5 * (w @ A @ w) - (b @ w).",
-        "Dừng sớm khi chuẩn L2 của gradient nhỏ hơn tol và không làm biến đổi mảng w0 truyền vào."
+        "Kiểm tra đúng các điều kiện biên (`lr <= 0`, `n_steps < 1`, sai kích thước ma trận/vector) bằng `ValueError`.",
+        "Tính đúng gradient `A @ w - b` và công thức hàm mất mát `0.5 * (w @ A @ w) - (b @ w)`.",
+        "Dừng sớm khi chuẩn $L_2$ của gradient nhỏ hơn `tol` và không làm biến đổi mảng `w0` truyền vào."
+      ]
+    },
+    {
+      "id": "fnd-07-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi cộng nhầm gradient, ghi đè w0 và thiếu bảo vệ phân kỳ",
+      "dataset": "Hàm bậc hai dị hướng 2D với ngưỡng hội tụ lr_max = 2/9",
+      "prompt": "Đoạn code Gradient Descent bên dưới mắc **3 lỗi nghiêm trọng**: (1) viết nhầm `w = w + lr * grad` biến hạ độ dốc thành leo đồi, (2) gán `w = w0` trực tiếp làm sửa luôn vector `w0` của người gọi, và (3) thiếu kiểm tra `np.isfinite(w_next)` hoặc `norm(w_next) > 1e12` nên khi chạy với `lr = 0.25 > 2/9` sẽ tràn số thành `nan`/`inf` thay vì bật cờ `diverged = True`. Hãy hoàn thiện hàm `fixed_gd_nd(A, b, w0, lr, n_steps, tol=1e-6)` khắc phục cả 3 lỗi.",
+      "starterCode": "# CẢNH BÁO: ĐOẠN CODE NÀY CÓ LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport numpy as np\n\n# Buggy code:\n# w = w0\n# for _ in range(n_steps):\n#     grad = A @ w - b\n#     w = w + lr * grad\n\ndef fixed_gd_nd(\n    A: np.ndarray,\n    b: np.ndarray,\n    w0: np.ndarray,\n    lr: float,\n    n_steps: int,\n    tol: float = 1e-6,\n) -> dict[str, object]:\n    # Sửa 3 lỗi: bước theo -grad, dùng .copy() cho w0 và đặt cờ diverged khi vượt 1e12 hoặc không hữu hạn\n    pass\n\nA = np.array([[1.0, 0.0], [0.0, 9.0]])\nb = np.array([2.0, 18.0])\nw0 = np.array([0.0, 0.0])\nstable = fixed_gd_nd(A, b, w0, lr=0.1, n_steps=200)\nunstable = fixed_gd_nd(A, b, w0, lr=0.25, n_steps=200)\nprint(\"stable:\", stable, \"| unstable_diverged:\", unstable[\"diverged\"], \"| w0_intact:\", np.allclose(w0, [0.0, 0.0]))",
+      "sampleInput": "A = [[1.0, 0.0], [0.0, 9.0]], b = [2.0, 18.0], chạy thử với lr=0.1 và lr=0.25",
+      "sampleOutput": "stable: {'w_final': [2.0, 2.0], 'loss_final': -20.0, 'steps': 138, 'diverged': False} | unstable_diverged: True | w0_intact: True",
+      "hints": [
+        "Sao chép `w = np.asarray(w0, dtype=np.float64).copy()` để không làm biến đổi mảng `w0` gốc.",
+        "Đổi dấu cập nhật thành `w_next = w - lr * grad`.",
+        "Nếu `not np.all(np.isfinite(w_next)) or float(np.linalg.norm(w_next, ord=2)) > 1e12`, đặt `diverged = True` và `break` ngay trước khi gán `w = w_next`."
+      ],
+      "solution": "import numpy as np\n\ndef fixed_gd_nd(\n    A: np.ndarray,\n    b: np.ndarray,\n    w0: np.ndarray,\n    lr: float,\n    n_steps: int,\n    tol: float = 1e-6,\n) -> dict[str, object]:\n    A_arr = np.asarray(A, dtype=np.float64)\n    b_arr = np.asarray(b, dtype=np.float64)\n    w = np.asarray(w0, dtype=np.float64).copy()\n    diverged = False\n    steps_done = 0\n\n    for _ in range(n_steps):\n        grad = A_arr @ w - b_arr\n        if float(np.linalg.norm(grad, ord=2)) < tol:\n            break\n        w_next = w - lr * grad\n        if not np.all(np.isfinite(w_next)) or float(np.linalg.norm(w_next, ord=2)) > 1e12:\n            diverged = True\n            break\n        w = w_next\n        steps_done += 1\n\n    loss_final = float(0.5 * (w @ A_arr @ w) - (b_arr @ w))\n    return {\n        \"w_final\": np.round(w, 4).tolist(),\n        \"loss_final\": round(loss_final, 4),\n        \"steps\": steps_done,\n        \"diverged\": diverged,\n    }",
+      "explanation": "Với `lr = 0.1 < 2/9`, hàm hội tụ trơn tru về `[2.0, 2.0]` sau `138` bước; với `lr = 0.25 > 2/9`, kiểm tra ngưỡng `1e12` và `np.isfinite` ngắt vòng lặp kịp thời khi phân kỳ (`diverged = True`) đồng thời giữ nguyên `w0`.",
+      "rubric": [
+        "Sửa đúng hướng cập nhật thành `w - lr * grad`.",
+        "Dùng `.copy()` bảo vệ mảng `w0` truyền vào.",
+        "Bật cờ `diverged = True` và thoát vòng lặp khi vượt ngưỡng hoặc sinh `NaN`/`inf`."
       ]
     }
   ],

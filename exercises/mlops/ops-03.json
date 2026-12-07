@@ -1,0 +1,113 @@
+{
+  "lessonId": "ops-03",
+  "quizzes": [
+    {
+      "id": "ops-03-q1",
+      "type": "single_choice",
+      "question": "Trong quy trình Experiment Tracking và Model Registry chuẩn MLflow (`ops-03.py`), khi chọn mô hình để thăng hạng lên trạng thái `Production` từ 4 thí nghiệm đã chạy, tiêu chí nào đáng tin cậy hơn?",
+      "options": [
+        "Chọn `rf_depth5` vì dung lượng file `.joblib` lớn nhất (`102.49 KB`)",
+        "Chọn `lgbm_d4` chỉ vì `test_auc` (`0.8680`) trên một tập nhỏ `160` dòng cao hơn dù `cv_auc` (`0.8041`) thấp nhất",
+        "Chọn `logreg_c10` vì có `cv_auc` cao nhất (`0.8394`), `cv_logloss` thấp nhất (`0.4261`) trên `5-fold CV` và artifact gọn chỉ `2.01 KB`",
+        "Chọn ngẫu nhiên run đầu tiên được lưu trong SQLite"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Quyết định chọn mô hình lên `Production` phải dựa vào điểm CV đa fold (`cv_auc`, `cv_logloss`), không được chạy theo dao động trên một tập Test nhỏ."
+    },
+    {
+      "id": "ops-03-q2",
+      "type": "single_choice",
+      "question": "Trong `Dockerfile` đóng gói ML API, vì sao cần đặt `COPY requirements.txt .` và `RUN pip install --no-cache-dir ...` TRƯỚC lệnh `COPY app/ ./app/`?",
+      "options": [
+        "Để chạy container với quyền `root`",
+        "Vì lệnh `COPY app/` sẽ xóa mất `requirements.txt` nếu chạy trước",
+        "Vì `pip install` không hoạt động nếu trong thư mục có file `.py`",
+        "Để tận dụng Docker layer caching: khi sửa code trong `app/`, Docker không phải tải và cài lại toàn bộ thư viện `scikit-learn`/`lightgbm` từ đầu"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Nếu một layer thay đổi, mọi layer phía sau nó đều mất cache. Đặt cài đặt dependency lên trước code ứng dụng giúp rebuild chỉ mất vài giây."
+    },
+    {
+      "id": "ops-03-q3",
+      "type": "true_false",
+      "question": "Việc thêm tệp `.dockerignore` loại bỏ `.venv/`, `.git/` và `notebooks/` giúp giảm kích thước build context gửi cho Docker và ngăn vô tình đóng gói môi trường ảo cục bộ vào image.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Không có `.dockerignore`, Docker sẽ copy cả `.venv` (hàng trăm MB hoặc GB) và lịch sử `.git` vào context mỗi lần build."
+    },
+    {
+      "id": "ops-03-q4",
+      "type": "code_output",
+      "question": "Đoạn code kiểm tra các quy tắc thực hành tốt của một `Dockerfile` dưới đây in ra kết quả nào?\n```python\ndf_txt = \"FROM python:3.11-slim AS builder\\nRUN pip install --no-cache-dir -r req.txt\\nFROM python:3.11-slim AS runtime\\nUSER appuser\"\nchecks = {\n    'multi_stage': 'AS builder' in df_txt and 'AS runtime' in df_txt,\n    'non_root': 'USER appuser' in df_txt,\n    'healthcheck': 'HEALTHCHECK' in df_txt,\n}\nprint(checks['multi_stage'], checks['non_root'], checks['healthcheck'])\n```",
+      "options": [
+        "True True False",
+        "True False True",
+        "False True False",
+        "True True True"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Chuỗi `df_txt` có `AS builder`, `AS runtime` và `USER appuser` (`True True`), nhưng chưa khai báo `HEALTHCHECK` (`False`)."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ops-03-ex1",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Xây dựng hàm lưu thí nghiệm vào SQLite trong TemporaryDirectory",
+      "dataset": "Danh sách 3 thí nghiệm mẫu (run_name, params, cv_auc)",
+      "prompt": "Viết hàm `run_sqlite_tracker_demo(runs_input)` tạo bảng SQLite `runs(run_name TEXT, params TEXT, cv_auc REAL)` bên trong `tempfile.TemporaryDirectory()`, lưu toàn bộ `runs_input` vào DB (đóng kết nối sạch bằng `contextlib.closing`), truy vấn `run_name` có `cv_auc` cao nhất và trả về `{'total_runs', 'best_run', 'best_cv_auc'}`.",
+      "starterCode": "import json\nimport sqlite3\nimport tempfile\nfrom contextlib import closing\nfrom pathlib import Path\n\ndef run_sqlite_tracker_demo(runs_input: list[dict[str, object]]) -> dict[str, object]:\n    # Lưu runs vào sqlite3 trong TemporaryDirectory và truy vấn run tốt nhất\n    pass\n\nsample_runs = [\n    {\"run_name\": \"logreg_c01\", \"params\": {\"C\": 0.1}, \"cv_auc\": 0.8391},\n    {\"run_name\": \"logreg_c10\", \"params\": {\"C\": 1.0}, \"cv_auc\": 0.8394},\n    {\"run_name\": \"lgbm_d4\", \"params\": {\"max_depth\": 4}, \"cv_auc\": 0.8041},\n]\nprint(run_sqlite_tracker_demo(sample_runs))",
+      "sampleInput": "3 experiment runs với logreg_c01, logreg_c10, lgbm_d4",
+      "sampleOutput": "{'total_runs': 3, 'best_run': 'logreg_c10', 'best_cv_auc': 0.8394}",
+      "hints": [
+        "Dùng `with closing(sqlite3.connect(db_path)) as conn:` và `with conn:` để vừa commit vừa đóng kết nối hoàn toàn trên Windows.",
+        "Truy vấn `SELECT run_name, cv_auc FROM runs ORDER BY cv_auc DESC LIMIT 1`."
+      ],
+      "solution": "def run_sqlite_tracker_demo(runs_input: list[dict[str, object]]) -> dict[str, object]:\n    with tempfile.TemporaryDirectory() as tmpdir:\n        db_path = Path(tmpdir) / \"exp.db\"\n        with closing(sqlite3.connect(db_path)) as conn:\n            with conn:\n                conn.execute(\"CREATE TABLE runs (run_name TEXT, params TEXT, cv_auc REAL)\")\n                for r in runs_input:\n                    conn.execute(\"INSERT INTO runs VALUES (?, ?, ?)\", (str(r[\"run_name\"]), json.dumps(r[\"params\"]), float(r[\"cv_auc\"])))\n                best = conn.execute(\"SELECT run_name, cv_auc FROM runs ORDER BY cv_auc DESC LIMIT 1\").fetchone()\n        return {\"total_runs\": len(runs_input), \"best_run\": best[0], \"best_cv_auc\": round(float(best[1]), 4)}",
+      "explanation": "Dùng `contextlib.closing` đảm bảo file `exp.db` được đóng giải phóng ngay trước khi `TemporaryDirectory` dọn dẹp, tránh lỗi `PermissionError` trên Windows.",
+      "rubric": [
+        "Ghi và truy vấn SQLite chính xác trong thư mục tạm.",
+        "Đóng kết nối SQLite sạch trước khi thoát `TemporaryDirectory`."
+      ]
+    },
+    {
+      "id": "ops-03-ex2",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm toán bảo mật và tối ưu hóa Dockerfile",
+      "dataset": "Nội dung văn bản Dockerfile cần thẩm định",
+      "prompt": "Viết hàm `audit_dockerfile_security(dockerfile_text)` kiểm tra một nội dung Dockerfile qua 4 khóa boolean:\n1. `'multi_stage'`: Có cả `'AS builder'` và `'--from=builder'`.\n2. `'no_cache_pip'`: Có cờ `'--no-cache-dir'`.\n3. `'non_root_user'`: Có lệnh `'USER '` và không dùng `'USER root'`.\n4. `'has_healthcheck'`: Có khai báo `'HEALTHCHECK'`.",
+      "starterCode": "def audit_dockerfile_security(dockerfile_text: str) -> dict[str, bool]:\n    # Kiểm tra 4 tiêu chí chuẩn của Dockerfile ML API\n    pass\n\nbad_df = 'FROM python:3.11\\nCOPY . .\\nRUN pip install -r requirements.txt\\nCMD [\"python\", \"app.py\"]'\nprint(audit_dockerfile_security(bad_df))",
+      "sampleInput": "Dockerfile 1 tầng không có --no-cache-dir, USER hay HEALTHCHECK",
+      "sampleOutput": "{'multi_stage': False, 'no_cache_pip': False, 'non_root_user': False, 'has_healthcheck': False}",
+      "hints": [
+        "Kiểm tra sự xuất hiện chuỗi con bằng toán tử `in` trong `dockerfile_text`.",
+        "Với `non_root_user`, kiểm tra `'USER ' in dockerfile_text and 'USER root' not in dockerfile_text`."
+      ],
+      "solution": "def audit_dockerfile_security(dockerfile_text: str) -> dict[str, bool]:\n    return {\n        \"multi_stage\": (\"AS builder\" in dockerfile_text) and (\"--from=builder\" in dockerfile_text),\n        \"no_cache_pip\": \"--no-cache-dir\" in dockerfile_text,\n        \"non_root_user\": \"USER \" in dockerfile_text and \"USER root\" not in dockerfile_text,\n        \"has_healthcheck\": \"HEALTHCHECK\" in dockerfile_text,\n    }",
+      "explanation": "Dockerfile ban đầu vi phạm toàn bộ 4 tiêu chí (image nặng do không multi-stage và còn pip cache, chạy bằng quyền root, thiếu `HEALTHCHECK`).",
+      "rubric": [
+        "Kiểm tra chính xác cả 4 điều kiện boolean trên chuỗi Dockerfile.",
+        "Phát hiện được trường hợp khai báo nhầm `USER root`."
+      ]
+    },
+    {
+      "id": "ops-03-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa Dockerfile đạt chuẩn Multi-stage, Non-root và Healthcheck",
+      "dataset": "Dockerfile chuẩn cho dịch vụ FastAPI ML",
+      "prompt": "Từ hàm kiểm tra `audit_dockerfile_security` ở bài trên, hãy viết hàm `fix_dockerfile_and_ignore()` tạo ra chuỗi `fixed_dockerfile` đạt cả 4 tiêu chí (`AS builder`, `--no-cache-dir`, `--from=builder`, `USER appuser`, `HEALTHCHECK`) trên nền `python:3.11-slim` và trả về `{'all_passed': True, 'checks': checks}`.",
+      "starterCode": "def audit_dockerfile_security(dockerfile_text: str) -> dict[str, bool]:\n    return {\n        \"multi_stage\": (\"AS builder\" in dockerfile_text) and (\"--from=builder\" in dockerfile_text),\n        \"no_cache_pip\": \"--no-cache-dir\" in dockerfile_text,\n        \"non_root_user\": \"USER \" in dockerfile_text and \"USER root\" not in dockerfile_text,\n        \"has_healthcheck\": \"HEALTHCHECK\" in dockerfile_text,\n    }\n\ndef fix_dockerfile_and_ignore() -> dict[str, object]:\n    # Viết fixed_dockerfile đạt cả 4 tiêu chí\n    pass\n\nprint(fix_dockerfile_and_ignore())",
+      "sampleInput": "Sinh cấu hình Dockerfile đạt chuẩn sản xuất",
+      "sampleOutput": "{'all_passed': True, 'checks': {'multi_stage': True, 'no_cache_pip': True, 'non_root_user': True, 'has_healthcheck': True}}",
+      "hints": [
+        "Tầng 1 dùng `FROM python:3.11-slim AS builder` và `RUN pip install --no-cache-dir --prefix=/install -r requirements.txt`.",
+        "Tầng 2 dùng `COPY --from=builder /install /usr/local`, tạo và chuyển sang `USER appuser`, kèm `HEALTHCHECK`."
+      ],
+      "solution": "def fix_dockerfile_and_ignore() -> dict[str, object]:\n    fixed_dockerfile = \"\\n\".join([\n        \"FROM python:3.11-slim AS builder\",\n        \"WORKDIR /build\",\n        \"COPY requirements.txt .\",\n        \"RUN pip install --no-cache-dir --prefix=/install -r requirements.txt\",\n        \"FROM python:3.11-slim AS runtime\",\n        \"RUN useradd --create-home appuser\",\n        \"WORKDIR /app\",\n        \"COPY --from=builder /install /usr/local\",\n        \"COPY app/ ./app/\",\n        \"USER appuser\",\n        \"HEALTHCHECK CMD python -c \\\"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\\\"\",\n        'CMD [\"uvicorn\", \"app.main:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]',\n    ])\n    checks = audit_dockerfile_security(fixed_dockerfile)\n    return {\"all_passed\": all(checks.values()), \"checks\": checks}",
+      "explanation": "Bản Dockerfile mới tách gọn tầng build và runtime, không giữ cache pip, chạy bằng user thường `appuser` và chủ động kiểm tra sức khỏe qua `/health`.",
+      "rubric": [
+        "Đạt cả 4 tiêu chí trong `audit_dockerfile_security`.",
+        "Đảm bảo thứ tự `COPY requirements.txt` trước `COPY app/` để tối ưu cache."
+      ]
+    }
+  ]
+}

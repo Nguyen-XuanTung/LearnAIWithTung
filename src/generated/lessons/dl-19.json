@@ -2,102 +2,136 @@
   "id": "dl-19",
   "slug": "transformer-architecture",
   "course": "deep-learning",
-  "order": 19,
-  "title": "Kiến trúc Transformer",
-  "englishTitle": "Transformer",
+  "order": 15,
+  "title": "Kiến trúc Transformer và nn.Transformer",
+  "englishTitle": "Transformer Architecture in PyTorch",
   "difficulty": "advanced",
-  "estimatedMinutes": 14,
+  "estimatedMinutes": 15,
   "prerequisites": [
-    "dl-13",
+    "dl-12",
     "dl-15",
     "dl-18"
   ],
   "tags": [
     "transformer",
-    "multi-head-attention",
+    "multihead-attention",
     "positional-encoding"
   ],
   "sources": [
+    "pytorch-docs",
     "d2l",
-    "slp3",
-    "pytorch-docs"
+    "slp3"
+  ],
+  "libraries": [
+    "torch"
+  ],
+  "objectives": [
+    "Hiểu vai trò Multi-Head Attention, Positional Encoding, Residual và LayerNorm trong khối Transformer.",
+    "Dùng nn.TransformerEncoderLayer / nn.MultiheadAttention với padding mask và causal mask đúng chuẩn."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Kiến trúc Transformer** là mô hình học sâu xử lý chuỗi hoàn toàn bằng cơ chế Attention kết hợp mã hóa vị trí, kết nối phần dư (`dl-15`) và `LayerNorm` (`dl-13`), loại bỏ vòng lặp tuần tự của RNN. Nó giúp huấn luyện song song toàn bộ chuỗi token trên GPU với tầm nhìn ngữ cảnh $O(1)$, làm nền tảng cho các mô hình ngôn ngữ lớn (BERT, GPT) và hệ thống đa phương thức hiện đại.\n\nDo Self-Attention thuần túy không phân biệt thứ tự từ và chỉ dùng một góc nhìn tương đồng, Transformer ghép ba khối: **Positional Encoding** (`sin`/`cos`) cộng vào embedding để ghi dấu vị trí; **Multi-Head Attention** tách `d_model` thành $h$ không gian con song song để học đồng thời cả cú pháp gần lẫn ngữ nghĩa xa; và các khối **Pre-LN + Residual + Position-wise FFN** xếp chồng giúp ổn định gradient ở mạng rất sâu.\n\n![Sơ đồ kiến trúc Multi-Head Attention và khối Transformer Pre-LN](/diagrams/dl-19.svg)\n\n**Quan sát hình:** Nửa trái là Multi-Head Attention tách `(N, T, d_model)` thành $h$ head `(N, h, T, d_k)`, chạy Attention kèm Mask song song rồi nối lại (`Concat`) qua $W^O$. Nửa phải là khối Transformer Encoder Pre-LN: embedding nhân $\\sqrt{d_{\\text{model}}}$ cộng $PE$ đi qua hai nhánh có kết nối tắt `+`, chuẩn hóa `LayerNorm` trước khi vào `MHA` và `FFN`.\n\n**Công thức cốt lõi:** Mỗi head tính Attention độc lập trên không gian con $d_k = d_{\\text{model}} / h$ rồi ghép nối qua ma trận $W^O$, giúp mô hình tổng hợp nhiều loại quan hệ ngữ cảnh cùng lúc:\n\n$$\n\\text{MultiHead}(Q, K, V) = \\operatorname{Concat}(\\text{head}_1, \\dots, \\text{head}_h) W^O\n$$\n\n**Khi nào nên sử dụng:**\n\n| Kiến trúc | Đường đi & Song song hóa | Khi nào nên sử dụng |\n| --- | --- | --- |\n| **CNN (`dl-14`)** | Cục bộ theo kernel; song song trên lưới | Ảnh 2D `(N, C, H, W)` hoặc tín hiệu cần mẫu cục bộ, ít tham số |\n| **RNN / LSTM (`dl-17`)** | Tuần tự $O(T)$; bộ nhớ suy luận $O(1)$ | Chuỗi streaming trên thiết bị biên nhỏ, không đủ GPU cho Attention |\n| **Transformer (`dl-19`)** | Trực tiếp $O(1)$, song song theo $T$; chi phí $O(T^2)$ | Văn bản vừa và dài trên GPU (Encoder hiểu ngữ cảnh, Decoder sinh văn bản) |\n\n**Ví dụ đơn giản:** Với batch chuỗi `(N, T, d_model) = (2, 5, 16)` qua `h=4` head (`d_k=4`), khối `Multi-Head Attention` sinh trọng số attention dạng `(2, 4, 5, 5)` rồi ghép lại thành đầu ra `(2, 5, 16)`. Trong thí nghiệm phân loại chuỗi nhạy thứ tự (`A trước B` vs `B trước A`), bỏ Positional Encoding chỉ đạt `45.83%`, còn thêm Positional Encoding vọt lên `98.33%`.",
-    "core": "## Positional Encoding và Multi-Head Attention\n\nKế thừa `LayerNorm` (`dl-13`), kết nối phần dư (`dl-15`) và Scaled Dot-Product Attention (`dl-18`), xét tensor chuỗi `(N, T, d_model)` với `d_model` chẵn.\n\n**1. Sinusoidal Positional Encoding:** Với vị trí `pos` $\\in \\{0, \\dots, T-1\\}$ và chỉ số cặp tần số $i \\in \\{0, \\dots, d_{\\text{model}}/2 - 1\\}$:\n\n$$\nPE_{(pos, 2i)} = \\sin\\!\\left(\\frac{pos}{10000^{2i / d_{\\text{model}}}}\\right), \\qquad PE_{(pos, 2i+1)} = \\cos\\!\\left(\\frac{pos}{10000^{2i / d_{\\text{model}}}}\\right)\n$$\n\nĐầu vào khối đầu tiên là $H^{(0)} = \\sqrt{d_{\\text{model}}}\\, E(X) + PE_{0:T}$ (giả định bảng embedding khởi tạo với độ lệch chuẩn $\\frac{1}{\\sqrt{d_{\\text{model}}}}$ để sau khi nhân $\\sqrt{d_{\\text{model}}}$, thang đo xấp xỉ 1.0 cân bằng với biên độ $[-1, 1]$ của `sin`/`cos`).\n\n**2. Multi-Head Attention:** Với $h$ là ước dương của $d_{\\text{model}}$ và $d_k = d_v = d_{\\text{model}} / h$, mỗi head thực hiện phép chiếu riêng $(W_m^Q, W_m^K, W_m^V)$ rồi nối lại qua $W^O \\in \\mathbb{R}^{(h d_v) \\times d_{\\text{model}}}$:\n\n$$\n\\text{head}_m = \\text{softmax}\\!\\left(\\frac{(Q W_m^Q)(K W_m^K)^\\top}{\\sqrt{d_k}} + M\\right)(V W_m^V), \\qquad \\text{MultiHead}(Q, K, V) = \\operatorname{Concat}(\\text{head}_1, \\dots, \\text{head}_h) W^O\n$$\n\nTrong PyTorch, ta gộp $h$ head bằng ba lớp `nn.Linear(d_model, d_model)`, tách trục `(N, T, d_model) -> (N, T, h, d_k) -> (N, h, T, d_k)`, rồi hoán vị ngược và gọi `.contiguous().view(N, T, d_model)` trước khi nhân $W^O$.\n\n## Khối Transformer (Pre-LN, Post-LN, FFN) và các biến thể\n\nMỗi token đi qua mạng truyền thẳng hai lớp độc lập theo vị trí (**Position-wise FFN**, thường chọn $d_{\\text{ff}} = 4\\,d_{\\text{model}}$, kích hoạt `ReLU` hoặc `GELU`): $\\operatorname{FFN}(x) = \\phi(x W_1 + b_1) W_2 + b_2$. Về vị trí `LayerNorm(d_model)` (chuẩn hóa trục cuối `d_model` trên từng token thay vì `BatchNorm` theo batch):\n\n$$\n\\text{Post-LN: } Z = \\operatorname{LayerNorm}\\!\\left(X + \\operatorname{Dropout}(\\operatorname{SubLayer}(X))\\right), \\qquad\n\\text{Pre-LN: } Z = X + \\operatorname{Dropout}\\!\\left(\\operatorname{SubLayer}(\\operatorname{LayerNorm}(X))\\right)\n$$\n\nKiến trúc **Pre-LN** giữ nhánh cộng chính thông suốt không bị cắt bởi `LayerNorm`, giúp huấn luyện mạng sâu ổn định hơn Post-LN (nhưng cần thêm một `LayerNorm` cuối sau tầng Encoder/Decoder cuối cùng).\n\nLuồng xử lý dữ liệu qua một mô hình Transformer hoàn chỉnh gồm bốn bước:\n1. **Nhúng token và cộng vị trí:** Chuỗi chỉ số nguyên `(N, T)` đi qua `nn.Embedding(vocab_size, d_model)` thành `(N, T, d_model)`, nhân $\\sqrt{d_{\\text{model}}}$ (khi khởi tạo embedding theo $\\frac{1}{\\sqrt{d_{\\text{model}}}}$), cộng $PE_{0:T}$ và áp dụng Dropout.\n2. **Tạo mặt nạ (Masking):** Tạo padding mask `(N, T)` đánh dấu các vị trí đệm `<PAD>`, kết hợp thêm causal mask tam giác trên `(T, T)` cho khối Decoder tự hồi quy.\n3. **Đi qua $L$ tầng khối Transformer:** Trong mỗi tầng Pre-LN, tensor chạy qua nhánh `x + Dropout(MHA(LayerNorm(x)))` rồi `x + Dropout(FFN(LayerNorm(x)))`; nếu là Decoder có Encoder đi kèm, xen giữa hai nhánh là tầng **Cross-Attention** lấy $Q$ từ Decoder và $K, V$ từ đầu ra Encoder.\n4. **Chuẩn hóa cuối và đầu ra:** Đặt một `LayerNorm(d_model)` cuối cùng (với Pre-LN) trước khi gộp trung bình các token hợp lệ để phân loại chuỗi hoặc chiếu ra `vocab_size` để dự đoán token kế tiếp.\n\nTùy nhiệm vụ thực tế, ta chọn một trong ba họ kiến trúc Transformer:\n\n| Họ Transformer | Cơ chế Attention chính | Bài toán phù hợp nhất | Lưu ý triển khai |\n| --- | --- | --- | --- |\n| **Encoder-only** (kiểu BERT) | Self-Attention 2 chiều + Padding Mask | Phân loại văn bản, gán nhãn thực thể (NER), trích xuất embedding | Chi phí $O(T^2 d)$; với tập ít dữ liệu, TF-IDF + Logistic có thể đủ tốt |\n| **Decoder-only** (kiểu GPT) | Causal Self-Attention 1 chiều | Sinh văn bản tự hồi quy, hỏi đáp, hoàn thiện mã nguồn | Dùng **KV-cache** khi suy luận từng bước để tránh tính lại quá khứ |\n| **Encoder-Decoder** (Transformer gốc) | Encoder 2 chiều + Decoder Causal + Cross-Attention | Dịch máy, tóm tắt văn bản có ngữ cảnh nguồn cố định | Cần hai bộ mask tách biệt cho chuỗi nguồn và chuỗi đích |\n\n## So sánh kiến trúc RNN/LSTM và Transformer\n\n| Tiêu chí so sánh | RNN / LSTM / GRU (`dl-16`, `dl-17`) | Transformer (`dl-19`) |\n| --- | --- | --- |\n| Độ dài đường đi hai vị trí cách $T$ | $O(T)$ bước chuyển trạng thái | $O(1)$ qua phép nhân $QK^\\top$ trực tiếp |\n| Song song hóa khi huấn luyện | Kém; bước $t$ phải chờ bước $t-1$ | Toàn phần dọc chiều dài chuỗi $T$ trên GPU |\n| Độ phức tạp tính toán mỗi tầng | $O(T d^2)$ | $O(T^2 d + T d^2)$ (bậc hai theo $T$) |\n| Bộ nhớ trạng thái khi suy luận | $O(1)$ theo $T$ (chỉ giữ $h_t, c_t$) | Cần **KV-cache** kích thước $O(T d)$ khi sinh tự hồi quy |\n| Mã hóa thứ tự từ | Tự có nhờ tính tuần tự thời gian | Bắt buộc cộng **Positional Encoding** vào đầu vào |\n| Bối cảnh ưu tiên | Thiết bị biên nhỏ, streaming dài vô hạn | Văn bản vừa/dài trên GPU, mô hình ngôn ngữ lớn |\n\n## Ví dụ tính bằng tay\n\n**1. Positional Encoding ($T=3, d_{\\text{model}}=4$):** Hai cặp tần số $\\omega_0 = 10000^{0} = 1$ và $\\omega_1 = 10000^{-2/4} = 0.01$:\n- `pos = 0`: $[0.0,\\; 1.0,\\; 0.0,\\; 1.0]$.\n- `pos = 1`: $[\\sin(1), \\cos(1), \\sin(0.01), \\cos(0.01)] \\approx [0.841471,\\; 0.540302,\\; 0.010000,\\; 0.999950]$.\n- `pos = 2`: $[\\sin(2), \\cos(2), \\sin(0.02), \\cos(0.02)] \\approx [0.909297,\\; -0.416147,\\; 0.019999,\\; 0.999800]$.\n\n**2. 2-Head Causal Self-Attention + Add & LayerNorm:** Với $X = \\begin{bmatrix} 1 & 0 & 0 & 2 \\\\ 0 & 1 & 2 & 0 \\end{bmatrix}$ (`d_model=4, h=2, d_k=2`, $W^Q=W^K=W^V=W^O=I_4$):\n- Token 0 (che cột 1 bằng $-\\infty$): cả 2 head cho trọng số $[1, 0]$, nên $\\text{MHA}[0] = [1.0, 0.0, 0.0, 2.0]$.\n- Token 1: Head 0 tính $\\operatorname{softmax}([0, 1/\\sqrt{2}]) \\approx [0.330238, 0.669762]$ cho $[0.330238, 0.669762]$; Head 1 tính $\\operatorname{softmax}([0, 4/\\sqrt{2}]) \\approx [0.055807, 0.944193]$ cho $[1.888386, 0.111614]$. Hai head tự động tập trung vào hai ngữ cảnh khác nhau.\n- Cộng Residual $R = X + \\text{MHA}(X)$ rồi `LayerNorm` ($\\gamma=\\mathbf{1}, \\beta=\\mathbf{0}, \\epsilon=10^{-5}$) cho $Z_0 \\approx [0.301511, -0.904532, -0.904532, 1.507554]$ và $Z_1 \\approx [-0.778579, 0.112991, 1.589680, -0.924092]$.\n\n## Thực hành với PyTorch và thực nghiệm\n\nĐoạn trích `sinusoidal_positional_encoding` từ `examples/deep-learning/dl-19.py` tính bảng `PE` ổn định số học trong miền logarit:\n\n```python\ndef sinusoidal_positional_encoding(max_len: int, d_model: int) -> torch.Tensor:\n    \"\"\"Tạo ma trận Positional Encoding kích thước (1, max_len, d_model) theo Vaswani et al. (2017).\"\"\"\n    if max_len <= 0 or d_model <= 0 or d_model % 2 != 0:\n        raise ValueError(\"max_len > 0 và d_model phải là số nguyên dương chẵn.\")\n\n    positions = torch.arange(max_len, dtype=torch.float64).unsqueeze(1)\n    even_indices = torch.arange(0, d_model, 2, dtype=torch.float64).unsqueeze(0)\n\n    div_term = torch.exp(even_indices * (-math.log(10000.0) / d_model))\n    angles = positions * div_term\n\n    pe = torch.zeros(max_len, d_model, dtype=torch.float64)\n    pe[:, 0::2] = torch.sin(angles)\n    pe[:, 1::2] = torch.cos(angles)\n    return pe.unsqueeze(0)\n```\n\nKết quả chạy trên CPU (`SEED = 42`; `torch.manual_seed(SEED)` cố định trên CPU hiện tại nhưng không bảo đảm tất định tuyệt đối giữa các backend phần cứng khác nhau):\n- **Đối chiếu PyTorch `nn.MultiheadAttention(batch_first=True)`:** Trên `(2, 5, 16)` (4 head, có cả causal và padding mask), sai lệch tối đa đầu ra là `2.22e-16` và attention weights là `1.11e-16`; phép xoay tuyến tính `PE[1] -> PE[2]` sai lệch `1.11e-16`.\n- **Thí nghiệm 1 (Hoán đổi thứ tự A và B):** Mô hình thiếu PE cho độ lệch logits `5.96e-08` (bất biến hoán vị), còn mô hình có PE lệch rõ rệt `0.0091`.\n- **Thí nghiệm 2 (Phân loại 240 chuỗi \"`A` trước `B`\" vs \"`B` trước `A`\", 20 epoch `AdamW lr=0.01`):** Mô hình không PE chỉ đạt `val_acc = 45.83%` (`val_loss = 1.0173`), còn mô hình có PE đạt `val_acc = 98.33%` (`val_loss = 0.0524`).\n\n## Lỗi thường gặp\n\n- **Ngược quy ước boolean của `nn.MultiheadAttention`:** Trong `nn.MultiheadAttention` (`attn_mask` và `key_padding_mask`), `True` nghĩa là **bị che**, ngược với `F.scaled_dot_product_attention` (`True` = giữ).\n- **Lệch thang đo `Embedding` và `PE`:** Nếu dùng khởi tạo mặc định $\\mathcal{N}(0, 1)$ rồi lại nhân $\\sqrt{d_{\\text{model}}}$, embedding sẽ át hoàn toàn vector `PE` nằm trong $[-1, 1]$.\n- **Quên `.contiguous()` trước `.view(...)` sau `transpose`:** Hoán vị `(N, h, T, d_k) -> (N, T, h, d_k)` làm bộ nhớ không liên tục; phải gọi `.contiguous().view(...)` hoặc `.reshape(...)`.\n- **Dùng `BatchNorm` thay `LayerNorm` hoặc quên `model.eval()`:** `BatchNorm` sai lệch theo độ dài padding; đồng thời vẫn phải bật `model.eval()` + `torch.no_grad()` để tắt Dropout trong MHA và FFN.",
-    "summary": "## Kiến thức cần nhớ\n\n- Positional Encoding phá vỡ tính đồng biến hoán vị của Self-Attention để Transformer phân biệt được thứ tự từ.\n- Multi-Head Attention chiếu `Q, K, V` sang `h` không gian con chiều `d_k = d_model / h`, tính Attention song song rồi nối và chiếu qua $W^O$.\n- Mỗi tầng Transformer ghép `Multi-Head Attention`, `Position-wise FFN` ($d_{\\text{ff}} = 4 d_{\\text{model}}$), kết nối tắt Residual và `LayerNorm(d_model)` (Pre-LN tối ưu ổn định hơn Post-LN).\n- Độ dài đường đi $O(1)$ và khả năng song song hóa giúp Transformer vượt RNN trên chuỗi vừa/dài, với đánh đổi chi phí $O(T^2 d)$ và KV-cache khi suy luận.",
-    "deep": "## Đào sâu: Độ phức tạp $O(T^2 d)$ so với $O(T d^2)$, KV-cache và phép xoay PE\n\nTrong một tầng Transformer chuẩn với chuỗi dài $T$ và chiều ẩn $d = d_{\\text{model}}$, chi phí tính toán phân thành hai nhóm chính: các phép chiếu tuyến tính ($W_Q, W_K, W_V, W_O$ và hai lớp FFN có $d_{\\text{ff}} = 4d$) tiêu tốn $\\Theta(T d^2)$ phép nhân cộng, còn phép tính ma trận điểm tương đồng $QK^\\top$ và nhân trọng số $AV$ tiêu tốn $\\Theta(T^2 d)$ phép tính cùng $\\Theta(T^2)$ bộ nhớ cho mỗi head. Khi đặt cạnh RNN/LSTM (tốn $\\Theta(T d^2)$ phép tính nhưng phải chạy tuần tự $O(T)$ bước không song song hóa được):\n- Nếu $T < d$ (ví dụ câu dưới vài trăm token với $d = 768$), chi phí $T^2 d$ nhỏ hơn $T d^2$, giúp Transformer vừa nhanh hơn vừa có đường truyền $O(1)$.\n- Khi $T \\gg d$ (văn bản hàng chục nghìn token), thành phần bậc hai $O(T^2 d)$ trở thành nút thắt chính về VRAM và độ trễ.\n\nTrong giai đoạn **suy luận tự hồi quy** của các mô hình Decoder-only (như GPT), mỗi lần sinh thêm 1 token mới ở bước $t$, các vector Key và Value của toàn bộ $t-1$ token trước đó không thay đổi (do Causal Mask chỉ cho phép nhìn về quá khứ). Nếu tính lại từ đầu cho cả chuỗi tại mỗi bước, tổng chi phí sinh $T$ token bị đội lên $O(T^3 d)$. Bằng cách lưu trữ bộ đệm **KV-cache** gồm các cặp $(K_{1:t-1}, V_{1:t-1})$ đã tính ở các bước trước, mỗi bước sinh mới chỉ cần chiếu vector cho token hiện tại $q_t, k_t, v_t$, nối $k_t, v_t$ vào cache và tính attention của một truy vấn với $t$ khóa, hạ chi phí toàn chuỗi về $O(T^2 d)$ với bộ nhớ cache tỷ lệ tuyến tính $O(L \\cdot T \\cdot d)$.\n\nCuối cùng, thiết kế hàm `sin`/`cos` của Positional Encoding giúp biểu diễn **vị trí tương đối** dưới dạng phép biến đổi tuyến tính độc lập với `pos`. Đặt $\\omega_i = 10000^{-2i / d_{\\text{model}}}$, với mọi độ dịch cố định $k$, công thức lượng giác tổng góc cho thấy tồn tại ma trận xoay $R(\\omega_i k)$ chỉ phụ thuộc vào $k$:\n\n$$\n\\begin{bmatrix} PE_{(pos+k, 2i)} \\\\ PE_{(pos+k, 2i+1)} \\end{bmatrix}\n=\n\\begin{bmatrix} \\cos(\\omega_i k) & \\sin(\\omega_i k) \\\\ -\\sin(\\omega_i k) & \\cos(\\omega_i k) \\end{bmatrix}\n\\begin{bmatrix} PE_{(pos, 2i)} \\\\ PE_{(pos, 2i+1)} \\end{bmatrix}\n$$\n\nChính tính chất tuyến tính hóa độ dịch này cho phép tầng Attention học cách chú ý đến các token cách nhau $k$ bước một cách nhất quán tại mọi vị trí trong câu.\n\n## Tài liệu tham khảo\n\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (nguồn `d2l`), *Dive into Deep Learning*, Chương 11, Mục 11.5: Multi-Head Attention và Mục 11.7: The Transformer Architecture.\n- Daniel Jurafsky, James H. Martin (nguồn `slp3`), *Speech and Language Processing* (bản thảo web lần xuất bản thứ 3, cập nhật tháng 8/2026), Chương 7: Transformers.\n- PyTorch Documentation (nguồn `pytorch-docs`), *`torch.nn.MultiheadAttention` và `torch.nn.TransformerEncoderLayer` API Reference* (phiên bản v2.13.0+cpu)."
+    "quick": "## Bài toán thực tế\n\nSau khi nắm vững Scaled Dot-Product Attention ở bài `dl-18`, bạn muốn dựng một mạng hoàn chỉnh phân loại chuỗi văn bản hoặc chuỗi sự kiện có độ dài thay đổi (được đệm `<PAD>`) nhưng phụ thuộc chặt vào thứ tự xuất hiện (`token 1 trước 2` khác hẳn `token 2 trước 1`). Nếu chỉ dùng Self-Attention đơn lẻ, mô hình gặp hai hạn chế lớn: hoàn toàn **mù thứ tự** (hoán đổi vị trí hai từ không làm thay đổi tập biểu diễn đầu ra) và chỉ học được một kiểu quan hệ tương đồng duy nhất. Kiến trúc **Transformer** giải quyết trọn vẹn bằng cách ghép **Positional Encoding**, **Multi-Head Attention**, **Position-wise FFN**, **Residual Connection** (`dl-15`) và **LayerNorm** (`dl-13`). Tuy nhiên, khi dùng `nn.MultiheadAttention` và `nn.TransformerEncoderLayer` trong PyTorch, người mới rất dễ vấp phải bẫy đảo ngược quy ước boolean của `key_padding_mask` (`True` = bỏ qua `<PAD>`, ngược hoàn toàn với `F.scaled_dot_product_attention`).\n\n## Lý thuyết đủ dùng\n\nMột khối **Transformer Encoder (Pre-LN)** biến đổi tensor chuỗi `(N, T, d_model)` thành biểu diễn cùng kích thước `(N, T, d_model)` qua bốn mảnh ghép:\n\n1. **Positional Encoding (PE):**\n   - Self-Attention thuần túy là phép toán **đồng biến hoán vị**: nếu không cộng thông tin vị trí vào vector embedding, hai câu đảo thứ tự từ sẽ cho đầu ra y hệt sau bước pooling (`sai lệch = 3.73e-08`).\n   - Mã hóa vị trí hình sin/cos cố định cộng `PE[:, :T, :]` vào đầu vào để phá vỡ đối xứng hoán vị (`sai lệch = 0.1184`).\n2. **Multi-Head Attention (`nn.MultiheadAttention(d_model, nhead, batch_first=True)`):**\n   - Thay vì dùng một phép chiếu duy nhất, mô hình tách `d_model` thành `nhead` đầu song song, mỗi đầu có chiều $d_k = d_{\\text{model}} / h$ (`d_model` bắt buộc chia hết cho `nhead`). Nhờ vậy, một head có thể bám ngữ pháp lân cận trong khi head khác nối phụ thuộc xa.\n   - Gọi `mha(x, x, x, average_attn_weights=False)` trả về trọng số chi tiết từng head có shape `(N, nhead, T, T)`.\n3. **Khối Pre-LN Residual + Position-wise FFN (`nn.TransformerEncoderLayer`):**\n   - Trong mỗi tầng Pre-LN (`norm_first=True`), `LayerNorm` đặt trước cả nhánh MHA lẫn nhánh FFN (`d_model -> dim_feedforward -> d_model`, kích hoạt `gelu`), giúp nhánh cộng tắt thông suốt và huấn luyện ổn định hơn Post-LN (`norm_first=False`).\n4. **Quy ước Mask bắt buộc phân biệt trong PyTorch:**\n   - **Padding mask (`src_key_padding_mask`):** Shape `(N, T)` kiểu `bool`, trong đó **`True` nghĩa là vị trí `<PAD>` bị bỏ qua** (ngược với `attn_mask` bool ở `F.scaled_dot_product_attention`).\n   - **Causal mask (`nn.Transformer.generate_square_subsequent_mask(T)`):** Kết hợp `is_causal=True` để ngăn token hiện tại nhìn thấy token tương lai (`t' > t`).\n\n![Sơ đồ kiến trúc Multi-Head Attention và khối Transformer Pre-LN](/diagrams/dl-19.svg)\n\n**Quan sát hình:** Nửa trái mô tả Multi-Head Attention chiếu `(N, T, d_model)` qua $W_Q, W_K, W_V$, tách thành $h$ head `(N, h, T, d_k)`, chạy Scaled Dot-Product + Mask rồi ghép `Concat + W_O`. Nửa phải minh họa khối Transformer Encoder Pre-LN: cộng `PE` vào embedding, chạy qua hai nhánh `LayerNorm -> MHA` và `LayerNorm -> FFN` kèm các đường nối tắt `+` màu cam.\n\n## Thư viện sử dụng\n\n- `torch.nn` (`nn.MultiheadAttention`, `nn.TransformerEncoderLayer`, `nn.TransformerEncoder`, `nn.Transformer.generate_square_subsequent_mask`, `nn.Embedding`): Lắp ráp khối Transformer Pre-LN, xử lý chuỗi có padding và mặt nạ nhân quả.\n\n## Workflow thực tế\n\n1. **Chuẩn bị đầu vào có vị trí:** Tạo `nn.Embedding(vocab_size, d_model, padding_idx=pad_id)` rồi cộng `SinusoidalPositionalEncoding` (hoặc embedding vị trí học được) để bảo toàn thông tin thứ tự.\n2. **Dựng `TransformerEncoder` với `batch_first=True` và `norm_first=True`:** Đặt `pad_mask = (token_ids == pad_id)` (`True` tại `<PAD>`) truyền qua `src_key_padding_mask=pad_mask`, hoặc truyền thêm `mask=generate_square_subsequent_mask(T), is_causal=True` cho mô hình tự hồi quy.\n3. **Gộp đặc trưng bằng Masked Mean Pooling khi phân loại chuỗi:** Nhân đầu ra `h` với `(~pad_mask).unsqueeze(-1).float()` rồi chia cho số token thật `valid.sum(dim=1).clamp(min=1.0)` trước khi đưa vào tầng `Linear` cuối.",
+    "summary": "## Tổng kết nhanh\n\n- Nếu thiếu Positional Encoding, `nn.MultiheadAttention` có tính đồng biến hoán vị (`sai lệch = 3.73e-08`), làm mô hình mất khả năng phân biệt thứ tự từ.\n- `nn.MultiheadAttention` tách `d_model` thành `nhead` đầu có chiều $d_k = d_{\\text{model}} / h$, trả về đầu ra `(N, T, d_model)` và trọng số từng head `(N, nhead, T, T)`.\n- Trong `nn.TransformerEncoderLayer(..., batch_first=True, norm_first=True)`, cấu hình **Pre-LN** giữ thông mạch kết nối phần dư và truyền `src_key_padding_mask` với **`True` = bỏ qua `<PAD>`**.\n- Để phân loại chuỗi độ dài biến thiên, cần **Masked Mean Pooling** trên các vị trí không phải `<PAD>` để tránh nhiễu từ đệm làm loãng vector đặc trưng.",
+    "practice": "## Giải thích code mẫu theo khối\n\n- **Khối `positional_encoding_and_mha` (`SinusoidalPositionalEncoding`, `inspect_pe_and_mha`):** Lưu bảng sin/cos không học (`register_buffer`) và chứng minh bằng số liệu trên `(1, 5, 16)` (`nhead=4`): khi hoán vị thứ tự 5 token mà thiếu `PE`, đầu ra của `nn.MultiheadAttention` chỉ lệch `3.73e-08` (sai số `float32`); khi cộng `PE`, đầu ra phản ánh thứ tự với độ lệch `0.1184`.\n- **Khối `transformer_encoder_pre_ln` (`inspect_encoder_masks_and_pre_ln`):** Khởi tạo `nn.TransformerEncoder` 2 tầng Pre-LN (`d_model=32, nhead=4, dim_feedforward=64`, tổng `17,088` tham số), kiểm tra `src_key_padding_mask` (`True` ở vị trí `<PAD>`) và chứng minh `generate_square_subsequent_mask(6)` chặn tuyệt đối rò rỉ tương lai (`0.00e+00` ở `t=0..4` khi sửa mạnh token `t=5`).\n- **Khối `sequence_transformer_demo` (`MiniTransformerClassifier`, `train_transformer_classifier_demo`):** Cài đặt trọn vẹn bộ phân loại chuỗi 3 lớp (`17,827` tham số) kết hợp `Embedding(padding_idx=0)`, `PE`, `TransformerEncoder(Pre-LN)`, `Masked Mean Pooling` và `Linear`, huấn luyện 35 epoch `AdamW` trên 240 chuỗi có độ dài khác nhau phụ thuộc thứ tự cặp token.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-19.py` trên CPU:\n\n```text\n=== 1. Positional Encoding và nn.MultiheadAttention(batch_first=True) ===\nMHA output=(1, 5, 16) | weights(avg)=(1, 5, 5) | weights(per-head)=(1, 4, 5, 5)\nThiếu PE -> sai lệch sau hoán vị=3.73e-08 | Có PE -> sai lệch=0.1184\n\n=== 2. nn.TransformerEncoderLayer (Pre-LN) với Padding Mask và Causal Mask ===\nTransformerEncoder (Pre-LN, 2 lớp) output=(2, 6, 32) | params=17,088\nKiểm chứng Causal Mask khi thay đổi token tương lai t=5 -> sai lệch tại t=0..4: 0.00e+00\n\n=== 3. Huấn luyện MiniTransformerClassifier trên chuỗi có <PAD> ===\nMiniTransformerClassifier params=17,827 | Final Train Loss=0.0001 | Val Acc=1.0000\n```\n\nBa kết luận thực nghiệm khẳng định thiết kế:\n1. Chỉ khi cộng `SinusoidalPositionalEncoding`, đầu ra Multi-Head Attention mới thực sự nhạy với hoán vị vị trí (`0.1184` thay vì `3.73e-08`), giúp mạng nhận biết ai đứng trước, ai đứng sau.\n2. Mặt nạ nhân quả (`generate_square_subsequent_mask` + `is_causal=True`) cách ly hoàn toàn các bước quá khứ `t = 0..4` khỏi tác động của token tương lai `t = 5` với sai lệch đúng `0.00e+00`.\n3. `MiniTransformerClassifier` (`17,827` tham số) dùng Pre-LN kết hợp Masked Mean Pooling giải quyết sạch sẽ bài toán phân loại chuỗi có padding và phụ thuộc thứ tự (`Final Train Loss = 0.0001`, `Val Acc = 1.0000`). Trong code mẫu, tham số `enable_nested_tensor=False` được truyền tường minh cho `nn.TransformerEncoder` để tương thích sạch với `norm_first=True` mà không phát `UserWarning`.\n\n## AI Coding Practice\n\nKhi nhờ AI xây dựng khối Transformer bằng PyTorch, hãy chỉ rõ cấu hình Pre-LN, quy ước `key_padding_mask` và Masked Mean Pooling để tránh các lỗi âm thầm:\n\n```text\nHãy viết lớp PreLNTransformerClassifier bằng PyTorch cho chuỗi token_ids (N, T) có <PAD> = 0:\n1. Tạo SinusoidalPositionalEncoding dùng register_buffer('pe', ...) và cộng vào nn.Embedding(vocab_size, d_model, padding_idx=pad_id).\n2. Khởi tạo nn.TransformerEncoderLayer(d_model, nhead, dim_feedforward=4*d_model, activation='gelu', batch_first=True, norm_first=True) và bọc trong nn.TransformerEncoder(..., enable_nested_tensor=False).\n3. Tạo pad_mask = (token_ids == pad_id) (True tại vị trí <PAD>) và truyền vào src_key_padding_mask=pad_mask.\n4. Tính Masked Mean Pooling chỉ trên các token hợp lệ (~pad_mask) trước lớp nn.Linear(d_model, num_classes).\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Lớp `nn.TransformerEncoderLayer` và `nn.MultiheadAttention` có đặt `batch_first=True` và kiểm tra `d_model % nhead == 0` không?\n- [ ] `src_key_padding_mask` có đặt `True` tại vị trí `<PAD>` (`token_ids == pad_id`) chứ không bị đảo ngược sang `token_ids != pad_id` không?\n- [ ] Pooling đầu ra có loại bỏ vị trí `<PAD>` (Masked Mean Pooling kèm `.clamp(min=1.0)` chống chia 0) thay vì `h.mean(dim=1)` không?\n- [ ] Khi suy luận và kiểm tra mask, có gọi `model.eval()` + `torch.no_grad()` để tắt Dropout trong MHA và FFN không?\n\n## Ghi chú triển khai thực tế\n\n- **Ngược quy ước boolean giữa hai API của PyTorch:** Trong `nn.MultiheadAttention` và `nn.TransformerEncoderLayer`, `key_padding_mask` đặt **`True` = bỏ qua `<PAD>`**, ngược hoàn toàn với `F.scaled_dot_product_attention(..., attn_mask=...)` (nơi `True` = cho phép chú ý). Nếu đảo nhầm, mô hình sẽ chỉ chú ý vào các token đệm và mù hoàn toàn nội dung câu thật!\n- **Quên `.contiguous()` trước `.view(...)` khi tự viết Multi-Head Attention:** Sau bước `.transpose(1, 2)` để ghép `(N, h, T, d_k)` về `(N, T, h, d_k)`, vùng nhớ không còn liên tục; cần gọi `.contiguous().view(N, T, d_model)` hoặc `.reshape(N, T, d_model)`.\n- **Độ dài vượt `max_len` hoặc cảnh báo `enable_nested_tensor`:** Với Pre-LN (`norm_first=True`), truyền `enable_nested_tensor=False` vào `nn.TransformerEncoder` giúp giữ log sạch sẽ không cảnh báo. Đồng thời luôn đảm bảo `max_len` trong bảng `PE` lớn hơn độ dài câu tối đa khi suy luận (hoặc chuyển sang RoPE / ALiBi ở các LLM hiện đại).",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### 1. Công thức Sinusoidal Positional Encoding và Multi-Head Attention\n\nXét tensor chuỗi `(N, T, d_model)` với `d_model` chẵn. Với vị trí $\\text{pos} \\in \\{0, \\dots, T-1\\}$ và chỉ số cặp tần số $i \\in \\{0, \\dots, d_{\\text{model}}/2 - 1\\}$:\n\n$$\nPE_{(\\text{pos}, 2i)} = \\sin\\!\\left(\\frac{\\text{pos}}{10000^{2i / d_{\\text{model}}}}\\right), \\qquad PE_{(\\text{pos}, 2i+1)} = \\cos\\!\\left(\\frac{\\text{pos}}{10000^{2i / d_{\\text{model}}}}\\right)\n$$\n\nTrong kiến trúc gốc (Vaswani et al., 2017), đầu vào là $H^{(0)} = \\sqrt{d_{\\text{model}}}\\, E(X) + PE_{0:T}$ (khi embedding khởi tạo với độ lệch chuẩn $1/\\sqrt{d_{\\text{model}}}$ để thang đo cân bằng với biên độ $[-1, 1]$ của sin/cos). Với $h$ head và $d_k = d_v = d_{\\text{model}} / h$:\n\n$$\n\\text{head}_m = \\text{softmax}\\!\\left(\\frac{(Q W_m^Q)(K W_m^K)^\\top}{\\sqrt{d_k}} + M\\right)(V W_m^V), \\qquad \\text{MultiHead}(Q, K, V) = \\operatorname{Concat}(\\text{head}_1, \\dots, \\text{head}_h) W^O\n$$\n\n### 2. Pre-LN vs Post-LN, Position-wise FFN và 3 họ Transformer\n\nMỗi token đi qua mạng truyền thẳng hai lớp độc lập $\\operatorname{FFN}(x) = \\phi(x W_1 + b_1) W_2 + b_2$ (thường chọn $d_{\\text{ff}} = 4\\,d_{\\text{model}}$). Vị trí đặt `LayerNorm` phân thành:\n\n$$\n\\text{Post-LN: } Z = \\operatorname{LayerNorm}\\!\\left(X + \\operatorname{Dropout}(\\operatorname{SubLayer}(X))\\right), \\qquad\n\\text{Pre-LN: } Z = X + \\operatorname{Dropout}\\!\\left(\\operatorname{SubLayer}(\\operatorname{LayerNorm}(X))\\right)\n$$\n\n| Họ Transformer | Cơ chế Attention chính | Bài toán phù hợp nhất | Lưu ý triển khai |\n| --- | --- | --- | --- |\n| **Encoder-only** (BERT) | Self-Attention 2 chiều + Padding Mask | Phân loại văn bản, NER, trích xuất embedding | Chi phí $O(T^2 d)$; tập nhỏ có thể thử TF-IDF + Logistic trước |\n| **Decoder-only** (GPT) | Causal Self-Attention 1 chiều | Sinh văn bản tự hồi quy, hỏi đáp, hoàn thiện mã | Dùng **KV-cache** khi suy luận để tránh tính lại quá khứ |\n| **Encoder-Decoder** (Transformer gốc) | Encoder 2 chiều + Decoder Causal + Cross-Attn | Dịch máy, tóm tắt có ngữ cảnh nguồn cố định | Dùng 2 mask tách biệt cho chuỗi nguồn và chuỗi đích |\n\n### 3. Ví dụ tính tay PE và 2-Head Causal Self-Attention + Add & LayerNorm\n\n- **Sinusoidal PE ($T=3, d_{\\text{model}}=4$):** Với $\\omega_0 = 1$ và $\\omega_1 = 0.01$: `pos=0` cho $[0.0, 1.0, 0.0, 1.0]$; `pos=1` cho $[0.841471, 0.540302, 0.010000, 0.999950]$; `pos=2` cho $[0.909297, -0.416147, 0.019999, 0.999800]$.\n- **2-Head Causal Self-Attention + Residual + LayerNorm:** Với $X = \\begin{bmatrix} 1 & 0 & 0 & 2 \\\\ 0 & 1 & 2 & 0 \\end{bmatrix}$ ($d_{\\text{model}}=4, h=2, d_k=2$, $W^Q=W^K=W^V=W^O=I_4$): token `0` che cột `1` nên $\\text{MHA}[0] = [1.0, 0.0, 0.0, 2.0]$; token `1` có Head 0 cho $[0.330238, 0.669762]$ và Head 1 cho $[1.888386, 0.111614]$. Sau cộng Residual và `LayerNorm` ($\\gamma=\\mathbf{1}, \\beta=\\mathbf{0}, \\epsilon=10^{-5}$), thu được $Z_0 \\approx [0.301511, -0.904532, -0.904532, 1.507554]$ và $Z_1 \\approx [-0.778579, 0.112991, 1.589680, -0.924092]$.\n\n### 4. Độ phức tạp $O(T^2 d)$ vs $O(T d^2)$, KV-cache và phép xoay PE\n\nTrong một tầng Transformer với độ dài $T$ và chiều ẩn $d = d_{\\text{model}}$, các phép chiếu tuyến tính và FFN ($d_{\\text{ff}} = 4d$) tiêu tốn $\\Theta(T d^2)$ phép tính, còn ma trận tương đồng $QK^\\top$ và $AV$ tiêu tốn $\\Theta(T^2 d)$ phép tính cùng $\\Theta(T^2)$ bộ nhớ cho mỗi head. Khi $T < d$, chi phí $T^2 d$ nhỏ hơn $T d^2$ và đường đi phụ thuộc chỉ dài $O(1)$ (song song hoàn toàn, khác hẳn $O(T)$ tuần tự của RNN/LSTM); ngược lại khi $T \\gg d$, thành phần bậc hai $O(T^2 d)$ trở thành nút thắt VRAM.\n\nKhi suy luận tự hồi quy ở các mô hình Decoder-only, nếu tính lại toàn bộ chuỗi ở mỗi bước sẽ tốn $O(T^3 d)$. Lưu đệm **KV-cache** $(K_{1:t-1}, V_{1:t-1})$ chỉ tính thêm $q_t, k_t, v_t$ cho token mới và ghép vào cache, hạ tổng chi phí sinh $T$ token về $O(T^2 d)$ với dung lượng cache $O(L \\cdot T \\cdot d)$. Ngoài ra, do công thức lượng giác tổng góc với $\\omega_i = 10000^{-2i / d_{\\text{model}}}$, độ dịch tương đối $k$ bất kỳ luôn biểu diễn được dưới dạng phép xoay tuyến tính độc lập với `pos`:\n\n$$\n\\begin{bmatrix} PE_{(\\text{pos}+k, 2i)} \\\\ PE_{(\\text{pos}+k, 2i+1)} \\end{bmatrix}\n=\n\\begin{bmatrix} \\cos(\\omega_i k) & \\sin(\\omega_i k) \\\\ -\\sin(\\omega_i k) & \\cos(\\omega_i k) \\end{bmatrix}\n\\begin{bmatrix} PE_{(\\text{pos}, 2i)} \\\\ PE_{(\\text{pos}, 2i+1)} \\end{bmatrix}\n$$\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *`torch.nn.MultiheadAttention` & `torch.nn.TransformerEncoderLayer` Documentation*, https://pytorch.org/docs/stable/nn.html#transformer-layers.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Chương 11: Attention Mechanisms and Transformers, Mục 11.5-11.7), https://d2l.ai/chapter_attention-mechanisms-and-transformers/index.html.\n- Daniel Jurafsky & James H. Martin (`slp3`), *Speech and Language Processing* (Chương 7/10: Transformers), https://web.stanford.edu/~jurafsky/slp3/."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Positional Encoding và Multi-Head Attention",
-        "id": "positional-encoding-va-multi-head-attention"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Khối Transformer (Pre-LN, Post-LN, FFN) và các biến thể",
-        "id": "khoi-transformer-pre-ln-post-ln-ffn-va-cac-bien-the"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "So sánh kiến trúc RNN/LSTM và Transformer",
-        "id": "so-sanh-kien-truc-rnn-lstm-va-transformer"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ tính bằng tay",
-        "id": "vi-du-tinh-bang-tay"
-      },
-      {
-        "level": 2,
-        "text": "Thực hành với PyTorch và thực nghiệm",
-        "id": "thuc-hanh-voi-pytorch-va-thuc-nghiem"
-      },
-      {
-        "level": 2,
-        "text": "Lỗi thường gặp",
-        "id": "loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Độ phức tạp $O(T^2 d)$ so với $O(T d^2)$, KV-cache và phép xoay PE",
-        "id": "dao-sau-do-phuc-tap-o-t-2-d-so-voi-o-t-d-2-kv-cache-va-phep-xoay-pe"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "1. Công thức Sinusoidal Positional Encoding và Multi-Head Attention",
+        "id": "1-cong-thuc-sinusoidal-positional-encoding-va-multi-head-attention"
+      },
+      {
+        "level": 3,
+        "text": "2. Pre-LN vs Post-LN, Position-wise FFN và 3 họ Transformer",
+        "id": "2-pre-ln-vs-post-ln-position-wise-ffn-va-3-ho-transformer"
+      },
+      {
+        "level": 3,
+        "text": "3. Ví dụ tính tay PE và 2-Head Causal Self-Attention + Add & LayerNorm",
+        "id": "3-vi-du-tinh-tay-pe-va-2-head-causal-self-attention-add-layernorm"
+      },
+      {
+        "level": 3,
+        "text": "4. Độ phức tạp $O(T^2 d)$ vs $O(T d^2)$, KV-cache và phép xoay PE",
+        "id": "4-do-phuc-tap-o-t-2-d-vs-o-t-d-2-kv-cache-va-phep-xoay-pe"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 461,
-    "coreWords": 1408,
-    "deepWords": 513,
-    "defaultWords": 1869,
-    "totalWords": 2382,
-    "quickMinutes": 4,
-    "coreMinutes": 13
+    "quickWords": 636,
+    "summaryWords": 115,
+    "practiceWords": 586,
+    "deepWords": 742,
+    "defaultWords": 751,
+    "totalWords": 2079,
+    "quickMinutes": 5,
+    "practiceMinutes": 9,
+    "deepMinutes": 5
   },
   "diagramUrl": "diagrams/dl-19.svg",
   "quizzes": [
@@ -132,7 +166,7 @@
       "type": "true_false",
       "question": "Nếu loại bỏ hoàn toàn Positional Encoding khỏi một khối Transformer Encoder thuần túy (chỉ gồm Multi-Head Self-Attention, Residual, LayerNorm và FFN), mô hình vẫn phân biệt được hai câu có cùng tập token nhưng đảo thứ tự từ.",
       "correctAnswer": false,
-      "explanation": "Sai. Self-Attention, LayerNorm và FFN đều đồng biến hoán vị, nên thiếu Positional Encoding thì hoán đổi vị trí từ chỉ hoán vị vector đầu ra và cho kết quả pooling y hệt."
+      "explanation": "Sai. Self-Attention, LayerNorm và FFN đều đồng biến hoán vị, nên thiếu Positional Encoding thì hoán đổi vị trí từ chỉ hoán vị vector đầu ra (`sai lệch = 3.73e-08`) và không phân biệt được thứ tự."
     },
     {
       "id": "dl-19-q4",
@@ -146,26 +180,100 @@
       ],
       "correctAnswer": 1,
       "explanation": "Cross-Attention dùng $Q$ từ Decoder (dài $T_t$) để truy vấn thông tin từ $K$ và $V$ ở đầu ra Encoder (dài $T_s$), giữ nguyên độ dài $T_t$ của Decoder."
+    },
+    {
+      "id": "dl-19-q5",
+      "type": "single_choice",
+      "question": "Khi dùng `nn.TransformerEncoderLayer(..., batch_first=True, norm_first=True)`, cách truyền `src_key_padding_mask` kiểu `bool` nào là đúng chuẩn PyTorch cho `token_ids` có token đệm `pad_id = 0`?",
+      "options": [
+        "Đặt `src_key_padding_mask = (token_ids != 0)` để giữ token thật bằng `True`",
+        "Không cần truyền mask vì `nn.Embedding(..., padding_idx=0)` tự động ẩn token đệm trong Self-Attention",
+        "Đặt `src_key_padding_mask = (token_ids == 0)` để đánh dấu vị trí `<PAD>` cần bỏ qua bằng `True`",
+        "Đặt `is_causal=True` để thay thế cho padding mask"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Trong `nn.MultiheadAttention` và `nn.TransformerEncoderLayer`, `key_padding_mask` dùng `True` để chỉ vị trí `<PAD>` cần bỏ qua (ngược với `F.scaled_dot_product_attention`)."
     }
   ],
   "exercises": [
     {
       "id": "dl-19-ex1",
-      "title": "Cài đặt Multi-Head Self-Attention từ đầu bằng NumPy",
-      "prompt": "Viết hàm `multi_head_self_attention_numpy(x, w_q, w_k, w_v, w_o, num_heads, causal=False)` thực hiện Multi-Head Self-Attention cho mảng đầu vào `x` kích thước `(N, T, d_model)` bằng NumPy thuần. Các ma trận trọng số `w_q`, `w_k`, `w_v`, `w_o` có kích thước `(d_model, d_model)` và áp dụng theo quy ước `nn.Linear` không có bias (`x @ w.T`). Kiểm tra `x.ndim == 3`, `N >= 1`, `T >= 1`, `num_heads` nguyên dương là ước của `d_model`, và kích thước 4 ma trận trọng số đều bằng `(d_model, d_model)` (ném `ValueError` nếu sai). Khi `causal=True`, che phần tam giác trên nghiêm ngặt (`k > q`) bằng `-np.inf` trước softmax. Trả về bộ đôi `(output, attn_weights)` ở kiểu `float64` với kích thước lần lượt `(N, T, d_model)` và `(N, num_heads, T, T)`, làm tròn 6 chữ số thập phân.",
-      "starterCode": "import numpy as np\n\ndef multi_head_self_attention_numpy(x, w_q, w_k, w_v, w_o, num_heads, causal=False):\n    # Viết code của bạn tại đây\n    pass\n\nx_sample = np.array([[[1.0, 0.0, 0.0, 2.0], [0.0, 1.0, 2.0, 0.0]]], dtype=np.float64)\neye4 = np.eye(4, dtype=np.float64)\nout, weights = multi_head_self_attention_numpy(x_sample, eye4, eye4, eye4, eye4, num_heads=2, causal=True)\nprint('output =', out.tolist())\nprint('head0_token1 =', weights[0, 0, 1].tolist())\nprint('head1_token1 =', weights[0, 1, 1].tolist())",
-      "sampleInput": "x=[[[1,0,0,2],[0,1,2,0]]], w_q=w_k=w_v=w_o=I_4, num_heads=2, causal=True",
-      "sampleOutput": "output = [[[1.0, 0.0, 0.0, 2.0], [0.330238, 0.669762, 1.888386, 0.111614]]]\nhead0_token1 = [0.330238, 0.669762]\nhead1_token1 = [0.055807, 0.944193]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích kích thước head, Pre-LN và quy ước mask của nn.Transformer",
+      "dataset": "Khối TransformerEncoderLayer(d_model=32, nhead=4, norm_first=True)",
+      "prompt": "Đọc thiết kế chuẩn trong bài cho `nn.TransformerEncoderLayer(d_model=32, nhead=4, batch_first=True, norm_first=True)` và hoàn thành `analyze_transformer_block()` trả về:\n1. `'head_dim'`: Chiều `d_k` của mỗi head (`d_model // nhead`).\n2. `'pre_ln_flag'`: Chuỗi `'norm_first=True'`.\n3. `'key_padding_mask_true_means'`: Chuỗi `'ignored (padded)'` mô tả ý nghĩa `True` trong `src_key_padding_mask`.\n4. `'needs_positional_encoding'`: Bool cho biết Transformer có cần cộng PE để phân biệt thứ tự hay không.",
+      "starterCode": "def analyze_transformer_block() -> dict[str, object]:\n    return {\n        \"head_dim\": 0,\n        \"pre_ln_flag\": \"\",\n        \"key_padding_mask_true_means\": \"\",\n        \"needs_positional_encoding\": None,\n    }\n\nprint(analyze_transformer_block())",
+      "sampleInput": "nn.TransformerEncoderLayer(d_model=32, nhead=4, norm_first=True)",
+      "sampleOutput": "{'head_dim': 8, 'pre_ln_flag': 'norm_first=True', 'key_padding_mask_true_means': 'ignored (padded)', 'needs_positional_encoding': True}",
       "hints": [
-        "Kiểm tra điều kiện đầu vào (`x.ndim == 3`, `N >= 1`, `T >= 1`, `num_heads > 0` và `d_model % num_heads == 0`, cùng shape `(d_model, d_model)` cho 4 ma trận trọng số), ném `ValueError` nếu không hợp lệ.",
-        "Chiếu `q_proj = x_arr @ wq_arr.T`, tương tự cho `k_proj`, `v_proj`. Sau đó `reshape(N, T, num_heads, head_dim).transpose(0, 2, 1, 3)` để đưa về dạng `(N, num_heads, T, head_dim)`.",
-        "Tính `scores = np.matmul(q, k.transpose(0, 1, 3, 2)) / np.sqrt(head_dim)`. Nếu `causal=True`, tạo mask `np.triu(np.ones((T, T), dtype=bool), k=1)` và gán `-np.inf` vào `scores`, tính softmax ổn định số học (trừ `np.max`), nhân với `v`, ghép lại thành `(N, T, d_model)` rồi nhân `wo_arr.T`."
+        "Với `d_model=32` chia cho `4` head, mỗi head nhận `32 // 4 = 8` chiều.",
+        "`src_key_padding_mask` đánh dấu `True` tại các token `<PAD>` bị bỏ qua."
       ],
-      "solution": "import numpy as np\n\ndef _stable_softmax(x):\n    shifted = x - np.max(x, axis=-1, keepdims=True)\n    exp_vals = np.exp(shifted)\n    return exp_vals / np.sum(exp_vals, axis=-1, keepdims=True)\n\ndef multi_head_self_attention_numpy(x, w_q, w_k, w_v, w_o, num_heads, causal=False):\n    x_arr = np.asarray(x, dtype=np.float64)\n    wq_arr = np.asarray(w_q, dtype=np.float64)\n    wk_arr = np.asarray(w_k, dtype=np.float64)\n    wv_arr = np.asarray(w_v, dtype=np.float64)\n    wo_arr = np.asarray(w_o, dtype=np.float64)\n    if x_arr.ndim != 3 or x_arr.shape[0] < 1 or x_arr.shape[1] < 1 or x_arr.shape[2] < 1:\n        raise ValueError(\"Đầu vào x phải là mảng 3 chiều (N, T, d_model) với N >= 1, T >= 1, d_model >= 1.\")\n    batch_size, seq_len, d_model = x_arr.shape\n    if isinstance(num_heads, bool) or not isinstance(num_heads, int) or num_heads <= 0 or d_model % num_heads != 0:\n        raise ValueError(f\"num_heads phải là số nguyên dương và là ước của d_model ({d_model}).\")\n    head_dim = d_model // num_heads\n    for name, mat in ((\"w_q\", wq_arr), (\"w_k\", wk_arr), (\"w_v\", wv_arr), (\"w_o\", wo_arr)):\n        if mat.shape != (d_model, d_model):\n            raise ValueError(f\"Ma trận {name} phải có kích thước ({d_model}, {d_model}).\")\n    q_proj = x_arr @ wq_arr.T\n    k_proj = x_arr @ wk_arr.T\n    v_proj = x_arr @ wv_arr.T\n    q = q_proj.reshape(batch_size, seq_len, num_heads, head_dim).transpose(0, 2, 1, 3)\n    k = k_proj.reshape(batch_size, seq_len, num_heads, head_dim).transpose(0, 2, 1, 3)\n    v = v_proj.reshape(batch_size, seq_len, num_heads, head_dim).transpose(0, 2, 1, 3)\n    scores = np.matmul(q, k.transpose(0, 1, 3, 2)) / np.sqrt(float(head_dim))\n    if causal:\n        causal_mask = np.triu(np.ones((seq_len, seq_len), dtype=bool), k=1)\n        scores = np.where(causal_mask[None, None, :, :], -np.inf, scores)\n    attn_weights = _stable_softmax(scores)\n    context = np.matmul(attn_weights, v)\n    concat = context.transpose(0, 2, 1, 3).reshape(batch_size, seq_len, d_model)\n    output = concat @ wo_arr.T\n    return np.round(output, 6), np.round(attn_weights, 6)",
+      "solution": "def analyze_transformer_block() -> dict[str, object]:\n    return {\n        \"head_dim\": 8,\n        \"pre_ln_flag\": \"norm_first=True\",\n        \"key_padding_mask_true_means\": \"ignored (padded)\",\n        \"needs_positional_encoding\": True,\n    }",
+      "explanation": "Bốn thông số này quyết định khả năng chia hết head, độ ổn định Pre-LN, quy ước che padding và việc nhận biết thứ tự token của Transformer.",
       "rubric": [
-        "Kiểm tra đúng các điều kiện đầu vào (tensor 3D (N, T, d_model), num_heads là ước dương của d_model, và kích thước (d_model, d_model) cho 4 ma trận trọng số) bằng ValueError.",
-        "Cài đặt chính xác bước chiếu tuyến tính X @ W^T, tách h head theo dạng (N, h, T, d_k), co giãn bởi 1/sqrt(d_k) và áp dụng causal mask tam giác trên nghiêm ngặt khi causal=True.",
-        "Tính softmax ổn định số học, ghép các head về (N, T, d_model), chiếu qua W_o^T và trả về đúng cặp (output, attn_weights) làm tròn 6 chữ số thập phân."
+        "Tính đúng `head_dim = 8` và xác định đúng `norm_first=True` cho Pre-LN.",
+        "Nắm đúng quy ước `True = ignored (padded)` của `key_padding_mask` và nhu cầu Positional Encoding."
+      ]
+    },
+    {
+      "id": "dl-19-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Xây dựng PreLNTransformerClassifier kèm Masked Mean Pooling",
+      "dataset": "Batch token_ids (2, 5) với pad_id=0",
+      "prompt": "Hoàn thiện lớp `PreLNTransformerClassifier(vocab_size, d_model, nhead, num_classes, max_len=32, pad_id=0)`: kiểm tra `d_model % nhead == 0`, tạo bảng `Sinusoidal` `pe` lưu bằng `register_buffer`, ghép 2 lớp `nn.TransformerEncoderLayer(..., dim_feedforward=d_model*2, dropout=0.0, activation='gelu', batch_first=True, norm_first=True)` vào `nn.TransformerEncoder(..., enable_nested_tensor=False)`. Trong `forward()`, truyền `src_key_padding_mask=(token_ids == self.pad_id)` và thực hiện **Masked Mean Pooling** trên các token hợp lệ trước `nn.Linear(d_model, num_classes)`.",
+      "starterCode": "import math\nimport torch\nimport torch.nn as nn\n\nclass PreLNTransformerClassifier(nn.Module):\n    def __init__(self, vocab_size: int, d_model: int, nhead: int, num_classes: int, max_len: int = 32, pad_id: int = 0) -> None:\n        super().__init__()\n        # Kiểm tra chia hết nhead, đăng ký buffer pe, khởi tạo emb, Pre-LN encoder và head\n        pass\n\n    def forward(self, token_ids: torch.Tensor) -> torch.Tensor:\n        pass\n\ntorch.manual_seed(42)\nclf = PreLNTransformerClassifier(vocab_size=20, d_model=16, nhead=4, num_classes=3, pad_id=0)\nclf.eval()\nwith torch.no_grad():\n    logits = clf(torch.tensor([[1, 5, 7, 0, 0], [3, 4, 8, 9, 0]]))\nprint({\"logits_shape\": tuple(logits.shape), \"params\": sum(p.numel() for p in clf.parameters())})",
+      "sampleInput": "vocab_size=20, d_model=16, nhead=4, num_classes=3, token_ids (2, 5)",
+      "sampleOutput": "{'logits_shape': (2, 3), 'params': 4819}",
+      "hints": [
+        "Công thức tần số `div = torch.exp(torch.arange(0, d_model, 2, dtype=torch.float32) * (-math.log(10000.0) / d_model))` và gán `pe[:, 0::2] = sin`, `pe[:, 1::2] = cos`.",
+        "Masked Mean Pooling: `valid = (~pad_mask).unsqueeze(-1).float(); pooled = (h * valid).sum(dim=1) / valid.sum(dim=1).clamp(min=1.0)`."
+      ],
+      "solution": "class PreLNTransformerClassifier(nn.Module):\n    def __init__(self, vocab_size: int, d_model: int, nhead: int, num_classes: int, max_len: int = 32, pad_id: int = 0) -> None:\n        super().__init__()\n        if d_model % nhead != 0:\n            raise ValueError(\"d_model phải chia hết cho nhead.\")\n        self.pad_id = pad_id\n        self.emb = nn.Embedding(vocab_size, d_model, padding_idx=pad_id)\n        pos = torch.arange(max_len, dtype=torch.float32).unsqueeze(1)\n        div = torch.exp(torch.arange(0, d_model, 2, dtype=torch.float32) * (-math.log(10000.0) / d_model))\n        pe = torch.zeros(max_len, d_model, dtype=torch.float32)\n        pe[:, 0::2] = torch.sin(pos * div)\n        pe[:, 1::2] = torch.cos(pos * div)\n        self.register_buffer(\"pe\", pe.unsqueeze(0))\n        enc_layer = nn.TransformerEncoderLayer(\n            d_model=d_model,\n            nhead=nhead,\n            dim_feedforward=d_model * 2,\n            dropout=0.0,\n            activation=\"gelu\",\n            batch_first=True,\n            norm_first=True,\n        )\n        self.encoder = nn.TransformerEncoder(enc_layer, num_layers=2, enable_nested_tensor=False)\n        self.head = nn.Linear(d_model, num_classes)\n\n    def forward(self, token_ids: torch.Tensor) -> torch.Tensor:\n        pad_mask = token_ids == self.pad_id\n        x = self.emb(token_ids) + self.pe[:, : token_ids.size(1), :]\n        h = self.encoder(x, src_key_padding_mask=pad_mask)\n        valid = (~pad_mask).unsqueeze(-1).float()\n        pooled = (h * valid).sum(dim=1) / valid.sum(dim=1).clamp(min=1.0)\n        return self.head(pooled)",
+      "explanation": "Lớp kết hợp đầy đủ Positional Encoding sin/cos, khối Pre-LN (`norm_first=True`) và Masked Mean Pooling tránh `<PAD>`, cho đúng `4,819` tham số và đầu ra `(2, 3)`.",
+      "rubric": [
+        "Cài đặt chính xác `Sinusoidal` PE bằng `register_buffer` và kiểm tra `d_model % nhead == 0`.",
+        "Truyền đúng `src_key_padding_mask` và thực hiện Masked Mean Pooling loại bỏ `<PAD>`."
+      ]
+    },
+    {
+      "id": "dl-19-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi thiếu batch_first, đảo ngược src_key_padding_mask và sai nhead",
+      "dataset": "token_ids [[1, 2, 0, 0], [3, 4, 5, 0]] với pad_id=0",
+      "prompt": "Đoạn code gợi ý bị 3 lỗi: quên `batch_first=True` trong `TransformerEncoderLayer`, đặt `nhead=3` không chia hết `d_model=16`, và đảo ngược `src_key_padding_mask = (token_ids != pad_id)` (che nhầm token thật thay vì `<PAD>`). Hãy sửa `fixed_transformer_masks(token_ids, pad_id=0)` dùng `d_model=16, nhead=4, dim_feedforward=32, batch_first=True, norm_first=True, seed=42` trả về `out_shape`, `pad_positions_sample0`, `head_dim`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef fixed_transformer_masks(token_ids: torch.Tensor, pad_id: int = 0) -> dict[str, object]:\n    # Sửa d_model=16, nhead=4, batch_first=True và src_key_padding_mask = (token_ids == pad_id)\n    pass\n\nprint(fixed_transformer_masks(torch.tensor([[1, 2, 0, 0], [3, 4, 5, 0]]), pad_id=0))",
+      "sampleInput": "token_ids shape (2, 4), pad_id=0",
+      "sampleOutput": "{'out_shape': (2, 4, 16), 'pad_positions_sample0': 2, 'head_dim': 4}",
+      "hints": [
+        "Trong `TransformerEncoderLayer`, `src_key_padding_mask` đặt `True` ở các phần tử bằng `pad_id`.",
+        "Đặt `enc.eval()` và chạy trong `with torch.no_grad():`."
+      ],
+      "solution": "def fixed_transformer_masks(token_ids: torch.Tensor, pad_id: int = 0) -> dict[str, object]:\n    torch.manual_seed(42)\n    d_model, nhead = 16, 4\n    emb = nn.Embedding(20, d_model, padding_idx=pad_id)\n    enc = nn.TransformerEncoderLayer(\n        d_model=d_model,\n        nhead=nhead,\n        dim_feedforward=32,\n        dropout=0.0,\n        batch_first=True,\n        norm_first=True,\n    )\n    enc.eval()\n    src_key_padding_mask = token_ids == pad_id\n    with torch.no_grad():\n        h = enc(emb(token_ids), src_key_padding_mask=src_key_padding_mask)\n    return {\n        \"out_shape\": tuple(h.shape),\n        \"pad_positions_sample0\": int(src_key_padding_mask[0].sum().item()),\n        \"head_dim\": d_model // nhead,\n    }",
+      "explanation": "Sửa đúng `nhead=4` (chia hết `16`), `batch_first=True` và `token_ids == pad_id` giúp đánh dấu chính xác 2 vị trí `<PAD>` ở mẫu 0 và xuất đầu ra `(2, 4, 16)`.",
+      "rubric": [
+        "Khắc phục đúng `nhead` chia hết `d_model` và bật `batch_first=True`.",
+        "Sửa đúng hướng boolean của `src_key_padding_mask` (`True` = `<PAD>`)."
+      ]
+    },
+    {
+      "id": "dl-19-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Kiểm chứng Causal Mask trong TransformerEncoderLayer chặn rò rỉ tương lai",
+      "dataset": "Tensor chuỗi ngẫu nhiên (2, 6, 16) với nhiễu tại bước cuối t=5",
+      "prompt": "Viết hàm `run_causal_transformer_probe()` khởi tạo (`seed=42`) `nn.TransformerEncoderLayer(d_model=16, nhead=4, dim_feedforward=32, dropout=0.0, batch_first=True, norm_first=True)` ở chế độ `eval()`. Tạo `x = torch.randn(2, 6, 16)` và bản sao `x_mod` cộng thêm `5.0` vào duy nhất bước cuối `t=5`. Truyền cả hai qua tầng Encoder kèm `src_mask=nn.Transformer.generate_square_subsequent_mask(6), is_causal=True` để kiểm chứng sai lệch tối đa ở `t=0..4` (`past_tokens_max_diff`) và biến đổi ở `t=5` (`last_token_changed`).",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef run_causal_transformer_probe() -> dict[str, object]:\n    # Dùng generate_square_subsequent_mask(6) + is_causal=True kiểm chứng cách ly tương lai\n    pass\n\nprint(run_causal_transformer_probe())",
+      "sampleInput": "x (2, 6, 16), sửa đổi token t=5, seed=42",
+      "sampleOutput": "{'out_shape': (2, 6, 16), 'past_tokens_max_diff': 0.0, 'last_token_changed': True}",
+      "hints": [
+        "Gọi `layer(x, src_mask=causal_mask, is_causal=True)` trong `with torch.no_grad():` sau `layer.eval()`.",
+        "So sánh `y_orig[:, :5, :]` với `y_mod[:, :5, :]` để kiểm chứng các vị trí quá khứ bất biến tuyệt đối."
+      ],
+      "solution": "def run_causal_transformer_probe() -> dict[str, object]:\n    torch.manual_seed(42)\n    layer = nn.TransformerEncoderLayer(\n        d_model=16,\n        nhead=4,\n        dim_feedforward=32,\n        dropout=0.0,\n        batch_first=True,\n        norm_first=True,\n    )\n    layer.eval()\n    x = torch.randn(2, 6, 16)\n    x_mod = x.clone()\n    x_mod[:, -1, :] += 5.0\n    causal_mask = nn.Transformer.generate_square_subsequent_mask(6)\n    with torch.no_grad():\n        y_orig = layer(x, src_mask=causal_mask, is_causal=True)\n        y_mod = layer(x_mod, src_mask=causal_mask, is_causal=True)\n    diff_past = float(torch.max(torch.abs(y_orig[:, :5, :] - y_mod[:, :5, :])).item())\n    diff_last = float(torch.max(torch.abs(y_orig[:, 5, :] - y_mod[:, 5, :])).item())\n    return {\n        \"out_shape\": tuple(y_orig.shape),\n        \"past_tokens_max_diff\": round(diff_past, 7),\n        \"last_token_changed\": diff_last > 0.1,\n    }",
+      "explanation": "Thử nghiệm xác nhận Causal Mask chặn hoàn toàn luồng thông tin từ bước tương lai `t=5` quay ngược về `t=0..4` (`past_tokens_max_diff = 0.0`) trong khi chỉ bước `t=5` thay đổi.",
+      "rubric": [
+        "Tạo đúng `generate_square_subsequent_mask(6)` và truyền `is_causal=True`.",
+        "Kiểm chứng đúng hai vế: quá khứ không đổi (`0.0`) và bước cuối thay đổi (`True`)."
       ]
     }
   ],

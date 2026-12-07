@@ -2,14 +2,13 @@
   "id": "dl-11",
   "slug": "weight-init-gradient-problems",
   "course": "deep-learning",
-  "order": 11,
-  "title": "Khởi tạo trọng số và vấn đề triệt tiêu, bùng nổ gradient",
-  "englishTitle": "Weight Initialization and Gradient Problems",
+  "order": 19,
+  "title": "Chuyên sâu: Khởi tạo trọng số Xavier/He và Gradient Flow",
+  "englishTitle": "Optional Deep Dive: Weight Init & Gradient Flow",
   "difficulty": "intermediate",
   "estimatedMinutes": 12,
   "prerequisites": [
-    "dl-07",
-    "dl-10"
+    "dl-07"
   ],
   "tags": [
     "xavier",
@@ -20,82 +19,105 @@
     "d2l",
     "cs231n"
   ],
+  "libraries": [
+    "torch"
+  ],
+  "objectives": [
+    "Hiểu nguyên lý bảo toàn phương sai khởi tạo Xavier/Kaiming và kỹ thuật gradient clipping."
+  ],
   "playground": null,
-  "isSupplementary": false,
+  "isSupplementary": true,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Khởi tạo trọng số** là cách chọn phân phối giá trị ban đầu cho ma trận trọng số $W$ trước khi huấn luyện mạng neural sâu, thay vì đặt toàn bộ bằng `0` hay chọn độ lệch chuẩn tùy ý. Kỹ thuật này phá vỡ tính đối xứng giữa các neuron ngay từ đầu và giữ biên độ tín hiệu lẫn gradient ổn định qua nhiều tầng ẩn, tránh **triệt tiêu gradient** (tầng đầu ngừng học) hoặc **bùng nổ gradient** (tràn số `NaN`).\n\nKhi dữ liệu đi qua $L$ tầng với độ khuếch đại trung bình $c \\neq 1$, tín hiệu biến thiên theo $c^L$: với $c = 0.5$ qua 30 tầng sẽ tụt dưới $10^{-9}$, còn $c = 1.5$ qua 20 tầng phóng đại hơn 3,300 lần. Nếu đặt $W = \\mathbf{0}$, mọi neuron cùng tầng nhận gradient giống hệt nhau vĩnh viễn. Vì vậy ta khởi tạo ngẫu nhiên quanh 0 có kiểm soát phương sai theo `fan_in` ($n_{\\text{in}}$) và `fan_out` ($n_{\\text{out}}$) để giữ $c \\approx 1$; khi gặp đỉnh gradient đột biến, ta dùng **cắt chuẩn gradient (`clip_grad_norm_`)** để co vector gradient về ngưỡng $\\theta_{\\max}$ mà vẫn giữ nguyên hướng tối ưu.\n\n![Sơ đồ lan truyền phương sai, khởi tạo Xavier/He và cắt gradient](/diagrams/dl-11.svg)\n\n**Quan sát hình:** Tín hiệu qua 10 tầng sẽ co rút xuống $10^{-8}$ nếu khởi tạo quá nhỏ, bùng nổ thành `NaN` nếu quá lớn ($c > 1$), còn Xavier/He giữ độ lệch chuẩn kích hoạt ổn định trên cả 10 tầng.\n\n**Công thức cốt lõi:** **Xavier** cân bằng lượt xuôi và ngược cho hàm tuyến tính hoặc Tanh/Sigmoid quanh 0; **He (Kaiming)** nhân đôi phương sai để bù nửa âm bị ReLU cắt về 0:\n\n$$\n\\text{Var}(W)_{\\text{Xavier}} = \\frac{2}{n_{\\text{in}} + n_{\\text{out}}}, \\qquad \\text{Var}(W)_{\\text{He}} = \\frac{2}{n_{\\text{in}}}\n$$\n\n**Khi nào nên sử dụng:**\n\n| Kỹ thuật | Khi nào nên sử dụng | Lưu ý áp dụng |\n| --- | --- | --- |\n| **Xavier (Glorot)** | Lớp tuyến tính, Sigmoid hoặc Tanh | Tính theo trung bình điều hòa $n_{\\text{in}}, n_{\\text{out}}$; yếu dần với ReLU sâu |\n| **He (Kaiming)** | ReLU, LeakyReLU và mạng CNN sâu | Dùng `mode=\"fan_in\"` theo PyTorch; bias luôn khởi tạo `0` |\n| **Gradient Clipping** | RNN hoặc batch nhiễu lớn | Chặn bùng nổ tức thời, không chữa được triệt tiêu gradient |\n\n**Ví dụ đơn giản:** Với `nn.Linear(128, 64)` nhận batch `(16, 128)` (`fan_in=128, fan_out=64`), khởi tạo He cho trọng số `(64, 128)` có độ lệch chuẩn $\\sqrt{2/128} = 0.125$. Trong mạng ReLU 10 tầng (`width=256`), He giữ độ lệch chuẩn kích hoạt quanh `0.76` đến `0.89`, còn `std=0.2` làm tầng 10 vọt lên `3138.9`.",
-    "core": "## Phá vỡ đối xứng và định cỡ phương sai\n\nKế thừa quy tắc dây chuyền từ bài `dl-07` và tốc độ cập nhật theo gradient ở `dl-10`, việc chọn điểm xuất phát cho ma trận trọng số $W \\in \\mathbb{R}^{n_{\\text{out}} \\times n_{\\text{in}}}$ cần đáp ứng hai điều kiện:\n\n1. **Phá vỡ tính đối xứng (Symmetry Breaking):** Nếu khởi tạo $W^{(1)} = \\mathbf{0}$ và $b^{(1)} = \\mathbf{0}$, mọi neuron trong cùng tầng ẩn tạo ra cùng tiền kích hoạt và cùng đạo hàm. Ví dụ với hai neuron ẩn và $\\frac{\\partial L}{\\partial \\hat{y}} = 1$, $W^{(2)} = [0.5, 0.5]$, $x = [1, 2]^\\top$, cả hai hàng của $\\frac{\\partial L}{\\partial W^{(1)}}$ cùng bằng $[0.5, 1.0]$ và mãi mãi cập nhật thành bản sao giống hệt nhau. Chỉ bias mới nên khởi tạo bằng 0.\n2. **Bảo toàn phương sai qua nhiều tầng:** Với đầu vào có kỳ vọng 0, phương sai $\\sigma_h^2$ và trọng số độc lập có phương sai $\\sigma_w^2$, phương sai trước kích hoạt là $\\text{Var}(z_i) = n_{\\text{in}} \\sigma_w^2 \\sigma_h^2$. Đặt $n_{\\text{in}} \\sigma_w^2 = 1$ bảo toàn tín hiệu ở lượt xuôi, còn $n_{\\text{out}} \\sigma_w^2 = 1$ bảo toàn gradient ở lượt ngược.\n\n## Khởi tạo Xavier, khởi tạo He và quy ước tensor\n\nĐể dung hòa lượt xuôi và lượt ngược cho hàm kích hoạt tuyến tính hoặc Tanh/Sigmoid quanh 0, **Xavier (Glorot)** lấy trung bình điều hòa hai điều kiện trên; riêng với **ReLU**, do hàm triệt tiêu nửa âm khiến $\\mathbb{E}[a^2] = \\frac{1}{2}\\text{Var}(z)$, **He (Kaiming)** nhân đôi phương sai theo `fan_in`:\n\n$$\n\\text{Var}(W)_{\\text{Xavier}} = \\frac{2}{n_{\\text{in}} + n_{\\text{out}}}, \\qquad \\text{Var}(W)_{\\text{He}} = \\frac{2}{n_{\\text{in}}}\n$$\n\nVới phân phối đều $\\mathcal{U}(-a, a)$, cận tương ứng là $a_{\\text{Xavier}} = \\sqrt{\\frac{6}{n_{\\text{in}} + n_{\\text{out}}}}$ và $a_{\\text{He}} = \\sqrt{\\frac{6}{n_{\\text{in}}}}$. Chẳng hạn với tầng `nn.Linear(128, 64)`, độ lệch chuẩn là $\\sigma_{\\text{Xavier}} = \\sqrt{2 / 192} \\approx 0.102062$ và $\\sigma_{\\text{He}} = \\sqrt{2 / 128} = 0.125000$ (lớn hơn khoảng 1.225 lần).\n\nCách tính `fan_in` ($n_{\\text{in}}$) và `fan_out` ($n_{\\text{out}}$) phụ thuộc trực tiếp vào quy ước tensor trong PyTorch:\n- **Dữ liệu bảng / MLP `(N, d)`:** Lớp `nn.Linear(d_in, d_out)` lưu `weight` dạng `(d_out, d_in)`, nên `fan_in = d_in` và `fan_out = d_out`.\n- **Ảnh 2D / CNN `(N, C, H, W)`:** Lớp `nn.Conv2d(C_in, C_out, (k_h, k_w))` lưu kernel dạng `(C_out, C_in, k_h, k_w)`, nên `fan_in = C_in * k_h * k_w` và `fan_out = C_out * k_h * k_w`.\n- **Chuỗi / Transformer `(N, T, d_model)`:** Lớp `nn.Linear(d_model, d_ff)` chiếu độc lập trên trục cuối cho mọi bước thời gian, nên `fan_in = d_model` và `fan_out = d_ff`.\n\n## Cắt gradient theo chuẩn L2 toàn cục\n\nTrong các mô hình chuỗi (như RNN) hoặc khi gặp batch ngoại lai, gradient vẫn có thể tăng vọt dù đã khởi tạo đúng. Ta ghép mọi tensor gradient thành vector $\\mathbf{g}$ và kiểm tra chuẩn Euclid toàn cục $\\lVert \\mathbf{g} \\rVert_2$:\n\n$$\n\\mathbf{g} \\leftarrow\n\\begin{cases}\n\\dfrac{\\theta_{\\max}}{\\lVert \\mathbf{g} \\rVert_2} \\mathbf{g}, & \\text{nếu } \\lVert \\mathbf{g} \\rVert_2 > \\theta_{\\max} \\\\\n\\mathbf{g}, & \\text{ngược lại}\n\\end{cases}\n$$\n\nVí dụ với hai tensor gradient $g_1 = \\begin{bmatrix} 3 & 0 \\\\ 0 & 4 \\end{bmatrix}$ và $g_2 = [12]$ tại ngưỡng $\\theta_{\\max} = 2.6$, ta có $\\lVert \\mathbf{g} \\rVert_2 = \\sqrt{9 + 16 + 144} = 13.0 > 2.6$. Hệ số co là $2.6 / 13.0 = 0.2$, đưa gradient về $g_1^{\\text{clipped}} = \\begin{bmatrix} 0.6 & 0 \\\\ 0 & 0.8 \\end{bmatrix}$ và $g_2^{\\text{clipped}} = [2.4]$ với chuẩn mới đúng bằng $2.6$ và độ tương đồng cosine bằng `1.0`.\n\n## Thực hành với PyTorch và thực nghiệm\n\nĐoạn trích dưới đây từ `examples/deep-learning/dl-11.py` minh họa cách khởi tạo chuẩn theo từng hàm kích hoạt trên mạng 10 tầng (`width=256`, `N=512`) và theo dõi độ lệch chuẩn kích hoạt ở lượt xuôi lẫn chuẩn gradient ở lượt ngược:\n\n```python\nfor _ in range(num_layers):\n    lin = nn.Linear(width, width, bias=False)\n    if init_mode == \"xavier\":\n        nn.init.xavier_normal_(lin.weight, gain=1.0)\n    elif init_mode == \"he\":\n        nn.init.kaiming_normal_(lin.weight, mode=\"fan_in\", nonlinearity=\"relu\")\n    layers.append(lin)\n    layers.append(act_cls())\n\nact_stds: list[float] = []\nh = X\nfor idx in range(0, len(layers), 2):\n    h = layers[idx + 1](layers[idx](h))\n    act_stds.append(float(h.detach().std().item()))\n\nloss = 0.5 * torch.mean((h - y_target) ** 2)\nloss.backward()\ngrad_norms = [float(layers[idx].weight.grad.norm(2).item()) for idx in range(0, len(layers), 2)]\n```\n\nKết quả chạy thực tế trên CPU với `SEED = 42` (`torch.manual_seed(SEED)` cố định bộ sinh ngẫu nhiên trên CPU hiện tại, nhưng tính tất định tuyệt đối giữa các backend phần cứng khác nhau không được đảm bảo):\n- **Mạng 10 tầng (`width=256`):** Tanh + `std=0.01` làm `act_std` rơi xuống `1.0845e-08` và `grad_norm` tầng 1 còn `2.9563e-09`. Tanh + **Xavier** giữ `grad_norm` cân bằng giữa L1 (`1.3488e-02`) và L10 (`1.3718e-02`). Với ReLU, **He Normal** giữ `act_std` ổn định quanh `0.76` đến `0.89` trên cả 10 tầng, còn `std=0.2` làm `act_std` bùng nổ lên `3138.9` và gradient vọt lên `4.8796e+06`.\n- **Cắt gradient trên chuỗi 20 tầng (`scale=1.25`):** Chuẩn trước cắt `53831.3828` được đưa về đúng `1.0000` sau `clip_grad_norm_(..., max_norm=1.0)` với `cosine_similarity = 1.000000`.\n- **Huấn luyện MLP ReLU 6 tầng (120 epoch SGD, `lr=0.1`):** Nhánh `std=0.01` kẹt ở loss `0.6931` (`50.0%`), Xavier đạt `100.0%` (loss `0.0281`), còn **He Normal** có gradient tầng 1 khỏe gấp hơn 12 lần Xavier (`2.0874e-01` so với `1.6585e-02`) và đạt loss thấp nhất `0.0096`.\n\n## Khi nào can thiệp khởi tạo và cắt gradient\n\nMặc định PyTorch dùng biến thể Kaiming Uniform cho `nn.Linear` và `nn.Conv2d`, nên trong đa số mạng ReLU cơ bản bạn không cần viết lại khởi tạo thủ công. Tuy nhiên, hãy chủ động cấu hình trong bốn tình huống thực tế:\n\n- **Mạng dùng Tanh, Sigmoid hoặc tầng chiếu tuyến tính:** Gọi `nn.init.xavier_normal_` hoặc `nn.init.xavier_uniform_` vì khởi tạo Kaiming mặc định có phương sai lớn hơn mức cân bằng của Tanh.\n- **Mạng ReLU sâu không có BatchNorm hoặc LayerNorm:** Gọi `nn.init.kaiming_normal_(w, mode=\"fan_in\", nonlinearity=\"relu\")` và luôn đặt `bias` bằng `0.0` để tránh suy hao tín hiệu sớm.\n- **Chuỗi dài trên RNN, LSTM, GRU hoặc Transformer:** Gắn `torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)` ngay sau `loss.backward()` như lớp bảo vệ bắt buộc.\n- **Mất mát dao động mạnh hoặc xuất hiện `NaN`:** Theo dõi chuẩn gradient L2 ở từng epoch trước khi giảm `lr`; trước khi chạy lâu trên mô hình mới, cho một mini-batch qua lượt xuôi/ngược để kiểm tra độ lệch chuẩn kích hoạt ở mọi tầng không rơi về $10^{-8}$ hay vọt quá $10^{4}$.\n\n## Lỗi thường gặp\n\n- **Khởi tạo toàn bộ trọng số bằng 0:** Phá hủy sự đa dạng đặc trưng vì mọi neuron trong cùng lớp ẩn nhận gradient giống hệt nhau.\n- **Đặt `clip_grad_norm_` sai vị trí trong vòng lặp:** Phải gọi ngay **sau** `loss.backward()` và **trước** `optimizer.step()`. Nếu dùng mixed precision `GradScaler`, phải gọi `scaler.unscale_(optimizer)` trước khi cắt.\n- **Nhầm `clip_grad_norm_` với `clip_grad_value_`:** `clip_grad_value_` kẹp từng tọa độ nên làm méo hướng vector gradient, còn `clip_grad_norm_` co đều theo chuẩn L2 nên giữ nguyên hướng.\n- **Kỳ vọng cắt gradient chữa được triệt tiêu gradient:** Gradient clipping chỉ chặn đỉnh quá lớn, không khuếch đại gradient quá nhỏ.",
-    "summary": "## Kiến thức cần nhớ\n\n- Phải khởi tạo ngẫu nhiên quanh 0 để phá vỡ tính đối xứng giữa các neuron; chỉ `bias` mới đặt bằng 0.\n- Độ khuếch đại mỗi tầng $c \\neq 1$ tích lũy theo hàm mũ $c^L$, gây triệt tiêu ($c < 1$) hoặc bùng nổ gradient ($c > 1$).\n- Dùng **Xavier** ($\\text{Var}(W) = \\frac{2}{n_{\\text{in}} + n_{\\text{out}}}$) cho Tanh/Sigmoid/tuyến tính và **He** ($\\text{Var}(W) = \\frac{2}{n_{\\text{in}}}$) cho ReLU.\n- Công thức `fan_in` phụ thuộc kiến trúc: `d_in` cho `Linear`, `C_in * k_h * k_w` cho `Conv2d`, và `d_model` trên trục cuối cho chuỗi.\n- `clip_grad_norm_` đặt sau `backward()` và trước `step()` giúp chặn bùng nổ gradient mà bảo toàn hướng cập nhật.",
-    "deep": "## Đào sâu: Chứng minh lan truyền phương sai cho Xavier và He\n\nXét một tầng tuyến tính không có bias $z^{(l)} = W^{(l)} h^{(l-1)}$ với $W^{(l)} \\in \\mathbb{R}^{n_{\\text{out}} \\times n_{\\text{in}}}$, trong đó $h^{(l-1)}$ và các trọng số $W^{(l)}_{ij}$ độc lập thống kê, có kỳ vọng bằng 0. Lấy phương sai từng phần tử $z_i^{(l)} = \\sum_{j=1}^{n_{\\text{in}}} W_{ij}^{(l)} h_j^{(l-1)}$:\n\n$$\n\\text{Var}\\!\\left(z_i^{(l)}\\right) = \\sum_{j=1}^{n_{\\text{in}}} \\text{Var}\\!\\left(W_{ij}^{(l)} h_j^{(l-1)}\\right) = \\sum_{j=1}^{n_{\\text{in}}} \\mathbb{E}\\!\\left[\\left(W_{ij}^{(l)}\\right)^2\\right] \\mathbb{E}\\!\\left[\\left(h_j^{(l-1)}\\right)^2\\right] = n_{\\text{in}} \\sigma_w^2 \\, \\mathbb{E}\\!\\left[\\left(h_j^{(l-1)}\\right)^2\\right]\n$$\n\nVới **hàm kích hoạt tuyến tính hoặc Tanh quanh 0** ($g(z) \\approx z$), ta có $h^{(l-1)} \\approx z^{(l-1)}$ có kỳ vọng 0 nên $\\mathbb{E}[(h_j^{(l-1)})^2] = \\text{Var}(z_j^{(l-1)})$. Để phương sai không đổi qua $L$ tầng ở lượt xuôi, ta cần $n_{\\text{in}} \\sigma_w^2 = 1$. Ở lượt ngược, gradient $\\frac{\\partial L}{\\partial h^{(l-1)}} = (W^{(l)})^\\top \\frac{\\partial L}{\\partial z^{(l)}}$ lấy tổng trên $n_{\\text{out}}$ phần tử, nên điều kiện bảo toàn phương sai gradient là $n_{\\text{out}} \\sigma_w^2 = 1$. Trung bình điều hòa của hai điều kiện dẫn tới công thức Glorot/Xavier: $\\sigma_w^2 = \\frac{2}{n_{\\text{in}} + n_{\\text{out}}}$.\n\nVới **ReLU** ($h = \\max(0, z)$), giả sử trọng số phân phối đối xứng quanh 0 nên tiền kích hoạt $z^{(l-1)}$ cũng đối xứng quanh 0. Khi đó $\\mathbb{E}[h^{(l-1)}] \\neq 0$, vì vậy không thể thay $\\mathbb{E}[(h^{(l-1)})^2]$ bằng $\\text{Var}(h^{(l-1)})$ mà phải tính trực tiếp mô-men bậc hai:\n\n$$\n\\mathbb{E}\\!\\left[\\left(h_j^{(l-1)}\\right)^2\\right] = \\int_0^\\infty z^2 p(z)\\,dz = \\frac{1}{2} \\int_{-\\infty}^\\infty z^2 p(z)\\,dz = \\frac{1}{2}\\text{Var}\\!\\left(z_j^{(l-1)}\\right)\n$$\n\nThay kết quả này vào phương trình lan truyền ban đầu, ta thu được $\\text{Var}(z_i^{(l)}) = \\frac{1}{2} n_{\\text{in}} \\sigma_w^2 \\text{Var}(z_j^{(l-1)})$. Muốn tích phương sai qua mọi tầng bằng 1 thì bắt buộc $\\frac{1}{2} n_{\\text{in}} \\sigma_w^2 = 1$, tức $\\sigma_w^2 = \\frac{2}{n_{\\text{in}}}$. Ở chiều ngược lại, vì một nửa các neuron ReLU bị tắt (đạo hàm bằng 0), lập luận đối xứng cũng cho $\\sigma_w^2 = \\frac{2}{n_{\\text{out}}}$; He et al. (2015) chỉ ra dùng một trong hai dạng (mặc định `fan_in` trong PyTorch) đã đủ giữ tích hệ số qua nhiều tầng không suy giảm.\n\n## Tài liệu tham khảo\n\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (nguồn `d2l`), *Dive into Deep Learning*, Chương 5, Mục 5.4: Numerical Stability and Initialization.\n- Stanford University (nguồn `cs231n`), *CS231n: Deep Learning for Computer Vision*, Module: Training Neural Networks I (Weight Initialization và Batch Normalization).\n- Xavier Glorot và Yoshua Bengio (2010), *Understanding the difficulty of training deep feedforward neural networks*, AISTATS.\n- Kaiming He, Xiangyu Zhang, Shaoqing Ren, Jian Sun (2015), *Delving Deep into Rectifiers: Surpassing Human-Level Performance on ImageNet Classification*, ICCV."
+    "quick": "## Bài toán thực tế\n\nKhi xây dựng một mạng neural sâu `6` đến `10` tầng mà chọn cách khởi tạo tùy tiện, tín hiệu ở lượt xuôi lẫn gradient ở lượt ngược lập tức mất kiểm soát theo hàm mũ độ sâu $c^L$. Cụ thể, trong thực nghiệm trên mạng 10 tầng (`width=256`): khởi tạo `std=0.01` làm độ lệch chuẩn kích hoạt ở tầng 10 tụt xuống `1.0845e-08` (khiến mạng ReLU 6 tầng kẹt cứng ở mức đoán mù `50.0%`, `loss=0.6931`), khởi tạo `std=0.2` làm tầng 10 bùng nổ lên `3.1389e+03` với chuẩn gradient `4.8796e+06`, còn đặt toàn bộ $W = \\mathbf{0}$ làm mọi neuron cùng tầng nhận gradient giống hệt nhau (`max|grad_row0 - grad_row1| = 0.0`) và mãi là bản sao vô dụng. Bài học này trình bày chuẩn khởi tạo **Xavier**, **He (Kaiming)** theo từng quy ước tensor và cách dùng **Gradient Clipping (`clip_grad_norm_`)** để bảo toàn dòng chảy gradient.\n\n## Lý thuyết đủ dùng\n\nViệc chọn phân phối khởi tạo cho ma trận trọng số $W \\in \\mathbb{R}^{n_{\\text{out}} \\times n_{\\text{in}}}$ phải giải quyết đồng thời hai vấn đề:\n\n1. **Phá vỡ tính đối xứng (Symmetry Breaking):** Nếu đặt $W^{(l)} = \\mathbf{0}$, mọi neuron trong cùng tầng ẩn tạo ra giá trị kích hoạt và đạo hàm giống hệt nhau nên không thể tách ra học các đặc trưng khác nhau. Chỉ vector `bias` mới nên khởi tạo bằng `0`, còn ma trận trọng số bắt buộc lấy mẫu ngẫu nhiên quanh `0`.\n2. **Bảo toàn phương sai qua nhiều tầng (Xavier vs He):** Khi độ khuếch đại trung bình mỗi tầng là $c \\neq 1$, tín hiệu qua $L$ tầng biến thiên theo $c^L$. **Xavier (Glorot)** cân bằng lượt xuôi ($n_{\\text{in}}\\sigma_w^2 = 1$) và lượt ngược ($n_{\\text{out}}\\sigma_w^2 = 1$) cho hàm tuyến tính, Sigmoid hoặc Tanh quanh `0`; riêng **He (Kaiming)** nhân đôi phương sai để bù việc `ReLU` cắt bỏ nửa âm của phân phối đối xứng:\n   $$\n   \\text{Var}(W)_{\\text{Xavier}} = \\frac{2}{n_{\\text{in}} + n_{\\text{out}}}, \\qquad \\text{Var}(W)_{\\text{He}} = \\frac{2}{n_{\\text{in}}}\n   $$\n   Với phân phối đều $\\mathcal{U}(-a, a)$, cận tương ứng là $a_{\\text{Xavier}} = \\sqrt{\\frac{6}{n_{\\text{in}} + n_{\\text{out}}}}$ và $a_{\\text{He}} = \\sqrt{\\frac{6}{n_{\\text{in}}}}$.\n3. **Tính `fan_in` và `fan_out` theo quy ước Tensor:**\n   - Bảng / MLP `(N, d)`: `nn.Linear(d_in, d_out)` có `weight` shape `(d_out, d_in)` nên `fan_in = d_in`, `fan_out = d_out`.\n   - Ảnh 2D / CNN `(N, C, H, W)`: `nn.Conv2d(C_in, C_out, (k_h, k_w))` có `weight` shape `(C_out, C_in, k_h, k_w)` nên `fan_in = C_in * k_h * k_w`, `fan_out = C_out * k_h * k_w`.\n   - Chuỗi / Transformer `(N, T, d_model)`: `nn.Linear(d_model, d_ff)` chiếu trên trục cuối nên `fan_in = d_model`, `fan_out = d_ff`.\n4. **Cắt chuẩn L2 toàn cục (`clip_grad_norm_`):** Với các mạng chuỗi hoặc batch ngoại lai khiến chuẩn Euclid toàn cục $\\lVert \\mathbf{g} \\rVert_2$ tăng vọt, ta co toàn bộ vector gradient về ngưỡng $\\theta_{\\max}$ để chặn bùng nổ mà giữ nguyên hướng cập nhật (`cosine_similarity = 1.0`):\n   $$\n   \\mathbf{g} \\leftarrow\n   \\begin{cases}\n   \\dfrac{\\theta_{\\max}}{\\lVert \\mathbf{g} \\rVert_2} \\mathbf{g}, & \\text{nếu } \\lVert \\mathbf{g} \\rVert_2 > \\theta_{\\max} \\\\\n   \\mathbf{g}, & \\text{ngược lại}\n   \\end{cases}\n   $$\n\n| Kỹ thuật | Khi nào nên sử dụng | Lưu ý áp dụng |\n| :--- | :--- | :--- |\n| **Xavier (Glorot)** | Lớp tuyến tính, Sigmoid hoặc Tanh | Tính theo trung bình điều hòa $n_{\\text{in}}, n_{\\text{out}}$; yếu dần với ReLU sâu |\n| **He (Kaiming)** | ReLU, LeakyReLU và mạng CNN sâu | Dùng `mode=\"fan_in\"` theo PyTorch; luôn đặt `bias = 0` |\n| **Gradient Clipping (`clip_grad_norm_`)** | RNN, LSTM, Transformer hoặc batch nhiễu lớn | Đặt **sau** `loss.backward()` và **trước** `optimizer.step()`; không chữa được triệt tiêu gradient |\n\n![Sơ đồ lan truyền phương sai, khởi tạo Xavier/He và cắt gradient](/diagrams/dl-11.svg)\n\n**Quan sát hình:** Ba khung minh họa sự thay đổi độ lớn tín hiệu qua 10 tầng (`L1 -> L10`): khung trái (`c < 1`) bị triệt tiêu dần xuống `std ~ 1e-8` khiến tầng đầu ngừng học; khung giữa (`c ~ 1`) dùng Xavier/He giữ biên độ ổn định quanh `std ~ 0.8`; khung phải (`c > 1`) làm tín hiệu phình to tới tràn số `NaN`, được kiểm soát tức thời bằng phép co chuẩn L2 toàn cục `g <- (max_norm / ||g||_2) * g`.\n\n## Thư viện sử dụng\n\n- `torch.nn.init` (`xavier_normal_`, `xavier_uniform_`, `kaiming_normal_`, `zeros_`, `normal_`, `_calculate_fan_in_and_fan_out`): Khởi tạo trọng số theo phân phối chuẩn hoặc đều khớp đúng `fan_in`/`fan_out` của từng tầng; mặc định PyTorch đã dùng Kaiming Uniform cho `nn.Linear` và `nn.Conv2d`.\n- `torch.nn.utils.clip_grad_norm_`: Tính chuẩn L2 gộp trên toàn bộ `parameters()`, trả về chuẩn trước cắt và nhân đều nếu vượt `max_norm` (ưu tiên hơn `clip_grad_value_` vốn bẻ lệch hướng gradient).\n- `numpy`: Kiểm chứng công thức độ lệch chuẩn lý thuyết và mô phỏng phép cắt chuẩn L2 thuần số học.\n\n## Workflow thực tế\n\n1. **Giữ mặc định PyTorch cho mạng ReLU chuẩn và can thiệp khi đổi hàm kích hoạt:** Dùng `nn.init.xavier_normal_` cho nhánh Tanh/Sigmoid/chiếu tuyến tính, và `nn.init.kaiming_normal_(w, mode=\"fan_in\", nonlinearity=\"relu\")` kèm `zeros_(bias)` cho mạng ReLU sâu không có `BatchNorm`/`LayerNorm`.\n2. **Kiểm tra độ lệch chuẩn kích hoạt và gradient trên 1 mini-batch đầu tiên:** Trước khi train dài, chạy thử lượt xuôi/ngược trên một batch để chắc chắn `act_std` ở tầng cuối không tụt dưới $10^{-6}$ hay vọt quá $10^3$.\n3. **Đặt `clip_grad_norm_` đúng vị trí trong vòng lặp:** Gọi `torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)` ngay **sau** `loss.backward()` và **trước** `optimizer.step()` (nếu dùng `GradScaler` mixed precision thì gọi `scaler.unscale_(optimizer)` trước khi cắt).",
+    "summary": "## Tổng kết nhanh\n\n- Tuyệt đối không khởi tạo toàn bộ trọng số bằng `0` vì làm mọi neuron cùng tầng nhận gradient giống hệt nhau; chỉ khởi tạo `bias = 0`.\n- Hệ số khuếch đại $c \\neq 1$ tích lũy theo $c^L$: `std` quá nhỏ gây triệt tiêu gradient (`1e-8`), quá lớn gây bùng nổ tràn số (`NaN`).\n- Dùng **Xavier** ($\\text{Var}(W) = \\frac{2}{n_{\\text{in}} + n_{\\text{out}}}$) cho Tanh/Sigmoid/tuyến tính và **He** ($\\text{Var}(W) = \\frac{2}{n_{\\text{in}}}$) cho ReLU.\n- Công thức `fan_in` gắn liền cấu trúc: `d_in` cho `Linear`, `C_in * k_h * k_w` cho `Conv2d` và `d_model` trên trục cuối cho chuỗi.\n- `clip_grad_norm_` đặt sau `backward()` và trước `step()` chặn đứng bùng nổ gradient mà giữ nguyên hướng cập nhật (`cosine_similarity = 1.0`).",
+    "practice": "## Giải thích code mẫu theo khối\n\nToàn bộ mã nguồn thực thi nằm tại `examples/deep-learning/dl-11.py`, tổ chức thành 4 thí nghiệm kiểm chứng độc lập:\n\n- **Khối `symmetry_breaking` (`demonstrate_symmetry_breaking`):** Xây dựng mạng `Linear(3, 3) -> Tanh -> Linear(3, 1)` và đối chiếu hai cách khởi tạo: `zero_init` (đặt toàn bộ `weight` tầng 1 bằng `0`) và `random_init` (`normal(0, 0.5)`). Sau `loss.backward()`, hàm đo `max|grad_row0 - grad_row1|` để chứng minh khởi tạo `0` khóa chặt các hàng của `grad_W1` giống nhau tuyệt đối.\n- **Khối `activation_variance_flow` (`_measure_10_layer_flow`, `demonstrate_variance_flow`):** Dựng mạng `10` tầng (`width=256`, `batch_size=512`, `bias=False`) chạy qua 6 cặp cấu hình (`Tanh + std=0.01`, `Tanh + std=1.0`, `Tanh + Xavier`, `ReLU + Xavier`, `ReLU + He`, `ReLU + std=0.2`), ghi nhận độ lệch chuẩn kích hoạt `act_std` ở tầng `L1, L5, L10` và chuẩn gradient `grad_norm` ở tầng `L1, L10`.\n- **Khối `init_and_clipping_pytorch` (`demonstrate_shapes_and_clipping`):** Kiểm chứng `_calculate_fan_in_and_fan_out` và độ lệch chuẩn thực nghiệm so với lý thuyết cho cả 3 loại dữ liệu bảng `(16, 128)`, ảnh `(4, 3, 8, 8)` và chuỗi `(4, 12, 64)`, sau đó mô phỏng chuỗi tuyến tính sâu `T=20` hệ số `1.25` ($1.25^{20} \\approx 86.74$) để kiểm tra `clip_grad_norm_(..., max_norm=1.0)` và đo `cosine_similarity`.\n- **Khối `training_comparison` (`_make_concentric_rings`, `_build_deep_relu_classifier`, `demonstrate_training_convergence`):** Tạo `400` điểm hai vòng tròn đồng tâm và huấn luyện mạng `ReLU` 6 tầng (`width=64`, `120` epochs `SGD lr=0.1`) với ba chiến lược `std=0.01`, `Xavier Normal` và `He Normal`.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-11.py` trên CPU:\n\n```text\n=== 1. PHÁ VỠ TÍNH ĐỐI XỨNG (SYMMETRY BREAKING) ===\n[zero_init] Loss = 0.250000 | max|grad_row0 - grad_row1| = 0.000000e+00\n  grad_W1 (shape (3, 3)):\n[[ 0.0125  0.025  -0.1375]\n [ 0.0125  0.025  -0.1375]\n [ 0.0125  0.025  -0.1375]]\n[random_init] Loss = 0.248608 | max|grad_row0 - grad_row1| = 3.176792e-02\n  grad_W1 (shape (3, 3)):\n[[-0.003431  0.002753 -0.003803]\n [-0.016065  0.021625 -0.035571]\n [ 0.003833 -0.010707  0.02642 ]]\n\n=== 2. LAN TRUYỀN PHƯƠNG SAI QUA MẠNG SÂU 10 TẦNG (N=512, d=256) ===\nTanh + std=0.01 (quá nhỏ)              | act_std: L1=0.1570, L5=1.0223e-04, L10=1.0845e-08 | grad_norm: L1=2.9563e-09, L10=2.9854e-09\nTanh + std=1.0 (quá lớn, bão hòa)      | act_std: L1=0.9746, L5=9.7421e-01, L10=9.7431e-01 | grad_norm: L1=1.5174e+02, L10=8.6357e-03\nTanh + Xavier Normal                   | act_std: L1=0.6294, L5=3.2093e-01, L10=2.2865e-01 | grad_norm: L1=1.3488e-02, L10=1.3718e-02\nReLU + Xavier Normal (thiếu hệ số 2)   | act_std: L1=0.5880, L5=1.3378e-01, L10=2.7879e-02 | grad_norm: L1=1.3408e-03, L10=1.6045e-03\nReLU + He Normal (Kaiming)             | act_std: L1=0.8316, L5=7.5679e-01, L10=8.9214e-01 | grad_norm: L1=1.8854e-01, L10=8.8800e-01\nReLU + std=0.2 (bùng nổ)               | act_std: L1=1.8816, L5=4.4890e+01, L10=3.1389e+03 | grad_norm: L1=1.0206e+06, L10=4.8796e+06\n\n=== 3. QUY ƯỚC TENSOR VÀ GRADIENT CLIPPING ===\nTabular (N, d)   (16, 128) -> Linear weight (64, 128) | fan_in=128, fan_out=64, weight_std=0.12603 (ly_thuyet=0.12500)\nImage (N,C,H,W)  (4, 3, 8, 8) -> Conv2d weight (16, 3, 3, 3) | fan_in=27, fan_out=144, weight_std=0.27566 (ly_thuyet=0.27217)\nSequence (N,T,d) (4, 12, 64) -> out (4, 12, 256) | fan_in=64, fan_out=256, weight_std=0.07929 (ly_thuyet_xavier_u=0.07906)\nGradient Clipping (T=20, scale=1.25): norm_truoc=53831.3828 (clip_return=53831.3828) -> norm_sau=1.0000 | cosine_similarity=1.000000\n\n=== 4. SO SÁNH HỘI TỤ TRÊN MẠNG RELU 6 TẦNG (120 EPOCH SGD, lr=0.1) ===\nstd=0.01 (triệt tiêu)    | loss_dau=0.6931 -> loss_cuoi=0.6931 | train_acc= 50.0% | grad_norm_W1_ep1=5.1650e-08\nXavier Normal            | loss_dau=0.7019 -> loss_cuoi=0.0281 | train_acc=100.0% | grad_norm_W1_ep1=1.6585e-02\nHe Normal (Kaiming)      | loss_dau=1.1881 -> loss_cuoi=0.0096 | train_acc=100.0% | grad_norm_W1_ep1=2.0874e-01\n\nHoàn tất DL-11 trên CPU trong 2.14s.\n```\n\nBốn kết luận thực tế nổi bật từ đầu ra:\n1. **Bẫy đối xứng:** `[zero_init]` tạo ba hàng `grad_W1` giống nhau từng chữ số (`[0.0125, 0.025, -0.1375]`, `row_diff = 0.000000e+00`), còn `[random_init]` tách ngay ba neuron theo ba hướng khác nhau (`row_diff = 3.176792e-02`).\n2. **Lan truyền phương sai 10 tầng:** `Tanh + Xavier` giữ `grad_norm` gần như bất biến giữa `L1` (`1.3488e-02`) và `L10` (`1.3718e-02`); còn với ReLU, `Xavier` thiếu hệ số `2` làm `act_std` tụt dần xuống `2.7879e-02`, trong khi **He Normal** giữ ổn định `0.8316 -> 0.8921`. Ngược lại, `std=0.01` làm tín hiệu teo về `1.0845e-08` và `std=0.2` phóng đại lên `3.1389e+03`.\n3. **Khớp `fan_in`/`fan_out` và bảo toàn hướng cắt:** `Linear(128, 64)` có `fan_in=128` (`ly_thuyet=0.12500`), `Conv2d(3, 16, 3)` có `fan_in=27` (`ly_thuyet=0.27217`), và `clip_grad_norm_` kéo chuẩn `53831.3828` xuống `1.0000` với `cosine_similarity = 1.000000`.\n4. **Tác động trực tiếp lên hội tụ 6 tầng ReLU:** `std=0.01` có gradient epoch 1 chỉ `5.1650e-08` nên kẹt nguyên ở `0.6931` (`50.0%`); **He Normal** có gradient tầng đầu `2.0874e-01` (mạnh hơn 12 lần Xavier) nên hạ loss sâu nhất xuống `0.0096` (`100.0%`).\n\n## AI Coding Practice\n\nKhi nhờ AI viết phần khởi tạo trọng số hoặc vòng lặp huấn luyện có bảo vệ gradient, hãy yêu cầu đầy đủ quy tắc kiểm tra sau:\n\n```text\nHãy viết hàm khởi tạo trọng số và vòng lặp huấn luyện an toàn cho mạng PyTorch:\n1. Viết hàm init_weights(module) nhận loại activation ('relu' hoặc 'tanh'): với Linear/Conv2d dùng kaiming_normal_(mode='fan_in', nonlinearity='relu') cho ReLU hoặc xavier_normal_ cho Tanh, và luôn đặt bias = 0.0.\n2. Tuyệt đối không khởi tạo weight bằng 0; viết unit test ngắn kiểm tra max|grad_row0 - grad_row1| > 0 sau backward().\n3. Trong vòng lặp train, đặt torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0) NGAY SAU loss.backward() và TRƯỚC optimizer.step().\n4. In act_std và grad_norm ở tầng đầu tiên và tầng cuối cùng ở epoch 1 để chẩn đoán triệt tiêu/bùng nổ sớm.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] AI có tách riêng `kaiming_normal_` (cho ReLU) và `xavier_normal_` (cho Tanh/Sigmoid) thay vì áp một kiểu cho mọi hàm kích hoạt không?\n- [ ] Có đảm bảo chỉ đặt `zeros_` lên `bias` mà không đặt lên ma trận `weight` không?\n- [ ] Lệnh `clip_grad_norm_` có nằm đúng giữa `loss.backward()` và `optimizer.step()` (và sau `scaler.unscale_` nếu dùng AMP) không?\n- [ ] AI có dùng `clip_grad_norm_` (bảo toàn hướng vector) thay vì `clip_grad_value_` không?\n\n## Ghi chú triển khai thực tế\n\n- **Lưu ý tính tái lập trên PyTorch:** `torch.manual_seed(42)` cố định bộ sinh số ngẫu nhiên trên CPU hiện tại, nhưng PyTorch không đảm bảo tính tất định tuyệt đối giữa các phiên bản hoặc backend phần cứng (CPU so với GPU) khác nhau.\n- **Đặt `clip_grad_norm_` sai vị trí:** Nếu gọi trước `backward()` sẽ không có gradient để cắt; nếu gọi sau `optimizer.step()` thì bước cập nhật khổng lồ đã làm hỏng trọng số rồi.\n- **Nhầm `clip_grad_norm_` với `clip_grad_value_`:** `clip_grad_value_` kẹp từng tọa độ độc lập vào `[-v, v]` nên làm biến dạng hướng vector gradient, còn `clip_grad_norm_` co đồng tỷ lệ theo chuẩn L2 toàn cục nên giữ nguyên hướng.\n- **Kỳ vọng clipping chữa được triệt tiêu gradient:** Cắt gradient chỉ chặn đỉnh quá lớn (`||g||_2 > max_norm`), hoàn toàn không khuếch đại được gradient suy giảm về `0`.",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### 1. Chứng minh lan truyền phương sai cho Xavier và He\n\nXét một tầng tuyến tính không có bias $z^{(l)} = W^{(l)} h^{(l-1)}$ với $W^{(l)} \\in \\mathbb{R}^{n_{\\text{out}} \\times n_{\\text{in}}}$, trong đó $h^{(l-1)}$ và các trọng số $W^{(l)}_{ij}$ độc lập thống kê, có kỳ vọng bằng `0`. Lấy phương sai từng phần tử $z_i^{(l)} = \\sum_{j=1}^{n_{\\text{in}}} W_{ij}^{(l)} h_j^{(l-1)}$:\n\n$$\n\\text{Var}\\!\\left(z_i^{(l)}\\right) = \\sum_{j=1}^{n_{\\text{in}}} \\text{Var}\\!\\left(W_{ij}^{(l)} h_j^{(l-1)}\\right) = \\sum_{j=1}^{n_{\\text{in}}} \\mathbb{E}\\!\\left[\\left(W_{ij}^{(l)}\\right)^2\\right] \\mathbb{E}\\!\\left[\\left(h_j^{(l-1)}\\right)^2\\right] = n_{\\text{in}} \\sigma_w^2 \\, \\mathbb{E}\\!\\left[\\left(h_j^{(l-1)}\\right)^2\\right]\n$$\n\nVới **hàm kích hoạt tuyến tính hoặc Tanh quanh 0** ($g(z) \\approx z$), ta có $h^{(l-1)} \\approx z^{(l-1)}$ có kỳ vọng `0` nên $\\mathbb{E}[(h_j^{(l-1)})^2] = \\text{Var}(z_j^{(l-1)})$. Để phương sai không đổi qua $L$ tầng ở lượt xuôi, ta cần $n_{\\text{in}} \\sigma_w^2 = 1$. Ở lượt ngược, gradient $\\frac{\\partial L}{\\partial h^{(l-1)}} = (W^{(l)})^\\top \\frac{\\partial L}{\\partial z^{(l)}}$ lấy tổng trên $n_{\\text{out}}$ phần tử, nên điều kiện bảo toàn phương sai gradient là $n_{\\text{out}} \\sigma_w^2 = 1$. Trung bình điều hòa của hai điều kiện dẫn tới công thức Glorot/Xavier: $\\sigma_w^2 = \\frac{2}{n_{\\text{in}} + n_{\\text{out}}}$.\n\nVới **ReLU** ($h = \\max(0, z)$), giả sử trọng số phân phối đối xứng quanh `0` nên tiền kích hoạt $z^{(l-1)}$ cũng đối xứng quanh `0`. Khi đó $\\mathbb{E}[h^{(l-1)}] \\neq 0$, vì vậy không thể thay $\\mathbb{E}[(h^{(l-1)})^2]$ bằng $\\text{Var}(h^{(l-1)})$ mà phải tính trực tiếp mô-men bậc hai:\n\n$$\n\\mathbb{E}\\!\\left[\\left(h_j^{(l-1)}\\right)^2\\right] = \\int_0^\\infty z^2 p(z)\\,dz = \\frac{1}{2} \\int_{-\\infty}^\\infty z^2 p(z)\\,dz = \\frac{1}{2}\\text{Var}\\!\\left(z_j^{(l-1)}\\right)\n$$\n\nThay kết quả này vào phương trình lan truyền ban đầu, ta thu được $\\text{Var}(z_i^{(l)}) = \\frac{1}{2} n_{\\text{in}} \\sigma_w^2 \\text{Var}(z_j^{(l-1)})$. Muốn tích phương sai qua mọi tầng bằng `1` thì bắt buộc $\\frac{1}{2} n_{\\text{in}} \\sigma_w^2 = 1$, tức $\\sigma_w^2 = \\frac{2}{n_{\\text{in}}}$. Ở chiều ngược lại, vì một nửa các neuron ReLU bị tắt (đạo hàm bằng `0`), lập luận đối xứng cũng cho $\\sigma_w^2 = \\frac{2}{n_{\\text{out}}}$; He et al. (2015) chỉ ra dùng một trong hai dạng (mặc định `fan_in` trong PyTorch) đã đủ giữ tích hệ số qua nhiều tầng không suy giảm.\n\n### 2. Ví dụ số học cắt gradient theo chuẩn L2 toàn cục\n\nXét hai tensor gradient $g_1 = \\begin{bmatrix} 3 & 0 \\\\ 0 & 4 \\end{bmatrix}$ và $g_2 = [12]$ tại ngưỡng $\\theta_{\\max} = 2.6$. Chuẩn L2 toàn cục trước cắt là $\\lVert \\mathbf{g} \\rVert_2 = \\sqrt{3^2 + 4^2 + 12^2} = 13.0 > 2.6$. Hệ số co đồng nhất bằng $2.6 / 13.0 = 0.2$, đưa hai tensor về $g_1^{\\text{clipped}} = \\begin{bmatrix} 0.6 & 0 \\\\ 0 & 0.8 \\end{bmatrix}$ và $g_2^{\\text{clipped}} = [2.4]$ với chuẩn mới đúng bằng $2.6$ và độ tương đồng cosine giữ nguyên bằng `1.0`.\n\n## Tài liệu chính thức và tham khảo\n\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (`d2l`), *Dive into Deep Learning*, Chương 5, Mục 5.4: Numerical Stability and Initialization, https://d2l.ai/.\n- Andrej Karpathy & Justin Johnson (`cs231n`), *CS231n: Deep Learning for Computer Vision*, Module Training Neural Networks I (Weight Initialization & Batch Normalization), https://cs231n.github.io/.\n- Xavier Glorot & Yoshua Bengio (2010), *Understanding the difficulty of training deep feedforward neural networks*, AISTATS; Kaiming He et al. (2015), *Delving Deep into Rectifiers*, ICCV.\n- PyTorch Contributors (`pytorch-docs`), *torch.nn.init & torch.nn.utils.clip_grad_norm_ Documentation*, https://pytorch.org/docs/stable/nn.init.html."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Phá vỡ đối xứng và định cỡ phương sai",
-        "id": "pha-vo-doi-xung-va-dinh-co-phuong-sai"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Khởi tạo Xavier, khởi tạo He và quy ước tensor",
-        "id": "khoi-tao-xavier-khoi-tao-he-va-quy-uoc-tensor"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Cắt gradient theo chuẩn L2 toàn cục",
-        "id": "cat-gradient-theo-chuan-l2-toan-cuc"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Thực hành với PyTorch và thực nghiệm",
-        "id": "thuc-hanh-voi-pytorch-va-thuc-nghiem"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào can thiệp khởi tạo và cắt gradient",
-        "id": "khi-nao-can-thiep-khoi-tao-va-cat-gradient"
-      },
-      {
-        "level": 2,
-        "text": "Lỗi thường gặp",
-        "id": "loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Chứng minh lan truyền phương sai cho Xavier và He",
-        "id": "dao-sau-chung-minh-lan-truyen-phuong-sai-cho-xavier-va-he"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "1. Chứng minh lan truyền phương sai cho Xavier và He",
+        "id": "1-chung-minh-lan-truyen-phuong-sai-cho-xavier-va-he"
+      },
+      {
+        "level": 3,
+        "text": "2. Ví dụ số học cắt gradient theo chuẩn L2 toàn cục",
+        "id": "2-vi-du-so-hoc-cat-gradient-theo-chuan-l2-toan-cuc"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 445,
-    "coreWords": 1206,
-    "deepWords": 411,
-    "defaultWords": 1651,
-    "totalWords": 2062,
-    "quickMinutes": 4,
-    "coreMinutes": 12
+    "quickWords": 901,
+    "summaryWords": 126,
+    "practiceWords": 695,
+    "deepWords": 523,
+    "defaultWords": 1027,
+    "totalWords": 2245,
+    "quickMinutes": 7,
+    "practiceMinutes": 12,
+    "deepMinutes": 4
   },
   "diagramUrl": "diagrams/dl-11.svg",
   "quizzes": [
@@ -144,26 +166,102 @@
       "question": "Khi dùng `torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)`, hướng của vector gradient tổng hợp bị thay đổi vì mỗi phần tử gradient bị cắt độc lập về đoạn $[-1.0, 1.0]$.",
       "correctAnswer": false,
       "explanation": "Sai. `clip_grad_norm_` co đều toàn bộ vector gradient theo cùng hệ số $\\frac{\\text{max\\_norm}}{\\|\\mathbf{g}\\|_2}$ nên giữ nguyên hướng; chỉ `clip_grad_value_` mới cắt từng phần tử độc lập."
+    },
+    {
+      "id": "dl-11-q5",
+      "type": "single_choice",
+      "question": "Với lớp tích chập `nn.Conv2d(in_channels=3, out_channels=16, kernel_size=3)` nhận batch ảnh `(4, 3, 8, 8)`, cặp giá trị `(fan_in, fan_out)` được PyTorch tính cho khởi tạo He/Xavier là bao nhiêu?",
+      "options": [
+        "`(3, 16)`",
+        "`(8, 8)`",
+        "`(27, 144)` (do `3 * 3 * 3 = 27` và `16 * 3 * 3 = 144`)",
+        "`(192, 1024)`"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Với `nn.Conv2d`, mỗi neuron đầu ra kết nối qua trường cục bộ `C_in * k_h * k_w = 3 * 3 * 3 = 27`, còn số kết nối ra là `C_out * k_h * k_w = 16 * 3 * 3 = 144`."
     }
   ],
   "exercises": [
     {
       "id": "dl-11-ex1",
-      "title": "Tính độ lệch chuẩn khởi tạo Xavier/He và cắt chuẩn L2 cho gradient",
+      "exerciseType": "apply",
+      "title": "Dạng A (Ứng dụng): Tính độ lệch chuẩn khởi tạo Xavier/He và cắt chuẩn L2 cho gradient",
+      "dataset": "Kích thước tầng (128, 64) và hai tensor gradient minh họa",
       "prompt": "Viết hai hàm bằng NumPy thuần:\n1) `compute_init_std(fan_in, fan_out, mode='he')`: kiểm tra `fan_in` và `fan_out` là số nguyên dương `>= 1` (ném `ValueError` nếu sai), chỉ nhận `mode` là `'xavier'` hoặc `'he'` (không phân biệt hoa thường, ném `ValueError` nếu khác), trả về độ lệch chuẩn lý thuyết làm tròn 6 chữ số thập phân (`sqrt(2 / (fan_in + fan_out))` cho Xavier và `sqrt(2 / fan_in)` cho He).\n2) `clip_gradients_l2(grads, max_norm=1.0)`: nhận danh sách các mảng NumPy `grads`, kiểm tra `max_norm > 0` và `grads` không rỗng (cũng như không chứa mảng rỗng, ném `ValueError` nếu vi phạm), tính chuẩn L2 toàn cục trước khi cắt, thu tỷ lệ toàn bộ gradient nếu chuẩn vượt `max_norm`, và trả về `(clipped_grads, total_norm_before, total_norm_after)` với các mảng đã làm tròn 6 chữ số thập phân và hai chuẩn làm tròn 6 chữ số thập phân.",
       "starterCode": "import numpy as np\n\ndef compute_init_std(fan_in, fan_out, mode=\"he\"):\n    # Viết code của bạn tại đây\n    pass\n\ndef clip_gradients_l2(grads, max_norm=1.0):\n    # Viết code của bạn tại đây\n    pass\n\nprint(\"std_xavier(128, 64) =\", compute_init_std(128, 64, mode=\"xavier\"))\nprint(\"std_he(128, 64) =\", compute_init_std(128, 64, mode=\"he\"))\ng1 = np.array([[3.0, 0.0], [0.0, 4.0]])\ng2 = np.array([12.0])\nclipped_list, norm_before, norm_after = clip_gradients_l2([g1, g2], max_norm=2.6)\nprint(f\"norm_before = {norm_before} | norm_after = {norm_after}\")\nprint(\"clipped[0] =\", clipped_list[0].tolist())\nprint(\"clipped[1] =\", clipped_list[1].tolist())",
       "sampleInput": "fan_in=128, fan_out=64; grads=[[[3.0, 0.0], [0.0, 4.0]], [12.0]], max_norm=2.6",
       "sampleOutput": "std_xavier(128, 64) = 0.102062\nstd_he(128, 64) = 0.125\nnorm_before = 13.0 | norm_after = 2.6\nclipped[0] = [[0.6, 0.0], [0.0, 0.8]]\nclipped[1] = [2.4]",
       "hints": [
-        "Kiểm tra kiểu `int` và điều kiện `fan_in <= 0` hoặc `fan_out <= 0` để ném `ValueError`. Với `mode`, chuẩn hóa bằng `mode.strip().lower()` trước khi so sánh với `'xavier'` và `'he'`.",
+        "Kiểm tra kiểu `int` (loại `bool`) và điều kiện `fan_in <= 0` hoặc `fan_out <= 0` để ném `ValueError`. Với `mode`, chuẩn hóa bằng `mode.strip().lower()` trước khi so sánh với `'xavier'` và `'he'`.",
         "Trong `clip_gradients_l2`, chuyển từng phần tử trong `grads` sang `np.float64` bằng `np.asarray(g, dtype=np.float64)`, sau đó tính chuẩn L2 toàn cục qua tổng bình phương trên tất cả mảng: `total_norm = np.sqrt(sum(np.sum(arr ** 2) for arr in arrays))`.",
         "Nếu `total_norm > max_norm`, nhân mọi mảng với cùng hệ số `scale = max_norm / total_norm` để thu nhỏ biên độ mà giữ nguyên hướng; ngược lại giữ nguyên bản sao mảng. Tính lại `new_norm` và dùng `np.round(..., 6)` cho kết quả trả về."
       ],
       "solution": "import numpy as np\n\ndef compute_init_std(fan_in, fan_out, mode=\"he\"):\n    if isinstance(fan_in, bool) or isinstance(fan_out, bool) or not isinstance(fan_in, int) or not isinstance(fan_out, int) or fan_in <= 0 or fan_out <= 0:\n        raise ValueError(\"fan_in và fan_out phải là số nguyên dương >= 1.\")\n    normalized_mode = mode.strip().lower()\n    if normalized_mode == \"xavier\":\n        std = float(np.sqrt(2.0 / (fan_in + fan_out)))\n    elif normalized_mode == \"he\":\n        std = float(np.sqrt(2.0 / fan_in))\n    else:\n        raise ValueError(f\"Chế độ khởi tạo '{mode}' không hợp lệ. Chỉ nhận 'xavier' hoặc 'he'.\")\n    return round(std, 6)\n\ndef clip_gradients_l2(grads, max_norm=1.0):\n    if max_norm <= 0.0:\n        raise ValueError(\"max_norm phải lớn hơn 0.\")\n    if not isinstance(grads, (list, tuple)) or len(grads) == 0:\n        raise ValueError(\"grads phải là danh sách không rỗng các mảng NumPy.\")\n    arrays = [np.asarray(g, dtype=np.float64) for g in grads]\n    if any(arr.size == 0 for arr in arrays):\n        raise ValueError(\"Không được chứa mảng gradient rỗng trong grads.\")\n    total_norm = float(np.sqrt(sum(float(np.sum(arr ** 2)) for arr in arrays)))\n    if total_norm > max_norm:\n        scale = max_norm / total_norm\n        clipped = [arr * scale for arr in arrays]\n    else:\n        clipped = [arr.copy() for arr in arrays]\n    new_norm = float(np.sqrt(sum(float(np.sum(arr ** 2)) for arr in clipped)))\n    rounded_clipped = [np.round(arr, 6) for arr in clipped]\n    return rounded_clipped, round(total_norm, 6), round(new_norm, 6)",
+      "explanation": "Khởi tạo Xavier/He giữ phương sai kích hoạt ổn định theo `fan_in` và `fan_out`, còn cắt chuẩn L2 toàn cục co toàn bộ danh sách tensor theo cùng hệ số `max_norm / total_norm` để bảo toàn hướng vector.",
       "rubric": [
-        "Kiểm tra đúng các điều kiện đầu vào không hợp lệ (fan_in/fan_out <= 0, mode sai, max_norm <= 0, danh sách grads rỗng) bằng ValueError.",
+        "Kiểm tra đúng các điều kiện đầu vào không hợp lệ (fan_in/fan_out <= 0 hoặc bool, mode sai, max_norm <= 0, danh sách grads rỗng) bằng ValueError.",
         "Tính chính xác độ lệch chuẩn Xavier sqrt(2 / (fan_in + fan_out)) và He sqrt(2 / fan_in) làm tròn 6 chữ số.",
         "Tính đúng chuẩn L2 toàn cục trên tất cả tensor gradient và chỉ nhân hệ số tỷ lệ max_norm / total_norm khi total_norm > max_norm, bảo toàn hướng vector."
+      ]
+    },
+    {
+      "id": "dl-11-ex2",
+      "exerciseType": "read_code",
+      "title": "Dạng B (Đọc code): Tính fan_in/fan_out theo quy ước Tensor và độ lệch chuẩn He",
+      "dataset": "Linear(128, 64), Conv2d(3, 16, 3) và Sequence Linear(64, 256)",
+      "prompt": "Đọc các lớp PyTorch sau và hoàn thành `inspect_fan_in_out_and_init()`:\n1. `'linear_fan_in_out'`: Tuple `(fan_in, fan_out)` cho `nn.Linear(128, 64)`.\n2. `'conv2d_fan_in_out'`: Tuple `(fan_in, fan_out)` cho `nn.Conv2d(3, 16, kernel_size=3)`.\n3. `'seq_fan_in_out'`: Tuple `(fan_in, fan_out)` cho `nn.Linear(64, 256)` áp dụng trên chuỗi `(4, 12, 64)`.\n4. `'he_std_linear'`: Độ lệch chuẩn lý thuyết `sqrt(2 / fan_in)` làm tròn 5 chữ số cho `nn.Linear(128, 64)`.",
+      "starterCode": "def inspect_fan_in_out_and_init() -> dict[str, object]:\n    return {\n        \"linear_fan_in_out\": None,\n        \"conv2d_fan_in_out\": None,\n        \"seq_fan_in_out\": None,\n        \"he_std_linear\": 0.0,\n    }\n\nprint(inspect_fan_in_out_and_init())",
+      "sampleInput": "Linear(128, 64), Conv2d(3, 16, 3), Linear(64, 256) trên chuỗi (4, 12, 64)",
+      "sampleOutput": "{'linear_fan_in_out': (128, 64), 'conv2d_fan_in_out': (27, 144), 'seq_fan_in_out': (64, 256), 'he_std_linear': 0.125}",
+      "hints": [
+        "Với `Conv2d`, `fan_in = C_in * k_h * k_w` và `fan_out = C_out * k_h * k_w`.",
+        "Với `Linear(128, 64)`, `sqrt(2 / 128) = sqrt(1 / 64) = 0.125`."
+      ],
+      "solution": "def inspect_fan_in_out_and_init() -> dict[str, object]:\n    return {\n        \"linear_fan_in_out\": (128, 64),\n        \"conv2d_fan_in_out\": (27, 144),\n        \"seq_fan_in_out\": (64, 256),\n        \"he_std_linear\": 0.125,\n    }",
+      "explanation": "Nắm rõ quy ước tính `fan_in` theo từng cấu trúc (bảng, ảnh 2D và trục cuối của chuỗi) giúp áp đúng phương sai He/Xavier cho mọi kiến trúc.",
+      "rubric": [
+        "Tính chính xác `(fan_in, fan_out)` cho `Linear`, `Conv2d` và chuỗi.",
+        "Tính đúng độ lệch chuẩn lý thuyết He `0.125`."
+      ]
+    },
+    {
+      "id": "dl-11-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi zero-init trọng số và đặt sai vị trí clip_grad_norm_",
+      "dataset": "Mạng 3 tầng Linear ReLU với đầu vào biên độ lớn (16, 8)",
+      "prompt": "Đoạn code huấn luyện một bước dưới đây gặp 2 lỗi: khởi tạo toàn bộ trọng số bằng `nn.init.zeros_` (làm mọi neuron giống hệt nhau) và gọi `clip_grad_norm_` sau `optimizer.step()`. Hãy sửa lại hàm `fixed_clip_and_he_step(x, y)` dùng mạng `Linear(d, 16) -> ReLU -> Linear(16, 16) -> ReLU -> Linear(16, 2)`, khởi tạo `kaiming_normal_(mode='fan_in', nonlinearity='relu')` cho weight và `zeros_` cho bias (`seed=42`), tối ưu 1 bước `SGD(lr=0.05)`, gọi `clip_grad_norm_(..., max_norm=1.0)` trước `opt.step()` và kiểm tra `symmetry_broken` (`max|grad_row0 - grad_row1| > 1e-6`).",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef fixed_clip_and_he_step(x: torch.Tensor, y: torch.Tensor) -> dict[str, object]:\n    # Khởi tạo He Normal cho weight, 0 cho bias, và cắt chuẩn gradient trước opt.step()\n    pass\n\ntorch.manual_seed(42)\nx_in = torch.randn(16, 8) * 3.0\ny_in = (x_in[:, 0] > 0).long()\nprint(fixed_clip_and_he_step(x_in, y_in))",
+      "sampleInput": "x_in shape (16, 8) * 3.0, y_in nhị phân",
+      "sampleOutput": "{'loss_before': 1.9586, 'raw_norm': 8.4548, 'clipped_norm': 1.0, 'symmetry_broken': True}",
+      "hints": [
+        "Đặt `torch.manual_seed(42)` ở đầu hàm rồi lặp qua các tầng `nn.Linear` gọi `nn.init.kaiming_normal_` và `nn.init.zeros_` cho bias.",
+        "Gọi `loss.backward()`, sau đó `clip_grad_norm_(model.parameters(), max_norm=1.0)`, đo chuẩn sau cắt và chênh lệch giữa 2 hàng đầu của `model[0].weight.grad`, cuối cùng mới gọi `opt.step()`."
+      ],
+      "solution": "def fixed_clip_and_he_step(x: torch.Tensor, y: torch.Tensor) -> dict[str, object]:\n    torch.manual_seed(42)\n    model = nn.Sequential(\n        nn.Linear(x.shape[1], 16),\n        nn.ReLU(),\n        nn.Linear(16, 16),\n        nn.ReLU(),\n        nn.Linear(16, 2),\n    )\n    for m in model:\n        if isinstance(m, nn.Linear):\n            nn.init.kaiming_normal_(m.weight, mode=\"fan_in\", nonlinearity=\"relu\")\n            nn.init.zeros_(m.bias)\n    opt = torch.optim.SGD(model.parameters(), lr=0.05)\n    opt.zero_grad()\n    loss = nn.CrossEntropyLoss()(model(x), y)\n    loss.backward()\n    raw_norm = float(nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0).item())\n    grads_after = torch.cat([p.grad.detach().reshape(-1) for p in model.parameters() if p.grad is not None])\n    clipped_norm = float(torch.linalg.vector_norm(grads_after, ord=2).item())\n    row_diff = float(torch.max(torch.abs(model[0].weight.grad[0] - model[0].weight.grad[1])).item())\n    opt.step()\n    return {\n        \"loss_before\": round(float(loss.item()), 4),\n        \"raw_norm\": round(raw_norm, 4),\n        \"clipped_norm\": round(clipped_norm, 4),\n        \"symmetry_broken\": row_diff > 1e-6,\n    }",
+      "explanation": "Khởi tạo He phá vỡ tính đối xứng giữa các neuron (`symmetry_broken: True`), còn đặt `clip_grad_norm_` ngay giữa `backward()` và `step()` thu chuẩn gradient từ `8.4548` về đúng `1.0` trước khi cập nhật trọng số.",
+      "rubric": [
+        "Dùng `kaiming_normal_` cho trọng số và `zeros_` cho bias.",
+        "Đặt `clip_grad_norm_` sau `loss.backward()` và trước `opt.step()`."
+      ]
+    },
+    {
+      "id": "dl-11-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): Đối chiếu ZeroInit, std=0.01, Xavier và He trên mạng ReLU 6 tầng",
+      "dataset": "200 điểm 2 vòng tròn đồng tâm, mạng ReLU 6 tầng width=48",
+      "prompt": "Viết hàm `compare_relu_init_strategies()` tạo `200` mẫu hai vòng tròn đồng tâm (`rng = np.random.default_rng(42)`, `r0 ~ N(0.5, 0.12)`, `r1 ~ N(1.3, 0.12)`, trộn bằng `rng.permutation(200)`), rồi huấn luyện mạng MLP `6` tầng ẩn `width=48` dùng `ReLU` + `head Linear(48, 2)` (`xavier_normal_`) trong `80` epochs `SGD(lr=0.1)` (`torch.manual_seed(42)` trước mỗi chiến lược) với 4 cách khởi tạo: `'ZeroInit'`, `'Small_0.01'`, `'Xavier'`, `'He'`. Trả về `final_loss`, `train_acc` và `grad_w1_ep1`.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\n\ndef compare_relu_init_strategies() -> dict[str, dict[str, float]]:\n    # So sánh ZeroInit, Small_0.01, Xavier và He trên mạng ReLU 6 tầng\n    pass\n\nprint(compare_relu_init_strategies())",
+      "sampleInput": "200 mẫu vòng tròn đồng tâm, 80 epochs SGD lr=0.1",
+      "sampleOutput": "{'ZeroInit': {'final_loss': 0.6931, 'train_acc': 0.5, 'grad_w1_ep1': 0.0}, 'Small_0.01': {'final_loss': 0.6931, 'train_acc': 0.5, 'grad_w1_ep1': 0.0}, 'Xavier': {'final_loss': 0.0675, 'train_acc': 1.0, 'grad_w1_ep1': 0.0117}, 'He': {'final_loss': 0.0159, 'train_acc': 1.0, 'grad_w1_ep1': 0.0499}}",
+      "hints": [
+        "Đặt `nn.init.zeros_(lin.bias)` cho mọi tầng ẩn và khởi tạo `head` bằng `xavier_normal_` + `zeros_(head.bias)`.",
+        "Ghi lại `net[0].weight.grad.norm(2).item()` tại `ep == 1` trước khi gọi `opt.step()`."
+      ],
+      "solution": "def compare_relu_init_strategies() -> dict[str, dict[str, float]]:\n    rng = np.random.default_rng(42)\n    half = 100\n    a0, r0 = rng.uniform(0, 2 * np.pi, half), 0.5 + rng.normal(0.0, 0.12, half)\n    a1, r1 = rng.uniform(0, 2 * np.pi, half), 1.3 + rng.normal(0.0, 0.12, half)\n    X_np = np.vstack([\n        np.stack([r0 * np.cos(a0), r0 * np.sin(a0)], axis=1),\n        np.stack([r1 * np.cos(a1), r1 * np.sin(a1)], axis=1),\n    ]).astype(np.float32)\n    y_np = np.concatenate([np.zeros(half), np.ones(half)]).astype(np.int64)\n    perm = rng.permutation(200)\n    X = torch.from_numpy(X_np[perm])\n    y = torch.from_numpy(y_np[perm])\n    criterion = nn.CrossEntropyLoss()\n    res: dict[str, dict[str, float]] = {}\n    for strategy in (\"ZeroInit\", \"Small_0.01\", \"Xavier\", \"He\"):\n        torch.manual_seed(42)\n        mods: list[nn.Module] = []\n        in_d = 2\n        for _ in range(6):\n            lin = nn.Linear(in_d, 48)\n            if strategy == \"ZeroInit\":\n                nn.init.zeros_(lin.weight)\n            elif strategy == \"Small_0.01\":\n                nn.init.normal_(lin.weight, mean=0.0, std=0.01)\n            elif strategy == \"Xavier\":\n                nn.init.xavier_normal_(lin.weight)\n            else:\n                nn.init.kaiming_normal_(lin.weight, mode=\"fan_in\", nonlinearity=\"relu\")\n            nn.init.zeros_(lin.bias)\n            mods.extend([lin, nn.ReLU()])\n            in_d = 48\n        head = nn.Linear(48, 2)\n        nn.init.xavier_normal_(head.weight)\n        nn.init.zeros_(head.bias)\n        mods.append(head)\n        net = nn.Sequential(*mods)\n        opt = torch.optim.SGD(net.parameters(), lr=0.1)\n        g_ep1 = 0.0\n        final_loss = 0.0\n        for ep in range(1, 81):\n            opt.zero_grad()\n            loss = criterion(net(X), y)\n            loss.backward()\n            if ep == 1:\n                g_ep1 = float(net[0].weight.grad.norm(2).item())\n            opt.step()\n            final_loss = float(loss.item())\n        with torch.no_grad():\n            acc = float((net(X).argmax(dim=1) == y).float().mean().item())\n        res[strategy] = {\"final_loss\": round(final_loss, 4), \"train_acc\": round(acc, 4), \"grad_w1_ep1\": round(g_ep1, 4)}\n    return res",
+      "explanation": "Cả `ZeroInit` lẫn `Small_0.01` đều làm triệt tiêu gradient tầng đầu (`0.0`) và kẹt ở mức đoán ngẫu nhiên `0.5`, còn `He` có gradient epoch 1 mạnh gấp hơn 4 lần `Xavier` (`0.0499` vs `0.0117`) và hạ mất mát xuống thấp nhất (`0.0159`).",
+      "rubric": [
+        "Giữ nguyên cấu trúc mạng 6 tầng và hạt giống 42 cho cả bốn chiến lược.",
+        "Đo chính xác `grad_w1_ep1`, `final_loss` và `train_acc` cho từng cách khởi tạo."
       ]
     }
   ],

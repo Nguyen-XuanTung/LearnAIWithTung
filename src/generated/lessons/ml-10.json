@@ -1,170 +1,263 @@
 {
   "id": "ml-10",
   "slug": "decision-tree",
-  "course": "machine-learning",
-  "order": 10,
+  "course": "ml-fundamentals",
+  "order": 8,
   "title": "Cây quyết định (Decision Tree)",
   "englishTitle": "Decision Tree",
   "difficulty": "beginner",
   "estimatedMinutes": 14,
   "prerequisites": [
     "ml-01",
-    "ml-02",
-    "fnd-06"
+    "ml-02"
   ],
   "tags": [
-    "tree",
+    "decision-tree",
     "gini",
-    "entropy"
+    "entropy",
+    "pruning"
   ],
   "sources": [
     "islp",
     "sklearn"
   ],
+  "libraries": [
+    "pandas",
+    "scikit-learn",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Hiểu cách cây chia không gian đặc trưng theo ngưỡng song song trục và không cần scale.",
+    "Khống chế overfitting cây đơn lẻ bằng max_depth, min_samples_leaf và ccp_alpha.",
+    "Đọc luật quyết định trực tiếp từ plot_tree và feature_importances_."
+  ],
   "playground": "decision-tree-split",
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Đây là gì?** Cây quyết định (Decision Tree) theo thuật toán CART là mô hình học có giám sát chia không gian đặc trưng theo trục tọa độ bằng các điều kiện nhị phân `x_j <= t`, tạo thành bộ luật `if-else` dễ đọc.\n\n**Dùng để làm gì?** Học quy luật phi tuyến dạng ngưỡng trên dữ liệu bảng và giải thích tường minh quyết định trong tài chính hay y tế mà **không cần chuẩn hóa đặc trưng**.\n\n**Bản chất hoạt động:** Tại mỗi nút, thuật toán tham lam quét mọi cột và ngưỡng cắt để chọn phép chia làm giảm mạnh nhất độ bất thuần (Gini/Entropy cho phân loại, MSE cho hồi quy), rồi lặp đệ quy tới khi chạm điều kiện dừng hoặc được cắt tỉa (`ccp_alpha`).\n\n![Sơ đồ minh họa Cây quyết định CART: Phân hoạch vùng đặc trưng và Cấu trúc cây nhị phân](/diagrams/ml-10.svg)\n\n**Quan sát hình:** Khối 1 vẽ hai đường cắt vuông góc trục (`x1 = 6.5` đỏ nét liền và `x2 = 8.0` xanh lá nét đứt) chia mặt phẳng thành ba vùng thuần khiết. Khối 2 vẽ cây CART gồm nút gốc (`G = 0.500, n = 8`), nút trong (`G = 0.320, n = 5`) và ba nút lá thuần khiết (`G = 0.000`).\n\n**Công thức quan trọng nhất:** Độ bất thuần Gini của nút `S` và mức giảm bất thuần $\\Delta I$ khi tách thành hai nhánh `S_L, S_R`:\n\n$$\nG(S) = 1 - \\sum_{c=0}^{K-1} p_c(S)^2, \\qquad \\Delta I = I(S) - \\left(\\frac{n_L}{n_S}I(S_L) + \\frac{n_R}{n_S}I(S_R)\\right)\n$$\n\nGini bằng `0` khi nút thuần khiết và đạt đỉnh khi các lớp trộn đều; ở mỗi nút, CART chọn `(j*, t*)` tối đa hóa $\\Delta I$.\n\n**Khi nào nên sử dụng?** Rất tốt khi cần giải thích luật rõ ràng, dữ liệu hỗn hợp thang đo, hoặc làm nền cho Random Forest và Boosting. Tránh dùng một cây mọc tự do cho bài toán cần độ chính xác cao (dễ quá khớp) hay hồi quy cần ngoại suy vượt biên `y_train`.\n\n**Ví dụ đơn giản nhất:** Trên 8 sinh viên với `x1` (giờ học) và `x2` (chuyên cần), nút gốc (`G = 0.500`) chia `x1 <= 6.5` ($\\Delta G = 0.300$) tách sạch 3 người bên phải toàn lớp 1; nhánh trái 5 người (`G = 0.320`) chia tiếp `x2 <= 8.0` để đạt đúng 100%.",
-    "core": "## Cơ chế hoạt động\n\nKế thừa khái niệm phân loại/hồi quy và đánh đổi độ chệch - phương sai (`ml-01`, `ml-02`, `fnd-06`), thuật toán CART dựng cây nhị phân từ trên xuống qua năm bước:\n\n1. **Khởi tạo tại nút gốc**: Đưa toàn bộ `n` mẫu vào nút gốc ở độ sâu `depth = 0`.\n2. **Kiểm tra điều kiện dừng**: Nếu nút đã thuần khiết, chạm giới hạn `max_depth`, hoặc số mẫu nhỏ hơn `min_samples_split`, dừng chia và tạo nút lá mang phân phối lớp $p_c(S)$ (phân loại) hoặc trung bình $\\bar{y}_S$ (hồi quy).\n3. **Quét tìm phép chia tối ưu**: Trên từng cột đặc trưng `j`, lấy trung điểm giữa hai giá trị duy nhất liên tiếp làm ngưỡng ứng viên `t`, loại bỏ ngưỡng làm nhánh con có ít hơn `min_samples_leaf` mẫu, rồi chọn `(j*, t*)` tối đa hóa mức giảm độ bất thuần $\\Delta I$.\n4. **Phân nhánh đệ quy**: Nếu $\\Delta I \\le 0$ thì dừng tạo lá; ngược lại tách mẫu sang nút con trái ($x_j \\le t^*$) và nút con phải ($x_j > t^*$).\n5. **Điều chuẩn và cắt tỉa**: Cây mọc tự do rất dễ quá khớp nhiễu; dùng Cross-Validation trên tập train để chọn `max_depth`, `min_samples_leaf` (tiền cắt tỉa) hoặc `ccp_alpha` (hậu cắt tỉa).\n\n## Công thức cần nhớ\n\nTại nút `S` gồm $n_S$ mẫu với tỷ lệ lớp $p_c(S) = \\frac{1}{n_S}\\sum_{i \\in S} \\mathbb{I}(y^{(i)} = c)$, hai thước đo độ bất thuần phổ biến cho phân loại là **Gini Impurity** và **Entropy Shannon** (quy ước $0\\log_2 0 = 0$):\n\n$$\nG(S) = 1 - \\sum_{c=0}^{K-1} p_c(S)^2, \\qquad H(S) = -\\sum_{c=0}^{K-1} p_c(S)\\log_2 p_c(S)\n$$\n\nCả hai đều bằng 0 khi nút thuần khiết ($p_c = 1$) và đạt cực đại khi các lớp chia đều ($G_{\\max} = 0.5$, $H_{\\max} = 1.0$ bit với 2 lớp); Gini là mặc định trong `scikit-learn` vì tính nhanh hơn do không gọi `log2`. Mức giảm độ bất thuần khi tách `S` thành `S_L` ($n_L$ mẫu) và `S_R` ($n_R$ mẫu) là:\n\n$$\n\\Delta I(S; j, t) = I(S) - \\left(\\frac{n_L}{n_S}I(S_L) + \\frac{n_R}{n_S}I(S_R)\\right)\n$$\n\nVới **cây hồi quy**, độ bất thuần đo bằng MSE quanh trung bình $\\bar{y}_S$ trong nút ($\\text{MSE}(S) = \\frac{1}{n_S}\\sum_{i \\in S}(y^{(i)} - \\bar{y}_S)^2$), dẫn đến đường dự đoán dạng bậc thang không thể ngoại suy vượt ngoài khoảng $[\\min y_{\\text{train}}, \\max y_{\\text{train}}]$. Để hậu cắt tỉa chống quá khớp, CART tối thiểu hóa hàm mục tiêu **chi phí - độ phức tạp** theo số lá $\\lvert T \\rvert$ và hệ số phạt $\\alpha \\ge 0$ (`ccp_alpha`):\n\n$$\nR_\\alpha(T) = R(T) + \\alpha \\lvert T \\rvert\n$$\n\n## Ví dụ cụ thể\n\nXét 8 sinh viên với `x1` (giờ tự học), `x2` (điểm chuyên cần) và nhãn đỗ môn `y`:\n`S1(2.0, 5.0, 0)`, `S2(3.0, 8.5, 1)`, `S3(4.0, 4.0, 0)`, `S4(5.0, 7.5, 0)`, `S5(6.0, 5.0, 0)`, `S6(7.0, 4.5, 1)`, `S7(8.0, 8.0, 1)`, `S8(9.0, 6.0, 1)`.\n\n1. **Nút gốc `S`**: Có 4 mẫu lớp 0 và 4 mẫu lớp 1 $\\implies p_0 = p_1 = 0.5$, suy ra $G(S) = 1 - (0.5^2 + 0.5^2) = 0.5000$ và $H(S) = 1.0000$ bit.\n2. **Chọn phép chia tại nút gốc**:\n   - Thử `x1 <= 6.5` (trung điểm 6.0 và 7.0): nhánh trái có 5 mẫu (4 lớp 0, 1 lớp 1) $\\implies G_L = 1 - (0.8^2 + 0.2^2) = 0.3200$, $H_L \\approx 0.7219$; nhánh phải có 3 mẫu toàn lớp 1 ($G_R = H_R = 0$). Mức giảm là $\\Delta G = 0.5 - \\frac{5}{8}(0.32) = 0.3000$ ($\\Delta H = 0.5488$ bit).\n   - Thử ngưỡng tốt nhất của `x2` (`x2 <= 7.75`): nhánh trái 6 mẫu (4 lớp 0, 2 lớp 1, $G_L = 4/9$), nhánh phải 2 mẫu lớp 1 ($G_R = 0$), chỉ đạt $\\Delta G = 0.5 - \\frac{6}{8}\\cdot\\frac{4}{9} = 0.1667$.\n   - Vậy gốc chọn **`x1 <= 6.5`**, nhánh phải thành lá lớp 1.\n3. **Chia tiếp nhánh trái (`n = 5, G = 0.3200`)**: Dùng `x2 <= 8.0` tách riêng `S2(3.0, 8.5)` sang lá lớp 1 và 4 mẫu còn lại sang lá lớp 0 ($\\Delta G = 0.3200$).\n4. **Suy luận mẫu mới**: `[5.0, 6.0]` đi trái rồi trái $\\to$ lớp 0; `[3.0, 8.5]` đi trái rồi phải $\\to$ lớp 1; `[7.5, 5.0]` đi phải $\\to$ lớp 1.\n\n## Code minh họa\n\nĐoạn mã lõi trích từ `examples/machine-learning/ml-10.py` cài đặt hàm tính Gini/Entropy và tìm ngưỡng chia tốt nhất `find_best_split`:\n\n```python\ndef compute_impurity(y: np.ndarray, criterion: str = \"gini\") -> float:\n    y_arr = np.asarray(y)\n    if y_arr.size == 0:\n        return 0.0\n    _, counts = np.unique(y_arr, return_counts=True)\n    probs = counts / y_arr.size\n    if criterion == \"gini\":\n        return float(1.0 - np.sum(probs**2))\n    nonzero = probs[probs > 0.0]\n    return float(-np.sum(nonzero * np.log2(nonzero)))\n\ndef find_best_split(X: np.ndarray, y: np.ndarray, criterion: str = \"gini\", min_samples_leaf: int = 1):\n    X_arr, y_arr = np.asarray(X, dtype=np.float64), np.asarray(y)\n    n_samples, parent_imp = X_arr.shape[0], compute_impurity(y_arr, criterion)\n    best_gain, best_feat, best_thr = 0.0, None, None\n    for j in range(X_arr.shape[1]):\n        u = np.unique(X_arr[:, j])\n        if u.size < 2:\n            continue\n        for t in 0.5 * (u[:-1] + u[1:]):\n            left = X_arr[:, j] <= t\n            n_l, n_r = int(np.sum(left)), n_samples - int(np.sum(left))\n            if n_l < min_samples_leaf or n_r < min_samples_leaf:\n                continue\n            gain = parent_imp - ((n_l / n_samples) * compute_impurity(y_arr[left], criterion)\n                                 + (n_r / n_samples) * compute_impurity(y_arr[~left], criterion))\n            if gain > best_gain + 1e-12:\n                best_gain, best_feat, best_thr = float(gain), j, float(t)\n    return best_feat, best_thr, best_gain\n```\n\n- **An toàn trước `0 * log2(0)`**: Lọc `probs > 0.0` giúp Entropy không sinh `NaN` khi một lớp vắng mặt trong nút.\n- **Ngưỡng trung điểm và sai số `1e-12`**: Chọn trung điểm `0.5 * (u[:-1] + u[1:])` khớp `scikit-learn` và tránh chia nhánh vô ích khi độ bất thuần không giảm thực sự.\n- **Kiểm chứng thực nghiệm trong `ml-10.py`**: Trên `make_moons(320, noise=0.28)`, cây `max_depth=2` đạt Test Acc `0.8646`, nhưng cây mọc tự do (`max_depth=None`, 28 lá) đạt Train `1.0000` và tụt xuống Test `0.8021` do quá khớp. Nhân cột với `10,000` và `0.01` giữ nguyên chính xác Acc `0.8125`. Cắt tỉa bằng 5-fold CV chọn `ccp_alpha = 0.0063` (còn 16 lá) nâng Test Acc lên `0.8229`. Đối với bài toán hồi quy trên đường cong $\\sin(x)$ có nhiễu, `DecisionTreeRegressor` ghép các đoạn hằng số ở từng lá nên khi tăng từ `max_depth=2` lên `max_depth=6`, `Train MSE` giảm từ `0.0689` xuống `0.0116`, song mô hình không ngoại suy được ngoài miền huấn luyện.\n\nXem toàn bộ lớp `DecisionTreeClassifierScratch`, ví dụ `DecisionTreeRegressor` và đầu ra kiểm chứng trong script `examples/machine-learning/ml-10.py` và notebook `notebooks/machine-learning/ml-10.ipynb` bên dưới.\n\n## Khi nào nên sử dụng?\n\nCây quyết định phù hợp cho dữ liệu bảng cỡ vừa, đặc trưng hỗn hợp không cùng thang đo và bài toán đòi hỏi giải thích rõ ràng bằng cây quy tắc. Nó cũng là khối xây dựng nền tảng cho Random Forest (`ml-11`) và Gradient Boosting (`ml-13`).\n\nKhông nên dùng một cây đơn lẻ nếu cần độ chính xác tối đa trên dữ liệu phức tạp (vì phương sai cao, dễ đổi cấu trúc khi dữ liệu xê dịch nhẹ), khi ranh giới thật là đường chéo tuyến tính (cây phải ghép nhiều bậc thang) hoặc khi cần ngoại suy mượt trong hồi quy.\n\n## Sai lầm thường gặp\n\n- **Để `max_depth=None` và `min_samples_leaf=1`**: Cây tự do chia tới từng điểm nhiễu và quá khớp nặng.\n- **Tin tuyệt đối `feature_importances_` (MDI)**: Thước đo này thiên vị các cột liên tục có nhiều giá trị phân biệt; hãy đối chiếu bằng Permutation Importance trên tập validation (`ml-21`).\n- **Chọn `ccp_alpha` trực tiếp trên tập test**: Gây rò rỉ dữ liệu; luôn chọn qua Cross-Validation trên tập train (`ml-18`).\n- **Nghĩ cây hồi quy ngoại suy được xu hướng**: Ngoài miền huấn luyện, dự đoán cây hồi quy luôn đi ngang thành hằng số.",
-    "summary": "## Kiến thức cần nhớ\n\n- Cây quyết định CART phân hoạch không gian song song các trục tọa độ qua điều kiện `x_j <= t`, dễ giải thích thành luật `if-else`.\n- Phân loại tối đa hóa mức giảm Gini hoặc Entropy; hồi quy tối thiểu hóa MSE tại các nút.\n- Cây bất biến với phép co giãn đơn điệu tăng trên từng đặc trưng nên không bắt buộc dùng `StandardScaler`.\n- Cây đơn lẻ dễ quá khớp (phương sai cao); luôn kiểm soát bằng `max_depth`, `min_samples_leaf` hoặc cắt tỉa `ccp_alpha` qua Cross-Validation.",
-    "deep": "## Đào sâu: Gini, Entropy và cắt tỉa Cost-Complexity Pruning\n\nTrên bài toán nhị phân với tỷ lệ $p \\in [0, 1]$, cả $G(p) = 2p(1-p)$ và $H(p) = -p\\log_2 p - (1-p)\\log_2(1-p)$ đều là hàm lõm chặt đạt đỉnh tại $p = 0.5$ và bằng 0 tại hai đầu mút. Do có dạng gần tương đồng, Gini và Entropy cho cùng một cây quyết định trong phần lớn trường hợp thực tế; điểm khác biệt nhẹ là Entropy phạt mạnh hơn một chút các nút hơi lệch, còn Gini tránh được phép tính logarit tốn chi phí hơn.\n\nVề lý thuyết tối ưu tổ hợp, tìm cây nhị phân tối ưu toàn cục (tối thiểu hóa sai số với số lá nhỏ nhất) là bài toán NP-hard. Do đó CART dùng chiến lược tham lam từ trên xuống (greedy top-down), rồi giải quyết bài toán chọn kích thước cây bằng chuỗi cây con lồng nhau của hậu cắt tỉa Cost-Complexity Pruning:\n\n$$\nR_\\alpha(T) = \\sum_{v \\in \\text{lá}(T)} \\frac{n_v}{n} I(v) + \\alpha \\lvert T \\rvert\n$$\n\nXét một nút trong $v$ và nhánh cây con $T_v$ mọc bên dưới nó có $\\lvert T_v \\rvert$ lá. Nếu thu gọn toàn bộ $T_v$ về một lá $v$, độ bất thuần tăng thêm $R(v) - R(T_v) \\ge 0$ trong khi số lá giảm đi $\\lvert T_v \\rvert - 1$. Giá trị ngưỡng tới hạn $\\alpha_{\\text{eff}}(v) = \\frac{R(v) - R(T_v)}{\\lvert T_v \\rvert - 1}$ chính là điểm mà tại đó giữ lại $T_v$ và cắt gọn về $v$ có cùng chi phí $R_\\alpha$. Khi tăng dần `ccp_alpha` từ 0, `cost_complexity_pruning_path` lần lượt cắt các nhánh yếu nhất có $\\alpha_{\\text{eff}}(v) \\le \\alpha$.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 8 (Tree-Based Methods: Regression Trees, Classification Trees, Cost-Complexity Pruning).\n- scikit-learn developers (nguồn `sklearn`), *Decision Trees User Guide & API Reference* (`DecisionTreeClassifier`, `DecisionTreeRegressor`, `cost_complexity_pruning_path`)."
+    "quick": "## Bài toán thực tế\n\nTrong nhiều quy trình vận hành thực tế như chăm sóc khách hàng viễn thông (`telecom_churn.csv`), đội ngũ kinh doanh không chỉ cần mô hình dự đoán ai sắp rời bỏ, mà còn muốn hiểu **những điều kiện `if-else` cụ thể nào** dẫn đến rủi ro cao (ví dụ: hợp đồng theo tháng kèm số vé hỗ trợ lớn và thâm niên thấp). **Cây quyết định (`DecisionTreeClassifier`)** học trực tiếp các luật rẽ nhánh dễ đọc ngay trên thang đo gốc mà **không cần `StandardScaler`**. Ngược lại, nếu để cây tự do mọc sâu không giới hạn, nó sẽ chia nhỏ tới từng mẫu nhiễu và đạt `100%` trên tập Train nhưng sụp đổ hoàn toàn trên tập Test, đòi hỏi kỹ thuật tiền cắt tỉa và hậu cắt tỉa (`ccp_alpha`).\n\n## Lý thuyết đủ dùng\n\nThuật toán cây quyết định **CART** chia đệ quy không gian đầu vào thành các vùng hình chữ nhật song song trục tọa độ bằng phép kiểm tra đơn giản dạng `x_j <= t`. Tại mỗi nút, cây chọn đặc trưng $j$ và ngưỡng $t$ sao cho **độ bất thuần (Impurity)** của hai nhánh con giảm nhiều nhất. Với bài toán phân loại nhị phân có tỷ lệ lớp dương $p$, hai thước đo độ bất thuần phổ biến là **Gini** (mặc định của `scikit-learn`) và **Entropy**:\n\n$$\n\\text{Gini}(p) = 2p(1 - p), \\qquad \\text{Entropy}(p) = -p \\log_2 p - (1 - p) \\log_2 (1 - p)\n$$\n\n![Sơ đồ phân hoạch không gian và cấu trúc cây quyết định CART](/diagrams/ml-10.svg)\n\n**Quan sát hình:** Nửa trái biểu diễn không gian 2D bị chia thành các hình chữ nhật vuông góc bằng các đường thẳng song song trục (`x1 <= 6.5` và `x2 <= 8.0`). Nửa phải vẽ cấu trúc cây nhị phân tương ứng từ gốc xuống từng lá thuần khiết (`G = 0.000`).\n\n**Hai tính chất thực hành quan trọng của cây:**\n1. **Bất biến với phép co giãn đơn vị đo (không cần `StandardScaler`):** Vì chỉ so sánh thứ tự `x_j <= t` trên từng cột đơn lẻ, nhân cột `monthly_fee` với `1000` giữ nguyên kết quả dự đoán **100%**. Tuy nhiên, với `scikit-learn`, các cột chữ (`contract_type`, `payment_method`) vẫn bắt buộc phải qua `OneHotEncoder` hoặc `OrdinalEncoder`.\n2. **Hai cách chống overfitting cho cây:**\n   - **Tiền cắt tỉa (Pre-pruning):** Khống chế ngay trong lúc mọc cây bằng `max_depth` (độ sâu tối đa, ví dụ 3 đến 6) và `min_samples_leaf` (số mẫu tối thiểu ở mỗi lá, ví dụ 10).\n   - **Hậu cắt tỉa (Cost-Complexity Pruning, `ccp_alpha`):** Cho cây mọc đầy rồi cắt dần các nhánh yếu theo chi phí $R_\\alpha(T) = R(T) + \\alpha \\lvert T \\rvert$, chọn `ccp_alpha` bằng Cross-Validation trên tập Train.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Dữ liệu bảng có biến hỗn hợp, quan hệ phi tuyến theo ngưỡng, cần xuất luật `if-else` minh bạch cho nghiệp vụ, hoặc làm đơn vị cơ sở để hiểu `RandomForest` (`ml-11`) và `GradientBoosting` (`ml-13`).\n- **Không nên dùng:** Một cây đơn lẻ khi ưu tiên độ chính xác tối đa (phương sai cây đơn rất cao: đổi vài mẫu Train dễ đổi cả gốc cây), hoặc dùng `DecisionTreeRegressor` để ngoại suy vượt quá dải min-max của `y_train` (vì mọi lá chỉ trả về hằng số trung bình).\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/tree.html)) | Tiền xử lý không cần scaler, huấn luyện cây, dò `ccp_alpha`, xuất luật và vẽ cây | `DecisionTreeClassifier`, `cost_complexity_pruning_path`, `export_text`, `plot_tree`, `SimpleImputer`, `OneHotEncoder` | `X` `(n, d)` đã mã hóa số -> nhãn `(n,)`, luật văn bản, ảnh cây | Để `max_depth=None` gây overfitting nặng; quên `OneHotEncoder` cho cột chuỗi; chọn `ccp_alpha` trực tiếp trên `X_test` | `RandomForestClassifier`, `GradientBoostingClassifier` |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc CSV viễn thông, kiểm tra bất biến thang đo và bảng tầm quan trọng | `pd.read_csv`, `DataFrame` | CSV/URL -> `DataFrame` `(800, 8)` | Quên bỏ cột `churn` hoặc quên điền thiếu `usage_gb` | `Polars` |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ trực quan hóa cây quyết định qua `plot_tree` | `plt.subplots`, `plot_tree` | Cây đã fit và tên đặc trưng -> sơ đồ nút | Không giới hạn `max_depth` khi vẽ làm chữ bị chồng chéo | `graphviz` / `dtreeviz` |\n\n## Workflow thực tế\n\nQuy trình huấn luyện và kiểm soát cây quyết định chuẩn gồm 6 bước:\n\n1. **Tách `train_test_split(..., stratify=y)`:** Chia 80/20 ngay trên dữ liệu gốc.\n2. **Dựng `ColumnTransformer` gọn cho cây:** Nhánh số chỉ cần `SimpleImputer(strategy=\"median\")` (bỏ `StandardScaler` vì không cần thiết); nhánh phân loại dùng `SimpleImputer(strategy=\"most_frequent\")` + `OneHotEncoder(handle_unknown=\"ignore\")`.\n3. **Đo baseline cây tự do vs cây tiền cắt tỉa (`max_depth`, `min_samples_leaf`):** So sánh `get_depth()`, `get_n_leaves()`, `Train Acc` và `Test ROC-AUC` để thấy rõ khoảng cách overfitting.\n4. **Dò hậu cắt tỉa `ccp_alpha` bằng 5-fold `StratifiedKFold` trên `X_train`:** Lấy chuỗi ngưỡng từ `cost_complexity_pruning_path` rồi chấm điểm CV trên Train để chọn `ccp_alpha` tối ưu.\n5. **Xuất luật quyết định và đọc tầm quan trọng:** Gọi `export_text(tree_model, feature_names=...)` và `plot_tree(..., filled=True, max_depth=2)` để kiểm chứng logic nghiệp vụ.\n6. **Chuyển tiếp sang Ensemble nếu cần hiệu năng cao hơn:** Dùng cây đã kiểm soát làm mốc trước khi nâng lên `RandomForest` (`ml-11`).",
+    "summary": "## Tổng kết nhanh\n\n- **Cách hoạt động:** Chia không gian song song các trục tọa độ (`x_j <= t`) để tối thiểu hóa Gini hoặc Entropy.\n- **Không cần `StandardScaler`:** Cây bất biến với phép co giãn đơn điệu trên từng cột số, nhưng `scikit-learn` vẫn đòi hỏi `OneHotEncoder` cho cột chuỗi.\n- **Cây đơn rất dễ Overfit:** Cây mọc tự do đạt `100%` trên tập Train nhưng giảm mạnh `Test ROC-AUC`.\n- **Hai hướng cắt tỉa:** Tiền cắt tỉa (`max_depth`, `min_samples_leaf`) và hậu cắt tỉa (`ccp_alpha` chọn qua Cross-Validation trên Train).\n- **Khả năng diễn giải cao:** Dễ dàng đọc luật kinh doanh từ `export_text` và `plot_tree`.\n- **Bước tiếp theo:** Học `ml-11` (Random Forest, Bagging & Extra Trees) để gộp hàng trăm cây nhằm triệt tiêu phương sai của cây đơn lẻ.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [ml-10.py](file:///examples/ml-fundamentals/ml-10.py) minh họa trọn vẹn cách chế ngự overfitting và đọc luật từ cây trên `telecom_churn.csv`:\n\n1. **Khối tiền xử lý cho cây (`load_and_split_churn`, `build_tree_pipeline`):** Tách tập trước rồi đóng gói `SimpleImputer` và `OneHotEncoder` (cố ý không dùng `StandardScaler` để giữ đúng đơn vị gốc như `tenure_months <= 7.50` khi đọc luật).\n2. **Khối tiền cắt tỉa (`compare_pre_pruning`):** Thử đồng thời cây tự do `depth=None`, `max_depth=3`, `max_depth=4/6` kèm `min_samples_leaf=10` và tiêu chí `entropy`, in đủ độ sâu, số lá, Train Accuracy và Test ROC-AUC.\n3. **Khối hậu cắt tỉa `ccp_alpha` (`run_cost_complexity_pruning`):** Gọi `cost_complexity_pruning_path` trên dữ liệu đã qua bộ tiền xử lý Train, lấy 12 mốc `ccp_alpha` đại diện rồi chạy 5-fold `StratifiedKFold` trên `X_train` để chọn `alpha` tối ưu.\n4. **Khối xuất luật và chứng minh bất biến (`inspect_rules_and_scale_invariance`):** Gọi `export_text`, xem top 5 MDI `feature_importances_`, vẽ `plot_tree`, đồng thời nhân cột `monthly_fee * 1000` để kiểm chứng dự đoán khớp 100%.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/ml-fundamentals/ml-10.py` trên `telecom_churn.csv` `(800, 8)` (`640` train, `160` test):\n\n1. **Hậu quả để cây mọc tự do vs hiệu quả tiền cắt tỉa:**\n   - `Unconstrained (depth=None)`: cây mọc tới `depth = 20`, `121` lá, đạt `Train Acc = 1.0000` nhưng `Test Acc = 0.7500` và `Test ROC-AUC` rớt xuống **`0.6925`**.\n   - `max_depth = 3` (`8` lá): giảm `Train Acc` xuống `0.7922` nhưng đẩy `Test Acc = 0.7937` và `Test ROC-AUC = 0.7979`.\n   - `max_depth = 4, min_samples_leaf = 10` (`13` lá): `Train Acc = 0.7969`, `Test ROC-AUC = 0.8154`.\n   - `max_depth = 6, min_samples_leaf = 10` (`29` lá): `Train Acc = 0.8172`, đạt **`Test Acc = 0.8000`** và **`Test ROC-AUC = 0.8414`** (cao hơn `+0.1489` điểm so với cây mọc tự do!).\n2. **Kết quả hậu cắt tỉa `ccp_alpha` qua 5-fold CV:**\n   - Từ `alpha = 0.0` (`121` lá, `CV ROC-AUC = 0.6227`), khi tăng dần lên **`ccp_alpha = 0.00544`**, cây rút gọn chỉ còn **`7` lá** nhưng `CV ROC-AUC` vọt lên đỉnh `0.7525`, đạt `Test Acc = 0.7875` và `Test ROC-AUC = 0.7774`.\n   - Nếu tiếp tục tăng lên `alpha = 0.02134` (`2` lá), cây bị cắt quá tay khiến `Test Acc` tụt về `0.7375` (underfit).\n3. **Luật quyết định và bất biến thang đo:**\n   - Nút gốc tách ngay tại `cat__contract_type_Month-to-month <= 0.50`: nhóm không ký hợp đồng theo tháng (`<= 0.50`) ở 3 tầng đầu hầu hết ở lại (`class: 0`); nhóm có hợp đồng theo tháng (`> 0.50`) kết hợp `tenure_months <= 15.50` hoặc `support_tickets > 1.50` bị phân loại rời bỏ (`class: 1`).\n   - Top 3 đặc trưng MDI của cây `max_depth=4`: `cat__contract_type_Month-to-month` (`0.4525`), `num__tenure_months` (`0.2838`), `num__support_tickets` (`0.1672`).\n   - Phép thử nhân `monthly_fee * 1000` trả về **`True`**: dự đoán trên tập Test giống hệt 100%.\n\n## AI Coding Practice\n\nPrompt giao cho AI xây dựng cây quyết định có kiểm soát overfitting và xuất luật nghiệp vụ:\n\n```text\nTôi có file datasets/telecom_churn.csv (7 cột đầu vào, cột usage_gb bị thiếu, 2 cột chuỗi contract_type và payment_method, nhãn churn).\nHãy viết script Python dùng scikit-learn:\n1. Tách train_test_split 80/20 (stratify=y, random_state=42).\n2. Dựng ColumnTransformer KHÔNG dùng StandardScaler: SimpleImputer(median) cho cột số, SimpleImputer(most_frequent) + OneHotEncoder(handle_unknown=\"ignore\") cho cột chuỗi.\n3. So sánh cây mọc tự do (max_depth=None) với cây tiền cắt tỉa (max_depth=4, min_samples_leaf=10) về depth, n_leaves, Train Accuracy, Test Accuracy và Test ROC-AUC.\n4. Dùng StratifiedKFold 5-fold CV trên X_train để chọn ccp_alpha tối ưu và in luật cây bằng export_text().\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Có ép `max_depth` / `min_samples_leaf` hoặc dùng `ccp_alpha` chọn qua CV thay vì để cây mặc định mọc tự do không?\n- [ ] `ccp_alpha` có được chọn trên `X_train` qua Cross-Validation thay vì chọn trên `X_test` không?\n- [ ] Nhánh `ColumnTransformer` có xử lý `OneHotEncoder` cho cột phân loại và điền missing trước khi fit cây không?\n- [ ] Khi chạy `export_text`, AI có truyền đúng `feature_names` lấy từ `get_feature_names_out()` thay vì để nhãn `feature_0, feature_1` khó đọc không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTrên bài toán nhị phân có tỷ lệ lớp dương $p \\in [0, 1]$, cả $G(p) = 2p(1 - p)$ và $H(p) = -p\\log_2 p - (1 - p)\\log_2(1 - p)$ đều là hàm lõm chặt đạt đỉnh tại $p = 0.5$ và bằng $0$ ở các nút thuần khiết. Nhờ có hình dạng gần tương đồng, tiêu chí Gini và Entropy thường sinh cây tương đương, trong đó Gini nhanh hơn vì không cần tính logarit.\n\nBài toán tìm cây nhị phân tối ưu toàn cục nhỏ nhất khớp dữ liệu là NP-hard, vì vậy CART dùng chiến lược tham lam từ trên xuống kết hợp **hậu cắt tỉa Cost-Complexity Pruning**:\n\n$$\nR_\\alpha(T) = \\sum_{v \\in \\text{lá}(T)} \\frac{n_v}{n} I(v) + \\alpha \\lvert T \\rvert\n$$\n\nVới mỗi nút trong $v$ và cây con $T_v$ bên dưới nó có $\\lvert T_v \\rvert$ lá, chi phí hiệu dụng $\\alpha_{\\text{eff}}(v)$ đánh dấu ngưỡng tại đó việc cắt gọn toàn bộ nhánh $T_v$ thành một lá $v$ cân bằng đúng với hình phạt tăng kích thước cây:\n\n$$\n\\alpha_{\\text{eff}}(v) = \\frac{R(v) - R(T_v)}{\\lvert T_v \\rvert - 1}\n$$\n\nKhi tăng dần `ccp_alpha` từ 0, hàm `cost_complexity_pruning_path` thu hẹp cây theo chuỗi lồng nhau bằng cách cắt lần lượt các nhánh yếu nhất có $\\alpha_{\\text{eff}}(v) \\le \\alpha$.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *1.10 Decision Trees* (`DecisionTreeClassifier`, `cost_complexity_pruning_path`, `plot_tree`), https://scikit-learn.org/stable/modules/tree.html.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 8 (Tree-Based Methods), https://www.statlearning.com/.\n- pandas Developers (`pandas-docs`), *DataFrame API Reference*, https://pandas.pydata.org/docs/."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Cơ chế hoạt động",
-        "id": "co-che-hoat-dong"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức cần nhớ",
-        "id": "cong-thuc-can-nho"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ cụ thể",
-        "id": "vi-du-cu-the"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Code minh họa",
-        "id": "code-minh-hoa"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào nên sử dụng?",
-        "id": "khi-nao-nen-su-dung"
-      },
-      {
-        "level": 2,
-        "text": "Sai lầm thường gặp",
-        "id": "sai-lam-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Gini, Entropy và cắt tỉa Cost-Complexity Pruning",
-        "id": "dao-sau-gini-entropy-va-cat-tia-cost-complexity-pruning"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 397,
-    "coreWords": 1221,
-    "deepWords": 329,
-    "defaultWords": 1618,
-    "totalWords": 1947,
-    "quickMinutes": 4,
-    "coreMinutes": 12
+    "quickWords": 911,
+    "summaryWords": 135,
+    "practiceWords": 574,
+    "deepWords": 267,
+    "defaultWords": 1046,
+    "totalWords": 1887,
+    "quickMinutes": 7,
+    "practiceMinutes": 11,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-10.svg",
   "quizzes": [
     {
       "id": "ml-10-q1",
       "type": "single_choice",
-      "question": "Với bài toán phân loại nhị phân ($K = 2$), giá trị độ bất thuần Gini $G(S)$ và Entropy $H(S)$ của một nút $S$ đạt cực đại bằng bao nhiêu khi tỷ lệ hai lớp là $50\\% - 50\\%$?",
+      "question": "Khi chạy `DecisionTreeClassifier` trên `telecom_churn.csv` mà không đặt `max_depth` hoặc `min_samples_leaf`, điều gì xảy ra?",
       "options": [
-        "$G(S) = 0.5$ và $H(S) = 1.0$ bit",
-        "$G(S) = 1.0$ và $H(S) = 0.5$ bit",
-        "$G(S) = 0.25$ và $H(S) = 1.0$ bit",
-        "$G(S) = 0.0$ và $H(S) = 0.0$ bit"
+        "Cây đạt `Train Accuracy = 1.0000` với 121 lá nhưng `Test ROC-AUC` tụt xuống `0.6925` do học thuộc nhiễu",
+        "Cây dừng ngay ở độ sâu 1 nên bị underfitting nặng",
+        "Thuật toán báo lỗi vì bắt buộc phải chạy `StandardScaler` trước",
+        "`Test Accuracy` luôn đạt `1.0000` giống như tập Train"
       ],
       "correctAnswer": 0,
-      "explanation": "Khi $p_0 = p_1 = 0.5$, Gini đạt cực đại $1 - (0.5^2 + 0.5^2) = 0.5$ và Entropy đạt cực đại $-(0.5\\log_2 0.5 + 0.5\\log_2 0.5) = 1.0$ bit."
+      "explanation": "Cây mọc tự do chia đến khi mọi lá đều thuần khiết (hoặc hết biến phân tách), dẫn tới 121 lá và 20 tầng trên 640 mẫu Train, ghi nhớ nhiễu nên tổng quát hóa kém hơn nhiều so với `max_depth=4..6`."
     },
     {
       "id": "ml-10-q2",
-      "type": "code_output",
-      "question": "Đoạn code NumPy sau tính độ bất thuần Gini tại nút cha và mức giảm độ bất thuần (Gini Gain) sau một phép chia. Kết quả in ra là gì?\n```python\nimport numpy as np\n\ny = np.array([0, 0, 1, 1, 1, 1])\np = np.bincount(y) / len(y)\ngini_parent = 1.0 - np.sum(p ** 2)\n\ny_l, y_r = y[:2], y[2:]\ngini_l = 1.0 - np.sum((np.bincount(y_l) / len(y_l)) ** 2)\ngini_r = 1.0 - np.sum((np.bincount(y_r) / len(y_r)) ** 2)\ngain = gini_parent - (len(y_l) / len(y) * gini_l + len(y_r) / len(y) * gini_r)\nprint(round(float(gini_parent), 4), round(float(gain), 4))\n```",
+      "type": "single_choice",
+      "question": "Nếu nhân toàn bộ cột `monthly_fee` với `1000` (từ nghìn đồng sang đồng), dự đoán của `DecisionTreeClassifier` thay đổi thế nào?",
       "options": [
-        "0.4444 0.2222",
-        "0.4444 0.4444",
-        "0.5 0.25",
-        "0.6667 0.4444"
+        "Độ sâu cây tăng gấp 1000 lần",
+        "Dự đoán trên tập Test thay đổi hoàn toàn giống `KNeighborsClassifier`",
+        "Chỉ tiêu Gini đổi từ 0.5 sang 500",
+        "Không thay đổi: cây chỉ đổi ngưỡng chia từ `x <= t` thành `x <= 1000*t` nên dự đoán giống hệt 100%"
       ],
-      "correctAnswer": 1,
-      "explanation": "Nút cha có $G(S) = 1 - ((2/6)^2 + (4/6)^2) \\approx 0.4444$. Hai nút con `[0, 0]` và `[1, 1, 1, 1]` đều thuần khiết ($G = 0$), nên mức giảm bằng toàn bộ $0.4444$."
+      "correctAnswer": 3,
+      "explanation": "Cây quyết định chỉ dùng các phép so sánh thứ tự trên từng cột đơn lẻ (`<= t`), nên mọi phép co giãn đơn điệu dương giữ nguyên thứ tự đều cho ra cây và dự đoán giống hệt."
     },
     {
       "id": "ml-10-q3",
       "type": "true_false",
-      "question": "Tương tự như KNN hay SVM, cây quyết định (Decision Tree) bắt buộc phải chuẩn hóa các đặc trưng liên tục về cùng thang đo bằng `StandardScaler` trước khi huấn luyện nếu không ngưỡng chia sẽ bị sai lệch.",
+      "question": "Tham số `ccp_alpha` trong `DecisionTreeClassifier` càng lớn thì cây sau khi hậu cắt tỉa càng sâu và nhiều lá hơn.",
       "correctAnswer": false,
-      "explanation": "Sai. Phép so sánh $x_j \\le t$ trên từng trục chỉ phụ thuộc thứ tự giá trị, nên phép co giãn đơn điệu tăng không làm thay đổi cấu trúc chia cây."
+      "explanation": "Sai. Công thức Cost-Complexity Pruning là `R_alpha(T) = R(T) + alpha * |T|`. Khi `alpha` tăng, hình phạt cho mỗi nút lá `|T|` nặng hơn nên cây bị cắt bớt nhánh và còn ít lá hơn."
     },
     {
       "id": "ml-10-q4",
-      "type": "single_choice",
-      "question": "Khi huấn luyện `DecisionTreeClassifier` với `max_depth=None` và `min_samples_leaf=1` trên tập dữ liệu có nhiễu, điều gì thường xảy ra và cách khắc phục chuẩn trong `scikit-learn` là gì?",
+      "type": "code_output",
+      "question": "Giá trị Gini Impurity tại một nút chứa 60 khách ở lại và 40 khách rời bỏ xấp xỉ bao nhiêu?\n```python\np0, p1 = 0.6, 0.4\ngini = 1.0 - (p0**2 + p1**2)\nprint(round(gini, 2))\n```",
       "options": [
-        "Cây luôn bị chưa khớp (underfitting) và độ chính xác huấn luyện giảm dần về 50%; khắc phục bằng giảm `ccp_alpha` về số âm",
-        "Cây tạo ra ranh giới đường chéo siêu phẳng mượt hơn; khắc phục bằng tăng số lần lặp `max_iter`",
-        "Cây phát triển quá sâu, khớp cả nhiễu với độ chính xác huấn luyện gần 100% nhưng phương sai cao và giảm hiệu năng kiểm tra; khắc phục bằng giới hạn `max_depth`, tăng `min_samples_leaf` hoặc cắt tỉa theo `ccp_alpha`",
-        "Cây không hội tụ được vì hàm mất mát Gini không khả vi; khắc phục bằng chuẩn hóa `MinMaxScaler`"
+        "0.24",
+        "0.48",
+        "0.5",
+        "0.96"
       ],
-      "correctAnswer": 2,
-      "explanation": "Cây không giới hạn độ sâu chia tới từng điểm nhiễu gây phương sai cao và quá khớp; khắc phục bằng `max_depth`, `min_samples_leaf` hoặc cắt tỉa `ccp_alpha` qua Cross-Validation."
+      "correctAnswer": 1,
+      "explanation": "`Gini = 1 - (0.6^2 + 0.4^2) = 1 - (0.36 + 0.16) = 1 - 0.52 = 0.48`."
     }
   ],
   "exercises": [
     {
       "id": "ml-10-ex1",
-      "title": "Tìm cặp đặc trưng và ngưỡng chia tốt nhất theo CART",
-      "prompt": "Viết hàm `find_best_split(X, y, criterion='gini', min_samples_leaf=1)` bằng NumPy để tìm phép chia nhị phân tốt nhất cho một nút cây quyết định. Hàm cần: (1) kiểm tra `X` có shape `(n, d)` với `n >= 2, d >= 1`, `y` có shape `(n,)`, `criterion` thuộc `('gini', 'entropy')`, `min_samples_leaf >= 1`, ném `ValueError` nếu vi phạm; (2) với mỗi đặc trưng `j`, lấy các giá trị phân biệt đã sắp xếp và tính các ngưỡng ứng viên là trung điểm của hai giá trị liên tiếp; (3) bỏ qua các ngưỡng làm cho số mẫu ở nút con trái hoặc phải nhỏ hơn `min_samples_leaf`; (4) trả về tuple `(best_feature, best_threshold, best_gain)` tối đa hóa mức giảm độ bất thuần $\\Delta I$, hoặc `(None, None, 0.0)` nếu không có phép chia hợp lệ nào cải thiện độ bất thuần.",
-      "starterCode": "import numpy as np\n\ndef find_best_split(\n    X: np.ndarray,\n    y: np.ndarray,\n    criterion: str = \"gini\",\n    min_samples_leaf: int = 1,\n) -> tuple[int | None, float | None, float]:\n    # Viết code của bạn tại đây\n    pass\n\nX_sample = np.array([\n    [2.0, 5.0],\n    [3.0, 8.5],\n    [4.0, 4.0],\n    [5.0, 7.5],\n    [6.0, 5.0],\n    [7.0, 4.5],\n    [8.0, 8.0],\n    [9.0, 6.0],\n])\ny_sample = np.array([0, 1, 0, 0, 0, 1, 1, 1])\n\nf_g, t_g, g_g = find_best_split(X_sample, y_sample, criterion=\"gini\")\nf_e, t_e, g_e = find_best_split(X_sample, y_sample, criterion=\"entropy\")\nprint(f\"Gini: feature={f_g}, threshold={t_g:.2f}, gain={g_g:.4f}\")\nprint(f\"Entropy: feature={f_e}, threshold={t_e:.2f}, gain={g_e:.4f}\")",
-      "sampleInput": "X_sample shape (8, 2), y_sample=[0, 1, 0, 0, 0, 1, 1, 1], criterion='gini' và 'entropy'",
-      "sampleOutput": "Gini: feature=0, threshold=6.50, gain=0.3000\nEntropy: feature=0, threshold=6.50, gain=0.5488",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Đọc luật cây và tính chất bất biến thang đo",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đọc đoạn output của `export_text(tree_model)` trên `telecom_churn.csv` dưới đây và hoàn thành `analyze_tree_rules()`:\n```text\n|--- cat__contract_type_Month-to-month <= 0.50\n|   |--- num__tenure_months <= 7.50\n...\n```\nTrả về `'needs_scaler'` (bool), `'split_criterion'` (`'Gini'` theo mặc định `sklearn`), `'root_feature'` (tên biến chia ở gốc) và `'unconstrained_risk'` (`'overfitting'` hay `'underfitting'`).",
+      "starterCode": "from sklearn.tree import DecisionTreeClassifier, export_text\n\ndef analyze_tree_rules() -> dict:\n    return {\n        \"needs_scaler\": None,\n        \"split_criterion\": \"\",\n        \"root_feature\": \"\",\n        \"unconstrained_risk\": \"\",\n    }\n\nprint(analyze_tree_rules())",
+      "sampleInput": "Output từ export_text trên cây quyết định max_depth=4",
+      "sampleOutput": "{'needs_scaler': False, 'split_criterion': 'Gini', 'root_feature': 'cat__contract_type_Month-to-month', 'unconstrained_risk': 'overfitting'}",
       "hints": [
-        "Kiểm tra điều kiện biên của `X`, `y`, `criterion` và `min_samples_leaf` trước. Viết một hàm phụ tính Gini `1.0 - np.sum(probs ** 2)` và Entropy `-np.sum(nonzero * np.log2(nonzero))` từ mảng xác suất các lớp.",
-        "Với mỗi cột `j`, dùng `unique_vals = np.unique(X_arr[:, j])`. Nếu `unique_vals.size < 2` thì bỏ qua cột này; ngược lại tính `thresholds = 0.5 * (unique_vals[:-1] + unique_vals[1:])`.",
-        "Với mỗi ngưỡng `t`, tạo mặt nạ `left_mask = X_arr[:, j] <= t`, kiểm tra `n_left >= min_samples_leaf` và `n_right >= min_samples_leaf`, rồi tính `gain = parent_imp - (n_left / n * imp_left + n_right / n * imp_right)` và cập nhật nếu `gain > best_gain + 1e-12`."
+        "Dòng đầu tiên ngay sau `|--- ` trong `export_text` chính là đặc trưng chia gốc.",
+        "Cây dùng so sánh đơn biến nên không cần `StandardScaler`, mặc định `criterion='gini'`."
       ],
-      "solution": "import numpy as np\n\ndef _impurity(y: np.ndarray, criterion: str) -> float:\n    if y.size == 0:\n        return 0.0\n    _, counts = np.unique(y, return_counts=True)\n    probs = counts / y.size\n    if criterion == \"gini\":\n        return float(1.0 - np.sum(probs**2))\n    nonzero = probs[probs > 0.0]\n    return float(-np.sum(nonzero * np.log2(nonzero)))\n\ndef find_best_split(\n    X: np.ndarray,\n    y: np.ndarray,\n    criterion: str = \"gini\",\n    min_samples_leaf: int = 1,\n) -> tuple[int | None, float | None, float]:\n    X_arr = np.asarray(X, dtype=np.float64)\n    y_arr = np.asarray(y)\n\n    if X_arr.ndim != 2 or y_arr.ndim != 1:\n        raise ValueError(\"X phải là mảng 2 chiều (n, d) và y phải là mảng 1 chiều (n,).\")\n    if X_arr.shape[0] != y_arr.shape[0]:\n        raise ValueError(\"Số mẫu của X và y phải bằng nhau.\")\n    if X_arr.shape[0] < 2:\n        raise ValueError(\"Cần ít nhất 2 mẫu dữ liệu để thực hiện phép chia.\")\n    if X_arr.shape[1] < 1:\n        raise ValueError(\"X phải có ít nhất 1 đặc trưng.\")\n    if criterion not in (\"gini\", \"entropy\"):\n        raise ValueError(\"criterion chỉ hỗ trợ 'gini' hoặc 'entropy'.\")\n    if min_samples_leaf < 1:\n        raise ValueError(\"min_samples_leaf phải là số nguyên dương (>= 1).\")\n\n    n_samples, n_features = X_arr.shape\n    parent_imp = _impurity(y_arr, criterion)\n    best_gain = 0.0\n    best_feature: int | None = None\n    best_threshold: float | None = None\n\n    for j in range(n_features):\n        unique_vals = np.unique(X_arr[:, j])\n        if unique_vals.size < 2:\n            continue\n        thresholds = 0.5 * (unique_vals[:-1] + unique_vals[1:])\n        for t in thresholds:\n            left_mask = X_arr[:, j] <= t\n            n_left = int(np.sum(left_mask))\n            n_right = n_samples - n_left\n            if n_left < min_samples_leaf or n_right < min_samples_leaf:\n                continue\n\n            imp_left = _impurity(y_arr[left_mask], criterion)\n            imp_right = _impurity(y_arr[~left_mask], criterion)\n            weighted_imp = (n_left / n_samples) * imp_left + (n_right / n_samples) * imp_right\n            gain = parent_imp - weighted_imp\n\n            if gain > best_gain + 1e-12:\n                best_gain = float(gain)\n                best_feature = j\n                best_threshold = float(t)\n\n    return best_feature, best_threshold, best_gain",
+      "solution": "def analyze_tree_rules() -> dict:\n    return {\n        \"needs_scaler\": False,\n        \"split_criterion\": \"Gini\",\n        \"root_feature\": \"cat__contract_type_Month-to-month\",\n        \"unconstrained_risk\": \"overfitting\",\n    }",
+      "explanation": "Nút gốc tách ngay theo việc khách hàng có ký hợp đồng theo tháng (`Month-to-month`) hay không, không phụ thuộc đơn vị đo và rất dễ overfitting nếu bỏ trống giới hạn độ sâu.",
       "rubric": [
-        "Kiểm tra đầy đủ điều kiện biên đầu vào (ndim, khớp số mẫu, n >= 2, d >= 1, criterion, min_samples_leaf) và ném ValueError.",
-        "Tính chính xác Gini Impurity, Entropy (xử lý an toàn lớp xác suất 0) và mức giảm độ bất thuần có trọng số n_L/n, n_R/n.",
-        "Tuân thủ ràng buộc min_samples_leaf và trả về đúng cặp (feature_idx, threshold, gain) khớp ví dụ mẫu."
+        "Xác định đúng đặc trưng gốc từ cây `export_text`.",
+        "Nhận biết cây không cần `StandardScaler` và dễ overfit khi mọc tự do."
+      ]
+    },
+    {
+      "id": "ml-10-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): So sánh cây tự do và tiền cắt tỉa (max_depth, min_samples_leaf)",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `compare_free_vs_pruned_tree(df)` so sánh hai cấu hình trên `telecom_churn.csv` (`test_size=0.20, stratify=y, random_state=42`): (1) `DecisionTreeClassifier(random_state=42)` và (2) `DecisionTreeClassifier(max_depth=4, min_samples_leaf=10, random_state=42)`. Trả về độ sâu (`get_depth()`), `train_acc` và `test_roc_auc` của cả hai cây.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.tree import DecisionTreeClassifier\n\ndef compare_free_vs_pruned_tree(df: pd.DataFrame) -> dict[str, float | int]:\n    # Chỉnh sửa để fit cây tự do và cây tiền cắt tỉa\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compare_free_vs_pruned_tree(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'free_depth': 20, 'free_train_acc': 1.0, 'free_test_auc': 0.6925, 'pruned_depth': 4, 'pruned_train_acc': 0.7969, 'pruned_test_auc': 0.8154}",
+      "hints": [
+        "Cột số dùng `SimpleImputer(strategy='median')`; cột chữ dùng `SimpleImputer(strategy='most_frequent') + OneHotEncoder(handle_unknown='ignore', sparse_output=False)`.",
+        "Gọi `pipe.named_steps['model'].get_depth()` để lấy độ sâu thực tế."
+      ],
+      "solution": "def compare_free_vs_pruned_tree(df: pd.DataFrame) -> dict[str, float | int]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def make_pipe(est: DecisionTreeClassifier) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"model\", est)])\n    p_free = make_pipe(DecisionTreeClassifier(random_state=42)).fit(X_tr, y_tr)\n    p_pruned = make_pipe(DecisionTreeClassifier(max_depth=4, min_samples_leaf=10, random_state=42)).fit(X_tr, y_tr)\n    return {\n        \"free_depth\": int(p_free.named_steps[\"model\"].get_depth()),\n        \"free_train_acc\": round(float(accuracy_score(y_tr, p_free.predict(X_tr))), 4),\n        \"free_test_auc\": round(float(roc_auc_score(y_te, p_free.predict_proba(X_te)[:, 1])), 4),\n        \"pruned_depth\": int(p_pruned.named_steps[\"model\"].get_depth()),\n        \"pruned_train_acc\": round(float(accuracy_score(y_tr, p_pruned.predict(X_tr))), 4),\n        \"pruned_test_auc\": round(float(roc_auc_score(y_te, p_pruned.predict_proba(X_te)[:, 1])), 4),\n    }",
+      "explanation": "Chỉ bằng hai ràng buộc đơn giản (`max_depth=4, min_samples_leaf=10`), độ sâu giảm từ 20 xuống 4 còn `Test ROC-AUC` nhảy vọt từ `0.6925` lên `0.8154`.",
+      "rubric": [
+        "Không thêm `StandardScaler` vào pipeline cây một cách không cần thiết.",
+        "Trả về đúng độ sâu, `train_acc` và `test_roc_auc`."
+      ]
+    },
+    {
+      "id": "ml-10-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Khắc phục lỗi truyền thẳng cột chuỗi vào DecisionTreeClassifier",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code bên dưới truyền thẳng DataFrame chứa cột chuỗi (`contract_type`, `payment_method`) và giá trị thiếu (`usage_gb`) vào `DecisionTreeClassifier()`, gây lỗi `ValueError: could not convert string to float`. Hãy sửa lại hàm `fixed_tree_pipeline(df)` dùng `ColumnTransformer` + `Pipeline` với `max_depth=4, min_samples_leaf=10, random_state=42`, trả về `test_acc`, `test_roc_auc` và `n_leaves`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.tree import DecisionTreeClassifier\n\ndef fixed_tree_pipeline(df: pd.DataFrame) -> dict[str, float | int]:\n    # Code lỗi mẫu: DecisionTreeClassifier().fit(X_tr, y_tr) báo lỗi vì cột chuỗi\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_tree_pipeline(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'test_acc': 0.7812, 'test_roc_auc': 0.8154, 'n_leaves': 13}",
+      "hints": [
+        "Cây trong `scikit-learn` vẫn cần `OneHotEncoder` cho cột phân loại dạng văn bản (`contract_type`, `payment_method`).",
+        "Lấy số lá qua `pipe.named_steps['model'].get_n_leaves()`."
+      ],
+      "solution": "def fixed_tree_pipeline(df: pd.DataFrame) -> dict[str, float | int]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"model\", DecisionTreeClassifier(max_depth=4, min_samples_leaf=10, random_state=42))]).fit(X_tr, y_tr)\n    return {\n        \"test_acc\": round(float(accuracy_score(y_te, pipe.predict(X_te))), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_te, pipe.predict_proba(X_te)[:, 1])), 4),\n        \"n_leaves\": int(pipe.named_steps[\"model\"].get_n_leaves()),\n    }",
+      "explanation": "Dù không cần chuẩn hóa thang đo, cây quyết định trong `scikit-learn` vẫn yêu cầu mã hóa cột chuỗi sang dạng số bằng `OneHotEncoder` (hoặc `OrdinalEncoder`) trước khi fit.",
+      "rubric": [
+        "Mã hóa đầy đủ 2 cột phân loại và điền giá trị thiếu.",
+        "Trả về đúng `test_acc`, `test_roc_auc` và `n_leaves`."
+      ]
+    },
+    {
+      "id": "ml-10-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Chọn ccp_alpha bằng 5-fold CV (Cost-Complexity Pruning)",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `tune_ccp_alpha_cv(df)` duyệt `alpha` trong `[0.0, 0.002, 0.005, 0.01]` trên `X_train, y_train` (`test_size=0.20, stratify=y, random_state=42`) bằng 5-fold `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` với `scoring='roc_auc'`. Chọn `best_alpha` cao điểm nhất, fit lại trên toàn bộ `X_train` và trả về `best_alpha`, `best_cv_auc`, `best_n_leaves`, `test_auc`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.tree import DecisionTreeClassifier\n\ndef tune_ccp_alpha_cv(df: pd.DataFrame) -> dict[str, float | int]:\n    # Hậu cắt tỉa bằng ccp_alpha qua StratifiedKFold CV\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(tune_ccp_alpha_cv(df))",
+      "sampleInput": "4 mốc ccp_alpha trên telecom_churn.csv",
+      "sampleOutput": "{'best_alpha': 0.005, 'best_cv_auc': 0.7584, 'best_n_leaves': 11, 'test_auc': 0.8015}",
+      "hints": [
+        "Truyền `DecisionTreeClassifier(ccp_alpha=alpha, random_state=42)` vào `Pipeline`.",
+        "Chỉ chạy `cross_val_score` trên `(X_tr, y_tr)` trước khi chạm vào `(X_te, y_te)`."
+      ],
+      "solution": "def tune_ccp_alpha_cv(df: pd.DataFrame) -> dict[str, float | int]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def make_pipe(est: DecisionTreeClassifier) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"model\", est)])\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    best_alpha, best_cv_auc = 0.0, -1.0\n    for alpha in (0.0, 0.002, 0.005, 0.01):\n        pipe = make_pipe(DecisionTreeClassifier(ccp_alpha=alpha, random_state=42))\n        cv_auc = float(cross_val_score(pipe, X_tr, y_tr, cv=cv, scoring=\"roc_auc\").mean())\n        if cv_auc > best_cv_auc:\n            best_cv_auc = cv_auc\n            best_alpha = alpha\n    best_pipe = make_pipe(DecisionTreeClassifier(ccp_alpha=best_alpha, random_state=42)).fit(X_tr, y_tr)\n    return {\n        \"best_alpha\": float(best_alpha),\n        \"best_cv_auc\": round(best_cv_auc, 4),\n        \"best_n_leaves\": int(best_pipe.named_steps[\"model\"].get_n_leaves()),\n        \"test_auc\": round(float(roc_auc_score(y_te, best_pipe.predict_proba(X_te)[:, 1])), 4),\n    }",
+      "explanation": "Hậu cắt tỉa với `ccp_alpha=0.005` giảm cây từ 121 lá xuống còn 11 lá, đồng thời nâng `CV ROC-AUC` lên `0.7584` và `Test ROC-AUC` lên `0.8015`.",
+      "rubric": [
+        "Không dùng tập Test để chọn `ccp_alpha`.",
+        "Trích xuất chính xác `get_n_leaves()` và `Test ROC-AUC`."
+      ]
+    },
+    {
+      "id": "ml-10-ex5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện): Kiểm chứng bất biến thang đo và top 3 đặc trưng quan trọng",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `check_invariance_and_top_features(df)` huấn luyện `DecisionTreeClassifier(max_depth=4, min_samples_leaf=10, random_state=42)` trên dữ liệu gốc và trên bản sao nhân `monthly_fee * 1000.0`, kiểm tra `scale_invariant` (dự đoán trên Test có khớp 100% không) và liệt kê `top3_features` theo `feature_importances_` giảm dần.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.tree import DecisionTreeClassifier\n\ndef check_invariance_and_top_features(df: pd.DataFrame) -> dict:\n    # Kiểm tra bất biến thang đo và trích xuất top 3 đặc trưng MDI\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(check_invariance_and_top_features(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'scale_invariant': True, 'top3_features': ['cat__contract_type_Month-to-month', 'num__tenure_months', 'num__support_tickets']}",
+      "hints": [
+        "Nhân cả `X_tr_scaled['monthly_fee']` và `X_te_scaled['monthly_fee']` với `1000.0` trước khi fit và predict.",
+        "Lấy tên biến từ `p1.named_steps['prep'].get_feature_names_out()`."
+      ],
+      "solution": "def check_invariance_and_top_features(df: pd.DataFrame) -> dict:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def make_pipe() -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"model\", DecisionTreeClassifier(max_depth=4, min_samples_leaf=10, random_state=42))])\n    p1 = make_pipe().fit(X_tr, y_tr)\n    X_tr_s, X_te_s = X_tr.copy(), X_te.copy()\n    X_tr_s[\"monthly_fee\"] *= 1000.0\n    X_te_s[\"monthly_fee\"] *= 1000.0\n    p2 = make_pipe().fit(X_tr_s, y_tr)\n    fnames = list(p1.named_steps[\"prep\"].get_feature_names_out())\n    imps = p1.named_steps[\"model\"].feature_importances_\n    top3 = [fnames[i] for i in np.argsort(imps)[-3:][::-1]]\n    return {\"scale_invariant\": bool(np.array_equal(p1.predict(X_te), p2.predict(X_te_s))), \"top3_features\": top3}",
+      "explanation": "Cây quyết định bất biến hoàn toàn với phép nhân dương thang đo và tự động rút ra ba biến quyết định cốt lõi: loại hợp đồng theo tháng, thâm niên sử dụng và số vé hỗ trợ.",
+      "rubric": [
+        "Kiểm tra khớp hoàn toàn bằng `np.array_equal` trên tập Test.",
+        "Sắp xếp đúng thứ tự top 3 `feature_importances_`."
       ]
     }
   ],

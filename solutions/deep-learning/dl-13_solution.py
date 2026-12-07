@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import numpy as np
+import torch
+import torch.nn as nn
 
 
 def batchnorm1d_step(
@@ -68,6 +70,75 @@ def batchnorm1d_step(
     )
 
 
+def fixed_bn_eval_and_layernorm(X_tr: torch.Tensor, X_single: torch.Tensor) -> dict[str, object]:
+    """Dạng C (Debug): Sửa lỗi bias thừa trước BatchNorm1d, quên model.eval() khi N=1 và đối chiếu LayerNorm."""
+    torch.manual_seed(42)
+    bn_net = nn.Sequential(
+        nn.Linear(X_tr.shape[1], 8, bias=False),
+        nn.BatchNorm1d(8),
+        nn.ReLU(),
+        nn.Linear(8, 3),
+    )
+    bn_net.train()
+    for _ in range(3):
+        _ = bn_net(X_tr)
+    bn_net.eval()
+    with torch.no_grad():
+        bn_single_out = bn_net(X_single)
+
+    torch.manual_seed(42)
+    ln_net = nn.Sequential(
+        nn.Linear(X_tr.shape[1], 8, bias=True),
+        nn.LayerNorm(8),
+        nn.ReLU(),
+        nn.Linear(8, 3),
+    )
+    ln_net.train()
+    with torch.no_grad():
+        ln_train_out = ln_net(X_single)
+    ln_net.eval()
+    with torch.no_grad():
+        ln_eval_out = ln_net(X_single)
+    ln_gap = float(torch.max(torch.abs(ln_train_out - ln_eval_out)).item())
+    return {
+        "bn_first_linear_has_bias": bn_net[0].bias is not None,
+        "bn_single_shape": tuple(bn_single_out.shape),
+        "ln_train_eval_max_diff": round(ln_gap, 6),
+    }
+
+
+def compare_bn_vs_ln_axes(X_batch: np.ndarray, X_seq: np.ndarray) -> dict[str, object]:
+    """Dạng D (So sánh): Đối chiếu trục chuẩn hóa và hành vi train() vs eval() giữa BatchNorm1d và LayerNorm."""
+    x_b = torch.from_numpy(np.asarray(X_batch, dtype=np.float32))
+    x_s = torch.from_numpy(np.asarray(X_seq, dtype=np.float32))
+    bn = nn.BatchNorm1d(x_b.shape[1])
+    ln_b = nn.LayerNorm(x_b.shape[1])
+    bn.train()
+    y_bn_train = bn(x_b)
+    y_ln_b = ln_b(x_b)
+
+    sub = x_b[:2]
+    bn.eval()
+    with torch.no_grad():
+        bn_eval_sub = bn(sub)
+        ln_eval_sub = ln_b(sub)
+    bn.train()
+    with torch.no_grad():
+        bn_train_sub = bn(sub)
+        ln_train_sub = ln_b(sub)
+
+    ln_s = nn.LayerNorm(x_s.shape[-1])
+    y_ln_s = ln_s(x_s)
+    return {
+        "bn_running_mean_shape": tuple(bn.running_mean.shape),
+        "bn_col0_mean": round(float(y_bn_train[:, 0].mean().item()), 6),
+        "ln_row0_mean": round(float(y_ln_b[0].mean().item()), 6),
+        "bn_subbatch_mode_gap": round(float((bn_train_sub - bn_eval_sub).abs().max().item()), 4),
+        "ln_subbatch_mode_gap": round(float((ln_train_sub - ln_eval_sub).abs().max().item()), 6),
+        "ln_seq_out_shape": tuple(y_ln_s.shape),
+    }
+
+
 if __name__ == "__main__":
     X_sample = np.array([[1.0, 1.0, 5.0, 5.0], [3.0, 7.0, 3.0, 7.0]])
     gamma_sample = np.array([2.0, 2.0, 2.0, 2.0])
@@ -87,3 +158,14 @@ if __name__ == "__main__":
         x_single, gamma_sample, beta_sample, rm_next, rv_next, training=False
     )
     print("y_eval  =", y_eval.tolist())
+
+    torch.manual_seed(42)
+    print("EX2_DEBUG:", fixed_bn_eval_and_layernorm(torch.randn(16, 4), torch.randn(1, 4)))
+    rng13 = np.random.default_rng(42)
+    print(
+        "EX3_COMPARE:",
+        compare_bn_vs_ln_axes(
+            rng13.normal(5.0, 2.0, size=(6, 4)),
+            rng13.normal(-3.0, 4.0, size=(2, 3, 8)),
+        ),
+    )

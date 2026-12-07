@@ -1,15 +1,15 @@
 {
   "id": "ml-07",
   "slug": "k-nearest-neighbors",
-  "course": "machine-learning",
-  "order": 7,
-  "title": "K-Nearest Neighbors",
+  "course": "ml-fundamentals",
+  "order": 6,
+  "title": "K-Nearest Neighbors (KNN)",
   "englishTitle": "K-Nearest Neighbors",
   "difficulty": "beginner",
   "estimatedMinutes": 12,
   "prerequisites": [
-    "fnd-04",
-    "ml-02"
+    "ml-02",
+    "ml-06"
   ],
   "tags": [
     "knn",
@@ -21,150 +21,242 @@
     "sklearn",
     "mlcb"
   ],
+  "libraries": [
+    "scikit-learn",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Hiểu cơ chế dựa trên khoảng cách của KNN và lý do bắt buộc chuẩn hóa đặc trưng.",
+    "Điều chỉnh n_neighbors, weights và metric với KNeighborsClassifier/Regressor.",
+    "Nhận biết giới hạn tốc độ suy luận và lời nguyền số chiều của KNN."
+  ],
   "playground": "knn-boundary",
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Đây là gì?** K-Nearest Neighbors (KNN) là thuật toán học có giám sát phi tham số và học lười (lazy learning), dự đoán nhãn hoặc giá trị cho điểm mới dựa trực tiếp trên `K` mẫu huấn luyện nằm gần nó nhất.\n\n**Dùng để làm gì?** Xử lý các bài toán có ranh giới phân tách uốn lượn phi tuyến cục bộ mà không cần giả định trước dạng phương trình tuyến tính hay phân phối xác suất cố định.\n\n**Bản chất hoạt động:** KNN không tối ưu trọng số lúc `fit` mà lưu nguyên tập huấn luyện `(n, d)` trong bộ nhớ; tới lúc `predict`, nó đo khoảng cách tới từng điểm và lấy phiếu bầu (đồng đều hoặc trọng số `1/d`) từ `K` láng giềng gần nhất. Vì dựa hoàn toàn vào hình học, **chuẩn hóa thang đo (`StandardScaler`) trong `Pipeline` là bắt buộc**.\n\n![Sơ đồ minh họa K-Nearest Neighbors: Khoảng cách, Trọng số và Đánh đổi K](/diagrams/ml-07.svg)\n\n**Quan sát hình:** Khối 1 vẽ 6 điểm quanh truy vấn `q = [3, 3]`, vòng `K=1` bọc `x1` và vòng `K=3` bọc `{x1, x2, x3}` (`d2 = 0.50, 1.41, 2.00`). Khối 2 đối chiếu `Uniform` (Lớp 1 thắng `2/3`) với `Distance w = 1/d` (Lớp 0 thắng `2.00` nhờ `x1` sát `q` gấp 4 lần `x3`). Khối 3 vẽ đường sai số chữ U theo `K`.\n\n**Công thức quan trọng nhất:** Với hai điểm đã cùng thang đo, khoảng cách Euclidean ($L_2$) xác định tập láng giềng gần nhất $\\mathcal{N}_K(x_q)$:\n\n$$\nd_2(x_q, x^{(i)}) = \\sqrt{\\sum_{j=1}^{d} \\left(x_{q, j} - x^{(i)}_j\\right)^2}\n$$\n\nGiá trị `K` điều khiển sự đánh đổi: `K` nhỏ tạo ranh giới chi tiết nhưng dễ quá khớp nhiễu (phương sai cao), còn `K` lớn làm mượt ranh giới nhưng dễ bỏ lỡ cấu trúc cục bộ (độ chệch cao).\n\n**Khi nào nên sử dụng?** Hiệu quả trên tập dữ liệu cỡ vừa, số chiều `d` thấp hoặc embedding đã chuẩn hóa tốt, cần mô hình phi tuyến nhanh làm baseline. Tránh dùng khi có hàng triệu mẫu (suy luận tốn $O(nd)$ mỗi truy vấn), nhiều chiều thưa (lời nguyền số chiều), hoặc hồi quy cần ngoại suy vượt biên `y_train`.\n\n**Ví dụ đơn giản nhất:** Quanh điểm `q = [3.0, 3.0]` với 3 điểm gần nhất `x1(y=0, d2=0.5)`, `x2(y=1, d2=1.414)` và `x3(y=1, d2=2.0)`: `K=1` đoán lớp 0, `K=3` bầu đồng đều đảo sang lớp 1 (`2/3` phiếu), còn dùng trọng số nghịch đảo `1/d2` giúp lớp 0 thắng lại (`P(y=0) = 0.6236`).",
-    "core": "## Cơ chế hoạt động\n\nKế thừa phép chuẩn vector $L_1, L_2$ (`fnd-04`) và quy trình tiền xử lý (`ml-02`), hành vi của KNN được quyết định bởi hai tính chất: **phi tham số** (ranh giới tự thích nghi theo mật độ điểm cục bộ) và **học lười** (`fit` chỉ tốn $O(1)$ thời gian để tham chiếu dữ liệu và $O(nd)$ bộ nhớ, còn suy luận trực tiếp tốn $O(nd)$ cho mỗi điểm truy vấn). Khi số chiều `d` lớn, hiện tượng lời nguyền số chiều làm các điểm trở nên thưa thớt và khoảng cách gần nhất xấp xỉ khoảng cách xa nhất, khiến các cấu trúc tăng tốc như KD-Tree mất tác dụng.\n\nQuy trình áp dụng chuẩn gồm năm bước:\n\n1. **Chia dữ liệu trước khi tiền xử lý**: Tách tập train/test (kèm `stratify=y` nếu phân loại) để thông tin tập test không lọt vào bước chuẩn hóa.\n2. **Đóng gói chuẩn hóa vào `Pipeline`**: Đặt `StandardScaler()` hoặc `MinMaxScaler()` ngay trước KNN trong `Pipeline`.\n3. **Chọn khoảng cách và cơ chế trọng số**: Bắt đầu với `metric='euclidean'`, thử `'manhattan'` nếu có nhiều chiều hoặc ngoại lai, và thử `weights='distance'` khi mật độ mẫu không đều.\n4. **Chọn `K` tối ưu qua Cross-Validation**: Thử dãy giá trị `K` (ưu tiên số lẻ khi phân loại nhị phân để tránh hòa phiếu) bằng `StratifiedKFold` trên tập huấn luyện (`ml-18`).\n5. **Đánh giá một lần trên tập kiểm tra**: Huấn luyện lại với `K*` trên toàn bộ tập train và đo hiệu năng trên tập test.\n\n## Công thức cần nhớ\n\nĐộ gần giữa điểm truy vấn $x_q \\in \\mathbb{R}^d$ và mẫu huấn luyện $x^{(i)} \\in \\mathbb{R}^d$ (giả định các cột đã cùng thang đo) thường đo bằng khoảng cách Euclidean ($L_2$) hoặc Manhattan ($L_1$):\n\n$$\nd_2(x_q, x^{(i)}) = \\sqrt{\\sum_{j=1}^{d} (x_{q, j} - x^{(i)}_j)^2}, \\qquad d_1(x_q, x^{(i)}) = \\sum_{j=1}^{d} \\lvert x_{q, j} - x^{(i)}_j \\rvert\n$$\n\nLấy tập $\\mathcal{N}_K(x_q)$ gồm `K` mẫu gần nhất ($1 \\le K \\le n$). Với phân loại có trọng số nghịch đảo khoảng cách $\\delta_i = d(x_q, x^{(i)})$ (nếu `weights='uniform'` thì mọi $w_i = 1$; nếu có mẫu trùng khít $\\delta_i = 0$ thì gán trọng số 1 cho các điểm $\\delta_i = 0$ và 0 cho các điểm còn lại) và bài toán hồi quy đồng đều:\n\n$$\n\\hat{P}(y = c \\mid x_q) = \\frac{\\sum_{i \\in \\mathcal{N}_K(x_q)} w_i \\, \\mathbb{I}(y^{(i)} = c)}{\\sum_{i \\in \\mathcal{N}_K(x_q)} w_i}, \\qquad \\hat{y}_{\\text{reg}} = \\frac{1}{K} \\sum_{i \\in \\mathcal{N}_K(x_q)} y^{(i)}\n$$\n\nTrong đó $w_i = 1/\\delta_i$ khi $\\delta_i > 0$. Lưu ý đầu ra của KNN hồi quy luôn bị kẹp trong khoảng $[\\min y_{\\text{train}}, \\max y_{\\text{train}}]$ nên không thể ngoại suy xu hướng vượt biên.\n\n## Ví dụ cụ thể\n\nCho 6 mẫu 2D đã cùng thang đo và điểm truy vấn $x_{\\text{query}} = [3.0, 3.0]^\\top$:\n\n| Mẫu | Tọa độ | Nhãn $y$ | Giá trị $y_{\\text{reg}}$ | $d_2$ | $d_1$ |\n| --- | --- | --- | --- | --- | --- |\n| $x^{(1)}$ | `[3.0, 3.5]` | 0 | 12.0 | 0.5000 | 0.5 |\n| $x^{(2)}$ | `[4.0, 4.0]` | 1 | 21.0 | 1.4142 | 2.0 |\n| $x^{(3)}$ | `[1.0, 3.0]` | 1 | 27.0 | 2.0000 | 2.0 |\n| $x^{(4)}$ | `[3.0, 0.0]` | 0 | 40.0 | 3.0000 | 3.0 |\n| $x^{(5)}$ | `[7.0, 3.0]` | 0 | 50.0 | 4.0000 | 4.0 |\n| $x^{(6)}$ | `[6.0, 7.0]` | 1 | 80.0 | 5.0000 | 7.0 |\n\nXếp theo $d_2$ tăng dần:\n\n- **`K = 1` (đồng đều)**: Láng giềng duy nhất là $x^{(1)} \\implies \\hat{y} = 0$.\n- **`K = 3` (đồng đều)**: Tập $\\{x^{(1)}, x^{(2)}, x^{(3)}\\}$ có nhãn `{0, 1, 1}` $\\implies$ lớp 1 thắng với `2/3` phiếu.\n- **`K = 3` (trọng số `1/d_2`)**: Trọng số là `w1 = 2.0`, `w2 = 0.7071`, `w3 = 0.5` (tổng `3.2071`). Xác suất lớp 0 là $2.0 / 3.2071 \\approx 0.6236$, đảo kết quả về nhãn 0.\n- **`K = 5` (đồng đều)**: Năm điểm gần nhất có 3 mẫu lớp 0 và 2 mẫu lớp 1 $\\implies \\hat{y} = 0$.\n- **Hồi quy `K = 3` (đồng đều)**: Trung bình của `{12.0, 21.0, 27.0}` bằng `20.0`.\n\n## Code minh họa\n\nĐoạn mã cốt lõi trích từ `examples/machine-learning/ml-07.py` tính ma trận khoảng cách bằng broadcasting và dự đoán xác suất có xử lý trường hợp khoảng cách bằng 0:\n\n```python\ndef compute_pairwise_distances(X_query: np.ndarray, X_train: np.ndarray, metric: str = \"euclidean\") -> np.ndarray:\n    q, tr = np.asarray(X_query, dtype=np.float64), np.asarray(X_train, dtype=np.float64)\n    diff = q[:, np.newaxis, :] - tr[np.newaxis, :, :]\n    if metric == \"euclidean\":\n        return np.sqrt(np.sum(diff**2, axis=2))\n    if metric == \"manhattan\":\n        return np.sum(np.abs(diff), axis=2)\n    raise ValueError(f\"Metric không hỗ trợ: '{metric}'.\")\n\n# Bên trong KNNClassifierScratch.predict_proba():\ndists = compute_pairwise_distances(X_query, self.X_train_, metric=self.metric)\nnn_indices = np.argsort(dists, axis=1, kind=\"mergesort\")[:, : self.k]\nfor i in range(dists.shape[0]):\n    idx = nn_indices[i]\n    neighbor_dists = dists[i, idx]\n    if self.weights == \"uniform\":\n        w = np.ones(self.k, dtype=np.float64)\n    else:\n        zero_mask = neighbor_dists == 0.0\n        w = zero_mask.astype(np.float64) if np.any(zero_mask) else 1.0 / neighbor_dists\n```\n\n- **Vector hóa bằng broadcasting**: `q[:, None, :] - tr[None, :, :]` tạo tensor `(m, n, d)` để tính toàn bộ cặp khoảng cách không cần vòng lặp Python (với `m*n*d` lớn cần chia lô để tiết kiệm RAM).\n- **Sắp xếp ổn định và bảo vệ chia cho 0**: `kind=\"mergesort\"` giữ nguyên thứ tự khi hòa khoảng cách, còn `zero_mask` chặn lỗi `1.0 / 0.0` khi điểm truy vấn trùng khít mẫu huấn luyện.\n- **Tác động của `StandardScaler` trong `ml-07.py`**: Trên dữ liệu mô phỏng thu nhập (`5M..45M VND`) và điểm tín dụng (`1..10`), `KNeighborsClassifier(n_neighbors=5)` không chuẩn hóa chỉ đạt `0.5139` (ngang đoán mò), tăng vọt lên `0.9028` khi thêm `StandardScaler()` vào `Pipeline`. Đánh giá 5-fold CV chọn `K = 3` (`0.9228` CV, `0.875` test).\n\nXem toàn bộ lớp `KNNClassifierScratch`, `compare_scaling_and_select_k` và đầu ra kiểm chứng trong script `examples/machine-learning/ml-07.py` và notebook `notebooks/machine-learning/ml-07.ipynb` bên dưới.\n\n## Khi nào nên sử dụng?\n\nKNN phù hợp với tập dữ liệu vừa phải (vài trăm đến vài chục nghìn mẫu), số chiều `d` thấp hoặc embedding đã chuẩn hóa tốt, cần ranh giới phi tuyến cục bộ hoặc làm mô hình cơ sở nhanh.\n\nKhông nên dùng KNN khi hệ thống đòi hỏi độ trễ suy luận cực thấp trên hàng triệu mẫu (do chi phí quét bộ nhớ $O(nd)$ mỗi truy vấn) hoặc trên dữ liệu rất nhiều chiều, thưa (như túi từ hàng chục nghìn từ hay ảnh thô). Khi đó hãy dùng Random Forest (`ml-11`), Gradient Boosting (`ml-13`), SVM hoặc tìm kiếm láng giềng gần đúng (ANN).\n\n## Sai lầm thường gặp\n\n- **Quên chuẩn hóa thang đo**: Một cột có đơn vị triệu sẽ áp đảo hoàn toàn cột thang `[1, 10]` trong khoảng cách Euclidean.\n- **Fit `StandardScaler` trước khi chia train/test hoặc trước CV**: Gây rò rỉ dữ liệu; luôn bọc vào `Pipeline`.\n- **Chọn `K = 1` trên dữ liệu có nhiễu**: Tạo các đảo phân loại sai quanh từng điểm nhiễu (phương sai cao).\n- **Chọn `K` chẵn hoặc đưa mã danh mục số nguyên vào khoảng cách**: Dễ gây hòa phiếu khi phân loại nhị phân, còn mã vùng `1, 2, 3` phải chuyển sang One-Hot Encoding trước khi đo khoảng cách.",
-    "summary": "## Kiến thức cần nhớ\n\n- KNN là thuật toán phi tham số và học lười: pha `fit` chỉ lưu dữ liệu `(n, d)`, toàn bộ tính toán khoảng cách diễn ra ở pha `predict`.\n- Bắt buộc chuẩn hóa thang đo đặc trưng (`StandardScaler` trong `Pipeline`) trước khi áp dụng khoảng cách Euclidean hoặc Manhattan.\n- `K` nhỏ cho phương sai cao (dễ quá khớp), `K` lớn làm mượt ranh giới nhưng tăng độ chệch; luôn chọn `K` qua Cross-Validation trên tập huấn luyện.\n- Trọng số nghịch đảo `1/d` ưu tiên láng giềng sát nhất và cần xử lý riêng trường hợp trùng điểm `d = 0`.\n- Hiệu năng và tốc độ KNN suy giảm khi `n` quá lớn hoặc `d` rất cao do lời nguyền số chiều.",
-    "deep": "## Đào sâu: Vùng Voronoi, lời nguyền số chiều và trọng số điểm trùng\n\nKhi `K = 1` với khoảng cách Euclidean, không gian đặc trưng bị phân hoạch thành các đa diện lồi gọi là **ô Voronoi** (Voronoi tessellation): mỗi ô chứa đúng một điểm huấn luyện $x^{(i)}$ và mọi điểm truy vấn rơi vào ô đó đều nhận nhãn $y^{(i)}$. Chính cấu trúc phân mảnh cực nhỏ này giải thích vì sao `K = 1` có độ chệch thấp nhất nhưng phương sai cực đại trước nhiễu nhãn.\n\nKhi số chiều `d` tăng cao, hiện tượng **lời nguyền số chiều** (curse of dimensionality) bộc lộ rõ qua hai mặt. Thứ nhất, để bao phủ cùng một tỷ lệ mẫu lân cận `r = K/n` trong siêu lập phương đơn vị $[0, 1]^d$, cạnh của siêu lập phương phải dài $r^{1/d}$; với `r = 0.1` và `d = 10`, cạnh đã phải dài $0.1^{0.1} \\approx 0.79$, tức mất tính \"cục bộ\". Thứ hai, với nhiều phân phối dữ liệu độc lập theo chiều, tỷ lệ giữa khoảng cách tới điểm xa nhất và điểm gần nhất hội tụ về 1 khi $d \\to \\infty$:\n\n$$\n\\lim_{d \\to \\infty} \\frac{\\operatorname{dist}_{\\max} - \\operatorname{dist}_{\\min}}{\\operatorname{dist}_{\\min}} = 0\n$$\n\nKhi mọi điểm đều cách đều nhau, phép đo láng giềng mất khả năng phân biệt và các cấu trúc cây không gian như KD-Tree hay Ball-Tree buộc phải duyệt hầu hết các nhánh, thoái hóa về độ phức tạp vét cạn $O(nd)$. Ngoài ra, khi `weights='distance'`, nếu điểm truy vấn trùng khít mẫu huấn luyện ($\\delta_i = 0$), phép chia $1/\\delta_i$ tiến tới $+\\infty$, tương đương việc dồn 100% trọng số vào các mẫu trùng khớp và gán trọng số 0 cho các láng giềng có $\\delta_i > 0$.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 2 (Statistical Learning, mục K-Nearest Neighbors) và Chương 4 (Classification).\n- scikit-learn developers (nguồn `sklearn`), *Nearest Neighbors User Guide & API Reference* (`KNeighborsClassifier`, `KNeighborsRegressor`, `StandardScaler`, `Pipeline`).\n- Vũ Hữu Tiệp (nguồn `mlcb`), *Machine Learning cơ bản*, Bài 6: K-nearest neighbors."
+    "quick": "## Bài toán thực tế\n\nKhông phải tập dữ liệu nào cũng phân chia đẹp bằng một mặt phẳng tuyến tính như Hồi quy Logistic. Trên tập phân loại 3 giống rượu vang `load_wine` (13 chỉ số hóa học có biên độ lệch nhau gần **1000 lần**, như hàm lượng `proline` lên tới `1680` trong khi sắc độ `hue` tối đa chỉ `1.71`) hay bài toán dự đoán rời bỏ khách hàng viễn thông `telecom_churn.csv`, các mẫu cùng nhóm thường tụ lại theo cụm phi tuyến cục bộ. **K-Nearest Neighbors (KNN)** giúp phân loại hoặc dự đoán số thực bằng cách hỏi trực tiếp `K` mẫu huấn luyện giống điểm mới nhất. Tuy nhiên, KNN cũng là bài học xương máu rõ nhất về lý do **thiếu `StandardScaler` sẽ phá hỏng hoàn toàn mô hình khoảng cách** và lý do KNN hồi quy không thể ngoại suy giá nhà vượt quá ngưỡng đã gặp.\n\n## Lý thuyết đủ dùng\n\n**KNN** là thuật toán **phi tham số** và **học lười (lazy learning)**: bước `fit()` chỉ lưu dữ liệu huấn luyện `(n, d)` chứ không học vector trọng số `w`; toàn bộ phép đo khoảng cách diễn ra ở bước `predict()` bằng khoảng cách Euclid (hoặc Manhattan):\n\n$$\nd_2(x_q, x^{(i)}) = \\sqrt{\\sum_{j=1}^{d} \\left(x_{q, j} - x^{(i)}_j\\right)^2}, \\qquad \\hat{P}(y = c \\mid x_q) = \\frac{\\sum_{i \\in \\mathcal{N}_K(x_q)} w_i \\, \\mathbb{I}(y^{(i)} = c)}{\\sum_{i \\in \\mathcal{N}_K(x_q)} w_i}\n$$\n\nTrong đó $\\mathcal{N}_K(x_q)$ là tập `K` láng giềng gần điểm truy vấn $x_q$ nhất:\n- `weights=\"uniform\"` cho mọi láng giềng lá phiếu bằng nhau ($w_i = 1$).\n- `weights=\"distance\"` gán trọng số nghịch đảo khoảng cách ($w_i = 1 / d_i$), ưu tiên những hàng xóm nằm sát điểm truy vấn nhất.\n- Đối với hồi quy (`KNeighborsRegressor`), giá trị dự đoán $\\hat{y}$ là trung bình (có hoặc không trọng số) của `K` nhãn `y_i` lân cận, nên đầu ra **luôn bị chặn trong `[min(y_train), max(y_train)]`**.\n\n![Sơ đồ minh họa K-Nearest Neighbors: Khoảng cách, Trọng số và Đánh đổi K](/diagrams/ml-07.svg)\n\n**Quan sát hình:** Khối trái minh họa điểm truy vấn `q = [3, 3]` với vòng tròn `K=1` chỉ lấy `x1` và vòng tròn `K=3` gom thêm `x2, x3`. Khối giữa cho thấy `Uniform` cho lớp 1 thắng `2/3` phiếu, nhưng chuyển sang `Distance 1/d` giúp lớp 0 thắng lại vì `x1` gần `q` gấp 4 lần `x3`. Khối phải minh họa đường cong chữ U theo `K`: `K` nhỏ dễ quá khớp nhiễu (High Variance), `K` quá lớn làm phẳng biên giới cục bộ (High Bias).\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Tập dữ liệu cỡ vừa (vài trăm đến vài chục nghìn dòng), số chiều thấp sau chuẩn hóa, ranh giới phân lớp phi tuyến cục bộ hoặc làm baseline phi tham số nhanh.\n- **Không nên dùng:** Tập dữ liệu quá lớn hàng trăm nghìn đến triệu mẫu (mỗi lần `predict` tốn $O(nd)$ quét toàn bộ dữ liệu); dữ liệu nhiều chiều thưa như văn bản TF-IDF (lời nguyền số chiều); hoặc bài toán hồi quy cần dự đoán giá trị ngoại suy vượt biên tập Train.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/neighbors.html)) | Chuẩn hóa thang đo trong `Pipeline`, huấn luyện KNN phân loại/hồi quy và dò `K`, `weights` qua CV | `KNeighborsClassifier`, `KNeighborsRegressor`, `StandardScaler`, `ColumnTransformer`, `StratifiedKFold`, `cross_val_score` | `X` `(n, d)` đã scale -> nhãn hoặc giá trị `(n,)` | Quên `StandardScaler` làm biến đơn vị lớn bóp nghẹt mọi biến khác; để `K=1` gây overfit; dùng KNNRegressor để ngoại suy ngoài biên Train | `RandomForest`, `SVC(kernel=\"rbf\")` |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc CSV viễn thông/giá nhà và tạo căn nhà mẫu 450m2 thử ngoại suy | `pd.read_csv`, `DataFrame` | CSV/URL -> `DataFrame` | Quên `OneHotEncoder` cho cột chữ trước khi tính khoảng cách | `NumPy` |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ đường cong `CV ROC-AUC` theo `K` giữa `uniform` và `distance` | `plt.subplots`, `ax.plot` | Bảng `K` và CV score -> đồ thị | Quên `plt.close(fig)` | `seaborn` |\n\n## Workflow thực tế\n\nQuy trình chuẩn sử dụng KNN an toàn gồm 6 bước:\n\n1. **Tách `train_test_split` trước tiên:** Đặt `stratify=y` cho phân loại để chia tập tách biệt trước khi tính thống kê chuẩn hóa.\n2. **Đặt `StandardScaler` trong `ColumnTransformer` + `Pipeline`:** Chuẩn hóa mọi cột số về trung bình 0 và độ lệch chuẩn 1; chuyển cột phân loại sang `OneHotEncoder(handle_unknown=\"ignore\")`.\n3. **Kiểm chứng tác động Scaling (nếu làm EDA):** Thử đối chiếu một lần có/không có `StandardScaler` để thấy rõ mức nhảy vọt độ chính xác trên dữ liệu lệch đơn vị.\n4. **Dò lưới `(n_neighbors, weights)` qua `StratifiedKFold` CV trên tập Train:** Thử dãy số lẻ (`1, 3, 5, 7, 11, 15, 21`) kết hợp `uniform` và `distance` để tránh High Variance tại `K=1`.\n5. **Đánh giá một lần cuối trên Test:** Đo Accuracy, F1, ROC-AUC (hoặc MAE, RMSE, $R^2$ cho hồi quy).\n6. **Kiểm tra giới hạn ngoại suy (nếu làm Hồi quy):** Ý thức rằng `KNeighborsRegressor` không thể dự đoán vượt quá `[min(y_train), max(y_train)]`.",
+    "summary": "## Tổng kết nhanh\n\n- **Bản chất học lười (Lazy Learning):** Bước `fit` chỉ lưu dữ liệu `(n, d)`, toàn bộ tính toán khoảng cách diễn ra lúc `predict`.\n- **Chuẩn hóa bắt buộc:** Luôn đặt `StandardScaler` sau `train_test_split` bên trong `Pipeline`, nếu không biến thang đo lớn sẽ thống trị hoàn toàn khoảng cách Euclid.\n- **Đánh đổi theo `K`:** `K=1` gây overfitting nặng; tăng `K` làm mượt biên nhưng `K` quá lớn gây underfitting; luôn chọn `K` và `weights` qua Cross-Validation trên tập Train.\n- **Trọng số `distance` (`1/d`):** Hữu ích khi mật độ điểm không đều, ưu tiên hàng xóm sát nhất trong vòng `K` điểm.\n- **Hai giới hạn lớn:** Tốc độ suy luận chậm $O(nd)$ khi dữ liệu lớn hoặc nhiều chiều, và `KNeighborsRegressor` hoàn toàn không ngoại suy được vượt biên giá trị tập Train.\n- **Bước tiếp theo:** Học `ml-08` (Naive Bayes) để khám phá mô hình xác suất siêu nhanh cho dữ liệu văn bản nhiều chiều nơi KNN gặp khó.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [ml-07.py](file:///examples/ml-fundamentals/ml-07.py) chứng minh đầy đủ 3 khía cạnh cốt lõi của KNN trên dữ liệu thật:\n\n1. **Khối kiểm chứng Scaling trên rượu vang (`demonstrate_scaling_on_wine`):** Dùng `load_wine(as_frame=True)` so sánh trực tiếp `KNeighborsClassifier(n_neighbors=5)` chạy thô với `Pipeline([(\"scaler\", StandardScaler()), (\"knn\", ...)])` trên cùng tập chia phân tầng.\n2. **Khối dò lưới CV trên viễn thông (`make_churn_knn_pipeline`, `tune_knn_on_churn`):** Đóng gói `SimpleImputer` + `StandardScaler` + `OneHotEncoder` rồi chạy 5-fold `StratifiedKFold` quét 7 mốc `K` từ `1` đến `21` với cả hai chế độ `uniform` và `distance`.\n3. **Khối hồi quy và ngoại suy (`evaluate_knn_regressor`):** Áp dụng `KNeighborsRegressor(n_neighbors=7, weights=\"distance\")` trên `housing_prices.csv` và kiểm tra kết quả khi truyền một căn biệt thự `450 m2` Quận 1 lớn vượt khung huấn luyện.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/ml-fundamentals/ml-07.py`, các kết quả thu được trên ba tập dữ liệu gồm:\n\n1. **Thí nghiệm `StandardScaler` trên `load_wine` (`178` mẫu, `13` cột, `proline max = 1680.0` vs `hue max = 1.71`):**\n   - Không có `StandardScaler`: `Test Acc = 0.7778`, `Macro-F1 = 0.7738`.\n   - Có `StandardScaler`: `Test Acc = 0.9333`, `Macro-F1 = 0.9314` (tăng thêm hơn `+15.5` điểm phần trăm chỉ nhờ đưa các cột về cùng thang đo!).\n2. **Đường cong chọn `K` và `weights` trên `telecom_churn.csv` (5-fold CV trên `X_train`):**\n   - Với `K = 1`: `CV ROC-AUC = 0.6228`, `CV Acc = 0.6969` (Overfitting nặng do bám theo từng mẫu nhiễu).\n   - Khi tăng `K` từ `3 -> 21`, điểm `CV ROC-AUC` tăng đều đặn từ `0.70` lên đỉnh `0.8081` tại **`K = 21, weights = \"distance\"`**.\n   - Đánh giá cấu hình tối ưu trên `X_test`: `Test Acc = 0.8063`, `Test F1 = 0.5634`, `Test ROC-AUC = 0.8249`.\n3. **`KNeighborsRegressor` trên `housing_prices.csv` và giới hạn ngoại suy:**\n   - Trên tập Test chuẩn: `MAE = 0.8025 tỷ`, `RMSE = 1.0629 tỷ`, `R^2 = 0.8688` (kém hơn `Ridge` đạt `RMSE = 0.5673` ở `ml-01` do dữ liệu 8 chiều gốc biến thành 16 cột thưa sau OneHot làm giảm độ phân biệt khoảng cách).\n   - Khi dự đoán căn biệt thự ngoại cỡ `450 m2` Quận 1 (`y_train_max = 23.000 tỷ`), KNN chỉ trả về **`18.645 tỷ`**, luôn bị kẹt dưới mức trần của 7 hàng xóm đắt nhất trong tập Train chứ không thể ngoại suy tăng tuyến tính theo diện tích.\n\n## AI Coding Practice\n\nPrompt giao cho AI dựng Pipeline KNN và quét `K`, `weights` qua Cross-Validation:\n\n```text\nTôi có file datasets/telecom_churn.csv gồm 5 cột số [tenure_months, monthly_fee, usage_gb, support_tickets, is_vip] (usage_gb có missing), 2 cột chữ [contract_type, payment_method] và nhãn churn.\nHãy viết script Python dùng scikit-learn:\n1. Tách train_test_split 80/20 với stratify=y, random_state=42.\n2. Đóng gói ColumnTransformer (SimpleImputer + StandardScaler cho số, SimpleImputer + OneHotEncoder(handle_unknown=\"ignore\") cho chữ) + KNeighborsClassifier trong Pipeline.\n3. Quét K in [1, 3, 5, 7, 11, 15, 21] và weights in [\"uniform\", \"distance\"] bằng 5-fold StratifiedKFold CHỈ trên X_train với scoring=\"roc_auc\".\n4. Chọn bộ tham số tốt nhất, fit lại trên X_train và báo cáo Test Accuracy, F1, ROC-AUC trên X_test.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `StandardScaler` có nằm trong `ColumnTransformer` bên trong `Pipeline` (tuyệt đối không scale toàn bảng trước `train_test_split`) không?\n- [ ] Việc chọn `K` và `weights` có chạy bằng `cross_val_score` trên `X_train` thay vì nhìn `X_test` không?\n- [ ] Có thử `K` đủ rộng (kèm cả `weights=\"distance\"`) và tránh chọn `K=1` theo lỗi tập Train không?\n- [ ] Code có hiểu rằng `KNeighborsRegressor` không ngoại suy được vượt ngoài `[min(y_train), max(y_train)]` nếu bài toán là hồi quy không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nKhi đặt `K = 1` với khoảng cách Euclidean, không gian $\\mathbb{R}^d$ bị chia thành các đa diện lồi gọi là **ô Voronoi**: mỗi ô chứa đúng một điểm huấn luyện $x^{(i)}$ và mọi điểm truy vấn rơi vào ô đó đều nhận nhãn $y^{(i)}$, giải thích vì sao `K = 1` đạt sai số Train bằng `0` nhưng phương sai cực đại trước nhiễu.\n\nKhi số chiều $d$ lớn, **lời nguyền số chiều (Curse of Dimensionality)** bộc lộ qua hai hệ quả hình học. Thứ nhất, để bao phủ cùng tỷ lệ thể tích $r = K/n$ trong siêu lập phương đơn vị $[0, 1]^d$, độ dài cạnh phải đạt $r^{1/d}$ (với $r = 0.1, d = 10$, cạnh đã dài $0.1^{0.1} \\approx 0.79$, mất hoàn toàn tính lân cận cục bộ). Thứ hai, với nhiều phân phối độc lập theo trục, chênh lệch tương đối giữa điểm xa nhất và gần nhất hội tụ về 0 khi $d \\to \\infty$:\n\n$$\n\\lim_{d \\to \\infty} \\frac{\\operatorname{dist}_{\\max} - \\operatorname{dist}_{\\min}}{\\operatorname{dist}_{\\min}} = 0\n$$\n\nKhi mọi khoảng cách trở nên gần bằng nhau, các cấu trúc tăng tốc cây không gian (`kd_tree`, `ball_tree`) thoái hóa về tìm kiếm vét cạn $O(nd)$. Ngoài ra, trong chế độ `weights=\"distance\"`, nếu điểm truy vấn trùng khít với một hoặc nhiều điểm Train ($\\delta_i = 0$), phép chia $1/\\delta_i \\to +\\infty$ được `scikit-learn` xử lý quy ước bằng cách gán trọng số `1` cho các điểm trùng khớp và `0` cho các láng giềng có $\\delta_i > 0$.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *1.6 Nearest Neighbors* (`KNeighborsClassifier`, `KNeighborsRegressor`, `StandardScaler`), https://scikit-learn.org/stable/modules/neighbors.html.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 2 & Chương 4 (K-Nearest Neighbors), https://www.statlearning.com/.\n- Vũ Hữu Tiệp (`mlcb`), *Machine Learning cơ bản*, Bài 6: K-Nearest Neighbors, https://machinelearningcoban.com/."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Cơ chế hoạt động",
-        "id": "co-che-hoat-dong"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức cần nhớ",
-        "id": "cong-thuc-can-nho"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ cụ thể",
-        "id": "vi-du-cu-the"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Code minh họa",
-        "id": "code-minh-hoa"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào nên sử dụng?",
-        "id": "khi-nao-nen-su-dung"
-      },
-      {
-        "level": 2,
-        "text": "Sai lầm thường gặp",
-        "id": "sai-lam-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Vùng Voronoi, lời nguyền số chiều và trọng số điểm trùng",
-        "id": "dao-sau-vung-voronoi-loi-nguyen-so-chieu-va-trong-so-diem-trung"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 418,
-    "coreWords": 1232,
-    "deepWords": 363,
-    "defaultWords": 1650,
-    "totalWords": 2013,
-    "quickMinutes": 4,
-    "coreMinutes": 12
+    "quickWords": 881,
+    "summaryWords": 169,
+    "practiceWords": 490,
+    "deepWords": 315,
+    "defaultWords": 1050,
+    "totalWords": 1855,
+    "quickMinutes": 7,
+    "practiceMinutes": 11,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-07.svg",
   "quizzes": [
     {
       "id": "ml-07-q1",
       "type": "single_choice",
-      "question": "Vì sao thuật toán K-Nearest Neighbors (KNN) được gọi là phương pháp học lười (lazy learning) và điều đó ảnh hưởng thế nào đến thời gian suy luận?",
+      "question": "Khi chạy `KNeighborsClassifier(n_neighbors=5)` trên tập rượu vang `load_wine` (13 đặc trưng hóa học), vì sao thiếu `StandardScaler` khiến Accuracy tụt từ `0.9333` xuống `0.7778`?",
       "options": [
-        "KNN tự động loại bỏ các đặc trưng nhiễu trong `fit()` mà không cần tính khoảng cách khi dự đoán",
-        "KNN nén toàn bộ tập huấn luyện thành một vector trọng số $w \\in \\mathbb{R}^d$ nên suy luận mất thời gian $O(d)$",
-        "KNN luôn chạy thuật toán Gradient Descent nhiều epoch trước khi bầu chọn láng giềng",
-        "KNN chỉ lưu tập dữ liệu huấn luyện trong `fit()` nên huấn luyện gần như tức thì, nhưng phải tính khoảng cách tới toàn bộ $n$ mẫu huấn luyện mỗi khi suy luận"
+        "Vì KNN tự động xóa cột `proline` khi không có scaler",
+        "Vì `load_wine` có hơn 1000 giá trị thiếu cần `StandardScaler` điền thay",
+        "Vì cột `proline` có miền giá trị tới `1680.0` trong khi `hue` chỉ quanh `1.71`, nên khoảng cách Euclid bị cột `proline` chi phối gần như hoàn toàn",
+        "Vì `StandardScaler` chuyển KNN thành cây quyết định"
       ],
-      "correctAnswer": 3,
-      "explanation": "KNN không tối ưu trọng số khi `fit` mà chỉ lưu tập huấn luyện `(n, d)`, rồi dồn toàn bộ chi phí $O(n \\cdot d)$ tìm láng giềng sang bước `predict`."
+      "correctAnswer": 2,
+      "explanation": "Trong công thức khoảng cách Euclid, chênh lệch 100 đơn vị ở `proline` đóng góp `100^2 = 10000`, làm biến nhỏ như `hue` hay `nonflavanoid_phenols` gần như vô hình nếu không chuẩn hóa."
     },
     {
       "id": "ml-07-q2",
-      "type": "code_output",
-      "question": "Đoạn code NumPy sau thực hiện phân loại KNN với $K = 3$ và bầu chọn đồng đều (`uniform`). Kết quả in ra là gì?\n```python\nimport numpy as np\n\nX_train = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 2.0], [5.0, 5.0]])\ny_train = np.array([0, 1, 1, 0])\nx_q = np.array([0.0, 1.0])\n\ndists = np.linalg.norm(X_train - x_q, axis=1)\nnn_idx = np.argsort(dists)[:3]\nlabels = y_train[nn_idx]\nprint(dists.round(2).tolist(), int(np.bincount(labels).argmax()))\n```",
+      "type": "single_choice",
+      "question": "Khác biệt chính giữa `weights='uniform'` và `weights='distance'` trong `KNeighborsClassifier` là gì?",
       "options": [
-        "[1.0, 1.41, 1.0, 6.4] 1",
-        "[1.0, 1.41, 1.0, 6.4] 0",
-        "[1.0, 1.0, 2.0, 5.0] 1",
-        "[1.0, 2.0, 1.0, 6.4] 0"
+        "`weights='uniform'` cho mọi láng giềng phiếu bầu bằng 1, còn `weights='distance'` trọng số mỗi phiếu theo nghịch đảo khoảng cách `1 / d`",
+        "`weights='distance'` bỏ qua toàn bộ điểm ở gần",
+        "`weights='distance'` buộc K phải bằng số lượng mẫu trong tập Train",
+        "Không có sự khác biệt nào về kết quả dự đoán"
       ],
       "correctAnswer": 0,
-      "explanation": "Khoảng cách Euclidean từ `x_q = [0, 1]` tới bốn điểm là `[1.0, 1.41, 1.0, 6.40]`; ba điểm gần nhất mang nhãn `[0, 1, 1]` nên lớp `1` thắng 2/3 phiếu."
+      "explanation": "Với `weights='distance'`, các láng giềng ở rất gần điểm cần dự đoán sẽ có tiếng nói nặng hơn rõ rệt so với những điểm ở xa hơn trong vòng `K` hàng xóm."
     },
     {
       "id": "ml-07-q3",
       "type": "true_false",
-      "question": "Nếu một đặc trưng có đơn vị đo từ $0$ đến $100{,}000$ và đặc trưng còn lại nằm trong $[0, 1]$, việc bỏ qua bước chuẩn hóa thang đo (`StandardScaler`) sẽ khiến khoảng cách Euclidean trong KNN bị chi phối gần như hoàn toàn bởi đặc trưng thứ nhất.",
-      "correctAnswer": true,
-      "explanation": "Đúng. Vì khoảng cách Euclidean cộng bình phương hiệu từng cột, một sai lệch nhỏ ở đặc trưng biên độ $100{,}000$ sẽ lấn át hoàn toàn đặc trưng biên độ $1$."
+      "question": "Càng giảm `K` xuống bằng `1` (`n_neighbors=1`), mô hình KNN càng mượt và chống nhiễu tốt hơn trên tập dữ liệu mới.",
+      "correctAnswer": false,
+      "explanation": "Sai. `K = 1` tạo ranh giới gồ ghề ôm sát từng điểm nhiễu trong tập Train (`Train Acc = 1.0` nhưng `CV ROC-AUC` trên `telecom_churn.csv` tụt xuống `0.6228`), đây là dấu hiệu Overfitting (High Variance)."
     },
     {
       "id": "ml-07-q4",
-      "type": "single_choice",
-      "question": "Khi giảm siêu tham số $K$ xuống $K = 1$ so với chọn $K$ lớn hơn (chẳng hạn $K = 15$) trong KNN, mô hình thay đổi như thế nào theo góc nhìn đánh đổi độ chệch và phương sai?",
+      "type": "code_output",
+      "question": "Khi dùng `KNeighborsRegressor` trên `housing_prices.csv` (mức giá tối đa trong tập Train là `23.0 tỷ`) để dự đoán một biệt thự `450 m2` vượt xa biên Train, vì sao `KNN` chỉ ra `18.65 tỷ` trong khi `Ridge` ra `38.95 tỷ`?\n```python\n# y_train_max = 23.0\n# knn_pred = 18.6467\n# ridge_pred = 38.9462\nprint(knn_pred <= 23.0)\n```",
       "options": [
-        "Độ chệch tăng và phương sai giảm, ranh giới quyết định trở nên phẳng hơn",
-        "Độ chệch giảm và phương sai tăng, ranh giới quyết định trở nên gồ ghề và dễ quá khớp với nhiễu",
-        "Ranh giới quyết định luôn trở thành một siêu phẳng tuyến tính",
-        "Cả độ chệch lẫn phương sai đều giảm về 0 trên tập kiểm tra"
+        "False, vì KNN có thể ngoại suy tuyến tính vô hạn",
+        "True, vì `KNeighborsRegressor` chỉ lấy trung bình có trọng số của các nhãn `y_i` đã thấy trong tập Train nên không bao giờ vượt được `y_train_max`",
+        "False, vì `Ridge` bị chặn trần tại 23.0 tỷ",
+        "True, vì `StandardScaler` cắt ngưỡng tất cả biến đầu vào tại 1.0"
       ],
       "correctAnswer": 1,
-      "explanation": "Với $K = 1$, mô hình sao chép nhãn điểm gần nhất nên độ chệch thấp nhưng phương sai cao và dễ quá khớp nhiễu; tăng $K$ làm mượt ranh giới và giảm phương sai."
+      "explanation": "Mọi trung bình lồi (convex combination) của `K` nhãn huấn luyện luôn bị kẹp trong `[min(y_train), max(y_train)]`; do đó KNN không phù hợp cho bài toán ngoại suy ngoài miền giá trị đã học."
     }
   ],
   "exercises": [
     {
       "id": "ml-07-ex1",
-      "title": "Cài đặt hàm dự đoán KNN theo batch với chuẩn hóa tùy chọn",
-      "prompt": "Viết hàm `knn_predict_batch(X_train, y_train, X_query, k=3, metric='euclidean', weights='uniform', standardize=False)` bằng NumPy. Hàm cần: (1) kiểm tra `X_train` shape `(n, d)`, `X_query` shape `(m, d)` khác rỗng, `y_train` shape `(n,)`, `1 <= k <= n`, `metric` thuộc `('euclidean', 'manhattan')`, `weights` thuộc `('uniform', 'distance')`, ném `ValueError` nếu vi phạm; (2) nếu `standardize=True`, chỉ tính `mean` và `std` trên `X_train` (thay `std == 0` bằng `1.0`) rồi chuẩn hóa cả `X_train` và `X_query` để tránh rò rỉ dữ liệu; (3) tính khoảng cách từng cặp, lấy `k` láng giềng gần nhất (dùng `np.argsort(..., kind='mergesort')`) và bầu chọn theo `uniform` hoặc trọng số `1 / d` (nếu có láng giềng `d == 0`, chỉ gán trọng số cho các điểm `d == 0`); (4) trả về mảng nhãn dự đoán shape `(m,)`.",
-      "starterCode": "import numpy as np\n\ndef knn_predict_batch(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_query: np.ndarray,\n    k: int = 3,\n    metric: str = \"euclidean\",\n    weights: str = \"uniform\",\n    standardize: bool = False,\n) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\nX_tr = np.array([\n    [3.0, 3.5],\n    [4.0, 4.0],\n    [1.0, 3.0],\n    [3.0, 0.0],\n    [7.0, 3.0],\n    [6.0, 7.0],\n])\ny_tr = np.array([0, 1, 1, 0, 0, 1])\nX_q = np.array([[3.0, 3.0], [6.0, 6.0]])\n\nprint(\"Uniform:\", knn_predict_batch(X_tr, y_tr, X_q, k=3, weights=\"uniform\").tolist())\nprint(\"Distance:\", knn_predict_batch(X_tr, y_tr, X_q, k=3, weights=\"distance\").tolist())",
-      "sampleInput": "X_tr shape (6, 2), y_tr=[0, 1, 1, 0, 0, 1], X_q=[[3.0, 3.0], [6.0, 6.0]], k=3",
-      "sampleOutput": "Uniform: [1, 1]\nDistance: [0, 1]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích hành vi K, trọng số khoảng cách và Scaling trong KNN",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Từ kết quả khảo sát KNN trên `load_wine` và `telecom_churn.csv`, điền vào `analyze_knn_behavior()` các câu trả lời về rủi ro khi `K=1`, rủi ro khi `K` quá lớn, công thức trọng số theo khoảng cách và nhu cầu chuẩn hóa thang đo.",
+      "starterCode": "from sklearn.neighbors import KNeighborsClassifier\n\ndef analyze_knn_behavior() -> dict:\n    return {\n        \"k1_risk\": \"\",\n        \"large_k_risk\": \"\",\n        \"distance_weight_formula\": \"\",\n        \"requires_scaling\": None,\n    }\n\nprint(analyze_knn_behavior())",
+      "sampleInput": "Cấu hình KNeighborsClassifier(n_neighbors=1..21, weights='distance')",
+      "sampleOutput": "{'k1_risk': 'overfitting', 'large_k_risk': 'underfitting', 'distance_weight_formula': '1 / d', 'requires_scaling': True}",
       "hints": [
-        "Kiểm tra số chiều `ndim`, số mẫu khác 0, khớp số cột giữa `X_train` và `X_query`, miền giá trị `k`, `metric`, `weights`. Khi `standardize=True`, luôn tính `mean` và `std` duy nhất từ `X_train`.",
-        "Dùng broadcasting `diff = q[:, np.newaxis, :] - tr[np.newaxis, :, :]` để tính khoảng cách Euclidean `np.sqrt(np.sum(diff**2, axis=2))` hoặc Manhattan `np.sum(np.abs(diff), axis=2)` cho toàn bộ batch.",
-        "Với mỗi điểm truy vấn, lấy `idx = np.argsort(dists, axis=1, kind='mergesort')[i, :k]`. Nếu `weights == 'distance'`, kiểm tra `zero_mask = (neighbor_dists == 0.0)` trước khi chia `1.0 / neighbor_dists`."
+        "`K=1` ghi nhớ từng điểm nhiễu nên High Variance (`overfitting`); `K` tiến tới `N` làm ranh giới phẳng lì nên High Bias (`underfitting`).",
+        "Khoảng cách Euclid bị chi phối bởi biến có đơn vị lớn nếu thiếu `StandardScaler`."
       ],
-      "solution": "import numpy as np\n\ndef knn_predict_batch(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_query: np.ndarray,\n    k: int = 3,\n    metric: str = \"euclidean\",\n    weights: str = \"uniform\",\n    standardize: bool = False,\n) -> np.ndarray:\n    tr = np.asarray(X_train, dtype=np.float64)\n    y_arr = np.asarray(y_train)\n    q = np.asarray(X_query, dtype=np.float64)\n\n    if tr.ndim != 2 or q.ndim != 2 or y_arr.ndim != 1:\n        raise ValueError(\"X_train và X_query phải là mảng 2 chiều, y_train phải là mảng 1 chiều.\")\n    if tr.shape[0] == 0 or q.shape[0] == 0:\n        raise ValueError(\"X_train và X_query không được rỗng.\")\n    if tr.shape[0] != y_arr.shape[0]:\n        raise ValueError(\"Số hàng của X_train phải bằng độ dài của y_train.\")\n    if tr.shape[1] != q.shape[1]:\n        raise ValueError(\"Số đặc trưng của X_train và X_query phải khớp nhau.\")\n    if k < 1 or k > tr.shape[0]:\n        raise ValueError(\"k phải nằm trong khoảng [1, n_train].\")\n    if metric not in (\"euclidean\", \"manhattan\"):\n        raise ValueError(\"metric chỉ hỗ trợ 'euclidean' hoặc 'manhattan'.\")\n    if weights not in (\"uniform\", \"distance\"):\n        raise ValueError(\"weights chỉ hỗ trợ 'uniform' hoặc 'distance'.\")\n\n    if standardize:\n        mean = np.mean(tr, axis=0)\n        std = np.std(tr, axis=0)\n        std = np.where(std == 0.0, 1.0, std)\n        tr = (tr - mean) / std\n        q = (q - mean) / std\n\n    diff = q[:, np.newaxis, :] - tr[np.newaxis, :, :]\n    if metric == \"euclidean\":\n        dists = np.sqrt(np.sum(diff**2, axis=2))\n    else:\n        dists = np.sum(np.abs(diff), axis=2)\n\n    nn_indices = np.argsort(dists, axis=1, kind=\"mergesort\")[:, :k]\n    classes = np.unique(y_arr)\n    preds = np.empty(q.shape[0], dtype=y_arr.dtype)\n\n    for i in range(q.shape[0]):\n        idx = nn_indices[i]\n        neighbor_labels = y_arr[idx]\n        neighbor_dists = dists[i, idx]\n        if weights == \"uniform\":\n            w = np.ones(k, dtype=np.float64)\n        else:\n            zero_mask = neighbor_dists == 0.0\n            w = zero_mask.astype(np.float64) if np.any(zero_mask) else 1.0 / neighbor_dists\n        scores = np.array([np.sum(w[neighbor_labels == cls]) for cls in classes], dtype=np.float64)\n        preds[i] = classes[int(np.argmax(scores))]\n\n    return preds",
+      "solution": "def analyze_knn_behavior() -> dict:\n    return {\n        \"k1_risk\": \"overfitting\",\n        \"large_k_risk\": \"underfitting\",\n        \"distance_weight_formula\": \"1 / d\",\n        \"requires_scaling\": True,\n    }",
+      "explanation": "KNN có trực giác hình học rõ ràng: `K` nhỏ dễ overfit nhiễu, `K` quá lớn dễ underfit mất ranh giới cục bộ, trọng số `1 / d` ưu tiên láng giềng sát nhất và `StandardScaler` là điều kiện bắt buộc.",
       "rubric": [
-        "Kiểm tra đầy đủ điều kiện biên đầu vào (shape, độ dài khớp, k hợp lệ, metric/weights hợp lệ) và ném ValueError.",
-        "Áp dụng chuẩn hóa Z-score đúng quy tắc không rò rỉ dữ liệu (chỉ fit mean/std trên X_train).",
-        "Tính khoảng cách bằng NumPy, xử lý an toàn trường hợp khoảng cách bằng 0 khi weights='distance' và trả về kết quả khớp mẫu."
+        "Phân biệt đúng High Variance ở `K=1` và High Bias ở `K` lớn.",
+        "Nắm chắc vai trò `StandardScaler` và trọng số `1 / d`."
+      ]
+    },
+    {
+      "id": "ml-07-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): So sánh KNN trên load_wine có và không StandardScaler",
+      "dataset": "sklearn.datasets.load_wine",
+      "prompt": "Hoàn thiện hàm `compare_wine_knn_scaling()` trên `load_wine(as_frame=True)` (`test_size=0.25, stratify=y, random_state=42`) để so sánh `KNeighborsClassifier(n_neighbors=5)` khi chạy thô và khi đặt trong `Pipeline([('sc', StandardScaler()), ('knn', ...)])`. Trả về `unscaled_acc`, `scaled_acc` và `acc_gain`.",
+      "starterCode": "from sklearn.datasets import load_wine\nfrom sklearn.metrics import accuracy_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef compare_wine_knn_scaling() -> dict[str, float]:\n    # Chỉnh sửa để đo hiệu quả của StandardScaler trên load_wine\n    pass\n\nprint(compare_wine_knn_scaling())",
+      "sampleInput": "sklearn.datasets.load_wine (178 mẫu, 13 cột)",
+      "sampleOutput": "{'unscaled_acc': 0.7778, 'scaled_acc': 0.9333, 'acc_gain': 0.1556}",
+      "hints": [
+        "Truyền `wine.data` và `wine.target` vào `train_test_split(..., test_size=0.25, stratify=wine.target, random_state=42)`.",
+        "Tính `acc_gain = acc_sc - acc_un` rồi làm tròn 4 chữ số."
+      ],
+      "solution": "def compare_wine_knn_scaling() -> dict[str, float]:\n    wine = load_wine(as_frame=True)\n    X_tr, X_te, y_tr, y_te = train_test_split(wine.data, wine.target, test_size=0.25, stratify=wine.target, random_state=42)\n    unscaled = KNeighborsClassifier(n_neighbors=5).fit(X_tr, y_tr)\n    scaled = Pipeline([(\"sc\", StandardScaler()), (\"knn\", KNeighborsClassifier(n_neighbors=5))]).fit(X_tr, y_tr)\n    acc_un = float(accuracy_score(y_te, unscaled.predict(X_te)))\n    acc_sc = float(accuracy_score(y_te, scaled.predict(X_te)))\n    return {\n        \"unscaled_acc\": round(acc_un, 4),\n        \"scaled_acc\": round(acc_sc, 4),\n        \"acc_gain\": round(acc_sc - acc_un, 4),\n    }",
+      "explanation": "Chỉ cần đặt `StandardScaler` trước `KNeighborsClassifier(n_neighbors=5)`, độ chính xác trên `load_wine` đã tăng thẳng `+0.1556` (`+15.56` điểm phần trăm).",
+      "rubric": [
+        "Giữ nguyên `test_size=0.25, stratify=wine.target, random_state=42`.",
+        "Đặt `StandardScaler` đúng thứ tự sau khi chia dữ liệu."
+      ]
+    },
+    {
+      "id": "ml-07-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Khắc phục lỗi Data Leakage khi fit Scaler trước train_test_split",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code gợi ý dưới đây fit `StandardScaler` trước bước chia dữ liệu và chưa xử lý giá trị thiếu của `usage_gb` lẫn biến chữ cho `KNeighborsClassifier(n_neighbors=15, weights='distance')`. Hãy sửa lại hàm `fixed_churn_knn_pipeline(df)` để đóng gói chuẩn bằng `ColumnTransformer` sau `train_test_split(..., test_size=0.20, stratify=y, random_state=42)`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, f1_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fixed_churn_knn_pipeline(df: pd.DataFrame) -> dict[str, float]:\n    # Code lỗi cần sửa: fit scaler trước split và thiếu xử lý missing/OneHot\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_churn_knn_pipeline(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'test_acc': 0.7937, 'test_f1': 0.5217, 'test_roc_auc': 0.8114}",
+      "hints": [
+        "Đóng gói `SimpleImputer(strategy='median') -> StandardScaler()` cho cột số và `SimpleImputer(strategy='most_frequent') -> OneHotEncoder(handle_unknown='ignore', sparse_output=False)` cho cột chữ.",
+        "Tính `test_roc_auc` từ `pipe.predict_proba(X_te)[:, 1]`."
+      ],
+      "solution": "def fixed_churn_knn_pipeline(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"knn\", KNeighborsClassifier(n_neighbors=15, weights=\"distance\"))]).fit(X_tr, y_tr)\n    pred = pipe.predict(X_te)\n    prob = pipe.predict_proba(X_te)[:, 1]\n    return {\n        \"test_acc\": round(float(accuracy_score(y_te, pred)), 4),\n        \"test_f1\": round(float(f1_score(y_te, pred)), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_te, prob)), 4),\n    }",
+      "explanation": "Đặt toàn bộ tiền xử lý vào `ColumnTransformer` bên trong `Pipeline` sau `train_test_split` vừa giải quyết triệt để NaN/chuỗi, vừa đảm bảo không rò rỉ trung bình/độ lệch chuẩn của tập Test.",
+      "rubric": [
+        "Tách tập trước khi fit bất kỳ bộ biến đổi nào.",
+        "Trả về chính xác `test_acc`, `test_f1`, `test_roc_auc`."
+      ]
+    },
+    {
+      "id": "ml-07-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Chọn K và weights tối ưu qua 5-fold StratifiedKFold CV",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `select_best_knn_cv(df)` duyệt `weights` trong `('uniform', 'distance')` và `K` trong `(3, 7, 15, 21)` bằng 5-fold `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` với `scoring='roc_auc'` chỉ trên `X_train, y_train` (`test_size=0.20, stratify=y, random_state=42`). Fit lại cấu hình thắng trên `X_train` và trả về `best_k`, `best_weights`, `best_cv_auc`, `test_auc`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef select_best_knn_cv(df: pd.DataFrame) -> dict:\n    # Lưới tìm kiếm K và weights qua 5-fold CV\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(select_best_knn_cv(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'best_k': 21, 'best_weights': 'distance', 'best_cv_auc': 0.8081, 'test_auc': 0.8249}",
+      "hints": [
+        "Truyền toàn bộ `Pipeline` vào `cross_val_score(pipe, X_tr, y_tr, cv=cv, scoring='roc_auc')`.",
+        "Sau khi chọn `(best_k, best_w)`, fit lại trên toàn `X_tr` trước khi đo `test_auc`."
+      ],
+      "solution": "def select_best_knn_cv(df: pd.DataFrame) -> dict:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def make_pipe(k: int, w: str) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"knn\", KNeighborsClassifier(n_neighbors=k, weights=w))])\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    best_k, best_w, best_cv = 3, \"uniform\", -1.0\n    for w in (\"uniform\", \"distance\"):\n        for k in (3, 7, 15, 21):\n            score = float(cross_val_score(make_pipe(k, w), X_tr, y_tr, cv=cv, scoring=\"roc_auc\").mean())\n            if score > best_cv:\n                best_cv, best_k, best_w = score, k, w\n    best_pipe = make_pipe(best_k, best_w).fit(X_tr, y_tr)\n    return {\n        \"best_k\": int(best_k),\n        \"best_weights\": best_w,\n        \"best_cv_auc\": round(best_cv, 4),\n        \"test_auc\": round(float(roc_auc_score(y_te, best_pipe.predict_proba(X_te)[:, 1])), 4),\n    }",
+      "explanation": "Lưới CV chọn `K=21` kết hợp `weights='distance'` giúp tránh nhiễu cục bộ mà vẫn ưu tiên láng giềng gần nhất, đạt `Test ROC-AUC = 0.8249`.",
+      "rubric": [
+        "Không dùng tập Test trong quá trình tìm siêu tham số.",
+        "Trả về đúng cặp `best_k`, `best_weights`, `best_cv_auc`, `test_auc`."
+      ]
+    },
+    {
+      "id": "ml-07-ex5",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): Hạn chế ngoại suy của KNeighborsRegressor so với Ridge",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Viết hàm `compare_knn_vs_ridge_extrapolation(df)` so sánh `KNeighborsRegressor(n_neighbors=7, weights='distance')` và `Ridge(alpha=1.0)` trên `housing_prices.csv` (`test_size=0.20, random_state=42`) theo hai khía cạnh: Test RMSE chuẩn và giá trị dự đoán cho một biệt thự ngoại cỡ (`area_m2=450.0, bedrooms=6, bathrooms=5, distance_km=1.0, house_age=1.0, floor=4, district='Quan 1', condition='Moi'`).",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.neighbors import KNeighborsRegressor\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef compare_knn_vs_ridge_extrapolation(df: pd.DataFrame) -> dict[str, float]:\n    # So sánh Test RMSE và dự đoán ngoại suy 450m2 giữa KNN và Ridge\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(compare_knn_vs_ridge_extrapolation(df))",
+      "sampleInput": "datasets/housing_prices.csv + mẫu nhà mới 450m2 Quận 1",
+      "sampleOutput": "{'knn_test_rmse': 1.0629, 'ridge_test_rmse': 0.5673, 'knn_extreme_pred': 18.6467, 'ridge_extreme_pred': 38.9462}",
+      "hints": [
+        "Dùng chung `ColumnTransformer` với `SimpleImputer` và `StandardScaler` cho cả `KNeighborsRegressor` và `Ridge`.",
+        "Truyền DataFrame 1 dòng chứa đủ 8 cột đầu vào vào `.predict(...)`."
+      ],
+      "solution": "def compare_knn_vs_ridge_extrapolation(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"price_billion\"])\n    y = df[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    def make_pipe(est) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"model\", est)])\n    knn = make_pipe(KNeighborsRegressor(n_neighbors=7, weights=\"distance\")).fit(X_tr, y_tr)\n    ridge = make_pipe(Ridge(alpha=1.0)).fit(X_tr, y_tr)\n    extreme_house = pd.DataFrame([{\"area_m2\": 450.0, \"bedrooms\": 6, \"bathrooms\": 5, \"distance_km\": 1.0, \"house_age\": 1.0, \"floor\": 4, \"district\": \"Quan 1\", \"condition\": \"Moi\"}])\n    return {\n        \"knn_test_rmse\": round(float(root_mean_squared_error(y_te, knn.predict(X_te))), 4),\n        \"ridge_test_rmse\": round(float(root_mean_squared_error(y_te, ridge.predict(X_te))), 4),\n        \"knn_extreme_pred\": round(float(knn.predict(extreme_house)[0]), 4),\n        \"ridge_extreme_pred\": round(float(ridge.predict(extreme_house)[0]), 4),\n    }",
+      "explanation": "KNN không chỉ chịu 'lời nguyền số chiều' làm RMSE (`1.0629`) cao gần gấp đôi Ridge (`0.5673`), mà còn bị kẹt dưới trần dữ liệu Train (`18.6467` tỷ cho nhà 450 m2), trong khi Ridge ngoại suy tuyến tính lên `38.9462` tỷ.",
+      "rubric": [
+        "Tạo đúng mẫu kiểm tra 450m2 và giữ cùng pipeline cho cả 2 mô hình.",
+        "Trả về đầy đủ 4 giá trị làm tròn 4 chữ số."
       ]
     }
   ],

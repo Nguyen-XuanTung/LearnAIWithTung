@@ -1,70 +1,98 @@
-"""Lời giải bài tập DL-03: Lan truyền xuôi MLP 1 lớp ẩn hỗ trợ đầu vào (N, d) và (N, C, H, W)."""
+"""Lời giải tham khảo DL-03 (4 dạng bài tập): Neural Network, Forward Pass và MLP bằng PyTorch."""
 
 from __future__ import annotations
 
 import numpy as np
+import torch
+import torch.nn as nn
+from sklearn.datasets import make_circles
+from sklearn.model_selection import train_test_split
 
 
-def mlp_forward_and_count(
-    X: np.ndarray,
-    W1: np.ndarray,
-    b1: np.ndarray,
-    W2: np.ndarray,
-    b2: np.ndarray,
-) -> tuple[np.ndarray, int]:
-    """Tính đầu ra lan truyền xuôi của MLP (ReLU ở lớp ẩn) và đếm tổng số tham số.
+def inspect_image_mlp_params() -> dict[str, object]:
+    """Dạng A (Đọc code): Tính shape và số tham số của Image MLP dùng nn.Flatten."""
+    # Input (8, 3, 16, 16) -> Flatten -> (8, 768)
+    # Linear(768, 32): 768*32 + 32 = 24608
+    # Linear(32, 5): 32*5 + 5 = 165
+    return {
+        "flat_shape": (8, 768),
+        "out_shape": (8, 5),
+        "fc1_weight_shape": (32, 768),
+        "total_params": 24773,
+    }
 
-    Hỗ trợ X có shape (N, d) hoặc batch ảnh 4D có shape (N, C, H, W).
-    """
-    if X.ndim == 2:
-        X_flat = X.astype(np.float64)
-    elif X.ndim == 4:
-        if min(X.shape) <= 0:
-            raise ValueError("Các chiều của batch ảnh (N, C, H, W) phải dương.")
-        X_flat = X.reshape(X.shape[0], -1).astype(np.float64)
-    else:
-        raise ValueError("X phải có 2 chiều (N, d) hoặc 4 chiều (N, C, H, W).")
 
-    if X_flat.shape[0] == 0 or X_flat.shape[1] == 0:
-        raise ValueError("X không được rỗng.")
+class DeepGeluMLP(nn.Module):
+    """Dạng B (Chỉnh sửa code): Mở rộng MLP lên 2 tầng ẩn (32 -> 16) dùng nn.GELU."""
 
-    d = X_flat.shape[1]
-    if W1.ndim != 2 or W1.shape[0] != d:
-        raise ValueError("W1 phải có shape (d, h) khớp với số đặc trưng sau làm phẳng.")
-    h = W1.shape[1]
-    if h == 0:
-        raise ValueError("Số neuron lớp ẩn h phải lớn hơn 0.")
-    if b1.ndim != 1 or b1.shape[0] != h:
-        raise ValueError("b1 phải là vector 1D có shape (h,).")
-    if W2.ndim != 2 or W2.shape[0] != h or W2.shape[1] == 0:
-        raise ValueError("W2 phải có shape (h, K) với K > 0.")
-    k = W2.shape[1]
-    if b2.ndim != 1 or b2.shape[0] != k:
-        raise ValueError("b2 phải là vector 1D có shape (K,).")
+    def __init__(self, in_dim: int, out_dim: int) -> None:
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(in_dim, 32),
+            nn.GELU(),
+            nn.Linear(32, 16),
+            nn.GELU(),
+            nn.Linear(16, out_dim),
+        )
 
-    # Lớp ẩn với hàm kích hoạt ReLU
-    hidden = np.maximum(0.0, X_flat @ W1 + b1)
-    # Lớp đầu ra tuyến tính (logits)
-    logits = np.round(hidden @ W2 + b2, 6)
-    total_params = int(W1.size + b1.size + W2.size + b2.size)
-    return logits, total_params
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.net(x)
+
+
+def fixed_image_mlp_forward(x_img: torch.Tensor) -> dict[str, object]:
+    """Dạng C (Debug): Sửa lỗi quên Flatten cho ảnh 4D và thiếu hàm kích hoạt phi tuyến."""
+    torch.manual_seed(42)
+    model = nn.Sequential(
+        nn.Flatten(start_dim=1),
+        nn.Linear(1 * 8 * 8, 16),
+        nn.ReLU(),
+        nn.Linear(16, 10),
+    )
+    with torch.no_grad():
+        logits = model(x_img)
+    return {
+        "out_shape": tuple(logits.shape),
+        "has_nonlinearity": any(isinstance(m, nn.ReLU) for m in model),
+        "total_params": sum(p.numel() for p in model.parameters()),
+    }
+
+
+def compare_linear_vs_mlp_circles() -> dict[str, float]:
+    """Dạng D (So sánh): Đối chiếu nn.Linear(2, 2) với MLP có ReLU trên make_circles."""
+    X, y = make_circles(n_samples=300, noise=0.08, factor=0.45, random_state=42)
+    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+    X_tr_t = torch.from_numpy(X_tr.astype(np.float32))
+    y_tr_t = torch.from_numpy(y_tr.astype(np.int64))
+    X_te_t = torch.from_numpy(X_te.astype(np.float32))
+    y_te_t = torch.from_numpy(y_te.astype(np.int64))
+
+    criterion = nn.CrossEntropyLoss()
+    results: dict[str, float] = {}
+    for name, builder in [
+        ("LinearOnly", lambda: nn.Linear(2, 2)),
+        ("MLP_ReLU", lambda: nn.Sequential(nn.Linear(2, 16), nn.ReLU(), nn.Linear(16, 2))),
+    ]:
+        torch.manual_seed(42)
+        m = builder()
+        opt = torch.optim.Adam(m.parameters(), lr=0.05)
+        m.train()
+        for _ in range(120):
+            opt.zero_grad(set_to_none=True)
+            loss = criterion(m(X_tr_t), y_tr_t)
+            loss.backward()
+            opt.step()
+        m.eval()
+        with torch.no_grad():
+            acc = float((m(X_te_t).argmax(dim=1) == y_te_t).float().mean().item())
+        results[name] = round(acc, 4)
+    return results
 
 
 if __name__ == "__main__":
-    X_xor = np.array([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]])
-    W1_xor = np.array([[1.0, 1.0], [1.0, 1.0]])
-    b1_xor = np.array([0.0, -1.0])
-    W2_xor = np.array([[1.0], [-2.0]])
-    b2_xor = np.array([0.0])
-
-    out_xor, params_xor = mlp_forward_and_count(X_xor, W1_xor, b1_xor, W2_xor, b2_xor)
-    print("XOR output:", out_xor.ravel().tolist(), "params:", params_xor)
-
-    X_img = np.ones((2, 1, 2, 2), dtype=np.float32)
-    W1_img = np.full((4, 3), 0.5)
-    b1_img = np.zeros(3)
-    W2_img = np.ones((3, 2))
-    b2_img = np.array([0.1, -0.1])
-
-    out_img, params_img = mlp_forward_and_count(X_img, W1_img, b1_img, W2_img, b2_img)
-    print("Image batch output shape:", out_img.shape, "params:", params_img)
+    print("EX1:", inspect_image_mlp_params())
+    torch.manual_seed(42)
+    gelu_net = DeepGeluMLP(in_dim=6, out_dim=3)
+    out_gelu = gelu_net(torch.randn(4, 6))
+    print("EX2:", {"out_shape": tuple(out_gelu.shape), "params": sum(p.numel() for p in gelu_net.parameters())})
+    print("EX3:", fixed_image_mlp_forward(torch.randn(4, 1, 8, 8)))
+    print("EX4:", compare_linear_vs_mlp_circles())

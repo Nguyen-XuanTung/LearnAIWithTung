@@ -3,98 +3,116 @@
   "slug": "digital-images",
   "course": "computer-vision",
   "order": 1,
-  "title": "Ảnh số và biểu diễn tensor ảnh",
-  "englishTitle": "Digital Images",
+  "title": "Ảnh số, OpenCV và Tensor ảnh PyTorch",
+  "englishTitle": "Digital Images: OpenCV & PyTorch Tensors",
   "difficulty": "beginner",
-  "estimatedMinutes": 11,
+  "estimatedMinutes": 12,
   "prerequisites": [
-    "fnd-02"
+    "fnd-02",
+    "dl-08"
   ],
   "tags": [
-    "cv",
-    "pixel",
-    "rgb-bgr"
+    "opencv",
+    "image-tensor",
+    "bgr-rgb"
   ],
   "sources": [
-    "szeliski",
-    "opencv-docs"
+    "opencv-docs",
+    "pytorch-docs"
+  ],
+  "libraries": [
+    "cv2",
+    "torch",
+    "torchvision",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Đọc/ghi ảnh bằng OpenCV (BGR uint8) và chuyển đúng sang RGB / tensor PyTorch (N, C, H, W) float32.",
+    "Tránh lỗi lệch kênh màu BGR vs RGB và quên chuẩn hóa dải pixel [0, 1]."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Ảnh số** là một mảng chữ nhật gồm $H$ hàng và $W$ cột các điểm ảnh (pixel), mỗi kênh màu thường lượng tử hóa `8-bit` (`uint8`) trong `[0, 255]`. Đây là định dạng chuẩn để đọc, cắt vùng quan tâm (ROI), đổi hệ màu và đóng gói dữ liệu đầu vào cho mọi hệ thống Thị giác máy tính từ OpenCV đến PyTorch.\n\nVề bản chất, lỗi phổ biến nhất đến từ khác biệt quy ước thư viện: OpenCV (`cv2.imread`) lưu mảng `(H, W, C)` theo thứ tự **BGR**, còn Matplotlib, PIL và PyTorch dùng **RGB**; NumPy đánh chỉ số `[hàng, cột]` (`[y, x]`), trong khi `cv2.resize` nhận `(width, height)`. Khi đưa vào PyTorch (`nn.Conv2d`), phải chuyển sang tensor `float32` 4 chiều `(N, C, H, W)` bằng `permute` hoặc `transpose`, không dùng `reshape` vì sẽ trộn lẫn kênh màu.\n\nCông thức cốt lõi quy đổi ảnh màu sang ảnh xám theo chuẩn BT.601:\n\n$$\nY_{r,c} = 0.299\\,R_{r,c} + 0.587\\,G_{r,c} + 0.114\\,B_{r,c}\n$$\n\nTrọng số xanh lục cao nhất (`0.587`) vì mắt người nhạy dải màu này hơn đỏ và xanh dương.\n\n**Khi nào dùng kiểu dữ liệu nào:** Dùng `uint8` (`0..255`) khi đọc, lưu và hiển thị; chuyển sang `float32` trước khi cộng trừ hoặc huấn luyện để tránh tràn số modulo `256` (như `220 + 60 = 24` trong `uint8`). Khi cắt ROI bằng NumPy, gọi `.copy()` nếu cần sửa độc lập.\n\n**Ví dụ đơn giản nhất:** Xét ảnh `RGB` `5 x 5` nền `[20, 60, 200]` có tâm `(2, 2)` là `[220, 40, 20]`. Khi đọc bằng OpenCV, tâm đảo thành `BGR = [20, 40, 220]`; ảnh xám BT.601 là `0.299*220 + 0.587*40 + 0.114*20 = 91.54`, làm tròn thành `92`. Đổi trục bằng `permute(2, 0, 1).unsqueeze(0).float() / 255.0` cho tensor PyTorch `(1, 3, 5, 5)` trong `[0.0784, 0.8627]`.\n\n![Sơ đồ cấu trúc ảnh số, hệ tọa độ pixel, thứ tự kênh RGB và BGR cùng quy ước tensor PyTorch NCHW](/diagrams/cv-01.svg)\n\n**Quan sát hình:** Nhánh trên minh họa hệ tọa độ `(r, c)`, cắt ROI bằng `.copy()` và bẫy tràn số `uint8`. Nhánh giữa đối chiếu `BGR` với `RGB` kèm ảnh xám tại `(2, 2)`; nhánh dưới biểu diễn bước chuyển `(H, W, C)` sang `(N, C, H, W)`.",
-    "core": "## Quy ước tọa độ, kênh màu và layout tensor\n\nBài học này kế thừa thao tác mảng từ `fnd-02` (`shape`, `dtype`, `view` so với `copy` và Broadcasting). Để kết nối trơn tru từ lúc đọc ảnh trên đĩa đến lúc truyền vào mô hình học sâu, cần kiểm soát chặt chẽ bảng quy ước sau:\n\n| Thư viện / Giai đoạn | Layout tensor | Kiểu dữ liệu & miền | Thứ tự kênh & tọa độ cần nhớ |\n| --- | --- | --- | --- |\n| OpenCV (`cv2.imread`, `cv2.resize`) | `(H, W, C)` | `uint8` trong `[0, 255]` | Kênh `BGR`; tham số kích thước viết `(W, H)` |\n| NumPy / Matplotlib / PIL | `(H, W, C)` | `uint8` hoặc `float32` `[0, 1]` | Kênh `RGB`; cắt lát viết `img[y1:y2, x1:x2]` |\n| PyTorch (`nn.Conv2d`) | `(N, C, H, W)` | `float32` chuẩn hóa mean/std | Kênh `RGB`; đổi trục bằng `permute`, không dùng `reshape` |\n\nThứ tự kênh **BGR** của OpenCV bắt nguồn từ lý do tương thích phần cứng camera cũ. Nếu đọc ảnh bằng `cv2.imread` rồi nạp thẳng vào Matplotlib hoặc mô hình PyTorch huấn luyện trên ảnh **RGB**, kênh Đỏ và Xanh dương bị tráo chỗ âm thầm mà không phát sinh ngoại lệ nào. Cách an toàn nhất là chuyển ngay qua `cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)` tại ranh giới giao tiếp và đặt hậu tố `_bgr` hoặc `_rgb` rõ ràng cho biến.\n\n## Công thức biểu diễn, độ chói và chuẩn hóa\n\nMột ảnh màu RGB kích thước $H \\times W$ là tensor bậc 3 không nén có dung lượng $H \\times W \\times 3$ byte:\n\n$$\nI_{\\text{RGB}} \\in \\{0, 1, \\dots, 255\\}^{H \\times W \\times 3}, \\qquad I_{\\text{BGR}}[r, c, :] = \\big(B_{r,c},\\; G_{r,c},\\; R_{r,c}\\big)\n$$\n\nKhi chuyển sang ảnh xám một kênh $Y \\in \\mathbb{R}^{H \\times W}$, chuẩn ITU-R BT.601 gán trọng số lớn nhất cho màu xanh lá vì mắt người nhạy nhất với bước sóng này (tổng ba hệ số bằng `1.0`):\n\n$$\nY_{r,c} = 0.299\\, R_{r,c} + 0.587\\, G_{r,c} + 0.114\\, B_{r,c}\n$$\n\nĐể đưa một ảnh RGB `(H, W, C)` `uint8` vào PyTorch ở dạng batch `(1, C, H, W)` `float32`, ta hoán vị chỉ số kênh $k \\in \\{0, 1, 2\\}$ lên trục thứ hai, chia `255.0` về `[0.0, 1.0]`, rồi chuẩn hóa theo trung bình $\\mu_k$ và độ lệch chuẩn $\\sigma_k > 0$ qua Broadcasting `(1, 3, 1, 1)` (ví dụ chuẩn ImageNet $\\mu = (0.485, 0.456, 0.406)$, $\\sigma = (0.229, 0.224, 0.225)$):\n\n$$\nX_{0, k, r, c} = \\frac{I_{\\text{RGB}}[r, c, k] / 255.0 - \\mu_k}{\\sigma_k}\n$$\n\nCuối cùng, khi tăng giảm độ sáng thêm hằng số $\\Delta$, phép cộng trực tiếp trên kiểu `uint8` trong NumPy thực hiện phép chia lấy dư modulo `256` (tràn số quay vòng), còn phép cộng bão hòa giữ giá trị nằm gọn trong `[0, 255]`:\n\n$$\nI_{\\text{sat}}[r, c, k] = \\min\\!\\big(\\max(I[r, c, k] + \\Delta,\\; 0),\\; 255\\big)\n$$\n\n## Quy trình chuẩn xử lý ảnh đầu vào\n\nMột đường ống sạch sẽ khi đọc ảnh từ ổ đĩa hoặc camera vào mô hình gồm năm bước nhất quán:\n1. **Đọc ảnh và kiểm tra `None`**: Luôn kiểm tra `img is not None` sau `cv2.imread(path)` vì OpenCV trả về `None` thay vì ném ngoại lệ khi sai đường dẫn.\n2. **Thống nhất hệ màu RGB**: Gọi `cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)` ngay trước khi hiển thị bằng Matplotlib hoặc tạo tensor PyTorch.\n3. **Cắt ROI và đổi kích thước đúng thứ tự trục**: Cắt vùng quan tâm bằng `img[y1:y2, x1:x2].copy()` để tách biệt vùng nhớ với ảnh gốc, và truyền `(target_width, target_height)` vào `cv2.resize`.\n4. **Hoán vị trục và ép kiểu `float32`**: Chuyển `(H, W, C)` hoặc `(N, H, W, C)` sang `(N, C, H, W)` bằng `.permute` hoặc `np.transpose`, rồi chia `255.0` để đưa về `[0.0, 1.0]`.\n5. **Chuẩn hóa theo thống kê tập huấn luyện**: Trừ trung bình và chia độ lệch chuẩn bằng Broadcasting `(1, C, 1, 1)` trước khi đưa qua `nn.Conv2d`.\n\n## Ví dụ tính tay trên lưới 5x5\n\nXét ảnh RGB `5 x 5 x 3` có dung lượng `75` byte ở kiểu `uint8`, gồm `16` pixel nền xanh dương `[20, 60, 200]` và `9` pixel vùng tâm `3 x 3` đỏ cam `[220, 40, 20]`:\n\n1. **Đối chiếu RGB và BGR**: Tại tâm `(r=2, c=2)`, giá trị RGB là `[220, 40, 20]`, còn trong OpenCV BGR là `[20, 40, 220]`.\n2. **Độ chói BT.601**: Tại góc `(0, 0)`, $Y_{0,0} = 0.299(20) + 0.587(60) + 0.114(200) = 64.00 \\to 64$. Tại tâm `(2, 2)`, $Y_{2,2} = 0.299(220) + 0.587(40) + 0.114(20) = 91.54 \\to 92$.\n3. **Trung bình kênh sau khi chia `255.0`**: Kênh R đạt $\\frac{9(220) + 16(20)}{25 \\times 255} \\approx 0.3608$; kênh G đạt $\\approx 0.2071$; kênh B đạt $\\approx 0.5302$.\n4. **Tràn số `uint8` tại tâm kênh R**: Nếu cộng thêm `60`, $220 + 60 = 280$. NumPy `uint8` quay vòng thành $280 - 256 = 24$ (tối sẫm), trong khi `np.clip` trên `int32` hoặc `cv2.add` kẹp bão hòa tại `255`.\n\n## Minh họa chuyển đổi tensor trong Python\n\nĐoạn trích dưới đây từ `examples/computer-vision/cv-01.py` kiểm chứng chuyển đổi từ mảng `(5, 5, 3)` `uint8` sang PyTorch `(1, 3, 5, 5)` `float32`, đối chiếu với lỗi dùng sai `reshape` và đưa qua `nn.Conv2d`:\n\n```python\ntensor_nchw = torch.from_numpy(img_rgb).permute(2, 0, 1).unsqueeze(0).float() / 255.0\nnp_chw = np.transpose(img_rgb, (2, 0, 1)).astype(np.float32) / 255.0\n\nch_means = tensor_nchw.mean(dim=(0, 2, 3))\n# Lỗi kinh điển: reshape đọc tuần tự bộ nhớ, trộn lẫn R, G, B trên cùng một hàng\nwrong_reshape = torch.from_numpy(img_rgb).float().reshape(1, 3, 5, 5) / 255.0\n\nmean = torch.tensor([0.485, 0.456, 0.406], dtype=torch.float32).view(1, 3, 1, 1)\nstd = torch.tensor([0.229, 0.224, 0.225], dtype=torch.float32).view(1, 3, 1, 1)\ntensor_norm = (tensor_nchw - mean) / std\nconv = nn.Conv2d(in_channels=3, out_channels=4, kernel_size=3, padding=1)\nwith torch.no_grad():\n    out_feat = conv(tensor_norm)\n```\n\n- `tensor_nchw` đạt shape `(1, 3, 5, 5)`, kiểu `torch.float32`, dải `[0.0784, 0.8627]` và trung bình 3 kênh `[0.3608, 0.2071, 0.5302]`, khớp hoàn toàn với kết quả tính tay và `np.transpose`.\n- `wrong_reshape` cũng cho shape `(1, 3, 5, 5)` nhưng `torch.equal` trả về `False`: hàng đầu của kênh `0` ở `tensor_nchw` toàn giá trị R nền `0.0784`, còn `wrong_reshape` lấy lẫn `[0.0784, 0.2353, 0.7843, ...]` (R, G, B nối tiếp nhau).\n- Sau chuẩn hóa `(1, 3, 1, 1)`, tầng `nn.Conv2d(3, 4, kernel_size=3, padding=1)` tạo bản đồ đặc trưng `(1, 4, 5, 5)`.\n- Cũng trong `cv-01.py`, lát cắt `canvas_rgb[10:42, 20:60]` trả về `view` (`shares_memory=True`), phải gọi `.copy()` để tách vùng nhớ độc lập.\n\n## Lỗi thường gặp\n\n- **Quên kiểm tra `img is not None` sau `cv2.imread`**: OpenCV không ném ngoại lệ khi sai đường dẫn mà trả về `None`, gây lỗi gián tiếp ở các bước sau.\n- **Dùng `reshape` thay cho `permute`/`transpose`**: Cả hai đều tạo ra shape `(N, C, H, W)` nhưng `reshape` phá nát cấu trúc không gian của từng mặt phẳng kênh màu.\n- **Nhầm `(W, H)` trong `cv2.resize` với `(H, W)` của `img.shape`**: Truyền `img.shape[:2]` vào `cv2.resize` khiến ảnh bị xoay ngang dọc sai tỷ lệ.\n- **Chỉnh sửa trực tiếp lên lát cắt ROI không có `.copy()`**: Vì slicing trả về `view`, mọi thao tác vẽ hay lọc trên ROI sẽ ghi đè trực tiếp lên ảnh gốc.\n- **Cộng trừ trực tiếp trên `uint8` hoặc truyền mảng 1D `(1,)` vào `cv2.add`**: Phép cộng NumPy `uint8` quay vòng modulo `256`, còn `cv2.add` cần mảng 2D/3D để tránh hiểu nhầm thành Scalar 4 chiều.",
-    "summary": "## Kiến thức cần nhớ\n\n- Ảnh màu NumPy/OpenCV có layout `(H, W, C)` `uint8` trong `[0, 255]`; OpenCV mặc định dùng `BGR`, còn Matplotlib, PIL và PyTorch dùng `RGB`.\n- PyTorch `nn.Conv2d` yêu cầu tensor `(N, C, H, W)` `float32`, bắt buộc chuyển từ `(H, W, C)` bằng `permute`/`transpose` chứ không dùng `reshape`.\n- Cắt lát NumPy dùng `(hàng, cột)` tức `img[y1:y2, x1:x2]` (kèm `.copy()` nếu sửa độc lập), ngược với thứ tự `(width, height)` của `cv2.resize`.\n- Tính độ sáng hay các phép lọc có dấu âm/vượt khung phải ép kiểu sang `int32` hoặc `float32` rồi `np.clip(..., 0, 255)` để tránh tràn số `uint8`.",
-    "deep": "## Đào sâu: Bộ nhớ liên tiếp và lý do `reshape` phá hỏng ảnh\n\nVì sao `reshape(1, 3, H, W)` làm trộn lẫn R, G, B trong khi vẫn giữ đúng tổng số phần tử? Câu trả lời nằm ở cách mảng đa chiều được trải phẳng trong RAM theo thứ tự **row-major (C-order)**. Với ảnh `(H, W, 3)` chuẩn, bước nhảy bộ nhớ (**stride**) ở trục cuối (kênh màu) là `1` phần tử, ở trục cột là `3` phần tử, và ở trục hàng là `3W` phần tử. Nghĩa là trong RAM, bộ nhớ chứa lần lượt `R00, G00, B00, R01, G01, B01, ...` theo kiểu xen kẽ (interleaved).\n\nKhi gọi `reshape(1, 3, H, W)`, NumPy hoặc PyTorch **không di chuyển byte nào trong RAM** mà chỉ chia lại độ dài các chiều trên cùng chuỗi tuyến tính đó: `H * W` số đầu tiên trong chuỗi xen kẽ bị gom vào kênh `0`, nên kênh `0` nhận cả R, G, B của `1/3` phần đầu bức ảnh. Ngược lại, `permute(2, 0, 1)` giữ nguyên dữ liệu hoặc tạo view với bộ stride mới `(1, 3W, 3)`, sau đó lời gọi `.contiguous()` (hoặc phép chia `/ 255.0` tạo tensor mới) mới sao chép tuần tự toàn bộ kênh R thành một mặt phẳng liên tiếp `(H, W)`, rồi mới tới mặt phẳng G và B (planar layout).\n\nNgoài ra, dải `[0, 255]` `uint8` thực chất đã được nén phi tuyến theo đường cong **gamma** ($I_{\\text{sRGB}} \\approx I_{\\text{linear}}^{1/2.2}$) nhằm phân bổ nhiều mức lượng tử hơn cho vùng tối nơi mắt người nhạy cảm. Vì vậy, về mặt vật lý ánh sáng, cộng tuyến tính hai giá trị pixel sRGB chỉ là phép xấp xỉ kỹ thuật; trong đồ họa hoặc ghép ảnh HDR đòi hỏi tính chính xác quang trắc, người ta khử gamma về không gian tuyến tính trước khi tính toán.\n\n## Tài liệu tham khảo\n\n- Richard Szeliski (nguồn `szeliski`), *Computer Vision: Algorithms and Applications*, 2nd Edition (2022), Chương 2 (Image Formation: Photometry, Sampling, and Color) và Chương 3 (Image Processing: Point Operators).\n- OpenCV Team (nguồn `opencv-docs`), *OpenCV Documentation: Core Operations & Image Processing (`cv2.imread`, `cv2.cvtColor`, `cv2.resize`, `cv2.add`)*, tài liệu chính thức cho `opencv-python-headless`.\n- NumPy Developers (nguồn `numpy-docs`) và PyTorch Contributors (nguồn `pytorch-docs`), tài liệu `ndarray.transpose`, `torch.Tensor.permute` và quy ước `NCHW` cho `torch.nn.Conv2d`."
+    "quick": "## Bài toán thực tế\n\nMọi bài toán Thị giác máy tính (Computer Vision) từ phân loại sản phẩm trên dây chuyền, nhận diện biển số bằng camera cho tới chẩn đoán X-quang đều bắt đầu bằng việc đọc tệp ảnh từ ổ đĩa hoặc luồng video bằng `OpenCV` rồi đưa vào mô hình `PyTorch`. Lỗi gây mất nhiều thời gian gỡ lỗi nhất cho người mới không nằm ở mô hình mạng neural, mà nằm ngay ở bước chuẩn bị dữ liệu đầu vào: đọc bằng `cv2.imread` (`BGR`, `(H, W, C)`, `uint8`) nhưng truyền thẳng vào mô hình huấn luyện trên `RGB` `(N, C, H, W)` `float32`, hoặc nhầm `reshape` với `permute`, hay nhầm tọa độ `[hàng, cột]` với `(width, height)`. Hiểu đúng ranh giới quy ước giữa OpenCV, NumPy và PyTorch giúp loại bỏ triệt để nhóm lỗi thầm lặng này ngay từ dòng code đầu tiên.\n\n## Lý thuyết đủ dùng\n\n**Ảnh số màu** là mảng chữ nhật gồm $H$ hàng (trục dọc $y$) và $W$ cột (trục ngang $x$) với $3$ kênh màu, mỗi kênh lượng tử hóa `8-bit` không dấu (`uint8`) nhận giá trị nguyên từ `0` đến `255`:\n\n$$\nI_{\\text{RGB}} \\in \\{0, 1, \\dots, 255\\}^{H \\times W \\times 3}, \\qquad I_{\\text{BGR}}[r, c, :] = \\big(B_{r,c},\\; G_{r,c},\\; R_{r,c}\\big)\n$$\n\nKhi chuyển ảnh màu sang ảnh xám 1 kênh $Y \\in \\mathbb{R}^{H \\times W}$, chuẩn truyền hình ITU-R BT.601 gán trọng số lớn nhất cho kênh xanh lục `G` vì mắt người nhạy nhất ở bước sóng này:\n\n$$\nY_{r,c} = 0.299\\,R_{r,c} + 0.587\\,G_{r,c} + 0.114\\,B_{r,c}\n$$\n\nKhi đưa ảnh vào tầng `nn.Conv2d` của PyTorch, mảng `(H, W, C)` `uint8` phải qua ba phép biến đổi bắt buộc: đảo kênh `BGR -> RGB`, hoán vị trục sang `(N, C, H, W)` bằng `permute` (tuyệt đối không dùng `reshape`), chia `255.0` về `float32 [0.0, 1.0]`, rồi chuẩn hóa theo $(\\mu_k, \\sigma_k)$ (ví dụ ImageNet $\\mu=(0.485, 0.456, 0.406)$, $\\sigma=(0.229, 0.224, 0.225)$):\n\n$$\nX_{0, k, r, c} = \\frac{I_{\\text{RGB}}[r, c, k] / 255.0 - \\mu_k}{\\sigma_k}\n$$\n\n![Sơ đồ cấu trúc ảnh số, hệ tọa độ pixel, thứ tự kênh RGB và BGR cùng quy ước tensor PyTorch NCHW](/diagrams/cv-01.svg)\n\n**Quan sát hình:** Nhánh trên minh họa hệ tọa độ `(r, c)`, cắt vùng quan tâm ROI kèm `.copy()` để tách bộ nhớ và bẫy tràn số `uint8` (`220 + 60 -> 24` modulo `256` nếu không kẹp bão hòa). Nhánh giữa đối chiếu thứ tự kênh `BGR` của OpenCV với `RGB` và độ chói BT.601 tại pixel `(2, 2)`. Nhánh dưới minh họa bước hoán vị trục `(H, W, C)` sang `(N, C, H, W)` cho mạng PyTorch.\n\n| Thư viện / Giai đoạn | Layout tensor | Kiểu dữ liệu & miền | Quy ước kênh màu & trục tọa độ cần nhớ |\n| --- | --- | --- | --- |\n| OpenCV (`cv2.imread`, `cv2.resize`) | `(H, W, C)` | `uint8` `[0, 255]` | Kênh `BGR`; tham số kích thước viết `(width, height)` |\n| NumPy / Matplotlib / PIL | `(H, W, C)` | `uint8` hoặc `float32 [0, 1]` | Kênh `RGB`; cắt lát viết `img[y1:y2, x1:x2]` |\n| PyTorch (`nn.Conv2d`, `transforms.v2`) | `(N, C, H, W)` | `float32` chuẩn hóa mean/std | Kênh `RGB`; chuyển trục bằng `permute` hoặc `v2.ToImage` |\n\n**Khi nào nên dùng kiểu dữ liệu nào:** Giữ `uint8` khi đọc, ghi và hiển thị để tiết kiệm RAM (`1/4` dung lượng `float32`). Trước khi cộng trừ độ sáng, lọc nhiễu hay đưa qua CNN, bắt buộc chuyển sang `int32` / `float32` (hoặc gọi `cv2.add` kẹp bão hòa tại `255`) để tránh tràn số `uint8` quay vòng modulo `256`.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `cv2` ([tài liệu](https://docs.opencv.org/)) | Đọc/nén ảnh, đổi hệ màu `BGR2RGB` / `RGB2GRAY`, resize, vẽ bbox | `imread`, `imdecode`, `cvtColor`, `resize`, `add` | Đường dẫn/buffer -> mảng `uint8 (H, W, 3)` | `imread` trả `None` nếu sai đường dẫn; `resize` nhận `(W, H)` ngược `shape` | `PIL.Image` hoặc `torchvision.io.read_image` |\n| `torch` & `torchvision` ([tài liệu](https://pytorch.org/vision/stable/)) | Chuyển layout `NCHW`, chuẩn hóa `v2.Normalize`, đưa qua `Conv2d` | `permute`, `transforms.v2.ToImage`, `v2.ToDtype`, `v2.Normalize` | Tensor `uint8`/`float32` -> `(N, C, H, W)` | Gọi `.reshape(1, 3, H, W)` làm trộn R, G, B; quên `scale=True` giữ nguyên `[0, 255]` | Biến đổi NumPy thuần `np.transpose(..., (2, 0, 1))` |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Hiển thị ảnh kiểm tra trực quan | `plt.imshow`, `plt.subplots` | Mảng `RGB (H, W, 3)` -> hình vẽ | Truyền nhầm ảnh `BGR` khiến người và vật đổi màu xanh/đỏ | `cv2.imwrite` lưu đĩa khi chạy headless |\n\n## Workflow thực tế\n\n1. **Đọc ảnh và kiểm tra hợp lệ:** Kiểm tra `img is not None` ngay sau `cv2.imread(path)` và xác nhận `img.ndim == 3, img.dtype == np.uint8`.\n2. **Chuyển hệ màu về `RGB` ngay tại cửa ngõ:** Gọi `cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)` trước khi hiển thị Matplotlib hoặc đẩy vào pipeline tensor.\n3. **Cắt ROI và resize an toàn:** Cắt bằng `img[y1:y2, x1:x2].copy()` để tách vùng nhớ độc lập; truyền `(target_w, target_h)` vào `cv2.resize` (`INTER_AREA` khi thu nhỏ, `INTER_LINEAR` khi phóng to).\n4. **Hoán vị sang `(N, C, H, W)` `float32` và chuẩn hóa:** Dùng `torch.from_numpy(img_rgb).permute(2, 0, 1).unsqueeze(0).float() / 255.0` hoặc chuỗi `torchvision.transforms.v2` (`ToImage -> ToDtype(float32, scale=True) -> Normalize`), tuyệt đối tránh `reshape`.",
+    "summary": "## Tổng kết nhanh\n\n- **Thứ tự kênh màu:** OpenCV dùng `BGR` theo mặc định, trong khi Matplotlib, PIL và PyTorch kỳ vọng `RGB`; luôn chuyển `BGR -> RGB` tại ranh giới đọc ảnh.\n- **Trục không gian và tọa độ:** NumPy cắt lát theo `[hàng y, cột x]` (trả về `view`, cần `.copy()` nếu chỉnh sửa độc lập), ngược với thứ tự `(width, height)` của `cv2.resize`.\n- **Chuyển `(H, W, C)` sang `(N, C, H, W)`:** Luôn dùng `permute`/`transpose` (hoặc `v2.ToImage()`), tuyệt đối không gọi `reshape` vì sẽ trộn lẫn pixel R, G, B trên từng kênh.\n- **Chống tràn số `uint8`:** Phép cộng NumPy trên `uint8` quay vòng modulo `256` (`220 + 60 = 24`); phải ép `int32`/`float32` kèm `np.clip(..., 0, 255)` hoặc dùng `cv2.add`.",
+    "practice": "## Giải thích code mẫu theo khối\n\nToàn bộ thí nghiệm kiểm chứng tay và biến đổi tensor được cài đặt trong [cv-01.py](file:///examples/computer-vision/cv-01.py) và notebook [cv-01.ipynb](file:///notebooks/computer-vision/cv-01.ipynb):\n\n1. **Khối `hand_5x5_rgb_bgr` (`verify_5x5_image_and_channels`):** Tạo ảnh `RGB` `5x5` nền `[20, 60, 200]` có tâm `[220, 40, 20]`, nén/giải mã qua `cv2.imencode` / `cv2.imdecode` để kiểm chứng `BGR`, đối chiếu công thức độ chói BT.601 với `cv2.COLOR_RGB2GRAY`, và chứng minh tràn số `uint8` `220 + 60 = 24` so với `255` của `np.clip` / `cv2.add`.\n2. **Khối `hwc_to_nchw_tensor` (`convert_hwc_to_nchw_and_verify`):** Chuyển `(5, 5, 3)` sang `(1, 3, 5, 5)` bằng `.permute(2, 0, 1)`, đối chiếu với `np.transpose`, chỉ ra sự sai lệch khi gọi `.reshape(1, 3, 5, 5)`, chuẩn hóa mean/std ImageNet, kiểm chứng tương đương với `torchvision.transforms.v2` và chạy qua `nn.Conv2d(3, 4, kernel_size=3, padding=1)`.\n3. **Khối `coords_roi_batch` (`demo_coords_roi_and_batch`):** Tạo ảnh `(64, 96, 3)`, chứng minh lát cắt `roi_view = canvas_rgb[10:42, 20:60]` dùng chung bộ nhớ (`shares_memory=True`) còn `.copy()` tách độc lập (`False`), minh họa `cv2.resize(..., (48, 32))` và đóng gói batch `(8, 3, 32, 32)`.\n\n## Đọc kết quả thực tế\n\nKhi thực thi trực tiếp `examples/computer-vision/cv-01.py` với `SEED = 42`, output thực tế thu được:\n\n1. **Ảnh `5x5`, đối chiếu BT.601 và tràn số `uint8`:**\n   - Tâm `(2, 2)` có `RGB = [220, 40, 20]`, đọc bằng OpenCV cho `BGR = [20, 40, 220]`, sau `cvtColor(BGR2RGB)` khớp hoàn toàn (`True`).\n   - Độ chói BT.601 tại `(0, 0)` đạt `64.00 -> 64` và tại `(2, 2)` đạt `91.54 -> 92`, độ lệch tối đa so với `cv2.COLOR_RGB2GRAY` bằng `0`.\n   - Phép cộng `uint8`: `220 + 60` trên NumPy quay vòng thành `24`, còn `np.clip` và `cv2.add` đều giữ bão hòa ở `255`.\n2. **Chuyển đổi `(H, W, C)` sang `(N, C, H, W)` và kiểm chứng `transforms.v2`:**\n   - Tensor đúng có shape `(1, 3, 5, 5)`, `dtype=torch.float32`, dải `[0.0784, 0.8627]`, khớp `np.transpose` (`True`) và trung bình 3 kênh `[0.3608, 0.2071, 0.5302]`.\n   - `reshape(1, 3, 5, 5)` khác hoàn toàn (`False`): hàng `0` kênh `0` đúng toàn giá trị nền R `0.0784`, còn `reshape` trộn lẫn `[0.0784, 0.2353, 0.7843, 0.0784, 0.2353]`.\n   - Tensor chuẩn hóa qua `Conv2d(3, 4, k=3, p=1)` ra shape `(1, 4, 5, 5)`, và chuỗi `torchvision.transforms.v2 (ToImage->ToDtype->Normalize)` khớp hoàn toàn thủ công (`True`).\n3. **ROI (view vs copy) và đóng gói batch:**\n   - `canvas_rgb` `(64, 96, 3)` cắt `roi_view` `(32, 40, 3)` cho `shares_memory=True` với ảnh gốc, còn `roi_copy` cho `False`.\n   - `cv2.resize(canvas_rgb, (W=48, H=32))` tạo shape `(32, 48, 3)`, còn batch `(8, 32, 32, 3)` chuyển sang `(8, 3, 32, 32)` `float32` trong `0.0009s`.\n\n## Ghi chú triển khai thực tế\n\n- **Bắt buộc kiểm tra `img is not None` sau `cv2.imread`:** Khi sai đường dẫn hoặc hỏng định dạng, OpenCV trả về `None` không báo lỗi ngay, dẫn tới lỗi `AttributeError: 'NoneType' object has no attribute 'shape'` ở các tầng sau.\n- **Cẩn trọng khi truyền mảng 1D `(1,)` vào `cv2.add`:** OpenCV hiểu vector độ dài 4 là giá trị `Scalar` cho ảnh đa kênh; luôn thao tác cộng độ sáng bằng `int32` / `float32` hoặc truyền mảng khớp kích thước ảnh.\n- **Lát cắt NumPy vs tọa độ bao (`inclusive` vs `exclusive`):** `cv2.rectangle(img, (20, 10), (59, 41), ...)` tô cả pixel `59` và `41`, trong khi cắt lát NumPy `img[10:42, 20:60]` bỏ qua đầu mút trên nên cần `+1` để lấy đủ `32 x 40` pixel.\n\n## AI Coding Practice\n\n```text\nTôi có ảnh đầu vào đọc từ OpenCV bằng cv2.imread() theo thứ tự (H, W, C) uint8 BGR.\nHãy viết hàm Python tiền xử lý chuẩn cho PyTorch Conv2d:\n1. Kiểm tra img khác None, là mảng 3D uint8 hợp lệ (ném ValueError nếu sai).\n2. Chuyển BGR -> RGB, hoán vị trục bằng permute/transpose (tuyệt đối không dùng reshape) sang (1, 3, H, W) float32 trong [0, 1].\n3. Chuẩn hóa theo ImageNet mean/std bằng torchvision.transforms.v2 hoặc broadcasting (1, 3, 1, 1).\n4. Viết hàm cắt ROI an toàn từ (x1, y1, x2, y2) sao cho chỉnh sửa ROI không làm thay đổi ảnh gốc và kiểm tra trường hợp BGR bị đảo sai hoặc ROI vượt biên ảnh.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Có kiểm tra `img is not None` và đổi `cv2.COLOR_BGR2RGB` trước khi tạo tensor không?\n- [ ] Có dùng `permute` hoặc `np.transpose` thay cho `reshape` không?\n- [ ] Khi cắt ROI theo `(x1, y1, x2, y2)`, có đặt `y1:y2` trước `x1:x2` và gọi `.copy()` không?\n- [ ] Khi dùng `cv2.resize`, có truyền `(width, height)` thay vì `(height, width)` không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nVì sao `reshape(1, 3, H, W)` làm trộn lẫn R, G, B trong khi vẫn giữ đúng tổng số phần tử? Câu trả lời nằm ở cách mảng đa chiều được trải phẳng trong RAM theo thứ tự **row-major (C-order)**. Với ảnh `(H, W, 3)` chuẩn, bước nhảy bộ nhớ (**stride**) ở trục cuối (kênh màu) là `1` phần tử, ở trục cột là `3` phần tử, và ở trục hàng là `3W` phần tử. Nghĩa là trong RAM, bộ nhớ chứa lần lượt các pixel xen kẽ `R00, G00, B00, R01, G01, B01, ...` (interleaved layout).\n\nKhi gọi `reshape(1, 3, H, W)`, NumPy hoặc PyTorch không di chuyển byte nào trong RAM mà chỉ chia lại chiều dài các trục trên cùng chuỗi tuyến tính đó: `H * W` số đầu tiên bị gom vào kênh `0`, nên kênh `0` nhận cả R, G, B của một phần ba phần đầu bức ảnh. Ngược lại, `permute(2, 0, 1)` giữ nguyên dữ liệu với bộ stride mới `(1, 3W, 3)`, sau đó lệnh `.contiguous()` hoặc phép chia `/ 255.0` mới gom tuần tự toàn bộ kênh R thành một mặt phẳng liên tiếp `(H, W)`, rồi mới tới mặt phẳng G và B (planar layout) đúng như `nn.Conv2d` yêu cầu.\n\nNgoài ra, dải `[0, 255]` `uint8` thực chất đã được nén phi tuyến theo đường cong **gamma** ($I_{\\text{sRGB}} \\approx I_{\\text{linear}}^{1/2.2}$) để phân bổ nhiều mức lượng tử hơn cho vùng tối nơi mắt người nhạy cảm. Về mặt vật lý ánh sáng, cộng tuyến tính hai giá trị sRGB chỉ là xấp xỉ kỹ thuật; trong các tác vụ HDR hoặc ghép ánh sáng chính xác, ta cần khử gamma về không gian tuyến tính trước khi tính toán.\n\n## Tài liệu chính thức và tham khảo\n\n- OpenCV Team (`opencv-docs`), *Core Operations & Image Processing (`imread`, `cvtColor`, `resize`, `add`)*, https://docs.opencv.org/4.x/.\n- PyTorch Contributors (`pytorch-docs`), *Torchvision Transforms v2 & Tensor Layout (`NCHW`)*, https://docs.pytorch.org/vision/stable/transforms.html.\n- Richard Szeliski (`szeliski`), *Computer Vision: Algorithms and Applications*, 2nd Edition (2022), Chương 2 & Chương 3, https://szeliski.org/Book/."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Quy ước tọa độ, kênh màu và layout tensor",
-        "id": "quy-uoc-toa-do-kenh-mau-va-layout-tensor"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức biểu diễn, độ chói và chuẩn hóa",
-        "id": "cong-thuc-bieu-dien-do-choi-va-chuan-hoa"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình chuẩn xử lý ảnh đầu vào",
-        "id": "quy-trinh-chuan-xu-ly-anh-dau-vao"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ tính tay trên lưới 5x5",
-        "id": "vi-du-tinh-tay-tren-luoi-5x5"
-      },
-      {
-        "level": 2,
-        "text": "Minh họa chuyển đổi tensor trong Python",
-        "id": "minh-hoa-chuyen-doi-tensor-trong-python"
-      },
-      {
-        "level": 2,
-        "text": "Lỗi thường gặp",
-        "id": "loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Bộ nhớ liên tiếp và lý do `reshape` phá hỏng ảnh",
-        "id": "dao-sau-bo-nho-lien-tiep-va-ly-do-reshape-pha-hong-anh"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 374,
-    "coreWords": 1260,
-    "deepWords": 389,
-    "defaultWords": 1634,
-    "totalWords": 2023,
-    "quickMinutes": 3,
-    "coreMinutes": 12
+    "quickWords": 917,
+    "summaryWords": 127,
+    "practiceWords": 632,
+    "deepWords": 348,
+    "defaultWords": 1044,
+    "totalWords": 2024,
+    "quickMinutes": 7,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/cv-01.svg",
   "quizzes": [
@@ -148,6 +166,7 @@
   "exercises": [
     {
       "id": "cv-01-ex1",
+      "exerciseType": "apply",
       "title": "Chuẩn hóa tensor ảnh từ BGR sang NCHW và trích xuất ROI theo độ chói BT.601",
       "prompt": "Viết hai hàm bằng NumPy: (1) `bgr_uint8_to_nchw_tensor(img_bgr, mean=None, std=None)` nhận ảnh `(H, W, 3)` kiểu `uint8` hệ BGR, kiểm tra shape hợp lệ (`ndim == 3`, `H >= 1`, `W >= 1`, `C == 3`) và `dtype == np.uint8` (ném `ValueError` nếu sai); đảo kênh sang RGB, chuyển trục sang `(1, 3, H, W)` kiểu `float32` và chia `255.0`. Nếu truyền `mean` và `std`, cả hai phải cùng không phải `None`, mỗi bộ có 3 phần tử và mọi giá trị `std > 0` (ném `ValueError` nếu vi phạm), sau đó chuẩn hóa từng kênh theo `(tensor - mean) / std` bằng broadcasting `(1, 3, 1, 1)`. (2) `extract_safe_roi_and_luma(img_rgb, x1, y1, x2, y2)` kiểm tra ảnh RGB `(H, W, 3)` kiểu `uint8` và điều kiện `0 <= x1 < x2 <= W`, `0 <= y1 < y2 <= H` (ném `ValueError` nếu sai), cắt ROI thành một bản sao độc lập (`shares_memory == False`), rồi tính giá trị độ chói trung bình theo công thức BT.601 `Y = 0.299 * R + 0.587 * G + 0.114 * B` trên kiểu `float64`, trả về `(roi_copy, mean_luma)`.",
       "starterCode": "import numpy as np\n\ndef bgr_uint8_to_nchw_tensor(\n    img_bgr: np.ndarray,\n    mean: tuple[float, float, float] | None = None,\n    std: tuple[float, float, float] | None = None,\n) -> np.ndarray:\n    # Viết code kiểm tra đầu vào, đổi BGR -> RGB, chuyển (H, W, C) -> (1, C, H, W) và chuẩn hóa tại đây\n    pass\n\ndef extract_safe_roi_and_luma(\n    img_rgb: np.ndarray,\n    x1: int,\n    y1: int,\n    x2: int,\n    y2: int,\n) -> tuple[np.ndarray, float]:\n    # Viết code cắt ROI độc lập bộ nhớ và tính độ chói trung bình BT.601 tại đây\n    pass\n\nimg_bgr_sample = np.zeros((5, 5, 3), dtype=np.uint8)\nimg_bgr_sample[:, :] = [200, 60, 20]\nimg_bgr_sample[1:4, 1:4] = [20, 40, 220]\n\ntensor_01 = bgr_uint8_to_nchw_tensor(img_bgr_sample)\nch_means = [round(float(m), 4) for m in tensor_01.mean(axis=(0, 2, 3))]\nprint(f\"Tensor shape={tensor_01.shape}, dtype={tensor_01.dtype}, RGB means={ch_means}\")\n\ntensor_norm = bgr_uint8_to_nchw_tensor(img_bgr_sample, mean=(0.5, 0.5, 0.5), std=(0.5, 0.5, 0.5))\nprint(f\"Normalized range=[{float(tensor_norm.min()):.4f}, {float(tensor_norm.max()):.4f}]\")\n\nimg_rgb_sample = img_bgr_sample[:, :, ::-1].copy()\nroi, mean_luma = extract_safe_roi_and_luma(img_rgb_sample, x1=1, y1=1, x2=4, y2=4)\nprint(f\"ROI shape={roi.shape}, shares_memory={np.shares_memory(img_rgb_sample, roi)}, mean_luma={mean_luma:.2f}\")",
@@ -159,10 +178,49 @@
         "Trong `extract_safe_roi_and_luma`, nhớ rằng lát cắt NumPy đặt trục `y` (hàng) trước trục `x` (cột): `arr[y1:y2, x1:x2].copy()`, và tính độ chói ở kiểu `np.float64` để giữ đủ độ chính xác."
       ],
       "solution": "import numpy as np\n\ndef bgr_uint8_to_nchw_tensor(\n    img_bgr: np.ndarray,\n    mean: tuple[float, float, float] | None = None,\n    std: tuple[float, float, float] | None = None,\n) -> np.ndarray:\n    arr = np.asarray(img_bgr)\n    if arr.ndim != 3 or arr.shape[0] < 1 or arr.shape[1] < 1 or arr.shape[2] != 3:\n        raise ValueError(\"img_bgr phải là mảng 3 chiều có shape (H, W, 3) với H >= 1, W >= 1.\")\n    if arr.dtype != np.uint8:\n        raise ValueError(\"img_bgr phải có kiểu dữ liệu np.uint8 trong đoạn [0, 255].\")\n\n    img_rgb = arr[:, :, ::-1]\n    tensor = np.transpose(img_rgb, (2, 0, 1))[np.newaxis, ...].astype(np.float32) / 255.0\n\n    if (mean is None) != (std is None):\n        raise ValueError(\"Phải cung cấp đồng thời cả mean và std hoặc cùng để None.\")\n    if mean is not None and std is not None:\n        mean_arr = np.asarray(mean, dtype=np.float32)\n        std_arr = np.asarray(std, dtype=np.float32)\n        if mean_arr.shape != (3,) or std_arr.shape != (3,) or np.any(std_arr <= 0.0):\n            raise ValueError(\"mean và std phải có 3 phần tử và mọi giá trị std phải > 0.\")\n        tensor = (tensor - mean_arr.reshape(1, 3, 1, 1)) / std_arr.reshape(1, 3, 1, 1)\n\n    return tensor.astype(np.float32, copy=False)\n\ndef extract_safe_roi_and_luma(\n    img_rgb: np.ndarray,\n    x1: int,\n    y1: int,\n    x2: int,\n    y2: int,\n) -> tuple[np.ndarray, float]:\n    arr = np.asarray(img_rgb)\n    if arr.ndim != 3 or arr.shape[0] < 1 or arr.shape[1] < 1 or arr.shape[2] != 3:\n        raise ValueError(\"img_rgb phải là mảng 3 chiều có shape (H, W, 3).\")\n    if arr.dtype != np.uint8:\n        raise ValueError(\"img_rgb phải có kiểu dữ liệu np.uint8.\")\n\n    h, w, _ = arr.shape\n    if not (0 <= x1 < x2 <= w and 0 <= y1 < y2 <= h):\n        raise ValueError(\"Tọa độ ROI phải thỏa 0 <= x1 < x2 <= W và 0 <= y1 < y2 <= H.\")\n\n    roi_copy = arr[y1:y2, x1:x2].copy()\n    roi_f = roi_copy.astype(np.float64)\n    luma = 0.299 * roi_f[:, :, 0] + 0.587 * roi_f[:, :, 1] + 0.114 * roi_f[:, :, 2]\n    return roi_copy, float(np.mean(luma))",
+      "explanation": "Hoán vị đúng `(H, W, C)` sang `(C, H, W)` bằng `np.transpose` giữ trọn mối liên hệ không gian từng kênh màu, còn `.copy()` tách vùng nhớ để thao tác trên ROI không làm hỏng ảnh gốc.",
       "rubric": [
         "Kiểm tra chặt chẽ điều kiện shape, kiểu uint8, cặp mean/std và giới hạn tọa độ ROI, ném ValueError khi không hợp lệ.",
         "Đảo kênh đúng từ BGR sang RGB và hoán vị trục (H, W, C) sang (1, C, H, W) mà không làm biến dạng cấu trúc không gian.",
         "Cắt ROI bằng lát cắt [y1:y2, x1:x2].copy() độc lập bộ nhớ và tính đúng độ chói trung bình theo công thức BT.601."
+      ]
+    },
+    {
+      "id": "cv-01-ex2",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm chứng permute vs reshape và tràn số uint8",
+      "prompt": "Hoàn thiện hàm `inspect_tensor_layout_and_trap(img_bgr)` nhận ảnh `BGR` `(H, W, 3)` kiểu `uint8` để: (1) chuyển sang `RGB`, chuyển vị thành tensor `NCHW` `(1, 3, H, W)` kiểu `float32` `[0, 1]` bằng `.permute(2, 0, 1).unsqueeze(0)`, (2) đối chiếu với tensor dùng `.reshape(1, 3, H, W)` xem hai tensor có bằng nhau không (`torch.equal`), và (3) kiểm chứng phép cộng `np.array([[220]], dtype=np.uint8) + np.array([[60]], dtype=np.uint8)` tạo ra giá trị tràn số bằng bao nhiêu.",
+      "starterCode": "import cv2\nimport numpy as np\nimport torch\n\ndef inspect_tensor_layout_and_trap(img_bgr: np.ndarray) -> dict[str, object]:\n    # Chuyển BGR->RGB, so sánh .permute vs .reshape và kiểm tra tràn số uint8 (220 + 60)\n    pass\n\nimg_bgr_sample = np.zeros((5, 5, 3), dtype=np.uint8)\nimg_bgr_sample[:, :] = [200, 60, 20]\nimg_bgr_sample[1:4, 1:4] = [20, 40, 220]\nprint(\"ex2:\", inspect_tensor_layout_and_trap(img_bgr_sample))",
+      "sampleInput": "img_bgr_sample (5, 5, 3) uint8 có nền [200, 60, 20] và tâm [20, 40, 220]",
+      "sampleOutput": "ex2: {'nchw_shape': (1, 3, 5, 5), 'permute_vs_reshape_equal': False, 'uint8_overflow_val': 24}",
+      "hints": [
+        "Chuyển ảnh bằng `cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)` trước khi tạo tensor PyTorch.",
+        "Dùng `torch.equal(t_perm, t_res)` để kiểm tra xem phép đổi trục có trùng phép dàn bộ nhớ `reshape` không."
+      ],
+      "solution": "import cv2\nimport numpy as np\nimport torch\n\ndef inspect_tensor_layout_and_trap(img_bgr: np.ndarray) -> dict[str, object]:\n    img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)\n    t_perm = torch.from_numpy(img_rgb).permute(2, 0, 1).unsqueeze(0).float() / 255.0\n    t_res = torch.from_numpy(img_rgb).float().reshape(1, 3, img_bgr.shape[0], img_bgr.shape[1]) / 255.0\n    wrap_val = int((np.array([[220]], dtype=np.uint8) + np.array([[60]], dtype=np.uint8))[0, 0])\n    return {\n        \"nchw_shape\": tuple(t_perm.shape),\n        \"permute_vs_reshape_equal\": bool(torch.equal(t_perm, t_res)),\n        \"uint8_overflow_val\": wrap_val,\n    }",
+      "explanation": "`.reshape` chỉ đọc lại bộ nhớ phẳng `HWC` thành `CHW` làm sọc ảnh, hoàn toàn khác với `.permute(2, 0, 1)`, còn phép cộng `220 + 60` trên `uint8` tràn modulo `256` về `24`.",
+      "rubric": [
+        "Chuyển đúng `BGR -> RGB` và tạo tensor `NCHW` bằng `.permute(2, 0, 1)`.",
+        "Chỉ ra `permute_vs_reshape_equal == False` và `uint8_overflow_val == 24`."
+      ]
+    },
+    {
+      "id": "cv-01-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Chuẩn hóa ROI BGR an toàn với OpenCV và transforms.v2",
+      "prompt": "Đoạn code gợi ý dưới đây dùng sai thứ tự `H, W` trong `cv2.resize` và bỏ quên bước `BGR2RGB` lẫn sao chép ROI. Hãy viết đúng hàm `safe_bgr_roi_preprocess_v2(img_bgr, bbox_xyxy, target_wh)` cắt vùng `[y1:y2, x1:x2].copy()`, chuyển `BGR2RGB`, resize về đúng `target_wh = (W, H)` với `cv2.INTER_LINEAR`, chạy qua `torchvision.transforms.v2` (`ToImage -> ToDtype(float32, scale=True) -> Normalize(ImageNet)`), thêm chiều batch và trả về `tuple(out_t.shape)`.",
+      "starterCode": "import cv2\nimport numpy as np\nimport torch\nfrom torchvision.transforms import v2\n\ndef safe_bgr_roi_preprocess_v2(\n    img_bgr: np.ndarray,\n    bbox_xyxy: tuple[int, int, int, int],\n    target_wh: tuple[int, int],\n) -> tuple[int, ...]:\n    # Sửa lỗi cắt ROI, đổi BGR2RGB, resize theo (W, H) và chạy transforms.v2\n    pass\n\nbig_bgr = np.zeros((32, 48, 3), dtype=np.uint8)\nprint(\"ex3_shape:\", safe_bgr_roi_preprocess_v2(big_bgr, (4, 6, 24, 22), (16, 12)))",
+      "sampleInput": "big_bgr (32, 48, 3) uint8, bbox_xyxy=(4, 6, 24, 22), target_wh=(16, 12)",
+      "sampleOutput": "ex3_shape: (1, 3, 12, 16)",
+      "hints": [
+        "`cv2.resize` nhận tuple `(width, height)`, còn tensor PyTorch có trục `(N, C, H, W)` nên `(16, 12)` cho ra `(1, 3, 12, 16)`.",
+        "Dùng `v2.ToImage()` rồi `v2.ToDtype(torch.float32, scale=True)` trước `v2.Normalize`."
+      ],
+      "solution": "import cv2\nimport numpy as np\nimport torch\nfrom torchvision.transforms import v2\n\ndef safe_bgr_roi_preprocess_v2(\n    img_bgr: np.ndarray,\n    bbox_xyxy: tuple[int, int, int, int],\n    target_wh: tuple[int, int],\n) -> tuple[int, ...]:\n    x1, y1, x2, y2 = bbox_xyxy\n    roi_bgr = img_bgr[y1:y2, x1:x2].copy()\n    roi_rgb = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2RGB)\n    resized_rgb = cv2.resize(roi_rgb, target_wh, interpolation=cv2.INTER_LINEAR)\n    pipe = v2.Compose(\n        [\n            v2.ToImage(),\n            v2.ToDtype(torch.float32, scale=True),\n            v2.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),\n        ]\n    )\n    out_t = pipe(resized_rgb).unsqueeze(0)\n    return tuple(out_t.shape)",
+      "explanation": "Tuân thủ đúng quy ước `(W, H)` của OpenCV khi `resize`, cắt ROI có `.copy()` và chuyển qua `transforms.v2` cho ra đúng tensor `(1, 3, 12, 16)` chuẩn PyTorch.",
+      "rubric": [
+        "Cắt ROI đúng `[y1:y2, x1:x2].copy()` và chuyển `BGR2RGB`.",
+        "Dùng `transforms.v2.ToImage` cùng `ToDtype(torch.float32, scale=True)` để ra shape `(1, 3, 12, 16)`."
       ]
     }
   ],

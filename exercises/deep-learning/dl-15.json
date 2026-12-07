@@ -4,68 +4,142 @@
     {
       "id": "dl-15-q1",
       "type": "single_choice",
-      "question": "Xét một khối phần dư (Residual Block) có phương trình xuôi $y = x + \\mathcal{F}(x, W)$ trước hàm kích hoạt cuối. Trong quá trình lan truyền ngược, đạo hàm riêng của hàm mất mát $\\mathcal{L}$ theo đầu vào $x$ là biểu thức nào?",
+      "question": "Mục tiêu cốt lõi của kết nối tắt (Skip Connection) $y = \\mathcal{F}(x) + x$ trong kiến trúc ResNet là gì?",
       "options": [
-        "$\\frac{\\partial \\mathcal{L}}{\\partial x} = \\frac{\\partial \\mathcal{L}}{\\partial y} \\left( I - \\frac{\\partial \\mathcal{F}}{\\partial x} \\right)$",
-        "$\\frac{\\partial \\mathcal{L}}{\\partial x} = \\frac{\\partial \\mathcal{L}}{\\partial y} + \\frac{\\partial \\mathcal{F}}{\\partial x}$",
-        "$\\frac{\\partial \\mathcal{L}}{\\partial x} = \\frac{\\partial \\mathcal{L}}{\\partial y} \\cdot \\frac{\\partial \\mathcal{F}}{\\partial x}$",
-        "$\\frac{\\partial \\mathcal{L}}{\\partial x} = \\frac{\\partial \\mathcal{L}}{\\partial y} \\left( I + \\frac{\\partial \\mathcal{F}}{\\partial x} \\right)$"
+        "Giảm kích thước ảnh đầu vào xuống một nửa ở mọi lớp",
+        "Loại bỏ hoàn toàn nhu cầu dùng hàm kích hoạt phi tuyến `ReLU`",
+        "Đẩy trực tiếp thành phần đồng nhất $x$ (và tạo nhánh truyền thẳng $\\frac{\\partial y}{\\partial x} = I + \\frac{\\partial \\mathcal{F}}{\\partial x}$ khi lan truyền ngược), giúp các tầng đầu nhận gradient ổn định ngay cả khi mạng rất sâu",
+        "Thay thế lớp `BatchNorm2d` bằng `Dropout`"
       ],
-      "correctAnswer": 3,
-      "explanation": "Theo quy tắc dây chuyền từ $y = x + \\mathcal{F}(x)$, ta có $\\frac{\\partial y}{\\partial x} = I + \\frac{\\partial \\mathcal{F}}{\\partial x}$, tạo thành phần cộng trực tiếp giúp gradient truyền về tầng nông không bị triệt tiêu."
+      "correctAnswer": 2,
+      "explanation": "Nhờ số hạng $+1$ ($I$) trong $\\frac{\\partial (x + \\mathcal{F}(x))}{\\partial x}$, gradient có đường cao tốc đi ngược thẳng về các tầng đầu mà không bị triệt tiêu dần qua hàng chục tầng tích chập."
     },
     {
       "id": "dl-15-q2",
       "type": "code_output",
-      "question": "Đoạn code PyTorch sau khởi tạo một khối chiếu 1x1 khi giảm độ phân giải và tăng số kênh. Kết quả in ra là gì?\n```python\nimport torch\nimport torch.nn as nn\n\nx = torch.randn(2, 16, 16, 16)\nshortcut = nn.Sequential(\n    nn.Conv2d(16, 32, kernel_size=1, stride=2, bias=False),\n    nn.BatchNorm2d(32),\n)\ny = shortcut(x)\nprint(tuple(y.shape), sum(p.numel() for p in shortcut.parameters()))\n```",
+      "question": "Trong `ResidualBlock(in_channels=16, out_channels=32, stride=2)`, vì sao nhánh tắt `self.shortcut` không thể giữ nguyên `nn.Identity()` mà phải thay bằng `Conv2d(16, 32, kernel_size=1, stride=2)`?",
       "options": [
-        "`(2, 32, 8, 8) 576`",
-        "`(2, 32, 16, 16) 576`",
-        "`(2, 16, 8, 8) 576`",
-        "`(2, 32, 8, 8) 512`"
+        "Vì `out` ở nhánh chính đã đổi số kênh thành `32` và giảm một nửa `(H, W)` do `stride=2`, nên không thể cộng thẳng với `x` còn kích thước cũ `(N, 16, H, W)`",
+        "Vì `nn.Identity()` chỉ hoạt động trên GPU CUDA",
+        "Vì `stride=2` tự động nhân đôi chiều dài chuỗi",
+        "Vì PyTorch bắt buộc mọi `shortcut` phải có ít nhất 576 tham số"
       ],
       "correctAnswer": 0,
-      "explanation": "`Conv2d(16, 32, 1, stride=2, bias=False)` cho `(2, 32, 8, 8)` với `16 * 32 = 512` trọng số, cộng `32 * 2 = 64` tham số (`gamma`, `beta`) của `BatchNorm2d` thành `576`."
+      "explanation": "Phép cộng `out + identity` đòi hỏi hai tensor phải khớp hoàn toàn kích thước `(N, C, H, W)`. Khi `stride != 1 or in_channels != out_channels`, nhánh tắt dùng tích chập `1x1` kèm `stride` để đồng bộ kích thước."
     },
     {
       "id": "dl-15-q3",
       "type": "true_false",
-      "question": "Vấn đề suy thoái (degradation problem) trong mạng neuron rất sâu xảy ra chủ yếu do mô hình bị quá khớp (overfitting) quá nặng trên tập huấn luyện.",
+      "question": "Khối `BottleneckBlock(256 -> 64 -> 256)` của ResNet-50 tiêu tốn nhiều tham số hơn hẳn khối `ResidualBlock(256 -> 256)` dùng hai lớp Conv `3x3` liên tiếp.",
       "correctAnswer": false,
-      "explanation": "Sai. Vấn đề suy thoái làm tăng cả sai số huấn luyện lẫn sai số kiểm tra khi mạng quá sâu, chứng tỏ nguyên nhân là khó khăn tối ưu hóa chứ không phải quá khớp."
+      "explanation": "Sai. Trong thực nghiệm bài học, `BasicBlock (256->256)` tốn tới `1,180,672` tham số, còn `Bottleneck (256->64->256)` dùng `Conv 1x1` nén xuống 64 kênh trước khi chạy `Conv 3x3` nên chỉ tốn `70,400` tham số (tiết kiệm `16.77x`)."
     },
     {
       "id": "dl-15-q4",
       "type": "single_choice",
-      "question": "Tại sao trong các mạng rất sâu như ResNet-50 hoặc ResNet-101, người ta dùng khối Bottleneck (`1x1 -> 3x3 -> 1x1`) thay vì khối `BasicBlock` (`3x3 -> 3x3`) ở số kênh lớn (ví dụ `256` kênh)?",
+      "question": "Khi huấn luyện đối chứng hai mạng cùng 20 tầng trọng số (`PlainNet-20` vs `ResNet-20`) trên tập `load_digits`, kết quả nào phản ánh đúng bản chất suy thoái mạng sâu (Degradation Problem)?",
       "options": [
-        "Khối Bottleneck thay thế mọi lớp `BatchNorm2d` bằng `LayerNorm` để tăng vùng cảm thụ",
-        "Tích chập `1x1` đầu tiên nén số kênh xuống (ví dụ `256 -> 64`) để lớp `3x3` đắt đỏ chỉ chạy trên `64` kênh rồi mới mở rộng lại `256` kênh, giúp giảm mạnh tham số và chi phí tính toán",
-        "Tích chập `1x1` làm tăng kích thước không gian $(H, W)$ lên gấp đôi trước khi vào lớp `3x3`",
-        "Khối Bottleneck loại bỏ hoàn toàn phép cộng đường tắt (skip connection) để tiết kiệm bộ nhớ"
+        "`PlainNet-20` luôn đạt train loss thấp hơn vì không có shortcut cản trở",
+        "`PlainNet-20` không thể hội tụ trên `N=1,797` mẫu",
+        "Cả hai mạng cho kết quả hoàn toàn giống hệt nhau",
+        "`ResNet-20` hội tụ sâu hơn hẳn trên cả tập Train (`train_loss=0.0375` so với `0.1226`) lẫn Validation (`val_acc=0.9444` so với `0.9250`) dù chỉ tăng rất ít tham số ở projection shortcut"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Hiện tượng suy thoái không chỉ là overfitting mà là mạng sâu thường khó tối ưu ngay cả trên tập Train; Skip Connection giúp `ResNet-20` tối ưu dễ dàng hơn và tổng quát hóa tốt hơn."
+    },
+    {
+      "id": "dl-15-q5",
+      "type": "single_choice",
+      "question": "Khi viết `ResidualBlock` trong PyTorch, vì sao nên đặt `nn.ReLU(inplace=False)` thay vì `inplace=True` ở khối có nhánh tắt?",
+      "options": [
+        "Vì `inplace=True` chỉ chạy được trên kiểu dữ liệu `float64`",
+        "Vì thay đổi tensor tại chỗ có thể ghi đè giá trị trung gian đang được nhánh tắt hoặc đồ thị Autograd dùng chung để tính gradient, gây lỗi RuntimeError lúc `backward()`",
+        "Vì `inplace=False` tự động giảm một nửa số tham số của `Conv2d`",
+        "Vì `inplace=True` biến phép cộng skip connection thành phép nhân"
       ],
       "correctAnswer": 1,
-      "explanation": "Với `256` kênh, `BasicBlock` tốn `1,179,648` trọng số tích chập còn `Bottleneck` (`256 -> 64 -> 64 -> 256`) chỉ cần `69,632` (cộng `768` tham số BN thành `70,400`), tiết kiệm gần `17` lần."
+      "explanation": "Nhánh chính và nhánh tắt cùng chia sẻ tensor đầu vào hoặc tensor trung gian trên đồ thị Autograd; dùng `inplace=False` giữ nguyên giá trị gốc để bước `loss.backward()` tính đúng đạo hàm."
     }
   ],
   "exercises": [
     {
       "id": "dl-15-ex1",
-      "title": "Cài đặt ResidualBlock và BottleneckBlock trong PyTorch",
-      "prompt": "Viết hai lớp `ResidualBlock(in_channels, out_channels, stride=1)` và `BottleneckBlock(in_channels, bottleneck_channels, out_channels, stride=1)` kế thừa `nn.Module` xử lý tensor ảnh 4 chiều `(N, C, H, W)`. `ResidualBlock` có nhánh chính `Conv3x3(stride=stride, padding=1, bias=False) -> BN -> ReLU -> Conv3x3(stride=1, padding=1, bias=False) -> BN`. `BottleneckBlock` có nhánh chính `Conv1x1(bias=False) -> BN -> ReLU -> Conv3x3(stride=stride, padding=1, bias=False) -> BN -> ReLU -> Conv1x1(bias=False) -> BN`. Ở cả hai lớp, nhánh tắt là `nn.Identity()` nếu `stride == 1` và `in_channels == out_channels`; ngược lại dùng `Conv1x1(stride=stride, bias=False) -> BN`. Cộng đầu ra hai nhánh rồi đi qua `ReLU`. Kiểm tra tính hợp lệ của tham số dương trong `__init__` và kiểm tra `x.ndim == 4` trong `forward`, ném `ValueError` nếu vi phạm.",
-      "starterCode": "import torch\nimport torch.nn as nn\n\nclass ResidualBlock(nn.Module):\n    def __init__(self, in_channels: int, out_channels: int, stride: int = 1) -> None:\n        super().__init__()\n        # Viết code khởi tạo các lớp nhánh chính và shortcut tại đây\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        # Viết code lan truyền xuôi tại đây\n        pass\n\nclass BottleneckBlock(nn.Module):\n    def __init__(\n        self,\n        in_channels: int,\n        bottleneck_channels: int,\n        out_channels: int,\n        stride: int = 1,\n    ) -> None:\n        super().__init__()\n        # Viết code khởi tạo các lớp Bottleneck và shortcut tại đây\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        # Viết code lan truyền xuôi tại đây\n        pass\n\ntorch.manual_seed(42)\nx = torch.randn(2, 16, 8, 8)\nb_same = ResidualBlock(16, 16, stride=1)\nb_down = ResidualBlock(16, 32, stride=2)\nbt_block = BottleneckBlock(in_channels=32, bottleneck_channels=8, out_channels=32, stride=1)\n\ny_same = b_same(x)\ny_down = b_down(x)\ny_bt = bt_block(y_down)\n\nprint(\"basic_same_shape:\", tuple(y_same.shape))\nprint(\"basic_down_shape:\", tuple(y_down.shape))\nprint(\"bottleneck_shape:\", tuple(y_bt.shape))\nprint(\"basic_same_sc_params:\", sum(p.numel() for p in b_same.shortcut.parameters()))\nprint(\"basic_down_sc_params:\", sum(p.numel() for p in b_down.shortcut.parameters()))\nprint(\"bottleneck_params:\", sum(p.numel() for p in bt_block.parameters()))",
-      "sampleInput": "x=(2, 16, 8, 8) -> ResidualBlock(16, 16, stride=1) -> ResidualBlock(16, 32, stride=2) -> BottleneckBlock(32, 8, 32, stride=1)",
-      "sampleOutput": "basic_same_shape: (2, 16, 8, 8)\nbasic_down_shape: (2, 32, 4, 4)\nbottleneck_shape: (2, 32, 4, 4)\nbasic_same_sc_params: 0\nbasic_down_sc_params: 576\nbottleneck_params: 1184",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích điều kiện chiếu 1x1 và cấu trúc ResidualBlock",
+      "dataset": "Thiết kế BasicBlock của ResNet",
+      "prompt": "Đọc thiết kế chuẩn `ResidualBlock` trong bài và hoàn thành `analyze_residual_block()` trả về:\n1. `'needs_1x1_proj_when'`: Chuỗi điều kiện Python (`'stride != 1 or in_channels != out_channels'`).\n2. `'conv_bias_before_bn'`: Bool cho biết lớp `Conv2d` ngay trước `BatchNorm2d` có cần `bias=True` không.\n3. `'add_before_last_relu'`: Bool cho biết phép cộng `out + identity` nằm trước hay sau lớp `ReLU` cuối cùng của block.\n4. `'identity_shortcut_params'`: Số tham số học được khi nhánh tắt là `nn.Identity()`.",
+      "starterCode": "def analyze_residual_block() -> dict[str, object]:\n    return {\n        \"needs_1x1_proj_when\": \"\",\n        \"conv_bias_before_bn\": None,\n        \"add_before_last_relu\": None,\n        \"identity_shortcut_params\": -1,\n    }\n\nprint(analyze_residual_block())",
+      "sampleInput": "BasicBlock PyTorch với BatchNorm2d và shortcut",
+      "sampleOutput": "{'needs_1x1_proj_when': 'stride != 1 or in_channels != out_channels', 'conv_bias_before_bn': False, 'add_before_last_relu': True, 'identity_shortcut_params': 0}",
       "hints": [
-        "Kiểm tra `in_channels > 0`, `out_channels > 0`, `stride > 0` (và `bottleneck_channels > 0` với BottleneckBlock) trong `__init__`; kiểm tra `x.ndim == 4` trong `forward` và ném `ValueError` nếu không thỏa mãn.",
-        "Luôn đặt `bias=False` ở mọi lớp `nn.Conv2d` đứng ngay trước `nn.BatchNorm2d`, và đặt `inplace=False` cho `nn.ReLU` để tránh lỗi khi autograd tính đạo hàm qua phép cộng nhánh tắt.",
-        "Tạo nhánh tắt `self.shortcut`: dùng `nn.Identity()` khi `stride == 1 and in_channels == out_channels`, ngược lại dùng `nn.Sequential(nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False), nn.BatchNorm2d(out_channels))`."
+        "Shortcut đồng nhất (`nn.Identity()`) không chứa trọng số nào nên có `0` tham số.",
+        "Trong ResNet chuẩn v1, `out = self.relu(self.bn2(conv2(...)) + self.shortcut(x))`."
       ],
-      "solution": "import torch\nimport torch.nn as nn\n\ndef _validate_block_args(in_channels: int, out_channels: int, stride: int, bottleneck_channels: int | None = None) -> None:\n    if in_channels <= 0 or out_channels <= 0 or stride <= 0:\n        raise ValueError(\"in_channels, out_channels và stride phải là số nguyên dương.\")\n    if bottleneck_channels is not None and bottleneck_channels <= 0:\n        raise ValueError(\"bottleneck_channels phải là số nguyên dương.\")\n\nclass ResidualBlock(nn.Module):\n    def __init__(self, in_channels: int, out_channels: int, stride: int = 1) -> None:\n        super().__init__()\n        _validate_block_args(in_channels, out_channels, stride)\n        self.conv1 = nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1, bias=False)\n        self.bn1 = nn.BatchNorm2d(out_channels)\n        self.relu = nn.ReLU(inplace=False)\n        self.conv2 = nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1, bias=False)\n        self.bn2 = nn.BatchNorm2d(out_channels)\n        if stride != 1 or in_channels != out_channels:\n            self.shortcut = nn.Sequential(\n                nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),\n                nn.BatchNorm2d(out_channels),\n            )\n        else:\n            self.shortcut = nn.Identity()\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        if x.ndim != 4:\n            raise ValueError(f\"Kỳ vọng tensor 4 chiều (N, C, H, W), nhận được {tuple(x.shape)}.\")\n        identity = self.shortcut(x)\n        out = self.relu(self.bn1(self.conv1(x)))\n        out = self.bn2(self.conv2(out))\n        return self.relu(out + identity)\n\nclass BottleneckBlock(nn.Module):\n    def __init__(self, in_channels: int, bottleneck_channels: int, out_channels: int, stride: int = 1) -> None:\n        super().__init__()\n        _validate_block_args(in_channels, out_channels, stride, bottleneck_channels)\n        self.conv1 = nn.Conv2d(in_channels, bottleneck_channels, kernel_size=1, bias=False)\n        self.bn1 = nn.BatchNorm2d(bottleneck_channels)\n        self.conv2 = nn.Conv2d(bottleneck_channels, bottleneck_channels, kernel_size=3, stride=stride, padding=1, bias=False)\n        self.bn2 = nn.BatchNorm2d(bottleneck_channels)\n        self.conv3 = nn.Conv2d(bottleneck_channels, out_channels, kernel_size=1, bias=False)\n        self.bn3 = nn.BatchNorm2d(out_channels)\n        self.relu = nn.ReLU(inplace=False)\n        if stride != 1 or in_channels != out_channels:\n            self.shortcut = nn.Sequential(\n                nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),\n                nn.BatchNorm2d(out_channels),\n            )\n        else:\n            self.shortcut = nn.Identity()\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        if x.ndim != 4:\n            raise ValueError(f\"Kỳ vọng tensor 4 chiều (N, C, H, W), nhận được {tuple(x.shape)}.\")\n        identity = self.shortcut(x)\n        out = self.relu(self.bn1(self.conv1(x)))\n        out = self.relu(self.bn2(self.conv2(out)))\n        out = self.bn3(self.conv3(out))\n        return self.relu(out + identity)",
+      "solution": "def analyze_residual_block() -> dict[str, object]:\n    return {\n        \"needs_1x1_proj_when\": \"stride != 1 or in_channels != out_channels\",\n        \"conv_bias_before_bn\": False,\n        \"add_before_last_relu\": True,\n        \"identity_shortcut_params\": 0,\n    }",
+      "explanation": "Khi giữ nguyên kênh và độ phân giải, nhánh tắt đồng nhất không tốn một tham số nào; phép cộng skip đặt ngay trước `ReLU` cuối của block.",
       "rubric": [
-        "Kiểm tra đầy đủ siêu tham số dương và số chiều tensor 4D `(N, C, H, W)` trước khi tính toán.",
-        "Xây dựng đúng cả nhánh chính của `ResidualBlock` (`3x3 -> 3x3`) và `BottleneckBlock` (`1x1 -> 3x3 -> 1x1`) với `bias=False` trước `BatchNorm2d`.",
-        "Xử lý chính xác nhánh tắt `nn.Identity()` khi giữ nguyên kích thước và phép chiếu `Conv1x1 + BN` khi đổi số kênh hoặc `stride > 1`, khớp hoàn toàn đầu ra mẫu."
+        "Xác định đúng điều kiện cần `Conv 1x1` projection.",
+        "Hiểu `bias=False` trước `BatchNorm2d` và vị trí cộng phần dư trước `ReLU` cuối."
+      ]
+    },
+    {
+      "id": "dl-15-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Hoàn thiện BottleneckBlock 1x1 -> 3x3 -> 1x1",
+      "dataset": "Tensor đầu vào (2, 64, 8, 8)",
+      "prompt": "Hoàn thiện lớp `BottleneckBlock(in_channels, bottleneck_channels, out_channels, stride=1)` gồm 3 lớp tích chập `1x1` (nén xuống `bottleneck_channels`), `3x3` (`stride=stride, padding=1`), `1x1` (mở rộng ra `out_channels`), tất cả `bias=False` kèm `BatchNorm2d` + `ReLU(inplace=False)` ở hai lớp đầu và shortcut `1x1` khi `stride != 1 or in_channels != out_channels`, cuối cùng trả về `self.relu(out + identity)`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\nclass BottleneckBlock(nn.Module):\n    def __init__(self, in_channels: int, bottleneck_channels: int, out_channels: int, stride: int = 1) -> None:\n        super().__init__()\n        # Khai báo conv1/bn1 (1x1), conv2/bn2 (3x3), conv3/bn3 (1x1) và self.shortcut\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        pass\n\ntorch.manual_seed(42)\nbt = BottleneckBlock(in_channels=64, bottleneck_channels=16, out_channels=64, stride=1)\ny_bt = bt(torch.randn(2, 64, 8, 8))\nprint({\"bt_shape\": tuple(y_bt.shape), \"bt_params\": sum(p.numel() for p in bt.parameters())})",
+      "sampleInput": "in=64, bottleneck=16, out=64, stride=1",
+      "sampleOutput": "{'bt_shape': (2, 64, 8, 8), 'bt_params': 4544}",
+      "hints": [
+        "Đặt `stride=stride` tại lớp không gian `3x3` (`conv2`) và tại lớp `Conv 1x1` trong `self.shortcut` khi kích thước đổi.",
+        "Lớp `conv3` chỉ chạy `bn3` trước khi cộng `identity`, rồi mới qua `self.relu(...)`."
+      ],
+      "solution": "class BottleneckBlock(nn.Module):\n    def __init__(self, in_channels: int, bottleneck_channels: int, out_channels: int, stride: int = 1) -> None:\n        super().__init__()\n        self.conv1 = nn.Conv2d(in_channels, bottleneck_channels, kernel_size=1, bias=False)\n        self.bn1 = nn.BatchNorm2d(bottleneck_channels)\n        self.conv2 = nn.Conv2d(bottleneck_channels, bottleneck_channels, kernel_size=3, stride=stride, padding=1, bias=False)\n        self.bn2 = nn.BatchNorm2d(bottleneck_channels)\n        self.conv3 = nn.Conv2d(bottleneck_channels, out_channels, kernel_size=1, bias=False)\n        self.bn3 = nn.BatchNorm2d(out_channels)\n        self.relu = nn.ReLU(inplace=False)\n        if stride != 1 or in_channels != out_channels:\n            self.shortcut: nn.Module = nn.Sequential(\n                nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),\n                nn.BatchNorm2d(out_channels),\n            )\n        else:\n            self.shortcut = nn.Identity()\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        identity = self.shortcut(x)\n        out = self.relu(self.bn1(self.conv1(x)))\n        out = self.relu(self.bn2(self.conv2(out)))\n        out = self.bn3(self.conv3(out))\n        return self.relu(out + identity)",
+      "explanation": "Kiến trúc cổ chai chỉ tốn `4,544` tham số thay vì `74,112` tham số nếu dùng hai lớp `3x3` trực tiếp trên 64 kênh.",
+      "rubric": [
+        "Cài đặt đúng 3 tầng `1x1 -> 3x3 -> 1x1` kèm `BatchNorm2d` và `ReLU`.",
+        "Cộng nhánh tắt sau `bn3` và áp `ReLU` cuối cùng."
+      ]
+    },
+    {
+      "id": "dl-15-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi kích thước skip connection khi giảm độ phân giải stride=2",
+      "dataset": "Tensor đầu vào (2, 16, 8, 8) -> (2, 32, 4, 4)",
+      "prompt": "Khi thay đổi cấu hình khối `ResidualBlock` từ `(16 -> 16, stride=1)` sang `(16 -> 32, stride=2)`, đoạn code giữ nguyên `self.shortcut = nn.Identity()` sẽ lập tức báo lỗi `The size of tensor a (4) must match the size of tensor b (8)`. Hãy sửa `ResidualBlock` (kèm nhánh chiếu `Conv2d(16, 32, kernel_size=1, stride=2, bias=False) + BatchNorm2d(32)`) và hoàn thiện hàm `fixed_residual_downsample(x)` với `seed=42`, trả về `out_shape`, `shortcut_params`, `total_params`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\nclass ResidualBlock(nn.Module):\n    def __init__(self, in_channels: int, out_channels: int, stride: int = 1) -> None:\n        super().__init__()\n        self.conv1 = nn.Conv2d(in_channels, out_channels, 3, stride=stride, padding=1, bias=False)\n        self.bn1 = nn.BatchNorm2d(out_channels)\n        self.relu = nn.ReLU(inplace=False)\n        self.conv2 = nn.Conv2d(out_channels, out_channels, 3, stride=1, padding=1, bias=False)\n        self.bn2 = nn.BatchNorm2d(out_channels)\n        # LỖI: giữ nn.Identity() khi stride != 1 hoặc in_channels != out_channels\n        self.shortcut = nn.Identity()\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        return self.relu(self.bn2(self.conv2(self.relu(self.bn1(self.conv1(x))))) + self.shortcut(x))\n\ndef fixed_residual_downsample(x: torch.Tensor) -> dict[str, object]:\n    pass\n\ntorch.manual_seed(42)\nprint(fixed_residual_downsample(torch.randn(2, 16, 8, 8)))",
+      "sampleInput": "x shape (2, 16, 8, 8) qua block (16 -> 32, stride=2)",
+      "sampleOutput": "{'out_shape': (2, 32, 4, 4), 'shortcut_params': 576, 'total_params': 14528}",
+      "hints": [
+        "Nhánh tắt `1x1` cần `stride=2` để hạ từ `8x8` xuống `4x4` khớp nhánh chính.",
+        "Số tham số shortcut gồm `16*32 = 512` (Conv 1x1) và `32*2 = 64` (BatchNorm2d), tổng cộng `576`."
+      ],
+      "solution": "class ResidualBlock(nn.Module):\n    def __init__(self, in_channels: int, out_channels: int, stride: int = 1) -> None:\n        super().__init__()\n        self.conv1 = nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1, bias=False)\n        self.bn1 = nn.BatchNorm2d(out_channels)\n        self.relu = nn.ReLU(inplace=False)\n        self.conv2 = nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1, bias=False)\n        self.bn2 = nn.BatchNorm2d(out_channels)\n        if stride != 1 or in_channels != out_channels:\n            self.shortcut: nn.Module = nn.Sequential(\n                nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),\n                nn.BatchNorm2d(out_channels),\n            )\n        else:\n            self.shortcut = nn.Identity()\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        identity = self.shortcut(x)\n        out = self.relu(self.bn1(self.conv1(x)))\n        out = self.bn2(self.conv2(out))\n        return self.relu(out + identity)\n\ndef fixed_residual_downsample(x: torch.Tensor) -> dict[str, object]:\n    torch.manual_seed(42)\n    block = ResidualBlock(in_channels=16, out_channels=32, stride=2)\n    with torch.no_grad():\n        y = block(x)\n    return {\n        \"out_shape\": tuple(y.shape),\n        \"shortcut_params\": sum(p.numel() for p in block.shortcut.parameters()),\n        \"total_params\": sum(p.numel() for p in block.parameters()),\n    }",
+      "explanation": "Nhánh chiếu `1x1` với `stride=2` giải quyết hoàn toàn lệch kích thước cả số kênh (`16 -> 32`) lẫn độ phân giải (`8x8 -> 4x4`), tốn thêm chỉ `576` tham số trên tổng `14,528`.",
+      "rubric": [
+        "Khởi tạo đúng `Conv2d(16, 32, kernel_size=1, stride=2, bias=False)` + `BatchNorm2d(32)` cho shortcut.",
+        "Khớp đúng `out_shape`, `shortcut_params=576` và `total_params=14528`."
+      ]
+    },
+    {
+      "id": "dl-15-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): Đo dòng gradient tầng stem qua 12 khối không BN (Plain vs Residual)",
+      "dataset": "Mạng 12 khối Conv 3x3 không BatchNorm, batch (2, 8, 8, 8)",
+      "prompt": "Viết hàm `compare_plain_vs_res_gradient_flow()` tạo `stem = Conv2d(8, 8, 3, padding=1, bias=False)` nối 12 khối `Conv2d(8, 8, 3, padding=1)` (`seed=42` trước mỗi nhánh) trên đầu vào `torch.randn(2, 8, 8, 8)`. Ở nhánh `'Plain'`, mỗi bước gán `h = torch.relu(blk(h))`; ở nhánh `'Residual'`, gán `h = h + torch.relu(blk(h))`. Tính `(h**2).mean().backward()` và trả về chuẩn L2 gradient tại `stem.weight` làm tròn 6 chữ số.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef compare_plain_vs_res_gradient_flow() -> dict[str, float]:\n    # So sánh stem.weight.grad.norm() giữa Plain và Residual qua 12 khối\n    pass\n\nprint(compare_plain_vs_res_gradient_flow())",
+      "sampleInput": "12 khối Conv 3x3 (8 kênh), đầu vào (2, 8, 8, 8)",
+      "sampleOutput": "{'Plain': 0.0, 'Residual': 58.197517}",
+      "hints": [
+        "Reset `torch.manual_seed(42)` trước cả hai lần tạo `stem`, `blocks` và đầu vào `torch.randn(2, 8, 8, 8)`.",
+        "Đo bằng `stem.weight.grad.norm().item()` sau `.backward()`."
+      ],
+      "solution": "def compare_plain_vs_res_gradient_flow() -> dict[str, float]:\n    results: dict[str, float] = {}\n    for label, use_res in [(\"Plain\", False), (\"Residual\", True)]:\n        torch.manual_seed(42)\n        stem = nn.Conv2d(8, 8, kernel_size=3, padding=1, bias=False)\n        blocks = nn.ModuleList([nn.Conv2d(8, 8, kernel_size=3, padding=1) for _ in range(12)])\n        h = stem(torch.randn(2, 8, 8, 8))\n        for blk in blocks:\n            fx = torch.relu(blk(h))\n            h = (h + fx) if use_res else fx\n        loss = (h**2).mean()\n        loss.backward()\n        results[label] = round(float(stem.weight.grad.norm().item()), 6)\n    return results",
+      "explanation": "Khi thiếu đường tắt qua 12 khối, gradient ở tầng đầu `Plain` teo sạch về `0.0`, còn `Residual` truyền nguyên mạch gradient về tới tầng đầu (`58.197517`).",
+      "rubric": [
+        "Khởi tạo công bằng cùng `seed=42` cho hai nhánh.",
+        "Minh họa rõ ràng hiện tượng triệt tiêu gradient ở Plain vs thông mạch ở Residual."
       ]
     }
   ]

@@ -1,0 +1,153 @@
+{
+  "lessonId": "nlp-10",
+  "quizzes": [
+    {
+      "id": "nlp10-q1",
+      "type": "single_choice",
+      "question": "Sự khác biệt cốt lõi giữa mặt nạ Attention của BERT (Encoder) và GPT (Decoder) là gì?",
+      "options": [
+        "BERT cho phép token nhìn hai chiều (trái và phải, chỉ che [PAD]), còn GPT dùng mặt nạ nhân quả (causal) che toàn bộ các token tương lai.",
+        "GPT nhìn hai chiều còn BERT chỉ nhìn từ cuối câu lên đầu câu.",
+        "BERT không bao giờ dùng Attention Mask cho [PAD].",
+        "GPT chỉ nhận vào đúng 1 từ mỗi câu."
+      ],
+      "correctAnswer": 0,
+      "explanation": "BERT được tiền huấn luyện theo Masked LM nên đọc ngữ cảnh hai chiều; GPT sinh từ trái sang phải nên vị trí t bị che hoàn toàn tương lai > t bằng -inf."
+    },
+    {
+      "id": "nlp10-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Khi truyền src_key_padding_mask vào torch.nn.TransformerEncoder, giá trị True biểu thị vị trí là token thật và False biểu thị vị trí [PAD].",
+      "correctAnswer": false,
+      "explanation": "Quy ước của PyTorch TransformerEncoder ngược lại với attention_mask của HuggingFace: trong src_key_padding_mask, True nghĩa là vị trí ĐỆM BỊ CHE ([PAD]), False nghĩa là token thật."
+    },
+    {
+      "id": "nlp10-q3",
+      "type": "code_output",
+      "question": "Ma trận tam giác trên k=1 dùng làm Causal Mask kích thước (3, 3) khi chuyển về bool có dạng nào?\n```python\nimport torch\nmask = torch.triu(torch.ones(3, 3, dtype=torch.bool), diagonal=1)\nprint(mask.int().tolist())\n```",
+      "options": [
+        "[[1, 0, 0], [1, 1, 0], [1, 1, 1]]",
+        "[[0, 1, 1], [0, 0, 1], [0, 0, 0]]",
+        "[[0, 0, 0], [1, 0, 0], [1, 1, 0]]",
+        "[[1, 1, 1], [0, 1, 1], [0, 0, 1]]"
+      ],
+      "correctAnswer": 1,
+      "explanation": "diagonal=1 đặt phần tử phía trên đường chéo chính bằng True (1), tức tại hàng t=0 che t=1,2 và hàng t=1 che t=2."
+    },
+    {
+      "id": "nlp10-q4",
+      "type": "single_choice",
+      "question": "Vì sao trong thực nghiệm trên product_reviews_vi.csv (chỉ 21 câu mẫu Train), TransformerEncoder train từ đầu chỉ đạt Test Macro-F1 = 0.4091 trong khi TF-IDF + LinearSVC đạt 0.7636?",
+      "options": [
+        "Vì Transformer không thể tính cross_entropy trên 2 lớp.",
+        "Vì LinearSVC tự động tải PhoBERT về máy.",
+        "Vì Transformer cần khối lượng ngữ liệu lớn (hoặc trọng số tiền huấn luyện PhoBERT/XLM-R) để học ngữ nghĩa và tránh overfit tập mẫu nhỏ.",
+        "Vì product_reviews_vi.csv bị ngược nhãn."
+      ],
+      "correctAnswer": 2,
+      "explanation": "Khởi tạo ngẫu nhiên một Transformer nhiều tham số trên tập dữ liệu rất nhỏ khiến mô hình học thuộc lòng Train (loss -> 0.001) và sụp đổ khái quát hóa trên Test."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "nlp10-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Xây mặt nạ BERT hai chiều và mặt nạ GPT nhân quả",
+      "dataset": "Ma trận Q, K mẫu kích thước (1, 4, 4) có vị trí cuối là [PAD]",
+      "prompt": "Viết hàm `build_attention_mask(seq_len, is_causal, pad_mask=None)` trả về tensor mặt nạ 4D cộng được vào `scores` với giá trị `-inf` ở vị trí bị che. Kiểm chứng tại `t=1` của chuỗi 4 token khi `t=3` là `[PAD]`: BERT gán trọng số dương cho `t=2` và `0.0` cho `t=3`; GPT gán `0.0` cho cả `t=2` và `t=3`.",
+      "starterCode": "import math\nimport torch\n\ndef build_attention_mask(seq_len: int, is_causal: bool, pad_mask: torch.Tensor | None = None) -> torch.Tensor:\n    # pad_mask shape (B, seq_len), True ở vị trí [PAD]\n    pass\n\nqkv = torch.tensor([[[2.0, 0.0, 0.0, 0.0], [0.0, 2.0, 0.0, 0.0], [0.0, 2.0, 2.0, 0.0], [5.0, 5.0, 5.0, 5.0]]])\npad_mask = torch.tensor([[False, False, False, True]])\nscores = torch.matmul(qkv, qkv.transpose(-2, -1)) / math.sqrt(4.0)\nw_bert = torch.softmax(scores + build_attention_mask(4, False, pad_mask).squeeze(1), dim=-1)\nw_gpt = torch.softmax(scores + build_attention_mask(4, True, pad_mask).squeeze(1), dim=-1)\nprint(\"BERT[t=1]:\", [round(float(x), 4) for x in w_bert[0, 1]])\nprint(\"GPT [t=1]:\", [round(float(x), 4) for x in w_gpt[0, 1]])",
+      "sampleInput": "seq_len=4, pad_mask=[[False, False, False, True]]",
+      "sampleOutput": "BERT[t=1]: [0.0634, 0.4683, 0.4683, 0.0]\nGPT [t=1]: [0.1192, 0.8808, 0.0, 0.0]",
+      "hints": [
+        "Dùng `torch.triu(torch.ones((seq_len, seq_len), dtype=torch.bool), diagonal=1)` khi `is_causal=True`.",
+        "Mở rộng `pad_mask.unsqueeze(1).unsqueeze(2)` rồi gọi `.masked_fill(..., float('-inf'))`."
+      ],
+      "solution": "import math\nimport torch\n\ndef build_attention_mask(seq_len: int, is_causal: bool, pad_mask: torch.Tensor | None = None) -> torch.Tensor:\n    bsz = pad_mask.shape[0] if pad_mask is not None else 1\n    device = pad_mask.device if pad_mask is not None else torch.device(\"cpu\")\n    mask = torch.zeros((bsz, 1, seq_len, seq_len), dtype=torch.float32, device=device)\n    if is_causal:\n        future = torch.triu(torch.ones((seq_len, seq_len), dtype=torch.bool, device=device), diagonal=1)\n        mask = mask.masked_fill(future.unsqueeze(0).unsqueeze(0), float(\"-inf\"))\n    if pad_mask is not None:\n        mask = mask.masked_fill(pad_mask.unsqueeze(1).unsqueeze(2), float(\"-inf\"))\n    return mask",
+      "explanation": "Nắm chắc thao tác broadcasting mặt nạ 4D giúp kiểm soát hoàn toàn hành vi Self-Attention cho cả Encoder lẫn Decoder.",
+      "rubric": [
+        "Đúng cả điều kiện `is_causal=False` và `is_causal=True`.",
+        "Trọng số Softmax tại vị trí bị che bằng đúng `0.0`."
+      ]
+    },
+    {
+      "id": "nlp10-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): TransformerSequenceClassifier với Masked Mean Pooling",
+      "dataset": "Batch chuỗi ID có đệm [PAD]=0",
+      "prompt": "Hoàn thiện lớp `TransformerSequenceClassifier` dùng `nn.TransformerEncoder` với `batch_first=True`, truyền đúng `src_key_padding_mask=(input_ids == pad_id)` và tính trung bình cộng có mặt nạ trước lớp Linear đầu ra.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\nclass TransformerSequenceClassifier(nn.Module):\n    def __init__(self, vocab_size: int, num_classes: int = 2, d_model: int = 32, nhead: int = 4, num_layers: int = 2, max_len: int = 24, pad_id: int = 0) -> None:\n        super().__init__()\n        # TODO: token_emb, pos_emb, TransformerEncoder(enable_nested_tensor=False), norm, classifier\n        pass\n\n    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:\n        # TODO: Tính masked mean pooling trên hidden states rồi qua classifier\n        pass\n\ntorch.manual_seed(42)\ntorch.set_num_threads(1)\nmodel = TransformerSequenceClassifier(vocab_size=50, num_classes=2, d_model=32, nhead=4, num_layers=2, max_len=24, pad_id=0)\nmodel.eval()\nx = torch.tensor([[2, 5, 9, 3, 0, 0, 0, 0], [2, 8, 4, 7, 6, 3, 0, 0]])\nwith torch.no_grad():\n    logits = model(x)\nprint(\"shape:\", tuple(logits.shape), \"| finite:\", bool(torch.isfinite(logits).all()))\nprint(\"row0:\", [round(float(v), 4) for v in logits[0]])",
+      "sampleInput": "Batch (2, 8) với [PAD]=0",
+      "sampleOutput": "shape: (2, 2) | finite: True\nrow0: [0.2998, 0.0597]",
+      "hints": [
+        "Đặt `key_padding_mask = (input_ids == self.pad_id)` và `enable_nested_tensor=False` ở `TransformerEncoder`.",
+        "Tính `valid = (~key_padding_mask).unsqueeze(-1).float()` và `(hidden * valid).sum(dim=1) / valid.sum(dim=1).clamp(min=1.0)`."
+      ],
+      "solution": "import torch\nimport torch.nn as nn\n\nclass TransformerSequenceClassifier(nn.Module):\n    def __init__(self, vocab_size: int, num_classes: int = 2, d_model: int = 32, nhead: int = 4, num_layers: int = 2, max_len: int = 24, pad_id: int = 0) -> None:\n        super().__init__()\n        self.pad_id = pad_id\n        self.token_emb = nn.Embedding(vocab_size, d_model, padding_idx=pad_id)\n        self.pos_emb = nn.Embedding(max_len, d_model)\n        enc_layer = nn.TransformerEncoderLayer(\n            d_model=d_model,\n            nhead=nhead,\n            dim_feedforward=d_model * 2,\n            dropout=0.1,\n            activation=\"gelu\",\n            batch_first=True,\n            norm_first=True,\n        )\n        self.encoder = nn.TransformerEncoder(enc_layer, num_layers=num_layers, enable_nested_tensor=False)\n        self.norm = nn.LayerNorm(d_model)\n        self.classifier = nn.Linear(d_model, num_classes)\n\n    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:\n        bsz, seq_len = input_ids.shape\n        pos_ids = torch.arange(seq_len, device=input_ids.device).unsqueeze(0).expand(bsz, seq_len)\n        x = self.token_emb(input_ids) + self.pos_emb(pos_ids)\n        key_padding_mask = input_ids == self.pad_id\n        hidden = self.norm(self.encoder(x, src_key_padding_mask=key_padding_mask))\n        valid_mask = (~key_padding_mask).unsqueeze(-1).float()\n        pooled = (hidden * valid_mask).sum(dim=1) / valid_mask.sum(dim=1).clamp(min=1.0)\n        return self.classifier(pooled)",
+      "explanation": "Kết hợp `src_key_padding_mask` và Masked Mean Pooling giúp biểu diễn câu miễn nhiễm với độ dài phần đệm.",
+      "rubric": [
+        "Truyền đúng `src_key_padding_mask` vào `nn.TransformerEncoder`.",
+        "Dùng Masked Mean Pooling bỏ qua các vị trí `pad_id`."
+      ]
+    },
+    {
+      "id": "nlp10-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa lỗi đảo ngược dấu Boolean src_key_padding_mask",
+      "dataset": "Batch chuỗi ID có đệm [PAD]=0 truyền vào TransformerEncoderLayer",
+      "prompt": "Đoạn code truyền nhầm `valid_mask = (input_ids != 0)` vào `src_key_padding_mask` khiến mọi token thật bị che sạch và sinh `NaN`. Hãy viết `safe_encode_mean(encoder, emb, input_ids, pad_id=0)` truyền đúng `input_ids == pad_id` và kiểm chứng đầu ra hữu hạn.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef safe_encode_mean(encoder: nn.TransformerEncoder, emb: nn.Embedding, input_ids: torch.Tensor, pad_id: int = 0) -> torch.Tensor:\n    # TODO: Sửa src_key_padding_mask thành (input_ids == pad_id) và Masked Mean Pool\n    pass\n\ntorch.manual_seed(42)\nemb = nn.Embedding(20, 16, padding_idx=0)\nlayer = nn.TransformerEncoderLayer(d_model=16, nhead=4, dim_feedforward=32, dropout=0.0, batch_first=True)\nenc = nn.TransformerEncoder(layer, num_layers=1, enable_nested_tensor=False)\nx_full = torch.tensor([[2, 5, 7, 3]])\nx_pad = torch.tensor([[2, 5, 7, 3, 0, 0, 0, 0]])\nwith torch.no_grad():\n    q_full = emb(x_full)\n    buggy_attn, _ = layer.self_attn(q_full, q_full, q_full, key_padding_mask=(x_full != 0))\n    fixed = safe_encode_mean(enc, emb, x_pad, pad_id=0)\nprint(f\"buggy_nan={bool(torch.isnan(buggy_attn).any())} | fixed_finite={bool(torch.isfinite(fixed).all())} | norm={float(fixed.norm()):.4f}\")",
+      "sampleInput": "Batch chuỗi dài 4 token thật đệm thêm 4 [PAD]=0",
+      "sampleOutput": "buggy_nan=True | fixed_finite=True | norm=2.2520",
+      "hints": [
+        "Đổi điều kiện thành `key_padding_mask = (input_ids == pad_id)`.",
+        "Tính trung bình trên các vị trí `~key_padding_mask`."
+      ],
+      "solution": "import torch\nimport torch.nn as nn\n\ndef safe_encode_mean(encoder: nn.TransformerEncoder, emb: nn.Embedding, input_ids: torch.Tensor, pad_id: int = 0) -> torch.Tensor:\n    key_padding_mask = input_ids == pad_id\n    hidden = encoder(emb(input_ids), src_key_padding_mask=key_padding_mask)\n    valid = (~key_padding_mask).unsqueeze(-1).float()\n    return (hidden * valid).sum(dim=1) / valid.sum(dim=1).clamp(min=1.0)",
+      "explanation": "Quy ước `True` nghĩa là vị trí bị che trong PyTorch TransformerEncoder trái ngược với HuggingFace `attention_mask`; đảo dấu đúng làm hết sạch `NaN`.",
+      "rubric": [
+        "Sửa đúng mặt nạ sang `input_ids == pad_id`.",
+        "Xác nhận kết quả hữu hạn hoàn toàn không chứa `NaN`."
+      ]
+    },
+    {
+      "id": "nlp10-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Đánh giá Transformer train từ đầu trên product_reviews_vi.csv",
+      "dataset": "datasets/product_reviews_vi.csv",
+      "prompt": "Nạp `datasets/product_reviews_vi.csv` kèm fallback URL GitHub, chia tập bằng `GroupShuffleSplit`, xây từ điển chỉ trên tập Train, huấn luyện `TransformerSequenceClassifier` trong 35 epoch rồi in Loss, Group Test Accuracy và Test Macro-F1.",
+      "starterCode": "from pathlib import Path\nimport numpy as np\nimport pandas as pd\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.metrics import accuracy_score, f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\n\nGITHUB_RAW_URL = \"https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv\"\n\ndef train_transformer_on_reviews(data_path: Path) -> dict[str, float]:\n    # TODO: Chia GroupShuffleSplit -> word2id train-only -> train 35 epoch -> đánh giá Test\n    pass\n\npath = Path(\"datasets/product_reviews_vi.csv\")\nprint(train_transformer_on_reviews(path))",
+      "sampleInput": "datasets/product_reviews_vi.csv",
+      "sampleOutput": "{'vocab': 164, 'loss_start': 0.736, 'loss_end': 0.001, 'test_acc': 0.6923, 'test_f1': 0.4091}",
+      "hints": [
+        "Khởi tạo từ điển chỉ từ `train_df['text']` kèm 4 token `[PAD]=0, [UNK]=1, [CLS]=2, [SEP]=3`.",
+        "Dùng `AdamW(lr=3e-3, weight_decay=1e-2)` và `nn.utils.clip_grad_norm_(model.parameters(), 1.0)`."
+      ],
+      "solution": "from pathlib import Path\nimport numpy as np\nimport pandas as pd\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.metrics import accuracy_score, f1_score\nfrom sklearn.model_selection import GroupShuffleSplit\n\nGITHUB_RAW_URL = \"https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv\"\n\nclass _SeqTransformer(nn.Module):\n    def __init__(self, vocab_size: int, num_classes: int = 2, d_model: int = 32, nhead: int = 4, num_layers: int = 2, max_len: int = 20, pad_id: int = 0) -> None:\n        super().__init__()\n        self.pad_id = pad_id\n        self.token_emb = nn.Embedding(vocab_size, d_model, padding_idx=pad_id)\n        self.pos_emb = nn.Embedding(max_len, d_model)\n        enc_layer = nn.TransformerEncoderLayer(d_model=d_model, nhead=nhead, dim_feedforward=d_model * 2, dropout=0.1, activation=\"gelu\", batch_first=True, norm_first=True)\n        self.encoder = nn.TransformerEncoder(enc_layer, num_layers=num_layers, enable_nested_tensor=False)\n        self.norm = nn.LayerNorm(d_model)\n        self.classifier = nn.Linear(d_model, num_classes)\n\n    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:\n        bsz, seq_len = input_ids.shape\n        pos_ids = torch.arange(seq_len, device=input_ids.device).unsqueeze(0).expand(bsz, seq_len)\n        kpm = input_ids == self.pad_id\n        h = self.norm(self.encoder(self.token_emb(input_ids) + self.pos_emb(pos_ids), src_key_padding_mask=kpm))\n        valid = (~kpm).unsqueeze(-1).float()\n        return self.classifier((h * valid).sum(dim=1) / valid.sum(dim=1).clamp(min=1.0))\n\ndef _encode(texts: list[str], w2i: dict[str, int], max_len: int = 20) -> torch.Tensor:\n    mat = np.zeros((len(texts), max_len), dtype=np.int64)\n    for r, text in enumerate(texts):\n        toks = [t.strip(\".,!?\") for t in text.lower().split() if t.strip(\".,!?\")]\n        seq = [2] + [w2i.get(t, 1) for t in toks[: max_len - 2]] + [3]\n        mat[r, : len(seq)] = seq\n    return torch.from_numpy(mat)\n\ndef train_transformer_on_reviews(data_path: Path) -> dict[str, float]:\n    np.random.seed(42)\n    torch.manual_seed(42)\n    torch.set_num_threads(1)\n    df = pd.read_csv(data_path if data_path.exists() else GITHUB_RAW_URL)\n    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\n    tr_idx, te_idx = next(splitter.split(df, df[\"sentiment\"], groups=df[\"text\"]))\n    train_df, test_df = df.iloc[tr_idx], df.iloc[te_idx]\n    w2i = {\"[PAD]\": 0, \"[UNK]\": 1, \"[CLS]\": 2, \"[SEP]\": 3}\n    for text in train_df[\"text\"]:\n        for tok in [t.strip(\".,!?\") for t in text.lower().split() if t.strip(\".,!?\")]:\n            w2i.setdefault(tok, len(w2i))\n    X_tr = _encode(train_df[\"text\"].tolist(), w2i, max_len=20)\n    X_te = _encode(test_df[\"text\"].tolist(), w2i, max_len=20)\n    y_tr = torch.tensor(train_df[\"sentiment\"].to_numpy(), dtype=torch.long)\n    y_te = test_df[\"sentiment\"].to_numpy()\n    model = _SeqTransformer(vocab_size=len(w2i))\n    opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=1e-2)\n    losses: list[float] = []\n    for _ in range(35):\n        model.train()\n        opt.zero_grad()\n        loss = F.cross_entropy(model(X_tr), y_tr)\n        loss.backward()\n        nn.utils.clip_grad_norm_(model.parameters(), 1.0)\n        opt.step()\n        losses.append(float(loss.item()))\n    model.eval()\n    with torch.no_grad():\n        preds = model(X_te).argmax(dim=-1).numpy()\n    return {\n        \"vocab\": len(w2i),\n        \"loss_start\": round(losses[0], 4),\n        \"loss_end\": round(losses[-1], 4),\n        \"test_acc\": round(float(accuracy_score(y_te, preds)), 4),\n        \"test_f1\": round(float(f1_score(y_te, preds, average=\"macro\")), 4),\n    }",
+      "explanation": "Thực nghiệm xác nhận trên tập nhỏ chỉ 21 câu mẫu, Transformer từ đầu nhanh chóng học thuộc Train mà kém tổng quát hóa, chứng minh giá trị của mô hình tiền huấn luyện.",
+      "rubric": [
+        "Có fallback URL GitHub và chia tập bằng `GroupShuffleSplit`.",
+        "Báo cáo đủ Loss đầu cuối, Test Accuracy và Test Macro-F1."
+      ]
+    },
+    {
+      "id": "nlp10-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Kiểm tra tính bất biến padding của đầu ra Encoder",
+      "dataset": "Cùng một câu gắn 4 [PAD] và gắn 10 [PAD]",
+      "prompt": "Viết hàm `measure_pad_invariance(model, prefix_ids, pad_len_short=8, pad_len_long=14)` đặt `model.eval()` và chứng minh sai khác tối đa `max_diff < 1e-5` khi thay đổi số lượng `[PAD]` gắn cuối câu.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef measure_pad_invariance(model: nn.Module, prefix_ids: list[int], pad_len_short: int = 8, pad_len_long: int = 14) -> float:\n    # TODO: Đặt model.eval(), chạy torch.no_grad() trên 2 độ dài đệm và trả max abs diff\n    pass\n\ntorch.manual_seed(42)\nclass TinyEnc(nn.Module):\n    def __init__(self):\n        super().__init__()\n        self.emb = nn.Embedding(20, 16, padding_idx=0)\n        self.pos = nn.Embedding(20, 16)\n        layer = nn.TransformerEncoderLayer(16, 4, 32, dropout=0.1, batch_first=True)\n        self.enc = nn.TransformerEncoder(layer, 1, enable_nested_tensor=False)\n        self.head = nn.Linear(16, 2)\n    def forward(self, ids):\n        pos = torch.arange(ids.size(1)).unsqueeze(0).expand_as(ids)\n        kpm = ids == 0\n        h = self.enc(self.emb(ids) + self.pos(pos), src_key_padding_mask=kpm)\n        v = (~kpm).unsqueeze(-1).float()\n        return self.head((h * v).sum(1) / v.sum(1).clamp(min=1.0))\n\ndiff = measure_pad_invariance(TinyEnc(), [2, 5, 7, 3], 8, 14)\nprint(f\"max_diff={diff:.2e} | invariant={diff < 1e-5}\")",
+      "sampleInput": "Câu [2, 5, 7, 3] đệm thành chiều dài 8 và 14",
+      "sampleOutput": "max_diff=1.49e-08 | invariant=True",
+      "hints": [
+        "Bắt buộc gọi `model.eval()` để tắt Dropout ngẫu nhiên khi so sánh.",
+        "Chạy suy luận trong khối `with torch.no_grad():` rồi tính `(out_a - out_b).abs().max()`."
+      ],
+      "solution": "import torch\nimport torch.nn as nn\n\ndef measure_pad_invariance(model: nn.Module, prefix_ids: list[int], pad_len_short: int = 8, pad_len_long: int = 14) -> float:\n    model.eval()\n    seq_a = torch.tensor([prefix_ids + [0] * (pad_len_short - len(prefix_ids))], dtype=torch.long)\n    seq_b = torch.tensor([prefix_ids + [0] * (pad_len_long - len(prefix_ids))], dtype=torch.long)\n    with torch.no_grad():\n        out_a = model(seq_a)\n        out_b = model(seq_b)\n    return float((out_a - out_b).abs().max().item())",
+      "explanation": "Bài kiểm tra unit test này xác nhận không có rò rỉ thông tin từ `[PAD]` ở cả Self-Attention lẫn tầng Pooling.",
+      "rubric": [
+        "Gọi `model.eval()` và `torch.no_grad()` trước khi suy luận.",
+        "Sai khác tối đa giữa độ dài 8 và 14 nhỏ hơn `1e-5`."
+      ]
+    }
+  ]
+}

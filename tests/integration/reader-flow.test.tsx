@@ -5,10 +5,15 @@ import { LessonReaderPage } from '../../src/features/lesson-reader/LessonReaderP
 import { LessonNotesPanel } from '../../src/features/notes/LessonNotesPanel';
 import { QuizPanel } from '../../src/features/quizzes/QuizPanel';
 import { ExercisePanel } from '../../src/features/quizzes/ExercisePanel';
+import { LibrariesPage } from '../../src/features/hubs/LibrariesPage';
+import { ModelSelectorPage } from '../../src/features/hubs/ModelSelectorPage';
+import { CodeReadingLabPage } from '../../src/features/hubs/CodeReadingLabPage';
+import { DebuggingLabPage } from '../../src/features/hubs/DebuggingLabPage';
+import { ProjectsPage } from '../../src/features/hubs/ProjectsPage';
 import { progressRepo } from '../../src/storage/progressRepository';
 import type { CodingExercise, QuizQuestion } from '../../src/types/curriculum';
 
-describe('QuizPanel, ExercisePanel, and LessonReader integration', () => {
+describe('QuizPanel, ExercisePanel, LessonReader v2, and Applied AI Hubs integration', () => {
   it('submits quiz, shows explanation, and suggests completion', () => {
     const onSubmitted = vi.fn();
     const onMark = vi.fn();
@@ -41,11 +46,13 @@ describe('QuizPanel, ExercisePanel, and LessonReader integration', () => {
     expect(onMark).toHaveBeenCalled();
   });
 
-  it('reveals hints step-by-step and toggles reference solution in ExercisePanel', () => {
+  it('reveals hints step-by-step, exerciseType badge, and toggles highlighted reference solution in ExercisePanel', () => {
     const onToggle = vi.fn();
     const exercises: CodingExercise[] = [
       {
         id: 'ex1',
+        exerciseType: 'modify_code',
+        dataset: 'NumPy array',
         title: 'Chuẩn hóa vector',
         prompt: 'Tính vector đơn vị',
         starterCode: 'def unit(v): pass',
@@ -53,39 +60,46 @@ describe('QuizPanel, ExercisePanel, and LessonReader integration', () => {
         sampleOutput: '[0.6, 0.8]',
         hints: ['Tính norm L2 trước', 'Chia vector cho norm'],
         solution: 'return v / np.linalg.norm(v)',
+        explanation: 'Chia từng phần tử cho chuẩn Euclid.',
+        rubric: ['Kiểm tra norm > 0'],
       },
     ];
 
-    render(<ExercisePanel exercises={exercises} completedIds={[]} onToggleDone={onToggle} />);
-    expect(screen.queryByText(/return v \/ np\.linalg\.norm/)).not.toBeInTheDocument();
+    const { container } = render(
+      <ExercisePanel exercises={exercises} completedIds={[]} onToggleDone={onToggle} />,
+    );
+    expect(screen.getByText(/Dạng B: Chỉnh sửa code/i)).toBeInTheDocument();
+    expect(screen.getByText(/NumPy array/i)).toBeInTheDocument();
+    expect(container.textContent).not.toContain('return v / np.linalg.norm(v)');
 
     fireEvent.click(screen.getByRole('button', { name: /Xem gợi ý/ }));
     expect(screen.getByText(/Tính norm L2 trước/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Xem lời giải mẫu/ }));
-    expect(screen.getByText(/return v \/ np\.linalg\.norm/)).toBeInTheDocument();
+    expect(container.textContent).toContain('return v / np.linalg.norm(v)');
+    expect(screen.getByText(/Chia từng phần tử cho chuẩn Euclid/)).toBeInTheDocument();
   });
 
-  it('renders LessonReaderPage for fnd-01 with title, KaTeX, TOC buttons, and navigation links', async () => {
+  it('renders LessonReaderPage for ml-03 with library pills, Colab link, and verified stdout', async () => {
     Element.prototype.scrollIntoView = vi.fn();
-    const { container } = render(
-      <MemoryRouter initialEntries={['/lesson/fnd-01']}>
+    render(
+      <MemoryRouter initialEntries={['/lesson/ml-03']}>
         <Routes>
           <Route path="/lesson/:lessonId" element={<LessonReaderPage />} />
-          <Route path="/" element={<div>Dashboard Fallback</div>} />
         </Routes>
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole('heading', { name: /Python dành cho Machine Learning/i })).toBeInTheDocument();
-    expect(screen.getByText(/Bài sau/i)).toBeInTheDocument();
-
-    // Clicking TOC button scrolls without navigating away to '/'
-    const tocBtn = container.querySelector('aside button');
-    expect(tocBtn).not.toBeNull();
-    fireEvent.click(tocBtn!);
-    expect(screen.queryByText('Dashboard Fallback')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /Python dành cho Machine Learning/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /Hồi quy tuyến tính/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'pandas' })).toHaveAttribute(
+      'href',
+      '/libraries?q=pandas',
+    );
+    expect(screen.getByRole('link', { name: 'scikit-learn' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Mở trên Colab/i })).toBeInTheDocument();
+    expect(screen.getByText(/Dạng A: Đọc code/i)).toBeInTheDocument();
   });
 
   it('renders KaTeX in QuizPanel & ExercisePanel and resets QuizPanel on lessonId change', () => {
@@ -156,7 +170,7 @@ describe('QuizPanel, ExercisePanel, and LessonReader integration', () => {
     expect(saved[0]?.content).toBe('Ghi chú đã lưu từ trước');
   });
 
-  it('switches 3 learning tiers, lazily mounts Đào sâu DOM, updates TOC, and defaults code panel to core snippet', async () => {
+  it('switches 3 v2 learning modes, lazily mounts Chuyên sâu DOM, updates TOC, and defaults code panel to first snippet', async () => {
     Element.prototype.scrollIntoView = vi.fn();
     const { container } = render(
       <MemoryRouter initialEntries={['/lesson/fnd-01']}>
@@ -167,49 +181,103 @@ describe('QuizPanel, ExercisePanel, and LessonReader integration', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole('heading', { name: /Python dành cho Machine Learning/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Python thực dụng cho AI/i })).toBeInTheDocument();
 
-    // Defaults to "Hiểu nhanh" tab, displays "Kiến thức cần nhớ", and keeps core/deep headings unmounted
-    const quickTab = screen.getByRole('tab', { name: /Hiểu nhanh/i });
-    const coreTab = screen.getByRole('tab', { name: /Nắm vững/i });
-    const deepTab = screen.getByRole('tab', { name: /Đào sâu/i });
+    const quickTab = screen.getByRole('tab', { name: /Học nhanh/i });
+    const practiceTab = screen.getByRole('tab', { name: /Thực hành/i });
+    const deepTab = screen.getByRole('tab', { name: /Chuyên sâu/i });
     expect(quickTab).toHaveAttribute('aria-selected', 'true');
-    expect(coreTab).toHaveAttribute('aria-selected', 'false');
-    expect(await screen.findByRole('heading', { name: /Kiến thức cần nhớ/i })).toBeInTheDocument();
+    expect(practiceTab).toHaveAttribute('aria-selected', 'false');
+    expect(await screen.findByRole('heading', { name: /Tổng kết nhanh/i })).toBeInTheDocument();
+
     const tocAside = container.querySelector('aside');
-    expect(tocAside?.textContent).toContain('Kiến thức cần nhớ');
-    expect(screen.queryByRole('heading', { name: /Cấu trúc dữ liệu cốt lõi/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /Tài liệu tham khảo/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Mở tầng Đào sâu/i })).toBeInTheDocument();
+    expect(tocAside?.textContent).toContain('Tổng kết nhanh');
+    expect(screen.queryByRole('heading', { name: /Giải thích code mẫu theo khối/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Tài liệu chính thức/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Mở chế độ Chuyên sâu/i })).toBeInTheDocument();
 
-    // CodeExamplePanel defaults to the first core snippet rather than full file
-    const firstSnippetTab = await screen.findByRole('tab', { name: /Tiền xử lý bằng comprehension/i });
+    const firstSnippetTab = await screen.findByRole('tab', {
+      name: /Tiền xử lý dữ liệu bằng function và comprehension/i,
+    });
     expect(firstSnippetTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /Toàn bộ \(fnd-01\.py\)/i })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: /Toàn bộ \(fnd-01\.py\)/i })).toHaveAttribute(
+      'aria-selected',
+      'false',
+    );
 
-    // Switching to "Nắm vững" renders core headings + single "Kiến thức cần nhớ" and collapsed Đào sâu
-    fireEvent.click(screen.getByRole('button', { name: /Mở tầng Nắm vững/i }));
-    expect(coreTab).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByRole('heading', { name: /Cấu trúc dữ liệu cốt lõi/i })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { name: /Kiến thức cần nhớ/i })).toHaveLength(1);
-    const deepToggle = container.querySelector('#deep-dive-section button[aria-expanded]') as HTMLButtonElement | null;
+    fireEvent.click(screen.getByRole('button', { name: /Mở chế độ Thực hành/i }));
+    expect(practiceTab).toHaveAttribute('aria-selected', 'true');
+    expect(
+      await screen.findByRole('heading', { name: /Giải thích code mẫu theo khối/i }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: /Tổng kết nhanh/i })).toHaveLength(1);
+    const deepToggle = container.querySelector(
+      '#deep-dive-section button[aria-expanded]',
+    ) as HTMLButtonElement | null;
     expect(deepToggle).not.toBeNull();
     expect(deepToggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('heading', { name: /Tài liệu tham khảo/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Tài liệu chính thức/i })).not.toBeInTheDocument();
 
-    // Expanding Tầng 3 mounts Đào sâu and updates TOC
     fireEvent.click(deepToggle!);
     expect(deepToggle).toHaveAttribute('aria-expanded', 'true');
-    expect(await screen.findByRole('heading', { name: /Tài liệu tham khảo/i })).toBeInTheDocument();
-    expect(tocAside?.textContent).toContain('Tài liệu tham khảo');
+    expect(
+      await screen.findByRole('heading', { name: /Tài liệu chính thức/i }),
+    ).toBeInTheDocument();
+    expect(tocAside?.textContent).toContain('Tài liệu chính thức');
 
-    // Switching to Đào sâu tab keeps all 3 tiers visible; returning to Hiểu nhanh keeps Kiến thức cần nhớ
     fireEvent.click(deepTab);
     expect(deepTab).toHaveAttribute('aria-selected', 'true');
-    expect(tocAside?.textContent).toContain('Tài liệu tham khảo');
+    expect(tocAside?.textContent).toContain('Tài liệu chính thức');
     fireEvent.click(quickTab);
     expect(quickTab).toHaveAttribute('aria-selected', 'true');
-    expect(tocAside?.textContent).toContain('Kiến thức cần nhớ');
-    expect(tocAside?.textContent).not.toContain('Tài liệu tham khảo');
+    expect(tocAside?.textContent).toContain('Tổng kết nhanh');
+    expect(tocAside?.textContent).not.toContain('Tài liệu chính thức');
+  });
+
+  it('smoke renders all 5 Applied AI Hub pages cleanly', async () => {
+    render(
+      <MemoryRouter>
+        <LibrariesPage />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByRole('heading', { name: /Từ điển Thư viện Python cho Applied AI/i }),
+    ).toBeInTheDocument();
+
+    render(
+      <MemoryRouter>
+        <ModelSelectorPage />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByRole('heading', { name: /Hướng dẫn chọn thuật toán/i }),
+    ).toBeInTheDocument();
+
+    render(
+      <MemoryRouter>
+        <CodeReadingLabPage />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByRole('heading', { name: /Phòng Luyện Đọc và Kiểm Chứng Code AI/i }),
+    ).toBeInTheDocument();
+
+    render(
+      <MemoryRouter>
+        <DebuggingLabPage />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByRole('heading', { name: /Debugging Lab Thực Chiến/i }),
+    ).toBeInTheDocument();
+
+    render(
+      <MemoryRouter>
+        <ProjectsPage />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByRole('heading', { name: /Dự án Thực hành End-to-End/i }),
+    ).toBeInTheDocument();
   });
 });

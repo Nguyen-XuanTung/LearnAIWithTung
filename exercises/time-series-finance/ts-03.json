@@ -1,0 +1,137 @@
+{
+  "lessonId": "ts-03",
+  "quizzes": [
+    {
+      "id": "ts-03-q1",
+      "type": "single_choice",
+      "question": "Trên chuỗi lợi suất tài chính `stock_returns_daily.csv`, dấu hiệu thực nghiệm nào xác nhận sự tồn tại của cụm biến động (volatility clustering)?",
+      "options": [
+        "`ACF(1)` của lợi suất có dấu $r_t$ đạt `0.95`, còn `ACF(1)` của $r_t^2$ bằng `0.0`",
+        "Giá cổ phiếu luôn tăng tuyến tính mỗi ngày không đổi",
+        "`ACF(1)` của $r_t$ rất nhỏ (`~0.01`) nhưng `ACF(1)` của $r_t^2$ và $\\lvert r_t \\rvert$ dương rõ rệt (`~0.30-0.32`) với `Ljung-Box p < 0.001`",
+        "Khối lượng giao dịch luôn bằng 0 ở chế độ yên ả"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Trong tài chính, chiều hướng tăng/giảm $r_t$ hầu như không tương quan (`ACF(1) = 0.0099`), nhưng độ lớn biến động $r_t^2$ lại tụ cụm mạnh (`ACF(1) = 0.3175`, `p = 0.0`)."
+    },
+    {
+      "id": "ts-03-q2",
+      "type": "single_choice",
+      "question": "Trong mô hình `GARCH(1,1)` ($\\sigma_t^2 = \\omega + \\alpha \\epsilon_{t-1}^2 + \\beta \\sigma_{t-1}^2$), điều kiện ràng buộc nào bảo đảm quá trình phương sai dừng và không bùng nổ ra vô hạn?",
+      "options": [
+        "$\\omega < 0$ và $\\alpha + \\beta > 1$",
+        "$\\omega = 0$ và $\\beta = -0.94$",
+        "$\\alpha = 1.0$ và $\\beta = 1.0$",
+        "$\\omega > 0,\\ \\alpha \\ge 0,\\ \\beta \\ge 0$ và $\\alpha + \\beta < 1$"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Tổng $\\alpha + \\beta < 1$ đảm bảo độ dai dẳng nhỏ hơn 1 để phương sai có điều kiện hồi về phương sai dài hạn $\\omega / (1 - \\alpha - \\beta)$ khi cú sốc qua đi."
+    },
+    {
+      "id": "ts-03-q3",
+      "type": "true_false",
+      "question": "Nếu mô hình `GARCH(1,1)` và `GaussianMixture HMM` dự báo được biến động và chế độ thị trường với `ROC-AUC = 0.8957` trên tập dữ liệu tổng hợp, ta có thể khẳng định mô hình đó dự đoán chính xác chiều giá và bảo đảm lợi nhuận khi đầu tư thực tế.",
+      "correctAnswer": false,
+      "explanation": "Sai hoàn toàn. Thứ nhất, `stock_returns_daily.csv` là bộ dữ liệu tổng hợp giáo dục. Thứ hai, GARCH và mô hình chế độ biến động chỉ đo độ lớn rủi ro (volatility/regime) phục vụ quản trị rủi ro chứ không dự đoán chiều tăng/giảm giá và không bao giờ cam kết lợi nhuận."
+    },
+    {
+      "id": "ts-03-q4",
+      "type": "code_output",
+      "question": "Với bộ tham số `GARCH(1,1)` là `omega = 0.12`, `alpha = 0.20`, `beta = 0.75`, tại phiên `t-1` có `sigma2_prev = 2.0` và cú sốc `eps_prev = 3.0`. Đoạn code sau in ra phương sai có điều kiện `sigma2_next` bằng bao nhiêu?\n```python\nomega, alpha, beta = 0.12, 0.20, 0.75\nsigma2_prev, eps_prev = 2.0, 3.0\nsigma2_next = omega + alpha * (eps_prev ** 2) + beta * sigma2_prev\nprint(round(sigma2_next, 2))\n```",
+      "options": [
+        "3.42",
+        "2.22",
+        "5.22",
+        "1.92"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Thay số trực tiếp: `0.12 + 0.20 * (3.0^2) + 0.75 * 2.0 = 0.12 + 1.80 + 1.50 = 3.42`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ts-03-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm tra ràng buộc GARCH(1,1) và tính nhân quả của bộ lọc HMM",
+      "dataset": "datasets/stock_returns_daily.csv",
+      "prompt": "Đọc đoạn code khớp GARCH(1,1) và GaussianMixture + Markov Filter, sau đó điền 4 khóa trong `analyze_garch_hmm_rules()`:\n1. `'stationarity_constraint'`: Chuỗi điều kiện dừng của tham số GARCH(1,1) (`'alpha + beta < 1'`).\n2. `'scaler_fit_scope'`: Phạm vi dữ liệu được phép fit `StandardScaler` và `GaussianMixture` (`'train_only'` hay `'full_dataset'`).\n3. `'causal_filter_avoids_future'`: Bool cho biết bộ lọc tiến $P(S_t \\mid x_{1:t})$ có tránh nhìn trước tương lai không.\n4. `'guarantees_profit'`: Bool cho biết mô hình biến động có cam kết sinh lời không.",
+      "starterCode": "# Đoạn code cần đọc:\n# if omega <= 1e-6 or alpha < 0 or beta < 0 or (alpha + beta) >= 0.999: return 1e12\n# scaler = StandardScaler().fit(work.iloc[:train_size][[\"abs_ret\", \"log_vol\"]])\n# gmm = GaussianMixture(n_components=2, random_state=42).fit(X_tr)\n# prior_t = init_prior if t == 0 else post_hmm[t - 1] @ trans_mat\n# post_hmm[t] = (prior_t * lik_t) / np.sum(prior_t * lik_t)\n\ndef analyze_garch_hmm_rules() -> dict:\n    return {\n        \"stationarity_constraint\": \"\",\n        \"scaler_fit_scope\": \"\",\n        \"causal_filter_avoids_future\": None,\n        \"guarantees_profit\": None,\n    }\n\nprint(analyze_garch_hmm_rules())",
+      "sampleInput": "Đoạn code ràng buộc GARCH, fit trên train_size và lọc Bayes tuần tự",
+      "sampleOutput": "{'stationarity_constraint': 'alpha + beta < 1', 'scaler_fit_scope': 'train_only', 'causal_filter_avoids_future': True, 'guarantees_profit': False}",
+      "hints": [
+        "Kiểm tra điều kiện `if (alpha + beta) >= 0.999` phạt nghiệm không dừng.",
+        "`StandardScaler` và `GaussianMixture` chỉ fit trên `:train_size` (`train_only`).",
+        "Mô hình rủi ro không bao giờ cam kết sinh lời (`guarantees_profit = False`)."
+      ],
+      "solution": "def analyze_garch_hmm_rules() -> dict:\n    return {\n        \"stationarity_constraint\": \"alpha + beta < 1\",\n        \"scaler_fit_scope\": \"train_only\",\n        \"causal_filter_avoids_future\": True,\n        \"guarantees_profit\": False,\n    }",
+      "explanation": "Đảm bảo `alpha + beta < 1`, chỉ fit thống kê trên tập Train và cập nhật xác suất trạng thái tuần tự giúp bộ lọc hoàn toàn nhân quả cho quản trị rủi ro.",
+      "rubric": [
+        "Hiểu đúng điều kiện dừng GARCH và phạm vi fit chống rò rỉ.",
+        "Xác nhận tính nhân quả của Forward Filter và không cam kết lợi nhuận."
+      ]
+    },
+    {
+      "id": "ts-03-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Ước lượng biến động EWMA (lambda=0.94) ngoài mẫu",
+      "dataset": "datasets/stock_returns_daily.csv",
+      "prompt": "Hoàn thiện hàm `compute_ewma_volatility_test(df_stock, train_size=560, lam=0.94)` để:\n1. Tính trung bình lợi suất `mu_tr` và phương sai khởi tạo `var0` CHỈ trên `train_size` phiên đầu của `return_pct`.\n2. Cập nhật chuỗi phương sai `s2[t] = lam * s2[t-1] + (1 - lam) * eps[t-1]**2` toàn chuỗi.\n3. Trên đoạn Test (`[train_size:]`), trả về `test_qlike = mean(log(s2_te) + eps_te^2 / s2_te)` và `corr_sigma_abs_eps = corrcoef(sqrt(s2_te), |eps_te|)` làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\nimport pandas as pd\n\ndef compute_ewma_volatility_test(df_stock: pd.DataFrame, train_size: int = 560, lam: float = 0.94) -> dict[str, float]:\n    # Cài đặt đệ quy EWMA và đánh giá trên Test tại đây\n    pass\n\ndf_s = pd.read_csv(\"datasets/stock_returns_daily.csv\")\nprint(compute_ewma_volatility_test(df_s, train_size=560, lam=0.94))",
+      "sampleInput": "datasets/stock_returns_daily.csv (800 dòng, 560 Train / 240 Test)",
+      "sampleOutput": "{'test_qlike': 2.2384, 'corr_sigma_abs_eps': 0.4076}",
+      "hints": [
+        "Gán `mu_tr = float(np.mean(r[:train_size]))` và `eps = r - mu_tr`.",
+        "Khởi tạo `s2[0] = float(np.var(eps[:train_size]))` rồi chạy vòng lặp `for t in range(1, len(r))`.",
+        "Chỉ lấy lát cắt `s2[train_size:]` và `eps[train_size:]` để tính `test_qlike` và `corr`."
+      ],
+      "solution": "def compute_ewma_volatility_test(df_stock: pd.DataFrame, train_size: int = 560, lam: float = 0.94) -> dict[str, float]:\n    r = df_stock[\"return_pct\"].to_numpy(dtype=np.float64)\n    mu_tr = float(np.mean(r[:train_size]))\n    eps = r - mu_tr\n    var0 = float(np.var(eps[:train_size]))\n    s2 = np.empty(len(r), dtype=np.float64)\n    s2[0] = var0\n    for t in range(1, len(r)):\n        s2[t] = lam * s2[t - 1] + (1.0 - lam) * (eps[t - 1] ** 2)\n    s2_te, eps_te = s2[train_size:], eps[train_size:]\n    qlike = float(np.mean(np.log(s2_te) + (eps_te ** 2) / s2_te))\n    corr = float(np.corrcoef(np.sqrt(s2_te), np.abs(eps_te))[0, 1])\n    return {\"test_qlike\": round(qlike, 4), \"corr_sigma_abs_eps\": round(corr, 4)}",
+      "explanation": "EWMA với `lambda = 0.94` chỉ dùng giá trị quá khứ tới `t-1`, đạt `QLIKE = 2.2384` (tốt hơn hẳn `2.5428` của phương sai tĩnh) và tương quan `0.4076` với độ lớn cú sốc thực tế.",
+      "rubric": [
+        "Khởi tạo `mu_tr` và `var0` chỉ từ `[:train_size]`.",
+        "Tính chính xác công thức đệ quy EWMA và điểm QLIKE trên Test."
+      ]
+    },
+    {
+      "id": "ts-03-ex3",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Ước lượng ma trận chuyển Markov và thời lượng kỳ vọng các chế độ",
+      "dataset": "Chuỗi trạng thái chế độ nhị phân {0, 1}",
+      "prompt": "Cho một chuỗi trạng thái chế độ rời rạc `states` gồm `{0, 1}` qua các ngày liên tiếp. Hãy viết hàm `estimate_markov_transitions(states)` để đếm số lượt chuyển $(S_{t-1}, S_t)$, áp dụng làm mượt Laplace (`+1` cho mỗi ô đếm trước khi chia tổng hàng) để tính ma trận chuyển `T`, rồi trả về `p00`, `p01`, `p10`, `p11` (làm tròn 4 chữ số) và thời lượng kỳ vọng `dur0 = 1/(1 - p00)`, `dur1 = 1/(1 - p11)` (làm tròn 2 chữ số).",
+      "starterCode": "import numpy as np\n\ndef estimate_markov_transitions(states: np.ndarray) -> dict[str, float]:\n    # Áp dụng đếm chuyển trạng thái có làm mượt Laplace và tính dur0, dur1\n    pass\n\nsample_states = np.array([0, 0, 0, 1, 1, 0, 0, 1, 0, 0])\nprint(estimate_markov_transitions(sample_states))",
+      "sampleInput": "states = [0, 0, 0, 1, 1, 0, 0, 1, 0, 0]",
+      "sampleOutput": "{'p00': 0.625, 'p01': 0.375, 'p10': 0.6, 'p11': 0.4, 'dur0': 2.67, 'dur1': 1.67}",
+      "hints": [
+        "Duyệt từng cặp `zip(st[:-1], st[1:])` để cộng vào ma trận `counts` kích thước `(2, 2)`.",
+        "Tính `t_mat = (counts + 1.0) / (counts.sum(axis=1, keepdims=True) + 2.0)`.",
+        "Tính `dur0 = 1.0 / (1.0 - t_mat[0, 0])` và `dur1 = 1.0 / (1.0 - t_mat[1, 1])`."
+      ],
+      "solution": "def estimate_markov_transitions(states: np.ndarray) -> dict[str, float]:\n    st = np.asarray(states, dtype=int)\n    counts = np.zeros((2, 2), dtype=np.float64)\n    for s_prev, s_next in zip(st[:-1], st[1:]):\n        counts[s_prev, s_next] += 1.0\n    t_mat = (counts + 1.0) / (counts.sum(axis=1, keepdims=True) + 2.0)\n    return {\n        \"p00\": round(float(t_mat[0, 0]), 4),\n        \"p01\": round(float(t_mat[0, 1]), 4),\n        \"p10\": round(float(t_mat[1, 0]), 4),\n        \"p11\": round(float(t_mat[1, 1]), 4),\n        \"dur0\": round(float(1.0 / (1.0 - t_mat[0, 0])), 2),\n        \"dur1\": round(float(1.0 / (1.0 - t_mat[1, 1])), 2),\n    }",
+      "explanation": "Làm mượt Laplace giúp tránh xác suất chuyển bằng 0 ở các chuỗi ngắn, đồng thời $1 / (1 - P_{ii})$ cho biết số phiên trung bình thị trường lưu lại mỗi chế độ.",
+      "rubric": [
+        "Đếm chính xác lượt chuyển tiếp giữa trạng thái kề nhau.",
+        "Áp dụng làm mượt Laplace và công thức kỳ vọng thời lượng hình học."
+      ]
+    },
+    {
+      "id": "ts-03-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): ConstantVariance vs EWMA vs GARCH(1,1) trên Test QLIKE",
+      "dataset": "datasets/stock_returns_daily.csv",
+      "prompt": "Viết hàm `compare_volatility_test_qlike(df_stock, train_size=560)` khớp tham số `GARCH(1,1)` bằng `scipy.optimize.minimize(..., method='Nelder-Mead', x0=[0.15, 0.10, 0.80])` CHỈ trên `train_size` ngày đầu của `return_pct`, sau đó đánh giá điểm `QLIKE` ngoài mẫu trên `240` ngày cuối cho 3 mô hình: `ConstVar`, `EWMA` (`lambda=0.94`), và `GARCH11` (làm tròn 4 chữ số).",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom scipy.optimize import minimize\n\ndef compare_volatility_test_qlike(df_stock: pd.DataFrame, train_size: int = 560) -> dict[str, float]:\n    # Khớp GARCH(1,1) trên Train và so sánh QLIKE ngoài mẫu trên Test\n    pass\n\ndf_s = pd.read_csv(\"datasets/stock_returns_daily.csv\")\nprint(compare_volatility_test_qlike(df_s, train_size=560))",
+      "sampleInput": "datasets/stock_returns_daily.csv (560 Train, 240 Test)",
+      "sampleOutput": "{'ConstVar': 2.5428, 'EWMA': 2.2384, 'GARCH11': 2.1119}",
+      "hints": [
+        "Trong hàm `neg_ll`, trả về `1e12` nếu `omega <= 1e-6` hoặc `alpha < 0` hoặc `beta < 0` hoặc `alpha + beta >= 0.999`.",
+        "Dùng chung `mu_tr` và `var0` tính từ `[:train_size]` để khởi tạo chuỗi đệ quy cho cả EWMA và GARCH.",
+        "QLIKE trên Test bằng `np.mean(np.log(s2_te) + (eps_te ** 2) / s2_te)`."
+      ],
+      "solution": "def compare_volatility_test_qlike(df_stock: pd.DataFrame, train_size: int = 560) -> dict[str, float]:\n    r = df_stock[\"return_pct\"].to_numpy(dtype=np.float64)\n    mu_tr = float(np.mean(r[:train_size]))\n    eps = r - mu_tr\n    eps_tr = eps[:train_size]\n    var0 = float(np.var(eps_tr))\n    def neg_ll(params):\n        omega, alpha, beta = params\n        if omega <= 1e-6 or alpha < 0.0 or beta < 0.0 or (alpha + beta) >= 0.999:\n            return 1e12\n        s2 = np.empty(len(eps_tr), dtype=np.float64)\n        s2[0] = var0\n        for t in range(1, len(eps_tr)):\n            s2[t] = omega + alpha * (eps_tr[t - 1] ** 2) + beta * s2[t - 1]\n        return float(0.5 * np.sum(np.log(s2) + (eps_tr ** 2) / s2))\n    opt = minimize(neg_ll, x0=np.array([0.15, 0.10, 0.80]), method=\"Nelder-Mead\", options={\"maxiter\": 2500})\n    omega, alpha, beta = [float(v) for v in opt.x]\n    n = len(r)\n    s2_g, s2_e = np.empty(n, dtype=np.float64), np.empty(n, dtype=np.float64)\n    s2_g[0] = s2_e[0] = var0\n    for t in range(1, n):\n        s2_g[t] = omega + alpha * (eps[t - 1] ** 2) + beta * s2_g[t - 1]\n        s2_e[t] = 0.94 * s2_e[t - 1] + 0.06 * (eps[t - 1] ** 2)\n    e2_te = eps[train_size:] ** 2\n    s2_c_te = np.full(len(e2_te), var0)\n    return {\n        \"ConstVar\": round(float(np.mean(np.log(s2_c_te) + e2_te / s2_c_te)), 4),\n        \"EWMA\": round(float(np.mean(np.log(s2_e[train_size:]) + e2_te / s2_e[train_size:])), 4),\n        \"GARCH11\": round(float(np.mean(np.log(s2_g[train_size:]) + e2_te / s2_g[train_size:])), 4),\n    }",
+      "explanation": "`GARCH(1,1)` đạt QLIKE ngoài mẫu thấp nhất (`2.1119`), đánh bại cả `EWMA` (`2.2384`) và phương sai hằng (`2.5428`) nhờ cơ chế hồi về phương sai trung bình dài hạn.",
+      "rubric": [
+        "Tối ưu GARCH(1,1) bằng `scipy.optimize.minimize` chỉ trên Train.",
+        "Đánh giá công bằng 3 mô hình trên cùng lát cắt Test 240 ngày cuối."
+      ]
+    }
+  ]
+}

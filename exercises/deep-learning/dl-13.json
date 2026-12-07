@@ -46,12 +46,27 @@
       ],
       "correctAnswer": 3,
       "explanation": "`nn.BatchNorm2d(16)` gộp trục batch $N$ và hai trục không gian $(H, W)$, chuẩn hóa mỗi kênh trên $8 \\times 32 \\times 32 = 8192$ phần tử với `running_var` kích thước `(16,)`."
+    },
+    {
+      "id": "dl-13-q5",
+      "type": "single_choice",
+      "question": "Trong cài đặt `nn.BatchNorm1d` của PyTorch ở chế độ `model.train()`, vì sao bước chuẩn hóa mini-batch dùng phương sai chệch (`ddof=0`) nhưng bước cập nhật `running_var` lại dùng phương sai không chệch (`ddof=1`)?",
+      "options": [
+        "Chuẩn hóa mini-batch dùng ước lượng phân tán trên chính mẫu batch (`ddof=0`), còn `running_var` tích lũy ước lượng phương sai tổng thể không chệch nhờ hiệu chỉnh Bessel (`ddof=1`)",
+        "Vì `ddof=1` chỉ chạy được trên CPU còn `ddof=0` chỉ chạy được trên GPU",
+        "Vì `running_var` bắt buộc phải nhỏ hơn phương sai của mini-batch",
+        "Để biến `BatchNorm1d` hoạt động giống hệt `LayerNorm` khi `N=1`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Phương sai chệch `ddof=0` là ước lượng hợp lý cực đại ngay trên mini-batch hiện tại, trong khi hiệu chỉnh Bessel $\\frac{N}{N-1}$ (`ddof=1`) giúp thống kê trượt `running_var` không bị chệch hệ thống về phía nhỏ khi ước lượng phương sai toàn tập."
     }
   ],
   "exercises": [
     {
       "id": "dl-13-ex1",
-      "title": "Cài đặt BatchNorm1d ở chế độ train và eval bằng NumPy",
+      "exerciseType": "apply",
+      "title": "Dạng A (Áp dụng): Cài đặt BatchNorm1d ở chế độ train và eval bằng NumPy",
+      "dataset": "Ma trận ví dụ X (2, 4) và mẫu suy luận (1, 4)",
       "prompt": "Viết hàm `batchnorm1d_step(x, gamma, beta, running_mean, running_var, training=True, momentum=0.1, eps=1e-5)` thực hiện một lượt xuôi BatchNorm1d trên mảng `x` kích thước `(N, d)` theo đúng quy ước PyTorch. Kiểm tra `x.ndim == 2`, `N >= 1`, kích thước `(d,)` của `gamma, beta, running_mean, running_var`, `0.0 <= momentum <= 1.0`, `eps > 0` (ném `ValueError` nếu sai). Khi `training=True`, yêu cầu `N >= 2` (ném `ValueError` nếu `N == 1`), chuẩn hóa bằng phương sai chệch (`ddof=0`), nhưng cập nhật bản sao `new_running_mean` và `new_running_var` bằng phương sai không chệch (`ddof=1`). Khi `training=False`, dùng trực tiếp `running_mean` và `running_var` để chuẩn hóa (hỗ trợ cả `N == 1`) và giữ nguyên không cập nhật chúng. Trả về bộ ba `(y, new_running_mean, new_running_var)` ở kiểu `float64` làm tròn 6 chữ số thập phân.",
       "starterCode": "import numpy as np\n\ndef batchnorm1d_step(x, gamma, beta, running_mean, running_var, training=True, momentum=0.1, eps=1e-5):\n    # Viết code của bạn tại đây\n    pass\n\nX_sample = np.array([[1.0, 1.0, 5.0, 5.0], [3.0, 7.0, 3.0, 7.0]])\ngamma_sample = np.array([2.0, 2.0, 2.0, 2.0])\nbeta_sample = np.array([1.0, 0.0, -1.0, 0.5])\nrm_init = np.zeros(4)\nrv_init = np.ones(4)\ny_tr, rm_next, rv_next = batchnorm1d_step(X_sample, gamma_sample, beta_sample, rm_init, rv_init, training=True)\nprint('running_mean =', rm_next.tolist())\nprint('running_var =', rv_next.tolist())\ny_ev, _, _ = batchnorm1d_step(np.array([[1.2, 0.4, 1.4, 1.6]]), gamma_sample, beta_sample, rm_next, rv_next, training=False)\nprint('y_eval =', y_ev.tolist())",
       "sampleInput": "X=[[1,1,5,5],[3,7,3,7]], gamma=[2,2,2,2], beta=[1,0,-1,0.5], rm=[0,0,0,0], rv=[1,1,1,1], training=True rồi eval trên [[1.2,0.4,1.4,1.6]]",
@@ -62,10 +77,51 @@
         "Ở nhánh `training=False`, gán `mean_use = rm_arr`, `var_use = rv_arr` và giữ nguyên `new_running_mean = rm_arr`, `new_running_var = rv_arr`. Cuối cùng tính `x_hat = (x_arr - mean_use) / np.sqrt(var_use + eps)` và `y = gamma_arr * x_hat + beta_arr`, làm tròn 6 chữ số."
       ],
       "solution": "import numpy as np\n\ndef batchnorm1d_step(x, gamma, beta, running_mean, running_var, training=True, momentum=0.1, eps=1e-5):\n    x_arr = np.asarray(x, dtype=np.float64)\n    gamma_arr = np.asarray(gamma, dtype=np.float64)\n    beta_arr = np.asarray(beta, dtype=np.float64)\n    rm_arr = np.asarray(running_mean, dtype=np.float64).copy()\n    rv_arr = np.asarray(running_var, dtype=np.float64).copy()\n    if x_arr.ndim != 2 or x_arr.shape[0] < 1 or x_arr.shape[1] < 1:\n        raise ValueError(\"Đầu vào x phải là mảng 2 chiều (N, d) với N >= 1 và d >= 1.\")\n    n_samples, n_features = x_arr.shape\n    for name, vec in ((\"gamma\", gamma_arr), (\"beta\", beta_arr), (\"running_mean\", rm_arr), (\"running_var\", rv_arr)):\n        if vec.shape != (n_features,):\n            raise ValueError(f\"Vector {name} phải có kích thước ({n_features},).\")\n    if not (0.0 <= momentum <= 1.0):\n        raise ValueError(\"momentum phải nằm trong đoạn [0.0, 1.0].\")\n    if eps <= 0.0:\n        raise ValueError(\"eps phải lớn hơn 0.\")\n    if training:\n        if n_samples < 2:\n            raise ValueError(\"Chế độ training của BatchNorm1d yêu cầu N >= 2 để ước lượng phương sai.\")\n        batch_mean = np.mean(x_arr, axis=0)\n        batch_var_biased = np.var(x_arr, axis=0, ddof=0)\n        batch_var_unbiased = np.var(x_arr, axis=0, ddof=1)\n        new_running_mean = (1.0 - momentum) * rm_arr + momentum * batch_mean\n        new_running_var = (1.0 - momentum) * rv_arr + momentum * batch_var_unbiased\n        mean_use = batch_mean\n        var_use = batch_var_biased\n    else:\n        new_running_mean = rm_arr\n        new_running_var = rv_arr\n        mean_use = rm_arr\n        var_use = rv_arr\n    x_hat = (x_arr - mean_use) / np.sqrt(var_use + eps)\n    y = gamma_arr * x_hat + beta_arr\n    return np.round(y, 6), np.round(new_running_mean, 6), np.round(new_running_var, 6)",
+      "explanation": "Cài đặt tự động phân biệt `ddof=0` khi chuẩn hóa mini-batch với `ddof=1` khi cập nhật EMA `running_var`, khớp chính xác với `nn.BatchNorm1d` của PyTorch ở cả `train()` và `eval()` (`N=1`).",
       "rubric": [
         "Kiểm tra đúng các điều kiện đầu vào (2D, N >= 1, khớp chiều (d,), momentum trong [0, 1], eps > 0, và N >= 2 khi training=True) bằng ValueError.",
         "Phân biệt đúng phương sai chệch (ddof=0) để chuẩn hóa với phương sai không chệch (ddof=1) khi cập nhật running_var theo EMA trong chế độ training.",
         "Hỗ trợ suy luận N >= 1 ở chế độ eval (training=False) bằng running stats cố định mà không làm thay đổi mảng đầu vào."
+      ]
+    },
+    {
+      "id": "dl-13-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng B (Debug): Sửa lỗi bias thừa trước BatchNorm1d, quên model.eval() cho N=1 và đối chiếu LayerNorm",
+      "dataset": "Batch train (16, 4) và mẫu đơn suy luận (1, 4)",
+      "prompt": "Một mạng `nn.Sequential` bị lỗi thừa `bias=True` ở tầng `Linear` ngay trước `BatchNorm1d(8)`, đồng thời quên chuyển `model.eval()` + `torch.no_grad()` khi dự đoán 1 mẫu `X_single (1, 4)` gây `ValueError`. Hãy hoàn thiện `fixed_bn_eval_and_layernorm(X_tr, X_single)` (`seed=42` trước mỗi mạng, chạy `bn_net` 3 lượt trên `X_tr` ở `train()` rồi chuyển `eval()` cho `X_single`; kiểm tra `ln_net` dùng `LayerNorm(8)` ở cả `train()` và `eval()` trên `X_single`), trả về `bn_first_linear_has_bias`, `bn_single_shape`, `ln_train_eval_max_diff`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef fixed_bn_eval_and_layernorm(X_tr: torch.Tensor, X_single: torch.Tensor) -> dict[str, object]:\n    # Tắt bias=False trước BatchNorm1d, dùng eval() + no_grad() cho N=1 và đo độ lệch LayerNorm\n    pass\n\ntorch.manual_seed(42)\nprint(fixed_bn_eval_and_layernorm(torch.randn(16, 4), torch.randn(1, 4)))",
+      "sampleInput": "X_tr (16, 4), X_single (1, 4), seed=42",
+      "sampleOutput": "{'bn_first_linear_has_bias': False, 'bn_single_shape': (1, 3), 'ln_train_eval_max_diff': 0.0}",
+      "hints": [
+        "Đặt `nn.Linear(X_tr.shape[1], 8, bias=False)` trước `nn.BatchNorm1d(8)` và gọi `bn_net.eval()` trước khi truyền `X_single`.",
+        "Kiểm tra `bn_net[0].bias is not None` để xác nhận không còn tham số bias thừa."
+      ],
+      "solution": "def fixed_bn_eval_and_layernorm(X_tr: torch.Tensor, X_single: torch.Tensor) -> dict[str, object]:\n    torch.manual_seed(42)\n    bn_net = nn.Sequential(\n        nn.Linear(X_tr.shape[1], 8, bias=False),\n        nn.BatchNorm1d(8),\n        nn.ReLU(),\n        nn.Linear(8, 3),\n    )\n    bn_net.train()\n    for _ in range(3):\n        _ = bn_net(X_tr)\n    bn_net.eval()\n    with torch.no_grad():\n        bn_single_out = bn_net(X_single)\n    torch.manual_seed(42)\n    ln_net = nn.Sequential(\n        nn.Linear(X_tr.shape[1], 8, bias=True),\n        nn.LayerNorm(8),\n        nn.ReLU(),\n        nn.Linear(8, 3),\n    )\n    ln_net.train()\n    with torch.no_grad():\n        ln_train_out = ln_net(X_single)\n    ln_net.eval()\n    with torch.no_grad():\n        ln_eval_out = ln_net(X_single)\n    ln_gap = float(torch.max(torch.abs(ln_train_out - ln_eval_out)).item())\n    return {\n        \"bn_first_linear_has_bias\": bn_net[0].bias is not None,\n        \"bn_single_shape\": tuple(bn_single_out.shape),\n        \"ln_train_eval_max_diff\": round(ln_gap, 6),\n    }",
+      "explanation": "Đặt `bias=False` trước `BatchNorm1d` giúp gọn tham số, `bn_net.eval()` + `torch.no_grad()` xử lý an toàn mẫu đơn `N=1`, còn `LayerNorm` bất biến tuyệt đối giữa `train()` và `eval()` (`0.0`).",
+      "rubric": [
+        "Loại bỏ `bias` ở lớp `Linear` đứng trước `BatchNorm1d` và bật `eval()` trước suy luận `N=1`.",
+        "Kiểm chứng đúng độ lệch `0.0` của `LayerNorm` giữa hai chế độ."
+      ]
+    },
+    {
+      "id": "dl-13-ex3",
+      "exerciseType": "compare",
+      "title": "Dạng C (So sánh): Trục chuẩn hóa và độ lệch train() vs eval() giữa BatchNorm1d và LayerNorm",
+      "dataset": "Ma trận (6, 4) và tensor chuỗi (2, 3, 8)",
+      "prompt": "Viết hàm `compare_bn_vs_ln_axes(X_batch, X_seq)` tạo `bn = nn.BatchNorm1d(d)` và `ln_b = nn.LayerNorm(d)` trên `X_batch` (`float32`), cho `bn.train()` chạy qua `X_batch` (tích lũy running stats). Sau đó lấy `sub = x_b[:2]`, đo đầu ra `eval()` **trước** rồi mới đo `train()` để không làm nhiễm `running_mean`/`running_var` khi tính `bn_subbatch_mode_gap` vs `ln_subbatch_mode_gap`. Đồng thời chạy `nn.LayerNorm(X_seq.shape[-1])` trên `X_seq`. Trả về 6 khóa: `bn_running_mean_shape`, `bn_col0_mean`, `ln_row0_mean`, `bn_subbatch_mode_gap`, `ln_subbatch_mode_gap`, `ln_seq_out_shape`.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\n\ndef compare_bn_vs_ln_axes(X_batch: np.ndarray, X_seq: np.ndarray) -> dict[str, object]:\n    # So sánh trục chuẩn hóa theo cột vs theo hàng và độ lệch train()/eval() trên sub-batch\n    pass\n\nrng13 = np.random.default_rng(42)\nprint(compare_bn_vs_ln_axes(rng13.normal(5.0, 2.0, size=(6, 4)), rng13.normal(-3.0, 4.0, size=(2, 3, 8))))",
+      "sampleInput": "X_batch (6, 4) và X_seq (2, 3, 8)",
+      "sampleOutput": "{'bn_running_mean_shape': (4,), 'bn_col0_mean': 0.0, 'ln_row0_mean': 0.0, 'bn_subbatch_mode_gap': 5.7127, 'ln_subbatch_mode_gap': 0.0, 'ln_seq_out_shape': (2, 3, 8)}",
+      "hints": [
+        "Luôn gọi `bn.eval()` trên `sub` **trước** khi gọi `bn.train()` trên `sub` để tránh `running_mean`/`running_var` bị cập nhật bởi `sub` trước lúc đọc `eval()`.",
+        "`BatchNorm1d(4)` đưa trung bình cột `y_bn_train[:, 0].mean()` về `0.0`, còn `LayerNorm(4)` đưa trung bình hàng `y_ln_b[0].mean()` về `0.0`."
+      ],
+      "solution": "def compare_bn_vs_ln_axes(X_batch: np.ndarray, X_seq: np.ndarray) -> dict[str, object]:\n    x_b = torch.from_numpy(np.asarray(X_batch, dtype=np.float32))\n    x_s = torch.from_numpy(np.asarray(X_seq, dtype=np.float32))\n    bn = nn.BatchNorm1d(x_b.shape[1])\n    ln_b = nn.LayerNorm(x_b.shape[1])\n    bn.train()\n    y_bn_train = bn(x_b)\n    y_ln_b = ln_b(x_b)\n    sub = x_b[:2]\n    bn.eval()\n    with torch.no_grad():\n        bn_eval_sub = bn(sub)\n        ln_eval_sub = ln_b(sub)\n    bn.train()\n    with torch.no_grad():\n        bn_train_sub = bn(sub)\n        ln_train_sub = ln_b(sub)\n    ln_s = nn.LayerNorm(x_s.shape[-1])\n    y_ln_s = ln_s(x_s)\n    return {\n        \"bn_running_mean_shape\": tuple(bn.running_mean.shape),\n        \"bn_col0_mean\": round(float(y_bn_train[:, 0].mean().item()), 6),\n        \"ln_row0_mean\": round(float(y_ln_b[0].mean().item()), 6),\n        \"bn_subbatch_mode_gap\": round(float((bn_train_sub - bn_eval_sub).abs().max().item()), 4),\n        \"ln_subbatch_mode_gap\": round(float((ln_train_sub - ln_eval_sub).abs().max().item()), 6),\n        \"ln_seq_out_shape\": tuple(y_ln_s.shape),\n    }",
+      "explanation": "Thí nghiệm minh họa hai trục chuẩn hóa vuông góc nhau (`bn_col0_mean=0.0` vs `ln_row0_mean=0.0`), và cho thấy ở batch nhỏ `N=2`, `BatchNorm1d` lệch tới `5.7127` giữa `train()` và `eval()` trong khi `LayerNorm` giữ tuyệt đối `0.0`.",
+      "rubric": [
+        "Đo `bn.eval()` trước `bn.train()` trên sub-batch và tính đúng khoảng lệch cực đại.",
+        "Kiểm chứng đúng trục chuẩn hóa của `BatchNorm1d` (theo cột) vs `LayerNorm` (theo hàng / trục cuối)."
       ]
     }
   ]

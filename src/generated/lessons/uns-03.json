@@ -1,0 +1,249 @@
+{
+  "id": "uns-03",
+  "slug": "gmm-cluster-evaluation",
+  "course": "unsupervised",
+  "order": 3,
+  "title": "Gaussian Mixture Model và đánh giá phân cụm không nhãn",
+  "englishTitle": "GMM & Unsupervised Evaluation",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 13,
+  "prerequisites": [
+    "ml-22",
+    "ml-23"
+  ],
+  "tags": [
+    "gmm",
+    "bic",
+    "aic",
+    "silhouette"
+  ],
+  "sources": [
+    "sklearn",
+    "islp"
+  ],
+  "libraries": [
+    "scikit-learn",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Phân biệt gán cụm cứng (K-Means) và xác suất thuộc cụm mềm cho cụm hình elip bằng GaussianMixture.",
+    "Dùng BIC, AIC, Silhouette và Davies-Bouldin khi không có nhãn thật để đánh giá.",
+    "Kiểm tra tính ổn định cụm qua các hạt giống và phân vùng dữ liệu khác nhau."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "tiers": {
+    "quick": "## Bài toán thực tế\n\nKhi phân khúc `500` khách hàng trên `datasets/customer_rfm.csv`, nhiều khách hàng nằm đúng vùng giao thoa giữa nhóm \"Phổ thông năng động\" và nhóm \"Ngủ đông\" (ví dụ mới mua vừa phải nhưng tần suất giảm dần). Nếu dùng `KMeans`, thuật toán ép cứng mỗi khách hàng vào đúng 1 cụm duy nhất với ranh giới hình cầu thẳng, khiến bộ phận marketing không biết độ chắc chắn của phân khúc và dễ bỏ lỡ các cụm có hình elip nghiêng theo mối tương quan giữa tần suất và chi tiêu. **Gaussian Mixture Model (`GaussianMixture`)** giải quyết vấn đề này bằng **phân cụm mềm (`predict_proba`)** và ma trận hiệp phương sai hình elip, kết hợp các tiêu chí **BIC, AIC, Silhouette và Davies-Bouldin** để đánh giá khách quan khi hoàn toàn không có nhãn thật.\n\n## Lý thuyết đủ dùng\n\n**Gaussian Mixture Model (GMM)** giả định dữ liệu sinh ra từ tổ hợp $K$ phân phối chuẩn nhiều chiều, mỗi thành phần $k$ có trọng số tiên nghiệm $\\pi_k$, vector trung bình $\\mu_k$ và ma trận hiệp phương sai $\\Sigma_k$:\n\n$$\np(x) = \\sum_{k=1}^{K} \\pi_k \\, \\mathcal{N}(x \\mid \\mu_k, \\Sigma_k), \\qquad \\gamma_{ik} = P(z_i = k \\mid x_i) = \\frac{\\pi_k \\, \\mathcal{N}(x_i \\mid \\mu_k, \\Sigma_k)}{\\sum_{m=1}^{K} \\pi_m \\, \\mathcal{N}(x_i \\mid \\mu_m, \\Sigma_m)}\n$$\n\nThuật toán **EM (Expectation-Maximization)** lặp luân phiên hai bước: pha **E** tính xác suất hậu nghiệm mềm $\\gamma_{ik}$ (`predict_proba`) để biết mỗi khách hàng thuộc cụm $k$ bao nhiêu phần trăm; pha **M** cập nhật lại $(\\pi_k, \\mu_k, \\Sigma_k)$ theo trọng số $\\gamma_{ik}$.\n\n![Sơ đồ Gaussian Mixture Model, chọn số cụm bằng BIC và AIC, và đánh giá không nhãn bằng Silhouette và Davies-Bouldin](/diagrams/uns-03.svg)\n\n**Quan sát hình:** Khối 1 đối chiếu phân cụm cứng mặt cầu của K-Means với phân cụm mềm hình elip của GMM, cho phép phát hiện các điểm vùng ranh giới như `P(z=0|x)=0.58, P(z=1|x)=0.42`. Khối 2 vẽ đường cong **BIC** và **AIC** theo số thành phần $K$ để chọn điểm cực tiểu cân bằng giữa độ khớp xác suất ($\\ln \\hat{L}$) và độ phức tạp mô hình ($p$ tham số). Khối 3 tổng hợp bộ công cụ đánh giá khi không có nhãn thật: **Silhouette** (càng cao càng tốt), **Davies-Bouldin** (càng thấp càng tốt) và kiểm tra ổn định cụm qua nhiều hạt giống ngẫu nhiên.\n\n**Đầu vào và đầu ra:** Đầu vào là ma trận đặc trưng số đã chuẩn hóa `StandardScaler` kích thước `(n_samples, n_features)`; đầu ra gồm nhãn cụm cứng `predict(X)`, ma trận xác suất mềm `predict_proba(X)` kích thước `(n_samples, K)`, cùng điểm `bic(X)` và `aic(X)`.\n\n**Bốn kiểu `covariance_type` trong `GaussianMixture`:**\n- **`spherical`:** Mỗi cụm có 1 phương sai chung cho mọi chiều (tạo mặt cầu giống K-Means nhưng vẫn có xác suất mềm).\n- **`diag`:** Cụm hình elip nhưng các trục song song với trục tọa độ (bỏ qua tương quan chéo giữa các biến).\n- **`tied`:** Mọi cụm dùng chung một ma trận hiệp phương sai $\\Sigma$ (các elip cùng hướng và cùng kích thước).\n- **`full`:** Mỗi cụm có ma trận $\\Sigma_k$ riêng biệt linh hoạt nhất, bắt chuẩn các cụm kéo dài lệch góc và khác độ rộng, nhưng nhiều tham số nên cần `reg_covar` chống suy biến và dễ quá khớp nếu $K$ quá lớn trên tập nhỏ.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Khi các cụm có dạng elip kéo nghiêng do các cột tương quan (như `frequency` và `monetary_million`), cần xác suất thuộc cụm (`predict_proba`) để xử lý ca giao thoa, hoặc cần tiêu chí thống kê (`BIC`, `AIC`) chọn $K$.\n- **Không nên dùng:** Khi cụm cong phi tuyến (hình trăng khuyết) hoặc số chiều quá cao vượt quá số mẫu ($d \\gg n$) làm ước lượng ma trận hiệp phương sai `full` bị suy biến.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/mixture.html)) | Huấn luyện GMM với 4 kiểu hiệp phương sai, chọn BIC/AIC và đo Silhouette/Davies-Bouldin | `GaussianMixture`, `.predict_proba`, `.bic`, `.aic`, `silhouette_score`, `davies_bouldin_score`, `calinski_harabasz_score` | `X_scaled` `(n, d)` -> xác suất `(n, K)` & chỉ số đánh giá | Đặt `n_init=1` dễ kẹt cực tiểu; quên `reg_covar=1e-5` khi dùng `full` trên cụm nhỏ dễ báo lỗi ma trận không xác định dương; lưu ý BIC thấp hơn là tốt hơn (ngược với Silhouette) | `BayesianGaussianMixture` tự co bớt thành phần thừa |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ đường cong `BIC`/`AIC` theo $K$ và `covariance_type` | `plt.subplots`, `ax.plot` | Bảng kết quả `BIC` -> biểu đồ chữ U | Nhầm lẫn chiều tối ưu của BIC (min) với Silhouette (max) trên cùng trục | `seaborn.lineplot` |\n\n## Workflow thực tế\n\nQuy trình dùng GMM và đánh giá phân cụm khi không có nhãn thật gồm 6 bước:\n\n1. **Chuẩn hóa dữ liệu bằng `StandardScaler`:** Đưa các biến RFM về trung bình `0`, phương sai `1` để tránh sai lệch độ rộng elip và giúp bước khởi tạo `kmeans` bên trong EM ổn định.\n2. **Quét ma trận `(covariance_type, K)` theo `BIC` và `AIC`:** Thử 4 kiểu hiệp phương sai `[\"spherical\", \"diag\", \"tied\", \"full\"]` qua $K = 2 \\dots 7$ với `n_init=5` và `reg_covar=1e-5`. Quan sát nơi `BIC` đạt đáy hoặc chững lại (vì `AIC` phạt nhẹ hơn nên thường tiếp tục chọn $K$ lớn hơn `BIC`).\n3. **Đánh giá chéo khi thiếu nhãn bằng đa chỉ số:** Không bao giờ chỉ nhìn một chỉ số. Kết hợp `silhouette_score` (cao hơn tốt hơn), `davies_bouldin_score` (thấp hơn tốt hơn, đo tỷ số độ tán nội cụm trên khoảng cách giữa các tâm) và `calinski_harabasz_score`. Nhớ rằng Silhouette có xu hướng ưu ái cụm cầu như `KMeans` hơn cụm elip `GMM (full)`.\n4. **Kiểm tra độ ổn định cụm (Cluster Stability):** Chạy lại `GaussianMixture` qua ít nhất `5` `random_state` khác nhau (hoặc trên các mẫu con 80% bootstrap) và đo `adjusted_rand_score` (`ARI`) giữa các lần chạy. Nếu `ARI` thấp (`< 0.70`), cấu trúc $K$ cụm chưa ổn định.\n5. **Khai thác xác suất mềm `predict_proba`:** Lọc những khách hàng có `max(predict_proba) < 0.80` làm nhóm ranh giới giao thoa để gửi thông điệp thử nghiệm A/B thay vì gán nhãn cứng nhắc.\n6. **Đối chiếu ý nghĩa nghiệp vụ:** Kiểm tra giá trị gốc của các tâm cụm như ở `ml-22` để xác nhận giá trị thực tiễn.",
+    "summary": "## Tổng kết nhanh\n\n- **Khi nào dùng:** Khi cụm mang hình elip kéo dài, các biến đầu vào tương quan, hoặc bài toán cần **xác suất mềm `predict_proba`** thay vì nhãn cứng `0/1`.\n- **Chọn mô hình không nhãn bằng BIC/AIC:** `BIC = -2 ln(L) + p ln(n)` phạt độ phức tạp $p$ mạnh hơn `AIC = -2 ln(L) + 2p`, giúp chọn $K$ gọn gàng tránh quá khớp; giá trị càng nhỏ càng tốt.\n- **Đa chỉ số đánh giá hình học:** Kết hợp `silhouette_score` (cao hơn là tốt), `davies_bouldin_score` (thấp hơn là tốt) và kiểm tra ổn định `ARI` qua nhiều seed.\n- **Hiểu thiên vị của chỉ số:** Silhouette ưu tiên các cụm hình cầu tách rời theo Euclid; nếu `GMM (full)` có `BIC` thấp vượt trội trên cụm elip nhưng `Silhouette` hơi thấp hơn `KMeans`, đừng vội kết luận `GMM` kém hơn.\n- **Cài đặt an toàn:** Luôn đặt `n_init >= 5` và `reg_covar=1e-5` khi dùng `covariance_type=\"full\"`.",
+    "practice": "## Giải thích code mẫu theo khối\n\nScript mẫu đầy đủ tại [uns-03.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/unsupervised/uns-03.py) chạy trên cả bài toán cụm elip bất đẳng hướng và dữ liệu thực tế `datasets/customer_rfm.csv`:\n\n1. **Khối cụm elip và xác suất mềm (`compare_kmeans_vs_gmm_elliptical`):** Tạo 3 cụm Gaussian phân bố thành 3 dải elip song song nghiêng chéo nhau, sau đó so sánh `ARI` của `KMeans` vs `GaussianMixture(covariance_type=\"full\")` và tìm điểm giao thoa có `max(predict_proba)` thấp nhất.\n2. **Khối chọn mô hình theo BIC & AIC (`select_gmm_by_bic_aic`):** Trên `customer_rfm.csv` đã chuẩn hóa, duyệt 4 loại `covariance_type` và `K = 2..7`, lưu lại `bic`, `aic`, `silhouette` và `davies_bouldin` vào `DataFrame` đối chiếu.\n3. **Khối đánh giá không nhãn (`compare_unsupervised_evaluators`):** So sánh trực tiếp 4 mô hình (`KMeans`, `Agglomerative ward`, `GMM tied`, `GMM full`) tại `K=4` trên cả ba thước đo không giám sát: `Silhouette`, `Davies-Bouldin` và `Calinski-Harabasz`.\n4. **Khối kiểm tra ổn định và ca ranh giới (`check_gmm_stability`):** Chạy lại `GMM (full, K=4)` qua 5 hạt giống `[42, 101, 202, 303, 404]` để đo `Mean ARI` và liệt kê các khách hàng thực tế có xác suất chắc chắn dưới `80%`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/unsupervised/uns-03.py`, từng khối thí nghiệm trả về các kết quả rất rõ ràng:\n\n1. **Thất bại của K-Means trên cụm elip chéo nhau:**\n   - Khi 3 cụm kéo dài chéo nhau, `KMeans` dùng khoảng cách Euclid đẳng hướng cắt ngang các dải elip nên sụp đổ xuống `ARI = 0.0554`.\n   - `GaussianMixture (covariance_type=\"full\")` khớp chuẩn góc nghiêng của ma trận hiệp phương sai, đạt `ARI = 0.9474`, đồng thời phát hiện `23` điểm nằm ở vùng giao thoa (`max_prob < 0.80`), trong đó điểm ranh giới nhất có vector xác suất `[0.483, 0.517, 0.0]`.\n2. **Chọn mô hình trên `datasets/customer_rfm.csv` theo BIC và AIC:**\n   - Với `covariance_type=\"full\"`, `BIC` giảm dần từ `2786.53` (`K=2`) xuống `1625.23` (`K=4`), chạm đáy toàn cục ở `K=6` (`BIC = 1042.76`) rồi tăng ngược lên `1093.85` ở `K=7`.\n   - Trong khi đó, `AIC` tiếp tục giảm tới `K=7` (`AIC = 655.53` so với `667.66` ở `K=6`) do án phạt độ phức tạp yếu hơn `BIC`. Điều này minh họa trực tiếp lý do ưu tiên `BIC` khi muốn tránh chia vụn quá nhiều cụm.\n3. **Mâu thuẫn thú vị giữa chỉ số hình học và xác suất tại `K=4`:**\n   - `KMeans (k=4)`: `Silhouette = 0.4410`, `Davies-Bouldin = 0.8266`, `Calinski-Harabasz = 526.52`.\n   - `Agglomerative (ward, k=4)`: `Silhouette = 0.4428`, `Davies-Bouldin = 0.8283`, `Calinski-Harabasz = 503.48`.\n   - `GMM (tied, k=4)`: đạt **`Davies-Bouldin = 0.8078` (thấp nhất, tốt nhất toàn bảng)** cùng `Silhouette = 0.4427`.\n   - `GMM (full, k=4)`: `Silhouette = 0.3916` và `Davies-Bouldin = 0.9058` trông thấp hơn một chút so với K-Means vì các cụm elip kéo dài có khoảng cách Euclid tới mép cụm khác gần hơn, dù xác suất log-likelihood khớp dữ liệu cao hơn nhiều.\n4. **Độ ổn định và khách hàng giao thoa trên RFM (`K=4, full`):**\n   - Chạy qua 5 seed khác nhau đạt `Mean ARI = 0.9824` (`min = 0.9387`), chứng tỏ phân hoạch 4 cụm rất bền vững.\n   - Chỉ có `12/500` khách hàng (`2.4%`) rơi vào vùng giao thoa `P_max < 0.80`, tiêu biểu như `KH1075` (`recency=70, freq=4, monetary=8.83tr`) chỉ đạt `max_prob = 0.5121` (nằm đúng ranh giới giữa hai phân khúc).\n\n## AI Coding Practice\n\nPrompt giao việc chuẩn cho AI coding assistant thực hiện chọn mô hình GMM và đánh giá không nhãn:\n\n```text\nTôi có dữ liệu khách hàng datasets/customer_rfm.csv với 4 cột số [recency_days, frequency, monetary_million, avg_basket].\nHãy viết script Python dùng scikit-learn và matplotlib:\n1. Chuẩn hóa 4 cột bằng StandardScaler().\n2. Duyệt GaussianMixture với covariance_type trong [\"spherical\", \"diag\", \"tied\", \"full\"] và n_components từ 2 đến 7 (n_init=5, reg_covar=1e-5, random_state=42), tính BIC, AIC, silhouette_score và davies_bouldin_score.\n3. Vẽ biểu đồ BIC theo K cho 4 covariance_type và chọn cấu hình tối ưu theo BIC.\n4. Tại K=4, so sánh KMeans, AgglomerativeClustering(ward), GMM(tied) và GMM(full) theo Silhouette, Davies-Bouldin và Calinski-Harabasz; sau đó lọc các khách hàng có max(predict_proba) < 0.80 và kiểm tra ARI qua 5 random_state.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Có chạy `StandardScaler` trước `GaussianMixture` và không đưa `customer_id` vào dữ liệu fit không?\n- [ ] Có đặt `n_init >= 5` và `reg_covar >= 1e-6` (hoặc `1e-5`) để tránh hội tụ xấu hoặc lỗi ma trận hiệp phương sai suy biến không?\n- [ ] Code có chọn cực tiểu (`idxmin()`) cho `BIC`, `AIC` và `davies_bouldin_score` (thay vì nhầm sang `idxmax()`) và chọn cực đại cho `silhouette_score` không?\n- [ ] Khi đánh giá khi thiếu nhãn thật, tác giả có kiểm tra thêm độ ổn định cụm qua nhiều hạt giống hoặc phân mẫu thay vì chỉ nhìn một con số Silhouette đơn lẻ không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nThuật toán **EM cho Gaussian Mixture Model** tối đa hóa hàm log-likelihood biên $\\ln p(X \\mid \\pi, \\mu, \\Sigma) = \\sum_{i=1}^n \\ln \\sum_{k=1}^K \\pi_k \\mathcal{N}(x_i \\mid \\mu_k, \\Sigma_k)$ thông qua cực tiểu hóa cận dưới ELBO (Evidence Lower Bound). Ở mỗi bước lặp, cập nhật pha **M** tính ra tham số giải tích đóng từ tổng trách nhiệm mềm $N_k = \\sum_{i=1}^n \\gamma_{ik}$:\n\n$$\n\\mu_k^{\\text{new}} = \\frac{1}{N_k}\\sum_{i=1}^{n} \\gamma_{ik} x_i, \\qquad \\Sigma_k^{\\text{new}} = \\frac{1}{N_k}\\sum_{i=1}^{n} \\gamma_{ik} (x_i - \\mu_k^{\\text{new}})(x_i - \\mu_k^{\\text{new}})^\\top + \\epsilon_{\\text{reg}} I, \\qquad \\pi_k^{\\text{new}} = \\frac{N_k}{n}\n$$\n\nTrong `scikit-learn`, `GaussianMixture.bic(X)` và `aic(X)` được định nghĩa với $p$ là tổng số tham số tự do (phụ thuộc mạnh vào `covariance_type`, với `full` là $K\\frac{d(d+1)}{2} + Kd + (K-1)$):\n\n$$\n\\text{AIC} = -2\\ln\\hat{L} + 2p, \\qquad \\text{BIC} = -2\\ln\\hat{L} + p\\ln(n)\n$$\n\nNgoài BIC/AIC, **Davies-Bouldin Index** đánh giá hình học nội cụm mà không cần nhãn bằng trung bình độ chồng lấn tệ nhất giữa từng cụm $i$ và cụm giống nó nhất $j \\neq i$:\n\n$$\n\\text{DB} = \\frac{1}{K}\\sum_{i=1}^{K}\\max_{j \\neq i}\\frac{s_i + s_j}{d(\\mu_i, \\mu_j)}\n$$\n\nTrong đó $s_i$ là khoảng cách trung bình các điểm cụm $i$ tới tâm $\\mu_i$, nên $\\text{DB}$ càng gần `0` cho thấy các cụm càng gọn và tâm cụm càng tách xa nhau.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *2.1 Gaussian mixture models (`GaussianMixture`)* và *2.3.11 Clustering performance evaluation (`silhouette_score`, `davies_bouldin_score`, `calinski_harabasz_score`)*.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 12 (Unsupervised Learning).\n- Christopher M. Bishop (2006), *Pattern Recognition and Machine Learning*, Chương 9: Mixture Models and EM."
+  },
+  "tierHeadings": {
+    "quick": [
+      {
+        "level": 2,
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
+      }
+    ],
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      }
+    ],
+    "deep": [
+      {
+        "level": 2,
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
+      }
+    ]
+  },
+  "readingStats": {
+    "quickWords": 1088,
+    "summaryWords": 162,
+    "practiceWords": 689,
+    "deepWords": 274,
+    "defaultWords": 1250,
+    "totalWords": 2213,
+    "quickMinutes": 8,
+    "practiceMinutes": 13,
+    "deepMinutes": 3
+  },
+  "diagramUrl": "diagrams/uns-03.svg",
+  "quizzes": [
+    {
+      "id": "uns-03-q1",
+      "type": "single_choice",
+      "question": "Khi phân cụm dữ liệu hình elip kéo dài nghiêng chéo nhau, vì sao `GaussianMixture(covariance_type='full')` vượt trội `KMeans` (`ARI = 0.9474` vs `0.0554`)?",
+      "options": [
+        "Vì `GMM` gán cho mỗi cụm một ma trận hiệp phương sai $\\Sigma_k$ riêng biệt, cho phép mô hình hóa hình dáng elip nghiêng và độ rộng khác nhau",
+        "Vì `GMM` không cần chuẩn hóa dữ liệu trước khi chạy",
+        "Vì `KMeans` luôn chia dữ liệu thành tối đa 2 cụm",
+        "Vì `GMM` sử dụng nhãn thật `y` trong lúc chạy thuật toán EM"
+      ],
+      "correctAnswer": 0,
+      "explanation": "K-Means ngầm giả định mọi cụm là hình cầu cùng phương sai theo khoảng cách Euclid; khi các chiều tương quan tạo cụm elip nghiêng, `covariance_type='full'` ước lượng trực tiếp hướng xoay của từng elip."
+    },
+    {
+      "id": "uns-03-q2",
+      "type": "true_false",
+      "question": "Khi dùng tiêu chí `BIC` hoặc `AIC` để chọn số thành phần $K$ cho `GaussianMixture`, giá trị `BIC` hoặc `AIC` càng lớn chứng tỏ mô hình càng tốt.",
+      "correctAnswer": false,
+      "explanation": "Sai. Trong `scikit-learn`, `gmm.bic(X)` và `gmm.aic(X)` tính theo công thức $-2\\ln\\hat{L} + \\text{penalty}$, nên mô hình tốt nhất tương ứng với giá trị **nhỏ nhất** (`argmin`)."
+    },
+    {
+      "id": "uns-03-q3",
+      "type": "single_choice",
+      "question": "Trên `customer_rfm.csv` tại `K=4`, vì sao `GMM (full)` có `Silhouette = 0.3916` thấp hơn `KMeans` (`0.4410`) dù phân phối xác suất khớp dữ liệu tốt?",
+      "options": [
+        "Vì `GaussianMixture` bị lỗi hội tụ khi `K=4`",
+        "Vì hệ số `Silhouette` dùng khoảng cách Euclid nên thiên vị các cụm hình cầu gọn như K-Means hơn các cụm elip kéo dài",
+        "Vì `Silhouette` luôn âm khi dữ liệu có 4 chiều",
+        "Vì `predict_proba` làm thay đổi tọa độ dữ liệu gốc"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Silhouette đo khoảng cách Euclid thuần túy nên ưu ái các phân hoạch lồi hình cầu; khi đánh giá cụm elip hoặc không có nhãn thật, phải kết hợp thêm `BIC`, `Davies-Bouldin` và kiểm tra độ ổn định cụm."
+    },
+    {
+      "id": "uns-03-q4",
+      "type": "code_output",
+      "question": "Một khách hàng có vector xác suất mềm từ `gmm.predict_proba` là `[0.483, 0.517, 0.0]`. Kết quả của `predict` (nhãn cứng) và kiểm tra điểm ranh giới `< 0.80` là gì?\n```python\nimport numpy as np\np = np.array([0.483, 0.517, 0.0])\nlabel = int(np.argmax(p))\nis_border = bool(np.max(p) < 0.80)\nprint(label, is_border)\n```",
+      "options": [
+        "0 True",
+        "1 False",
+        "1 True",
+        "2 False"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Xác suất lớn nhất nằm ở chỉ số `1` (`0.517`) nên `predict` gán nhãn `1`, nhưng vì `0.517 < 0.80` nên khách hàng này nằm ở vùng ranh giới giao thoa cần lưu ý."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "uns-03-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích mô hình GMM và các thước đo không nhãn",
+      "dataset": "datasets/customer_rfm.csv",
+      "prompt": "Đọc đoạn code `GaussianMixture` và hoàn thiện hàm `analyze_gmm_eval_code()` trả về 4 khóa:\n1. `'bic_direction'`: Chiều tối ưu của `gmm.bic(X)` (`'Thấp hơn là tốt hơn'`).\n2. `'soft_prob_method'`: Tên phương thức lấy ma trận xác suất mềm thuộc từng cụm (`'predict_proba'`).\n3. `'most_flexible_cov'`: Giá trị `covariance_type` linh hoạt nhất cho cụm elip nghiêng khác độ rộng (`'full'`).\n4. `'davies_bouldin_direction'`: Chiều tối ưu của `davies_bouldin_score` (`'Thấp hơn là tốt hơn (cụm gọn và tách xa nhau)'`).",
+      "starterCode": "# Đoạn code cần đọc:\n# gmm = GaussianMixture(n_components=4, covariance_type=\"full\", n_init=5, reg_covar=1e-5, random_state=42).fit(X_sc)\n# probs = gmm.predict_proba(X_sc)\n# bic_val = gmm.bic(X_sc)\n# db_val = davies_bouldin_score(X_sc, gmm.predict(X_sc))\n\ndef analyze_gmm_eval_code() -> dict:\n    return {\n        \"bic_direction\": \"\",\n        \"soft_prob_method\": \"\",\n        \"most_flexible_cov\": \"\",\n        \"davies_bouldin_direction\": \"\",\n    }\n\nprint(analyze_gmm_eval_code())",
+      "sampleInput": "Đoạn code GaussianMixture + BIC + predict_proba + davies_bouldin_score",
+      "sampleOutput": "{'bic_direction': 'Thấp hơn là tốt hơn', 'soft_prob_method': 'predict_proba', 'most_flexible_cov': 'full', 'davies_bouldin_direction': 'Thấp hơn là tốt hơn (cụm gọn và tách xa nhau)'}",
+      "hints": [
+        "Cả `BIC` và `Davies-Bouldin` đều tối ưu khi giá trị càng nhỏ.",
+        "Hàm xuất xác suất mềm hậu nghiệm trong scikit-learn luôn là `predict_proba`."
+      ],
+      "solution": "def analyze_gmm_eval_code() -> dict:\n    return {\n        \"bic_direction\": \"Thấp hơn là tốt hơn\",\n        \"soft_prob_method\": \"predict_proba\",\n        \"most_flexible_cov\": \"full\",\n        \"davies_bouldin_direction\": \"Thấp hơn là tốt hơn (cụm gọn và tách xa nhau)\",\n    }",
+      "explanation": "Nắm chắc chiều tối ưu của BIC và Davies-Bouldin (càng thấp càng tốt) giúp tránh đảo ngược dấu khi chọn $K$ tự động trong vòng lặp.",
+      "rubric": [
+        "Xác định đúng chiều tối ưu của BIC và Davies-Bouldin.",
+        "Gọi đúng tên phương thức predict_proba và covariance_type='full'."
+      ]
+    },
+    {
+      "id": "uns-03-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Thử nghiệm covariance_type='tied' trên RFM",
+      "dataset": "datasets/customer_rfm.csv",
+      "prompt": "Viết hàm `run_gmm_tied_rfm(df)` chuẩn hóa 4 cột RFM bằng `StandardScaler()`, rồi huấn luyện `GaussianMixture(n_components=4, covariance_type='tied', n_init=5, reg_covar=1e-5, random_state=42)`. Trả về `bic` (2 chữ số), `silhouette` (4 chữ số) và `davies_bouldin` (4 chữ số).",
+      "starterCode": "import pandas as pd\nfrom sklearn.metrics import davies_bouldin_score, silhouette_score\nfrom sklearn.mixture import GaussianMixture\nfrom sklearn.preprocessing import StandardScaler\n\ndef run_gmm_tied_rfm(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(run_gmm_tied_rfm(df))",
+      "sampleInput": "datasets/customer_rfm.csv (500 dòng)",
+      "sampleOutput": "{'bic': 3638.5, 'silhouette': 0.4427, 'davies_bouldin': 0.8078}",
+      "hints": [
+        "Chuẩn hóa 4 cột `['recency_days', 'frequency', 'monetary_million', 'avg_basket']` trước khi gọi `GaussianMixture`.",
+        "Dùng `gmm.bic(X_sc)` và `labels = gmm.predict(X_sc)` để truyền vào `silhouette_score` và `davies_bouldin_score`."
+      ],
+      "solution": "def run_gmm_tied_rfm(df: pd.DataFrame) -> dict[str, float]:\n    X_sc = StandardScaler().fit_transform(df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]])\n    gmm = GaussianMixture(n_components=4, covariance_type=\"tied\", n_init=5, reg_covar=1e-5, random_state=42).fit(X_sc)\n    labels = gmm.predict(X_sc)\n    return {\n        \"bic\": round(float(gmm.bic(X_sc)), 2),\n        \"silhouette\": round(float(silhouette_score(X_sc, labels)), 4),\n        \"davies_bouldin\": round(float(davies_bouldin_score(X_sc, labels)), 4),\n    }",
+      "explanation": "Cấu hình `covariance_type='tied'` chia sẻ chung một ma trận hiệp phương sai giữa 4 cụm, đạt `Davies-Bouldin = 0.8078` rất gọn gàng và `Silhouette = 0.4427`.",
+      "rubric": [
+        "Chuẩn hóa dữ liệu trước khi fit GMM.",
+        "Truyền đúng covariance_type='tied', n_init=5, reg_covar=1e-5.",
+        "Tính chính xác bic, silhouette và davies_bouldin."
+      ]
+    },
+    {
+      "id": "uns-03-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi chọn cực đại BIC và cấu hình GMM kém ổn định",
+      "dataset": "datasets/customer_rfm.csv",
+      "prompt": "Đoạn code tìm số cụm tối ưu `K` trong `[2..6]` cho `GaussianMixture(covariance_type='full')` mắc 3 lỗi: (1) chọn `K` có `BIC` lớn nhất thay vì nhỏ nhất, (2) đặt `n_init=1` dễ kẹt cực tiểu, và (3) quên chuẩn hóa `StandardScaler`. Hãy sửa lại hàm `fixed_gmm_bic_search(df)` với `StandardScaler`, `n_init=5, reg_covar=1e-5, random_state=42` và chọn đúng `argmin` BIC, trả về `best_k` và `best_bic`.",
+      "starterCode": "# CẢNH BÁO: CODE CHỌN NGƯỢC CHIỀU BIC VÀ THIẾU SCALER\nimport pandas as pd\nfrom sklearn.mixture import GaussianMixture\nfrom sklearn.preprocessing import StandardScaler\n\n# Buggy:\n# if bic > best_bic: best_bic, best_k = bic, k\n\ndef fixed_gmm_bic_search(df: pd.DataFrame) -> dict[str, object]:\n    # Viết bản sửa lỗi tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(fixed_gmm_bic_search(df))",
+      "sampleInput": "datasets/customer_rfm.csv (500 dòng)",
+      "sampleOutput": "{'best_k': 6, 'best_bic': 1042.76}",
+      "hints": [
+        "Khởi tạo `best_bic = float('inf')` và cập nhật khi `bic < best_bic`.",
+        "Dùng `StandardScaler().fit_transform(...)` cho 4 cột RFM."
+      ],
+      "solution": "def fixed_gmm_bic_search(df: pd.DataFrame) -> dict[str, object]:\n    X_sc = StandardScaler().fit_transform(df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]])\n    best_k, best_bic = -1, float(\"inf\")\n    for k in range(2, 7):\n        gmm = GaussianMixture(n_components=k, covariance_type=\"full\", n_init=5, reg_covar=1e-5, random_state=42).fit(X_sc)\n        bic = float(gmm.bic(X_sc))\n        if bic < best_bic:\n            best_bic, best_k = bic, k\n    return {\"best_k\": best_k, \"best_bic\": round(best_bic, 2)}",
+      "explanation": "Đảo đúng chiều tìm cực tiểu `bic < best_bic` kết hợp `StandardScaler` và `n_init=5` giúp tìm đúng `best_k = 6` với `BIC = 1042.76`.",
+      "rubric": [
+        "Áp dụng StandardScaler trước khi duyệt K.",
+        "Chọn đúng cực tiểu BIC (bic < best_bic).",
+        "Đặt n_init=5 và reg_covar=1e-5 cho GMM."
+      ]
+    },
+    {
+      "id": "uns-03-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Đếm khách hàng vùng giao thoa và kiểm chứng ổn định cụm",
+      "dataset": "datasets/customer_rfm.csv",
+      "prompt": "Khi không có nhãn thật, viết hàm `evaluate_gmm_soft_and_stability(df)` trên 4 cột RFM đã chuẩn hóa để: (1) huấn luyện `GaussianMixture(n_components=4, covariance_type='full', n_init=5, reg_covar=1e-5)` với hai hạt giống `random_state=42` và `random_state=101`; (2) đếm số khách hàng vùng giao thoa có `max(predict_proba) < 0.80` từ mô hình `seed=42`; và (3) đo `adjusted_rand_score` giữa hai lần chạy khác seed. Trả về `ambiguous_count` và `seed_ari`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.metrics import adjusted_rand_score\nfrom sklearn.mixture import GaussianMixture\nfrom sklearn.preprocessing import StandardScaler\n\ndef evaluate_gmm_soft_and_stability(df: pd.DataFrame) -> dict[str, float]:\n    # Kiểm tra soft probability và độ ổn định qua 2 random_state\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(evaluate_gmm_soft_and_stability(df))",
+      "sampleInput": "datasets/customer_rfm.csv (500 dòng)",
+      "sampleOutput": "{'ambiguous_count': 12, 'seed_ari': 1.0}",
+      "hints": [
+        "Lấy `max_probs = np.max(g1.predict_proba(X_sc), axis=1)` rồi đếm `int(np.sum(max_probs < 0.80))`.",
+        "So sánh nhãn `g1.predict(X_sc)` và `g2.predict(X_sc)` qua `adjusted_rand_score`."
+      ],
+      "solution": "def evaluate_gmm_soft_and_stability(df: pd.DataFrame) -> dict[str, float]:\n    X_sc = StandardScaler().fit_transform(df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]])\n    g1 = GaussianMixture(n_components=4, covariance_type=\"full\", n_init=5, reg_covar=1e-5, random_state=42).fit(X_sc)\n    g2 = GaussianMixture(n_components=4, covariance_type=\"full\", n_init=5, reg_covar=1e-5, random_state=101).fit(X_sc)\n    max_probs = np.max(g1.predict_proba(X_sc), axis=1)\n    return {\n        \"ambiguous_count\": int(np.sum(max_probs < 0.80)),\n        \"seed_ari\": round(float(adjusted_rand_score(g1.predict(X_sc), g2.predict(X_sc))), 4),\n    }",
+      "explanation": "Độ đồng thuận giữa hai hạt giống đạt `ARI = 1.0` chứng tỏ nghiệm rất ổn định, đồng thời xác suất mềm phát hiện đúng `12` khách hàng nằm ở ranh giới dưới `80%` độ tin cậy.",
+      "rubric": [
+        "Dùng predict_proba để tìm nhóm ranh giới (< 0.80).",
+        "Kiểm chứng độ ổn định qua 2 random_state bằng ARI.",
+        "Chuẩn hóa đúng 4 cột RFM."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

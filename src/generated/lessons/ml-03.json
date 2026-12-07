@@ -1,173 +1,291 @@
 {
   "id": "ml-03",
   "slug": "linear-regression",
-  "course": "machine-learning",
-  "order": 3,
-  "title": "Hồi quy tuyến tính",
+  "course": "ml-fundamentals",
+  "order": 2,
+  "title": "Hồi quy tuyến tính (Linear Regression)",
   "englishTitle": "Linear Regression",
   "difficulty": "beginner",
   "estimatedMinutes": 14,
   "prerequisites": [
-    "fnd-04",
-    "fnd-05",
     "ml-01",
     "ml-02"
   ],
   "tags": [
     "regression",
     "ols",
-    "mse"
+    "mae",
+    "rmse",
+    "r2",
+    "statsmodels"
   ],
   "sources": [
     "islp",
-    "mml",
     "sklearn",
+    "statsmodels-docs",
     "mlcb"
+  ],
+  "libraries": [
+    "pandas",
+    "scikit-learn",
+    "matplotlib",
+    "statsmodels"
+  ],
+  "objectives": [
+    "Xây dựng Pipeline hồi quy dự đoán giá nhà từ dữ liệu bảng bằng pandas và scikit-learn.",
+    "Đọc và giải thích hệ số (coef_), phần dư (residuals), MAE, MSE, RMSE và R^2.",
+    "Kiểm tra giả định, phát hiện đa cộng tuyến với statsmodels và so sánh với Ridge/Lasso/Random Forest."
   ],
   "playground": "linear-regression",
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Đây là gì?** Hồi quy tuyến tính (Linear Regression) là mô hình học có giám sát dự đoán biến mục tiêu số thực bằng tổ hợp tuyến tính các đặc trưng đầu vào cộng hệ số chặn.\n\n**Dùng để làm gì?** Giải quyết các bài toán định lượng như dự đoán giá nhà theo diện tích và số phòng, đồng thời diễn giải trực tiếp tác động của từng đặc trưng qua trọng số $w_j$.\n\n**Bản chất hoạt động:** Phương pháp Bình phương tối thiểu (OLS) tìm siêu phẳng làm tổng bình phương các phần dư $y^{(i)} - \\hat{y}^{(i)}$ nhỏ nhất. Thay vì nghịch đảo $(\\tilde{X}^\\top \\tilde{X})^{-1}$ dễ mất ổn định số học, trên máy tính ta **giải trực tiếp bằng phân rã SVD** (`np.linalg.lstsq`).\n\n![Sơ đồ minh họa Hồi quy tuyến tính OLS và giải SVD bằng lstsq](/diagrams/ml-03.svg)\n\n**Quan sát hình:** Khối 1 vẽ 4 điểm dữ liệu, đường khớp `y_hat = 1.4x + 0.5` và các đoạn phần dư đỏ có tổng bằng 0 (`MSE = 0.05`, `R^2 = 0.98`). Khối 2 minh họa ghép cột 1 tạo `X_aug = [1, X]` rồi giải bằng `lstsq (SVD)`. Khối 3 cho thấy `inv(X_aug.T @ X_aug)` bình phương số điều kiện thành `kappa(X)^2`, còn SVD giữ bậc 1.\n\n**Công thức quan trọng nhất:** Với ma trận thiết kế $\\tilde{X} = [\\mathbf{1}_n, X]$ và $\\theta = [b, w^\\top]^\\top$, mô hình cực tiểu hóa hàm mất mát MSE:\n\n$$\nL(\\theta) = \\frac{1}{n} \\lVert y - \\tilde{X}\\theta \\rVert_2^2, \\qquad \\tilde{X}^\\top \\tilde{X} \\theta = \\tilde{X}^\\top y\n$$\n\nHàm mất mát lồi bậc hai nên có cực tiểu toàn cục; khi có hệ số chặn $b$, đường khớp luôn đi qua $(\\bar{x}, \\bar{y})$ và giữ tổng phần dư bằng 0.\n\n**Khi nào nên sử dụng?** Làm mô hình cơ sở ưu tiên cho hồi quy cỡ vừa cần tốc độ cao và giải thích rõ. Tránh dùng trực tiếp khi dữ liệu cong phi tuyến (`ml-05`), khi `n, d` quá lớn làm SVD tốn RAM (`ml-04`), hoặc khi đa cộng tuyến nặng cần Ridge/Lasso (`ml-16`).\n\n**Ví dụ đơn giản nhất:** Với 4 điểm `(1, 2), (2, 3), (3, 5), (4, 6)`, `lstsq` tìm được $\\hat{y} = 1.4x + 0.5$. Dự đoán `[1.9, 3.3, 4.7, 6.1]` cho phần dư `[+0.1, -0.3, +0.3, -0.1]` (tổng bằng `0`), `MSE = 0.05`, `RMSE = 0.2236` và $R^2 = 0.98$.",
-    "core": "## Cơ chế hoạt động\n\nTiếp nối biểu diễn ma trận và đạo hàm (`fnd-04`, `fnd-05`) cùng quy trình chia tập chống rò rỉ dữ liệu (`ml-01`, `ml-02`), Hồi quy tuyến tính OLS dựa trên bốn giả định chính: kỳ vọng đầu ra tuyến tính theo tham số, các mẫu độc lập nhau, phương sai nhiễu đồng nhất theo đầu vào (homoscedasticity) và các cột đặc trưng không đa cộng tuyến hoàn hảo nếu cần nghiệm trọng số duy nhất.\n\nQuy trình chuẩn gồm năm bước:\n\n1. **Chuẩn bị ma trận dữ liệu**: Kiểm tra `X_train` có kích thước `(n, d)` không chứa `NaN` và `y_train` có kích thước `(n,)`.\n2. **Ghép cột hệ số chặn**: Tạo ma trận thiết kế $\\tilde{X} = [\\mathbf{1}_n, X]$ kích thước `(n, d + 1)` để gộp tham số $\\theta = [b, w_1, \\dots, w_d]^\\top$ (trong `LinearRegression(fit_intercept=True)`, thư viện tự xử lý bước này).\n3. **Giải bằng SVD (`np.linalg.lstsq`)**: Tuyệt đối không dùng `np.linalg.inv(X_aug.T @ X_aug)` vì phép nhân tạo ma trận Gram làm bình phương số điều kiện $\\kappa(\\tilde{X})^2$, khuếch đại sai số dấu phẩy động `float64` hoặc sụp đổ với lỗi `Singular matrix` khi có đặc trưng phụ thuộc tuyến tính. `np.linalg.lstsq` dùng phân rã SVD giữ nguyên độ ổn định bậc một và trả về nghiệm có chuẩn $L_2$ nhỏ nhất khi ma trận suy biến.\n4. **Suy luận**: Dự đoán trên tập mới bằng phép nhân vector hóa `y_pred = X_test @ w + b`.\n5. **Đánh giá phần dư và chỉ số**: Đo MSE, RMSE và $R^2$ trên tập kiểm tra độc lập.\n\n## Công thức cần nhớ\n\nVới ma trận thiết kế $\\tilde{X} = [\\mathbf{1}_n, X] \\in \\mathbb{R}^{n \\times (d+1)}$ và vector tham số $\\theta = [b, w^\\top]^\\top$, mô hình dự đoán $\\hat{y} = Xw + b\\mathbf{1}_n = \\tilde{X}\\theta$ và cực tiểu hóa hàm mất mát MSE, dẫn tới phương trình chuẩn (Normal Equation):\n\n$$\nL(\\theta) = \\frac{1}{n} \\lVert y - \\tilde{X}\\theta \\rVert_2^2, \\qquad \\tilde{X}^\\top \\tilde{X} \\theta = \\tilde{X}^\\top y\n$$\n\nTrong trường hợp 1 biến ($d = 1$, giả sử $\\sum (x^{(i)} - \\bar{x})^2 > 0$), nghiệm giải tích rút gọn thành:\n\n$$\nw = \\frac{\\sum_{i=1}^{n} (x^{(i)} - \\bar{x})(y^{(i)} - \\bar{y})}{\\sum_{i=1}^{n} (x^{(i)} - \\bar{x})^2}, \\qquad b = \\bar{y} - w\\bar{x}\n$$\n\nTrên máy tính, nghiệm giả nghịch đảo ổn định số học được tính trực tiếp từ phân rã SVD $\\tilde{X} = U \\Sigma V^\\top$ bằng $\\hat{\\theta} = V \\Sigma^{+} U^\\top y$ (thay vì nghịch đảo $\\tilde{X}^\\top \\tilde{X}$), trong đó $\\Sigma^+$ đảo nghịch các giá trị kỳ dị $\\sigma_k$ vượt ngưỡng `rcond` và đặt phần suy biến về 0.\n\nĐể đánh giá chất lượng mô hình trên tập kiểm tra (giả định biến mục tiêu không phải hằng số để $\\text{TSS} > 0$), ta dùng bộ ba chỉ số:\n\n$$\n\\text{RMSE} = \\sqrt{\\frac{1}{n}\\sum_{i=1}^{n}(y^{(i)} - \\hat{y}^{(i)})^2}, \\qquad R^2 = 1 - \\frac{\\sum_{i=1}^{n}(y^{(i)} - \\hat{y}^{(i)})^2}{\\sum_{i=1}^{n}(y^{(i)} - \\bar{y})^2} = 1 - \\frac{\\text{RSS}}{\\text{TSS}}\n$$\n\nTrong đó `MSE` nhạy mạnh với điểm ngoại lai do bình phương phần dư, `RMSE` đưa sai số về cùng đơn vị với `y`, còn $R^2$ đo tỷ lệ phương sai mà mô hình giải thích được so với việc đoán trung bình $\\bar{y}$ ($R^2 = 1$ là khớp hoàn hảo, $R^2 \\le 0$ trên tập kiểm tra cho thấy mô hình tệ ngang hoặc tệ hơn đoán trung bình).\n\n## Ví dụ cụ thể\n\nXét 4 điểm dữ liệu 1 chiều với `x = [1, 2, 3, 4]` và `y = [2, 3, 5, 6]`:\n\n1. **Trung bình mẫu**: $\\bar{x} = 2.5$ và $\\bar{y} = 4.0$.\n2. **Tìm tham số**: Độ lệch so với trung bình là `[-1.5, -0.5, 0.5, 1.5]` cho `x` và `[-2.0, -1.0, 1.0, 2.0]` cho `y`. Tổng tích chéo bằng $3.0 + 0.5 + 0.5 + 3.0 = 7.0$, tổng bình phương độ lệch của `x` bằng $2.25 + 0.25 + 0.25 + 2.25 = 5.0$. Suy ra $w = 7.0 / 5.0 = 1.4$ và $b = 4.0 - 1.4 \\times 2.5 = 0.5$.\n3. **Đánh giá phần dư và chỉ số**: Mô hình $\\hat{y} = 1.4x + 0.5$ cho dự đoán `[1.9, 3.3, 4.7, 6.1]`. Phần dư tương ứng là `[+0.1, -0.3, +0.3, -0.1]`, có tổng đúng bằng `0`. Tổng bình phương phần dư $\\text{RSS} = 0.01 + 0.09 + 0.09 + 0.01 = 0.20$, suy ra $\\text{MSE} = 0.20 / 4 = 0.05$ và $\\text{RMSE} = \\sqrt{0.05} \\approx 0.2236$. Với $\\text{TSS} = (-2)^2 + (-1)^2 + 1^2 + 2^2 = 10.0$, ta đạt $R^2 = 1 - 0.20 / 10.0 = 0.98$.\n\n## Code minh họa\n\nĐoạn mã cốt lõi từ `examples/machine-learning/ml-03.py` cài đặt lớp `LinearRegressionScratch` giải OLS ổn định bằng SVD:\n\n```python\nclass LinearRegressionScratch:\n    def __init__(self) -> None:\n        self.weights_: np.ndarray | None = None\n        self.intercept_: float | None = None\n\n    def fit(self, X: np.ndarray, y: np.ndarray) -> \"LinearRegressionScratch\":\n        X_arr, y_arr = np.asarray(X, dtype=np.float64), np.asarray(y, dtype=np.float64)\n        if X_arr.ndim != 2 or X_arr.shape[0] == 0 or X_arr.shape[1] == 0:\n            raise ValueError(\"X phải là ma trận 2 chiều khác rỗng với shape (n, d).\")\n        if y_arr.ndim != 1 or y_arr.shape[0] != X_arr.shape[0]:\n            raise ValueError(\"y phải là vector 1 chiều có độ dài bằng số hàng của X.\")\n        X_aug = np.hstack([np.ones((X_arr.shape[0], 1), dtype=np.float64), X_arr])\n        theta, _, _, _ = np.linalg.lstsq(X_aug, y_arr, rcond=None)\n        self.intercept_, self.weights_ = float(theta[0]), theta[1:]\n        return self\n\n    def predict(self, X: np.ndarray) -> np.ndarray:\n        return np.asarray(X, dtype=np.float64) @ self.weights_ + self.intercept_\n```\n\n- **Ghép cột bias và gọi SVD**: `np.linalg.lstsq(X_aug, y_arr, rcond=None)` tách `theta[0]` thành `intercept_` và `theta[1:]` thành `weights_` mà không cần nhân `X_aug.T @ X_aug`.\n- **Khớp hoàn toàn `scikit-learn`**: Trên bài toán hồi quy 3 đặc trưng (`n = 120`), sai lệch tham số lớn nhất giữa bản NumPy và `LinearRegression(fit_intercept=True)` chỉ là `9.77e-15` (`RMSE = 0.5316, R^2 = 0.9963`).\n- **Kiểm chứng ổn định số học**: Trong hàm `compare_numerical_stability` với hai cột gần phụ thuộc tuyến tính (`eps = 1e-8`), `cond(X_aug) = 1.611e+08` nhưng `cond(X_aug.T @ X_aug)` vọt lên `4.644e+15`. Phương pháp `inv` cho sai số tham số `7.20e-02`, còn `lstsq` đạt `3.19e-09` với chuẩn phần dư `8.01e-15`.\n\nXem toàn bộ thí nghiệm ổn định số học, tính chỉ số hồi quy và đầu ra đã kiểm chứng trong script `examples/machine-learning/ml-03.py` và notebook `notebooks/machine-learning/ml-03.ipynb` bên dưới.\n\n## Khi nào nên sử dụng?\n\nHồi quy tuyến tính là mô hình cơ sở (baseline) ưu tiên hàng đầu cho bài toán dự đoán số thực cần tốc độ nhanh và khả năng diễn giải trực tiếp tác động của từng đặc trưng qua $w_j$. Ngay cả khi dữ liệu hơi cong, biến đổi logarit hoặc thêm đặc trưng tương tác vẫn giúp mô hình tuyến tính hoạt động rất tốt.\n\nNgược lại, khi `n` và `d` quá lớn khiến phân rã SVD có chi phí $O(n d^2)$ tốn nhiều RAM, hãy chuyển sang tối ưu lặp Gradient Descent (`ml-04`). Nếu quan hệ phi tuyến mạnh hoặc đặc trưng đa cộng tuyến cần ép nhỏ trọng số, hãy kết hợp hồi quy đa thức (`ml-05`) hoặc điều chuẩn Ridge/Lasso (`ml-16`).\n\n## Sai lầm thường gặp\n\n- **Giải phương trình chuẩn bằng `np.linalg.inv(X.T @ X)`**: Bình phương số điều kiện ma trận làm mất chữ số có nghĩa hoặc gây lỗi ma trận suy biến.\n- **Quên cột hệ số chặn `b`**: Ép siêu phẳng đi qua gốc tọa độ làm sai lệch dự đoán và phá vỡ tính chất tổng phần dư bằng 0.\n- **So sánh độ lớn $\\lvert w_j \\rvert$ khi các đặc trưng khác thang đo**: Cần chuẩn hóa đặc trưng (`StandardScaler`) nếu muốn diễn giải mức độ ảnh hưởng tương đối giữa các cột có đơn vị khác nhau.\n- **Nhầm `rcond=-1` cũ hoặc để `y` shape `(n, 1)`**: Luôn truyền `rcond=None` trong NumPy mới và giữ `y` là vector 1 chiều `(n,)`.\n- **Đánh đồng tương quan tuyến tính với nhân quả**: Trọng số lớn chỉ phản ánh liên hệ thống kê có điều kiện trên dữ liệu quan sát, không chứng minh quan hệ nguyên nhân - kết quả.",
-    "summary": "## Kiến thức cần nhớ\n\n- Hồi quy tuyến tính OLS dự đoán $\\hat{y} = Xw + b\\mathbf{1}_n$ bằng cách cực tiểu hóa MSE trên tập huấn luyện.\n- Miễn là mô hình có hệ số chặn $b$, tổng phần dư trên tập huấn luyện luôn bằng 0 và vector phần dư trực giao với mọi cột của $\\tilde{X}$.\n- Luôn dùng `np.linalg.lstsq(..., rcond=None)` (SVD) hoặc `LinearRegression` của `scikit-learn`, tuyệt đối tránh `np.linalg.inv(X.T @ X)`.\n- Bộ ba đánh giá chuẩn là MSE, RMSE (cùng đơn vị với `y`) và $R^2$ (tỷ lệ phương sai giải thích được).",
-    "deep": "## Đào sâu: Chứng minh phương trình chuẩn và số điều kiện SVD\n\nVì hàm mất mát $L(\\theta) = \\frac{1}{n}(y - \\tilde{X}\\theta)^\\top (y - \\tilde{X}\\theta)$ là hàm lồi bậc hai theo $\\theta$, điểm cực tiểu toàn cục thỏa mãn $\\nabla_\\theta L(\\theta) = 0$:\n\n$$\n\\nabla_\\theta L(\\theta) = \\frac{2}{n} \\tilde{X}^\\top (\\tilde{X}\\theta - y) = 0 \\implies \\tilde{X}^\\top \\tilde{X} \\theta = \\tilde{X}^\\top y\n$$\n\nVì cột đầu tiên của $\\tilde{X}$ là vector $\\mathbf{1}_n$, phương trình đầu tiên trong hệ $\\tilde{X}^\\top(\\tilde{X}\\theta - y) = 0$ chính là $\\mathbf{1}_n^\\top (\\hat{y} - y) = 0$, chứng minh tổng các phần dư trên tập huấn luyện luôn bằng 0 và vector phần dư $e = y - \\hat{y}$ trực giao với không gian cột của $\\tilde{X}$.\n\nĐể thấy vì sao `inv(X.T @ X)` mất ổn định số học, xét phân rã SVD thu gọn của ma trận thiết kế $\\tilde{X} = U \\Sigma V^\\top$, với $U^\\top U = I$, $V^\\top V = V V^\\top = I$ và các giá trị kỳ dị $\\sigma_1 \\ge \\sigma_2 \\ge \\dots \\ge \\sigma_r > 0$. Số điều kiện của $\\tilde{X}$ là $\\kappa(\\tilde{X}) = \\sigma_1 / \\sigma_r$. Khi nhân ma trận Gram:\n\n$$\n\\tilde{X}^\\top \\tilde{X} = V \\Sigma U^\\top U \\Sigma V^\\top = V \\Sigma^2 V^\\top\n$$\n\nCác giá trị kỳ dị (và trị riêng) của $\\tilde{X}^\\top \\tilde{X}$ trở thành $\\sigma_k^2$, dẫn tới số điều kiện $\\kappa(\\tilde{X}^\\top \\tilde{X}) = \\sigma_1^2 / \\sigma_r^2 = \\kappa(\\tilde{X})^2$. Nếu hai đặc trưng gần tỷ lệ thuận với nhau làm $\\kappa(\\tilde{X}) \\approx 10^8$, thì $\\kappa(\\tilde{X}^\\top \\tilde{X}) \\approx 10^{16}$, vượt quá độ chính xác khoảng 16 chữ số thập phân của `float64` và phá hủy nghiệm nghịch đảo. Ngược lại, SVD tính trực tiếp $\\hat{\\theta} = V \\Sigma^+ U^\\top y$ chỉ chịu số điều kiện $\\kappa(\\tilde{X})$ bậc một và tự động đặt $1/\\sigma_k \\mapsto 0$ cho các thành phần suy biến để trả về nghiệm chuẩn nhỏ nhất.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 3: Linear Regression.\n- Marc Peter Deisenroth, A. Aldo Faisal, Cheng Soon Ong (nguồn `mml`), *Mathematics for Machine Learning*, Chương 9: Linear Regression.\n- scikit-learn Developers (nguồn `sklearn`), *User Guide: 1.1.1 Ordinary Least Squares* (`sklearn.linear_model.LinearRegression`).\n- Vũ Hữu Tiệp (nguồn `mlcb`), *Machine Learning cơ bản*, Bài 3: Linear Regression."
+    "quick": "## Bài toán thực tế\n\nMột nền tảng bất động sản cần ước lượng giá bán căn hộ và nhà phố (tính theo tỷ đồng) từ tin đăng của chủ nhà dựa trên `housing_prices.csv` (`600` căn nhà tại TP.HCM gồm diện tích `area_m2`, số phòng ngủ/vệ sinh, khoảng cách tới trung tâm `distance_km`, tuổi nhà, tầng, quận và tình trạng nhà). Dữ liệu thực tế này có ô bị thiếu (`12` ô ở `distance_km`, `18` ô ở `house_age`), chứa cả biến số lẫn biến chữ (`district`, `condition`) và có vài căn biệt thự diện tích lớn (`250 m^2`, giá `22.1 tỷ`). **Hồi quy tuyến tính (Linear Regression)** là điểm khởi đầu nhanh nhất giúp bạn vừa dự đoán chính xác, vừa đọc hiểu rõ từng mét vuông hay mỗi km xa trung tâm tác động bao nhiêu triệu đồng lên giá nhà.\n\n## Lý thuyết đủ dùng\n\n**Hồi quy tuyến tính** dự đoán một biến mục tiêu số thực liên tục $y$ (giá nhà) bằng tổ hợp tuyến tính các đặc trưng đầu vào $x_1, \\dots, x_d$ cộng một hệ số chặn $b$:\n\n$$\n\\hat{y} = b + w_1 x_1 + w_2 x_2 + \\dots + w_d x_d\n$$\n\n- **Simple vs Multiple Linear Regression:** *Simple* chỉ dùng đúng 1 đặc trưng (ví dụ chỉ dùng `area_m2`: $\\hat{y} = 0.0851 \\cdot \\text{area\\_m2} + 0.3040$, giải thích được `66.6%` biến thiên giá). *Multiple* dùng đồng thời nhiều đặc trưng (`area_m2`, `district`, `distance_km`, `condition`, ...) nên đẩy $R^2$ lên `96.3%`.\n- **Feature, Target, Intercept và Coefficient:** Đầu vào $X$ gọi là đặc trưng (*features*), đầu ra $y$ gọi là biến mục tiêu (*target*). `intercept_` ($b$) là mức nền khi các biến đều bằng `0` (hoặc ở mức trung bình sau khi chuẩn hóa); mỗi trọng số `coef_` ($w_j$) đo mức thay đổi trung bình của $\\hat{y}$ khi tăng $x_j$ thêm `1` đơn vị và giữ nguyên mọi cột khác.\n- **Phần dư (Residual) và trực giác OLS:** Với mỗi căn nhà thứ $i$, phần dư là $e_i = y_i - \\hat{y}_i$ (giá thật trừ giá đoán). Phương pháp Bình phương tối thiểu (Ordinary Least Squares, OLS) tìm $(w, b)$ làm **tổng bình phương phần dư** $\\sum_{i=1}^n (y_i - \\hat{y}_i)^2$ nhỏ nhất. Trong máy tính, thư viện giải ổn định bằng phân rã SVD thay vì nhân nghịch đảo trực tiếp ma trận dễ sai số.\n- **Bốn chỉ số đánh giá cần biết:**\n  - `MAE` ($\\frac{1}{n}\\sum \\lvert e_i \\rvert$): sai số tuyệt đối trung bình, cùng đơn vị tỷ đồng, ít bị kéo lệch bởi một vài căn biệt thự ngoại lai.\n  - `MSE` ($\\frac{1}{n}\\sum e_i^2$) và `RMSE` ($\\sqrt{\\text{MSE}}$): phạt nặng các dự đoán sai lớn do bình phương phần dư; `RMSE` giữ nguyên đơn vị tỷ đồng của $y$.\n  - $R^2 = 1 - \\frac{\\sum (y_i - \\hat{y}_i)^2}{\\sum (y_i - \\bar{y})^2}$: tỷ lệ phương sai của $y$ mà mô hình giải thích được so với việc đoán ngây thơ bằng trung bình $\\bar{y}$.\n\n![Sơ đồ minh họa Hồi quy tuyến tính OLS và giải SVD bằng lstsq](/diagrams/ml-03.svg)\n\n**Quan sát hình:** Nửa trái minh họa đường thẳng OLS cực tiểu hóa tổng bình phương các đoạn phần dư dọc màu đỏ; phần giữa cho thấy luồng ghép bias và giải ổn định bằng SVD trong `scikit-learn`; phần phải giải thích lý do thư viện tránh nghịch đảo trực tiếp ma trận Gram vì bình phương số điều kiện.\n\n**Giả định, hạn chế và cách chọn mô hình kế tiếp:**\n- **Hạn chế quan trọng:** OLS giả định quan hệ giữa đặc trưng và $y$ là tuyến tính cộng tính, không có đa cộng tuyến hoàn hảo giữa các cột đầu vào, phần dư không có ngoại lai quá cực đoan và phương sai nhiễu tương đối đồng đều. Nếu thiếu các biến phi tuyến hoặc có căn nhà ngoại lai vượt chuẩn chung, biểu đồ phần dư sẽ lộ rõ mẫu hình cong hoặc điểm vọt lên.\n- **Khi nào chuyển sang Ridge hoặc Lasso (`ml-16`):** Dùng `Ridge` (phạt L2) khi nhiều đặc trưng tương quan chặt với nhau (ví dụ diện tích, số phòng ngủ và số phòng tắm cùng tăng) để ổn định trọng số; dùng `Lasso` (phạt L1) khi có hàng chục cột thừa và muốn ép hệ số nhiễu về đúng `0`.\n- **Khi nào dùng mô hình khác:** Dùng `RandomForest` hoặc `LightGBM` (`ml-11`, `ml-14`) khi dữ liệu lớn, nhiều tương tác phi tuyến phức tạp; tuy nhiên lưu ý mô hình cây **không thể ngoại suy** vượt khoảng giá trị đã thấy ở tập Train tốt bằng mô hình tuyến tính.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc `housing_prices.csv`, tách đặc trưng `X` và `price_billion`, kiểm tra giá trị thiếu và đọc bảng trọng số | `pd.read_csv`, `DataFrame.isna()` | Đường dẫn CSV hoặc URL -> `DataFrame` `(600, 9)` | Quên loại cột `price_billion` khỏi `X` gây rò rỉ 100% | `Polars` khi bảng vượt vài triệu dòng |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/linear_model.html#ordinary-least-squares)) | Tách train/test, đóng gói `ColumnTransformer` + `Pipeline` chống leakage, huấn luyện và đánh giá hồi quy | `LinearRegression`, `ColumnTransformer`, `Pipeline`, `SimpleImputer`, `StandardScaler`, `OneHotEncoder`, `root_mean_squared_error`, `mean_absolute_error`, `r2_score` | `X` `(n, d)` và `y` `(n,)` -> dự đoán `y_pred` `(n,)`, thuộc tính `.coef_`, `.intercept_` | Truyền vector 1D vào `fit()` gây lỗi 2D; quên `handle_unknown=\"ignore\"` ở `OneHotEncoder`; dùng tham số `squared=False` đã bị xóa ở sklearn >= 1.6 | `Ridge`, `Lasso`, `SGDRegressor` khi số mẫu cực lớn |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ cặp biểu đồ chẩn đoán Thực tế vs Dự đoán và Phần dư vs Dự đoán | `plt.subplots`, `ax.scatter`, `ax.axhline`, `plt.close` | Vector `y_test`, `y_pred`, `residuals` -> hình ảnh kiểm tra giả định tuyến tính | Quên `plt.close(fig)` trong script/vòng lặp | `seaborn.residplot` |\n| `statsmodels` ([tài liệu](https://www.statsmodels.org/stable/regression.html)) | Suy luận thống kê: đọc `p-value`, sai số chuẩn, khoảng tin cậy và Condition Number | `sm.add_constant`, `sm.OLS(...).fit()` | Ma trận số có cột hằng số + `y` -> bảng thống kê `params`, `bse`, `pvalues`, `rsquared_adj`, `condition_number` | Quên `sm.add_constant` làm mô hình mất hệ số chặn; truyền `NaN` hoặc cột chuỗi chưa mã hóa làm `OLS` báo lỗi | `scipy.stats.linregress` (chỉ 1 biến) |\n\n## Workflow thực tế\n\nQuy trình chuẩn cho mọi bài toán hồi quy dữ liệu bảng gồm 7 bước tách bạch ranh giới chống rò rỉ dữ liệu:\n\n1. **Đọc dữ liệu và EDA nhanh:** Kiểm tra kích thước `(600, 9)`, phát hiện cột thiếu (`distance_km`, `house_age`) và phân phối giá (`1.5` đến `23.0` tỷ).\n2. **Chia Train/Test ngay lập tức (`train_test_split`):** Khóa `20%` dữ liệu (`120` căn) làm tập Test trước mọi tính toán trung vị, trung bình hay one-hot.\n3. **Đóng gói `ColumnTransformer` + `Pipeline`:** Điền thiếu (`SimpleImputer`) và chuẩn hóa (`StandardScaler`) cho biến số; điền thiếu và mã hóa (`OneHotEncoder(handle_unknown=\"ignore\")`) cho biến phân loại. Toàn bộ chỉ được `.fit()` trên `X_train`.\n4. **Huấn luyện Baseline đơn giản rồi mới tăng độ phức tạp:** Chạy `DummyRegressor` -> `Simple LinearRegression` -> `Multiple LinearRegression`.\n5. **Đánh giá và phân tích phần dư:** Đo MAE, RMSE, $R^2$ trên cả Train và Test để phát hiện overfitting, sau đó soi các mẫu có sai số lớn nhất.\n6. **Suy luận thống kê bằng `statsmodels` (khi cần giải thích sâu):** Kiểm tra biến nào thực sự có ý nghĩa thống kê (`p_value < 0.05`) và kiểm tra đa cộng tuyến (`Condition Number`).\n7. **Thử nghiệm so sánh trên cùng CV:** Đối chiếu công bằng `LinearRegression` với `Ridge`, `Lasso` và `RandomForestRegressor` qua 5-fold CV trước khi chọn mô hình cuối.",
+    "summary": "## Tổng kết nhanh\n\n- **Khi nào dùng:** Baseline hàng đầu cho dự đoán giá trị số liên tục cần tốc độ mili-giây, khả năng giải thích rõ hệ số và ngoại suy xu hướng tốt.\n- **Thư viện chuẩn:** `pandas` để đọc bảng, `scikit-learn` cho `ColumnTransformer` + `Pipeline` + `LinearRegression`, `matplotlib` để vẽ biểu đồ phần dư và `statsmodels` khi cần kiểm định `p-value`.\n- **Tham số & thuộc tính cần nhớ:** `fit_intercept=True`, `.coef_`, `.intercept_`, và luôn đặt `StandardScaler` trong `Pipeline` nếu muốn so sánh độ lớn hệ số giữa các biến khác đơn vị.\n- **Metric chuẩn:** Bộ ba `MAE` (dễ hiểu, ít nhạy ngoại lai), `RMSE` (phạt mạnh lỗi lớn, cùng đơn vị $y$) và $R^2$ (so với đoán trung bình).\n- **Lỗi cần tránh:** Tính mean/median/scaler trước khi `train_test_split`; nhầm `X` 1D thay vì 2D; quên kiểm tra phần dư để phát hiện quan hệ cong hoặc ngoại lai biệt thự.\n- **Bước tiếp theo:** Học bài `ml-16` (Ridge, Lasso, Elastic Net) để kiểm soát trọng số khi gặp đa cộng tuyến hoặc nhiều cột nhiễu.",
+    "practice": "## Giải thích code mẫu theo khối\n\nToàn bộ mã nguồn thực thi nằm tại [ml-03.py](file:///examples/ml-fundamentals/ml-03.py), chạy được cả cục bộ lẫn trên Google Colab nhờ cơ chế tự động fallback sang URL GitHub Raw khi không có file cục bộ:\n\n1. **Khối chuẩn bị dữ liệu và Pipeline (`load_housing_data`, `make_preprocessor`):** Đọc CSV bằng `pandas`, tách `NUM_COLS` (`6` cột số) và `CAT_COLS` (`district`, `condition`), rồi gom `SimpleImputer`, `StandardScaler` và `OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False)` vào `ColumnTransformer`. Nhờ vậy, khi chạy `pipe.predict(X_test)` hoặc nhận dữ liệu có quận chưa từng gặp, pipeline tự dùng thống kê của tập Train mà không bị rò rỉ hay sập lỗi.\n2. **Khối Simple vs Multiple Linear Regression (`fit_simple_and_multiple`):** Huấn luyện mô hình chỉ dùng `area_m2` làm mốc so sánh với mô hình đầy đủ 8 cột, trích `prep.get_feature_names_out()` ghép cùng `reg.coef_` để xếp hạng các yếu tố đẩy giá nhà tăng hoặc giảm mạnh nhất.\n3. **Khối phân tích phần dư và `statsmodels` (`analyze_residuals_and_statsmodels`):** Tính vector phần dư trên tập Test, lọc ra 4 căn có sai số lớn nhất để giải thích nguyên nhân, vẽ 2 biểu đồ chẩn đoán với `matplotlib` và gọi `sm.OLS` (có `sm.add_constant`) trên các biến số của tập Train để đọc `std_err`, `p_value` và `Condition Number`.\n4. **Khối so sánh đa mô hình (`compare_regression_models`):** Đặt `DummyRegressor`, `LinearRegression`, `Ridge(alpha=5.0)`, `Lasso(alpha=0.05)` và `RandomForestRegressor(n_estimators=150)` vào cùng `Pipeline` tiền xử lý, chấm 5-fold `KFold` CV trên `X_train` và đối chiếu trên `X_test`.\n\n## Đọc kết quả thực tế\n\nKhi chạy trực tiếp `examples/ml-fundamentals/ml-03.py` trên `datasets/housing_prices.csv` (`600` căn nhà, `480` Train, `120` Test), đầu ra kiểm chứng cho thấy bốn kết luận quan trọng:\n\n1. **Bước nhảy lớn từ Simple sang Multiple Linear Regression:**\n   - Chỉ dùng `area_m2`: phương trình $\\hat{y} = 0.0851 \\cdot \\text{area\\_m2} + 0.3040$ đạt Test `MAE = 1.4744`, `RMSE = 1.6951`, `R^2 = 0.6662`.\n   - Khi dùng đủ 8 cột trong `Pipeline`: Train đạt `MAE = 0.3673`, `RMSE = 0.4989`, `R^2 = 0.9714`; Test đạt `MAE = 0.3617`, `RMSE = 0.5652`, `R^2 = 0.9629`. Khoảng cách giữa Train (`0.9714`) và Test (`0.9629`) rất hẹp, chứng tỏ mô hình tổng quát tốt và **không bị overfitting**.\n2. **Ý nghĩa trọng số khi đã chuẩn hóa biến số (`StandardScaler`):**\n   - `num__area_m2 = +2.1249` và `cat__district_Quan 1 = +2.0363` là hai lực đẩy giá mạnh nhất; `cat__district_Go Vap = -1.5970` và `cat__district_Thu Duc = -1.3382` kéo giá xuống so với mặt bằng chung; `num__distance_km = -0.3727` xác nhận nhà càng xa trung tâm giá càng giảm.\n3. **Phát hiện ngoại lai qua phân tích phần dư và ý nghĩa `statsmodels`:**\n   - Phần dư Test có `mean = +0.0960`, `std = 0.5570`, `min = -1.1357`, nhưng `max` vọt lên `+4.2929`. Soi bảng `4` ca sai số lớn nhất lộ ngay thủ phạm: căn biệt thự `250.0 m^2` ở `Thu Duc` có giá thật `22.100 tỷ`, trong khi mô hình dự đoán `17.807 tỷ` (thiếu `4.293 tỷ`). Với phần lớn căn hộ thường, sai số chỉ dưới `1.14 tỷ`.\n   - Trong bảng `statsmodels OLS` trên biến số tập Train (`R^2 = 0.9216`, `Adj_R^2 = 0.9207`, `Condition Number = 386.1`): `area_m2` có `coef = +0.0735, p = 0.0000`; `bedrooms` có `coef = +0.2123, p = 0.0044`; `distance_km` có `coef = -0.3823, p = 0.0000`; và `house_age` có `coef = -0.0330, p = 0.0000` đều có ý nghĩa thống kê rất rõ; riêng `floor` đạt `p = 0.0551` nên chưa đạt ngưỡng `0.05`.\n4. **Đối chiếu 5 mô hình trên cùng 5-fold CV và Test:**\n   - `Dummy (Mean)`: `CV RMSE = 2.9234`, `Test RMSE = 2.9455`, `Test R^2 = -0.0078`.\n   - `LinearRegression`: `CV RMSE = 0.5355 +- 0.1305`, `Test MAE = 0.3617`, `Test RMSE = 0.5652`, `Test R^2 = 0.9629` (dẫn đầu).\n   - `Ridge (alpha=5.0)`: `CV RMSE = 0.5616`, `Test RMSE = 0.5912`, `Test R^2 = 0.9594` (sát nút, hữu ích nếu cần giảm phương sai khi đặc trưng đa cộng tuyến mạnh hơn).\n   - `Lasso (alpha=0.05)`: `CV RMSE = 0.6832`, `Test RMSE = 0.7378`, `Test R^2 = 0.9368` (làm co mạnh hệ số của cả các biến quan trọng nên tăng sai số).\n   - `RandomForest (150)`: `CV RMSE = 0.8821`, `Test RMSE = 0.7656`, `Test R^2 = 0.9319` (thua rõ rệt trên bảng 480 mẫu này vì quan hệ chính mang tính tuyến tính và mô hình cây kém hơn ở các căn diện tích lớn ngoài vùng dày đặc của tập Train).\n\n## AI Coding Practice\n\nPrompt thực tế để giao cho AI coding agent xây dựng bài toán hồi quy chuẩn sản xuất:\n\n```text\nTrên dữ liệu datasets/housing_prices.csv (target: price_billion, có missing ở distance_km và house_age, có cột chữ district và condition):\n1. Tách train_test_split 80/20 (random_state=42) TRƯỚC khi tính bất kỳ thống kê tiền xử lý nào.\n2. Đóng gói ColumnTransformer (SimpleImputer(median) + StandardScaler cho cột số; SimpleImputer(most_frequent) + OneHotEncoder(handle_unknown=\"ignore\") cho cột chữ) vào scikit-learn Pipeline.\n3. So sánh 5-fold KFold CV và Test RMSE/MAE/R^2 giữa DummyRegressor, LinearRegression, Ridge(alpha=5.0) và RandomForestRegressor.\n4. In top 5 mẫu Test có phần dư tuyệt đối lớn nhất và kiểm tra p-value bằng statsmodels.OLS trên biến số tập Train.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] AI có gọi `train_test_split` trước khi fit `SimpleImputer`, `StandardScaler` và `OneHotEncoder` không, hay đã `fit_transform` toàn bộ `df` trước?\n- [ ] AI có đặt cả tiền xử lý lẫn mô hình vào trong `Pipeline` để gọi `cross_val_score` không bị rò rỉ giữa các fold?\n- [ ] Khi tính `RMSE`, AI có dùng `root_mean_squared_error(y_true, y_pred)` chuẩn scikit-learn 1.6+ thay vì `mean_squared_error(..., squared=False)` đã bị xóa?\n- [ ] Khi dùng `statsmodels.OLS`, AI có gọi `sm.add_constant` để giữ hệ số chặn và chỉ chạy trên tập Train đã xử lý `NaN` không?\n- [ ] AI có in cả Train lẫn Test metrics cùng phân tích phần dư để kiểm tra overfitting và ngoại lai, thay vì chỉ in một con số `R^2` rồi kết luận?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nPhần này dành cho người muốn nắm vững nền tảng đại số tuyến tính và ổn định số học đứng sau `LinearRegression` của `scikit-learn`:\n\nVới ma trận thiết kế $\\tilde{X} = [\\mathbf{1}_n, X] \\in \\mathbb{R}^{n \\times (d+1)}$ và vector tham số $\\theta = [b, w^\\top]^\\top$, hàm mất mát MSE $L(\\theta) = \\frac{1}{n}(y - \\tilde{X}\\theta)^\\top (y - \\tilde{X}\\theta)$ là hàm lồi bậc hai nên đạt cực tiểu toàn cục tại nơi gradient bằng `0`:\n\n$$\n\\nabla_\\theta L(\\theta) = \\frac{2}{n}\\tilde{X}^\\top (\\tilde{X}\\theta - y) = 0 \\implies \\tilde{X}^\\top \\tilde{X} \\theta = \\tilde{X}^\\top y\n$$\n\nDo cột đầu tiên của $\\tilde{X}$ là $\\mathbf{1}_n$, phương trình đầu tiên của hệ chính là $\\mathbf{1}_n^\\top (\\hat{y} - y) = 0$, chứng minh **tổng các phần dư trên tập huấn luyện luôn bằng 0** và vector phần dư $e = y - \\hat{y}$ trực giao với không gian cột của $\\tilde{X}$.\n\nTuy nhiên, trong tính toán số học dấu phẩy động (`float64`), việc giải bằng cách tính $\\hat{\\theta} = (\\tilde{X}^\\top \\tilde{X})^{-1}\\tilde{X}^\\top y$ là **sai lầm kỹ thuật nghiêm trọng**. Nếu phân rã giá trị kỳ dị $\\tilde{X} = U \\Sigma V^\\top$ có số điều kiện $\\kappa(\\tilde{X}) = \\sigma_1 / \\sigma_r$, thì ma trận Gram $\\tilde{X}^\\top \\tilde{X} = V \\Sigma^2 V^\\top$ làm **bình phương số điều kiện** lên $\\kappa(\\tilde{X})^2$. Khi hai cột gần phụ thuộc tuyến tính ($\\kappa(\\tilde{X}) \\approx 10^8$), $\\kappa(\\tilde{X}^\\top \\tilde{X}) \\approx 10^{16}$ vượt quá độ chính xác ~16 chữ số của `float64` và phá hủy nghiệm nghịch đảo. Do đó, `scikit-learn` `LinearRegression` và `np.linalg.lstsq` giải trực tiếp qua phân rã SVD $\\hat{\\theta} = V \\Sigma^+ U^\\top y$, giữ số điều kiện ở bậc một và tự động trả về nghiệm có chuẩn $L_2$ nhỏ nhất khi ma trận suy biến.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *User Guide: 1.1.1 Ordinary Least Squares* (`LinearRegression`, `Ridge`, `Lasso`, `ColumnTransformer`, `Pipeline`).\n- statsmodels Developers (`statsmodels-docs`), *Ordinary Least Squares (`statsmodels.regression.linear_model.OLS`)*.\n- pandas Developers (`pandas-docs`), *Working with missing data & I/O Tools*.\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 3: Linear Regression.\n- Vũ Hữu Tiệp (`mlcb`), *Machine Learning cơ bản*, Bài 3: Linear Regression."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Cơ chế hoạt động",
-        "id": "co-che-hoat-dong"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức cần nhớ",
-        "id": "cong-thuc-can-nho"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ cụ thể",
-        "id": "vi-du-cu-the"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Code minh họa",
-        "id": "code-minh-hoa"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào nên sử dụng?",
-        "id": "khi-nao-nen-su-dung"
-      },
-      {
-        "level": 2,
-        "text": "Sai lầm thường gặp",
-        "id": "sai-lam-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Chứng minh phương trình chuẩn và số điều kiện SVD",
-        "id": "dao-sau-chung-minh-phuong-trinh-chuan-va-so-dieu-kien-svd"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 393,
-    "coreWords": 1305,
-    "deepWords": 388,
-    "defaultWords": 1698,
-    "totalWords": 2086,
-    "quickMinutes": 4,
-    "coreMinutes": 12
+    "quickWords": 1294,
+    "summaryWords": 180,
+    "practiceWords": 887,
+    "deepWords": 370,
+    "defaultWords": 1474,
+    "totalWords": 2731,
+    "quickMinutes": 8,
+    "practiceMinutes": 16,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-03.svg",
   "quizzes": [
     {
       "id": "ml-03-q1",
       "type": "single_choice",
-      "question": "Khi giải bài toán Hồi quy tuyến tính bằng phương trình chuẩn trong NumPy, vì sao nên dùng `np.linalg.lstsq(X_aug, y, rcond=None)` thay vì `np.linalg.inv(X_aug.T @ X_aug) @ X_aug.T @ y`?",
+      "question": "Khi dựng Pipeline hồi quy dự đoán giá nhà từ `housing_prices.csv` (có cột `distance_km` thiếu giá trị và cột `district` dạng chuỗi), thứ tự nào sau đây đúng và chống được data leakage?",
       "options": [
-        "Vì `lstsq` tự động thêm chuẩn điều chuẩn Ridge L2 vào hàm mất mát",
-        "Vì `inv` không hỗ trợ mảng kiểu `float64`",
-        "Vì `inv` chỉ hỗ trợ tối đa 2 đặc trưng đầu vào",
-        "Vì `lstsq` sử dụng phân rã SVD nên tránh bình phương số điều kiện ma trận và không bị lỗi khi ma trận đa cộng tuyến suy biến"
+        "Điền thiếu toàn bảng bằng `df.median()`, chạy `pd.get_dummies(df)` rồi mới gọi `train_test_split`",
+        "Gọi `train_test_split` trước, sau đó bọc `SimpleImputer`, `StandardScaler` và `OneHotEncoder(handle_unknown='ignore')` vào `ColumnTransformer` + `Pipeline` rồi mới `.fit(X_train, y_train)`",
+        "Chạy `StandardScaler().fit_transform(X_train)` và `StandardScaler().fit_transform(X_test)` riêng biệt rồi đưa vào `LinearRegression`",
+        "Xóa toàn bộ các dòng có giá trị thiếu trên cả `train`, `test` và dữ liệu sản xuất"
       ],
-      "correctAnswer": 3,
-      "explanation": "Phép nhân `X_aug.T @ X_aug` bình phương số điều kiện ma trận và sụp đổ khi suy biến, còn `np.linalg.lstsq` dùng SVD trực tiếp trên `X_aug` nên ổn định số học hơn."
+      "correctAnswer": 1,
+      "explanation": "Mọi bộ biến đổi học tham số từ dữ liệu (trung vị, độ lệch chuẩn, danh sách quận) phải nằm sau `train_test_split` và chỉ `.fit()` trên tập Train. Đóng gói trong `ColumnTransformer` + `Pipeline` giúp tập Test và dữ liệu mới đi qua đúng `.transform()` đã học."
     },
     {
       "id": "ml-03-q2",
       "type": "code_output",
-      "question": "Đoạn code Python sau in ra kết quả nào?\n```python\nimport numpy as np\nX_aug = np.array([[1, 1], [1, 2], [1, 3], [1, 4]], dtype=float)\ny = np.array([2, 3, 5, 6], dtype=float)\ntheta, _, _, _ = np.linalg.lstsq(X_aug, y, rcond=None)\nprint(round(float(theta[0]), 2), round(float(theta[1]), 2))\n```",
+      "question": "Với 4 điểm `area = [40, 60, 80, 100]` và dự đoán của mô hình lần lượt `[3.2, 5.0, 6.8, 8.6]`, giá trị thực tế là `[3.0, 5.4, 6.6, 8.6]`. Bộ đôi `MAE` và `MSE` bằng bao nhiêu?",
       "options": [
-        "0.5 1.4",
-        "0.4 1.5",
-        "1.4 0.5",
-        "1.5 0.4"
+        "`MAE = 0.20`, `MSE = 0.06`",
+        "`MAE = 0.15`, `MSE = 0.24`",
+        "`MAE = 0.20`, `MSE = 0.12`",
+        "`MAE = 0.06`, `MSE = 0.20`"
       ],
       "correctAnswer": 0,
-      "explanation": "Cột đầu toàn số 1 tương ứng hệ số chặn `theta[0] = b = 0.5`, còn `theta[1] = w = 1.4` cho đường khớp cực tiểu hóa tổng bình phương phần dư."
+      "explanation": "Phần dư tuyệt đối là `[0.2, 0.4, 0.2, 0.0]` nên `MAE = (0.2 + 0.4 + 0.2 + 0.0) / 4 = 0.20`. Bình phương phần dư là `[0.04, 0.16, 0.04, 0.0]` nên `MSE = 0.24 / 4 = 0.06`."
     },
     {
       "id": "ml-03-q3",
-      "type": "true_false",
-      "question": "Khi mô hình Hồi quy tuyến tính OLS có chứa hệ số chặn $b$, vector phần dư $e = y - \\hat{y}$ trên tập huấn luyện luôn trực giao với vector toàn số 1, tức là tổng tất cả các phần dư $\\sum_{i=1}^{n} e^{(i)} = 0$.",
-      "correctAnswer": true,
-      "explanation": "Đúng. Điều kiện $\\frac{\\partial \\text{MSE}}{\\partial b} = -\\frac{2}{n}\\sum_{i=1}^n (y^{(i)} - \\hat{y}^{(i)}) = 0$ suy ra ngay tổng phần dư bằng $0$, tức vector phần dư trực giao với cột toàn số $1$."
+      "type": "single_choice",
+      "question": "Khi chạy `examples/ml-fundamentals/ml-03.py` trên `housing_prices.csv`, `LinearRegression` đạt `Test RMSE = 0.5652` trong khi `RandomForestRegressor` đạt `Test RMSE = 0.7656`. Nguyên nhân chính là gì?",
+      "options": [
+        "`RandomForestRegressor` không chấp nhận biến đầu vào đã chuẩn hóa bằng `StandardScaler`",
+        "`LinearRegression` tự động loại bỏ cột `district` khỏi mô hình",
+        "Giá nhà trong bộ dữ liệu tuân theo xu hướng cộng tính gần tuyến tính và mô hình tuyến tính ngoại suy mượt hơn cây quyết định ở các căn diện tích lớn",
+        "Vì `RandomForestRegressor` chỉ dùng được cho bài toán phân loại"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Cây quyết định dự đoán bằng trung bình từng vùng lá đã thấy ở tập Train nên không thể ngoại suy tuyến tính vượt quá khoảng giá trị huấn luyện; khi dữ liệu có cấu trúc tuyến tính rõ như giá nhà theo diện tích và quận, `LinearRegression`/`Ridge` vừa nhanh hơn vừa chính xác hơn."
     },
     {
       "id": "ml-03-q4",
+      "type": "true_false",
+      "question": "Trong `scikit-learn` (`LinearRegression`), nếu không dùng `StandardScaler`, ta có thể so sánh trực tiếp độ lớn $\\lvert w_j \\rvert$ giữa `area_m2` (đơn vị $m^2$) và `bedrooms` (số phòng) để kết luận biến nào quan trọng hơn.",
+      "correctAnswer": false,
+      "explanation": "Sai. Trọng số $w_j$ phụ thuộc trực tiếp vào đơn vị đo của đặc trưng (đổi $m^2$ sang $cm^2$ làm trọng số nhỏ đi `10,000` lần). Phải chuẩn hóa về cùng độ lệch chuẩn hoặc dùng thước đo tầm quan trọng độc lập thang đo."
+    },
+    {
+      "id": "ml-03-q5",
       "type": "single_choice",
-      "question": "Trên tập kiểm thử, mô hình Hồi quy tuyến tính cho kết quả `R^2 = 0.98` và `RMSE = 0.2236`. Phát biểu nào diễn giải đúng nhất về chỉ số `R^2` này?",
+      "question": "Khi kiểm tra bảng suy luận `statsmodels.OLS` trên tập Train `housing_prices.csv`, biến `floor` cho `p_value = 0.0551` còn `area_m2` và `distance_km` cho `p_value = 0.0000`. Phát biểu nào chính xác nhất?",
       "options": [
-        "98% các điểm dữ liệu nằm chính xác trên đường hồi quy với phần dư bằng 0",
-        "Mô hình giải thích được 98% phương sai của biến mục tiêu $y$ so với mô hình cơ sở chỉ đoán giá trị trung bình $\\bar{y}$",
-        "Hàm mất mát MSE của mô hình bằng 0.98",
-        "Xác suất dự đoán đúng của mô hình là 98%"
+        "`floor` chắc chắn gây lỗi đa cộng tuyến và làm $R^2$ giảm xuống 0",
+        "Tại mức ý nghĩa chuẩn `alpha = 0.05`, chưa đủ bằng chứng thống kê bác bỏ giả thuyết hệ số của `floor` bằng `0` khi đã kiểm soát các biến số còn lại",
+        "Mô hình `statsmodels` bị lỗi thiếu `StandardScaler` nên `p_value` mới lớn hơn `0.05`",
+        "Phải xóa luôn cột `area_m2` vì `p_value = 0.0000` nghĩa là biến này không có tác dụng"
       ],
       "correctAnswer": 1,
-      "explanation": "Vì $R^2 = 1 - \\text{RSS}/\\text{TSS} = 0.98$, sai số dự đoán `RSS` chỉ bằng 2% tổng biến thiên `TSS`, tức mô hình giải thích được 98% phương sai của $y$."
+      "explanation": "`p_value = 0.0000` cho thấy tác động rất rõ ràng của `area_m2` và `distance_km`, trong khi `p_value = 0.0551 > 0.05` ở `floor` cho thấy bằng chứng tác động biên của số tầng chưa đủ mạnh dưới mức ý nghĩa 5%."
     }
   ],
   "exercises": [
     {
       "id": "ml-03-ex1",
-      "title": "Huấn luyện và đánh giá Hồi quy tuyến tính ổn định số học",
-      "prompt": "Viết hàm `fit_and_evaluate_ols(X_train, y_train, X_test, y_test)` nhận dữ liệu huấn luyện và kiểm thử dạng NumPy. Hàm phải kiểm tra đầu vào hợp lệ (`X_train`, `X_test` là ma trận 2 chiều khác rỗng cùng số đặc trưng; `y_train`, `y_test` là vector 1 chiều khớp số hàng tương ứng, nếu sai ném `ValueError`), ghép cột hệ số chặn, giải OLS bằng `np.linalg.lstsq(..., rcond=None)` (tuyệt đối không dùng `np.linalg.inv`), sau đó dự đoán trên `X_test` và trả về dictionary gồm `intercept`, `weights`, `mse`, `rmse`, `r2` (làm tròn 6 chữ số thập phân; ném `ValueError` nếu phương sai `y_test` bằng 0 khiến `r2` không xác định).",
-      "starterCode": "import numpy as np\n\ndef fit_and_evaluate_ols(X_train, y_train, X_test, y_test):\n    # Viết code của bạn tại đây\n    pass\n\nX_tr = np.array([[1.0], [2.0], [3.0], [4.0]])\ny_tr = np.array([2.0, 3.0, 5.0, 6.0])\nX_te = np.array([[5.0], [6.0]])\ny_te = np.array([7.5, 9.0])\nres = fit_and_evaluate_ols(X_tr, y_tr, X_te, y_te)\nprint(res[\"intercept\"], res[\"weights\"].tolist(), res[\"mse\"], res[\"rmse\"], res[\"r2\"])",
-      "sampleInput": "X_tr=[[1],[2],[3],[4]], y_tr=[2,3,5,6], X_te=[[5],[6]], y_te=[7.5,9.0]",
-      "sampleOutput": "0.5 [1.4] 0.005 0.070711 0.991111",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích Pipeline LinearRegression và hệ số trên dữ liệu giá nhà",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Đọc kỹ đoạn code dự đoán giá nhà bên dưới và điền câu trả lời vào hàm `analyze_housing_pipeline()`:\n1. `'has_data_leakage'`: `bool` cho biết pipeline bên dưới có bị rò rỉ dữ liệu hay không.\n2. `'imputer_fit_scope'`: chuỗi `'train_only'` hoặc `'full_dataset'` chỉ phạm vi tính trung vị điền thiếu.\n3. `'unknown_district_behavior'`: chuỗi `'zero_vector'` hoặc `'raises_error'` mô tả cách `OneHotEncoder(handle_unknown='ignore')` xử lý quận mới lúc dự đoán.\n4. `'extrapolates_linearly'`: `bool` cho biết `LinearRegression` có thể ngoại suy vượt ngưỡng giá trị `area_m2` của tập Train không.",
+      "starterCode": "# Đoạn code cần đọc:\n# X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, random_state=42)\n# prep = ColumnTransformer([\n#     ('num', Pipeline([('imp', SimpleImputer(strategy='median')), ('sc', StandardScaler())]), NUM_COLS),\n#     ('cat', OneHotEncoder(handle_unknown='ignore', sparse_output=False), CAT_COLS),\n# ])\n# pipe = Pipeline([('prep', prep), ('reg', LinearRegression())])\n# pipe.fit(X_tr, y_tr)\n\ndef analyze_housing_pipeline() -> dict[str, object]:\n    return {\n        \"has_data_leakage\": None,\n        \"imputer_fit_scope\": \"\",\n        \"unknown_district_behavior\": \"\",\n        \"extrapolates_linearly\": None,\n    }\n\nprint(analyze_housing_pipeline())",
+      "sampleInput": "Pipeline ColumnTransformer + LinearRegression sau train_test_split",
+      "sampleOutput": "{'has_data_leakage': False, 'imputer_fit_scope': 'train_only', 'unknown_district_behavior': 'zero_vector', 'extrapolates_linearly': True}",
       "hints": [
-        "Ép kiểu các mảng sang `np.float64` bằng `np.asarray(..., dtype=np.float64)`, kiểm tra `ndim`, kích thước khác 0, số cột `X_tr.shape[1] == X_te.shape[1]` và chiều dài `y_tr`, `y_te` khớp số hàng.",
-        "Ghép cột số 1 vào bên trái `X_tr` bằng `np.column_stack([np.ones(X_tr.shape[0]), X_tr])`, gọi `theta, _, _, _ = np.linalg.lstsq(X_tr_aug, y_tr, rcond=None)` rồi tách `intercept = float(theta[0])` và `weights = theta[1:]`.",
-        "Tính `y_pred = X_te @ weights + intercept`, suy ra `residuals = y_te - y_pred`, `mse`, `rmse = np.sqrt(mse)` và `r2 = 1.0 - rss / tss` (kiểm tra `np.isclose(tss, 0.0)` trước khi chia)."
+        "Kiểm tra xem `train_test_split` được gọi trước hay sau `pipe.fit(...)`.",
+        "Với `handle_unknown='ignore'`, mọi hạng mục chưa từng thấy ở tập Train sẽ biến thành toàn số `0` trên các cột one-hot.",
+        "Hàm dự đoán tuyến tính $\\hat{y} = w^\\top x + b$ tiếp tục tăng hoặc giảm đều ngoài khoảng giá trị Train."
       ],
-      "solution": "import numpy as np\n\ndef fit_and_evaluate_ols(X_train, y_train, X_test, y_test):\n    X_tr = np.asarray(X_train, dtype=np.float64)\n    y_tr = np.asarray(y_train, dtype=np.float64)\n    X_te = np.asarray(X_test, dtype=np.float64)\n    y_te = np.asarray(y_test, dtype=np.float64)\n    if X_tr.ndim != 2 or X_te.ndim != 2 or X_tr.shape[0] == 0 or X_tr.shape[1] == 0 or X_te.shape[0] == 0:\n        raise ValueError(\"X_train và X_test phải là ma trận 2 chiều khác rỗng.\")\n    if X_tr.shape[1] != X_te.shape[1]:\n        raise ValueError(\"Số đặc trưng của X_train và X_test phải bằng nhau.\")\n    if y_tr.ndim != 1 or y_tr.shape[0] != X_tr.shape[0] or y_te.ndim != 1 or y_te.shape[0] != X_te.shape[0]:\n        raise ValueError(\"y_train và y_test phải là vector 1 chiều khớp số hàng tương ứng.\")\n    X_tr_aug = np.column_stack([np.ones(X_tr.shape[0], dtype=np.float64), X_tr])\n    theta, _, _, _ = np.linalg.lstsq(X_tr_aug, y_tr, rcond=None)\n    intercept = float(theta[0])\n    weights = theta[1:]\n    y_pred = X_te @ weights + intercept\n    residuals = y_te - y_pred\n    rss = float(np.sum(residuals ** 2))\n    mse = float(np.mean(residuals ** 2))\n    rmse = float(np.sqrt(mse))\n    tss = float(np.sum((y_te - np.mean(y_te)) ** 2))\n    if np.isclose(tss, 0.0):\n        raise ValueError(\"Phương sai của y_test bằng 0 nên R^2 không xác định.\")\n    r2 = float(1.0 - rss / tss)\n    return {\n        \"intercept\": round(intercept, 6),\n        \"weights\": np.round(weights, 6),\n        \"mse\": round(mse, 6),\n        \"rmse\": round(rmse, 6),\n        \"r2\": round(r2, 6),\n    }",
+      "solution": "def analyze_housing_pipeline() -> dict[str, object]:\n    return {\n        \"has_data_leakage\": False,\n        \"imputer_fit_scope\": \"train_only\",\n        \"unknown_district_behavior\": \"zero_vector\",\n        \"extrapolates_linearly\": True,\n    }",
+      "explanation": "Do `train_test_split` nằm trước `pipe.fit(X_tr, y_tr)`, cả `SimpleImputer` lẫn `StandardScaler` chỉ học trên `X_tr` (`train_only`). Tham số `handle_unknown='ignore'` giúp dự đoán an toàn với vector toàn `0` khi gặp quận mới mà không báo lỗi.",
       "rubric": [
-        "Kiểm tra đúng các điều kiện đầu vào không hợp lệ và ném ValueError.",
-        "Sử dụng np.linalg.lstsq trên ma trận có ghép cột bias thay vì np.linalg.inv(X.T @ X).",
-        "Tính chính xác intercept, weights, mse, rmse và r2 trên tập kiểm thử."
+        "Xác định đúng pipeline sạch không có data leakage.",
+        "Hiểu phạm vi `.fit()` chỉ trên tập Train khi gói trong `Pipeline`.",
+        "Nắm hành vi `handle_unknown='ignore'` và khả năng ngoại suy của mô hình tuyến tính."
+      ]
+    },
+    {
+      "id": "ml-03-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Thêm đặc trưng mới và biến đổi mục tiêu log1p trên housing_prices.csv",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Hoàn thiện hàm `run_feature_modified_regression(df)` nhận DataFrame từ `datasets/housing_prices.csv` để:\n1. Thêm 2 cột đặc trưng tỷ lệ: `m2_per_room = area_m2 / bedrooms.clip(lower=1)` và `bath_per_bed = bathrooms / bedrooms.clip(lower=1)`.\n2. Chia `train_test_split(..., test_size=0.20, random_state=42)`.\n3. Huấn luyện `TransformedTargetRegressor(regressor=pipe, func=np.log1p, inverse_func=np.expm1)` với `Pipeline` tiền xử lý chuẩn (`SimpleImputer` + `StandardScaler` cho 8 cột số, `SimpleImputer` + `OneHotEncoder(handle_unknown='ignore')` cho 2 cột chữ) và `Ridge(alpha=1.0)`.\n4. Trả về dictionary gồm `test_mae`, `test_rmse`, `test_r2` (làm tròn 4 chữ số thập phân) đo trên thang đo gốc tỷ đồng.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer, TransformedTargetRegressor\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef run_feature_modified_regression(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa tại đây: thêm đặc trưng, tách train/test, bọc TransformedTargetRegressor\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(run_feature_modified_regression(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'test_mae': 0.6286, 'test_rmse': 0.841, 'test_r2': 0.9178}",
+      "hints": [
+        "Copy DataFrame trước khi thêm cột `m2_per_room` và `bath_per_bed` để không sửa trực tiếp dữ liệu gốc.",
+        "Dùng `TransformedTargetRegressor(regressor=pipe, func=np.log1p, inverse_func=np.expm1)` để tự động log-transform lúc fit và expm1 ngược về tỷ đồng khi gọi `.predict(X_test)`.",
+        "Kiểm tra thứ tự tính metric trên `y_test` gốc và `pred_test` (đã qua `expm1`)."
+      ],
+      "solution": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer, TransformedTargetRegressor\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef run_feature_modified_regression(df: pd.DataFrame) -> dict[str, float]:\n    work = df.copy()\n    rooms_safe = work[\"bedrooms\"].clip(lower=1)\n    work[\"m2_per_room\"] = work[\"area_m2\"] / rooms_safe\n    work[\"bath_per_bed\"] = work[\"bathrooms\"] / rooms_safe\n\n    num_cols = [\n        \"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\",\n        \"house_age\", \"floor\", \"m2_per_room\", \"bath_per_bed\",\n    ]\n    cat_cols = [\"district\", \"condition\"]\n    X = work[num_cols + cat_cols]\n    y = work[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"model\", Ridge(alpha=1.0))])\n    ttr = TransformedTargetRegressor(regressor=pipe, func=np.log1p, inverse_func=np.expm1)\n    ttr.fit(X_tr, y_tr)\n    preds = ttr.predict(X_te)\n    return {\n        \"test_mae\": round(float(mean_absolute_error(y_te, preds)), 4),\n        \"test_rmse\": round(float(root_mean_squared_error(y_te, preds)), 4),\n        \"test_r2\": round(float(r2_score(y_te, preds)), 4),\n    }",
+      "explanation": "Thử nghiệm cho thấy biến đổi `log1p(price_billion)` thực tế làm Test RMSE tăng từ `0.5652` lên `0.8410` vì giá trong tập này có mối quan hệ cộng tính tuyến tính theo `area_m2` chứ không phải cấp số nhân! Đây là bài học thực tế quan trọng: mọi phép biến đổi feature/target đều phải kiểm chứng bằng metric trên tập Validation/Test thay vì đoán cảm tính.",
+      "rubric": [
+        "Tạo đúng hai đặc trưng mới an toàn chia cho `clip(lower=1)`.",
+        "Sử dụng `TransformedTargetRegressor` đúng chuẩn không làm rò rỉ dữ liệu.",
+        "Đo và diễn giải khách quan tác động của phép biến đổi mục tiêu."
+      ]
+    },
+    {
+      "id": "ml-03-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi Data Leakage, shape 1D và API deprecated trong code hồi quy",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Đoạn code dưới đây (thường gặp khi AI sinh nhanh) mắc **3 lỗi nghiêm trọng**: (1) `StandardScaler().fit_transform(X_num)` chạy trước `train_test_split` gây data leakage, (2) gọi `SimpleImputer().fit_transform(X_te)` làm mất tham số của Train, và (3) gọi `mean_squared_error(..., squared=False)` vốn đã bị gỡ bỏ ở scikit-learn >= 1.6 và truyền mảng 1D khi dự đoán 1 căn nhà. Hãy viết lại hàm `fixed_housing_regressor(df, single_area)` trả về `test_rmse` và `single_pred` (đều làm tròn 4 chữ số) hoàn toàn sạch lỗi.",
+      "starterCode": "# CẢNH BÁO: CODE LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport numpy as np\nimport pandas as pd\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.metrics import mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.preprocessing import StandardScaler\n\n# Buggy code:\n# X = StandardScaler().fit_transform(df[['area_m2', 'distance_km']])\n# X_tr, X_te, y_tr, y_te = train_test_split(X, df['price_billion'], test_size=0.2, random_state=42)\n# X_tr = SimpleImputer().fit_transform(X_tr)\n# X_te = SimpleImputer().fit_transform(X_te)\n# reg = LinearRegression().fit(X_tr, y_tr)\n# rmse = mean_squared_error(y_te, reg.predict(X_te), squared=False)\n# pred_one = reg.predict([80.0, 4.0])\n\ndef fixed_housing_regressor(df: pd.DataFrame, single_house: dict[str, float]) -> dict[str, float]:\n    # Sửa toàn bộ lỗi bằng Pipeline và API chuẩn\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(fixed_housing_regressor(df, {\"area_m2\": 80.0, \"distance_km\": 4.0}))",
+      "sampleInput": "datasets/housing_prices.csv và single_house={'area_m2': 80.0, 'distance_km': 4.0}",
+      "sampleOutput": "{'test_rmse': 0.8551, 'single_pred': 7.9723}",
+      "hints": [
+        "Gọi `train_test_split(df[['area_m2', 'distance_km']], df['price_billion'], test_size=0.2, random_state=42)` trước khi làm bất kỳ bước nào.",
+        "Gói `SimpleImputer(strategy='median')`, `StandardScaler()` và `LinearRegression()` vào `Pipeline`.",
+        "Thay `mean_squared_error(..., squared=False)` bằng `root_mean_squared_error`, và truyền `pd.DataFrame([single_house])` (2D có tên cột) vào `pipe.predict(...)`."
+      ],
+      "solution": "import pandas as pd\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef fixed_housing_regressor(df: pd.DataFrame, single_house: dict[str, float]) -> dict[str, float]:\n    cols = [\"area_m2\", \"distance_km\"]\n    X = df[cols]\n    y = df[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    pipe = Pipeline([\n        (\"imp\", SimpleImputer(strategy=\"median\")),\n        (\"sc\", StandardScaler()),\n        (\"reg\", LinearRegression()),\n    ])\n    pipe.fit(X_tr, y_tr)\n    preds = pipe.predict(X_te)\n    test_rmse = float(root_mean_squared_error(y_te, preds))\n    single_df = pd.DataFrame([single_house])[cols]\n    single_pred = float(pipe.predict(single_df)[0])\n    return {\"test_rmse\": round(test_rmse, 4), \"single_pred\": round(single_pred, 4)}",
+      "explanation": "Đặt `SimpleImputer` và `StandardScaler` bên trong `Pipeline` sau `train_test_split` loại bỏ hoàn toàn rò rỉ dữ liệu ở cả train và test. Hàm `root_mean_squared_error` thay thế API cũ, còn truyền `pd.DataFrame([single_house])[cols]` đảm bảo đầu vào luôn là 2D đúng thứ tự cột.",
+      "rubric": [
+        "Loại bỏ rò rỉ từ StandardScaler và SimpleImputer bằng Pipeline sau split.",
+        "Sử dụng root_mean_squared_error chuẩn scikit-learn 1.6+.",
+        "Dự đoán 1 mẫu hợp lệ bằng DataFrame 2D khớp tên cột."
+      ]
+    },
+    {
+      "id": "ml-03-ex4",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện & Phân tích phần dư): Xử lý điểm ngoại lai và suy luận thống kê",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Trên tập Test `housing_prices.csv`, một số căn có phần dư lớn (như căn biệt thự `250 m^2`). Viết hàm `compare_ols_vs_huber(df)` tách `train_test_split(..., test_size=0.20, random_state=42)` với cùng `ColumnTransformer`, sau đó huấn luyện `LinearRegression` và `HuberRegressor(max_iter=1000)` để so sánh `Test MAE` và `Test RMSE` trên toàn tập Test lẫn trên nhóm căn hộ tiêu chuẩn (`area_m2 < 180`), đồng thời trả về biến số có `p_value` cao nhất (> 0.05) từ `statsmodels.OLS` trên tập Train.",
+      "starterCode": "import pandas as pd\nimport statsmodels.api as sm\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import HuberRegressor, LinearRegression\nfrom sklearn.metrics import mean_absolute_error, root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nNUM_COLS = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\nCAT_COLS = [\"district\", \"condition\"]\n\ndef compare_ols_vs_huber(df: pd.DataFrame) -> dict[str, object]:\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(compare_ols_vs_huber(df))",
+      "sampleInput": "datasets/housing_prices.csv",
+      "sampleOutput": "{'ols_test_mae': 0.3617, 'huber_test_mae': 0.3492, 'ols_std_mae': 0.3286, 'huber_std_mae': 0.3073, 'weakest_num_feature': 'floor'}",
+      "hints": [
+        "`HuberRegressor` ít bị kéo đường hồi quy lên cao bởi các điểm ngoại lai nhờ hàm mất mát tuyến tính ở phần đuôi.",
+        "Lọc `std_mask = X_te['area_m2'] < 180.0` để đo riêng `MAE` trên phân khúc nhà tiêu chuẩn.",
+        "Trên Train `NUM_COLS` đã điền thiếu bằng `X_tr[NUM_COLS].median()`, dùng `sm.OLS(y_tr, sm.add_constant(...)).fit().pvalues.drop('const').idxmax()`."
+      ],
+      "solution": "import pandas as pd\nimport statsmodels.api as sm\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import HuberRegressor, LinearRegression\nfrom sklearn.metrics import mean_absolute_error, root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nNUM_COLS = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\nCAT_COLS = [\"district\", \"condition\"]\n\ndef compare_ols_vs_huber(df: pd.DataFrame) -> dict[str, object]:\n    X = df[NUM_COLS + CAT_COLS]\n    y = df[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), NUM_COLS),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), CAT_COLS),\n    ])\n    ols_pipe = Pipeline([(\"prep\", prep), (\"m\", LinearRegression())]).fit(X_tr, y_tr)\n    hub_pipe = Pipeline([(\"prep\", prep), (\"m\", HuberRegressor(max_iter=1000))]).fit(X_tr, y_tr)\n    p_ols = ols_pipe.predict(X_te)\n    p_hub = hub_pipe.predict(X_te)\n    std_mask = X_te[\"area_m2\"] < 180.0\n    X_sm = sm.add_constant(X_tr[NUM_COLS].fillna(X_tr[NUM_COLS].median()), has_constant=\"add\")\n    sm_res = sm.OLS(y_tr.to_numpy(dtype=float), X_sm).fit()\n    weakest = str(sm_res.pvalues.drop(\"const\").idxmax())\n    return {\n        \"ols_test_mae\": round(float(mean_absolute_error(y_te, p_ols)), 4),\n        \"huber_test_mae\": round(float(mean_absolute_error(y_te, p_hub)), 4),\n        \"ols_std_mae\": round(float(mean_absolute_error(y_te[std_mask], p_ols[std_mask])), 4),\n        \"huber_std_mae\": round(float(mean_absolute_error(y_te[std_mask], p_hub[std_mask])), 4),\n        \"weakest_num_feature\": weakest,\n    }",
+      "explanation": "HuberRegressor giảm nhẹ MAE trên cả toàn bộ Test lẫn nhóm căn hộ tiêu chuẩn vì không bị vài căn biệt thự đắt tiền kéo lệch đường hồi quy, đồng thời `statsmodels` chỉ ra `floor` là biến số có p-value lớn nhất.",
+      "rubric": [
+        "So sánh công bằng OLS và HuberRegressor trên cùng Pipeline và cùng split.",
+        "Đo sai số riêng trên phân khúc tiêu chuẩn khi có ngoại lai.",
+        "Trích xuất chính xác tên đặc trưng có p-value lớn nhất từ statsmodels."
+      ]
+    },
+    {
+      "id": "ml-03-ex5",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh mô hình): Đối chiếu Linear, Ridge, Lasso và Random Forest trên medical_insurance.csv",
+      "dataset": "datasets/medical_insurance.csv",
+      "prompt": "Áp dụng kiến thức sang một dataset thực tế khác (`datasets/medical_insurance.csv`, target: `charges_million`): tách `train_test_split(..., test_size=0.20, random_state=42)` rồi chạy 5-fold `KFold(shuffle=True, random_state=42)` CV và đánh giá Test RMSE cho 4 mô hình: `LinearRegression`, `Ridge(alpha=1.0)`, `Lasso(alpha=0.2)` và `RandomForestRegressor(n_estimators=150, random_state=42)` trong cùng `ColumnTransformer` + `Pipeline`. Trả về bảng kết quả sắp xếp theo `test_rmse` tăng dần và giải thích vì sao kết quả ở bài toán này lại khác với `housing_prices.csv`!",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import RandomForestRegressor\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Lasso, LinearRegression, Ridge\nfrom sklearn.metrics import r2_score, root_mean_squared_error\nfrom sklearn.model_selection import KFold, cross_val_score, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef benchmark_insurance_models(df: pd.DataFrame) -> list[dict[str, object]]:\n    # Cài đặt pipeline so sánh 4 mô hình trên datasets/medical_insurance.csv\n    pass\n\ndf = pd.read_csv(\"datasets/medical_insurance.csv\")\nprint(benchmark_insurance_models(df))",
+      "sampleInput": "datasets/medical_insurance.csv (target: charges_million)",
+      "sampleOutput": "[{'model': 'RandomForest', 'cv_rmse': 2.62, 'test_rmse': 2.35, 'test_r2': 0.9483}, {'model': 'LinearRegression', 'cv_rmse': 3.29, 'test_rmse': 3.04, 'test_r2': 0.9133}, ...]",
+      "hints": [
+        "Kiểm tra tên các cột của `medical_insurance.csv`: tách nhóm cột số (`df.select_dtypes(include='number').columns` bỏ `charges_million`) và nhóm cột chữ (`object`/`string`/`category`).",
+        "Chạy cùng 5-fold `KFold(n_splits=5, shuffle=True, random_state=42)` với `scoring='neg_root_mean_squared_error'`.",
+        "Quan sát xem chi phí y tế có tương tác phi tuyến mạnh (ví dụ `smoker == 'yes'` kết hợp `bmi` cao hoặc `age` cao) làm Random Forest thắng hay thua LinearRegression."
+      ],
+      "solution": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import RandomForestRegressor\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Lasso, LinearRegression, Ridge\nfrom sklearn.metrics import r2_score, root_mean_squared_error\nfrom sklearn.model_selection import KFold, cross_val_score, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef benchmark_insurance_models(df: pd.DataFrame) -> list[dict[str, object]]:\n    X = df.drop(columns=[\"charges_million\"])\n    y = df[\"charges_million\"]\n    num_cols = list(X.select_dtypes(include=\"number\").columns)\n    cat_cols = [c for c in X.columns if c not in num_cols]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    cv = KFold(n_splits=5, shuffle=True, random_state=42)\n    models = [\n        (\"LinearRegression\", LinearRegression()),\n        (\"Ridge\", Ridge(alpha=1.0)),\n        (\"Lasso\", Lasso(alpha=0.2, max_iter=5000)),\n        (\"RandomForest\", RandomForestRegressor(n_estimators=150, random_state=42, n_jobs=1)),\n    ]\n    results = []\n    for name, est in models:\n        pipe = Pipeline([(\"prep\", prep), (\"m\", est)])\n        cv_rmse = float(-cross_val_score(pipe, X_tr, y_tr, cv=cv, scoring=\"neg_root_mean_squared_error\").mean())\n        pipe.fit(X_tr, y_tr)\n        pred = pipe.predict(X_te)\n        results.append({\n            \"model\": name,\n            \"cv_rmse\": round(cv_rmse, 2),\n            \"test_rmse\": round(float(root_mean_squared_error(y_te, pred)), 2),\n            \"test_r2\": round(float(r2_score(y_te, pred)), 4),\n        })\n    return sorted(results, key=lambda r: r[\"test_rmse\"])",
+      "explanation": "Khác với `housing_prices.csv` (nơi `LinearRegression` thắng vì quan hệ tuyến tính rõ), trên `medical_insurance.csv` yếu tố hút thuốc (`smoker`) tương tác phi tuyến rất mạnh với `bmi` và `age`, nên `RandomForest` tự học tương tác này vượt trội hẳn so với mô hình tuyến tính thuần túy nếu chưa tạo feature tương tác `smoker * bmi`.",
+      "rubric": [
+        "Tự động tách đúng cột số và cột phân loại trên dataset mới.",
+        "Đánh giá công bằng qua cùng 5-fold KFold CV và Test holdout.",
+        "Giải thích đúng sự khác biệt hiệu năng giữa dữ liệu tuyến tính và dữ liệu có tương tác phi tuyến."
       ]
     }
   ],

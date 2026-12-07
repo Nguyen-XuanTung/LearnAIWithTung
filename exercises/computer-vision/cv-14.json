@@ -51,6 +51,7 @@
   "exercises": [
     {
       "id": "cv-14-ex1",
+      "exerciseType": "apply",
       "title": "Tính chỉ số đánh giá phân vùng và Soft Dice Loss bằng NumPy",
       "prompt": "Viết hai hàm `compute_segmentation_metrics(pred_probs, target_mask, threshold=0.5, eps=1e-6)` và `soft_dice_loss(logits, target_mask, eps=1e-6)` bằng NumPy. Hàm đầu nhận bản đồ xác suất `pred_probs` trong `[0, 1]` và mặt nạ nhị phân `target_mask` chỉ gồm `{0, 1}` cùng kích thước khác rỗng, tính `tp`, `fp`, `fn`, `tn` tại ngưỡng `threshold`, cùng `pixel_acc`, `iou`, `dice` và `soft_dice` làm tròn `4` chữ số thập phân. Hàm thứ hai nhận ma trận raw logits `logits` cùng kích thước với `target_mask`, áp dụng hàm Sigmoid ổn định số học rồi trả về `1 - soft_dice` làm tròn `4` chữ số thập phân. Cả hai hàm phải kiểm tra đầu vào hợp lệ và ném `ValueError` nếu sai kích thước, miền giá trị hoặc tham số.",
       "starterCode": "import numpy as np\n\ndef compute_segmentation_metrics(\n    pred_probs: np.ndarray,\n    target_mask: np.ndarray,\n    threshold: float = 0.5,\n    eps: float = 1e-6,\n) -> dict[str, float | int]:\n    # Viết code của bạn tại đây\n    pass\n\ndef soft_dice_loss(\n    logits: np.ndarray,\n    target_mask: np.ndarray,\n    eps: float = 1e-6,\n) -> float:\n    # Viết code của bạn tại đây\n    pass\n\ny_true = np.zeros((5, 5), dtype=np.int64)\ny_true[1:4, 1:4] = 1\n\np_hat = np.full((5, 5), 0.1, dtype=np.float64)\np_hat[1:4, 1:4] = 0.8\np_hat[3, 3] = 0.4\np_hat[0, 1] = 0.7\np_hat[0, 2] = 0.7\np_hat[1, 0] = 0.7\n\nlogits_sample = np.log(p_hat / (1.0 - p_hat))\nmetrics = compute_segmentation_metrics(p_hat, y_true, threshold=0.5, eps=1e-6)\nloss_val = soft_dice_loss(logits_sample, y_true, eps=1e-6)\n\nprint(\"metrics:\", metrics)\nprint(\"soft_dice_loss:\", loss_val)",
@@ -62,10 +63,49 @@
         "Trong `soft_dice_loss`, tính Sigmoid ổn định số học (tách hai nhánh `z >= 0` và `z < 0` để tránh tràn hàm mũ), rồi tính `(2 * sum(probs * y) + eps) / (sum(probs) + sum(y) + eps)` và trả về `1 - dice`."
       ],
       "solution": "import numpy as np\n\ndef _stable_sigmoid(z: np.ndarray) -> np.ndarray:\n    z_arr = np.asarray(z, dtype=np.float64)\n    out = np.empty_like(z_arr, dtype=np.float64)\n    pos_mask = z_arr >= 0\n    out[pos_mask] = 1.0 / (1.0 + np.exp(-z_arr[pos_mask]))\n    exp_neg = np.exp(z_arr[~pos_mask])\n    out[~pos_mask] = exp_neg / (1.0 + exp_neg)\n    return out\n\ndef compute_segmentation_metrics(\n    pred_probs: np.ndarray,\n    target_mask: np.ndarray,\n    threshold: float = 0.5,\n    eps: float = 1e-6,\n) -> dict[str, float | int]:\n    p = np.asarray(pred_probs, dtype=np.float64)\n    y = np.asarray(target_mask, dtype=np.float64)\n    if p.size == 0 or p.shape != y.shape:\n        raise ValueError(\"pred_probs và target_mask phải có cùng kích thước khác rỗng.\")\n    if np.any((p < 0.0) | (p > 1.0)) or not np.all(np.isfinite(p)):\n        raise ValueError(\"pred_probs phải chứa các giá trị hữu hạn trong [0, 1].\")\n    if not np.all((y == 0.0) | (y == 1.0)):\n        raise ValueError(\"target_mask chỉ được chứa giá trị nhị phân {0, 1}.\")\n    if not (0.0 < threshold < 1.0):\n        raise ValueError(\"threshold phải nằm trong khoảng mở (0, 1).\")\n    if eps < 0.0:\n        raise ValueError(\"eps phải >= 0.\")\n    pred_bin = p >= threshold\n    true_bin = y == 1.0\n    tp = int(np.sum(pred_bin & true_bin))\n    fp = int(np.sum(pred_bin & (~true_bin)))\n    fn = int(np.sum((~pred_bin) & true_bin))\n    tn = int(np.sum((~pred_bin) & (~true_bin)))\n    total = tp + fp + fn + tn\n    pixel_acc = (tp + tn) / total\n    iou = tp / (tp + fp + fn) if (tp + fp + fn) > 0 else 1.0\n    dice = (2.0 * tp) / (2.0 * tp + fp + fn) if (2.0 * tp + fp + fn) > 0 else 1.0\n    denom_soft = float(np.sum(p) + np.sum(y)) + eps\n    soft_dice = (2.0 * float(np.sum(p * y)) + eps) / denom_soft if denom_soft > 0.0 else 1.0\n    return {\n        \"tp\": tp,\n        \"fp\": fp,\n        \"fn\": fn,\n        \"tn\": tn,\n        \"pixel_acc\": round(float(pixel_acc), 4),\n        \"iou\": round(float(iou), 4),\n        \"dice\": round(float(dice), 4),\n        \"soft_dice\": round(float(soft_dice), 4),\n    }\n\ndef soft_dice_loss(\n    logits: np.ndarray,\n    target_mask: np.ndarray,\n    eps: float = 1e-6,\n) -> float:\n    z = np.asarray(logits, dtype=np.float64)\n    y = np.asarray(target_mask, dtype=np.float64)\n    if z.size == 0 or z.shape != y.shape:\n        raise ValueError(\"logits và target_mask phải có cùng kích thước khác rỗng.\")\n    if not np.all(np.isfinite(z)):\n        raise ValueError(\"logits phải chứa giá trị hữu hạn.\")\n    if not np.all((y == 0.0) | (y == 1.0)):\n        raise ValueError(\"target_mask chỉ được chứa giá trị nhị phân {0, 1}.\")\n    if eps < 0.0:\n        raise ValueError(\"eps phải >= 0.\")\n    probs = _stable_sigmoid(z)\n    inter = float(np.sum(probs * y))\n    denom = float(np.sum(probs) + np.sum(y))\n    dice = (2.0 * inter + eps) / (denom + eps) if (denom + eps) > 0.0 else 1.0\n    return round(float(1.0 - dice), 4)",
+      "explanation": "Soft Dice Loss dùng xác suất liên tục `sigmoid(logits)` thay vì ngưỡng cứng giúp hàm mất mát khả vi toàn phần và ổn định hơn khi vùng tiền cảnh chiếm tỷ lệ nhỏ.",
       "rubric": [
         "Kiểm tra đầy đủ kích thước khớp nhau, không rỗng, miền xác suất [0, 1], nhãn nhị phân {0, 1}, ngưỡng (0, 1) và eps >= 0.",
         "Tính chính xác TP, FP, FN, TN, Pixel Accuracy, IoU, Dice và Soft Dice cùng xử lý đúng mẫu số bằng 0.",
         "Cài đặt Sigmoid ổn định số học và tính Soft Dice Loss trả về 1 - Soft Dice khớp với kết quả chuẩn."
+      ]
+    },
+    {
+      "id": "cv-14-ex2",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): Đối chiếu tensor đầu ra của DeepLabV3 (Semantic) và Mask R-CNN (Instance)",
+      "prompt": "Hoàn thiện hàm `compare_semantic_vs_instance_outputs(img_tensor_64)` khởi tạo cả hai mô hình offline (`weights=None, weights_backbone=None, num_classes=3`): `deeplabv3_mobilenet_v3_large` và `maskrcnn_resnet50_fpn(min_size=64, max_size=64)`. Chạy suy luận ở `.eval()` với `torch.no_grad()` để kiểm chứng Semantic trả về dense map `(2, 3, 64, 64)` dưới khóa `'out'`, còn Instance trả về dict gồm 4 khóa `['boxes', 'labels', 'masks', 'scores']` với `masks` 4 chiều `(N_det, 1, H, W)`.",
+      "starterCode": "import torch\nimport torchvision.models.segmentation as tv_seg_models\nimport torchvision.models.detection as tv_det_models\n\ndef compare_semantic_vs_instance_outputs(img_tensor_64: torch.Tensor) -> dict[str, object]:\n    # Chạy cả 2 mô hình ở chế độ offline weights=None và đọc cấu trúc đầu ra\n    pass\n\ntorch.manual_seed(42)\nprobe_64 = torch.zeros((2, 3, 64, 64), dtype=torch.float32)\nprint(\"ex2:\", compare_semantic_vs_instance_outputs(probe_64))",
+      "sampleInput": "probe_64 tensor (2, 3, 64, 64) float32",
+      "sampleOutput": "ex2: {'semantic_out_shape': (2, 3, 64, 64), 'instance_keys': ['boxes', 'labels', 'masks', 'scores'], 'instance_masks_ndim': 4}",
+      "hints": [
+        "`deeplabv3_mobilenet_v3_large` nhận batch 4D `img_tensor_64` và trả về OrderedDict có khóa `'out'`.",
+        "`maskrcnn_resnet50_fpn` nhận danh sách tensor ảnh `[img_tensor_64[0]]` và trả về list các dictionary."
+      ],
+      "solution": "import torch\nimport torchvision.models.segmentation as tv_seg_models\nimport torchvision.models.detection as tv_det_models\n\ndef compare_semantic_vs_instance_outputs(img_tensor_64: torch.Tensor) -> dict[str, object]:\n    sem_model = tv_seg_models.deeplabv3_mobilenet_v3_large(\n        weights=None, weights_backbone=None, num_classes=3\n    ).eval()\n    inst_model = tv_det_models.maskrcnn_resnet50_fpn(\n        weights=None, weights_backbone=None, num_classes=3, min_size=64, max_size=64\n    ).eval()\n    with torch.no_grad():\n        sem_out = sem_model(img_tensor_64)[\"out\"]\n        inst_out = inst_model([img_tensor_64[0]])[0]\n    return {\n        \"semantic_out_shape\": tuple(sem_out.shape),\n        \"instance_keys\": sorted(inst_out.keys()),\n        \"instance_masks_ndim\": int(inst_out[\"masks\"].ndim),\n    }",
+      "explanation": "Semantic Segmentation gán một vectơ logit cho từng pixel toàn ảnh `(N, C, H, W)`, còn Instance Segmentation sinh thêm từng mặt nạ riêng biệt `(N_det, 1, H, W)` gắn với từng hộp phát hiện.",
+      "rubric": [
+        "Dùng `weights=None` và `weights_backbone=None` cho cả hai mô hình.",
+        "Trả về đúng shape `(2, 3, 64, 64)` và 4 khóa Instance."
+      ]
+    },
+    {
+      "id": "cv-14-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Bỏ qua lớp vắng mặt có Union bằng 0 khi tính mIoU đa lớp",
+      "prompt": "Đoạn code đánh giá mIoU nhiều lớp hay mắc lỗi gán `IoU = 1.0` khi một lớp không xuất hiện ở cả nhãn thật lẫn dự đoán (`union == 0`), làm thổi phồng điểm trung bình trên các ảnh chỉ có vài lớp. Hãy viết hàm `fixed_multiclass_miou(pred_mask, gt_mask, num_classes=3)` chỉ tính và lấy trung bình trên các lớp có `union > 0`.",
+      "starterCode": "import numpy as np\n\ndef fixed_multiclass_miou(\n    pred_mask: np.ndarray,\n    gt_mask: np.ndarray,\n    num_classes: int = 3,\n) -> dict[str, object]:\n    # Chỉ tính IoU và lấy trung bình cho các lớp có union > 0\n    pass\n\ngt3 = np.array([[0, 0, 1], [0, 1, 1], [0, 0, 0]], dtype=np.int64)\npr3 = np.array([[0, 0, 1], [0, 0, 1], [0, 0, 0]], dtype=np.int64)\nprint(\"ex3:\", fixed_multiclass_miou(pr3, gt3, num_classes=3))",
+      "sampleInput": "Ảnh 3x3 thuộc 3 lớp nhưng lớp 2 hoàn toàn vắng mặt ở cả pred và gt",
+      "sampleOutput": "ex3: {'present_class_iou': {0: 0.8571, 1: 0.6667}, 'miou': 0.7619}",
+      "hints": [
+        "Với từng lớp `c in range(num_classes)`, tính `inter = (pred == c) & (gt == c)` và `union = (pred == c) | (gt == c)`.",
+        "Nếu `union == 0`, bỏ qua lớp đó thay vì cộng `1.0` vào trung bình."
+      ],
+      "solution": "import numpy as np\n\ndef fixed_multiclass_miou(\n    pred_mask: np.ndarray,\n    gt_mask: np.ndarray,\n    num_classes: int = 3,\n) -> dict[str, object]:\n    pred = np.asarray(pred_mask, dtype=np.int64)\n    gt = np.asarray(gt_mask, dtype=np.int64)\n    per_cls: dict[int, float] = {}\n    valid_ious: list[float] = []\n    for c in range(num_classes):\n        inter = int(np.logical_and(pred == c, gt == c).sum())\n        union = int(np.logical_or(pred == c, gt == c).sum())\n        if union > 0:\n            iou_c = inter / union\n            per_cls[c] = round(float(iou_c), 4)\n            valid_ious.append(iou_c)\n    miou = round(float(np.mean(valid_ious)) if valid_ious else 0.0, 4)\n    return {\"present_class_iou\": per_cls, \"miou\": miou}",
+      "explanation": "Lớp `2` vắng mặt không được đưa vào mẫu số, giúp `mIoU` phản ánh trung thực hiệu năng ở hai lớp có mặt là `(0.8571 + 0.6667) / 2 = 0.7619`.",
+      "rubric": [
+        "Chỉ ghi nhận các lớp thỏa `union > 0`.",
+        "Tính đúng `miou = 0.7619`."
       ]
     }
   ]

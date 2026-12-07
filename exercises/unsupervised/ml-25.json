@@ -1,0 +1,140 @@
+{
+  "lessonId": "ml-25",
+  "quizzes": [
+    {
+      "id": "ml-25-q1",
+      "type": "single_choice",
+      "question": "Khi dùng `IsolationForest` hoặc `LocalOutlierFactor(novelty=True)` trong `scikit-learn`, quy ước dấu nào đúng để tính `PR-AUC` bằng `average_precision_score(y_test, scores)`?",
+      "options": [
+        "Truyền thẳng `model.score_samples(X_test)` không đổi dấu vì giá trị càng lớn càng bất thường",
+        "Đổi dấu thành `-model.score_samples(X_test)` vì `score_samples` trả điểm càng âm càng bất thường",
+        "Truyền thẳng `model.predict(X_test)` chứa nhãn `1` và `-1`",
+        "Lấy `np.abs(model.score_samples(X_test))` để bỏ dấu âm"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Trong `scikit-learn`, các điểm bình thường nhận `score_samples` lớn hơn (ít âm hơn) còn điểm bất thường nhận giá trị rất âm. Vì `average_precision_score` coi số lớn hơn là lớp dương `1`, bắt buộc phải dùng `-model.score_samples(X)`."
+    },
+    {
+      "id": "ml-25-q2",
+      "type": "true_false",
+      "question": "Với cấu hình mặc định `LocalOutlierFactor(n_neighbors=20)`, ta có thể gọi `lof.fit(X_train)` rồi gọi `lof.score_samples(X_test)` để chấm điểm dữ liệu mới.",
+      "correctAnswer": false,
+      "explanation": "Sai. Chế độ mặc định là `novelty=False` (chỉ chạy `.fit_predict(X)` cho Outlier Detection trên chính tập fit). Muốn dùng `.score_samples(X_test)` cho Novelty Detection, bắt buộc đặt `novelty=True`."
+    },
+    {
+      "id": "ml-25-q3",
+      "type": "single_choice",
+      "question": "Khi bổ sung thêm cột cảm biến `motor_rpm` có độ lệch chuẩn `450` vào `sensor_telemetry.csv`, điều gì xảy ra với `LocalOutlierFactor` nếu thiếu `StandardScaler`?",
+      "options": [
+        "`LOF` vẫn giữ nguyên `Test PR-AUC = 1.0` như `IsolationForest`",
+        "`LOF` tự động chuẩn hóa cột có độ lệch chuẩn vượt quá `100`",
+        "`Test PR-AUC` của `LOF` rơi thảm hại xuống `0.0438` (ngang đoán bừa) vì khoảng cách láng giềng bị cột `motor_rpm` chi phối hoàn toàn",
+        "`LOF` tự động chuyển sang cắt song song trục như `IsolationForest`"
+      ],
+      "correctAnswer": 2,
+      "explanation": "`IsolationForest` cắt ngẫu nhiên từng trục nên bất biến thang đo; ngược lại `LOF` tính khoảng cách Euclid nên bị sụp đổ nếu quên đặt `StandardScaler` trong `Pipeline`."
+    },
+    {
+      "id": "ml-25-q4",
+      "type": "code_output",
+      "question": "Một cây cô lập trong `IsolationForest` dựng trên mẫu con $\\psi = 8$ có độ dài kỳ vọng $c(8) = 3.296252$. Nếu điểm $x_A$ bị cô lập ở độ sâu $E[h(x_A)] = 1.333333$, điểm bất thường $s(x_A, 8)$ bằng bao nhiêu?\n```python\ns = 2.0 ** (-1.333333 / 3.296252)\nprint(round(s, 4))\n```",
+      "options": [
+        "0.2445",
+        "0.5",
+        "0.912",
+        "0.7555"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Theo công thức $s(x, \\psi) = 2^{-E[h(x)] / c(\\psi)}$, khi $E[h(x_A)] < c(\\psi)$ thì $s > 0.5$: $2^{-1.333333 / 3.296252} = 0.7555$ (bất thường rõ rệt)."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-25-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm tra quy ước dấu, novelty=True và chuẩn hóa trong Anomaly Detection",
+      "dataset": "datasets/sensor_telemetry.csv",
+      "prompt": "Đọc đoạn code phát hiện bất thường dưới đây và trả về dictionary 4 khóa từ `analyze_anomaly_code()`:\n1. `'score_sign_convention'`: Chuỗi giải thích vì sao phải đặt dấu `-` trước `score_samples(X)`.\n2. `'lof_novelty_flag'`: Bool cho biết giá trị của `novelty` cần đặt ở `LocalOutlierFactor` để chấm điểm `X_test`.\n3. `'requires_scaler_for_lof'`: Bool cho biết có bắt buộc `StandardScaler` trước `LOF` không.\n4. `'why_drop_timestamp'`: Lý do loại bỏ `timestamp_idx` khỏi ma trận cảm biến.",
+      "starterCode": "# Đoạn code cần đọc:\n# X = df[[\"temp_c\", \"vibration_mm\", \"pressure_bar\", \"current_a\"]].to_numpy()\n# lof_pipe = Pipeline([(\"scaler\", StandardScaler()), (\"lof\", LocalOutlierFactor(n_neighbors=20, novelty=True))]).fit(X_tr_clean)\n# scores = -lof_pipe.score_samples(X_test)\n# pr_auc = average_precision_score(y_test, scores)\n\ndef analyze_anomaly_code() -> dict:\n    return {\n        \"score_sign_convention\": \"\",\n        \"lof_novelty_flag\": None,\n        \"requires_scaler_for_lof\": None,\n        \"why_drop_timestamp\": \"\",\n    }\n\nprint(analyze_anomaly_code())",
+      "sampleInput": "Pipeline StandardScaler + LocalOutlierFactor(novelty=True) trên sensor_telemetry.csv",
+      "sampleOutput": "{'score_sign_convention': 'score_samples trả giá trị càng âm càng bất thường nên phải lấy -score_samples(X).', 'lof_novelty_flag': True, 'requires_scaler_for_lof': True, 'why_drop_timestamp': 'timestamp_idx chỉ là chỉ số thứ tự bản ghi, đưa vào mô hình sẽ làm sai lệch khoảng cách cảm biến.'}",
+      "hints": [
+        "Kiểm tra dấu `-` ở dòng `scores = -lof_pipe.score_samples(X_test)`.",
+        "`novelty=True` cho phép `LOF` gọi `score_samples` trên dữ liệu mới chưa từng thấy lúc `fit`."
+      ],
+      "solution": "def analyze_anomaly_code() -> dict:\n    return {\n        \"score_sign_convention\": \"score_samples trả giá trị càng âm càng bất thường nên phải lấy -score_samples(X).\",\n        \"lof_novelty_flag\": True,\n        \"requires_scaler_for_lof\": True,\n        \"why_drop_timestamp\": \"timestamp_idx chỉ là chỉ số thứ tự bản ghi, đưa vào mô hình sẽ làm sai lệch khoảng cách cảm biến.\",\n    }",
+      "explanation": "Nắm chắc 4 nguyên tắc này giúp tránh mọi lỗi kinh điển khi triển khai Anomaly Detection trên `scikit-learn`.",
+      "rubric": [
+        "Giải thích đúng quy ước dấu âm của score_samples.",
+        "Xác định đúng novelty=True và vai trò bắt buộc của StandardScaler với LOF.",
+        "Nhận ra lý do loại bỏ cột chỉ số timestamp_idx."
+      ]
+    },
+    {
+      "id": "ml-25-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Cấu hình LOF(k=20, novelty=True) và đánh giá PR-AUC",
+      "dataset": "datasets/sensor_telemetry.csv",
+      "prompt": "Trên `datasets/sensor_telemetry.csv` (tách phân tầng 60/20/20 `Train / Val / Test` theo `is_anomaly`, `random_state=42`, chỉ dùng 4 cột `['temp_c', 'vibration_mm', 'pressure_bar', 'current_a']`), hãy viết hàm `run_lof_k20_telemetry(df)` fit `Pipeline([('scaler', StandardScaler()), ('lof', LocalOutlierFactor(n_neighbors=20, novelty=True, contamination='auto'))])` chỉ trên các dòng bình thường `y_train == 0`, và trả về `val_pr_auc`, `test_pr_auc` bằng `average_precision_score`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.metrics import average_precision_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.neighbors import LocalOutlierFactor\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef run_lof_k20_telemetry(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/sensor_telemetry.csv\")\nprint(run_lof_k20_telemetry(df))",
+      "sampleInput": "datasets/sensor_telemetry.csv (600 dòng)",
+      "sampleOutput": "{'val_pr_auc': 1.0, 'test_pr_auc': 1.0}",
+      "hints": [
+        "Chuyển `X` sang `to_numpy(dtype=np.float64)` trước khi fit để tránh cảnh báo tên cột.",
+        "Lọc `X_train[y_train == 0]` để fit Pipeline.",
+        "Truyền `-pipe.score_samples(...)` vào `average_precision_score`."
+      ],
+      "solution": "def run_lof_k20_telemetry(df: pd.DataFrame) -> dict[str, float]:\n    X = df[[\"temp_c\", \"vibration_mm\", \"pressure_bar\", \"current_a\"]].to_numpy(dtype=np.float64)\n    y = df[\"is_anomaly\"].astype(int).to_numpy()\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    pipe = Pipeline([(\"scaler\", StandardScaler()), (\"lof\", LocalOutlierFactor(n_neighbors=20, novelty=True, contamination=\"auto\"))]).fit(X_train[y_train == 0])\n    return {\n        \"val_pr_auc\": round(float(average_precision_score(y_val, -pipe.score_samples(X_val))), 4),\n        \"test_pr_auc\": round(float(average_precision_score(y_test, -pipe.score_samples(X_test))), 4),\n    }",
+      "explanation": "Học trên tập bình thường sạch kết hợp chuẩn hóa `StandardScaler` giúp `LOF (k=20)` tách chính xác 100% các sự cố cảm biến trên cả tập `Val` và `Test` (`PR-AUC = 1.0`).",
+      "rubric": [
+        "Tách 60/20/20 phân tầng và chỉ fit trên y_train == 0.",
+        "Bật novelty=True và bọc StandardScaler trong Pipeline.",
+        "Đổi dấu -score_samples trước khi tính PR-AUC."
+      ]
+    },
+    {
+      "id": "ml-25-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi phổ biến trong script IsolationForest và LOF",
+      "dataset": "datasets/sensor_telemetry.csv",
+      "prompt": "Đoạn code dưới đây mắc 3 lỗi: (1) đưa nhầm `timestamp_idx` vào danh sách đặc trưng, (2) truyền thẳng `score_samples(X_test)` thiếu dấu `-` vào `average_precision_score` (làm điểm sụp dưới `0.1`), và (3) quên đặt `novelty=True` cho `LOF` khiến chương trình crash khi gọi `score_samples(X_test)`. Hãy sửa hoàn chỉnh hàm `fixed_telemetry_detectors(df)` và trả về `if_test_pr_auc` và `lof_test_pr_auc`.",
+      "starterCode": "# CẢNH BÁO: CODE MẪU CÓ 3 LỖI CỐ Ý\nimport numpy as np\nimport pandas as pd\nfrom sklearn.ensemble import IsolationForest\nfrom sklearn.metrics import average_precision_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.neighbors import LocalOutlierFactor\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\n# Buggy:\n# X = df.drop(columns=[\"is_anomaly\"])  # còn sót timestamp_idx\n# lof = Pipeline([(\"sc\", StandardScaler()), (\"lof\", LocalOutlierFactor(n_neighbors=20))]).fit(X_tr_clean)\n# pr = average_precision_score(y_test, iforest.score_samples(X_test))\n\ndef fixed_telemetry_detectors(df: pd.DataFrame) -> dict[str, float]:\n    # Viết bản sửa sạch lỗi tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/sensor_telemetry.csv\")\nprint(fixed_telemetry_detectors(df))",
+      "sampleInput": "datasets/sensor_telemetry.csv (600 dòng)",
+      "sampleOutput": "{'if_test_pr_auc': 1.0, 'lof_test_pr_auc': 1.0}",
+      "hints": [
+        "Chỉ giữ 4 cột cảm biến vật lý `['temp_c', 'vibration_mm', 'pressure_bar', 'current_a']`.",
+        "Đặt `novelty=True` trong `LocalOutlierFactor`.",
+        "Đặt dấu trừ `-` trước `score_samples(X_test)` khi tính `average_precision_score`."
+      ],
+      "solution": "def fixed_telemetry_detectors(df: pd.DataFrame) -> dict[str, float]:\n    X = df[[\"temp_c\", \"vibration_mm\", \"pressure_bar\", \"current_a\"]].to_numpy(dtype=np.float64)\n    y = df[\"is_anomaly\"].astype(int).to_numpy()\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_train, _, y_train, _ = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    X_tr_clean = X_train[y_train == 0]\n    iforest = IsolationForest(n_estimators=200, contamination=\"auto\", random_state=42).fit(X_tr_clean)\n    lof_pipe = Pipeline([(\"scaler\", StandardScaler()), (\"lof\", LocalOutlierFactor(n_neighbors=20, novelty=True, contamination=\"auto\"))]).fit(X_tr_clean)\n    return {\n        \"if_test_pr_auc\": round(float(average_precision_score(y_test, -iforest.score_samples(X_test))), 4),\n        \"lof_test_pr_auc\": round(float(average_precision_score(y_test, -lof_pipe.score_samples(X_test))), 4),\n    }",
+      "explanation": "Loại bỏ cột `timestamp_idx`, thêm `novelty=True` và đảo dấu `-score_samples` giúp cả `IsolationForest` lẫn `LOF` hoạt động trơn tru và đạt `PR-AUC = 1.0`.",
+      "rubric": [
+        "Bỏ đúng cột timestamp_idx và is_anomaly khỏi X.",
+        "Bật novelty=True cho LOF khi chấm X_test.",
+        "Đổi dấu -score_samples khi truyền vào average_precision_score."
+      ]
+    },
+    {
+      "id": "ml-25-ex4",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện kết quả): Chỉnh ngưỡng IsolationForest trên Validation thay contamination",
+      "dataset": "datasets/sensor_telemetry.csv",
+      "prompt": "Khi chạy `IsolationForest(n_estimators=200, contamination='auto', random_state=42)` trên dữ liệu bình thường của `sensor_telemetry.csv`, ngưỡng mặc định của `.predict(X_test)` tạo nhiều báo động giả khiến `default_f1` chỉ đạt `0.3448`. Hãy viết hàm `improve_iforest_threshold(df)` dùng `X_val` quét các phân vị `np.linspace(0.75, 0.99, 97)` của `-iforest.score_samples(X_val)` để tìm ngưỡng `best_tau` tối đa hóa `f1_score`, rồi đánh giá trên `X_test` và trả về `default_f1`, `tuned_f1`, `test_pr_auc`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.ensemble import IsolationForest\nfrom sklearn.metrics import average_precision_score, f1_score\nfrom sklearn.model_selection import train_test_split\n\ndef improve_iforest_threshold(df: pd.DataFrame) -> dict[str, float]:\n    # Tìm ngưỡng tối ưu F1 trên Val thay cho .predict() mặc định\n    pass\n\ndf = pd.read_csv(\"datasets/sensor_telemetry.csv\")\nprint(improve_iforest_threshold(df))",
+      "sampleInput": "datasets/sensor_telemetry.csv (600 dòng)",
+      "sampleOutput": "{'default_f1': 0.3448, 'tuned_f1': 1.0, 'test_pr_auc': 1.0}",
+      "hints": [
+        "Nhớ quy ước của `IsolationForest.predict()`: `-1` là bất thường (`1`), `1` là bình thường (`0`).",
+        "Tính `val_scores = -iforest.score_samples(X_val)` và duyệt qua `np.quantile(val_scores, np.linspace(0.75, 0.99, 97))`.",
+        "Áp dụng ngưỡng `best_tau` vừa tìm được lên `test_scores = -iforest.score_samples(X_test)`."
+      ],
+      "solution": "def improve_iforest_threshold(df: pd.DataFrame) -> dict[str, float]:\n    X = df[[\"temp_c\", \"vibration_mm\", \"pressure_bar\", \"current_a\"]].to_numpy(dtype=np.float64)\n    y = df[\"is_anomaly\"].astype(int).to_numpy()\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    iforest = IsolationForest(n_estimators=200, contamination=\"auto\", random_state=42).fit(X_train[y_train == 0])\n    val_scores, test_scores = -iforest.score_samples(X_val), -iforest.score_samples(X_test)\n    default_f1 = float(f1_score(y_test, (iforest.predict(X_test) == -1).astype(int), zero_division=0))\n    best_f1, best_tau = -1.0, float(val_scores[0])\n    for tau in np.quantile(val_scores, np.linspace(0.75, 0.99, 97)):\n        s = float(f1_score(y_val, (val_scores >= tau).astype(int), zero_division=0))\n        if s > best_f1:\n            best_f1, best_tau = s, float(tau)\n    tuned_f1 = float(f1_score(y_test, (test_scores >= best_tau).astype(int), zero_division=0))\n    return {\"default_f1\": round(default_f1, 4), \"tuned_f1\": round(tuned_f1, 4), \"test_pr_auc\": round(float(average_precision_score(y_test, test_scores)), 4)}",
+      "explanation": "Thay vì tin ngưỡng mặc định của `contamination='auto'` (`F1 = 0.3448`), quét ngưỡng trên một tập `Val` nhỏ có nhãn giúp nâng `Test F1` lên trọn vẹn `1.0`.",
+      "rubric": [
+        "Quy đổi đúng nhãn -1 của IsolationForest.predict() thành 1 khi đo default_f1.",
+        "Quét ngưỡng chỉ trên X_val, không chạm X_test.",
+        "Tăng rõ rệt tuned_f1 so với default_f1."
+      ]
+    }
+  ]
+}

@@ -12,6 +12,7 @@ from sklearn.model_selection import train_test_split
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+import torchvision.models.detection as tv_det_models
 import torchvision.models.segmentation as tv_seg_models
 
 SEED = 42
@@ -356,12 +357,27 @@ def train_and_evaluate_pipeline() -> None:
     fg_ratio = float(np.mean(y_tr > 0))
     print(f"Split: Train={tuple(x_tr.shape)}, Val={tuple(x_va.shape)}, Test={tuple(x_te.shape)} | Tỷ lệ foreground Train={fg_ratio:.3f}")
 
-    # Kiểm tra shape tương thích của torchvision LRASPP-MobileNetV3 (không tải trọng số)
-    seg_ref = tv_seg_models.lraspp_mobilenet_v3_large(weights=None, weights_backbone=None, num_classes=3)
-    seg_ref.eval()
+    # So sánh Semantic Segmentation (DeepLabV3/LRASPP -> dense logits (N, C, H, W))
+    # vs Instance Segmentation (Mask R-CNN -> dict boxes, labels, scores, masks) với weights=None offline.
+    # Thực tế: dùng weights="DEFAULT" (ví dụ DeepLabV3_MobileNet_V3_Large_Weights.DEFAULT).
+    x_probe_64 = F.interpolate(x_tr[:2], size=(64, 64), mode="bilinear", align_corners=False)
+    seg_ref = tv_seg_models.lraspp_mobilenet_v3_large(weights=None, weights_backbone=None, num_classes=3).eval()
+    deeplab_ref = tv_seg_models.deeplabv3_mobilenet_v3_large(
+        weights=None, weights_backbone=None, num_classes=3
+    ).eval()
+    mrcnn_ref = tv_det_models.maskrcnn_resnet50_fpn(
+        weights=None, weights_backbone=None, num_classes=3, min_size=64, max_size=64
+    ).eval()
     with torch.no_grad():
         seg_out = seg_ref(x_tr[:2])["out"]
-    print(f"Kiểm tra shape torchvision LRASPP-MobileNetV3 (weights=None): {tuple(x_tr[:2].shape)} -> {tuple(seg_out.shape)}")
+        deeplab_out = deeplab_ref(x_probe_64)["out"]
+        inst_out = mrcnn_ref([x_probe_64[0]])
+    print(f"Semantic LRASPP-MobileNetV3 (weights=None): {tuple(x_tr[:2].shape)} -> {tuple(seg_out.shape)}")
+    print(f"Semantic DeepLabV3-MobileNetV3 (weights=None): {tuple(x_probe_64.shape)} -> {tuple(deeplab_out.shape)}")
+    print(
+        f"Instance MaskRCNN-ResNet50-FPN (weights=None): keys={sorted(inst_out[0].keys())}, "
+        f"boxes={tuple(inst_out[0]['boxes'].shape)}, masks={tuple(inst_out[0]['masks'].shape)}"
+    )
 
     model = TinyUNet(in_channels=3, num_classes=3, base_ch=16)
     criterion = CrossEntropyDiceLoss(ce_weight=0.5, dice_weight=0.5)

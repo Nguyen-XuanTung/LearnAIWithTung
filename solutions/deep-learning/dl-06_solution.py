@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import numpy as np
+import torch
+import torch.nn as nn
 
 
 def mlp_forward_with_cache(
@@ -49,6 +51,73 @@ def mlp_forward_with_cache(
     return logits, probs, cache
 
 
+def trace_non_square_mlp_forward() -> dict[str, object]:
+    """Dạng B (Đọc code): Truy vết shape và tổng tham số mạng 2 tầng không vuông."""
+    return {
+        "W1_shape": (7, 4),
+        "Z1_shape": (5, 7),
+        "logits_shape": (5, 3),
+        "total_params": 59,
+    }
+
+
+def fixed_stable_ce_and_linear(
+    X: np.ndarray,
+    W: np.ndarray,
+    b: np.ndarray,
+    y_true: np.ndarray,
+) -> dict[str, object]:
+    """Dạng C (Debug): Sửa lỗi quên W.T khi W dạng (K, d) và lỗi tràn số exp(logits)."""
+    logits = X @ W.T + b
+    m = np.max(logits, axis=1, keepdims=True)
+    log_sum_exp = m + np.log(np.sum(np.exp(logits - m), axis=1, keepdims=True))
+    log_probs = logits - log_sum_exp
+    probs = np.exp(log_probs)
+    loss = float(-np.mean(log_probs[np.arange(X.shape[0]), y_true]))
+    return {
+        "logits_shape": tuple(logits.shape),
+        "loss": round(loss, 6),
+        "probs_row0": [round(float(v), 4) for v in probs[0]],
+        "is_finite": bool(np.isfinite(loss) and np.all(np.isfinite(probs))),
+    }
+
+
+def compare_numpy_vs_pytorch_forward() -> dict[str, object]:
+    """Dạng D (So sánh): Đối chiếu forward và CrossEntropy loss giữa NumPy và PyTorch float64."""
+    rng = np.random.default_rng(42)
+    X = rng.normal(size=(6, 3))
+    y = np.array([0, 2, 1, 3, 2, 0], dtype=np.int64)
+    W1 = rng.normal(scale=0.5, size=(5, 3))
+    b1 = rng.normal(scale=0.1, size=(5,))
+    W2 = rng.normal(scale=0.5, size=(4, 5))
+    b2 = rng.normal(scale=0.1, size=(4,))
+
+    Z1 = X @ W1.T + b1
+    A1 = np.maximum(0.0, Z1)
+    logits_np = A1 @ W2.T + b2
+    m = np.max(logits_np, axis=1, keepdims=True)
+    log_probs = logits_np - (m + np.log(np.sum(np.exp(logits_np - m), axis=1, keepdims=True)))
+    loss_np = float(-np.mean(log_probs[np.arange(X.shape[0]), y]))
+
+    l1 = nn.Linear(3, 5, dtype=torch.float64)
+    l2 = nn.Linear(5, 4, dtype=torch.float64)
+    with torch.no_grad():
+        l1.weight.copy_(torch.from_numpy(W1))
+        l1.bias.copy_(torch.from_numpy(b1))
+        l2.weight.copy_(torch.from_numpy(W2))
+        l2.bias.copy_(torch.from_numpy(b2))
+        logits_pt = l2(torch.relu(l1(torch.from_numpy(X))))
+        loss_pt = float(nn.CrossEntropyLoss()(logits_pt, torch.from_numpy(y)).item())
+
+    diff = float(np.max(np.abs(logits_np - logits_pt.numpy())))
+    return {
+        "logits_shape": tuple(logits_np.shape),
+        "loss_np": round(loss_np, 6),
+        "loss_pt": round(loss_pt, 6),
+        "max_logits_diff": round(diff, 12),
+    }
+
+
 if __name__ == "__main__":
     X_sample = np.array([[1.0, 2.0], [2.0, -1.0]], dtype=np.float64)
     W1_sample = np.array([[0.5, -0.5], [1.0, 0.5]], dtype=np.float64)
@@ -62,3 +131,10 @@ if __name__ == "__main__":
     print("Logits:", np.round(logits, 4).tolist())
     print("Probs:", np.round(probs, 4).tolist())
     print("Cache keys:", sorted(cache.keys()))
+    print("EX2:", trace_non_square_mlp_forward())
+    X_ov = np.array([[1.0, 2.0, -1.0, 0.5], [-0.5, 1.0, 2.0, -1.0]], dtype=np.float64)
+    W_ov = np.array([[100.0, 200.0, 50.0, 0.0], [100.0, 201.0, 50.0, 0.0], [99.0, 199.0, 50.0, 0.0]], dtype=np.float64)
+    b_ov = np.array([500.0, 500.0, 500.0], dtype=np.float64)
+    y_ov = np.array([1, 0], dtype=np.int64)
+    print("EX3:", fixed_stable_ce_and_linear(X_ov, W_ov, b_ov, y_ov))
+    print("EX4:", compare_numpy_vs_pytorch_forward())

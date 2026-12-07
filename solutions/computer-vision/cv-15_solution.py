@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import numpy as np
+import torch
+import torch.nn as nn
+import torchvision.models as tv_models
 
 
 def bgr_uint8_to_patch_tokens(
@@ -145,3 +148,28 @@ if __name__ == "__main__":
     print("patch_tokens:", np.round(p_tokens, 4).tolist())
     print("cls_attn_head0:", res["cls_attn_weights"][0])
     print("cls_out:", res["out_tokens"][0])
+
+
+def adapt_vit_b16_head_offline(num_classes: int = 5) -> dict[str, object]:
+    """Khởi tạo torchvision ViT-B/16 (weights=None), thay model.heads.head và kiểm tra shape đầu ra."""
+    vit = tv_models.vit_b_16(weights=None)
+    vit.heads.head = nn.Linear(vit.heads.head.in_features, num_classes)
+    vit.eval()
+    with torch.no_grad():
+        logits = vit(torch.zeros((1, 3, 224, 224), dtype=torch.float32))
+    total_params = sum(p.numel() for p in vit.parameters())
+    return {"logits_shape": tuple(logits.shape), "total_params": int(total_params)}
+
+
+def compute_vit_sequence_stats(img_h: int, img_w: int, patch_size: int) -> dict[str, int]:
+    """Tính số patch token N_p, tổng độ dài chuỗi T (gồm [CLS]) và số phần tử ma trận chú ý T^2."""
+    if img_h <= 0 or img_w <= 0 or patch_size <= 0 or img_h % patch_size != 0 or img_w % patch_size != 0:
+        raise ValueError("H và W phải dương và chia hết cho patch_size.")
+    n_patches = (img_h // patch_size) * (img_w // patch_size)
+    seq_len = 1 + n_patches
+    return {"n_patches": n_patches, "seq_len": seq_len, "attn_elements_per_head": seq_len * seq_len}
+
+
+if __name__ == "__main__":
+    print("ex2:", adapt_vit_b16_head_offline(num_classes=5))
+    print("ex3_224_p16:", compute_vit_sequence_stats(224, 224, 16))

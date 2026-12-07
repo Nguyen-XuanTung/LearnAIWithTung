@@ -1,170 +1,231 @@
 {
   "id": "ml-02",
   "slug": "dataset-and-preprocessing",
-  "course": "machine-learning",
+  "course": "data-science",
   "order": 2,
-  "title": "Dataset và tiền xử lý dữ liệu",
-  "englishTitle": "Dataset and Preprocessing",
+  "title": "Làm sạch dữ liệu, Encoding, Scaling và chống Data Leakage",
+  "englishTitle": "Data Cleaning, Preprocessing & Anti-Leakage",
   "difficulty": "beginner",
-  "estimatedMinutes": 12,
+  "estimatedMinutes": 14,
   "prerequisites": [
     "fnd-03",
-    "ml-01"
+    "fnd-08"
   ],
   "tags": [
-    "preprocessing",
+    "missing-values",
+    "duplicates",
+    "outliers",
+    "encoding",
     "scaling",
-    "pipeline",
     "data-leakage"
   ],
   "sources": [
     "sklearn",
+    "pandas-docs",
     "islp"
+  ],
+  "libraries": [
+    "pandas",
+    "scikit-learn"
+  ],
+  "objectives": [
+    "Xử lý missing values, dữ liệu trùng lặp, ngoại lai và ép kiểu dữ liệu hợp lệ.",
+    "Dùng ColumnTransformer và Pipeline để mã hóa biến phân loại và chuẩn hóa thang đo.",
+    "Phân tách rạch ròi bước nào làm trước split và bước nào bắt buộc fit chỉ trên tập train."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Đây là gì?** Tiền xử lý dữ liệu là bước làm sạch, điền ô thiếu (`NaN`), co giãn thang đo và mã hóa cột chữ thành ma trận số sạch để thuật toán học máy xử lý chính xác.\n\n**Dùng để làm gì?** Dữ liệu thô thường lẫn cột số với chuỗi phân loại, thiếu giá trị hoặc chênh lệch biên độ hàng nghìn lần (như thu nhập triệu đồng và tuổi), khiến mô hình tính khoảng cách hoặc Gradient Descent bị cột lớn lấn át; đồng thời ngăn rò rỉ dữ liệu (data leakage) làm đánh giá sai lệch.\n\n**Bản chất hoạt động:** Nguyên tắc vàng là **chia tập `train/test` trước**, đóng gói `SimpleImputer`, `StandardScaler` và `OneHotEncoder` vào `ColumnTransformer` + `Pipeline`, chỉ gọi `fit` trên tập `train` rồi mới `transform` sang tập `test`.\n\n![Sơ đồ quy trình tiền xử lý dữ liệu với ColumnTransformer và Pipeline](/diagrams/ml-02.svg)\n\n**Quan sát hình:** Khối 1 bên trái tách `train_test_split()` và khóa chặt `X_test` (nét đứt đỏ, không gọi `fit()`). Khối 2 ở giữa chia hai nhánh: nhánh số (`SimpleImputer -> StandardScaler`) học `mu, sigma` trên train, nhánh phân loại (`SimpleImputer -> OneHotEncoder`) học từ điển nhãn. Khối 3 ghép thành `Pipeline` cho ma trận `(5, 5)` và `(2, 5)` sạch.\n\n**Công thức quan trọng nhất:** Sau khi điền khuyết, chuẩn hóa Z-score (`StandardScaler`) đưa mỗi cột số về trung bình $\\mu_j = 0$ và độ lệch chuẩn $\\sigma_j = 1$ (tính theo `ddof=0` trên tập train):\n\n$$\nz_{i, j} = \\frac{\\tilde{x}_{i, j} - \\mu_j}{\\sigma_j}\n$$\n\nNhờ trừ trung bình và chia độ lệch chuẩn của tập `train`, mọi đặc trưng đứng trên cùng thang đo mà không để thông tin từ tập `test` lọt vào quá trình huấn luyện.\n\n**Khi nào nên sử dụng?** Bắt buộc chuẩn hóa với mô hình tính khoảng cách hay tích vô hướng (KNN, SVM, Logistic Regression, K-Means, PCA, mạng neural); dùng `MinMaxScaler` khi cần ép đoạn `[0, 1]` và `RobustScaler` khi có ngoại lai mạnh. Mô hình cây (Decision Tree, Random Forest, Boosting) bất biến với co giãn đơn điệu nhưng vẫn cần `Pipeline` để điền khuyết và mã hóa đồng bộ.\n\n**Ví dụ đơn giản nhất:** Với 5 mẫu train có `income = [14, 18, NaN, 22, 26]` và `age = [23, 25, 26, 27, 29]`, tập train cho trung bình điền khuyết `income = 20.0` ($\\sigma = 4.0$) và `age = 26.0` ($\\sigma = 2.0$). Khi `transform` mẫu test `(NaN, 30, \"DN\")`, ô thiếu được điền `20.0`, Z-score ra `(0.0, 2.0)`, ghép One-Hot `[\"DN\", \"HCM\", \"HN\"]` thành `[0.0, 2.0, 1.0, 0.0, 0.0]`.",
-    "core": "## Cơ chế hoạt động\n\nDựa trên nền tảng `DataFrame` (`fnd-03`) và tư duy tách biệt huấn luyện/kiểm tra (`ml-01`), quy trình tiền xử lý chuẩn vận hành qua năm bước:\n\n1. **Phân loại cột**: Tách biến mục tiêu `y`, danh sách cột số `num_cols` và cột phân loại `cat_cols`, kiểm tra tỷ lệ `NaN` và điểm ngoại lai.\n2. **Chia tập dữ liệu trước (`train_test_split`)**: Tách khoảng 70% đến 80% làm tập train và giữ kín phần còn lại làm tập test; dùng `stratify=y` cho bài toán phân loại để giữ nguyên tỷ lệ các lớp.\n3. **Thiết kế nhánh xử lý riêng trong `ColumnTransformer`**: Nhánh số dùng `SimpleImputer` (điền trung bình hoặc trung vị) nối tiếp `StandardScaler` hoặc `MinMaxScaler`. Nhánh phân loại dùng `SimpleImputer(strategy=\"most_frequent\")` nối tiếp `OrdinalEncoder` (nếu biến có thứ tự như Thấp/Trung bình/Cao) hoặc `OneHotEncoder(handle_unknown=\"ignore\")` (nếu biến danh định không thứ tự như tên thành phố).\n4. **Học tham số trên tập huấn luyện**: Đóng gói `ColumnTransformer` cùng mô hình vào chung một `Pipeline` và gọi `fit(X_train, y_train)`.\n5. **Biến đổi và đánh giá trung thực**: Khi gọi `predict(X_test)` hoặc chạy Cross-Validation, `Pipeline` tự động chỉ gọi `transform` trên tập kiểm tra bằng bộ tham số đã học từ tập train.\n\n## Công thức cần nhớ\n\nTrên tập huấn luyện đã điền khuyết ô `NaN` bằng trung bình các giá trị hợp lệ của cột đó trên tập train ($\\bar{x}_{j, \\text{imp}}$), hai phép co giãn đặc trưng phổ biến nhất là:\n\n$$\nz_{i, j} = \\frac{\\tilde{x}_{i, j} - \\mu_j}{\\sigma_j}, \\qquad x'_{i, j} = \\frac{\\tilde{x}_{i, j} - x_{j, \\min}}{x_{j, \\max} - x_{j, \\min}}\n$$\n\n- **Chuẩn hóa Z-score (`StandardScaler`)**: Đưa mỗi cột về trung bình $\\mu_j = 0$ và độ lệch chuẩn $\\sigma_j = 1$ với $\\mu_j$ và $\\sigma_j$ tính duy nhất trên tập huấn luyện theo công thức tổng thể (`ddof=0`, chia cho $n_{\\text{train}}$). Nếu một cột là hằng số ($\\sigma_j = 0$), `scikit-learn` đặt mẫu số thành 1 để tránh chia cho 0.\n- **Co giãn Min-Max (`MinMaxScaler`)**: Ép dữ liệu tập train vào đoạn $[0, 1]$ dựa trên cực tiểu $x_{j, \\min}$ và cực đại $x_{j, \\max}$ của tập train (giả định $x_{j, \\max} > x_{j, \\min}$). Lưu ý mẫu trong tập test có thể vượt ra ngoài $[0, 1]$ nếu nằm ngoài biên tập train.\n- **Mã hóa One-Hot (`OneHotEncoder`)**: Chuyển giá trị phân loại thuộc tập `K` danh mục duy nhất (sắp xếp cố định trên tập train) thành vector nhị phân độ dài `K` có đúng một số `1`. Với `handle_unknown=\"ignore\"`, danh mục lạ ở tập test biến thành vector toàn `0`.\n\n## Ví dụ cụ thể\n\nXét bảng dữ liệu phê duyệt khoản vay đã tách sẵn 5 mẫu train và 2 mẫu test:\n\n- **Tập train (5 mẫu)**: `income = [14.0, 18.0, NaN, 22.0, 26.0]`, `age = [23.0, 25.0, 26.0, 27.0, 29.0]`, `city = [\"HN\", \"HCM\", \"HN\", \"DN\", \"HCM\"]`.\n- **Tập test (2 mẫu)**: `M6 (16.0, 28.0, \"HCM\")` và `M7 (NaN, 30.0, \"DN\")`.\n\nThực hiện đúng thứ tự chống rò rỉ dữ liệu:\n\n1. **Điền khuyết từ train**: Cột `income` trên train có 4 giá trị hợp lệ, cho trung bình $\\bar{x}_{\\text{income}} = (14 + 18 + 22 + 26)/4 = 20.0$. Giá trị `20.0` được điền cho ô thiếu ở train lẫn mẫu M7 ở test.\n2. **Chuẩn hóa Z-score (`ddof=0`)**: Trên train sau điền khuyết, `income` có $\\mu = 20.0, \\sigma = 4.0$ và `age` có $\\mu = 26.0, \\sigma = 2.0$. Cả hai cột trên train đều biến đổi thành `[-1.5, -0.5, 0.0, 0.5, 1.5]`. Áp dụng đúng cặp $(\\mu, \\sigma)$ này lên test cho `M6: (-1.0, 1.0)` và `M7: (0.0, 2.0)`.\n3. **Thử Min-Max trên `age`**: Tập train có `min = 23.0, max = 29.0`, nên mẫu `M7` (`age = 30.0`) cho kết quả $(30 - 23)/(29 - 23) \\approx 1.1667 > 1.0$.\n4. **Mã hóa One-Hot `city`**: Thứ tự chữ cái trên train là `[\"DN\", \"HCM\", \"HN\"]` ($K = 3$). Ghép 2 cột số và 3 cột nhị phân cho `X_train` shape `(5, 5)` và `X_test` shape `(2, 5)` với hàng đầu là `[-1.0, 1.0, 0.0, 1.0, 0.0]`.\n\n## Code minh họa\n\nĐoạn mã cốt lõi trích từ `examples/machine-learning/ml-02.py` dựng bộ tiền xử lý chuẩn bằng `ColumnTransformer` và `Pipeline`:\n\n```python\ndef build_sklearn_preprocessor(num_cols: list[str], cat_cols: list[str]) -> ColumnTransformer:\n    \"\"\"Tạo ColumnTransformer tách nhánh xử lý số và phân loại chống rò rỉ dữ liệu.\"\"\"\n    numeric_pipe = Pipeline(\n        steps=[\n            (\"imputer\", SimpleImputer(strategy=\"mean\")),\n            (\"scaler\", StandardScaler()),\n        ]\n    )\n    categorical_pipe = Pipeline(\n        steps=[\n            (\"imputer\", SimpleImputer(strategy=\"most_frequent\")),\n            (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False)),\n        ]\n    )\n    return ColumnTransformer(\n        transformers=[\n            (\"num\", numeric_pipe, num_cols),\n            (\"cat\", categorical_pipe, cat_cols),\n        ]\n    )\n```\n\n- **Tách nhánh an toàn**: `numeric_pipe` xử lý cột số (`SimpleImputer` trước `StandardScaler`), còn `categorical_pipe` điền `most_frequent` trước khi `OneHotEncoder`.\n- **An toàn trước nhãn lạ**: `handle_unknown=\"ignore\"` giúp mô hình không bị lỗi khi tập kiểm tra hoặc dữ liệu thực tế xuất hiện danh mục mới.\n- **Tác động thực nghiệm trong `ml-02.py`**: Trên dữ liệu `load_breast_cancer`, thêm `StandardScaler` vào `Pipeline` giúp `KNeighborsClassifier(n_neighbors=5)` tăng độ chính xác từ `0.924` lên `0.9591`. Ở thí nghiệm 400 đặc trưng nhiễu ngẫu nhiên, chọn top-10 đặc trưng trước khi chia `train/test` tạo độ chính xác ảo `0.7222`, trong khi làm đúng chỉ đạt `0.4444` (đúng bản chất đoán ngẫu nhiên).\n\nXem thêm lớp tự cài đặt `ScratchTabularPreprocessor` (sai khác tối đa `0.00e+00` so với `scikit-learn`) và đầu ra đầy đủ trong script `examples/machine-learning/ml-02.py` và notebook `notebooks/machine-learning/ml-02.ipynb` bên dưới.\n\n## Khi nào nên sử dụng?\n\n- **Bắt buộc chuẩn hóa**: Các mô hình tính khoảng cách hoặc tích vô hướng như KNN, SVM, K-Means, PCA, hồi quy có điều chuẩn Ridge/Lasso và mạng neural dùng Gradient Descent. Chọn `StandardScaler` làm mặc định, `MinMaxScaler` khi cần ép về `[0, 1]` (như pixel ảnh) và `RobustScaler` (dùng trung vị và khoảng tứ phân vị) khi dữ liệu có nhiều điểm ngoại lai cực đoan.\n- **Không bắt buộc co giãn đơn điệu**: Các mô hình cây (Decision Tree, Random Forest, Gradient Boosting) chia theo ngưỡng từng cột nên bất biến với phép tịnh tiến và nhân dương; tuy vậy vẫn nên gói mọi bước làm sạch vào `Pipeline` để đồng bộ hóa.\n\n## Sai lầm thường gặp\n\n- **Gọi `fit_transform` trước `train_test_split`**: Thống kê của tập test lọt vào tập train gây rò rỉ dữ liệu.\n- **Gọi `fit_transform` riêng trên cả `X_train` và `X_test`**: Tập test bị chuẩn hóa theo chính trung bình và độ lệch chuẩn của nó, làm lệch hẳn thang tọa độ so với tập train.\n- **Quên `handle_unknown=\"ignore\"` ở `OneHotEncoder`**: Chương trình sẽ sập ngay khi gặp một danh mục chưa từng xuất hiện lúc huấn luyện.\n- **Nhầm `ddof=0` và `ddof=1`**: `df.std()` trong Pandas mặc định dùng `ddof=1`, khác với `ddof=0` của `StandardScaler` và `np.std`.",
-    "summary": "## Kiến thức cần nhớ\n\n- Luôn chia `train/test` trước mọi phép tính thống kê, điền khuyết, chuẩn hóa hay chọn đặc trưng.\n- Tập huấn luyện dùng `fit` hoặc `fit_transform`; tập kiểm tra chỉ được phép gọi `transform`.\n- `StandardScaler` chuẩn hóa theo $z = (x - \\mu)/\\sigma$ (`ddof=0`); `MinMaxScaler` ép tập train về `[0, 1]` nhưng mẫu kiểm tra có thể vượt ngoài biên này.\n- Dùng `OneHotEncoder(handle_unknown=\"ignore\")` cho biến danh định không thứ tự và `OrdinalEncoder` cho biến có thứ tự tự nhiên.\n- Kết hợp `ColumnTransformer` với `Pipeline` giúp ngăn chặn rò rỉ dữ liệu tuyệt đối cả khi đánh giá bằng Cross-Validation.",
-    "deep": "## Đào sâu: Độ lệch chuẩn ddof=0 và cơ chế rò rỉ dữ liệu\n\nTrong thống kê mô tả, phương sai mẫu hiệu chỉnh chia cho $n - 1$ (`ddof=1`) nhằm tạo bộ ước lượng không chệch cho phương sai tổng thể. Tuy nhiên, `StandardScaler` của `scikit-learn` lại áp dụng phương sai ước lượng hợp lý cực đại (MLE) chia cho $n_{\\text{train}}$ (`ddof=0`):\n\n$$\n\\sigma_j = \\sqrt{\\frac{1}{n_{\\text{train}}} \\sum_{i=1}^{n_{\\text{train}}} (\\tilde{x}_{i, j} - \\mu_j)^2}\n$$\n\nTrong thực hành, khi $n_{\\text{train}}$ lớn thì sai khác giữa $\\sqrt{n/(n-1)}$ rất nhỏ, nhưng khi viết kiểm thử đơn vị với mẫu nhỏ (như $n = 4$ hoặc $n = 5$), truyền thiếu `ddof=0` vào `np.std` sẽ gây lệch số so với thư viện. Ngoài ra, nếu một cột hằng số có $\\sigma_j = 0$, thư viện thay mẫu số bằng 1 để kết quả chuẩn hóa bằng 0 thay vì `NaN`.\n\nVề rò rỉ dữ liệu trong thí nghiệm nhiễu Gaussian (`120` mẫu, `400` đặc trưng độc lập hoàn toàn với nhãn `y`): khi tính hệ số tương quan $\\lvert \\operatorname{corr}(X_{\\cdot, j}, y) \\rvert$ trên toàn bộ 120 mẫu để chọn ra 10 cột mạnh nhất, các cột này thực chất chỉ khớp ngẫu nhiên với chính nhãn của cả tập train lẫn tập test. Vì phân phối test đã tham gia chọn đặc trưng, mô hình tuyến tính học trên 10 cột đó đạt độ chính xác ảo `72.2%` dù giữa $X$ và $y$ không hề tồn tại quy luật thật nào. Chỉ khi cô lập hoàn toàn bước chọn đặc trưng vào bên trong tập train, độ chính xác kiểm tra mới phản ánh đúng sự thật (`44.4%`).\n\n## Tài liệu tham khảo\n\n- Tài liệu chính thức scikit-learn (nguồn `sklearn`): Preprocessing data, Imputation of missing values, Pipelines and composite estimators (`ColumnTransformer`, `Pipeline`, `StandardScaler`, `SimpleImputer`, `OneHotEncoder`).\n- Gareth James et al., *An Introduction to Statistical Learning: with Applications in Python* (nguồn `islp`), Chương 3 và Chương 5: Chuẩn bị dữ liệu, chia tập huấn luyện/kiểm thử và tránh rò rỉ thông tin khi đánh giá mô hình."
+    "quick": "## Bài toán thực tế\n\nDữ liệu thô trước khi huấn luyện mô hình hiếm khi hoàn hảo. Bảng `datasets/housing_prices.csv` thiếu `distance_km` (`12` ô), `house_age` (`18` ô) và `condition` (`10` ô), đồng thời chứa các căn nhà rộng tới `260 m2` (ngoại lai) bên cạnh số tầng chỉ từ `1` đến `17`. Còn bảng `datasets/product_reviews_vi.csv` có tới `272` câu đánh giá bị lặp lại nội dung. Nếu bạn vội điền trung vị toàn bảng, xóa/cắt ngoại lai hay chuẩn hóa `StandardScaler` trước khi tách `train_test_split`, thông tin phân phối của tập kiểm tra sẽ rò rỉ vào quá trình học (Data Leakage) khiến điểm test cao giả tạo. Bài học này xây dựng quy trình làm sạch và tiền xử lý an toàn tuyệt đối bằng `pandas` và `scikit-learn`.\n\n## Lý thuyết đủ dùng\n\n**Ranh giới vàng chống Data Leakage (Trước vs Sau `train_test_split`):**\n- **Phép biến đổi được phép làm TRƯỚC split (phi trạng thái theo từng dòng hoặc kiểm tra schema):** Loại bỏ bản ghi thiếu nhãn mục tiêu `y` (`dropna(subset=[\"price_billion\"])`), xóa khoảng trắng thừa chuỗi, ép kiểu dữ liệu (`pd.to_numeric(..., errors=\"coerce\")`), và kiểm tra/loại dòng trùng lặp hoàn toàn (`drop_duplicates()`). Lưu ý với bài toán dữ liệu thực tế, không tự ý bịa nhãn giả cho biến mục tiêu bị thiếu.\n- **Phép biến đổi BẮT BUỘC làm SAU split (học tham số thống kê chỉ trên `X_train`):** Điền khuyết (`SimpleImputer`), học ngưỡng cắt ngoại lai (`1.5 * IQR` trên `X_train`), chuẩn hóa thang đo (`StandardScaler`, `RobustScaler`, `MinMaxScaler`), mã hóa biến phân loại (`OneHotEncoder`, `OrdinalEncoder`), và chọn đặc trưng. Đóng gói toàn bộ vào `ColumnTransformer` + `Pipeline` giúp `fit` chỉ chạy trên tập Train và chỉ `transform` khi đánh giá Test hoặc Cross-Validation.\n\n**Chọn đúng bộ mã hóa (`Encoding`) và co giãn (`Scaling`):**\n- **Mã hóa biến phân loại:** Dùng `OrdinalEncoder(categories=[[\"Can sua\", \"Trung binh\", \"Tot\", \"Moi\"]], handle_unknown=\"use_encoded_value\", unknown_value=-1)` cho biến có thứ tự tự nhiên; dùng `OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False)` cho biến danh định không thứ tự như `district` để mô hình không ngộ nhận `Quan 7 > Quan 1` và không sập khi gặp quận lạ.\n- **Co giãn thang đo:** `StandardScaler` đưa cột số về trung bình `0`, độ lệch chuẩn `1` (theo `ddof=0` trên tập train) giúp mô hình tính khoảng cách (KNN, SVM, Ridge, Neural Net) không bị cột biên độ lớn như `area_m2` lấn át cột nhỏ như `bedrooms`; dùng `RobustScaler` (dùng trung vị và IQR) khi dữ liệu có ngoại lai mạnh; còn mô hình cây (Random Forest, LightGBM) bất biến với co giãn đơn điệu nhưng vẫn cần `Pipeline` để điền khuyết và mã hóa đồng bộ.\n\n![Sơ đồ quy trình tiền xử lý dữ liệu với ColumnTransformer và Pipeline](/diagrams/ml-02.svg)\n\n**Quan sát hình:** Khối 1 bên trái gọi `train_test_split()` ngay đầu quy trình và khóa chặt `X_test` (khung nét đứt đỏ, tuyệt đối không gọi `fit()`). Khối 2 ở giữa là `ColumnTransformer` chia hai nhánh độc lập: nhánh số (`SimpleImputer -> StandardScaler`) chỉ học $\\mu, \\sigma$ trên tập Train; nhánh phân loại (`SimpleImputer -> OneHotEncoder`) chỉ học từ điển nhãn trên Train. Khối 3 kết nối thành `Pipeline` hoàn chỉnh bảo đảm không rò rỉ dữ liệu.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng `ColumnTransformer` + `Pipeline`:** Cho 100% dự án ML dữ liệu bảng (từ hồi quy, phân loại tới Cross-Validation), đặc biệt khi dữ liệu có lẫn cột số, cột thứ tự, cột danh định và ô `NaN`.\n- **Không nên dùng:** Gọi `fit_transform` trên toàn bộ bảng trước `train_test_split`, hoặc gọi `fit_transform` lần nữa lên `X_test` (khiến tập test bị chuẩn hóa theo hệ trục khác với tập train).\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Làm sạch schema, ép kiểu số, kiểm tra/xóa trùng lặp trước khi tách tập | `pd.to_numeric`, `.drop_duplicates()`, `.dropna(subset=...)` | Raw DataFrame -> Clean DataFrame | Trong `pandas 3.0`, ép `.astype(\"string\")` biến `NaN` thành `pd.NA` gây lỗi `TypeError` khi đưa vào `SimpleImputer`; hãy giữ `np.nan` với `object` | `Polars` khi xử lý làm sạch hàng triệu dòng |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/preprocessing.html)) | Tách tập và đóng gói Pipeline điền khuyết, mã hóa và co giãn chỉ học trên Train | `train_test_split`, `ColumnTransformer`, `Pipeline`, `SimpleImputer`, `StandardScaler`, `RobustScaler`, `OneHotEncoder`, `OrdinalEncoder` | DataFrame `(n, d)` -> Ma trận số sạch `(n, d')` | Quên `handle_unknown=\"ignore\"` ở `OneHotEncoder` gây crash khi gặp danh mục mới; quên `unknown_value=-1` ở `OrdinalEncoder` | `category_encoders` hoặc `TargetEncoder` (`ml-21`) cho cột hàng trăm nhãn |\n\n## Workflow thực tế\n\nQuy trình chuẩn 6 bước làm sạch và tiền xử lý dữ liệu bảng chống rò rỉ:\n\n1. **Làm sạch cấp độ bản ghi (Trước split):** Chuẩn hóa khoảng trắng chuỗi (giữ `np.nan` cho ô thiếu), ép kiểu số qua `pd.to_numeric(..., errors=\"coerce\")`, loại bản ghi thiếu biến mục tiêu và xử lý dòng trùng lặp bằng `drop_duplicates()`.\n2. **Tách `Train` / `Test` ngay lập tức:** Tách `X = df.drop(columns=[target])`, `y = df[target]`, gọi `train_test_split(X, y, test_size=0.20, random_state=42)` (thêm `stratify=y` nếu là bài toán phân loại).\n3. **Xử lý ngoại lai trên tập Train (nếu cần):** Nếu dùng cắt biên IQR (`1.5 * IQR`), tính ngưỡng chặn `lower, upper` chỉ từ `X_train` rồi `.clip(...)` sang cả `X_train` và `X_test`.\n4. **Thiết kế `ColumnTransformer` ba nhánh:** Nhánh số (`SimpleImputer(strategy=\"median\")` + `StandardScaler()` hoặc `RobustScaler()`); nhánh phân loại thứ tự (`OrdinalEncoder`); nhánh phân loại danh định (`OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False)`).\n5. **Đóng gói vào `Pipeline` cùng mô hình:** Đưa `ColumnTransformer` và bộ ước lượng (`Ridge`, `KNeighborsRegressor`, `LogisticRegression`) vào cùng `Pipeline`.\n6. **Huấn luyện và kiểm chứng an toàn:** Gọi `pipe.fit(X_train, y_train)` và kiểm tra khả năng biến đổi mẫu mới có danh mục chưa từng thấy ở tập Train.",
+    "summary": "## Tổng kết nhanh\n\n- Chỉ làm sạch cấp độ bản ghi (schema, ép kiểu, xóa trùng lặp, bỏ dòng thiếu nhãn `y`) trước `train_test_split`; mọi bước cần tính toán thống kê (`imputer`, `scaler`, `encoder`, cắt ngưỡng ngoại lai) bắt buộc chỉ học trên `X_train`.\n- Trong `pandas 3.0`, chú ý giữ ô chuỗi thiếu dưới dạng `np.nan` (kiểu `object`) thay vì `pd.NA` trước khi truyền vào `SimpleImputer` của `scikit-learn`.\n- Dùng `OneHotEncoder(handle_unknown=\"ignore\")` cho biến danh định, `OrdinalEncoder` cho biến thứ tự và `RobustScaler` khi dữ liệu có nhiều ngoại lai.\n- Bọc toàn bộ tiền xử lý vào `ColumnTransformer` + `Pipeline` để chống Data Leakage tuyệt đối cả khi chạy `cross_val_score`.",
+    "practice": "## Giải thích code mẫu theo khối\n\nMã nguồn đầy đủ tại `examples/data-science/ml-02.py` minh họa quy trình làm sạch và tiền xử lý trên `datasets/housing_prices.csv` và `datasets/product_reviews_vi.csv`:\n\n1. **Khối `cleaning_before_split` (`clean_schema_and_duplicates`):** Sao chép bảng, loại khoảng trắng hai đầu chuỗi nhưng vẫn giữ nguyên `np.nan` (tránh lỗi `pd.NA` trong `SimpleImputer`), ép kiểu số cột mục tiêu, loại hàng thiếu nhãn và xóa trùng lặp qua `drop_duplicates(subset=subset_cols, keep=\"first\")`.\n2. **Khối `column_transformer` (`build_housing_preprocessor`, `clip_outliers_train_only`):** Dựng `ColumnTransformer` tách ba nhánh: 6 cột số qua `SimpleImputer(strategy=\"median\")` + `StandardScaler`/`RobustScaler`; cột thứ tự `condition` qua `OrdinalEncoder` theo đúng thang `[\"Can sua\", \"Trung binh\", \"Tot\", \"Moi\"]`; cột danh định `district` qua `OneHotEncoder(handle_unknown=\"ignore\")`. Hàm `clip_outliers_train_only` minh họa cách học rào `1.5 * IQR` chỉ trên `X_train` rồi mới `.clip()` sang `X_test`.\n3. **Khối `anti_leakage` (`run_scaling_and_leakage_demo`):** Chạy 3 thực nghiệm đối chứng: (a) `KNeighborsRegressor(k=7)` không scaling vs có `StandardScaler`; (b) `Ridge` với `StandardScaler` vs `RobustScaler`; và (c) dữ liệu nhiễu thuần ngẫu nhiên `(120, 400)` chứng minh chọn đặc trưng trước khi tách tập gây độ chính xác ảo.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/data-science/ml-02.py` trong `.venv`, output thực tế thu được như sau:\n\n1. **Kiểm tra trùng lặp và schema trước split:**\n   - `housing_prices.csv`: `600` dòng ban đầu, `0` dòng trùng lặp, giữ nguyên `600` dòng sạch; còn thiếu `distance_km: 12`, `house_age: 18`, `condition: 10` để xử lý bên trong Pipeline sau khi split.\n   - `product_reviews_vi.csv`: khi kiểm tra trùng lặp theo cặp `[\"text\", \"rating\"]` trên `300` dòng, có tới `272` bản ghi lặp lại nội dung và chỉ còn `28` mẫu duy nhất (bài học quan trọng: nếu không khử trùng lặp theo nội dung trước khi tách tập, cùng một câu review sẽ xuất hiện ở cả Train và Test gây rò rỉ đánh giá).\n2. **Học ngưỡng ngoại lai IQR trên Train:** Với `area_m2` trên `X_train` (480 dòng), khoảng hợp lệ là `(14.05, 140.05) m2`; cắt biên hạ giá trị tối đa từ `260.0 m2` xuống `140.050 m2` mà không nhìn thấy bất kỳ mẫu nào của `X_test`.\n3. **Sức mạnh của `ColumnTransformer`:** Biến đổi 8 cột thô sang ma trận số `(480, 13)` sạch `NaN` (`6` cột số + `1` cột thứ tự + `6` cột one-hot quận). Khi truyền một căn nhà giả định ở quận lạ `\"Quan 99\"` và tình trạng lạ `\"Sieu moi\"`, Pipeline không hề crash và xuất ra đúng vector shape `(1, 13)`.\n4. **Tác động của Scaling và bẫy Data Leakage:**\n   - Với mô hình dựa trên khoảng cách `KNeighborsRegressor(k=7)` trên `housing_prices.csv`, thêm `StandardScaler` giúp kéo `Test RMSE` từ `1.1578` xuống `1.0831`.\n   - Với `Ridge(alpha=1.0)`, `StandardScaler` đạt `Test RMSE = 0.5606` và `RobustScaler` đạt `0.5602` (tương đương và hơi nhỉnh hơn nhờ ít nhạy với các căn nhà ngoại lai).\n   - Ở thí nghiệm `120` mẫu và `400` cột nhiễu hoàn toàn độc lập với nhãn: cách làm rò rỉ (chọn top-10 cột tương quan trên cả bảng trước split) thổi phồng độ chính xác lên `0.7222` ảo tưởng, trong khi cách làm sạch (chọn top-10 chỉ trên `X_train`) trả về đúng mức đoán ngẫu nhiên `0.4444`.\n\n## AI Coding Practice\n\n```text\nTôi có file CSV datasets/housing_prices.csv gồm các cột số [area_m2, bedrooms, bathrooms, distance_km, house_age, floor], cột thứ tự [condition] theo thứ tự ['Can sua', 'Trung binh', 'Tot', 'Moi'], cột danh định [district] và cột mục tiêu price_billion.\nHãy viết script Python dùng pandas và scikit-learn:\n1. Làm sạch chuỗi khoảng trắng (giữ np.nan tương thích pandas 3.0) và kiểm tra drop_duplicates() trước khi tách tập.\n2. Tách train/test 80/20 (random_state=42) TRƯỚC khi xử lý missing và scaling.\n3. Dùng ColumnTransformer + Pipeline kết hợp SimpleImputer(median) + RobustScaler cho cột số, OrdinalEncoder(unknown_value=-1) cho condition, và OneHotEncoder(handle_unknown=\"ignore\") cho district.\n4. Huấn luyện KNeighborsRegressor(n_neighbors=7) và Ridge(alpha=1.0), kiểm chứng dự đoán không crash khi có quận mới chưa từng thấy.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] `train_test_split` có nằm trước mọi lệnh `SimpleImputer`, `StandardScaler`, `RobustScaler`, `OneHotEncoder` không?\n- [ ] AI có giữ `np.nan` (tránh `pd.NA` của `.astype(\"string\")` trong pandas 3.0) để `SimpleImputer` không văng `TypeError` không?\n- [ ] `OneHotEncoder` có đặt `handle_unknown=\"ignore\"` và `OrdinalEncoder` có đặt `handle_unknown=\"use_encoded_value\", unknown_value=-1` không?\n- [ ] Nếu dùng `clip()` cắt ngoại lai, ngưỡng phân vị / IQR có được tính duy nhất từ `X_train` thay vì trên toàn bộ `df` không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nVề mặt toán học, `StandardScaler` tính độ lệch chuẩn theo công thức ước lượng hợp lý cực đại (`ddof=0`, chia cho $n_{\\text{train}}$):\n\n$$\nz_{i,j} = \\frac{\\tilde{x}_{i,j} - \\mu_j}{\\sigma_j}, \\qquad \\sigma_j = \\sqrt{\\frac{1}{n_{\\text{train}}}\\sum_{i=1}^{n_{\\text{train}}}(\\tilde{x}_{i,j} - \\mu_j)^2}\n$$\n\nĐiều này khác với mặc định `ddof=1` trong `df.std()` của `pandas`. Ngoài ra, khi gặp cột hằng số ($\\sigma_j = 0$), `scikit-learn` tự thay mẫu số bằng `1.0` để đầu ra chuẩn hóa là `0` thay vì `NaN`. Trong khi đó, `RobustScaler` thay trung bình bằng trung vị $Q_2$ và chia cho khoảng tứ phân vị $\\text{IQR} = Q_3 - Q_1$: khi bảng giá nhà có một số biệt thự `260 m2` làm $\\mu$ và $\\sigma$ bị kéo phình lên, `RobustScaler` giữ nguyên thang đo ổn định cho `50%` dữ liệu trung tâm.\n\nCơ chế sinh ra **Data Leakage** khi chọn đặc trưng hoặc co giãn trên toàn bộ dữ liệu trước `train_test_split` có thể giải thích qua thí nghiệm `400` biến nhiễu: với số lượng cột lớn hơn số mẫu ($p = 400 \\gg n = 120$), xác suất tồn tại một vài cột ngẫu nhiên có tương quan tình cờ cao với nhãn `y` trên toàn tập `120` mẫu là rất lớn. Khi dùng nhãn của cả tập Test để chọn ra top-10 cột đó, mô hình đánh giá lại trên tập Test thực chất đang chấm điểm trên chính những biến đã \"nhìn trộm\" đáp án của tập Test. Chỉ khi toàn bộ quy trình chọn biến, điền khuyết và co giãn nằm kín trong `Pipeline` bên trong `train_test_split` hoặc từng fold Cross-Validation, điểm đánh giá mới phản ánh đúng năng lực tổng quát hóa.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *Preprocessing data*, *Imputation of missing values*, *ColumnTransformer* và *Common pitfalls and recommended practices (Data Leakage)*.\n- pandas Developers (`pandas-docs`), *Working with missing data* và *Duplicate labels / drop_duplicates*.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 5 (Resampling Methods và tránh rò rỉ khi đánh giá mô hình)."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Cơ chế hoạt động",
-        "id": "co-che-hoat-dong"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức cần nhớ",
-        "id": "cong-thuc-can-nho"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ cụ thể",
-        "id": "vi-du-cu-the"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Code minh họa",
-        "id": "code-minh-hoa"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào nên sử dụng?",
-        "id": "khi-nao-nen-su-dung"
-      },
-      {
-        "level": 2,
-        "text": "Sai lầm thường gặp",
-        "id": "sai-lam-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Độ lệch chuẩn ddof=0 và cơ chế rò rỉ dữ liệu",
-        "id": "dao-sau-do-lech-chuan-ddof-0-va-co-che-ro-ri-du-lieu"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 430,
-    "coreWords": 1168,
-    "deepWords": 343,
-    "defaultWords": 1598,
-    "totalWords": 1941,
-    "quickMinutes": 4,
-    "coreMinutes": 11
+    "quickWords": 979,
+    "summaryWords": 112,
+    "practiceWords": 603,
+    "deepWords": 348,
+    "defaultWords": 1091,
+    "totalWords": 2042,
+    "quickMinutes": 8,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-02.svg",
   "quizzes": [
     {
       "id": "ml-02-q1",
       "type": "single_choice",
-      "question": "Vì sao phải thực hiện `train_test_split` trước khi gọi `fit()` cho bộ điền khuyết `SimpleImputer` và bộ chuẩn hóa `StandardScaler`?",
+      "question": "Thao tác nào sau đây BẮT BUỘC phải thực hiện SAU khi đã gọi `train_test_split`, chỉ học tham số trên tập `Train` để tránh Data Leakage?",
       "options": [
-        "Để tránh rò rỉ thông tin thống kê từ tập kiểm thử vào quá trình huấn luyện (data leakage)",
-        "Vì `StandardScaler` chỉ chấp nhận mảng có số hàng là số chẵn",
-        "Để biến đổi tất cả các giá trị trong tập kiểm thử nằm chính xác trong đoạn $[0, 1]$",
-        "Vì `SimpleImputer` không hoạt động nếu dữ liệu đầu vào có hơn 100 hàng"
+        "Xóa khoảng trắng thừa ở đầu cuối chuỗi bằng `.str.strip()`",
+        "Tính trung vị điền khuyết (`SimpleImputer`), chuẩn hóa (`StandardScaler`) và cắt ngưỡng ngoại lai IQR",
+        "Loại bỏ các dòng bị trùng lặp hoàn toàn bằng `.drop_duplicates()`",
+        "Loại bỏ các hàng thiếu biến mục tiêu `y`"
       ],
-      "correctAnswer": 0,
-      "explanation": "Tính thống kê trước khi chia sẽ làm phân phối của tập kiểm thử rò rỉ vào quá trình huấn luyện, khiến kết quả đánh giá bị lạc quan giả tạo."
+      "correctAnswer": 1,
+      "explanation": "Các bước làm sạch theo từng dòng hoặc xóa trùng lặp trước split không sử dụng phân phối tập Test. Ngược lại, tính trung vị, trung bình, độ lệch chuẩn hay rào IQR đều học từ phân phối dữ liệu nên bắt buộc phải học duy nhất trên `X_train`."
     },
     {
       "id": "ml-02-q2",
       "type": "code_output",
-      "question": "Đoạn code scikit-learn sau in ra giá trị `X_test_scaled` nào?\n```python\nimport numpy as np\nfrom sklearn.preprocessing import StandardScaler\n\nX_train = np.array([[10.0], [20.0], [30.0], [20.0]])\nX_test = np.array([[25.0]])\nscaler = StandardScaler()\nscaler.fit(X_train)\nprint(np.round(scaler.transform(X_test), 4).tolist())\n```",
+      "question": "Với 4 giá trị `x_train = [[10.0], [20.0], [30.0], [40.0]]` và `x_test = [[50.0]]`, kết quả in ra của `MinMaxScaler` là bao nhiêu?\n```python\nimport numpy as np\nfrom sklearn.preprocessing import MinMaxScaler\nsc = MinMaxScaler().fit(np.array([[10.0], [20.0], [30.0], [40.0]]))\nprint(round(float(sc.transform(np.array([[50.0]]))[0, 0]), 3))\n```",
       "options": [
-        "[[0.6124]]",
-        "[[0.7071]]",
-        "[[0.5]]",
-        "[[1.0]]"
+        "1.0",
+        "0.8",
+        "1.25",
+        "1.333"
       ],
-      "correctAnswer": 1,
-      "explanation": "Trên `X_train`, trung bình $\\mu = 20.0$ và độ lệch chuẩn (`ddof=0`) là $\\sigma = \\sqrt{50} \\approx 7.0711$. Suy ra $z = (25 - 20) / 7.0711 \\approx 0.7071$."
+      "correctAnswer": 3,
+      "explanation": "Trên `x_train`, `min = 10.0` và `max = 40.0`. Áp dụng `(50 - 10) / (40 - 10) = 40 / 30 = 1.333`: mẫu ở tập Test có thể vượt ra ngoài đoạn `[0, 1]`."
     },
     {
       "id": "ml-02-q3",
       "type": "true_false",
-      "question": "Khi dùng `MinMaxScaler()` học từ tập huấn luyện, mọi giá trị biến đổi trên tập kiểm thử đều luôn bị giới hạn trong đoạn $[0, 1]$.",
-      "correctAnswer": false,
-      "explanation": "Sai. Chỉ tập huấn luyện mới bị kẹp trong $[0, 1]$; mẫu kiểm thử vượt ngoài biên cực tiểu hoặc cực đại của tập train sẽ cho giá trị ngoài $[0, 1]$."
+      "question": "Trong `pandas 3.0`, nếu bạn ép cột chuỗi có giá trị thiếu sang `.astype(\"string\")` (tạo ra `pd.NA`) rồi đưa thẳng vào `SimpleImputer` của `scikit-learn 1.8`, thư viện có thể báo lỗi `TypeError: boolean value of NA is ambiguous`.",
+      "correctAnswer": true,
+      "explanation": "Đúng. `pd.NA` không trả về `True`/`False` rõ ràng khi kiểm tra `X != X` bên trong `SimpleImputer`. Cần giữ ô thiếu dạng `np.nan` với kiểu `object` trước khi đưa vào `ColumnTransformer`."
     },
     {
       "id": "ml-02-q4",
       "type": "single_choice",
-      "question": "Với biến phân loại danh định không có thứ tự tự nhiên như `city` nhận các giá trị `\"HN\"`, `\"HCM\"`, `\"DN\"`, nên ưu tiên cách mã hóa nào khi đưa vào Hồi quy Tuyến tính hoặc KNN?",
+      "question": "Vì sao nên đặt `handle_unknown=\"ignore\"` trong `OneHotEncoder` của `ColumnTransformer`?",
       "options": [
-        "Xóa bỏ toàn bộ các hàng chứa giá trị khác nhau",
-        "Ordinal Encoding gán `\"DN\" -> 0`, `\"HCM\" -> 1`, `\"HN\" -> 2`",
-        "One-Hot Encoding với `OneHotEncoder(handle_unknown=\"ignore\")`",
-        "Giữ nguyên chuỗi ký tự và đưa thẳng vào phép nhân ma trận"
+        "Để mô hình không bị crash mà chuyển các danh mục lạ chưa từng thấy lúc huấn luyện thành vector toàn số 0",
+        "Để tự động xóa mọi hàng chứa danh mục lạ khỏi tập Test",
+        "Để biến danh mục chuỗi thành số nguyên tăng dần 0, 1, 2",
+        "Để bỏ qua bước kiểm tra `train_test_split`"
       ],
-      "correctAnswer": 2,
-      "explanation": "Gán số `0, 1, 2` tạo ra thứ tự và khoảng cách giả giữa các thành phố không có thứ bậc. One-Hot Encoding biểu diễn các danh mục độc lập và bình đẳng."
+      "correctAnswer": 0,
+      "explanation": "Trong triển khai thực tế, dữ liệu mới có thể xuất hiện một quận hay nhóm chưa từng có trong `X_train`; `handle_unknown=\"ignore\"` giúp Pipeline tiếp tục chạy an toàn."
     }
   ],
   "exercises": [
     {
       "id": "ml-02-ex1",
-      "title": "Xây dựng hàm tiền xử lý dữ liệu bảng chống rò rỉ dữ liệu",
-      "prompt": "Viết hàm `preprocess_train_test(df_train, df_test, num_cols, cat_cols)` thực hiện bốn bước sau: (1) điền khuyết `num_cols` bằng trung bình tính riêng trên `df_train`; (2) chuẩn hóa Z-score với `ddof=0` theo tham số của `df_train`, nếu độ lệch chuẩn bằng `0.0` thì đặt mẫu số thành `1.0`; (3) điền khuyết `cat_cols` bằng giá trị phổ biến nhất trên `df_train` rồi mã hóa One-Hot theo thứ tự bảng chữ cái các danh mục trên `df_train`, đồng thời chuyển danh mục lạ ở `df_test` thành hàng toàn `0.0`; (4) ghép ngang phần số và phần One-Hot trả về `(X_train, X_test)` kiểu `np.float64`.",
-      "starterCode": "import numpy as np\nimport pandas as pd\n\ndef preprocess_train_test(\n    df_train: pd.DataFrame,\n    df_test: pd.DataFrame,\n    num_cols: list[str],\n    cat_cols: list[str],\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\nsample_train = pd.DataFrame({\n    \"income\": [14.0, 18.0, np.nan, 22.0, 26.0],\n    \"age\": [23.0, 25.0, 26.0, 27.0, 29.0],\n    \"city\": [\"HN\", \"HCM\", \"HN\", \"DN\", \"HCM\"],\n})\nsample_test = pd.DataFrame({\n    \"income\": [16.0, np.nan],\n    \"age\": [28.0, 30.0],\n    \"city\": [\"CT\", \"DN\"],\n})\nX_tr, X_te = preprocess_train_test(sample_train, sample_test, [\"income\", \"age\"], [\"city\"])\nprint(\"X_train shape:\", X_tr.shape, \"| X_test shape:\", X_te.shape)\nprint(\"X_train[0]:\", np.round(X_tr[0], 4).tolist())\nprint(\"X_test:\", np.round(X_te, 4).tolist())",
-      "sampleInput": "sample_train (5x3) và sample_test (2x3, có thành phố lạ 'CT' và giá trị NaN ở income)",
-      "sampleOutput": "X_train shape: (5, 5) | X_test shape: (2, 5)\nX_train[0]: [-1.5, -1.5, 0.0, 0.0, 1.0]\nX_test: [[-1.0, 1.0, 0.0, 0.0, 0.0], [0.0, 2.0, 1.0, 0.0, 0.0]]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm chứng thiết kế ColumnTransformer chống Data Leakage",
+      "dataset": "Snippet Pipeline gồm train_test_split và ColumnTransformer",
+      "prompt": "Đọc đoạn code tiền xử lý dưới đây và trả lời đúng 4 khóa trong dictionary của hàm `analyze_preprocessing_snippet()`:\n1. `'split_before_fit'`: Bool cho biết `train_test_split` có nằm trước bước fit Pipeline không.\n2. `'ordinal_unknown_value'`: Giá trị số nguyên gán cho danh mục lạ ở `OrdinalEncoder`.\n3. `'ohe_unknown_safe'`: Bool cho biết `OneHotEncoder` có chịu được quận lạ ở Test không.\n4. `'imputer_strategy_num'`: Tên chiến lược điền thiếu của cột số.",
+      "starterCode": "# Đoạn code cần đọc:\n# X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, random_state=42)\n# num_p = Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", RobustScaler())])\n# ord_p = Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ord\", OrdinalEncoder(categories=[[\"Can sua\", \"Trung binh\", \"Tot\", \"Moi\"]], handle_unknown=\"use_encoded_value\", unknown_value=-1))])\n# nom_p = Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))])\n# prep = ColumnTransformer([(\"num\", num_p, num_cols), (\"ord\", ord_p, [\"condition\"]), (\"nom\", nom_p, [\"district\"])])\n# pipe = Pipeline([(\"prep\", prep), (\"reg\", Ridge(alpha=1.0))]).fit(X_tr, y_tr)\n\ndef analyze_preprocessing_snippet() -> dict:\n    return {\n        \"split_before_fit\": None,\n        \"ordinal_unknown_value\": 0,\n        \"ohe_unknown_safe\": None,\n        \"imputer_strategy_num\": \"\",\n    }\n\nprint(analyze_preprocessing_snippet())",
+      "sampleInput": "Pipeline kết hợp SimpleImputer, RobustScaler, OrdinalEncoder và OneHotEncoder",
+      "sampleOutput": "{'split_before_fit': True, 'ordinal_unknown_value': -1, 'ohe_unknown_safe': True, 'imputer_strategy_num': 'median'}",
       "hints": [
-        "Tính `imp_means = np.nanmean(X_tr_num, axis=0)` chỉ trên `df_train`, sau đó dùng mảng `imp_means` này điền cho các vị trí `np.isnan(...)` ở cả `X_tr_num` và `X_te_num`.",
-        "Sau khi điền khuyết `X_tr_num`, tính `scale_mean = np.mean(X_tr_num, axis=0)` và `scale_std = np.std(X_tr_num, axis=0, ddof=0)`, xử lý trường hợp `scale_std == 0.0` bằng `np.where(scale_std == 0.0, 1.0, scale_std)`.",
-        "Với mỗi cột phân loại, lấy `categories = sorted(set(tr_vals))` từ `df_train`, dùng từ điển `cat_to_idx.get(val)` khi biến đổi `df_test` để bỏ qua an toàn các giá trị chưa từng thấy như `\"CT\"`."
+        "Xem vị trí của `train_test_split` so với lệnh `.fit(X_tr, y_tr)`.",
+        "Kiểm tra tham số `unknown_value` trong `OrdinalEncoder` và `handle_unknown` trong `OneHotEncoder`.",
+        "Xem tham số `strategy` trong `SimpleImputer` của nhánh `num_p`."
       ],
-      "solution": "import numpy as np\nimport pandas as pd\n\ndef preprocess_train_test(\n    df_train: pd.DataFrame,\n    df_test: pd.DataFrame,\n    num_cols: list[str],\n    cat_cols: list[str],\n) -> tuple[np.ndarray, np.ndarray]:\n    if df_train.empty or df_test.empty:\n        raise ValueError(\"Tập huấn luyện và tập kiểm thử đều không được rỗng.\")\n    X_tr_num = df_train[num_cols].to_numpy(dtype=np.float64).copy()\n    X_te_num = df_test[num_cols].to_numpy(dtype=np.float64).copy()\n    if len(num_cols) > 0:\n        imp_means = np.nanmean(X_tr_num, axis=0)\n        imp_means = np.where(np.isnan(imp_means), 0.0, imp_means)\n        tr_nan = np.isnan(X_tr_num)\n        if tr_nan.any():\n            X_tr_num[tr_nan] = imp_means[np.where(tr_nan)[1]]\n        te_nan = np.isnan(X_te_num)\n        if te_nan.any():\n            X_te_num[te_nan] = imp_means[np.where(te_nan)[1]]\n        scale_mean = np.mean(X_tr_num, axis=0)\n        scale_std = np.std(X_tr_num, axis=0, ddof=0)\n        scale_std = np.where(scale_std == 0.0, 1.0, scale_std)\n        X_tr_num = (X_tr_num - scale_mean) / scale_std\n        X_te_num = (X_te_num - scale_mean) / scale_std\n    tr_cat_blocks = []\n    te_cat_blocks = []\n    for col in cat_cols:\n        modes = df_train[col].dropna().astype(str).mode()\n        fill_val = str(modes.iloc[0]) if not modes.empty else \"missing\"\n        tr_vals = df_train[col].fillna(fill_val).astype(str).tolist()\n        te_vals = df_test[col].fillna(fill_val).astype(str).tolist()\n        categories = sorted(set(tr_vals))\n        cat_to_idx = {cat: idx for idx, cat in enumerate(categories)}\n        tr_ohe = np.zeros((len(tr_vals), len(categories)), dtype=np.float64)\n        for i, val in enumerate(tr_vals):\n            tr_ohe[i, cat_to_idx[val]] = 1.0\n        te_ohe = np.zeros((len(te_vals), len(categories)), dtype=np.float64)\n        for i, val in enumerate(te_vals):\n            idx = cat_to_idx.get(val)\n            if idx is not None:\n                te_ohe[i, idx] = 1.0\n        tr_cat_blocks.append(tr_ohe)\n        te_cat_blocks.append(te_ohe)\n    X_train_out = np.hstack([X_tr_num, *tr_cat_blocks]) if tr_cat_blocks else X_tr_num\n    X_test_out = np.hstack([X_te_num, *te_cat_blocks]) if te_cat_blocks else X_te_num\n    return X_train_out.astype(np.float64), X_test_out.astype(np.float64)",
+      "solution": "def analyze_preprocessing_snippet() -> dict:\n    return {\n        \"split_before_fit\": True,\n        \"ordinal_unknown_value\": -1,\n        \"ohe_unknown_safe\": True,\n        \"imputer_strategy_num\": \"median\",\n    }",
+      "explanation": "Đoạn code tách train/test trước khi fit, dùng trung vị điền khuyết cột số, gán `-1` cho danh mục thứ tự lạ và bỏ qua an toàn danh mục danh định lạ.",
       "rubric": [
-        "Tính trung bình điền khuyết, mean và std (`ddof=0`) hoàn toàn trên `df_train`, không để `df_test` tham gia vào bước thống kê.",
-        "Mã hóa One-Hot theo danh mục học từ `df_train` và xử lý an toàn nhãn chưa từng thấy ở `df_test` bằng vector toàn 0.",
-        "Trả về đúng cặp mảng NumPy `(X_train, X_test)` kiểu `float64` với kích thước `(5, 5)` và `(2, 5)`."
+        "Xác nhận được thứ tự chống leakage đúng chuẩn.",
+        "Đọc đúng cấu hình xử lý danh mục lạ ở cả `OrdinalEncoder` và `OneHotEncoder`.",
+        "Nhận đúng chiến lược điền khuyết trung vị cho biến số."
+      ]
+    },
+    {
+      "id": "ml-02-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi Data Leakage, thiếu Imputer và crash nhãn lạ trên Churn",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code dự đoán rời bỏ dịch vụ trên `telecom_churn.csv` chứa **3 lỗi nghiêm trọng**: (1) gọi `StandardScaler().fit_transform` trước `train_test_split`, (2) bỏ sót `SimpleImputer` cho cột `usage_gb` (có 15 giá trị `NaN`) làm `LogisticRegression` crash, và (3) thiếu `handle_unknown=\"ignore\"` ở `OneHotEncoder`. Hãy viết lại hàm `fixed_churn_pipeline(df)` dùng `train_test_split(..., test_size=0.2, random_state=42, stratify=y)` và trả về `test_accuracy` và `test_roc_auc`.",
+      "starterCode": "# CẢNH BÁO: ĐOẠN CODE NÀY CÓ LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\n# Buggy code:\n# X_num_scaled = StandardScaler().fit_transform(df[[\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]])\n# X_tr, X_te, y_tr, y_te = train_test_split(X_num_scaled, df[\"churn\"], test_size=0.2, random_state=42)\n# clf = LogisticRegression().fit(X_tr, y_tr)\n\ndef fixed_churn_pipeline(df: pd.DataFrame) -> dict[str, float]:\n    # Sửa hoàn chỉnh bằng ColumnTransformer + Pipeline với SimpleImputer và handle_unknown='ignore'\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_churn_pipeline(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng, usage_gb thiếu 15 ô)",
+      "sampleOutput": "{'test_accuracy': 0.8063, 'test_roc_auc': 0.8436}",
+      "hints": [
+        "Tách `X = df.drop(columns=[\"churn\"])` và `y = df[\"churn\"]`, rồi gọi `train_test_split(X, y, test_size=0.20, random_state=42, stratify=y)`.",
+        "Đặt `SimpleImputer(strategy=\"median\")` trước `StandardScaler()` cho 5 cột số `[\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]`.",
+        "Đặt `SimpleImputer(strategy=\"most_frequent\")` + `OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False)` cho `[\"contract_type\", \"payment_method\"]`."
+      ],
+      "solution": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fixed_churn_pipeline(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42, stratify=y)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=42))]).fit(X_tr, y_tr)\n    preds = pipe.predict(X_te)\n    probs = pipe.predict_proba(X_te)[:, 1]\n    return {\n        \"test_accuracy\": round(float(accuracy_score(y_te, preds)), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_te, probs)), 4),\n    }",
+      "explanation": "Đặt `SimpleImputer` và `StandardScaler` trong `ColumnTransformer` sau `train_test_split(..., stratify=y)` xử lý triệt để 15 ô thiếu ở `usage_gb` mà không gây leakage, đạt `Test ROC-AUC = 0.8436`.",
+      "rubric": [
+        "Tách train/test có phân tầng `stratify=y` trước khi fit tiền xử lý.",
+        "Xử lý đầy đủ giá trị thiếu cho cả biến số và phân loại bên trong `Pipeline`.",
+        "Bật `handle_unknown='ignore'` ở `OneHotEncoder`."
+      ]
+    },
+    {
+      "id": "ml-02-ex3",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): StandardScaler vs RobustScaler vs MinMaxScaler trên Ridge",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Trên `datasets/housing_prices.csv` (tách `test_size=0.20, random_state=42`), hãy so sánh 3 bộ co giãn `StandardScaler()`, `RobustScaler()` và `MinMaxScaler()` đặt trong cùng `ColumnTransformer` + `Ridge(alpha=1.0)` Pipeline. Trả về dictionary ánh xạ tên scaler sang `Test RMSE` (làm tròn 4 chữ số).",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import MinMaxScaler, OneHotEncoder, RobustScaler, StandardScaler\n\ndef compare_scalers_housing(df: pd.DataFrame) -> dict[str, float]:\n    # Chạy 3 Pipeline với cùng split và trả về Test RMSE từng scaler\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(compare_scalers_housing(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'StandardScaler': 0.5673, 'RobustScaler': 0.5668, 'MinMaxScaler': 0.7624}",
+      "hints": [
+        "Cố định `train_test_split(X, y, test_size=0.20, random_state=42)` dùng chung cho cả 3 thử nghiệm.",
+        "Dùng `num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]` và `cat_cols = [\"district\", \"condition\"]`.",
+        "Lắp lần lượt `StandardScaler()`, `RobustScaler()`, `MinMaxScaler()` sau `SimpleImputer(strategy='median')`."
+      ],
+      "solution": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import MinMaxScaler, OneHotEncoder, RobustScaler, StandardScaler\n\ndef compare_scalers_housing(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"price_billion\"])\n    y = df[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    scalers = {\n        \"StandardScaler\": StandardScaler(),\n        \"RobustScaler\": RobustScaler(),\n        \"MinMaxScaler\": MinMaxScaler(),\n    }\n    out: dict[str, float] = {}\n    for name, sc in scalers.items():\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", sc)]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        pipe = Pipeline([(\"prep\", prep), (\"reg\", Ridge(alpha=1.0))]).fit(X_tr, y_tr)\n        out[name] = round(float(root_mean_squared_error(y_te, pipe.predict(X_te))), 4)\n    return out",
+      "explanation": "`RobustScaler` (`0.5668`) và `StandardScaler` (`0.5673`) vượt trội hẳn `MinMaxScaler` (`0.7624`), vì vài căn biệt thự diện tích `260 m2` làm `MinMaxScaler` nén phần lớn căn nhà thường về dải hẹp gần 0 và khiến phạt L2 của Ridge co lệch hệ số.",
+      "rubric": [
+        "Giữ cố định tập Train/Test giữa cả 3 phương án.",
+        "Đặt Scaler đúng vị trí sau Imputer bên trong `Pipeline`.",
+        "Giải thích được vì sao `MinMaxScaler` nhạy với ngoại lai biên trên."
       ]
     }
   ],

@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   Clock,
   Flag,
+  Layers,
+  Target,
 } from 'lucide-react';
 import {
   assetPath,
@@ -55,7 +57,6 @@ export const LessonReaderPage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    setLearningMode('quick');
     setDeepExpanded(false);
     setActiveHeading('');
     if (!resolvedId) {
@@ -65,17 +66,26 @@ export const LessonReaderPage: React.FC = () => {
       return;
     }
     setLoading(true);
-    Promise.all([loadLessonPayload(resolvedId), loadExamplePayload(resolvedId)]).then(
-      ([lData, eData]) => {
-        if (!active) return;
-        setLesson(lData);
-        setExample(eData);
-        setLoading(false);
-        if (meta) {
-          void progressRepo.markLessonOpened(meta.id, meta.course);
-        }
-      },
-    );
+    Promise.all([
+      loadLessonPayload(resolvedId),
+      loadExamplePayload(resolvedId),
+      progressRepo.getPreferences().catch(() => null),
+    ]).then(([lData, eData, prefs]) => {
+      if (!active) return;
+      const preferred = prefs?.defaultLearningMode;
+      const initialMode: LearningTier =
+        preferred === 'practice' || preferred === 'deep' || preferred === 'quick'
+          ? preferred
+          : 'quick';
+      setLearningMode(initialMode);
+      setDeepExpanded(initialMode === 'deep');
+      setLesson(lData);
+      setExample(eData);
+      setLoading(false);
+      if (meta) {
+        void progressRepo.markLessonOpened(meta.id, meta.course);
+      }
+    });
     return () => {
       active = false;
     };
@@ -83,12 +93,12 @@ export const LessonReaderPage: React.FC = () => {
 
   const visibleHeadings = useMemo(() => {
     if (!lesson) return [];
-    const { quick, core, summary, deep } = lesson.tierHeadings;
+    const { quick, practice, summary, deep } = lesson.tierHeadings;
     if (learningMode === 'quick') return [...quick, ...summary];
     if (learningMode === 'deep') {
-      return [...quick, ...core, ...summary, ...deep];
+      return [...quick, ...practice, ...summary, ...deep];
     }
-    return [...quick, ...core, ...summary, ...(deepExpanded ? deep : [])];
+    return [...quick, ...practice, ...summary, ...(deepExpanded ? deep : [])];
   }, [lesson, learningMode, deepExpanded]);
 
   // Track reading position and active heading
@@ -155,13 +165,15 @@ export const LessonReaderPage: React.FC = () => {
   const isBookmarkedCode = Boolean(bookmarks?.some((b) => b.kind === 'code'));
   const needsReview = Boolean(progress?.needsReview);
   const quickMinutes = lesson?.readingStats.quickMinutes ?? 4;
-  const coreMinutes = lesson?.readingStats.coreMinutes ?? meta.estimatedMinutes;
+  const practiceMinutes = lesson?.readingStats.practiceMinutes ?? meta.estimatedMinutes;
+  const deepMinutes =
+    lesson?.readingStats.deepMinutes ?? Math.max(practiceMinutes + 3, meta.estimatedMinutes);
   const displayedMinutes =
     learningMode === 'quick'
       ? quickMinutes
       : learningMode === 'deep'
-        ? Math.max(coreMinutes + 3, meta.estimatedMinutes)
-        : coreMinutes;
+        ? deepMinutes
+        : practiceMinutes;
   const markdownEmbedsDiagram = Boolean(lesson?.tiers.quick.includes(`${meta.id}.svg`));
 
   const handleToggleComplete = async () => {
@@ -202,7 +214,7 @@ export const LessonReaderPage: React.FC = () => {
             <span className="font-mono uppercase">{meta.id}</span>
             {meta.isSupplementary && (
               <span className="rounded bg-[var(--warning-soft)] px-2 py-0.5 font-medium text-[var(--warning)]">
-                Chủ đề bổ sung ISLP
+                Tùy chọn (Không bắt buộc)
               </span>
             )}
           </div>
@@ -215,7 +227,7 @@ export const LessonReaderPage: React.FC = () => {
           <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
             <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-subtle)] px-3 py-1">
               <Clock className="h-3.5 w-3.5" />
-              {displayedMinutes} phút đọc
+              {displayedMinutes} phút
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-subtle)] px-3 py-1 capitalize">
               <BookOpen className="h-3.5 w-3.5" />
@@ -247,9 +259,41 @@ export const LessonReaderPage: React.FC = () => {
             </button>
           </div>
 
+          {meta.libraries && meta.libraries.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+              <span className="inline-flex items-center gap-1 font-medium">
+                <Layers className="h-3.5 w-3.5 text-[var(--accent)]" />
+                Thư viện chính:
+              </span>
+              {meta.libraries.map((lib) => (
+                <Link
+                  key={lib}
+                  to={`/libraries?q=${encodeURIComponent(lib)}`}
+                  className="rounded-md border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                >
+                  {lib}
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {meta.objectives && meta.objectives.length > 0 && (
+            <div className="mt-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-subtle)]/70 p-3 text-xs">
+              <p className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)] m-0 mb-1.5">
+                <Target className="h-3.5 w-3.5 text-[var(--accent)]" />
+                Sau bài học này bạn có thể:
+              </p>
+              <ul className="m-0 pl-4 space-y-0.5 text-[var(--text-secondary)]">
+                {meta.objectives.map((obj, idx) => (
+                  <li key={idx}>{obj}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {meta.prerequisites.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-              <span className="font-medium">Kiến thức tiên quyết:</span>
+              <span className="font-medium">Kiến thức liên quan trước đó:</span>
               {meta.prerequisites.map((preId) => {
                 const pre = allLessons.find((x) => x.id === preId);
                 return (
@@ -281,21 +325,21 @@ export const LessonReaderPage: React.FC = () => {
                   loading="lazy"
                 />
                 <figcaption className="mt-2 text-center text-xs text-[var(--text-muted)]">
-                  Hình minh họa khái niệm trọng tâm: {lesson.title}
+                  Hình minh họa trực quan: {lesson.title}
                 </figcaption>
               </figure>
             )}
 
             <div
               role="tablist"
-              aria-label="Chế độ đọc bài học"
+              aria-label="Chế độ học bài"
               className="my-5 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-2"
             >
               {(
                 [
-                  { id: 'quick', label: `Hiểu nhanh (${quickMinutes} phút)` },
-                  { id: 'core', label: `Nắm vững (${coreMinutes} phút)` },
-                  { id: 'deep', label: 'Đào sâu (Chứng minh & tham khảo)' },
+                  { id: 'quick', label: `Học nhanh (${quickMinutes} phút)` },
+                  { id: 'practice', label: `Thực hành (${practiceMinutes} phút)` },
+                  { id: 'deep', label: `Chuyên sâu (${deepMinutes} phút)` },
                 ] as const
               ).map((tab) => {
                 const selected = learningMode === tab.id;
@@ -328,15 +372,15 @@ export const LessonReaderPage: React.FC = () => {
                 <MarkdownView markdown={lesson.tiers.summary} />
                 <div className="my-6 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-4 flex flex-wrap items-center justify-between gap-3">
                   <p className="text-xs sm:text-sm text-[var(--text-secondary)] m-0">
-                    Muốn xem chi tiết công thức, ví dụ số từng bước và chứng minh?
+                    Muốn xem chi tiết thư viện, workflow chống leakage, phân tích output và AI coding prompt?
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setLearningMode('core')}
+                      onClick={() => setLearningMode('practice')}
                       className="rounded-lg bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
                     >
-                      Mở tầng Nắm vững
+                      Mở chế độ Thực hành
                     </button>
                     <button
                       type="button"
@@ -346,14 +390,14 @@ export const LessonReaderPage: React.FC = () => {
                       }}
                       className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
                     >
-                      Mở tầng Đào sâu
+                      Mở chế độ Chuyên sâu
                     </button>
                   </div>
                 </div>
               </>
             ) : (
               <>
-                <MarkdownView markdown={lesson.tiers.core} />
+                <MarkdownView markdown={lesson.tiers.practice} />
                 <MarkdownView markdown={lesson.tiers.summary} />
               </>
             )}
@@ -375,10 +419,10 @@ export const LessonReaderPage: React.FC = () => {
               }
             />
 
-            {learningMode === 'core' && (
+            {learningMode === 'practice' && (
               <section
                 id="deep-dive-section"
-                aria-label="Tầng Đào sâu"
+                aria-label="Chế độ Chuyên sâu"
                 className="my-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] overflow-hidden"
               >
                 <button
@@ -389,12 +433,12 @@ export const LessonReaderPage: React.FC = () => {
                 >
                   <span>
                     <span className="block text-sm font-bold text-[var(--text-primary)]">
-                      Tầng 3: Đào sâu (Chứng minh toán học, điều kiện hội tụ và tài liệu tham khảo)
+                      Kiến thức chuyên sâu (Toán nâng cao và tài liệu nghiên cứu tùy chọn)
                     </span>
                     <span className="block text-xs text-[var(--text-muted)] mt-0.5">
                       {deepExpanded
-                        ? 'Nhấn để thu gọn phần lý thuyết nâng cao'
-                        : 'Mặc định thu gọn để tránh quá tải khi học phần cốt lõi'}
+                        ? 'Nhấn để thu gọn phần kiến thức chuyên sâu'
+                        : 'Không bắt buộc để hoàn thành lộ trình thực hành'}
                     </span>
                   </span>
                   {deepExpanded ? (
@@ -414,9 +458,12 @@ export const LessonReaderPage: React.FC = () => {
             {learningMode === 'deep' && (
               <section
                 id="deep-dive-section"
-                aria-label="Tầng Đào sâu"
+                aria-label="Chế độ Chuyên sâu"
                 className="my-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5"
               >
+                <div className="mb-4 rounded-lg border border-dashed border-[var(--border-color)] bg-[var(--bg-subtle)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+                  Phần mở rộng chuyên sâu này không bắt buộc để hoàn thành bài học thực hành.
+                </div>
                 <MarkdownView markdown={lesson.tiers.deep} />
               </section>
             )}

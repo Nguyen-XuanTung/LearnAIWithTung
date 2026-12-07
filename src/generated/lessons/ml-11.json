@@ -1,168 +1,262 @@
 {
   "id": "ml-11",
   "slug": "random-forest-bagging",
-  "course": "machine-learning",
-  "order": 11,
-  "title": "Random Forest và Bagging",
-  "englishTitle": "Random Forest and Bagging",
+  "course": "ml-fundamentals",
+  "order": 9,
+  "title": "Random Forest, Bagging và Extra Trees",
+  "englishTitle": "Random Forest, Bagging & Extra Trees",
   "difficulty": "intermediate",
   "estimatedMinutes": 12,
   "prerequisites": [
     "ml-10"
   ],
   "tags": [
-    "ensemble",
+    "random-forest",
     "bagging",
-    "random-forest"
+    "extra-trees",
+    "ensemble"
   ],
   "sources": [
     "islp",
     "sklearn"
   ],
+  "libraries": [
+    "pandas",
+    "scikit-learn",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Hiểu cơ chế giảm phương sai bằng bootstrap nhiều cây và chọn ngẫu nhiên tập con đặc trưng.",
+    "Thực hành RandomForestClassifier/Regressor và ExtraTreesClassifier trên scikit-learn.",
+    "Đánh giá nhanh bằng OOB score và nhận biết giới hạn không ngoại suy của mô hình cây."
+  ],
   "playground": "bagging-variance",
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Đây là gì?** Bagging và Random Forest huấn luyện **song song** `B` cây quyết định trên các tập bootstrap rồi lấy trung bình hoặc bầu chọn.\n\n**Dùng để làm gì?** Khắc phục cây quyết định sâu đơn lẻ (`ml-10`) vốn có độ chệch thấp nhưng phương sai rất cao, dễ biến động mạnh khi đổi vài mẫu.\n\n**Bản chất hoạt động:** Mỗi cây học trên tập rút có hoàn lại `n` mẫu, bỏ sót ~36.8% mẫu làm tập Out-of-Bag (OOB). Khác Bagging xét đủ `d` cột, Random Forest chỉ xét ngẫu nhiên `m < d` cột tại mỗi nút ($m = \\lfloor\\sqrt{d}\\rfloor$ cho phân loại) để hạ tương quan $\\rho$.\n\n![Sơ đồ minh họa Bagging và Random Forest: Bootstrap, OOB, Lấy mẫu đặc trưng và Giảm phương sai](/diagrams/ml-11.svg)\n\n**Quan sát hình:** Khối 1 minh họa rút có hoàn lại tạo `B` tập `D1..DB` (~63.2% In-Bag, ~36.8% OOB). Khối 2 đối chiếu Bagging (`m = d`) với Random Forest (chọn `m < d` ở từng nút). Khối 3 cho thấy tăng `B` đưa phương sai về sàn `rho * sigma^2`, và RF thấp hơn Bagging.\n\n**Công thức quan trọng nhất:** Phương sai trung bình `B` cây đồng phương sai $\\sigma^2$ có tương quan cặp $\\rho$:\n\n$$\n\\operatorname{Var}\\left(\\frac{1}{B}\\sum_{b=1}^{B} Z_b\\right) = \\rho\\sigma^2 + \\frac{1 - \\rho}{B}\\sigma^2\n$$\n\nTăng `B` chỉ triệt tiêu số hạng thứ hai, còn ngưỡng sàn $\\rho\\sigma^2$ chỉ giảm khi hạ $\\rho$ nhờ lấy mẫu đặc trưng ở từng nút.\n\n**Khi nào nên sử dụng?** Baseline mạnh cho dữ liệu bảng cỡ vừa/lớn nhiều nhiễu và dễ song song CPU; tránh dùng cho văn bản thưa hay ngoại suy ngoài miền `y_train`:\n\n| Phương pháp | Cột xét ở mỗi nút | Tương quan cây | Tác động |\n| --- | --- | --- | --- |\n| **Cây đơn lẻ** | `d` cột | Không áp dụng | Độ chệch thấp, phương sai cao |\n| **Bagging** | `d` cột | Cao | Giảm phương sai, vướng sàn $\\rho\\sigma^2$ |\n| **Random Forest** | Ngẫu nhiên $m < d$ | Thấp hơn | Hạ sàn $\\rho\\sigma^2$, hỗ trợ OOB |\n\n**Ví dụ đơn giản nhất:** Trên 6 mẫu 3 đặc trưng, rừng `B = 3` cây (`m = 1`) đoán `x_query = [4.5, 3.5, 0.35]` là lớp 1 (`2/3` phiếu) và đạt OOB `5/6 = 0.8333`. Với `B = 25, sigma^2 = 1.0`, giảm $\\rho$ từ `0.60` xuống `0.25` kéo phương sai từ `0.6160` xuống `0.2800`.",
-    "core": "## Cơ chế hoạt động\n\nTiếp nối thuật toán CART (`ml-10`), quá trình xây dựng Bagging và Random Forest vận hành qua năm bước:\n\n1. **Lấy mẫu Bootstrap**: Với mỗi cây $b = 1, \\dots, B$, rút ngẫu nhiên có hoàn lại `n` chỉ số mẫu từ tập gốc $\\mathcal{D}$ để tạo $\\mathcal{D}_b$, lưu phần mẫu không được chọn vào tập OOB của cây đó.\n2. **Xây cây với lấy mẫu đặc trưng tại từng nút**: Tại mỗi nút chưa thuần, chọn ngẫu nhiên không hoàn lại `m` trong `d` đặc trưng (nếu `m = d` ta có Bagging; nếu `m = floor(sqrt(d))` ta có Random Forest phân loại) rồi tìm ngưỡng chia tốt nhất chỉ trong `m` cột đó.\n3. **Giữ cây đủ sâu**: Hạn chế cắt tỉa gắt để mỗi cây giữ độ chệch thấp trước khi trung bình hóa làm giảm phương sai.\n4. **Đánh giá Out-of-Bag**: Dự đoán cho mẫu $x^{(i)}$ chỉ bằng tập hợp các cây không chứa $x^{(i)}$ trong tập bootstrap của chúng (`oob_score=True`).\n5. **Tổng hợp khi suy luận**: Chạy song song qua `B` cây (`n_jobs=-1`), lấy trung bình giá trị (hồi quy) hoặc bầu chọn mềm theo trung bình xác suất lá (phân loại).\n\nBảng sau đối chiếu nhanh hướng tiếp cận song song (Bagging/Random Forest) với hướng tuần tự (Boosting ở `ml-12`, `ml-13`):\n\n| Tiêu chí | Bagging & Random Forest | Boosting (AdaBoost, Gradient Boosting) |\n| --- | --- | --- |\n| **Cách huấn luyện** | Song song, các cây độc lập nhau | Tuần tự, cây sau sửa sai cho cây trước |\n| **Mục tiêu chính** | Giảm phương sai của cây sâu | Giảm độ chệch của cây nông |\n| **Cây cơ sở điển hình** | Cây sâu, ít cắt tỉa | Cây nông (`max_depth` từ 1 đến 5) |\n| **Tác động khi tăng `B`** | Ổn định về ngưỡng sàn, không tự quá khớp | Có thể quá khớp nếu thiếu shrinkage / dừng sớm |\n| **Song song hóa** | Rất dễ song song theo từng cây | Khó song song giữa các vòng cây |\n\n## Công thức cần nhớ\n\nSau khi huấn luyện `B` cây $\\{T_b\\}_{b=1}^{B}$, dự đoán tổng hợp cho hồi quy và bầu chọn mềm phân loại là:\n\n$$\n\\hat{f}_{\\text{RF}}(x) = \\frac{1}{B} \\sum_{b=1}^{B} T_b(x), \\qquad \\hat{P}_{\\text{RF}}(y = c \\mid x) = \\frac{1}{B} \\sum_{b=1}^{B} \\hat{p}_b(y = c \\mid x)\n$$\n\nNếu các cây có cùng phương sai $\\sigma^2$ và hệ số tương quan cặp trung bình $\\rho \\ge 0$, phương sai của trung bình `B` cây là:\n\n$$\n\\operatorname{Var}\\left(\\frac{1}{B}\\sum_{b=1}^{B} Z_b\\right) = \\rho\\sigma^2 + \\frac{1 - \\rho}{B}\\sigma^2\n$$\n\nCông thức này lý giải vì sao tăng `B` chỉ triệt tiêu số hạng thứ hai về 0, còn số hạng $\\rho\\sigma^2$ đóng vai trò **ngưỡng sàn phương sai**. Random Forest hạ $\\rho$ xuống mạnh nhờ lấy mẫu `m < d` đặc trưng ở từng nút (khuyến nghị `sqrt(d)` cho phân loại, `d/3` theo ISLP cho hồi quy; lưu ý `RandomForestRegressor` trong `scikit-learn` mặc định đặt `max_features=1.0`, tức tương đương Bagging nếu bạn không giảm tham số này).\n\nKhi rút `n` lần có hoàn lại từ `n` mẫu, xác suất một mẫu vắng mặt hoàn toàn trong $\\mathcal{D}_b$ (trở thành mẫu OOB) là:\n\n$$\nP(x^{(i)} \\notin \\mathcal{D}_b) = \\left(1 - \\frac{1}{n}\\right)^n \\xrightarrow{n \\to \\infty} e^{-1} \\approx 0.3679\n$$\n\nĐộ quan trọng đặc trưng mặc định (MDI) cộng dồn mức giảm độ bất thuần có trọng số $\\Delta I(t) = \\frac{n_t}{n}I(t) - \\frac{n_L}{n}I(t_L) - \\frac{n_R}{n}I(t_R)$ qua mọi nút chia dùng đặc trưng đó và lấy trung bình trên `B` cây (lưu ý MDI thiên vị các cột liên tục hoặc nhiều mức phân biệt).\n\n## Ví dụ cụ thể\n\nXét 6 hồ sơ với 3 đặc trưng `(x0, x1, x2)` và nhãn `y = [0, 0, 0, 1, 1, 1]`. Xây dựng rừng gồm `B = 3` cây sâu 1 tầng (`m = floor(sqrt(3)) = 1`):\n\n1. **Cây 1** (bootstrap `[0, 1, 1, 3, 4, 4]`, OOB `{2, 5}`, xét `{x0}`): chia tại `x0 <= 3.5` $\\to 0$, `> 3.5` $\\to 1$ (`\\Delta G = 0.5000`).\n2. **Cây 2** (bootstrap `[0, 2, 2, 4, 5, 5]`, OOB `{1, 3}`, xét `{x1}`): chia tại `x1 <= 4.0` $\\to 0$, `> 4.0` $\\to 1$ (`\\Delta G = 0.5000`).\n3. **Cây 3** (bootstrap `[1, 2, 3, 3, 5, 5]`, OOB `{0, 4}`, xét `{x2}`): chia tại `x2 <= 0.5` $\\to 1$, `> 0.5` $\\to 0$ (`\\Delta G = 0.4444`).\n\n- **Dự đoán `x_query = [4.5, 3.5, 0.35]`**: Cây 1 bầu lớp 1 (`4.5 > 3.5`), Cây 2 bầu lớp 0 (`3.5 <= 4.0`), Cây 3 bầu lớp 1 (`0.35 <= 0.5`) $\\implies \\hat{P}(y=1) = 2/3 \\approx 0.6667$, dự đoán lớp 1.\n- **Độ chính xác OOB**: Đánh giá từng mẫu chỉ bằng các cây không chứa nó cho đúng 5/6 mẫu (`mẫu 0` qua Cây 3 đúng; `mẫu 1` qua Cây 2 đúng; `mẫu 2` qua Cây 1 sai; `mẫu 3` qua Cây 2 đúng; `mẫu 4` qua Cây 3 đúng; `mẫu 5` qua Cây 1 đúng) $\\implies \\text{OOB} = 0.8333$.\n- **Kiểm tra phương sai (`B = 25, sigma^2 = 1.0`)**: Bagging có $\\rho = 0.60$ cho $\\operatorname{Var} = 0.60 + 0.40/25 = 0.6160$; Random Forest hạ $\\rho = 0.25$ kéo $\\operatorname{Var}$ xuống `0.25 + 0.75/25 = 0.2800`.\n\n## Code minh họa\n\nĐoạn mã lõi trích từ `examples/machine-learning/ml-11.py` minh họa lấy mẫu đặc trưng ở từng nút chia và cập nhật xác suất OOB trong `RandomForestScratch`:\n\n```python\n# Bên trong DecisionTreeScratch._build(): lấy mẫu đặc trưng tại MỖI nút chia\nm = self.n_features_ if self.max_features is None else min(self.max_features, self.n_features_)\ncand_features = self.rng.choice(self.n_features_, size=m, replace=False)\nsplit = best_split_candidates(X_node, y_node, cand_features, n_classes=self.n_classes_)\n\n# Bên trong RandomForestScratch.fit(): vòng lặp Bootstrap + OOB\nfor _ in range(self.n_estimators):\n    boot_idx = rng.integers(0, n_samples, size=n_samples)\n    in_bag = np.zeros(n_samples, dtype=bool)\n    in_bag[boot_idx] = True\n    oob_idx = np.flatnonzero(~in_bag)\n    tree = DecisionTreeScratch(\n        max_depth=self.max_depth, min_samples_split=self.min_samples_split,\n        max_features=m_features, rng=rng,\n    ).fit(X_arr[boot_idx], y_encoded[boot_idx], total_n=n_samples, n_classes=n_classes)\n    self.trees_.append(tree)\n    if len(oob_idx) > 0:\n        oob_prob_sum[oob_idx] += tree.predict_proba(X_arr[oob_idx])\n        oob_counts[oob_idx] += 1\n```\n\n- **Chọn lại đặc trưng ở từng nút**: `rng.choice(..., replace=False)` đặt trong hàm đệ quy `_build` giúp mọi tầng của cây đa dạng hóa điều kiện chia.\n- **Theo dõi OOB chính xác**: Mặt nạ `~in_bag` lọc đúng các mẫu chưa từng xuất hiện trong `boot_idx` của cây hiện tại.\n- **Kết quả thực nghiệm trong `ml-11.py`**: Mô phỏng bootstrap trên `n = 1000` cho tỷ lệ duy nhất `0.6326` và OOB `0.3674` (lý thuyết `0.6321` và `0.3679`). Trên 600 mẫu có 8% nhiễu nhãn, một cây đơn lẻ đạt Test Acc `0.7611`, `BaggingClassifier` (60 cây) tăng lên `0.8111` (tương quan cặp `0.5059`), còn `RandomForestClassifier(max_features=\"sqrt\")` hạ tương quan xuống `0.4227` và đạt `0.8278`.\n\nXem toàn bộ lớp `DecisionTreeScratch`, `RandomForestScratch` (có quét ngưỡng vector hóa bằng `np.cumsum`), và đối chiếu với `scikit-learn` trong script `examples/machine-learning/ml-11.py` và notebook `notebooks/machine-learning/ml-11.ipynb` bên dưới.\n\n## Khi nào nên sử dụng?\n\nRandom Forest là mô hình baseline mạnh và an toàn hàng đầu cho dữ liệu bảng cỡ vừa và lớn có quan hệ phi tuyến, chứa biến hỗn hợp khác thang đo (không cần `StandardScaler`) hoặc có nhiễu, đồng thời rất dễ song song hóa trên nhiều nhân CPU.\n\nKhông nên ưu tiên Random Forest cho dữ liệu cực thưa hàng chục nghìn chiều (như TF-IDF văn bản, nơi Logistic Regression hoặc Linear SVM hiệu quả hơn), bài toán hồi quy cần ngoại suy xu hướng vượt biên `y_train`, hoặc hệ thống nhúng cần mô hình cực gọn.\n\n## Sai lầm thường gặp\n\n- **Lấy mẫu đặc trưng một lần cho cả cây thay vì tại mỗi nút**: Làm mất các đặc trưng tốt ở toàn bộ cây và tăng mạnh độ chệch.\n- **Nghĩ rằng tăng `n_estimators` gây quá khớp**: Số cây lớn chỉ giúp trung bình hội tụ ổn định về sàn $\\rho\\sigma^2$; quá khớp nếu có là do cây quá sâu trên dữ liệu nhiễu hoặc `max_features` quá lớn.\n- **Tin tuyệt đối `feature_importances_` (MDI)**: Cần kiểm chứng thêm bằng Permutation Importance trên tập validation hoặc OOB (`ml-21`).\n- **Dùng `oob_score=True` khi số cây quá nhỏ (`B = 5..10`)**: Một số mẫu có thể không rơi vào tập OOB đủ nhiều lần làm ước lượng dao động; nên đặt `B >= 50`.",
-    "summary": "## Kiến thức cần nhớ\n\n- Bagging huấn luyện song song `B` cây trên các tập mẫu bootstrap có hoàn lại để giảm phương sai cây đơn lẻ.\n- Phương sai trung bình của `B` cây tương quan $\\rho$ là $\\rho\\sigma^2 + \\frac{1-\\rho}{B}\\sigma^2$.\n- Random Forest chọn ngẫu nhiên $m < d$ đặc trưng tại mỗi nút chia, giúp giảm $\\rho$ và hạ ngưỡng sàn phương sai.\n- Mỗi tập bootstrap bỏ sót trung bình `36.8%` mẫu, cho phép đánh giá Out-of-Bag (`oob_score`) ngay trên tập train.\n- Tăng `n_estimators` giúp mô hình ổn định và không gây quá khớp.",
-    "deep": "## Đào sâu: Chứng minh phương sai tổ hợp và xác suất Out-of-Bag\n\nXét `B` biến ngẫu nhiên đồng phân phối $Z_1, \\dots, Z_B$ có $\\operatorname{Var}(Z_b) = \\sigma^2$ và hệ số tương quan cặp $\\operatorname{Corr}(Z_b, Z_{b'}) = \\rho$ với mọi $b \\neq b'$, tức $\\operatorname{Cov}(Z_b, Z_{b'}) = \\rho\\sigma^2$. Phương sai của trung bình mẫu $\\bar{Z} = \\frac{1}{B}\\sum_{b=1}^{B} Z_b$ khai triển thành $B$ số hạng phương sai trên đường chéo và $B(B - 1)$ số hạng hiệp phương sai ngoài đường chéo:\n\n$$\n\\operatorname{Var}(\\bar{Z}) = \\frac{1}{B^2}\\left(B\\sigma^2 + B(B - 1)\\rho\\sigma^2\\right) = \\frac{\\sigma^2}{B} + \\frac{B - 1}{B}\\rho\\sigma^2 = \\rho\\sigma^2 + \\frac{1 - \\rho}{B}\\sigma^2\n$$\n\nBiểu thức này chứng minh rõ giới hạn của Bagging thuần túy: khi $B \\to \\infty$, thành phần $\\frac{1-\\rho}{B}\\sigma^2 \\to 0$, chỉ còn lại $\\rho\\sigma^2$. Vì Random Forest ép các nút chia phải thử nhiều đặc trưng khác nhau nên hạ được $\\rho$, đổi lại độ chệch của từng cây tăng rất nhẹ, tạo sự đánh đổi tối ưu qua `max_features`.\n\nVề tỷ lệ Out-of-Bag, khi rút mẫu có hoàn lại `n` lần độc lập từ tập `n` phần tử, xác suất một phần tử cố định $x^{(i)}$ bị trượt ở 1 lần rút là $1 - \\frac{1}{n}$. Qua `n` lần rút độc lập, xác suất trượt toàn bộ tập bootstrap là $(1 - 1/n)^n$. Dùng khai triển $\\ln(1 - 1/n) \\approx -1/n$ khi $n$ lớn, ta có $\\lim_{n \\to \\infty} (1 - 1/n)^n = e^{-1} \\approx 0.3679$. Ngoài ra, vì độ quan trọng MDI cộng dồn mức giảm bất thuần ngay trên tập in-bag, một biến liên tục nhiều giá trị phân biệt có nhiều điểm cắt ngẫu nhiên hơn để giảm Gini giả tạo trên tập train so với biến nhị phân; đó là lý do Permutation Importance trên tập OOB hoặc validation đáng tin cậy hơn.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 8 (Tree-Based Methods, mục Bagging và Random Forests).\n- scikit-learn developers (nguồn `sklearn`), *Ensemble Methods User Guide & API Reference* (`BaggingClassifier`, `RandomForestClassifier`, `RandomForestRegressor`, thuộc tính `oob_score_` và `feature_importances_`)."
+    "quick": "## Bài toán thực tế\n\nỞ bài trước (`ml-10`), một cây quyết định đơn lẻ mọc tự do trên `telecom_churn.csv` dễ bị overfitting (`Train Acc = 1.0`, `Test ROC-AUC` rớt còn `0.6925`) và dễ biến đổi cấu trúc khi dữ liệu Train thay đổi vài dòng. Thay vì chỉ trồng một cây rồi cố cắt tỉa thật khéo, kỹ thuật **Ensemble (Tổ hợp cây)** trồng song song hàng trăm cây trên các mẫu dữ liệu ngẫu nhiên khác nhau và lấy đa số phiếu bầu (hoặc trung bình). Nhờ triệt tiêu nhiễu ngẫu nhiên giữa các cây, **Bagging**, **Random Forest** và **Extra Trees** là những mô hình baseline mạnh, ổn định hàng đầu cho mọi dữ liệu dạng bảng mà không cần `StandardScaler`, đồng thời cung cấp thước đo kiểm định nội bộ miễn phí là **`oob_score`**.\n\n## Lý thuyết đủ dùng\n\nBa phương pháp ensemble dạng túi (parallel tree ensembles) khác nhau ở cách tạo sự đa dạng giữa $B$ cây thành viên:\n\n1. **Bagging (`BaggingClassifier`):** Lấy $B$ tập mẫu **bootstrap** (bốc ngẫu nhiên $n$ mẫu có hoàn lại từ tập Train) và cho mỗi cây xét toàn bộ $d$ đặc trưng khi chia nút. Mỗi tập bootstrap bỏ sót trung bình $e^{-1} \\approx 36.8\\%$ mẫu gốc, nhóm mẫu bỏ sót đó được dùng để tính điểm **Out-Of-Bag (`oob_score=True`)** hoàn toàn miễn phí mà không cần vòng lặp CV riêng.\n2. **Random Forest (`RandomForestClassifier` / `Regressor`):** Ngoài bootstrap mẫu, tại **mỗi nút chia** cây chỉ được chọn ngẫu nhiên $m < d$ đặc trưng ứng viên (`max_features=\"sqrt\"` ở phân loại). Điều này buộc các cây thử những biến phụ thay vì cây nào cũng tách theo cùng một biến mạnh nhất, giúp giảm tương quan $\\rho$ giữa các cây và hạ sàn phương sai $\\rho \\sigma^2$.\n3. **Extra Trees (`ExtraTreesClassifier` / `Regressor`):** Đi xa hơn một bước ngẫu nhiên hóa nữa: thay vì tìm ngưỡng chia tối ưu nhất trên từng cột, nó **bốc ngẫu nhiên cả ngưỡng chia** trong dải giá trị của từng đặc trưng ứng viên (thường chạy rất nhanh; lưu ý mặc định `bootstrap=False`, nên muốn dùng `oob_score=True` phải bật thêm `bootstrap=True`).\n\n![Sơ đồ Bootstrap, Out-of-Bag, Bagging và Random Forest](/diagrams/ml-11.svg)\n\n**Quan sát hình:** Khối trái minh họa cách bốc các tập bootstrap `D1..DB` có hoàn lại từ dữ liệu gốc: mỗi cây chỉ dùng khoảng `63.2%` mẫu In-Bag để học và chừa khoảng `36.8%` mẫu OOB để đánh giá nội bộ. Khối giữa đối chiếu `Bagging` (xét cả `m = d` cột tại mọi nút) với `Random Forest` (chỉ bốc `m < d` cột ứng viên ở mỗi nút để các cây khác nhau). Khối phải vẽ đường phương sai giảm khi tăng số cây `B` và tiệm cận sàn $\\rho \\sigma^2$.\n\n**Hai mẹo quan trọng khi đánh giá rừng cây:**\n- **Tăng `n_estimators` không gây Overfit mô hình:** Số cây $B$ càng lớn thì trung bình phiếu càng ổn định; nếu rừng cây có bị overfitting là do từng cây con quá sâu (`max_depth=None` trên dữ liệu nhiễu), khi đó nên đặt `max_depth=6..10` hoặc `min_samples_leaf=4..10`.\n- **Soi đặc trưng bằng `permutation_importance` thay vì tin mù MDI:** Chỉ số `feature_importances_` mặc định (MDI) tính trên tập Train thường thiên vị cột số liên tục có nhiều điểm chia; hãy dùng `permutation_importance` trên tập Validation hoặc Test để đo trực tiếp mức sụt giảm ROC-AUC thực tế theo từng cột gốc.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Baseline bảng mạnh mẽ hàng đầu cho cả phân loại và hồi quy phi tuyến, dữ liệu hỗn hợp không cần chuẩn hóa thang đo, dễ chạy song song nhiều nhân CPU (`n_jobs=-1`).\n- **Không nên dùng:** Văn bản TF-IDF hàng chục nghìn chiều thưa (hãy dùng `LogisticRegression` hoặc `LinearSVC`), hệ thống cần giải thích từng quy tắc gọn hoặc hồi quy đòi hỏi **ngoại suy tuyến tính vượt quá `[min(y_train), max(y_train)]`**.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/ensemble.html)) | Đóng gói `ColumnTransformer` (không cần scaler), huấn luyện `Bagging`, `RandomForest`, `ExtraTrees` và đo `permutation_importance` | `RandomForestClassifier`, `BaggingClassifier`, `ExtraTreesClassifier`, `permutation_importance`, `oob_score_` | `X` `(n, d)` đã xử lý thiếu & OneHot -> xác suất `(n, C)` | Bật `oob_score=True` trên `ExtraTreesClassifier` nhưng quên `bootstrap=True`; dùng `n_estimators` quá nhỏ (`< 30`) gây cảnh báo OOB không đủ mẫu | `GradientBoostingClassifier` (`ml-13`), `HistGradientBoostingClassifier` (`ml-14`) |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc `telecom_churn.csv`, tổng hợp bảng so sánh OOB và độ tụt AUC | `pd.read_csv`, `DataFrame` | CSV/URL -> `DataFrame` `(800, 8)` | Quên rằng `permutation_importance` trên `Pipeline` trả kết quả theo **cột gốc** còn MDI trả theo **cột đã OneHot** | `Polars` |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ đường `OOB Accuracy` và `Test ROC-AUC` ổn định dần khi `n_estimators` tăng từ 15 lên 300 | `plt.subplots`, `ax.plot` | Số cây và metric -> đồ thị hội tụ | Quên `plt.close(fig)` | `seaborn` |\n\n## Workflow thực tế\n\nQuy trình thực hành Ensemble dạng túi gồm 6 bước:\n\n1. **Tách `train_test_split(..., stratify=y)`:** Khóa tập Test trước khi điền missing hay mã hóa phân loại.\n2. **Dựng `ColumnTransformer` gọn (không `StandardScaler`):** Điền missing trung vị cho số, tần suất cao nhất + `OneHotEncoder(handle_unknown=\"ignore\")` cho cột chữ.\n3. **Chạy đối chiếu 1 cây đơn vs `Bagging`, `RandomForest`, `ExtraTrees` (đều bật `oob_score=True`):** Dùng chung `n_estimators=200` và `n_jobs=-1`; chú ý đặt `bootstrap=True` nếu bật OOB cho `ExtraTrees`.\n4. **Kiểm soát độ phức tạp cây con (`max_depth`, `min_samples_leaf`):** Kiểm tra chênh lệch `train_acc` và `oob_acc` / `test_acc`; hạ `max_depth=8, min_samples_leaf=4` nếu thấy `train_acc = 1.0`.\n5. **Khảo sát hội tụ theo `n_estimators` (`15 -> 300`):** Quan sát `oob_score_` và `Test ROC-AUC` tắt dần dao động và không giảm chất lượng khi tăng cây.\n6. **Chạy `permutation_importance(rf_pipe, X_test, y_test, scoring=\"roc_auc\")`:** Đối chiếu với MDI bên trong rừng để tìm đúng các cột gốc quyết định hành vi churn.",
+    "summary": "## Tổng kết nhanh\n\n- **Nguyên lý cốt lõi:** Lấy trung bình/bỏ phiếu đa số $B$ cây độc lập để giảm mạnh phương sai (Variance) so với 1 cây đơn lẻ.\n- **Khác biệt 3 mô hình:** `Bagging` dùng bootstrap + đủ $d$ cột; `RandomForest` thêm bốc ngẫu nhiên $m < d$ cột ở mỗi nút chia để giảm tương quan $\\rho$; `ExtraTrees` thêm ngẫu nhiên cả ngưỡng chia.\n- **Đánh giá miễn phí bằng `oob_score`:** Dựa trên khoảng `36.8%` mẫu bị bỏ sót ngoài túi bootstrap (`bootstrap=True` bắt buộc).\n- **Không ngại tăng `n_estimators`:** Tăng số cây giúp kết quả mượt và ổn định hơn về sàn phương sai $\\rho \\sigma^2$; muốn chống quá khớp cây con hãy chỉnh `max_depth` và `min_samples_leaf`.\n- **Đo độ quan trọng đúng cách:** Ưu tiên `permutation_importance` trên `Pipeline` (đo theo cột gốc trên Validation/Test) hơn `feature_importances_` (MDI).\n- **Bước tiếp theo:** Học `ml-15` (SVM) để tìm hiểu bộ phân loại dựa trên biên lề cực đại và Kernel phi tuyến.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [ml-11.py](file:///examples/ml-fundamentals/ml-11.py) triển khai hoàn chỉnh thí nghiệm đối chiếu các biến thể rừng cây trên `telecom_churn.csv`:\n\n1. **Khối tiền xử lý dùng chung (`load_and_split_churn`, `build_ensemble_pipeline`):** Tách tập phân tầng 80/20 và xây dựng `Pipeline` chỉ điền thiếu + `OneHotEncoder` dùng chung cho cây đơn lẫn cả 3 mô hình ensemble.\n2. **Khối so sánh đa mô hình (`compare_tree_ensembles`):** Chạy 1 cây đơn lẻ, `BaggingClassifier(200)`, `RandomForest(200, default)`, `RandomForest(200, depth=8, min_samples_leaf=4)` và `ExtraTrees(200, bootstrap=True)` cùng chỉ số `oob_acc`, `train_acc`, `test_acc`, `test_f1`, `test_roc_auc`.\n3. **Khối hội tụ `n_estimators` và tầm quan trọng (`inspect_ntrees_and_importance`):** Quét 6 mốc số cây từ `15` lên `300`, sau đó in song song top 5 cột sau OneHot theo MDI và bảng 7 cột gốc theo `permutation_importance(..., scoring=\"roc_auc\")` ngay trên `Pipeline`.\n\n## Đọc kết quả thực tế\n\nKết quả chạy thật từ `examples/ml-fundamentals/ml-11.py` trên `datasets/telecom_churn.csv` `(800, 8)` (`640` train, `160` test):\n\n1. **Nhảy vọt hiệu năng so với 1 cây đơn lẻ (`Single DecisionTree`):**\n   - `Single DecisionTree`: `train_acc = 1.0000`, `test_acc = 0.7500`, `test_f1 = 0.5455`, **`test_roc_auc = 0.6925`**.\n   - `BaggingClassifier(200)`: `oob_acc = 0.7594`, `test_acc = 0.8313`, `test_f1 = 0.6400`, **`test_roc_auc = 0.8687`**.\n   - `RandomForest(200, default)`: `train_acc = 1.0000`, `oob_acc = 0.7641`, `test_acc = 0.8063`, `test_roc_auc = 0.8621`.\n   - `RandomForest(200, depth=8)`: khống chế cây con giúp `train_acc` hạ từ `1.0000` xuống `0.8719` nhưng vẫn giữ `oob_acc = 0.7625` và `test_roc_auc = 0.8606`.\n   - `ExtraTrees(200, bootstrap)`: đạt `oob_acc = 0.7750`, `test_acc = 0.8187`, `test_f1 = 0.6133`, `test_roc_auc = 0.8536`.\n2. **Độ ổn định khi tăng `n_estimators` (`15 -> 300`):**\n   - Tại `15` cây: `oob_acc = 0.7531`, `test_roc_auc = 0.8306` (và xuất hiện cảnh báo `UserWarning` vì quá ít cây khiến một số mẫu không đủ lượt OOB).\n   - Từ `60 -> 300` cây: `test_roc_auc` tăng dần và ổn định quanh `0.8567 -> 0.8606 -> 0.8622` (`oob_acc = 0.7734` ở 300 cây), xác nhận tăng số cây không gây quá khớp.\n3. **Soi đặc trưng: MDI vs Permutation Importance:**\n   - Theo MDI (trên các cột đã OneHot của tập Train): `num__tenure_months` (`0.2289`), `num__support_tickets` (`0.1789`), `cat__contract_type_Month-to-month` (`0.1694`), `num__monthly_fee` (`0.1327`), `num__usage_gb` (`0.1202`).\n   - Theo `permutation_importance` trên Test (đo độ tụt ROC-AUC khi xáo trộn từng cột gốc): **`contract_type`** dẫn đầu tuyệt đối với mức tụt `0.1745`, tiếp theo là `tenure_months` (`0.0712`), `support_tickets` (`0.0449`), `monthly_fee` (`0.0226`), trong khi `usage_gb` (`-0.0020`) và `is_vip` (`-0.0039`) hầu như không đóng góp thêm sức mạnh phân biệt trên tập Test dù MDI vẫn chấm cho `usage_gb` tới `0.1202`. Đây là minh chứng kinh điển vì sao không nên tin tuyệt đối vào MDI của các biến số liên tục.\n\n## AI Coding Practice\n\nPrompt chuẩn để giao AI dựng quy trình Random Forest có đánh giá OOB và Permutation Importance:\n\n```text\nTôi có file datasets/telecom_churn.csv (7 đặc trưng đầu vào, usage_gb có missing, 2 cột chuỗi contract_type và payment_method, nhãn churn).\nHãy viết script Python dùng scikit-learn:\n1. Tách train_test_split 80/20 (stratify=y, random_state=42).\n2. Dựng ColumnTransformer + Pipeline (không cần StandardScaler) với SimpleImputer và OneHotEncoder(handle_unknown=\"ignore\").\n3. Huấn luyện và so sánh DecisionTreeClassifier, BaggingClassifier(n_estimators=200, oob_score=True), RandomForestClassifier(n_estimators=200, max_depth=8, min_samples_leaf=4, oob_score=True) và ExtraTreesClassifier(n_estimators=200, bootstrap=True, oob_score=True).\n4. Tính permutation_importance trên toàn bộ Pipeline ở X_test với scoring=\"roc_auc\", n_repeats=10 để liệt kê tầm quan trọng thực tế theo 7 cột gốc.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `ExtraTreesClassifier` có đặt kèm `bootstrap=True` khi bật `oob_score=True` không?\n- [ ] `n_estimators` có đủ lớn (`>= 100`) để ước lượng `oob_score_` ổn định không?\n- [ ] `permutation_importance` có truyền nguyên `Pipeline` cùng `(X_test, y_test)` (hoặc validation) thay vì đo lại trên `X_train` không?\n- [ ] Code có kiểm tra thêm `train_acc` bên cạnh `oob_acc`/`test_roc_auc` để kiểm soát `max_depth` của các cây thành viên không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nXét $B$ biến ngẫu nhiên đồng phân phối $Z_1, \\dots, Z_B$ có cùng phương sai $\\operatorname{Var}(Z_b) = \\sigma^2$ và hệ số tương quan cặp $\\operatorname{Corr}(Z_b, Z_{b'}) = \\rho$ với mọi $b \\neq b'$ (tức $\\operatorname{Cov}(Z_b, Z_{b'}) = \\rho \\sigma^2$). Phương sai của trung bình $\\bar{Z} = \\frac{1}{B}\\sum_{b=1}^{B} Z_b$ tách thành $B$ phần tử đường chéo và $B(B - 1)$ phần tử ngoài đường chéo:\n\n$$\n\\operatorname{Var}(\\bar{Z}) = \\frac{1}{B^2}\\Big(B\\sigma^2 + B(B - 1)\\rho\\sigma^2\\Big) = \\rho\\sigma^2 + \\frac{1 - \\rho}{B}\\sigma^2\n$$\n\nCông thức này giải thích toán học lý do hai giai đoạn của phương sai: khi tăng số cây $B \\to \\infty$, số hạng $\\frac{1 - \\rho}{B}\\sigma^2 \\to 0$, chỉ còn lại sàn bất khả giảm $\\rho\\sigma^2$. Nhờ chọn ngẫu nhiên $m \\approx \\sqrt{d}$ đặc trưng ứng viên tại mỗi nút chia, Random Forest hạ thấp hệ số tương quan $\\rho$ giữa các cây và kéo sàn phương sai xuống thấp hơn nhiều so với Bagging thuần túy.\n\nVề tỷ lệ Out-Of-Bag, xác suất để một mẫu cố định không bị bốc trúng trong 1 lần chọn ngẫu nhiên có hoàn lại từ $n$ mẫu là $1 - \\frac{1}{n}$. Sau $n$ lần bốc độc lập tạo một tập bootstrap, xác suất mẫu đó bị bỏ sót hoàn toàn là $(1 - 1/n)^n$. Lấy giới hạn khi $n$ đủ lớn (nhờ $\\ln(1 - 1/n) \\approx -1/n$):\n\n$$\n\\lim_{n \\to \\infty} \\left(1 - \\frac{1}{n}\\right)^n = e^{-1} \\approx 0.3679\n$$\n\nTức khoảng `36.8%` mẫu vắng mặt ở mỗi cây có thể lập tức đánh giá hiệu năng tổng quát mà không tốn chi phí tách thêm k-fold.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *1.11 Ensembles: Gradient boosting, random forests, bagging, voting, stacking* (`RandomForestClassifier`, `ExtraTreesClassifier`, `permutation_importance`), https://scikit-learn.org/stable/modules/ensemble.html.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 8 (Bagging & Random Forests), https://www.statlearning.com/.\n- pandas Developers (`pandas-docs`), *DataFrame Aggregation*, https://pandas.pydata.org/docs/."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Cơ chế hoạt động",
-        "id": "co-che-hoat-dong"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức cần nhớ",
-        "id": "cong-thuc-can-nho"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ cụ thể",
-        "id": "vi-du-cu-the"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Code minh họa",
-        "id": "code-minh-hoa"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào nên sử dụng?",
-        "id": "khi-nao-nen-su-dung"
-      },
-      {
-        "level": 2,
-        "text": "Sai lầm thường gặp",
-        "id": "sai-lam-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Chứng minh phương sai tổ hợp và xác suất Out-of-Bag",
-        "id": "dao-sau-chung-minh-phuong-sai-to-hop-va-xac-suat-out-of-bag"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 411,
-    "coreWords": 1382,
-    "deepWords": 357,
-    "defaultWords": 1793,
-    "totalWords": 2150,
-    "quickMinutes": 4,
-    "coreMinutes": 13
+    "quickWords": 1009,
+    "summaryWords": 167,
+    "practiceWords": 527,
+    "deepWords": 324,
+    "defaultWords": 1176,
+    "totalWords": 2027,
+    "quickMinutes": 8,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-11.svg",
   "quizzes": [
     {
       "id": "ml-11-q1",
       "type": "single_choice",
-      "question": "Điểm khác biệt cốt lõi giữa Random Forest và Bagging (trên cùng cây quyết định cơ sở) là gì?",
+      "question": "Tại sao `RandomForestClassifier` thường giảm phương sai tốt hơn `BaggingClassifier` thuần túy (khi dùng chung số lượng cây lớn)?",
       "options": [
-        "Bagging chỉ áp dụng cho bài toán hồi quy còn Random Forest chỉ áp dụng cho phân loại",
-        "Random Forest huấn luyện các cây tuần tự để cây sau sửa sai cho cây trước bằng trọng số mẫu",
-        "Random Forest chỉ lấy mẫu ngẫu nhiên $m$ đặc trưng một lần duy nhất cho toàn bộ rừng cây rồi giữ cố định cho mọi cây",
-        "Tại mỗi nút chia trong từng cây, Random Forest chỉ xét ngẫu nhiên một tập con gồm $m < d$ đặc trưng thay vì xét toàn bộ $d$ đặc trưng như Bagging"
+        "Vì Random Forest luôn chuẩn hóa dữ liệu bằng `StandardScaler`",
+        "Vì Random Forest chỉ giữ lại 10% mẫu dữ liệu trong toàn bộ quá trình train",
+        "Vì tại mỗi nút chia, Random Forest chỉ xét một tập con ngẫu nhiên `m` đặc trưng (`max_features`), làm giảm tương quan `rho` giữa các cây",
+        "Vì Random Forest sửa trực tiếp sai số của cây trước bằng Gradient Descent"
       ],
-      "correctAnswer": 3,
-      "explanation": "Cả hai đều huấn luyện song song $B$ cây trên mẫu bootstrap, nhưng Random Forest chọn ngẫu nhiên $m < d$ đặc trưng tại mỗi nút chia để giảm tương quan cặp $\\rho$."
+      "correctAnswer": 2,
+      "explanation": "Nếu có một cột quá mạnh (như `contract_type`), mọi cây Bagging đều chọn cột đó làm gốc nên giống nhau (tương quan `rho` cao). Random Forest ép chọn ngẫu nhiên `max_features` tại mỗi nút để đa dạng hóa cây và hạ sàn phương sai `rho * sigma^2`."
     },
     {
       "id": "ml-11-q2",
-      "type": "code_output",
-      "question": "Đoạn code NumPy sau ước lượng tỷ lệ mẫu Out-of-Bag trung bình trên 5 lần lấy mẫu bootstrap cỡ $n = 100$ và tính phương sai tổ hợp theo công thức $\\rho \\sigma^2 + \\frac{1 - \\rho}{B} \\sigma^2$. Kết quả in ra là gì?\n```python\nimport numpy as np\n\nrng = np.random.default_rng(42)\nn = 100\noob_rates = []\nfor _ in range(5):\n    boot = rng.integers(0, n, size=n)\n    oob_rates.append(1.0 - len(np.unique(boot)) / n)\nsigma2, B, rho = 1.0, 20, 0.3\nvar_ens = rho * sigma2 + ((1.0 - rho) / B) * sigma2\nprint(round(float(np.mean(oob_rates)), 4), round(var_ens, 4))\n```",
+      "type": "single_choice",
+      "question": "Ý nghĩa thực tế của chỉ số `oob_score=True` trên `RandomForestClassifier` là gì?",
       "options": [
-        "0.368 0.335",
-        "0.5 0.65",
-        "0.368 0.05",
-        "0.632 0.335"
+        "Đo tỷ lệ phần trăm số cây có độ sâu bằng 0",
+        "Đánh giá mỗi mẫu bằng chính các cây trong rừng đã không bốc trúng mẫu đó khi bootstrap (~36.8% số cây), tiết kiệm một vòng CV riêng",
+        "Ép rừng cây phải dự đoán xác suất bằng 0.5 cho mọi điểm biên",
+        "Loại bỏ các dòng có giá trị NaN khỏi tập Test"
       ],
-      "correctAnswer": 0,
-      "explanation": "Với `seed = 42` và $n = 100$, tỷ lệ OOB trung bình quanh $e^{-1} \\approx 0.368$. Công thức phương sai cho $0.3(1.0) + \\frac{1 - 0.3}{20}(1.0) = 0.335$."
+      "correctAnswer": 1,
+      "explanation": "Xác suất một mẫu không được chọn trong n lần bốc có hoàn lại là `(1 - 1/n)^n -> 1/e ~ 36.8%`. Các cây không dùng mẫu đó tạo thành tập kiểm định nội bộ miễn phí gọi là Out-Of-Bag (OOB)."
     },
     {
       "id": "ml-11-q3",
       "type": "true_false",
-      "question": "Trong Random Forest, việc tăng số lượng cây $B$ lên thật lớn (ví dụ từ 500 lên 5000 cây) sẽ làm mô hình ngày càng quá khớp mạnh hơn trên tập kiểm tra giống như tăng độ sâu cây `max_depth`.",
+      "question": "Chỉ số MDI (`feature_importances_`) luôn công bằng và chính xác hơn `permutation_importance` ngay cả khi tập dữ liệu có các cột số liên tục nhiều giá trị phân biệt.",
       "correctAnswer": false,
-      "explanation": "Sai. Khi tăng số cây $B$, phương sai tổ hợp $\\rho\\sigma^2 + \\frac{1-\\rho}{B}\\sigma^2$ hội tụ ổn định về ngưỡng sàn $\\rho\\sigma^2$ chứ không gây quá khớp như tăng `max_depth`."
+      "explanation": "Sai. MDI đo trên tập Train thường thiên vị các cột có nhiều giá trị khác nhau (high cardinality) và không phản ánh hiệu năng tổng quát; `permutation_importance` trên tập Test hoặc Validation đo trực tiếp mức tụt ROC-AUC thực tế."
     },
     {
       "id": "ml-11-q4",
-      "type": "single_choice",
-      "question": "Điểm đánh giá Out-of-Bag (`oob_score_`) cho mẫu huấn luyện $x^{(i)}$ trong Bagging hoặc Random Forest được tính như thế nào?",
+      "type": "code_output",
+      "question": "Nếu đặt `oob_score=True` trong `ExtraTreesClassifier` nhưng quên đặt `bootstrap=True`, scikit-learn phản ứng thế nào?\n```python\nfrom sklearn.ensemble import ExtraTreesClassifier\net = ExtraTreesClassifier(n_estimators=50, oob_score=True)\nprint(et.bootstrap)\n```",
       "options": [
-        "Chỉ dùng duy nhất cây đầu tiên $T_1$ để dự đoán cho toàn bộ tập huấn luyện",
-        "Chỉ tổng hợp dự đoán từ tập con các cây $T_b$ mà tập bootstrap $\\mathcal{D}_b$ của chúng KHÔNG chứa mẫu $x^{(i)}$",
-        "Tổng hợp dự đoán từ tất cả $B$ cây trong rừng rồi so sánh với nhãn thật $y^{(i)}$",
-        "Lấy trung bình độ chính xác trên tập kiểm tra tách riêng ngay từ đầu"
+        "In ra `True` và fit bình thường",
+        "In ra `False`; khi gọi `.fit()` sẽ báo `ValueError` vì `ExtraTreesClassifier` mặc định `bootstrap=False` nên không có mẫu OOB",
+        "Tự động chuyển sang `GradientBoostingClassifier`",
+        "Bỏ qua `n_estimators` và dùng 1 cây duy nhất"
       ],
       "correctAnswer": 1,
-      "explanation": "Vì mỗi tập bootstrap bỏ sót trung bình $36.8\\%$ mẫu, điểm OOB của $x^{(i)}$ chỉ tổng hợp dự đoán từ các cây chưa từng thấy $x^{(i)}$ lúc huấn luyện."
+      "explanation": "`RandomForestClassifier` mặc định `bootstrap=True`, nhưng `ExtraTreesClassifier` mặc định `bootstrap=False`. Muốn tính `oob_score=True` ở Extra Trees bắt buộc phải bật `bootstrap=True`."
     }
   ],
   "exercises": [
     {
       "id": "ml-11-ex1",
-      "title": "Cài đặt Bagging / Random Forest phân loại kèm đánh giá Out-of-Bag",
-      "prompt": "Hoàn thành hàm `fit_bagging_rf_oob(X_train, y_train, X_test, n_estimators=25, max_depth=4, max_features='sqrt', seed=42)` bằng NumPy cho bài toán phân loại nhị phân $y \\in \\{0, 1\\}$. Hàm cần: (1) kiểm tra chặt chẽ `X_train` shape `(n, d)` khác rỗng, `y_train` shape `(n,)` chỉ chứa `{0, 1}`, `X_test` shape `(m, d)` khác rỗng, `n_estimators >= 1`, `max_depth >= 1`, `max_features` thuộc `('sqrt', 'all')` hoặc số nguyên trong `[1, d]` (ném `ValueError` nếu vi phạm); (2) với mỗi cây trong `n_estimators` cây, lấy mẫu bootstrap có hoàn lại cỡ `n` bằng `rng.integers(0, n, size=n)`, xác định mặt nạ OOB `~in_bag`, và xây dựng cây nhị phân CART theo chỉ số Gini trong đó tại mỗi nút chia chỉ lấy ngẫu nhiên không hoàn lại `m_features` đặc trưng qua `rng.choice(d, size=m_features, replace=False)`; (3) cộng dồn xác suất lớp 1 cho các mẫu OOB trên từng cây để tính `oob_accuracy` (trên các mẫu có ít nhất 1 lần làm OOB, mặc định `0.0` nếu không có), đồng thời tính trung bình xác suất dự đoán `test_probs` và nhãn dự đoán `test_preds = (test_probs >= 0.5).astype(np.int64)` cho `X_test`; (4) trả về bộ ba `(oob_accuracy, test_preds, test_probs)`.",
-      "starterCode": "from __future__ import annotations\n\nfrom dataclasses import dataclass\nimport numpy as np\n\n@dataclass\nclass _Node:\n    feature: int | None = None\n    threshold: float | None = None\n    left: _Node | None = None\n    right: _Node | None = None\n    prob_one: float | None = None\n\ndef fit_bagging_rf_oob(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_test: np.ndarray,\n    n_estimators: int = 25,\n    max_depth: int = 4,\n    max_features: str | int = \"sqrt\",\n    seed: int = 42,\n) -> tuple[float, np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\nX_sample = np.array([\n    [2.0, 3.0, 0.8],\n    [3.0, 4.0, 0.7],\n    [5.0, 2.0, 0.6],\n    [4.0, 7.0, 0.4],\n    [7.0, 8.0, 0.2],\n    [8.0, 5.0, 0.3],\n])\ny_sample = np.array([0, 0, 0, 1, 1, 1])\nX_q = np.array([[4.5, 3.5, 0.35], [2.5, 3.0, 0.75]])\n\noob_rf, preds_rf, probs_rf = fit_bagging_rf_oob(\n    X_sample, y_sample, X_q, n_estimators=15, max_depth=2, max_features=\"sqrt\", seed=42\n)\noob_bag, preds_bag, probs_bag = fit_bagging_rf_oob(\n    X_sample, y_sample, X_q, n_estimators=15, max_depth=2, max_features=\"all\", seed=42\n)\nprint(f\"RF OOB: {round(oob_rf, 4)} | Preds: {preds_rf.tolist()} | Probs: {np.round(probs_rf, 4).tolist()}\")\nprint(f\"Bag OOB: {round(oob_bag, 4)} | Preds: {preds_bag.tolist()} | Probs: {np.round(probs_bag, 4).tolist()}\")",
-      "sampleInput": "X_sample shape (6, 3), y_sample=[0, 0, 0, 1, 1, 1], X_q=[[4.5, 3.5, 0.35], [2.5, 3.0, 0.75]], n_estimators=15, max_depth=2, seed=42",
-      "sampleOutput": "RF OOB: 0.8333 | Preds: [1, 0] | Probs: [0.5667, 0.0]\nBag OOB: 0.8333 | Preds: [0, 0] | Probs: [0.4667, 0.0667]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Giải mã cơ chế giảm phương sai và OOB trong Random Forest",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đọc đoạn cấu hình `RandomForestClassifier` dưới đây và điền vào hàm `analyze_ensemble_theory()`:\n1. `'oob_fraction_approx'`: Tỷ lệ mẫu xấp xỉ không rơi vào tập bootstrap (`0.368`).\n2. `'rf_decorrelates_via'`: Tên tham số kiểm soát số đặc trưng ứng viên mỗi nút (`'max_features'`).\n3. `'var_floor_term'`: Biểu thức giới hạn phương sai khi `B -> oo` (`'rho * sigma^2'`).\n4. `'needs_scaler'`: Bool cho biết Random Forest có cần `StandardScaler` không.",
+      "starterCode": "from sklearn.ensemble import RandomForestClassifier\n\n# rf = RandomForestClassifier(n_estimators=200, max_features='sqrt', oob_score=True, random_state=42)\n\ndef analyze_ensemble_theory() -> dict:\n    return {\n        \"oob_fraction_approx\": None,\n        \"rf_decorrelates_via\": \"\",\n        \"var_floor_term\": \"\",\n        \"needs_scaler\": None,\n    }\n\nprint(analyze_ensemble_theory())",
+      "sampleInput": "Cấu hình RandomForestClassifier với oob_score=True và max_features='sqrt'",
+      "sampleOutput": "{'oob_fraction_approx': 0.368, 'rf_decorrelates_via': 'max_features', 'var_floor_term': 'rho * sigma^2', 'needs_scaler': False}",
       "hints": [
-        "Kiểm tra hình dạng `X_train`, `y_train`, `X_test`, nhãn `{0, 1}`, và quy đổi `max_features`: `'sqrt'` thành `max(1, int(np.sqrt(d)))`, `'all'` thành `d`. Nhớ kiểm tra `not isinstance(max_features, bool)` vì trong Python `bool` là lớp con của `int`.",
-        "Trong hàm tìm ngưỡng chia tốt nhất `_best_split(X_node, y_node, cand_features)`, với mỗi đặc trưng `feat` trong `cand_features`, sắp xếp cột `col` bằng `np.argsort(col, kind='mergesort')`, dùng `np.cumsum` để tính nhanh Gini trái và Gini phải tại các vị trí có giá trị khác nhau `x_sorted[:-1] < x_sorted[1:] - 1e-12`.",
-        "Trong vòng lặp `for _ in range(n_estimators)`, gọi `boot_idx = rng.integers(0, n_samples, size=n_samples)` trước khi gọi `_build_tree(..., rng)` để thứ tự sinh số ngẫu nhiên khớp chuẩn. Cộng xác suất `prob_one` vào `oob_prob_sum[oob_mask]` và tăng `oob_counts[oob_mask] += 1`."
+        "1/e xấp xỉ `0.368`.",
+        "Phương sai trung bình B cây tương quan `rho` là `rho * sigma^2 + (1 - rho)/B * sigma^2`."
       ],
-      "solution": "from __future__ import annotations\n\nfrom dataclasses import dataclass\nimport numpy as np\n\n@dataclass\nclass _Node:\n    feature: int | None = None\n    threshold: float | None = None\n    left: _Node | None = None\n    right: _Node | None = None\n    prob_one: float | None = None\n\ndef _gini_binary(y_node: np.ndarray) -> float:\n    if len(y_node) == 0:\n        return 0.0\n    p1 = float(np.mean(y_node == 1))\n    return 1.0 - p1 * p1 - (1.0 - p1) * (1.0 - p1)\n\ndef _best_split(\n    X_node: np.ndarray,\n    y_node: np.ndarray,\n    cand_features: np.ndarray,\n) -> tuple[int, float, np.ndarray, np.ndarray] | None:\n    n_node = len(y_node)\n    parent_gini = _gini_binary(y_node)\n    if n_node < 2 or parent_gini == 0.0:\n        return None\n\n    best_gain = 0.0\n    best_feat = -1\n    best_thr = 0.0\n\n    y_float = y_node.astype(np.float64)\n    n_left = np.arange(1, n_node, dtype=np.float64)\n    n_right = float(n_node) - n_left\n\n    for feat in cand_features:\n        col = X_node[:, feat]\n        order = np.argsort(col, kind=\"mergesort\")\n        x_sorted = col[order]\n        valid = x_sorted[:-1] < x_sorted[1:] - 1e-12\n        if not np.any(valid):\n            continue\n\n        ones_left = np.cumsum(y_float[order])[:-1]\n        ones_right = float(np.sum(y_float)) - ones_left\n\n        p1_left = ones_left / n_left\n        p1_right = ones_right / n_right\n        gini_left = 1.0 - p1_left**2 - (1.0 - p1_left) ** 2\n        gini_right = 1.0 - p1_right**2 - (1.0 - p1_right) ** 2\n        weighted_gini = (n_left * gini_left + n_right * gini_right) / float(n_node)\n        gains = np.where(valid, parent_gini - weighted_gini, -1.0)\n\n        idx = int(np.argmax(gains))\n        if float(gains[idx]) > best_gain + 1e-12:\n            best_gain = float(gains[idx])\n            best_feat = int(feat)\n            best_thr = float(0.5 * (x_sorted[idx] + x_sorted[idx + 1]))\n\n    if best_feat < 0:\n        return None\n    left_mask = X_node[:, best_feat] <= best_thr\n    return best_feat, best_thr, left_mask, ~left_mask\n\ndef _build_tree(\n    X_node: np.ndarray,\n    y_node: np.ndarray,\n    depth: int,\n    max_depth: int,\n    m_features: int,\n    rng: np.random.Generator,\n) -> _Node:\n    if depth >= max_depth or len(y_node) < 2 or _gini_binary(y_node) == 0.0:\n        return _Node(prob_one=float(np.mean(y_node == 1)))\n\n    n_features = X_node.shape[1]\n    cand_features = rng.choice(n_features, size=m_features, replace=False)\n    split = _best_split(X_node, y_node, cand_features)\n    if split is None:\n        return _Node(prob_one=float(np.mean(y_node == 1)))\n\n    feat, thr, left_mask, right_mask = split\n    left_child = _build_tree(X_node[left_mask], y_node[left_mask], depth + 1, max_depth, m_features, rng)\n    right_child = _build_tree(X_node[right_mask], y_node[right_mask], depth + 1, max_depth, m_features, rng)\n    return _Node(feature=feat, threshold=thr, left=left_child, right=right_child)\n\ndef _predict_tree_probs(X_arr: np.ndarray, node: _Node, out: np.ndarray, mask: np.ndarray) -> None:\n    if not np.any(mask):\n        return\n    if node.prob_one is not None:\n        out[mask] = node.prob_one\n        return\n    assert node.feature is not None and node.threshold is not None\n    assert node.left is not None and node.right is not None\n    go_left = mask & (X_arr[:, node.feature] <= node.threshold)\n    _predict_tree_probs(X_arr, node.left, out, go_left)\n    _predict_tree_probs(X_arr, node.right, out, mask & ~go_left)\n\ndef fit_bagging_rf_oob(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_test: np.ndarray,\n    n_estimators: int = 25,\n    max_depth: int = 4,\n    max_features: str | int = \"sqrt\",\n    seed: int = 42,\n) -> tuple[float, np.ndarray, np.ndarray]:\n    X_tr = np.asarray(X_train, dtype=np.float64)\n    y_raw = np.asarray(y_train)\n    X_te = np.asarray(X_test, dtype=np.float64)\n\n    if X_tr.ndim != 2 or X_te.ndim != 2 or y_raw.ndim != 1:\n        raise ValueError(\"X_train và X_test phải là mảng 2D, y_train phải là mảng 1D.\")\n    if X_tr.shape[0] == 0 or X_te.shape[0] == 0:\n        raise ValueError(\"X_train và X_test không được rỗng.\")\n    if X_tr.shape[0] != y_raw.shape[0] or X_tr.shape[1] != X_te.shape[1]:\n        raise ValueError(\"Kích thước mẫu hoặc số đặc trưng không khớp.\")\n    if not np.all((y_raw == 0) | (y_raw == 1)):\n        raise ValueError(\"y_train chỉ hỗ trợ nhãn nhị phân {0, 1}.\")\n    y_tr = y_raw.astype(np.int64)\n    if n_estimators < 1 or max_depth < 1:\n        raise ValueError(\"n_estimators và max_depth phải >= 1.\")\n\n    n_samples, n_features = X_tr.shape\n    if max_features == \"sqrt\":\n        m_features = max(1, int(np.sqrt(n_features)))\n    elif max_features == \"all\":\n        m_features = n_features\n    elif isinstance(max_features, int) and not isinstance(max_features, bool) and 1 <= max_features <= n_features:\n        m_features = max_features\n    else:\n        raise ValueError(\"max_features phải là 'sqrt', 'all' hoặc số nguyên trong [1, d].\")\n\n    rng = np.random.default_rng(seed)\n    oob_prob_sum = np.zeros(n_samples, dtype=np.float64)\n    oob_counts = np.zeros(n_samples, dtype=np.int64)\n    test_prob_sum = np.zeros(X_te.shape[0], dtype=np.float64)\n\n    for _ in range(n_estimators):\n        boot_idx = rng.integers(0, n_samples, size=n_samples)\n        in_bag = np.zeros(n_samples, dtype=bool)\n        in_bag[boot_idx] = True\n        oob_mask = ~in_bag\n\n        root = _build_tree(X_tr[boot_idx], y_tr[boot_idx], 0, max_depth, m_features, rng)\n\n        if np.any(oob_mask):\n            oob_probs = np.zeros(int(np.sum(oob_mask)), dtype=np.float64)\n            _predict_tree_probs(X_tr[oob_mask], root, oob_probs, np.ones(len(oob_probs), dtype=bool))\n            oob_prob_sum[oob_mask] += oob_probs\n            oob_counts[oob_mask] += 1\n\n        tree_test_probs = np.zeros(X_te.shape[0], dtype=np.float64)\n        _predict_tree_probs(X_te, root, tree_test_probs, np.ones(X_te.shape[0], dtype=bool))\n        test_prob_sum += tree_test_probs\n\n    valid_oob = oob_counts > 0\n    if np.any(valid_oob):\n        oob_avg = oob_prob_sum[valid_oob] / oob_counts[valid_oob]\n        oob_accuracy = float(np.mean((oob_avg >= 0.5).astype(np.int64) == y_tr[valid_oob]))\n    else:\n        oob_accuracy = 0.0\n\n    test_probs = test_prob_sum / float(n_estimators)\n    test_preds = (test_probs >= 0.5).astype(np.int64)\n    return oob_accuracy, test_preds, test_probs",
+      "solution": "def analyze_ensemble_theory() -> dict:\n    return {\n        \"oob_fraction_approx\": 0.368,\n        \"rf_decorrelates_via\": \"max_features\",\n        \"var_floor_term\": \"rho * sigma^2\",\n        \"needs_scaler\": False,\n    }",
+      "explanation": "Cơ chế `max_features` làm giảm tương quan `rho` giữa các cây, nhờ vậy hạ thấp giới hạn dưới `rho * sigma^2` của phương sai ensemble mà không cần chuẩn hóa thang đo.",
       "rubric": [
-        "Kiểm tra đầy đủ đầu vào (shape `(n, d)`, `(n,)`, `(m, d)`, nhãn `{0, 1}`, siêu tham số hợp lệ) và ném `ValueError` khi vi phạm.",
-        "Lấy mẫu bootstrap có hoàn lại cỡ `n` cho từng cây và lấy mẫu không hoàn lại `m_features` đặc trưng tại mỗi nút chia của cây CART.",
-        "Tính chính xác xác suất và độ chính xác Out-of-Bag (`oob_accuracy`) chỉ từ các cây không chứa mẫu tương ứng, đồng thời trả về dự đoán tổ hợp trên `X_test` khớp kết quả mẫu."
+        "Nhớ đúng tỷ lệ OOB ~36.8% và vai trò `max_features`.",
+        "Nhận biết giới hạn phương sai khi tăng số cây và tính bất biến thang đo."
+      ]
+    },
+    {
+      "id": "ml-11-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Huấn luyện Random Forest kèm kiểm tra OOB và độ sâu",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Hoàn thiện hàm `evaluate_rf_with_oob(df)` dùng `Pipeline` chứa `ColumnTransformer` (chỉ điền missing và `OneHotEncoder`, không cần scaler) và `RandomForestClassifier(n_estimators=200, max_depth=8, min_samples_leaf=4, oob_score=True, random_state=42)` trên `telecom_churn.csv` (`test_size=0.20, stratify=y, random_state=42`). Trả về `train_acc`, `oob_acc`, `test_acc`, `test_roc_auc`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import RandomForestClassifier\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\n\ndef evaluate_rf_with_oob(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa để huấn luyện RandomForest kèm oob_score=True\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(evaluate_rf_with_oob(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'train_acc': 0.8719, 'oob_acc': 0.7625, 'test_acc': 0.8, 'test_roc_auc': 0.8606}",
+      "hints": [
+        "Truy cập `oob_score_` qua `pipe.named_steps['model'].oob_score_` sau khi fit.",
+        "Tất cả giá trị làm tròn 4 chữ số thập phân."
+      ],
+      "solution": "def evaluate_rf_with_oob(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([\n        (\"prep\", prep),\n        (\"model\", RandomForestClassifier(n_estimators=200, max_depth=8, min_samples_leaf=4, oob_score=True, random_state=42)),\n    ]).fit(X_tr, y_tr)\n    return {\n        \"train_acc\": round(float(accuracy_score(y_tr, pipe.predict(X_tr))), 4),\n        \"oob_acc\": round(float(pipe.named_steps[\"model\"].oob_score_), 4),\n        \"test_acc\": round(float(accuracy_score(y_te, pipe.predict(X_te))), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_te, pipe.predict_proba(X_te)[:, 1])), 4),\n    }",
+      "explanation": "Khống chế `max_depth=8, min_samples_leaf=4` giảm chênh lệch Train (`0.8719` thay vì `1.0000`) đồng thời giữ `Test ROC-AUC = 0.8606`, tăng hơn `0.16` điểm so với một cây đơn lẻ.",
+      "rubric": [
+        "Bật đúng `oob_score=True` và các siêu tham số rừng cây.",
+        "Trả về đầy đủ 4 chỉ số làm tròn 4 chữ số."
+      ]
+    },
+    {
+      "id": "ml-11-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Khắc phục lỗi ExtraTreesClassifier với oob_score=True",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code dưới đây bật `oob_score=True` trên `ExtraTreesClassifier(n_estimators=200, oob_score=True)` nhưng lại quên đặt `bootstrap=True`, làm scikit-learn báo `ValueError: Out of bag estimation only available if bootstrap=True`. Hãy sửa lại hàm `fixed_extratrees_oob(df)` trong `Pipeline` đầy đủ để trả về `oob_acc`, `test_acc` và `test_roc_auc`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import ExtraTreesClassifier\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\n\ndef fixed_extratrees_oob(df: pd.DataFrame) -> dict[str, float]:\n    # Code lỗi cần sửa: thiếu bootstrap=True khi oob_score=True và thiếu ColumnTransformer\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_extratrees_oob(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'oob_acc': 0.775, 'test_acc': 0.8187, 'test_roc_auc': 0.8536}",
+      "hints": [
+        "Khởi tạo `ExtraTreesClassifier(n_estimators=200, bootstrap=True, oob_score=True, random_state=42)`.",
+        "Đưa bộ điền thiếu và `OneHotEncoder` vào `ColumnTransformer` trước khi fit."
+      ],
+      "solution": "def fixed_extratrees_oob(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([\n        (\"prep\", prep),\n        (\"model\", ExtraTreesClassifier(n_estimators=200, bootstrap=True, oob_score=True, random_state=42)),\n    ]).fit(X_tr, y_tr)\n    return {\n        \"oob_acc\": round(float(pipe.named_steps[\"model\"].oob_score_), 4),\n        \"test_acc\": round(float(accuracy_score(y_te, pipe.predict(X_te))), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_te, pipe.predict_proba(X_te)[:, 1])), 4),\n    }",
+      "explanation": "Khác với `RandomForestClassifier`, `ExtraTreesClassifier` mặc định dùng toàn bộ mẫu train (`bootstrap=False`). Khi muốn ước lượng OOB, ta bắt buộc truyền thêm `bootstrap=True`.",
+      "rubric": [
+        "Thêm `bootstrap=True` vào `ExtraTreesClassifier`.",
+        "Trả về đúng `oob_acc`, `test_acc`, `test_roc_auc`."
+      ]
+    },
+    {
+      "id": "ml-11-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Đo Permutation Importance trên các cột gốc của tập Test",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `compute_top3_permutation_importance(df)` để fit `RandomForestClassifier(n_estimators=200, max_depth=8, min_samples_leaf=4, random_state=42)` trong `Pipeline`, rồi gọi `permutation_importance(pipe, X_te, y_te, n_repeats=10, scoring='roc_auc', random_state=42)` ngay trên tập Test. Trả về danh sách 3 tuple `(tên_cột_gốc, độ_tụt_auc)` có tác động lớn nhất theo thứ tự giảm dần.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import RandomForestClassifier\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.inspection import permutation_importance\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\n\ndef compute_top3_permutation_importance(df: pd.DataFrame) -> list[tuple[str, float]]:\n    # Fit Pipeline RF và tính Permutation Importance trên X_te, y_te\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compute_top3_permutation_importance(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng, 7 cột đặc trưng gốc)",
+      "sampleOutput": "[('contract_type', 0.1745), ('tenure_months', 0.0712), ('support_tickets', 0.0449)]",
+      "hints": [
+        "Khi truyền cả `Pipeline` vào `permutation_importance`, hàm sẽ xáo trộn từng cột gốc trước bước `OneHotEncoder`, giúp gộp gọn toàn bộ ảnh hưởng của `contract_type`.",
+        "Ghép `zip(X_te.columns, perm.importances_mean)` rồi sắp xếp giảm dần."
+      ],
+      "solution": "def compute_top3_permutation_importance(df: pd.DataFrame) -> list[tuple[str, float]]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([\n        (\"prep\", prep),\n        (\"model\", RandomForestClassifier(n_estimators=200, max_depth=8, min_samples_leaf=4, random_state=42)),\n    ]).fit(X_tr, y_tr)\n    perm = permutation_importance(pipe, X_te, y_te, n_repeats=10, scoring=\"roc_auc\", random_state=42)\n    pairs = [(col, round(float(imp), 4)) for col, imp in zip(X_te.columns, perm.importances_mean)]\n    pairs.sort(key=lambda item: item[1], reverse=True)\n    return pairs[:3]",
+      "explanation": "Chạy `permutation_importance` trên `Pipeline` cho phép đo chính xác mức tụt ROC-AUC theo từng cột nghiệp vụ gốc: xáo trộn `contract_type` làm AUC sụt ngay `0.1745`.",
+      "rubric": [
+        "Truyền toàn bộ `Pipeline` và `(X_te, y_te)` vào `permutation_importance`.",
+        "Sắp xếp đúng thứ tự giảm dần và cắt 3 phần tử đầu."
+      ]
+    },
+    {
+      "id": "ml-11-ex5",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): Đối chiếu DecisionTree, Bagging, RandomForest và ExtraTrees",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `compare_tree_ensembles(df)` huấn luyện lần lượt `DecisionTreeClassifier(random_state=42)`, `BaggingClassifier(estimator=DecisionTreeClassifier(random_state=42), n_estimators=200, random_state=42)`, `RandomForestClassifier(n_estimators=200, random_state=42)` và `ExtraTreesClassifier(n_estimators=200, random_state=42)` trên `telecom_churn.csv` (`test_size=0.20, stratify=y, random_state=42`). Trả về dictionary gồm `test_acc` và `test_roc_auc` cho từng mô hình.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import BaggingClassifier, ExtraTreesClassifier, RandomForestClassifier\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.tree import DecisionTreeClassifier\n\ndef compare_tree_ensembles(df: pd.DataFrame) -> dict[str, dict[str, float]]:\n    # So sánh 1 cây đơn lẻ với 3 phương pháp ensemble\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compare_tree_ensembles(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'DecisionTree': {'test_acc': 0.75, 'test_roc_auc': 0.6925}, 'Bagging': {'test_acc': 0.8313, 'test_roc_auc': 0.8687}, 'RandomForest': {'test_acc': 0.8063, 'test_roc_auc': 0.8621}, 'ExtraTrees': {'test_acc': 0.8125, 'test_roc_auc': 0.8462}}",
+      "hints": [
+        "Dùng chung bộ `ColumnTransformer` bên trong mỗi `Pipeline` để so sánh công bằng trên cùng tập chia.",
+        "Lưu ý `ExtraTreesClassifier` trong bài này giữ `bootstrap=False` mặc định vì không yêu cầu `oob_score`."
+      ],
+      "solution": "def compare_tree_ensembles(df: pd.DataFrame) -> dict[str, dict[str, float]]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    models = {\n        \"DecisionTree\": DecisionTreeClassifier(random_state=42),\n        \"Bagging\": BaggingClassifier(estimator=DecisionTreeClassifier(random_state=42), n_estimators=200, random_state=42),\n        \"RandomForest\": RandomForestClassifier(n_estimators=200, random_state=42),\n        \"ExtraTrees\": ExtraTreesClassifier(n_estimators=200, random_state=42),\n    }\n    out = {}\n    for name, est in models.items():\n        prep = ColumnTransformer([\n            (\"num\", SimpleImputer(strategy=\"median\"), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        pipe = Pipeline([(\"prep\", prep), (\"model\", est)]).fit(X_tr, y_tr)\n        out[name] = {\n            \"test_acc\": round(float(accuracy_score(y_te, pipe.predict(X_te))), 4),\n            \"test_roc_auc\": round(float(roc_auc_score(y_te, pipe.predict_proba(X_te)[:, 1])), 4),\n        }\n    return out",
+      "explanation": "Cả 3 kỹ thuật gom nhiều cây (Bagging, Random Forest, Extra Trees) đều vượt xa `DecisionTree` đơn lẻ (`ROC-AUC 0.6925` tăng lên `0.846 - 0.869`) nhờ triệt tiêu phương sai.",
+      "rubric": [
+        "Giữ cùng split và tiền xử lý cho cả 4 mô hình.",
+        "Tính đúng `test_acc` và `test_roc_auc`."
       ]
     }
   ],

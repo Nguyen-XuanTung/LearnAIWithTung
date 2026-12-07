@@ -1,0 +1,454 @@
+{
+  "version": 1,
+  "principle": "Không có thuật toán nào tốt nhất cho mọi bài toán. Bảng quyết định dưới đây sử dụng các quy tắc minh bạch để đề xuất baseline khởi đầu, phương án nâng cấp, metric và chiến lược validation cần kiểm chứng bằng thí nghiệm thực tế.",
+  "domains": [
+    {
+      "id": "regression",
+      "name": "Hồi quy (Regression)",
+      "description": "Dự đoán giá trị số thực liên tục (giá nhà, doanh thu, thời gian giao hàng, chi phí y tế).",
+      "constraints": [
+        {
+          "id": "linear_interpretable",
+          "label": "Dữ liệu bảng cỡ nhỏ/vừa, cần giải thích hệ số hoặc ngoại suy tuyến tính",
+          "baseline": [
+            "LinearRegression",
+            "Ridge"
+          ],
+          "contenders": [
+            "Lasso",
+            "ElasticNet",
+            "HuberRegressor (nếu nhiều outlier)"
+          ],
+          "pros": "Huấn luyện mili-giây, giải thích trực tiếp tác động từng cột, ngoại suy được ngoài biên giá trị train.",
+          "cons": "Không tự học được tương tác phi tuyến phức tạp nếu không tạo thêm đặc trưng.",
+          "metrics": [
+            "RMSE",
+            "MAE",
+            "R^2"
+          ],
+          "validation": "KFold 5-fold (hoặc GroupKFold nếu cùng một khách hàng/khu vực không được trộn train-val).",
+          "experimentNext": "So sánh LinearRegression với RidgeCV; kiểm tra biểu đồ phần dư và thử đặc trưng tương tác/log trước khi chuyển sang cây.",
+          "lessonIds": [
+            "ml-03",
+            "ml-16",
+            "ev-03"
+          ]
+        },
+        {
+          "id": "nonlinear_tabular",
+          "label": "Dữ liệu bảng lớn, nhiều quan hệ phi tuyến, giá trị thiếu và biến phân loại",
+          "baseline": [
+            "Ridge (mốc so sánh tối thiểu)",
+            "HistGradientBoostingRegressor"
+          ],
+          "contenders": [
+            "LightGBM (LGBMRegressor)",
+            "XGBoost (XGBRegressor)",
+            "CatBoostRegressor"
+          ],
+          "pros": "Độ chính xác rất cao trên bảng, xử lý tự nhiên giá trị thiếu và tương tác bậc cao.",
+          "cons": "Không ngoại suy vượt quá khoảng min-max của y trong tập train; cần early stopping trên validation.",
+          "metrics": [
+            "RMSE",
+            "MAE",
+            "RMSLE (nếu sai số tỷ lệ quan trọng)"
+          ],
+          "validation": "KFold 5-fold + tách riêng validation cho early stopping hoặc dùng OOF.",
+          "experimentNext": "Chạy Ridge baseline trước, sau đó chạy LightGBM mặc định rồi so sánh trên cùng CV fold.",
+          "lessonIds": [
+            "ml-14",
+            "kag-03"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "classification",
+      "name": "Phân loại (Classification)",
+      "description": "Dự đoán nhãn rời rạc (churn, gian lận, phân loại hồ sơ, chẩn đoán sàng lọc).",
+      "constraints": [
+        {
+          "id": "balanced_fast_prob",
+          "label": "Dữ liệu bảng tương đối cân bằng, cần xác suất tin cậy và suy luận nhanh",
+          "baseline": [
+            "LogisticRegression (kèm StandardScaler)"
+          ],
+          "contenders": [
+            "RandomForestClassifier",
+            "LightGBM (LGBMClassifier)"
+          ],
+          "pros": "LogisticRegression cho xác suất được hiệu chỉnh tự nhiên tốt, dễ đọc log-odds, chạy rất nhanh.",
+          "cons": "Biên quyết định tuyến tính trừ khi có feature engineering.",
+          "metrics": [
+            "ROC-AUC",
+            "Log Loss",
+            "Accuracy",
+            "F1-score"
+          ],
+          "validation": "StratifiedKFold (5-fold) giữ nguyên tỷ lệ các lớp ở mỗi fold.",
+          "experimentNext": "Kiểm tra calibration curve và thử LightGBM xem có cải thiện ROC-AUC đáng kể không.",
+          "lessonIds": [
+            "ml-06",
+            "ml-11",
+            "ml-17"
+          ]
+        },
+        {
+          "id": "imbalanced_cost",
+          "label": "Dữ liệu mất cân bằng nặng (ví dụ gian lận < 5%, rời bỏ khách hàng) và sai sót có chi phí khác nhau",
+          "baseline": [
+            "LogisticRegression(class_weight='balanced')"
+          ],
+          "contenders": [
+            "LightGBM + Threshold Tuning",
+            "XGBoost(scale_pos_weight)",
+            "CatBoost + CalibratedClassifierCV"
+          ],
+          "pros": "Tập trung trực tiếp vào lớp thiểu số bằng xếp hạng xác suất và điểm cắt tối ưu chi phí FN/FP.",
+          "cons": "Dùng Accuracy hoặc giữ ngưỡng 0.50 sẽ làm Recall sụp đổ nghiêm trọng.",
+          "metrics": [
+            "PR-AUC (Average Precision)",
+            "Recall",
+            "F2-score",
+            "Net Cost / Savings"
+          ],
+          "validation": "StratifiedKFold OOF; tối ưu ngưỡng quyết định trên OOF chứ tuyệt đối không trên tập Test.",
+          "experimentNext": "Vẽ đường cong Precision-Recall, thử tối ưu ngưỡng theo ma trận chi phí trước khi thử SMOTE trong imblearn Pipeline.",
+          "lessonIds": [
+            "ml-20",
+            "mla-04",
+            "ml-26"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "clustering",
+      "name": "Phân cụm (Clustering)",
+      "description": "Nhóm dữ liệu không có nhãn (phân khúc khách hàng RFM, gom chủ đề, nhóm hành vi).",
+      "constraints": [
+        {
+          "id": "spherical_known_k",
+          "label": "Cụm tương đối đều, hình cầu và cần số phân khúc cố định cho kinh doanh (ví dụ 4 nhóm khách hàng)",
+          "baseline": [
+            "StandardScaler + KMeans"
+          ],
+          "contenders": [
+            "GaussianMixture (nếu cụm hình elip hoặc cần xác suất mềm)"
+          ],
+          "pros": "Nhanh, dễ mở rộng và dễ diễn giải tâm cụm thành hồ sơ từng phân khúc.",
+          "cons": "Bị kéo lệch bởi ngoại lai mạnh và thất bại nếu cụm có hình dạng cong phức tạp.",
+          "metrics": [
+            "Silhouette Score",
+            "Davies-Bouldin Index",
+            "Inertia (Elbow)",
+            "BIC/AIC (với GMM)"
+          ],
+          "validation": "Kiểm tra độ ổn định cụm qua nhiều random_state và bootstrap mẫu con, kết hợp kiểm tra ý nghĩa nghiệp vụ từng cụm.",
+          "experimentNext": "Thử log1p biến tiền tệ lệch phải trước khi StandardScaler rồi so sánh K=3..6.",
+          "lessonIds": [
+            "ml-22",
+            "uns-03"
+          ]
+        },
+        {
+          "id": "arbitrary_noise",
+          "label": "Không biết trước số cụm, dữ liệu có hình dạng cong và nhiều điểm nhiễu",
+          "baseline": [
+            "StandardScaler + DBSCAN"
+          ],
+          "contenders": [
+            "HDBSCAN (mật độ thay đổi)",
+            "AgglomerativeClustering"
+          ],
+          "pros": "Tự tách nhiễu (nhãn -1) và phát hiện cấu trúc mật độ phi cầu không cần chọn K.",
+          "cons": "DBSCAN nhạy cảm với eps nếu mật độ các cụm chênh lệch nhiều (HDBSCAN giải quyết tốt hơn).",
+          "metrics": [
+            "Silhouette (trên điểm không phải nhiễu)",
+            "Tỷ lệ nhiễu",
+            "DBCV / ổn định mật độ"
+          ],
+          "validation": "Khảo sát biểu đồ khoảng cách k-nearest neighbors để chọn eps hoặc thử min_cluster_size trong HDBSCAN.",
+          "experimentNext": "Trực quan hóa cụm sau chiếu 2D bằng PCA hoặc UMAP để đối chiếu bằng mắt.",
+          "lessonIds": [
+            "ml-23",
+            "ml-24"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "anomaly",
+      "name": "Phát hiện bất thường (Anomaly Detection)",
+      "description": "Phát hiện điểm lệch chuẩn hiếm gặp (lỗi cảm biến IoT, đăng nhập lạ, hành vi bất thường chưa gán nhãn).",
+      "constraints": [
+        {
+          "id": "unsupervised_tabular_anomaly",
+          "label": "Gần như không có nhãn bất thường, dữ liệu đa chiều bảng hoặc telemetry",
+          "baseline": [
+            "IsolationForest"
+          ],
+          "contenders": [
+            "LocalOutlierFactor (outlier cục bộ theo mật độ)",
+            "PCA Reconstruction Error"
+          ],
+          "pros": "IsolationForest chạy nhanh O(n log n), không đòi hỏi phân phối chuẩn và xử lý tốt nhiều chiều.",
+          "cons": "Tham số contamination cần khớp ước lượng tỷ lệ bất thường thực tế; LOF mặc định chỉ chấm điểm trên tập train trừ khi bật novelty=True.",
+          "metrics": [
+            "PR-AUC (nếu có tập val gán nhãn nhỏ)",
+            "Precision@k",
+            "Tỷ lệ cảnh báo giả"
+          ],
+          "validation": "Fit chỉ trên dữ liệu bình thường sạch hoặc toàn tập train không nhãn; kiểm tra top-k cảnh báo với chuyên gia.",
+          "experimentNext": "So sánh điểm bất thường của IsolationForest và LOF trên cùng tập kiểm chứng gán nhãn.",
+          "lessonIds": [
+            "ml-25"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "time-series",
+      "name": "Chuỗi thời gian (Time Series & Finance)",
+      "description": "Dự báo theo trục thời gian (doanh số ngày, phụ tải điện, biến động lợi suất tài chính).",
+      "constraints": [
+        {
+          "id": "univariate_seasonal",
+          "label": "Một chuỗi thời gian có xu hướng và mùa vụ rõ, dữ liệu lịch sử ngắn đến vừa (< 2000 điểm)",
+          "baseline": [
+            "Seasonal Naive (tuần/kỳ trước)",
+            "ExponentialSmoothing (Holt-Winters)"
+          ],
+          "contenders": [
+            "SARIMAX (khi có thêm biến ngoại sinh promo/holiday)"
+          ],
+          "pros": "Nắm bắt tự nhiên xu hướng cộng/nhân và chu kỳ tuần/năm không cần nhiều kỹ thuật feature thủ công.",
+          "cons": "Khó mở rộng nếu có hàng nghìn chuỗi song song có nhiều biến tương tác phức tạp.",
+          "metrics": [
+            "MAE",
+            "RMSE",
+            "MAPE / sMAPE (cẩn thận khi y gần 0)"
+          ],
+          "validation": "TimeSeriesSplit hoặc Walk-Forward Validation theo đúng thứ tự thời gian; tuyệt đối không shuffle.",
+          "experimentNext": "Đảm bảo mô hình vượt qua Seasonal Naive baseline rõ ràng trên tất cả các cửa sổ walk-forward.",
+          "lessonIds": [
+            "ts-01",
+            "ts-02",
+            "ts-04"
+          ]
+        },
+        {
+          "id": "multi_feature_ts",
+          "label": "Nhiều biến ngoại sinh (khuyến mãi, ngày lễ, thời tiết, lag nhiều mốc) hoặc dự báo biến động tài chính",
+          "baseline": [
+            "Ridge + Lag/Rolling Features (dùng shift(1))"
+          ],
+          "contenders": [
+            "LightGBM + Lag/Calendar Features",
+            "GARCH(1,1) / Gaussian HMM (cho biến động tài chính)"
+          ],
+          "pros": "LightGBM tận dụng tốt các yếu tố lịch, sự kiện đột biến và phi tuyến; GARCH/HMM mô hình hóa riêng cụm biến động.",
+          "cons": "LightGBM không tự ngoại suy xu hướng tăng dài hạn (cần diff hoặc mô hình hóa phần dư); cực dễ mắc look-ahead bias.",
+          "metrics": [
+            "MAE",
+            "RMSE",
+            "QLIKE / Realized Volatility Correlation (cho biến động)"
+          ],
+          "validation": "Walk-forward expanding/sliding window kèm kiểm tra không có thông tin tương lai và tính đủ chi phí giao dịch.",
+          "experimentNext": "Kiểm tra kỹ xem mọi rolling mean/scaler đều tính từ t-1 trở về trước.",
+          "lessonIds": [
+            "ts-01",
+            "ts-02",
+            "ts-03",
+            "ts-04"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cv",
+      "name": "Thị giác máy tính (Computer Vision)",
+      "description": "Phân loại ảnh, phát hiện vật thể, phân vùng pixel, OCR và tìm kiếm ảnh tương đồng.",
+      "constraints": [
+        {
+          "id": "small_dataset_classification",
+          "label": "Phân loại ảnh với dữ liệu thực tế vừa/nhỏ (vài trăm đến vài nghìn ảnh)",
+          "baseline": [
+            "Pretrained MobileNetV3 / ResNet18 (đóng băng backbone, chỉ train head)"
+          ],
+          "contenders": [
+            "ResNet50 / ConvNeXt / EfficientNet fine-tune toàn bộ với LR nhỏ",
+            "ViT (nếu dữ liệu đủ lớn)"
+          ],
+          "pros": "Transfer learning hội tụ nhanh gấp nhiều lần, đạt độ chính xác cao dù thiếu dữ liệu.",
+          "cons": "Cần khớp chính xác phép chuẩn hóa mean/std của backbone gốc và giữ transforms augmentation hợp lệ chỉ cho tập train.",
+          "metrics": [
+            "Accuracy",
+            "Top-k Accuracy",
+            "Macro-F1",
+            "Confusion Matrix"
+          ],
+          "validation": "Stratified split theo nhóm ảnh/sản phẩm (tránh chụp cùng 1 vật rơi vào cả train và val).",
+          "experimentNext": "Freeze backbone làm baseline trước, sau đó unfreeze lớp cuối với AdamW và learning rate giảm 10x.",
+          "lessonIds": [
+            "cv-08",
+            "cv-09",
+            "cv-10",
+            "cv-11"
+          ]
+        },
+        {
+          "id": "detection_segmentation",
+          "label": "Xác định vị trí khung chữ nhật (Detection) hoặc mặt nạ từng pixel (Segmentation)",
+          "baseline": [
+            "Pretrained Faster R-CNN / SSD (torchvision) hoặc DeepLabV3/U-Net"
+          ],
+          "contenders": [
+            "YOLO (suy luận real-time)",
+            "DETR",
+            "Mask R-CNN (Instance Segmentation)"
+          ],
+          "pros": "Tận dụng trọng số COCO pretrained giúp nhận diện ngay lớp phổ biến hoặc fine-tune nhanh.",
+          "cons": "Đòi hỏi gán nhãn box/mask công phu và kích thước ảnh đầu vào đồng bộ với nhãn.",
+          "metrics": [
+            "mAP@0.5",
+            "mAP@0.5:0.95",
+            "IoU",
+            "Dice Score"
+          ],
+          "validation": "Kiểm tra trực quan dự đoán vs nhãn thật trên tập validation và đo độ trễ FPS trên phần cứng mục tiêu.",
+          "experimentNext": "Tinh chỉnh ngưỡng confidence và IoU của NMS trên validation để cân bằng precision và recall.",
+          "lessonIds": [
+            "cv-12",
+            "cv-13",
+            "cv-14"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nlp",
+      "name": "Xử lý ngôn ngữ tự nhiên (NLP)",
+      "description": "Phân loại bình luận, phân tích cảm xúc, trích xuất thực thể NER và tìm kiếm văn bản.",
+      "constraints": [
+        {
+          "id": "fast_text_clf",
+          "label": "Phân loại chủ đề/cảm xúc/spam có từ khóa rõ, cần suy luận mili-giây trên CPU",
+          "baseline": [
+            "TfidfVectorizer(ngram_range=(1,2)) + LogisticRegression / LinearSVC"
+          ],
+          "contenders": [
+            "MultinomialNB (baseline siêu nhẹ)",
+            "PhoBERT / XLM-RoBERTa (nếu câu nhiều ẩn ý/phủ định phức tạp)"
+          ],
+          "pros": "Cực nhanh, không cần GPU, dễ giải thích từ ngữ nào đóng góp lớn nhất vào dự đoán.",
+          "cons": "Không hiểu sâu ngữ cảnh đảo nghĩa dài hay từ đồng nghĩa chưa xuất hiện trong tập train.",
+          "metrics": [
+            "Macro-F1",
+            "PR-AUC",
+            "Confusion Matrix"
+          ],
+          "validation": "StratifiedKFold (đặt TfidfVectorizer bên trong Pipeline để không rò rỉ từ vựng test).",
+          "experimentNext": "Luôn chạy TF-IDF + LogisticRegression trước; chỉ chuyển sang Transformer nếu các mẫu sai chứng minh mô hình túi từ thiếu ngữ cảnh.",
+          "lessonIds": [
+            "nlp-01",
+            "nlp-02",
+            "nlp-03"
+          ]
+        },
+        {
+          "id": "semantic_ner",
+          "label": "Trích xuất thực thể (NER) hoặc tìm kiếm ngữ nghĩa đa cách diễn đạt",
+          "baseline": [
+            "Sentence Transformer Bi-Encoder + Cosine Similarity"
+          ],
+          "contenders": [
+            "BiLSTM / Pretrained BERT TokenClassification (cho NER)",
+            "Bi-Encoder + Cross-Encoder Reranker"
+          ],
+          "pros": "Hiểu được các câu cùng nghĩa nhưng khác từ ngữ và xử lý được từ đồng âm khác nghĩa.",
+          "cons": "Tốn RAM/GPU hơn TF-IDF và yêu cầu kiểm soát max_length cắt token cẩn thận.",
+          "metrics": [
+            "Entity-level F1 (cho NER)",
+            "MRR@k",
+            "Recall@k"
+          ],
+          "validation": "Đánh giá trên bộ truy vấn chuẩn thực tế tiếng Việt với chuẩn hóa Unicode NFC.",
+          "experimentNext": "Kết hợp Hybrid BM25/TF-IDF với Dense vector để bắt trúng cả từ khóa chính xác lẫn ngữ nghĩa.",
+          "lessonIds": [
+            "nlp-05",
+            "nlp-06",
+            "nlp-10",
+            "nlp-11"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "recommendation",
+      "name": "Hệ thống gợi ý (Recommendation)",
+      "description": "Gợi ý sản phẩm, bài viết hoặc khóa học phù hợp hành vi người dùng.",
+      "constraints": [
+        {
+          "id": "hybrid_coldstart",
+          "label": "Gợi ý khi có ít tương tác hoặc nhiều sản phẩm mới (Cold Start)",
+          "baseline": [
+            "Top phổ biến theo nhóm + Content-based (TF-IDF / Embedding mô tả mục)"
+          ],
+          "contenders": [
+            "Two-Stage Retrieval + Ranking (LightGBM / LogisticRegression xếp hạng ứng viên)"
+          ],
+          "pros": "Giải quyết được người dùng mới và sản phẩm mới ngay lập tức dựa trên thuộc tính nội dung.",
+          "cons": "Dễ gợi ý lặp lại quá giống những gì người dùng vừa xem (filter bubble).",
+          "metrics": [
+            "Recall@k",
+            "NDCG@k",
+            "MAP@k"
+          ],
+          "validation": "Chia tách theo thời gian hoặc theo người dùng cuối (leave-last-interaction-out) để không rò rỉ tương tác tương lai.",
+          "experimentNext": "Tạo ứng viên bằng tương đồng nội dung + đồng xuất hiện, sau đó huấn luyện LightGBM ranker trên ngữ cảnh người dùng.",
+          "lessonIds": [
+            "nlp-11",
+            "gen-02",
+            "ml-14"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "genai",
+      "name": "Generative AI và LLM",
+      "description": "Hỏi đáp tài liệu nội bộ, trích xuất JSON có cấu trúc, AI Agent gọi công cụ và tinh chỉnh chuyên biệt.",
+      "constraints": [
+        {
+          "id": "knowledge_grounded_qa",
+          "label": "Hỏi đáp tài liệu cập nhật liên tục, yêu cầu trích dẫn nguồn và hạn chế bịa đặt",
+          "baseline": [
+            "Prompt Engineering + Structured Output (Pydantic/JSON Schema)"
+          ],
+          "contenders": [
+            "RAG (Chunking + FAISS/BM25 Hybrid + Reranker)",
+            "Fine-tuning LoRA (chỉ khi cần đổi phong cách/định dạng chuyên biệt)"
+          ],
+          "pros": "RAG cập nhật tri thức tức thời không cần train lại model và cho phép kiểm chứng trực tiếp bằng trích dẫn đoạn nguồn.",
+          "cons": "Chất lượng phụ thuộc mạnh vào cách chia chunk và tầng retrieval; dễ sinh thông tin sai nếu bỏ qua bước kiểm tra faithfulness.",
+          "metrics": [
+            "Retrieval Recall@k",
+            "MRR@k",
+            "Faithfulness",
+            "Schema Validity Rate"
+          ],
+          "validation": "Chấm tự động trên tập Golden QA (50-200 câu hỏi đại diện gồm cả câu hỏi ngoài phạm vi để thử khả năng từ chối an toàn).",
+          "experimentNext": "Đo riêng Recall@k của tầng Retrieval trước; chỉ điều chỉnh prompt/reranking sau khi retrieval đã tìm đúng đoạn tài liệu.",
+          "lessonIds": [
+            "gen-01",
+            "gen-02",
+            "gen-03",
+            "gen-05",
+            "gen-06"
+          ]
+        }
+      ]
+    }
+  ]
+}

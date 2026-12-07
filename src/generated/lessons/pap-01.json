@@ -1,0 +1,225 @@
+{
+  "id": "pap-01",
+  "slug": "reading-papers-systematically",
+  "course": "paper-repro",
+  "order": 1,
+  "title": "Đọc paper có hệ thống: Abstract, Method, Bảng và Biểu đồ",
+  "englishTitle": "Systematic AI Paper Reading",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 14,
+  "prerequisites": [
+    "dl-15",
+    "ml-17"
+  ],
+  "tags": [
+    "paper-reading",
+    "research-question",
+    "tables",
+    "figures"
+  ],
+  "sources": [
+    "d2l",
+    "cs231n"
+  ],
+  "libraries": [
+    "python",
+    "pandas"
+  ],
+  "objectives": [
+    "Áp dụng quy trình 3 lượt đọc: lượt 1 xem Abstract, hình chính, kết luận; lượt 2 xem Method và bảng; lượt 3 kiểm tra chi tiết và giới hạn.",
+    "Xác định chính xác Research Question, giả thiết, đầu vào/ra của kiến trúc và ý nghĩa từng cột bảng kết quả.",
+    "Đọc biểu đồ trung thực để phát hiện trục tọa độ cắt xén hoặc thanh sai số bị thiếu."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "tiers": {
+    "quick": "## Bài toán thực tế\n\nMỗi tuần có hàng trăm bài báo AI mới xuất hiện trên arXiv với những biểu đồ tăng trưởng ấn tượng và hàng chữ in đậm nổi bật trong bảng kết quả. Nếu đọc từng trang tuần tự từ đầu đến cuối như đọc sách giáo khoa, bạn rất dễ mất cả buổi chiều chỉ để nhận ra phương pháp đó giả định có `8 GPU A100` hoặc mức cải thiện `+0.3%` trong bảng thực chất nằm gọn trong nhiễu ngẫu nhiên giữa các seed. Ngược lại, nếu chỉ lướt `Abstract`, bạn dễ bị thuyết phục bởi các biểu đồ cắt trục tung hay bảng thiếu độ lệch chuẩn (`std`). Bài học này hệ thống hóa phương pháp **đọc paper 3 lượt (Three-Pass Method)** kèm công cụ Python thẩm định bảng số liệu, độ biến thiên đa seed và méo mó thị giác trên biểu đồ.\n\n## Lý thuyết đủ dùng\n\nPhương pháp đọc bài báo khoa học hiệu quả gồm 3 lượt có mục tiêu rõ ràng và 2 nguyên tắc soi bằng chứng định lượng:\n\n1. **Quy trình 3 lượt đọc (Three-Pass Method):**\n   - **Lượt 1 (10 phút - Sàng lọc nhanh):** Chỉ đọc `Title`, `Abstract`, tiêu đề các mục, xem `Hình 1` (kiến trúc tổng quan) và `Conclusion`. Trả lời 3 câu hỏi: (a) Bài toán giải quyết là gì? (b) Ý tưởng cốt lõi có gì mới? (c) Có phù hợp với dữ liệu và tài nguyên của mình để đọc tiếp không?\n   - **Lượt 2 (45 phút - Nắm Method và Bảng kết quả):** Đọc phần `Method` để theo dõi chính xác kích thước Tensor đầu vào/ra (như `(B, D) -> (B, 1)`), liệt kê các giả thiết ngầm định, và đọc `Bảng kết quả chính` + `Biểu đồ`.\n   - **Lượt 3 (Thẩm định sâu & Khoảng trống):** Phân tích độ phức tạp tính toán (`O(...)`), tìm điều kiện thất bại, đối chiếu xem kết quả có phụ thuộc vào mẹo tiền xử lý hay chọn seed đẹp nhất không.\n2. **Thẩm định Bảng kết quả bằng tỷ số Tín hiệu trên Nhiễu (SNR):**\n   - Một phương pháp đề xuất `Method` in đậm thắng Baseline tốt nhất với biên độ $\\Delta = \\mu_{\\text{prop}} - \\mu_{\\text{base}}$ chỉ đáng tin khi bảng báo cáo đầy đủ **trung bình $\\pm$ độ lệch chuẩn (`mean +- std`)** qua nhiều seed/fold và tỷ số:\n\n$$\n\\mathrm{SNR} = \\frac{\\mu_{\\text{prop}} - \\mu_{\\text{base}}}{\\sqrt{\\sigma_{\\text{prop}}^2 + \\sigma_{\\text{base}}^2}} \\ge 1.0\n$$\n\n   - Nếu bảng **thiếu hoàn toàn `std`** (dù in đậm), hoặc tăng gấp `3 - 5` lần số tham số (`params_m`) mà chỉ thắng `+0.3%` trong khi $\\sigma \\approx 0.7\\%$ (`SNR < 1.0`), mức tăng đó nằm trong vùng nhiễu ngẫu nhiên.\n3. **Phát hiện Biểu đồ cắt trục tung (Truncated Y-axis):**\n   - Nếu Baseline đạt `84.2%` và Proposed đạt `85.4%`, mức tăng tương đối thực tế chỉ là `(85.4 - 84.2) / 84.2 = +1.43%`. Nhưng nếu tác giả cắt trục tung từ `y_min = 83.0%`, chiều cao cột Proposed sẽ thành `(85.4 - 83.0) = 2.4` đơn vị, trông cao **gấp đôi (`2.0x`)** cột Baseline (`1.2` đơn vị), tạo ảo giác thị giác lệch hoàn toàn bản chất số liệu.\n\n![Sơ đồ đọc Paper có hệ thống 3 lượt và thẩm định Bảng kết quả, Biểu đồ trung thực](/diagrams/pap-01.svg)\n\n**Quan sát hình:** Khối 1 tóm tắt luồng 3 lượt đọc từ sàng lọc 10 phút đến kiểm tra hình dạng Tensor và độ phức tạp. Khối 2 minh họa công thức kiểm định bảng kết quả `Method-X` (cảnh báo thiếu `std`), `Method-Y` (`WITHIN_NOISE` vì `SNR = 0.35`) và `Method-Z` (`SIGNIFICANT_GAIN` với `SNR = 3.75`), đồng thời chỉ ra độ dao động thực trên `telecom_churn.csv` qua 5 seed. Khối 3 đối chiếu trực quan biểu đồ cắt trục `y_min = 83%` (phóng đại `2.0x`) với biểu đồ trục gốc từ `0%` kèm thanh sai số `std`.\n\n**Khi nào dùng và giới hạn:**\n- **Nên dùng:** Trước khi đầu tư thời gian code lại bất kỳ bài báo mới nào, hoặc khi đánh giá các báo cáo thí nghiệm nội bộ của đồng nghiệp và AI coding agent.\n- **Hạn chế:** Ngay cả khi `SNR >= 1.0` trên một bộ dữ liệu benchmark chuẩn, kết quả vẫn có thể do chọn bộ siêu tham số thiên vị hoặc baseline yếu; bước kiểm tra tính công bằng của baseline và Ablation sẽ được xử lý ở bài `pap-02`.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `python` (`dataclasses`) | Chuẩn hóa phiếu đọc paper 3 lượt thành cấu trúc dữ liệu rõ ràng | `@dataclass` | Văn bản tóm tắt -> `PaperCard` có cấu trúc | Đọc paper không ghi phiếu khiến sau 1 tuần quên sạch giả thiết và tensor shape | Markdown template trong Git/Notion |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Nhập số liệu bảng kết quả từ paper để tính biên độ, SNR và hiệu suất tham số | `DataFrame`, `iterrows`, `loc` | Bảng số liệu thô -> bảng kèm cột `audit_verdict` | Tin vào chữ in đậm trong PDF mà không kiểm tra cột `std` và `params_m` | Bảng tính Excel / Google Sheets |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/)) | Chạy thí nghiệm đối chứng đa seed trên dữ liệu thật để đo khoảng dao động `max - min` | `StratifiedKFold`, `roc_auc_score` | Dataset CSV -> phân bố AUC theo seed | Chạy duy nhất `random_state=42` rồi coi con số đó là hiệu năng bất biến | `scipy.stats.ttest_rel` giữa hai danh sách điểm fold |\n| `matplotlib` ([tài liệu](https://matplotlib.pydata.org/stable/)) | Vẽ biểu đồ đối chứng trục cắt xén vs trục từ 0 kèm thanh sai số `yerr` | `ax.bar(..., yerr=...)`, `ax.set_ylim` | Giá trị & `std` -> biểu đồ trung thực | Dùng `set_ylim` quá hẹp che khuất sự thật hoặc quên truyền `yerr` | `seaborn.barplot` (tự vẽ thanh sai số tin cậy) |\n\n## Workflow thực tế\n\n1. **Đọc Lượt 1 và điền khung `PaperCard`:** Ghi gọn `Problem`, `Core Idea` trong 1 đến 2 câu để xác nhận paper có giải đúng nút thắt mình đang gặp không.\n2. **Đọc Lượt 2 (Method & I/O Shape):** Chép lại chính xác kích thước tensor đầu vào/đầu ra qua từng khối chính và liệt kê các giả thiết ngầm định (ví dụ dữ liệu số đã scale, thiếu missing).\n3. **Số hóa Bảng kết quả để tính `margin` và `SNR`:** Nhập trung bình, độ lệch chuẩn và số lượng tham số (`params_m`) vào bảng kiểm toán; gắn cờ `RED_FLAG_NO_STD` nếu thiếu độ lệch chuẩn và `WITHIN_NOISE` nếu `SNR < 1.0`.\n4. **Kiểm tra mọi Biểu đồ theo 3 câu hỏi:** Trục tung có bắt đầu từ `0` không (hoặc có ghi chú rõ thay đổi thang đo)? Có thanh sai số (`error bar`) hoặc dải tô bóng (`shaded std`) không? Hai đường so sánh có cùng điều kiện tính toán không?\n5. **Đối chứng thực nghiệm đa seed (`mean +- std`):** Khi thử nghiệm ý tưởng mới trên dữ liệu của mình, luôn chạy tối thiểu `5` seed hoặc `5` fold thay vì báo cáo seed may mắn nhất.",
+    "summary": "## Tổng kết nhanh\n\n- Áp dụng **quy trình 3 lượt đọc**: Lượt 1 (10 phút sàng lọc Abstract/Hình 1/Kết luận) -> Lượt 2 (nắm Method, I/O shape, Bảng/Biểu đồ) -> Lượt 3 (chi phí tính toán & giới hạn).\n- Luôn kiểm tra **độ lệch chuẩn (`std`)** và tính tỷ số **`SNR`** khi đọc bảng kết quả; mức thắng `+0.3%` trong khi `std = 0.7%` chỉ là nhiễu ngẫu nhiên, không phải cải tiến thật.\n- Kiểm tra gốc trục tung của biểu đồ cột: cắt trục (`y_min = 83%`) có thể biến một mức tăng `+1.43%` thành ảo giác cao gấp `2.0x`.\n- Không bao giờ đánh giá mô hình bằng một seed đẹp nhất (`cherry-pick`); ngay trên dữ liệu đơn giản cũng có dao động tự nhiên giữa các seed.",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode hoàn chỉnh tại `examples/paper-repro/pap-01.py` biến quy trình đọc và thẩm định bài báo thành các hàm kiểm toán định lượng chạy trực tiếp:\n\n1. **Khối phiếu đọc 3 lượt (`PaperCard`, `create_sample_paper_card`):** Dùng `@dataclass` lưu gọn mục tiêu Lượt 1 (`pass1_problem`, `pass1_core_idea`), cấu trúc I/O và giả thiết Lượt 2 (`pass2_input_output_shape`, `pass2_assumptions`) và điểm cần kiểm chứng Lượt 3 (`pass3_compute_and_gaps`).\n2. **Khối kiểm toán bảng kết quả (`audit_paper_benchmark_table`):** Đối chiếu từng phương pháp đề xuất (`is_proposed=True`) với Baseline mạnh nhất (`Baseline-B = 84.5 +- 0.5`), tính `margin_vs_best_base`, `snr_ratio` và tự động gắn nhãn `RED_FLAG_NO_STD`, `WITHIN_NOISE`, `HEAVY_SMALL_GAIN`, hoặc `SIGNIFICANT_GAIN`.\n3. **Khối kiểm toán biểu đồ (`analyze_axis_truncation`, `plot_chart_audit_demo`):** Tính toán chính xác độ lệch tương đối thật (`+1.43%`) so với tỷ lệ chiều cao cột bị phóng đại (`2.0x`) khi cắt trục tung tại `83.0`, đồng thời tạo biểu đồ đối chứng hai bên bằng `matplotlib` (`yerr=stds`).\n4. **Khối kiểm chứng đa seed trên dữ liệu thật (`measure_multiseed_variance`):** Chạy 5 hạt giống ngẫu nhiên liên tiếp (`seed = 42..46`) cho `LogisticRegression` và `RandomForestClassifier` qua `5-fold StratifiedKFold` trên `datasets/telecom_churn.csv` để in ra `mean_auc`, `std_auc`, `best_seed_cherrypick` và `worst_seed`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/paper-repro/pap-01.py`, các kết quả đầu ra cho thấy ranh giới rõ ràng giữa bằng chứng thật và ảo giác số liệu:\n\n1. **Bảng kiểm toán `audit_paper_benchmark_table` (so với `Baseline-B = 84.5 +- 0.5, 18M params`):**\n   - `Method-X (No std)`: đạt `85.1` (`+0.6` điểm) nhưng `acc_std = 0.0` (không báo cáo độ lệch chuẩn) dù tăng lên `45M` tham số -> bị gắn cờ **`RED_FLAG_NO_STD`**.\n   - `Method-Y (Noise)`: đạt `84.8 +- 0.7` (`55M` tham số), chỉ nhỉnh hơn `+0.3` nhưng độ lệch chuẩn gộp tới $\\sqrt{0.7^2 + 0.5^2} = 0.86$ -> **`snr_ratio = 0.35`** -> **`WITHIN_NOISE`** (hoàn toàn có thể do hên xui).\n   - `Method-Z (Strong)`: đạt `86.9 +- 0.4` (`20M` tham số, tăng nhẹ `2M`), chênh lệch `+2.4` điểm -> **`snr_ratio = 3.75`** -> **`SIGNIFICANT_GAIN`** (đáng tin cậy để tái lập).\n2. **Độ phóng đại của biểu đồ cắt trục:** Khi so `84.2%` và `85.4%`, mức tăng thực chất là `true_diff_pp = 1.2` điểm phần trăm (`true_relative_gain_pct = 1.43%`), nhưng cắt trục tại `y_min = 83.0` làm thanhProposed cao bằng `truncated_visual_bar_ratio = 2.0x` thanh Baseline.\n3. **Dao động đa seed trên `datasets/telecom_churn.csv`:**\n   - `LogisticRegression`: `mean_auc = 0.8416`, `std_auc = 0.0019`, dao động từ `0.8388` đến `0.8446` (`+0.0058`).\n   - `RandomForest(d=6)`: `mean_auc = 0.8261`, `std_auc = 0.0036`, dao động từ `0.8205` đến **`0.8311`** (chênh `0.0106` giữa seed may mắn nhất và seed xui nhất!). Nếu chỉ chọn seed đẹp nhất, người viết có thể thổi phồng thêm hẳn `0.005` điểm AUC so với trung bình thật.\n\n## AI Coding Practice\n\nKhi nhờ AI tóm tắt một bài báo hoặc kiểm tra bảng/biểu đồ kết quả trước khi cài đặt lại, hãy yêu cầu xuất đúng phiếu đọc 3 lượt và kiểm định SNR:\n\n```text\nHãy đóng vai chuyên gia thẩm định bài báo AI và đọc bản nháp/tóm tắt paper sau theo quy trình 3 lượt:\n1. Tóm tắt thành PaperCard gồm: Bài toán (1 câu), Ý tưởng cốt lõi (1 câu), Kích thước Input/Output từng khối chính, Giả thiết ngầm định, và Rủi ro tái lập.\n2. Viết hàm Python audit_paper_benchmark_table(df) nhận các cột [method, acc_mean, acc_std, params_m, is_proposed] để tính biên độ thắng so với baseline mạnh nhất và tỷ số SNR = margin / sqrt(std_1^2 + std_2^2). Gắn cờ RED_FLAG_NO_STD nếu thiếu std, WITHIN_NOISE nếu SNR < 1.0.\n3. Kiểm tra các biểu đồ trong bài xem có cắt trục tung hay thiếu thanh sai số không.\n```\n\n**Checklist kiểm chứng phân tích/code AI tạo ra:**\n- [ ] AI có trích xuất chính xác hình dạng Tensor đầu vào/ra (như `(B, D) -> (B, 1)`) thay vì chỉ diễn giải chung chung từ Abstract không?\n- [ ] Bảng thẩm định có tính công thức SNR kết hợp phương sai $\\sqrt{\\sigma_{\\text{prop}}^2 + \\sigma_{\\text{base}}^2}$ thay vì so sánh cứng mỗi điểm trung bình không?\n- [ ] Có tách riêng phần kiểm tra chi phí tham số (`params_m`) / thời gian suy luận đi kèm mức tăng độ chính xác không?\n- [ ] Khi thử nghiệm lại bằng code, kết quả có chạy trên tối thiểu `5` seed hoặc `5` fold để xuất `mean +- std` không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nNgoài việc kiểm tra `SNR` và gốc trục tung, một nhà nghiên cứu hoặc kỹ sư AI dày dạn kinh nghiệm còn soi hai lỗi thống kê tinh vi trong các bảng kết quả học máy:\n\n1. **Vấn đề đa kiểm định (Multiple Comparisons / Winner's Curse):** Nếu một nhóm thử `30` biến thể kiến trúc hoặc `50` cấu hình siêu tham số khác nhau trực tiếp trên cùng tập kiểm thử chuẩn (ví dụ `CIFAR-10` hay tập `Test` cố định) rồi chỉ báo cáo kết quả tốt nhất trong bảng chính, xác suất tìm được một mô hình thắng `+0.5%` hoàn toàn do may mắn tăng lên rất cao. Khi gặp mô hình thắng sát nút trên một tập test nhỏ ($N < 1,000$), nên kiểm tra bằng **Paired Bootstrap Test** hoặc **5x2cv Paired t-test** (so sánh từng cặp fold trên cùng cách chia dữ liệu) thay vì chỉ nhìn `mean +- std` độc lập.\n2. **Thiên lệch đơn vị của Baseline cũ:** Nhiều bảng kết quả chép lại con số của các Baseline từ bài báo xuất bản cách đó `3 - 5` năm (vốn train với optimizer cũ, không có Cosine LR schedule, không có regularization hiện đại hoặc tiền xử lý khác), rồi tự chạy phương pháp mới trên thiết lập hiện đại. Khoảng cách thắng lợi trong bảng lúc đó phản ánh tiến bộ của **quy trình huấn luyện (training recipe)** chứ chưa chắc đến từ kiến trúc mới của bài báo. Đây chính là cầu nối trực tiếp sang bài `pap-02` về phân tích Ablation Study và Baseline công bằng.\n\n## Tài liệu chính thức và tham khảo\n\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (`d2l`), *Dive into Deep Learning* (Đọc hiểu kiến trúc, sơ đồ tensor và thiết lập thực nghiệm chuẩn).\n- Stanford CS231n (`cs231n`), *Convolutional Neural Networks for Visual Recognition* (Phân tích kiến trúc, kích thước tensor, chi phí tham số và kiểm tra huấn luyện)."
+  },
+  "tierHeadings": {
+    "quick": [
+      {
+        "level": 2,
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
+      }
+    ],
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      }
+    ],
+    "deep": [
+      {
+        "level": 2,
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
+      }
+    ]
+  },
+  "readingStats": {
+    "quickWords": 1221,
+    "summaryWords": 133,
+    "practiceWords": 600,
+    "deepWords": 336,
+    "defaultWords": 1354,
+    "totalWords": 2290,
+    "quickMinutes": 8,
+    "practiceMinutes": 13,
+    "deepMinutes": 3
+  },
+  "diagramUrl": "diagrams/pap-01.svg",
+  "quizzes": [
+    {
+      "id": "pap-01-q1",
+      "type": "single_choice",
+      "question": "Trong quy trình đọc paper 3 lượt (Three-Pass Method), mục tiêu chính của **Lượt 1 (10 phút đầu)** là gì?",
+      "options": [
+        "Nắm bài toán, ý tưởng cốt lõi qua Title, Abstract, Hình 1 và Kết luận để quyết định có đáng đọc tiếp hay không",
+        "Đọc kỹ từng phương trình chứng minh định lý ở phần Phụ lục",
+        "Cài đặt lại toàn bộ kiến trúc bằng PyTorch từ trang 1",
+        "Tìm tất cả lỗi chính tả trong phần Tài liệu tham khảo"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Lượt 1 giúp lọc nhanh các bài báo phù hợp trong 10 phút trước khi đầu tư thời gian đọc sâu Method và Bảng kết quả ở Lượt 2."
+    },
+    {
+      "id": "pap-01-q2",
+      "type": "single_choice",
+      "question": "Khi kiểm định bảng kết quả trong `pap-01.py`, vì sao `Method-Y` (`84.8 +- 0.7`) thắng `Baseline-B` (`84.5 +- 0.5`) thêm `+0.3` điểm nhưng vẫn bị gắn cờ `WITHIN_NOISE`?",
+      "options": [
+        "Vì `Method-Y` có tên đứng sau `Baseline-B` trong bảng chữ cái",
+        "Vì tỷ số Tín hiệu trên Nhiễu `SNR = 0.3 / sqrt(0.7^2 + 0.5^2) = 0.35 < 1.0`, tức mức tăng nằm hoàn toàn trong biên độ dao động ngẫu nhiên",
+        "Vì `84.8%` nhỏ hơn `84.5%`",
+        "Vì `Baseline-B` có độ lệch chuẩn bằng `0.0`"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Độ lệch chuẩn gộp là `0.86` lớn gần gấp 3 lần biên độ thắng `+0.3`, nên không có bằng chứng thống kê chắc chắn rằng `Method-Y` thực sự tốt hơn."
+    },
+    {
+      "id": "pap-01-q3",
+      "type": "true_false",
+      "question": "Một biểu đồ cột so sánh hai mô hình đạt `84.2%` và `85.4%` nhưng cắt trục tung bắt đầu từ `83.0%` sẽ tạo ảo giác thị giác rằng mô hình mới cao gấp `2.0` lần mô hình cũ, dù mức tăng tương đối thật chỉ là `+1.43%`.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Chiều cao thanh biểu đồ sau khi cắt trục là `(85.4 - 83.0) = 2.4` so với `(84.2 - 83.0) = 1.2`, tạo tỷ lệ `2.0x` dễ đánh lừa người đọc."
+    },
+    {
+      "id": "pap-01-q4",
+      "type": "code_output",
+      "question": "Đoạn code Python sau kiểm tra sai lệch do chọn lọc seed đẹp nhất (cherry-picking) trên 5 seed. Kết quả in ra là gì?\n```python\nimport numpy as np\nscores = np.array([0.826, 0.8311, 0.8205, 0.827, 0.8259])\nprint(round(float(scores.mean()), 4), round(float(scores.max() - scores.mean()), 4))\n```",
+      "options": [
+        "0.8261 0.0034",
+        "0.8311 0.0106",
+        "0.8261 0.005",
+        "0.8205 0.0056"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Trung bình 5 seed là `0.8261`; nếu chỉ chọn seed cao nhất (`0.8311`) để báo cáo, người viết đã thổi phồng thêm `0.005` so với hiệu năng trung bình thật."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "pap-01-ex1",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tính tỷ số SNR và thẩm định bảng kết quả Paper",
+      "dataset": "Số liệu Mean +- Std của Baseline và Proposed",
+      "prompt": "Viết hàm `audit_paper_table_row(prop_mean, prop_std, base_mean, base_std)` tính `margin = prop_mean - base_mean`. Nếu `prop_std <= 0` hoặc `base_std <= 0`, trả về `{'margin': ..., 'snr': None, 'verdict': 'RED_FLAG_NO_STD'}`. Ngược lại tính `snr = margin / sqrt(prop_std^2 + base_std^2)` và gắn `'SIGNIFICANT_GAIN'` nếu `snr >= 1.0`, hoặc `'WITHIN_NOISE'` nếu `snr < 1.0`.",
+      "starterCode": "import numpy as np\n\ndef audit_paper_table_row(\n    prop_mean: float,\n    prop_std: float,\n    base_mean: float,\n    base_std: float,\n) -> dict[str, object]:\n    # Tính margin, snr và trả về verdict kiểm toán\n    pass\n\nprint(\"EX1_noise:\", audit_paper_table_row(84.8, 0.7, 84.5, 0.5))\nprint(\"EX1_sig:\", audit_paper_table_row(86.9, 0.4, 84.5, 0.5))\nprint(\"EX1_nostd:\", audit_paper_table_row(85.1, 0.0, 84.5, 0.5))",
+      "sampleInput": "3 cặp số liệu (Method-Y noise, Method-Z strong, Method-X missing std)",
+      "sampleOutput": "EX1_noise: {'margin': 0.3, 'snr': 0.35, 'verdict': 'WITHIN_NOISE'}\nEX1_sig: {'margin': 2.4, 'snr': 3.75, 'verdict': 'SIGNIFICANT_GAIN'}\nEX1_nostd: {'margin': 0.6, 'snr': None, 'verdict': 'RED_FLAG_NO_STD'}",
+      "hints": [
+        "Kiểm tra điều kiện thiếu `std` (`<= 0.0`) đầu tiên trước khi chia.",
+        "Làm tròn `margin` 3 chữ số và `snr` 2 chữ số."
+      ],
+      "solution": "def audit_paper_table_row(prop_mean: float, prop_std: float, base_mean: float, base_std: float) -> dict[str, object]:\n    if prop_std <= 0.0 or base_std <= 0.0:\n        return {\"margin\": round(prop_mean - base_mean, 3), \"snr\": None, \"verdict\": \"RED_FLAG_NO_STD\"}\n    margin = prop_mean - base_mean\n    comb_std = float(np.sqrt(prop_std ** 2 + base_std ** 2))\n    snr = margin / comb_std\n    verdict = \"SIGNIFICANT_GAIN\" if snr >= 1.0 else \"WITHIN_NOISE\"\n    return {\"margin\": round(margin, 3), \"snr\": round(snr, 2), \"verdict\": verdict}",
+      "explanation": "Phương pháp không báo cáo độ lệch chuẩn bị gắn cờ đỏ, `Method-Y` (`SNR = 0.35`) nằm trong nhiễu, còn `Method-Z` (`SNR = 3.75`) cho cải thiện thực sự vững chắc.",
+      "rubric": [
+        "Xử lý đúng trường hợp thiếu độ lệch chuẩn.",
+        "Tính chính xác tỷ số `SNR` và phân loại verdict."
+      ]
+    },
+    {
+      "id": "pap-01-ex2",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Định lượng mức phóng đại thị giác do cắt trục biểu đồ",
+      "dataset": "Giá trị Baseline, Proposed và điểm cắt trục tung y_min",
+      "prompt": "Viết hàm `measure_truncated_axis_distortion(val_base, val_prop, y_min_truncated)` kiểm tra `y_min_truncated < val_base` (ném `ValueError` nếu sai), sau đó trả về `{'true_diff_pp', 'true_gain_pct', 'visual_bar_ratio'}` làm tròn 2 chữ số.",
+      "starterCode": "def measure_truncated_axis_distortion(\n    val_base: float,\n    val_prop: float,\n    y_min_truncated: float,\n) -> dict[str, float]:\n    # Tính mức tăng thật và tỷ lệ chiều cao thanh khi cắt trục tại y_min_truncated\n    pass\n\nprint(measure_truncated_axis_distortion(84.2, 85.4, 83.0))",
+      "sampleInput": "val_base=84.2, val_prop=85.4, y_min_truncated=83.0",
+      "sampleOutput": "{'true_diff_pp': 1.2, 'true_gain_pct': 1.43, 'visual_bar_ratio': 2.0}",
+      "hints": [
+        "`true_gain_pct = 100.0 * (val_prop - val_base) / val_base`.",
+        "`visual_bar_ratio = (val_prop - y_min_truncated) / (val_base - y_min_truncated)`."
+      ],
+      "solution": "def measure_truncated_axis_distortion(val_base: float, val_prop: float, y_min_truncated: float) -> dict[str, float]:\n    if y_min_truncated >= val_base:\n        raise ValueError(\"y_min_truncated phải nhỏ hơn val_base.\")\n    true_gain_pct = 100.0 * (val_prop - val_base) / val_base\n    visual_ratio = (val_prop - y_min_truncated) / (val_base - y_min_truncated)\n    return {\n        \"true_diff_pp\": round(val_prop - val_base, 2),\n        \"true_gain_pct\": round(true_gain_pct, 2),\n        \"visual_bar_ratio\": round(visual_ratio, 2),\n    }",
+      "explanation": "Chỉ cần cắt trục tung từ `83.0`, mức cải thiện thật `1.43%` bị phóng đại thành thanh biểu đồ cao gấp `2.0` lần.",
+      "rubric": [
+        "Kiểm tra biên `y_min_truncated >= val_base`.",
+        "Tính chính xác cả 3 chỉ số đo méo mó."
+      ]
+    },
+    {
+      "id": "pap-01-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi báo cáo seed đẹp nhất thay cho thống kê đa seed",
+      "dataset": "Danh sách điểm AUC qua 5 hạt giống ngẫu nhiên",
+      "prompt": "Một báo cáo chỉ lấy `max(seed_scores)` để công bố kết quả. Hãy viết hàm `summarize_multiseed_scores(seed_scores)` tính `mean`, `std` và `cherrypick_bias = max - mean` (làm tròn 4 chữ số) để phơi bày độ lệch nếu chọn seed may mắn nhất.",
+      "starterCode": "import numpy as np\n\ndef summarize_multiseed_scores(seed_scores: list[float]) -> dict[str, float]:\n    # Tính mean, std và cherrypick_bias\n    pass\n\nprint(summarize_multiseed_scores([0.826, 0.8311, 0.8205, 0.827, 0.8259]))",
+      "sampleInput": "5 điểm AUC của RandomForest qua các seed",
+      "sampleOutput": "{'mean': 0.8261, 'std': 0.0034, 'cherrypick_bias': 0.005}",
+      "hints": [
+        "Chuyển `seed_scores` thành `np.asarray(seed_scores, dtype=np.float64)`.",
+        "Tính `np.mean(arr)`, `np.std(arr)` và `np.max(arr) - np.mean(arr)`."
+      ],
+      "solution": "def summarize_multiseed_scores(seed_scores: list[float]) -> dict[str, float]:\n    arr = np.asarray(seed_scores, dtype=np.float64)\n    return {\n        \"mean\": round(float(np.mean(arr)), 4),\n        \"std\": round(float(np.std(arr)), 4),\n        \"cherrypick_bias\": round(float(np.max(arr) - np.mean(arr)), 4),\n    }",
+      "explanation": "Báo cáo chuẩn phải ghi `0.8261 +- 0.0034` thay vì chọn riêng seed cao nhất `0.8311` (lệch `+0.0050`).",
+      "rubric": [
+        "Tính chính xác `mean`, `std` và độ lệch `cherrypick_bias`."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

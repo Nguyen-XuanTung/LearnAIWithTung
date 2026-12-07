@@ -2,165 +2,257 @@
   "id": "dl-14",
   "slug": "convolutional-neural-networks",
   "course": "deep-learning",
-  "order": 14,
-  "title": "Mạng tích chập (CNN)",
-  "englishTitle": "Convolutional Neural Networks",
+  "order": 10,
+  "title": "CNN thực hành với PyTorch",
+  "englishTitle": "Practical CNNs in PyTorch",
   "difficulty": "intermediate",
-  "estimatedMinutes": 13,
+  "estimatedMinutes": 14,
   "prerequisites": [
     "dl-09",
-    "dl-13"
+    "dl-12"
   ],
   "tags": [
     "cnn",
-    "convolution",
-    "pooling",
+    "conv2d",
+    "maxpool2d",
     "receptive-field"
   ],
   "sources": [
-    "d2l",
+    "pytorch-docs",
     "cs231n",
-    "pytorch-docs"
+    "d2l"
+  ],
+  "libraries": [
+    "torch"
+  ],
+  "objectives": [
+    "Đọc hiểu quy ước ảnh (N, C, H, W) và tính shape đầu ra qua nn.Conv2d, nn.MaxPool2d, AdaptiveAvgPool2d.",
+    "Xây dựng và huấn luyện một CNN gọn nhẹ cho bài toán phân loại ảnh."
   ],
   "playground": "conv-pooling-explorer",
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Mạng tích chập (CNN)** là kiến trúc mạng neural chuyên xử lý dữ liệu lưới 2D như ảnh bằng phép trượt bộ lọc nhỏ thay vì nối đặc toàn bộ pixel. Nó khắc phục hai rào cản của MLP trên ảnh: tránh bùng nổ tham số (ảnh `3 x 224 x 224` nối vào 256 neuron cần hơn 38.5 triệu trọng số) và bảo toàn quan hệ lân cận 2D để nhận diện vật thể bền vững khi dịch chuyển nhẹ.\n\nCNN dựa trên ba nguyên lý: **kết nối cục bộ** quét cửa sổ $K_h \\times K_w$; **chia sẻ trọng số** dùng chung bộ lọc trên mọi tọa độ để đạt tính đẳng biến dịch chuyển; và **phân cấp vùng cảm thụ** khi xen kẽ `Conv2d` với `MaxPool2d` (hoặc `stride=2`) trước bước thu gọn `AdaptiveAvgPool2d((1, 1))` để phân loại.\n\n![Sơ đồ luồng biến đổi tensor trong Mạng tích chập CNN](/diagrams/dl-14.svg)\n\n**Quan sát hình:** Tensor `(N, C_in, 4, 4)` qua `Conv2d` (`2x2, S=1`) thành `(N, C_out, 3, 3)`, qua `BN2d + ReLU`, giảm tiếp tại `MaxPool` (`2x2, S=1`) thành `(N, C_out, 2, 2)` để mở rộng vùng cảm thụ, rồi qua `AdaptiveAvgPool2d((1, 1))`, `Flatten` và `Linear(C_out, K)` xuất logits `(N, K)`.\n\n**Công thức cốt lõi:** Kích thước đầu ra của `Conv2d` và `MaxPool2d` (`dilation=1`) tuân theo công thức sàn nguyên dưới đây; với $K_h$ lẻ, chọn $S=1, P=(K_h-1)/2$ sẽ giữ nguyên $H_{\\text{in}}$:\n\n$$\nH_{\\text{out}} = \\left\\lfloor \\frac{H_{\\text{in}} + 2P - K_h}{S} \\right\\rfloor + 1\n$$\n\n**Khi nào nên sử dụng:**\n\n| Thành phần / Mô hình | Khi nào nên sử dụng | Lưu ý kỹ thuật |\n| --- | --- | --- |\n| **`Conv2d` + `MaxPool2d`** | Ảnh 2D `(N, C, H, W)`, bản đồ nhiệt, spectrogram | Khai thác tương quan cục bộ, tiết kiệm mạnh tham số so với MLP |\n| **`Conv 1x1`** | Cần nén hoặc mở rộng số kênh $C$ giữa các khối | Giữ nguyên $(H, W)$, đóng vai trò chiếu tuyến tính từng pixel |\n| **MLP (`nn.Linear`)** | Dữ liệu bảng `(N, d)` không có cấu trúc lưới 2D | Không dùng `Conv2d` cho cột bảng vì thứ tự cột không có nghĩa không gian |\n\n**Ví dụ đơn giản:** Ảnh xám `(1, 1, 4, 4)` qua `Conv2d` (`2x2, stride=1, padding=0`) ra `(1, 1, 3, 3)`, rồi qua `MaxPool2d(2, stride=1)` còn `(1, 1, 2, 2)`. Với ảnh `3 x 32 x 32` ra `128` kênh, `Conv2d(3x3)` chỉ tốn `3,584` tham số so với `393,344` của MLP (giảm gần `110` lần); khi dịch ảnh `load_digits` sang phải 1 pixel, `DigitCNN` giữ `84.44%` độ chính xác còn `DigitMLP` tụt xuống `58.33%`.",
-    "core": "## Phép tương quan chéo 2D và công thức kích thước\n\nKế thừa quy trình huấn luyện ở `dl-09` và `BatchNorm2d` ở `dl-13`, lớp `nn.Conv2d` trong PyTorch tính phép **tương quan chéo** (trượt bộ lọc mà không lật $180^\\circ$). Với đầu vào đệm `padding` $P$ là $X_{\\text{pad}}$ từ $X \\in \\mathbb{R}^{N \\times C_{\\text{in}} \\times H_{\\text{in}} \\times W_{\\text{in}}}$, trọng số $W \\in \\mathbb{R}^{C_{\\text{out}} \\times C_{\\text{in}} \\times K_h \\times K_w}$ và bias $b \\in \\mathbb{R}^{C_{\\text{out}}}$:\n\n$$\nY_{n, c_{\\text{out}}, i, j} = b_{c_{\\text{out}}} + \\sum_{c=0}^{C_{\\text{in}}-1} \\sum_{u=0}^{K_h-1} \\sum_{v=0}^{K_w-1} X_{\\text{pad}}\\big[n,\\, c,\\, i \\cdot S + u \\cdot D,\\, j \\cdot S + v \\cdot D\\big] \\cdot W\\big[c_{\\text{out}},\\, c,\\, u,\\, v\\big]\n$$\n\nTrong đó $S \\ge 1$ là `stride` (bước nhảy) và $D \\ge 1$ là `dilation` (độ giãn bộ lọc). Tổng số tham số học được là $C_{\\text{out}}(C_{\\text{in}} K_h K_w + 1)$ (hoặc $C_{\\text{out}} C_{\\text{in}} K_h K_w$ khi đặt `bias=False` trước `BatchNorm2d`), hoàn toàn **không phụ thuộc** vào $(H_{\\text{in}}, W_{\\text{in}})$.\n\nVới cả `Conv2d` và `MaxPool2d`, kích thước không gian đầu ra tuân theo cùng một công thức sàn nguyên:\n\n$$\nH_{\\text{out}} = \\left\\lfloor \\frac{H_{\\text{in}} + 2P - D(K_h - 1) - 1}{S} \\right\\rfloor + 1, \\qquad W_{\\text{out}} = \\left\\lfloor \\frac{W_{\\text{in}} + 2P - D(K_w - 1) - 1}{S} \\right\\rfloor + 1\n$$\n\nKhi $D = 1$, công thức rút gọn thành $\\lfloor (H_{\\text{in}} + 2P - K_h)/S \\rfloor + 1$. Với $K$ lẻ, đặt $P = (K - 1)/2, S = 1, D = 1$ (như `K=3, P=1, S=1`) sẽ giữ nguyên kích thước ảnh.\n\n## Tầng Pooling, tích chập 1x1 và vùng cảm thụ\n\nKhác với `Conv2d` trộn qua toàn bộ $C_{\\text{in}}$ kênh, **tầng gộp vùng (`MaxPool2d` / `AvgPool2d`)** chạy độc lập trên từng kênh và không có tham số, mang lại bất biến cục bộ trước dịch chuyển nhỏ:\n\n$$\nY_{n, c, i, j} = \\max_{0 \\le u < K_h,\\, 0 \\le v < K_w} X_{\\text{pad}}\\big[n,\\, c,\\, i \\cdot S + u,\\, j \\cdot S + v\\big]\n$$\n\nHai thành phần kiến trúc quan trọng khác trong CNN hiện đại là:\n- **Tích chập `1x1`** ($K_h = K_w = 1, P = 0, S = 1$): Hoạt động như lớp chiếu tuyến tính tại từng tọa độ $(i, j)$ từ $\\mathbb{R}^{C_{\\text{in}}}$ sang $\\mathbb{R}^{C_{\\text{out}}}$, giúp nén hoặc mở rộng số kênh mà giữ nguyên $(H, W)$.\n- **Global Average Pooling (`nn.AdaptiveAvgPool2d((1, 1))`)**: Lấy trung bình toàn bộ $H \\times W$ pixel trên mỗi kênh để biến `(N, C, H, W)` thành `(N, C, 1, 1)`, cho phép mạng xử lý ảnh đầu vào có kích thước không gian linh hoạt trước `nn.Linear(C, K)`.\n\nVề **vùng cảm thụ (Receptive Field)**: đặt $r_0 = 1$ và bước nhảy hiệu dụng $j_0 = 1$ tại ảnh gốc, qua tầng $\\ell$ có bộ lọc $k_\\ell$ ($D = 1$) và bước nhảy $s_\\ell$:\n\n$$\nr_{\\ell} = r_{\\ell - 1} + (k_\\ell - 1) \\cdot j_{\\ell - 1}, \\qquad j_{\\ell} = j_{\\ell - 1} \\cdot s_\\ell\n$$\n\nLưu ý quy ước tensor: PyTorch `Conv2d` yêu cầu `(N, C, H, W)`, khác với ảnh NumPy/OpenCV dạng `(H, W, C)` nên cần hoán vị trục bằng `permute` trước khi đưa vào mạng.\n\n| Kiến trúc / Thành phần | Dữ liệu phù hợp | Vai trò và lưu ý lựa chọn |\n| --- | --- | --- |\n| `Conv2d` + `MaxPool2d` | Ảnh 2D `(N, C, H, W)`, bản đồ nhiệt, spectrogram | Khai thác tương quan cục bộ, tiết kiệm tham số mạnh và bền vững khi dịch chuyển nhẹ |\n| `Linear` (MLP) | Dữ liệu bảng `(N, d)` | Các cột không có cấu trúc lưới 2D lân cận nên không nên áp đặt phép tích chập |\n| `Conv 1x1` | Bản đồ đặc trưng `(N, C, H, W)` | Nén hoặc mở rộng số kênh $C$ mà giữ nguyên độ phân giải $(H, W)$ |\n| `AdaptiveAvgPool2d((1, 1))` | Cuối backbone CNN phân loại | Thu gọn `(N, C, H, W)` về `(N, C, 1, 1)` để nhận kích thước ảnh đầu vào linh hoạt |\n\nQuy trình chạy chuẩn một mạng CNN trong PyTorch gồm: chuẩn hóa ảnh về `float32` dạng `(N, C, H, W)`, đưa qua các khối `Conv2d(bias=False) -> BatchNorm2d -> ReLU` xen kẽ giảm chiều không gian bằng `MaxPool2d` hoặc `stride=2`, thu gọn bằng `AdaptiveAvgPool2d((1, 1))` + `Flatten()` + `Linear(C, K)` để xuất raw logits, rồi huấn luyện với `model.train()` và đánh giá bằng `model.eval()` kết hợp `torch.no_grad()`.\n\n## Ví dụ tính bằng tay\n\nXét ảnh xám `(1, 1, 4, 4)`, bộ lọc `2x2` và bias `b = [1.0]` với `stride = 1, padding = 0`:\n\n$$\nX = \\begin{bmatrix} 1 & 2 & 0 & 3 \\\\ 4 & 1 & 2 & 1 \\\\ 0 & 3 & 1 & 2 \\\\ 2 & 1 & 0 & 1 \\end{bmatrix}, \\qquad W = \\begin{bmatrix} 1 & 0 \\\\ -1 & 2 \\end{bmatrix}, \\qquad b = [1]\n$$\n\n1. **Kích thước `Conv2d`:** $H_{\\text{out}} = W_{\\text{out}} = \\lfloor (4 + 0 - 2)/1 \\rfloor + 1 = 3$.\n2. **Tích chập + ReLU:**\n   - Ô $(0, 0)$: $1(1) + 2(0) + 4(-1) + 1(2) + 1 = 0$; ô $(0, 1)$: $2(1) + 0(0) + 1(-1) + 2(2) + 1 = 6$; ô $(0, 2)$: $1$.\n   - Tính tương tự hai hàng còn lại và qua ReLU (mọi ô đều $\\ge 0$), ta được $Y_{\\text{conv}} = \\begin{bmatrix} 0 & 6 & 1 \\\\ 11 & 1 & 6 \\\\ 1 & 3 & 4 \\end{bmatrix}$.\n3. **Qua `MaxPool2d(kernel_size=2, stride=1)`:** Kích thước ra $\\lfloor (3 - 2)/1 \\rfloor + 1 = 2$. Lấy cực đại từng cửa sổ `2x2` cho $[[11, 6], [11, 6]]$ dạng `(1, 1, 2, 2)`.\n\n## Thực hành với PyTorch và thực nghiệm\n\nĐoạn trích `DigitCNN` từ `examples/deep-learning/dl-14.py` thể hiện bộ khung CNN chuẩn cho ảnh `(N, 1, 8, 8)`:\n\n```python\nclass DigitCNN(nn.Module):\n    \"\"\"Mạng CNN gọn nhẹ phân loại ảnh chữ số (N, 1, 8, 8) thành 10 lớp logits.\"\"\"\n\n    def __init__(self, num_classes: int = 10) -> None:\n        super().__init__()\n        self.features = nn.Sequential(\n            nn.Conv2d(1, 16, kernel_size=3, padding=1, bias=False),\n            nn.BatchNorm2d(16),\n            nn.ReLU(),\n            nn.MaxPool2d(kernel_size=2, stride=2),\n            nn.Conv2d(16, 32, kernel_size=3, padding=1, bias=False),\n            nn.BatchNorm2d(32),\n            nn.ReLU(),\n            nn.AdaptiveAvgPool2d((1, 1)),\n        )\n        self.classifier = nn.Sequential(nn.Flatten(), nn.Linear(32, num_classes))\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        return self.classifier(self.features(x))\n```\n\nKết quả chạy thực tế trên CPU với `SEED = 42` (`torch.manual_seed(SEED)` cố định trên CPU hiện tại nhưng không bảo đảm tất định tuyệt đối giữa các backend phần cứng khác nhau):\n- **Đối chiếu NumPy với PyTorch:** Trên `(2, 3, 7, 7)` (`C_out=4, K=3, stride=2, padding=1`), sai lệch tối đa giữa `conv2d_nchw_numpy` và `F.conv2d` là `3.55e-15`, còn `maxpool2d_nchw_numpy` với `F.max_pool2d` là `0.00e+00`.\n- **Tiết kiệm tham số và vùng cảm thụ:** Với ảnh `3 x 32 x 32` ra 128 kênh, `nn.Linear(3072, 128)` cần `393,344` tham số, còn `nn.Conv2d(3, 128, 3, padding=1)` chỉ cần `3,584` (tiết kiệm `109.75x`). Chuỗi `Conv3x3 -> Conv3x3 -> MaxPool(2,2) -> Conv3x3 -> MaxPool(2,2)` mở rộng vùng cảm thụ từ `3x3 -> 5x5 -> 6x6` (jump `2`) lên `12x12` tại bản đồ `8x8`.\n- **So sánh `DigitCNN` và `DigitMLP` trên `load_digits` (`1,797` ảnh, 25 epoch):** Cả hai đạt `val_acc = 0.9694` trên ảnh gốc (`DigitCNN` `5,178` tham số, `val_loss=0.0926` so với `6,570` tham số, `0.0973` của `DigitMLP`). Khi dịch ảnh validation sang phải 1 pixel, `DigitCNN` giữ `0.8444` (chỉ giảm `0.1250`) còn `DigitMLP` tụt xuống `0.5833` (giảm `0.3861`).\n\n## Lỗi thường gặp\n\n- **Truyền nhầm `(N, H, W, C)` vào `nn.Conv2d`:** Cần chuyển sang `(N, C, H, W)` bằng `permute(0, 3, 1, 2)`.\n- **Khóa cứng kích thước sau `Flatten`:** Viết `nn.Linear(32 * 4 * 4, 10)` sẽ lỗi ngay khi đổi kích thước ảnh; hãy chèn `nn.AdaptiveAvgPool2d((1, 1))` trước `Flatten`.\n- **Bật `bias=True` trên `Conv2d` ngay trước `BatchNorm2d`:** Làm dư thừa tham số vì `BatchNorm2d` trừ trung bình theo kênh ngay sau đó.\n- **Mặc định `padding=1` cho mọi `kernel_size`:** `padding=1` chỉ giữ nguyên $(H, W)$ cho `kernel_size=3, stride=1`; với `kernel_size=5` cần `padding=2`.",
-    "summary": "## Kiến thức cần nhớ\n\n- CNN giảm mạnh tham số và học đặc trưng không gian nhờ **kết nối cục bộ**, **chia sẻ trọng số** và **tổng hợp phân tầng**.\n- Kích thước đầu ra `Conv2d`/`MaxPool2d` là $\\lfloor (H_{\\text{in}} + 2P - D(K_h - 1) - 1)/S \\rfloor + 1$; số tham số `Conv2d` không phụ thuộc $(H, W)$.\n- Vùng cảm thụ tăng theo $r_\\ell = r_{\\ell-1} + (k_\\ell - 1)j_{\\ell-1}$ với $j_\\ell = j_{\\ell-1} s_\\ell$.\n- Ghép `Conv2d(bias=False) -> BatchNorm2d -> ReLU`, tích chập `1x1` điều chỉnh kênh và `AdaptiveAvgPool2d((1, 1))` là bộ khung chuẩn của CNN hiện đại.",
-    "deep": "## Đào sâu: Phân tích tham số, vùng cảm thụ và tính đẳng biến\n\nMột quyết định kinh điển của thiết kế CNN hiện đại (từ VGG đến ResNet) là thay thế các bộ lọc lớn (`5x5`, `7x7`) bằng chuỗi nhiều lớp `Conv 3x3` (`stride=1, padding=1`) xếp chồng. Với cùng số kênh $C_{\\text{in}} = C_{\\text{out}} = C$, hai lớp `3x3` liên tiếp đạt vùng cảm thụ $r_2 = 1 + (3 - 1)\\cdot 1 + (3 - 1)\\cdot 1 = 5$, tương đương một lớp `5x5`. Tuy nhiên, xét số trọng số (bỏ qua bias) và số phép nhân cộng (MACs) trên mỗi điểm ảnh đầu ra $(H, W)$:\n\n$$\nP_{5\\times 5} = 25 C^2, \\qquad P_{2 \\times (3\\times 3)} = 2 \\cdot 9 C^2 = 18 C^2\n$$\n\nTức giảm ngay `28%` tham số và chi phí tính toán, đồng thời chèn thêm một tầng phi tuyến (`BatchNorm2d + ReLU`) ở giữa để tăng khả năng tách biệt các mẫu hình phức tạp. Tương tự, ba lớp `3x3` có vùng cảm thụ `7x7` chỉ tốn $27C^2$ trọng số thay vì $49C^2$ (tiết kiệm `45%`).\n\nKhi số kênh $C$ lớn (ví dụ `256` hoặc `512`), tích chập `1x1` đóng vai trò phép chiếu tuyến tính giá rẻ theo trục kênh tại mỗi tọa độ không gian: chi phí nén từ $C$ kênh xuống $C_b = C/4$ bằng `1x1`, chạy `3x3` trên $C_b$ kênh rồi mở rộng lại bằng `1x1` là $2 C C_b + 9 C_b^2$, tạo thành kiến trúc nút cổ chai sẽ gặp lại ở ResNet (`dl-15`). Ngoài ra, trong các bài toán phân vùng ảnh (segmentation) cần giữ nguyên độ phân giải không gian mà vẫn mở rộng nhanh vùng cảm thụ, ta dùng tích chập giãn cách (**dilated convolution**) với $D > 1$: kích thước bộ lọc hiệu dụng tăng lên $D(K - 1) + 1$ mà không tốn thêm bất kỳ tham số nào.\n\nCuối cùng, cần phân biệt chính xác hai tính chất đối xứng: phép tích chập thuần túy mang tính **đẳng biến dịch chuyển** (translation equivariance: $f(\\text{shift}(X)) = \\text{shift}(f(X))$), còn khi kết hợp cùng `MaxPool2d` hoặc `AdaptiveAvgPool2d` mới tạo ra **tính bất biến dịch chuyển cục bộ** ở đầu ra phân loại.\n\n## Tài liệu tham khảo\n\n- Giáo trình *Dive into Deep Learning* (nguồn `d2l`), Chương 7: *Convolutional Neural Networks*, Mục 7.1 đến 7.6 tại https://d2l.ai/.\n- Bài giảng *CS231n: Deep Learning for Computer Vision* (nguồn `cs231n`), *Convolutional Neural Networks (CNNs / ConvNets)* tại https://cs231n.github.io/convolutional-networks/.\n- Tài liệu chính thức *PyTorch Documentation* (nguồn `pytorch-docs`), *Convolution and Pooling Layers*: `nn.Conv2d`, `nn.MaxPool2d`, `nn.AdaptiveAvgPool2d` tại https://docs.pytorch.org/docs/stable/nn.html#convolution-layers."
+    "quick": "## Bài toán thực tế\n\nBạn muốn phân loại ảnh chữ số viết tay `load_digits` (`8x8`) hoặc ảnh camera RGB kích thước `(32, 32, 3)`. Nếu ép phẳng ảnh thành vector đưa vào MLP truyền thống, riêng lớp đầu tiên nối vào `128` nút ẩn đã ngốn tới `393,344` tham số, đồng thời chỉ cần vật thể dịch sang phải đúng 1 pixel là độ chính xác của MLP trên `load_digits` tụt thảm hại từ `96.94%` xuống `45.83%`. **Mạng Tích chập (CNN)** dùng chung các bộ lọc nhỏ `3x3` quét khắp không gian ảnh để vừa tiết kiệm hơn trăm lần tham số (`3,584` so với `393,344`), vừa giữ độ chính xác `90.00%` ngay cả khi ảnh bị dịch chuyển nhẹ. Bài học này hướng dẫn thiết kế, truy vết kích thước và huấn luyện CNN thực dụng bằng PyTorch.\n\n## Lý thuyết đủ dùng\n\nCNN khắc phục giới hạn của MLP trên dữ liệu lưới 2D dựa trên ba nguyên lý: **kết nối cục bộ** (mỗi neuron chỉ nhìn một cửa sổ nhỏ $K \\times K$ thay vì toàn ảnh), **chia sẻ trọng số** (cùng một bộ lọc trượt qua mọi tọa độ giúp nhận diện đặc trưng bất kể vị trí), và **phân cấp vùng cảm thụ** (xếp nhiều tầng tích chập xen `Pooling` để vùng nhìn ở lớp sâu bao quát dần toàn vật thể).\n\nVới đầu vào có chiều cao $H_{\\text{in}}$, đệm biên `padding` $P$, kích thước bộ lọc `kernel_size` $K$ và bước nhảy `stride` $S$ (khi `dilation=1`), kích thước đầu ra của cả `Conv2d` lẫn `MaxPool2d` tuân theo công thức sàn nguyên:\n\n$$\nH_{\\text{out}} = \\left\\lfloor \\frac{H_{\\text{in}} + 2P - K}{S} \\right\\rfloor + 1\n$$\n\nCấu hình chuẩn mực nhất trong thực tế là `K=3, P=1, S=1` vì giữ nguyên hoàn toàn chiều không gian $H_{\\text{out}} = H_{\\text{in}}$ và $W_{\\text{out}} = W_{\\text{in}}$.\n\n| Lớp PyTorch | Quy ước đầu vào -> đầu ra | Công thức chiều cao/rộng và vai trò |\n| :--- | :--- | :--- |\n| `nn.Conv2d(C_in, C_out, K, stride=S, padding=P)` | `(N, C_in, H, W)` -> `(N, C_out, H_out, W_out)` | $H_{\\text{out}} = \\lfloor \\frac{H + 2P - K}{S} \\rfloor + 1$; dùng `K=3, P=1, S=1` để giữ nguyên `(H, W)` |\n| `nn.Conv2d(C_in, C_out, kernel_size=1)` | `(N, C_in, H, W)` -> `(N, C_out, H, W)` | Tích chập `1x1`: trộn và nén/mở rộng số kênh độc lập tại mỗi pixel với cực ít tham số |\n| `nn.MaxPool2d(kernel_size=2, stride=2)` | `(N, C, H, W)` -> `(N, C, H//2, W//2)` | Giảm phân giải một nửa, tăng vùng cảm thụ (receptive field) và bất biến dịch chuyển nhẹ |\n| `nn.AdaptiveAvgPool2d((1, 1))` | `(N, C, H, W)` -> `(N, C, 1, 1)` | Global Average Pooling (GAP): gộp mọi độ phân giải `(H, W)` về vector `C` chiều trước `Linear` |\n\nQuy tắc bắt buộc khi đưa ảnh vào CNN PyTorch:\n- Luôn giữ chuẩn **Channels-First `(N, C, H, W)`** và kiểu `torch.float32`. Ảnh từ NumPy/OpenCV dạng `(N, H, W, C)` `uint8` phải chuyển bằng `.permute(0, 3, 1, 2).contiguous().float() / 255.0`.\n- Đặt `bias=False` ở `nn.Conv2d` khi đứng ngay sau nó là `nn.BatchNorm2d`, và dùng `nn.Flatten(start_dim=1)` (tránh `view(-1)`) để giữ nguyên trục batch `N` trước lớp `Linear`.\n\n![Luồng biến đổi tensor trong Mạng tích chập (CNN): (N, C, H, W) đến Logits (N, K)](/diagrams/dl-14.svg)\n\n**Quan sát hình:** Hình minh họa luồng biến đổi từ ảnh đầu vào `(N, C_in, 4, 4)` qua `Conv2d` (`K=2, S=1`) thành `C_out` bản đồ đặc trưng `(N, C_out, 3, 3)` kèm `BN2d + ReLU`, tiếp tục giảm phân giải qua `MaxPool` (`2x2, S=1`) xuống `(N, C_out, 2, 2)` để mở rộng **vùng cảm thụ**, rồi đi qua `AdaptiveAvgPool2d((1, 1))` + `Flatten` thành `(N, C_out)` trước tầng `Linear(C_out, K)` xuất raw logits.\n\n## Thư viện sử dụng\n\n- `torch.nn`: Xây dựng `DigitCNN` và truy vết kích thước với `nn.Conv2d`, `nn.BatchNorm2d`, `nn.MaxPool2d`, `nn.AdaptiveAvgPool2d`, `nn.Flatten(start_dim=1)`, `nn.CrossEntropyLoss`. Thay `MaxPool2d(2)` bằng `Conv2d(..., stride=2)` nếu muốn mạng tự học cách lấy mẫu xuống.\n- `torch.nn.functional` (`F.softmax`): Quy đổi logits sang phân phối xác suất khi suy luận một ảnh đơn lẻ.\n- `sklearn.datasets.load_digits` & `DataLoader`: Cung cấp `1,797` ảnh chữ số `8x8`, chia phân tầng `80/20` để đối chiếu trực tiếp `DigitMLP` và `DigitCNN` trên ảnh gốc lẫn ảnh dịch chuyển 1 pixel.\n\n## Workflow thực tế\n\n1. **Chuyển layout và chuẩn hóa đầu vào:** Đảm bảo tensor ảnh đầu vào có shape `(N, C, H, W)` kiểu `float32`; với 1 ảnh đơn lẻ `(H, W, C)`, gọi `.permute(2, 0, 1).unsqueeze(0).float()`.\n2. **Thiết kế xương sống tăng dần kênh và giảm không gian:** Xếp các khối `Conv2d(3x3, padding=1, bias=False) -> BatchNorm2d -> ReLU -> MaxPool2d(2)` hoặc `stride=2`, chèn `Conv 1x1` khi cần nén hoặc mở rộng số kênh nhanh.\n3. **Dùng Global Average Pooling ở cuối backbone:** Đặt `AdaptiveAvgPool2d((1, 1))` trước `Flatten(start_dim=1) -> Linear` để mạng miễn nhiễm với việc thay đổi kích thước `(H, W)` của ảnh đầu vào và tránh phình tham số ở đầu phân loại.\n4. **Kiểm tra độ bền dịch chuyển và chế độ `eval()`:** Bật `model.eval()` cùng `torch.no_grad()` khi đánh giá để khóa `BatchNorm2d` và kiểm chứng mô hình không sụp đổ khi vật thể xê dịch nhẹ.",
+    "summary": "## Tổng kết nhanh\n\n- PyTorch CNN yêu cầu layout Channels-First `(N, C, H, W)` kiểu `float32`; chuyển từ NumPy `(N, H, W, C)` bằng `.permute(0, 3, 1, 2).contiguous().float()`.\n- Kích thước không gian đầu ra của `Conv2d` / `Pool2d` tuân theo $H_{\\text{out}} = \\lfloor (H_{\\text{in}} + 2P - K) / S \\rfloor + 1$; cấu hình `K=3, P=1, S=1` giữ nguyên chiều không gian.\n- `Conv 1x1` nén/mở rộng số kênh độc lập tại mỗi pixel, còn `AdaptiveAvgPool2d((1, 1))` gộp bản đồ đặc trưng mọi kích thước `(H, W)` thành `(N, C, 1, 1)` trước `Flatten(start_dim=1) -> Linear`.\n- Nhờ chia sẻ trọng số cục bộ và pooling, CNN tiết kiệm hơn trăm lần tham số ở tầng đầu và chống dịch chuyển 1 pixel vượt trội MLP (`90.00%` so với `45.83%`).",
+    "practice": "## Giải thích code mẫu theo khối\n\nToàn bộ mã nguồn thực thi nằm tại `examples/deep-learning/dl-14.py`, gồm 2 khối chính:\n\n- **Khối `conv_shapes_and_receptive_field` (`compute_conv_out`, `inspect_cnn_shapes_and_params`):** Cài đặt công thức sàn nguyên `compute_conv_out` và đối chiếu số tham số tầng đầu cho ảnh `3x32x32` ra `128` kênh giữa `nn.Linear(3072, 128)` (`393,344` params) và `nn.Conv2d(3, 128, 3, padding=1)` (`3,584` params). Tiếp theo, hàm truy vết tensor `(4, 3, 32, 32)` qua `Conv3x3 -> MaxPool(2) -> Conv1x1 -> GAP`, và tính sự mở rộng **Receptive Field** (`3x3 -> 5x5 -> 6x6 -> 10x10`) khi chuỗi có thêm `MaxPool(2x2, s=2)` làm tăng bước nhảy hiệu dụng `jump` từ `1` lên `2`.\n- **Khối `digit_cnn_vs_mlp` (`DigitCNN`, `DigitMLP`, `train_and_compare_digits`):** Nạp `load_digits` chuẩn hóa về `[0, 1]` dạng `(1797, 1, 8, 8)`, tách `train_test_split(..., test_size=0.20, stratify=labels, random_state=42)`, tạo thêm tập kiểm tra dịch phải 1 pixel `X_te_shift`. Huấn luyện công bằng cả `DigitMLP` và `DigitCNN` (`Conv3x3(bias=False) -> BN -> ReLU -> MaxPool(2) -> Conv3x3(bias=False) -> BN -> ReLU -> GAP -> Linear`) trong 18 epochs `AdamW`, rồi minh họa quy trình suy luận cho một ảnh đơn lẻ `(8, 8, 1) -> (1, 1, 8, 8)` qua `F.softmax(..., dim=-1)`.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-14.py` trên CPU:\n\n```text\n=== 1. Luồng shape (N, C, H, W), Conv 1x1 và so sánh tham số MLP vs CNN ===\nTầng đầu ảnh 3x32x32 -> 128 đặc trưng: MLP=393,344 params | Conv2d 3x3=3,584 params (tiết kiệm 109.8x)\nShape trace: input=(4, 3, 32, 32) -> Conv3x3(p=1)=(4, 16, 32, 32) -> MaxPool(2)=(4, 16, 16, 16) -> Conv1x1=(4, 8, 16, 16) -> GAP=(4, 8, 1, 1)\n  Conv1(3x3, s=1, p=1)   -> H=W=32 | ReceptiveField= 3x 3 | jump=1\n  Conv2(3x3, s=1, p=1)   -> H=W=32 | ReceptiveField= 5x 5 | jump=1\n  MaxPool(2x2, s=2)      -> H=W=16 | ReceptiveField= 6x 6 | jump=2\n  Conv3(3x3, s=1, p=1)   -> H=W=16 | ReceptiveField=10x10 | jump=2\n\n=== 2. Huấn luyện DigitCNN vs DigitMLP trên load_digits (N, 1, 8, 8) ===\n  DigitMLP (params= 4810) | Test gốc=0.9694 | Dịch 1px phải=0.4583\n  DigitCNN (params= 5178) | Test gốc=0.9750 | Dịch 1px phải=0.9000\n\n=== 3. Suy luận 1 ảnh đơn lẻ ===\nẢnh (H, W, C)=(8, 8, 1) -> PyTorch=(1, 1, 8, 8) | Dự đoán=5 (conf=0.9997) | Nhãn thật=5\n```\n\nThí nghiệm khẳng định ba ưu điểm vượt trội của CNN:\n1. Chỉ ở lớp đầu vào cho ảnh `3x32x32`, `Conv2d` tiết kiệm tới **109.8 lần** số tham số so với `Linear` làm phẳng (`3,584` vs `393,344`).\n2. Trên tập gốc `load_digits`, `DigitCNN` đạt `97.50%`, và khi toàn bộ ảnh kiểm tra bị dịch ngang 1 pixel, `DigitMLP` sụp xuống `45.83%` trong khi `DigitCNN` vẫn giữ vững `90.00%`.\n3. Xếp hai lớp `Conv 3x3` xen `MaxPool 2x2` và thêm một lớp `Conv 3x3` đã mở rộng vùng nhìn cục bộ của mỗi điểm đặc trưng lên tới `10x10` pixel trên ảnh gốc.\n\n## AI Coding Practice\n\nKhi nhờ AI xây dựng mạng phân loại ảnh bằng CNN trong PyTorch, hãy yêu cầu theo chuẩn thực hành dưới đây:\n\n```text\nHãy viết lớp CNN phân loại ảnh tùy chỉnh kích thước bằng PyTorch:\n1. Nhận đầu vào chuẩn (N, C_in, H, W) float32; viết thêm hàm helper chuyển từ (N, H, W, C) uint8 sang chuẩn này.\n2. Mỗi khối tích chập dùng Conv2d(bias=False) -> BatchNorm2d -> ReLU -> MaxPool2d (hoặc stride=2).\n3. Kết thúc phần trích xuất đặc trưng bằng nn.AdaptiveAvgPool2d((1, 1)) và nn.Flatten(start_dim=1) trước lớp nn.Linear đầu ra.\n4. Kiểm thử shape đầu ra trên cả 2 ảnh kích thước khác nhau (ví dụ 28x28 và 40x40) ở chế độ eval() + torch.no_grad().\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Tensor ảnh đầu vào đã chuyển đúng trục `(N, C, H, W)` và ép về `float32` chưa?\n- [ ] Các lớp `Conv2d` ngay trước `BatchNorm2d` có đặt `bias=False` để không dư tham số không?\n- [ ] Đầu nối vào `Linear` có sử dụng `AdaptiveAvgPool2d((1, 1))` + `Flatten(start_dim=1)` (tránh gán cứng kích thước `H*W` làm kẹt khi đổi kích thước ảnh) không?\n- [ ] Khi suy luận một ảnh đơn lẻ `(H, W, C)`, code có thêm trục batch bằng `.unsqueeze(0)` và bật `model.eval()` chưa?\n\n## Ghi chú triển khai thực tế\n\n- **Tránh bẫy `x.view(-1)` khi đưa sang lớp Linear:** Viết `x.view(-1)` sẽ dồn toàn bộ batch thành một vector 1D duy nhất thay vì giữ trục `N`. Luôn dùng `nn.Flatten(start_dim=1)` hoặc `x.flatten(1)`.\n- **Khi ảnh nguồn lấy từ OpenCV (`cv2.imread`):** Ngoài thứ tự `(H, W, C)`, OpenCV còn đọc màu theo thứ tự `BGR` thay vì `RGB`. Phải chuyển `cv2.cvtColor(img, cv2.COLOR_BGR2RGB)` trước khi `.permute(2, 0, 1)` nếu dùng chung với mô hình pretrained.\n- **Mặc định `padding=1` chỉ giữ nguyên `(H, W)` cho `kernel_size=3, stride=1`:** Nếu dùng bộ lọc `5x5` hoặc `7x7` với `stride=1`, cần đặt `padding=2` hoặc `padding=3` theo công thức $P = (K - 1) / 2$.\n- **Lựa chọn giữa `MaxPool2d(2)` và `Conv2d(..., stride=2)`:** Hai cách cùng hạ độ phân giải đi một nửa; `Conv stride=2` cho mạng tự học cách lấy mẫu xuống thay vì chỉ giữ cực đại, còn `MaxPool2d` gọn nhẹ không thêm tham số.",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nVề mặt toán học, lớp `nn.Conv2d` trong PyTorch thực hiện phép **tương quan chéo (cross-correlation)** 2D (trượt bộ lọc mà không lật $180^\\circ$). Với đầu vào đã đệm biên $X_{\\text{pad}}$ từ $X \\in \\mathbb{R}^{N \\times C_{\\text{in}} \\times H_{\\text{in}} \\times W_{\\text{in}}}$, bộ lọc $W \\in \\mathbb{R}^{C_{\\text{out}} \\times C_{\\text{in}} \\times K_h \\times K_w}$, hệ số giãn `dilation` $D \\ge 1$ và bước nhảy $S \\ge 1$:\n\n$$\nY_{n, c_{\\text{out}}, i, j} = b_{c_{\\text{out}}} + \\sum_{c=0}^{C_{\\text{in}}-1} \\sum_{u=0}^{K_h-1} \\sum_{v=0}^{K_w-1} X_{\\text{pad}}\\big[n,\\, c,\\, i \\cdot S + u \\cdot D,\\, j \\cdot S + v \\cdot D\\big] \\cdot W\\big[c_{\\text{out}},\\, c,\\, u,\\, v\\big]\n$$\n\nTổng số tham số khi đặt `bias=False` trước `BatchNorm2d` là $C_{\\text{out}} \\cdot C_{\\text{in}} \\cdot K_h \\cdot K_w$, **hoàn toàn độc lập với kích thước không gian $(H_{\\text{in}}, W_{\\text{in}})$**. Khi xét cả `dilation` $D$, công thức tổng quát cho kích thước đầu ra là:\n\n$$\nH_{\\text{out}} = \\left\\lfloor \\frac{H_{\\text{in}} + 2P - D(K_h - 1) - 1}{S} \\right\\rfloor + 1\n$$\n\nKhi $D > 1$ (tích chập giãn cách, dùng nhiều trong phân vùng ảnh), kích thước vùng nhìn hiệu dụng tăng lên $D(K - 1) + 1$ mà không tốn thêm bất kỳ tham số nào. Đồng thời, **vùng cảm thụ lý thuyết (Receptive Field)** ở tầng $\\ell$ mở rộng tích lũy qua bước nhảy hiệu dụng $j_\\ell$:\n\n$$\nr_\\ell = r_{\\ell-1} + (k_\\ell - 1) \\cdot j_{\\ell-1}, \\qquad j_\\ell = j_{\\ell-1} \\cdot s_\\ell\n$$\n\nMột nguyên lý thiết kế kinh điển (từ VGG đến ResNet) là thay bộ lọc lớn bằng chuỗi nhiều tầng `Conv 3x3` (`s=1, p=1`): hai lớp `3x3` đạt vùng cảm thụ `5x5` nhưng chỉ tốn $2 \\times 9 C^2 = 18 C^2$ tham số (giảm `28%` so với $25 C^2$ của một lớp `5x5`, đồng thời thêm hai lần phi tuyến `ReLU`); ba lớp `3x3` đạt vùng cảm thụ `7x7` với $27 C^2$ tham số so với $49 C^2$ (tiết kiệm `45%`). Ngoài ra, khi $C$ lớn, tầng `Conv 1x1` nén xuống $C_b = C/4$ trước khi chạy `Conv 3x3` rồi mở rộng lại chỉ tốn $2 C C_b + 9 C_b^2$ tham số, làm tiền đề cho khối Bottleneck ở ResNet (`dl-15`). Cuối cùng, cần phân biệt rõ: phép tích chập thuần túy mang tính **đẳng biến tịnh tiến** (translation equivariance: $f(\\text{shift}(X)) = \\text{shift}(f(X))$), còn khi kết hợp cùng `MaxPool2d` và `AdaptiveAvgPool2d` mới tạo ra **tính bất biến dịch chuyển cục bộ** ở đầu ra phân loại.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *torch.nn.Conv2d, MaxPool2d & AdaptiveAvgPool2d Documentation*, https://pytorch.org/docs/stable/nn.html#convolution-layers.\n- Andrej Karpathy & Justin Johnson (`cs231n`), *CS231n Convolutional Neural Networks for Visual Recognition*, https://cs231n.github.io/convolutional-networks/.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Chương 7: Convolutional Neural Networks), https://d2l.ai/chapter_convolutional-neural-networks/index.html."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Phép tương quan chéo 2D và công thức kích thước",
-        "id": "phep-tuong-quan-cheo-2d-va-cong-thuc-kich-thuoc"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Tầng Pooling, tích chập 1x1 và vùng cảm thụ",
-        "id": "tang-pooling-tich-chap-1x1-va-vung-cam-thu"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ tính bằng tay",
-        "id": "vi-du-tinh-bang-tay"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Thực hành với PyTorch và thực nghiệm",
-        "id": "thuc-hanh-voi-pytorch-va-thuc-nghiem"
-      },
-      {
-        "level": 2,
-        "text": "Lỗi thường gặp",
-        "id": "loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Phân tích tham số, vùng cảm thụ và tính đẳng biến",
-        "id": "dao-sau-phan-tich-tham-so-vung-cam-thu-va-tinh-dang-bien"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 442,
-    "coreWords": 1354,
-    "deepWords": 432,
-    "defaultWords": 1796,
-    "totalWords": 2228,
-    "quickMinutes": 4,
-    "coreMinutes": 13
+    "quickWords": 863,
+    "summaryWords": 133,
+    "practiceWords": 589,
+    "deepWords": 456,
+    "defaultWords": 996,
+    "totalWords": 2041,
+    "quickMinutes": 7,
+    "practiceMinutes": 11,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/dl-14.svg",
   "quizzes": [
     {
       "id": "dl-14-q1",
       "type": "single_choice",
-      "question": "Một ảnh đầu vào có kích thước không gian $H_{\\text{in}} = W_{\\text{in}} = 28$ đi qua lớp `nn.Conv2d` với `kernel_size=5`, `padding=2`, `stride=2`, `dilation=1`. Kích thước không gian đầu ra $(H_{\\text{out}}, W_{\\text{out}})$ là bao nhiêu?",
+      "question": "Trong PyTorch, quy ước thứ tự chiều của tensor ảnh 4D đưa vào `nn.Conv2d` là gì?",
       "options": [
-        "`(14, 14)`",
-        "`(28, 28)`",
-        "`(15, 15)`",
-        "`(12, 12)`"
+        "`(N, H, W, C)` (Channels-Last giống OpenCV/NumPy)",
+        "`(N, C, H, W)` (Batch, Channels, Height, Width - Channels-First)",
+        "`(C, N, H, W)`",
+        "`(N, H*W*C)` (vector phẳng 2D)"
       ],
-      "correctAnswer": 0,
-      "explanation": "Áp dụng công thức sàn nguyên: $H_{\\text{out}} = \\lfloor (28 + 2 \\cdot 2 - 5) / 2 \\rfloor + 1 = \\lfloor 27 / 2 \\rfloor + 1 = 14$, tương tự $W_{\\text{out}} = 14$."
+      "correctAnswer": 1,
+      "explanation": "PyTorch dùng chuẩn Channels-First `(N, C, H, W)`. Khi nhận ảnh từ NumPy/OpenCV `(N, H, W, C)`, bắt buộc gọi `.permute(0, 3, 1, 2)` trước khi đưa vào `nn.Conv2d`."
     },
     {
       "id": "dl-14-q2",
       "type": "code_output",
-      "question": "Đoạn code PyTorch sau in ra kích thước tensor nào?\n```python\nimport torch\nimport torch.nn as nn\n\nx = torch.randn(4, 3, 16, 16)\nblock = nn.Sequential(\n    nn.Conv2d(3, 8, kernel_size=3, stride=1, padding=1),\n    nn.ReLU(),\n    nn.MaxPool2d(kernel_size=2, stride=2),\n    nn.Conv2d(8, 16, kernel_size=1, stride=1, padding=0),\n)\nprint(tuple(block(x).shape))\n```",
+      "question": "Cho tensor đặc trưng đầu vào kích thước `(8, 16, 32, 32)` đi qua `nn.Conv2d(16, 32, kernel_size=3, padding=1, stride=2)`. Kích thước đầu ra chính xác là bao nhiêu?",
       "options": [
-        "`(4, 16, 16, 16)`",
-        "`(4, 16, 8, 8)`",
-        "`(4, 16, 6, 6)`",
-        "`(4, 8, 8, 8)`"
+        "`(8, 32, 16, 16)` (do $H_{\\text{out}} = \\lfloor (32 + 2 - 3) / 2 \\rfloor + 1 = 16$)",
+        "`(8, 32, 32, 32)`",
+        "`(8, 16, 16, 16)`",
+        "`(8, 32, 15, 15)`"
       ],
-      "correctAnswer": 1,
-      "explanation": "`Conv2d(3, 8, 3, padding=1)` giữ `16 x 16` với `8` kênh, `MaxPool2d(2, 2)` giảm còn `(4, 8, 8, 8)`, và `Conv2d(8, 16, 1)` tăng lên `16` kênh thành `(4, 16, 8, 8)`."
+      "correctAnswer": 0,
+      "explanation": "Áp dụng công thức $\\lfloor (32 + 2\\times 1 - 3) / 2 \\rfloor + 1 = \\lfloor 31 / 2 \\rfloor + 1 = 15 + 1 = 16$, kết hợp số kênh đầu ra `32` cho ra `(8, 32, 16, 16)`."
     },
     {
       "id": "dl-14-q3",
       "type": "true_false",
-      "question": "Nếu dùng cùng lớp `nn.Conv2d(3, 32, kernel_size=5, bias=True)`, mô hình nhận ảnh `224 x 224` sẽ có số tham số học được nhiều hơn mô hình nhận ảnh `32 x 32`.",
-      "correctAnswer": false,
-      "explanation": "Sai. Nhờ chia sẻ trọng số, mỗi bộ lọc `5 x 5` trên `3` kênh chỉ có `32 * (3 * 5 * 5 + 1) = 2432` tham số, hoàn toàn độc lập với $(H, W)$."
+      "question": "Lớp `nn.AdaptiveAvgPool2d((1, 1))` trước lớp `nn.Linear` giúp mạng CNN tiếp nhận được ảnh đầu vào với nhiều độ phân giải `(H, W)` khác nhau mà không làm thay đổi số chiều đầu vào của lớp `nn.Linear` cuối cùng.",
+      "correctAnswer": true,
+      "explanation": "Đúng. `AdaptiveAvgPool2d((1, 1))` luôn lấy trung bình toàn bộ mỗi bản đồ kênh `(H, W)` về đúng `(1, 1)`, biến `(N, C, H, W)` thành `(N, C, 1, 1)` dù `H, W` là 28 hay 40."
     },
     {
       "id": "dl-14-q4",
       "type": "single_choice",
-      "question": "Xét cùng số kênh $C_{\\text{in}} = C_{\\text{out}} = C$, vì sao các kiến trúc CNN hiện đại thường xếp chồng hai lớp `Conv 3x3` (`stride=1, padding=1`) thay vì dùng một lớp `Conv 5x5` (`stride=1, padding=2`)?",
+      "question": "Tác dụng thực tế của lớp `nn.Conv2d(in_channels, out_channels, kernel_size=1)` (tích chập 1x1) trong các kiến trúc CNN hiện đại là gì?",
       "options": [
-        "Hai lớp `3x3` tự động nhân đôi số lượng kênh đầu ra mà không cần khai báo `out_channels`",
-        "Lớp `Conv 5x5` không hỗ trợ ảnh có nhiều hơn `1` kênh màu",
-        "Cùng đạt vùng cảm thụ `5x5`, nhưng hai lớp `3x3` tiêu tốn ít tham số hơn (`18C^2` so với `25C^2`) và chèn thêm được một hàm kích hoạt phi tuyến ở giữa",
-        "Hai lớp `3x3` cho vùng cảm thụ `6x6` lớn hơn và loại bỏ hoàn toàn nhu cầu dùng hàm kích hoạt"
+        "Tăng kích thước chiều cao và chiều rộng `(H, W)` lên gấp đôi",
+        "Thay thế hoàn toàn hàm kích hoạt phi tuyến `ReLU`",
+        "Làm phẳng tensor 4D thành vector 1D",
+        "Trộn thông tin xuyên suốt các kênh tại mỗi điểm ảnh để tăng hoặc nén số kênh đặc trưng với rất ít tham số, giữ nguyên `(H, W)`"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Tích chập `1x1` hoạt động như một tầng chiếu tuyến tính tại từng tọa độ không gian `(h, w)`, giúp nén hoặc mở rộng số kênh nhanh chóng (được dùng rộng rãi trong ResNet Bottleneck và Inception)."
+    },
+    {
+      "id": "dl-14-q5",
+      "type": "code_output",
+      "question": "Bắt đầu từ ảnh gốc ($r_0 = 1, j_0 = 1$), cho chuỗi 4 tầng lần lượt là `Conv(3x3, s=1, p=1)`, `Conv(3x3, s=1, p=1)`, `MaxPool(2x2, s=2)` và `Conv(3x3, s=1, p=1)`. Vùng cảm thụ (Receptive Field) sau tầng thứ tư có kích thước bao nhiêu?",
+      "options": [
+        "`6x6`",
+        "`8x8`",
+        "`10x10` (do sau `MaxPool` bước nhảy hiệu dụng `jump` tăng lên `2`)",
+        "`5x5`"
       ],
       "correctAnswer": 2,
-      "explanation": "Hai lớp `3x3` (`stride=1`) đạt vùng cảm thụ $r_2 = 1 + 2 + 2 = 5$, chỉ tốn $18C^2$ trọng số thay vì $25C^2$ của `5x5` và thêm một lớp phi tuyến."
+      "explanation": "Theo công thức $r_\\ell = r_{\\ell-1} + (k_\\ell - 1) j_{\\ell-1}$: qua hai lớp `3x3` (`j=1`) cho `3 -> 5`; qua `MaxPool(2x2, s=2)` cho `r=5+(2-1)*1=6` và `j=2`; qua lớp `Conv(3x3)` cuối cho `r=6+(3-1)*2=10`, tức `10x10`."
     }
   ],
   "exercises": [
     {
       "id": "dl-14-ex1",
-      "title": "Cài đặt Conv2D đa kênh và MaxPool2D bằng NumPy",
-      "prompt": "Viết hai hàm `conv2d_nchw(X, W, b=None, stride=1, padding=0)` và `maxpool2d_nchw(X, kernel_size=2, stride=2, padding=0)` bằng NumPy cho tensor ảnh 4 chiều dạng `(N, C, H, W)`. Hàm `conv2d_nchw` nhận `X` kích thước `(N, C_in, H_in, W_in)`, bộ lọc `W` kích thước `(C_out, C_in, K_h, K_w)`, vector `b` tùy chọn kích thước `(C_out,)`, đệm số `0` theo hai trục không gian khi `padding > 0` và tính cross-correlation đúng chuẩn `torch.nn.functional.conv2d`. Hàm `maxpool2d_nchw` đệm `-np.inf` khi `padding > 0` và lấy giá trị cực đại trên từng cửa sổ `kernel_size x kernel_size` độc lập theo từng kênh. Cả hai hàm phải kiểm tra tính hợp lệ của số chiều, số kênh, siêu tham số và kích thước đầu ra (`>= 1`), ném `ValueError` nếu vi phạm.",
-      "starterCode": "import numpy as np\n\ndef conv2d_nchw(\n    X: np.ndarray,\n    W: np.ndarray,\n    b: np.ndarray | None = None,\n    stride: int = 1,\n    padding: int = 0,\n) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef maxpool2d_nchw(\n    X: np.ndarray,\n    kernel_size: int = 2,\n    stride: int = 2,\n    padding: int = 0,\n) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\nx_sample = np.array(\n    [[[[1.0, 2.0, 0.0, 3.0], [4.0, 1.0, 2.0, 1.0], [0.0, 3.0, 1.0, 2.0], [2.0, 1.0, 0.0, 1.0]]]]\n)\nw_sample = np.array([[[[1.0, 0.0], [-1.0, 2.0]]]])\nb_sample = np.array([1.0])\n\nc_out = conv2d_nchw(x_sample, w_sample, b=b_sample, stride=1, padding=0)\np_out = maxpool2d_nchw(c_out, kernel_size=2, stride=1, padding=0)\nprint(\"conv_shape:\", c_out.shape)\nprint(\"conv_row0:\", c_out[0, 0, 0].astype(int).tolist())\nprint(\"pool_shape:\", p_out.shape)\nprint(\"pool_vals:\", p_out[0, 0].astype(int).tolist())",
-      "sampleInput": "X=(1, 1, 4, 4), W=(1, 1, 2, 2), b=[1.0], conv stride=1, padding=0 -> pool kernel_size=2, stride=1",
-      "sampleOutput": "conv_shape: (1, 1, 3, 3)\nconv_row0: [0, 6, 1]\npool_shape: (1, 1, 2, 2)\npool_vals: [[11, 6], [11, 6]]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Truy vết tensor shape qua Conv2d, MaxPool2d và AdaptiveAvgPool2d",
+      "dataset": "Tensor đầu vào (8, 3, 32, 32)",
+      "prompt": "Đọc chuỗi lớp tích chập sau cho đầu vào `x = torch.randn(8, 3, 32, 32)` và hoàn thành `trace_cnn_shapes()`:\n- `conv1 = nn.Conv2d(3, 16, kernel_size=3, padding=1, stride=1)`\n- `pool1 = nn.MaxPool2d(kernel_size=2, stride=2)`\n- `conv2 = nn.Conv2d(16, 32, kernel_size=3, padding=1, stride=2)`\n- `gap = nn.AdaptiveAvgPool2d((1, 1))`\nTrả về dictionary các shape tuple `'after_conv1'`, `'after_pool1'`, `'after_conv2'`, `'after_gap'`.",
+      "starterCode": "def trace_cnn_shapes() -> dict[str, object]:\n    return {\n        \"after_conv1\": None,\n        \"after_pool1\": None,\n        \"after_conv2\": None,\n        \"after_gap\": None,\n    }\n\nprint(trace_cnn_shapes())",
+      "sampleInput": "x (8, 3, 32, 32)",
+      "sampleOutput": "{'after_conv1': (8, 16, 32, 32), 'after_pool1': (8, 16, 16, 16), 'after_conv2': (8, 32, 8, 8), 'after_gap': (8, 32, 1, 1)}",
       "hints": [
-        "Kiểm tra `X.ndim == 4`, `W.ndim == 4`, `X.shape[1] == W.shape[1]`, `stride > 0`, `padding >= 0` và tính kích thước đầu ra `out_dim = (size_in + 2 * padding - kernel) // stride + 1`, ném `ValueError` nếu `out_dim <= 0`.",
-        "Dùng `np.pad(x_arr, ((0, 0), (0, 0), (padding, padding), (padding, padding)), mode='constant', constant_values=0.0)` cho `conv2d_nchw`; tại mỗi vị trí `(oh, ow)`, cắt cửa sổ `patch = x_padded[:, :, oh*stride : oh*stride+k_h, ow*stride : ow*stride+k_w]` rồi nhân tích vô hướng với `w_arr` qua `np.einsum('nchw,ochw->no', patch, w_arr)`.",
-        "Với `maxpool2d_nchw`, dùng `constant_values=-np.inf` khi đệm để phần đệm không làm sai kết quả `np.max(window, axis=(2, 3))`."
+        "`kernel_size=3, padding=1, stride=1` bảo toàn nguyên vẹn `(32, 32)`.",
+        "`MaxPool2d(2, 2)` chia đôi còn `(16, 16)`, sau đó `Conv2d` với `stride=2` chia đôi tiếp xuống `(8, 8)`."
       ],
-      "solution": "import numpy as np\n\ndef _compute_out_dim(size_in: int, kernel_size: int, padding: int, stride: int) -> int:\n    if size_in <= 0 or kernel_size <= 0 or stride <= 0 or padding < 0:\n        raise ValueError(\"size_in, kernel_size, stride phải > 0 và padding phải >= 0.\")\n    out_dim = (size_in + 2 * padding - kernel_size) // stride + 1\n    if out_dim <= 0:\n        raise ValueError(\"Kích thước đầu ra <= 0; hãy kiểm tra lại kernel_size, stride, padding.\")\n    return out_dim\n\ndef conv2d_nchw(\n    X: np.ndarray,\n    W: np.ndarray,\n    b: np.ndarray | None = None,\n    stride: int = 1,\n    padding: int = 0,\n) -> np.ndarray:\n    x_arr = np.asarray(X, dtype=np.float64)\n    w_arr = np.asarray(W, dtype=np.float64)\n    if x_arr.ndim != 4 or w_arr.ndim != 4:\n        raise ValueError(\"X phải có 4 chiều (N, C_in, H, W_in) và W phải có 4 chiều (C_out, C_in, K_h, K_w).\")\n    n_batch, c_in, h_in, w_in = x_arr.shape\n    c_out, w_c_in, k_h, k_w = w_arr.shape\n    if n_batch == 0 or c_in == 0 or c_out == 0:\n        raise ValueError(\"Số lượng mẫu và số kênh phải lớn hơn 0.\")\n    if c_in != w_c_in:\n        raise ValueError(\"Số kênh đầu vào của X và W phải khớp nhau.\")\n    b_arr = None\n    if b is not None:\n        b_arr = np.asarray(b, dtype=np.float64)\n        if b_arr.shape != (c_out,):\n            raise ValueError(f\"bias b phải có dạng ({c_out},).\")\n    h_out = _compute_out_dim(h_in, k_h, padding, stride)\n    w_out = _compute_out_dim(w_in, k_w, padding, stride)\n    if padding > 0:\n        x_padded = np.pad(x_arr, ((0, 0), (0, 0), (padding, padding), (padding, padding)), mode=\"constant\", constant_values=0.0)\n    else:\n        x_padded = x_arr\n    out = np.zeros((n_batch, c_out, h_out, w_out), dtype=np.float64)\n    for oh in range(h_out):\n        hs = oh * stride\n        for ow in range(w_out):\n            ws = ow * stride\n            patch = x_padded[:, :, hs : hs + k_h, ws : ws + k_w]\n            out[:, :, oh, ow] = np.einsum(\"nchw,ochw->no\", patch, w_arr)\n    if b_arr is not None:\n        out += b_arr.reshape(1, c_out, 1, 1)\n    return out\n\ndef maxpool2d_nchw(\n    X: np.ndarray,\n    kernel_size: int = 2,\n    stride: int = 2,\n    padding: int = 0,\n) -> np.ndarray:\n    x_arr = np.asarray(X, dtype=np.float64)\n    if x_arr.ndim != 4 or x_arr.shape[0] == 0 or x_arr.shape[1] == 0:\n        raise ValueError(\"X phải là tensor 4 chiều khác rỗng (N, C, H, W).\")\n    n_batch, channels, h_in, w_in = x_arr.shape\n    h_out = _compute_out_dim(h_in, kernel_size, padding, stride)\n    w_out = _compute_out_dim(w_in, kernel_size, padding, stride)\n    if padding > 0:\n        x_padded = np.pad(x_arr, ((0, 0), (0, 0), (padding, padding), (padding, padding)), mode=\"constant\", constant_values=-np.inf)\n    else:\n        x_padded = x_arr\n    out = np.zeros((n_batch, channels, h_out, w_out), dtype=np.float64)\n    for oh in range(h_out):\n        hs = oh * stride\n        for ow in range(w_out):\n            ws = ow * stride\n            window = x_padded[:, :, hs : hs + kernel_size, ws : ws + kernel_size]\n            out[:, :, oh, ow] = np.max(window, axis=(2, 3))\n    return out",
+      "solution": "def trace_cnn_shapes() -> dict[str, object]:\n    return {\n        \"after_conv1\": (8, 16, 32, 32),\n        \"after_pool1\": (8, 16, 16, 16),\n        \"after_conv2\": (8, 32, 8, 8),\n        \"after_gap\": (8, 32, 1, 1),\n    }",
+      "explanation": "Nắm công thức $\\lfloor (H + 2P - K) / S \\rfloor + 1$ giúp xác định chính xác kích thước không gian từng tầng trước khi gọi `.forward()`.",
       "rubric": [
-        "Kiểm tra đầy đủ số chiều tensor, sự khớp nhau của số kênh đầu vào C_in, kích thước bias và tính hợp lệ của kích thước đầu ra.",
-        "Cài đặt chính xác tích chập 2D đa kênh (cộng dồn trên C_in, K_h, K_w) và đệm số 0 đúng hai trục không gian (H, W).",
-        "Cài đặt chính xác Max Pooling 2D độc lập theo kênh với đệm -np.inf, khớp đầu ra mẫu và đối chiếu đúng với PyTorch."
+        "Tính đúng số kênh `C` và kích thước `(H, W)` sau từng bước `Conv2d`, `MaxPool2d` và `AdaptiveAvgPool2d`."
+      ]
+    },
+    {
+      "id": "dl-14-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Thiết kế FlexibleAdaptiveCNN dùng Conv 1x1 và GAP",
+      "dataset": "Ảnh (2, 3, 28, 28) và (2, 3, 40, 40)",
+      "prompt": "Hoàn thiện lớp `FlexibleAdaptiveCNN(in_channels=3, num_classes=5)` gồm: `Conv2d(in_channels, 32, 3, padding=1, bias=False) -> BatchNorm2d(32) -> ReLU()`, nối tiếp bằng tích chập nén kênh `Conv2d(32, 16, kernel_size=1, bias=False) -> BatchNorm2d(16) -> ReLU()`, kết thúc bằng `AdaptiveAvgPool2d((1, 1))`, `torch.flatten(..., start_dim=1)` và `Linear(16, num_classes)` để chạy được trên cả ảnh 28x28 lẫn 40x40.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\nclass FlexibleAdaptiveCNN(nn.Module):\n    def __init__(self, in_channels: int = 3, num_classes: int = 5) -> None:\n        super().__init__()\n        # Định nghĩa self.backbone (có Conv 1x1 nén 32 -> 16 và GAP) và self.head\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        pass\n\ntorch.manual_seed(42)\nacnn = FlexibleAdaptiveCNN(in_channels=3, num_classes=5)\nacnn.eval()\nwith torch.no_grad():\n    o28 = acnn(torch.randn(2, 3, 28, 28))\n    o40 = acnn(torch.randn(2, 3, 40, 40))\nprint({\"out_28\": tuple(o28.shape), \"out_40\": tuple(o40.shape), \"params\": sum(p.numel() for p in acnn.parameters())})",
+      "sampleInput": "Ảnh 28x28 và 40x40 qua cùng mô hình FlexibleAdaptiveCNN",
+      "sampleOutput": "{'out_28': (2, 5), 'out_40': (2, 5), 'params': 1557}",
+      "hints": [
+        "Đặt `bias=False` ở các lớp `Conv2d` ngay trước `BatchNorm2d`.",
+        "Dùng `torch.flatten(self.backbone(x), start_dim=1)` trước `self.head`."
+      ],
+      "solution": "class FlexibleAdaptiveCNN(nn.Module):\n    def __init__(self, in_channels: int = 3, num_classes: int = 5) -> None:\n        super().__init__()\n        self.backbone = nn.Sequential(\n            nn.Conv2d(in_channels, 32, kernel_size=3, padding=1, bias=False),\n            nn.BatchNorm2d(32),\n            nn.ReLU(),\n            nn.Conv2d(32, 16, kernel_size=1, bias=False),\n            nn.BatchNorm2d(16),\n            nn.ReLU(),\n            nn.AdaptiveAvgPool2d((1, 1)),\n        )\n        self.head = nn.Linear(16, num_classes)\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        return self.head(torch.flatten(self.backbone(x), start_dim=1))",
+      "explanation": "Nhờ `Conv 1x1` nén chiều và `AdaptiveAvgPool2d((1, 1))`, mô hình chỉ tốn `1,557` tham số và tự động thích nghi cả ảnh 28x28 lẫn 40x40.",
+      "rubric": [
+        "Có đủ `Conv 3x3`, `Conv 1x1`, `BatchNorm2d` và `AdaptiveAvgPool2d((1, 1))`.",
+        "Dùng `torch.flatten(..., start_dim=1)` trước `Linear(16, num_classes)`."
+      ]
+    },
+    {
+      "id": "dl-14-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi layout NHWC, dtype uint8 và view(-1) gộp nhầm trục batch",
+      "dataset": "Batch ảnh NumPy (4, 16, 16, 3) kiểu uint8",
+      "prompt": "Đoạn code gợi ý mắc ba lỗi khi nhận ảnh `uint8` dạng `(N, H, W, C)` từ OpenCV/NumPy: truyền thẳng vào `Conv2d` (sai trục kênh), giữ kiểu `uint8` chưa chia `255.0`, và dùng `x.view(-1)` trước `Linear` làm gộp cả trục batch `N`. Hãy sửa `fixed_cnn_image_forward(img_nhwc_uint8)` để đổi sang `(N, C, H, W)` `float32` chia `255.0`, cho qua `Conv2d(3, 8, 3, padding=1, bias=False) -> BatchNorm2d(8) -> ReLU -> AdaptiveAvgPool2d((1, 1)) -> Flatten(start_dim=1) -> Linear(8, 4)` (seed `42`, `eval()` + `no_grad()`).",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\n\ndef fixed_cnn_image_forward(img_nhwc_uint8: np.ndarray) -> dict[str, object]:\n    # Chuyển (N, H, W, C) uint8 -> (N, C, H, W) float32 / 255.0 và dùng nn.Flatten(start_dim=1)\n    pass\n\nprint(fixed_cnn_image_forward(np.full((4, 16, 16, 3), 255, dtype=np.uint8)))",
+      "sampleInput": "Mảng uint8 (4, 16, 16, 3) giá trị 255",
+      "sampleOutput": "{'input_nchw_shape': (4, 3, 16, 16), 'logits_shape': (4, 4), 'input_max': 1.0}",
+      "hints": [
+        "Gọi `torch.from_numpy(img_nhwc_uint8).permute(0, 3, 1, 2).contiguous().float() / 255.0`.",
+        "Thay `view(-1)` bằng `nn.Flatten(start_dim=1)` để bảo toàn trục batch `4`."
+      ],
+      "solution": "def fixed_cnn_image_forward(img_nhwc_uint8: np.ndarray) -> dict[str, object]:\n    torch.manual_seed(42)\n    x_nchw = torch.from_numpy(img_nhwc_uint8).permute(0, 3, 1, 2).contiguous().float() / 255.0\n    net = nn.Sequential(\n        nn.Conv2d(3, 8, kernel_size=3, padding=1, bias=False),\n        nn.BatchNorm2d(8),\n        nn.ReLU(),\n        nn.AdaptiveAvgPool2d((1, 1)),\n        nn.Flatten(start_dim=1),\n        nn.Linear(8, 4),\n    )\n    net.eval()\n    with torch.no_grad():\n        logits = net(x_nchw)\n    return {\n        \"input_nchw_shape\": tuple(x_nchw.shape),\n        \"logits_shape\": tuple(logits.shape),\n        \"input_max\": float(x_nchw.max().item()),\n    }",
+      "explanation": "Đổi trục `.permute(0, 3, 1, 2)` đưa kênh `3` lên đúng vị trí thứ hai, chia `255.0` chuẩn hóa về `[0, 1]` và `Flatten(start_dim=1)` giữ nguyên batch size `4`.",
+      "rubric": [
+        "Đổi đúng thứ tự trục sang `(N, C, H, W)` và kiểu `float32` trong `[0, 1]`.",
+        "Giữ nguyên trục batch `N` bằng `nn.Flatten(start_dim=1)`."
+      ]
+    },
+    {
+      "id": "dl-14-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): DigitMLP vs DigitCNN trên ảnh gốc và ảnh dịch 1 pixel",
+      "dataset": "sklearn.datasets.load_digits (1,797 ảnh 8x8)",
+      "prompt": "Viết hàm `compare_mlp_vs_cnn_shift()` nạp `load_digits()`, đưa pixel về `[0, 1]` shape `(N, 1, 8, 8)`, tách `train_test_split(test_size=0.20, stratify=labels, random_state=42)`. Lần lượt huấn luyện (15 epochs, `batch_size=64, shuffle=True`, `AdamW(lr=5e-3, weight_decay=1e-3)`, `seed=42`) mô hình `'MLP'` (`Flatten(1) -> Linear(64, 48) -> ReLU -> Linear(48, 10)`) và `'CNN'` (`Conv2d(1, 12, 3, padding=1, bias=False) -> BN -> ReLU -> MaxPool2d(2) -> Conv2d(12, 24, 3, padding=1, bias=False) -> BN -> ReLU -> AdaptiveAvgPool2d((1, 1)) -> Flatten(1) -> Linear(24, 10)`). Đo Test Accuracy trên `X_te` gốc và `X_te_shift` dịch phải 1 pixel, trả về `{params, acc_orig, acc_shift_1px}`.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\nfrom sklearn.datasets import load_digits\nfrom sklearn.model_selection import train_test_split\nfrom torch.utils.data import DataLoader, TensorDataset\n\ndef compare_mlp_vs_cnn_shift() -> dict[str, dict[str, float]]:\n    # So sánh MLP và CNN trên tập Digits gốc và tập dịch 1 pixel\n    pass\n\nprint(compare_mlp_vs_cnn_shift())",
+      "sampleInput": "load_digits (8x8), 15 epochs AdamW",
+      "sampleOutput": "{'MLP': {'params': 3610, 'acc_orig': 0.9722, 'acc_shift_1px': 0.4694}, 'CNN': {'params': 3022, 'acc_orig': 0.975, 'acc_shift_1px': 0.9167}}",
+      "hints": [
+        "Tạo ảnh dịch phải 1 pixel bằng `X_te_shift = np.zeros_like(X_te); X_te_shift[:, :, :, 1:] = X_te[:, :, :, :-1]`.",
+        "Reset `torch.manual_seed(42)` ngay trước mỗi mô hình và dùng `DataLoader(..., batch_size=64, shuffle=True)`."
+      ],
+      "solution": "def compare_mlp_vs_cnn_shift() -> dict[str, dict[str, float]]:\n    digits = load_digits()\n    images = (digits.images / 16.0).astype(np.float32)[:, None, :, :]\n    labels = digits.target.astype(np.int64)\n    X_tr, X_te, y_tr, y_te = train_test_split(images, labels, test_size=0.20, stratify=labels, random_state=42)\n    X_te_shift = np.zeros_like(X_te)\n    X_te_shift[:, :, :, 1:] = X_te[:, :, :, :-1]\n    X_te_t, y_te_t = torch.from_numpy(X_te), torch.from_numpy(y_te)\n    X_shift_t = torch.from_numpy(X_te_shift)\n    criterion = nn.CrossEntropyLoss()\n    results: dict[str, dict[str, float]] = {}\n    def make_mlp() -> nn.Module:\n        return nn.Sequential(nn.Flatten(1), nn.Linear(64, 48), nn.ReLU(), nn.Linear(48, 10))\n    def make_cnn() -> nn.Module:\n        return nn.Sequential(\n            nn.Conv2d(1, 12, kernel_size=3, padding=1, bias=False), nn.BatchNorm2d(12), nn.ReLU(), nn.MaxPool2d(2),\n            nn.Conv2d(12, 24, kernel_size=3, padding=1, bias=False), nn.BatchNorm2d(24), nn.ReLU(),\n            nn.AdaptiveAvgPool2d((1, 1)), nn.Flatten(1), nn.Linear(24, 10),\n        )\n    for name, builder in [(\"MLP\", make_mlp), (\"CNN\", make_cnn)]:\n        torch.manual_seed(42)\n        loader = DataLoader(TensorDataset(torch.from_numpy(X_tr), torch.from_numpy(y_tr)), batch_size=64, shuffle=True)\n        model = builder()\n        opt = torch.optim.AdamW(model.parameters(), lr=5e-3, weight_decay=1e-3)\n        for _ in range(15):\n            model.train()\n            for bx, by in loader:\n                opt.zero_grad(set_to_none=True)\n                criterion(model(bx), by).backward()\n                opt.step()\n        model.eval()\n        with torch.no_grad():\n            acc_orig = float((model(X_te_t).argmax(dim=1) == y_te_t).float().mean().item())\n            acc_shift = float((model(X_shift_t).argmax(dim=1) == y_te_t).float().mean().item())\n        results[name] = {\"params\": sum(p.numel() for p in model.parameters()), \"acc_orig\": round(acc_orig, 4), \"acc_shift_1px\": round(acc_shift, 4)}\n    return results",
+      "explanation": "Với ít tham số hơn (`3,022` so với `3,610`), `CNN` đạt độ chính xác cao hơn trên ảnh gốc (`0.9750`) và vượt trội tuyệt đối khi dịch 1 pixel (`0.9167` so với `0.4694` của `MLP`).",
+      "rubric": [
+        "Chuẩn hóa và tách dữ liệu phân tầng khớp yêu cầu.",
+        "Đánh giá công bằng cả hai mô hình trên ảnh gốc và ảnh dịch 1 pixel trong `eval() + no_grad()`."
       ]
     }
   ],

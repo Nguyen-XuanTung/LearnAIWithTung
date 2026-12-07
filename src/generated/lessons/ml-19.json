@@ -1,158 +1,251 @@
 {
   "id": "ml-19",
   "slug": "hyperparameter-tuning",
-  "course": "machine-learning",
-  "order": 19,
-  "title": "Tìm kiếm siêu tham số",
-  "englishTitle": "Hyperparameter Tuning",
+  "course": "ml-advanced",
+  "order": 3,
+  "title": "Hyperparameter Optimization với Optuna",
+  "englishTitle": "Hyperparameter Optimization with Optuna",
   "difficulty": "intermediate",
-  "estimatedMinutes": 12,
+  "estimatedMinutes": 14,
   "prerequisites": [
+    "ml-14",
     "ml-18"
   ],
   "tags": [
-    "grid-search",
-    "random-search",
-    "optuna"
+    "optuna",
+    "tuning",
+    "cross-validation",
+    "pruning"
   ],
   "sources": [
-    "sklearn",
-    "gbdt-docs"
+    "gbdt-docs",
+    "sklearn"
+  ],
+  "libraries": [
+    "optuna",
+    "scikit-learn",
+    "lightgbm"
+  ],
+  "objectives": [
+    "Thiết kế không gian tìm kiếm hợp lý cho các siêu tham số thực sự có tác động.",
+    "Viết hàm mục tiêu Optuna chạy Cross-Validation trên tập train/dev và không chạm tập test.",
+    "Nhận biết dấu hiệu over-tuning và quyết định khi nào dừng tối ưu."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Tìm kiếm siêu tham số** là quy trình chọn các cấu hình đặt trước khi học như `C`, `gamma` của SVM hay `learning_rate`, `num_leaves` của GBDT nhằm tối đa hóa hiệu năng ngoài mẫu. Nó tránh bùng nổ chi phí của việc duyệt lưới mù quáng và ngăn lỗi rò rỉ do tinh chỉnh trực tiếp trên `X_test`.\n\nLuôn khóa kín `X_test` từ đầu và đánh giá cấu hình $\\lambda$ qua điểm Cross-Validation của `Pipeline` trên `X_train` (`ml-18`), sau đó refit trên toàn `X_train`. Với ngân sách $B$ thử nghiệm và vùng tối ưu chiếm tỷ lệ $p_0$ trên trục quan trọng, xác suất **Random Search** chạm trúng ít nhất một lần là:\n\n$$\nP(\\text{trúng ít nhất 1 lần}) = 1 - (1 - p_0)^B\n$$\n\nVới $B = 9$ và $p_0 = 0.20$, lưới $3 \\times 3$ chỉ thử 3 mốc mỗi trục nên dễ trượt vùng tối ưu, còn Random Search theo **log-uniform** thử 9 mốc phân biệt đạt xác suất trúng `86.58%`. **Optuna (`TPESampler`)** đi xa hơn bằng cách dùng lịch sử để tập trung vào vùng có tỷ số $\\ell(\\lambda)/g(\\lambda)$ cao.\n\n![So sánh Grid Search, Random Search và Optuna TPE](/diagrams/ml-19.svg)\n\n**Quan sát hình:** Lưới `3x3` (trái) chỉ thử `3` giá trị trên trục chính `lambda_1` nên trượt vùng tối ưu; `9` điểm ngẫu nhiên (giữa) trúng tới `86.58%`; Optuna TPE (phải) dồn các điểm cam vào vùng có `l(x) / g(x)` cao.\n\n| Chiến lược | Cơ chế tìm kiếm | Khi nào ưu tiên |\n| --- | --- | --- |\n| **`GridSearchCV`** | Duyệt hết tổ hợp lưới định sẵn | 1 đến 2 tham số rời rạc, chạy nhanh |\n| **`RandomizedSearchCV`** | Lấy mẫu độc lập theo `loguniform` | 3 đến 5 chiều liên tục, dễ song song |\n| **`Optuna` (`TPESampler`)** | Ước lượng lịch sử $\\ell(\\lambda)/g(\\lambda)$ | Mô hình nặng (GBDT, MLP), có nhánh điều kiện |\n\n**Khi nào dùng và ví dụ:** Luôn lấy mẫu `log-uniform` cho `C`, `gamma`, `learning_rate` và tránh chạy quá nhiều trial trên tập nhỏ để khỏi quá khớp điểm CV. Với ngân sách `36` lần thử trên `SVC` trong `ml-19.py` (`450` train / `150` test): baseline đạt `CV = 0.8982`, `GridSearchCV` đạt `0.9021` (`Test = 0.9215`), `RandomizedSearchCV` đạt `0.9084` (`Test = 0.9273`), và `Optuna` đạt `0.9153` (`Test = 0.9223`).",
-    "core": "## Tối ưu hai tầng, Random Search và lấy mẫu log-uniform\n\nVới tập huấn luyện $D_{\\text{train}}$ được chia thành $K$ fold $D_1, \\dots, D_K$ (tuyệt đối không chứa $D_{\\text{test}}$), bài toán chọn cấu hình siêu tham số $\\lambda^* \\in \\Lambda$ là tối ưu hóa hai tầng:\n\n$$\n\\lambda^* = \\arg\\max_{\\lambda \\in \\Lambda} \\bar{S}_{\\text{CV}}(\\lambda), \\qquad \\bar{S}_{\\text{CV}}(\\lambda) = \\frac{1}{K} \\sum_{k=1}^{K} M\\Big(A_\\lambda\\big(D_{\\text{train}} \\setminus D_k\\big),\\; D_k\\Big)\n$$\n\nSau khi chọn được $\\lambda^*$, ta huấn luyện lại (refit) `Pipeline` $A_{\\lambda^*}$ trên toàn bộ $D_{\\text{train}}$ rồi mới đánh giá đúng một lần trên $D_{\\text{test}}$. Ở đây $A_\\lambda(D_{\\text{train}} \\setminus D_k)$ là `Pipeline` gồm tiền xử lý và bộ ước lượng chỉ học trên $K - 1$ fold huấn luyện, với giả định dữ liệu phân tầng đúng tỷ lệ lớp (`StratifiedKFold`) và không chuẩn hóa trước khi tách fold.\n\nLý do **Random Search** thắng thế **Grid Search** nằm ở hình học không gian: với $p$ chiều và ngân sách $B$ lần chạy, lưới đều chỉ thử được $B^{1/p}$ mốc phân biệt trên mỗi trục, lãng phí ngân sách lặp lại trên trục kém nhạy. Nếu hiệu năng nhạy với một chiều quan trọng có vùng tối ưu chiếm tỷ lệ $p_0 \\in (0, 1)$, xác suất Random Search chạm ít nhất một lần là:\n\n$$\nP(\\text{trúng ít nhất 1 lần}) = 1 - (1 - p_0)^B\n$$\n\nVí dụ với $B = 9$ và $p_0 = 0.20$, lưới $3 \\times 3$ chỉ thử 3 giá trị trên trục chính nên có thể trượt hết, còn Random Search đạt xác suất trúng $1 - 0.8^9 = 0.8658$. Đồng thời, với các tham số dương trải rộng nhiều bậc độ lớn như $C \\in [a, b]$, ta lấy mẫu **log-uniform** ($u \\sim U(\\log_{10} a, \\log_{10} b)$, $\\lambda = 10^u$) để chia đều xác suất cho từng thập kỷ thay vì dồn `99%` mẫu vào $[1, 100]$ khi lấy mẫu tuyến tính trên $[0.01, 100]$.\n\n**Kiểm chứng tính tay Log-uniform, 3-fold CV và tỷ số TPE (`ml-19.py`):**\n- Lấy mẫu đều tuyến tính $C \\sim U(0.01, 100)$ cho xác suất rơi vào $[0.01, 1]$ chỉ là $\\frac{1 - 0.01}{100 - 0.01} = 0.0099$ (`< 1%`), còn log-uniform rút $u \\in \\{-0.5, 0.0, 1.5\\}$ trên $[-2, 2]$ cho $C \\in \\{0.3162, 1.0000, 31.6228\\}$, chia đúng `25%` cho mỗi thập kỷ.\n- Đánh giá 3 ứng viên bằng 3-fold CV trên $D_{\\text{train}}$ (ROC-AUC): $\\lambda^{(1)}: [0.78, 0.81, 0.79] \\implies 0.7933$; $\\lambda^{(2)}: [0.88, 0.90, 0.89] \\implies 0.8900$; $\\lambda^{(3)}: [0.82, 0.80, 0.81] \\implies 0.8100$. Ta chọn $\\lambda^* = \\lambda^{(2)}$ rồi refit trên toàn bộ $D_{\\text{train}}$.\n- Trong bước đề xuất của Optuna TPE, ứng viên vùng tốt có $\\ell(\\lambda_A) = 0.60, g(\\lambda_A) = 0.10 \\implies \\ell/g = 6.0000$, thắng áp đảo ứng viên vùng kém có $\\ell(\\lambda_B) = 0.15, g(\\lambda_B) = 0.45 \\implies \\ell/g = 0.3333$.\n\n## So sánh Grid Search, Random Search và Optuna TPE\n\n| Chiến lược | Cơ chế đề xuất cấu hình | Khi nào ưu tiên sử dụng | Nhược điểm cần lưu ý |\n| --- | --- | --- | --- |\n| **`GridSearchCV`** | Duyệt hết tích Descartes các mốc định sẵn | 1 đến 2 siêu tham số rời rạc, chạy nhanh | Bùng nổ tổ hợp $k^p$, lặp lãng phí giá trị ở trục kém nhạy |\n| **`RandomizedSearchCV`** | Rút ngẫu nhiên độc lập (nên dùng `loguniform`) | 3 đến 5 chiều liên tục, dễ chạy song song | Không tận dụng kết quả các trial trước đó |\n| **`Optuna` (`TPESampler`)** | Mô hình hóa $\\ell(\\lambda)/g(\\lambda)$ từ lịch sử trial | Mô hình nặng (GBDT, MLP), không gian có nhánh điều kiện | Dễ quá khớp điểm CV nếu chạy quá nhiều trial trên tập nhỏ |\n| **Nested CV** | Vòng trong chọn $\\lambda^*$, vòng ngoài ước lượng lỗi | Tập nhỏ cần đo trung thực chất lượng cả quy trình tuning | Tốn gấp $K_{\\text{outer}}$ lần chi phí huấn luyện |\n\n## So sánh thực nghiệm với Pipeline sạch\n\nĐoạn code dưới đây trích từ [ml-19.py](file:///c:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/machine-learning/ml-19.py) minh họa cách bọc `StandardScaler` vào `Pipeline` cho cả `RandomizedSearchCV` và `Optuna`:\n\n```python\ncv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\nbase_pipe = Pipeline([(\"scaler\", StandardScaler()), (\"clf\", SVC(random_state=42))])\n\nparam_dist = {\n    \"clf__C\": loguniform(1e-2, 2e2),\n    \"clf__gamma\": loguniform(5e-4, 2.0),\n    \"clf__kernel\": [\"rbf\", \"poly\"],\n}\nrandom_search = RandomizedSearchCV(\n    base_pipe, param_dist, n_iter=36, cv=cv, scoring=\"roc_auc\", random_state=42\n).fit(X_train, y_train)\n\ndef objective(trial: optuna.Trial) -> float:\n    pipe = Pipeline([\n        (\"scaler\", StandardScaler()),\n        (\"clf\", SVC(\n            kernel=trial.suggest_categorical(\"kernel\", [\"rbf\", \"poly\"]),\n            C=trial.suggest_float(\"C\", 1e-2, 2e2, log=True),\n            gamma=trial.suggest_float(\"gamma\", 5e-4, 2.0, log=True),\n            random_state=42,\n        )),\n    ])\n    return float(np.mean(cross_val_score(pipe, X_train, y_train, cv=cv, scoring=\"roc_auc\")))\n```\n\n- **Kết quả cùng ngân sách 36 cấu hình (`ml-19.py`, `450` train / `150` test)**: Baseline mặc định đạt `CV=0.8982` (`Test=0.9170`); `GridSearchCV` đạt `CV=0.9021` (`Test=0.9215`); `RandomizedSearchCV` đạt `CV=0.9084` (`Test=0.9273`); `Optuna` đạt `CV=0.9153` (`Test=0.9223`).\n- **Vì sao `CV` cao nhất chưa chắc thắng `Test` hữu hạn**: Optuna tìm ra điểm có `CV` cao nhất nhờ khai thác sâu lịch sử, nhưng trên tập test `150` mẫu vẫn có dao động lấy mẫu và hiện tượng tối ưu hơi sát điểm CV (**CV overfitting**).\n- **Nested CV kiểm định quy trình**: Chạy Nested CV `3 x 3` hoàn toàn trong `X_train` cho `0.8647 +/- 0.0145`, thấp hơn `0.9084` vì mỗi mô hình vòng trong chỉ học trên ~200 mẫu và đã loại bỏ thiên lệch lạc quan của bước chọn cấu hình.\n- **Tự refit khi dùng Optuna**: Khác `GridSearchCV`/`RandomizedSearchCV` (có sẵn `refit=True`), với Optuna bạn phải khởi tạo lại `Pipeline` với `study.best_params` và gọi `.fit(X_train, y_train)` trước khi kiểm tra `X_test`.\n\n## Quy trình chuẩn, phạm vi áp dụng và lỗi thường gặp\n\nQuy trình khép kín gồm sáu bước: (1) tách `X_test, y_test` phân tầng ngay từ đầu và khóa kín; (2) bọc `StandardScaler` cùng mọi bộ mã hóa vào `Pipeline`; (3) chọn phân phối `log-uniform` cho các tham số dương nhiều bậc độ lớn; (4) tìm cấu hình trên CV của `X_train`; (5) huấn luyện lại (`refit`) mô hình tốt nhất trên toàn bộ `X_train`; và (6) mở `X_test` đúng một lần ở bước cuối. Chọn `GridSearchCV` khi chỉ có $1$ đến $2$ tham số rời rạc chạy nhanh; chọn `RandomizedSearchCV` với `loguniform` cho $3$ đến $5$ chiều liên tục; dùng `Optuna` khi mỗi lần fit tốn thời gian hoặc không gian có nhánh điều kiện; và dùng Nested CV trên dữ liệu nhỏ cần đánh giá không thiên lệch cả quy trình tuning.\n\nTránh tuyệt đối bốn lỗi: (1) chọn siêu tham số dựa trên điểm `X_test` làm tập kiểm tra mất tính độc lập; (2) chuẩn hóa `StandardScaler` trước khi đưa vào `cross_val_score` gây rò rỉ thống kê giữa các fold; (3) lấy mẫu đều tuyến tính `uniform(1e-4, 1.0)` cho `learning_rate`, `C`, `gamma` khiến `90%` thử nghiệm dồn vào `[0.1, 1.0]`; và (4) chạy hàng nghìn trial Optuna trên tập nhỏ gây quá khớp vào cách chia fold hiện tại.",
-    "summary": "## Kiến thức cần nhớ\n\n- Khóa kín `X_test` từ đầu; mọi tìm kiếm siêu tham số chỉ thực hiện trên `X_train` qua Validation hoặc Cross-Validation, sau đó refit trên toàn bộ `X_train`.\n- Bọc toàn bộ tiền xử lý trong `Pipeline` bên trong vòng CV để ngăn rò rỉ thống kê giữa các fold.\n- `RandomizedSearchCV` dùng `loguniform` thử được nhiều giá trị phân biệt hơn lưới đều trên cùng ngân sách và bao phủ đều mọi thập kỷ.\n- Optuna (`TPESampler`) dùng lịch sử thử nghiệm để tập trung khai thác vùng hứa hẹn, nhưng cần ngân sách vừa phải và theo dõi độ lệch chuẩn giữa các fold.",
-    "deep": "## Đào sâu: Cơ chế TPE (Tree-structured Parzen Estimator) và Nested CV\n\nKhác với tối ưu hóa Bayes cổ điển dùng Gaussian Process để ước lượng trực tiếp $p(s \\mid \\lambda)$ (đắt đỏ $O(B^3)$ khi số thử nghiệm $B$ lớn và khó xử lý tham số điều kiện), **TPE** mô hình hóa phân phối ngược $p(\\lambda \\mid s)$ bằng cách chia các thử nghiệm đã chạy tại ngưỡng phân vị $\\gamma_{\\text{TPE}} \\in (0, 1)$ của điểm số $s^*$:\n\n$$\np(\\lambda \\mid s) = \\begin{cases} \\ell(\\lambda) & \\text{nếu } s \\ge s^* \\text{ (nhóm cấu hình tốt)} \\\\ g(\\lambda) & \\text{nếu } s < s^* \\text{ (nhóm cấu hình còn lại)} \\end{cases}\n$$\n\nHai mật độ $\\ell(\\lambda)$ và $g(\\lambda)$ được ước lượng phi tham số bằng cửa sổ Parzen (KDE). Khi đặt $\\gamma_{\\text{TPE}} = P(s \\ge s^*)$, hàm kỳ vọng cải thiện **Expected Improvement (EI)** tỷ lệ nghịch với biểu thức chứa $g(\\lambda)/\\ell(\\lambda)$:\n\n$$\n\\text{EI}_{s^*}(\\lambda) \\propto \\left(\\gamma_{\\text{TPE}} + \\frac{g(\\lambda)}{\\ell(\\lambda)}(1 - \\gamma_{\\text{TPE}})\\right)^{-1} \\implies \\lambda_{\\text{next}} = \\arg\\max_{\\lambda} \\frac{\\ell(\\lambda)}{g(\\lambda)}\n$$\n\nTrực giác cực kỳ gọn: ứng viên tốt nhất là điểm vừa có xác suất xuất hiện cao trong nhóm đỉnh $\\ell(\\lambda)$ vừa có xác suất thấp trong nhóm kém $g(\\lambda)$ (ví dụ trong `ml-19.py`, cặp có tỷ số $0.60/0.10 = 6.0$ thắng áp đảo $0.15/0.45 = 0.3333$).\n\nKhi báo cáo hiệu năng cho tập dữ liệu nhỏ (chỉ vài trăm mẫu) mà việc chọn $\\lambda^*$ trên một bộ CV duy nhất vẫn có nguy cơ quá khớp vào tập kiểm định, **Nested Cross-Validation** lồng một vòng `inner CV` để tìm $\\lambda^{*(k)}$ riêng cho từng tập train vòng ngoài, rồi mới đánh giá mô hình đó trên fold `outer CV` hoàn toàn chưa chạm tới. Điểm trung bình trên `outer CV` đo đúng khả năng tổng quát hóa của cả thuật toán lẫn quy trình tinh chỉnh.\n\n## Tài liệu tham khảo\n\n- scikit-learn developers (nguồn `sklearn`), *Tuning the hyper-parameters of an estimator* (`GridSearchCV`, `RandomizedSearchCV`, `Nested versus non-nested cross-validation`).\n- Optuna developers (nguồn `gbdt-docs`), *Optuna Documentation: A hyperparameter optimization framework* (`TPESampler`, `suggest_float(..., log=True)`).\n- James Bergstra, Yoshua Bengio (2012), *Random Search for Hyper-Parameter Optimization*, Journal of Machine Learning Research (JMLR 13)."
+    "quick": "## Bài toán thực tế\n\nKhi triển khai `LightGBM` cho bài toán dự đoán rời bỏ khách hàng (`datasets/telecom_churn.csv`), cấu hình mặc định (`num_leaves=31, learning_rate=0.08`) dễ bị quá khớp trên `640` mẫu huấn luyện, làm điểm `CV ROC-AUC` chỉ đạt `0.7802`. Nếu dùng `GridSearchCV` vét cạn qua 7 siêu tham số (`n_estimators`, `learning_rate`, `num_leaves`, `min_child_samples`, `subsample`, `colsample_bytree`, `reg_lambda`), ngay cả thử 4 mốc mỗi chiều cũng cần $4^7 = 16,384$ lần huấn luyện. **Optuna** giải quyết bài toán này bằng lấy mẫu **TPE (Tree-structured Parzen Estimator)** học từ lịch sử các trial trước, kết hợp **Pruning** cắt sớm những cấu hình kém ngay giữa vòng lặp `StratifiedKFold` CV.\n\n## Lý thuyết đủ dùng\n\nQuá trình tối ưu siêu tham số $\\lambda^* \\in \\Lambda$ là bài toán tối ưu hai tầng trên tập phát triển $D_{\\text{dev}}$ (khóa kín hoàn toàn $D_{\\text{test}}$ ngay từ đầu):\n\n$$\n\\lambda^* = \\arg\\max_{\\lambda \\in \\Lambda} \\frac{1}{K}\\sum_{k=1}^{K} M\\!\\left(A_\\lambda(D_{\\text{dev}} \\setminus D_k),\\; D_k\\right)\n$$\n\nTrong đó $A_\\lambda$ là cả một **`Pipeline`** gồm tiền xử lý (`SimpleImputer`, `OneHotEncoder`) và mô hình (`LGBMClassifier`) chỉ được `fit` bên trong tập train của từng fold $k$.\n\n![So sánh Grid Search, Random Search và Optuna TPE trong tìm kiếm siêu tham số trên Validation CV](/diagrams/ml-19.svg)\n\n**Quan sát hình:** Ở khối 1, lưới `3x3` chỉ thử được 3 giá trị phân biệt trên trục chính $\\lambda_1$ nên dễ trượt vùng tối ưu hẹp. Ở khối 2, Random Search thử 9 mốc độc lập trên mọi trục (theo thang logarit cho các tham số như `learning_rate`), nâng xác suất trúng vùng tối ưu chiếm $20\\%$ lên $1 - 0.8^9 = 86.58\\%$. Ở khối 3, **Optuna TPE** sau vài trial thăm dò ban đầu sẽ ước lượng tỷ số mật độ $\\ell(\\lambda) / g(\\lambda)$ giữa nhóm trial điểm cao ($\\ell$) và nhóm điểm thấp ($g$) để tập trung đề xuất cấu hình mới vào vùng hứa hẹn nhất.\n\n**Đầu vào và đầu ra:** Đầu vào của `study.optimize(objective, n_trials=...)` là hàm mục tiêu nhận đối tượng `trial` gợi ý siêu tham số và trả về điểm CV trung bình; đầu ra là `study.best_params` và `study.best_value` dùng để refit một `Pipeline` mới trên toàn bộ `X_dev` trước khi kiểm tra `X_test`.\n\n**Thiết kế không gian tìm kiếm và Pruning đúng cách:**\n- **Ưu tiên tham số tác động mạnh và dùng `log=True` cho thang logarit:** `learning_rate` (`0.004 - 0.30, log=True`), `reg_lambda` (`1e-3 - 15.0, log=True`), `num_leaves` (`4 - 63`), `min_child_samples` (`5 - 55`), `n_estimators` (`40 - 260`), `subsample` và `colsample_bytree` (`0.60 - 1.0`).\n- **Pruning giữa các fold CV:** Trong vòng lặp `for step, (tr_idx, val_idx) in enumerate(cv.split(X_dev, y_dev))`, sau mỗi fold ta gọi `trial.report(running_mean, step=step)` và kiểm tra `if trial.should_prune(): raise optuna.TrialPruned()`. **`MedianPruner`** sẽ ngắt sớm những trial có trung bình tạm thời thấp hơn trung vị các trial trước tại cùng bước `step`.\n- **Tránh over-tuning (CV overfitting):** Khi dữ liệu nhỏ (`< 1,000` mẫu), chạy hàng trăm hoặc hàng nghìn trial Optuna có thể khiến bộ tham số \"ăn may\" khớp chặt vào đúng cách chia 5 fold hiện tại mà không cải thiện trên `Test`.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Khi tối ưu các mô hình có nhiều siêu tham số liên tục hoặc phân nhánh điều kiện như LightGBM, XGBoost, CatBoost, mạng neural, hoặc khi mỗi lần huấn luyện tốn thời gian nên cần cắt sớm bằng Pruner.\n- **Không nên dùng:** Khi chỉ cần chọn `1` đến `2` giá trị rời rạc chạy siêu nhanh (dùng `GridSearchCV`), hoặc khi chạy hàng nghìn trial trên tập vài trăm mẫu không có chiến lược kiểm soát quá khớp.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `optuna` ([tài liệu](https://optuna.readthedocs.io/)) | Tối ưu siêu tham số Bayesian TPE và cắt sớm trial kém | `create_study`, `TPESampler`, `MedianPruner`, `trial.suggest_*`, `trial.report`, `trial.should_prune`, `TrialPruned` | Hàm `objective(trial)` -> `study.best_params` | Quên đặt `seed` ở `TPESampler(seed=42)` làm kết quả không tái lập; quên refit mô hình với `best_params` trên toàn `X_dev` | `RandomizedSearchCV` khi muốn song song đơn giản |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/grid_search.html)) | Đóng gói `Pipeline`, chạy `StratifiedKFold` và đối chiếu `RandomizedSearchCV` | `Pipeline`, `ColumnTransformer`, `StratifiedKFold`, `RandomizedSearchCV`, `roc_auc_score` | `(X_dev, y_dev)` -> điểm CV trung bình | Tiền xử lý (`SimpleImputer`, `StandardScaler`) bên ngoài `Pipeline` gây leakage giữa các fold CV | Tự viết vòng lặp CV khi dùng Optuna Pruning |\n| `lightgbm` ([tài liệu](https://lightgbm.readthedocs.io/)) | Mô hình GBDT mục tiêu cần tối ưu siêu tham số | `LGBMClassifier` | Ma trận đặc trưng -> xác suất | Đặt `subsample` mà quên `subsample_freq=1` khiến LightGBM bỏ qua bagging theo dòng | `XGBClassifier`, `CatBoostClassifier` |\n\n## Workflow thực tế\n\nQuy trình tối ưu siêu tham số bằng Optuna an toàn tuyệt đối gồm 6 bước:\n\n1. **Khóa kín `X_test, y_test` từ đầu:** Chia `80/20` phân tầng trên `datasets/telecom_churn.csv` (`Dev = 640`, `Test = 160`). Cấm tuyệt đối mọi hàm mục tiêu hay bộ chọn tham số nhìn thấy `X_test`.\n2. **Thiết lập Baseline trước khi tune:** Đo điểm 5-fold CV và `Test` của cấu hình mặc định để có mốc đối chiếu thực chất.\n3. **Đóng gói `Pipeline` bên trong từng fold CV:** Đảm bảo `SimpleImputer` và `OneHotEncoder` chỉ `fit` trên 4/5 dữ liệu `tr_idx` và biến đổi trên 1/5 `val_idx` để không rò rỉ thống kê giữa các fold.\n4. **Thiết kế không gian tìm kiếm cô đọng và bật `MedianPruner`:** Dùng `log=True` cho `learning_rate`, `reg_lambda`; báo cáo running mean sau mỗi fold để cắt tỉa cấu hình tệ.\n5. **Chạy ngân sách vừa phải và theo dõi bão hòa:** Trên `640` mẫu, ngân sách `25 - 40` trial là hợp lý; đối chiếu điểm CV theo các mốc ngân sách (`10`, `20`, `30`) để phát hiện sớm over-tuning.\n6. **Refit một lần trên 100% `X_dev` và kiểm tra `X_test`:** Khởi tạo `Pipeline` với `study.best_params`, gọi `.fit(X_dev, y_dev)` rồi đánh giá duy nhất một lần trên `X_test`.",
+    "summary": "## Tổng kết nhanh\n\n- **Khi nào dùng:** Tối ưu siêu tham số cho GBDT, SVM, MLP khi không gian tìm kiếm từ 3 chiều trở lên hoặc có tham số liên tục trải rộng nhiều bậc độ lớn.\n- **Chống test leakage:** Khóa kín `X_test` trước khi chạy `study.optimize`; toàn bộ `StratifiedKFold` CV và `Pipeline` tiền xử lý chỉ chạy trên `X_dev`.\n- **Thiết kế không gian tìm kiếm:** Luôn bật `log=True` cho `learning_rate` và hệ số phạt `reg_lambda`/`C`; tránh đặt dải tìm kiếm vô lý như `num_leaves=500` trên tập dưới `1,000` mẫu.\n- **Pruning trong CV:** Kết hợp `trial.report(running_mean, step=fold)` và `trial.should_prune()` với `MedianPruner` giúp loại sớm trial yếu ngay ở các fold đầu.\n- **Cảnh giác over-tuning:** Không chạy hàng nghìn trial trên tập dữ liệu nhỏ; khi `CV` tiếp tục nhích lên nhẹ nhưng `Test` đi ngang hoặc giảm, hãy dừng tối ưu hoặc dùng Nested CV kiểm chứng.",
+    "practice": "## Giải thích code mẫu theo khối\n\nScript mẫu đầy đủ tại [ml-19.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/ml-advanced/ml-19.py) chạy trên `datasets/telecom_churn.csv` và kiểm chứng toàn bộ quy trình Optuna sạch leakage:\n\n1. **Khối chuẩn bị và Pipeline (`load_and_split_churn`, `build_lgbm_pipeline`):** Tách `80/20` phân tầng ra `X_dev (640)` và `X_test (160)`. Hàm `build_lgbm_pipeline` đóng gói `SimpleImputer(strategy=\"median\")` cho 5 cột số và `OneHotEncoder(handle_unknown=\"ignore\")` cho 2 cột phân loại đi trước `LGBMClassifier`.\n2. **Khối Optuna + `MedianPruner` (`run_optuna_study`):** Định nghĩa `objective(trial)` tối ưu 7 siêu tham số then chốt của LightGBM trong vòng lặp 5-fold `StratifiedKFold`. Sau mỗi fold, tính trung bình `ROC-AUC` tích lũy rồi báo cho `MedianPruner(n_startup_trials=5, n_warmup_steps=0)` để ném `optuna.TrialPruned()` ngay nếu cấu hình đó kém hơn trung vị lịch sử.\n3. **Khối đối chiếu và Refit (`compare_tuning_strategies`):** Chạy tuần tự 3 chiến lược trên cùng `X_dev` và cùng `StratifiedKFold`: Baseline mặc định, `RandomizedSearchCV` (`30` trial) và `Optuna` (`30` trial). Khác với `RandomizedSearchCV` có `refit=True` tự động, sau `study.optimize` ta chủ động gọi `build_lgbm_pipeline(**study.best_params).fit(X_dev, y_dev)` trước khi đo `X_test`.\n4. **Khối kiểm tra Over-tuning (`demonstrate_overtuning_and_leakage`):** Tái lập lại mô hình tốt nhất theo từng mốc ngân sách `10`, `20`, `30` trial hoàn thành để quan sát độ lệch giữa `best_cv_auc` và `test_auc`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/ml-advanced/ml-19.py` trên `datasets/telecom_churn.csv` (`Dev = 640`, `Test = 160`), kết quả thực tế ghi nhận được:\n\n1. **Hiệu quả cắt tỉa của `MedianPruner`:**\n   - Trong ngân sách `30` trial của Optuna, `24` trial chạy đủ 5 fold và `6` trial yếu bị cắt tỉa sớm (`Pruned`), tiết kiệm thời gian thử nghiệm mà vẫn tìm ra cấu hình tối ưu mới.\n2. **So sánh Baseline vs RandomizedSearchCV vs Optuna:**\n   - `Baseline LGBM`: `CV ROC-AUC = 0.7802`, `Test ROC-AUC = 0.8838`, `Test LogLoss = 0.4022`.\n   - `RandomizedSearchCV (30)`: `CV ROC-AUC = 0.8098`, `Test ROC-AUC = 0.8745`, `Test LogLoss = 0.3845`.\n   - `Optuna TPE + Pruner (30)`: nâng `CV ROC-AUC` lên `0.8210` (`+0.0408` so với Baseline), `Test ROC-AUC = 0.8590`, `Test LogLoss = 0.4074`.\n   - Cấu hình Optuna tìm được ưu tiên điều chuẩn rất mạnh trên tập dữ liệu nhỏ: `num_leaves = 5`, `min_child_samples = 35`, `learning_rate = 0.01939`, `n_estimators = 212`, `subsample = 0.76911`, `colsample_bytree = 0.6051`.\n3. **Diễn giải bài học Over-tuning & dao động tập Test nhỏ:**\n   - Khi theo dõi theo ngân sách: ở `10` trial (`best_cv_auc = 0.8140`, `test_auc = 0.8646`), lên `20` trial (`best_cv_auc = 0.8181`, `test_auc = 0.8579`), và `30` trial (`best_cv_auc = 0.8210`, `test_auc = 0.8590`).\n   - Điều này minh họa hai hiện tượng quan trọng: (1) trên tập `Test` chỉ có `160` mẫu (`~42` ca churn), điểm một lần chia ngẫu nhiên dao động tự nhiên tới `+-0.03` nên Baseline may mắn đạt `0.8838` trên `Test` dù bị đánh giá yếu trên 5-fold `CV` (`0.7802`); (2) khi tăng ngân sách từ `10` lên `30` trial, điểm `CV` vẫn nhích dần từ `0.8140` lên `0.8210` nhưng điểm `Test` đã bão hòa quanh `0.86`, báo hiệu ngưỡng dừng hợp lý trước khi sa vào over-tuning vào bộ 5 fold cố định.\n\n## AI Coding Practice\n\nPrompt giao việc chuẩn cho AI coding assistant triển khai Optuna không rò rỉ:\n\n```text\nTôi có file datasets/telecom_churn.csv (các cột số [tenure_months, monthly_fee, usage_gb, support_tickets, is_vip], cột phân loại [contract_type, payment_method], mục tiêu churn).\nHãy viết script Python dùng optuna, lightgbm và scikit-learn:\n1. Tách phân tầng Dev (80%) và Test (20%) với random_state=42 và KHÔNG dùng Test trong quá trình tuning.\n2. Viết hàm build_lgbm_pipeline(**params) đóng gói SimpleImputer và OneHotEncoder bên trong Pipeline.\n3. Tạo hàm mục tiêu Optuna chạy StratifiedKFold(n_splits=5) trên X_dev, gợi ý n_estimators, learning_rate (log=True), num_leaves, min_child_samples, subsample, colsample_bytree, reg_lambda (log=True), có gọi trial.report và trial.should_prune() với MedianPruner.\n4. Chạy 30 trials với TPESampler(seed=42), in số trial hoàn thành vs pruned, refit mô hình với study.best_params trên toàn bộ X_dev và đối chiếu với Baseline trên X_test.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Bộ tiền xử lý (`SimpleImputer`, `OneHotEncoder`, `StandardScaler`) có nằm hoàn toàn bên trong `Pipeline` được fit lại ở từng fold CV không?\n- [ ] Hàm `objective(trial)` có tuyệt đối không tham chiếu `X_test` hay `y_test` (kể cả làm `eval_set` cho Early Stopping) không?\n- [ ] `learning_rate` và `reg_lambda` có bật `log=True` khi lấy mẫu trên nhiều bậc độ lớn không?\n- [ ] Sau `study.optimize`, code có khởi tạo mô hình với `study.best_params` và `.fit(X_dev, y_dev)` trước khi đánh giá `X_test` không?\n- [ ] Nếu dùng `MedianPruner`, `trial.report(score, step=step)` có báo cáo cùng một thang đo nhất quán (ví dụ `running_mean` của `roc_auc`) tại mỗi `step` không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nKhác với tối ưu Gaussian Process cổ điển tốn $O(N^3)$ theo số trial $N$, **TPE (Tree-structured Parzen Estimator)** mô hình hóa phân phối điều kiện $p(\\lambda \\mid s)$ thay vì $p(s \\mid \\lambda)$ bằng cách chọn ngưỡng phân vị $\\gamma$ (mặc định `10% - 25%` trial tốt nhất có điểm vượt $s^*$) và tách lịch sử thành hai ước lượng mật độ hạt nhân:\n\n$$\np(\\lambda \\mid s) = \\begin{cases} \\ell(\\lambda) & \\text{if } s \\ge s^* \\\\ g(\\lambda) & \\text{if } s < s^* \\end{cases}, \\qquad \\mathrm{EI}_{s^*}(\\lambda) \\propto \\left(\\gamma + \\frac{g(\\lambda)}{\\ell(\\lambda)}(1 - \\gamma)\\right)^{-1}\n$$\n\nDo đó cực đại hóa **Expected Improvement (EI)** tương đương với chọn cấu hình $\\lambda$ tối đa hóa tỷ số $\\ell(\\lambda) / g(\\lambda)$: xuất hiện nhiều trong nhóm tốt $\\ell$ và hiếm trong nhóm tệ $g$.\n\nKhi thực hiện **Nested Cross-Validation** để đánh giá độ trung thực của chính quy trình tuning trên tập dữ liệu nhỏ, ta tách một vòng ngoài $K_{\\text{outer}}$ và chạy toàn bộ `study.optimize` bên trong vòng trong $K_{\\text{inner}}$ trên từng tập huấn luyện vòng ngoài. Điều này giúp triệt tiêu **thiên lệch lạc quan của việc chọn mô hình** (winner's curse) khi điểm CV đơn lẻ được dùng vừa để chọn siêu tham số vừa để báo cáo hiệu năng.\n\n## Tài liệu chính thức và tham khảo\n\n- Preferred Networks (`gbdt-docs`), *Optuna Documentation: `TPESampler`, `MedianPruner` và Pruning API* tại https://optuna.readthedocs.io/.\n- James Bergstra et al. (2011), *Algorithms for Hyper-Parameter Optimization* (NeurIPS 2011, thuật toán TPE).\n- scikit-learn Developers (`sklearn`), *3.2 Tuning the hyper-parameters of an estimator (`RandomizedSearchCV`, Nested CV)*."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Tối ưu hai tầng, Random Search và lấy mẫu log-uniform",
-        "id": "toi-uu-hai-tang-random-search-va-lay-mau-log-uniform"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "So sánh Grid Search, Random Search và Optuna TPE",
-        "id": "so-sanh-grid-search-random-search-va-optuna-tpe"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "So sánh thực nghiệm với Pipeline sạch",
-        "id": "so-sanh-thuc-nghiem-voi-pipeline-sach"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình chuẩn, phạm vi áp dụng và lỗi thường gặp",
-        "id": "quy-trinh-chuan-pham-vi-ap-dung-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Cơ chế TPE (Tree-structured Parzen Estimator) và Nested CV",
-        "id": "dao-sau-co-che-tpe-tree-structured-parzen-estimator-va-nested-cv"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 389,
-    "coreWords": 1171,
-    "deepWords": 357,
-    "defaultWords": 1560,
-    "totalWords": 1917,
-    "quickMinutes": 4,
-    "coreMinutes": 11
+    "quickWords": 1016,
+    "summaryWords": 153,
+    "practiceWords": 643,
+    "deepWords": 267,
+    "defaultWords": 1169,
+    "totalWords": 2079,
+    "quickMinutes": 8,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-19.svg",
   "quizzes": [
     {
       "id": "ml-19-q1",
       "type": "single_choice",
-      "question": "Với cùng ngân sách $B = 25$ lần đánh giá trên hai siêu tham số liên tục $(\\lambda_1, \\lambda_2)$ trong đó chỉ $\\lambda_1$ ảnh hưởng mạnh đến điểm validation, vì sao Random Search thường vượt trội hơn Grid Search $5 \\times 5$?",
+      "question": "Khi khai báo không gian tìm kiếm Optuna cho `learning_rate` trong khoảng `[0.004, 0.30]` và `reg_lambda` trong `[1e-3, 15.0]`, vì sao bắt buộc đặt `log=True`?",
       "options": [
-        "Grid Search luôn bị rò rỉ dữ liệu từ tập Test vào tập Train, còn Random Search thì không",
-        "Random Search tự động tính đạo hàm bậc hai của điểm validation theo siêu tham số",
-        "Random Search giảm số fold của Cross-Validation xuống còn 1 fold nên chạy nhanh gấp 5 lần",
-        "Random Search thử được 25 giá trị phân biệt trên trục $\\lambda_1$, còn lưới $5 \\times 5$ chỉ thử được 5 giá trị phân biệt và lặp lại 5 lần trên mỗi giá trị đó"
+        "Để Optuna bỏ qua các giá trị lớn hơn `0.1`",
+        "Để Optuna tự động tắt `MedianPruner` trong lúc chạy",
+        "Vì `TPESampler` không hỗ trợ `suggest_float` không có `log=True`",
+        "Để chia đều xác suất thăm dò qua mọi bậc độ lớn thay vì dồn quá `90%` mẫu vào đoạn `[0.03, 0.30]`"
       ],
       "correctAnswer": 3,
-      "explanation": "Lưới $5 \\times 5$ chỉ thử được $5$ mốc phân biệt trên $\\lambda_1$ (mỗi mốc lặp $5$ lần), còn Random Search thử đủ $25$ giá trị khác nhau nên dễ chạm vùng tối ưu."
+      "explanation": "Nếu lấy mẫu tuyến tính đều trên `[0.004, 0.30]`, vùng `[0.004, 0.03]` chỉ chiếm chưa tới `9%` chiều dài đoạn dù chứa các `learning_rate` tốt nhất. Đặt `log=True` giúp phân bổ đều theo thập kỷ."
     },
     {
       "id": "ml-19-q2",
-      "type": "code_output",
-      "question": "Đoạn code NumPy sau mô phỏng cách chuyển đổi từ mẫu đều trên trục logarit sang không gian gốc của siêu tham số $C$ và tính xác suất ít nhất 1 trong 4 lần thử ngẫu nhiên rơi vào vùng tối ưu chiếm $25\\%$ miền tìm kiếm. Kết quả in ra là gì?\n```python\nimport numpy as np\n\nu = np.array([-2.0, -0.5, 0.0, 1.5])\nc_vals = np.power(10.0, u)\np_hit = 1.0 - (1.0 - 0.25) ** 4\nprint(np.round(c_vals, 4).tolist(), round(p_hit, 4))\n```",
-      "options": [
-        "[0.01, 0.3162, 1.0, 31.6228] 0.6836",
-        "[0.01, 0.5, 1.0, 15.0] 0.75",
-        "[0.01, 0.3162, 1.0, 31.6228] 0.3164",
-        "[-2.0, -0.5, 0.0, 1.5] 0.6836"
-      ],
-      "correctAnswer": 0,
-      "explanation": "Lũy thừa cơ số $10$ của `u` là `[0.01, 0.3162, 1.0, 31.6228]`. Xác suất ít nhất một lần trúng trong 4 lần rút độc lập là $1 - (1 - 0.25)^4 = 1 - 0.3164 = 0.6836$."
+      "type": "true_false",
+      "question": "Sau khi `study.optimize(objective, n_trials=30)` kết thúc, đối tượng `study` đã tự động lưu sẵn mô hình được `fit` trên toàn bộ `X_dev` để gọi thẳng `study.predict(X_test)` giống `RandomizedSearchCV`.",
+      "correctAnswer": false,
+      "explanation": "Sai. Khác với `RandomizedSearchCV(refit=True)`, Optuna chỉ lưu `study.best_params` và `study.best_value`; người dùng bắt buộc tự khởi tạo lại `Pipeline` với `study.best_params` rồi gọi `.fit(X_dev, y_dev)` trước khi đánh giá `X_test`."
     },
     {
       "id": "ml-19-q3",
-      "type": "true_false",
-      "question": "Nếu ta chỉ gọi `model.fit(X_train, y_train)` trong quá trình huấn luyện nhưng lại dùng điểm đánh giá trên `X_test, y_test` để chọn ra cặp $(C, \\gamma)$ tốt nhất và báo cáo chính điểm `X_test` đó làm kết quả tổng quát hóa, quy trình này vẫn hoàn toàn hợp lệ vì trọng số mô hình không học từ `X_test`.",
-      "correctAnswer": false,
-      "explanation": "Sai. Dùng điểm `X_test` để chọn siêu tham số làm thông tin tập kiểm tra rò rỉ vào quyết định chọn mô hình, khiến kết quả báo cáo bị lạc quan giả tạo."
+      "type": "single_choice",
+      "question": "Trong vòng lặp `StratifiedKFold` bên trong hàm `objective(trial)` của Optuna, cách dùng `MedianPruner` nào dưới đây là hợp lệ?",
+      "options": [
+        "Gọi `trial.report(running_mean_auc, step=fold_idx)` sau mỗi fold và ném `raise optuna.TrialPruned()` nếu `trial.should_prune()` đúng",
+        "Đo điểm trên `X_test` ở fold đầu tiên rồi truyền vào `trial.report`",
+        "Chỉ gọi `trial.should_prune()` sau khi đã chạy xong tất cả 5 fold",
+        "Tăng `n_startup_trials=1000` khi tổng số trial là `30`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Báo cáo trung bình tích lũy sau mỗi fold (`step=0..4`) cho phép `MedianPruner` cắt sớm các cấu hình có điểm tạm thời dưới trung vị sau `n_startup_trials` đầu tiên, tiết kiệm đáng kể chi phí huấn luyện."
     },
     {
       "id": "ml-19-q4",
-      "type": "single_choice",
-      "question": "Trong thuật toán TPE (`TPESampler`) của Optuna, hai hàm mật độ $\\ell(\\lambda)$ và $g(\\lambda)$ đóng vai trò gì khi đề xuất cấu hình siêu tham số mới $\\lambda$?",
+      "type": "code_output",
+      "question": "Với ngân sách $B = 9$ thử nghiệm ngẫu nhiên độc lập, nếu vùng siêu tham số tối ưu trên trục chính chiếm tỷ lệ $p_0 = 0.25$, xác suất tìm trúng ít nhất một lần là bao nhiêu?\n```python\np0, B = 0.25, 9\nprob = 1.0 - (1.0 - p0) ** B\nprint(round(prob * 100, 2))\n```",
       "options": [
-        "$\\ell(\\lambda)$ là hàm mất mát trên tập Train và $g(\\lambda)$ là gradient bậc một theo siêu tham số $\\lambda$",
-        "$\\ell(\\lambda)$ ước lượng phân bố các cấu hình cho kết quả tốt nhất và $g(\\lambda)$ ước lượng phân bố các cấu hình còn lại; Optuna ưu tiên ứng viên cực đại hóa tỷ số $\\ell(\\lambda) / g(\\lambda)$",
-        "$\\ell(\\lambda)$ đo thời gian chạy của mô hình và $g(\\lambda)$ đo dung lượng RAM tiêu thụ",
-        "$\\ell(\\lambda)$ là cận dưới và $g(\\lambda)$ là cận trên của lưới Grid Search"
+        "25.0",
+        "92.49",
+        "75.0",
+        "99.22"
       ],
       "correctAnswer": 1,
-      "explanation": "TPE chia lịch sử trial thành nhóm tốt $\\ell(\\lambda)$ và nhóm còn lại $g(\\lambda)$, rồi chọn ứng viên cực đại hóa $\\ell(\\lambda)/g(\\lambda)$ (tức cực đại hóa Expected Improvement)."
+      "explanation": "`1 - (1 - 0.25)^9 = 1 - 0.75^9 = 1 - 0.07508 = 0.9249` hay `92.49%`."
     }
   ],
   "exercises": [
     {
       "id": "ml-19-ex1",
-      "title": "Tìm kiếm siêu tham số SVC trên Validation CV không rò rỉ tập Test",
-      "prompt": "Viết hàm `tune_svc_on_cv(X_train, y_train, X_test, param_candidates, n_splits=5, random_state=42)` bằng `scikit-learn`. Hàm cần: (1) kiểm tra `X_train` shape `(n, d)` khác rỗng, `X_test` shape `(m, d)` khác rỗng có cùng `d`, `y_train` shape `(n,)` có ít nhất 2 lớp, `n_splits >= 2`, `param_candidates` khác rỗng và mỗi phần tử có `'C' > 0`, `'gamma' > 0` (ném `ValueError` nếu vi phạm); (2) dùng `StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)` và `Pipeline([('scaler', StandardScaler()), ('clf', SVC(kernel='rbf', C=..., gamma=..., random_state=random_state))])` để đánh giá từng ứng viên bằng `cross_val_score(..., scoring='roc_auc')` hoàn toàn trên `(X_train, y_train)` mà không chạm tới `X_test`; (3) chọn cấu hình có điểm CV ROC-AUC trung bình cao nhất, refit `Pipeline` đó trên toàn bộ `(X_train, y_train)` rồi tính `decision_function(X_test)`; (4) trả về từ điển gồm `best_params`, `best_cv_auc` (làm tròn 4 chữ số), `cv_scores` (danh sách điểm trung bình từng ứng viên làm tròn 4 chữ số) và `test_scores` (danh sách giá trị `decision_function` làm tròn 4 chữ số).",
-      "starterCode": "import numpy as np\nfrom sklearn.datasets import make_classification\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\n\ndef tune_svc_on_cv(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_test: np.ndarray,\n    param_candidates: list[dict[str, float]],\n    n_splits: int = 5,\n    random_state: int = 42,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\nX, y = make_classification(n_samples=240, n_features=8, n_informative=5, n_redundant=1, weights=[0.7, 0.3], random_state=42)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)\ncandidates = [\n    {\"C\": 0.1, \"gamma\": 0.1},\n    {\"C\": 1.0, \"gamma\": 0.05},\n    {\"C\": 10.0, \"gamma\": 0.05},\n    {\"C\": 50.0, \"gamma\": 0.01},\n]\nresult = tune_svc_on_cv(X_tr, y_tr, X_te, candidates, n_splits=5, random_state=42)\ntest_auc = round(float(roc_auc_score(y_te, result[\"test_scores\"])), 4)\nprint(\"Best params:\", result[\"best_params\"])\nprint(\"CV AUCs:\", result[\"cv_scores\"])\nprint(\"Best CV AUC:\", result[\"best_cv_auc\"], \"| Hold-out Test AUC:\", test_auc)",
-      "sampleInput": "X_tr=(180, 8), X_te=(60, 8), 4 candidates (C, gamma), n_splits=5, random_state=42",
-      "sampleOutput": "Best params: {'C': 50.0, 'gamma': 0.01}\nCV AUCs: [0.898, 0.9025, 0.9171, 0.936]\nBest CV AUC: 0.936 | Hold-out Test AUC: 0.9206",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Đánh giá thiết kế hàm mục tiêu Optuna trong CV",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đọc đoạn code Optuna dưới đây và trả về dictionary 4 khóa từ `analyze_optuna_design()`:\n1. `'leakage_safe'`: Bool cho biết hàm `objective` có tránh test leakage và fold leakage không.\n2. `'log_scale_params'`: Danh sách tên các tham số đang dùng thang logarit (`list[str]`).\n3. `'pruner_used'`: Tên lớp Pruner đang được cấu hình.\n4. `'post_study_required_step'`: Chuỗi nêu rõ bước bắt buộc phải làm ngay sau `study.optimize(...)` trước khi đo trên `X_test`.",
+      "starterCode": "# Đoạn code cần đọc:\n# def objective(trial):\n#     lr = trial.suggest_float(\"learning_rate\", 0.01, 0.25, log=True)\n#     reg = trial.suggest_float(\"reg_lambda\", 1e-3, 10.0, log=True)\n#     leaves = trial.suggest_int(\"num_leaves\", 6, 35)\n#     fold_scores = []\n#     for step, (tr_i, va_i) in enumerate(cv.split(X_dev, y_dev)):\n#         pipe = build_lgbm_pipeline(learning_rate=lr, reg_lambda=reg, num_leaves=leaves)\n#         pipe.fit(X_dev.iloc[tr_i], y_dev.iloc[tr_i])\n#         fold_scores.append(roc_auc_score(y_dev.iloc[va_i], pipe.predict_proba(X_dev.iloc[va_i])[:, 1]))\n#         trial.report(float(np.mean(fold_scores)), step=step)\n#         if trial.should_prune(): raise optuna.TrialPruned()\n#     return float(np.mean(fold_scores))\n# study = optuna.create_study(direction=\"maximize\", sampler=TPESampler(seed=42), pruner=MedianPruner(n_startup_trials=5))\n\ndef analyze_optuna_design() -> dict:\n    return {\n        \"leakage_safe\": None,\n        \"log_scale_params\": [],\n        \"pruner_used\": \"\",\n        \"post_study_required_step\": \"\",\n    }\n\nprint(analyze_optuna_design())",
+      "sampleInput": "Đoạn code Optuna dùng Pipeline trong StratifiedKFold và MedianPruner",
+      "sampleOutput": "{'leakage_safe': True, 'log_scale_params': ['learning_rate', 'reg_lambda'], 'pruner_used': 'MedianPruner', 'post_study_required_step': 'Khởi tạo mô hình mới với study.best_params và gọi .fit(X_dev, y_dev) trước khi đánh giá X_test.'}",
       "hints": [
-        "Kiểm tra đầy đủ shape của `X_train`, `y_train`, `X_test`, số lớp của `y_train >= 2`, `n_splits >= 2`, `param_candidates` khác rỗng và giá trị `C`, `gamma` đều dương.",
-        "Khởi tạo `StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)` và bọc `StandardScaler()` cùng `SVC(kernel='rbf', ...)` trong `Pipeline` trước khi truyền vào `cross_val_score(..., scoring='roc_auc')` chỉ trên `(X_train, y_train)`.",
-        "Sau khi tìm được `best_params` có điểm CV trung bình cao nhất, tạo lại `Pipeline` với `best_params`, gọi `.fit(X_train, y_train)` rồi mới gọi `.decision_function(X_test)` để lấy `test_scores`."
+        "Kiểm tra xem `objective` chỉ sử dụng `X_dev, y_dev` và bọc tiền xử lý trong `build_lgbm_pipeline` hay không.",
+        "Tìm các lệnh `suggest_float(..., log=True)`.",
+        "Optuna không tự refit mô hình cuối cùng trên toàn tập `X_dev`."
       ],
-      "solution": "import numpy as np\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\n\ndef tune_svc_on_cv(\n    X_train: np.ndarray,\n    y_train: np.ndarray,\n    X_test: np.ndarray,\n    param_candidates: list[dict[str, float]],\n    n_splits: int = 5,\n    random_state: int = 42,\n) -> dict[str, object]:\n    X_tr = np.asarray(X_train, dtype=np.float64)\n    y_tr = np.asarray(y_train)\n    X_te = np.asarray(X_test, dtype=np.float64)\n\n    if X_tr.ndim != 2 or X_te.ndim != 2 or y_tr.ndim != 1:\n        raise ValueError(\"X_train và X_test phải là mảng 2 chiều, y_train phải là mảng 1 chiều.\")\n    if X_tr.shape[0] == 0 or X_te.shape[0] == 0:\n        raise ValueError(\"X_train và X_test không được rỗng.\")\n    if X_tr.shape[0] != y_tr.shape[0]:\n        raise ValueError(\"Số mẫu của X_train phải khớp với độ dài y_train.\")\n    if X_tr.shape[1] != X_te.shape[1]:\n        raise ValueError(\"Số đặc trưng của X_train và X_test phải bằng nhau.\")\n    if len(np.unique(y_tr)) < 2:\n        raise ValueError(\"y_train phải có ít nhất 2 lớp phân biệt.\")\n    if n_splits < 2:\n        raise ValueError(\"n_splits phải >= 2.\")\n    if not param_candidates:\n        raise ValueError(\"param_candidates không được rỗng.\")\n\n    cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)\n    cv_scores = []\n    best_idx = 0\n    best_score = -np.inf\n\n    for idx, cand in enumerate(param_candidates):\n        if \"C\" not in cand or \"gamma\" not in cand:\n            raise ValueError(\"Mỗi cấu hình phải có khóa 'C' và 'gamma'.\")\n        c_val = float(cand[\"C\"])\n        g_val = float(cand[\"gamma\"])\n        if c_val <= 0.0 or g_val <= 0.0:\n            raise ValueError(\"C và gamma phải > 0.\")\n\n        pipe = Pipeline([\n            (\"scaler\", StandardScaler()),\n            (\"clf\", SVC(kernel=\"rbf\", C=c_val, gamma=g_val, random_state=random_state)),\n        ])\n        fold_scores = cross_val_score(pipe, X_tr, y_tr, cv=cv, scoring=\"roc_auc\", n_jobs=1)\n        mean_score = float(np.mean(fold_scores))\n        cv_scores.append(round(mean_score, 4))\n\n        if mean_score > best_score:\n            best_score = mean_score\n            best_idx = idx\n\n    best_params = {\n        \"C\": float(param_candidates[best_idx][\"C\"]),\n        \"gamma\": float(param_candidates[best_idx][\"gamma\"]),\n    }\n    final_pipe = Pipeline([\n        (\"scaler\", StandardScaler()),\n        (\"clf\", SVC(kernel=\"rbf\", C=best_params[\"C\"], gamma=best_params[\"gamma\"], random_state=random_state)),\n    ])\n    final_pipe.fit(X_tr, y_tr)\n    test_scores = final_pipe.decision_function(X_te)\n\n    return {\n        \"best_params\": best_params,\n        \"best_cv_auc\": round(float(best_score), 4),\n        \"cv_scores\": cv_scores,\n        \"test_scores\": np.round(test_scores, 4).tolist(),\n    }",
+      "solution": "def analyze_optuna_design() -> dict:\n    return {\n        \"leakage_safe\": True,\n        \"log_scale_params\": [\"learning_rate\", \"reg_lambda\"],\n        \"pruner_used\": \"MedianPruner\",\n        \"post_study_required_step\": \"Khởi tạo mô hình mới với study.best_params và gọi .fit(X_dev, y_dev) trước khi đánh giá X_test.\",\n    }",
+      "explanation": "Hàm mục tiêu đặt toàn bộ `Pipeline` vào từng fold trên `X_dev` và tuyệt đối không chạm `X_test`, sử dụng thang log cho `learning_rate` và `reg_lambda`, đồng thời cần bước refit thủ công sau khi kết thúc `study.optimize`.",
       "rubric": [
-        "Kiểm tra đầy đủ điều kiện biên đầu vào (shape, độ dài khớp, số lớp >= 2, n_splits >= 2, param_candidates hợp lệ) và ném ValueError.",
-        "Đặt StandardScaler và SVC vào Pipeline trong cross_val_score hoàn toàn trên X_train, tuyệt đối không rò rỉ X_test vào quá trình chọn siêu tham số.",
-        "Chọn đúng cấu hình tốt nhất theo điểm CV ROC-AUC trung bình, refit trên toàn bộ X_train và trả về đúng định dạng kết quả."
+        "Xác nhận đúng tính an toàn chống leakage.",
+        "Liệt kê đúng 2 tham số dùng log=True và tên MedianPruner.",
+        "Nêu đúng bước refit trên X_dev sau khi tối ưu."
+      ]
+    },
+    {
+      "id": "ml-19-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tối ưu HistGradientBoostingClassifier bằng Optuna + MedianPruner",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Hoàn thiện hàm `tune_histgb_with_optuna(df)` trên `datasets/telecom_churn.csv` (`X_dev 80% / X_test 20%`, đồng bộ `pd.Categorical` từ `X_dev`):\n1. Thiết kế không gian tìm kiếm trong 5-fold `StratifiedKFold(shuffle=True, random_state=42)` gồm: `max_iter` `[60, 220]`, `learning_rate` `[0.01, 0.20]` (`log=True`), `max_leaf_nodes` `[7, 35]`, `min_samples_leaf` `[8, 40]` và `l2_regularization` `[1e-3, 10.0]` (`log=True`).\n2. Dùng `TPESampler(seed=42)` và `MedianPruner(n_startup_trials=4, n_warmup_steps=1)` với `n_trials=12`, có báo cáo `trial.report(mean_auc, step)` sau mỗi fold.\n3. Refit mô hình với `study.best_params` trên toàn bộ `X_dev` và trả về `best_cv_auc` và `test_roc_auc`.",
+      "starterCode": "import numpy as np\nimport optuna\nimport pandas as pd\nfrom sklearn.ensemble import HistGradientBoostingClassifier\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, train_test_split\n\noptuna.logging.set_verbosity(optuna.logging.WARNING)\n\ndef tune_histgb_with_optuna(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(tune_histgb_with_optuna(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'best_cv_auc': 0.8131, 'test_roc_auc': 0.8602}",
+      "hints": [
+        "Đặt `categorical_features='from_dtype'` và `random_state=42` cho mọi `HistGradientBoostingClassifier`.",
+        "Trong vòng lặp `enumerate(cv.split(X_dev, y_dev))`, cộng dồn `fold_aucs` rồi gọi `trial.report(float(np.mean(fold_aucs)), step=step)` và kiểm tra `trial.should_prune()`.",
+        "Sau `study.optimize`, refit `HistGradientBoostingClassifier(**study.best_params, categorical_features='from_dtype', random_state=42).fit(X_dev, y_dev)`."
+      ],
+      "solution": "def tune_histgb_with_optuna(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    for col in [\"contract_type\", \"payment_method\"]:\n        cats = sorted(X_dev[col].dropna().unique().tolist())\n        X_dev[col] = pd.Categorical(X_dev[col], categories=cats)\n        X_test[col] = pd.Categorical(X_test[col], categories=cats)\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    def objective(trial: optuna.Trial) -> float:\n        params = {\n            \"max_iter\": trial.suggest_int(\"max_iter\", 60, 220),\n            \"learning_rate\": trial.suggest_float(\"learning_rate\", 0.01, 0.20, log=True),\n            \"max_leaf_nodes\": trial.suggest_int(\"max_leaf_nodes\", 7, 35),\n            \"min_samples_leaf\": trial.suggest_int(\"min_samples_leaf\", 8, 40),\n            \"l2_regularization\": trial.suggest_float(\"l2_regularization\", 1e-3, 10.0, log=True),\n            \"categorical_features\": \"from_dtype\",\n            \"random_state\": 42,\n        }\n        fold_aucs = []\n        for step, (tr_i, val_i) in enumerate(cv.split(X_dev, y_dev)):\n            clf = HistGradientBoostingClassifier(**params).fit(X_dev.iloc[tr_i], y_dev.iloc[tr_i])\n            fold_aucs.append(float(roc_auc_score(y_dev.iloc[val_i], clf.predict_proba(X_dev.iloc[val_i])[:, 1])))\n            trial.report(float(np.mean(fold_aucs)), step=step)\n            if trial.should_prune():\n                raise optuna.TrialPruned()\n        return float(np.mean(fold_aucs))\n    study = optuna.create_study(direction=\"maximize\", sampler=optuna.samplers.TPESampler(seed=42), pruner=optuna.pruners.MedianPruner(n_startup_trials=4, n_warmup_steps=1))\n    study.optimize(objective, n_trials=12, show_progress_bar=False)\n    best_clf = HistGradientBoostingClassifier(**study.best_params, categorical_features=\"from_dtype\", random_state=42).fit(X_dev, y_dev)\n    return {\"best_cv_auc\": round(float(study.best_value), 4), \"test_roc_auc\": round(float(roc_auc_score(y_test, best_clf.predict_proba(X_test)[:, 1])), 4)}",
+      "explanation": "Đưa cả quá trình CV và Pruning vào trong hàm mục tiêu trên `X_dev` rồi mới refit cho phép tìm được cấu hình `HistGradientBoostingClassifier` đạt `CV ROC-AUC = 0.8131` và `Test ROC-AUC = 0.8602`.",
+      "rubric": [
+        "Sử dụng log=True cho learning_rate và l2_regularization.",
+        "Triển khai đúng trial.report và TrialPruned trong vòng lặp CV.",
+        "Refit mô hình tốt nhất trên X_dev trước khi đánh giá X_test."
+      ]
+    },
+    {
+      "id": "ml-19-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 2 lỗi Leakage trong script Optuna cho LogisticRegression",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code dưới đây mắc 2 lỗi rò rỉ nghiêm trọng: (1) fit `StandardScaler` trước trên toàn `X_dev` bên ngoài CV, và (2) đánh giá `objective` trực tiếp bằng `roc_auc_score` trên `X_test`. Hãy viết lại hàm `fixed_optuna_logreg_cv(df)` bọc `ColumnTransformer(SimpleImputer+StandardScaler, OneHotEncoder)` bên trong `Pipeline`, tối ưu `C` trong `[1e-3, 50.0]` (`log=True`, `n_trials=15`, `TPESampler(seed=42)`) bằng 5-fold `StratifiedKFold` trên `X_dev`, rồi refit và trả về `best_cv_auc`, `test_roc_auc`.",
+      "starterCode": "# CẢNH BÁO: CODE BỊ LEAKAGE CỐ Ý\nimport numpy as np\nimport optuna\nimport pandas as pd\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split\n\noptuna.logging.set_verbosity(optuna.logging.WARNING)\n\n# Buggy:\n# X_dev_sc = scaler.fit_transform(X_dev_num)\n# def objective(trial):\n#     clf = LogisticRegression(C=trial.suggest_float('C', 1e-3, 50.0, log=True)).fit(X_dev_sc, y_dev)\n#     return roc_auc_score(y_test, clf.predict_proba(X_test_sc)[:, 1])\n\ndef fixed_optuna_logreg_cv(df: pd.DataFrame) -> dict[str, float]:\n    # Viết bản sửa sạch leakage tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_optuna_logreg_cv(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'best_cv_auc': 0.839, 'test_roc_auc': 0.8432}",
+      "hints": [
+        "Đưa cả `SimpleImputer(strategy='median')`, `StandardScaler()` và `OneHotEncoder(handle_unknown='ignore', sparse_output=False)` vào `ColumnTransformer` bên trong `Pipeline`.",
+        "Trong `objective(trial)`, gọi `cross_val_score(pipe, X_dev, y_dev, cv=cv, scoring='roc_auc')`.",
+        "Refit `Pipeline` với `study.best_params['C']` trên `(X_dev, y_dev)` rồi đo `X_test` một lần cuối."
+      ],
+      "solution": "from sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fixed_optuna_logreg_cv(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    def make_pipe(c_val: float) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(C=c_val, max_iter=1000, random_state=42))])\n    def objective(trial: optuna.Trial) -> float:\n        c_val = trial.suggest_float(\"C\", 1e-3, 50.0, log=True)\n        return float(np.mean(cross_val_score(make_pipe(c_val), X_dev, y_dev, cv=cv, scoring=\"roc_auc\")))\n    study = optuna.create_study(direction=\"maximize\", sampler=optuna.samplers.TPESampler(seed=42))\n    study.optimize(objective, n_trials=15, show_progress_bar=False)\n    best_pipe = make_pipe(float(study.best_params[\"C\"])).fit(X_dev, y_dev)\n    return {\"best_cv_auc\": round(float(study.best_value), 4), \"test_roc_auc\": round(float(roc_auc_score(y_test, best_pipe.predict_proba(X_test)[:, 1])), 4)}",
+      "explanation": "Đưa `ColumnTransformer` vào `Pipeline` giúp `StandardScaler` và `SimpleImputer` tự học trên 4/5 dữ liệu mỗi fold, còn việc khóa `X_test` khỏi `objective` giữ điểm `Test ROC-AUC = 0.8432` hoàn toàn trung thực.",
+      "rubric": [
+        "Đặt tiền xử lý vào trong Pipeline chạy bên trong cross_val_score.",
+        "Không để X_test xuất hiện trong hàm objective.",
+        "Refit đúng tham số tốt nhất trên X_dev."
+      ]
+    },
+    {
+      "id": "ml-19-ex4",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện kết quả): Nâng cấp CV ROC-AUC của LightGBM bằng Optuna",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Baseline `LGBMClassifier(n_estimators=100, learning_rate=0.08, num_leaves=31)` trên `X_dev` (`80%` của `telecom_churn.csv`, `5`-fold `StratifiedKFold`) chỉ đạt `CV ROC-AUC = 0.7802`. Hãy dùng Optuna (`15` trials, `TPESampler(seed=42)`) tối ưu 4 tham số `n_estimators [50, 220]`, `learning_rate [0.01, 0.20] (log=True)`, `num_leaves [5, 31]` và `min_child_samples [12, 45]` để nâng `CV ROC-AUC` vượt ngưỡng `0.81`, rồi refit trên `X_dev` và trả về `baseline_cv_auc`, `tuned_cv_auc`, `test_roc_auc`.",
+      "starterCode": "import lightgbm as lgb\nimport numpy as np\nimport optuna\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\n\noptuna.logging.set_verbosity(optuna.logging.WARNING)\n\ndef improve_lgbm_with_optuna(df: pd.DataFrame) -> dict[str, float]:\n    # Tối ưu siêu tham số trên X_dev và trả về 3 chỉ số so sánh\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(improve_lgbm_with_optuna(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'baseline_cv_auc': 0.7802, 'tuned_cv_auc': 0.8169, 'test_roc_auc': 0.8589}",
+      "hints": [
+        "Giữ cùng `cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` cho cả baseline lẫn Optuna.",
+        "Truyền `random_state=42, n_jobs=1, verbose=-1` vào `LGBMClassifier`.",
+        "Sau khi kết thúc 15 trial, refit `Pipeline` với `study.best_params` trên `(X_dev, y_dev)`."
+      ],
+      "solution": "def improve_lgbm_with_optuna(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    def make_pipe(**kw) -> Pipeline:\n        prep = ColumnTransformer([(\"num\", SimpleImputer(strategy=\"median\"), num_cols), (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), cat_cols)])\n        return Pipeline([(\"prep\", prep), (\"clf\", lgb.LGBMClassifier(random_state=42, n_jobs=1, verbose=-1, **kw))])\n    base_cv = float(np.mean(cross_val_score(make_pipe(n_estimators=100, learning_rate=0.08, num_leaves=31), X_dev, y_dev, cv=cv, scoring=\"roc_auc\")))\n    def objective(trial: optuna.Trial) -> float:\n        pipe = make_pipe(\n            n_estimators=trial.suggest_int(\"n_estimators\", 50, 220),\n            learning_rate=trial.suggest_float(\"learning_rate\", 0.01, 0.20, log=True),\n            num_leaves=trial.suggest_int(\"num_leaves\", 5, 31),\n            min_child_samples=trial.suggest_int(\"min_child_samples\", 12, 45),\n        )\n        return float(np.mean(cross_val_score(pipe, X_dev, y_dev, cv=cv, scoring=\"roc_auc\")))\n    study = optuna.create_study(direction=\"maximize\", sampler=optuna.samplers.TPESampler(seed=42))\n    study.optimize(objective, n_trials=15, show_progress_bar=False)\n    best_pipe = make_pipe(**study.best_params).fit(X_dev, y_dev)\n    return {\"baseline_cv_auc\": round(base_cv, 4), \"tuned_cv_auc\": round(float(study.best_value), 4), \"test_roc_auc\": round(float(roc_auc_score(y_test, best_pipe.predict_proba(X_test)[:, 1])), 4)}",
+      "explanation": "Chỉ cần 15 trial có chủ đích vào các tham số điều chỉnh độ phức tạp lá (`num_leaves`, `min_child_samples`, `learning_rate`), `CV ROC-AUC` tăng mạnh từ `0.7802` lên `0.8169`.",
+      "rubric": [
+        "Đo cùng CV splitter cho baseline và Optuna.",
+        "Thiết kế không gian tìm kiếm thu hẹp độ phức tạp phù hợp dữ liệu bảng 640 dòng.",
+        "Nâng rõ rệt tuned_cv_auc so với baseline."
       ]
     }
   ],

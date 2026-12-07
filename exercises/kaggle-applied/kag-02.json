@@ -1,0 +1,133 @@
+{
+  "lessonId": "kag-02",
+  "quizzes": [
+    {
+      "id": "kag-02-q1",
+      "type": "single_choice",
+      "question": "Khi chạy thí nghiệm thêm đặc trưng mới `ChurnFeatureEngineer` trên `telecom_churn.csv` (`kag-02.py`), mô hình nào hưởng lợi rõ rệt nhất về `OOF ROC-AUC`?",
+      "options": [
+        "Không mô hình nào thay đổi `OOF ROC-AUC`",
+        "`DummyClassifier` tăng từ `0.50` lên `0.85`",
+        "`XGBoost` giảm xuống `0.50`",
+        "`LightGBM` nhảy từ `0.8037` lên `0.8249` (`+0.0212`) vì các biến tỷ lệ `fee_per_gb`, `tickets_per_month` giúp cây quyết định tách nhánh trực diện thay vì phải xấp xỉ đường chéo"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Cây quyết định chia song song theo từng trục tọa độ nên khó tự tạo các biến tỷ lệ như `monthly_fee / usage_gb`. Đưa thẳng biến tỷ lệ miền vào giúp `LightGBM` cải thiện `+0.0212` AUC."
+    },
+    {
+      "id": "kag-02-q2",
+      "type": "single_choice",
+      "question": "Khi tính `pair_te` (Smoothed Target Encoding) và `pair_freq` (Frequency Encoding) cho cặp tương tác `contract__payment`, vì sao phải chạy vòng lặp 5-fold nội bộ ngay bên trong `ChurnFeatureEngineer.fit_transform()`?",
+      "options": [
+        "Để nhãn của một mẫu trong train fold không bị tính vào chính giá trị `pair_te` của nó, ngăn chặn rò rỉ nhãn nội bộ",
+        "Để biến kiểu dữ liệu từ `float32` thành `float64`",
+        "Để tăng gấp 5 lần dung lượng RAM của `DataFrame`",
+        "Để loại bỏ bước `transform()` trên tập Validation và Test"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Nếu tính Target Encoding trên toàn bộ train fold rồi gán lại cho chính train fold đó, mẫu dương sẽ có giá trị TE cao hơn giả tạo so với mẫu âm, làm mô hình overfit mạnh lên cột TE."
+    },
+    {
+      "id": "kag-02-q3",
+      "type": "true_false",
+      "question": "Việc ép kiểu an toàn các cột số thực sang `float32`, số nguyên nhỏ sang `int8/int32` và cột chuỗi ít giá trị duy nhất sang `category` trong `kag-02.py` giúp giảm `82.97%` dung lượng RAM của DataFrame (`65.69 KB -> 11.19 KB`).",
+      "correctAnswer": true,
+      "explanation": "Đúng. Downcast kiểu dữ liệu là kỹ thuật chuẩn để xử lý bảng lớn trên Kaggle/Colab có RAM giới hạn mà không làm sai lệch mô hình."
+    },
+    {
+      "id": "kag-02-q4",
+      "type": "code_output",
+      "question": "Đoạn code hòa trộn xác suất OOF từ 2 mô hình sau in ra kết quả nào?\n```python\nimport numpy as np\np_lr = np.array([0.80, 0.20, 0.60])\np_lgb = np.array([0.60, 0.40, 0.80])\nw = [0.7, 0.3]\nblend = w[0] * p_lr + w[1] * p_lgb\nprint([round(float(x), 2) for x in blend])\n```",
+      "options": [
+        "[0.70, 0.30, 0.70]",
+        "[0.74, 0.26, 0.66]",
+        "[0.66, 0.34, 0.74]",
+        "[1.40, 0.60, 1.40]"
+      ],
+      "correctAnswer": 1,
+      "explanation": "`0.7*0.8 + 0.3*0.6 = 0.74`, `0.7*0.2 + 0.3*0.4 = 0.26`, `0.7*0.6 + 0.3*0.8 = 0.66`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "kag-02-ex1",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Tối ưu bộ nhớ DataFrame bằng downcast kiểu dữ liệu",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `downcast_dataframe_ram(df)` tạo bản sao `df.copy()`, ép cột float sang `np.float32`, cột integer sang `np.int8` nếu nằm trong `[-128, 127]` (ngược lại `np.int32`), và cột object/string sang `'category'` nếu tỷ lệ giá trị duy nhất `< 0.5`. Trả về dictionary gồm `before_kb`, `after_kb`, `saved_pct` (làm tròn 2 chữ số).",
+      "starterCode": "import numpy as np\nimport pandas as pd\n\ndef downcast_dataframe_ram(df: pd.DataFrame) -> dict[str, float]:\n    # Tối ưu RAM DataFrame và đo phần trăm tiết kiệm\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(downcast_dataframe_ram(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'before_kb': 65.69, 'after_kb': 11.19, 'saved_pct': 82.97}",
+      "hints": [
+        "Đo dung lượng thực bằng `float(df.memory_usage(deep=True).sum())`.",
+        "Kiểm tra kiểu với `pd.api.types.is_float_dtype`, `pd.api.types.is_integer_dtype`, và `isinstance(col.dtype, pd.StringDtype)` hoặc `dtype == object`."
+      ],
+      "solution": "def downcast_dataframe_ram(df: pd.DataFrame) -> dict[str, float]:\n    before = float(df.memory_usage(deep=True).sum())\n    work = df.copy()\n    for col in work.columns:\n        if pd.api.types.is_float_dtype(work[col]):\n            work[col] = work[col].astype(np.float32)\n        elif pd.api.types.is_integer_dtype(work[col]):\n            c_min, c_max = work[col].min(), work[col].max()\n            work[col] = work[col].astype(np.int8 if (c_min >= -128 and c_max <= 127) else np.int32)\n        elif work[col].dtype == object or isinstance(work[col].dtype, pd.StringDtype):\n            if work[col].nunique() / max(len(work), 1) < 0.5:\n                work[col] = work[col].astype(\"category\")\n    after = float(work.memory_usage(deep=True).sum())\n    return {\"before_kb\": round(before / 1024.0, 2), \"after_kb\": round(after / 1024.0, 2), \"saved_pct\": round(100.0 * (before - after) / before, 2)}",
+      "explanation": "Thao tác downcast giảm dung lượng từ `65.69 KB` xuống `11.19 KB` (`82.97%` RAM), đặc biệt hữu ích khi làm việc với bảng hàng triệu dòng trên Google Colab.",
+      "rubric": [
+        "Không sửa trực tiếp DataFrame gốc truyền vào.",
+        "Ép đúng `float32`, `int8/int32` và `category` rồi đo bằng `memory_usage(deep=True)`."
+      ]
+    },
+    {
+      "id": "kag-02-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Frequency Encoding an toàn không dùng dữ liệu Validation",
+      "dataset": "Mảng danh mục train_cats và val_cats",
+      "prompt": "Viết hàm `oof_frequency_encoding_fold(train_cats, val_cats)` kiểm tra hai danh sách không rỗng (ném `ValueError` nếu rỗng), chỉ tính tần suất tương đối `count / len(train_cats)` từ `train_cats`, rồi ánh xạ sang `val_cats` (danh mục chưa thấy gán `0.0`, làm tròn 4 chữ số) và trả về `{'val_freq': [...]}`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\n\ndef oof_frequency_encoding_fold(\n    train_cats: list[str] | np.ndarray,\n    val_cats: list[str] | np.ndarray,\n) -> dict[str, list[float]]:\n    # Tính Frequency Encoding chỉ trên train_cats và ánh xạ sang val_cats\n    pass\n\nprint(oof_frequency_encoding_fold([\"A\", \"A\", \"B\", \"C\"], [\"A\", \"B\", \"D\"]))",
+      "sampleInput": "train_cats=['A','A','B','C'], val_cats=['A','B','D']",
+      "sampleOutput": "{'val_freq': [0.5, 0.25, 0.0]}",
+      "hints": [
+        "Dùng `freq_map = (tr.value_counts() / float(len(tr))).to_dict()`.",
+        "Ánh xạ sang `val_cats` bằng `freq_map.get(v, 0.0)`."
+      ],
+      "solution": "def oof_frequency_encoding_fold(train_cats: list[str] | np.ndarray, val_cats: list[str] | np.ndarray) -> dict[str, list[float]]:\n    tr = pd.Series(train_cats, dtype=\"object\")\n    va = pd.Series(val_cats, dtype=\"object\")\n    if len(tr) == 0 or len(va) == 0:\n        raise ValueError(\"train_cats và val_cats không được rỗng.\")\n    freq_map = (tr.value_counts() / float(len(tr))).to_dict()\n    val_freq = [round(float(freq_map.get(v, 0.0)), 4) for v in va]\n    return {\"val_freq\": val_freq}",
+      "explanation": "Tần suất của `'A'` trong train là `2/4 = 0.5`, của `'B'` là `1/4 = 0.25`, còn `'D'` chưa xuất hiện ở train nên nhận `0.0` mà không làm rò rỉ thống kê của `val_cats`.",
+      "rubric": [
+        "Không dùng dữ liệu `val_cats` khi tính `value_counts()`.",
+        "Xử lý danh mục mới bằng `0.0` và kiểm tra input rỗng."
+      ]
+    },
+    {
+      "id": "kag-02-ex3",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện): Nâng điểm LightGBM bằng Feature Engineering tỷ lệ miền",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Trên `telecom_churn.csv` (chia `80% Dev / 20% Test` với `stratify=y, random_state=42`), viết hàm `improve_lgbm_with_domain_fe(df)` chạy 5-fold `StratifiedKFold(random_state=42)` cho `LGBMClassifier(n_estimators=70, learning_rate=0.05, max_depth=4, num_leaves=12, min_child_samples=20, random_state=42, n_jobs=2, verbose=-1)` trước và sau khi thêm hai biến tỷ lệ `fee_per_gb = monthly_fee / (usage_gb_filled + 1.0)` và `tickets_per_month = support_tickets / (tenure_months + 1.0)`. Trả về `raw_lgbm_auc`, `fe_lgbm_auc` và `gain`.",
+      "starterCode": "import lightgbm as lgb\nimport numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.model_selection import StratifiedKFold, train_test_split\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef improve_lgbm_with_domain_fe(df: pd.DataFrame) -> dict[str, float]:\n    # So sánh OOF AUC của LGBM trước và sau khi thêm fee_per_gb và tickets_per_month\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(improve_lgbm_with_domain_fe(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'raw_lgbm_auc': 0.8037, 'fe_lgbm_auc': 0.8172, 'gain': 0.0135}",
+      "hints": [
+        "Giữ nguyên `train_test_split(..., test_size=0.20, stratify=y, random_state=42)` và `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`.",
+        "Điền tạm median cho `usage_gb` trên `X_dev` khi tạo `fee_per_gb`, hoặc đặt trong `Pipeline`."
+      ],
+      "solution": "def improve_lgbm_with_domain_fe(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"]).copy()\n    y = df[\"churn\"].to_numpy(dtype=np.int64)\n    X_dev, _, y_dev, _ = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)\n    X_dev = X_dev.reset_index(drop=True)\n    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)\n    base_num = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def eval_oof(X_in: pd.DataFrame, num_list: list[str]) -> float:\n        oof = np.zeros(len(X_in), dtype=np.float64)\n        for tr, va in skf.split(X_in, y_dev):\n            prep = ColumnTransformer([\n                (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_list),\n                (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n            ])\n            clf = lgb.LGBMClassifier(n_estimators=70, learning_rate=0.05, max_depth=4, num_leaves=12, min_child_samples=20, random_state=SEED, n_jobs=2, verbose=-1)\n            pipe = Pipeline([(\"prep\", prep), (\"clf\", clf)]).fit(X_in.iloc[tr], y_dev[tr])\n            oof[va] = pipe.predict_proba(X_in.iloc[va])[:, 1]\n        return round(float(roc_auc_score(y_dev, oof)), 4)\n    raw_auc = eval_oof(X_dev, base_num)\n    X_fe = X_dev.copy()\n    usage_filled = X_fe[\"usage_gb\"].fillna(X_fe[\"usage_gb\"].median())\n    X_fe[\"fee_per_gb\"] = X_fe[\"monthly_fee\"] / (usage_filled + 1.0)\n    X_fe[\"tickets_per_month\"] = X_fe[\"support_tickets\"] / (X_fe[\"tenure_months\"] + 1.0)\n    fe_auc = eval_oof(X_fe, base_num + [\"fee_per_gb\", \"tickets_per_month\"])\n    return {\"raw_lgbm_auc\": raw_auc, \"fe_lgbm_auc\": fe_auc, \"gain\": round(fe_auc - raw_auc, 4)}",
+      "explanation": "Hai biến tỷ lệ giúp `LightGBM` tăng thẳng `+0.0135` điểm `OOF AUC` (`0.8037 -> 0.8172`) trên cùng bộ fold CV.",
+      "rubric": [
+        "Giữ cố định bộ fold CV khi đối chứng trước/sau FE.",
+        "Tính chính xác hai đặc trưng tỷ lệ và `gain`."
+      ]
+    },
+    {
+      "id": "kag-02-ex4",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tìm trọng số Blend tối ưu giảm LogLoss trên OOF",
+      "dataset": "Hai vector dự đoán xác suất OOF bổ trợ lẫn nhau",
+      "prompt": "Viết hàm `blend_oof_predictions(y_true, oof_a, oof_b)` dùng `scipy.optimize.minimize(..., method='L-BFGS-B', bounds=[(0.0, 1.0)])` tìm trọng số `w_a` trong `[0, 1]` sao cho `w_a * oof_a + (1 - w_a) * oof_b` đạt `log_loss` nhỏ nhất. Trả về `{'w_a', 'w_b', 'blend_auc', 'blend_logloss'}` làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\nfrom scipy.optimize import minimize\nfrom sklearn.metrics import log_loss, roc_auc_score\n\ndef blend_oof_predictions(\n    y_true: np.ndarray | list[int],\n    oof_a: np.ndarray | list[float],\n    oof_b: np.ndarray | list[float],\n) -> dict[str, float]:\n    # Tối ưu trọng số w_a và w_b = 1 - w_a giảm LogLoss\n    pass\n\nprint(blend_oof_predictions([1, 0, 1, 0], [0.90, 0.45, 0.60, 0.10], [0.60, 0.10, 0.90, 0.45]))",
+      "sampleInput": "y=[1,0,1,0], hai vector dự đoán đối xứng bổ trợ nhau",
+      "sampleOutput": "{'w_a': 0.5, 'w_b': 0.5, 'blend_auc': 1.0, 'blend_logloss': 0.3046}",
+      "hints": [
+        "Khởi tạo `np.array([0.5])` và truyền `bounds=[(0.0, 1.0)]` vào `minimize`.",
+        "Nhớ `np.clip(blend, 1e-6, 1.0 - 1e-6)` trước khi gọi `log_loss`."
+      ],
+      "solution": "def blend_oof_predictions(y_true: np.ndarray | list[int], oof_a: np.ndarray | list[float], oof_b: np.ndarray | list[float]) -> dict[str, float]:\n    y_arr = np.asarray(y_true, dtype=np.int64)\n    a = np.asarray(oof_a, dtype=np.float64)\n    b = np.asarray(oof_b, dtype=np.float64)\n    def obj(w_arr: np.ndarray) -> float:\n        w = float(w_arr[0])\n        return float(log_loss(y_arr, np.clip(w * a + (1.0 - w) * b, 1e-6, 1.0 - 1e-6)))\n    res = minimize(obj, np.array([0.5]), bounds=[(0.0, 1.0)], method=\"L-BFGS-B\")\n    w_opt = float(res.x[0])\n    blend = np.clip(w_opt * a + (1.0 - w_opt) * b, 1e-6, 1.0 - 1e-6)\n    return {\"w_a\": round(w_opt, 4), \"w_b\": round(1.0 - w_opt, 4), \"blend_auc\": round(float(roc_auc_score(y_arr, blend)), 4), \"blend_logloss\": round(float(log_loss(y_arr, blend)), 4)}",
+      "explanation": "Mỗi mô hình đơn lẻ đạt `LogLoss` khoảng `0.335`, nhưng khi hòa trộn `0.5 * A + 0.5 * B`, sai số `LogLoss` giảm xuống `0.3046` và `AUC` đạt tuyệt đối `1.0`.",
+      "rubric": [
+        "Ràng buộc đúng trọng số lồi `w_a in [0, 1]` và `w_b = 1 - w_a`.",
+        "Trả về chính xác `w_a`, `w_b`, `blend_auc`, `blend_logloss`."
+      ]
+    }
+  ]
+}

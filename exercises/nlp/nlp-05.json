@@ -1,0 +1,153 @@
+{
+  "lessonId": "nlp-05",
+  "quizzes": [
+    {
+      "id": "nlp05-q1",
+      "type": "single_choice",
+      "question": "Mục tiêu của phương pháp Skip-gram with Negative Sampling (SGNS) là gì?",
+      "options": [
+        "Tính softmax trên toàn bộ hàng trăm nghìn từ trong từ điển ở mỗi bước.",
+        "Đẩy tích vô hướng giữa cặp từ tâm và từ ngữ cảnh thật lên cao, đồng thời đẩy xa K từ nhiễu âm được lấy mẫu ngẫu nhiên.",
+        "Gán cùng một vector cho mọi câu bất kể nghĩa.",
+        "Chuyển toàn bộ câu thành chữ không dấu."
+      ],
+      "correctAnswer": 1,
+      "explanation": "Negative Sampling tránh tính mẫu số softmax trên toàn bộ từ điển |V| bằng cách giải bài toán phân loại nhị phân phân biệt 1 cặp ngữ cảnh thật với K cặp nhiễu âm."
+    },
+    {
+      "id": "nlp05-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Biểu diễn câu bằng Mean Pooling các Word Embedding tĩnh (như SGNS) có thể phân biệt đầy đủ nghĩa khác nhau của từ đa nghĩa như 'đường ăn' và 'đường đi'.",
+      "correctAnswer": false,
+      "explanation": "Embedding tĩnh gán duy nhất một vector cố định cho từ 'đường' trong bảng tra cứu, không thay đổi theo ngữ cảnh xung quanh như BERT hoặc Sentence Transformers."
+    },
+    {
+      "id": "nlp05-q3",
+      "type": "code_output",
+      "question": "Đoạn code Cosine Similarity sau cho kết quả bằng bao nhiêu?\n```python\nimport numpy as np\na = np.array([3.0, 4.0])\nb = np.array([6.0, 8.0])\ncos = float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))\nprint(round(cos, 2))\n```",
+      "options": [
+        "0.5",
+        "2.0",
+        "1.0",
+        "0.0"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Hai vector b = 2 * a nằm cùng một hướng nên góc giữa chúng là 0 độ và Cosine Similarity bằng đúng 1.0."
+    },
+    {
+      "id": "nlp05-q4",
+      "type": "single_choice",
+      "question": "Trong truy vấn 'tụt yếu chậm sạc' đối chiếu với tài liệu lỗi pin ('pin sụt nhanh thời_lượng kém'), vì sao Dense Embedding Mean-Pooling tìm đúng hơn TF-IDF?",
+      "options": [
+        "Vì TF-IDF xóa hết chữ cái đầu từ.",
+        "Vì Dense Embedding không cần từ điển.",
+        "Vì PyTorch tự động dịch tiếng Việt sang tiếng Anh.",
+        "Vì quá trình huấn luyện SGNS đã đưa các từ cùng ngữ cảnh ('pin', 'hết', 'tụt', 'sạc', 'yếu') lại gần nhau trong không gian vector ngay cả khi không trùng mặt chữ."
+      ],
+      "correctAnswer": 3,
+      "explanation": "TF-IDF đòi hỏi trùng khớp từ vựng bề mặt, còn Dense Embedding khái quát hóa qua các từ đồng xuất hiện trong ngữ cảnh gần nhau."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "nlp05-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Xây cặp (center, context) với cửa sổ trượt",
+      "dataset": "Câu ngữ liệu tiếng Việt tách từ ghép",
+      "prompt": "Viết hàm `build_skipgram_pairs(sentences, word2id, window_size=2)` sinh toàn bộ cặp chỉ số `(center_id, context_id)` hợp lệ không bao gồm chính vị trí center.",
+      "starterCode": "def build_skipgram_pairs(sentences: list[list[str]], word2id: dict[str, int], window_size: int = 2) -> list[tuple[int, int]]:\n    # TODO: Trượt cửa sổ [-window_size, +window_size] bỏ qua vị trí j == i\n    pass\n\nsents = [[\"pin\", \"yếu\", \"nhanh\", \"hết\"]]\nw2i = {\"[PAD]\": 0, \"[UNK]\": 1, \"pin\": 2, \"yếu\": 3, \"nhanh\": 4, \"hết\": 5}\npairs = build_skipgram_pairs(sents, w2i, window_size=1)\nprint(f\"count={len(pairs)} | pairs={pairs}\")",
+      "sampleInput": "sentences=[['pin', 'yếu', 'nhanh', 'hết']], window_size=1",
+      "sampleOutput": "count=6 | pairs=[(2, 3), (3, 2), (3, 4), (4, 3), (4, 5), (5, 4)]",
+      "hints": [
+        "Giới hạn chỉ số `j` trong `range(max(0, i - window_size), min(len(sent), i + window_size + 1))`.",
+        "Bỏ qua trường hợp `j == i` và tra cứu chỉ số qua `word2id.get(tok, 1)`."
+      ],
+      "solution": "def build_skipgram_pairs(sentences: list[list[str]], word2id: dict[str, int], window_size: int = 2) -> list[tuple[int, int]]:\n    pairs: list[tuple[int, int]] = []\n    for sent in sentences:\n        for i, center_tok in enumerate(sent):\n            c_id = word2id.get(center_tok, 1)\n            lo = max(0, i - window_size)\n            hi = min(len(sent), i + window_size + 1)\n            for j in range(lo, hi):\n                if j != i:\n                    pairs.append((c_id, word2id.get(sent[j], 1)))\n    return pairs",
+      "explanation": "Dữ liệu cặp Skip-gram là đầu vào tự giám sát giúp mạng học sự đồng xuất hiện mà không cần gán nhãn tay.",
+      "rubric": [
+        "Xử lý biên đầu và cuối câu không vượt chỉ số.",
+        "Không tạo cặp `(i, i)` trùng tâm."
+      ]
+    },
+    {
+      "id": "nlp05-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Cài đặt SkipGramNS trong PyTorch với padding_idx=0",
+      "dataset": "Cặp huấn luyện Skip-gram trên tập phản hồi khách hàng",
+      "prompt": "Cài đặt mô hình `SkipGramNS(vocab_size, emb_dim=16)` gồm `in_embed` và `out_embed` có `padding_idx=0`, phương thức `forward(centers, pos_ctx, neg_ctx)` trả về trung bình mất mát `F.logsigmoid` theo công thức SGNS.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass SkipGramNS(nn.Module):\n    def __init__(self, vocab_size: int, emb_dim: int = 16) -> None:\n        super().__init__()\n        # TODO: Khởi tạo in_embed, out_embed với padding_idx=0\n        pass\n\n    def forward(self, centers: torch.Tensor, pos_ctx: torch.Tensor, neg_ctx: torch.Tensor) -> torch.Tensor:\n        # TODO: Tính loss = -mean(logsigmoid(pos_dot) + logsigmoid(-neg_dot).sum(dim=-1))\n        pass\n\ntorch.manual_seed(42)\ntorch.set_num_threads(1)\nrng = np.random.default_rng(42)\nvocab_size = 20\nmodel = SkipGramNS(vocab_size=vocab_size, emb_dim=16)\nopt = torch.optim.Adam(model.parameters(), lr=0.05)\ncenters = torch.tensor([(i % 8) + 2 for i in range(32)], dtype=torch.long)\npos_ctx = torch.tensor([((i + 1) % 8) + 2 for i in range(32)], dtype=torch.long)\nlosses = []\nfor _ in range(80):\n    neg_ctx = torch.from_numpy(rng.integers(10, vocab_size, size=(32, 5))).long()\n    opt.zero_grad()\n    loss = model(centers, pos_ctx, neg_ctx)\n    loss.backward()\n    opt.step()\n    losses.append(float(loss.item()))\nprint(f\"pad_norm={float(model.in_embed.weight[0].norm()):.4f} | epoch1={losses[0]:.4f} -> epoch80={losses[-1]:.4f}\")",
+      "sampleInput": "Batch 32 cặp với K=5 mẫu âm, 80 epoch",
+      "sampleOutput": "pad_norm=0.0000 | epoch1=4.1589 -> epoch80=0.0000",
+      "hints": [
+        "Tính `pos_dot = (u * v_pos).sum(dim=-1)` rồi lấy `F.logsigmoid(pos_dot)`.",
+        "Tính `neg_dot = torch.bmm(v_neg, u.unsqueeze(-1)).squeeze(-1)` rồi lấy `F.logsigmoid(-neg_dot).sum(dim=-1)`."
+      ],
+      "solution": "import numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass SkipGramNS(nn.Module):\n    def __init__(self, vocab_size: int, emb_dim: int = 16) -> None:\n        super().__init__()\n        self.in_embed = nn.Embedding(vocab_size, emb_dim, padding_idx=0)\n        self.out_embed = nn.Embedding(vocab_size, emb_dim, padding_idx=0)\n        nn.init.uniform_(self.in_embed.weight[1:], -0.5 / emb_dim, 0.5 / emb_dim)\n        nn.init.zeros_(self.out_embed.weight)\n\n    def forward(self, centers: torch.Tensor, pos_ctx: torch.Tensor, neg_ctx: torch.Tensor) -> torch.Tensor:\n        u = self.in_embed(centers)\n        v_pos = self.out_embed(pos_ctx)\n        v_neg = self.out_embed(neg_ctx)\n        pos_dot = (u * v_pos).sum(dim=-1)\n        neg_dot = torch.bmm(v_neg, u.unsqueeze(-1)).squeeze(-1)\n        pos_term = F.logsigmoid(pos_dot)\n        neg_term = F.logsigmoid(-neg_dot).sum(dim=-1)\n        return -(pos_term + neg_term).mean()",
+      "explanation": "Dùng `F.logsigmoid` giữ ổn định số học hơn `torch.log(torch.sigmoid(...))` khi tích vô hướng quá âm.",
+      "rubric": [
+        "Hai bảng embedding riêng đều đặt `padding_idx=0`.",
+        "Hàm mất mát lấy dấu âm chuẩn SGNS giảm đều qua các epoch."
+      ]
+    },
+    {
+      "id": "nlp05-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa lỗi chia cho 0 và quên chuẩn hóa L2 khi Mean Pooling",
+      "dataset": "Câu kiểm thử chứa toàn bộ từ OOV hoặc chứa từ khớp từ điển",
+      "prompt": "Hàm `mean_pool_buggy` bị lỗi hoặc trả về `NaN` khi gặp câu chỉ gồm từ lạ không nằm trong từ điển. Hãy viết `mean_pool_safe(sentence, word2id, emb_matrix)` trả về vector `0` nếu không có từ khớp, và chuẩn hóa L2 an toàn khi có từ khớp.",
+      "starterCode": "import numpy as np\n\ndef mean_pool_safe(sentence: str, word2id: dict[str, int], emb_matrix: np.ndarray) -> np.ndarray:\n    # TODO: Sửa lỗi rỗng vecs gây NaN và chuẩn hóa L2 an toàn\n    pass\n\nemb = np.array([[0.0, 0.0], [3.0, 4.0], [1.0, 0.0]], dtype=np.float32)\nw2i = {\"[PAD]\": 0, \"pin\": 1, \"yếu\": 2}\nv_oov = mean_pool_safe(\"tu_hoan_toan_la_oov\", w2i, emb)\nv_ok = mean_pool_safe(\"pin yếu\", w2i, emb)\nprint(f\"oov={np.round(v_oov, 4).tolist()} has_nan={bool(np.isnan(v_oov).any())}\")\nprint(f\"ok={np.round(v_ok, 4).tolist()} norm={float(np.linalg.norm(v_ok)):.4f}\")",
+      "sampleInput": "'tu_hoan_toan_la_oov' và 'pin yếu'",
+      "sampleOutput": "oov=[0.0, 0.0] has_nan=False\nok=[0.707099974155426, 0.707099974155426] norm=1.0000",
+      "hints": [
+        "Kiểm tra `if not vecs: return np.zeros(emb_matrix.shape[1], dtype=np.float32)`.",
+        "Kẹp chuẩn tối thiểu `max(float(np.linalg.norm(v)), 1e-12)` trước khi chia."
+      ],
+      "solution": "import numpy as np\n\ndef mean_pool_safe(sentence: str, word2id: dict[str, int], emb_matrix: np.ndarray) -> np.ndarray:\n    vecs = [emb_matrix[word2id[w]] for w in sentence.lower().split() if w in word2id]\n    if not vecs:\n        return np.zeros(emb_matrix.shape[1], dtype=np.float32)\n    v = np.mean(vecs, axis=0).astype(np.float32)\n    norm = float(np.linalg.norm(v))\n    return v / max(norm, 1e-12)",
+      "explanation": "Trong thực tế truy vấn ngắn rất dễ toàn từ OOV; kiểm tra `if not vecs` và kẹp chuẩn tối thiểu ngăn `NaN` lan khắp hệ thống tìm kiếm.",
+      "rubric": [
+        "Không gây `RuntimeWarning` hay trả về `NaN` khi câu toàn từ lạ.",
+        "Chuẩn hóa L2 chính xác đạt chuẩn bằng `1.0` cho câu hợp lệ."
+      ]
+    },
+    {
+      "id": "nlp05-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Top-3 láng giềng ngữ nghĩa và đối chiếu TF-IDF",
+      "dataset": "10 câu phản hồi khách hàng thuộc 5 chủ đề và 3 truy vấn đồng nghĩa",
+      "prompt": "Cài đặt `top_k_neighbors(word, word2id, id2word, emb_mat, k=3)` và `compare_dense_vs_tfidf(kb_docs, queries, word2id, emb_mat)` sau khi huấn luyện SGNS trên ngữ liệu phản hồi, in ra Top-3 láng giềng cho `'pin'`, `'giao'` và tỷ lệ Top-1 giữa TF-IDF với Dense Mean-Pooling.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics.pairwise import cosine_similarity\n\ndef top_k_neighbors(word: str, word2id: dict[str, int], id2word: list[str], emb_mat: np.ndarray, k: int = 3) -> list[tuple[str, float]]:\n    # TODO: Chuẩn hóa L2 và tìm k từ gần nhất (bỏ [PAD], [UNK], chính từ đó)\n    pass\n\ndef compare_dense_vs_tfidf(kb_docs: list[str], queries: list[tuple[str, int]], word2id: dict[str, int], emb_mat: np.ndarray) -> tuple[int, int]:\n    # TODO: Trả về (tfidf_top1_hits, dense_top1_hits)\n    pass\n\nCORPUS = [\n    \"pin tụt nhanh hết điện sạc chậm yếu\",\n    \"thời_lượng pin kém mau hết điện sụt nguồn\",\n    \"giao hàng chậm trễ hẹn bưu_tá tới muộn\",\n    \"vận_chuyển lề_mề giao trễ hàng hóa chậm\",\n    \"đóng_gói cẩn_thận chống sốc an_toàn hộp nguyên\",\n    \"bọc hàng kỹ_lưỡng chống va_đập hộp chắc_chắn\",\n    \"nhân_viên tư_vấn nhiệt_tình hỗ_trợ nhanh nhẹ_nhàng\",\n    \"chăm_sóc khách_hàng chu_đáo giải_đáp tận_tâm nhanh\",\n    \"vải mềm mịn mặc thoáng mát dễ_chịu vừa_vặn\",\n    \"chất_liệu cotton mát_mẻ mặc êm áo đẹp\",\n]\nrng = np.random.default_rng(42)\ntorch.manual_seed(42)\ntorch.set_num_threads(1)\ntokenized = [s.split() for s in CORPUS]\ncounts = {}\nfor s in tokenized:\n    for w in s:\n        counts[w] = counts.get(w, 0) + 1\nid2word = [\"[PAD]\", \"[UNK]\"] + sorted(counts)\nword2id = {w: i for i, w in enumerate(id2word)}\npairs = [(word2id[w], word2id[s[j]]) for s in tokenized for i, w in enumerate(s) for j in range(max(0, i-2), min(len(s), i+3)) if i != j]\nfreqs = np.array([counts[w] for w in id2word[2:]], dtype=np.float64)\np_noise = np.power(freqs, 0.75); p_noise /= p_noise.sum()\nin_emb = nn.Embedding(len(id2word), 16, padding_idx=0)\nout_emb = nn.Embedding(len(id2word), 16, padding_idx=0)\nnn.init.uniform_(in_emb.weight[1:], -0.5/16, 0.5/16); nn.init.zeros_(out_emb.weight)\nopt = torch.optim.Adam(list(in_emb.parameters()) + list(out_emb.parameters()), lr=0.04)\nc_t = torch.tensor([p[0] for p in pairs]); o_t = torch.tensor([p[1] for p in pairs])\nfor _ in range(200):\n    perm = torch.from_numpy(rng.permutation(len(pairs)))\n    neg = torch.from_numpy(rng.choice(np.arange(2, len(id2word)), size=(len(pairs), 4), p=p_noise)).long()\n    vc, uo, un = in_emb(c_t[perm]), out_emb(o_t[perm]), out_emb(neg)\n    loss = F.binary_cross_entropy_with_logits((vc * uo).sum(1), torch.ones(len(pairs))) + F.binary_cross_entropy_with_logits(torch.bmm(un, vc.unsqueeze(2)).squeeze(2), torch.zeros(len(pairs), 4)) * 4\n    opt.zero_grad(); loss.backward(); opt.step()\nemb_mat = in_emb.weight.detach().numpy()\nprint(\"pin:\", top_k_neighbors(\"pin\", word2id, id2word, emb_mat, 3))\nprint(\"giao:\", top_k_neighbors(\"giao\", word2id, id2word, emb_mat, 3))\nkb = [CORPUS[1], CORPUS[3], CORPUS[5], CORPUS[7], CORPUS[9]]\nqs = [(\"tụt yếu chậm sạc\", 0), (\"tới muộn trễ hẹn\", 1), (\"an_toàn nguyên chống sốc\", 2)]\ntf_hits, dn_hits = compare_dense_vs_tfidf(kb, qs, word2id, emb_mat)\nprint(f\"TF-IDF_Top1={tf_hits}/3 | Dense_Top1={dn_hits}/3\")",
+      "sampleInput": "Query 'tụt yếu chậm sạc', 'tới muộn trễ hẹn', 'an_toàn nguyên chống sốc'",
+      "sampleOutput": "pin: [('hết', 0.7539), ('thời_lượng', 0.6957), ('kém', 0.6947)]\ngiao: [('hóa', 0.8932), ('vận_chuyển', 0.7236), ('lề_mề', 0.6923)]\nTF-IDF_Top1=2/3 | Dense_Top1=3/3",
+      "hints": [
+        "Gọi `cosine_similarity(emb_mat)` rồi gán `-1.0` cho chỉ số `0`, `1` và chính từ `pid`.",
+        "Với câu, lấy trung bình embedding các từ thuộc `word2id`, chuẩn hóa L2 rồi so Cosine với tập tài liệu."
+      ],
+      "solution": "import numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics.pairwise import cosine_similarity\n\ndef top_k_neighbors(word: str, word2id: dict[str, int], id2word: list[str], emb_mat: np.ndarray, k: int = 3) -> list[tuple[str, float]]:\n    pid = word2id[word]\n    sims = cosine_similarity(emb_mat[pid : pid + 1], emb_mat).ravel()\n    sims[0] = -1.0\n    sims[1] = -1.0\n    sims[pid] = -1.0\n    top_idx = np.argsort(-sims)[:k]\n    return [(id2word[int(i)], round(float(sims[i]), 4)) for i in top_idx]\n\ndef _encode_mean(text: str, word2id: dict[str, int], emb_mat: np.ndarray) -> np.ndarray:\n    vecs = [emb_mat[word2id[t]] for t in text.lower().split() if t in word2id]\n    if not vecs:\n        return np.zeros(emb_mat.shape[1], dtype=np.float64)\n    v = np.mean(vecs, axis=0).astype(np.float64)\n    norm = float(np.linalg.norm(v))\n    return v / norm if norm > 1e-12 else v\n\ndef compare_dense_vs_tfidf(kb_docs: list[str], queries: list[tuple[str, int]], word2id: dict[str, int], emb_mat: np.ndarray) -> tuple[int, int]:\n    tv = TfidfVectorizer(token_pattern=r\"(?u)\\b\\w+\\b\")\n    kb_tf = tv.fit_transform(kb_docs)\n    kb_dn = np.vstack([_encode_mean(d, word2id, emb_mat) for d in kb_docs])\n    tf_hits = 0\n    dn_hits = 0\n    for q_text, gold_idx in queries:\n        s_tf = cosine_similarity(tv.transform([q_text]), kb_tf).ravel()\n        s_dn = cosine_similarity(_encode_mean(q_text, word2id, emb_mat).reshape(1, -1), kb_dn).ravel()\n        top_t = int(np.argmax(s_tf))\n        top_d = int(np.argmax(s_dn))\n        if s_tf[top_t] > 0.0 and top_t == gold_idx:\n            tf_hits += 1\n        if top_d == gold_idx:\n            dn_hits += 1\n    return tf_hits, dn_hits",
+      "explanation": "Kết hợp kiểm định định tính (nearest neighbors) và định lượng (retrieval) xác nhận chất lượng embedding đã học.",
+      "rubric": [
+        "Chuẩn hóa L2 trước khi tính Cosine và loại bỏ `[PAD]`, `[UNK]`, chính từ truy vấn.",
+        "Báo cáo được Top-1 accuracy của hai phương pháp."
+      ]
+    },
+    {
+      "id": "nlp05-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): IDF-Weighted Mean Pooling cho Embedding câu",
+      "dataset": "Câu vừa chứa từ khóa quan trọng vừa chứa từ đệm phổ biến",
+      "prompt": "Nâng cấp hàm `encode_sentence_idf_weighted(sentence, word2id, emb, idf_weights)` bằng trọng số IDF: tính trung bình có trọng số theo từ rồi chuẩn hóa L2 để giảm nhiễu của từ nối phổ biến như `'rất'`.",
+      "starterCode": "import numpy as np\n\ndef encode_sentence_idf_weighted(sentence: str, word2id: dict[str, int], emb: np.ndarray, idf_weights: dict[str, float]) -> np.ndarray:\n    # TODO: Tính weighted mean rồi chuẩn hóa L2\n    pass\n\nemb = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.8, 0.2]], dtype=np.float64)\nw2i = {\"[PAD]\": 0, \"giao\": 1, \"rất\": 2, \"chậm\": 3}\nidf = {\"giao\": 2.5, \"rất\": 0.2, \"chậm\": 2.2}\nv_weighted = encode_sentence_idf_weighted(\"giao rất chậm\", w2i, emb, idf)\nprint(f\"weighted={np.round(v_weighted, 4).tolist()} norm={float(np.linalg.norm(v_weighted)):.4f}\")",
+      "sampleInput": "'giao rất chậm' với trọng số IDF {'giao': 2.5, 'rất': 0.2, 'chậm': 2.2}",
+      "sampleOutput": "weighted=[0.9889, 0.1486] norm=1.0000",
+      "hints": [
+        "Lấy trọng số mặc định `1.0` nếu từ chưa có trong `idf_weights`.",
+        "Tổng hợp `acc += w * emb[idx]` rồi chia cho `norm` nếu `norm > 1e-12`."
+      ],
+      "solution": "import numpy as np\n\ndef encode_sentence_idf_weighted(sentence: str, word2id: dict[str, int], emb: np.ndarray, idf_weights: dict[str, float]) -> np.ndarray:\n    acc = np.zeros(emb.shape[1], dtype=np.float64)\n    w_sum = 0.0\n    for tok in sentence.lower().split():\n        if tok in word2id:\n            w = float(idf_weights.get(tok, 1.0))\n            acc += w * emb[word2id[tok]]\n            w_sum += w\n    if w_sum <= 1e-12:\n        return acc\n    acc /= w_sum\n    norm = float(np.linalg.norm(acc))\n    return acc / norm if norm > 1e-12 else acc",
+      "explanation": "IDF-Weighted Pooling là cải tiến đơn giản nhưng rất hiệu quả cho embedding tĩnh trước khi dùng Transformer vì ưu tiên từ khóa mang nghĩa chính.",
+      "rubric": [
+        "Nhân trọng số IDF cho từng embedding từ hợp lệ.",
+        "Chuẩn hóa L2 kết quả cuối cùng với bảo vệ chia cho 0."
+      ]
+    }
+  ]
+}

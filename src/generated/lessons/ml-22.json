@@ -1,161 +1,251 @@
 {
   "id": "ml-22",
   "slug": "k-means-clustering",
-  "course": "machine-learning",
-  "order": 22,
-  "title": "Phân cụm K-Means",
-  "englishTitle": "K-Means Clustering",
+  "course": "unsupervised",
+  "order": 1,
+  "title": "K-Means và phân nhóm khách hàng",
+  "englishTitle": "K-Means & Customer Segmentation",
   "difficulty": "beginner",
   "estimatedMinutes": 12,
   "prerequisites": [
-    "fnd-04",
-    "ml-01",
-    "ml-02"
+    "ml-02",
+    "fnd-08"
   ],
   "tags": [
-    "unsupervised",
     "kmeans",
-    "clustering"
+    "clustering",
+    "rfm",
+    "silhouette"
   ],
   "sources": [
-    "islp",
     "sklearn",
-    "mlcb"
+    "islp"
+  ],
+  "libraries": [
+    "pandas",
+    "scikit-learn",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Phân nhóm khách hàng trên dữ liệu RFM thực tế bằng Pipeline (StandardScaler + KMeans).",
+    "Chọn số cụm K hợp lý bằng Elbow, Silhouette score và giá trị nghiệp vụ.",
+    "Diễn giải đặc trưng từng phân khúc khách hàng thay vì chỉ gán nhãn số."
   ],
   "playground": "kmeans-stepper",
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**K-Means** là thuật toán học không giám sát chia $n$ điểm dữ liệu chưa có nhãn thành $K$ cụm rời nhau bằng cách gán cho mỗi cụm một tâm đại diện $\\mu_k$. Nó giải quyết bài toán tìm cấu trúc nhóm ẩn trong dữ liệu như phân khúc khách hàng hay nén đặc trưng khi chưa có nhãn $y$ nhưng các mẫu có xu hướng tụ quanh tâm.\n\nThuật toán lặp **Lloyd** luân phiên hai pha: giữ cố định các tâm để gán mỗi điểm vào tâm gần nhất (chia không gian thành các ô Voronoi), rồi dời từng tâm về trung bình cộng của cụm đó nhằm cực tiểu hóa tổng bình phương khoảng cách nội cụm (**Inertia / WCSS**):\n\n$$\nJ(c, M) = \\sum_{k=0}^{K-1} \\sum_{i \\in C_k} \\left\\lVert x^{(i)} - \\mu_k \\right\\rVert_2^2\n$$\n\nVì hàm mục tiêu không lồi và nhạy mạnh với đơn vị đo, kết quả tin cậy đòi hỏi ba điều kiện: chuẩn hóa `StandardScaler`, khởi tạo `k-means++` (`n_init >= 10`), và chọn $K$ qua điểm gấp khúc **Elbow** kết hợp hệ số **Silhouette** thay vì chọn $K$ chỉ để làm nhỏ Inertia.\n\n![Sơ đồ thuật toán phân cụm K-Means: bước lặp Lloyd, khởi tạo k-means++ và chọn số cụm K bằng Elbow và Silhouette](/diagrams/ml-22.svg)\n\n**Quan sát hình:** Ở khối 1 bên trái, theo dõi đường ranh giới Voronoi nét đứt chia hai cụm cùng mũi tên dịch chuyển tâm `mu_0` về trung bình nhóm mới. Ở khối 2 ở giữa, đối chiếu lỗi khởi tạo `Random` (hai tâm đỏ chen chung một cụm) với `k-means++` (chọn tâm tiếp theo theo xác suất tỷ lệ `D(x)^2` để phủ đều 3 cụm). Ở khối 3 bên phải, tìm điểm gấp khúc `K* = 4` trên đường cong `Inertia` đồng thời đạt đỉnh Silhouette.\n\n| Thuật toán | Cần chọn $K$ trước | Hình dạng cụm & Nhiễu | Khi nào ưu tiên sử dụng |\n| --- | --- | --- | --- |\n| **K-Means** | Có | Cụm cầu lồi, ép ngoại lai vào cụm | Dữ liệu số vừa đến rất lớn, các cụm gọn quanh tâm |\n| **Phân cụm phân cấp (`ml-23`)** | Không (cắt cây sau) | Linh hoạt theo tiêu chí liên kết | Tập cỡ vừa ($n \\lesssim 10,000$) cần quan sát cây phân tầng |\n| **DBSCAN (`ml-23`)** | Không | Hình bất kỳ, tách riêng nhiễu `-1` | Cụm cong phi lồi hoặc chứa nhiều ngoại lai |\n\n**Khi nào nên dùng và ví dụ đơn giản:** Tránh K-Means khi cụm cong như trăng khuyết, khác mật độ lớn hoặc có ngoại lai kéo lệch tâm. Trên 6 điểm 2D với $K = 2$, thuật toán Lloyd hạ Inertia từ `131.0` xuống `36.75` ở vòng 1 rồi hội tụ tại `12.0` ở vòng 2 với hai tâm `(2.0, 2.0)` và `(8.0, 7.0)`. Trong `ml-22.py`, thêm một cột nhiễu độ lệch chuẩn `1800` làm K-Means thiếu `StandardScaler` rơi `ARI` từ `1.0000` xuống `-0.0026`.",
-    "core": "## Hàm mục tiêu Inertia, thuật toán Lloyd và k-means++\n\nK-Means tìm phép phân hoạch $\\{C_0, \\dots, C_{K-1}\\}$ và ma trận tâm cụm $M = [\\mu_0, \\dots, \\mu_{K-1}]^\\top \\in \\mathbb{R}^{K \\times d}$ tối thiểu hóa tổng bình phương sai số nội cụm (**WCSS / Inertia**):\n\n$$\nJ(c, M) = \\sum_{k=0}^{K-1} \\sum_{i \\in C_k} \\left\\| x^{(i)} - \\mu_k \\right\\|_2^2\n$$\n\nTại vòng lặp $t$, thuật toán Lloyd cập nhật lần lượt phép gán và tâm cụm:\n\n$$\nc_i^{(t)} = \\arg\\min_{k \\in \\{0, \\dots, K-1\\}} \\left\\lVert x^{(i)} - \\mu_k^{(t-1)} \\right\\rVert_2^2, \\qquad \\mu_k^{(t)} = \\frac{1}{\\lvert C_k^{(t)} \\rvert} \\sum_{i \\in C_k^{(t)}} x^{(i)}\n$$\n\n- **Giả định hình học**: Phép gán Euclid và tâm trung bình cộng ngầm giả định các cụm có dạng cầu lồi, kích thước tương đương và tách được bằng siêu phẳng tuyến tính; đồng thời cột có phương sai lớn sẽ chi phối hoàn toàn khoảng cách nếu thiếu chuẩn hóa. Nếu gặp cụm rỗng ($\\lvert C_k \\rvert = 0$), cần giữ tâm cũ hoặc đặt lại vào điểm có sai số lớn nhất.\n- **Khởi tạo `k-means++`**: Sau khi chọn $\\mu_0$ ngẫu nhiên đều, tâm $\\mu_k$ tiếp theo chọn điểm $x^{(i)}$ với xác suất tỷ lệ thuận với bình phương khoảng cách tới tâm gần nhất đã có $D(x^{(i)})^2$:\n\n$$\nP_k(x^{(i)}) = \\frac{D(x^{(i)})^2}{\\sum_{j=1}^{n} D(x^{(j)})^2}, \\qquad D(x^{(i)}) = \\min_{0 \\le m < k} \\left\\lVert x^{(i)} - \\mu_m \\right\\rVert_2\n$$\n\n## Chọn số cụm K: Elbow và hệ số Silhouette\n\nKhông thể chọn $K$ chỉ vì Inertia nhỏ nhất vì Inertia luôn giảm đơn điệu về `0` khi $K = n$. Ngoài điểm gấp khúc (Elbow) trên đường cong Inertia, ta đo **hệ số Silhouette** cho mỗi điểm $x^{(i)} \\in C_k$ ($\\lvert C_k \\rvert \\ge 2$) từ khoảng cách trung bình nội cụm $a(i)$ và khoảng cách trung bình tới cụm láng giềng gần nhất $b(i)$:\n\n$$\ns(i) = \\frac{b(i) - a(i)}{\\max\\left(a(i), b(i)\\right)} \\in [-1, 1]\n$$\n\nGiá trị $s(i)$ gần `1` chứng tỏ điểm nằm chặt trong cụm và xa cụm khác, gần `0` là sát ranh giới, còn âm báo hiệu gán nhầm cụm (quy ước $s(i) = 0$ nếu cụm chỉ có 1 điểm).\n\n**Ví dụ tính tay 2 vòng Lloyd ($n = 6, K = 2$):** Cho 6 điểm $(1,1), (1,3), (4,2), (7,6), (8,8), (9,7)$ với tâm khởi đầu $\\mu_0^{(0)} = (1, 1)$ và $\\mu_1^{(0)} = (4, 2)$:\n- **Vòng 1 (Gán & Cập nhật)**: $(1,1), (1,3)$ gần $\\mu_0^{(0)}$ nên vào cụm `0`; bốn điểm còn lại vào cụm `1` (Inertia gán ban đầu `131.0`). Cập nhật tâm thành $\\mu_0^{(1)} = (1.0, 2.0)$ và $\\mu_1^{(1)} = (7.0, 5.75)$, kéo Inertia xuống `36.75`.\n- **Vòng 2 (Gán & Cập nhật)**: Điểm $x^{(3)} = (4, 2)$ lúc này cách $\\mu_0^{(1)}$ là $d^2 = 9.0$, gần hơn $\\mu_1^{(1)}$ ($d^2 = 23.0625$), nên chuyển sang cụm `0`. Tâm mới là $\\mu_0^{(2)} = (2.0, 2.0)$ và $\\mu_1^{(2)} = (8.0, 7.0)$, hạ Inertia xuống `12.0` và hội tụ hoàn toàn ở vòng 3.\n- **Kiểm tra Silhouette cho $x^{(3)} = (4, 2)$**: khoảng cách trung bình nội cụm $a(3) = (\\sqrt{10} + \\sqrt{10})/2 \\approx 3.1623$, khoảng cách tới cụm `1` là $b(3) = (5 + \\sqrt{52} + \\sqrt{50})/3 \\approx 6.4274 \\implies s(3) = (6.4274 - 3.1623)/6.4274 \\approx 0.5080$.\n\n## Quy trình chuẩn và thực hành K-Means bằng NumPy\n\nQuy trình áp dụng gồm năm bước: (1) xử lý thiếu và chuẩn hóa bằng `StandardScaler` hoặc `RobustScaler`; (2) đặt `init=\"k-means++\"` và `n_init=10` với `random_state` cố định; (3) lặp Lloyd cho tới khi $\\max_k \\lVert \\mu_k^{(t)} - \\mu_k^{(t-1)} \\rVert_2 \\le \\text{tol}$; (4) quét $K$ qua đồ thị Elbow kết hợp Silhouette; và (5) gắn nhãn ngược về bảng gốc chưa chuẩn hóa để diễn giải đặc điểm từng phân khúc.\n\nĐoạn code dưới đây trích từ [ml-22.py](file:///c:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/machine-learning/ml-22.py) minh họa vòng lặp Lloyd vector hóa hoàn toàn bằng broadcasting NumPy:\n\n```python\nfor step in range(1, max_iter + 1):\n    diff = X_arr[:, None, :] - centroids[None, :, :]\n    dist_sq = np.sum(diff * diff, axis=2)\n    new_labels = np.argmin(dist_sq, axis=1)\n\n    new_centroids = centroids.copy()\n    for k in range(n_clusters):\n        mask = new_labels == k\n        if np.any(mask):\n            new_centroids[k] = np.mean(X_arr[mask], axis=0)\n        else:\n            new_centroids[k] = X_arr[int(np.argmax(dist_sq[np.arange(n_samples), new_labels]))]\n\n    shift = float(np.max(np.linalg.norm(new_centroids - centroids, axis=1)))\n    labels, centroids = new_labels, new_centroids\n    if shift <= tol:\n        break\n```\n\n- **Khởi tạo `k-means++` vượt trội `random` (`ml-22.py`, 4 cụm lệch mật độ, 30 lần chạy `n_init=1`)**: Khởi tạo ngẫu nhiên bị kẹt cực tiểu địa phương tới `17/30` lần (Inertia trung vị `1452.20` so với tối ưu `672.95`), còn `k-means++` giảm tỷ lệ kẹt xuống `6/30` (trung vị đạt đúng `672.95`) và hội tụ nhanh gần gấp đôi (`4.27` vòng so với `8.03`).\n- **Tác động quyết định của `StandardScaler`**: Khi trộn một cột nhiễu độ lệch chuẩn `1800` với cột tín hiệu `0.05`, K-Means không chuẩn hóa đạt Adjusted Rand Index `ARI = -0.0026`, còn sau `StandardScaler` đạt `ARI = 1.0000`.\n- **Phối hợp Elbow và Silhouette chọn $K$**: Trên 4 cụm 4 chiều, Inertia rơi mạnh `1422.99` ($K=2$) xuống `518.36` ($K=3$) rồi `80.88` ($K=4$), sau đó chỉ giảm nhẹ xuống `76.44` ($K=5$) tạo điểm gấp khúc rõ nét, đồng thời Silhouette đạt đỉnh tại `K=4` (`0.8197`).\n- **Giới hạn phi lồi và dữ liệu thực tế**: Trên dữ liệu hai trăng khuyết `make_moons`, K-Means chỉ đạt `ARI = 0.4748` dù tăng `n_init` vì ranh giới Voronoi là các đoạn thẳng tuyến tính; trường hợp cụm cong hay nhiều ngoại lai cần chuyển sang DBSCAN hoặc phân cụm phân cấp (`ml-23`). Ngoài ra, với phân cụm phân cấp ở `ml-23`, thuật toán Ward linkage cũng chia sẻ cùng hàm mục tiêu cực tiểu hóa tăng phương sai nội cụm với K-Means.\n\n## Khi nào nên chọn và lỗi thường gặp\n\nƯu tiên K-Means khi cần phân nhóm nhanh dữ liệu bảng số liên tục cỡ vài nghìn đến hàng triệu mẫu với các cụm kỳ vọng gom tụ dạng cầu hoặc elip không quá dẹt; với dữ liệu quá lớn không nạp vừa RAM, dùng `MiniBatchKMeans` cập nhật theo lô nhỏ. Ngược lại, không nên dùng K-Means khi cụm có hình dạng cong phi lồi như hai trăng khuyết, khi mật độ giữa các cụm chênh lệch quá lớn, hoặc khi dữ liệu chứa nhiều ngoại lai nặng kéo lệch tâm trung bình cộng; các trường hợp này cần chuyển sang DBSCAN hoặc phân cụm phân cấp (`ml-23`).\n\nNăm lỗi phổ biến cần tránh: (1) quên `StandardScaler` khiến cột có đơn vị lớn chi phối hoàn toàn khoảng cách Euclid; (2) chọn $K$ chỉ bằng cách cực tiểu hóa thô Inertia vì Inertia luôn giảm về `0` tại $K = n$; (3) chạy `n_init=1` với khởi tạo `random` dễ kẹt cực tiểu địa phương; (4) nhầm lẫn chỉ số cụm `0, 1, 2` là nhãn ngữ nghĩa cố định giữa các lần chạy mà không kiểm tra tọa độ tâm cụm thực; và (5) áp đặt khoảng cách Euclid trực tiếp lên biến phân loại mã hóa số nguyên `1, 2, 3`.",
-    "summary": "## Kiến thức cần nhớ\n\n- K-Means tối thiểu hóa tổng bình phương khoảng cách nội cụm (Inertia / WCSS) bằng vòng lặp Lloyd gồm pha gán cụm theo tâm gần nhất và pha cập nhật tâm bằng trung bình cộng.\n- Do hàm mục tiêu không lồi, luôn dùng `init=\"k-means++\"` kết hợp `n_init >= 10` và `random_state` cố định để tránh cực tiểu địa phương.\n- Chuẩn hóa đặc trưng (`StandardScaler`) là bước bắt buộc trước khi tính khoảng cách Euclid trong K-Means.\n- Chọn $K$ qua điểm gấp khúc Elbow kết hợp hệ số Silhouette và diễn giải tâm cụm trên thang đo gốc; với cụm phi lồi hoặc có ngoại lai, chuyển sang `ml-23`.",
-    "deep": "## Đào sâu: Hội tụ của thuật toán Lloyd, độ phức tạp và biến thể K-Medoids\n\nTại sao thuật toán Lloyd luôn dừng sau hữu hạn bước dù bài toán phân hoạch gốc là NP-hard? Trong pha gán cụm, mỗi điểm $x^{(i)}$ chuyển sang tâm $\\mu_{c_i^{(t)}}$ gần hơn nên tổng bình phương khoảng cách không tăng. Trong pha cập nhật tâm, với tập điểm $C_k$ cố định, nghiệm duy nhất thỏa $\\nabla_{\\mu} \\sum_{i \\in C_k} \\lVert x^{(i)} - \\mu \\rVert_2^2 = 0$ là trung bình mẫu $\\bar{x}_{C_k}$, nên Inertia tiếp tục giảm chặt (trừ khi phép gán không đổi). Vì số lượng phép phân hoạch $n$ điểm vào $K$ nhóm là hữu hạn (tối đa $K^n$), thuật toán chắc chắn hội tụ về một điểm dừng cục bộ trong hữu hạn vòng lặp, thường rất nhanh với chi phí $O(n \\cdot K \\cdot d)$ mỗi vòng.\n\nHai biến thể mở rộng trực tiếp K-Means khi gặp giới hạn thực tế:\n- **Mini-Batch K-Means**: Mỗi bước chỉ lấy ngẫu nhiên một batch nhỏ kích thước $b \\ll n$ để gán cụm và cập nhật tâm bằng trung bình trượt theo tỷ lệ $\\eta_t = 1 / (\\text{count}_k + 1)$, giảm thời gian chạy hàng chục lần trên hàng triệu mẫu mà Inertia chỉ cao hơn K-Means chuẩn vài phần trăm.\n- **K-Medoids (PAM)**: Thay vì dùng trung bình cộng $\\mu_k$ (dễ bị một ngoại lai cực đoan kéo lệch và vô nghĩa với khoảng cách phi Euclid), K-Medoids ép tâm cụm phải là một điểm dữ liệu thật (**medoid**) trong tập huấn luyện và cho phép dùng bất kỳ hàm khoảng cách nào như Manhattan ($L_1$) hay Cosine.\n\n## Tài liệu tham khảo\n\n- Gareth James, Daniela Witten, Trevor Hastie, Robert Tibshirani, Jonathan Taylor (nguồn `islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 12 (Unsupervised Learning, mục 12.4.1 K-Means Clustering).\n- scikit-learn developers (nguồn `sklearn`), *Clustering: K-Means* (`sklearn.cluster.KMeans`) và *Silhouette Coefficient* (`sklearn.metrics.silhouette_score`).\n- Vũ Hữu Tiệp (nguồn `mlcb`), *Machine Learning cơ bản*, bài *K-Means Clustering* và *Ứng dụng K-Means trong nén ảnh và phân cụm chữ số*."
+    "quick": "## Bài toán thực tế\n\nMột chuỗi bán lẻ đa kênh (`App`, `Web`, `Store`) có `500` khách hàng được tổng hợp trong `datasets/customer_rfm.csv` theo bốn chỉ số hành vi: số ngày kể từ lần mua gần nhất (`recency_days`), tần suất đơn hàng (`frequency`), tổng chi tiêu (`monetary_million`) và giá trị giỏ hàng trung bình (`avg_basket`). Dữ liệu hoàn toàn chưa có nhãn phân khúc sẵn. Đội ngũ marketing cần gom nhóm khách hàng để gửi đúng chiến dịch (tri ân khách VIP, kéo khách sắp rời bỏ, chăm sóc nhóm mua giỏ lớn ít quay lại) bằng thuật toán học không giám sát **K-Means**.\n\n## Lý thuyết đủ dùng\n\n**K-Means** là thuật toán phân cụm dựa trên tâm (centroid-based clustering), chia $n$ điểm dữ liệu vào $K$ cụm rời nhau sao cho tổng bình phương khoảng cách từ mỗi điểm tới tâm cụm $\\mu_k$ của nó (**Inertia / WCSS**) đạt cực tiểu:\n\n$$\nJ(c, M) = \\sum_{k=0}^{K-1} \\sum_{i \\in C_k} \\left\\lVert x^{(i)} - \\mu_k \\right\\rVert_2^2\n$$\n\nThuật toán lặp **Lloyd** luân phiên hai bước: (1) gán mỗi điểm vào tâm gần nhất theo khoảng cách Euclid (chia không gian thành các vùng Voronoi), và (2) cập nhật lại từng tâm $\\mu_k$ bằng trung bình cộng các điểm thuộc cụm $k$ cho tới khi tâm hội tụ.\n\n![Sơ đồ thuật toán phân cụm K-Means: bước lặp Lloyd, khởi tạo k-means++ và chọn số cụm K bằng Elbow và Silhouette](/diagrams/ml-22.svg)\n\n**Quan sát hình:** Khối 1 minh họa hai bước lặp Lloyd (gán điểm theo ranh giới Voronoi rồi dời tâm `mu_0` về trung bình nhóm mới). Khối 2 đối chiếu khởi tạo `Random` (dễ làm hai tâm rơi chung một cụm) với `k-means++` (chọn tâm tiếp theo theo xác suất tỷ lệ $D(x)^2$ để trải đều tâm ra các cụm tách biệt). Khối 3 thể hiện cách phối hợp đường cong Elbow (`Inertia`) và đỉnh `Silhouette` để chốt số cụm $K$, đồng thời nhấn mạnh bắt buộc dùng `StandardScaler` trước K-Means.\n\n**Đầu vào và đầu ra:** Đầu vào là ma trận đặc trưng số `(n_samples, n_features)` đã chuẩn hóa thang đo (tuyệt đối loại bỏ cột mã định danh như `customer_id`); đầu ra là vector nhãn cụm nguyên `0..K-1` kích thước `(n_samples,)` và tọa độ các tâm cụm.\n\n**Hai nguyên tắc bắt buộc khi dùng K-Means:**\n- **Phải đặt `StandardScaler` vào `Pipeline`:** Vì khoảng cách Euclid cộng trực tiếp bình phương chênh lệch các cột, cột `recency_days` (`std = 56.56`) sẽ áp đảo hoàn toàn `avg_basket` (`std = 1.02`) nếu quên chuẩn hóa.\n- **Chọn $K$ bằng Elbow + Silhouette + Nghiệp vụ:** `Inertia` luôn giảm đơn điệu về `0` khi $K = n$, nên không bao giờ chọn $K$ theo Inertia nhỏ nhất. Ta kết hợp tìm điểm gập khuỷu tay trên đồ thị Inertia, hệ số **Silhouette** $s(i) = \\frac{b(i) - a(i)}{\\max(a(i), b(i))} \\in [-1, 1]$ (càng gần `1` cụm càng gọn và tách biệt) và khả năng hành động của phòng marketing.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Phân nhóm nhanh dữ liệu số liên tục từ vài trăm đến hàng triệu dòng (dùng `MiniBatchKMeans` khi dữ liệu quá lớn) khi kỳ vọng các cụm tương đối gọn quanh tâm.\n- **Không nên dùng:** Khi cụm có hình dạng cong phi cầu (trăng khuyết, dải dài), mật độ chênh lệch lớn hoặc có nhiều điểm ngoại lai kéo lệch tâm trung bình (hãy chuyển sang `DBSCAN`, `HDBSCAN` ở `ml-23` hoặc `GaussianMixture` ở `uns-03`).\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc CSV RFM, loại `customer_id`, tổng hợp chân dung cụm | `pd.read_csv`, `groupby().agg()` | CSV -> `DataFrame` `(500, 6)` | Đưa nhầm cột `customer_id` hoặc cột chuỗi `channel` chưa mã hóa vào khoảng cách Euclid | `Polars` cho dữ liệu lớn |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/clustering.html#k-means)) | Chuẩn hóa thang đo, chạy K-Means trong `Pipeline` và đo Silhouette | `Pipeline`, `StandardScaler`, `KMeans`, `silhouette_score` | `X_rfm` `(500, 4)` -> nhãn cụm `0..K-1` | Quên `StandardScaler`; đặt `n_init=1` với `init=\"random\"` dễ kẹt cực tiểu phụ; chấm `silhouette_score` trên không gian chưa chuẩn hóa | `MiniBatchKMeans`, `GaussianMixture` |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ song song đường cong Elbow (`Inertia`) và `Silhouette` theo $K$ | `plt.subplots`, `ax.plot` | Danh sách $K$ -> 2 biểu đồ chẩn đoán | Quên `plt.close(fig)` khi chạy tự động | `seaborn.lineplot` |\n\n## Workflow thực tế\n\nQuy trình phân nhóm khách hàng với `KMeans` trên `datasets/customer_rfm.csv` gồm 6 bước:\n\n1. **Loại bỏ cột định danh và kiểm tra thang đo:** Bỏ `customer_id` (không mang ý nghĩa khoảng cách), tách 4 biến số RFM (`recency_days`, `frequency`, `monetary_million`, `avg_basket`) và giữ lại cột `channel` để đối chiếu nghiệp vụ sau khi phân cụm.\n2. **Đóng gói `Pipeline([(\"scaler\", StandardScaler()), (\"km\", KMeans(...))])`:** Luôn cố định `init=\"k-means++\"`, `n_init=10` và `random_state=42` để tránh kẹt cực tiểu địa phương.\n3. **Quét $K = 2 \\dots 8$ để vẽ Elbow và Silhouette:** Tính `km.inertia_` và `silhouette_score(X_scaled, labels)` (lưu ý tính Silhouette trên không gian đã chuẩn hóa).\n4. **Chốt số cụm $K^*$ cân bằng toán học và nghiệp vụ:** Chọn $K$ ở vùng gập Elbow có Silhouette cao nhưng vẫn đủ phân giải chi tiết cho chiến dịch chăm sóc khách hàng (ví dụ $K=4$ phân khúc rõ ràng hơn $K=2$ quá thô).\n5. **Gắn nhãn ngược về bảng gốc chưa chuẩn hóa để diễn giải:** Tính giá trị trung bình gốc của từng cụm (số ngày chưa mua, số đơn, tổng tiền, giỏ trung bình, kênh chủ đạo) và đặt tên phân khúc có nghĩa nghiệp vụ.\n6. **Suy luận cho khách hàng mới bằng `pipe.predict(...)`:** Truyền hồ sơ khách hàng mới vào `Pipeline` để tự động scale theo trung bình/độ lệch chuẩn đã học và gán đúng phân khúc.",
+    "summary": "## Tổng kết nhanh\n\n- **Khi nào dùng:** Phân khúc khách hàng hoặc nén mẫu trên dữ liệu số liên tục có cụm dạng cầu tương đối gọn; tránh dùng cho cụm phi cầu hoặc nhiều ngoại lai nặng.\n- **Pipeline chuẩn:** Bắt buộc bọc `StandardScaler` trước `KMeans(init=\"k-means++\", n_init=10, random_state=42)`.\n- **Chọn số cụm $K$:** Phối hợp điểm gập **Elbow (Inertia)**, **Silhouette Score** và mục tiêu nghiệp vụ thực tế thay vì chọn cực tiểu Inertia đơn thuần.\n- **Diễn giải cụm:** Không dừng lại ở nhãn số `0, 1, 2, 3`; phải `groupby` trên đơn vị gốc để đặt tên chân dung khách hàng (VIP, Phổ thông, Mua giỏ lớn thưa, Ngủ đông).\n- **Dự đoán khách mới:** Gọi thẳng `pipe.predict(new_customer_df)` để tránh sai lệch thang đo so với tập huấn luyện.",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode đầy đủ tại [ml-22.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/unsupervised/ml-22.py) chạy trên `datasets/customer_rfm.csv`:\n\n1. **Khối chuẩn bị dữ liệu (`load_rfm_data`):** Đọc file CSV (`500` khách hàng) và tách riêng 4 cột RFM số thực `[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]`.\n2. **Khối chứng minh bẫy thang đo (`compare_unscaled_vs_scaled`):** Chạy `KMeans(K=4)` trực tiếp trên dữ liệu thô rồi so sánh nhãn với `Pipeline(StandardScaler + KMeans)` qua `adjusted_rand_score` (`ARI`) và `silhouette_score` đo trong không gian chuẩn hóa.\n3. **Khối quét $K$ (`scan_k_elbow_silhouette`):** Chuẩn hóa `X_rfm` và lặp `K` từ `2` đến `8`, ghi lại `inertia_` và `silhouette_score` để tìm điểm gập Elbow.\n4. **Khối diễn giải phân khúc (`build_customer_segments`):** Huấn luyện `Pipeline` tại $K=4$, gắn nhãn `cluster` vào bảng `df` gốc chưa chuẩn hóa, sau đó dùng `groupby(\"cluster\").agg(...)` tính kích thước nhóm, trung bình RFM thực tế và kênh mua hàng phổ biến nhất (`top_channel`).\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/unsupervised/ml-22.py` trên `500` khách hàng của `datasets/customer_rfm.csv`:\n\n1. **Chênh lệch thang đo và bẫy quên `StandardScaler`:**\n   - Độ lệch chuẩn gốc lệch tới `55` lần giữa `recency_days` (`56.562`) và `avg_basket` (`1.019`), bên cạnh `monetary_million` (`10.767`) và `frequency` (`8.585`).\n   - Khi quên `StandardScaler` (`K=4`), `ARI` giữa cụm thô và cụm chuẩn chỉ đạt `0.5781`, và hệ số Silhouette đo trên không gian chuẩn bị tụt mạnh từ `0.4410` xuống còn `0.2779` do thuật toán gần như chỉ phân chia theo số ngày `recency_days`.\n2. **Đọc đường cong Elbow và Silhouette ($K = 2 \\dots 8$):**\n   - `K=2`: `Inertia = 1038.31`, `Silhouette = 0.4715` (chỉ tách đôi thô thành nhóm mua nhiều vs mua ít).\n   - `K=3`: `Inertia = 678.02`, `Silhouette = 0.4569`.\n   - `K=4`: `Inertia = 477.94`, `Silhouette = 0.4410`. Từ `K=4` sang `K=5` (`387.09`) và `K=6` (`336.67`), tốc độ giảm Inertia chững lại rõ rệt tạo góc gập Elbow rõ nét tại `K=4` trong khi Silhouette vẫn giữ mức tốt `0.4410`.\n3. **Diễn giải 4 phân khúc khách hàng thực tế tại $K=4$:**\n   - **Cụm 1 (`137` khách, VIP / Trung thành):** Mua rất gần đây (`recency = 12.20` ngày), tần suất cực cao (`22.80` đơn), tổng chi tiêu dẫn đầu (`28.10` triệu), giỏ vừa (`1.30` triệu), chủ yếu qua `App`. Chiến lược: chăm sóc đặc quyền giữ chân.\n   - **Cụm 0 (`204` khách, Phổ thông năng động):** Mua khá gần đây (`46.11` ngày), tần suất trung bình (`8.06` đơn), chi tiêu `8.36` triệu, giỏ `1.06` triệu trên `App`. Chiến lược: gợi ý combo nâng giá trị giỏ hàng.\n   - **Cụm 2 (`34` khách, Mua giỏ lớn thưa):** Đã lâu chưa quay lại (`121.15` ngày), tần suất rất thấp (`1.56` đơn) nhưng giá trị mỗi đơn cực cao (`avg_basket = 4.32` triệu!), chủ yếu qua `Web`. Nếu chỉ chạy `K=2` theo Silhouette cao nhất (`0.4715`), ta sẽ bỏ sót hoàn toàn phân khúc khách hàng doanh nghiệp / mua sắm giá trị lớn qua Web này!\n   - **Cụm 3 (`125` khách, Ngủ đông / Nguy cơ rời bỏ):** Đã `138.93` ngày chưa mua lại, tần suất `3.32` đơn, tổng chi `4.09` triệu. Chiến lược: gửi mã tái kích hoạt có thời hạn.\n   - Kiểm tra suy luận: khách hàng mới `(recency=8, freq=25, monetary=32tr, basket=1.28tr)` được `pipe.predict` gán chuẩn xác vào **Cụm 1 (VIP)**.\n\n## AI Coding Practice\n\nPrompt giao việc cho AI coding assistant thực hiện phân khúc khách hàng RFM chuẩn mực:\n\n```text\nTôi có file CSV datasets/customer_rfm.csv gồm [customer_id, recency_days, frequency, monetary_million, avg_basket, channel].\nHãy viết script Python dùng pandas, scikit-learn và matplotlib:\n1. Chỉ chọn 4 cột số RFM để phân cụm (loại bỏ customer_id và channel khỏi bước fit).\n2. Xây dựng Pipeline gồm StandardScaler() và KMeans(init=\"k-means++\", n_init=10, random_state=42).\n3. Quét K từ 2 đến 8, in bảng Inertia và Silhouette Score trên không gian đã chuẩn hóa, và vẽ biểu đồ Elbow + Silhouette.\n4. Huấn luyện mô hình tại K=4, gắn nhãn ngược vào DataFrame gốc và in bảng thống kê trung bình recency_days, frequency, monetary_million, avg_basket cùng kênh phổ biến nhất của từng cụm để đặt tên phân khúc.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] `customer_id` có được loại bỏ hoàn toàn trước khi đưa vào `StandardScaler` và `KMeans` không?\n- [ ] `StandardScaler` có được áp dụng trước `KMeans` (và khi tính `silhouette_score`, có truyền mảng đã chuẩn hóa thay vì bảng gốc chưa scale không)?\n- [ ] `KMeans` có đặt `init=\"k-means++\"`, `n_init >= 10` và cố định `random_state` không?\n- [ ] AI có kiểm chứng kết quả phân khúc bằng cách đọc giá trị trung bình trên đơn vị gốc của từng cụm thay vì chỉ dừng ở `K` tối đa Silhouette?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTại mỗi vòng lặp Lloyd, thuật toán cực tiểu hóa luân phiên hàm mục tiêu không lồi $J(c, M)$ trên hai nhóm biến: khi cố định tâm $M$, bước gán cụm tìm chỉ số $\\arg\\min_k \\lVert x^{(i)} - \\mu_k \\rVert_2^2$ đảm bảo $J$ không tăng; khi cố định phép gán $c$, lấy gradient theo từng tâm $\\mu_k$ cho $\\nabla_{\\mu_k} J = -2\\sum_{i \\in C_k}(x^{(i)} - \\mu_k) = 0$, suy ra nghiệm duy nhất là trung bình cộng $\\mu_k = \\frac{1}{\\lvert C_k \\rvert}\\sum_{i \\in C_k} x^{(i)}$. Vì số phép phân hoạch hữu hạn ($K^n$) và $J \\ge 0$ giảm đơn điệu sau mỗi bước, Lloyd luôn hội tụ sau hữu hạn bước nhưng chỉ đảm bảo cực tiểu địa phương.\n\nDo phụ thuộc khởi tạo, thuật toán **`k-means++`** (Arthur & Vassilvitskii, 2007) chọn tâm $\\mu_0$ ngẫu nhiên đều rồi chọn lần lượt từng tâm tiếp theo với xác suất tỷ lệ bình phương khoảng cách tới tâm gần nhất đã chọn:\n\n$$\nP\\left(\\mu_k = x^{(i)}\\right) = \\frac{D(x^{(i)})^2}{\\sum_{j=1}^{n} D(x^{(j)})^2}, \\qquad D(x^{(i)}) = \\min_{0 \\le m < k} \\left\\lVert x^{(i)} - \\mu_m \\right\\rVert_2\n$$\n\nCách khởi tạo này đạt cận kỳ vọng $\\mathbb{E}[J] \\le 8(\\ln K + 2) J_{\\text{opt}}$ và kết hợp `n_init >= 10` giúp ổn định nghiệm trên dữ liệu thực tế. Lưu ý quan trọng: độ lệch dữ liệu RFM rất lớn (như `monetary_million` hay `avg_basket` có phân phối đuôi phải dài) đôi khi có thể được làm mượt thêm bằng `np.log1p` trước `StandardScaler` nếu cần giảm tác động của vài khách hàng siêu lớn kéo lệch tâm cụm.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *2.3.2 K-means (`KMeans`, `MiniBatchKMeans`, `silhouette_score`)* tại https://scikit-learn.org/stable/modules/clustering.html#k-means.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 12 (Unsupervised Learning: K-Means Clustering).\n- David Arthur & Sergei Vassilvitskii (2007), *k-means++: The Advantages of Careful Seeding* (SODA 2007)."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Hàm mục tiêu Inertia, thuật toán Lloyd và k-means++",
-        "id": "ham-muc-tieu-inertia-thuat-toan-lloyd-va-k-means"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Chọn số cụm K: Elbow và hệ số Silhouette",
-        "id": "chon-so-cum-k-elbow-va-he-so-silhouette"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình chuẩn và thực hành K-Means bằng NumPy",
-        "id": "quy-trinh-chuan-va-thuc-hanh-k-means-bang-numpy"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Khi nào nên chọn và lỗi thường gặp",
-        "id": "khi-nao-nen-chon-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Hội tụ của thuật toán Lloyd, độ phức tạp và biến thể K-Medoids",
-        "id": "dao-sau-hoi-tu-cua-thuat-toan-lloyd-do-phuc-tap-va-bien-the-k-medoids"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 499,
-    "coreWords": 1205,
-    "deepWords": 349,
-    "defaultWords": 1704,
-    "totalWords": 2053,
-    "quickMinutes": 4,
-    "coreMinutes": 12
+    "quickWords": 996,
+    "summaryWords": 133,
+    "practiceWords": 659,
+    "deepWords": 321,
+    "defaultWords": 1129,
+    "totalWords": 2109,
+    "quickMinutes": 8,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/ml-22.svg",
   "quizzes": [
     {
       "id": "ml-22-q1",
       "type": "single_choice",
-      "question": "Vì sao ta gần như luôn phải chuẩn hóa đặc trưng (ví dụ bằng `StandardScaler`) trước khi chạy phân cụm K-Means trên dữ liệu bảng có nhiều đơn vị đo khác nhau?",
+      "question": "Trên tập `datasets/customer_rfm.csv`, vì sao bắt buộc phải đưa `StandardScaler` vào trước `KMeans` trong `Pipeline`?",
       "options": [
-        "Vì K-Means tối thiểu hóa tổng bình phương khoảng cách Euclid, nên đặc trưng có thang đo hoặc phương sai lớn hơn nhiều bậc sẽ chi phối hoàn toàn phép gán cụm",
-        "Vì chuẩn hóa giúp K-Means tự động xác định được số cụm tối ưu $K$ mà không cần phương pháp Elbow",
-        "Vì chuẩn hóa biến đổi các cụm phi lồi như hai hình trăng khuyết thành cụm hình cầu",
-        "Vì thuật toán Lloyd chỉ chạy được khi toàn bộ giá trị đầu vào nằm trong đoạn $[0, 1]$"
+        "Vì `recency_days` có độ lệch chuẩn `56.56` lớn gấp `55` lần `avg_basket` (`1.02`), nên nếu không chuẩn hóa khoảng cách Euclid sẽ bị chi phối gần như hoàn toàn bởi `recency_days`",
+        "Vì `KMeans` không nhận bảng `pandas.DataFrame` chưa chuyển thành `float32`",
+        "Vì `StandardScaler` tự động tìm số cụm $K$ tối ưu cho K-Means",
+        "Vì `k-means++` chỉ chạy được khi các cột đều lớn hơn 0"
       ],
       "correctAnswer": 0,
-      "explanation": "Hàm Inertia cộng bình phương hiệu trên từng chiều, nên cột có phương sai lớn sẽ áp đảo hoàn toàn khoảng cách Euclid. Chuẩn hóa đưa các chiều về phương sai đơn vị để đóng góp công bằng."
+      "explanation": "Khoảng cách Euclid bình phương cộng thẳng chênh lệch từng cột; thiếu `StandardScaler` trên RFM kéo `Silhouette` trên không gian chuẩn tụt từ `0.4410` xuống `0.2779`."
     },
     {
       "id": "ml-22-q2",
       "type": "true_false",
-      "question": "Để chọn số cụm tối ưu $K$ cho K-Means, ta chỉ cần chạy thử $K$ từ $2$ đến $n$ và chọn giá trị $K$ mang lại Inertia (WCSS) nhỏ nhất.",
+      "question": "Vì hàm mục tiêu của K-Means là cực tiểu hóa tổng bình phương khoảng cách nội cụm (`Inertia`), ta luôn nên chọn giá trị $K$ nào cho `inertia_` nhỏ nhất có thể.",
       "correctAnswer": false,
-      "explanation": "Sai. Inertia luôn giảm đơn điệu khi $K$ tăng và bằng $0$ tại $K = n$. Cần phối hợp điểm gấp khúc Elbow, hệ số Silhouette và ngữ nghĩa bài toán để chọn $K$."
+      "explanation": "Sai. `Inertia` luôn giảm đơn điệu về `0` khi tăng $K$ tới số mẫu $n$ (mỗi điểm là một cụm). Cần chọn $K$ qua điểm gập khuỷu tay Elbow, hệ số Silhouette và giá trị diễn giải nghiệp vụ."
     },
     {
       "id": "ml-22-q3",
-      "type": "code_output",
-      "question": "Đoạn code Python sau chạy một bước gán cụm và cập nhật tâm của thuật toán Lloyd. Kết quả in ra là gì?\n```python\nimport numpy as np\n\nX = np.array([[0.0, 0.0], [2.0, 0.0], [6.0, 0.0], [8.0, 0.0]])\nmu = np.array([[1.0, 0.0], [5.0, 0.0]])\ndist_sq = np.sum((X[:, None, :] - mu[None, :, :]) ** 2, axis=2)\nlabels = np.argmin(dist_sq, axis=1)\nnew_mu = np.array([X[labels == k].mean(axis=0) for k in range(2)])\ninertia = float(np.sum((X - new_mu[labels]) ** 2))\nprint(labels.tolist(), new_mu[:, 0].tolist(), round(inertia, 1))\n```",
+      "type": "single_choice",
+      "question": "Trên `customer_rfm.csv`, dù `K=2` cho `Silhouette = 0.4715` cao hơn `K=4` (`0.4410`), vì sao đội ngũ marketing vẫn chọn `K=4`?",
       "options": [
-        "[0, 0, 1, 1] [1.0, 6.0] 6.0",
-        "[0, 0, 1, 1] [1.0, 7.0] 4.0",
-        "[0, 1, 1, 1] [0.0, 5.33] 18.7",
-        "[0, 0, 1, 1] [1.0, 5.0] 10.0"
+        "Vì `KMeans` chỉ hỗ trợ tối thiểu 4 cụm trên dữ liệu 4 cột",
+        "Vì `K=4` có `Inertia = 477.94` tại góc gập Elbow và tách riêng được nhóm khách mua giỏ hàng rất lớn (`4.32` triệu) nhưng thưa qua kênh Web vốn bị gộp chung nếu chỉ chọn `K=2`",
+        "Vì `K=4` giúp loại bỏ cột `customer_id` tự động",
+        "Vì `Silhouette` ở `K=4` luôn bằng 1.0 trên dữ liệu thực tế"
       ],
       "correctAnswer": 1,
-      "explanation": "Hai điểm đầu gần `(1, 0)` nhận nhãn `0` (tâm mới `1.0`), hai điểm cuối gần `(5, 0)` nhận nhãn `1` (tâm mới `7.0`). Tổng bình phương khoảng cách tới tâm mới là `1+1+1+1 = 4.0`."
+      "explanation": "Trong bài toán phân khúc khách hàng, chỉ số toán học là gợi ý chứ không thay thế mục tiêu nghiệp vụ: `K=4` mở lộ đúng 4 chân dung hành động rõ nét (VIP, Phổ thông, Giỏ lớn thưa, Ngủ đông)."
     },
     {
       "id": "ml-22-q4",
-      "type": "single_choice",
-      "question": "Cơ chế khởi tạo `k-means++` cải thiện thuật toán K-Means chuẩn (khởi tạo ngẫu nhiên hoàn toàn) bằng cách nào?",
+      "type": "code_output",
+      "question": "Cho một điểm dữ liệu $x^{(i)}$ có khoảng cách trung bình tới các điểm cùng cụm là $a(i) = 1.5$ và khoảng cách trung bình tới cụm láng giềng gần nhất là $b(i) = 6.0$. Hệ số Silhouette của điểm này là bao nhiêu?\n```python\na, b = 1.5, 6.0\ns = (b - a) / max(a, b)\nprint(round(s, 3))\n```",
       "options": [
-        "Thay thế khoảng cách Euclid bằng khoảng cách Manhattan để miễn nhiễm hoàn toàn với nhiễu ngoại lai",
-        "Loại bỏ bước gán cụm và tìm nghiệm toàn cục chỉ trong một phép biến đổi ma trận",
-        "Chọn các tâm cụm ban đầu tuần tự với xác suất tỷ lệ thuận với bình phương khoảng cách tới tâm gần nhất đã chọn, giúp các tâm phủ đều dữ liệu và giảm nguy cơ kẹt ở cực tiểu địa phương",
-        "Đảm bảo mỗi cụm luôn có chính xác số lượng điểm dữ liệu bằng nhau ($n / K$)"
+        "0.25",
+        "0.8",
+        "0.75",
+        "-0.75"
       ],
       "correctAnswer": 2,
-      "explanation": "`k-means++` chọn tâm tiếp theo với xác suất $P(x) \\propto D(x)^2$, ưu tiên các vùng chưa có tâm đại diện để phủ đều dữ liệu, hội tụ nhanh hơn và ít kẹt cực tiểu phụ hơn."
+      "explanation": "Theo công thức $s(i) = (b(i) - a(i)) / \\max(a(i), b(i)) = (6.0 - 1.5) / 6.0 = 4.5 / 6.0 = 0.75$."
     }
   ],
   "exercises": [
     {
       "id": "ml-22-ex1",
-      "title": "Cài đặt thuật toán Lloyd cho K-Means và chọn K bằng Silhouette",
-      "prompt": "Viết hai hàm bằng NumPy và `scikit-learn`: (1) `kmeans_lloyd(X, initial_centroids, max_iter=100, tol=1e-6)` kiểm tra `X` có shape `(n, d)` với `n >= 1`, `initial_centroids` có shape `(K, d)` với `1 <= K <= n`, `max_iter >= 1` và `tol >= 0` (ném `ValueError` nếu sai), rồi chạy thuật toán lặp Lloyd: tính ma trận bình phương khoảng cách Euclid `(n, K)`, gán nhãn bằng `argmin`, cập nhật mỗi tâm cụm bằng trung bình cộng các điểm thuộc cụm (giữ nguyên tâm cũ nếu cụm tạm thời rỗng), tính Inertia sau cập nhật tâm và dừng khi độ dịch chuyển cực đại giữa hai tâm liên tiếp $\\max_k \\|\\mu_k^{\\text{new}} - \\mu_k^{\\text{old}}\\|_2 \\le \\text{tol}$, trả về `(labels, centroids, inertia, n_iter)`. (2) `choose_best_k_silhouette(X, k_values, random_state=42)` kiểm tra `X` 2 chiều với `n >= 3`, `k_values` không rỗng và mọi $2 \\le K < n$, huấn luyện `KMeans(n_clusters=k, init='k-means++', n_init=10, random_state=random_state)` cho từng $K$, tính `silhouette_score(X, labels)` làm tròn 4 chữ số thập phân vào dictionary `{k: score}` và trả về `(best_k, scores)`.",
-      "starterCode": "import numpy as np\nfrom sklearn.cluster import KMeans\nfrom sklearn.datasets import make_blobs\nfrom sklearn.metrics import silhouette_score\n\ndef kmeans_lloyd(\n    X: np.ndarray,\n    initial_centroids: np.ndarray,\n    max_iter: int = 100,\n    tol: float = 1e-6,\n) -> tuple[np.ndarray, np.ndarray, float, int]:\n    # Viết thuật toán lặp Lloyd tại đây\n    pass\n\ndef choose_best_k_silhouette(\n    X: np.ndarray,\n    k_values: list[int],\n    random_state: int = 42,\n) -> tuple[int, dict[int, float]]:\n    # Quét các giá trị K và chọn K theo Silhouette cao nhất\n    pass\n\nX_toy = np.array([\n    [1.0, 1.0],\n    [1.0, 3.0],\n    [4.0, 2.0],\n    [7.0, 6.0],\n    [8.0, 8.0],\n    [9.0, 7.0],\n])\ninit_c = np.array([[1.0, 1.0], [4.0, 2.0]])\nlabels, centers, inertia, n_iter = kmeans_lloyd(X_toy, init_c, max_iter=50, tol=1e-6)\nprint(\"Labels:\", labels.tolist())\nprint(\"Centers:\", np.round(centers, 4).tolist())\nprint(f\"Inertia: {inertia:.4f}, n_iter: {n_iter}\")\n\nX_blobs, _ = make_blobs(n_samples=300, centers=3, cluster_std=0.7, random_state=42)\nbest_k, sil_scores = choose_best_k_silhouette(X_blobs, [2, 3, 4, 5], random_state=42)\nprint(\"Best K:\", best_k)\nprint(\"Silhouette scores:\", sil_scores)",
-      "sampleInput": "X_toy shape (6, 2), init_c=[[1,1], [4,2]]; X_blobs (300, 2) từ make_blobs(centers=3, random_state=42) với k_values=[2, 3, 4, 5]",
-      "sampleOutput": "Labels: [0, 0, 0, 1, 1, 1]\nCenters: [[2.0, 2.0], [8.0, 7.0]]\nInertia: 12.0000, n_iter: 3\nBest K: 3\nSilhouette scores: {2: 0.7284, 3: 0.8932, 4: 0.7077, 5: 0.5088}",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Đánh giá Pipeline K-Means phân nhóm khách hàng RFM",
+      "dataset": "datasets/customer_rfm.csv",
+      "prompt": "Đọc đoạn code dưới đây và trả về dictionary trong `analyze_kmeans_rfm_code()`:\n1. `'id_dropped'`: Bool cho biết có loại bỏ cột `customer_id` trước khi phân cụm không.\n2. `'scaler_before_kmeans'`: Bool cho biết có đặt `StandardScaler` trước `KMeans` không.\n3. `'init_strategy'`: Giá trị tham số `init` được sử dụng.\n4. `'why_not_min_inertia'`: Chuỗi giải thích ngắn vì sao không chọn $K$ chỉ bằng `min(inertia)`.",
+      "starterCode": "# Đoạn code cần đọc:\n# X_rfm = df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]]\n# pipe = Pipeline([\n#     (\"scaler\", StandardScaler()),\n#     (\"km\", KMeans(n_clusters=4, init=\"k-means++\", n_init=10, random_state=42)),\n# ]).fit(X_rfm)\n\ndef analyze_kmeans_rfm_code() -> dict:\n    return {\n        \"id_dropped\": None,\n        \"scaler_before_kmeans\": None,\n        \"init_strategy\": \"\",\n        \"why_not_min_inertia\": \"\",\n    }\n\nprint(analyze_kmeans_rfm_code())",
+      "sampleInput": "Pipeline StandardScaler + KMeans trên 4 cột RFM",
+      "sampleOutput": "{'id_dropped': True, 'scaler_before_kmeans': True, 'init_strategy': 'k-means++', 'why_not_min_inertia': 'Inertia luôn giảm đơn điệu về 0 khi K tiến tới n nên không thể chọn K chỉ bằng cực tiểu Inertia.'}",
       "hints": [
-        "Kiểm tra điều kiện biên của `X`, `initial_centroids`, `max_iter`, `tol` và `k_values` ngay đầu hàm để ném `ValueError` khi đầu vào không hợp lệ.",
-        "Trong vòng lặp Lloyd, dùng broadcasting `diff = X_arr[:, None, :] - centroids[None, :, :]` và `dist_sq = np.sum(diff * diff, axis=2)` để tính nhanh ma trận khoảng cách bình phương shape `(n, K)`, sau đó lấy `np.argmin(dist_sq, axis=1)`.",
-        "Tính `inertia = float(np.sum((X_arr - new_centroids[new_labels]) ** 2))` sau khi cập nhật tâm cụm và kiểm tra điều kiện dừng `np.max(np.linalg.norm(new_centroids - centroids, axis=1)) <= tol`."
+        "Kiểm tra danh sách cột chọn vào `X_rfm` xem có `customer_id` không.",
+        "Kiểm tra thứ tự các bước trong `Pipeline` và tham số `init` của `KMeans`.",
+        "Nhớ tính chất đơn điệu giảm của Inertia khi $K$ tăng từ $2$ lên $n$."
       ],
-      "solution": "import numpy as np\nfrom sklearn.cluster import KMeans\nfrom sklearn.datasets import make_blobs\nfrom sklearn.metrics import silhouette_score\n\ndef kmeans_lloyd(\n    X: np.ndarray,\n    initial_centroids: np.ndarray,\n    max_iter: int = 100,\n    tol: float = 1e-6,\n) -> tuple[np.ndarray, np.ndarray, float, int]:\n    X_arr = np.asarray(X, dtype=np.float64)\n    centroids = np.asarray(initial_centroids, dtype=np.float64).copy()\n\n    if X_arr.ndim != 2 or X_arr.shape[0] < 1:\n        raise ValueError(\"X phải là mảng 2 chiều (n, d) với n >= 1.\")\n    n_samples, n_features = X_arr.shape\n    if centroids.ndim != 2 or centroids.shape[1] != n_features:\n        raise ValueError(\"initial_centroids phải có shape (K, d) khớp số chiều với X.\")\n    n_clusters = centroids.shape[0]\n    if not (1 <= n_clusters <= n_samples):\n        raise ValueError(\"Số cụm K phải nằm trong [1, n].\")\n    if max_iter < 1 or tol < 0.0:\n        raise ValueError(\"max_iter phải >= 1 và tol phải >= 0.\")\n\n    labels = np.zeros(n_samples, dtype=np.int64)\n    inertia = 0.0\n    n_iter = 0\n\n    for step in range(1, max_iter + 1):\n        diff = X_arr[:, None, :] - centroids[None, :, :]\n        dist_sq = np.sum(diff * diff, axis=2)\n        new_labels = np.argmin(dist_sq, axis=1)\n\n        new_centroids = centroids.copy()\n        for k in range(n_clusters):\n            mask = new_labels == k\n            if np.any(mask):\n                new_centroids[k] = np.mean(X_arr[mask], axis=0)\n\n        post_diff = X_arr - new_centroids[new_labels]\n        inertia = float(np.sum(post_diff * post_diff))\n        shift = float(np.max(np.linalg.norm(new_centroids - centroids, axis=1)))\n\n        labels = new_labels\n        centroids = new_centroids\n        n_iter = step\n        if shift <= tol:\n            break\n\n    return labels, centroids, inertia, n_iter\n\ndef choose_best_k_silhouette(\n    X: np.ndarray,\n    k_values: list[int],\n    random_state: int = 42,\n) -> tuple[int, dict[int, float]]:\n    X_arr = np.asarray(X, dtype=np.float64)\n    if X_arr.ndim != 2 or X_arr.shape[0] < 3:\n        raise ValueError(\"X phải là mảng 2 chiều với tối thiểu 3 mẫu để tính Silhouette.\")\n    if not k_values:\n        raise ValueError(\"Danh sách k_values không được rỗng.\")\n\n    n_samples = X_arr.shape[0]\n    scores: dict[int, float] = {}\n    best_k = k_values[0]\n    best_score = -2.0\n\n    for k in k_values:\n        if not (2 <= k < n_samples):\n            raise ValueError(f\"Giá trị K={k} phải thỏa 2 <= K < n.\")\n        km = KMeans(n_clusters=k, init=\"k-means++\", n_init=10, random_state=random_state)\n        labels = km.fit_predict(X_arr)\n        sil = float(silhouette_score(X_arr, labels))\n        scores[k] = round(sil, 4)\n        if sil > best_score:\n            best_score = sil\n            best_k = k\n\n    return best_k, scores",
+      "solution": "def analyze_kmeans_rfm_code() -> dict:\n    return {\n        \"id_dropped\": True,\n        \"scaler_before_kmeans\": True,\n        \"init_strategy\": \"k-means++\",\n        \"why_not_min_inertia\": \"Inertia luôn giảm đơn điệu về 0 khi K tiến tới n nên không thể chọn K chỉ bằng cực tiểu Inertia.\",\n    }",
+      "explanation": "Pipeline loại bỏ cột định danh `customer_id`, chuẩn hóa thang đo qua `StandardScaler` trước khoảng cách Euclid, và dùng `k-means++` với `n_init=10` để tránh cực tiểu địa phương.",
       "rubric": [
-        "Kiểm tra đúng tất cả điều kiện biên hình dạng (shape) và tham số cho cả hai hàm, ném ValueError hợp lệ.",
-        "Cài đặt chính xác vòng lặp E-M của Lloyd (gán cụm theo bình phương khoảng cách nhỏ nhất, cập nhật tâm bằng trung bình cụm, kiểm tra ngưỡng dịch chuyển tol).",
-        "Tính chính xác hệ số Silhouette theo từng K và chọn đúng giá trị K tối ưu khớp với sampleOutput."
+        "Xác nhận loại bỏ cột định danh và có bước StandardScaler.",
+        "Nhận diện đúng init='k-means++'.",
+        "Giải thích đúng lý do không chọn K theo min(inertia)."
+      ]
+    },
+    {
+      "id": "ml-22-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Thử nghiệm phân khúc K=5 và đo chất lượng cụm",
+      "dataset": "datasets/customer_rfm.csv",
+      "prompt": "Viết hàm `run_kmeans_k5(df)` tạo `Pipeline([(\"scaler\", StandardScaler()), (\"km\", KMeans(n_clusters=5, init=\"k-means++\", n_init=10, random_state=42))])` trên 4 cột RFM `['recency_days', 'frequency', 'monetary_million', 'avg_basket']`, trả về `inertia` (làm tròn 2 chữ số), `silhouette` (tính trên không gian đã chuẩn hóa, làm tròn 4 chữ số) và `largest_cluster_size` (int).",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.cluster import KMeans\nfrom sklearn.metrics import silhouette_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef run_kmeans_k5(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(run_kmeans_k5(df))",
+      "sampleInput": "datasets/customer_rfm.csv (500 dòng)",
+      "sampleOutput": "{'inertia': 387.09, 'silhouette': 0.4156, 'largest_cluster_size': 136}",
+      "hints": [
+        "Chọn đúng 4 cột số RFM vào `X_rfm`.",
+        "Lấy ma trận đã scale qua `pipe.named_steps['scaler'].transform(X_rfm)` trước khi truyền vào `silhouette_score`.",
+        "Dùng `int(np.max(np.bincount(labels)))` để đếm kích thước cụm lớn nhất."
+      ],
+      "solution": "def run_kmeans_k5(df: pd.DataFrame) -> dict[str, float]:\n    X_rfm = df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]].copy()\n    pipe = Pipeline([(\"scaler\", StandardScaler()), (\"km\", KMeans(n_clusters=5, init=\"k-means++\", n_init=10, random_state=42))])\n    labels = pipe.fit_predict(X_rfm)\n    X_sc = pipe.named_steps[\"scaler\"].transform(X_rfm)\n    return {\n        \"inertia\": round(float(pipe.named_steps[\"km\"].inertia_), 2),\n        \"silhouette\": round(float(silhouette_score(X_sc, labels)), 4),\n        \"largest_cluster_size\": int(np.max(np.bincount(labels))),\n    }",
+      "explanation": "Tại `K=5`, `Inertia` giảm tiếp từ `477.94` (`K=4`) xuống `387.09` nhưng `Silhouette` cũng giảm từ `0.4410` xuống `0.4156`, cho thấy chia thêm cụm thứ 5 bắt đầu xé nhỏ một nhóm tự nhiên.",
+      "rubric": [
+        "Dùng Pipeline StandardScaler + KMeans(n_clusters=5, init='k-means++', n_init=10, random_state=42).",
+        "Tính silhouette_score đúng trên không gian đã chuẩn hóa.",
+        "Trả về đúng inertia, silhouette và largest_cluster_size."
+      ]
+    },
+    {
+      "id": "ml-22-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi quên StandardScaler khi phân cụm RFM",
+      "dataset": "datasets/customer_rfm.csv",
+      "prompt": "Đoạn code dưới đây chạy thẳng `KMeans(n_clusters=4)` trên dữ liệu RFM thô làm cột `recency_days` nuốt trọn khoảng cách Euclid (`silhouette` trên không gian chuẩn tụt xuống `0.2779`). Hãy sửa lại hàm `fixed_scaled_kmeans(df)` bằng cách bọc `StandardScaler()` trước `KMeans(n_clusters=4, init='k-means++', n_init=10, random_state=42)` trong `Pipeline`, rồi trả về `silhouette_scaled` và `min_cluster_size`.",
+      "starterCode": "# CẢNH BÁO: CODE QUÊN CHUẨN HÓA THANG ĐO\nimport numpy as np\nimport pandas as pd\nfrom sklearn.cluster import KMeans\nfrom sklearn.metrics import silhouette_score\n\n# Buggy:\n# labels = KMeans(n_clusters=4, random_state=42).fit_predict(df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]])\n\ndef fixed_scaled_kmeans(df: pd.DataFrame) -> dict[str, float]:\n    # Viết bản sửa lỗi hoàn chỉnh tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(fixed_scaled_kmeans(df))",
+      "sampleInput": "datasets/customer_rfm.csv (500 dòng)",
+      "sampleOutput": "{'silhouette_scaled': 0.441, 'min_cluster_size': 34}",
+      "hints": [
+        "Import `Pipeline` và `StandardScaler`.",
+        "Chạy `labels = pipe.fit_predict(X_rfm)` và đo `silhouette_score(pipe.named_steps['scaler'].transform(X_rfm), labels)`.",
+        "Đếm kích thước nhỏ nhất qua `int(np.min(np.bincount(labels)))`."
+      ],
+      "solution": "from sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef fixed_scaled_kmeans(df: pd.DataFrame) -> dict[str, float]:\n    X_rfm = df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]].copy()\n    pipe = Pipeline([(\"scaler\", StandardScaler()), (\"km\", KMeans(n_clusters=4, init=\"k-means++\", n_init=10, random_state=42))])\n    labels = pipe.fit_predict(X_rfm)\n    X_sc = pipe.named_steps[\"scaler\"].transform(X_rfm)\n    return {\n        \"silhouette_scaled\": round(float(silhouette_score(X_sc, labels)), 4),\n        \"min_cluster_size\": int(np.min(np.bincount(labels))),\n    }",
+      "explanation": "Đặt `StandardScaler` vào `Pipeline` khôi phục sự cân bằng giữa bốn chiều RFM, nâng `Silhouette` từ `0.2779` lên `0.4410` và phát hiện chính xác nhóm `34` khách mua giỏ hàng giá trị cao.",
+      "rubric": [
+        "Đưa StandardScaler vào Pipeline trước KMeans.",
+        "Đặt đúng init='k-means++', n_init=10, random_state=42.",
+        "Trả về đúng silhouette_scaled và min_cluster_size."
+      ]
+    },
+    {
+      "id": "ml-22-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Diễn giải phân khúc và gán cụm cho khách hàng mới",
+      "dataset": "datasets/customer_rfm.csv",
+      "prompt": "Sau khi fit `Pipeline([(\"scaler\", StandardScaler()), (\"km\", KMeans(n_clusters=4, init=\"k-means++\", n_init=10, random_state=42))])` trên `customer_rfm.csv`, hãy viết hàm `profile_and_assign_vip(df)` để: (1) dự đoán cụm cho một khách hàng mới có `recency_days=5, frequency=30, monetary_million=38.0, avg_basket=1.27`, và (2) tính mức chi tiêu trung bình thực tế (`monetary_million`) của cụm mà khách hàng mới đó rơi vào. Trả về `vip_cluster_id` và `vip_cluster_monetary_mean` (làm tròn 2 chữ số).",
+      "starterCode": "import pandas as pd\nfrom sklearn.cluster import KMeans\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef profile_and_assign_vip(df: pd.DataFrame) -> dict[str, float]:\n    # Fit Pipeline K=4, gắn nhãn ngược về bảng gốc và dự đoán khách hàng mới\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(profile_and_assign_vip(df))",
+      "sampleInput": "datasets/customer_rfm.csv + khách hàng mới (5, 30, 38.0, 1.27)",
+      "sampleOutput": "{'vip_cluster_id': 1, 'vip_cluster_monetary_mean': 28.1}",
+      "hints": [
+        "Tạo bản sao `work = df.copy()` và gán `work['cluster'] = pipe.fit_predict(X_rfm)`.",
+        "Tạo `new_cust = pd.DataFrame([{'recency_days': 5, 'frequency': 30, 'monetary_million': 38.0, 'avg_basket': 1.27}])` rồi gọi `pipe.predict(new_cust)[0]`.",
+        "Lọc `work.loc[work['cluster'] == vip_cid, 'monetary_million'].mean()` để đọc đặc trưng gốc của phân khúc đó."
+      ],
+      "solution": "def profile_and_assign_vip(df: pd.DataFrame) -> dict[str, float]:\n    rfm_cols = [\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]\n    pipe = Pipeline([(\"scaler\", StandardScaler()), (\"km\", KMeans(n_clusters=4, init=\"k-means++\", n_init=10, random_state=42))])\n    work = df.copy()\n    work[\"cluster\"] = pipe.fit_predict(work[rfm_cols])\n    new_cust = pd.DataFrame([{\"recency_days\": 5, \"frequency\": 30, \"monetary_million\": 38.0, \"avg_basket\": 1.27}])\n    vip_cid = int(pipe.predict(new_cust)[0])\n    vip_monetary = float(work.loc[work[\"cluster\"] == vip_cid, \"monetary_million\"].mean())\n    return {\"vip_cluster_id\": vip_cid, \"vip_cluster_monetary_mean\": round(vip_monetary, 2)}",
+      "explanation": "Dùng `pipe.predict(...)` tự động chuẩn hóa mẫu mới theo trung bình và độ lệch chuẩn của tập gốc, gán ngay vào cụm `1` (phân khúc VIP có chi tiêu trung bình `28.1` triệu đồng).",
+      "rubric": [
+        "Dùng Pipeline để predict khách hàng mới cùng thang đo đã fit.",
+        "Gắn nhãn ngược về bảng gốc để tính trung bình chi tiêu thực tế.",
+        "Trả về đúng vip_cluster_id và vip_cluster_monetary_mean."
       ]
     }
   ],

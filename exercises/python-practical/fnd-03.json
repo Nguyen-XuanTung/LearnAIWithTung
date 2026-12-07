@@ -1,0 +1,119 @@
+{
+  "lessonId": "fnd-03",
+  "quizzes": [
+    {
+      "id": "fnd-03-q1",
+      "type": "single_choice",
+      "question": "Khi lưu một `DataFrame` gồm hàng trăm nghìn dòng để dùng lại giữa các bước tiền xử lý trong hệ sinh thái `pandas` + `pyarrow`, định dạng nào có dung lượng nhỏ nhất và giữ nguyên `dtype` các cột?",
+      "options": [
+        "Parquet (`df.to_parquet(..., engine=\"pyarrow\")`)",
+        "JSON Lines (`df.to_json(..., orient=\"records\", lines=True)`)",
+        "CSV (`df.to_csv(...)`)",
+        "File text thuần tách dấu tab"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Parquet lưu dữ liệu theo cột kèm nén và lưu schema `dtype` đầy đủ, giúp kích thước file nhỏ hơn nhiều so với CSV/JSON và đọc lại cực nhanh theo từng cột."
+    },
+    {
+      "id": "fnd-03-q2",
+      "type": "code_output",
+      "question": "Đoạn code `pandas` sau in ra kết quả nào?\n```python\nimport pandas as pd\ndf = pd.DataFrame({\"a\": [10, 20, 30, 40]})\nprint(len(df.iloc[0:2]), len(df.loc[0:2]))\n```",
+      "options": [
+        "3 3",
+        "2 3",
+        "2 2",
+        "3 2"
+      ],
+      "correctAnswer": 1,
+      "explanation": "`.iloc[0:2]` cắt theo vị trí nguyên nửa mở nên chỉ lấy hàng `0` và `1` (`2` dòng). Ngược lại, `.loc[0:2]` cắt theo tên nhãn bao gồm cả hai đầu `0, 1, 2` (`3` dòng)."
+    },
+    {
+      "id": "fnd-03-q3",
+      "type": "true_false",
+      "question": "Cách viết `df[df[\"condition\"].isna()][\"condition\"] = \"Trung binh\"` luôn cập nhật thành công giá trị vào `df` trong `pandas 3.0` mà không gặp vấn đề gì.",
+      "correctAnswer": false,
+      "explanation": "Sai. Đây là gán dây chuyền (chained assignment): `df[cond]` trả về bản sao tạm thời dưới cơ chế Copy-on-Write nên phép gán không cập nhật được `df` gốc. Phải viết `df.loc[df[\"condition\"].isna(), \"condition\"] = \"Trung binh\"`."
+    },
+    {
+      "id": "fnd-03-q4",
+      "type": "single_choice",
+      "question": "Khi bảng dữ liệu thực tế lớn tới vài chục triệu dòng khiến `pandas` chạy chậm hoặc chạm ngưỡng RAM, thư viện bảng nào thường được dùng để thay thế nhờ hỗ trợ đa luồng và lazy execution trên Arrow/Parquet?",
+      "options": [
+        "`csv.DictReader`",
+        "`matplotlib`",
+        "`Polars`",
+        "`pickle`"
+      ],
+      "correctAnswer": 2,
+      "explanation": "`Polars` được viết bằng Rust trên định dạng bộ nhớ Apache Arrow, hỗ trợ đa luồng và tối ưu hóa truy vấn lazy rất hiệu quả cho dữ liệu bảng hàng triệu dòng."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "fnd-03-ex1",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tính đơn giá m2 và xếp hạng top-3 quận bằng pandas",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Hoàn thiện hàm `top3_districts_by_ppm2(df)` trên `datasets/housing_prices.csv` để:\n1. Tạo bản sao độc lập `work = df.copy()`.\n2. Tạo cột `price_per_m2 = (work[\"price_billion\"] * 1000.0) / work[\"area_m2\"]`.\n3. Dùng `groupby(\"district\")` tính trung vị (`median`) của `price_per_m2`, sắp xếp giảm dần, lấy top 3 quận và làm tròn 2 chữ số thập phân dạng `dict`.",
+      "starterCode": "import pandas as pd\n\ndef top3_districts_by_ppm2(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(top3_districts_by_ppm2(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'Quan 1': 124.31, 'Quan 3': 111.04, 'Binh Thanh': 93.83}",
+      "hints": [
+        "Gọi `work = df.copy()` để tránh thay đổi DataFrame gốc.",
+        "Gán cột mới: `work[\"price_per_m2\"] = (work[\"price_billion\"] * 1000.0) / work[\"area_m2\"]`.",
+        "Dùng `work.groupby(\"district\")[\"price_per_m2\"].median().sort_values(ascending=False).head(3).round(2).to_dict()`."
+      ],
+      "solution": "import pandas as pd\n\ndef top3_districts_by_ppm2(df: pd.DataFrame) -> dict[str, float]:\n    work = df.copy()\n    work[\"price_per_m2\"] = (work[\"price_billion\"] * 1000.0) / work[\"area_m2\"]\n    top3 = (\n        work.groupby(\"district\")[\"price_per_m2\"]\n        .median()\n        .sort_values(ascending=False)\n        .head(3)\n        .round(2)\n    )\n    return {str(k): float(v) for k, v in top3.items()}",
+      "explanation": "Dùng `median` thay vì `mean` giúp bảng xếp hạng giá/m2 theo quận ít bị kéo lệch bởi vài căn biệt thự siêu rộng, đồng thời `.copy()` giữ nguyên DataFrame ban đầu.",
+      "rubric": [
+        "Sao chép DataFrame gốc bằng `.copy()` trước khi thêm cột.",
+        "Tính đúng công thức đơn giá triệu đồng / m2.",
+        "Dùng `groupby` + `median` + `sort_values` lấy chính xác top 3 quận."
+      ]
+    },
+    {
+      "id": "fnd-03-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi chained assignment, nhầm .loc/.iloc và mất schema Parquet",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Đoạn code dưới đây mắc **3 lỗi pandas thường gặp**: (1) dùng chained assignment `df[cond][\"condition\"] = ...` không lưu được thay đổi, (2) dùng `.iloc[0:2]` khi muốn lấy 3 dòng đầu, và (3) quên lưu `index=False` khi xuất Parquet/CSV. Hãy viết hàm `fixed_pandas_cleaning(df)` trả về `{'null_condition_after': 0, 'first3_len': 3, 'parquet_same_shape': True}`.",
+      "starterCode": "# CẢNH BÁO: ĐOẠN CODE NÀY CÓ LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport tempfile\nfrom pathlib import Path\nimport pandas as pd\n\n# Buggy code:\n# df[df[\"condition\"].isna()][\"condition\"] = \"Trung binh\"\n# first3 = df.iloc[0:2]\n\ndef fixed_pandas_cleaning(df: pd.DataFrame) -> dict[str, int | bool]:\n    # Sửa lỗi bằng .copy(), .loc và kiểm tra đọc/ghi Parquet tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(fixed_pandas_cleaning(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng, 10 ô thiếu ở condition)",
+      "sampleOutput": "{'null_condition_after': 0, 'first3_len': 3, 'parquet_same_shape': True}",
+      "hints": [
+        "Trên bản sao `work = df.copy()`, gọi `work.loc[work[\"condition\"].isna(), \"condition\"] = \"Trung binh\"`.",
+        "Lấy 3 dòng đầu bằng `work.iloc[0:3]` hoặc `work.loc[0:2]`.",
+        "Dùng `tempfile.TemporaryDirectory()` lưu `work.to_parquet(pq_path, engine=\"pyarrow\", index=False)` rồi `pd.read_parquet(pq_path)` kiểm tra `.shape == work.shape`."
+      ],
+      "solution": "import tempfile\nfrom pathlib import Path\nimport pandas as pd\n\ndef fixed_pandas_cleaning(df: pd.DataFrame) -> dict[str, int | bool]:\n    work = df.copy()\n    work.loc[work[\"condition\"].isna(), \"condition\"] = \"Trung binh\"\n    first3 = work.iloc[0:3]\n    with tempfile.TemporaryDirectory() as td:\n        pq_path = Path(td) / \"clean.parquet\"\n        work.to_parquet(pq_path, engine=\"pyarrow\", index=False)\n        df_back = pd.read_parquet(pq_path, engine=\"pyarrow\")\n        same_shape = bool(df_back.shape == work.shape)\n    return {\n        \"null_condition_after\": int(work[\"condition\"].isna().sum()),\n        \"first3_len\": len(first3),\n        \"parquet_same_shape\": same_shape,\n    }",
+      "explanation": "Cú pháp một bước `work.loc[mask, col] = val` tương thích hoàn toàn với Copy-on-Write của pandas 3.0; `iloc[0:3]` lấy đúng 3 dòng; và `index=False` giữ nguyên số cột khi lưu/đọc Parquet.",
+      "rubric": [
+        "Thay thế chained assignment bằng `.loc[cond, col] = val` trên `.copy()`.",
+        "Lấy đúng 3 dòng bằng `.iloc[0:3]` hoặc `.loc[0:2]`.",
+        "Ghi và đọc lại Parquet bằng `pyarrow` kèm `index=False` bảo toàn đúng shape."
+      ]
+    },
+    {
+      "id": "fnd-03-ex3",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh định dạng): Đối chiếu kích thước lưu trữ CSV, JSON Lines và Parquet",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Viết hàm `compare_io_formats(df)` lưu cùng một bảng `datasets/housing_prices.csv` vào thư mục tạm dưới 3 định dạng: CSV (`index=False`), JSON Lines (`orient=\"records\", lines=True, force_ascii=False`) và Parquet (`engine=\"pyarrow\", index=False`). Đo kích thước file (byte) của từng định dạng và trả về dictionary gồm `csv_bytes`, `json_bytes`, `parquet_bytes` và `smallest_format`.",
+      "starterCode": "import tempfile\nfrom pathlib import Path\nimport pandas as pd\n\ndef compare_io_formats(df: pd.DataFrame) -> dict[str, int | str]:\n    # Ghi ra CSV, JSON Lines, Parquet trong TemporaryDirectory và so sánh kích thước byte\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(compare_io_formats(df))",
+      "sampleInput": "datasets/housing_prices.csv (600, 9)",
+      "sampleOutput": "{'csv_bytes': 25103, 'json_bytes': 91754, 'parquet_bytes': 16774, 'smallest_format': 'parquet'}",
+      "hints": [
+        "Dùng `with tempfile.TemporaryDirectory() as td:` để tự động dọn file tạm sau khi đo.",
+        "Đọc kích thước file bằng `file_path.stat().st_size`.",
+        "Tìm định dạng nhỏ nhất bằng `min([('csv', csv_b), ('json', json_b), ('parquet', pq_b)], key=lambda x: x[1])[0]`."
+      ],
+      "solution": "import tempfile\nfrom pathlib import Path\nimport pandas as pd\n\ndef compare_io_formats(df: pd.DataFrame) -> dict[str, int | str]:\n    with tempfile.TemporaryDirectory() as td:\n        p = Path(td)\n        csv_p = p / \"data.csv\"\n        json_p = p / \"data.jsonl\"\n        pq_p = p / \"data.parquet\"\n        df.to_csv(csv_p, index=False)\n        df.to_json(json_p, orient=\"records\", lines=True, force_ascii=False)\n        df.to_parquet(pq_p, engine=\"pyarrow\", index=False)\n        csv_b = int(csv_p.stat().st_size)\n        json_b = int(json_p.stat().st_size)\n        pq_b = int(pq_p.stat().st_size)\n    smallest = min([(\"csv\", csv_b), (\"json\", json_b), (\"parquet\", pq_b)], key=lambda item: item[1])[0]\n    return {\n        \"csv_bytes\": csv_b,\n        \"json_bytes\": json_b,\n        \"parquet_bytes\": pq_b,\n        \"smallest_format\": smallest,\n    }",
+      "explanation": "Kết quả thực nghiệm chứng minh Parquet (`16774` bytes) nhỏ hơn CSV (`25103` bytes) và nhỏ hơn gần 5.5 lần so với JSON Lines (`91754` bytes) do JSON lặp lại tên khóa trên mọi bản ghi.",
+      "rubric": [
+        "Lưu vào `TemporaryDirectory` sạch sẽ không làm rác thư mục dự án.",
+        "Truyền đúng tham số `index=False`, `lines=True`, `engine='pyarrow'`.",
+        "Đo và xác định chính xác `parquet` là định dạng tiết kiệm dung lượng nhất."
+      ]
+    }
+  ]
+}

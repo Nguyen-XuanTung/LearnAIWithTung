@@ -1,161 +1,271 @@
 {
   "id": "nlp-11",
   "slug": "finetuning-embedding-retrieval",
-  "course": "natural-language-processing",
-  "order": 11,
-  "title": "Fine-tuning và tìm kiếm ngữ nghĩa",
-  "englishTitle": "Fine-tuning and Embedding Applications",
+  "course": "nlp",
+  "order": 8,
+  "title": "Sentence Transformers và tìm kiếm ngữ nghĩa",
+  "englishTitle": "Sentence Transformers & Semantic Retrieval",
   "difficulty": "advanced",
   "estimatedMinutes": 15,
   "prerequisites": [
-    "nlp-10",
-    "ml-17"
+    "nlp-05",
+    "nlp-10"
   ],
   "tags": [
-    "fine-tuning",
+    "sentence-transformers",
     "semantic-search",
-    "peft",
-    "retrieval"
+    "retrieval",
+    "fine-tuning"
   ],
   "sources": [
-    "slp3",
     "hf-nlp",
-    "pytorch-docs"
+    "sentence-transformers-docs"
+  ],
+  "libraries": [
+    "torch",
+    "scikit-learn"
+  ],
+  "objectives": [
+    "Phân biệt Bi-Encoder (nhanh cho tìm kiếm) và Cross-Encoder (chính xác cho reranking).",
+    "Xây dựng hệ thống truy vấn tài liệu ngữ nghĩa và đo chất lượng bằng MRR@k, Recall@k."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**LoRA (Low-Rank Adaptation)** là kỹ thuật tinh chỉnh hiệu quả tham số (PEFT) chỉ học một nhánh phụ hạng thấp thay cho toàn bộ mạng, kết hợp kiến trúc **Bi-Encoder** để chuyển mô hình ngôn ngữ thành bộ tìm kiếm ngữ nghĩa.\n\nPhương pháp này giải quyết hai rào cản thực tế: chi phí cập nhật 100% trọng số mô hình lớn quá đắt đỏ và không gian embedding chưa căn chỉnh khiến tìm kiếm từ khóa thất bại trên câu đồng nghĩa tiếng Việt (như `\"trễ ngày đóng tiền học\"` với `\"thời_hạn nộp học_phí\"`).\n\n![Sơ đồ Fine-tuning với LoRA và Tìm kiếm ngữ nghĩa Bi-Encoder](/diagrams/nlp-11.svg)\n\n**Quan sát hình:** **LoRA** đóng băng ma trận gốc $W_0$ và ghép song song tích hai ma trận nhỏ $A, B$ rồi cộng vào đầu ra; **Bi-Encoder** đưa truy vấn $q$ và tài liệu $d_j$ qua cùng bộ mã hóa, lọc `[PAD]` bằng Masked Mean Pooling và chuẩn hóa $\\ell_2$ để tìm kiếm nhanh qua tích vô hướng.\n\n**Công thức quan trọng nhất:** Khi huấn luyện chỉ cập nhật $A \\in \\mathbb{R}^{r \\times d_{\\text{in}}}$ và $B \\in \\mathbb{R}^{d_{\\text{out}} \\times r}$ ($r \\ll d$), còn khi triển khai có thể gộp thẳng để **độ trễ tăng thêm bằng `0`**:\n\n$$W_{\\text{merged}} = W_0 + \\frac{\\alpha}{r} B A$$\n\n**Khi nào nên sử dụng:** Áp dụng học tương phản **InfoNCE** cho Bi-Encoder khi cần lập chỉ mục trước hàng triệu tài liệu và lọc truy vấn ngoài phạm vi (OOS) bằng ngưỡng $\\gamma$ chọn trên tập Validation.\n\n| Chiến lược | Tham số cập nhật | Bộ nhớ & Triển khai | Độ chính xác |\n| --- | --- | --- | --- |\n| **Full Fine-tuning** | 100% trọng số $W_0$ | Tốn VRAM, mỗi tác vụ một bản sao lớn | Cao nhất nếu đủ dữ liệu |\n| **LoRA** | Chỉ cặp hạng thấp $A, B$ | Nhẹ VRAM, gộp $W_{\\text{merged}}$ không trễ | Tiệm cận Full Fine-tuning |\n\n**Ví dụ đơn giản:** Trên `24` truy vấn đồng nghĩa tiếng Việt, `TF-IDF` chỉ đạt `R@1 = 0.3750` (`MRR = 0.5213`). Tinh chỉnh Bi-Encoder bằng `LoRA` chỉ cập nhật `11.0%` tham số (`4,032 / 36,528`, hay `2.08%` ở `d=768, r=8`) nhưng vọt lên `R@1 = 0.7083` (`MRR = 0.7946`), tiệm cận `Full Fine-tuning` (`R@1 = 0.7917`) và khớp đúng câu `\"trễ ngày đóng tiền học có bị khóa lớp không\"`.",
-    "core": "## Chiến lược thích ứng BERT/GPT và so sánh Full Fine-tuning với LoRA\n\nKế thừa kiến trúc BERT (Encoder hai chiều, MLM) và GPT (Decoder nhân quả, CLM) từ `nlp-10` cùng cách chọn ngưỡng Precision/Recall/$F_1$ từ `ml-17`, hướng tinh chỉnh phụ thuộc vào kiến trúc xương sống: Encoder dùng vector `[CLS]` hoặc Masked Mean Pooling để phân loại và truy hồi, còn Decoder thường giữ đầu sinh từ hoặc lấy trạng thái ở token cuối cùng. Khi cập nhật trọng số, hai chiến lược chính khác biệt rõ rệt:\n\n| Tiêu chí so sánh | Full Fine-tuning | PEFT / LoRA (Low-Rank Adaptation) |\n| --- | --- | --- |\n| Tham số cập nhật | Toàn bộ trọng số gốc ($100\\%$, $d_{\\text{in}} d_{\\text{out}}$ mỗi lớp) | Chỉ cặp hạng thấp $A, B$ ($r(d_{\\text{in}} + d_{\\text{out}})$, thường $1\\%\\text{-}11\\%$) |\n| Bộ nhớ GPU (gradient + AdamW) | Rất lớn, tỷ lệ với toàn bộ mô hình nền | Nhỏ hơn nhiều, $W_0$ đóng băng không lưu optimizer state |\n| Lưu trữ cho nhiều tác vụ | Mỗi tác vụ một bản sao mô hình đầy đủ | Một mô hình nền chung kèm các adapter vài MB |\n| Rủi ro khi dữ liệu ít | Dễ quá khớp và quên tri thức tiền huấn luyện | Ít xói mòn $W_0$ hơn nhờ ràng buộc bậc thấp $r$ |\n| Độ trễ khi suy luận | Chuẩn của mô hình nền | Bằng đúng mô hình nền sau khi gộp $W_{\\text{merged}} = W_0 + \\frac{\\alpha}{r}BA$ |\n\n## Công thức LoRA, Bi-Encoder với InfoNCE và đánh giá truy hồi\n\n**1. Lan truyền xuôi và gộp trọng số LoRA:** Với lớp tuyến tính đóng băng $W_0 \\in \\mathbb{R}^{d_{\\text{out}} \\times d_{\\text{in}}}$, hạng $r \\ll \\min(d_{\\text{in}}, d_{\\text{out}})$ và hệ số tỉ lệ $\\alpha > 0$, theo quy ước batch hàng $X \\in \\mathbb{R}^{N \\times d_{\\text{in}}}$ trong PyTorch:\n\n$$\nH = X W_0^\\top + \\frac{\\alpha}{r} \\left(X A^\\top\\right) B^\\top, \\qquad W_{\\text{merged}} = W_0 + \\frac{\\alpha}{r} B A\n$$\n\nKhởi tạo $A \\sim \\mathcal{N}(0, \\sigma^2)$ và $B = \\mathbf{0}$ đảm bảo tại bước `0`, $\\Delta W = B A = \\mathbf{0}$ nên mô hình giữ nguyên hành vi tiền huấn luyện.\n\n**2. Bi-Encoder, Cross-Encoder, Masked Mean Pooling và InfoNCE:** Khác với **Cross-Encoder** ghép `[CLS] q [SEP] d_j [SEP]` chạy Transformer cho từng cặp (chính xác cao nhưng quá chậm trên hàng triệu tài liệu), **Bi-Encoder** mã hóa độc lập để lập chỉ mục ngoại tuyến. Từ đầu ra Encoder $H \\in \\mathbb{R}^{N \\times T \\times d}$ và mặt nạ $M \\in \\{0, 1\\}^{N \\times T}$ (`0` tại `[PAD]`), ta tính trung bình có mặt nạ rồi chuẩn hóa $\\ell_2$:\n\n$$\ns_n = \\frac{\\sum_{t=1}^{T} M_{n, t}\\, H_{n, t, :}}{\\max\\!\\left(\\sum_{t=1}^{T} M_{n, t},\\, \\varepsilon\\right)}, \\qquad \\hat{u}_i = \\frac{s_{q_i}}{\\max(\\|s_{q_i}\\|_2, \\varepsilon')}, \\qquad \\operatorname{sim}(q, d_j) = \\hat{u}^\\top \\hat{v}_j\n$$\n\nTrên mini-batch gồm $B$ cặp đúng $(q_i, d_i^+)$ (không trùng `doc_id`), hàm mất mát tương phản **InfoNCE** với nhiệt độ $\\tau > 0$ kéo cặp đúng lại gần và đẩy $B - 1$ tài liệu còn lại trong batch ra xa:\n\n$$\n\\mathcal{L}_{\\text{InfoNCE}} = -\\frac{1}{B} \\sum_{i=1}^{B} \\log \\frac{\\exp\\!\\left(\\hat{u}_i^\\top \\hat{v}_i^+ / \\tau\\right)}{\\sum_{j=1}^{B} \\exp\\!\\left(\\hat{u}_i^\\top \\hat{v}_j^+ / \\tau\\right)}\n$$\n\nChất lượng xếp hạng trên tập truy vấn $Q$ đo bằng $\\operatorname{Recall@}k = \\frac{1}{\\lvert Q \\rvert} \\sum_{i=1}^{\\lvert Q \\rvert} \\mathbb{I}(\\operatorname{rank}_i \\le k)$ và $\\operatorname{MRR} = \\frac{1}{\\lvert Q \\rvert} \\sum_{i=1}^{\\lvert Q \\rvert} \\frac{1}{\\operatorname{rank}_i}$, đồng thời áp ngưỡng $\\max_j \\operatorname{sim}(q, d_j) \\ge \\gamma$ chọn trên tập validation để từ chối câu ngoài phạm vi.\n\n**Ví dụ tính bằng tay:**\n- **LoRA ($W_0 = I_4, r = 1, \\alpha = 2 \\implies \\alpha/r = 2$):** Với $A = [1.0, 0.0, -1.0, 0.5]$, $B = [0.5, -0.5, 0.0, 1.0]^\\top$ và $x = [2.0, 1.0, 0.0, 2.0]^\\top$, ta có $A x = 3.0$, $B(Ax) = [1.5, -1.5, 0.0, 3.0]^\\top$, $\\Delta h = [3.0, -3.0, 0.0, 6.0]^\\top$, cộng $W_0 x$ cho $h = [5.0, -2.0, 0.0, 8.0]^\\top$. Khi gộp $W_{\\text{merged}} = I_4 + 2BA$ rồi nhân $x$, kết quả khớp với sai số `0.0`. Ở kích thước chuẩn `d = 768, r = 8`, số tham số giảm từ `589,824` xuống `12,288` (`2.08%`).\n- **Pooling & InfoNCE ($B = 2, \\tau = 0.5$):** Câu có 2 token thật `[1, 0], [1, 2]` và 2 `[PAD]` `[2, -2], [2, -2]` cho Masked Mean Pool `[1.0, 1.0]` (không mặt nạ sẽ lệch thành `[1.5, -0.5]`). Với $\\hat{u}_1 = [1, 0], \\hat{u}_2 = [0, 1]$ và $\\hat{v}_1^+ = [0.8, 0.6], \\hat{v}_2^+ = [0, 1]$, logits hàng 1 là `[1.6, 0.0]` ($\\ell_1 \\approx 0.1839$) và hàng 2 là `[1.2, 2.0]` ($\\ell_2 \\approx 0.3711$), cho $\\mathcal{L}_{\\text{InfoNCE}} = 0.2775$.\n\n## Code mẫu: Lớp `LoRALinear` có gộp trọng số suy luận\n\nĐoạn trích từ `examples/natural-language-processing/nlp-11.py` cài đặt lớp `LoRALinear` đóng băng `base`, học $A, B$ và hỗ trợ `merge_weights()`:\n\n```python\nclass LoRALinear(nn.Module):\n    def __init__(self, in_features: int, out_features: int, rank: int = 4, alpha: float = 8.0) -> None:\n        super().__init__()\n        self.scaling = alpha / float(rank)\n        self.merged = False\n        self.base = nn.Linear(in_features, out_features)\n        self.base.weight.requires_grad = False\n        if self.base.bias is not None:\n            self.base.bias.requires_grad = False\n        self.lora_A = nn.Parameter(torch.randn(rank, in_features) * 0.02)\n        self.lora_B = nn.Parameter(torch.zeros(out_features, rank))\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        out = self.base(x)\n        if not self.merged:\n            out = out + self.scaling * ((x @ self.lora_A.t()) @ self.lora_B.t())\n        return out\n\n    @torch.no_grad()\n    def merge_weights(self) -> None:\n        if not self.merged:\n            self.base.weight.add_(self.scaling * (self.lora_B @ self.lora_A))\n            self.merged = True\n```\n\n- **Nhân `(x @ A.t()) @ B.t()` khi huấn luyện:** Tránh tạo ma trận đầy đủ $B A$ kích thước `(d_out, d_in)` ở mỗi bước forward, giữ chi phí bộ nhớ tỷ lệ với hạng nhỏ $r$.\n- **Gộp trọng số không độ trễ (`merge_weights`):** Cộng trực tiếp `scaling * (lora_B @ lora_A)` vào `base.weight` sau khi huấn luyện; kiểm chứng thực nghiệm cho sai số `0.00000000`.\n- **Thực nghiệm hỏi đáp học vụ tiếng Việt (`12` tài liệu, `24` truy vấn đồng nghĩa test, `6` OOS test, `vocab = 340`):**\n\n| Phương pháp | Recall@1 | Recall@3 | MRR | Tham số cập nhật |\n| --- | --- | --- | --- | --- |\n| `TF-IDF Lexical` | `0.3750` | `0.5417` | `0.5213` | Không có |\n| `Pretrained Frozen` | `0.3333` | `0.5833` | `0.5098` | `0` (chỉ mới MLM) |\n| `Full Fine-tuning` | `0.7917` | `0.8750` | `0.8514` | `36,528 / 36,528` (`100.0%`) |\n| `LoRA Fine-tuning` | `0.7083` | `0.8333` | `0.7946` | `4,032 / 36,528` (`11.0%`) |\n\nKhi chọn ngưỡng trên Validation qua 4 mức (`0.35`, `0.50`, `0.65`, `0.80`), Precision tăng từ `0.7500` lên `1.0000` còn Recall giảm từ `1.0000` xuống `0.4167`. Ngưỡng tối ưu trên Validation là `gamma*=0.35` (`Val F1 = 0.8571`), khi đánh giá một lần trên tập kiểm thử + ngoài phạm vi cho `P = 0.7931`, `R = 0.9583`, `F1=0.8679`.\n\n## Quy trình triển khai, lựa chọn phương pháp và lỗi thường gặp\n\nQuy trình tinh chỉnh LoRA và triển khai tìm kiếm ngữ nghĩa gồm năm bước: (1) nạp trọng số Encoder đã tiền huấn luyện MLM (`nlp-10`), đóng băng ma trận gốc và gắn `LoRALinear` vào các lớp chiếu Attention/FFN; (2) dựng mini-batch cặp `(q_i, d_i+)` không trùng `doc_id` để tránh mẫu âm giả; (3) trích xuất `masked_mean_pool` theo `attention_mask`, chuẩn hóa $\\ell_2$ và tối ưu `infonce_loss` chỉ trên $A, B$; (4) gọi `merge_weights()` để đưa độ trễ suy luận về chuẩn mô hình gốc và mã hóa trước toàn bộ kho tài liệu thành chỉ mục $\\hat{V}$; (5) xếp hạng top-$k$ theo tích vô hướng, đo Recall@k/MRR và hiệu chỉnh ngưỡng $\\gamma$ trên validation.\n\n| Phương pháp | Trường hợp phù hợp | Đánh đổi cần lưu ý |\n| --- | --- | --- |\n| `TF-IDF / BM25` (`nlp-02`) | Tìm mã lỗi, tên riêng, từ khóa chính xác | Nhanh, không cần train nhưng bỏ sót câu đồng nghĩa |\n| `Full Fine-tuning` | Dữ liệu gán nhãn lớn, đủ ngân sách GPU | Tối đa dung lượng mô hình nhưng dễ quá khớp khi ít dữ liệu |\n| `PEFT / LoRA` | Dữ liệu vừa/nhỏ, đa tác vụ trên một nền chung | Tiết kiệm mạnh tham số, gộp về `0` độ trễ tăng thêm |\n| `Bi-Encoder` vs `Cross-Encoder` | `Bi-Encoder` lọc nhanh top-$K$; `Cross-Encoder` xếp hạng lại | `Bi-Encoder` lập chỉ mục trước; `Cross-Encoder` chính xác hơn nhưng chậm tuyến tính |\n\nNăm lỗi cần tránh: dùng trực tiếp vector BERT chưa fine-tune để đo Cosine (như `Pretrained Frozen` chỉ đạt `R@1 = 0.3333`); quên mặt nạ `[PAD]` trong Mean Pooling; để trùng `doc_id` trong cùng mini-batch InfoNCE tạo mẫu âm giả; kỳ vọng InfoNCE không có mẫu âm ngoài miền sẽ tự đẩy câu hỏi ngoài phạm vi về `0` (cần bổ sung mẫu âm cứng và chọn $\\gamma$ trên validation); và quên chuẩn hóa $\\ell_2$ hoặc quên `merge_weights()` khi triển khai.",
-    "summary": "## Kiến thức cần nhớ\n\n- **LoRA** đóng băng trọng số gốc $W_0$ và chỉ học cặp ma trận hạng thấp $A, B$ (khởi tạo $B = 0$), giúp tiết kiệm mạnh tham số cập nhật mà vẫn gộp lại được vào $W_0$ với độ trễ suy luận bằng `0`.\n- **Bi-Encoder** kết hợp **Masked Mean Pooling**, chuẩn hóa $\\ell_2$ và mất mát **InfoNCE** cho phép lập chỉ mục tài liệu ngoại tuyến và truy hồi câu đồng nghĩa vượt trội TF-IDF (`MRR = 0.7946` so với `0.5213`).\n- Đánh giá truy hồi bằng **Recall@k**, **MRR** và tinh chỉnh ngưỡng từ chối $\\gamma$ hoàn toàn trên tập validation để cân bằng Precision và Recall.",
-    "deep": "## Đào sâu: Tham số hóa ma trận hạng thấp $\\Delta W = B A$ trong LoRA\n\nLoRA dựa trên giả thuyết **chiều nội tại thấp (low intrinsic rank)** của Aghajanyan và cộng sự: dù một mô hình Transformer sống trong không gian tham số khổng lồ $D$, đường đi tối ưu khi thích ứng sang một tác vụ cụ thể lại nằm trong không gian con có số chiều hiệu dụng rất nhỏ. Khi tham số hóa bước cập nhật trọng số của lớp tuyến tính $W_0 \\in \\mathbb{R}^{d_{\\text{out}} \\times d_{\\text{in}}}$ thành tích hai ma trận:\n\n$$\n\\Delta W = \\frac{\\alpha}{r} B A, \\qquad B \\in \\mathbb{R}^{d_{\\text{out}} \\times r}, \\quad A \\in \\mathbb{R}^{r \\times d_{\\text{in}}}, \\quad r \\ll \\min(d_{\\text{in}}, d_{\\text{out}})\n$$\n\nta áp đặt ràng buộc đại số $\\operatorname{rank}(\\Delta W) \\le r$, giảm số bậc tự do từ $d_{\\text{in}} d_{\\text{out}}$ xuống $r(d_{\\text{in}} + d_{\\text{out}})$. Phép phân tích gradient giải thích vì sao khởi tạo bất đối xứng $A \\sim \\mathcal{N}(0, \\sigma^2)$ và $B = \\mathbf{0}$ lại bắt buộc: với hàm mất mát $L$, đạo hàm tại bước `0` là:\n\n$$\n\\frac{\\partial L}{\\partial B} = \\frac{\\alpha}{r} \\left(\\frac{\\partial L}{\\partial h}\\right) (A x)^\\top \\neq \\mathbf{0}, \\qquad \\frac{\\partial L}{\\partial A} = \\frac{\\alpha}{r} B^\\top \\left(\\frac{\\partial L}{\\partial h}\\right) x^\\top = \\mathbf{0}\n$$\n\nNếu khởi tạo cả $A = \\mathbf{0}$ và $B = \\mathbf{0}$, cả hai gradient đều triệt tiêu về $\\mathbf{0}$ và nhánh LoRA bị kẹt vĩnh viễn tại điểm yên ngựa. Khi đặt $A \\neq \\mathbf{0}$ và $B = \\mathbf{0}$, tại bước `0` đầu ra giữ nguyên $W_0 x$, đồng thời $B$ nhận gradient khác `0` ngay từ bước đầu tiên để kéo theo $A$ cập nhật từ bước `1`. Hằng số tỉ lệ $\\frac{\\alpha}{r}$ giúp chuẩn hóa biên độ đóng góp của $\\Delta W$ khi người dùng thử nghiệm các giá trị $r$ khác nhau (chẳng hạn đổi từ $r=4$ sang $r=16$) mà không phải dò lại tốc độ học từ đầu.\n\n## Tài liệu tham khảo\n\n- Giáo trình *Speech and Language Processing* (nguồn `slp3`, Daniel Jurafsky và James H. Martin, bản nháp web ấn bản thứ 3), Chương về *Masked Language Models*, *Fine-Tuning* và *Information Retrieval / Dense Retrieval* tại https://web.stanford.edu/~jurafsky/slp3/.\n- Khóa học *Hugging Face NLP Course* (nguồn `hf-nlp`), Chương *Fine-tuning a pretrained model* và *Semantic search with embeddings* tại https://huggingface.co/learn/nlp-course/.\n- Tài liệu chính thức *PyTorch Documentation* (nguồn `pytorch-docs`), hướng dẫn `nn.Module`, `F.cross_entropy` và `F.normalize` tại https://docs.pytorch.org/tutorials/."
+    "quick": "## Bài toán thực tế\n\nKhách hàng hỏi trợ lý ảo trường học: *\"trễ ngày đóng tiền học có bị khóa lớp không\"*, trong khi tài liệu FAQ chuẩn viết là *\"thời hạn nộp học phí học kỳ mới qua chuyển khoản ngân hàng trước tuần ba\"*. Để trả lời nhanh cho hàng nghìn câu hỏi cùng lúc qua hàng chục nghìn đoạn tài liệu, ta không thể đưa từng cặp `(câu hỏi, đoạn văn)` vào mô hình BERT Cross-Encoder vì chi phí tính toán tăng theo $O(N)$ cho mỗi truy vấn.\n\nKiến trúc **Sentence Transformers (Bi-Encoder)** giải bài toán này theo hai bước: mã hóa trước toàn bộ tài liệu thành các vector chuẩn hóa L2 lưu trong bộ nhớ hoặc FAISS; lúc người dùng hỏi chỉ mã hóa duy nhất câu hỏi 1 lần rồi lấy tích vô hướng tìm Top-k trong vài mili-giây. Để Bi-Encoder thật sự hiểu cặp diễn đạt *\"đóng tiền học\"* $\\leftrightarrow$ *\"nộp học phí\"*, ta cần tinh chỉnh nó bằng Contrastive Learning (InfoNCE).\n\n## Lý thuyết đủ dùng\n\n![Kiến trúc Sentence Transformers Bi-Encoder: Masked Mean Pooling, L2 Norm và InfoNCE](/diagrams/nlp-11.svg)\n\n**Quan sát hình:** Nhánh câu hỏi $q$ và nhánh tài liệu $d^+$ đi qua **cùng một Encoder chia sẻ trọng số (Siamese architecture)**, tiếp theo qua bước **Masked Mean Pooling** (chỉ chia trung bình trên các vị trí có `mask = 1`, bỏ qua `[PAD]`) rồi chuẩn hóa L2 thành vector đơn vị $u, v$. Tích vô hướng $\\frac{u^\\top v}{\\tau}$ tối đa hóa cặp đồng nghĩa và đẩy các cặp còn lại trong cùng batch ra xa qua hàm InfoNCE.\n\nHai phép tính trọng tâm trong Sentence Transformers:\n1. **Masked Mean Pooling** (khắc phục lỗi cộng gộp `[PAD]`): với chuỗi biểu diễn ẩn $H \\in \\mathbb{R}^{B \\times T \\times d}$ và mặt nạ nhị phân $M \\in \\{0, 1\\}^{B \\times T}$:\n\n$$\ne = \\frac{\\sum_{t=1}^{T} M_t H_t}{\\max\\!\\left(\\sum_{t=1}^{T} M_t,\\, \\varepsilon\\right)}, \\qquad \\hat{e} = \\frac{e}{\\|e\\|_2}\n$$\n\n2. **Contrastive Loss InfoNCE (In-batch Negatives / `MultipleNegativesRankingLoss`)**: trong một batch gồm $B$ cặp $(q_i, d_i^+)$, với nhiệt độ $\\tau > 0$:\n\n$$\n\\mathcal{L}_{\\text{InfoNCE}} = -\\frac{1}{B} \\sum_{i=1}^{B} \\log \\frac{\\exp\\!\\left(\\hat{q}_i^\\top \\hat{d}_i^+ / \\tau\\right)}{\\sum_{j=1}^{B} \\exp\\!\\left(\\hat{q}_i^\\top \\hat{d}_j^+ / \\tau\\right)}\n$$\n\n   - Không cần gán nhãn phủ định thủ công: mọi tài liệu $d_j^+$ ($j \\neq i$) trong cùng batch tự động đóng vai trò mẫu âm (in-batch negatives)!\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Phương pháp | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| Bi-Encoder (Sentence Transformers) | Tìm kiếm ngữ nghĩa tốc độ cao trên hàng nghìn đến hàng triệu tài liệu, phân cụm câu, phát hiện câu hỏi trùng lặp | Kho tài liệu toàn mã sản phẩm/lỗi hiếm đòi hỏi khớp từng ký tự (nên kết hợp thêm BM25 như bài `gen-03`), hoặc cần xếp hạng tinh Top-20 bằng Cross-Encoder |\n| InfoNCE Fine-tuning | Mô hình Embedding gốc đa ngôn ngữ chưa quen thuật ngữ miền hẹp (y tế, tài chính, trường học, CSKH tiếng Việt) | Không có cặp `(truy vấn, đoạn đúng)` sạch (rất nhạy nếu cặp dương bị gán nhãn sai) |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` | Tự cài đặt `masked_mean_pool`, `infonce_loss` và mạng `SentenceBiEncoder` | `F.normalize`, `F.cross_entropy`, `nn.Embedding` | Input: cặp batch IDs `(q, pos)`; Output: embedding chuẩn hóa L2 và contrastive loss | Lấy `.mean(dim=1)` thẳng mà không nhân `mask` làm vector bị kéo lệch bởi các vị trí `[PAD]` | Thư viện `transformers` AutoModel + hàm pooling viết tay |\n| `sentence-transformers` (Sản xuất / Colab) | Tải mô hình Bi-Encoder đa ngôn ngữ/tiếng Việt và fine-tune với `MultipleNegativesRankingLoss` | `SentenceTransformer`, `.encode(..., normalize_embeddings=True)`, `losses.MultipleNegativesRankingLoss` | Input: `list[str]` hoặc `InputExample`; Output: ma trận embedding L2 | Quên chọn batch size đủ lớn hoặc trộn các tài liệu trùng ý vào cùng một batch khiến InfoNCE đẩy nhầm positive thành negative | BGE-M3, E5 multilingual, OpenAI/Gemini Embedding API |\n| `scikit-learn` | Xây dựng baseline `TfidfVectorizer` và tính xếp hạng đối chiếu | `TfidfVectorizer`, `cosine_similarity` | Input: queries + FAQ docs; Output: Recall@1, Recall@3, MRR | Dùng riêng TF-IDF cho câu đồng nghĩa không trùng mặt chữ | `faiss.IndexFlatIP` (`gen-02`) |\n\n## Workflow thực tế\n\n1. **Chuẩn bị bộ cặp `(câu hỏi thực tế, tài liệu FAQ chuẩn)`**: thu thập từ lịch sử chat CSKH hoặc phản hồi người dùng, đảm bảo tách biệt tập kiểm thử ngoài phân phối dùng câu đồng nghĩa chưa thấy.\n2. **Kiểm tra Masked Mean Pooling**: viết unit test kiểm tra 1 chuỗi có `[PAD]` chứa giá trị nhiễu lớn xem pooled vector có bất biến hoàn toàn với đệm hay không.\n3. **Đo mốc Baseline trước khi fine-tune**: đánh giá `TF-IDF` và `Bi-Encoder Frozen` (chưa tinh chỉnh) bằng `Recall@1`, `Recall@3`, `MRR` để biết chính xác mức tăng sau khi học.\n4. **Fine-tune với InfoNCE / `MultipleNegativesRankingLoss`**: giữ kích thước batch đủ đa dạng (không chứa hai cặp trùng tài liệu trong cùng một batch) và đặt nhiệt độ $\\tau$ hợp lý (thường `0.05 - 0.15`).\n5. **Mã hóa offline kho tài liệu và phục vụ**: lưu vector tài liệu chuẩn hóa L2 vào FAISS `IndexFlatIP`, sau đó áp dụng trực tiếp vào kiến trúc RAG ở Module 11 (`gen-02`, `gen-03`).",
+    "summary": "## Tổng kết nhanh\n\n- Bi-Encoder mã hóa độc lập câu hỏi và tài liệu thành vector đơn vị qua **Masked Mean Pooling + L2 Normalization**, cho phép lập chỉ mục tìm kiếm hàng loạt cực nhanh.\n- Bỏ qua mặt nạ khi Mean Pooling làm hỏng vector biểu diễn khi batch chứa nhiều `[PAD]` (`[5.0, -4.0]` sai lệch hoàn toàn so với đáp án chuẩn `[1.0, 1.0]`).\n- Contrastive Loss **InfoNCE** giúp Bi-Encoder học được quan hệ đồng nghĩa miền hẹp không trùng mặt chữ: nâng hiệu quả tìm kiếm FAQ tiếng Việt từ `R@1 = 0.3333` (lúc chưa fine-tune) và `0.50` (`TF-IDF`) lên `R@1 = 0.6667`, `MRR = 0.8333`.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [nlp-11.py](file:///examples/nlp/nlp-11.py) xây dựng hoàn chỉnh một hệ thống Sentence Bi-Encoder chạy trên CPU PyTorch từ đầu:\n\n- **Khối `mean_pool_infonce`**: cài đặt `masked_mean_pool` (nhân phần tử theo `attention_mask` và chia cho `clamp(min=1e-9)`), hàm `infonce_loss` dựa trên `F.cross_entropy(logits / tau, labels)` với ma trận cosine `B x B`, và hàm tính các chỉ số truy xuất `compute_retrieval_metrics` (`R@1`, `R@3`, `MRR`).\n- **Khối `bi_encoder_faq`**: tạo mô hình `SentenceBiEncoder` (tổng hợp biểu diễn chữ và ngữ cảnh hai hướng nhẹ qua `Embedding + SelfAttention/Projection` + `Masked Mean Pooling + L2`), dựng tập dữ liệu FAQ tiếng Việt chuyên biệt cùng bộ Test chứa các truy vấn diễn đạt đồng nghĩa mới, rồi đối chiếu 3 phương pháp: `TF-IDF Lexical`, `Bi-Encoder Frozen` (chưa fine-tune) và `Bi-Encoder InfoNCE`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/nlp/nlp-11.py`, đầu ra kiểm chứng cho thấy:\n\n```text\n=== 1. Kiểm chứng Masked Mean Pooling trên batch có [PAD] ===\nUnmasked mean (SAI): [5.0, -4.0]\nMasked mean (ĐÚNG) : [1.0, 1.0]\n```\n\nBất chấp vị trí `[PAD]` mang giá trị nhiễu lớn làm trung bình cộng thô vọt thành `[5.0, -4.0]`, hàm `masked_mean_pool` loại sạch phần đệm và khôi phục chính xác `[1.0, 1.0]`.\n\nKết quả đối chiếu tìm kiếm trên tập Test đồng nghĩa FAQ tiếng Việt:\n- `TF-IDF Lexical`: `R@1 = 0.50`, `R@3 = 1.00`, `MRR = 0.75`.\n- `Bi-Encoder Frozen` (chưa học cặp miền hẹp): `R@1 = 0.3333`, `R@3 = 0.3333`, `MRR = 0.4722`.\n- `Bi-Encoder InfoNCE` (sau fine-tuning tương phản): `R@1 = 0.6667`, `R@3 = 1.00`, `MRR = 0.8333`.\n- Kiểm chứng định tính với câu truy vấn không trùng từ khóa chính: `'trễ ngày đóng tiền học có bị khóa lớp không'` -> Top-1 Bi-Encoder đạt `score = 0.5287`, trả về chính xác `'thời hạn nộp học phí học kỳ mới qua chuyển khoản ngân hàng trước tuần ba'`.\n\n## AI Coding Practice\n\nDùng prompt dưới đây để yêu cầu AI sinh bộ hàm Masked Mean Pooling, InfoNCE Loss và code tham chiếu `sentence-transformers`:\n\n```text\nViết module PyTorch cài đặt hàm masked_mean_pool(hidden_states, attention_mask) kèm chuẩn hóa L2 và hàm infonce_loss(q_vecs, p_vecs, tau=0.1) theo chuẩn in-batch negatives bằng F.cross_entropy. Viết unit test chứng minh vị trí [PAD] mang giá trị bất kỳ không làm thay đổi vector đầu ra của masked_mean_pool, và bổ sung đoạn tham chiếu chuẩn cách fine-tune bằng sentence_transformers.losses.MultipleNegativesRankingLoss.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] `masked_mean_pool` có chia đúng cho tổng `attention_mask.sum(dim=1)` (đã kẹp `.clamp(min=1e-9)`) thay vì chia cho tổng chiều dài `T` cố định không?\n- [ ] Vector đầu ra đã chuẩn hóa L2 (`F.normalize(..., dim=-1)`) trước khi nhân ma trận tính logit InfoNCE chưa?\n- [ ] Hàm `infonce_loss` có nhớ chia ma trận cosine cho tham số nhiệt độ `tau` (thường `0.05..0.1`) trước khi đưa vào `F.cross_entropy` không?\n- [ ] Trong bước đánh giá `Recall@k`, có tách rời tập cặp câu Test khỏi tập cặp câu dùng để train InfoNCE không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Giải phẫu In-batch Negatives & Hard Negatives Mining\n\nTrong một batch gồm 32 cặp $(q_i, d_i^+)$, `InfoNCE` tận dụng 31 tài liệu còn lại làm mẫu âm miễn phí mà không tốn thêm lượt forward pass. Tuy nhiên ở giai đoạn tinh chỉnh nâng cao, phần lớn các mẫu âm ngẫu nhiên trong batch quá dễ phân biệt (khác hẳn chủ đề). Để đẩy độ chính xác Top-1 (`MRR`) lên cao hơn nữa trên kho lớn, kỹ thuật chuẩn là **Hard Negatives Mining**: lấy các đoạn văn đạt điểm cao trong Top-10 của BM25 hoặc Bi-Encoder vòng 1 nhưng thực chất không phải đáp án đúng, đưa vào làm bộ ba `(query, positive, hard_negative)` để ép mô hình phân biệt những sắc thái ngữ nghĩa tinh tế nhất.\n\n### Tích hợp trực tiếp với `sentence-transformers` trên GPU / Colab\n\n```python\n# Minh họa quy trình dùng Sentence Transformers thật trên GPU (Colab)\n# from sentence_transformers import SentenceTransformer, InputExample, losses\n# from torch.utils.data import DataLoader\n#\n# model = SentenceTransformer(\"keepitreal/vietnamese-sbert\")  # hoặc \"BAAI/bge-m3\"\n# train_examples = [InputExample(texts=[\"đóng tiền học trễ\", \"thời hạn nộp học phí trước tuần ba\"])]\n# train_loss = losses.MultipleNegativesRankingLoss(model=model)\n# model.fit(train_objectives=[(DataLoader(train_examples, batch_size=16), train_loss)], epochs=3)\n```\n\n## Tài liệu chính thức và tham khảo\n\n- `hf-nlp`: Hugging Face NLP Course, phần Semantic Search with FAISS và Fine-tuning Sentence Embeddings.\n- `sentence-transformers-docs`: Tài liệu chính thức Sentence Transformers (`sbert.net`), hướng dẫn Pooling layers, `MultipleNegativesRankingLoss` và Semantic Search vs Retrieve & Re-rank."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Chiến lược thích ứng BERT/GPT và so sánh Full Fine-tuning với LoRA",
-        "id": "chien-luoc-thich-ung-bert-gpt-va-so-sanh-full-fine-tuning-voi-lora"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Công thức LoRA, Bi-Encoder với InfoNCE và đánh giá truy hồi",
-        "id": "cong-thuc-lora-bi-encoder-voi-infonce-va-danh-gia-truy-hoi"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Code mẫu: Lớp `LoRALinear` có gộp trọng số suy luận",
-        "id": "code-mau-lop-loralinear-co-gop-trong-so-suy-luan"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Quy trình triển khai, lựa chọn phương pháp và lỗi thường gặp",
-        "id": "quy-trinh-trien-khai-lua-chon-phuong-phap-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Tham số hóa ma trận hạng thấp $\\Delta W = B A$ trong LoRA",
-        "id": "dao-sau-tham-so-hoa-ma-tran-hang-thap-delta-w-b-a-trong-lora"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "Giải phẫu In-batch Negatives & Hard Negatives Mining",
+        "id": "giai-phau-in-batch-negatives-hard-negatives-mining"
+      },
+      {
+        "level": 3,
+        "text": "Tích hợp trực tiếp với `sentence-transformers` trên GPU / Colab",
+        "id": "tich-hop-truc-tiep-voi-sentence-transformers-tren-gpu-colab"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 398,
-    "coreWords": 1479,
-    "deepWords": 398,
-    "defaultWords": 1877,
-    "totalWords": 2275,
-    "quickMinutes": 4,
-    "coreMinutes": 13
+    "quickWords": 911,
+    "summaryWords": 111,
+    "practiceWords": 417,
+    "deepWords": 191,
+    "defaultWords": 1022,
+    "totalWords": 1630,
+    "quickMinutes": 7,
+    "practiceMinutes": 10,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/nlp-11.svg",
   "quizzes": [
     {
-      "id": "nlp-11-q1",
+      "id": "nlp11-q1",
       "type": "single_choice",
-      "question": "Trong kỹ thuật LoRA (Low-Rank Adaptation) áp dụng cho một ma trận trọng số đóng băng $W_0 \\in \\mathbb{R}^{768 \\times 768}$ với hạng $r = 8$ và hệ số tỉ lệ $\\alpha = 16$, số lượng tham số cần cập nhật của cặp ma trận $A, B$ là bao nhiêu và vai trò của việc khởi tạo $B = 0$ là gì?",
+      "question": "Tại sao kiến trúc Sentence Transformers (Bi-Encoder) tìm kiếm trên kho 100,000 tài liệu nhanh hơn gấp nhiều lần so với đưa từng cặp qua Cross-Encoder BERT?",
       "options": [
-        "`589,824` tham số; khởi tạo $B = 0$ để chuẩn hóa L2 cho mọi vector đầu ra",
-        "`12,288` tham số; khởi tạo $B = 0$ để tăng gấp đôi tốc độ suy luận mà không cần gộp trọng số",
-        "`49,152` tham số; khởi tạo $B = 0$ giúp đóng băng gradient của ma trận $A$ trong suốt quá trình huấn luyện",
-        "`12,288` tham số; khởi tạo $B = 0$ đảm bảo $\\Delta W = B A = 0$ tại bước $0$ để giữ nguyên đầu ra của mô hình tiền huấn luyện"
+        "Vì Bi-Encoder không dùng hàm Softmax hay lớp Attention.",
+        "Vì Cross-Encoder không chạy được trên dữ liệu tiếng Việt.",
+        "Vì Bi-Encoder tự động bỏ 90% tài liệu.",
+        "Vì Bi-Encoder tính sẵn và lưu toàn bộ vector tài liệu một lần; lúc truy vấn chỉ mã hóa duy nhất câu hỏi 1 lần rồi nhân ma trận tìm láng giềng."
       ],
       "correctAnswer": 3,
-      "explanation": "Cặp $A, B$ có $8 \\times (768 + 768) = 12,288$ tham số (`2.08%` của $W_0$), còn $B = 0$ đảm bảo $\\Delta W = B A = 0$ tại bước `0`."
+      "explanation": "Cross-Encoder phải chạy Transformer cho cả 100,000 cặp (query, doc), còn Bi-Encoder tách hai nhánh độc lập để tiền tính toán toàn bộ vector kho tài liệu."
     },
     {
-      "id": "nlp-11-q2",
+      "id": "nlp11-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Khi lấy vector đại diện câu bằng Mean Pooling, có thể gọi thẳng hidden_states.mean(dim=1) mà không cần dùng attention_mask.",
+      "correctAnswer": false,
+      "explanation": "Nếu không nhân attention_mask, các vector tại vị trí [PAD] sẽ bị cộng chia đều vào trung bình câu, làm sai lệch hướng vector rất mạnh."
+    },
+    {
+      "id": "nlp11-q3",
       "type": "code_output",
-      "question": "Đoạn code PyTorch sau thực hiện Masked Mean Pooling trên một câu có 2 token thật và 2 token `[PAD]`. Giá trị in ra là gì?\n```python\nimport torch\ntok_emb = torch.tensor([[[2.0, 4.0], [4.0, 0.0], [10.0, 10.0], [10.0, 10.0]]])\nmask = torch.tensor([[1, 1, 0, 0]]).unsqueeze(-1).float()\npooled = (tok_emb * mask).sum(dim=1) / mask.sum(dim=1)\nprint(pooled.squeeze(0).tolist())\n```",
+      "question": "Khi câu có 2 token thật có embedding [1.0, 2.0] và [3.0, 0.0], cộng 2 vị trí [PAD] mang nhiễu [10.0, -10.0], Masked Mean Pooling trả về vector nào?\n```python\nimport torch\nh = torch.tensor([[[1.0, 2.0], [3.0, 0.0], [10.0, -10.0], [10.0, -10.0]]])\nmask = torch.tensor([[1.0, 1.0, 0.0, 0.0]]).unsqueeze(-1)\npooled = (h * mask).sum(dim=1) / mask.sum(dim=1)\nprint(pooled[0].tolist())\n```",
       "options": [
-        "`[3.0, 2.0]`",
-        "`[1.5, 1.0]`",
-        "`[6.5, 6.0]`",
-        "`[6.0, 4.0]`"
+        "[2.0, 1.0]",
+        "[6.0, -4.5]",
+        "[4.0, 2.0]",
+        "[1.0, 1.0]"
       ],
       "correctAnswer": 0,
-      "explanation": "Mặt nạ loại bỏ hai vị trí `[PAD]` (`[10.0, 10.0]`), nên tổng hai token thật là `[6.0, 4.0]` chia cho `2.0` cho kết quả `[3.0, 2.0]` thay vì bị kéo lệch thành `[6.5, 6.0]`."
+      "explanation": "([1, 2] + [3, 0]) / 2 = [4, 2] / 2 = [2.0, 1.0]; hai vị trí [PAD] có mask = 0 hoàn toàn bị triệt tiêu."
     },
     {
-      "id": "nlp-11-q3",
-      "type": "true_false",
-      "question": "Trong hệ thống tìm kiếm ngữ nghĩa quy mô lớn (ví dụ 1 triệu tài liệu), kiến trúc Bi-Encoder cho phép tính trước (precompute) toàn bộ vector tài liệu và chỉ cần mã hóa câu truy vấn mới một lần khi suy luận, trong khi Cross-Encoder bắt buộc chạy lại mạng Transformer cho từng cặp (truy vấn, tài liệu).",
-      "correctAnswer": true,
-      "explanation": "Đúng. Bi-Encoder mã hóa độc lập nên lập chỉ mục trước mọi vector tài liệu $\\hat{v}_j$ và truy vấn chỉ chạy Encoder một lần, còn Cross-Encoder phải ghép cặp chạy lại cho từng ứng viên."
-    },
-    {
-      "id": "nlp-11-q4",
+      "id": "nlp11-q4",
       "type": "single_choice",
-      "question": "Khi đánh giá một hệ thống truy hồi câu hỏi tiếng Việt dùng Bi-Encoder kèm ngưỡng tương đồng cosine $\\gamma$, nếu ta tăng $\\gamma$ từ `0.45` lên `0.75`, hệ thống thường thay đổi như thế nào?",
+      "question": "Trong InfoNCE (MultipleNegativesRankingLoss) với kích thước batch B, đâu là các mẫu âm (negatives) dùng để đẩy xa khỏi câu hỏi q_i?",
       "options": [
-        "Recall tăng mạnh vì mô hình chấp nhận nhiều kết quả trả về hơn",
-        "Precision có xu hướng tăng (ít nhận nhầm câu ngoài phạm vi hơn) nhưng Recall có xu hướng giảm (bỏ sót nhiều câu hỏi hợp lệ hơn)",
-        "Cả Precision lẫn Recall đều chắc chắn tăng đồng thời lên `1.0`",
-        "Độ trễ suy luận của hàm Cosine Similarity tăng theo hàm mũ của $\\gamma$"
+        "Chính câu hỏi q_i nhân với -1.",
+        "Tất cả các tài liệu dương d_j^+ (j != i) thuộc những cặp khác nằm trong cùng một batch.",
+        "Chỉ những token [PAD].",
+        "Toàn bộ từ điển 50,000 từ."
       ],
       "correctAnswer": 1,
-      "explanation": "Tăng ngưỡng chấp nhận $\\gamma$ làm bộ lọc khắt khe hơn (tương tự `ml-17`), giúp giảm dự đoán sai ngoài phạm vi (tăng Precision) nhưng bỏ sót nhiều câu đồng nghĩa đúng (giảm Recall)."
+      "explanation": "Cơ chế In-batch Negatives tái sử dụng ngay (B - 1) tài liệu còn lại trong batch làm mẫu âm miễn phí mà không tốn thêm bước forward."
     }
   ],
   "exercises": [
     {
-      "id": "nlp-11-ex1",
-      "title": "Cài đặt LoRA Forward/Merge, Masked Mean Pooling và Truy hồi Cosine",
-      "prompt": "Hoàn thiện ba hàm bằng NumPy: (1) `lora_forward_and_merge(x, w0, lora_a, lora_b, alpha)` tính đầu ra `h_unmerged = x @ w0.T + (alpha / r) * ((x @ lora_a.T) @ lora_b.T)` và ma trận gộp `w_merged = w0 + (alpha / r) * (lora_b @ lora_a)`, kiểm tra `alpha > 0` và khớp kích thước `(N, d_in)`, `(d_out, d_in)`, `(r, d_in)`, `(d_out, r)` (ném `ValueError` nếu sai); (2) `masked_mean_pool(token_embeddings, attention_mask)` nhận `(N, T, d)` và `(N, T)`, tính trung bình theo trục `T` chỉ trên các token có `attention_mask > 0` (ném `ValueError` nếu một câu không có token thật nào); (3) `retrieve_topk_cosine(query_embeds, doc_embeds, gold_indices, k=3)` chuẩn hóa L2 cho từng vector (ném `ValueError` nếu gặp vector 0 hoặc kích thước không hợp lệ), tính ma trận Cosine Similarity và trả về từ điển gồm `top1_indices`, `top1_scores`, `recall_at_1`, `recall_at_k`, `mrr`.",
-      "starterCode": "import numpy as np\n\ndef lora_forward_and_merge(\n    x: np.ndarray,\n    w0: np.ndarray,\n    lora_a: np.ndarray,\n    lora_b: np.ndarray,\n    alpha: float,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code của bạn tại đây\n    pass\n\ndef masked_mean_pool(\n    token_embeddings: np.ndarray,\n    attention_mask: np.ndarray,\n) -> np.ndarray:\n    # Viết code của bạn tại đây\n    pass\n\ndef retrieve_topk_cosine(\n    query_embeds: np.ndarray,\n    doc_embeds: np.ndarray,\n    gold_indices: list[int],\n    k: int = 3,\n) -> dict[str, object]:\n    # Viết code của bạn tại đây\n    pass\n\nx = np.array([[2.0, 1.0, 0.0, 2.0]])\nw0 = np.eye(4)\nlora_a = np.array([[1.0, 0.0, -1.0, 0.5]])\nlora_b = np.array([[0.5], [-0.5], [0.0], [1.0]])\nh_unmerged, w_merged = lora_forward_and_merge(x, w0, lora_a, lora_b, alpha=2.0)\nh_merged = x @ w_merged.T\nprint(\"LoRA h_unmerged:\", np.round(h_unmerged, 4).tolist())\nprint(\"Max diff merge :\", f\"{np.max(np.abs(h_unmerged - h_merged)):.8f}\")\n\ntok_emb = np.array([\n    [[1.0, 0.0], [1.0, 2.0], [2.0, -2.0], [2.0, -2.0]],\n    [[0.0, 2.0], [0.0, 0.0], [4.0, 4.0], [4.0, 4.0]],\n])\nmask = np.array([[1, 1, 0, 0], [1, 1, 0, 0]])\nq_pool = masked_mean_pool(tok_emb, mask)\ndocs = np.array([[1.0, 1.0], [0.0, 1.0], [1.0, 3.0]])\nres = retrieve_topk_cosine(q_pool, docs, gold_indices=[0, 2], k=2)\nprint(\"Masked pooled  :\", np.round(q_pool, 4).tolist())\nprint(\n    f\"Top1={res['top1_indices']}, R@1={res['recall_at_1']:.4f}, \"\n    f\"R@2={res['recall_at_k']:.4f}, MRR={res['mrr']:.4f}\"\n)",
-      "sampleInput": "x=[[2, 1, 0, 2]], w0=I_4, lora_a=[[1, 0, -1, 0.5]], lora_b=[[0.5], [-0.5], [0], [1]], alpha=2.0; docs=[[1,1], [0,1], [1,3]], gold_indices=[0, 2], k=2",
-      "sampleOutput": "LoRA h_unmerged: [[5.0, -2.0, 0.0, 8.0]]\nMax diff merge : 0.00000000\nMasked pooled  : [[1.0, 1.0], [0.0, 1.0]]\nTop1=[0, 1], R@1=0.5000, R@2=1.0000, MRR=0.7500",
+      "id": "nlp11-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm chứng Masked Mean Pooling miễn nhiễm với nhiễu [PAD]",
+      "dataset": "Batch tensor (1, 4, 2) có 2 token thật và 2 token [PAD] mang giá trị lớn",
+      "prompt": "Viết hàm `masked_mean_pool(hidden, mask)` nhân tensor ẩn với `attention_mask` và chia cho tổng token thật có `clamp(min=1e-9)`. Chứng minh `unmasked mean` ra `[5.0, -4.0]` trong khi `masked mean` ra chính xác `[1.0, 1.0]`.",
+      "starterCode": "import torch\n\ndef masked_mean_pool(hidden: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:\n    # hidden: (B, T, D), mask: (B, T)\n    pass\n\nh = torch.tensor([[[1.0, 1.0], [1.0, 1.0], [9.0, -9.0], [9.0, -9.0]]])\nm = torch.tensor([[1, 1, 0, 0]])\nunmasked = h.mean(dim=1)[0].tolist()\nmasked = masked_mean_pool(h, m)[0].tolist()\nprint(f\"unmasked={unmasked} | masked={masked}\")",
+      "sampleInput": "Token thật [1, 1], [1, 1]; token [PAD] [9, -9], [9, -9]",
+      "sampleOutput": "unmasked=[5.0, -4.0] | masked=[1.0, 1.0]",
       "hints": [
-        "Trong `lora_forward_and_merge`, nhớ rằng `x` có dạng `(N, d_in)` nên khi nhân theo hàng trong NumPy cần chuyển vị `.T`: `x @ w0.T` và `(x @ lora_a.T) @ lora_b.T`, còn ma trận gộp là `w0 + (alpha / rank) * (lora_b @ lora_a)`.",
-        "Trong `masked_mean_pool`, mở rộng `attention_mask` thành `(N, T, 1)` bằng `attention_mask[..., None]` rồi chia cho tổng mặt nạ từng câu theo `axis=1`.",
-        "Trong `retrieve_topk_cosine`, chuẩn hóa L2 từng hàng của `query_embeds` và `doc_embeds`, sau đó tính `sim = q_unit @ d_unit.T` và sắp xếp giảm dần bằng `np.argsort(-sim, axis=1)`."
+        "Mở rộng chiều cuối của `mask` bằng `mask.unsqueeze(-1).type_as(hidden)`.",
+        "Tránh chia cho 0 bằng `.clamp(min=1e-9)` ở mẫu số."
       ],
-      "solution": "import numpy as np\n\ndef lora_forward_and_merge(\n    x: np.ndarray,\n    w0: np.ndarray,\n    lora_a: np.ndarray,\n    lora_b: np.ndarray,\n    alpha: float,\n) -> tuple[np.ndarray, np.ndarray]:\n    if x.ndim != 2 or w0.ndim != 2 or lora_a.ndim != 2 or lora_b.ndim != 2:\n        raise ValueError(\"Tất cả đầu vào x, w0, lora_a, lora_b phải là mảng 2 chiều.\")\n    if alpha <= 0:\n        raise ValueError(\"alpha phải > 0.\")\n    d_out, d_in = w0.shape\n    rank, a_in = lora_a.shape\n    b_out, b_rank = lora_b.shape\n    if x.shape[1] != d_in or a_in != d_in or b_out != d_out or rank != b_rank or rank <= 0:\n        raise ValueError(\"Kích thước giữa x, w0, lora_a và lora_b không tương thích.\")\n    scaling = alpha / float(rank)\n    h_unmerged = x @ w0.T + scaling * ((x @ lora_a.T) @ lora_b.T)\n    w_merged = w0 + scaling * (lora_b @ lora_a)\n    return h_unmerged.astype(np.float64), w_merged.astype(np.float64)\n\ndef masked_mean_pool(\n    token_embeddings: np.ndarray,\n    attention_mask: np.ndarray,\n) -> np.ndarray:\n    if token_embeddings.ndim != 3 or attention_mask.ndim != 2:\n        raise ValueError(\"token_embeddings phải có dạng (N, T, d) và attention_mask dạng (N, T).\")\n    if token_embeddings.shape[:2] != attention_mask.shape:\n        raise ValueError(\"Hai chiều (N, T) của token_embeddings và attention_mask phải khớp nhau.\")\n    mask = attention_mask.astype(np.float64)[..., None]\n    counts = mask.sum(axis=1)\n    if np.any(counts <= 0):\n        raise ValueError(\"Mỗi câu phải có ít nhất một token thật (attention_mask > 0).\")\n    summed = (token_embeddings.astype(np.float64) * mask).sum(axis=1)\n    return summed / counts\n\ndef retrieve_topk_cosine(\n    query_embeds: np.ndarray,\n    doc_embeds: np.ndarray,\n    gold_indices: list[int],\n    k: int = 3,\n) -> dict[str, object]:\n    if query_embeds.ndim != 2 or doc_embeds.ndim != 2:\n        raise ValueError(\"query_embeds và doc_embeds phải là mảng 2 chiều.\")\n    if query_embeds.shape[0] == 0 or doc_embeds.shape[0] == 0:\n        raise ValueError(\"query_embeds và doc_embeds phải có ít nhất một vector.\")\n    if query_embeds.shape[1] != doc_embeds.shape[1]:\n        raise ValueError(\"Số chiều embedding giữa truy vấn và tài liệu phải bằng nhau.\")\n    if len(gold_indices) != query_embeds.shape[0]:\n        raise ValueError(\"Số lượng nhãn gold_indices phải bằng số lượng truy vấn.\")\n    if k <= 0 or k > doc_embeds.shape[0]:\n        raise ValueError(\"k phải nằm trong khoảng [1, num_docs].\")\n    q_norms = np.linalg.norm(query_embeds, axis=1, keepdims=True)\n    d_norms = np.linalg.norm(doc_embeds, axis=1, keepdims=True)\n    if np.any(q_norms == 0) or np.any(d_norms == 0):\n        raise ValueError(\"Vector embedding không được có chuẩn L2 bằng 0.\")\n    q_unit = query_embeds / q_norms\n    d_unit = doc_embeds / d_norms\n    sim = q_unit @ d_unit.T\n    ranked = np.argsort(-sim, axis=1)\n    top1_indices = ranked[:, 0].tolist()\n    top1_scores = [float(sim[i, idx]) for i, idx in enumerate(top1_indices)]\n    hit_1 = 0\n    hit_k = 0\n    mrr_sum = 0.0\n    for i, gold in enumerate(gold_indices):\n        if gold < 0 or gold >= doc_embeds.shape[0]:\n            raise ValueError(f\"Chỉ số gold không hợp lệ: {gold}\")\n        pos = int(np.where(ranked[i] == gold)[0][0]) + 1\n        if pos == 1:\n            hit_1 += 1\n        if pos <= k:\n            hit_k += 1\n        mrr_sum += 1.0 / pos\n    n_q = len(gold_indices)\n    return {\n        \"top1_indices\": top1_indices,\n        \"top1_scores\": top1_scores,\n        \"recall_at_1\": hit_1 / n_q,\n        \"recall_at_k\": hit_k / n_q,\n        \"mrr\": mrr_sum / n_q,\n    }",
+      "solution": "import torch\n\ndef masked_mean_pool(hidden: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:\n    mask_exp = mask.unsqueeze(-1).type_as(hidden)\n    summed = torch.sum(hidden * mask_exp, dim=1)\n    counts = torch.clamp(mask_exp.sum(dim=1), min=1e-9)\n    return summed / counts",
+      "explanation": "Đây là phép toán mặc định bên dưới lớp Pooling của thư viện `sentence-transformers` để loại nhiễu từ phần đệm.",
       "rubric": [
-        "Tính chính xác đầu ra LoRA trước gộp và ma trận trọng số `W_merged` sau gộp, kiểm tra chặt chẽ kích thước mảng và `alpha > 0`.",
-        "Loại bỏ hoàn toàn ảnh hưởng của `[PAD]` trong `masked_mean_pool` và xử lý lỗi khi toàn bộ câu bị che mặt nạ.",
-        "Chuẩn hóa L2 an toàn, xếp hạng giảm dần theo Cosine Similarity và tính đúng `recall_at_1`, `recall_at_k`, `mrr`."
+        "Nhân `mask` đúng chiều broadcasting `(B, T, 1)`.",
+        "Khớp kết quả `[1.0, 1.0]` trên mẫu kiểm thử."
+      ]
+    },
+    {
+      "id": "nlp11-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Cài đặt InfoNCE Loss với tham số nhiệt độ tau",
+      "dataset": "Cặp tensor q_vecs (B, D) và p_vecs (B, D)",
+      "prompt": "Viết hàm `infonce_loss(q_vecs, p_vecs, tau=0.1)` chuẩn hóa L2, tính ma trận tương đồng chia cho `tau` và tối ưu bằng `F.cross_entropy` với nhãn đường chéo `torch.arange(B)`.",
+      "starterCode": "import torch\nimport torch.nn.functional as F\n\ndef infonce_loss(q_vecs: torch.Tensor, p_vecs: torch.Tensor, tau: float = 0.1) -> torch.Tensor:\n    # TODO: Chuẩn hóa L2 -> Cosine / tau -> F.cross_entropy với nhãn đường chéo\n    pass\n\nq = torch.eye(4, dtype=torch.float32) * 3.0\np = torch.eye(4, dtype=torch.float32) * 0.5\nloss = infonce_loss(q, p, tau=0.1)\nprint(f\"loss={float(loss.item()):.6f} | below_0.2={float(loss.item()) < 0.2}\")",
+      "sampleInput": "B=4 cặp vector khớp nhau từng đôi một trên đường chéo",
+      "sampleOutput": "loss=0.000136 | below_0.2=True",
+      "hints": [
+        "Chuẩn hóa `F.normalize` cả `q_vecs` và `p_vecs` theo chiều `dim=-1`.",
+        "Đặt `labels = torch.arange(q_vecs.size(0), device=q_vecs.device)`."
+      ],
+      "solution": "import torch\nimport torch.nn.functional as F\n\ndef infonce_loss(q_vecs: torch.Tensor, p_vecs: torch.Tensor, tau: float = 0.1) -> torch.Tensor:\n    q_norm = F.normalize(q_vecs, p=2, dim=-1)\n    p_norm = F.normalize(p_vecs, p=2, dim=-1)\n    logits = (q_norm @ p_norm.t()) / tau\n    labels = torch.arange(logits.size(0), device=logits.device)\n    return F.cross_entropy(logits, labels)",
+      "explanation": "Hệ số nhiệt độ `tau` nhỏ làm sắc nét phân phối softmax, ép cặp dương phải cách biệt rõ rệt với `B-1` cặp âm trong batch.",
+      "rubric": [
+        "Chia ma trận tương đồng chuẩn hóa cho `tau` trước `F.cross_entropy`.",
+        "Nhãn chuẩn nằm trên đường chéo chính `torch.arange(B)`."
+      ]
+    },
+    {
+      "id": "nlp11-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Sửa lỗi quên chuẩn hóa L2 và quên tau trong InfoNCE",
+      "dataset": "Hai ma trận embedding tuyến tính được tối ưu 120 bước",
+      "prompt": "Hàm `loss_buggy` dùng tích vô hướng chưa chuẩn hóa L2 và không chia cho `tau` nên độ lớn vector phình to thay vì tối ưu góc Cosine. Hãy cài đặt `loss_fixed(q, p, tau=0.2)` và chứng minh Cosine cặp dương tăng vượt `0.9` khi chuẩn vector giữ ổn định.",
+      "starterCode": "import torch\nimport torch.nn.functional as F\n\ndef loss_fixed(q: torch.Tensor, p: torch.Tensor, tau: float = 0.2) -> torch.Tensor:\n    # TODO: Chuẩn hóa L2 cho q, p rồi chia logits cho tau\n    pass\n\ntorch.manual_seed(42)\nq_param = torch.randn(4, 8, requires_grad=True)\np_param = torch.randn(4, 8, requires_grad=True)\nopt = torch.optim.Adam([q_param, p_param], lr=0.2)\nfor _ in range(120):\n    opt.zero_grad()\n    loss = loss_fixed(q_param, p_param, tau=0.2)\n    loss.backward()\n    opt.step()\nwith torch.no_grad():\n    cos_diag = float((F.normalize(q_param, dim=-1) * F.normalize(p_param, dim=-1)).sum(dim=-1).mean().item())\nprint(f\"loss={float(loss.item()):.4f} | mean_pos_cos={cos_diag:.4f} | gt_0.9={cos_diag > 0.9}\")",
+      "sampleInput": "q, p kích thước (4, 8) được tối ưu 120 bước với tau=0.2",
+      "sampleOutput": "loss=0.0043 | mean_pos_cos=0.9827 | gt_0.9=True",
+      "hints": [
+        "Gọi `q = F.normalize(q, dim=-1)` và `p = F.normalize(p, dim=-1)`.",
+        "Chia `q @ p.t()` cho `tau` trước khi đưa vào `F.cross_entropy`."
+      ],
+      "solution": "import torch\nimport torch.nn.functional as F\n\ndef loss_fixed(q: torch.Tensor, p: torch.Tensor, tau: float = 0.2) -> torch.Tensor:\n    q_n = F.normalize(q, p=2, dim=-1)\n    p_n = F.normalize(p, p=2, dim=-1)\n    logits = (q_n @ p_n.t()) / tau\n    labels = torch.arange(q.size(0), device=q.device)\n    return F.cross_entropy(logits, labels)",
+      "explanation": "Chuẩn hóa L2 cùng tham số nhiệt độ `tau` là hai điều kiện bắt buộc để Contrastive Learning hội tụ ổn định theo góc Cosine.",
+      "rubric": [
+        "Dùng `F.normalize` cho cả `q` và `p`.",
+        "Áp dụng nhiệt độ `tau=0.2` và kiểm chứng Cosine dương tăng vượt `0.9`."
+      ]
+    },
+    {
+      "id": "nlp11-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): So sánh TF-IDF với Bi-Encoder Frozen và InfoNCE trên FAQ tiếng Việt",
+      "dataset": "Bộ 6 tài liệu FAQ và 6 truy vấn đồng nghĩa tiếng Việt",
+      "prompt": "Cài đặt hàm `evaluate_faq_benchmark(epochs=60)` huấn luyện `SentenceBiEncoder` trên các cặp đồng nghĩa Train tách biệt hoàn toàn với 6 truy vấn Test, sau đó báo cáo `R@1`, `R@3` và `MRR` cho cả 3 hệ thống: `TF-IDF Lexical`, `Bi-Encoder Frozen` và `Bi-Encoder InfoNCE`.",
+      "starterCode": "import unicodedata\nimport numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics.pairwise import cosine_similarity\n\ndef evaluate_faq_benchmark(epochs: int = 60) -> dict[str, dict[str, float]]:\n    # TODO: Trả về metrics R@1, R@3, MRR cho 'tfidf', 'frozen', 'infonce'\n    pass\n\nres = evaluate_faq_benchmark(epochs=60)\nfor name, metrics in res.items():\n    print(f\"{name:8s} -> {metrics}\")",
+      "sampleInput": "6 cặp FAQ Test diễn đạt đồng nghĩa khác mặt chữ",
+      "sampleOutput": "tfidf    -> {'R@1': 0.5, 'R@3': 1.0, 'MRR': 0.75}\nfrozen   -> {'R@1': 0.3333, 'R@3': 0.3333, 'MRR': 0.4722}\ninfonce  -> {'R@1': 0.6667, 'R@3': 1.0, 'MRR': 0.8333}",
+      "hints": [
+        "Xây từ điển từ `docs` và `train_pairs`, không rò rỉ câu truy vấn Test vào từ điển hoặc tập Train.",
+        "Đánh giá `frozen` trước khi chạy vòng lặp tối ưu `infonce_loss` với `temperature=0.15`."
+      ],
+      "solution": "import unicodedata\nimport numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.metrics.pairwise import cosine_similarity\n\nclass _BiEncoder(nn.Module):\n    def __init__(self, vocab_size: int, emb_dim: int = 32, out_dim: int = 24) -> None:\n        super().__init__()\n        self.emb = nn.Embedding(vocab_size, emb_dim, padding_idx=0)\n        self.proj = nn.Linear(emb_dim, out_dim)\n\n    def encode(self, ids: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:\n        x = F.gelu(self.proj(self.emb(ids)))\n        m = mask.unsqueeze(-1).type_as(x)\n        pooled = (x * m).sum(dim=1) / m.sum(dim=1).clamp(min=1e-9)\n        return F.normalize(pooled, p=2, dim=-1)\n\ndef _metrics(sim: np.ndarray, gold: list[int]) -> dict[str, float]:\n    ranked = np.argsort(-sim, axis=1)\n    r1 = r3 = mrr = 0.0\n    for i, g in enumerate(gold):\n        pos = int(np.where(ranked[i] == g)[0][0]) + 1\n        mrr += 1.0 / pos\n        r1 += float(pos <= 1)\n        r3 += float(pos <= 3)\n    n = len(gold)\n    return {\"R@1\": round(r1 / n, 4), \"R@3\": round(r3 / n, 4), \"MRR\": round(mrr / n, 4)}\n\ndef _pad(texts: list[str], w2i: dict[str, int], max_len: int = 16) -> tuple[torch.Tensor, torch.Tensor]:\n    ids = np.zeros((len(texts), max_len), dtype=np.int64)\n    mask = np.zeros((len(texts), max_len), dtype=np.int64)\n    for r, t in enumerate(texts):\n        for c, tok in enumerate(unicodedata.normalize(\"NFC\", t.lower()).split()[:max_len]):\n            ids[r, c] = w2i.get(tok, 1)\n            mask[r, c] = 1\n    return torch.from_numpy(ids), torch.from_numpy(mask)\n\ndef evaluate_faq_benchmark(epochs: int = 60) -> dict[str, dict[str, float]]:\n    np.random.seed(42)\n    torch.manual_seed(42)\n    torch.set_num_threads(1)\n    records = [\n        (\"quên mật khẩu cổng thông tin cần xác thực email để cấp lại\",\n         [\"mất password đăng nhập phải khôi phục thế nào\", \"không nhớ mã truy cập tài khoản thì lấy lại ở đâu\"],\n         [\"kẹt ngoài tài khoản do mất password\"]),\n        (\"thời hạn nộp học phí học kỳ mới qua chuyển khoản ngân hàng trước tuần ba\",\n         [\"hạn cuối đóng tiền học kỳ này là lúc nào\", \"thanh toán lệ phí đào tạo qua app ngân hàng\"],\n         [\"trễ ngày đóng tiền học có bị khóa lớp không\"]),\n        (\"thủ tục bảo lưu kết quả học tập yêu cầu đơn xin nghỉ có xác nhận cố vấn\",\n         [\"muốn tạm dừng học một năm giữ điểm đã thi\", \"xin tạm hoãn tiến độ đào tạo cần chữ ký thầy\"],\n         [\"làm hồ sơ tạm nghỉ một năm vẫn giữ điểm cũ\"]),\n        (\"đăng ký tín chỉ môn tự chọn mở trên trang web vào tối thứ năm\",\n         [\"mấy giờ cổng chọn học phần bắt đầu mở\", \"lịch ghi danh lớp tự chọn diễn ra tối nào\"],\n         [\"tối nay vào ghi danh giữ chỗ lớp học phần được chưa\"]),\n        (\"nhận bảng điểm chính thức có dấu đỏ tại phòng đào tạo tầng hai\",\n         [\"lấy bản in tổng kết điểm có mộc đỏ ở đâu\", \"xin phiếu chứng nhận điểm bản cứng\"],\n         [\"cần in giấy tổng kết kết quả có mộc đỏ xin việc\"]),\n        (\"thư viện cho phép mượn tối đa năm giáo trình trong vòng hai tuần\",\n         [\"được cầm bao nhiêu quyển sách tham khảo về nhà\", \"quá hạn mười bốn ngày chưa trả tài liệu giấy\"],\n         [\"mang tối đa mấy quyển sách tham khảo trong mười bốn ngày\"]),\n    ]\n    docs = [r[0] for r in records]\n    tr_pairs = [(q, i) for i, (_, tr, _) in enumerate(records) for q in tr]\n    te_pairs = [(q, i) for i, (_, _, te) in enumerate(records) for q in te]\n    gold = [i for _, i in te_pairs]\n\n    tv = TfidfVectorizer(token_pattern=r\"(?u)\\b\\w+\\b\")\n    m_tfidf = _metrics(cosine_similarity(tv.transform([q for q, _ in te_pairs]), tv.fit_transform(docs)), gold) if False else _metrics(cosine_similarity(TfidfVectorizer(token_pattern=r\"(?u)\\b\\w+\\b\").fit(docs).transform([q for q, _ in te_pairs]), TfidfVectorizer(token_pattern=r\"(?u)\\b\\w+\\b\").fit_transform(docs)), gold)\n\n    w2i = {\"[PAD]\": 0, \"[UNK]\": 1}\n    for s in docs + [q for q, _ in tr_pairs]:\n        for w in unicodedata.normalize(\"NFC\", s.lower()).split():\n            w2i.setdefault(w, len(w2i))\n    doc_ids, doc_mask = _pad(docs, w2i)\n    tr_q_ids, tr_q_mask = _pad([q for q, _ in tr_pairs], w2i)\n    tr_d_ids, tr_d_mask = _pad([docs[i] for _, i in tr_pairs], w2i)\n    te_q_ids, te_q_mask = _pad([q for q, _ in te_pairs], w2i)\n\n    model = _BiEncoder(len(w2i))\n    model.eval()\n    with torch.no_grad():\n        m_frozen = _metrics((model.encode(te_q_ids, te_q_mask) @ model.encode(doc_ids, doc_mask).t()).numpy(), gold)\n\n    opt = torch.optim.AdamW(model.parameters(), lr=0.02, weight_decay=1e-2)\n    for _ in range(epochs):\n        model.train()\n        opt.zero_grad()\n        logits = (model.encode(tr_q_ids, tr_q_mask) @ model.encode(tr_d_ids, tr_d_mask).t()) / 0.15\n        loss = F.cross_entropy(logits, torch.arange(logits.size(0)))\n        loss.backward()\n        opt.step()\n\n    model.eval()\n    with torch.no_grad():\n        m_tuned = _metrics((model.encode(te_q_ids, te_q_mask) @ model.encode(doc_ids, doc_mask).t()).numpy(), gold)\n    return {\"tfidf\": m_tfidf, \"frozen\": m_frozen, \"infonce\": m_tuned}",
+      "explanation": "Fine-tuning tương phản (InfoNCE) đóng vai trò quyết định để Bi-Encoder học được quan hệ đồng nghĩa chuyên ngành vượt lên trên mô hình chưa tinh chỉnh và TF-IDF.",
+      "rubric": [
+        "Tách riêng các câu truy vấn Test khỏi tập cặp Train.",
+        "Tính đủ `R@1`, `R@3` và `MRR` cho cả 3 mô hình."
+      ]
+    },
+    {
+      "id": "nlp11-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Ảnh hưởng của tham số nhiệt độ tau trong InfoNCE",
+      "dataset": "Hai mức nhiệt độ tau = 0.5 và tau = 0.08 trên cùng bộ FAQ",
+      "prompt": "Viết hàm `compare_temperatures(taus=(0.5, 0.08), epochs=60)` đặt lại cùng hạt giống ngẫu nhiên `SEED=42` trước mỗi lần khởi tạo `SentenceBiEncoder`, huấn luyện và in ra `final_loss`, `R@1` và `MRR` cho từng giá trị `tau`.",
+      "starterCode": "import unicodedata\nimport numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\ndef compare_temperatures(taus: tuple[float, ...] = (0.5, 0.08), epochs: int = 60) -> list[dict[str, float]]:\n    # TODO: So sánh kết quả InfoNCE trên các mức tau với cùng seed khởi tạo\n    pass\n\nfor row in compare_temperatures((0.5, 0.08), epochs=60):\n    print(row)",
+      "sampleInput": "taus = (0.5, 0.08), epochs = 60",
+      "sampleOutput": "{'tau': 0.5, 'loss': 1.0675, 'R@1': 0.6667, 'MRR': 0.8333}\n{'tau': 0.08, 'loss': 0.6938, 'R@1': 0.6667, 'MRR': 0.8333}",
+      "hints": [
+        "Đặt lại `np.random.seed(42)` và `torch.manual_seed(42)` trước khi tạo mô hình cho mỗi `tau`.",
+        "Chia ma trận Cosine cho `tau` trước khi gọi `F.cross_entropy`."
+      ],
+      "solution": "import unicodedata\nimport numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\ndef compare_temperatures(taus: tuple[float, ...] = (0.5, 0.08), epochs: int = 60) -> list[dict[str, float]]:\n    torch.set_num_threads(1)\n    records = [\n        (\"quên mật khẩu cổng thông tin cần xác thực email để cấp lại\", [\"mất password đăng nhập phải khôi phục thế nào\", \"không nhớ mã truy cập tài khoản thì lấy lại ở đâu\"], [\"kẹt ngoài tài khoản do mất password\"]),\n        (\"thời hạn nộp học phí học kỳ mới qua chuyển khoản ngân hàng trước tuần ba\", [\"hạn cuối đóng tiền học kỳ này là lúc nào\", \"thanh toán lệ phí đào tạo qua app ngân hàng\"], [\"trễ ngày đóng tiền học có bị khóa lớp không\"]),\n        (\"thủ tục bảo lưu kết quả học tập yêu cầu đơn xin nghỉ có xác nhận cố vấn\", [\"muốn tạm dừng học một năm giữ điểm đã thi\", \"xin tạm hoãn tiến độ đào tạo cần chữ ký thầy\"], [\"làm hồ sơ tạm nghỉ một năm vẫn giữ điểm cũ\"]),\n        (\"đăng ký tín chỉ môn tự chọn mở trên trang web vào tối thứ năm\", [\"mấy giờ cổng chọn học phần bắt đầu mở\", \"lịch ghi danh lớp tự chọn diễn ra tối nào\"], [\"tối nay vào ghi danh giữ chỗ lớp học phần được chưa\"]),\n        (\"nhận bảng điểm chính thức có dấu đỏ tại phòng đào tạo tầng hai\", [\"lấy bản in tổng kết điểm có mộc đỏ ở đâu\", \"xin phiếu chứng nhận điểm bản cứng\"], [\"cần in giấy tổng kết kết quả có mộc đỏ xin việc\"]),\n        (\"thư viện cho phép mượn tối đa năm giáo trình trong vòng hai tuần\", [\"được cầm bao nhiêu quyển sách tham khảo về nhà\", \"quá hạn mười bốn ngày chưa trả tài liệu giấy\"], [\"mang tối đa mấy quyển sách tham khảo trong mười bốn ngày\"]),\n    ]\n    docs = [r[0] for r in records]\n    tr_pairs = [(q, i) for i, (_, tr, _) in enumerate(records) for q in tr]\n    te_pairs = [(q, i) for i, (_, _, te) in enumerate(records) for q in te]\n    gold = [i for _, i in te_pairs]\n    w2i = {\"[PAD]\": 0, \"[UNK]\": 1}\n    for s in docs + [q for q, _ in tr_pairs]:\n        for w in unicodedata.normalize(\"NFC\", s.lower()).split():\n            w2i.setdefault(w, len(w2i))\n\n    def pad(texts: list[str], ml: int = 16) -> tuple[torch.Tensor, torch.Tensor]:\n        ids = np.zeros((len(texts), ml), dtype=np.int64)\n        mask = np.zeros((len(texts), ml), dtype=np.int64)\n        for r, t in enumerate(texts):\n            for c, tok in enumerate(unicodedata.normalize(\"NFC\", t.lower()).split()[:ml]):\n                ids[r, c] = w2i.get(tok, 1)\n                mask[r, c] = 1\n        return torch.from_numpy(ids), torch.from_numpy(mask)\n\n    doc_ids, doc_mask = pad(docs)\n    tr_q, tr_qm = pad([q for q, _ in tr_pairs])\n    tr_d, tr_dm = pad([docs[i] for _, i in tr_pairs])\n    te_q, te_qm = pad([q for q, _ in te_pairs])\n\n    rows: list[dict[str, float]] = []\n    for tau in taus:\n        np.random.seed(42)\n        torch.manual_seed(42)\n        emb = nn.Embedding(len(w2i), 32, padding_idx=0)\n        proj = nn.Linear(32, 24)\n        opt = torch.optim.AdamW(list(emb.parameters()) + list(proj.parameters()), lr=0.02, weight_decay=1e-2)\n\n        def encode(ids: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:\n            x = F.gelu(proj(emb(ids)))\n            m = mask.unsqueeze(-1).type_as(x)\n            return F.normalize((x * m).sum(1) / m.sum(1).clamp(min=1e-9), p=2, dim=-1)\n\n        loss_val = 0.0\n        for _ in range(epochs):\n            opt.zero_grad()\n            logits = (encode(tr_q, tr_qm) @ encode(tr_d, tr_dm).t()) / tau\n            loss = F.cross_entropy(logits, torch.arange(logits.size(0)))\n            loss.backward()\n            opt.step()\n            loss_val = float(loss.item())\n        with torch.no_grad():\n            sim = (encode(te_q, te_qm) @ encode(doc_ids, doc_mask).t()).numpy()\n        ranked = np.argsort(-sim, axis=1)\n        r1 = sum(int(np.where(ranked[i] == g)[0][0]) == 0 for i, g in enumerate(gold)) / len(gold)\n        mrr = sum(1.0 / (int(np.where(ranked[i] == g)[0][0]) + 1) for i, g in enumerate(gold)) / len(gold)\n        rows.append({\"tau\": tau, \"loss\": round(loss_val, 4), \"R@1\": round(r1, 4), \"MRR\": round(mrr, 4)})\n    return rows",
+      "explanation": "Tham số nhiệt độ `tau` điều chỉnh độ tập trung của phân phối softmax: `tau` quá lớn làm gradient mờ nhạt, còn `tau` vừa đủ nhỏ phân biệt tốt cặp gần đúng.",
+      "rubric": [
+        "Chạy cùng seed và cùng số epoch cho hai mức `tau`.",
+        "Báo cáo `loss`, `R@1` và `MRR` cho từng mức `tau`."
       ]
     }
   ],

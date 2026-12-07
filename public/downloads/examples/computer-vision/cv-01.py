@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 import torch
 import torch.nn as nn
+from torchvision.transforms import v2
 
 SEED = 42
 
@@ -103,10 +104,23 @@ def convert_hwc_to_nchw_and_verify(img_rgb: np.ndarray) -> None:
     mean = torch.tensor([0.485, 0.456, 0.406], dtype=torch.float32).view(1, 3, 1, 1)
     std = torch.tensor([0.229, 0.224, 0.225], dtype=torch.float32).view(1, 3, 1, 1)
     tensor_norm = (tensor_nchw - mean) / std
+
+    # Kiểm chứng tương đương với torchvision.transforms.v2 (ToImage -> ToDtype -> Normalize)
+    v2_pipe = v2.Compose(
+        [
+            v2.ToImage(),
+            v2.ToDtype(torch.float32, scale=True),
+            v2.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        ]
+    )
+    tensor_v2 = v2_pipe(img_rgb)
+    v2_match = bool(torch.allclose(tensor_v2, tensor_norm.squeeze(0), atol=1e-6))
+
     conv = nn.Conv2d(in_channels=3, out_channels=4, kernel_size=3, padding=1)
     with torch.no_grad():
         out_feat = conv(tensor_norm)
     print(f"Đầu vào chuẩn hóa shape={tuple(tensor_norm.shape)} -> Conv2d(3, 4, k=3, p=1) out shape={tuple(out_feat.shape)}")
+    print(f"torchvision.transforms.v2 (ToImage->ToDtype->Normalize) khớp thủ công: {v2_match}")
 
 
 # === SNIPPET: coords_roi_batch | Hệ tọa độ ảnh, cắt ROI (view vs copy) và chuẩn hóa batch ===

@@ -3,161 +3,248 @@
   "slug": "from-ml-to-dl",
   "course": "deep-learning",
   "order": 1,
-  "title": "Từ Machine Learning đến Deep Learning",
-  "englishTitle": "From Machine Learning to Deep Learning",
+  "title": "Khi nào dùng Deep Learning thay cho Machine Learning",
+  "englishTitle": "When to Use Deep Learning vs Tabular ML",
   "difficulty": "beginner",
-  "estimatedMinutes": 13,
+  "estimatedMinutes": 10,
   "prerequisites": [
-    "ml-06",
-    "ml-21"
+    "ml-14",
+    "ml-17"
   ],
   "tags": [
     "deep-learning",
-    "representation-learning"
+    "tabular-vs-dl",
+    "pytorch"
   ],
   "sources": [
     "d2l",
-    "d2l-vi"
+    "pytorch-docs"
+  ],
+  "libraries": [
+    "torch",
+    "scikit-learn"
+  ],
+  "objectives": [
+    "So sánh hiệu quả và chi phí giữa GBDT và mạng Neural trên dữ liệu bảng vs dữ liệu phi cấu trúc (ảnh, văn bản, chuỗi).",
+    "Hiểu tư duy học biểu diễn (representation learning) và vai trò pretrained models."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Deep Learning** là nhánh của Machine Learning sử dụng mạng neural nhiều tầng để tự động học cả biểu diễn đặc trưng lẫn hàm dự đoán trong một quy trình đầu cuối.\n\nThay vì tự tay thiết kế biến đổi đặc trưng $\\phi(x)$ cho Feature Engineering (`ml-21`), Deep Learning giải quyết bế tắc trên dữ liệu phi cấu trúc (như ảnh màu 150,000 pixel hay chuỗi văn bản dài) và các ranh giới quyết định phi tuyến phức tạp nơi Hồi quy Logistic (`ml-06`) chỉ tạo được một siêu phẳng.\n\nVề bản chất, mạng xếp chồng nhiều tầng tuyến tính xen kẽ hàm kích hoạt phi tuyến: tầng đầu trích xuất các mẫu cục bộ đơn giản, các tầng sau ghép thành biểu diễn trừu tượng tách tuyến tính được ở đầu ra, và toàn bộ tham số được tối ưu đồng thời qua một hàm mất mát duy nhất. PyTorch chuẩn hóa ba quy ước Tensor: bảng `(N, d)`, ảnh `(N, C, H, W)` và chuỗi `(N, T, d_model)`.\n\n$$\\hat{y} = g\\!\\left(W^{(2)} \\phi_\\theta(x) + b^{(2)}\\right), \\qquad \\phi_\\theta(x) = \\mathrm{ReLU}\\!\\left(W^{(1)}x + b^{(1)}\\right)$$\n\nỞ đây, mạng học trực tiếp phép biến đổi tọa độ $\\phi_\\theta(x)$ sao cho đầu ra của tầng ẩn trở nên tách được bởi một bộ phân loại tuyến tính.\n\n![Sơ đồ chuyển đổi từ Machine Learning cổ điển sang Deep Learning và quy ước Tensor](/diagrams/dl-01.svg)\n\n**Quan sát hình:** Nhánh trên tách rời bước thiết kế đặc trưng thủ công $\\phi(x)$ khỏi bộ phân loại của ML cổ điển; nhánh dưới minh họa Deep Learning học xuyên suốt nhiều tầng ẩn để biến dữ liệu cong thành không gian tách được, kèm ba dạng Tensor chuẩn của PyTorch.\n\n**Khi nào nên sử dụng:** Deep Learning phát huy thế mạnh trên ảnh, âm thanh, văn bản và bài toán có tập dữ liệu lớn; ngược lại, với dữ liệu bảng nhỏ, sạch và ít mẫu, các thuật toán ML cổ điển (như Gradient Boosting hoặc Logistic Regression) thường nhanh hơn, ít quá khớp và dễ giải thích hơn.\n\n**Ví dụ đơn giản nhất:** Xét 3 mẫu 1 chiều $x = [-2, 0, 2]$ với nhãn $y = [1, 0, 1]$ trong `dl-01.py`. Không đường thẳng $wx + b$ nào tách được $0$ khỏi $\\{-2, 2\\}$. Khi đưa qua 2 neuron ReLU với $W^{(1)} = [[1], [-1]]$ và $b^{(1)} = [-1, -1]$, đầu vào $X$ shape `(3, 1)` biến thành ma trận ẩn $H$ shape `(3, 2)` gồm `[0, 1]`, `[0, 0]` và `[1, 0]`, giúp điểm nhãn $0$ tại `[0, 0]` tách thẳng khỏi hai điểm nhãn $1$ và đạt `BCEWithLogitsLoss = 0.1269`.",
-    "core": "## Từ đặc trưng thủ công đến biểu diễn học được\n\nTrong Machine Learning cổ điển, bộ đặc trưng thủ công $\\phi: \\mathbb{R}^d \\to \\mathbb{R}^m$ không chứa tham số tối ưu theo hàm mất mát, nên dự đoán nhị phân có dạng $\\hat{y}_{\\text{ML}}(x) = \\sigma(w^\\top \\phi(x) + b)$ với $(w, b)$ là các tham số duy nhất được học. Ngược lại, một mạng truyền thẳng có $L \\ge 1$ tầng ẩn thay $\\phi(x)$ bằng hàm hợp $\\phi_\\theta(x) = h^{(L)}(x)$. Khởi đầu từ ma trận mini-batch $H^{(0)} = X \\in \\mathbb{R}^{N \\times d}$ (mỗi hàng là một mẫu $(x^{(i)})^\\top$), phép biến đổi tại tầng ẩn thứ $l \\in \\{1, \\dots, L\\}$ có độ rộng $m_l$ là:\n\n$$\nH^{(l)} = g\\!\\left(H^{(l-1)} W^{(l)\\top} + \\mathbf{1}_N b^{(l)\\top}\\right) \\in \\mathbb{R}^{N \\times m_l}\n$$\n\nTại tầng đầu ra nhị phân, mạng chiếu biểu diễn ẩn cuối $H^{(L)} \\in \\mathbb{R}^{N \\times m_L}$ thành logits $z \\in \\mathbb{R}^{N \\times 1}$ và xác suất $\\hat{p} = \\sigma(z)$ rồi tối ưu hàm mất mát Binary Cross-Entropy trên toàn bộ $N$ mẫu:\n\n$$\nz = H^{(L)} W^{(L+1)\\top} + \\mathbf{1}_N b^{(L+1)\\top}, \\qquad L(\\theta) = -\\frac{1}{N} \\sum_{i=1}^{N} \\left[ y^{(i)} \\ln \\sigma\\!\\left(z^{(i)}\\right) + \\left(1 - y^{(i)}\\right) \\ln\\!\\left(1 - \\sigma\\!\\left(z^{(i)}\\right)\\right) \\right]\n$$\n\nTrong các phương trình trên:\n- $W^{(l)} \\in \\mathbb{R}^{m_l \\times m_{l-1}}$ (với $m_0 = d$) là ma trận trọng số theo **quy ước hàng của PyTorch `nn.Linear(m_{l-1}, m_l)`**; khi nhân với batch `(N, m_{l-1})`, ta lấy chuyển vị $W^{(l)\\top}$ để ra `(N, m_l)`.\n- $b^{(l)} \\in \\mathbb{R}^{m_l}$ là vector bias được cộng mở rộng (broadcasting) lên $N$ hàng thông qua $\\mathbf{1}_N \\in \\mathbb{R}^N$; tầng đầu ra nhị phân dùng $W^{(L+1)} \\in \\mathbb{R}^{1 \\times m_L}$ và $b^{(L+1)} \\in \\mathbb{R}^1$.\n- $g(\\cdot)$ bắt buộc phải là hàm kích hoạt phi tuyến (như $\\mathrm{ReLU}(u) = \\max(0, u)$); nếu bỏ qua $g$, tích của mọi ma trận vẫn chỉ là một phép chiếu tuyến tính duy nhất.\n\n## Ba quy ước Tensor chuẩn trong PyTorch\n\nThay vì luôn ép phẳng mọi đầu vào thành vector 1 chiều, Deep Learning giữ nguyên cấu trúc hình học hoặc tuần tự thông qua ba layout Tensor chuẩn:\n\n| Loại dữ liệu | Shape chuẩn PyTorch | Ý nghĩa trục và kiểu dữ liệu | Lưu ý chuyển đổi phổ biến |\n| --- | --- | --- | --- |\n| Dữ liệu bảng / Vector | `(N, d)` | `N`: batch size, `d`: số đặc trưng; `float32` sau chuẩn hóa | Khớp trực tiếp với `nn.Linear(d, m)` |\n| Dữ liệu ảnh | `(N, C, H, W)` | `N`: batch, `C`: số kênh màu, `H`: cao, `W`: rộng; `float32` | NumPy/OpenCV đọc `(H, W, C)` `uint8` trong `[0, 255]`, cần `.permute(0, 3, 1, 2).float() / 255.0` |\n| Chuỗi văn bản / Attention | `(N, T, d_model)` | `N`: batch, `T`: độ dài chuỗi, `d_model`: chiều embedding | Các mẫu trong batch đã được đệm (pad) hoặc cắt về cùng `T` |\n\n## Ví dụ tính bằng tay\n\nXét bài toán phân loại nhị phân 1 chiều ($d = 1$) gồm 3 mẫu $X = [-2, 0, 2]^\\top \\in \\mathbb{R}^{3 \\times 1}$ với nhãn $y = [1, 0, 1]^\\top$. Nếu dùng bộ phân loại tuyến tính $z = w x + b$, mẫu $x = 0$ đòi hỏi $b < 0$, còn hai mẫu $x = -2$ và $x = +2$ đòi hỏi $-2w + b > 0$ và $2w + b > 0$. Cộng hai bất đẳng thức này lại cho $2b > 0 \\Rightarrow b > 0$, mâu thuẫn trực tiếp với $b < 0$.\n\nBây giờ chèn một tầng ẩn có $m_1 = 2$ neuron ReLU với $W^{(1)} = \\begin{bmatrix} 1 \\\\ -1 \\end{bmatrix} \\in \\mathbb{R}^{2 \\times 1}$ và $b^{(1)} = \\begin{bmatrix} -1 \\\\ -1 \\end{bmatrix} \\in \\mathbb{R}^2$. Tính $Z^{(1)} = X W^{(1)\\top} + \\mathbf{1}_3 b^{(1)\\top}$ rồi áp dụng $\\mathrm{ReLU}$:\n- Mẫu $x = -2$: $z^{(1)} = [-2 - 1, \\; 2 - 1] = [-3, 1] \\xrightarrow{\\mathrm{ReLU}} h^{(1)} = [0, 1]$.\n- Mẫu $x = 0$: $z^{(1)} = [0 - 1, \\; 0 - 1] = [-1, -1] \\xrightarrow{\\mathrm{ReLU}} h^{(1)} = [0, 0]$.\n- Mẫu $x = +2$: $z^{(1)} = [2 - 1, \\; -2 - 1] = [1, -3] \\xrightarrow{\\mathrm{ReLU}} h^{(1)} = [1, 0]$.\n\nTầng ẩn đã biến đổi 3 điểm không tách được trên đường thẳng 1D thành ma trận ẩn $H \\in \\mathbb{R}^{3 \\times 2}$: điểm nhãn 0 nằm tại $[0, 0]$, còn hai điểm nhãn 1 nằm tại $[0, 1]$ và $[1, 0]$. Tầng đầu ra với $W^{(2)} = [4, 4]$ và $b^{(2)} = [-2]$ cho logits $z^{(2)} = [2, -2, 2]^\\top$, xác suất $\\hat{p} = [\\sigma(2), \\sigma(-2), \\sigma(2)] \\approx [0.8808, 0.1192, 0.8808]$ và mất mát BCE trung bình $L = \\ln(1 + e^{-2}) \\approx 0.1269$.\n\n## Thực hành với PyTorch: học biểu diễn trên dữ liệu phi tuyến\n\nĐoạn mã rút gọn từ `examples/deep-learning/dl-01.py` cho thấy `RingMLP` học trực tiếp từ tọa độ 2D `(N, 2)` trên dữ liệu hai vòng tròn đồng tâm mà không cần bất kỳ đặc trưng viết tay nào:\n\n```python\nclass RingMLP(nn.Module):\n    def __init__(self, in_dim: int = 2, hidden_dim: int = 16) -> None:\n        super().__init__()\n        self.backbone = nn.Sequential(\n            nn.Linear(in_dim, hidden_dim), nn.ReLU(),\n            nn.Linear(hidden_dim, hidden_dim), nn.ReLU(),\n        )\n        self.head = nn.Linear(hidden_dim, 1)\n\n    def encode(self, x: torch.Tensor) -> torch.Tensor:\n        return self.backbone(x)\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        return self.head(self.encode(x))\n\nmodel = RingMLP(in_dim=2, hidden_dim=16)\ncriterion = nn.BCEWithLogitsLoss()\noptimizer = torch.optim.Adam(model.parameters(), lr=0.03)\n```\n\n- **Kiểm chứng ví dụ tay (`hand_example_tensors`)**: Khi nạp đúng bộ trọng số tính tay vào `nn.Linear(1, 2)` và `nn.Linear(2, 1)`, PyTorch tái hiện chính xác `H`, logits `[2.0, -2.0, 2.0]` và `BCEWithLogitsLoss = 0.1269`. Ngược lại, `LogisticRegression` trên `(3, 1)` thô chỉ đạt độ chính xác `0.6667`, chỉ tăng lên `1.0000` khi bổ sung thủ công $[x, x^2]$.\n- **Học biểu diễn trên 800 mẫu `make_circles` (`representation_learning_rings`)**: `LogisticRegression` trên tọa độ gốc `(N, 2)` chỉ đạt `Test Acc=0.4800`, tăng lên `1.0000` khi thêm 6 đặc trưng thủ công $[x_1, x_2, x_1^2, x_2^2, x_1 x_2, r^2]$. Trong khi đó, `RingMLP` học thẳng từ `(N, 2)` cũng đạt `Test Acc=1.0000`; đặc biệt khi đóng băng `backbone` và huấn luyện `LogisticRegression` trên biểu diễn `H = model.encode(X)` có shape `(N, 16)`, linear probe đạt ngay `Test Acc=1.0000`.\n- **Đối chiếu bảng nhỏ vs ảnh (`tabular_vs_image_regimes`)**: Trên `Breast Cancer` `(569, 30)`, `LogisticRegression` đạt `Test Acc=0.9860`, nhỉnh hơn cả `HistGradientBoostingClassifier` (`0.9650`) và `PyTorch MLP` (`0.9650`, chạy trong `~0.07s` trên CPU). Trái lại trên ảnh `Digits` `(N, 1, 8, 8)`, khi dịch ảnh Test sang phải 1 pixel, mô hình tuyến tính trải phẳng `(N, 64)` sụt từ `0.9622` xuống `0.4089`, trong khi `TinyDigitCNN` vẫn giữ được `0.7511` (từ `0.9778`).\n\n## Khi nào nên dùng ML cổ điển vs Deep Learning và lỗi thường gặp\n\n- **Ưu tiên ML cổ điển (tuyến tính, Random Forest, GBDT)** cho dữ liệu bảng vài trăm đến vài chục nghìn mẫu đã có cột đặc trưng rõ ràng, cần tốc độ nhanh, ít siêu tham số và dễ giải thích cho nghiệp vụ.\n- **Ưu tiên Deep Learning (MLP, CNN, RNN, Transformer)** cho dữ liệu phi cấu trúc giàu tương quan cục bộ hoặc tuần tự (ảnh, âm thanh, văn bản), dữ liệu rất lớn hoặc bài toán tận dụng Transfer Learning.\n- **Lỗi trục ảnh `(H, W, C)` vs `(N, C, H, W)`**: Đưa thẳng mảng NumPy/OpenCV vào `nn.Conv2d` khiến PyTorch hiểu nhầm chiều cao/rộng làm số kênh; luôn đổi trục bằng `.permute(0, 3, 1, 2)` và kiểm tra miền `[0, 1]`.\n- **Quên quy ước chuyển vị của `nn.Linear(d_in, d_out)`**: `weight` có shape `(d_out, d_in)` để tính `X @ W.T + b`; viết nhầm `X @ W` gây lỗi nhân ma trận.\n- **Quên `model.eval()` và `torch.no_grad()` khi đánh giá**: Giữ đồ thị gradient lúc suy luận gây tốn bộ nhớ và sẽ làm sai lệch kết quả khi mạng dùng Dropout hoặc BatchNorm.",
-    "summary": "## Kiến thức cần nhớ\n\n- Deep Learning thay thế bước viết đặc trưng thủ công $\\phi(x)$ bằng chuỗi tầng phi tuyến $\\phi_\\theta(x)$ học đầu cuối theo gradient của hàm mất mát.\n- Ba layout Tensor chuẩn trong PyTorch là `(N, d)` cho bảng, `(N, C, H, W)` cho ảnh và `(N, T, d_model)` cho chuỗi.\n- `nn.Linear(d_in, d_out)` lưu trọng số dạng `(d_out, d_in)` và tính `X @ W.T + b`.\n- Dữ liệu bảng nhỏ ưu tiên mô hình tuyến tính hoặc GBDT; dữ liệu phi cấu trúc (ảnh, chuỗi) là thế mạnh của Deep Learning.",
-    "deep": "## Đào sâu: Học biểu diễn và bất biến hình học trong không gian ẩn\n\nVề mặt toán học, một mạng truyền thẳng $L$ tầng thực chất là phép hợp ánh xạ $\\phi_\\theta: \\mathbb{R}^d \\to \\mathbb{R}^{m_L}$ theo sau bởi một siêu phẳng tuyến tính $w^\\top \\phi_\\theta(x) + b = 0$ ở tầng đầu ra. Gọi $S_c = \\{x \\in \\mathbb{R}^d : y = c\\}$ là tập hợp các điểm thuộc lớp $c$. Khi tập $S_0$ và $S_1$ không tách rời lồi (non-convex hoặc lồng nhau như hai vòng tròn đồng tâm), giao của bao lồi $\\operatorname{conv}(S_0) \\cap \\operatorname{conv}(S_1) \\neq \\emptyset$, nên theo định lý tách siêu phẳng không tồn tại $(w, b)$ nào phân tách chúng trên $\\mathbb{R}^d$.\n\nChính hàm kích hoạt phi tuyến ở tầng ẩn tạo ra các phép gập không gian (piecewise-linear folding đối với ReLU): mỗi neuron ẩn chia $\\mathbb{R}^d$ thành hai nửa không gian và triệt tiêu một nửa về `0`. Khi có $m_1$ neuron ReLU, không gian đầu vào được chia tối đa thành $\\sum_{k=0}^{d} \\binom{m_1}{k}$ vùng tuyến tính con. Các điểm nằm ở những vùng đối xứng nhau (như $x = -2$ và $x = +2$ trong ví dụ tính tay) được ánh xạ sang cùng một góc phần tư dương của $\\mathbb{R}^{m_1}$, làm tách rời hai bao lồi $\\operatorname{conv}(\\phi_\\theta(S_0))$ và $\\operatorname{conv}(\\phi_\\theta(S_1))$ để tầng tuyến tính cuối phân tách hoàn hảo.\n\nỞ góc độ dữ liệu có cấu trúc không gian như ảnh `(N, C, H, W)`, việc ép phẳng thành vector `(N, C*H*W)` đánh mất cấu trúc tô-pô lân cận: một phép dịch chuyển ảnh 1 pixel thực chất là một phép hoán vị tọa độ làm xoay hoàn toàn vector đầu vào trong $\\mathbb{R}^{C \\cdot H \\cdot W}$. Ngược lại, lớp tích chập chia sẻ bộ lọc cục bộ giữ được tính **đẳng biến theo dịch chuyển** (translation equivariance) ở các bản đồ đặc trưng trước khi gộp vùng, giải thích vì sao `TinyDigitCNN` chống chịu dịch chuyển vượt trội so với mô hình trải phẳng.\n\n## Tài liệu tham khảo\n\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (nguồn `d2l`), *Dive into Deep Learning* (PyTorch Edition), Chương 1 (Introduction) và Chương 2 (Preliminaries: Data Manipulation).\n- Cộng đồng D2L Vietnam (nguồn `d2l-vi`), *Đắm mình vào Học Sâu*, Chương 1 và Chương 2 (tài liệu tham khảo đối chiếu thuật ngữ tiếng Việt).\n- PyTorch Contributors (nguồn `pytorch-docs`), *PyTorch Tutorials: Tensors & Build the Neural Network*, tài liệu API cho `torch.nn.Linear`, `torch.nn.Conv2d` và `torch.nn.BCEWithLogitsLoss`."
+    "quick": "## Bài toán thực tế\n\nBạn nhận hai bài toán thực tế cùng lúc: một bảng `telecom_churn.csv` gồm 800 khách hàng viễn thông (`tenure_months`, `monthly_fee`, `usage_gb`, `support_tickets`, `contract_type`, `payment_method`, `is_vip`) cần dự đoán nguy cơ rời bỏ dịch vụ, và một tập ảnh chữ số viết tay `Digits` 8x8 pixel (hoặc ảnh RGB từ camera) nơi chủ thể có thể dịch chuyển nhẹ 1 pixel. Một sai lầm phổ biến là đem mạng nơ-ron sâu đi chạy ngay cho mọi bài toán bảng, tốn công chỉnh siêu tham số nhưng kết quả lại kém hơn Gradient Boosted Decision Trees (GBDT). Bài học này giúp bạn ra quyết định thực dụng: khi nào dừng ở ML cổ điển và khi nào chuyển sang Deep Learning bằng PyTorch.\n\n## Lý thuyết đủ dùng\n\nSự khác biệt cốt lõi giữa Machine Learning cổ điển và Deep Learning nằm ở **cách tạo đặc trưng biểu diễn** ($\\phi(x)$):\n\n- **Machine Learning cổ điển (LogReg, GBDT):** Dựa vào các cột đặc trưng có ý nghĩa sẵn do con người chọn lọc hoặc thiết kế thủ công (`Feature Engineering`), rồi tìm quy luật chia cắt không gian đặc trưng đó. Với dữ liệu bảng quy mô nhỏ và vừa (vài trăm tới vài trăm nghìn dòng), các mô hình cây như `HistGradientBoostingClassifier`, XGBoost hay LightGBM thường hội tụ nhanh, ít nhạy cảm với thang đo và đạt độ chính xác rất cao.\n- **Deep Learning (Học biểu diễn đầu cuối):** Mạng nơ-ron nhiều tầng vừa tự trích xuất biểu diễn ẩn $h = f_{\\text{encode}}(x)$ trực tiếp từ dữ liệu thô, vừa học đầu ra $\\hat{y}$ đồng thời. Cách tiếp cận này đặc biệt mạnh trên **dữ liệu phi cấu trúc** (ảnh, âm thanh, văn bản, chuỗi thời gian dài) và tận dụng được **Pretrained Models** đã học sẵn trên hàng triệu mẫu.\n\n![Từ Machine Learning cổ điển đến Deep Learning (Học biểu diễn đầu cuối)](/diagrams/dl-01.svg)\n\n**Quan sát hình:** Ở nhánh trên (ML cổ điển), con người phải tự thiết kế thủ công đặc trưng phi tuyến (như $x_1^2 + x_2^2$) trước khi đưa vào `LogReg` hay `GBDT`. Ở nhánh dưới (Deep Learning), các tầng ẩn tự động biến dữ liệu thô thành không gian biểu diễn mới $H$ giúp lớp tuyến tính cuối cùng phân tách dễ dàng, đồng thời ba quy ước Tensor chuẩn hóa bảng `(N, d)`, ảnh `(N, C, H, W)` và chuỗi `(N, T, d_model)` ngay từ bước nạp dữ liệu.\n\nBa quy ước **PyTorch Tensor** bắt buộc nắm ngay từ bài đầu tiên:\n\n| Dạng dữ liệu | Layout ngoài (NumPy / OpenCV) | Layout chuẩn PyTorch | Kiểu mặc định cho mạng |\n| :--- | :--- | :--- | :--- |\n| Dữ liệu bảng | `(N, d)` (`float64`) | `(N, d)` | `torch.float32` |\n| Ảnh 2D | `(N, H, W, C)` (`uint8`) | `(N, C, H, W)` (Channels-First) | `torch.float32` (thường chia `255.0`) |\n| Chuỗi / Văn bản | `(N, T, d_model)` | `(N, T, d_model)` (`batch_first=True`) | `torch.float32` |\n\n## Thư viện sử dụng\n\n- `torch` (`torch.nn`, `torch.optim`, `TensorDataset`, `DataLoader`): Xây dựng mạng `TabularChurnMLP`, `RingMLP`, `TinyDigitCNN`, huấn luyện bằng `AdamW`, `BCEWithLogitsLoss` và `CrossEntropyLoss`.\n- `scikit-learn` (`LogisticRegression`, `HistGradientBoostingClassifier`, `ColumnTransformer`, `Pipeline`, `StandardScaler`, `OneHotEncoder`, `SimpleImputer`): Dựng mốc baseline công bằng trên cùng tập Train/Test và xử lý tiền xử lý không rò rỉ dữ liệu.\n\n## Workflow thực tế\n\n1. **Dựng baseline ML cổ điển trước:** Với dữ liệu bảng, luôn chia `train_test_split(..., stratify=y)` rồi chạy `LogisticRegression` và `HistGradientBoostingClassifier` trong `Pipeline` để lấy mốc chuẩn về độ chính xác lẫn thời gian.\n2. **Đưa sang PyTorch chỉ khi dữ liệu phù hợp:** Với bảng đã chuẩn hóa (`float32`), đóng gói `TensorDataset` và `DataLoader`, tách riêng backbone trích xuất biểu diễn nếu cần thử `linear probe`.\n3. **Với ảnh và chuỗi, dùng kiến trúc có thiên kiến quy nạp đúng:** Chuyển ảnh từ `(N, H, W, C)` sang `(N, C, H, W)` bằng `.permute(0, 3, 1, 2)` và dùng `nn.Conv2d` thay vì làm phẳng ảnh vào mô hình tuyến tính.",
+    "summary": "## Tổng kết nhanh\n\n- Dữ liệu bảng nhỏ và vừa có đặc trưng rõ ràng: ưu tiên `LogisticRegression` và `HistGradientBoostingClassifier` trước khi nghĩ tới mạng nơ-ron.\n- Dữ liệu phi cấu trúc (ảnh, chuỗi, văn bản) hoặc cần học biểu diễn đầu cuối: Deep Learning vượt trội nhờ tự trích xuất đặc trưng và mô hình tiền huấn luyện (pretrained models).\n- PyTorch yêu cầu ép dữ liệu đầu vào từ `float64` (NumPy/scikit-learn) sang `torch.float32` và chuyển ảnh sang quy ước Channels-First `(N, C, H, W)`.\n- Không bao giờ `fit_transform` bộ tiền xử lý trên toàn bộ bảng dữ liệu trước `train_test_split`, kể cả khi mô hình sau đó là PyTorch.",
+    "practice": "## Giải thích code mẫu theo khối\n\n- **Khối `tabular_vs_dl_churn` (`compare_tabular_ml_vs_mlp`):** Đọc `datasets/telecom_churn.csv` (có fallback GitHub raw), chia tách `80/20` có phân tầng trước, rồi dùng chung `ColumnTransformer` (`SimpleImputer` + `StandardScaler` cho cột số; `SimpleImputer` + `OneHotEncoder` cho cột phân loại) để so sánh công bằng ba mô hình `LogisticRegression`, `HistGradientBoostingClassifier` và `TabularChurnMLP` (`in_dim -> 32 -> 16 -> 1`, `BCEWithLogitsLoss`, `AdamW`).\n- **Khối `representation_learning_rings` (`compare_representation_learning`):** Dùng bài toán hai vòng tròn đồng tâm `make_circles` để đối chiếu bốn hướng đi: `LogisticRegression` trên tọa độ thô `(N, 2)`, `LogisticRegression` với đặc trưng thủ công 5 chiều, mạng `RingMLP` học biểu diễn đầu cuối từ `(N, 2)`, và một `LogisticRegression` tuyến tính đặt lên tầng ẩn `H` do `RingMLP.encode` sinh ra.\n- **Khối `image_inductive_bias_and_shapes` (`compare_image_inductive_bias`):** Minh họa phép chuyển trục `.permute(0, 3, 1, 2)` từ ảnh NumPy `(4, 32, 32, 3)` sang PyTorch `(4, 3, 32, 32)` và tensor chuỗi `(4, 12, 64)`, sau đó huấn luyện `LogisticRegression` trên ảnh phẳng 64 chiều đối đầu `TinyDigitCNN` trên ảnh gốc và ảnh bị dịch ngang 1 pixel.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-01.py` trên CPU:\n\n```text\n=== 1. Dữ liệu bảng (telecom_churn.csv): ML cổ điển vs PyTorch MLP ===\nDataset shape=(800, 8) | Train=(640, 12) | Test=(160, 12)\n  LogReg (ML tuyến tính) | Test Acc=0.8063 | ROC-AUC=0.8436 | Time=0.013s\n  HistGBDT (ML cây)      | Test Acc=0.7875 | ROC-AUC=0.8521 | Time=5.480s\n  PyTorch MLP (DL)       | Test Acc=0.8000 | ROC-AUC=0.8148 | Time=0.779s\n\n=== 2. Học biểu diễn đầu cuối trên dữ liệu vòng tròn đồng tâm ===\nLogReg trên X thô (N, 2)               | Test Acc=0.4533\nLogReg + Feature Engineering tay (N, 5)| Test Acc=1.0000\nPyTorch RingMLP end-to-end (N, 2)      | Test Acc=1.0000\nLinear probe trên biểu diễn H (N, 16)  | Test Acc=1.0000\n\n=== 3. Quy ước Tensor PyTorch và dữ liệu ảnh (Digits) ===\nẢnh NumPy (N, H, W, C)=(4, 32, 32, 3) -> PyTorch (N, C, H, W)=(4, 3, 32, 32) | Chuỗi (N, T, d_model)=(4, 12, 64)\nLogReg phẳng (N, 64)     | Test gốc=0.9622 | Dịch 1px=0.4089\nPyTorch CNN (N, 1, 8, 8) | Test gốc=0.9756 | Dịch 1px=0.7200 | Time=0.831s\n```\n\nTừ kết quả thực nghiệm có thể rút ra ba điểm rõ ràng:\n1. Trên bảng nhỏ 800 dòng `telecom_churn.csv`, `LogReg` chạy chỉ `0.013s` đạt `Test Acc=0.8063`, còn `HistGBDT` đạt `ROC-AUC=0.8521` cao nhất, vượt `PyTorch MLP` (`0.8148`).\n2. Trên bài toán phi tuyến `make_circles`, `LogReg` thô đoán gần như ngẫu nhiên (`0.4533`), nhưng chỉ cần biểu diễn ẩn `H` (16 chiều) học bởi `RingMLP` là một bộ phân loại tuyến tính đặt lên trên đạt ngay `1.0000` mà không cần viết công thức tay $x_1^2, x_2^2$.\n3. Khi dịch ảnh chữ số đi 1 pixel, `LogReg` trên vector phẳng 64 chiều sụp đổ từ `0.9622` xuống `0.4089`, trong khi `PyTorch CNN` giữ được `0.7200` (và đạt `0.9756` trên ảnh gốc) nhờ bộ lọc tích chập quét cục bộ.\n\n## AI Coding Practice\n\nKhi nhờ AI viết code đánh giá mô hình cho bài toán thực tế, hãy yêu cầu so sánh ML cổ điển trước khi dùng PyTorch:\n\n```text\nTôi có file datasets/telecom_churn.csv (800 dòng, cột nhãn churn là 0/1, cột usage_gb có giá trị thiếu).\nHãy viết script Python so sánh LogisticRegression, HistGradientBoostingClassifier và một PyTorch MLP (2 lớp ẩn):\n1. Tách train_test_split 80/20 (stratify=y, random_state=42) TRƯỚC khi fit ColumnTransformer để tránh data leakage.\n2. Ép đặc trưng sau tiền xử lý sang np.float32 trước khi tạo TensorDataset/DataLoader.\n3. Huấn luyện MLP với nn.BCEWithLogitsLoss() (KHÔNG gắn Sigmoid ở cuối model) và AdamW.\n4. In Test Accuracy, ROC-AUC và thời gian chạy của cả 3 mô hình để quyết định có nên dùng Deep Learning không.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `train_test_split` có nằm trước `preprocessor.fit_transform` hoàn toàn không?\n- [ ] Tensor đặc trưng truyền vào `nn.Linear` đã được ép về `torch.float32` thay vì giữ `float64` từ NumPy/scikit-learn chưa?\n- [ ] Đầu ra của `TabularChurnMLP` dùng với `BCEWithLogitsLoss` là raw logits (không có `nn.Sigmoid()`), và chỉ gọi `torch.sigmoid` khi tính xác suất suy luận phải không?\n- [ ] Có in kèm baseline `LogisticRegression` và `HistGradientBoostingClassifier` trên cùng tập Test để kiểm chứng lợi ích thực sự của Deep Learning chưa?\n\n## Ghi chú triển khai thực tế\n\n- **Bắt đầu từ dữ liệu vừa và nhỏ:** Với dữ liệu bảng dưới 50,000 dòng, chi phí bảo trì, giải thích đặc trưng (SHAP/permutation importance) và tốc độ suy luận CPU của `HistGBDT` hoặc `LightGBM` thường tốt hơn MLP.\n- **Tận dụng Pretrained Models thay vì train từ đầu:** Khi làm việc với ảnh thật, âm thanh hoặc tiếng Việt/văn bản, dùng backbone tiền huấn luyện (như ResNet, ConvNeXt, ViT hoặc PhoBERT/sentence-transformers) rồi fine-tune hoặc linear probe giúp giảm nhu cầu dữ liệu gán nhãn từ hàng trăm nghìn xuống còn vài trăm đến vài nghìn mẫu.\n- **Kiểm soát quy ước trục ngay ở bước nạp dữ liệu:** Lỗi truyền nhầm ảnh `(N, H, W, C)` vào `nn.Conv2d` không phải lúc nào cũng báo lỗi kích thước ngay nếu `H` và `C` tình cờ khớp nhau; luôn dùng `assert x.ndim == 4 and x.shape[1] in (1, 3)` cho ảnh đầu vào.",
+    "deep": "## Kiến thức chuyên sâu (tùy chọn)\n\nVề mặt xấp xỉ hàm, theo Định lý Xấp xỉ Phổ quát (Universal Approximation Theorem), một MLP có đủ số nút ẩn và hàm kích hoạt phi tuyến (không phải đa thức) có thể xấp xỉ bất kỳ hàm liên tục nào trên tập compact. Tuy nhiên, khả năng biểu diễn về mặt lý thuyết không đồng nghĩa với khả năng học hiệu quả từ hữu hạn mẫu thực tế:\n\n1. **Thiên kiến quy nạp (Inductive Bias):** Mạng MLP kết nối toàn bộ (fully connected) coi mọi hoán vị cột đầu vào là tương đương nhau, nên không có ưu thế tự nhiên trước cấu trúc không gian 2D của ảnh hay trật tự nhân quả của chuỗi thời gian. Trái lại, phép tích chập (chia sẻ trọng số cục bộ) thu hẹp không gian giả thuyết xuống đúng các mẫu hình bất biến vị trí nhỏ, giúp CNN học tốt ngay cả từ vài nghìn ảnh.\n2. **Vì sao GBDT vẫn thống trị nhiều bài toán bảng:** Dữ liệu bảng thực tế thường chứa ranh giới cắt vuông góc theo từng ngưỡng đặc trưng (ví dụ `monthly_fee > 150` và `support_tickets >= 3`), có phân phối lệch nặng và nhiều giá trị thiếu. Cây quyết định cắt trục trực giao tự nhiên hơn so với siêu phẳng trơn của `Linear + ReLU`.\n3. **Biểu diễn tuyến tính hóa tầng cuối (Linear Probe):** Mạng nơ-ron sâu hoạt động như một hàm biến đổi phi tuyến $z = \\phi_{\\theta}(x) \\in \\mathbb{R}^h$ kéo các lớp dữ liệu xoắn phức tạp thành phân bố tách biệt tuyến tính trước khi đưa qua lớp phân loại $\\hat{y} = \\sigma(w^\\top z + b)$.\n\n## Tài liệu chính thức và tham khảo\n\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (`d2l`), *Dive into Deep Learning* (Chương 1: Introduction & Representation Learning), https://d2l.ai/chapter_introduction/index.html.\n- PyTorch Contributors (`pytorch-docs`), *PyTorch Tutorials & Tensors Documentation*, https://pytorch.org/tutorials/beginner/basics/intro.html.\n- Leo Grinsztajn, Edouard Oyallon, Gael Varoquaux (2022), *Why do tree-based models still outperform deep learning on tabular data?*, NeurIPS Datasets and Benchmarks Track."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Từ đặc trưng thủ công đến biểu diễn học được",
-        "id": "tu-dac-trung-thu-cong-den-bieu-dien-hoc-duoc"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Ba quy ước Tensor chuẩn trong PyTorch",
-        "id": "ba-quy-uoc-tensor-chuan-trong-pytorch"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ tính bằng tay",
-        "id": "vi-du-tinh-bang-tay"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Thực hành với PyTorch: học biểu diễn trên dữ liệu phi tuyến",
-        "id": "thuc-hanh-voi-pytorch-hoc-bieu-dien-tren-du-lieu-phi-tuyen"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào nên dùng ML cổ điển vs Deep Learning và lỗi thường gặp",
-        "id": "khi-nao-nen-dung-ml-co-dien-vs-deep-learning-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Học biểu diễn và bất biến hình học trong không gian ẩn",
-        "id": "dao-sau-hoc-bieu-dien-va-bat-bien-hinh-hoc-trong-khong-gian-an"
+        "text": "Kiến thức chuyên sâu (tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 437,
-    "coreWords": 1339,
-    "deepWords": 416,
-    "defaultWords": 1776,
-    "totalWords": 2192,
-    "quickMinutes": 4,
-    "coreMinutes": 13
+    "quickWords": 670,
+    "summaryWords": 113,
+    "practiceWords": 599,
+    "deepWords": 350,
+    "defaultWords": 783,
+    "totalWords": 1732,
+    "quickMinutes": 5,
+    "practiceMinutes": 10,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/dl-01.svg",
   "quizzes": [
     {
       "id": "dl-01-q1",
       "type": "single_choice",
-      "question": "Điểm khác biệt cốt lõi nhất giữa Machine Learning cổ điển kết hợp Feature Engineering và Deep Learning (học biểu diễn đầu cuối) là gì?",
+      "question": "Khi thử nghiệm trên bảng dữ liệu vừa (`telecom_churn.csv`, 800 dòng, 7 đặc trưng đã biết sẵn như `tenure_months`, `monthly_fee`), nhận định thực dụng nào chính xác nhất?",
       "options": [
-        "Deep Learning luôn đạt độ chính xác cao hơn cây quyết định trên mọi bảng dữ liệu nhỏ có dưới 500 mẫu",
-        "Deep Learning không cần hàm mất mát hay dữ liệu gán nhãn khi giải bài toán phân loại có giám sát",
-        "Deep Learning chỉ dùng một phép biến đổi tuyến tính duy nhất từ đầu vào sang đầu ra",
-        "Deep Learning tự động học các tầng biểu diễn trung gian $h^{(1)}, \\dots, h^{(L)}$ đồng thời với bộ phân loại cuối cùng từ dữ liệu thô, thay vì đòi hỏi con người thiết kế toàn bộ phép biến đổi $\\phi(x)$ bằng tay"
+        "Deep Learning luôn vượt trội các mô hình cây như HistGBDT ngay cả trên bảng nhỏ dưới 1,000 dòng",
+        "Nên dựng baseline `LogisticRegression` và cây boosting (`HistGBDT`) trước; Deep Learning chỉ đáng cân nhắc khi bảng cực lớn hoặc đi kèm dữ liệu ảnh/văn bản/chuỗi",
+        "Không thể đưa dữ liệu bảng vào mạng neural của PyTorch nếu không chuyển thành ảnh 2D",
+        "PyTorch MLP luôn huấn luyện nhanh hơn `LogisticRegression` trên CPU"
       ],
-      "correctAnswer": 3,
-      "explanation": "ML cổ điển dùng phép biến đổi $\\phi(x)$ cố định do con người viết, còn Deep Learning tham số hóa các tầng phi tuyến và tối ưu toàn bộ biểu diễn lẫn bộ phân loại theo gradient đầu cuối."
+      "correctAnswer": 1,
+      "explanation": "Trên `telecom_churn.csv`, `LogReg` mất 0.013s đạt ROC-AUC 0.8436 và `HistGBDT` đạt ROC-AUC 0.8521, cao hơn `PyTorch MLP` (0.8148). Với dữ liệu bảng nhỏ và vừa, ML cổ điển nhanh và hiệu quả hơn."
     },
     {
       "id": "dl-01-q2",
-      "type": "true_false",
-      "question": "Khi đưa một lô gồm $N = 16$ ảnh màu RGB kích thước $32 \\times 32$ đọc từ NumPy có shape `(16, 32, 32, 3)` vào lớp tích chập `nn.Conv2d` trong PyTorch, ta có thể truyền trực tiếp tensor đó mà không cần đổi thứ tự trục.",
-      "correctAnswer": false,
-      "explanation": "Sai. NumPy/OpenCV lưu batch ảnh theo `(N, H, W, C)` `uint8`, còn PyTorch `nn.Conv2d` yêu cầu `(N, C, H, W)` `float32`, nên cần `.permute(0, 3, 1, 2).float() / 255.0`."
+      "type": "single_choice",
+      "question": "Vì sao mạng CNN giữ được Test Accuracy 0.7200 khi ảnh chữ số bị dịch ngang 1 pixel, trong khi `LogisticRegression` trên vector phẳng 64 chiều tụt từ 0.9622 xuống còn 0.4089?",
+      "options": [
+        "Vì CNN sử dụng các bộ lọc tích chập quét cục bộ và chia sẻ trọng số trên toàn lưới không gian `(H, W)` kết hợp pooling, còn `LogisticRegression` gắn cố định trọng số cho từng tọa độ pixel",
+        "Vì `LogisticRegression` không chấp nhận đầu vào chuẩn hóa về `[0, 1]`",
+        "Vì CNN tự động biến ảnh 2D thành bảng chỉ có 2 cột",
+        "Vì CNN dùng `BCEWithLogitsLoss` thay cho `CrossEntropyLoss`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Thiên kiến quy nạp (inductive bias) của CNN bảo toàn cấu trúc lân cận 2D và cho phép bất biến phần nào với dịch chuyển nhỏ, còn mô hình phẳng gắn chặt trọng số vào từng vị trí pixel cố định."
     },
     {
       "id": "dl-01-q3",
-      "type": "code_output",
-      "question": "Đoạn code PyTorch sau khởi tạo một lớp tuyến tính `nn.Linear(4, 3)` và một batch dữ liệu `X` có shape `(5, 4)`. Kết quả in ra là gì?\n```python\nimport torch\nimport torch.nn as nn\n\nlin = nn.Linear(4, 3)\nX = torch.zeros(5, 4)\nY = lin(X)\nprint(tuple(lin.weight.shape), tuple(Y.shape))\n```",
-      "options": [
-        "(3, 4) (5, 3)",
-        "(4, 3) (5, 3)",
-        "(5, 4) (3, 4)",
-        "(3, 4) (4, 3)"
-      ],
-      "correctAnswer": 0,
-      "explanation": "`nn.Linear(4, 3)` lưu `weight` theo `(out_features, in_features) = (3, 4)` để tính `X @ weight.T + bias`, nên đầu vào `(5, 4)` cho đầu ra `(5, 3)`."
+      "type": "true_false",
+      "question": "Trong PyTorch, ảnh RGB từ NumPy/OpenCV thường có thứ tự trục `(N, H, W, C)` nên cần chuyển về quy ước `(N, C, H, W)` và ép về `float32` trước khi đưa vào mạng tích chập.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Các lớp như `nn.Conv2d` yêu cầu layout Channels-First `(N, C, H, W)` và trọng số mặc định dùng `torch.float32`, trong khi mảng NumPy ảnh thường là `uint8` dạng `(N, H, W, C)`."
     },
     {
       "id": "dl-01-q4",
-      "type": "single_choice",
-      "question": "Khi nào bạn nên ưu tiên chọn mô hình Machine Learning cổ điển (như `LogisticRegression` hoặc `HistGradientBoostingClassifier`) thay vì xây dựng mạng Deep Learning phức tạp ngay từ đầu?",
+      "type": "code_output",
+      "question": "Khi dùng `torch.from_numpy(img_uint8).permute(0, 3, 1, 2).float() / 255.0` cho lô 4 ảnh màu 32x32, kết quả `.shape` và `.dtype` là gì?",
       "options": [
-        "Khi đầu vào là ảnh độ phân giải cao cần tính bất biến theo vị trí không gian",
-        "Khi bài toán là dữ liệu bảng có cấu trúc với kích thước nhỏ đến trung bình (ví dụ vài trăm đến vài nghìn mẫu), ít cột nhiễu phức tạp và cần huấn luyện nhanh, dễ giải thích",
-        "Khi không có thời gian chia tập train/test nên muốn dùng mạng sâu để tránh rò rỉ dữ liệu",
-        "Khi đầu vào là chuỗi văn bản dài cần học biểu diễn ngữ nghĩa phụ thuộc ngữ cảnh"
+        "`(4, 32, 32, 3)` và `torch.uint8`",
+        "`(3, 4, 32, 32)` và `torch.float64`",
+        "`(4, 3, 32, 32)` và `torch.float32`",
+        "`(4, 3072)` và `torch.float32`"
       ],
-      "correctAnswer": 1,
-      "explanation": "Trên dữ liệu bảng nhỏ hoặc vừa đã có đặc trưng rõ ràng, mô hình tuyến tính hoặc GBDT chạy nhanh hơn, ít siêu tham số hơn và thường đạt độ chính xác ngang hoặc hơn MLP."
+      "correctAnswer": 2,
+      "explanation": "Lệnh `permute(0, 3, 1, 2)` đưa trục kênh `C=3` từ vị trí 3 lên vị trí 1 thành `(4, 3, 32, 32)`, còn `.float() / 255.0` chuyển kiểu sang `torch.float32`."
     }
   ],
   "exercises": [
     {
       "id": "dl-01-ex1",
-      "title": "Lan truyền xuôi qua lớp biểu diễn ẩn và chuẩn hóa quy ước Tensor",
-      "prompt": "Viết hai hàm bằng NumPy: (1) `forward_representation_batch(X, W1, b1, W2, b2)` nhận batch đầu vào `X` shape `(N, d_in)`, trọng số lớp ẩn `W1` shape `(d_hidden, d_in)` theo quy ước PyTorch `nn.Linear`, bias `b1` shape `(d_hidden,)`, trọng số lớp ra `W2` shape `(1, d_hidden)`, bias `b2` shape `(1,)`. Hàm phải kiểm tra các điều kiện shape hợp lệ (`X.ndim == 2`, `N >= 1`, `d_in >= 1`, `W1.shape == (d_hidden, d_in)` với `d_hidden >= 1`, `b1.shape == (d_hidden,)`, `W2.shape == (1, d_hidden)`, `b2.shape == (1,)`), ném `ValueError` nếu sai; sau đó tính `hidden = np.maximum(0.0, X @ W1.T + b1)`, `logits = hidden @ W2.T + b2`, và `probs = sigmoid(logits)` ổn định số học, trả về `(hidden, probs)`. (2) `standardize_tensor_batch(arr, mode)` kiểm tra `mode` thuộc `{'tabular', 'image', 'sequence'}`: với `'tabular'` yêu cầu 2D `(N, d)` khác rỗng và chuyển sang `float32`; với `'image'` yêu cầu 4D `(N, H, W, C)` khác rỗng có `C in (1, 3)`, hoán vị trục sang `(N, C, H, W)` kiểu `float32` và chia cho `255.0` nếu `arr` là kiểu số nguyên; với `'sequence'` yêu cầu 3D `(N, T, d_model)` khác rỗng và chuyển sang `float32`. Hàm trả về `(tensor, shape_tuple, mean_val)` và ném `ValueError` nếu đầu vào sai quy cách.",
-      "starterCode": "import numpy as np\n\ndef forward_representation_batch(\n    X: np.ndarray,\n    W1: np.ndarray,\n    b1: np.ndarray,\n    W2: np.ndarray,\n    b2: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray]:\n    # Viết code tính hidden representation ReLU và xác suất sigmoid tại đây\n    pass\n\ndef standardize_tensor_batch(\n    arr: np.ndarray,\n    mode: str,\n) -> tuple[np.ndarray, tuple[int, ...], float]:\n    # Viết code chuẩn hóa tensor theo mode ('tabular', 'image', 'sequence') tại đây\n    pass\n\nX_hand = np.array([[-2.0], [0.0], [2.0]])\nW1_hand = np.array([[1.0], [-1.0]])\nb1_hand = np.array([-1.0, -1.0])\nW2_hand = np.array([[4.0, 4.0]])\nb2_hand = np.array([-2.0])\nH_out, probs_out = forward_representation_batch(X_hand, W1_hand, b1_hand, W2_hand, b2_hand)\nprint(\"Hidden H:\", H_out.tolist())\nprint(\"Probs:\", [round(float(v), 4) for v in probs_out.ravel()])\n\nimg_hwc = np.full((2, 4, 4, 3), 255, dtype=np.uint8)\n_, img_shape, img_mean = standardize_tensor_batch(img_hwc, mode=\"image\")\nseq_arr = np.ones((2, 5, 8), dtype=np.float64)\n_, seq_shape, seq_mean = standardize_tensor_batch(seq_arr, mode=\"sequence\")\nprint(f\"Image NCHW shape={img_shape}, mean={img_mean:.4f}\")\nprint(f\"Sequence shape={seq_shape}, mean={seq_mean:.4f}\")",
-      "sampleInput": "X=[[-2.0],[0.0],[2.0]], W1=[[1.0],[-1.0]], b1=[-1.0,-1.0], W2=[[4.0,4.0]], b2=[-2.0]; img_hwc shape (2,4,4,3) uint8 value 255; seq_arr shape (2,5,8) ones",
-      "sampleOutput": "Hidden H: [[0.0, 1.0], [0.0, 0.0], [1.0, 0.0]]\nProbs: [0.8808, 0.1192, 0.8808]\nImage NCHW shape=(2, 3, 4, 4), mean=1.0000\nSequence shape=(2, 5, 8), mean=1.0000",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm tra rò rỉ dữ liệu, dtype và quy ước logits",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đọc đoạn pipeline bảng kết hợp PyTorch sau và hoàn thành hàm `analyze_tabular_dl_snippet()` trả về dict gồm 4 khóa:\n1. `'leakage_safe'`: Bool cho biết fit `StandardScaler` trên `X_train` sau `train_test_split` có tránh data leakage hay không.\n2. `'tensor_dtype'`: Chuỗi dtype của tensor đầu vào (`'torch.float32'`).\n3. `'loss_expects_logits'`: Bool cho biết `nn.BCEWithLogitsLoss()` nhận raw logits (chưa qua Sigmoid) hay không.\n4. `'linear_weight_shape'`: Chuỗi kích thước ma trận `weight` của lớp `nn.Linear(10, 16)` theo quy ước `(out_features, in_features)`.",
+      "starterCode": "def analyze_tabular_dl_snippet() -> dict[str, object]:\n    # Code tham khảo:\n    # X_tr, X_te = train_test_split(X, test_size=0.2, random_state=42)\n    # scaler = StandardScaler()\n    # X_tr_t = torch.from_numpy(scaler.fit_transform(X_tr).astype('float32'))\n    # model = nn.Sequential(nn.Linear(10, 16), nn.ReLU(), nn.Linear(16, 1))\n    # criterion = nn.BCEWithLogitsLoss()\n    return {\n        \"leakage_safe\": None,\n        \"tensor_dtype\": \"\",\n        \"loss_expects_logits\": None,\n        \"linear_weight_shape\": \"\",\n    }\n\nprint(analyze_tabular_dl_snippet())",
+      "sampleInput": "Pipeline mẫu gồm train_test_split, StandardScaler và nn.Linear(10, 16)",
+      "sampleOutput": "{'leakage_safe': True, 'tensor_dtype': 'torch.float32', 'loss_expects_logits': True, 'linear_weight_shape': '(16, 10)'}",
       "hints": [
-        "Ở `forward_representation_batch`, kiểm tra kỹ `X.ndim == 2`, `W1.ndim == 2`, khớp số chiều `W1.shape[1] == X.shape[1]` và shape của `b1`, `W2`, `b2`; khi tính Sigmoid, tách hai nhánh `z >= 0` và `z < 0` để tránh tràn số `exp`.",
-        "Lưu ý quy ước trọng số của PyTorch `nn.Linear(d_in, d_out)` là `(d_out, d_in)`, vì vậy phép biến đổi tuyến tính trên batch `(N, d_in)` phải viết là `X_arr @ W1_arr.T + b1_arr`.",
-        "Trong `standardize_tensor_batch`, kiểm tra `mode` hợp lệ, dùng `np.transpose(raw, (0, 3, 1, 2))` để chuyển `(N, H, W, C)` sang `(N, C, H, W)`, và dùng `np.issubdtype(raw.dtype, np.integer)` để quyết định chia cho `255.0`."
+        "Scaler chỉ gọi `fit_transform` trên `X_tr` và không đụng `X_te`, nên không rò rỉ thống kê tập kiểm tra.",
+        "Trong PyTorch, `nn.Linear(in_features, out_features)` lưu `.weight` với kích thước `(out_features, in_features)`."
       ],
-      "solution": "import numpy as np\n\ndef _stable_sigmoid(z: np.ndarray) -> np.ndarray:\n    out = np.empty_like(z, dtype=np.float64)\n    pos = z >= 0.0\n    out[pos] = 1.0 / (1.0 + np.exp(-z[pos]))\n    exp_z = np.exp(z[~pos])\n    out[~pos] = exp_z / (1.0 + exp_z)\n    return out\n\ndef forward_representation_batch(\n    X: np.ndarray,\n    W1: np.ndarray,\n    b1: np.ndarray,\n    W2: np.ndarray,\n    b2: np.ndarray,\n) -> tuple[np.ndarray, np.ndarray]:\n    X_arr = np.asarray(X, dtype=np.float64)\n    W1_arr = np.asarray(W1, dtype=np.float64)\n    b1_arr = np.asarray(b1, dtype=np.float64)\n    W2_arr = np.asarray(W2, dtype=np.float64)\n    b2_arr = np.asarray(b2, dtype=np.float64)\n\n    if X_arr.ndim != 2 or X_arr.shape[0] < 1 or X_arr.shape[1] < 1:\n        raise ValueError(\"X phải là mảng 2 chiều (N, d_in) với N >= 1 và d_in >= 1.\")\n    if W1_arr.ndim != 2 or W1_arr.shape[0] < 1 or W1_arr.shape[1] != X_arr.shape[1]:\n        raise ValueError(\"W1 phải có shape (d_hidden, d_in) khớp với số cột của X.\")\n    d_hidden = W1_arr.shape[0]\n    if b1_arr.shape != (d_hidden,):\n        raise ValueError(\"b1 phải có shape (d_hidden,).\")\n    if W2_arr.shape != (1, d_hidden):\n        raise ValueError(\"W2 phải có shape (1, d_hidden).\")\n    if b2_arr.shape != (1,):\n        raise ValueError(\"b2 phải có shape (1,).\")\n\n    hidden = np.maximum(0.0, X_arr @ W1_arr.T + b1_arr)\n    logits = hidden @ W2_arr.T + b2_arr\n    probs = _stable_sigmoid(logits)\n    return hidden, probs\n\ndef standardize_tensor_batch(\n    arr: np.ndarray,\n    mode: str,\n) -> tuple[np.ndarray, tuple[int, ...], float]:\n    raw = np.asarray(arr)\n    if mode == \"tabular\":\n        if raw.ndim != 2 or min(raw.shape) < 1:\n            raise ValueError(\"Chế độ 'tabular' yêu cầu mảng 2 chiều (N, d) khác rỗng.\")\n        tensor = raw.astype(np.float32)\n    elif mode == \"image\":\n        if raw.ndim != 4 or min(raw.shape) < 1 or raw.shape[3] not in (1, 3):\n            raise ValueError(\"Chế độ 'image' yêu cầu mảng 4 chiều (N, H, W, C) với C bằng 1 hoặc 3.\")\n        tensor = np.transpose(raw, (0, 3, 1, 2)).astype(np.float32)\n        if np.issubdtype(raw.dtype, np.integer):\n            tensor = tensor / 255.0\n    elif mode == \"sequence\":\n        if raw.ndim != 3 or min(raw.shape) < 1:\n            raise ValueError(\"Chế độ 'sequence' yêu cầu mảng 3 chiều (N, T, d_model) khác rỗng.\")\n        tensor = raw.astype(np.float32)\n    else:\n        raise ValueError(\"mode phải là một trong ba giá trị: 'tabular', 'image', 'sequence'.\")\n\n    return tensor, tuple(int(dim) for dim in tensor.shape), float(np.mean(tensor))",
+      "solution": "def analyze_tabular_dl_snippet() -> dict[str, object]:\n    return {\n        \"leakage_safe\": True,\n        \"tensor_dtype\": \"torch.float32\",\n        \"loss_expects_logits\": True,\n        \"linear_weight_shape\": \"(16, 10)\",\n    }",
+      "explanation": "`train_test_split` trước `fit_transform` giúp chống rò rỉ dữ liệu; `astype('float32')` khớp trọng số PyTorch; `BCEWithLogitsLoss` yêu cầu raw logits; và `nn.Linear(10, 16)` có `weight.shape == (16, 10)`.",
       "rubric": [
-        "Kiểm tra đầy đủ điều kiện shape, số chiều và mode đầu vào, ném ValueError rõ ràng khi dữ liệu không hợp lệ.",
-        "Áp dụng đúng quy ước nhân trọng số hàng của PyTorch (X @ W.T + b), kích hoạt ReLU và tính Sigmoid ổn định số học.",
-        "Chuyển đổi đúng layout ảnh (N, H, W, C) sang (N, C, H, W), chuẩn hóa kiểu số nguyên về [0, 1] và trả về kết quả khớp hoàn toàn sampleOutput."
+        "Nhận diện đúng việc fit scaler trên `X_tr` là an toàn chống data leakage.",
+        "Nắm đúng kiểu `torch.float32` và kỳ vọng raw logits của `BCEWithLogitsLoss`.",
+        "Viết đúng thứ tự `(out_features, in_features)` là `(16, 10)`."
+      ]
+    },
+    {
+      "id": "dl-01-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Chuẩn hóa mảng NumPy sang quy ước Tensor PyTorch",
+      "dataset": "Tensor tổng hợp bảng, ảnh (N, H, W, C) và chuỗi (N, T, d_model)",
+      "prompt": "Hoàn thiện hàm `standardize_to_pytorch_tensor(arr, mode)` nhận mảng NumPy và chuyển sang PyTorch `Tensor` kiểu `torch.float32`:\n- `mode == 'tabular'`: yêu cầu mảng 2D `(N, d)`, giữ nguyên shape và trả về `float32` (dùng `.clone()` để tách bộ nhớ).\n- `mode == 'image'`: yêu cầu mảng 4D `(N, H, W, C)` với `C in {1, 3}`, đổi trục sang `(N, C, H, W)` (`contiguous().float()`), nếu `arr` là số nguyên thì chia `255.0`.\n- `mode == 'sequence'`: yêu cầu mảng 3D `(N, T, d_model)`, trả về `float32`.\nNếu sai số chiều, kích thước rỗng hoặc sai `mode`, ném `ValueError`. Hàm trả về `(tensor, shape_tuple, dtype_str)`.",
+      "starterCode": "import numpy as np\nimport torch\n\ndef standardize_to_pytorch_tensor(arr: np.ndarray, mode: str) -> tuple[torch.Tensor, tuple[int, ...], str]:\n    # Chỉnh sửa để kiểm tra điều kiện và đổi layout/dtype sang chuẩn PyTorch\n    pass\n\n_, img_shape, img_dtype = standardize_to_pytorch_tensor(np.full((2, 4, 4, 3), 255, dtype=np.uint8), \"image\")\n_, seq_shape, seq_dtype = standardize_to_pytorch_tensor(np.ones((2, 5, 8), dtype=np.float64), \"sequence\")\nprint({\"image_shape\": img_shape, \"image_dtype\": img_dtype, \"seq_shape\": seq_shape, \"seq_dtype\": seq_dtype})",
+      "sampleInput": "Ảnh uint8 (2, 4, 4, 3) toàn 255 và chuỗi float64 (2, 5, 8)",
+      "sampleOutput": "{'image_shape': (2, 3, 4, 4), 'image_dtype': 'torch.float32', 'seq_shape': (2, 5, 8), 'seq_dtype': 'torch.float32'}",
+      "hints": [
+        "Dùng `raw = np.asarray(arr)` và kiểm tra `raw.ndim` cùng `min(raw.shape) < 1` để ném `ValueError`.",
+        "Với ảnh `(N, H, W, C)`, gọi `torch.from_numpy(raw).permute(0, 3, 1, 2).contiguous().float()` và kiểm tra `np.issubdtype(raw.dtype, np.integer)` trước khi chia `255.0`."
+      ],
+      "solution": "def standardize_to_pytorch_tensor(arr: np.ndarray, mode: str) -> tuple[torch.Tensor, tuple[int, ...], str]:\n    raw = np.asarray(arr)\n    if mode == \"tabular\":\n        if raw.ndim != 2 or min(raw.shape) < 1:\n            raise ValueError(\"Chế độ 'tabular' yêu cầu mảng 2 chiều (N, d) khác rỗng.\")\n        t = torch.from_numpy(raw.astype(np.float32)).clone()\n    elif mode == \"image\":\n        if raw.ndim != 4 or min(raw.shape) < 1 or raw.shape[3] not in (1, 3):\n            raise ValueError(\"Chế độ 'image' yêu cầu mảng 4 chiều (N, H, W, C) với C in {1, 3}.\")\n        t = torch.from_numpy(raw).permute(0, 3, 1, 2).contiguous().float()\n        if np.issubdtype(raw.dtype, np.integer):\n            t = t / 255.0\n    elif mode == \"sequence\":\n        if raw.ndim != 3 or min(raw.shape) < 1:\n            raise ValueError(\"Chế độ 'sequence' yêu cầu mảng 3 chiều (N, T, d_model) khác rỗng.\")\n        t = torch.from_numpy(raw.astype(np.float32)).clone()\n    else:\n        raise ValueError(\"mode phải là 'tabular', 'image' hoặc 'sequence'.\")\n    return t, tuple(int(d) for d in t.shape), str(t.dtype)",
+      "explanation": "Hàm thống nhất 3 quy ước Tensor cốt lõi trong PyTorch: bảng `(N, d)`, ảnh `(N, C, H, W)` sau `permute(0, 3, 1, 2)` và chuỗi `(N, T, d_model)`, đồng thời ép toàn bộ về `torch.float32`.",
+      "rubric": [
+        "Kiểm tra đúng số chiều, rỗng và `C in {1, 3}` với `ValueError`.",
+        "Đổi trục ảnh sang `(N, C, H, W)` và chuẩn hóa chia `255.0` khi là kiểu nguyên.",
+        "Ép kiểu đầu ra về `torch.float32` cho cả 3 chế độ."
+      ]
+    },
+    {
+      "id": "dl-01-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa rò rỉ dữ liệu, sai dtype và Double Sigmoid trên PyTorch MLP",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code gợi ý dưới đây mắc ba lỗi kinh điển khi đưa dữ liệu bảng `telecom_churn.csv` vào PyTorch MLP: thứ nhất, fit `ColumnTransformer` trên toàn bảng trước khi tách `train_test_split`; thứ hai, giữ nguyên `float64` từ scikit-learn gây lỗi nhân ma trận với `nn.Linear` kiểu `float32`; và thứ ba, gắn `nn.Sigmoid()` ở cuối mạng rồi vẫn truyền vào `nn.BCEWithLogitsLoss()`. Hãy sửa hoàn chỉnh hàm `fixed_churn_mlp_pipeline(df)` dùng `torch.manual_seed(42)`, `MLP(in_dim -> 16 -> 1)`, `AdamW(lr=0.01, weight_decay=1e-3)` huấn luyện 40 epochs và trả về `logits_shape`, `test_acc`, `test_auc`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nimport torch\nimport torch.nn as nn\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fixed_churn_mlp_pipeline(df: pd.DataFrame) -> dict[str, object]:\n    # Code lỗi mẫu:\n    # prep.fit_transform(X) trước train_test_split -> data leakage\n    # X_tr_t = torch.from_numpy(X_tr_arr) -> float64 mismatch\n    # model = nn.Sequential(..., nn.Linear(16, 1), nn.Sigmoid()) với BCEWithLogitsLoss -> Double Sigmoid\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_churn_mlp_pipeline(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng, 8 cột)",
+      "sampleOutput": "{'logits_shape': (160, 1), 'test_acc': 0.75, 'test_auc': 0.8347}",
+      "hints": [
+        "Gọi `train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)` trước khi `prep.fit_transform(X_tr)`.",
+        "Ép `.astype(np.float32)` cho `X_tr_t`, `X_te_t` và `y_tr_t = torch.from_numpy(y_tr.astype(np.float32)).unsqueeze(1)`.",
+        "Bỏ `nn.Sigmoid()` khỏi `model` khi dùng `nn.BCEWithLogitsLoss()`, chỉ gọi `torch.sigmoid(...)` trong khối `model.eval()` và `with torch.no_grad():`."
+      ],
+      "solution": "def fixed_churn_mlp_pipeline(df: pd.DataFrame) -> dict[str, object]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].to_numpy(dtype=np.int64)\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    X_tr_t = torch.from_numpy(prep.fit_transform(X_tr).astype(np.float32))\n    X_te_t = torch.from_numpy(prep.transform(X_te).astype(np.float32))\n    y_tr_t = torch.from_numpy(y_tr.astype(np.float32)).unsqueeze(1)\n    torch.manual_seed(42)\n    model = nn.Sequential(nn.Linear(X_tr_t.shape[1], 16), nn.ReLU(), nn.Linear(16, 1))\n    criterion = nn.BCEWithLogitsLoss()\n    optimizer = torch.optim.AdamW(model.parameters(), lr=0.01, weight_decay=1e-3)\n    model.train()\n    for _ in range(40):\n        optimizer.zero_grad(set_to_none=True)\n        loss = criterion(model(X_tr_t), y_tr_t)\n        loss.backward()\n        optimizer.step()\n    model.eval()\n    with torch.no_grad():\n        probs = torch.sigmoid(model(X_te_t)).squeeze(1).numpy()\n    return {\n        \"logits_shape\": (X_te_t.shape[0], 1),\n        \"test_acc\": round(float(accuracy_score(y_te, (probs >= 0.5).astype(int))), 4),\n        \"test_auc\": round(float(roc_auc_score(y_te, probs)), 4),\n    }",
+      "explanation": "Khi tách `train_test_split` trước, ép `float32` và bỏ `nn.Sigmoid()` dư trước `BCEWithLogitsLoss`, mạng MLP chạy ổn định và đạt Test AUC 0.8347.",
+      "rubric": [
+        "Loại bỏ rò rỉ dữ liệu bằng cách chỉ fit `ColumnTransformer` trên `X_tr`.",
+        "Ép `X_tr_t`, `X_te_t`, `y_tr_t` sang `torch.float32` và `y_tr_t` có shape `(N, 1)`.",
+        "Trả về raw logits cho `BCEWithLogitsLoss` và chỉ áp `torch.sigmoid` khi đánh giá."
+      ]
+    },
+    {
+      "id": "dl-01-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): Đối chiếu LogisticRegression, HistGBDT và PyTorch MLP trên cùng split",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `compare_churn_ml_vs_mlp(df)` đánh giá công bằng 3 mô hình trên cùng split `test_size=0.20, stratify=y, random_state=42`: `LogisticRegression(max_iter=1000, random_state=42)`, `HistGradientBoostingClassifier(max_depth=4, max_iter=80, random_state=42)` và `PyTorchMLP` (`in_dim -> 32 -> 16 -> 1` với `ReLU`, `AdamW(lr=0.01, weight_decay=1e-3)` chạy 60 epochs trên `X_tr_t` đã seed `42`). Trả về dictionary gồm `acc` và `auc` làm tròn 4 chữ số cho từng mô hình.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nimport torch\nimport torch.nn as nn\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.ensemble import HistGradientBoostingClassifier\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef compare_churn_ml_vs_mlp(df: pd.DataFrame) -> dict[str, dict[str, float]]:\n    # So sánh 3 mô hình trên cùng split của telecom_churn.csv\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compare_churn_ml_vs_mlp(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng, 8 cột)",
+      "sampleOutput": "{'LogReg': {'acc': 0.8063, 'auc': 0.8436}, 'HistGBDT': {'acc': 0.7875, 'auc': 0.8521}, 'PyTorchMLP': {'acc': 0.7875, 'auc': 0.8263}}",
+      "hints": [
+        "Dùng chung `ColumnTransformer` bọc `SimpleImputer` + `StandardScaler` cho cột số và `OneHotEncoder(handle_unknown='ignore', sparse_output=False)` cho cột chữ.",
+        "Với `PyTorchMLP`, nhớ `torch.manual_seed(42)` trước khi khởi tạo mạng và dùng `BCEWithLogitsLoss()`."
+      ],
+      "solution": "def compare_churn_ml_vs_mlp(df: pd.DataFrame) -> dict[str, dict[str, float]]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].to_numpy(dtype=np.int64)\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    res: dict[str, dict[str, float]] = {}\n    for name, est in [\n        (\"LogReg\", LogisticRegression(max_iter=1000, random_state=42)),\n        (\"HistGBDT\", HistGradientBoostingClassifier(max_depth=4, max_iter=80, random_state=42)),\n    ]:\n        pipe = Pipeline([(\"prep\", prep), (\"clf\", est)]).fit(X_tr, y_tr)\n        prob = pipe.predict_proba(X_te)[:, 1]\n        res[name] = {\n            \"acc\": round(float(accuracy_score(y_te, (prob >= 0.5).astype(int))), 4),\n            \"auc\": round(float(roc_auc_score(y_te, prob)), 4),\n        }\n    X_tr_t = torch.from_numpy(prep.fit_transform(X_tr).astype(np.float32))\n    X_te_t = torch.from_numpy(prep.transform(X_te).astype(np.float32))\n    y_tr_t = torch.from_numpy(y_tr.astype(np.float32)).unsqueeze(1)\n    torch.manual_seed(42)\n    mlp = nn.Sequential(nn.Linear(X_tr_t.shape[1], 32), nn.ReLU(), nn.Linear(32, 16), nn.ReLU(), nn.Linear(16, 1))\n    opt = torch.optim.AdamW(mlp.parameters(), lr=0.01, weight_decay=1e-3)\n    loss_fn = nn.BCEWithLogitsLoss()\n    mlp.train()\n    for _ in range(60):\n        opt.zero_grad(set_to_none=True)\n        loss_fn(mlp(X_tr_t), y_tr_t).backward()\n        opt.step()\n    mlp.eval()\n    with torch.no_grad():\n        mlp_prob = torch.sigmoid(mlp(X_te_t)).squeeze(1).numpy()\n    res[\"PyTorchMLP\"] = {\n        \"acc\": round(float(accuracy_score(y_te, (mlp_prob >= 0.5).astype(int))), 4),\n        \"auc\": round(float(roc_auc_score(y_te, mlp_prob)), 4),\n    }\n    return res",
+      "explanation": "Kết quả thực nghiệm chỉ ra với bảng 800 dòng, `HistGBDT` đạt AUC 0.8521 và `LogReg` đạt Acc 0.8063, AUC 0.8436, vượt nhẹ `PyTorchMLP` với AUC 0.8263, củng cố nguyên tắc luôn benchmark ML cổ điển trước khi dùng DL cho dữ liệu bảng.",
+      "rubric": [
+        "Dùng đúng cùng split train/test cho cả 3 mô hình.",
+        "Chuẩn bị đúng Pipeline scikit-learn và tensor `float32` cho PyTorch MLP.",
+        "Tính đủ và chính xác cả Accuracy và ROC-AUC làm tròn 4 chữ số."
       ]
     }
   ],

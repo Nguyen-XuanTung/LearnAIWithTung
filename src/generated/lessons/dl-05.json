@@ -3,177 +3,244 @@
   "slug": "loss-functions-dl",
   "course": "deep-learning",
   "order": 5,
-  "title": "Hàm mất mát trong Deep Learning",
-  "englishTitle": "Loss Functions",
+  "title": "Hàm mất mát PyTorch: MSE, BCEWithLogits và CrossEntropy",
+  "englishTitle": "PyTorch Loss Functions",
   "difficulty": "beginner",
-  "estimatedMinutes": 13,
+  "estimatedMinutes": 12,
   "prerequisites": [
-    "dl-04",
-    "ml-06"
+    "dl-03",
+    "dl-04"
   ],
   "tags": [
-    "loss",
-    "logits",
-    "cross-entropy"
+    "loss-function",
+    "mse",
+    "bcewithlogits",
+    "crossentropy"
   ],
   "sources": [
-    "d2l",
-    "pytorch-docs"
+    "pytorch-docs",
+    "d2l"
+  ],
+  "libraries": [
+    "torch"
+  ],
+  "objectives": [
+    "Chọn đúng MSELoss/L1Loss, BCEWithLogitsLoss và CrossEntropyLoss theo bài toán.",
+    "Đảm bảo đúng dtype và shape của logits và target (float32 cho BCE, long 1D cho CrossEntropy)."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Hàm mất mát** (loss function) là hàm vô hướng đo độ lệch giữa dự đoán của mô hình và mục tiêu thật, tạo tín hiệu khởi phát cho lan truyền ngược cập nhật toàn bộ trọng số.\n\nChọn đúng và cài đặt đúng hàm mất mát giúp mạng tránh ba lỗi chí mạng khi huấn luyện: gradient bị nhiễu ngoại lai thổi phồng trong hồi quy, tràn số `inf`/`NaN` khi tính $e^z$ trên logits lớn, và mất mát kẹt cứng ở ngưỡng sàn cao do **Double Softmax / Double Sigmoid**.\n\nNguyên tắc cốt lõi trong PyTorch là tách riêng pha huấn luyện và suy luận: tầng cuối luôn trả về **raw logits** $z \\in (-\\infty, +\\infty)$. Hai hàm `BCEWithLogitsLoss` và `CrossEntropyLoss` tự động gộp bước kích hoạt vào phép logarit qua thủ thuật LogSumExp để ổn định số học và giữ gradient dạng gọn $\\hat{p} - y$; chỉ khi cần xác suất lúc suy luận mới gọi `torch.sigmoid` hoặc `torch.softmax`.\n\n$$\\mathcal{L}_{\\mathrm{CE}}(z, y) = -z_y + m + \\ln \\sum_{j=1}^{C} e^{z_j - m}, \\qquad m = \\max_j z_j$$\n\nNhờ trừ đi cực đại $m$, mọi số hạng lũy thừa đều nằm trong $(0, 1]$, vừa triệt tiêu nguy cơ tràn số vừa bảo toàn chính xác giá trị Cross-Entropy.\n\n![Sơ đồ luồng logits vào hàm mất mát trong PyTorch và bẫy Double Softmax](/diagrams/dl-05.svg)\n\n**Quan sát hình:** Nhánh đúng đưa thẳng raw logits từ `nn.Linear` vào `CrossEntropyLoss`/`BCEWithLogitsLoss`, còn nhánh sai chèn thêm `Softmax`/`Sigmoid` khiến xác suất bị nén hai lần và làm gradient suy yếu.\n\n**Khi nào nên sử dụng:**\n\n| Hàm mất mát | Bài toán phù hợp | Kiểu & shape `target` | Lưu ý thực tế |\n| --- | --- | --- | --- |\n| `nn.MSELoss` | Hồi quy giá trị thực | Cùng shape output, `float32` | Đổi sang `SmoothL1Loss` nếu có ngoại lai |\n| `nn.BCEWithLogitsLoss` | Phân loại nhị phân / đa nhãn | Khớp logits `(N, K)`, `float32` | Không gắn `Sigmoid`; hỗ trợ `pos_weight` |\n| `nn.CrossEntropyLoss` | Phân loại đa lớp ($C \\ge 2$) | `(N,)` hoặc `(N, H, W)`, `torch.long` | Không gắn `Softmax`; có `label_smoothing` |\n\n**Ví dụ đơn giản nhất:** Trong `dl-05.py`, với logits $z = [2.0, 1.0, 0.1]$ và nhãn $y = 0$, LogSumExp tính được $m = 2.0$, $\\mathrm{LSE} = 2.41703$, cho `CrossEntropyLoss = 0.41703`. Trên logits tự tin `[10.0, 0.0, 0.0]`, truyền raw logits cho loss chỉ `0.000091`, nhưng nếu gọi nhầm `softmax` trước rồi mới đưa vào `CrossEntropyLoss`, loss vọt lên `0.551502`.",
-    "core": "## Hàm mất mát hồi quy và phân loại theo logits\n\n**1. Hồi quy (MSE, L1 và Smooth L1)**: Với sai số phần tử $e_i = \\hat{y}_i - y_i$ trên tổng $M$ phần tử vô hướng trong batch:\n\n$$\nL_{\\text{MSE}} = \\frac{1}{M}\\sum_{i=1}^{M} e_i^2, \\qquad L_{\\text{L1}} = \\frac{1}{M}\\sum_{i=1}^{M} |e_i|, \\qquad \\ell_{\\text{SmoothL1}}(e; \\beta) = \\begin{cases} \\dfrac{0.5 e^2}{\\beta} & |e| < \\beta \\\\ |e| - 0.5\\beta & |e| \\ge \\beta \\end{cases}\n$$\n\n`MSELoss` (giả định nhiễu Gaussian, đạo hàm $2e_i/M$) rất nhạy với điểm ngoại lai; `L1Loss` (nhiễu Laplace) giữ biên độ gradient $1/M$ nhưng gián đoạn tại 0; `SmoothL1Loss` (mặc định $\\beta = 1.0$) kết hợp ưu điểm cả hai: mượt bậc hai gần 0 và tuyến tính khi $\\lvert e_i \\rvert \\ge \\beta$.\n\n**2. Phân loại nhị phân và đa nhãn (`BCEWithLogitsLoss`)**: Nhận raw logits $z$ và nhãn thực $y \\in [0, 1]$ có **cùng kích thước chính xác** và kiểu `torch.float32`, hỗ trợ `pos_weight` ($w_{\\text{pos}} > 0$) khi mất cân bằng lớp:\n\n$$\n\\ell_{\\text{BCE}}(z_i, y_i) = \\max(z_i, 0) - y_i z_i + \\ln\\big(1 + e^{-|z_i|}\\big)\n$$\n\n**3. Phân loại đa lớp (`CrossEntropyLoss`)**: Với ma trận raw logits $Z \\in \\mathbb{R}^{N \\times C}$ ($C \\ge 2$) và nhãn nguyên $y \\in \\{0, \\dots, C-1\\}^N$ kiểu `torch.long`, thủ thuật **LogSumExp (LSE)** với $m = \\max_j z_j$ giúp mọi số mũ $\\le 0$, tránh tràn `exp` lẫn `log(0)`:\n\n$$\n\\text{LSE}(z) = m + \\ln\\left(\\sum_{j=0}^{C-1} e^{z_j - m}\\right), \\qquad \\ell_{\\text{CE}}(z, y) = \\text{LSE}(z) - z_y\n$$\n\nKhi dùng **Label Smoothing** ($\\epsilon \\in [0, 1)$), mục tiêu mềm trở thành $\\tilde{y}_k^{(i)} = (1 - \\epsilon)\\mathbb{I}[k = y^{(i)}] + \\frac{\\epsilon}{C}$, đồng thời bỏ qua vị trí đệm nhờ `ignore_index=-100`:\n\n| Miền bài toán | Logits đưa vào Loss | Target đưa vào Loss | Kiểu và giả định của Target |\n| --- | --- | --- | --- |\n| Dữ liệu bảng / MLP `(N, d)` | `(N, C)` hoặc `(N, d_out)` | `(N,)` (CE) hoặc `(N, d_out)` (MSE/BCE) | `torch.long` cho CE; `torch.float32` cho MSE/BCE |\n| Ảnh 2D / Phân đoạn `(N, C_in, H, W)` | `(N, C, H, W)` | `(N, H, W)` cho `CrossEntropyLoss` | `torch.long` trong `[0, C-1]` hoặc `ignore_index` |\n| Chuỗi / Transformer `(N, T, d_model)` | Đổi `(N, T, C)` thành `(N*T, C)` | Đổi `(N, T)` thành `(N*T,)` | `torch.long`; vị trí pad gán `ignore_index=-100` |\n\n## So sánh MSE vs BCEWithLogitsLoss vs CrossEntropyLoss\n\n| Tiêu chí | `nn.MSELoss` | `nn.BCEWithLogitsLoss` | `nn.CrossEntropyLoss` |\n| --- | --- | --- | --- |\n| **Bài toán** | Hồi quy giá trị thực | Phân loại nhị phân hoặc đa nhãn độc lập | Phân loại đa lớp loại trừ nhau ($C \\ge 2$) |\n| **Đầu vào mô hình (`logits`)** | `(N, d_out)` giá trị thực liên tục | Raw logits `(N, 1)` hoặc `(N, K)` | Raw logits `(N, C)`, ảnh `(N, C, H, W)`, chuỗi `(N*T, C)` |\n| **Kích thước & kiểu `target`** | Cùng shape output, `float32` | Khớp chính xác shape logits, `float32` | `(N,)` hoặc `(N, H, W)`, `torch.long` (`int64`) |\n| **Hàm kích hoạt tích hợp** | Không có | Tích hợp sẵn `Sigmoid` ổn định số | Tích hợp sẵn `LogSoftmax` ổn định số |\n| **Tùy chọn thực tế hay dùng** | Thay bằng `SmoothL1Loss` nếu có ngoại lai | `pos_weight` xử lý mất cân bằng lớp | `label_smoothing`, `ignore_index=-100` |\n\n## Ví dụ tính bằng tay và bẫy Double Softmax\n\nXét mini-batch $N = 2, C = 3$ với raw logits $Z = \\begin{bmatrix} 2.0 & 1.0 & 0.1 \\\\ 0.5 & 2.5 & 1.0 \\end{bmatrix}$ và nhãn $y = [0, 2]^\\top$:\n- **Mẫu 0** ($z^{(0)} = [2.0, 1.0, 0.1], y^{(0)} = 0$): $m^{(0)} = 2.0$, hiệu $z^{(0)} - m^{(0)} = [0.0, -1.0, -1.9]$, tổng lũy thừa $S^{(0)} = 1 + 0.367879 + 0.149569 = 1.517448$. Suy ra $\\text{LSE}^{(0)} = 2.0 + \\ln(1.517448) = 2.417030$ và mất mát $\\ell^{(0)} = 2.417030 - 2.0 = 0.417030$. Xác suất Softmax là $\\hat{p}^{(0)} = [0.659001, 0.242433, 0.098566]$, nên gradient là $\\nabla_{z^{(0)}} \\ell^{(0)} = \\hat{p}^{(0)} - e_0 = [-0.340999, 0.242433, 0.098566]$.\n- **Mẫu 1** ($z^{(1)} = [0.5, 2.5, 1.0], y^{(1)} = 2$): $m^{(1)} = 2.5$, $S^{(1)} = 1.358465$, $\\text{LSE}^{(1)} = 2.806356$, suy ra $\\ell^{(1)} = 2.806356 - 1.0 = 1.806356$ (cao hơn hẳn vì mô hình đang đoán nhầm lớp 1).\n- **Mất mát trung bình batch**: $L_{\\text{CE}} = (0.417030 + 1.806356) / 2 = 1.111693$.\n\nNếu gọi nhầm `softmax` trên mẫu 0 rồi mới đưa $[0.6590, 0.2424, 0.0986]$ vào `CrossEntropyLoss`, loss nhảy vọt từ `0.4170` lên `0.8021`. Với logit rất tự tin `[10.0, 0.0, 0.0]`, truyền raw logits cho loss `0.000091`, còn gọi nhầm Softmax trước khiến loss kẹt ở `0.551502` và làm gradient thành phần lớp đúng thu hẹp từ `-9.1e-05` xuống `-5.8e-05`.\n\n## Thực hành kiểm chứng trong PyTorch và NumPy\n\nĐoạn mã rút gọn từ `examples/deep-learning/dl-05.py` cài đặt LogSumExp chống tràn số và xử lý padding chuỗi `(N, T, C)`:\n\n```python\ndef log_softmax_stable(logits: np.ndarray) -> np.ndarray:\n    m = np.max(logits, axis=1, keepdims=True)\n    lse = m + np.log(np.sum(np.exp(logits - m), axis=1, keepdims=True))\n    return logits - lse\n\n# Chuỗi (N=1, T=3, C=3) với token cuối là padding (-100)\nseq_logits = torch.tensor([[[2.0, 0.5, -1.0], [0.1, 2.0, 0.2], [5.0, 5.0, 5.0]]])\nseq_targets = torch.tensor([[0, 1, -100]], dtype=torch.long)\nloss_fn = nn.CrossEntropyLoss(ignore_index=-100, label_smoothing=0.1)\nloss_seq = loss_fn(seq_logits.view(-1, 3), seq_targets.view(-1))\n```\n\n- **Chống tràn số tuyệt đối (`logsumexp_stability`)**: Trên logits cực đoan `[1000.0, 999.0, 998.0]`, Softmax ngây thơ trả về `[nan, nan, nan]`, còn `log_softmax_stable` cho loss `0.407606`, khớp hoàn toàn với `nn.CrossEntropyLoss`.\n- **So sánh độ nhạy ngoại lai (`pytorch_losses`)**: Khi thêm một sai số `+10`, `MSELoss` nhảy từ `0.0250` lên `25.0150` (gấp hơn 1,000 lần), trong khi `L1Loss` lên `2.6000` và `SmoothL1Loss` lên `2.3825`; tương tự với `BCEWithLogitsLoss` tại `z=5.0, y=1.0`, truyền nhầm `torch.sigmoid(z)` đẩy loss từ `0.006715` lên `0.315066`.\n- **Thực nghiệm Double Softmax (`training_demo`, MLP 3 lớp, 80 epoch)**: Mô hình dùng raw logits giảm `train_loss` từ `1.3196` xuống `0.0009`, còn mô hình bọc Softmax trước loss bị kẹt cứng quanh sàn `0.5517`.\n\n## Lỗi thường gặp\n\n- **Gọi `Softmax` trước `CrossEntropyLoss` hoặc `Sigmoid` trước `BCEWithLogitsLoss`**: PyTorch không báo lỗi cú pháp nhưng loss kẹt ở ngưỡng cao và xác suất dự đoán bị méo.\n- **Lệch shape `(N, 1)` và `(N,)` ở `BCEWithLogitsLoss`**: Gây lỗi broadcasting âm thầm thành ma trận `(N, N)`; phải giữ shape logits và target khớp nhau và target là `float32`.\n- **Quên `ignore_index=-100` cho token đệm**: Khiến mạng học nhầm nhãn đệm `0` trên chuỗi `(N, T, C)`.\n- **Cộng trung bình thô các batch kích thước không đều**: Khi đánh giá, nên nhân loss batch với số mẫu hợp lệ hoặc dùng `reduction=\"sum\"` rồi chia cho tổng số mẫu.",
-    "summary": "## Kiến thức cần nhớ\n\n- Luôn xuất raw logits từ lớp cuối và truyền thẳng vào `nn.CrossEntropyLoss` hoặc `nn.BCEWithLogitsLoss`; chỉ áp `Softmax`/`Sigmoid` khi suy luận.\n- Thủ thuật LogSumExp $\\text{LSE}(z) = m + \\ln\\sum_j e^{z_j - m}$ ngăn chặn cả tràn số `exp` lẫn `log(0)`.\n- `SmoothL1Loss` kết hợp tốt giữa độ cong mượt quanh 0 và kháng ngoại lai; `CrossEntropyLoss` dùng `torch.long`, còn `BCEWithLogitsLoss` và `MSELoss` dùng `torch.float32` khớp shape.",
-    "deep": "## Đào sâu: Chứng minh ổn định LogSumExp, gradient Cross-Entropy và sàn Double Softmax\n\n### 1. Chứng minh cận ổn định của LogSumExp\n\nVới $m = \\max_{0 \\le j < C} z_j$, ta rút thừa số dương $e^m$ ra ngoài dấu tổng:\n\n$$\n\\text{LSE}(z) = \\ln\\left(\\sum_{j=0}^{C-1} e^{z_j}\\right) = \\ln\\left(e^m \\sum_{j=0}^{C-1} e^{z_j - m}\\right) = m + \\ln\\left(\\sum_{j=0}^{C-1} e^{z_j - m}\\right)\n$$\n\nVì mọi hiệu $z_j - m \\le 0$, ta có $0 < e^{z_j - m} \\le 1$, và tồn tại ít nhất một chỉ số $j^*$ đạt $z_{j^*} - m = 0 \\implies e^0 = 1$. Do đó tổng nằm chặt trong đoạn $[1, C]$, kéo theo $\\ln(\\sum_j e^{z_j - m}) \\in [0, \\ln C]$. Ngay cả khi các thành phần nhỏ bị làm tròn về 0 do thiếu chính xác máy (`underflow`), tổng vẫn tối thiểu bằng `1.0`, loại bỏ hoàn toàn `inf` lẫn `log(0)`.\n\n### 2. Rút gọn gradient của Cross-Entropy theo logits\n\nXét mất mát một mẫu $\\ell_{\\text{CE}}(z, y) = \\text{LSE}(z) - z_y$. Đạo hàm riêng theo logit $z_k$ là:\n\n$$\n\\frac{\\partial \\ell_{\\text{CE}}}{\\partial z_k} = \\frac{\\partial}{\\partial z_k} \\ln\\left(\\sum_{j=0}^{C-1} e^{z_j}\\right) - \\mathbb{I}[k = y] = \\frac{e^{z_k}}{\\sum_{j=0}^{C-1} e^{z_j}} - \\mathbb{I}[k = y] = \\hat{p}_k - \\mathbb{I}[k = y]\n$$\n\nVới phân phối mục tiêu làm mượt $\\tilde{y}$ (hoặc one-hot $e_y$ khi $\\epsilon = 0$), $\\nabla_z \\ell_{\\text{CE}} = \\hat{p} - \\tilde{y}$. Biểu thức gradient tuyến tính đơn giản này tránh nhân qua ma trận Jacobian Softmax riêng rẽ và giữ độ lớn gradient tỉ lệ thuận trực tiếp với sai số xác suất.\n\n### 3. Ngưỡng sàn lý thuyết của bẫy Double Softmax\n\nNếu truyền nhầm $\\hat{p} = \\operatorname{Softmax}(z) \\in (0, 1)^C$ (với $\\sum_j \\hat{p}_j = 1$) vào `CrossEntropyLoss`, hàm này tiếp tục tính Softmax lần hai trên $\\hat{p}$. Giả sử mạng dự đoán hoàn hảo $\\hat{p}_y \\to 1$ và $\\hat{p}_{j \\ne y} \\to 0$, giá trị loss nhỏ nhất có thể đạt được không tiến về 0 mà bị kẹt ở:\n\n$$\n\\ell_{\\text{floor}} = -\\ln\\left(\\frac{e^1}{e^1 + (C - 1) e^0}\\right) = \\ln\\left(1 + \\frac{C - 1}{e}\\right)\n$$\n\nVới $C = 3$ lớp, $\\ell_{\\text{floor}} = \\ln(1 + 2/e) \\approx 0.551445$. Mọi nỗ lực tăng biên độ logits sẽ bị `Softmax` đầu tiên bão hòa trước khi qua `CrossEntropyLoss`, làm gradient bị triệt tiêu và mô hình không thể hội tụ sâu hơn.\n\n## Tài liệu tham khảo\n\n- Giáo trình *Dive into Deep Learning* (nguồn `d2l`), Chương 4: *Softmax Regression*, Mục 4.1 và 4.4 tại https://d2l.ai/.\n- Tài liệu chính thức *PyTorch Documentation* (nguồn `pytorch-docs`), *Loss Functions*: `nn.CrossEntropyLoss`, `nn.BCEWithLogitsLoss`, `nn.SmoothL1Loss` tại https://docs.pytorch.org/docs/stable/nn.html#loss-functions."
+    "quick": "## Bài toán thực tế\n\nBạn đã có mạng MLP chạy xuôi ra kết quả, nhưng khi đưa vào vòng lặp huấn luyện thực tế, hai rắc rối lớn lập tức xuất hiện. Thứ nhất, truyền sai định dạng nhãn (nhãn số thực thay vì `torch.long`, hoặc shape `(N,)` cho `BCEWithLogitsLoss`) khiến PyTorch báo lỗi kiểu dữ liệu hoặc âm thầm broadcast sai. Thứ hai, khi đặt nhầm `nn.Softmax` hoặc `nn.Sigmoid` ở cuối mô hình trước `CrossEntropyLoss` / `BCEWithLogitsLoss`, loss bị tắc ở mức cao (`0.55`) dù dự đoán đã đúng. Ngoài ra, trên bài toán chi phí y tế có vài ca bệnh đặc biệt cao, `MSELoss` bình phương sai số dễ bị ngoại lai kéo lệch trọng số. Bài học này tổng hợp cách chọn đúng hàm mất mát và hợp đồng đầu vào chuẩn trong PyTorch.\n\n## Lý thuyết đủ dùng\n\n| Bài toán | Lớp PyTorch chuẩn | Đầu vào dự đoán | Nhãn (`target`) bắt buộc | Ghi chú thực hành |\n| :--- | :--- | :--- | :--- | :--- |\n| Hồi quy chuẩn | `nn.MSELoss()` | `(N, 1)` `float32` | `(N, 1)` `float32` | Phạt nặng sai số lớn (bình phương) |\n| Hồi quy có ngoại lai | `nn.SmoothL1Loss(beta=1.0)` / `nn.L1Loss()` | `(N, 1)` `float32` | `(N, 1)` `float32` | `SmoothL1` mượt quanh `0`, tuyến tính khi sai số lớn |\n| Phân loại nhị phân | `nn.BCEWithLogitsLoss(pos_weight=...)` | Raw logits `(N, 1)` `float32` | `(N, 1)` `float32` | Không dùng `Sigmoid` trước loss; `pos_weight = neg/pos` khi lệch lớp |\n| Phân loại đa lớp / Chuỗi | `nn.CrossEntropyLoss(ignore_index=-100)` | Raw logits `(N, C)` `float32` | `(N,)` `torch.long` (`int64`) | Không dùng `Softmax` trước loss; bỏ qua token `<PAD>` mang nhãn `-100` |\n\n![Luồng chuẩn với raw logits và bẫy Double Softmax / Double Sigmoid](/diagrams/dl-05.svg)\n\n**Quan sát hình:** Nhánh chuẩn bên trên giữ tầng tuyến tính cuối ở dạng **raw logits** để `CrossEntropyLoss` và `BCEWithLogitsLoss` thực hiện phép `LogSumExp` ổn định số học bên trong. Nhánh lỗi bên dưới minh họa bẫy Double Softmax / Double Sigmoid: tự nén xác suất về `[0, 1]` trước khi đi qua hàm mất mát làm mất dải động lớn của logits và bóp nghẹt gradient.\n\n## Thư viện sử dụng\n\n- `torch.nn` (`nn.MSELoss`, `nn.L1Loss`, `nn.SmoothL1Loss`, `nn.BCEWithLogitsLoss`, `nn.CrossEntropyLoss`): Tính loss với cơ chế ổn định số học tích hợp sẵn (`LogSumExp`), hỗ trợ `pos_weight`, `ignore_index` và `label_smoothing`.\n\n## Workflow thực tế\n\n1. **Khớp đầu ra mạng với hàm loss:** Tầng cuối `nn.Module` luôn trả về giá trị tuyến tính thô (raw logits cho phân loại, giá trị thực cho hồi quy).\n2. **Kiểm tra hợp đồng shape và dtype:** Trước vòng lặp train, xác nhận `targets.dtype == torch.long` và `targets.ndim == 1` cho `CrossEntropyLoss`; còn `BCEWithLogitsLoss` và `MSELoss` yêu cầu `targets.shape == preds.shape` và `dtype == torch.float32`.\n3. **Xử lý mất cân bằng hoặc nhiễu ngoại lai:** Truyền `pos_weight = torch.tensor([n_neg / n_pos])` cho dữ liệu lệch lớp như `telecom_churn.csv`, `ignore_index=-100` cho chuỗi có padding, hoặc đổi sang `SmoothL1Loss` nếu nhãn hồi quy chứa điểm ngoại lai mạnh.",
+    "summary": "## Tổng kết nhanh\n\n- `nn.BCEWithLogitsLoss` và `nn.CrossEntropyLoss` đòi hỏi **raw logits**, tuyệt đối không đặt thêm `Sigmoid` hay `Softmax` ở cuối mô hình khi huấn luyện.\n- `CrossEntropyLoss` cần target 1D `(N,)` kiểu `torch.long` (`int64`), còn `BCEWithLogitsLoss` và `MSELoss` cần target cùng shape `(N, 1)` và `float32` với đầu ra.\n- Với bài toán chuỗi có padding, gán nhãn đệm bằng `-100` để `CrossEntropyLoss(ignore_index=-100)` loại bỏ hoàn toàn ảnh hưởng của padding.\n- Khi dữ liệu hồi quy có ngoại lai mạnh, `SmoothL1Loss` và `L1Loss` ổn định hơn nhiều so với `MSELoss`.",
+    "practice": "## Giải thích code mẫu theo khối\n\n- **Khối `regression_losses` (`inspect_regression_losses`):** Đối chiếu ba hàm mất mát hồi quy trên cùng 4 mẫu sạch và khi cộng thêm một điểm ngoại lai `+10`: ghi nhận độ nhạy bình phương của `MSELoss` so với tính chống ngoại lai của `L1Loss` và `SmoothL1Loss(beta=1.0)`.\n- **Khối `classification_logits_losses` (`inspect_classification_losses`):** Nạp `telecom_churn.csv` để tính `pos_weight = n_neg / n_pos`, so sánh `BCEWithLogitsLoss` thường với có `pos_weight`, rồi kiểm chứng `CrossEntropyLoss` trên bài toán 3 lớp và bài toán chuỗi `(1, 3, 3)` có token đệm `-100` kèm `label_smoothing=0.1`.\n- **Khối `double_softmax_trap` (`TinyClassifier`, `demonstrate_double_activation_trap`):** Chứng minh trực tiếp bằng giá trị loss, gradient tại `logits=[10, 0, 0]` và thực nghiệm huấn luyện 70 bước trên `TinyClassifier` xem điều gì xảy ra khi vô tình gọi `F.softmax` trước `CrossEntropyLoss`.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-05.py` trên CPU:\n\n```text\n=== 1. Hàm mất mát hồi quy: MSELoss vs L1Loss vs SmoothL1Loss ===\nSạch        -> MSE=0.0250 | L1=0.1500 | SmoothL1=0.0125\nNgoại lai+10-> MSE=25.0150 | L1=2.6000 | SmoothL1=2.3825\n\n=== 2. BCEWithLogitsLoss và CrossEntropyLoss trong PyTorch ===\ntelecom_churn (pos=212, neg=588, pos_weight=2.7736)\n  BCEWithLogitsLoss thường=0.8143 | có pos_weight=1.1866\nCrossEntropyLoss (2 mẫu, 3 lớp): 1.111693\nChuỗi (1, 3, 3) ignore_index=-100 -> CE=0.257524 | label_smoothing(0.1)=0.394190\n\n=== 3. Bẫy Double Softmax / Double Sigmoid ===\nRaw logits -> CrossEntropyLoss : loss=0.000091 | grad=[-9.1e-05, 4.5e-05, 4.5e-05]\nDouble Softmax (bị nén 2 lần)  : loss=0.551502 | grad=[-5.8e-05, 2.9e-05, 2.9e-05]\nBCEWithLogitsLoss đúng=0.006715 | Double Sigmoid=0.315066\n  Raw logits (đúng)    | train_loss 1.3194 -> 0.0012 | val_acc=0.9778\n  Double Softmax (sai) | train_loss 1.1588 -> 0.5518 | val_acc=0.9778\n```\n\nĐiểm rút ra rõ nét nhất ở phần 3: dù mạng đã dự đoán cực tự tin (`logits = [10, 0, 0]`, đúng lớp 0), **Double Softmax** vẫn giữ loss treo ở `0.5515` (gấp hơn 6,000 lần mức `0.000091`) vì xác suất sau lần Softmax thứ nhất chỉ nằm trong `[0, 1]`, khiến xác suất sau lần Softmax thứ hai tối đa cũng chỉ là $e^1 / (e^1 + 2e^0) \\approx 0.731$ (nên $-\\ln(0.731) \\approx 0.313$, hoặc với lớp tự tin tuyệt đối vẫn bị trần dưới cao bất thường). Trong vòng lặp 70 epochs, bản dùng raw logits hạ `train_loss` gọn về `0.0012`, còn bản Double Softmax kẹt cứng ở `0.5518`.\n\n## AI Coding Practice\n\nKhi nhờ AI viết code tính loss cho các bài toán phân loại lệch lớp hoặc chuỗi có padding, hãy dùng prompt nêu rõ quy ước PyTorch:\n\n```text\nHãy viết hàm PyTorch tính hàm mất mát cho hai bài toán sau:\n1. Phân loại nhị phân trên dữ liệu mất cân bằng (telecom_churn.csv): giữ đầu ra model là raw logits shape (N, 1), tính pos_weight = n_neg / n_pos trên tập Train và truyền vào nn.BCEWithLogitsLoss(pos_weight=...).\n2. Gán nhãn chuỗi kích thước logits (N, T, C) với nhãn (N, T) có giá trị padding là -100: reshape sang (N*T, C) và (N*T,) rồi dùng nn.CrossEntropyLoss(ignore_index=-100).\nKhông gọi torch.sigmoid hay torch.softmax trước khi truyền vào hàm loss.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Mô hình không chứa `nn.Sigmoid()` hoặc `nn.Softmax()` ở tầng cuối khi dùng `BCEWithLogitsLoss` / `CrossEntropyLoss`?\n- [ ] `targets` của `CrossEntropyLoss` đã là tensor 1D `(N,)` hoặc `(N*T,)` kiểu `torch.long` (`int64`) thay vì `float32` hoặc `(N, 1)` chưa?\n- [ ] Tham số `pos_weight` có tính **chỉ từ tập Train** dưới dạng `torch.tensor([n_neg / n_pos], dtype=torch.float32)` và đưa cùng `device` với model chưa?\n- [ ] Với chuỗi có padding, `ignore_index=-100` có khớp đúng giá trị lấp đầy ở mảng nhãn không?\n\n## Ghi chú triển khai thực tế\n\n- **Cảnh báo kích thước `(N,)` vs `(N, 1)` ở `MSELoss` và `BCEWithLogitsLoss`:** Nếu đầu ra mô hình là `(32, 1)` còn `y` là `(32,)`, PyTorch phát sóng (broadcast) thành ma trận `(32, 32)` khiến hàm loss tính trung bình của 1,024 cặp ghép chéo sai lệch hoàn toàn mà không báo lỗi. Luôn khớp đúng `.shape` hoặc gọi `.squeeze(1)` / `.unsqueeze(1)` nhất quán.\n- **Di chuyển `pos_weight` sang GPU/CPU đồng bộ:** Khác với các lớp không trạng thái, `BCEWithLogitsLoss(pos_weight=w)` giữ tensor `w` như một buffer; nếu model ở trên `cuda`, cần gọi `criterion = nn.BCEWithLogitsLoss(pos_weight=w.to(device))`.\n- **SmoothL1Loss với tham số `beta`:** Khi sai số $\\lvert \\hat{y} - y \\rvert < \\beta$, loss có dạng bình phương giúp đạo hàm mượt gần 0; khi vượt $\\beta$, loss chuyển sang tuyến tính nên không bị ngoại lai thổi phồng gradient.",
+    "deep": "## Kiến thức chuyên sâu (tùy chọn)\n\nXét dưới góc nhìn tối ưu và ổn định số học, PyTorch hợp nhất `LogSoftmax` và `NLLLoss` vào `CrossEntropyLoss` vì khi tính riêng `softmax` rồi `log`, biểu thức $\\log\\left(\\frac{e^{z_y}}{\\sum_j e^{z_j}}\\right)$ dễ gặp tràn số (`exp(z)` vượt `float32`) hoặc triệt tiêu logarit (`log(0) = -inf`). Ngược lại, dạng gộp áp dụng trực tiếp phép biến đổi LogSumExp với $m = \\max_j z_j$:\n\n$$\n\\mathcal{L}_{\\text{CE}}(z, y) = -z_y + m + \\log\\left(\\sum_{j=1}^{C} e^{z_j - m}\\right)\n$$\n\nVà đạo hàm theo logit đầu vào mang biểu thức cực kỳ đẹp: $\\frac{\\partial \\mathcal{L}_{\\text{CE}}}{\\partial z} = \\operatorname{softmax}(z) - \\mathbf{e}_y$, tức hiệu trực tiếp giữa phân phối dự đoán và nhãn one-hot (tránh hoàn toàn nhân tử bão hòa như Sigmoid + MSE).\n\nKhi bật `label_smoothing =` $\\varepsilon \\in (0, 1)$, phân phối mục tiêu cứng $\\mathbf{e}_y$ được làm mềm thành $(1 - \\varepsilon)\\mathbf{e}_y + \\frac{\\varepsilon}{C}$, giúp giảm hiện tượng logits phình vô hạn ($z_y \\to +\\infty$) và cải thiện khả năng hiệu chỉnh xác suất (model calibration). Còn với `BCEWithLogitsLoss`, PyTorch sử dụng đồng nhất thức ổn định trên raw logit $z$:\n\n$$\n\\mathcal{L}_{\\text{BCE}}(z, y) = \\max(z, 0) - z y + \\log\\left(1 + e^{-\\lvert z \\rvert}\\right)\n$$\n\nNhờ hàm mũ luôn nhận đối số âm $-\\lvert z \\rvert \\le 0$, $e^{-\\lvert z \\rvert} \\in (0, 1]$ nên công thức không bao giờ tràn dấu phẩy động bất kể logit âm hay dương lớn tới đâu.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *Loss Functions (MSELoss, SmoothL1Loss, BCEWithLogitsLoss, CrossEntropyLoss)*, https://pytorch.org/docs/stable/nn.html#loss-functions.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Chương 4: Linear Neural Networks for Classification - Softmax & Cross-Entropy), https://d2l.ai/chapter_linear-classification/softmax-regression.html."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Hàm mất mát hồi quy và phân loại theo logits",
-        "id": "ham-mat-mat-hoi-quy-va-phan-loai-theo-logits"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "So sánh MSE vs BCEWithLogitsLoss vs CrossEntropyLoss",
-        "id": "so-sanh-mse-vs-bcewithlogitsloss-vs-crossentropyloss"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ tính bằng tay và bẫy Double Softmax",
-        "id": "vi-du-tinh-bang-tay-va-bay-double-softmax"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Thực hành kiểm chứng trong PyTorch và NumPy",
-        "id": "thuc-hanh-kiem-chung-trong-pytorch-va-numpy"
-      },
-      {
-        "level": 2,
-        "text": "Lỗi thường gặp",
-        "id": "loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Chứng minh ổn định LogSumExp, gradient Cross-Entropy và sàn Double Softmax",
-        "id": "dao-sau-chung-minh-on-dinh-logsumexp-gradient-cross-entropy-va-san-double-softmax"
-      },
-      {
-        "level": 3,
-        "text": "1. Chứng minh cận ổn định của LogSumExp",
-        "id": "1-chung-minh-can-on-dinh-cua-logsumexp"
-      },
-      {
-        "level": 3,
-        "text": "2. Rút gọn gradient của Cross-Entropy theo logits",
-        "id": "2-rut-gon-gradient-cua-cross-entropy-theo-logits"
-      },
-      {
-        "level": 3,
-        "text": "3. Ngưỡng sàn lý thuyết của bẫy Double Softmax",
-        "id": "3-nguong-san-ly-thuyet-cua-bay-double-softmax"
+        "text": "Kiến thức chuyên sâu (tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 421,
-    "coreWords": 1126,
-    "deepWords": 423,
-    "defaultWords": 1547,
-    "totalWords": 1970,
+    "quickWords": 515,
+    "summaryWords": 93,
+    "practiceWords": 527,
+    "deepWords": 279,
+    "defaultWords": 608,
+    "totalWords": 1414,
     "quickMinutes": 4,
-    "coreMinutes": 11
+    "practiceMinutes": 8,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/dl-05.svg",
   "quizzes": [
     {
       "id": "dl-05-q1",
       "type": "single_choice",
-      "question": "Vì sao không được gọi hàm `torch.softmax(logits, dim=1)` trước khi truyền vào `nn.CrossEntropyLoss()` trong PyTorch?",
+      "question": "Khi sử dụng `nn.CrossEntropyLoss()` trong PyTorch cho bài toán phân loại $C$ lớp trên $N$ mẫu, định dạng bắt buộc của `logits` đầu vào và nhãn `targets` là gì?",
       "options": [
-        "Vì `Softmax` làm thay đổi kích thước tensor từ `(N, C)` thành `(N, 1)` nên không khớp với `targets`",
-        "Vì `nn.CrossEntropyLoss` chỉ chấp nhận đầu vào là số nguyên kiểu `torch.long`",
-        "Vì `nn.CrossEntropyLoss` chỉ dùng cho bài toán hồi quy tuyến tính",
-        "Vì `nn.CrossEntropyLoss` đã tự động áp dụng `LogSoftmax` và `NLLLoss` bên trong; nếu áp dụng `Softmax` trước sẽ nén đầu ra vào đoạn $[0, 1]$, tạo ra ngưỡng sàn mất mát lớn không thể giảm xuống `0` và làm yếu gradient"
+        "`logits` là raw logits (chưa qua `Softmax`) kích thước `(N, C)` kiểu `float32`, còn `targets` là nhãn lớp 1D kích thước `(N,)` kiểu `torch.long` (`int64`)",
+        "`logits` là xác suất đã qua `Softmax` kích thước `(N, C)` và `targets` là vector `float32`",
+        "`logits` và `targets` đều phải là ma trận one-hot kích thước `(N, C)` kiểu `int64`",
+        "`logits` có kích thước `(N,)` còn `targets` có kích thước `(N, 1)`"
       ],
-      "correctAnswer": 3,
-      "explanation": "`nn.CrossEntropyLoss` đã gộp `LogSoftmax` và `NLLLoss` trên raw logits; truyền xác suất $[0, 1]$ vào sẽ gây nén Softmax hai lần, làm loss kẹt trên sàn $\\ln(1 + (C-1)/e)$."
+      "correctAnswer": 0,
+      "explanation": "`nn.CrossEntropyLoss()` đã tích hợp `LogSoftmax + NLLLoss` bên trong nên yêu cầu raw logits `(N, C)` kiểu `float32` và nhãn chỉ số lớp 1D `(N,)` kiểu `torch.long` (`int64`)."
     },
     {
       "id": "dl-05-q2",
       "type": "code_output",
-      "question": "Đoạn code PyTorch sau in ra kết quả nào?\n```python\nimport torch\nimport torch.nn as nn\n\nlogits = torch.tensor([[2.0, 1.0, 0.1]])\ntarget = torch.tensor([0])\nce_raw = nn.CrossEntropyLoss()(logits, target).item()\nce_prob = nn.CrossEntropyLoss()(torch.softmax(logits, dim=1), target).item()\nprint(round(ce_raw, 4), round(ce_prob, 4))\n```",
+      "question": "Trên bộ dữ liệu mất cân bằng lớp `telecom_churn.csv` (212 ca dương tính, 588 ca âm tính), giá trị `pos_weight` chuẩn nên truyền vào `nn.BCEWithLogitsLoss(pos_weight=...)` bằng bao nhiêu?",
       "options": [
-        "0.417 0.8021",
-        "0.417 0.417",
-        "1.1117 0.5515",
-        "0.8021 0.417"
+        "`0.3605` (`pos / neg`)",
+        "`2.7736` (`neg / pos = 588 / 212`)",
+        "`0.2650` (`pos / total`)",
+        "`800.0` (tổng số mẫu)"
       ],
-      "correctAnswer": 0,
-      "explanation": "Với raw logits, `ce_raw = 2.4170 - 2.0 = 0.4170`; còn khi qua `softmax` thành `[0.6590, 0.2424, 0.0986]` rồi vào `CrossEntropyLoss`, loss tăng vọt lên `0.8021`."
+      "correctAnswer": 1,
+      "explanation": "Trong PyTorch `BCEWithLogitsLoss`, `pos_weight = n_neg / n_pos = 588 / 212 = 2.7736` sẽ nhân trọng số cho các mẫu dương tính hiếm để cân bằng lại đóng góp gradient của hai lớp."
     },
     {
       "id": "dl-05-q3",
       "type": "true_false",
-      "question": "Khi sử dụng `nn.BCEWithLogitsLoss()` cho bài toán phân loại nhị phân, ta nên thêm lớp `nn.Sigmoid()` ở đầu ra cuối cùng của mô hình để đảm bảo giá trị truyền vào hàm mất mát nằm trong khoảng $(0, 1)$.",
-      "correctAnswer": false,
-      "explanation": "Sai. `nn.BCEWithLogitsLoss()` đã tích hợp sẵn Sigmoid theo LogSumExp ổn định số học, nên đầu vào bắt buộc phải là raw logits thực sự trên $(-\\infty, +\\infty)$."
+      "question": "Nếu một lô dự đoán hồi quy có một điểm ngoại lai lệch `+10` đơn vị, `nn.MSELoss()` chịu tác động mạnh gấp nhiều lần so với `nn.L1Loss()` và `nn.SmoothL1Loss()`, khiến gradient dễ bị giật mạnh bởi điểm ngoại lai.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Trong thực nghiệm bài học, khi thêm 1 điểm ngoại lai `+10`, `MSE` nhảy vọt từ `0.0250` lên `25.0150` (gấp 1000 lần), còn `SmoothL1` chỉ tăng lên `2.3825` nhờ tuyến tính hóa ở phần sai số lớn."
     },
     {
       "id": "dl-05-q4",
       "type": "single_choice",
-      "question": "Trong bài toán hồi quy có nhiều điểm dữ liệu ngoại lai (outliers) có sai số rất lớn, hàm mất mát nào trong PyTorch giúp giảm ảnh hưởng quá mức của ngoại lai nhưng vẫn giữ độ cong mượt khả vi tại điểm `0`?",
+      "question": "Khi huấn luyện bài toán phân loại chuỗi hoặc gán nhãn token có phần đệm (`<PAD>`), tính năng nào của `nn.CrossEntropyLoss` giúp bỏ qua hoàn toàn các vị trí đệm khi tính loss?",
       "options": [
-        "`nn.CrossEntropyLoss` với `label_smoothing=0.1`",
-        "`nn.SmoothL1Loss` (kết hợp bậc hai khi sai số nhỏ hơn $\\beta$ và bậc nhất khi sai số lớn hơn hoặc bằng $\\beta$)",
-        "`nn.L1Loss` vì đạo hàm tại `0` hoàn toàn liên tục và trơn",
-        "`nn.MSELoss` vì bình phương sai số giúp làm nhỏ ảnh hưởng của ngoại lai"
+        "Gán `pos_weight=0` cho chuỗi có padding",
+        "Nhân đầu ra `Softmax` của vị trí đệm với `0` trước khi tính `CrossEntropyLoss`",
+        "Đặt nhãn ở vị trí `<PAD>` thành `-100` (hoặc giá trị khớp tham số `ignore_index`) và reshape logits sang `(N*T, C)`, targets sang `(N*T,)`",
+        "Dùng `nn.MSELoss()` thay cho `nn.CrossEntropyLoss()`"
       ],
-      "correctAnswer": 1,
-      "explanation": "`nn.SmoothL1Loss` dùng phạt bậc hai quanh `0` nên mượt tại cực tiểu và chuyển sang tuyến tính khi $\\lvert \\hat{y} - y \\rvert \\ge \\beta$ để chặn gradient trước ngoại lai."
+      "correctAnswer": 2,
+      "explanation": "PyTorch `CrossEntropyLoss` mặc định dùng `ignore_index=-100`, tự động loại các token có nhãn `-100` khỏi cả tổng loss lẫn mẫu số khi `reduction='mean'`."
     }
   ],
   "exercises": [
     {
       "id": "dl-05-ex1",
-      "title": "Cài đặt Cross-Entropy và BCEWithLogitsLoss ổn định số học bằng NumPy",
-      "prompt": "Viết hai hàm `cross_entropy_logits(logits, targets, label_smoothing=0.0)` và `bce_with_logits(logits, targets)` bằng NumPy. Trong đó, `cross_entropy_logits` nhận mảng 2D `logits` kích thước `(N, C)` (`N >= 1`, `C >= 2`) và mảng 1D `targets` chứa chỉ số nguyên trong `[0, C - 1]`, sử dụng thủ thuật LogSumExp (`m = np.max(z, axis=1, keepdims=True)`) để tránh tràn số, hỗ trợ `label_smoothing` trong `[0.0, 1.0)` và trả về mất mát trung bình dạng `float`. Hàm `bce_with_logits` nhận hai mảng khác rỗng cùng kích thước `logits` và `targets` (với `targets` trong `[0.0, 1.0]`), tính trung bình `max(z, 0) - y * z + log1p(exp(-|z|))` và trả về `float`. Kiểm tra đầu vào chặt chẽ và ném `ValueError` khi vi phạm kích thước, miền nhãn hoặc siêu tham số.",
-      "starterCode": "import numpy as np\n\ndef cross_entropy_logits(\n    logits: np.ndarray,\n    targets: np.ndarray,\n    label_smoothing: float = 0.0,\n) -> float:\n    # Viết code của bạn tại đây\n    pass\n\ndef bce_with_logits(logits: np.ndarray, targets: np.ndarray) -> float:\n    # Viết code của bạn tại đây\n    pass\n\nlogits_ce = np.array([[2.0, 1.0, 0.1], [0.5, 2.5, 1.0]])\ntargets_ce = np.array([0, 2])\nlogits_ext = np.array([[1000.0, 999.0, 998.0], [-1000.0, -1001.0, -999.0]])\nlogits_bce = np.array([5.0, -4.0, 0.0])\ntargets_bce = np.array([1.0, 0.0, 1.0])\n\nprint(\"ce:\", round(cross_entropy_logits(logits_ce, targets_ce), 6))\nprint(\"ce_smooth:\", round(cross_entropy_logits(logits_ce, targets_ce, label_smoothing=0.1), 6))\nprint(\"ce_extreme:\", round(cross_entropy_logits(logits_ext, targets_ce), 6))\nprint(\"bce:\", round(bce_with_logits(logits_bce, targets_bce), 6))",
-      "sampleInput": "logits_ce=[[2.0, 1.0, 0.1], [0.5, 2.5, 1.0]], targets_ce=[0, 2], logits_ext=[[1000,999,998],[-1000,-1001,-999]], logits_bce=[5.0, -4.0, 0.0], targets_bce=[1.0, 0.0, 1.0]",
-      "sampleOutput": "ce: 1.111693\nce_smooth: 1.14336\nce_extreme: 0.407606\nbce: 0.239337",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm tra hợp đồng dtype, shape và ignore_index của hàm loss",
+      "dataset": "Hợp đồng chuẩn của CrossEntropyLoss và BCEWithLogitsLoss",
+      "prompt": "Đọc đoạn khai báo chuẩn hàm mất mát cho bài toán chuỗi `C` lớp và hoàn thành `analyze_loss_contracts()` trả về:\n1. `'ce_target_dtype'`: Chuỗi dtype PyTorch bắt buộc cho target chỉ số lớp của `CrossEntropyLoss` (`'torch.long'`).\n2. `'ce_target_shape'`: Chuỗi shape của target khi logits có shape `(N, C)` (`'(N,)'`).\n3. `'pad_ignore_index'`: Giá trị số nguyên mặc định mà `CrossEntropyLoss` bỏ qua.\n4. `'needs_softmax_before_ce'`: Bool cho biết có cần gọi `Softmax` trước `CrossEntropyLoss` hay không.",
+      "starterCode": "def analyze_loss_contracts() -> dict[str, object]:\n    # Code tham khảo:\n    # criterion = nn.CrossEntropyLoss(ignore_index=-100)\n    # loss = criterion(logits_NC, targets)\n    return {\n        \"ce_target_dtype\": \"\",\n        \"ce_target_shape\": \"\",\n        \"pad_ignore_index\": 0,\n        \"needs_softmax_before_ce\": None,\n    }\n\nprint(analyze_loss_contracts())",
+      "sampleInput": "logits_NC shape (N, C) truyền vào nn.CrossEntropyLoss(ignore_index=-100)",
+      "sampleOutput": "{'ce_target_dtype': 'torch.long', 'ce_target_shape': '(N,)', 'pad_ignore_index': -100, 'needs_softmax_before_ce': False}",
       "hints": [
-        "Kiểm tra `z.ndim == 2`, `y.ndim == 1`, `z.shape[0] == y.shape[0] > 0`, `z.shape[1] >= 2`, `0 <= y < C`, và `0.0 <= label_smoothing < 1.0` trước khi tính toán.",
-        "Với `cross_entropy_logits`, trừ `m = np.max(z, axis=1, keepdims=True)` rồi tính `log_sum_exp = m + np.log(np.sum(np.exp(z - m), axis=1, keepdims=True))` và `log_probs = z - log_sum_exp`.",
-        "Khi `label_smoothing > 0`, tạo phân phối mục tiêu `smooth_targets` có giá trị `label_smoothing / C` ở mọi lớp và cộng thêm `1.0 - label_smoothing` tại chỉ số lớp đúng; với `bce_with_logits`, dùng `np.maximum(z, 0.0) - y * z + np.log1p(np.exp(-np.abs(z)))`."
+        "Nhãn lớp rời rạc cho `CrossEntropyLoss` luôn là tensor 1D `(N,)` kiểu `torch.long` (tức `int64`).",
+        "Tuyệt đối không đặt `Softmax` trước `CrossEntropyLoss` vì đã có sẵn `LogSoftmax` ổn định số học bên trong."
       ],
-      "solution": "import numpy as np\n\ndef cross_entropy_logits(\n    logits: np.ndarray,\n    targets: np.ndarray,\n    label_smoothing: float = 0.0,\n) -> float:\n    z = np.asarray(logits, dtype=np.float64)\n    y = np.asarray(targets, dtype=np.int64)\n    if z.ndim != 2 or y.ndim != 1:\n        raise ValueError(\"logits phải là mảng 2D (N, C) và targets phải là mảng 1D (N,).\")\n    if z.shape[0] == 0 or z.shape[0] != y.shape[0]:\n        raise ValueError(\"Số mẫu của logits và targets phải khớp nhau và lớn hơn 0.\")\n    n_samples, n_classes = z.shape\n    if n_classes < 2:\n        raise ValueError(\"Số lớp C phải >= 2.\")\n    if np.any((y < 0) | (y >= n_classes)):\n        raise ValueError(\"Nhãn targets phải là số nguyên trong đoạn [0, C - 1].\")\n    if not (0.0 <= label_smoothing < 1.0):\n        raise ValueError(\"label_smoothing phải thuộc khoảng [0.0, 1.0).\")\n\n    m = np.max(z, axis=1, keepdims=True)\n    log_sum_exp = m + np.log(np.sum(np.exp(z - m), axis=1, keepdims=True))\n    log_probs = z - log_sum_exp\n    if label_smoothing == 0.0:\n        return float(-np.mean(log_probs[np.arange(n_samples), y]))\n    smooth_targets = np.full_like(log_probs, label_smoothing / n_classes)\n    smooth_targets[np.arange(n_samples), y] += 1.0 - label_smoothing\n    return float(-np.mean(np.sum(smooth_targets * log_probs, axis=1)))\n\ndef bce_with_logits(logits: np.ndarray, targets: np.ndarray) -> float:\n    z = np.asarray(logits, dtype=np.float64)\n    y = np.asarray(targets, dtype=np.float64)\n    if z.size == 0 or z.shape != y.shape:\n        raise ValueError(\"logits và targets phải khác rỗng và có cùng kích thước.\")\n    if np.any((y < 0.0) | (y > 1.0)):\n        raise ValueError(\"targets cho bài toán nhị phân phải nằm trong [0.0, 1.0].\")\n    loss = np.maximum(z, 0.0) - y * z + np.log1p(np.exp(-np.abs(z)))\n    return float(np.mean(loss))",
+      "solution": "def analyze_loss_contracts() -> dict[str, object]:\n    return {\n        \"ce_target_dtype\": \"torch.long\",\n        \"ce_target_shape\": \"(N,)\",\n        \"pad_ignore_index\": -100,\n        \"needs_softmax_before_ce\": False,\n    }",
+      "explanation": "Ghi nhớ hợp đồng đầu vào: `CrossEntropyLoss` cần raw logits `(N, C)` và nhãn 1D `(N,)` kiểu `torch.long`, đồng thời mặc định bỏ qua `ignore_index=-100`.",
       "rubric": [
-        "Kiểm tra đầy đủ điều kiện kích thước, miền giá trị nhãn và siêu tham số label_smoothing, ném ValueError khi dữ liệu không hợp lệ.",
-        "Áp dụng thủ thuật LogSumExp trừ giá trị lớn nhất theo hàng cho cross_entropy_logits và biểu thức không tràn số cho bce_with_logits.",
-        "Hỗ trợ chính xác label_smoothing và khớp hoàn toàn kết quả mẫu kể cả với logits cực đoan 1000 và -1000."
+        "Xác định đúng `torch.long` và shape `(N,)`.",
+        "Nhớ giá trị `ignore_index=-100` và không dùng `Softmax` trước `CrossEntropyLoss`."
+      ]
+    },
+    {
+      "id": "dl-05-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tính BCEWithLogitsLoss có pos_weight và Sequence CE có label smoothing",
+      "dataset": "Logits nhị phân mất cân bằng và logits chuỗi 3D có padding -100",
+      "prompt": "Hoàn thiện hàm `compute_weighted_bce_and_seq_ce(logits_bin, targets_bin, seq_logits, seq_targets)` thực hiện hai việc:\n1. Tự tính `pos_weight = n_neg / n_pos` từ `targets_bin` (tensor float32 shape `(1,)`) rồi tính `nn.BCEWithLogitsLoss(pos_weight=pos_weight)(logits_bin, targets_bin)`.\n2. Reshape `seq_logits` về `(-1, C)` và `seq_targets` về `(-1,)` rồi tính `nn.CrossEntropyLoss(ignore_index=-100, label_smoothing=0.1)`.\nTrả về `pos_weight`, `weighted_bce` và `seq_ce_smooth` làm tròn 4 chữ số.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef compute_weighted_bce_and_seq_ce(\n    logits_bin: torch.Tensor,\n    targets_bin: torch.Tensor,\n    seq_logits: torch.Tensor,\n    seq_targets: torch.Tensor,\n) -> dict[str, float]:\n    # Tính pos_weight, BCE có trọng số và Sequence CrossEntropyLoss có ignore_index=-100\n    pass\n\nprint(\n    compute_weighted_bce_and_seq_ce(\n        torch.tensor([[1.2], [-0.5], [0.3], [-1.8], [-0.9]]),\n        torch.tensor([[1.0], [0.0], [0.0], [0.0], [0.0]]),\n        torch.tensor([[[2.0, 0.5, -1.0], [0.1, 2.0, 0.2], [5.0, 5.0, 5.0]]]),\n        torch.tensor([[0, 1, -100]], dtype=torch.long),\n    )\n)",
+      "sampleInput": "1 mẫu dương + 4 mẫu âm và chuỗi 3 token có token cuối -100",
+      "sampleOutput": "{'pos_weight': 4.0, 'weighted_bce': 0.5751, 'seq_ce_smooth': 0.3942}",
+      "hints": [
+        "`n_pos = float((targets_bin == 1.0).sum().item())`, `n_neg = float((targets_bin == 0.0).sum().item())`.",
+        "Dùng `seq_logits.reshape(-1, seq_logits.shape[-1])` và `seq_targets.reshape(-1)` trước khi truyền vào `CrossEntropyLoss`."
+      ],
+      "solution": "def compute_weighted_bce_and_seq_ce(\n    logits_bin: torch.Tensor,\n    targets_bin: torch.Tensor,\n    seq_logits: torch.Tensor,\n    seq_targets: torch.Tensor,\n) -> dict[str, float]:\n    n_pos = float((targets_bin == 1.0).sum().item())\n    n_neg = float((targets_bin == 0.0).sum().item())\n    pos_weight = torch.tensor([n_neg / max(n_pos, 1.0)], dtype=torch.float32)\n    bce_val = float(nn.BCEWithLogitsLoss(pos_weight=pos_weight)(logits_bin, targets_bin).item())\n    num_classes = seq_logits.shape[-1]\n    ce_val = float(\n        nn.CrossEntropyLoss(ignore_index=-100, label_smoothing=0.1)(\n            seq_logits.reshape(-1, num_classes),\n            seq_targets.reshape(-1),\n        ).item()\n    )\n    return {\n        \"pos_weight\": round(float(pos_weight.item()), 4),\n        \"weighted_bce\": round(bce_val, 4),\n        \"seq_ce_smooth\": round(ce_val, 4),\n    }",
+      "explanation": "Với 1 mẫu dương và 4 mẫu âm, `pos_weight = 4.0` tăng trọng số phạt cho ca dương; còn `ignore_index=-100` giúp token đệm `[5.0, 5.0, 5.0]` không ảnh hưởng tới `seq_ce_smooth = 0.3942`.",
+      "rubric": [
+        "Tính đúng `pos_weight = n_neg / n_pos` kiểu `torch.float32`.",
+        "Reshape chính xác `seq_logits` và `seq_targets` cho `CrossEntropyLoss`.",
+        "Áp dụng đúng `ignore_index=-100` và `label_smoothing=0.1`."
+      ]
+    },
+    {
+      "id": "dl-05-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi dtype, shape và Double Softmax khi gọi loss PyTorch",
+      "dataset": "Logits đa lớp/nhị phân kèm mảng NumPy y_mc (float64) và y_bin (int64 1D)",
+      "prompt": "Đoạn code gợi ý truyền sai `y_mc` (`float64` cho `CrossEntropyLoss`), truyền `y_bin` (`int64` 1D thay vì `float32` `(N, 1)` cho `BCEWithLogitsLoss`), đồng thời gọi thừa `torch.softmax` trước `CrossEntropyLoss`. Hãy sửa hoàn chỉnh hàm `fixed_loss_bugs(logits_mc, y_mc, logits_bin, y_bin)` để trả về `ce_loss` và `bce_loss` làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\n\ndef fixed_loss_bugs(\n    logits_mc: torch.Tensor,\n    y_mc: np.ndarray,\n    logits_bin: torch.Tensor,\n    y_bin: np.ndarray,\n) -> dict[str, float]:\n    # Code lỗi mẫu:\n    # ce_loss = nn.CrossEntropyLoss()(torch.softmax(logits_mc, dim=-1), torch.from_numpy(y_mc))\n    # bce_loss = nn.BCEWithLogitsLoss()(logits_bin, torch.from_numpy(y_bin))\n    pass\n\nprint(\n    fixed_loss_bugs(\n        torch.tensor([[2.0, 0.5, -0.5], [0.2, 1.8, 0.1]]),\n        np.array([0, 1], dtype=np.float64),\n        torch.tensor([[1.5], [-2.0]]),\n        np.array([1, 0], dtype=np.int64),\n    )\n)",
+      "sampleInput": "logits_mc (2, 3), y_mc float64, logits_bin (2, 1), y_bin int64 1D",
+      "sampleOutput": "{'ce_loss': 0.2959, 'bce_loss': 0.1642}",
+      "hints": [
+        "Với `CrossEntropyLoss`, bỏ `torch.softmax` và ép `y_mc` sang `np.int64` (`torch.long`) dạng 1D `.reshape(-1)`.",
+        "Với `BCEWithLogitsLoss`, ép `y_bin` sang `np.float32` và `.reshape(-1, 1)` để khớp `(2, 1)` của `logits_bin`."
+      ],
+      "solution": "def fixed_loss_bugs(\n    logits_mc: torch.Tensor,\n    y_mc: np.ndarray,\n    logits_bin: torch.Tensor,\n    y_bin: np.ndarray,\n) -> dict[str, float]:\n    y_mc_t = torch.from_numpy(np.asarray(y_mc, dtype=np.int64)).reshape(-1)\n    ce_loss = float(nn.CrossEntropyLoss()(logits_mc, y_mc_t).item())\n    y_bin_t = torch.from_numpy(np.asarray(y_bin, dtype=np.float32)).reshape(-1, 1)\n    bce_loss = float(nn.BCEWithLogitsLoss()(logits_bin, y_bin_t).item())\n    return {\n        \"ce_loss\": round(ce_loss, 4),\n        \"bce_loss\": round(bce_loss, 4),\n    }",
+      "explanation": "Sửa đúng hợp đồng kiểu và shape (`int64` 1D cho CE; `float32` `(N, 1)` cho BCEWithLogits) và truyền thẳng raw logits giúp cả hai hàm loss tính chính xác không báo `RuntimeError`.",
+      "rubric": [
+        "Loại bỏ `torch.softmax` trước `CrossEntropyLoss` và ép `y_mc` sang `np.int64`.",
+        "Ép `y_bin` sang `np.float32` shape `(N, 1)` cho `BCEWithLogitsLoss`."
+      ]
+    },
+    {
+      "id": "dl-05-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): Độ nhạy ngoại lai giữa MSELoss, L1Loss và SmoothL1Loss trên medical_insurance",
+      "dataset": "datasets/medical_insurance.csv (20 mẫu đầu)",
+      "prompt": "Viết hàm `compare_regression_losses_insurance(df)` lấy 20 nhãn đầu tiên của `charges_million` (`float32`), đặt `torch.manual_seed(42)`, tạo dự đoán nhiễu `y_pred = y_true + torch.randn_like(y_true) * 1.5`, rồi cộng thêm `+25.0` vào phần tử đầu tiên `y_pred_outlier[0]` để giả lập 1 ca chi phí lệch mạnh. Trả về `mse_outlier`, `l1_outlier` và `smooth_l1_outlier` (`beta=1.0`) làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nimport torch\nimport torch.nn as nn\n\ndef compare_regression_losses_insurance(df: pd.DataFrame) -> dict[str, float]:\n    # So sánh MSE, L1 và SmoothL1 khi có 1 điểm ngoại lai +25.0\n    pass\n\ndf_ins = pd.read_csv(\"datasets/medical_insurance.csv\")\nprint(compare_regression_losses_insurance(df_ins))",
+      "sampleInput": "20 mẫu đầu medical_insurance.csv kèm 1 ngoại lai +25.0",
+      "sampleOutput": "{'mse_outlier': 40.6601, 'l1_outlier': 2.4523, 'smooth_l1_outlier': 2.0233}",
+      "hints": [
+        "Gọi `y_pred_outlier = y_pred.clone()` trước khi cộng `y_pred_outlier[0] += 25.0`.",
+        "So sánh bằng `nn.MSELoss()`, `nn.L1Loss()` và `nn.SmoothL1Loss(beta=1.0)`."
+      ],
+      "solution": "def compare_regression_losses_insurance(df: pd.DataFrame) -> dict[str, float]:\n    y_true = torch.from_numpy(df[\"charges_million\"].to_numpy(dtype=np.float32)[:20])\n    torch.manual_seed(42)\n    y_pred = y_true + torch.randn_like(y_true) * 1.5\n    y_pred_outlier = y_pred.clone()\n    y_pred_outlier[0] += 25.0\n    return {\n        \"mse_outlier\": round(float(nn.MSELoss()(y_pred_outlier, y_true).item()), 4),\n        \"l1_outlier\": round(float(nn.L1Loss()(y_pred_outlier, y_true).item()), 4),\n        \"smooth_l1_outlier\": round(float(nn.SmoothL1Loss(beta=1.0)(y_pred_outlier, y_true).item()), 4),\n    }",
+      "explanation": "Chỉ với 1 điểm ngoại lai lệch `+25` triệu đồng, `MSELoss` phình vọt lên `40.6601`, trong khi `L1Loss` (`2.4523`) và `SmoothL1Loss` (`2.0233`) chống nhiễu ngoại lai cực tốt.",
+      "rubric": [
+        "Tạo đúng `y_true`, `y_pred` với `torch.manual_seed(42)` và thêm ngoại lai `+25.0`.",
+        "Tính đủ và chính xác cả 3 hàm loss hồi quy."
       ]
     }
   ],

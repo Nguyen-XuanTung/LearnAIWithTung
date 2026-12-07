@@ -1,0 +1,252 @@
+{
+  "id": "kag-01",
+  "slug": "kaggle-workflow-cv-oof",
+  "course": "kaggle-applied",
+  "order": 1,
+  "title": "Quy trình Kaggle: Đọc đề, Metric, Baseline và CV/OOF hợp lệ",
+  "englishTitle": "Kaggle Workflow, Metric & CV/OOF",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 14,
+  "prerequisites": [
+    "ml-14",
+    "ml-18",
+    "ev-03"
+  ],
+  "tags": [
+    "kaggle",
+    "cv-oof",
+    "baseline",
+    "metric"
+  ],
+  "sources": [
+    "sklearn",
+    "gbdt-docs"
+  ],
+  "libraries": [
+    "pandas",
+    "scikit-learn",
+    "lightgbm"
+  ],
+  "objectives": [
+    "Phân tích kỹ đề bài, metric chấm điểm và cấu trúc ID/thời gian/nhóm của tập test trước khi code.",
+    "Thiết lập chiến lược CV khớp hoàn toàn phân bố test và lưu dự đoán OOF chuẩn chỉnh.",
+    "Tuyệt đối không dùng nhãn test, không leaderboard probing hay rò rỉ dữ liệu."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "tiers": {
+    "quick": "## Bài toán thực tế\n\nTrong các cuộc thi dữ liệu bảng (như Kaggle Tabular Playground hay bài toán nội bộ doanh nghiệp mô phỏng cuộc thi), người mới thường mở notebook lên là huấn luyện ngay LightGBM rồi chia ngẫu nhiên một lần `train_test_split`, hoặc nộp nhãn cứng `0/1` thay cho xác suất trong cuộc thi chấm điểm bằng `ROC-AUC` hay `LogLoss`. Hệ quả là điểm CV nội bộ không phản ánh đúng bảng xếp hạng Public/Private Leaderboard: thay đổi nhỏ cũng không biết có thật sự tốt hơn không, hoặc mô hình bị tụt hạng nặng khi chuyển sang tập kiểm tra ẩn nhãn. Bài học này chuẩn hóa bước khởi động bắt buộc trước mọi thử nghiệm phức tạp: đọc kỹ đề bài, căn chỉnh đúng **Metric** mục tiêu, chọn chiến lược **Cross-Validation (CV)** khớp cấu trúc tập Test, dựng thang Baseline và lưu chuẩn dự đoán **Out-of-Fold (OOF)**.\n\n## Lý thuyết đủ dùng\n\nQuy trình khởi động chuẩn cho một bài toán thi đấu dữ liệu bảng dựa trên ba nguyên tắc cốt lõi:\n\n1. **Đọc đề bài và căn chỉnh đúng Metric mục tiêu:**\n   - **Metric xếp hạng / xác suất (`ROC-AUC`, `PR-AUC`, `LogLoss`):** Bắt buộc xuất xác suất liên tục từ `predict_proba(...)[:, 1]`. Nếu nộp nhãn rời rạc `0/1` (`predict()`), đồ thị ROC mất toàn bộ độ phân giải ngưỡng và `LogLoss` bị phạt nặng gần vô cực ở các ca đoán sai tự tin.\n   - **Metric phân loại cứng (`Accuracy`, `F1`, `MCC`):** Vẫn huấn luyện để lấy xác suất sạch trên OOF trước, rồi mới tối ưu ngưỡng cắt $\\tau^*$ trên OOF theo đúng metric chấm điểm.\n2. **Chọn chiến lược CV phản ánh đúng cách ban tổ chức tách tập Test:**\n   - Dữ liệu bảng độc lập từng dòng: dùng `StratifiedKFold` (phân loại) hoặc `KFold` (hồi quy).\n   - Có thực thể lặp lại (`user_id`, `patient_id`, `store_id`) chia tách giữa Train và Test: bắt buộc dùng `GroupKFold` hoặc `StratifiedGroupKFold`. Nếu dùng `StratifiedKFold` thông thường, các dòng cùng một khách hàng rơi vào cả Train và Validation tạo rò rỉ nhóm (group leakage), khiến CV cao ảo.\n   - Dự báo tương lai theo ngày/tháng: bắt buộc dùng `TimeSeriesSplit` hoặc Walk-Forward (`ts-01`).\n3. **Dự đoán Out-of-Fold (OOF) và Test Averaging:**\n   - Trong `K`-fold CV trên tập `Dev` có $n$ mẫu, tại fold thứ $k$ ta fit toàn bộ `Pipeline` (Imputer, Scaler, Encoder, Model) **chỉ trên tập train của fold $k$**, dự đoán xác suất cho phần validation để điền vào mảng `oof_probs` kích thước `(n,)` và cộng dồn $\\frac{1}{K} \\hat{p}_{\\text{test}}^{(k)}$ cho tập `Test`:\n\n$$\n\\hat{p}_{\\text{test}} = \\frac{1}{K} \\sum_{k=1}^{K} \\hat{p}_{\\text{test}}^{(k)}, \\qquad \\text{Score}_{\\text{OOF}} = \\mathcal{M}\\big(y_{\\text{dev}}, \\text{oof\\_probs}\\big)\n$$\n\n   - Tính metric trực tiếp trên toàn vector `oof_probs` ổn định hơn nhiều so với trung bình từng fold khi metric phi tuyến (như `ROC-AUC`, `PR-AUC`, hoặc tập validation từng fold nhỏ).\n\n![Sơ đồ quy trình Kaggle: Đọc đề, căn chỉnh Metric, chọn CV hợp lệ và lưu OOF](/diagrams/kag-01.svg)\n\n**Quan sát hình:** Khối 1 minh họa cách kiểm tra phân phối `Dev` vs `Test` và cái bẫy mất `0.128` điểm `ROC-AUC` khi nộp nhãn `0/1` thay cho xác suất liên tục. Khối 2 tóm tắt bản đồ chọn CV (`StratifiedKFold`, `GroupKFold`, `TimeSeriesSplit`) cùng bằng chứng rò rỉ nhóm (`0.9776` ảo so với `0.8450` trung thực). Khối 3 trình bày cách lưu vector `oof_probs` và trung bình 5 fold cho tập Test.\n\n**Khi nào dùng và giới hạn:**\n- **Nên dùng:** Áp dụng cho 100% dự án ML có bảng dữ liệu cố định và tập Test ẩn nhãn.\n- **Hạn chế:** OOF chỉ trung thực khi mọi phép biến đổi có học tham số (`SimpleImputer`, `StandardScaler`, `TargetEncoder`) đều nằm bên trong vòng lặp CV (trong `Pipeline`), và tuyệt đối không dùng thông tin tập `Test` (leaderboard probing hay chỉnh tham số theo điểm Test).\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc CSV, soi missing value, kiểm tra phân phối cột và xuất file dự đoán | `pd.read_csv`, `DataFrame.isna()`, `iloc` | Đường dẫn CSV -> `DataFrame` sạch | Dùng `.iloc[train_idx]` trong CV thay vì cắt theo index gốc chưa reset gây lệch vị trí | `Polars` khi bảng vượt vài triệu dòng |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/cross_validation.html)) | Tách CV phân tầng/nhóm, đóng gói `Pipeline`, dựng baseline và tính metric | `StratifiedKFold`, `GroupKFold`, `Pipeline`, `DummyClassifier`, `roc_auc_score`, `log_loss` | `(X_dev, y_dev)` -> `oof_probs`, `test_probs` | Truyền nhầm `predict()` thay `predict_proba()[:, 1]` vào `roc_auc_score`; quên `shuffle=True` trong `StratifiedKFold` | `StratifiedGroupKFold` khi vừa mất cân bằng vừa có nhóm |\n| `lightgbm` ([tài liệu](https://lightgbm.readthedocs.io/)) | Mô hình GBDT chuẩn nhanh cho dữ liệu bảng sau khi đã có baseline tuyến tính | `LGBMClassifier` | Ma trận đặc trưng đã encode -> xác suất churn | Để `num_leaves=31, n_estimators=100` mặc định dễ overfit trên bảng nhỏ 640 dòng | `XGBClassifier`, `CatBoostClassifier` |\n\n## Workflow thực tế\n\n1. **Kiểm tra đề bài và đối chiếu cấu trúc dữ liệu:** Đọc `shape`, cột bị thiếu (`usage_gb`), tỷ lệ nhãn mục tiêu và đối chiếu miền giá trị giữa tập có nhãn (`Dev`) và tập ẩn nhãn (`Test`).\n2. **Chốt đúng hàm chấm điểm (Evaluation Metric):** Xác định bài toán chấm theo `ROC-AUC`, `LogLoss`, `PR-AUC` hay `RMSE` để giữ đầu ra dạng xác suất liên tục hoặc chuyển đổi thang đo phù hợp.\n3. **Đóng băng tập Holdout / Chọn bộ tách CV khớp thực tế:** Tách `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` nếu các dòng độc lập, hoặc `GroupKFold` / `TimeSeriesSplit` nếu có thực thể lặp lại hoặc trục thời gian.\n4. **Dựng thang Baseline từ `Dummy` đến `LogisticRegression` và `LightGBM`:** Chạy mọi ứng viên trên cùng một `Pipeline` (`ColumnTransformer` nằm trong mỗi fold) và cùng bộ chỉ số CV.\n5. **Lưu vector OOF và kiểm tra toàn vẹn đầu ra:** Kiểm tra `oof_probs.shape == (len(X_dev),)`, không có `NaN`/`Inf`, xác suất nằm trong `[0, 1]`, đồng thời ghi nhận trung bình `test_probs` qua 5 fold.",
+    "summary": "## Tổng kết nhanh\n\n- Luôn kiểm tra cấu trúc Train vs Test và chốt hàm metric trước khi viết bất kỳ dòng code mô hình nào.\n- Chọn chiến lược CV (`StratifiedKFold`, `GroupKFold`, `TimeSeriesSplit`) phản ánh chính xác cách dữ liệu Test được tạo ra ngoài thực tế.\n- Với các metric dựa trên xếp hạng hoặc xác suất (`ROC-AUC`, `LogLoss`), luôn xuất `predict_proba()[:, 1]` thay vì nhãn cứng `0/1`.\n- Lưu đầy đủ dự đoán Out-of-Fold (`oof_probs`) và trung bình dự đoán `Test` qua các fold làm nền tảng cho Feature Engineering và Ensemble ở bước sau.\n- Mọi bước tiền xử lý (`SimpleImputer`, `StandardScaler`, `OneHotEncoder`) phải fit lại riêng trong từng fold CV để giữ điểm OOF trung thực.",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode hoàn chỉnh tại `examples/kaggle-applied/kag-01.py` chạy quy trình Kaggle chuẩn trên `datasets/telecom_churn.csv` (`800` khách hàng) gồm bốn khối chính:\n\n1. **Khối chuẩn bị và Pipeline sạch (`load_competition_split`, `build_model_pipeline`):** Tách `80% Dev` (`640` mẫu) và `20% Test` (`160` mẫu) theo `stratify=y` để giả lập cuộc thi có tập Test giữ kín. Toàn bộ xử lý thiếu (`SimpleImputer`), chuẩn hóa (`StandardScaler`) và mã hóa (`OneHotEncoder(handle_unknown=\"ignore\")`) được đóng gói trong `Pipeline` để không rò rỉ thống kê giữa các fold.\n2. **Khối chạy 5-fold Stratified OOF (`run_stratified_oof`):** Vòng lặp đi qua `5` fold, chỉ fit trên `X_dev.iloc[train_idx]`, ghi xác suất validation vào đúng chỉ số `oof_probs[val_idx]` và cộng dồn `test_probs += ... / n_splits`, đồng thời tính cả điểm OOF tổng hợp lẫn trung bình và độ lệch chuẩn từng fold.\n3. **Khối đối chứng căn chỉnh Metric (`demonstrate_metric_alignment`):** So sánh ba dạng đầu ra từ cùng một mô hình `LightGBM`: dự đoán hằng số tỷ lệ nền (`prior`), nhãn nhị phân cứng `0/1`, và xác suất liên tục `predict_proba`.\n4. **Khối phát hiện Group Leakage (`demonstrate_group_cv_trap`):** Giả lập tình huống mỗi khách hàng có `3` bản ghi nhật ký gần giống nhau, sau đó chạy cùng `LightGBM` qua `StratifiedKFold` (tách nhầm bản ghi của cùng khách hàng sang hai phía) và `GroupKFold` (khóa toàn bộ bản ghi của một khách hàng nằm gọn một bên).\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/kaggle-applied/kag-01.py` trên `datasets/telecom_churn.csv`, đầu ra thực tế xác nhận rõ từng nguyên tắc:\n\n1. **Phân phối Dev và Test cân bằng:** Tổng dữ liệu có `(800, 8)` với `15` ô thiếu ở `usage_gb`; tỷ lệ rời mạng là `26.56%` trên `Dev` (`640` mẫu) và `26.25%` trên `Test` (`160` mẫu).\n2. **Thang đo Baseline trên 5-fold OOF (`Dev`):**\n   - `Dummy(prior)`: `OOF AUC = 0.5000`, `OOF LogLoss = 0.5789` (mốc sàn ngẫu nhiên).\n   - `LogisticRegression` (trong `Pipeline`): `OOF AUC = 0.8394` (fold `0.8393 +- 0.0333`), `OOF LogLoss = 0.4261`, `Test Avg AUC = 0.8438`.\n   - `LightGBM`: `OOF AUC = 0.8041` (fold `0.8040 +- 0.0480`), `OOF LogLoss = 0.4651`, `Test Avg AUC = 0.8656`.\n   - **Quan sát quan trọng:** Trên tập `Dev` chỉ có `640` dòng với độ lệch chuẩn từng fold tới `0.0480`, `LogisticRegression` thực tế ổn định và cho `OOF AUC` lẫn `OOF LogLoss` tốt hơn `LightGBM` mặc định. Nếu chỉ nhìn một lần chia đơn lẻ trên `160` mẫu `Test` (`0.8656` vs `0.8438`), người mới rất dễ kết luận vội vàng về mô hình thắng cuộc. Đây là lý do phải tin vào điểm `OOF` đa fold thay vì biến động ngẫu nhiên của một tập nhỏ.\n3. **Hậu quả nộp sai định dạng Metric:** Cùng một mảng xác suất `LightGBM`, giữ nguyên `predict_proba` đạt `ROC-AUC = 0.8041` và `LogLoss = 0.4651`. Nếu cắt thành `0/1` trước khi nộp, `Accuracy` vẫn giữ nguyên `0.7781`, nhưng `ROC-AUC` tụt ngay xuống `0.6762` (mất `0.1279`) và `LogLoss` vọt lên `3.0653` (gấp gần `7` lần).\n4. **Bẫy Group Leakage:** Khi mỗi khách hàng lặp lại `3` lần, `StratifiedKFold` cho `AUC = 0.9776` đầy ảo giác vì mô hình ghi nhớ khách hàng đã gặp trong Train fold; chuyển sang `GroupKFold` lập tức kéo `AUC` về mức trung thực `0.8450`.\n\n## AI Coding Practice\n\nKhi nhờ AI thiết lập bộ khung baseline và CV cho một cuộc thi mới, hãy chỉ định rõ cấu trúc CV, định dạng OOF và hàm metric:\n\n```text\nTôi có bài toán phân loại nhị phân trên datasets/telecom_churn.csv (cột nhãn churn, có missing ở usage_gb).\nHãy viết script Python dùng scikit-learn và lightgbm:\n1. Tách 80% Dev và 20% Test có stratify=y, random_state=42.\n2. Đóng gói SimpleImputer, StandardScaler và OneHotEncoder(handle_unknown=\"ignore\") vào Pipeline.\n3. Chạy 5-fold StratifiedKFold trên Dev để lưu đầy đủ vector oof_probs (shape (len(X_dev),)) và tính trung bình test_probs qua 5 fold.\n4. So sánh DummyClassifier(strategy=\"prior\"), LogisticRegression và LGBMClassifier theo OOF ROC-AUC và OOF LogLoss; kiểm tra assert không có NaN trong oof_probs và test_probs.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `Pipeline` tiền xử lý có được khởi tạo và `.fit()` lại độc lập trong từng vòng lặp fold CV hay không?\n- [ ] Code có truyền `predict_proba(...)[:, 1]` (thay vì `predict(...)`) vào `roc_auc_score` và `log_loss` không?\n- [ ] Khi dữ liệu có cột nhóm (`group_id`) hoặc cột thời gian (`date`), AI có đổi `StratifiedKFold` sang `GroupKFold` hoặc `TimeSeriesSplit` không?\n- [ ] Vector `oof_probs` có được kiểm tra đầy đủ kích thước và không còn phần tử bằng `0` chưa điền do lỗi index không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nVì sao trong thực tế thi đấu người ta ưu tiên tính metric trên toàn bộ vector `oof_probs` gộp lại thay vì chỉ lấy trung bình $\\frac{1}{K}\\sum_{k=1}^{K} \\text{AUC}_k$ của từng fold? Đối với các metric không tuyến tính hoặc phụ thuộc thứ hạng toàn cục như `ROC-AUC`, `PR-AUC` hay `F1`, việc xếp hạng chỉ các mẫu trong `1/K` dữ liệu có phương sai lớn hơn khi số ca dương tính ở từng fold ít, và các ngưỡng phân bố xác suất giữa các fold có thể hơi lệch nhau về thang hiệu chuẩn (`calibration`). Tính trực tiếp trên vector `oof_probs` vừa đo độ nhất quán xếp hạng xuyên suốt cả `K` mô hình con, vừa là đầu vào trực tiếp để tối ưu ngưỡng cắt $\\tau^*$ hay huấn luyện tầng `Meta-Stacking` ở bài `kag-02`.\n\nNgoài ra, nguyên tắc bất biến của Kaggle là **CV là chiếc la bàn duy nhất**: Public Leaderboard thường chỉ chấm trên một phần nhỏ tập Test (ví dụ 20% đến 30% Test). Việc thay đổi tham số chỉ để nhích Public Leaderboard lên thêm `0.001` nhưng làm OOF CV đi xuống gần như chắc chắn dẫn tới hiện tượng tụt hạng mạnh (shake-up) khi Private Leaderboard được mở ra.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *3.1 Cross-validation: evaluating estimator performance* (`StratifiedKFold`, `GroupKFold`, `TimeSeriesSplit`) và *Pipelines and composite estimators*.\n- LightGBM Documentation (`gbdt-docs`), *Parameters Tuning* và *Python API (`LGBMClassifier`)*."
+  },
+  "tierHeadings": {
+    "quick": [
+      {
+        "level": 2,
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
+      }
+    ],
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      }
+    ],
+    "deep": [
+      {
+        "level": 2,
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
+      }
+    ]
+  },
+  "readingStats": {
+    "quickWords": 1021,
+    "summaryWords": 122,
+    "practiceWords": 662,
+    "deepWords": 246,
+    "defaultWords": 1143,
+    "totalWords": 2051,
+    "quickMinutes": 8,
+    "practiceMinutes": 12,
+    "deepMinutes": 3
+  },
+  "diagramUrl": "diagrams/kag-01.svg",
+  "quizzes": [
+    {
+      "id": "kag-01-q1",
+      "type": "single_choice",
+      "question": "Trong cuộc thi Kaggle chấm điểm theo `ROC-AUC` hoặc `LogLoss`, điều gì xảy ra nếu bạn nộp nhãn rời rạc `0/1` từ `model.predict(X_test)` thay vì xác suất `model.predict_proba(X_test)[:, 1]`?",
+      "options": [
+        "Điểm `ROC-AUC` tụt mạnh (như `0.8041 -> 0.6762`) và `LogLoss` tăng vọt (như `0.4651 -> 3.0653`) do mất hoàn toàn thông tin xếp hạng xác suất",
+        "`ROC-AUC` không đổi còn `LogLoss` giảm xuống một nửa",
+        "Hàm chấm điểm tự động chuẩn hóa ngược lại thành xác suất liên tục",
+        "`Accuracy` giảm về `0.0` ngay lập tức"
+      ],
+      "correctAnswer": 0,
+      "explanation": "`ROC-AUC` đánh giá thứ tự xếp hạng trên toàn bộ ngưỡng quyết định và `LogLoss` phạt rất nặng các dự đoán xác suất cứng `0` hoặc `1` sai. Luôn dùng `predict_proba(...)[:, 1]` cho các metric xác suất/xếp hạng."
+    },
+    {
+      "id": "kag-01-q2",
+      "type": "single_choice",
+      "question": "Khi kiểm tra dữ liệu một cuộc thi dự đoán rủi ro người dùng, bạn phát hiện mỗi `user_id` xuất hiện từ 3 đến 5 dòng trong `train.csv` và toàn bộ các `user_id` trong `test.csv` đều là người dùng hoàn toàn mới. Chiến lược CV nào là đúng nhất?",
+      "options": [
+        "`KFold(n_splits=5, shuffle=True)` để trộn đều các dòng",
+        "`GroupKFold` (hoặc `StratifiedGroupKFold`) theo `user_id` để các dòng cùng một người không bao giờ rơi vào cả Train và Validation",
+        "`StratifiedKFold(n_splits=5, shuffle=True)` để cân bằng tỷ lệ nhãn",
+        "Chia ngẫu nhiên `train_test_split(test_size=0.2)` một lần duy nhất"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Nếu dùng `StratifiedKFold` khi các bản ghi cùng `user_id` lặp lại, mô hình sẽ học thuộc đặc điểm từng người ở Train và cho điểm Validation cao ảo (như `0.9776` so với `0.8450` trung thực trên `GroupKFold`)."
+    },
+    {
+      "id": "kag-01-q3",
+      "type": "true_false",
+      "question": "Để tối đa hóa điểm `ROC-AUC` trên tập Test của cuộc thi, ta nên dùng vòng lặp thử tinh chỉnh siêu tham số trực tiếp dựa trên điểm Public Leaderboard sau mỗi lần nộp bài (leaderboard probing).",
+      "correctAnswer": false,
+      "explanation": "Sai. Public Leaderboard thường chỉ chấm trên một phần nhỏ tập Test; chỉnh tham số chạy theo Public Leaderboard gây rò rỉ gián tiếp và dễ tụt hạng mạnh (shake-up) khi Private Leaderboard được mở."
+    },
+    {
+      "id": "kag-01-q4",
+      "type": "code_output",
+      "question": "Đoạn code sau tính trung bình dự đoán Test qua 3 fold và kiểm tra độ dài vector OOF. Kết quả in ra là gì?\n```python\nimport numpy as np\noof = np.zeros(4)\noof[[0, 2]] = [0.2, 0.8]\noof[[1, 3]] = [0.4, 0.6]\ntest_preds = (np.array([0.3, 0.7]) + np.array([0.5, 0.9])) / 2.0\nprint(round(float(oof.mean()), 2), round(float(test_preds[1]), 2))\n```",
+      "options": [
+        "0.5 0.9",
+        "0.25 0.7",
+        "0.5 0.8",
+        "0.4 0.8"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Vector `oof` có giá trị `[0.2, 0.4, 0.8, 0.6]` nên trung bình bằng `0.5`; trung bình hai fold tại phần tử thứ 2 là `(0.7 + 0.9) / 2 = 0.8`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "kag-01-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm tra chiến lược CV và định dạng dự đoán Kaggle",
+      "dataset": "Cấu hình pipeline thi đấu dữ liệu bảng có cột user_id lặp lại",
+      "prompt": "Đọc đoạn mô tả pipeline dưới đây và trả về dictionary `audit_kaggle_setup()` gồm 4 khóa:\n1. `'cv_strategy'`: Chiến lược CV cần dùng khi một `user_id` có nhiều dòng và Test là tập người dùng mới (`'GroupKFold'` hay `'KFold'`).\n2. `'output_method'`: Phương thức cần gọi khi cuộc thi chấm theo `ROC-AUC` (`'predict'` hay `'predict_proba'`).\n3. `'leakage_safe'`: Bool cho biết có an toàn không nếu `SimpleImputer` và `StandardScaler` đặt trong `Pipeline` fit riêng mỗi fold.\n4. `'test_blend_rule'`: Chuỗi `'average_fold_probabilities'` mô tả cách gộp dự đoán Test qua K fold.",
+      "starterCode": "# Cấu hình bài toán: Mỗi user_id có nhiều giao dịch, tập Test gồm các user_id mới.\n# Metric cuộc thi: ROC-AUC. Tiền xử lý đặt trong sklearn.pipeline.Pipeline.\n\ndef audit_kaggle_setup() -> dict[str, object]:\n    # Điền câu trả lời chính xác\n    return {\n        \"cv_strategy\": \"\",\n        \"output_method\": \"\",\n        \"leakage_safe\": None,\n        \"test_blend_rule\": \"\",\n    }\n\nprint(audit_kaggle_setup())",
+      "sampleInput": "Bài toán có user_id lặp lại, metric ROC-AUC, Pipeline tiền xử lý trong fold",
+      "sampleOutput": "{'cv_strategy': 'GroupKFold', 'output_method': 'predict_proba', 'leakage_safe': True, 'test_blend_rule': 'average_fold_probabilities'}",
+      "hints": [
+        "Khi cùng một thực thể (`user_id`) xuất hiện ở nhiều dòng, bắt buộc nhóm theo `user_id` bằng `GroupKFold`.",
+        "Metric `ROC-AUC` yêu cầu xác suất liên tục từ `predict_proba`.",
+        "Đặt mọi bước fit tham số trong `Pipeline` bên trong vòng lặp fold giúp tránh data leakage."
+      ],
+      "solution": "def audit_kaggle_setup() -> dict[str, object]:\n    return {\n        \"cv_strategy\": \"GroupKFold\",\n        \"output_method\": \"predict_proba\",\n        \"leakage_safe\": True,\n        \"test_blend_rule\": \"average_fold_probabilities\",\n    }",
+      "explanation": "Dùng `GroupKFold` ngăn chặn các giao dịch của cùng một `user_id` rò rỉ giữa Train và Validation, `predict_proba` giữ nguyên thứ tự xếp hạng cho `ROC-AUC`, và trung bình xác suất K fold trên Test làm giảm phương sai dự đoán.",
+      "rubric": [
+        "Chọn đúng chiến lược `GroupKFold` khi có thực thể lặp lại.",
+        "Chọn đúng `predict_proba` cho metric xếp hạng `ROC-AUC`."
+      ]
+    },
+    {
+      "id": "kag-01-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Thu thập vector OOF và trung bình dự đoán Test qua 5 fold",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Hoàn thiện hàm `compute_oof_and_test_probs(df)` trên `telecom_churn.csv`: tách `80% Dev / 20% Test` (`stratify=y, random_state=42`), chạy `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` với `LogisticRegression(max_iter=1000, random_state=42)` trong `Pipeline`, lưu đầy đủ `oof` trên `Dev` và trung bình xác suất `test_pred` qua 5 fold. Trả về `oof_auc`, `oof_logloss` và `test_avg_auc` làm tròn 4 chữ số.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import log_loss, roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef compute_oof_and_test_probs(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code để lưu oof và test_pred trung bình qua 5 fold\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compute_oof_and_test_probs(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'oof_auc': 0.8394, 'oof_logloss': 0.4261, 'test_avg_auc': 0.8438}",
+      "hints": [
+        "Nhớ gọi `.reset_index(drop=True)` sau `train_test_split` để `X_dev.iloc[tr]` khớp chỉ số vị trí.",
+        "Gán `oof[va] = pipe.predict_proba(X_dev.iloc[va])[:, 1]` và cộng dồn `test_pred += pipe.predict_proba(X_test)[:, 1] / 5.0`.",
+        "Tính `roc_auc_score(y_dev, oof)` và `log_loss(y_dev, oof)` trên toàn vector `oof` sau vòng lặp."
+      ],
+      "solution": "def compute_oof_and_test_probs(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].to_numpy(dtype=np.int64)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)\n    X_dev, X_test = X_dev.reset_index(drop=True), X_test.reset_index(drop=True)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)\n    oof = np.zeros(len(X_dev), dtype=np.float64)\n    test_pred = np.zeros(len(X_test), dtype=np.float64)\n    for tr, va in skf.split(X_dev, y_dev):\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=SEED))]).fit(X_dev.iloc[tr], y_dev[tr])\n        oof[va] = pipe.predict_proba(X_dev.iloc[va])[:, 1]\n        test_pred += pipe.predict_proba(X_test)[:, 1] / 5.0\n    return {\n        \"oof_auc\": round(float(roc_auc_score(y_dev, oof)), 4),\n        \"oof_logloss\": round(float(log_loss(y_dev, oof)), 4),\n        \"test_avg_auc\": round(float(roc_auc_score(y_test, test_pred)), 4),\n    }",
+      "explanation": "Việc fit Pipeline độc lập trong từng fold của `StratifiedKFold` giữ vector `oof` sạch hoàn toàn (`OOF AUC = 0.8394`), đồng thời trung bình xác suất 5 mô hình con cho `Test AUC = 0.8438`.",
+      "rubric": [
+        "Lưu đúng dự đoán từng validation fold vào mảng `oof` không bỏ sót.",
+        "Trung bình xác suất `Test` qua đúng `5` fold và dùng `predict_proba`."
+      ]
+    },
+    {
+      "id": "kag-01-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi fit tiền xử lý ngoài fold và truyền nhãn cứng vào AUC",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code mẫu dưới đây mắc hai lỗi kinh điển: (1) fit `SimpleImputer` và `StandardScaler` trên toàn bộ `X` trước khi chia `StratifiedKFold`, và (2) dùng `pipe.predict(...)` (nhãn `0/1`) thay cho `predict_proba(...)[:, 1]` để tính `roc_auc_score` và `log_loss`. Hãy viết lại hàm `fix_leaky_metric_and_cv(df)` hoàn toàn sạch lỗi trên toàn bộ `telecom_churn.csv` (5-fold `StratifiedKFold`, `random_state=42`) và trả về `clean_oof_auc`, `clean_oof_logloss`, `clean_oof_acc`.",
+      "starterCode": "# CẢNH BÁO: CODE MẪU CÓ LỖI LEAKAGE VÀ SAI METRIC\nimport numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, log_loss, roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef fix_leaky_metric_and_cv(df: pd.DataFrame) -> dict[str, float]:\n    # Sửa lỗi: đưa ColumnTransformer vào trong Pipeline mỗi fold và dùng predict_proba\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fix_leaky_metric_and_cv(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'clean_oof_auc': 0.8388, 'clean_oof_logloss': 0.4269, 'clean_oof_acc': 0.7887}",
+      "hints": [
+        "Đặt `ColumnTransformer` bên trong `Pipeline` và gọi `pipe.fit(X.iloc[tr], y[tr])` ở từng vòng lặp fold.",
+        "Thay `pipe.predict(...)` bằng `pipe.predict_proba(X.iloc[va])[:, 1]`.",
+        "Tính `clean_oof_acc` bằng `(oof >= 0.5).astype(int)`."
+      ],
+      "solution": "def fix_leaky_metric_and_cv(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].to_numpy(dtype=np.int64)\n    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    oof = np.zeros(len(X), dtype=np.float64)\n    for tr, va in skf.split(X, y):\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=SEED))]).fit(X.iloc[tr], y[tr])\n        oof[va] = pipe.predict_proba(X.iloc[va])[:, 1]\n    return {\n        \"clean_oof_auc\": round(float(roc_auc_score(y, oof)), 4),\n        \"clean_oof_logloss\": round(float(log_loss(y, oof)), 4),\n        \"clean_oof_acc\": round(float(accuracy_score(y, (oof >= 0.5).astype(int))), 4),\n    }",
+      "explanation": "Khi chuyển tiền xử lý vào trong từng fold và lấy xác suất `predict_proba`, cả `OOF AUC = 0.8388` lẫn `LogLoss = 0.4269` đều phản ánh đúng năng lực tổng quát hóa thực tế.",
+      "rubric": [
+        "Fit `ColumnTransformer` riêng trên tập train của từng fold.",
+        "Dùng `predict_proba` cho `roc_auc_score` và `log_loss`."
+      ]
+    },
+    {
+      "id": "kag-01-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh mô hình): Thang Baseline Dummy, LogisticRegression và LightGBM trên 5-fold OOF",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Trên toàn bộ `telecom_churn.csv` với cùng 5-fold `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` và `Pipeline` tiền xử lý sạch, hãy so sánh `DummyClassifier(strategy='prior')`, `LogisticRegression(max_iter=1000, random_state=42)` và `LGBMClassifier(n_estimators=80, learning_rate=0.05, max_depth=4, num_leaves=15, min_child_samples=20, random_state=42, n_jobs=2, verbose=-1)`. Trả về dictionary ánh xạ tên mô hình sang `OOF ROC-AUC` làm tròn 4 chữ số.",
+      "starterCode": "import lightgbm as lgb\nimport numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.dummy import DummyClassifier\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef compare_baselines_oof(df: pd.DataFrame) -> dict[str, float]:\n    # Chạy 5-fold OOF cho Dummy, LogReg và LightGBM\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compare_baselines_oof(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'Dummy': 0.4961, 'LogReg': 0.8388, 'LightGBM': 0.8184}",
+      "hints": [
+        "Dùng chung đối tượng `skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` cho cả 3 mô hình.",
+        "Khởi tạo lại `Pipeline` mới trong từng fold để không tái sử dụng trọng số cũ.",
+        "Tính `roc_auc_score(y, oof)` sau khi điền đủ 5 validation fold."
+      ],
+      "solution": "def compare_baselines_oof(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].to_numpy(dtype=np.int64)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)\n    models = {\n        \"Dummy\": lambda: DummyClassifier(strategy=\"prior\"),\n        \"LogReg\": lambda: LogisticRegression(max_iter=1000, random_state=SEED),\n        \"LightGBM\": lambda: lgb.LGBMClassifier(n_estimators=80, learning_rate=0.05, max_depth=4, num_leaves=15, min_child_samples=20, random_state=SEED, n_jobs=2, verbose=-1),\n    }\n    out = {}\n    for name, factory in models.items():\n        oof = np.zeros(len(X), dtype=np.float64)\n        for tr, va in skf.split(X, y):\n            prep = ColumnTransformer([\n                (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n                (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n            ])\n            pipe = Pipeline([(\"prep\", prep), (\"clf\", factory())]).fit(X.iloc[tr], y[tr])\n            oof[va] = pipe.predict_proba(X.iloc[va])[:, 1]\n        out[name] = round(float(roc_auc_score(y, oof)), 4)\n    return out",
+      "explanation": "Trên `800` dòng dữ liệu bảng viễn thông có tín hiệu tuyến tính mạnh, `LogisticRegression` (`0.8388`) vượt qua `LightGBM` mặc định (`0.8184`) và bỏ xa `Dummy` (`0.4961`), khẳng định tầm quan trọng của việc luôn dựng baseline tuyến tính trước.",
+      "rubric": [
+        "So sánh công bằng cả 3 mô hình trên cùng 5 fold.",
+        "Tính chính xác OOF ROC-AUC trên toàn vector `oof`."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

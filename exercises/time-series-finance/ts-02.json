@@ -1,0 +1,135 @@
+{
+  "lessonId": "ts-02",
+  "quizzes": [
+    {
+      "id": "ts-02-q1",
+      "type": "single_choice",
+      "question": "Vì sao khi huấn luyện trực tiếp `LGBMRegressor` để dự đoán mức doanh số `sales` trên một chuỗi có xu hướng tăng liên tục vượt mức đỉnh lịch sử (`Train max = 203.87`, `Test max = 223.93`), mô hình lại đạt sai số lớn?",
+      "options": [
+        "Vì LightGBM chỉ hỗ trợ biến phân loại không nhận biến số",
+        "Vì `learning_rate=0.05` làm mô hình dừng sớm trước khi học xong mùa vụ",
+        "Vì LightGBM tự động gọi `StandardScaler` lên biến mục tiêu",
+        "Vì mô hình cây chỉ trả về trung bình các giá trị ở nút lá tập Train nên không thể ngoại suy vượt quá `max(y_train)`"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Cây quyết định và GBDT phân hoạch không gian thành các vùng hằng số nên đầu ra luôn nằm trong `[min(y_train), max(y_train)]`. Để ngoại suy trend bằng cây, cần dự đoán sai phân `y_t - y_{t-1}` hoặc khử xu hướng tuyến tính trước."
+    },
+    {
+      "id": "ts-02-q2",
+      "type": "single_choice",
+      "question": "Trong `SARIMAX(train['sales'], exog=train[['promo', 'is_holiday', 'temperature_c']], order=(0,1,1), seasonal_order=(0,1,1,7))`, tham số `s = 7` và `exog` đóng vai trò gì?",
+      "options": [
+        "`s = 7` lặp lại chu kỳ mùa vụ 7 ngày trong tuần, còn `exog` đưa tác động của khuyến mãi, ngày lễ và nhiệt độ vào mô hình",
+        "`s = 7` là số fold của Cross-Validation, còn `exog` là danh sách biến mục tiêu",
+        "`s = 7` giới hạn số lần lặp MLE tối đa bằng 7",
+        "`exog` chỉ dùng cho tập Train và không cần truyền khi gọi `.forecast()`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Dữ liệu bán lẻ theo ngày có chu kỳ 7 ngày (`s = 7`). `SARIMAX` khác `ExponentialSmoothing` chuẩn ở khả năng kết hợp trực tiếp biến ngoại sinh `exog` ở cả bước `fit` lẫn `forecast`."
+    },
+    {
+      "id": "ts-02-q3",
+      "type": "true_false",
+      "question": "Trên kiểm định Augmented Dickey-Fuller (`adfuller`), khi `p-value = 0.6307` (> 0.05) ở chuỗi gốc và giảm xuống `0.0000` sau khi lấy sai phân bậc 1 (`diff()`), điều đó chứng tỏ chuỗi gốc chưa dừng và trở nên dừng sau sai phân bậc 1.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Giả thuyết H0 của `adfuller` là chuỗi có nghiệm đơn vị (không dừng). `p-value > 0.05` chưa bác bỏ H0, còn `p-value < 0.05` sau `diff(1)` xác nhận chuỗi sai phân đã dừng."
+    },
+    {
+      "id": "ts-02-q4",
+      "type": "code_output",
+      "question": "Nếu dùng LightGBM dự đoán sai phân thay đổi theo ngày `dy_hat = 2.5` tại ngày `t`, và doanh số ngày hôm qua là `lag_1 = 210.0`, đoạn code khôi phục dự báo mức `y_hat` dưới đây in ra kết quả nào?\n```python\nlag_1 = 210.0\ndy_hat = 2.5\ny_hat = lag_1 + dy_hat\nprint(round(y_hat, 1))\n```",
+      "options": [
+        "207.5",
+        "212.5",
+        "2.5",
+        "210.0"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Khi dự đoán `delta_y = y_t - y_{t-1}`, ta cộng lại điểm neo `y_{t-1}` (`lag_1 = 210.0`) với mức tăng dự báo `dy_hat = 2.5` để thu được `212.5`, cho phép mô hình cây vượt qua đỉnh lịch sử."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ts-02-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích kiểm định dừng, SARIMAX ngoại sinh và giới hạn ngoại suy của cây",
+      "dataset": "datasets/retail_sales_daily.csv",
+      "prompt": "Đọc đoạn code so sánh mô hình dự báo chuỗi thời gian dưới đây và điền 4 khóa vào `analyze_forecast_limitations()`:\n1. `'stationarity_test'`: Tên hàm kiểm định tính dừng được gọi (`'adfuller'`).\n2. `'sarimax_uses_exog'`: Bool cho biết SARIMAX có dùng biến ngoại sinh khi dự báo không.\n3. `'tree_extrapolates_linear_trend'`: Bool cho biết `LGBMRegressor` dự đoán trực tiếp `y` có tự ngoại suy vượt đỉnh lịch sử được không.\n4. `'tree_fix'`: Chuỗi tóm tắt cách khắc phục cho LightGBM.",
+      "starterCode": "# Đoạn code cần đọc:\n# stat_p = adfuller(df[\"sales\"])[1]\n# sar = SARIMAX(tr[\"sales\"], exog=tr[exog_cols], order=(0,1,1), seasonal_order=(0,1,1,7)).fit(disp=False)\n# pred_sar = sar.forecast(60, exog=te[exog_cols])\n# lgb = LGBMRegressor(n_estimators=120).fit(tr[feats], tr[\"sales\"])\n# pred_lgb = lgb.predict(te[feats])\n\ndef analyze_forecast_limitations() -> dict:\n    return {\n        \"stationarity_test\": \"\",\n        \"sarimax_uses_exog\": None,\n        \"tree_extrapolates_linear_trend\": None,\n        \"tree_fix\": \"\",\n    }\n\nprint(analyze_forecast_limitations())",
+      "sampleInput": "Code chạy adfuller, SARIMAX có exog và LGBMRegressor dự đoán thẳng y",
+      "sampleOutput": "{'stationarity_test': 'adfuller', 'sarimax_uses_exog': True, 'tree_extrapolates_linear_trend': False, 'tree_fix': 'Dự báo sai phân delta_y = y_t - y_{t-1} hoặc khử xu hướng tuyến tính trước khi fit cây.'}",
+      "hints": [
+        "`adfuller` là hàm kiểm định Augmented Dickey-Fuller của `statsmodels`.",
+        "Cây quyết định không ngoại suy vượt `[min(y_train), max(y_train)]` nên trả về `False`."
+      ],
+      "solution": "def analyze_forecast_limitations() -> dict:\n    return {\n        \"stationarity_test\": \"adfuller\",\n        \"sarimax_uses_exog\": True,\n        \"tree_extrapolates_linear_trend\": False,\n        \"tree_fix\": \"Dự báo sai phân delta_y = y_t - y_{t-1} hoặc khử xu hướng tuyến tính trước khi fit cây.\",\n    }",
+      "explanation": "Nắm rõ công cụ kiểm định dừng `adfuller`, cách truyền `exog` vào `SARIMAX` và giới hạn nội tại của mô hình cây giúp chọn kiến trúc đúng cho chuỗi có trend.",
+      "rubric": [
+        "Xác định đúng `adfuller` và vai trò `exog`.",
+        "Nhận diện được cây không ngoại suy được trend tuyến tính và nêu đúng cách sửa."
+      ]
+    },
+    {
+      "id": "ts-02-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Dự báo Holdout bằng Holt-Winters ExponentialSmoothing",
+      "dataset": "datasets/retail_sales_daily.csv",
+      "prompt": "Viết hàm `evaluate_ets_holdout(df_retail, horizon=60)` sắp xếp dữ liệu theo `date`, tách `horizon` ngày cuối cùng làm Test, huấn luyện `ExponentialSmoothing(train_s, trend='add', seasonal='add', seasonal_periods=7)` trên tập Train và trả về `{'ets_mae': ..., 'ets_rmse': ...}` làm tròn 4 chữ số.",
+      "starterCode": "import pandas as pd\nfrom sklearn.metrics import mean_absolute_error, root_mean_squared_error\nfrom statsmodels.tsa.holtwinters import ExponentialSmoothing\n\ndef evaluate_ets_holdout(df_retail: pd.DataFrame, horizon: int = 60) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf_r = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(evaluate_ets_holdout(df_r, horizon=60))",
+      "sampleInput": "datasets/retail_sales_daily.csv (730 dòng, 60 ngày cuối làm holdout)",
+      "sampleOutput": "{'ets_mae': 12.2604, 'ets_rmse': 17.6123}",
+      "hints": [
+        "Gọi `work['date'] = pd.to_datetime(work['date'])` và `work = work.sort_values('date').reset_index(drop=True)`.",
+        "Dùng `work['sales'].iloc[:-horizon]` làm Train và `work['sales'].iloc[-horizon:]` làm Test.",
+        "Dự báo bằng `ets.forecast(horizon).to_numpy()`."
+      ],
+      "solution": "def evaluate_ets_holdout(df_retail: pd.DataFrame, horizon: int = 60) -> dict[str, float]:\n    work = df_retail.copy()\n    work[\"date\"] = pd.to_datetime(work[\"date\"])\n    work = work.sort_values(\"date\").reset_index(drop=True)\n    train_s = work[\"sales\"].iloc[:-horizon]\n    test_s = work[\"sales\"].iloc[-horizon:]\n    ets = ExponentialSmoothing(train_s, trend=\"add\", seasonal=\"add\", seasonal_periods=7).fit()\n    pred = ets.forecast(horizon).to_numpy()\n    return {\n        \"ets_mae\": round(float(mean_absolute_error(test_s, pred)), 4),\n        \"ets_rmse\": round(float(root_mean_squared_error(test_s, pred)), 4),\n    }",
+      "explanation": "Holt-Winters ETS nắm bắt gọn nhẹ xu hướng cộng và chu kỳ 7 ngày (`RMSE = 17.6123`), đánh bại `Seasonal-Naive` dù chưa sử dụng thông tin khuyến mãi.",
+      "rubric": [
+        "Cắt đúng `horizon` ngày cuối theo thứ tự thời gian.",
+        "Khai báo đúng `trend='add'`, `seasonal='add'`, `seasonal_periods=7`."
+      ]
+    },
+    {
+      "id": "ts-02-ex3",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Xây dựng SARIMAX kèm biến ngoại sinh trên retail_sales_daily.csv",
+      "dataset": "datasets/retail_sales_daily.csv",
+      "prompt": "Hãy viết hàm `evaluate_sarimax_exog(df_retail, horizon=60)` để khớp `SARIMAX` với `order=(0, 1, 1)`, `seasonal_order=(0, 1, 1, 7)` và 3 biến ngoại sinh `['promo', 'is_holiday', 'temperature_c']` trên phần Train (`[:-horizon]`), dự báo đúng `horizon` ngày cuối bằng `exog` tương ứng và trả về `sarimax_mae`, `sarimax_rmse` làm tròn 4 chữ số.",
+      "starterCode": "import pandas as pd\nfrom sklearn.metrics import mean_absolute_error, root_mean_squared_error\nfrom statsmodels.tsa.statespace.sarimax import SARIMAX\n\ndef evaluate_sarimax_exog(df_retail: pd.DataFrame, horizon: int = 60) -> dict[str, float]:\n    # Áp dụng SARIMAX kèm biến ngoại sinh tại đây\n    pass\n\ndf_r = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(evaluate_sarimax_exog(df_r, horizon=60))",
+      "sampleInput": "datasets/retail_sales_daily.csv (670 ngày Train, 60 ngày Test)",
+      "sampleOutput": "{'sarimax_mae': 9.0372, 'sarimax_rmse': 11.2108}",
+      "hints": [
+        "Truyền `exog=tr[exog_cols]` vào `SARIMAX(...)` và gọi `.fit(disp=False, maxiter=300)`.",
+        "Khi gọi `.forecast(horizon, exog=te[exog_cols])`, phải truyền đúng 3 cột ngoại sinh của tập Test."
+      ],
+      "solution": "def evaluate_sarimax_exog(df_retail: pd.DataFrame, horizon: int = 60) -> dict[str, float]:\n    work = df_retail.copy()\n    work[\"date\"] = pd.to_datetime(work[\"date\"])\n    work = work.sort_values(\"date\").reset_index(drop=True)\n    exog_cols = [\"promo\", \"is_holiday\", \"temperature_c\"]\n    tr, te = work.iloc[:-horizon], work.iloc[-horizon:]\n    sar = SARIMAX(tr[\"sales\"], exog=tr[exog_cols], order=(0, 1, 1), seasonal_order=(0, 1, 1, 7)).fit(disp=False, maxiter=300)\n    pred = sar.forecast(horizon, exog=te[exog_cols]).to_numpy()\n    return {\n        \"sarimax_mae\": round(float(mean_absolute_error(te[\"sales\"], pred)), 4),\n        \"sarimax_rmse\": round(float(root_mean_squared_error(te[\"sales\"], pred)), 4),\n    }",
+      "explanation": "Nhờ đưa thêm `promo`, `is_holiday`, `temperature_c` vào `SARIMAX(0,1,1)(0,1,1,7)`, RMSE tụt sâu từ `17.6123` (ETS) xuống còn `11.2108`.",
+      "rubric": [
+        "Khai báo đúng `order=(0,1,1)` và `seasonal_order=(0,1,1,7)`.",
+        "Truyền đồng bộ `exog` khi `fit` lẫn `forecast`."
+      ]
+    },
+    {
+      "id": "ts-02-ex4",
+      "exerciseType": "improve",
+      "title": "Dạng E (Cải thiện): Khắc phục bẫy kẹt trần xu hướng của LightGBM bằng sai phân",
+      "dataset": "Chuỗi tổng hợp có xu hướng tăng + mùa vụ tuần + nhiễu (n=220)",
+      "prompt": "Trên chuỗi có xu hướng tăng `y = 100 + 0.55*t + 5*sin(2*pi*t/7) + noise` (`40` ngày cuối làm Test), `LGBMRegressor` dự đoán trực tiếp `y` bị kẹt trần tại vùng giá trị Train và cho `RMSE = 16.9417`. Hãy hoàn thiện hàm `fix_lgbm_trend_extrapolation(seed=42)` để chuyển mục tiêu sang sai phân bậc 1 `delta_y = y - lag_1` trên các đặc trưng `['dow', 'lag_1', 'lag_7']`, cộng ngược với `lag_1` ở tập Test và trả về `raw_lgbm_rmse` cùng `diff_lgbm_rmse`.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom lightgbm import LGBMRegressor\nfrom sklearn.metrics import root_mean_squared_error\n\nSEED = 42\n\ndef fix_lgbm_trend_extrapolation(seed: int = SEED) -> dict[str, float]:\n    # Tạo dữ liệu xu hướng tăng và so sánh LGBM thô vs LGBM dự báo sai phân delta_y\n    pass\n\nprint(fix_lgbm_trend_extrapolation(seed=SEED))",
+      "sampleInput": "n=220 điểm có xu hướng tăng 0.55*t, 40 điểm cuối làm Test",
+      "sampleOutput": "{'raw_lgbm_rmse': 16.9417, 'diff_lgbm_rmse': 2.6784}",
+      "hints": [
+        "Dùng `rng = np.random.default_rng(seed)` và `rng.normal(0.0, 2.0, size=n)` để khớp y hệt chuỗi chuẩn.",
+        "Sau khi tạo `lag_1`, `lag_7` và `dropna()`, tách `tr = df_s.iloc[:-40]` và `te = df_s.iloc[-40:]`.",
+        "Huấn luyện `LGBMRegressor(n_estimators=120, num_leaves=15, random_state=seed, verbosity=-1)` trên `tr['delta_y']` rồi lấy `te['lag_1'].to_numpy() + pred_delta`."
+      ],
+      "solution": "def fix_lgbm_trend_extrapolation(seed: int = SEED) -> dict[str, float]:\n    rng = np.random.default_rng(seed)\n    n = 220\n    t = np.arange(n, dtype=float)\n    y = 100.0 + 0.55 * t + 5.0 * np.sin(2.0 * np.pi * t / 7.0) + rng.normal(0.0, 2.0, size=n)\n    df_s = pd.DataFrame({\"t\": t, \"dow\": (t % 7).astype(int), \"y\": y})\n    df_s[\"lag_1\"] = df_s[\"y\"].shift(1)\n    df_s[\"lag_7\"] = df_s[\"y\"].shift(7)\n    df_s = df_s.dropna().reset_index(drop=True)\n    tr, te = df_s.iloc[:-40].copy(), df_s.iloc[-40:].copy()\n    feats = [\"t\", \"dow\", \"lag_1\", \"lag_7\"]\n    lgb_raw = LGBMRegressor(n_estimators=120, num_leaves=15, random_state=seed, verbosity=-1).fit(tr[feats], tr[\"y\"])\n    pred_raw = lgb_raw.predict(te[feats])\n    tr[\"delta_y\"] = tr[\"y\"] - tr[\"lag_1\"]\n    lgb_diff = LGBMRegressor(n_estimators=120, num_leaves=15, random_state=seed, verbosity=-1).fit(tr[[\"dow\", \"lag_1\", \"lag_7\"]], tr[\"delta_y\"])\n    pred_diff = te[\"lag_1\"].to_numpy() + lgb_diff.predict(te[[\"dow\", \"lag_1\", \"lag_7\"]])\n    return {\n        \"raw_lgbm_rmse\": round(float(root_mean_squared_error(te[\"y\"], pred_raw)), 4),\n        \"diff_lgbm_rmse\": round(float(root_mean_squared_error(te[\"y\"], pred_diff)), 4),\n    }",
+      "explanation": "Thay vì bắt cây dự đoán giá trị tuyệt đối ngày càng cao vượt khỏi biên Train, chuyển mục tiêu về biến thiên tương đối `delta_y` cắt giảm sai số RMSE từ `16.9417` xuống chỉ còn `2.6784`.",
+      "rubric": [
+        "Tái tạo đúng dữ liệu và cùng cấu hình `LGBMRegressor`.",
+        "Tính đúng mục tiêu sai phân và cộng ngược lại `lag_1` khi dự đoán."
+      ]
+    }
+  ]
+}

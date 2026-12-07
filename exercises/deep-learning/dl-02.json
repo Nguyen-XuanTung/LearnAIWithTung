@@ -46,12 +46,27 @@
       "question": "Nếu thay hàm bước nhảy của Perceptron bằng hàm Sigmoid và tối ưu bằng thuật toán Adam trong PyTorch, một neuron nhân tạo đơn lẻ vẫn có thể đạt độ chính xác 100% trên bài toán XOR.",
       "correctAnswer": false,
       "explanation": "Sai. Sigmoid chỉ biến đổi đơn điệu giá trị tuyến tính $z = w^\\top x + b$, nên ranh giới $\\sigma(z) = 0.5$ vẫn là đường thẳng $w^\\top x + b = 0$ và không giải được XOR."
+    },
+    {
+      "id": "dl-02-q5",
+      "type": "code_output",
+      "question": "Cho batch ảnh `x_img = torch.randn(4, 3, 8, 8)` đi qua `flat = x_img.flatten(start_dim=1)` rồi truyền vào `layer = nn.Linear(3 * 8 * 8, 1)`. Shape của `layer.weight` và đầu ra `layer(flat)` lần lượt là gì?",
+      "options": [
+        "`(192, 1)` và `(4, 3, 1)`",
+        "`(1, 192)` và `(4, 1)`",
+        "`(4, 192)` và `(192, 1)`",
+        "`(1, 64)` và `(4, 3, 1)`"
+      ],
+      "correctAnswer": 1,
+      "explanation": "`flatten(start_dim=1)` giữ nguyên batch `4` thành `(4, 192)`. Lớp `nn.Linear(192, 1)` lưu trọng số `(out_features, in_features) = (1, 192)` và trả về logits `(4, 1)`."
     }
   ],
   "exercises": [
     {
       "id": "dl-02-ex1",
-      "title": "Cài đặt thuật toán học Perceptron (PLA)",
+      "exerciseType": "apply",
+      "title": "Dạng A (Ứng dụng): Cài đặt thuật toán học Perceptron (PLA) bằng NumPy",
+      "dataset": "Bảng 4 mẫu cổng logic AND và XOR",
       "prompt": "Viết hàm `train_perceptron(X, y, learning_rate=1.0, max_epochs=20)` nhận ma trận đặc trưng `X` kích thước `(N, d)` và vector nhãn nhị phân `y` kích thước `(N,)` chỉ chứa `0` hoặc `1`. Hàm khởi tạo vector trọng số `w` toàn số `0` (shape `(d,)`), hệ số chặn `b = 0.0`, dự đoán `y_hat = 1` nếu `w @ x + b >= 0` và `0` nếu ngược lại, cập nhật theo công thức `w += lr * (y - y_hat) * x` và `b += lr * (y - y_hat)` sau mỗi mẫu sai, dừng sớm ngay khi một epoch không có lỗi nào. Trả về bộ 4 phần tử `(w, b, converged, accuracy)` với `w` làm tròn 6 chữ số thập phân, `b` làm tròn 6 chữ số, `converged` là `bool` và `accuracy` trên `X` làm tròn 6 chữ số. Nếu `X`, `y`, `learning_rate` hoặc `max_epochs` không hợp lệ thì ném `ValueError`.",
       "starterCode": "import numpy as np\n\ndef train_perceptron(\n    X: np.ndarray,\n    y: np.ndarray,\n    learning_rate: float = 1.0,\n    max_epochs: int = 20,\n) -> tuple[np.ndarray, float, bool, float]:\n    # Viết code của bạn tại đây\n    pass\n\nX_logic = np.array([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]])\ny_and = np.array([0, 0, 0, 1])\nprint(train_perceptron(X_logic, y_and, learning_rate=1.0, max_epochs=20))",
       "sampleInput": "X = [[0, 0], [0, 1], [1, 0], [1, 1]], y = [0, 0, 0, 1], learning_rate = 1.0, max_epochs = 20",
@@ -62,10 +77,71 @@
         "Nếu `errors == 0`, đặt `converged = True` và thoát vòng lặp ngay. Cuối cùng tính dự đoán toàn bộ batch `preds = ((X @ w + b) >= 0.0).astype(np.int64)` và `accuracy = round(float(np.mean(preds == y)), 6)`."
       ],
       "solution": "import numpy as np\n\ndef train_perceptron(\n    X: np.ndarray,\n    y: np.ndarray,\n    learning_rate: float = 1.0,\n    max_epochs: int = 20,\n) -> tuple[np.ndarray, float, bool, float]:\n    if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] == 0:\n        raise ValueError(\"X phải là ma trận 2D không rỗng có shape (N, d).\")\n    if y.ndim != 1 or y.shape[0] != X.shape[0]:\n        raise ValueError(\"y phải là vector 1D có độ dài bằng số mẫu N của X.\")\n    if not np.all(np.isin(y, [0, 1])):\n        raise ValueError(\"Nhãn y chỉ được chứa giá trị 0 hoặc 1.\")\n    if learning_rate <= 0:\n        raise ValueError(\"learning_rate phải dương.\")\n    if max_epochs <= 0:\n        raise ValueError(\"max_epochs phải là số nguyên dương.\")\n\n    n_samples, n_features = X.shape\n    w = np.zeros(n_features, dtype=np.float64)\n    b = 0.0\n    converged = False\n\n    for _ in range(max_epochs):\n        errors = 0\n        for i in range(n_samples):\n            z = float(np.dot(w, X[i]) + b)\n            y_hat = 1.0 if z >= 0.0 else 0.0\n            err = float(y[i]) - y_hat\n            if err != 0.0:\n                w = w + learning_rate * err * X[i]\n                b = b + learning_rate * err\n                errors += 1\n        if errors == 0:\n            converged = True\n            break\n\n    preds = ((X @ w + b) >= 0.0).astype(np.int64)\n    accuracy = round(float(np.mean(preds == y)), 6)\n    return np.round(w, 6), round(float(b), 6), converged, accuracy",
+      "explanation": "PLA cập nhật tuần tự từng mẫu sai bằng `lr * (y - y_hat) * x` và thoát sớm khi một epoch sạch lỗi (`AND` hội tụ với `w = [2., 1.], b = -3.0`), còn `max_epochs` chặn lặp vô hạn trên dữ liệu không tách tuyến tính.",
       "rubric": [
         "Kiểm tra đầy đủ tính hợp lệ của ma trận X (N, d), vector nhãn nhị phân y và các siêu tham số.",
         "Cập nhật trọng số w và hệ số chặn b đúng theo quy tắc Perceptron trên từng mẫu bị phân loại sai và dừng sớm khi errors == 0.",
         "Tính đúng độ chính xác cuối cùng và trả về đúng định dạng tuple 4 phần tử."
+      ]
+    },
+    {
+      "id": "dl-02-ex2",
+      "exerciseType": "read_code",
+      "title": "Dạng B (Đọc code): Tính quy ước shape nn.Linear và cập nhật PLA từng bước",
+      "dataset": "Cấu hình nn.Linear trên ảnh/chuỗi và 1 bước PLA",
+      "prompt": "Đọc các tình huống sau và hoàn thành hàm `inspect_neuron_shapes_and_pla()`:\n1. `'linear_weight_shape'`: Shape của `nn.Linear(3 * 8 * 8, 1).weight` khi xử lý ảnh đã flatten `(4, 192)`.\n2. `'seq_out_shape'`: Shape đầu ra khi truyền tensor chuỗi `(4, 5, 16)` qua `nn.Linear(16, 1)`.\n3. `'pla_next_w'`: Danh sách 2 phần tử trọng số mới sau 1 bước PLA (`lr = 1.0`) từ `w = [1.0, 1.0], b = -1.0` trên mẫu `x = [0.0, 1.0], y = 0`.\n4. `'pla_next_b'`: Giá trị bias mới sau bước cập nhật PLA trên.",
+      "starterCode": "def inspect_neuron_shapes_and_pla() -> dict[str, object]:\n    return {\n        \"linear_weight_shape\": None,\n        \"seq_out_shape\": None,\n        \"pla_next_w\": [],\n        \"pla_next_b\": 0.0,\n    }\n\nprint(inspect_neuron_shapes_and_pla())",
+      "sampleInput": "nn.Linear(192, 1), chuỗi (4, 5, 16) -> Linear(16, 1), và 1 bước PLA",
+      "sampleOutput": "{'linear_weight_shape': (1, 192), 'seq_out_shape': (4, 5, 1), 'pla_next_w': [1.0, 0.0], 'pla_next_b': -2.0}",
+      "hints": [
+        "`nn.Linear(d_in, d_out)` lưu `weight` có shape `(d_out, d_in)` và biến đổi trên trục cuối của tensor chuỗi.",
+        "Với `w=[1.0, 1.0], b=-1.0`, `x=[0.0, 1.0]` cho `z = 0.0 >= 0` nên `y_hat = 1`, sai số `err = 0 - 1 = -1`."
+      ],
+      "solution": "def inspect_neuron_shapes_and_pla() -> dict[str, object]:\n    return {\n        \"linear_weight_shape\": (1, 192),\n        \"seq_out_shape\": (4, 5, 1),\n        \"pla_next_w\": [1.0, 0.0],\n        \"pla_next_b\": -2.0,\n    }",
+      "explanation": "`nn.Linear` luôn giữ quy ước `(out_features, in_features)` cho `weight`, còn bước PLA kéo siêu phẳng ra xa điểm dự đoán nhầm dương bằng cách trừ `x` khỏi `w` và trừ `1` khỏi `b`.",
+      "rubric": [
+        "Xác định đúng quy ước `(out_features, in_features)` của `nn.Linear`.",
+        "Tính chính xác trạng thái `(w, b)` sau một bước cập nhật PLA."
+      ]
+    },
+    {
+      "id": "dl-02-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi thiếu Flatten và đặt nhầm Sigmoid trước BCEWithLogitsLoss",
+      "dataset": "8 mẫu ảnh xám (8, 1, 4, 4) và nhãn nhị phân",
+      "prompt": "Đoạn code gợi ý cho bộ phân loại 1 neuron trên ảnh gặp 3 lỗi: quên `nn.Flatten(start_dim=1)` trước `nn.Linear` (gây lỗi lệch chiều 4D), đặt thêm `nn.Sigmoid()` vào cuối mô hình dù đang dùng `nn.BCEWithLogitsLoss()` (gây nén hai lần), và quên `model.eval()` + `torch.no_grad()` khi tính xác suất suy luận. Hãy hoàn thiện hàm `fixed_neuron_image_classifier(x_img, y)` huấn luyện `40` bước với `torch.manual_seed(42)`, `Adam(lr=0.1)` và trả về dictionary kết quả.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef fixed_neuron_image_classifier(x_img: torch.Tensor, y: torch.Tensor) -> dict[str, object]:\n    # Đặt Flatten(start_dim=1) -> Linear(flat_dim, 1), dùng BCEWithLogitsLoss trên raw logits\n    pass\n\ntorch.manual_seed(42)\nx_patch = torch.randn(8, 1, 4, 4)\ny_patch = (x_patch.mean(dim=(1, 2, 3)) > 0).long()\nprint(fixed_neuron_image_classifier(x_patch, y_patch))",
+      "sampleInput": "x_img shape (8, 1, 4, 4), y shape (8,)",
+      "sampleOutput": "{'flat_dim': 16, 'logits_shape': (8, 1), 'probs_in_0_1': True, 'final_acc': 1.0}",
+      "hints": [
+        "Tính `flat_dim = int(x_img.shape[1] * x_img.shape[2] * x_img.shape[3])` và ghép `nn.Sequential(nn.Flatten(start_dim=1), nn.Linear(flat_dim, 1))`.",
+        "Truyền `y.float().unsqueeze(1)` vào `BCEWithLogitsLoss()`, sau đó chuyển `model.eval()` + `torch.no_grad()` rồi mới gọi `torch.sigmoid(logits)`."
+      ],
+      "solution": "def fixed_neuron_image_classifier(x_img: torch.Tensor, y: torch.Tensor) -> dict[str, object]:\n    torch.manual_seed(42)\n    flat_dim = int(x_img.shape[1] * x_img.shape[2] * x_img.shape[3])\n    model = nn.Sequential(\n        nn.Flatten(start_dim=1),\n        nn.Linear(flat_dim, 1),\n    )\n    criterion = nn.BCEWithLogitsLoss()\n    opt = torch.optim.Adam(model.parameters(), lr=0.1)\n    y_col = y.float().unsqueeze(1)\n    model.train()\n    for _ in range(40):\n        opt.zero_grad(set_to_none=True)\n        loss = criterion(model(x_img), y_col)\n        loss.backward()\n        opt.step()\n    model.eval()\n    with torch.no_grad():\n        logits = model(x_img)\n        probs = torch.sigmoid(logits).squeeze(1)\n        acc = float(((probs >= 0.5).long() == y.long()).float().mean().item())\n    return {\n        \"flat_dim\": flat_dim,\n        \"logits_shape\": tuple(logits.shape),\n        \"probs_in_0_1\": bool(((probs >= 0.0) & (probs <= 1.0)).all().item()),\n        \"final_acc\": round(acc, 4),\n    }",
+      "explanation": "`nn.Flatten(start_dim=1)` đưa ảnh 4D về `(8, 16)` khớp `nn.Linear(16, 1)`, còn bỏ `Sigmoid` khỏi mô hình giúp `BCEWithLogitsLoss` tính log-sigmoid ổn định số học trực tiếp từ logits.",
+      "rubric": [
+        "Dùng `nn.Flatten(start_dim=1)` trước `nn.Linear`.",
+        "Truyền raw logits vào `BCEWithLogitsLoss()` và chỉ gọi `torch.sigmoid` khi suy luận trong `eval() + no_grad()`."
+      ]
+    },
+    {
+      "id": "dl-02-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): Đối chiếu một neuron đơn lẻ và MLP có ReLU trên AND và XOR",
+      "dataset": "4 mẫu cổng logic AND và XOR",
+      "prompt": "Viết hàm `compare_neuron_vs_mlp_xor()` lần lượt huấn luyện `'SingleNeuron'` (`nn.Linear(2, 1)`) và `'MLP_ReLU'` (`nn.Sequential(nn.Linear(2, 8), nn.ReLU(), nn.Linear(8, 1))`) trên cả hai cổng `AND` và `XOR` (`BCEWithLogitsLoss()`, `Adam(lr=0.1)`, `250` bước, reset `torch.manual_seed(42)` trước mỗi lần chạy). Trả về độ chính xác làm tròn 4 chữ số.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef compare_neuron_vs_mlp_xor() -> dict[str, dict[str, float]]:\n    # So sánh SingleNeuron và MLP_ReLU trên cổng AND và XOR\n    pass\n\nprint(compare_neuron_vs_mlp_xor())",
+      "sampleInput": "Cổng AND và XOR, 250 bước Adam lr=0.1",
+      "sampleOutput": "{'SingleNeuron': {'AND': 1.0, 'XOR': 0.75}, 'MLP_ReLU': {'AND': 1.0, 'XOR': 1.0}}",
+      "hints": [
+        "Đặt `torch.manual_seed(42)` ngay trước mỗi cặp `(mô hình, cổng logic)` để khởi tạo đồng nhất.",
+        "Đánh giá bằng `(torch.sigmoid(m(X)) >= 0.5).float()` trong `m.eval()` và `torch.no_grad()`."
+      ],
+      "solution": "def compare_neuron_vs_mlp_xor() -> dict[str, dict[str, float]]:\n    X = torch.tensor([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]], dtype=torch.float32)\n    gates = {\n        \"AND\": torch.tensor([[0.0], [0.0], [0.0], [1.0]], dtype=torch.float32),\n        \"XOR\": torch.tensor([[0.0], [1.0], [1.0], [0.0]], dtype=torch.float32),\n    }\n    criterion = nn.BCEWithLogitsLoss()\n    out: dict[str, dict[str, float]] = {}\n    for m_name, builder in [\n        (\"SingleNeuron\", lambda: nn.Linear(2, 1)),\n        (\"MLP_ReLU\", lambda: nn.Sequential(nn.Linear(2, 8), nn.ReLU(), nn.Linear(8, 1))),\n    ]:\n        gate_acc: dict[str, float] = {}\n        for g_name, y_t in gates.items():\n            torch.manual_seed(42)\n            m = builder()\n            opt = torch.optim.Adam(m.parameters(), lr=0.1)\n            m.train()\n            for _ in range(250):\n                opt.zero_grad(set_to_none=True)\n                criterion(m(X), y_t).backward()\n                opt.step()\n            m.eval()\n            with torch.no_grad():\n                preds = (torch.sigmoid(m(X)) >= 0.5).float()\n                gate_acc[g_name] = round(float((preds == y_t).float().mean().item()), 4)\n        out[m_name] = gate_acc\n    return out",
+      "explanation": "Một siêu phẳng đơn lẻ chỉ cắt tách được tối đa 3 trên 4 điểm của XOR (`0.75`), trong khi bổ sung một tầng ẩn phi tuyến `ReLU` giúp `MLP_ReLU` giải chính xác cả AND lẫn XOR (`1.0`).",
+      "rubric": [
+        "Giữ nguyên cấu hình seed `42`, `Adam(lr=0.1)` và `250` bước cho cả hai kiến trúc.",
+        "Trả về đúng độ chính xác chứng minh giới hạn tuyến tính của `SingleNeuron` trên `XOR`."
       ]
     }
   ]

@@ -46,26 +46,102 @@
       "question": "Khi dùng `torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)`, hướng của vector gradient tổng hợp bị thay đổi vì mỗi phần tử gradient bị cắt độc lập về đoạn $[-1.0, 1.0]$.",
       "correctAnswer": false,
       "explanation": "Sai. `clip_grad_norm_` co đều toàn bộ vector gradient theo cùng hệ số $\\frac{\\text{max\\_norm}}{\\|\\mathbf{g}\\|_2}$ nên giữ nguyên hướng; chỉ `clip_grad_value_` mới cắt từng phần tử độc lập."
+    },
+    {
+      "id": "dl-11-q5",
+      "type": "single_choice",
+      "question": "Với lớp tích chập `nn.Conv2d(in_channels=3, out_channels=16, kernel_size=3)` nhận batch ảnh `(4, 3, 8, 8)`, cặp giá trị `(fan_in, fan_out)` được PyTorch tính cho khởi tạo He/Xavier là bao nhiêu?",
+      "options": [
+        "`(3, 16)`",
+        "`(8, 8)`",
+        "`(27, 144)` (do `3 * 3 * 3 = 27` và `16 * 3 * 3 = 144`)",
+        "`(192, 1024)`"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Với `nn.Conv2d`, mỗi neuron đầu ra kết nối qua trường cục bộ `C_in * k_h * k_w = 3 * 3 * 3 = 27`, còn số kết nối ra là `C_out * k_h * k_w = 16 * 3 * 3 = 144`."
     }
   ],
   "exercises": [
     {
       "id": "dl-11-ex1",
-      "title": "Tính độ lệch chuẩn khởi tạo Xavier/He và cắt chuẩn L2 cho gradient",
+      "exerciseType": "apply",
+      "title": "Dạng A (Ứng dụng): Tính độ lệch chuẩn khởi tạo Xavier/He và cắt chuẩn L2 cho gradient",
+      "dataset": "Kích thước tầng (128, 64) và hai tensor gradient minh họa",
       "prompt": "Viết hai hàm bằng NumPy thuần:\n1) `compute_init_std(fan_in, fan_out, mode='he')`: kiểm tra `fan_in` và `fan_out` là số nguyên dương `>= 1` (ném `ValueError` nếu sai), chỉ nhận `mode` là `'xavier'` hoặc `'he'` (không phân biệt hoa thường, ném `ValueError` nếu khác), trả về độ lệch chuẩn lý thuyết làm tròn 6 chữ số thập phân (`sqrt(2 / (fan_in + fan_out))` cho Xavier và `sqrt(2 / fan_in)` cho He).\n2) `clip_gradients_l2(grads, max_norm=1.0)`: nhận danh sách các mảng NumPy `grads`, kiểm tra `max_norm > 0` và `grads` không rỗng (cũng như không chứa mảng rỗng, ném `ValueError` nếu vi phạm), tính chuẩn L2 toàn cục trước khi cắt, thu tỷ lệ toàn bộ gradient nếu chuẩn vượt `max_norm`, và trả về `(clipped_grads, total_norm_before, total_norm_after)` với các mảng đã làm tròn 6 chữ số thập phân và hai chuẩn làm tròn 6 chữ số thập phân.",
       "starterCode": "import numpy as np\n\ndef compute_init_std(fan_in, fan_out, mode=\"he\"):\n    # Viết code của bạn tại đây\n    pass\n\ndef clip_gradients_l2(grads, max_norm=1.0):\n    # Viết code của bạn tại đây\n    pass\n\nprint(\"std_xavier(128, 64) =\", compute_init_std(128, 64, mode=\"xavier\"))\nprint(\"std_he(128, 64) =\", compute_init_std(128, 64, mode=\"he\"))\ng1 = np.array([[3.0, 0.0], [0.0, 4.0]])\ng2 = np.array([12.0])\nclipped_list, norm_before, norm_after = clip_gradients_l2([g1, g2], max_norm=2.6)\nprint(f\"norm_before = {norm_before} | norm_after = {norm_after}\")\nprint(\"clipped[0] =\", clipped_list[0].tolist())\nprint(\"clipped[1] =\", clipped_list[1].tolist())",
       "sampleInput": "fan_in=128, fan_out=64; grads=[[[3.0, 0.0], [0.0, 4.0]], [12.0]], max_norm=2.6",
       "sampleOutput": "std_xavier(128, 64) = 0.102062\nstd_he(128, 64) = 0.125\nnorm_before = 13.0 | norm_after = 2.6\nclipped[0] = [[0.6, 0.0], [0.0, 0.8]]\nclipped[1] = [2.4]",
       "hints": [
-        "Kiểm tra kiểu `int` và điều kiện `fan_in <= 0` hoặc `fan_out <= 0` để ném `ValueError`. Với `mode`, chuẩn hóa bằng `mode.strip().lower()` trước khi so sánh với `'xavier'` và `'he'`.",
+        "Kiểm tra kiểu `int` (loại `bool`) và điều kiện `fan_in <= 0` hoặc `fan_out <= 0` để ném `ValueError`. Với `mode`, chuẩn hóa bằng `mode.strip().lower()` trước khi so sánh với `'xavier'` và `'he'`.",
         "Trong `clip_gradients_l2`, chuyển từng phần tử trong `grads` sang `np.float64` bằng `np.asarray(g, dtype=np.float64)`, sau đó tính chuẩn L2 toàn cục qua tổng bình phương trên tất cả mảng: `total_norm = np.sqrt(sum(np.sum(arr ** 2) for arr in arrays))`.",
         "Nếu `total_norm > max_norm`, nhân mọi mảng với cùng hệ số `scale = max_norm / total_norm` để thu nhỏ biên độ mà giữ nguyên hướng; ngược lại giữ nguyên bản sao mảng. Tính lại `new_norm` và dùng `np.round(..., 6)` cho kết quả trả về."
       ],
       "solution": "import numpy as np\n\ndef compute_init_std(fan_in, fan_out, mode=\"he\"):\n    if isinstance(fan_in, bool) or isinstance(fan_out, bool) or not isinstance(fan_in, int) or not isinstance(fan_out, int) or fan_in <= 0 or fan_out <= 0:\n        raise ValueError(\"fan_in và fan_out phải là số nguyên dương >= 1.\")\n    normalized_mode = mode.strip().lower()\n    if normalized_mode == \"xavier\":\n        std = float(np.sqrt(2.0 / (fan_in + fan_out)))\n    elif normalized_mode == \"he\":\n        std = float(np.sqrt(2.0 / fan_in))\n    else:\n        raise ValueError(f\"Chế độ khởi tạo '{mode}' không hợp lệ. Chỉ nhận 'xavier' hoặc 'he'.\")\n    return round(std, 6)\n\ndef clip_gradients_l2(grads, max_norm=1.0):\n    if max_norm <= 0.0:\n        raise ValueError(\"max_norm phải lớn hơn 0.\")\n    if not isinstance(grads, (list, tuple)) or len(grads) == 0:\n        raise ValueError(\"grads phải là danh sách không rỗng các mảng NumPy.\")\n    arrays = [np.asarray(g, dtype=np.float64) for g in grads]\n    if any(arr.size == 0 for arr in arrays):\n        raise ValueError(\"Không được chứa mảng gradient rỗng trong grads.\")\n    total_norm = float(np.sqrt(sum(float(np.sum(arr ** 2)) for arr in arrays)))\n    if total_norm > max_norm:\n        scale = max_norm / total_norm\n        clipped = [arr * scale for arr in arrays]\n    else:\n        clipped = [arr.copy() for arr in arrays]\n    new_norm = float(np.sqrt(sum(float(np.sum(arr ** 2)) for arr in clipped)))\n    rounded_clipped = [np.round(arr, 6) for arr in clipped]\n    return rounded_clipped, round(total_norm, 6), round(new_norm, 6)",
+      "explanation": "Khởi tạo Xavier/He giữ phương sai kích hoạt ổn định theo `fan_in` và `fan_out`, còn cắt chuẩn L2 toàn cục co toàn bộ danh sách tensor theo cùng hệ số `max_norm / total_norm` để bảo toàn hướng vector.",
       "rubric": [
-        "Kiểm tra đúng các điều kiện đầu vào không hợp lệ (fan_in/fan_out <= 0, mode sai, max_norm <= 0, danh sách grads rỗng) bằng ValueError.",
+        "Kiểm tra đúng các điều kiện đầu vào không hợp lệ (fan_in/fan_out <= 0 hoặc bool, mode sai, max_norm <= 0, danh sách grads rỗng) bằng ValueError.",
         "Tính chính xác độ lệch chuẩn Xavier sqrt(2 / (fan_in + fan_out)) và He sqrt(2 / fan_in) làm tròn 6 chữ số.",
         "Tính đúng chuẩn L2 toàn cục trên tất cả tensor gradient và chỉ nhân hệ số tỷ lệ max_norm / total_norm khi total_norm > max_norm, bảo toàn hướng vector."
+      ]
+    },
+    {
+      "id": "dl-11-ex2",
+      "exerciseType": "read_code",
+      "title": "Dạng B (Đọc code): Tính fan_in/fan_out theo quy ước Tensor và độ lệch chuẩn He",
+      "dataset": "Linear(128, 64), Conv2d(3, 16, 3) và Sequence Linear(64, 256)",
+      "prompt": "Đọc các lớp PyTorch sau và hoàn thành `inspect_fan_in_out_and_init()`:\n1. `'linear_fan_in_out'`: Tuple `(fan_in, fan_out)` cho `nn.Linear(128, 64)`.\n2. `'conv2d_fan_in_out'`: Tuple `(fan_in, fan_out)` cho `nn.Conv2d(3, 16, kernel_size=3)`.\n3. `'seq_fan_in_out'`: Tuple `(fan_in, fan_out)` cho `nn.Linear(64, 256)` áp dụng trên chuỗi `(4, 12, 64)`.\n4. `'he_std_linear'`: Độ lệch chuẩn lý thuyết `sqrt(2 / fan_in)` làm tròn 5 chữ số cho `nn.Linear(128, 64)`.",
+      "starterCode": "def inspect_fan_in_out_and_init() -> dict[str, object]:\n    return {\n        \"linear_fan_in_out\": None,\n        \"conv2d_fan_in_out\": None,\n        \"seq_fan_in_out\": None,\n        \"he_std_linear\": 0.0,\n    }\n\nprint(inspect_fan_in_out_and_init())",
+      "sampleInput": "Linear(128, 64), Conv2d(3, 16, 3), Linear(64, 256) trên chuỗi (4, 12, 64)",
+      "sampleOutput": "{'linear_fan_in_out': (128, 64), 'conv2d_fan_in_out': (27, 144), 'seq_fan_in_out': (64, 256), 'he_std_linear': 0.125}",
+      "hints": [
+        "Với `Conv2d`, `fan_in = C_in * k_h * k_w` và `fan_out = C_out * k_h * k_w`.",
+        "Với `Linear(128, 64)`, `sqrt(2 / 128) = sqrt(1 / 64) = 0.125`."
+      ],
+      "solution": "def inspect_fan_in_out_and_init() -> dict[str, object]:\n    return {\n        \"linear_fan_in_out\": (128, 64),\n        \"conv2d_fan_in_out\": (27, 144),\n        \"seq_fan_in_out\": (64, 256),\n        \"he_std_linear\": 0.125,\n    }",
+      "explanation": "Nắm rõ quy ước tính `fan_in` theo từng cấu trúc (bảng, ảnh 2D và trục cuối của chuỗi) giúp áp đúng phương sai He/Xavier cho mọi kiến trúc.",
+      "rubric": [
+        "Tính chính xác `(fan_in, fan_out)` cho `Linear`, `Conv2d` và chuỗi.",
+        "Tính đúng độ lệch chuẩn lý thuyết He `0.125`."
+      ]
+    },
+    {
+      "id": "dl-11-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi zero-init trọng số và đặt sai vị trí clip_grad_norm_",
+      "dataset": "Mạng 3 tầng Linear ReLU với đầu vào biên độ lớn (16, 8)",
+      "prompt": "Đoạn code huấn luyện một bước dưới đây gặp 2 lỗi: khởi tạo toàn bộ trọng số bằng `nn.init.zeros_` (làm mọi neuron giống hệt nhau) và gọi `clip_grad_norm_` sau `optimizer.step()`. Hãy sửa lại hàm `fixed_clip_and_he_step(x, y)` dùng mạng `Linear(d, 16) -> ReLU -> Linear(16, 16) -> ReLU -> Linear(16, 2)`, khởi tạo `kaiming_normal_(mode='fan_in', nonlinearity='relu')` cho weight và `zeros_` cho bias (`seed=42`), tối ưu 1 bước `SGD(lr=0.05)`, gọi `clip_grad_norm_(..., max_norm=1.0)` trước `opt.step()` và kiểm tra `symmetry_broken` (`max|grad_row0 - grad_row1| > 1e-6`).",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef fixed_clip_and_he_step(x: torch.Tensor, y: torch.Tensor) -> dict[str, object]:\n    # Khởi tạo He Normal cho weight, 0 cho bias, và cắt chuẩn gradient trước opt.step()\n    pass\n\ntorch.manual_seed(42)\nx_in = torch.randn(16, 8) * 3.0\ny_in = (x_in[:, 0] > 0).long()\nprint(fixed_clip_and_he_step(x_in, y_in))",
+      "sampleInput": "x_in shape (16, 8) * 3.0, y_in nhị phân",
+      "sampleOutput": "{'loss_before': 1.9586, 'raw_norm': 8.4548, 'clipped_norm': 1.0, 'symmetry_broken': True}",
+      "hints": [
+        "Đặt `torch.manual_seed(42)` ở đầu hàm rồi lặp qua các tầng `nn.Linear` gọi `nn.init.kaiming_normal_` và `nn.init.zeros_` cho bias.",
+        "Gọi `loss.backward()`, sau đó `clip_grad_norm_(model.parameters(), max_norm=1.0)`, đo chuẩn sau cắt và chênh lệch giữa 2 hàng đầu của `model[0].weight.grad`, cuối cùng mới gọi `opt.step()`."
+      ],
+      "solution": "def fixed_clip_and_he_step(x: torch.Tensor, y: torch.Tensor) -> dict[str, object]:\n    torch.manual_seed(42)\n    model = nn.Sequential(\n        nn.Linear(x.shape[1], 16),\n        nn.ReLU(),\n        nn.Linear(16, 16),\n        nn.ReLU(),\n        nn.Linear(16, 2),\n    )\n    for m in model:\n        if isinstance(m, nn.Linear):\n            nn.init.kaiming_normal_(m.weight, mode=\"fan_in\", nonlinearity=\"relu\")\n            nn.init.zeros_(m.bias)\n    opt = torch.optim.SGD(model.parameters(), lr=0.05)\n    opt.zero_grad()\n    loss = nn.CrossEntropyLoss()(model(x), y)\n    loss.backward()\n    raw_norm = float(nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0).item())\n    grads_after = torch.cat([p.grad.detach().reshape(-1) for p in model.parameters() if p.grad is not None])\n    clipped_norm = float(torch.linalg.vector_norm(grads_after, ord=2).item())\n    row_diff = float(torch.max(torch.abs(model[0].weight.grad[0] - model[0].weight.grad[1])).item())\n    opt.step()\n    return {\n        \"loss_before\": round(float(loss.item()), 4),\n        \"raw_norm\": round(raw_norm, 4),\n        \"clipped_norm\": round(clipped_norm, 4),\n        \"symmetry_broken\": row_diff > 1e-6,\n    }",
+      "explanation": "Khởi tạo He phá vỡ tính đối xứng giữa các neuron (`symmetry_broken: True`), còn đặt `clip_grad_norm_` ngay giữa `backward()` và `step()` thu chuẩn gradient từ `8.4548` về đúng `1.0` trước khi cập nhật trọng số.",
+      "rubric": [
+        "Dùng `kaiming_normal_` cho trọng số và `zeros_` cho bias.",
+        "Đặt `clip_grad_norm_` sau `loss.backward()` và trước `opt.step()`."
+      ]
+    },
+    {
+      "id": "dl-11-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): Đối chiếu ZeroInit, std=0.01, Xavier và He trên mạng ReLU 6 tầng",
+      "dataset": "200 điểm 2 vòng tròn đồng tâm, mạng ReLU 6 tầng width=48",
+      "prompt": "Viết hàm `compare_relu_init_strategies()` tạo `200` mẫu hai vòng tròn đồng tâm (`rng = np.random.default_rng(42)`, `r0 ~ N(0.5, 0.12)`, `r1 ~ N(1.3, 0.12)`, trộn bằng `rng.permutation(200)`), rồi huấn luyện mạng MLP `6` tầng ẩn `width=48` dùng `ReLU` + `head Linear(48, 2)` (`xavier_normal_`) trong `80` epochs `SGD(lr=0.1)` (`torch.manual_seed(42)` trước mỗi chiến lược) với 4 cách khởi tạo: `'ZeroInit'`, `'Small_0.01'`, `'Xavier'`, `'He'`. Trả về `final_loss`, `train_acc` và `grad_w1_ep1`.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\n\ndef compare_relu_init_strategies() -> dict[str, dict[str, float]]:\n    # So sánh ZeroInit, Small_0.01, Xavier và He trên mạng ReLU 6 tầng\n    pass\n\nprint(compare_relu_init_strategies())",
+      "sampleInput": "200 mẫu vòng tròn đồng tâm, 80 epochs SGD lr=0.1",
+      "sampleOutput": "{'ZeroInit': {'final_loss': 0.6931, 'train_acc': 0.5, 'grad_w1_ep1': 0.0}, 'Small_0.01': {'final_loss': 0.6931, 'train_acc': 0.5, 'grad_w1_ep1': 0.0}, 'Xavier': {'final_loss': 0.0675, 'train_acc': 1.0, 'grad_w1_ep1': 0.0117}, 'He': {'final_loss': 0.0159, 'train_acc': 1.0, 'grad_w1_ep1': 0.0499}}",
+      "hints": [
+        "Đặt `nn.init.zeros_(lin.bias)` cho mọi tầng ẩn và khởi tạo `head` bằng `xavier_normal_` + `zeros_(head.bias)`.",
+        "Ghi lại `net[0].weight.grad.norm(2).item()` tại `ep == 1` trước khi gọi `opt.step()`."
+      ],
+      "solution": "def compare_relu_init_strategies() -> dict[str, dict[str, float]]:\n    rng = np.random.default_rng(42)\n    half = 100\n    a0, r0 = rng.uniform(0, 2 * np.pi, half), 0.5 + rng.normal(0.0, 0.12, half)\n    a1, r1 = rng.uniform(0, 2 * np.pi, half), 1.3 + rng.normal(0.0, 0.12, half)\n    X_np = np.vstack([\n        np.stack([r0 * np.cos(a0), r0 * np.sin(a0)], axis=1),\n        np.stack([r1 * np.cos(a1), r1 * np.sin(a1)], axis=1),\n    ]).astype(np.float32)\n    y_np = np.concatenate([np.zeros(half), np.ones(half)]).astype(np.int64)\n    perm = rng.permutation(200)\n    X = torch.from_numpy(X_np[perm])\n    y = torch.from_numpy(y_np[perm])\n    criterion = nn.CrossEntropyLoss()\n    res: dict[str, dict[str, float]] = {}\n    for strategy in (\"ZeroInit\", \"Small_0.01\", \"Xavier\", \"He\"):\n        torch.manual_seed(42)\n        mods: list[nn.Module] = []\n        in_d = 2\n        for _ in range(6):\n            lin = nn.Linear(in_d, 48)\n            if strategy == \"ZeroInit\":\n                nn.init.zeros_(lin.weight)\n            elif strategy == \"Small_0.01\":\n                nn.init.normal_(lin.weight, mean=0.0, std=0.01)\n            elif strategy == \"Xavier\":\n                nn.init.xavier_normal_(lin.weight)\n            else:\n                nn.init.kaiming_normal_(lin.weight, mode=\"fan_in\", nonlinearity=\"relu\")\n            nn.init.zeros_(lin.bias)\n            mods.extend([lin, nn.ReLU()])\n            in_d = 48\n        head = nn.Linear(48, 2)\n        nn.init.xavier_normal_(head.weight)\n        nn.init.zeros_(head.bias)\n        mods.append(head)\n        net = nn.Sequential(*mods)\n        opt = torch.optim.SGD(net.parameters(), lr=0.1)\n        g_ep1 = 0.0\n        final_loss = 0.0\n        for ep in range(1, 81):\n            opt.zero_grad()\n            loss = criterion(net(X), y)\n            loss.backward()\n            if ep == 1:\n                g_ep1 = float(net[0].weight.grad.norm(2).item())\n            opt.step()\n            final_loss = float(loss.item())\n        with torch.no_grad():\n            acc = float((net(X).argmax(dim=1) == y).float().mean().item())\n        res[strategy] = {\"final_loss\": round(final_loss, 4), \"train_acc\": round(acc, 4), \"grad_w1_ep1\": round(g_ep1, 4)}\n    return res",
+      "explanation": "Cả `ZeroInit` lẫn `Small_0.01` đều làm triệt tiêu gradient tầng đầu (`0.0`) và kẹt ở mức đoán ngẫu nhiên `0.5`, còn `He` có gradient epoch 1 mạnh gấp hơn 4 lần `Xavier` (`0.0499` vs `0.0117`) và hạ mất mát xuống thấp nhất (`0.0159`).",
+      "rubric": [
+        "Giữ nguyên cấu trúc mạng 6 tầng và hạt giống 42 cho cả bốn chiến lược.",
+        "Đo chính xác `grad_w1_ep1`, `final_loss` và `train_acc` cho từng cách khởi tạo."
       ]
     }
   ]

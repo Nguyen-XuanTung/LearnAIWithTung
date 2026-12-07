@@ -210,6 +210,7 @@ def configure_resnet18_regime(
 
 def verify_resnet18_reference() -> None:
     """Kiểm tra số tham số trainable và kích thước tensor qua ResNet-18 không tải weights mạng."""
+    # Ghi chú thực tế: dùng weights=tv_models.ResNet18_Weights.DEFAULT khi fine-tune ảnh tự nhiên
     print("\n=== 3. Kiểm tra cấu trúc thay Head và chia Param Groups trên ResNet-18 (weights=None) ===")
     model = tv_models.resnet18(weights=None)
     model.fc = nn.Linear(model.fc.in_features, len(TARGET_CLASSES))

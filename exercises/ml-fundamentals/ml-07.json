@@ -1,0 +1,153 @@
+{
+  "lessonId": "ml-07",
+  "quizzes": [
+    {
+      "id": "ml-07-q1",
+      "type": "single_choice",
+      "question": "Khi chạy `KNeighborsClassifier(n_neighbors=5)` trên tập rượu vang `load_wine` (13 đặc trưng hóa học), vì sao thiếu `StandardScaler` khiến Accuracy tụt từ `0.9333` xuống `0.7778`?",
+      "options": [
+        "Vì KNN tự động xóa cột `proline` khi không có scaler",
+        "Vì `load_wine` có hơn 1000 giá trị thiếu cần `StandardScaler` điền thay",
+        "Vì cột `proline` có miền giá trị tới `1680.0` trong khi `hue` chỉ quanh `1.71`, nên khoảng cách Euclid bị cột `proline` chi phối gần như hoàn toàn",
+        "Vì `StandardScaler` chuyển KNN thành cây quyết định"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Trong công thức khoảng cách Euclid, chênh lệch 100 đơn vị ở `proline` đóng góp `100^2 = 10000`, làm biến nhỏ như `hue` hay `nonflavanoid_phenols` gần như vô hình nếu không chuẩn hóa."
+    },
+    {
+      "id": "ml-07-q2",
+      "type": "single_choice",
+      "question": "Khác biệt chính giữa `weights='uniform'` và `weights='distance'` trong `KNeighborsClassifier` là gì?",
+      "options": [
+        "`weights='uniform'` cho mọi láng giềng phiếu bầu bằng 1, còn `weights='distance'` trọng số mỗi phiếu theo nghịch đảo khoảng cách `1 / d`",
+        "`weights='distance'` bỏ qua toàn bộ điểm ở gần",
+        "`weights='distance'` buộc K phải bằng số lượng mẫu trong tập Train",
+        "Không có sự khác biệt nào về kết quả dự đoán"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Với `weights='distance'`, các láng giềng ở rất gần điểm cần dự đoán sẽ có tiếng nói nặng hơn rõ rệt so với những điểm ở xa hơn trong vòng `K` hàng xóm."
+    },
+    {
+      "id": "ml-07-q3",
+      "type": "true_false",
+      "question": "Càng giảm `K` xuống bằng `1` (`n_neighbors=1`), mô hình KNN càng mượt và chống nhiễu tốt hơn trên tập dữ liệu mới.",
+      "correctAnswer": false,
+      "explanation": "Sai. `K = 1` tạo ranh giới gồ ghề ôm sát từng điểm nhiễu trong tập Train (`Train Acc = 1.0` nhưng `CV ROC-AUC` trên `telecom_churn.csv` tụt xuống `0.6228`), đây là dấu hiệu Overfitting (High Variance)."
+    },
+    {
+      "id": "ml-07-q4",
+      "type": "code_output",
+      "question": "Khi dùng `KNeighborsRegressor` trên `housing_prices.csv` (mức giá tối đa trong tập Train là `23.0 tỷ`) để dự đoán một biệt thự `450 m2` vượt xa biên Train, vì sao `KNN` chỉ ra `18.65 tỷ` trong khi `Ridge` ra `38.95 tỷ`?\n```python\n# y_train_max = 23.0\n# knn_pred = 18.6467\n# ridge_pred = 38.9462\nprint(knn_pred <= 23.0)\n```",
+      "options": [
+        "False, vì KNN có thể ngoại suy tuyến tính vô hạn",
+        "True, vì `KNeighborsRegressor` chỉ lấy trung bình có trọng số của các nhãn `y_i` đã thấy trong tập Train nên không bao giờ vượt được `y_train_max`",
+        "False, vì `Ridge` bị chặn trần tại 23.0 tỷ",
+        "True, vì `StandardScaler` cắt ngưỡng tất cả biến đầu vào tại 1.0"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Mọi trung bình lồi (convex combination) của `K` nhãn huấn luyện luôn bị kẹp trong `[min(y_train), max(y_train)]`; do đó KNN không phù hợp cho bài toán ngoại suy ngoài miền giá trị đã học."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-07-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích hành vi K, trọng số khoảng cách và Scaling trong KNN",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Từ kết quả khảo sát KNN trên `load_wine` và `telecom_churn.csv`, điền vào `analyze_knn_behavior()` các câu trả lời về rủi ro khi `K=1`, rủi ro khi `K` quá lớn, công thức trọng số theo khoảng cách và nhu cầu chuẩn hóa thang đo.",
+      "starterCode": "from sklearn.neighbors import KNeighborsClassifier\n\ndef analyze_knn_behavior() -> dict:\n    return {\n        \"k1_risk\": \"\",\n        \"large_k_risk\": \"\",\n        \"distance_weight_formula\": \"\",\n        \"requires_scaling\": None,\n    }\n\nprint(analyze_knn_behavior())",
+      "sampleInput": "Cấu hình KNeighborsClassifier(n_neighbors=1..21, weights='distance')",
+      "sampleOutput": "{'k1_risk': 'overfitting', 'large_k_risk': 'underfitting', 'distance_weight_formula': '1 / d', 'requires_scaling': True}",
+      "hints": [
+        "`K=1` ghi nhớ từng điểm nhiễu nên High Variance (`overfitting`); `K` tiến tới `N` làm ranh giới phẳng lì nên High Bias (`underfitting`).",
+        "Khoảng cách Euclid bị chi phối bởi biến có đơn vị lớn nếu thiếu `StandardScaler`."
+      ],
+      "solution": "def analyze_knn_behavior() -> dict:\n    return {\n        \"k1_risk\": \"overfitting\",\n        \"large_k_risk\": \"underfitting\",\n        \"distance_weight_formula\": \"1 / d\",\n        \"requires_scaling\": True,\n    }",
+      "explanation": "KNN có trực giác hình học rõ ràng: `K` nhỏ dễ overfit nhiễu, `K` quá lớn dễ underfit mất ranh giới cục bộ, trọng số `1 / d` ưu tiên láng giềng sát nhất và `StandardScaler` là điều kiện bắt buộc.",
+      "rubric": [
+        "Phân biệt đúng High Variance ở `K=1` và High Bias ở `K` lớn.",
+        "Nắm chắc vai trò `StandardScaler` và trọng số `1 / d`."
+      ]
+    },
+    {
+      "id": "ml-07-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): So sánh KNN trên load_wine có và không StandardScaler",
+      "dataset": "sklearn.datasets.load_wine",
+      "prompt": "Hoàn thiện hàm `compare_wine_knn_scaling()` trên `load_wine(as_frame=True)` (`test_size=0.25, stratify=y, random_state=42`) để so sánh `KNeighborsClassifier(n_neighbors=5)` khi chạy thô và khi đặt trong `Pipeline([('sc', StandardScaler()), ('knn', ...)])`. Trả về `unscaled_acc`, `scaled_acc` và `acc_gain`.",
+      "starterCode": "from sklearn.datasets import load_wine\nfrom sklearn.metrics import accuracy_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef compare_wine_knn_scaling() -> dict[str, float]:\n    # Chỉnh sửa để đo hiệu quả của StandardScaler trên load_wine\n    pass\n\nprint(compare_wine_knn_scaling())",
+      "sampleInput": "sklearn.datasets.load_wine (178 mẫu, 13 cột)",
+      "sampleOutput": "{'unscaled_acc': 0.7778, 'scaled_acc': 0.9333, 'acc_gain': 0.1556}",
+      "hints": [
+        "Truyền `wine.data` và `wine.target` vào `train_test_split(..., test_size=0.25, stratify=wine.target, random_state=42)`.",
+        "Tính `acc_gain = acc_sc - acc_un` rồi làm tròn 4 chữ số."
+      ],
+      "solution": "def compare_wine_knn_scaling() -> dict[str, float]:\n    wine = load_wine(as_frame=True)\n    X_tr, X_te, y_tr, y_te = train_test_split(wine.data, wine.target, test_size=0.25, stratify=wine.target, random_state=42)\n    unscaled = KNeighborsClassifier(n_neighbors=5).fit(X_tr, y_tr)\n    scaled = Pipeline([(\"sc\", StandardScaler()), (\"knn\", KNeighborsClassifier(n_neighbors=5))]).fit(X_tr, y_tr)\n    acc_un = float(accuracy_score(y_te, unscaled.predict(X_te)))\n    acc_sc = float(accuracy_score(y_te, scaled.predict(X_te)))\n    return {\n        \"unscaled_acc\": round(acc_un, 4),\n        \"scaled_acc\": round(acc_sc, 4),\n        \"acc_gain\": round(acc_sc - acc_un, 4),\n    }",
+      "explanation": "Chỉ cần đặt `StandardScaler` trước `KNeighborsClassifier(n_neighbors=5)`, độ chính xác trên `load_wine` đã tăng thẳng `+0.1556` (`+15.56` điểm phần trăm).",
+      "rubric": [
+        "Giữ nguyên `test_size=0.25, stratify=wine.target, random_state=42`.",
+        "Đặt `StandardScaler` đúng thứ tự sau khi chia dữ liệu."
+      ]
+    },
+    {
+      "id": "ml-07-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Sửa lỗi): Khắc phục lỗi Data Leakage khi fit Scaler trước train_test_split",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code gợi ý dưới đây fit `StandardScaler` trước bước chia dữ liệu và chưa xử lý giá trị thiếu của `usage_gb` lẫn biến chữ cho `KNeighborsClassifier(n_neighbors=15, weights='distance')`. Hãy sửa lại hàm `fixed_churn_knn_pipeline(df)` để đóng gói chuẩn bằng `ColumnTransformer` sau `train_test_split(..., test_size=0.20, stratify=y, random_state=42)`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import accuracy_score, f1_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fixed_churn_knn_pipeline(df: pd.DataFrame) -> dict[str, float]:\n    # Code lỗi cần sửa: fit scaler trước split và thiếu xử lý missing/OneHot\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_churn_knn_pipeline(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'test_acc': 0.7937, 'test_f1': 0.5217, 'test_roc_auc': 0.8114}",
+      "hints": [
+        "Đóng gói `SimpleImputer(strategy='median') -> StandardScaler()` cho cột số và `SimpleImputer(strategy='most_frequent') -> OneHotEncoder(handle_unknown='ignore', sparse_output=False)` cho cột chữ.",
+        "Tính `test_roc_auc` từ `pipe.predict_proba(X_te)[:, 1]`."
+      ],
+      "solution": "def fixed_churn_knn_pipeline(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"knn\", KNeighborsClassifier(n_neighbors=15, weights=\"distance\"))]).fit(X_tr, y_tr)\n    pred = pipe.predict(X_te)\n    prob = pipe.predict_proba(X_te)[:, 1]\n    return {\n        \"test_acc\": round(float(accuracy_score(y_te, pred)), 4),\n        \"test_f1\": round(float(f1_score(y_te, pred)), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_te, prob)), 4),\n    }",
+      "explanation": "Đặt toàn bộ tiền xử lý vào `ColumnTransformer` bên trong `Pipeline` sau `train_test_split` vừa giải quyết triệt để NaN/chuỗi, vừa đảm bảo không rò rỉ trung bình/độ lệch chuẩn của tập Test.",
+      "rubric": [
+        "Tách tập trước khi fit bất kỳ bộ biến đổi nào.",
+        "Trả về chính xác `test_acc`, `test_f1`, `test_roc_auc`."
+      ]
+    },
+    {
+      "id": "ml-07-ex4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng): Chọn K và weights tối ưu qua 5-fold StratifiedKFold CV",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `select_best_knn_cv(df)` duyệt `weights` trong `('uniform', 'distance')` và `K` trong `(3, 7, 15, 21)` bằng 5-fold `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` với `scoring='roc_auc'` chỉ trên `X_train, y_train` (`test_size=0.20, stratify=y, random_state=42`). Fit lại cấu hình thắng trên `X_train` và trả về `best_k`, `best_weights`, `best_cv_auc`, `test_auc`.",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef select_best_knn_cv(df: pd.DataFrame) -> dict:\n    # Lưới tìm kiếm K và weights qua 5-fold CV\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(select_best_knn_cv(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'best_k': 21, 'best_weights': 'distance', 'best_cv_auc': 0.8081, 'test_auc': 0.8249}",
+      "hints": [
+        "Truyền toàn bộ `Pipeline` vào `cross_val_score(pipe, X_tr, y_tr, cv=cv, scoring='roc_auc')`.",
+        "Sau khi chọn `(best_k, best_w)`, fit lại trên toàn `X_tr` trước khi đo `test_auc`."
+      ],
+      "solution": "def select_best_knn_cv(df: pd.DataFrame) -> dict:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def make_pipe(k: int, w: str) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"knn\", KNeighborsClassifier(n_neighbors=k, weights=w))])\n    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n    best_k, best_w, best_cv = 3, \"uniform\", -1.0\n    for w in (\"uniform\", \"distance\"):\n        for k in (3, 7, 15, 21):\n            score = float(cross_val_score(make_pipe(k, w), X_tr, y_tr, cv=cv, scoring=\"roc_auc\").mean())\n            if score > best_cv:\n                best_cv, best_k, best_w = score, k, w\n    best_pipe = make_pipe(best_k, best_w).fit(X_tr, y_tr)\n    return {\n        \"best_k\": int(best_k),\n        \"best_weights\": best_w,\n        \"best_cv_auc\": round(best_cv, 4),\n        \"test_auc\": round(float(roc_auc_score(y_te, best_pipe.predict_proba(X_te)[:, 1])), 4),\n    }",
+      "explanation": "Lưới CV chọn `K=21` kết hợp `weights='distance'` giúp tránh nhiễu cục bộ mà vẫn ưu tiên láng giềng gần nhất, đạt `Test ROC-AUC = 0.8249`.",
+      "rubric": [
+        "Không dùng tập Test trong quá trình tìm siêu tham số.",
+        "Trả về đúng cặp `best_k`, `best_weights`, `best_cv_auc`, `test_auc`."
+      ]
+    },
+    {
+      "id": "ml-07-ex5",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): Hạn chế ngoại suy của KNeighborsRegressor so với Ridge",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Viết hàm `compare_knn_vs_ridge_extrapolation(df)` so sánh `KNeighborsRegressor(n_neighbors=7, weights='distance')` và `Ridge(alpha=1.0)` trên `housing_prices.csv` (`test_size=0.20, random_state=42`) theo hai khía cạnh: Test RMSE chuẩn và giá trị dự đoán cho một biệt thự ngoại cỡ (`area_m2=450.0, bedrooms=6, bathrooms=5, distance_km=1.0, house_age=1.0, floor=4, district='Quan 1', condition='Moi'`).",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.neighbors import KNeighborsRegressor\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef compare_knn_vs_ridge_extrapolation(df: pd.DataFrame) -> dict[str, float]:\n    # So sánh Test RMSE và dự đoán ngoại suy 450m2 giữa KNN và Ridge\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(compare_knn_vs_ridge_extrapolation(df))",
+      "sampleInput": "datasets/housing_prices.csv + mẫu nhà mới 450m2 Quận 1",
+      "sampleOutput": "{'knn_test_rmse': 1.0629, 'ridge_test_rmse': 0.5673, 'knn_extreme_pred': 18.6467, 'ridge_extreme_pred': 38.9462}",
+      "hints": [
+        "Dùng chung `ColumnTransformer` với `SimpleImputer` và `StandardScaler` cho cả `KNeighborsRegressor` và `Ridge`.",
+        "Truyền DataFrame 1 dòng chứa đủ 8 cột đầu vào vào `.predict(...)`."
+      ],
+      "solution": "def compare_knn_vs_ridge_extrapolation(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"price_billion\"])\n    y = df[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    def make_pipe(est) -> Pipeline:\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        return Pipeline([(\"prep\", prep), (\"model\", est)])\n    knn = make_pipe(KNeighborsRegressor(n_neighbors=7, weights=\"distance\")).fit(X_tr, y_tr)\n    ridge = make_pipe(Ridge(alpha=1.0)).fit(X_tr, y_tr)\n    extreme_house = pd.DataFrame([{\"area_m2\": 450.0, \"bedrooms\": 6, \"bathrooms\": 5, \"distance_km\": 1.0, \"house_age\": 1.0, \"floor\": 4, \"district\": \"Quan 1\", \"condition\": \"Moi\"}])\n    return {\n        \"knn_test_rmse\": round(float(root_mean_squared_error(y_te, knn.predict(X_te))), 4),\n        \"ridge_test_rmse\": round(float(root_mean_squared_error(y_te, ridge.predict(X_te))), 4),\n        \"knn_extreme_pred\": round(float(knn.predict(extreme_house)[0]), 4),\n        \"ridge_extreme_pred\": round(float(ridge.predict(extreme_house)[0]), 4),\n    }",
+      "explanation": "KNN không chỉ chịu 'lời nguyền số chiều' làm RMSE (`1.0629`) cao gần gấp đôi Ridge (`0.5673`), mà còn bị kẹt dưới trần dữ liệu Train (`18.6467` tỷ cho nhà 450 m2), trong khi Ridge ngoại suy tuyến tính lên `38.9462` tỷ.",
+      "rubric": [
+        "Tạo đúng mẫu kiểm tra 450m2 và giữ cùng pipeline cho cả 2 mô hình.",
+        "Trả về đầy đủ 4 giá trị làm tròn 4 chữ số."
+      ]
+    }
+  ]
+}

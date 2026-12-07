@@ -1,66 +1,107 @@
-"""Lời giải bài tập DL-05: Cài đặt Cross-Entropy và BCEWithLogitsLoss ổn định số học bằng NumPy."""
+"""Lời giải tham khảo DL-05 (4 dạng bài tập): Hàm mất mát PyTorch."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
+import pandas as pd
+import torch
+import torch.nn as nn
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
-def cross_entropy_logits(
-    logits: np.ndarray,
-    targets: np.ndarray,
-    label_smoothing: float = 0.0,
-) -> float:
-    """Tính trung bình Cross-Entropy Loss từ raw logits (N, C) bằng thủ thuật LogSumExp."""
-    z = np.asarray(logits, dtype=np.float64)
-    y = np.asarray(targets, dtype=np.int64)
-
-    if z.ndim != 2 or y.ndim != 1:
-        raise ValueError("logits phải là mảng 2D (N, C) và targets phải là mảng 1D (N,).")
-    if z.shape[0] == 0 or z.shape[0] != y.shape[0]:
-        raise ValueError("Số mẫu của logits và targets phải khớp nhau và lớn hơn 0.")
-    n_samples, n_classes = z.shape
-    if n_classes < 2:
-        raise ValueError("Số lớp C phải >= 2.")
-    if np.any((y < 0) | (y >= n_classes)):
-        raise ValueError("Nhãn targets phải là số nguyên trong đoạn [0, C - 1].")
-    if not (0.0 <= label_smoothing < 1.0):
-        raise ValueError("label_smoothing phải thuộc khoảng [0.0, 1.0).")
-
-    # Dịch chuyển theo giá trị lớn nhất mỗi hàng để exp(z - m) luôn <= 1.0, tránh tràn số
-    m = np.max(z, axis=1, keepdims=True)
-    log_sum_exp = m + np.log(np.sum(np.exp(z - m), axis=1, keepdims=True))
-    log_probs = z - log_sum_exp
-
-    if label_smoothing == 0.0:
-        return float(-np.mean(log_probs[np.arange(n_samples), y]))
-
-    smooth_targets = np.full_like(log_probs, label_smoothing / n_classes)
-    smooth_targets[np.arange(n_samples), y] += 1.0 - label_smoothing
-    return float(-np.mean(np.sum(smooth_targets * log_probs, axis=1)))
+def analyze_loss_contracts() -> dict[str, object]:
+    """Dạng A (Đọc code): Kiểm tra hợp đồng dtype, shape và ignore_index của hàm loss PyTorch."""
+    return {
+        "ce_target_dtype": "torch.long",
+        "ce_target_shape": "(N,)",
+        "pad_ignore_index": -100,
+        "needs_softmax_before_ce": False,
+    }
 
 
-def bce_with_logits(logits: np.ndarray, targets: np.ndarray) -> float:
-    """Tính trung bình Binary Cross-Entropy trực tiếp từ raw logits ổn định số học."""
-    z = np.asarray(logits, dtype=np.float64)
-    y = np.asarray(targets, dtype=np.float64)
+def compute_weighted_bce_and_seq_ce(
+    logits_bin: torch.Tensor,
+    targets_bin: torch.Tensor,
+    seq_logits: torch.Tensor,
+    seq_targets: torch.Tensor,
+) -> dict[str, float]:
+    """Dạng B (Chỉnh sửa code): Tính BCEWithLogitsLoss có pos_weight và CrossEntropyLoss có ignore_index."""
+    n_pos = float((targets_bin == 1.0).sum().item())
+    n_neg = float((targets_bin == 0.0).sum().item())
+    pos_weight = torch.tensor([n_neg / max(n_pos, 1.0)], dtype=torch.float32)
 
-    if z.size == 0 or z.shape != y.shape:
-        raise ValueError("logits và targets phải khác rỗng và có cùng kích thước.")
-    if np.any((y < 0.0) | (y > 1.0)):
-        raise ValueError("targets cho bài toán nhị phân phải nằm trong [0.0, 1.0].")
+    bce_val = float(nn.BCEWithLogitsLoss(pos_weight=pos_weight)(logits_bin, targets_bin).item())
+    num_classes = seq_logits.shape[-1]
+    ce_val = float(
+        nn.CrossEntropyLoss(ignore_index=-100, label_smoothing=0.1)(
+            seq_logits.reshape(-1, num_classes),
+            seq_targets.reshape(-1),
+        ).item()
+    )
+    return {
+        "pos_weight": round(float(pos_weight.item()), 4),
+        "weighted_bce": round(bce_val, 4),
+        "seq_ce_smooth": round(ce_val, 4),
+    }
 
-    loss = np.maximum(z, 0.0) - y * z + np.log1p(np.exp(-np.abs(z)))
-    return float(np.mean(loss))
+
+def fixed_loss_bugs(
+    logits_mc: torch.Tensor,
+    y_mc: np.ndarray,
+    logits_bin: torch.Tensor,
+    y_bin: np.ndarray,
+) -> dict[str, float]:
+    """Dạng C (Debug): Sửa 3 lỗi target dtype, lệch shape BCE và Double Softmax."""
+    # 1. CrossEntropyLoss yêu cầu nhãn 1D torch.long và nhận raw logits trực tiếp
+    y_mc_t = torch.from_numpy(np.asarray(y_mc, dtype=np.int64)).reshape(-1)
+    ce_loss = float(nn.CrossEntropyLoss()(logits_mc, y_mc_t).item())
+
+    # 2. BCEWithLogitsLoss yêu cầu target float32 cùng shape (N, 1) với logits
+    y_bin_t = torch.from_numpy(np.asarray(y_bin, dtype=np.float32)).reshape(-1, 1)
+    bce_loss = float(nn.BCEWithLogitsLoss()(logits_bin, y_bin_t).item())
+    return {
+        "ce_loss": round(ce_loss, 4),
+        "bce_loss": round(bce_loss, 4),
+    }
+
+
+def compare_regression_losses_insurance(df: pd.DataFrame) -> dict[str, float]:
+    """Dạng D (So sánh): So sánh MSE, L1 và SmoothL1 trên dự đoán mẫu có thêm 1 điểm ngoại lai."""
+    y_true = torch.from_numpy(df["charges_million"].to_numpy(dtype=np.float32)[:20])
+    torch.manual_seed(42)
+    y_pred = y_true + torch.randn_like(y_true) * 1.5
+    y_pred_outlier = y_pred.clone()
+    y_pred_outlier[0] += 25.0  # Giả lập 1 ca chi phí y tế dự đoán lệch mạnh
+
+    return {
+        "mse_outlier": round(float(nn.MSELoss()(y_pred_outlier, y_true).item()), 4),
+        "l1_outlier": round(float(nn.L1Loss()(y_pred_outlier, y_true).item()), 4),
+        "smooth_l1_outlier": round(float(nn.SmoothL1Loss(beta=1.0)(y_pred_outlier, y_true).item()), 4),
+    }
 
 
 if __name__ == "__main__":
-    logits_ce = np.array([[2.0, 1.0, 0.1], [0.5, 2.5, 1.0]])
-    targets_ce = np.array([0, 2])
-    logits_ext = np.array([[1000.0, 999.0, 998.0], [-1000.0, -1001.0, -999.0]])
-    logits_bce = np.array([5.0, -4.0, 0.0])
-    targets_bce = np.array([1.0, 0.0, 1.0])
-
-    print("ce:", round(cross_entropy_logits(logits_ce, targets_ce), 6))
-    print("ce_smooth:", round(cross_entropy_logits(logits_ce, targets_ce, label_smoothing=0.1), 6))
-    print("ce_extreme:", round(cross_entropy_logits(logits_ext, targets_ce), 6))
-    print("bce:", round(bce_with_logits(logits_bce, targets_bce), 6))
+    print("EX1:", analyze_loss_contracts())
+    print(
+        "EX2:",
+        compute_weighted_bce_and_seq_ce(
+            torch.tensor([[1.2], [-0.5], [0.3], [-1.8], [-0.9]]),
+            torch.tensor([[1.0], [0.0], [0.0], [0.0], [0.0]]),
+            torch.tensor([[[2.0, 0.5, -1.0], [0.1, 2.0, 0.2], [5.0, 5.0, 5.0]]]),
+            torch.tensor([[0, 1, -100]], dtype=torch.long),
+        ),
+    )
+    print(
+        "EX3:",
+        fixed_loss_bugs(
+            torch.tensor([[2.0, 0.5, -0.5], [0.2, 1.8, 0.1]]),
+            np.array([0, 1], dtype=np.float64),
+            torch.tensor([[1.5], [-2.0]]),
+            np.array([1, 0], dtype=np.int64),
+        ),
+    )
+    df_ins = pd.read_csv(ROOT / "datasets" / "medical_insurance.csv")
+    print("EX4:", compare_regression_losses_insurance(df_ins))

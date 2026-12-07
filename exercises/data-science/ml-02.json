@@ -1,0 +1,119 @@
+{
+  "lessonId": "ml-02",
+  "quizzes": [
+    {
+      "id": "ml-02-q1",
+      "type": "single_choice",
+      "question": "Thao tác nào sau đây BẮT BUỘC phải thực hiện SAU khi đã gọi `train_test_split`, chỉ học tham số trên tập `Train` để tránh Data Leakage?",
+      "options": [
+        "Xóa khoảng trắng thừa ở đầu cuối chuỗi bằng `.str.strip()`",
+        "Tính trung vị điền khuyết (`SimpleImputer`), chuẩn hóa (`StandardScaler`) và cắt ngưỡng ngoại lai IQR",
+        "Loại bỏ các dòng bị trùng lặp hoàn toàn bằng `.drop_duplicates()`",
+        "Loại bỏ các hàng thiếu biến mục tiêu `y`"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Các bước làm sạch theo từng dòng hoặc xóa trùng lặp trước split không sử dụng phân phối tập Test. Ngược lại, tính trung vị, trung bình, độ lệch chuẩn hay rào IQR đều học từ phân phối dữ liệu nên bắt buộc phải học duy nhất trên `X_train`."
+    },
+    {
+      "id": "ml-02-q2",
+      "type": "code_output",
+      "question": "Với 4 giá trị `x_train = [[10.0], [20.0], [30.0], [40.0]]` và `x_test = [[50.0]]`, kết quả in ra của `MinMaxScaler` là bao nhiêu?\n```python\nimport numpy as np\nfrom sklearn.preprocessing import MinMaxScaler\nsc = MinMaxScaler().fit(np.array([[10.0], [20.0], [30.0], [40.0]]))\nprint(round(float(sc.transform(np.array([[50.0]]))[0, 0]), 3))\n```",
+      "options": [
+        "1.0",
+        "0.8",
+        "1.25",
+        "1.333"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Trên `x_train`, `min = 10.0` và `max = 40.0`. Áp dụng `(50 - 10) / (40 - 10) = 40 / 30 = 1.333`: mẫu ở tập Test có thể vượt ra ngoài đoạn `[0, 1]`."
+    },
+    {
+      "id": "ml-02-q3",
+      "type": "true_false",
+      "question": "Trong `pandas 3.0`, nếu bạn ép cột chuỗi có giá trị thiếu sang `.astype(\"string\")` (tạo ra `pd.NA`) rồi đưa thẳng vào `SimpleImputer` của `scikit-learn 1.8`, thư viện có thể báo lỗi `TypeError: boolean value of NA is ambiguous`.",
+      "correctAnswer": true,
+      "explanation": "Đúng. `pd.NA` không trả về `True`/`False` rõ ràng khi kiểm tra `X != X` bên trong `SimpleImputer`. Cần giữ ô thiếu dạng `np.nan` với kiểu `object` trước khi đưa vào `ColumnTransformer`."
+    },
+    {
+      "id": "ml-02-q4",
+      "type": "single_choice",
+      "question": "Vì sao nên đặt `handle_unknown=\"ignore\"` trong `OneHotEncoder` của `ColumnTransformer`?",
+      "options": [
+        "Để mô hình không bị crash mà chuyển các danh mục lạ chưa từng thấy lúc huấn luyện thành vector toàn số 0",
+        "Để tự động xóa mọi hàng chứa danh mục lạ khỏi tập Test",
+        "Để biến danh mục chuỗi thành số nguyên tăng dần 0, 1, 2",
+        "Để bỏ qua bước kiểm tra `train_test_split`"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Trong triển khai thực tế, dữ liệu mới có thể xuất hiện một quận hay nhóm chưa từng có trong `X_train`; `handle_unknown=\"ignore\"` giúp Pipeline tiếp tục chạy an toàn."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ml-02-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Kiểm chứng thiết kế ColumnTransformer chống Data Leakage",
+      "dataset": "Snippet Pipeline gồm train_test_split và ColumnTransformer",
+      "prompt": "Đọc đoạn code tiền xử lý dưới đây và trả lời đúng 4 khóa trong dictionary của hàm `analyze_preprocessing_snippet()`:\n1. `'split_before_fit'`: Bool cho biết `train_test_split` có nằm trước bước fit Pipeline không.\n2. `'ordinal_unknown_value'`: Giá trị số nguyên gán cho danh mục lạ ở `OrdinalEncoder`.\n3. `'ohe_unknown_safe'`: Bool cho biết `OneHotEncoder` có chịu được quận lạ ở Test không.\n4. `'imputer_strategy_num'`: Tên chiến lược điền thiếu của cột số.",
+      "starterCode": "# Đoạn code cần đọc:\n# X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, random_state=42)\n# num_p = Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", RobustScaler())])\n# ord_p = Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ord\", OrdinalEncoder(categories=[[\"Can sua\", \"Trung binh\", \"Tot\", \"Moi\"]], handle_unknown=\"use_encoded_value\", unknown_value=-1))])\n# nom_p = Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))])\n# prep = ColumnTransformer([(\"num\", num_p, num_cols), (\"ord\", ord_p, [\"condition\"]), (\"nom\", nom_p, [\"district\"])])\n# pipe = Pipeline([(\"prep\", prep), (\"reg\", Ridge(alpha=1.0))]).fit(X_tr, y_tr)\n\ndef analyze_preprocessing_snippet() -> dict:\n    return {\n        \"split_before_fit\": None,\n        \"ordinal_unknown_value\": 0,\n        \"ohe_unknown_safe\": None,\n        \"imputer_strategy_num\": \"\",\n    }\n\nprint(analyze_preprocessing_snippet())",
+      "sampleInput": "Pipeline kết hợp SimpleImputer, RobustScaler, OrdinalEncoder và OneHotEncoder",
+      "sampleOutput": "{'split_before_fit': True, 'ordinal_unknown_value': -1, 'ohe_unknown_safe': True, 'imputer_strategy_num': 'median'}",
+      "hints": [
+        "Xem vị trí của `train_test_split` so với lệnh `.fit(X_tr, y_tr)`.",
+        "Kiểm tra tham số `unknown_value` trong `OrdinalEncoder` và `handle_unknown` trong `OneHotEncoder`.",
+        "Xem tham số `strategy` trong `SimpleImputer` của nhánh `num_p`."
+      ],
+      "solution": "def analyze_preprocessing_snippet() -> dict:\n    return {\n        \"split_before_fit\": True,\n        \"ordinal_unknown_value\": -1,\n        \"ohe_unknown_safe\": True,\n        \"imputer_strategy_num\": \"median\",\n    }",
+      "explanation": "Đoạn code tách train/test trước khi fit, dùng trung vị điền khuyết cột số, gán `-1` cho danh mục thứ tự lạ và bỏ qua an toàn danh mục danh định lạ.",
+      "rubric": [
+        "Xác nhận được thứ tự chống leakage đúng chuẩn.",
+        "Đọc đúng cấu hình xử lý danh mục lạ ở cả `OrdinalEncoder` và `OneHotEncoder`.",
+        "Nhận đúng chiến lược điền khuyết trung vị cho biến số."
+      ]
+    },
+    {
+      "id": "ml-02-ex2",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa 3 lỗi Data Leakage, thiếu Imputer và crash nhãn lạ trên Churn",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Đoạn code dự đoán rời bỏ dịch vụ trên `telecom_churn.csv` chứa **3 lỗi nghiêm trọng**: (1) gọi `StandardScaler().fit_transform` trước `train_test_split`, (2) bỏ sót `SimpleImputer` cho cột `usage_gb` (có 15 giá trị `NaN`) làm `LogisticRegression` crash, và (3) thiếu `handle_unknown=\"ignore\"` ở `OneHotEncoder`. Hãy viết lại hàm `fixed_churn_pipeline(df)` dùng `train_test_split(..., test_size=0.2, random_state=42, stratify=y)` và trả về `test_accuracy` và `test_roc_auc`.",
+      "starterCode": "# CẢNH BÁO: ĐOẠN CODE NÀY CÓ LỖI CỐ Ý ĐỂ LUYỆN DEBUG\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\n# Buggy code:\n# X_num_scaled = StandardScaler().fit_transform(df[[\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]])\n# X_tr, X_te, y_tr, y_te = train_test_split(X_num_scaled, df[\"churn\"], test_size=0.2, random_state=42)\n# clf = LogisticRegression().fit(X_tr, y_tr)\n\ndef fixed_churn_pipeline(df: pd.DataFrame) -> dict[str, float]:\n    # Sửa hoàn chỉnh bằng ColumnTransformer + Pipeline với SimpleImputer và handle_unknown='ignore'\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_churn_pipeline(df))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng, usage_gb thiếu 15 ô)",
+      "sampleOutput": "{'test_accuracy': 0.8063, 'test_roc_auc': 0.8436}",
+      "hints": [
+        "Tách `X = df.drop(columns=[\"churn\"])` và `y = df[\"churn\"]`, rồi gọi `train_test_split(X, y, test_size=0.20, random_state=42, stratify=y)`.",
+        "Đặt `SimpleImputer(strategy=\"median\")` trước `StandardScaler()` cho 5 cột số `[\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]`.",
+        "Đặt `SimpleImputer(strategy=\"most_frequent\")` + `OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False)` cho `[\"contract_type\", \"payment_method\"]`."
+      ],
+      "solution": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fixed_churn_pipeline(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42, stratify=y)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=42))]).fit(X_tr, y_tr)\n    preds = pipe.predict(X_te)\n    probs = pipe.predict_proba(X_te)[:, 1]\n    return {\n        \"test_accuracy\": round(float(accuracy_score(y_te, preds)), 4),\n        \"test_roc_auc\": round(float(roc_auc_score(y_te, probs)), 4),\n    }",
+      "explanation": "Đặt `SimpleImputer` và `StandardScaler` trong `ColumnTransformer` sau `train_test_split(..., stratify=y)` xử lý triệt để 15 ô thiếu ở `usage_gb` mà không gây leakage, đạt `Test ROC-AUC = 0.8436`.",
+      "rubric": [
+        "Tách train/test có phân tầng `stratify=y` trước khi fit tiền xử lý.",
+        "Xử lý đầy đủ giá trị thiếu cho cả biến số và phân loại bên trong `Pipeline`.",
+        "Bật `handle_unknown='ignore'` ở `OneHotEncoder`."
+      ]
+    },
+    {
+      "id": "ml-02-ex3",
+      "exerciseType": "compare",
+      "title": "Dạng F (So sánh): StandardScaler vs RobustScaler vs MinMaxScaler trên Ridge",
+      "dataset": "datasets/housing_prices.csv",
+      "prompt": "Trên `datasets/housing_prices.csv` (tách `test_size=0.20, random_state=42`), hãy so sánh 3 bộ co giãn `StandardScaler()`, `RobustScaler()` và `MinMaxScaler()` đặt trong cùng `ColumnTransformer` + `Ridge(alpha=1.0)` Pipeline. Trả về dictionary ánh xạ tên scaler sang `Test RMSE` (làm tròn 4 chữ số).",
+      "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import MinMaxScaler, OneHotEncoder, RobustScaler, StandardScaler\n\ndef compare_scalers_housing(df: pd.DataFrame) -> dict[str, float]:\n    # Chạy 3 Pipeline với cùng split và trả về Test RMSE từng scaler\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(compare_scalers_housing(df))",
+      "sampleInput": "datasets/housing_prices.csv (600 dòng)",
+      "sampleOutput": "{'StandardScaler': 0.5673, 'RobustScaler': 0.5668, 'MinMaxScaler': 0.7624}",
+      "hints": [
+        "Cố định `train_test_split(X, y, test_size=0.20, random_state=42)` dùng chung cho cả 3 thử nghiệm.",
+        "Dùng `num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]` và `cat_cols = [\"district\", \"condition\"]`.",
+        "Lắp lần lượt `StandardScaler()`, `RobustScaler()`, `MinMaxScaler()` sau `SimpleImputer(strategy='median')`."
+      ],
+      "solution": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import MinMaxScaler, OneHotEncoder, RobustScaler, StandardScaler\n\ndef compare_scalers_housing(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"price_billion\"])\n    y = df[\"price_billion\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, random_state=42)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    scalers = {\n        \"StandardScaler\": StandardScaler(),\n        \"RobustScaler\": RobustScaler(),\n        \"MinMaxScaler\": MinMaxScaler(),\n    }\n    out: dict[str, float] = {}\n    for name, sc in scalers.items():\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", sc)]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        pipe = Pipeline([(\"prep\", prep), (\"reg\", Ridge(alpha=1.0))]).fit(X_tr, y_tr)\n        out[name] = round(float(root_mean_squared_error(y_te, pipe.predict(X_te))), 4)\n    return out",
+      "explanation": "`RobustScaler` (`0.5668`) và `StandardScaler` (`0.5673`) vượt trội hẳn `MinMaxScaler` (`0.7624`), vì vài căn biệt thự diện tích `260 m2` làm `MinMaxScaler` nén phần lớn căn nhà thường về dải hẹp gần 0 và khiến phạt L2 của Ridge co lệch hệ số.",
+      "rubric": [
+        "Giữ cố định tập Train/Test giữa cả 3 phương án.",
+        "Đặt Scaler đúng vị trí sau Imputer bên trong `Pipeline`.",
+        "Giải thích được vì sao `MinMaxScaler` nhạy với ngoại lai biên trên."
+      ]
+    }
+  ]
+}

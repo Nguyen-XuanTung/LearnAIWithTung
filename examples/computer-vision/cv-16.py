@@ -12,6 +12,7 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 import cv2
 import numpy as np
 from PIL import Image
+from sklearn.metrics import confusion_matrix
 from sklearn.model_selection import train_test_split
 import torch
 import torch.nn as nn
@@ -508,12 +509,15 @@ def train_mini_unet_with_checkpoint(
                 },
                 ckpt_path,
             )
+            torch.save(model.state_dict(), ckpt_path.with_name("best_weights_only.pt"))
         if epoch in (1, 5, 10, 15):
             print(
                 f"  Epoch {epoch:2d} | val_fg_mIoU={val_rep['fg_miou']:.4f} | "
                 f"val_fg_Dice={val_rep['fg_mdice']:.4f} | val_shape_acc={val_rep['shape_acc']:.4f}"
             )
 
+    ckpt_kb = ckpt_path.with_name("best_weights_only.pt").stat().st_size / 1024.0
+    print(f"Đã lưu state_dict tốt nhất tại epoch {best_epoch} (size={ckpt_kb:.1f} KB)")
     ckpt = torch.load(ckpt_path, weights_only=True)
     best_model = MiniUNetMultiTask(num_seg_classes=len(SEG_CLASSES), num_shape_classes=len(SHAPE_CLASSES))
     best_model.load_state_dict(ckpt["model_state_dict"])
@@ -553,7 +557,28 @@ def evaluate_and_analyze_errors(
         f"shape_acc={bgr_trap_rep['shape_acc']:.4f}"
     )
 
-    print("\n=== 5. Phân tích các mẫu dự đoán kém nhất trên Test ===")
+    print("\n=== 5. Ma trận nhầm lẫn và các mẫu dự đoán kém nhất trên Test ===")
+    px_cm = confusion_matrix(m_te.ravel(), test_rep["pred_masks"].ravel(), labels=list(range(len(SEG_CLASSES))))
+    print("Pixel Confusion Matrix (4x4, hàng=thật, cột=dự đoán):")
+    print(px_cm)
+
+    # Phân tích lỗi phân loại hình có độ tự tin sai cao nhất (shape head error analysis)
+    shape_probs = test_rep["shape_probs"]
+    pred_bin = (shape_probs >= 0.5).astype(np.float32)
+    wrong_shape_cases = []
+    for i in range(len(m_te)):
+        for c_idx, c_name in enumerate(SHAPE_CLASSES):
+            if pred_bin[i, c_idx] != s_te[i, c_idx]:
+                conf_wrong = float(shape_probs[i, c_idx] if pred_bin[i, c_idx] == 1.0 else 1.0 - shape_probs[i, c_idx])
+                wrong_shape_cases.append((conf_wrong, i, c_name, int(s_te[i, c_idx]), int(pred_bin[i, c_idx]), float(shape_probs[i, c_idx])))
+    wrong_shape_cases.sort(reverse=True)
+    print(f"Top lỗi phân loại shape có độ tự tin cao nhất (tổng số lỗi={len(wrong_shape_cases)}):")
+    for conf_w, s_idx, cname, y_true_b, y_pred_b, prob_v in wrong_shape_cases[:3]:
+        print(
+            f"  Test idx={s_idx:2d} | shape={cname:8s} | true={y_true_b} vs pred={y_pred_b} | "
+            f"p(present)={prob_v:.3f}, wrong_conf={conf_w:.3f}"
+        )
+
     sample_scores = []
     pred_masks = test_rep["pred_masks"]
     for i in range(len(m_te)):

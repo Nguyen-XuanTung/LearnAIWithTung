@@ -1,67 +1,79 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { curriculum } from '../../src/lib/contentLoader';
+import { curriculum, loadLibraries } from '../../src/lib/contentLoader';
 import { gradeQuiz } from '../../src/lib/quizGrading';
-import { searchLessons } from '../../src/lib/searchEngine';
+import { searchLessons, searchLibraries } from '../../src/lib/searchEngine';
 import generatedSearchIndex from '../../src/generated/search-index.json';
 import type { QuizQuestion, SearchIndexEntry } from '../../src/types/curriculum';
 
-describe('Curriculum structure, accent-insensitive search, and quiz grading', () => {
-  it('contains 5 courses and at least 82 mandatory lessons with unique IDs, valid DAG, and non-circular cv-03 prereqs', () => {
-    expect(curriculum.courses).toHaveLength(5);
-    expect(curriculum.lessons.length).toBeGreaterThanOrEqual(82);
+describe('Curriculum structure, accent-insensitive search, library search, and quiz grading', () => {
+  it('contains 14 modules and 109 lessons (89 mandatory + 20 supplementary) with unique IDs and valid DAG', () => {
+    expect(curriculum.courses).toHaveLength(14);
+    expect(curriculum.lessons.length).toBeGreaterThanOrEqual(109);
 
     const ids = new Set(curriculum.lessons.map((l) => l.id));
     expect(ids.size).toBe(curriculum.lessons.length);
 
-    const byCourse = curriculum.courses.map((c) => ({
-      id: c.id,
-      expected: c.mandatoryCount,
-      actual: curriculum.lessons.filter((l) => l.course === c.id && !l.isSupplementary).length,
-    }));
-    for (const c of byCourse) {
-      expect(c.actual).toBe(c.expected);
+    const mandatoryTotal = curriculum.lessons.filter((l) => !l.isSupplementary).length;
+    expect(mandatoryTotal).toBe(89);
+
+    for (const c of curriculum.courses) {
+      const actualMandatory = curriculum.lessons.filter(
+        (l) => l.course === c.id && !l.isSupplementary,
+      ).length;
+      expect(actualMandatory).toBe(c.mandatoryCount);
     }
 
-    // Verify cv-03 does not directly or transitively depend on dl-14
     const byId = new Map(curriculum.lessons.map((l) => [l.id, l]));
-    const visited = new Set<string>();
-    const stack = [...(byId.get('cv-03')?.prerequisites ?? [])];
-    while (stack.length > 0) {
-      const cur = stack.pop()!;
-      if (visited.has(cur)) continue;
-      visited.add(cur);
-      for (const p of byId.get(cur)?.prerequisites ?? []) stack.push(p);
+    for (const lesson of curriculum.lessons) {
+      const visited = new Set<string>();
+      const stack = [...lesson.prerequisites];
+      while (stack.length > 0) {
+        const cur = stack.pop()!;
+        expect(byId.has(cur)).toBe(true);
+        if (visited.has(cur)) continue;
+        visited.add(cur);
+        expect(visited.has(lesson.id)).toBe(false);
+        for (const p of byId.get(cur)?.prerequisites ?? []) stack.push(p);
+      }
     }
-    expect(visited.has('dl-14')).toBe(false);
   });
 
-  it('supports Vietnamese accent-insensitive and English full-text search on the generated search index', () => {
+  it('supports Vietnamese accent-insensitive lesson search and library search', async () => {
     const entries = generatedSearchIndex as SearchIndexEntry[];
-    expect(entries.length).toBeGreaterThanOrEqual(82);
+    expect(entries.length).toBeGreaterThanOrEqual(109);
 
     expect(searchLessons(entries, 'hoi quy tuyen tinh').slice(0, 3).map((r) => r.entry.id)).toContain('ml-03');
-    expect(searchLessons(entries, 'lan truyen nguoc').slice(0, 5).map((r) => r.entry.id)).toEqual(
+    expect(searchLessons(entries, 'backpropagation').slice(0, 5).map((r) => r.entry.id)).toEqual(
+      expect.arrayContaining(['dl-07']),
+    );
+    expect(searchLessons(entries, 'autograd').slice(0, 3).map((r) => r.entry.id)).toEqual(
       expect.arrayContaining(['dl-07']),
     );
     expect(searchLessons(entries, 'MSE')[0]?.entry.id).toBeTruthy();
     expect(searchLessons(entries, 'attention').slice(0, 5).map((r) => r.entry.id)).toEqual(
       expect.arrayContaining(['dl-18']),
     );
-    // Core/deep terms across all tiers remain indexed when Hiểu nhanh is default
-    expect(searchLessons(entries, 'LoRA').slice(0, 3).map((r) => r.entry.id)).toEqual(
+    expect(searchLessons(entries, 'LoRA').slice(0, 5).map((r) => r.entry.id)).toEqual(
+      expect.arrayContaining(['gen-06']),
+    );
+    expect(searchLessons(entries, 'Sentence Transformers').slice(0, 3).map((r) => r.entry.id)).toEqual(
       expect.arrayContaining(['nlp-11']),
     );
-    expect(searchLessons(entries, 'Lipschitz').slice(0, 3).map((r) => r.entry.id)).toEqual(
-      expect.arrayContaining(['dl-13']),
+    expect(searchLessons(entries, 'FastAPI').slice(0, 5).map((r) => r.entry.id)).toEqual(
+      expect.arrayContaining(['ops-02']),
     );
+
+    const libs = await loadLibraries();
+    expect(libs.length).toBe(24);
+    expect(searchLibraries(libs, 'scikit-learn').map((r) => r.entry.id)).toContain('scikit-learn');
+    expect(searchLibraries(libs, 'du lieu bang').length).toBeGreaterThan(0);
   });
 
-  it('has balanced quiz answer-index distribution across all 82 lessons without position bias', () => {
-    const courses = ['foundations', 'machine-learning', 'deep-learning', 'computer-vision', 'natural-language-processing'];
-    for (const course of courses) {
-      const dir = path.join(process.cwd(), 'exercises', course);
+  it('has balanced quiz answer-index distribution across all 14 modules without position bias', () => {
+    for (const course of curriculum.courses) {
+      const dir = path.join(process.cwd(), 'exercises', course.id);
       const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
       const counts: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
       let total = 0;
@@ -75,7 +87,7 @@ describe('Curriculum structure, accent-insensitive search, and quiz grading', ()
         }
       }
       expect(total).toBeGreaterThan(0);
-      expect(counts[0] / total).toBeLessThanOrEqual(0.4);
+      expect(counts[0] / total, `Unbalanced index-0 ratio in course ${course.id}`).toBeLessThanOrEqual(0.4);
     }
   });
 

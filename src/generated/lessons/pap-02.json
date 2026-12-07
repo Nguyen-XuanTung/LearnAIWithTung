@@ -1,0 +1,226 @@
+{
+  "id": "pap-02",
+  "slug": "ablation-baselines-limitations",
+  "course": "paper-repro",
+  "order": 2,
+  "title": "Phân tích Ablation Study, Baseline và Limitations",
+  "englishTitle": "Ablation Study, Baselines & Limitations",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 14,
+  "prerequisites": [
+    "pap-01",
+    "ev-03"
+  ],
+  "tags": [
+    "ablation-study",
+    "baseline",
+    "limitations"
+  ],
+  "sources": [
+    "d2l",
+    "islp"
+  ],
+  "libraries": [
+    "pandas",
+    "scikit-learn",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Đọc bảng Ablation Study để xác định thành phần nào thực sự tạo cải thiện và thành phần nào chỉ làm phức tạp thêm.",
+    "Kiểm tra tính công bằng của Baseline (cùng dataset split, cùng ngân sách tuning, không cherry-pick metric).",
+    "Đánh giá Limitations và chi phí tính toán trước khi quyết định đưa ý tưởng paper vào dự án thật."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "tiers": {
+    "quick": "## Bài toán thực tế\n\nMột đề xuất kiến trúc hoặc pipeline mới thường đi kèm hai bảng cốt lõi: **Bảng so sánh với Baseline** (khẳng định mô hình đề xuất vượt trội các phương pháp cũ) và **Bảng Ablation Study** (bóc tách từng mô-đun để chứng minh thành phần nào cũng hữu ích). Tuy nhiên, một cái bẫy rất phổ biến trong nghiên cứu và dự án thực tế là **Baseline chưa được tinh chỉnh (under-tuned baseline)** hoặc các mô-đun phức tạp ghép thêm thực chất không tạo cải thiện vượt độ lệch chuẩn khi đem so với một Baseline đơn giản được tinh chỉnh công bằng. Nếu không kiểm tra kỹ Ablation và **Limitations** theo từng phân khúc dữ liệu, đội ngũ kỹ thuật dễ đưa một hệ thống cồng kềnh, chậm gấp đôi vào sản xuất nhưng lại kém hơn cả mô hình tuyến tính chuẩn. Bài học này trình bày phương pháp thẩm định Ablation Study, kiểm chứng Baseline công bằng và soi Limitations trên dữ liệu thật.\n\n## Lý thuyết đủ dùng\n\nKhi đọc và kiểm nghiệm phần thực nghiệm của một paper, ta cần rà soát ba trụ cột sau:\n\n1. **5 Dấu hiệu của Baseline thiếu công bằng (Unfair Baseline Red Flags):**\n   - **Bất đối xứng siêu tham số (Hyperparameter Asymmetry):** Mô hình đề xuất được quét tinh chỉnh kỹ lưỡng (Optuna/GridSearch), trong khi Baseline để mặc định yếu (ví dụ `LogisticRegression(C=0.002)` điều chuẩn quá mạnh gây underfitting, hoặc `LGBM(max_depth=1)`).\n   - **Khác biệt Feature / Augmentation:** Mô hình mới dùng thêm bộ đặc trưng nâng cao hoặc augmentation mạnh rồi gán toàn bộ mức tăng điểm cho kiến trúc mới.\n   - **Lệch cách chia tập hoặc rò rỉ dữ liệu:** Mô hình mới có OOF/Validation rò rỉ hoặc dùng khác tập chia so với con số Baseline chép từ bài cũ.\n   - **Chọn lọc hạt giống (Seed cherry-picking)** và **chọn metric có lợi** mà bỏ qua `LogLoss` hay độ trễ suy luận.\n2. **Đọc và kiểm chứng Bảng Ablation Study (Leave-One-Out / Incremental):**\n   - Một bảng Ablation trung thực giữ nguyên **cùng CV split, cùng ngân sách tuning, cùng hạt giống**, rồi lần lượt tắt từng thành phần (`w/o Component A`, `w/o Component B`) để đo đóng góp biên $\\Delta_{\\text{abl}} = \\text{Score}(\\text{w/o } A) - \\text{Score}(\\text{Full})$ kèm thời gian chạy `cv_time_ms`.\n   - **Nguyên tắc Occam:** Nếu tắt một thành phần mà điểm `CV` không giảm (hoặc thậm chí **tăng** lên) trong khi thời gian chạy giảm đi đáng kể, thành phần đó là gánh nặng dư thừa cần cắt bỏ.\n3. **Phân tích Limitations định lượng:**\n   - Mọi mô hình chỉ được hiểu rõ giới hạn khi cắt lát kết quả OOF theo từng phân khúc nghiệp vụ (`subgroup_auc`, `subgroup_logloss`), đo độ nhạy theo cỡ mẫu và cân đối chi phí tính toán. Một mô hình có `AUC` toàn cục `0.836` hoàn toàn có thể chỉ đạt `AUC ~0.75` bên trong từng nhóm hợp đồng riêng lẻ nếu phần lớn khả năng phân biệt đến từ việc phân tách giữa các nhóm.\n\n![Sơ đồ thẩm định Ablation Study, Baseline công bằng và Limitations](/diagrams/pap-02.svg)\n\n**Quan sát hình:** Khối 1 minh họa thực nghiệm trên `telecom_churn.csv`: so với `Weak_Baseline (LogReg C=0.002)` (`0.8248`), `Proposed Hybrid` (`0.8365`) tạo ra khoảng cách ảo `+0.0117`; nhưng khi tinh chỉnh công bằng `Fair_Tuned_Baseline (LogReg C=0.5)` (`0.8393`), khoảng cách đảo chiều thành **`-0.0028`**. Khối 2 hiển thị bảng Ablation Leave-One-Out cho thấy bỏ từng thành phần (`Domain Ratios`, `OOF_TE`, `LGBM Branch`) đều cải thiện nhẹ cả `AUC` lẫn `LogLoss` và chạy nhanh gần gấp đôi (`115.6 ms` so với `215.6 ms`). Khối 3 thể hiện kiểm tra Limitations theo từng phân khúc `contract_type`.\n\n**Khi nào dùng và giới hạn:**\n- **Nên dùng:** Bắt buộc áp dụng mỗi khi đọc phần Experiments/Ablation của paper AI hoặc trước khi phê duyệt đưa một pipeline phức tạp từ PoC vào hệ thống chính thức.\n- **Hạn chế:** Trên tập dữ liệu nhỏ (`800` dòng), phương sai giữa các fold ($\\sigma \\approx 0.024$) lớn hơn các chênh lệch nhỏ (`0.002`), nên cần nhìn đồng thời cả `LogLoss`, thời gian suy luận và tính ổn định qua nhiều fold thay vì đuổi theo từng phần nghìn `ROC-AUC`.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.VotingClassifier.html)) | Dựng `Pipeline` bật/tắt thành phần Ablation, `VotingClassifier` và chạy `StratifiedKFold` | `StratifiedKFold`, `VotingClassifier`, `LogisticRegression`, `roc_auc_score`, `log_loss` | `(X, y)` -> `cv_auc_mean`, `cv_auc_std`, `oof_logloss` | Truyền danh sách fold khác nhau giữa các dòng Ablation làm sai lệch `delta_vs_full` | `StackingClassifier` |\n| `lightgbm` ([tài liệu](https://lightgbm.readthedocs.io/)) | Đóng vai nhánh phi tuyến trong mô hình đề xuất phức hợp | `LGBMClassifier` | Ma trận đặc trưng -> xác suất | Để mặc định `max_depth=-1, num_leaves=31` trên `640` mẫu train dễ overfit nặng | `XGBClassifier`, `HistGradientBoostingClassifier` |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Tổng hợp bảng Ablation (`delta_vs_full`, `cv_time_ms`) và cắt lát Limitations theo `groupby` | `DataFrame`, `groupby` | Dự đoán OOF + nhãn -> bảng phân tích từng nhóm | So sánh tốc độ `time.perf_counter()` trên từng fold mà không tắt log của LightGBM (`verbose=-1`) | `Polars` |\n| `matplotlib` ([tài liệu](https://matplotlib.pydata.org/stable/)) | Trực quan hóa thanh sai số `cv_auc_mean +- cv_auc_std` của Ablation | `ax.barh`, `ax.errorbar` | Bảng Ablation -> biểu đồ đối chứng | Quên sắp xếp các thanh theo mức độ phức tạp hoặc bỏ qua thanh `std` | `seaborn.pointplot` |\n\n## Workflow thực tế\n\n1. **Tái lập Baseline dưới cùng điều kiện dữ liệu và CV:** Đặt `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` cố định chung cho mọi mô hình.\n2. **Kiểm tra giả thuyết Baseline công bằng:** So sánh `Proposed_Complex` lần lượt với `Weak_Baseline` (thiếu tuning) và `Fair_Tuned_Baseline` (tune hợp lý trên cùng không gian dữ liệu) để xem khoảng cách công bố còn giữ được hay biến mất.\n3. **Thiết kế bảng Ablation Leave-One-Out đầy đủ:** Chạy phiên bản `Full_Proposed`, rồi tắt riêng từng khối (`w/o_Domain_Ratios`, `w/o_OOF_TE`, `w/o_LGBM_Branch`), ghi lại cả `cv_auc_mean`, `cv_auc_std`, `oof_logloss`, `delta_vs_full` và `cv_time_ms`.\n4. **Áp dụng quy tắc cắt tỉa (Pruning):** Mọi khối không chứng minh được đóng góp dương rõ rệt đều bị loại bỏ để quay về cấu trúc gọn nhẹ nhất.\n5. **Chạy Limitations Audit trên phân khúc con:** Nhóm dự đoán OOF theo thuộc tính nghiệp vụ (`contract_type`), kiểm tra `subgroup_auc` và `subgroup_logloss` để nhận diện vùng yếu trước khi báo cáo.",
+    "summary": "## Tổng kết nhanh\n\n- Khoảng cách ấn tượng trong bài báo có thể chỉ đến từ **Baseline chưa được tune**; luôn kiểm chứng với **Fair Tuned Baseline** trên cùng split và cùng ngân sách tuning trước khi tin kết quả.\n- Một **Ablation Study** chuẩn phải đo đóng góp biên khi bật/tắt từng thành phần đơn lẻ kèm độ lệch chuẩn (`std`) và chi phí thời gian (`cv_time_ms`).\n- Khi thực nghiệm trên `telecom_churn.csv` cho thấy bỏ từng mô-đun phức tạp (`Domain Ratios`, `OOF_TE`, `LGBM Branch`) lại cho `CV AUC` cao hơn (`0.8393` vs `0.8365`), `LogLoss` thấp hơn (`0.4266` vs `0.4302`) và nhanh gấp đôi, ta phải dũng cảm chọn **Baseline tinh gọn**.\n- Phân tích **Limitations** bằng cách cắt lát OOF theo từng phân khúc (`Month-to-month`, `One year`, `Two year`) giúp phát hiện hiện tượng điểm toàn cục cao (`0.836`) nhưng khả năng phân biệt nội nhóm khiêm tốn hơn (`0.755 - 0.773`).",
+    "practice": "## Giải thích code mẫu theo khối\n\nCode hoàn chỉnh tại `examples/paper-repro/pap-02.py` thiết kế một thí nghiệm đối chứng thực tế trên `datasets/telecom_churn.csv` qua ba khối:\n\n1. **Khối Pipeline có công tắc Ablation (`DomainFeatureAdder`, `build_ablation_pipeline`):** Sử dụng hai tham số `use_ratios: bool` và `use_te: bool` để bật/tắt sạch sẽ cặp tỷ lệ `fee_per_gb`, `tickets_per_month` và biến `contract_te` (chạy 5-fold OOF nội bộ chống leakage) mà không làm thay đổi cấu trúc CV bên ngoài.\n2. **Khối kiểm chứng Baseline công bằng (`compare_unfair_vs_fair_baseline`):** Đối chiếu `Proposed_Complex (FE+TE+Hybrid)` (kết hợp `LogisticRegression` và `LGBMClassifier` qua `VotingClassifier(weights=[0.7, 0.3])`) với hai Baseline: `Weak_Baseline (LogReg C=0.002)` và `Fair_Tuned_Baseline (LogReg C=0.5)`.\n3. **Khối chạy Ablation Study & Limitations (`run_ablation_study`, `audit_subgroup_limitations`):** Chạy 5 biến thể tuần tự trên cùng `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`, đo `cv_auc_mean`, `cv_auc_std`, `oof_logloss`, `delta_vs_full`, `cv_time_ms`, sau đó cắt lát dự đoán OOF theo từng `contract_type`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/paper-repro/pap-02.py` trên `datasets/telecom_churn.csv` (`800` mẫu), kết quả thực nghiệm minh họa sắc nét một trường hợp \"paper phức tạp thua baseline được tune đúng\":\n\n1. **Đối chứng Baseline yếu vs Baseline tune công bằng:**\n   - `Weak_Baseline (LogReg C=0.002)`: `cv_auc_mean = 0.8248 +- 0.0211`. Nếu tác giả chỉ báo cáo dòng này, `Proposed_Complex` (`0.8365 +- 0.0237`) sẽ công bố mức thắng **`+0.0117`** (`+1.17%` AUC).\n   - `Fair_Tuned_Baseline (LogReg C=0.5)`: đạt ngay **`0.8393 +- 0.0242`** (`claimed_gap_vs_this = -0.0028`). Chỉ bằng việc chỉnh đúng hằng số điều chuẩn `C = 0.5` của Logistic Regression, Baseline đơn giản đã xóa sạch hoàn toàn khoảng cách mà hệ thống phức tạp tuyên bố!\n2. **Đọc bảng Ablation Study (5-Fold CV):**\n   - `Full_Proposed (FE+TE+Hybrid)`: `AUC = 0.8365 +- 0.0237`, `LogLoss = 0.4302`, `cv_time = 215.6 ms`.\n   - `w/o_Domain_Ratios`: `AUC = 0.8389`, `LogLoss = 0.4280` (`delta = +0.0024`).\n   - `w/o_OOF_TE`: `AUC = 0.8383`, `LogLoss = 0.4281` (`delta = +0.0018`).\n   - `w/o_LGBM_Branch (Only LogReg+FE)`: `AUC = 0.8383`, `LogLoss = 0.4284` (`delta = +0.0017`).\n   - `Fair_Tuned_Baseline (Raw LogReg)`: **`AUC = 0.8393`**, **`LogLoss = 0.4266`** (`delta = +0.0027`), thời gian chạy chỉ **`115.6 ms`** (gần gấp đôi tốc độ của `Full_Proposed`).\n   - Kết luận kỹ thuật: trên bảng nhỏ `800` dòng có quan hệ chủ đạo gần tuyến tính theo `tenure_months`, `contract_type` và `support_tickets`, cả 3 thành phần thêm vào đều không tạo giá trị ròng vượt qua độ lệch chuẩn `0.024`.\n3. **Phát hiện Limitations theo phân khúc hợp đồng:**\n   - `Month-to-month` (`408` khách, `churn_rate = 42.40%`): `subgroup_auc = 0.7551`, `subgroup_logloss = 0.5855`.\n   - `One year` (`214` khách, `churn_rate = 14.95%`): `subgroup_auc = 0.7727`, `subgroup_logloss = 0.3624`.\n   - `Two year` (`178` khách, `churn_rate = 3.93%`): `subgroup_auc = 0.7652`, `subgroup_logloss = 0.1559`.\n   - Dù AUC toàn bộ tập là `0.8365`, nhưng bên trong từng loại hợp đồng riêng lẻ AUC chỉ đạt `0.755 - 0.773`. Điều này chỉ ra một giới hạn rõ ràng: mô hình học rất tốt sự khác biệt rủi ro giữa các loại hợp đồng, nhưng vẫn thiếu tín hiệu hành vi chi tiết (như lịch sử khiếu nại theo tuần hay biến động lưu lượng sử dụng) để phân tách sâu các khách hàng trong cùng nhóm `Month-to-month`.\n\n## AI Coding Practice\n\nKhi nhờ AI xây dựng thí nghiệm kiểm chứng Ablation Study và tính công bằng của Baseline, hãy yêu cầu khóa chung CV split và đo đồng thời thời gian chạy:\n\n```text\nTrên datasets/telecom_churn.csv, hãy viết script Python bằng scikit-learn và lightgbm để kiểm chứng một mô hình đề xuất (FE + OOF TE + Voting LogReg/LGBM):\n1. Dùng chung một StratifiedKFold(n_splits=5, shuffle=True, random_state=42) cho toàn bộ thử nghiệm.\n2. Đối chứng Proposed_Complex với Weak_Baseline (LogReg C=0.002) và Fair_Tuned_Baseline (LogReg C=0.5).\n3. Chạy bảng Ablation Study dạng Leave-One-Out tắt lần lượt từng thành phần (w/o_Domain_Ratios, w/o_OOF_TE, w/o_LGBM_Branch), in ra cv_auc_mean, cv_auc_std, oof_logloss, delta_vs_full và cv_time_ms.\n4. Viết hàm audit_subgroup_limitations phân tích subgroup_auc theo từng contract_type trên dự đoán OOF.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Mọi hàng trong bảng Baseline và Ablation có dùng chung một đối tượng `StratifiedKFold(random_state=42)` để không lẫn nhiễu chia tập không?\n- [ ] Bảng Ablation có tắt **mỗi lần một thành phần** (thay vì tắt 2-3 thứ cùng lúc làm rối nguyên nhân) và có đo thời gian chạy không?\n- [ ] Baseline đối chứng có được tinh chỉnh hợp lý thay vì cố tình đặt tham số tệ (`C=0.001` hay `max_iter=10`) không?\n- [ ] Phần Limitations có kiểm tra hiệu năng nội bộ trên từng phân khúc (`groupby`) thay vì chỉ nhìn điểm tổng toàn tập không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nHiện tượng **\"Simplicity Beats Complexity on Small Tabular Data\"** thường xuyên xảy ra khi tái lập các paper học sâu hoặc pipeline phức tạp trên tập dữ liệu thực tế có số dòng khiêm tốn ($N < 2,000$): một bài báo công bố chiến thắng trên bộ dữ liệu 500,000 dòng, nhưng khi đem về bài toán doanh nghiệp chỉ có `800` dòng, các khối `Target Encoding` nhiều chiều hay `Gradient Boosted Trees` phân tầng sâu làm tăng phương sai ước lượng nhanh hơn độ giảm bias. Do đó, kiểm chứng **Fair Tuned Baseline** ngay trên đúng tập dữ liệu mục tiêu luôn là bước bắt buộc trước khi quyết định triển khai kiến trúc từ bài báo khoa học.\n\nMột khía cạnh sâu khác trong Ablation Study là phân biệt **Ablation tương tác** và **Ablation cộng dồn**: khi hai mô-đun $A$ và $B$ bổ trợ lẫn nhau (ví dụ `LayerNorm` và `Residual Skip Connection` trong mạng sâu), tắt riêng $A$ hoặc $B$ có thể sụt mạnh trong khi bật cả hai lại ổn định; ngược lại, khi hai đặc trưng $F_1$ và $F_2$ mang thông tin trùng lặp cao (đa cộng tuyến), tắt riêng $F_1$ chỉ giảm rất ít vì $F_2$ gánh thay, dẫn đến ngộ nhận cả hai đều vô ích nếu không chạy thêm dòng tắt cả hai (`w/o_Both_FE`). Thiết kế cả dòng tắt đơn lẻ lẫn dòng tắt nhóm cho ta bức tranh nhân quả chính xác nhất.\n\n## Tài liệu chính thức và tham khảo\n\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Thiết kế thực nghiệm có đối chứng và kiểm tra đóng góp thành phần).\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 5 (*Resampling Methods*) và Chương 6 (*Model Selection & Bias-Variance Trade-Off*)."
+  },
+  "tierHeadings": {
+    "quick": [
+      {
+        "level": 2,
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
+      },
+      {
+        "level": 2,
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
+      },
+      {
+        "level": 2,
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
+      }
+    ],
+    "summary": [
+      {
+        "level": 2,
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      }
+    ],
+    "deep": [
+      {
+        "level": 2,
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
+      }
+    ]
+  },
+  "readingStats": {
+    "quickWords": 1094,
+    "summaryWords": 155,
+    "practiceWords": 656,
+    "deepWords": 308,
+    "defaultWords": 1249,
+    "totalWords": 2213,
+    "quickMinutes": 8,
+    "practiceMinutes": 13,
+    "deepMinutes": 3
+  },
+  "diagramUrl": "diagrams/pap-02.svg",
+  "quizzes": [
+    {
+      "id": "pap-02-q1",
+      "type": "single_choice",
+      "question": "Khi đối chứng trên `telecom_churn.csv` trong `pap-02.py`, hiện tượng nào xảy ra khi bạn so sánh `Proposed_Complex (FE+TE+Hybrid)` (`0.8365`) với `Weak_Baseline (LogReg C=0.002)` (`0.8248`) rồi đối chiếu lại với `Fair_Tuned_Baseline (LogReg C=0.5)` (`0.8393`)?",
+      "options": [
+        "Tất cả mô hình đều đạt `AUC = 1.0`",
+        "`Proposed_Complex` thắng `Fair_Tuned_Baseline` thêm `+0.05` điểm",
+        "Độ lệch chuẩn tăng lên `0.50`",
+        "Khoảng cách công bố `+0.0117` biến mất hoàn toàn và đảo chiều thành `-0.0028` khi Baseline được tune công bằng"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Dùng một Baseline bị điều chuẩn quá gắt (`C=0.002`) tạo ra khoảng cách giả. Khi chỉnh đúng `C=0.5` trên cùng 5-fold CV, `LogisticRegression` đơn giản đã đuổi kịp và vượt nhẹ cả mô hình phức tạp."
+    },
+    {
+      "id": "pap-02-q2",
+      "type": "single_choice",
+      "question": "Khi đọc bảng **Ablation Study** (dạng Leave-One-Out), nếu tắt một thành phần phụ `w/o_OOF_TE` mà điểm `CV AUC` tăng nhẹ (`0.8365 -> 0.8383`) đồng thời thời gian chạy giảm từ `215.6 ms` xuống `173.7 ms`, bạn nên làm gì?",
+      "options": [
+        "Loại bỏ thành phần đó (`PRUNE`) vì nó không mang lại giá trị ròng và chỉ làm chậm hệ thống",
+        "Nhân đôi trọng số của thành phần đó",
+        "Giữ nguyên thành phần đó để pipeline nhìn phức tạp hơn",
+        "Xóa bỏ tập validation để không thấy mức giảm"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Mục tiêu của Ablation Study là chứng minh sự cần thiết của từng mô-đun. Bất kỳ thành phần nào bỏ đi mà CV giữ nguyên hoặc tốt hơn kèm chi phí thấp hơn đều cần cắt bỏ."
+    },
+    {
+      "id": "pap-02-q3",
+      "type": "true_false",
+      "question": "Một mô hình có điểm `ROC-AUC` toàn cục cao (`0.8365`) vẫn có thể ẩn chứa **Limitation** khi điểm AUC bên trong từng phân khúc riêng lẻ (như hợp đồng `Month-to-month`) chỉ đạt `~0.755`.",
+      "correctAnswer": true,
+      "explanation": "Đúng. Điểm toàn cục có thể bị kéo lên do phân tách dễ giữa các nhóm khác nhau (giữa nhóm `Two year` ít rời bỏ và `Month-to-month` nhiều rời bỏ), trong khi phân biệt nội bộ trong nhóm `Month-to-month` vẫn còn hạn chế."
+    },
+    {
+      "id": "pap-02-q4",
+      "type": "code_output",
+      "question": "Đoạn code đánh giá bảng Ablation sau in ra kết quả nào?\n```python\nfull_auc = 0.8365\nrows = [('w/o_Ratios', 0.8389), ('w/o_Attention', 0.8120)]\nres = [(n, round(a - full_auc, 4), 'PRUNE' if a >= full_auc else 'KEEP') for n, a in rows]\nprint(res)\n```",
+      "options": [
+        "[('w/o_Ratios', -0.0024, 'KEEP'), ('w/o_Attention', 0.0245, 'PRUNE')]",
+        "[('w/o_Ratios', 0.0024, 'PRUNE'), ('w/o_Attention', -0.0245, 'KEEP')]",
+        "[('w/o_Ratios', 0.0024, 'KEEP'), ('w/o_Attention', -0.0245, 'PRUNE')]",
+        "[('w/o_Ratios', 0.8389, 'PRUNE'), ('w/o_Attention', 0.8120, 'KEEP')]"
+      ],
+      "correctAnswer": 1,
+      "explanation": "Khi bỏ `Ratios`, AUC tăng `0.0024` (>= 0) nên bị `PRUNE`; khi bỏ `Attention`, AUC sụt `-0.0245` (< 0) nên `KEEP`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "pap-02-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Phân tích bảng Ablation để giữ hay cắt bỏ thành phần",
+      "dataset": "Danh sách kết quả các dòng Ablation Study",
+      "prompt": "Viết hàm `audit_ablation_components(ablation_rows)` nhận danh sách các dictionary `[{'name': ..., 'auc': ...}]` (dòng đầu tiên là `Full_Proposed`). Với từng dòng bỏ thành phần phía sau, tính `delta_when_removed = row['auc'] - full_auc` (làm tròn 4 chữ số) và gán `'decision'` là `'PRUNE_UNNEEDED'` nếu `delta_when_removed >= 0.0`, ngược lại là `'KEEP_HELPFUL'`.",
+      "starterCode": "def audit_ablation_components(ablation_rows: list[dict[str, float | str]]) -> list[dict[str, object]]:\n    # Tính delta khi loại bỏ từng thành phần và quyết định PRUNE hay KEEP\n    pass\n\nsample_abl = [\n    {\"name\": \"Full_Proposed\", \"auc\": 0.8365},\n    {\"name\": \"w/o_Domain_Ratios\", \"auc\": 0.8389},\n    {\"name\": \"w/o_OOF_TE\", \"auc\": 0.8383},\n    {\"name\": \"w/o_Key_Attention\", \"auc\": 0.8120},\n]\nprint(audit_ablation_components(sample_abl))",
+      "sampleInput": "4 dòng Ablation (Full + 3 biến thể tắt từng phần)",
+      "sampleOutput": "[{'variant': 'w/o_Domain_Ratios', 'delta_when_removed': 0.0024, 'decision': 'PRUNE_UNNEEDED'}, {'variant': 'w/o_OOF_TE', 'delta_when_removed': 0.0018, 'decision': 'PRUNE_UNNEEDED'}, {'variant': 'w/o_Key_Attention', 'delta_when_removed': -0.0245, 'decision': 'KEEP_HELPFUL'}]",
+      "hints": [
+        "Lấy `full_auc = float(ablation_rows[0]['auc'])`.",
+        "Duyệt `ablation_rows[1:]`, tính `delta = float(row['auc']) - full_auc`."
+      ],
+      "solution": "def audit_ablation_components(ablation_rows: list[dict[str, float | str]]) -> list[dict[str, object]]:\n    full_auc = float(ablation_rows[0][\"auc\"])\n    out = []\n    for row in ablation_rows[1:]:\n        delta_when_removed = float(row[\"auc\"]) - full_auc\n        decision = \"PRUNE_UNNEEDED\" if delta_when_removed >= 0.0 else \"KEEP_HELPFUL\"\n        out.append({\"variant\": row[\"name\"], \"delta_when_removed\": round(delta_when_removed, 4), \"decision\": decision})\n    return out",
+      "explanation": "Chỉ có `Key_Attention` gây sụt giảm mạnh `-0.0245` khi bị tắt (`KEEP_HELPFUL`), hai thành phần còn lại tăng nhẹ khi tắt nên bị loại bỏ.",
+      "rubric": [
+        "Tính chính xác mức thay đổi so với `Full_Proposed`.",
+        "Gắn đúng nhãn `PRUNE_UNNEEDED` và `KEEP_HELPFUL`."
+      ]
+    },
+    {
+      "id": "pap-02-ex2",
+      "exerciseType": "improve",
+      "title": "Dạng E/F (Cải thiện & So sánh): Tune Baseline công bằng trên 5-fold StratifiedKFold",
+      "dataset": "datasets/telecom_churn.csv",
+      "prompt": "Viết hàm `fair_baseline_tuning_check(df_churn)` dùng cùng `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` và `Pipeline` tiền xử lý sạch để so sánh `LogisticRegression(C=0.002, max_iter=1000)` (`weak_c0002`) và `LogisticRegression(C=0.5, max_iter=1000)` (`fair_c05`). Trả về `{'weak_c0002', 'fair_c05', 'gap_closed'}` (trung bình ROC-AUC qua 5 fold, làm tròn 4 chữ số).",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef fair_baseline_tuning_check(df_churn: pd.DataFrame) -> dict[str, float]:\n    # So sánh Baseline yếu C=0.002 với Baseline điều chỉnh công bằng C=0.5\n    pass\n\ndf_c = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fair_baseline_tuning_check(df_c))",
+      "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
+      "sampleOutput": "{'weak_c0002': 0.8248, 'fair_c05': 0.8393, 'gap_closed': 0.0145}",
+      "hints": [
+        "Tính trung bình `np.mean(fold_aucs)` trên 5 fold cho từng mức `C`.",
+        "`gap_closed = round(res['fair_c05'] - res['weak_c0002'], 4)`."
+      ],
+      "solution": "def fair_baseline_tuning_check(df_churn: pd.DataFrame) -> dict[str, float]:\n    X = df_churn.drop(columns=[\"churn\"])\n    y = df_churn[\"churn\"].to_numpy(dtype=np.int64)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)\n    res = {}\n    for label, c_val in [(\"weak_c0002\", 0.002), (\"fair_c05\", 0.5)]:\n        fold_aucs = []\n        for tr, va in skf.split(X, y):\n            prep = ColumnTransformer([\n                (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n                (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n            ])\n            pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(C=c_val, max_iter=1000, random_state=SEED))]).fit(X.iloc[tr], y[tr])\n            fold_aucs.append(float(roc_auc_score(y[va], pipe.predict_proba(X.iloc[va])[:, 1])))\n        res[label] = round(float(np.mean(fold_aucs)), 4)\n    res[\"gap_closed\"] = round(res[\"fair_c05\"] - res[\"weak_c0002\"], 4)\n    return res",
+      "explanation": "Chỉ cần điều chỉnh `C` từ `0.002` sang `0.5`, Baseline tuyến tính đã tự tăng thêm `+0.0145` AUC (`0.8248 -> 0.8393`), thu hẹp hoàn toàn khoảng cách ảo mà mô hình phức tạp tuyên bố.",
+      "rubric": [
+        "Giữ cùng `StratifiedKFold(random_state=42)` cho hai mức `C`.",
+        "Tính chính xác trung bình AUC qua 5 fold và `gap_closed`."
+      ]
+    },
+    {
+      "id": "pap-02-ex3",
+      "exerciseType": "apply",
+      "title": "Dạng D (Áp dụng): Cắt lát phân khúc đánh giá Limitations",
+      "dataset": "Nhãn, xác suất dự đoán và tên phân khúc mẫu",
+      "prompt": "Viết hàm `compute_subgroup_limitations(y_true, y_prob, groups)` gom nhóm bằng `pandas.DataFrame.groupby('g')`, tính số mẫu `n`, `auc` (`roc_auc_score`) và `logloss` (`log_loss` với xác suất kẹp trong `[1e-6, 1 - 1e-6]`) làm tròn 4 chữ số cho từng nhóm.",
+      "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.metrics import log_loss, roc_auc_score\n\ndef compute_subgroup_limitations(y_true: list[int], y_prob: list[float], groups: list[str]) -> dict[str, dict[str, float]]:\n    # Tính n, auc và logloss riêng từng phân khúc\n    pass\n\nprint(compute_subgroup_limitations([1, 0, 1, 0, 1, 0, 0, 0], [0.8, 0.3, 0.6, 0.4, 0.9, 0.2, 0.1, 0.3], [\"A\", \"A\", \"A\", \"A\", \"B\", \"B\", \"B\", \"B\"]))",
+      "sampleInput": "8 mẫu thuộc 2 nhóm A và B",
+      "sampleOutput": "{'A': {'n': 4, 'auc': 1.0, 'logloss': 0.4004}, 'B': {'n': 4, 'auc': 1.0, 'logloss': 0.1976}}",
+      "hints": [
+        "Tạo `df = pd.DataFrame({'y': y_true, 'p': y_prob, 'g': groups})` rồi lặp `for g_name, sub in df.groupby('g'):`.",
+        "Dùng `np.clip(sub['p'], 1e-6, 1.0 - 1e-6)` khi truyền vào `log_loss`."
+      ],
+      "solution": "def compute_subgroup_limitations(y_true: list[int], y_prob: list[float], groups: list[str]) -> dict[str, dict[str, float]]:\n    df = pd.DataFrame({\"y\": y_true, \"p\": y_prob, \"g\": groups})\n    out = {}\n    for g_name, sub in df.groupby(\"g\"):\n        out[str(g_name)] = {\n            \"n\": len(sub),\n            \"auc\": round(float(roc_auc_score(sub[\"y\"], sub[\"p\"])), 4),\n            \"logloss\": round(float(log_loss(sub[\"y\"], np.clip(sub[\"p\"], 1e-6, 1.0 - 1e-6))), 4),\n        }\n    return out",
+      "explanation": "Dù hai phân khúc đều có thứ tự xếp hạng hoàn hảo (`auc = 1.0`), nhóm A có `logloss = 0.4004` cao gấp đôi nhóm B (`0.1976`), giúp phát hiện vùng hiệu chuẩn xác suất yếu hơn.",
+      "rubric": [
+        "Gom nhóm đúng theo phân khúc `groups`.",
+        "Tính chính xác cả `auc` và `logloss` từng nhóm."
+      ]
+    }
+  ],
+  "hasPython": true,
+  "hasNotebook": true,
+  "hasSolution": true
+}

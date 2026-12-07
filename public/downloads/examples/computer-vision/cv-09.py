@@ -269,7 +269,8 @@ def measure_params_and_macs(model: nn.Module, input_shape: tuple[int, int, int, 
 
 
 def audit_torchvision_architectures() -> None:
-    """So sánh kích thước tham số, tỷ lệ tầng Fully Connected và MACs giữa các kiến trúc kinh điển và hiện đại."""
+    """So sánh tham số, tỷ lệ FC, MACs và tốc độ suy luận CPU trên các backbone Torchvision (weights=None)."""
+    # Ghi chú thực tế: dùng weights="DEFAULT" (ví dụ EfficientNet_B0_Weights.DEFAULT) để tải pretrained ImageNet
     print("\n=== 2. Kiểm toán kiến trúc Torchvision chuẩn ImageNet (weights=None, input 224x224) ===")
     specs = [
         ("AlexNet", lambda: tv_models.alexnet(weights=None), "classifier"),
@@ -277,16 +278,23 @@ def audit_torchvision_architectures() -> None:
         ("ResNet-18", lambda: tv_models.resnet18(weights=None), "fc"),
         ("ResNet-50", lambda: tv_models.resnet50(weights=None), "fc"),
         ("MobileNetV2", lambda: tv_models.mobilenet_v2(weights=None), "classifier"),
+        ("EfficientNetB0", lambda: tv_models.efficientnet_b0(weights=None), "classifier"),
     ]
+    dummy = torch.zeros((1, 3, 224, 224), dtype=torch.float32)
     for name, builder, head_attr in specs:
         net = builder()
         total_p, macs = measure_params_and_macs(net, (1, 3, 224, 224))
+        net.eval()
+        with torch.no_grad():
+            t0 = time.perf_counter()
+            _ = net(dummy)
+            latency_ms = (time.perf_counter() - t0) * 1000.0
         head_mod = getattr(net, head_attr)
         head_p = sum(p.numel() for p in head_mod.parameters())
         head_pct = 100.0 * head_p / total_p
         print(
-            f"{name:12s} | Params={total_p:11,d} | Head(FC)={head_p:11,d} ({head_pct:5.1f}%) | "
-            f"MACs={macs / 1e6:8.1f}M"
+            f"{name:14s} | Params={total_p:11,d} | Head(FC)={head_p:11,d} ({head_pct:5.1f}%) | "
+            f"MACs={macs / 1e6:7.1f}M | Latency={latency_ms:6.1f}ms"
         )
 
     # Kiểm tra nhanh tương thích đầu ra khối InceptionBlock tự viết

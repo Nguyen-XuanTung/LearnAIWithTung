@@ -1,0 +1,113 @@
+{
+  "lessonId": "pap-03",
+  "quizzes": [
+    {
+      "id": "pap-03-q1",
+      "type": "single_choice",
+      "question": "Khi kiểm thử tính tái lập theo hạt giống (`seed_max_diff == 0.0`) cho một mô hình PyTorch có sử dụng lớp `nn.Dropout(0.1)` (như `TabularResNetRepro`), vì sao bắt buộc phải gọi `model.eval()` trước khi chạy `forward` so sánh?",
+      "options": [
+        "Vì PyTorch không hỗ trợ `torch.manual_seed` trong chế độ `train()`",
+        "Vì `model.eval()` xóa toàn bộ trọng số về `0`",
+        "Vì ở chế độ `train()`, `nn.Dropout` tắt ngẫu nhiên các phần tử giữa hai lần chạy `forward` khiến kết quả lệch nhau dù khởi tạo cùng trọng số",
+        "Vì `nn.LayerNorm` chỉ hoạt động sau khi gọi `model.eval()`"
+      ],
+      "correctAnswer": 2,
+      "explanation": "Trong `pap-03.py`, bỏ quên `.eval()` tạo ra sai lệch `0.175` do `Dropout` lấy mẫu mặt nạ ngẫu nhiên mới ở mỗi lần gọi. Chuyển sang `model.eval()` tắt `Dropout` giúp kiểm tra chuẩn xác định của trọng số."
+    },
+    {
+      "id": "pap-03-q2",
+      "type": "single_choice",
+      "question": "Khi nhận nhiệm vụ tái lập ý tưởng mới từ một bài báo AI để áp dụng lên bảng dữ liệu của công ty, bước đi thực dụng và ít rủi ro nhất là gì?",
+      "options": [
+        "Chạy `StandardScaler` trên cả tập Train và Test trước khi đưa vào `PyTorch`",
+        "Viết lại toàn bộ 5,000 dòng code C++/CUDA và bộ dataloader từ con số `0` mà không dùng thư viện",
+        "Sao chép bất kỳ repository không rõ tác giả nào trên GitHub và chạy ngay trên dữ liệu sản xuất",
+        "Thẩm định implementation chính thức theo 6 tiêu chí, sau đó tách riêng khối đổi mới cốt lõi bằng các lớp chuẩn `torch.nn` (`LayerNorm`, `Linear`, `SiLU`) kết hợp tiền xử lý sạch của `scikit-learn`"
+      ],
+      "correctAnswer": 3,
+      "explanation": "Sử dụng thư viện chuẩn (`torch.nn`, `timm`, `transformers`, `scikit-learn`) cho các khối nền tảng giúp giảm lỗi ngầm và tập trung đúng vào việc kiểm chứng ý tưởng lõi."
+    },
+    {
+      "id": "pap-03-q3",
+      "type": "true_false",
+      "question": "Khi dùng hàm mất mát `nn.BCEWithLogitsLoss()` trong PyTorch, mạng `nn.Module` nên trả về giá trị `logits` thô từ tầng tuyến tính cuối cùng thay vì kẹp qua `torch.sigmoid` ở cuối `forward()`.",
+      "correctAnswer": true,
+      "explanation": "Đúng. `BCEWithLogitsLoss` gộp trực tiếp `Sigmoid` và `Binary Cross-Entropy` bằng kỹ thuật log-sum-exp giúp ổn định số học hơn nhiều so với gọi `sigmoid()` trước rồi mới tính `BCELoss`."
+    },
+    {
+      "id": "pap-03-q4",
+      "type": "code_output",
+      "question": "Đoạn code PyTorch kiểm tra kích thước đầu ra của khối `ResidualGated` sau in ra kết quả nào?\n```python\nimport torch\nimport torch.nn as nn\nx = torch.ones(4, 12)\nstem = nn.Linear(12, 32)\nh = nn.LayerNorm(32)(stem(x))\nout = stem(x) + nn.SiLU()(h)\nprint(tuple(out.shape))\n```",
+      "options": [
+        "(4, 32)",
+        "(12, 32)",
+        "(4, 12)",
+        "(32, 4)"
+      ],
+      "correctAnswer": 0,
+      "explanation": "Tensor đầu vào `(4, 12)` đi qua `nn.Linear(12, 32)` thành `(4, 32)`, các phép `LayerNorm`, `SiLU` và cộng phần dư giữ nguyên shape `(4, 32)`."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "pap-03-ex1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Chấm điểm độ tin cậy mã nguồn Official Repo",
+      "dataset": "Từ điển kiểm tra 6 tiêu chí của một repository đi kèm paper",
+      "prompt": "Viết hàm `score_official_repo_readiness(checks)` chấm điểm theo 6 khóa `['linked_from_paper_or_org', 'pinned_dependencies', 'deterministic_seed_script', 'clean_train_test_split', 'pretrained_weights_or_logs', 'standard_library_modules']`, đếm số khóa đạt `True` (`passed`) và phân loại `verdict`: `'READY_TO_REPRODUCE'` nếu `passed >= 5`, `'PARTIAL_NEEDS_AUDIT'` nếu `passed >= 3`, ngược lại `'HIGH_RISK_AVOID'`.",
+      "starterCode": "def score_official_repo_readiness(checks: dict[str, bool]) -> dict[str, object]:\n    # Chấm điểm 6 tiêu chí tái lập repo chính thức\n    pass\n\nprint(score_official_repo_readiness({\n    \"linked_from_paper_or_org\": True,\n    \"pinned_dependencies\": True,\n    \"deterministic_seed_script\": True,\n    \"clean_train_test_split\": True,\n    \"pretrained_weights_or_logs\": False,\n    \"standard_library_modules\": True,\n}))",
+      "sampleInput": "Dict 6 tiêu chí với 5/6 tiêu chí đạt True",
+      "sampleOutput": "{'passed': 5, 'total': 6, 'verdict': 'READY_TO_REPRODUCE'}",
+      "hints": [
+        "Dùng `sum(1 for k in keys if checks.get(k, False))` để đếm tiêu chí đạt.",
+        "Trả về `{'passed': passed, 'total': len(keys), 'verdict': verdict}`."
+      ],
+      "solution": "def score_official_repo_readiness(checks: dict[str, bool]) -> dict[str, object]:\n    keys = [\n        \"linked_from_paper_or_org\", \"pinned_dependencies\", \"deterministic_seed_script\",\n        \"clean_train_test_split\", \"pretrained_weights_or_logs\", \"standard_library_modules\",\n    ]\n    passed = sum(1 for k in keys if checks.get(k, False))\n    verdict = \"READY_TO_REPRODUCE\" if passed >= 5 else (\"PARTIAL_NEEDS_AUDIT\" if passed >= 3 else \"HIGH_RISK_AVOID\")\n    return {\"passed\": passed, \"total\": len(keys), \"verdict\": verdict}",
+      "explanation": "Repo đạt `5/6` tiêu chí chuẩn (`READY_TO_REPRODUCE`), chỉ thiếu file trọng số có sẵn nhưng vẫn hoàn toàn đủ điều kiện tái lập từ mã nguồn.",
+      "rubric": [
+        "Đếm đúng trên 6 khóa quy chuẩn.",
+        "Áp dụng đúng ngưỡng phân loại 3 mức."
+      ]
+    },
+    {
+      "id": "pap-03-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Tái lập khối ResidualGatedUnit bằng PyTorch nn.Module",
+      "dataset": "Tensor đầu vào kích thước (2, 8)",
+      "prompt": "Hoàn thiện lớp `ResidualGatedUnit(nn.Module)` sử dụng các lớp chuẩn của `torch.nn`: `self.norm = nn.LayerNorm(dim)`, `self.fc_val = nn.Linear(dim, dim)`, `self.fc_gate = nn.Linear(dim, dim)`, `self.act = nn.SiLU()`, `self.drop = nn.Dropout(dropout)`. Trong hàm `forward(self, x)`, tính `h = self.norm(x)` rồi trả về `x + self.drop(self.act(self.fc_val(h)) * torch.sigmoid(self.fc_gate(h)))`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\nclass ResidualGatedUnit(nn.Module):\n    def __init__(self, dim: int, dropout: float = 0.1) -> None:\n        super().__init__()\n        # Khởi tạo các tầng LayerNorm, Linear, SiLU, Dropout\n        pass\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        # Cài đặt công thức Pre-LN Residual Gated\n        pass\n\ntorch.manual_seed(42)\nunit = ResidualGatedUnit(dim=8, dropout=0.0).eval()\nwith torch.no_grad():\n    out_u = unit(torch.ones(2, 8))\nprint({\"shape\": list(out_u.shape), \"finite\": bool(torch.isfinite(out_u).all())})",
+      "sampleInput": "Tensor torch.ones(2, 8) với dim=8",
+      "sampleOutput": "{'shape': [2, 8], 'finite': True}",
+      "hints": [
+        "Khởi tạo hai tầng `nn.Linear(dim, dim)` riêng cho nhánh giá trị (`fc_val`) và nhánh cổng (`fc_gate`).",
+        "Nhân từng phần tử `self.act(self.fc_val(h)) * torch.sigmoid(self.fc_gate(h))` rồi cộng với `x`."
+      ],
+      "solution": "class ResidualGatedUnit(nn.Module):\n    def __init__(self, dim: int, dropout: float = 0.1) -> None:\n        super().__init__()\n        self.norm = nn.LayerNorm(dim)\n        self.fc_val = nn.Linear(dim, dim)\n        self.fc_gate = nn.Linear(dim, dim)\n        self.act = nn.SiLU()\n        self.drop = nn.Dropout(dropout)\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        h = self.norm(x)\n        return x + self.drop(self.act(self.fc_val(h)) * torch.sigmoid(self.fc_gate(h)))",
+      "explanation": "Khối Pre-LN Residual Gated dùng hoàn toàn các module tiêu chuẩn của PyTorch nên ngắn gọn, dễ kiểm thử shape và bảo toàn kết nối tắt `x + ...`.",
+      "rubric": [
+        "Cài đặt chính xác Pre-LN `self.norm(x)` trước hai nhánh `fc_val` và `fc_gate`.",
+        "Bảo toàn kết nối tắt `x + self.drop(...)`."
+      ]
+    },
+    {
+      "id": "pap-03-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi quên .eval() khi kiểm tra Shape, Gradient và Seed Determinism",
+      "dataset": "Kiểm thử khối ResidualGatedUnit với dropout=0.2",
+      "prompt": "Viết hàm `verify_block_shape_grad_and_seed(dim=16, batch_size=8)` thực hiện 3 kiểm tra trên `ResidualGatedUnit(dim=dim, dropout=0.2)`: (1) chạy `train()` + `MSELoss().backward()` để kiểm tra `fc_val.weight.grad.norm() > 0` hữu hạn; (2) khởi tạo hai bản sao `blk_ref` và `blk_copy` sau khi reset `torch.manual_seed(42)`, **bắt buộc gọi `.eval()`** để tắt Dropout và tính `max_diff` với `torch.no_grad()`; (3) trả về `{'out_shape': list(out_ref.shape), 'grad_ok': True, 'seed_max_diff': 0.0}`.",
+      "starterCode": "import numpy as np\nimport torch\nimport torch.nn as nn\n\ndef verify_block_shape_grad_and_seed(dim: int = 16, batch_size: int = 8) -> dict[str, object]:\n    # Kiểm tra grad ở train() và kiểm tra seed determinism ở eval()\n    pass\n\nprint(verify_block_shape_grad_and_seed(dim=16, batch_size=8))",
+      "sampleInput": "dim=16, batch_size=8, dropout=0.2",
+      "sampleOutput": "{'out_shape': [8, 16], 'grad_ok': True, 'seed_max_diff': 0.0}",
+      "hints": [
+        "Tạo `x` cố định bằng `torch.randn(batch_size, dim, generator=torch.Generator().manual_seed(7))`.",
+        "Gọi `blk_ref.eval()` và `blk_copy.eval()` trước khi chạy trong `with torch.no_grad():`."
+      ],
+      "solution": "def verify_block_shape_grad_and_seed(dim: int = 16, batch_size: int = 8) -> dict[str, object]:\n    x = torch.randn(batch_size, dim, generator=torch.Generator().manual_seed(7))\n    target = torch.zeros(batch_size, dim)\n    torch.manual_seed(42)\n    blk_a = ResidualGatedUnit(dim=dim, dropout=0.2)\n    blk_a.train()\n    loss = nn.MSELoss()(blk_a(x), target)\n    loss.backward()\n    grad_norm = float(blk_a.fc_val.weight.grad.norm().item())\n    torch.manual_seed(42)\n    blk_ref = ResidualGatedUnit(dim=dim, dropout=0.2).eval()\n    torch.manual_seed(42)\n    blk_copy = ResidualGatedUnit(dim=dim, dropout=0.2).eval()\n    with torch.no_grad():\n        out_ref = blk_ref(x)\n        max_diff = float((out_ref - blk_copy(x)).abs().max().item())\n    return {\"out_shape\": list(out_ref.shape), \"grad_ok\": bool(np.isfinite(grad_norm) and grad_norm > 0.0), \"seed_max_diff\": max_diff}",
+      "explanation": "Khi gọi `.eval()`, `nn.Dropout(0.2)` chuyển sang truyền thẳng và hai mô hình khởi tạo cùng `torch.manual_seed(42)` cho sai lệch đúng bằng `0.0`.",
+      "rubric": [
+        "Kiểm tra `grad` ở chế độ `train()` sau `backward()`.",
+        "Chuyển sang `.eval()` và `torch.no_grad()` để kiểm tra tái lập `seed_max_diff == 0.0`."
+      ]
+    }
+  ]
+}

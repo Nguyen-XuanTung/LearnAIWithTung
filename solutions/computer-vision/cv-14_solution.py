@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import numpy as np
+import torch
+import torchvision.models.detection as tv_det_models
+import torchvision.models.segmentation as tv_seg_models
 
 
 def _stable_sigmoid(z: np.ndarray) -> np.ndarray:
@@ -103,3 +106,51 @@ if __name__ == "__main__":
 
     print("metrics:", metrics)
     print("soft_dice_loss:", loss_val)
+
+
+def compare_semantic_vs_instance_outputs(img_tensor_64: torch.Tensor) -> dict[str, object]:
+    """Đối chiếu đầu ra dense map của DeepLabV3 (Semantic) với instance masks của Mask R-CNN."""
+    sem_model = tv_seg_models.deeplabv3_mobilenet_v3_large(
+        weights=None, weights_backbone=None, num_classes=3
+    ).eval()
+    inst_model = tv_det_models.maskrcnn_resnet50_fpn(
+        weights=None, weights_backbone=None, num_classes=3, min_size=64, max_size=64
+    ).eval()
+    with torch.no_grad():
+        sem_out = sem_model(img_tensor_64)["out"]
+        inst_out = inst_model([img_tensor_64[0]])[0]
+    return {
+        "semantic_out_shape": tuple(sem_out.shape),
+        "instance_keys": sorted(inst_out.keys()),
+        "instance_masks_ndim": int(inst_out["masks"].ndim),
+    }
+
+
+def fixed_multiclass_miou(
+    pred_mask: np.ndarray,
+    gt_mask: np.ndarray,
+    num_classes: int = 3,
+) -> dict[str, object]:
+    """Tính mIoU đa lớp bỏ qua các lớp có union == 0 để tránh thổi phồng ảo chỉ số."""
+    pred = np.asarray(pred_mask, dtype=np.int64)
+    gt = np.asarray(gt_mask, dtype=np.int64)
+    per_cls: dict[int, float] = {}
+    valid_ious: list[float] = []
+    for c in range(num_classes):
+        inter = int(np.logical_and(pred == c, gt == c).sum())
+        union = int(np.logical_or(pred == c, gt == c).sum())
+        if union > 0:
+            iou_c = inter / union
+            per_cls[c] = round(float(iou_c), 4)
+            valid_ious.append(iou_c)
+    miou = round(float(np.mean(valid_ious)) if valid_ious else 0.0, 4)
+    return {"present_class_iou": per_cls, "miou": miou}
+
+
+if __name__ == "__main__":
+    torch.manual_seed(42)
+    probe_64 = torch.zeros((2, 3, 64, 64), dtype=torch.float32)
+    print("ex2:", compare_semantic_vs_instance_outputs(probe_64))
+    gt3 = np.array([[0, 0, 1], [0, 1, 1], [0, 0, 0]], dtype=np.int64)
+    pr3 = np.array([[0, 0, 1], [0, 0, 1], [0, 0, 0]], dtype=np.int64)
+    print("ex3:", fixed_multiclass_miou(pr3, gt3, num_classes=3))

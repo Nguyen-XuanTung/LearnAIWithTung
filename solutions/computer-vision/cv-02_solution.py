@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
+import torch
 
 
 def rgb_to_hsv_uint8(rgb: np.ndarray) -> np.ndarray:
@@ -116,3 +118,70 @@ if __name__ == "__main__":
     print("warped_shape:", warped.shape)
     print("warped_2_2:", round(float(warped[2, 2]), 2))
     print("warped_row2:", [round(float(v), 2) for v in warped[2]])
+
+
+def compare_rgb_vs_hsv_orange_recall(
+    scene_bgr: np.ndarray, gt_mask: np.ndarray
+) -> dict[str, float]:
+    """So sánh recall phân vùng màu cam trên RGB vs HSV dưới ánh sáng thay đổi."""
+    arr = np.asarray(scene_bgr)
+    gt = np.asarray(gt_mask) > 0
+    if arr.ndim != 3 or arr.shape[2] != 3 or arr.dtype != np.uint8:
+        raise ValueError("scene_bgr phải có shape (H, W, 3) kiểu uint8.")
+    if gt.shape != arr.shape[:2] or int(gt.sum()) == 0:
+        raise ValueError("gt_mask phải có shape (H, W) khớp ảnh và chứa ít nhất 1 pixel foreground.")
+    scene_rgb = cv2.cvtColor(arr, cv2.COLOR_BGR2RGB)
+    rgb_mask = (scene_rgb[..., 0] > 180) & (scene_rgb[..., 1] < 140)
+    scene_hsv = cv2.cvtColor(arr, cv2.COLOR_BGR2HSV)
+    hsv_mask = (
+        (scene_hsv[..., 0] >= 5)
+        & (scene_hsv[..., 0] <= 18)
+        & (scene_hsv[..., 1] >= 120)
+        & (scene_hsv[..., 2] >= 40)
+    )
+    total_gt = float(gt.sum())
+    return {
+        "rgb_recall": round(float(np.sum(rgb_mask & gt)) / total_gt, 4),
+        "hsv_recall": round(float(np.sum(hsv_mask & gt)) / total_gt, 4),
+    }
+
+
+def fixed_bgr_affine_to_nchw(
+    img_bgr: np.ndarray,
+    angle_deg: float,
+    target_wh: tuple[int, int],
+) -> dict[str, object]:
+    """Xoay, resize đúng chuẩn (W, H), đổi BGR2RGB và đóng gói tensor NCHW bằng permute."""
+    arr = np.asarray(img_bgr)
+    if arr.ndim != 3 or arr.shape[2] != 3 or arr.dtype != np.uint8:
+        raise ValueError("img_bgr phải có shape (H, W, 3) kiểu uint8.")
+    w_out, h_out = target_wh
+    if w_out <= 0 or h_out <= 0:
+        raise ValueError("target_wh phải có chiều rộng và chiều cao dương.")
+    h_in, w_in = arr.shape[:2]
+    mat = cv2.getRotationMatrix2D((w_in / 2.0, h_in / 2.0), angle_deg, 1.0)
+    rotated = cv2.warpAffine(arr, mat, (w_in, h_in), flags=cv2.INTER_LINEAR)
+    resized = cv2.resize(rotated, (w_out, h_out), interpolation=cv2.INTER_LINEAR)
+    rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
+    tensor = torch.from_numpy(rgb.astype(np.float32) / 255.0).permute(2, 0, 1).unsqueeze(0).contiguous()
+    return {
+        "shape": tuple(tensor.shape),
+        "dtype": str(tensor.dtype),
+        "mean": round(float(tensor.mean()), 4),
+    }
+
+
+if __name__ == "__main__":
+    scene_rgb = np.zeros((32, 64, 3), dtype=np.uint8)
+    scene_rgb[:, :] = [40, 140, 60]
+    scene_rgb[6:26, 6:26] = [230, 115, 55]
+    scene_rgb[6:26, 38:58] = [100, 50, 24]
+    scene_bgr = cv2.cvtColor(scene_rgb, cv2.COLOR_RGB2BGR)
+    gt = np.zeros((32, 64), dtype=bool)
+    gt[6:26, 6:26] = True
+    gt[6:26, 38:58] = True
+    print("ex2:", compare_rgb_vs_hsv_orange_recall(scene_bgr, gt))
+
+    sample_bgr = np.zeros((24, 32, 3), dtype=np.uint8)
+    sample_bgr[4:20, 8:24] = [30, 90, 210]
+    print("ex3:", fixed_bgr_affine_to_nchw(sample_bgr, angle_deg=15.0, target_wh=(16, 12)))

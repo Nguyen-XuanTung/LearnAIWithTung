@@ -1,165 +1,270 @@
 {
   "id": "nlp-09",
   "slug": "modern-tokenization",
-  "course": "natural-language-processing",
-  "order": 9,
+  "course": "nlp",
+  "order": 6,
   "title": "Tokenization hiện đại: BPE và WordPiece",
-  "englishTitle": "Modern Tokenization",
+  "englishTitle": "Modern Tokenization: BPE & WordPiece",
   "difficulty": "intermediate",
-  "estimatedMinutes": 14,
+  "estimatedMinutes": 13,
   "prerequisites": [
-    "nlp-01",
-    "nlp-04"
+    "nlp-01"
   ],
   "tags": [
     "bpe",
     "wordpiece",
     "subword",
-    "special-tokens"
+    "tokenizer"
   ],
   "sources": [
     "slp3",
-    "hf-nlp"
+    "hf-nlp",
+    "transformers-docs"
+  ],
+  "libraries": [
+    "python"
+  ],
+  "objectives": [
+    "Hiểu cách subword giải quyết từ hiếm/từ mới và tác động của token tiếng Việt dài hơn tiếng Anh.",
+    "Kiểm soát max_length, truncation, padding và special tokens ([CLS], [SEP], BOS/EOS)."
   ],
   "playground": "bpe-tokenizer-explorer",
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Subword Tokenization** là chiến lược tách từ lai giữa cấp từ và cấp ký tự: giữ nguyên từ phổ biến thành một token và chia từ hiếm hoặc từ mới thành những mảnh con có nghĩa (như `\"coder\"` tách thành `\"code\"` + `\"r\"`).\n\nKỹ thuật này xóa bỏ bùng nổ từ điển và lỗi `[UNK]` của tách cấp từ, đồng thời tránh kéo dài chuỗi gấp 4-5 lần làm tăng chi phí $O(T^2)$ của Self-Attention khi tách cấp ký tự, đặc biệt quan trọng khi xử lý dấu thanh tiếng Việt.\n\n![Sơ đồ thuật toán BPE, WordPiece và đóng gói Special Tokens cho Transformer](/diagrams/nlp-09.svg)\n\n**Quan sát hình:** **BPE** gộp dần cặp ký tự có tần suất cao nhất (`o + d -> od`, rồi `od + e -> ode`) kèm biên `</w>`; **WordPiece** chọn cặp có tỷ số liên kết cao nhất và dùng thuật toán tham lam MaxMatch với tiền tố `##`; sau cùng chuỗi được bọc `[CLS]`, `[SEP]`, `[PAD]` cùng `attention_mask` và `token_type_ids`.\n\n**Công thức quan trọng nhất:** Điểm gộp của **WordPiece** chuẩn hóa tần suất đồng xuất hiện theo tích tần suất riêng lẻ:\n\n$$\\text{score}_{\\text{WP}}(a, b) = \\frac{\\text{freq}(a, b)}{\\text{freq}(a) \\cdot \\text{freq}(b)}$$\n\nNhờ chia mẫu số, WordPiece ưu tiên gộp những mảnh thực sự gắn bó với nhau thay vì cặp chứa ký tự quá phổ biến.\n\n**Khi nào nên sử dụng:** Bắt buộc chuẩn hóa `NFC` trước khi tách subword tiếng Việt nếu dùng bảng ký tự, hoặc dùng Byte-level BPE (256 byte UTF-8) để không bao giờ gặp `[UNK]`.\n\n| Chiến lược | Đơn vị token | Khả năng chống OOV | Độ dài chuỗi $T$ |\n| --- | --- | --- | --- |\n| **Word-level** | Từ hoàn chỉnh | Kém (nhiều `[UNK]`) | Ngắn nhất |\n| **Char-level** | Từng ký tự | Tốt | Rất dài (tốn $O(T^2)$) |\n| **BPE / Byte-BPE** | Mảnh gộp theo tần suất | Tốt (0 `[UNK]` với Byte-BPE) | Cân bằng |\n| **WordPiece** | Mảnh theo điểm liên kết + MaxMatch | Tốt (chỉ `[UNK]` nếu ký tự lạ) | Cân bằng |\n\n**Ví dụ đơn giản:** Trên tập test tiếng Việt, `Word-level` gặp `20.00%` OOV (`8/40`), trong khi `BPE-120` giảm OOV về `0.00%` với `fertility = 2.58` (`roundtrip_ok = True`). Chuỗi `\"tiếng việt chuẩn hóa đồng nhất\"` ở dạng `NFC` chỉ tách thành `9` token, còn dạng `NFD` bị xé vụn thành `30` token đầy `[UNK]`.",
-    "core": "## Đánh đổi giữa cấp từ, cấp ký tự và Subword\n\nKế thừa chuẩn hóa Unicode `NFC` và `[PAD]`/`[UNK]` từ `nlp-01` cùng bài toán kích thước từ điển với thưa dữ liệu từ `nlp-04`, bảng sau đối chiếu trực tiếp ba cấp độ tách token (chú ý trong phân tích dưới đây không lẫn thuật ngữ với tách từ ghép tiếng Việt):\n\n| Tiêu chí so sánh | Cấp từ | Cấp ký tự | Subword BPE / WordPiece |\n| --- | --- | --- | --- |\n| Kích thước từ điển $\\lvert V \\rvert$ | Rất lớn, $100\\text{K}$ đến $>500\\text{K}$ | Rất nhỏ, vài chục đến vài trăm | Vừa phải, $30\\text{K}$ đến $100\\text{K}$ |\n| Độ dài chuỗi token $T$ | Ngắn nhất | Rất dài (gấp 4 đến 5 lần) | Cân bằng (gần cấp từ với từ quen) |\n| Tỷ lệ từ ngoài từ điển `[UNK]` | Cao trên từ hiếm, tên riêng, lỗi gõ | Gần bằng `0` (trừ ký tự lạ) | Rất thấp (`0%` với Byte-level BPE) |\n| Khả năng giữ hình vị có nghĩa | Giữ trọn từ đã biết, mất hẳn OOV | Mất hoàn toàn đơn vị hình vị | Giữ trọn từ phổ biến, chia nhỏ từ hiếm |\n| Phù hợp cho | Mô hình thống kê cổ điển (TF-IDF, MNB) | Tác vụ cấp ký tự rất hẹp | Mọi mô hình Transformer (BERT, GPT) |\n\nBạn có thể thử thao tác từng phép gộp trong phần **Mô phỏng gộp cặp Subword (BPE)** (`bpe-tokenizer-explorer`) ngay trong bài học.\n\n## Cơ chế học và suy luận của BPE, WordPiece và Byte-level BPE\n\n**1. Byte Pair Encoding (BPE):** Bắt đầu từ tập ký tự kèm dấu biên `</w>`, tại mỗi bước $t$, BPE đếm tần suất cặp kề nhau $(a, b)$ có nhân trọng số tần suất từ $f^{(i)}$ trong ngữ liệu và chọn cặp lớn nhất:\n\n$$\n\\text{freq}_t(a, b) = \\sum_{i=1}^{K} f^{(i)} \\sum_{j=1}^{L_i - 1} \\mathbb{I}\\!\\big(s^{(i)}_j = a \\;\\land\\; s^{(i)}_{j+1} = b\\big), \\qquad (a^*_t, b^*_t) = \\arg\\max_{(a, b)} \\; \\text{freq}_t(a, b)\n$$\n\nSau $M$ bước gộp, kích thước từ điển tăng tuyến tính $\\lvert \\mathcal{V}_M \\rvert = \\lvert \\mathcal{V}_0 \\rvert + M$. Khi suy luận, từ mới tách về ký tự kèm `</w>` và áp dụng các quy tắc theo **thứ hạng ưu tiên nhỏ nhất** (rank đã học), giúp giải mã khôi phục chính xác 100% văn bản gốc.\n\n**2. WordPiece:** Thay `</w>` bằng tiền tố `##` gắn trước các mảnh không nằm đầu từ. Ở pha huấn luyện, WordPiece tối đa hóa tỷ số liên kết chuẩn hóa nhằm ưu tiên các cặp đi cùng nhau chặt chẽ:\n\n$$\n\\text{score}_t(a, b) = \\frac{\\text{freq}_t(a, b)}{\\text{freq}_t(a) \\cdot \\text{freq}_t(b)}, \\qquad (a^*_t, b^*_t) = \\arg\\max_{(a, b)} \\; \\text{score}_t(a, b)\n$$\n\nỞ pha suy luận, WordPiece bỏ bảng quy tắc gộp và chỉ cần từ điển cuối để chạy thuật toán tham lam **MaxMatch** (khớp tiền tố dài nhất từ trái sang phải); nếu ngay cả ký tự đơn không có trong từ điển, cả từ chuyển thành `[UNK]`.\n\n**3. Tiếng Việt `NFC` và Byte-level BPE:** Nếu đầu vào tiếng Việt bị trộn dạng phân rã `NFD`, mỗi chữ có dấu tách thành 3 code point làm vỡ regex `\\w+` và phình chuỗi token hoặc sinh hàng loạt `[UNK]`. Ngoài ra, BPE cấp ký tự vẫn gặp `[UNK]` nếu xuất hiện ký tự dấu hiếm chưa thấy trong tập train (như `'ỹ'`, `'ẳ'`). Các mô hình như GPT-2 và RoBERTa dùng **Byte-level BPE** trên đúng `256` byte UTF-8 cơ sở, bảo đảm không bao giờ sinh `[UNK]` trên mọi ngôn ngữ.\n\n**Ví dụ tính bằng tay:** Với ngữ liệu `{\"code\": 5, \"coder\": 4, \"coding\": 2, \"mode\": 3}` ($\\lvert \\mathcal{V}_0 \\rvert = 10$):\n- **BPE (4 bước):** Bước 1 đếm `('o', 'd') = 5 + 4 + 2 + 3 = 14`, thắng `('d', 'e') = 12` và `('c', 'o') = 11`, gộp thành `'od'`. Bước 2 gộp `('od', 'e') -> 'ode'` (`12`). Bước 3 gộp `('c', 'ode') -> 'code'` (`9`). Bước 4 gộp `('code', '</w>') -> 'code</w>'` (`5`). Khi tách `\"coder\"` cho `['code', 'r', '</w>']`; tách từ mới `\"node\"` cho `['n', 'ode', '</w>']` (không `[UNK]` vì `'n'` đã có từ `\"coding\"`).\n- **WordPiece (cùng dữ liệu):** Tần suất đơn $\\text{freq}(\\text{'\\#\\#o'}) = \\text{freq}(\\text{'\\#\\#d'}) = 14$, còn $\\text{freq}(\\text{'\\#\\#i'}) = \\text{freq}(\\text{'\\#\\#n'}) = 2$. Điểm của `('##o', '##d')` chỉ là $\\frac{14}{14 \\times 14} \\approx 0.0714$, còn `('##i', '##n')` đạt $\\frac{2}{2 \\times 2} = 0.5000$, nên WordPiece gộp `'##in'` và `'##ing'` ngay đầu. Khi tách `\"node\"`, do thiếu token đầu từ `'n'` (chỉ có `'##n'`), MaxMatch trả về `['[UNK]']`.\n\n## Special Tokens và đóng gói tensor Transformer\n\nMột bộ tách từ hiện đại đóng gói chuỗi đơn hoặc cặp câu $(A, B)$ độ dài $L_A, L_B$ về kích thước cố định $T$ bằng bốn token điều khiển chính (cùng `[MASK]` cho MLM):\n\n| Token | Vai trò trong Transformer | `attention_mask` và `token_type_ids` |\n| --- | --- | --- |\n| `[PAD]` | Đệm các câu ngắn về cùng độ dài $T$ | `attention_mask = 0` để Self-Attention bỏ qua; `token_type_ids = 0` |\n| `[UNK]` | Đại diện ký tự/từ ngoài từ điển | `attention_mask = 1`, vẫn tham gia tính toán |\n| `[CLS]` | Đặt đầu chuỗi (`t = 0`), đại diện cả câu cho phân loại | `attention_mask = 1`; `token_type_ids = 0` |\n| `[SEP]` | Ngăn cách hai đoạn $A$ và $B$ hoặc kết thúc câu | `attention_mask = 1`; sau $A$ mang `0`, sau $B$ mang `1` |\n\nChuỗi đóng gói cặp câu thỏa $L_A + L_B + 3 \\le T$ có dạng `([CLS], a_1..a_{L_A}, [SEP], b_1..b_{L_B}, [SEP], [PAD]...)`, trong đó `attention_mask` bằng `1` trên $L_A + L_B + 3$ vị trí đầu và `0` trên $P$ vị trí đệm cuối, còn `token_type_ids` bằng `1` trên đoạn $[L_A + 2, L_A + L_B + 2]$ và `0` ở phần còn lại.\n\n## Code mẫu: Thuật toán MaxMatch của WordPiece\n\nĐoạn trích từ `examples/natural-language-processing/nlp-09.py` cài đặt hàm `tokenize_word_wordpiece` và phép tách chuỗi theo độ dài giảm dần:\n\n```python\ndef tokenize_word_wordpiece(\n    word: str,\n    vocab_set: set[str],\n    unk_token: str = \"[UNK]\",\n) -> list[str]:\n    tokens: list[str] = []\n    start, n = 0, len(word)\n    while start < n:\n        end, matched = n, None\n        while start < end:\n            sub = word[start:end] if start == 0 else f\"##{word[start:end]}\"\n            if sub in vocab_set:\n                matched = sub\n                break\n            end -= 1\n        if matched is None:\n            return [unk_token]\n        tokens.append(matched)\n        start = end\n    return tokens\n```\n\n- **Tiền tố `##` tại `start > 0`:** Phân biệt rành mạch mảnh đứng đầu từ với mảnh nối tiếp bên trong từ (nhờ đó tránh gộp nhầm ranh giới hình vị).\n- **Trả về `[unk_token]` khi kẹt ký tự đầu:** Nếu ngay cả tiền tố 1 ký tự không nằm trong `vocab_set`, toàn bộ từ bị quy về `[UNK]` thay vì bỏ qua phần còn lại.\n- **Thực nghiệm tiếng Việt từ `nlp-09.py` (`15` câu train, `4` câu test có `tokenization`, `transformers`, `subwording`):** Word-level ($\\lvert V \\rvert = 138$) gặp `20.00%` OOV (`8/40` từ), còn `BPE-20/60/120` và `WP-120` đều đạt `0.00%` OOV (ví dụ `BPE-120` có $\\lvert V \\rvert = 194$, `2.58` token/từ, `roundtrip_ok=True`). Trên `\"tiếng việt chuẩn hóa đồng nhất\"`, bản `NFC` (30 code point) chỉ cần `9` token BPE, còn bản `NFD` (41 code point) bị vỡ thành `30` token kèm nhiều `[UNK]`. Trên `\"kỹ năng phẳng\"`, Byte-level UTF-8 mã hóa nguyên vẹn 18 byte trong bảng 256 byte không mất thông tin.\n\n## Quy trình thực hành, lựa chọn phương pháp và lỗi thường gặp\n\nQuy trình tích hợp subword tokenizer chuẩn gồm năm bước: (1) chuẩn hóa `NFC` và xử lý khoảng trắng; (2) tiền tách từ theo khoảng trắng và dấu câu (hoặc tiền tố `Ġ`) để tránh gộp xuyên ranh giới từ; (3) học từ điển subword **chỉ trên tập train** cho tới ngưỡng $M$ hoặc $\\lvert V \\rvert$; (4) xếp các special tokens lên đầu bảng `token_to_id`; (5) đóng gói câu đơn hoặc cặp câu thành `input_ids`, `attention_mask` và `token_type_ids`.\n\n| Phương pháp | Phù hợp cho | Ưu điểm và giới hạn |\n| --- | --- | --- |\n| Cấp từ (`nlp-01`) | Mô hình thống kê miền hẹp | Dễ diễn giải nhưng dễ phình $\\lvert V \\rvert$ và gặp `[UNK]` |\n| BPE cấp ký tự | Ngữ liệu sạch chuẩn `NFC` | Kiểm soát $\\lvert V \\rvert$; vẫn gặp `[UNK]` nếu thiếu ký tự |\n| Byte-level BPE | Đa ngôn ngữ, code, mạng xã hội | Không sinh `[UNK]` nhờ nền `256` byte UTF-8 |\n| WordPiece (BERT) | Phân loại, NER, hỏi đáp | Giữ hình vị gọn; cần đủ ký tự đầu từ |\n\nNăm lỗi cần tránh: quên chuẩn hóa `NFC` cho tiếng Việt; áp dụng quy tắc BPE sai `rank`; gán nhãn NER lên mọi subword thay vì đặt `-100` cho subword nối tiếp (`##...`); quên `attention_mask`; và dùng nhầm tokenizer của mô hình khác.",
-    "summary": "## Kiến thức cần nhớ\n\n- **Subword tokenization** cân bằng giữa kích thước từ điển gọn, tỷ lệ `[UNK]` gần `0` và độ dài chuỗi hợp lý hơn hẳn tách cấp từ hoặc cấp ký tự.\n- **BPE** học quy tắc gộp theo tần suất thô lớn nhất và suy luận theo đúng thứ tự `rank` với dấu biên `</w>` (hoặc 256 byte UTF-8 ở Byte-level BPE).\n- **WordPiece** chuẩn hóa điểm gộp theo $\\text{freq}(AB) / (\\text{freq}(A)\\text{freq}(B))$, gắn `##` cho mảnh nối tiếp và suy luận bằng **MaxMatch**.\n- Chuẩn hóa **Unicode NFC** là bắt buộc với tiếng Việt để tránh vỡ dấu tổ hợp, còn `[PAD]`, `[UNK]`, `[CLS]`, `[SEP]` đi kèm `attention_mask` và `token_type_ids` chuẩn hóa đầu vào cho Transformer (`nlp-10`).",
-    "deep": "## Đào sâu: Tiêu chuẩn thông tin tương hỗ của WordPiece, Byte-level BPE và căn chỉnh nhãn NER\n\nSự khác biệt giữa tiêu chuẩn gộp của BPE và WordPiece bắt nguồn từ mục tiêu tối ưu xác suất của mô hình ngôn ngữ Unigram trên ngữ liệu. Khi xét giả thuyết gộp hai mảnh $A$ và $B$ thành một token mới $AB$, độ tăng hàm hợp lý log $\\Delta \\mathcal{L}$ tỷ lệ với đại lượng:\n\n$$\n\\Delta \\mathcal{L} \\propto \\text{freq}(AB) \\ln \\frac{\\text{freq}(AB)}{\\text{freq}(A) \\cdot \\text{freq}(B)} = \\text{freq}(AB) \\cdot \\text{PMI}(A, B) + \\text{const}\n$$\n\nTrong thực hành, thuật toán WordPiece của Google xấp xỉ tiêu chuẩn tối ưu hóa này bằng tỷ số $\\frac{\\text{freq}(AB)}{\\text{freq}(A) \\cdot \\text{freq}(B)}$. Nhờ chia cho tích tần suất đơn lẻ ở mẫu số, WordPiece tránh được việc ghép hai ký tự chỉ tình cờ xuất hiện nhiều và ưu tiên các cặp có mức gắn kết cao (như `'##in'` và `'##ing'`).\n\nỞ góc độ phủ từ vựng, **Byte-level BPE** coi mỗi chuỗi là mảng byte UTF-8 thay vì code point Unicode. Với chữ tiếng Việt như `'ế'` (`U+1EBF`), mã UTF-8 gồm 3 byte `0xE1 0xBA 0xBF` đều nằm gọn trong bảng 256 byte nền tảng. Dù từ điển gốc luôn cố định 256 ký hiệu (cộng special tokens) và miễn nhiễm hoàn toàn với `[UNK]`, một âm tiết tiếng Việt hiếm có thể bị tách thành 2 đến 3 mảnh byte nếu chưa xuất hiện đủ nhiều trong tập train để được gộp lại thành một ký tự hoàn chỉnh.\n\nCuối cùng, khi đưa văn bản đã tách subword vào bài toán gán nhãn chuỗi như NER (`nlp-06`), một từ gốc (ví dụ `\"Hà_Nội\"`) có thể vỡ thành `[\"Hà\", \"##_\", \"##N\", \"##ội\"]`. Để không làm sai lệch hàm mất mát và tính Span-level F1, quy ước chuẩn là chỉ gán nhãn BIO thật (`B-LOC`) cho **subword đầu tiên** của từ, còn toàn bộ subword nối tiếp phía sau nhận nhãn `-100` (`ignore_index`) trong lúc huấn luyện và bị bỏ qua khi giải mã span.\n\n## Tài liệu tham khảo\n\n- Giáo trình *Speech and Language Processing* (nguồn `slp3`, Daniel Jurafsky và James H. Martin, bản nháp web ấn bản thứ 3), Chương 2 (*Regular Expressions, Tokenization, Edit Distance*, mục *Byte-Pair Encoding*) tại https://web.stanford.edu/~jurafsky/slp3/.\n- Khóa học *Hugging Face NLP Course* (nguồn `hf-nlp`), Chương 6 (*The Tokenizers library*: *Byte-Pair Encoding tokenization* và *WordPiece tokenization*) tại https://huggingface.co/learn/nlp-course/."
+    "quick": "## Bài toán thực tế\n\nNếu chỉ tách từ theo từ điển cố định (Word-level) như ở `nlp-01`, mọi biến thể từ mới (`coder`, `coding`, `đặt_lại`, `tuyệt_vời_quá`) không xuất hiện trong tập Train sẽ lập tức biến thành `<UNK>`, làm mất hoàn toàn thông tin (trong thực nghiệm song ngữ của bài, tỷ lệ OOV ở mức từ lên tới `65.00%`). Ngược lại, tách từng ký tự rời rạc lại kéo dài chuỗi quá mức khiến Transformer chạy chậm theo độ phức tạp $O(T^2)$.\n\n**Subword Tokenization (BPE và WordPiece)** là chuẩn công nghiệp hiện nay của BERT, PhoBERT, GPT, Qwen và Llama: giữ nguyên các từ phổ biến thành 1 token, đồng thời chia các từ hiếm thành những mảnh có nghĩa (như `code` + `r` hoặc `học` + `##tập`) để vừa nén từ điển vừa hạn chế tối đa `<UNK>`.\n\n## Lý thuyết đủ dùng\n\n![So sánh Word-level vs BPE merge table vs WordPiece MaxMatch và đóng gói Transformer](/diagrams/nlp-09.svg)\n\n**Quan sát hình:** Subword Tokenization đứng đúng điểm cân bằng giữa mức từ và mức ký tự. **BPE** học bảng quy tắc gộp (`merges`) từ các ký tự đơn lẻ bằng cách liên tục gộp cặp liền kề xuất hiện nhiều nhất trên ngữ liệu; trong khi **WordPiece** chọn cặp tối đa hóa khả năng hợp thành từ điển chung và đánh dấu các mảnh nối tiếp bằng tiền tố `##`. Cuối cùng chuỗi token được đóng gói cùng `[CLS]`, `[SEP]`, `attention_mask` và `token_type_ids`.\n\nHai khái niệm định lượng không thể thiếu khi làm việc với Tokenizer hiện đại:\n1. **Fertility (Tỷ lệ phân mảnh token/từ)**:\n\n$$\n\\text{Fertility} = \\frac{\\text{Tổng số subword token sau mã hóa}}{\\text{Tổng số từ gốc}}\n$$\n\n   - Fertility lý tưởng gần `1.0 - 2.0`. Với các tokenizer đa ngôn ngữ thiên về tiếng Anh, tiếng Việt có dấu thường có fertility cao hơn rõ rệt, khiến cùng một nội dung nhưng câu tiếng Việt nhanh chạm trần `max_length` và tốn chi phí API hơn.\n2. **Bẫy Unicode NFD trước khi chạy BPE/WordPiece**:\n   - Nếu đưa chuỗi NFD tách dấu vào tokenizer BPE chuẩn hóa theo NFC, mỗi dấu thanh tổ hợp không nằm trong bảng chữ cái cơ bản bị tách rời hoặc biến thành `[UNK]`, làm số token tăng vọt gấp 3-4 lần và phá hỏng hoàn toàn ngữ nghĩa.\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Thuật toán | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| BPE / Byte-level BPE (GPT, Qwen, Llama, RoBERTa) | Cần mô hình hóa văn bản đa dạng ký tự đặc biệt, code hoặc đa ngôn ngữ không muốn rơi `[UNK]` (Byte-level BPE phủ hết 256 byte) | Muốn tự viết luật tách đơn giản chỉ vài dòng mà quên đồng bộ với tokenizer của pretrained model |\n| WordPiece (BERT, DistilBERT) | Huấn luyện hoặc dùng mô hình họ BERT có sẵn từ điển chuẩn `vocab.txt` | Tự ý thay đổi tokenizer gốc của checkpoint pretrained (sẽ lệch toàn bộ bảng Embedding!) |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| Python thuần (`collections.Counter`) | Tự cài đặt vòng lặp đếm cặp và gộp quy tắc BPE, WordPiece MaxMatch | `Counter`, quy tắc gộp tuple `(a, b)` | Input: ngữ liệu từ; Output: bảng `merges`, danh sách subword | Không thêm ký hiệu kết thúc từ `</w>` làm lẫn biên giữa cuối từ và giữa từ | Thư viện `tokenizers` (Hugging Face Rust) |\n| HuggingFace `transformers` / `tokenizers` (Sản xuất) | Chạy bộ tách từ BPE/WordPiece/SentencePiece tốc độ cao đồng bộ với checkpoint | `AutoTokenizer.from_pretrained(...)`, `tokenizer(texts, padding=True, truncation=True)` | Input: câu hoặc cặp câu `(s1, s2)`; Output: `input_ids`, `attention_mask`, `token_type_ids` | Quên `truncation=True` khi gặp câu dài vượt 512 token làm lỗi runtime mô hình | `tiktoken`, `sentencepiece` |\n\n## Workflow thực tế\n\n1. **Chuẩn hóa NFC toàn bộ văn bản trước bước tách token**: triệt tiêu hoàn toàn nguy cơ NFD làm vỡ token tiếng Việt thành hàng chục mảnh `[UNK]`.\n2. **Kiểm tra Tokenizer tương ứng với mô hình mục tiêu**: luôn tải đúng `AutoTokenizer.from_pretrained(model_name)` của checkpoint dùng để fine-tune; tuyệt đối không lấy tokenizer của model này ghép vào model khác.\n3. **Đo OOV Rate và Fertility trên dữ liệu tiếng Việt thực tế**: thử nghiệm 100-500 câu từ `product_reviews_vi.csv` để xem độ dài token p95 và đặt `max_length` vừa đủ (tránh cắt cụt ý cuối câu hoặc pad thừa gây chậm).\n4. **Đóng gói chuẩn cặp câu hoặc câu đơn**: sinh đúng `[CLS] A [SEP] B [SEP]`, `attention_mask` (`1` cho token thật, `0` cho `[PAD]`) và `token_type_ids` (`0` cho câu A và `[PAD]`, `1` cho câu B).",
+    "summary": "## Tổng kết nhanh\n\n- Subword Tokenization (BPE và WordPiece) giảm mạnh tỷ lệ OOV từ `65.00%` (ở Word-level) xuống mức quanh `8.7% - 11.1%` ngay cả trên ngữ liệu nhỏ song ngữ.\n- BPE học các quy tắc gộp (`merges`) ưu tiên cặp ký tự liền kề xuất hiện nhiều nhất, giúp giải mã được từ mới chưa thấy (như `'coder' -> ['code', 'r', '</w>']`, `'node' -> ['n', 'ode', '</w>']`).\n- WordPiece MaxMatch quét phần tiền tố dài nhất có trong từ điển và gắn `##` vào các mảnh nối sau (`'họctập' -> ['học', '##tập']`).\n- Chuỗi tiếng Việt NFD không chuẩn hóa trước có thể bị vỡ từ `12` token (NFC) lên tới `43` token (NFD), làm tăng chi phí và phá vỡ nghĩa.",
+    "practice": "## Giải thích code mẫu theo khối\n\nFile [nlp-09.py](file:///examples/nlp/nlp-09.py) cài đặt hoàn toàn bằng Python chuẩn để bạn nhìn thấy tường minh từng bước bên trong tokenizer hiện đại:\n\n- **Khối `bpe_trainer`**: `build_word_freqs` tách từ kèm ký hiệu kết thúc `</w>`, `learn_bpe` lặp tìm cặp ký tự liền kề phổ biến nhất để gộp theo thứ tự ưu tiên, và `encode_word_bpe` áp dụng đúng danh sách quy tắc gộp đó lên từ mới chưa từng thấy khi huấn luyện.\n- **Khối `wordpiece_and_pack`**: cài đặt `tokenize_word_wordpiece` (thuật toán tham lam MaxMatch từ đầu xuống) với tiền tố `##`, cùng `pack_transformer_pair` đóng gói hai câu thành `input_ids`, `attention_mask` và `token_type_ids` kèm đệm `[PAD]` chuẩn kiến trúc BERT.\n\n## Đọc kết quả thực tế\n\nKết quả chạy `examples/nlp/nlp-09.py` xác nhận trực quan 3 hiện tượng quan trọng:\n\n```text\n=== 1. Kiểm chứng tay BPE trên ngữ liệu code/coder/coding/mode ===\n4 phép gộp đầu: [('o', 'd'), ('od', 'e'), ('c', 'ode'), ('code', '</w>')]\nTách 'coder': ['code', 'r', '</w>']\nTách 'node' (chưa thấy lúc train): ['n', 'ode', '</w>']\n```\n\nTrên ngữ liệu thử nghiệm song ngữ Việt-Anh:\n- Mô hình Word-level (`|V|=68`): `OOV rate = 65.00%`, `fertility = 1.00`.\n- BPE với `20`, `60`, `120` phép gộp:\n  - `BPE-20` (`|V|=77`): `OOV = 8.70%`, `fertility = 3.45 tokens/từ`.\n  - `BPE-60` (`|V|=117`): `OOV = 9.52%`, `fertility = 3.15 tokens/từ`.\n  - `BPE-120` (`|V|=177`): `OOV = 11.11%`, `fertility = 2.70 tokens/từ`.\n  (Số phép gộp tăng làm độ dài biểu diễn gọn lại từ 3.45 xuống 2.70 token/từ, giảm áp lực cho `max_length`).\n\nPhép thử Unicode NFC vs NFD trên cùng cụm *\"tiếng việt chuẩn hóa đồng nhất\"* (`30` ký tự):\n- Bản chuẩn NFC: vỡ thành `12` token.\n- Bản NFD tách dấu: bị vỡ vụn lên tới `43` token kèm nhiều `[UNK]`!\n- WordPiece MaxMatch tách `'họctập'` thành `['học', '##tập']`, và `pack_transformer_pair` xuất đầy đủ tensor `input_ids = [2, 1, 1, 3, 1, 1, 3, 0, 0, 0]`, `attention_mask = [1, 1, 1, 1, 1, 1, 1, 0, 0, 0]`, `token_type_ids = [0, 0, 0, 0, 1, 1, 1, 0, 0, 0]`.\n\n## AI Coding Practice\n\nDùng prompt dưới đây khi muốn AI viết script phân tích độ dài token và kiểm tra bẫy NFD trước khi train/infer:\n\n```text\nViết công cụ Python thuần cài đặt thuật toán huấn luyện bảng gộp BPE (learn_bpe và encode_word_bpe với ký hiệu kết thúc </w>), thuật toán WordPiece MaxMatch với tiền tố ##, và hàm pack_transformer_pair trả về input_ids, attention_mask, token_type_ids. Bổ sung unit test đo tỷ lệ vỡ token giữa cùng một câu tiếng Việt ở dạng NFC vs NFD.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Khi áp dụng `encode_word_bpe` lên từ kiểm thử, các phép gộp có được áp dụng đúng **thứ tự đã học lúc train** thay vì gộp tùy tiện theo tần suất trong một câu đơn lẻ không?\n- [ ] Khi chạy WordPiece MaxMatch gặp phần giữa không khớp bất kỳ token nào, hàm có thoát an toàn bằng `[\"[UNK]\"]` thay vì lặp vô hạn không?\n- [ ] `token_type_ids` cho vị trí đệm `[PAD]` có được giữ bằng `0` và `attention_mask` bằng `0` không?\n- [ ] Chuỗi tiếng Việt đầu vào có đi qua `unicodedata.normalize(\"NFC\", text)` trước khi tách ký tự không?",
+    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Byte-level BPE (BBPE) vs Character BPE\n\nBPE cổ điển dùng các ký tự Unicode làm từ vựng cơ sở. Nếu gặp chữ hiếm, emoji hay ký tự ngoại lai, thuật toán vẫn phải rơi về `[UNK]`. GPT-2, RoBERTa và hầu hết LLM hiện đại khắc phục hoàn toàn `[UNK]` bằng **Byte-level BPE**: coi mỗi chuỗi UTF-8 là dãy 256 byte khả dĩ (`0..255`). Vì mọi ký tự trên máy tính đều mã hóa được bằng chuỗi byte, bộ từ điển cơ bản 256 byte bảo đảm **tỷ lệ OOV bằng 0%** tuyệt đối cho mọi ngôn ngữ. Đổi lại, 1 chữ tiếng Việt có dấu UTF-8 chiếm 2 đến 3 byte nên cần từ điển đủ lớn (ví dụ 64k - 150k token như Qwen hay Gemma) mới đạt fertility thấp cho tiếng Việt.\n\n### Vì sao WordPiece khác BPE ở tiêu chí chọn cặp gộp\n\nTrong khi BPE chọn cặp $(x, y)$ có tần suất $\\text{count}(x, y)$ lớn nhất, WordPiece chọn cặp tối đa hóa tỷ lệ hợp lý (likelihood score):\n\n$$\n\\text{score}(x, y) = \\frac{\\text{freq}(xy)}{\\text{freq}(x) \\times \\text{freq}(y)}\n$$\n\nNhờ chia cho $\\text{freq}(x) \\cdot \\text{freq}(y)$, WordPiece ưu tiên gộp hai mảnh **rất hay đi kèm riêng với nhau** (như `thất` + `vọng`) thay vì hai mảnh phổ biến nhưng chỉ tình cờ đứng cạnh nhau.\n\n## Tài liệu chính thức và tham khảo\n\n- `slp3`: Daniel Jurafsky & James H. Martin, *Speech and Language Processing* (3rd ed.), Chapter 2: Subword Tokenization (Byte-Pair Encoding).\n- `hf-nlp`: Hugging Face NLP Course, Chapter 6: The Tokenizers Library (BPE, WordPiece, Unigram và Fast Tokenizers).\n- `transformers-docs`: Tài liệu Hugging Face Transformers về `PreTrainedTokenizer`, `padding`, `truncation` và đặc tả `input_ids`/`attention_mask`/`token_type_ids`."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Đánh đổi giữa cấp từ, cấp ký tự và Subword",
-        "id": "danh-doi-giua-cap-tu-cap-ky-tu-va-subword"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "Cơ chế học và suy luận của BPE, WordPiece và Byte-level BPE",
-        "id": "co-che-hoc-va-suy-luan-cua-bpe-wordpiece-va-byte-level-bpe"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Special Tokens và đóng gói tensor Transformer",
-        "id": "special-tokens-va-dong-goi-tensor-transformer"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Code mẫu: Thuật toán MaxMatch của WordPiece",
-        "id": "code-mau-thuat-toan-maxmatch-cua-wordpiece"
-      },
-      {
-        "level": 2,
-        "text": "Quy trình thực hành, lựa chọn phương pháp và lỗi thường gặp",
-        "id": "quy-trinh-thuc-hanh-lua-chon-phuong-phap-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Tiêu chuẩn thông tin tương hỗ của WordPiece, Byte-level BPE và căn chỉnh nhãn NER",
-        "id": "dao-sau-tieu-chuan-thong-tin-tuong-ho-cua-wordpiece-byte-level-bpe-va-can-chinh-nhan-ner"
+        "text": "Kiến thức chuyên sâu (Tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
+      },
+      {
+        "level": 3,
+        "text": "Byte-level BPE (BBPE) vs Character BPE",
+        "id": "byte-level-bpe-bbpe-vs-character-bpe"
+      },
+      {
+        "level": 3,
+        "text": "Vì sao WordPiece khác BPE ở tiêu chí chọn cặp gộp",
+        "id": "vi-sao-wordpiece-khac-bpe-o-tieu-chi-chon-cap-gop"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 407,
-    "coreWords": 1548,
-    "deepWords": 397,
-    "defaultWords": 1955,
-    "totalWords": 2352,
-    "quickMinutes": 4,
-    "coreMinutes": 14
+    "quickWords": 816,
+    "summaryWords": 126,
+    "practiceWords": 447,
+    "deepWords": 284,
+    "defaultWords": 942,
+    "totalWords": 1673,
+    "quickMinutes": 6,
+    "practiceMinutes": 10,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/nlp-09.svg",
   "quizzes": [
     {
-      "id": "nlp-09-q1",
+      "id": "nlp09-q1",
       "type": "single_choice",
-      "question": "Vì sao các mô hình NLP hiện đại ưu tiên tách subword như BPE hoặc WordPiece thay vì tách cấp từ hay tách cấp ký tự?",
+      "question": "Thuật toán BPE (Byte-Pair Encoding) chọn cặp ký tự/mảnh nào để gộp ở mỗi bước huấn luyện bảng quy tắc?",
       "options": [
-        "Subword giúp mô hình Transformer bỏ qua toàn bộ các token đặc biệt như `[PAD]` và `[SEP]`",
-        "Subword cân bằng giữa kích thước từ vựng gọn nhẹ, hạn chế tối đa token `[UNK]` với từ mới, và vẫn giữ được các cụm âm tiết hoặc hình vị có nghĩa mà không làm chuỗi dài như tách từng ký tự",
-        "Subword loại bỏ hoàn toàn nhu cầu chuẩn hóa Unicode NFC đối với văn bản tiếng Việt",
-        "Subword luôn tạo ra số lượng token ít hơn bộ tách cấp từ trên mọi văn bản"
+        "Cặp dài nhất theo số ký tự bất kể tần suất.",
+        "Cặp liền kề có tổng tần suất xuất hiện cao nhất trên tập ngữ liệu huấn luyện.",
+        "Cặp ngẫu nhiên trong từ điển.",
+        "Cặp chỉ chứa chữ số."
       ],
       "correctAnswer": 1,
-      "explanation": "Cấp từ làm phình từ điển và sinh nhiều `[UNK]`, còn cấp ký tự kéo dài chuỗi quá mức; subword giữ nguyên từ phổ biến và chia nhỏ từ hiếm thành mảnh quen thuộc."
+      "explanation": "BPE lặp đi lặp lại việc tìm cặp ký hiệu kề nhau xuất hiện nhiều nhất và gộp thành một token mới, đưa dần các cụm phổ biến thành token đơn."
     },
     {
-      "id": "nlp-09-q2",
+      "id": "nlp09-q2",
+      "type": "true_false",
+      "question": "Đúng hay sai: Khi mã hóa một câu tiếng Việt để đưa vào BPE Tokenizer, chuỗi dạng NFD (chưa chuẩn hóa NFC) có thể làm số lượng token phình lên gấp 3-4 lần kèm nhiều [UNK].",
+      "correctAnswer": true,
+      "explanation": "Dấu thanh tách rời ở dạng NFD không khớp các ký tự có dấu trong bảng gộp NFC, làm token bị vỡ vụn."
+    },
+    {
+      "id": "nlp09-q3",
       "type": "code_output",
-      "question": "Thuật toán WordPiece (khớp dài nhất từ trái sang phải, MaxMatch) dưới đây sẽ in ra kết quả nào cho từ `\"coders\"`?\n```python\nvocab = {\"code\", \"cod\", \"##ers\", \"##r\", \"##s\", \"[UNK]\"}\nword = \"coders\"\ntokens, start = [], 0\nwhile start < len(word):\n    end, match = len(word), None\n    while start < end:\n        sub = word[start:end] if start == 0 else \"##\" + word[start:end]\n        if sub in vocab:\n            match = sub\n            break\n        end -= 1\n    tokens.append(match or \"[UNK]\")\n    start = end if match else len(word)\nprint(tokens)\n```",
+      "question": "Với bảng từ điển WordPiece = {'học', '##tập', '##sinh', '[UNK]'}, thuật toán MaxMatch tách từ 'họctập' thành danh sách nào?",
       "options": [
-        "`['code', '##ers']`",
-        "`['cod', '##ers']`",
-        "`['code', '##r', '##s']`",
-        "`['[UNK]']`"
+        "['họctập']",
+        "['[UNK]']",
+        "['học', '##tập']",
+        "['học', 'tập']"
       ],
       "correctAnswer": 2,
-      "explanation": "MaxMatch quét tham lam từ trái sang phải chọn tiền tố dài nhất trong `vocab`: khớp `\"code\"` ở vị trí đầu rồi tách phần dư `\"rs\"` thành `\"##r\"` và `\"##s\"`."
+      "explanation": "MaxMatch tìm tiền tố dài nhất từ đầu từ là 'học', phần còn lại được gắn tiền tố '##' khớp với '##tập'."
     },
     {
-      "id": "nlp-09-q3",
-      "type": "true_false",
-      "question": "Khi huấn luyện, cả BPE và WordPiece đều đơn thuần chọn cặp token kề nhau có tần suất xuất hiện thô $\\text{freq}(AB)$ lớn nhất để gộp ở mỗi bước.",
-      "correctAnswer": false,
-      "explanation": "Sai. BPE gộp cặp có tần suất thô $\\text{freq}(AB)$ lớn nhất, còn WordPiece ưu tiên cặp có tỷ số chuẩn hóa $\\frac{\\text{freq}(AB)}{\\text{freq}(A)\\,\\text{freq}(B)}$ cao nhất."
-    },
-    {
-      "id": "nlp-09-q4",
+      "id": "nlp09-q4",
       "type": "single_choice",
-      "question": "Khi đóng gói cặp câu `(text_a, text_b)` thành đầu vào độ dài cố định `max_len` cho mô hình kiểu BERT, tổ hợp `[CLS]`, `[SEP]`, `[PAD]`, `attention_mask` và `token_type_ids` nào là đúng chuẩn?",
+      "question": "Trong kiến trúc đóng gói cặp câu cho BERT (`[CLS] A [SEP] B [SEP] + [PAD]`), trường `token_type_ids` mang giá trị nào ở các vị trí `[PAD]`?",
       "options": [
-        "`token_type_ids` gán giá trị `2` cho `[PAD]` và `-1` cho `[CLS]`",
-        "Chuỗi chỉ cần một `[SEP]` ở cuối cùng; `attention_mask` bằng `0` tại `[CLS]` và `[SEP]` để mô hình bỏ qua chúng",
-        "`[UNK]` được dùng để đệm cuối các câu ngắn thay cho `[PAD]`",
-        "Chuỗi có dạng `[CLS] + tokens_a + [SEP] + tokens_b + [SEP] + [PAD]...`; `attention_mask` bằng `0` tại `[PAD]` và `1` ở các vị trí còn lại; `token_type_ids` bằng `0` cho phần câu A và `1` cho phần câu B"
+        "1",
+        "-1",
+        "2",
+        "0"
       ],
       "correctAnswer": 3,
-      "explanation": "`[CLS]` đứng đầu chuỗi, `[SEP]` tách đoạn A và B, `[PAD]` đệm cuối với `attention_mask = 0`, còn `token_type_ids` phân biệt câu A (`0`) và câu B (`1`)."
+      "explanation": "Theo chuẩn HuggingFace BERT, câu A (kể cả [CLS] và [SEP] đầu) cùng phần đệm [PAD] nhận segment id 0, còn câu B (và [SEP] thứ hai) nhận 1; phần đệm đã bị attention_mask = 0 che bỏ."
     }
   ],
   "exercises": [
     {
-      "id": "nlp-09-ex1",
-      "title": "Cài đặt bộ học quy tắc BPE và tách subword từ đầu",
-      "prompt": "Viết hai hàm Python thuần `learn_bpe_merges(word_freqs, num_merges)` và `encode_word_bpe(word, merges)`. Hàm `learn_bpe_merges(word_freqs: dict[str, int], num_merges: int) -> list[tuple[str, str]]` kiểm tra `num_merges >= 0`, các từ không rỗng và tần suất dương, ném `ValueError` nếu vi phạm. Sau đó khởi tạo mỗi từ thành `list(word) + [\"</w>\"]`, rồi lặp tối đa `num_merges` bước: đếm tần suất cặp kề nhau có nhân trọng số `word_freqs`, chọn cặp có tần suất cao nhất, nếu hòa thì ưu tiên cặp nhỏ hơn theo thứ tự từ điển qua `min(pair_counts.items(), key=lambda kv: (-kv[1], kv[0]))`, gộp cặp đó trong toàn bộ từ và lưu vào danh sách `merges`. Hàm `encode_word_bpe(word: str, merges: list[tuple[str, str]]) -> list[str]` kiểm tra `word` không rỗng, tách thành `list(word) + [\"</w>\"]`, lần lượt áp dụng các phép gộp trong `merges` từ trái sang phải và trả về danh sách subword cuối cùng.",
-      "starterCode": "from collections import Counter\n\ndef learn_bpe_merges(word_freqs: dict[str, int], num_merges: int) -> list[tuple[str, str]]:\n    # Viết code của bạn tại đây\n    pass\n\ndef encode_word_bpe(word: str, merges: list[tuple[str, str]]) -> list[str]:\n    # Viết code của bạn tại đây\n    pass\n\ntoy_freqs = {\"code\": 5, \"coder\": 4, \"coding\": 2, \"mode\": 3}\nmerges = learn_bpe_merges(toy_freqs, num_merges=4)\nprint(\"Merges:\", merges)\nfor w in (\"code\", \"coder\", \"coding\", \"node\"):\n    print(f\"{w}: {encode_word_bpe(w, merges)}\")",
-      "sampleInput": "toy_freqs = {'code': 5, 'coder': 4, 'coding': 2, 'mode': 3}, num_merges = 4",
-      "sampleOutput": "Merges: [('o', 'd'), ('od', 'e'), ('c', 'ode'), ('code', '</w>')]\ncode: ['code</w>']\ncoder: ['code', 'r', '</w>']\ncoding: ['c', 'od', 'i', 'n', 'g', '</w>']\nnode: ['n', 'ode', '</w>']",
+      "id": "nlp09-ex-1",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Huấn luyện bảng gộp BPE từ đầu với Python",
+      "dataset": "Ngữ liệu mẫu gồm code, coder, coding, mode",
+      "prompt": "Viết hai hàm `learn_bpe(word_freqs, num_merges=4)` và `encode_word_bpe(word, merges)` dùng ký hiệu kết thúc từ `</w>`. Kiểm tra kết quả trên `'coder'` và từ chưa thấy `'node'`.",
+      "starterCode": "from collections import Counter\n\ndef learn_bpe(word_freqs: dict[str, int], num_merges: int = 4) -> list[tuple[str, str]]:\n    # TODO: Đếm cặp liền kề phổ biến nhất và gộp tuần tự kèm '</w>'\n    pass\n\ndef encode_word_bpe(word: str, merges: list[tuple[str, str]]) -> list[str]:\n    # TODO: Áp dụng tuần tự các quy tắc gộp cho từ mới\n    pass\n\ntoy_freqs = {\"code\": 5, \"coder\": 4, \"coding\": 2, \"mode\": 3}\nmerges = learn_bpe(toy_freqs, num_merges=4)\nprint(\"merges:\", merges)\nprint(\"coder :\", encode_word_bpe(\"coder\", merges))\nprint(\"node  :\", encode_word_bpe(\"node\", merges))",
+      "sampleInput": "toy_freqs = {'code': 5, 'coder': 4, 'coding': 2, 'mode': 3}",
+      "sampleOutput": "merges: [('o', 'd'), ('od', 'e'), ('c', 'ode'), ('code', '</w>')]\ncoder : ['code', 'r', '</w>']\nnode  : ['n', 'ode', '</w>']",
       "hints": [
-        "Trong `learn_bpe_merges`, nhớ cộng dồn `pair_counts[(syms[idx], syms[idx + 1])] += freq` theo tần suất `freq` của từng từ chứ không chỉ đếm mỗi từ 1 lần.",
-        "Khi gộp cặp `(first, second)` trong một danh sách `symbols`, dùng vòng lặp `while i < len(symbols):` để nếu khớp tại `i` và `i + 1` thì nối `first + second` và tăng `i += 2`, ngược lại giữ nguyên `symbols[i]` và tăng `i += 1`.",
-        "Trong `encode_word_bpe`, chỉ cần duyệt tuần tự `for first, second in merges:` trên chuỗi `list(word) + ['</w>']` vì danh sách `merges` đã được sắp theo đúng thứ tự ưu tiên từ bước học."
+        "Lưu từng từ thành danh sách ký tự kết thúc bằng `'</w>'`, dùng tie-breaker `min(pair_counts.items(), key=lambda kv: (-kv[1], kv[0]))`.",
+        "Khi encode từ mới, áp dụng lần lượt cặp có thứ hạng nhỏ nhất trong bảng `merges`."
       ],
-      "solution": "from collections import Counter\n\ndef learn_bpe_merges(word_freqs: dict[str, int], num_merges: int) -> list[tuple[str, str]]:\n    if num_merges < 0:\n        raise ValueError(\"num_merges phải là số nguyên không âm.\")\n    splits: dict[str, list[str]] = {}\n    for word, freq in word_freqs.items():\n        if not word:\n            raise ValueError(\"Từ trong word_freqs không được rỗng.\")\n        if freq <= 0:\n            raise ValueError(f\"Tần suất của '{word}' phải dương.\")\n        splits[word] = list(word) + [\"</w>\"]\n    merges: list[tuple[str, str]] = []\n    for _ in range(num_merges):\n        pair_counts: Counter[tuple[str, str]] = Counter()\n        for word, freq in word_freqs.items():\n            syms = splits[word]\n            for idx in range(len(syms) - 1):\n                pair_counts[(syms[idx], syms[idx + 1])] += freq\n        if not pair_counts:\n            break\n        best_pair, _ = min(pair_counts.items(), key=lambda kv: (-kv[1], kv[0]))\n        merges.append(best_pair)\n        first, second = best_pair\n        merged_tok = first + second\n        for word, syms in splits.items():\n            new_syms: list[str] = []\n            i = 0\n            while i < len(syms):\n                if i < len(syms) - 1 and syms[i] == first and syms[i + 1] == second:\n                    new_syms.append(merged_tok)\n                    i += 2\n                else:\n                    new_syms.append(syms[i])\n                    i += 1\n            splits[word] = new_syms\n    return merges\n\ndef encode_word_bpe(word: str, merges: list[tuple[str, str]]) -> list[str]:\n    if not word:\n        raise ValueError(\"word không được rỗng.\")\n    symbols = list(word) + [\"</w>\"]\n    for first, second in merges:\n        merged_tok = first + second\n        new_syms: list[str] = []\n        i = 0\n        while i < len(symbols):\n            if i < len(symbols) - 1 and symbols[i] == first and symbols[i + 1] == second:\n                new_syms.append(merged_tok)\n                i += 2\n            else:\n                new_syms.append(symbols[i])\n                i += 1\n        symbols = new_syms\n    return symbols",
+      "solution": "from collections import Counter\n\ndef learn_bpe(word_freqs: dict[str, int], num_merges: int = 4) -> list[tuple[str, str]]:\n    splits = {w: list(w) + [\"</w>\"] for w in word_freqs}\n    merges: list[tuple[str, str]] = []\n    for _ in range(num_merges):\n        pair_counts: Counter[tuple[str, str]] = Counter()\n        for w, freq in word_freqs.items():\n            syms = splits[w]\n            for i in range(len(syms) - 1):\n                pair_counts[(syms[i], syms[i + 1])] += freq\n        if not pair_counts:\n            break\n        best_pair, _ = min(pair_counts.items(), key=lambda kv: (-kv[1], kv[0]))\n        merges.append(best_pair)\n        merged = best_pair[0] + best_pair[1]\n        for w, syms in splits.items():\n            out, i = [], 0\n            while i < len(syms):\n                if i < len(syms) - 1 and (syms[i], syms[i + 1]) == best_pair:\n                    out.append(merged)\n                    i += 2\n                else:\n                    out.append(syms[i])\n                    i += 1\n            splits[w] = out\n    return merges\n\ndef encode_word_bpe(word: str, merges: list[tuple[str, str]]) -> list[str]:\n    ranks = {p: i for i, p in enumerate(merges)}\n    syms = list(word) + [\"</w>\"]\n    while len(syms) > 1:\n        candidates = [(ranks[p], p) for i in range(len(syms) - 1) if (p := (syms[i], syms[i + 1])) in ranks]\n        if not candidates:\n            break\n        _, best_pair = min(candidates)\n        merged = best_pair[0] + best_pair[1]\n        out, i = [], 0\n        while i < len(syms):\n            if i < len(syms) - 1 and (syms[i], syms[i + 1]) == best_pair:\n                out.append(merged)\n                i += 2\n            else:\n                out.append(syms[i])\n                i += 1\n        syms = out\n    return syms",
+      "explanation": "Thứ tự gộp học được lúc train là bản chất của BPE vocabulary giúp tái sử dụng mảnh chung như `'ode'` cho từ mới.",
       "rubric": [
-        "Kiểm tra điều kiện đầu vào (`num_merges >= 0`, từ không rỗng, tần suất dương) và ném `ValueError` khi không hợp lệ.",
-        "Đếm chính xác tần suất cặp kề nhau có nhân trọng số từ `word_freqs`, xử lý gộp không chồng lấn bằng bước nhảy `i += 2` và dừng sớm khi hết cặp.",
-        "Áp dụng đúng thứ tự các quy tắc `merges` trong `encode_word_bpe` để tách đúng các từ đã thấy lẫn từ mới như `'node'`."
+        "Giữ ký hiệu ranh giới từ `'</w>'` khi học và giải mã.",
+        "Tách thành công từ chưa thấy `'node'` nhờ mảnh `'ode'`."
+      ]
+    },
+    {
+      "id": "nlp09-ex-2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Sửa code): Cài đặt MaxMatch WordPiece với tiền tố ##",
+      "dataset": "Từ điển con và từ ghép liền nhau",
+      "prompt": "Cài đặt `tokenize_word_wordpiece(word, vocab)` tìm tiền tố dài nhất tại vị trí `start == 0`, các đoạn tiếp theo gắn `'##'` và giảm dần chỉ số `end` cho đến khi khớp `vocab`; nếu không khớp ký tự nào ở vị trí đó thì trả về `['[UNK]']`.",
+      "starterCode": "def tokenize_word_wordpiece(word: str, vocab: set[str]) -> list[str]:\n    # TODO: MaxMatch từ trái sang phải có tiền tố '##'\n    pass\n\nwp_vocab = {\"học\", \"##tập\", \"##sinh\", \"[UNK]\"}\nprint(\"họctập ->\", tokenize_word_wordpiece(\"họctập\", wp_vocab))\nprint(\"lạ     ->\", tokenize_word_wordpiece(\"lạ\", wp_vocab))",
+      "sampleInput": "'họctập' với vocab={'học', '##tập', '##sinh', '[UNK]'}",
+      "sampleOutput": "họctập -> ['học', '##tập']\nlạ     -> ['[UNK]']",
+      "hints": [
+        "Dùng hai con trỏ `start = 0` và `end = len(word)` thu hẹp dần.",
+        "Mảnh con kiểm tra là `word[start:end]` nếu `start == 0`, ngược lại là `f'##{word[start:end]}'`."
+      ],
+      "solution": "def tokenize_word_wordpiece(word: str, vocab: set[str]) -> list[str]:\n    tokens: list[str] = []\n    start, n = 0, len(word)\n    while start < n:\n        end, matched = n, None\n        while start < end:\n            sub = word[start:end] if start == 0 else f\"##{word[start:end]}\"\n            if sub in vocab:\n                matched = sub\n                break\n            end -= 1\n        if matched is None:\n            return [\"[UNK]\"]\n        tokens.append(matched)\n        start = end\n    return tokens",
+      "explanation": "Khác với BPE áp dụng thứ tự merge, WordPiece khớp tham lam trực tiếp theo tiền tố dài nhất trên bộ `vocab` cố định.",
+      "rubric": [
+        "Đánh dấu `'##'` cho mảnh từ vị trí `start > 0` trở đi.",
+        "Trả về `['[UNK]']` nếu gặp ký tự hoàn toàn ngoài `vocab`."
+      ]
+    },
+    {
+      "id": "nlp09-ex-3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Gỡ lỗi): Khắc phục bẫy NFD làm vỡ token tiếng Việt",
+      "dataset": "Chuỗi 'tiếng việt chuẩn hóa đồng nhất' dạng NFD và NFC",
+      "prompt": "Hàm đếm token trực tiếp trên văn bản NFD làm số mảnh tăng vọt kèm `[UNK]` do dấu thanh bị tách rời. Hãy hoàn thiện `compare_nfd_vs_nfc(text, merges, known_syms)` chuẩn hóa `unicodedata.normalize('NFC', text)` trước khi tách BPE.",
+      "starterCode": "import re\nimport unicodedata\n\ndef count_bpe_tokens(text: str, merges: list[tuple[str, str]], known_syms: set[str], apply_nfc: bool = True) -> list[str]:\n    # TODO: Áp dụng NFC khi apply_nfc=True rồi tách từ và chạy BPE\n    pass\n\nfrom collections import Counter\ntrain_texts = [\n    \"sinh viên học máy xử lý ngôn ngữ tự nhiên với transformer và tokenization\",\n    \"mô hình ngôn ngữ tiếng việt chuẩn hóa unicode nfc trước khi tách subword\",\n    \"tiếng việt chuẩn hóa đồng nhất tăng độ chính xác\",\n]\nword_freqs = Counter(w for s in train_texts for w in re.findall(r\"\\w+|[^\\w\\s]\", unicodedata.normalize(\"NFC\", s)))\nsplits = {w: list(w) + [\"</w>\"] for w in word_freqs}\nknown = {sym for syms in splits.values() for sym in syms}\nmerges = []\nfor _ in range(40):\n    pc = Counter((syms[i], syms[i+1]) for w, f in word_freqs.items() for syms in [splits[w]] for i in range(len(syms)-1) for _ in range(f))\n    if not pc: break\n    bp, _ = min(pc.items(), key=lambda kv: (-kv[1], kv[0]))\n    merges.append(bp); m = bp[0] + bp[1]\n    for w in splits:\n        s, out, i = splits[w], [], 0\n        while i < len(s):\n            if i < len(s)-1 and (s[i], s[i+1]) == bp: out.append(m); i += 2\n            else: out.append(s[i]); i += 1\n        splits[w] = out\nnfd_text = unicodedata.normalize(\"NFD\", \"tiếng việt chuẩn hóa đồng nhất\")\nt_nfd = count_bpe_tokens(nfd_text, merges, known, apply_nfc=False)\nt_nfc = count_bpe_tokens(nfd_text, merges, known, apply_nfc=True)\nprint(f\"NFD_len={len(t_nfd)} unk={t_nfd.count('[UNK]')} | NFC_len={len(t_nfc)} unk={t_nfc.count('[UNK]')}\")",
+      "sampleInput": "Chuỗi NFD của 'tiếng việt chuẩn hóa đồng nhất'",
+      "sampleOutput": "NFD_len=44 unk=11 | NFC_len=10 unk=0",
+      "hints": [
+        "Đảm bảo chuẩn hóa `unicodedata.normalize('NFC', text)` ngay đầu hàm khi `apply_nfc=True`.",
+        "Thay ký tự lạ ngoài `known_syms` bằng `'[UNK]'` trước khi gộp BPE."
+      ],
+      "solution": "import re\nimport unicodedata\n\ndef count_bpe_tokens(text: str, merges: list[tuple[str, str]], known_syms: set[str], apply_nfc: bool = True) -> list[str]:\n    normed = unicodedata.normalize(\"NFC\", text) if apply_nfc else text\n    ranks = {p: i for i, p in enumerate(merges)}\n    all_tokens: list[str] = []\n    for word in re.findall(r\"\\w+|[^\\w\\s]\", normed, flags=re.UNICODE):\n        syms = [ch if ch in known_syms else \"[UNK]\" for ch in word] + [\"</w>\"]\n        while len(syms) > 1:\n            cands = [(ranks[p], p) for i in range(len(syms) - 1) if (p := (syms[i], syms[i + 1])) in ranks]\n            if not cands:\n                break\n            _, bp = min(cands)\n            merged = bp[0] + bp[1]\n            out, i = [], 0\n            while i < len(syms):\n                if i < len(syms) - 1 and (syms[i], syms[i + 1]) == bp:\n                    out.append(merged)\n                    i += 2\n                else:\n                    out.append(syms[i])\n                    i += 1\n            syms = out\n        all_tokens.extend(syms)\n    return all_tokens",
+      "explanation": "Chuẩn hóa NFC khôi phục ngay cấu trúc âm tiết chuẩn, tránh đứt dấu thanh và giảm mạnh số token thừa lẫn `[UNK]`.",
+      "rubric": [
+        "Thể hiện chênh lệch rõ rệt giữa bản NFD thô và sau NFC.",
+        "Loại sạch lỗi tách dấu rời thành `[UNK]`."
+      ]
+    },
+    {
+      "id": "nlp09-ex-4",
+      "exerciseType": "apply",
+      "title": "Dạng D (Vận dụng thực tế): Đóng gói cặp câu chuẩn BERT",
+      "dataset": "Cặp danh sách ID câu hỏi và đoạn văn bản trả lời",
+      "prompt": "Viết hàm `pack_transformer_pair(ids_a, ids_b, max_len=10, cls_id=2, sep_id=3, pad_id=0)` tạo dictionary chứa 3 mảng `input_ids`, `attention_mask` và `token_type_ids` đúng độ dài `max_len`.",
+      "starterCode": "def pack_transformer_pair(ids_a: list[int], ids_b: list[int], max_len: int = 10, cls_id: int = 2, sep_id: int = 3, pad_id: int = 0) -> dict[str, list[int]]:\n    # TODO: Cắt độ dài nếu vượt max_len - 3 rồi đóng gói [CLS] + A + [SEP] + B + [SEP] + [PAD]\n    pass\n\npacked = pack_transformer_pair([1, 1], [1, 1], max_len=10)\nprint(\"input_ids     :\", packed[\"input_ids\"])\nprint(\"attention_mask:\", packed[\"attention_mask\"])\nprint(\"token_type_ids:\", packed[\"token_type_ids\"])",
+      "sampleInput": "ids_a=[1, 1], ids_b=[1, 1], max_len=10",
+      "sampleOutput": "input_ids     : [2, 1, 1, 3, 1, 1, 3, 0, 0, 0]\nattention_mask: [1, 1, 1, 1, 1, 1, 1, 0, 0, 0]\ntoken_type_ids: [0, 0, 0, 0, 1, 1, 1, 0, 0, 0]",
+      "hints": [
+        "Nếu `len(a) + len(b) > max_len - 3`, cắt bớt ở cuối mảng dài hơn cho đến khi vừa.",
+        "Gán `type_ids = [0] * (len(a) + 2) + [1] * (len(b) + 1) + [0] * pad_len`."
+      ],
+      "solution": "def pack_transformer_pair(ids_a: list[int], ids_b: list[int], max_len: int = 10, cls_id: int = 2, sep_id: int = 3, pad_id: int = 0) -> dict[str, list[int]]:\n    a, b = list(ids_a), list(ids_b)\n    budget = max_len - 3\n    while len(a) + len(b) > budget:\n        if len(a) >= len(b) and a:\n            a.pop()\n        elif b:\n            b.pop()\n    input_ids = [cls_id] + a + [sep_id] + b + [sep_id]\n    attn_mask = [1] * len(input_ids)\n    type_ids = [0] * (len(a) + 2) + [1] * (len(b) + 1)\n    pad_len = max_len - len(input_ids)\n    return {\n        \"input_ids\": input_ids + [pad_id] * pad_len,\n        \"attention_mask\": attn_mask + [0] * pad_len,\n        \"token_type_ids\": type_ids + [0] * pad_len,\n    }",
+      "explanation": "Nắm rõ từng ID `[CLS]`, `[SEP]`, `[PAD]` giúp kiểm soát chuẩn 3 tensor đầu vào của mọi mô hình họ BERT.",
+      "rubric": [
+        "Đúng thứ tự `[CLS]`, câu A, `[SEP]`, câu B, `[SEP]`, phần đệm.",
+        "`attention_mask` và `token_type_ids` khớp chính xác từng vị trí."
+      ]
+    },
+    {
+      "id": "nlp09-ex-5",
+      "exerciseType": "improve",
+      "title": "Dạng E (Nâng cao): Đo đường cong OOV Rate và Fertility theo số phép gộp BPE",
+      "dataset": "Ngữ liệu song ngữ Việt-Anh gồm tập Train và Test",
+      "prompt": "Viết hàm `evaluate_bpe_curve(train_texts, test_texts, merges_list=(20, 60, 120))` trả về kích thước từ điển `vocab_size`, `oov_rate` và `fertility` (số subword trên mỗi từ) cho từng mức số phép gộp.",
+      "starterCode": "from collections import Counter\nimport re\nimport unicodedata\n\ndef evaluate_bpe_curve(train_texts: list[str], test_texts: list[str], merges_list: tuple[int, ...] = (20, 60, 120)) -> list[dict[str, float]]:\n    # TODO: Huấn luyện BPE theo từng mức và đo |V|, oov_rate, fertility trên test_texts\n    pass\n\ntrain_texts = [\n    \"sinh viên học máy xử lý ngôn ngữ tự nhiên với transformer và tokenization\",\n    \"mô hình ngôn ngữ tiếng việt chuẩn hóa unicode nfc trước khi tách subword\",\n    \"giao hàng nhanh đóng gói cẩn thận sản phẩm chất lượng xuất sắc\",\n    \"pin tụt nhanh sạc không vào điện cần đổi trả bảo hành trong ngày\",\n    \"bàn phím cơ gõ êm tay kết nối ổn định màn hình sắc nét\",\n    \"transformer encoder decoder tokenization subword embedding attention\",\n]\ntest_texts = [\n    \"sinh viên tối ưu tokenizer cho văn bản tiếng việt\",\n    \"đồng hồ thông minh pin trâu giao hàng đúng hẹn\",\n]\nfor row in evaluate_bpe_curve(train_texts, test_texts, (20, 60, 120)):\n    print(row)",
+      "sampleInput": "num_merges in (20, 60, 120)",
+      "sampleOutput": "{'merges': 20, 'vocab_size': 77, 'oov_rate': 0.087, 'fertility': 3.45}\n{'merges': 60, 'vocab_size': 117, 'oov_rate': 0.0952, 'fertility': 3.15}\n{'merges': 120, 'vocab_size': 177, 'oov_rate': 0.1111, 'fertility': 2.7}",
+      "hints": [
+        "`fertility` bằng tổng số subword token sinh ra chia tổng số từ gốc trong `test_texts`.",
+        "Ghi nhận các ký tự ban đầu từ `word_freqs` thành `known_syms` và thay ký tự lạ bằng `'[UNK]'`."
+      ],
+      "solution": "from collections import Counter\nimport re\nimport unicodedata\n\ndef _tokenize_words(texts: list[str]) -> list[str]:\n    words: list[str] = []\n    for line in texts:\n        words.extend(re.findall(r\"\\w+|[^\\w\\s]\", unicodedata.normalize(\"NFC\", line), flags=re.UNICODE))\n    return words\n\ndef _run_bpe(word_freqs: dict[str, int], num_merges: int) -> tuple[dict[tuple[str, str], int], set[str]]:\n    splits = {w: list(w) + [\"</w>\"] for w in word_freqs}\n    vocab = {sym for syms in splits.values() for sym in syms}\n    merges: list[tuple[str, str]] = []\n    for _ in range(num_merges):\n        pc: Counter[tuple[str, str]] = Counter()\n        for w, f in word_freqs.items():\n            syms = splits[w]\n            for i in range(len(syms) - 1):\n                pc[(syms[i], syms[i + 1])] += f\n        if not pc:\n            break\n        bp, _ = min(pc.items(), key=lambda kv: (-kv[1], kv[0]))\n        merges.append(bp)\n        merged = bp[0] + bp[1]\n        vocab.add(merged)\n        for w in splits:\n            s, out, i = splits[w], [], 0\n            while i < len(s):\n                if i < len(s) - 1 and (s[i], s[i + 1]) == bp:\n                    out.append(merged)\n                    i += 2\n                else:\n                    out.append(s[i])\n                    i += 1\n            splits[w] = out\n    return {p: i for i, p in enumerate(merges)}, vocab\n\ndef evaluate_bpe_curve(train_texts: list[str], test_texts: list[str], merges_list: tuple[int, ...] = (20, 60, 120)) -> list[dict[str, float]]:\n    word_freqs = dict(Counter(_tokenize_words(train_texts)))\n    test_words = _tokenize_words(test_texts)\n    rows: list[dict[str, float]] = []\n    for m in merges_list:\n        ranks, vocab = _run_bpe(word_freqs, m)\n        subwords: list[str] = []\n        for w in test_words:\n            syms = [ch if ch in vocab else \"[UNK]\" for ch in w] + [\"</w>\"]\n            while len(syms) > 1:\n                cands = [(ranks[p], p) for i in range(len(syms) - 1) if (p := (syms[i], syms[i + 1])) in ranks]\n                if not cands:\n                    break\n                _, bp = min(cands)\n                merged = bp[0] + bp[1]\n                out, i = [], 0\n                while i < len(syms):\n                    if i < len(syms) - 1 and (syms[i], syms[i + 1]) == bp:\n                        out.append(merged)\n                        i += 2\n                    else:\n                        out.append(syms[i])\n                        i += 1\n                syms = out\n            subwords.extend(syms)\n        rows.append({\n            \"merges\": m,\n            \"vocab_size\": len(vocab),\n            \"oov_rate\": round(subwords.count(\"[UNK]\") / len(subwords), 4),\n            \"fertility\": round(len(subwords) / len(test_words), 2),\n        })\n    return rows",
+      "explanation": "Tăng số phép gộp làm chuỗi ngắn lại để giảm chi phí Attention bậc hai nhưng làm phình bảng Embedding.",
+      "rubric": [
+        "Đo đủ cả 3 mức `num_merges` trên cùng tập test.",
+        "Tính chính xác `oov_rate` và `fertility`."
       ]
     }
   ],

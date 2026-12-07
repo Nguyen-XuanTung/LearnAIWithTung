@@ -2,175 +2,245 @@
   "id": "dl-10",
   "slug": "optimizers-dl",
   "course": "deep-learning",
-  "order": 10,
-  "title": "Các bộ tối ưu hóa: SGD, Momentum, Adam và AdamW",
-  "englishTitle": "Optimizers",
+  "order": 8,
+  "title": "Optimizer, Learning Rate, Batch Size và Epoch",
+  "englishTitle": "Optimizers, LR, Batch Size & Epochs",
   "difficulty": "intermediate",
-  "estimatedMinutes": 15,
+  "estimatedMinutes": 13,
   "prerequisites": [
-    "dl-09",
-    "ml-04"
+    "dl-09"
   ],
   "tags": [
     "sgd",
-    "momentum",
     "adam",
     "adamw",
-    "lr-scheduler"
+    "learning-rate",
+    "batch-size"
   ],
   "sources": [
-    "d2l",
-    "pytorch-docs"
+    "pytorch-docs",
+    "d2l"
+  ],
+  "libraries": [
+    "torch",
+    "matplotlib"
+  ],
+  "objectives": [
+    "Chọn optimizer hợp lý (AdamW mặc định an toàn, SGD + momentum cho CV) và Learning Rate Scheduler.",
+    "Hiểu mối liên hệ giữa batch size, learning rate, số epoch và tốc độ hội tụ."
   ],
   "playground": null,
   "isSupplementary": false,
   "tiers": {
-    "quick": "## Hiểu nhanh\n\n**Các bộ tối ưu hóa** (Momentum, Adam, AdamW) dùng gradient hiện tại cùng lịch sử bước trước để tính bước cập nhật tham số $\\theta$, giúp mạng neural hội tụ nhanh và ổn định.\n\nChúng giải quyết điểm yếu của SGD thuần trên các **thung lũng hẹp bất đẳng hướng** (dốc đứng theo một chiều, thoải ở chiều khác) và gradient thưa ở embedding, nơi tốc độ học cố định hoặc gây dao động zig-zag hai bên vách dốc, hoặc bò chậm dọc đáy thung lũng.\n\n**Momentum** tích lũy vận tốc để triệt tiêu dao động ngược dấu ở vách dốc và tăng tốc theo hướng ổn định. **Adam** theo dõi moment bậc một $m_t$ và bậc hai $v_t$ để tự điều chỉnh độ dài bước theo từng tọa độ. **AdamW** tách rời bước co trọng số khỏi mẫu số thích nghi $\\sqrt{\\hat{v}_t}$ để `weight_decay` tác động đồng đều, thường ghép cùng lịch `LinearLR` (warmup) nối `CosineAnnealingLR`.\n\n$$\\theta_t = (1 - \\eta\\lambda)\\theta_{t-1} - \\eta \\frac{\\hat{m}_t}{\\sqrt{\\hat{v}_t} + \\epsilon}$$\n\nSố hạng $(1 - \\eta\\lambda)\\theta_{t-1}$ thể hiện suy giảm trọng số tách rời của **AdamW**, không bị mẫu số thích nghi làm suy yếu như L2 ghép trong Adam.\n\n![So sánh quỹ đạo tối ưu hóa trên thung lũng hẹp và cơ chế AdamW cùng lịch tốc độ học](/diagrams/dl-10.svg)\n\n**Quan sát hình:** Hình đối chiếu quỹ đạo zig-zag của SGD thuần với đường đi êm của Momentum/Adam trên thung lũng hẹp, minh họa nhánh weight decay tách rời của AdamW và đường cong Warmup + Cosine.\n\n**Khi nào nên sử dụng:**\n\n| Bộ tối ưu | Bộ nhớ | `weight_decay` | Nơi dùng phù hợp |\n| --- | --- | --- | --- |\n| `SGD` thuần | `0x` | Ghép L2 vào gradient | Baseline bài toán đơn giản |\n| `SGD + Momentum` | `1x` | Ghép L2 vào gradient | CNN thị giác (ResNet, VGG) |\n| `Adam` | `2x` | Bị chia bởi $\\sqrt{\\hat{v}_t}$ | Thử nghiệm khi $\\lambda = 0$ |\n| `AdamW` | `2x` | Co trọng số đồng đều | Mặc định Transformer, NLP |\n\n**Ví dụ đơn giản nhất:** Trên thung lũng $L(\\theta_1, \\theta_2) = 0.5\\theta_1^2 + 9.0\\theta_2^2$ (`dl-10.py`) từ $\\theta_0 = [4.0, 1.0]^\\top$ với $\\eta = 0.1$: sau 2 bước, SGD thuần để $\\theta_2$ bật qua lại $+1.0 \\to -0.8 \\to +0.64$ (`L = 8.9352`), còn Momentum ($\\beta = 0.5$) hãm $\\theta_2$ về `-0.26` (`L = 5.2292`). Với $\\lambda = 0.1$, bước 1 của AdamW cho $\\theta_1 = [3.86, 0.89]^\\top$ (`L = 14.5787`), co mạnh hơn Adam (`[3.90, 0.90]^\\top`, `L = 14.8950`).",
-    "core": "## Cơ chế toán học của SGD, Momentum, Adam và AdamW\n\nKý hiệu $\\theta_{t-1}$ là tensor tham số trước bước $t \\ge 1$, $g_t^{\\text{loss}} = \\nabla_\\theta L(\\theta_{t-1})$ là gradient thuần của hàm mất mát, $\\eta > 0$ là tốc độ học và $\\lambda \\ge 0$ là hệ số weight decay:\n\n**1. SGD và Momentum theo quy ước PyTorch**: Gộp điều chuẩn L2 trực tiếp vào gradient $g_t = g_t^{\\text{loss}} + \\lambda \\theta_{t-1}$. SGD thuần cập nhật $\\theta_t = \\theta_{t-1} - \\eta g_t$. Với Momentum $\\beta \\in [0, 1)$ (thường `0.9`), PyTorch duy trì buffer $b_t$ cùng shape với $\\theta_{t-1}$ và khởi tạo ngay từ $g_1$ (không nhân $1 - \\beta$):\n\n$$\nb_t = \\begin{cases} g_1 & t = 1 \\\\ \\beta b_{t-1} + g_t & t \\ge 2 \\end{cases}, \\qquad \\theta_t = \\theta_{t-1} - \\eta b_t\n$$\n\nKhi gradient ổn định $g_t = g$, độ lớn vận tốc hội tụ về $\\frac{g}{1 - \\beta}$ (tăng bước đi hiệu dụng lên 10 lần khi $\\beta = 0.9$). Nếu bật `nesterov=True`, cập nhật dùng $g_t + \\beta b_t$ để nhìn trước độ dốc.\n\n**2. Adam và AdamW**: Kế thừa RMSProp ($v_t$ theo dõi bình phương gradient), Adam kết hợp cả moment bậc một $m_t$ lẫn bậc hai $v_t$ ($\\beta_1 = 0.9, \\beta_2 = 0.999, \\epsilon = 10^{-8}$, khởi tạo $m_0 = 0, v_0 = 0$). Điểm khác biệt then chốt nằm ở chỗ **Adam** cộng $\\lambda \\theta_{t-1}$ vào $g_t$ nên lực phạt L2 bị chia bởi $\\sqrt{\\hat{v}_t}$ (khiến tham số có gradient lớn bị điều chuẩn yếu), còn **AdamW** dùng thuần $g_t^{\\text{loss}}$ cho $m_t, v_t$ và tách bước co trọng số $(1 - \\eta \\lambda)\\theta_{t-1}$ (với $\\eta \\lambda < 1$) ra ngoài:\n\n$$\nm_t = \\beta_1 m_{t-1} + (1 - \\beta_1) g_t^{\\text{loss}}, \\qquad v_t = \\beta_2 v_{t-1} + (1 - \\beta_2)(g_t^{\\text{loss}} \\odot g_t^{\\text{loss}})\n$$\n\n$$\n\\hat{m}_t = \\frac{m_t}{1 - \\beta_1^t}, \\quad \\hat{v}_t = \\frac{v_t}{1 - \\beta_2^t}, \\qquad \\theta_t = (1 - \\eta \\lambda)\\theta_{t-1} - \\eta \\frac{\\hat{m}_t}{\\sqrt{\\hat{v}_t} + \\epsilon}\n$$\n\nCác phép nhân từng phần tử $\\odot$, căn bậc hai và chia đều tác động element-wise trên tensor cùng shape với $\\theta_{t-1}$ (lưu ý với bán chính xác `float16`, nên tăng $\\epsilon$ lên khoảng $10^{-6}$ hoặc giữ trạng thái optimizer ở `float32`).\n\n**3. LR Scheduler và shape trạng thái**: Warmup `LinearLR` tăng dần $\\eta_t$ từ $s \\cdot \\eta_{\\max}$ lên $\\eta_{\\max}$ trong $T_{\\text{warm}}$ bước đầu khi $v_t$ còn nhiễu, nối tiếp bởi `CosineAnnealingLR`: $\\eta_t = \\eta_{\\min} + \\frac{1}{2}(\\eta_{\\max} - \\eta_{\\min})(1 + \\cos(\\frac{t\\pi}{T_{\\max}}))$. Bộ tối ưu cấp phát trạng thái `exp_avg`/`exp_avg_sq` theo **shape từng tensor tham số $\\theta$**: `(d_out, d_in)` cho bảng `(N, d)`, `(C_out, C_in, k_h, k_w)` cho `Conv2d` trên ảnh `(N, C, H, W)` và `(d_out, d_model)` cho chuỗi `(N, T, d_model)`.\n\n## So sánh SGD vs Momentum vs Adam vs AdamW\n\n| Bộ tối ưu hóa | Cơ chế cập nhật chính | Bộ nhớ phụ trợ | Hành vi với `weight_decay` ($\\lambda$) | Tình huống khuyên dùng |\n| --- | --- | --- | --- | --- |\n| **SGD thuần** | Đi thẳng theo $-g_t$ | `0x` | Ghép L2 vào $g_t$ | Bài toán lồi đơn giản, chuẩn đối chiếu |\n| **SGD + Momentum** | Tích lũy vận tốc $b_t$ ($\\beta \\approx 0.9$) | `1x` ($b_t$) | Ghép L2 vào $g_t$ | CNN thị giác (ResNet, VGG) kết hợp lịch LR tốt |\n| **Adam** | Moment $m_t, v_t$ + bias correction | `2x` ($m_t, v_t$) | Ghép L2 vào $g_t$, bị chia bởi $\\sqrt{\\hat{v}_t}$ | Baseline nhanh khi không dùng `weight_decay` |\n| **AdamW** | Moment $m_t, v_t$ + tách riêng co trọng số | `2x` ($m_t, v_t$) | Tách rời $(1 - \\eta\\lambda)\\theta_{t-1}$ đồng đều | Mặc định cho Transformer, ViT, NLP, fine-tuning |\n\n## Ví dụ tính bằng tay trên thung lũng hẹp 2D\n\nXét hàm mất mát $L(\\theta_1, \\theta_2) = 0.5\\theta_1^2 + 9.0\\theta_2^2$ ($\\nabla L = [\\theta_1, 18\\theta_2]^\\top$) có độ cong lệch 18 lần, xuất phát từ $\\theta_0 = [4.0, 1.0]^\\top$ ($L = 17.0$) với $\\eta = 0.1$:\n\n- **SGD thuần ($\\lambda = 0$)**:\n  - Bước 1 ($g_1 = [4.0, 18.0]^\\top$): $\\theta_1 = [4.0, 1.0]^\\top - 0.1[4.0, 18.0]^\\top = [3.6, -0.8]^\\top$ ($L = 12.24$).\n  - Bước 2 ($g_2 = [3.6, -14.4]^\\top$): $\\theta_2 = [3.6, -0.8]^\\top - 0.1[3.6, -14.4]^\\top = [3.24, 0.64]^\\top$ ($L = 8.9352$); trục $\\theta_2$ bật qua lại $+1.0 \\to -0.8 \\to +0.64$.\n- **SGD + Momentum ($\\beta = 0.5, \\lambda = 0$)**:\n  - Bước 1: $b_1 = g_1 = [4.0, 18.0]^\\top \\implies \\theta_1 = [3.6, -0.8]^\\top$ ($L = 12.24$).\n  - Bước 2: $b_2 = 0.5[4.0, 18.0]^\\top + [3.6, -14.4]^\\top = [5.6, -5.4]^\\top \\implies \\theta_2 = [3.04, -0.26]^\\top$ ($L = 5.2292$). Dao động ngang $\\lvert \\theta_2 \\rvert$ bị hãm từ `0.64` xuống `0.26` và loss giảm gần gấp đôi so với SGD thuần.\n- **Đối chiếu bước 1 AdamW vs Adam ($\\lambda = 0.1, \\beta_1=0.9, \\beta_2=0.999$)**:\n  - **AdamW**: Co tách rời $(1 - 0.01)[4.0, 1.0]^\\top = [3.96, 0.99]^\\top$. Dùng $g_1^{\\text{loss}} = [4.0, 18.0]^\\top$ tính $m_1 = [0.4, 1.8]^\\top$, $v_1 = [0.016, 0.324]^\\top$, sau hiệu chỉnh độ chệch $\\frac{\\hat{m}_1}{\\sqrt{\\hat{v}_1} + \\epsilon} \\approx [1.0, 1.0]^\\top$, suy ra $\\theta_1 = [3.96, 0.99]^\\top - 0.1[1.0, 1.0]^\\top = [3.86, 0.89]^\\top$ ($L = 14.5787$).\n  - **Adam**: Cộng L2 cho $g_1 = [4.4, 18.1]^\\top$. Ở bước 1, $\\frac{\\hat{m}_1}{\\sqrt{\\hat{v}_1} + \\epsilon} = \\frac{g_1}{\\lvert g_1 \\rvert} = [1.0, 1.0]^\\top$, nên $\\theta_1 = [3.90, 0.90]^\\top$ ($L = 14.8950$); lượng điều chuẩn $\\lambda\\theta_0$ đã bị mẫu số $\\sqrt{\\hat{v}_1}$ triệt tiêu khỏi bước 1.\n\n## Thực hành `AdamW` và `Warmup + CosineAnnealingLR` trong PyTorch\n\nĐoạn mã rút gọn từ `examples/deep-learning/dl-10.py` kết hợp `LinearLR` warmup 5 epoch với `CosineAnnealingLR` 35 epoch qua `SequentialLR`:\n\n```python\noptimizer = torch.optim.AdamW(model.parameters(), lr=0.01, weight_decay=0.02)\nwarmup = torch.optim.lr_scheduler.LinearLR(optimizer, start_factor=0.1, total_iters=5)\ncosine = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=35, eta_min=1e-4)\nscheduler = torch.optim.lr_scheduler.SequentialLR(\n    optimizer, schedulers=[warmup, cosine], milestones=[5]\n)\n\nfor epoch in range(40):\n    train_one_epoch(model, train_loader, criterion, optimizer)\n    scheduler.step()  # Gọi 1 lần mỗi epoch khi scheduler cấu hình theo epoch\n```\n\n- **Khớp tuyệt đối với NumPy (`verify_scratch_vs_pytorch`, `run_valley_convergence_benchmark`)**: `SGDMomentumScratch` và `AdamFamilyScratch` khớp `torch.optim` sau 30 bước ở mức `0.00e+00` (SGD/Momentum) và `4.44e-16` (Adam/AdamW); sau 40 bước trên thung lũng hẹp, `Momentum(0.1, 0.5)` đưa loss về `0.000000` nhanh hơn `SGD(0.1)` (`0.001748`).\n- **So sánh trên MLP 3 lớp có thang đặc trưng lệch (`0.25` đến `4.0`, `N=640` train, `160` val, 25 epoch)**: `SGD(0.02)` đạt `val_acc=59.4%`, `Momentum(0.02, 0.9)` đạt `68.1%`, `Adam(0.005, wd=0.02)` đạt `78.8%` (`||theta||_2=5.23` do gradient nhỏ cuối kỳ làm L2 bị khuếch đại qua $\\sqrt{\\hat{v}_t}$), còn `AdamW(0.005, wd=0.02)` giữ lực co đều `1 - eta*wd` đạt `val_acc=81.9%` (`||theta||_2=13.87`).\n- **Tác dụng lịch LR và shape buffer (`lr_scheduler_and_shapes`)**: `Warmup + CosineAnnealingLR` (từ `0.001` lên `~0.01` rồi hạ về `0.00012`) nâng `val_acc` lên `86.2%` (`val_loss=0.4242`) và xác nhận `exp_avg`/`exp_avg_sq` có shape `(6, 3, 3, 3)` cho `Conv2d` và `(8, 16)` cho `Linear`. Trong thực tế, nên bật `weight_decay > 0` cho trọng số ma trận và đặt `weight_decay = 0.0` cho `bias` cùng `BatchNorm`/`LayerNorm`.\n\n## Khi nào sử dụng và lỗi thường gặp\n\n- **Khuyến nghị chọn bộ tối ưu theo bài toán**: Với dữ liệu bảng chưa chuẩn hóa hoặc mô hình chuỗi `(N, T, d_model)` có gradient thưa, hãy bắt đầu với `AdamW(lr=1e-3, weight_decay=1e-2)` kèm `LinearLR` warmup và `CosineAnnealingLR`; với CNN thị giác cỡ lớn (ResNet, VGG) muốn tối đa hóa khả năng tổng quát hóa, `SGD(lr=0.1, momentum=0.9, weight_decay=5e-4)` kết hợp `CosineAnnealingLR` vẫn là chuẩn đối chiếu mạnh mẽ.\n- **Dùng `Adam` kèm `weight_decay` lớn thay cho `AdamW`**: L2 bị làm méo bởi $\\sqrt{\\hat{v}_t}$; luôn ưu tiên `AdamW` khi dùng weight decay.\n- **Dùng chung một `lr` của Adam (`1e-3`) cho SGD**: Adam chuẩn hóa bước đi về $\\approx \\eta$, còn SGD phụ thuộc trực tiếp thang gradient nên thường cần `lr` lớn hơn ($10^{-2}$ đến $10^{-1}$).\n- **Gọi `scheduler.step()` sai nhịp hoặc khởi tạo lại `optimizer` trong vòng lặp epoch**: Tạo mới `optimizer` xóa sạch $m_t, v_t$ và biến đếm `t`; gọi `scheduler.step()` theo batch cho lịch cấu hình theo epoch làm `lr` tụt về `eta_min` quá sớm.\n- **Bỏ qua bộ nhớ phụ trợ 2x của `AdamW`**: Các buffer `exp_avg` và `exp_avg_sq` ở `float32` chiếm gấp đôi dung lượng so với bản thân trọng số mô hình.",
-    "summary": "## Kiến thức cần nhớ\n\n- SGD thuần dễ dao động zig-zag trên bề mặt bất đẳng hướng; Momentum tích lũy vận tốc để triệt tiêu dao động ngang và tăng tốc dọc đáy thung lũng.\n- Adam duy trì moment bậc một $m_t$, bậc hai $v_t$ và hiệu chỉnh độ chệch $\\hat{m}_t, \\hat{v}_t$ để tự điều chỉnh tốc độ học theo từng tham số.\n- AdamW tách rời bước suy giảm trọng số $(1 - \\eta\\lambda)\\theta_{t-1}$ khỏi mẫu số thích nghi $\\sqrt{\\hat{v}_t}$, là lựa chọn mặc định cho mô hình sâu hiện đại.\n- Kết hợp `LinearLR` warmup và `CosineAnnealingLR` qua `SequentialLR` giúp ổn định khởi đầu và tinh chỉnh mượt ở cuối huấn luyện.",
-    "deep": "## Đào sâu: Điều kiện suy giảm trọng số tách rời $\\eta\\lambda < 1$ và hội tụ hiệu chỉnh độ chệch\n\n### 1. Điều kiện $\\eta \\lambda < 1$ của AdamW và tương đương với L2 trên SGD\n\nTrên SGD thuần với gradient $g_t = g_t^{\\text{loss}} + \\lambda \\theta_{t-1}$, bước cập nhật $\\theta_t = \\theta_{t-1} - \\eta g_t^{\\text{loss}} - \\eta \\lambda \\theta_{t-1} = (1 - \\eta \\lambda)\\theta_{t-1} - \\eta g_t^{\\text{loss}}$ tự nhiên tương đương suy giảm trọng số tách rời. Nhưng với các bộ tối ưu thích nghi như Adam có ma trận tiền điều kiện $P_t^{-1} = \\operatorname{diag}(\\sqrt{\\hat{v}_t} + \\epsilon)^{-1}$, việc cộng L2 vào gradient biến bước co thành $(I - \\eta \\lambda P_t^{-1})\\theta_{t-1}$, làm các trọng số có lịch sử gradient lớn chịu điều chuẩn yếu hơn hẳn.\n\nTrong AdamW, phép thu nhỏ $\\theta_t = (1 - \\eta\\lambda)\\theta_{t-1} - \\eta \\frac{\\hat{m}_t}{\\sqrt{\\hat{v}_t} + \\epsilon}$ đặt hằng số co $\\gamma = 1 - \\eta \\lambda$ độc lập khỏi $P_t$. Điều kiện bắt buộc là $\\eta \\lambda < 1$ (thực tế thường $\\eta \\lambda \\ll 1$, ví dụ $10^{-3} \\times 10^{-2} = 10^{-5}$): nếu $\\eta \\lambda \\ge 1$, hệ số $(1 - \\eta \\lambda) \\le 0$ sẽ xóa sạch hoặc đảo dấu tham số ngay trong một bước, phá hủy toàn bộ tri thức đã học. Khi $\\eta_t$ thay đổi theo scheduler, cần lưu ý mức co hiệu dụng ở mỗi bước là $\\eta_t \\lambda$, giúp weight decay tự giảm về 0 song hành cùng `CosineAnnealingLR` ở cuối huấn luyện.\n\n### 2. Vì sao hiệu chỉnh độ chệch $\\frac{1}{1 - \\beta^t}$ hội tụ đúng kỳ vọng?\n\nXét trung bình trượt lũy thừa $m_t = \\beta_1 m_{t-1} + (1 - \\beta_1) g_t$ với $m_0 = 0$. Khai triển đệ quy từ bước $1$ đến bước $t$:\n\n$$\nm_t = (1 - \\beta_1) \\sum_{i=1}^{t} \\beta_1^{t - i} g_i\n$$\n\nGiả sử gradient dừng có kỳ vọng $\\mathbb{E}[g_i] = \\mu_g$ ổn định gần bước $t$. Lấy kỳ vọng hai vế (dùng tổng cấp số nhân $\\sum_{i=1}^t \\beta_1^{t-i} = \\frac{1 - \\beta_1^t}{1 - \\beta_1}$):\n\n$$\n\\mathbb{E}[m_t] = \\mu_g (1 - \\beta_1) \\sum_{i=1}^{t} \\beta_1^{t-i} = \\mu_g (1 - \\beta_1^t)\n$$\n\nDo đó $m_t$ bị chệch về 0 bởi đúng thừa số $(1 - \\beta_1^t)$ (với $\\beta_2 = 0.999$ ở bước $t = 1$, $v_1$ bị thu nhỏ 1,000 lần!). Chia cho $(1 - \\beta_1^t)$ và $(1 - \\beta_2^t)$ khôi phục đúng ước lượng không chệch $\\mathbb{E}[\\hat{m}_t] = \\mu_g$ ở mọi bước, đồng thời khi $t \\to \\infty$ thì $\\beta_1^t, \\beta_2^t \\to 0$ nên hệ số hiệu chỉnh hội tụ mượt về $1$.\n\n## Tài liệu tham khảo\n\n- Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola (nguồn `d2l`), *Dive into Deep Learning*, Chương 12: Optimization Algorithms (Momentum, RMSProp, Adam, Learning Rate Scheduling).\n- PyTorch Contributors (nguồn `pytorch-docs`), *PyTorch `torch.optim` Documentation*: `SGD`, `Adam`, `AdamW`, `LinearLR`, `CosineAnnealingLR` và `SequentialLR`."
+    "quick": "## Bài toán thực tế\n\nCùng một kiến trúc MLP trên dữ liệu 4 lớp lệch thang đo giữa các chiều (`0.2x` đến `5.0x`), `SGD` thuần loay hoay mãi chỉ đạt `82.50%` Validation Accuracy, còn `AdamW` dễ dàng lên tới `92.50% - 95.63%`. Thế nhưng nếu tăng learning rate lên `0.5`, cả `AdamW` cũng chao đảo với `val_loss` cao gấp 3 lần; ngược lại đặt `0.0001` thì sau 20 epochs mô hình vẫn mới chỉ học lẹt đẹt ở `63.13%`. Chưa kể việc phóng to `batch_size` từ 64 lên 256 nhưng giữ nguyên số epoch làm số bước cập nhật giảm đi 4 lần, hoặc gọi nhầm `scheduler.step()` ở mỗi batch thay vì cuối mỗi epoch làm learning rate sụt xuống đáy ngay đầu quá trình học. Bài học này giúp bạn chọn đúng bộ tối ưu, learning rate, batch size và lịch trình điều chỉnh LR.\n\n## Lý thuyết đủ dùng\n\n| Optimizer | Cơ chế chính | Mặc định nên dùng khi nào | Lưu ý quan trọng |\n| :--- | :--- | :--- | :--- |\n| `SGD` thuần | $\\theta \\leftarrow \\theta - \\eta g$ | Chỉ dùng dạy học / bài toán lồi đơn giản | Dao động mạnh trên thung lũng hẹp lệch thang đo |\n| `SGD(momentum=0.9)` | Tích lũy vận tốc trượt $v = \\beta v + g$ | Mạng CNN / ResNet thị giác máy tính (thường tổng quát hóa rất tốt) | Nhạy với chọn `lr` (thường `1e-2` tới `1e-1`) và cần scheduler |\n| `Adam` | Kết hợp Momentum bậc 1 + thích nghi bước nhảy theo bình phương gradient bậc 2 | Baseline nhanh | `weight_decay` trộn chung vào gradient thích nghi nên co trọng số kém đều |\n| `AdamW` | Tách rời co trọng số (**decoupled weight decay**) khỏi bước nhảy thích nghi của Adam | **Mặc định an toàn nhất** cho MLP, RNN, Transformer và fine-tuning | Thường dùng `lr` khoảng `1e-4` đến `5e-3`, `weight_decay=1e-2` |\n\nBa quy luật vận hành cần nhớ:\n- **Learning Rate ($\\eta$):** Siêu tham số quan trọng nhất. Quá cao gây nhảy vọt qua đáy (`val_loss=0.4784`); quá thấp làm mô hình lê bước chậm chạp (`val_loss=0.9704`); mức phù hợp đưa tới hội tụ nhanh và sâu (`val_loss=0.1495`).\n- **Batch Size vs Epoch vs Total Updates:** Một `epoch` là một lượt đi qua toàn bộ $N$ mẫu. Số bước cập nhật mỗi epoch là $\\lceil N / B \\rceil$. Giữ cố định 20 epochs nhưng tăng `batch_size` từ `16` lên `256` khiến tổng số lần gọi `optimizer.step()` giảm từ `600` xuống chỉ còn `40`.\n- **Learning Rate Scheduler (`LinearLR` + `CosineAnnealingLR`):** Giai đoạn đầu dùng **Warmup** (`LinearLR`) tăng nhẹ LR từ thấp lên đỉnh để tránh gradient đầu bất ổn phá vỡ trọng số, sau đó hạ dần mượt mà theo đường cong cos (`CosineAnnealingLR`) để hạ cánh chính xác vào cực tiểu. Phải khởi tạo `optimizer` và `scheduler` **bên ngoài** vòng lặp epoch và gọi `scheduler.step()` đúng đơn vị thiết kế (thường là cuối mỗi epoch).\n\n![Các bộ tối ưu hóa: Quỹ đạo thung lũng hẹp, AdamW tách rời Weight Decay và Warmup + Cosine LR](/diagrams/dl-10.svg)\n\n**Quan sát hình:** Ở bảng bên trái, `SGD` thuần bật qua bật lại hai thành dốc đứng của thung lũng hẹp hệt như quả bóng nảy, trong khi `Momentum` và `AdamW` triệt tiêu dao động ngang để tiến thẳng về đáy `(0, 0)`. Ở bảng bên phải, cấu hình `SequentialLR` nối `LinearLR` (warmup tăng tuyến tính trong vài epoch đầu) với `CosineAnnealingLR` (giảm đều về `eta_min`) để đạt điểm hội tụ thấp và ổn định nhất.\n\n## Thư viện sử dụng\n\n- `torch.optim`: Các bộ tối ưu `SGD` (có `momentum=0.9`), `Adam`, `AdamW` (decoupled weight decay).\n- `torch.optim.lr_scheduler`: Kết hợp `LinearLR`, `CosineAnnealingLR` bằng `SequentialLR` để điều phối lịch học tự động.\n- `matplotlib`: Theo dõi biểu đồ learning rate qua 30 epochs.\n\n## Workflow thực tế\n\n1. **Khởi đầu bằng `AdamW` làm mốc chuẩn:** Chọn `AdamW(model.parameters(), lr=3e-3, weight_decay=1e-2)` (hoặc `3e-4` cho mạng lớn/fine-tune) ngay ở vòng thử nghiệm đầu tiên.\n2. **Tìm learning rate trước, chọn batch size phù hợp RAM sau:** Quét nhanh 3 mốc LR (ví dụ `1e-2`, `3e-3`, `1e-4`) trên vài epoch. Khi tăng `batch_size`, nhớ cân nhắc tăng số epoch hoặc tăng nhẹ LR để giữ đủ tổng số bước cập nhật.\n3. **Ghép Warmup + Cosine Annealing cho lượt train chính:** Khởi tạo `optimizer` và `SequentialLR` đúng một lần trước vòng lặp `epoch`, đặt `scheduler.step()` ở cuối mỗi epoch (ngoài vòng `for bx, by in loader:`).",
+    "summary": "## Tổng kết nhanh\n\n- `AdamW` là lựa chọn mặc định an toàn nhất cho phần lớn kiến trúc (MLP, RNN, Transformer) nhờ bước nhảy thích nghi và tách rời `weight_decay`.\n- `SGD + Momentum` đòi hỏi chỉnh learning rate kỹ hơn nhưng thường cho khả năng tổng quát hóa rất tốt trên CNN phân loại ảnh.\n- Tổng số lần cập nhật trọng số bằng $\\lceil N / B \\rceil \\times \\text{epochs}$; tăng `batch_size` giảm nhiễu gradient và giảm số lần update mỗi epoch, dễ gây chưa hội tụ nếu giữ nguyên `epochs`.\n- Luôn khởi tạo `optimizer` và `scheduler` bên ngoài vòng lặp epoch, và gọi `scheduler.step()` đúng một lần cuối mỗi epoch cho các lịch `T_max` tính theo epoch.",
+    "practice": "## Giải thích code mẫu theo khối\n\n- **Khối `optimizers_comparison` (`make_anisotropic_dataset`, `compare_optimizers`):** Tạo bộ dữ liệu phân loại 4 lớp có thang đo các chiều chênh nhau từ `0.2x` đến `5.0x` (giả lập thung lũng hẹp), sau đó huấn luyện cùng MLP trên cùng seed `42` trong 25 epochs cho 4 cấu hình: `SGD`, `SGD+Momentum(0.9)`, `Adam` và `AdamW`, in kèm chuẩn trọng số $\\lVert \\theta \\rVert_2$.\n- **Khối `lr_and_batch_size_sweep` (`sweep_lr_and_batch_size`):** Phần một quét ba mức learning rate cực đại (`0.5`), vừa (`0.005`) và quá nhỏ (`0.0001`) với `AdamW` tại `batch_size=64`. Phần hai cố định `lr=5e-3`, `20 epochs` và quét `batch_size` qua `16`, `64`, `256` để đếm `total_updates`, `val_loss`, `val_acc` và thời gian CPU.\n- **Khối `lr_scheduler_warmup_cosine` (`demonstrate_lr_scheduler`):** Dùng `SequentialLR` ghép 5 epoch `LinearLR(start_factor=0.1)` và 25 epoch `CosineAnnealingLR(eta_min=1e-4)`, in giá trị learning rate ở các mốc `[ep1, ep5, ep15, ep30]`, kết quả Validation cuối cùng và vẽ đường cong LR ở chế độ non-GUI.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-10.py` trên CPU:\n\n```text\n=== 1. So sánh SGD, Momentum, Adam và AdamW trên dữ liệu lệch thang đo ===\n  SGD(lr=0.02)              | val_loss=0.4761 | val_acc=0.8250 | ||theta||_2=5.67\n  SGD+Mom(0.9)              | val_loss=0.1982 | val_acc=0.9312 | ||theta||_2=6.91\n  Adam(lr=5e-3, wd=0.02)    | val_loss=0.2173 | val_acc=0.9250 | ||theta||_2=4.46\n  AdamW(lr=5e-3, wd=0.02)   | val_loss=0.1921 | val_acc=0.9250 | ||theta||_2=7.81\n\n=== 2. Khảo sát Learning Rate và Batch Size (20 epochs) ===\n[Learning Rate sweep với AdamW, batch_size=64]\n  lr=0.5     | val_loss=0.4784 | val_acc=0.9187\n  lr=0.005   | val_loss=0.1495 | val_acc=0.9500\n  lr=0.0001  | val_loss=0.9704 | val_acc=0.6313\n[Batch Size sweep với AdamW lr=5e-3, 20 epochs]\n  batch_size=16  | total_updates=600  | val_loss=0.1786 | val_acc=0.9375 | time=0.569s\n  batch_size=64  | total_updates=160  | val_loss=0.1495 | val_acc=0.9500 | time=0.180s\n  batch_size=256 | total_updates=40   | val_loss=0.2023 | val_acc=0.9438 | time=0.094s\n\n=== 3. Warmup + CosineAnnealingLR qua SequentialLR (30 epochs) ===\nLR các mốc [ep1, ep5, ep15, ep30]: [0.001, 0.0082, 0.00716, 0.00014]\nKết quả cuối epoch 30: val_loss=0.1530 | val_acc=0.9563\n```\n\nPhân tích ba bảng số liệu:\n1. Trên dữ liệu lệch thang đo, `SGD` thuần kẹt ở `val_acc=0.8250`, nhưng chỉ cần bật `momentum=0.9` hay chuyển sang `AdamW` lập tức hạ `val_loss` xuống `0.1921-0.1982` (`val_acc` vượt `92.5%-93.1%`).\n2. `lr=0.005` cân bằng tối ưu (`val_loss=0.1495`, `val_acc=0.9500`), còn `lr=0.5` rung lắc (`0.4784`) và `lr=0.0001` hầu như chưa học xong (`0.9704`, `63.13%`). Khi nâng `batch_size=256`, thời gian giảm nhanh xuống `0.094s` nhưng tổng update giảm còn `40` nên `val_loss` cao hơn (`0.2023`) so với `batch_size=64` (`0.1495`).\n3. Kết hợp `Warmup + CosineAnnealingLR` đẩy độ chính xác cuối lên mức cao nhất `95.63%`, với LR tăng êm từ `0.001` lên `0.0082` rồi hạ mượt về `0.00014`.\n\n## AI Coding Practice\n\nKhi nhờ AI thiết lập bộ tối ưu và lịch học LR trong PyTorch, hãy chỉ định rõ vị trí đặt scheduler và loại optimizer:\n\n```text\nHãy viết cấu hình tối ưu hóa cho mạng PyTorch huấn luyện 30 epochs với DataLoader (batch_size=64):\n1. Dùng torch.optim.AdamW với lr=0.01, weight_decay=0.02 (tạo MỘT LẦN bên ngoài vòng lặp epoch).\n2. Thiết lập SequentialLR gồm 5 epochs LinearLR warmup (start_factor=0.1) và 25 epochs CosineAnnealingLR (eta_min=1e-4).\n3. Đặt scheduler.step() ĐÚNG 1 LẦN ở cuối mỗi epoch (ngoài vòng lặp mini-batch).\n4. In ra learning rate hiện tại từ optimizer.param_groups[0]['lr'] cùng train_loss và val_loss sau mỗi epoch.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `optimizer` và `scheduler` có nằm hoàn toàn ngoài vòng lặp `for epoch in ...` để không bị reset trạng thái momentum không?\n- [ ] Nếu `CosineAnnealingLR` đặt `T_max = epochs - warmup_epochs`, `scheduler.step()` có gọi ở cuối mỗi **epoch** thay vì cuối mỗi batch không?\n- [ ] Tổng số `total_iters` của `LinearLR` có khớp giá trị `milestones=[warmup_epochs]` trong `SequentialLR` không?\n- [ ] Với CNN / MLP thông thường, có ưu tiên `AdamW` (thay vì `Adam` khi bật `weight_decay` lớn) không?\n\n## Ghi chú triển khai thực tế\n\n- **Tỷ lệ Warmup hợp lý:** Thường đặt Warmup khoảng 5% đến 10% tổng số epoch (hoặc 500 đến 2,000 steps đầu ở các bài toán NLP/Transformer lớn) để thống kê bậc 2 (`v_t`) của AdamW ổn định trước khi bước đi quãng dài.\n- **Đừng quên `param_groups` không cần weight decay:** Khi triển khai chuyên nghiệp (xem kỹ ở bài `dl-12`), các tham số `bias` và tham số scale/shift của `BatchNorm`/`LayerNorm` thường được đặt `weight_decay=0.0`, chỉ áp `weight_decay` cho ma trận trọng số 2D trở lên.\n- **Khi đổi sang `ReduceLROnPlateau`:** Khác với `CosineAnnealingLR`, `ReduceLROnPlateau` cần truyền thước đo kiểm chứng `scheduler.step(val_loss)` sau bước `evaluate()` mỗi epoch.",
+    "deep": "## Kiến thức chuyên sâu (tùy chọn)\n\nVề toán học tối ưu, **SGD với Momentum** cập nhật theo vận tốc trung bình động mũ $v_t = \\beta v_{t-1} + g_t$ và $\\theta_t = \\theta_{t-1} - \\eta v_t$, đóng vai trò bộ lọc thông thấp triệt tiêu các thành phần gradient dao động đổi dấu liên tục trên phương dốc hẹp nhưng khuếch đại chuyển động đều dọc theo thung lũng thoai.\n\nTuy nhiên, trên nhiều bài toán có các chiều đặc trưng thưa hoặc độ dốc lệch hàng trăm lần (như Embedding NLP hay bảng chưa chuẩn hóa đều), **Adam** tiến xa hơn bằng cách duy trì đồng thời ước lượng moment bậc nhất $m_t$ và moment bậc hai không tâm $v_t$ (kèm hiệu chỉnh độ chệch khởi đầu tại $0$):\n\n$$\n\\hat{m}_t = \\frac{m_t}{1 - \\beta_1^t}, \\qquad \\hat{v}_t = \\frac{v_t}{1 - \\beta_2^t}, \\qquad \\theta_t^{\\text{AdamW}} = \\theta_{t-1} - \\eta \\left(\\frac{\\hat{m}_t}{\\sqrt{\\hat{v}_t} + \\epsilon} + \\lambda \\theta_{t-1}\\right)\n$$\n\nĐiểm tinh tế quyết định chất lượng của **AdamW** (Loshchilov & Hutter, 2019) nằm ở số hạng $+\\lambda \\theta_{t-1}$ đặt **bên ngoài** phép chia cho $\\sqrt{\\hat{v}_t}$. Trong `Adam` cũ, $\\lambda \\theta_{t-1}$ bị cộng vào $g_t$ nên sau đó bị chia cho $\\sqrt{\\hat{v}_t}$: trọng số có lịch sử gradient lớn bị chia nhỏ nên **không được co đủ mạnh** như khi dùng $L_2$ thực sự. Việc tách riêng bước co trọng số khôi phục tính nhất quán của điều chuẩn trên toàn mạng và cải thiện đáng kể độ tổng quát hóa.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *torch.optim & Learning Rate Schedulers (`AdamW`, `SequentialLR`, `CosineAnnealingLR`)*, https://pytorch.org/docs/stable/optim.html.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Chương 12: Optimization Algorithms - Momentum, Adam & Learning Rate Scheduling), https://d2l.ai/chapter_optimization/index.html.\n- Ilya Loshchilov & Frank Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*, ICLR 2019, https://arxiv.org/abs/1711.05101."
   },
   "tierHeadings": {
     "quick": [
       {
         "level": 2,
-        "text": "Hiểu nhanh",
-        "id": "hieu-nhanh"
-      }
-    ],
-    "core": [
-      {
-        "level": 2,
-        "text": "Cơ chế toán học của SGD, Momentum, Adam và AdamW",
-        "id": "co-che-toan-hoc-cua-sgd-momentum-adam-va-adamw"
+        "text": "Bài toán thực tế",
+        "id": "bai-toan-thuc-te"
       },
       {
         "level": 2,
-        "text": "So sánh SGD vs Momentum vs Adam vs AdamW",
-        "id": "so-sanh-sgd-vs-momentum-vs-adam-vs-adamw"
+        "text": "Lý thuyết đủ dùng",
+        "id": "ly-thuyet-du-dung"
       },
       {
         "level": 2,
-        "text": "Ví dụ tính bằng tay trên thung lũng hẹp 2D",
-        "id": "vi-du-tinh-bang-tay-tren-thung-lung-hep-2d"
+        "text": "Thư viện sử dụng",
+        "id": "thu-vien-su-dung"
       },
       {
         "level": 2,
-        "text": "Thực hành `AdamW` và `Warmup + CosineAnnealingLR` trong PyTorch",
-        "id": "thuc-hanh-adamw-va-warmup-cosineannealinglr-trong-pytorch"
-      },
-      {
-        "level": 2,
-        "text": "Khi nào sử dụng và lỗi thường gặp",
-        "id": "khi-nao-su-dung-va-loi-thuong-gap"
+        "text": "Workflow thực tế",
+        "id": "workflow-thuc-te"
       }
     ],
     "summary": [
       {
         "level": 2,
-        "text": "Kiến thức cần nhớ",
-        "id": "kien-thuc-can-nho"
+        "text": "Tổng kết nhanh",
+        "id": "tong-ket-nhanh"
+      }
+    ],
+    "practice": [
+      {
+        "level": 2,
+        "text": "Giải thích code mẫu theo khối",
+        "id": "giai-thich-code-mau-theo-khoi"
+      },
+      {
+        "level": 2,
+        "text": "Đọc kết quả thực tế",
+        "id": "doc-ket-qua-thuc-te"
+      },
+      {
+        "level": 2,
+        "text": "AI Coding Practice",
+        "id": "ai-coding-practice"
+      },
+      {
+        "level": 2,
+        "text": "Ghi chú triển khai thực tế",
+        "id": "ghi-chu-trien-khai-thuc-te"
       }
     ],
     "deep": [
       {
         "level": 2,
-        "text": "Đào sâu: Điều kiện suy giảm trọng số tách rời $\\eta\\lambda < 1$ và hội tụ hiệu chỉnh độ chệch",
-        "id": "dao-sau-dieu-kien-suy-giam-trong-so-tach-roi-eta-lambda-1-va-hoi-tu-hieu-chinh-do-chech"
-      },
-      {
-        "level": 3,
-        "text": "1. Điều kiện $\\eta \\lambda < 1$ của AdamW và tương đương với L2 trên SGD",
-        "id": "1-dieu-kien-eta-lambda-1-cua-adamw-va-tuong-duong-voi-l2-tren-sgd"
-      },
-      {
-        "level": 3,
-        "text": "2. Vì sao hiệu chỉnh độ chệch $\\frac{1}{1 - \\beta^t}$ hội tụ đúng kỳ vọng?",
-        "id": "2-vi-sao-hieu-chinh-do-chech-frac-1-1---beta-t-hoi-tu-dung-ky-vong"
+        "text": "Kiến thức chuyên sâu (tùy chọn)",
+        "id": "kien-thuc-chuyen-sau-tuy-chon"
       },
       {
         "level": 2,
-        "text": "Tài liệu tham khảo",
-        "id": "tai-lieu-tham-khao"
+        "text": "Tài liệu chính thức và tham khảo",
+        "id": "tai-lieu-chinh-thuc-va-tham-khao"
       }
     ]
   },
   "readingStats": {
-    "quickWords": 432,
-    "coreWords": 1413,
-    "deepWords": 473,
-    "defaultWords": 1845,
-    "totalWords": 2318,
-    "quickMinutes": 4,
-    "coreMinutes": 13
+    "quickWords": 757,
+    "summaryWords": 122,
+    "practiceWords": 515,
+    "deepWords": 305,
+    "defaultWords": 879,
+    "totalWords": 1699,
+    "quickMinutes": 6,
+    "practiceMinutes": 10,
+    "deepMinutes": 3
   },
   "diagramUrl": "diagrams/dl-10.svg",
   "quizzes": [
     {
       "id": "dl-10-q1",
       "type": "single_choice",
-      "question": "Điểm khác biệt toán học cốt lõi giữa `AdamW` và `Adam` khi cùng đặt `weight_decay = 0.05` là gì?",
+      "question": "Sự khác biệt thực dụng quan trọng nhất giữa `torch.optim.AdamW` và `torch.optim.Adam` khi bật tham số `weight_decay` là gì?",
       "options": [
-        "`AdamW` tách bước suy giảm trọng số $\\eta \\lambda \\theta_{t-1}$ ra khỏi gradient trước khi đưa vào $m_t, v_t$, nên mọi tham số chịu tỷ lệ co giống nhau thay vì bị chia bởi $\\sqrt{\\hat{v}_t}$",
-        "`AdamW` luôn tự động đặt tốc độ học bằng $0$ ở 5 epoch đầu tiên",
-        "`AdamW` dùng công thức moment bậc 3 thay cho moment bậc 2 của `Adam`",
-        "`AdamW` chỉ cập nhật trọng số của lớp đầu tiên và bỏ qua lớp phân loại cuối cùng"
+        "`AdamW` không sử dụng momentum bậc nhất nên chạy chậm hơn",
+        "`AdamW` tách rời bước co trọng số (decoupled weight decay) khỏi ước lượng bước nhảy thích nghi của Adam, giúp co trọng số đồng đều hơn và trở thành lựa chọn mặc định cho MLP và Transformer",
+        "`AdamW` tự động chia đôi learning rate sau mỗi mini-batch",
+        "`AdamW` chỉ dùng được với `MSELoss`"
       ],
-      "correctAnswer": 0,
-      "explanation": "Trong `Adam`, hạng tử L2 cộng vào gradient bị chia qua $\\sqrt{\\hat{v}_t}$ nên co không đều; `AdamW` tách rời phép nhân $(1 - \\eta\\lambda)\\theta_{t-1}$ để điều chuẩn đồng đều mọi tham số."
+      "correctAnswer": 1,
+      "explanation": "Trong `Adam` truyền thống, hạng tử `weight_decay` bị cộng vào gradient rồi chia cho căn bậc hai phương sai ước lượng, làm co trọng số không đều ở những chiều gradient lớn. `AdamW` áp dụng co trọng số trực tiếp lên tham số."
     },
     {
       "id": "dl-10-q2",
       "type": "code_output",
-      "question": "Đoạn code PyTorch sau in ra giá trị nào cho `round(w.item(), 2)`?\n```python\nimport torch\nw = torch.tensor(2.0, requires_grad=True)\nopt = torch.optim.SGD([w], lr=0.1, momentum=0.5)\nfor _ in range(2):\n    opt.zero_grad()\n    loss = 2.0 * (w ** 2)\n    loss.backward()\n    opt.step()\nprint(round(w.item(), 2))\n```",
+      "question": "Nếu tập huấn luyện có `500` mẫu, `batch_size=64` (`drop_last=False`) và bạn chạy `20` epochs, tổng số lần `optimizer.step()` được gọi trong suốt quá trình train là bao nhiêu?",
       "options": [
-        "0.72",
-        "0.32",
-        "0.48",
-        "1.2"
+        "`20` lần",
+        "`140` lần (`7 * 20`)",
+        "`160` lần (`ceil(500 / 64) * 20 = 8 * 20`)",
+        "`500` lần"
       ],
-      "correctAnswer": 1,
-      "explanation": "Bước 1: $g_1 = 8.0$, $b_1 = 8.0 \\implies w_1 = 2.0 - 0.8 = 1.2$. Bước 2: $g_2 = 4.8$, $b_2 = 0.5(8.0) + 4.8 = 8.8 \\implies w_2 = 1.2 - 0.88 = 0.32$."
+      "correctAnswer": 2,
+      "explanation": "1 epoch đi qua toàn bộ 500 mẫu gồm `ceil(500 / 64) = 8` mini-batch (7 batch 64 + 1 batch cuối 52), tức 8 lần `optimizer.step()`. Sau 20 epochs tổng số bước cập nhật là `8 * 20 = 160`."
     },
     {
       "id": "dl-10-q3",
       "type": "true_false",
-      "question": "Trong `Adam` và `AdamW`, bước hiệu chỉnh độ chệch $\\hat{m}_t = \\frac{m_t}{1 - \\beta_1^t}$ và $\\hat{v}_t = \\frac{v_t}{1 - \\beta_2^t}$ giúp khắc phục hiện tượng $m_t, v_t$ bị kéo lệch về gần $0$ ở những bước cập nhật đầu tiên khi khởi tạo $m_0 = 0, v_0 = 0$.",
+      "question": "Khi giữ nguyên số `epochs = 20` nhưng tăng `batch_size` gấp 4 lần (từ `64` lên `256`), số bước cập nhật trọng số mỗi epoch cũng giảm đi gần 4 lần, nên nếu không điều chỉnh tăng learning rate hoặc tăng số epochs thì mô hình có thể chưa kịp hội tụ.",
       "correctAnswer": true,
-      "explanation": "Đúng. Ở các bước đầu khi $m_0 = 0, v_0 = 0$, chia cho $(1 - \\beta^t)$ khử độ chệch về 0 và tự hội tụ về 1 khi $t$ lớn."
+      "explanation": "Đúng. Trong thực nghiệm bài học qua 20 epochs, `batch_size=16` thực hiện `600` updates, `batch_size=64` thực hiện `160` updates (`val_loss=0.1495`), còn `batch_size=256` chỉ kịp thực hiện `40` updates nên `val_loss` cao hơn (`0.2023`)."
     },
     {
       "id": "dl-10-q4",
       "type": "single_choice",
-      "question": "Vì sao khi huấn luyện mô hình Transformer trên chuỗi `(N, T, d_model)` với `AdamW`, ta thường kết hợp `LinearLR` (warmup) ở các bước đầu trước khi chuyển sang `CosineAnnealingLR`?",
+      "question": "Khi sử dụng `CosineAnnealingLR(optimizer, T_max=25)`, thói quen đặt `scheduler.step()` nào sau đây gây lỗi làm learning rate tụt xuống đáy `eta_min` chỉ sau vài mini-batch đầu tiên?",
       "options": [
-        "Vì PyTorch yêu cầu bắt buộc phải dùng `LinearLR` mới gọi được `AdamW.step()`",
-        "Để biến đổi kích thước chuỗi đầu vào từ `(N, T, d_model)` thành ảnh `(N, C, H, W)`",
-        "Để tránh bước cập nhật quá lớn khi ước lượng phương sai gradient $v_t$ còn nhiễu ở những bước đầu, sau đó hạ dần tốc độ học mượt mà về cuối quá trình huấn luyện",
-        "Để tắt hoàn toàn phép tính lan truyền ngược trong vài epoch đầu tiên"
+        "Đặt `scheduler.step()` ở cuối mỗi epoch (sau vòng lặp qua các batch) và khởi tạo `optimizer` + `scheduler` **bên ngoài** vòng lặp epoch",
+        "Đặt `scheduler.step()` sau khi kết thúc `optimizer.step()` cuối cùng của mỗi epoch",
+        "Kiểm tra `optimizer.param_groups[0]['lr']` sau mỗi epoch để theo dõi lịch trình giảm",
+        "Đặt `scheduler.step()` bên trong vòng lặp mini-batch mà vẫn truyền `T_max=25` tính theo số epoch"
       ],
-      "correctAnswer": 2,
-      "explanation": "Warmup tăng dần tốc độ học để ổn định quỹ đạo khi $v_t$ còn nhiễu ở đầu kỳ, sau đó `CosineAnnealingLR` hạ mượt tốc độ học giúp mô hình hội tụ sâu hơn."
+      "correctAnswer": 3,
+      "explanation": "Với scheduler thiết kế theo epoch (`T_max=25`), gọi `scheduler.step()` nhầm ở từng mini-batch sẽ đốt hết lịch trình giảm LR chỉ trong 1 đến 2 epoch đầu tiên."
     }
   ],
   "exercises": [
     {
       "id": "dl-10-ex1",
-      "title": "Cài đặt một bước cập nhật AdamW bằng NumPy",
-      "prompt": "Viết hàm `adamw_step(theta, grad, m, v, step, lr=0.1, beta1=0.9, beta2=0.999, eps=1e-8, weight_decay=0.1)` thực hiện một bước cập nhật của bộ tối ưu hóa **AdamW** (decoupled weight decay) cho mảng NumPy bất kỳ. Hàm cần kiểm tra kích thước `theta, grad, m, v` phải trùng khớp nhau, `step >= 1`, `lr > 0`, `eps > 0`, `0 <= beta1, beta2 < 1`, `weight_decay >= 0` (ném `ValueError` nếu vi phạm), thực hiện suy giảm trọng số tách rời `theta * (1 - lr * weight_decay)`, cập nhật `m`, `v` theo `grad`, hiệu chỉnh độ chệch theo `step`, rồi trả về `(theta_new, m_new, v_new)` ở kiểu `float64` (làm tròn 6 chữ số thập phân).",
-      "starterCode": "import numpy as np\n\ndef adamw_step(theta, grad, m, v, step, lr=0.1, beta1=0.9, beta2=0.999, eps=1e-8, weight_decay=0.1):\n    # Viết code của bạn tại đây\n    pass\n\ntheta_0 = np.array([4.0, 1.0])\ngrad_1 = np.array([4.0, 18.0])\nm_0 = np.zeros(2)\nv_0 = np.zeros(2)\ntheta_1, m_1, v_1 = adamw_step(theta_0, grad_1, m_0, v_0, step=1, lr=0.1, weight_decay=0.1)\nprint('theta_1 =', theta_1.tolist())\nprint('m_1 =', m_1.tolist())\nprint('v_1 =', v_1.tolist())",
-      "sampleInput": "theta=[4.0, 1.0], grad=[4.0, 18.0], m=[0.0, 0.0], v=[0.0, 0.0], step=1, lr=0.1, weight_decay=0.1",
-      "sampleOutput": "theta_1 = [3.86, 0.89]\nm_1 = [0.4, 1.8]\nv_1 = [0.016, 0.324]",
+      "exerciseType": "read_code",
+      "title": "Dạng A (Đọc code): Đếm số step mỗi epoch, nhận diện AdamW và đơn vị scheduler",
+      "dataset": "Cấu hình N=500, batch_size=64, 20 epochs",
+      "prompt": "Đọc đoạn cấu hình huấn luyện sau và hoàn thành `analyze_batch_and_scheduler()` trả về:\n1. `'steps_per_epoch'`: Số lần gọi `optimizer.step()` mỗi epoch với 500 mẫu, `batch_size=64`, `drop_last=False`.\n2. `'total_updates_20_epochs'`: Tổng số lần cập nhật trọng số sau 20 epochs.\n3. `'adamw_decoupled_wd'`: Bool cho biết `AdamW` tách rời weight decay khỏi ước lượng moment thích nghi hay không.\n4. `'scheduler_step_unit'`: Chuỗi `'epoch'` hoặc `'batch'` khi gọi `scheduler.step()` cuối mỗi vòng lặp `epoch`.",
+      "starterCode": "import math\n\ndef analyze_batch_and_scheduler() -> dict[str, object]:\n    # N=500, batch_size=64, epochs=20\n    # optimizer = torch.optim.AdamW(model.parameters(), lr=5e-3, weight_decay=0.02)\n    # scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=20)\n    return {\n        \"steps_per_epoch\": 0,\n        \"total_updates_20_epochs\": 0,\n        \"adamw_decoupled_wd\": None,\n        \"scheduler_step_unit\": \"\",\n    }\n\nprint(analyze_batch_and_scheduler())",
+      "sampleInput": "500 mẫu, batch_size=64, 20 epochs",
+      "sampleOutput": "{'steps_per_epoch': 8, 'total_updates_20_epochs': 160, 'adamw_decoupled_wd': True, 'scheduler_step_unit': 'epoch'}",
       "hints": [
-        "Ép kiểu các mảng sang `np.float64` bằng `np.asarray(..., dtype=np.float64)` rồi kiểm tra `shape` và tính hợp lệ của `step, lr, beta1, beta2, eps, weight_decay` bằng `ValueError`.",
-        "Thực hiện suy giảm trọng số tách rời trước: `theta_decayed = theta_arr * (1.0 - lr * weight_decay)`. Không cộng `weight_decay * theta_arr` vào `grad_arr`.",
-        "Tính `m_new`, `v_new`, rồi `m_hat = m_new / (1.0 - beta1 ** step)` và `v_hat = v_new / (1.0 - beta2 ** step)`, sau đó cập nhật `theta_new = theta_decayed - lr * m_hat / (np.sqrt(v_hat) + eps)` và trả về ba mảng làm tròn 6 chữ số thập phân."
+        "Dùng `math.ceil(500 / 64)` để tính đủ cả batch dư cuối cùng.",
+        "`CosineAnnealingLR` với `T_max=20` cần gọi `scheduler.step()` 1 lần sau mỗi epoch."
       ],
-      "solution": "import numpy as np\n\ndef adamw_step(theta, grad, m, v, step, lr=0.1, beta1=0.9, beta2=0.999, eps=1e-8, weight_decay=0.1):\n    theta_arr = np.asarray(theta, dtype=np.float64)\n    grad_arr = np.asarray(grad, dtype=np.float64)\n    m_arr = np.asarray(m, dtype=np.float64)\n    v_arr = np.asarray(v, dtype=np.float64)\n    if theta_arr.shape != grad_arr.shape or theta_arr.shape != m_arr.shape or theta_arr.shape != v_arr.shape:\n        raise ValueError(\"Kích thước của theta, grad, m và v phải giống hệt nhau.\")\n    if step < 1:\n        raise ValueError(\"Chỉ số bước step phải >= 1.\")\n    if lr <= 0.0 or eps <= 0.0:\n        raise ValueError(\"Tốc độ học lr và hằng số eps phải dương.\")\n    if not (0.0 <= beta1 < 1.0) or not (0.0 <= beta2 < 1.0):\n        raise ValueError(\"Các hệ số beta1 và beta2 phải nằm trong [0, 1).\")\n    if weight_decay < 0.0:\n        raise ValueError(\"Hệ số weight_decay phải không âm.\")\n    theta_decayed = theta_arr * (1.0 - lr * weight_decay)\n    m_new = beta1 * m_arr + (1.0 - beta1) * grad_arr\n    v_new = beta2 * v_arr + (1.0 - beta2) * (grad_arr ** 2)\n    m_hat = m_new / (1.0 - (beta1 ** step))\n    v_hat = v_new / (1.0 - (beta2 ** step))\n    theta_new = theta_decayed - lr * m_hat / (np.sqrt(v_hat) + eps)\n    return np.round(theta_new, 6), np.round(m_new, 6), np.round(v_new, 6)",
+      "solution": "import math\n\ndef analyze_batch_and_scheduler() -> dict[str, object]:\n    return {\n        \"steps_per_epoch\": math.ceil(500 / 64),\n        \"total_updates_20_epochs\": math.ceil(500 / 64) * 20,\n        \"adamw_decoupled_wd\": True,\n        \"scheduler_step_unit\": \"epoch\",\n    }",
+      "explanation": "Nắm rõ phép quy đổi `steps_per_epoch = ceil(N / batch_size)` giúp bạn không gọi nhầm tần suất `scheduler.step()` và tính đúng ngân sách huấn luyện.",
       "rubric": [
-        "Kiểm tra đầy đủ điều kiện shape và tham số đầu vào bằng ValueError.",
-        "Áp dụng đúng decoupled weight decay trực tiếp lên theta thay vì cộng vào gradient.",
-        "Tính chính xác m_new, v_new, bias correction m_hat, v_hat và bước cập nhật cuối cùng, khớp kết quả với torch.optim.AdamW."
+        "Tính đúng `steps_per_epoch=8` và `total_updates_20_epochs=160`.",
+        "Hiểu `AdamW` tách rời weight decay và phân biệt đúng đơn vị `epoch`."
+      ]
+    },
+    {
+      "id": "dl-10-ex2",
+      "exerciseType": "modify_code",
+      "title": "Dạng B (Chỉnh sửa code): Ghép LinearLR Warmup và CosineAnnealingLR bằng SequentialLR",
+      "dataset": "Lịch học 20 epochs (4 warmup + 16 cosine)",
+      "prompt": "Hoàn thiện hàm `build_warmup_cosine_schedule()` khởi tạo `opt = torch.optim.AdamW([p], lr=0.01, weight_decay=0.01)`, ghép hai scheduler bằng `SequentialLR(..., milestones=[4])`: `LinearLR(opt, start_factor=0.2, total_iters=4)` và `CosineAnnealingLR(opt, T_max=16, eta_min=1e-4)`. Chạy 20 epochs, ghi lại learning rate ở đầu mỗi epoch (làm tròn 5 chữ số) rồi trả về 4 mốc `[lrs[0], lrs[3], lrs[9], lrs[19]]`.",
+      "starterCode": "import torch\nimport torch.nn as nn\n\ndef build_warmup_cosine_schedule() -> list[float]:\n    p = nn.Parameter(torch.zeros(2, 2))\n    opt = torch.optim.AdamW([p], lr=0.01, weight_decay=0.01)\n    # Tạo warmup, cosine và SequentialLR milestones=[4]\n    pass\n\nprint(build_warmup_cosine_schedule())",
+      "sampleInput": "lr=0.01, warmup 4 epochs (start_factor=0.2), cosine 16 epochs (eta_min=1e-4)",
+      "sampleOutput": "[0.002, 0.008, 0.0078, 0.0002]",
+      "hints": [
+        "Mỗi vòng lặp: ghi `opt.param_groups[0]['lr']`, sau đó gọi `opt.step()` và `sched.step()`.",
+        "Trả về `[lrs[0], lrs[3], lrs[9], lrs[19]]` tương ứng epoch 1, 4, 10 và 20."
+      ],
+      "solution": "def build_warmup_cosine_schedule() -> list[float]:\n    p = nn.Parameter(torch.zeros(2, 2))\n    opt = torch.optim.AdamW([p], lr=0.01, weight_decay=0.01)\n    warmup = torch.optim.lr_scheduler.LinearLR(opt, start_factor=0.2, total_iters=4)\n    cosine = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=16, eta_min=1e-4)\n    sched = torch.optim.lr_scheduler.SequentialLR(opt, schedulers=[warmup, cosine], milestones=[4])\n    lrs: list[float] = []\n    for _ in range(20):\n        lrs.append(round(float(opt.param_groups[0][\"lr\"]), 5))\n        opt.step()\n        sched.step()\n    return [lrs[0], lrs[3], lrs[9], lrs[19]]",
+      "explanation": "Lịch học khởi đầu nhẹ nhàng ở `0.002` tại epoch 1, tăng tuyến tính tới `0.008` ở epoch 4 rồi hạ mượt theo đường cong cos xuống gần `0.0002` ở epoch 20.",
+      "rubric": [
+        "Cấu hình đúng `LinearLR`, `CosineAnnealingLR` và `SequentialLR` với `milestones=[4]`.",
+        "Đọc đúng `opt.param_groups[0]['lr']` qua 20 bước và trả về 4 mốc."
+      ]
+    },
+    {
+      "id": "dl-10-ex3",
+      "exerciseType": "debug",
+      "title": "Dạng C (Debug): Sửa lỗi khởi tạo lại optimizer trong vòng epoch và step() sai chỗ",
+      "dataset": "120 mẫu 4 chiều, 2 lớp, batch_size=16",
+      "prompt": "Đoạn code gợi ý mắc hai lỗi: (1) tạo lại `optimizer = AdamW(...)` ở bên trong vòng lặp `epoch` khiến toàn bộ momentum của AdamW bị xóa sạch mỗi epoch, và (2) gọi `scheduler.step()` ở bên trong vòng lặp batch thay vì cuối mỗi epoch. Hãy sửa `fixed_optimizer_and_scheduler_bugs(X, y)` dùng `seed=42`, `batch_size=16, shuffle=False`, `AdamW(lr=0.02, weight_decay=1e-3)` và `CosineAnnealingLR(T_max=10, eta_min=1e-3)` chạy 10 epochs, trả về `final_lr` (5 chữ số) và `final_loss` (4 chữ số).",
+      "starterCode": "import torch\nimport torch.nn as nn\nfrom torch.utils.data import DataLoader, TensorDataset\n\ndef fixed_optimizer_and_scheduler_bugs(X: torch.Tensor, y: torch.Tensor) -> dict[str, object]:\n    # Di chuyển optimizer và scheduler ra ngoài vòng epoch; đưa scheduler.step() về cuối mỗi epoch\n    pass\n\ntorch.manual_seed(42)\nX_all = torch.randn(160, 4) * torch.tensor([3.0, 0.5, 2.0, 0.3])\ny_all = (X_all[:, 0] - 2.0 * X_all[:, 1] > 0).long()\nprint(fixed_optimizer_and_scheduler_bugs(X_all[:120], y_all[:120]))",
+      "sampleInput": "120 mẫu train, 10 epochs, CosineAnnealingLR T_max=10",
+      "sampleOutput": "{'final_lr': 0.001, 'final_loss': 0.0648}",
+      "hints": [
+        "Khởi tạo `optimizer` và `scheduler` MỘT LẦN trước `for _ in range(10):`.",
+        "Đặt `scheduler.step()` ngay sau vòng lặp `for bx, by in loader:`, cùng thụt lề với `for bx, by in loader:`."
+      ],
+      "solution": "def fixed_optimizer_and_scheduler_bugs(X: torch.Tensor, y: torch.Tensor) -> dict[str, object]:\n    torch.manual_seed(42)\n    loader = DataLoader(TensorDataset(X, y), batch_size=16, shuffle=False)\n    model = nn.Sequential(nn.Linear(X.shape[1], 16), nn.ReLU(), nn.Linear(16, 2))\n    criterion = nn.CrossEntropyLoss()\n    optimizer = torch.optim.AdamW(model.parameters(), lr=0.02, weight_decay=1e-3)\n    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=10, eta_min=1e-3)\n    final_loss = 0.0\n    for _ in range(10):\n        model.train()\n        for bx, by in loader:\n            optimizer.zero_grad(set_to_none=True)\n            loss = criterion(model(bx), by)\n            loss.backward()\n            optimizer.step()\n            final_loss = float(loss.item())\n        scheduler.step()\n    return {\n        \"final_lr\": round(float(optimizer.param_groups[0][\"lr\"]), 5),\n        \"final_loss\": round(final_loss, 4),\n    }",
+      "explanation": "Giữ nguyên trạng thái momentum của `AdamW` xuyên suốt 10 epochs và đặt `scheduler.step()` đúng cuối mỗi epoch giúp `lr` chạm đúng `eta_min=0.001` ở cuối epoch 10 với `final_loss=0.0648`.",
+      "rubric": [
+        "Khởi tạo `optimizer` và `scheduler` bên ngoài vòng lặp epoch.",
+        "Gọi `scheduler.step()` đúng 1 lần mỗi epoch sau vòng lặp mini-batch."
+      ]
+    },
+    {
+      "id": "dl-10-ex4",
+      "exerciseType": "compare",
+      "title": "Dạng D (So sánh): Đối chiếu SGD, Momentum, Adam và AdamW trên dữ liệu lệch thang đo",
+      "dataset": "160 mẫu 4 chiều lệch thang đo (120 Train, 40 Val)",
+      "prompt": "Viết hàm `compare_pytorch_optimizers(X_tr, y_tr, X_va, y_va)` so sánh 4 cấu hình trên cùng mô hình `X_tr.shape[1] -> 24 -> 2` (`seed=42`, `batch_size=32, shuffle=False`, 20 epochs, `CrossEntropyLoss()`): `'SGD'` (`lr=0.02`), `'Momentum'` (`lr=0.02, momentum=0.9`), `'Adam'` (`lr=0.01, weight_decay=0.02`) và `'AdamW'` (`lr=0.01, weight_decay=0.02`). Trả về dictionary Validation Accuracy làm tròn 4 chữ số.",
+      "starterCode": "import torch\nimport torch.nn as nn\nfrom torch.utils.data import DataLoader, TensorDataset\n\ndef compare_pytorch_optimizers(X_tr: torch.Tensor, y_tr: torch.Tensor, X_va: torch.Tensor, y_va: torch.Tensor) -> dict[str, float]:\n    # So sánh SGD, Momentum, Adam và AdamW trong 20 epochs\n    pass\n\ntorch.manual_seed(42)\nX_all = torch.randn(160, 4) * torch.tensor([3.0, 0.5, 2.0, 0.3])\ny_all = (X_all[:, 0] - 2.0 * X_all[:, 1] > 0).long()\nprint(compare_pytorch_optimizers(X_all[:120], y_all[:120], X_all[120:], y_all[120:]))",
+      "sampleInput": "120 Train, 40 Val lệch thang đo [3.0, 0.5, 2.0, 0.3]",
+      "sampleOutput": "{'SGD': 0.975, 'Momentum': 0.95, 'Adam': 0.95, 'AdamW': 0.95}",
+      "hints": [
+        "Nhớ reset `torch.manual_seed(42)` trước mỗi optimizer để cả 4 cấu hình khởi tạo cùng trọng số ban đầu.",
+        "Dùng `model.eval()` và `with torch.no_grad():` khi đo accuracy trên `X_va`."
+      ],
+      "solution": "def compare_pytorch_optimizers(X_tr: torch.Tensor, y_tr: torch.Tensor, X_va: torch.Tensor, y_va: torch.Tensor) -> dict[str, float]:\n    criterion = nn.CrossEntropyLoss()\n    results: dict[str, float] = {}\n    configs = [\n        (\"SGD\", lambda params: torch.optim.SGD(params, lr=0.02)),\n        (\"Momentum\", lambda params: torch.optim.SGD(params, lr=0.02, momentum=0.9)),\n        (\"Adam\", lambda params: torch.optim.Adam(params, lr=0.01, weight_decay=0.02)),\n        (\"AdamW\", lambda params: torch.optim.AdamW(params, lr=0.01, weight_decay=0.02)),\n    ]\n    for name, opt_fn in configs:\n        torch.manual_seed(42)\n        loader = DataLoader(TensorDataset(X_tr, y_tr), batch_size=32, shuffle=False)\n        model = nn.Sequential(nn.Linear(X_tr.shape[1], 24), nn.ReLU(), nn.Linear(24, 2))\n        opt = opt_fn(model.parameters())\n        for _ in range(20):\n            model.train()\n            for bx, by in loader:\n                opt.zero_grad(set_to_none=True)\n                criterion(model(bx), by).backward()\n                opt.step()\n        model.eval()\n        with torch.no_grad():\n            acc = float((model(X_va).argmax(dim=1) == y_va).float().mean().item())\n        results[name] = round(acc, 4)\n    return results",
+      "explanation": "Thử nghiệm cho thấy trên bài toán 2 lớp gọn nhẹ, cả bốn bộ tối ưu đều đạt 95% đến 97.5% chỉ sau 20 epochs khi chọn `lr` hợp lý; `SGD` có `lr=0.02` vừa vặn còn trên dữ liệu phức tạp hơn như 4 lớp lệch mạnh trong ví dụ chính, `SGD` chỉ đạt `0.8250` trong khi `Momentum` và `AdamW` vọt lên `0.9250-0.9312`.",
+      "rubric": [
+        "Reset `torch.manual_seed(42)` trước mỗi lần thử optimizer.",
+        "Chạy đủ 20 epochs và trả về chính xác Validation Accuracy cho 4 bộ tối ưu."
       ]
     }
   ],

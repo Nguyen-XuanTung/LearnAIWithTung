@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
+import torch
+import torchvision.models.detection as tv_det
 
 
 def encode_anchor_targets(
@@ -150,3 +152,47 @@ if __name__ == "__main__":
     print("match_pairs:", match_out["pairs"])
     print("unmatched_queries:", match_out["unmatched_queries"])
     print("total_cost:", match_out["total_cost"])
+
+
+def inspect_fasterrcnn_offline(img_bgr: np.ndarray, score_thresh: float = 0.5) -> dict[str, object]:
+    """Chuyển BGR->RGB [0, 1] và kiểm tra cấu trúc dict boxes/labels/scores của Faster R-CNN (weights=None)."""
+    if img_bgr.ndim != 3 or img_bgr.shape[2] != 3 or img_bgr.dtype != np.uint8:
+        raise ValueError("img_bgr phải có dạng (H, W, 3) kiểu uint8.")
+    rgb_chw = np.transpose(img_bgr[..., ::-1].astype(np.float32) / 255.0, (2, 0, 1))
+    tensor_img = torch.from_numpy(rgb_chw)
+    model = tv_det.fasterrcnn_resnet50_fpn(
+        weights=None, weights_backbone=None, num_classes=3, min_size=128, max_size=128
+    ).eval()
+    with torch.no_grad():
+        out = model([tensor_img])[0]
+    keep = out["scores"] >= score_thresh
+    return {
+        "keys": sorted(out.keys()),
+        "boxes_shape": tuple(out["boxes"].shape),
+        "n_above_thresh": int(keep.sum().item()),
+    }
+
+
+def decode_yolo_grid_cell(
+    gx: int,
+    gy: int,
+    stride: float,
+    raw_tx: float,
+    raw_ty: float,
+    raw_tw: float,
+    raw_th: float,
+) -> list[float]:
+    """Sửa lỗi giải mã YOLO: áp sigmoid cho offset tâm trong ô (gx, gy) và exp cho chiều rộng/cao."""
+    dx = 1.0 / (1.0 + float(np.exp(-raw_tx)))
+    dy = 1.0 / (1.0 + float(np.exp(-raw_ty)))
+    cx = (gx + dx) * stride
+    cy = (gy + dy) * stride
+    bw = float(np.exp(raw_tw)) * stride
+    bh = float(np.exp(raw_th)) * stride
+    return [round(v, 3) for v in (cx - 0.5 * bw, cy - 0.5 * bh, cx + 0.5 * bw, cy + 0.5 * bh)]
+
+
+if __name__ == "__main__":
+    dummy_bgr = np.zeros((64, 64, 3), dtype=np.uint8)
+    print("ex2:", inspect_fasterrcnn_offline(dummy_bgr, score_thresh=0.5))
+    print("ex3_xyxy:", decode_yolo_grid_cell(2, 2, 16.0, 0.0, 0.0, 0.0, 0.0))

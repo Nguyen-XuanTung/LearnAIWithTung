@@ -5,6 +5,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import { assetPath } from '../../lib/contentLoader';
 import { stripVietnameseAccents } from '../../lib/text';
+import { CodeBlock } from '../../components/code/CodeBlock';
 
 const REMARK_PLUGINS = [remarkGfm, remarkMath];
 const REHYPE_PLUGINS = [rehypeKatex];
@@ -34,6 +35,28 @@ function resolveMarkdownAssetSrc(src: string | undefined): string | undefined {
   return src;
 }
 
+function renderMarkdownPre(children: React.ReactNode, className = 'my-4') {
+  if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(children)) {
+    const codeClass = children.props.className ?? '';
+    const match = /language-([a-z0-9_-]+)/i.exec(codeClass);
+    const language = match ? match[1].toLowerCase() : 'text';
+    const rawCode = extractText(children.props.children).replace(/\n$/, '');
+    return (
+      <CodeBlock
+        code={rawCode}
+        language={language}
+        title={language === 'python' || language === 'py' ? 'Python' : language.toUpperCase()}
+        className={className}
+      />
+    );
+  }
+  return (
+    <pre className="my-3 rounded-lg bg-[var(--bg-code)] p-3.5 text-xs sm:text-sm text-slate-100 overflow-x-auto leading-relaxed">
+      {children}
+    </pre>
+  );
+}
+
 const MARKDOWN_COMPONENTS: Components = {
   h2: ({ children }) => {
     const id = slugifyHeading(children);
@@ -43,6 +66,7 @@ const MARKDOWN_COMPONENTS: Components = {
     const id = slugifyHeading(children);
     return <h3 id={id}>{children}</h3>;
   },
+  pre: ({ children }) => renderMarkdownPre(children, 'my-4'),
   img: ({ src, alt }) => (
     <img
       src={resolveMarkdownAssetSrc(src)}
@@ -67,11 +91,7 @@ const MARKDOWN_COMPONENTS: Components = {
 };
 
 const RICH_TEXT_SHARED_COMPONENTS: Pick<Components, 'pre' | 'code' | 'a'> = {
-  pre: ({ children }) => (
-    <pre className="my-2 rounded-md bg-[var(--bg-code)] p-3 text-xs text-slate-100 overflow-x-auto leading-relaxed">
-      {children}
-    </pre>
-  ),
+  pre: ({ children }) => renderMarkdownPre(children, 'my-2'),
   code: ({ className: codeClass, children }) => {
     const isBlock = Boolean(codeClass && codeClass.startsWith('language-'));
     if (isBlock) {

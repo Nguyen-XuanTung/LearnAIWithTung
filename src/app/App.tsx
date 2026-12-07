@@ -6,6 +6,21 @@ import { DashboardPage } from '../features/curriculum/DashboardPage';
 const LessonReaderPage = lazy(() =>
   import('../features/lesson-reader/LessonReaderPage').then((m) => ({ default: m.LessonReaderPage })),
 );
+const LibrariesPage = lazy(() =>
+  import('../features/hubs/LibrariesPage').then((m) => ({ default: m.LibrariesPage })),
+);
+const ModelSelectorPage = lazy(() =>
+  import('../features/hubs/ModelSelectorPage').then((m) => ({ default: m.ModelSelectorPage })),
+);
+const CodeReadingLabPage = lazy(() =>
+  import('../features/hubs/CodeReadingLabPage').then((m) => ({ default: m.CodeReadingLabPage })),
+);
+const DebuggingLabPage = lazy(() =>
+  import('../features/hubs/DebuggingLabPage').then((m) => ({ default: m.DebuggingLabPage })),
+);
+const ProjectsPage = lazy(() =>
+  import('../features/hubs/ProjectsPage').then((m) => ({ default: m.ProjectsPage })),
+);
 const BackupPage = lazy(() =>
   import('../features/progress/BackupPage').then((m) => ({ default: m.BackupPage })),
 );
@@ -44,6 +59,11 @@ export const App: React.FC = () => {
           <Routes>
             <Route path="/" element={<DashboardPage />} />
             <Route path="/lesson/:lessonId" element={<LessonReaderPage />} />
+            <Route path="/libraries" element={<LibrariesPage />} />
+            <Route path="/model-selector" element={<ModelSelectorPage />} />
+            <Route path="/code-reading" element={<CodeReadingLabPage />} />
+            <Route path="/debugging" element={<DebuggingLabPage />} />
+            <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/glossary" element={<GlossaryPage />} />
             <Route path="/algorithms" element={<AlgorithmsPage />} />
