@@ -106,8 +106,8 @@ export const CodeReadingLabPage: React.FC = () => {
           Không tìm thấy bài lab đọc code phù hợp.
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-12 items-start">
-          <div className="lg:col-span-4 space-y-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          <div className="min-w-0 lg:col-span-4 space-y-2">
             {filtered.map((lab) => {
               const selected = activeLab?.id === lab.id;
               return (
@@ -115,7 +115,7 @@ export const CodeReadingLabPage: React.FC = () => {
                   key={lab.id}
                   type="button"
                   onClick={() => setSelectedId(lab.id)}
-                  className={`w-full rounded-xl border p-3.5 text-left transition ${
+                  className={`w-full min-w-0 overflow-hidden rounded-xl border p-3.5 text-left transition ${
                     selected
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                       : 'border-[var(--border-color)] bg-[var(--bg-surface)] hover:border-[var(--accent)]'

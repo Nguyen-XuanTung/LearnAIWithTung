@@ -371,7 +371,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       </header>
 
       {mobileMenuOpen && (
-        <div className="lg:hidden border-b border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-4">
+        <div className="lg:hidden sticky top-14 z-20 max-h-[calc(100vh-3.5rem)] overflow-y-auto border-b border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-4">
           <div className="flex flex-wrap gap-2 text-xs font-medium">
             <Link to="/libraries" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Thư viện</Link>
             <Link to="/model-selector" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Chọn mô hình</Link>

@@ -195,8 +195,17 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
       { width: 390, height: 844 },
     ]) {
       await page.setViewportSize(vp);
-      for (const route of ['/#/', '/#/lesson/ml-03', '/#/libraries', '/#/debugging', '/#/projects']) {
+      for (const route of [
+        '/#/',
+        '/#/lesson/ml-03',
+        '/#/libraries',
+        '/#/code-reading',
+        '/#/debugging',
+        '/#/projects',
+      ]) {
         await page.goto(route);
+        await expect(page.locator('main h1')).toBeVisible();
+        await expect(page.getByText(/Đang tải/i)).toHaveCount(0);
         const hasOverflow = await page.evaluate(
           () => document.documentElement.scrollWidth > window.innerWidth + 4,
         );

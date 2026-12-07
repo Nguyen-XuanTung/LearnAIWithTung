@@ -101,8 +101,8 @@ export const ProjectsPage: React.FC = () => {
           Không tìm thấy dự án phù hợp.
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-12 items-start">
-          <div className="lg:col-span-4 space-y-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          <div className="min-w-0 lg:col-span-4 space-y-2">
             {filtered.map((proj) => {
               const selected = activeProject?.id === proj.id;
               return (
@@ -110,7 +110,7 @@ export const ProjectsPage: React.FC = () => {
                   key={proj.id}
                   type="button"
                   onClick={() => setSelectedId(proj.id)}
-                  className={`w-full rounded-xl border p-3.5 text-left transition ${
+                  className={`w-full min-w-0 overflow-hidden rounded-xl border p-3.5 text-left transition ${
                     selected
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                       : 'border-[var(--border-color)] bg-[var(--bg-surface)] hover:border-[var(--accent)]'
@@ -196,9 +196,10 @@ export const ProjectsPage: React.FC = () => {
               </div>
 
               <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-subtle)]/60 p-3.5 text-xs space-y-1">
-                <p className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)] m-0">
-                  <Database className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  Dữ liệu sử dụng: <code>{activeProject.dataset}</code>
+                <p className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--text-primary)] m-0">
+                  <Database className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+                  <span>Dữ liệu sử dụng:</span>
+                  <code className="break-all">{activeProject.dataset}</code>
                 </p>
                 <p className="text-[var(--text-secondary)] m-0">{activeProject.datasetSource}</p>
               </div>
