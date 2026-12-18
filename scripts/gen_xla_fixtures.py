@@ -344,8 +344,38 @@ def coding_section() -> dict:
     return out
 
 
+def jpeg_section() -> dict:
+    """DCT, quantization and reconstruction, using the functions of examples/image-processing/xla-14.py."""
+    import contextlib
+    import importlib.util
+    import io
+
+    spec = importlib.util.spec_from_file_location("xla14", ROOT / "examples/image-processing/xla-14.py")
+    mod = importlib.util.module_from_spec(spec)
+    with contextlib.redirect_stdout(io.StringIO()):
+        spec.loader.exec_module(mod)
+    blocks = {}
+    for r, c in ((4, 28), (29, 24), (10, 10), (19, 2)):
+        b = CAMERA[8 * r : 8 * r + 8, 8 * c : 8 * c + 8]
+        for qs in (1, 4):
+            out = mod.jpeg_block(b, qs)
+            blocks[f"{r},{c},{qs}"] = {"F": out["F"].tolist(), "Fq": out["Fq"].astype(int).tolist(), "rec": out["rec"].astype(int).tolist()}
+    whole = {}
+    for qs in (0.5, 1, 2, 4, 8):
+        rec = np.zeros_like(CAMERA)
+        zeros = 0
+        for r in range(0, 256, 8):
+            for c in range(0, 256, 8):
+                out = mod.jpeg_block(CAMERA[r : r + 8, c : c + 8], qs)
+                rec[r : r + 8, c : c + 8] = out["rec"]
+                zeros += int((out["Fq"] == 0).sum())
+        whole[str(qs)] = {"sum": float(rec.sum()), "zeros": zeros, "rmse": float(np.sqrt(((rec - CAMERA) ** 2).mean()))}
+    return {"A4": mod.dct_matrix(4).tolist(), "zigzag4": [list(t) for t in mod.zigzag(4)], "zigzag8": [list(t) for t in mod.zigzag(8)], "blocks": blocks, "whole": whole}
+
+
 def main() -> None:
     data = {
+        "jpeg": jpeg_section(),
         "coding": coding_section(),
         "segment": segment_section(),
         "edge": edge_section(),

@@ -15,6 +15,7 @@ image-processing | xla-10 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 
 image-processing | xla-11 | Core | xla-lth | PASS | PASS | PASS | PENDING | 7 | 0 | VERIFIED
 image-processing | xla-12 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-13 | Core | xla-lth | PASS | PASS | PASS | PENDING | 8 | 0 | VERIFIED
+image-processing | xla-14 | Core | xla-lth | PASS | PASS | PASS | PENDING | 7 | 0 | VERIFIED
 python-practical | fnd-01 | Core | numpy-docs, islp | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-02 | Core | numpy-docs, d2l | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-03 | Core | pandas-docs, polars-docs | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED

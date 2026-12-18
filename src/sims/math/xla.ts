@@ -781,3 +781,82 @@ export function arithmeticCode(text: string, items: SymbolCount[]): { steps: Ari
   }
   return { steps, bits, lowExact: [low, den], highExact: [low + width, den] };
 }
+
+/* ---------- xla-14: DCT and JPEG quantization ---------- */
+
+/** (A.52): A[i][j] = C_i cos((2j + 1) i pi / 2n). */
+export function dctMatrix(n: number): number[][] {
+  return Array.from({ length: n }, (_, i) =>
+    Array.from({ length: n }, (_, j) => (i === 0 ? Math.sqrt(1 / n) : Math.sqrt(2 / n)) * Math.cos(((2 * j + 1) * i * Math.PI) / (2 * n))),
+  );
+}
+
+const matMul = (a: number[][], b: number[][]) => a.map((row) => b[0].map((_, j) => row.reduce((s, v, k) => s + v * b[k][j], 0)));
+const transpose = (a: number[][]) => a[0].map((_, j) => a.map((row) => row[j]));
+
+/** Luminance quantization table (7.15). */
+export const Q_LUMA = [
+  [16, 11, 10, 16, 24, 40, 51, 61],
+  [12, 12, 14, 19, 26, 58, 60, 55],
+  [14, 13, 16, 24, 40, 57, 69, 56],
+  [14, 17, 22, 29, 51, 87, 80, 62],
+  [18, 22, 37, 56, 68, 109, 103, 77],
+  [24, 35, 55, 64, 81, 104, 113, 92],
+  [49, 64, 78, 87, 103, 121, 120, 101],
+  [72, 92, 95, 98, 112, 100, 103, 99],
+];
+
+/** Rounds halves away from zero, with a small tolerance so that exact halves survive floating error. */
+export const roundHalfAway = (x: number) => Math.sign(x) * Math.floor(Math.abs(x) + 0.5 + 1e-9);
+
+/** Zig-zag order of Hình 7.10 as [row, col] pairs. */
+export function zigzagOrder(n: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let d = 0; d < 2 * n - 1; d++) {
+    const cells: [number, number][] = [];
+    for (let i = 0; i < n; i++) if (d - i >= 0 && d - i < n) cells.push([i, d - i]);
+    out.push(...(d % 2 ? cells : cells.reverse()));
+  }
+  return out;
+}
+
+const A8 = dctMatrix(8);
+const A8T = transpose(A8);
+
+export interface JpegBlock {
+  /** DCT coefficients (A.50) of the block minus 128. */
+  F: number[][];
+  /** Quantized coefficients (7.17). */
+  Fq: number[][];
+  /** Dequantized (7.18), inverse DCT (A.51), plus 128, rounded and clipped to 0..255. */
+  rec: number[][];
+}
+
+export function jpegBlock(block: number[][], qs: number): JpegBlock {
+  const F = matMul(matMul(A8, block.map((r) => r.map((v) => v - 128))), A8T);
+  const Fq = F.map((r, u) => r.map((v, w) => roundHalfAway(v / (Q_LUMA[u][w] * qs))));
+  const back = matMul(matMul(A8T, Fq.map((r, u) => r.map((v, w) => v * Q_LUMA[u][w] * qs))), A8);
+  return { F, Fq, rec: back.map((r) => r.map((v) => toByte(v + 128))) };
+}
+
+export function blockAt(img: GrayImage, row: number, col: number): number[][] {
+  return Array.from({ length: 8 }, (_, r) => Array.from(img.data.slice((row + r) * img.width + col, (row + r) * img.width + col + 8)));
+}
+
+/** Every 8 x 8 block through jpegBlock; the image sides must be multiples of 8. */
+export function jpegImage(img: GrayImage, qs: number): { rec: GrayImage; zeroFraction: number } {
+  const data = new Float64Array(img.data.length);
+  let zeros = 0;
+  for (let r = 0; r < img.height; r += 8) {
+    for (let c = 0; c < img.width; c += 8) {
+      const out = jpegBlock(blockAt(img, r, c), qs);
+      for (let i = 0; i < 8; i++) {
+        for (let j = 0; j < 8; j++) {
+          data[(r + i) * img.width + c + j] = out.rec[i][j];
+          if (out.Fq[i][j] === 0) zeros++;
+        }
+      }
+    }
+  }
+  return { rec: { width: img.width, height: img.height, data }, zeroFraction: zeros / img.data.length };
+}

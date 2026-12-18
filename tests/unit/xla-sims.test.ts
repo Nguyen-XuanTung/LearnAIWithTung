@@ -46,6 +46,11 @@ import {
   countSymbols,
   entropyBits,
   huffmanCodes,
+  blockAt,
+  dctMatrix,
+  jpegBlock,
+  jpegImage,
+  zigzagOrder,
 } from '../../src/sims/math/xla';
 
 const camera = readGrayPng('public/images/xla/camera.png');
@@ -280,6 +285,31 @@ describe('mã Huffman và mã số học (xla-13) khớp file ví dụ', () => {
       expect(ln * BigInt(ref.low[1])).toBe(BigInt(ref.low[0]) * ld);
       expect(hn * BigInt(ref.high[1])).toBe(BigInt(ref.high[0]) * hd);
       expect(out.bits).toBe(ref.bits);
+    }
+  });
+});
+
+describe('DCT và lượng tử kiểu JPEG (xla-14) khớp file ví dụ', () => {
+  const jp = fixture.jpeg;
+  it('ma trận DCT 4 x 4 (A.52) và thứ tự zig-zag', () => {
+    dctMatrix(4).forEach((row, i) => row.forEach((v, j) => expect(v).toBeCloseTo(jp.A4[i][j], 12)));
+    expect(zigzagOrder(4)).toEqual(jp.zigzag4);
+    expect(zigzagOrder(8)).toEqual(jp.zigzag8);
+  });
+  it('bốn khối 8 x 8 với Qs = 1 và 4', () => {
+    for (const [key, ref] of Object.entries(jp.blocks)) {
+      const [r, c, qs] = key.split(',').map(Number);
+      const out = jpegBlock(blockAt(camera, 8 * r, 8 * c), qs);
+      out.F.forEach((row, i) => row.forEach((v, j) => expect(v).toBeCloseTo(ref.F[i][j], 8)));
+      expect(out.Fq.map((row) => row.map((v) => v + 0))).toEqual(ref.Fq);
+      expect(out.rec).toEqual(ref.rec);
+    }
+  });
+  it('toàn ảnh camera với năm giá trị Qs', () => {
+    for (const [qs, ref] of Object.entries(jp.whole)) {
+      const out = jpegImage(camera, Number(qs));
+      expect(sum(out.rec.data)).toBe(ref.sum);
+      expect(Math.round(out.zeroFraction * camera.data.length)).toBe(ref.zeros);
     }
   });
 });
