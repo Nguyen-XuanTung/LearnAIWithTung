@@ -38,6 +38,10 @@ import {
   edgeMap,
   edgeStrength,
   type EdgeOp,
+  bestThreshold,
+  diskImage,
+  smoothMean5,
+  withinVariance,
 } from '../../src/sims/math/xla';
 
 const camera = readGrayPng('public/images/xla/camera.png');
@@ -219,5 +223,43 @@ describe('tách cạnh (xla-11) khớp scipy.ndimage', () => {
       expect(out.strong).toBe(ref.strong);
       expect(sum(out.edges.data)).toBe(ref.edges);
     }
+  });
+});
+
+describe('phân vùng bằng ngưỡng (xla-12) khớp numpy', () => {
+  const sg = fixture.segment;
+  const hist256 = (data: ArrayLike<number>) => {
+    const h = new Array<number>(256).fill(0);
+    for (let i = 0; i < data.length; i++) h[data[i]]++;
+    return h;
+  };
+  it('độ lệch nội nhóm (6.42) trên lược đồ 8 mức', () => {
+    withinVariance(sg.hand.hist).forEach((v, a) => {
+      const ref = sg.hand.w[a];
+      if (ref === null) expect(v).toBeNaN();
+      else expect(v).toBeCloseTo(ref, 12);
+    });
+    expect(bestThreshold(sg.hand.hist)).toBe(3);
+  });
+  it('đĩa có nhiễu, có và không làm mượt 5 x 5', () => {
+    for (const sigma of [10, 25, 40]) {
+      const { img, truth } = diskImage(sigma);
+      for (const [key, im] of [[`${sigma}`, img], [`${sigma}s`, smoothMean5(img)]] as const) {
+        const ref = sg.disk[key as keyof typeof sg.disk];
+        expect(sum(im.data)).toBe(ref.sum);
+        const a = bestThreshold(hist256(im.data));
+        expect(a).toBe(ref.best);
+        let wrong = 0;
+        for (let i = 0; i < im.data.length; i++) if ((im.data[i] > a ? 1 : 0) !== truth.data[i]) wrong++;
+        expect(wrong / im.data.length).toBe(ref.error);
+      }
+    }
+  });
+  it('ảnh đồng xu: ngưỡng tốt nhất và số vùng sáng', () => {
+    const coins = readGrayPng('public/images/xla/coins.png');
+    const w = withinVariance(hist256(coins.data));
+    for (const [a, ref] of Object.entries(sg.coins.w)) expect(w[Number(a)]).toBeCloseTo(ref, 8);
+    expect(bestThreshold(hist256(coins.data))).toBe(sg.coins.best);
+    for (const [t, n] of Object.entries(sg.coins.regions)) expect(countRegions(thresholdBinary(coins, Number(t))).objects).toBe(n);
   });
 });

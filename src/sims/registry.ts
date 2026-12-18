@@ -27,6 +27,7 @@ export const SIM_REGISTRY: Record<string, SimComponent> = {
   wiener: lazy(() => import('./WienerSim')),
   'color-space': lazy(() => import('./ColorSpace')),
   'edge-detect': lazy(() => import('./EdgeDetect')),
+  'threshold-seg': lazy(() => import('./ThresholdSeg')),
 };
 
 export function parseSimSpec(spec: string): { id: string; params: Record<string, string | true> } {

@@ -277,8 +277,49 @@ def edge_section() -> dict:
     return out
 
 
+def within_variance(hist):
+    levels = np.arange(len(hist))
+    p = hist / hist.sum()
+    out = np.full(len(hist), np.nan)
+    for a in range(len(hist) - 1):
+        po, pb = p[: a + 1].sum(), p[a + 1 :].sum()
+        if po == 0 or pb == 0:
+            continue
+        mo = (levels[: a + 1] * p[: a + 1]).sum() / po
+        mb = (levels[a + 1 :] * p[a + 1 :]).sum() / pb
+        out[a] = (((levels[: a + 1] - mo) ** 2) * p[: a + 1]).sum() + (((levels[a + 1 :] - mb) ** 2) * p[a + 1 :]).sum()
+    return out
+
+
+def segment_section() -> dict:
+    hand = np.array([3, 7, 5, 1, 2, 6, 8, 4])
+    r, c = np.mgrid[0:256, 0:256]
+    truth = (r - 128) ** 2 + (c - 128) ** 2 <= 70**2
+    clean = np.where(truth, 160.0, 90.0)
+    disks = {}
+    for sigma in (10, 25, 40):
+        noisy = np.clip(np.floor(clean + gaussian_noise(clean.shape, sigma) + 0.5), 0, 255)
+        smooth = np.clip(np.floor(ndimage.correlate(noisy, np.ones((5, 5)) / 25, mode="nearest") + 0.5), 0, 255)
+        for key, img in ((f"{sigma}", noisy), (f"{sigma}s", smooth)):
+            h = np.bincount(img.astype(int).ravel(), minlength=256)
+            a = int(np.nanargmin(within_variance(h)))
+            disks[key] = {"sum": float(img.sum()), "best": a, "error": float(((img > a) != truth).mean())}
+    coins = np.asarray(Image.open(ROOT / "public/images/xla/coins.png").convert("L"))
+    w = within_variance(np.bincount(coins.ravel(), minlength=256))
+    return {
+        "hand": {"hist": hand.tolist(), "w": [None if np.isnan(v) else float(v) for v in within_variance(hand)]},
+        "disk": disks,
+        "coins": {
+            "best": int(np.nanargmin(w)),
+            "w": {str(a): float(w[a]) for a in (50, 106, 200)},
+            "regions": {str(t): int(ndimage.label(coins > t)[1]) for t in (80, 106, 140)},
+        },
+    }
+
+
 def main() -> None:
     data = {
+        "segment": segment_section(),
         "edge": edge_section(),
         "color": color_section(),
         "wiener": wiener_section(),

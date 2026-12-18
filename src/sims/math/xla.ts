@@ -633,3 +633,67 @@ export function canny(img: GrayImage, low: number, high: number, sigma = 1.4): C
   }
   return { magnitude: { width: w, height: h, data: mag }, thin: { width: w, height: h, data: thin }, strong, edges: { width: w, height: h, data: edges } };
 }
+
+/* ---------- xla-12: segmentation by threshold ---------- */
+
+/**
+ * Within-group variance (6.35)-(6.42) for every threshold A: the dark group is 0..A, the bright
+ * group A+1..L-1. NaN where a group is empty. (6.39) is summed over 0..A, see the lesson.
+ */
+export function withinVariance(hist: number[]): number[] {
+  const n = hist.reduce((s, v) => s + v, 0);
+  const p = hist.map((v) => v / n);
+  const out = new Array<number>(hist.length).fill(Number.NaN);
+  for (let a = 0; a < hist.length - 1; a++) {
+    let po = 0;
+    let so = 0;
+    for (let i = 0; i <= a; i++) {
+      po += p[i];
+      so += i * p[i];
+    }
+    let pb = 0;
+    let sb = 0;
+    for (let i = a + 1; i < hist.length; i++) {
+      pb += p[i];
+      sb += i * p[i];
+    }
+    if (po === 0 || pb === 0) continue;
+    const mo = so / po;
+    const mb = sb / pb;
+    let vo = 0;
+    let vb = 0;
+    for (let i = 0; i <= a; i++) vo += (i - mo) ** 2 * p[i];
+    for (let i = a + 1; i < hist.length; i++) vb += (i - mb) ** 2 * p[i];
+    out[a] = vo + vb;
+  }
+  return out;
+}
+
+/** The first A where the within-group variance is smallest. */
+export function bestThreshold(hist: number[]): number {
+  const w = withinVariance(hist);
+  let best = -1;
+  for (let a = 0; a < w.length; a++) if (!Number.isNaN(w[a]) && (best < 0 || w[a] < w[best])) best = a;
+  return best;
+}
+
+/** Test image of xla-12: a disk of level 160 and radius 70 on a background of 90, plus noise, as bytes. */
+export function diskImage(sigma: number, size = 256): { img: GrayImage; truth: BinaryImage } {
+  const noise = gaussianNoise(size * size, sigma);
+  const data = new Float64Array(size * size);
+  const truth = new Uint8Array(size * size);
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const i = r * size + c;
+      truth[i] = (r - 128) ** 2 + (c - 128) ** 2 <= 70 * 70 ? 1 : 0;
+      data[i] = toByte((truth[i] ? 160 : 90) + noise[i]);
+    }
+  }
+  return { img: { width: size, height: size, data }, truth: { width: size, height: size, data: truth } };
+}
+
+/** 5 x 5 mean with the border repeated, rounded back to bytes. */
+export function smoothMean5(img: GrayImage): GrayImage {
+  const k = Array.from({ length: 5 }, () => new Array<number>(5).fill(1 / 25));
+  return mapPixels(applyWindow(img, k, 'replicate'), toByte);
+}
