@@ -3,7 +3,7 @@
  * Every function here is compared with numpy / scipy in tests/unit/xla-sims.test.ts,
  * using tests/fixtures/xla_reference.json from scripts/gen_xla_fixtures.py.
  */
-import type { GrayImage } from './image';
+import { mulberry32, type GrayImage } from './image';
 
 const mapPixels = (img: GrayImage, fn: (v: number) => number): GrayImage => {
   const data = new Float64Array(img.data.length);
@@ -376,4 +376,104 @@ export function spectrumDisplay(spec: Complex2D): GrayImage {
     }
   }
   return { width: w, height: h, data: shifted };
+}
+
+/* ---------- xla-08: frequency-domain filters ---------- */
+
+export type FilterShape = 'ideal' | 'butterworth' | 'gaussian';
+export type FilterBand = 'lowpass' | 'highpass' | 'bandreject';
+
+export interface FreqFilter {
+  band: FilterBand;
+  shape: FilterShape;
+  d0: number;
+  /** Butterworth order. */
+  n?: number;
+  /** Band width for band reject filters. */
+  w?: number;
+}
+
+/** Transfer function at distance d: (4.5), (4.10), (4.12); (6.31)-(6.34); (4.48)-(4.50). */
+export function transfer(d: number, f: FreqFilter): number {
+  const n = f.n ?? 2;
+  if (f.band === 'bandreject') {
+    const w = f.w ?? 6;
+    if (f.shape === 'ideal') return d >= f.d0 - w / 2 && d <= f.d0 + w / 2 ? 0 : 1;
+    const ratio = (d * w) / (d * d - f.d0 * f.d0);
+    if (f.shape === 'butterworth') return d === f.d0 ? 0 : 1 / (1 + ratio ** (2 * n));
+    return d === 0 ? 1 : 1 - Math.exp(-0.5 * ((d * d - f.d0 * f.d0) / (d * w)) ** 2);
+  }
+  let lp: number;
+  if (f.shape === 'ideal') lp = d <= f.d0 ? 1 : 0;
+  else if (f.shape === 'butterworth') lp = 1 / (1 + (d / f.d0) ** (2 * n));
+  else lp = Math.exp(-(d * d) / (2 * f.d0 * f.d0));
+  return f.band === 'lowpass' ? lp : 1 - lp;
+}
+
+export function filterSpectrum(spec: Complex2D, f: FreqFilter): Complex2D {
+  return multiplySpectrum(spec, (u, v) => transfer(freqDistance(u, v, spec.height, spec.width), f));
+}
+
+/** Share of the power |F|^2 kept by the filter, in percent: (4.7)-(4.8) generalised to any H. */
+export function keptEnergy(spec: Complex2D, f: FreqFilter): number {
+  let total = 0;
+  let kept = 0;
+  for (let u = 0; u < spec.height; u++) {
+    for (let v = 0; v < spec.width; v++) {
+      const i = u * spec.width + v;
+      const p = spec.re[i] ** 2 + spec.im[i] ** 2;
+      const h = transfer(freqDistance(u, v, spec.height, spec.width), f);
+      total += p;
+      kept += p * h * h;
+    }
+  }
+  return (100 * kept) / total;
+}
+
+export function periodicNoise(img: GrayImage, amp = 40, u0 = 36, v0 = 48): GrayImage {
+  const data = new Float64Array(img.data.length);
+  for (let x = 0; x < img.height; x++) {
+    for (let y = 0; y < img.width; y++) {
+      const i = x * img.width + y;
+      data[i] = img.data[i] + amp * Math.cos((2 * Math.PI * (u0 * x + v0 * y)) / img.width);
+    }
+  }
+  return { width: img.width, height: img.height, data };
+}
+
+/* ---------- xla-09: degradation and restoration ---------- */
+
+/** Atmospheric turbulence model (4.66): H = exp(-k (u^2 + v^2)^(5/6)), distances from the centre. */
+export function turbulenceH(d: number, k: number): number {
+  return Math.exp(-k * (d * d) ** (5 / 6));
+}
+
+/** Zero-mean Gaussian noise from the same seeded generator as image.ts (no clipping). */
+export function gaussianNoise(count: number, sigma: number, seed = 23): Float64Array {
+  const rnd = mulberry32(seed);
+  const out = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    const u1 = Math.max(rnd(), 1e-12);
+    const u2 = rnd();
+    out[i] = sigma * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  }
+  return out;
+}
+
+/** g = h * f + noise, with H given as a real function of the distance to the centre. */
+export function degradeImage(img: GrayImage, h: (d: number) => number, noise: Float64Array): GrayImage {
+  const spec = fft2(img);
+  const blurred = ifft2Real(multiplySpectrum(spec, (u, v) => h(freqDistance(u, v, img.height, img.width))));
+  return { ...blurred, data: blurred.data.map((v, i) => v + noise[i]) };
+}
+
+/** Inverse filter (4.67) when k is null, otherwise Wiener with constant K (4.71); H real here, so H* = H. */
+export function restoreImage(g: GrayImage, h: (d: number) => number, k: number | null): GrayImage {
+  const spec = fft2(g);
+  return ifft2Real(
+    multiplySpectrum(spec, (u, v) => {
+      const hv = h(freqDistance(u, v, g.height, g.width));
+      return k === null ? 1 / hv : hv / (hv * hv + k);
+    }),
+  );
 }

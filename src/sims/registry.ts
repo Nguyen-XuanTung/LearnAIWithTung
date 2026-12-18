@@ -23,6 +23,8 @@ export const SIM_REGISTRY: Record<string, SimComponent> = {
   'morph-grid': lazy(() => import('./MorphGrid')),
   'dft-1d': lazy(() => import('./Dft1d')),
   'spectrum-2d': lazy(() => import('./Spectrum2d')),
+  'freq-filter': lazy(() => import('./FreqFilter')),
+  wiener: lazy(() => import('./WienerSim')),
 };
 
 export function parseSimSpec(spec: string): { id: string; params: Record<string, string | true> } {

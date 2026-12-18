@@ -9,6 +9,8 @@ image-processing | xla-05 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 
 image-processing | xla-03 | Core | xla-lth | PASS | PASS | PENDING | PENDING | 5 | 0 | VERIFIED
 image-processing | xla-06 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-07 | Core | xla-lth | PASS | PASS | PENDING | PENDING | 5 | 0 | VERIFIED
+image-processing | xla-08 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
+image-processing | xla-09 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 python-practical | fnd-01 | Core | numpy-docs, islp | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-02 | Core | numpy-docs, d2l | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-03 | Core | pandas-docs, polars-docs | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED

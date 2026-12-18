@@ -131,8 +131,89 @@ def fourier_section() -> dict:
     }
 
 
+def freq_filter_section() -> dict:
+    m, n = CAMERA.shape
+    uu = np.minimum(np.arange(m), m - np.arange(m))[:, None]
+    vv = np.minimum(np.arange(n), n - np.arange(n))[None, :]
+    d = np.hypot(uu, vv)
+    spec = np.fft.fft2(CAMERA)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        filters = {
+            "lowpass/ideal/30": (d <= 30).astype(float),
+            "lowpass/butterworth/30/2": 1 / (1 + (d / 30) ** 4),
+            "lowpass/gaussian/30": np.exp(-(d**2) / 1800),
+            "highpass/ideal/30": 1 - (d <= 30).astype(float),
+            "highpass/butterworth/30/2": 1 - 1 / (1 + (d / 30) ** 4),
+            "highpass/gaussian/30": 1 - np.exp(-(d**2) / 1800),
+            "bandreject/ideal/60/6": np.where((d >= 57) & (d <= 63), 0.0, 1.0),
+            "bandreject/butterworth/60/6/2": np.where(d == 60, 0.0, 1 / (1 + ((d * 6) / (d**2 - 3600)) ** 4)),
+            "bandreject/gaussian/60/6": np.where(d == 0, 1.0, 1 - np.exp(-0.5 * ((d**2 - 3600) / (d * 6)) ** 2)),
+        }
+    x = np.arange(m)[:, None]
+    y = np.arange(n)[None, :]
+    noisy = CAMERA + 40 * np.cos(2 * np.pi * (36 * x + 48 * y) / 256)
+    noisy_spec = np.fft.fft2(noisy)
+    power = np.abs(spec) ** 2
+    out = {}
+    for key, h in filters.items():
+        src = noisy_spec if key.startswith("bandreject") else spec
+        res = np.fft.ifft2(src * h).real
+        out[key] = {
+            "row77": res[77, 100:120].tolist(),
+            "rmse": float(np.sqrt(np.mean((res - CAMERA) ** 2))),
+            "energy": float(100 * (power * h**2).sum() / power.sum()),
+        }
+    return out
+
+
+def gaussian_noise(shape, sigma, seed=23):
+    """Same generator as src/sims/math/image.ts mulberry32 + Box-Muller."""
+    import math
+
+    state = seed & 0xFFFFFFFF
+    imul = lambda a, b: (a * b) & 0xFFFFFFFF
+    out = np.empty(shape[0] * shape[1])
+    vals = []
+    for i in range(out.size * 2):
+        state = (state + 0x6D2B79F5) & 0xFFFFFFFF
+        t = state
+        t = imul(t ^ (t >> 15), t | 1)
+        t ^= (t + imul(t ^ (t >> 7), t | 61)) & 0xFFFFFFFF
+        vals.append(((t ^ (t >> 14)) & 0xFFFFFFFF) / 4294967296)
+    for i in range(out.size):
+        u1 = max(vals[2 * i], 1e-12)
+        out[i] = sigma * math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * vals[2 * i + 1])
+    return out.reshape(shape)
+
+
+def wiener_section() -> dict:
+    m, n = CAMERA.shape
+    uu = np.minimum(np.arange(m), m - np.arange(m))[:, None]
+    vv = np.minimum(np.arange(n), n - np.arange(n))[None, :]
+    d = np.hypot(uu, vv)
+    h = np.exp(-0.0025 * (d**2) ** (5 / 6))
+    noise = gaussian_noise((m, n), 2.0)
+    g = np.fft.ifft2(np.fft.fft2(CAMERA) * h).real + noise
+    G = np.fft.fft2(g)
+    rm = lambda a: float(np.sqrt(np.mean((a - CAMERA) ** 2)))
+    out = {"noise5": noise.ravel()[:5].tolist(), "degradedRmse": rm(g), "degradedRow50": g[50, 60:80].tolist()}
+    for k in (1e-4, 1e-3, 1e-2, 1e-1):
+        r = np.fft.ifft2(G * h / (h * h + k)).real
+        out[f"wiener{k:g}"] = {"rmse": rm(r), "row50": r[50, 60:80].tolist()}
+    g0 = np.fft.ifft2(np.fft.fft2(CAMERA) * h).real
+    out["inverseNoiseFree"] = rm(np.fft.ifft2(np.fft.fft2(g0) / h).real)
+    return out
+
+
 def main() -> None:
-    data = {"sampling": sampling_section(), "point": point_section(), "morph": morph_section(), "fourier": fourier_section()}
+    data = {
+        "wiener": wiener_section(),
+        "sampling": sampling_section(),
+        "point": point_section(),
+        "morph": morph_section(),
+        "fourier": fourier_section(),
+        "freqFilter": freq_filter_section(),
+    }
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"wrote {OUT.relative_to(ROOT)}")
 
