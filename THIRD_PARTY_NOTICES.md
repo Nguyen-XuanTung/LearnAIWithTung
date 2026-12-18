@@ -27,3 +27,10 @@ LearnAIWithTung uses open-source software packages and links to official academi
 
 ## Datasets
 All built-in scikit-learn datasets (`load_iris`, `load_wine`, `load_breast_cancer`, `load_digits`) and synthetic generators (`make_classification`, `make_regression`, `make_blobs`, `make_moons`, `make_circles`) are documented in `docs/content/DATASET_REGISTRY.md`. No external copyrighted textbooks or large proprietary datasets are redistributed in this repository.
+
+## Images for the Xử lý ảnh course
+Both files are downscaled grey-level copies of scikit-image sample images (`skimage.data`, version 0.26 documentation).
+- `public/images/xla/camera.png` (256 x 256), from `skimage.data.camera()`: "No copyright restrictions. CC0 by the photographer (Lav Varshney)."
+- `public/images/xla/coins.png` (320 x 252), from `skimage.data.coins()`: Greek coins from Pompeii, downloaded by scikit-image from the Brooklyn Museum Collection, "No known copyright restrictions."
+
+The textbook *Giáo trình Xử lý ảnh* (Lê Thanh Hà) is cited by page only; no part of the PDF is redistributed.
