@@ -28,7 +28,11 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     // Course page follows the textbook outline
     await page.getByRole('link', { name: /Xử lý ảnh/ }).first().click();
     await expect(page.getByRole('heading', { level: 1, name: 'Xử lý ảnh' })).toBeVisible();
-    await expect(page.getByText(/Đang soạn/).first()).toBeVisible();
+    // Every outline section has a lesson now: nothing is left as "Đang soạn"
+    await expect(page.getByText(/Đang soạn/)).toHaveCount(0);
+    for (const n of ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14']) {
+      await expect(page.locator(`a[href$="/lesson/xla-${n}"]`).first()).toBeVisible();
+    }
     await expect(page.getByRole('link', { name: /Lược đồ xám/ }).first()).toBeVisible();
 
     // 2. Classic lesson ml-03: verified code, downloads, Colab
@@ -149,6 +153,12 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     await expect(page.getByText('Đã đánh dấu (1)')).toBeVisible();
 
     // 7. Backup export / invalid reject / reset / restore round-trip
+    // The continue card points at the last lesson opened above (the lecture loop ends on dl-07).
+    await page.goto('/#/');
+    const continueLink = page.getByRole('link', { name: /Tiếp tục học:/i });
+    await expect(continueLink).toHaveCount(1);
+    const continueBeforeBackup = (await continueLink.getAttribute('aria-label')) ?? (await continueLink.innerText());
+    expect(continueBeforeBackup).toMatch(/Backpropagation/);
     await page.goto('/#/backup');
     const [download] = await Promise.all([
       page.waitForEvent('download'),
@@ -175,7 +185,15 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     await page.locator('input[type="file"]').setInputFiles(backupJsonPath!);
     await page.getByRole('button', { name: /Thay thế toàn bộ dữ liệu cũ/i }).click();
     await page.goto('/#/');
-    await expect(page.getByRole('link', { name: /Tiếp tục học: Hồi quy tuyến tính/i })).toBeVisible();
+    const continueAfterRestore = page.getByRole('link', { name: /Tiếp tục học:/i });
+    await expect(continueAfterRestore).toHaveCount(1);
+    expect((await continueAfterRestore.getAttribute('aria-label')) ?? (await continueAfterRestore.innerText())).toBe(
+      continueBeforeBackup,
+    );
+    await expect(page.getByText('đã học 1').first()).toBeVisible();
+    await page.goto('/#/lesson/ml-03');
+    await expect(page.getByRole('button', { name: 'Đã học xong bài này', exact: true })).toBeVisible();
+    await expect(page.locator('#lesson-note-textarea')).toHaveValue('Ghi chú tự động kiểm thử E2E');
 
     // 8. Responsive viewport checks (1440, 1366, 768, 390) + dark mode screenshots
     await page.setViewportSize({ width: 1440, height: 900 });
