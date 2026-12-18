@@ -298,11 +298,6 @@ export function rmse(a: GrayImage, b: GrayImage): number {
   return Math.sqrt(mse(a, b));
 }
 
-export function psnr(a: GrayImage, b: GrayImage): number {
-  const m = mse(a, b);
-  return m === 0 ? Number.POSITIVE_INFINITY : 10 * Math.log10((255 * 255) / m);
-}
-
 /** Black background with white vertical bars, as described in BT 4.1 (tr. 148). */
 export function stripesImage(size = 256, barWidth = 7, gap = 15, barHeight = 160, bars = 8): GrayImage {
   const data = new Float64Array(size * size);
@@ -318,15 +313,3 @@ export function stripesImage(size = 256, barWidth = 7, gap = 15, barHeight = 160
   return { width: size, height: size, data };
 }
 
-/** Map arbitrary values into 0..255 for display: clip, or shift so that 0 becomes mid grey. */
-export function toDisplay(img: GrayImage, mode: 'clip' | 'signed' | 'abs' = 'clip'): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(img.data.length);
-  for (let i = 0; i < out.length; i++) {
-    const v = img.data[i];
-    if (Number.isNaN(v)) out[i] = 0;
-    else if (mode === 'signed') out[i] = 128 + v / 2;
-    else if (mode === 'abs') out[i] = Math.abs(v);
-    else out[i] = v;
-  }
-  return out;
-}

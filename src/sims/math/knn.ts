@@ -38,10 +38,6 @@ export function majorityVote(neighbours: Neighbour[], k: number): Vote {
   return { counts, winner: ranked[0][0] };
 }
 
-export function predict(points: LabeledPoint[], qx: number, qy: number, k: number): string | null {
-  return majorityVote(sortByDistance(points, qx, qy), k).winner;
-}
-
 /** Deterministic two-class toy data whose true boundary is a curve, with a few noisy labels. */
 export function curvedDataset(n = 60, seed = 3): LabeledPoint[] {
   let s = seed >>> 0;

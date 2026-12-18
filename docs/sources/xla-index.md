@@ -16,7 +16,7 @@
 | 2.4 | Biểu diễn ảnh số | 52-55 |
 | BT2 | 2.1-2.10 (2.9: số bit gây viền giả; 2.10: độ phân giải theo khoảng cách xem) | 56-57 |
 | 3.1 | Biến đổi tuyến tính dùng cửa sổ: công thức (3.2)-(3.5) tr.61; xử lý biên tr.62; cửa sổ đơn vị 62; đạo hàm (3.8)(3.9) 63; trung bình (3.10) 64 | 59-64 |
-| 3.2 | Phi tuyến: ảnh âm tính (3.11) 65; luật số mũ (3.13) 66-67 | 65-67 |
+| 3.2 | Phi tuyến: dạng chung 3.11 và ảnh âm tính 3.12 tr.65; luật số mũ (3.13) 66-67 | 65-67 |
 | 3.3 | Hình thái: đối xứng, tịnh tiến, công thức 3.14 và 3.15 tr.68; xói mòn 3.16 tr.68; mở rộng 3.17 tr.70; opening/closing 3.18 tới 3.21 tr.71-74 | 68-74 |
 | 3.4 | Lược đồ xám 74; cân bằng (3.22)-(3.29) 76-79; thuật toán Hình 3.16 tr.79 | 74-80 |
 | 3.5 | Miền tần số: các bước (3.30) 81; ví dụ 82; quan hệ với cửa sổ (3.32)-(3.36) 84-85 | 80-85 |
@@ -58,6 +58,19 @@
 12. Tr.124 nói lọc hình học "mịn hơn nhưng mất chi tiết", còn tr.125 (Hình 4.31) lại nói lọc số học làm mờ nhiều hơn lọc hình học. Bài web chỉ dẫn kết quả hình 4.31.
 13. Tr.62-63: (3.8) đặt +1 ở bên phải tâm nên là hiệu theo chiều ngang (cột), (3.9) đặt +1 ở dưới tâm nên là hiệu theo chiều dọc (hàng). Sách gọi là "theo trục x" và "theo trục y"; bài web nói theo hàng, cột cho khỏi nhầm hướng trục.
 
+14. Tr.65 (3.12): ảnh âm tính viết $s = L - f$, giải thích $L$ là "giá trị mức xám tối đa". Hiểu $L$ = 256 thì điểm đen thành 256, ngoài thang. Bài xla-02 nêu cả hai cách hiểu. Tr.107 (4.13) dùng $L$ ở đoạn cuối, mức 255 cho ra 255,66; bài web kẹp về 255.
+15. Tr.110: hai cấu tử B2 (4.17) và B3 (4.18) in giống hệt nhau trong khi tr.111 ngụ ý B3 lớn hơn. Tr.72: câu mô tả phép đóng lại viết "Openning".
+16. Tr.73: điều kiện "$(B)_z \cap A = \emptyset$" có lẽ thiếu gạch, nên là ≠ ∅; (3.20) dùng ∈ ở chỗ nên đọc là ⊆.
+17. Tr.238 (A.13): viết lại (A.10) bằng Euler nhưng lại có hệ số 1/M đứng trước, trong khi (A.10) không có và hệ số nằm ở (A.11). Bài xla-06 theo (A.10)-(A.11).
+18. Tr.161-162: (5.18) in 0,244 trước Cb ở hàng G; thay số vào (5.16) của sách được 0,344, khớp BT.601. Câu "tổng Cb, Cr, Cg luôn bằng 1" không đúng: tổng có trọng số mới bằng 0.
+19. BT 2.10 tr.57 không cho kích thước hai màn hình nên chưa đủ dữ kiện để ra một con số; bài xla-01 chỉ hướng nghĩ.
+20. Tr.179-182: công thức 6.13 và 6.17 lấy x theo hàng, còn cửa sổ 6.15 và 6.19 lại lấy hiệu theo cột. Compa 6.24 đánh chỉ số i = 1..8 nhưng tám cửa sổ ở 6.25 có ba cái in trùng, xem mục 4.
+21. Tr.187, bước 5 của Canny: chữ "nằm cạnh" không nói rõ là kề 8 hướng; bài web dùng kề 8 hướng và ghi chú.
+22. Tr.196 (6.39): giới hạn tổng ghi A+1..255 ở chỗ nhóm tối là 0..A. Tên "đối tượng" và "nền" bị đảo giữa lời và công thức. Đoạn [A, B] gồm cả A trong khi (6.35) không gồm.
+23. Tr.204 (7.1): tỉ số b'/b được gọi là tỉ số nén, ngược với cách gọi thông thường b/b'. Tr.210-212: số "Hình 7.2" dùng cho hai hình khác nhau.
+24. Tr.246 (A.55): hàng 2 và hàng 4 của ma trận DCT 4x4 sai dấu. BT 7.7 dẫn (7.19) ở chỗ cần (A.55). Tr.220-221 không nói bước trừ 128 trước DCT.
+25. Tr.224-229: số ví dụ và số bảng được dẫn lệch; một hệ số in (2,-1) ở chỗ phải là (2,1); tính lại SAD được 176, sách ghi E1 = 178. Đã kiểm riêng trên ma trận của sách, không chép ma trận vào kho.
+
 ## Ma trận bài tập đã kiểm chứng
 
 - BT 3.2 (tr.85): I = [[1,2,1,2,1,1],[1,3,3,2,3,1],[1,5,6,5,5,1],[2,5,7,7,4,2],[1,3,3,2,3,1],[1,2,1,1,1,2]].
@@ -66,8 +79,21 @@
 
 ## Bài trên web gắn với giáo trình
 
+Thứ tự trên trang môn học theo thứ tự chương của sách.
+
 | ID | Bài | Trang |
 |---|---|---|
-| xla-03 | Lược đồ xám và cân bằng lược đồ xám | 74-79 |
+| xla-01 | Ảnh số: thu nhận, lấy mẫu và lượng tử hóa | 17-57 |
 | xla-04 | Cửa sổ trượt | 59-64, 248-253 |
+| xla-02 | Ảnh âm tính, luật số mũ, phóng đại tương phản và tách ngưỡng | 65-67, 107-110 |
+| xla-05 | Hình thái học, làm đầy lỗ và làm mượt biên | 68-74, 110-112 |
+| xla-03 | Lược đồ xám và cân bằng lược đồ xám | 74-80 |
+| xla-06 | Biến đổi ảnh trong miền tần số, DFT | 80-85, 233-247 |
 | xla-07 | Lọc nhiễu và khôi phục ảnh | 90-97, 113-136 |
+| xla-08 | Lọc thông thấp, thông cao trong miền tần số | 98-106, 137-139, 188-193 |
+| xla-09 | Ước lượng hàm suy giảm và lọc Wiener | 140-147 |
+| xla-10 | Ảnh màu và xử lý màu | 151-175 |
+| xla-11 | Tách cạnh | 178-187 |
+| xla-12 | Phân vùng ảnh | 194-198 |
+| xla-13 | Nén ảnh: entropy, Huffman, mã số học, loạt dài, dự đoán | 201-217 |
+| xla-14 | Chuẩn nén JPEG và DCT | 218-231 |
