@@ -107,11 +107,22 @@ def verify_notebook_path(
     }
 
 
+def is_lecture_lesson(course: str, lesson_id: str) -> bool:
+    md_path = ROOT / "content" / course / f"{lesson_id}.md"
+    if not md_path.exists():
+        return False
+    head = md_path.read_text(encoding="utf-8").split("---", 2)
+    return len(head) >= 3 and re.search(r"^format:\s*lecture\s*$", head[1], re.M) is not None
+
+
 def verify_notebook(lesson: dict[str, object], timeout: int = 60, write_outputs: bool = True) -> dict[str, object]:
     lesson_id = str(lesson["id"])
     course = str(lesson["course"])
     nb_path = NOTEBOOKS_DIR / course / f"{lesson_id}.ipynb"
     dl_path = DOWNLOADS_NOTEBOOKS_DIR / course / f"{lesson_id}.ipynb"
+    if not nb_path.exists() and is_lecture_lesson(course, lesson_id):
+        # Lecture-format lessons ship a verified .py example instead of a notebook.
+        return {"id": lesson_id, "course": course, "status": "SKIP", "reason": "lecture lesson without notebook"}
     return verify_notebook_path(lesson_id, course, nb_path, dl_path, timeout=timeout, write_outputs=write_outputs, execute=True)
 
 
@@ -165,6 +176,9 @@ def main() -> int:
     failures = 0
     for lesson in lessons:
         res = verify_notebook(lesson, timeout=args.timeout, write_outputs=not args.smoke)
+        if res["status"] == "SKIP":
+            print(f"[SKIP] {res['id']}: {res['reason']}")
+            continue
         results.append(res)
         if res["status"] != "PASS":
             failures += 1

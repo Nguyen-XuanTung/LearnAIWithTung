@@ -21,7 +21,7 @@ export function isQuestionCorrect(q: QuizQuestion, userAnswer: UserQuizAnswer): 
   }
 
   if (q.type === 'numeric') {
-    const parsed = Number(String(userAnswer).trim().replace(',', '.'));
+    const parsed = Number(String(userAnswer).replace(/\s+/g, '').replace(',', '.'));
     const target = Number(q.correctAnswer);
     if (Number.isNaN(parsed) || Number.isNaN(target)) return false;
     const tol = q.numericTolerance ?? 0.01;

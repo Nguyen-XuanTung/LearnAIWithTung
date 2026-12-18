@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import fixture from '../fixtures/xla_reference.json';
+import { readGrayPng } from './png-gray';
+import {
+  STRUCTURES,
+  aliasFrequency,
+  binaryFromMatrix,
+  binaryToMatrix,
+  dft1d,
+  fft2,
+  freqDistance,
+  idft1dReal,
+  ifft2Real,
+  multiplySpectrum,
+  countRegions,
+  morph,
+  pointTable,
+  quantizeImage,
+  quantizeValue,
+  sampleImage,
+  thresholdBinary,
+  type MorphOp,
+} from '../../src/sims/math/xla';
+
+const camera = readGrayPng('public/images/xla/camera.png');
+const sum = (a: ArrayLike<number>) => Array.from(a).reduce((s, v) => s + v, 0);
+
+describe('lấy mẫu và lượng tử hóa (xla-01)', () => {
+  const s = fixture.sampling;
+  it('bộ lượng tử tuyến tính (2.5)-(2.6)', () => {
+    s.xs.forEach((x, i) => {
+      expect(quantizeValue(x, 8)).toBeCloseTo(s.q8[i], 9);
+      expect(quantizeValue(x, 3)).toBeCloseTo(s.q3[i], 9);
+    });
+  });
+  it('ảnh camera sau lượng tử 8 mức và lấy mẫu bước 4', () => {
+    const q = quantizeImage(camera, 8);
+    expect(sum(q.data)).toBe(s.cameraQ8Sum);
+    expect(new Set(q.data).size).toBe(s.cameraQ8Levels);
+    const sm = sampleImage(camera, 4);
+    expect(sum(sm.data)).toBe(s.cameraSample4Sum);
+    expect(Array.from(sm.data.slice(37 * 256, 37 * 256 + 40))).toEqual(s.cameraSample4Row37);
+  });
+  it('tần số giả khi lấy mẫu với T = 1', () => {
+    s.aliasFreqs.forEach((f, i) => expect(aliasFrequency(f)).toBeCloseTo(s.alias[i], 9));
+  });
+});
+
+describe('biến đổi điểm ảnh (xla-02)', () => {
+  const p = fixture.point;
+  it('âm tính, luật số mũ, phóng đại tương phản, tách ngưỡng, cắt lát', () => {
+    expect(pointTable({ kind: 'negative' })).toEqual(p.negative);
+    expect(pointTable({ kind: 'gamma', gamma: 0.4 })).toEqual(p.gamma04);
+    expect(pointTable({ kind: 'gamma', gamma: 2.5 })).toEqual(p.gamma25);
+    expect(pointTable({ kind: 'stretch', r1: 100, s1: 30, r2: 150, s2: 220 })).toEqual(p.stretchA);
+    expect(pointTable({ kind: 'stretch', r1: 80, s1: 0, r2: 160, s2: 255 })).toEqual(p.stretchB);
+    expect(pointTable({ kind: 'threshold', t: 128 })).toEqual(p.threshold128);
+    expect(pointTable({ kind: 'slice', a: 100, b: 210, keep: true })).toEqual(p.sliceKeep);
+    expect(pointTable({ kind: 'slice', a: 100, b: 210, keep: false })).toEqual(p.sliceZero);
+  });
+});
+
+describe('hình thái học (xla-05) khớp scipy.ndimage', () => {
+  const m = fixture.morph;
+  const coins = readGrayPng('public/images/xla/coins.png');
+  const ops: MorphOp[] = ['erode', 'dilate', 'open', 'close', 'open-close'];
+  it('lưới ngẫu nhiên 12 x 12 với ba cấu tử', () => {
+    const grid = binaryFromMatrix(m.grid);
+    for (const sn of Object.keys(STRUCTURES) as (keyof typeof STRUCTURES)[]) {
+      for (const op of ops) {
+        expect(binaryToMatrix(morph(grid, STRUCTURES[sn], op))).toEqual(m.gridResults[`${sn}/${op}` as keyof typeof m.gridResults]);
+      }
+    }
+  });
+  it('ảnh đồng xu tách ngưỡng 106: số điểm, số vùng, số lỗ', () => {
+    const bin = thresholdBinary(coins, m.coins.threshold);
+    expect(countRegions(bin)).toEqual(m.coins.base);
+    for (const sn of Object.keys(STRUCTURES) as (keyof typeof STRUCTURES)[]) {
+      for (const op of ops) {
+        const r = morph(bin, STRUCTURES[sn], op);
+        const ref = m.coins[`${sn}/${op}` as keyof typeof m.coins] as { sum: number; objects: number; holes: number };
+        expect(sum(r.data)).toBe(ref.sum);
+        expect(countRegions(r)).toEqual({ objects: ref.objects, holes: ref.holes });
+      }
+    }
+  });
+});
+
+describe('biến đổi Fourier rời rạc (xla-06) khớp numpy.fft', () => {
+  const fo = fixture.fourier;
+  it('DFT một chiều (A.10) và dựng lại từ các tần số thấp', () => {
+    const { re, im } = dft1d(fo.f);
+    re.forEach((v, i) => expect(v).toBeCloseTo(fo.re[i], 9));
+    im.forEach((v, i) => expect(v).toBeCloseTo(fo.im[i], 9));
+    const keep = fo.f.map((_, u) => u <= 3 || u >= 13);
+    idft1dReal(re, im, keep).forEach((v, i) => expect(v).toBeCloseTo(fo.recon3[i], 9));
+  });
+  it('FFT hai chiều của ảnh camera và lọc thông thấp lý tưởng bán kính 30', () => {
+    const spec = fft2(camera);
+    expect(spec.re[0]).toBeCloseTo(fo.cameraF00, 3);
+    for (const [key, [r, i]] of Object.entries(fo.cameraF)) {
+      const [u, v] = key.split(',').map(Number);
+      expect(spec.re[u * 256 + v]).toBeCloseTo(r, 3);
+      expect(spec.im[u * 256 + v]).toBeCloseTo(i, 3);
+    }
+    const lp = ifft2Real(multiplySpectrum(spec, (u, v) => (freqDistance(u, v, 256, 256) <= 30 ? 1 : 0)));
+    expect(sum(lp.data)).toBeCloseTo(fo.cameraIdealLp30Sum, 2);
+    Array.from(lp.data.slice(100 * 256, 100 * 256 + 32)).forEach((v, i) => expect(v).toBeCloseTo(fo.cameraIdealLp30Row100[i], 6));
+  });
+});

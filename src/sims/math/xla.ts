@@ -1,0 +1,379 @@
+/**
+ * Math for the Xử lý ảnh simulations added after the pilot (xla-01, 02, 05, 06, 08 to 14).
+ * Every function here is compared with numpy / scipy in tests/unit/xla-sims.test.ts,
+ * using tests/fixtures/xla_reference.json from scripts/gen_xla_fixtures.py.
+ */
+import type { GrayImage } from './image';
+
+const mapPixels = (img: GrayImage, fn: (v: number) => number): GrayImage => {
+  const data = new Float64Array(img.data.length);
+  for (let i = 0; i < data.length; i++) data[i] = fn(img.data[i]);
+  return { width: img.width, height: img.height, data };
+};
+
+/* ---------- xla-01: sampling and quantization ---------- */
+
+/** Linear quantizer, textbook (2.5)-(2.6): t_k = M(k-1)/L, r_k = Mk/L - M/(2L). */
+export function quantizeValue(x: number, levels: number, m = 255): number {
+  const k = Math.min(Math.floor((x * levels) / m) + 1, levels);
+  return (m * k) / levels - m / (2 * levels);
+}
+
+export function quantizeImage(img: GrayImage, levels: number, m = 255): GrayImage {
+  return mapPixels(img, (v) => Math.floor(quantizeValue(v, levels, m) + 0.5));
+}
+
+/** Keeps one sample every `step` pixels (top-left of each block) and repeats it over the block. */
+export function sampleImage(img: GrayImage, step: number): GrayImage {
+  const data = new Float64Array(img.data.length);
+  for (let r = 0; r < img.height; r++) {
+    const sr = r - (r % step);
+    for (let c = 0; c < img.width; c++) data[r * img.width + c] = img.data[sr * img.width + (c - (c % step))];
+  }
+  return { width: img.width, height: img.height, data };
+}
+
+/** Lowest frequency that gives the same samples as cos(2 pi f x) sampled every `step`. */
+export function aliasFrequency(f: number, step = 1): number {
+  const fs = 1 / step;
+  return Math.abs(f - fs * Math.round(f / fs));
+}
+
+/* ---------- xla-02: point operations (L = 256 levels, 0..255) ---------- */
+
+export type PointOp =
+  | { kind: 'negative' }
+  | { kind: 'gamma'; gamma: number }
+  | { kind: 'stretch'; r1: number; s1: number; r2: number; s2: number }
+  | { kind: 'threshold'; t: number }
+  | { kind: 'slice'; a: number; b: number; keep: boolean };
+
+/** One level in, one value out, before rounding. Formulas (3.12), (3.13), (4.13), (4.14), (4.15) with L = 256. */
+export function pointValue(f: number, op: PointOp): number {
+  const L = 256;
+  switch (op.kind) {
+    case 'negative':
+      return L - 1 - f;
+    case 'gamma':
+      return (L - 1) ** (1 - op.gamma) * f ** op.gamma;
+    case 'stretch': {
+      const { r1, s1, r2, s2 } = op;
+      if (f <= r1) return r1 > 0 ? (s1 * f) / r1 : 0;
+      if (f <= r2) return r2 > r1 ? ((f - r1) / (r2 - r1)) * (s2 - s1) + s1 : s2;
+      return ((f - r2) / (L - r2)) * (L - s2) + s2;
+    }
+    case 'threshold':
+      return f > op.t ? L - 1 : 0;
+    case 'slice':
+      return f > op.a && f < op.b ? L - 1 : op.keep ? f : 0;
+  }
+}
+
+/** Rounds half up and clips to 0..255, as an 8-bit image would store it. */
+export const toByte = (v: number) => Math.max(0, Math.min(255, Math.floor(v + 0.5)));
+
+export function pointTable(op: PointOp): number[] {
+  return Array.from({ length: 256 }, (_, f) => toByte(pointValue(f, op)));
+}
+
+export function applyTable(img: GrayImage, table: number[]): GrayImage {
+  return mapPixels(img, (v) => table[v]);
+}
+
+/* ---------- xla-05: binary morphology (pixels outside the image count as 0) ---------- */
+
+export interface BinaryImage {
+  width: number;
+  height: number;
+  data: Uint8Array;
+}
+
+export type MorphOp = 'erode' | 'dilate' | 'open' | 'close' | 'open-close';
+
+export const STRUCTURES: Record<'square3' | 'cross3' | 'diamond5', number[][]> = {
+  square3: [
+    [1, 1, 1],
+    [1, 1, 1],
+    [1, 1, 1],
+  ],
+  // B1 in (4.16)
+  cross3: [
+    [0, 1, 0],
+    [1, 1, 1],
+    [0, 1, 0],
+  ],
+  // B2 in (4.17)
+  diamond5: [
+    [0, 0, 1, 0, 0],
+    [0, 1, 1, 1, 0],
+    [1, 1, 1, 1, 1],
+    [0, 1, 1, 1, 0],
+    [0, 0, 1, 0, 0],
+  ],
+};
+
+function offsets(se: number[][]): [number, number][] {
+  const cr = (se.length - 1) / 2;
+  const cc = (se[0].length - 1) / 2;
+  const out: [number, number][] = [];
+  se.forEach((row, r) => row.forEach((v, c) => v && out.push([r - cr, c - cc])));
+  return out;
+}
+
+/** Erosion (3.16) keeps z when the shifted element fits inside A; dilation (3.17) keeps z when it touches A. */
+function erodeOrDilate(img: BinaryImage, se: number[][], erode: boolean): BinaryImage {
+  const { width: w, height: h, data } = img;
+  const offs = offsets(se);
+  const out = new Uint8Array(w * h);
+  for (let r = 0; r < h; r++) {
+    for (let c = 0; c < w; c++) {
+      let hit = erode;
+      for (const [dr, dc] of offs) {
+        // Dilation uses the reflected element, which matters only for asymmetric elements.
+        const rr = erode ? r + dr : r - dr;
+        const cc = erode ? c + dc : c - dc;
+        const v = rr >= 0 && rr < h && cc >= 0 && cc < w ? data[rr * w + cc] : 0;
+        if (erode && !v) {
+          hit = false;
+          break;
+        }
+        if (!erode && v) {
+          hit = true;
+          break;
+        }
+      }
+      out[r * w + c] = hit ? 1 : 0;
+    }
+  }
+  return { width: w, height: h, data: out };
+}
+
+export function morph(img: BinaryImage, se: number[][], op: MorphOp): BinaryImage {
+  const e = (x: BinaryImage) => erodeOrDilate(x, se, true);
+  const d = (x: BinaryImage) => erodeOrDilate(x, se, false);
+  switch (op) {
+    case 'erode':
+      return e(img);
+    case 'dilate':
+      return d(img);
+    case 'open':
+      return d(e(img));
+    case 'close':
+      return e(d(img));
+    case 'open-close':
+      return e(d(d(e(img))));
+  }
+}
+
+export function binaryFromMatrix(m: number[][]): BinaryImage {
+  return { width: m[0].length, height: m.length, data: Uint8Array.from(m.flat().map((v) => (v ? 1 : 0))) };
+}
+
+export function binaryToMatrix(img: BinaryImage): number[][] {
+  return Array.from({ length: img.height }, (_, r) => Array.from(img.data.slice(r * img.width, (r + 1) * img.width)));
+}
+
+export function thresholdBinary(img: GrayImage, t: number): BinaryImage {
+  return { width: img.width, height: img.height, data: Uint8Array.from(img.data, (v) => (v > t ? 1 : 0)) };
+}
+
+/**
+ * Counts 4-connected white regions, and holes: 4-connected black regions that do not touch the border.
+ * Same connectivity as scipy.ndimage.label with its default structure.
+ */
+export function countRegions(img: BinaryImage): { objects: number; holes: number } {
+  const { width: w, height: h, data } = img;
+  const seen = new Uint8Array(w * h);
+  let objects = 0;
+  let holes = 0;
+  const stack: number[] = [];
+  for (let start = 0; start < w * h; start++) {
+    if (seen[start]) continue;
+    const value = data[start];
+    let touchesBorder = false;
+    seen[start] = 1;
+    stack.push(start);
+    while (stack.length) {
+      const i = stack.pop() as number;
+      const r = Math.floor(i / w);
+      const c = i - r * w;
+      if (r === 0 || c === 0 || r === h - 1 || c === w - 1) touchesBorder = true;
+      const next = [r > 0 ? i - w : -1, r < h - 1 ? i + w : -1, c > 0 ? i - 1 : -1, c < w - 1 ? i + 1 : -1];
+      for (const j of next) {
+        if (j >= 0 && !seen[j] && data[j] === value) {
+          seen[j] = 1;
+          stack.push(j);
+        }
+      }
+    }
+    if (value) objects++;
+    else if (!touchesBorder) holes++;
+  }
+  return { objects, holes };
+}
+
+/* ---------- xla-06, 08, 09: discrete Fourier transform ---------- */
+// Convention of the textbook (A.10)-(A.11), (A.15)-(A.16) and numpy.fft:
+// forward transform without scaling, inverse divided by M (or MN).
+
+export interface Complex2D {
+  width: number;
+  height: number;
+  re: Float64Array;
+  im: Float64Array;
+}
+
+/** Direct DFT (A.10), O(M^2); fine for the short signals in the 1D simulation. */
+export function dft1d(f: number[]): { re: number[]; im: number[] } {
+  const m = f.length;
+  const re: number[] = [];
+  const im: number[] = [];
+  for (let u = 0; u < m; u++) {
+    let sr = 0;
+    let si = 0;
+    for (let x = 0; x < m; x++) {
+      const a = (-2 * Math.PI * u * x) / m;
+      sr += f[x] * Math.cos(a);
+      si += f[x] * Math.sin(a);
+    }
+    re.push(sr);
+    im.push(si);
+  }
+  return { re, im };
+}
+
+/** Inverse DFT (A.11) keeping only the frequencies u with keep[u] true; returns the real part. */
+export function idft1dReal(re: number[], im: number[], keep: boolean[]): number[] {
+  const m = re.length;
+  return Array.from({ length: m }, (_, x) => {
+    let s = 0;
+    for (let u = 0; u < m; u++) {
+      if (!keep[u]) continue;
+      const a = (2 * Math.PI * u * x) / m;
+      s += re[u] * Math.cos(a) - im[u] * Math.sin(a);
+    }
+    return s / m;
+  });
+}
+
+/** In-place radix-2 FFT of one line; length must be a power of two. */
+function fftLine(re: Float64Array, im: Float64Array, inverse: boolean): void {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      [re[i], re[j]] = [re[j], re[i]];
+      [im[i], im[j]] = [im[j], im[i]];
+    }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = ((inverse ? 2 : -2) * Math.PI) / len;
+    const wr = Math.cos(ang);
+    const wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1;
+      let ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k;
+        const b = a + len / 2;
+        const tr = re[b] * cr - im[b] * ci;
+        const ti = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - tr;
+        im[b] = im[a] - ti;
+        re[a] += tr;
+        im[a] += ti;
+        const ncr = cr * wr - ci * wi;
+        ci = cr * wi + ci * wr;
+        cr = ncr;
+      }
+    }
+  }
+}
+
+function fft2dInPlace(c: Complex2D, inverse: boolean): Complex2D {
+  const { width: w, height: h, re, im } = c;
+  const rr = new Float64Array(w);
+  const ri = new Float64Array(w);
+  for (let r = 0; r < h; r++) {
+    rr.set(re.subarray(r * w, (r + 1) * w));
+    ri.set(im.subarray(r * w, (r + 1) * w));
+    fftLine(rr, ri, inverse);
+    re.set(rr, r * w);
+    im.set(ri, r * w);
+  }
+  const cr = new Float64Array(h);
+  const ci = new Float64Array(h);
+  for (let col = 0; col < w; col++) {
+    for (let r = 0; r < h; r++) {
+      cr[r] = re[r * w + col];
+      ci[r] = im[r * w + col];
+    }
+    fftLine(cr, ci, inverse);
+    for (let r = 0; r < h; r++) {
+      re[r * w + col] = cr[r];
+      im[r * w + col] = ci[r];
+    }
+  }
+  if (inverse) {
+    const s = 1 / (w * h);
+    for (let i = 0; i < re.length; i++) {
+      re[i] *= s;
+      im[i] *= s;
+    }
+  }
+  return c;
+}
+
+/** 2D DFT (A.15) of a grey image whose sides are powers of two. */
+export function fft2(img: GrayImage): Complex2D {
+  return fft2dInPlace({ width: img.width, height: img.height, re: Float64Array.from(img.data), im: new Float64Array(img.data.length) }, false);
+}
+
+/** Inverse 2D DFT (A.16); returns the real part as an image (imaginary parts are rounding noise). */
+export function ifft2Real(spec: Complex2D): GrayImage {
+  const c = fft2dInPlace({ width: spec.width, height: spec.height, re: Float64Array.from(spec.re), im: Float64Array.from(spec.im) }, true);
+  return { width: c.width, height: c.height, data: c.re };
+}
+
+/** Multiplies a spectrum by a real transfer function H(u, v) given in uncentred coordinates. */
+export function multiplySpectrum(spec: Complex2D, h: (u: number, v: number) => number): Complex2D {
+  const re = new Float64Array(spec.re.length);
+  const im = new Float64Array(spec.im.length);
+  for (let u = 0; u < spec.height; u++) {
+    for (let v = 0; v < spec.width; v++) {
+      const i = u * spec.width + v;
+      const k = h(u, v);
+      re[i] = spec.re[i] * k;
+      im[i] = spec.im[i] * k;
+    }
+  }
+  return { width: spec.width, height: spec.height, re, im };
+}
+
+/** Distance from the zero frequency, measured on the centred spectrum (u and M - u are the same frequency). */
+export function freqDistance(u: number, v: number, m: number, n: number): number {
+  const du = Math.min(u, m - u);
+  const dv = Math.min(v, n - v);
+  return Math.hypot(du, dv);
+}
+
+/** log(1 + |F|) scaled to 0..255 and shifted so that F(0, 0) sits in the middle, for display. */
+export function spectrumDisplay(spec: Complex2D): GrayImage {
+  const { width: w, height: h } = spec;
+  const out = new Float64Array(w * h);
+  let max = 0;
+  for (let i = 0; i < out.length; i++) {
+    const v = Math.log1p(Math.hypot(spec.re[i], spec.im[i]));
+    out[i] = v;
+    if (v > max) max = v;
+  }
+  const shifted = new Float64Array(w * h);
+  for (let r = 0; r < h; r++) {
+    for (let c = 0; c < w; c++) {
+      shifted[((r + h / 2) % h) * w + ((c + w / 2) % w)] = (out[r * w + c] / (max || 1)) * 255;
+    }
+  }
+  return { width: w, height: h, data: shifted };
+}

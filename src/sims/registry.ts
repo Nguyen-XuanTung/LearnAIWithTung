@@ -17,6 +17,12 @@ export const SIM_REGISTRY: Record<string, SimComponent> = {
   'knn-explorer': lazy(() => import('./KnnExplorer')),
   'knn-regions': lazy(() => import('./KnnRegions')),
   'backprop-stepper': lazy(() => import('./BackpropStepper')),
+  'quantize-sample': lazy(() => import('./QuantizeSample')),
+  aliasing: lazy(() => import('./Aliasing')),
+  'point-transform': lazy(() => import('./PointTransform')),
+  'morph-grid': lazy(() => import('./MorphGrid')),
+  'dft-1d': lazy(() => import('./Dft1d')),
+  'spectrum-2d': lazy(() => import('./Spectrum2d')),
 };
 
 export function parseSimSpec(spec: string): { id: string; params: Record<string, string | true> } {
