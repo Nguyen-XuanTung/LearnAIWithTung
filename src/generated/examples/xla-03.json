@@ -1,0 +1,31 @@
+{
+  "id": "xla-03",
+  "course": "image-processing",
+  "fileName": "xla-03.py",
+  "sha256": "308e4f4fc40b336ee011b9b50b5d2ae23a18bb9878b259e8de186402a71d9967",
+  "fullCode": "\"\"\"XLA-03: Lược đồ xám và cân bằng lược đồ xám (giáo trình tr.75-86).\n\nÁnh xạ s_k = round((L - 1) T(r_k)), làm tròn nửa lên, như bài giảng. So sánh với cách nhân L\ncủa Hình 3.16 (tr.79) và kiểm tra việc cân bằng hai lần.\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom fractions import Fraction\n\nimport numpy as np\n\nL = 8  # ảnh 3 bit\n\n\ndef equalize(img: np.ndarray, scale: int = L - 1) -> tuple[dict[int, int], np.ndarray]:\n    levels, counts = np.unique(img, return_counts=True)\n    total = img.size\n    acc = 0\n    mapping = {}\n    for r, n in zip(levels.tolist(), counts.tolist()):\n        acc += n\n        mapping[r] = int(Fraction(acc * scale, total) + Fraction(1, 2))  # làm tròn nửa lên, tính chính xác\n    return mapping, np.vectorize(mapping.get)(img)\n\n\ndef table(img: np.ndarray) -> None:\n    levels, counts = np.unique(img, return_counts=True)\n    acc = 0\n    for r, n in zip(levels.tolist(), counts.tolist()):\n        acc += n\n        print(f\"  r = {r}: n = {n}, T = {acc}/{img.size}, 7 T = {7 * acc / img.size:.4f}\")\n\n\n# === SNIPPET: worked | Ví dụ tính tay trong bài ===\nA = np.array([[2, 3, 3, 2], [3, 4, 4, 3], [3, 4, 5, 3], [2, 4, 5, 2]])\nprint(\"=== 1. Ảnh 4 x 4 của bài ===\")\ntable(A)\nmapping, out = equalize(A)\nprint(\"ánh xạ:\", mapping)\nprint(\"ảnh kết quả:\", out.tolist())\nprint(\"lược đồ mới:\", np.bincount(out.ravel(), minlength=L).tolist())\nprint(\"nhân với L như Hình 3.16:\", equalize(A, L)[0])\n\n\n# === SNIPPET: twice | Cân bằng thêm một lần ===\nagain, out2 = equalize(out)\nprint(\"\\n=== 2. Cân bằng ảnh kết quả thêm một lần ===\")\nprint(\"ánh xạ:\", again, \" ảnh không đổi:\", bool(np.array_equal(out, out2)))\n\n\n# === SNIPPET: exercises | Đáp án bài tự làm ===\nB = np.array([[0, 1, 1, 0], [1, 2, 2, 1], [1, 2, 3, 1], [0, 1, 1, 4]])\nprint(\"\\n=== 3. Bài 1 ===\")\ntable(B)\nmb, ob = equalize(B)\nprint(\"ánh xạ:\", mb)\nprint(\"ảnh kết quả:\", ob.tolist())\nprint(\"Bài 2, cân bằng lần hai không đổi:\", bool(np.array_equal(ob, equalize(ob)[1])))\nC = np.full((4, 4), 3)\nprint(\"Bài 3, ảnh toàn mức 3 ->\", equalize(C)[0])\n",
+  "snippets": [
+    {
+      "key": "worked",
+      "title": "Ví dụ tính tay trong bài",
+      "startLine": 36,
+      "code": "A = np.array([[2, 3, 3, 2], [3, 4, 4, 3], [3, 4, 5, 3], [2, 4, 5, 2]])\nprint(\"=== 1. Ảnh 4 x 4 của bài ===\")\ntable(A)\nmapping, out = equalize(A)\nprint(\"ánh xạ:\", mapping)\nprint(\"ảnh kết quả:\", out.tolist())\nprint(\"lược đồ mới:\", np.bincount(out.ravel(), minlength=L).tolist())\nprint(\"nhân với L như Hình 3.16:\", equalize(A, L)[0])"
+    },
+    {
+      "key": "twice",
+      "title": "Cân bằng thêm một lần",
+      "startLine": 47,
+      "code": "again, out2 = equalize(out)\nprint(\"\\n=== 2. Cân bằng ảnh kết quả thêm một lần ===\")\nprint(\"ánh xạ:\", again, \" ảnh không đổi:\", bool(np.array_equal(out, out2)))"
+    },
+    {
+      "key": "exercises",
+      "title": "Đáp án bài tự làm",
+      "startLine": 53,
+      "code": "B = np.array([[0, 1, 1, 0], [1, 2, 2, 1], [1, 2, 3, 1], [0, 1, 1, 4]])\nprint(\"\\n=== 3. Bài 1 ===\")\ntable(B)\nmb, ob = equalize(B)\nprint(\"ánh xạ:\", mb)\nprint(\"ảnh kết quả:\", ob.tolist())\nprint(\"Bài 2, cân bằng lần hai không đổi:\", bool(np.array_equal(ob, equalize(ob)[1])))\nC = np.full((4, 4), 3)\nprint(\"Bài 3, ảnh toàn mức 3 ->\", equalize(C)[0])"
+    }
+  ],
+  "stdout": "=== 1. Ảnh 4 x 4 của bài ===\n  r = 2: n = 4, T = 4/16, 7 T = 1.7500\n  r = 3: n = 6, T = 10/16, 7 T = 4.3750\n  r = 4: n = 4, T = 14/16, 7 T = 6.1250\n  r = 5: n = 2, T = 16/16, 7 T = 7.0000\nánh xạ: {2: 2, 3: 4, 4: 6, 5: 7}\nảnh kết quả: [[2, 4, 4, 2], [4, 6, 6, 4], [4, 6, 7, 4], [2, 6, 7, 2]]\nlược đồ mới: [0, 0, 4, 0, 6, 0, 4, 2]\nnhân với L như Hình 3.16: {2: 2, 3: 5, 4: 7, 5: 8}\n\n=== 2. Cân bằng ảnh kết quả thêm một lần ===\nánh xạ: {2: 2, 4: 4, 6: 6, 7: 7}  ảnh không đổi: True\n\n=== 3. Bài 1 ===\n  r = 0: n = 3, T = 3/16, 7 T = 1.3125\n  r = 1: n = 8, T = 11/16, 7 T = 4.8125\n  r = 2: n = 3, T = 14/16, 7 T = 6.1250\n  r = 3: n = 1, T = 15/16, 7 T = 6.5625\n  r = 4: n = 1, T = 16/16, 7 T = 7.0000\nánh xạ: {0: 1, 1: 5, 2: 6, 3: 7, 4: 7}\nảnh kết quả: [[1, 5, 5, 1], [5, 6, 6, 5], [5, 6, 7, 5], [1, 5, 5, 7]]\nBài 2, cân bằng lần hai không đổi: True\nBài 3, ảnh toàn mức 3 -> {3: 7}",
+  "stderr": "",
+  "elapsedSec": 1.716,
+  "verified": true
+}

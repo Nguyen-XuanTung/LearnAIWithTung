@@ -3,12 +3,12 @@
 Module | Lesson ID | Type | Source | Prose | Formula | Example | Notebook | Quiz | Exercise | Review Status
 ---|---|---|---|---|---|---|---|---|---|---
 image-processing | xla-01 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
-image-processing | xla-04 | Core | xla-lth | PASS | PASS | PENDING | PENDING | 5 | 0 | VERIFIED
+image-processing | xla-04 | Core | xla-lth | PASS | PASS | PASS | PENDING | 5 | 0 | VERIFIED
 image-processing | xla-02 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-05 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
-image-processing | xla-03 | Core | xla-lth | PASS | PASS | PENDING | PENDING | 5 | 0 | VERIFIED
+image-processing | xla-03 | Core | xla-lth | PASS | PASS | PASS | PENDING | 5 | 0 | VERIFIED
 image-processing | xla-06 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
-image-processing | xla-07 | Core | xla-lth | PASS | PASS | PENDING | PENDING | 5 | 0 | VERIFIED
+image-processing | xla-07 | Core | xla-lth | PASS | PASS | PASS | PENDING | 5 | 0 | VERIFIED
 image-processing | xla-08 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-09 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-10 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
