@@ -42,6 +42,10 @@ import {
   diskImage,
   smoothMean5,
   withinVariance,
+  arithmeticCode,
+  countSymbols,
+  entropyBits,
+  huffmanCodes,
 } from '../../src/sims/math/xla';
 
 const camera = readGrayPng('public/images/xla/camera.png');
@@ -261,5 +265,21 @@ describe('phân vùng bằng ngưỡng (xla-12) khớp numpy', () => {
     for (const [a, ref] of Object.entries(sg.coins.w)) expect(w[Number(a)]).toBeCloseTo(ref, 8);
     expect(bestThreshold(hist256(coins.data))).toBe(sg.coins.best);
     for (const [t, n] of Object.entries(sg.coins.regions)) expect(countRegions(thresholdBinary(coins, Number(t))).objects).toBe(n);
+  });
+});
+
+describe('mã Huffman và mã số học (xla-13) khớp file ví dụ', () => {
+  it('mã, entropy, khoảng mã chính xác và mã nhị phân của sáu chuỗi', () => {
+    for (const [text, ref] of Object.entries(fixture.coding)) {
+      const items = countSymbols(text);
+      expect(Object.fromEntries(huffmanCodes(items))).toEqual(ref.codes);
+      expect(entropyBits(items.map((it) => it.count))).toBeCloseTo(ref.entropy, 12);
+      const out = arithmeticCode(text, items);
+      const [ln, ld] = out.lowExact;
+      const [hn, hd] = out.highExact;
+      expect(ln * BigInt(ref.low[1])).toBe(BigInt(ref.low[0]) * ld);
+      expect(hn * BigInt(ref.high[1])).toBe(BigInt(ref.high[0]) * hd);
+      expect(out.bits).toBe(ref.bits);
+    }
   });
 });

@@ -28,6 +28,7 @@ export const SIM_REGISTRY: Record<string, SimComponent> = {
   'color-space': lazy(() => import('./ColorSpace')),
   'edge-detect': lazy(() => import('./EdgeDetect')),
   'threshold-seg': lazy(() => import('./ThresholdSeg')),
+  huffman: lazy(() => import('./CodingLab')),
 };
 
 export function parseSimSpec(spec: string): { id: string; params: Record<string, string | true> } {

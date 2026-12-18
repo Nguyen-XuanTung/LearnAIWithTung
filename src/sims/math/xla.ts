@@ -697,3 +697,87 @@ export function smoothMean5(img: GrayImage): GrayImage {
   const k = Array.from({ length: 5 }, () => new Array<number>(5).fill(1 / 25));
   return mapPixels(applyWindow(img, k, 'replicate'), toByte);
 }
+
+/* ---------- xla-13: entropy, Huffman and arithmetic coding ---------- */
+
+export interface SymbolCount {
+  symbol: string;
+  count: number;
+}
+
+/** Symbols with their counts, in order of first appearance. */
+export function countSymbols(text: string): SymbolCount[] {
+  const map = new Map<string, number>();
+  for (const ch of text) map.set(ch, (map.get(ch) ?? 0) + 1);
+  return [...map].map(([symbol, count]) => ({ symbol, count }));
+}
+
+/** Entropy (7.6) in bits of a list of counts or probabilities. */
+export function entropyBits(weights: number[]): number {
+  const total = weights.reduce((s, v) => s + v, 0);
+  return weights.reduce((h, w) => (w > 0 ? h - (w / total) * Math.log2(w / total) : h), 0);
+}
+
+/**
+ * Huffman code. Symbols are listed by decreasing count (ties keep their order); the two smallest
+ * nodes are merged until one is left. The node taken first gets bit 1, the second bit 0; between
+ * equal weights the node later in the list is taken first. Same rule as examples/image-processing/xla-13.py.
+ */
+export function huffmanCodes(items: SymbolCount[]): Map<string, string> {
+  const order = [...items].sort((a, b) => b.count - a.count);
+  const codes = new Map(order.map((it) => [it.symbol, '']));
+  if (order.length === 1) return new Map([[order[0].symbol, '0']]);
+  let nodes = order.map((it, i) => ({ w: it.count, id: i, symbols: [it.symbol] }));
+  let nextId = nodes.length;
+  while (nodes.length > 1) {
+    nodes.sort((a, b) => a.w - b.w || b.id - a.id);
+    const [first, second] = nodes;
+    for (const s of first.symbols) codes.set(s, `1${codes.get(s)}`);
+    for (const s of second.symbols) codes.set(s, `0${codes.get(s)}`);
+    nodes = [...nodes.slice(2), { w: first.w + second.w, id: nextId++, symbols: [...first.symbols, ...second.symbols] }];
+  }
+  return codes;
+}
+
+export interface ArithmeticStep {
+  symbol: string;
+  low: number;
+  high: number;
+}
+
+/**
+ * Arithmetic coding with P(s) = count / n, symbols laid out on [0, 1) in sorted order (tr.212-213).
+ * Computed exactly: low and high are integers over n^k, so long strings lose no precision.
+ */
+export function arithmeticCode(text: string, items: SymbolCount[]): { steps: ArithmeticStep[]; bits: string; lowExact: [bigint, bigint]; highExact: [bigint, bigint] } {
+  const sorted = [...items].sort((a, b) => (a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0));
+  const n = BigInt(items.reduce((s, it) => s + it.count, 0));
+  const start = new Map<string, bigint>();
+  let acc = 0n;
+  for (const it of sorted) {
+    start.set(it.symbol, acc);
+    acc += BigInt(it.count);
+  }
+  const countOf = new Map(items.map((it) => [it.symbol, BigInt(it.count)]));
+  let low = 0n;
+  let width = 1n;
+  let den = 1n;
+  const steps: ArithmeticStep[] = [];
+  for (const ch of text) {
+    low = low * n + width * (start.get(ch) as bigint);
+    width = width * (countOf.get(ch) as bigint);
+    den *= n;
+    steps.push({ symbol: ch, low: Number(low) / Number(den), high: Number(low + width) / Number(den) });
+  }
+  // Shortest k bits such that [m / 2^k, (m + 1) / 2^k) lies inside [low, low + width) / den.
+  let bits = '';
+  for (let k = 1; k < 4096; k++) {
+    const scale = 1n << BigInt(k);
+    const m = (low * scale + den - 1n) / den;
+    if ((m + 1n) * den <= (low + width) * scale) {
+      bits = m.toString(2).padStart(k, '0');
+      break;
+    }
+  }
+  return { steps, bits, lowExact: [low, den], highExact: [low + width, den] };
+}

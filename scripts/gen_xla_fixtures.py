@@ -317,8 +317,36 @@ def segment_section() -> dict:
     }
 
 
+def coding_section() -> dict:
+    """Huffman and arithmetic coding, using the functions of examples/image-processing/xla-13.py."""
+    import importlib.util
+    from collections import Counter
+    from fractions import Fraction
+
+    spec = importlib.util.spec_from_file_location("xla13", ROOT / "examples/image-processing/xla-13.py")
+    import contextlib, io
+    mod = importlib.util.module_from_spec(spec)
+    with contextlib.redirect_stdout(io.StringIO()):
+        spec.loader.exec_module(mod)
+    out = {}
+    for text in ("aaabbab", "bca", "abracadabra", "xu ly anh so", "mississippi river", "a", "aaaaaaab", "aaaaaaaaaaaaaaab", "aaaaaaaa"):
+        counts = Counter(text)
+        n = len(text)
+        steps = mod.arithmetic(text, {k: Fraction(v, n) for k, v in counts.items()})
+        lo, hi = steps[-1][1], steps[-1][2]
+        out[text] = {
+            "codes": mod.huffman(dict(counts)),
+            "entropy": mod.entropy([v / n for v in counts.values()]),
+            "low": [str(lo.numerator), str(lo.denominator)],
+            "high": [str(hi.numerator), str(hi.denominator)],
+            "bits": mod.binary_code(lo, hi),
+        }
+    return out
+
+
 def main() -> None:
     data = {
+        "coding": coding_section(),
         "segment": segment_section(),
         "edge": edge_section(),
         "color": color_section(),

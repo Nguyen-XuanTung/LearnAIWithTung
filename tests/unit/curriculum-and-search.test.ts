@@ -8,15 +8,15 @@ import generatedSearchIndex from '../../src/generated/search-index.json';
 import type { QuizQuestion, SearchIndexEntry } from '../../src/types/curriculum';
 
 describe('Curriculum structure, accent-insensitive search, library search, and quiz grading', () => {
-  it('contains 15 courses (Xử lý ảnh + 14 modules) and 121 lessons (101 mandatory + 20 supplementary) with unique IDs and valid DAG', () => {
+  it('contains 15 courses (Xử lý ảnh + 14 modules) and 122 lessons (102 mandatory + 20 supplementary) with unique IDs and valid DAG', () => {
     expect(curriculum.courses).toHaveLength(15);
-    expect(curriculum.lessons.length).toBeGreaterThanOrEqual(121);
+    expect(curriculum.lessons.length).toBeGreaterThanOrEqual(122);
 
     const ids = new Set(curriculum.lessons.map((l) => l.id));
     expect(ids.size).toBe(curriculum.lessons.length);
 
     const mandatoryTotal = curriculum.lessons.filter((l) => !l.isSupplementary).length;
-    expect(mandatoryTotal).toBe(101);
+    expect(mandatoryTotal).toBe(102);
 
     for (const c of curriculum.courses) {
       const actualMandatory = curriculum.lessons.filter(
