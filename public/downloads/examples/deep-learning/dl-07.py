@@ -19,6 +19,35 @@ def set_seed(seed: int = SEED) -> None:
     torch.manual_seed(seed)
 
 
+# === SNIPPET: hand_chain_rule | Kiểm chứng phép tính tay trong bài bằng Autograd ===
+def check_hand_calculation() -> None:
+    """Hai mạng nhỏ trong bài giảng: PyTorch phải cho đúng các số đã tính tay."""
+    print("=== 0. Đối chiếu phép tính tay với Autograd ===")
+    x, y = torch.tensor(2.0), torch.tensor(7.0)
+
+    w = torch.tensor(1.0, requires_grad=True)
+    b = torch.tensor(0.0, requires_grad=True)
+    loss = (w * x + b - y) ** 2
+    loss.backward()
+    print(f"Mạng 1 tầng: L={loss.item():.2f} | dL/dw={w.grad.item():.2f} | dL/db={b.grad.item():.2f}")
+    with torch.no_grad():
+        w_new, b_new = w - 0.01 * w.grad, b - 0.01 * b.grad
+        loss_new = (w_new * x + b_new - y) ** 2
+    print(f"Sau 1 bước (lr=0.01): w={w_new.item():.2f}, b={b_new.item():.2f}, L={loss_new.item():.2f}")
+
+    for w1_value in (0.5, -0.5):
+        w1 = torch.tensor(w1_value, requires_grad=True)
+        w2 = torch.tensor(3.0, requires_grad=True)
+        h = torch.relu(w1 * x)
+        loss2 = (w2 * h - y) ** 2
+        loss2.backward()
+        print(
+            f"Mạng 2 tầng, w1={w1_value:+.1f}: h={h.item():.1f} | L={loss2.item():.1f} | "
+            f"dL/dw1={w1.grad.item():.1f} | dL/dw2={w2.grad.item():.1f}"
+        )
+    print()
+
+
 # === SNIPPET: autograd_graph_trace | Theo dõi đồ thị tính toán, grad_fn, retain_grad và cổng ReLU ===
 def inspect_autograd_graph() -> None:
     """Quan sát Chain Rule tự động của PyTorch Autograd qua mạng 2-2-1."""
@@ -131,6 +160,7 @@ def monitor_gradient_norms() -> None:
 
 def main() -> None:
     set_seed(SEED)
+    check_hand_calculation()
     inspect_autograd_graph()
     verify_zero_grad_and_finite_diff()
     monitor_gradient_norms()

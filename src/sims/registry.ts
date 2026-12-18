@@ -1,0 +1,31 @@
+import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+
+export interface SimProps {
+  /** Options written after the sim id in the lesson, e.g. ```sim window-grid kernel=mean```. */
+  params: Record<string, string | true>;
+}
+
+type SimComponent = LazyExoticComponent<ComponentType<SimProps>>;
+
+/** Every ```sim id``` used in a lesson must be listed here (checked in tests/unit/sim-registry.test.ts). */
+export const SIM_REGISTRY: Record<string, SimComponent> = {
+  'window-grid': lazy(() => import('./WindowGrid')),
+  'image-window': lazy(() => import('./ImageWindow')),
+  'histogram-eq': lazy(() => import('./HistogramEq')),
+  'filter-window': lazy(() => import('./FilterWindow')),
+  'noise-lab': lazy(() => import('./NoiseLab')),
+  'knn-explorer': lazy(() => import('./KnnExplorer')),
+  'knn-regions': lazy(() => import('./KnnRegions')),
+  'backprop-stepper': lazy(() => import('./BackpropStepper')),
+};
+
+export function parseSimSpec(spec: string): { id: string; params: Record<string, string | true> } {
+  const [id = '', ...rest] = spec.trim().split(/\s+/);
+  const params: Record<string, string | true> = {};
+  for (const token of rest) {
+    const eq = token.indexOf('=');
+    if (eq > 0) params[token.slice(0, eq)] = token.slice(eq + 1);
+    else params[token] = true;
+  }
+  return { id, params };
+}

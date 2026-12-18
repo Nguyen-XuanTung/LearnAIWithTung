@@ -31,88 +31,69 @@
   ],
   "playground": null,
   "isSupplementary": false,
-  "tiers": {
-    "quick": "## Bài toán thực tế\n\nCùng một kiến trúc MLP trên dữ liệu 4 lớp lệch thang đo giữa các chiều (`0.2x` đến `5.0x`), `SGD` thuần loay hoay mãi chỉ đạt `82.50%` Validation Accuracy, còn `AdamW` dễ dàng lên tới `92.50% - 95.63%`. Thế nhưng nếu tăng learning rate lên `0.5`, cả `AdamW` cũng chao đảo với `val_loss` cao gấp 3 lần; ngược lại đặt `0.0001` thì sau 20 epochs mô hình vẫn mới chỉ học lẹt đẹt ở `63.13%`. Chưa kể việc phóng to `batch_size` từ 64 lên 256 nhưng giữ nguyên số epoch làm số bước cập nhật giảm đi 4 lần, hoặc gọi nhầm `scheduler.step()` ở mỗi batch thay vì cuối mỗi epoch làm learning rate sụt xuống đáy ngay đầu quá trình học. Bài học này giúp bạn chọn đúng bộ tối ưu, learning rate, batch size và lịch trình điều chỉnh LR.\n\n## Lý thuyết đủ dùng\n\n| Optimizer | Cơ chế chính | Mặc định nên dùng khi nào | Lưu ý quan trọng |\n| :--- | :--- | :--- | :--- |\n| `SGD` thuần | $\\theta \\leftarrow \\theta - \\eta g$ | Chỉ dùng dạy học / bài toán lồi đơn giản | Dao động mạnh trên thung lũng hẹp lệch thang đo |\n| `SGD(momentum=0.9)` | Tích lũy vận tốc trượt $v = \\beta v + g$ | Mạng CNN / ResNet thị giác máy tính (thường tổng quát hóa rất tốt) | Nhạy với chọn `lr` (thường `1e-2` tới `1e-1`) và cần scheduler |\n| `Adam` | Kết hợp Momentum bậc 1 + thích nghi bước nhảy theo bình phương gradient bậc 2 | Baseline nhanh | `weight_decay` trộn chung vào gradient thích nghi nên co trọng số kém đều |\n| `AdamW` | Tách rời co trọng số (**decoupled weight decay**) khỏi bước nhảy thích nghi của Adam | **Mặc định an toàn nhất** cho MLP, RNN, Transformer và fine-tuning | Thường dùng `lr` khoảng `1e-4` đến `5e-3`, `weight_decay=1e-2` |\n\nBa quy luật vận hành cần nhớ:\n- **Learning Rate ($\\eta$):** Siêu tham số quan trọng nhất. Quá cao gây nhảy vọt qua đáy (`val_loss=0.4784`); quá thấp làm mô hình lê bước chậm chạp (`val_loss=0.9704`); mức phù hợp đưa tới hội tụ nhanh và sâu (`val_loss=0.1495`).\n- **Batch Size vs Epoch vs Total Updates:** Một `epoch` là một lượt đi qua toàn bộ $N$ mẫu. Số bước cập nhật mỗi epoch là $\\lceil N / B \\rceil$. Giữ cố định 20 epochs nhưng tăng `batch_size` từ `16` lên `256` khiến tổng số lần gọi `optimizer.step()` giảm từ `600` xuống chỉ còn `40`.\n- **Learning Rate Scheduler (`LinearLR` + `CosineAnnealingLR`):** Giai đoạn đầu dùng **Warmup** (`LinearLR`) tăng nhẹ LR từ thấp lên đỉnh để tránh gradient đầu bất ổn phá vỡ trọng số, sau đó hạ dần mượt mà theo đường cong cos (`CosineAnnealingLR`) để hạ cánh chính xác vào cực tiểu. Phải khởi tạo `optimizer` và `scheduler` **bên ngoài** vòng lặp epoch và gọi `scheduler.step()` đúng đơn vị thiết kế (thường là cuối mỗi epoch).\n\n![Các bộ tối ưu hóa: Quỹ đạo thung lũng hẹp, AdamW tách rời Weight Decay và Warmup + Cosine LR](/diagrams/dl-10.svg)\n\n**Quan sát hình:** Ở bảng bên trái, `SGD` thuần bật qua bật lại hai thành dốc đứng của thung lũng hẹp hệt như quả bóng nảy, trong khi `Momentum` và `AdamW` triệt tiêu dao động ngang để tiến thẳng về đáy `(0, 0)`. Ở bảng bên phải, cấu hình `SequentialLR` nối `LinearLR` (warmup tăng tuyến tính trong vài epoch đầu) với `CosineAnnealingLR` (giảm đều về `eta_min`) để đạt điểm hội tụ thấp và ổn định nhất.\n\n## Thư viện sử dụng\n\n- `torch.optim`: Các bộ tối ưu `SGD` (có `momentum=0.9`), `Adam`, `AdamW` (decoupled weight decay).\n- `torch.optim.lr_scheduler`: Kết hợp `LinearLR`, `CosineAnnealingLR` bằng `SequentialLR` để điều phối lịch học tự động.\n- `matplotlib`: Theo dõi biểu đồ learning rate qua 30 epochs.\n\n## Workflow thực tế\n\n1. **Khởi đầu bằng `AdamW` làm mốc chuẩn:** Chọn `AdamW(model.parameters(), lr=3e-3, weight_decay=1e-2)` (hoặc `3e-4` cho mạng lớn/fine-tune) ngay ở vòng thử nghiệm đầu tiên.\n2. **Tìm learning rate trước, chọn batch size phù hợp RAM sau:** Quét nhanh 3 mốc LR (ví dụ `1e-2`, `3e-3`, `1e-4`) trên vài epoch. Khi tăng `batch_size`, nhớ cân nhắc tăng số epoch hoặc tăng nhẹ LR để giữ đủ tổng số bước cập nhật.\n3. **Ghép Warmup + Cosine Annealing cho lượt train chính:** Khởi tạo `optimizer` và `SequentialLR` đúng một lần trước vòng lặp `epoch`, đặt `scheduler.step()` ở cuối mỗi epoch (ngoài vòng `for bx, by in loader:`).",
-    "summary": "## Tổng kết nhanh\n\n- `AdamW` là lựa chọn mặc định an toàn nhất cho phần lớn kiến trúc (MLP, RNN, Transformer) nhờ bước nhảy thích nghi và tách rời `weight_decay`.\n- `SGD + Momentum` đòi hỏi chỉnh learning rate kỹ hơn nhưng thường cho khả năng tổng quát hóa rất tốt trên CNN phân loại ảnh.\n- Tổng số lần cập nhật trọng số bằng $\\lceil N / B \\rceil \\times \\text{epochs}$; tăng `batch_size` giảm nhiễu gradient và giảm số lần update mỗi epoch, dễ gây chưa hội tụ nếu giữ nguyên `epochs`.\n- Luôn khởi tạo `optimizer` và `scheduler` bên ngoài vòng lặp epoch, và gọi `scheduler.step()` đúng một lần cuối mỗi epoch cho các lịch `T_max` tính theo epoch.",
-    "practice": "## Giải thích code mẫu theo khối\n\n- **Khối `optimizers_comparison` (`make_anisotropic_dataset`, `compare_optimizers`):** Tạo bộ dữ liệu phân loại 4 lớp có thang đo các chiều chênh nhau từ `0.2x` đến `5.0x` (giả lập thung lũng hẹp), sau đó huấn luyện cùng MLP trên cùng seed `42` trong 25 epochs cho 4 cấu hình: `SGD`, `SGD+Momentum(0.9)`, `Adam` và `AdamW`, in kèm chuẩn trọng số $\\lVert \\theta \\rVert_2$.\n- **Khối `lr_and_batch_size_sweep` (`sweep_lr_and_batch_size`):** Phần một quét ba mức learning rate cực đại (`0.5`), vừa (`0.005`) và quá nhỏ (`0.0001`) với `AdamW` tại `batch_size=64`. Phần hai cố định `lr=5e-3`, `20 epochs` và quét `batch_size` qua `16`, `64`, `256` để đếm `total_updates`, `val_loss`, `val_acc` và thời gian CPU.\n- **Khối `lr_scheduler_warmup_cosine` (`demonstrate_lr_scheduler`):** Dùng `SequentialLR` ghép 5 epoch `LinearLR(start_factor=0.1)` và 25 epoch `CosineAnnealingLR(eta_min=1e-4)`, in giá trị learning rate ở các mốc `[ep1, ep5, ep15, ep30]`, kết quả Validation cuối cùng và vẽ đường cong LR ở chế độ non-GUI.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-10.py` trên CPU:\n\n```text\n=== 1. So sánh SGD, Momentum, Adam và AdamW trên dữ liệu lệch thang đo ===\n  SGD(lr=0.02)              | val_loss=0.4761 | val_acc=0.8250 | ||theta||_2=5.67\n  SGD+Mom(0.9)              | val_loss=0.1982 | val_acc=0.9312 | ||theta||_2=6.91\n  Adam(lr=5e-3, wd=0.02)    | val_loss=0.2173 | val_acc=0.9250 | ||theta||_2=4.46\n  AdamW(lr=5e-3, wd=0.02)   | val_loss=0.1921 | val_acc=0.9250 | ||theta||_2=7.81\n\n=== 2. Khảo sát Learning Rate và Batch Size (20 epochs) ===\n[Learning Rate sweep với AdamW, batch_size=64]\n  lr=0.5     | val_loss=0.4784 | val_acc=0.9187\n  lr=0.005   | val_loss=0.1495 | val_acc=0.9500\n  lr=0.0001  | val_loss=0.9704 | val_acc=0.6313\n[Batch Size sweep với AdamW lr=5e-3, 20 epochs]\n  batch_size=16  | total_updates=600  | val_loss=0.1786 | val_acc=0.9375 | time=0.569s\n  batch_size=64  | total_updates=160  | val_loss=0.1495 | val_acc=0.9500 | time=0.180s\n  batch_size=256 | total_updates=40   | val_loss=0.2023 | val_acc=0.9438 | time=0.094s\n\n=== 3. Warmup + CosineAnnealingLR qua SequentialLR (30 epochs) ===\nLR các mốc [ep1, ep5, ep15, ep30]: [0.001, 0.0082, 0.00716, 0.00014]\nKết quả cuối epoch 30: val_loss=0.1530 | val_acc=0.9563\n```\n\nPhân tích ba bảng số liệu:\n1. Trên dữ liệu lệch thang đo, `SGD` thuần kẹt ở `val_acc=0.8250`, nhưng chỉ cần bật `momentum=0.9` hay chuyển sang `AdamW` lập tức hạ `val_loss` xuống `0.1921-0.1982` (`val_acc` vượt `92.5%-93.1%`).\n2. `lr=0.005` cân bằng tối ưu (`val_loss=0.1495`, `val_acc=0.9500`), còn `lr=0.5` rung lắc (`0.4784`) và `lr=0.0001` hầu như chưa học xong (`0.9704`, `63.13%`). Khi nâng `batch_size=256`, thời gian giảm nhanh xuống `0.094s` nhưng tổng update giảm còn `40` nên `val_loss` cao hơn (`0.2023`) so với `batch_size=64` (`0.1495`).\n3. Kết hợp `Warmup + CosineAnnealingLR` đẩy độ chính xác cuối lên mức cao nhất `95.63%`, với LR tăng êm từ `0.001` lên `0.0082` rồi hạ mượt về `0.00014`.\n\n## AI Coding Practice\n\nKhi nhờ AI thiết lập bộ tối ưu và lịch học LR trong PyTorch, hãy chỉ định rõ vị trí đặt scheduler và loại optimizer:\n\n```text\nHãy viết cấu hình tối ưu hóa cho mạng PyTorch huấn luyện 30 epochs với DataLoader (batch_size=64):\n1. Dùng torch.optim.AdamW với lr=0.01, weight_decay=0.02 (tạo MỘT LẦN bên ngoài vòng lặp epoch).\n2. Thiết lập SequentialLR gồm 5 epochs LinearLR warmup (start_factor=0.1) và 25 epochs CosineAnnealingLR (eta_min=1e-4).\n3. Đặt scheduler.step() ĐÚNG 1 LẦN ở cuối mỗi epoch (ngoài vòng lặp mini-batch).\n4. In ra learning rate hiện tại từ optimizer.param_groups[0]['lr'] cùng train_loss và val_loss sau mỗi epoch.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `optimizer` và `scheduler` có nằm hoàn toàn ngoài vòng lặp `for epoch in ...` để không bị reset trạng thái momentum không?\n- [ ] Nếu `CosineAnnealingLR` đặt `T_max = epochs - warmup_epochs`, `scheduler.step()` có gọi ở cuối mỗi **epoch** thay vì cuối mỗi batch không?\n- [ ] Tổng số `total_iters` của `LinearLR` có khớp giá trị `milestones=[warmup_epochs]` trong `SequentialLR` không?\n- [ ] Với CNN / MLP thông thường, có ưu tiên `AdamW` (thay vì `Adam` khi bật `weight_decay` lớn) không?\n\n## Ghi chú triển khai thực tế\n\n- **Tỷ lệ Warmup hợp lý:** Thường đặt Warmup khoảng 5% đến 10% tổng số epoch (hoặc 500 đến 2,000 steps đầu ở các bài toán NLP/Transformer lớn) để thống kê bậc 2 (`v_t`) của AdamW ổn định trước khi bước đi quãng dài.\n- **Đừng quên `param_groups` không cần weight decay:** Khi triển khai chuyên nghiệp (xem kỹ ở bài `dl-12`), các tham số `bias` và tham số scale/shift của `BatchNorm`/`LayerNorm` thường được đặt `weight_decay=0.0`, chỉ áp `weight_decay` cho ma trận trọng số 2D trở lên.\n- **Khi đổi sang `ReduceLROnPlateau`:** Khác với `CosineAnnealingLR`, `ReduceLROnPlateau` cần truyền thước đo kiểm chứng `scheduler.step(val_loss)` sau bước `evaluate()` mỗi epoch.",
-    "deep": "## Kiến thức chuyên sâu (tùy chọn)\n\nVề toán học tối ưu, **SGD với Momentum** cập nhật theo vận tốc trung bình động mũ $v_t = \\beta v_{t-1} + g_t$ và $\\theta_t = \\theta_{t-1} - \\eta v_t$, đóng vai trò bộ lọc thông thấp triệt tiêu các thành phần gradient dao động đổi dấu liên tục trên phương dốc hẹp nhưng khuếch đại chuyển động đều dọc theo thung lũng thoai.\n\nTuy nhiên, trên nhiều bài toán có các chiều đặc trưng thưa hoặc độ dốc lệch hàng trăm lần (như Embedding NLP hay bảng chưa chuẩn hóa đều), **Adam** tiến xa hơn bằng cách duy trì đồng thời ước lượng moment bậc nhất $m_t$ và moment bậc hai không tâm $v_t$ (kèm hiệu chỉnh độ chệch khởi đầu tại $0$):\n\n$$\n\\hat{m}_t = \\frac{m_t}{1 - \\beta_1^t}, \\qquad \\hat{v}_t = \\frac{v_t}{1 - \\beta_2^t}, \\qquad \\theta_t^{\\text{AdamW}} = \\theta_{t-1} - \\eta \\left(\\frac{\\hat{m}_t}{\\sqrt{\\hat{v}_t} + \\epsilon} + \\lambda \\theta_{t-1}\\right)\n$$\n\nĐiểm tinh tế quyết định chất lượng của **AdamW** (Loshchilov & Hutter, 2019) nằm ở số hạng $+\\lambda \\theta_{t-1}$ đặt **bên ngoài** phép chia cho $\\sqrt{\\hat{v}_t}$. Trong `Adam` cũ, $\\lambda \\theta_{t-1}$ bị cộng vào $g_t$ nên sau đó bị chia cho $\\sqrt{\\hat{v}_t}$: trọng số có lịch sử gradient lớn bị chia nhỏ nên **không được co đủ mạnh** như khi dùng $L_2$ thực sự. Việc tách riêng bước co trọng số khôi phục tính nhất quán của điều chuẩn trên toàn mạng và cải thiện đáng kể độ tổng quát hóa.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *torch.optim & Learning Rate Schedulers (`AdamW`, `SequentialLR`, `CosineAnnealingLR`)*, https://pytorch.org/docs/stable/optim.html.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Chương 12: Optimization Algorithms - Momentum, Adam & Learning Rate Scheduling), https://d2l.ai/chapter_optimization/index.html.\n- Ilya Loshchilov & Frank Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*, ICLR 2019, https://arxiv.org/abs/1711.05101."
-  },
-  "tierHeadings": {
-    "quick": [
-      {
-        "level": 2,
-        "text": "Bài toán thực tế",
-        "id": "bai-toan-thuc-te"
-      },
-      {
-        "level": 2,
-        "text": "Lý thuyết đủ dùng",
-        "id": "ly-thuyet-du-dung"
-      },
-      {
-        "level": 2,
-        "text": "Thư viện sử dụng",
-        "id": "thu-vien-su-dung"
-      },
-      {
-        "level": 2,
-        "text": "Workflow thực tế",
-        "id": "workflow-thuc-te"
-      }
-    ],
-    "summary": [
-      {
-        "level": 2,
-        "text": "Tổng kết nhanh",
-        "id": "tong-ket-nhanh"
-      }
-    ],
-    "practice": [
-      {
-        "level": 2,
-        "text": "Giải thích code mẫu theo khối",
-        "id": "giai-thich-code-mau-theo-khoi"
-      },
-      {
-        "level": 2,
-        "text": "Đọc kết quả thực tế",
-        "id": "doc-ket-qua-thuc-te"
-      },
-      {
-        "level": 2,
-        "text": "AI Coding Practice",
-        "id": "ai-coding-practice"
-      },
-      {
-        "level": 2,
-        "text": "Ghi chú triển khai thực tế",
-        "id": "ghi-chu-trien-khai-thuc-te"
-      }
-    ],
-    "deep": [
-      {
-        "level": 2,
-        "text": "Kiến thức chuyên sâu (tùy chọn)",
-        "id": "kien-thuc-chuyen-sau-tuy-chon"
-      },
-      {
-        "level": 2,
-        "text": "Tài liệu chính thức và tham khảo",
-        "id": "tai-lieu-chinh-thuc-va-tham-khao"
-      }
-    ]
-  },
-  "readingStats": {
-    "quickWords": 757,
-    "summaryWords": 122,
-    "practiceWords": 515,
-    "deepWords": 305,
-    "defaultWords": 879,
-    "totalWords": 1699,
-    "quickMinutes": 6,
-    "practiceMinutes": 10,
-    "deepMinutes": 3
-  },
+  "format": "classic",
+  "body": "## Bài toán thực tế\n\nCùng một kiến trúc MLP trên dữ liệu 4 lớp lệch thang đo giữa các chiều (`0.2x` đến `5.0x`), `SGD` thuần loay hoay mãi chỉ đạt `82.50%` Validation Accuracy, còn `AdamW` dễ dàng lên tới `92.50% - 95.63%`. Thế nhưng nếu tăng learning rate lên `0.5`, cả `AdamW` cũng chao đảo với `val_loss` cao gấp 3 lần; ngược lại đặt `0.0001` thì sau 20 epochs mô hình vẫn mới chỉ học lẹt đẹt ở `63.13%`. Chưa kể việc phóng to `batch_size` từ 64 lên 256 nhưng giữ nguyên số epoch làm số bước cập nhật giảm đi 4 lần, hoặc gọi nhầm `scheduler.step()` ở mỗi batch thay vì cuối mỗi epoch làm learning rate sụt xuống đáy ngay đầu quá trình học. Bài học này giúp bạn chọn đúng bộ tối ưu, learning rate, batch size và lịch trình điều chỉnh LR.\n\n## Lý thuyết đủ dùng\n\n| Optimizer | Cơ chế chính | Mặc định nên dùng khi nào | Lưu ý quan trọng |\n| :--- | :--- | :--- | :--- |\n| `SGD` thuần | $\\theta \\leftarrow \\theta - \\eta g$ | Chỉ dùng dạy học / bài toán lồi đơn giản | Dao động mạnh trên thung lũng hẹp lệch thang đo |\n| `SGD(momentum=0.9)` | Tích lũy vận tốc trượt $v = \\beta v + g$ | Mạng CNN / ResNet thị giác máy tính (thường tổng quát hóa rất tốt) | Nhạy với chọn `lr` (thường `1e-2` tới `1e-1`) và cần scheduler |\n| `Adam` | Kết hợp Momentum bậc 1 + thích nghi bước nhảy theo bình phương gradient bậc 2 | Baseline nhanh | `weight_decay` trộn chung vào gradient thích nghi nên co trọng số kém đều |\n| `AdamW` | Tách rời co trọng số (**decoupled weight decay**) khỏi bước nhảy thích nghi của Adam | **Mặc định an toàn nhất** cho MLP, RNN, Transformer và fine-tuning | Thường dùng `lr` khoảng `1e-4` đến `5e-3`, `weight_decay=1e-2` |\n\nBa quy luật vận hành cần nhớ:\n- **Learning Rate ($\\eta$):** Siêu tham số quan trọng nhất. Quá cao gây nhảy vọt qua đáy (`val_loss=0.4784`); quá thấp làm mô hình lê bước chậm chạp (`val_loss=0.9704`); mức phù hợp đưa tới hội tụ nhanh và sâu (`val_loss=0.1495`).\n- **Batch Size vs Epoch vs Total Updates:** Một `epoch` là một lượt đi qua toàn bộ $N$ mẫu. Số bước cập nhật mỗi epoch là $\\lceil N / B \\rceil$. Giữ cố định 20 epochs nhưng tăng `batch_size` từ `16` lên `256` khiến tổng số lần gọi `optimizer.step()` giảm từ `600` xuống chỉ còn `40`.\n- **Learning Rate Scheduler (`LinearLR` + `CosineAnnealingLR`):** Giai đoạn đầu dùng **Warmup** (`LinearLR`) tăng nhẹ LR từ thấp lên đỉnh để tránh gradient đầu bất ổn phá vỡ trọng số, sau đó hạ dần mượt mà theo đường cong cos (`CosineAnnealingLR`) để hạ cánh chính xác vào cực tiểu. Phải khởi tạo `optimizer` và `scheduler` **bên ngoài** vòng lặp epoch và gọi `scheduler.step()` đúng đơn vị thiết kế (thường là cuối mỗi epoch).\n\n![Các bộ tối ưu hóa: Quỹ đạo thung lũng hẹp, AdamW tách rời Weight Decay và Warmup + Cosine LR](/diagrams/dl-10.svg)\n\n**Quan sát hình:** Ở bảng bên trái, `SGD` thuần bật qua bật lại hai thành dốc đứng của thung lũng hẹp hệt như quả bóng nảy, trong khi `Momentum` và `AdamW` triệt tiêu dao động ngang để tiến thẳng về đáy `(0, 0)`. Ở bảng bên phải, cấu hình `SequentialLR` nối `LinearLR` (warmup tăng tuyến tính trong vài epoch đầu) với `CosineAnnealingLR` (giảm đều về `eta_min`) để đạt điểm hội tụ thấp và ổn định nhất.\n\n## Thư viện sử dụng\n\n- `torch.optim`: Các bộ tối ưu `SGD` (có `momentum=0.9`), `Adam`, `AdamW` (decoupled weight decay).\n- `torch.optim.lr_scheduler`: Kết hợp `LinearLR`, `CosineAnnealingLR` bằng `SequentialLR` để điều phối lịch học tự động.\n- `matplotlib`: Theo dõi biểu đồ learning rate qua 30 epochs.\n\n## Workflow thực tế\n\n1. **Khởi đầu bằng `AdamW` làm mốc chuẩn:** Chọn `AdamW(model.parameters(), lr=3e-3, weight_decay=1e-2)` (hoặc `3e-4` cho mạng lớn/fine-tune) ngay ở vòng thử nghiệm đầu tiên.\n2. **Tìm learning rate trước, chọn batch size phù hợp RAM sau:** Quét nhanh 3 mốc LR (ví dụ `1e-2`, `3e-3`, `1e-4`) trên vài epoch. Khi tăng `batch_size`, nhớ cân nhắc tăng số epoch hoặc tăng nhẹ LR để giữ đủ tổng số bước cập nhật.\n3. **Ghép Warmup + Cosine Annealing cho lượt train chính:** Khởi tạo `optimizer` và `SequentialLR` đúng một lần trước vòng lặp `epoch`, đặt `scheduler.step()` ở cuối mỗi epoch (ngoài vòng `for bx, by in loader:`).\n\n## Tổng kết nhanh\n\n- `AdamW` là lựa chọn mặc định an toàn nhất cho phần lớn kiến trúc (MLP, RNN, Transformer) nhờ bước nhảy thích nghi và tách rời `weight_decay`.\n- `SGD + Momentum` đòi hỏi chỉnh learning rate kỹ hơn nhưng thường cho khả năng tổng quát hóa rất tốt trên CNN phân loại ảnh.\n- Tổng số lần cập nhật trọng số bằng $\\lceil N / B \\rceil \\times \\text{epochs}$; tăng `batch_size` giảm nhiễu gradient và giảm số lần update mỗi epoch, dễ gây chưa hội tụ nếu giữ nguyên `epochs`.\n- Luôn khởi tạo `optimizer` và `scheduler` bên ngoài vòng lặp epoch, và gọi `scheduler.step()` đúng một lần cuối mỗi epoch cho các lịch `T_max` tính theo epoch.\n\n## Giải thích code mẫu theo khối\n\n- **Khối `optimizers_comparison` (`make_anisotropic_dataset`, `compare_optimizers`):** Tạo bộ dữ liệu phân loại 4 lớp có thang đo các chiều chênh nhau từ `0.2x` đến `5.0x` (giả lập thung lũng hẹp), sau đó huấn luyện cùng MLP trên cùng seed `42` trong 25 epochs cho 4 cấu hình: `SGD`, `SGD+Momentum(0.9)`, `Adam` và `AdamW`, in kèm chuẩn trọng số $\\lVert \\theta \\rVert_2$.\n- **Khối `lr_and_batch_size_sweep` (`sweep_lr_and_batch_size`):** Phần một quét ba mức learning rate cực đại (`0.5`), vừa (`0.005`) và quá nhỏ (`0.0001`) với `AdamW` tại `batch_size=64`. Phần hai cố định `lr=5e-3`, `20 epochs` và quét `batch_size` qua `16`, `64`, `256` để đếm `total_updates`, `val_loss`, `val_acc` và thời gian CPU.\n- **Khối `lr_scheduler_warmup_cosine` (`demonstrate_lr_scheduler`):** Dùng `SequentialLR` ghép 5 epoch `LinearLR(start_factor=0.1)` và 25 epoch `CosineAnnealingLR(eta_min=1e-4)`, in giá trị learning rate ở các mốc `[ep1, ep5, ep15, ep30]`, kết quả Validation cuối cùng và vẽ đường cong LR ở chế độ non-GUI.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-10.py` trên CPU:\n\n```text\n=== 1. So sánh SGD, Momentum, Adam và AdamW trên dữ liệu lệch thang đo ===\n  SGD(lr=0.02)              | val_loss=0.4761 | val_acc=0.8250 | ||theta||_2=5.67\n  SGD+Mom(0.9)              | val_loss=0.1982 | val_acc=0.9312 | ||theta||_2=6.91\n  Adam(lr=5e-3, wd=0.02)    | val_loss=0.2173 | val_acc=0.9250 | ||theta||_2=4.46\n  AdamW(lr=5e-3, wd=0.02)   | val_loss=0.1921 | val_acc=0.9250 | ||theta||_2=7.81\n\n=== 2. Khảo sát Learning Rate và Batch Size (20 epochs) ===\n[Learning Rate sweep với AdamW, batch_size=64]\n  lr=0.5     | val_loss=0.4784 | val_acc=0.9187\n  lr=0.005   | val_loss=0.1495 | val_acc=0.9500\n  lr=0.0001  | val_loss=0.9704 | val_acc=0.6313\n[Batch Size sweep với AdamW lr=5e-3, 20 epochs]\n  batch_size=16  | total_updates=600  | val_loss=0.1786 | val_acc=0.9375 | time=0.569s\n  batch_size=64  | total_updates=160  | val_loss=0.1495 | val_acc=0.9500 | time=0.180s\n  batch_size=256 | total_updates=40   | val_loss=0.2023 | val_acc=0.9438 | time=0.094s\n\n=== 3. Warmup + CosineAnnealingLR qua SequentialLR (30 epochs) ===\nLR các mốc [ep1, ep5, ep15, ep30]: [0.001, 0.0082, 0.00716, 0.00014]\nKết quả cuối epoch 30: val_loss=0.1530 | val_acc=0.9563\n```\n\nPhân tích ba bảng số liệu:\n1. Trên dữ liệu lệch thang đo, `SGD` thuần kẹt ở `val_acc=0.8250`, nhưng chỉ cần bật `momentum=0.9` hay chuyển sang `AdamW` lập tức hạ `val_loss` xuống `0.1921-0.1982` (`val_acc` vượt `92.5%-93.1%`).\n2. `lr=0.005` cân bằng tối ưu (`val_loss=0.1495`, `val_acc=0.9500`), còn `lr=0.5` rung lắc (`0.4784`) và `lr=0.0001` hầu như chưa học xong (`0.9704`, `63.13%`). Khi nâng `batch_size=256`, thời gian giảm nhanh xuống `0.094s` nhưng tổng update giảm còn `40` nên `val_loss` cao hơn (`0.2023`) so với `batch_size=64` (`0.1495`).\n3. Kết hợp `Warmup + CosineAnnealingLR` đẩy độ chính xác cuối lên mức cao nhất `95.63%`, với LR tăng êm từ `0.001` lên `0.0082` rồi hạ mượt về `0.00014`.\n\n## AI Coding Practice\n\nKhi nhờ AI thiết lập bộ tối ưu và lịch học LR trong PyTorch, hãy chỉ định rõ vị trí đặt scheduler và loại optimizer:\n\n```text\nHãy viết cấu hình tối ưu hóa cho mạng PyTorch huấn luyện 30 epochs với DataLoader (batch_size=64):\n1. Dùng torch.optim.AdamW với lr=0.01, weight_decay=0.02 (tạo MỘT LẦN bên ngoài vòng lặp epoch).\n2. Thiết lập SequentialLR gồm 5 epochs LinearLR warmup (start_factor=0.1) và 25 epochs CosineAnnealingLR (eta_min=1e-4).\n3. Đặt scheduler.step() ĐÚNG 1 LẦN ở cuối mỗi epoch (ngoài vòng lặp mini-batch).\n4. In ra learning rate hiện tại từ optimizer.param_groups[0]['lr'] cùng train_loss và val_loss sau mỗi epoch.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `optimizer` và `scheduler` có nằm hoàn toàn ngoài vòng lặp `for epoch in ...` để không bị reset trạng thái momentum không?\n- [ ] Nếu `CosineAnnealingLR` đặt `T_max = epochs - warmup_epochs`, `scheduler.step()` có gọi ở cuối mỗi **epoch** thay vì cuối mỗi batch không?\n- [ ] Tổng số `total_iters` của `LinearLR` có khớp giá trị `milestones=[warmup_epochs]` trong `SequentialLR` không?\n- [ ] Với CNN / MLP thông thường, có ưu tiên `AdamW` (thay vì `Adam` khi bật `weight_decay` lớn) không?\n\n## Ghi chú triển khai thực tế\n\n- **Tỷ lệ Warmup hợp lý:** Thường đặt Warmup khoảng 5% đến 10% tổng số epoch (hoặc 500 đến 2,000 steps đầu ở các bài toán NLP/Transformer lớn) để thống kê bậc 2 (`v_t`) của AdamW ổn định trước khi bước đi quãng dài.\n- **Đừng quên `param_groups` không cần weight decay:** Khi triển khai chuyên nghiệp (xem kỹ ở bài `dl-12`), các tham số `bias` và tham số scale/shift của `BatchNorm`/`LayerNorm` thường được đặt `weight_decay=0.0`, chỉ áp `weight_decay` cho ma trận trọng số 2D trở lên.\n- **Khi đổi sang `ReduceLROnPlateau`:** Khác với `CosineAnnealingLR`, `ReduceLROnPlateau` cần truyền thước đo kiểm chứng `scheduler.step(val_loss)` sau bước `evaluate()` mỗi epoch.",
+  "extra": "## Kiến thức chuyên sâu (tùy chọn)\n\nVề toán học tối ưu, **SGD với Momentum** cập nhật theo vận tốc trung bình động mũ $v_t = \\beta v_{t-1} + g_t$ và $\\theta_t = \\theta_{t-1} - \\eta v_t$, đóng vai trò bộ lọc thông thấp triệt tiêu các thành phần gradient dao động đổi dấu liên tục trên phương dốc hẹp nhưng khuếch đại chuyển động đều dọc theo thung lũng thoai.\n\nTuy nhiên, trên nhiều bài toán có các chiều đặc trưng thưa hoặc độ dốc lệch hàng trăm lần (như Embedding NLP hay bảng chưa chuẩn hóa đều), **Adam** tiến xa hơn bằng cách duy trì đồng thời ước lượng moment bậc nhất $m_t$ và moment bậc hai không tâm $v_t$ (kèm hiệu chỉnh độ chệch khởi đầu tại $0$):\n\n$$\n\\hat{m}_t = \\frac{m_t}{1 - \\beta_1^t}, \\qquad \\hat{v}_t = \\frac{v_t}{1 - \\beta_2^t}, \\qquad \\theta_t^{\\text{AdamW}} = \\theta_{t-1} - \\eta \\left(\\frac{\\hat{m}_t}{\\sqrt{\\hat{v}_t} + \\epsilon} + \\lambda \\theta_{t-1}\\right)\n$$\n\nĐiểm tinh tế quyết định chất lượng của **AdamW** (Loshchilov & Hutter, 2019) nằm ở số hạng $+\\lambda \\theta_{t-1}$ đặt **bên ngoài** phép chia cho $\\sqrt{\\hat{v}_t}$. Trong `Adam` cũ, $\\lambda \\theta_{t-1}$ bị cộng vào $g_t$ nên sau đó bị chia cho $\\sqrt{\\hat{v}_t}$: trọng số có lịch sử gradient lớn bị chia nhỏ nên **không được co đủ mạnh** như khi dùng $L_2$ thực sự. Việc tách riêng bước co trọng số khôi phục tính nhất quán của điều chuẩn trên toàn mạng và cải thiện đáng kể độ tổng quát hóa.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *torch.optim & Learning Rate Schedulers (`AdamW`, `SequentialLR`, `CosineAnnealingLR`)*, https://pytorch.org/docs/stable/optim.html.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Chương 12: Optimization Algorithms - Momentum, Adam & Learning Rate Scheduling), https://d2l.ai/chapter_optimization/index.html.\n- Ilya Loshchilov & Frank Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*, ICLR 2019, https://arxiv.org/abs/1711.05101.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Bài toán thực tế",
+      "id": "bai-toan-thuc-te"
+    },
+    {
+      "level": 2,
+      "text": "Lý thuyết đủ dùng",
+      "id": "ly-thuyet-du-dung"
+    },
+    {
+      "level": 2,
+      "text": "Thư viện sử dụng",
+      "id": "thu-vien-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Workflow thực tế",
+      "id": "workflow-thuc-te"
+    },
+    {
+      "level": 2,
+      "text": "Tổng kết nhanh",
+      "id": "tong-ket-nhanh"
+    },
+    {
+      "level": 2,
+      "text": "Giải thích code mẫu theo khối",
+      "id": "giai-thich-code-mau-theo-khoi"
+    },
+    {
+      "level": 2,
+      "text": "Đọc kết quả thực tế",
+      "id": "doc-ket-qua-thuc-te"
+    },
+    {
+      "level": 2,
+      "text": "AI Coding Practice",
+      "id": "ai-coding-practice"
+    },
+    {
+      "level": 2,
+      "text": "Ghi chú triển khai thực tế",
+      "id": "ghi-chu-trien-khai-thuc-te"
+    }
+  ],
+  "extraHeadings": [
+    {
+      "level": 2,
+      "text": "Kiến thức chuyên sâu (tùy chọn)",
+      "id": "kien-thuc-chuyen-sau-tuy-chon"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu chính thức và tham khảo",
+      "id": "tai-lieu-chinh-thuc-va-tham-khao"
+    }
+  ],
+  "readingMinutes": 9,
   "diagramUrl": "diagrams/dl-10.svg",
   "quizzes": [
     {

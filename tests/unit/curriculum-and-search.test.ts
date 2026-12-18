@@ -8,15 +8,15 @@ import generatedSearchIndex from '../../src/generated/search-index.json';
 import type { QuizQuestion, SearchIndexEntry } from '../../src/types/curriculum';
 
 describe('Curriculum structure, accent-insensitive search, library search, and quiz grading', () => {
-  it('contains 14 modules and 109 lessons (89 mandatory + 20 supplementary) with unique IDs and valid DAG', () => {
-    expect(curriculum.courses).toHaveLength(14);
-    expect(curriculum.lessons.length).toBeGreaterThanOrEqual(109);
+  it('contains 15 courses (Xử lý ảnh + 14 modules) and 112 lessons (92 mandatory + 20 supplementary) with unique IDs and valid DAG', () => {
+    expect(curriculum.courses).toHaveLength(15);
+    expect(curriculum.lessons.length).toBeGreaterThanOrEqual(112);
 
     const ids = new Set(curriculum.lessons.map((l) => l.id));
     expect(ids.size).toBe(curriculum.lessons.length);
 
     const mandatoryTotal = curriculum.lessons.filter((l) => !l.isSupplementary).length;
-    expect(mandatoryTotal).toBe(89);
+    expect(mandatoryTotal).toBe(92);
 
     for (const c of curriculum.courses) {
       const actualMandatory = curriculum.lessons.filter(
@@ -71,7 +71,7 @@ describe('Curriculum structure, accent-insensitive search, library search, and q
     expect(searchLibraries(libs, 'du lieu bang').length).toBeGreaterThan(0);
   });
 
-  it('has balanced quiz answer-index distribution across all 14 modules without position bias', () => {
+  it('has balanced quiz answer-index distribution across all courses without position bias', () => {
     for (const course of curriculum.courses) {
       const dir = path.join(process.cwd(), 'exercises', course.id);
       const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));

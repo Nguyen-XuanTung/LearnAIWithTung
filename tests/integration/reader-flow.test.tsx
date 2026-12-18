@@ -13,7 +13,7 @@ import { ProjectsPage } from '../../src/features/hubs/ProjectsPage';
 import { progressRepo } from '../../src/storage/progressRepository';
 import type { CodingExercise, QuizQuestion } from '../../src/types/curriculum';
 
-describe('QuizPanel, ExercisePanel, LessonReader v2, and Applied AI Hubs integration', () => {
+describe('QuizPanel, ExercisePanel, single-flow LessonReader, and Applied AI Hubs integration', () => {
   it('submits quiz, shows explanation, and suggests completion', () => {
     const onSubmitted = vi.fn();
     const onMark = vi.fn();
@@ -90,10 +90,8 @@ describe('QuizPanel, ExercisePanel, LessonReader v2, and Applied AI Hubs integra
       </MemoryRouter>,
     );
 
-    expect(
-      await screen.findByRole('heading', { name: /Hồi quy tuyến tính/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'pandas' })).toHaveAttribute(
+    expect(screen.getByRole('heading', { level: 1, name: /Hồi quy tuyến tính/i })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'pandas' })).toHaveAttribute(
       'href',
       '/libraries?q=pandas',
     );
@@ -170,68 +168,56 @@ describe('QuizPanel, ExercisePanel, LessonReader v2, and Applied AI Hubs integra
     expect(saved[0]?.content).toBe('Ghi chú đã lưu từ trước');
   });
 
-  it('switches 3 v2 learning modes, lazily mounts Chuyên sâu DOM, updates TOC, and defaults code panel to first snippet', async () => {
+  it('renders a classic lesson as one flow with further reading folded and code defaulting to the first snippet', async () => {
     Element.prototype.scrollIntoView = vi.fn();
     const { container } = render(
       <MemoryRouter initialEntries={['/lesson/fnd-01']}>
         <Routes>
           <Route path="/lesson/:lessonId" element={<LessonReaderPage />} />
-          <Route path="/" element={<div>Dashboard Fallback</div>} />
         </Routes>
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole('heading', { name: /Python thực dụng cho AI/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /Python thực dụng cho AI/i })).toBeInTheDocument();
+    // Main body and practice now live in the same flow, with no mode tabs.
+    expect(await screen.findByRole('heading', { level: 2, name: /Tổng kết nhanh/i })).toBeInTheDocument();
+    expect(screen.queryByRole('tablist', { name: /Chế độ học bài/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /Giải thích code mẫu theo khối/i })).toBeInTheDocument();
 
-    const quickTab = screen.getByRole('tab', { name: /Học nhanh/i });
-    const practiceTab = screen.getByRole('tab', { name: /Thực hành/i });
-    const deepTab = screen.getByRole('tab', { name: /Chuyên sâu/i });
-    expect(quickTab).toHaveAttribute('aria-selected', 'true');
-    expect(practiceTab).toHaveAttribute('aria-selected', 'false');
-    expect(await screen.findByRole('heading', { name: /Tổng kết nhanh/i })).toBeInTheDocument();
-
-    const tocAside = container.querySelector('aside');
-    expect(tocAside?.textContent).toContain('Tổng kết nhanh');
-    expect(screen.queryByRole('heading', { name: /Giải thích code mẫu theo khối/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /Tài liệu chính thức/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Mở chế độ Chuyên sâu/i })).toBeInTheDocument();
+    // The old deep tier is folded into "Đọc thêm" and kept out of the table of contents.
+    const more = Array.from(container.querySelectorAll('details')).find((d) =>
+      d.querySelector('summary')?.textContent?.includes('Đọc thêm'),
+    );
+    expect(more).toBeDefined();
+    expect(more?.open).toBe(false);
+    expect(more?.textContent).toContain('Tài liệu chính thức');
+    const toc = container.querySelector('aside[aria-label="Mục lục bài"]');
+    expect(toc?.textContent).toContain('Tổng kết nhanh');
+    expect(toc?.textContent).not.toContain('Tài liệu chính thức');
 
     const firstSnippetTab = await screen.findByRole('tab', {
       name: /Tiền xử lý dữ liệu bằng function và comprehension/i,
     });
     expect(firstSnippetTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /Toàn bộ \(fnd-01\.py\)/i })).toHaveAttribute(
-      'aria-selected',
-      'false',
+    expect(screen.getByRole('tab', { name: /Toàn bộ \(fnd-01\.py\)/i })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('renders a lecture lesson with verified output blocks, folded solutions and the progress footer', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const { container } = render(
+      <MemoryRouter initialEntries={['/lesson/ml-07']}>
+        <Routes>
+          <Route path="/lesson/:lessonId" element={<LessonReaderPage />} />
+        </Routes>
+      </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Mở chế độ Thực hành/i }));
-    expect(practiceTab).toHaveAttribute('aria-selected', 'true');
-    expect(
-      await screen.findByRole('heading', { name: /Giải thích code mẫu theo khối/i }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { name: /Tổng kết nhanh/i })).toHaveLength(1);
-    const deepToggle = container.querySelector(
-      '#deep-dive-section button[aria-expanded]',
-    ) as HTMLButtonElement | null;
-    expect(deepToggle).not.toBeNull();
-    expect(deepToggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('heading', { name: /Tài liệu chính thức/i })).not.toBeInTheDocument();
-
-    fireEvent.click(deepToggle!);
-    expect(deepToggle).toHaveAttribute('aria-expanded', 'true');
-    expect(
-      await screen.findByRole('heading', { name: /Tài liệu chính thức/i }),
-    ).toBeInTheDocument();
-    expect(tocAside?.textContent).toContain('Tài liệu chính thức');
-
-    fireEvent.click(deepTab);
-    expect(deepTab).toHaveAttribute('aria-selected', 'true');
-    expect(tocAside?.textContent).toContain('Tài liệu chính thức');
-    fireEvent.click(quickTab);
-    expect(quickTab).toHaveAttribute('aria-selected', 'true');
-    expect(tocAside?.textContent).toContain('Tổng kết nhanh');
-    expect(tocAside?.textContent).not.toContain('Tài liệu chính thức');
+    expect(screen.getByRole('heading', { level: 1, name: /K-Nearest Neighbors/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: /Tính tay với sáu sinh viên/i })).toBeInTheDocument();
+    expect(container.querySelectorAll('.output-block').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('details.solution').length).toBeGreaterThanOrEqual(4);
+    expect(screen.getByRole('button', { name: /Đánh dấu đã học/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Bài sau/i })).toBeInTheDocument();
   });
 
   it('smoke renders all 5 Applied AI Hub pages cleanly', async () => {

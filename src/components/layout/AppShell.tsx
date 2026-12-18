@@ -1,70 +1,61 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import {
-  Bookmark,
-  BookOpen,
-  Bug,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Circle,
-  Code2,
-  Compass,
-  DatabaseBackup,
-  Eye,
-  EyeOff,
-  FileText,
-  FlaskConical,
-  FolderKanban,
-  Layers,
-  Menu,
-  Monitor,
-  Moon,
-  Search,
-  Sigma,
-  Sun,
-  X,
-} from 'lucide-react';
-import { curriculum } from '../../lib/contentLoader';
+import { Menu, Monitor, Moon, Search, Sun, X } from 'lucide-react';
 import { db } from '../../storage/db';
 import { progressRepo } from '../../storage/progressRepository';
-import type { CourseMeta } from '../../types/curriculum';
 import type { ThemePreference } from '../../types/progress';
 
 interface AppShellProps {
   children: React.ReactNode;
 }
 
-const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 whitespace-nowrap transition ${
-    isActive
-      ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
-  }`;
+const MORE_GROUPS: { title: string; links: { to: string; label: string }[] }[] = [
+  {
+    title: 'Của bạn',
+    links: [
+      { to: '/review', label: 'Ôn tập, ghi chú và bài đã lưu' },
+      { to: '/backup', label: 'Sao lưu tiến độ' },
+    ],
+  },
+  {
+    title: 'Tra cứu',
+    links: [
+      { to: '/formulas', label: 'Công thức' },
+      { to: '/glossary', label: 'Từ điển thuật ngữ' },
+      { to: '/algorithms', label: 'Thuật toán' },
+      { to: '/assessments', label: 'Kiểm tra tổng hợp' },
+    ],
+  },
+  {
+    title: 'Thực hành',
+    links: [
+      { to: '/libraries', label: 'Thư viện Python' },
+      { to: '/model-selector', label: 'Chọn mô hình' },
+      { to: '/code-reading', label: 'Đọc code' },
+      { to: '/debugging', label: 'Gỡ lỗi' },
+      { to: '/projects', label: 'Dự án' },
+    ],
+  },
+];
+
+const THEME_LABEL: Record<ThemePreference, string> = { light: 'Sáng', dark: 'Tối', system: 'Theo máy' };
+
+/** Pages that lay out their own width; everything else gets a comfortable column. */
+const OWN_LAYOUT = /^\/($|lesson\/|course\/)/;
 
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [expandedCourses, setExpandedCourses] = useState<Record<string, boolean>>({
-    'python-practical': true,
-    'data-science': true,
-    'ml-fundamentals': true,
-  });
-
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const prefs = useLiveQuery(() => db.preferences.get('default'), []);
-  const allProgress = useLiveQuery(() => db.lessonProgress.toArray(), []);
-  const bookmarks = useLiveQuery(() => db.bookmarks.toArray(), []);
 
   const theme: ThemePreference = prefs?.theme ?? 'system';
-  const focusMode = prefs?.focusMode ?? false;
   const fontSizePx = prefs?.fontSizePx ?? 17;
 
   useEffect(() => {
     const root = document.documentElement;
-    const apply = (mode: 'light' | 'dark') => {
-      root.classList.toggle('dark', mode === 'dark');
-    };
+    const apply = (mode: 'light' | 'dark') => root.classList.toggle('dark', mode === 'dark');
     if (theme === 'system') {
       const mql = window.matchMedia('(prefers-color-scheme: dark)');
       apply(mql.matches ? 'dark' : 'light');
@@ -81,38 +72,26 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   }, [fontSizePx]);
 
   useEffect(() => {
-    const match = location.pathname.match(/^\/lesson\/([^/]+)/);
-    if (match) {
-      const lesson = curriculum.lessons.find((l) => l.id === match[1] || l.slug === match[1]);
-      if (lesson) {
-        setExpandedCourses((c) => ({ ...c, [lesson.course]: true }));
-      }
-    }
-    setMobileMenuOpen(false);
+    setMoreOpen(false);
+    // A new page starts at the top; the lesson reader handles its own resume note.
+    window.scrollTo({ top: 0 });
   }, [location.pathname]);
 
-  const progressMap = useMemo(
-    () => new Map((allProgress ?? []).map((p) => [p.lessonId, p])),
-    [allProgress],
-  );
-  const bookmarkedLessonIds = useMemo(
-    () => new Set((bookmarks ?? []).filter((b) => b.kind === 'lesson').map((b) => b.lessonId)),
-    [bookmarks],
-  );
-
-  const stageGroups = useMemo(() => {
-    const map = new Map<number, { stage: number; stageTitle: string; courses: CourseMeta[] }>();
-    const sorted = [...curriculum.courses].sort((a, b) => a.order - b.order);
-    for (const c of sorted) {
-      const existing = map.get(c.stage);
-      if (existing) {
-        existing.courses.push(c);
-      } else {
-        map.set(c.stage, { stage: c.stage, stageTitle: c.stageTitle, courses: [c] });
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => a.stage - b.stage);
-  }, []);
+  useEffect(() => {
+    if (!moreOpen) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    const onDown = (e: PointerEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onDown);
+    };
+  }, [moreOpen]);
 
   const cycleTheme = () => {
     const order: ThemePreference[] = ['light', 'dark', 'system'];
@@ -125,282 +104,141 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     void progressRepo.updatePreferences({ fontSizePx: next });
   };
 
-  const sidebarContent = (
-    <div className="space-y-4 text-xs">
-      <p className="px-2 text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] m-0">
-        Lộ trình {curriculum.courses.length} module thực hành
-      </p>
-
-      {stageGroups.map((group) => (
-        <div key={group.stage} className="space-y-1.5">
-          <p className="px-2 pt-1 text-[11px] font-semibold text-[var(--accent)] m-0">
-            {group.stageTitle}
-          </p>
-          {group.courses.map((course) => {
-            const lessons = curriculum.lessons
-              .filter((l) => l.course === course.id)
-              .sort((a, b) => a.order - b.order);
-            const mandatoryLessons = lessons.filter((l) => !l.isSupplementary);
-            const doneMandatory = mandatoryLessons.filter(
-              (l) => progressMap.get(l.id)?.completionState === 'COMPLETED',
-            ).length;
-            const isOpen = Boolean(expandedCourses[course.id]);
-
-            return (
-              <div
-                key={course.id}
-                className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)]"
-              >
-                <button
-                  type="button"
-                  onClick={() => setExpandedCourses((c) => ({ ...c, [course.id]: !isOpen }))}
-                  aria-expanded={isOpen}
-                  className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left font-semibold hover:bg-[var(--bg-subtle)] rounded-lg"
-                >
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    {isOpen ? (
-                      <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                    )}
-                    <span className="truncate">{course.shortTitle}</span>
-                  </span>
-                  <span
-                    title={`${doneMandatory} trên ${course.mandatoryCount} bài cốt lõi`}
-                    className="font-mono text-[11px] text-[var(--text-muted)] shrink-0"
-                  >
-                    {doneMandatory}/{course.mandatoryCount}
-                  </span>
-                </button>
-
-                {isOpen && (
-                  <ul className="space-y-0.5 px-2 pb-2 m-0 list-none">
-                    {lessons.map((l) => {
-                      const st = progressMap.get(l.id)?.completionState;
-                      const isActive = location.pathname === `/lesson/${l.id}`;
-                      const isBm = bookmarkedLessonIds.has(l.id);
-
-                      return (
-                        <li key={l.id}>
-                          <Link
-                            to={`/lesson/${l.id}`}
-                            className={`flex items-center justify-between gap-1.5 rounded-md px-2 py-1.5 transition ${
-                              isActive
-                                ? 'bg-[var(--accent)] text-white font-medium'
-                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
-                            }`}
-                          >
-                            <span className="flex items-center gap-1.5 min-w-0">
-                              {st === 'COMPLETED' ? (
-                                <CheckCircle2
-                                  className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-white' : 'text-[var(--success)]'}`}
-                                />
-                              ) : (
-                                <Circle className="h-3 w-3 shrink-0 opacity-60" />
-                              )}
-                              <span className="truncate">{l.title}</span>
-                            </span>
-                            <span className="flex items-center gap-1 shrink-0">
-                              {l.isSupplementary && (
-                                <span
-                                  className={`rounded px-1 py-0.5 text-[10px] font-medium ${
-                                    isActive
-                                      ? 'bg-white/20 text-white'
-                                      : 'bg-[var(--warning-soft)] text-[var(--warning)]'
-                                  }`}
-                                >
-                                  Tùy chọn
-                                </span>
-                              )}
-                              {isBm && <Bookmark className="h-3 w-3 shrink-0 opacity-80" />}
-                            </span>
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      ))}
-
-      {curriculum.plannedRoadmap.length > 0 && (
-        <div className="rounded-lg border border-dashed border-[var(--border-color)] p-3 text-[11px] text-[var(--text-muted)]">
-          <p className="font-semibold text-[var(--text-secondary)] m-0 mb-1">Chủ đề mở rộng</p>
-          <ul className="m-0 pl-4 space-y-0.5">
-            {curriculum.plannedRoadmap.map((r) => (
-              <li key={r.id}>{r.title}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
+  const ownLayout = OWN_LAYOUT.test(location.pathname);
+  const iconBtn =
+    'inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]';
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-[var(--border-color)] bg-[var(--bg-surface)]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 sm:px-5 h-14">
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              aria-label="Mở menu điều hướng"
-              className="lg:hidden rounded-md border border-[var(--border-color)] p-1.5"
-            >
-              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            </button>
-            <Link
-              to="/"
-              className="font-extrabold text-sm sm:text-base tracking-tight text-[var(--text-primary)] truncate"
-            >
-              Học AI cùng Tùng
-            </Link>
-          </div>
+    <div className="flex min-h-screen flex-col">
+      <a
+        href="#noi-dung"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-[var(--bg-surface)] focus:px-3 focus:py-2"
+      >
+        Bỏ qua thanh điều hướng
+      </a>
+      <header className="sticky top-0 z-40 h-[var(--header-h)] border-b border-[var(--border-color)] bg-[color-mix(in_srgb,var(--bg-page)_88%,transparent)] backdrop-blur-md">
+        <div className="mx-auto flex h-full max-w-[88rem] items-center gap-1 px-3 sm:px-6 xl:px-8">
+          <Link to="/" className="mr-auto flex items-baseline gap-2 px-2 text-[var(--text-primary)]">
+            <span className="text-[1.02rem] font-bold tracking-[-0.01em]">Học AI cùng Tùng</span>
+          </Link>
 
-          <nav aria-label="Hubs thực hành" className="hidden lg:flex items-center gap-0.5 text-xs font-medium">
-            <NavLink to="/libraries" className={navLinkClass}>
-              <Layers className="h-3.5 w-3.5" />
-              Thư viện
+          <nav aria-label="Điều hướng chính" className="hidden items-center sm:flex">
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) =>
+                `rounded-full px-3.5 py-1.5 text-[0.88rem] font-medium transition-colors ${
+                  isActive ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`
+              }
+            >
+              Môn học
             </NavLink>
-            <NavLink to="/model-selector" className={navLinkClass}>
-              <Compass className="h-3.5 w-3.5" />
-              Chọn mô hình
-            </NavLink>
-            <NavLink to="/code-reading" className={navLinkClass}>
-              <Code2 className="h-3.5 w-3.5" />
-              Đọc code
-            </NavLink>
-            <NavLink to="/debugging" className={navLinkClass}>
-              <Bug className="h-3.5 w-3.5" />
-              Debug
-            </NavLink>
-            <NavLink to="/projects" className={navLinkClass}>
-              <FolderKanban className="h-3.5 w-3.5" />
-              Dự án
-            </NavLink>
-            <NavLink to="/search" className={navLinkClass}>
-              <Search className="h-3.5 w-3.5" />
-              Tìm kiếm
+            <NavLink
+              to="/review"
+              className={({ isActive }) =>
+                `rounded-full px-3.5 py-1.5 text-[0.88rem] font-medium transition-colors ${
+                  isActive ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`
+              }
+            >
+              Ôn tập
             </NavLink>
           </nav>
 
-          <div className="flex items-center gap-1.5 text-xs shrink-0">
-            <div className="hidden sm:flex items-center rounded-md border border-[var(--border-color)]">
-              <button
-                type="button"
-                onClick={() => adjustFontSize(-1)}
-                aria-label="Giảm cỡ chữ"
-                className="px-2 py-1 hover:bg-[var(--bg-subtle)]"
-              >
-                A-
-              </button>
-              <button
-                type="button"
-                onClick={() => adjustFontSize(1)}
-                aria-label="Tăng cỡ chữ"
-                className="px-2 py-1 border-l border-[var(--border-color)] hover:bg-[var(--bg-subtle)]"
-              >
-                A+
-              </button>
-            </div>
+          <Link to="/search" className={iconBtn} aria-label="Tìm kiếm" title="Tìm kiếm">
+            <Search className="h-[1.1rem] w-[1.1rem]" />
+          </Link>
+          <button
+            type="button"
+            onClick={cycleTheme}
+            className={iconBtn}
+            aria-label={`Giao diện: ${THEME_LABEL[theme]}. Bấm để đổi`}
+            title={`Giao diện: ${THEME_LABEL[theme]}`}
+          >
+            {theme === 'dark' ? (
+              <Moon className="h-[1.1rem] w-[1.1rem]" />
+            ) : theme === 'light' ? (
+              <Sun className="h-[1.1rem] w-[1.1rem]" />
+            ) : (
+              <Monitor className="h-[1.1rem] w-[1.1rem]" />
+            )}
+          </button>
+
+          <div ref={moreRef} className="relative">
             <button
               type="button"
-              onClick={() => void progressRepo.updatePreferences({ focusMode: !focusMode })}
-              title="Chế độ tập trung"
-              className="hidden lg:inline-flex items-center gap-1 rounded-md border border-[var(--border-color)] px-2.5 py-1.5 hover:bg-[var(--bg-subtle)]"
+              onClick={() => setMoreOpen((v) => !v)}
+              className={iconBtn}
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              aria-label="Thêm"
+              title="Thêm"
             >
-              {focusMode ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-              <span>{focusMode ? 'Hiện menu' : 'Tập trung'}</span>
+              {moreOpen ? <X className="h-[1.1rem] w-[1.1rem]" /> : <Menu className="h-[1.1rem] w-[1.1rem]" />}
             </button>
-            <button
-              type="button"
-              onClick={cycleTheme}
-              aria-label={`Đổi giao diện (hiện tại: ${theme})`}
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-color)] px-2.5 py-1.5 hover:bg-[var(--bg-subtle)]"
-            >
-              {theme === 'dark' ? (
-                <Moon className="h-3.5 w-3.5" />
-              ) : theme === 'light' ? (
-                <Sun className="h-3.5 w-3.5" />
-              ) : (
-                <Monitor className="h-3.5 w-3.5" />
-              )}
-              <span className="hidden sm:inline capitalize">{theme}</span>
-            </button>
+            {moreOpen && (
+              <div className="fixed inset-x-0 top-[var(--header-h)] max-h-[calc(100vh-var(--header-h))] overflow-y-auto border-b border-[var(--border-color)] bg-[var(--bg-surface)] px-5 pb-6 pt-4 shadow-[0_12px_32px_rgb(0_0_0/0.10)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+0.5rem)] sm:w-[19rem] sm:rounded-xl sm:border sm:px-2 sm:pb-2 sm:pt-2">
+                <div className="mb-2 flex items-center justify-between rounded-lg px-3 py-2 sm:bg-[var(--bg-subtle)]">
+                  <span className="text-[0.85rem] text-[var(--text-secondary)]">Cỡ chữ bài học</span>
+                  <span className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => adjustFontSize(-1)}
+                      disabled={fontSizePx <= 14}
+                      aria-label="Giảm cỡ chữ"
+                      className="h-8 w-8 rounded-full text-[0.8rem] font-semibold hover:bg-[var(--bg-surface)] disabled:opacity-40"
+                    >
+                      A
+                    </button>
+                    <span className="w-7 text-center text-[0.8rem] tabular-nums text-[var(--text-muted)]">{fontSizePx}</span>
+                    <button
+                      type="button"
+                      onClick={() => adjustFontSize(1)}
+                      disabled={fontSizePx >= 21}
+                      aria-label="Tăng cỡ chữ"
+                      className="h-8 w-8 rounded-full text-[1.05rem] font-semibold hover:bg-[var(--bg-surface)] disabled:opacity-40"
+                    >
+                      A
+                    </button>
+                  </span>
+                </div>
+                <nav aria-label="Các trang khác">
+                  {MORE_GROUPS.map((g) => (
+                    <div key={g.title} className="mt-3 first:mt-1">
+                      <p className="m-0 px-3 pb-1 text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                        {g.title}
+                      </p>
+                      <ul className="m-0 list-none p-0">
+                        {g.links.map((l) => (
+                          <li key={l.to}>
+                            <NavLink
+                              to={l.to}
+                              className={({ isActive }) =>
+                                `block rounded-lg px-3 py-2 text-[0.9rem] transition-colors ${
+                                  isActive
+                                    ? 'bg-[var(--accent-soft)] font-medium text-[var(--accent)]'
+                                    : 'text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
+                                }`
+                              }
+                            >
+                              {l.label}
+                            </NavLink>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </nav>
+              </div>
+            )}
           </div>
         </div>
-
-        <nav
-          aria-label="Tra cứu và ôn tập"
-          className="hidden lg:block border-t border-[var(--border-color)]/70 bg-[var(--bg-subtle)]/40"
-        >
-          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-5 py-1 text-[11px] font-medium">
-            <div className="flex items-center gap-1">
-              <NavLink to="/algorithms" className={navLinkClass}>
-                <FlaskConical className="h-3 w-3" />
-                Thuật toán
-              </NavLink>
-              <NavLink to="/formulas" className={navLinkClass}>
-                <Sigma className="h-3 w-3" />
-                Công thức
-              </NavLink>
-              <NavLink to="/glossary" className={navLinkClass}>
-                <BookOpen className="h-3 w-3" />
-                Từ điển
-              </NavLink>
-              <NavLink to="/assessments" className={navLinkClass}>
-                <CheckCircle2 className="h-3 w-3" />
-                Kiểm tra tổng hợp
-              </NavLink>
-            </div>
-            <div className="flex items-center gap-1">
-              <NavLink to="/review" className={navLinkClass}>
-                <FileText className="h-3 w-3" />
-                Ôn tập &amp; Ghi chú
-              </NavLink>
-              <NavLink to="/backup" className={navLinkClass}>
-                <DatabaseBackup className="h-3 w-3" />
-                Sao lưu
-              </NavLink>
-            </div>
-          </div>
-        </nav>
       </header>
 
-      {mobileMenuOpen && (
-        <div className="lg:hidden sticky top-14 z-20 max-h-[calc(100vh-3.5rem)] overflow-y-auto border-b border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-4">
-          <div className="flex flex-wrap gap-2 text-xs font-medium">
-            <Link to="/libraries" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Thư viện</Link>
-            <Link to="/model-selector" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Chọn mô hình</Link>
-            <Link to="/code-reading" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Đọc code</Link>
-            <Link to="/debugging" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Debug</Link>
-            <Link to="/projects" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Dự án</Link>
-            <Link to="/search" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Tìm kiếm</Link>
-            <Link to="/algorithms" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Thuật toán</Link>
-            <Link to="/formulas" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Công thức</Link>
-            <Link to="/glossary" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Từ điển</Link>
-            <Link to="/assessments" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Kiểm tra</Link>
-            <Link to="/review" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Ôn tập</Link>
-            <Link to="/backup" className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1">Sao lưu</Link>
-          </div>
-          {sidebarContent}
-        </div>
-      )}
-
-      <div className="mx-auto flex w-full max-w-[1440px] flex-1 gap-6 px-3 sm:px-5 py-6">
-        {!focusMode && (
-          <aside className="hidden lg:block w-72 shrink-0">
-            <div className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pr-1">
-              {sidebarContent}
-            </div>
-          </aside>
-        )}
-
-        <main className="min-w-0 flex-1">{children}</main>
-      </div>
+      <main id="noi-dung" className="min-w-0 flex-1">
+        {ownLayout ? children : <div className="mx-auto w-full max-w-[64rem] px-4 py-8 sm:px-6 sm:py-10">{children}</div>}
+      </main>
     </div>
   );
 };

@@ -155,6 +155,34 @@ def parse_source_ids() -> set[str]:
     return ids
 
 
+def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path) -> list[str]:
+    """Lecture blocks must point at real things: verified output, real snippets, real images."""
+    errors: list[str] = []
+    fences = re.findall(r"^```([a-z]+)[^\n]*\n(.*?)^```", md, flags=re.S | re.M)
+    gen_ex = json.loads(gen_ex_path.read_text(encoding="utf-8")) if gen_ex_path.exists() else None
+    stdout_lines = {ln.rstrip() for ln in (gen_ex or {}).get("stdout", "").splitlines()}
+    snippet_keys = {s["key"] for s in (gen_ex or {}).get("snippets", [])}
+    for lang, content in fences:
+        if lang == "output":
+            if gen_ex is None:
+                errors.append(f"{lid}: ```output block but no verified example output")
+                continue
+            for ln in content.splitlines():
+                if ln.strip() and ln.rstrip() not in stdout_lines:
+                    errors.append(f"{lid}: ```output line not found in verified stdout: {ln.strip()[:70]!r}")
+        elif lang == "snippet":
+            key = content.strip()
+            if key not in snippet_keys:
+                errors.append(f"{lid}: ```snippet '{key}' not found in verified example")
+        elif lang == "sim":
+            if not re.fullmatch(r"[a-z0-9-]+(\s+[a-z0-9=._-]+)*", content.strip()):
+                errors.append(f"{lid}: malformed ```sim block {content.strip()!r}")
+    for src in re.findall(r"!\[[^\]]*\]\((/?images/[^)\s]+)", md):
+        if not (ROOT / "public" / src.lstrip("/")).exists():
+            errors.append(f"{lid}: image not found public/{src.lstrip('/')}")
+    return errors
+
+
 def validate_lesson(
     lesson: dict[str, object],
     valid_sources: set[str],
@@ -182,56 +210,44 @@ def validate_lesson(
         return errors, None, None
 
     raw_md = md_path.read_text(encoding="utf-8")
-    _, body = parse_frontmatter(raw_md)
+    meta_fm, body = parse_frontmatter(raw_md)
     for pat in PLACEHOLDER_PATTERNS:
         if pat.lower() in body.lower():
             errors.append(f"{lid}: placeholder text '{pat}' found in lesson markdown")
 
-    tiers, tier_errs = split_tiers(body)
-    for te in tier_errs:
-        errors.append(f"{lid}: {te}")
-    if tiers is None:
-        errors.append(f"{lid}: missing required 3-tier markers (<!-- tier:quick/practice/deep -->)")
+    fmt = str(meta_fm.get("format", "classic")).strip() or "classic"
+    if fmt not in ("classic", "lecture"):
+        errors.append(f"{lid}: unknown lesson format '{fmt}' (use 'lecture' or omit)")
         return errors, None, None
 
-    quick_body, summary_md, _, sum_errs = split_quick_summary(tiers["quick"])
-    for se in sum_errs:
-        errors.append(f"{lid}: {se}")
+    if fmt == "lecture":
+        if TIER_MARKER_RE.search(body):
+            errors.append(f"{lid}: lecture lessons must not contain tier markers")
+        body_md = body.strip()
+        extra_md = ""
+    else:
+        tiers, tier_errs = split_tiers(body)
+        for te in tier_errs:
+            errors.append(f"{lid}: {te}")
+        if tiers is None:
+            errors.append(f"{lid}: missing required 3-tier markers (<!-- tier:quick/practice/deep -->)")
+            return errors, None, None
+        quick_body, summary_md, _, sum_errs = split_quick_summary(tiers["quick"])
+        for se in sum_errs:
+            errors.append(f"{lid}: {se}")
+        # One continuous lecture: quick + summary + practice; the old deep tier becomes optional reading.
+        body_md = "\n\n".join(x for x in (quick_body, summary_md, tiers["practice"]) if x)
+        extra_md = tiers["deep"]
+        deep_h_lower = " ".join(str(h["text"]).lower() for h in extract_headings(extra_md))
+        if "tài liệu" not in deep_h_lower:
+            errors.append(f"{lid}: deep tier missing required heading 'Tài liệu chính thức và tham khảo'")
 
-    tier_payload = {
-        "quick": quick_body,
-        "summary": summary_md,
-        "practice": tiers["practice"],
-        "deep": tiers["deep"],
-    }
-    tier_headings = {k: extract_headings(tier_payload[k]) for k in ("quick", "summary", "practice", "deep")}
-    headings = [
-        *tier_headings["quick"],
-        *tier_headings["summary"],
-        *tier_headings["practice"],
-        *tier_headings["deep"],
-    ]
-    clean_markdown = "\n\n".join(tier_payload[k] for k in ("quick", "summary", "practice", "deep"))
-    deep_h_lower = " ".join(str(h["text"]).lower() for h in tier_headings["deep"])
-    if "tài liệu" not in deep_h_lower:
-        errors.append(f"{lid}: deep tier missing required heading 'Tài liệu chính thức và tham khảo'")
-
-    qw = count_prose_words(tier_payload["quick"])
-    sw = count_prose_words(tier_payload["summary"])
-    pw = count_prose_words(tier_payload["practice"])
-    dw = count_prose_words(tier_payload["deep"])
-    default_words = qw + sw
-    reading_stats = {
-        "quickWords": qw,
-        "summaryWords": sw,
-        "practiceWords": pw,
-        "deepWords": dw,
-        "defaultWords": default_words,
-        "totalWords": default_words + pw + dw,
-        "quickMinutes": max(3, min(8, round(default_words / 145))) if default_words > 0 else 4,
-        "practiceMinutes": max(5, round((default_words + pw) / 145)) if pw > 0 else int(lesson["estimatedMinutes"]),
-        "deepMinutes": max(3, round(dw / 145)) if dw > 0 else 4,
-    }
+    body_headings = extract_headings(body_md)
+    extra_headings = extract_headings(extra_md)
+    headings = [*body_headings, *extra_headings]
+    clean_markdown = f"{body_md}\n\n{extra_md}"
+    body_words = count_prose_words(re.sub(r"\$\$.*?\$\$", " ", body_md, flags=re.S))
+    reading_minutes = max(3, round(body_words / 160))
 
     for line_no, line in enumerate(body.splitlines(), start=1):
         for m in re.finditer(r"(?<!\$)\$(?!\$)([^$\n]+)(?<!\$)\$(?!\$)", line):
@@ -239,41 +255,45 @@ def validate_lesson(
             if re.search(r"(?<!\\)\|", expr) and "\\mid" not in expr and "\\lvert" not in expr and "\\rvert" not in expr:
                 errors.append(f"{lid}.md:{line_no}: raw '|' inside inline math '{m.group(0)}'; use \\mid")
 
-    if not svg_path.exists():
-        errors.append(f"{lid}: missing diagram {svg_path.relative_to(ROOT)}")
-    else:
+    is_lecture = fmt == "lecture"
+    errors.extend(check_embedded_blocks(lid, f"{body_md}\n\n{extra_md}", gen_ex_path))
+    if svg_path.exists():
         try:
             ET.fromstring(svg_path.read_text(encoding="utf-8"))
         except ET.ParseError as exc:
             errors.append(f"{lid}: invalid SVG {svg_path.name}: {exc}")
+    elif not is_lecture:
+        errors.append(f"{lid}: missing diagram {svg_path.relative_to(ROOT)}")
 
-    if not py_path.exists():
+    if py_path.exists():
+        if gen_ex_path.exists():
+            gen_ex = json.loads(gen_ex_path.read_text(encoding="utf-8"))
+            cur_sha = hashlib.sha256(py_path.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
+            if gen_ex.get("sha256") != cur_sha:
+                errors.append(f"{lid}: code drift detected! Re-run verify_examples.py")
+        else:
+            errors.append(f"{lid}: missing verified output {gen_ex_path.relative_to(ROOT)}; run verify_examples.py")
+    elif not is_lecture:
         errors.append(f"{lid}: missing Python example {py_path.relative_to(ROOT)}")
-    elif gen_ex_path.exists():
-        gen_ex = json.loads(gen_ex_path.read_text(encoding="utf-8"))
-        cur_sha = hashlib.sha256(py_path.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
-        if gen_ex.get("sha256") != cur_sha:
-            errors.append(f"{lid}: code drift detected! Re-run verify_examples.py")
-    else:
-        errors.append(f"{lid}: missing verified output {gen_ex_path.relative_to(ROOT)}; run verify_examples.py")
 
-    if not sol_path.exists():
+    if not is_lecture and not sol_path.exists():
         errors.append(f"{lid}: missing solution {sol_path.relative_to(ROOT)}")
-    if not nb_path.exists():
+    if not is_lecture and not nb_path.exists():
         errors.append(f"{lid}: missing notebook {nb_path.relative_to(ROOT)}")
 
     quizzes: list[dict[str, object]] = []
     exercises: list[dict[str, object]] = []
     if not ex_path.exists():
-        errors.append(f"{lid}: missing quiz/exercise JSON {ex_path.relative_to(ROOT)}")
+        if not is_lecture:
+            errors.append(f"{lid}: missing quiz/exercise JSON {ex_path.relative_to(ROOT)}")
     else:
         ex_data = json.loads(ex_path.read_text(encoding="utf-8"))
         quizzes = ex_data.get("quizzes", [])
         exercises = ex_data.get("exercises", [])
-        if len(quizzes) < 3:
+        if not is_lecture and len(quizzes) < 3:
             errors.append(f"{lid}: needs >= 3 quizzes, found {len(quizzes)}")
         min_ex = 2 if lesson.get("isSupplementary") else 3
-        if len(exercises) < min_ex and require_full:
+        if not is_lecture and len(exercises) < min_ex and require_full:
             errors.append(f"{lid}: needs >= {min_ex} exercises, found {len(exercises)}")
         for q in quizzes:
             if not q.get("explanation"):
@@ -282,17 +302,20 @@ def validate_lesson(
             if not ex.get("solution") or not ex.get("hints"):
                 errors.append(f"{lid}: exercise {ex.get('id')} missing solution or hints")
             ex_type = ex.get("exerciseType")
-            if require_full and ex_type not in VALID_EXERCISE_TYPES:
+            if require_full and not is_lecture and ex_type not in VALID_EXERCISE_TYPES:
                 errors.append(f"{lid}: exercise {ex.get('id')} missing/invalid exerciseType '{ex_type}'")
             if require_full and not ex.get("explanation"):
                 errors.append(f"{lid}: exercise {ex.get('id')} missing explanation")
 
     lesson_payload = {
         **lesson,
-        "tiers": tier_payload,
-        "tierHeadings": tier_headings,
-        "readingStats": reading_stats,
-        "diagramUrl": f"diagrams/{lid}.svg",
+        "format": fmt,
+        "body": body_md,
+        "extra": extra_md,
+        "headings": body_headings,
+        "extraHeadings": extra_headings,
+        "readingMinutes": reading_minutes,
+        "diagramUrl": f"diagrams/{lid}.svg" if (svg_path.exists() and not is_lecture) else None,
         "quizzes": quizzes,
         "exercises": exercises,
         "hasPython": py_path.exists(),
@@ -482,12 +505,12 @@ def main() -> int:
             search_index.append(s_entry)
             ex_ok = ex_manifest.get(lid, {}).get("status") == "PASS"
             nb_ok = nb_manifest.get(lid, {}).get("status") == "PASS"
-            has_formula = "$" in "".join(str(v) for v in payload["tiers"].values())  # type: ignore[union-attr]
+            has_formula = "$" in f"{payload['body']}{payload['extra']}"
             coverage_rows.append(
                 f"{lesson['course']} | {lid} | {kind} | {', '.join(lesson['sources'])} | PASS | "
                 f"{'PASS' if has_formula else 'N/A'} | {'PASS' if ex_ok else 'PENDING'} | "
                 f"{'PASS' if nb_ok else 'PENDING'} | {len(payload['quizzes'])} | {len(payload['exercises'])} | "
-                f"{'VERIFIED' if (ex_ok and nb_ok and not l_errs) else 'DRAFT'}"
+                f"{'VERIFIED' if (((ex_ok and nb_ok) or payload['format'] == 'lecture') and not l_errs) else 'DRAFT'}"
             )
         else:
             coverage_rows.append(

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -6,9 +6,123 @@ import rehypeKatex from 'rehype-katex';
 import { assetPath } from '../../lib/contentLoader';
 import { stripVietnameseAccents } from '../../lib/text';
 import { CodeBlock } from '../../components/code/CodeBlock';
+import { SimBlock } from '../../sims/SimBlock';
+import type { VerifiedExamplePayload } from '../../types/curriculum';
 
-const REMARK_PLUGINS = [remarkGfm, remarkMath];
-const REHYPE_PLUGINS = [rehypeKatex];
+/* ---------- Callouts: "> [!solution] Lời giải", "> [!book] ...", "> [!note] ..." ---------- */
+
+interface MdNode {
+  type: string;
+  value?: string;
+  children?: MdNode[];
+  data?: { hName?: string; hProperties?: Record<string, unknown> };
+}
+
+const CALLOUT_RE = /^\[!(solution|book|note)\][ \t]*([^\n]*)\n?/;
+const CALLOUT_DEFAULT_TITLE: Record<string, string> = {
+  solution: 'Lời giải',
+  book: 'Đối chiếu giáo trình',
+  note: 'Ghi chú',
+};
+
+function transformCallout(node: MdNode): void {
+  const first = node.children?.[0];
+  const firstText = first?.type === 'paragraph' ? first.children?.[0] : undefined;
+  if (!first || !firstText || firstText.type !== 'text' || !firstText.value) return;
+  const match = CALLOUT_RE.exec(firstText.value);
+  if (!match) return;
+  const kind = match[1];
+  const title = match[2].trim() || CALLOUT_DEFAULT_TITLE[kind];
+  firstText.value = firstText.value.slice(match[0].length);
+  if (!firstText.value) first.children!.shift();
+  if (first.children!.length === 0) node.children!.shift();
+
+  const titleNode: MdNode = {
+    type: 'calloutTitle',
+    data: {
+      hName: kind === 'solution' ? 'summary' : 'span',
+      hProperties: kind === 'solution' ? {} : { className: ['callout-title'] },
+    },
+    children: [{ type: 'text', value: title }],
+  };
+
+  if (kind === 'solution') {
+    node.data = { hName: 'details', hProperties: { className: ['solution'] } };
+    node.children = [
+      titleNode,
+      {
+        type: 'calloutBody',
+        data: { hName: 'div', hProperties: { className: ['solution-body'] } },
+        children: node.children ?? [],
+      },
+    ];
+  } else {
+    node.data = { hName: 'aside', hProperties: { className: ['callout', `callout-${kind}`] } };
+    node.children = [titleNode, ...(node.children ?? [])];
+  }
+}
+
+function walk(node: MdNode): void {
+  if (node.type === 'blockquote') transformCallout(node);
+  node.children?.forEach(walk);
+}
+
+function remarkCallouts() {
+  return (tree: MdNode) => walk(tree);
+}
+
+/* ---------- Keep inline math and its trailing punctuation on one line ---------- */
+
+interface HastNode {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: { className?: unknown };
+  children?: HastNode[];
+}
+
+const TRAILING_PUNCT_RE = /^[.,;:!?)\]]+/;
+
+function isInlineKatex(node: HastNode | undefined): boolean {
+  const cls = node?.type === 'element' ? node.properties?.className : undefined;
+  return Array.isArray(cls) && cls.includes('katex');
+}
+
+function glueMathPunctuation(node: HastNode): void {
+  const kids = node.children;
+  if (!kids) return;
+  for (let i = 0; i < kids.length; i++) {
+    const next = kids[i + 1];
+    if (isInlineKatex(kids[i]) && next?.type === 'text' && next.value) {
+      const m = TRAILING_PUNCT_RE.exec(next.value);
+      if (m) {
+        const glued: HastNode = {
+          type: 'element',
+          tagName: 'span',
+          properties: { className: ['math-glue'] },
+          children: [kids[i], { type: 'text', value: m[0] }],
+        };
+        next.value = next.value.slice(m[0].length);
+        kids.splice(i, next.value ? 1 : 2, glued);
+        continue;
+      }
+    }
+    glueMathPunctuation(kids[i]);
+  }
+}
+
+/** Without this a period can wrap alone onto the next line after a formula. */
+function rehypeMathGlue() {
+  return (tree: HastNode) => glueMathPunctuation(tree);
+}
+
+/* ---------- Helpers ---------- */
+
+const REMARK_PLUGINS = [remarkGfm, remarkMath, remarkCallouts];
+const REHYPE_PLUGINS = [rehypeKatex, rehypeMathGlue];
+
+/** The verified example of the lesson being read, for ```snippet blocks. */
+export const LessonExampleContext = createContext<VerifiedExamplePayload | null>(null);
 
 function slugifyHeading(children: React.ReactNode): string {
   const text = extractText(children);
@@ -29,11 +143,32 @@ function extractText(node: React.ReactNode): string {
 function resolveMarkdownAssetSrc(src: string | undefined): string | undefined {
   if (!src) return src;
   if (/^(https?:|data:|blob:)/i.test(src)) return src;
-  if (/^\/?(diagrams|downloads)\//i.test(src)) {
-    return assetPath(src);
-  }
+  if (/^\/?(diagrams|downloads|images)\//i.test(src)) return assetPath(src);
   return src;
 }
+
+const SnippetBlock: React.FC<{ snippetKey: string }> = ({ snippetKey }) => {
+  const example = useContext(LessonExampleContext);
+  const snippet = example?.snippets.find((s) => s.key === snippetKey);
+  if (!example || !snippet) {
+    return <p className="text-sm text-[var(--text-muted)]">Không tìm thấy đoạn code {snippetKey}.</p>;
+  }
+  return (
+    <CodeBlock
+      code={snippet.code}
+      language="python"
+      title={`${example.fileName} · ${snippet.title}`}
+      className="my-5"
+    />
+  );
+};
+
+const OutputBlock: React.FC<{ text: string }> = ({ text }) => (
+  <div className="output-block">
+    <div className="output-label">Kết quả khi chạy file ví dụ</div>
+    <pre>{text}</pre>
+  </div>
+);
 
 function renderMarkdownPre(children: React.ReactNode, className = 'my-4') {
   if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(children)) {
@@ -41,6 +176,9 @@ function renderMarkdownPre(children: React.ReactNode, className = 'my-4') {
     const match = /language-([a-z0-9_-]+)/i.exec(codeClass);
     const language = match ? match[1].toLowerCase() : 'text';
     const rawCode = extractText(children.props.children).replace(/\n$/, '');
+    if (language === 'sim') return <SimBlock spec={rawCode.trim()} />;
+    if (language === 'snippet') return <SnippetBlock snippetKey={rawCode.trim()} />;
+    if (language === 'output') return <OutputBlock text={rawCode} />;
     return (
       <CodeBlock
         code={rawCode}
@@ -58,32 +196,30 @@ function renderMarkdownPre(children: React.ReactNode, className = 'my-4') {
 }
 
 const MARKDOWN_COMPONENTS: Components = {
-  h2: ({ children }) => {
-    const id = slugifyHeading(children);
-    return <h2 id={id}>{children}</h2>;
+  h2: ({ children }) => <h2 id={slugifyHeading(children)}>{children}</h2>,
+  h3: ({ children }) => <h3 id={slugifyHeading(children)}>{children}</h3>,
+  pre: ({ children }) => renderMarkdownPre(children, 'my-5'),
+  table: ({ children }) => (
+    <div className="table-wrap">
+      <table>{children}</table>
+    </div>
+  ),
+  p: ({ node, children }) => {
+    // A paragraph holding only an image becomes a figure (react-markdown puts images inside <p>).
+    const only = node?.children?.length === 1 ? node.children[0] : null;
+    if (only && only.type === 'element' && only.tagName === 'img') return <>{children}</>;
+    return <p>{children}</p>;
   },
-  h3: ({ children }) => {
-    const id = slugifyHeading(children);
-    return <h3 id={id}>{children}</h3>;
-  },
-  pre: ({ children }) => renderMarkdownPre(children, 'my-4'),
-  img: ({ src, alt }) => (
-    <img
-      src={resolveMarkdownAssetSrc(src)}
-      alt={alt ?? ''}
-      loading="lazy"
-      className="mx-auto my-4 max-h-96 w-auto max-w-full h-auto rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-3"
-    />
+  img: ({ src, alt, title }) => (
+    <figure>
+      <img src={resolveMarkdownAssetSrc(typeof src === 'string' ? src : undefined)} alt={alt ?? ''} loading="lazy" />
+      {title && <figcaption>{title}</figcaption>}
+    </figure>
   ),
   a: ({ href, children }) => {
     const isExternal = href?.startsWith('http://') || href?.startsWith('https://');
     return (
-      <a
-        href={href}
-        target={isExternal ? '_blank' : undefined}
-        rel={isExternal ? 'noopener noreferrer' : undefined}
-        className="text-[var(--accent)] underline decoration-1 underline-offset-2 hover:opacity-80"
-      >
+      <a href={href} target={isExternal ? '_blank' : undefined} rel={isExternal ? 'noopener noreferrer' : undefined}>
         {children}
       </a>
     );
@@ -97,11 +233,7 @@ const RICH_TEXT_SHARED_COMPONENTS: Pick<Components, 'pre' | 'code' | 'a'> = {
     if (isBlock) {
       return <code className={codeClass}>{children}</code>;
     }
-    return (
-      <code className="rounded bg-[var(--bg-subtle)] px-1 py-0.5 text-[0.88em] font-mono">
-        {children}
-      </code>
-    );
+    return <code className="rounded bg-[var(--bg-subtle)] px-1 py-0.5 text-[0.88em] font-mono">{children}</code>;
   },
   a: ({ href, children }) => {
     const isExternal = href?.startsWith('http://') || href?.startsWith('https://');
@@ -130,21 +262,16 @@ const RICH_TEXT_BLOCK_COMPONENTS: Components = {
 
 interface MarkdownViewProps {
   markdown: string;
+  className?: string;
 }
 
-export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(({ markdown }) => {
-  return (
-    <div className="lesson-prose">
-      <ReactMarkdown
-        remarkPlugins={REMARK_PLUGINS}
-        rehypePlugins={REHYPE_PLUGINS}
-        components={MARKDOWN_COMPONENTS}
-      >
-        {markdown}
-      </ReactMarkdown>
-    </div>
-  );
-});
+export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(({ markdown, className = '' }) => (
+  <div className={`lesson-prose ${className}`.trim()}>
+    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={MARKDOWN_COMPONENTS}>
+      {markdown}
+    </ReactMarkdown>
+  </div>
+));
 MarkdownView.displayName = 'MarkdownView';
 
 interface RichTextProps {

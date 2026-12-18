@@ -32,88 +32,69 @@
   ],
   "playground": null,
   "isSupplementary": false,
-  "tiers": {
-    "quick": "## Bài toán thực tế\n\nKhi huấn luyện mô hình phân loại hoặc nhận diện ảnh với ít dữ liệu (chỉ vài chục đến vài trăm ảnh mỗi lớp) trong điều kiện camera thực tế có độ sáng thay đổi, góc chụp lệch hoặc vật thể bị che khuất một phần, mô hình CNN rất dễ đạt `100%` độ chính xác trên Train nhưng rơi thảm hại xuống dưới `50%` trên Test (`overfitting`). Thu thập thêm hàng nghìn ảnh gán nhãn lại tốn thời gian và chi phí. **Image Augmentation** giải quyết vấn đề bằng cách tổng hợp đa dạng các biến thể hợp lệ về thị giác ngay trong lúc huấn luyện bằng `torchvision.transforms.v2` và `OpenCV`, ép mô hình học đặc trưng hình dạng bản chất thay vì ghi nhớ pixel tĩnh.\n\n## Lý thuyết đủ dùng\n\nPipeline tăng cường dữ liệu ảnh gồm ba nhóm kỹ thuật bổ trợ, bắt buộc hoạt động trên ảnh `RGB [0, 1]` trước bước chuẩn hóa $(\\mu, \\sigma)$:\n\n1. **Biến đổi hình học & quang trắc (`transforms.v2` / `OpenCV`):** `RandomHorizontalFlip`, `RandomAffine` (`warpAffine`), `ColorJitter` giúp mô hình bất biến với vị trí, góc xoay nhẹ và ánh sáng. Nếu có bounding box $(x_1, y_1, x_2, y_2)$ đi kèm ảnh rộng $W$, phép lật ngang bắt buộc cập nhật đồng bộ:\n\n$$\nx'_1 = W - x_2, \\qquad x'_2 = W - x_1, \\qquad y'_1 = y_1, \\qquad y'_2 = y_2\n$$\n\n2. **Mixup (trộn toàn khung ảnh) & CutMix (cắt dán vùng chữ nhật):** Với hệ số $\\lambda \\sim \\text{Beta}(\\alpha, \\alpha)$ và nhãn one-hot $y_i, y_j$:\n\n$$\n\\tilde{x}_{\\text{Mixup}} = \\lambda x_i + (1 - \\lambda) x_j, \\qquad \\tilde{y}_{\\text{Mixup}} = \\lambda y_i + (1 - \\lambda) y_j\n$$\n\n$$\n\\tilde{x}_{\\text{CutMix}} = M \\odot x_i + (1 - M) \\odot x_j, \\qquad \\tilde{\\lambda} = 1 - \\frac{(x_2 - x_1)(y_2 - y_1)}{W \\cdot H}, \\qquad \\tilde{y}_{\\text{CutMix}} = \\tilde{\\lambda} y_i + (1 - \\tilde{\\lambda}) y_j\n$$\n\n3. **Quy tắc Train-only & Bảo toàn ngữ nghĩa:** Chỉ bật augmentation ngẫu nhiên trên **tập Train**; tập Validation và Test giữ ảnh gốc (chỉ Resize và Normalize). Tuyệt đối không dùng phép biến đổi phá hủy nhãn (ví dụ lật dọc chữ số `6`/`9` hay lật ngang biển báo rẽ trái/phải).\n\n![Sơ đồ tổng quan các kỹ thuật tăng cường dữ liệu ảnh](/diagrams/cv-11.svg)\n\n**Quan sát hình:** Luồng xử lý tách riêng tập Train được tăng cường với tập Val/Test giữ sạch nguyên bản. Khối giữa minh họa phản xạ tọa độ bounding box `x' = W - x` khi lật ngang; khối dưới đối chiếu trộn toàn khung (Mixup) với cắt dán vùng `M` (CutMix).\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Áp dụng biến đổi hình học nhẹ + `ColorJitter` trên Train cho hầu hết bài toán ít dữ liệu hoặc điều kiện ánh sáng thay đổi; thêm Mixup/CutMix khi muốn giảm overfitting và làm dịu dự đoán quá tự tin.\n- **Không nên dùng:** Nếu màu sắc là dấu hiệu phân biệt duy nhất giữa các lớp (ví dụ nhận diện đèn giao thông đỏ/xanh hoặc độ chín trái cây), không bật biến đổi `hue` hay `ColorJitter` quá mạnh. Với chữ viết và nhãn hướng, tránh lật hay xoay quá lớn.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` ([tài liệu](https://pytorch.org/docs/stable/)) | Áp dụng biến đổi batch `grid_sample`, `flip`, tối ưu Soft Cross-Entropy | `F.affine_grid`, `F.grid_sample`, `torch.flip`, `F.log_softmax` | Tensor `(N, 3, H, W)` -> tensor tăng cường + soft loss | Dùng sai `torch.flip(..., dims=[2])` thành lật dọc thay vì `dims=[3]` lật ngang | Tăng cường từng ảnh ở `Dataset.__getitem__` |\n| `torchvision` ([tài liệu](https://pytorch.org/vision/stable/transforms.html)) | Chuỗi biến đổi v2 đồng bộ ảnh, bounding box và mặt nạ | `v2.Compose`, `v2.RandomHorizontalFlip`, `v2.RandomAffine`, `v2.ColorJitter` | Tensor / Image / BoundingBoxes -> đầu ra đồng bộ | Bật `v2` ngẫu nhiên cả trên tập Validation/Test; đặt `ColorJitter` sau `Normalize` | `albumentations` cho bài toán detection/segmentation phức tạp |\n| `cv2` ([tài liệu](https://docs.opencv.org/)) | Biến đổi hình học chính xác trên NumPy (xoay, nội suy mask) | `cv2.getRotationMatrix2D`, `cv2.warpAffine` | Ảnh `uint8` / mask -> ảnh xoay | Dùng `INTER_LINEAR` thay cho `INTER_NEAREST` trên mặt nạ nhãn tạo giá trị giả | `torchvision.transforms.v2.functional.affine` |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Trực quan hóa lưới ảnh sau augmentation và độ khít bounding box | `plt.imshow`, `patches.Rectangle` | Ảnh `RGB` + tọa độ -> hình kiểm tra | Quên kiểm tra trực quan bbox sau lật dẫn tới hộp lệch ngược bên | Lưu lưới ảnh debug bằng `cv2.imwrite` |\n\n## Workflow thực tế\n\n1. **Tách tập sạch trước khi biến đổi:** Tách Train/Val/Test và chỉ tính thống kê `(mean, std)` trên ảnh Train gốc chưa qua tăng cường.\n2. **Tách hai pipeline `train_tf` và `eval_tf`:** `train_tf` chứa `RandomHorizontalFlip`, `RandomAffine`, `ColorJitter` (đều áp dụng trên dải `[0, 1]` trước `Normalize`); `eval_tf` chỉ giữ `Resize -> ToImage -> ToDtype(float32, scale=True) -> Normalize`.\n3. **Đồng bộ không gian khi có BBox / Mask:** Dùng `torchvision.transforms.v2` với đối tượng `tv_tensors.BoundingBoxes` / `Mask` hoặc cập nhật tay $x'_1 = W - x_2, x'_2 = W - x_1$ và dùng `INTER_NEAREST` cho mặt nạ.\n4. **Thêm Mixup/CutMix theo mini-batch (tùy chọn):** Lấy mẫu $\\lambda \\sim \\text{Beta}(\\alpha, \\alpha)$ ($\\alpha \\in [0.2, 0.4]$), hiệu chỉnh lại $\\tilde{\\lambda}$ theo diện tích cắt thực tế cho CutMix và tối ưu Soft Cross-Entropy trên raw logits.",
-    "summary": "## Tổng kết nhanh\n\n- **Nguyên tắc Train-only:** Mọi tăng cường ngẫu nhiên chỉ chạy trên Train; Validation và Test phải sạch để đo trung thực khả năng tổng quát hóa.\n- **Bảo toàn ngữ nghĩa & đồng bộ BBox/Mask:** Không lật ảnh mang nhãn hướng (biển báo, chữ viết), cập nhật đồng bộ hộp khi lật ($x'_1 = W - x_2$) và giữ `INTER_NEAREST` cho mặt nạ phân vùng.\n- **Thứ tự đúng trong `transforms.v2`:** Chỉnh màu `ColorJitter` trên ảnh `[0, 1]` trước `Normalize(mean, std)`; tránh đưa tensor đã chuẩn hóa âm dương vào hàm chỉnh sáng.\n- **Mixup và CutMix giảm Overfitting lẫn Overconfidence:** Nhãn mềm làm mịn vách ngăn quyết định, đồng thời CutMix luôn phải tính lại $\\tilde{\\lambda} = 1 - \\frac{\\text{cut\\_area}}{W \\cdot H}$ sau khi cắt gọn tại biên ảnh.",
-    "practice": "## Giải thích code mẫu theo khối\n\nToàn bộ thí nghiệm CPU trong [cv-11.py](file:///examples/computer-vision/cv-11.py) (và notebook [cv-11.ipynb](file:///notebooks/computer-vision/cv-11.ipynb)) gồm ba khối hàm chính:\n\n1. **Khối `bgr_flip_bbox_5x5` (`bgr_uint8_to_nchw_float32`, `horizontal_flip_with_bbox`, `demo_5x5_bgr_and_flip_bbox`):** Chuyển đổi `5x5 BGR -> RGB`, phản xạ hộp `(0, 1, 3, 4)` sang `(2, 1, 5, 4)` và tính `IoU` để chứng minh tác hại khi quên cập nhật bounding box.\n2. **Khối `mixup_cutmix_5x5` (`mixup_pair`, `cutmix_pair`, `soft_cross_entropy_from_logits`, `demo_5x5_mixup_cutmix`):** Tính tay Mixup ($\\lambda = 0.60$) và CutMix với cắt gọn biên ảnh (`6/25 px -> lam_adj = 0.76`) kèm Soft Cross-Entropy ổn định số học.\n3. **Khối `augmentation_pipeline_train` (`generate_shift_lighting_dataset`, `apply_batch_geo_color_aug`, `sample_cutmix_or_mixup_batch`, `run_augmentation_experiment`):** Sinh `96` ảnh Train phân bố hẹp (`cv2.warpAffine`), `120` ảnh Val và `160` ảnh Test biến thiên mạnh vị trí, độ sáng và che khuất; kiểm chứng `v2.Compose` + `resnet18(weights=None)` rồi huấn luyện cùng một khởi tạo `CompactAugCNN` qua 3 chiến lược (`Baseline`, `Geo + Color`, `Geo + Color + Mixup/CutMix`).\n\n## Đọc kết quả thực tế\n\nKhi chạy trực tiếp `examples/computer-vision/cv-11.py` với `SEED = 42` (`3.16s` CPU), kết quả ghi nhận:\n\n1. **Kiểm chứng tay `5x5` lật bbox và Mixup/CutMix:**\n   - Hộp `(0.0, 1.0, 3.0, 4.0)` trên ảnh `W = 5` sau lật ngang chuyển thành `(2.0, 1.0, 5.0, 4.0)`. Cập nhật đúng đạt `IoU = 1.0000`; quên cập nhật làm `IoU` sụt ngay xuống `0.2000`.\n   - `Mixup (lam=0.60)` trên raw logits `[2.0, 1.0, 0.0]` tạo `y_tilde = [0.6, 0.4, 0.0]` và `SoftCE = 0.8076`; `CutMix (1,1,4,3)` chiếm `6/25` pixel cho `lam_adj = 0.7600`, `y_tilde = [0.76, 0.24, 0.0]` và `SoftCE = 0.6476`.\n2. **Kiểm tra `transforms.v2` và `ResNet-18`:**\n   - Chuỗi `v2.Compose([RandomHorizontalFlip, RandomAffine, ColorJitter])` xuất tensor `(3, 32, 32)` và `ResNet18 (weights=None)` nhận `(2, 3, 32, 32)` cho `(2, 4)`.\n3. **Đối chứng 3 chiến lược trên CNN `32x32` (`24` epochs, Test `160` ảnh lệch miền sáng/xoay):**\n   - `Baseline (No Aug)`: `TrainAcc = 1.0000` (học vẹt hoàn toàn), nhưng `ValAcc = 0.5083`, `TestAcc = 0.4625` (`Gap = +0.5375`).\n   - `Geo + Color Aug`: `TrainAcc = 0.9688`, đẩy `ValAcc = 0.6250` và `TestAcc = 0.5813` (`+11.88%`), nhưng độ tự tin các ca sai tăng lên `WrongConf = 0.8323`.\n   - `Geo + Color + Mixup/CutMix`: nâng tiếp `ValAcc = 0.7083` và `TestAcc = 0.6625` (`+20.00%` so với Baseline), thu hẹp `Gap = +0.3375` và hạ `WrongConf` xuống `0.7912` nhờ điều chuẩn nhãn mềm.\n\n## Ghi chú triển khai thực tế\n\n- **Khớp kiểu `tv_tensors` khi dùng `transforms.v2` cho Detection/Segmentation:** Khi dùng `v2.RandomHorizontalFlip` cho bài toán hộp hoặc mặt nạ, cần bọc hộp bằng `torchvision.tv_tensors.BoundingBoxes(..., format=\"XYXY\", canvas_size=(H, W))` và mặt nạ bằng `tv_tensors.Mask(...)` để `v2` tự động biến đổi đồng bộ cả ảnh, hộp và mask.\n- **Đặt `ColorJitter` trước `Normalize`:** Nếu biến đổi độ sáng/tương phản sau khi chuẩn hóa theo mean/std ImageNet, giá trị pixel vượt ngoài `[0, 1]` khiến công thức nhân tương phản bị lệch pha.\n- **Khóa ngẫu nhiên khi kiểm định:** Chỉ chạy một lượt `Eval` cố định không tăng cường ở Val/Test (trừ các bài kiểm thử TTA - Test-Time Augmentation có chủ đích), tránh biến động kết quả giữa các epoch.\n\n## AI Coding Practice\n\n```text\nTôi đang xây dựng pipeline phân loại ảnh và phát hiện vật thể bằng PyTorch và torchvision.transforms.v2.\nHãy viết module Python thực hiện:\n1. Tách rõ train_tf (gồm RandomHorizontalFlip, RandomAffine, ColorJitter trước Normalize ImageNet) và eval_tf (chỉ Resize, ToImage, ToDtype(float32, scale=True), Normalize).\n2. Hàm minh họa dùng torchvision.tv_tensors.BoundingBoxes biến đổi đồng bộ ảnh và bounding box qua RandomHorizontalFlip(p=1.0).\n3. Hàm cutmix_batch(x, y, num_classes, alpha=0.3) cắt dán theo batch và tính lại chính xác lam_adj theo diện tích cắt thực tế sau khi clip biên.\n4. Unit test kiểm tra hộp sau lật có tọa độ đúng x'_1 = W - x_2 và tổng nhãn mềm cutmix bằng 1.0.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Pipeline `eval_tf` có sạch hoàn toàn khỏi các phép biến đổi ngẫu nhiên không?\n- [ ] Trong `train_tf`, các phép chỉnh màu (`ColorJitter`) có đứng trước `Normalize` không?\n- [ ] Hàm CutMix có tính lại `lam_adj = 1.0 - cut_area / (H * W)` sau khi kẹp vùng cắt trong biên ảnh không?\n- [ ] Phép lật ảnh kèm bbox có cập nhật cả `x1` và `x2` đồng thời theo `W - x2` và `W - x1` không?",
-    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTại sao Mixup và CutMix lại đồng thời cải thiện khả năng tổng quát hóa lẫn hiệu chuẩn độ tự tin (`WrongConf` giảm từ `0.8323` xuống `0.7912`)? Về mặt lý thuyết học thống kê, huấn luyện chuẩn chỉ tối ưu **Rủi ro thực nghiệm (ERM)** tại đúng các điểm dữ liệu rời rạc $(x_i, y_i)$, cho phép mô hình tạo ra các vách ngăn quyết định gắt gao và gán logits rất lớn ở vùng trống giữa các cụm dữ liệu. Ngược lại, Mixup và CutMix xấp xỉ **Tối ưu hóa rủi ro lân cận (Vicinal Risk Minimization - VRM)** bằng cách lấy mẫu trên lân cận tuyến tính hoặc lân cận ghép mảnh giữa các cặp dữ liệu thật, buộc đầu ra của mạng thay đổi mượt mà theo tỷ lệ pha trộn $\\lambda$.\n\nXét trên góc độ gradient với raw logits $z$ và nhãn mềm $\\tilde{y} = \\lambda y_i + (1 - \\lambda) y_j$, đạo hàm của Soft Cross-Entropy theo logits là:\n\n$$\n\\frac{\\partial \\mathcal{L}_{\\text{soft}}(z, \\tilde{y})}{\\partial z} = \\hat{p} - \\tilde{y}\n$$\n\nVới nhãn cứng one-hot $y_i$, muốn gradient tiến về `0`, mạng buộc phải đẩy $\\hat{p}_{y_i} \\to 1$, tức độ lớn logits phải tiến ra vô cực, gây quá tự tin. Với nhãn mềm $\\tilde{y}$ (trong đó $\\tilde{y}_c < 1$), điểm cân bằng $\\hat{p} = \\tilde{y}$ đạt được ở các giá trị logits hữu hạn, kìm hãm độ lớn logits và làm xác suất Softmax phản ánh trung thực hơn độ bất định gần biên quyết định. Điểm đánh đổi cần lưu ý là khi dùng nhãn mềm với $\\alpha$ lớn trên bài toán có nhiều vật thể nhỏ sát biên, CutMix có thể vô tình che mất hoàn toàn vật thể trong ảnh nền $x_i$ nhưng vẫn giữ trọng số $\\tilde{\\lambda} > 0$, tạo ra nhiễu nhãn; do đó thực tế thường chọn $\\alpha \\in [0.2, 0.4]$ với `cutmix_prob = 0.4..0.5`.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch & Torchvision Developers (`pytorch-docs`), *Transforming and Augmenting Images (`torchvision.transforms.v2` & `CutMix`/`MixUp`)*, https://docs.pytorch.org/vision/stable/transforms.html.\n- OpenCV Team (`opencv-docs`), *Geometric Image Transformations (`getRotationMatrix2D`, `warpAffine`)*, https://docs.opencv.org/4.x/."
-  },
-  "tierHeadings": {
-    "quick": [
-      {
-        "level": 2,
-        "text": "Bài toán thực tế",
-        "id": "bai-toan-thuc-te"
-      },
-      {
-        "level": 2,
-        "text": "Lý thuyết đủ dùng",
-        "id": "ly-thuyet-du-dung"
-      },
-      {
-        "level": 2,
-        "text": "Thư viện sử dụng",
-        "id": "thu-vien-su-dung"
-      },
-      {
-        "level": 2,
-        "text": "Workflow thực tế",
-        "id": "workflow-thuc-te"
-      }
-    ],
-    "summary": [
-      {
-        "level": 2,
-        "text": "Tổng kết nhanh",
-        "id": "tong-ket-nhanh"
-      }
-    ],
-    "practice": [
-      {
-        "level": 2,
-        "text": "Giải thích code mẫu theo khối",
-        "id": "giai-thich-code-mau-theo-khoi"
-      },
-      {
-        "level": 2,
-        "text": "Đọc kết quả thực tế",
-        "id": "doc-ket-qua-thuc-te"
-      },
-      {
-        "level": 2,
-        "text": "Ghi chú triển khai thực tế",
-        "id": "ghi-chu-trien-khai-thuc-te"
-      },
-      {
-        "level": 2,
-        "text": "AI Coding Practice",
-        "id": "ai-coding-practice"
-      }
-    ],
-    "deep": [
-      {
-        "level": 2,
-        "text": "Kiến thức chuyên sâu (Tùy chọn)",
-        "id": "kien-thuc-chuyen-sau-tuy-chon"
-      },
-      {
-        "level": 2,
-        "text": "Tài liệu chính thức và tham khảo",
-        "id": "tai-lieu-chinh-thuc-va-tham-khao"
-      }
-    ]
-  },
-  "readingStats": {
-    "quickWords": 928,
-    "summaryWords": 135,
-    "practiceWords": 602,
-    "deepWords": 354,
-    "defaultWords": 1063,
-    "totalWords": 2019,
-    "quickMinutes": 7,
-    "practiceMinutes": 11,
-    "deepMinutes": 3
-  },
+  "format": "classic",
+  "body": "## Bài toán thực tế\n\nKhi huấn luyện mô hình phân loại hoặc nhận diện ảnh với ít dữ liệu (chỉ vài chục đến vài trăm ảnh mỗi lớp) trong điều kiện camera thực tế có độ sáng thay đổi, góc chụp lệch hoặc vật thể bị che khuất một phần, mô hình CNN rất dễ đạt `100%` độ chính xác trên Train nhưng rơi thảm hại xuống dưới `50%` trên Test (`overfitting`). Thu thập thêm hàng nghìn ảnh gán nhãn lại tốn thời gian và chi phí. **Image Augmentation** giải quyết vấn đề bằng cách tổng hợp đa dạng các biến thể hợp lệ về thị giác ngay trong lúc huấn luyện bằng `torchvision.transforms.v2` và `OpenCV`, ép mô hình học đặc trưng hình dạng bản chất thay vì ghi nhớ pixel tĩnh.\n\n## Lý thuyết đủ dùng\n\nPipeline tăng cường dữ liệu ảnh gồm ba nhóm kỹ thuật bổ trợ, bắt buộc hoạt động trên ảnh `RGB [0, 1]` trước bước chuẩn hóa $(\\mu, \\sigma)$:\n\n1. **Biến đổi hình học & quang trắc (`transforms.v2` / `OpenCV`):** `RandomHorizontalFlip`, `RandomAffine` (`warpAffine`), `ColorJitter` giúp mô hình bất biến với vị trí, góc xoay nhẹ và ánh sáng. Nếu có bounding box $(x_1, y_1, x_2, y_2)$ đi kèm ảnh rộng $W$, phép lật ngang bắt buộc cập nhật đồng bộ:\n\n$$\nx'_1 = W - x_2, \\qquad x'_2 = W - x_1, \\qquad y'_1 = y_1, \\qquad y'_2 = y_2\n$$\n\n2. **Mixup (trộn toàn khung ảnh) & CutMix (cắt dán vùng chữ nhật):** Với hệ số $\\lambda \\sim \\text{Beta}(\\alpha, \\alpha)$ và nhãn one-hot $y_i, y_j$:\n\n$$\n\\tilde{x}_{\\text{Mixup}} = \\lambda x_i + (1 - \\lambda) x_j, \\qquad \\tilde{y}_{\\text{Mixup}} = \\lambda y_i + (1 - \\lambda) y_j\n$$\n\n$$\n\\tilde{x}_{\\text{CutMix}} = M \\odot x_i + (1 - M) \\odot x_j, \\qquad \\tilde{\\lambda} = 1 - \\frac{(x_2 - x_1)(y_2 - y_1)}{W \\cdot H}, \\qquad \\tilde{y}_{\\text{CutMix}} = \\tilde{\\lambda} y_i + (1 - \\tilde{\\lambda}) y_j\n$$\n\n3. **Quy tắc Train-only & Bảo toàn ngữ nghĩa:** Chỉ bật augmentation ngẫu nhiên trên **tập Train**; tập Validation và Test giữ ảnh gốc (chỉ Resize và Normalize). Tuyệt đối không dùng phép biến đổi phá hủy nhãn (ví dụ lật dọc chữ số `6`/`9` hay lật ngang biển báo rẽ trái/phải).\n\n![Sơ đồ tổng quan các kỹ thuật tăng cường dữ liệu ảnh](/diagrams/cv-11.svg)\n\n**Quan sát hình:** Luồng xử lý tách riêng tập Train được tăng cường với tập Val/Test giữ sạch nguyên bản. Khối giữa minh họa phản xạ tọa độ bounding box `x' = W - x` khi lật ngang; khối dưới đối chiếu trộn toàn khung (Mixup) với cắt dán vùng `M` (CutMix).\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Áp dụng biến đổi hình học nhẹ + `ColorJitter` trên Train cho hầu hết bài toán ít dữ liệu hoặc điều kiện ánh sáng thay đổi; thêm Mixup/CutMix khi muốn giảm overfitting và làm dịu dự đoán quá tự tin.\n- **Không nên dùng:** Nếu màu sắc là dấu hiệu phân biệt duy nhất giữa các lớp (ví dụ nhận diện đèn giao thông đỏ/xanh hoặc độ chín trái cây), không bật biến đổi `hue` hay `ColorJitter` quá mạnh. Với chữ viết và nhãn hướng, tránh lật hay xoay quá lớn.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` ([tài liệu](https://pytorch.org/docs/stable/)) | Áp dụng biến đổi batch `grid_sample`, `flip`, tối ưu Soft Cross-Entropy | `F.affine_grid`, `F.grid_sample`, `torch.flip`, `F.log_softmax` | Tensor `(N, 3, H, W)` -> tensor tăng cường + soft loss | Dùng sai `torch.flip(..., dims=[2])` thành lật dọc thay vì `dims=[3]` lật ngang | Tăng cường từng ảnh ở `Dataset.__getitem__` |\n| `torchvision` ([tài liệu](https://pytorch.org/vision/stable/transforms.html)) | Chuỗi biến đổi v2 đồng bộ ảnh, bounding box và mặt nạ | `v2.Compose`, `v2.RandomHorizontalFlip`, `v2.RandomAffine`, `v2.ColorJitter` | Tensor / Image / BoundingBoxes -> đầu ra đồng bộ | Bật `v2` ngẫu nhiên cả trên tập Validation/Test; đặt `ColorJitter` sau `Normalize` | `albumentations` cho bài toán detection/segmentation phức tạp |\n| `cv2` ([tài liệu](https://docs.opencv.org/)) | Biến đổi hình học chính xác trên NumPy (xoay, nội suy mask) | `cv2.getRotationMatrix2D`, `cv2.warpAffine` | Ảnh `uint8` / mask -> ảnh xoay | Dùng `INTER_LINEAR` thay cho `INTER_NEAREST` trên mặt nạ nhãn tạo giá trị giả | `torchvision.transforms.v2.functional.affine` |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Trực quan hóa lưới ảnh sau augmentation và độ khít bounding box | `plt.imshow`, `patches.Rectangle` | Ảnh `RGB` + tọa độ -> hình kiểm tra | Quên kiểm tra trực quan bbox sau lật dẫn tới hộp lệch ngược bên | Lưu lưới ảnh debug bằng `cv2.imwrite` |\n\n## Workflow thực tế\n\n1. **Tách tập sạch trước khi biến đổi:** Tách Train/Val/Test và chỉ tính thống kê `(mean, std)` trên ảnh Train gốc chưa qua tăng cường.\n2. **Tách hai pipeline `train_tf` và `eval_tf`:** `train_tf` chứa `RandomHorizontalFlip`, `RandomAffine`, `ColorJitter` (đều áp dụng trên dải `[0, 1]` trước `Normalize`); `eval_tf` chỉ giữ `Resize -> ToImage -> ToDtype(float32, scale=True) -> Normalize`.\n3. **Đồng bộ không gian khi có BBox / Mask:** Dùng `torchvision.transforms.v2` với đối tượng `tv_tensors.BoundingBoxes` / `Mask` hoặc cập nhật tay $x'_1 = W - x_2, x'_2 = W - x_1$ và dùng `INTER_NEAREST` cho mặt nạ.\n4. **Thêm Mixup/CutMix theo mini-batch (tùy chọn):** Lấy mẫu $\\lambda \\sim \\text{Beta}(\\alpha, \\alpha)$ ($\\alpha \\in [0.2, 0.4]$), hiệu chỉnh lại $\\tilde{\\lambda}$ theo diện tích cắt thực tế cho CutMix và tối ưu Soft Cross-Entropy trên raw logits.\n\n## Tổng kết nhanh\n\n- **Nguyên tắc Train-only:** Mọi tăng cường ngẫu nhiên chỉ chạy trên Train; Validation và Test phải sạch để đo trung thực khả năng tổng quát hóa.\n- **Bảo toàn ngữ nghĩa & đồng bộ BBox/Mask:** Không lật ảnh mang nhãn hướng (biển báo, chữ viết), cập nhật đồng bộ hộp khi lật ($x'_1 = W - x_2$) và giữ `INTER_NEAREST` cho mặt nạ phân vùng.\n- **Thứ tự đúng trong `transforms.v2`:** Chỉnh màu `ColorJitter` trên ảnh `[0, 1]` trước `Normalize(mean, std)`; tránh đưa tensor đã chuẩn hóa âm dương vào hàm chỉnh sáng.\n- **Mixup và CutMix giảm Overfitting lẫn Overconfidence:** Nhãn mềm làm mịn vách ngăn quyết định, đồng thời CutMix luôn phải tính lại $\\tilde{\\lambda} = 1 - \\frac{\\text{cut\\_area}}{W \\cdot H}$ sau khi cắt gọn tại biên ảnh.\n\n## Giải thích code mẫu theo khối\n\nToàn bộ thí nghiệm CPU trong [cv-11.py](file:///examples/computer-vision/cv-11.py) (và notebook [cv-11.ipynb](file:///notebooks/computer-vision/cv-11.ipynb)) gồm ba khối hàm chính:\n\n1. **Khối `bgr_flip_bbox_5x5` (`bgr_uint8_to_nchw_float32`, `horizontal_flip_with_bbox`, `demo_5x5_bgr_and_flip_bbox`):** Chuyển đổi `5x5 BGR -> RGB`, phản xạ hộp `(0, 1, 3, 4)` sang `(2, 1, 5, 4)` và tính `IoU` để chứng minh tác hại khi quên cập nhật bounding box.\n2. **Khối `mixup_cutmix_5x5` (`mixup_pair`, `cutmix_pair`, `soft_cross_entropy_from_logits`, `demo_5x5_mixup_cutmix`):** Tính tay Mixup ($\\lambda = 0.60$) và CutMix với cắt gọn biên ảnh (`6/25 px -> lam_adj = 0.76`) kèm Soft Cross-Entropy ổn định số học.\n3. **Khối `augmentation_pipeline_train` (`generate_shift_lighting_dataset`, `apply_batch_geo_color_aug`, `sample_cutmix_or_mixup_batch`, `run_augmentation_experiment`):** Sinh `96` ảnh Train phân bố hẹp (`cv2.warpAffine`), `120` ảnh Val và `160` ảnh Test biến thiên mạnh vị trí, độ sáng và che khuất; kiểm chứng `v2.Compose` + `resnet18(weights=None)` rồi huấn luyện cùng một khởi tạo `CompactAugCNN` qua 3 chiến lược (`Baseline`, `Geo + Color`, `Geo + Color + Mixup/CutMix`).\n\n## Đọc kết quả thực tế\n\nKhi chạy trực tiếp `examples/computer-vision/cv-11.py` với `SEED = 42` (`3.16s` CPU), kết quả ghi nhận:\n\n1. **Kiểm chứng tay `5x5` lật bbox và Mixup/CutMix:**\n   - Hộp `(0.0, 1.0, 3.0, 4.0)` trên ảnh `W = 5` sau lật ngang chuyển thành `(2.0, 1.0, 5.0, 4.0)`. Cập nhật đúng đạt `IoU = 1.0000`; quên cập nhật làm `IoU` sụt ngay xuống `0.2000`.\n   - `Mixup (lam=0.60)` trên raw logits `[2.0, 1.0, 0.0]` tạo `y_tilde = [0.6, 0.4, 0.0]` và `SoftCE = 0.8076`; `CutMix (1,1,4,3)` chiếm `6/25` pixel cho `lam_adj = 0.7600`, `y_tilde = [0.76, 0.24, 0.0]` và `SoftCE = 0.6476`.\n2. **Kiểm tra `transforms.v2` và `ResNet-18`:**\n   - Chuỗi `v2.Compose([RandomHorizontalFlip, RandomAffine, ColorJitter])` xuất tensor `(3, 32, 32)` và `ResNet18 (weights=None)` nhận `(2, 3, 32, 32)` cho `(2, 4)`.\n3. **Đối chứng 3 chiến lược trên CNN `32x32` (`24` epochs, Test `160` ảnh lệch miền sáng/xoay):**\n   - `Baseline (No Aug)`: `TrainAcc = 1.0000` (học vẹt hoàn toàn), nhưng `ValAcc = 0.5083`, `TestAcc = 0.4625` (`Gap = +0.5375`).\n   - `Geo + Color Aug`: `TrainAcc = 0.9688`, đẩy `ValAcc = 0.6250` và `TestAcc = 0.5813` (`+11.88%`), nhưng độ tự tin các ca sai tăng lên `WrongConf = 0.8323`.\n   - `Geo + Color + Mixup/CutMix`: nâng tiếp `ValAcc = 0.7083` và `TestAcc = 0.6625` (`+20.00%` so với Baseline), thu hẹp `Gap = +0.3375` và hạ `WrongConf` xuống `0.7912` nhờ điều chuẩn nhãn mềm.\n\n## Ghi chú triển khai thực tế\n\n- **Khớp kiểu `tv_tensors` khi dùng `transforms.v2` cho Detection/Segmentation:** Khi dùng `v2.RandomHorizontalFlip` cho bài toán hộp hoặc mặt nạ, cần bọc hộp bằng `torchvision.tv_tensors.BoundingBoxes(..., format=\"XYXY\", canvas_size=(H, W))` và mặt nạ bằng `tv_tensors.Mask(...)` để `v2` tự động biến đổi đồng bộ cả ảnh, hộp và mask.\n- **Đặt `ColorJitter` trước `Normalize`:** Nếu biến đổi độ sáng/tương phản sau khi chuẩn hóa theo mean/std ImageNet, giá trị pixel vượt ngoài `[0, 1]` khiến công thức nhân tương phản bị lệch pha.\n- **Khóa ngẫu nhiên khi kiểm định:** Chỉ chạy một lượt `Eval` cố định không tăng cường ở Val/Test (trừ các bài kiểm thử TTA - Test-Time Augmentation có chủ đích), tránh biến động kết quả giữa các epoch.\n\n## AI Coding Practice\n\n```text\nTôi đang xây dựng pipeline phân loại ảnh và phát hiện vật thể bằng PyTorch và torchvision.transforms.v2.\nHãy viết module Python thực hiện:\n1. Tách rõ train_tf (gồm RandomHorizontalFlip, RandomAffine, ColorJitter trước Normalize ImageNet) và eval_tf (chỉ Resize, ToImage, ToDtype(float32, scale=True), Normalize).\n2. Hàm minh họa dùng torchvision.tv_tensors.BoundingBoxes biến đổi đồng bộ ảnh và bounding box qua RandomHorizontalFlip(p=1.0).\n3. Hàm cutmix_batch(x, y, num_classes, alpha=0.3) cắt dán theo batch và tính lại chính xác lam_adj theo diện tích cắt thực tế sau khi clip biên.\n4. Unit test kiểm tra hộp sau lật có tọa độ đúng x'_1 = W - x_2 và tổng nhãn mềm cutmix bằng 1.0.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Pipeline `eval_tf` có sạch hoàn toàn khỏi các phép biến đổi ngẫu nhiên không?\n- [ ] Trong `train_tf`, các phép chỉnh màu (`ColorJitter`) có đứng trước `Normalize` không?\n- [ ] Hàm CutMix có tính lại `lam_adj = 1.0 - cut_area / (H * W)` sau khi kẹp vùng cắt trong biên ảnh không?\n- [ ] Phép lật ảnh kèm bbox có cập nhật cả `x1` và `x2` đồng thời theo `W - x2` và `W - x1` không?",
+  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTại sao Mixup và CutMix lại đồng thời cải thiện khả năng tổng quát hóa lẫn hiệu chuẩn độ tự tin (`WrongConf` giảm từ `0.8323` xuống `0.7912`)? Về mặt lý thuyết học thống kê, huấn luyện chuẩn chỉ tối ưu **Rủi ro thực nghiệm (ERM)** tại đúng các điểm dữ liệu rời rạc $(x_i, y_i)$, cho phép mô hình tạo ra các vách ngăn quyết định gắt gao và gán logits rất lớn ở vùng trống giữa các cụm dữ liệu. Ngược lại, Mixup và CutMix xấp xỉ **Tối ưu hóa rủi ro lân cận (Vicinal Risk Minimization - VRM)** bằng cách lấy mẫu trên lân cận tuyến tính hoặc lân cận ghép mảnh giữa các cặp dữ liệu thật, buộc đầu ra của mạng thay đổi mượt mà theo tỷ lệ pha trộn $\\lambda$.\n\nXét trên góc độ gradient với raw logits $z$ và nhãn mềm $\\tilde{y} = \\lambda y_i + (1 - \\lambda) y_j$, đạo hàm của Soft Cross-Entropy theo logits là:\n\n$$\n\\frac{\\partial \\mathcal{L}_{\\text{soft}}(z, \\tilde{y})}{\\partial z} = \\hat{p} - \\tilde{y}\n$$\n\nVới nhãn cứng one-hot $y_i$, muốn gradient tiến về `0`, mạng buộc phải đẩy $\\hat{p}_{y_i} \\to 1$, tức độ lớn logits phải tiến ra vô cực, gây quá tự tin. Với nhãn mềm $\\tilde{y}$ (trong đó $\\tilde{y}_c < 1$), điểm cân bằng $\\hat{p} = \\tilde{y}$ đạt được ở các giá trị logits hữu hạn, kìm hãm độ lớn logits và làm xác suất Softmax phản ánh trung thực hơn độ bất định gần biên quyết định. Điểm đánh đổi cần lưu ý là khi dùng nhãn mềm với $\\alpha$ lớn trên bài toán có nhiều vật thể nhỏ sát biên, CutMix có thể vô tình che mất hoàn toàn vật thể trong ảnh nền $x_i$ nhưng vẫn giữ trọng số $\\tilde{\\lambda} > 0$, tạo ra nhiễu nhãn; do đó thực tế thường chọn $\\alpha \\in [0.2, 0.4]$ với `cutmix_prob = 0.4..0.5`.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch & Torchvision Developers (`pytorch-docs`), *Transforming and Augmenting Images (`torchvision.transforms.v2` & `CutMix`/`MixUp`)*, https://docs.pytorch.org/vision/stable/transforms.html.\n- OpenCV Team (`opencv-docs`), *Geometric Image Transformations (`getRotationMatrix2D`, `warpAffine`)*, https://docs.opencv.org/4.x/.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Bài toán thực tế",
+      "id": "bai-toan-thuc-te"
+    },
+    {
+      "level": 2,
+      "text": "Lý thuyết đủ dùng",
+      "id": "ly-thuyet-du-dung"
+    },
+    {
+      "level": 2,
+      "text": "Thư viện sử dụng",
+      "id": "thu-vien-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Workflow thực tế",
+      "id": "workflow-thuc-te"
+    },
+    {
+      "level": 2,
+      "text": "Tổng kết nhanh",
+      "id": "tong-ket-nhanh"
+    },
+    {
+      "level": 2,
+      "text": "Giải thích code mẫu theo khối",
+      "id": "giai-thich-code-mau-theo-khoi"
+    },
+    {
+      "level": 2,
+      "text": "Đọc kết quả thực tế",
+      "id": "doc-ket-qua-thuc-te"
+    },
+    {
+      "level": 2,
+      "text": "Ghi chú triển khai thực tế",
+      "id": "ghi-chu-trien-khai-thuc-te"
+    },
+    {
+      "level": 2,
+      "text": "AI Coding Practice",
+      "id": "ai-coding-practice"
+    }
+  ],
+  "extraHeadings": [
+    {
+      "level": 2,
+      "text": "Kiến thức chuyên sâu (Tùy chọn)",
+      "id": "kien-thuc-chuyen-sau-tuy-chon"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu chính thức và tham khảo",
+      "id": "tai-lieu-chinh-thuc-va-tham-khao"
+    }
+  ],
+  "readingMinutes": 10,
   "diagramUrl": "diagrams/cv-11.svg",
   "quizzes": [
     {

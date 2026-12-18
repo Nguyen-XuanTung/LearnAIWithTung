@@ -1,4 +1,3 @@
-import type { LearningTier } from './curriculum';
 
 export type CompletionState = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
 export type UnderstandingLevel = 'unsure' | 'learning' | 'solid';
@@ -67,7 +66,8 @@ export interface UserPreferences {
   studyGoalMinutesPerDay: number;
   studyPlanDays: 30 | 60 | 90 | 180 | null;
   lastLessonId: string | null;
-  defaultLearningMode?: LearningTier;
+  /** Legacy v2 field, no longer read: lessons have a single reading flow. */
+  defaultLearningMode?: 'quick' | 'practice' | 'deep';
 }
 
 export interface BackupPayloadV1 {

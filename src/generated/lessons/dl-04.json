@@ -30,88 +30,69 @@
   ],
   "playground": "activation-explorer",
   "isSupplementary": false,
-  "tiers": {
-    "quick": "## Bài toán thực tế\n\nKhi xây mạng nơ-ron sâu từ 5 đến 10 tầng bằng `Sigmoid` theo giáo trình cổ điển, bạn sẽ thấy loss đứng im không giảm dù learning rate hợp lý vì gradient ở các tầng đầu bị thu nhỏ gần về 0 (`1.42e-05`). Ngược lại, nếu đặt `ReLU` với learning rate quá lớn làm `bias` trôi về âm sâu (`-3.0`), toàn bộ neuron có thể \"chết\" hoàn toàn (`100%` đầu ra bằng 0) và ngừng học vĩnh viễn. Chưa kể nhiều người mới thường gắn thêm `nn.Softmax(dim=-1)` hoặc `nn.Sigmoid()` ở cuối mạng trước khi đưa vào `CrossEntropyLoss` hay `BCEWithLogitsLoss`, gây nén xác suất hai lần. Bài học này hệ thống hóa cách chọn đúng hàm kích hoạt trong thực hành PyTorch.\n\n## Lý thuyết đủ dùng\n\n| Hàm kích hoạt | Vị trí dùng chuẩn | Công thức / Đặc trưng | Ưu và nhược điểm thực tế |\n| :--- | :--- | :--- | :--- |\n| `ReLU` | Tầng ẩn MLP, CNN | $\\max(0, z)$ | Rất nhanh, gradient bằng `1` khi $z > 0$; có thể gặp **Dying ReLU** nếu $z \\le 0$ luôn xảy ra |\n| `LeakyReLU(0.1)` | Tầng ẩn thay `ReLU` | $\\max(\\alpha z, z)$ ($\\alpha=0.1$) | Giữ gradient nhỏ ở vùng âm, tránh neuron chết hoàn toàn |\n| `GELU` / `SiLU` | Tầng ẩn Transformer, CNN hiện đại | $z \\Phi(z)$ / $z \\sigma(z)$ | Mượt khắp nơi, hơi âm nhẹ quanh `[-0.28, 0]`, hội tụ tốt ở mạng sâu |\n| `Sigmoid` | Chuyển **logit nhị phân** sang xác suất lúc suy luận | $\\frac{1}{1 + e^{-z}} \\in (0, 1)$ | Đạo hàm cực đại chỉ `0.25`, bão hòa nặng nên **tránh dùng ở tầng ẩn sâu** |\n| `Softmax` | Chuyển **logits $K$ lớp** sang phân phối xác suất lúc suy luận | $\\frac{e^{z_k}}{\\sum_j e^{z_j}}$ trên `dim=-1` | Bảo toàn shape và cộng tổng bằng `1.0` trên trục lớp; đã trừ $\\max z$ nên an toàn số học |\n\n![Hàm kích hoạt: Bão hòa cổ điển, Tầng ẩn hiện đại và Softmax đầu ra](/diagrams/dl-04.svg)\n\n**Quan sát hình:** Nửa trái đối chiếu độ bão hòa của `Sigmoid` / `Tanh` (gradient tiến về `0` ở hai đầu làm suy giảm tín hiệu ngược chiều) với sự thông thoáng của `ReLU` và độ cong mượt vùng âm của `GELU` / `SiLU`. Nửa phải nhấn mạnh nguyên tắc sống còn với PyTorch: lúc huấn luyện luôn truyền thẳng **raw logits** vào `BCEWithLogitsLoss` hoặc `CrossEntropyLoss`, chỉ gọi `Sigmoid` / `Softmax(dim=-1)` lúc suy luận để đọc xác suất.\n\n## Thư viện sử dụng\n\n- `torch.nn` & `torch.nn.functional`: Khai báo hàm kích hoạt dạng lớp (`nn.ReLU`, `nn.GELU`, `nn.SiLU`, `nn.LeakyReLU`) trong `nn.Sequential` hoặc dạng hàm (`F.relu`, `F.gelu`, `torch.softmax`) trong `forward`.\n- `matplotlib`: Vẽ trực quan đường cong bốn hàm kích hoạt phổ biến trên miền `[-4.0, 4.0]` ở chế độ non-GUI (`Agg`, nhớ `plt.close(fig)`).\n\n## Workflow thực tế\n\n1. **Tầng ẩn:** Chọn `nn.ReLU()` làm mặc định đơn giản cho MLP/CNN, hoặc `nn.GELU()` / `nn.SiLU()` cho các kiến trúc hiện đại và Transformer. Nếu thấy nhiều activation bị triệt tiêu thành `0`, đổi sang `LeakyReLU(0.1)` hoặc `GELU`.\n2. **Tầng đầu ra khi train:** Để thô (Linear thuần trả về raw logits), không gắn `Sigmoid` hay `Softmax` nếu hàm mất mát là `BCEWithLogitsLoss` hoặc `CrossEntropyLoss`.\n3. **Khi suy luận (`model.eval()` + `torch.no_grad()`):** Gọi `torch.sigmoid(logits)` cho bài toán nhị phân hoặc `torch.softmax(logits, dim=-1)` cho bài toán đa lớp (lưu ý `dim=-1` cho tensor 2D `(N, K)` lẫn 3D `(N, T, K)`).",
-    "summary": "## Tổng kết nhanh\n\n- Tầng ẩn hiện đại ưu tiên `ReLU` (nhanh, thưa) hoặc `GELU`/`SiLU` (mượt tại 0, giảm nguy cơ neuron chết); tránh `Sigmoid` ở tầng ẩn vì dễ gây triệt tiêu gradient.\n- `Dying ReLU` xảy ra khi tổng đầu vào $z \\le 0$ trên mọi mẫu, làm đầu ra và gradient bằng `0` vĩnh viễn; `LeakyReLU` và `GELU` khắc phục được điểm này.\n- `torch.softmax(logits, dim=-1)` giữ nguyên kích thước tensor và chuẩn hóa tổng theo trục cuối cùng (`num_classes`), đồng thời tích hợp kỹ thuật trừ giá trị lớn nhất để tránh tràn số.\n- Tuyệt đối không đặt `Sigmoid` hay `Softmax` ở cuối mạng khi dùng `BCEWithLogitsLoss` hoặc `CrossEntropyLoss`.",
-    "practice": "## Giải thích code mẫu theo khối\n\n- **Khối `pytorch_activations_and_softmax` (`inspect_pytorch_activations`):** Tính giá trị đầu ra tại `z = [-2.0, -0.8, 0.0, 1.0, 2.0]` cho 6 hàm (`ReLU`, `LeakyReLU(0.1)`, `GELU`, `SiLU`, `Sigmoid`, `Tanh`), kiểm chứng `torch.softmax` trên cả logits thường `[-0.8, 0.5, -0.5]` lẫn logits cực lớn `[1000.0, 1001.0, 999.0]` (không sinh `NaN`), và kiểm tra bảo toàn shape cho tensor bảng, ảnh 4D và chuỗi 3D.\n- **Khối `gradient_flow_and_dying_relu` (`build_deep_mlp`, `inspect_gradient_flow_and_dying_relu`):** Dựng mạng 6 tầng chiều rộng 32 có khởi tạo phù hợp (`xavier_normal_` cho Sigmoid/Tanh, `kaiming_normal_` cho nhóm ReLU/GELU/SiLU) để đo chuẩn gradient tầng đầu `net[0].weight.grad.norm()` sau `backward()`. Sau đó ép `bias = -3.0` để đo tỷ lệ neuron tắt hoàn toàn giữa `ReLU`, `LeakyReLU(0.1)` và `GELU`.\n- **Khối `plot_activation_curves` (`verify_activation_plot`):** Tạo lưới điểm `torch.linspace(-4.0, 4.0, 200)` và vẽ đường cong 4 hàm kích hoạt bằng `matplotlib` ở chế độ `Agg` rồi đóng ngay bằng `plt.close(fig)`.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-04.py` trên CPU:\n\n```text\n=== 1. Các hàm kích hoạt PyTorch và Softmax ổn định số học ===\nĐầu vào z       : [-2.0, -0.800000011920929, 0.0, 1.0, 2.0]\n  ReLU          : [0.0, 0.0, 0.0, 1.0, 2.0]\n  LeakyReLU(0.1): [-0.2, -0.08, 0.0, 1.0, 2.0]\n  GELU          : [-0.0455, -0.1695, 0.0, 0.8413, 1.9545]\n  SiLU          : [-0.2384, -0.248, 0.0, 0.7311, 1.7616]\n  Sigmoid       : [0.1192, 0.31, 0.5, 0.7311, 0.8808]\n  Tanh          : [-0.964, -0.664, 0.0, 0.7616, 0.964]\nSoftmax [-0.8, 0.5, -0.5] : [0.1661, 0.6096, 0.2243] (sum=1.0)\nSoftmax [1000, 1001, 999] : [0.2447, 0.6652, 0.09] (sum=1.0)\nBảo toàn shape -> Bảng ReLU: (4, 8) | Ảnh GELU: (2, 16, 8, 8) | Chuỗi Softmax(dim=-1): (2, 5, 12)\n\n=== 2. Dòng chảy gradient qua 6 tầng và hiện tượng Dying ReLU ===\n  Sigmoid    | grad_norm tầng 1 = 1.4200e-05 | grad_norm tầng 6 = 1.2774e-01\n  Tanh       | grad_norm tầng 1 = 3.8565e-02 | grad_norm tầng 6 = 6.3054e-02\n  ReLU       | grad_norm tầng 1 = 1.1924e+00 | grad_norm tầng 6 = 3.0235e+00\n  LeakyReLU  | grad_norm tầng 1 = 1.1990e+00 | grad_norm tầng 6 = 2.9935e+00\n  GELU       | grad_norm tầng 1 = 1.1044e+00 | grad_norm tầng 6 = 1.6727e+00\n  SiLU       | grad_norm tầng 1 = 6.3021e-01 | grad_norm tầng 6 = 5.2689e-01\nTỷ lệ neuron tắt hoàn toàn khi bias=-3.0 -> ReLU: 100.00% | LeakyReLU: 0.00% | GELU: 0.00%\n\n=== 3. Kiểm tra trực quan hóa matplotlib (non-GUI) ===\nĐã vẽ và đóng biểu đồ 4 hàm kích hoạt thành công trên [-4.0, 4.0].\n```\n\nKết quả đo đạc cho thấy:\n1. Sau 6 tầng, `Sigmoid` làm gradient ở tầng đầu tiên sụt còn `1.4200e-05` (yếu hơn hơn 80,000 lần so với `ReLU`), giải thích vì sao các mạng sâu dùng `Sigmoid` rất khó hội tụ tầng đầu.\n2. Khi `bias` tụt xuống `-3.0`, toàn bộ `100.00%` neuron `ReLU` tắt sạch về 0, trong khi `LeakyReLU(0.1)` và `GELU` giữ tỷ lệ neuron chết bằng `0.00%`.\n3. `torch.softmax` cho `[1000, 1001, 999]` vẫn trả về đúng `[0.2447, 0.6652, 0.09]` (tổng `1.0`) không tràn `exp(1000)` nhờ phép dịch LogSumExp ổn định số học.\n\n## AI Coding Practice\n\nKhi nhờ AI xây dựng mô hình phân loại hoặc chuyển đổi hàm kích hoạt cho mạng sâu, hãy dùng prompt cụ thể:\n\n```text\nHãy viết module PyTorch so sánh các hàm kích hoạt ReLU, GELU và SiLU cho mạng 4 tầng ẩn:\n1. Tạo hàm factory nhận tên activation ('relu', 'gelu', 'silu', 'leaky_relu') và trả về nn.Sequential phù hợp.\n2. Tầng đầu ra giữ nguyên raw logits (KHÔNG dùng Softmax hay Sigmoid trong forward).\n3. Chỉ gọi torch.softmax(logits, dim=-1) trong block đánh giá model.eval() + torch.no_grad().\n4. Viết hàm kiểm tra tỷ lệ neuron có đầu ra <= 0 sau mỗi tầng ẩn để phát hiện sớm Dying ReLU.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `nn.Softmax` hoặc `nn.Sigmoid` có bị đặt nhầm ở cuối `model` khi hàm mất mát là `CrossEntropyLoss` / `BCEWithLogitsLoss` không?\n- [ ] Gọi `torch.softmax(..., dim=-1)` có truyền đúng trục `dim=-1` thay vì `dim=0` hay bỏ trống gây cảnh báo không?\n- [ ] Với `ReLU`, code có ghép với khởi tạo trọng số mặc định / Kaiming hợp lý và tránh learning rate quá cao đầu quá trình học không?\n- [ ] Hàm vẽ biểu đồ trên script batch có gọi `plt.close(fig)` thay vì treo `plt.show()` không?\n\n## Ghi chú triển khai thực tế\n\n- **Tránh dùng `nn.Sigmoid()` hoặc `nn.Tanh()` làm activation chính cho mạng sâu:** Ngoại lệ duy nhất là trong các cổng điều khiển bên trong `LSTM`/`GRU` (nơi sigmoid đóng vai trò cổng $[0, 1]$ có kết hợp cộng song song Cell State nên không bị tắc nghẽn theo chiều sâu như tầng xếp nối tiếp).\n- **Chọn `nn.ReLU(inplace=False)` khi debug:** Cờ `inplace=True` tiết kiệm chút RAM khi suy luận ảnh lớn nhưng thỉnh thoảng xung đột với Autograd nếu biến kích hoạt được dùng lại ở hai nhánh (ví dụ Residual Connection). Dùng mặc định `inplace=False` giúp tránh lỗi âm thầm.\n- **Độ chính xác khi trích xác suất:** Nếu cần log-xác suất (như trong tính KL-divergence hoặc beam search), gọi `F.log_softmax(logits, dim=-1)` thay vì `torch.log(torch.softmax(logits, dim=-1))` để tránh sai số làm tròn gần 0.",
-    "deep": "## Kiến thức chuyên sâu (tùy chọn)\n\nLý do toán học khiến `Sigmoid` bão hòa có thể đọc trực tiếp qua đạo hàm $\\sigma'(z) = \\sigma(z)(1 - \\sigma(z))$. Giá trị cực đại đạt được tại $z = 0$ cũng chỉ bằng $0.25$, và khi $\\lvert z \\rvert \\ge 4$ thì $\\sigma'(z) < 0.018$. Khi lan truyền ngược qua $L$ tầng, tích $\\prod_{\\ell=1}^{L} \\sigma'(z^{(\\ell)}) \\le 0.25^L$ suy giảm theo cấp số nhân (với $L=6$, $0.25^6 \\approx 2.4 \\times 10^{-4}$ chưa tính ảnh hưởng từ ma trận trọng số), khớp với con số thực nghiệm `1.42e-05` đo được.\n\nTrong khi đó, **GELU** (Gaussian Error Linear Unit) được định nghĩa bởi $x \\Phi(x)$, trong đó $\\Phi(x)$ là hàm phân phối tích lũy của chuẩn tắc $\\mathcal{N}(0, 1)$ (thường xấp xỉ nhanh bằng $\\frac{1}{2} x \\left(1 + \\tanh\\left(\\sqrt{2/\\pi}(x + 0.044715 x^3)\\right)\\right)$). Theo trực giác xác suất, GELU nhân đầu vào $x$ với xác suất nó lớn hơn một ngưỡng nhiễu chuẩn hóa: khi $x$ dương lớn, hàm tiến gần đường thẳng $x$; khi $x$ âm vừa, đồ thị uốn cong xuống khoảng `-0.17` thay vì gãy khúc tại `0`, tạo gradient trơn ở vùng lân cận gốc tọa độ rất có lợi cho tối ưu Transformer.\n\nVới **Softmax ổn định số học**, thay vì tính trực tiếp $\\frac{e^{z_k}}{\\sum_j e^{z_j}}$ (gây `inf` khi $z_k > 88$ ở chuẩn IEEE-754 `float32`), PyTorch dịch cả vector theo $m = \\max_j z_j$:\n\n$$\n\\operatorname{softmax}(z)_k = \\frac{e^{z_k - m}}{\\sum_j e^{z_j - m}}\n$$\n\nDo tử và mẫu cùng nhân với $e^{-m}$, tỷ số toán học giữ nguyên tuyệt đối nhưng mọi số mũ $z_j - m \\le 0$ nên $e^{z_j - m} \\in (0, 1]$, đảm bảo tổng ở mẫu luôn $\\ge 1$ và không bao giờ tràn số hay chia cho `0`.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *Non-linear Activations (ReLU, GELU, SiLU, Sigmoid, Softmax)*, https://pytorch.org/docs/stable/nn.html#non-linear-activations-weighted-sum-nonlinearity.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Mục 5.1: Multilayer Perceptrons - Activation Functions), https://d2l.ai/chapter_multilayer-perceptrons/mlp.html#activation-functions.\n- Dan Hendrycks & Kevin Gimpel (2016), *Gaussian Error Linear Units (GELUs)*, https://arxiv.org/abs/1606.08415."
-  },
-  "tierHeadings": {
-    "quick": [
-      {
-        "level": 2,
-        "text": "Bài toán thực tế",
-        "id": "bai-toan-thuc-te"
-      },
-      {
-        "level": 2,
-        "text": "Lý thuyết đủ dùng",
-        "id": "ly-thuyet-du-dung"
-      },
-      {
-        "level": 2,
-        "text": "Thư viện sử dụng",
-        "id": "thu-vien-su-dung"
-      },
-      {
-        "level": 2,
-        "text": "Workflow thực tế",
-        "id": "workflow-thuc-te"
-      }
-    ],
-    "summary": [
-      {
-        "level": 2,
-        "text": "Tổng kết nhanh",
-        "id": "tong-ket-nhanh"
-      }
-    ],
-    "practice": [
-      {
-        "level": 2,
-        "text": "Giải thích code mẫu theo khối",
-        "id": "giai-thich-code-mau-theo-khoi"
-      },
-      {
-        "level": 2,
-        "text": "Đọc kết quả thực tế",
-        "id": "doc-ket-qua-thuc-te"
-      },
-      {
-        "level": 2,
-        "text": "AI Coding Practice",
-        "id": "ai-coding-practice"
-      },
-      {
-        "level": 2,
-        "text": "Ghi chú triển khai thực tế",
-        "id": "ghi-chu-trien-khai-thuc-te"
-      }
-    ],
-    "deep": [
-      {
-        "level": 2,
-        "text": "Kiến thức chuyên sâu (tùy chọn)",
-        "id": "kien-thuc-chuyen-sau-tuy-chon"
-      },
-      {
-        "level": 2,
-        "text": "Tài liệu chính thức và tham khảo",
-        "id": "tai-lieu-chinh-thuc-va-tham-khao"
-      }
-    ]
-  },
-  "readingStats": {
-    "quickWords": 586,
-    "summaryWords": 115,
-    "practiceWords": 524,
-    "deepWords": 345,
-    "defaultWords": 701,
-    "totalWords": 1570,
-    "quickMinutes": 5,
-    "practiceMinutes": 8,
-    "deepMinutes": 3
-  },
+  "format": "classic",
+  "body": "## Bài toán thực tế\n\nKhi xây mạng nơ-ron sâu từ 5 đến 10 tầng bằng `Sigmoid` theo giáo trình cổ điển, bạn sẽ thấy loss đứng im không giảm dù learning rate hợp lý vì gradient ở các tầng đầu bị thu nhỏ gần về 0 (`1.42e-05`). Ngược lại, nếu đặt `ReLU` với learning rate quá lớn làm `bias` trôi về âm sâu (`-3.0`), toàn bộ neuron có thể \"chết\" hoàn toàn (`100%` đầu ra bằng 0) và ngừng học vĩnh viễn. Chưa kể nhiều người mới thường gắn thêm `nn.Softmax(dim=-1)` hoặc `nn.Sigmoid()` ở cuối mạng trước khi đưa vào `CrossEntropyLoss` hay `BCEWithLogitsLoss`, gây nén xác suất hai lần. Bài học này hệ thống hóa cách chọn đúng hàm kích hoạt trong thực hành PyTorch.\n\n## Lý thuyết đủ dùng\n\n| Hàm kích hoạt | Vị trí dùng chuẩn | Công thức / Đặc trưng | Ưu và nhược điểm thực tế |\n| :--- | :--- | :--- | :--- |\n| `ReLU` | Tầng ẩn MLP, CNN | $\\max(0, z)$ | Rất nhanh, gradient bằng `1` khi $z > 0$; có thể gặp **Dying ReLU** nếu $z \\le 0$ luôn xảy ra |\n| `LeakyReLU(0.1)` | Tầng ẩn thay `ReLU` | $\\max(\\alpha z, z)$ ($\\alpha=0.1$) | Giữ gradient nhỏ ở vùng âm, tránh neuron chết hoàn toàn |\n| `GELU` / `SiLU` | Tầng ẩn Transformer, CNN hiện đại | $z \\Phi(z)$ / $z \\sigma(z)$ | Mượt khắp nơi, hơi âm nhẹ quanh `[-0.28, 0]`, hội tụ tốt ở mạng sâu |\n| `Sigmoid` | Chuyển **logit nhị phân** sang xác suất lúc suy luận | $\\frac{1}{1 + e^{-z}} \\in (0, 1)$ | Đạo hàm cực đại chỉ `0.25`, bão hòa nặng nên **tránh dùng ở tầng ẩn sâu** |\n| `Softmax` | Chuyển **logits $K$ lớp** sang phân phối xác suất lúc suy luận | $\\frac{e^{z_k}}{\\sum_j e^{z_j}}$ trên `dim=-1` | Bảo toàn shape và cộng tổng bằng `1.0` trên trục lớp; đã trừ $\\max z$ nên an toàn số học |\n\n![Hàm kích hoạt: Bão hòa cổ điển, Tầng ẩn hiện đại và Softmax đầu ra](/diagrams/dl-04.svg)\n\n**Quan sát hình:** Nửa trái đối chiếu độ bão hòa của `Sigmoid` / `Tanh` (gradient tiến về `0` ở hai đầu làm suy giảm tín hiệu ngược chiều) với sự thông thoáng của `ReLU` và độ cong mượt vùng âm của `GELU` / `SiLU`. Nửa phải nhấn mạnh nguyên tắc sống còn với PyTorch: lúc huấn luyện luôn truyền thẳng **raw logits** vào `BCEWithLogitsLoss` hoặc `CrossEntropyLoss`, chỉ gọi `Sigmoid` / `Softmax(dim=-1)` lúc suy luận để đọc xác suất.\n\n## Thư viện sử dụng\n\n- `torch.nn` & `torch.nn.functional`: Khai báo hàm kích hoạt dạng lớp (`nn.ReLU`, `nn.GELU`, `nn.SiLU`, `nn.LeakyReLU`) trong `nn.Sequential` hoặc dạng hàm (`F.relu`, `F.gelu`, `torch.softmax`) trong `forward`.\n- `matplotlib`: Vẽ trực quan đường cong bốn hàm kích hoạt phổ biến trên miền `[-4.0, 4.0]` ở chế độ non-GUI (`Agg`, nhớ `plt.close(fig)`).\n\n## Workflow thực tế\n\n1. **Tầng ẩn:** Chọn `nn.ReLU()` làm mặc định đơn giản cho MLP/CNN, hoặc `nn.GELU()` / `nn.SiLU()` cho các kiến trúc hiện đại và Transformer. Nếu thấy nhiều activation bị triệt tiêu thành `0`, đổi sang `LeakyReLU(0.1)` hoặc `GELU`.\n2. **Tầng đầu ra khi train:** Để thô (Linear thuần trả về raw logits), không gắn `Sigmoid` hay `Softmax` nếu hàm mất mát là `BCEWithLogitsLoss` hoặc `CrossEntropyLoss`.\n3. **Khi suy luận (`model.eval()` + `torch.no_grad()`):** Gọi `torch.sigmoid(logits)` cho bài toán nhị phân hoặc `torch.softmax(logits, dim=-1)` cho bài toán đa lớp (lưu ý `dim=-1` cho tensor 2D `(N, K)` lẫn 3D `(N, T, K)`).\n\n## Tổng kết nhanh\n\n- Tầng ẩn hiện đại ưu tiên `ReLU` (nhanh, thưa) hoặc `GELU`/`SiLU` (mượt tại 0, giảm nguy cơ neuron chết); tránh `Sigmoid` ở tầng ẩn vì dễ gây triệt tiêu gradient.\n- `Dying ReLU` xảy ra khi tổng đầu vào $z \\le 0$ trên mọi mẫu, làm đầu ra và gradient bằng `0` vĩnh viễn; `LeakyReLU` và `GELU` khắc phục được điểm này.\n- `torch.softmax(logits, dim=-1)` giữ nguyên kích thước tensor và chuẩn hóa tổng theo trục cuối cùng (`num_classes`), đồng thời tích hợp kỹ thuật trừ giá trị lớn nhất để tránh tràn số.\n- Tuyệt đối không đặt `Sigmoid` hay `Softmax` ở cuối mạng khi dùng `BCEWithLogitsLoss` hoặc `CrossEntropyLoss`.\n\n## Giải thích code mẫu theo khối\n\n- **Khối `pytorch_activations_and_softmax` (`inspect_pytorch_activations`):** Tính giá trị đầu ra tại `z = [-2.0, -0.8, 0.0, 1.0, 2.0]` cho 6 hàm (`ReLU`, `LeakyReLU(0.1)`, `GELU`, `SiLU`, `Sigmoid`, `Tanh`), kiểm chứng `torch.softmax` trên cả logits thường `[-0.8, 0.5, -0.5]` lẫn logits cực lớn `[1000.0, 1001.0, 999.0]` (không sinh `NaN`), và kiểm tra bảo toàn shape cho tensor bảng, ảnh 4D và chuỗi 3D.\n- **Khối `gradient_flow_and_dying_relu` (`build_deep_mlp`, `inspect_gradient_flow_and_dying_relu`):** Dựng mạng 6 tầng chiều rộng 32 có khởi tạo phù hợp (`xavier_normal_` cho Sigmoid/Tanh, `kaiming_normal_` cho nhóm ReLU/GELU/SiLU) để đo chuẩn gradient tầng đầu `net[0].weight.grad.norm()` sau `backward()`. Sau đó ép `bias = -3.0` để đo tỷ lệ neuron tắt hoàn toàn giữa `ReLU`, `LeakyReLU(0.1)` và `GELU`.\n- **Khối `plot_activation_curves` (`verify_activation_plot`):** Tạo lưới điểm `torch.linspace(-4.0, 4.0, 200)` và vẽ đường cong 4 hàm kích hoạt bằng `matplotlib` ở chế độ `Agg` rồi đóng ngay bằng `plt.close(fig)`.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-04.py` trên CPU:\n\n```text\n=== 1. Các hàm kích hoạt PyTorch và Softmax ổn định số học ===\nĐầu vào z       : [-2.0, -0.800000011920929, 0.0, 1.0, 2.0]\n  ReLU          : [0.0, 0.0, 0.0, 1.0, 2.0]\n  LeakyReLU(0.1): [-0.2, -0.08, 0.0, 1.0, 2.0]\n  GELU          : [-0.0455, -0.1695, 0.0, 0.8413, 1.9545]\n  SiLU          : [-0.2384, -0.248, 0.0, 0.7311, 1.7616]\n  Sigmoid       : [0.1192, 0.31, 0.5, 0.7311, 0.8808]\n  Tanh          : [-0.964, -0.664, 0.0, 0.7616, 0.964]\nSoftmax [-0.8, 0.5, -0.5] : [0.1661, 0.6096, 0.2243] (sum=1.0)\nSoftmax [1000, 1001, 999] : [0.2447, 0.6652, 0.09] (sum=1.0)\nBảo toàn shape -> Bảng ReLU: (4, 8) | Ảnh GELU: (2, 16, 8, 8) | Chuỗi Softmax(dim=-1): (2, 5, 12)\n\n=== 2. Dòng chảy gradient qua 6 tầng và hiện tượng Dying ReLU ===\n  Sigmoid    | grad_norm tầng 1 = 1.4200e-05 | grad_norm tầng 6 = 1.2774e-01\n  Tanh       | grad_norm tầng 1 = 3.8565e-02 | grad_norm tầng 6 = 6.3054e-02\n  ReLU       | grad_norm tầng 1 = 1.1924e+00 | grad_norm tầng 6 = 3.0235e+00\n  LeakyReLU  | grad_norm tầng 1 = 1.1990e+00 | grad_norm tầng 6 = 2.9935e+00\n  GELU       | grad_norm tầng 1 = 1.1044e+00 | grad_norm tầng 6 = 1.6727e+00\n  SiLU       | grad_norm tầng 1 = 6.3021e-01 | grad_norm tầng 6 = 5.2689e-01\nTỷ lệ neuron tắt hoàn toàn khi bias=-3.0 -> ReLU: 100.00% | LeakyReLU: 0.00% | GELU: 0.00%\n\n=== 3. Kiểm tra trực quan hóa matplotlib (non-GUI) ===\nĐã vẽ và đóng biểu đồ 4 hàm kích hoạt thành công trên [-4.0, 4.0].\n```\n\nKết quả đo đạc cho thấy:\n1. Sau 6 tầng, `Sigmoid` làm gradient ở tầng đầu tiên sụt còn `1.4200e-05` (yếu hơn hơn 80,000 lần so với `ReLU`), giải thích vì sao các mạng sâu dùng `Sigmoid` rất khó hội tụ tầng đầu.\n2. Khi `bias` tụt xuống `-3.0`, toàn bộ `100.00%` neuron `ReLU` tắt sạch về 0, trong khi `LeakyReLU(0.1)` và `GELU` giữ tỷ lệ neuron chết bằng `0.00%`.\n3. `torch.softmax` cho `[1000, 1001, 999]` vẫn trả về đúng `[0.2447, 0.6652, 0.09]` (tổng `1.0`) không tràn `exp(1000)` nhờ phép dịch LogSumExp ổn định số học.\n\n## AI Coding Practice\n\nKhi nhờ AI xây dựng mô hình phân loại hoặc chuyển đổi hàm kích hoạt cho mạng sâu, hãy dùng prompt cụ thể:\n\n```text\nHãy viết module PyTorch so sánh các hàm kích hoạt ReLU, GELU và SiLU cho mạng 4 tầng ẩn:\n1. Tạo hàm factory nhận tên activation ('relu', 'gelu', 'silu', 'leaky_relu') và trả về nn.Sequential phù hợp.\n2. Tầng đầu ra giữ nguyên raw logits (KHÔNG dùng Softmax hay Sigmoid trong forward).\n3. Chỉ gọi torch.softmax(logits, dim=-1) trong block đánh giá model.eval() + torch.no_grad().\n4. Viết hàm kiểm tra tỷ lệ neuron có đầu ra <= 0 sau mỗi tầng ẩn để phát hiện sớm Dying ReLU.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `nn.Softmax` hoặc `nn.Sigmoid` có bị đặt nhầm ở cuối `model` khi hàm mất mát là `CrossEntropyLoss` / `BCEWithLogitsLoss` không?\n- [ ] Gọi `torch.softmax(..., dim=-1)` có truyền đúng trục `dim=-1` thay vì `dim=0` hay bỏ trống gây cảnh báo không?\n- [ ] Với `ReLU`, code có ghép với khởi tạo trọng số mặc định / Kaiming hợp lý và tránh learning rate quá cao đầu quá trình học không?\n- [ ] Hàm vẽ biểu đồ trên script batch có gọi `plt.close(fig)` thay vì treo `plt.show()` không?\n\n## Ghi chú triển khai thực tế\n\n- **Tránh dùng `nn.Sigmoid()` hoặc `nn.Tanh()` làm activation chính cho mạng sâu:** Ngoại lệ duy nhất là trong các cổng điều khiển bên trong `LSTM`/`GRU` (nơi sigmoid đóng vai trò cổng $[0, 1]$ có kết hợp cộng song song Cell State nên không bị tắc nghẽn theo chiều sâu như tầng xếp nối tiếp).\n- **Chọn `nn.ReLU(inplace=False)` khi debug:** Cờ `inplace=True` tiết kiệm chút RAM khi suy luận ảnh lớn nhưng thỉnh thoảng xung đột với Autograd nếu biến kích hoạt được dùng lại ở hai nhánh (ví dụ Residual Connection). Dùng mặc định `inplace=False` giúp tránh lỗi âm thầm.\n- **Độ chính xác khi trích xác suất:** Nếu cần log-xác suất (như trong tính KL-divergence hoặc beam search), gọi `F.log_softmax(logits, dim=-1)` thay vì `torch.log(torch.softmax(logits, dim=-1))` để tránh sai số làm tròn gần 0.",
+  "extra": "## Kiến thức chuyên sâu (tùy chọn)\n\nLý do toán học khiến `Sigmoid` bão hòa có thể đọc trực tiếp qua đạo hàm $\\sigma'(z) = \\sigma(z)(1 - \\sigma(z))$. Giá trị cực đại đạt được tại $z = 0$ cũng chỉ bằng $0.25$, và khi $\\lvert z \\rvert \\ge 4$ thì $\\sigma'(z) < 0.018$. Khi lan truyền ngược qua $L$ tầng, tích $\\prod_{\\ell=1}^{L} \\sigma'(z^{(\\ell)}) \\le 0.25^L$ suy giảm theo cấp số nhân (với $L=6$, $0.25^6 \\approx 2.4 \\times 10^{-4}$ chưa tính ảnh hưởng từ ma trận trọng số), khớp với con số thực nghiệm `1.42e-05` đo được.\n\nTrong khi đó, **GELU** (Gaussian Error Linear Unit) được định nghĩa bởi $x \\Phi(x)$, trong đó $\\Phi(x)$ là hàm phân phối tích lũy của chuẩn tắc $\\mathcal{N}(0, 1)$ (thường xấp xỉ nhanh bằng $\\frac{1}{2} x \\left(1 + \\tanh\\left(\\sqrt{2/\\pi}(x + 0.044715 x^3)\\right)\\right)$). Theo trực giác xác suất, GELU nhân đầu vào $x$ với xác suất nó lớn hơn một ngưỡng nhiễu chuẩn hóa: khi $x$ dương lớn, hàm tiến gần đường thẳng $x$; khi $x$ âm vừa, đồ thị uốn cong xuống khoảng `-0.17` thay vì gãy khúc tại `0`, tạo gradient trơn ở vùng lân cận gốc tọa độ rất có lợi cho tối ưu Transformer.\n\nVới **Softmax ổn định số học**, thay vì tính trực tiếp $\\frac{e^{z_k}}{\\sum_j e^{z_j}}$ (gây `inf` khi $z_k > 88$ ở chuẩn IEEE-754 `float32`), PyTorch dịch cả vector theo $m = \\max_j z_j$:\n\n$$\n\\operatorname{softmax}(z)_k = \\frac{e^{z_k - m}}{\\sum_j e^{z_j - m}}\n$$\n\nDo tử và mẫu cùng nhân với $e^{-m}$, tỷ số toán học giữ nguyên tuyệt đối nhưng mọi số mũ $z_j - m \\le 0$ nên $e^{z_j - m} \\in (0, 1]$, đảm bảo tổng ở mẫu luôn $\\ge 1$ và không bao giờ tràn số hay chia cho `0`.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *Non-linear Activations (ReLU, GELU, SiLU, Sigmoid, Softmax)*, https://pytorch.org/docs/stable/nn.html#non-linear-activations-weighted-sum-nonlinearity.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Mục 5.1: Multilayer Perceptrons - Activation Functions), https://d2l.ai/chapter_multilayer-perceptrons/mlp.html#activation-functions.\n- Dan Hendrycks & Kevin Gimpel (2016), *Gaussian Error Linear Units (GELUs)*, https://arxiv.org/abs/1606.08415.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Bài toán thực tế",
+      "id": "bai-toan-thuc-te"
+    },
+    {
+      "level": 2,
+      "text": "Lý thuyết đủ dùng",
+      "id": "ly-thuyet-du-dung"
+    },
+    {
+      "level": 2,
+      "text": "Thư viện sử dụng",
+      "id": "thu-vien-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Workflow thực tế",
+      "id": "workflow-thuc-te"
+    },
+    {
+      "level": 2,
+      "text": "Tổng kết nhanh",
+      "id": "tong-ket-nhanh"
+    },
+    {
+      "level": 2,
+      "text": "Giải thích code mẫu theo khối",
+      "id": "giai-thich-code-mau-theo-khoi"
+    },
+    {
+      "level": 2,
+      "text": "Đọc kết quả thực tế",
+      "id": "doc-ket-qua-thuc-te"
+    },
+    {
+      "level": 2,
+      "text": "AI Coding Practice",
+      "id": "ai-coding-practice"
+    },
+    {
+      "level": 2,
+      "text": "Ghi chú triển khai thực tế",
+      "id": "ghi-chu-trien-khai-thuc-te"
+    }
+  ],
+  "extraHeadings": [
+    {
+      "level": 2,
+      "text": "Kiến thức chuyên sâu (tùy chọn)",
+      "id": "kien-thuc-chuyen-sau-tuy-chon"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu chính thức và tham khảo",
+      "id": "tai-lieu-chinh-thuc-va-tham-khao"
+    }
+  ],
+  "readingMinutes": 8,
   "diagramUrl": "diagrams/dl-04.svg",
   "quizzes": [
     {

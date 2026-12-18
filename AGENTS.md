@@ -1,5 +1,7 @@
 # AGENTS.md - Engineering and Content Guidelines for LearnAIWithTung
 
+Read `CLAUDE.md` next: it explains the lecture format, lesson markdown blocks, simulations and the textbook rules.
+
 ## 1. Repository Identity and Ports
 - Product: **LearnAIWithTung (Học AI cùng Tùng)**
 - Canonical local demo/dev port: **5700** (`strictPort: true`, `http://localhost:5700`)

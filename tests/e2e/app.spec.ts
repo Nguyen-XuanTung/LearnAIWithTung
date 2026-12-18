@@ -8,9 +8,6 @@ const curriculum = JSON.parse(
 const ALL_LESSONS: Array<{ id: string; title: string }> = curriculum.lessons.map(
   (l: { id: string; title: string }) => ({ id: l.id, title: l.title }),
 );
-const MANDATORY_COUNT = curriculum.lessons.filter(
-  (l: { isSupplementary?: boolean }) => !l.isSupplementary,
-).length;
 const SCREENSHOT_DIR = path.join(process.cwd(), 'docs', 'screenshots');
 
 test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
@@ -20,15 +17,21 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     test.setTimeout(60_000);
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
-    // 1. Homepage zero state (14 modules, 89 mandatory + 20 optional)
+    // 1. Home page zero state: pick a subject, nothing to continue yet
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/#/');
-    await expect(page.getByRole('heading', { name: /Học AI cùng Tùng/i })).toBeVisible();
-    await expect(page.getByText(`0/${MANDATORY_COUNT} bài`)).toBeVisible();
-    await expect(page.getByText('5 Trung tâm Thực hành Applied AI')).toBeVisible();
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'dashboard-desktop.png'), fullPage: false });
+    await expect(page.getByRole('heading', { level: 1, name: /Học AI cùng Tùng/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Xử lý ảnh/ }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /Tiếp tục học:/i })).toHaveCount(0);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'home-desktop.png'), fullPage: false });
 
-    // 2. Navigate to ml-03 (Practice-First gold standard lesson)
+    // Course page follows the textbook outline
+    await page.getByRole('link', { name: /Xử lý ảnh/ }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Xử lý ảnh' })).toBeVisible();
+    await expect(page.getByText(/Đang soạn/).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /Lược đồ xám/ }).first()).toBeVisible();
+
+    // 2. Classic lesson ml-03: verified code, downloads, Colab
     await page.goto('/#/lesson/ml-03');
     await expect(page.locator('h1')).toContainText('Hồi quy tuyến tính');
     await expect(page.locator('.katex').first()).toBeVisible();
@@ -42,29 +45,13 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     expect((await page.request.get(ml03PyHref!)).status()).toBe(200);
     expect((await page.request.get(ml03NbHref!)).status()).toBe(200);
 
-    // 3. Test 3-mode switcher & playground on mandatory lesson (fnd-04 has playground, ml-03 has playground too!)
-    await page.goto('/#/lesson/ml-03');
-    const modeTablist = page.getByRole('tablist', { name: 'Chế độ học bài' });
-    await expect(modeTablist).toBeVisible();
-    const quickTab = modeTablist.getByRole('tab', { name: /Học nhanh/i });
-    const practiceTab = modeTablist.getByRole('tab', { name: /Thực hành/i });
-    const deepTab = modeTablist.getByRole('tab', { name: /Chuyên sâu/i });
-    const tocAside = page.locator('aside').filter({ hasText: 'Trong bài này' });
-    await expect(quickTab).toHaveAttribute('aria-selected', 'true');
+    // 3. One reading flow: table of contents on the right, further reading folded
+    await expect(page.getByRole('tablist', { name: 'Chế độ học bài' })).toHaveCount(0);
+    const tocAside = page.locator('aside[aria-label="Mục lục bài"]');
     await expect(tocAside).toContainText('Tổng kết nhanh');
-
-    await page.getByRole('button', { name: /Mở chế độ Thực hành/i }).click();
-    await expect(practiceTab).toHaveAttribute('aria-selected', 'true');
-    const deepToggle = page.locator('#deep-dive-section button[aria-expanded]');
-    await expect(deepToggle).toHaveAttribute('aria-expanded', 'false');
-    await deepToggle.click();
-    await expect(deepToggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(tocAside).toContainText(/Tài liệu/i);
-
-    await deepTab.click();
-    await expect(deepTab).toHaveAttribute('aria-selected', 'true');
-    await quickTab.click();
-    await expect(quickTab).toHaveAttribute('aria-selected', 'true');
+    const moreSummary = page.locator('summary').filter({ hasText: 'Đọc thêm' });
+    await moreSummary.click();
+    await expect(page.getByRole('heading', { name: /Tài liệu chính thức/i })).toBeVisible();
 
     // Interactive playground check
     await expect(page.getByText(/Cần quan sát gì\?/i).first()).toBeVisible();
@@ -79,8 +66,8 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     await page.getByRole('button', { name: 'Nộp bài kiểm tra' }).click();
     await expect(page.getByText(/Kết quả:/i)).toBeVisible();
 
-    const alreadyReviewing = page.getByRole('button', { name: 'Đang trong danh sách ôn' });
-    const markReviewBtn = page.getByRole('button', { name: 'Đánh dấu cần ôn' });
+    const alreadyReviewing = page.getByRole('button', { name: 'Đã thêm vào danh sách ôn' });
+    const markReviewBtn = page.getByRole('button', { name: 'Cần ôn lại' });
     await expect(alreadyReviewing.or(markReviewBtn)).toBeVisible();
     if (!(await alreadyReviewing.isVisible())) {
       await markReviewBtn.click();
@@ -88,22 +75,30 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     await expect(alreadyReviewing).toBeVisible();
 
     await page.getByRole('button', { name: /Đánh dấu đã học/i }).click();
-    await expect(page.getByRole('button', { name: 'Đã hoàn thành bài học', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Đã học xong bài này', exact: true })).toBeVisible();
 
-    await page.getByRole('button', { name: /Lưu bài học/i }).click();
-    await expect(page.getByRole('button', { name: /Đã lưu bài/i })).toBeVisible();
+    await page.getByRole('button', { name: /Lưu bài/i }).click();
+    await expect(page.getByRole('button', { name: /Đã lưu/i })).toBeVisible();
 
     const noteArea = page.locator('#lesson-note-textarea');
     await noteArea.fill('Ghi chú tự động kiểm thử E2E');
     await page.waitForTimeout(700);
 
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Đã hoàn thành bài học', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Đã học xong bài này', exact: true })).toBeVisible();
     await expect(page.locator('#lesson-note-textarea')).toHaveValue('Ghi chú tự động kiểm thử E2E');
 
     await page.goto('/#/');
-    await expect(page.getByText(`1/${MANDATORY_COUNT} bài`)).toBeVisible();
-    await expect(page.getByRole('link', { name: /Tiếp tục học:/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Tiếp tục học: Hồi quy tuyến tính/i })).toBeVisible();
+    await expect(page.getByText('đã học 1').first()).toBeVisible();
+
+    // Lecture lessons with inline simulations
+    for (const id of ['xla-04', 'xla-03', 'xla-07', 'ml-07', 'dl-07']) {
+      await page.goto(`/#/lesson/${id}`);
+      await expect(page.locator('figure.sim').first()).toBeVisible();
+      await expect(page.getByText(/Đang tải mô phỏng/)).toHaveCount(0);
+      await expect(page.getByText(/Mô phỏng này gặp lỗi/)).toHaveCount(0);
+    }
 
     // 4. Verify all 5 Applied AI Hubs
     await page.goto('/#/libraries');
@@ -173,19 +168,20 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     await page.getByRole('button', { name: /Yêu cầu đặt lại dữ liệu/i }).click();
     await page.getByRole('button', { name: /Xác nhận xóa toàn bộ/i }).click();
     await page.goto('/#/');
-    await expect(page.getByText(`0/${MANDATORY_COUNT} bài`)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /Học AI cùng Tùng/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Tiếp tục học:/i })).toHaveCount(0);
 
     await page.goto('/#/backup');
     await page.locator('input[type="file"]').setInputFiles(backupJsonPath!);
     await page.getByRole('button', { name: /Thay thế toàn bộ dữ liệu cũ/i }).click();
     await page.goto('/#/');
-    await expect(page.getByText(`1/${MANDATORY_COUNT} bài`)).toBeVisible();
+    await expect(page.getByRole('link', { name: /Tiếp tục học: Hồi quy tuyến tính/i })).toBeVisible();
 
     // 8. Responsive viewport checks (1440, 1366, 768, 390) + dark mode screenshots
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/#/lesson/ml-03');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'lesson-ml03.png'), fullPage: false });
-    await page.getByRole('button', { name: /Đổi giao diện/i }).click();
+    await page.getByRole('button', { name: /Giao diện:/i }).click();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'lesson-dark.png'), fullPage: false });
 
     for (const vp of [
@@ -197,7 +193,10 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
       await page.setViewportSize(vp);
       for (const route of [
         '/#/',
+        '/#/course/image-processing',
         '/#/lesson/ml-03',
+        '/#/lesson/xla-07',
+        '/#/lesson/ml-07',
         '/#/libraries',
         '/#/code-reading',
         '/#/debugging',
@@ -217,12 +216,12 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'mobile-reader.png'), fullPage: false });
   });
 
-  test('all 109 lesson routes render cleanly without page errors or broken images', async ({ page }) => {
+  test('every lesson route renders cleanly without page errors or broken images', async ({ page }) => {
     test.setTimeout(120_000);
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
-    expect(ALL_LESSONS.length).toBeGreaterThanOrEqual(109);
+    expect(ALL_LESSONS.length).toBeGreaterThanOrEqual(112);
     for (const { id, title } of ALL_LESSONS) {
       await page.goto(`/#/lesson/${id}`);
       await expect(page.locator('h1')).toHaveText(title);

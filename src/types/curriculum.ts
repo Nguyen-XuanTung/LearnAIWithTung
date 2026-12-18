@@ -1,4 +1,5 @@
 export type CourseId =
+  | 'image-processing'
   | 'python-practical'
   | 'data-science'
   | 'ml-fundamentals'
@@ -34,6 +35,17 @@ export interface CourseMeta {
   description: string;
   mandatoryCount: number;
   status: 'available';
+  /** Textbook the course follows, shown on the course page. */
+  textbook?: string;
+  /** Full chapter plan; items without lessonId are not written yet. */
+  outline?: CourseOutlineItem[];
+}
+
+export interface CourseOutlineItem {
+  chapter: string;
+  title: string;
+  pages: string;
+  lessonId?: string;
 }
 
 export interface PlannedRoadmapItem {
@@ -60,6 +72,10 @@ export interface LessonMeta {
   playground: string | null;
   extraPlaygrounds?: string[];
   isSupplementary: boolean;
+  /** One sentence telling the learner what question the lesson answers. */
+  lede?: string;
+  /** Textbook page reference, e.g. "59-64, 248-253". */
+  pages?: string;
 }
 
 export interface CurriculumManifest {
@@ -118,39 +134,18 @@ export interface CodingExercise {
   rubric?: string[];
 }
 
-export type LearningTier = 'quick' | 'practice' | 'deep';
-
-export interface LessonTiers {
-  quick: string;
-  summary: string;
-  practice: string;
-  deep: string;
-}
-
-export interface LessonTierHeadings {
-  quick: HeadingItem[];
-  summary: HeadingItem[];
-  practice: HeadingItem[];
-  deep: HeadingItem[];
-}
-
-export interface LessonReadingStats {
-  quickWords: number;
-  summaryWords: number;
-  practiceWords: number;
-  deepWords: number;
-  defaultWords: number;
-  totalWords: number;
-  quickMinutes: number;
-  practiceMinutes: number;
-  deepMinutes: number;
-}
+export type LessonFormat = 'lecture' | 'classic';
 
 export interface LessonPayload extends LessonMeta {
-  tiers: LessonTiers;
-  tierHeadings: LessonTierHeadings;
-  readingStats: LessonReadingStats;
-  diagramUrl: string;
+  /** 'lecture' lessons are written as one continuous lecture; 'classic' ones were merged from the old tiers. */
+  format: LessonFormat;
+  body: string;
+  /** Optional further reading (the old deep tier); empty for lecture lessons. */
+  extra: string;
+  headings: HeadingItem[];
+  extraHeadings: HeadingItem[];
+  readingMinutes: number;
+  diagramUrl: string | null;
   quizzes: QuizQuestion[];
   exercises: CodingExercise[];
   hasPython: boolean;

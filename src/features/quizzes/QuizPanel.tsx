@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, HelpCircle, RotateCcw, XCircle } from 'lucide-react';
+import { CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
 import { gradeQuiz, isQuestionCorrect, type UserQuizAnswer } from '../../lib/quizGrading';
 import type { QuizQuestion } from '../../types/curriculum';
 import { RichText } from '../lesson-reader/MarkdownView';
@@ -48,17 +48,19 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
   };
 
   return (
-    <section id="quiz-section" className="my-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <div className="flex items-center gap-2">
-          <HelpCircle className="h-5 w-5 text-[var(--accent)]" />
-          <h2 className="text-lg font-bold m-0">Kiểm tra kiến thức ({questions.length} câu)</h2>
+    <section id="quiz-section" className="my-12 border-t border-[var(--border-color)] pt-10">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="m-0 text-[1.45rem] font-semibold tracking-[-0.01em]">Kiểm tra kiến thức</h2>
+          <p className="m-0 mt-1 text-[0.88rem] text-[var(--text-secondary)]">
+            {questions.length} câu. Nộp xong sẽ thấy lời giải của từng câu.
+          </p>
         </div>
         {submitted && (
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-color)] px-3 py-1.5 text-xs hover:bg-[var(--bg-subtle)]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-color)] px-3.5 py-1.5 text-[0.82rem] font-medium hover:bg-[var(--bg-subtle)]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Làm lại
@@ -66,24 +68,22 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-8">
         {questions.map((q, idx) => {
           const userVal = answers[q.id];
           const ok = submitted ? isQuestionCorrect(q, userVal) : null;
 
           return (
-            <fieldset key={`${lessonId}-${q.id}`} className="min-w-0 rounded-lg border border-[var(--border-color)] p-4">
-              <legend className="px-1 text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">
-                Câu {idx + 1}
-              </legend>
-              <RichText text={q.question} className="mt-1 text-sm font-semibold break-words min-w-0" />
+            <fieldset key={`${lessonId}-${q.id}`} className="min-w-0 border-0 p-0">
+              <legend className="mb-1 p-0 text-[0.78rem] font-medium text-[var(--text-muted)]">Câu {idx + 1}</legend>
+              <RichText text={q.question} className="min-w-0 break-words text-[0.98rem] font-medium leading-relaxed" />
 
               {(q.type === 'single_choice' || q.type === 'code_output') && q.options && (
-                <div className="mt-2 space-y-2">
+                <div className="mt-3 space-y-2">
                   {q.options.map((opt, optIdx) => (
                     <label
                       key={optIdx}
-                      className="flex items-start gap-2.5 rounded-md p-2 text-sm hover:bg-[var(--bg-subtle)] cursor-pointer"
+                      className="flex cursor-pointer items-start gap-3 rounded-lg border border-[var(--border-color)] px-3.5 py-2.5 text-[0.93rem] transition-colors hover:border-[var(--accent)] has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-soft)]"
                     >
                       <input
                         type="radio"
@@ -100,14 +100,14 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
               )}
 
               {q.type === 'multiple_choice' && q.options && (
-                <div className="mt-2 space-y-2">
+                <div className="mt-3 space-y-2">
                   <p className="text-xs text-[var(--text-muted)]">Có thể chọn nhiều đáp án.</p>
                   {q.options.map((opt, optIdx) => {
                     const checked = Array.isArray(userVal) && userVal.includes(optIdx);
                     return (
                       <label
                         key={optIdx}
-                        className="flex items-start gap-2.5 rounded-md p-2 text-sm hover:bg-[var(--bg-subtle)] cursor-pointer"
+                        className="flex cursor-pointer items-start gap-3 rounded-lg border border-[var(--border-color)] px-3.5 py-2.5 text-[0.93rem] transition-colors hover:border-[var(--accent)] has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-soft)]"
                       >
                         <input
                           type="checkbox"
@@ -124,12 +124,12 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
               )}
 
               {q.type === 'true_false' && (
-                <div className="mt-2 flex gap-4 text-sm">
+                <div className="mt-3 flex gap-2 text-[0.93rem]">
                   {[
                     { label: 'Đúng', val: true },
                     { label: 'Sai', val: false },
                   ].map((item) => (
-                    <label key={item.label} className="inline-flex items-center gap-2 cursor-pointer">
+                    <label key={item.label} className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-color)] px-4 py-2 transition-colors hover:border-[var(--accent)] has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-soft)]">
                       <input
                         type="radio"
                         name={`q-${q.id}`}
@@ -144,21 +144,22 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
               )}
 
               {q.type === 'numeric' && (
-                <div className="mt-2">
+                <div className="mt-3">
                   <input
                     type="text"
                     disabled={submitted}
                     value={typeof userVal === 'string' ? userVal : ''}
                     onChange={(e) => setAnswers((c) => ({ ...c, [q.id]: e.target.value }))}
                     placeholder="Nhập giá trị số..."
-                    className="w-48 rounded-md border border-[var(--border-color)] bg-[var(--bg-page)] px-3 py-1.5 text-sm"
+                    inputMode="decimal"
+                    className="w-48 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-[0.95rem]"
                   />
                 </div>
               )}
 
               {submitted && (
                 <div
-                  className={`mt-3 rounded-md p-3 text-xs leading-relaxed ${
+                  className={`mt-3 rounded-lg px-4 py-3 text-[0.88rem] leading-relaxed ${
                     ok
                       ? 'bg-[var(--success-soft)] text-[var(--success)]'
                       : 'bg-[var(--danger-soft)] text-[var(--danger)]'
@@ -178,7 +179,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
         {!submitted ? (
           <button
             type="submit"
-            className="rounded-lg bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+            className="rounded-full bg-[var(--accent)] px-5 py-2.5 text-[0.9rem] font-semibold text-white hover:bg-[var(--accent-strong)] dark:text-[#10172a]"
           >
             Nộp bài kiểm tra
           </button>

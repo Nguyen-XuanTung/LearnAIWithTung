@@ -90,10 +90,9 @@ if (fs.existsSync(lessonsDir)) {
   for (const file of fs.readdirSync(lessonsDir).sort()) {
     if (!file.endsWith('.json')) continue;
     const data = JSON.parse(fs.readFileSync(path.join(lessonsDir, file), 'utf8'));
-    const tiers = data.tiers || {};
-    scanMarkdown(file, `${tiers.quick || ''}\n${tiers.summary || ''}`, 'quickDisplay', 'quickInline');
-    scanMarkdown(file, tiers.practice || tiers.core || '', 'practiceDisplay', 'practiceInline');
-    scanMarkdown(file, tiers.deep || '', 'deepDisplay', 'deepInline');
+    // Single-lecture payload: `body` is the lesson, `extra` is optional further reading.
+    scanMarkdown(file, data.body || '', 'quickDisplay', 'quickInline');
+    scanMarkdown(file, data.extra || '', 'deepDisplay', 'deepInline');
     stats.lessonDisplay = stats.quickDisplay + stats.practiceDisplay + stats.deepDisplay;
     stats.lessonInline = stats.quickInline + stats.practiceInline + stats.deepInline;
     for (const q of data.quizzes || []) {

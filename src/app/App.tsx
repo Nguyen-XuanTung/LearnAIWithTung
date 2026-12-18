@@ -1,8 +1,11 @@
 import React, { Suspense, lazy } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
-import { DashboardPage } from '../features/curriculum/DashboardPage';
+import { HomePage } from '../features/curriculum/HomePage';
 
+const CoursePage = lazy(() =>
+  import('../features/curriculum/CoursePage').then((m) => ({ default: m.CoursePage })),
+);
 const LessonReaderPage = lazy(() =>
   import('../features/lesson-reader/LessonReaderPage').then((m) => ({ default: m.LessonReaderPage })),
 );
@@ -51,13 +54,12 @@ export const App: React.FC = () => {
       <AppShell>
         <Suspense
           fallback={
-            <div className="py-12 text-center text-sm text-[var(--text-muted)]">
-              Đang tải nội dung...
-            </div>
+            <div className="py-16 text-center text-sm text-[var(--text-muted)]">Đang tải...</div>
           }
         >
           <Routes>
-            <Route path="/" element={<DashboardPage />} />
+            <Route path="/" element={<HomePage />} />
+            <Route path="/course/:courseId" element={<CoursePage />} />
             <Route path="/lesson/:lessonId" element={<LessonReaderPage />} />
             <Route path="/libraries" element={<LibrariesPage />} />
             <Route path="/model-selector" element={<ModelSelectorPage />} />

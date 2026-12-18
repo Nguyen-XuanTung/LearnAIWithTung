@@ -2,6 +2,9 @@
 
 Module | Lesson ID | Type | Source | Prose | Formula | Example | Notebook | Quiz | Exercise | Review Status
 ---|---|---|---|---|---|---|---|---|---|---
+image-processing | xla-04 | Core | xla-lth | PASS | PASS | PENDING | PENDING | 5 | 0 | VERIFIED
+image-processing | xla-03 | Core | xla-lth | PASS | PASS | PENDING | PENDING | 5 | 0 | VERIFIED
+image-processing | xla-07 | Core | xla-lth | PASS | PASS | PENDING | PENDING | 5 | 0 | VERIFIED
 python-practical | fnd-01 | Core | numpy-docs, islp | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-02 | Core | numpy-docs, d2l | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-03 | Core | pandas-docs, polars-docs | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
@@ -19,7 +22,7 @@ ml-fundamentals | ml-03 | Core | islp, sklearn, statsmodels-docs, mlcb | PASS | 
 ml-fundamentals | ml-16 | Core | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 ml-fundamentals | ml-05 | Core | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 ml-fundamentals | ml-06 | Core | islp, sklearn, mlcb | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
-ml-fundamentals | ml-07 | Core | islp, sklearn, mlcb | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
+ml-fundamentals | ml-07 | Core | islp, sklearn, mlcb | PASS | PASS | PASS | PASS | 7 | 5 | VERIFIED
 ml-fundamentals | ml-08 | Core | islp, sklearn, mlcb | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 ml-fundamentals | ml-10 | Core | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 ml-fundamentals | ml-11 | Core | islp, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
@@ -50,7 +53,7 @@ deep-learning | dl-08 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4
 deep-learning | dl-03 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
 deep-learning | dl-04 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
 deep-learning | dl-05 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
-deep-learning | dl-07 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
+deep-learning | dl-07 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 7 | 4 | VERIFIED
 deep-learning | dl-09 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
 deep-learning | dl-10 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
 deep-learning | dl-12 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED

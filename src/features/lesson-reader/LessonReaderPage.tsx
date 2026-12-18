@@ -1,53 +1,90 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Bookmark,
-  BookOpen,
-  ChevronDown,
-  ChevronUp,
-  CheckCircle2,
-  Clock,
-  Flag,
-  Layers,
-  Target,
-} from 'lucide-react';
-import {
-  assetPath,
-  curriculum,
-  loadExamplePayload,
-  loadLessonPayload,
-} from '../../lib/contentLoader';
+import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, Check, ListTree, RotateCcw, X } from 'lucide-react';
+import { assetPath, curriculum, loadExamplePayload, loadLessonPayload } from '../../lib/contentLoader';
 import { db } from '../../storage/db';
 import { progressRepo } from '../../storage/progressRepository';
-import type { LearningTier, LessonPayload, VerifiedExamplePayload } from '../../types/curriculum';
-import type { UnderstandingLevel } from '../../types/progress';
+import type { HeadingItem, LessonPayload, VerifiedExamplePayload } from '../../types/curriculum';
 import { PlaygroundHost } from '../../visualizations/PlaygroundHost';
 import { LessonNotesPanel } from '../notes/LessonNotesPanel';
 import { useActiveStudyTimer } from '../progress/useActiveStudyTimer';
 import { ExercisePanel } from '../quizzes/ExercisePanel';
 import { QuizPanel } from '../quizzes/QuizPanel';
 import { CodeExamplePanel } from './CodeExamplePanel';
-import { MarkdownView } from './MarkdownView';
+import { LessonExampleContext, MarkdownView } from './MarkdownView';
+
+const READ_LINE = 120;
+
+function useActiveHeading(headings: HeadingItem[], deps: unknown[]): string {
+  const [active, setActive] = useState('');
+  useEffect(() => {
+    if (headings.length === 0) return undefined;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      let current = '';
+      for (const h of headings) {
+        const el = document.getElementById(h.id);
+        if (el && el.getBoundingClientRect().top <= READ_LINE) current = h.id;
+      }
+      setActive(current);
+    };
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [headings, ...deps]);
+  return active;
+}
+
+function scrollToHeading(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+const Toc: React.FC<{ headings: HeadingItem[]; active: string; onPick?: () => void }> = ({ headings, active, onPick }) => (
+  <ol className="m-0 list-none space-y-0.5 p-0 text-[0.84rem] leading-snug">
+    {headings.map((h) => (
+      <li key={h.id} className={h.level === 3 ? 'pl-3' : ''}>
+        <button
+          type="button"
+          onClick={() => {
+            scrollToHeading(h.id);
+            onPick?.();
+          }}
+          className={`block w-full rounded-md border-l-2 px-3 py-1.5 text-left transition-colors ${
+            active === h.id
+              ? 'border-[var(--accent)] font-semibold text-[var(--text-primary)]'
+              : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          {h.text}
+        </button>
+      </li>
+    ))}
+  </ol>
+);
 
 export const LessonReaderPage: React.FC = () => {
   const { lessonId } = useParams<{ lessonId: string }>();
   const [lesson, setLesson] = useState<LessonPayload | null>(null);
   const [example, setExample] = useState<VerifiedExamplePayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeHeading, setActiveHeading] = useState<string>('');
-  const [learningMode, setLearningMode] = useState<LearningTier>('quick');
-  const [deepExpanded, setDeepExpanded] = useState(false);
+  const [tocOpen, setTocOpen] = useState(false);
+  const [resume, setResume] = useState<{ id: string; text: string } | null>(null);
+  const [progressRatio, setProgressRatio] = useState(0);
+  const resumeChecked = useRef<string | null>(null);
 
   const meta = curriculum.lessons.find((l) => l.id === lessonId || l.slug === lessonId);
   const resolvedId = meta?.id;
 
-  const progress = useLiveQuery(
-    () => (resolvedId ? db.lessonProgress.get(resolvedId) : undefined),
-    [resolvedId],
-  );
+  const progress = useLiveQuery(() => (resolvedId ? db.lessonProgress.get(resolvedId) : undefined), [resolvedId]);
   const bookmarks = useLiveQuery(
     () => (resolvedId ? db.bookmarks.where('lessonId').equals(resolvedId).toArray() : []),
     [resolvedId],
@@ -57,544 +94,401 @@ export const LessonReaderPage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    setDeepExpanded(false);
-    setActiveHeading('');
-    if (!resolvedId) {
+    setTocOpen(false);
+    setResume(null);
+    resumeChecked.current = null;
+    if (!resolvedId || !meta) {
       setLesson(null);
       setExample(null);
       setLoading(false);
-      return;
+      return undefined;
     }
     setLoading(true);
-    Promise.all([
-      loadLessonPayload(resolvedId),
-      loadExamplePayload(resolvedId),
-      progressRepo.getPreferences().catch(() => null),
-    ]).then(([lData, eData, prefs]) => {
-      if (!active) return;
-      const preferred = prefs?.defaultLearningMode;
-      const initialMode: LearningTier =
-        preferred === 'practice' || preferred === 'deep' || preferred === 'quick'
-          ? preferred
-          : 'quick';
-      setLearningMode(initialMode);
-      setDeepExpanded(initialMode === 'deep');
-      setLesson(lData);
-      setExample(eData);
-      setLoading(false);
-      if (meta) {
+    Promise.all([loadLessonPayload(resolvedId), loadExamplePayload(resolvedId), db.lessonProgress.get(resolvedId)]).then(
+      ([lData, eData, before]) => {
+        if (!active) return;
+        setLesson(lData);
+        setExample(eData);
+        setLoading(false);
+        window.scrollTo({ top: 0 });
+        // Offer to continue only when the learner had read a real part of the lesson before.
+        if (lData && before && before.lastViewedSection && before.readingPosition > 0.08 && before.readingPosition < 0.97) {
+          const h = [...lData.headings, ...lData.extraHeadings].find((x) => x.id === before.lastViewedSection);
+          if (h) setResume({ id: h.id, text: h.text });
+        }
+        resumeChecked.current = resolvedId;
         void progressRepo.markLessonOpened(meta.id, meta.course);
-      }
-    });
+      },
+    );
     return () => {
       active = false;
     };
   }, [resolvedId, meta]);
 
-  const visibleHeadings = useMemo(() => {
-    if (!lesson) return [];
-    const { quick, practice, summary, deep } = lesson.tierHeadings;
-    if (learningMode === 'quick') return [...quick, ...summary];
-    if (learningMode === 'deep') {
-      return [...quick, ...practice, ...summary, ...deep];
-    }
-    return [...quick, ...practice, ...summary, ...(deepExpanded ? deep : [])];
-  }, [lesson, learningMode, deepExpanded]);
+  const headings = useMemo(() => lesson?.headings.filter((h) => h.level === 2) ?? [], [lesson]);
+  const activeHeading = useActiveHeading(headings, [loading]);
 
-  // Track reading position and active heading
+  // Save reading position (ratio + current section) shortly after scrolling stops.
   useEffect(() => {
-    if (!lesson || !meta) return;
+    if (!lesson || !meta) return undefined;
     let timeoutId: number | undefined;
-
-    const handleScroll = () => {
+    const onScroll = () => {
       const doc = document.documentElement;
-      const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
-      const ratio = Math.max(0, Math.min(1, window.scrollY / maxScroll));
-
-      let currentHeading = '';
-      for (const h of visibleHeadings) {
-        const el = document.getElementById(h.id);
-        if (el && el.getBoundingClientRect().top <= 130) {
-          currentHeading = h.id;
-        }
-      }
-      if (currentHeading) setActiveHeading(currentHeading);
-
+      const ratio = Math.max(0, Math.min(1, window.scrollY / Math.max(1, doc.scrollHeight - window.innerHeight)));
+      setProgressRatio(ratio);
       window.clearTimeout(timeoutId);
       timeoutId = window.setTimeout(() => {
-        void progressRepo.saveReadingPosition(meta.id, meta.course, ratio, currentHeading);
-      }, 600);
+        let current = '';
+        for (const h of lesson.headings) {
+          const el = document.getElementById(h.id);
+          if (el && el.getBoundingClientRect().top <= READ_LINE) current = h.id;
+        }
+        void progressRepo.saveReadingPosition(meta.id, meta.course, ratio, current);
+      }, 700);
     };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('scroll', onScroll);
       window.clearTimeout(timeoutId);
     };
-  }, [lesson, meta, visibleHeadings]);
+  }, [lesson, meta]);
 
   if (!meta) {
     return (
-      <div className="mx-auto max-w-2xl py-12 text-center">
-        <h1 className="text-2xl font-bold">Không tìm thấy bài học</h1>
-        <p className="mt-2 text-sm text-[var(--text-secondary)]">
-          Mã bài học <code>{lessonId}</code> không tồn tại trong chương trình.
+      <div className="mx-auto max-w-xl px-5 py-16 text-center">
+        <h1 className="text-2xl font-semibold">Không tìm thấy bài học</h1>
+        <p className="mt-2 text-[var(--text-secondary)]">
+          Không có bài nào mang mã <code>{lessonId}</code>.
         </p>
-        <Link
-          to="/"
-          className="mt-4 inline-block rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white"
-        >
-          Về trang tổng quan
+        <Link to="/" className="mt-6 inline-block font-medium text-[var(--accent)]">
+          Về trang chủ
         </Link>
       </div>
     );
   }
 
-  if (loading) {
-    return <div className="py-12 text-center text-sm text-[var(--text-muted)]">Đang tải bài giảng...</div>;
-  }
-
-  const allLessons = curriculum.lessons;
-  const curIdx = allLessons.findIndex((l) => l.id === meta.id);
-  const prevLesson = curIdx > 0 ? allLessons[curIdx - 1] : null;
-  const nextLesson = curIdx >= 0 && curIdx < allLessons.length - 1 ? allLessons[curIdx + 1] : null;
-  const courseMeta = curriculum.courses.find((c) => c.id === meta.course);
+  const course = curriculum.courses.find((c) => c.id === meta.course);
+  const courseLessons = curriculum.lessons.filter((l) => l.course === meta.course).sort((a, b) => a.order - b.order);
+  const idx = courseLessons.findIndex((l) => l.id === meta.id);
+  const prevLesson = idx > 0 ? courseLessons[idx - 1] : null;
+  const nextLesson = idx >= 0 && idx < courseLessons.length - 1 ? courseLessons[idx + 1] : null;
 
   const isCompleted = progress?.completionState === 'COMPLETED';
-  const isBookmarkedLesson = Boolean(bookmarks?.some((b) => b.kind === 'lesson'));
+  const isBookmarked = Boolean(bookmarks?.some((b) => b.kind === 'lesson'));
   const isBookmarkedCode = Boolean(bookmarks?.some((b) => b.kind === 'code'));
   const needsReview = Boolean(progress?.needsReview);
-  const quickMinutes = lesson?.readingStats.quickMinutes ?? 4;
-  const practiceMinutes = lesson?.readingStats.practiceMinutes ?? meta.estimatedMinutes;
-  const deepMinutes =
-    lesson?.readingStats.deepMinutes ?? Math.max(practiceMinutes + 3, meta.estimatedMinutes);
-  const displayedMinutes =
-    learningMode === 'quick'
-      ? quickMinutes
-      : learningMode === 'deep'
-        ? deepMinutes
-        : practiceMinutes;
-  const markdownEmbedsDiagram = Boolean(lesson?.tiers.quick.includes(`${meta.id}.svg`));
+  const isLecture = lesson?.format === 'lecture';
+  const minutes = lesson?.readingMinutes ?? meta.estimatedMinutes;
+  const bodyEmbedsDiagram = Boolean(lesson?.body.includes(`${meta.id}.svg`));
 
-  const handleToggleComplete = async () => {
-    await progressRepo.setCompletionState(
-      meta.id,
-      meta.course,
-      isCompleted ? 'IN_PROGRESS' : 'COMPLETED',
-    );
-  };
-
-  const handleToggleReview = async () => {
-    await progressRepo.setUnderstandingAndReview(
+  const toggleComplete = () =>
+    progressRepo.setCompletionState(meta.id, meta.course, isCompleted ? 'IN_PROGRESS' : 'COMPLETED');
+  const toggleReview = () =>
+    progressRepo.setUnderstandingAndReview(
       meta.id,
       meta.course,
       progress?.understanding ?? 'learning',
       !needsReview,
       !needsReview ? 'needs_review' : null,
     );
-  };
-
-  const handleUnderstanding = async (lvl: UnderstandingLevel) => {
-    await progressRepo.setUnderstandingAndReview(
-      meta.id,
-      meta.course,
-      lvl,
-      lvl === 'unsure' ? true : needsReview,
-      lvl === 'unsure' ? 'not_understood' : progress?.reviewReason ?? null,
-    );
-  };
 
   return (
-    <div className="flex min-w-0 gap-8 items-start">
-      <article className="min-w-0 max-w-full flex-1">
-        <div className="mb-6 border-b border-[var(--border-color)] pb-5">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] mb-2">
-            <span>{courseMeta?.title}</span>
-            <span>/</span>
-            <span className="font-mono uppercase">{meta.id}</span>
-            {meta.isSupplementary && (
-              <span className="rounded bg-[var(--warning-soft)] px-2 py-0.5 font-medium text-[var(--warning)]">
-                Tùy chọn (Không bắt buộc)
-              </span>
-            )}
-          </div>
+    <>
+      <div className="pointer-events-none fixed inset-x-0 top-[var(--header-h)] z-30 h-[2px]" aria-hidden="true">
+        <div className="h-full bg-[var(--accent)] transition-[width] duration-150" style={{ width: `${progressRatio * 100}%` }} />
+      </div>
 
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text-primary)] m-0">
-            {meta.title}
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">{meta.englishTitle}</p>
+      <div className="mx-auto w-full max-w-[88rem] px-5 pb-24 pt-8 sm:px-8 sm:pt-12 xl:grid xl:grid-cols-[minmax(0,1fr)_42rem_minmax(0,1fr)] xl:gap-10 xl:px-10">
+        <div className="hidden xl:block" />
 
-          <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-subtle)] px-3 py-1">
-              <Clock className="h-3.5 w-3.5" />
-              {displayedMinutes} phút
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-subtle)] px-3 py-1 capitalize">
-              <BookOpen className="h-3.5 w-3.5" />
-              {meta.difficulty}
-            </span>
-            <button
-              type="button"
-              onClick={() => progressRepo.toggleBookmark(meta.id, 'lesson', meta.id, meta.title)}
-              className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 ${
-                isBookmarkedLesson
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'border-[var(--border-color)] bg-[var(--bg-surface)]'
-              }`}
-            >
-              <Bookmark className="h-3.5 w-3.5" />
-              {isBookmarkedLesson ? 'Đã lưu bài' : 'Lưu bài học'}
-            </button>
-            <button
-              type="button"
-              onClick={handleToggleReview}
-              className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 ${
-                needsReview
-                  ? 'border-[var(--warning)] bg-[var(--warning-soft)] text-[var(--warning)]'
-                  : 'border-[var(--border-color)] bg-[var(--bg-surface)]'
-              }`}
-            >
-              <Flag className="h-3.5 w-3.5" />
-              {needsReview ? 'Đang trong danh sách ôn' : 'Đánh dấu cần ôn'}
-            </button>
-          </div>
-
-          {meta.libraries && meta.libraries.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-              <span className="inline-flex items-center gap-1 font-medium">
-                <Layers className="h-3.5 w-3.5 text-[var(--accent)]" />
-                Thư viện chính:
-              </span>
-              {meta.libraries.map((lib) => (
-                <Link
-                  key={lib}
-                  to={`/libraries?q=${encodeURIComponent(lib)}`}
-                  className="rounded-md border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                >
-                  {lib}
-                </Link>
-              ))}
-            </div>
-          )}
-
-          {meta.objectives && meta.objectives.length > 0 && (
-            <div className="mt-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-subtle)]/70 p-3 text-xs">
-              <p className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)] m-0 mb-1.5">
-                <Target className="h-3.5 w-3.5 text-[var(--accent)]" />
-                Sau bài học này bạn có thể:
+        <article className="mx-auto w-full min-w-0 max-w-[42rem]">
+          <header className="mb-10">
+            <nav aria-label="Vị trí" className="mb-4 text-[0.82rem] text-[var(--text-muted)]">
+              <Link to={`/course/${meta.course}`} className="hover:text-[var(--accent)]">
+                {course?.shortTitle ?? course?.title}
+              </Link>
+              {idx >= 0 && (
+                <span>
+                  {' · '}Bài {idx + 1}/{courseLessons.length}
+                </span>
+              )}
+            </nav>
+            <h1 className="m-0 text-[1.9rem] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--text-primary)] sm:text-[2.35rem]">
+              {meta.title}
+            </h1>
+            {meta.lede && (
+              <p className="m-0 mt-4 font-[family-name:var(--font-reading)] text-[1.12rem] leading-relaxed text-[var(--text-secondary)] sm:text-[1.2rem]">
+                {meta.lede}
               </p>
-              <ul className="m-0 pl-4 space-y-0.5 text-[var(--text-secondary)]">
-                {meta.objectives.map((obj, idx) => (
-                  <li key={idx}>{obj}</li>
-                ))}
-              </ul>
+            )}
+            <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--border-color)] pt-4 text-[0.82rem] text-[var(--text-muted)]">
+              <span>{minutes} phút đọc</span>
+              {meta.pages && course?.textbook && <span>Giáo trình tr. {meta.pages}</span>}
+              {isCompleted && (
+                <span className="inline-flex items-center gap-1 text-[var(--success)]">
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  Đã học
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => progressRepo.toggleBookmark(meta.id, 'lesson', meta.id, meta.title)}
+                aria-pressed={isBookmarked}
+                className={`ml-auto inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium transition-colors ${
+                  isBookmarked ? 'text-[var(--accent)]' : 'hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {isBookmarked ? <BookmarkCheck className="h-4 w-4" aria-hidden="true" /> : <Bookmark className="h-4 w-4" aria-hidden="true" />}
+                {isBookmarked ? 'Đã lưu' : 'Lưu bài'}
+              </button>
+            </div>
+          </header>
+
+          {resume && (
+            <div className="mb-8 flex items-center gap-3 rounded-xl bg-[var(--accent-soft)] px-4 py-3 text-[0.88rem]">
+              <RotateCcw className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+              <p className="m-0 flex-1 text-[var(--text-secondary)]">
+                Lần trước bạn đọc tới mục <strong className="text-[var(--text-primary)]">{resume.text}</strong>.
+              </p>
+              <button
+                type="button"
+                className="shrink-0 font-semibold text-[var(--accent)]"
+                onClick={() => {
+                  scrollToHeading(resume.id);
+                  setResume(null);
+                }}
+              >
+                Đọc tiếp
+              </button>
+              <button type="button" aria-label="Bỏ qua" className="shrink-0 text-[var(--text-muted)]" onClick={() => setResume(null)}>
+                <X className="h-4 w-4" />
+              </button>
             </div>
           )}
 
-          {meta.prerequisites.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-              <span className="font-medium">Kiến thức liên quan trước đó:</span>
-              {meta.prerequisites.map((preId) => {
-                const pre = allLessons.find((x) => x.id === preId);
-                return (
-                  <Link
-                    key={preId}
-                    to={`/lesson/${preId}`}
-                    className="rounded border border-[var(--border-color)] bg-[var(--bg-surface)] px-2 py-0.5 hover:border-[var(--accent)]"
-                  >
-                    {pre ? `${pre.id.toUpperCase()}: ${pre.title}` : preId}
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {!lesson ? (
-          <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] p-6 text-sm text-[var(--text-secondary)]">
-            Nội dung bài học <code>{meta.id}</code> chưa được biên dịch vào gói nội dung.
-          </div>
-        ) : (
-          <>
-            {!markdownEmbedsDiagram && (
-              <figure className="my-6 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-4">
-                <img
-                  src={assetPath(lesson.diagramUrl)}
-                  alt={`Sơ đồ minh họa cho bài ${lesson.title}`}
-                  className="mx-auto max-h-80 w-auto max-w-full h-auto"
-                  loading="lazy"
-                />
-                <figcaption className="mt-2 text-center text-xs text-[var(--text-muted)]">
-                  Hình minh họa trực quan: {lesson.title}
-                </figcaption>
-              </figure>
-            )}
-
-            <div
-              role="tablist"
-              aria-label="Chế độ học bài"
-              className="my-5 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-2"
-            >
-              {(
-                [
-                  { id: 'quick', label: `Học nhanh (${quickMinutes} phút)` },
-                  { id: 'practice', label: `Thực hành (${practiceMinutes} phút)` },
-                  { id: 'deep', label: `Chuyên sâu (${deepMinutes} phút)` },
-                ] as const
-              ).map((tab) => {
-                const selected = learningMode === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => {
-                      setLearningMode(tab.id);
-                      if (tab.id === 'deep') setDeepExpanded(true);
-                    }}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      selected
-                        ? 'bg-[var(--accent)] text-white shadow-xs'
-                        : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <MarkdownView markdown={lesson.tiers.quick} />
-
-            {learningMode === 'quick' ? (
-              <>
-                <MarkdownView markdown={lesson.tiers.summary} />
-                <div className="my-6 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-4 flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs sm:text-sm text-[var(--text-secondary)] m-0">
-                    Muốn xem chi tiết thư viện, workflow chống leakage, phân tích output và AI coding prompt?
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setLearningMode('practice')}
-                      className="rounded-lg bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
-                    >
-                      Mở chế độ Thực hành
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLearningMode('deep');
-                        setDeepExpanded(true);
-                      }}
-                      className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
-                    >
-                      Mở chế độ Chuyên sâu
-                    </button>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                <MarkdownView markdown={lesson.tiers.practice} />
-                <MarkdownView markdown={lesson.tiers.summary} />
-              </>
-            )}
-
-            {meta.playground && <PlaygroundHost playgroundId={meta.playground} />}
-            {meta.extraPlaygrounds?.map((pgId) => (
-              <PlaygroundHost key={pgId} playgroundId={pgId} />
-            ))}
-
-            <CodeExamplePanel
-              key={`code-${meta.id}`}
-              lessonId={meta.id}
-              courseId={meta.course}
-              example={example}
-              hasNotebook={lesson.hasNotebook}
-              isBookmarked={isBookmarkedCode}
-              onToggleBookmark={() =>
-                progressRepo.toggleBookmark(meta.id, 'code', `${meta.id}-code`, `Code: ${meta.title}`)
-              }
-            />
-
-            {learningMode === 'practice' && (
-              <section
-                id="deep-dive-section"
-                aria-label="Chế độ Chuyên sâu"
-                className="my-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] overflow-hidden"
-              >
-                <button
-                  type="button"
-                  aria-expanded={deepExpanded}
-                  onClick={() => setDeepExpanded((prev) => !prev)}
-                  className="flex w-full items-center justify-between gap-3 bg-[var(--bg-subtle)] px-5 py-3.5 text-left hover:opacity-90"
-                >
-                  <span>
-                    <span className="block text-sm font-bold text-[var(--text-primary)]">
-                      Kiến thức chuyên sâu (Toán nâng cao và tài liệu nghiên cứu tùy chọn)
-                    </span>
-                    <span className="block text-xs text-[var(--text-muted)] mt-0.5">
-                      {deepExpanded
-                        ? 'Nhấn để thu gọn phần kiến thức chuyên sâu'
-                        : 'Không bắt buộc để hoàn thành lộ trình thực hành'}
-                    </span>
-                  </span>
-                  {deepExpanded ? (
-                    <ChevronUp className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
-                  )}
-                </button>
-                {deepExpanded && (
-                  <div className="p-5 border-t border-[var(--border-color)]">
-                    <MarkdownView markdown={lesson.tiers.deep} />
-                  </div>
-                )}
-              </section>
-            )}
-
-            {learningMode === 'deep' && (
-              <section
-                id="deep-dive-section"
-                aria-label="Chế độ Chuyên sâu"
-                className="my-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5"
-              >
-                <div className="mb-4 rounded-lg border border-dashed border-[var(--border-color)] bg-[var(--bg-subtle)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-                  Phần mở rộng chuyên sâu này không bắt buộc để hoàn thành bài học thực hành.
-                </div>
-                <MarkdownView markdown={lesson.tiers.deep} />
-              </section>
-            )}
-
-            <QuizPanel
-              key={`quiz-${meta.id}`}
-              lessonId={meta.id}
-              questions={lesson.quizzes}
-              onSubmitted={(score, total, missedIds) => {
-                void progressRepo.recordQuizAttempt(meta.id, meta.course, score, total, missedIds);
-              }}
-              onMarkCompletedSuggested={() => {
-                void progressRepo.setCompletionState(meta.id, meta.course, 'COMPLETED');
-              }}
-            />
-
-            <ExercisePanel
-              key={`ex-${meta.id}`}
-              exercises={lesson.exercises}
-              completedIds={progress?.completedExercises ?? []}
-              onToggleDone={(exId) => {
-                void progressRepo.toggleExerciseDone(meta.id, meta.course, exId);
-              }}
-            />
-
-            <LessonNotesPanel key={`notes-${meta.id}`} lessonId={meta.id} />
-          </>
-        )}
-
-        <div className="my-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-semibold">Mức độ tự đánh giá:</span>
-              {(
-                [
-                  { id: 'unsure', label: 'Chưa hiểu' },
-                  { id: 'learning', label: 'Đang nắm dần' },
-                  { id: 'solid', label: 'Đã hiểu rõ' },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleUnderstanding(item.id)}
-                  className={`rounded-md border px-2.5 py-1 ${
-                    progress?.understanding === item.id
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                      : 'border-[var(--border-color)]'
-                  }`}
-                >
-                  {item.label}
-                </button>
+          {loading ? (
+            <div className="space-y-3" aria-busy="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-4 animate-pulse rounded bg-[var(--bg-subtle)]" style={{ width: `${92 - i * 9}%` }} />
               ))}
             </div>
-
-            <button
-              type="button"
-              onClick={handleToggleComplete}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
-                isCompleted
-                  ? 'bg-[var(--success)] text-white'
-                  : 'border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]'
-              }`}
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              {isCompleted ? 'Đã hoàn thành bài học' : 'Đánh dấu đã học'}
-            </button>
-          </div>
-        </div>
-
-        <nav
-          aria-label="Điều hướng bài trước và bài sau"
-          className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border-color)] pt-6"
-        >
-          {prevLesson ? (
-            <Link
-              to={`/lesson/${prevLesson.id}`}
-              className="flex items-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm hover:border-[var(--accent)]"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>
-                <span className="block text-[11px] text-[var(--text-muted)]">Bài trước</span>
-                <span className="font-medium">{prevLesson.title}</span>
-              </span>
-            </Link>
+          ) : !lesson ? (
+            <p className="text-[var(--text-secondary)]">Nội dung bài này chưa được biên soạn.</p>
           ) : (
-            <div />
-          )}
+            <LessonExampleContext.Provider value={example}>
+              {!isLecture && lesson.diagramUrl && !bodyEmbedsDiagram && (
+                <figure className="mb-8">
+                  <img
+                    src={assetPath(lesson.diagramUrl)}
+                    alt={`Sơ đồ minh họa cho bài ${lesson.title}`}
+                    className="mx-auto h-auto max-h-80 w-auto max-w-full"
+                    loading="lazy"
+                  />
+                </figure>
+              )}
 
-          {nextLesson && (
-            <Link
-              to={`/lesson/${nextLesson.id}`}
-              className="flex items-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm text-right hover:border-[var(--accent)]"
-            >
-              <span>
-                <span className="block text-[11px] text-[var(--text-muted)]">Bài sau</span>
-                <span className="font-medium">{nextLesson.title}</span>
-              </span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          )}
-        </nav>
-      </article>
+              <MarkdownView markdown={lesson.body} />
 
-      {lesson && visibleHeadings.length > 0 && (
-        <aside className="hidden xl:block w-64 shrink-0 sticky top-20 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2 m-0">
-            Trong bài này
-          </p>
-          <ul className="space-y-1.5 text-xs m-0 p-0 list-none">
-            {visibleHeadings.map((h) => (
-              <li key={h.id} className={h.level === 3 ? 'pl-3' : ''}>
+              {!isLecture && meta.playground && <PlaygroundHost playgroundId={meta.playground} />}
+              {!isLecture && meta.extraPlaygrounds?.map((pgId) => <PlaygroundHost key={pgId} playgroundId={pgId} />)}
+
+              {lesson.extra && (
+                <details className="group my-10 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]">
+                  <summary className="cursor-pointer list-none px-5 py-4 font-semibold text-[var(--text-primary)] [&::-webkit-details-marker]:hidden">
+                    Đọc thêm
+                    <span className="ml-2 font-normal text-[var(--text-muted)]">Phần mở rộng, không bắt buộc</span>
+                  </summary>
+                  <div className="border-t border-[var(--border-color)] px-5 py-5">
+                    <MarkdownView markdown={lesson.extra} />
+                  </div>
+                </details>
+              )}
+
+              <div className="mt-14 space-y-2">
+                {lesson.quizzes.length > 0 && (
+                  <QuizPanel
+                    key={`quiz-${meta.id}`}
+                    lessonId={meta.id}
+                    questions={lesson.quizzes}
+                    onSubmitted={(score, total, missedIds) => {
+                      void progressRepo.recordQuizAttempt(meta.id, meta.course, score, total, missedIds);
+                    }}
+                    onMarkCompletedSuggested={() => {
+                      void progressRepo.setCompletionState(meta.id, meta.course, 'COMPLETED');
+                    }}
+                  />
+                )}
+
+                {meta.libraries && meta.libraries.length > 0 && (
+                  <p className="m-0 mt-8 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[0.82rem] text-[var(--text-muted)]">
+                    <span>Thư viện dùng trong bài:</span>
+                    {meta.libraries.map((lib) => (
+                      <Link
+                        key={lib}
+                        to={`/libraries?q=${encodeURIComponent(lib)}`}
+                        className="font-[family-name:var(--font-mono)] text-[0.8rem] text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--accent)]"
+                      >
+                        {lib}
+                      </Link>
+                    ))}
+                  </p>
+                )}
+
+                {example &&
+                  (isLecture ? (
+                    <details className="my-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]">
+                      <summary className="cursor-pointer list-none px-5 py-4 font-semibold [&::-webkit-details-marker]:hidden">
+                        Mã nguồn đầy đủ
+                        <span className="ml-2 font-normal text-[var(--text-muted)]">
+                          {example.fileName}, đã chạy và kiểm tra kết quả
+                        </span>
+                      </summary>
+                      <div className="border-t border-[var(--border-color)] p-3 sm:p-4">
+                        <CodeExamplePanel
+                          key={`code-${meta.id}`}
+                          lessonId={meta.id}
+                          courseId={meta.course}
+                          example={example}
+                          hasNotebook={lesson.hasNotebook}
+                          isBookmarked={isBookmarkedCode}
+                          onToggleBookmark={() => progressRepo.toggleBookmark(meta.id, 'code', `${meta.id}-code`, `Code: ${meta.title}`)}
+                        />
+                      </div>
+                    </details>
+                  ) : (
+                    <CodeExamplePanel
+                      key={`code-${meta.id}`}
+                      lessonId={meta.id}
+                      courseId={meta.course}
+                      example={example}
+                      hasNotebook={lesson.hasNotebook}
+                      isBookmarked={isBookmarkedCode}
+                      onToggleBookmark={() => progressRepo.toggleBookmark(meta.id, 'code', `${meta.id}-code`, `Code: ${meta.title}`)}
+                    />
+                  ))}
+
+                {lesson.exercises.length > 0 &&
+                  (isLecture ? (
+                    <details className="my-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]">
+                      <summary className="cursor-pointer list-none px-5 py-4 font-semibold [&::-webkit-details-marker]:hidden">
+                        Bài tập lập trình
+                        <span className="ml-2 font-normal text-[var(--text-muted)]">{lesson.exercises.length} bài, có gợi ý và lời giải</span>
+                      </summary>
+                      <div className="border-t border-[var(--border-color)] p-3 sm:p-4">
+                        <ExercisePanel
+                          key={`ex-${meta.id}`}
+                          exercises={lesson.exercises}
+                          completedIds={progress?.completedExercises ?? []}
+                          onToggleDone={(exId) => void progressRepo.toggleExerciseDone(meta.id, meta.course, exId)}
+                        />
+                      </div>
+                    </details>
+                  ) : (
+                    <ExercisePanel
+                      key={`ex-${meta.id}`}
+                      exercises={lesson.exercises}
+                      completedIds={progress?.completedExercises ?? []}
+                      onToggleDone={(exId) => void progressRepo.toggleExerciseDone(meta.id, meta.course, exId)}
+                    />
+                  ))}
+
+                <LessonNotesPanel key={`notes-${meta.id}`} lessonId={meta.id} />
+              </div>
+
+              <div className="mt-10 flex flex-wrap items-center gap-3 border-t border-[var(--border-color)] pt-8">
                 <button
                   type="button"
-                  onClick={() => {
-                    document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    setActiveHeading(h.id);
-                  }}
-                  className={`block w-full text-left rounded px-2 py-1 transition ${
-                    activeHeading === h.id
-                      ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  onClick={toggleComplete}
+                  aria-pressed={isCompleted}
+                  className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-[0.9rem] font-semibold transition-colors ${
+                    isCompleted
+                      ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                      : 'bg-[var(--accent)] text-white hover:bg-[var(--accent-strong)] dark:text-[#10172a]'
                   }`}
                 >
-                  {h.text}
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                  {isCompleted ? 'Đã học xong bài này' : 'Đánh dấu đã học'}
                 </button>
-              </li>
-            ))}
-          </ul>
-        </aside>
+                <button
+                  type="button"
+                  onClick={toggleReview}
+                  aria-pressed={needsReview}
+                  className={`rounded-full px-4 py-2.5 text-[0.88rem] font-medium transition-colors ${
+                    needsReview ? 'bg-[var(--warning-soft)] text-[var(--warning)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {needsReview ? 'Đã thêm vào danh sách ôn' : 'Cần ôn lại'}
+                </button>
+              </div>
+            </LessonExampleContext.Provider>
+          )}
+
+          <nav aria-label="Bài trước và bài sau" className="mt-10 grid gap-3 sm:grid-cols-2">
+            {prevLesson ? (
+              <Link
+                to={`/lesson/${prevLesson.id}`}
+                className="group rounded-xl border border-[var(--border-color)] px-4 py-3 transition-colors hover:border-[var(--accent)]"
+              >
+                <span className="flex items-center gap-1.5 text-[0.75rem] text-[var(--text-muted)]">
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Bài trước
+                </span>
+                <span className="mt-0.5 block font-medium text-[var(--text-primary)]">{prevLesson.title}</span>
+              </Link>
+            ) : (
+              <span className="hidden sm:block" />
+            )}
+            {nextLesson && (
+              <Link
+                to={`/lesson/${nextLesson.id}`}
+                className="group rounded-xl border border-[var(--border-color)] px-4 py-3 text-right transition-colors hover:border-[var(--accent)]"
+              >
+                <span className="flex items-center justify-end gap-1.5 text-[0.75rem] text-[var(--text-muted)]">
+                  Bài sau <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                <span className="mt-0.5 block font-medium text-[var(--text-primary)]">{nextLesson.title}</span>
+              </Link>
+            )}
+          </nav>
+        </article>
+
+        {headings.length > 1 && (
+          <aside className="hidden xl:block" aria-label="Mục lục bài">
+            <div className="sticky top-[calc(var(--header-h)+2.5rem)] ml-16 max-h-[calc(100vh-var(--header-h)-4rem)] max-w-[15rem] overflow-y-auto pt-[11.5rem]">
+              <p className="m-0 mb-2 px-3 text-[0.72rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">Trong bài</p>
+              <Toc headings={headings} active={activeHeading} />
+            </div>
+          </aside>
+        )}
+      </div>
+
+      {headings.length > 1 && !loading && (
+        <>
+          <button
+            type="button"
+            onClick={() => setTocOpen(true)}
+            className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-2.5 text-[0.85rem] font-medium text-[var(--text-primary)] shadow-[0_4px_20px_rgb(0_0_0/0.12)] xl:hidden"
+            aria-haspopup="dialog"
+          >
+            <ListTree className="h-4 w-4" aria-hidden="true" />
+            Mục lục
+          </button>
+          {tocOpen && (
+            <div className="fixed inset-0 z-50 xl:hidden" role="dialog" aria-modal="true" aria-label="Mục lục bài">
+              <button type="button" className="absolute inset-0 bg-black/30" aria-label="Đóng mục lục" onClick={() => setTocOpen(false)} />
+              <div className="absolute inset-x-0 bottom-0 max-h-[75vh] overflow-y-auto rounded-t-2xl bg-[var(--bg-surface)] px-3 pb-8 pt-3 shadow-2xl">
+                <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-strong)]" aria-hidden="true" />
+                <div className="mb-2 flex items-center justify-between px-3">
+                  <p className="m-0 font-semibold">{meta.title}</p>
+                  <button type="button" onClick={() => setTocOpen(false)} aria-label="Đóng" className="p-1 text-[var(--text-muted)]">
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+                <Toc headings={headings} active={activeHeading} onPick={() => setTocOpen(false)} />
+              </div>
+            </div>
+          )}
+        </>
       )}
-    </div>
+    </>
   );
 };

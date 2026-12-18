@@ -27,103 +27,84 @@
   ],
   "playground": null,
   "isSupplementary": true,
-  "tiers": {
-    "quick": "## Bài toán thực tế\n\nỞ bài `dl-12`, ta đã dùng `BatchNorm` và `LayerNorm` như những lớp cắm sẵn để chống overfitting và ổn định huấn luyện. Nhưng khi đưa mạng 6 lớp vào dữ liệu có thang đo lệch nhau tới $10^4$ lần (`100x` so với `0.01x`), mạng không chuẩn hóa nổ ngay thành `nan` (`32.50%`), còn nếu dùng `BatchNorm` mà quên chuyển `model.eval()` lúc suy luận 1 mẫu (`N=1`), PyTorch lập tức báo `ValueError`; thậm chí trên batch nhỏ 4 mẫu, `train()` và `eval()` tạo độ lệch logit tới `4.5318`. Bài học chuyên sâu này giải phẫu cơ chế trục chuẩn hóa, quy ước `ddof=0` vs `ddof=1` trong `running_var`, và bản chất làm mượt bề mặt mất mát của chuẩn hóa.\n\n## Lý thuyết đủ dùng\n\nCả **Batch Normalization** và **Layer Normalization** đều đưa phân phối kích hoạt về trung bình `0`, phương sai `1`, rồi co giãn và dịch chuyển bằng cặp tham số học được $(\\gamma, \\beta)$:\n\n$$\nY = \\gamma \\frac{X - \\mu}{\\sqrt{\\sigma^2 + \\epsilon}} + \\beta\n$$\n\nĐiểm khác biệt cốt lõi nằm ở **trục lấy thống kê $(\\mu, \\sigma^2)$**:\n\n1. **BatchNorm (`nn.BatchNorm1d`, `nn.BatchNorm2d`):**\n   - Chuẩn hóa **theo từng đặc trưng/kênh** dọc trục batch $N$ (và cả $H, W$ với ảnh `(N, C, H, W)`).\n   - Ở `model.train()` ($N \\ge 2$), PyTorch chuẩn hóa bằng phương sai chệch (`ddof=0`), nhưng cập nhật `running_mean` và `running_var` qua EMA (`momentum=0.1` là trọng số của **batch mới**) theo phương sai không chệch (`ddof=1`).\n   - Ở `model.eval()`, PyTorch đóng băng thống kê trượt và dùng `running_mean`, `running_var` cố định nên suy luận an toàn cho mọi `N >= 1`.\n2. **LayerNorm (`nn.LayerNorm`):**\n   - Chuẩn hóa **theo từng mẫu hoặc từng token** dọc trục đặc trưng cuối `d` hoặc `d_model`.\n   - Không dùng `running_mean`/`running_var` và cho kết quả đồng nhất tuyệt đối giữa `train()` với `eval()` cho mọi `N >= 1` (`độ lệch = 0.00e+00`).\n\n![Sơ đồ so sánh trục chuẩn hóa của Batch Normalization và Layer Normalization](/diagrams/dl-13.svg)\n\n**Quan sát hình:** Nửa trái là BatchNorm gom thống kê theo cột dọc trục batch $N$ (và `(H, W)` với ảnh), dùng `running_mean`/`running_var` cố định ở `eval()`. Nửa phải là LayerNorm gom thống kê theo hàng trên từng mẫu hoặc từng token dọc trục đặc trưng $d$ (`d_model`), không cần running stats và cho cùng kết quả ở cả `train()` lẫn `eval()`.\n\n## Thư viện sử dụng\n\n- `torch.nn` (`nn.BatchNorm1d`, `nn.BatchNorm2d`, `nn.LayerNorm`): Đối chứng từng chữ số với cài đặt NumPy từ đầu, theo dõi `running_mean`/`running_var` và kiểm tra bẫy `train()` vs `eval()`.\n- `numpy`: Tự cài đặt `BatchNorm1dScratch` và `layer_norm_scratch` làm rõ quy ước `ddof=0` và `ddof=1`.\n\n## Workflow thực tế\n\n1. **Chọn đúng chuẩn hóa theo dạng tensor:** Dùng `BatchNorm1d/2d` cho bảng/CNN có batch lớn (`N >= 16`) và đặt `bias=False` ở lớp `Linear`/`Conv2d` liền trước; dùng `LayerNorm` cho chuỗi `(N, T, d_model)` có padding, Transformer, RNN hoặc batch nhỏ.\n2. **Tách bạch `model.train()` và `model.eval()`:** Khi đánh giá hoặc dự đoán `N=1`, luôn bật `model.eval()` + `torch.no_grad()` để không làm nhiễm `running_mean`/`running_var` và tránh lỗi chia 0 phương sai.\n3. **Kiểm chứng định lượng khi viết lớp chuẩn hóa tùy biến:** So khớp đầu ra và `running_var` với cài đặt NumPy `float64` để phát hiện sai trục hoặc nhầm `ddof`.",
-    "summary": "## Tổng kết nhanh\n\n- BatchNorm chuẩn hóa dọc trục batch $N$ (và $(H, W)$ với ảnh), phù hợp cho CNN/MLP batch lớn và bắt buộc tách `model.train()` với `model.eval()`.\n- PyTorch dùng phương sai chệch (`ddof=0`) khi chuẩn hóa mini-batch, nhưng dùng phương sai không chệch (`ddof=1`) khi cập nhật `running_var` theo EMA (`momentum=0.1` cho batch mới).\n- LayerNorm chuẩn hóa độc lập theo trục cuối của từng mẫu hoặc từng token, không dùng thống kê trượt và chạy giống hệt nhau ở `train()` lẫn `eval()`.\n- Luôn đặt `bias=False` ngay trước `BatchNorm` và gọi `model.eval()` + `torch.no_grad()` lúc suy luận để tránh sập lỗi `N=1` và lệch logit.",
-    "practice": "## Giải thích code mẫu theo khối\n\n- **Khối `batchnorm_scratch` (`BatchNorm1dScratch`):** Tự cài đặt `BatchNorm1d` bằng NumPy `float64`, tách bạch `ddof=0` khi chuẩn hóa batch và `ddof=1` khi cập nhật `running_var`, đồng thời chuyển sang `running_mean`/`running_var` cố định khi `training=False`.\n- **Khối `layernorm_scratch` (`layer_norm_scratch`):** Chuẩn hóa theo `axis=-1` với `ddof=0` trên cả ma trận `(N, d)` lẫn tensor chuỗi `(N, T, d_model)`.\n- **Khối `hand_example` (`run_hand_calculated_example`):** Chạy ví dụ ma trận `(2, 4)` và đối chiếu với `nn.BatchNorm1d` (`train()` và `eval()` trên `N=1`) cùng `nn.LayerNorm` (`(2, 4)` và `(2, 3, 4)`), đạt sai lệch mức sai số máy `0.00e+00` đến `1.33e-15`.\n- **Khối `tensor_shapes_demo` (`inspect_tensor_axes`):** Minh họa shape thống kê trượt cho ba định dạng chuẩn: `(N, d)` (`(16,)`), `(N, C, H, W)` (`(3,)`) và `(N, T, d_model)` (`weight` shape `(32,)`).\n- **Khối `train_vs_eval_experiment` (`build_deep_mlp`, `make_imbalanced_scale_dataset`, `train_and_evaluate`, `run_train_vs_eval_experiment`):** Huấn luyện MLP 6 lớp bằng `SGD` trên dữ liệu lệch thang đo (`100x` vs `0.01x`), so sánh `none`, `batchnorm`, `layernorm` và tái hiện lỗi `N=1` lẫn độ lệch logit `4.5318` ở batch 4 mẫu.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-13.py` trên CPU:\n\n```text\n=== 1. Đối chiếu ví dụ tính bằng tay X shape (2, 4) ===\nBatchNorm train output (NumPy): [[-0.99999, -2.0, 0.99999, -1.49999], [2.99999, 2.0, -2.99999, 2.49999]]\nrunning_mean sau 1 bước: [0.2, 0.4, 0.4, 0.6]\nrunning_var  sau 1 bước: [1.1, 2.7, 1.1, 1.1]\nSai lệch tối đa BatchNorm train vs PyTorch: out=1.33e-15, r_mean=0.00e+00, r_var=0.00e+00\nBatchNorm eval output trên 1 mẫu (N=1): [[2.90692, 0.0, 0.90692, 2.40692]] | Sai lệch: 2.22e-16\nLayerNorm output trên (2, 4): [[-1.0, -2.0, 1.0, 2.5], [-1.0, 2.0, -3.0, 2.5]] | Sai lệch: 0.00e+00\nLayerNorm trên tensor chuỗi (2, 3, 4) vs PyTorch: sai lệch tối đa = 8.88e-16\n\n=== 2. Trục chuẩn hóa trên các định dạng Tensor ===\n(N, d) = (8, 16) | BatchNorm1d running_mean shape: (16,)\n(N, C, H, W) = (4, 3, 8, 8) | BatchNorm2d output: (4, 3, 8, 8), running_mean shape: (3,)\n(N, T, d_model) = (4, 10, 32) | LayerNorm output: (4, 10, 32), weight shape: (32,)\n\n=== 3. Thực nghiệm MLP sâu trên dữ liệu lệch thang đo (N_train=240, N_val=120) ===\nnorm=none      | train_loss_cuoi=nan | val_acc (eval + no_grad)=32.50%\nnorm=batchnorm | train_loss_cuoi=0.2345 | val_acc (eval + no_grad)=89.17%\nnorm=layernorm | train_loss_cuoi=0.3472 | val_acc (eval + no_grad)=84.17%\n\n[Lỗi khi quên model.eval() với N=1 trên BatchNorm]: Expected more than 1 value per channel when training, got input size torch.Size([1, 64])\nBatchNorm ở model.eval() + no_grad() dự đoán 1 mẫu (N=1) thành công: nhãn=2\nĐộ lệch logit BatchNorm giữa train() và eval() trên 4 mẫu: 4.5318\nĐộ lệch logit LayerNorm giữa train() và eval() trên 1 mẫu: 0.00e+00\n```\n\nBốn kết luận thực tế nổi bật từ đầu ra:\n1. Cài đặt NumPy `BatchNorm1dScratch` và `layer_norm_scratch` khớp từng chữ số với PyTorch (`out=1.33e-15`, `r_mean=0.00e+00`, `r_var=0.00e+00`, `LayerNorm=0.00e+00`), xác nhận quy ước `ddof=0` và `ddof=1`.\n2. Trên bài toán lệch thang đo `100.0` vs `0.01`, mạng 6 lớp không chuẩn hóa bị tràn `nan` (`32.50%`), còn `BatchNorm1d` đạt `89.17%` và `LayerNorm` đạt `84.17%`.\n3. Quên `model.eval()` khi truyền `N=1` vào `BatchNorm1d` ném ngay `ValueError`, còn trên batch nhỏ `4` mẫu vẫn chạy nhưng làm sai lệch logit tới `4.5318` và vô tình làm ô nhiễm `running_mean`/`running_var`.\n4. Ngược lại, `LayerNorm` hoạt động ổn định trên `N=1` và giữ độ lệch giữa `train()` với `eval()` bằng tuyệt đối `0.00e+00`.\n\n## AI Coding Practice\n\nKhi nhờ AI viết lớp hoặc kiểm tra pipeline có dùng chuẩn hóa, hãy yêu cầu làm rõ ranh giới `bias=False`, trục chuẩn hóa và chế độ `eval()`:\n\n```text\nHãy viết thí nghiệm PyTorch so sánh BatchNorm1d và LayerNorm trên MLP sâu:\n1. Đặt bias=False cho mọi lớp nn.Linear đứng ngay trước nn.BatchNorm1d.\n2. Trong vòng lặp đánh giá và suy luận mẫu đơn (N=1), bắt buộc bật model.eval() và torch.no_grad().\n3. Viết hàm kiểm tra tự động: đo độ lệch logit max |model_train(x_small) - model_eval(x_small)| cho cả BatchNorm và LayerNorm (riêng BatchNorm chỉ chạy train() khi N >= 2).\n4. Với dữ liệu chuỗi (N, T, d_model), sử dụng nn.LayerNorm(d_model) thay cho BatchNorm1d.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Lớp `Linear` hoặc `Conv2d` đứng ngay trước `BatchNorm` có đặt `bias=False` không?\n- [ ] Khi đo độ lệch `train()` vs `eval()` trên `BatchNorm`, code có lấy kết quả `eval()` **trước** khi gọi `train()` để tránh làm nhiễm `running_mean`/`running_var` không?\n- [ ] Tham số `momentum` của `nn.BatchNorm` có được hiểu đúng là trọng số của **batch mới** (mặc định `0.1`) không?\n- [ ] Mạng xử lý chuỗi có padding hoặc batch rất nhỏ (`N < 8`) có chuyển sang `LayerNorm` hoặc `GroupNorm` thay cho `BatchNorm` không?\n\n## Ghi chú triển khai thực tế\n\n- **Nhầm định nghĩa `momentum` của `nn.BatchNorm`:** Trong `SGD(momentum=0.9)`, `0.9` là trọng số giữ lại của quá khứ; ngược lại trong `nn.BatchNorm1d/2d(momentum=0.1)`, `0.1` là trọng số dành cho **batch mới**, nên cập nhật là `0.9 * running + 0.1 * batch`.\n- **Không đặt `BatchNorm` trên chuỗi văn bản `(N, T, d_model)` có padding:** Các token đệm `0` kéo lệch thống kê trung bình/phương sai theo trục batch, nên chuỗi luôn ưu tiên `LayerNorm` hoặc `RMSNorm`.\n- **Thứ tự đúng khi chạy đánh giá kiểm tra lệch mode:** Nếu gọi `model.train()` trên một batch kiểm tra nhỏ trước rồi mới gọi `model.eval()`, batch kiểm tra đó đã kịp cập nhật vào `running_mean`/`running_var`, gây rò rỉ nhẹ thống kê kiểm tra.",
-    "deep": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### 1. Công thức Batch Normalization trên `(N, d)` và `(N, C, H, W)`\n\nXét mini-batch $X \\in \\mathbb{R}^{N \\times d}$ ($N \\ge 2$ khi huấn luyện) với $\\epsilon > 0$ (mặc định $10^{-5}$). Với mỗi cột đặc trưng $j \\in \\{1, \\dots, d\\}$, `BatchNorm1d` tính trung bình batch và phương sai chệch (`ddof=0`), chuẩn hóa rồi biến đổi affine qua $\\gamma, \\beta \\in \\mathbb{R}^d$:\n\n$$\n\\mu_{B, j} = \\frac{1}{N} \\sum_{i=1}^{N} X_{i, j}, \\quad \\sigma_{B, j}^2 = \\frac{1}{N} \\sum_{i=1}^{N} (X_{i, j} - \\mu_{B, j})^2, \\quad Y_{i, j} = \\gamma_j \\frac{X_{i, j} - \\mu_{B, j}}{\\sqrt{\\sigma_{B, j}^2 + \\epsilon}} + \\beta_j\n$$\n\nSong song ở chế độ `model.train()`, PyTorch cập nhật thống kê trượt với `momentum` $m = 0.1$:\n\n$$\n\\hat{\\mu}_{\\text{run}} \\leftarrow (1 - m)\\hat{\\mu}_{\\text{run}} + m \\mu_B, \\qquad \\hat{\\sigma}_{\\text{run}}^2 \\leftarrow (1 - m)\\hat{\\sigma}_{\\text{run}}^2 + m s_B^2\n$$\n\nTrong đó chuẩn hóa $\\hat{X}$ dùng phương sai chệch $\\sigma_B^2$ (`ddof=0`) cho ước lượng hợp lý cực đại của độ phân tán trên chính mini-batch hiện tại và đạo hàm lan truyền ngược gọn gàng; còn `running_var` dùng phương sai không chệch $s_B^2 = \\frac{N}{N-1}\\sigma_B^2$ (`ddof=1`, hiệu chỉnh Bessel) để ước lượng phương sai tổng thể (population variance) không bị chệch hệ thống về phía nhỏ. Với ảnh CNN `(N, C, H, W)`, `nn.BatchNorm2d(C)` tính thống kê mỗi kênh $c$ trên toàn bộ $N \\cdot H \\cdot W$ phần tử, nên `gamma`, `beta`, `running_mean`, `running_var` đều có shape `(C,)`.\n\n### 2. Công thức Layer Normalization và ví dụ tính bằng tay trên `(2, 4)`\n\nTrên từng mẫu $i$ (hoặc từng token $(i, t)$ trong chuỗi `(N, T, d_model)`), `LayerNorm` chuẩn hóa dọc trục đặc trưng cuối $d \\ge 1$:\n\n$$\n\\mu^{(i)} = \\frac{1}{d} \\sum_{j=1}^{d} X_{i, j}, \\quad \\left(\\sigma^{(i)}\\right)^2 = \\frac{1}{d} \\sum_{j=1}^{d} \\left(X_{i, j} - \\mu^{(i)}\\right)^2, \\quad Y_{i, j} = \\gamma_j \\frac{X_{i, j} - \\mu^{(i)}}{\\sqrt{(\\sigma^{(i)})^2 + \\epsilon}} + \\beta_j\n$$\n\nVới $X = \\begin{bmatrix} 1.0 & 1.0 & 5.0 & 5.0 \\\\ 3.0 & 7.0 & 3.0 & 7.0 \\end{bmatrix}$, $\\gamma = [2, 2, 2, 2]$, $\\beta = [1.0, 0.0, -1.0, 0.5]$, $\\epsilon = 10^{-5}$, `momentum = 0.1`:\n- **BatchNorm1d (`train`):** $\\mu_B = [2, 4, 4, 6]$, $\\sigma_B^2 = [1, 9, 1, 1]$ (`ddof=0`), $s_B^2 = [2, 18, 2, 2]$ (`ddof=1`). Đầu ra $Y_{\\text{BN, train}} \\approx \\begin{bmatrix} -0.99999 & -2.0 & 0.99999 & -1.49999 \\\\ 2.99999 & 2.0 & -2.99999 & 2.49999 \\end{bmatrix}$; sau 1 bước từ `[0,0,0,0]` và `[1,1,1,1]`, `running_mean = [0.2, 0.4, 0.4, 0.6]` và `running_var = [1.1, 2.7, 1.1, 1.1]`. Suy luận `eval()` trên mẫu đơn $x = [1.2, 0.4, 1.4, 1.6]$ cho $y_{\\text{BN, eval}} \\approx [2.90692, 0.0, 0.90692, 2.40692]$.\n- **LayerNorm:** Mẫu 0 có $\\mu^{(0)} = 3.0, (\\sigma^{(0)})^2 = 4.0 \\implies y^{(0)} \\approx [-1.0, -2.0, 1.0, 2.5]$; mẫu 1 có $\\mu^{(1)} = 5.0, (\\sigma^{(1)})^2 = 4.0 \\implies y^{(1)} \\approx [-1.0, 2.0, -3.0, 2.5]$.\n\n### 3. Làm mượt bề mặt mất mát (Lipschitz) và RMSNorm trong LLM\n\nLý do ban đầu thúc đẩy Ioffe và Szegedy đề xuất Batch Normalization (2015) là giảm hiện tượng dịch chuyển hiệp biến nội bộ (Internal Covariate Shift). Tuy nhiên, các phân tích tối ưu hóa sau này (Santurkar et al., 2018) chỉ ra nguyên nhân sâu xa hơn là chuẩn hóa giúp **làm mượt bề mặt hàm mất mát**: nó thu hẹp biên độ thay đổi của gradient (giảm hằng số **Lipschitz** của hàm mất mát và gradient) và cải thiện tỷ số giá trị riêng lớn nhất trên nhỏ nhất của ma trận Hessian. Nhờ mặt mất mát bớt méo mó theo các chiều lệch thang đo (`100.0` vs `0.01`), ta có thể dùng tốc độ học lớn hơn mà không nổ `nan`.\n\nVới các mô hình ngôn ngữ lớn (LLM) trên tensor `(N, T, d_model)` có $d_{\\text{model}}$ hàng nghìn, việc tính cả trung bình và phương sai của `LayerNorm` đòi hỏi hai lượt duyệt đồng bộ qua trục ẩn. Nhiều kiến trúc Transformer hiện đại thay `LayerNorm` bằng **RMSNorm** (Root Mean Square Layer Normalization), bỏ hẳn bước trừ trung bình $\\mu^{(i)}$ và chỉ chia cho chuẩn căn trung bình bình phương $\\operatorname{RMS}(x) = \\sqrt{\\frac{1}{d}\\sum_{j=1}^d x_j^2 + \\epsilon}$ trước khi nhân $\\gamma$, giảm chi phí đồng bộ bộ nhớ mà vẫn giữ hiệu năng tương đương.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *`torch.nn.BatchNorm1d`, `torch.nn.BatchNorm2d` & `torch.nn.LayerNorm` Documentation*, https://pytorch.org/docs/stable/nn.html#normalization-layers.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Mục 8.5: Batch Normalization & Mục 11.7: Layer Normalization), https://d2l.ai/.\n- Shibani Santurkar et al. (2018), *How Does Batch Normalization Help Optimization?*, NeurIPS 2018."
-  },
-  "tierHeadings": {
-    "quick": [
-      {
-        "level": 2,
-        "text": "Bài toán thực tế",
-        "id": "bai-toan-thuc-te"
-      },
-      {
-        "level": 2,
-        "text": "Lý thuyết đủ dùng",
-        "id": "ly-thuyet-du-dung"
-      },
-      {
-        "level": 2,
-        "text": "Thư viện sử dụng",
-        "id": "thu-vien-su-dung"
-      },
-      {
-        "level": 2,
-        "text": "Workflow thực tế",
-        "id": "workflow-thuc-te"
-      }
-    ],
-    "summary": [
-      {
-        "level": 2,
-        "text": "Tổng kết nhanh",
-        "id": "tong-ket-nhanh"
-      }
-    ],
-    "practice": [
-      {
-        "level": 2,
-        "text": "Giải thích code mẫu theo khối",
-        "id": "giai-thich-code-mau-theo-khoi"
-      },
-      {
-        "level": 2,
-        "text": "Đọc kết quả thực tế",
-        "id": "doc-ket-qua-thuc-te"
-      },
-      {
-        "level": 2,
-        "text": "AI Coding Practice",
-        "id": "ai-coding-practice"
-      },
-      {
-        "level": 2,
-        "text": "Ghi chú triển khai thực tế",
-        "id": "ghi-chu-trien-khai-thuc-te"
-      }
-    ],
-    "deep": [
-      {
-        "level": 2,
-        "text": "Kiến thức chuyên sâu (Tùy chọn)",
-        "id": "kien-thuc-chuyen-sau-tuy-chon"
-      },
-      {
-        "level": 3,
-        "text": "1. Công thức Batch Normalization trên `(N, d)` và `(N, C, H, W)`",
-        "id": "1-cong-thuc-batch-normalization-tren-n-d-va-n-c-h-w"
-      },
-      {
-        "level": 3,
-        "text": "2. Công thức Layer Normalization và ví dụ tính bằng tay trên `(2, 4)`",
-        "id": "2-cong-thuc-layer-normalization-va-vi-du-tinh-bang-tay-tren-2-4"
-      },
-      {
-        "level": 3,
-        "text": "3. Làm mượt bề mặt mất mát (Lipschitz) và RMSNorm trong LLM",
-        "id": "3-lam-muot-be-mat-mat-mat-lipschitz-va-rmsnorm-trong-llm"
-      },
-      {
-        "level": 2,
-        "text": "Tài liệu chính thức và tham khảo",
-        "id": "tai-lieu-chinh-thuc-va-tham-khao"
-      }
-    ]
-  },
-  "readingStats": {
-    "quickWords": 542,
-    "summaryWords": 110,
-    "practiceWords": 561,
-    "deepWords": 751,
-    "defaultWords": 652,
-    "totalWords": 1964,
-    "quickMinutes": 4,
-    "practiceMinutes": 8,
-    "deepMinutes": 5
-  },
+  "format": "classic",
+  "body": "## Bài toán thực tế\n\nỞ bài `dl-12`, ta đã dùng `BatchNorm` và `LayerNorm` như những lớp cắm sẵn để chống overfitting và ổn định huấn luyện. Nhưng khi đưa mạng 6 lớp vào dữ liệu có thang đo lệch nhau tới $10^4$ lần (`100x` so với `0.01x`), mạng không chuẩn hóa nổ ngay thành `nan` (`32.50%`), còn nếu dùng `BatchNorm` mà quên chuyển `model.eval()` lúc suy luận 1 mẫu (`N=1`), PyTorch lập tức báo `ValueError`; thậm chí trên batch nhỏ 4 mẫu, `train()` và `eval()` tạo độ lệch logit tới `4.5318`. Bài học chuyên sâu này giải phẫu cơ chế trục chuẩn hóa, quy ước `ddof=0` vs `ddof=1` trong `running_var`, và bản chất làm mượt bề mặt mất mát của chuẩn hóa.\n\n## Lý thuyết đủ dùng\n\nCả **Batch Normalization** và **Layer Normalization** đều đưa phân phối kích hoạt về trung bình `0`, phương sai `1`, rồi co giãn và dịch chuyển bằng cặp tham số học được $(\\gamma, \\beta)$:\n\n$$\nY = \\gamma \\frac{X - \\mu}{\\sqrt{\\sigma^2 + \\epsilon}} + \\beta\n$$\n\nĐiểm khác biệt cốt lõi nằm ở **trục lấy thống kê $(\\mu, \\sigma^2)$**:\n\n1. **BatchNorm (`nn.BatchNorm1d`, `nn.BatchNorm2d`):**\n   - Chuẩn hóa **theo từng đặc trưng/kênh** dọc trục batch $N$ (và cả $H, W$ với ảnh `(N, C, H, W)`).\n   - Ở `model.train()` ($N \\ge 2$), PyTorch chuẩn hóa bằng phương sai chệch (`ddof=0`), nhưng cập nhật `running_mean` và `running_var` qua EMA (`momentum=0.1` là trọng số của **batch mới**) theo phương sai không chệch (`ddof=1`).\n   - Ở `model.eval()`, PyTorch đóng băng thống kê trượt và dùng `running_mean`, `running_var` cố định nên suy luận an toàn cho mọi `N >= 1`.\n2. **LayerNorm (`nn.LayerNorm`):**\n   - Chuẩn hóa **theo từng mẫu hoặc từng token** dọc trục đặc trưng cuối `d` hoặc `d_model`.\n   - Không dùng `running_mean`/`running_var` và cho kết quả đồng nhất tuyệt đối giữa `train()` với `eval()` cho mọi `N >= 1` (`độ lệch = 0.00e+00`).\n\n![Sơ đồ so sánh trục chuẩn hóa của Batch Normalization và Layer Normalization](/diagrams/dl-13.svg)\n\n**Quan sát hình:** Nửa trái là BatchNorm gom thống kê theo cột dọc trục batch $N$ (và `(H, W)` với ảnh), dùng `running_mean`/`running_var` cố định ở `eval()`. Nửa phải là LayerNorm gom thống kê theo hàng trên từng mẫu hoặc từng token dọc trục đặc trưng $d$ (`d_model`), không cần running stats và cho cùng kết quả ở cả `train()` lẫn `eval()`.\n\n## Thư viện sử dụng\n\n- `torch.nn` (`nn.BatchNorm1d`, `nn.BatchNorm2d`, `nn.LayerNorm`): Đối chứng từng chữ số với cài đặt NumPy từ đầu, theo dõi `running_mean`/`running_var` và kiểm tra bẫy `train()` vs `eval()`.\n- `numpy`: Tự cài đặt `BatchNorm1dScratch` và `layer_norm_scratch` làm rõ quy ước `ddof=0` và `ddof=1`.\n\n## Workflow thực tế\n\n1. **Chọn đúng chuẩn hóa theo dạng tensor:** Dùng `BatchNorm1d/2d` cho bảng/CNN có batch lớn (`N >= 16`) và đặt `bias=False` ở lớp `Linear`/`Conv2d` liền trước; dùng `LayerNorm` cho chuỗi `(N, T, d_model)` có padding, Transformer, RNN hoặc batch nhỏ.\n2. **Tách bạch `model.train()` và `model.eval()`:** Khi đánh giá hoặc dự đoán `N=1`, luôn bật `model.eval()` + `torch.no_grad()` để không làm nhiễm `running_mean`/`running_var` và tránh lỗi chia 0 phương sai.\n3. **Kiểm chứng định lượng khi viết lớp chuẩn hóa tùy biến:** So khớp đầu ra và `running_var` với cài đặt NumPy `float64` để phát hiện sai trục hoặc nhầm `ddof`.\n\n## Tổng kết nhanh\n\n- BatchNorm chuẩn hóa dọc trục batch $N$ (và $(H, W)$ với ảnh), phù hợp cho CNN/MLP batch lớn và bắt buộc tách `model.train()` với `model.eval()`.\n- PyTorch dùng phương sai chệch (`ddof=0`) khi chuẩn hóa mini-batch, nhưng dùng phương sai không chệch (`ddof=1`) khi cập nhật `running_var` theo EMA (`momentum=0.1` cho batch mới).\n- LayerNorm chuẩn hóa độc lập theo trục cuối của từng mẫu hoặc từng token, không dùng thống kê trượt và chạy giống hệt nhau ở `train()` lẫn `eval()`.\n- Luôn đặt `bias=False` ngay trước `BatchNorm` và gọi `model.eval()` + `torch.no_grad()` lúc suy luận để tránh sập lỗi `N=1` và lệch logit.\n\n## Giải thích code mẫu theo khối\n\n- **Khối `batchnorm_scratch` (`BatchNorm1dScratch`):** Tự cài đặt `BatchNorm1d` bằng NumPy `float64`, tách bạch `ddof=0` khi chuẩn hóa batch và `ddof=1` khi cập nhật `running_var`, đồng thời chuyển sang `running_mean`/`running_var` cố định khi `training=False`.\n- **Khối `layernorm_scratch` (`layer_norm_scratch`):** Chuẩn hóa theo `axis=-1` với `ddof=0` trên cả ma trận `(N, d)` lẫn tensor chuỗi `(N, T, d_model)`.\n- **Khối `hand_example` (`run_hand_calculated_example`):** Chạy ví dụ ma trận `(2, 4)` và đối chiếu với `nn.BatchNorm1d` (`train()` và `eval()` trên `N=1`) cùng `nn.LayerNorm` (`(2, 4)` và `(2, 3, 4)`), đạt sai lệch mức sai số máy `0.00e+00` đến `1.33e-15`.\n- **Khối `tensor_shapes_demo` (`inspect_tensor_axes`):** Minh họa shape thống kê trượt cho ba định dạng chuẩn: `(N, d)` (`(16,)`), `(N, C, H, W)` (`(3,)`) và `(N, T, d_model)` (`weight` shape `(32,)`).\n- **Khối `train_vs_eval_experiment` (`build_deep_mlp`, `make_imbalanced_scale_dataset`, `train_and_evaluate`, `run_train_vs_eval_experiment`):** Huấn luyện MLP 6 lớp bằng `SGD` trên dữ liệu lệch thang đo (`100x` vs `0.01x`), so sánh `none`, `batchnorm`, `layernorm` và tái hiện lỗi `N=1` lẫn độ lệch logit `4.5318` ở batch 4 mẫu.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-13.py` trên CPU:\n\n```text\n=== 1. Đối chiếu ví dụ tính bằng tay X shape (2, 4) ===\nBatchNorm train output (NumPy): [[-0.99999, -2.0, 0.99999, -1.49999], [2.99999, 2.0, -2.99999, 2.49999]]\nrunning_mean sau 1 bước: [0.2, 0.4, 0.4, 0.6]\nrunning_var  sau 1 bước: [1.1, 2.7, 1.1, 1.1]\nSai lệch tối đa BatchNorm train vs PyTorch: out=1.33e-15, r_mean=0.00e+00, r_var=0.00e+00\nBatchNorm eval output trên 1 mẫu (N=1): [[2.90692, 0.0, 0.90692, 2.40692]] | Sai lệch: 2.22e-16\nLayerNorm output trên (2, 4): [[-1.0, -2.0, 1.0, 2.5], [-1.0, 2.0, -3.0, 2.5]] | Sai lệch: 0.00e+00\nLayerNorm trên tensor chuỗi (2, 3, 4) vs PyTorch: sai lệch tối đa = 8.88e-16\n\n=== 2. Trục chuẩn hóa trên các định dạng Tensor ===\n(N, d) = (8, 16) | BatchNorm1d running_mean shape: (16,)\n(N, C, H, W) = (4, 3, 8, 8) | BatchNorm2d output: (4, 3, 8, 8), running_mean shape: (3,)\n(N, T, d_model) = (4, 10, 32) | LayerNorm output: (4, 10, 32), weight shape: (32,)\n\n=== 3. Thực nghiệm MLP sâu trên dữ liệu lệch thang đo (N_train=240, N_val=120) ===\nnorm=none      | train_loss_cuoi=nan | val_acc (eval + no_grad)=32.50%\nnorm=batchnorm | train_loss_cuoi=0.2345 | val_acc (eval + no_grad)=89.17%\nnorm=layernorm | train_loss_cuoi=0.3472 | val_acc (eval + no_grad)=84.17%\n\n[Lỗi khi quên model.eval() với N=1 trên BatchNorm]: Expected more than 1 value per channel when training, got input size torch.Size([1, 64])\nBatchNorm ở model.eval() + no_grad() dự đoán 1 mẫu (N=1) thành công: nhãn=2\nĐộ lệch logit BatchNorm giữa train() và eval() trên 4 mẫu: 4.5318\nĐộ lệch logit LayerNorm giữa train() và eval() trên 1 mẫu: 0.00e+00\n```\n\nBốn kết luận thực tế nổi bật từ đầu ra:\n1. Cài đặt NumPy `BatchNorm1dScratch` và `layer_norm_scratch` khớp từng chữ số với PyTorch (`out=1.33e-15`, `r_mean=0.00e+00`, `r_var=0.00e+00`, `LayerNorm=0.00e+00`), xác nhận quy ước `ddof=0` và `ddof=1`.\n2. Trên bài toán lệch thang đo `100.0` vs `0.01`, mạng 6 lớp không chuẩn hóa bị tràn `nan` (`32.50%`), còn `BatchNorm1d` đạt `89.17%` và `LayerNorm` đạt `84.17%`.\n3. Quên `model.eval()` khi truyền `N=1` vào `BatchNorm1d` ném ngay `ValueError`, còn trên batch nhỏ `4` mẫu vẫn chạy nhưng làm sai lệch logit tới `4.5318` và vô tình làm ô nhiễm `running_mean`/`running_var`.\n4. Ngược lại, `LayerNorm` hoạt động ổn định trên `N=1` và giữ độ lệch giữa `train()` với `eval()` bằng tuyệt đối `0.00e+00`.\n\n## AI Coding Practice\n\nKhi nhờ AI viết lớp hoặc kiểm tra pipeline có dùng chuẩn hóa, hãy yêu cầu làm rõ ranh giới `bias=False`, trục chuẩn hóa và chế độ `eval()`:\n\n```text\nHãy viết thí nghiệm PyTorch so sánh BatchNorm1d và LayerNorm trên MLP sâu:\n1. Đặt bias=False cho mọi lớp nn.Linear đứng ngay trước nn.BatchNorm1d.\n2. Trong vòng lặp đánh giá và suy luận mẫu đơn (N=1), bắt buộc bật model.eval() và torch.no_grad().\n3. Viết hàm kiểm tra tự động: đo độ lệch logit max |model_train(x_small) - model_eval(x_small)| cho cả BatchNorm và LayerNorm (riêng BatchNorm chỉ chạy train() khi N >= 2).\n4. Với dữ liệu chuỗi (N, T, d_model), sử dụng nn.LayerNorm(d_model) thay cho BatchNorm1d.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Lớp `Linear` hoặc `Conv2d` đứng ngay trước `BatchNorm` có đặt `bias=False` không?\n- [ ] Khi đo độ lệch `train()` vs `eval()` trên `BatchNorm`, code có lấy kết quả `eval()` **trước** khi gọi `train()` để tránh làm nhiễm `running_mean`/`running_var` không?\n- [ ] Tham số `momentum` của `nn.BatchNorm` có được hiểu đúng là trọng số của **batch mới** (mặc định `0.1`) không?\n- [ ] Mạng xử lý chuỗi có padding hoặc batch rất nhỏ (`N < 8`) có chuyển sang `LayerNorm` hoặc `GroupNorm` thay cho `BatchNorm` không?\n\n## Ghi chú triển khai thực tế\n\n- **Nhầm định nghĩa `momentum` của `nn.BatchNorm`:** Trong `SGD(momentum=0.9)`, `0.9` là trọng số giữ lại của quá khứ; ngược lại trong `nn.BatchNorm1d/2d(momentum=0.1)`, `0.1` là trọng số dành cho **batch mới**, nên cập nhật là `0.9 * running + 0.1 * batch`.\n- **Không đặt `BatchNorm` trên chuỗi văn bản `(N, T, d_model)` có padding:** Các token đệm `0` kéo lệch thống kê trung bình/phương sai theo trục batch, nên chuỗi luôn ưu tiên `LayerNorm` hoặc `RMSNorm`.\n- **Thứ tự đúng khi chạy đánh giá kiểm tra lệch mode:** Nếu gọi `model.train()` trên một batch kiểm tra nhỏ trước rồi mới gọi `model.eval()`, batch kiểm tra đó đã kịp cập nhật vào `running_mean`/`running_var`, gây rò rỉ nhẹ thống kê kiểm tra.",
+  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### 1. Công thức Batch Normalization trên `(N, d)` và `(N, C, H, W)`\n\nXét mini-batch $X \\in \\mathbb{R}^{N \\times d}$ ($N \\ge 2$ khi huấn luyện) với $\\epsilon > 0$ (mặc định $10^{-5}$). Với mỗi cột đặc trưng $j \\in \\{1, \\dots, d\\}$, `BatchNorm1d` tính trung bình batch và phương sai chệch (`ddof=0`), chuẩn hóa rồi biến đổi affine qua $\\gamma, \\beta \\in \\mathbb{R}^d$:\n\n$$\n\\mu_{B, j} = \\frac{1}{N} \\sum_{i=1}^{N} X_{i, j}, \\quad \\sigma_{B, j}^2 = \\frac{1}{N} \\sum_{i=1}^{N} (X_{i, j} - \\mu_{B, j})^2, \\quad Y_{i, j} = \\gamma_j \\frac{X_{i, j} - \\mu_{B, j}}{\\sqrt{\\sigma_{B, j}^2 + \\epsilon}} + \\beta_j\n$$\n\nSong song ở chế độ `model.train()`, PyTorch cập nhật thống kê trượt với `momentum` $m = 0.1$:\n\n$$\n\\hat{\\mu}_{\\text{run}} \\leftarrow (1 - m)\\hat{\\mu}_{\\text{run}} + m \\mu_B, \\qquad \\hat{\\sigma}_{\\text{run}}^2 \\leftarrow (1 - m)\\hat{\\sigma}_{\\text{run}}^2 + m s_B^2\n$$\n\nTrong đó chuẩn hóa $\\hat{X}$ dùng phương sai chệch $\\sigma_B^2$ (`ddof=0`) cho ước lượng hợp lý cực đại của độ phân tán trên chính mini-batch hiện tại và đạo hàm lan truyền ngược gọn gàng; còn `running_var` dùng phương sai không chệch $s_B^2 = \\frac{N}{N-1}\\sigma_B^2$ (`ddof=1`, hiệu chỉnh Bessel) để ước lượng phương sai tổng thể (population variance) không bị chệch hệ thống về phía nhỏ. Với ảnh CNN `(N, C, H, W)`, `nn.BatchNorm2d(C)` tính thống kê mỗi kênh $c$ trên toàn bộ $N \\cdot H \\cdot W$ phần tử, nên `gamma`, `beta`, `running_mean`, `running_var` đều có shape `(C,)`.\n\n### 2. Công thức Layer Normalization và ví dụ tính bằng tay trên `(2, 4)`\n\nTrên từng mẫu $i$ (hoặc từng token $(i, t)$ trong chuỗi `(N, T, d_model)`), `LayerNorm` chuẩn hóa dọc trục đặc trưng cuối $d \\ge 1$:\n\n$$\n\\mu^{(i)} = \\frac{1}{d} \\sum_{j=1}^{d} X_{i, j}, \\quad \\left(\\sigma^{(i)}\\right)^2 = \\frac{1}{d} \\sum_{j=1}^{d} \\left(X_{i, j} - \\mu^{(i)}\\right)^2, \\quad Y_{i, j} = \\gamma_j \\frac{X_{i, j} - \\mu^{(i)}}{\\sqrt{(\\sigma^{(i)})^2 + \\epsilon}} + \\beta_j\n$$\n\nVới $X = \\begin{bmatrix} 1.0 & 1.0 & 5.0 & 5.0 \\\\ 3.0 & 7.0 & 3.0 & 7.0 \\end{bmatrix}$, $\\gamma = [2, 2, 2, 2]$, $\\beta = [1.0, 0.0, -1.0, 0.5]$, $\\epsilon = 10^{-5}$, `momentum = 0.1`:\n- **BatchNorm1d (`train`):** $\\mu_B = [2, 4, 4, 6]$, $\\sigma_B^2 = [1, 9, 1, 1]$ (`ddof=0`), $s_B^2 = [2, 18, 2, 2]$ (`ddof=1`). Đầu ra $Y_{\\text{BN, train}} \\approx \\begin{bmatrix} -0.99999 & -2.0 & 0.99999 & -1.49999 \\\\ 2.99999 & 2.0 & -2.99999 & 2.49999 \\end{bmatrix}$; sau 1 bước từ `[0,0,0,0]` và `[1,1,1,1]`, `running_mean = [0.2, 0.4, 0.4, 0.6]` và `running_var = [1.1, 2.7, 1.1, 1.1]`. Suy luận `eval()` trên mẫu đơn $x = [1.2, 0.4, 1.4, 1.6]$ cho $y_{\\text{BN, eval}} \\approx [2.90692, 0.0, 0.90692, 2.40692]$.\n- **LayerNorm:** Mẫu 0 có $\\mu^{(0)} = 3.0, (\\sigma^{(0)})^2 = 4.0 \\implies y^{(0)} \\approx [-1.0, -2.0, 1.0, 2.5]$; mẫu 1 có $\\mu^{(1)} = 5.0, (\\sigma^{(1)})^2 = 4.0 \\implies y^{(1)} \\approx [-1.0, 2.0, -3.0, 2.5]$.\n\n### 3. Làm mượt bề mặt mất mát (Lipschitz) và RMSNorm trong LLM\n\nLý do ban đầu thúc đẩy Ioffe và Szegedy đề xuất Batch Normalization (2015) là giảm hiện tượng dịch chuyển hiệp biến nội bộ (Internal Covariate Shift). Tuy nhiên, các phân tích tối ưu hóa sau này (Santurkar et al., 2018) chỉ ra nguyên nhân sâu xa hơn là chuẩn hóa giúp **làm mượt bề mặt hàm mất mát**: nó thu hẹp biên độ thay đổi của gradient (giảm hằng số **Lipschitz** của hàm mất mát và gradient) và cải thiện tỷ số giá trị riêng lớn nhất trên nhỏ nhất của ma trận Hessian. Nhờ mặt mất mát bớt méo mó theo các chiều lệch thang đo (`100.0` vs `0.01`), ta có thể dùng tốc độ học lớn hơn mà không nổ `nan`.\n\nVới các mô hình ngôn ngữ lớn (LLM) trên tensor `(N, T, d_model)` có $d_{\\text{model}}$ hàng nghìn, việc tính cả trung bình và phương sai của `LayerNorm` đòi hỏi hai lượt duyệt đồng bộ qua trục ẩn. Nhiều kiến trúc Transformer hiện đại thay `LayerNorm` bằng **RMSNorm** (Root Mean Square Layer Normalization), bỏ hẳn bước trừ trung bình $\\mu^{(i)}$ và chỉ chia cho chuẩn căn trung bình bình phương $\\operatorname{RMS}(x) = \\sqrt{\\frac{1}{d}\\sum_{j=1}^d x_j^2 + \\epsilon}$ trước khi nhân $\\gamma$, giảm chi phí đồng bộ bộ nhớ mà vẫn giữ hiệu năng tương đương.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *`torch.nn.BatchNorm1d`, `torch.nn.BatchNorm2d` & `torch.nn.LayerNorm` Documentation*, https://pytorch.org/docs/stable/nn.html#normalization-layers.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Mục 8.5: Batch Normalization & Mục 11.7: Layer Normalization), https://d2l.ai/.\n- Shibani Santurkar et al. (2018), *How Does Batch Normalization Help Optimization?*, NeurIPS 2018.",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Bài toán thực tế",
+      "id": "bai-toan-thuc-te"
+    },
+    {
+      "level": 2,
+      "text": "Lý thuyết đủ dùng",
+      "id": "ly-thuyet-du-dung"
+    },
+    {
+      "level": 2,
+      "text": "Thư viện sử dụng",
+      "id": "thu-vien-su-dung"
+    },
+    {
+      "level": 2,
+      "text": "Workflow thực tế",
+      "id": "workflow-thuc-te"
+    },
+    {
+      "level": 2,
+      "text": "Tổng kết nhanh",
+      "id": "tong-ket-nhanh"
+    },
+    {
+      "level": 2,
+      "text": "Giải thích code mẫu theo khối",
+      "id": "giai-thich-code-mau-theo-khoi"
+    },
+    {
+      "level": 2,
+      "text": "Đọc kết quả thực tế",
+      "id": "doc-ket-qua-thuc-te"
+    },
+    {
+      "level": 2,
+      "text": "AI Coding Practice",
+      "id": "ai-coding-practice"
+    },
+    {
+      "level": 2,
+      "text": "Ghi chú triển khai thực tế",
+      "id": "ghi-chu-trien-khai-thuc-te"
+    }
+  ],
+  "extraHeadings": [
+    {
+      "level": 2,
+      "text": "Kiến thức chuyên sâu (Tùy chọn)",
+      "id": "kien-thuc-chuyen-sau-tuy-chon"
+    },
+    {
+      "level": 3,
+      "text": "1. Công thức Batch Normalization trên `(N, d)` và `(N, C, H, W)`",
+      "id": "1-cong-thuc-batch-normalization-tren-n-d-va-n-c-h-w"
+    },
+    {
+      "level": 3,
+      "text": "2. Công thức Layer Normalization và ví dụ tính bằng tay trên `(2, 4)`",
+      "id": "2-cong-thuc-layer-normalization-va-vi-du-tinh-bang-tay-tren-2-4"
+    },
+    {
+      "level": 3,
+      "text": "3. Làm mượt bề mặt mất mát (Lipschitz) và RMSNorm trong LLM",
+      "id": "3-lam-muot-be-mat-mat-mat-lipschitz-va-rmsnorm-trong-llm"
+    },
+    {
+      "level": 2,
+      "text": "Tài liệu chính thức và tham khảo",
+      "id": "tai-lieu-chinh-thuc-va-tham-khao"
+    }
+  ],
+  "readingMinutes": 8,
   "diagramUrl": "diagrams/dl-13.svg",
   "quizzes": [
     {
