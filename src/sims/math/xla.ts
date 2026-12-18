@@ -3,7 +3,7 @@
  * Every function here is compared with numpy / scipy in tests/unit/xla-sims.test.ts,
  * using tests/fixtures/xla_reference.json from scripts/gen_xla_fixtures.py.
  */
-import { mulberry32, type GrayImage } from './image';
+import { applyWindow, gaussianKernel, mulberry32, type GrayImage } from './image';
 
 const mapPixels = (img: GrayImage, fn: (v: number) => number): GrayImage => {
   const data = new Float64Array(img.data.length);
@@ -525,4 +525,111 @@ export function rgbToYcbcr([r, g, b]: Rgb): Rgb {
 /** (5.16); with BT.601 weights the G row is Y - 0.344 Cb - 0.714 Cr. */
 export function ycbcrToRgb([y, cb, cr]: Rgb): Rgb {
   return [y + ((1 - KR) / 0.5) * cr, y - ((2 * KB * (1 - KB)) / KG) * cb - ((2 * KR * (1 - KR)) / KG) * cr, y + ((1 - KB) / 0.5) * cb];
+}
+
+/* ---------- xla-11: edge detection ---------- */
+
+export type EdgeOp = 'roberts' | 'prewitt' | 'sobel' | 'laplace4' | 'laplace8';
+
+/**
+ * Windows as printed in the textbook: Gx changes along a row (left to right), Gy down a column.
+ * Roberts (6.11)-(6.12) is padded to 3 x 3 so that its top-left cell sits on the pixel itself.
+ */
+export const EDGE_KERNELS: Record<EdgeOp, number[][][]> = {
+  roberts: [
+    [[0, 0, 0], [0, -1, 0], [0, 0, 1]],
+    [[0, 0, 0], [0, 0, -1], [0, 1, 0]],
+  ],
+  prewitt: [
+    [[-1, 0, 1], [-1, 0, 1], [-1, 0, 1]],
+    [[-1, -1, -1], [0, 0, 0], [1, 1, 1]],
+  ],
+  sobel: [
+    [[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]],
+    [[-1, -2, -1], [0, 0, 0], [1, 2, 1]],
+  ],
+  laplace4: [[[0, -1, 0], [-1, 4, -1], [0, -1, 0]]],
+  laplace8: [[[-1, -1, -1], [-1, 8, -1], [-1, -1, -1]]],
+};
+
+/** Edge strength with the border repeated: sqrt(Gx^2 + Gy^2) as in (6.7), or |Laplace| for (6.28) and (6.30). */
+export function edgeStrength(img: GrayImage, op: EdgeOp): GrayImage {
+  const [kx, ky] = EDGE_KERNELS[op];
+  const gx = applyWindow(img, kx, 'replicate').data;
+  if (!ky) return mapPixels({ ...img, data: gx }, Math.abs);
+  const gy = applyWindow(img, ky, 'replicate').data;
+  return { width: img.width, height: img.height, data: gx.map((v, i) => Math.hypot(v, gy[i])) };
+}
+
+/** Binary edge map: points whose strength reaches `fraction` of the largest strength in the image. */
+export function edgeMap(strength: GrayImage, fraction: number): BinaryImage {
+  let max = 0;
+  for (const v of strength.data) if (v > max) max = v;
+  const t = fraction * max;
+  return { width: strength.width, height: strength.height, data: Uint8Array.from(strength.data, (v) => (max > 0 && v >= t ? 1 : 0)) };
+}
+
+export interface CannyResult {
+  /** Sobel magnitude of the smoothed image (step 2). */
+  magnitude: GrayImage;
+  /** Magnitude kept only where it is a maximum along the gradient direction (step 3), zero elsewhere. */
+  thin: GrayImage;
+  strong: number;
+  edges: BinaryImage;
+}
+
+/**
+ * Canny as described on tr.186-187: 5 x 5 Gaussian, Sobel gradient, non-maximum suppression in four
+ * directions, double threshold, then weak points kept when they are 8-connected to a strong point.
+ */
+export function canny(img: GrayImage, low: number, high: number, sigma = 1.4): CannyResult {
+  const { width: w, height: h } = img;
+  const smooth = applyWindow(img, gaussianKernel(5, sigma), 'replicate');
+  const gx = applyWindow(smooth, EDGE_KERNELS.sobel[0], 'replicate').data;
+  const gy = applyWindow(smooth, EDGE_KERNELS.sobel[1], 'replicate').data;
+  const mag = gx.map((v, i) => Math.hypot(v, gy[i]));
+  const steps = [
+    [0, 1],
+    [1, 1],
+    [1, 0],
+    [1, -1],
+  ];
+  const thin = new Float64Array(w * h);
+  for (let r = 1; r < h - 1; r++) {
+    for (let c = 1; c < w - 1; c++) {
+      const i = r * w + c;
+      const angle = ((((Math.atan2(gy[i], gx[i]) * 180) / Math.PI) % 180) + 180) % 180;
+      const [dr, dc] = steps[Math.round(angle / 45) % 4];
+      const m = mag[i];
+      if (m >= mag[(r + dr) * w + c + dc] && m >= mag[(r - dr) * w + c - dc]) thin[i] = m;
+    }
+  }
+  const edges = new Uint8Array(w * h);
+  const stack: number[] = [];
+  let strong = 0;
+  for (let i = 0; i < thin.length; i++) {
+    if (thin[i] >= high) {
+      strong++;
+      edges[i] = 1;
+      stack.push(i);
+    }
+  }
+  while (stack.length) {
+    const i = stack.pop() as number;
+    const r = Math.floor(i / w);
+    const c = i % w;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const rr = r + dr;
+        const cc = c + dc;
+        if (rr < 0 || rr >= h || cc < 0 || cc >= w) continue;
+        const j = rr * w + cc;
+        if (!edges[j] && thin[j] >= low) {
+          edges[j] = 1;
+          stack.push(j);
+        }
+      }
+    }
+  }
+  return { magnitude: { width: w, height: h, data: mag }, thin: { width: w, height: h, data: thin }, strong, edges: { width: w, height: h, data: edges } };
 }

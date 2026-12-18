@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "tests" / "fixtures" / "xla_reference.json"
@@ -223,8 +224,62 @@ def color_section() -> dict:
     }
 
 
+EDGE_K = {
+    "roberts": ([[0, 0, 0], [0, -1, 0], [0, 0, 1]], [[0, 0, 0], [0, 0, -1], [0, 1, 0]]),
+    "prewitt": ([[-1, 0, 1], [-1, 0, 1], [-1, 0, 1]], [[-1, -1, -1], [0, 0, 0], [1, 1, 1]]),
+    "sobel": ([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], [[-1, -2, -1], [0, 0, 0], [1, 2, 1]]),
+    "laplace4": ([[0, -1, 0], [-1, 4, -1], [0, -1, 0]],),
+    "laplace8": ([[-1, -1, -1], [-1, 8, -1], [-1, -1, -1]],),
+}
+
+
+def edge_strength(img, op):
+    ks = [np.array(k, dtype=float) for k in EDGE_K[op]]
+    g = [ndimage.correlate(img, k, mode="nearest") for k in ks]
+    return np.abs(g[0]) if len(g) == 1 else np.hypot(g[0], g[1])
+
+
+def canny_ref(img, low, high, sigma=1.4):
+    ax = np.arange(-2, 3)
+    gk = np.exp(-(ax[:, None] ** 2 + ax[None, :] ** 2) / (2 * sigma**2))
+    smooth = ndimage.correlate(img, gk / gk.sum(), mode="nearest")
+    gx = ndimage.correlate(smooth, np.array(EDGE_K["sobel"][0], float), mode="nearest")
+    gy = ndimage.correlate(smooth, np.array(EDGE_K["sobel"][1], float), mode="nearest")
+    mag = np.hypot(gx, gy)
+    sector = np.floor(np.degrees(np.arctan2(gy, gx)) % 180 / 45 + 0.5).astype(int) % 4
+    steps = [(0, 1), (1, 1), (1, 0), (1, -1)]
+    h, w = img.shape
+    thin = np.zeros_like(mag)
+    for r in range(1, h - 1):
+        for c in range(1, w - 1):
+            dr, dc = steps[sector[r, c]]
+            m = mag[r, c]
+            if m >= mag[r + dr, c + dc] and m >= mag[r - dr, c - dc]:
+                thin[r, c] = m
+    labels, n = ndimage.label(thin >= low, structure=np.ones((3, 3)))
+    keep = np.zeros(n + 1, bool)
+    keep[np.unique(labels[thin >= high])] = True
+    keep[0] = False
+    return mag, thin, int((thin >= high).sum()), keep[labels]
+
+
+def edge_section() -> dict:
+    noisy = CAMERA + gaussian_noise(CAMERA.shape, 10.0)
+    out = {}
+    for name, img in (("clean", CAMERA), ("noisy10", noisy)):
+        sec = {}
+        for op in EDGE_K:
+            s = edge_strength(img, op)
+            sec[op] = {"sum": float(s.sum()), "row90": s[90, 100:116].tolist(), "frac20": float((s >= 0.2 * s.max()).mean())}
+        mag, thin, strong, edges = canny_ref(img, 60, 150)
+        sec["canny"] = {"magSum": float(mag.sum()), "thinCount": int((thin > 0).sum()), "strong": strong, "edges": int(edges.sum())}
+        out[name] = sec
+    return out
+
+
 def main() -> None:
     data = {
+        "edge": edge_section(),
         "color": color_section(),
         "wiener": wiener_section(),
         "sampling": sampling_section(),

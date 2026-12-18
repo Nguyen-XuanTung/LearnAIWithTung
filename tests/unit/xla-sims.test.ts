@@ -34,6 +34,10 @@ import {
   sampleImage,
   thresholdBinary,
   type MorphOp,
+  canny,
+  edgeMap,
+  edgeStrength,
+  type EdgeOp,
 } from '../../src/sims/math/xla';
 
 const camera = readGrayPng('public/images/xla/camera.png');
@@ -186,5 +190,34 @@ describe('hệ màu (xla-10)', () => {
   });
   it('CMY là phần bù của RGB', () => {
     expect(rgbToCmy([1, 0, 0.25])).toEqual([0, 1, 0.75]);
+  });
+});
+
+describe('tách cạnh (xla-11) khớp scipy.ndimage', () => {
+  const e = fixture.edge;
+  const noise = gaussianNoise(256 * 256, 10);
+  const noisy = { ...camera, data: camera.data.map((v, i) => v + noise[i]) };
+  const images = { clean: camera, noisy10: noisy };
+  it('độ lớn Roberts, Prewitt, Sobel, Laplace và tỷ lệ điểm cạnh ở ngưỡng 20%', () => {
+    for (const [name, img] of Object.entries(images)) {
+      const sec = e[name as keyof typeof e];
+      for (const op of ['roberts', 'prewitt', 'sobel', 'laplace4', 'laplace8'] as EdgeOp[]) {
+        const ref = sec[op];
+        const s = edgeStrength(img, op);
+        expect(sum(s.data)).toBeCloseTo(ref.sum, 4);
+        Array.from(s.data.slice(90 * 256 + 100, 90 * 256 + 116)).forEach((v, i) => expect(v).toBeCloseTo(ref.row90[i], 8));
+        expect(sum(edgeMap(s, 0.2).data) / s.data.length).toBe(ref.frac20);
+      }
+    }
+  });
+  it('Canny với ngưỡng 60 và 150', () => {
+    for (const [name, img] of Object.entries(images)) {
+      const ref = e[name as keyof typeof e].canny;
+      const out = canny(img, 60, 150);
+      expect(sum(out.magnitude.data)).toBeCloseTo(ref.magSum, 4);
+      expect(out.thin.data.filter((v) => v > 0).length).toBe(ref.thinCount);
+      expect(out.strong).toBe(ref.strong);
+      expect(sum(out.edges.data)).toBe(ref.edges);
+    }
   });
 });
