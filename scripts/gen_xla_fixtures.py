@@ -205,8 +205,27 @@ def wiener_section() -> dict:
     return out
 
 
+def color_section() -> dict:
+    """RGB to HSI with (5.2)-(5.4) and YCbCr with (5.15)-(5.16), computed with numpy only."""
+    rng = np.random.default_rng(3)
+    cols = np.vstack([np.eye(3), 1 - np.eye(3), [[0.8, 0.4, 0.2], [0.2, 0.7, 0.4], [0.3, 0.2, 0.9], [0.9, 0.1, 0.6]], rng.random((12, 3))])
+    r, g, b = cols.T
+    i = cols.mean(1)
+    s = 1 - 3 * cols.min(1) / cols.sum(1)
+    theta = np.degrees(np.arccos(np.clip(0.5 * ((r - g) + (r - b)) / np.sqrt((r - g) ** 2 + (r - b) * (g - b)), -1, 1)))
+    h = np.where(b <= g, theta, 360 - theta)
+    kr, kb = 0.299, 0.114
+    y = kr * r + (1 - kr - kb) * g + kb * b
+    return {
+        "rgb": cols.tolist(),
+        "hsi": np.stack([h, s, i], 1).tolist(),
+        "ycbcr": np.stack([y, 0.5 / (1 - kb) * (b - y), 0.5 / (1 - kr) * (r - y)], 1).tolist(),
+    }
+
+
 def main() -> None:
     data = {
+        "color": color_section(),
         "wiener": wiener_section(),
         "sampling": sampling_section(),
         "point": point_section(),

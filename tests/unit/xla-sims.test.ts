@@ -20,6 +20,12 @@ import {
   gaussianNoise,
   restoreImage,
   turbulenceH,
+  hsiToRgb,
+  rgbToCmy,
+  rgbToHsi,
+  rgbToYcbcr,
+  ycbcrToRgb,
+  type Rgb,
   countRegions,
   morph,
   pointTable,
@@ -159,5 +165,26 @@ describe('khôi phục ảnh, lọc Wiener (xla-09) khớp numpy', () => {
     }
     const clean = degradeImage(camera, h, new Float64Array(256 * 256));
     expect(rmseTo(restoreImage(clean, h, null).data)).toBeCloseTo(wf.inverseNoiseFree, 4);
+  });
+});
+
+describe('hệ màu (xla-10)', () => {
+  const c = fixture.color;
+  it('RGB sang HSI (5.2)-(5.4) và ngược lại ở cả ba cung', () => {
+    c.rgb.forEach((rgb, k) => {
+      const hsi = rgbToHsi(rgb as Rgb);
+      hsi.forEach((v, j) => expect(v).toBeCloseTo(c.hsi[k][j], 9));
+      hsiToRgb(hsi).forEach((v, j) => expect(v).toBeCloseTo(rgb[j], 9));
+    });
+  });
+  it('RGB sang YCbCr (5.17) và ngược lại (5.16)', () => {
+    c.rgb.forEach((rgb, k) => {
+      const ycc = rgbToYcbcr(rgb as Rgb);
+      ycc.forEach((v, j) => expect(v).toBeCloseTo(c.ycbcr[k][j], 12));
+      ycbcrToRgb(ycc).forEach((v, j) => expect(v).toBeCloseTo(rgb[j], 12));
+    });
+  });
+  it('CMY là phần bù của RGB', () => {
+    expect(rgbToCmy([1, 0, 0.25])).toEqual([0, 1, 0.75]);
   });
 });

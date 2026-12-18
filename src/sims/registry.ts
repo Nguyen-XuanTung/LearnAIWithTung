@@ -25,6 +25,7 @@ export const SIM_REGISTRY: Record<string, SimComponent> = {
   'spectrum-2d': lazy(() => import('./Spectrum2d')),
   'freq-filter': lazy(() => import('./FreqFilter')),
   wiener: lazy(() => import('./WienerSim')),
+  'color-space': lazy(() => import('./ColorSpace')),
 };
 
 export function parseSimSpec(spec: string): { id: string; params: Record<string, string | true> } {

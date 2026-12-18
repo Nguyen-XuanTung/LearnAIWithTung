@@ -477,3 +477,52 @@ export function restoreImage(g: GrayImage, h: (d: number) => number, k: number |
     }),
   );
 }
+
+/* ---------- xla-10: colour models, values in [0, 1] ---------- */
+
+export type Rgb = [number, number, number];
+
+export const rgbToCmy = ([r, g, b]: Rgb): Rgb => [1 - r, 1 - g, 1 - b];
+
+/** (5.2)-(5.4), H in degrees. Grey (R = G = B) has no hue: H = 0. Black has no saturation: S = 0. */
+export function rgbToHsi([r, g, b]: Rgb): Rgb {
+  const sum = r + g + b;
+  const i = sum / 3;
+  const s = sum === 0 ? 0 : 1 - (3 * Math.min(r, g, b)) / sum;
+  const num = 0.5 * (r - g + (r - b));
+  const den = Math.sqrt((r - g) ** 2 + (r - b) * (g - b));
+  if (den === 0) return [0, s, i];
+  const theta = (Math.acos(Math.max(-1, Math.min(1, num / den))) * 180) / Math.PI;
+  return [b <= g ? theta : 360 - theta, s, i];
+}
+
+/** HSI back to RGB, sector by sector; each 120 degree sector rotates the roles of R, G and B. */
+export function hsiToRgb([h, s, i]: Rgb): Rgb {
+  const sector = (hh: number): Rgb => {
+    const low = i * (1 - s);
+    const high = i * (1 + (s * Math.cos((hh * Math.PI) / 180)) / Math.cos(((60 - hh) * Math.PI) / 180));
+    return [low, high, 3 * i - (low + high)];
+  };
+  if (h < 120) {
+    const [b, r, g] = sector(h);
+    return [r, g, b];
+  }
+  if (h < 240) return sector(h - 120);
+  const [g, b, r] = sector(h - 240);
+  return [r, g, b];
+}
+
+const KR = 0.299;
+const KB = 0.114;
+const KG = 1 - KR - KB;
+
+/** (5.15) with BT.601 weights, i.e. (5.17); Cb and Cr centred on 0, no offset. */
+export function rgbToYcbcr([r, g, b]: Rgb): Rgb {
+  const y = KR * r + KG * g + KB * b;
+  return [y, (0.5 / (1 - KB)) * (b - y), (0.5 / (1 - KR)) * (r - y)];
+}
+
+/** (5.16); with BT.601 weights the G row is Y - 0.344 Cb - 0.714 Cr. */
+export function ycbcrToRgb([y, cb, cr]: Rgb): Rgb {
+  return [y + ((1 - KR) / 0.5) * cr, y - ((2 * KB * (1 - KB)) / KG) * cb - ((2 * KR * (1 - KR)) / KG) * cr, y + ((1 - KB) / 0.5) * cb];
+}
