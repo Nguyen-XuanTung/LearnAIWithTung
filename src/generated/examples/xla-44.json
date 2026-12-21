@@ -1,0 +1,43 @@
+{
+  "id": "xla-44",
+  "course": "image-processing",
+  "fileName": "xla-44.py",
+  "sha256": "328e6e7512decb2c8cc1135c44f7d0e17b83c15fcfd715d28c5254a44d170864",
+  "fullCode": "\"\"\"XLA-44: Độ đo thông tin và chất lượng ảnh (giáo trình mục 7.1.4-7.1.5, tr.207-210).\n\nLượng thông tin (7.5), entropy (7.6), entropy của ảnh (7.7) với tổng chạy k = 0..L-1,\nSAD (7.8), RMSE (7.9) và tỉ số E_MS (7.10).\n\"\"\"\n\nfrom __future__ import annotations\n\nimport zlib\nfrom pathlib import Path\n\nimport cv2\nimport numpy as np\nfrom PIL import Image\n\nROOT = Path(__file__).resolve().parents[2]\ncam = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"camera.png\").convert(\"L\"))\n\n\ndef entropy(p) -> float:\n    \"\"\"(7.6), (7.7): bỏ qua các mức có xác suất 0.\"\"\"\n    p = np.asarray(p, dtype=float)\n    p = p[p > 0]\n    return float(-(p * np.log2(p)).sum()) + 0.0\n\n\ndef image_entropy(img: np.ndarray) -> float:\n    return entropy(np.bincount(img.ravel(), minlength=256) / img.size)\n\n\n# === SNIPPET: info | Lượng thông tin (7.5) và entropy (7.6) ===\nfor p in (1.0, 0.5, 0.25, 0.1):\n    print(f\"P = {p:<4}  I = {-np.log2(p) + 0.0:.3f} bit\")\nP = [0.50, 0.25, 0.15, 0.10]\nL = [1, 2, 3, 3]\nH = entropy(P)\nLavg = sum(p * l for p, l in zip(P, L))\nprint(f\"entropy H = {H:.4f} bit\")\nprint(f\"mã 1, 2, 3, 3 bit: L_avg = {Lavg:.2f} bit\")\nprint(f\"R so với 8 bit: {1 - Lavg / 8:.4f}\")\nprint(f\"H lớn nhất với 4 mức: {entropy([0.25] * 4):.0f} bit\")\n\n\n# === SNIPPET: image | Entropy của ảnh camera ===\nd = np.concatenate([cam[:, :1].astype(int), cam[:, 1:].astype(int) - cam[:, :-1].astype(int)], axis=1)\nprint(f\"ảnh camera: H = {image_entropy(cam):.3f} bit/điểm\")\nprint(f\"ảnh hiệu theo hàng: H = {image_entropy((d % 256).astype(np.uint8)):.3f} bit/điểm\")\nz = 8 * len(zlib.compress(cam.tobytes(), 9)) / cam.size\nprint(f\"zlib trên ảnh camera: {z:.3f} bit/điểm\")\nflat = np.full((64, 64), 128, dtype=np.uint8)\nprint(f\"ảnh một màu: H = {image_entropy(flat):.3f} bit/điểm\")\n\n\n# === SNIPPET: quality | SAD (7.8), RMSE (7.9), E_MS (7.10) ===\ndef sad(f: np.ndarray, g: np.ndarray) -> float:\n    return float(np.abs(f.astype(float) - g.astype(float)).sum())\n\n\ndef rmse(f: np.ndarray, g: np.ndarray) -> float:\n    return float(np.sqrt(((f.astype(float) - g.astype(float)) ** 2).mean()))\n\n\ndef ems(f: np.ndarray, g: np.ndarray) -> float:\n    \"\"\"(7.10): năng lượng ảnh sau nén chia năng lượng sai khác.\"\"\"\n    return float((g.astype(float) ** 2).sum() / ((f.astype(float) - g.astype(float)) ** 2).sum())\n\n\ndef requantize(img: np.ndarray, bits: int) -> np.ndarray:\n    step = 2 ** (8 - bits)\n    return ((img // step) * step + step // 2).astype(np.uint8)\n\n\nq5, q3 = requantize(cam, 5), requantize(cam, 3)\nprint(f\"{'ảnh':5}  {'SAD':>8}  {'RMSE':>5}  {'E_MS':>5}  {'dB':>5}\")\nfor name, g in ((\"5 bit\", q5), (\"3 bit\", q3)):\n    e = ems(cam, g)\n    print(f\"{name}  {sad(cam, g):8.0f}  {rmse(cam, g):5.2f}  {e:5.0f}  {10 * np.log10(e):5.2f}\")\npsnr = 10 * np.log10(255**2 / rmse(cam, q5) ** 2)\nprint(f\"PSNR 5 bit: {psnr:.2f} dB\")\nprint(f\"cv2.PSNR cho cùng số: {cv2.PSNR(cam, q5):.2f} dB\")\n\n\n# === SNIPPET: same | Cùng RMSE, khác hẳn khi nhìn ===\nshift = np.clip(cam.astype(float) - 8, 0, 255)\ntarget = rmse(cam, shift)\nrng = np.random.default_rng(44)\nnoise = rng.normal(0, 1, cam.shape)\nnoise *= target / np.sqrt((noise**2).mean())          # chỉnh để RMSE đúng bằng target\nnoisy = cam.astype(float) + noise                         # để số thực, không cắt, cho RMSE khớp\nprint(f\"tối đi 8 mức: RMSE = {rmse(cam, shift):.3f}\")\nprint(f\"thêm nhiễu:   RMSE = {rmse(cam, noisy):.3f}\")\n\n\n# === SNIPPET: check | Đáp án phần tự kiểm tra ===\nprint(f\"câu 1: H = {entropy([0.5, 0.5]):.0f} bit, H = {entropy([0.9, 0.1]):.3f} bit\")\nf = np.array([[10, 10], [20, 20]])\ng = np.array([[12, 10], [20, 16]])\nprint(f\"câu 2: SAD = {sad(f, g):.0f}, RMSE = {rmse(f, g):.3f}\")\n",
+  "snippets": [
+    {
+      "key": "info",
+      "title": "Lượng thông tin (7.5) và entropy (7.6)",
+      "startLine": 32,
+      "code": "for p in (1.0, 0.5, 0.25, 0.1):\n    print(f\"P = {p:<4}  I = {-np.log2(p) + 0.0:.3f} bit\")\nP = [0.50, 0.25, 0.15, 0.10]\nL = [1, 2, 3, 3]\nH = entropy(P)\nLavg = sum(p * l for p, l in zip(P, L))\nprint(f\"entropy H = {H:.4f} bit\")\nprint(f\"mã 1, 2, 3, 3 bit: L_avg = {Lavg:.2f} bit\")\nprint(f\"R so với 8 bit: {1 - Lavg / 8:.4f}\")\nprint(f\"H lớn nhất với 4 mức: {entropy([0.25] * 4):.0f} bit\")"
+    },
+    {
+      "key": "image",
+      "title": "Entropy của ảnh camera",
+      "startLine": 45,
+      "code": "d = np.concatenate([cam[:, :1].astype(int), cam[:, 1:].astype(int) - cam[:, :-1].astype(int)], axis=1)\nprint(f\"ảnh camera: H = {image_entropy(cam):.3f} bit/điểm\")\nprint(f\"ảnh hiệu theo hàng: H = {image_entropy((d % 256).astype(np.uint8)):.3f} bit/điểm\")\nz = 8 * len(zlib.compress(cam.tobytes(), 9)) / cam.size\nprint(f\"zlib trên ảnh camera: {z:.3f} bit/điểm\")\nflat = np.full((64, 64), 128, dtype=np.uint8)\nprint(f\"ảnh một màu: H = {image_entropy(flat):.3f} bit/điểm\")"
+    },
+    {
+      "key": "quality",
+      "title": "SAD (7.8), RMSE (7.9), E_MS (7.10)",
+      "startLine": 55,
+      "code": "def sad(f: np.ndarray, g: np.ndarray) -> float:\n    return float(np.abs(f.astype(float) - g.astype(float)).sum())\n\n\ndef rmse(f: np.ndarray, g: np.ndarray) -> float:\n    return float(np.sqrt(((f.astype(float) - g.astype(float)) ** 2).mean()))\n\n\ndef ems(f: np.ndarray, g: np.ndarray) -> float:\n    \"\"\"(7.10): năng lượng ảnh sau nén chia năng lượng sai khác.\"\"\"\n    return float((g.astype(float) ** 2).sum() / ((f.astype(float) - g.astype(float)) ** 2).sum())\n\n\ndef requantize(img: np.ndarray, bits: int) -> np.ndarray:\n    step = 2 ** (8 - bits)\n    return ((img // step) * step + step // 2).astype(np.uint8)\n\n\nq5, q3 = requantize(cam, 5), requantize(cam, 3)\nprint(f\"{'ảnh':5}  {'SAD':>8}  {'RMSE':>5}  {'E_MS':>5}  {'dB':>5}\")\nfor name, g in ((\"5 bit\", q5), (\"3 bit\", q3)):\n    e = ems(cam, g)\n    print(f\"{name}  {sad(cam, g):8.0f}  {rmse(cam, g):5.2f}  {e:5.0f}  {10 * np.log10(e):5.2f}\")\npsnr = 10 * np.log10(255**2 / rmse(cam, q5) ** 2)\nprint(f\"PSNR 5 bit: {psnr:.2f} dB\")\nprint(f\"cv2.PSNR cho cùng số: {cv2.PSNR(cam, q5):.2f} dB\")"
+    },
+    {
+      "key": "same",
+      "title": "Cùng RMSE, khác hẳn khi nhìn",
+      "startLine": 84,
+      "code": "shift = np.clip(cam.astype(float) - 8, 0, 255)\ntarget = rmse(cam, shift)\nrng = np.random.default_rng(44)\nnoise = rng.normal(0, 1, cam.shape)\nnoise *= target / np.sqrt((noise**2).mean())          # chỉnh để RMSE đúng bằng target\nnoisy = cam.astype(float) + noise                         # để số thực, không cắt, cho RMSE khớp\nprint(f\"tối đi 8 mức: RMSE = {rmse(cam, shift):.3f}\")\nprint(f\"thêm nhiễu:   RMSE = {rmse(cam, noisy):.3f}\")"
+    },
+    {
+      "key": "check",
+      "title": "Đáp án phần tự kiểm tra",
+      "startLine": 95,
+      "code": "print(f\"câu 1: H = {entropy([0.5, 0.5]):.0f} bit, H = {entropy([0.9, 0.1]):.3f} bit\")\nf = np.array([[10, 10], [20, 20]])\ng = np.array([[12, 10], [20, 16]])\nprint(f\"câu 2: SAD = {sad(f, g):.0f}, RMSE = {rmse(f, g):.3f}\")"
+    }
+  ],
+  "stdout": "P = 1.0   I = 0.000 bit\nP = 0.5   I = 1.000 bit\nP = 0.25  I = 2.000 bit\nP = 0.1   I = 3.322 bit\nentropy H = 1.7427 bit\nmã 1, 2, 3, 3 bit: L_avg = 1.75 bit\nR so với 8 bit: 0.7812\nH lớn nhất với 4 mức: 2 bit\nảnh camera: H = 7.151 bit/điểm\nảnh hiệu theo hàng: H = 4.706 bit/điểm\nzlib trên ảnh camera: 5.300 bit/điểm\nảnh một màu: H = 0.000 bit/điểm\nảnh         SAD   RMSE   E_MS     dB\n5 bit    128902   2.32   4111  36.14\n3 bit    543574   9.47    249  23.96\nPSNR 5 bit: 40.82 dB\ncv2.PSNR cho cùng số: 40.82 dB\ntối đi 8 mức: RMSE = 7.910\nthêm nhiễu:   RMSE = 7.910\ncâu 1: H = 1 bit, H = 0.469 bit\ncâu 2: SAD = 6, RMSE = 2.236",
+  "stderr": "",
+  "elapsedSec": 2.383,
+  "verified": true
+}

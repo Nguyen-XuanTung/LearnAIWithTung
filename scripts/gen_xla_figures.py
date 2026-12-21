@@ -2055,6 +2055,26 @@ def c7_redundancy() -> None:
         save(f"c7-rd-q{bits}", rq(cam, bits).astype(np.uint8), bits=bits)
 
 
+@group("c7")
+def c7_quality() -> None:
+    """Figures for xla-44 (7.1.4-7.1.5, tr.207-210): binary entropy and two distortions with equal RMSE."""
+    ns = example_namespace("xla-44")
+    ent = ns["entropy"]
+    p = np.linspace(0.001, 0.999, 400)
+    h = np.array([ent([v, 1 - v]) for v in p])
+
+    def draw_h(ax) -> None:
+        ax.plot(p, h, color=DATA1, lw=1.8)
+        ax.axvline(0.5, color=INK, lw=1.0, ls="--")
+        ax.set_xlabel("xác suất p của ký hiệu thứ nhất")
+        ax.set_xticks([0, 0.25, 0.5, 0.75, 1])
+        ax.set_xticklabels(["0", "0,25", "0,5", "0,75", "1"])
+
+    save_plot("c7-q-hbin", draw_h, figsize=(4.6, 2.6))
+    save("c7-q-shift", to_u8(ns["shift"]), rmse=round(ns["target"], 3))
+    save("c7-q-noise", to_u8(ns["noisy"]), rmse=round(ns["target"], 3))
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""
