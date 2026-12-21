@@ -126,16 +126,16 @@ paper-repro | pap-01 | Core | d2l, cs231n | PASS | PASS | PASS | PASS | 4 | 3 | 
 paper-repro | pap-02 | Core | d2l, islp | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 paper-repro | pap-03 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 harness | hns-01 | Core | anthropic-agents-2024, claude-agent-sdk, anthropic-harness-2025, lm-eval-harness | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
-llm | llm-02 | Core | brown-2020, slp3, vaswani-2017 | PASS | PASS | PENDING | PENDING | 0 | 0 | DRAFT
-agents | agt-01 | Core | anthropic-agents-2024, yao-2023-react | PASS | PASS | PENDING | PENDING | 0 | 0 | DRAFT
+llm | llm-02 | Core | brown-2020, slp3, vaswani-2017 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
+agents | agt-01 | Core | anthropic-agents-2024, yao-2023-react | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 llm-apps | app-05 | Core | anthropic-tool-use, openai-function-calling, json-schema | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT
 harness | hns-02 | Core | yang-2024-sweagent, anthropic-harness-2025, anthropic-agents-2024, willison-trifecta-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
-harness | hns-03 | Core | anthropic-agents-2024, anthropic-tool-use, claude-agent-sdk | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT
+harness | hns-03 | Core | anthropic-agents-2024, anthropic-tool-use, claude-agent-sdk | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 harness | hns-04 | Core | anthropic-tool-use, yang-2024-sweagent, json-schema | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 harness | hns-05 | Core | anthropic-context-2025, liu-2024-lost-middle, claude-agent-sdk | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
-harness | hns-06 | Core | anthropic-context-2025, liu-2024-lost-middle, anthropic-harness-2025 | PASS | PASS | PENDING | PENDING | 0 | 0 | DRAFT
+harness | hns-06 | Core | anthropic-context-2025, liu-2024-lost-middle, anthropic-harness-2025 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 harness | hns-07 | Core | anthropic-harness-2025, anthropic-context-2025, owasp-llm-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
-harness | hns-08 | Core | anthropic-agents-2024, yao-2023-react | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT
+harness | hns-08 | Core | anthropic-agents-2024, yao-2023-react | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 harness | hns-09 | Core | anthropic-multiagent-2025, cognition-2025-multiagent, anthropic-context-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 harness | hns-10 | Core | claude-code-sandboxing, codex-sandboxing, docker-run | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 harness | hns-11 | Core | claude-code-permissions, claude-code-sandboxing, owasp-llm-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
@@ -148,4 +148,28 @@ harness | hns-17 | Core | otel-genai, anthropic-agents-2024 | PASS | N/A | PENDI
 harness | hns-18 | Core | anthropic-agents-2024, anthropic-harness-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 harness | hns-19 | Core | jimenez-2024-swebench, yao-2024-taubench, yang-2024-sweagent | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 harness | hns-20 | Core | anthropic-tool-use, anthropic-agents-2024 | PASS | N/A | PASS | PENDING | 0 | 0 | VERIFIED
-harness | hns-21 | Core | vnpt-hackathon-2025, openai-codex-repo, gemini-cli-repo, yang-2024-sweagent | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT
+harness | hns-21 | Core | vnpt-hackathon-2025, openai-codex-repo, gemini-cli-repo, yang-2024-sweagent | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+agents | agt-02 | Core | yao-2023-react, anthropic-agents-2024 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+agents | agt-03 | Core | anthropic-agents-2024, yang-2024-sweagent, mcp-spec | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT
+agents | agt-04 | Core | wei-2022-cot, yao-2023-react, anthropic-agents-2024 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+agents | agt-05 | Core | anthropic-harness-2025, anthropic-context-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT
+agents | agt-06 | Core | anthropic-agents-2024 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+agents | agt-07 | Core | anthropic-multiagent-2025, cognition-2025-multiagent | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+agents | agt-08 | Core | claude-code-permissions, anthropic-agents-2024 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+agents | agt-09 | Core | anthropic-harness-2025, anthropic-agents-2024 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
+agents | agt-10 | Core | jimenez-2024-swebench, yao-2024-taubench, yang-2024-sweagent | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+agents | agt-11 | Core | anthropic-agents-2024, owasp-llm-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT
+llm | llm-01 | Core | brown-2020, slp3 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+llm | llm-03 | Core | sennrich-2016, hf-nlp, slp3 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+llm | llm-04 | Core | mikolov-2013, slp3, sentence-transformers-docs | PASS | PASS | PENDING | PENDING | 0 | 0 | DRAFT
+llm | llm-05 | Core | vaswani-2017, d2l, slp3 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
+llm | llm-06 | Core | ouyang-2022, deepseek-r1-2025, brown-2020 | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT
+llm | llm-07 | Core | hu-2021-lora, peft-docs, ouyang-2022 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
+llm | llm-08 | Core | kwon-2023-vllm, transformers-docs, ollama-repo | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
+llm | llm-09 | Core | liu-2024-lost-middle, anthropic-context-2025, vaswani-2017 | PASS | PASS | PENDING | PENDING | 0 | 0 | DRAFT
+llm | llm-10 | Core | holtzman-2020, slp3 | PASS | PASS | PENDING | PENDING | 0 | 0 | DRAFT
+llm | llm-11 | Core | wei-2022-cot, deepseek-r1-2025, openai-o1-2024, chen-2025-cot-faithfulness | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
+llm | llm-12 | Core | dosovitskiy-2021-vit, radford-2021-clip | PASS | PASS | PENDING | PENDING | 0 | 0 | DRAFT
+llm | llm-13 | Core | kalai-2025, lewis-2020-rag | PASS | PASS | PENDING | PENDING | 0 | 0 | DRAFT
+llm | llm-14 | Core | sharma-2023-sycophancy, kalai-2025, owasp-llm-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT
+llm | llm-15 | Core | anthropic-agents-2024, yao-2023-react | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT

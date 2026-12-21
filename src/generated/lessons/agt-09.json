@@ -1,0 +1,63 @@
+{
+  "id": "agt-09",
+  "slug": "khi-agent-lam-hong",
+  "course": "agents",
+  "order": 9,
+  "part": "Khi agent sai",
+  "title": "Khi agent làm hỏng",
+  "englishTitle": "When Agents Fail",
+  "difficulty": "beginner",
+  "estimatedMinutes": 5,
+  "prerequisites": [],
+  "tags": [
+    "agent",
+    "failure-modes",
+    "recovery"
+  ],
+  "sources": [
+    "anthropic-harness-2025",
+    "anthropic-agents-2024"
+  ],
+  "libraries": [],
+  "objectives": [
+    "Nhận diện bảy kiểu hỏng hay gặp của agent.",
+    "Giao việc kèm tiêu chí xong và kiểm tra bằng bằng chứng thật.",
+    "Biết bộ phận nào của harness chặn từng kiểu hỏng."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "lede": "Agent sẽ làm hỏng. Câu hỏi thực tế là khi nó sai, làm sao phát hiện sớm và sửa rẻ.",
+  "format": "lecture",
+  "body": "Agent sẽ làm hỏng. Không phải vì mô hình kém, mà vì nhiệm vụ nhiều bước có nhiều chỗ để sai, như phép tính $0{,}95^{10} \\approx 0{,}60$ trong bài [AI Agent là gì](/#/lesson/agt-01). Câu hỏi thực tế không phải \"làm sao để agent không bao giờ sai\" mà là \"khi nó sai, làm sao phát hiện sớm và sửa rẻ\".\n\n## Bảy kiểu hỏng hay gặp\n\n| Kiểu hỏng | Dấu hiệu | Thường do đâu |\n|---|---|---|\n| Hiểu sai nhiệm vụ | làm đúng một việc khác với việc được giao | yêu cầu mơ hồ, thiếu tiêu chí xong |\n| Dùng sai công cụ | gọi công cụ không hợp, tham số sai | mô tả công cụ kém, quá nhiều công cụ giống nhau |\n| Lỗi môi trường | file không có, mạng lỗi, hết quyền | môi trường thật luôn có lỗi |\n| Kẹt | lặp một hành động không tiến triển | lỗi không rõ nghĩa, thiếu thông tin để đổi hướng |\n| Báo xong quá sớm | nói đã xong khi việc chưa xong | không có bước kiểm tra |\n| Bịa kết quả | kể đã làm một việc không hề làm | mô hình viết câu nghe hợp lý thay vì báo thất bại |\n| Hành động nguy hiểm | xóa, ghi đè, gửi dữ liệu ra ngoài | quyền quá rộng, prompt injection |\n\nKiểu \"bịa kết quả\" đáng sợ nhất vì khó thấy: agent viết \"đã chạy test, tất cả đều qua\" trong khi lệnh test chưa từng chạy. Cách đề phòng duy nhất chắc chắn là kiểm tra bằng bằng chứng thật: nhật ký lời gọi công cụ, file trên đĩa, kết quả test. Đừng chỉ tin lời kể.\n\n## Ở phía người dùng: phát hiện và sửa\n\n- **Giao việc kèm tiêu chí xong.** \"Sửa lỗi đăng nhập, xong khi `pytest tests/test_auth.py` qua hết và không đổi file nào ngoài `src/auth/`\" cho agent và cả bạn một cách kiểm tra rõ ràng.\n- **Theo dõi những vòng đầu.** Nhiều lỗi lộ ra rất sớm: agent đọc nhầm file, hiểu sai yêu cầu. Ngắt sớm rẻ hơn ngắt muộn.\n- **Ngắt và chỉ hướng, đừng chỉ bảo \"làm lại\".** Nói cụ thể sai ở đâu: \"file tháng 10 không thuộc nhiệm vụ\".\n- **Quay lại trạng thái trước.** Dùng git, hoặc tính năng quay lại của công cụ, để bỏ những thay đổi hỏng thay vì sửa chồng lên.\n- **Bắt đầu lại với yêu cầu tốt hơn** khi cuộc trò chuyện đã đi quá xa hướng sai. Context đầy những lần thử thất bại thường làm agent tiếp tục sai.\n\n## Ở phía người xây hệ thống\n\nMỗi kiểu hỏng có một bộ phận của harness chuyên trị: thông báo lỗi rõ ràng và tự thử lại cho lỗi môi trường ([Retry, timeout và khôi phục lỗi](/#/lesson/hns-14)), bước kiểm tra cho báo xong sớm và bịa kết quả ([Verifier](/#/lesson/hns-18)), quyền và sandbox cho hành động nguy hiểm ([Quyền và phê duyệt](/#/lesson/hns-11)), giới hạn bước cho kẹt ([Ngân sách bước, token và chi phí](/#/lesson/hns-15)). Agent tốt không phải agent không bao giờ sai, mà là agent mà mỗi lần sai đều bị chặn lại trước khi gây hại.\n\n## Tự kiểm tra\n\n**1.** Agent báo \"Đã chạy test, 42/42 qua\". Bạn kiểm tra thế nào trước khi tin?\n\n> [!solution] Lời giải\n> Xem nhật ký các lời gọi công cụ: có lời gọi chạy test không, và kết quả thật của nó là gì. Hoặc tự chạy lại lệnh test. Câu báo cáo của agent không phải bằng chứng.\n\n**2.** Viết lại yêu cầu \"làm cho trang web nhanh hơn\" để agent có tiêu chí xong rõ ràng.\n\n> [!solution] Lời giải\n> Ví dụ: \"Giảm thời gian tải trang chủ trên mạng 4G giả lập xuống dưới 2 giây, đo bằng Lighthouse. Không đổi giao diện, không xóa tính năng. Báo lại số đo trước và sau.\" Yêu cầu có con số, cách đo, và giới hạn phạm vi.\n\n> [!sources]\n> - Anthropic, [Effective harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), 11/2025.\n> - Anthropic, [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), 12/2024.",
+  "extra": "",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Bảy kiểu hỏng hay gặp",
+      "id": "bay-kieu-hong-hay-gap"
+    },
+    {
+      "level": 2,
+      "text": "Ở phía người dùng: phát hiện và sửa",
+      "id": "o-phia-nguoi-dung-phat-hien-va-sua"
+    },
+    {
+      "level": 2,
+      "text": "Ở phía người xây hệ thống",
+      "id": "o-phia-nguoi-xay-he-thong"
+    },
+    {
+      "level": 2,
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    }
+  ],
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
+  "quizzes": [],
+  "exercises": [],
+  "hasPython": false,
+  "hasNotebook": false,
+  "hasSolution": false
+}
