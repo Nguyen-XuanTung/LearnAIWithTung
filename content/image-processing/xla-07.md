@@ -400,7 +400,7 @@ Q ở đây là bậc của điều hòa nghịch. Sách tóm lại ở tr.126: 
 > [!solution] Lời giải
 > Tốt nhất khi nhiễu bị chặn trong một khoảng (uniform) và vùng ảnh phẳng: giá trị lớn nhất và nhỏ nhất đối xứng quanh giá trị thật. Tệ nhất với nhiễu xung (nó chọn đúng hai giá trị nhiễu ở hai đầu dãy) và ở biên ảnh (lớn nhất, nhỏ nhất đến từ hai vùng khác nhau).
 
-Các bài tập 4.1-4.3 của sách về lọc ảnh sọc trắng được giải trong bài Bài tập chương 4.
+Các bài tập 4.1-4.5 của sách về lọc ảnh sọc trắng và về dấu của $Q$ có bài tương tự và lời giải trong bài [Bài tập chương 4](/#/lesson/xla-32).
 
 > [!sources]
 > - Lê Thanh Hà, Giáo trình Xử lý ảnh: mục 4.2.3.1-4.2.3.2, tr.123-132; công thức (4.37)-(4.47); Hình 4.31-4.35; RMSE (7.9) tr.209.

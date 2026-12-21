@@ -1451,6 +1451,79 @@ def c4_wiener() -> None:
     save("c4-wr-cls", np.clip(ns["cls"](g_noisy, h, ns["gamma"]), 0, 255), gamma=round(float(ns["gamma"]), 5))
 
 
+@group("c4")
+def c4_exercises() -> None:
+    """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""
+    ns = example_namespace("xla-32")
+    st, win, F = ns["stripes"], ns["windows"], ns["FILTERS"]
+    up = lambda a: upscale(to_u8(a), 3)
+    save("c4-bt-stripes", up(st))
+    for n in (3, 5, 7):
+        save(f"c4-bt-mean{n}", up(F["số học"](win(st, n))))
+    save("c4-bt-geo3", up(F["hình học"](win(st, 3))))
+    save("c4-bt-q1", up(F["Q = 1"](win(st, 3))))
+    save("c4-bt-med7", up(F["trung vị"](win(st, 7))))
+    save("c4-bt-med11", up(F["trung vị"](win(st, 11))))
+    save("c4-bt-mid3", up(F["điểm giữa"](win(st, 3))))
+
+    row, s0 = ns["ROW"], ns["STARTS"][2]
+    cols = np.arange(s0 - 8, s0 + 13)
+
+    def draw_profile(ax):
+        ax.step(cols, st[row, cols], where="mid", color=INK, lw=1.4, label="gốc")
+        for n, color, ls in ((3, DATA1, "-"), (7, DATA2, "--")):
+            ax.plot(cols, F["số học"](win(st, n))[row, cols], color=color, lw=2.2, ls=ls, marker="o", ms=3.5, label=f"{n} × {n}")
+        ax.set_ylim(0, 360)
+        ax.set_xlabel("cột (hàng giữa ảnh)")
+        ax.legend(fontsize=9, frameon=False, loc="upper center", ncol=3, handlelength=1.6)
+
+    save_plot("c4-bt-profile", draw_profile, figsize=(4.4, 2.4), ticks=[0, 85, 170, 255])
+
+    noisy, (r0, r1, c0, c1) = ns["noisy46"], (ns["r0"], ns["r1"], ns["c0"], ns["c1"])
+    save("c4-bt-noisy46", draw_box(np.clip(noisy, 0, 255), r0, c0, r1 - r0, c1 - c0))
+    S = ns["S"].ravel()
+    m, s = float(S.mean()), float(S.std())
+
+    def draw_hist(ax):
+        bins = np.arange(np.floor(S.min()), np.ceil(S.max()) + 2, 2)
+        ax.hist(S, bins=bins, density=True, color=DATA1, alpha=0.85, label="vùng S")
+        z = np.linspace(bins[0], bins[-1], 400)
+        ax.plot(z, np.exp(-((z - m) ** 2) / (2 * s * s)) / (s * np.sqrt(2 * np.pi)), color=DATA2, lw=2.2, label="Gaussian cùng m, σ")
+        ax.set_ylim(0, 0.05)
+        ax.set_xlabel("mức xám")
+        ax.legend(fontsize=9, frameon=False, loc="upper right")
+
+    save_plot("c4-bt-hist46", draw_hist, figsize=(4.4, 2.4), ticks=[0, 0.01, 0.02, 0.03])
+
+    obs, bg, H_est = ns["obs"], ns["bg"], ns["H_est"]
+    show = lambda a: to_u8(np.clip((a - bg) * 255.0 / 150.0, 0, 255))
+    save("c4-bt-sky", upscale(show(obs), 2))
+    G = np.fft.fft2(obs)
+    for K, name in ((1e-3, "c4-bt-sky-k3"), (1e-2, "c4-bt-sky-k2")):
+        rest = np.fft.ifft2(G * np.conj(H_est) / (np.abs(H_est) ** 2 + K)).real
+        save(name, upscale(show(rest), 2), K=K)
+        if K == 1e-3:
+            save("c4-bt-pair-k3", upscale(stretch(np.clip(rest[92:109, 34:51] - bg, 0, None)), 12))
+    save("c4-bt-pair", upscale(stretch(np.clip(obs[92:109, 34:51] - bg, 0, None)), 12))
+
+    d = np.linspace(0, 128, 1025)
+
+    def draw_repeat(ax):
+        bw = 1 / (1 + (d / 40) ** 4)
+        gs = np.exp(-(d**2) / (2 * 40**2))
+        ax.plot(d, bw, color=DATA1, lw=2.2, label="Butterworth, 1 lần")
+        ax.plot(d, bw**4, color=DATA1, lw=2.2, ls="--", label="Butterworth, 4 lần")
+        ax.plot(d, gs, color=DATA2, lw=2.2, label="Gaussian, 1 lần")
+        ax.plot(d, gs**4, color=DATA2, lw=2.2, ls="--", label="Gaussian, 4 lần")
+        ax.set_xlim(0, 128)
+        ax.set_ylim(0, 1.6)
+        ax.set_xticks([0, 20, 40, 60, 80, 100, 120])
+        ax.set_xlabel("D(u, v), D0 = 40")
+        ax.legend(fontsize=8.5, frameon=False, loc="upper center", ncol=2, handlelength=1.6, columnspacing=0.8)
+
+    save_plot("c4-bt-repeat", draw_repeat, figsize=(4.4, 2.6))
+
+
 @group("c3")
 def c3_exercises() -> None:
     """Own versions of the figures in BT 3.7 and 3.9 (tr.86-87), and H for BT 3.10."""
