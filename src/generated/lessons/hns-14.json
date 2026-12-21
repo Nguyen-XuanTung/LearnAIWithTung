@@ -1,0 +1,75 @@
+{
+  "id": "hns-14",
+  "slug": "retry-timeout-khoi-phuc-loi",
+  "course": "harness",
+  "order": 14,
+  "part": "Chạy bền",
+  "title": "Retry, timeout và khôi phục lỗi",
+  "englishTitle": "Retry, Timeout and Error Recovery",
+  "difficulty": "beginner",
+  "estimatedMinutes": 7,
+  "prerequisites": [],
+  "tags": [
+    "harness",
+    "retry",
+    "backoff",
+    "jitter",
+    "timeout"
+  ],
+  "sources": [
+    "brooker-2015-backoff",
+    "anthropic-agents-2024"
+  ],
+  "libraries": [],
+  "objectives": [
+    "Phân loại lỗi tạm thời, lỗi vĩnh viễn, lỗi của mô hình và môi trường hỏng.",
+    "Giải thích lùi theo hàm mũ và độ lệch ngẫu nhiên bằng mô phỏng.",
+    "Chọn chỗ thử lại và phương án khi thử lại không đủ."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "lede": "Cùng một lần đọc file bị lỗi, một harness bỏ mất cả chi nhánh, harness kia tự đọc lại và không ai biết đã có lỗi. Bài này nói cách xử lý lỗi cho đúng.",
+  "format": "lecture",
+  "body": "Trong nhiệm vụ mẫu, lần đầu đọc file TP.HCM bị hết thời gian chờ. Harness thô gửi về chữ `Error`, mô hình bỏ qua cả chi nhánh. Harness đầy đủ chờ một giây rồi tự đọc lại, mô hình thậm chí không biết đã có lỗi. Cùng một lỗi, hai kết quả rất khác nhau. Bài này nói về cách harness xử lý lỗi: phân loại, thử lại đúng cách, và làm gì khi thử lại không giúp được.\n\n## Phân loại lỗi trước khi xử lý\n\n| Loại | Ví dụ | Xử lý |\n|---|---|---|\n| Tạm thời | hết thời gian chờ, mạng chập chờn, dịch vụ báo quá tải (HTTP 429, 503) | thử lại sau một lúc |\n| Vĩnh viễn | file không tồn tại (404), tham số sai (400), không có quyền | không thử lại y hệt, báo rõ cho mô hình |\n| Lỗi của mô hình | gọi công cụ không có, JSON hỏng, thiếu tham số | trả lỗi kèm gợi ý để mô hình sửa |\n| Môi trường hỏng | đầy ổ đĩa, mất khóa API | dừng, báo người |\n\nThử lại một lỗi vĩnh viễn chỉ tốn thời gian. Không thử lại một lỗi tạm thời là bỏ phí một kết quả lẽ ra có được, như lần chạy thô bỏ mất TP.HCM.\n\n## Timeout ở mọi nơi\n\nMọi lời gọi công cụ và mọi lời gọi mô hình đều cần giới hạn thời gian. Không có giới hạn, một công cụ treo làm cả agent treo theo, không lỗi, không log, chỉ im lặng. Ngoài timeout cho từng lời gọi, cần thêm một giới hạn thời gian cho cả lần chạy, xem [Ngân sách bước, token và chi phí](/#/lesson/hns-15).\n\n## Thử lại thế nào cho đúng\n\nCách ngây thơ là lỗi thì thử lại ngay. Vấn đề xuất hiện khi nhiều agent cùng gọi một dịch vụ đang quá tải. Tất cả cùng lỗi, cùng thử lại ngay, dịch vụ càng quá tải hơn.\n\nCách chuẩn là **lùi theo hàm mũ (exponential backoff)**: lần thử thứ $k$ chờ khoảng $0{,}5 \\cdot 2^{k-1}$ giây, tức 0,5, 1, 2, 4 giây, có mức trần. Thêm **độ lệch ngẫu nhiên (jitter)**: mỗi bên chờ một khoảng ngẫu nhiên quanh mức đó, để các bên không cùng quay lại một lúc.\n\nMô phỏng dưới đây có 40 agent cùng gọi một dịch vụ. Dịch vụ sập hoàn toàn trong 3 giây đầu, sau đó mỗi nửa giây phục vụ được 10 yêu cầu. Mỗi agent thử tối đa 6 lần.\n\n```sim\nretry-strategies\n```\n\nKết quả trong 15 giây đầu:\n\n| Chiến lược | Tổng yêu cầu | Thành công | Ghi chú |\n|---|---|---|---|\n| Không thử lại | 40 | 0 | bỏ cuộc ngay |\n| Thử lại ngay | 240 | 0 | dùng hết 6 lần trong lúc dịch vụ còn sập |\n| Lùi theo hàm mũ | 190 | 20 | các agent quay lại thành từng đợt dồn cùng một lúc |\n| Lùi có độ lệch ngẫu nhiên | 165 | 40 | xong hết lúc 10,5 giây, đợt lớn nhất sau đợt đầu là 31 |\n\nLùi theo hàm mũ không có độ lệch vẫn tạo ra những đợt dồn cục, vì cả 40 agent tính ra cùng một thời gian chờ. Độ lệch ngẫu nhiên trải chúng ra, dịch vụ phục vụ đều đặn hơn.\n\n## Thử lại ở đâu\n\n- **Lỗi công cụ tạm thời**: thử lại trong bộ điều phối. Mô hình không cần biết, context không bị thêm những dòng lỗi vô ích.\n- **Lỗi API của mô hình** (quá tải, giới hạn tần suất): thử lại trong lớp gọi mô hình. Nếu API trả về thời gian nên chờ (header `Retry-After`), làm theo con số đó.\n- **Hết số lần thử**: lúc này mới báo cho mô hình, bằng một lỗi rõ nghĩa như trong bài [Tool registry, dispatcher và tool result](/#/lesson/hns-04).\n\nChỉ tự thử lại những thao tác lũy đẳng. Đọc file thì thử bao nhiêu lần cũng được. Gửi email bị hết thời gian chờ thì có thể email đã đi rồi, xem [Checkpoint và resume](/#/lesson/hns-13).\n\n## Khi thử lại không đủ\n\n- **Phương án dự phòng (fallback)**: dùng mô hình khác, nhà cung cấp khác, hoặc kết quả đã lưu trước đó.\n- **Ngắt mạch (circuit breaker)**: một dịch vụ lỗi liên tục thì tạm ngừng gọi nó một thời gian, báo ngay thay vì để mỗi lời gọi đều chờ hết timeout.\n- **Chuyển cho mô hình**: để mô hình chọn cách khác, ví dụ đọc bản sao lưu của file.\n- **Dừng có kết quả một phần**: báo rõ đã làm được gì, thiếu gì, vì sao. Báo cáo có ghi \"thiếu TP.HCM do không đọc được file\" tốt hơn nhiều so với báo cáo âm thầm thiếu một chi nhánh.\n\n## Tự kiểm tra\n\n**1.** Xếp loại và nêu cách xử lý: (a) HTTP 429 từ API mô hình; (b) `read_csv` báo không có file; (c) mô hình gọi `read_csv` mà thiếu tham số `path`; (d) HTTP 503 từ dịch vụ lưu trữ.\n\n> [!solution] Lời giải\n> (a) Tạm thời: chờ theo `Retry-After` nếu có, không thì lùi theo hàm mũ có độ lệch. (b) Vĩnh viễn: không thử lại, báo mô hình kèm danh sách file có thật. (c) Lỗi của mô hình: trả lỗi nói rõ thiếu `path` và đưa ví dụ. (d) Tạm thời: thử lại có lùi và độ lệch, hết số lần thì báo rõ.\n\n**2.** Trong mô phỏng, vì sao \"Lùi theo hàm mũ\" chỉ được 20 trên 40 trong 15 giây, dù tổng số yêu cầu ít hơn \"Thử lại ngay\"?\n\n> [!solution] Lời giải\n> Cả 40 agent tính ra cùng một thời gian chờ nên quay lại cùng lúc. Khi dịch vụ đã sống lại, mỗi đợt 40 yêu cầu chỉ được phục vụ 10, số còn lại lại chờ một khoảng dài gấp đôi. Thời gian chờ tăng nhanh tới mức đợt thứ sáu rơi ra ngoài 15 giây. Độ lệch ngẫu nhiên tránh các đợt dồn cục này.\n\n**3.** `send_email` bị hết thời gian chờ sau 30 giây. Harness có nên tự thử lại không?\n\n> [!solution] Lời giải\n> Không nên tự thử lại mù quáng. Hết thời gian chờ không có nghĩa là email chưa đi. Harness nên kiểm tra trạng thái phía hệ thống email nếu được, dùng mã chống trùng nếu hệ thống hỗ trợ, hoặc dừng và hỏi người.\n\n> [!sources]\n> - Marc Brooker, AWS Architecture Blog, [Exponential Backoff And Jitter](https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/), 2015.\n> - Anthropic, [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), 12/2024.",
+  "extra": "",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Phân loại lỗi trước khi xử lý",
+      "id": "phan-loai-loi-truoc-khi-xu-ly"
+    },
+    {
+      "level": 2,
+      "text": "Timeout ở mọi nơi",
+      "id": "timeout-o-moi-noi"
+    },
+    {
+      "level": 2,
+      "text": "Thử lại thế nào cho đúng",
+      "id": "thu-lai-the-nao-cho-dung"
+    },
+    {
+      "level": 2,
+      "text": "Thử lại ở đâu",
+      "id": "thu-lai-o-dau"
+    },
+    {
+      "level": 2,
+      "text": "Khi thử lại không đủ",
+      "id": "khi-thu-lai-khong-du"
+    },
+    {
+      "level": 2,
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    }
+  ],
+  "extraHeadings": [],
+  "readingMinutes": 5,
+  "diagramUrl": null,
+  "quizzes": [],
+  "exercises": [],
+  "hasPython": false,
+  "hasNotebook": false,
+  "hasSolution": false
+}

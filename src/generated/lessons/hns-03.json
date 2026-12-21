@@ -1,0 +1,70 @@
+{
+  "id": "hns-03",
+  "slug": "vong-doi-mot-lan-chay",
+  "course": "harness",
+  "order": 3,
+  "part": "Harness là gì",
+  "title": "Vòng đời một lần chạy",
+  "englishTitle": "The Execution Lifecycle",
+  "difficulty": "beginner",
+  "estimatedMinutes": 6,
+  "prerequisites": [],
+  "tags": [
+    "harness",
+    "agent-loop",
+    "lifecycle",
+    "stop-conditions"
+  ],
+  "sources": [
+    "anthropic-agents-2024",
+    "anthropic-tool-use",
+    "claude-agent-sdk"
+  ],
+  "libraries": [],
+  "objectives": [
+    "Kể tên các giai đoạn của một vòng harness và việc của từng giai đoạn.",
+    "Đặt kiểm tra quyền, thử lại, giới hạn bước và kiểm tra kết quả vào đúng chỗ trong vòng lặp.",
+    "Phân biệt tín hiệu muốn dừng của mô hình với điều kiện dừng thật của harness."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "lede": "Từ lúc bạn bấm Enter tới lúc agent báo xong, harness chạy đi chạy lại một chuỗi giai đoạn. Nắm chuỗi đó là biết mỗi bộ phận của harness nằm ở đâu.",
+  "format": "lecture",
+  "body": "Bạn gõ một yêu cầu vào Claude Code và bấm Enter. Vài phút sau nó báo xong. Ở giữa là một vòng lặp chạy đi chạy lại, mỗi vòng qua cùng một chuỗi giai đoạn. Nắm được chuỗi đó, bạn sẽ biết mỗi bộ phận của harness nằm ở đâu: kiểm tra quyền đặt ở giai đoạn nào, thử lại đặt ở đâu, log ghi lúc nào, và khi nào thì được phép dừng.\n\n## Các giai đoạn của một vòng\n\n```pipeline\nLắp prompt | hướng dẫn, công cụ, nhiệm vụ, lịch sử\n*Gọi mô hình | nhận văn bản hoặc yêu cầu gọi công cụ\nKiểm tra | tham số, quyền, ngân sách còn lại\nThực thi | chạy công cụ có giới hạn thời gian\nCập nhật trạng thái | ghi kết quả, log, checkpoint\nloop: quay lại lắp prompt, cho tới khi một điều kiện dừng đúng\ncaption: Một vòng của harness. Trước vòng đầu có bước khởi tạo, sau vòng cuối có bước kết thúc.\n```\n\n**Khởi tạo** chạy một lần trước vòng đầu: đọc cấu hình, chuẩn bị thư mục làm việc, nạp danh sách công cụ, đọc file ghi chú dự án nếu có.\n\n**Lắp prompt.** Ghép mọi thứ mô hình cần thấy thành một yêu cầu gửi API. Bài [Lắp prompt](/#/lesson/hns-05) đi vào chi tiết.\n\n**Gọi mô hình.** Mô hình trả về một trong hai thứ: văn bản cho người dùng, hoặc một hay nhiều yêu cầu gọi công cụ. Lỗi mạng hay lỗi quá tải của chính API mô hình cũng xảy ra ở đây.\n\n**Kiểm tra.** Trước khi chạm vào môi trường: công cụ có tồn tại không, tham số có đúng lược đồ không, hành động có được phép không, còn ngân sách không.\n\n**Thực thi.** Chạy công cụ thật, có giới hạn thời gian, bắt mọi lỗi để biến thành kết quả gửi lại cho mô hình.\n\n**Cập nhật trạng thái.** Thêm kết quả vào lịch sử, ghi log, cập nhật những gì harness theo dõi (file đã đọc, số lượt đã dùng), lưu checkpoint.\n\n**Kết thúc** chạy một lần sau vòng cuối: kiểm tra kết quả, lưu sản phẩm, báo cáo cho người dùng kèm lý do dừng.\n\n## Vòng lặp trong hai mươi dòng\n\nBỏ hết chi tiết, vòng lặp của hầu hết harness trông như sau. Đây là mã minh họa. Một phiên bản chạy được, có kiểm thử, nằm trong bài [Một harness tối giản](/#/lesson/hns-20).\n\n```python\ndef run(task, tools, model, max_steps=12):\n    messages = [system_prompt(tools), user(task)]\n    for step in range(1, max_steps + 1):\n        reply = model.generate(messages, tools=tools.schemas())\n        messages.append(reply)\n        if not reply.tool_calls:          # mô hình không gọi công cụ: nó cho là đã xong\n            problems = verify(task)\n            if not problems:\n                return finish(\"done\", messages)\n            messages.append(user(\"Chưa đạt: \" + \"; \".join(problems)))\n            continue\n        for call in reply.tool_calls:\n            result = tools.dispatch(call)  # kiểm tra, chạy, bắt lỗi, cắt gọn\n            log(step, call, result)\n            messages.append(tool_result(call.id, result))\n        save_checkpoint(step, messages)\n    return finish(\"budget\", messages)\n```\n\nĐể ý ba chỗ. Vòng `for` có giới hạn, nên agent không thể chạy mãi. Mọi thứ chạm vào môi trường đều đi qua `dispatch`, nên quyền và thử lại chỉ cần đặt ở một chỗ. Và khi mô hình ngừng gọi công cụ, harness không tin ngay mà gọi `verify` trước.\n\n## Khi nào thì dừng\n\n| Lý do dừng | Ai phát hiện | Harness nên làm gì |\n|---|---|---|\n| Mô hình ngừng gọi công cụ và kiểm tra đạt | Harness | Lưu kết quả, báo xong |\n| Hết lượt, hết token, hết tiền hoặc hết giờ | Harness | Dừng, lưu trạng thái, báo phần đã làm được |\n| Lỗi không phục hồi được | Harness | Dừng, báo lỗi rõ ràng, không giả vờ đã xong |\n| Cần người duyệt một hành động | Harness | Tạm dừng, lưu trạng thái, chờ |\n| Người dùng hủy | Giao diện | Dừng ngay, không để lại file ghi dở |\n\nKhi gọi API mô hình, tín hiệu \"muốn dừng\" thường là lý do kết thúc của phản hồi: trả lời xong lượt, chứ không phải dừng để chờ kết quả công cụ. Nhưng đó chỉ là ý kiến của mô hình. Điều kiện dừng thật do harness quyết định.\n\n## Lần chạy mẫu đặt lên vòng đời\n\nVới nhiệm vụ doanh thu tháng 11 và harness đầy đủ, mô hình được gọi 10 lần:\n\n- Lượt 1 đến 5: liệt kê thư mục, đọc bốn file. Ở lượt 4, việc đọc file TP.HCM hết thời gian chờ. Giai đoạn thực thi tự thử lại và thành công, mô hình chỉ thấy kết quả cuối.\n- Lượt 6: mô hình muốn ghi `bao_cao.md`. Giai đoạn kiểm tra chặn vì chỉ được ghi trong `reports/`.\n- Lượt 7: ghi đúng chỗ.\n- Lượt 8: mô hình báo xong. Bước kiểm tra thấy báo cáo có số liệu tháng 10, gửi góp ý, vòng lặp chạy tiếp.\n- Lượt 9 và 10: mô hình ghi lại báo cáo, báo xong, kiểm tra đạt, dừng với lý do \"xong\".\n\nBạn có thể xem từng lượt này trong mô phỏng ở bài [Agent loop](/#/lesson/agt-02).\n\n> [!deep] Đào sâu: nhiều lời gọi công cụ trong một lượt\n> Một phản hồi của mô hình có thể chứa nhiều yêu cầu gọi công cụ, ví dụ đọc ba file cùng lúc. Harness có thể chạy song song những công cụ chỉ đọc, nhưng nên chạy lần lượt những công cụ ghi để tránh hai thao tác giẫm lên nhau. Dù chạy thế nào, các API thường yêu cầu mỗi yêu cầu gọi công cụ phải có đúng một kết quả tương ứng trong lần gọi mô hình tiếp theo, kể cả khi công cụ bị chặn hay lỗi. Thiếu một kết quả là API trả lỗi.\n\n## Tự kiểm tra\n\n**1.** Trong đoạn mã trên, bạn sẽ đặt kiểm tra quyền, tự thử lại lỗi tạm thời và giới hạn số lượt ở đâu?\n\n> [!solution] Lời giải\n> Kiểm tra quyền và tự thử lại nằm trong `tools.dispatch`, vì mọi hành động đều đi qua đó. Giới hạn số lượt là `max_steps` của vòng `for`. Nếu muốn giới hạn cả token hoặc chi phí, kiểm tra thêm sau mỗi lần gọi mô hình.\n\n**2.** Mô hình trả lời \"Mình đã lưu báo cáo vào reports/\" nhưng thực ra chưa hề gọi `write_file`. Với đoạn mã trên, chuyện gì xảy ra? Nếu bỏ `verify` thì sao?\n\n> [!solution] Lời giải\n> Phản hồi không có lời gọi công cụ nên harness chạy `verify`, thấy không có file, gửi góp ý \"Chưa đạt\" và vòng lặp chạy tiếp. Nếu bỏ `verify`, harness tin lời mô hình và báo xong cho người dùng trong khi không có file nào.\n\n**3.** Vì sao nên lưu checkpoint sau mỗi lượt thay vì chỉ lưu khi xong?\n\n> [!solution] Lời giải\n> Một lần chạy dài có thể bị ngắt giữa chừng: mất mạng, hết hạn mức API, máy tắt, hoặc đang chờ người duyệt. Có checkpoint thì chạy tiếp từ lượt gần nhất, không phải làm lại và trả tiền lại cho mọi lượt trước. Xem [Checkpoint và resume](/#/lesson/hns-13).\n\n> [!sources]\n> - Anthropic, [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), 12/2024.\n> - Anthropic, [Tool use with Claude](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview), tài liệu trực tuyến, truy cập 21/12/2026.\n> - Anthropic, [Claude Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview), tài liệu trực tuyến, truy cập 21/12/2026.",
+  "extra": "",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Các giai đoạn của một vòng",
+      "id": "cac-giai-doan-cua-mot-vong"
+    },
+    {
+      "level": 2,
+      "text": "Vòng lặp trong hai mươi dòng",
+      "id": "vong-lap-trong-hai-muoi-dong"
+    },
+    {
+      "level": 2,
+      "text": "Khi nào thì dừng",
+      "id": "khi-nao-thi-dung"
+    },
+    {
+      "level": 2,
+      "text": "Lần chạy mẫu đặt lên vòng đời",
+      "id": "lan-chay-mau-dat-len-vong-doi"
+    },
+    {
+      "level": 2,
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    }
+  ],
+  "extraHeadings": [],
+  "readingMinutes": 4,
+  "diagramUrl": null,
+  "quizzes": [],
+  "exercises": [],
+  "hasPython": false,
+  "hasNotebook": false,
+  "hasSolution": false
+}

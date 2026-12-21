@@ -8,15 +8,18 @@ import generatedSearchIndex from '../../src/generated/search-index.json';
 import type { QuizQuestion, SearchIndexEntry } from '../../src/types/curriculum';
 
 describe('Curriculum structure, accent-insensitive search, library search, and quiz grading', () => {
-  it('contains 15 courses (Xử lý ảnh + 14 modules) and 123 lessons (103 mandatory + 20 supplementary) with unique IDs and valid DAG', () => {
-    expect(curriculum.courses).toHaveLength(15);
-    expect(curriculum.lessons.length).toBeGreaterThanOrEqual(123);
+  it('keeps the 15 original courses and their 123 lessons, adds the five learning-path courses, with unique IDs and a valid DAG', () => {
+    // Learner data in IndexedDB is keyed by lesson ID: the original lessons must never disappear.
+    const original = curriculum.lessons.filter((l) => !curriculum.courses.find((c) => c.id === l.course)?.pathStep);
+    expect(curriculum.courses.filter((c) => !c.pathStep)).toHaveLength(15);
+    expect(original).toHaveLength(123);
+    expect(original.filter((l) => !l.isSupplementary)).toHaveLength(103);
+
+    const pathCourses = curriculum.courses.filter((c) => c.pathStep).sort((a, b) => a.pathStep! - b.pathStep!);
+    expect(pathCourses.map((c) => c.id)).toEqual(['ai-basics', 'llm', 'llm-apps', 'agents', 'harness']);
 
     const ids = new Set(curriculum.lessons.map((l) => l.id));
     expect(ids.size).toBe(curriculum.lessons.length);
-
-    const mandatoryTotal = curriculum.lessons.filter((l) => !l.isSupplementary).length;
-    expect(mandatoryTotal).toBe(103);
 
     for (const c of curriculum.courses) {
       const actualMandatory = curriculum.lessons.filter(
@@ -74,6 +77,8 @@ describe('Curriculum structure, accent-insensitive search, library search, and q
   it('has balanced quiz answer-index distribution across all courses without position bias', () => {
     for (const course of curriculum.courses) {
       const dir = path.join(process.cwd(), 'exercises', course.id);
+      // Learning-path courses use short self-check questions inside the lesson instead of quizzes.
+      if (course.pathStep && !fs.existsSync(dir)) continue;
       const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
       const counts: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
       let total = 0;

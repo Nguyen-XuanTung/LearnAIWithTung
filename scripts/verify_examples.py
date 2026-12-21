@@ -172,6 +172,22 @@ def main() -> int:
         print("No matching lessons found.")
         return 1
 
+    # Lecture-format lessons may have no runnable example; skip those instead of failing.
+    def is_lecture_without_example(lesson: dict[str, object]) -> bool:
+        course, lid = str(lesson["course"]), str(lesson["id"])
+        if (EXAMPLES_DIR / course / f"{lid}.py").exists():
+            return False
+        md = ROOT / "content" / course / f"{lid}.md"
+        if not md.exists():
+            return False
+        head = md.read_text(encoding="utf-8").split("---", 2)
+        return len(head) >= 3 and re.search(r"^format:\s*lecture\s*$", head[1], re.M) is not None
+
+    skipped = [l for l in lessons if is_lecture_without_example(l)]
+    lessons = [l for l in lessons if not is_lecture_without_example(l)]
+    if skipped:
+        print(f"Skipping {len(skipped)} lecture lessons without a Python example.")
+
     py_exe = resolve_python()
     results = []
     failures = 0

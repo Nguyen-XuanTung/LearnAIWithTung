@@ -201,7 +201,7 @@ function renderMarkdownPre(children: React.ReactNode, className = 'my-4') {
       <CodeBlock
         code={rawCode}
         language={language}
-        title={language === 'python' || language === 'py' ? 'Python' : language.toUpperCase()}
+        title={language === 'python' || language === 'py' ? 'Python' : language === 'text' ? 'Văn bản' : language.toUpperCase()}
         className={className}
       />
     );

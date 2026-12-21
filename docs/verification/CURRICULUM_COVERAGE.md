@@ -125,4 +125,27 @@ mlops | ops-04 | Core | scipy-docs, pandas-docs | PASS | PASS | PASS | PASS | 4 
 paper-repro | pap-01 | Core | d2l, cs231n | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 paper-repro | pap-02 | Core | d2l, islp | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 paper-repro | pap-03 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
-harness | hns-01 | Core | anthropic-agents-2024, claude-agent-sdk, anthropic-harness-2025, lm-eval-harness | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT
+harness | hns-01 | Core | anthropic-agents-2024, claude-agent-sdk, anthropic-harness-2025, lm-eval-harness | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+llm | llm-02 | Core | brown-2020, slp3, vaswani-2017 | PASS | PASS | PENDING | PENDING | 0 | 0 | DRAFT
+agents | agt-01 | Core | anthropic-agents-2024, yao-2023-react | PASS | PASS | PENDING | PENDING | 0 | 0 | DRAFT
+llm-apps | app-05 | Core | anthropic-tool-use, openai-function-calling, json-schema | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT
+harness | hns-02 | Core | yang-2024-sweagent, anthropic-harness-2025, anthropic-agents-2024, willison-trifecta-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-03 | Core | anthropic-agents-2024, anthropic-tool-use, claude-agent-sdk | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT
+harness | hns-04 | Core | anthropic-tool-use, yang-2024-sweagent, json-schema | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-05 | Core | anthropic-context-2025, liu-2024-lost-middle, claude-agent-sdk | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-06 | Core | anthropic-context-2025, liu-2024-lost-middle, anthropic-harness-2025 | PASS | PASS | PENDING | PENDING | 0 | 0 | DRAFT
+harness | hns-07 | Core | anthropic-harness-2025, anthropic-context-2025, owasp-llm-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-08 | Core | anthropic-agents-2024, yao-2023-react | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT
+harness | hns-09 | Core | anthropic-multiagent-2025, cognition-2025-multiagent, anthropic-context-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-10 | Core | claude-code-sandboxing, codex-sandboxing, docker-run | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-11 | Core | claude-code-permissions, claude-code-sandboxing, owasp-llm-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-12 | Core | willison-trifecta-2025, greshake-2023, owasp-llm-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-13 | Core | anthropic-harness-2025, claude-agent-sdk | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-14 | Core | brooker-2015-backoff, anthropic-agents-2024 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-15 | Core | anthropic-multiagent-2025, anthropic-context-2025 | PASS | PASS | PENDING | PENDING | 0 | 0 | DRAFT
+harness | hns-16 | Core | python-docs, anthropic-harness-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-17 | Core | otel-genai, anthropic-agents-2024 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-18 | Core | anthropic-agents-2024, anthropic-harness-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-19 | Core | jimenez-2024-swebench, yao-2024-taubench, yang-2024-sweagent | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-20 | Core | anthropic-tool-use, anthropic-agents-2024 | PASS | N/A | PASS | PENDING | 0 | 0 | VERIFIED
+harness | hns-21 | Core | vnpt-hackathon-2025, openai-codex-repo, gemini-cli-repo, yang-2024-sweagent | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT

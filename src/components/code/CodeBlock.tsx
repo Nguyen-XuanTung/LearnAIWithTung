@@ -111,6 +111,8 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
     !expanded && isLong && collapseAfterLines ? lines.slice(0, collapseAfterLines) : lines;
 
   const isPython = language === 'python' || language === 'py';
+  // Plain text (chat transcripts, prompts) wraps so phones never need sideways scrolling.
+  const wrapLines = language === 'text';
 
   const tokenizedLines = useMemo(() => {
     if (!isPython) return null;
@@ -165,7 +167,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
                     {startLine + i}
                   </span>
                 )}
-                <span className="table-cell whitespace-pre">
+                <span className={`table-cell ${wrapLines ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'}`}>
                   {tokenizedLines
                     ? tokenizedLines[i].map((tok, tIdx) => (
                         <span key={tIdx} className={TOKEN_CLASS[tok.kind]}>

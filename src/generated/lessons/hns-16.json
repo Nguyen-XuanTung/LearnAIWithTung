@@ -1,0 +1,64 @@
+{
+  "id": "hns-16",
+  "slug": "file-va-artifact",
+  "course": "harness",
+  "order": 16,
+  "part": "Chạy bền",
+  "title": "File và artifact",
+  "englishTitle": "Files and Artifacts",
+  "difficulty": "beginner",
+  "estimatedMinutes": 6,
+  "prerequisites": [],
+  "tags": [
+    "harness",
+    "files",
+    "artifacts",
+    "atomic-write"
+  ],
+  "sources": [
+    "python-docs",
+    "anthropic-harness-2025"
+  ],
+  "libraries": [],
+  "objectives": [
+    "Tổ chức thư mục làm việc theo vai trò: đầu vào, sản phẩm, nháp, nhật ký.",
+    "Ghi file an toàn bằng cách ghi file tạm rồi đổi tên.",
+    "Gắn nguồn gốc cho sản phẩm và dọn file thừa."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "lede": "Báo cáo đúng từng con số nhưng nằm sai chỗ vẫn bị chấm hỏng. Nhiều lỗi của agent nằm ở file chứ không ở suy luận.",
+  "format": "lecture",
+  "body": "Nhiệm vụ mẫu nói rõ: lưu báo cáo vào `reports/2026-11-doanh-thu.md`. Một báo cáo đúng từng con số nhưng nằm ở `bao_cao.md` vẫn bị chấm là hỏng, vì người dùng, hay bộ chấm của một cuộc thi, tìm đúng đường dẫn đó. Nhiều lỗi của agent không nằm ở suy luận mà ở file: ghi sai chỗ, để lại file rác, file ghi dở khi máy sập, ghi đè lên dữ liệu gốc. Bài này nói cách harness quản lý file và sản phẩm đầu ra (artifact).\n\n## Một thư mục làm việc có quy củ\n\n```text\n/work\n  data/       đầu vào, chỉ đọc\n  reports/    sản phẩm cuối, nơi duy nhất ghi kết quả\n  .scratch/   file tạm của agent, xóa khi xong\n  .agent/     log, checkpoint, file tiến độ\n```\n\nMỗi thư mục một vai trò, và quyền đi theo vai trò đó: `data/` gắn chỉ đọc, `reports/` là nơi duy nhất công cụ ghi kết quả được ghi, `.scratch/` cho bản nháp. Cách chia này giúp bài [Quyền và phê duyệt](/#/lesson/hns-11) và bài [Sandbox và container](/#/lesson/hns-10) viết luật đơn giản hơn nhiều.\n\n## Artifact là gì\n\nArtifact là sản phẩm của lần chạy mà người khác sẽ dùng: báo cáo, file code, biểu đồ, bảng tính. Một artifact tốt có:\n\n- **Đúng tên, đúng chỗ, đúng định dạng** như yêu cầu. Đọc kỹ yêu cầu, và nếu có thể, để code chứ không phải mô hình tạo đường dẫn từ quy ước.\n- **Nguồn gốc (provenance)**: được tạo từ những đầu vào nào, lúc nào. Một dòng cuối báo cáo như \"Nguồn: `ban_hang_2026-11_hanoi.csv`, `..._danang.csv`, `..._hcm.csv`\" giúp người đọc, và bước kiểm tra, thấy ngay file tháng 10 không bị dùng.\n- **Không có bản sao lẫn lộn.** Ba file `draft1.md`, `draft2.md`, `final.md` trong `reports/` khiến người dùng không biết đâu là bản thật.\n\n## Ghi file an toàn\n\nNếu máy sập giữa lúc đang ghi, file có thể chỉ có một nửa nội dung. Cách phòng là ghi vào một file tạm cùng thư mục rồi đổi tên:\n\n```python\nimport os, tempfile\n\ndef write_atomic(path, text):\n    folder = os.path.dirname(path) or \".\"\n    fd, tmp = tempfile.mkstemp(dir=folder, suffix=\".tmp\")\n    with os.fdopen(fd, \"w\", encoding=\"utf-8\") as f:\n        f.write(text)\n    os.replace(tmp, path)    # đổi tên trên cùng ổ đĩa: hoặc file cũ, hoặc file mới đầy đủ\n```\n\n`os.replace` trên cùng một ổ đĩa là thao tác nguyên tử: người đọc chỉ thấy file cũ hoặc file mới hoàn chỉnh, không bao giờ thấy nửa chừng.\n\nCác quy tắc khác:\n\n- **Không ghi đè đầu vào.** Dữ liệu gốc chỉ đọc.\n- **Không ghi đè sản phẩm cũ một cách âm thầm.** Nếu `reports/2026-11-doanh-thu.md` đã có, hỏi, hoặc giữ bản cũ với tên khác.\n- **Truyền đường dẫn, không truyền nội dung.** File lớn thì công cụ trả về đường dẫn kèm tóm tắt, mô hình chỉ đọc phần cần, như bài [Context và compaction](/#/lesson/hns-06).\n- **Dọn dẹp khi xong.** Xóa `.scratch/`. Bước kiểm tra cuối kiểm tra không có file lạ ngoài `reports/`, giống dòng \"Không để lại file ngoài reports/\" trong mô phỏng ở bài [Vì sao một mô hình mạnh vẫn chưa đủ](/#/lesson/hns-02).\n\n> [!note] Tiếng Việt và mã hóa ký tự\n> File CSV xuất từ Excel ở chế độ \"CSV UTF-8\" có thêm vài byte đánh dấu (BOM) ở đầu. Đọc bằng `encoding=\"utf-8\"` thì tên cột đầu tiên dính ký tự lạ, `df[\"ngay\"]` báo không có cột. Dùng `encoding=\"utf-8-sig\"` để bỏ BOM. Khi ghi báo cáo tiếng Việt, luôn ghi rõ `encoding=\"utf-8\"`. Trên Windows, mặc định có thể là một bảng mã khác và chữ có dấu sẽ hỏng.\n\n## Tự kiểm tra\n\n**1.** Vì sao ghi vào file tạm rồi đổi tên lại an toàn hơn ghi thẳng vào `reports/2026-11-doanh-thu.md`?\n\n> [!solution] Lời giải\n> Nếu ghi thẳng mà tiến trình bị ngắt giữa chừng, file đích chỉ có một phần nội dung và trông như một báo cáo hợp lệ nhưng thiếu. Ghi vào file tạm rồi đổi tên thì file đích hoặc vẫn là bản cũ, hoặc là bản mới đầy đủ.\n\n**2.** Báo cáo có dòng liệt kê ba file nguồn đã dùng. Dòng này giúp bước kiểm tra thế nào?\n\n> [!solution] Lời giải\n> Bước kiểm tra so danh sách nguồn với danh sách file tháng 11 thật trong `data/`. Thiếu một chi nhánh hay có file tháng 10 là phát hiện ngay, không cần đoán từ con số tổng. Tốt hơn nữa là harness tự ghi danh sách này từ nhật ký các lần gọi `read_csv`, thay vì để mô hình tự kể.\n\n**3.** Agent tạo `reports/draft1.md`, `reports/draft2.md` và `reports/2026-11-doanh-thu.md`. Có vấn đề gì không?\n\n> [!solution] Lời giải\n> Có. Hai bản nháp là file lạ trong thư mục sản phẩm, người dùng hoặc bộ chấm có thể đọc nhầm hoặc trừ điểm. Bản nháp nên nằm trong `.scratch/`, và bước kiểm tra cuối nên bắt lỗi file thừa trong `reports/`.\n\n> [!sources]\n> - Python, [os.replace](https://docs.python.org/3/library/os.html#os.replace), tài liệu thư viện chuẩn.\n> - Python, [codecs: utf-8-sig](https://docs.python.org/3/library/codecs.html#module-encodings.utf_8_sig), tài liệu thư viện chuẩn.\n> - Anthropic, [Effective harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), 11/2025.",
+  "extra": "",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Một thư mục làm việc có quy củ",
+      "id": "mot-thu-muc-lam-viec-co-quy-cu"
+    },
+    {
+      "level": 2,
+      "text": "Artifact là gì",
+      "id": "artifact-la-gi"
+    },
+    {
+      "level": 2,
+      "text": "Ghi file an toàn",
+      "id": "ghi-file-an-toan"
+    },
+    {
+      "level": 2,
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    }
+  ],
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
+  "quizzes": [],
+  "exercises": [],
+  "hasPython": false,
+  "hasNotebook": false,
+  "hasSolution": false
+}
