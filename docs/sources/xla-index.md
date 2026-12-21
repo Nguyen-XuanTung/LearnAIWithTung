@@ -109,6 +109,7 @@
 62. Tr.166, công thức 5.26: áp s_i = k r_i + (1 - k) cho cả bốn thành phần CMYK. Dạng này đúng cho CMY; với CMYK tách theo K = min(C, M, Y), chỉ K cần đổi, đổi cả bốn làm ảnh tối đi k^2 lần. Bài xla-36 kiểm bằng số và đề nghị hỏi giảng viên.
 63. Tr.168, công thức 5.23: điều kiện loại màu viết "với mọi j"; đúng cho hình hộp phải là "với một j nào đó". Đọc theo chữ, hộp W = 0,5 trên ảnh mẫu không loại điểm nào. Nhánh còn lại của 5.23 và 5.24 ghi r_j, cần đọc là r_i.
 64. Tr.169-170: công thức 5.25 dùng (x, y) vừa làm biến chạy trong tổng vừa làm điểm đang xét. Tr.170 nhắc "Hình 5.19 (trái trên)", theo mạch văn là Hình 5.10.
+65. Tr.171: đoạn mô tả các ảnh của Hình 5.13 ghi "Hình 5.12 (trái dưới)", "5.12 (phải giữa)" và "Hình 5.12 (phải dưới)"; Hình 5.12 là kết quả làm mịn ở tr.170, cần đọc là Hình 5.13 ở tr.172.
 
 ## Ma trận bài tập đã kiểm chứng
 

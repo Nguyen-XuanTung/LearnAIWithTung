@@ -1724,6 +1724,47 @@ def c5_processing() -> None:
     save("c5-pr-sm-i-crop", upscale(to_u8(si[top:top + n, left:left + n] * 255), 3))
 
 
+@group("c5")
+def c5_pseudo() -> None:
+    """Figures for xla-37 (5.3.5, tr.171-172): a SIMULATED four-band scene, natural and false colour, a colour table."""
+    ns = example_namespace("xla-37")
+    lab, R, G, B, NIR = ns["labels"], ns["R"], ns["G"], ns["B"], ns["NIR"]
+    for name, band in (("r", R), ("g", G), ("b", B), ("nir", NIR)):
+        save(f"c5-fc-{name}", band * 255, simulated=True)
+    save("c5-fc-true", ns["true_rgb"] * 255, simulated=True)
+    save("c5-fc-false", ns["false_rgb"] * 255, simulated=True)
+    save("c5-fc-cir", ns["cir"] * 255, simulated=True)
+
+    # Map of surface types with a legend underneath.
+    cols = np.array([(70, 120, 210), (60, 160, 70), (190, 90, 200), (205, 205, 205), (95, 95, 95)], np.uint8)
+    n = lab.shape[1]
+    legend = Image.new("RGB", (n, 100), (255, 255, 255))
+    d = ImageDraw.Draw(legend)
+    spots = [(10, 8), (170, 8), (10, 38), (170, 38), (10, 68)]
+    for k, ((x0, y0), text) in enumerate(zip(spots, ns["CLASSES"])):
+        d.rectangle([x0, y0, x0 + 20, y0 + 20], fill=tuple(int(c) for c in cols[k]), outline=(60, 60, 60))
+        d.text((x0 + 28, y0 + 10), text, font=font(18), fill=(20, 20, 20), anchor="lm")
+    save("c5-fc-map", np.concatenate([cols[lab], np.asarray(legend)], axis=0), simulated=True)
+
+    # The park with an artificial turf pitch inside it: natural colour against false colour.
+    top, left, k = 168, 24, 112
+    save("c5-fc-park-true", upscale(to_u8(ns["true_rgb"][top:top + k, left:left + k] * 255), 3), simulated=True)
+    save("c5-fc-park-false", upscale(to_u8(ns["false_rgb"][top:top + k, left:left + k] * 255), 3), simulated=True)
+
+    save("c5-fc-nir-lut", ns["nir_color"] * 255, simulated=True)
+    # Colour bar of the table, with ticks at the stops.
+    w, pad = 320, 16
+    ramp = ns["apply_lut"](np.linspace(0, 1, w - 2 * pad))
+    bar = Image.new("RGB", (w, 62), (255, 255, 255))
+    bar.paste(Image.fromarray(to_u8(np.repeat(ramp[None] * 255, 26, axis=0))), (pad, 6))
+    d = ImageDraw.Draw(bar)
+    for s, text in zip(ns["STOPS"], ("0", "0,25", "0,5", "0,75", "1")):
+        xpos = pad + s * (w - 2 * pad - 1)
+        d.line([(xpos, 32), (xpos, 38)], fill=(40, 40, 40), width=1)
+        d.text((xpos, 48), text, font=font(13), fill=(20, 20, 20), anchor="mm")
+    save("c5-fc-lut-bar", np.asarray(bar))
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""
