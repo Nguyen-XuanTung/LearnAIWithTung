@@ -113,7 +113,8 @@ def extract_headings(body: str) -> list[dict[str, object]]:
         m = re.match(r"^(#{2,3})\s+(.+?)\s*$", line)
         if m:
             level = len(m.group(1))
-            text = m.group(2)
+            # Markdown escapes such as L\*a\*b\* render without the backslash; show the text the same way.
+            text = re.sub(r"\\([\\`*_{}\[\]()#+.!-])", r"\1", m.group(2))
             slug = re.sub(r"[^a-z0-9-]+", "-", strip_accents(text)).strip("-")
             headings.append({"level": level, "text": text, "id": slug})
     return headings

@@ -103,26 +103,37 @@ function isInlineKatex(node: HastNode | undefined): boolean {
   return Array.isArray(cls) && cls.includes('katex');
 }
 
+/** Text right before a formula that must stay with it: opening brackets and quotes. */
+const LEADING_PUNCT_RE = /[(["\u201c]+$/;
+
 function glueMathPunctuation(node: HastNode): void {
   const kids = node.children;
   if (!kids) return;
   for (let i = 0; i < kids.length; i++) {
-    const next = kids[i + 1];
-    if (isInlineKatex(kids[i]) && next?.type === 'text' && next.value) {
-      const m = TRAILING_PUNCT_RE.exec(next.value);
-      if (m) {
-        const glued: HastNode = {
-          type: 'element',
-          tagName: 'span',
-          properties: { className: ['math-glue'] },
-          children: [kids[i], { type: 'text', value: m[0] }],
-        };
-        next.value = next.value.slice(m[0].length);
-        kids.splice(i, next.value ? 1 : 2, glued);
-        continue;
-      }
+    if (!isInlineKatex(kids[i])) {
+      glueMathPunctuation(kids[i]);
+      continue;
     }
-    glueMathPunctuation(kids[i]);
+    const prev = kids[i - 1];
+    const next = kids[i + 1];
+    const lead = prev?.type === 'text' && prev.value ? LEADING_PUNCT_RE.exec(prev.value) : null;
+    const trail = next?.type === 'text' && next.value ? TRAILING_PUNCT_RE.exec(next.value) : null;
+    if (!lead && !trail) continue;
+    const children: HastNode[] = [kids[i]];
+    if (lead && prev?.value) {
+      children.unshift({ type: 'text', value: lead[0] });
+      prev.value = prev.value.slice(0, -lead[0].length);
+    }
+    if (trail && next?.value) {
+      children.push({ type: 'text', value: trail[0] });
+      next.value = next.value.slice(trail[0].length);
+    }
+    kids[i] = { type: 'element', tagName: 'span', properties: { className: ['math-glue'] }, children };
+    if (trail && next && !next.value) kids.splice(i + 1, 1);
+    if (lead && prev && !prev.value) {
+      kids.splice(i - 1, 1);
+      i--;
+    }
   }
 }
 
