@@ -140,7 +140,7 @@ Quy tắc gập: tần số giả bằng khoảng cách từ $f$ tới bội s�
 aliasing
 ```
 
-Trên ảnh, chồng phổ hiện ra thành các vân lạ (*moiré*) khi chụp vải sọc nhỏ, màn hình máy tính hay mái ngói ở xa. Cách chữa là làm mờ ảnh trước khi giảm số điểm ảnh, để loại bớt thành phần tần số cao. Giáo trình gọi đó là lọc chống chồng phổ (*anti-aliasing*) và minh họa ở Hình 2.21, tr.46. Lý do làm mờ lại loại được tần số cao sẽ rõ trong bài Lọc trong miền tần số.
+Trên ảnh, chồng phổ hiện ra thành các vân lạ (*moiré*) khi chụp vải sọc nhỏ, màn hình máy tính hay mái ngói ở xa. Cách chữa là làm mờ ảnh trước khi giảm số điểm ảnh, để loại bớt thành phần tần số cao. Giáo trình gọi đó là lọc chống chồng phổ (*anti-aliasing*) và minh họa ở Hình 2.21, tr.46. Lý do làm mờ lại loại được tần số cao sẽ rõ trong bài [Làm mượt trong miền tần số](/#/lesson/xla-28).
 
 ## Tự làm trên giấy
 

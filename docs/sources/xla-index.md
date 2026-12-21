@@ -113,6 +113,7 @@
 66. Tr.174, BT 5.4: bảng màu ghi "While"; theo giá trị (1, 1, 1) là White. Bài xla-38 ghi chú.
 67. Tr.173, BT 5.2: trục ngang chạy từ 0 đến N - 1 nhưng mốc 0,5 đặt tại cột N/2; giá trị đúng tại N/2 chỉ xấp xỉ 0,5, cột chính giữa là (N - 1)/2. Bài tương tự dùng 101 cột.
 68. Tr.175, BT 5.7: ngoài việc chương 5 không trình bày L*a*b* (mục 7), đề không cho điểm trắng. Bài xla-38 dùng công thức theo tài liệu OpenCV và điểm trắng là ảnh của (1, 1, 1) qua ma trận của sách, và đề nghị hỏi giảng viên.
+69. Tr.193: "Hình 6.11 minh họa bộ lọc thông cao Gaussian với bậc 3"; bộ lọc Gaussian (6.34) không có bậc, "bậc 3" là tham số Butterworth của Hình 6.10. Bài xla-08 ghi chú.
 
 ## Ma trận bài tập đã kiểm chứng
 

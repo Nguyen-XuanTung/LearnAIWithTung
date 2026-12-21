@@ -1,7 +1,8 @@
-"""XLA-08: Lọc trong miền tần số (giáo trình tr.98-107, tr.137-139, tr.188-193).
+"""XLA-08: Tách cạnh trong miền tần số (giáo trình mục 6.1.5, tr.188-193).
 
-Thông thấp lý tưởng (4.5), Butterworth (4.10), Gaussian (4.12); thông cao (6.31)-(6.34);
-chặn dải lý tưởng (4.48). D(u, v) đo từ tâm phổ như (4.6).
+Thông cao bằng 1 trừ thông thấp (6.31): lý tưởng (6.32), Butterworth (6.33), Gaussian (6.34).
+H viết với gốc tần số ở giữa, như sáu bước ở tr.81. Ảnh thử c4-fs-chart.png là ảnh của bài
+Làm mượt trong miền tần số, do scripts/gen_xla_figures.py vẽ.
 """
 
 from __future__ import annotations
@@ -12,107 +13,93 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
+IMG = ROOT / "public" / "images" / "xla"
+chart = np.asarray(Image.open(IMG / "fig" / "c4-fs-chart.png").convert("L")).astype(float)
+cam = np.asarray(Image.open(IMG / "camera.png").convert("L")).astype(float)
+S = chart.shape[0]
+yy, xx = np.mgrid[0:S, 0:S]
+D = np.sqrt((yy - S / 2) ** 2 + (xx - S / 2) ** 2)  # khoảng cách tới tâm phổ
+NAMES = {"ideal": "lý tưởng", "butter": "Butterworth", "gauss": "Gaussian"}
 
 
-def distance(m: int, n: int) -> np.ndarray:
-    """D(u, v) theo (4.6), viết cho phổ chưa dời tâm: u và M - u là cùng một tần số."""
-    uu = np.minimum(np.arange(m), m - np.arange(m))[:, None]
-    vv = np.minimum(np.arange(n), n - np.arange(n))[None, :]
-    return np.hypot(uu, vv)
-
-
-# === SNIPPET: lowpass | Ba bộ lọc thông thấp và bộ lọc thông cao tương ứng ===
-def ideal_lp(d: np.ndarray, d0: float) -> np.ndarray:
-    return (d <= d0).astype(float)
-
-
-def butterworth_lp(d: np.ndarray, d0: float, n: int) -> np.ndarray:
-    return 1.0 / (1.0 + (d / d0) ** (2 * n))
-
-
-def gaussian_lp(d: np.ndarray, d0: float) -> np.ndarray:
+def lowpass(kind: str, d: np.ndarray, d0: float, n: int = 2) -> np.ndarray:
+    if kind == "ideal":
+        return (d <= d0).astype(float)
+    if kind == "butter":
+        return 1 / (1 + (d / d0) ** (2 * n))
     return np.exp(-(d**2) / (2 * d0**2))
 
 
-def highpass(h_lp: np.ndarray) -> np.ndarray:
-    return 1.0 - h_lp
+# === SNIPPET: highpass | Ba bộ lọc thông cao (6.32)-(6.34) ===
+def highpass(kind: str, d: np.ndarray, d0: float, n: int = 2) -> np.ndarray:
+    d = np.asarray(d, dtype=float)
+    if kind == "ideal":
+        return (d > d0).astype(float)                         # (6.32)
+    if kind == "butter":
+        safe = np.where(d > 0, d, 1.0)
+        return np.where(d > 0, 1 / (1 + (d0 / safe) ** (2 * n)), 0.0)  # (6.33), H(0) = 0
+    return 1 - np.exp(-(d**2) / (2 * d0**2))                  # (6.34)
 
 
-# === SNIPPET: apply | Lọc ảnh: biến đổi Fourier, nhân với H, biến đổi ngược ===
-def apply_filter(img: np.ndarray, h: np.ndarray) -> np.ndarray:
-    return np.fft.ifft2(np.fft.fft2(img) * h).real
+print("D0 = 40, Butterworth bậc 2")
+print("D    lý tưởng  Butterworth  Gaussian")
+for d in (0, 20, 40, 80):
+    print(f"{d:<4} " + "  ".join(f"{float(highpass(k, d, 40)):8.3f}" for k in NAMES))
+same = all(np.allclose(highpass(k, D, 40), 1 - lowpass(k, D, 40)) for k in NAMES)
+print("đúng bằng 1 trừ thông thấp (6.31):", same)
 
 
-def ideal_bandreject(d: np.ndarray, d0: float, w: float) -> np.ndarray:
-    return np.where((d >= d0 - w / 2) & (d <= d0 + w / 2), 0.0, 1.0)
+def ints(values) -> str:
+    """Làm tròn về số nguyên để in; -0 in thành 0."""
+    return " ".join(str(int(round(float(v)))) if round(float(v)) != 0 else "0" for v in values)
 
 
-def rmse(a: np.ndarray, b: np.ndarray) -> float:
-    return float(np.sqrt(np.mean((a - b) ** 2)))
+def freq_filter(img: np.ndarray, H: np.ndarray) -> np.ndarray:
+    """Sáu bước ở tr.81, viết gọn: biến đổi, dời tâm, nhân H, dời lại, biến đổi ngược."""
+    return np.fft.ifft2(np.fft.ifftshift(H * np.fft.fftshift(np.fft.fft2(img)))).real
 
 
-def main() -> None:
-    print("=== 1. Giá trị H tại một số khoảng cách, D0 = 30 ===")
-    d = np.array([0.0, 15, 30, 60, 90])
-    print("  D           :", " ".join(f"{v:6.0f}" for v in d))
-    print("  Lý tưởng    :", " ".join(f"{v:6.3f}" for v in ideal_lp(d, 30)))
-    for n in (1, 2, 5):
-        print(f"  Butterworth {n}:", " ".join(f"{v:6.3f}" for v in butterworth_lp(d, 30, n)))
-    print("  Gaussian    :", " ".join(f"{v:6.3f}" for v in gaussian_lp(d, 30)))
+# === SNIPPET: zero_mean | Ảnh ra có trung bình bằng 0 ===
+g = freq_filter(chart, highpass("gauss", D, 30))
+print(f"ảnh vào: trung bình {chart.mean():.2f}")
+print(f"ảnh ra:  trung bình {g.mean() + 0.0:.2f}")
+print(f"  nhỏ nhất {g.min():.1f}, lớn nhất {g.max():.1f}")
+print("hàng 75, cột 37 đến 43:")
+print("  vào:", ints(chart[75, 37:44]))
+print("  ra: ", ints(g[75, 37:44]))
 
-    print("=== 2. Ví dụ một chiều: f = [1, 3, 5, 3], Butterworth D0 = 1, n = 1 ===")
-    f = np.array([1, 3, 5, 3], dtype=float)
-    big_f = np.fft.fft(f)
-    du = np.minimum(np.arange(4), 4 - np.arange(4)).astype(float)
-    h1 = butterworth_lp(du, 1.0, 1)
-    print("  F =", np.round(big_f.real, 4).tolist(), " H =", np.round(h1, 4).tolist())
-    print("  g =", np.round(np.fft.ifft(big_f * h1).real, 4).tolist())
+# === SNIPPET: ringing | Gợn quanh cạnh, ba bộ lọc cùng D0 = 30 ===
+inner = (slice(45, 105), slice(45, 105))  # trong ô vuông, cách mép ít nhất 5 điểm
+for kind in NAMES:
+    g = freq_filter(chart, highpass(kind, D, 30))
+    print(f"{NAMES[kind]}: gợn trong ô vuông {np.abs(g[inner]).max():.1f}")
+    print("  hàng 75, cột 28-39:")
+    print("  " + ints(g[75, 28:40]))
 
-    img = np.asarray(Image.open(ROOT / "public/images/xla/camera.png").convert("L"), dtype=float)
-    m, n = img.shape
-    dd = distance(m, n)
-    power = np.abs(np.fft.fft2(img)) ** 2
+# === SNIPPET: spatial | h(x, y) của bộ lọc thông cao ===
+for kind in NAMES:
+    h = np.fft.fftshift(np.fft.ifft2(np.fft.ifftshift(highpass(kind, D, 10))).real)
+    off = h.copy()
+    off[S // 2, S // 2] = 0                                  # bỏ điểm ở tâm, phần xung
+    print(f"{NAMES[kind]}: h tâm {h[S // 2, S // 2]:.4f}")
+    print(f"  ngoài tâm: dương/âm = {off.max() / -off.min():.3f}")
 
-    print("=== 3. Tỷ lệ năng lượng alpha (4.8) giữ lại trong bán kính D0 ===")
-    for d0 in (10, 30, 60, 100):
-        print(f"  D0 = {d0:3d}: alpha = {100 * power[dd <= d0].sum() / power.sum():.2f}%")
+# === SNIPPET: cutoff | Tăng D0: còn lại chi tiết càng nhỏ ===
+REGIONS = {"cạnh ô vuông": (slice(50, 100), slice(38, 42)), "sọc mảnh": (slice(45, 105), slice(140, 175)),
+           "sọc rộng": (slice(45, 105), slice(205, 245)), "lưới chấm": (slice(150, 222), slice(40, 112))}
+print("Gaussian, trung bình |g| từng vùng")
+print("D0   cạnh  sọc mảnh  sọc rộng  chấm")
+for d0 in (10, 30, 60):
+    g = np.abs(freq_filter(chart, highpass("gauss", D, d0)))
+    print(f"{d0:<4}" + "".join(f"{g[r].mean():6.1f}" if k == "cạnh ô vuông" else f"{g[r].mean():9.1f}"
+                               for k, r in REGIONS.items()))
 
-    print("=== 4. Thông thấp trên ảnh camera, D0 = 30 ===")
-    for name, h in [
-        ("Lý tưởng", ideal_lp(dd, 30)),
-        ("Butterworth n=2", butterworth_lp(dd, 30, 2)),
-        ("Gaussian", gaussian_lp(dd, 30)),
-    ]:
-        out = apply_filter(img, h)
-        print(f"  {name:16s}: RMSE so với ảnh gốc {rmse(out, img):.2f}")
-
-    print("=== 5. Bóng mờ: lọc ảnh bậc thang 0 | 200, D0 = 20 ===")
-    step = np.zeros((256, 256))
-    step[:, 64:192] = 200.0
-    for name, h in [
-        ("Lý tưởng", ideal_lp(dd, 20)),
-        ("Butterworth n=2", butterworth_lp(dd, 20, 2)),
-        ("Butterworth n=5", butterworth_lp(dd, 20, 5)),
-        ("Gaussian", gaussian_lp(dd, 20)),
-    ]:
-        row = apply_filter(step, h)[128]
-        print(f"  {name:16s}: lớn nhất {row.max():6.2f}, nhỏ nhất {row.min():6.2f}")
-
-    print("=== 6. Thông cao Gaussian D0 = 30 ===")
-    hp = apply_filter(img, highpass(gaussian_lp(dd, 30)))
-    print(f"  Trung bình ảnh ra {round(hp.mean(), 4) + 0.0:.4f}, khoảng [{hp.min():.1f}, {hp.max():.1f}]")
-
-    print("=== 7. Nhiễu tuần hoàn và lọc chặn dải ===")
-    x = np.arange(m)[:, None]
-    y = np.arange(n)[None, :]
-    noise = 40 * np.cos(2 * np.pi * (36 * x + 48 * y) / 256)
-    noisy = img + noise
-    print(f"  Tần số nhiễu (36, 48), bán kính {np.hypot(36, 48):.0f}")
-    print(f"  RMSE ảnh nhiễu: {rmse(noisy, img):.2f}")
-    cleaned = apply_filter(noisy, ideal_bandreject(dd, 60, 6))
-    print(f"  Chặn dải D0 = 60, W = 6: RMSE {rmse(cleaned, img):.2f}")
-    print(f"  Thông thấp Gaussian D0 = 30: RMSE {rmse(apply_filter(noisy, gaussian_lp(dd, 30)), img):.2f}")
-
-
-if __name__ == "__main__":
-    main()
+# === SNIPPET: exercise | Lời giải phần tự kiểm tra ===
+print("câu 1:", " ".join(f"{float(highpass('butter', d, 20, 1)):.2f}" for d in (10, 20, 40)))
+print(f"câu 2: H(30) = {float(highpass('gauss', 30, 30)):.3f}")
+print(f"  H = 0,9 tại D = {np.sqrt(2 * 30**2 * np.log(10)):.1f}")
+f = np.array([1, 3, 5, 3], dtype=float)
+F = np.fft.fft(f)
+print("câu 3: F =", ints(F.real))
+F[0] = 0                                                      # bỏ u = 0, giữ mọi u khác
+print("  bỏ u = 0:", ints(np.fft.ifft(F).real))

@@ -1835,6 +1835,70 @@ def c5_exercises() -> None:
     save("c5-bt-key-comp", upscale(to_u8(ns["keyed"] * 255), 2))
 
 
+@group("c6")
+def c6_freq_edges() -> None:
+    """Figures for xla-08 (6.1.5, tr.188-193): highpass filters on the chart of xla-28 and on the camera image."""
+    ns = example_namespace("xla-08")
+    chart, cam, D, hp, ff = ns["chart"], ns["cam"], ns["D"], ns["highpass"], ns["freq_filter"]
+    kinds = ("ideal", "butter", "gauss")
+    d = np.linspace(0, 60, 400)
+
+    def draw_H(ax) -> None:
+        ax.plot(d, hp("ideal", d, 20), color=INK, lw=1.4, ls="--", label="lý tưởng")
+        ax.plot(d, hp("butter", d, 20), color=DATA1, lw=1.8, label="Butterworth n = 2")
+        ax.plot(d, hp("gauss", d, 20), color=DATA2, lw=1.8, label="Gaussian")
+        ax.axvline(20, color="#b9b6ae", lw=0.8, ls=":")
+        ax.set_xlabel("D, khoảng cách tới tâm (D0 = 20)")
+        ax.legend(fontsize=10, frameon=False)
+
+    save_plot("c6-fe-transfer", draw_H, figsize=(4.6, 2.8), D0=20)
+    top, left, s = 20, 20, 110
+    for kind in kinds:
+        g = ff(chart, hp(kind, D, 30))
+        if kind == "gauss":
+            save("c6-fe-gauss-30", signed_view(g, 1.2), D0=30, gain=1.2)
+        save(f"c6-fe-zoom-{kind}", upscale(signed_view(g[top : top + s, left : left + s], 2.0), 2), D0=30, gain=2.0,
+             crop=[top, left, s])
+    for d0 in (10, 30, 60):
+        save(f"c6-fe-gauss-abs-{d0}", to_u8(np.abs(ff(chart, hp("gauss", D, d0))) * 2.5), D0=d0, mapping="2.5 |g|")
+    cols = np.arange(20, 61)
+    rows = {k: ff(chart, hp(k, D, 30))[75, 20:61] for k in kinds}
+
+    def draw_row(ax) -> None:
+        ax.axhline(0, color="#b9b6ae", lw=0.8)
+        ax.plot(cols, rows["ideal"], color=INK, lw=1.4, ls="--", label="lý tưởng")
+        ax.plot(cols, rows["butter"], color=DATA1, lw=1.8, label="Butterworth n = 2")
+        ax.plot(cols, rows["gauss"], color=DATA2, lw=1.8, label="Gaussian")
+        ax.set_xlabel("cột, hàng 75 (cạnh ô vuông ở cột 40)")
+        ax.legend(fontsize=10, frameon=False, loc="lower left")
+
+    save_plot("c6-fe-row", draw_row, ticks=[-40, -20, 0, 20, 40], figsize=(4.6, 2.8), D0=30)
+    S = chart.shape[0]
+    c, half = S // 2, 30
+    x = np.arange(-half, half + 1)
+    prof = {}
+    for kind in kinds:
+        h = np.fft.fftshift(np.fft.ifft2(np.fft.ifftshift(hp(kind, D, 10))).real)
+        row = h[c, c - half : c + half + 1].copy()
+        row[half] = np.nan                                   # the centre spike is drawn as a gap
+        prof[kind] = row / -np.nanmin(row)
+
+    def draw_h(ax) -> None:
+        ax.axhline(0, color="#b9b6ae", lw=0.8)
+        ax.plot(x, prof["ideal"], color=INK, lw=1.4, ls="--", label="lý tưởng")
+        ax.plot(x, prof["butter"], color=DATA1, lw=1.8, label="Butterworth")
+        ax.plot(x, prof["gauss"], color=DATA2, lw=1.8, label="Gaussian")
+        ax.set_xlabel("x (điểm ảnh), bỏ điểm ở tâm")
+        ax.legend(fontsize=9, frameon=False, loc="lower right", bbox_to_anchor=(1.04, 0.0))
+
+    save_plot("c6-fe-spatial", draw_h, ticks=[-1, -0.5, 0], figsize=(4.6, 2.8), D0=10)
+    Sc = cam.shape[0]
+    Dc = np.sqrt(sum(((g - Sc / 2) ** 2) for g in np.mgrid[0:Sc, 0:Sc]))
+    save("c6-fe-cam", cam)
+    for kind in ("ideal", "gauss"):
+        save(f"c6-fe-cam-{kind}", to_u8(np.abs(ff(cam, hp(kind, Dc, 20))) * 3), D0=20, mapping="3 |g|")
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""

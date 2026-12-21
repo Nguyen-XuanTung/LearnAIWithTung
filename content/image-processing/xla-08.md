@@ -1,194 +1,255 @@
 ---
 id: xla-08
-title: Lọc trong miền tần số
+title: Tách cạnh trong miền tần số
 format: lecture
 ---
 
-Bài Biến đổi Fourier rời rạc cho thấy năng lượng của một ảnh tự nhiên dồn gần hết vào các tần số thấp quanh tâm phổ, còn cạnh, chi tiết nhỏ và nhiễu hạt nằm ở tần số cao. Từ đó suy ra một cách lọc ảnh rất trực tiếp: **chọn tần số nào giữ, tần số nào bỏ**.
+Cạnh là nơi mức xám thay đổi đột ngột, và thay đổi đột ngột ứng với các thành phần tần số cao của biến đổi Fourier (tr.189). Bài [Làm mượt trong miền tần số](/#/lesson/xla-28) bỏ tần số cao để làm mờ ảnh. Bài này làm ngược lại: **bỏ tần số thấp, giữ tần số cao**, và ảnh chỉ còn lại các cạnh. Đó là lọc thông cao (highpass), mục 6.1.5 của giáo trình (tr.188-193).
 
-- Giữ tần số thấp, bỏ tần số cao: ảnh mờ đi, nhiễu hạt giảm. Đó là lọc **thông thấp** (*lowpass*).
-- Giữ tần số cao, bỏ tần số thấp: vùng phẳng biến mất, chỉ còn cạnh. Đó là lọc **thông cao** (*highpass*).
-- Bỏ một dải tần số hẹp: xóa được nhiễu lặp lại đều đặn mà gần như không động tới ảnh. Đó là lọc **chặn dải** (*bandreject*).
-
-Cách làm luôn gồm ba bước như giáo trình nêu ở tr.81: biến đổi Fourier ảnh, nhân $F(u, v)$ với một **hàm chuyển** (*transfer function*) $H(u, v)$, rồi biến đổi ngược và lấy phần thực:
-
-$$
-g(x, y) = \mathcal{F}^{-1}\{ H(u, v)\, F(u, v) \}
-$$
-
-$H$ là một bảng số cùng kích thước với ảnh, mỗi số nói tần số đó được giữ lại bao nhiêu phần: 1 là giữ nguyên, 0 là bỏ hẳn, 0,5 là giữ một nửa. Theo định lý tích chập, nhân với $H$ trong miền tần số tương đương với trượt một cửa sổ $h(x, y)$ trên ảnh, trong đó $h$ là biến đổi ngược của $H$. Hai cách cho cùng kết quả; lọc trong miền tần số chỉ giúp ta **thiết kế** bộ lọc dễ hơn, vì ta nói thẳng được mình muốn giữ tần số nào.
-
-## Khoảng cách tới tâm phổ
-
-Các bộ lọc trong bài này đối xứng tròn: $H$ chỉ phụ thuộc vào khoảng cách từ điểm $(u, v)$ tới tâm phổ đã dời tâm (4.6, tr.99):
-
-$$
-D(u, v) = \sqrt{(u - M/2)^2 + (v - N/2)^2}
-$$
-
-$D$ càng lớn, tần số càng cao, không kể hướng. Mỗi bộ lọc có một **tần số cắt** $D_0$, là ranh giới giữa vùng giữ và vùng bỏ.
-
-## Ba bộ lọc thông thấp
-
-**Lý tưởng** (4.5, tr.98): giữ nguyên mọi tần số trong hình tròn bán kính $D_0$, bỏ hẳn mọi tần số bên ngoài.
-
-$$
-H(u, v) = \begin{cases} 1 & D(u, v) \le D_0\\ 0 & D(u, v) > D_0 \end{cases}
-$$
-
-**Butterworth bậc $n$** (4.10, tr.103): chuyển từ 1 xuống 0 một cách mềm mại, bậc càng cao thì càng dốc.
-
-$$
-H(u, v) = \frac{1}{1 + [D(u, v)/D_0]^{2n}}
-$$
-
-**Gaussian** (4.12, tr.105): hình chuông, đặt $\sigma = D_0$.
-
-$$
-H(u, v) = e^{-D^2(u, v) / 2D_0^2}
-$$
-
-Tính tay vài giá trị với $D_0 = 30$ để thấy ba hình dạng khác nhau thế nào. Tại $D = D_0 = 30$, Butterworth cho $1/(1 + 1) = 0{,}5$ với mọi bậc, Gaussian cho $e^{-1/2} \approx 0{,}607$. Tại $D = 60$, Butterworth bậc 2 cho $1/(1 + 2^4) = 1/17 \approx 0{,}059$, Gaussian cho $e^{-2} \approx 0{,}135$:
-
-```output
-  D           :      0     15     30     60     90
-  Lý tưởng    :  1.000  1.000  1.000  0.000  0.000
-  Butterworth 1:  1.000  0.800  0.500  0.200  0.100
-  Butterworth 2:  1.000  0.941  0.500  0.059  0.012
-  Butterworth 5:  1.000  0.999  0.500  0.001  0.000
-  Gaussian    :  1.000  0.882  0.607  0.135  0.011
+```figure
+cols: 2
+/images/xla/fig/c4-fs-chart.png | Ảnh thử của bài Làm mượt trong miền tần số
+/images/xla/fig/c6-fe-gauss-abs-30.png | Sau lọc thông cao Gaussian, D0 = 30
+caption: Vùng phẳng thành đen, chỉ còn các đường viền. Ảnh phải hiển thị độ lớn của kết quả, giải thích ở mục "Ảnh ra có trung bình bằng 0".
 ```
 
-Butterworth bậc 5 đã gần như một bậc thang, tức gần với bộ lọc lý tưởng. Giáo trình nhận xét khi $n$ tiến ra vô cùng thì Butterworth trở thành lọc lý tưởng (tr.105).
+## Thông cao bằng 1 trừ thông thấp
 
-### Tính tay trên tín hiệu bốn mẫu
-
-Lấy lại $f = [1, 3, 5, 3]$ với $F = [12, -4, 0, -4]$ từ bài trước. Dùng Butterworth bậc 1, $D_0 = 1$, với khoảng cách $D(u) = \min(u, 4 - u)$:
-
-- $u = 0$: $D = 0$, $H = 1$.
-- $u = 1$ và $u = 3$: $D = 1$, $H = 1/(1 + 1) = 0{,}5$.
-- $u = 2$: $D = 2$, $H = 1/(1 + 4) = 0{,}2$.
-
-Nhân từng cặp: $G = [12, -2, 0, -2]$. Biến đổi ngược như bài trước: giá trị trung bình vẫn là 3, sóng $\cos$ có biên độ giảm từ 2 xuống 1, nên $g(x) = 3 - \cos(2\pi x/4)$:
-
-```output
-  g = [2.0, 3.0, 4.0, 3.0]
-```
-
-Tín hiệu bớt nhấp nhô đúng một nửa. Đó là làm mờ, nhìn từ phía tần số.
-
-### Chọn tần số cắt bằng tỷ lệ năng lượng
-
-Giáo trình gợi ý chọn $D_0$ sao cho hình tròn bán kính đó chứa $\alpha$ phần trăm tổng năng lượng (4.7)-(4.8), tr.99, với năng lượng là $P = \lvert F \rvert^2$:
-
-$$
-\alpha = 100 \cdot \frac{\sum_{D(u,v) \le D_0} P(u, v)}{\sum_{u,v} P(u, v)}
-$$
-
-Trên ảnh người quay phim:
-
-```output
-  D0 =  10: alpha = 97.13%
-  D0 =  30: alpha = 98.75%
-  D0 =  60: alpha = 99.52%
-  D0 = 100: alpha = 99.90%
-```
-
-Chỉ trong bán kính 10 đã có hơn 97% năng lượng, nhưng ảnh lọc với $D_0 = 10$ mờ tới mức khó nhận ra người. Phần năng lượng nhỏ bé ở ngoài lại là phần mắt cần để thấy chi tiết.
-
-## Bóng mờ của bộ lọc lý tưởng
-
-Thử bộ lọc lý tưởng trong mô phỏng với $D_0$ khoảng 20 đến 30. Ảnh không chỉ mờ mà còn có các **vân gợn** chạy song song với mỗi cạnh, như bóng ma của cạnh. Giáo trình gọi đó là bóng mờ (*ringing*, tr.101).
-
-Nguyên nhân nằm ở định lý tích chập. Bộ lọc lý tưởng cắt phổ đột ngột tại $D_0$, nên cửa sổ $h(x, y)$ tương ứng trong miền điểm ảnh có một đỉnh ở giữa và các vòng tròn đồng tâm xen kẽ dương âm xung quanh (Hình 4.11, tr.102). Trượt cửa sổ đó qua một cạnh, các vòng tròn in thành vân gợn. Butterworth và Gaussian chuyển mềm hơn nên vòng tròn yếu đi hoặc biến mất.
-
-Đo trên một ảnh bậc thang chỉ có hai mức 0 và 200, lọc với $D_0 = 20$:
-
-```output
-  Lý tưởng        : lớn nhất 218.16, nhỏ nhất -18.16
-  Butterworth n=2 : lớn nhất 206.71, nhỏ nhất  -6.71
-  Butterworth n=5 : lớn nhất 215.09, nhỏ nhất -15.09
-  Gaussian        : lớn nhất 200.00, nhỏ nhất  -0.00
-```
-
-Giá trị vọt lên trên 200 và xuống dưới 0 chính là vân gợn. Lọc lý tưởng vọt khoảng 18 mức mỗi phía, Butterworth bậc 2 còn khoảng 7, bậc 5 lại tăng lên 15 vì đã gần lý tưởng. Gaussian không vọt chút nào: biến đổi ngược của một hàm Gaussian vẫn là một Gaussian không âm (tr.107), nên ảnh ra luôn là trung bình có trọng số dương của ảnh vào. Giáo trình kết luận Butterworth bậc 2 là thỏa hiệp tốt giữa độ dốc và bóng mờ (tr.105), còn Gaussian được ưa dùng ở những nơi không chấp nhận được vân giả, ví dụ ảnh y tế.
-
-So với ảnh gốc, cùng $D_0 = 30$:
-
-```output
-  Lý tưởng        : RMSE so với ảnh gốc 16.57
-  Butterworth n=2 : RMSE so với ảnh gốc 14.72
-  Gaussian        : RMSE so với ảnh gốc 13.40
-```
-
-## Lọc thông cao
-
-Bộ lọc thông cao là phần bù của thông thấp (6.31, tr.189):
+Hàm lọc thông cao lấy từ hàm lọc thông thấp tương ứng (6.31):
 
 $$
 H_{HP}(u, v) = 1 - H_{LP}(u, v)
 $$
 
-Từ đó có ba dạng tương ứng: thông cao lý tưởng (6.32) cho 0 trong hình tròn và 1 bên ngoài, Butterworth (6.33) là $1/(1 + [D_0/D]^{2n})$, và Gaussian $1 - e^{-D^2/2D_0^2}$ (6.34). Vì $H_{HP}(0, 0) = 0$, thành phần một chiều bị xóa, nên ảnh ra có trung bình bằng 0, có cả giá trị âm lẫn dương:
+Chỗ nào thông thấp giữ, thông cao bỏ, và ngược lại. Với $D(u, v)$ là khoảng cách từ $(u, v)$ tới tâm phổ và $D_0$ là tần số cắt, ba bộ lọc của sách là:
 
-```output
-  Trung bình ảnh ra 0.0000, khoảng [-94.7, 126.9]
-```
-
-Vùng phẳng thành 0, chỉ còn lại cạnh và vân cỏ. Đây là cách tách cạnh trong miền tần số mà giáo trình trình bày ở mục 6.1.5; cách tách cạnh bằng cửa sổ đạo hàm nằm trong bài Tách cạnh. Thông cao lý tưởng cũng có bóng mờ như thông thấp lý tưởng (tr.190).
-
-## Xóa nhiễu tuần hoàn bằng lọc chặn dải
-
-Có loại nhiễu lặp lại đều như các sọc mảnh, thường do nhiễu điện khi thu ảnh. Trong miền điểm ảnh nó trải khắp ảnh nên rất khó lọc, nhưng trong miền tần số nó chỉ là **hai chấm sáng** đối xứng qua tâm. Bộ lọc chặn dải lý tưởng (4.48, tr.137) bỏ một vành khuyên bán kính $D_0$, độ rộng $W$:
+- **Lý tưởng** (6.32): $H = 0$ khi $D \le D_0$, $H = 1$ khi $D > D_0$.
+- **Butterworth bậc $n$** (6.33):
 
 $$
-H(u, v) = \begin{cases} 0 & D_0 - W/2 \le D(u, v) \le D_0 + W/2\\ 1 & \text{ngược lại} \end{cases}
+H(u, v) = \frac{1}{1 + [D_0/D(u, v)]^{2n}}
 $$
 
-Giáo trình cũng cho dạng Butterworth (4.49) và Gaussian (4.50). Cộng vào ảnh nhiễu $40\cos(2\pi(36x + 48y)/256)$: hai chấm nằm ở khoảng cách $\sqrt{36^2 + 48^2} = 60$ từ tâm. Đặt vành khuyên đúng chỗ đó:
+- **Gaussian** (6.34):
+
+$$
+H(u, v) = 1 - e^{-D^2(u, v)/2D_0^2}
+$$
+
+**Tính tay** với $D_0 = 40$, Butterworth bậc 2:
+
+- Tại $D = 20$: Butterworth cho $1/(1 + 2^4) = 1/17 \approx 0{,}059$; Gaussian cho $1 - e^{-400/3200} = 1 - e^{-0{,}125} \approx 0{,}118$.
+- Tại $D = 40 = D_0$: Butterworth cho đúng 0,5; Gaussian cho $1 - e^{-0{,}5} \approx 0{,}393$.
+- Tại $D = 80$: Butterworth cho $1/(1 + 0{,}5^4) = 16/17 \approx 0{,}941$; Gaussian cho $1 - e^{-2} \approx 0{,}865$.
+
+```snippet
+highpass
+```
 
 ```output
-  RMSE ảnh nhiễu: 28.28
-  Chặn dải D0 = 60, W = 6: RMSE 4.83
-  Thông thấp Gaussian D0 = 30: RMSE 13.95
+D0 = 40, Butterworth bậc 2
+D    lý tưởng  Butterworth  Gaussian
+0       0.000     0.000     0.000
+20      0.000     0.059     0.118
+40      0.000     0.500     0.393
+80      1.000     0.941     0.865
+đúng bằng 1 trừ thông thấp (6.31): True
 ```
 
-Sai số giảm từ 28,28 xuống 4,83. Lọc thông thấp cũng xóa được sọc nhiễu nhưng làm mờ cả ảnh, nên sai số còn gần gấp ba. Phần sai số còn lại của lọc chặn dải đến từ các tần số thật của ảnh nằm trên vành khuyên, bị xóa theo. Muốn đặt bộ lọc đúng chỗ, hãy nhìn vào phổ: chấm nhiễu nổi bật rất rõ.
-
-```sim
-freq-filter band=lowpass
+```figure
+/images/xla/fig/c6-fe-transfer.png | H theo khoảng cách tới tâm phổ, D0 = 20
+caption: Lý tưởng nhảy thẳng từ 0 lên 1 tại D0. Butterworth và Gaussian lên dần; Butterworth bằng 0,5 tại D0, Gaussian bằng 0,393.
 ```
 
-Vài điều nên thử:
+Butterworth là giải pháp trung gian giữa lý tưởng và Gaussian (tr.189): bậc $n$ càng cao, đường cong càng dốc và càng gần bộ lọc lý tưởng.
 
-1. Thông thấp lý tưởng, kéo $D_0$ từ 10 lên 60, để ý vân gợn quanh vai người và chân máy. Rồi đổi sang Gaussian cùng $D_0$.
-2. Butterworth, giữ $D_0 = 30$ và tăng bậc $n$ từ 1 lên 10: vân gợn xuất hiện dần.
-3. Chặn dải, kéo $D_0$ lệch khỏi 60 vài đơn vị: sọc nhiễu quay lại ngay.
+## Ảnh ra có trung bình bằng 0
 
-## Tự làm trên giấy
+Cả ba bộ lọc đều có $H(0, 0) = 0$. Mà $F(0, 0)$ là tổng mọi điểm ảnh, nên nhân với 0 thì tổng của ảnh ra bằng 0: **ảnh ra có trung bình bằng 0**, có điểm âm, có điểm dương.
 
-Các đáp án được kiểm tra bằng numpy.fft trong file ví dụ của bài.
+```snippet
+zero_mean
+```
 
-**Bài 1.** Tính giá trị của bộ lọc thông thấp Butterworth bậc 2 và Gaussian, cùng $D_0 = 30$, tại $D = 15$.
+```output
+ảnh vào: trung bình 113.05
+ảnh ra:  trung bình 0.00
+  nhỏ nhất -56.5, lớn nhất 93.0
+hàng 75, cột 37 đến 43:
+  vào: 100 100 100 200 200 200 200
+  ra:  -3 -13 -35 35 13 3 0
+```
+
+Cạnh trái của ô vuông nằm ở cột 40, nơi mức xám nhảy từ 100 lên 200. Kết quả âm ở phía tối, dương ở phía sáng, và về 0 khi đi xa cạnh vài điểm: vùng phẳng nào cũng thành 0, dù nó sáng hay tối. Có hai cách hiển thị một ảnh có giá trị âm:
+
+- **Có dấu**: cộng 128 cho mức 0 thành xám giữa; dương sáng hơn, âm tối hơn.
+- **Độ lớn**: lấy $\lvert g \rvert$, vùng phẳng thành đen, cạnh thành trắng.
+
+Trong các hình kết quả ở tr.191-193, vùng phẳng đều đen và cạnh sáng; sách không nói đã đổi kết quả thành ảnh theo cách nào.
+
+```figure
+cols: 2
+/images/xla/fig/c6-fe-gauss-30.png | Có dấu: xám là 0
+/images/xla/fig/c6-fe-gauss-abs-30.png | Độ lớn, nhân 2,5
+caption: Cùng một kết quả lọc Gaussian, D0 = 30. Ảnh trái cho thấy mỗi cạnh có một viền tối và một viền sáng; ảnh phải chỉ cho biết chỗ nào có cạnh.
+```
+
+## Vân gợn của bộ lọc lý tưởng
+
+Vì $H_{HP} = 1 - H_{LP}$, ảnh ra của lọc thông cao đúng bằng ảnh vào trừ ảnh ra của lọc thông thấp tương ứng. Vậy bộ lọc thông cao lý tưởng có cùng hiện tượng **bóng mờ** (vân gợn, ringing) như bộ lọc thông thấp lý tưởng (tr.190): những đường lặp lại song song với cạnh.
+
+```snippet
+ringing
+```
+
+```output
+lý tưởng: gợn trong ô vuông 16.9
+  hàng 75, cột 28-39:
+  -1 -4 -5 -4 0 5 9 10 7 -3 -19 -38
+Butterworth: gợn trong ô vuông 5.4
+  hàng 75, cột 28-39:
+  0 0 0 0 1 2 3 3 2 -3 -16 -37
+Gaussian: gợn trong ô vuông 0.0
+  hàng 75, cột 28-39:
+  0 0 0 0 0 0 0 0 0 -3 -13 -35
+```
+
+Ba bộ lọc cùng $D_0 = 30$ cho phản ứng gần như nhau ngay tại cạnh: từ $-35$ đến $-38$ ở cột 39. Khác nhau ở chỗ cách xa cạnh: bộ lọc lý tưởng còn dao động, lên tới 10 ở cột 35 rồi xuống $-5$ ở cột 30, và bên trong ô vuông, cách mép từ 5 điểm trở lên, vẫn còn gợn tới 16,9 mức. Butterworth gợn nhỏ hơn ba lần; Gaussian không gợn.
+
+```figure
+/images/xla/fig/c6-fe-row.png | Hàng 75 sau ba bộ lọc thông cao, D0 = 30
+caption: Cả ba cùng một nhịp âm rồi dương tại cạnh. Chỉ đường lý tưởng (nét đứt) còn dao động hai bên.
+```
+
+```figure
+cols: 3
+/images/xla/fig/c6-fe-zoom-ideal.png | Lý tưởng
+/images/xla/fig/c6-fe-zoom-butter.png | Butterworth bậc 2
+/images/xla/fig/c6-fe-zoom-gauss.png | Gaussian
+caption: Góc trên trái ảnh thử, phóng 2 lần, hiển thị có dấu với độ lợi 2. Bộ lọc lý tưởng phủ cả ô vuông bằng một lưới vân.
+```
+
+## Bộ lọc trong miền điểm ảnh
+
+Nhân với $H$ trong miền tần số tương đương với trượt cửa sổ $h$, biến đổi ngược của $H$, trong miền điểm ảnh. Với thông cao, $h_{HP} = \delta - h_{LP}$: một xung ở tâm trừ đi cửa sổ làm mờ của bộ lọc thông thấp. Nói cách khác, lọc thông cao là **lấy ảnh trừ đi bản mờ của chính nó**, nên chỉ còn lại phần thay đổi nhanh.
+
+```snippet
+spatial
+```
+
+```output
+lý tưởng: h tâm 0.9952
+  ngoài tâm: dương/âm = 0.152
+Butterworth: h tâm 0.9925
+  ngoài tâm: dương/âm = 0.015
+Gaussian: h tâm 0.9904
+  ngoài tâm: dương/âm = 0.000
+```
+
+Ngoài điểm ở tâm, $h$ của Gaussian chỉ có giá trị âm. Của bộ lọc lý tưởng thì có cả những vòng dương: giá trị dương lớn nhất bằng 15,2% độ lớn của giá trị âm lớn nhất. Chính các vòng này in ra thành vân gợn. Hình 6.8 (tr.189) vẽ ba cửa sổ này trong miền điểm ảnh.
+
+```figure
+/images/xla/fig/c6-fe-spatial.png | Một hàng của h qua tâm, D0 = 10, chia cho giá trị âm lớn nhất
+caption: Bỏ điểm ở tâm. Đường lý tưởng (nét đứt) vượt lên trên 0 quanh x = ±20, hai đường kia gần như không.
+```
+
+## Chọn tần số cắt
+
+Sách thử với $D_0$ từ 50 đến 125 trên ảnh $512 \times 512$ (Hình 6.9-6.11): $D_0$ càng lớn, bộ lọc bỏ càng nhiều tần số, và chỉ những chi tiết càng nhỏ mới còn lại. Đo trên ảnh thử $256 \times 256$ với bộ lọc Gaussian:
+
+```snippet
+cutoff
+```
+
+```output
+Gaussian, trung bình |g| từng vùng
+D0   cạnh  sọc mảnh  sọc rộng  chấm
+10    40.4     48.7     44.6     23.0
+30    24.1     38.1     18.5     15.4
+60    10.9     18.1      7.7      7.6
+```
+
+Khi $D_0$ tăng từ 10 lên 60, vùng sọc rộng giảm gần 6 lần (44,6 xuống 7,7), còn vùng sọc mảnh chỉ giảm chưa tới 3 lần (48,7 xuống 18,1). Cạnh ô vuông vẫn còn nhưng mảnh và yếu dần.
+
+```figure
+cols: 3
+/images/xla/fig/c6-fe-gauss-abs-10.png | D0 = 10
+/images/xla/fig/c6-fe-gauss-abs-30.png | D0 = 30
+/images/xla/fig/c6-fe-gauss-abs-60.png | D0 = 60
+caption: Lọc thông cao Gaussian, hiển thị độ lớn nhân 2,5. D0 = 10 còn giữ cả dải sáng dày quanh các ô vuông; D0 = 60 chỉ còn nét mảnh.
+```
+
+> [!note] So sánh D0 với sách
+> Tần số cắt đo bằng số chu kỳ trên cả ảnh, nên cùng một $D_0$ có nghĩa khác nhau trên ảnh khác cỡ. $D_0 = 30$ trên ảnh 256 điểm tương ứng $D_0 = 60$ trên ảnh 512 điểm: cả hai đều cắt ở chu kỳ khoảng 8,5 điểm ảnh.
+
+## Trên ảnh chụp
+
+```figure
+cols: 3
+/images/xla/fig/c6-fe-cam.png | Ảnh camera
+/images/xla/fig/c6-fe-cam-ideal.png | Lý tưởng, D0 = 20
+/images/xla/fig/c6-fe-cam-gauss.png | Gaussian, D0 = 20
+caption: Hiển thị độ lớn nhân 3. Bộ lọc lý tưởng để lại những đường lặp song song quanh người và chân máy, nhất là trên nền trời phẳng; Gaussian cho đường viền sạch hơn.
+```
+
+Sách nhận xét bộ lọc Gaussian cho kết quả mịn hơn hai bộ lọc kia và, do tiện cài đặt, được dùng nhiều trong thực tế (tr.193). Các bộ tách cạnh trong miền điểm ảnh, như Laplace trong bài [Toán tử la bàn và Laplace](/#/lesson/xla-41), cũng là những bộ lọc thông cao: chúng cho 0 trên vùng phẳng và phản ứng mạnh nơi mức xám đổi nhanh.
+
+> [!book] Đối chiếu giáo trình
+> Tr.193 viết "Hình 6.11 minh họa bộ lọc thông cao Gaussian với bậc 3". Công thức (6.34) của bộ lọc Gaussian không có bậc; "bậc 3" là tham số của Butterworth ở Hình 6.10. Hình 6.11 chỉ phụ thuộc $D_0$ (50, 68 và 102).
+
+## Tự kiểm tra
+
+Đáp án được kiểm bằng file ví dụ của bài (snippet `exercise`).
+
+**Câu 1.** Bộ lọc thông cao Butterworth bậc 1, $D_0 = 20$. Tính $H$ tại $D = 10$, $20$ và $40$.
+
+> [!hint] Gợi ý
+> Với $n = 1$, $H = 1/(1 + (D_0/D)^2)$.
 
 > [!solution] Lời giải
-> Butterworth: $D/D_0 = 0{,}5$, lũy thừa $2n = 4$ được $0{,}0625$, nên $H = 1/1{,}0625 \approx 0{,}941$.
+> $D = 10$: $1/(1 + 4) = 0{,}2$. $D = 20$: $1/2 = 0{,}5$. $D = 40$: $1/(1 + 0{,}25) = 0{,}8$.
 >
-> Gaussian: $D^2/2D_0^2 = 225/1800 = 0{,}125$, nên $H = e^{-0{,}125} \approx 0{,}882$.
+> ```output
+> câu 1: 0.20 0.50 0.80
+> ```
 
-**Bài 2.** Bộ lọc thông cao Gaussian với $D_0 = 30$ cho giá trị bao nhiêu tại $D = 30$ và $D = 60$?
+**Câu 2.** Bộ lọc thông cao Gaussian, $D_0 = 30$. Tính $H(30)$. Từ khoảng cách nào trở đi thì $H \ge 0{,}9$?
+
+> [!hint] Gợi ý
+> Giải $1 - e^{-D^2/1800} = 0{,}9$, tức $e^{-D^2/1800} = 0{,}1$.
 
 > [!solution] Lời giải
-> $H_{HP} = 1 - H_{LP}$. Tại $D = 30$: $1 - 0{,}607 = 0{,}393$. Tại $D = 60$: $1 - 0{,}135 = 0{,}865$. Tần số càng cao càng được giữ nhiều.
-
-**Bài 3.** Tín hiệu $f = [1, 3, 5, 3]$, $F = [12, -4, 0, -4]$. Lọc với thông thấp lý tưởng $D_0 = 0$ (chỉ giữ $u = 0$). Kết quả là gì? Lọc với thông cao lý tưởng $D_0 = 0$ thì sao?
-
-> [!solution] Lời giải
-> Thông thấp chỉ giữ $F(0) = 12$, biến đổi ngược được $12/4 = 3$ ở mọi mẫu: $[3, 3, 3, 3]$, tức giá trị trung bình.
+> $H(30) = 1 - e^{-0{,}5} \approx 0{,}393$. Từ $D^2/1800 = \ln 10$ ta có $D = \sqrt{1800 \ln 10} \approx 64{,}4$: cần đi xa hơn hai lần $D_0$ thì bộ lọc mới giữ được 90%.
 >
-> Thông cao bỏ $F(0)$, giữ phần còn lại, nên kết quả là $f$ trừ trung bình: $[-2, 0, 2, 0]$. Cộng hai kết quả lại được đúng $f$, vì $H_{LP} + H_{HP} = 1$.
+> ```output
+> câu 2: H(30) = 0.393
+>   H = 0,9 tại D = 64.4
+> ```
 
-**Bài 4.** Ảnh 512 × 512 bị nhiễu sọc mà trên phổ (đã dời tâm) có hai chấm ở $(256 \pm 30, 256 \pm 40)$. Chọn $D_0$ cho bộ lọc chặn dải.
+**Câu 3.** Dãy $f = [1, 3, 5, 3]$. Tính biến đổi Fourier rời rạc $F(u)$, rồi lọc thông cao lý tưởng bỏ riêng $u = 0$, giữ mọi $u$ khác, và biến đổi ngược.
+
+> [!hint] Gợi ý
+> $F(u) = \sum_x f(x)\, e^{-2\pi i u x/4}$; với $N = 4$, các lũy thừa chỉ là $1, -i, -1, i$. Bỏ $u = 0$ là bỏ phần trung bình.
 
 > [!solution] Lời giải
-> Khoảng cách từ chấm tới tâm là $\sqrt{30^2 + 40^2} = 50$, nên đặt $D_0 = 50$ với $W$ nhỏ, vài đơn vị. $W$ càng lớn càng chắc xóa hết nhiễu nhưng càng mất nhiều tần số thật của ảnh.
+> $F(0) = 12$, $F(1) = 1 - 3i - 5 + 3i = -4$, $F(2) = 1 - 3 + 5 - 3 = 0$, $F(3) = -4$. Bỏ $F(0)$ là trừ đi trung bình $12/4 = 3$, được $[-2, 0, 2, 0]$: tổng bằng 0, đúng như mục "Ảnh ra có trung bình bằng 0".
+>
+> ```output
+> câu 3: F = 12 -4 0 -4
+>   bỏ u = 0: -2 0 2 0
+> ```
+
+**Câu 4** (hỏi miệng). Vì sao bộ lọc thông cao lý tưởng tạo vân gợn còn Gaussian thì không? Nếu cần tách cạnh sạch, bạn chọn bộ lọc nào?
+
+> [!solution] Lời giải
+> Bộ lọc lý tưởng cắt phổ đột ngột tại $D_0$, nên cửa sổ $h$ tương ứng trong miền điểm ảnh có những vòng dương âm xen kẽ; trượt cửa sổ đó qua cạnh in ra các vòng thành vân. $H$ của Gaussian thay đổi trơn, $h$ của nó ngoài tâm chỉ có giá trị âm, nên không có vân. Chọn Gaussian, hoặc Butterworth bậc thấp: gợn rất ít và sườn dốc hơn Gaussian một chút.
+
+**Câu 5** (hỏi miệng). Ảnh ra của lọc thông cao có giá trị âm. Có những cách hiển thị nào, và mỗi cách cho biết điều gì?
+
+> [!solution] Lời giải
+> Hiển thị có dấu (cộng 128): thấy được phía nào của cạnh tối, phía nào sáng. Hiển thị độ lớn $\lvert g \rvert$: chỉ thấy chỗ nào có cạnh, vùng phẳng đen. Không được cắt bỏ phần âm rồi hiển thị như ảnh thường, vì sẽ mất một nửa thông tin về cạnh.
+
+> [!sources]
+> - Lê Thanh Hà, Giáo trình Xử lý ảnh: mục 6.1.5, tr.188-193; công thức (6.31)-(6.34); Hình 6.8-6.11.
+> - NumPy, `numpy.fft.fft2`, `numpy.fft.fftshift`.
+> - Ảnh camera: Lav Varshney, CC0 (xem `public/images/xla/samples/LICENSES.md`). Ảnh thử do chúng tôi tạo bằng mã.
