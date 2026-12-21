@@ -287,7 +287,7 @@ Nhiễu xung thì khác: không cần trung bình hay phương sai, chỉ cần 
 **Câu 2.** Một vùng tối của ảnh độ sâu được biết là nhiễu Rayleigh. Đo được $\bar z = 30$ và $\sigma^2 = 100$. Tìm $a$ và $b$.
 
 > [!solution] Lời giải
-> $b = 4 \cdot 100/(4 - \pi) = 400/0{,}8584 \approx 465{,}98$. Rồi $a = 30 - \sqrt{\pi \cdot 465{,}98/4} = 30 - \sqrt{365{,}98} \approx 30 - 19{,}13 = 10{,}87$.
+> $b = 4 \cdot 100/(4 - \pi)$, tức $b = 400/0{,}8584 \approx 465{,}98$. Rồi $a = 30 - \sqrt{\pi \cdot 465{,}98/4} = 30 - \sqrt{365{,}98} \approx 30 - 19{,}13 = 10{,}87$.
 >
 > ```output
 > câu 2: b = 465.98, a = 10.87

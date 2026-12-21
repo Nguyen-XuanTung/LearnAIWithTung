@@ -95,7 +95,8 @@ interface HastNode {
   children?: HastNode[];
 }
 
-const TRAILING_PUNCT_RE = /^[.,;:!?)\]]+/;
+/** Text right after a formula that must stay on its line: punctuation and closing quotes. */
+const TRAILING_PUNCT_RE = /^[.,;:!?)\]"\u201d]+/;
 
 function isInlineKatex(node: HastNode | undefined): boolean {
   const cls = node?.type === 'element' ? node.properties?.className : undefined;
