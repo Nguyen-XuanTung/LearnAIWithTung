@@ -1,0 +1,69 @@
+{
+  "id": "app-09",
+  "slug": "mcp",
+  "course": "llm-apps",
+  "order": 9,
+  "part": "Đưa dữ liệu vào",
+  "title": "MCP",
+  "englishTitle": "Model Context Protocol",
+  "difficulty": "beginner",
+  "estimatedMinutes": 5,
+  "prerequisites": [],
+  "tags": [
+    "mcp",
+    "tools",
+    "protocol"
+  ],
+  "sources": [
+    "mcp-spec",
+    "anthropic-tool-use",
+    "owasp-llm-2025"
+  ],
+  "libraries": [],
+  "objectives": [
+    "Giải thích bài toán MCP giải bằng phép tính nhân và cộng.",
+    "Phân biệt ứng dụng chủ, máy chủ MCP và vai trò của mô hình.",
+    "Biết các rủi ro khi cài một máy chủ MCP."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "lede": "Viết kết nối tới một dịch vụ một lần, ứng dụng AI nào hỗ trợ MCP cũng dùng được.",
+  "format": "lecture",
+  "body": "Bạn muốn trợ lý lập trình đọc được issue trên GitHub, tra được cơ sở dữ liệu của dự án, xem được lịch học trên hệ thống của trường. Mỗi thứ là một công cụ. Nếu mỗi ứng dụng AI phải tự viết code kết nối với từng dịch vụ, số việc phải làm nhân lên rất nhanh. **MCP** (Model Context Protocol) là một giao thức chung để giải bài toán đó: viết kết nối một lần, ứng dụng nào hỗ trợ MCP cũng dùng được.\n\n## Bài toán nhân\n\nTính tay: 5 ứng dụng AI, 8 dịch vụ. Nếu mỗi cặp cần một đoạn code kết nối riêng, có $5 \\times 8 = 40$ đoạn. Với một giao thức chung, mỗi ứng dụng hỗ trợ giao thức một lần, mỗi dịch vụ có một máy chủ MCP: $5 + 8 = 13$ phần. Giống như cổng USB: nhà sản xuất chuột không cần viết riêng cho từng hãng máy tính.\n\n## Ba vai\n\n```sequence\nactors: Mô hình, Ứng dụng chủ, Máy chủ MCP, Dịch vụ\nỨng dụng chủ -> Máy chủ MCP: có những công cụ nào?\nMáy chủ MCP --> Ứng dụng chủ: danh sách công cụ kèm schema\nỨng dụng chủ -> Mô hình: câu hỏi và mô tả công cụ\nMô hình --> Ứng dụng chủ: muốn gọi một công cụ\nỨng dụng chủ -> Máy chủ MCP: gọi công cụ\nMáy chủ MCP -> Dịch vụ: lệnh thật\nDịch vụ --> Máy chủ MCP: dữ liệu\nMáy chủ MCP --> Ứng dụng chủ: kết quả\n```\n\n- **Ứng dụng chủ** (host): ứng dụng bạn dùng, như Claude Code, Codex CLI, Gemini CLI hay một trình soạn thảo code. Bên trong nó có các client, mỗi client giữ kết nối tới một máy chủ.\n- **Máy chủ MCP** (server): một chương trình nhỏ cung cấp khả năng cho ứng dụng chủ. Có thể chạy ngay trên máy bạn, giao tiếp qua đầu vào và đầu ra chuẩn (stdio), hoặc chạy từ xa qua HTTP.\n- **Mô hình** không nói chuyện trực tiếp với máy chủ MCP. Nó vẫn dùng [Tool calling](/#/lesson/app-05) như bình thường. MCP chuẩn hóa cách ứng dụng chủ *tìm ra* và *gọi* công cụ, không thay thế tool calling.\n\nMáy chủ MCP cung cấp ba loại thứ chính: **công cụ** (tools) để mô hình gọi, **tài nguyên** (resources) là dữ liệu để đọc như file hay bản ghi, và **mẫu prompt** (prompts) dựng sẵn cho người dùng chọn.\n\n## Khai báo trông như thế nào\n\nNhiều ứng dụng chủ đọc một file cấu hình liệt kê các máy chủ. Ví dụ với một máy chủ giả định chạy trên máy:\n\n```json\n{\n  \"mcpServers\": {\n    \"lich-hoc\": {\n      \"command\": \"python\",\n      \"args\": [\"may_chu_lich_hoc.py\"]\n    }\n  }\n}\n```\n\nTên file và vị trí tùy ứng dụng, xem tài liệu của ứng dụng bạn dùng.\n\n## Cài máy chủ MCP là trao quyền\n\n- **Máy chủ chạy với quyền của bạn.** Một máy chủ chạy trên máy có thể đọc file, gọi mạng như mọi chương trình khác. Chỉ cài máy chủ từ nguồn bạn tin, như khi cài một thư viện.\n- **Mô tả công cụ đi thẳng vào context.** Một máy chủ độc hại có thể giấu chỉ dẫn trong mô tả công cụ hoặc trong dữ liệu trả về. Xem [Prompt injection và quyền công cụ](/#/lesson/app-14).\n- **Ít công cụ hơn thì tốt hơn.** Mỗi công cụ bật lên chiếm token và thêm một lựa chọn cho mô hình. Chỉ bật những máy chủ cần cho việc đang làm.\n\n## Tự kiểm tra\n\n**1.** Với 3 ứng dụng AI và 12 dịch vụ, tính số phần kết nối cần viết khi không có và khi có giao thức chung.\n\n> [!solution] Lời giải\n> Không có giao thức chung: $3 \\times 12 = 36$ đoạn kết nối. Có MCP: $3 + 12 = 15$ phần.\n\n**2.** Bạn tìm thấy trên mạng một máy chủ MCP \"đọc mọi email và tự trả lời\". Trước khi cài, bạn kiểm tra gì?\n\n> [!solution] Lời giải\n> Ai viết, mã nguồn có công khai không, nó cần quyền gì với hộp thư, dữ liệu có gửi đi đâu không, có cho phép duyệt trước khi gửi email không. Máy chủ này vừa đọc dữ liệu riêng tư, vừa nhận nội dung không tin cậy từ email lạ, vừa gửi được ra ngoài: đủ ba yếu tố nguy hiểm trong bài [Prompt injection và bộ ba nguy hiểm](/#/lesson/hns-12).\n\n> [!sources]\n> - Model Context Protocol, [Đặc tả và tài liệu](https://modelcontextprotocol.io/), trực tuyến.\n> - Anthropic, [Tool use with Claude](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview), tài liệu trực tuyến.\n> - OWASP, [Top 10 for LLM Applications 2025](https://genai.owasp.org/llm-top-10/).",
+  "extra": "",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Bài toán nhân",
+      "id": "bai-toan-nhan"
+    },
+    {
+      "level": 2,
+      "text": "Ba vai",
+      "id": "ba-vai"
+    },
+    {
+      "level": 2,
+      "text": "Khai báo trông như thế nào",
+      "id": "khai-bao-trong-nhu-the-nao"
+    },
+    {
+      "level": 2,
+      "text": "Cài máy chủ MCP là trao quyền",
+      "id": "cai-may-chu-mcp-la-trao-quyen"
+    },
+    {
+      "level": 2,
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    }
+  ],
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
+  "quizzes": [],
+  "exercises": [],
+  "hasPython": false,
+  "hasNotebook": false,
+  "hasSolution": false
+}

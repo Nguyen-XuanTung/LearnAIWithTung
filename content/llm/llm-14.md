@@ -31,7 +31,7 @@ Với sinh viên, hệ quả rất thực tế: hỏi "lời giải của mình 
 - Con số cuối cùng trong báo cáo tài chính, khi không có bước tính lại bằng code.
 - Trích dẫn trong bài viết học thuật, khi chưa tự mở từng nguồn ra kiểm tra.
 
-Phần lớn các giới hạn trên không phải lý do để không dùng LLM, mà là lý do để có phần mềm bao quanh tốt. Khóa [Kỹ thuật ứng dụng LLM](/#/lesson/app-01) và khóa [Agent Harness](/#/lesson/hns-01) đi vào cách làm điều đó.
+Phần lớn các giới hạn trên không phải lý do để không dùng LLM, mà là lý do để có phần mềm bao quanh tốt. Khóa Xây ứng dụng với LLM, bắt đầu từ bài [Gọi mô hình qua API](/#/lesson/app-01), và khóa Agent Harness, bắt đầu từ bài [Model, agent, harness và những thứ hay bị gọi lẫn](/#/lesson/hns-01), đi vào cách làm điều đó.
 
 ## Tự kiểm tra
 

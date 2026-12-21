@@ -1,0 +1,63 @@
+{
+  "id": "app-12",
+  "slug": "model-routing",
+  "course": "llm-apps",
+  "order": 12,
+  "part": "Chạy thật",
+  "title": "Model routing",
+  "englishTitle": "Model Routing",
+  "difficulty": "beginner",
+  "estimatedMinutes": 5,
+  "prerequisites": [],
+  "tags": [
+    "routing",
+    "cost",
+    "fallback"
+  ],
+  "sources": [
+    "ong-2024-routellm",
+    "anthropic-agents-2024"
+  ],
+  "libraries": [],
+  "objectives": [
+    "Tính tay số tiền tiết kiệm khi định tuyến.",
+    "So sánh ba cách định tuyến: quy tắc, bộ phân loại, bậc thang.",
+    "Biết rủi ro của định tuyến sai."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "lede": "Câu dễ cho mô hình nhỏ, câu khó cho mô hình lớn: chọn mô hình cho từng yêu cầu.",
+  "format": "lecture",
+  "body": "Phần lớn câu hỏi gửi tới chatbot học vụ là câu dễ: \"thư viện chủ nhật có mở không\". Một số ít là câu khó: \"em học song ngành, rớt một môn chung của hai ngành, thì tính điểm ngành nào?\". Dùng mô hình lớn nhất cho mọi câu là trả giá cao cho những câu không cần. **Model routing** là chọn mô hình cho từng yêu cầu: câu dễ cho mô hình nhỏ, rẻ, nhanh; câu khó cho mô hình lớn.\n\n## Tính tay số tiền tiết kiệm\n\nGiá giả định: mô hình lớn 3 USD vào và 15 USD ra mỗi triệu token, mô hình nhỏ 0,25 USD vào và 1,25 USD ra. Mỗi yêu cầu 1.000 token vào, 200 token ra.\n\n- Mô hình lớn: $0{,}003 + 0{,}003 = 0{,}006$ USD mỗi yêu cầu.\n- Mô hình nhỏ: $0{,}00025 + 0{,}00025 = 0{,}0005$ USD mỗi yêu cầu.\n\nVới 10.000 yêu cầu mỗi ngày, dùng toàn mô hình lớn hết 60 USD. Chuyển 70% sang mô hình nhỏ: $7.000 \\times 0{,}0005 + 3.000 \\times 0{,}006 = 3{,}5 + 18 = 21{,}5$ USD. Giảm khoảng 64%, chưa tính chi phí của chính bộ định tuyến.\n\n## Ba cách định tuyến\n\n**Theo quy tắc.** Code quyết định dựa trên loại việc: phân loại email dùng mô hình nhỏ, viết phản hồi khiếu nại dùng mô hình lớn. Đơn giản, dễ hiểu, nhưng không nhìn vào độ khó của từng câu.\n\n**Bằng một bộ phân loại.** Một mô hình nhỏ, hoặc một bộ phân loại huấn luyện riêng, đọc câu hỏi và đoán nên gửi cho mô hình nào. RouteLLM (Ong và cộng sự, 2024) học bộ định tuyến từ dữ liệu người dùng so sánh câu trả lời của các mô hình, và báo cáo tiết kiệm hơn 2 lần chi phí trong một số trường hợp mà chất lượng không giảm đáng kể.\n\n**Theo bậc thang.** Thử mô hình nhỏ trước, kiểm tra kết quả, không đạt thì chuyển lên mô hình lớn. Cần một cách kiểm tra đáng tin: JSON đúng schema, code chạy qua test, câu trả lời có trích dẫn thật. Câu nào phải lên mô hình lớn thì tốn cả hai lần gọi.\n\n## Định tuyến để chạy bền\n\nRouting không chỉ để tiết kiệm. Khi nhà cung cấp chính bị lỗi hoặc quá tải, chuyển sang một mô hình dự phòng giúp ứng dụng không chết hẳn. Nhưng mô hình dự phòng cũng phải được thử trên bộ đánh giá: cùng một prompt có thể cho kết quả khác nhau đáng kể trên hai mô hình.\n\n> [!warn] Cần lưu ý\n> - Định tuyến sai một câu khó sang mô hình nhỏ là trả lời sai, và người dùng không biết vì sao lúc này tốt lúc kia tệ.\n> - Mỗi nhánh cần được đánh giá riêng. Tỉ lệ đúng trung bình cao có thể che một nhánh rất tệ.\n> - Prompt viết cho mô hình này chưa chắc hợp với mô hình kia.\n\n## Tự kiểm tra\n\n**1.** Với số liệu trong bài, nếu chỉ chuyển được 40% yêu cầu sang mô hình nhỏ, chi phí mỗi ngày là bao nhiêu?\n\n> [!solution] Lời giải\n> $4.000 \\times 0{,}0005 + 6.000 \\times 0{,}006 = 2 + 36 = 38$ USD, giảm khoảng 37% so với 60 USD.\n\n**2.** Theo cách bậc thang, 70% yêu cầu đạt ngay ở mô hình nhỏ, 30% phải lên mô hình lớn. Tính chi phí mỗi ngày cho 10.000 yêu cầu, và so với định tuyến bằng bộ phân loại hoàn hảo ở phần tính tay.\n\n> [!solution] Lời giải\n> Mọi yêu cầu đều qua mô hình nhỏ: $10.000 \\times 0{,}0005 = 5$ USD. 3.000 yêu cầu lên mô hình lớn: $3.000 \\times 0{,}006 = 18$ USD. Tổng 23 USD, đắt hơn 21,5 USD một chút vì các câu khó tốn cả hai lần gọi, đổi lại không cần bộ phân loại và có bước kiểm tra kết quả.\n\n> [!sources]\n> - Ong và cộng sự, [RouteLLM: Learning to Route LLMs with Preference Data](https://arxiv.org/abs/2406.18665), 2024.\n> - Anthropic, [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), 12/2024, phần về định tuyến (routing).",
+  "extra": "",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Tính tay số tiền tiết kiệm",
+      "id": "tinh-tay-so-tien-tiet-kiem"
+    },
+    {
+      "level": 2,
+      "text": "Ba cách định tuyến",
+      "id": "ba-cach-dinh-tuyen"
+    },
+    {
+      "level": 2,
+      "text": "Định tuyến để chạy bền",
+      "id": "dinh-tuyen-de-chay-ben"
+    },
+    {
+      "level": 2,
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    }
+  ],
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
+  "quizzes": [],
+  "exercises": [],
+  "hasPython": false,
+  "hasNotebook": false,
+  "hasSolution": false
+}

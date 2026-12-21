@@ -1,0 +1,70 @@
+{
+  "id": "app-07",
+  "slug": "embedding-va-tim-kiem-vector",
+  "course": "llm-apps",
+  "order": 7,
+  "part": "Đưa dữ liệu vào",
+  "title": "Embedding và tìm kiếm vector",
+  "englishTitle": "Embeddings and Vector Search",
+  "difficulty": "beginner",
+  "estimatedMinutes": 6,
+  "prerequisites": [],
+  "tags": [
+    "embedding",
+    "vector-search",
+    "hybrid-search",
+    "chunking"
+  ],
+  "sources": [
+    "sentence-transformers-docs",
+    "faiss-docs",
+    "mikolov-2013"
+  ],
+  "libraries": [],
+  "objectives": [
+    "Mô tả hai giai đoạn nạp và tìm của tìm kiếm vector.",
+    "Chọn cách cắt tài liệu và tính bộ nhớ cho chỉ mục.",
+    "Biết khi nào tìm theo từ khóa tốt hơn và vì sao dùng tìm kiếm lai."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "lede": "Biến ý tưởng embedding thành một hệ thống tìm kiếm thật trong hàng nghìn đoạn tài liệu.",
+  "format": "lecture",
+  "body": "Bài [Embedding](/#/lesson/llm-04) cho thấy những câu cùng nghĩa có vector gần nhau. Bài này biến ý tưởng đó thành một hệ thống tìm kiếm thật: làm sao tìm nhanh trong hàng nghìn đoạn tài liệu, cắt tài liệu thế nào, và khi nào tìm theo từ khóa lại tốt hơn.\n\n## Hai giai đoạn\n\n```pipeline\nCắt tài liệu | thành các đoạn vài trăm token\nTính embedding | mỗi đoạn thành một vector\n*Lưu chỉ mục | vector cùng nội dung và thông tin đi kèm\nTìm | vector của câu hỏi, lấy các đoạn gần nhất\ncaption: Ba bước đầu làm một lần khi nạp tài liệu. Bước cuối chạy cho mỗi câu hỏi.\n```\n\nMột quy tắc quan trọng: câu hỏi và tài liệu phải dùng **cùng một mô hình embedding**. Vector từ hai mô hình khác nhau không so được với nhau.\n\n## Cắt tài liệu\n\nCả cuốn quy chế thành một vector thì mất chi tiết. Mỗi câu một vector thì mất ngữ cảnh. Thường người ta cắt thành đoạn vài trăm token, và cho các đoạn gối lên nhau một chút để một ý không bị chặt đôi.\n\nCắt theo cấu trúc tài liệu thường tốt hơn cắt theo số token: mỗi điều khoản của quy chế là một đoạn, kèm tên chương và tên điều ở đầu đoạn. Như vậy đoạn \"Mỗi học phần được thi lại tối đa một lần\" vẫn biết nó thuộc điều nào.\n\n## Lưu và tìm nhanh\n\nTính tay: 10.000 đoạn, mỗi vector 768 số, mỗi số 4 byte.\n\n$$10.000 \\times 768 \\times 4 = 30.720.000 \\text{ byte} \\approx 30{,}7 \\text{ MB}$$\n\nVừa trong bộ nhớ một máy bình thường. Mỗi câu hỏi so cosine với 10.000 vector, máy tính làm trong chớp mắt. Với hàng triệu hay hàng tỉ đoạn, so từng cái trở nên chậm. Các thư viện như FAISS dùng chỉ mục **tìm gần đúng** (approximate nearest neighbor): chấp nhận đôi khi bỏ sót một kết quả gần nhất để tìm nhanh hơn rất nhiều lần.\n\n## Từ khóa vẫn có chỗ đứng\n\n| Câu hỏi | Tìm theo từ khóa | Tìm theo vector |\n|---|---|---|\n| \"Rớt môn thì làm sao?\" | không thấy, vì tài liệu viết \"điểm dưới 4,0\", \"thi lại\" | có khả năng tìm được đoạn về thi lại nhờ gần nghĩa |\n| \"Học phần INT3401 mấy tín chỉ?\" | tìm đúng mã học phần | dễ trả về học phần khác có mô tả giống |\n| \"Hạn nộp học phí kỳ 2\" | khớp \"học phí\", không phân biệt được kỳ | hai đoạn kỳ 1 và kỳ 2 gần như trùng vector |\n\nVì vậy nhiều hệ thống dùng **tìm kiếm lai** (hybrid): chạy cả hai cách rồi gộp kết quả. Thêm **bộ lọc theo thông tin đi kèm**, như năm học, khoa, loại văn bản, để loại các đoạn chắc chắn không liên quan trước khi so.\n\n## Tự kiểm tra\n\n**1.** Một hệ thống có 200.000 đoạn, vector 1.536 số, mỗi số 4 byte. Cần bao nhiêu bộ nhớ cho các vector?\n\n> [!solution] Lời giải\n> $200.000 \\times 1.536 \\times 4 = 1.228.800.000$ byte, khoảng 1,2 GB, chưa kể nội dung đoạn và chỉ mục.\n\n**2.** Nhóm bạn đổi sang mô hình embedding mới tốt hơn, nhưng chỉ tính lại vector cho câu hỏi, giữ nguyên vector tài liệu cũ. Điều gì xảy ra?\n\n> [!solution] Lời giải\n> Kết quả tìm kiếm gần như ngẫu nhiên, vì vector của hai mô hình nằm trong hai không gian khác nhau. Đổi mô hình embedding thì phải tính lại vector cho toàn bộ tài liệu.\n\n> [!sources]\n> - [Sentence Transformers](https://sbert.net/), tài liệu thư viện.\n> - Meta AI Research, [FAISS](https://faiss.ai/), tài liệu thư viện.\n> - Mikolov và cộng sự, [Efficient Estimation of Word Representations in Vector Space](https://arxiv.org/abs/1301.3781), 2013.",
+  "extra": "",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Hai giai đoạn",
+      "id": "hai-giai-doan"
+    },
+    {
+      "level": 2,
+      "text": "Cắt tài liệu",
+      "id": "cat-tai-lieu"
+    },
+    {
+      "level": 2,
+      "text": "Lưu và tìm nhanh",
+      "id": "luu-va-tim-nhanh"
+    },
+    {
+      "level": 2,
+      "text": "Từ khóa vẫn có chỗ đứng",
+      "id": "tu-khoa-van-co-cho-dung"
+    },
+    {
+      "level": 2,
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    }
+  ],
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
+  "quizzes": [],
+  "exercises": [],
+  "hasPython": false,
+  "hasNotebook": false,
+  "hasSolution": false
+}

@@ -1,0 +1,63 @@
+{
+  "id": "app-04",
+  "slug": "structured-output-json-schema",
+  "course": "llm-apps",
+  "order": 4,
+  "part": "Gọi mô hình từ code",
+  "title": "Structured output và JSON Schema",
+  "englishTitle": "Structured Output and JSON Schema",
+  "difficulty": "beginner",
+  "estimatedMinutes": 6,
+  "prerequisites": [],
+  "tags": [
+    "structured-output",
+    "json-schema"
+  ],
+  "sources": [
+    "json-schema",
+    "anthropic-tool-use",
+    "openai-function-calling"
+  ],
+  "libraries": [],
+  "objectives": [
+    "Đọc và viết một JSON Schema đơn giản.",
+    "So sánh ba cách lấy đầu ra JSON từ mô hình.",
+    "Phân biệt đúng khuôn với đúng nội dung."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "lede": "Code cần dữ liệu theo đúng một khuôn, không cần một đoạn văn lịch sự. Khuôn đó được mô tả bằng JSON Schema.",
+  "format": "lecture",
+  "body": "Phòng đào tạo nhận 300 email mỗi ngày. Bạn muốn mô hình đọc từng email và điền vào hệ thống: mã sinh viên, loại yêu cầu, có cần xử lý gấp không. Nếu mô hình trả lời \"Dạ, em xin tóm tắt như sau: bạn sinh viên này muốn...\", code của bạn không đọc được. Code cần dữ liệu có cấu trúc, như JSON, theo đúng một khuôn đã định. Khuôn đó được mô tả bằng **JSON Schema**.\n\n## Một schema đơn giản\n\n```json\n{\n  \"type\": \"object\",\n  \"properties\": {\n    \"ma_sinh_vien\": { \"type\": \"string\", \"pattern\": \"^[0-9]{8}$\" },\n    \"loai_yeu_cau\": {\n      \"type\": \"string\",\n      \"enum\": [\"phuc_khao\", \"hoan_thi\", \"xin_bang_diem\", \"khac\"]\n    },\n    \"hoc_phan\": { \"type\": \"string\" },\n    \"can_gap\": { \"type\": \"boolean\" }\n  },\n  \"required\": [\"ma_sinh_vien\", \"loai_yeu_cau\", \"can_gap\"],\n  \"additionalProperties\": false\n}\n```\n\nĐọc từng dòng:\n\n- `type: object`: kết quả là một đối tượng JSON.\n- `properties`: các trường được phép, mỗi trường có kiểu riêng.\n- `pattern`: mã sinh viên phải là đúng 8 chữ số.\n- `enum`: loại yêu cầu chỉ được là một trong bốn giá trị. Có giá trị `khac` để mô hình không bị ép chọn sai.\n- `required`: ba trường bắt buộc phải có. `hoc_phan` có thể vắng.\n- `additionalProperties: false`: không được thêm trường lạ.\n\n## Ba cách lấy được JSON\n\n1. **Dặn trong prompt, rồi kiểm tra.** Yêu cầu trả về JSON theo schema, dùng thư viện kiểm tra kết quả, sai thì gọi lại kèm thông báo lỗi. Cách này chạy với mọi mô hình nhưng có thể phải gọi lại vài lần.\n2. **Qua tool calling.** Khai báo một công cụ có `input_schema` là schema trên. Tham số mô hình đưa ra chính là dữ liệu bạn cần. Xem [Tool calling](/#/lesson/app-05).\n3. **Chế độ đầu ra có cấu trúc của API.** Nhiều API cho phép truyền schema và ép mô hình chỉ sinh ra token hợp lệ với schema đó. Chế độ nghiêm ngặt thường chỉ hỗ trợ một phần JSON Schema, xem tài liệu của nhà cung cấp.\n\n## Đúng khuôn chưa chắc đúng nội dung\n\nSchema bảo đảm **hình dạng**, không bảo đảm **giá trị**. Mô hình có thể trả về một mã sinh viên 8 chữ số hợp lệ nhưng chép sai một chữ số, hoặc xếp email xin bảng điểm vào `phuc_khao`. Vẫn cần kiểm tra thêm bằng code: mã sinh viên có tồn tại không, học phần có trong danh sách không. Và vẫn cần một bộ email mẫu có đáp án để đo tỉ lệ đúng, xem [Đánh giá ứng dụng LLM](/#/lesson/app-13).\n\n## Tự kiểm tra\n\n**1.** Với schema trên, kết quả nào hợp lệ?\n\n(a) `{\"ma_sinh_vien\": \"22021234\", \"loai_yeu_cau\": \"phuc_khao\"}`\n\n(b) `{\"ma_sinh_vien\": \"22021234\", \"loai_yeu_cau\": \"phúc khảo\", \"can_gap\": false}`\n\n(c) `{\"ma_sinh_vien\": \"22021234\", \"loai_yeu_cau\": \"khac\", \"can_gap\": true}`\n\n> [!solution] Lời giải\n> Chỉ (c) hợp lệ. (a) thiếu trường bắt buộc `can_gap`. (b) có `loai_yeu_cau` là \"phúc khảo\", không nằm trong danh sách `enum`, vì `enum` so sánh từng ký tự.\n\n**2.** Vì sao nên có giá trị `khac` trong `enum`?\n\n> [!solution] Lời giải\n> Nếu chỉ có ba loại, một email hỏi về học bổng buộc phải bị xếp vào một trong ba loại sai. Có `khac`, mô hình có lối ra hợp lệ, và bạn có thể chuyển các email đó cho người xử lý.\n\n> [!sources]\n> - JSON Schema, [Đặc tả JSON Schema](https://json-schema.org/), bản 2020-12.\n> - Anthropic, [Tool use with Claude](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview), tài liệu trực tuyến.\n> - OpenAI, [Function calling guide](https://developers.openai.com/api/docs/guides/function-calling), tài liệu trực tuyến.",
+  "extra": "",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Một schema đơn giản",
+      "id": "mot-schema-don-gian"
+    },
+    {
+      "level": 2,
+      "text": "Ba cách lấy được JSON",
+      "id": "ba-cach-lay-duoc-json"
+    },
+    {
+      "level": 2,
+      "text": "Đúng khuôn chưa chắc đúng nội dung",
+      "id": "dung-khuon-chua-chac-dung-noi-dung"
+    },
+    {
+      "level": 2,
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    }
+  ],
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
+  "quizzes": [],
+  "exercises": [],
+  "hasPython": false,
+  "hasNotebook": false,
+  "hasSolution": false
+}

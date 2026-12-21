@@ -43,9 +43,9 @@ Hiểu điều này giúp bạn biết khi một sản phẩm làm tốt hay t�
 
 ## Đi tiếp
 
-- Muốn xây ứng dụng quanh mô hình: khóa [Kỹ thuật ứng dụng LLM](/#/lesson/app-01).
-- Muốn hiểu agent từ phía người dùng và người thiết kế: khóa [AI Agent](/#/lesson/agt-01).
-- Muốn hiểu bên trong một agent, bộ phận nào làm gì: khóa [Agent Harness](/#/lesson/hns-01).
+- Muốn xây ứng dụng quanh mô hình: khóa Xây ứng dụng với LLM, bắt đầu từ bài [Gọi mô hình qua API](/#/lesson/app-01).
+- Muốn hiểu agent từ phía người dùng và người thiết kế: khóa AI Agent, bắt đầu từ bài [AI Agent là gì](/#/lesson/agt-01).
+- Muốn hiểu bên trong một agent, bộ phận nào làm gì: khóa Agent Harness, bắt đầu từ bài [Model, agent, harness và những thứ hay bị gọi lẫn](/#/lesson/hns-01).
 
 ## Tự kiểm tra
 
