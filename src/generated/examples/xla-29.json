@@ -1,0 +1,61 @@
+{
+  "id": "xla-29",
+  "course": "image-processing",
+  "fileName": "xla-29.py",
+  "sha256": "251c5cc63ad7f6c9e92fb7d47a18deaec7ea5d987c584b61bf8e916ba5ce257d",
+  "fullCode": "\"\"\"XLA-29: Làm đầy lỗ trống và làm mượt biên (giáo trình mục 4.1.4-4.1.5, tr.110-112).\n\nCấu tử B1 (4.16) và B2 (4.17) của sách; B3 in giống hệt B2 (điểm lưu ý 15), bài này chọn\nhình thoi bán kính 3. Ở biên ảnh lặp lại điểm gần nhất (tr.62), để ảnh không đổi chỉ vì hết ảnh.\nĐếm vùng và lỗ theo lân cận 4.\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom pathlib import Path\n\nimport cv2\nimport numpy as np\nfrom PIL import Image\nfrom scipy import ndimage\n\nROOT = Path(__file__).resolve().parents[2]\nihc = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"samples\" / \"ihc.png\").convert(\"L\")).astype(float)\n\n\ndef diamond(r: int) -> np.ndarray:\n    y, x = np.mgrid[-r : r + 1, -r : r + 1]\n    return np.abs(x) + np.abs(y) <= r\n\n\ndef dilate_rep(A: np.ndarray, se: np.ndarray) -> np.ndarray:\n    \"\"\"Mở rộng, ở biên lặp lại điểm gần nhất (tr.62). Với cấu tử đối xứng, bằng bỏ qua phần ngoài ảnh.\"\"\"\n    p = se.shape[0] // 2\n    return ndimage.binary_dilation(np.pad(A, p, mode=\"edge\"), structure=se)[p:-p, p:-p]\n\n\ndef erode_rep(A: np.ndarray, se: np.ndarray) -> np.ndarray:\n    p = se.shape[0] // 2\n    return ndimage.binary_erosion(np.pad(A, p, mode=\"edge\"), structure=se)[p:-p, p:-p]\n\n\ndef close_pad(A: np.ndarray, se: np.ndarray) -> np.ndarray:\n    \"\"\"Closing: mở rộng rồi xói mòn, mỗi bước xử lý biên riêng như OpenCV.\"\"\"\n    return erode_rep(dilate_rep(A, se), se)\n\n\ndef open_pad(A: np.ndarray, se: np.ndarray) -> np.ndarray:\n    return dilate_rep(erode_rep(A, se), se)\n\n\ndef holes(B: np.ndarray) -> list[int]:\n    \"\"\"Kích thước các lỗ: vùng nền không chạm mép ảnh.\"\"\"\n    lab, n = ndimage.label(~B)\n    border = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]).tolist())) - {0}\n    sizes = ndimage.sum(np.ones(B.shape), lab, index=np.arange(1, n + 1))\n    return [int(s) for i, s in enumerate(sizes, 1) if i not in border]\n\n\ndef perimeter(B: np.ndarray) -> int:\n    \"\"\"Số điểm 1 có ít nhất một lân cận 4 bằng 0.\"\"\"\n    return int((B & ~ndimage.binary_erosion(B, structure=diamond(1), border_value=1)).sum())\n\n\ndef report(name: str, B: np.ndarray) -> None:\n    hs = holes(B)\n    small = sum(s <= 5 for s in hs)\n    mid = sum(5 < s <= 30 for s in hs)\n    big = sum(s > 30 for s in hs)\n    print(f\"{name}: {ndimage.label(B)[1]} vùng, {len(hs)} lỗ (nhỏ {small}, vừa {mid}, to {big}), chu vi {perimeter(B)}\")\n\n\ndef show(B: np.ndarray) -> None:\n    for row in B.astype(int).tolist():\n        print(\"  \" + \" \".join(str(v) for v in row))\n\n\n# === SNIPPET: se | Ba cấu tử (4.16)-(4.18) ===\nSE = {\"B1\": diamond(1), \"B2\": diamond(2), \"B3\": diamond(3)}\nfor k, se in SE.items():\n    print(f\"{k}: {se.shape[0]} x {se.shape[1]}, {int(se.sum())} điểm\")\n\n# === SNIPPET: hand | Lỗ 3 x 3: B1 chưa đủ, B2 lấp kín ===\nE = np.ones((7, 7), dtype=bool)  # một mảng vật, ở giữa có lỗ 3 x 3\nE[2:5, 2:5] = False\nfor k in (\"B1\", \"B2\"):\n    print(f\"closing với {k}:\")\n    show(close_pad(E, SE[k]))\n\n# === SNIPPET: measure | Ảnh nhị phân từ ảnh mô nhuộm ===\nA = ihc < 160  # mô bắt màu đậm thành 1\nprint(f\"ảnh {A.shape[0]} x {A.shape[1]}, {int(A.sum())} điểm 1\")\nreport(\"ảnh nhị phân\", A)\n\n# === SNIPPET: closing | Closing với ba cấu tử ===\nfilled_all = ndimage.binary_fill_holes(A)\nfor k, se in SE.items():\n    C = close_pad(A, se)\n    added = C & ~A\n    in_holes = int((added & filled_all).sum())\n    print(f\"closing {k}: thêm {int(added.sum())} điểm, {in_holes} trong lỗ, {int(added.sum()) - in_holes} ở ngoài lỗ\")\n    report(f\"  closing {k}\", C)\n\n# === SNIPPET: fill | Lấp mọi lỗ bất kể kích thước ===\nreport(\"binary_fill_holes\", filled_all)\nprint(\"lỗ to (trên 30 điểm) trước khi lấp:\", sum(s > 30 for s in holes(A)))\n\n# === SNIPPET: order | Thứ tự opening và closing ===\ngland = (slice(180, 300), slice(140, 260))  # khung quanh tuyến tròn\n\n\ndef gland_stats(B: np.ndarray) -> str:\n    lab, n = ndimage.label(B[gland])\n    sizes = sorted(ndimage.sum(B[gland], lab, range(1, n + 1)).astype(int).tolist(), reverse=True)\n    return f\"mảnh lớn nhất {sizes[0]} điểm, {len(holes(B[gland]))} lỗ\"\n\n\nB3 = SE[\"B3\"]\noc = close_pad(open_pad(A, B3), B3)\nco = open_pad(close_pad(A, B3), B3)\nreport(\"opening rồi closing\", oc)\nreport(\"closing rồi opening\", co)\nprint(\"khung tuyến tròn, ảnh nhị phân:\", gland_stats(A))\nprint(\"khung tuyến tròn, opening rồi closing:\", gland_stats(oc))\nprint(\"khung tuyến tròn, closing rồi opening:\", gland_stats(co))\n\n# === SNIPPET: library | OpenCV ===\nk2 = SE[\"B2\"].astype(np.uint8)\ncv_close = cv2.morphologyEx((A * 255).astype(np.uint8), cv2.MORPH_CLOSE, k2) > 0\nprint(\"cv2.morphologyEx(MORPH_CLOSE) khớp với closing lặp mép:\", bool(np.array_equal(cv_close, close_pad(A, SE[\"B2\"]))))\nprint(\"cấu tử chữ thập của OpenCV là B1:\", bool(np.array_equal(cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3)) > 0, SE[\"B1\"])))\n\n# === SNIPPET: exercise | Bài tự kiểm tra ===\nX = np.ones((8, 8), dtype=bool)\nX[1:3, 1:3] = False  # lỗ 2 x 2\nX[3:7, 3:7] = False  # lỗ 4 x 4\nprint(\"ảnh X:\")\nshow(X)\nfor k in (\"B1\", \"B2\"):\n    print(f\"closing X với {k}:\")\n    show(close_pad(X, SE[k]))\n",
+  "snippets": [
+    {
+      "key": "se",
+      "title": "Ba cấu tử (4.16)-(4.18)",
+      "startLine": 73,
+      "code": "SE = {\"B1\": diamond(1), \"B2\": diamond(2), \"B3\": diamond(3)}\nfor k, se in SE.items():\n    print(f\"{k}: {se.shape[0]} x {se.shape[1]}, {int(se.sum())} điểm\")"
+    },
+    {
+      "key": "hand",
+      "title": "Lỗ 3 x 3: B1 chưa đủ, B2 lấp kín",
+      "startLine": 78,
+      "code": "E = np.ones((7, 7), dtype=bool)  # một mảng vật, ở giữa có lỗ 3 x 3\nE[2:5, 2:5] = False\nfor k in (\"B1\", \"B2\"):\n    print(f\"closing với {k}:\")\n    show(close_pad(E, SE[k]))"
+    },
+    {
+      "key": "measure",
+      "title": "Ảnh nhị phân từ ảnh mô nhuộm",
+      "startLine": 85,
+      "code": "A = ihc < 160  # mô bắt màu đậm thành 1\nprint(f\"ảnh {A.shape[0]} x {A.shape[1]}, {int(A.sum())} điểm 1\")\nreport(\"ảnh nhị phân\", A)"
+    },
+    {
+      "key": "closing",
+      "title": "Closing với ba cấu tử",
+      "startLine": 90,
+      "code": "filled_all = ndimage.binary_fill_holes(A)\nfor k, se in SE.items():\n    C = close_pad(A, se)\n    added = C & ~A\n    in_holes = int((added & filled_all).sum())\n    print(f\"closing {k}: thêm {int(added.sum())} điểm, {in_holes} trong lỗ, {int(added.sum()) - in_holes} ở ngoài lỗ\")\n    report(f\"  closing {k}\", C)"
+    },
+    {
+      "key": "fill",
+      "title": "Lấp mọi lỗ bất kể kích thước",
+      "startLine": 99,
+      "code": "report(\"binary_fill_holes\", filled_all)\nprint(\"lỗ to (trên 30 điểm) trước khi lấp:\", sum(s > 30 for s in holes(A)))"
+    },
+    {
+      "key": "order",
+      "title": "Thứ tự opening và closing",
+      "startLine": 103,
+      "code": "gland = (slice(180, 300), slice(140, 260))  # khung quanh tuyến tròn\n\n\ndef gland_stats(B: np.ndarray) -> str:\n    lab, n = ndimage.label(B[gland])\n    sizes = sorted(ndimage.sum(B[gland], lab, range(1, n + 1)).astype(int).tolist(), reverse=True)\n    return f\"mảnh lớn nhất {sizes[0]} điểm, {len(holes(B[gland]))} lỗ\"\n\n\nB3 = SE[\"B3\"]\noc = close_pad(open_pad(A, B3), B3)\nco = open_pad(close_pad(A, B3), B3)\nreport(\"opening rồi closing\", oc)\nreport(\"closing rồi opening\", co)\nprint(\"khung tuyến tròn, ảnh nhị phân:\", gland_stats(A))\nprint(\"khung tuyến tròn, opening rồi closing:\", gland_stats(oc))\nprint(\"khung tuyến tròn, closing rồi opening:\", gland_stats(co))"
+    },
+    {
+      "key": "library",
+      "title": "OpenCV",
+      "startLine": 122,
+      "code": "k2 = SE[\"B2\"].astype(np.uint8)\ncv_close = cv2.morphologyEx((A * 255).astype(np.uint8), cv2.MORPH_CLOSE, k2) > 0\nprint(\"cv2.morphologyEx(MORPH_CLOSE) khớp với closing lặp mép:\", bool(np.array_equal(cv_close, close_pad(A, SE[\"B2\"]))))\nprint(\"cấu tử chữ thập của OpenCV là B1:\", bool(np.array_equal(cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3)) > 0, SE[\"B1\"])))"
+    },
+    {
+      "key": "exercise",
+      "title": "Bài tự kiểm tra",
+      "startLine": 128,
+      "code": "X = np.ones((8, 8), dtype=bool)\nX[1:3, 1:3] = False  # lỗ 2 x 2\nX[3:7, 3:7] = False  # lỗ 4 x 4\nprint(\"ảnh X:\")\nshow(X)\nfor k in (\"B1\", \"B2\"):\n    print(f\"closing X với {k}:\")\n    show(close_pad(X, SE[k]))"
+    }
+  ],
+  "stdout": "B1: 3 x 3, 5 điểm\nB2: 5 x 5, 13 điểm\nB3: 7 x 7, 25 điểm\nclosing với B1:\n  1 1 1 1 1 1 1\n  1 1 1 1 1 1 1\n  1 1 1 0 1 1 1\n  1 1 0 0 0 1 1\n  1 1 1 0 1 1 1\n  1 1 1 1 1 1 1\n  1 1 1 1 1 1 1\nclosing với B2:\n  1 1 1 1 1 1 1\n  1 1 1 1 1 1 1\n  1 1 1 1 1 1 1\n  1 1 1 1 1 1 1\n  1 1 1 1 1 1 1\n  1 1 1 1 1 1 1\n  1 1 1 1 1 1 1\nảnh 320 x 320, 53231 điểm 1\nảnh nhị phân: 258 vùng, 780 lỗ (nhỏ 612, vừa 128, to 40), chu vi 10346\nclosing B1: thêm 3219 điểm, 2671 trong lỗ, 548 ở ngoài lỗ\n  closing B1: 186 vùng, 164 lỗ (nhỏ 40, vừa 98, to 26), chu vi 5526\nclosing B2: thêm 5824 điểm, 4437 trong lỗ, 1387 ở ngoài lỗ\n  closing B2: 151 vùng, 48 lỗ (nhỏ 0, vừa 34, to 14), chu vi 3579\nclosing B3: thêm 7615 điểm, 5256 trong lỗ, 2359 ở ngoài lỗ\n  closing B3: 134 vùng, 9 lỗ (nhỏ 0, vừa 5, to 4), chu vi 2720\nbinary_fill_holes: 216 vùng, 0 lỗ (nhỏ 0, vừa 0, to 0), chu vi 3694\nlỗ to (trên 30 điểm) trước khi lấp: 40\nopening rồi closing: 15 vùng, 14 lỗ (nhỏ 0, vừa 2, to 12), chu vi 2789\nclosing rồi opening: 4 vùng, 6 lỗ (nhỏ 0, vừa 2, to 4), chu vi 1590\nkhung tuyến tròn, ảnh nhị phân: mảnh lớn nhất 5381 điểm, 129 lỗ\nkhung tuyến tròn, opening rồi closing: mảnh lớn nhất 4481 điểm, 5 lỗ\nkhung tuyến tròn, closing rồi opening: mảnh lớn nhất 6680 điểm, 0 lỗ\ncv2.morphologyEx(MORPH_CLOSE) khớp với closing lặp mép: True\ncấu tử chữ thập của OpenCV là B1: True\nảnh X:\n  1 1 1 1 1 1 1 1\n  1 0 0 1 1 1 1 1\n  1 0 0 1 1 1 1 1\n  1 1 1 0 0 0 0 1\n  1 1 1 0 0 0 0 1\n  1 1 1 0 0 0 0 1\n  1 1 1 0 0 0 0 1\n  1 1 1 1 1 1 1 1\nclosing X với B1:\n  1 1 1 1 1 1 1 1\n  1 1 1 1 1 1 1 1\n  1 1 1 1 1 1 1 1\n  1 1 1 1 0 0 1 1\n  1 1 1 0 0 0 0 1\n  1 1 1 0 0 0 0 1\n  1 1 1 1 0 0 1 1\n  1 1 1 1 1 1 1 1\nclosing X với B2:\n  1 1 1 1 1 1 1 1\n  1 1 1 1 1 1 1 1\n  1 1 1 1 1 1 1 1\n  1 1 1 1 1 1 1 1\n  1 1 1 1 1 1 1 1\n  1 1 1 1 1 1 1 1\n  1 1 1 1 1 1 1 1\n  1 1 1 1 1 1 1 1",
+  "stderr": "",
+  "elapsedSec": 1.829,
+  "verified": true
+}

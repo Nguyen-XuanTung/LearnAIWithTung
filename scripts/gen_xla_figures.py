@@ -1143,6 +1143,58 @@ def c4_freq_smoothing() -> None:
     save_plot("c4-fs-transfer", draw_H, figsize=(4.6, 2.8), D0=20)
 
 
+def diamond(r: int) -> np.ndarray:
+    """Diamond structuring element: B1 (4.16) is r = 1, B2 (4.17) is r = 2; B3 = r = 3 is our choice (caution 15)."""
+    y, x = np.mgrid[-r : r + 1, -r : r + 1]
+    return np.abs(x) + np.abs(y) <= r
+
+
+def dilate_rep(A: np.ndarray, se: np.ndarray) -> np.ndarray:
+    """Dilation with the border repeated (tr.62); for a symmetric element this equals ignoring the outside."""
+    p = se.shape[0] // 2
+    return ndimage.binary_dilation(np.pad(A, p, mode="edge"), structure=se)[p:-p, p:-p]
+
+
+def erode_rep(A: np.ndarray, se: np.ndarray) -> np.ndarray:
+    p = se.shape[0] // 2
+    return ndimage.binary_erosion(np.pad(A, p, mode="edge"), structure=se)[p:-p, p:-p]
+
+
+def close_pad(A: np.ndarray, se: np.ndarray) -> np.ndarray:
+    """Closing as dilation then erosion, each step with its own border handling, as OpenCV does."""
+    return erode_rep(dilate_rep(A, se), se)
+
+
+def open_pad(A: np.ndarray, se: np.ndarray) -> np.ndarray:
+    return dilate_rep(erode_rep(A, se), se)
+
+
+@group("c4")
+def c4_holes() -> None:
+    ihc = load_gray("ihc")
+    A = ihc < 160  # dark-stained tissue becomes 1, the same threshold as examples/image-processing/xla-29.py
+    top, left, s = 180, 140, 120  # the round gland near the bottom
+    save("c4-hf-ihc", draw_box(ihc, top, left, s, s))
+    save("c4-hf-bin", A * 255.0, threshold=160)
+    crops = {"bin": A}
+    for k, r in (("B1", 1), ("B2", 2), ("B3", 3)):
+        crops[k] = close_pad(A, diamond(r))
+        save(f"c4-hf-close-{k}", crops[k] * 255.0, radius=r)
+    crops["fill"] = ndimage.binary_fill_holes(A)
+    save("c4-hf-fill", crops["fill"] * 255.0)
+    for k, B in crops.items():
+        save(f"c4-hf-zoom-{k}", upscale(to_u8(B[top : top + s, left : left + s] * 255.0), 2), crop=[top, left, s])
+    oc = close_pad(open_pad(A, diamond(3)), diamond(3))
+    co = open_pad(close_pad(A, diamond(3)), diamond(3))
+    save("c4-hf-oc", oc * 255.0)
+    save("c4-hf-co", co * 255.0)
+    for name, mask in (("oc", oc), ("co", co)):
+        edge = mask & ~ndimage.binary_erosion(mask, structure=diamond(1), border_value=1)
+        tint = rgb(ihc).astype(np.float64)
+        tint[ndimage.binary_dilation(edge)] = ORANGE
+        save(f"c4-hf-outline-{name}", to_u8(tint), regions=int(ndimage.label(mask)[1]))
+
+
 @group("c3")
 def c3_exercises() -> None:
     """Own versions of the figures in BT 3.7 and 3.9 (tr.86-87), and H for BT 3.10."""
