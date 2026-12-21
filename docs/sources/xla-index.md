@@ -55,7 +55,7 @@
 9. Tr.86, BT 3.5: đề viết cân bằng lần hai cho kết quả "không giống hệt" lần một. Tính trên ví dụ của bài xla-03 và lập luận chung cho thấy với cùng quy tắc làm tròn, lần hai giữ nguyên ảnh. Bài web trình bày phép tính, không khẳng định đề sai, khuyên hỏi lại giảng viên.
 10. Tr.91 (4.1): cửa sổ w_a16 in hàng cuối là 1 1 1 (tổng 15, không khớp hệ số 1/16 và mô tả đối xứng ngay dưới). Bài web dùng 1 2 1 và ghi chú.
 11. Tr.129 (4.47): sách viết d = (mn-1)/2 thì alpha thu gọn thành trung vị. Đếm thử với 3x3: d = 4 còn 5 giá trị, trung bình của chúng thường khác trung vị (ví dụ 20,8 so với 21); d = mn - 1 = 8 mới còn đúng một giá trị giữa. Bài web nêu phép thử, không tự sửa sách.
-12. Tr.124 nói lọc hình học "mịn hơn nhưng mất chi tiết", còn tr.125 (Hình 4.31) lại nói lọc số học làm mờ nhiều hơn lọc hình học. Bài web chỉ dẫn kết quả hình 4.31.
+12. Tr.124 nói lọc hình học "mịn hơn nhưng mất chi tiết", còn tr.125 (Hình 4.31) lại nói lọc số học làm mờ nhiều hơn lọc hình học. Bài xla-07 đo cả hai: lọc hình học giữ nét tối mảnh rõ hơn nhưng làm nhạt nét sáng mảnh, nên mỗi câu đúng với một loại chi tiết; bài vẫn ghi đây là chỗ cần hỏi giảng viên.
 13. Tr.62-63: (3.8) đặt +1 ở bên phải tâm nên là hiệu theo chiều ngang (cột), (3.9) đặt +1 ở dưới tâm nên là hiệu theo chiều dọc (hàng). Sách gọi là "theo trục x" và "theo trục y"; bài web nói theo hàng, cột cho khỏi nhầm hướng trục.
 
 14. Tr.65 (3.12): ảnh âm tính viết $s = L - f$, giải thích $L$ là "giá trị mức xám tối đa". Hiểu $L$ = 256 thì điểm đen thành 256, ngoài thang. Bài xla-02 nêu cả hai cách hiểu. Tr.107 (4.13) dùng $L$ ở đoạn cuối, mức 255 cho ra 255,66; bài web kẹp về 255.
@@ -90,6 +90,8 @@
 43. Tr.114 (4.20): biến đổi Fourier viết $G(x, y) = H(x, y)F(x, y) + N(x, y)$, dùng biến của miền điểm ảnh; trong miền tần số phải là $(u, v)$, như (4.38) ở tr.123. Bài xla-30 viết theo $(u, v)$.
 44. Tr.116: phân bố Rayleigh được tả là "lệch sang trái". Đồ thị Hình 4.23 có đỉnh gần $a$ và đuôi dài về bên phải, nên theo cách gọi thông dụng của thống kê là lệch phải (độ bất đối xứng dương). Bài xla-30 nói theo hình và nêu cả hai cách gọi.
 45. Tr.122: chữ dẫn Hình 4.29 gọi ảnh nhiễu Gaussian là "(phải giữa)" và ảnh nhiễu Rayleigh là "(phải dưới)", nhưng trong hình các ảnh nằm ở cột trái, cột phải là lược đồ xám (chú thích của hình nói theo hàng, đúng với hình). Bài xla-30 ghi chú.
+46. Tr.130: lọc cực đại được nói là áp cho nhiễu tiêu "trong Hình 4.34 (trái trên)" và lọc cực tiểu cho nhiễu muối "trong Hình 4.34 (phải trên)". Hình 4.34 chỉ có hai ảnh kết quả; ảnh đầu vào là Hình 4.32 (trái trên) và (phải trên) ở tr.127. Bài xla-07 ghi chú.
+47. Tr.132: so sánh Hình 4.35 dùng alpha thu gọn với d = 5, trong khi (4.47) bỏ d/2 giá trị ở mỗi đầu nên d phải chẵn. Bài xla-07 dùng d chẵn (6 và 14) và nói rõ.
 
 ## Ma trận bài tập đã kiểm chứng
 

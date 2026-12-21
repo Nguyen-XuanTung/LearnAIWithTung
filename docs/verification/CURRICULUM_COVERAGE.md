@@ -8,7 +8,7 @@ image-processing | xla-02 | Core | xla-lth, opencv-docs | PASS | PASS | PASS | P
 image-processing | xla-05 | Core | xla-lth, scipy-docs, opencv-docs | PASS | PASS | PASS | PENDING | 8 | 0 | VERIFIED
 image-processing | xla-03 | Core | xla-lth, opencv-docs | PASS | PASS | PASS | PENDING | 5 | 0 | VERIFIED
 image-processing | xla-06 | Core | xla-lth, numpy-docs, scipy-docs | PASS | PASS | PASS | PENDING | 10 | 0 | VERIFIED
-image-processing | xla-07 | Core | xla-lth | PASS | PASS | PASS | PENDING | 5 | 0 | VERIFIED
+image-processing | xla-07 | Core | xla-lth, numpy-docs | PASS | PASS | PASS | PENDING | 8 | 0 | VERIFIED
 image-processing | xla-08 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-09 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-10 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED

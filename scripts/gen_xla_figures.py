@@ -1285,6 +1285,45 @@ def c4_noise_models() -> None:
     save("c4-nm-camera-spec", log_spectrum(ns["camera"]))
 
 
+@group("c4")
+def c4_restore() -> None:
+    """Own versions of Hình 4.31-4.35 (tr.126-131) from the arrays of examples/image-processing/xla-07.py."""
+    ns = example_namespace("xla-07")
+    win, f = ns["window"], ns["f"]
+    save("c4-rs-clean", f)
+    save("c4-rs-gauss", ns["g_gauss"])
+    save("c4-rs-arith3", ns["A3"])
+    save("c4-rs-geo3", ns["G3"])
+
+    lines = np.full((48, 96), 200.0)
+    lines[:, 48:] = 60.0
+    lines[:, 6:44:6] = 60.0  # dark lines on the bright half
+    lines[:, 54:92:6] = 200.0  # bright lines on the dark half
+    save("c4-rs-lines", upscale(to_u8(lines), 4))
+    save("c4-rs-lines-arith", upscale(to_u8(win(lines, 3, ns["arithmetic"])), 4))
+    save("c4-rs-lines-geo", upscale(to_u8(win(lines, 3, ns["geometric"])), 4))
+
+    ch = ns["contraharmonic"]
+    gp, gs = ns["g_pepper"], ns["g_salt"]
+    save("c4-rs-pepper", gp)
+    save("c4-rs-salt", gs)
+    for name, g, Q in (("pepper-pos", gp, 1.5), ("salt-neg", gs, -1.5), ("pepper-neg", gp, -1.5), ("salt-pos", gs, 1.5)):
+        save(f"c4-rs-contra-{name}", win(g, 3, lambda v, Q=Q: ch(v, Q)), Q=Q)
+
+    out = ns["g_sp"]
+    save("c4-rs-sp", out)
+    for k in (1, 2, 3):
+        out = win(out, 3, ns["median"])
+        save(f"c4-rs-med{k}", out)
+    save("c4-rs-max", ns["mx"])
+    save("c4-rs-min", ns["mn"])
+
+    save("c4-rs-u", ns["g_u"])
+    save("c4-rs-mix", ns["g_mix"])
+    for key, name in (("arith", "số học"), ("geo", "hình học"), ("median", "trung vị"), ("alpha", "alpha thu gọn d = 14")):
+        save(f"c4-rs-cmp-{key}", ns["results"][name])
+
+
 @group("c3")
 def c3_exercises() -> None:
     """Own versions of the figures in BT 3.7 and 3.9 (tr.86-87), and H for BT 3.10."""
