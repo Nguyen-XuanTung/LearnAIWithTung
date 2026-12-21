@@ -13,7 +13,7 @@ image-processing | xla-08 | Core | xla-lth, numpy-docs | PASS | PASS | PASS | PE
 image-processing | xla-09 | Core | xla-lth, numpy-docs | PASS | PASS | PASS | PENDING | 9 | 0 | VERIFIED
 image-processing | xla-10 | Core | xla-lth, numpy-docs, opencv-docs | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-11 | Core | xla-lth, opencv-docs | PASS | PASS | PASS | PENDING | 7 | 0 | VERIFIED
-image-processing | xla-12 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
+image-processing | xla-12 | Core | xla-lth, scipy-docs | PASS | PASS | PASS | PENDING | 7 | 0 | VERIFIED
 image-processing | xla-13 | Core | xla-lth | PASS | PASS | PASS | PENDING | 8 | 0 | VERIFIED
 image-processing | xla-14 | Core | xla-lth | PASS | PASS | PASS | PENDING | 7 | 0 | VERIFIED
 image-processing | xla-21 | Core | xla-lth, opencv-docs, scipy-docs, pytorch-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED

@@ -1899,6 +1899,76 @@ def c6_freq_edges() -> None:
         save(f"c6-fe-cam-{kind}", to_u8(np.abs(ff(cam, hp(kind, Dc, 20))) * 3), D0=20, mapping="3 |g|")
 
 
+@group("c6")
+def c6_segment() -> None:
+    """Figures for xla-12 (6.2, tr.194-198): thresholding a noisy disk and the coins image."""
+    ns = example_namespace("xla-12")
+    hist, noisy, smooth, truth = ns["hist"], ns["noisy"], ns["smooth"], ns["truth"]
+    wv, best, err, coins = ns["within_variance"], ns["best_threshold"], ns["error"], ns["coins"]
+
+    def draw_hand(ax) -> None:
+        ax.bar(range(4), hist[:4], color=DATA1, width=0.7, label="nhóm tối, 0 đến 3")
+        ax.bar(range(4, 8), hist[4:], color=DATA2, width=0.7, label="nhóm sáng, 4 đến 7")
+        ax.axvline(3.5, color=INK, lw=1.2, ls="--")
+        ax.set_xticks(range(8))
+        ax.set_xlabel("mức xám i, ngưỡng A = 3")
+        ax.legend(fontsize=10, frameon=False, loc="upper left")
+        ax.set_ylim(0, 10.5)
+
+    save_plot("c6-sg-hand", draw_hand, ticks=[0, 4, 8], figsize=(4.6, 2.8))
+    for s, img in noisy.items():
+        save(f"c6-sg-disk-{s}", img.astype(np.uint8), sigma=s)
+    levels = np.arange(256)
+    hs = {s: np.bincount(img.astype(int).ravel(), minlength=256) / img.size for s, img in noisy.items()}
+
+    def draw_hists(ax) -> None:
+        ax.plot(levels, hs[10], color=INK, lw=1.2, ls="--", label="σ = 10")
+        ax.plot(levels, hs[25], color=DATA1, lw=1.8, label="σ = 25")
+        ax.plot(levels, hs[40], color=DATA2, lw=1.8, label="σ = 40")
+        ax.set_xlim(0, 255)
+        ax.set_xlabel("mức xám (nền 90, đĩa 160)")
+        ax.legend(fontsize=10, frameon=False, loc="upper right")
+
+    save_plot("c6-sg-hists", draw_hists, ticks=[0, 0.01, 0.02, 0.03], figsize=(4.6, 2.8))
+    img = noisy[25]
+    a25 = best(img)
+    for a in (100, a25, 135):
+        save(f"c6-sg-thr-{a}", ((img > a) * 255).astype(np.uint8), A=a, sigma=25)
+    w = wv(np.bincount(img.astype(int).ravel(), minlength=256))
+    e = np.array([100 * err(img, k) for k in range(256)])
+    top = float(np.nanmax(w))
+    step = 500 if top > 1500 else 250
+
+    def draw_w(ax) -> None:
+        ax.plot(levels, w, color=DATA1, lw=1.8)
+        ax.axvline(a25, color=INK, lw=1.0, ls="--")
+        ax.annotate(f"nhỏ nhất tại A = {a25}", (a25, w[a25]), xytext=(a25 + 20, w[a25] + 0.08 * top), fontsize=11,
+                    arrowprops={"arrowstyle": "->", "lw": 0.8})
+        ax.set_xlim(0, 255)
+        ax.set_xlabel("ngưỡng A")
+
+    save_plot("c6-sg-w", draw_w, ticks=list(range(0, int(top) + step, step)), figsize=(4.6, 2.8), sigma=25)
+
+    def draw_err(ax) -> None:
+        ax.plot(levels, e, color=DATA2, lw=1.8)
+        ax.axvline(a25, color=INK, lw=1.0, ls="--")
+        ax.axvline(135, color=INK, lw=1.0, ls=":")
+        ax.text(a25 - 4, 62, str(a25), ha="right", fontsize=11)
+        ax.text(139, 62, "135", ha="left", fontsize=11)
+        ax.set_xlim(0, 255)
+        ax.set_ylim(0, 80)
+        ax.set_xlabel("ngưỡng A")
+
+    save_plot("c6-sg-err", draw_err, ticks=[0, 25, 50, 75], figsize=(4.6, 2.8), sigma=25, unit="%")
+    raw40, sm40 = noisy[40], smooth[40]
+    save("c6-sg-raw-40", ((raw40 > best(raw40)) * 255).astype(np.uint8), A=best(raw40), sigma=40)
+    save("c6-sg-smooth-40", sm40.astype(np.uint8), sigma=40, kernel="mean 5x5")
+    save("c6-sg-smooth-thr-40", ((sm40 > best(sm40)) * 255).astype(np.uint8), A=best(sm40), sigma=40)
+    save("c6-sg-coins", coins.astype(np.uint8))
+    for a in (80, 106, 140):
+        save(f"c6-sg-coins-{a}", ((coins > a) * 255).astype(np.uint8), A=a)
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""

@@ -66,7 +66,7 @@
 19. BT 2.10 tr.57 không cho kích thước hai màn hình nên chưa đủ dữ kiện để ra một con số; bài xla-01 chỉ hướng nghĩ.
 20. Tr.179-182: công thức 6.13 và 6.17 lấy x theo hàng, còn cửa sổ 6.15 và 6.19 lại lấy hiệu theo cột. Compa 6.24 đánh chỉ số i = 1..8 nhưng tám cửa sổ ở 6.25 có ba cái in trùng, xem mục 4.
 21. Tr.187, bước 5 của Canny: chữ "nằm cạnh" không nói rõ là kề 8 hướng; bài web dùng kề 8 hướng và ghi chú.
-22. Tr.196 (6.39): giới hạn tổng ghi A+1..255 ở chỗ nhóm tối là 0..A. Tên "đối tượng" và "nền" bị đảo giữa lời và công thức. Đoạn [A, B] gồm cả A trong khi (6.35) không gồm.
+22. Tr.197 (6.39): giới hạn tổng ghi A+1..255 và chia cho P_b ở chỗ nhóm tối là 0..A, chia cho P_o. Tên "đối tượng" và "nền" bị đảo giữa lời và công thức. Đoạn [A, B] gồm cả A trong khi (6.35) không gồm.
 23. Tr.204 (7.1): tỉ số b'/b được gọi là tỉ số nén, ngược với cách gọi thông thường b/b'. Tr.210-212: số "Hình 7.2" dùng cho hai hình khác nhau.
 24. Tr.246 (A.55): hàng 2 và hàng 4 của ma trận DCT 4x4 sai dấu. BT 7.7 dẫn (7.19) ở chỗ cần (A.55). Tr.220-221 không nói bước trừ 128 trước DCT.
 25. Tr.224-229: số ví dụ và số bảng được dẫn lệch; một hệ số in (2,-1) ở chỗ phải là (2,1); tính lại SAD được 176, sách ghi E1 = 178. Đã kiểm riêng trên ma trận của sách, không chép ma trận vào kho.
@@ -114,6 +114,8 @@
 67. Tr.173, BT 5.2: trục ngang chạy từ 0 đến N - 1 nhưng mốc 0,5 đặt tại cột N/2; giá trị đúng tại N/2 chỉ xấp xỉ 0,5, cột chính giữa là (N - 1)/2. Bài tương tự dùng 101 cột.
 68. Tr.175, BT 5.7: ngoài việc chương 5 không trình bày L*a*b* (mục 7), đề không cho điểm trắng. Bài xla-38 dùng công thức theo tài liệu OpenCV và điểm trắng là ảnh của (1, 1, 1) qua ma trận của sách, và đề nghị hỏi giảng viên.
 69. Tr.193: "Hình 6.11 minh họa bộ lọc thông cao Gaussian với bậc 3"; bộ lọc Gaussian (6.34) không có bậc, "bậc 3" là tham số Butterworth của Hình 6.10. Bài xla-08 ghi chú.
+70. Tr.196: dẫn "phần 4.2.3" cho tách ngưỡng độ sáng; mục 4.2.3 là khôi phục ảnh nhiễu (tr.123), tách ngưỡng là mục 4.1.3 (tr.109). Bài xla-12 ghi chú.
+71. Tr.195-196, Hình 6.12: nhiễu ghi "σ = 0,003" và "σ = 0,01", lời gọi là độ lệch. Hiểu là độ lệch chuẩn trên thang 0..1 thì chưa tới 1 mức xám, không khớp lược đồ nở rộng trong hình; hiểu là phương sai thì khoảng 14 và 26 mức. Sách không nói rõ; bài xla-12 đề nghị hỏi giảng viên.
 
 ## Ma trận bài tập đã kiểm chứng
 
