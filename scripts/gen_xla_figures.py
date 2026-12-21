@@ -1582,6 +1582,77 @@ def c5_cmy() -> None:
         save(name, np.ones((120, 120, 3)) * colour * 255, rgb=[round(float(v), 3) for v in colour])
 
 
+def hsi_section(I: float, half: float = 0.95, size: int = 320) -> tuple[np.ndarray, Callable]:
+    """The cross-section of the RGB cube by the plane R + G + B = 3I, seen from above the gray axis.
+    Red points right, angles grow counterclockwise (Hình 5.4). Points outside the cube stay white."""
+    u = np.array([2.0, -1.0, -1.0]) / np.sqrt(6)  # towards red
+    v = np.array([0.0, 1.0, -1.0]) / np.sqrt(2)  # 90 degrees further, towards green
+    x = np.linspace(-half, half, size)
+    X, Y = np.meshgrid(x, -x)
+    P = I + X[..., None] * u + Y[..., None] * v
+    inside = np.all((P >= 0) & (P <= 1), axis=-1)
+    img = np.where(inside[..., None], P, 1.0) * 255
+
+    def to_px(px: float, py: float) -> tuple[float, float]:
+        return (px + half) / (2 * half) * (size - 1), (half - py) / (2 * half) * (size - 1)
+
+    return img, to_px
+
+
+@group("c5")
+def c5_hsi() -> None:
+    """Figures for xla-35 (5.2.3, tr.156-161): HSI channels, cube cross-sections, hue selection."""
+    ns = example_namespace("xla-35")
+    a, hsi, to_rgb = ns["astro"], ns["hsi_img"], ns["hsi_to_rgb"]
+    save("c5-hsi-rgb", a * 255)
+    save("c5-hsi-h", hsi[..., 0] / 360 * 255)
+    save("c5-hsi-s", hsi[..., 1] * 255)
+    save("c5-hsi-i", hsi[..., 2] * 255)
+    pure = np.array([to_rgb(h, 1.0, 1 / 3) for h in hsi[..., 0].ravel()]).reshape(a.shape)
+    save("c5-hsi-hue", pure / pure.max(axis=-1, keepdims=True) * 255)
+
+    names = {0: "Red", 60: "Yellow", 120: "Green", 180: "Cyan", 240: "Blue", 300: "Magenta"}
+    for I in (0.25, 0.5, 0.75):
+        img, to_px = hsi_section(I)
+        pil = Image.fromarray(to_u8(img))
+        d = ImageDraw.Draw(pil)
+        cx, cy = to_px(0, 0)
+        d.ellipse([cx - 4, cy - 4, cx + 4, cy + 4], fill=(60, 60, 60))
+        for ang, name in names.items():
+            if (I < 0.5 and ang % 120) or (I > 0.5 and not ang % 120):
+                continue  # a triangle section has only three corners worth naming
+            t = np.radians(ang)
+            x, y = to_px(0.78 * np.cos(t), 0.74 * np.sin(t))
+            d.text((x, y), name, font=font(17), fill=(20, 20, 20), anchor="mm")
+        save(f"c5-hsi-sec{int(I * 100)}", np.asarray(pil))
+
+    orange = ns["orange"]
+    h, sat, I = ns["rgb_to_hsi"](orange)
+    img, to_px = hsi_section(float(I), half=0.78, size=360)
+    pil = Image.fromarray(to_u8(img))
+    d = ImageDraw.Draw(pil)
+    u = np.array([2.0, -1.0, -1.0]) / np.sqrt(6)
+    v = np.array([0.0, 1.0, -1.0]) / np.sqrt(2)
+    p = orange - I
+    px, py = float(p @ u), float(p @ v)
+    c0, p0, r0 = to_px(0, 0), to_px(px, py), to_px(0.6, 0)
+    d.line([c0, r0], fill=(60, 60, 60), width=2)
+    d.line([c0, p0], fill=(20, 20, 20), width=3)
+    rad = 70
+    d.arc([c0[0] - rad, c0[1] - rad, c0[0] + rad, c0[1] + rad], start=-float(h), end=0, fill=(20, 20, 20), width=2)
+    d.text((c0[0] + rad + 30, c0[1] - 14), "H", font=font(18), fill=(20, 20, 20), anchor="mm")
+    d.ellipse([c0[0] - 5, c0[1] - 5, c0[0] + 5, c0[1] + 5], fill=(60, 60, 60))
+    d.ellipse([p0[0] - 7, p0[1] - 7, p0[0] + 7, p0[1] + 7], fill=tuple(int(x) for x in orange * 255), outline=(20, 20, 20), width=2)
+    d.text((r0[0] - 8, r0[1] + 16), "hướng Red", font=font(16), fill=(20, 20, 20), anchor="rm")
+    d.text((p0[0] - 4, p0[1] - 20), "cam", font=font(17), fill=(20, 20, 20), anchor="mm")
+    d.text((c0[0], c0[1] + 22), "tâm (xám)", font=font(16), fill=(20, 20, 20), anchor="mm")
+    save("c5-hsi-orange", np.asarray(pil), H=round(float(h), 2), S=round(float(sat), 4), I=round(float(I), 4))
+
+    dim = lambda mask: np.where(mask[..., None], a * 255, 255 - 0.25 * (255 - a.mean(-1, keepdims=True) * 255))
+    save("c5-hsi-mask-h", dim(ns["by_hue"]), share=round(float(ns["by_hue"].mean()), 4))
+    save("c5-hsi-mask-r", dim(ns["by_red"]), share=round(float(ns["by_red"].mean()), 4))
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""

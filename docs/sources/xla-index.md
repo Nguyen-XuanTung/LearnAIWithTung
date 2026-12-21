@@ -102,6 +102,8 @@
 55. Tr.147: câu sau (4.76) nói bù 0 cho $p(x, y)$ "để thu được $P(x, y)$"; biến đổi Fourier phải là $P(u, v)$.
 56. Tr.147: trong (4.73) cả hai tổng đều chạy tới $M - 1$; với ảnh $M \times N$, tổng theo $y$ chạy tới $N - 1$.
 57. Tr.151: ngay sau khi gọi nón 2% là nón "xanh lục" (theo tr.152 là nón lam), câu kế tiếp dùng "xanh lục" cho dải 540-550 nm (màu lục) và nói chỉ nón "xanh lục" phản ứng. Theo chính tr.152, phổ của nón đỏ và nón lục chồng lấn nhiều, nên ở dải này nón đỏ cũng phản ứng đáng kể. Bài xla-33 ghi chú, xem thêm điểm 28.
+58. Tr.159: sau khi trừ H đi 120° (5.8) hoặc 240° (5.12), sách bảo tính R, G, B theo nguyên (5.5)-(5.7) của cung đầu; làm đúng từng chữ thì ba kênh bị hoán vị. Phải xoay vai trò các kênh (cung hai: R nhỏ nhất, G có cos; cung ba: G nhỏ nhất, B có cos). Số công thức nhảy từ (5.8) sang (5.12); cung ba ghi "H ≤ 360°". Bài xla-35 trình bày bảng xoay kênh và ghi chú.
+59. Tr.160: Hình 5.5 được chú thích là công cụ chọn màu theo HSI, nhưng ảnh chụp là thẻ HSL (Lightness = (max + min)/2, khác I của (5.4)). Cùng trang viết "HIS" thay cho HSI. Bài xla-35 ghi chú.
 
 ## Ma trận bài tập đã kiểm chứng
 
