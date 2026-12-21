@@ -1,0 +1,61 @@
+{
+  "id": "xla-41",
+  "course": "image-processing",
+  "fileName": "xla-41.py",
+  "sha256": "689e842b16e020b91af860337ebff906819aa809603c41f40b6bda1dbe75d1a8",
+  "fullCode": "\"\"\"XLA-41: Toán tử la bàn và Laplace (giáo trình mục 6.1.2-6.1.3, tr.184-186).\n\nVùng 3 x 3 đánh số z1..z9 theo hàng như Hình 6.2. Tám cửa sổ la bàn S0..S7 được sinh\nbằng cách xoay vòng ngoài của cửa sổ Sobel S0 (6.25), mỗi lần một ô. Biên ảnh lặp lại (tr.62).\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom pathlib import Path\n\nimport cv2\nimport numpy as np\nfrom PIL import Image\nfrom scipy import ndimage\n\nROOT = Path(__file__).resolve().parents[2]\nFIG = ROOT / \"public\" / \"images\" / \"xla\" / \"fig\"\n\nSOBEL_X = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=float)  # (6.19)\nSOBEL_Y = SOBEL_X.T  # (6.20), cũng là S0 của (6.25)\nL4 = np.array([[0, -1, 0], [-1, 4, -1], [0, -1, 0]], dtype=float)  # (6.28)\nL8 = np.array([[-1, -1, -1], [-1, 8, -1], [-1, -1, -1]], dtype=float)  # (6.30)\n\n\ndef corr(img: np.ndarray, k: np.ndarray) -> np.ndarray:\n    return ndimage.correlate(img, k, mode=\"nearest\")\n\n\n# === SNIPPET: ring | Sinh tám cửa sổ bằng cách xoay vòng ngoài ===\nRING = [(0, 0), (0, 1), (0, 2), (1, 2), (2, 2), (2, 1), (2, 0), (1, 0)]  # tám ô ngoài, đi theo chiều kim đồng hồ\n\n\ndef rotate(w: np.ndarray) -> np.ndarray:\n    \"\"\"Mỗi ô ngoài nhận giá trị của ô kế tiếp trên vòng: các hệ số trượt đi một ô (45 độ).\"\"\"\n    out = np.zeros_like(w)\n    for i, (r, c) in enumerate(RING):\n        out[r, c] = w[RING[(i + 1) % 8]]\n    return out\n\n\nS = [SOBEL_Y]\nfor _ in range(7):\n    S.append(rotate(S[-1]))\nfor i in (0, 1, 2, 6):\n    print(f\"S{i} =\", S[i].astype(int).tolist())\nprint(\"S(i+4) = -S(i) với mọi i:\", all(np.array_equal(S[i + 4], -S[i]) for i in range(4)))\n\n\n# === SNIPPET: hand | La bàn trên vùng có cạnh chéo ===\nZ = np.array([[10, 10, 60], [10, 60, 110], [60, 110, 110]], dtype=float)\nG = [float((Z * w).sum()) for w in S]\nprint(\"G0..G7 =\", [int(g) for g in G])\nbest = int(np.argmax(np.abs(G)))\nprint(f\"lớn nhất: |G{best}| = {abs(G[best]):g}\")\ngx, gy = (Z * SOBEL_X).sum(), (Z * SOBEL_Y).sum()\nprint(f\"Sobel: Gx = {gx:g}, Gy = {gy:g}, độ lớn {np.hypot(gx, gy):.2f}\")\n\n\n# === SNIPPET: photo | So với độ lớn Sobel trên ảnh camera ===\ncam = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"camera.png\").convert(\"L\"), dtype=float)\nresp = np.stack([corr(cam, w) for w in S])\ncompass = np.abs(resp).max(axis=0)\nsobel = np.hypot(corr(cam, SOBEL_X), corr(cam, SOBEL_Y))\nstrong = sobel >= 0.25 * sobel.max()\nratio = compass[strong] / sobel[strong]\nprint(f\"điểm cạnh mạnh: {strong.sum()}, tỉ số la bàn / Sobel: nhỏ nhất {ratio.min():.3f}, lớn nhất {ratio.max():.3f}\")\nprint(\"số phép nhân chập mỗi điểm: la bàn 8, gradient 2\")\n\n\n# === SNIPPET: step | Laplace trên một bậc thang ===\nstep = np.tile([20.0, 20, 20, 180, 180, 180], (5, 1))\nlap = corr(step, L4)\nprint(\"hàng giữa của ảnh:  \", step[2].astype(int).tolist())\nprint(\"L4 trên hàng giữa:  \", lap[2].astype(int).tolist())\n\n\n# === SNIPPET: center | Tâm nằm đúng trên cạnh ===\nprint(\"L4 tại tâm vùng chéo:\", (Z * L4).sum())\nprint(\"L8 tại tâm vùng chéo:\", (Z * L8).sum())\n\n\n# === SNIPPET: noise | Laplace và Sobel trên cùng ảnh nhiễu ===\nnoisy = np.asarray(Image.open(FIG / \"c6-noisy.png\").convert(\"L\"), dtype=float)\nsky = (slice(5, 45), slice(5, 60))\nlap_n = np.abs(corr(noisy, L4))\nsob_n = np.hypot(corr(noisy, SOBEL_X), corr(noisy, SOBEL_Y))\nfor name, m in [(\"Laplace 4\", lap_n), (\"Sobel\", sob_n)]:\n    edge = m >= 0.25 * m.max()\n    print(f\"{name:9s} ngưỡng 25% giá trị lớn nhất: {edge[sky].mean() * 100:4.1f}% vùng trời thành cạnh giả\")\n\n\n# === SNIPPET: opencv | Dấu của Laplace trong thư viện ===\ncv_lap = cv2.Laplacian(cam, cv2.CV_64F, ksize=1)  # cửa sổ [0 1 0; 1 -4 1; 0 1 0]\nours = ndimage.correlate(cam, L4, mode=\"mirror\")  # mirror của scipy = BORDER_REFLECT_101 của OpenCV\nprint(\"cv2.Laplacian(ksize=1) bằng -L4 (6.28):\", bool(np.allclose(cv_lap, -ours)))\nprint(\"scipy.ndimage.laplace bằng -L4 (6.28):\", bool(np.allclose(ndimage.laplace(cam, mode=\"nearest\"), -corr(cam, L4))))\n\n\n# === SNIPPET: exercise | Bài tự kiểm tra: L4 trên ảnh 4 x 4 ===\nI = np.array([[2, 2, 6, 6], [2, 2, 6, 6], [2, 3, 7, 6], [3, 3, 7, 7]], dtype=float)\nfull = corr(I, L4)\nprint(\"bốn điểm bên trong:\", full[1:3, 1:3].astype(int).tolist())\nprint(\"cả ảnh, biên lặp lại:\")\nfor row in full.astype(int):\n    print(\"  \", row.tolist())\n\nV = np.array([[200, 200, 20], [200, 200, 20], [200, 200, 20]], dtype=float)\nGV = [int((V * w).sum()) for w in S]\nprint(\"vùng sáng bên trái: G0..G7 =\", GV, \"| có dấu lớn nhất ở S%d\" % int(np.argmax(GV)))\n",
+  "snippets": [
+    {
+      "key": "ring",
+      "title": "Sinh tám cửa sổ bằng cách xoay vòng ngoài",
+      "startLine": 30,
+      "code": "RING = [(0, 0), (0, 1), (0, 2), (1, 2), (2, 2), (2, 1), (2, 0), (1, 0)]  # tám ô ngoài, đi theo chiều kim đồng hồ\n\n\ndef rotate(w: np.ndarray) -> np.ndarray:\n    \"\"\"Mỗi ô ngoài nhận giá trị của ô kế tiếp trên vòng: các hệ số trượt đi một ô (45 độ).\"\"\"\n    out = np.zeros_like(w)\n    for i, (r, c) in enumerate(RING):\n        out[r, c] = w[RING[(i + 1) % 8]]\n    return out\n\n\nS = [SOBEL_Y]\nfor _ in range(7):\n    S.append(rotate(S[-1]))\nfor i in (0, 1, 2, 6):\n    print(f\"S{i} =\", S[i].astype(int).tolist())\nprint(\"S(i+4) = -S(i) với mọi i:\", all(np.array_equal(S[i + 4], -S[i]) for i in range(4)))"
+    },
+    {
+      "key": "hand",
+      "title": "La bàn trên vùng có cạnh chéo",
+      "startLine": 50,
+      "code": "Z = np.array([[10, 10, 60], [10, 60, 110], [60, 110, 110]], dtype=float)\nG = [float((Z * w).sum()) for w in S]\nprint(\"G0..G7 =\", [int(g) for g in G])\nbest = int(np.argmax(np.abs(G)))\nprint(f\"lớn nhất: |G{best}| = {abs(G[best]):g}\")\ngx, gy = (Z * SOBEL_X).sum(), (Z * SOBEL_Y).sum()\nprint(f\"Sobel: Gx = {gx:g}, Gy = {gy:g}, độ lớn {np.hypot(gx, gy):.2f}\")"
+    },
+    {
+      "key": "photo",
+      "title": "So với độ lớn Sobel trên ảnh camera",
+      "startLine": 60,
+      "code": "cam = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"camera.png\").convert(\"L\"), dtype=float)\nresp = np.stack([corr(cam, w) for w in S])\ncompass = np.abs(resp).max(axis=0)\nsobel = np.hypot(corr(cam, SOBEL_X), corr(cam, SOBEL_Y))\nstrong = sobel >= 0.25 * sobel.max()\nratio = compass[strong] / sobel[strong]\nprint(f\"điểm cạnh mạnh: {strong.sum()}, tỉ số la bàn / Sobel: nhỏ nhất {ratio.min():.3f}, lớn nhất {ratio.max():.3f}\")\nprint(\"số phép nhân chập mỗi điểm: la bàn 8, gradient 2\")"
+    },
+    {
+      "key": "step",
+      "title": "Laplace trên một bậc thang",
+      "startLine": 71,
+      "code": "step = np.tile([20.0, 20, 20, 180, 180, 180], (5, 1))\nlap = corr(step, L4)\nprint(\"hàng giữa của ảnh:  \", step[2].astype(int).tolist())\nprint(\"L4 trên hàng giữa:  \", lap[2].astype(int).tolist())"
+    },
+    {
+      "key": "center",
+      "title": "Tâm nằm đúng trên cạnh",
+      "startLine": 78,
+      "code": "print(\"L4 tại tâm vùng chéo:\", (Z * L4).sum())\nprint(\"L8 tại tâm vùng chéo:\", (Z * L8).sum())"
+    },
+    {
+      "key": "noise",
+      "title": "Laplace và Sobel trên cùng ảnh nhiễu",
+      "startLine": 83,
+      "code": "noisy = np.asarray(Image.open(FIG / \"c6-noisy.png\").convert(\"L\"), dtype=float)\nsky = (slice(5, 45), slice(5, 60))\nlap_n = np.abs(corr(noisy, L4))\nsob_n = np.hypot(corr(noisy, SOBEL_X), corr(noisy, SOBEL_Y))\nfor name, m in [(\"Laplace 4\", lap_n), (\"Sobel\", sob_n)]:\n    edge = m >= 0.25 * m.max()\n    print(f\"{name:9s} ngưỡng 25% giá trị lớn nhất: {edge[sky].mean() * 100:4.1f}% vùng trời thành cạnh giả\")"
+    },
+    {
+      "key": "opencv",
+      "title": "Dấu của Laplace trong thư viện",
+      "startLine": 93,
+      "code": "cv_lap = cv2.Laplacian(cam, cv2.CV_64F, ksize=1)  # cửa sổ [0 1 0; 1 -4 1; 0 1 0]\nours = ndimage.correlate(cam, L4, mode=\"mirror\")  # mirror của scipy = BORDER_REFLECT_101 của OpenCV\nprint(\"cv2.Laplacian(ksize=1) bằng -L4 (6.28):\", bool(np.allclose(cv_lap, -ours)))\nprint(\"scipy.ndimage.laplace bằng -L4 (6.28):\", bool(np.allclose(ndimage.laplace(cam, mode=\"nearest\"), -corr(cam, L4))))"
+    },
+    {
+      "key": "exercise",
+      "title": "Bài tự kiểm tra: L4 trên ảnh 4 x 4",
+      "startLine": 100,
+      "code": "I = np.array([[2, 2, 6, 6], [2, 2, 6, 6], [2, 3, 7, 6], [3, 3, 7, 7]], dtype=float)\nfull = corr(I, L4)\nprint(\"bốn điểm bên trong:\", full[1:3, 1:3].astype(int).tolist())\nprint(\"cả ảnh, biên lặp lại:\")\nfor row in full.astype(int):\n    print(\"  \", row.tolist())\n\nV = np.array([[200, 200, 20], [200, 200, 20], [200, 200, 20]], dtype=float)\nGV = [int((V * w).sum()) for w in S]\nprint(\"vùng sáng bên trái: G0..G7 =\", GV, \"| có dấu lớn nhất ở S%d\" % int(np.argmax(GV)))"
+    }
+  ],
+  "stdout": "S0 = [[-1, -2, -1], [0, 0, 0], [1, 2, 1]]\nS1 = [[-2, -1, 0], [-1, 0, 1], [0, 1, 2]]\nS2 = [[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]]\nS6 = [[1, 0, -1], [2, 0, -2], [1, 0, -1]]\nS(i+4) = -S(i) với mọi i: True\nG0..G7 = [300, 400, 300, 0, -300, -400, -300, 0]\nlớn nhất: |G1| = 400\nSobel: Gx = 300, Gy = 300, độ lớn 424.26\nđiểm cạnh mạnh: 4189, tỉ số la bàn / Sobel: nhỏ nhất 0.805, lớn nhất 1.310\nsố phép nhân chập mỗi điểm: la bàn 8, gradient 2\nhàng giữa của ảnh:   [20, 20, 20, 180, 180, 180]\nL4 trên hàng giữa:   [0, 0, -160, 160, 0, 0]\nL4 tại tâm vùng chéo: 0.0\nL8 tại tâm vùng chéo: 0.0\nLaplace 4 ngưỡng 25% giá trị lớn nhất: 16.7% vùng trời thành cạnh giả\nSobel     ngưỡng 25% giá trị lớn nhất:  0.0% vùng trời thành cạnh giả\ncv2.Laplacian(ksize=1) bằng -L4 (6.28): True\nscipy.ndimage.laplace bằng -L4 (6.28): True\nbốn điểm bên trong: [[-5, 3], [-2, 6]]\ncả ảnh, biên lặp lại:\n   [0, -4, 4, 0]\n   [0, -5, 3, 0]\n   [-2, -2, 6, -2]\n   [1, -4, 4, 1]\nvùng sáng bên trái: G0..G7 = [0, -540, -720, -540, 0, 540, 720, 540] | có dấu lớn nhất ở S6",
+  "stderr": "",
+  "elapsedSec": 1.405,
+  "verified": true
+}

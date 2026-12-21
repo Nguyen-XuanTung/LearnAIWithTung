@@ -1,0 +1,73 @@
+{
+  "id": "xla-49",
+  "course": "image-processing",
+  "fileName": "xla-49.py",
+  "sha256": "3fad81553b624ff9c11ebed7779137761f7718802ef419061a1e8126f4b4eced",
+  "fullCode": "\"\"\"XLA-49: Đọc thêm: tích chập (giáo trình Phụ lục A.3, tr.248-253).\n\nTích chập rời rạc (A.68): (f ⊗ g)(x) = tổng theo k của f(k) g(x - k): lật g, trượt, nhân, cộng.\nTương quan (3.2, tr.61) thì không lật. Các ví dụ dùng số mới, không chép ví dụ của sách.\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom pathlib import Path\n\nimport numpy as np\nfrom PIL import Image\nfrom scipy import ndimage, signal\n\nROOT = Path(__file__).resolve().parents[2]\n\n\n# === SNIPPET: by_hand | Tích chập một chiều tính tay ===\nf = np.array([2, 1, 3])\ng = np.array([1, 2])\nfor x in range(len(f) + len(g) - 1):\n    terms = [(int(f[k]), int(g[x - k])) for k in range(len(f)) if 0 <= x - k < len(g)]\n    print(f\"x = {x}: \" + \" + \".join(f\"{a}·{b}\" for a, b in terms) + f\" = {sum(a * b for a, b in terms)}\")\nprint(\"np.convolve:\", np.convolve(f, g).tolist())\n\n\n# === SNIPPET: corr | Không lật thì là tương quan ===\nprint(\"tích chập f ⊗ g:\", np.convolve(f, g).tolist())\nprint(\"tích chập g ⊗ f:\", np.convolve(g, f).tolist())\nprint(\"tương quan f với g:\", np.correlate(f, g, mode=\"full\").tolist())\nprint(\"tương quan g với f:\", np.correlate(g, f, mode=\"full\").tolist())\n\n\n# === SNIPPET: delta | Xung đơn vị giữ nguyên, xung lệch thì dịch ===\nrow = np.array([10, 40, 90, 40, 10, 0, 0])\nprint(\"hàng ảnh:              \", row.tolist())\nprint(\"⊗ [0, 1, 0]:           \", np.convolve(row, [0, 1, 0], mode=\"same\").tolist())\nprint(\"⊗ [0, 0, 0, 0, 1]:     \", np.convolve(row, [0, 0, 0, 0, 1], mode=\"same\").tolist())\n\n\n# === SNIPPET: assoc | Làm mờ hai lần bằng một lần ===\nbox = np.array([1, 1, 1])\nprint(\"hộp ⊗ hộp =\", np.convolve(box, box).tolist())\ncam = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"camera.png\").convert(\"L\"), dtype=float)\nbox2 = np.ones((3, 3)) / 9\ntwice = signal.convolve2d(signal.convolve2d(cam, box2), box2)\nonce = signal.convolve2d(cam, signal.convolve2d(box2, box2))\nprint(\"lọc hộp 3 × 3 hai lần, so với một lần bằng cửa sổ 5 × 5 tương ứng: sai khác lớn nhất\", float(np.abs(twice - once).max().round(9)))\n\n\n# === SNIPPET: separable | Sobel tách thành hai cửa sổ một chiều ===\nsmooth = np.array([[1], [2], [1]])\ndiff = np.array([[-1, 0, 1]])\nprint(\"[1, 2, 1] dọc ⊗ [-1, 0, 1] ngang =\", signal.convolve2d(smooth, diff).tolist())\nsx = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]])\nprint(\"bằng cửa sổ Sobel Sx (6.19):\", bool(np.array_equal(smooth @ diff, sx)))\nprint(\"phép nhân mỗi điểm: 3 × 3 là 9, hai lần một chiều là 3 + 3 = 6\")\n\n\n# === SNIPPET: fourier | Tích chập thành phép nhân trong miền tần số ===\na = np.array([3.0, 1, 4, 1, 5, 9, 2, 6])\nb = np.array([1.0, 2, 1, 0, 0, 0, 0, 0])\nN = len(a)\ndirect = np.array([sum(a[k] * b[(x - k) % N] for k in range(N)) for x in range(N)])  # tích chập vòng\nvia_fft = np.fft.ifft(np.fft.fft(a) * np.fft.fft(b)).real\nprint(\"tích chập vòng trực tiếp:\", direct.astype(int).tolist())\nprint(\"qua FFT, nhân phổ:       \", np.round(via_fft).astype(int).tolist())\n\n\n# === SNIPPET: continuous | Hai hàm hộp liên tục ===\ndef box_conv(x: float, h1: float, w1: float, h2: float, w2: float) -> float:\n    \"\"\"Hộp cao h1 trên [0, w1] chập với hộp cao h2 trên [0, w2]: h1 · h2 · độ dài phần giao của [0, w1] và [x - w2, x].\"\"\"\n    return h1 * h2 * max(0.0, min(w1, x) - max(0.0, x - w2))\n\n\nfor x in (0.5, 1.0, 1.5, 2.0, 2.5, 3.0):\n    print(f\"(f ⊗ g)({x}) = {box_conv(x, 1, 2, 0.5, 1):.2f}\")\ndx = 0.001\ngrid = np.arange(0, 4, dx)\nnumeric = np.convolve((grid < 2) * 1.0, (grid < 1) * 0.5)[: len(grid)] * dx\nprint(\"lệch lớn nhất so với tích phân số (bước 0,001):\", round(float(max(abs(numeric[i] - box_conv(i * dx, 1, 2, 0.5, 1)) for i in range(len(grid)))), 3))\n\n\n# === SNIPPET: sizes | Ba kích thước đầu ra ===\nimg = np.arange(16).reshape(4, 4)\nk = np.ones((3, 3))\nfor mode in (\"full\", \"same\", \"valid\"):\n    print(f\"{mode:5s}: {signal.convolve2d(img, k, mode=mode).shape}\")\n\n\n# === SNIPPET: library | Thư viện nào lật, thư viện nào không ===\nshift = np.array([[0, 0, 0], [0, 0, 1], [0, 0, 0]])\npic = np.zeros((3, 5), dtype=int)\npic[1, 2] = 9\nprint(\"ndimage.convolve, hàng giữa: \", ndimage.convolve(pic, shift, mode=\"constant\")[1].tolist())\nprint(\"ndimage.correlate, hàng giữa:\", ndimage.correlate(pic, shift, mode=\"constant\")[1].tolist())\n\n\n# === SNIPPET: exercise | Bài tự kiểm tra ===\nprint(\"[3, 0, 2, 1] ⊗ [1, -1] =\", np.convolve([3, 0, 2, 1], [1, -1]).tolist())\nfor x in (0.5, 1.0, 2.0, 3.0, 3.5, 4.0):\n    print(f\"hộp cao 2 rộng 1 ⊗ hộp cao 1 rộng 3, tại x = {x}: {box_conv(x, 2, 1, 1, 3):g}\")\n",
+  "snippets": [
+    {
+      "key": "by_hand",
+      "title": "Tích chập một chiều tính tay",
+      "startLine": 19,
+      "code": "f = np.array([2, 1, 3])\ng = np.array([1, 2])\nfor x in range(len(f) + len(g) - 1):\n    terms = [(int(f[k]), int(g[x - k])) for k in range(len(f)) if 0 <= x - k < len(g)]\n    print(f\"x = {x}: \" + \" + \".join(f\"{a}·{b}\" for a, b in terms) + f\" = {sum(a * b for a, b in terms)}\")\nprint(\"np.convolve:\", np.convolve(f, g).tolist())"
+    },
+    {
+      "key": "corr",
+      "title": "Không lật thì là tương quan",
+      "startLine": 28,
+      "code": "print(\"tích chập f ⊗ g:\", np.convolve(f, g).tolist())\nprint(\"tích chập g ⊗ f:\", np.convolve(g, f).tolist())\nprint(\"tương quan f với g:\", np.correlate(f, g, mode=\"full\").tolist())\nprint(\"tương quan g với f:\", np.correlate(g, f, mode=\"full\").tolist())"
+    },
+    {
+      "key": "delta",
+      "title": "Xung đơn vị giữ nguyên, xung lệch thì dịch",
+      "startLine": 35,
+      "code": "row = np.array([10, 40, 90, 40, 10, 0, 0])\nprint(\"hàng ảnh:              \", row.tolist())\nprint(\"⊗ [0, 1, 0]:           \", np.convolve(row, [0, 1, 0], mode=\"same\").tolist())\nprint(\"⊗ [0, 0, 0, 0, 1]:     \", np.convolve(row, [0, 0, 0, 0, 1], mode=\"same\").tolist())"
+    },
+    {
+      "key": "assoc",
+      "title": "Làm mờ hai lần bằng một lần",
+      "startLine": 42,
+      "code": "box = np.array([1, 1, 1])\nprint(\"hộp ⊗ hộp =\", np.convolve(box, box).tolist())\ncam = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"camera.png\").convert(\"L\"), dtype=float)\nbox2 = np.ones((3, 3)) / 9\ntwice = signal.convolve2d(signal.convolve2d(cam, box2), box2)\nonce = signal.convolve2d(cam, signal.convolve2d(box2, box2))\nprint(\"lọc hộp 3 × 3 hai lần, so với một lần bằng cửa sổ 5 × 5 tương ứng: sai khác lớn nhất\", float(np.abs(twice - once).max().round(9)))"
+    },
+    {
+      "key": "separable",
+      "title": "Sobel tách thành hai cửa sổ một chiều",
+      "startLine": 52,
+      "code": "smooth = np.array([[1], [2], [1]])\ndiff = np.array([[-1, 0, 1]])\nprint(\"[1, 2, 1] dọc ⊗ [-1, 0, 1] ngang =\", signal.convolve2d(smooth, diff).tolist())\nsx = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]])\nprint(\"bằng cửa sổ Sobel Sx (6.19):\", bool(np.array_equal(smooth @ diff, sx)))\nprint(\"phép nhân mỗi điểm: 3 × 3 là 9, hai lần một chiều là 3 + 3 = 6\")"
+    },
+    {
+      "key": "fourier",
+      "title": "Tích chập thành phép nhân trong miền tần số",
+      "startLine": 61,
+      "code": "a = np.array([3.0, 1, 4, 1, 5, 9, 2, 6])\nb = np.array([1.0, 2, 1, 0, 0, 0, 0, 0])\nN = len(a)\ndirect = np.array([sum(a[k] * b[(x - k) % N] for k in range(N)) for x in range(N)])  # tích chập vòng\nvia_fft = np.fft.ifft(np.fft.fft(a) * np.fft.fft(b)).real\nprint(\"tích chập vòng trực tiếp:\", direct.astype(int).tolist())\nprint(\"qua FFT, nhân phổ:       \", np.round(via_fft).astype(int).tolist())"
+    },
+    {
+      "key": "continuous",
+      "title": "Hai hàm hộp liên tục",
+      "startLine": 71,
+      "code": "def box_conv(x: float, h1: float, w1: float, h2: float, w2: float) -> float:\n    \"\"\"Hộp cao h1 trên [0, w1] chập với hộp cao h2 trên [0, w2]: h1 · h2 · độ dài phần giao của [0, w1] và [x - w2, x].\"\"\"\n    return h1 * h2 * max(0.0, min(w1, x) - max(0.0, x - w2))\n\n\nfor x in (0.5, 1.0, 1.5, 2.0, 2.5, 3.0):\n    print(f\"(f ⊗ g)({x}) = {box_conv(x, 1, 2, 0.5, 1):.2f}\")\ndx = 0.001\ngrid = np.arange(0, 4, dx)\nnumeric = np.convolve((grid < 2) * 1.0, (grid < 1) * 0.5)[: len(grid)] * dx\nprint(\"lệch lớn nhất so với tích phân số (bước 0,001):\", round(float(max(abs(numeric[i] - box_conv(i * dx, 1, 2, 0.5, 1)) for i in range(len(grid)))), 3))"
+    },
+    {
+      "key": "sizes",
+      "title": "Ba kích thước đầu ra",
+      "startLine": 85,
+      "code": "img = np.arange(16).reshape(4, 4)\nk = np.ones((3, 3))\nfor mode in (\"full\", \"same\", \"valid\"):\n    print(f\"{mode:5s}: {signal.convolve2d(img, k, mode=mode).shape}\")"
+    },
+    {
+      "key": "library",
+      "title": "Thư viện nào lật, thư viện nào không",
+      "startLine": 92,
+      "code": "shift = np.array([[0, 0, 0], [0, 0, 1], [0, 0, 0]])\npic = np.zeros((3, 5), dtype=int)\npic[1, 2] = 9\nprint(\"ndimage.convolve, hàng giữa: \", ndimage.convolve(pic, shift, mode=\"constant\")[1].tolist())\nprint(\"ndimage.correlate, hàng giữa:\", ndimage.correlate(pic, shift, mode=\"constant\")[1].tolist())"
+    },
+    {
+      "key": "exercise",
+      "title": "Bài tự kiểm tra",
+      "startLine": 100,
+      "code": "print(\"[3, 0, 2, 1] ⊗ [1, -1] =\", np.convolve([3, 0, 2, 1], [1, -1]).tolist())\nfor x in (0.5, 1.0, 2.0, 3.0, 3.5, 4.0):\n    print(f\"hộp cao 2 rộng 1 ⊗ hộp cao 1 rộng 3, tại x = {x}: {box_conv(x, 2, 1, 1, 3):g}\")"
+    }
+  ],
+  "stdout": "x = 0: 2·1 = 2\nx = 1: 2·2 + 1·1 = 5\nx = 2: 1·2 + 3·1 = 5\nx = 3: 3·2 = 6\nnp.convolve: [2, 5, 5, 6]\ntích chập f ⊗ g: [2, 5, 5, 6]\ntích chập g ⊗ f: [2, 5, 5, 6]\ntương quan f với g: [4, 4, 7, 3]\ntương quan g với f: [3, 7, 4, 4]\nhàng ảnh:               [10, 40, 90, 40, 10, 0, 0]\n⊗ [0, 1, 0]:            [10, 40, 90, 40, 10, 0, 0]\n⊗ [0, 0, 0, 0, 1]:      [0, 0, 10, 40, 90, 40, 10]\nhộp ⊗ hộp = [1, 2, 3, 2, 1]\nlọc hộp 3 × 3 hai lần, so với một lần bằng cửa sổ 5 × 5 tương ứng: sai khác lớn nhất 0.0\n[1, 2, 1] dọc ⊗ [-1, 0, 1] ngang = [[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]]\nbằng cửa sổ Sobel Sx (6.19): True\nphép nhân mỗi điểm: 3 × 3 là 9, hai lần một chiều là 3 + 3 = 6\ntích chập vòng trực tiếp: [17, 13, 9, 10, 11, 20, 25, 19]\nqua FFT, nhân phổ:        [17, 13, 9, 10, 11, 20, 25, 19]\n(f ⊗ g)(0.5) = 0.25\n(f ⊗ g)(1.0) = 0.50\n(f ⊗ g)(1.5) = 0.50\n(f ⊗ g)(2.0) = 0.50\n(f ⊗ g)(2.5) = 0.25\n(f ⊗ g)(3.0) = 0.00\nlệch lớn nhất so với tích phân số (bước 0,001): 0.001\nfull : (6, 6)\nsame : (4, 4)\nvalid: (2, 2)\nndimage.convolve, hàng giữa:  [0, 0, 0, 9, 0]\nndimage.correlate, hàng giữa: [0, 9, 0, 0, 0]\n[3, 0, 2, 1] ⊗ [1, -1] = [3, -3, 2, -1, -1]\nhộp cao 2 rộng 1 ⊗ hộp cao 1 rộng 3, tại x = 0.5: 1\nhộp cao 2 rộng 1 ⊗ hộp cao 1 rộng 3, tại x = 1.0: 2\nhộp cao 2 rộng 1 ⊗ hộp cao 1 rộng 3, tại x = 2.0: 2\nhộp cao 2 rộng 1 ⊗ hộp cao 1 rộng 3, tại x = 3.0: 2\nhộp cao 2 rộng 1 ⊗ hộp cao 1 rộng 3, tại x = 3.5: 1\nhộp cao 2 rộng 1 ⊗ hộp cao 1 rộng 3, tại x = 4.0: 0",
+  "stderr": "",
+  "elapsedSec": 1.912,
+  "verified": true
+}

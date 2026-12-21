@@ -9,11 +9,13 @@ import { stripVietnameseAccents } from '../../lib/text';
 import { CodeBlock } from '../../components/code/CodeBlock';
 import { SimBlock } from '../../sims/SimBlock';
 import { DiagramBlock } from './Diagrams';
+import { FigureBlock } from './FigureBlock';
+import { MatrixBlock } from './MatrixBlock';
 import { isDiagramKind } from './diagramSpec';
 import type { VerifiedExamplePayload } from '../../types/curriculum';
 
 /*
- * Callouts: "> [!solution] Lời giải" and "> [!deep] Đào sâu: ..." fold away,
+ * Callouts: "> [!solution] Lời giải", "> [!hint] Gợi ý" and "> [!deep] Đào sâu: ..." fold away,
  * "> [!book]", "> [!note]", "> [!warn]" and "> [!sources]" are boxes.
  */
 
@@ -24,16 +26,17 @@ interface MdNode {
   data?: { hName?: string; hProperties?: Record<string, unknown> };
 }
 
-const CALLOUT_RE = /^\[!(solution|book|note|deep|warn|sources)\][ \t]*([^\n]*)\n?/;
+const CALLOUT_RE = /^\[!(solution|hint|book|note|deep|warn|sources)\][ \t]*([^\n]*)\n?/;
 const CALLOUT_DEFAULT_TITLE: Record<string, string> = {
   solution: 'Lời giải',
+  hint: 'Gợi ý',
   book: 'Đối chiếu giáo trình',
   note: 'Ghi chú',
   deep: 'Đào sâu',
   warn: 'Cần lưu ý',
   sources: 'Nguồn tham khảo',
 };
-const FOLDED_CALLOUTS = new Set(['solution', 'deep']);
+const FOLDED_CALLOUTS = new Set(['solution', 'hint', 'deep']);
 
 function transformCallout(node: MdNode): void {
   const first = node.children?.[0];
@@ -58,7 +61,7 @@ function transformCallout(node: MdNode): void {
   };
 
   if (folded) {
-    node.data = { hName: 'details', hProperties: { className: kind === 'deep' ? ['solution', 'deep'] : ['solution'] } };
+    node.data = { hName: 'details', hProperties: { className: kind === 'solution' ? ['solution'] : ['solution', kind] } };
     node.children = [
       titleNode,
       {
@@ -180,10 +183,17 @@ const SnippetBlock: React.FC<{ snippetKey: string }> = ({ snippetKey }) => {
   );
 };
 
+/** One block per line, so a long line wraps on phones with a hanging indent instead of scrolling sideways. */
 const OutputBlock: React.FC<{ text: string }> = ({ text }) => (
   <div className="output-block">
     <div className="output-label">Kết quả khi chạy file ví dụ</div>
-    <pre>{text}</pre>
+    <pre>
+      {text.replace(/\n+$/, '').split('\n').map((line, i) => (
+        <span key={i} className="output-line">
+          {line || ' '}
+        </span>
+      ))}
+    </pre>
   </div>
 );
 
@@ -196,6 +206,8 @@ function renderMarkdownPre(children: React.ReactNode, className = 'my-4') {
     if (language === 'sim') return <SimBlock spec={rawCode.trim()} />;
     if (language === 'snippet') return <SnippetBlock snippetKey={rawCode.trim()} />;
     if (language === 'output') return <OutputBlock text={rawCode} />;
+    if (language === 'figure') return <FigureBlock source={rawCode} />;
+    if (language === 'matrix') return <MatrixBlock source={rawCode} />;
     if (isDiagramKind(language)) return <DiagramBlock kind={language} source={rawCode} />;
     return (
       <CodeBlock

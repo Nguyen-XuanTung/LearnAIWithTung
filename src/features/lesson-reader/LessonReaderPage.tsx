@@ -93,7 +93,7 @@ const CourseMap: React.FC<{
           <li key={l.id}>
             {showPart && (
               <p className="m-0 mb-1 mt-4 px-3 text-[0.68rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] first:mt-0">
-                Phần {partNo} · {l.part}
+                {/^(Chương|Phụ lục)\b/.test(l.part ?? '') ? l.part : `Phần ${partNo} · ${l.part}`}
               </p>
             )}
             <Link
@@ -288,7 +288,11 @@ export const LessonReaderPage: React.FC = () => {
             )}
             <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--border-color)] pt-4 text-[0.82rem] text-[var(--text-muted)]">
               <span>{minutes} phút đọc</span>
-              {meta.pages && course?.textbook && <span>Giáo trình tr. {meta.pages}</span>}
+              {meta.pages && course?.textbook && (
+                <span>
+                  Giáo trình {meta.section ? `mục ${meta.section}, ` : ''}tr. {meta.pages}
+                </span>
+              )}
               {isCompleted && (
                 <span className="inline-flex items-center gap-1 text-[var(--success)]">
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />

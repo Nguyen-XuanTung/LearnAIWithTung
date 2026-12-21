@@ -10,10 +10,15 @@ import type { QuizQuestion, SearchIndexEntry } from '../../src/types/curriculum'
 describe('Curriculum structure, accent-insensitive search, library search, and quiz grading', () => {
   it('keeps the 15 original courses and their 123 lessons, adds the five learning-path courses, with unique IDs and a valid DAG', () => {
     // Learner data in IndexedDB is keyed by lesson ID: the original lessons must never disappear.
-    const original = curriculum.lessons.filter((l) => !curriculum.courses.find((c) => c.id === l.course)?.pathStep);
+    // The image-processing overhaul adds lessons xla-15 and up in book order; they are counted apart.
+    const overhaul = (id: string) => /^xla-(\d+)$/.test(id) && Number(id.slice(4)) >= 15;
+    const original = curriculum.lessons.filter(
+      (l) => !curriculum.courses.find((c) => c.id === l.course)?.pathStep && !overhaul(l.id),
+    );
     expect(curriculum.courses.filter((c) => !c.pathStep)).toHaveLength(15);
     expect(original).toHaveLength(123);
     expect(original.filter((l) => !l.isSupplementary)).toHaveLength(103);
+    expect(curriculum.lessons.filter((l) => overhaul(l.id)).every((l) => l.course === 'image-processing')).toBe(true);
 
     const pathCourses = curriculum.courses.filter((c) => c.pathStep).sort((a, b) => a.pathStep! - b.pathStep!);
     expect(pathCourses.map((c) => c.id)).toEqual(['ai-basics', 'llm', 'llm-apps', 'agents', 'harness']);

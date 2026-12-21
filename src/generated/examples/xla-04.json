@@ -2,36 +2,30 @@
   "id": "xla-04",
   "course": "image-processing",
   "fileName": "xla-04.py",
-  "sha256": "b430c75a62e5e3f128e843d8f22b116631010441493e960cc7c40304c85f4a5a",
-  "fullCode": "\"\"\"XLA-04: Cửa sổ trượt (giáo trình tr.59-64, ma trận của bài tập 3.2 tr.85).\n\nCửa sổ trung bình, ba cách xử lý biên, cửa sổ dịch chuyển và đạo hàm (3.6)-(3.9),\ntương quan và tích chập.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport numpy as np\nfrom scipy import ndimage\n\nI = np.array([\n    [1, 2, 1, 2, 1, 1],\n    [1, 3, 3, 2, 3, 1],\n    [1, 5, 6, 5, 5, 1],\n    [2, 5, 7, 7, 4, 2],\n    [1, 3, 3, 2, 3, 1],\n    [1, 2, 1, 1, 1, 2],\n], dtype=float)\nMEAN = np.ones((3, 3)) / 9\n\n\ndef show(m: np.ndarray, fmt: str = \"{:6.2f}\") -> None:\n    for row in m:\n        print(\"  \" + \" \".join(fmt.format(round(float(v), 6) + 0.0) for v in row))\n\n\n# === SNIPPET: mean | Cửa sổ trung bình tại một điểm và trên cả ảnh ===\nprint(\"=== 1. Trung bình 3 x 3 tại hàng 3, cột 3 (đếm từ 1) ===\")\npatch = I[1:4, 1:4]\nprint(\"vùng 3 x 3:\", patch.astype(int).tolist())\nprint(f\"tổng = {int(patch.sum())}, trung bình = {patch.sum() / 9:.4f}\")\n\n\n# === SNIPPET: border | Ba cách xử lý biên ===\nprint(\"\\n=== 2. Ba cách xử lý biên ===\")\nvalid = ndimage.correlate(I, MEAN, mode=\"nearest\")[1:-1, 1:-1]\nprint(\"không tính ở biên (4 x 4):\")\nshow(valid)\nzero = ndimage.correlate(I, MEAN, mode=\"constant\", cval=0)\ncopy = ndimage.correlate(I, MEAN, mode=\"nearest\")\nprint(f\"góc trên trái: chèn 0 -> {zero[0, 0]:.4f} (= 7/9), sao chép biên -> {copy[0, 0]:.4f} (= 13/9)\")\nprint(\"phần bên trong giống nhau ở cả ba cách:\", bool(np.allclose(zero[1:-1, 1:-1], valid) and np.allclose(copy[1:-1, 1:-1], valid)))\n\n\n# === SNIPPET: derivative | Cửa sổ dịch chuyển và đạo hàm (3.7)-(3.9) ===\nw_t = np.array([[0, 0, 0], [0, 0, 1], [0, 0, 0]])\nw_u = np.array([[0, 0, 0], [0, 1, 0], [0, 0, 0]])\nw_x = np.array([[0, 0, 0], [0, -1, 1], [0, 0, 0]])\nprint(\"\\n=== 3. Cửa sổ dịch chuyển và đạo hàm ===\")\nrow = I[2]\nprint(\"hàng 3:\", row.astype(int).tolist())\nprint(\"dịch chuyển w_t, sao chép biên:\", ndimage.correlate(I, w_t, mode=\"nearest\")[2].astype(int).tolist())\ngx = ndimage.correlate(I, w_x, mode=\"nearest\")[2]\nprint(\"đạo hàm w_x, sao chép biên:\", gx.astype(int).tolist())\nprint(\"w_x = w_t - w_u:\", bool(np.array_equal(w_x, w_t - w_u)))\n\n\n# === SNIPPET: convolution | Tương quan và tích chập ===\ncorner = np.array([[1, 0, 0], [0, 0, 0], [0, 0, 0]])\nprint(\"\\n=== 4. Cửa sổ có số 1 ở góc trên trái, coi ngoài ảnh bằng 0 ===\")\nprint(\"tương quan, hàng 2 và 3 của kết quả:\")\nshow(ndimage.correlate(I, corner, mode=\"constant\")[1:3], \"{:3.0f}\")\nprint(\"tích chập (cửa sổ xoay 180 độ), hàng 2 và 3 của kết quả:\")\nshow(ndimage.convolve(I, corner, mode=\"constant\")[1:3], \"{:3.0f}\")\n",
+  "sha256": "f3275558f9089ba93fc0b262db48f7cacb41fa1cee4609edcbe4f8740cc6906f",
+  "fullCode": "\"\"\"XLA-04: Cửa sổ đơn vị, dịch chuyển, đạo hàm và trung bình (giáo trình 3.1.1-3.1.3, tr.62-65).\n\nMa trận của bài tập 3.2 (tr.85). Cửa sổ áp dụng bằng tương quan (3.2), biên sao chép điểm gần nhất.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport numpy as np\nfrom scipy import ndimage\n\nI = np.array([\n    [1, 2, 1, 2, 1, 1],\n    [1, 3, 3, 2, 3, 1],\n    [1, 5, 6, 5, 5, 1],\n    [2, 5, 7, 7, 4, 2],\n    [1, 3, 3, 2, 3, 1],\n    [1, 2, 1, 1, 1, 2],\n], dtype=float)\n\nw_u = np.array([[0, 0, 0], [0, 1, 0], [0, 0, 0]])\nw_t = np.array([[0, 0, 0], [0, 0, 1], [0, 0, 0]])\nw_x = np.array([[0, 0, 0], [0, -1, 1], [0, 0, 0]])\nw_y = np.array([[0, 0, 0], [0, -1, 0], [0, 1, 0]])\n\n\ndef apply(w: np.ndarray) -> np.ndarray:\n    return ndimage.correlate(I, w.astype(float), mode=\"nearest\")\n\n\n# === SNIPPET: flat | Tổng hệ số quyết định vùng phẳng ra sao ===\nflat = np.full((5, 5), 120.0)\nfor name, w in [(\"đơn vị\", w_u), (\"trung bình\", np.ones((3, 3)) / 9), (\"đạo hàm ngang\", w_x)]:\n    out = ndimage.correlate(flat, w.astype(float), mode=\"nearest\")[2, 2]\n    print(f\"vùng phẳng 120, cửa sổ {name}: tổng hệ số {w.sum():g}, kết quả {out:g}\")\n\n\n# === SNIPPET: shift | Cửa sổ dịch chuyển (3.7) ===\nprint(\"hàng 3:\", I[2].astype(int).tolist())\nprint(\"sau cửa sổ dịch chuyển:\", apply(w_t)[2].astype(int).tolist())\nprint(\"ảnh ra giống ảnh vào:\", bool(np.array_equal(apply(w_u), I)))\n\n\n# === SNIPPET: derivative | Cửa sổ đạo hàm (3.8) và (3.9) ===\nprint(\"đạo hàm ngang, hàng 3:\", apply(w_x)[2].astype(int).tolist())\nprint(\"cột 3:\", I[:, 2].astype(int).tolist())\nprint(\"đạo hàm dọc, cột 3:\", apply(w_y)[:, 2].astype(int).tolist())\nprint(\"w_x = w_t - w_u:\", bool(np.array_equal(w_x, w_t - w_u)))\n",
   "snippets": [
     {
-      "key": "mean",
-      "title": "Cửa sổ trung bình tại một điểm và trên cả ảnh",
-      "startLine": 29,
-      "code": "print(\"=== 1. Trung bình 3 x 3 tại hàng 3, cột 3 (đếm từ 1) ===\")\npatch = I[1:4, 1:4]\nprint(\"vùng 3 x 3:\", patch.astype(int).tolist())\nprint(f\"tổng = {int(patch.sum())}, trung bình = {patch.sum() / 9:.4f}\")"
+      "key": "flat",
+      "title": "Tổng hệ số quyết định vùng phẳng ra sao",
+      "startLine": 31,
+      "code": "flat = np.full((5, 5), 120.0)\nfor name, w in [(\"đơn vị\", w_u), (\"trung bình\", np.ones((3, 3)) / 9), (\"đạo hàm ngang\", w_x)]:\n    out = ndimage.correlate(flat, w.astype(float), mode=\"nearest\")[2, 2]\n    print(f\"vùng phẳng 120, cửa sổ {name}: tổng hệ số {w.sum():g}, kết quả {out:g}\")"
     },
     {
-      "key": "border",
-      "title": "Ba cách xử lý biên",
-      "startLine": 36,
-      "code": "print(\"\\n=== 2. Ba cách xử lý biên ===\")\nvalid = ndimage.correlate(I, MEAN, mode=\"nearest\")[1:-1, 1:-1]\nprint(\"không tính ở biên (4 x 4):\")\nshow(valid)\nzero = ndimage.correlate(I, MEAN, mode=\"constant\", cval=0)\ncopy = ndimage.correlate(I, MEAN, mode=\"nearest\")\nprint(f\"góc trên trái: chèn 0 -> {zero[0, 0]:.4f} (= 7/9), sao chép biên -> {copy[0, 0]:.4f} (= 13/9)\")\nprint(\"phần bên trong giống nhau ở cả ba cách:\", bool(np.allclose(zero[1:-1, 1:-1], valid) and np.allclose(copy[1:-1, 1:-1], valid)))"
+      "key": "shift",
+      "title": "Cửa sổ dịch chuyển (3.7)",
+      "startLine": 38,
+      "code": "print(\"hàng 3:\", I[2].astype(int).tolist())\nprint(\"sau cửa sổ dịch chuyển:\", apply(w_t)[2].astype(int).tolist())\nprint(\"ảnh ra giống ảnh vào:\", bool(np.array_equal(apply(w_u), I)))"
     },
     {
       "key": "derivative",
-      "title": "Cửa sổ dịch chuyển và đạo hàm (3.7)-(3.9)",
-      "startLine": 47,
-      "code": "w_t = np.array([[0, 0, 0], [0, 0, 1], [0, 0, 0]])\nw_u = np.array([[0, 0, 0], [0, 1, 0], [0, 0, 0]])\nw_x = np.array([[0, 0, 0], [0, -1, 1], [0, 0, 0]])\nprint(\"\\n=== 3. Cửa sổ dịch chuyển và đạo hàm ===\")\nrow = I[2]\nprint(\"hàng 3:\", row.astype(int).tolist())\nprint(\"dịch chuyển w_t, sao chép biên:\", ndimage.correlate(I, w_t, mode=\"nearest\")[2].astype(int).tolist())\ngx = ndimage.correlate(I, w_x, mode=\"nearest\")[2]\nprint(\"đạo hàm w_x, sao chép biên:\", gx.astype(int).tolist())\nprint(\"w_x = w_t - w_u:\", bool(np.array_equal(w_x, w_t - w_u)))"
-    },
-    {
-      "key": "convolution",
-      "title": "Tương quan và tích chập",
-      "startLine": 60,
-      "code": "corner = np.array([[1, 0, 0], [0, 0, 0], [0, 0, 0]])\nprint(\"\\n=== 4. Cửa sổ có số 1 ở góc trên trái, coi ngoài ảnh bằng 0 ===\")\nprint(\"tương quan, hàng 2 và 3 của kết quả:\")\nshow(ndimage.correlate(I, corner, mode=\"constant\")[1:3], \"{:3.0f}\")\nprint(\"tích chập (cửa sổ xoay 180 độ), hàng 2 và 3 của kết quả:\")\nshow(ndimage.convolve(I, corner, mode=\"constant\")[1:3], \"{:3.0f}\")"
+      "title": "Cửa sổ đạo hàm (3.8) và (3.9)",
+      "startLine": 44,
+      "code": "print(\"đạo hàm ngang, hàng 3:\", apply(w_x)[2].astype(int).tolist())\nprint(\"cột 3:\", I[:, 2].astype(int).tolist())\nprint(\"đạo hàm dọc, cột 3:\", apply(w_y)[:, 2].astype(int).tolist())\nprint(\"w_x = w_t - w_u:\", bool(np.array_equal(w_x, w_t - w_u)))"
     }
   ],
-  "stdout": "=== 1. Trung bình 3 x 3 tại hàng 3, cột 3 (đếm từ 1) ===\nvùng 3 x 3: [[3, 3, 2], [5, 6, 5], [5, 7, 7]]\ntổng = 43, trung bình = 4.7778\n\n=== 2. Ba cách xử lý biên ===\nkhông tính ở biên (4 x 4):\n    2.56   3.22   3.11   2.33\n    3.67   4.78   4.67   3.33\n    3.67   4.78   4.67   3.33\n    2.78   3.44   3.22   2.56\ngóc trên trái: chèn 0 -> 0.7778 (= 7/9), sao chép biên -> 1.4444 (= 13/9)\nphần bên trong giống nhau ở cả ba cách: True\n\n=== 3. Cửa sổ dịch chuyển và đạo hàm ===\nhàng 3: [1, 5, 6, 5, 5, 1]\ndịch chuyển w_t, sao chép biên: [5, 6, 5, 5, 1, 1]\nđạo hàm w_x, sao chép biên: [4, 1, -1, 0, -4, 0]\nw_x = w_t - w_u: True\n\n=== 4. Cửa sổ có số 1 ở góc trên trái, coi ngoài ảnh bằng 0 ===\ntương quan, hàng 2 và 3 của kết quả:\n    0   1   2   1   2   1\n    0   1   3   3   2   3\ntích chập (cửa sổ xoay 180 độ), hàng 2 và 3 của kết quả:\n    5   6   5   5   1   0\n    5   7   7   4   2   0",
+  "stdout": "vùng phẳng 120, cửa sổ đơn vị: tổng hệ số 1, kết quả 120\nvùng phẳng 120, cửa sổ trung bình: tổng hệ số 1, kết quả 120\nvùng phẳng 120, cửa sổ đạo hàm ngang: tổng hệ số 0, kết quả 0\nhàng 3: [1, 5, 6, 5, 5, 1]\nsau cửa sổ dịch chuyển: [5, 6, 5, 5, 1, 1]\nảnh ra giống ảnh vào: True\nđạo hàm ngang, hàng 3: [4, 1, -1, 0, -4, 0]\ncột 3: [1, 3, 6, 7, 3, 1]\nđạo hàm dọc, cột 3: [2, 3, 1, -4, -2, 0]\nw_x = w_t - w_u: True",
   "stderr": "",
-  "elapsedSec": 2.758,
+  "elapsedSec": 1.363,
   "verified": true
 }

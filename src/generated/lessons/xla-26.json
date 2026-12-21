@@ -1,0 +1,104 @@
+{
+  "id": "xla-26",
+  "slug": "loc-trung-binh-gaussian",
+  "course": "image-processing",
+  "order": 17,
+  "title": "Làm mượt: lọc trung bình và lọc Gaussian",
+  "englishTitle": "Smoothing: Mean and Gaussian Filters",
+  "difficulty": "beginner",
+  "estimatedMinutes": 7,
+  "prerequisites": [
+    "xla-04"
+  ],
+  "tags": [
+    "mean-filter",
+    "gaussian-filter",
+    "smoothing",
+    "gaussian-noise"
+  ],
+  "sources": [
+    "xla-lth",
+    "opencv-docs",
+    "scipy-docs"
+  ],
+  "libraries": [
+    "numpy",
+    "scipy",
+    "opencv"
+  ],
+  "objectives": [
+    "Tính tay kết quả lọc trung bình w_a9, trung bình có trọng số w_a16 và hiểu bảng Gaussian (4.4).",
+    "Ước lượng nhiễu còn lại sau lọc bằng quy tắc chia căn bậc hai số điểm.",
+    "Giải thích vì sao cửa sổ to hơn không phải lúc nào cũng tốt hơn.",
+    "So sánh trung bình và Gaussian cùng cỡ trên một biên và trên ảnh nhiễu thật."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "lede": "Lấy trung bình với hàng xóm thì nhiễu ngẫu nhiên bù trừ nhau và giảm theo căn bậc hai số điểm, nhưng biên cũng nhòe theo. Lọc Gaussian cân hai việc đó tốt hơn.",
+  "pages": "90-95",
+  "section": "4.1.1",
+  "part": "Chương 4. Tăng cường chất lượng ảnh",
+  "format": "lecture",
+  "body": "Ảnh giữa là ảnh camera bị cộng thêm **nhiễu Gaussian**: điểm ảnh nào cũng lệch khỏi giá trị thật một chút, lúc lên lúc xuống, ngẫu nhiên. Nhìn gần thì thấy cả ảnh lấm tấm như hạt cát, kể cả vùng trời vốn phẳng.\n\n```figure\ncols: 3\n/images/xla/camera.png | Ảnh gốc\n/images/xla/fig/c4-gn-noisy.png | Cộng nhiễu Gaussian, độ lệch 20\n/images/xla/fig/c4-gn-gauss.png | Sau lọc Gaussian 5 × 5\ncaption: Nhiễu sinh với hạt giống cố định. Ảnh cuối là kết quả thật của cửa sổ (4.4) trong giáo trình.\n```\n\nGiáo trình tách hai việc ở đầu chương 4 (tr.90). **Khử nhiễu** là bỏ những thành phần làm sai lệch ảnh. **Làm mượt** là giảm các chênh lệch độ sáng quá gắt. Hai mục đích khác nhau, nhưng nhiễu và biên sắc có chung một tính chất: chúng là những thay đổi nhanh trong ảnh. Vì vậy cùng một bộ lọc thường làm cả hai việc, và đó vừa là ưu điểm vừa là cái giá phải trả, như bài này sẽ cho thấy.\n\n## Ý tưởng: lấy trung bình với hàng xóm\n\nLấy một cửa sổ 3 × 3 thật trên vùng trời của ảnh nhiễu, đặt cạnh đúng chỗ đó trong ảnh gốc:\n\n```matrix\n[Ảnh nhiễu | shade=255]\n178 238 166\n187 *216 183\n249 203 188\n[Ảnh gốc | shade=255]\n204 204 204\n205 *205 205\n205 206 206\ncaption: Hàng 21, cột 31 của ảnh (đếm từ 1). Ở ảnh gốc, chín điểm gần như bằng nhau.\n```\n\nĐiểm giữa đáng lẽ là 205 thì thành 216. Các hàng xóm cũng lệch, có điểm lên (238, 249), có điểm xuống (166, 178). Vì nhiễu lên xuống ngẫu nhiên, khi cộng chín giá trị lại, phần lệch lên và phần lệch xuống bù trừ nhau một phần:\n\n```output\ntổng 1808, trung bình 200.89\n```\n\nKết quả 200,89, gần giá trị thật hơn 216. Đó là **lọc trung bình** (*average filter*, mục 4.1.1.1, tr.90): thay mỗi điểm ảnh bằng trung bình các điểm trong cửa sổ. Chính là cửa sổ $w_{a9}$ ở công thức (3.10), chín hệ số bằng $1/9$, mà bài [Cửa sổ đơn vị, đạo hàm và trung bình](/#/lesson/xla-04) đã giới thiệu. Giáo trình còn gọi nó là bộ lọc thông thấp (*lowpass filter*), vì nó giữ lại các thay đổi chậm và bỏ đi các thay đổi nhanh.\n\n## Nhiễu giảm đi bao nhiêu\n\nĐo trên cả một mảng trời rộng 40 × 55 điểm ảnh, độ lệch của nhiễu trước và sau khi lọc:\n\n```output\nđộ lệch của nhiễu: 19.77\nsau trung bình 3 x 3: 6.68\nsau trung bình 5 x 5: 4.02\n```\n\nCửa sổ 3 × 3 giảm nhiễu khoảng 3 lần, cửa sổ 5 × 5 khoảng 5 lần. Quy luật là: lấy trung bình $n$ giá trị nhiễu độc lập thì độ lệch còn lại chia cho $\\sqrt{n}$. Với 9 giá trị là chia 3, với 25 giá trị là chia 5. Số đo khớp với dự đoán: $19{,}77/3 \\approx 6{,}59$ và $19{,}77/5 \\approx 3{,}95$.\n\n> [!deep] Đào sâu: vì sao lại là căn bậc hai\n> Gọi nhiễu ở $n$ điểm là $e_1, \\dots, e_n$, độc lập, cùng độ lệch $\\sigma$. Phương sai của tổng là tổng các phương sai, bằng $n\\sigma^2$. Chia tổng cho $n$ thì phương sai chia cho $n^2$, còn $\\sigma^2/n$. Độ lệch là căn của phương sai, nên còn $\\sigma/\\sqrt{n}$. Điều kiện \"độc lập\" quan trọng: nếu nhiễu ở các điểm gần nhau giống nhau (ví dụ nhiễu thành vệt), trung bình giảm nhiễu kém hơn nhiều.\n\n## Cái giá: biên bị mờ\n\nNếu cửa sổ to thì giảm nhiễu nhiều, vậy cứ chọn cửa sổ thật to? Nhìn kết quả trên cả ảnh:\n\n```figure\ncols: 4\npixelated\n/images/xla/fig/c4-gn-noisy-zoom.png | Ảnh nhiễu\n/images/xla/fig/c4-gn-mean3-zoom.png | Trung bình 3 × 3\n/images/xla/fig/c4-gn-mean5-zoom.png | Trung bình 5 × 5\n/images/xla/fig/c4-gn-mean7-zoom.png | Trung bình 7 × 7\ncaption: Phóng to vùng máy ảnh. Cửa sổ càng to, ảnh càng phẳng nhưng các đường viền càng nhòe.\n```\n\n```output\nRMSE ảnh nhiễu: 19.29\nRMSE trung bình 3 x 3: 11.85\nRMSE trung bình 5 x 5: 15.58\nRMSE trung bình 7 x 7: 17.97\n```\n\nRMSE là độ lệch trung bình so với ảnh gốc (công thức (7.9), tr.209), càng nhỏ càng tốt. Từ 3 × 3 lên 5 × 5, nhiễu giảm thêm nhưng sai số chung lại **tăng**. Lý do: ở một đường biên, cửa sổ chứa cả điểm sáng bên này lẫn điểm tối bên kia, nên kết quả là một giá trị lưng chừng. Một bậc nhảy độ sáng biến thành con dốc, rộng gần bằng cửa sổ. Ảnh có càng nhiều biên thì cái giá này càng lớn.\n\nGiáo trình mô tả điều này qua Hình 4.1 (tr.92), với các cửa sổ cỡ 3, 5, 9, 15 và 35: chi tiết nào có kích thước cỡ cửa sổ thì bị ảnh hưởng mạnh nhất.\n\n## Làm mờ có chủ đích\n\nCái \"giá\" ở trên đôi khi lại chính là thứ ta cần. Giáo trình đưa ví dụ ảnh vệ tinh (Hình 4.2, tr.93): làm mờ bằng cửa sổ 15 × 15 để các vật nhỏ hòa vào nền, rồi tách ngưỡng để chỉ giữ lại vật lớn. Dưới đây là cùng cách làm trên ảnh đáy mắt. Vật cần tìm là **đĩa thị**, vùng sáng tròn bên trái, nơi các mạch máu tỏa ra.\n\n```figure\ncols: 4\n/images/xla/fig/c4-app-retina.png | Ảnh đáy mắt\n/images/xla/fig/c4-app-blur15.png | Trung bình 15 × 15\n/images/xla/fig/c4-app-thr-orig.png | Tách ngưỡng ngay trên ảnh gốc\n/images/xla/fig/c4-app-thr-blur.png | Tách ngưỡng sau khi làm mờ\ncaption: Khung cam là vùng được phóng to ở hai ảnh sau. Màu cam ở hai ảnh sau là các điểm vượt ngưỡng 85% độ sáng lớn nhất của từng ảnh. Ảnh đáy mắt của Mikael Häggström, CC0.\n```\n\n```output\nngưỡng 85% trên ảnh gốc: 2 vùng, 337 điểm ảnh\nngưỡng 85% trên sau trung bình 15 x 15: 1 vùng, 528 điểm ảnh\n```\n\nTrên ảnh gốc, mạch máu chạy qua đĩa thị cắt nó thành nhiều mảnh vụn. Sau khi làm mờ, mạch máu (nhỏ so với cửa sổ 15 × 15) bị hòa vào, đĩa thị thành một vùng liền. Cách tách ngưỡng được trình bày kỹ trong bài [Tăng tương phản và tách ngưỡng](/#/lesson/xla-02).\n\n## Trung bình có trọng số\n\nCửa sổ trung bình coi chín điểm như nhau. Nhưng điểm ở giữa mới là điểm ta đang tính, có lẽ nó nên được tin hơn. Giáo trình đưa ra cửa sổ $w_{a16}$ (4.1), tr.91:\n\n```matrix\n[w_a16 = 1/16 × | shade=4]\n1 2 1\n2 *4 2\n1 2 1\ncaption: Hệ số giảm dần khi xa tâm. Tổng là 16, chia 16 để vùng phẳng giữ nguyên độ sáng.\n```\n\n> [!book] Đối chiếu giáo trình\n> Ở tr.91, hàng cuối của $w_{a16}$ được in là 1 1 1. Khi đó tổng các hệ số là 15, không khớp với hệ số $1/16$ đứng trước, và cũng không đối xứng như đoạn mô tả ngay dưới (\"trọng số giảm dần theo khoảng cách tới tâm\"). Bài này dùng hàng cuối 1 2 1. Nếu đề bài trên lớp dùng đúng bản in, hãy hỏi lại giảng viên.\n\nTính trên cùng cửa sổ ở đầu bài: nhân từng điểm với hệ số rồi cộng.\n\n$$\n\\begin{aligned}\n& 1 \\cdot 178 + 2 \\cdot 238 + 1 \\cdot 166 \\\\\n+\\ & 2 \\cdot 187 + 4 \\cdot 216 + 2 \\cdot 183 \\\\\n+\\ & 1 \\cdot 249 + 2 \\cdot 203 + 1 \\cdot 188 = 3267\n\\end{aligned}\n$$\n\n```output\ncó trọng số w_a16: 3267/16 = 204.19\n```\n\nGiáo trình nhận xét hai điều (tr.91): trọng số giảm dần theo khoảng cách giúp **giảm hiệu ứng làm mờ cạnh**, nhưng trên ảnh thật rất khó thấy khác biệt giữa $w_{a9}$ và $w_{a16}$, vì cả hai đều chỉ rộng 3 × 3. Mắt khó thấy, nhưng con số thì thấy. Đo trên ảnh nhiễu của bài:\n\n```output\nsau w_a16: 7.44\nRMSE w_a16: 10.75\n```\n\nSo với trung bình 3 × 3 (còn 6,68 trên vùng trời, RMSE 11,85): $w_{a16}$ để lại nhiều nhiễu hơn một chút trên vùng phẳng, vì tâm được tin nhiều hơn, nhưng sai số trên cả ảnh lại nhỏ hơn, vì biên ít bị mờ hơn. Đó đúng là sự đánh đổi giáo trình mô tả.\n\n## Lọc Gaussian\n\nĐẩy ý tưởng \"xa tâm thì ít quan trọng\" đi xa hơn: để trọng số giảm theo hình quả chuông của hàm Gaussian. Một chiều, với độ lệch chuẩn $\\sigma$ (công thức (4.2), tr.93):\n\n$$\nG(x) = \\frac{1}{\\sigma\\sqrt{2\\pi}}\\, e^{-x^2/(2\\sigma^2)}\n$$\n\nHai chiều (công thức (4.3), tr.94), với $x, y$ là khoảng cách tới tâm cửa sổ theo hai trục:\n\n$$\nG(x, y) = \\frac{1}{2\\pi\\sigma^2}\\, e^{-(x^2 + y^2)/(2\\sigma^2)}\n$$\n\n$\\sigma$ quyết định độ rộng của quả chuông: $\\sigma$ lớn thì nhiều điểm xa tâm vẫn có trọng số đáng kể, ảnh mờ nhiều. Ảnh là các điểm rời rạc nên ta lấy giá trị của $G$ tại các vị trí nguyên rồi làm tròn. Giáo trình cho bảng số nguyên với $\\sigma = 1$ (công thức (4.4), tr.95):\n\n```matrix\n[w_G = 1/273 × | shade=41]\n1 4 7 4 1\n4 16 26 16 4\n7 26 *41 26 7\n4 16 26 16 4\n1 4 7 4 1\ncaption: Ô càng đậm thì trọng số càng lớn. Tâm nặng gấp 41 lần góc.\n```\n\n```output\ntổng các hệ số: 273\ntâm: 41/273 = 0.150, góc: 1/273 = 0.0037\n```\n\nChia cho 273 vì đó là tổng các hệ số, để vùng phẳng giữ nguyên độ sáng.\n\n### So với trung bình cùng cỡ\n\nGiáo trình nói lọc Gaussian làm mờ cạnh ít hơn lọc trung bình **cùng kích thước** (tr.95). Kiểm tra trên một bậc thang độ sáng, từ 40 nhảy lên 200:\n\n```output\nhàng vào:         [40, 40, 40, 40, 200, 200, 200, 200]\ntrung bình 5 x 5: [40.0, 40.0, 72.0, 104.0, 136.0, 168.0, 200.0, 200.0]\nGaussian (4.4):   [40.0, 40.0, 50.0, 88.6, 151.4, 190.0, 200.0, 200.0]\n```\n\n```matrix\n[Trung bình 5 × 5 | shade=200]\n40 40 72 104 136 168 200 200\n[Gaussian (4.4) | shade=200]\n40 40 50 89 151 190 200 200\ncaption: Cả hai đều biến bậc thang thành dốc. Dốc của trung bình đều đặn, mỗi bước tăng 32. Dốc của Gaussian dồn vào giữa, các bước tăng 10, 39, 63, 39, 10: biên trông sắc hơn.\n```\n\nVà trên ảnh nhiễu, cùng cửa sổ 5 × 5:\n\n```figure\ncols: 3\npixelated\n/images/xla/fig/c4-gn-noisy-zoom.png | Ảnh nhiễu\n/images/xla/fig/c4-gn-mean5-zoom.png | Trung bình 5 × 5\n/images/xla/fig/c4-gn-gauss-zoom.png | Gaussian 5 × 5 (4.4)\ncaption: Gaussian để lại chút nhiễu hơn, nhưng các đường viền của máy ảnh rõ hơn.\n```\n\n```output\nsau Gaussian (4.4): 5.57\nRMSE Gaussian 5 x 5 (4.4): 11.77\n```\n\nTrên vùng trời, Gaussian (4.4) giảm nhiễu ở mức giữa trung bình 3 × 3 và 5 × 5. Trên cả ảnh, sai số của nó nhỏ hơn hẳn trung bình 5 × 5 cùng cỡ (11,77 so với 15,58). Cả hai cửa sổ có trọng số trong bài đều thắng cửa sổ trung bình cùng cỡ: tin điểm gần tâm hơn giúp giữ biên mà vẫn khử được phần lớn nhiễu.\n\n> [!deep] Đào sâu: lọc Gaussian nhiều lần\n> Giáo trình nhắc (tr.95) rằng có thể lọc Gaussian với $\\sigma$ lớn bằng cách lọc nhiều lần với $\\sigma$ nhỏ. Lý do: lọc liên tiếp hai lần với $\\sigma_1$ rồi $\\sigma_2$ cho kết quả như lọc một lần với $\\sigma = \\sqrt{\\sigma_1^2 + \\sigma_2^2}$. Lọc hai lần với $\\sigma = 1$ tương đương một lần với $\\sigma = \\sqrt 2 \\approx 1{,}41$. Cửa sổ nhỏ tính nhanh hơn nhiều, nên cách này có ích khi cần mờ mạnh.\n\n## Thử trên ảnh\n\nChọn nhiễu Gaussian, đổi cỡ cửa sổ, so trung bình với Gaussian. Thử cả nhiễu muối tiêu để thấy hai bộ lọc này đều bất lực, lý do có trong bài [Lọc trung vị](/#/lesson/xla-27).\n\n```sim\nnoise-lab noise=gauss filter=gaussian filters=basic\n```\n\n> [!note] Bộ lọc Gaussian trong phần thử\n> Phần thử dùng hệ số nhị thức (hàng 1 4 6 4 1 với cửa sổ 5 × 5), một cách xấp xỉ quả chuông Gaussian khác với bảng (4.4). Hai bảng rất gần nhau: tâm của bảng nhị thức là $36/256 \\approx 0{,}141$, của (4.4) là $41/273 \\approx 0{,}150$. Với cửa sổ 3 × 3, hệ số nhị thức (hàng 1 2 1) cho đúng cửa sổ $w_{a16}$ ở trên.\n\n## Trong OpenCV\n\n`cv2.blur` là lọc trung bình. Mặc định nó xử lý mép ảnh bằng phản xạ, không phải sao chép biên như giáo trình khuyên (tr.62), nên cần chỉ rõ:\n\n```output\ncv2.blur(ảnh, (3, 3), BORDER_REPLICATE) giống trung bình 3 x 3: True\n```\n\n`cv2.GaussianBlur(anh, (5, 5), 1)` tính cửa sổ trực tiếp từ công thức Gaussian rồi chuẩn hóa, không làm tròn ra số nguyên như sách. Nhân với 273 để so với (4.4):\n\n```output\ncửa sổ của cv2.GaussianBlur(ảnh, (5, 5), 1) nhân 273, hàng giữa: [6.0, 26.8, 44.3, 26.8, 6.0]\n```\n\nGần với hàng giữa 7 26 41 26 7 của sách nhưng không trùng khít, nên kết quả tính tay theo (4.4) và kết quả của OpenCV sẽ lệch nhau chút ít.\n\n## Tự kiểm tra\n\n**Câu 1.** Một điểm sáng 100 nằm giữa nền 10: vùng 3 × 3 là $[10, 10, 10;\\ 10, 100, 10;\\ 10, 10, 10]$. Tính kết quả tại tâm với $w_{a9}$ và với $w_{a16}$. Cửa sổ nào giữ điểm sáng tốt hơn?\n\n> [!hint] Gợi ý\n> Với $w_{a16}$: bốn góc nhân 1, bốn cạnh nhân 2, tâm nhân 4, rồi chia 16.\n\n> [!solution] Lời giải\n> $w_{a9}$: $(8 \\cdot 10 + 100)/9 = 180/9 = 20$.\n>\n> $w_{a16}$: góc $4 \\cdot 1 \\cdot 10 = 40$, cạnh $4 \\cdot 2 \\cdot 10 = 80$, tâm $4 \\cdot 100 = 400$, tổng 520, chia 16 được $32{,}5$.\n>\n> $w_{a16}$ giữ điểm sáng tốt hơn vì tâm có trọng số $4/16 = 0{,}25$, lớn hơn $1/9 \\approx 0{,}11$. Đổi lại, nếu điểm sáng đó là nhiễu thì $w_{a16}$ khử nó kém hơn.\n\n**Câu 2.** Nhiễu có độ lệch 30. Sau lọc trung bình 3 × 3, độ lệch còn khoảng bao nhiêu trên vùng phẳng? Muốn còn khoảng 6 thì cần cửa sổ cỡ nào?\n\n> [!solution] Lời giải\n> Cửa sổ 3 × 3 có 9 điểm: còn $30/\\sqrt 9 = 10$. Muốn còn 6 thì cần $30/\\sqrt n = 6$, tức $\\sqrt n = 5$, $n = 25$: cửa sổ 5 × 5. Đó là trên vùng phẳng. Ở biên, cửa sổ to sẽ làm mờ nhiều hơn.\n\n**Câu 3.** Vì sao các hệ số của (4.4) được chia cho 273 mà không phải một số khác?\n\n> [!solution] Lời giải\n> 273 là tổng của 25 số nguyên trong bảng. Chia cho tổng thì các hệ số mới cộng lại bằng 1, và một vùng phẳng có độ sáng $a$ sẽ cho kết quả đúng bằng $a$. Nếu tổng lớn hơn 1, ảnh sẽ sáng lên; nhỏ hơn 1 thì tối đi.\n\n**Câu 4.** Vì sao làm mượt ảnh lại làm mất độ sắc của biên? Trả lời trong hai câu, như khi giảng viên hỏi miệng.\n\n> [!solution] Gợi ý trả lời\n> Tại biên, cửa sổ chứa cả điểm sáng bên này lẫn điểm tối bên kia, nên kết quả trung bình là một giá trị lưng chừng. Bậc nhảy độ sáng vì thế biến thành một con dốc rộng gần bằng cửa sổ, và cửa sổ càng to thì biên càng nhòe.\n\n**Câu 5.** Trong ba kết quả ở đầu bài (trung bình 3 × 3, 5 × 5, 7 × 7), cửa sổ to nhất khử nhiễu mạnh nhất nhưng lại có RMSE lớn nhất. Điều đó có mâu thuẫn không?\n\n> [!solution] Lời giải\n> Không. RMSE đo tổng sai lệch so với ảnh gốc, gồm hai phần: nhiễu còn sót (giảm khi cửa sổ to) và sai lệch do làm mờ biên (tăng khi cửa sổ to). Với ảnh camera nhiều chi tiết, từ 5 × 5 trở lên phần làm mờ lấn át phần nhiễu giảm được.\n\n> [!sources]\n> - Lê Thanh Hà, *Giáo trình Xử lý ảnh*, mục 4.1.1, tr.90-95: công thức (3.10), (4.1)-(4.4), Hình 4.1, 4.2, 4.5; RMSE theo (7.9), tr.209.\n> - OpenCV, tài liệu hàm `blur`, `GaussianBlur`, `getGaussianKernel`.\n> - Ảnh đáy mắt: Mikael Häggström, CC0, qua bộ dữ liệu của scikit-image.",
+  "extra": "",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Ý tưởng: lấy trung bình với hàng xóm",
+      "id": "y-tuong-lay-trung-binh-voi-hang-xom"
+    },
+    {
+      "level": 2,
+      "text": "Nhiễu giảm đi bao nhiêu",
+      "id": "nhieu-giam-di-bao-nhieu"
+    },
+    {
+      "level": 2,
+      "text": "Cái giá: biên bị mờ",
+      "id": "cai-gia-bien-bi-mo"
+    },
+    {
+      "level": 2,
+      "text": "Làm mờ có chủ đích",
+      "id": "lam-mo-co-chu-dich"
+    },
+    {
+      "level": 2,
+      "text": "Trung bình có trọng số",
+      "id": "trung-binh-co-trong-so"
+    },
+    {
+      "level": 2,
+      "text": "Lọc Gaussian",
+      "id": "loc-gaussian"
+    },
+    {
+      "level": 3,
+      "text": "So với trung bình cùng cỡ",
+      "id": "so-voi-trung-binh-cung-co"
+    },
+    {
+      "level": 2,
+      "text": "Thử trên ảnh",
+      "id": "thu-tren-anh"
+    },
+    {
+      "level": 2,
+      "text": "Trong OpenCV",
+      "id": "trong-opencv"
+    },
+    {
+      "level": 2,
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    }
+  ],
+  "extraHeadings": [],
+  "readingMinutes": 8,
+  "diagramUrl": null,
+  "quizzes": [],
+  "exercises": [],
+  "hasPython": true,
+  "hasNotebook": false,
+  "hasSolution": false
+}

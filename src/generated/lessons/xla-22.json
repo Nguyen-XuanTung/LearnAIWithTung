@@ -1,0 +1,97 @@
+{
+  "id": "xla-22",
+  "slug": "anh-am-tinh-luat-so-mu",
+  "course": "image-processing",
+  "order": 10,
+  "title": "Ảnh âm tính và luật số mũ",
+  "englishTitle": "Negative and Power-Law Transforms",
+  "difficulty": "beginner",
+  "estimatedMinutes": 6,
+  "prerequisites": [
+    "xla-20"
+  ],
+  "tags": [
+    "negative",
+    "gamma",
+    "point-operation",
+    "lookup-table"
+  ],
+  "sources": [
+    "xla-lth",
+    "opencv-docs"
+  ],
+  "libraries": [
+    "numpy",
+    "opencv"
+  ],
+  "objectives": [
+    "Tính ảnh âm tính và kết quả luật số mũ bằng tay trên một ma trận nhỏ.",
+    "Giải thích vì sao gamma nhỏ hơn 1 làm sáng ảnh và cái giá phải trả ở vùng sáng.",
+    "Chọn gamma để đưa một mức xám cho trước tới một mức mong muốn.",
+    "Cài đặt biến đổi điểm bằng tra bảng và tránh lỗi tràn số với ảnh uint8."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "lede": "Hai biến đổi điểm đơn giản nhất: ảnh âm tính đảo sáng thành tối, luật số mũ kéo sáng vùng tối hoặc làm tối vùng sáng mà vẫn giữ hai đầu thang xám.",
+  "pages": "65-67",
+  "section": "3.2",
+  "part": "Chương 3. Biến đổi ảnh đa cấp xám",
+  "format": "lecture",
+  "body": "Ảnh tên lửa dưới đây chụp ban đêm: gần hai phần ba số điểm ảnh tối hơn mức 64, và các tháp phóng gần như chìm vào nền trời. Bài này giới thiệu hai cách chữa đơn giản nhất. **Ảnh âm tính** đảo sáng thành tối; **luật số mũ** kéo vùng tối sáng lên mà vẫn giữ nguyên hai đầu thang xám (tr.65-67).\n\n```figure\ncols: 3\n/images/xla/fig/c3-neg-rocket-orig.png | Ảnh gốc | hist\n/images/xla/fig/c3-neg-rocket.png | Ảnh âm tính | hist\n/images/xla/fig/c3-gamma-rocket-04.png | Luật số mũ, γ = 0,4 | hist\ncaption: Ảnh tên lửa của SpaceX (public domain), thang xám 0..255. Dưới mỗi ảnh là lược đồ xám (histogram): số điểm ảnh ở từng mức, tối bên trái, sáng bên phải. Ảnh âm tính lật lược đồ; luật số mũ kéo dãn phần tối.\n```\n\n## Biến đổi một điểm, theo một bảng\n\nGiáo trình đặt hai phép này trong mục biến đổi phi tuyến dùng cửa sổ (3.11), tr.65: giá trị mới tại $(x, y)$ là một hàm của chín điểm trong cửa sổ 3 × 3. Ảnh âm tính và luật số mũ là trường hợp riêng: hàm **chỉ dùng điểm ở tâm**. Mức xám vào $f$ được đổi thành mức ra $s = T(f)$, bất kể điểm đó nằm đâu hay hàng xóm của nó là gì. Các phép như vậy gọi là **biến đổi điểm** (point operation).\n\nVì $T$ chỉ phụ thuộc vào một con số từ 0 đến 255, ta có thể tính trước 256 giá trị, rồi mỗi điểm ảnh chỉ cần **tra bảng** (lookup table):\n\n```snippet\nlut\n```\n\n```output\nbảng có 256 phần tử; lut[64] = 147\ntra bảng bằng tính trực tiếp: True\ncv2.LUT cho cùng kết quả: True\n```\n\nMột ảnh 1 triệu điểm vẫn chỉ cần tính lũy thừa 256 lần.\n\n## Ảnh âm tính\n\nCông thức (3.12), tr.65, với ảnh 8 bit:\n\n$$\ns = 255 - f\n$$\n\nĐen thành trắng, trắng thành đen, xám 128 thành xám 127. Trên một ma trận nhỏ:\n\n```matrix\n[Ảnh B | shade=255]\n12 80 200\n45 255 0\n130 64 220\nop: →\n[255 − B | shade=255]\n243 175 55\n210 0 255\n125 191 35\ncaption: Mỗi ô được trừ khỏi 255. Ô sáng nhất (255) thành 0, ô tối nhất (0) thành 255.\n```\n\n```output\n255 - B:\n[[243 175  55]\n [210   0 255]\n [125 191  35]]\n```\n\n### Dùng để làm gì\n\nẢnh âm tính không thêm thông tin nào. Nhưng nó đổi cách ta nhìn: một chi tiết sáng nhỏ lọt thỏm trong vùng tối rộng trở thành chi tiết tối trên nền sáng, thường dễ nhận ra hơn. Giáo trình gợi ý dùng phép này khi cần làm nổi chi tiết trắng hoặc xám nằm trong vùng tối, nhất là khi vùng đen chiếm phần lớn ảnh (tr.66). Ảnh tên lửa là đúng trường hợp đó:\n\n```output\nảnh tên lửa: trung bình 61.0, 64% điểm tối hơn 64\nảnh âm tính: trung bình 194.0, 64% điểm sáng hơn 191\nlược đồ của ảnh âm tính là lược đồ cũ đọc ngược: True\n```\n\n```figure\ncols: 2\n/images/xla/fig/c3-neg-rocket-orig.png | Ảnh gốc\n/images/xla/fig/c3-neg-rocket.png | Ảnh âm tính\ncaption: Trong ảnh âm tính, khung thép của hai tháp hai bên và các cột cao ở giữa hiện thành nét tối trên nền sáng, dễ nhìn hơn hẳn.\n```\n\nGiáo trình còn nêu ví dụ phim âm bản của máy ảnh phim: chỗ nhận nhiều ánh sáng thì sau khi tráng sẽ đen hơn, nên phim là ảnh âm tính của cảnh thật; in lại một lần nữa lên giấy ảnh thì được ảnh thật.\n\n> [!book] Đối chiếu giáo trình\n> Công thức (3.12) viết $s = L - f$, và giải thích $L$ là \"giá trị mức xám tối đa trong bức ảnh\", ngay sau khi nói mức xám nằm trong $[0, L - 1]$. Theo câu đầu thì giá trị tối đa là $L - 1$, nên dạng nhất quán là $s = (L - 1) - f$, tức $255 - f$ với ảnh 8 bit. Nếu thay $L = 256$ vào $s = L - f$ thì điểm đen thành 256, ra ngoài thang. Ngoài ra sách gọi lớp nhạy sáng của phim là phốt pho; phim ảnh thông thường dùng muối bạc halogenua, nhưng điều này không ảnh hưởng đến phép toán. Khi làm bài, hãy ghi rõ giá trị tối đa bạn dùng.\n\nViết sai $L$ trong chương trình còn gây lỗi thật. Với ảnh kiểu `uint8`, NumPy không cho trừ từ 256:\n\n```snippet\noverflow\n```\n\n```output\nOverflowError: Python integer 256 out of bounds for uint8\ntính bằng số nguyên thường: 256 - 12 = 244, 256 - 0 = 256, ngoài thang 0..255\n```\n\n## Luật số mũ\n\nCông thức (3.13), tr.66:\n\n$$\ns = c \\cdot f^{\\gamma}\n$$\n\nvới $c$ và $\\gamma$ (gamma) là hằng số dương. Sách không nói chọn $c$ thế nào. Cách thường dùng là chọn sao cho 0 vẫn là 0 và 255 vẫn là 255, tức $c = 255^{1 - \\gamma}$. Khi đó công thức tương đương với\n\n$$\ns = 255 \\left( \\frac{f}{255} \\right)^{\\gamma}\n$$\n\nnghĩa là: đưa $f$ về khoảng 0..1, lũy thừa, rồi nhân trở lại 255.\n\n### Vì sao số mũ nhỏ hơn 1 làm sáng ảnh\n\nMột số trong khoảng $(0, 1)$, lũy thừa với số mũ nhỏ hơn 1 thì **lớn lên**; với số mũ lớn hơn 1 thì **nhỏ đi**. Ví dụ $0{,}25^{0{,}4} \\approx 0{,}57$ nhưng $0{,}25^{2{,}5} \\approx 0{,}03$. Tính tay cho $f = 64$, $\\gamma = 0{,}4$:\n\n```output\nf / 255 = 0.2510\n(0.2510) ^ 0.4 = 0.5752\n255 · 0.5752 = 146.69  -> làm tròn 147\n```\n\nMức 64 được kéo lên thành 147. Bảng cho sáu mức xám và ba giá trị $\\gamma$:\n\n```output\nmức vào:             0      32      64     128     192     255\ngamma = 0.4:      0.00  111.17  146.69  193.56  227.64  255.00\ngamma = 1.0:      0.00   32.00   64.00  128.00  192.00  255.00\ngamma = 2.5:      0.00    1.42    8.05   45.52  125.44  255.00\n```\n\n```figure\ncols: 1\n/images/xla/fig/c3-point-curves.png | Đường cong s theo f\ncaption: Với γ = 0,4, khoảng tối 0..64 được trải ra thành 0..147, nhưng khoảng sáng 192..255 bị nén lại còn 228..255. Với γ = 2,5 thì ngược lại. Đường nét đứt là ảnh âm tính.\n```\n\nQuy tắc dễ nhớ:\n\n- $\\gamma < 1$: đường cong vồng lên, **làm sáng**, tách các mức tối ra xa nhau. Dùng cho ảnh thiếu sáng.\n- $\\gamma > 1$: đường cong võng xuống, **làm tối**, tách các mức sáng ra xa nhau. Dùng cho ảnh bị bạc, quá sáng.\n- $\\gamma = 1$: không đổi.\n\nCái giá phải trả luôn nằm ở đầu kia của thang: tách vùng này ra thì vùng kia bị nén lại.\n\n### Trên ảnh thật\n\n```output\ngamma = 1.00: trung bình   61.0,  64% điểm tối hơn 64\ngamma = 0.67: trung bình   95.5,  11% điểm tối hơn 64\ngamma = 0.40: trung bình  140.4,   0% điểm tối hơn 64\n```\n\n```figure\ncols: 3\n/images/xla/fig/c3-neg-rocket-orig.png | γ = 1 (gốc) | hist\n/images/xla/fig/c3-gamma-rocket-067.png | γ = 0,67 | hist\n/images/xla/fig/c3-gamma-rocket-04.png | γ = 0,4 | hist\ncaption: Càng giảm γ, khối lược đồ dồn ở bên trái càng được kéo sang phải. Với γ = 0,4 các tháp phóng hiện rõ, nhưng nền trời thành xám và ảnh trông bạc đi.\n```\n\nVới ảnh quá sáng thì làm ngược lại. Ảnh nhuộm mô (IHC) dưới đây có nền gần trắng; $\\gamma = 2{,}5$ làm tối nền và tách các sắc độ sáng của mô ra:\n\n```figure\ncols: 2\n/images/xla/fig/c3-gamma-ihc-orig.png | Ảnh gốc | hist\n/images/xla/fig/c3-gamma-ihc-25.png | γ = 2,5 | hist\ncaption: Ảnh nhuộm hóa mô miễn dịch từ bộ dữ liệu scikit-image, chuyển sang xám. Lược đồ bị dồn ở bên phải được kéo dãn ra.\n```\n\n### Gamma trong màn hình\n\nLuật số mũ không chỉ là công cụ chỉnh ảnh, nó có sẵn trong thiết bị (tr.66-67). Màn hình CRT phát sáng theo điện áp với số mũ khoảng $\\gamma = 2{,}5$, nên ảnh hiện lên tối hơn ảnh gốc. Cách chữa là biến đổi ảnh **trước** khi đưa ra màn hình với $\\gamma = 1/2{,}5 = 0{,}4$. Hai lũy thừa triệt tiêu nhau vì $(f^{0{,}4})^{2{,}5} = f$:\n\n```figure\ncols: 4\n/images/xla/fig/c3-crt-orig.png | 1. Ảnh gốc\n/images/xla/fig/c3-crt-shown.png | 2. CRT hiện thẳng\n/images/xla/fig/c3-crt-pre.png | 3. Bù trước, γ = 0,4\n/images/xla/fig/c3-crt-final.png | 4. CRT hiện ảnh đã bù\ncaption: Làm lại Hình 3.6 của giáo trình trên một ảnh khác (ảnh mèo Chelsea, CC0). Ảnh 3 trông bạc vì đã được làm sáng trước; khi qua màn hình, ảnh 4 gần như trùng ảnh gốc.\n```\n\n```output\nảnh gốc: trung bình 119.5\nCRT hiện thẳng (mũ 2,5): trung bình 43.3\nbù trước bằng 0,4 rồi CRT hiện: trung bình 119.4, lệch lớn nhất so với gốc 0.92\n```\n\nLệch dưới 1 mức xám là do ảnh đã bù được làm tròn về số nguyên trước khi đưa ra màn hình. Đây là nguồn gốc của thuật ngữ **hiệu chỉnh gamma** (gamma correction) gặp trong cài đặt màn hình, máy ảnh và định dạng ảnh.\n\n## Thử trên ảnh\n\nChọn \"Luật số mũ\" và kéo γ, hoặc chọn \"Âm tính\". Thử với \"Ảnh tối\" rồi \"Tương phản thấp\" để thấy γ chữa được ảnh tối nhưng không chữa được ảnh co cụm ở giữa thang; trường hợp đó cần phép tăng tương phản.\n\n```sim\npoint-transform op=gamma\n```\n\n## Tự kiểm tra\n\n**Câu 1.** Ảnh $C$ có hai hàng $[0, 51, 102]$ và $[153, 204, 255]$. Tính ảnh âm tính và kết quả luật số mũ với $\\gamma = 0{,}5$, chọn $c$ để 255 vẫn là 255.\n\n> [!hint] Gợi ý\n> Luật số mũ: $s = 255 \\sqrt{f/255}$. Các giá trị của $C$ là $255 \\cdot k/5$, nên $f/255$ lần lượt là 0; 0,2; 0,4; 0,6; 0,8; 1.\n\n> [!solution] Lời giải\n> Âm tính: $[255, 204, 153]$ và $[102, 51, 0]$. Luật số mũ: $255\\sqrt{0{,}2} \\approx 114{,}04$, $255\\sqrt{0{,}4} \\approx 161{,}28$, v.v.\n>\n> ```output\n> 255 - C: [[255, 204, 153], [102, 51, 0]]\n> gamma 0,5: [[0.0, 114.04, 161.28], [197.52, 228.08, 255.0]]\n> ```\n>\n> Để ý khoảng cách giữa hai mức đầu tăng từ 51 lên 114, còn giữa hai mức cuối giảm từ 51 xuống 27: vùng tối được tách ra, vùng sáng bị nén lại.\n\n**Câu 2.** Chọn $\\gamma$ để mức 64 thành 128 (vẫn giữ 0 và 255).\n\n> [!hint] Gợi ý\n> Giải $128 = 255 (64/255)^{\\gamma}$. Lấy logarit hai vế.\n\n> [!solution] Lời giải\n> $\\gamma = \\ln(128/255) / \\ln(64/255) \\approx 0{,}4986$, gần bằng 0,5.\n>\n> ```output\n> gamma để 64 thành 128: 0.4986; kiểm tra: 128.00\n> ```\n\n**Câu 3.** Một bạn viết `anh_am = 256 - anh` với `anh` là mảng `uint8`. Chuyện gì xảy ra, và sửa thế nào?\n\n> [!solution] Lời giải\n> NumPy báo lỗi vì 256 không nằm trong thang của `uint8`. Nếu đổi sang số nguyên lớn hơn rồi trừ thì điểm đen thành 256, ngoài thang. Sửa: dùng giá trị tối đa 255, tức `255 - anh`, hoặc `cv2.bitwise_not(anh)`.\n\n**Câu 4.** Ảnh chụp ngược sáng, khuôn mặt tối nhưng bầu trời đã gần trắng. Dùng $\\gamma < 1$ hay $\\gamma > 1$? Có nhược điểm gì?\n\n> [!solution] Gợi ý trả lời\n> Dùng $\\gamma < 1$ để kéo sáng vùng tối của khuôn mặt. Nhược điểm: vùng sáng bị nén lại, chi tiết mây trên bầu trời vốn đã gần trắng càng khó phân biệt. Luật số mũ là một đường cong cố định cho cả ảnh, không thể cùng lúc tách cả vùng tối lẫn vùng sáng.\n\n**Câu 5.** Vì sao biến đổi điểm có thể tính bằng tra bảng, còn lọc trung bình thì không?\n\n> [!solution] Gợi ý trả lời\n> Kết quả của biến đổi điểm chỉ phụ thuộc vào một giá trị từ 0 đến 255, nên chỉ có 256 trường hợp, tính trước được hết. Lọc trung bình phụ thuộc vào chín giá trị cùng lúc, số trường hợp quá lớn để lập bảng.\n\n> [!sources]\n> - Lê Thanh Hà, *Giáo trình Xử lý ảnh*, mục 3.2, tr.65-67: công thức (3.11)-(3.13), Hình 3.5, Hình 3.6.\n> - Ảnh mẫu từ bộ dữ liệu scikit-image, nguồn và giấy phép ghi trong `public/images/xla/samples/LICENSES.md`.\n> - OpenCV, tài liệu hàm `LUT`.",
+  "extra": "",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Biến đổi một điểm, theo một bảng",
+      "id": "bien-doi-mot-diem-theo-mot-bang"
+    },
+    {
+      "level": 2,
+      "text": "Ảnh âm tính",
+      "id": "anh-am-tinh"
+    },
+    {
+      "level": 3,
+      "text": "Dùng để làm gì",
+      "id": "dung-de-lam-gi"
+    },
+    {
+      "level": 2,
+      "text": "Luật số mũ",
+      "id": "luat-so-mu"
+    },
+    {
+      "level": 3,
+      "text": "Vì sao số mũ nhỏ hơn 1 làm sáng ảnh",
+      "id": "vi-sao-so-mu-nho-hon-1-lam-sang-anh"
+    },
+    {
+      "level": 3,
+      "text": "Trên ảnh thật",
+      "id": "tren-anh-that"
+    },
+    {
+      "level": 3,
+      "text": "Gamma trong màn hình",
+      "id": "gamma-trong-man-hinh"
+    },
+    {
+      "level": 2,
+      "text": "Thử trên ảnh",
+      "id": "thu-tren-anh"
+    },
+    {
+      "level": 2,
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    }
+  ],
+  "extraHeadings": [],
+  "readingMinutes": 5,
+  "diagramUrl": null,
+  "quizzes": [],
+  "exercises": [],
+  "hasPython": true,
+  "hasNotebook": false,
+  "hasSolution": false
+}

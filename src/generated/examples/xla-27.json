@@ -1,0 +1,49 @@
+{
+  "id": "xla-27",
+  "course": "image-processing",
+  "fileName": "xla-27.py",
+  "sha256": "2ac37c312de6dd7b93a9595c51ab46a92d15c6f79e9f42ba508d23a18f2ddb7e",
+  "fullCode": "\"\"\"XLA-27: Lọc trung vị (giáo trình mục 4.1.1.3, tr.96-97).\n\nCác con số đo trực tiếp trên các ảnh đang hiện trong bài (public/images/xla/fig), tạo bởi\nscripts/gen_xla_figures.py: nhiễu muối tiêu có hạt giống cố định, rồi lọc với biên sao chép.\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom pathlib import Path\n\nimport cv2\nimport numpy as np\nfrom PIL import Image\nfrom scipy import ndimage\n\nROOT = Path(__file__).resolve().parents[2]\nFIG = ROOT / \"public\" / \"images\" / \"xla\" / \"fig\"\n\n\ndef load(name: str) -> np.ndarray:\n    path = ROOT / \"public\" / \"images\" / \"xla\" / f\"{name}.png\" if name == \"camera\" else FIG / f\"{name}.png\"\n    return np.asarray(Image.open(path).convert(\"L\"), dtype=np.float64)\n\n\ndef rmse(a: np.ndarray, b: np.ndarray) -> float:\n    return float(np.sqrt(np.mean((a - b) ** 2)))\n\n\ncam = load(\"camera\")\nnoisy = load(\"c4-sp-noisy\")\n\n\n# === SNIPPET: window | Một cửa sổ 3 x 3 thật của ảnh nhiễu ===\nr, c = 43, 116\nwin = noisy[r - 1 : r + 2, c - 1 : c + 2]\nprint(\"cửa sổ:\", win.astype(int).tolist())\nprint(\"xếp tăng dần:\", sorted(win.astype(int).ravel().tolist()))\nprint(f\"trung bình: {win.mean():.2f}\")\nprint(f\"trung vị: {np.median(win):g}\")\nprint(f\"giá trị trong ảnh gốc: {cam[r, c]:g}\")\n\n\n# === SNIPPET: compare | Sai số so với ảnh gốc, nhiễu muối tiêu 10% ===\nfor name, label in [\n    (\"c4-sp-noisy\", \"ảnh nhiễu\"),\n    (\"c4-sp-mean3\", \"trung bình 3 x 3\"),\n    (\"c4-sp-gauss\", \"Gaussian 5 x 5 (4.4)\"),\n    (\"c4-sp-median3\", \"trung vị 3 x 3\"),\n    (\"c4-sp-median5\", \"trung vị 5 x 5\"),\n]:\n    print(f\"RMSE {label}: {rmse(load(name), cam):.2f}\")\n\n\n# === SNIPPET: heavy | Khi nhiễu dày đặc (30%) ===\nfor name, label in [(\"c4-sp30-median3\", \"trung vị 3 x 3\"), (\"c4-sp30-median5\", \"trung vị 5 x 5\")]:\n    print(f\"nhiễu 30%, RMSE {label}: {rmse(load(name), cam):.2f}\")\n\n\n# === SNIPPET: edge | Một bậc thang độ sáng: trung bình làm dốc, trung vị giữ nguyên ===\nstep = np.tile(np.repeat([40.0, 200.0], 16), (16, 1))\nprint(\"hàng vào:   \", step[8, 12:20].astype(int).tolist())\nprint(\"trung bình 5 x 5:\", ndimage.correlate(step, np.full((5, 5), 1 / 25), mode=\"nearest\")[8, 12:20].round(1).tolist())\nprint(\"trung vị 5 x 5:  \", ndimage.median_filter(step, size=5, mode=\"nearest\")[8, 12:20].astype(int).tolist())\n\n\n# === SNIPPET: book | Ví dụ có giá trị trùng nhau trong giáo trình (tr.96) ===\nvalues = [10, 20, 20, 20, 15, 20, 20, 25, 100]\nprint(\"xếp lại:\", sorted(values), \"-> trung vị\", int(np.median(values)))\n\n\n# === SNIPPET: opencv | cv2.medianBlur cho cùng kết quả ===\nu8 = noisy.astype(np.uint8)\nsame = np.array_equal(cv2.medianBlur(u8, 3), ndimage.median_filter(u8, size=3, mode=\"nearest\"))\nprint(\"cv2.medianBlur(ảnh, 3) giống median_filter với biên sao chép:\", same)\n",
+  "snippets": [
+    {
+      "key": "window",
+      "title": "Một cửa sổ 3 x 3 thật của ảnh nhiễu",
+      "startLine": 34,
+      "code": "r, c = 43, 116\nwin = noisy[r - 1 : r + 2, c - 1 : c + 2]\nprint(\"cửa sổ:\", win.astype(int).tolist())\nprint(\"xếp tăng dần:\", sorted(win.astype(int).ravel().tolist()))\nprint(f\"trung bình: {win.mean():.2f}\")\nprint(f\"trung vị: {np.median(win):g}\")\nprint(f\"giá trị trong ảnh gốc: {cam[r, c]:g}\")"
+    },
+    {
+      "key": "compare",
+      "title": "Sai số so với ảnh gốc, nhiễu muối tiêu 10%",
+      "startLine": 44,
+      "code": "for name, label in [\n    (\"c4-sp-noisy\", \"ảnh nhiễu\"),\n    (\"c4-sp-mean3\", \"trung bình 3 x 3\"),\n    (\"c4-sp-gauss\", \"Gaussian 5 x 5 (4.4)\"),\n    (\"c4-sp-median3\", \"trung vị 3 x 3\"),\n    (\"c4-sp-median5\", \"trung vị 5 x 5\"),\n]:\n    print(f\"RMSE {label}: {rmse(load(name), cam):.2f}\")"
+    },
+    {
+      "key": "heavy",
+      "title": "Khi nhiễu dày đặc (30%)",
+      "startLine": 55,
+      "code": "for name, label in [(\"c4-sp30-median3\", \"trung vị 3 x 3\"), (\"c4-sp30-median5\", \"trung vị 5 x 5\")]:\n    print(f\"nhiễu 30%, RMSE {label}: {rmse(load(name), cam):.2f}\")"
+    },
+    {
+      "key": "edge",
+      "title": "Một bậc thang độ sáng: trung bình làm dốc, trung vị giữ nguyên",
+      "startLine": 60,
+      "code": "step = np.tile(np.repeat([40.0, 200.0], 16), (16, 1))\nprint(\"hàng vào:   \", step[8, 12:20].astype(int).tolist())\nprint(\"trung bình 5 x 5:\", ndimage.correlate(step, np.full((5, 5), 1 / 25), mode=\"nearest\")[8, 12:20].round(1).tolist())\nprint(\"trung vị 5 x 5:  \", ndimage.median_filter(step, size=5, mode=\"nearest\")[8, 12:20].astype(int).tolist())"
+    },
+    {
+      "key": "book",
+      "title": "Ví dụ có giá trị trùng nhau trong giáo trình (tr.96)",
+      "startLine": 67,
+      "code": "values = [10, 20, 20, 20, 15, 20, 20, 25, 100]\nprint(\"xếp lại:\", sorted(values), \"-> trung vị\", int(np.median(values)))"
+    },
+    {
+      "key": "opencv",
+      "title": "cv2.medianBlur cho cùng kết quả",
+      "startLine": 72,
+      "code": "u8 = noisy.astype(np.uint8)\nsame = np.array_equal(cv2.medianBlur(u8, 3), ndimage.median_filter(u8, size=3, mode=\"nearest\"))\nprint(\"cv2.medianBlur(ảnh, 3) giống median_filter với biên sao chép:\", same)"
+    }
+  ],
+  "stdout": "cửa sổ: [[21, 24, 26], [21, 255, 15], [19, 19, 25]]\nxếp tăng dần: [15, 19, 19, 21, 21, 24, 25, 26, 255]\ntrung bình: 47.22\ntrung vị: 21\ngiá trị trong ảnh gốc: 20\nRMSE ảnh nhiễu: 46.22\nRMSE trung bình 3 x 3: 19.83\nRMSE Gaussian 5 x 5 (4.4): 18.31\nRMSE trung vị 3 x 3: 9.01\nRMSE trung vị 5 x 5: 14.11\nnhiễu 30%, RMSE trung vị 3 x 3: 20.87\nnhiễu 30%, RMSE trung vị 5 x 5: 15.39\nhàng vào:    [40, 40, 40, 40, 200, 200, 200, 200]\ntrung bình 5 x 5: [40.0, 40.0, 72.0, 104.0, 136.0, 168.0, 200.0, 200.0]\ntrung vị 5 x 5:   [40, 40, 40, 40, 200, 200, 200, 200]\nxếp lại: [10, 15, 20, 20, 20, 20, 20, 25, 100] -> trung vị 20\ncv2.medianBlur(ảnh, 3) giống median_filter với biên sao chép: True",
+  "stderr": "",
+  "elapsedSec": 1.427,
+  "verified": true
+}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { applyWindow, flipKernel, fromMatrix, neighbourhood, pixelAt, type BorderMode } from './math/image';
 import { Seg, SimFrame, fmtShort } from './ui';
 import type { SimProps } from './registry';
@@ -52,16 +52,48 @@ const WindowGrid: React.FC<SimProps> = ({ params }) => {
   const initialBorder = (BORDERS.some((b) => b.value === params.border) ? params.border : 'replicate') as BorderMode;
   const [kernelId, setKernelId] = useState<KernelId>(initialKernel);
   const [border, setBorder] = useState<BorderMode>(initialBorder);
-  const [mode, setMode] = useState<'corr' | 'conv'>('corr');
+  const [mode, setMode] = useState<'corr' | 'conv'>(params.mode === 'conv' ? 'conv' : 'corr');
   const [sel, setSel] = useState({ r: 2, c: 2 });
+  // While playing, the window slides row by row and only the cells already visited show a result.
+  const [playing, setPlaying] = useState(false);
+  const [visited, setVisited] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!playing) return;
+    const id = window.setInterval(() => {
+      setVisited((v) => {
+        const next = v === null ? 0 : v + 1;
+        if (next >= N * N) {
+          setPlaying(false);
+          return null;
+        }
+        setSel({ r: Math.floor(next / N), c: next % N });
+        return next;
+      });
+    }, 650);
+    return () => window.clearInterval(id);
+  }, [playing]);
+
+  const step = () => {
+    setPlaying(false);
+    const cur = sel.r * N + sel.c;
+    const next = (cur + 1) % (N * N);
+    setSel({ r: Math.floor(next / N), c: next % N });
+    setVisited((v) => (v === null ? null : Math.max(v, next)));
+  };
+  const pick = (r: number, c: number) => {
+    setPlaying(false);
+    setVisited(null);
+    setSel({ r, c });
+  };
 
   const img = useMemo(() => fromMatrix(IMAGE), []);
   const kernel = KERNELS[kernelId];
   const effective = mode === 'conv' ? flipKernel(kernel.k) : kernel.k;
 
   const sums = useMemo(() => applyWindow(img, kernel.k, border, mode === 'conv'), [img, kernel, border, mode]);
-  const window = neighbourhood(img, sel.r, sel.c, 3, border);
-  const valid = window.every((row) => row.every((v) => v !== null));
+  const hood = neighbourhood(img, sel.r, sel.c, 3, border);
+  const valid = hood.every((row) => row.every((v) => v !== null));
 
   const terms: { w: number; v: number }[] = [];
   let sum = 0;
@@ -69,7 +101,7 @@ const WindowGrid: React.FC<SimProps> = ({ params }) => {
     for (let s = 0; s < 3; s++)
       for (let t = 0; t < 3; t++) {
         const w = effective[s][t];
-        const v = window[s][t] as number;
+        const v = hood[s][t] as number;
         if (w !== 0) terms.push({ w, v });
         sum += w * v;
       }
@@ -107,7 +139,7 @@ const WindowGrid: React.FC<SimProps> = ({ params }) => {
             <button
               key={`${r}:${c}`}
               type="button"
-              onClick={() => setSel({ r, c })}
+              onClick={() => pick(r, c)}
               aria-label={`Hàng ${r + 1}, cột ${c + 1}, giá trị ${v}`}
               aria-pressed={isSel}
               className={`${cellBase} cursor-pointer font-semibold ${outline} ${isSel ? 'ring-[3px]' : ''}`}
@@ -127,21 +159,22 @@ const WindowGrid: React.FC<SimProps> = ({ params }) => {
         row.map((_, c) => {
           const raw = sums.data[r * N + c];
           const isSel = r === sel.r && c === sel.c;
-          const empty = Number.isNaN(raw);
+          const pending = visited !== null && r * N + c > visited;
+          const empty = Number.isNaN(raw) || pending;
           const value = raw / kernel.denom;
           const style = empty ? {} : kernel.signed ? signedStyle(value) : grayStyle(value);
           return (
             <button
               key={`${r}:${c}`}
               type="button"
-              onClick={() => setSel({ r, c })}
-              aria-label={`Kết quả hàng ${r + 1}, cột ${c + 1}: ${empty ? 'không tính' : fmtShort(value)}`}
+              onClick={() => pick(r, c)}
+              aria-label={`Kết quả hàng ${r + 1}, cột ${c + 1}: ${empty ? 'chưa có' : fmtShort(value)}`}
               className={`${cellBase} cursor-pointer text-[0.72rem] ${
                 empty ? 'border border-dashed border-[var(--border-strong)] text-[var(--text-muted)]' : ''
               } ${isSel ? 'ring-[3px] ring-[var(--accent)] z-10' : ''}`}
               style={style}
             >
-              {empty ? '·' : fmtShort(value)}
+              {empty ? (pending ? '' : '·') : fmtShort(value)}
             </button>
           );
         }),
@@ -174,7 +207,7 @@ const WindowGrid: React.FC<SimProps> = ({ params }) => {
     <div>
       <span className="sim-label">Vùng 3 × 3</span>
       <div className="grid w-[6.6rem] grid-cols-3 gap-[3px]">
-        {window.flat().map((v, i) => (
+        {hood.flat().map((v, i) => (
           <div
             key={i}
             className={`${cellBase} ${v === null ? 'border border-dashed border-[var(--border-strong)]' : ''}`}
@@ -186,6 +219,28 @@ const WindowGrid: React.FC<SimProps> = ({ params }) => {
       </div>
     </div>
   );
+
+  /** The nine products w * v, one per cell, so the learner sees every multiplication before the sum. */
+  const productGrid = valid ? (
+    <div>
+      <span className="sim-label">Chín phép nhân</span>
+      <div className="grid grid-cols-3 gap-[3px]">
+        {effective.flat().map((w, i) => {
+          const v = hood[Math.floor(i / 3)][i % 3] as number;
+          return (
+            <div
+              key={i}
+              className={`flex h-[2.15rem] min-w-[3.6rem] items-center justify-center rounded-[5px] border px-1 text-[0.72rem] sim-num leading-none ${
+                w === 0 ? 'border-[var(--border-color)] text-[var(--text-muted)]' : 'border-[var(--accent)] font-semibold'
+              }`}
+            >
+              {`${w < 0 ? `−${-w}` : w}·${v}`}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  ) : null;
 
   const expression = terms
     .map(({ w, v }, i) => {
@@ -213,6 +268,30 @@ const WindowGrid: React.FC<SimProps> = ({ params }) => {
           onChange={setKernelId}
         />
         <Seg label="Xử lý biên" value={border} options={BORDERS} onChange={setBorder} />
+        <div>
+          <span className="sim-label">Trượt cửa sổ</span>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              className="sim-btn"
+              onClick={() => {
+                if (playing) {
+                  setPlaying(false);
+                  return;
+                }
+                setVisited(null);
+                setSel({ r: 0, c: 0 });
+                setVisited(0);
+                setPlaying(true);
+              }}
+            >
+              {playing ? 'Dừng' : 'Tự chạy từ đầu'}
+            </button>
+            <button type="button" className="sim-btn" onClick={step}>
+              Bước tiếp
+            </button>
+          </div>
+        </div>
         <Seg
           label="Phép tính"
           value={mode}
@@ -235,6 +314,7 @@ const WindowGrid: React.FC<SimProps> = ({ params }) => {
             <span className="pb-9 text-[var(--text-muted)]">×</span>
             {kernelGrid(effective, mode === 'conv' ? 'Cửa sổ đã xoay 180°' : 'Cửa sổ')}
           </div>
+          {productGrid}
           <div className="rounded-lg bg-[var(--bg-subtle)] px-3 py-2.5 text-[0.85rem]">
             <p className="m-0 font-semibold">
               Hàng {sel.r + 1}, cột {sel.c + 1}

@@ -32,10 +32,12 @@ const Staircase: React.FC<{ levels: number }> = ({ levels }) => {
   );
 };
 
-const QuantizeSample: React.FC<SimProps> = () => {
+const QuantizeSample: React.FC<SimProps> = ({ params }) => {
   const img = useGrayImage('images/xla/camera.png');
-  const [size, setSize] = useState<Size>('256');
-  const [levels, setLevels] = useState<Levels>('256');
+  const startSize = (SIZES as readonly unknown[]).includes(params.size) ? (params.size as Size) : '256';
+  const startLevels = (LEVELS as readonly unknown[]).includes(params.levels) ? (params.levels as Levels) : '256';
+  const [size, setSize] = useState<Size>(startSize);
+  const [levels, setLevels] = useState<Levels>(startLevels);
   const n = Number(size);
   const L = Number(levels);
 

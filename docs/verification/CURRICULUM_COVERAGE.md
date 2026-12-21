@@ -4,7 +4,7 @@ Module | Lesson ID | Type | Source | Prose | Formula | Example | Notebook | Quiz
 ---|---|---|---|---|---|---|---|---|---|---
 image-processing | xla-01 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-04 | Core | xla-lth | PASS | PASS | PASS | PENDING | 5 | 0 | VERIFIED
-image-processing | xla-02 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
+image-processing | xla-02 | Core | xla-lth, opencv-docs | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-05 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-03 | Core | xla-lth | PASS | PASS | PASS | PENDING | 5 | 0 | VERIFIED
 image-processing | xla-06 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
@@ -12,10 +12,21 @@ image-processing | xla-07 | Core | xla-lth | PASS | PASS | PASS | PENDING | 5 | 
 image-processing | xla-08 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-09 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-10 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
-image-processing | xla-11 | Core | xla-lth | PASS | PASS | PASS | PENDING | 7 | 0 | VERIFIED
+image-processing | xla-11 | Core | xla-lth, opencv-docs | PASS | PASS | PASS | PENDING | 7 | 0 | VERIFIED
 image-processing | xla-12 | Core | xla-lth | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-13 | Core | xla-lth | PASS | PASS | PASS | PENDING | 8 | 0 | VERIFIED
 image-processing | xla-14 | Core | xla-lth | PASS | PASS | PASS | PENDING | 7 | 0 | VERIFIED
+image-processing | xla-21 | Core | xla-lth, opencv-docs, scipy-docs, pytorch-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
+image-processing | xla-26 | Core | xla-lth, opencv-docs, scipy-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
+image-processing | xla-27 | Core | xla-lth, opencv-docs, scipy-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
+image-processing | xla-18 | Core | xla-lth, opencv-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
+image-processing | xla-20 | Core | xla-lth, numpy-docs, opencv-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
+image-processing | xla-19 | Core | xla-lth | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
+image-processing | xla-39 | Core | xla-lth, numpy-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
+image-processing | xla-40 | Core | xla-lth, opencv-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
+image-processing | xla-41 | Core | xla-lth, opencv-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
+image-processing | xla-49 | Optional | xla-lth | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
+image-processing | xla-22 | Core | xla-lth, opencv-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
 python-practical | fnd-01 | Core | numpy-docs, islp | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-02 | Core | numpy-docs, d2l | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-03 | Core | pandas-docs, polars-docs | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED

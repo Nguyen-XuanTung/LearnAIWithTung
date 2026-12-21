@@ -44,6 +44,8 @@ export interface CourseMeta {
   textbook?: string;
   /** Full chapter plan; items without lessonId are not written yet. */
   outline?: CourseOutlineItem[];
+  /** Textbook chapters, each with its short lessons, exercises and lab tool (course page groups by these). */
+  chapters?: CourseChapter[];
   /** Position on the main learning path shown on the home page (1 = first step). */
   pathStep?: number;
   /** One line on the home page path: what the step is for. */
@@ -52,6 +54,23 @@ export interface CourseMeta {
   outcomes?: string[];
   /** A short note shown on the course page, e.g. the running example of the course. */
   courseNote?: string;
+}
+
+export interface CourseChapter {
+  /** "1" to "7", or "A" for an appendix. */
+  id: string;
+  title: string;
+  pages: string;
+  /** One or two plain sentences: what the chapter is about. */
+  summary: string;
+  /** What the learner should understand after the chapter. */
+  goals: string[];
+  /** Short lessons in reading order. */
+  lessons: string[];
+  /** Lesson id of the chapter's worked examples and exercises. */
+  exercises?: string;
+  /** Query string for the image processing lab, e.g. "tool=filter". */
+  lab?: string;
 }
 
 export interface CourseOutlineItem {
@@ -89,6 +108,8 @@ export interface LessonMeta {
   lede?: string;
   /** Textbook page reference, e.g. "59-64, 248-253". */
   pages?: string;
+  /** Textbook section, e.g. "3.1" or "4.1.1". */
+  section?: string;
   /** Part of the course the lesson belongs to; consecutive lessons with the same part are grouped. */
   part?: string;
 }

@@ -1,0 +1,67 @@
+{
+  "id": "xla-22",
+  "course": "image-processing",
+  "fileName": "xla-22.py",
+  "sha256": "13e73b98863c98d75b922067c9ad77fd4c874500a2a08b383df769a1703efb88",
+  "fullCode": "\"\"\"XLA-22: Ảnh âm tính và luật số mũ (giáo trình mục 3.2, tr.65-67).\n\nẢnh 8 bit: giá trị 0..255. Ảnh âm tính s = 255 - f (3.12, hiểu L là giá trị tối đa 255).\nLuật số mũ s = c f^gamma (3.13) với c = 255^(1 - gamma), tức s = 255 (f / 255)^gamma.\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom pathlib import Path\n\nimport cv2\nimport numpy as np\nfrom PIL import Image\n\nROOT = Path(__file__).resolve().parents[2]\nSAMPLES = ROOT / \"public\" / \"images\" / \"xla\" / \"samples\"\n\n\ndef to_u8(x: np.ndarray) -> np.ndarray:\n    \"\"\"Làm tròn nửa lên (giá trị không âm) rồi kẹp vào 0..255.\"\"\"\n    return np.clip(np.floor(np.asarray(x, dtype=float) + 0.5), 0, 255).astype(np.uint8)\n\n\ndef power(f: np.ndarray, gamma: float) -> np.ndarray:\n    return 255.0 * (np.asarray(f, dtype=float) / 255.0) ** gamma\n\n\ndef gray(name: str) -> np.ndarray:\n    return np.asarray(Image.open(SAMPLES / f\"{name}.png\").convert(\"L\"))\n\n\n# === SNIPPET: negative | Ảnh âm tính trên một ma trận nhỏ ===\nB = np.array([[12, 80, 200], [45, 255, 0], [130, 64, 220]], dtype=np.uint8)\nprint(\"ảnh B:\")\nprint(B)\nprint(\"255 - B:\")\nprint(255 - B)\n\n\n# === SNIPPET: overflow | Viết L = 256 với ảnh uint8 ===\ntry:\n    print(256 - B)\nexcept OverflowError as e:\n    print(\"OverflowError:\", e)\nprint(f\"tính bằng số nguyên thường: 256 - 12 = {256 - int(B[0, 0])}, 256 - 0 = {256 - int(B[1, 2])}, ngoài thang 0..255\")\n\n\n# === SNIPPET: histogram | Lược đồ xám bị lật ===\nrocket = gray(\"rocket\")\nneg = 255 - rocket\nprint(f\"ảnh tên lửa: trung bình {rocket.mean():.1f}, {np.mean(rocket < 64) * 100:.0f}% điểm tối hơn 64\")\nprint(f\"ảnh âm tính: trung bình {neg.mean():.1f}, {np.mean(neg > 191) * 100:.0f}% điểm sáng hơn 191\")\nh, hn = np.bincount(rocket.ravel(), minlength=256), np.bincount(neg.ravel(), minlength=256)\nprint(\"lược đồ của ảnh âm tính là lược đồ cũ đọc ngược:\", bool(np.array_equal(hn, h[::-1])))\n\n\n# === SNIPPET: hand | Tính tay một mức xám ===\nf, g = 64, 0.4\nr = f / 255\nprint(f\"f / 255 = {r:.4f}\")\nprint(f\"({r:.4f}) ^ {g} = {r ** g:.4f}\")\nprint(f\"255 · {r ** g:.4f} = {255 * r ** g:.2f}  -> làm tròn {int(to_u8(255 * r ** g))}\")\n\n\n# === SNIPPET: table | Bảng ba giá trị gamma ===\nlevels = np.array([0, 32, 64, 128, 192, 255])\nprint(\"mức vào:      \" + \"\".join(f\"{v:8d}\" for v in levels))\nfor g in (0.4, 1.0, 2.5):\n    print(f\"gamma = {g:3.1f}:  \" + \"\".join(f\"{v:8.2f}\" for v in power(levels, g)))\n\n\n# === SNIPPET: dark | Làm sáng ảnh tên lửa ban đêm ===\nfor g in (1.0, 0.67, 0.4):\n    out = to_u8(power(rocket, g))\n    print(f\"gamma = {g:4.2f}: trung bình {out.mean():6.1f}, {np.mean(out < 64) * 100:3.0f}% điểm tối hơn 64\")\n\n\n# === SNIPPET: crt | Bù gamma cho màn hình CRT ===\ncat = gray(\"chelsea\").astype(float)\nshown = power(cat, 2.5)\npre = to_u8(power(cat, 0.4))\nfinal = power(pre, 2.5)\nprint(f\"ảnh gốc: trung bình {cat.mean():.1f}\")\nprint(f\"CRT hiện thẳng (mũ 2,5): trung bình {shown.mean():.1f}\")\nprint(f\"bù trước bằng 0,4 rồi CRT hiện: trung bình {final.mean():.1f}, lệch lớn nhất so với gốc {np.abs(final - cat).max():.2f}\")\n\n\n# === SNIPPET: lut | Tra bảng: tính 256 giá trị một lần ===\nlut = to_u8(power(np.arange(256), 0.4))\nfast = lut[rocket]  # mỗi điểm ảnh tra bảng theo giá trị của nó\nprint(\"bảng có\", lut.size, \"phần tử; lut[64] =\", int(lut[64]))\nprint(\"tra bảng bằng tính trực tiếp:\", bool(np.array_equal(fast, to_u8(power(rocket, 0.4)))))\nprint(\"cv2.LUT cho cùng kết quả:\", bool(np.array_equal(cv2.LUT(rocket, lut), fast)))\n\n\n# === SNIPPET: exercise | Bài tự kiểm tra ===\nC = np.array([[0, 51, 102], [153, 204, 255]], dtype=float)\nprint(\"255 - C:\", (255 - C).astype(int).tolist())\nprint(\"gamma 0,5:\", np.round(power(C, 0.5), 2).tolist())\ng_needed = np.log(128 / 255) / np.log(64 / 255)\nprint(f\"gamma để 64 thành 128: {g_needed:.4f}; kiểm tra: {power(64, g_needed):.2f}\")\n",
+  "snippets": [
+    {
+      "key": "negative",
+      "title": "Ảnh âm tính trên một ma trận nhỏ",
+      "startLine": 33,
+      "code": "B = np.array([[12, 80, 200], [45, 255, 0], [130, 64, 220]], dtype=np.uint8)\nprint(\"ảnh B:\")\nprint(B)\nprint(\"255 - B:\")\nprint(255 - B)"
+    },
+    {
+      "key": "overflow",
+      "title": "Viết L = 256 với ảnh uint8",
+      "startLine": 41,
+      "code": "try:\n    print(256 - B)\nexcept OverflowError as e:\n    print(\"OverflowError:\", e)\nprint(f\"tính bằng số nguyên thường: 256 - 12 = {256 - int(B[0, 0])}, 256 - 0 = {256 - int(B[1, 2])}, ngoài thang 0..255\")"
+    },
+    {
+      "key": "histogram",
+      "title": "Lược đồ xám bị lật",
+      "startLine": 49,
+      "code": "rocket = gray(\"rocket\")\nneg = 255 - rocket\nprint(f\"ảnh tên lửa: trung bình {rocket.mean():.1f}, {np.mean(rocket < 64) * 100:.0f}% điểm tối hơn 64\")\nprint(f\"ảnh âm tính: trung bình {neg.mean():.1f}, {np.mean(neg > 191) * 100:.0f}% điểm sáng hơn 191\")\nh, hn = np.bincount(rocket.ravel(), minlength=256), np.bincount(neg.ravel(), minlength=256)\nprint(\"lược đồ của ảnh âm tính là lược đồ cũ đọc ngược:\", bool(np.array_equal(hn, h[::-1])))"
+    },
+    {
+      "key": "hand",
+      "title": "Tính tay một mức xám",
+      "startLine": 58,
+      "code": "f, g = 64, 0.4\nr = f / 255\nprint(f\"f / 255 = {r:.4f}\")\nprint(f\"({r:.4f}) ^ {g} = {r ** g:.4f}\")\nprint(f\"255 · {r ** g:.4f} = {255 * r ** g:.2f}  -> làm tròn {int(to_u8(255 * r ** g))}\")"
+    },
+    {
+      "key": "table",
+      "title": "Bảng ba giá trị gamma",
+      "startLine": 66,
+      "code": "levels = np.array([0, 32, 64, 128, 192, 255])\nprint(\"mức vào:      \" + \"\".join(f\"{v:8d}\" for v in levels))\nfor g in (0.4, 1.0, 2.5):\n    print(f\"gamma = {g:3.1f}:  \" + \"\".join(f\"{v:8.2f}\" for v in power(levels, g)))"
+    },
+    {
+      "key": "dark",
+      "title": "Làm sáng ảnh tên lửa ban đêm",
+      "startLine": 73,
+      "code": "for g in (1.0, 0.67, 0.4):\n    out = to_u8(power(rocket, g))\n    print(f\"gamma = {g:4.2f}: trung bình {out.mean():6.1f}, {np.mean(out < 64) * 100:3.0f}% điểm tối hơn 64\")"
+    },
+    {
+      "key": "crt",
+      "title": "Bù gamma cho màn hình CRT",
+      "startLine": 79,
+      "code": "cat = gray(\"chelsea\").astype(float)\nshown = power(cat, 2.5)\npre = to_u8(power(cat, 0.4))\nfinal = power(pre, 2.5)\nprint(f\"ảnh gốc: trung bình {cat.mean():.1f}\")\nprint(f\"CRT hiện thẳng (mũ 2,5): trung bình {shown.mean():.1f}\")\nprint(f\"bù trước bằng 0,4 rồi CRT hiện: trung bình {final.mean():.1f}, lệch lớn nhất so với gốc {np.abs(final - cat).max():.2f}\")"
+    },
+    {
+      "key": "lut",
+      "title": "Tra bảng: tính 256 giá trị một lần",
+      "startLine": 89,
+      "code": "lut = to_u8(power(np.arange(256), 0.4))\nfast = lut[rocket]  # mỗi điểm ảnh tra bảng theo giá trị của nó\nprint(\"bảng có\", lut.size, \"phần tử; lut[64] =\", int(lut[64]))\nprint(\"tra bảng bằng tính trực tiếp:\", bool(np.array_equal(fast, to_u8(power(rocket, 0.4)))))\nprint(\"cv2.LUT cho cùng kết quả:\", bool(np.array_equal(cv2.LUT(rocket, lut), fast)))"
+    },
+    {
+      "key": "exercise",
+      "title": "Bài tự kiểm tra",
+      "startLine": 97,
+      "code": "C = np.array([[0, 51, 102], [153, 204, 255]], dtype=float)\nprint(\"255 - C:\", (255 - C).astype(int).tolist())\nprint(\"gamma 0,5:\", np.round(power(C, 0.5), 2).tolist())\ng_needed = np.log(128 / 255) / np.log(64 / 255)\nprint(f\"gamma để 64 thành 128: {g_needed:.4f}; kiểm tra: {power(64, g_needed):.2f}\")"
+    }
+  ],
+  "stdout": "ảnh B:\n[[ 12  80 200]\n [ 45 255   0]\n [130  64 220]]\n255 - B:\n[[243 175  55]\n [210   0 255]\n [125 191  35]]\nOverflowError: Python integer 256 out of bounds for uint8\ntính bằng số nguyên thường: 256 - 12 = 244, 256 - 0 = 256, ngoài thang 0..255\nảnh tên lửa: trung bình 61.0, 64% điểm tối hơn 64\nảnh âm tính: trung bình 194.0, 64% điểm sáng hơn 191\nlược đồ của ảnh âm tính là lược đồ cũ đọc ngược: True\nf / 255 = 0.2510\n(0.2510) ^ 0.4 = 0.5752\n255 · 0.5752 = 146.69  -> làm tròn 147\nmức vào:             0      32      64     128     192     255\ngamma = 0.4:      0.00  111.17  146.69  193.56  227.64  255.00\ngamma = 1.0:      0.00   32.00   64.00  128.00  192.00  255.00\ngamma = 2.5:      0.00    1.42    8.05   45.52  125.44  255.00\ngamma = 1.00: trung bình   61.0,  64% điểm tối hơn 64\ngamma = 0.67: trung bình   95.5,  11% điểm tối hơn 64\ngamma = 0.40: trung bình  140.4,   0% điểm tối hơn 64\nảnh gốc: trung bình 119.5\nCRT hiện thẳng (mũ 2,5): trung bình 43.3\nbù trước bằng 0,4 rồi CRT hiện: trung bình 119.4, lệch lớn nhất so với gốc 0.92\nbảng có 256 phần tử; lut[64] = 147\ntra bảng bằng tính trực tiếp: True\ncv2.LUT cho cùng kết quả: True\n255 - C: [[255, 204, 153], [102, 51, 0]]\ngamma 0,5: [[0.0, 114.04, 161.28], [197.52, 228.08, 255.0]]\ngamma để 64 thành 128: 0.4986; kiểm tra: 128.00",
+  "stderr": "",
+  "elapsedSec": 1.125,
+  "verified": true
+}

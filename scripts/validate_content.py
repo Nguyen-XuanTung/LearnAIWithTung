@@ -158,7 +158,7 @@ def parse_source_ids() -> set[str]:
 DIAGRAM_MESSAGE_RE = re.compile(r"^(.+?)\s*(-->|->)\s*(.+?)\s*:\s*(.+)$")
 DIAGRAM_NOTE_RE = re.compile(r"^([^:]+?)\s*:\s*(.+)$")
 LESSON_LINK_RE = re.compile(r"\]\((?:/)?#/lesson/([a-z0-9-]+)\)")
-FOLDED_CALLOUT_RE = re.compile(r"^>\s*\[!(deep|sources|solution)\]")
+FOLDED_CALLOUT_RE = re.compile(r"^>\s*\[!(deep|sources|solution|hint)\]")
 
 
 def check_diagram(lid: str, lang: str, content: str) -> list[str]:
@@ -223,7 +223,9 @@ def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path, known_ids: set[s
         for target in LESSON_LINK_RE.findall(md):
             if target not in known_ids:
                 errors.append(f"{lid}: link to unknown or unwritten lesson '{target}'")
-    fences = re.findall(r"^```([a-z]+)[^\n]*\n(.*?)^```", md, flags=re.S | re.M)
+    # Blocks inside callouts (solutions, deep dives) count too: strip the quote markers first.
+    unquoted = "\n".join(re.sub(r"^>\s?", "", ln) for ln in md.splitlines())
+    fences = re.findall(r"^```([a-z]+)[^\n]*\n(.*?)^```", unquoted, flags=re.S | re.M)
     gen_ex = json.loads(gen_ex_path.read_text(encoding="utf-8")) if gen_ex_path.exists() else None
     stdout_lines = {ln.rstrip() for ln in (gen_ex or {}).get("stdout", "").splitlines()}
     snippet_keys = {s["key"] for s in (gen_ex or {}).get("snippets", [])}
@@ -244,6 +246,18 @@ def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path, known_ids: set[s
         elif lang == "sim":
             if not re.fullmatch(r"[a-z0-9-]+(\s+[a-z0-9=._-]+)*", content.strip()):
                 errors.append(f"{lid}: malformed ```sim block {content.strip()!r}")
+        elif lang == "figure":
+            paths = [ln.split("|")[0].strip() for ln in content.splitlines() if ln.strip().startswith("/images/")]
+            if not paths:
+                errors.append(f"{lid}: ```figure block without images")
+            for src in paths:
+                if not (ROOT / "public" / src.lstrip("/")).exists():
+                    errors.append(f"{lid}: figure image not found public/{src.lstrip('/')}")
+        elif lang == "matrix":
+            rows = [ln.strip() for ln in content.splitlines() if not re.match(r"^\s*(\[|op:|caption:)", ln)]
+            # A row may start with a text label (k, f(k), x=0) as long as one of its cells is a number.
+            if not any(re.search(r"(?:^|\s)[*!~]?-?[\d−]", ln) for ln in rows):
+                errors.append(f"{lid}: ```matrix block without numeric rows")
     for src in re.findall(r"!\[[^\]]*\]\((/?images/[^)\s]+)", md):
         if not (ROOT / "public" / src.lstrip("/")).exists():
             errors.append(f"{lid}: image not found public/{src.lstrip('/')}")

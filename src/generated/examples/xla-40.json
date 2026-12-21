@@ -1,0 +1,49 @@
+{
+  "id": "xla-40",
+  "course": "image-processing",
+  "fileName": "xla-40.py",
+  "sha256": "f3a9bb5bfe821150e00f8fed5c8fa388672b785121849527f876bbe311a75b62",
+  "fullCode": "\"\"\"XLA-40: Roberts, Prewitt và Sobel (giáo trình mục 6.1.1, tr.179-183).\n\nVùng 3 x 3 đánh số z1..z9 theo hàng như Hình 6.2. Quy ước tr.52: x là cột, y là hàng,\nnên Gx là hiệu theo cột (cột 3 trừ cột 1), Gy là hiệu theo hàng (hàng 3 trừ hàng 1).\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom pathlib import Path\n\nimport cv2\nimport numpy as np\nfrom PIL import Image\nfrom scipy import ndimage\n\nROOT = Path(__file__).resolve().parents[2]\nFIG = ROOT / \"public\" / \"images\" / \"xla\" / \"fig\"\n\nPREWITT_X = np.array([[-1, 0, 1], [-1, 0, 1], [-1, 0, 1]], dtype=float)  # (6.15)\nPREWITT_Y = PREWITT_X.T  # (6.16)\nSOBEL_X = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=float)  # (6.19)\nSOBEL_Y = SOBEL_X.T  # (6.20)\n\n\n# === SNIPPET: hand | Ba toán tử trên cùng một vùng 3 x 3 ===\nZ = np.array([[10, 10, 60], [10, 60, 110], [60, 110, 110]], dtype=float)\nz1, z2, z3, z4, z5, z6, z7, z8, z9 = Z.ravel()\nrx, ry = z9 - z5, z8 - z6  # (6.9), (6.10)\npx, py = (Z * PREWITT_X).sum(), (Z * PREWITT_Y).sum()\nsx, sy = (Z * SOBEL_X).sum(), (Z * SOBEL_Y).sum()\nfor name, gx, gy in [(\"Roberts\", rx, ry), (\"Prewitt\", px, py), (\"Sobel\", sx, sy)]:\n    print(f\"{name:8s} Gx = {gx:5g}, Gy = {gy:5g}, độ lớn {np.hypot(gx, gy):6.2f}\")\n\n\n# === SNIPPET: flat | Vùng phẳng cho 0 ===\nflat = np.full((3, 3), 120.0)\nprint(\"tổng hệ số Sobel x:\", int(SOBEL_X.sum()), \"| trên vùng phẳng 120:\", (flat * SOBEL_X).sum())\n\n\n# === SNIPPET: scale | Cùng một bậc thang, ba mức độ lớn khác nhau ===\nstep = np.tile(np.repeat([40.0, 200.0], 4), (5, 1))\nfor name, kx in [(\"Prewitt\", PREWITT_X), (\"Sobel\", SOBEL_X)]:\n    print(f\"{name}: Gx trên hàng giữa =\", ndimage.correlate(step, kx, mode=\"nearest\")[2].astype(int).tolist())\nprint(\"Roberts: Gx trên hàng giữa =\", (step[3, 1:] - step[2, :-1]).astype(int).tolist())\n\n\n# === SNIPPET: noise | Nhạy với nhiễu đến đâu ===\ncam = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"camera.png\").convert(\"L\"), dtype=float)\nnoisy = np.asarray(Image.open(FIG / \"c6-noisy.png\").convert(\"L\"), dtype=float)\nsky = (slice(5, 45), slice(5, 60))\nR1 = np.array([[0, 0, 0], [0, -1, 0], [0, 0, 1]], dtype=float)\nR2 = np.array([[0, 0, 0], [0, 0, -1], [0, 1, 0]], dtype=float)\nfor name, (kx, ky) in {\"Roberts\": (R1, R2), \"Prewitt\": (PREWITT_X, PREWITT_Y), \"Sobel\": (SOBEL_X, SOBEL_Y)}.items():\n    m = np.hypot(ndimage.correlate(noisy, kx, mode=\"nearest\"), ndimage.correlate(noisy, ky, mode=\"nearest\"))\n    edge = m >= 0.25 * m.max()\n    print(f\"{name:8s} ngưỡng 25% độ lớn lớn nhất: {edge[sky].mean() * 100:4.1f}% vùng trời thành cạnh giả\")\n\n\n# === SNIPPET: opencv | cv2.Sobel ===\nours = ndimage.correlate(cam, SOBEL_X, mode=\"reflect\")\ncv = cv2.Sobel(cam, cv2.CV_64F, 1, 0, ksize=3, borderType=cv2.BORDER_REFLECT)\nprint(\"cv2.Sobel(ảnh, CV_64F, 1, 0) giống cửa sổ Sx (6.19):\", np.allclose(ours, cv))\n\n\n# === SNIPPET: exercise | Câu 1 của phần tự kiểm tra ===\nQ = np.array([[20, 20, 20], [20, 20, 200], [20, 200, 200]], dtype=float)\nq = Q.ravel()\nfor name, gx, gy in [\n    (\"Roberts\", q[8] - q[4], q[7] - q[5]),\n    (\"Prewitt\", (Q * PREWITT_X).sum(), (Q * PREWITT_Y).sum()),\n    (\"Sobel\", (Q * SOBEL_X).sum(), (Q * SOBEL_Y).sum()),\n]:\n    print(f\"{name:8s} Gx = {gx:5g}, Gy = {gy:5g}, độ lớn {np.hypot(gx, gy):6.2f}\")\n",
+  "snippets": [
+    {
+      "key": "hand",
+      "title": "Ba toán tử trên cùng một vùng 3 x 3",
+      "startLine": 26,
+      "code": "Z = np.array([[10, 10, 60], [10, 60, 110], [60, 110, 110]], dtype=float)\nz1, z2, z3, z4, z5, z6, z7, z8, z9 = Z.ravel()\nrx, ry = z9 - z5, z8 - z6  # (6.9), (6.10)\npx, py = (Z * PREWITT_X).sum(), (Z * PREWITT_Y).sum()\nsx, sy = (Z * SOBEL_X).sum(), (Z * SOBEL_Y).sum()\nfor name, gx, gy in [(\"Roberts\", rx, ry), (\"Prewitt\", px, py), (\"Sobel\", sx, sy)]:\n    print(f\"{name:8s} Gx = {gx:5g}, Gy = {gy:5g}, độ lớn {np.hypot(gx, gy):6.2f}\")"
+    },
+    {
+      "key": "flat",
+      "title": "Vùng phẳng cho 0",
+      "startLine": 36,
+      "code": "flat = np.full((3, 3), 120.0)\nprint(\"tổng hệ số Sobel x:\", int(SOBEL_X.sum()), \"| trên vùng phẳng 120:\", (flat * SOBEL_X).sum())"
+    },
+    {
+      "key": "scale",
+      "title": "Cùng một bậc thang, ba mức độ lớn khác nhau",
+      "startLine": 41,
+      "code": "step = np.tile(np.repeat([40.0, 200.0], 4), (5, 1))\nfor name, kx in [(\"Prewitt\", PREWITT_X), (\"Sobel\", SOBEL_X)]:\n    print(f\"{name}: Gx trên hàng giữa =\", ndimage.correlate(step, kx, mode=\"nearest\")[2].astype(int).tolist())\nprint(\"Roberts: Gx trên hàng giữa =\", (step[3, 1:] - step[2, :-1]).astype(int).tolist())"
+    },
+    {
+      "key": "noise",
+      "title": "Nhạy với nhiễu đến đâu",
+      "startLine": 48,
+      "code": "cam = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"camera.png\").convert(\"L\"), dtype=float)\nnoisy = np.asarray(Image.open(FIG / \"c6-noisy.png\").convert(\"L\"), dtype=float)\nsky = (slice(5, 45), slice(5, 60))\nR1 = np.array([[0, 0, 0], [0, -1, 0], [0, 0, 1]], dtype=float)\nR2 = np.array([[0, 0, 0], [0, 0, -1], [0, 1, 0]], dtype=float)\nfor name, (kx, ky) in {\"Roberts\": (R1, R2), \"Prewitt\": (PREWITT_X, PREWITT_Y), \"Sobel\": (SOBEL_X, SOBEL_Y)}.items():\n    m = np.hypot(ndimage.correlate(noisy, kx, mode=\"nearest\"), ndimage.correlate(noisy, ky, mode=\"nearest\"))\n    edge = m >= 0.25 * m.max()\n    print(f\"{name:8s} ngưỡng 25% độ lớn lớn nhất: {edge[sky].mean() * 100:4.1f}% vùng trời thành cạnh giả\")"
+    },
+    {
+      "key": "opencv",
+      "title": "cv2.Sobel",
+      "startLine": 60,
+      "code": "ours = ndimage.correlate(cam, SOBEL_X, mode=\"reflect\")\ncv = cv2.Sobel(cam, cv2.CV_64F, 1, 0, ksize=3, borderType=cv2.BORDER_REFLECT)\nprint(\"cv2.Sobel(ảnh, CV_64F, 1, 0) giống cửa sổ Sx (6.19):\", np.allclose(ours, cv))"
+    },
+    {
+      "key": "exercise",
+      "title": "Câu 1 của phần tự kiểm tra",
+      "startLine": 66,
+      "code": "Q = np.array([[20, 20, 20], [20, 20, 200], [20, 200, 200]], dtype=float)\nq = Q.ravel()\nfor name, gx, gy in [\n    (\"Roberts\", q[8] - q[4], q[7] - q[5]),\n    (\"Prewitt\", (Q * PREWITT_X).sum(), (Q * PREWITT_Y).sum()),\n    (\"Sobel\", (Q * SOBEL_X).sum(), (Q * SOBEL_Y).sum()),\n]:\n    print(f\"{name:8s} Gx = {gx:5g}, Gy = {gy:5g}, độ lớn {np.hypot(gx, gy):6.2f}\")"
+    }
+  ],
+  "stdout": "Roberts  Gx =    50, Gy =     0, độ lớn  50.00\nPrewitt  Gx =   200, Gy =   200, độ lớn 282.84\nSobel    Gx =   300, Gy =   300, độ lớn 424.26\ntổng hệ số Sobel x: 0 | trên vùng phẳng 120: 0.0\nPrewitt: Gx trên hàng giữa = [0, 0, 0, 480, 480, 0, 0, 0]\nSobel: Gx trên hàng giữa = [0, 0, 0, 640, 640, 0, 0, 0]\nRoberts: Gx trên hàng giữa = [0, 0, 0, 160, 0, 0, 0]\nRoberts  ngưỡng 25% độ lớn lớn nhất:  4.6% vùng trời thành cạnh giả\nPrewitt  ngưỡng 25% độ lớn lớn nhất:  0.0% vùng trời thành cạnh giả\nSobel    ngưỡng 25% độ lớn lớn nhất:  0.0% vùng trời thành cạnh giả\ncv2.Sobel(ảnh, CV_64F, 1, 0) giống cửa sổ Sx (6.19): True\nRoberts  Gx =   180, Gy =     0, độ lớn 180.00\nPrewitt  Gx =   360, Gy =   360, độ lớn 509.12\nSobel    Gx =   540, Gy =   540, độ lớn 763.68",
+  "stderr": "",
+  "elapsedSec": 1.403,
+  "verified": true
+}

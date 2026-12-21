@@ -1,0 +1,103 @@
+{
+  "id": "xla-40",
+  "slug": "roberts-prewitt-sobel",
+  "course": "image-processing",
+  "order": 35,
+  "title": "Roberts, Prewitt và Sobel",
+  "englishTitle": "Roberts, Prewitt and Sobel",
+  "difficulty": "beginner",
+  "estimatedMinutes": 7,
+  "prerequisites": [
+    "xla-39"
+  ],
+  "tags": [
+    "roberts",
+    "prewitt",
+    "sobel",
+    "edge-operator"
+  ],
+  "sources": [
+    "xla-lth",
+    "opencv-docs"
+  ],
+  "libraries": [
+    "numpy",
+    "scipy",
+    "opencv"
+  ],
+  "objectives": [
+    "Tính tay Gx, Gy và độ lớn bằng Roberts, Prewitt, Sobel trên một vùng 3 × 3 ký hiệu z1 đến z9.",
+    "Giải thích vai trò của trọng số 2 trong Sobel và vì sao tổng hệ số bằng 0.",
+    "Biết vì sao không được dùng chung một ngưỡng tuyệt đối cho các toán tử khác nhau.",
+    "Dùng cv2.Sobel đúng kiểu dữ liệu để không mất các giá trị âm."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "lede": "Ba cách tính gradient bằng cửa sổ: Roberts dùng hai đường chéo 2 × 2, Prewitt cộng ba hiệu, Sobel nhân đôi hàng giữa. Dùng nhiều điểm hơn thì bớt bị nhiễu đánh lừa.",
+  "pages": "180-183",
+  "section": "6.1.1",
+  "part": "Chương 6. Trích rút đặc trưng của ảnh",
+  "format": "lecture",
+  "body": "Bài [Cạnh và gradient](/#/lesson/xla-39) tính gradient bằng hiệu của hai điểm kề nhau. Cách đó đúng về ý tưởng nhưng dễ bị nhiễu đánh lừa: chỉ cần một điểm lệch là có một \"cạnh\". Ba toán tử trong bài này cùng tính $G_x$, $G_y$, nhưng dùng nhiều điểm hơn.\n\n```figure\ncols: 3\n/images/xla/fig/c6-mag-roberts.png | Roberts (2 × 2)\n/images/xla/fig/c6-mag-prewitt.png | Prewitt (3 × 3)\n/images/xla/fig/c6-mag-sobel.png | Sobel (3 × 3)\ncaption: Độ lớn gradient của cùng ảnh camera. Mỗi ảnh được giãn sao cho 99,5% điểm nằm trong 0..255, vì ba toán tử cho độ lớn ở ba thang khác nhau. Roberts cho nét mảnh nhưng vân cỏ lấm tấm hơn. Prewitt và Sobel cho nét dày hơn và gần như giống nhau.\n```\n\n## Đặt tên chín điểm\n\nGiáo trình đánh số vùng 3 × 3 quanh điểm đang xét là $z_1$ đến $z_9$, theo từng hàng (Hình 6.2, tr.179). Điểm đang xét là $z_5$. Cả bài dùng một vùng có cạnh chéo làm ví dụ:\n\n```matrix\n[Ký hiệu (Hình 6.2)]\nz1 z2 z3\nz4 *z5 z6\nz7 z8 z9\n[Vùng ví dụ | shade=110]\n10 10 60\n10 *60 110\n60 110 110\ncaption: Tối ở góc trên trái, sáng ở góc dưới phải. Cạnh chạy theo đường chéo từ góc dưới trái lên góc trên phải.\n```\n\n## Roberts: hai đường chéo\n\nToán tử Roberts lấy hiệu theo **hai đường chéo** của khối 2 × 2 có $z_5$ ở góc trên trái (công thức (6.9)-(6.12), tr.180):\n\n$$\nG_x = z_9 - z_5, \\qquad G_y = z_8 - z_6\n$$\n\n```matrix\n[R_x (6.11)]\n-1 0\n0 1\n[R_y (6.12)]\n0 -1\n1 0\n```\n\nTrên vùng ví dụ: $G_x = 110 - 60 = 50$ và $G_y = 110 - 110 = 0$. Độ lớn là 50.\n\nRoberts gọn nhất, nhưng giáo trình chỉ ra nhược điểm: cửa sổ 2 × 2 **không có tâm rõ ràng**, nên kết quả lệch nửa điểm ảnh, khó cài đặt cho khớp. Hơn nữa nó chỉ dùng hai điểm cho mỗi hướng, nên nhạy với nhiễu, như sẽ thấy ở dưới.\n\n## Prewitt: ba hiệu cộng lại\n\nDùng cửa sổ 3 × 3, lấy cột phải trừ cột trái và hàng dưới trừ hàng trên (công thức (6.13)-(6.16), tr.180):\n\n```matrix\n[P_x: cột 3 trừ cột 1]\n-1 0 1\n-1 0 1\n-1 0 1\n[P_y: hàng 3 trừ hàng 1]\n-1 -1 -1\n0 0 0\n1 1 1\n```\n\n$$\nG_x = (z_3 + z_6 + z_9) - (z_1 + z_4 + z_7), \\qquad\nG_y = (z_7 + z_8 + z_9) - (z_1 + z_2 + z_3)\n$$\n\nTrên vùng ví dụ: $G_x = (60 + 110 + 110) - (10 + 10 + 60) = 280 - 80 = 200$, và $G_y$ cũng bằng 200 vì vùng đối xứng qua đường chéo chính.\n\nÝ nghĩa: $P_x$ là **ba** đạo hàm ngang ở ba hàng, cộng lại. Lấy tổng dọc theo cạnh cũng là lấy trung bình dọc theo cạnh, nên nhiễu ngẫu nhiên ở từng điểm bị bù trừ bớt.\n\n> [!book] Đối chiếu giáo trình\n> Ở tr.180, công thức (6.13) gọi hiệu \"hàng 3 trừ hàng 1\" là $G_x$, nhưng cửa sổ $P_x$ (6.15) ngay sau lại là hiệu \"cột 3 trừ cột 1\". Tương tự với Sobel (6.17) và (6.19). Lời giải thích của công thức coi $x$ là hàng như Hình 3.1, còn các cửa sổ coi $x$ là cột như tr.52. Bài này theo các cửa sổ và tr.52: $G_x$ là hiệu theo cột, đo thay đổi theo chiều ngang. Độ lớn gradient không đổi dù gọi tên thế nào; chỉ có hướng $\\alpha$ bị đổi. Khi làm bài trên lớp, hãy ghi rõ mình dùng quy ước nào.\n\n## Sobel: hàng giữa nặng gấp đôi\n\nSobel giống Prewitt nhưng hàng (hoặc cột) đi qua tâm được nhân 2 (công thức (6.17)-(6.20), tr.181):\n\n```matrix\n[S_x (6.19)]\n-1 0 1\n-2 0 2\n-1 0 1\n[S_y (6.20)]\n-1 -2 -1\n0 0 0\n1 2 1\n```\n\n$$\nG_x = (z_3 + 2z_6 + z_9) - (z_1 + 2z_4 + z_7), \\qquad\nG_y = (z_7 + 2z_8 + z_9) - (z_1 + 2z_2 + z_3)\n$$\n\nGiáo trình giải thích trọng số 2: vừa làm mượt ảnh, vừa coi điểm gần tâm quan trọng hơn. Nhìn kỹ, cột của $S_x$ là $[1, 2, 1]$, chính là cửa sổ làm mượt có trọng số trong bài [Làm mượt: lọc trung bình và lọc Gaussian](/#/lesson/xla-26). Sobel là \"làm mượt theo dọc cạnh, rồi lấy đạo hàm ngang cạnh\".\n\nTrên vùng ví dụ: $G_x = (60 + 2 \\cdot 110 + 110) - (10 + 2 \\cdot 10 + 60) = 390 - 90 = 300$, $G_y = 300$.\n\n## So ba toán tử trên cùng vùng\n\n```output\nRoberts  Gx =    50, Gy =     0, độ lớn  50.00\nPrewitt  Gx =   200, Gy =   200, độ lớn 282.84\nSobel    Gx =   300, Gy =   300, độ lớn 424.26\n```\n\nHai điều cần để ý.\n\n**Độ lớn ở ba thang khác nhau.** Cùng một bậc thang cao 160:\n\n```output\nPrewitt: Gx trên hàng giữa = [0, 0, 0, 480, 480, 0, 0, 0]\nSobel: Gx trên hàng giữa = [0, 0, 0, 640, 640, 0, 0, 0]\nRoberts: Gx trên hàng giữa = [0, 0, 0, 160, 0, 0, 0]\n```\n\nPrewitt cộng 3 hiệu nên ra $3 \\cdot 160$; Sobel có trọng số $1 + 2 + 1 = 4$ nên ra $4 \\cdot 160$. Vì vậy **ngưỡng phải chọn riêng cho từng toán tử**. Một ngưỡng hợp với Roberts sẽ khiến Sobel coi gần như mọi thứ là cạnh. Có tài liệu chia Prewitt cho 3 và Sobel cho 4 (hoặc cho 6 và 8) để đưa về cùng thang; bản đồ cạnh không đổi nếu ngưỡng cũng được chia theo.\n\n**Tổng hệ số bằng 0.** Giáo trình nhấn mạnh (tr.181): tổng các hệ số của mọi cửa sổ trên đều bằng 0, nên vùng phẳng cho kết quả 0, như đạo hàm của một hằng số.\n\n```output\ntổng hệ số Sobel x: 0 | trên vùng phẳng 120: 0.0\n```\n\n## Gx và Gy trên ảnh\n\n```figure\ncols: 2\n/images/xla/fig/c6-sobel-gx.png | Sobel Gx\n/images/xla/fig/c6-sobel-gy.png | Sobel Gy\ncaption: Xám giữa là 0, sáng là dương, tối là âm. Chân máy hiện rõ trong Gx, đường chân trời hiện rõ trong Gy. Viền áo bên trái tối trong Gx vì đi sang phải thì từ nền sáng vào áo tối.\n```\n\n## Khi ảnh có nhiễu\n\nCộng nhiễu Gaussian độ lệch 20 rồi giữ các điểm có độ lớn từ 25% độ lớn lớn nhất của từng toán tử:\n\n```figure\ncols: 4\n/images/xla/fig/c6-noisy.png | Ảnh nhiễu\n/images/xla/fig/c6-noisy-roberts.png | Roberts\n/images/xla/fig/c6-noisy-prewitt.png | Prewitt\n/images/xla/fig/c6-noisy-sobel.png | Sobel\ncaption: Roberts biến nhiều hạt nhiễu thành điểm cạnh rải rác khắp ảnh. Prewitt và Sobel cho đường viền gần như sạch.\n```\n\n```output\nRoberts  ngưỡng 25% độ lớn lớn nhất:  4.6% vùng trời thành cạnh giả\nPrewitt  ngưỡng 25% độ lớn lớn nhất:  0.0% vùng trời thành cạnh giả\nSobel    ngưỡng 25% độ lớn lớn nhất:  0.0% vùng trời thành cạnh giả\n```\n\nĐây chính là cái lợi của việc cộng nhiều hiệu dọc theo cạnh. Prewitt và Sobel là hai cửa sổ được dùng nhiều nhất để tính gradient (tr.181).\n\n## Thử trên ảnh\n\nĐổi toán tử, thêm nhiễu và kéo ngưỡng. Để ý ngưỡng ở đây tính theo phần trăm độ lớn lớn nhất, nên ba toán tử so được với nhau.\n\n```sim\nedge-detect op=sobel\n```\n\n## Trong OpenCV\n\n`cv2.Sobel(anh, cv2.CV_64F, 1, 0, ksize=3)` tính đạo hàm theo $x$ (ngang) bằng đúng cửa sổ $S_x$. Phải dùng kiểu số thực hoặc số nguyên có dấu như `CV_64F`, `CV_16S`: với `uint8`, mọi giá trị âm bị chặn về 0 và mất một nửa số cạnh. Như `cv2.blur`, mép ảnh mặc định được xử lý bằng phản xạ.\n\n```output\ncv2.Sobel(ảnh, CV_64F, 1, 0) giống cửa sổ Sx (6.19): True\n```\n\n## Tự kiểm tra\n\n**Câu 1.** Vùng 3 × 3 là $[20, 20, 20;\\ 20, 20, 200;\\ 20, 200, 200]$. Tính $G_x$, $G_y$ và độ lớn tại tâm bằng Roberts, Prewitt và Sobel.\n\n> [!hint] Gợi ý\n> Đặt tên $z_1$ đến $z_9$ theo hàng. Roberts: $z_9 - z_5$ và $z_8 - z_6$. Prewitt, Sobel: cột 3 trừ cột 1 cho $G_x$, hàng 3 trừ hàng 1 cho $G_y$.\n\n> [!solution] Lời giải\n> $z_1 = z_2 = z_3 = z_4 = z_5 = z_7 = 20$, $z_6 = z_8 = z_9 = 200$.\n>\n> - Roberts: $G_x = z_9 - z_5 = 180$, $G_y = z_8 - z_6 = 0$, độ lớn 180.\n> - Prewitt: $G_x = (20 + 200 + 200) - (20 + 20 + 20) = 360$, $G_y = (20 + 200 + 200) - (20 + 20 + 20) = 360$, độ lớn $360\\sqrt 2 \\approx 509{,}12$.\n> - Sobel: $G_x = (20 + 400 + 200) - (20 + 40 + 20) = 540$, $G_y = 540$, độ lớn $540\\sqrt 2 \\approx 763{,}68$.\n>\n> ```output\n> Roberts  Gx =   180, Gy =     0, độ lớn 180.00\n> Prewitt  Gx =   360, Gy =   360, độ lớn 509.12\n> Sobel    Gx =   540, Gy =   540, độ lớn 763.68\n> ```\n\n**Câu 2.** Vì sao Sobel nhân 2 ở hàng (cột) giữa? Trả lời như khi giảng viên hỏi miệng.\n\n> [!solution] Gợi ý trả lời\n> Để vừa làm mượt vừa coi điểm gần tâm quan trọng hơn. Cột $[1, 2, 1]$ của $S_x$ là một cửa sổ làm mượt có trọng số theo chiều dọc, nên Sobel bớt nhạy nhiễu hơn Prewitt mà vẫn giữ cạnh rõ.\n\n**Câu 3.** Một cạnh dọc có bậc cao 30. Dùng chung ngưỡng 100 cho Prewitt và Sobel thì toán tử nào giữ được cạnh này?\n\n> [!solution] Lời giải\n> Prewitt cho $3 \\cdot 30 = 90 < 100$: bỏ sót. Sobel cho $4 \\cdot 30 = 120 \\ge 100$: giữ được. Kết quả khác nhau không phải vì Sobel \"tốt hơn\" mà vì hai toán tử ở hai thang khác nhau, nên không được dùng chung một ngưỡng tuyệt đối.\n\n**Câu 4.** Vì sao Roberts dễ bị nhiễu đánh lừa hơn Sobel?\n\n> [!solution] Gợi ý trả lời\n> Mỗi đạo hàm của Roberts chỉ dùng hai điểm, nên một điểm nhiễu là đủ tạo ra hiệu lớn. Sobel cộng ba hiệu (có trọng số) dọc theo cạnh, tức lấy trung bình trước, nên nhiễu ngẫu nhiên bị bù trừ bớt còn cạnh thật thì cộng dồn.\n\n> [!sources]\n> - Lê Thanh Hà, *Giáo trình Xử lý ảnh*, mục 6.1.1, tr.179-183: Hình 6.2, công thức (6.9)-(6.21), Hình 6.3.\n> - OpenCV, tài liệu hàm `Sobel`.",
+  "extra": "",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Đặt tên chín điểm",
+      "id": "dat-ten-chin-diem"
+    },
+    {
+      "level": 2,
+      "text": "Roberts: hai đường chéo",
+      "id": "roberts-hai-duong-cheo"
+    },
+    {
+      "level": 2,
+      "text": "Prewitt: ba hiệu cộng lại",
+      "id": "prewitt-ba-hieu-cong-lai"
+    },
+    {
+      "level": 2,
+      "text": "Sobel: hàng giữa nặng gấp đôi",
+      "id": "sobel-hang-giua-nang-gap-doi"
+    },
+    {
+      "level": 2,
+      "text": "So ba toán tử trên cùng vùng",
+      "id": "so-ba-toan-tu-tren-cung-vung"
+    },
+    {
+      "level": 2,
+      "text": "Gx và Gy trên ảnh",
+      "id": "gx-va-gy-tren-anh"
+    },
+    {
+      "level": 2,
+      "text": "Khi ảnh có nhiễu",
+      "id": "khi-anh-co-nhieu"
+    },
+    {
+      "level": 2,
+      "text": "Thử trên ảnh",
+      "id": "thu-tren-anh"
+    },
+    {
+      "level": 2,
+      "text": "Trong OpenCV",
+      "id": "trong-opencv"
+    },
+    {
+      "level": 2,
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    }
+  ],
+  "extraHeadings": [],
+  "readingMinutes": 5,
+  "diagramUrl": null,
+  "quizzes": [],
+  "exercises": [],
+  "hasPython": true,
+  "hasNotebook": false,
+  "hasSolution": false
+}

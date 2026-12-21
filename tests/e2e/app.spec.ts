@@ -28,12 +28,19 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     // Course page follows the textbook outline
     await page.getByRole('link', { name: /Xử lý ảnh/ }).first().click();
     await expect(page.getByRole('heading', { level: 1, name: 'Xử lý ảnh' })).toBeVisible();
-    // Every outline section has a lesson now: nothing is left as "Đang soạn"
+    // Lessons are grouped by textbook chapter; chapters are folded except the one with the next lesson.
     await expect(page.getByText(/Đang soạn/)).toHaveCount(0);
+    const chapters = page.locator('details.chapter');
+    expect(await chapters.count()).toBeGreaterThanOrEqual(7);
+    // The original lessons keep their IDs and are all reachable from the course page.
     for (const n of ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14']) {
-      await expect(page.locator(`a[href$="/lesson/xla-${n}"]`).first()).toBeVisible();
+      await expect(page.locator(`a[href$="/lesson/xla-${n}"]`)).not.toHaveCount(0);
     }
-    await expect(page.getByRole('link', { name: /Lược đồ xám/ }).first()).toBeVisible();
+    // Opening a folded chapter shows its lessons in book order.
+    const ch6 = chapters.filter({ hasText: 'Trích rút đặc trưng' });
+    await ch6.locator('summary').click();
+    await expect(ch6.locator('a[href$="/lesson/xla-39"]')).toBeVisible();
+    await expect(ch6.locator('a[href$="/lesson/xla-11"]')).toBeVisible();
 
     // 2. Classic lesson ml-03: verified code, downloads, Colab
     await page.goto('/#/lesson/ml-03');

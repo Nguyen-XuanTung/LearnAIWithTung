@@ -70,6 +70,15 @@
 23. Tr.204 (7.1): tỉ số b'/b được gọi là tỉ số nén, ngược với cách gọi thông thường b/b'. Tr.210-212: số "Hình 7.2" dùng cho hai hình khác nhau.
 24. Tr.246 (A.55): hàng 2 và hàng 4 của ma trận DCT 4x4 sai dấu. BT 7.7 dẫn (7.19) ở chỗ cần (A.55). Tr.220-221 không nói bước trừ 128 trước DCT.
 25. Tr.224-229: số ví dụ và số bảng được dẫn lệch; một hệ số in (2,-1) ở chỗ phải là (2,1); tính lại SAD được 176, sách ghi E1 = 178. Đã kiểm riêng trên ma trận của sách, không chép ma trận vào kho.
+26. Tr.36: tỉ số tương phản in là C = (Lmin - Lmax)/(Lmin + Lmax), luôn không dương, trái với câu "C thuộc [0, 1]" ngay sau. Dạng thường dùng là (Lmax - Lmin)/(Lmax + Lmin).
+27. Tr.60: Hình 3.1 vẽ trục x hướng xuống, tức x là hàng. Nhưng tr.52 nói điểm f(x, y) nằm ở hàng y, cột x. Cửa sổ 3.8 với số 1 bên phải tâm khớp quy ước tr.52. Bài web dùng quy ước tr.52 và ghi chú.
+28. Tên màu lam: ở tr.151-152 sách gọi kênh B là "xanh nước biển", nhưng nhiều chỗ khác lại gọi là "xanh lục", từ thường dùng cho màu lục G. Ví dụ tr.30 nói nón S đáp ứng 400-500 nm "đến màu xanh lục", tr.53-54 gọi ba kênh là "đỏ, xanh lá cây và xanh lục", tr.151 nói 2% tế bào nón nhạy với "xanh lục". Ở những chỗ đó cần đọc "xanh lục" là lam B.
+29. Tr.152: "Magenta (Red kết hợp với Green)" sai, magenta là đỏ cộng lam; ngay sau đó Yellow mới là đỏ cộng lục.
+30. Tr.46: câu "loại bỏ aliasing bằng cách xóa các tần số cao hơn f_max" cần hiểu là xóa các tần số cao hơn 1/(2T), tức một nửa tần số lấy mẫu, trước khi lấy mẫu.
+31. Tr.179 (6.8): in "tan α = tan^-1(Gy/Gx)", vế trái thừa chữ tan. Đúng là α = tan^-1(Gy/Gx); khi lập trình nên dùng atan2(Gy, Gx) để phân biệt bốn góc phần tư.
+32. Tr.184 (6.24): sách nói 0° ứng với cạnh thẳng đứng, nhưng S0 ở (6.25) là hàng 3 trừ hàng 1, mạnh nhất với cạnh nằm ngang. Công thức lấy trị tuyệt đối, mà trị tuyệt đối của S(i) và S(i+4) luôn bằng nhau, nên chỉ phân biệt được 4 hướng; muốn có 8 hướng phải chọn theo giá trị có dấu. Bài xla-41 mô tả mỗi cửa sổ bằng phía sáng của nó.
+33. Tr.185 (6.27): biểu thức 4z5 trừ tổng bốn lân cận là số đối của xấp xỉ rời rạc của (6.26), nhưng vẫn ghi là Laplace của f. Cả hai dấu đều được dùng; OpenCV và SciPy dùng dấu theo (6.26). Bài xla-41 giữ dấu của sách và ghi chú.
+34. Tr.252-253 (A.65): tính chất phân phối in thành f ⊗ (g + h) = (f + g) ⊗ h, đúng phải là f ⊗ g + f ⊗ h. Bản hai chiều của (A.67) in F(u, y)G(u, y), cần đọc là F(u, v)G(u, v). Bản hai chiều dùng lại số hiệu (A.63)-(A.67).
 
 ## Ma trận bài tập đã kiểm chứng
 

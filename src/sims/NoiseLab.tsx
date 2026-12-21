@@ -71,13 +71,20 @@ function runFilter(img: GrayImage, s: Settings): GrayImage {
 
 const STRIPES = stripesImage();
 
-const NoiseLab: React.FC<SimProps> = () => {
+/** Filters shown in the first noise lessons (chapter 4.1.1); the full list belongs to 4.2.3. */
+const BASIC_FILTERS: FilterKind[] = ['none', 'arithmetic', 'gaussian', 'median'];
+
+const NoiseLab: React.FC<SimProps> = ({ params }) => {
   const camera = useGrayImage('images/xla/camera.png');
+  const basic = params.filters === 'basic';
+  const filterOptions = basic ? FILTERS.filter((f) => BASIC_FILTERS.includes(f.value)) : FILTERS;
+  const startNoise = NOISES.some((n) => n.value === params.noise) ? (params.noise as NoiseKind) : 'sp';
+  const startFilter = filterOptions.some((f) => f.value === params.filter) ? (params.filter as FilterKind) : 'median';
   const [settings, setSettings] = useState<Settings>({
     source: 'camera',
-    noise: 'sp',
-    amount: 10,
-    filter: 'median',
+    noise: startNoise,
+    amount: startNoise === 'gauss' ? 20 : 10,
+    filter: startFilter,
     size: 3,
     q: 1.5,
     d: 2,
@@ -131,7 +138,7 @@ const NoiseLab: React.FC<SimProps> = () => {
             display={isImpulse ? `${settings.amount}%` : `σ = ${settings.amount}`}
           />
         )}
-        <SelectBox label="Bộ lọc" value={settings.filter} options={FILTERS} onChange={(v) => set('filter', v)} />
+        <SelectBox label="Bộ lọc" value={settings.filter} options={filterOptions} onChange={(v) => set('filter', v)} />
         <Seg
           label="Cửa sổ"
           value={String(settings.size)}

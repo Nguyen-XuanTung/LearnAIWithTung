@@ -1,0 +1,49 @@
+{
+  "id": "xla-19",
+  "course": "image-processing",
+  "fileName": "xla-19.py",
+  "sha256": "a62aa2eb17559152a7ed542ab48cb83a1d2734f2080a6728a757e2c428f28212",
+  "fullCode": "\"\"\"XLA-19: Lượng tử hóa và mức xám (giáo trình mục 2.3.2, tr.47-52).\n\nBộ lượng tử tuyến tính theo (2.5)-(2.6) với M = 255, làm tròn nửa lên như khi lưu ảnh.\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom pathlib import Path\n\nimport numpy as np\nfrom PIL import Image\n\nROOT = Path(__file__).resolve().parents[2]\nXLA = ROOT / \"public\" / \"images\" / \"xla\"\nM = 255.0\n\n\ndef levels_table(L: int) -> tuple[list[float], list[float]]:\n    t = [M * (k - 1) / L for k in range(1, L + 2)]  # (2.6), k = 1..L+1\n    r = [M * k / L - M / (2 * L) for k in range(1, L + 1)]  # (2.5), k = 1..L\n    return t, r\n\n\ndef quantize(x: np.ndarray, L: int) -> np.ndarray:\n    k = np.minimum(np.floor(x * L / M) + 1, L)  # x nằm trong [t_k, t_{k+1})\n    return np.floor(M * k / L - M / (2 * L) + 0.5)\n\n\ndef rmse(a: np.ndarray, b: np.ndarray) -> float:\n    return float(np.sqrt(np.mean((a - b) ** 2)))\n\n\n# === SNIPPET: table | Bảng giá trị chuyển và giá trị khôi phục, L = 4 ===\nt, r = levels_table(4)\nprint(\"t_k:\", [round(v, 3) for v in t])\nprint(\"r_k:\", [round(v, 3) for v in r])\nprint(\"r_k làm tròn:\", quantize(np.array(r), 4).astype(int).tolist())\n\n\n# === SNIPPET: block | Lượng tử 6 x 6 điểm của ảnh camera về 4 mức ===\ncam = np.asarray(Image.open(XLA / \"camera.png\").convert(\"L\"), dtype=np.float64)\nblock = cam[74:80, 128:134]\nfor row in quantize(block, 4).astype(int).tolist():\n    print(\"  \", row)\n\n\n# === SNIPPET: bits | Ít mức hơn thì nhẹ hơn ===\nfor L in (256, 16, 4, 2):\n    k = int(np.log2(L))\n    print(f\"L = {L:3d}: k = {k} bit, ảnh 256 x 256 cần {256 * 256 * k // 8 // 1024} KiB\")\n\n\n# === SNIPPET: error | Sai số trên ảnh camera ===\nfor L in (256, 16, 4, 2):\n    print(f\"L = {L:3d}: RMSE {rmse(quantize(cam, L), cam):.2f}\")\n\n\n# === SNIPPET: nonuniform | Đặt mức theo lược đồ xám ===\ncat = np.asarray(Image.open(XLA / \"samples\" / \"chelsea.png\").convert(\"L\"), dtype=np.float64)\nprint(f\"ảnh mèo: 90% điểm ảnh nằm trong {np.percentile(cat, 5):.0f}..{np.percentile(cat, 95):.0f}\")\nuni = quantize(cat, 4)\nfor v in np.unique(uni):\n    print(f\"  đều, mức {int(v):3d}: {np.mean(uni == v) * 100:5.1f}% điểm ảnh\")\nt = np.percentile(cat, [25, 50, 75])\nedges = np.concatenate([[-1.0], t, [256.0]])\nnon = np.zeros_like(cat)\nr = []\nfor i in range(4):\n    inside = (cat > edges[i]) & (cat <= edges[i + 1])\n    r.append(int(np.floor(cat[inside].mean() + 0.5)))\n    non[inside] = r[-1]\nprint(\"phi tuyến: ngưỡng\", t.astype(int).tolist(), \"mức\", r)\nprint(f\"RMSE đều: {rmse(uni, cat):.2f}, phi tuyến: {rmse(non, cat):.2f}\")\n\n\n# === SNIPPET: exercise | Lời giải phần tự kiểm tra ===\nprint(\"L = 4:\", quantize(np.array([10.0, 70, 128, 200, 255]), 4).astype(int).tolist())\nt8, r8 = levels_table(8)\nprint(\"L = 8, r_k làm tròn:\", quantize(np.array(r8), 8).astype(int).tolist())\nfor k in (4, 5, 6):\n    print(f\"k = {k}: hai mức kề nhau cách {M / 2**k:.2f}\")\n",
+  "snippets": [
+    {
+      "key": "table",
+      "title": "Bảng giá trị chuyển và giá trị khôi phục, L = 4",
+      "startLine": 34,
+      "code": "t, r = levels_table(4)\nprint(\"t_k:\", [round(v, 3) for v in t])\nprint(\"r_k:\", [round(v, 3) for v in r])\nprint(\"r_k làm tròn:\", quantize(np.array(r), 4).astype(int).tolist())"
+    },
+    {
+      "key": "block",
+      "title": "Lượng tử 6 x 6 điểm của ảnh camera về 4 mức",
+      "startLine": 41,
+      "code": "cam = np.asarray(Image.open(XLA / \"camera.png\").convert(\"L\"), dtype=np.float64)\nblock = cam[74:80, 128:134]\nfor row in quantize(block, 4).astype(int).tolist():\n    print(\"  \", row)"
+    },
+    {
+      "key": "bits",
+      "title": "Ít mức hơn thì nhẹ hơn",
+      "startLine": 48,
+      "code": "for L in (256, 16, 4, 2):\n    k = int(np.log2(L))\n    print(f\"L = {L:3d}: k = {k} bit, ảnh 256 x 256 cần {256 * 256 * k // 8 // 1024} KiB\")"
+    },
+    {
+      "key": "error",
+      "title": "Sai số trên ảnh camera",
+      "startLine": 54,
+      "code": "for L in (256, 16, 4, 2):\n    print(f\"L = {L:3d}: RMSE {rmse(quantize(cam, L), cam):.2f}\")"
+    },
+    {
+      "key": "nonuniform",
+      "title": "Đặt mức theo lược đồ xám",
+      "startLine": 59,
+      "code": "cat = np.asarray(Image.open(XLA / \"samples\" / \"chelsea.png\").convert(\"L\"), dtype=np.float64)\nprint(f\"ảnh mèo: 90% điểm ảnh nằm trong {np.percentile(cat, 5):.0f}..{np.percentile(cat, 95):.0f}\")\nuni = quantize(cat, 4)\nfor v in np.unique(uni):\n    print(f\"  đều, mức {int(v):3d}: {np.mean(uni == v) * 100:5.1f}% điểm ảnh\")\nt = np.percentile(cat, [25, 50, 75])\nedges = np.concatenate([[-1.0], t, [256.0]])\nnon = np.zeros_like(cat)\nr = []\nfor i in range(4):\n    inside = (cat > edges[i]) & (cat <= edges[i + 1])\n    r.append(int(np.floor(cat[inside].mean() + 0.5)))\n    non[inside] = r[-1]\nprint(\"phi tuyến: ngưỡng\", t.astype(int).tolist(), \"mức\", r)\nprint(f\"RMSE đều: {rmse(uni, cat):.2f}, phi tuyến: {rmse(non, cat):.2f}\")"
+    },
+    {
+      "key": "exercise",
+      "title": "Lời giải phần tự kiểm tra",
+      "startLine": 77,
+      "code": "print(\"L = 4:\", quantize(np.array([10.0, 70, 128, 200, 255]), 4).astype(int).tolist())\nt8, r8 = levels_table(8)\nprint(\"L = 8, r_k làm tròn:\", quantize(np.array(r8), 8).astype(int).tolist())\nfor k in (4, 5, 6):\n    print(f\"k = {k}: hai mức kề nhau cách {M / 2**k:.2f}\")"
+    }
+  ],
+  "stdout": "t_k: [0.0, 63.75, 127.5, 191.25, 255.0]\nr_k: [31.875, 95.625, 159.375, 223.125]\nr_k làm tròn: [32, 96, 159, 223]\n   [96, 32, 96, 96, 96, 96]\n   [159, 159, 96, 96, 96, 96]\n   [223, 223, 96, 96, 96, 223]\n   [223, 223, 96, 159, 159, 223]\n   [223, 223, 96, 96, 96, 159]\n   [223, 223, 96, 96, 32, 159]\nL = 256: k = 8 bit, ảnh 256 x 256 cần 64 KiB\nL =  16: k = 4 bit, ảnh 256 x 256 cần 32 KiB\nL =   4: k = 2 bit, ảnh 256 x 256 cần 16 KiB\nL =   2: k = 1 bit, ảnh 256 x 256 cần 8 KiB\nL = 256: RMSE 0.00\nL =  16: RMSE 4.55\nL =   4: RMSE 15.93\nL =   2: RMSE 34.75\nảnh mèo: 90% điểm ảnh nằm trong 62..168\n  đều, mức  32:   5.4% điểm ảnh\n  đều, mức  96:  52.3% điểm ảnh\n  đều, mức 159:  42.3% điểm ảnh\n  đều, mức 223:   0.1% điểm ảnh\nphi tuyến: ngưỡng [101, 122, 142] mức [78, 112, 132, 158]\nRMSE đều: 18.19, phi tuyến: 12.90\nL = 4: [32, 96, 159, 223, 223]\nL = 8, r_k làm tròn: [16, 48, 80, 112, 143, 175, 207, 239]\nk = 4: hai mức kề nhau cách 15.94\nk = 5: hai mức kề nhau cách 7.97\nk = 6: hai mức kề nhau cách 3.98",
+  "stderr": "",
+  "elapsedSec": 1.103,
+  "verified": true
+}
