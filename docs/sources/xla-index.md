@@ -92,6 +92,10 @@
 45. Tr.122: chữ dẫn Hình 4.29 gọi ảnh nhiễu Gaussian là "(phải giữa)" và ảnh nhiễu Rayleigh là "(phải dưới)", nhưng trong hình các ảnh nằm ở cột trái, cột phải là lược đồ xám (chú thích của hình nói theo hàng, đúng với hình). Bài xla-30 ghi chú.
 46. Tr.130: lọc cực đại được nói là áp cho nhiễu tiêu "trong Hình 4.34 (trái trên)" và lọc cực tiểu cho nhiễu muối "trong Hình 4.34 (phải trên)". Hình 4.34 chỉ có hai ảnh kết quả; ảnh đầu vào là Hình 4.32 (trái trên) và (phải trên) ở tr.127. Bài xla-07 ghi chú.
 47. Tr.132: so sánh Hình 4.35 dùng alpha thu gọn với d = 5, trong khi (4.47) bỏ d/2 giá trị ở mỗi đầu nên d phải chẵn. Bài xla-07 dùng d chẵn (6 và 14) và nói rõ.
+48. Số (4.48) dùng hai lần: bộ lọc thích nghi địa phương ở tr.133 và bộ lọc chặn dải lý tưởng ở tr.137 (sau đó là (4.49), (4.50)). Bài xla-31 trích kèm trang.
+49. Tr.135 định nghĩa $z_{med}$ là "giá trị trung bình của mức độ xám trong $S_{xy}$", nhưng theo tên và cách dùng trong thuật toán đây là trung vị. Bài xla-31 ghi chú và dùng trung vị.
+50. Tr.133, tính chất 2 của bộ lọc thích nghi địa phương: "Nếu $\sigma_L^2$ và $\sigma_\eta^2$ đều lớn như nhau thì bộ lọc nên trả về giá trị gần với $g(x, y)$", trong khi tính chất 3 nói hai phương sai bằng nhau thì trả về trung bình. Theo (4.48), kết quả gần $g$ khi $\sigma_L^2$ lớn hơn nhiều so với $\sigma_\eta^2$. Bài xla-31 trích nguyên văn và giải thích theo công thức.
+51. Tr.133 viết nhiễu trong mô hình là "nhiễu cộng và phụ thuộc vị trí" để biện minh cho quy ước $\sigma_\eta^2 \le \sigma_L^2$. Lập luận và việc dùng một $\sigma_\eta^2$ chung cho cả ảnh chỉ hợp khi nhiễu như nhau ở mọi vị trí. Bài xla-31 ghi chú, đề nghị hỏi giảng viên.
 
 ## Ma trận bài tập đã kiểm chứng
 

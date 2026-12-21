@@ -1324,6 +1324,51 @@ def c4_restore() -> None:
         save(f"c4-rs-cmp-{key}", ns["results"][name])
 
 
+@group("c4")
+def c4_adaptive() -> None:
+    """Own versions of Hình 4.36-4.39 (tr.134-138) from the arrays of examples/image-processing/xla-31.py."""
+    ns = example_namespace("xla-31")
+    save("c4-ad-noisy", ns["g"])
+    save("c4-ad-arith7", ns["arith"])
+    save("c4-ad-geo7", ns["geo"])
+    save("c4-ad-adapt7", ns["adapt"])
+    save("c4-ad-sp", ns["g_sp"])
+    save("c4-ad-med3", ns["med3"])
+    save("c4-ad-med7", ns["med7"])
+    save("c4-ad-amed", ns["amed"])
+
+    pn, cam, apply_H = ns["pn"], ns["camera"], ns["apply_H"]
+    save("c4-ad-pn", np.clip(pn, 0, 255))
+    M, N = pn.shape
+    save("c4-ad-pn-spec", ring(log_spectrum(pn), [(M // 2 + 36, N // 2 + 48), (M // 2 - 36, N // 2 - 48)]))
+    save("c4-ad-br-H", ns["H_gauss"] * 255.0, d0=60, w=10)
+    br = apply_H(pn, ns["H_gauss"])
+    save("c4-ad-br", np.clip(br, 0, 255))
+    notch = apply_H(pn, ns["notches"]["lý tưởng"])
+    save("c4-ad-notch-H", ns["notches"]["lý tưởng"] * 255.0, d0=4)
+    save("c4-ad-notch", np.clip(notch, 0, 255))
+    save("c4-ad-br-lost", 128 + 4 * (notch - br), note="128 + 4 x (notch - bandreject): image detail the band reject also removed")
+
+    D = np.linspace(0, 128, 1025)
+    D0, W = 60.0, 10.0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ideal = np.where((D >= D0 - W / 2) & (D <= D0 + W / 2), 0.0, 1.0)
+        bw = np.where(D == D0, 0.0, 1 / (1 + ((D * W) / (D**2 - D0**2)) ** 4))
+        gs = np.where(D == 0, 1.0, 1 - np.exp(-0.5 * ((D**2 - D0**2) / (D * W)) ** 2))
+
+    def draw(ax):
+        ax.plot(D, ideal, color=INK, lw=1.6, label="lý tưởng")
+        ax.plot(D, bw, color=DATA1, lw=2.2, label="Butterworth n = 2")
+        ax.plot(D, gs, color=DATA2, lw=2.2, ls="--", label="Gaussian")
+        ax.set_xlim(0, 128)
+        ax.set_ylim(0, 1.35)
+        ax.set_xticks([0, 30, 60, 90, 120])
+        ax.set_xlabel("D(u, v)")
+        ax.legend(fontsize=9, frameon=False, loc="upper center", ncol=3, handlelength=1.4, columnspacing=0.8)
+
+    save_plot("c4-ad-br-profile", draw, figsize=(4.4, 2.4))
+
+
 @group("c3")
 def c3_exercises() -> None:
     """Own versions of the figures in BT 3.7 and 3.9 (tr.86-87), and H for BT 3.10."""
