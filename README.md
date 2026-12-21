@@ -8,13 +8,26 @@ Production GitHub Pages: https://nguyen-xuantung.github.io/LearnAIWithTung/
 
 ## 1. Nội dung
 
+Lộ trình chính có 5 bước, mỗi bài một ý, đọc trong 3 tới 7 phút, kết thúc bằng vài câu tự kiểm tra có lời giải:
+
+| Bước | Môn | Số bài | Nội dung |
+|---|---|---|---|
+| 1 | AI căn bản | 8 | AI, ML, DL; train, validation, test; overfitting; precision, recall; data leakage; mạng nơ-ron |
+| 2 | Mô hình ngôn ngữ lớn | 15 | token, embedding, attention, huấn luyện, inference, context window, sampling, hallucination, giới hạn |
+| 3 | Xây ứng dụng với LLM | 15 | API, prompt, structured output, tool calling, RAG, MCP, caching, chi phí, routing, đánh giá, bảo mật |
+| 4 | AI Agent | 11 | vòng lặp agent, lập kế hoạch, bộ nhớ, workflow hay agent, human-in-the-loop, đánh giá agent |
+| 5 | Agent Harness | 21 | các bộ phận bao quanh mô hình: công cụ, context, quyền, sandbox, checkpoint, retry, verifier, một harness tối giản chạy được |
+
+Ngoài lộ trình:
+
 | Môn | Số bài | Ghi chú |
 |---|---|---|
-| Xử lý ảnh (môn ưu tiên) | 14 | Bám giáo trình *Xử lý ảnh* của Lê Thanh Hà, ghi số trang từng mục |
-| 14 module AI, ML, DL | 109 (89 cốt lõi, 20 tùy chọn) | Python, Data Science, ML, Deep Learning, CV, NLP, GenAI, MLOps |
+| Xử lý ảnh (môn trên lớp) | 14 | Bám giáo trình *Xử lý ảnh* của Lê Thanh Hà, ghi số trang từng mục |
+| 14 module thực hành có code | 109 (89 cốt lõi, 20 tùy chọn) | Python, Data Science, ML, Deep Learning, CV, NLP, GenAI, MLOps |
 
-Tổng cộng 123 bài, 103 bài cốt lõi. Môn Xử lý ảnh đi theo thứ tự chương của sách: ảnh số, cửa sổ trượt, biến đổi điểm, hình thái học, lược đồ xám, miền tần số, lọc nhiễu, lọc tần số, Wiener, ảnh màu, tách cạnh, phân vùng, nén không mất mát, JPEG và DCT.
+Môn Xử lý ảnh đi theo thứ tự chương của sách: ảnh số, cửa sổ trượt, biến đổi điểm, hình thái học, lược đồ xám, miền tần số, lọc nhiễu, lọc tần số, Wiener, ảnh màu, tách cạnh, phân vùng, nén không mất mát, JPEG và DCT.
 
+- Phòng mô phỏng (`/#/playground`) gom các hình tương tác về LLM và agent: tách token, temperature, embedding, attention, cửa sổ ngữ cảnh, tool calling, RAG, vòng lặp agent, gỡ lỗi harness, chiến lược thử lại. Dữ liệu là giả lập, chạy hoàn toàn trên trình duyệt, không gọi API trả phí.
 - Mỗi bài Xử lý ảnh có hình tương tác (`src/sims`). Mọi con số hình hiển thị đều được kiểm tra trong unit test với kết quả tính bằng numpy và scipy.
 - Chỗ nào giáo trình in sai hoặc tự mâu thuẫn, bài ghi trong khung "Đối chiếu giáo trình" và khuyên hỏi giảng viên, không tự sửa sách.
 - Mỗi bài có một script Python chạy thật; các đoạn output trong bài được chép từ stdout của script.

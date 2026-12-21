@@ -12,6 +12,12 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
 - Priority course: Xử lý ảnh, following the textbook by Lê Thanh Hà with page references. All 14
   outline sections have a lesson (xla-01 to xla-14, shown in book order, not ID order).
 - Never change a lesson ID or a quiz ID. Learner data in IndexedDB is keyed by them.
+- V2 learning path (branch `v2/llm-agent-harness`): five courses with `pathStep` 1 to 5, `ai-basics`,
+  `llm`, `llm-apps`, `agents`, `harness`, 70 lecture lessons, one idea each, 3 to 7 minutes, ending in
+  a few self-check questions with folded solutions. Voice and structure: `docs/content/LESSON_STYLE_V2.md`.
+  The older modules are the "Thực hành có code" track; `docs/audit/V2_AUDIT.md` classifies them.
+- Owner rules: commit at milestones with no Co-authored-by trailer. Never merge to `main` or touch
+  production (GitHub Pages deploys from `main`) before the owner accepts the work.
 
 ## Textbook rules
 
@@ -32,7 +38,13 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
 - `examples/<course>/<id>.py` with `# === SNIPPET: key | label ===` markers, executed by
   `scripts/verify_examples.py --lesson <id>`, which writes `src/generated/examples/<id>.json`.
 - `scripts/validate_content.py` builds `src/generated/lessons/*.json`, the search index and the
-  manifest. It also checks the lesson blocks below. Run it after every content edit.
+  manifest. It also checks the lesson blocks below and fails on links to lessons not yet written.
+  Run it after every content edit.
+- Path lessons keep metadata in `curriculum.json` (part, objectives, lede, estimatedMinutes, sources).
+  Every source id must exist in `docs/research/SOURCE_REGISTRY.md`; add the row first.
+- `verify_examples.py` skips lecture lessons that have no example file. hns-20 has one.
+- Minutes: course and home pages show `estimatedMinutes` (study time); the reader shows the computed
+  `readingMinutes` (prose only, 200 syllables a minute, minimum 3). The two differ on purpose.
 
 ## Lesson markdown extensions
 
@@ -46,7 +58,12 @@ A fenced block whose only line is the spec. The id goes on the line after the fe
   `tests/unit/sim-registry.test.ts`.
 - `snippet`: the line is a snippet key of the lesson's verified example.
 - `output`: every non-empty line must appear verbatim in the verified stdout. Copy, never retype.
-- Callouts: `> [!solution] Lời giải` (folded), `> [!book] Đối chiếu giáo trình`, `> [!note] Title`.
+- Callouts: `> [!solution] Lời giải` (folded), `> [!deep] Đào sâu: ...` (folded), `> [!book] Đối chiếu
+  giáo trình`, `> [!note] Title`, `> [!warn] Cần lưu ý`, `> [!sources]` (compact list at the end).
+- Text diagrams, readable on phones: `sequence` (`actors:` line, 2 to 5 actors, `A -> B: msg`,
+  `A --> B: reply`, `A: note`), `pipeline` (`Box | detail`, at most 7, `loop:` line), `stack`
+  (`Layer | detail`, at most 6). A leading `*` highlights a box; an optional `caption:` line.
+- ```text blocks wrap on phones; use them for prompts and plain output.
 - Images: `![alt](/images/xla/camera.png "Caption")`; the file must exist under `public/`.
 
 ## Simulations
@@ -63,7 +80,15 @@ A fenced block whose only line is the spec. The id goes on the line after the fe
   against `tests/fixtures/xla_reference.json` from `scripts/gen_xla_fixtures.py`. That script imports
   the xla-13 and xla-14 example modules, so keep TS and Python rounding identical (round half away
   from zero, Huffman tie order). `tests/unit/png-gray.ts` decodes the test images.
-- Before writing a claim like "median wins", read the number off the running sim.
+- LLM and agent sims (tokenizer, next-token with `controls`, vector-sim, attention, context-window,
+  tool-call, rag-pipeline, agent-loop, harness-debugger, retry-strategies) use `src/sims/math/llm.ts`,
+  `src/sims/math/agent.ts` and `src/sims/data/llmData.ts`, tested by `tests/unit/llm-sims.test.ts` and
+  `agent-sims.test.ts`. All data is simulated and labelled so; nothing calls a paid API.
+- The agent and harness lessons share one running example in `agent.ts`: the November revenue report
+  from three CSV files (79,95 triệu), an October file as a trap, an injected email note in the HCM file,
+  and a first read that times out. `examples/harness/hns-20.py` replays it in Python.
+- Before writing a claim like "median wins", read the number off the running sim. To probe a sim's
+  math, run a throwaway script with `npx vite-node` and delete it afterwards.
 - Data colours: `--data-1` blue circles and `--data-2` orange squares, always with a legend.
   Never put two vertical scales in one chart.
 - Wide figures use `.wide` (52rem on large screens). Check at 390px: nothing may need sideways scroll.
@@ -72,8 +97,11 @@ A fenced block whose only line is the spec. The id goes on the line after the fe
 
 - `src/components/layout/AppShell.tsx`: header only (Môn học, Ôn tập, search, theme, "Thêm" menu
   with font size and secondary pages). No sidebar.
-- `src/features/curriculum/HomePage.tsx` (continue card plus subjects) and `CoursePage.tsx`
-  (`/course/:courseId`, textbook outline with "Đang soạn" for unwritten sections).
+- `src/features/curriculum/HomePage.tsx`: first-lesson card or continue card, the five-step path,
+  "Có 5 phút?", "Đi thẳng tới", playground card, class subjects, then the code track.
+  `CoursePage.tsx` (`/course/:courseId`): lessons grouped by `part`, or the textbook outline for XLA.
+- `src/features/playground/PlaygroundPage.tsx` (`/playground?sim=key`): every LLM and agent sim, each
+  linked to its lesson.
 - `src/features/lesson-reader/LessonReaderPage.tsx`: one reading flow, table of contents rail on
   xl screens and a bottom sheet on phones, resume note from `lastViewedSection`, progress footer.
 - `src/features/lesson-reader/MarkdownView.tsx`: markdown, KaTeX, callouts, sim/snippet/output blocks.
@@ -86,11 +114,16 @@ A fenced block whose only line is the spec. The id goes on the line after the fe
 - Long inline fractions are unreadable on phones: write `(a + b)/9`, keep `\tfrac` for short ones.
 - Keep English terms next to the Vietnamese one the first time: lược đồ xám (histogram).
 - Link other lessons by title, not "bài trước" or "bài sau"; course order follows the textbook.
+- Facts: never invent citations, numbers or product features. Vendor figures are attributed and
+  dated ("theo bảng giá của Anthropic tại thời điểm viết"); prices in examples are marked giả định.
+  VNPT AI Hackathon: only the verified 2025 facts in the registry; no 2026 rules were found as of
+  21/12/2026, and hns-21 says so.
 
 ## Checks before handing work back
 
-Run the gates listed in AGENTS.md section 4. For UI work also start `npm run dev` (port 5700) and
-look at the pages at 1440px and 390px. The Playwright suite in `tests/e2e/app.spec.ts` runs on 5702.
+Run the gates listed in AGENTS.md section 4, plus `npx playwright test` after `npm run build`
+(it serves `dist` on 5702). For UI work also start `npm run dev` (port 5700) and look at the pages at
+1440px and 390px. Lint also runs on docs, so docs follow the same prose rules.
 
 ## Local log
 
