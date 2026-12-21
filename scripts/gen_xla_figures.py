@@ -2197,6 +2197,82 @@ def c7_rle_predict() -> None:
     save("c7-rp-eac", signed_view(errors["X^ = (A + C)/2"][1:, 1:].astype(float), 2.0), gain=2.0)
 
 
+@group("c7")
+def c7_jpeg() -> None:
+    """Figures for xla-14 (7.3-7.3.1, tr.218-224): blocks, DCT basis, zig-zag, blocking and ringing."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    ns = example_namespace("xla-14")
+    cam, A8, blocks = ns["camera"], ns["A8"], ns["BLOCKS"]
+    where = np.stack([to_u8(cam)] * 3, axis=-1)
+    where = upscale(where, 2)
+    for (r, c), colour in zip(blocks.values(), ((37, 99, 235), (234, 88, 12))):
+        r2, c2 = 2 * r, 2 * c
+        for t in range(3):
+            where[r2 - 3 + t, c2 - 3:c2 + 19] = colour
+            where[r2 + 16 + t, c2 - 3:c2 + 19] = colour
+            where[r2 - 3:r2 + 19, c2 - 3 + t] = colour
+            where[r2 - 3:r2 + 19, c2 + 16 + t] = colour
+    save("c7-jp-where", where)
+    for key, (r, c) in zip(("sky", "grass"), blocks.values()):
+        save(f"c7-jp-{key}", upscale(to_u8(cam[r:r + 8, c:c + 8]), 24))
+
+    cell, gap = 6, 2
+    size = 8 * (8 * cell) + 7 * gap
+    basis = np.full((size, size), 255, dtype=np.uint8)
+    for u in range(8):
+        for v in range(8):
+            pat = signed_view(np.outer(A8[u], A8[v]), 480.0)
+            y, x = u * (8 * cell + gap), v * (8 * cell + gap)
+            basis[y:y + 8 * cell, x:x + 8 * cell] = upscale(pat, cell)
+    save("c7-jp-basis", basis)
+
+    order = ns["zigzag"](8)
+    fig, ax = plt.subplots(figsize=(3.6, 3.6), dpi=160)
+    for k in range(9):
+        ax.plot([k, k], [0, 8], color="#cbd5e1", lw=0.8)
+        ax.plot([0, 8], [k, k], color="#cbd5e1", lw=0.8)
+    xs = [j + 0.5 for i, j in order]
+    ys = [i + 0.5 for i, j in order]
+    ax.plot(xs, ys, color=DATA2, lw=1.4)
+    for k, (i, j) in enumerate(order):
+        ax.text(j + 0.5, i + 0.5, str(k), ha="center", va="center", fontsize=7.5, color=INK,
+                bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none"))
+    ax.set_xlim(0, 8)
+    ax.set_ylim(8, 0)
+    ax.set_aspect("equal")
+    ax.set_xticks([k + 0.5 for k in range(8)])
+    ax.set_xticklabels([str(k) for k in range(8)], fontsize=8)
+    ax.set_yticks([k + 0.5 for k in range(8)])
+    ax.set_yticklabels([str(k) for k in range(8)], fontsize=8)
+    ax.xaxis.tick_top()
+    ax.set_xlabel("v", fontsize=9)
+    ax.xaxis.set_label_position("top")
+    ax.set_ylabel("u", fontsize=9)
+    for side in ("top", "right", "bottom", "left"):
+        ax.spines[side].set_visible(False)
+    ax.tick_params(length=0)
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", facecolor="white")
+    plt.close(fig)
+    buf.seek(0)
+    save("c7-jp-zigzag", np.asarray(Image.open(buf).convert("RGB")))
+
+    crop = np.s_[40:104, 88:168]
+    for qs in (1, 8):
+        rec = ns["compress"](cam, qs)
+        save(f"c7-jp-qs{qs}", upscale(to_u8(rec[crop]), 4), qs=qs)
+    save("c7-jp-orig", upscale(to_u8(cam[crop]), 4))
+    drawn = np.asarray(ns["drawn"]).astype(float)
+    back = ns["jpeg_bytes"](ns["drawn"], 75)[1]
+    save("c7-jp-drawn", to_u8(drawn))
+    save("c7-jp-drawnerr", signed_view(back - drawn, 3.0), gain=3.0, quality=75)
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""

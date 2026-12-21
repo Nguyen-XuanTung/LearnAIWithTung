@@ -1,259 +1,434 @@
 ---
 id: xla-14
-title: Nén JPEG và biến đổi cosin rời rạc
+title: Chuẩn nén JPEG
 format: lecture
 ---
 
-Bài Nén ảnh: entropy và mã không mất thông tin dừng ở một giới hạn: không mã nào xuống dưới entropy. Với ảnh camera, kể cả khi đã dùng mã dự đoán, giới hạn đó vẫn quanh 4,5 bit mỗi điểm ảnh. Muốn nén mạnh hơn nữa, phải chấp nhận **bỏ bớt thông tin**, nhưng bỏ đúng chỗ mắt không để ý.
+Bài [Mã loạt dài và mã dự đoán](/#/lesson/xla-13) dừng ở khoảng 4,5 bit mỗi điểm trên ảnh camera: nén không mất thông tin khó xuống thấp hơn nhiều. Muốn nén mạnh hơn, phải chấp nhận **bỏ bớt thông tin**, nhưng bỏ đúng chỗ mắt ít để ý. Đó là việc của JPEG (*Joint Photographic Experts Group*), chuẩn nén ảnh tĩnh mang mã ISO 10918 (tr.218). JPEG bỏ dư thừa thị giác và dư thừa mã. Theo giáo trình, nó nén được tới khoảng 20:1 mà mắt khó phân biệt ảnh nén với ảnh gốc, nhưng với ảnh vẽ bằng máy tính thì chất lượng giảm rõ (tr.218). Cuối bài sẽ kiểm cả hai nhận định đó.
 
-JPEG (1987, tr.218) làm đúng việc đó. Theo giáo trình, nó nén được tới khoảng 20:1 mà mắt khó phân biệt ảnh nén với ảnh gốc. Bài này đi qua từng bước của JPEG (Hình 7.9, tr.219):
+## Sơ đồ nén
 
-1. Đổi ảnh màu sang một hệ tách độ sáng khỏi màu (YUV hoặc YIQ), lấy mẫu thưa hơn ở hai kênh màu vì mắt kém nhạy với màu hơn với độ sáng.
-2. Chia mỗi kênh thành các khối 8 × 8.
-3. Biến đổi cosin rời rạc (DCT) từng khối.
-4. Lượng tử hóa các hệ số DCT. **Đây là bước duy nhất làm mất thông tin.**
-5. Quét zig-zag, mã hệ số DC bằng hiệu với khối trước, mã các hệ số AC bằng mã loạt dài, rồi mã Huffman.
+```pipeline
+Đổi hệ màu | RGB sang YUV, kênh màu lấy mẫu thưa
+Chia khối 8 × 8 | mỗi kênh một lưới khối
+DCT | khối điểm ảnh thành khối hệ số
+*Lượng tử hóa | chia cho bảng Q rồi làm tròn
+Quét zig-zag | 64 hệ số thành một dãy
+DC và AC | DC mã hiệu, AC mã loạt dài
+Mã Huffman | ra chuỗi bit
+caption: Các bước nén JPEG, theo Hình 7.9 (tr.219). Bước tô đậm là nơi mất thông tin nhiều nhất.
+```
 
-Hai bước đầu đã có ở bài Ảnh màu và các hệ màu. Bài này tập trung vào bước 3 đến 5, trên kênh độ sáng.
+Giải nén đi ngược lại các bước trên. Thông tin mất chủ yếu ở hai chỗ: lấy mẫu thưa kênh màu và lượng tử hóa.
 
-## Biến đổi cosin rời rạc
+> [!book] Đối chiếu giáo trình
+> Giáo trình viết nhóm JPEG giới thiệu chuẩn năm 1987 (tr.218). Theo bài viết về lịch sử chuẩn JPEG của István Sebestyén trên ITU Journal (2020), nhóm được lập năm 1986, khuyến nghị ITU-T T.81 được thông qua ngày 18/9/1992 và bản ISO/IEC 10918-1 mang năm 1993. Nếu đề hỏi năm ra đời, nên nói rõ mình theo nguồn nào.
 
-### Vì sao cần một phép biến đổi
+## Đổi hệ màu
 
-Trong một khối 8 × 8 của ảnh tự nhiên, các điểm ảnh thường gần giống nhau. Nếu ghi thẳng 64 giá trị, số nào cũng quan trọng ngang nhau, bỏ số nào cũng làm hỏng một điểm ảnh. DCT ghi lại khối đó theo một cách khác: **bao nhiêu phần trung bình, bao nhiêu phần dao động chậm, bao nhiêu phần dao động nhanh**. Với khối mượt, gần như toàn bộ nằm ở phần trung bình và vài dao động chậm. Các dao động nhanh gần bằng 0, và mắt cũng khó thấy chúng (tr.205, tr.246). Bỏ chúng đi là nén.
+Ảnh màu được đổi sang YUV hoặc YIQ để tách độ sáng $Y$ khỏi hai kênh màu. Mắt nhạy với thay đổi độ sáng hơn nhiều so với thay đổi màu, nên hai kênh màu được lấy mẫu thưa đi, còn $Y$ giữ nguyên (tr.218). Bài [YCbCr và chuyển đổi giữa các mô hình](/#/lesson/xla-10) đã đo: chỉ giữ một giá trị màu cho mỗi khối 2 × 2 điểm thì ảnh còn một nửa số giá trị mà sai số chỉ khoảng 3 mức xám. Từ đây trở đi, bài chỉ làm trên một kênh: ảnh xám camera, coi như kênh $Y$.
 
-### Ma trận biến đổi
+## Khối 8 × 8 và DCT
 
-DCT của một khối vuông $X$ kích thước $n \times n$ viết gọn bằng một ma trận $A$ (A.50)-(A.51), tr.246:
+Mỗi kênh được chia thành các khối 8 × 8 (tr.218). Như ví dụ của giáo trình ở tr.224-229, mỗi khối trừ đi 128 để giá trị nằm quanh 0, rồi biến đổi cosin rời rạc (DCT, *discrete cosine transform*) theo (A.50):
 
 $$
-Y = A X A^T, \qquad X = A^T Y A
+F = A\,f\,A^T
 $$
 
-với các phần tử (A.52):
+Biến đổi ngược theo (A.51):
 
 $$
-A_{ij} = C_i \cos\frac{(2j+1)\,i\,\pi}{2n}, \qquad C_0 = \sqrt{1/n},\quad C_i = \sqrt{2/n} \ (i > 0)
+f = A^T F A
 $$
 
-Mỗi hàng $i$ của $A$ là một hàm cosin lấy mẫu tại $n$ điểm, hàng sau dao động nhanh hơn hàng trước nửa chu kỳ. Với $n = 4$:
+$A$ là ma trận 8 × 8 tính theo (A.52), in sẵn ở (7.14), tr.220:
 
 ```output
-    0.500   0.500   0.500   0.500
-    0.653   0.271  -0.271  -0.653
-    0.500  -0.500  -0.500   0.500
-    0.271  -0.653   0.653  -0.271
+4 cột đầu của A, làm tròn 3 chữ số:
+   0.354  0.354  0.354  0.354
+   0.490  0.416  0.278  0.098
+   0.462  0.191 -0.191 -0.462
+   0.416 -0.098 -0.490 -0.278
+   0.354 -0.354 -0.354  0.354
+   0.278 -0.490  0.098  0.416
+   0.191 -0.462  0.462 -0.191
+   0.098 -0.278  0.416 -0.490
+A[i, 7-j] = (-1)^i A[i, j]: True
 A A^T = I: True
 ```
 
-Hàng đầu là hằng số: nhân với nó là lấy trung bình. Hàng hai đi từ dương sang âm một lần, hàng ba đổi dấu hai lần, hàng bốn ba lần. Dòng cuối cho thấy $A A^T = I$: các hàng vuông góc với nhau và có độ dài 1. Vì thế biến đổi ngược chỉ là nhân với $A^T$, không cần nghịch đảo ma trận, và không mất gì ở bước này.
-
-> [!book] Đối chiếu giáo trình
-> Ma trận 4 × 4 in ở (A.55), tr.247, có hai dấu sai. Theo (A.52), hàng thứ hai phải là $0{,}653;\ 0{,}271;\ -0{,}271;\ -0{,}653$ (sách in $+0{,}271$ ở vị trí thứ ba), và hàng thứ tư phải là $0{,}271;\ -0{,}653;\ 0{,}653;\ -0{,}271$ (sách in $-0{,}653;\ 0{,}271$ ở hai vị trí cuối). Có thể tự kiểm tra: với ma trận in trong sách, hàng hai không vuông góc với hàng một. Bài tập 7.7 nhắc tới "ma trận chuyển đổi DCT trong biểu thức (7.19)", nhưng (7.19) là một khối ảnh 8 × 8; ma trận cần dùng là (A.55) đã sửa dấu như trên.
-
-### Tính tay: bài tập 7.7, câu a và b
-
-Bài tập 7.7 (tr.230) cho khối 4 × 4:
-
-$$
-X = \begin{bmatrix} 7 & 6 & 6 & 6 \\ 6 & 6 & 6 & 5 \\ 6 & 6 & 5 & 5 \\ 6 & 5 & 5 & 4 \end{bmatrix}
-$$
-
-**Hệ số DC.** $Y_{00} = \sum_{i,j} A_{0i} X_{ij} A_{0j} = 0{,}5 \cdot 0{,}5 \cdot \sum X_{ij}$. Tổng 16 số là 90, nên $Y_{00} = 90/4 = 22{,}5$. Hệ số DC tỷ lệ với trung bình của khối.
-
-**Một hệ số AC.** $Y_{01} = \sum_{i,j} A_{0i} X_{ij} A_{1j} = 0{,}5 \sum_j A_{1j} \cdot (\text{tổng cột } j)$. Tổng các cột là 25, 23, 22, 20, nên
-
-$$
-Y_{01} = 0{,}5\,(0{,}653 \cdot 25 + 0{,}271 \cdot 23 - 0{,}271 \cdot 22 - 0{,}653 \cdot 20) = 0{,}5\,(0{,}653 \cdot 5 + 0{,}271) \approx 1{,}768
-$$
-
-Hệ số này đo độ sáng giảm dần từ trái sang phải. Dùng hệ số chưa làm tròn thì được 1,769. Làm tương tự cho mọi $(u, v)$:
-
-```output
-   22.500   1.769   0.000   0.350
-    1.769  -0.500   0.191   0.000
-    0.000   0.191   0.500   0.462
-    0.350   0.000   0.462  -0.500
-```
-
-Khối $X$ đối xứng qua đường chéo nên $Y$ cũng đối xứng. Ngoài 22,5 và hai số 1,769, mọi hệ số đều nhỏ hơn 0,5: khối gần như chỉ là một mặt phẳng hơi nghiêng.
-
-**Lượng tử với bước 2** (câu b): chia mỗi hệ số cho 2 rồi làm tròn. $22{,}5/2 = 11{,}25 \to 11$, $1{,}769/2 \approx 0{,}88 \to 1$, các hệ số còn lại có trị tuyệt đối dưới 1 nên chia 2 thành dưới 0,5 và về 0:
-
-```output
-    11    1    0    0
-     1    0    0    0
-     0    0    0    0
-     0    0    0    0
-```
-
-16 hệ số chỉ còn 3 số khác 0. Giải nén ngược lại, nhân với 2 rồi tính $A^T \hat{Y} A$ và làm tròn, ta được đúng khối $X$ ban đầu:
-
-```output
-     7    6    6    6
-     6    6    6    5
-     6    6    5    5
-     6    5    5    4
-SAD (7.8) = 0
-```
-
-Những hệ số bị bỏ nhỏ tới mức sau khi làm tròn về số nguyên, không điểm ảnh nào thay đổi. Câu c, d, e nằm ở phần tự làm.
+Bốn cột sau là bốn cột đầu đọc ngược lại, đổi dấu ở các hàng lẻ. Hàng $i$ của $A$ là một hàm cosin lấy mẫu tại 8 điểm, hàng sau dao động nhanh hơn hàng trước. Vì $A A^T = I$, phép ngược chỉ là nhân với $A^T$: DCT không làm mất gì. Phụ lục A.2 của giáo trình (tr.246-248) trình bày DCT kỹ hơn.
 
 ```snippet
-bt77
+matrix
 ```
 
-## Lượng tử hóa: nơi mất thông tin
+Một cách nhìn khác: khối $f$ bằng tổng của 64 mẫu cơ sở, mỗi mẫu nhân với một hệ số $F(u, v)$. Hệ số $F(0, 0)$, gọi là **hệ số DC**, đi với mẫu phẳng; 63 hệ số còn lại, các **hệ số AC**, đi với các mẫu dao động (tr.220).
 
-JPEG chia mỗi hệ số cho một **bước lượng tử** rồi làm tròn (7.17), tr.221:
+```figure
+/images/xla/fig/c7-jp-basis.png | 64 mẫu cơ sở của DCT 8 × 8 | pixelated
+caption: Hàng u, cột v của lưới là mẫu nhân với F(u, v). Ô đầu tiên là mẫu phẳng của hệ số DC. Đi sang phải là dao động theo chiều ngang nhanh dần, đi xuống là dao động theo chiều dọc nhanh dần. Xám là 0, sáng là dương, tối là âm.
+```
 
-$$
-\hat{F}(u, v) = \operatorname{round}\left(\frac{F(u, v)}{Q(u, v) \cdot Q_s}\right)
-$$
+Hai khối của ảnh camera, một ở bầu trời, một ở bãi cỏ:
 
-Bảng $Q(u, v)$ cho kênh độ sáng, công thức (7.15), có bước nhỏ ở góc trên trái, từ 10 tới 16, và bước lớn ở góc dưới phải, tới 121: tần số càng cao, bước càng thô, vì mắt càng ít nhạy. Kênh màu dùng bảng (7.16) thô hơn nữa. $Q_s$ là núm vặn của người dùng: lớn thì nén mạnh, ảnh xấu hơn.
-
-Khi giải nén, nhân ngược lại (7.18): $\tilde{F}(u, v) = \hat{F}(u, v) \cdot Q(u, v) \cdot Q_s$. Phần bị làm tròn mất hẳn, không cách nào lấy lại.
-
-Như ví dụ trong giáo trình, mỗi khối 8 × 8 được trừ 128 trước khi biến đổi để giá trị nằm quanh 0. So hai khối của ảnh camera với $Q_s = 1$:
+```figure
+cols: 3
+/images/xla/fig/c7-jp-where.png | Vị trí: khung lam ở bầu trời, khung cam ở bãi cỏ
+/images/xla/fig/c7-jp-sky.png | Khối bầu trời | pixelated
+/images/xla/fig/c7-jp-grass.png | Khối bãi cỏ | pixelated
+caption: Khối bầu trời gần như một màu. Khối bãi cỏ lốm đốm sáng tối.
+```
 
 ```output
-bầu trời (hàng 32, cột 224): độ lệch chuẩn 0.78, F(0,0) = 580.75, 1 hệ số khác 0, SAD = 46, RMSE = 0.98
-bãi cỏ (hàng 232, cột 192): độ lệch chuẩn 36.99, F(0,0) = 97.63, 21 hệ số khác 0, SAD = 686, RMSE = 13.66
+bầu trời, hàng 32, cột 224:
+  trung bình 200.59, độ lệch 0.78
+  F(0,0) = 580.750
+  8 x (trung bình - 128) = 580.750
+  1 hệ số có |F| >= 10
+bãi cỏ, hàng 232, cột 192:
+  trung bình 140.20, độ lệch 36.99
+  F(0,0) = 97.625
+  8 x (trung bình - 128) = 97.625
+  40 hệ số có |F| >= 10
 ```
 
-Khối bầu trời gần như phẳng, chỉ còn một hệ số khác 0 là hệ số DC: $580{,}75/16 \approx 36{,}3 \to 36$. Giải nén ra một khối đều 200, sai trung bình chưa tới 1 mức xám. Khối bãi cỏ lốm đốm nên năng lượng rải ra nhiều tần số; sau lượng tử vẫn còn 21 hệ số khác 0 và mỗi điểm ảnh sai trung bình khoảng 14 mức xám. Giáo trình đưa ra đúng kết luận này với hai khối của ảnh Lenna (tr.229): **cùng một bảng lượng tử, khối nhiều chi tiết vừa tốn nhiều bit hơn vừa mất nhiều thông tin hơn.**
+Đúng như giáo trình mô tả (tr.220): khối ít chi tiết dồn gần hết vào hệ số DC, các hệ số khác rất nhỏ; khối nhiều chi tiết có các hệ số lớn rải khắp, trông như ngẫu nhiên. Hệ số DC bằng đúng 8 lần trung bình của khối sau khi trừ 128.
 
 ```snippet
 blocks
 ```
 
 > [!book] Đối chiếu giáo trình
-> Công thức (7.18) ở tr.221 viết $F(u, v)$ ở vế phải, nhưng lúc giải nén ta chỉ có $\hat{F}(u, v)$ đã lượng tử; vế phải đúng ra là $\hat{F}(u, v) \cdot Q(u, v) \cdot Q_s$. Ví dụ ở tr.224-229 cũng trừ 128 trước khi biến đổi DCT mà không nói ra: hệ số DC 515 của khối ví dụ chỉ khớp khi đã trừ 128.
+> Ở tr.220, giáo trình viết hệ số DC "cho biết giá trị trung bình của các hệ số trong khối". Chính xác hơn: với ma trận (7.14), hệ số DC bằng 8 lần trung bình **các điểm ảnh** của khối, như hai dòng ở trên. Mục 7.3.1 (tr.218-221) cũng không nhắc bước trừ 128 trước DCT, trong khi ví dụ ở tr.224-229 có trừ: hệ số DC của khối ví dụ chỉ khớp khi đã trừ 128.
 
-## Từ khối hệ số tới chuỗi bit
+## Lượng tử hóa
 
-### Quét zig-zag
+Đây là bước làm mất thông tin của JPEG (tr.220-221). Mỗi hệ số được chia cho một **bước lượng tử** rồi làm tròn tới số nguyên gần nhất (7.17):
 
-Sau lượng tử, các số khác 0 tụ ở góc trên trái. Quét zig-zag (Hình 7.10, tr.222) đi theo từng đường chéo từ góc đó ra, nên các số khác 0 dồn về đầu chuỗi và đuôi chuỗi là một dải số 0 dài. Với bài tập 7.7, thứ tự quét là $(0,0), (0,1), (1,0), (2,0), (1,1), (0,2), \dots$
+$$
+\hat{F}(u, v) = \operatorname{round}\!\left(\frac{F(u, v)}{Q(u, v)\, Q_s}\right)
+$$
 
-### Hệ số DC
+- $Q(u, v)$ là bảng bước lượng tử. Bảng (7.15) cho kênh độ sáng có bước từ 10 tới 16 ở góc trên trái và lên tới 121 ở phía góc dưới phải: tần số càng cao bước càng thô, vì mắt càng ít nhạy. Bảng (7.16) cho hai kênh màu còn thô hơn, phần lớn là 99.
+- $Q_s$ là hệ số người dùng chọn: $Q_s$ nhỏ thì ảnh đẹp, nén ít; $Q_s$ lớn thì nén mạnh, ảnh xấu đi (tr.221).
 
-Hệ số đầu tiên, hệ số DC, thường gần với DC của khối bên cạnh. JPEG mã hiệu $d$ giữa hai DC liên tiếp (tr.222). Giá trị $d$ được tách làm hai phần theo Bảng 7.2 (tr.223):
+Giải nén nhân ngược lại (7.18):
 
-- **size**: số bit cần để ghi $\lvert d \rvert$. Ví dụ $\lvert d \rvert$ từ 4 tới 7 có size 3. Size được mã bằng Huffman.
-- **bit phụ**: $size$ bit cho biết chính xác $d$. Số dương ghi nhị phân bình thường, số âm ghi phần bù một của $\lvert d \rvert$ (đảo mọi bit). Ví dụ $6 \to$ `110`, còn $-5$: $5 =$ `101`, đảo thành `010`.
+$$
+\tilde{F}(u, v) = \hat{F}(u, v)\, Q(u, v)\, Q_s
+$$
 
-### Hệ số AC
-
-63 hệ số còn lại được ghi thành các bộ (run, size, bit phụ), trong đó run là số số 0 đứng trước một hệ số khác 0 (tr.224). Run tối đa 15; gặp 16 số 0 liền thì ghi một ký hiệu riêng ZRL. Sau hệ số khác 0 cuối cùng, ký hiệu EOB báo phần còn lại toàn 0. Cặp (run, size) được mã Huffman theo bảng của JPEG (Bảng 7.3). Với khối bãi cỏ:
+Phần lẻ bị làm tròn ở (7.17) mất hẳn. Hai khối ở trên với $Q_s = 1$:
 
 ```output
-DC = 6  size, bit phụ: (3, '110')
-bộ (run, size, bit phụ): [(0, 3, '101'), (0, 4, '1001'), (0, 4, '0111'), (0, 3, '101'), (0, 4, '1000'), (0, 1, '1'), (0, 1, '0'), (0, 4, '0111'), (0, 1, '1'), (0, 2, '10'), (0, 2, '10'), (0, 2, '00'), (0, 1, '1'), (0, 2, '01'), (1, 2, '10'), (0, 3, '011'), (0, 2, '10'), (5, 2, '10'), (0, 1, '0'), 'ZRL', (0, 1, '1'), 'EOB']
-21 hệ số 0 cuối khối gói trong một ký hiệu EOB
+bầu trời: 1 hệ số khác 0
+   36   0   0   0   0   0   0   0
+    0   0   0   0   0   0   0   0
+    0   0   0   0   0   0   0   0
+    0   0   0   0   0   0   0   0
+    0   0   0   0   0   0   0   0
+    0   0   0   0   0   0   0   0
+    0   0   0   0   0   0   0   0
+    0   0   0   0   0   0   0   0
+bãi cỏ: 21 hệ số khác 0
+    6   5   8   1  -2   0   0   0
+    9   5  -1   1   2   0   0   1
+   -8  -8  -3  -4  -1   0   0   0
+    1   2   2   2   0   0   0   0
+    2   0   0   0   0   0   0   0
+    0   0   0   0   0   0   0   0
+    0   0   0   0   0   0   0   0
+    0   0   0   0   0   0   0   0
 ```
 
-Hệ số thứ hai, 5, có size 3 và bit phụ `101`; hệ số $-8$ có size 4, $8 =$ `1000` đảo thành `0111`. Khối bầu trời thì gọn hơn nhiều: chỉ có DC rồi EOB ngay sau đó.
+Khối bầu trời chỉ còn hệ số DC: $580{,}75/16 \approx 36{,}3$, làm tròn thành 36. Khối bãi cỏ còn 21 hệ số khác 0, tụ ở góc trên trái; mọi hệ số tần số cao đều về 0.
 
 ```snippet
-entropy
+quant
 ```
 
 > [!book] Đối chiếu giáo trình
-> Phần ví dụ ở tr.224-229 có vài chỗ đánh số lẫn lộn. Đoạn dẫn nhắc "Ví dụ 7.2 và Ví dụ 7.3" nhưng hai ví dụ được đánh số 7.1 và 7.2, trùng với ví dụ Huffman ở tr.211. Khi tra size và cặp (run, size), lời giải ghi "Bảng 7.1" và "Bảng 7.2", đúng ra là Bảng 7.2 và Bảng 7.3. Trong ví dụ thứ nhất, hệ số AC cuối cùng khác 0 là $+1$, nên bộ cuối phải là $(2, 1)$ với bit phụ `1`, không phải $(2, -1)$. Cộng sai lệch tuyệt đối từ chính hai ma trận (7.19) và (7.23) của giáo trình được 176, không phải $E_1 = 178$ như sách ghi.
+> Công thức (7.18) ở tr.221 in $F(u, v)$ ở vế phải. Lúc giải nén, bộ giải mã chỉ có $\hat{F}(u, v)$ đã lượng tử, nên vế phải đúng ra là $\hat{F}(u, v) \cdot Q(u, v) \cdot Q_s$ như công thức ở trên.
 
-## Đánh giá mất mát
+## Quét zig-zag
 
-Giáo trình dùng ba độ đo khách quan (tr.209-210):
+Sau lượng tử, các số khác 0 tụ ở góc trên trái. Quét zig-zag (Hình 7.10, tr.222) đi theo từng đường chéo từ góc đó ra, xếp 64 hệ số thành một dãy theo tần số tăng dần (tr.219). Các số khác 0 dồn về đầu dãy, đuôi dãy là một dải số 0 dài.
 
-- tổng sai lệch tuyệt đối (7.8): $E_{SAD} = \sum \lvert f - \tilde{f} \rvert$, hợp để so các khối cùng cỡ;
-- căn trung bình bình phương sai số (7.9): $E_{RMSE} = \sqrt{\tfrac{1}{MN} \sum (f - \tilde{f})^2}$, sai trung bình mỗi điểm ảnh;
-- tỷ số tín hiệu trên nhiễu (7.10): tổng bình phương ảnh giải nén chia tổng bình phương sai số; càng lớn càng tốt.
+```figure
+/images/xla/fig/c7-jp-zigzag.png | Thứ tự quét zig-zag trên khối 8 × 8
+caption: Số trong ô là vị trí của hệ số đó trong dãy. Ô 0 là hệ số DC, ô 63 là hệ số tần số cao nhất theo cả hai chiều.
+```
 
-Chạy JPEG trên cả 1024 khối của ảnh camera với năm mức $Q_s$:
+Khối bãi cỏ sau khi quét, in tới hệ số khác 0 cuối cùng:
 
 ```output
-Qs = 0.5: 79.82% hệ số bằng 0, RMSE = 4.23, SNR (7.10) = 1228
-Qs = 1: 86.58% hệ số bằng 0, RMSE = 5.68, SNR (7.10) = 682
-Qs = 2: 91.52% hệ số bằng 0, RMSE = 7.35, SNR (7.10) = 408
-Qs = 4: 94.83% hệ số bằng 0, RMSE = 9.43, SNR (7.10) = 247
-Qs = 8: 96.77% hệ số bằng 0, RMSE = 12.43, SNR (7.10) = 143
+thứ tự: (0,0) (0,1) (1,0) (2,0) (1,1) ...
+    6   5   9  -8   5   8   1  -1
+   -8   1   2   2  -3   1  -2   0
+    2  -4   2   0   0   0   0   0
+    2  -1   0   0   0   0   0   0
+    0   0   0   0   0   0   0   0
+    0   0   1
+rồi 21 số 0
+số ZRL cần dùng: 1
 ```
-
-Ngay ở $Q_s = 1$, hơn 86% hệ số đã bằng 0, và chính dải số 0 đó làm cho mã loạt dài và EOB hiệu quả. Tăng $Q_s$, số 0 tăng thêm nhưng sai số cũng tăng. Ở mức nén cao, các khối được nén độc lập nên độ sáng hai khối kề nhau lệch nhau, lộ ra lưới ô vuông 8 × 8. Giáo trình gọi đó là hiện tượng **đứt khối** (*blocking artifact*, tr.220), gặp ở mọi hệ nén theo khối, kể cả video.
-
-Ngoài ba độ đo trên, giáo trình nhấn mạnh rằng người xem mới là thước đo cuối cùng, và mô tả cách đánh giá chủ quan bằng thang điểm từ $-3$ (rất tồi) đến $3$ (tốt hơn nhiều) (tr.210).
 
 ```snippet
-image
+zigzag
 ```
 
-## Thử nén ảnh camera
+## Mã entropy
 
-Chọn một khối và một mức $Q_s$. Bảng bên phải là khối hệ số sau lượng tử, hai ô nhỏ là khối gốc và khối giải nén phóng to. Vài thứ nên thử:
+Hệ số DC và các hệ số AC được mã riêng (tr.222).
 
-- Bầu trời ở mọi $Q_s$: chỉ một hệ số khác 0, khối giải nén là một ô đều.
-- Bãi cỏ từ $Q_s = 1$ lên $Q_s = 8$: số hệ số khác 0 giảm, SAD tăng, khối giải nén mất dần các đốm nhỏ.
-- $Q_s = 8$ và nhìn bầu trời phía trên vai người quay phim trong ảnh giải nén: các ô vuông 8 × 8 hiện ra ở chỗ độ sáng chuyển dần.
+### Hệ số DC: mã hiệu
+
+DC của hai khối kề nhau thường gần bằng nhau. Vì vậy JPEG không mã thẳng DC mà mã hiệu $d$ giữa DC của khối hiện tại và DC của khối mã trước đó: đây là điều chế mã xung vi sai (DPCM, *differential pulse-code modulation*, tr.219), tức mã dự đoán (7.11) với giá trị đoán là DC của khối trước.
+
+```output
+DC, 12 khối ở hàng 32, cột 160 tới 248:
+  38 37 37 37 37 37 37 37 36 36 36 36
+hiệu với khối trước:
+  38 -1 0 0 0 0 0 0 -1 0 0 0
+```
+
+```snippet
+dc
+```
+
+Hiệu $d$ được ghi bằng hai phần theo Bảng 7.2 (tr.222-223):
+
+- **size**: số bit cần để ghi $\lvert d \rvert$. Ví dụ $\lvert d \rvert$ từ 4 tới 7 có size 3. Size được mã bằng mã Huffman của bảng: size 0 là `00`, size 1 là `010`, size 2 là `011`, size 3 là `100`.
+- **bit phụ**: đúng size bit, cho biết dấu và giá trị của $d$. Số dương ghi nhị phân bình thường; số âm ghi $\lvert d \rvert$ rồi đảo mọi bit. Ví dụ $6 \to$ `110`; còn $-5$: $5$ là `101`, đảo thành `010`.
+
+### Hệ số AC: cặp (run, size)
+
+63 hệ số AC được ghi thành các cặp mã loạt dài (tr.224). **run** là số số 0 đứng trước một hệ số khác 0; hệ số khác 0 đó, gọi là **coef**, được ghi bằng size và bit phụ như hệ số DC. Run và size liên quan chặt với nhau: sau một loạt 0 dài, coef thường nhỏ. Vì vậy JPEG mã chung cặp (run, size) bằng một số:
+
+$$
+\text{codebyte} = 16 \cdot \text{run} + \text{size}
+$$
+
+Run giới hạn từ 0 tới 15 và size từ 1 tới 10, nên bảng mã có ít hơn 256 dòng. Có hai cặp đặc biệt (tr.224):
+
+- **EOB** $= (0, 0)$: hết khối, mọi hệ số còn lại đều là 0.
+- **ZRL** $= (15, 0)$: 16 số 0 liền nhau, dùng khi run vượt quá 15. Khối bãi cỏ có 16 số 0 liền ở vị trí 26 tới 41, nên cần một ZRL.
+
+Mã Huffman của các codebyte lấy từ bảng mặc định của JPEG, Bảng 7.3 (tr.223). Thường thì bảng mã được đặt ở phần đầu file nén (tr.224), nên bộ giải mã luôn có bảng để tra.
+
+### Tính tay: một khối thành chuỗi bit
+
+Một khối đã lượng tử có các hệ số khác 0 nằm hết ở góc 4 × 4 dưới đây, mọi ô khác bằng 0. DC của khối mã trước đó là 23.
+
+```matrix
+[Góc trên trái của khối]
+*20 5 0 0
+0 1 0 0
+-2 0 0 0
+-1 0 0 0
+caption: Hàng là u, cột là v. Ô tô đậm là hệ số DC.
+```
+
+Quét zig-zag được dãy $20$, rồi các hệ số AC $5, 0, -2, 1, 0, 0, 0, 0, -1$ và toàn số 0. Tra Bảng 7.2 cho DC, Bảng 7.3 cho từng cặp:
+
+```output
+DC: d = 20 - 23 = -3
+  size 2: 011, bit phụ 00
+(0,3) bit phụ 101: 100 101
+(1,2) bit phụ 01: 11011 01
+(0,1) bit phụ 1: 00 1
+(4,1) bit phụ 0: 111011 0
+EOB: 1010
+chuỗi bit:
+  01100100101110110100111101101010
+32 bit thay cho 64 x 8 = 512 bit
+```
+
+Đọc lại từng dòng: $d = -3$ có size 2, $3$ là `11` nên bit phụ là `00`. Hệ số 5 không có số 0 nào đứng trước: cặp $(0, 3)$, bit phụ `101`. Hệ số $-2$ có một số 0 đứng trước: cặp $(1, 2)$, $2$ là `10` đảo thành `01`. Hệ số $-1$ có bốn số 0 đứng trước: cặp $(4, 1)$. Sau đó là EOB.
+
+```snippet
+hand
+```
+
+## JPEG thật
+
+Thư viện Pillow ghi file JPEG bằng libjpeg-turbo. Tham số `quality` của nó chọn bảng lượng tử; đọc lại file thì thấy bảng đã dùng:
+
+```output
+quality 50: hàng đầu bảng độ sáng
+  [16, 11, 10, 16, 24, 40, 51, 61]
+quality 25: hàng đầu bảng độ sáng
+  [32, 22, 20, 32, 48, 80, 102, 122]
+quality 75: hàng đầu bảng độ sáng
+  [8, 6, 5, 8, 12, 20, 26, 31]
+```
+
+Quality 50 dùng đúng hàng đầu của bảng (7.15), quality 25 nhân đôi, quality 75 giảm một nửa. Nghĩa là `quality` đóng vai $Q_s$: quality 50 ứng với $Q_s = 1$, quality 25 ứng với $Q_s = 2$. Nén ảnh camera:
+
+```output
+ảnh camera, 65536 điểm, 8 bit:
+   q   byte  bit/điểm   RMSE
+  90  16106      1.97   2.47
+  75   9625      1.17   4.26
+  50   6393      0.78   5.68
+  25   4205      0.51   7.35
+  10   2410      0.29  10.25
+tự làm bằng jpeg_block, Qs = 1: RMSE 5.68
+tự làm bằng jpeg_block, Qs = 2: RMSE 7.35
+```
+
+Hai dòng cuối là các bước tính tay của bài, chạy trên cả ảnh: sai số khớp với file JPEG thật ở quality 50 và 25. Ở quality 75, mỗi điểm chỉ tốn 1,17 bit, ít hơn nhiều so với 4,5 bit của nén không mất thông tin, đổi lại sai trung bình khoảng 4 mức xám.
+
+Với ảnh màu, phần lớn số liệu nằm ở hai kênh màu, mà hai kênh này lại được lấy mẫu thưa và lượng tử thô, nên tỉ lệ nén cao hơn hẳn:
+
+```output
+ảnh màu 320 x 320, 307200 byte:
+  q 90: 32273 byte, nén 9.5 lần
+  q 75: 19934 byte, nén 15.4 lần
+  q 50: 13966 byte, nén 22.0 lần
+```
+
+Con số 20:1 của giáo trình hợp với ảnh chụp màu ở mức chất lượng vừa phải.
+
+```snippet
+pillow
+```
+
+## Ảnh vẽ bằng máy tính
+
+Giáo trình lưu ý: với hình ảnh tổng hợp từ máy tính, phần bị bỏ làm giảm chất lượng đáng kể (tr.218). Thử với một hình vẽ toàn nét thẳng và mảng màu đặc:
+
+```output
+PNG, không mất gì: 1190 byte
+JPEG q 75: 7488 byte
+  sai lớn nhất 39 mức, RMSE 2.06
+```
+
+```figure
+cols: 2
+/images/xla/fig/c7-jp-drawn.png | Hình vẽ gốc
+/images/xla/fig/c7-jp-drawnerr.png | Sai số sau JPEG quality 75
+caption: Ảnh sai số: xám là 0, độ lợi 3. Sai số bám theo mọi nét vẽ, thành những gợn sóng hai bên nét.
+```
+
+Nét vẽ là bước nhảy độ sáng rất gắt, cần rất nhiều hệ số tần số cao; lượng tử thô các hệ số đó để lại gợn sóng hai bên nét. Còn PNG nén không mất thông tin lại nhỏ hơn JPEG hơn 6 lần, vì hình vẽ có các đoạn lặp lại y hệt. Với sơ đồ, ảnh chụp màn hình hay chữ, PNG vừa nhỏ hơn vừa đúng từng điểm.
+
+```snippet
+drawn
+```
+
+## Hiện tượng đứt khối
+
+Các khối được biến đổi, lượng tử và mã độc lập với nhau, nên độ sáng ở hai bên biên khối có thể lệch nhau. Nén càng mạnh, chỗ lệch càng rõ: đó là **hiện tượng đứt khối** (*blocking artifact*), có ở hầu hết các hệ nén theo khối, kể cả nén video (tr.220).
+
+```figure
+cols: 3
+/images/xla/fig/c7-jp-orig.png | Ảnh gốc | pixelated
+/images/xla/fig/c7-jp-qs1.png | Qs = 1 | pixelated
+/images/xla/fig/c7-jp-qs8.png | Qs = 8 | pixelated
+caption: Vùng đầu người và máy ảnh, phóng to 4 lần. Ở Qs = 8 hiện rõ lưới ô vuông 8 × 8: mỗi ô gần như một mảng đều, lệch hẳn với ô bên cạnh.
+```
+
+Có thể đo được: lấy trung bình độ chênh giữa hai điểm kề nhau theo hàng, tách riêng các cặp nằm hai bên biên khối và các cặp nằm trong khối, trên vùng trời phía trên ảnh.
+
+```output
+vùng trời, |hiệu| hai điểm kề nhau:
+          qua biên  trong khối
+ảnh gốc       3.58        3.82
+Qs = 1        4.87        3.92
+Qs = 8        7.52        2.83
+```
+
+Ở ảnh gốc, biên khối chẳng có gì đặc biệt. Ở $Q_s = 8$, độ chênh qua biên tăng gấp đôi, trong khi bên trong khối lại mượt hơn ảnh gốc: mỗi khối bị là phẳng, còn chỗ nối giữa các khối thành bậc thang.
+
+```snippet
+blocking
+```
+
+## Thử nén một khối
+
+Chọn khối và $Q_s$, xem khối hệ số sau lượng tử và khối giải nén. Nên thử:
+
+- Bầu trời ở mọi $Q_s$: chỉ còn hệ số DC, khối giải nén là một ô đều.
+- Bãi cỏ từ $Q_s = 1$ lên $Q_s = 8$: số hệ số khác 0 giảm dần, khối giải nén mất dần các đốm nhỏ.
 
 ```sim
 dct-block block=grass
 ```
 
-## Tự làm trên giấy
+## Tự kiểm tra
 
-Các đáp án được kiểm tra bằng file ví dụ của bài.
+**Câu 1.** Ghi size và bit phụ theo Bảng 7.2 cho các giá trị $6$, $-1$, $-5$, $12$.
 
-**Bài 1** (bài tập 7.7, câu c, d, e). Từ khối đã lượng tử ở phần tính tay, quét zig-zag thành chuỗi 16 số, tính phân bố xác suất các giá trị, dựng mã Huffman và tính số bit của chuỗi.
+> [!hint] Gợi ý
+> Size là số bit cần để ghi $\lvert v \rvert$. Số âm thì ghi $\lvert v \rvert$ rồi đảo mọi bit.
 
 > [!solution] Lời giải
-> Quét theo thứ tự $(0,0), (0,1), (1,0), (2,0), (1,1), (0,2), \dots$:
+> $6$ là `110`, size 3. $-1$: $1$ là `1`, đảo thành `0`. $-5$: `101` đảo thành `010`. $12$ là `1100`, size 4.
 >
 > ```output
-> c. quét zig-zag: [11, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-> d. phân bố: 0: 13/16, 1: 2/16, 11: 1/16
-> e. mã Huffman: 0 -> 0, 1 -> 10, 11 -> 11
+> câu 1: 6 -> (3, '110')
+> câu 1: -1 -> (1, '0')
+> câu 1: -5 -> (3, '010')
+> câu 1: 12 -> (4, '1100')
 > ```
->
-> Huffman ghép hai giá trị hiếm (11 và 1) trước, rồi ghép với 0. Chuỗi tốn $13 \cdot 1 + 2 \cdot 2 + 1 \cdot 2 = 19$ bit, so với 32 bit nếu dùng mã cố định 2 bit cho ba giá trị, và 128 bit nếu ghi 16 điểm ảnh gốc mỗi điểm 8 bit.
 
-**Bài 2.** Ghi size và bit phụ theo Bảng 7.2 cho các giá trị $6$, $-1$, $-5$, $12$, $0$.
+**Câu 2.** Một hệ số DC có $F(0, 0) = -77{,}6$, bước lượng tử $Q(0, 0) = 16$, $Q_s = 2$. Tính $\hat{F}(0, 0)$ và giá trị sau giải lượng tử. Mỗi điểm ảnh của khối lệch khoảng bao nhiêu mức xám?
 
-> [!solution] Lời giải
-> Size là số bit của $\lvert v \rvert$; số âm thì đảo bit của $\lvert v \rvert$.
->
-> | Giá trị | size | bit phụ |
-> |---|---|---|
-> | 6 | 3 | `110` |
-> | −1 | 1 | `0` |
-> | −5 | 3 | `010` |
-> | 12 | 4 | `1100` |
-> | 0 | 0 | không có |
-
-**Bài 3.** Một hệ số DC có $F(0, 0) = -77{,}6$, bước lượng tử $Q(0, 0) = 16$, $Q_s = 2$. Tính $\hat{F}(0, 0)$ và giá trị sau giải lượng tử. Sai bao nhiêu?
+> [!hint] Gợi ý
+> Chia cho $16 \cdot 2 = 32$ rồi làm tròn. Nhớ rằng DC bằng 8 lần trung bình khối.
 
 > [!solution] Lời giải
-> $-77{,}6/(16 \cdot 2) = -2{,}425$, làm tròn được $-2$. Giải lượng tử: $-2 \cdot 32 = -64$. Hệ số sai $13{,}6$; với khối 8 × 8, hệ số DC bằng 8 lần trung bình khối, nên mỗi điểm ảnh lệch khoảng $13{,}6/8 = 1{,}7$ mức xám.
-
-**Bài 4.** Dãy 63 hệ số AC sau quét zig-zag là $3, 0, 0, -2, 0, 0, 0, 0, 1$ rồi toàn số 0. Ghi các bộ (run, size, bit phụ).
-
-> [!solution] Lời giải
+> $-77{,}6/32 = -2{,}425$, làm tròn được $-2$. Giải lượng tử: $-2 \cdot 32 = -64$. Hệ số DC sai $13{,}6$, chia cho 8 thì mỗi điểm ảnh lệch khoảng $1{,}7$ mức xám.
 >
 > ```output
-> Bài 4: [(0, 2, '11'), (2, 2, '01'), (4, 1, '1'), 'EOB']
+> câu 2: round(-77.6/32) = -2
+>   giải lượng tử: -64
 > ```
+
+**Câu 3.** Dãy 63 hệ số AC sau quét zig-zag là $3, 0, 0, -2, 0, 0, 0, 0, 1$ rồi toàn số 0. Ghi các bộ (run, size, bit phụ).
+
+> [!hint] Gợi ý
+> Đếm số số 0 đứng ngay trước mỗi hệ số khác 0. Sau hệ số khác 0 cuối cùng chỉ cần một EOB.
+
+> [!solution] Lời giải
+> Số 3 không có số 0 đứng trước: size 2, bit `11`. Số $-2$ có hai số 0 đứng trước: size 2, $2$ là `10` đảo thành `01`. Số 1 có bốn số 0 đứng trước. 54 số 0 còn lại gói trong EOB.
 >
-> Số 3 không có số 0 nào đứng trước, size 2, bit `11`. Số $-2$ có hai số 0 đứng trước, size 2, $2 =$ `10` đảo thành `01`. Số 1 có bốn số 0 đứng trước. 54 số 0 còn lại gói trong EOB.
+> ```output
+> câu 3:
+>   (0, 2, '11')
+>   (2, 2, '01')
+>   (4, 1, '1')
+>   EOB
+> ```
+
+**Câu 4.** Cặp (run, size) $= (2, 1)$ có codebyte bao nhiêu, viết theo hệ 16?
+
+> [!solution] Lời giải
+> $16 \cdot 2 + 1 = 33$, tức `21` trong hệ 16: chữ số đầu là run, chữ số sau là size. Bảng 7.3 có dòng $(2, 1)$ với codebyte 21.
+>
+> ```output
+> câu 4: codebyte của (2, 1) = 0x21
+> ```
 
 ```snippet
 check
 ```
 
-## Điều cần mang theo
+**Câu 5** (hỏi miệng). Trong các bước của JPEG, bước nào làm mất thông tin, và vì sao các bước còn lại thì không?
 
-- JPEG: đổi hệ màu, chia khối 8 × 8, DCT, lượng tử, quét zig-zag, mã DC bằng hiệu, mã AC bằng (run, size), rồi Huffman.
-- DCT $Y = A X A^T$ với $A$ trực giao, nên không mất gì; nó dồn năng lượng của khối mượt về vài hệ số tần số thấp.
-- Lượng tử (7.17) là bước duy nhất mất thông tin; bảng $Q$ thô ở tần số cao, $Q_s$ điều chỉnh mức nén.
-- Khối nhiều chi tiết vừa tốn bit vừa mất nhiều hơn khối mượt.
-- Đo mất mát bằng SAD, RMSE và tỷ số tín hiệu trên nhiễu; nén mạnh sinh hiện tượng đứt khối.
+> [!solution] Lời giải
+> Lượng tử hóa (7.17) làm tròn, phần lẻ mất hẳn; với ảnh màu, việc lấy mẫu thưa hai kênh màu cũng bỏ bớt dữ liệu. DCT thì không mất gì vì $A A^T = I$, đảo ngược được chính xác; quét zig-zag chỉ đổi thứ tự; mã DC bằng hiệu, mã loạt dài và mã Huffman đều là mã không mất thông tin.
+
+**Câu 6** (hỏi miệng). Vì sao JPEG hợp với ảnh chụp mà không hợp với sơ đồ hay chữ?
+
+> [!solution] Lời giải
+> Ảnh chụp có độ sáng đổi dần, năng lượng mỗi khối dồn vào vài hệ số tần số thấp, nên bỏ các hệ số cao ít ảnh hưởng. Sơ đồ và chữ có nét gắt, cần nhiều hệ số tần số cao; lượng tử thô chúng sinh gợn sóng quanh nét. Ngoài ra loại ảnh này có nhiều đoạn lặp y hệt, nên nén không mất thông tin như PNG vừa nhỏ hơn vừa đúng từng điểm.
+
+> [!sources]
+> - Lê Thanh Hà, Giáo trình Xử lý ảnh: mục 7.3-7.3.1, tr.218-224; Hình 7.9, 7.10; Bảng 7.2, 7.3; phụ lục A.2, tr.246-248.
+> - István Sebestyén, Some little-known aspects of the history of the JPEG still picture-coding standard, ITU-T T.81 / ISO/IEC 10918-1 (1986-1993), ITU Journal: ICT Discoveries, Vol. 3(1), 2020; truy cập 22/12/2026.
+> - Thư viện Pillow, ghi và đọc file JPEG bằng libjpeg-turbo.
+> - Ảnh camera: Lav Varshney, CC0; ảnh astronaut: NASA, phạm vi công cộng (xem `public/images/xla/samples/LICENSES.md`).

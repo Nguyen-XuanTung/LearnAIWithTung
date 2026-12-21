@@ -1,18 +1,18 @@
-"""XLA-14: Nén JPEG và biến đổi cosin rời rạc (giáo trình tr.218-231, phụ lục A.2 tr.246-247).
+"""XLA-14: Chuẩn nén JPEG (giáo trình mục 7.3-7.3.1, tr.218-224).
 
-DCT bằng ma trận (A.50)-(A.52), lượng tử (7.15), (7.17), giải lượng tử (7.18), quét zig-zag,
-cặp (run, size) của mã loạt dài, độ đo SAD (7.8), RMSE (7.9), SNR (7.10). Bài tập 7.7.
-Như ví dụ trong giáo trình, khối 8 x 8 được trừ 128 trước khi biến đổi.
+DCT bằng ma trận (7.14) theo (A.50)-(A.52), lượng tử (7.15)-(7.18), quét zig-zag (Hình 7.10), mã DC bằng hiệu
+và Bảng 7.2, mã AC bằng cặp (run, size) và Bảng 7.3. Như ví dụ ở tr.224-229, khối được trừ 128 trước DCT.
+Các hàm dct_matrix, zigzag và jpeg_block được scripts/gen_xla_fixtures.py dùng để kiểm thử hình tương tác.
 """
 
 from __future__ import annotations
 
+import io
 import math
-from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -53,57 +53,6 @@ def show(m: np.ndarray, fmt: str = "{:6.0f}") -> None:
         print("  " + " ".join(fmt.format(round(float(v), 6) + 0.0) for v in row))
 
 
-# === SNIPPET: matrix | Ma trận DCT 4 x 4 theo (A.52) ===
-A4 = dct_matrix(4)
-print("=== 1. Ma trận DCT 4 x 4 ===")
-show(A4, "{:7.3f}")
-print("A A^T = I:", bool(np.allclose(A4 @ A4.T, np.eye(4))))
-
-
-# === SNIPPET: bt77 | Bài tập 7.7: khối 4 x 4, bước lượng tử 2 ===
-X = np.array([[7, 6, 6, 6], [6, 6, 6, 5], [6, 6, 5, 5], [6, 5, 5, 4]], dtype=float)
-Y = A4 @ X @ A4.T
-print("\n=== 2. Bài tập 7.7 ===")
-print("a. Y = A X A^T:")
-show(Y, "{:7.3f}")
-Yq = round_half_away(Y / 2)
-print("b. lượng tử với QP = 2:")
-show(Yq, "{:4.0f}")
-seq = [int(Yq[i, j]) for i, j in zigzag(4)]
-print("c. quét zig-zag:", seq)
-counts = Counter(seq)
-print("d. phân bố:", ", ".join(f"{v}: {counts[v]}/16" for v in sorted(counts, key=lambda v: (-counts[v], v))))
-
-
-def huffman(weights: dict) -> dict:
-    """Cùng quy tắc với bài Nén ảnh: entropy và mã không mất thông tin."""
-    order = sorted(weights, key=lambda s: -weights[s])
-    nodes = [(weights[s], i, [s]) for i, s in enumerate(order)]
-    codes = {s: "" for s in order}
-    nid = len(nodes)
-    while len(nodes) > 1:
-        nodes.sort(key=lambda t: (t[0], -t[1]))
-        (w1, _, s1), (w2, _, s2) = nodes[0], nodes[1]
-        for s in s1:
-            codes[s] = "1" + codes[s]
-        for s in s2:
-            codes[s] = "0" + codes[s]
-        nodes = nodes[2:] + [(w1 + w2, nid, s1 + s2)]
-        nid += 1
-    return codes
-
-
-codes = huffman(dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))))
-print("e. mã Huffman:", ", ".join(f"{v} -> {codes[v]}" for v in sorted(codes, key=lambda v: (len(codes[v]), v))))
-bits = sum(len(codes[v]) for v in seq)
-print(f"   chuỗi 16 hệ số tốn {bits} bit, so với 16 x 2 = 32 bit nếu dùng mã cố định 2 bit cho ba giá trị")
-Xr = A4.T @ (Yq * 2) @ A4
-print("khôi phục (A.51) rồi làm tròn:")
-show(np.round(Xr), "{:4.0f}")
-print("SAD (7.8) =", int(np.abs(np.round(Xr) - X).sum()))
-
-
-# === SNIPPET: blocks | Hai khối 8 x 8 của ảnh camera: bầu trời và bãi cỏ ===
 camera = np.asarray(Image.open(ROOT / "public/images/xla/camera.png").convert("L")).astype(float)
 A8 = dct_matrix(8)
 
@@ -116,24 +65,14 @@ def jpeg_block(block: np.ndarray, qs: float = 1.0) -> dict:
     return {"F": F, "Fq": Fq, "rec": rec}
 
 
-print("\n=== 3. Khối 8 x 8, Qs = 1 ===")
-for name, (r, c) in (("bầu trời", (4, 28)), ("bãi cỏ", (29, 24))):
-    b = camera[8 * r:8 * r + 8, 8 * c:8 * c + 8]
-    out = jpeg_block(b)
-    nz = int((out["Fq"] != 0).sum())
-    sad = int(np.abs(out["rec"] - b).sum())
-    rmse = math.sqrt(((out["rec"] - b) ** 2).mean())
-    print(f"{name} (hàng {8 * r}, cột {8 * c}): độ lệch chuẩn {b.std():.2f}, F(0,0) = {out['F'][0, 0]:.2f},"
-          f" {nz} hệ số khác 0, SAD = {sad}, RMSE = {rmse:.2f}")
-    if name == "bãi cỏ":
-        print("  khối hệ số sau lượng tử:")
-        show(out["Fq"], "{:4.0f}")
-    else:
-        print("  khối hệ số sau lượng tử, 4 x 4 góc trên trái (phần còn lại đều bằng 0):")
-        show(out["Fq"][:4, :4], "{:4.0f}")
+def compress(img: np.ndarray, qs: float) -> np.ndarray:
+    rec = np.zeros_like(img)
+    for r in range(0, img.shape[0], 8):
+        for c in range(0, img.shape[1], 8):
+            rec[r:r + 8, c:c + 8] = jpeg_block(img[r:r + 8, c:c + 8], qs)["rec"]
+    return rec
 
 
-# === SNIPPET: entropy | Từ khối hệ số tới chuỗi bit: zig-zag, (run, size) và bit phụ ===
 def size_bits(v: int) -> tuple[int, str]:
     """Nhóm size và bit phụ của Bảng 7.2: số dương ghi nhị phân, số âm ghi phần bù một."""
     if v == 0:
@@ -142,54 +81,174 @@ def size_bits(v: int) -> tuple[int, str]:
     return s, format(v if v > 0 else v + (1 << s) - 1, f"0{s}b")
 
 
+def ac_pairs(seq: list[int]) -> list[tuple[int, int, str] | str]:
+    """63 hệ số AC thành các bộ (run, size, bit phụ), ZRL khi gặp 16 số 0 liền, EOB ở cuối."""
+    nz = [k for k, v in enumerate(seq) if v != 0]
+    out: list[tuple[int, int, str] | str] = []
+    run = 0
+    for v in seq[: nz[-1] + 1] if nz else []:
+        if v == 0:
+            run += 1
+            continue
+        while run > 15:
+            out.append("ZRL")
+            run -= 16
+        out.append((run, *size_bits(v)))
+        run = 0
+    return out + ["EOB"]
+
+
+# === SNIPPET: matrix | Ma trận DCT 8 x 8 (7.14) ===
+print("4 cột đầu của A, làm tròn 3 chữ số:")
+show(A8[:, :4], "{:6.3f}")
+mirror = all(np.allclose(A8[i, 7 - j], (-1) ** i * A8[i, j]) for i in range(8) for j in range(8))
+print("A[i, 7-j] = (-1)^i A[i, j]:", mirror)
+print("A A^T = I:", bool(np.allclose(A8 @ A8.T, np.eye(8))))
+
+
+# === SNIPPET: blocks | Hai khối 8 x 8: bầu trời và bãi cỏ ===
+BLOCKS = {"bầu trời": (32, 224), "bãi cỏ": (232, 192)}
+for name, (r, c) in BLOCKS.items():
+    b = camera[r:r + 8, c:c + 8]
+    out = jpeg_block(b)
+    print(f"{name}, hàng {r}, cột {c}:")
+    print(f"  trung bình {b.mean():.2f}, độ lệch {b.std():.2f}")
+    print(f"  F(0,0) = {out['F'][0, 0]:.3f}")
+    print(f"  8 x (trung bình - 128) = {8 * (b.mean() - 128):.3f}")
+    big = int((np.abs(out["F"]) >= 10).sum())
+    print(f"  {big} hệ số có |F| >= 10")
+
+
+# === SNIPPET: quant | Lượng tử với bảng (7.15), Qs = 1 ===
+for name, (r, c) in BLOCKS.items():
+    out = jpeg_block(camera[r:r + 8, c:c + 8])
+    print(f"{name}: {int((out['Fq'] != 0).sum())} hệ số khác 0")
+    show(out["Fq"], "{:3.0f}")
+
+
+# === SNIPPET: zigzag | Quét zig-zag khối bãi cỏ ===
 grass = jpeg_block(camera[232:240, 192:200])["Fq"].astype(int)
 zz = [int(grass[i, j]) for i, j in zigzag(8)]
 last = max(k for k, v in enumerate(zz) if v != 0)
-print("\n=== 4. Bãi cỏ sau quét zig-zag ===")
-print("DC =", zz[0], " size, bit phụ:", size_bits(zz[0]))
-print("AC tới hệ số khác 0 cuối cùng:", zz[1:last + 1])
-pairs, run = [], 0
-for v in zz[1:last + 1]:
-    if v == 0:
-        run += 1
+print("thứ tự:", " ".join(f"({i},{j})" for i, j in zigzag(8)[:5]), "...")
+for k in range(0, last + 1, 8):
+    print("  " + " ".join(f"{v:3d}" for v in zz[k:min(k + 8, last + 1)]))
+print(f"rồi {63 - last} số 0")
+print("số ZRL cần dùng:", ac_pairs(zz[1:]).count("ZRL"))
+
+
+# === SNIPPET: dc | Hệ số DC của các khối kề nhau ===
+row_dc = [int(jpeg_block(camera[32:40, c:c + 8])["Fq"][0, 0]) for c in range(160, 256, 8)]
+print("DC, 12 khối ở hàng 32, cột 160 tới 248:")
+print(" ", *row_dc)
+diffs = [row_dc[0]] + [row_dc[k] - row_dc[k - 1] for k in range(1, len(row_dc))]
+print("hiệu với khối trước:")
+print(" ", *diffs)
+
+
+# === SNIPPET: hand | Mã một khối thành chuỗi bit ===
+DC_CODE = {0: "00", 1: "010", 2: "011", 3: "100", 4: "101", 5: "110", 6: "1110"}       # Bảng 7.2
+AC_CODE = {(0, 1): "00", (0, 2): "01", (0, 3): "100", "EOB": "1010", (0, 4): "1011",    # Bảng 7.3
+           (1, 1): "1100", (0, 5): "11010", (1, 2): "11011", (2, 1): "11100",
+           (3, 1): "111010", (4, 1): "111011", (0, 6): "1111000", (1, 3): "1111001",
+           (5, 1): "1111010", (6, 1): "1111011", (0, 7): "11111000", (2, 2): "11111001",
+           (7, 1): "11111010", (1, 4): "111110110", "ZRL": "11111111001"}
+block = np.zeros((8, 8), dtype=int)
+block[0, 0], block[0, 1], block[2, 0], block[1, 1], block[3, 0] = 20, 5, -2, 1, -1
+prev_dc = 23
+seq = [int(block[i, j]) for i, j in zigzag(8)]
+d = seq[0] - prev_dc
+s, extra = size_bits(d)
+bits = DC_CODE[s] + extra
+print(f"DC: d = {seq[0]} - {prev_dc} = {d}")
+print(f"  size {s}: {DC_CODE[s]}, bit phụ {extra}")
+for item in ac_pairs(seq[1:]):
+    if isinstance(item, str):
+        print(f"{item}: {AC_CODE[item]}")
+        bits += AC_CODE[item]
     else:
-        while run > 15:                                  # run tối đa 15; 16 số 0 liền là ZRL = (15, 0)
-            pairs.append("ZRL")
-            run -= 16
-        pairs.append((run, *size_bits(v)))
-        run = 0
-print("bộ (run, size, bit phụ):", pairs + ["EOB"])
-print(f"{63 - last} hệ số 0 cuối khối gói trong một ký hiệu EOB")
+        run, size, extra = item
+        print(f"({run},{size}) bit phụ {extra}: {AC_CODE[(run, size)]} {extra}")
+        bits += AC_CODE[(run, size)] + extra
+print("chuỗi bit:")
+print(" ", bits)
+print(f"{len(bits)} bit thay cho 64 x 8 = 512 bit")
 
 
-# === SNIPPET: image | Toàn ảnh: Qs càng lớn, càng nhiều số 0 và càng sai ===
-print("\n=== 5. Toàn ảnh camera, 1024 khối ===")
-for qs in (0.5, 1, 2, 4, 8):
-    rec = np.zeros_like(camera)
-    zeros = 0
-    for r in range(0, 256, 8):
-        for c in range(0, 256, 8):
-            out = jpeg_block(camera[r:r + 8, c:c + 8], qs)
-            rec[r:r + 8, c:c + 8] = out["rec"]
-            zeros += int((out["Fq"] == 0).sum())
-    rmse = math.sqrt(((rec - camera) ** 2).mean())
-    snr = (rec ** 2).sum() / ((camera - rec) ** 2).sum()
-    print(f"Qs = {qs}: {100 * zeros / camera.size:.2f}% hệ số bằng 0, RMSE = {rmse:.2f}, SNR (7.10) = {snr:.0f}")
+# === SNIPPET: pillow | JPEG thật bằng Pillow ===
+def jpeg_bytes(img: Image.Image, quality: int) -> tuple[int, np.ndarray, dict]:
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=quality)
+    back = Image.open(io.BytesIO(buf.getvalue()))
+    return len(buf.getvalue()), np.asarray(back).astype(float), back.quantization
 
 
-# === SNIPPET: check | Kiểm tra đáp án các bài tự làm ===
-print("\n=== 6. Đáp án bài tự làm ===")
-for v in (6, -1, -5, 12, 0):
-    print(f"Bài 2: {v} -> size, bit phụ = {size_bits(v)}")
+cam_img = Image.fromarray(camera.astype(np.uint8))
+for q in (50, 25, 75):
+    print(f"quality {q}: hàng đầu bảng độ sáng")
+    print(" ", list(jpeg_bytes(cam_img, q)[2][0])[:8])
+print("ảnh camera, 65536 điểm, 8 bit:")
+print("   q   byte  bit/điểm   RMSE")
+for q in (90, 75, 50, 25, 10):
+    n, back, _ = jpeg_bytes(cam_img, q)
+    rmse = math.sqrt(((back - camera) ** 2).mean())
+    print(f"  {q:2d}  {n:5d}  {8 * n / camera.size:8.2f}  {rmse:5.2f}")
+for qs in (1, 2):
+    own = math.sqrt(((compress(camera, qs) - camera) ** 2).mean())
+    print(f"tự làm bằng jpeg_block, Qs = {qs}: RMSE {own:.2f}")
+astro = Image.open(ROOT / "public/images/xla/samples/astronaut.png").convert("RGB")
+raw = 3 * astro.width * astro.height
+print(f"ảnh màu {astro.width} x {astro.height}, {raw} byte:")
+for q in (90, 75, 50):
+    n = jpeg_bytes(astro, q)[0]
+    print(f"  q {q}: {n} byte, nén {raw / n:.1f} lần")
+
+
+# === SNIPPET: drawn | Ảnh vẽ bằng máy tính ===
+drawn = Image.new("L", (256, 256), 255)
+pen = ImageDraw.Draw(drawn)
+for x in range(0, 256, 32):
+    pen.line([(x, 0), (x, 255)], fill=0)
+pen.rectangle([40, 40, 120, 100], fill=0)
+pen.ellipse([150, 140, 230, 220], outline=0, width=3)
+pen.line([(10, 250), (250, 130)], fill=80, width=2)
+d_arr = np.asarray(drawn).astype(float)
+png = io.BytesIO()
+drawn.save(png, "PNG", optimize=True)
+n, back, _ = jpeg_bytes(drawn, 75)
+print(f"PNG, không mất gì: {len(png.getvalue())} byte")
+print(f"JPEG q 75: {n} byte")
+print(f"  sai lớn nhất {int(np.abs(back - d_arr).max())} mức,"
+      f" RMSE {math.sqrt(((back - d_arr) ** 2).mean()):.2f}")
+
+
+# === SNIPPET: blocking | Đứt khối khi Qs lớn ===
+def jumps(img: np.ndarray) -> tuple[float, float]:
+    """Trung bình |hiệu| hai điểm kề nhau theo hàng: qua biên khối và bên trong khối."""
+    d = np.abs(np.diff(img, axis=1))
+    edge = d[:, 7::8]
+    inside = np.delete(d, np.s_[7::8], axis=1)
+    return float(edge.mean()), float(inside.mean())
+
+
+sky = np.s_[0:96, 0:256]
+print("vùng trời, |hiệu| hai điểm kề nhau:")
+print(f"{'':10}qua biên  trong khối")
+e, i = jumps(camera[sky])
+print(f"{'ảnh gốc':10}{e:8.2f}  {i:10.2f}")
+for qs in (1, 8):
+    e, i = jumps(compress(camera, qs)[sky])
+    print(f"{'Qs = ' + str(qs):10}{e:8.2f}  {i:10.2f}")
+
+
+# === SNIPPET: check | Đáp án phần tự kiểm tra ===
+for v in (6, -1, -5, 12):
+    print(f"câu 1: {v} -> {size_bits(v)}")
 f00 = -77.6
-q = round_half_away(np.array(f00 / (16 * 2)))
-print(f"Bài 3: round({f00}/(16 x 2)) = {int(q)}, giải lượng tử = {int(q) * 32}")
-ac = [3, 0, 0, -2, 0, 0, 0, 0, 1] + [0] * 54
-out, run = [], 0
-for v in ac[: max(k for k, x in enumerate(ac) if x) + 1]:
-    if v == 0:
-        run += 1
-    else:
-        out.append((run, *size_bits(v)))
-        run = 0
-print("Bài 4:", out + ["EOB"])
+q = int(round_half_away(np.array(f00 / (16 * 2))))
+print(f"câu 2: round({f00}/32) = {q}")
+print(f"  giải lượng tử: {q * 32}")
+print("câu 3:")
+for item in ac_pairs([3, 0, 0, -2, 0, 0, 0, 0, 1] + [0] * 54):
+    print(" ", item)
+print("câu 4: codebyte của (2, 1) =", hex(16 * 2 + 1))

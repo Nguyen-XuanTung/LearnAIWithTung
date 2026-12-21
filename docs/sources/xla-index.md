@@ -120,6 +120,8 @@
 73. Tr.199-200, BT 6.4 nói "bộ lọc thông cao" rồi mới nhắc Butterworth và Gaussian, không ghi bộ lọc đầu là lý tưởng; BT 6.6 hỏi "độ lớn của các điểm cực đại" mà không nói là chiều cao cột hay độ lớn gradient. Bài xla-42 ghi rõ cách hiểu.
 74. Tr.215: Hình 7.4 có khối "Bộ lượng tử" sau bộ dự đoán, tức làm tròn giá trị dự đoán; Hình 7.5 không vẽ khối này, trong khi bộ giải mã phải làm tròn y hệt mới khôi phục đúng. Bài xla-13 làm tròn ở cả hai phía.
 75. Tr.216-217, Hình 7.6 và 7.8: entropy 3,06 và 1,44 bit/điểm ảnh không nói ảnh nào và không cho k1..k4, nên không kiểm lại được. Trên ảnh camera, bài xla-13 đo 4,706 (một chiều) và 4,471 (hệ số khớp nhất).
+76. Tr.218: "JPEG giới thiệu chuẩn định dạng ảnh tĩnh vào năm 1987". Theo bài của István Sebestyén trên ITU Journal (2020), nguồn `itu-jpeg-history`, nhóm JPEG lập năm 1986, ITU-T T.81 được thông qua ngày 18/9/1992 và bản ISO/IEC 10918-1 mang năm 1993. Bài xla-14 ghi chú.
+77. Tr.220: hệ số DC "cho biết giá trị trung bình của các hệ số trong khối". Với ma trận (7.14), DC bằng 8 lần trung bình các điểm ảnh của khối (sau khi trừ 128). Bài xla-14 ghi chú.
 
 ## Ma trận bài tập đã kiểm chứng
 

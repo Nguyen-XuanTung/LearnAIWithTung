@@ -78,7 +78,8 @@ A fenced block whose only line is the spec. The id goes on the line after the fe
   point-transform, morph-grid, dft-1d, spectrum-2d, freq-filter, wiener, color-space, edge-detect,
   threshold-seg, huffman, dct-block) add `src/sims/math/xla.ts`, tested by `tests/unit/xla-sims.test.ts`
   against `tests/fixtures/xla_reference.json` from `scripts/gen_xla_fixtures.py`. That script imports
-  the xla-13 and xla-14 example modules, so keep TS and Python rounding identical (round half away
+  the example modules xla-45 (entropy, huffman), xla-46 (arithmetic, binary_code) and xla-14 (dct_matrix,
+  zigzag, jpeg_block), so keep those functions verbatim and TS and Python rounding identical (round half away
   from zero, Huffman tie order). `tests/unit/png-gray.ts` decodes the test images.
 - LLM and agent sims (tokenizer, next-token with `controls`, vector-sim, attention, context-window,
   tool-call, rag-pipeline, agent-loop, harness-debugger, retry-strategies) use `src/sims/math/llm.ts`,
