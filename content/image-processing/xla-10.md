@@ -1,179 +1,244 @@
 ---
 id: xla-10
-title: Ảnh màu và các hệ màu
+title: YCbCr và chuyển đổi giữa các mô hình
 format: lecture
 ---
 
-Mắt người có ba loại tế bào nón, nhạy nhất với ánh sáng đỏ, lục và lam. Vì vậy chỉ cần ba con số là mô tả được một màu mà ta nhìn thấy, và một điểm ảnh màu là một bộ ba số. Câu hỏi của bài này là: **ba con số nào?**
+Mắt người cảm nhận chi tiết của độ sáng tốt hơn nhiều so với chi tiết của màu (tr.161). RGB không tận dụng được điều đó: cả ba kênh đều mang lẫn độ sáng và màu, nên kênh nào cũng phải giữ đủ độ phân giải. Mô hình YCbCr (mục 5.2.4, tr.161-162) tách riêng một kênh độ sáng $Y$ và hai kênh màu $C_b$, $C_r$. Hai kênh màu có thể lưu thưa hơn mà mắt gần như không nhận ra, nên YCbCr là mô hình của nén ảnh và video.
 
-Máy ảnh và màn hình dùng ba lượng ánh sáng đỏ, lục, lam (RGB). Máy in dùng ba lượng mực (CMY). Người chỉnh ảnh muốn nói "đỏ hơn một chút, nhạt hơn một chút, sáng hơn một chút" (HSI). Chuẩn nén video muốn tách độ sáng ra khỏi màu để bớt dữ liệu màu (YCbCr). Cùng một màu, bốn cách ghi. Đổi qua lại giữa chúng là phép tính trên từng điểm ảnh, không cần nhìn hàng xóm.
-
-Trong cả bài, mọi giá trị được chuẩn hóa về đoạn $[0, 1]$: lấy giá trị 8 bit chia cho 255.
-
-## RGB và CMY
-
-**RGB** (tr.154) là một khối lập phương: ba trục là ba lượng ánh sáng đỏ, lục, lam. Gốc $(0, 0, 0)$ là đen, đỉnh đối diện $(1, 1, 1)$ là trắng, đường chéo nối hai đỉnh đó là các mức xám. Đây là hệ màu **cộng**: chiếu đỏ và lục lên cùng một chỗ ra vàng.
-
-**CMY** (tr.155) là hệ màu **trừ** của máy in. Mực lục lam (*cyan*) hấp thụ ánh sáng đỏ, mực đỏ tươi (*magenta*) hấp thụ lục, mực vàng hấp thụ lam. Công thức (5.1) đơn giản là lấy phần bù:
-
-$$
-C = 1 - R, \qquad M = 1 - G, \qquad Y = 1 - B
-$$
-
-Trộn đủ ba mực về lý thuyết ra đen, nhưng thực tế ra màu nâu đục, nên máy in thêm mực đen riêng (K), thành **CMYK**.
-
-## HSI: tách màu khỏi độ sáng
-
-Nhìn một quả cam, ta không nghĩ "80% đỏ, 40% lục, 20% lam". Ta nghĩ "màu cam, khá đậm, sáng vừa". HSI ghi màu đúng theo ba ý đó (tr.156-158):
-
-- **Độ màu** $H$ (*hue*): màu gì, đo bằng góc quanh vòng tròn màu. Đỏ ở 0°, lục ở 120°, lam ở 240°.
-- **Độ bão hòa** $S$ (*saturation*): màu đậm hay nhạt. $S = 1$ là màu thuần, $S = 0$ là xám.
-- **Cường độ** $I$ (*intensity*): sáng hay tối.
-
-Hình dung: dựng khối RGB đứng trên đỉnh đen, trục thẳng đứng là đường chéo xám. Cắt ngang khối bằng một mặt phẳng vuông góc trục xám; $I$ là độ cao của mặt cắt, $S$ là khoảng cách từ tâm mặt cắt tới điểm màu, $H$ là góc của điểm đó so với hướng đỏ (Hình 5.3, 5.4).
-
-### Từ RGB sang HSI
-
-Công thức (5.2)-(5.4), tr.158-159:
-
-$$
-\theta = \cos^{-1}\left\{\frac{\tfrac{1}{2}[(R - G) + (R - B)]}{\sqrt{(R - G)^2 + (R - B)(G - B)}}\right\}, \qquad
-H = \begin{cases} \theta & B \le G\\ 360° - \theta & B > G \end{cases}
-$$
-
-$$
-S = 1 - \frac{3}{R + G + B}\min(R, G, B), \qquad I = \frac{R + G + B}{3}
-$$
-
-Ý nghĩa: $I$ là trung bình ba kênh. $S$ đo xem thành phần nhỏ nhất kém trung bình bao xa; nếu cả ba bằng nhau thì $\min = I$ và $S = 0$, tức xám. $\theta$ là góc giữa vectơ màu (đã bỏ phần xám) và hướng đỏ. Hàm $\cos^{-1}$ chỉ cho góc từ 0° đến 180°, nên phải dùng điều kiện $B > G$ để biết màu nằm ở nửa vòng nào.
-
-**Tính tay** với màu cam $(R, G, B) = (0{,}8;\ 0{,}4;\ 0{,}2)$:
-
-- $I = (0{,}8 + 0{,}4 + 0{,}2)/3 = 1{,}4/3 \approx 0{,}4667$.
-- $S = 1 - 3 \cdot 0{,}2/1{,}4 = 1 - 0{,}4286 = 0{,}5714$.
-- Tử số: $\tfrac{1}{2}[(0{,}8 - 0{,}4) + (0{,}8 - 0{,}2)] = \tfrac{1}{2}(0{,}4 + 0{,}6) = 0{,}5$.
-- Mẫu số: $\sqrt{0{,}4^2 + 0{,}6 \cdot 0{,}2} = \sqrt{0{,}16 + 0{,}12} = \sqrt{0{,}28} \approx 0{,}5292$.
-- $\theta = \cos^{-1}(0{,}5/0{,}5292) = \cos^{-1}(0{,}9449) \approx 19{,}11°$. Vì $B = 0{,}2 \le G = 0{,}4$ nên $H = 19{,}11°$.
-
-```output
-  H = 19.11 độ, S = 0.5714, I = 0.4667
+```figure
+cols: 4
+/images/xla/fig/c5-ycc-rgb.png | Ảnh màu
+/images/xla/fig/c5-ycc-y.png | Kênh Y
+/images/xla/fig/c5-ycc-cb.png | Kênh Cb
+/images/xla/fig/c5-ycc-cr.png | Kênh Cr
+caption: Kênh Y là một ảnh xám đầy đủ chi tiết. Hai kênh màu hiện quanh mức xám giữa: sáng hơn là dương, tối hơn là âm. Bộ đồ cam có Cr dương (thừa đỏ) và Cb âm (thiếu lam); nền gần như không màu nên cả hai kênh gần mức giữa.
 ```
 
-Cam nằm giữa đỏ (0°) và vàng (60°), gần đỏ hơn. Đúng như mắt thấy.
+## Độ sáng và hai hiệu màu
 
-### Từ HSI về RGB
-
-Vòng màu chia thành ba cung 120°. Trong cung đầu, $0° \le H < 120°$, công thức (5.5)-(5.7), tr.159:
-
-$$
-B = I(1 - S), \qquad R = I\left[1 + \frac{S \cos H}{\cos(60° - H)}\right], \qquad G = 3I - (R + B)
-$$
-
-Với cung thứ hai thì trừ $H$ đi 120°, cung thứ ba trừ đi 240°, rồi dùng cùng dạng công thức nhưng **xoay vai trò của ba kênh**: ở cung hai, $R = I(1 - S)$, $G$ dùng công thức có cos, $B = 3I - (R + G)$; ở cung ba, $G = I(1 - S)$, $B$ dùng công thức có cos, $R = 3I - (G + B)$. Lý do: trong mỗi cung, kênh nhỏ nhất là kênh đối diện với cung đó.
-
-> [!book] Đối chiếu giáo trình
-> Ở tr.159, sau khi trừ $H$ đi 120° hoặc 240°, giáo trình viết "các thành phần $R$, $G$ và $B$ được tính theo các công thức (5.5), (5.6) và (5.7)", tức vẫn $B = I(1 - S)$ như cung đầu. Làm đúng như vậy với màu $(0{,}2;\ 0{,}7;\ 0{,}4)$, $H \approx 143°$, sẽ ra $(0{,}7;\ 0{,}4;\ 0{,}2)$: ba kênh bị hoán vị, sai màu. Phải xoay vai trò các kênh như mô tả ở trên mới về được màu ban đầu (file ví dụ kiểm tra cả ba cung). Số thứ tự công thức cũng nhảy từ (5.8) sang (5.12). Hãy hỏi giảng viên nếu đề thi dùng đúng cách viết của sách.
-
-**Tại sao HSI có ích.** Vì màu và độ sáng đã tách riêng, ta có thể:
-
-- Tăng độ sáng hay cân bằng lược đồ xám trên riêng kênh $I$ mà không làm lệch màu. Làm trên từng kênh R, G, B riêng lẻ thì tỷ lệ giữa ba kênh đổi, màu bị lệch.
-- Tách vật theo màu bằng điều kiện trên $H$, gần như không bị ảnh hưởng bởi bóng râm, vì bóng chỉ làm giảm $I$.
-
-Một điểm cần nhớ: $H$ là một góc, nên 359° và 1° rất gần nhau dù hai con số cách xa. Lấy trung bình độ màu như lấy trung bình số thường sẽ cho kết quả sai, xem bài tập 4.
-
-## YCbCr: tách độ sáng để nén
-
-Mắt người nhạy với độ sáng hơn nhiều so với màu. YCbCr tận dụng điều đó (tr.161-162). Kênh **độ sáng** $Y$ là tổng có trọng số của ba kênh (5.13), còn hai kênh **màu** là hiệu giữa lam, đỏ với độ sáng:
+Kênh độ sáng là tổng có trọng số của ba kênh, (5.13):
 
 $$
 Y = k_r R + k_g G + k_b B, \qquad k_r + k_g + k_b = 1
 $$
 
+Thông tin màu là độ chênh giữa từng kênh với độ sáng, (5.14): $C_b = B - Y$, $C_r = R - Y$ và $C_g = G - Y$.
+
+Với màu xám, $R = G = B = Y$ nên cả ba hiệu bằng 0. Màu càng đậm thì các hiệu càng xa 0.
+
+Ba hiệu màu không độc lập. Nhân mỗi hiệu với trọng số tương ứng rồi cộng lại: tổng $k_r C_r + k_g C_g + k_b C_b$ bằng $k_r R + k_g G + k_b B$ trừ $(k_r + k_g + k_b)Y$. Số bị trừ chính là $Y$, số trừ cũng là $Y$ vì tổng ba trọng số bằng 1, nên
+
 $$
-C_b = \frac{0{,}5}{1 - k_b}(B - Y), \qquad C_r = \frac{0{,}5}{1 - k_r}(R - Y)
+k_r C_r + k_g C_g + k_b C_b = 0
 $$
 
-Khuyến nghị ITU-R BT.601 chọn $k_r = 0{,}299$, $k_b = 0{,}114$, nên $k_g = 0{,}587$. Lục nặng ký nhất vì mắt nhạy nhất với lục. Thay vào được (5.17):
+Vậy chỉ cần lưu hai hiệu, hiệu thứ ba suy ra được. YCbCr giữ $C_b$ và $C_r$, bỏ $C_g$ (tr.161-162).
 
-```output
-  Y = 0.299R + 0.587G + 0.114B, Cb = 0.564(B - Y), Cr = 0.713(R - Y)
-  R = Y + 1.402Cr, G = Y - 0.344Cb - 0.714Cr, B = Y + 1.772Cb
+```snippet
+diff
 ```
 
-Với màu cam: $Y = 0{,}299 \cdot 0{,}8 + 0{,}587 \cdot 0{,}4 + 0{,}114 \cdot 0{,}2 = 0{,}4968$. $C_b = 0{,}564 \cdot (0{,}2 - 0{,}4968) \approx -0{,}167$: thiếu lam so với độ sáng. $C_r = 0{,}713 \cdot (0{,}8 - 0{,}4968) \approx 0{,}216$: thừa đỏ.
-
 ```output
-  Y = 0.4968, Cb = -0.1675, Cr = 0.2163
+cam: Y = 0.4968
+Cb = -0.2968, Cr = 0.3032, Cg = -0.0968
+Cb + Cr + Cg = -0.0904
+kr*Cr + kg*Cg + kb*Cb = 0.0000
 ```
-
-(Chữ số cuối khác một chút vì file ví dụ dùng hệ số chính xác $0{,}5/0{,}886$ thay vì $0{,}564$.)
-
-Lợi ích lớn nhất: $C_b$ và $C_r$ có thể lưu ở **độ phân giải thấp hơn** $Y$, ví dụ chỉ giữ một giá trị màu cho mỗi khối 2 × 2 điểm ảnh, mà mắt hầu như không nhận ra. Chuẩn JPEG làm đúng như vậy (xem bài Nén JPEG và biến đổi cosin rời rạc).
 
 > [!book] Đối chiếu giáo trình
-> Hai chỗ ở tr.161-162 nên kiểm tra với giảng viên. (1) Công thức (5.18) in hệ số $0{,}244$ trước $C_b$ trong hàng $G$. Thay $k_b = 0{,}114$, $k_r = 0{,}299$ vào chính (5.16) của sách thì được $2 \cdot 0{,}114 \cdot 0{,}886/0{,}587 \approx 0{,}344$, khớp với chuẩn BT.601. (2) Câu "tổng của 3 thành phần màu $Cb$, $Cr$ và $Cg$ luôn bằng 1" không đúng: với các hiệu màu ở (5.14), đại lượng luôn bằng 0 là tổng có trọng số $k_r C_r + k_g C_g + k_b C_b$. Ví dụ với màu cam, $C_b + C_r + C_g = -0{,}0904$, còn tổng có trọng số bằng 0. Kết luận của sách vẫn đúng: chỉ cần truyền hai kênh màu, kênh thứ ba suy ra được.
+> Tr.161 viết "do tổng của 3 thành phần màu $Cb$, $Cr$ và $Cg$ luôn bằng 1, nên chỉ cần sử dụng 2 kênh". Với màu cam ở trên, tổng ba hiệu là $-0{,}0904$, không phải 1. Đại lượng luôn bằng một hằng số (bằng 0) là **tổng có trọng số** $k_r C_r + k_g C_g + k_b C_b$, như phép biến đổi ở trên. Kết luận của sách vẫn đúng: kênh thứ ba suy ra được từ hai kênh kia.
+
+## Công thức chuẩn BT.601
+
+Hiệu $B - Y$ lớn nhất khi màu là lam thuần: $B = 1$, $Y = k_b$, hiệu bằng $1 - k_b$. Để hai kênh màu cùng nằm trong $[-0{,}5;\ 0{,}5]$, (5.15) nhân thêm hệ số:
+
+$$
+C_b = \frac{0{,}5}{1 - k_b}(B - Y)
+$$
+
+$$
+C_r = \frac{0{,}5}{1 - k_r}(R - Y)
+$$
+
+Khuyến nghị ITU-R BT.601 chọn $k_b = 0{,}114$ và $k_r = 0{,}299$, nên $k_g = 0{,}587$ (tr.162). Lục có trọng số lớn nhất vì mắt nhạy với độ sáng của lục nhất. Thay số được (5.17); giải ngược ra RGB được (5.18):
+
+```snippet
+ycbcr
+```
+
+```output
+cam -> Y, Cb, Cr:
+   (0.4968, -0.1675, 0.2163)
+về lại RGB: (0.8000, 0.4000, 0.2000)
+(5.17): Y = 0.299R + 0.587G + 0.114B
+  Cb = 0.564(B - Y), Cr = 0.713(R - Y)
+(5.18): R = Y + 1.402Cr, B = Y + 1.772Cb
+  G = Y - 0.344Cb - 0.714Cr
+```
+
+**Tính tay** với màu cam $(0{,}8;\ 0{,}4;\ 0{,}2)$: $Y = 0{,}299 \cdot 0{,}8 + 0{,}587 \cdot 0{,}4 + 0{,}114 \cdot 0{,}2 = 0{,}4968$. $C_b = 0{,}564 \cdot (0{,}2 - 0{,}4968) \approx -0{,}167$: ít lam hơn độ sáng chung. $C_r = 0{,}713 \cdot (0{,}8 - 0{,}4968) \approx 0{,}216$: nhiều đỏ hơn. Chữ số cuối của file ví dụ hơi khác vì nó dùng hệ số chính xác $0{,}5/0{,}886$ thay cho $0{,}564$.
+
+Đổi ngược: $R = Y + 1{,}402\,C_r$ và $B = Y + 1{,}772\,C_b$ chỉ là giải hai dòng (5.15) theo $R$ và $B$. Dòng của $G$ lấy từ (5.13): $G = (Y - k_r R - k_b B)/k_g$, rồi thay $R$, $B$ vừa tìm.
+
+Ba màu thuần cho thấy thang của hai kênh màu:
+
+```output
+lam   -> (0.1140, 0.5000, -0.0813)
+đỏ    -> (0.2990, -0.1687, 0.5000)
+vàng  -> (0.8860, -0.5000, 0.0813)
+```
+
+Lam thuần chạm đúng $C_b = 0{,}5$, đỏ thuần chạm $C_r = 0{,}5$. Vàng sáng gần gấp tám lần lam ($Y$ là 0,886 so với 0,114) dù cả hai đều là màu thuần ở góc khối RGB.
+
+> [!book] Đối chiếu giáo trình
+> (5.18) ở tr.162 in hệ số $0{,}244$ trước $C_b$ ở dòng của $G$. Thay $k_b = 0{,}114$, $k_r = 0{,}299$ vào chính (5.16) của sách được $2 \cdot 0{,}114 \cdot 0{,}886/0{,}587 \approx 0{,}344$, khớp chuẩn BT.601. Dùng $0{,}244$ thì $G$ sai đi $0{,}1\,C_b$: với màu cam lệch khoảng 4 mức 8 bit, trên cả ảnh phi hành gia lệch tới 5,6 mức. Ngoài ra, câu dẫn ngay trước (5.17) nói thay hệ số vào công thức 5.14 và 5.15, trong khi công thức được thay thực ra là 5.15 và 5.16.
+>
+> ```output
+> G theo 0,344: 0.4000
+> G theo 0,244: 0.3833 (lệch -4.3 mức)
+> cả ảnh: G lệch tối đa 5.6 mức
+> ```
+
+## Lưu kênh màu thưa hơn
+
+Thử nghiệm sau đo lợi ích của YCbCr. Chia ảnh thành các khối $k \times k$, thay hai kênh màu của mỗi khối bằng trung bình của khối, tức chỉ lưu một giá trị màu cho $k^2$ điểm, rồi đổi về RGB. Để so sánh công bằng, làm y như vậy với hai kênh $R$ và $B$ của ảnh RGB, giữ nguyên $G$: số giá trị phải lưu bằng nhau.
+
+```snippet
+subsample
+```
+
+```output
+khối 2x2: giữ 50.0% số giá trị
+  bớt Cb, Cr: RMSE 3.21
+  bớt R, B:   RMSE 10.40
+khối 4x4: giữ 37.5% số giá trị
+  bớt Cb, Cr: RMSE 5.28
+  bớt R, B:   RMSE 17.20
+```
+
+```figure
+cols: 4
+/images/xla/fig/c5-ycc-where.png | Vùng phóng to
+/images/xla/fig/c5-ycc-crop.png | Gốc
+/images/xla/fig/c5-ycc-sub4.png | Cb, Cr theo khối 4 × 4
+/images/xla/fig/c5-rgb-sub4.png | R, B theo khối 4 × 4
+caption: Cùng lượng dữ liệu, 37,5% số giá trị của ảnh gốc. Bớt kênh màu của YCbCr, mép vòng mũ và sọc cờ vẫn sắc. Bớt hai kênh của RGB, mép vòng mũ có viền tím và lục, vì R và B mang cả độ sáng nên làm thưa chúng là làm mất chi tiết sáng tối.
+```
+
+Với khối 2 × 2, ảnh chỉ cần một nửa số giá trị mà sai số chỉ 3,21 mức. Đây là ý tưởng mà chuẩn JPEG dùng trước khi biến đổi cosin, xem bài [Chuẩn nén JPEG](/#/lesson/xla-14).
+
+> [!note] YCbCr 8 bit trong thư viện
+> Trong ảnh 8 bit, $C_b$ và $C_r$ được cộng thêm 128 để thành số không âm, ví dụ $C_b = 128 + 0{,}564(B - Y)$ với $B$, $Y$ từ 0 đến 255. Hàm `cv2.cvtColor` của OpenCV với `COLOR_RGB2YCrCb` trả về ba kênh theo thứ tự **Y, Cr, Cb**, ngược với tên mô hình; đọc nhầm thứ tự là đổi chỗ hai kênh màu.
+
+## Chuyển đổi giữa các mô hình
+
+Mọi mô hình trong chương này đều đổi được qua lại với RGB, mỗi điểm ảnh một lần, không cần nhìn điểm lân cận:
+
+| Mô hình | Từ RGB | Về RGB | Loại phép đổi |
+|---|---|---|---|
+| CMY | (5.1) | (5.1) | tuyến tính, cộng hằng số |
+| HSI | (5.2)-(5.4) | (5.5)-(5.8), (5.12) | phi tuyến |
+| YCbCr | (5.15) | (5.16) | tuyến tính |
+
+Muốn đổi giữa hai mô hình không phải RGB, ví dụ HSI sang YCbCr, cứ đi qua RGB. Bài [CMY và CMYK](/#/lesson/xla-34) và bài [Mô hình HSI](/#/lesson/xla-35) có chi tiết của hai dòng đầu.
+
+Cột cuối quan trọng hơn vẻ ngoài của nó. Với phép đổi tuyến tính, lấy trung bình rồi đổi hay đổi rồi lấy trung bình cho cùng kết quả. Vì thế làm mờ trên YCbCr hay CMY tương đương làm mờ trên RGB. Với HSI thì không:
+
+```snippet
+linear
+```
+
+```output
+YCbCr của màu trung bình:
+   (0.3682, 0.0744, 0.1297)
+trung bình hai YCbCr:
+   (0.3682, 0.0744, 0.1297)
+HSI của hai màu: (6.59, 0.75, 0.40)
+  và (232.41, 0.57, 0.47)
+HSI của màu trung bình:
+   (308.95, 0.42, 0.43)
+trung bình hai HSI:
+   (119.50, 0.66, 0.43)
+```
+
+Trộn một màu đỏ ($H \approx 7°$) với một màu lam ($H \approx 232°$) cho màu tím đỏ, $H \approx 309°$. Lấy trung bình hai con số $H$ lại ra $119{,}5°$, một màu lục không có mặt trong cả hai màu gốc. Đó là vì $H$ là một góc: đi vòng qua 0°, đỏ và lam chỉ cách nhau khoảng 134°.
+
+Thêm một chi tiết khi làm với ảnh 8 bit: mỗi lần đổi đều phải làm tròn, nên đổi đi rồi đổi về không phải lúc nào cũng trả đúng ảnh cũ.
+
+```output
+8 bit đi rồi về: 67.2% điểm đổi
+  lệch tối đa 1 mức
+```
+
+Lệch một mức thì mắt không thấy, nhưng nếu cần ảnh y hệt, như khi kiểm tra một thuật toán nén không mất thông tin, hãy nhớ điều này.
 
 ## Thử đổi hệ màu
 
-Kéo các thanh R, G, B hoặc bấm một màu mẫu, xem bốn cách ghi cùng lúc. Phần dưới tách một bảng màu thành ba kênh; mỗi kênh hiện như một ảnh xám.
+Kéo các thanh R, G, B hoặc bấm một màu mẫu để xem bốn cách ghi cùng một màu. Chế độ Y, Cb, Cr ở phần dưới tách một bảng màu thành ba kênh.
 
 ```sim
 color-space
 ```
 
-Để ý ở chế độ H, S, I: kênh $H$ thay đổi theo chiều ngang (theo màu), kênh $S$ thay đổi theo chiều dọc. Kênh $I$ có các sọc ở phía trên: tại cột vàng, lục lam và đỏ tươi có hai kênh RGB cùng lớn nên trung bình cao hơn tại cột đỏ, lục, lam; xuống dưới, màu nhạt dần thành xám và các sọc biến mất. Ở chế độ Y, Cb, Cr: kênh $Y$ trông như ảnh xám bình thường của bảng màu, vàng sáng hơn hẳn lam dù cả hai đều là màu thuần.
+Ở chế độ Y, Cb, Cr, kênh $Y$ trông như ảnh xám bình thường của bảng màu: vàng sáng hơn hẳn lam dù cả hai là màu thuần. Kênh $C_b$ sáng nhất ở cột lam, $C_r$ sáng nhất ở cột đỏ; xuống dưới, màu nhạt dần nên cả hai kênh về mức giữa.
 
-## Xử lý ảnh màu
+## Tự kiểm tra
 
-Giáo trình tóm tắt các hướng xử lý chính ở mục 5.3 (tr.163-172):
+Đáp án được kiểm bằng file ví dụ của bài (snippet `exercise`).
 
-- **Chọn hệ màu cho phù hợp với phép xử lý** (tr.163-165). Mỗi điểm ảnh màu là một vectơ ba thành phần, phép xử lý là một hàm biến vectơ này thành vectơ khác. Ví dụ giảm độ sáng $g = k f$ với $0 < k < 1$: trong HSI chỉ cần nhân kênh $I$ với $k$ (5.24), trong RGB phải nhân cả ba kênh (5.25).
-- **Bù màu** (tr.166): thay mỗi màu bằng màu đối diện trên vòng tròn màu, tương tự ảnh âm tính cho ảnh xám.
-- **Tách ngưỡng màu** (tr.167): chọn một màu đặc trưng của vật, ví dụ đỏ của lá cờ, rồi đưa mọi màu nằm ngoài một vùng quanh màu đó về một giá trị cố định.
-- **Làm mịn ảnh màu** (tr.169): làm mịn từng kênh RGB, hoặc chỉ làm mịn kênh $I$ của HSI để giữ nguyên màu.
-- **Ảnh màu giả** (*pseudocolor*, tr.171): tô màu cho ảnh vốn không có màu thật, ví dụ ảnh vệ tinh đa phổ hay ảnh nhiệt, để mắt phân biệt các vùng dễ hơn.
+**Câu 1.** Tính $Y$, $C_b$, $C_r$ của lam thuần $(0, 0, 1)$ theo (5.17).
 
-## Tự làm trên giấy
-
-Các đáp án được kiểm tra bằng file ví dụ của bài.
-
-**Bài 1** (bài tập 5.4, tr.174). Chuyển tám màu cơ bản sang CMY và HSI.
+> [!hint] Gợi ý
+> $Y$ chỉ còn số hạng của lam. Sau đó $B - Y$ và $R - Y$.
 
 > [!solution] Lời giải
-> CMY là $1 - $ RGB. HSI tính theo (5.2)-(5.4); với đen và trắng, $H$ không xác định (mẫu số của $\theta$ bằng 0), với đen thì $S$ cũng không xác định ($R + G + B = 0$), bảng dưới quy ước các giá trị đó bằng 0.
+> $Y = 0{,}114$. $C_b = 0{,}564 \cdot (1 - 0{,}114) = 0{,}5$, đúng giá trị lớn nhất mà hệ số $0{,}5/(1 - k_b)$ được chọn để đạt. $C_r = 0{,}713 \cdot (0 - 0{,}114) \approx -0{,}081$.
 >
-> | Màu | CMY | H | S | I |
-> |---|---|---|---|---|
-> | Black | (1, 1, 1) | 0° | 0 | 0 |
-> | White | (0, 0, 0) | 0° | 0 | 1 |
-> | Red | (0, 1, 1) | 0° | 1 | 1/3 |
-> | Green | (1, 0, 1) | 120° | 1 | 1/3 |
-> | Blue | (1, 1, 0) | 240° | 1 | 1/3 |
-> | Yellow | (0, 0, 1) | 60° | 1 | 2/3 |
-> | Cyan | (1, 0, 0) | 180° | 1 | 2/3 |
-> | Magenta | (0, 1, 0) | 300° | 1 | 2/3 |
->
-> Ví dụ với Yellow $(1, 1, 0)$: tử số $\tfrac{1}{2}(0 + 1) = 0{,}5$, mẫu số $\sqrt{0 + 1 \cdot 1} = 1$, $\theta = 60°$, $B \le G$ nên $H = 60°$. $S = 1 - 3 \cdot 0/2 = 1$, $I = 2/3$.
+> ```output
+> câu 1: (0.1140, 0.5000, -0.0813)
+> ```
 
-**Bài 2** (bài tập 5.2, tr.173). Theo ba đồ thị trong đề, ở cột giữa ảnh, cường độ đỏ là 0,5, lục là 1, lam là 0,5. Cột đó có màu gì?
+**Câu 2.** Màu xám $(0{,}5;\ 0{,}5;\ 0{,}5)$ có $C_b$, $C_r$ bằng bao nhiêu? Vì sao điều này đúng với mọi màu xám?
 
 > [!solution] Lời giải
-> $(R, G, B) = (0{,}5;\ 1;\ 0{,}5)$: lục nhạt. Đổi sang HSI cho $H = 120°$ (lục), $S = 0{,}25$ (khá nhạt), $I \approx 0{,}667$.
-
-**Bài 3** (bài tập 5.3, tr.174). Viết công thức RGB sang YCbCr dạng ma trận.
-
-> [!solution] Lời giải
-> Thay $Y$ vào $C_b$, $C_r$ rồi gom hệ số theo $R$, $G$, $B$. Ví dụ hệ số của $R$ trong $C_b$ là $0{,}564 \cdot (-0{,}299) \approx -0{,}1687$.
+> $Y = 0{,}5 \cdot (k_r + k_g + k_b) = 0{,}5$, nên $B - Y = R - Y = 0$: cả hai kênh màu bằng 0. Với mọi xám $R = G = B = t$, ta có $Y = t$ vì tổng trọng số bằng 1, nên hai hiệu luôn bằng 0. Ảnh xám đổi sang YCbCr chỉ còn kênh $Y$.
 >
-> $$\begin{bmatrix} Y\\ C_b\\ C_r \end{bmatrix} = \begin{bmatrix} 0{,}299 & 0{,}587 & 0{,}114\\ -0{,}1687 & -0{,}3313 & 0{,}5\\ 0{,}5 & -0{,}4187 & -0{,}0813 \end{bmatrix} \begin{bmatrix} R\\ G\\ B \end{bmatrix}$$
->
-> Mỗi hàng của hai kênh màu có tổng bằng 0: màu xám ($R = G = B$) cho $C_b = C_r = 0$.
+> ```output
+> câu 2: (0.5000, 0.0000, 0.0000)
+> ```
 
-**Bài 4** (bài tập 5.5, tr.174). Ảnh gồm bốn ô vuông: lục và đỏ ở hàng trên, lam và lục ở hàng dưới. Chuyển sang HSI, làm mờ riêng kênh $H$ bằng cửa sổ trung bình 20 × 20, rồi chuyển về RGB. Kết quả trông thế nào? Nếu làm mờ kênh $S$ thì sao?
+**Câu 3.** Đổi $(Y, C_b, C_r) = (0{,}5;\ 0{,}1;\ -0{,}1)$ về RGB theo (5.18), dùng hệ số đúng 0,344.
+
+> [!hint] Gợi ý
+> $R$ chỉ cần $C_r$, $B$ chỉ cần $C_b$, $G$ cần cả hai.
 
 > [!solution] Lời giải
-> Bên trong mỗi ô, $H$ không đổi nên màu giữ nguyên. Ở biên giữa hai ô, cửa sổ lấy trung bình hai độ màu. Biên lục ($120°$) với đỏ ($0°$) cho $60°$, đổi về RGB được $(0{,}5;\ 0{,}5;\ 0)$, một dải **vàng**. Biên lục với lam ($240°$) cho $180°$, được $(0;\ 0{,}5;\ 0{,}5)$, một dải **lục lam**.
+> $R = 0{,}5 + 1{,}402 \cdot (-0{,}1) \approx 0{,}360$. $B = 0{,}5 + 1{,}772 \cdot 0{,}1 \approx 0{,}677$. $G = 0{,}5 - 0{,}344 \cdot 0{,}1 - 0{,}714 \cdot (-0{,}1) \approx 0{,}537$. Một màu lam lục nhạt.
 >
-> Ảnh không mờ đi theo nghĩa thông thường mà xuất hiện màu mới không có trong ảnh gốc. Nếu đỏ nằm cạnh lam, trung bình của $0°$ và $240°$ là $120°$, tức lục, một màu hoàn toàn sai: đỏ và lam thực ra cách nhau chỉ $120°$ nếu đi vòng qua $360°$. Đó là cái bẫy khi coi một góc như một số thường.
+> ```output
+> câu 3: (0.3598, 0.5370, 0.6772)
+> ```
+
+**Câu 4.** Chuẩn BT.709 cho truyền hình độ nét cao dùng $k_r = 0{,}2126$ và $k_b = 0{,}0722$. Tính $Y$, $C_b$, $C_r$ của màu $(0{,}2;\ 0{,}5;\ 0{,}6)$ theo (5.15) với bộ hệ số này.
+
+> [!hint] Gợi ý
+> $k_g = 1 - 0{,}2126 - 0{,}0722$. Hệ số của $C_b$ là $0{,}5/(1 - 0{,}0722)$.
+
+> [!solution] Lời giải
+> $k_g = 0{,}7152$, $Y = 0{,}2126 \cdot 0{,}2 + 0{,}7152 \cdot 0{,}5 + 0{,}0722 \cdot 0{,}6 \approx 0{,}4434$. $C_b = 0{,}5389 \cdot (0{,}6 - 0{,}4434) \approx 0{,}0844$. $C_r = 0{,}6350 \cdot (0{,}2 - 0{,}4434) \approx -0{,}1546$.
 >
-> Làm mờ $S$: cả bốn màu đều thuần, $S = 1$ ở mọi điểm, trung bình vẫn là 1, nên ảnh không thay đổi gì.
+> ```output
+> câu 4: (0.4434, 0.0844, -0.1546)
+> ```
+
+**Câu 5** (hỏi miệng). Một bạn làm mờ ảnh màu bằng cách đổi sang HSI, lấy trung bình cửa sổ $3 \times 3$ trên cả ba kênh, rồi đổi về. Ở biên giữa vùng đỏ và vùng tím, ảnh xuất hiện một viền lục. Vì sao? Nên làm mờ thế nào?
+
+> [!solution] Lời giải
+> Kênh $H$ là góc. Trung bình của các góc gần 0° và gần 300° tính như số thường rơi vào khoảng 150°, vùng lục lam và lục, trong khi đi vòng qua 0° thì hai màu rất gần nhau. Nên làm mờ trên RGB hoặc YCbCr, vì phép đổi tuyến tính cho cùng kết quả dù làm mờ trước hay sau khi đổi; hoặc nếu muốn giữ màu thì chỉ làm mờ kênh $I$.
+
+> [!sources]
+> - Lê Thanh Hà, Giáo trình Xử lý ảnh: mục 5.2.4, tr.161-162, công thức (5.13)-(5.18).
+> - Hệ số BT.601 theo giáo trình; hệ số ở câu 4 theo khuyến nghị ITU-R BT.709 cho truyền hình độ nét cao.
+> - OpenCV, `cv2.cvtColor` với `COLOR_RGB2YCrCb`.
+> - Ảnh phi hành gia: NASA, phạm vi công cộng (xem `public/images/xla/samples/LICENSES.md`).

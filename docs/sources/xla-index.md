@@ -104,6 +104,7 @@
 57. Tr.151: ngay sau khi gọi nón 2% là nón "xanh lục" (theo tr.152 là nón lam), câu kế tiếp dùng "xanh lục" cho dải 540-550 nm (màu lục) và nói chỉ nón "xanh lục" phản ứng. Theo chính tr.152, phổ của nón đỏ và nón lục chồng lấn nhiều, nên ở dải này nón đỏ cũng phản ứng đáng kể. Bài xla-33 ghi chú, xem thêm điểm 28.
 58. Tr.159: sau khi trừ H đi 120° (5.8) hoặc 240° (5.12), sách bảo tính R, G, B theo nguyên (5.5)-(5.7) của cung đầu; làm đúng từng chữ thì ba kênh bị hoán vị. Phải xoay vai trò các kênh (cung hai: R nhỏ nhất, G có cos; cung ba: G nhỏ nhất, B có cos). Số công thức nhảy từ (5.8) sang (5.12); cung ba ghi "H ≤ 360°". Bài xla-35 trình bày bảng xoay kênh và ghi chú.
 59. Tr.160: Hình 5.5 được chú thích là công cụ chọn màu theo HSI, nhưng ảnh chụp là thẻ HSL (Lightness = (max + min)/2, khác I của (5.4)). Cùng trang viết "HIS" thay cho HSI. Bài xla-35 ghi chú.
+60. Tr.162: câu dẫn ngay trước (5.17) nói thay hệ số vào công thức 5.14 và 5.15; công thức được thay thực ra là 5.15 và 5.16. Bài xla-10 ghi chú cùng chỗ với điểm 18.
 
 ## Ma trận bài tập đã kiểm chứng
 
@@ -126,7 +127,7 @@ Thứ tự trên trang môn học theo thứ tự chương của sách.
 | xla-07 | Lọc nhiễu và khôi phục ảnh | 90-97, 113-136 |
 | xla-08 | Lọc thông thấp, thông cao trong miền tần số | 98-106, 137-139, 188-193 |
 | xla-09 | Hàm suy giảm, lọc ngược và lọc Wiener | 140-147 |
-| xla-10 | Ảnh màu và xử lý màu | 151-175 |
+| xla-10 | YCbCr và chuyển đổi giữa các mô hình | 161-162 |
 | xla-11 | Tách cạnh | 178-187 |
 | xla-12 | Phân vùng ảnh | 194-198 |
 | xla-13 | Nén ảnh: entropy, Huffman, mã số học, loạt dài, dự đoán | 201-217 |

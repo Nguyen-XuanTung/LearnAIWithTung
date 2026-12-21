@@ -1653,6 +1653,24 @@ def c5_hsi() -> None:
     save("c5-hsi-mask-r", dim(ns["by_red"]), share=round(float(ns["by_red"].mean()), 4))
 
 
+@group("c5")
+def c5_ycbcr() -> None:
+    """Figures for xla-10 (5.2.4, tr.161-162): the Y, Cb, Cr channels and chroma subsampling."""
+    ns = example_namespace("xla-10")
+    a, ycc = ns["astro"], ns["img_ycc"]
+    save("c5-ycc-rgb", a * 255)
+    save("c5-ycc-y", ycc[..., 0] * 255)
+    save("c5-ycc-cb", 128 + ycc[..., 1] * 255)  # 0 is mid gray, as in the colour-space sim
+    save("c5-ycc-cr", 128 + ycc[..., 2] * 255)
+    top, left, n = 96, 8, 96
+    crop = lambda img: upscale(to_u8(np.clip(img, 0, 1)[top:top + n, left:left + n] * 255), 3)
+    ycc_sub, rgb_sub = ns["results"][4]
+    save("c5-ycc-crop", crop(a))
+    save("c5-ycc-sub4", crop(ycc_sub), rmse=round(ns["rmse255"](ycc_sub, a), 2))
+    save("c5-rgb-sub4", crop(rgb_sub), rmse=round(ns["rmse255"](rgb_sub, a), 2))
+    save("c5-ycc-where", draw_box(to_u8(a * 255), top, left, n, n, color=BLUE, width=3))
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""
