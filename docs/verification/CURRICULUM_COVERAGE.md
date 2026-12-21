@@ -30,6 +30,7 @@ image-processing | xla-22 | Core | xla-lth, opencv-docs | PASS | PASS | PASS | P
 image-processing | xla-23 | Core | xla-lth, scipy-docs, opencv-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
 image-processing | xla-24 | Core | xla-lth, opencv-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
 image-processing | xla-50 | Optional | xla-lth, numpy-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
+image-processing | xla-25 | Core | xla-lth, numpy-docs, scipy-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
 python-practical | fnd-01 | Core | numpy-docs, islp | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-02 | Core | numpy-docs, d2l | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-03 | Core | pandas-docs, polars-docs | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED

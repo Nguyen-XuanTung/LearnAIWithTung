@@ -83,6 +83,8 @@
 36. Tr.242: hai tiểu mục đánh số "4.1.5.4 Tính chất xoay" và "4.1.5.5 Tính tuần hoàn", theo mạch phụ lục là A.1.5.4 và A.1.5.5. Tr.244 viết "từ (4.33) ta có W_K^ux = W_2K^2ux"; đẳng thức này suy từ định nghĩa (A.42). Bài xla-50 ghi chú.
 37. Tr.243-244 (A.43)-(A.48): phần FFT đặt hệ số 1/M (viết 1/2K, 1/K) vào biến đổi xuôi, khác (A.10) ở tr.237 không có hệ số này. Cùng chuyện với điểm 17. Bài xla-50 viết công thức FFT theo quy ước (A.10).
 38. Tr.84-85 (3.32)-(3.36): với DFT, tích chập trong (3.33) là tích chập vòng (chỉ số x - m tính theo mod M); muốn tích chập thường phải đệm ảnh. Bản rời rạc của (3.35) theo quy ước (A.15)-(A.16) cần thêm hệ số 1/MN. Sách không nói hai điều này. Bài xla-06 kiểm chứng bằng ví dụ chạy được.
+39. Tr.85, BT 3.3: mục 3.3 chỉ định nghĩa xói mòn và mở rộng cho ảnh nhị phân, nhưng ma trận I có các mức 1 tới 7. Đề không nói làm trên ảnh xám (nhỏ nhất, lớn nhất trong cửa sổ) hay phải chọn ngưỡng trước. Bài xla-25 trình bày cả hai cách.
+40. Tr.86-87, BT 3.9: thừa số viết $e^{-i(au+bv)}$, không có 2π/M. Ảnh chỉ dời đúng x0 hàng khi a = 2πx0/M theo (A.27); với a, b bất kỳ kết quả có phần ảo. Bài xla-25 hiểu đề theo (A.27) và nói rõ cách hiểu.
 
 ## Ma trận bài tập đã kiểm chứng
 

@@ -1043,6 +1043,23 @@ def c3_frequency() -> None:
         save(f"c3-freq-wrap-{name}", np.fft.ifft2(np.fft.fft2(P) * np.fft.fft2(kp)).real[k:-k, k:-k])
 
 
+@group("c3")
+def c3_exercises() -> None:
+    """Own versions of the figures in BT 3.7 and 3.9 (tr.86-87), and H for BT 3.10."""
+    cam = load_gray("camera")
+    M, N = cam.shape
+    F = np.fft.fft2(cam)
+    save("c3-bt-conj", np.fft.ifft2(np.conj(F)).real)
+    a, b = 60, 90
+    U, V = np.mgrid[0:M, 0:N]
+    save("c3-bt-shift", np.fft.ifft2(F * np.exp(-2j * np.pi * (U * a / M + V * b / N))).real, a=a, b=b)
+    S = 64
+    u, v = np.mgrid[0:S, 0:S] - S // 2  # centred frequencies, as after (-1)^(x+y)
+    cu, cv = np.cos(2 * np.pi * u / S), np.cos(2 * np.pi * v / S)
+    for name, H in [("cross", (cu + cv) / 2), ("diag", cu * cv)]:
+        save(f"c3-bt-H-{name}", upscale(to_u8((H + 1) * 127.5), 3), n=S, scale="-1 đen, 0 xám, 1 trắng")
+
+
 # ---------------------------------------------------------------- main
 
 
