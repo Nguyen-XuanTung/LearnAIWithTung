@@ -2035,6 +2035,26 @@ def c6_exercises() -> None:
     save_plot("c6-bt-rect-hist", draw_hist, ticks=[0, 2, 4, 6], figsize=(4.6, 2.6))
 
 
+@group("c7")
+def c7_redundancy() -> None:
+    """Figures for xla-43 (7.1-7.1.3, tr.201-207): the three kinds of redundancy on the camera image."""
+    ns = example_namespace("xla-43")
+    cam, d, rq = ns["cam"], ns["d"], ns["requantize"]
+    vals = np.arange(-60, 61)
+    frac = np.array([(d == v).mean() for v in vals])
+
+    def draw_diff(ax) -> None:
+        ax.bar(vals, frac, color=DATA1, width=1.0)
+        ax.set_xlim(-60, 60)
+        ax.set_xlabel("hiệu hai điểm kề nhau theo hàng")
+
+    save_plot("c7-rd-diff", draw_diff, ticks=[0, 0.1, 0.2, 0.3], figsize=(4.6, 2.6))
+    save("c7-rd-cam", cam)
+    save("c7-rd-diffimg", signed_view(d.astype(float), 2.0), gain=2.0)
+    for bits in (5, 3):
+        save(f"c7-rd-q{bits}", rq(cam, bits).astype(np.uint8), bits=bits)
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""
