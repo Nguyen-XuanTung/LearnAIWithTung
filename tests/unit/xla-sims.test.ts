@@ -273,7 +273,7 @@ describe('phân vùng bằng ngưỡng (xla-12) khớp numpy', () => {
   });
 });
 
-describe('mã Huffman và mã số học (xla-13) khớp file ví dụ', () => {
+describe('mã Huffman và mã số học (xla-45, xla-46) khớp file ví dụ', () => {
   it('mã, entropy, khoảng mã chính xác và mã nhị phân của sáu chuỗi', () => {
     for (const [text, ref] of Object.entries(fixture.coding)) {
       const items = countSymbols(text);

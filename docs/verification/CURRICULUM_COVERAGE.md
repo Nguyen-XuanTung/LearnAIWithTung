@@ -14,7 +14,7 @@ image-processing | xla-09 | Core | xla-lth, numpy-docs | PASS | PASS | PASS | PE
 image-processing | xla-10 | Core | xla-lth, numpy-docs, opencv-docs | PASS | PASS | PASS | PENDING | 6 | 0 | VERIFIED
 image-processing | xla-11 | Core | xla-lth, opencv-docs | PASS | PASS | PASS | PENDING | 7 | 0 | VERIFIED
 image-processing | xla-12 | Core | xla-lth, scipy-docs | PASS | PASS | PASS | PENDING | 7 | 0 | VERIFIED
-image-processing | xla-13 | Core | xla-lth | PASS | PASS | PASS | PENDING | 8 | 0 | VERIFIED
+image-processing | xla-13 | Core | xla-lth, numpy-docs | PASS | PASS | PASS | PENDING | 8 | 0 | VERIFIED
 image-processing | xla-14 | Core | xla-lth | PASS | PASS | PASS | PENDING | 7 | 0 | VERIFIED
 image-processing | xla-21 | Core | xla-lth, opencv-docs, scipy-docs, pytorch-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
 image-processing | xla-26 | Core | xla-lth, opencv-docs, scipy-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
@@ -43,10 +43,10 @@ image-processing | xla-36 | Core | xla-lth, numpy-docs, scipy-docs | PASS | PASS
 image-processing | xla-37 | Core | xla-lth, numpy-docs, scipy-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
 image-processing | xla-38 | Core | xla-lth, opencv-docs, numpy-docs, scipy-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
 image-processing | xla-42 | Core | xla-lth, numpy-docs, scipy-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
-image-processing | xla-43 | Core | xla-lth, numpy-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
-image-processing | xla-44 | Core | xla-lth, opencv-docs, numpy-docs | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
-image-processing | xla-45 | Core | xla-lth | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
-image-processing | xla-46 | Core | xla-lth | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
+image-processing | xla-43 | Core | xla-lth, numpy-docs | PASS | PASS | PASS | PENDING | 1 | 0 | VERIFIED
+image-processing | xla-44 | Core | xla-lth, opencv-docs, numpy-docs | PASS | PASS | PASS | PENDING | 2 | 0 | VERIFIED
+image-processing | xla-45 | Core | xla-lth | PASS | PASS | PASS | PENDING | 2 | 0 | VERIFIED
+image-processing | xla-46 | Core | xla-lth | PASS | PASS | PASS | PENDING | 1 | 0 | VERIFIED
 python-practical | fnd-01 | Core | numpy-docs, islp | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-02 | Core | numpy-docs, d2l | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-03 | Core | pandas-docs, polars-docs | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED

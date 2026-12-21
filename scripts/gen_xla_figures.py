@@ -2173,6 +2173,30 @@ def c7_arith() -> None:
     save("c7-ar-cab", np.asarray(Image.open(buf).convert("RGB")), text="cab")
 
 
+@group("c7")
+def c7_rle_predict() -> None:
+    """Figures for xla-13 (7.2.3-7.2.4, tr.214-218): runs of a binary image and prediction error images."""
+    ns = example_namespace("xla-13")
+    bw, zero_runs, one_runs = ns["bw"], ns["zero_runs"], ns["one_runs"]
+    save("c7-rp-bin", (255 * bw).astype(np.uint8), threshold=100)
+    lengths = np.arange(1, 61)
+    f0 = np.array([zero_runs.count(int(v)) for v in lengths]) / len(zero_runs)
+    f1 = np.array([one_runs.count(int(v)) for v in lengths]) / len(one_runs)
+
+    def draw_runs(ax) -> None:
+        ax.plot(lengths, f0, color=DATA1, marker="o", ms=3.2, lw=1.0, label="loạt 0, điểm tối")
+        ax.plot(lengths, f1, color=DATA2, marker="s", ms=3.2, lw=1.0, label="loạt 1, điểm sáng")
+        ax.set_xlim(0, 60)
+        ax.set_xlabel("độ dài loạt")
+        ax.legend(frameon=False, fontsize=8.5)
+
+    save_plot("c7-rp-runs", draw_runs, ticks=[0, 0.05, 0.1, 0.15, 0.2], figsize=(4.6, 2.6))
+    e1, errors = ns["e1"], ns["errors"]
+    save("c7-rp-ea", signed_view(e1[:, 1:].astype(float), 2.0), gain=2.0)
+    save("c7-rp-ec", signed_view(errors["X^ = C"][1:, :].astype(float), 2.0), gain=2.0)
+    save("c7-rp-eac", signed_view(errors["X^ = (A + C)/2"][1:, 1:].astype(float), 2.0), gain=2.0)
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""

@@ -698,7 +698,7 @@ export function smoothMean5(img: GrayImage): GrayImage {
   return mapPixels(applyWindow(img, k, 'replicate'), toByte);
 }
 
-/* ---------- xla-13: entropy, Huffman and arithmetic coding ---------- */
+/* ---------- xla-45 and xla-46: entropy, Huffman and arithmetic coding ---------- */
 
 export interface SymbolCount {
   symbol: string;
@@ -721,7 +721,7 @@ export function entropyBits(weights: number[]): number {
 /**
  * Huffman code. Symbols are listed by decreasing count (ties keep their order); the two smallest
  * nodes are merged until one is left. The node taken first gets bit 1, the second bit 0; between
- * equal weights the node later in the list is taken first. Same rule as examples/image-processing/xla-13.py.
+ * equal weights the node later in the list is taken first. Same rule as examples/image-processing/xla-45.py.
  */
 export function huffmanCodes(items: SymbolCount[]): Map<string, string> {
   const order = [...items].sort((a, b) => b.count - a.count);

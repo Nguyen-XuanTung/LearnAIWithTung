@@ -318,16 +318,25 @@ def segment_section() -> dict:
 
 
 def coding_section() -> dict:
-    """Huffman and arithmetic coding, using the functions of examples/image-processing/xla-13.py."""
+    """Huffman and arithmetic coding, using the functions of examples/image-processing/xla-45.py
+    (entropy, huffman) and xla-46.py (arithmetic, binary_code)."""
+    import contextlib
     import importlib.util
+    import io
     from collections import Counter
     from fractions import Fraction
+    from types import SimpleNamespace
 
-    spec = importlib.util.spec_from_file_location("xla13", ROOT / "examples/image-processing/xla-13.py")
-    import contextlib, io
-    mod = importlib.util.module_from_spec(spec)
-    with contextlib.redirect_stdout(io.StringIO()):
-        spec.loader.exec_module(mod)
+    def load(lesson: str):
+        spec = importlib.util.spec_from_file_location(lesson.replace("-", ""), ROOT / f"examples/image-processing/{lesson}.py")
+        module = importlib.util.module_from_spec(spec)
+        with contextlib.redirect_stdout(io.StringIO()):
+            spec.loader.exec_module(module)
+        return module
+
+    huff, arith = load("xla-45"), load("xla-46")
+    mod = SimpleNamespace(entropy=huff.entropy, huffman=huff.huffman,
+                          arithmetic=arith.arithmetic, binary_code=arith.binary_code)
     out = {}
     for text in ("aaabbab", "bca", "abracadabra", "xu ly anh so", "mississippi river", "a", "aaaaaaab", "aaaaaaaaaaaaaaab", "aaaaaaaa"):
         counts = Counter(text)
