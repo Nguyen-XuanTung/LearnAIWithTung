@@ -105,6 +105,10 @@
 58. Tr.159: sau khi trừ H đi 120° (5.8) hoặc 240° (5.12), sách bảo tính R, G, B theo nguyên (5.5)-(5.7) của cung đầu; làm đúng từng chữ thì ba kênh bị hoán vị. Phải xoay vai trò các kênh (cung hai: R nhỏ nhất, G có cos; cung ba: G nhỏ nhất, B có cos). Số công thức nhảy từ (5.8) sang (5.12); cung ba ghi "H ≤ 360°". Bài xla-35 trình bày bảng xoay kênh và ghi chú.
 59. Tr.160: Hình 5.5 được chú thích là công cụ chọn màu theo HSI, nhưng ảnh chụp là thẻ HSL (Lightness = (max + min)/2, khác I của (5.4)). Cùng trang viết "HIS" thay cho HSI. Bài xla-35 ghi chú.
 60. Tr.162: câu dẫn ngay trước (5.17) nói thay hệ số vào công thức 5.14 và 5.15; công thức được thay thực ra là 5.15 và 5.16. Bài xla-10 ghi chú cùng chỗ với điểm 18.
+61. Tr.165-169: các số 5.23 đến 5.26 mỗi số dùng cho hai công thức, một lần cho phép đổi cường độ ở tr.165-166, một lần cho tách ngưỡng màu và làm mịn ở tr.168-169. Bài xla-36 trích kèm trang.
+62. Tr.166, công thức 5.26: áp s_i = k r_i + (1 - k) cho cả bốn thành phần CMYK. Dạng này đúng cho CMY; với CMYK tách theo K = min(C, M, Y), chỉ K cần đổi, đổi cả bốn làm ảnh tối đi k^2 lần. Bài xla-36 kiểm bằng số và đề nghị hỏi giảng viên.
+63. Tr.168, công thức 5.23: điều kiện loại màu viết "với mọi j"; đúng cho hình hộp phải là "với một j nào đó". Đọc theo chữ, hộp W = 0,5 trên ảnh mẫu không loại điểm nào. Nhánh còn lại của 5.23 và 5.24 ghi r_j, cần đọc là r_i.
+64. Tr.169-170: công thức 5.25 dùng (x, y) vừa làm biến chạy trong tổng vừa làm điểm đang xét. Tr.170 nhắc "Hình 5.19 (trái trên)", theo mạch văn là Hình 5.10.
 
 ## Ma trận bài tập đã kiểm chứng
 

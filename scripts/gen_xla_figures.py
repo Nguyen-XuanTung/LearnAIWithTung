@@ -1671,6 +1671,59 @@ def c5_ycbcr() -> None:
     save("c5-ycc-where", draw_box(to_u8(a * 255), top, left, n, n, color=BLUE, width=3))
 
 
+@group("c5")
+def c5_processing() -> None:
+    """Figures for xla-36 (5.3.1-5.3.4, tr.163-170): intensity change, complements, colour slicing, smoothing."""
+    ns = example_namespace("xla-36")
+    a = ns["astro"]
+    save("c5-pr-orig", a * 255)
+    save("c5-pr-dark", ns["dark_rgb"] * 255)
+    k = ns["k"]
+    c4 = ns["cmy_to_cmyk"](1 - a)
+    save("c5-pr-dark-k2", ns["cmyk_to_rgb"](k * c4 + (1 - k)) * 255)
+
+    size, r_out, r_in = 300, 140, 92
+    yy, xx = np.mgrid[0:size, 0:size] - size / 2
+    ang = np.degrees(np.arctan2(-yy, xx)) % 360  # counterclockwise from Red at 3 o'clock, as in Hình 5.4
+    rad = np.hypot(xx, yy)
+    pure = ns["hsi_to_rgb"](np.stack([ang, np.ones_like(ang), np.full_like(ang, 1 / 3)], -1))
+    pure = pure / pure.max(-1, keepdims=True)
+    wheel = np.where(((rad <= r_out) & (rad >= r_in))[..., None], pure, 1.0) * 255
+    pil = Image.fromarray(to_u8(wheel))
+    d = ImageDraw.Draw(pil)
+    for deg, name in ((0, "Red"), (60, "Yellow"), (120, "Green"), (180, "Cyan"), (240, "Blue"), (300, "Magenta")):
+        t_ = np.radians(deg)
+        d.text((size / 2 + 62 * np.cos(t_), size / 2 - 62 * np.sin(t_)), name, font=font(15), fill=(20, 20, 20), anchor="mm")
+    t_ = np.radians(19.1)
+    p1 = (size / 2 + 116 * np.cos(t_), size / 2 - 116 * np.sin(t_))
+    p2 = (size / 2 - 116 * np.cos(t_), size / 2 + 116 * np.sin(t_))
+    d.line([p1, p2], fill=(40, 40, 40), width=2)
+    for px, py in (p1, p2):
+        d.ellipse([px - 6, py - 6, px + 6, py + 6], outline=(20, 20, 20), width=2)
+    save("c5-pr-wheel", np.asarray(pil))
+    save("c5-pr-cat", ns["cat"] * 255)
+    save("c5-pr-cat-comp", ns["cat_comp"] * 255)
+
+    names = {"cầu R0 = 0,15": "c5-pr-sphere15", "cầu R0 = 0,25": "c5-pr-sphere25",
+             "hộp W = 0,30": "c5-pr-box30", "hộp W = 0,50": "c5-pr-box50"}
+    for key, name in names.items():
+        save(name, ns["slices"][key] * 255)
+    # The sample patch framed on the photo, with its mean colour as a swatch on the right.
+    framed = draw_box(to_u8(a * 255), 250, 50, 20, 20, color=BLUE, width=3)
+    h = framed.shape[0]
+    side = np.full((h, 120, 3), 255, np.uint8)
+    side[h // 2 - 50:h // 2 + 50, 16:116] = to_u8(ns["a"] * 255)
+    save("c5-pr-patch", np.concatenate([framed, side], axis=1))
+
+    srgb, si = ns["smooth_rgb"], ns["smooth_i"]
+    save("c5-pr-sm-rgb", srgb * 255)
+    save("c5-pr-sm-i", si * 255)
+    save("c5-pr-sm-diff", 255 - np.clip(np.abs(srgb - si).max(-1) * 255 * 4, 0, 255))
+    top, left, n = 96, 8, 96
+    save("c5-pr-sm-rgb-crop", upscale(to_u8(srgb[top:top + n, left:left + n] * 255), 3))
+    save("c5-pr-sm-i-crop", upscale(to_u8(si[top:top + n, left:left + n] * 255), 3))
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""
@@ -1774,6 +1827,11 @@ def main(argv: list[str]) -> None:
             fn()
             print("done", g, fn.__name__)
     FIG.mkdir(parents=True, exist_ok=True)
+    # Entries merged from an earlier run may describe figures that are no longer drawn. Only image
+    # entries carry "size"; data-only entries such as pixel matrices have no file and stay.
+    for name in [n for n, v in META.items() if "size" in v
+                 and not any((FIG / f"{n}.{ext}").exists() for ext in ("png", "jpg"))]:
+        del META[name]
     meta_path.write_text(json.dumps(dict(sorted(META.items())), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     total = sum(p.stat().st_size for p in FIG.glob("*.*"))
     print(f"{len(list(FIG.glob('*.png')))} png, {len(list(FIG.glob('*.jpg')))} jpg, {total / 1e6:.2f} MB")
