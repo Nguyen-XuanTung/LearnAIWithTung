@@ -2127,6 +2127,52 @@ def c7_huffman() -> None:
     save("c7-hf-tree", np.asarray(Image.open(buf).convert("RGB")), counts=C)
 
 
+@group("c7")
+def c7_arith() -> None:
+    """Figure for xla-46 (7.2.2, tr.212-214): the interval narrowing for 'cab', drawn like Hinh 7.3."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    ns = example_namespace("xla-46")
+    P, steps = ns["P"], ns["arithmetic"]("cab", ns["P"])
+    symbols = sorted(P)
+    fig, ax = plt.subplots(figsize=(4.6, 3.6), dpi=160)
+    low, high = 0.0, 1.0
+    rows = len(steps)
+    for r, (ch, lo, hi) in enumerate(steps):
+        y = rows - 1 - r
+        acc = 0.0
+        for s in symbols:
+            a, b = acc, acc + float(P[s])
+            chosen = s == ch
+            ax.add_patch(plt.Rectangle((a, y), b - a, 0.42, facecolor=DATA2 if chosen else "#eef2f8",
+                                       edgecolor=INK, lw=0.8))
+            ax.text((a + b) / 2, y + 0.21, s, ha="center", va="center", fontsize=12,
+                    color="white" if chosen else INK, fontweight="bold")
+            acc = b
+        for t in [0.0] + [float(sum(P[x] for x in symbols[: i + 1])) for i in range(len(symbols))]:
+            val = low + (high - low) * t
+            ax.text(t, y - 0.06, f"{val:.3g}".replace(".", ","), ha="center", va="top", fontsize=8.5)
+        a = float(sum(P[x] for x in symbols[: symbols.index(ch)]))
+        b = a + float(P[ch])
+        if r < rows - 1:
+            ax.plot([a, 0], [y, y - 0.58], color=DATA2, lw=0.9, ls="--")
+            ax.plot([b, 1], [y, y - 0.58], color=DATA2, lw=0.9, ls="--")
+        ax.text(-0.04, y + 0.21, f"đọc '{ch}'", ha="right", va="center", fontsize=10)
+        low, high = float(lo), float(hi)
+    ax.set_xlim(-0.3, 1.04)
+    ax.set_ylim(-0.4, rows - 0.4)
+    ax.axis("off")
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", facecolor="white")
+    plt.close(fig)
+    buf.seek(0)
+    save("c7-ar-cab", np.asarray(Image.open(buf).convert("RGB")), text="cab")
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""

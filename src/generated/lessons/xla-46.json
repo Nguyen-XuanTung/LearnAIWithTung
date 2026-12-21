@@ -1,0 +1,83 @@
+{
+  "id": "xla-46",
+  "slug": "ma-so-hoc",
+  "course": "image-processing",
+  "order": 44,
+  "title": "Mã số học",
+  "englishTitle": "Arithmetic Coding",
+  "difficulty": "beginner",
+  "estimatedMinutes": 7,
+  "prerequisites": [
+    "xla-45"
+  ],
+  "tags": [
+    "arithmetic-coding",
+    "entropy-coding",
+    "interval",
+    "compression"
+  ],
+  "sources": [
+    "xla-lth"
+  ],
+  "libraries": [],
+  "objectives": [
+    "Thu hẹp khoảng bằng tay cho một chuỗi ba ký hiệu và tính độ rộng khoảng cuối.",
+    "Chọn chuỗi bit ngắn nhất đại diện cho khoảng và giải mã ngược lại.",
+    "Giải thích vì sao mã số học thắng Huffman khi nguồn rất lệch.",
+    "Nêu cách báo kết thúc chuỗi và hai kỹ thuật cài đặt thực tế."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "lede": "Mã cả chuỗi thành một khoảng con của [0, 1) rồi gửi một số nằm trong khoảng: mã số học không phải làm tròn mỗi ký hiệu lên một số nguyên bit như Huffman.",
+  "pages": "212-214",
+  "section": "7.2.2",
+  "part": "Chương 7. Nén ảnh",
+  "format": "lecture",
+  "body": "Bài [Mã Huffman](/#/lesson/xla-45) dừng ở một điểm yếu: mỗi ký hiệu tốn một số nguyên bit, nên ký hiệu có $P = 0{,}9$ chỉ mang 0,152 bit thông tin vẫn tốn trọn 1 bit. Mã số học (*arithmetic coding*, tr.212) bỏ hẳn ý tưởng mỗi ký hiệu một từ mã. Nó mã **cả chuỗi** thành một khoảng con nhỏ của $[0, 1)$, rồi gửi đi một số nằm trong khoảng đó.\n\n## Thu hẹp khoảng\n\n1. Bắt đầu với khoảng $[0, 1)$, chia thành các đoạn có độ dài bằng xác suất của từng ký hiệu.\n2. Đọc một ký hiệu, thu khoảng về đúng đoạn của ký hiệu đó.\n3. Chia khoảng mới theo cùng tỉ lệ, đọc ký hiệu tiếp theo, lặp lại (tr.212-213).\n\n**Tính tay.** Mã chuỗi $cab$ với $P(a) = 0{,}5$, $P(b) = 0{,}3$, $P(c) = 0{,}2$. Ban đầu $a$ chiếm $[0;\\ 0{,}5)$, $b$ chiếm $[0{,}5;\\ 0{,}8)$, $c$ chiếm $[0{,}8;\\ 1)$.\n\n- Đọc $c$: khoảng thành $[0{,}8;\\ 1)$, rộng 0,2.\n- Đọc $a$: lấy nửa đầu của khoảng đó, $[0{,}8;\\ 0{,}9)$.\n- Đọc $b$: đoạn của $b$ bắt đầu sau 50% và kết thúc ở 80% khoảng hiện tại, tức $[0{,}8 + 0{,}5 \\cdot 0{,}1;\\ 0{,}8 + 0{,}8 \\cdot 0{,}1)$, là $[0{,}85;\\ 0{,}88)$.\n\n```output\nsau 'c': [0.8000, 1.0000)  rộng 0.2000\nsau 'a': [0.8000, 0.9000)  rộng 0.1000\nsau 'b': [0.8500, 0.8800)  rộng 0.0300\nlượng thông tin: 5.059 bit\n```\n\n```figure\n/images/xla/fig/c7-ar-cab.png | Ba lần thu hẹp khoảng khi mã chuỗi cab\ncaption: Đoạn tô cam ở mỗi hàng được kéo giãn thành cả hàng dưới. Số dưới mỗi vạch là giá trị thật trên trục từ 0 đến 1.\n```\n\nĐộ rộng khoảng cuối bằng tích các xác suất: $0{,}2 \\cdot 0{,}5 \\cdot 0{,}3 = 0{,}03$. Lấy $-\\log_2 0{,}03 \\approx 5{,}059$ bit, đúng bằng tổng lượng thông tin (7.5) của ba ký hiệu. Không ký hiệu nào phải tròn một số nguyên bit.\n\n```snippet\nencode\n```\n\n## Gửi đi một số\n\nBất kỳ số nào trong $[0{,}85;\\ 0{,}88)$ cũng đại diện cho chuỗi $cab$, chính xác hơn là cho mọi chuỗi bắt đầu bằng $cab$ (tr.213). Ta chọn số có ít chữ số nhị phân nhất mà an toàn:\n\n```output\nmã: 110111 (6 bit)\nmọi số bắt đầu bằng 0.110111:\n  từ 0.859375 tới 0.875\n```\n\nMọi số có phần nhị phân bắt đầu bằng $0{,}110111$ đều nằm trong $[0{,}859375;\\ 0{,}875)$, mà đoạn này nằm trọn trong $[0{,}85;\\ 0{,}88)$. Vì vậy bộ giải mã đọc thêm bit nào phía sau cũng không ra khỏi khoảng. Số bit cần dùng luôn nằm giữa lượng thông tin và lượng thông tin cộng 2: ở đây 6 bit cho 5,059 bit thông tin.\n\n```snippet\nbits\n```\n\n## Giải mã\n\nGiải mã làm ngược lại (tr.213): chia $[0, 1)$ như lúc mã, số nhận được nằm trong đoạn của ký hiệu nào thì ký hiệu đầu là ký hiệu đó; thu khoảng về đoạn đó, chia tiếp, lặp lại.\n\n```output\nnhận số 0.859375\n  nằm trong [0.8000, 1.0000) -> 'c'\n  nằm trong [0.8000, 0.9000) -> 'a'\n  nằm trong [0.8500, 0.8800) -> 'b'\n```\n\n```snippet\ndecode\n```\n\nBộ giải mã không tự biết khi nào dừng: số 0,859375 cũng nằm trong khoảng của $caba$, $cabaa$, và cứ thế. Giáo trình nêu hai cách (tr.214): bộ mã gửi kèm **độ dài chuỗi**, hoặc thêm một **ký hiệu kết thúc** đặc biệt, chẳng hạn EOS (*end of sequence*).\n\n> [!book] Đối chiếu giáo trình\n> Hình 7.3 ở tr.213 mã chuỗi $bca$ với $P(a) = 0{,}6$, $P(b) = 0{,}3$, $P(c) = 0{,}1$ và được khoảng cuối $[0{,}87;\\ 0{,}888)$, rồi giải số 0,875 ra lại $bca$. File ví dụ của bài cho đúng các số đó:\n>\n> ```output\n> sau 'b': [0.6, 0.9)\n> sau 'c': [0.87, 0.9)\n> sau 'a': [0.87, 0.888)\n> 0.875 giải ra: bca\n> ```\n\n```snippet\nbook\n```\n\n## Khi nguồn rất lệch\n\nĐiểm mạnh của mã số học lộ rõ khi một ký hiệu áp đảo. Nguồn hai ký hiệu $x$ và $y$ với $P(x) = 0{,}9$:\n\n```output\nchuỗi 20 ký hiệu, 19 x và 1 y\n  lượng thông tin 6.21 bit\n  mã số học 7 bit, Huffman 20 bit\n```\n\nHuffman với hai ký hiệu thì mỗi ký hiệu đúng 1 bit, 20 ký hiệu là 20 bit. Mã số học ghi cả chuỗi bằng 7 bit, sát lượng thông tin 6,21 bit. Chuỗi càng dài, phần thêm tối đa 2 bit càng không đáng kể, và số bit trung bình mỗi ký hiệu tiến sát entropy.\n\n```snippet\nskew\n```\n\n## Cài đặt thật\n\nMã trên dùng phân số chính xác, nhưng khoảng hẹp đi theo cấp số nhân: sau vài trăm ký hiệu, độ rộng nhỏ hơn mọi số thực máy tính biểu diễn được. Giáo trình nêu hai kỹ thuật (tr.214):\n\n- **Thay đổi tỉ lệ** (*rescale*): khi khoảng nhỏ hơn một ngưỡng, phóng to nó lên; bộ mã và bộ giải mã làm đúng cùng một việc nên vẫn khớp nhau.\n- **Nguyên hóa**: thay khoảng thực $[0, 1]$ bằng một khoảng nguyên $[0, S]$ với $S$ khá lớn, để chỉ dùng phép tính số nguyên, đủ nhanh cho các ứng dụng thời gian thực.\n\n## Thử mã một chuỗi\n\nGõ một chuỗi có một ký tự áp đảo, như `aaaaaaab`, rồi so hai con số Huffman và mã số học ở dòng tổng kết của hình.\n\n```sim\nhuffman text=aaaaaaab\n```\n\n## Tự kiểm tra\n\n**Câu 1.** $P(a) = 0{,}7$, $P(b) = 0{,}3$, $a$ đứng trước $b$ trên trục. Mã chuỗi $ba$: ghi khoảng sau từng ký hiệu.\n\n> [!hint] Gợi ý\n> Ban đầu $a$ chiếm $[0;\\ 0{,}7)$ và $b$ chiếm $[0{,}7;\\ 1)$. Sau khi đọc $b$, đoạn của $a$ là 70% đầu của khoảng mới.\n\n> [!solution] Lời giải\n> Đọc $b$: $[0{,}7;\\ 1)$, rộng 0,3. Đọc $a$: $[0{,}7;\\ 0{,}7 + 0{,}7 \\cdot 0{,}3) = [0{,}7;\\ 0{,}91)$.\n>\n> ```output\n> câu 1: [0.7, 1), [0.7, 0.91)\n> ```\n\n**Câu 2.** Cùng xác suất như câu 1. Giải số 0,75 ra ba ký hiệu.\n\n> [!hint] Gợi ý\n> 0,75 nằm trong đoạn nào của $[0, 1)$? Thu khoảng về đoạn đó, chia theo 70% và 30%, hỏi lại.\n\n> [!solution] Lời giải\n> 0,75 thuộc $[0{,}7;\\ 1)$ nên ký hiệu đầu là $b$. Trong khoảng đó, đoạn của $a$ là $[0{,}7;\\ 0{,}91)$, chứa 0,75, nên tiếp theo là $a$. Đoạn của $a$ trong $[0{,}7;\\ 0{,}91)$ là $[0{,}7;\\ 0{,}847)$, vẫn chứa 0,75: lại là $a$.\n>\n> ```output\n> câu 2: baa\n> ```\n\n```snippet\ncheck\n```\n\n**Câu 3** (hỏi miệng). Về bản chất, mã số học khác mã Huffman ở đâu?\n\n> [!solution] Lời giải\n> Huffman gán cho **mỗi ký hiệu** một chuỗi bit cố định, nên mỗi ký hiệu tốn một số nguyên bit. Mã số học gán cho **cả chuỗi** một khoảng có độ rộng bằng tích các xác suất, và chỉ gửi một số trong khoảng đó; số bit xấp xỉ tổng lượng thông tin của cả chuỗi, không phải làm tròn từng ký hiệu. Đổi lại, mã số học tính toán nhiều hơn và phải xử lý khoảng hẹp dần.\n\n> [!sources]\n> - Lê Thanh Hà, Giáo trình Xử lý ảnh: mục 7.2.2, tr.212-214; Hình 7.3.\n> - Python, mô-đun `fractions`.",
+  "extra": "",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Thu hẹp khoảng",
+      "id": "thu-hep-khoang"
+    },
+    {
+      "level": 2,
+      "text": "Gửi đi một số",
+      "id": "gui-di-mot-so"
+    },
+    {
+      "level": 2,
+      "text": "Giải mã",
+      "id": "giai-ma"
+    },
+    {
+      "level": 2,
+      "text": "Khi nguồn rất lệch",
+      "id": "khi-nguon-rat-lech"
+    },
+    {
+      "level": 2,
+      "text": "Cài đặt thật",
+      "id": "cai-dat-that"
+    },
+    {
+      "level": 2,
+      "text": "Thử mã một chuỗi",
+      "id": "thu-ma-mot-chuoi"
+    },
+    {
+      "level": 2,
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    }
+  ],
+  "extraHeadings": [],
+  "readingMinutes": 4,
+  "diagramUrl": null,
+  "quizzes": [],
+  "exercises": [],
+  "hasPython": true,
+  "hasNotebook": false,
+  "hasSolution": false
+}

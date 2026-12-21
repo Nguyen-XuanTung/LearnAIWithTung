@@ -1,0 +1,49 @@
+{
+  "id": "xla-46",
+  "course": "image-processing",
+  "fileName": "xla-46.py",
+  "sha256": "9d720757cd7394ce6c7f2c11cbe45a671079ce9d638e58d6524e91016e70fa70",
+  "fullCode": "\"\"\"XLA-46: Mã số học (giáo trình mục 7.2.2, tr.212-214).\n\nHai hàm arithmetic và binary_code giữ nguyên như bản dùng để sinh số liệu kiểm thử cho hình tương tác\n(scripts/gen_xla_fixtures.py). Tính bằng phân số Fraction để không sai số làm tròn.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport math\nfrom fractions import Fraction\n\n\ndef arithmetic(text: str, probs: dict[str, Fraction]) -> list[tuple[str, Fraction, Fraction]]:\n    symbols = sorted(probs)\n    starts, acc = {}, Fraction(0)\n    for s in symbols:\n        starts[s] = acc\n        acc += probs[s]\n    low, high = Fraction(0), Fraction(1)\n    steps = []\n    for ch in text:\n        width = high - low\n        low, high = low + width * starts[ch], low + width * (starts[ch] + probs[ch])\n        steps.append((ch, low, high))\n    return steps\n\n\ndef binary_code(low: Fraction, high: Fraction) -> str:\n    \"\"\"k bit ngắn nhất b1..bk sao cho mọi số bắt đầu bằng 0.b1..bk đều nằm trong [low, high).\n    Khi đó bộ giải mã đọc thêm bit nào phía sau cũng không ra khỏi khoảng.\"\"\"\n    k = 1\n    while True:\n        m = math.ceil(low * 2**k)\n        if Fraction(m + 1, 2**k) <= high:\n            return format(m, f\"0{k}b\")\n        k += 1\n\n\ndef decode(value: Fraction, probs: dict[str, Fraction], n: int) -> list[tuple[str, Fraction, Fraction]]:\n    \"\"\"Giải mã n ký hiệu: tìm đoạn chứa value, thu khoảng, lặp lại.\"\"\"\n    symbols = sorted(probs)\n    low, high = Fraction(0), Fraction(1)\n    out = []\n    for _ in range(n):\n        width, acc = high - low, Fraction(0)\n        for s in symbols:\n            lo, hi = low + width * acc, low + width * (acc + probs[s])\n            if lo <= value < hi:\n                out.append((s, lo, hi))\n                low, high = lo, hi\n                break\n            acc += probs[s]\n    return out\n\n\ndef f(x: Fraction) -> str:\n    return f\"{float(x):.4f}\"\n\n\n# === SNIPPET: encode | Mã chuỗi 'cab' ===\nP = {\"a\": Fraction(1, 2), \"b\": Fraction(3, 10), \"c\": Fraction(1, 5)}\nsteps = arithmetic(\"cab\", P)\nfor ch, lo, hi in steps:\n    print(f\"sau '{ch}': [{f(lo)}, {f(hi)})  rộng {f(hi - lo)}\")\nlo, hi = steps[-1][1], steps[-1][2]\ninfo = -math.log2(hi - lo)\nprint(f\"lượng thông tin: {info:.3f} bit\")\n\n\n# === SNIPPET: bits | Chọn một số nhị phân trong khoảng ===\nbits = binary_code(lo, hi)\nm = int(bits, 2)\nprint(f\"mã: {bits} ({len(bits)} bit)\")\nprint(f\"mọi số bắt đầu bằng 0.{bits}:\")\nprint(f\"  từ {float(Fraction(m, 2 ** len(bits)))} tới {float(Fraction(m + 1, 2 ** len(bits)))}\")\n\n\n# === SNIPPET: decode | Giải mã ===\nvalue = Fraction(m, 2 ** len(bits))\nprint(f\"nhận số {float(value)}\")\nfor ch, lo2, hi2 in decode(value, P, 3):\n    print(f\"  nằm trong [{f(lo2)}, {f(hi2)}) -> '{ch}'\")\n\n\n# === SNIPPET: skew | Nguồn lệch: mã số học và Huffman ===\nQ = {\"x\": Fraction(9, 10), \"y\": Fraction(1, 10)}\ntext = \"x\" * 9 + \"y\" + \"x\" * 10                           # 20 ký hiệu, một chữ y\nst = arithmetic(text, Q)\na_bits = len(binary_code(st[-1][1], st[-1][2]))\ninfo_q = -math.log2(st[-1][2] - st[-1][1])\nprint(\"chuỗi 20 ký hiệu, 19 x và 1 y\")\nprint(f\"  lượng thông tin {info_q:.2f} bit\")\nprint(f\"  mã số học {a_bits} bit, Huffman 20 bit\")\n\n\n# === SNIPPET: book | Ví dụ ở Hình 7.3 của giáo trình ===\nB = {\"a\": Fraction(6, 10), \"b\": Fraction(3, 10), \"c\": Fraction(1, 10)}\nfor ch, lo3, hi3 in arithmetic(\"bca\", B):\n    print(f\"sau '{ch}': [{float(lo3):g}, {float(hi3):g})\")\nprint(\"0.875 giải ra:\", \"\".join(s for s, _, _ in decode(Fraction(7, 8), B, 3)))\n\n\n# === SNIPPET: check | Đáp án phần tự kiểm tra ===\nR = {\"a\": Fraction(7, 10), \"b\": Fraction(3, 10)}\nst = arithmetic(\"ba\", R)\nprint(\"câu 1:\", \", \".join(f\"[{float(lo4):g}, {float(hi4):g})\" for _, lo4, hi4 in st))\nprint(\"câu 2:\", \"\".join(s for s, _, _ in decode(Fraction(3, 4), R, 3)))\n",
+  "snippets": [
+    {
+      "key": "encode",
+      "title": "Mã chuỗi 'cab'",
+      "startLine": 61,
+      "code": "P = {\"a\": Fraction(1, 2), \"b\": Fraction(3, 10), \"c\": Fraction(1, 5)}\nsteps = arithmetic(\"cab\", P)\nfor ch, lo, hi in steps:\n    print(f\"sau '{ch}': [{f(lo)}, {f(hi)})  rộng {f(hi - lo)}\")\nlo, hi = steps[-1][1], steps[-1][2]\ninfo = -math.log2(hi - lo)\nprint(f\"lượng thông tin: {info:.3f} bit\")"
+    },
+    {
+      "key": "bits",
+      "title": "Chọn một số nhị phân trong khoảng",
+      "startLine": 71,
+      "code": "bits = binary_code(lo, hi)\nm = int(bits, 2)\nprint(f\"mã: {bits} ({len(bits)} bit)\")\nprint(f\"mọi số bắt đầu bằng 0.{bits}:\")\nprint(f\"  từ {float(Fraction(m, 2 ** len(bits)))} tới {float(Fraction(m + 1, 2 ** len(bits)))}\")"
+    },
+    {
+      "key": "decode",
+      "title": "Giải mã",
+      "startLine": 79,
+      "code": "value = Fraction(m, 2 ** len(bits))\nprint(f\"nhận số {float(value)}\")\nfor ch, lo2, hi2 in decode(value, P, 3):\n    print(f\"  nằm trong [{f(lo2)}, {f(hi2)}) -> '{ch}'\")"
+    },
+    {
+      "key": "skew",
+      "title": "Nguồn lệch: mã số học và Huffman",
+      "startLine": 86,
+      "code": "Q = {\"x\": Fraction(9, 10), \"y\": Fraction(1, 10)}\ntext = \"x\" * 9 + \"y\" + \"x\" * 10                           # 20 ký hiệu, một chữ y\nst = arithmetic(text, Q)\na_bits = len(binary_code(st[-1][1], st[-1][2]))\ninfo_q = -math.log2(st[-1][2] - st[-1][1])\nprint(\"chuỗi 20 ký hiệu, 19 x và 1 y\")\nprint(f\"  lượng thông tin {info_q:.2f} bit\")\nprint(f\"  mã số học {a_bits} bit, Huffman 20 bit\")"
+    },
+    {
+      "key": "book",
+      "title": "Ví dụ ở Hình 7.3 của giáo trình",
+      "startLine": 97,
+      "code": "B = {\"a\": Fraction(6, 10), \"b\": Fraction(3, 10), \"c\": Fraction(1, 10)}\nfor ch, lo3, hi3 in arithmetic(\"bca\", B):\n    print(f\"sau '{ch}': [{float(lo3):g}, {float(hi3):g})\")\nprint(\"0.875 giải ra:\", \"\".join(s for s, _, _ in decode(Fraction(7, 8), B, 3)))"
+    },
+    {
+      "key": "check",
+      "title": "Đáp án phần tự kiểm tra",
+      "startLine": 104,
+      "code": "R = {\"a\": Fraction(7, 10), \"b\": Fraction(3, 10)}\nst = arithmetic(\"ba\", R)\nprint(\"câu 1:\", \", \".join(f\"[{float(lo4):g}, {float(hi4):g})\" for _, lo4, hi4 in st))\nprint(\"câu 2:\", \"\".join(s for s, _, _ in decode(Fraction(3, 4), R, 3)))"
+    }
+  ],
+  "stdout": "sau 'c': [0.8000, 1.0000)  rộng 0.2000\nsau 'a': [0.8000, 0.9000)  rộng 0.1000\nsau 'b': [0.8500, 0.8800)  rộng 0.0300\nlượng thông tin: 5.059 bit\nmã: 110111 (6 bit)\nmọi số bắt đầu bằng 0.110111:\n  từ 0.859375 tới 0.875\nnhận số 0.859375\n  nằm trong [0.8000, 1.0000) -> 'c'\n  nằm trong [0.8000, 0.9000) -> 'a'\n  nằm trong [0.8500, 0.8800) -> 'b'\nchuỗi 20 ký hiệu, 19 x và 1 y\n  lượng thông tin 6.21 bit\n  mã số học 7 bit, Huffman 20 bit\nsau 'b': [0.6, 0.9)\nsau 'c': [0.87, 0.9)\nsau 'a': [0.87, 0.888)\n0.875 giải ra: bca\ncâu 1: [0.7, 1), [0.7, 0.91)\ncâu 2: baa",
+  "stderr": "",
+  "elapsedSec": 1.218,
+  "verified": true
+}
