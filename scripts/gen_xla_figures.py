@@ -1451,6 +1451,116 @@ def c4_wiener() -> None:
     save("c4-wr-cls", np.clip(ns["cls"](g_noisy, h, ns["gamma"]), 0, 255), gamma=round(float(ns["gamma"]), 5))
 
 
+def label(img: np.ndarray, items, size: int = 17) -> np.ndarray:
+    """Write short labels centred on (row, col); dark text on light colours, white text on dark ones."""
+    pil = Image.fromarray(rgb(img))
+    d = ImageDraw.Draw(pil)
+    f = font(size)
+    for text, (r, c) in items:
+        px = np.asarray(pil)[int(r), int(c)].astype(float)
+        fill = (20, 20, 20) if px @ (0.299, 0.587, 0.114) > 110 else (255, 255, 255)
+        d.text((c, r), text, font=f, fill=fill, anchor="mm")
+    return np.asarray(pil)
+
+
+def rgb_cube_view(size: int = 320, from_black: bool = False) -> tuple[np.ndarray, dict[str, tuple[float, float]]]:
+    """The RGB cube seen along its gray diagonal: the three faces that touch White (or Black) are visible.
+    Each face is sampled densely and every sample is painted with its own (R, G, B), so the colours are exact.
+    Returns the image and the (row, col) of each corner."""
+    img = np.full((size, size, 3), 255.0)
+    t = np.linspace(0, 1, 700)
+    a, b = np.meshgrid(t, t)
+    a, b = a.ravel(), b.ravel()
+    one = np.full_like(a, 0.0 if from_black else 1.0)
+    scale, cx, cy = size * 0.3, size / 2, size / 2
+
+    def project(R, G, B):
+        if from_black:  # look from the opposite corner: mirror the coordinates, keep the colours
+            R, G, B = 1 - R, 1 - G, 1 - B
+        return cy - scale * (B - (R + G) / 2), cx + scale * (G - R) * np.cos(np.pi / 6)
+
+    for R, G, B in ((one, a, b), (a, one, b), (a, b, one)):
+        y, x = project(R, G, B)
+        img[np.clip(np.round(y).astype(int), 0, size - 1), np.clip(np.round(x).astype(int), 0, size - 1)] = (
+            np.stack([R, G, B], axis=1) * 255
+        )
+    corners = {"Black": (0, 0, 0), "Red": (1, 0, 0), "Green": (0, 1, 0), "Blue": (0, 0, 1),
+               "Yellow": (1, 1, 0), "Cyan": (0, 1, 1), "Magenta": (1, 0, 1), "White": (1, 1, 1)}
+    pos = {}
+    for name, v in corners.items():
+        y, x = project(*(np.array([float(c)]) for c in v))
+        pos[name] = (float(y[0]), float(x[0]))
+    return img, pos
+
+
+@group("c5")
+def c5_rgb() -> None:
+    """Figures for xla-33 (5.1-5.2.1, tr.151-155): colour mixing, the RGB cube, channels, pixel depth."""
+    ns = example_namespace("xla-33")
+    n = 360
+    top, left, right = ns["circles"](n)
+    light = np.stack([left, top, right], axis=-1)
+    paper = np.stack([1 - right, 1 - left, 1 - top], axis=-1)
+    at = lambda fr, fc: (fr * n, fc * n)
+    spots_light = [("Green", at(0.2, 0.5)), ("Red", at(0.72, 0.18)), ("Blue", at(0.72, 0.82)),
+                   ("Yellow", at(0.43, 0.3)), ("Cyan", at(0.43, 0.7)), ("Magenta", at(0.8, 0.5)), ("White", at(0.54, 0.5))]
+    spots_ink = [("Yellow", at(0.2, 0.5)), ("Magenta", at(0.72, 0.23)), ("Cyan", at(0.72, 0.82)),
+                 ("Red", at(0.43, 0.3)), ("Green", at(0.43, 0.7)), ("Blue", at(0.8, 0.5)), ("Black", at(0.54, 0.5))]
+    save("c5-mix-light", label(light * 255, spots_light, size=20))
+    save("c5-mix-ink", label(paper * 255, spots_ink, size=20))
+
+    for name, from_black in (("c5-cube-white", False), ("c5-cube-black", True)):
+        size = 360
+        img, pos = rgb_cube_view(size, from_black)
+        near, far = ("Black", "White") if from_black else ("White", "Black")
+        pil = Image.fromarray(to_u8(img))
+        d = ImageDraw.Draw(pil)
+        r0, c0 = pos[near]
+        for k in ("Red", "Green", "Blue") if from_black else ("Yellow", "Cyan", "Magenta"):
+            d.line([(c0, r0), (pos[k][1], pos[k][0])], fill=(90, 90, 90), width=1)  # the three edges at the near corner
+        for k, (r, c) in pos.items():
+            if k == far:
+                continue
+            if k == near:
+                d.text((c, r + 16), k, font=font(19), fill=(255, 255, 255) if from_black else (20, 20, 20), anchor="mm")
+                continue
+            dr, dc = r - size / 2, c - size / 2
+            norm = max(1.0, (dr * dr + dc * dc) ** 0.5)
+            d.text((c + 42 * dc / norm, r + 20 * dr / norm), k, font=font(19), fill=(20, 20, 20), anchor="mm")
+        save(name, np.asarray(pil))
+
+    # The slice R = G of the cube: it holds Black, Blue, White and Yellow, and the gray diagonal.
+    h, w = 220, 311  # sides 1 and sqrt(2)
+    u = np.linspace(0, 1, w)[None, :].repeat(h, 0)
+    v = np.linspace(1, 0, h)[:, None].repeat(w, 1)
+    sl = np.stack([u, u, v], axis=-1) * 255
+    L = 40  # left and right margin, wide enough for the corner names
+    pad = np.full((h + 60, w + 2 * L, 3), 255.0)
+    pad[30:30 + h, L:L + w] = sl
+    pil = Image.fromarray(to_u8(pad))
+    d = ImageDraw.Draw(pil)
+    for i in range(0, 100, 4):  # dashed gray diagonal from Black (bottom left) to White (top right)
+        p0, p1 = i / 100, (i + 2) / 100
+        d.line([(L + p0 * (w - 1), 30 + (1 - p0) * (h - 1)), (L + p1 * (w - 1), 30 + (1 - p1) * (h - 1))],
+               fill=(60, 60, 60), width=2)
+    for text, (x, y) in {"Black": (L, h + 45), "Yellow": (L + w, h + 45), "Blue": (L, 15), "White": (L + w, 15)}.items():
+        d.text((x, y), text, font=font(15), fill=(20, 20, 20), anchor="mm")
+    save("c5-cube-slice", np.asarray(pil))
+
+    a = ns["astro"] * 255
+    save("c5-ch-rgb", a)
+    for i, k in enumerate("rgb"):
+        save(f"c5-ch-{k}", a[..., i])
+    r0, c0 = ns["PATCH"]
+    crop = a[r0 - 16:r0 + 20, c0 - 16:c0 + 20]
+    save("c5-ch-zoom", draw_box(upscale(to_u8(crop), 8), 16 * 8, 16 * 8, 32, 32, color=BLUE, width=3))
+
+    u8 = np.round(a)
+    for bits in (8, 5, 2, 1):
+        q = ns["quantize"](u8, 2**bits) if bits < 8 else u8
+        save(f"c5-depth-{3 * bits}", q, bits=bits, colours=int(len(np.unique(q.reshape(-1, 3), axis=0))))
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""

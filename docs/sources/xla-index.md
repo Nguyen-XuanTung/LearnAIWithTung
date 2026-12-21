@@ -101,6 +101,7 @@
 54. Tr.147: vế trái của (4.75) in là $F(x, y)$, phải là $\hat F(u, v)$.
 55. Tr.147: câu sau (4.76) nói bù 0 cho $p(x, y)$ "để thu được $P(x, y)$"; biến đổi Fourier phải là $P(u, v)$.
 56. Tr.147: trong (4.73) cả hai tổng đều chạy tới $M - 1$; với ảnh $M \times N$, tổng theo $y$ chạy tới $N - 1$.
+57. Tr.151: ngay sau khi gọi nón 2% là nón "xanh lục" (theo tr.152 là nón lam), câu kế tiếp dùng "xanh lục" cho dải 540-550 nm (màu lục) và nói chỉ nón "xanh lục" phản ứng. Theo chính tr.152, phổ của nón đỏ và nón lục chồng lấn nhiều, nên ở dải này nón đỏ cũng phản ứng đáng kể. Bài xla-33 ghi chú, xem thêm điểm 28.
 
 ## Ma trận bài tập đã kiểm chứng
 
