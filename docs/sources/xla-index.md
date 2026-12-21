@@ -38,7 +38,7 @@
 | 7.1 | Dư thừa 204-205; entropy (7.5)-(7.7) 207-208; độ đo chất lượng (7.8)(7.9) 209 | 201-209 |
 | 7.2 | Huffman 210; số học 212; loạt dài 214; dự đoán (7.11)-(7.13) 215 | 210-217 |
 | 7.3 | JPEG 218; DCT (7.14), bảng lượng tử (7.15)(7.16), (7.17)(7.18) tr.221; đánh giá 224-229 | 218-229 |
-| BT7 | 7.1 entropy; 7.2 Huffman; 7.4 mã số học 'aaabbab'; 7.7 khối 4x4 DCT, QP=2, zig-zag | 230-231 |
+| BT7 | 7.1 entropy; 7.2 Huffman; 7.3, 7.6, 7.10 lập trình; 7.4 mã số học 'aaabbab'; 7.5 so sánh; 7.7 khối 4x4 DCT, QP=2, zig-zag; 7.8-7.9 dự đoán rồi JPEG | 230-231 |
 | PL A | Fourier liên tục 234; DFT 1D 237, 2D 239; tính chất 239-242; FFT 243; DCT 246; tích chập 248-253 (A.68)(A.69) 252 | 233-253 |
 | PL B | MATLAB | 254-276 |
 
@@ -123,6 +123,7 @@
 76. Tr.218: "JPEG giới thiệu chuẩn định dạng ảnh tĩnh vào năm 1987". Theo bài của István Sebestyén trên ITU Journal (2020), nguồn `itu-jpeg-history`, nhóm JPEG lập năm 1986, ITU-T T.81 được thông qua ngày 18/9/1992 và bản ISO/IEC 10918-1 mang năm 1993. Bài xla-14 ghi chú.
 77. Tr.220: hệ số DC "cho biết giá trị trung bình của các hệ số trong khối". Với ma trận (7.14), DC bằng 8 lần trung bình các điểm ảnh của khối (sau khi trừ 128). Bài xla-14 ghi chú.
 78. Tr.228-229, ví dụ khối nhiều chi tiết: tính lại từ khối (7.24) thì khớp hai ma trận sách in tiếp theo, nhưng SAD là 876 (sách ghi E2 = 867). Dãy zig-zag in thừa một số 0 ở gần cuối. Danh sách các cặp run, coef ghi (0,-3) ở chỗ phải là (0,-1), (1,-3), rồi dừng ở (1,1) trong khi còn 7 cặp nữa trước EOB; với bảng Huffman chuẩn đầy đủ, khối cần 146 bit, không phải R2 = 104. Ví dụ khối ít chi tiết thì R1 = 44 bit là đúng, sau khi sửa (2,-1) thành (2,1). Kết luận của sách không đổi. Đã kiểm trong thư mục nháp, không chép ma trận vào kho; bài xla-47 ghi chú.
+79. Tr.231: BT 7.8 dẫn khối "(7.25)" và BT 7.9 dẫn khối "(7.30)", nhưng chương 7 chỉ đánh số tới (7.26) và (7.25) là một ma trận của ví dụ 2. Khối đầu vào của hai ví dụ là (7.19) và (7.24), cùng lệch 6 so với hai số đề dẫn; đề bảo so với ví dụ 1 và 2 nên nhiều khả năng ý đề là hai khối này. Bài xla-48 ghi chú và giải bài tương tự trên hai khối của ảnh camera.
 
 ## Ma trận bài tập đã kiểm chứng
 

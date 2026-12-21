@@ -2318,6 +2318,22 @@ def c7_eval() -> None:
     save_plot("c7-ev-rd", draw_rd, ticks=[0, 5, 10, 15], figsize=(4.6, 2.8))
 
 
+@group("c7")
+def c7_exercises() -> None:
+    """Figures for the similar exercises of BT 7.1-7.10 (tr.230-231), from examples/image-processing/xla-48.py."""
+    ns = example_namespace("xla-48")
+    save("c7-bt-house", upscale(ns["house"].astype(np.uint8), 24))
+    f, direct, pred = ns["results"]["ít chi tiết"]
+    save("c7-bt-direct", upscale(to_u8(direct["rec"]), 24))
+    save("c7-bt-pred", upscale(to_u8(pred["rec"]), 24))
+    save("c7-bt-direct-err", upscale(signed_view(direct["rec"] - f, 3.0), 24), gain=3.0)
+    save("c7-bt-pred-err", upscale(signed_view(pred["rec"] - f, 3.0), 24), gain=3.0)
+    src, rec = ns["rgb"][200:280, 64:144], ns["color_rec"][200:280, 64:144]
+    save("c7-bt-color", upscale(to_u8(src), 3))
+    save("c7-bt-color-rec", upscale(to_u8(rec), 3))
+    save("c7-bt-color-err", upscale(to_u8(128 + 4.0 * (rec - src)), 3), gain=4.0)
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""
