@@ -1561,6 +1561,27 @@ def c5_rgb() -> None:
         save(f"c5-depth-{3 * bits}", q, bits=bits, colours=int(len(np.unique(q.reshape(-1, 3), axis=0))))
 
 
+@group("c5")
+def c5_cmy() -> None:
+    """Figures for xla-34 (5.2.2, tr.155): CMY and CMYK plates of one photo, and printing with impure inks."""
+    ns = example_namespace("xla-34")
+    img, cmy, cmyk = ns["coffee"], ns["cmy_img"], ns["cmyk_img"]
+    ideal = ns["IDEAL"]
+    plate = lambda amount, i: np.ones(amount.shape + (3,)) * (1 - amount[..., None] * ideal[i]) * 255
+    save("c5-cmy-rgb", img * 255)
+    for i, k in enumerate("cmy"):
+        save(f"c5-cmy-{k}", plate(cmy[..., i], i), mean=round(float(cmy[..., i].mean()), 3))
+    for i, k in enumerate("cmyk"):
+        save(f"c5-cmyk-{k}", plate(cmyk[..., i], i), mean=round(float(cmyk[..., i].mean()), 3))
+    save("c5-cmy-print", ns["cmy_print"] * 255)
+    save("c5-cmyk-print", ns["cmyk_print"] * 255)
+    inks, impure = ns["print_inks"], ns["IMPURE"]
+    swatches = {"c5-swatch-ideal": inks(np.ones(3), ideal[:3]), "c5-swatch-cmy": inks(np.ones(3), impure[:3]),
+                "c5-swatch-k": inks(np.array([0, 0, 0, 1.0]), impure)}
+    for name, colour in swatches.items():
+        save(name, np.ones((120, 120, 3)) * colour * 255, rgb=[round(float(v), 3) for v in colour])
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""
