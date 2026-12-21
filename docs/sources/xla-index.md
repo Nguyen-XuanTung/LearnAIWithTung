@@ -116,6 +116,8 @@
 69. Tr.193: "Hình 6.11 minh họa bộ lọc thông cao Gaussian với bậc 3"; bộ lọc Gaussian (6.34) không có bậc, "bậc 3" là tham số Butterworth của Hình 6.10. Bài xla-08 ghi chú.
 70. Tr.196: dẫn "phần 4.2.3" cho tách ngưỡng độ sáng; mục 4.2.3 là khôi phục ảnh nhiễu (tr.123), tách ngưỡng là mục 4.1.3 (tr.109). Bài xla-12 ghi chú.
 71. Tr.195-196, Hình 6.12: nhiễu ghi "σ = 0,003" và "σ = 0,01", lời gọi là độ lệch. Hiểu là độ lệch chuẩn trên thang 0..1 thì chưa tới 1 mức xám, không khớp lược đồ nở rộng trong hình; hiểu là phương sai thì khoảng 14 và 26 mức. Sách không nói rõ; bài xla-12 đề nghị hỏi giảng viên.
+72. Tr.199, BT 6.2: "đẳng hướng" không được định nghĩa. Hiểu là hướng gradient đúng thì mệnh đề đúng nhờ đối xứng ở 0, 90, ±45 độ (thêm một góc trùng ngẫu nhiên mỗi bậc); hiểu là độ lớn không đổi thì với cạnh bậc thang lấy mẫu tại tâm ô, ngay cả cạnh chéo cũng không đạt (Prewitt 3 và 2,83). Bài xla-42 nêu cả hai.
+73. Tr.199-200, BT 6.4 nói "bộ lọc thông cao" rồi mới nhắc Butterworth và Gaussian, không ghi bộ lọc đầu là lý tưởng; BT 6.6 hỏi "độ lớn của các điểm cực đại" mà không nói là chiều cao cột hay độ lớn gradient. Bài xla-42 ghi rõ cách hiểu.
 
 ## Ma trận bài tập đã kiểm chứng
 

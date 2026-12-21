@@ -1969,6 +1969,72 @@ def c6_segment() -> None:
         save(f"c6-sg-coins-{a}", ((coins > a) * 255).astype(np.uint8), A=a)
 
 
+@group("c6")
+def c6_exercises() -> None:
+    """Figures for xla-42 (BT 6.1-6.6, tr.199-200), all from the example module."""
+    ns = example_namespace("xla-42")
+    step, PX, SX = ns["step_window"], ns["PREWITT_X"], ns["SOBEL_X"]
+    th = np.arange(0, 91)
+    est = {}
+    for name, K in (("P", PX), ("S", SX)):
+        est[name] = [np.degrees(np.arctan2((step(t) * K.T).sum(), (step(t) * K).sum())) for t in th]
+
+    def draw_angle(ax) -> None:
+        ax.plot(th, th, color=INK, lw=1.2, ls="--", label="hướng thật")
+        ax.plot(th, est["P"], color=DATA1, lw=1.8, label="Prewitt")
+        ax.plot(th, est["S"], color=DATA2, lw=1.8, label="Sobel")
+        ax.set_xticks([0, 15, 30, 45, 60, 75, 90])
+        ax.set_xlabel("hướng thật của gradient (độ)")
+        ax.legend(fontsize=10, frameon=False, loc="upper left")
+
+    save_plot("c6-bt-angle", draw_angle, ticks=[0, 45, 90], figsize=(4.6, 2.8))
+    chart, D, hp, apply = ns["chart"], ns["D"], ns["highpass"], ns["apply"]
+    for k in (1, 2, 8):
+        save(f"c6-bt-hp-{k}", to_u8(np.abs(apply(chart, hp("gauss", D, 30), k)) * 2.5), D0=30, times=k, mapping="2.5 |g|")
+    d = np.linspace(0, 150, 400)
+
+    def draw_hk(ax) -> None:
+        ax.plot(d, hp("gauss", d, 30), color=INK, lw=1.2, ls="--", label="1 lần")
+        ax.plot(d, hp("gauss", d, 30) ** 2, color=DATA1, lw=1.8, label="2 lần")
+        ax.plot(d, hp("gauss", d, 30) ** 8, color=DATA2, lw=1.8, label="8 lần")
+        ax.set_xlabel("D, khoảng cách tới tâm phổ (D0 = 30)")
+        ax.legend(fontsize=10, frameon=False, loc="lower right")
+
+    save_plot("c6-bt-hk", draw_hk, figsize=(4.6, 2.8))
+    save("c6-bt-hyb-person", to_u8(ns["low_src"]))
+    save("c6-bt-hyb-cat", to_u8(ns["high_src"]))
+    save("c6-bt-hyb-low", to_u8(ns["low"]), D0=8)
+    save("c6-bt-hyb-high", signed_view(ns["high"], 2.0), D0=24, gain=2.0)
+    save("c6-bt-hyb", to_u8(ns["hybrid"]))
+    save("c6-bt-hyb-64", to_u8(ns["shrink"](ns["hybrid"], 4)), shrink=4)
+    R, Gx, Gy = ns["R"], ns["Gx"], ns["Gy"]
+
+    def draw_rect(ax) -> None:
+        ax.imshow(R, cmap="gray", vmin=-0.25, vmax=1.15, extent=(-0.5, 9.5, 7.5, -0.5))
+        ys, xs = np.nonzero((Gx != 0) | (Gy != 0))
+        ax.quiver(xs, ys, Gx[ys, xs], Gy[ys, xs], color=DATA2, angles="xy", scale_units="xy", scale=1.25, width=0.012)
+        ax.scatter(xs, ys, s=10, color=DATA1, zorder=3)
+        ax.set_xticks(range(10))
+        ax.set_xlabel("cột x; hàng y tăng xuống dưới")
+        ax.set_aspect("equal")
+
+    save_plot("c6-bt-rect", draw_rect, ticks=list(range(8)), figsize=(4.6, 3.8))
+    ang = np.round(np.degrees(np.arctan2(Gy, Gx))[(Gx != 0) | (Gy != 0)]).astype(int)
+    bins = [-135, -90, 0, 90, 180]
+    counts = [int((ang == b).sum()) for b in bins]
+
+    def draw_hist(ax) -> None:
+        ax.bar(range(len(bins)), counts, color=DATA1, width=0.6)
+        for i, c in enumerate(counts):
+            ax.text(i, c + 0.15, str(c), ha="center", fontsize=11)
+        ax.set_xticks(range(len(bins)))
+        ax.set_xticklabels([str(b).replace("-", "\u2212") for b in bins])
+        ax.set_xlabel("hướng gradient (độ)")
+        ax.set_ylim(0, 7.2)
+
+    save_plot("c6-bt-rect-hist", draw_hist, ticks=[0, 2, 4, 6], figsize=(4.6, 2.6))
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""
