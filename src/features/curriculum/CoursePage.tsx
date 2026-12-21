@@ -60,6 +60,18 @@ const LessonLink: React.FC<{ lesson: LessonMeta; number?: string; chapter?: stri
   </Link>
 );
 
+/** Consecutive lessons with the same part form one group; lessons without a part form one unnamed group. */
+function groupByPart(lessons: LessonMeta[]): { part: string; lessons: LessonMeta[] }[] {
+  const groups: { part: string; lessons: LessonMeta[] }[] = [];
+  for (const l of lessons) {
+    const part = l.part ?? '';
+    const last = groups[groups.length - 1];
+    if (last && last.part === part) last.lessons.push(l);
+    else groups.push({ part, lessons: [l] });
+  }
+  return groups;
+}
+
 export const CoursePage: React.FC = () => {
   const { courseId } = useParams<{ courseId: string }>();
   const course = curriculum.courses.find((c) => c.id === courseId);
@@ -87,6 +99,8 @@ export const CoursePage: React.FC = () => {
   const next = recent ?? lessons.find((l) => progressMap.get(l.id)?.completionState !== 'COMPLETED') ?? lessons[0];
   const started = lessons.some((l) => progressMap.has(l.id));
   const title = course.title.replace(/^Module \d+:\s*/, '');
+  const totalMinutes = lessons.reduce((sum, l) => sum + l.estimatedMinutes, 0);
+  const doneCount = lessons.filter((l) => progressMap.get(l.id)?.completionState === 'COMPLETED').length;
 
   return (
     <div className="mx-auto w-full max-w-[46rem] px-5 pb-24 pt-8 sm:px-8 sm:pt-12">
@@ -100,6 +114,30 @@ export const CoursePage: React.FC = () => {
         <p className="m-0 mt-3 font-[family-name:var(--font-reading)] text-[1.08rem] leading-relaxed text-[var(--text-secondary)]">
           {course.description}
         </p>
+        {course.outcomes && course.outcomes.length > 0 && (
+          <div className="mt-6">
+            <p className="m-0 text-[0.82rem] font-semibold text-[var(--text-primary)]">Học xong khóa này, bạn có thể</p>
+            <ul className="m-0 mt-2 list-none space-y-1.5 p-0 text-[0.92rem] leading-relaxed text-[var(--text-secondary)]">
+              {course.outcomes.map((o) => (
+                <li key={o} className="flex gap-2.5">
+                  <Check className="mt-1 h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                  <span>{o}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {course.courseNote && (
+          <p className="m-0 mt-5 border-l-2 border-[var(--accent)] pl-3 text-[0.9rem] leading-relaxed text-[var(--text-secondary)]">
+            {course.courseNote}
+          </p>
+        )}
+        {!course.outline && lessons.length > 0 && (
+          <p className="m-0 mt-5 text-[0.82rem] text-[var(--text-muted)]">
+            {lessons.length} bài, khoảng {totalMinutes} phút đọc
+            {doneCount > 0 && ` · đã học ${doneCount}/${lessons.length}`}
+          </p>
+        )}
         {course.textbook && (
           <p className="m-0 mt-4 border-l-2 border-[var(--border-strong)] pl-3 text-[0.88rem] text-[var(--text-secondary)]">
             Sách đối chiếu: {course.textbook}. Số trang ghi dưới mỗi bài để bạn mở sách ra đọc song song.
@@ -143,16 +181,31 @@ export const CoursePage: React.FC = () => {
         </section>
       ) : (
         <section aria-labelledby="noi-dung-mon">
-          <h2 id="noi-dung-mon" className="m-0 mb-2 text-[0.78rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
-            {lessons.length} bài
+          <h2 id="noi-dung-mon" className="sr-only">
+            Các bài trong khóa
           </h2>
-          <ol className="m-0 list-none divide-y divide-[var(--border-color)] p-0">
-            {lessons.map((l, i) => (
-              <li key={l.id}>
-                <LessonLink lesson={l} number={String(i + 1)} rec={progressMap.get(l.id)} />
-              </li>
-            ))}
-          </ol>
+          {groupByPart(lessons).map((g, gi) => (
+            <div key={`${g.part}-${gi}`} className="mb-8">
+              <h3 className="m-0 mb-1 flex items-baseline gap-2 text-[0.78rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                {g.part ? (
+                  <>
+                    <span>Phần {gi + 1}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{g.part}</span>
+                  </>
+                ) : (
+                  <span>{lessons.length} bài</span>
+                )}
+              </h3>
+              <ol className="m-0 list-none divide-y divide-[var(--border-color)] p-0">
+                {g.lessons.map((l) => (
+                  <li key={l.id}>
+                    <LessonLink lesson={l} number={String(lessons.indexOf(l) + 1)} rec={progressMap.get(l.id)} />
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
         </section>
       )}
     </div>

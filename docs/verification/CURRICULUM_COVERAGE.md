@@ -125,3 +125,4 @@ mlops | ops-04 | Core | scipy-docs, pandas-docs | PASS | PASS | PASS | PASS | 4 
 paper-repro | pap-01 | Core | d2l, cs231n | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 paper-repro | pap-02 | Core | d2l, islp | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 paper-repro | pap-03 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
+harness | hns-01 | Core | anthropic-agents-2024, claude-agent-sdk, anthropic-harness-2025, lm-eval-harness | PASS | N/A | PENDING | PENDING | 0 | 0 | DRAFT

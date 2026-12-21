@@ -155,9 +155,74 @@ def parse_source_ids() -> set[str]:
     return ids
 
 
-def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path) -> list[str]:
-    """Lecture blocks must point at real things: verified output, real snippets, real images."""
+DIAGRAM_MESSAGE_RE = re.compile(r"^(.+?)\s*(-->|->)\s*(.+?)\s*:\s*(.+)$")
+DIAGRAM_NOTE_RE = re.compile(r"^([^:]+?)\s*:\s*(.+)$")
+LESSON_LINK_RE = re.compile(r"\]\((?:/)?#/lesson/([a-z0-9-]+)\)")
+FOLDED_CALLOUT_RE = re.compile(r"^>\s*\[!(deep|sources|solution)\]")
+
+
+def check_diagram(lid: str, lang: str, content: str) -> list[str]:
+    """Same grammar as src/features/lesson-reader/diagramSpec.ts."""
     errors: list[str] = []
+    lines = [ln.strip() for ln in content.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    body = [ln for ln in lines if not ln.startswith("caption:")]
+    if lang == "sequence":
+        actors: list[str] = []
+        steps = 0
+        for ln in body:
+            if ln.startswith("actors:"):
+                actors += [a.strip() for a in ln[7:].split(",") if a.strip() and a.strip() not in actors]
+                continue
+            m = DIAGRAM_MESSAGE_RE.match(ln)
+            n = DIAGRAM_NOTE_RE.match(ln)
+            if m:
+                for a in (m.group(1).strip(), m.group(3).strip()):
+                    if a not in actors:
+                        actors.append(a)
+                steps += 1
+            elif n:
+                if n.group(1).strip() not in actors:
+                    actors.append(n.group(1).strip())
+                steps += 1
+            else:
+                errors.append(f"{lid}: ```sequence line not understood: {ln[:60]!r}")
+        if not 2 <= len(actors) <= 5:
+            errors.append(f"{lid}: ```sequence needs 2 to 5 actors, found {len(actors)}: {actors}")
+        if steps == 0:
+            errors.append(f"{lid}: ```sequence has no steps")
+    else:
+        boxes = [ln for ln in body if not ln.startswith("loop:")]
+        lo, hi = (2, 7) if lang == "pipeline" else (2, 6)
+        if not lo <= len(boxes) <= hi:
+            errors.append(f"{lid}: ```{lang} needs {lo} to {hi} boxes, found {len(boxes)}")
+    for ch in ("\u2014", "\u2013"):
+        if ch in content:
+            errors.append(f"{lid}: forbidden dash inside ```{lang} block")
+    return errors
+
+
+def reading_text(md: str) -> str:
+    """The main reading path: folded deep dives, solutions and the sources list are not counted."""
+    out: list[str] = []
+    skipping = False
+    for ln in md.splitlines():
+        if FOLDED_CALLOUT_RE.match(ln):
+            skipping = True
+            continue
+        if skipping and ln.startswith(">"):
+            continue
+        skipping = False
+        out.append(ln)
+    return "\n".join(out)
+
+
+def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path, known_ids: set[str] | None = None) -> list[str]:
+    """Lecture blocks must point at real things: verified output, real snippets, real images, real lessons."""
+    errors: list[str] = []
+    if known_ids is not None:
+        for target in LESSON_LINK_RE.findall(md):
+            if target not in known_ids:
+                errors.append(f"{lid}: link to unknown or unwritten lesson '{target}'")
     fences = re.findall(r"^```([a-z]+)[^\n]*\n(.*?)^```", md, flags=re.S | re.M)
     gen_ex = json.loads(gen_ex_path.read_text(encoding="utf-8")) if gen_ex_path.exists() else None
     stdout_lines = {ln.rstrip() for ln in (gen_ex or {}).get("stdout", "").splitlines()}
@@ -174,6 +239,8 @@ def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path) -> list[str]:
             key = content.strip()
             if key not in snippet_keys:
                 errors.append(f"{lid}: ```snippet '{key}' not found in verified example")
+        elif lang in ("sequence", "pipeline", "stack"):
+            errors.extend(check_diagram(lid, lang, content))
         elif lang == "sim":
             if not re.fullmatch(r"[a-z0-9-]+(\s+[a-z0-9=._-]+)*", content.strip()):
                 errors.append(f"{lid}: malformed ```sim block {content.strip()!r}")
@@ -187,6 +254,7 @@ def validate_lesson(
     lesson: dict[str, object],
     valid_sources: set[str],
     require_full: bool,
+    known_ids: set[str] | None = None,
 ) -> tuple[list[str], dict[str, object] | None, dict[str, object] | None]:
     errors: list[str] = []
     lid = str(lesson["id"])
@@ -246,8 +314,9 @@ def validate_lesson(
     extra_headings = extract_headings(extra_md)
     headings = [*body_headings, *extra_headings]
     clean_markdown = f"{body_md}\n\n{extra_md}"
-    body_words = count_prose_words(re.sub(r"\$\$.*?\$\$", " ", body_md, flags=re.S))
-    reading_minutes = max(3, round(body_words / 160))
+    body_words = count_prose_words(re.sub(r"\$\$.*?\$\$", " ", reading_text(body_md), flags=re.S))
+    # Vietnamese words are counted per syllable; about 200 syllables a minute for careful reading.
+    reading_minutes = max(3, round(body_words / 200))
 
     for line_no, line in enumerate(body.splitlines(), start=1):
         for m in re.finditer(r"(?<!\$)\$(?!\$)([^$\n]+)(?<!\$)\$(?!\$)", line):
@@ -256,7 +325,7 @@ def validate_lesson(
                 errors.append(f"{lid}.md:{line_no}: raw '|' inside inline math '{m.group(0)}'; use \\mid")
 
     is_lecture = fmt == "lecture"
-    errors.extend(check_embedded_blocks(lid, f"{body_md}\n\n{extra_md}", gen_ex_path))
+    errors.extend(check_embedded_blocks(lid, f"{body_md}\n\n{extra_md}", gen_ex_path, known_ids))
     if svg_path.exists():
         try:
             ET.fromstring(svg_path.read_text(encoding="utf-8"))
@@ -493,7 +562,7 @@ def main() -> int:
     for lesson in lessons:
         lid = str(lesson["id"])
         kind = "Optional" if lesson.get("isSupplementary") else "Core"
-        l_errs, payload, s_entry = validate_lesson(lesson, valid_sources, require_full=not args.partial)
+        l_errs, payload, s_entry = validate_lesson(lesson, valid_sources, require_full=not args.partial, known_ids=seen_ids)
         errors.extend(l_errs)
         if payload is not None and s_entry is not None:
             authored_count += 1

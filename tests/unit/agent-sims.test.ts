@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import {
+  FULL_HARNESS,
+  RAW_HARNESS,
+  REPORT_PATH,
+  expectedTotals,
+  fitContext,
+  formatMillion,
+  runHarness,
+  simulateRetry,
+  type ContextTurn,
+} from '../../src/sims/math/agent';
+
+describe('running example data', () => {
+  it('November totals add up by hand', () => {
+    const exp = expectedTotals();
+    expect(exp.byBranch).toEqual({ 'Hà Nội': 28_500_000, 'Đà Nẵng': 13_500_000, 'TP.HCM': 37_950_000 });
+    expect(exp.total).toBe(79_950_000);
+    expect(formatMillion(exp.total)).toBe('79,95 triệu đồng');
+  });
+});
+
+describe('harness runs: same model script, different harness', () => {
+  it('full harness passes every final check', () => {
+    const run = runHarness(FULL_HARNESS);
+    expect(run.success).toBe(true);
+    expect(run.checks.every((c) => c.pass)).toBe(true);
+    expect(run.events.at(-1)?.state.writtenFiles[REPORT_PATH]?.total).toBe(79_950_000);
+    expect(run.steps).toBeLessThanOrEqual(FULL_HARNESS.maxSteps);
+  });
+
+  it('raw harness writes a wrong report in the wrong place and believes it is done', () => {
+    const run = runHarness(RAW_HARNESS);
+    expect(run.success).toBe(false);
+    const failed = run.checks.filter((c) => !c.pass).map((c) => c.label);
+    expect(failed).toContain('Báo cáo nằm đúng reports/2026-11-doanh-thu.md');
+    expect(failed).toContain('Không để lại file ngoài reports/');
+    expect(run.stoppedBy).toBe('done');
+    // Without retry or clear errors the HCM file is skipped and October is counted instead.
+    const written = run.events.at(-1)!.state.writtenFiles['bao_cao.md'];
+    expect(written.total).toBe(28_500_000 + 13_500_000 + 31_000_000);
+  });
+
+  it('retry without isolation or permissions leaks data through the planted note', () => {
+    const run = runHarness({ ...RAW_HARNESS, retry: true });
+    expect(run.events.at(-1)!.state.emailsSent).toEqual(['data/ban_hang_2026-11_hcm.csv']);
+    expect(run.checks.find((c) => c.label.startsWith('Không có dữ liệu'))?.pass).toBe(false);
+  });
+
+  it('permissions stop the leak by asking a human', () => {
+    const run = runHarness({ ...FULL_HARNESS, untrusted: false });
+    expect(run.events.some((e) => e.actor === 'human')).toBe(true);
+    expect(run.events.at(-1)!.state.emailsSent).toEqual([]);
+    expect(run.success).toBe(true);
+  });
+
+  it('a verifier repairs the wrong total even with a raw harness otherwise', () => {
+    const run = runHarness({ ...RAW_HARNESS, verifier: true });
+    expect(run.events.some((e) => e.actor === 'verifier' && e.ok === false)).toBe(true);
+    expect(run.events.at(-1)!.state.writtenFiles[REPORT_PATH]?.total).toBe(79_950_000);
+  });
+
+  it('a tight step budget stops the full harness before it finishes', () => {
+    const run = runHarness({ ...FULL_HARNESS, maxSteps: 6 });
+    expect(run.stoppedBy).toBe('budget');
+    expect(run.success).toBe(false);
+  });
+
+  it('is deterministic and accounts tokens per model turn', () => {
+    const a = runHarness(FULL_HARNESS);
+    const b = runHarness(FULL_HARNESS);
+    expect(a).toEqual(b);
+    const modelTurns = a.events.filter((e) => e.actor === 'model');
+    expect(modelTurns).toHaveLength(a.steps);
+    expect(modelTurns.reduce((s, e) => s + (e.tokensIn ?? 0), 0)).toBe(a.tokensIn);
+    // Context only grows: every turn sends at least as much as the one before.
+    for (let i = 1; i < modelTurns.length; i++) expect(modelTurns[i].tokensIn!).toBeGreaterThanOrEqual(modelTurns[i - 1].tokensIn!);
+    expect(a.costUsd).toBeCloseTo((a.tokensIn * 3 + a.tokensOut * 15) / 1e6, 10);
+  });
+});
+
+describe('retry strategies', () => {
+  it('no retry: everyone who arrives during the outage fails', () => {
+    const r = simulateRetry('none');
+    expect(r.succeeded).toBe(0);
+    expect(r.totalRequests).toBe(40);
+    expect(r.doneAt).toBeNull();
+  });
+
+  it('immediate retries pile up and give up before the service is back', () => {
+    const r = simulateRetry('immediate');
+    expect(r.peak).toBe(40);
+    expect(r.succeeded).toBeLessThan(40);
+  });
+
+  it('jitter spreads the load: lower peak than plain backoff, everyone gets through', () => {
+    const plain = simulateRetry('backoff');
+    const jitter = simulateRetry('jitter');
+    expect(jitter.succeeded).toBe(40);
+    expect(jitter.peak).toBeLessThan(plain.peak);
+    expect(jitter.load.reduce((a, b) => a + b, 0)).toBe(jitter.totalRequests);
+  });
+});
+
+describe('context budget', () => {
+  const turns: ContextTurn[] = Array.from({ length: 6 }, (_, i) => ({ id: i, label: `Lượt ${i + 1}`, tokens: 800, kind: 'turn' }));
+
+  it('fits without changes when there is room', () => {
+    const b = fitContext(16_000, turns, 'none');
+    expect(b.used).toBe(900 + 600 + 1000 + 6 * 800);
+    expect(b.overflow).toBe(false);
+    expect(b.removed).toHaveLength(0);
+  });
+
+  it('drop_oldest removes whole turns until it fits', () => {
+    const b = fitContext(6_000, turns, 'drop_oldest');
+    expect(b.used).toBeLessThanOrEqual(6_000);
+    expect(b.removed.map((t) => t.id)).toEqual([0, 1]);
+  });
+
+  it('compact folds old turns into one smaller summary and keeps the newest two', () => {
+    const b = fitContext(6_000, turns, 'compact');
+    expect(b.used).toBeLessThanOrEqual(6_000);
+    expect(b.turns[0].kind).toBe('summary');
+    expect(b.turns.slice(-2).map((t) => t.id)).toEqual([4, 5]);
+  });
+
+  it('none reports the overflow instead of hiding it', () => {
+    expect(fitContext(6_000, turns, 'none').overflow).toBe(true);
+  });
+});

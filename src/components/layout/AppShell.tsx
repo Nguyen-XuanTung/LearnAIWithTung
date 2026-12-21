@@ -30,6 +30,7 @@ const MORE_GROUPS: { title: string; links: { to: string; label: string }[] }[] =
   {
     title: 'Thực hành',
     links: [
+      { to: '/playground', label: 'Phòng mô phỏng' },
       { to: '/libraries', label: 'Thư viện Python' },
       { to: '/model-selector', label: 'Chọn mô hình' },
       { to: '/code-reading', label: 'Đọc code' },
@@ -132,7 +133,17 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 }`
               }
             >
-              Môn học
+              Lộ trình
+            </NavLink>
+            <NavLink
+              to="/playground"
+              className={({ isActive }) =>
+                `rounded-full px-3.5 py-1.5 text-[0.88rem] font-medium transition-colors ${
+                  isActive ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`
+              }
+            >
+              Mô phỏng
             </NavLink>
             <NavLink
               to="/review"

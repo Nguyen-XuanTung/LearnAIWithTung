@@ -13,7 +13,12 @@ export type CourseId =
   | 'genai-llm'
   | 'kaggle-applied'
   | 'mlops'
-  | 'paper-repro';
+  | 'paper-repro'
+  | 'ai-basics'
+  | 'llm'
+  | 'llm-apps'
+  | 'agents'
+  | 'harness';
 
 export type AssessmentTrackId =
   | 'foundations'
@@ -39,6 +44,14 @@ export interface CourseMeta {
   textbook?: string;
   /** Full chapter plan; items without lessonId are not written yet. */
   outline?: CourseOutlineItem[];
+  /** Position on the main learning path shown on the home page (1 = first step). */
+  pathStep?: number;
+  /** One line on the home page path: what the step is for. */
+  pathBlurb?: string;
+  /** What the learner can do after the course, shown on the course page. */
+  outcomes?: string[];
+  /** A short note shown on the course page, e.g. the running example of the course. */
+  courseNote?: string;
 }
 
 export interface CourseOutlineItem {
@@ -76,6 +89,8 @@ export interface LessonMeta {
   lede?: string;
   /** Textbook page reference, e.g. "59-64, 248-253". */
   pages?: string;
+  /** Part of the course the lesson belongs to; consecutive lessons with the same part are grouped. */
+  part?: string;
 }
 
 export interface CurriculumManifest {

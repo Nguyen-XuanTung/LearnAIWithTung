@@ -30,6 +30,16 @@ export const SIM_REGISTRY: Record<string, SimComponent> = {
   'threshold-seg': lazy(() => import('./ThresholdSeg')),
   huffman: lazy(() => import('./CodingLab')),
   'dct-block': lazy(() => import('./DctBlock')),
+  tokenizer: lazy(() => import('./Tokenizer')),
+  'next-token': lazy(() => import('./NextToken')),
+  'vector-sim': lazy(() => import('./VectorSim')),
+  attention: lazy(() => import('./AttentionSim')),
+  'context-window': lazy(() => import('./ContextWindow')),
+  'rag-pipeline': lazy(() => import('./RagPipeline')),
+  'tool-call': lazy(() => import('./ToolCallSim')),
+  'agent-loop': lazy(() => import('./AgentLoop')),
+  'harness-debugger': lazy(() => import('./HarnessDebugger')),
+  'retry-strategies': lazy(() => import('./RetrySim')),
 };
 
 export function parseSimSpec(spec: string): { id: string; params: Record<string, string | true> } {

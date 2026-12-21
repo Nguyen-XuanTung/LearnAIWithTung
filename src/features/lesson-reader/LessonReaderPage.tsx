@@ -5,7 +5,8 @@ import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, Check, ListTree, Rotate
 import { assetPath, curriculum, loadExamplePayload, loadLessonPayload } from '../../lib/contentLoader';
 import { db } from '../../storage/db';
 import { progressRepo } from '../../storage/progressRepository';
-import type { HeadingItem, LessonPayload, VerifiedExamplePayload } from '../../types/curriculum';
+import type { HeadingItem, LessonMeta, LessonPayload, VerifiedExamplePayload } from '../../types/curriculum';
+import type { LessonProgressRecord } from '../../types/progress';
 import { PlaygroundHost } from '../../visualizations/PlaygroundHost';
 import { LessonNotesPanel } from '../notes/LessonNotesPanel';
 import { useActiveStudyTimer } from '../progress/useActiveStudyTimer';
@@ -71,12 +72,59 @@ const Toc: React.FC<{ headings: HeadingItem[]; active: string; onPick?: () => vo
   </ol>
 );
 
+/** All lessons of the course, grouped by part, with the current one marked. */
+const CourseMap: React.FC<{
+  lessons: LessonMeta[];
+  currentId: string;
+  progress: Map<string, LessonProgressRecord>;
+  onPick?: () => void;
+}> = ({ lessons, currentId, progress, onPick }) => {
+  let lastPart: string | undefined;
+  let partNo = 0;
+  return (
+    <ol className="m-0 list-none p-0 text-[0.84rem] leading-snug">
+      {lessons.map((l, i) => {
+        const showPart = Boolean(l.part) && l.part !== lastPart;
+        if (showPart) partNo += 1;
+        lastPart = l.part;
+        const done = progress.get(l.id)?.completionState === 'COMPLETED';
+        const current = l.id === currentId;
+        return (
+          <li key={l.id}>
+            {showPart && (
+              <p className="m-0 mb-1 mt-4 px-3 text-[0.68rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] first:mt-0">
+                Phần {partNo} · {l.part}
+              </p>
+            )}
+            <Link
+              to={`/lesson/${l.id}`}
+              onClick={onPick}
+              aria-current={current ? 'page' : undefined}
+              className={`flex gap-2 rounded-md px-3 py-1.5 transition-colors ${
+                current
+                  ? 'bg-[var(--accent-soft)] font-semibold text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <span className="w-5 shrink-0 text-right tabular-nums text-[var(--text-muted)]">
+                {done ? <Check className="ml-auto h-3.5 w-3.5 translate-y-0.5 text-[var(--success)]" aria-label="Đã học" /> : i + 1}
+              </span>
+              <span className="min-w-0">{l.title}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ol>
+  );
+};
+
 export const LessonReaderPage: React.FC = () => {
   const { lessonId } = useParams<{ lessonId: string }>();
   const [lesson, setLesson] = useState<LessonPayload | null>(null);
   const [example, setExample] = useState<VerifiedExamplePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [tocOpen, setTocOpen] = useState(false);
+  const [sheetTab, setSheetTab] = useState<'lesson' | 'course'>('lesson');
   const [resume, setResume] = useState<{ id: string; text: string } | null>(null);
   const [progressRatio, setProgressRatio] = useState(0);
   const resumeChecked = useRef<string | null>(null);
@@ -89,6 +137,12 @@ export const LessonReaderPage: React.FC = () => {
     () => (resolvedId ? db.bookmarks.where('lessonId').equals(resolvedId).toArray() : []),
     [resolvedId],
   );
+
+  const courseProgress = useLiveQuery(
+    () => (meta ? db.lessonProgress.where('courseId').equals(meta.course).toArray() : []),
+    [meta?.course],
+  );
+  const courseProgressMap = useMemo(() => new Map((courseProgress ?? []).map((p) => [p.lessonId, p])), [courseProgress]);
 
   useActiveStudyTimer(resolvedId);
 
@@ -199,7 +253,17 @@ export const LessonReaderPage: React.FC = () => {
       </div>
 
       <div className="mx-auto w-full max-w-[88rem] px-5 pb-24 pt-8 sm:px-8 sm:pt-12 xl:grid xl:grid-cols-[minmax(0,1fr)_42rem_minmax(0,1fr)] xl:gap-10 xl:px-10">
-        <div className="hidden xl:block" />
+        <aside className="hidden xl:block" aria-label="Các bài trong khóa">
+          <div className="sticky top-[calc(var(--header-h)+2.5rem)] ml-auto mr-6 max-h-[calc(100vh-var(--header-h)-4rem)] max-w-[16rem] overflow-y-auto pb-6 pt-[11.5rem]">
+            <Link
+              to={`/course/${meta.course}`}
+              className="mb-2 block px-3 text-[0.72rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] hover:text-[var(--accent)]"
+            >
+              {course?.shortTitle ?? course?.title}
+            </Link>
+            <CourseMap lessons={courseLessons} currentId={meta.id} progress={courseProgressMap} />
+          </div>
+        </aside>
 
         <article className="mx-auto w-full min-w-0 max-w-[42rem]">
           <header className="mb-10">
@@ -207,6 +271,7 @@ export const LessonReaderPage: React.FC = () => {
               <Link to={`/course/${meta.course}`} className="hover:text-[var(--accent)]">
                 {course?.shortTitle ?? course?.title}
               </Link>
+              {meta.part && <span>{' · '}{meta.part}</span>}
               {idx >= 0 && (
                 <span>
                   {' · '}Bài {idx + 1}/{courseLessons.length}
@@ -461,11 +526,14 @@ export const LessonReaderPage: React.FC = () => {
         )}
       </div>
 
-      {headings.length > 1 && !loading && (
+      {!loading && (
         <>
           <button
             type="button"
-            onClick={() => setTocOpen(true)}
+            onClick={() => {
+              setSheetTab(headings.length > 1 ? 'lesson' : 'course');
+              setTocOpen(true);
+            }}
             className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-2.5 text-[0.85rem] font-medium text-[var(--text-primary)] shadow-[0_4px_20px_rgb(0_0_0/0.12)] xl:hidden"
             aria-haspopup="dialog"
           >
@@ -483,7 +551,42 @@ export const LessonReaderPage: React.FC = () => {
                     <X className="h-5 w-5" />
                   </button>
                 </div>
-                <Toc headings={headings} active={activeHeading} onPick={() => setTocOpen(false)} />
+                <div className="mb-3 flex gap-1 px-3" role="tablist" aria-label="Mục lục">
+                  {headings.length > 1 && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={sheetTab === 'lesson'}
+                      onClick={() => setSheetTab('lesson')}
+                      className={`rounded-full px-3 py-1 text-[0.82rem] font-medium ${
+                        sheetTab === 'lesson' ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      Trong bài
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={sheetTab === 'course'}
+                    onClick={() => setSheetTab('course')}
+                    className={`rounded-full px-3 py-1 text-[0.82rem] font-medium ${
+                      sheetTab === 'course' ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Cả khóa
+                  </button>
+                </div>
+                {sheetTab === 'lesson' && headings.length > 1 ? (
+                  <Toc headings={headings} active={activeHeading} onPick={() => setTocOpen(false)} />
+                ) : (
+                  <CourseMap
+                    lessons={courseLessons}
+                    currentId={meta.id}
+                    progress={courseProgressMap}
+                    onPick={() => setTocOpen(false)}
+                  />
+                )}
               </div>
             </div>
           )}

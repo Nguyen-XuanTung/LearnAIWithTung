@@ -1,5 +1,6 @@
 import React, { createContext, useContext } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
+import { Link } from 'react-router-dom';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
@@ -7,9 +8,14 @@ import { assetPath } from '../../lib/contentLoader';
 import { stripVietnameseAccents } from '../../lib/text';
 import { CodeBlock } from '../../components/code/CodeBlock';
 import { SimBlock } from '../../sims/SimBlock';
+import { DiagramBlock } from './Diagrams';
+import { isDiagramKind } from './diagramSpec';
 import type { VerifiedExamplePayload } from '../../types/curriculum';
 
-/* ---------- Callouts: "> [!solution] Lời giải", "> [!book] ...", "> [!note] ..." ---------- */
+/*
+ * Callouts: "> [!solution] Lời giải" and "> [!deep] Đào sâu: ..." fold away,
+ * "> [!book]", "> [!note]", "> [!warn]" and "> [!sources]" are boxes.
+ */
 
 interface MdNode {
   type: string;
@@ -18,12 +24,16 @@ interface MdNode {
   data?: { hName?: string; hProperties?: Record<string, unknown> };
 }
 
-const CALLOUT_RE = /^\[!(solution|book|note)\][ \t]*([^\n]*)\n?/;
+const CALLOUT_RE = /^\[!(solution|book|note|deep|warn|sources)\][ \t]*([^\n]*)\n?/;
 const CALLOUT_DEFAULT_TITLE: Record<string, string> = {
   solution: 'Lời giải',
   book: 'Đối chiếu giáo trình',
   note: 'Ghi chú',
+  deep: 'Đào sâu',
+  warn: 'Cần lưu ý',
+  sources: 'Nguồn tham khảo',
 };
+const FOLDED_CALLOUTS = new Set(['solution', 'deep']);
 
 function transformCallout(node: MdNode): void {
   const first = node.children?.[0];
@@ -37,17 +47,18 @@ function transformCallout(node: MdNode): void {
   if (!firstText.value) first.children!.shift();
   if (first.children!.length === 0) node.children!.shift();
 
+  const folded = FOLDED_CALLOUTS.has(kind);
   const titleNode: MdNode = {
     type: 'calloutTitle',
     data: {
-      hName: kind === 'solution' ? 'summary' : 'span',
-      hProperties: kind === 'solution' ? {} : { className: ['callout-title'] },
+      hName: folded ? 'summary' : 'span',
+      hProperties: folded ? {} : { className: ['callout-title'] },
     },
     children: [{ type: 'text', value: title }],
   };
 
-  if (kind === 'solution') {
-    node.data = { hName: 'details', hProperties: { className: ['solution'] } };
+  if (folded) {
+    node.data = { hName: 'details', hProperties: { className: kind === 'deep' ? ['solution', 'deep'] : ['solution'] } };
     node.children = [
       titleNode,
       {
@@ -147,6 +158,12 @@ function resolveMarkdownAssetSrc(src: string | undefined): string | undefined {
   return src;
 }
 
+/** Lessons link to each other as "/#/lesson/id"; route them so the GitHub Pages base path is kept. */
+function internalRoute(href: string | undefined): string | null {
+  const m = href ? /^\/?#(\/.*)$/.exec(href) : null;
+  return m ? m[1] : null;
+}
+
 const SnippetBlock: React.FC<{ snippetKey: string }> = ({ snippetKey }) => {
   const example = useContext(LessonExampleContext);
   const snippet = example?.snippets.find((s) => s.key === snippetKey);
@@ -179,6 +196,7 @@ function renderMarkdownPre(children: React.ReactNode, className = 'my-4') {
     if (language === 'sim') return <SimBlock spec={rawCode.trim()} />;
     if (language === 'snippet') return <SnippetBlock snippetKey={rawCode.trim()} />;
     if (language === 'output') return <OutputBlock text={rawCode} />;
+    if (isDiagramKind(language)) return <DiagramBlock kind={language} source={rawCode} />;
     return (
       <CodeBlock
         code={rawCode}
@@ -217,6 +235,8 @@ const MARKDOWN_COMPONENTS: Components = {
     </figure>
   ),
   a: ({ href, children }) => {
+    const route = internalRoute(href);
+    if (route) return <Link to={route}>{children}</Link>;
     const isExternal = href?.startsWith('http://') || href?.startsWith('https://');
     return (
       <a href={href} target={isExternal ? '_blank' : undefined} rel={isExternal ? 'noopener noreferrer' : undefined}>
@@ -236,6 +256,14 @@ const RICH_TEXT_SHARED_COMPONENTS: Pick<Components, 'pre' | 'code' | 'a'> = {
     return <code className="rounded bg-[var(--bg-subtle)] px-1 py-0.5 text-[0.88em] font-mono">{children}</code>;
   },
   a: ({ href, children }) => {
+    const route = internalRoute(href);
+    if (route) {
+      return (
+        <Link to={route} className="text-[var(--accent)] underline decoration-1 underline-offset-2">
+          {children}
+        </Link>
+      );
+    }
     const isExternal = href?.startsWith('http://') || href?.startsWith('https://');
     return (
       <a
