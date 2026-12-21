@@ -1765,6 +1765,76 @@ def c5_pseudo() -> None:
     save("c5-fc-lut-bar", np.asarray(bar))
 
 
+@group("c5")
+def c5_exercises() -> None:
+    """Figures for the similar exercises of BT 5.1-5.9 (tr.173-175), from examples/image-processing/xla-38.py."""
+    ns = example_namespace("xla-38")
+
+    def swatch_rows(rows, cell: int = 60, gap: int = 6) -> np.ndarray:
+        """Rows of flat colour squares on white."""
+        h = len(rows) * (cell + gap) + gap
+        w = max(len(r) for r in rows) * (cell + gap) + gap
+        img = np.ones((h, w, 3))
+        for i, row in enumerate(rows):
+            for j, c in enumerate(row):
+                y0, x0 = gap + i * (cell + gap), gap + j * (cell + gap)
+                img[y0:y0 + cell, x0:x0 + cell] = c
+        return img * 255
+
+    # 5.1: the three products, what the camera sees without a filter and through the red filter.
+    prods = [np.array(c, dtype=float) for c in ns["PRODUCTS"].values()]
+    fl = ns["FILTERS"]
+    rows = [prods, [np.full(3, np.dot(fl["không lọc"], c)) for c in prods],
+            [np.full(3, np.dot(fl["lọc đỏ"], c)) for c in prods]]
+    save("c5-bt-filters", swatch_rows(rows))
+
+    # 5.2: the strip and its three channel curves.
+    strip = ns["strip"]
+    band = upscale(to_u8(np.repeat(strip[None], 30, axis=0) * 255), 3)
+    save("c5-bt-strip", draw_box(band, 0, 150, 90, 3, color=(20, 20, 20), width=1), pixelated=True)
+
+    def curves(ax) -> None:
+        xs = np.arange(len(strip))
+        for k, (col, name, ls) in enumerate(((ORANGE, "R", "-"), ((80, 160, 80), "G", "--"), (BLUE, "B", ":"))):
+            ax.plot(xs, strip[:, k], ls, color=np.array(col) / 255, lw=2.2, label=name)
+        ax.axvline(50, color="0.6", lw=1)
+        ax.set_xticks([0, 50, 100])
+        ax.set_xlabel("cột")
+        ax.legend(fontsize=11, frameon=False, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.22))
+
+    save_plot("c5-bt-strip-plot", curves, figsize=(3.6, 2.6))
+
+    # 5.5: the four squares, H blurred as plain numbers, and H blurred around the circle.
+    sq, hsi5 = ns["squares"], ns["hsi5"]
+    up = lambda a: upscale(to_u8(np.clip(a, 0, 1) * 255), 3)
+    save("c5-bt-squares", up(sq))
+    save("c5-bt-blur-h", up(ns["blur_h"]))
+    circ = hsi5.copy()
+    circ[..., 0] = ns["circ_h"]
+    save("c5-bt-blur-circ", up(ns["hsi_to_rgb"](circ)))
+
+    # 5.6: the bar chart and three gray versions.
+    chart6 = ns["chart6"]
+    save("c5-bt-chart", chart6 * 255)
+    for name, w in (("y", ns["Y601"]), ("mean", (1 / 3, 1 / 3, 1 / 3)), ("best", ns["best"])):
+        save(f"c5-bt-chart-{name}", np.floor(chart6 @ np.asarray(w) * 255 + 0.5))
+
+    # 5.8: selected chart patches: target, printed without correction, printed after shrinking the range.
+    chart, P = ns["chart"], ns["P_TRUE"]
+    pick = [26, 13, 0, 18, 6, 2, 24, 20, 8]   # trắng, xám, đen, đỏ, lục, lam, vàng, đỏ tươi, lục lam
+    target = ns["target"]
+    sent = np.linalg.solve(ns["P_hat"], target.T).T
+    rows = [[chart[i] for i in pick], [np.clip(P @ chart[i], 0, 1) for i in pick],
+            [np.clip(P @ sent[i], 0, 1) for i in pick]]
+    save("c5-bt-print", swatch_rows(rows, cell=40, gap=5))
+
+    # 5.9: frame, the two masks (background white), and the composite.
+    save("c5-bt-key-frame", upscale(to_u8(ns["frame"] * 255), 2))
+    for name, key in (("b", "B > 0,5"), ("hs", "H, S")):
+        save(f"c5-bt-key-mask-{name}", upscale(to_u8(np.where(ns["rules"][key], 255, 40)), 2))
+    save("c5-bt-key-comp", upscale(to_u8(ns["keyed"] * 255), 2))
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""

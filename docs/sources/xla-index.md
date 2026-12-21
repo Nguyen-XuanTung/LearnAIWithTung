@@ -110,6 +110,9 @@
 63. Tr.168, công thức 5.23: điều kiện loại màu viết "với mọi j"; đúng cho hình hộp phải là "với một j nào đó". Đọc theo chữ, hộp W = 0,5 trên ảnh mẫu không loại điểm nào. Nhánh còn lại của 5.23 và 5.24 ghi r_j, cần đọc là r_i.
 64. Tr.169-170: công thức 5.25 dùng (x, y) vừa làm biến chạy trong tổng vừa làm điểm đang xét. Tr.170 nhắc "Hình 5.19 (trái trên)", theo mạch văn là Hình 5.10.
 65. Tr.171: đoạn mô tả các ảnh của Hình 5.13 ghi "Hình 5.12 (trái dưới)", "5.12 (phải giữa)" và "Hình 5.12 (phải dưới)"; Hình 5.12 là kết quả làm mịn ở tr.170, cần đọc là Hình 5.13 ở tr.172.
+66. Tr.174, BT 5.4: bảng màu ghi "While"; theo giá trị (1, 1, 1) là White. Bài xla-38 ghi chú.
+67. Tr.173, BT 5.2: trục ngang chạy từ 0 đến N - 1 nhưng mốc 0,5 đặt tại cột N/2; giá trị đúng tại N/2 chỉ xấp xỉ 0,5, cột chính giữa là (N - 1)/2. Bài tương tự dùng 101 cột.
+68. Tr.175, BT 5.7: ngoài việc chương 5 không trình bày L*a*b* (mục 7), đề không cho điểm trắng. Bài xla-38 dùng công thức theo tài liệu OpenCV và điểm trắng là ảnh của (1, 1, 1) qua ma trận của sách, và đề nghị hỏi giảng viên.
 
 ## Ma trận bài tập đã kiểm chứng
 
