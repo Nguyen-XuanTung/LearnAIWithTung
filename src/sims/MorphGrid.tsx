@@ -9,10 +9,10 @@ type Mode = 'grid' | 'coins';
 
 const OPS: { value: MorphOp; label: string }[] = [
   { value: 'erode', label: 'Xói mòn' },
-  { value: 'dilate', label: 'Giãn nở' },
-  { value: 'open', label: 'Mở' },
-  { value: 'close', label: 'Đóng' },
-  { value: 'open-close', label: 'Mở rồi đóng' },
+  { value: 'dilate', label: 'Mở rộng' },
+  { value: 'open', label: 'Opening' },
+  { value: 'close', label: 'Closing' },
+  { value: 'open-close', label: 'Opening rồi closing' },
 ];
 
 const SES: { value: SeId; label: string }[] = [

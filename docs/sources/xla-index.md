@@ -61,7 +61,7 @@
 14. Tr.65 (3.12): ảnh âm tính viết $s = L - f$, giải thích $L$ là "giá trị mức xám tối đa". Hiểu $L$ = 256 thì điểm đen thành 256, ngoài thang. Bài xla-02 nêu cả hai cách hiểu. Tr.107 (4.13) dùng $L$ ở đoạn cuối, mức 255 cho ra 255,66; bài web kẹp về 255.
 15. Tr.110: hai cấu tử B2 (4.17) và B3 (4.18) in giống hệt nhau trong khi tr.111 ngụ ý B3 lớn hơn. Tr.72: câu mô tả phép đóng lại viết "Openning".
 16. Tr.73: điều kiện "$(B)_z \cap A = \emptyset$" có lẽ thiếu gạch, nên là ≠ ∅; (3.20) dùng ∈ ở chỗ nên đọc là ⊆.
-17. Tr.238 (A.13): viết lại (A.10) bằng Euler nhưng lại có hệ số 1/M đứng trước, trong khi (A.10) không có và hệ số nằm ở (A.11). Bài xla-06 theo (A.10)-(A.11).
+17. Tr.238 (A.13): viết lại (A.10) bằng Euler nhưng lại có hệ số 1/M đứng trước, trong khi (A.10) không có và hệ số nằm ở (A.11). Bài xla-50 theo (A.10)-(A.11) và ghi chú điểm này.
 18. Tr.161-162: (5.18) in 0,244 trước Cb ở hàng G; thay số vào (5.16) của sách được 0,344, khớp BT.601. Câu "tổng Cb, Cr, Cg luôn bằng 1" không đúng: tổng có trọng số mới bằng 0.
 19. BT 2.10 tr.57 không cho kích thước hai màn hình nên chưa đủ dữ kiện để ra một con số; bài xla-01 chỉ hướng nghĩ.
 20. Tr.179-182: công thức 6.13 và 6.17 lấy x theo hàng, còn cửa sổ 6.15 và 6.19 lại lấy hiệu theo cột. Compa 6.24 đánh chỉ số i = 1..8 nhưng tám cửa sổ ở 6.25 có ba cái in trùng, xem mục 4.
@@ -79,6 +79,10 @@
 32. Tr.184 (6.24): sách nói 0° ứng với cạnh thẳng đứng, nhưng S0 ở (6.25) là hàng 3 trừ hàng 1, mạnh nhất với cạnh nằm ngang. Công thức lấy trị tuyệt đối, mà trị tuyệt đối của S(i) và S(i+4) luôn bằng nhau, nên chỉ phân biệt được 4 hướng; muốn có 8 hướng phải chọn theo giá trị có dấu. Bài xla-41 mô tả mỗi cửa sổ bằng phía sáng của nó.
 33. Tr.185 (6.27): biểu thức 4z5 trừ tổng bốn lân cận là số đối của xấp xỉ rời rạc của (6.26), nhưng vẫn ghi là Laplace của f. Cả hai dấu đều được dùng; OpenCV và SciPy dùng dấu theo (6.26). Bài xla-41 giữ dấu của sách và ghi chú.
 34. Tr.252-253 (A.65): tính chất phân phối in thành f ⊗ (g + h) = (f + g) ⊗ h, đúng phải là f ⊗ g + f ⊗ h. Bản hai chiều của (A.67) in F(u, y)G(u, y), cần đọc là F(u, v)G(u, v). Bản hai chiều dùng lại số hiệu (A.63)-(A.67).
+35. Tr.84: sau khi giới thiệu Hình 3.20, sách viết "Hình 3.24 (trái dưới)" và "Hình 3.24 (giữa) và (phải)". Chương 3 chỉ có tới Hình 3.20, và theo nội dung thì là Hình 3.20. Bài xla-06 ghi chú.
+36. Tr.242: hai tiểu mục đánh số "4.1.5.4 Tính chất xoay" và "4.1.5.5 Tính tuần hoàn", theo mạch phụ lục là A.1.5.4 và A.1.5.5. Tr.244 viết "từ (4.33) ta có W_K^ux = W_2K^2ux"; đẳng thức này suy từ định nghĩa (A.42). Bài xla-50 ghi chú.
+37. Tr.243-244 (A.43)-(A.48): phần FFT đặt hệ số 1/M (viết 1/2K, 1/K) vào biến đổi xuôi, khác (A.10) ở tr.237 không có hệ số này. Cùng chuyện với điểm 17. Bài xla-50 viết công thức FFT theo quy ước (A.10).
+38. Tr.84-85 (3.32)-(3.36): với DFT, tích chập trong (3.33) là tích chập vòng (chỉ số x - m tính theo mod M); muốn tích chập thường phải đệm ảnh. Bản rời rạc của (3.35) theo quy ước (A.15)-(A.16) cần thêm hệ số 1/MN. Sách không nói hai điều này. Bài xla-06 kiểm chứng bằng ví dụ chạy được.
 
 ## Ma trận bài tập đã kiểm chứng
 

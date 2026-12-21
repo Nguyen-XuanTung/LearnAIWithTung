@@ -1,195 +1,274 @@
 ---
 id: xla-06
-title: Biến đổi Fourier rời rạc
+title: Biến đổi ảnh trong miền tần số
 format: lecture
 ---
 
-Đi dọc một hàng điểm ảnh, ta thấy độ sáng lên xuống: chỗ bầu trời thì gần như phẳng, chỗ cỏ thì lăn tăn, chỗ mép áo thì nhảy vọt. Ý tưởng của Fourier là: mọi dãy lên xuống như vậy đều viết được thành **tổng của các sóng cos và sin** với tần số khác nhau. Sóng chậm mô tả các mảng lớn, sóng nhanh mô tả chi tiết và cạnh.
+Đến giờ mọi phép biến đổi đều làm thẳng trên điểm ảnh: đổi từng mức xám, hoặc trượt một cửa sổ. Mục 3.5 (tr.80-85) mở ra cách thứ hai: đổi ảnh sang **miền tần số** bằng biến đổi Fourier, sửa ở đó, rồi đổi ngược lại. Có những việc rất khó nói bằng cửa sổ nhưng rất dễ nói bằng tần số, chẳng hạn "giữ dáng chung, bỏ chi tiết nhỏ hơn 10 điểm" hay "xóa một vân sọc lặp lại".
 
-Biến đổi Fourier rời rạc (*Discrete Fourier Transform*, DFT) cho biết mỗi sóng góp bao nhiêu. Giáo trình so sánh nó với lăng kính (tr.238): lăng kính tách ánh sáng trắng thành các màu, biến đổi Fourier tách tín hiệu thành các tần số. Biết tín hiệu gồm những tần số nào, ta có thể bỏ bớt tần số cao để làm mờ, giữ lại tần số cao để lấy cạnh, hoặc lưu ít hệ số hơn để nén. Đó là nội dung của bài Lọc trong miền tần số và bài Nén JPEG.
-
-Bài này đi từ một chiều cho dễ tính tay, rồi mới sang ảnh hai chiều.
-
-## Công thức một chiều
-
-Với dãy $f(x)$, $x = 0, 1, \dots, M-1$, giáo trình định nghĩa (A.10) và (A.11) ở tr.237:
-
-$$
-F(u) = \sum_{x=0}^{M-1} f(x)\, e^{-i 2\pi u x / M}, \qquad
-f(x) = \frac{1}{M}\sum_{u=0}^{M-1} F(u)\, e^{i 2\pi u x / M}
-$$
-
-Dùng công thức Euler $e^{i\theta} = \cos\theta + i \sin\theta$ (A.12), số hạng thứ $x$ của $F(u)$ là
-
-$$
-f(x)\left[\cos\frac{2\pi u x}{M} - i\sin\frac{2\pi u x}{M}\right]
-$$
-
-Đọc công thức theo nghĩa của nó: $F(u)$ là **tích vô hướng** giữa tín hiệu và một sóng có $u$ chu kỳ trên toàn bộ $M$ mẫu. Nếu tín hiệu lên xuống cùng nhịp với sóng đó, các tích cùng dấu và cộng dồn lại thành số lớn. Nếu không cùng nhịp, chúng triệt tiêu nhau và $F(u)$ gần 0. Phần thực đo độ giống với sóng cos, phần ảo đo độ giống với sóng sin.
-
-Công thức thứ hai đi ngược lại: cộng các sóng với trọng số $F(u)$ là dựng lại được đúng $f(x)$. Không có thông tin nào bị mất.
-
-> [!book] Đối chiếu giáo trình
-> Ở (A.10) không có hệ số $\tfrac{1}{M}$, hệ số này nằm ở biến đổi ngược (A.11), giống quy ước của numpy. Nhưng (A.13) ở tr.238, viết lại (A.10) bằng công thức Euler, lại có $\tfrac{1}{M}$ đứng trước tổng. Giáo trình cũng nói vị trí của hệ số này "không quan trọng" (tr.237, 239). Khi tính tay, chọn một quy ước và giữ nguyên trong cả bài; bài này theo (A.10)-(A.11).
-
-### Tính tay với bốn mẫu
-
-Lấy $f = [1, 3, 5, 3]$, $M = 4$. Khi $M = 4$, các thừa số $e^{-i 2\pi u x/4}$ chỉ nhận bốn giá trị $1, -i, -1, i$, nên phép tính rất gọn.
-
-- $u = 0$: mọi thừa số bằng 1, $F(0) = 1 + 3 + 5 + 3 = 12$.
-- $u = 1$: thừa số lần lượt là $1, -i, -1, i$. $F(1) = 1 - 3i - 5 + 3i = -4$.
-- $u = 2$: thừa số $1, -1, 1, -1$. $F(2) = 1 - 3 + 5 - 3 = 0$.
-- $u = 3$: thừa số $1, i, -1, -i$. $F(3) = 1 + 3i - 5 - 3i = -4$.
-
-```output
-F(u) = 12, -4, 0, -4
-numpy.fft khớp: True
+```figure
+cols: 4
+/images/xla/camera.png | Ảnh gốc
+/images/xla/fig/c3-freq-spec.png | Phổ của nó
+/images/xla/fig/c3-freq-lp.png | Giữ tần số thấp
+/images/xla/fig/c3-freq-hp.png | Giữ tần số cao
+caption: Ảnh camera và phổ biên độ của nó (log, gốc tần số ở giữa). Giữ phần giữa phổ được ảnh mờ, giữ phần rìa được các cạnh và chi tiết (vẽ quanh mức xám 128). Cùng ý với Hình 3.20 của sách.
 ```
 
-Ý nghĩa từng con số:
+## Tần số trong ảnh là gì
 
-- $F(0) = 12$ là tổng các mẫu. Chia cho $M$ được giá trị trung bình 3, gọi là **thành phần một chiều** (*DC component*).
-- $F(1)$ và $F(3)$ bằng nhau. Với tín hiệu thực, $F(M - u)$ luôn là liên hợp phức của $F(u)$, nên $u = 3$ thực chất là cùng một tần số với $u = 1$. Chỉ cần nhìn $u$ từ 0 tới $M/2$.
-- $F(2) = 0$: tín hiệu không có thành phần nào đổi dấu sau từng mẫu.
+Đi dọc một hàng điểm ảnh, độ sáng lên xuống: bầu trời gần như phẳng, thảm cỏ lăn tăn, mép áo nhảy vọt. Biến đổi Fourier viết dãy lên xuống đó thành tổng của các sóng: **sóng chậm** mô tả mảng lớn, **sóng nhanh** mô tả chi tiết, cạnh và nhiễu (tr.83). Với ảnh hai chiều, mỗi sóng là một tấm sọc sáng tối; kết quả biến đổi $F(u, v)$ cho biết mỗi tấm sọc góp bao nhiêu.
 
-Vậy $f$ chỉ gồm giá trị trung bình 3 và một sóng có một chu kỳ trên bốn mẫu. Biên độ của sóng là $2\lvert F(1) \rvert / M = 2 \cdot 4/4 = 2$, và dấu âm cho biết nó là $-\cos$. Kiểm tra: $f(x) = 3 - 2\cos(2\pi x/4)$ cho $x = 0, 1, 2, 3$ đúng là $1, 3, 5, 3$.
+Cách đọc hình **phổ** (biên độ $\lvert F(u, v)\rvert$, gốc tần số dời về giữa):
 
-## Biên độ, pha và năng lượng
+- Điểm giữa là tần số 0: độ sáng trung bình.
+- Càng xa tâm, sọc càng sít, tức chi tiết càng nhỏ.
+- Hướng từ tâm ra một điểm sáng vuông góc với hướng của sọc tương ứng: cạnh đứng trong ảnh cho năng lượng nằm ngang trong phổ.
 
-$F(u)$ là số phức $R(u) + i I(u)$. Giáo trình tách nó thành (A.17)-(A.19), tr.239-240:
-
-$$
-\lvert F \rvert = \sqrt{R^2 + I^2}, \qquad \phi = \tan^{-1}\frac{I}{R}, \qquad P = \lvert F \rvert^2
-$$
-
-**Biên độ** $\lvert F \rvert$ cho biết sóng đó mạnh cỡ nào, **pha** $\phi$ cho biết sóng bị lệch sang trái hay phải bao nhiêu, **phổ năng lượng** $P$ là bình phương biên độ. Với $f = [2, 3, 4, 4]$:
-
-```output
-F(u) = 13, -2+1j, -1, -2-1j
-|F(u)| = [13.0, 2.2361, 1.0, 2.2361]
-Pha (độ) = [0.0, 153.43, -180.0, -153.43]
-```
-
-Dịch tín hiệu đi một mẫu, $[4, 2, 3, 4]$, thì biên độ giữ nguyên, chỉ pha thay đổi:
-
-```output
-|F| không đổi: True
-Pha mới (độ) = [0.0, 63.43, 0.0, -63.43]
-```
-
-Đây là tính chất dịch chuyển, tr.241: dời ảnh không làm thay đổi nó gồm những tần số nào, chỉ đổi vị trí của các sóng. Vì vậy khi xem phổ, người ta thường chỉ vẽ biên độ.
-
-Kéo thử trong mô phỏng: chọn một tín hiệu, rồi giảm số tần số được giữ. Với "Bậc thang", bỏ tần số cao làm cạnh dốc bị nhòe và xuất hiện gợn sóng hai bên cạnh. Với "Xung", phổ phẳng: một điểm sắc nhọn cần mọi tần số với cùng biên độ.
-
-```sim
-dft-1d
-```
-
-## Sang hai chiều
-
-Ảnh $M \times N$ có biến đổi (A.15)-(A.16), tr.239:
-
-$$
-F(u, v) = \sum_{x=0}^{M-1}\sum_{y=0}^{N-1} f(x, y)\, e^{-i 2\pi (ux/M + vy/N)}
-$$
-
-$$
-f(x, y) = \frac{1}{MN}\sum_{u=0}^{M-1}\sum_{v=0}^{N-1} F(u, v)\, e^{i 2\pi (ux/M + vy/N)}
-$$
-
-Mỗi $(u, v)$ ứng với một **sóng phẳng**: các sọc sáng tối song song, $u$ chu kỳ theo chiều dọc và $v$ chu kỳ theo chiều ngang. Điểm càng xa gốc thì sọc càng sít. Hướng từ gốc tới điểm $(u, v)$ vuông góc với hướng của sọc.
-
-Biến đổi hai chiều tính được bằng cách biến đổi một chiều từng hàng, rồi biến đổi một chiều từng cột của kết quả. Các tính chất một chiều vẫn đúng:
-
-```output
-F(0,0) = 8457206, tổng điểm ảnh = 8457206, trung bình = 129.05
-F(u, v) = F*(-u, -v): True
-```
-
-$F(0, 0)$ là tổng mọi điểm ảnh (A.21), và phổ đối xứng liên hợp qua gốc (A.22)-(A.23).
-
-**Dời gốc phổ về giữa.** Theo (A.15), $F(0,0)$ nằm ở góc trên bên trái, các tần số thấp bị chia ra bốn góc. Nhân ảnh với $(-1)^{x+y}$ trước khi biến đổi sẽ dời gốc về điểm $(M/2, N/2)$ (A.20, tr.240), nên tần số thấp tụ ở giữa, tần số cao ra rìa. Các hình phổ trong bài này đều vẽ theo cách đó. Lý do: $(-1)^{x+y} = e^{i\pi(x+y)}$, nhân với nó chính là dịch phổ đi nửa chu kỳ theo cả hai chiều.
-
-```output
-Khớp với fftshift: True
-```
-
-### Đọc phổ của một ảnh
-
-Chọn từng ảnh trong mô phỏng và đoán trước phổ sẽ trông thế nào:
+Chọn từng ảnh trong mô phỏng và đoán trước phổ trông thế nào:
 
 ```sim
 spectrum-2d
 ```
 
-Với ảnh thật, phổ sáng rực ở tâm và tối dần ra ngoài. Ảnh tự nhiên phần lớn là vùng phẳng, nên năng lượng dồn ở tần số thấp:
+Ảnh tự nhiên phần lớn là vùng phẳng, nên năng lượng dồn sát tâm:
 
-```output
-  Riêng F(0,0) chiếm 75.66% năng lượng
-  Năng lượng trong bán kính  5 quanh gốc: 95.51%
-  Năng lượng trong bán kính 20 quanh gốc: 98.25%
-  Năng lượng trong bán kính 50 quanh gốc: 99.33%
+```snippet
+energy
 ```
 
-Chưa tới 1% năng lượng nằm ngoài bán kính 50, nhưng đó lại là phần chứa cạnh và chi tiết nhỏ. Bỏ phần đó đi, ảnh vẫn nhận ra được nhưng mờ. Nhận xét này là nền móng của cả lọc thông thấp lẫn nén ảnh.
+```output
+riêng F(0,0) chiếm 75.66% năng lượng
+trong bán kính 5 quanh tâm: 95.51%
+trong bán kính 20 quanh tâm: 98.25%
+trong bán kính 50 quanh tâm: 99.33%
+```
+
+Chưa tới 1% năng lượng nằm ngoài bán kính 50, nhưng đó lại là phần chứa cạnh và chi tiết nhỏ. Nhận xét này là nền móng của cả lọc thông thấp lẫn nén ảnh. Công thức biến đổi và cách tính tay có trong bài [Đọc thêm: biến đổi Fourier](/#/lesson/xla-50).
+
+## Sáu bước
+
+Sách tóm quy trình ở mục 3.5.1, tr.81-82, Hình 3.18:
+
+```pipeline
+Nhân ảnh với (-1)^(x+y) | dời gốc phổ về giữa, (A.29)
+Biến đổi Fourier | được F(u, v), công thức (A.15)
+*Nhân với H(u, v) | G = H F, công thức (3.30)
+Biến đổi ngược | công thức (A.16)
+Lấy phần thực | phần ảo chỉ còn sai số làm tròn
+Nhân lại với (-1)^(x+y) | được ảnh kết quả g(x, y)
+caption: Bước 1 và 6 chỉ để H được viết với gốc tần số nằm giữa, tại (M/2, N/2). Mọi thiết kế nằm ở bước 3: chọn H.
+```
+
+Kiểm tra với $H = 1$ (không sửa gì): phải được lại đúng ảnh gốc.
+
+```snippet
+steps
+```
+
+```output
+H = 1 trả lại đúng ảnh gốc: True
+phần ảo sau bước 4 chỉ là sai số làm tròn (nhỏ hơn 1e-9): True
+bước 1 và 2 cho cùng kết quả với fftshift: True
+```
+
+Trong NumPy, bước 1 thường được thay bằng `np.fft.fftshift` sau khi biến đổi; hai cách cho cùng kết quả.
+
+## Ví dụ: đưa giá trị trung bình về 0
+
+Ví dụ đầu tiên của sách (mục 3.5.2, tr.82). $F(0, 0)/MN$ là độ sáng trung bình của ảnh, nên muốn ảnh có trung bình bằng 0 chỉ cần xóa đúng một hệ số, công thức (3.31):
+
+$$
+H(u, v) = \begin{cases} 0 & \text{nếu } (u, v) = (M/2,\, N/2) \\ 1 & \text{ngược lại} \end{cases}
+$$
+
+```snippet
+zero_mean
+```
+
+```output
+F(0,0)/MN = 129.0467, trung bình ảnh = 129.0467
+sau lọc: trung bình bằng 0 (True), nhỏ nhất -129.05, lớn nhất 125.95
+bằng ảnh gốc trừ trung bình: True
+35.2% số điểm âm, hiện lên màu đen nếu cắt về 0..255
+```
+
+```figure
+cols: 3
+/images/xla/camera.png | Ảnh gốc
+/images/xla/fig/c3-freq-zero-clip.png | Kết quả, cắt về 0..255
+/images/xla/fig/c3-freq-zero-shift.png | Kết quả cộng thêm 128
+caption: Kết quả có giá trị âm. Cắt các giá trị âm về 0 thì ảnh tối hẳn, như Hình 3.19 của sách. Cộng 128 để xem thì thấy ảnh chỉ bị trừ đi một hằng số, mọi chi tiết còn nguyên.
+```
+
+Kết quả đúng bằng ảnh gốc trừ đi trung bình: xóa hệ số $F(0, 0)$ không động tới sóng nào khác.
+
+## Thông thấp và thông cao
+
+Giữ tần số thấp, bỏ tần số cao là **lọc thông thấp**: ảnh mờ đi vì mất chi tiết. Ngược lại là **lọc thông cao**: mất các vùng mịn, còn lại cạnh (tr.83-84). Một lựa chọn mượt là hàm Gaussian theo khoảng cách $D(u, v)$ tới tâm phổ:
+
+$$
+H_{\text{thấp}}(u, v) = e^{-D^2(u, v)/(2D_0^2)}, \qquad H_{\text{cao}} = 1 - H_{\text{thấp}}
+$$
+
+```figure
+cols: 4
+/images/xla/fig/c3-freq-H-lp.png | H thông thấp, D0 = 20
+/images/xla/fig/c3-freq-lp.png | Kết quả
+/images/xla/fig/c3-freq-H-hp.png | H thông cao
+/images/xla/fig/c3-freq-hp.png | Kết quả, cộng 128
+caption: Ô trắng là H = 1 (giữ), ô đen là H = 0 (bỏ). Hai hàm H cộng lại bằng 1 ở mọi tần số, nên hai ảnh kết quả cộng lại đúng bằng ảnh gốc.
+```
+
+```snippet
+lowhigh
+```
+
+```output
+D0 = 20: thông thấp giữ 97.57% năng lượng
+trung bình: ảnh gốc 129.05, thông thấp 129.05, thông cao bằng 0 (True)
+thông thấp + thông cao = ảnh gốc: True
+```
+
+Thông thấp giữ $F(0, 0)$ nên giữ độ sáng trung bình; thông cao bỏ $F(0, 0)$ nên trung bình bằng 0, phải cộng thêm một hằng số mới xem được. Kéo $D_0$ và đổi kiểu bộ lọc trong mô phỏng; chú ý bộ lọc "lý tưởng" (cắt đột ngột) sinh gợn sóng quanh cạnh, Gaussian thì không:
+
+```sim
+freq-filter
+```
+
+Chương 4 dùng lại công cụ này để làm mượt và xóa nhiễu tuần hoàn, chương 6 dùng nó để tách cạnh.
 
 ## Liên hệ với cửa sổ trượt
 
-Tính chất quan trọng nhất của biến đổi Fourier với môn học là **định lý tích chập** (3.32)-(3.36), tr.84-85: tích chập trong miền không gian tương ứng với phép nhân từng điểm trong miền tần số,
+Mục 3.5.3 (tr.84-85) nối hai cách làm bằng **định lý tích chập**. Tích chập rời rạc (3.32):
 
 $$
-f(x, y) \otimes h(x, y) \iff F(u, v)\, H(u, v)
+f(x, y) * h(x, y) = \sum_{m=0}^{M-1}\sum_{n=0}^{N-1} f(m, n)\, h(x - m,\, y - n)
 $$
 
-Mọi phép lọc bằng cửa sổ trong bài Cửa sổ trượt đều làm được bằng cách: biến đổi Fourier ảnh, nhân với $H(u, v)$ là biến đổi Fourier của cửa sổ, rồi biến đổi ngược. Giáo trình tóm thành sáu bước ở tr.81, trong đó có bước nhân $(-1)^{x+y}$ ở đầu và cuối để dời gốc phổ. Bài tập 3.10 dưới đây là một ví dụ cụ thể.
+và (3.33)-(3.34):
 
-Biến đổi tính thẳng theo định nghĩa cần khoảng $M^2$ phép nhân cộng cho mỗi hàng $M$ điểm. Thuật toán biến đổi Fourier nhanh (*FFT*, tr.243) chỉ cần khoảng $M \log_2 M$:
+$$
+f(x, y) * h(x, y) \iff F(u, v)\, H(u, v)
+$$
 
-```output
-  M = 256: 65536 so với 2048
-  M = 1024: 1048576 so với 10240
+Lọc bằng một cửa sổ trong không gian cho cùng kết quả với nhân phổ ảnh với phổ $H$ của cửa sổ. Kiểm tra với cửa sổ trung bình 3 × 3:
+
+```snippet
+conv_theorem
 ```
 
-Với cửa sổ lớn, lọc qua FFT nhanh hơn trượt cửa sổ trực tiếp.
+```output
+bằng tích chập vòng (mode='wrap'): True
+bằng tích chập thường ở phần trong ảnh: True
+ở hàng đầu, lệch tới 80.0 mức xám
+```
 
-## Tự làm trên giấy
+Bên trong ảnh, hai cách trùng khít. Ở mép thì khác: với DFT, chỉ số $x - m$ trong (3.32) được hiểu **vòng**, tức hàng xóm phía trên hàng đầu là hàng cuối của ảnh. Đó là tích chập vòng (circular convolution), hệ quả của việc DFT coi ảnh là tuần hoàn.
 
-Các đáp án được kiểm tra bằng numpy.fft trong file ví dụ của bài.
+Với cửa sổ to, hiệu ứng này thấy rõ bằng mắt. Lọc trung bình 21 × 21 qua FFT theo ba cách:
 
-**Bài 1.** Tính DFT của $f = [2, 3, 4, 4]$ theo (A.10). Kiểm tra lại $F(0)$ bằng giá trị trung bình.
+```snippet
+wrap
+```
+
+```output
+đệm 0 rồi FFT bằng tích chập chèn 0: True
+đệm lặp mép rồi FFT bằng tích chập lặp mép: True
+năm hàng trên cùng (bầu trời), trung bình: ảnh gốc 194.4
+  không đệm 166.8, đệm 0 118.6, đệm lặp mép 195.0
+năm hàng dưới cùng của ảnh gốc (thảm cỏ): 121.5
+```
+
+```figure
+cols: 3
+/images/xla/fig/c3-freq-wrap-nopad.png | Không đệm: trời trộn với cỏ
+/images/xla/fig/c3-freq-wrap-zero.png | Đệm 0: mép tối đi
+/images/xla/fig/c3-freq-wrap-edge.png | Đệm lặp mép
+caption: Cùng một cửa sổ trung bình 21 × 21, tính qua FFT. Không đệm thì mép trên lấy hàng xóm từ thảm cỏ ở mép dưới. Đệm 0 thì lấy hàng xóm màu đen. Đệm bằng cách lặp lại mép, như quy ước biên ở tr.62, thì mép giữ đúng màu trời.
+```
+
+Bài học: **chọn cách đệm chính là chọn cách xử lý biên**. Đệm ảnh ra ít nhất nửa cửa sổ mỗi phía trước khi biến đổi, rồi cắt lại.
+
+> [!book] Đối chiếu giáo trình
+> Sách phát biểu (3.33) mà không nói rằng với DFT, tích chập ở vế trái phải hiểu là tích chập vòng; muốn được tích chập thường phải đệm ảnh như ở trên. Với (3.35)-(3.36) (nhân trong không gian ứng với tích chập trong tần số), bản rời rạc theo quy ước (A.15)-(A.16) còn cần thêm hệ số $1/MN$. Ở tr.84, câu "Kết quả khi sử dụng hàm lọc này được thể hiện trong Hình 3.24" có lẽ muốn nói Hình 3.20: chương 3 chỉ có tới Hình 3.20, và hình đó vẽ đúng các hàm lọc và kết quả được mô tả.
+
+### Khi nào lọc qua FFT rẻ hơn
+
+Trượt cửa sổ $w \times w$ trên ảnh $M \times N$ cần $MNw^2$ phép nhân, tăng nhanh theo cỡ cửa sổ. Đi qua FFT cần ba lần biến đổi (ảnh, cửa sổ, biến đổi ngược) và một lần nhân từng điểm, không phụ thuộc cỡ cửa sổ:
+
+```snippet
+cost
+```
+
+```output
+ảnh 512 x 512, cửa sổ 3 x 3: trượt cửa sổ 2,359,296 phép nhân, qua FFT khoảng 7,340,032
+ảnh 512 x 512, cửa sổ 15 x 15: trượt cửa sổ 58,982,400 phép nhân, qua FFT khoảng 7,340,032
+ảnh 512 x 512, cửa sổ 31 x 31: trượt cửa sổ 251,920,384 phép nhân, qua FFT khoảng 7,340,032
+```
+
+Ước lượng thô, chưa tính phần đệm: cửa sổ 3 × 3 thì trượt trực tiếp rẻ hơn; cửa sổ từ khoảng 15 × 15 trở lên thì FFT rẻ hơn hẳn. Thư viện như `scipy.signal.fftconvolve` dựa trên điều này.
+
+## Tự kiểm tra
+
+Các câu dưới đây cùng kiểu bài tập 3.6, 3.7, 3.9 và 3.10 (tr.86-87), với số liệu khác. Ảnh thử là ma trận $4 \times 4$ các số 1 tới 16 xếp theo hàng.
+
+**Câu 1.** Nếu $H(u, v) = 0{,}5$ ở mọi tần số thì ảnh kết quả là gì? Giải thích bằng tính chất nào?
+
+> [!hint] Gợi ý
+> Biến đổi Fourier ngược cũng phân phối với phép nhân hằng số, như (A.33).
 
 > [!solution] Lời giải
-> Với $M = 4$ các thừa số là lũy thừa của $-i$.
+> Mỗi điểm ảnh bị nhân 0,5. Biến đổi ngược của $0{,}5\,F$ là $0{,}5$ nhân biến đổi ngược của $F$, tức $0{,}5\,f$.
 >
-> - $F(0) = 2 + 3 + 4 + 4 = 13$, đúng bằng $4 \times 3{,}25$.
-> - $F(1) = 2 + 3(-i) + 4(-1) + 4(i) = -2 + i$.
-> - $F(2) = 2 - 3 + 4 - 4 = -1$.
-> - $F(3) = 2 + 3i - 4 - 4i = -2 - i$, là liên hợp của $F(1)$.
+> ```output
+> H = 0.5, hàng đầu của ảnh kết quả: [0.5, 1.0, 1.5, 2.0]
+> ```
 
-**Bài 2** (bài tập 3.6, tr.86). Nhân $F(u, v)$ với hằng số $H(u, v) = A$ rồi biến đổi ngược. Ảnh thay đổi thế nào?
+**Câu 2.** Thay mỗi $F(u, v)$ bằng liên hợp phức của nó rồi biến đổi ngược. Ảnh thay đổi thế nào?
+
+> [!hint] Gợi ý
+> Với ảnh thực, $F^*(u, v) = F(-u, -v)$ theo (A.22). Đổi biến trong (A.16).
 
 > [!solution] Lời giải
-> Biến đổi ngược (A.16) là một tổng tuyến tính, nên hằng số $A$ đưa được ra ngoài tổng: $\mathcal{F}^{-1}\{A F\} = A\, \mathcal{F}^{-1}\{F\} = A f(x, y)$. Mọi điểm ảnh nhân với $A$. File ví dụ kiểm tra với $A = 3$ trên ma trận 4 × 4.
+> Được $f(-x, -y)$, chỉ số tính vòng: ảnh bị lật cả hai chiều quanh điểm $(0, 0)$, giống ảnh xoay 180° nhưng hàng đầu và cột đầu đứng yên.
+>
+> ```output
+> liên hợp phức của F cho f(-x, -y): True
+> [[1, 4, 3, 2], [13, 16, 15, 14], [9, 12, 11, 10], [5, 8, 7, 6]]
+> ```
 
-**Bài 3** (bài tập 3.7, tr.86). Thay mỗi $F(u, v)$ bằng liên hợp phức của nó rồi biến đổi ngược. Vì sao ảnh bị lộn ngược?
+**Câu 3.** Nhân mỗi $F(u, v)$ với $e^{-i 2\pi (ua + vb)/4}$, với $(a, b) = (1, 2)$. Ảnh kết quả là gì?
 
 > [!solution] Lời giải
-> Với ảnh thực, $F^*(u, v) = F(-u, -v)$ theo (A.22). Đặt vào (A.16) và đổi biến $u \to -u$, $v \to -v$ ta được $f(-x, -y)$: ảnh bị lật qua gốc, tức xoay 180 độ (chỉ số tính theo modulo $M$, $N$). Thử với ma trận $1, 2, \dots, 16$ xếp theo hàng:
+> Theo tính chất dịch chuyển (A.27), ảnh bị dời $a = 1$ hàng xuống và $b = 2$ cột sang phải, phần trượt ra khỏi mép quay vòng sang mép đối diện.
 >
-> $\begin{bmatrix} 1&4&3&2\\ 13&16&15&14\\ 9&12&11&10\\ 5&8&7&6 \end{bmatrix}$
+> ```output
+> nhân e^{-i2π(ua + vb)/4} với (a, b) = (1, 2) dời ảnh vòng: True
+> ```
 >
-> Điểm $(0, 0)$ đứng yên, điểm $(x, y)$ chuyển tới $(-x, -y)$.
+> Bài tập 3.9 viết thừa số là $e^{-i(au + bv)}$, không có $2\pi/M$; khi đó độ dời là $aM/(2\pi)$ hàng, không còn là số nguyên nói chung.
 
-**Bài 4** (bài tập 3.9, tr.86). Nhân $F(u, v)$ với $e^{-i 2\pi (u x_0/M + v y_0/N)}$ rồi biến đổi ngược. Chứng tỏ ảnh bị dịch đi $(x_0, y_0)$.
+**Câu 4.** Phép lọc lấy trung bình của hai điểm bên trái và bên phải (không lấy điểm giữa). Tìm $H(u, v)$ tương ứng trên ảnh $8 \times 8$.
+
+> [!hint] Gợi ý
+> $g(x, y) = \tfrac{1}{2}[f(x, y - 1) + f(x, y + 1)]$. Dời một cột nhân phổ với $e^{\mp i 2\pi v/N}$; cộng hai số phức liên hợp.
 
 > [!solution] Lời giải
-> Thay vào (A.16): $\frac{1}{MN}\sum F(u,v)\, e^{i 2\pi (u(x - x_0)/M + v(y - y_0)/N)} = f(x - x_0, y - y_0)$. Đây là tính chất dịch chuyển ở tr.241. Đề bài viết thừa số dạng $e^{-i(au + bv)}$, tức $a = 2\pi x_0/M$ và $b = 2\pi y_0/N$. Với ma trận 4 × 4 ở bài 3, $x_0 = 1$, $y_0 = 2$ cho hàng đầu kết quả là $15, 16, 13, 14$: hàng cuối của ảnh gốc, dịch vòng sang phải hai cột.
-
-**Bài 5** (bài tập 3.10, tr.87). Phép lọc lấy trung bình bốn hàng xóm trên, dưới, trái, phải của $(x, y)$, không tính chính nó. Tìm $H(u, v)$ tương ứng.
-
-> [!solution] Lời giải
-> $g(x, y) = \tfrac{1}{4}[f(x+1, y) + f(x-1, y) + f(x, y+1) + f(x, y-1)]$. Theo tính chất dịch chuyển, $f(x \pm 1, y)$ có biến đổi $F(u, v)\, e^{\pm i 2\pi u/M}$. Cộng hai số hạng theo chiều dọc được $2\cos(2\pi u/M) F$, tương tự theo chiều ngang. Vậy
+> $H(u, v) = \tfrac{1}{2}\big(e^{-i 2\pi v/8} + e^{i 2\pi v/8}\big) = \cos(2\pi v/8)$: không phụ thuộc $u$, bằng 1 ở $v = 0$ (giữ trung bình) và bằng $-1$ ở $v = 4$ (đảo dấu sọc sít nhất).
 >
-> $$H(u, v) = \frac{1}{2}\left[\cos\frac{2\pi u}{M} + \cos\frac{2\pi v}{N}\right]$$
+> ```output
+> H(u, v) của trung bình trái phải bằng cos(2πv/8): True
+> ```
 >
-> $H(0, 0) = 1$: vùng phẳng giữ nguyên. Tại $(M/2, N/2)$, $H = -1$: sóng đổi dấu sau từng điểm bị lật dấu chứ không bị xóa, vì bốn hàng xóm của một điểm đều mang dấu ngược với nó. File ví dụ kiểm tra rằng lọc trong miền tần số với $H$ này cho đúng kết quả lọc trực tiếp, khi biên ảnh được coi là lặp tuần hoàn.
+> Bài tập 3.10 làm đúng cách này với bốn điểm lân cận.
+
+**Câu 5.** Giảng viên hỏi: "Lọc thông thấp trong miền tần số và lọc trung bình bằng cửa sổ giống và khác nhau thế nào?"
+
+> [!solution] Gợi ý trả lời
+> Giống: cả hai làm mờ, vì đều làm yếu tần số cao. Theo định lý tích chập, lọc bằng cửa sổ chính là nhân phổ với $H$ là phổ của cửa sổ đó. Khác: trong miền tần số ta thiết kế thẳng $H$ (giữ bán kính bao nhiêu, cắt đột ngột hay mượt); cửa sổ nhỏ thì trượt trực tiếp rẻ hơn, cửa sổ lớn thì qua FFT rẻ hơn. Qua FFT phải nhớ đệm ảnh để kiểm soát biên.
+
+> [!sources]
+> - Lê Thanh Hà, *Giáo trình Xử lý ảnh*, mục 3.5, tr.80-85: công thức (3.30)-(3.36), Hình 3.18-3.20; bài tập 3.6-3.10, tr.86-87.
+> - Ảnh camera từ bộ dữ liệu scikit-image, nguồn và giấy phép ghi trong `public/images/xla/samples/LICENSES.md`.
+> - NumPy, tài liệu `numpy.fft`; SciPy, tài liệu `scipy.ndimage.convolve` và `scipy.signal.fftconvolve`.

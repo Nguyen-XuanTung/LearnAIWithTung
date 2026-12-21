@@ -119,7 +119,7 @@ export const FigureBlock: React.FC<{ source: string }> = ({ source }) => {
   if (spec.items.length === 0) return null;
   const style = { '--fig-cols': spec.cols, '--fig-cols-sm': Math.min(spec.cols, 2) } as React.CSSProperties;
   return (
-    <figure className={`fig-block ${spec.items.length > 1 || spec.cols > 1 ? 'wide' : ''}`.trim()}>
+    <figure className={`fig-block ${spec.items.length > 1 || spec.cols > 1 ? 'wide' : 'fig-single'}`}>
       <div className="fig-grid" style={style}>
         {spec.items.map((item, i) => (
           <div key={item.src + i} className="fig-cell">

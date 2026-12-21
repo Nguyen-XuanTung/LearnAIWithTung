@@ -700,6 +700,156 @@ def c3_point() -> None:
     save_plot("c3-point-curves", curves, ticks=[0, 64, 128, 192, 255], figsize=(4.4, 2.8))
 
 
+def horse_mask() -> np.ndarray:
+    """The horse silhouette as a set A: True on the horse (the smaller of the two classes)."""
+    g = load_gray("horse") < 128
+    return g if g.mean() < 0.5 else ~g
+
+
+def overlay(base: np.ndarray, extra: np.ndarray, color) -> np.ndarray:
+    """White where base is set, `color` where only extra is set, black elsewhere."""
+    out = np.zeros(base.shape + (3,))
+    out[base] = (255, 255, 255)
+    out[extra & ~base] = color
+    return to_u8(out)
+
+
+@group("c3")
+def c3_morph() -> None:
+    A = horse_mask()
+    sq3, sq7 = np.ones((3, 3), bool), np.ones((7, 7), bool)
+    e3, e7 = ndimage.binary_erosion(A, sq3), ndimage.binary_erosion(A, sq7)
+    d3, d7 = ndimage.binary_dilation(A, sq3), ndimage.binary_dilation(A, sq7)
+    save("c3-morph-horse", np.where(A, 255, 0), pixels=int(A.sum()))
+    for name, m in [("ero3", e3), ("ero7", e7), ("dil3", d3), ("dil7", d7)]:
+        save(f"c3-morph-{name}", np.where(m, 255, 0), pixels=int(m.sum()))
+    # What erosion removes (orange) and what dilation adds (blue), on the same picture.
+    save("c3-morph-ero7-diff", overlay(e7, A, (244, 114, 48)))
+    save("c3-morph-dil7-diff", overlay(A, d7, (37, 125, 224)))
+    top, left, h, w = 150, 40, 60, 90  # the legs
+    crop = (slice(top, top + h), slice(left, left + w))
+    save("c3-morph-legs", upscale(overlay(e7[crop], A[crop], (244, 114, 48)), 4), crop=[top, left, h, w])
+    save("c3-morph-legs-dil", upscale(overlay(A[crop], d7[crop], (37, 125, 224)), 4))
+    save("c3-morph-legs-box", draw_box(np.where(A, 255, 0).astype(np.float64), top, left, h, w))
+    cam = load_gray("camera")
+    ero = ndimage.grey_erosion(cam, size=(5, 5), mode="nearest")
+    dil = ndimage.grey_dilation(cam, size=(5, 5), mode="nearest")
+    save("c3-gray-ero5", ero)
+    save("c3-gray-dil5", dil)
+    top, left, h, w = 120, 90, 136, 140  # the tripod
+    for name, im in [("orig", cam), ("ero5", ero), ("dil5", dil)]:
+        save(f"c3-gray-tripod-{name}", upscale(im[top:top + h, left:left + w], 2), crop=[top, left, h, w])
+
+
+def disk(radius: int) -> np.ndarray:
+    y, x = np.mgrid[-radius:radius + 1, -radius:radius + 1]
+    return x * x + y * y <= radius * radius
+
+
+@group("c3")
+def c3_open_close() -> None:
+    from skimage.draw import polygon
+
+    # Rolling a disc inside a triangle (opening) and outside a notched block (closing), as in Fig 3.11 and 3.13.
+    tri = np.zeros((170, 200), bool)
+    rr, cc = polygon([150, 150, 20], [20, 180, 100], tri.shape)
+    tri[rr, cc] = True
+    se = disk(14)
+    opened = ndimage.binary_opening(tri, se)
+    save("c3-oc-ball-open", overlay(opened, tri, (244, 114, 48)), removed=int((tri & ~opened).sum()))
+    notch = np.zeros((170, 200), bool)
+    notch[60:150, 20:180] = True
+    rr, cc = polygon([60, 60, 140], [70, 130, 100], notch.shape)
+    notch[rr, cc] = False
+    pad = 20  # closing needs room around the block, or the border eats it
+    closed = ndimage.binary_closing(np.pad(notch, pad), se)[pad:-pad, pad:-pad]
+    save("c3-oc-ball-close", overlay(notch, closed, (37, 125, 224)), added=int((closed & ~notch).sum()))
+
+    A = horse_mask()
+    rng = np.random.default_rng(5)  # same noise as examples/image-processing/xla-05.py
+    N = A.copy()
+    N[rng.random(A.shape) < 0.02] = True
+    N[(rng.random(A.shape) < 0.02) & A] = False
+    sq = np.ones((3, 3), bool)
+    o = ndimage.binary_opening(N, sq)
+    c = ndimage.binary_closing(N, sq)
+    oc = ndimage.binary_closing(o, sq)
+    for name, m in [("noisy", N), ("open", o), ("close", c), ("openclose", oc)]:
+        save(f"c3-oc-horse-{name}", np.where(m, 255, 0))
+
+    coins = load_gray("coins")
+    T = coins > 106  # the same threshold as the morph-grid simulation
+    e, d = ndimage.binary_erosion, ndimage.binary_dilation
+    for name, m in [("bin", T), ("close", e(d(T, sq), sq)), ("open", d(e(T, sq), sq)), ("openclose", e(d(d(e(T, sq), sq), sq), sq))]:
+        save(f"c3-oc-coins-{name}", np.where(m, 255, 0))
+
+    row = np.array([3, 3, 9, 3, 3, 7, 7, 7, 3, 1, 3, 3])
+    x = np.arange(len(row))
+    for name, res, col in [("open", ndimage.grey_opening(row, size=3, mode="nearest"), DATA1),
+                           ("close", ndimage.grey_closing(row, size=3, mode="nearest"), DATA2)]:
+        def draw(ax, res=res, col=col, name=name):
+            ax.plot(x, row, "-o", color="#b8b5ae", lw=1.5, ms=5, label="hàng gốc")
+            marker = "o" if name == "open" else "s"
+            ax.plot(x, res, "-" + marker, color=col, lw=2, ms=5, label="opening" if name == "open" else "closing")
+            ax.set_xticks(range(0, 12, 2))
+            ax.set_xlabel("vị trí")
+            ax.legend(fontsize=11, frameon=False, loc="upper right")
+            ax.set_ylim(0, 11)
+        save_plot(f"c3-oc-row-{name}", draw, ticks=[0, 3, 6, 9], figsize=(3.6, 2.4))
+
+
+def equalize(g: np.ndarray, levels: int = 256) -> np.ndarray:
+    """Histogram equalisation (3.28) scaled by L - 1 and rounded half up, as in xla-03."""
+    g = g.astype(np.int64)
+    c = np.cumsum(np.bincount(g.ravel(), minlength=levels)) / g.size
+    lut = np.floor((levels - 1) * c + 0.5)
+    return lut[g]
+
+
+def bars(name: str, counts, color: str, **meta) -> None:
+    def draw(ax):
+        ax.bar(range(len(counts)), counts, color=color, width=0.7)
+        ax.set_xticks(range(len(counts)))
+        ax.set_xlabel("mức xám $r_k$")
+        ax.set_ylim(0, max(counts) + 1)
+    save_plot(name, draw, ticks=meta.pop("ticks", [0, 2, 4, 6]), figsize=(3.2, 2.2), **meta)
+
+
+@group("c3")
+def c3_histogram() -> None:
+    for name, src in [("dark", "rocket"), ("bright", "ihc"), ("low", "clock"), ("high", "camera")]:
+        save(f"c3-hist-{name}", load_gray(src), source=src)
+    cam = load_gray("camera").astype(np.uint8)
+    rng = np.random.default_rng(0)  # same shuffle as examples/image-processing/xla-24.py
+    save("c3-hist-shuffle", rng.permutation(cam.ravel()).reshape(cam.shape))
+    bars("c3-hist-bars", [0, 0, 4, 6, 4, 2, 0, 0], DATA1)
+
+    # Equalisation, xla-03.
+    bars("c3-eq-bars-before", [0, 0, 4, 6, 4, 2, 0, 0], DATA1)
+    bars("c3-eq-bars-after", [0, 0, 4, 0, 6, 0, 4, 2], DATA2)
+    for name, src in [("rocket", "rocket"), ("clock", "clock"), ("camera", "camera")]:
+        g = load_gray(src)
+        save(f"c3-eq-{name}", equalize(g), source=src)
+    g = load_gray("rocket").astype(np.int64)
+    c = np.cumsum(np.bincount(g.ravel(), minlength=256)) / g.size
+
+    def curve(ax):
+        ax.plot([0, 255], [0, 255], "--", color="#b8b5ae", lw=1.2, label="giữ nguyên")
+        ax.plot(np.arange(256), 255 * c, color=DATA1, lw=2.2, label=r"$s = 255\,T(r)$")
+        ax.set_xlim(0, 255)
+        ax.set_ylim(0, 260)
+        ax.set_xticks([0, 64, 128, 192, 255])
+        ax.set_xlabel("mức xám vào $r$")
+        ax.legend(fontsize=10, frameon=False, loc="lower right")
+    save_plot("c3-eq-curve", curve, ticks=[0, 64, 128, 192, 255], figsize=(3.4, 2.6))
+    top, left, h, w = 10, 150, 50, 100  # plain sky of the camera image, measured in xla-03.py
+    cam = load_gray("camera")
+    cam_eq = equalize(cam)
+    save("c3-eq-sky-orig", upscale(cam[top:top + h, left:left + w], 3), crop=[top, left, h, w])
+    save("c3-eq-sky", upscale(cam_eq[top:top + h, left:left + w], 3), crop=[top, left, h, w])
+    save("c3-eq-sky-box", draw_box(cam, top, left, h, w))
+
+
 def stretch413(f: np.ndarray, r1: float, s1: float, r2: float, s2: float, top: float = 255.0) -> np.ndarray:
     """(4.13), tr.107. The last piece uses `top` where the book writes L; see caution 14."""
     f = np.asarray(f, dtype=np.float64)
@@ -781,6 +931,116 @@ def pa_convolution() -> None:
     save_plot("pa-conv-flip", flip)
     save_plot("pa-conv-slide", slide)
     save_plot("pa-conv-result", result)
+
+
+def log_spectrum(img: np.ndarray, window: np.ndarray | None = None) -> np.ndarray:
+    """log(1 + |F|) of the mean-removed image, centred, stretched to 0..255 for display only."""
+    a = img - img.mean()
+    if window is not None:
+        a = a * window
+    s = np.log1p(np.abs(np.fft.fftshift(np.fft.fft2(a))))
+    return stretch(s)
+
+
+def stripes(n: int, period: float, angle: str) -> np.ndarray:
+    r, c = np.mgrid[0:n, 0:n]
+    t = {"vertical": c, "horizontal": r, "diagonal": r + c}[angle]
+    return 127.5 + 127.5 * np.cos(2 * np.pi * t / period)
+
+
+@group("pa")
+def pa_fourier() -> None:
+    t = np.linspace(0, 1, 1200)
+    waves = [np.sin(2 * np.pi * t), 0.4 * np.sin(2 * np.pi * 5 * t), 0.2 * np.sin(2 * np.pi * 17 * t)]
+
+    def parts(ax) -> None:
+        for w, col, lab in zip(waves, [DATA1, DATA2, INK], ["1 chu kỳ", "5 chu kỳ", "17 chu kỳ"]):
+            ax.plot(t, w, color=col, lw=1.8, label=lab)
+        ax.set_xticks([0, 0.5, 1])
+        ax.set_xticklabels(["0", "0,5", "1"])
+        ax.set_xlabel("x")
+        ax.set_ylim(-1.7, 1.7)
+        ax.legend(fontsize=10, frameon=False, loc="upper right", ncol=3, handlelength=1.2, columnspacing=0.8)
+
+    def total(ax) -> None:
+        ax.plot(t, sum(waves), color=INK, lw=1.8, label="tổng ba sóng")
+        ax.set_xticks([0, 0.5, 1])
+        ax.set_xticklabels(["0", "0,5", "1"])
+        ax.set_xlabel("x")
+        ax.set_ylim(-1.7, 1.7)
+        ax.legend(fontsize=10, frameon=False, loc="upper right")
+
+    save_plot("pa-ft-parts", parts, ticks=[-1, 0, 1], figsize=(3.6, 2.4))
+    save_plot("pa-ft-sum", total, ticks=[-1, 0, 1], figsize=(3.6, 2.4))
+
+    xs = np.linspace(-1.5, 1.5, 1201)
+    us = np.linspace(-6, 6, 1201)
+
+    def boxplot(ax) -> None:
+        ax.plot(xs, box(xs, 1, -0.5, 0.5), color=DATA1, lw=2.2, label="f(x), hàm box")
+        ax.set_xticks([-1, -0.5, 0, 0.5, 1])
+        ax.set_xticklabels(["−1", "−0,5", "0", "0,5", "1"])
+        ax.set_xlabel("x")
+        ax.set_ylim(-0.3, 1.3)
+        ax.legend(fontsize=10, frameon=False, loc="upper right")
+
+    def sinc(ax) -> None:
+        ax.axhline(0, color="#b8b5ae", lw=1)
+        ax.plot(us, np.sinc(us), color=DATA2, lw=2.2, label="F(u) = sin(πu)/(πu)")
+        ax.set_xticks([-6, -4, -2, 0, 2, 4, 6])
+        ax.set_xlabel("u")
+        ax.set_ylim(-0.3, 1.3)
+        ax.legend(fontsize=10, frameon=False, loc="upper right")
+
+    save_plot("pa-ft-box", boxplot, figsize=(3.4, 2.4))
+    save_plot("pa-ft-sinc", sinc, figsize=(3.4, 2.4))
+
+    n, half = 64, 12  # same size as the stripes in examples/image-processing/xla-50.py
+    for name, period, angle in [("v16", 16, "vertical"), ("v8", 8, "vertical"), ("h8", 8, "horizontal"), ("d8", 8, "diagonal")]:
+        img = stripes(n, period, angle)
+        save(f"pa-ft-stripe-{name}", upscale(to_u8(img), 2), period=period, angle=angle)
+        spec = np.abs(np.fft.fftshift(np.fft.fft2(img - img.mean())))
+        crop = spec[n // 2 - half:n // 2 + half + 1, n // 2 - half:n // 2 + half + 1]  # centre pixel in the middle
+        save(f"pa-ft-spec-{name}", upscale(stretch(crop), 5), crop_half=half)
+    cam = load_gray("camera")
+    save("pa-ft-cam-spec", log_spectrum(cam))
+    M, N = cam.shape
+    save("pa-ft-cam-spec-hann", log_spectrum(cam, np.outer(np.hanning(M), np.hanning(N))))
+    tile = np.block([[cam, cam], [cam, cam]])
+    save("pa-ft-tile", tile.reshape(M, 2, N, 2).mean(axis=(1, 3)))
+
+
+@group("c3")
+def c3_frequency() -> None:
+    cam = load_gray("camera")
+    M, N = cam.shape
+    F = np.fft.fftshift(np.fft.fft2(cam))
+    H0 = np.ones((M, N))
+    H0[M // 2, N // 2] = 0  # (3.31)
+    g = np.fft.ifft2(np.fft.ifftshift(H0 * F)).real
+    save("c3-freq-zero-clip", g, mean=round(float(g.mean()), 6))
+    save("c3-freq-zero-shift", g + 128)
+    save("c3-freq-spec", log_spectrum(cam))
+    r, c = np.mgrid[0:M, 0:N]
+    D2 = (r - M // 2) ** 2 + (c - N // 2) ** 2
+    D0 = 20
+    Hlp = np.exp(-D2 / (2 * D0**2))
+    for name, H in [("lp", Hlp), ("hp", 1 - Hlp)]:
+        out = np.fft.ifft2(np.fft.ifftshift(H * F)).real
+        save(f"c3-freq-H-{name}", H * 255, D0=D0)
+        save(f"c3-freq-{name}", out if name == "lp" else out + 128, D0=D0)
+    # Circular convolution: a 21 x 21 box blur by FFT, without and with zero padding.
+    k = 21
+    ker = np.zeros((M, N))
+    ker[:k, :k] = 1 / k**2
+    ker = np.roll(ker, (-(k // 2), -(k // 2)), axis=(0, 1))
+    save("c3-freq-wrap-nopad", np.fft.ifft2(np.fft.fft2(cam) * np.fft.fft2(ker)).real)
+    for mode, name in [("constant", "zero"), ("edge", "edge")]:
+        P = np.pad(cam, k, mode=mode)  # same padding as examples/image-processing/xla-06.py
+        kp = np.zeros_like(P)
+        kp[:k, :k] = 1 / k**2
+        kp = np.roll(kp, (-(k // 2), -(k // 2)), axis=(0, 1))
+        save(f"c3-freq-wrap-{name}", np.fft.ifft2(np.fft.fft2(P) * np.fft.fft2(kp)).real[k:-k, k:-k])
 
 
 # ---------------------------------------------------------------- main

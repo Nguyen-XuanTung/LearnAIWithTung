@@ -1,0 +1,79 @@
+{
+  "id": "xla-50",
+  "course": "image-processing",
+  "fileName": "xla-50.py",
+  "sha256": "1c46beee4ad61747da1637269f1f152a5e3cabde0579dcd08ff589234590b98f",
+  "fullCode": "\"\"\"XLA-50: Đọc thêm, biến đổi Fourier (giáo trình phụ lục A.1, tr.233-245).\n\nQuy ước theo (A.10)-(A.11) và (A.15)-(A.16): biến đổi xuôi không chia, biến đổi ngược chia cho M\n(hoặc MN), giống numpy.fft.\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom pathlib import Path\n\nimport numpy as np\nfrom PIL import Image\n\nROOT = Path(__file__).resolve().parents[2]\n\n\ndef dft(f) -> np.ndarray:\n    \"\"\"(A.10) tính thẳng theo định nghĩa, M^2 phép nhân.\"\"\"\n    f = np.asarray(f, dtype=float)\n    M = len(f)\n    x = np.arange(M)\n    return np.array([np.sum(f * np.exp(-2j * np.pi * u * x / M)) for u in range(M)])\n\n\ndef fmt(z: complex) -> str:\n    re, im = round(z.real, 4) + 0.0, round(z.imag, 4) + 0.0\n    if im == 0:\n        return f\"{re:g}\"\n    return f\"{re:g}{im:+g}i\"\n\n\n# === SNIPPET: box | Biến đổi Fourier liên tục của hàm box (A.3)-(A.4) ===\nx = (np.arange(200_000) + 0.5) / 200_000 - 0.5  # 200 000 điểm giữa các ô nhỏ trên [-1/2, 1/2]\nfor u in [0, 0.5, 1, 1.5, 2, 2.5]:\n    numeric = np.mean(np.exp(-2j * np.pi * u * x)).real  # độ dài khoảng bằng 1\n    exact = 1.0 if u == 0 else np.sin(np.pi * u) / (np.pi * u)\n    print(f\"u = {u}: tích phân số {numeric:+.4f}, sin(πu)/(πu) = {exact:+.4f}\")\n\n\n# === SNIPPET: hand | DFT bốn mẫu tính tay theo (A.10) ===\nf = [1, 3, 5, 3]\nF = dft(f)\nprint(\"F(u) =\", \", \".join(fmt(z) for z in F))\nprint(\"numpy.fft khớp:\", bool(np.allclose(F, np.fft.fft(f))))\nback = [float(np.sum(F * np.exp(2j * np.pi * np.arange(4) * xx / 4)).real / 4) for xx in range(4)]\nprint(\"biến đổi ngược (A.11):\", [round(v, 6) + 0.0 for v in back])\nprint(\"3 - 2 cos(2πx/4):\", [round(float(3 - 2 * np.cos(2 * np.pi * xx / 4)), 6) + 0.0 for xx in range(4)])\n\n\n# === SNIPPET: polar | Biên độ, pha và dịch chuyển ===\ng = [2, 3, 4, 4]\nG = dft(g)\nprint(\"F(u) =\", \", \".join(fmt(z) for z in G))\nprint(\"|F(u)| =\", [round(float(v), 4) for v in np.abs(G)])\nprint(\"pha (độ) =\", [round(float(v), 2) + 0.0 for v in np.degrees(np.angle(G))])\nGs = dft(np.roll(g, 1))  # [4, 2, 3, 4], dời sang phải một mẫu\nprint(\"dời một mẫu, |F| không đổi:\", bool(np.allclose(np.abs(Gs), np.abs(G))))\nprint(\"pha mới (độ) =\", [round(float(v), 2) + 0.0 for v in np.degrees(np.angle(Gs))])\nprint(\"đúng (A.27): nhân e^{-i2πu/4}:\", bool(np.allclose(Gs, G * np.exp(-2j * np.pi * np.arange(4) / 4))))\n\n\n# === SNIPPET: two_d | Hai chiều trên ảnh camera ===\ncam = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"camera.png\").convert(\"L\")).astype(float)\nF2 = np.fft.fft2(cam)\nM, N = cam.shape\nprint(f\"F(0,0) = {F2[0, 0].real:.0f}, tổng điểm ảnh = {cam.sum():.0f}, trung bình = {F2[0, 0].real / (M * N):.2f}\")\nu, v = 5, 17\nprint(\"F(u, v) bằng liên hợp của F(-u, -v):\", bool(np.isclose(F2[u, v], np.conj(F2[-u, -v]))))\nprint(\"tách được: biến đổi từng hàng rồi từng cột:\", bool(np.allclose(np.fft.fft(np.fft.fft(cam, axis=1), axis=0), F2)))\n\n\n# === SNIPPET: center | Nhân (-1)^(x+y) để dời gốc phổ về giữa (A.20) ===\nyy, xx = np.mgrid[0:M, 0:N]\nFc = np.fft.fft2(cam * (-1.0) ** (xx + yy))\nprint(\"khớp với fftshift:\", bool(np.allclose(Fc, np.fft.fftshift(F2))))\nprint(\"F(0,0) giờ nằm ở\", tuple(int(i) for i in np.unravel_index(np.argmax(np.abs(Fc)), Fc.shape)))\n\n\n# === SNIPPET: linear | Phân phối với phép cộng, không với phép nhân (A.31)-(A.35) ===\nrng = np.random.default_rng(3)\na, b = rng.random(8), rng.random(8)\nprint(\"F{2a + 3b} = 2F{a} + 3F{b}:\", bool(np.allclose(np.fft.fft(2 * a + 3 * b), 2 * np.fft.fft(a) + 3 * np.fft.fft(b))))\nprint(\"F{a b} = F{a} F{b}:\", bool(np.allclose(np.fft.fft(a * b), np.fft.fft(a) * np.fft.fft(b))))\n\n\n# === SNIPPET: stripes | Sọc, co giãn và xoay (A.34), (A.36) ===\ndef peaks(img: np.ndarray) -> list[tuple[int, int]]:\n    \"\"\"Các điểm sáng của phổ, tính từ tâm, theo (hàng, cột).\"\"\"\n    S = np.abs(np.fft.fftshift(np.fft.fft2(img - img.mean())))\n    rows, cs = np.nonzero(S > 0.5 * S.max())\n    return sorted((int(r) - img.shape[0] // 2, int(c) - img.shape[1] // 2) for r, c in zip(rows, cs))\n\n\nn = 64\ncols = np.arange(n)\nfor period in (16, 8):\n    s = np.tile(np.cos(2 * np.pi * cols / period), (n, 1))  # sọc đứng, mỗi chu kỳ dài `period` điểm\n    print(f\"sọc đứng chu kỳ {period}: hai đỉnh phổ ở {peaks(s)}\")\nprint(f\"sọc chu kỳ 8 xoay 90°: hai đỉnh phổ ở {peaks(np.tile(np.cos(2 * np.pi * cols / 8), (n, 1)).T)}\")\n\n\n# === SNIPPET: periodic | Ảnh bị coi là tuần hoàn (A.37)-(A.38) ===\ndef dft_at(f, u: float) -> complex:\n    f = np.asarray(f, dtype=float)\n    return complex(np.sum(f * np.exp(-2j * np.pi * u * np.arange(len(f)) / len(f))))\n\n\nk = [1, 3, 5, 3, 0, 2]  # M = 6\nprint(\"F(1) =\", fmt(dft_at(k, 1)), \"| F(1 + 6) =\", fmt(dft_at(k, 7)), \"| F(1 - 6) =\", fmt(dft_at(k, -5)))\nprint(f\"mép trên và mép dưới ảnh camera lệch nhau trung bình {np.abs(cam[0] - cam[-1]).mean():.1f} mức xám\")\nS = np.abs(np.fft.fftshift(np.fft.fft2(cam - cam.mean()))) ** 2\nhann = np.outer(np.hanning(M), np.hanning(N))\nSw = np.abs(np.fft.fftshift(np.fft.fft2((cam - cam.mean()) * hann))) ** 2\ncross = np.zeros_like(S, dtype=bool)\ncross[M // 2, :] = True\ncross[:, N // 2] = True\nprint(f\"năng lượng nằm trên hai trục của phổ: {S[cross].sum() / S.sum():.1%}; nhân cửa sổ Hann trước: {Sw[cross].sum() / Sw.sum():.1%}\")\n\n\n# === SNIPPET: fft_split | Ý tưởng FFT: tách mẫu chẵn và mẫu lẻ (A.45)-(A.48) ===\nh = np.array([1, 3, 5, 3, 0, 2, 4, 6], dtype=float)\nK = len(h) // 2\nE, O = np.fft.fft(h[0::2]), np.fft.fft(h[1::2])  # hai DFT dài K\nW = np.exp(-2j * np.pi * np.arange(K) / (2 * K))\nfirst, second = E + W * O, E - W * O  # F(u) và F(u + K), u = 0..K-1\nprint(\"ghép hai nửa bằng DFT dài 8:\", bool(np.allclose(np.concatenate([first, second]), np.fft.fft(h))))\n\n\n# === SNIPPET: fft_count | Số phép tính: M^2 và M log2 M ===\ndef counts(n: int) -> tuple[int, int]:\n    \"\"\"Đệ quy ở tr.244-245: m(n) = 2m(n-1) + 2^(n-1), a(n) = 2a(n-1) + 2^n.\"\"\"\n    m = a = 0\n    for k in range(1, n + 1):\n        m, a = 2 * m + 2 ** (k - 1), 2 * a + 2**k\n    return m, a\n\n\nfor n in (2, 10, 13, 15):\n    M_ = 2**n\n    m, a = counts(n)\n    print(f\"M = {M_}: nhân {m} = M log2(M)/2 là {m == M_ * n // 2}, cộng {a}; lợi thế M/log2 M = {M_ / n:.0f} lần\")\n\n\n# === SNIPPET: exercise | Bài tự kiểm tra ===\nq = [4, 2, 0, 2]\nQ = dft(q)\nprint(\"F(u) =\", \", \".join(fmt(z) for z in Q))\nprint(\"2 + 2 cos(2πx/4):\", [round(float(2 + 2 * np.cos(2 * np.pi * xx / 4)), 6) + 0.0 for xx in range(4)])\nQs = dft(np.roll(q, 1))\nprint(\"dời một mẫu:\", \", \".join(fmt(z) for z in Qs))\nprint(\"M = 4096: tính thẳng\", 4096**2, \"phép nhân, FFT\", 4096 * 12 // 2)\n",
+  "snippets": [
+    {
+      "key": "box",
+      "title": "Biến đổi Fourier liên tục của hàm box (A.3)-(A.4)",
+      "startLine": 33,
+      "code": "x = (np.arange(200_000) + 0.5) / 200_000 - 0.5  # 200 000 điểm giữa các ô nhỏ trên [-1/2, 1/2]\nfor u in [0, 0.5, 1, 1.5, 2, 2.5]:\n    numeric = np.mean(np.exp(-2j * np.pi * u * x)).real  # độ dài khoảng bằng 1\n    exact = 1.0 if u == 0 else np.sin(np.pi * u) / (np.pi * u)\n    print(f\"u = {u}: tích phân số {numeric:+.4f}, sin(πu)/(πu) = {exact:+.4f}\")"
+    },
+    {
+      "key": "hand",
+      "title": "DFT bốn mẫu tính tay theo (A.10)",
+      "startLine": 41,
+      "code": "f = [1, 3, 5, 3]\nF = dft(f)\nprint(\"F(u) =\", \", \".join(fmt(z) for z in F))\nprint(\"numpy.fft khớp:\", bool(np.allclose(F, np.fft.fft(f))))\nback = [float(np.sum(F * np.exp(2j * np.pi * np.arange(4) * xx / 4)).real / 4) for xx in range(4)]\nprint(\"biến đổi ngược (A.11):\", [round(v, 6) + 0.0 for v in back])\nprint(\"3 - 2 cos(2πx/4):\", [round(float(3 - 2 * np.cos(2 * np.pi * xx / 4)), 6) + 0.0 for xx in range(4)])"
+    },
+    {
+      "key": "polar",
+      "title": "Biên độ, pha và dịch chuyển",
+      "startLine": 51,
+      "code": "g = [2, 3, 4, 4]\nG = dft(g)\nprint(\"F(u) =\", \", \".join(fmt(z) for z in G))\nprint(\"|F(u)| =\", [round(float(v), 4) for v in np.abs(G)])\nprint(\"pha (độ) =\", [round(float(v), 2) + 0.0 for v in np.degrees(np.angle(G))])\nGs = dft(np.roll(g, 1))  # [4, 2, 3, 4], dời sang phải một mẫu\nprint(\"dời một mẫu, |F| không đổi:\", bool(np.allclose(np.abs(Gs), np.abs(G))))\nprint(\"pha mới (độ) =\", [round(float(v), 2) + 0.0 for v in np.degrees(np.angle(Gs))])\nprint(\"đúng (A.27): nhân e^{-i2πu/4}:\", bool(np.allclose(Gs, G * np.exp(-2j * np.pi * np.arange(4) / 4))))"
+    },
+    {
+      "key": "two_d",
+      "title": "Hai chiều trên ảnh camera",
+      "startLine": 63,
+      "code": "cam = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"camera.png\").convert(\"L\")).astype(float)\nF2 = np.fft.fft2(cam)\nM, N = cam.shape\nprint(f\"F(0,0) = {F2[0, 0].real:.0f}, tổng điểm ảnh = {cam.sum():.0f}, trung bình = {F2[0, 0].real / (M * N):.2f}\")\nu, v = 5, 17\nprint(\"F(u, v) bằng liên hợp của F(-u, -v):\", bool(np.isclose(F2[u, v], np.conj(F2[-u, -v]))))\nprint(\"tách được: biến đổi từng hàng rồi từng cột:\", bool(np.allclose(np.fft.fft(np.fft.fft(cam, axis=1), axis=0), F2)))"
+    },
+    {
+      "key": "center",
+      "title": "Nhân (-1)^(x+y) để dời gốc phổ về giữa (A.20)",
+      "startLine": 73,
+      "code": "yy, xx = np.mgrid[0:M, 0:N]\nFc = np.fft.fft2(cam * (-1.0) ** (xx + yy))\nprint(\"khớp với fftshift:\", bool(np.allclose(Fc, np.fft.fftshift(F2))))\nprint(\"F(0,0) giờ nằm ở\", tuple(int(i) for i in np.unravel_index(np.argmax(np.abs(Fc)), Fc.shape)))"
+    },
+    {
+      "key": "linear",
+      "title": "Phân phối với phép cộng, không với phép nhân (A.31)-(A.35)",
+      "startLine": 80,
+      "code": "rng = np.random.default_rng(3)\na, b = rng.random(8), rng.random(8)\nprint(\"F{2a + 3b} = 2F{a} + 3F{b}:\", bool(np.allclose(np.fft.fft(2 * a + 3 * b), 2 * np.fft.fft(a) + 3 * np.fft.fft(b))))\nprint(\"F{a b} = F{a} F{b}:\", bool(np.allclose(np.fft.fft(a * b), np.fft.fft(a) * np.fft.fft(b))))"
+    },
+    {
+      "key": "stripes",
+      "title": "Sọc, co giãn và xoay (A.34), (A.36)",
+      "startLine": 87,
+      "code": "def peaks(img: np.ndarray) -> list[tuple[int, int]]:\n    \"\"\"Các điểm sáng của phổ, tính từ tâm, theo (hàng, cột).\"\"\"\n    S = np.abs(np.fft.fftshift(np.fft.fft2(img - img.mean())))\n    rows, cs = np.nonzero(S > 0.5 * S.max())\n    return sorted((int(r) - img.shape[0] // 2, int(c) - img.shape[1] // 2) for r, c in zip(rows, cs))\n\n\nn = 64\ncols = np.arange(n)\nfor period in (16, 8):\n    s = np.tile(np.cos(2 * np.pi * cols / period), (n, 1))  # sọc đứng, mỗi chu kỳ dài `period` điểm\n    print(f\"sọc đứng chu kỳ {period}: hai đỉnh phổ ở {peaks(s)}\")\nprint(f\"sọc chu kỳ 8 xoay 90°: hai đỉnh phổ ở {peaks(np.tile(np.cos(2 * np.pi * cols / 8), (n, 1)).T)}\")"
+    },
+    {
+      "key": "periodic",
+      "title": "Ảnh bị coi là tuần hoàn (A.37)-(A.38)",
+      "startLine": 103,
+      "code": "def dft_at(f, u: float) -> complex:\n    f = np.asarray(f, dtype=float)\n    return complex(np.sum(f * np.exp(-2j * np.pi * u * np.arange(len(f)) / len(f))))\n\n\nk = [1, 3, 5, 3, 0, 2]  # M = 6\nprint(\"F(1) =\", fmt(dft_at(k, 1)), \"| F(1 + 6) =\", fmt(dft_at(k, 7)), \"| F(1 - 6) =\", fmt(dft_at(k, -5)))\nprint(f\"mép trên và mép dưới ảnh camera lệch nhau trung bình {np.abs(cam[0] - cam[-1]).mean():.1f} mức xám\")\nS = np.abs(np.fft.fftshift(np.fft.fft2(cam - cam.mean()))) ** 2\nhann = np.outer(np.hanning(M), np.hanning(N))\nSw = np.abs(np.fft.fftshift(np.fft.fft2((cam - cam.mean()) * hann))) ** 2\ncross = np.zeros_like(S, dtype=bool)\ncross[M // 2, :] = True\ncross[:, N // 2] = True\nprint(f\"năng lượng nằm trên hai trục của phổ: {S[cross].sum() / S.sum():.1%}; nhân cửa sổ Hann trước: {Sw[cross].sum() / Sw.sum():.1%}\")"
+    },
+    {
+      "key": "fft_split",
+      "title": "Ý tưởng FFT: tách mẫu chẵn và mẫu lẻ (A.45)-(A.48)",
+      "startLine": 121,
+      "code": "h = np.array([1, 3, 5, 3, 0, 2, 4, 6], dtype=float)\nK = len(h) // 2\nE, O = np.fft.fft(h[0::2]), np.fft.fft(h[1::2])  # hai DFT dài K\nW = np.exp(-2j * np.pi * np.arange(K) / (2 * K))\nfirst, second = E + W * O, E - W * O  # F(u) và F(u + K), u = 0..K-1\nprint(\"ghép hai nửa bằng DFT dài 8:\", bool(np.allclose(np.concatenate([first, second]), np.fft.fft(h))))"
+    },
+    {
+      "key": "fft_count",
+      "title": "Số phép tính: M^2 và M log2 M",
+      "startLine": 130,
+      "code": "def counts(n: int) -> tuple[int, int]:\n    \"\"\"Đệ quy ở tr.244-245: m(n) = 2m(n-1) + 2^(n-1), a(n) = 2a(n-1) + 2^n.\"\"\"\n    m = a = 0\n    for k in range(1, n + 1):\n        m, a = 2 * m + 2 ** (k - 1), 2 * a + 2**k\n    return m, a\n\n\nfor n in (2, 10, 13, 15):\n    M_ = 2**n\n    m, a = counts(n)\n    print(f\"M = {M_}: nhân {m} = M log2(M)/2 là {m == M_ * n // 2}, cộng {a}; lợi thế M/log2 M = {M_ / n:.0f} lần\")"
+    },
+    {
+      "key": "exercise",
+      "title": "Bài tự kiểm tra",
+      "startLine": 145,
+      "code": "q = [4, 2, 0, 2]\nQ = dft(q)\nprint(\"F(u) =\", \", \".join(fmt(z) for z in Q))\nprint(\"2 + 2 cos(2πx/4):\", [round(float(2 + 2 * np.cos(2 * np.pi * xx / 4)), 6) + 0.0 for xx in range(4)])\nQs = dft(np.roll(q, 1))\nprint(\"dời một mẫu:\", \", \".join(fmt(z) for z in Qs))\nprint(\"M = 4096: tính thẳng\", 4096**2, \"phép nhân, FFT\", 4096 * 12 // 2)"
+    }
+  ],
+  "stdout": "u = 0: tích phân số +1.0000, sin(πu)/(πu) = +1.0000\nu = 0.5: tích phân số +0.6366, sin(πu)/(πu) = +0.6366\nu = 1: tích phân số +0.0000, sin(πu)/(πu) = +0.0000\nu = 1.5: tích phân số -0.2122, sin(πu)/(πu) = -0.2122\nu = 2: tích phân số -0.0000, sin(πu)/(πu) = -0.0000\nu = 2.5: tích phân số +0.1273, sin(πu)/(πu) = +0.1273\nF(u) = 12, -4, 0, -4\nnumpy.fft khớp: True\nbiến đổi ngược (A.11): [1.0, 3.0, 5.0, 3.0]\n3 - 2 cos(2πx/4): [1.0, 3.0, 5.0, 3.0]\nF(u) = 13, -2+1i, -1, -2-1i\n|F(u)| = [13.0, 2.2361, 1.0, 2.2361]\npha (độ) = [0.0, 153.43, -180.0, -153.43]\ndời một mẫu, |F| không đổi: True\npha mới (độ) = [0.0, 63.43, 0.0, -63.43]\nđúng (A.27): nhân e^{-i2πu/4}: True\nF(0,0) = 8457206, tổng điểm ảnh = 8457206, trung bình = 129.05\nF(u, v) bằng liên hợp của F(-u, -v): True\ntách được: biến đổi từng hàng rồi từng cột: True\nkhớp với fftshift: True\nF(0,0) giờ nằm ở (128, 128)\nF{2a + 3b} = 2F{a} + 3F{b}: True\nF{a b} = F{a} F{b}: False\nsọc đứng chu kỳ 16: hai đỉnh phổ ở [(0, -4), (0, 4)]\nsọc đứng chu kỳ 8: hai đỉnh phổ ở [(0, -8), (0, 8)]\nsọc chu kỳ 8 xoay 90°: hai đỉnh phổ ở [(-8, 0), (8, 0)]\nF(1) = -2-5.1962i | F(1 + 6) = -2-5.1962i | F(1 - 6) = -2-5.1962i\nmép trên và mép dưới ảnh camera lệch nhau trung bình 73.4 mức xám\nnăng lượng nằm trên hai trục của phổ: 55.3%; nhân cửa sổ Hann trước: 37.3%\nghép hai nửa bằng DFT dài 8: True\nM = 4: nhân 4 = M log2(M)/2 là True, cộng 8; lợi thế M/log2 M = 2 lần\nM = 1024: nhân 5120 = M log2(M)/2 là True, cộng 10240; lợi thế M/log2 M = 102 lần\nM = 8192: nhân 53248 = M log2(M)/2 là True, cộng 106496; lợi thế M/log2 M = 630 lần\nM = 32768: nhân 245760 = M log2(M)/2 là True, cộng 491520; lợi thế M/log2 M = 2185 lần\nF(u) = 8, 4, 0, 4\n2 + 2 cos(2πx/4): [4.0, 2.0, 0.0, 2.0]\ndời một mẫu: 8, 0-4i, 0, 0+4i\nM = 4096: tính thẳng 16777216 phép nhân, FFT 24576",
+  "stderr": "",
+  "elapsedSec": 1.302,
+  "verified": true
+}

@@ -1,0 +1,61 @@
+{
+  "id": "xla-24",
+  "course": "image-processing",
+  "fileName": "xla-24.py",
+  "sha256": "5777c5900a1334e26ae46553789e9df7ce91917a6cbddb3d87a0d9a46fac8683",
+  "fullCode": "\"\"\"XLA-24: Lược đồ xám (giáo trình mục 3.4.1, tr.74-76).\n\nh(r_k) = n_k là số điểm ảnh có mức xám r_k; p(r_k) = n_k / n là lược đồ đã chuẩn hóa.\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom pathlib import Path\n\nimport cv2\nimport numpy as np\nfrom PIL import Image\n\nROOT = Path(__file__).resolve().parents[2]\nIMG = ROOT / \"public\" / \"images\" / \"xla\"\n\n\ndef gray(name: str) -> np.ndarray:\n    path = IMG / f\"{name}.png\" if (IMG / f\"{name}.png\").exists() else IMG / \"samples\" / f\"{name}.png\"\n    return np.asarray(Image.open(path).convert(\"L\"))\n\n\n# === SNIPPET: count | Đếm điểm ảnh theo từng mức xám ===\nA = np.array([[2, 3, 3, 2], [3, 4, 4, 3], [3, 4, 5, 3], [2, 4, 5, 2]])\nL = 8  # ảnh 3 bit, mức 0..7\nh = np.bincount(A.ravel(), minlength=L)\np = h / A.size\nprint(\"h(r_k) =\", h.tolist())\nprint(\"p(r_k) =\", [round(float(v), 3) for v in p])\nprint(\"tổng p =\", float(p.sum()))\n\n\n# === SNIPPET: shapes | Bốn ảnh thật, bốn kiểu lược đồ ===\nfor name, label in [(\"rocket\", \"tối\"), (\"ihc\", \"sáng\"), (\"clock\", \"tương phản thấp\"), (\"camera\", \"tương phản cao\")]:\n    g = gray(name)\n    lo, hi = np.percentile(g, [1, 99])\n    print(f\"{label}: trung bình {g.mean():.1f}, 98% số điểm trong {lo:.0f}..{hi:.0f}\")\n\n\n# === SNIPPET: shuffle | Lược đồ không biết điểm nào nằm đâu ===\ncam = gray(\"camera\")\nrng = np.random.default_rng(0)\nmixed = rng.permutation(cam.ravel()).reshape(cam.shape)\nprint(\"hai ảnh giống nhau:\", bool(np.array_equal(cam, mixed)))\nprint(\"hai lược đồ giống nhau:\", bool(np.array_equal(np.bincount(cam.ravel(), minlength=256), np.bincount(mixed.ravel(), minlength=256))))\n\n\n# === SNIPPET: normalize | Chuẩn hóa để so ảnh khác cỡ ===\nsmall = np.asarray(Image.fromarray(cam).resize((128, 128), Image.BILINEAR))\nfor g, name in [(cam, \"256 x 256\"), (small, \"128 x 128\")]:\n    hh = np.bincount(g.ravel(), minlength=256)\n    dark = hh[:64].sum()\n    print(f\"{name}: {dark} điểm tối hơn 64, tức p = {dark / g.size:.3f}\")\n\n\n# === SNIPPET: mean | Độ sáng và độ tương phản đọc từ lược đồ ===\nr = np.arange(L)\nmu = float((r * p).sum())\nsigma = float(np.sqrt(((r - mu) ** 2 * p).sum()))\nprint(f\"trung bình = Σ r p(r) = {mu:.4f}; tính thẳng trên ảnh: {A.mean():.4f}\")\nprint(f\"độ lệch chuẩn từ lược đồ = {sigma:.4f}; tính thẳng: {A.std():.4f}\")\n\n\n# === SNIPPET: cumulative | Lược đồ tích lũy ===\nc = np.cumsum(h)\nprint(\"số điểm có mức ≤ r_k:\", c.tolist())\nprint(\"tỉ lệ:\", [round(float(v), 3) for v in c / A.size])\n\n\n# === SNIPPET: library | Trong thư viện ===\nh1 = np.bincount(cam.ravel(), minlength=256)\nh2 = cv2.calcHist([cam], [0], None, [256], [0, 256]).ravel().astype(int)\nh3, _ = np.histogram(cam, bins=256, range=(0, 256))\nh4, edges = np.histogram(cam)\nprint(\"bincount = cv2.calcHist:\", bool(np.array_equal(h1, h2)), \"| = np.histogram 256 ô:\", bool(np.array_equal(h1, h3)))\nprint(\"np.histogram mặc định có\", len(h4), \"ô, ô đầu từ\", edges[0], \"tới\", edges[1])\n\n\n# === SNIPPET: exercise | Bài tự kiểm tra ===\nE = np.array([[0, 1, 1, 6], [1, 1, 2, 7], [1, 2, 2, 7], [0, 1, 6, 7]])\nhE = np.bincount(E.ravel(), minlength=8)\nprint(\"h =\", hE.tolist())\nprint(\"p =\", [float(v) for v in hE / E.size])\nprint(\"trung bình =\", float((np.arange(8) * hE).sum() / E.size))\nprint(\"số điểm có mức ≤ 2:\", int(hE[:3].sum()))\n",
+  "snippets": [
+    {
+      "key": "count",
+      "title": "Đếm điểm ảnh theo từng mức xám",
+      "startLine": 24,
+      "code": "A = np.array([[2, 3, 3, 2], [3, 4, 4, 3], [3, 4, 5, 3], [2, 4, 5, 2]])\nL = 8  # ảnh 3 bit, mức 0..7\nh = np.bincount(A.ravel(), minlength=L)\np = h / A.size\nprint(\"h(r_k) =\", h.tolist())\nprint(\"p(r_k) =\", [round(float(v), 3) for v in p])\nprint(\"tổng p =\", float(p.sum()))"
+    },
+    {
+      "key": "shapes",
+      "title": "Bốn ảnh thật, bốn kiểu lược đồ",
+      "startLine": 34,
+      "code": "for name, label in [(\"rocket\", \"tối\"), (\"ihc\", \"sáng\"), (\"clock\", \"tương phản thấp\"), (\"camera\", \"tương phản cao\")]:\n    g = gray(name)\n    lo, hi = np.percentile(g, [1, 99])\n    print(f\"{label}: trung bình {g.mean():.1f}, 98% số điểm trong {lo:.0f}..{hi:.0f}\")"
+    },
+    {
+      "key": "shuffle",
+      "title": "Lược đồ không biết điểm nào nằm đâu",
+      "startLine": 41,
+      "code": "cam = gray(\"camera\")\nrng = np.random.default_rng(0)\nmixed = rng.permutation(cam.ravel()).reshape(cam.shape)\nprint(\"hai ảnh giống nhau:\", bool(np.array_equal(cam, mixed)))\nprint(\"hai lược đồ giống nhau:\", bool(np.array_equal(np.bincount(cam.ravel(), minlength=256), np.bincount(mixed.ravel(), minlength=256))))"
+    },
+    {
+      "key": "normalize",
+      "title": "Chuẩn hóa để so ảnh khác cỡ",
+      "startLine": 49,
+      "code": "small = np.asarray(Image.fromarray(cam).resize((128, 128), Image.BILINEAR))\nfor g, name in [(cam, \"256 x 256\"), (small, \"128 x 128\")]:\n    hh = np.bincount(g.ravel(), minlength=256)\n    dark = hh[:64].sum()\n    print(f\"{name}: {dark} điểm tối hơn 64, tức p = {dark / g.size:.3f}\")"
+    },
+    {
+      "key": "mean",
+      "title": "Độ sáng và độ tương phản đọc từ lược đồ",
+      "startLine": 57,
+      "code": "r = np.arange(L)\nmu = float((r * p).sum())\nsigma = float(np.sqrt(((r - mu) ** 2 * p).sum()))\nprint(f\"trung bình = Σ r p(r) = {mu:.4f}; tính thẳng trên ảnh: {A.mean():.4f}\")\nprint(f\"độ lệch chuẩn từ lược đồ = {sigma:.4f}; tính thẳng: {A.std():.4f}\")"
+    },
+    {
+      "key": "cumulative",
+      "title": "Lược đồ tích lũy",
+      "startLine": 65,
+      "code": "c = np.cumsum(h)\nprint(\"số điểm có mức ≤ r_k:\", c.tolist())\nprint(\"tỉ lệ:\", [round(float(v), 3) for v in c / A.size])"
+    },
+    {
+      "key": "library",
+      "title": "Trong thư viện",
+      "startLine": 71,
+      "code": "h1 = np.bincount(cam.ravel(), minlength=256)\nh2 = cv2.calcHist([cam], [0], None, [256], [0, 256]).ravel().astype(int)\nh3, _ = np.histogram(cam, bins=256, range=(0, 256))\nh4, edges = np.histogram(cam)\nprint(\"bincount = cv2.calcHist:\", bool(np.array_equal(h1, h2)), \"| = np.histogram 256 ô:\", bool(np.array_equal(h1, h3)))\nprint(\"np.histogram mặc định có\", len(h4), \"ô, ô đầu từ\", edges[0], \"tới\", edges[1])"
+    },
+    {
+      "key": "exercise",
+      "title": "Bài tự kiểm tra",
+      "startLine": 80,
+      "code": "E = np.array([[0, 1, 1, 6], [1, 1, 2, 7], [1, 2, 2, 7], [0, 1, 6, 7]])\nhE = np.bincount(E.ravel(), minlength=8)\nprint(\"h =\", hE.tolist())\nprint(\"p =\", [float(v) for v in hE / E.size])\nprint(\"trung bình =\", float((np.arange(8) * hE).sum() / E.size))\nprint(\"số điểm có mức ≤ 2:\", int(hE[:3].sum()))"
+    }
+  ],
+  "stdout": "h(r_k) = [0, 0, 4, 6, 4, 2, 0, 0]\np(r_k) = [0.0, 0.0, 0.25, 0.375, 0.25, 0.125, 0.0, 0.0]\ntổng p = 1.0\ntối: trung bình 61.0, 98% số điểm trong 18..187\nsáng: trung bình 163.2, 98% số điểm trong 69..237\ntương phản thấp: trung bình 146.3, 98% số điểm trong 114..225\ntương phản cao: trung bình 129.0, 98% số điểm trong 4..228\nhai ảnh giống nhau: False\nhai lược đồ giống nhau: True\n256 x 256: 19214 điểm tối hơn 64, tức p = 0.293\n128 x 128: 4643 điểm tối hơn 64, tức p = 0.283\ntrung bình = Σ r p(r) = 3.2500; tính thẳng trên ảnh: 3.2500\nđộ lệch chuẩn từ lược đồ = 0.9682; tính thẳng: 0.9682\nsố điểm có mức ≤ r_k: [0, 0, 4, 10, 14, 16, 16, 16]\ntỉ lệ: [0.0, 0.0, 0.25, 0.625, 0.875, 1.0, 1.0, 1.0]\nbincount = cv2.calcHist: True | = np.histogram 256 ô: True\nnp.histogram mặc định có 10 ô, ô đầu từ 0.0 tới 25.5\nh = [2, 6, 3, 0, 0, 0, 2, 3]\np = [0.125, 0.375, 0.1875, 0.0, 0.0, 0.0, 0.125, 0.1875]\ntrung bình = 2.8125\nsố điểm có mức ≤ 2: 11",
+  "stderr": "",
+  "elapsedSec": 1.087,
+  "verified": true
+}

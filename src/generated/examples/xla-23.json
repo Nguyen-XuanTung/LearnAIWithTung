@@ -1,0 +1,73 @@
+{
+  "id": "xla-23",
+  "course": "image-processing",
+  "fileName": "xla-23.py",
+  "sha256": "3d9dc86ead2c458bfb183a6c8ff66f99c37011aba805874dffb2c848e5c20c57",
+  "fullCode": "\"\"\"XLA-23: Xói mòn và mở rộng (giáo trình mục 3.3.1-3.3.2, tr.68-71).\n\nẢnh nhị phân là tập A các điểm bằng 1. Cấu tử B là tập các độ lệch quanh gốc (0, 0).\nXói mòn (3.16): A ⊖ B = {z | (B)z ⊆ A}. Mở rộng (3.17): A ⊕ B = {z | (B̂)z ∩ A ≠ ∅}.\nNgoài ảnh coi là 0. Độ lệch viết theo (hàng, cột).\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom pathlib import Path\n\nimport cv2\nimport numpy as np\nfrom PIL import Image\nfrom scipy import ndimage\n\nROOT = Path(__file__).resolve().parents[2]\n\n\ndef erode(A: np.ndarray, B: list[tuple[int, int]]) -> np.ndarray:\n    \"\"\"(3.16): z được giữ khi mọi điểm z + b, b thuộc B, đều nằm trong A.\"\"\"\n    h, w = A.shape\n    out = np.zeros_like(A)\n    for r in range(h):\n        for c in range(w):\n            out[r, c] = all(0 <= r + dr < h and 0 <= c + dc < w and A[r + dr, c + dc] for dr, dc in B)\n    return out\n\n\ndef dilate(A: np.ndarray, B: list[tuple[int, int]]) -> np.ndarray:\n    \"\"\"(3.17): z được giữ khi B̂ dời tới z chạm A, tức có b thuộc B với z - b nằm trong A.\"\"\"\n    h, w = A.shape\n    out = np.zeros_like(A)\n    for r in range(h):\n        for c in range(w):\n            out[r, c] = any(0 <= r - dr < h and 0 <= c - dc < w and A[r - dr, c - dc] for dr, dc in B)\n    return out\n\n\nSQUARE3 = [(dr, dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1)]\nCROSS = [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)]\n\n\ndef show(M: np.ndarray) -> None:\n    for row in M.astype(int):\n        print(\"  \", \" \".join(str(v) for v in row))\n\n\n# === SNIPPET: sets | Đối xứng và tịnh tiến cấu tử ===\nB = [(0, 0), (0, 1), (1, 1)]\nprint(\"B           =\", B)\nprint(\"B̂ (3.14)    =\", [(-r, -c) for r, c in B])\nprint(\"(B)z, z = (2, 3) (3.15) =\", [(r + 2, c + 3) for r, c in B])\n\n\n# === SNIPPET: erode_hand | Xói mòn tính tay ===\nA = np.zeros((6, 7), dtype=bool)\nA[1:5, 1:6] = True  # khối 4 x 5\nA[2, 6] = True  # một mẩu lồi ra bên phải\nprint(\"A:\")\nshow(A)\nprint(\"A ⊖ vuông 3 x 3:\")\nshow(erode(A, SQUARE3))\n\n\n# === SNIPPET: dilate_hand | Mở rộng tính tay ===\nP = np.zeros((6, 7), dtype=bool)\nP[1:5, 1] = True\nP[1:5, 3] = True  # hai cột cách nhau một khe rộng 1\nP[4, 5] = True  # một chấm lẻ\nprint(\"P:\")\nshow(P)\nprint(\"P ⊕ chữ thập:\")\nshow(dilate(P, CROSS))\n\n\n# === SNIPPET: reflect | Vì sao (3.17) phải lật cấu tử ===\ndot = np.zeros((5, 5), dtype=bool)\ndot[2, 2] = True\nR = [(0, 0), (0, 1)]  # gốc và ô bên phải gốc\nprint(\"một điểm ⊕ R, theo (3.17):\")\nshow(dilate(dot, R))\nprint(\"nếu quên lật (dùng R thay cho R̂ trong 3.17):\")\nshow(dilate(dot, [(-r, -c) for r, c in R]))\n\n\n# === SNIPPET: minmax | Xói mòn là lấy nhỏ nhất, mở rộng là lấy lớn nhất ===\nprint(\"xói mòn bằng lấy nhỏ nhất trong cửa sổ 3 x 3:\", bool(np.array_equal(erode(A, SQUARE3), ndimage.minimum_filter(A, 3, mode=\"constant\", cval=0))))\nprint(\"mở rộng bằng lấy lớn nhất trong cửa sổ 3 x 3:\", bool(np.array_equal(dilate(A, SQUARE3), ndimage.maximum_filter(A, 3, mode=\"constant\", cval=0))))\n\n\n# === SNIPPET: sizes | Khối vuông co lại và phình ra bao nhiêu ===\nQ = np.zeros((16, 16), dtype=bool)\nQ[3:13, 3:13] = True  # khối 10 x 10, hàng và cột 3..12\nfor k in (3, 5):\n    W = [(dr, dc) for dr in range(-(k // 2), k // 2 + 1) for dc in range(-(k // 2), k // 2 + 1)]\n    e, d = erode(Q, W), dilate(Q, W)\n    print(f\"cấu tử {k} x {k}: xói mòn còn {int(e.any(1).sum())} x {int(e.any(0).sum())}, mở rộng thành {int(d.any(1).sum())} x {int(d.any(0).sum())}\")\nfor name, origin in [(\"gốc ở ô (1, 1)\", (1, 1)), (\"gốc ở ô (2, 2)\", (2, 2))]:\n    W4 = [(dr - origin[0], dc - origin[1]) for dr in range(4) for dc in range(4)]\n    e = erode(Q, W4)\n    rows = np.nonzero(e.any(1))[0]\n    print(f\"cấu tử 4 x 4, {name}: còn {len(rows)} x {int(e.any(0).sum())}, từ hàng {rows[0]} tới {rows[-1]}\")\n\n\n# === SNIPPET: horse | Trên một hình bóng thật ===\ng = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"samples\" / \"horse.png\").convert(\"L\")) < 128\nH = g if g.mean() < 0.5 else ~g\nfor name, k in [(\"gốc\", 0), (\"xói mòn 3 x 3\", -3), (\"xói mòn 7 x 7\", -7), (\"mở rộng 3 x 3\", 3), (\"mở rộng 7 x 7\", 7)]:\n    if k == 0:\n        M = H\n    elif k < 0:\n        M = ndimage.binary_erosion(H, np.ones((-k, -k), bool))\n    else:\n        M = ndimage.binary_dilation(H, np.ones((k, k), bool))\n    print(f\"{name:14s}: {int(M.sum()):6d} điểm, {ndimage.label(M)[1]} mảnh\")\n\n\n# === SNIPPET: gray | Ảnh xám: nhỏ nhất và lớn nhất ===\nZ = np.array([[12, 40, 35], [80, 50, 90], [20, 60, 30]])\nprint(\"vùng 3 x 3:\", Z.tolist())\nprint(\"xói mòn (nhỏ nhất):\", int(Z.min()), \"| mở rộng (lớn nhất):\", int(Z.max()))\ncam = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"camera.png\").convert(\"L\")).astype(float)\nfor name, out in [\n    (\"gốc\", cam),\n    (\"trung vị 5 x 5\", ndimage.median_filter(cam, 5, mode=\"nearest\")),\n    (\"xói mòn 5 x 5\", ndimage.grey_erosion(cam, size=(5, 5), mode=\"nearest\")),\n    (\"mở rộng 5 x 5\", ndimage.grey_dilation(cam, size=(5, 5), mode=\"nearest\")),\n]:\n    print(f\"trung bình, {name}: {out.mean():.1f}\")\n\n\n# === SNIPPET: library | Trong thư viện ===\nK = np.array([[0, 0, 0], [0, 1, 1], [0, 0, 0]], dtype=np.uint8)  # tâm và ô bên phải tâm\nd8 = dot.astype(np.uint8)\nprint(\"scipy binary_dilation:\", ndimage.binary_dilation(dot, structure=K.astype(bool))[2].astype(int).tolist())\nprint(\"cv2.dilate:           \", cv2.dilate(d8, K)[2].tolist())\nprint(\"cv2.dilate với cấu tử đã lật:\", cv2.dilate(d8, K[::-1, ::-1].copy())[2].tolist())\nprint(\"cv2.erode bằng (3.16):\", bool(np.array_equal(cv2.erode(A.astype(np.uint8), K, borderType=cv2.BORDER_CONSTANT, borderValue=0).astype(bool), erode(A, [(0, 0), (0, 1)]))))\n\n\n# === SNIPPET: exercise | Bài tự kiểm tra ===\nE = np.zeros((5, 6), dtype=bool)\nE[1:4, 1:5] = True\nE[0, 4] = True\nprint(\"E ⊖ chữ thập:\")\nshow(erode(E, CROSS))\nprint(\"E ⊕ chữ thập:\")\nshow(dilate(E, CROSS))\nJ = np.array([[5, 1, 7, 2], [3, 8, 6, 4], [9, 2, 5, 7], [4, 6, 3, 8]])\nprint(\"J xói mòn 3 x 3 (biên lặp lại):\")\nshow(ndimage.grey_erosion(J, size=(3, 3), mode=\"nearest\"))\nprint(\"J mở rộng 3 x 3 (biên lặp lại):\")\nshow(ndimage.grey_dilation(J, size=(3, 3), mode=\"nearest\"))\nprint(\"bỏ qua ô ngoài ảnh cho cùng kết quả:\", bool(np.array_equal(ndimage.minimum_filter(J, 3, mode=\"nearest\"), ndimage.generic_filter(J.astype(float), np.nanmin, 3, mode=\"constant\", cval=np.nan))))\n",
+  "snippets": [
+    {
+      "key": "sets",
+      "title": "Đối xứng và tịnh tiến cấu tử",
+      "startLine": 50,
+      "code": "B = [(0, 0), (0, 1), (1, 1)]\nprint(\"B           =\", B)\nprint(\"B̂ (3.14)    =\", [(-r, -c) for r, c in B])\nprint(\"(B)z, z = (2, 3) (3.15) =\", [(r + 2, c + 3) for r, c in B])"
+    },
+    {
+      "key": "erode_hand",
+      "title": "Xói mòn tính tay",
+      "startLine": 57,
+      "code": "A = np.zeros((6, 7), dtype=bool)\nA[1:5, 1:6] = True  # khối 4 x 5\nA[2, 6] = True  # một mẩu lồi ra bên phải\nprint(\"A:\")\nshow(A)\nprint(\"A ⊖ vuông 3 x 3:\")\nshow(erode(A, SQUARE3))"
+    },
+    {
+      "key": "dilate_hand",
+      "title": "Mở rộng tính tay",
+      "startLine": 67,
+      "code": "P = np.zeros((6, 7), dtype=bool)\nP[1:5, 1] = True\nP[1:5, 3] = True  # hai cột cách nhau một khe rộng 1\nP[4, 5] = True  # một chấm lẻ\nprint(\"P:\")\nshow(P)\nprint(\"P ⊕ chữ thập:\")\nshow(dilate(P, CROSS))"
+    },
+    {
+      "key": "reflect",
+      "title": "Vì sao (3.17) phải lật cấu tử",
+      "startLine": 78,
+      "code": "dot = np.zeros((5, 5), dtype=bool)\ndot[2, 2] = True\nR = [(0, 0), (0, 1)]  # gốc và ô bên phải gốc\nprint(\"một điểm ⊕ R, theo (3.17):\")\nshow(dilate(dot, R))\nprint(\"nếu quên lật (dùng R thay cho R̂ trong 3.17):\")\nshow(dilate(dot, [(-r, -c) for r, c in R]))"
+    },
+    {
+      "key": "minmax",
+      "title": "Xói mòn là lấy nhỏ nhất, mở rộng là lấy lớn nhất",
+      "startLine": 88,
+      "code": "print(\"xói mòn bằng lấy nhỏ nhất trong cửa sổ 3 x 3:\", bool(np.array_equal(erode(A, SQUARE3), ndimage.minimum_filter(A, 3, mode=\"constant\", cval=0))))\nprint(\"mở rộng bằng lấy lớn nhất trong cửa sổ 3 x 3:\", bool(np.array_equal(dilate(A, SQUARE3), ndimage.maximum_filter(A, 3, mode=\"constant\", cval=0))))"
+    },
+    {
+      "key": "sizes",
+      "title": "Khối vuông co lại và phình ra bao nhiêu",
+      "startLine": 93,
+      "code": "Q = np.zeros((16, 16), dtype=bool)\nQ[3:13, 3:13] = True  # khối 10 x 10, hàng và cột 3..12\nfor k in (3, 5):\n    W = [(dr, dc) for dr in range(-(k // 2), k // 2 + 1) for dc in range(-(k // 2), k // 2 + 1)]\n    e, d = erode(Q, W), dilate(Q, W)\n    print(f\"cấu tử {k} x {k}: xói mòn còn {int(e.any(1).sum())} x {int(e.any(0).sum())}, mở rộng thành {int(d.any(1).sum())} x {int(d.any(0).sum())}\")\nfor name, origin in [(\"gốc ở ô (1, 1)\", (1, 1)), (\"gốc ở ô (2, 2)\", (2, 2))]:\n    W4 = [(dr - origin[0], dc - origin[1]) for dr in range(4) for dc in range(4)]\n    e = erode(Q, W4)\n    rows = np.nonzero(e.any(1))[0]\n    print(f\"cấu tử 4 x 4, {name}: còn {len(rows)} x {int(e.any(0).sum())}, từ hàng {rows[0]} tới {rows[-1]}\")"
+    },
+    {
+      "key": "horse",
+      "title": "Trên một hình bóng thật",
+      "startLine": 107,
+      "code": "g = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"samples\" / \"horse.png\").convert(\"L\")) < 128\nH = g if g.mean() < 0.5 else ~g\nfor name, k in [(\"gốc\", 0), (\"xói mòn 3 x 3\", -3), (\"xói mòn 7 x 7\", -7), (\"mở rộng 3 x 3\", 3), (\"mở rộng 7 x 7\", 7)]:\n    if k == 0:\n        M = H\n    elif k < 0:\n        M = ndimage.binary_erosion(H, np.ones((-k, -k), bool))\n    else:\n        M = ndimage.binary_dilation(H, np.ones((k, k), bool))\n    print(f\"{name:14s}: {int(M.sum()):6d} điểm, {ndimage.label(M)[1]} mảnh\")"
+    },
+    {
+      "key": "gray",
+      "title": "Ảnh xám: nhỏ nhất và lớn nhất",
+      "startLine": 120,
+      "code": "Z = np.array([[12, 40, 35], [80, 50, 90], [20, 60, 30]])\nprint(\"vùng 3 x 3:\", Z.tolist())\nprint(\"xói mòn (nhỏ nhất):\", int(Z.min()), \"| mở rộng (lớn nhất):\", int(Z.max()))\ncam = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"camera.png\").convert(\"L\")).astype(float)\nfor name, out in [\n    (\"gốc\", cam),\n    (\"trung vị 5 x 5\", ndimage.median_filter(cam, 5, mode=\"nearest\")),\n    (\"xói mòn 5 x 5\", ndimage.grey_erosion(cam, size=(5, 5), mode=\"nearest\")),\n    (\"mở rộng 5 x 5\", ndimage.grey_dilation(cam, size=(5, 5), mode=\"nearest\")),\n]:\n    print(f\"trung bình, {name}: {out.mean():.1f}\")"
+    },
+    {
+      "key": "library",
+      "title": "Trong thư viện",
+      "startLine": 134,
+      "code": "K = np.array([[0, 0, 0], [0, 1, 1], [0, 0, 0]], dtype=np.uint8)  # tâm và ô bên phải tâm\nd8 = dot.astype(np.uint8)\nprint(\"scipy binary_dilation:\", ndimage.binary_dilation(dot, structure=K.astype(bool))[2].astype(int).tolist())\nprint(\"cv2.dilate:           \", cv2.dilate(d8, K)[2].tolist())\nprint(\"cv2.dilate với cấu tử đã lật:\", cv2.dilate(d8, K[::-1, ::-1].copy())[2].tolist())\nprint(\"cv2.erode bằng (3.16):\", bool(np.array_equal(cv2.erode(A.astype(np.uint8), K, borderType=cv2.BORDER_CONSTANT, borderValue=0).astype(bool), erode(A, [(0, 0), (0, 1)]))))"
+    },
+    {
+      "key": "exercise",
+      "title": "Bài tự kiểm tra",
+      "startLine": 143,
+      "code": "E = np.zeros((5, 6), dtype=bool)\nE[1:4, 1:5] = True\nE[0, 4] = True\nprint(\"E ⊖ chữ thập:\")\nshow(erode(E, CROSS))\nprint(\"E ⊕ chữ thập:\")\nshow(dilate(E, CROSS))\nJ = np.array([[5, 1, 7, 2], [3, 8, 6, 4], [9, 2, 5, 7], [4, 6, 3, 8]])\nprint(\"J xói mòn 3 x 3 (biên lặp lại):\")\nshow(ndimage.grey_erosion(J, size=(3, 3), mode=\"nearest\"))\nprint(\"J mở rộng 3 x 3 (biên lặp lại):\")\nshow(ndimage.grey_dilation(J, size=(3, 3), mode=\"nearest\"))\nprint(\"bỏ qua ô ngoài ảnh cho cùng kết quả:\", bool(np.array_equal(ndimage.minimum_filter(J, 3, mode=\"nearest\"), ndimage.generic_filter(J.astype(float), np.nanmin, 3, mode=\"constant\", cval=np.nan))))"
+    }
+  ],
+  "stdout": "B           = [(0, 0), (0, 1), (1, 1)]\nB̂ (3.14)    = [(0, 0), (0, -1), (-1, -1)]\n(B)z, z = (2, 3) (3.15) = [(2, 3), (2, 4), (3, 4)]\nA:\n   0 0 0 0 0 0 0\n   0 1 1 1 1 1 0\n   0 1 1 1 1 1 1\n   0 1 1 1 1 1 0\n   0 1 1 1 1 1 0\n   0 0 0 0 0 0 0\nA ⊖ vuông 3 x 3:\n   0 0 0 0 0 0 0\n   0 0 0 0 0 0 0\n   0 0 1 1 1 0 0\n   0 0 1 1 1 0 0\n   0 0 0 0 0 0 0\n   0 0 0 0 0 0 0\nP:\n   0 0 0 0 0 0 0\n   0 1 0 1 0 0 0\n   0 1 0 1 0 0 0\n   0 1 0 1 0 0 0\n   0 1 0 1 0 1 0\n   0 0 0 0 0 0 0\nP ⊕ chữ thập:\n   0 1 0 1 0 0 0\n   1 1 1 1 1 0 0\n   1 1 1 1 1 0 0\n   1 1 1 1 1 1 0\n   1 1 1 1 1 1 1\n   0 1 0 1 0 1 0\nmột điểm ⊕ R, theo (3.17):\n   0 0 0 0 0\n   0 0 0 0 0\n   0 0 1 1 0\n   0 0 0 0 0\n   0 0 0 0 0\nnếu quên lật (dùng R thay cho R̂ trong 3.17):\n   0 0 0 0 0\n   0 0 0 0 0\n   0 1 1 0 0\n   0 0 0 0 0\n   0 0 0 0 0\nxói mòn bằng lấy nhỏ nhất trong cửa sổ 3 x 3: True\nmở rộng bằng lấy lớn nhất trong cửa sổ 3 x 3: True\ncấu tử 3 x 3: xói mòn còn 8 x 8, mở rộng thành 12 x 12\ncấu tử 5 x 5: xói mòn còn 6 x 6, mở rộng thành 14 x 14\ncấu tử 4 x 4, gốc ở ô (1, 1): còn 7 x 7, từ hàng 4 tới 10\ncấu tử 4 x 4, gốc ở ô (2, 2): còn 7 x 7, từ hàng 5 tới 11\ngốc           :  27806 điểm, 1 mảnh\nxói mòn 3 x 3 :  25687 điểm, 2 mảnh\nxói mòn 7 x 7 :  21642 điểm, 5 mảnh\nmở rộng 3 x 3 :  29904 điểm, 1 mảnh\nmở rộng 7 x 7 :  33702 điểm, 1 mảnh\nvùng 3 x 3: [[12, 40, 35], [80, 50, 90], [20, 60, 30]]\nxói mòn (nhỏ nhất): 12 | mở rộng (lớn nhất): 90\ntrung bình, gốc: 129.0\ntrung bình, trung vị 5 x 5: 128.9\ntrung bình, xói mòn 5 x 5: 110.8\ntrung bình, mở rộng 5 x 5: 148.0\nscipy binary_dilation: [0, 0, 1, 1, 0]\ncv2.dilate:            [0, 1, 1, 0, 0]\ncv2.dilate với cấu tử đã lật: [0, 0, 1, 1, 0]\ncv2.erode bằng (3.16): True\nE ⊖ chữ thập:\n   0 0 0 0 0 0\n   0 0 0 0 0 0\n   0 0 1 1 0 0\n   0 0 0 0 0 0\n   0 0 0 0 0 0\nE ⊕ chữ thập:\n   0 1 1 1 1 1\n   1 1 1 1 1 1\n   1 1 1 1 1 1\n   1 1 1 1 1 1\n   0 1 1 1 1 0\nJ xói mòn 3 x 3 (biên lặp lại):\n   1 1 1 2\n   1 1 1 2\n   2 2 2 3\n   2 2 2 3\nJ mở rộng 3 x 3 (biên lặp lại):\n   8 8 8 7\n   9 9 8 7\n   9 9 8 8\n   9 9 8 8\nbỏ qua ô ngoài ảnh cho cùng kết quả: True",
+  "stderr": "",
+  "elapsedSec": 1.446,
+  "verified": true
+}
