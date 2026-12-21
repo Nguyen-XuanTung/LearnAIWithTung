@@ -39,7 +39,7 @@
 | 7.2 | Huffman 210; số học 212; loạt dài 214; dự đoán (7.11)-(7.13) 215 | 210-217 |
 | 7.3 | JPEG 218; DCT (7.14), bảng lượng tử (7.15)(7.16), (7.17)(7.18) tr.221; đánh giá 224-229 | 218-229 |
 | BT7 | 7.1 entropy; 7.2 Huffman; 7.3, 7.6, 7.10 lập trình; 7.4 mã số học 'aaabbab'; 7.5 so sánh; 7.7 khối 4x4 DCT, QP=2, zig-zag; 7.8-7.9 dự đoán rồi JPEG | 230-231 |
-| PL A | Fourier liên tục 234; DFT 1D 237, 2D 239; tính chất 239-242; FFT 243; DCT 246; tích chập 248-253 (A.68)(A.69) 252 | 233-253 |
+| PL A | Fourier liên tục 234; DFT 1D 237, 2D 239; tính chất 239-242; FFT 243; DCT 246-247; tích chập 248-253 (A.68)(A.69) 252 | 233-253 |
 | PL B | MATLAB | 254-276 |
 
 ## Điểm cần lưu ý khi soạn bài (đã kiểm tra trên ảnh trang)
@@ -68,7 +68,7 @@
 21. Tr.187, bước 5 của Canny: chữ "nằm cạnh" không nói rõ là kề 8 hướng; bài web dùng kề 8 hướng và ghi chú.
 22. Tr.197 (6.39): giới hạn tổng ghi A+1..255 và chia cho P_b ở chỗ nhóm tối là 0..A, chia cho P_o. Tên "đối tượng" và "nền" bị đảo giữa lời và công thức. Đoạn [A, B] gồm cả A trong khi (6.35) không gồm.
 23. Tr.204 (7.1): tỉ số b'/b được gọi là tỉ số nén, ngược với cách gọi thông thường b/b'. Tr.210-212: số "Hình 7.2" dùng cho hai hình khác nhau.
-24. Tr.246 (A.55): hàng 2 và hàng 4 của ma trận DCT 4x4 sai dấu. BT 7.7 dẫn (7.19) ở chỗ cần (A.55). Tr.220-221 không nói bước trừ 128 trước DCT.
+24. Tr.247 (A.55): hàng 2 và hàng 4 của ma trận DCT 4x4 sai dấu. BT 7.7 dẫn (7.19) ở chỗ cần (A.55). Tr.220-221 không nói bước trừ 128 trước DCT.
 25. Tr.224-229: số ví dụ và số bảng được dẫn lệch; một hệ số in (2,-1) ở chỗ phải là (2,1); tính lại SAD được 176, sách ghi E1 = 178. Đã kiểm riêng trên ma trận của sách, không chép ma trận vào kho.
 26. Tr.36: tỉ số tương phản in là C = (Lmin - Lmax)/(Lmin + Lmax), luôn không dương, trái với câu "C thuộc [0, 1]" ngay sau. Dạng thường dùng là (Lmax - Lmin)/(Lmax + Lmin).
 27. Tr.60: Hình 3.1 vẽ trục x hướng xuống, tức x là hàng. Nhưng tr.52 nói điểm f(x, y) nằm ở hàng y, cột x. Cửa sổ 3.8 với số 1 bên phải tâm khớp quy ước tr.52. Bài web dùng quy ước tr.52 và ghi chú.

@@ -58,7 +58,7 @@ A[i, 7-j] = (-1)^i A[i, j]: True
 A A^T = I: True
 ```
 
-Bốn cột sau là bốn cột đầu đọc ngược lại, đổi dấu ở các hàng lẻ. Hàng $i$ của $A$ là một hàm cosin lấy mẫu tại 8 điểm, hàng sau dao động nhanh hơn hàng trước. Vì $A A^T = I$, phép ngược chỉ là nhân với $A^T$: DCT không làm mất gì. Phụ lục A.2 của giáo trình (tr.246-248) trình bày DCT kỹ hơn.
+Bốn cột sau là bốn cột đầu đọc ngược lại, đổi dấu ở các hàng lẻ. Hàng $i$ của $A$ là một hàm cosin lấy mẫu tại 8 điểm, hàng sau dao động nhanh hơn hàng trước. Vì $A A^T = I$, phép ngược chỉ là nhân với $A^T$: DCT không làm mất gì. Phụ lục A.2 của giáo trình (tr.246-247) trình bày DCT kỹ hơn; bài [Đọc thêm: biến đổi cosin rời rạc](/#/lesson/xla-51) đi qua phần đó trên khối 4 × 4.
 
 ```snippet
 matrix
@@ -428,7 +428,7 @@ check
 > Ảnh chụp có độ sáng đổi dần, năng lượng mỗi khối dồn vào vài hệ số tần số thấp, nên bỏ các hệ số cao ít ảnh hưởng. Sơ đồ và chữ có nét gắt, cần nhiều hệ số tần số cao; lượng tử thô chúng sinh gợn sóng quanh nét. Ngoài ra loại ảnh này có nhiều đoạn lặp y hệt, nên nén không mất thông tin như PNG vừa nhỏ hơn vừa đúng từng điểm.
 
 > [!sources]
-> - Lê Thanh Hà, Giáo trình Xử lý ảnh: mục 7.3-7.3.1, tr.218-224; Hình 7.9, 7.10; Bảng 7.2, 7.3; phụ lục A.2, tr.246-248.
+> - Lê Thanh Hà, Giáo trình Xử lý ảnh: mục 7.3-7.3.1, tr.218-224; Hình 7.9, 7.10; Bảng 7.2, 7.3; phụ lục A.2, tr.246-247.
 > - István Sebestyén, Some little-known aspects of the history of the JPEG still picture-coding standard, ITU-T T.81 / ISO/IEC 10918-1 (1986-1993), ITU Journal: ICT Discoveries, Vol. 3(1), 2020; truy cập 22/12/2026.
 > - Thư viện Pillow, ghi và đọc file JPEG bằng libjpeg-turbo.
 > - Ảnh camera: Lav Varshney, CC0; ảnh astronaut: NASA, phạm vi công cộng (xem `public/images/xla/samples/LICENSES.md`).

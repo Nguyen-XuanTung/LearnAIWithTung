@@ -2334,6 +2334,47 @@ def c7_exercises() -> None:
     save("c7-bt-color-err", upscale(to_u8(128 + 4.0 * (rec - src)), 3), gain=4.0)
 
 
+@group("pa")
+def pa_dct() -> None:
+    """Figures for xla-51 (appendix A.2, tr.246-247), from examples/image-processing/xla-51.py."""
+    ns = example_namespace("xla-51")
+    A = ns["A"]
+    for i in range(4):
+        def bars(ax, i=i) -> None:
+            ax.bar(range(4), A[i], color=DATA1, width=0.6)
+            ax.axhline(0, color=INK, lw=0.8)
+            ax.set_ylim(-0.75, 0.75)
+            ax.set_xticks(range(4))
+            ax.set_xlabel("j")
+            ax.set_title(f"hàng i = {i}", fontsize=12, loc="left")
+        save_plot(f"pa-dct-row{i}", bars, ticks=[-0.5, 0, 0.5], figsize=(2.6, 2.0))
+    tile, gap = 12, 6
+    side = 4 * 4 * tile + 3 * gap
+    grid = np.full((side, side), 255, dtype=np.uint8)
+    for u in range(4):
+        for v in range(4):
+            b = ns["basis"](4, u, v)
+            t = upscale(to_u8(128 + 290.0 * b), tile)
+            top, left = u * (4 * tile + gap), v * (4 * tile + gap)
+            grid[top:top + 4 * tile, left:left + 4 * tile] = t
+    save("pa-dct-basis4", upscale(grid, 2))
+    crop = (slice(40, 104), slice(88, 168))
+    save("pa-dct-orig", upscale(to_u8(ns["camera"][crop]), 3))
+    for k in (1, 3, 6, 15, 28):
+        save(f"pa-dct-k{k}", upscale(to_u8(ns["partial"][k][crop]), 3))
+    ramp, dct3, dft3 = ns["ramp"], ns["dct3"], ns["dft3"]
+
+    def approx(ax) -> None:
+        ax.plot(range(8), dct3, color=DATA1, marker="o", ms=5, lw=1.4, label="3 hệ số DCT")
+        ax.plot(range(8), dft3, color=DATA2, marker="s", ms=5, lw=1.4, label="3 số của DFT")
+        ax.plot(range(8), ramp, color=INK, ls="none", marker="x", ms=6, label="dãy gốc")
+        ax.set_xticks(range(8))
+        ax.set_xlabel("vị trí")
+        ax.set_ylim(0, 110)
+        ax.legend(fontsize=10, frameon=False, loc="upper left")
+    save_plot("pa-dct-vs-dft", approx, ticks=[0, 25, 50, 75, 100], figsize=(4.6, 2.9))
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""

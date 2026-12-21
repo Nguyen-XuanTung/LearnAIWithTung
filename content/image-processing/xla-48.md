@@ -212,7 +212,7 @@ huffman text=con_ca_con_cua
 **Đề sách hỏi gì.** Cho một khối $X$ cỡ 4 × 4 (tr.230). Biến đổi DCT khối đó, lượng tử với bước $QP = 2$, quét zig-zag thành dãy một chiều, tính phân bố xác suất của các giá trị sau lượng tử, rồi mã dãy zig-zag bằng mã Huffman theo phân bố đó.
 
 > [!book] Đối chiếu giáo trình
-> Bước a bảo dùng "ma trận chuyển đổi DCT trong biểu thức (7.19)", nhưng (7.19) ở tr.225 là khối ảnh của ví dụ 1, không phải ma trận DCT. Ma trận 4 × 4 nằm ở (A.55), Phụ lục A.2, tr.246, và hàng 2, hàng 4 của nó in sai dấu. Hãy tự tính ma trận theo (A.52) với $n = 4$ và kiểm tra $A A^T = I$. Đề cũng không nói có trừ 128 trước DCT hay không; với khối giá trị nhỏ như thế này, lời giải dưới đây không trừ. Nếu trừ, chỉ hệ số DC thay đổi. Hỏi giảng viên nếu chưa rõ.
+> Bước a bảo dùng "ma trận chuyển đổi DCT trong biểu thức (7.19)", nhưng (7.19) ở tr.225 là khối ảnh của ví dụ 1, không phải ma trận DCT. Ma trận 4 × 4 nằm ở (A.55), Phụ lục A.2, tr.247, và hàng 2, hàng 4 của nó in sai dấu; bài [Đọc thêm: biến đổi cosin rời rạc](/#/lesson/xla-51) chỉ rõ từng chỗ. Hãy tự tính ma trận theo (A.52) với $n = 4$ và kiểm tra $A A^T = I$. Đề cũng không nói có trừ 128 trước DCT hay không; với khối giá trị nhỏ như thế này, lời giải dưới đây không trừ. Nếu trừ, chỉ hệ số DC thay đổi. Hỏi giảng viên nếu chưa rõ.
 
 **Bài tương tự.** Làm đủ năm bước với khối có một cạnh dọc sau, bước lượng tử $QP = 2$:
 
