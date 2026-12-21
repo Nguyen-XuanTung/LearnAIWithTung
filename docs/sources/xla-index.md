@@ -122,6 +122,7 @@
 75. Tr.216-217, Hình 7.6 và 7.8: entropy 3,06 và 1,44 bit/điểm ảnh không nói ảnh nào và không cho k1..k4, nên không kiểm lại được. Trên ảnh camera, bài xla-13 đo 4,706 (một chiều) và 4,471 (hệ số khớp nhất).
 76. Tr.218: "JPEG giới thiệu chuẩn định dạng ảnh tĩnh vào năm 1987". Theo bài của István Sebestyén trên ITU Journal (2020), nguồn `itu-jpeg-history`, nhóm JPEG lập năm 1986, ITU-T T.81 được thông qua ngày 18/9/1992 và bản ISO/IEC 10918-1 mang năm 1993. Bài xla-14 ghi chú.
 77. Tr.220: hệ số DC "cho biết giá trị trung bình của các hệ số trong khối". Với ma trận (7.14), DC bằng 8 lần trung bình các điểm ảnh của khối (sau khi trừ 128). Bài xla-14 ghi chú.
+78. Tr.228-229, ví dụ khối nhiều chi tiết: tính lại từ khối (7.24) thì khớp hai ma trận sách in tiếp theo, nhưng SAD là 876 (sách ghi E2 = 867). Dãy zig-zag in thừa một số 0 ở gần cuối. Danh sách các cặp run, coef ghi (0,-3) ở chỗ phải là (0,-1), (1,-3), rồi dừng ở (1,1) trong khi còn 7 cặp nữa trước EOB; với bảng Huffman chuẩn đầy đủ, khối cần 146 bit, không phải R2 = 104. Ví dụ khối ít chi tiết thì R1 = 44 bit là đúng, sau khi sửa (2,-1) thành (2,1). Kết luận của sách không đổi. Đã kiểm trong thư mục nháp, không chép ma trận vào kho; bài xla-47 ghi chú.
 
 ## Ma trận bài tập đã kiểm chứng
 

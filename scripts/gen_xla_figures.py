@@ -2273,6 +2273,51 @@ def c7_jpeg() -> None:
     save("c7-jp-drawnerr", signed_view(back - drawn, 3.0), gain=3.0, quality=75)
 
 
+@group("c7")
+def c7_eval() -> None:
+    """Figures for xla-47 (7.3.2, tr.224-229): two blocks before and after JPEG, all blocks, rate and error."""
+    ns = example_namespace("xla-47")
+    cam = ns["camera"]
+    where = upscale(np.stack([to_u8(cam[48:128, 88:176])] * 3, axis=-1), 4)
+    for (r, c), colour in (((80, 144), (37, 99, 235)), ((80, 120), (234, 88, 12))):
+        r4, c4 = 4 * (r - 48), 4 * (c - 88)
+        for t in range(4):
+            where[r4 - 4 + t, c4 - 4:c4 + 36] = colour
+            where[r4 + 32 + t, c4 - 4:c4 + 36] = colour
+            where[r4 - 4:r4 + 36, c4 - 4 + t] = colour
+            where[r4 - 4:r4 + 36, c4 + 32 + t] = colour
+    save("c7-ev-where", where)
+    for key, blk in (("s", ns["smooth"]), ("d", ns["detailed"])):
+        save(f"c7-ev-{key}", upscale(to_u8(blk["f"]), 24))
+        save(f"c7-ev-{key}-rec", upscale(to_u8(blk["rec"]), 24))
+        save(f"c7-ev-{key}-err", upscale(signed_view(blk["rec"] - blk["f"], 3.0), 24), gain=3.0)
+    st = ns["stats"]
+
+    def scatter(col: int, label: str):
+        def draw(ax) -> None:
+            ax.scatter(st[:, 0], st[:, col], s=7, color=DATA1, alpha=0.55, linewidths=0)
+            ax.set_xlabel("độ lệch chuẩn của khối")
+            ax.set_xlim(0, 100)
+            ax.set_title(label, fontsize=12, loc="left")
+        return draw
+
+    save_plot("c7-ev-bits", scatter(1, "số bit của khối"), ticks=[0, 50, 100, 150], figsize=(4.6, 2.8))
+    save_plot("c7-ev-sad", scatter(2, "SAD của khối"), ticks=[0, 250, 500, 750], figsize=(4.6, 2.8))
+    curve = np.array(ns["curve"])
+
+    def draw_rd(ax) -> None:
+        ax.plot(curve[:, 0], curve[:, 1], color=DATA1, marker="o", ms=4, lw=1.4)
+        for (b, e), qs in zip(curve, (0.5, 1, 2, 4, 8)):
+            ax.annotate(f"Qs = {qs}".replace(".", ","), (b, e), textcoords="offset points", xytext=(7, 3), fontsize=10)
+        ax.set_xlabel("bit mỗi điểm ảnh")
+        ax.set_title("RMSE", fontsize=12, loc="left")
+        ax.set_xlim(0, 1.5)
+        ax.set_xticks([0, 0.5, 1, 1.5])
+        ax.set_xticklabels(["0", "0,5", "1", "1,5"])
+
+    save_plot("c7-ev-rd", draw_rd, ticks=[0, 5, 10, 15], figsize=(4.6, 2.8))
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""
