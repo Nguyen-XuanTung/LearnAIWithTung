@@ -1,0 +1,101 @@
+{
+  "id": "xla-28",
+  "slug": "lam-muot-mien-tan-so",
+  "course": "image-processing",
+  "order": 19,
+  "title": "Làm mượt trong miền tần số",
+  "englishTitle": "Smoothing in the Frequency Domain",
+  "difficulty": "beginner",
+  "estimatedMinutes": 7,
+  "prerequisites": [
+    "xla-26",
+    "xla-06"
+  ],
+  "tags": [
+    "low-pass",
+    "ideal-filter",
+    "butterworth",
+    "gaussian",
+    "ringing",
+    "frequency-domain"
+  ],
+  "sources": [
+    "xla-lth",
+    "numpy-docs",
+    "scipy-docs"
+  ],
+  "libraries": [
+    "numpy",
+    "scipy"
+  ],
+  "objectives": [
+    "Viết và áp dụng bộ lọc thông thấp lý tưởng (4.5)-(4.6), chọn tần số cắt theo phần trăm năng lượng (4.7)-(4.8).",
+    "Giải thích hiện tượng gợn bằng hình dạng của h(x, y), biến đổi ngược của H.",
+    "So sánh Butterworth theo bậc n và Gaussian với bộ lọc lý tưởng về độ cắt và độ gợn.",
+    "Đổi tần số cắt Gaussian D0 sang độ lệch chuẩn sigma của lọc Gaussian trong miền điểm ảnh."
+  ],
+  "playground": null,
+  "isSupplementary": false,
+  "lede": "Cắt phổ theo hình dạng nào: bộ lọc lý tưởng cắt gọn nhưng sinh gợn quanh mọi cạnh, Butterworth hạ dần theo bậc, Gaussian không bao giờ gợn và chính là lọc Gaussian trong miền điểm ảnh.",
+  "pages": "98-106",
+  "section": "4.1.1",
+  "part": "Chương 4. Tăng cường chất lượng ảnh",
+  "format": "lecture",
+  "body": "Bài [Biến đổi ảnh trong miền tần số](/#/lesson/xla-06) đã cho thấy: giữ phần giữa phổ, bỏ phần rìa thì ảnh mờ đi. Mục 4.1.1.4-4.1.1.6 (tr.98-106) đi tiếp câu hỏi thực tế: **cắt phổ theo hình dạng nào**. Cắt gọn một nhát (bộ lọc lý tưởng) nghe hợp lý nhất, nhưng lại sinh ra những gợn sóng quanh mọi cạnh. Bài này giải thích vì sao, rồi so với hai bộ lọc mượt hơn: Butterworth và Gaussian.\n\n```figure\ncols: 3\n/images/xla/fig/c4-fs-zoom-ideal.png | Lý tưởng, D0 = 30\n/images/xla/fig/c4-fs-zoom-butter.png | Butterworth bậc 2, D0 = 30\n/images/xla/fig/c4-fs-zoom-gauss.png | Gaussian, D0 = 30\ncaption: Cùng một ô vuông sáng, cùng tần số cắt. Bên trái có các vệt sóng lăn tăn chạy dọc mép và ô bàn cờ mờ bên trong ô vuông; bên phải chỉ mờ đều. Phóng to 2 lần từ ảnh thử bên dưới.\n```\n\n## Ảnh thử\n\nĐể thấy rõ cái gì mất đi, ta dùng một ảnh thử tự vẽ thay cho ảnh chụp, cùng ý với ảnh thử $512 \\times 512$ của sách (tr.100): một ô vuông lớn để xem cạnh, bốn nhóm sọc từ mảnh tới dày, một lưới chấm nhỏ cách nhau 8 điểm, và một ô sáng trong khung tối.\n\n```figure\ncols: 2\n/images/xla/fig/c4-fs-chart.png | Ảnh thử 256 × 256\n/images/xla/fig/c4-fs-spec.png | Phổ, với ba vòng tròn bán kính 10, 30, 60\ncaption: Phổ vẽ theo log(1 + biên độ), gốc tần số ở giữa. Ba vòng tròn là ba tần số cắt dùng trong bài. Các vạch sáng ngang và dọc đến từ các cạnh thẳng của ô vuông và sọc.\n```\n\n## Bộ lọc lý tưởng\n\nBộ lọc đơn giản nhất giữ nguyên mọi tần số trong một hình tròn bán kính $D_0$ quanh tâm phổ và xóa hết phần ngoài, công thức (4.5)-(4.6), tr.98-99:\n\n$$\nH(u, v) = \\begin{cases} 1 & D(u, v) \\le D_0 \\\\ 0 & D(u, v) > D_0 \\end{cases}, \\qquad D(u, v) = \\sqrt{(u - M/2)^2 + (v - N/2)^2}\n$$\n\n$D_0$ gọi là **tần số cắt**.\n\n```snippet\nideal\n```\n\n```output\nảnh 256 x 256, D0 = 30: giữ 2821 trong 65536 hệ số (4.30%)\nH tại tâm: 1.0 | tại D = 30: 1.0 | tại D = 31: 0.0\n```\n\nBộ lọc chỉ giữ 4,3% số hệ số. Vậy ảnh mất bao nhiêu?\n\n### Chọn D0 theo năng lượng\n\nSách đưa ra một cách chọn $D_0$ (tr.99): chọn hình tròn chứa $\\alpha$ phần trăm tổng năng lượng của phổ, công thức (4.7)-(4.8):\n\n$$\nP_T = \\sum_{u}\\sum_{v} P(u, v), \\qquad \\alpha = 100 \\cdot \\frac{\\sum_{D(u, v) \\le r} P(u, v)}{P_T}\n$$\n\nvới $P(u, v) = \\lvert F(u, v)\\rvert^2$ là phổ năng lượng (A.19).\n\n```snippet\nenergy\n```\n\n```output\nriêng thành phần một chiều F(0,0): 89.32%\nbán kính 10: alpha = 96.43%\nbán kính 30: alpha = 97.78%\nbán kính 60: alpha = 99.11%\n```\n\n```figure\ncols: 2\n/images/xla/fig/c4-fs-ideal-10.png | Lý tưởng, D0 = 10 (96,43%)\n/images/xla/fig/c4-fs-gauss-10.png | Gaussian, D0 = 10\n/images/xla/fig/c4-fs-ideal-30.png | Lý tưởng, D0 = 30 (97,78%)\n/images/xla/fig/c4-fs-gauss-30.png | Gaussian, D0 = 30\n/images/xla/fig/c4-fs-ideal-60.png | Lý tưởng, D0 = 60 (99,11%)\n/images/xla/fig/c4-fs-gauss-60.png | Gaussian, D0 = 60\ncaption: Trái: lọc lý tưởng. Phải: lọc Gaussian cùng D0, để so sánh. Trong ngoặc là phần trăm năng lượng nằm trong vòng tròn.\n```\n\nHai điều đáng chú ý:\n\n- **Phần trăm năng lượng đánh lừa.** Riêng thành phần một chiều (độ sáng trung bình) đã chiếm 89% năng lượng. Giữ 96% năng lượng mà ảnh đã nhòe hẳn; giữ 99% vẫn còn gợn. Chi tiết nằm trong mấy phần trăm cuối.\n- **Gợn quanh cạnh** (ringing, sách gọi là \"bóng mờ\", tr.101). Quanh ô vuông và ô sáng có các đường sáng tối song song với cạnh, càng rõ khi $D_0$ nhỏ.\n\nĐo trên ô vuông 200 nằm trên nền 100:\n\n```snippet\nringing\n```\n\n```output\nlý tưởng, D0 = 30: lớn nhất 220.8 (gốc 200), nhỏ nhất 89.0 (gốc 100)\nButterworth n = 2, D0 = 30: lớn nhất 206.4 (gốc 200), nhỏ nhất 96.5 (gốc 100)\nGaussian, D0 = 30: lớn nhất 200.0 (gốc 200), nhỏ nhất 100.0 (gốc 100)\n```\n\nBộ lọc lý tưởng làm ảnh **vượt** quá giá trị gốc tới 20,8 mức xám ở phía sáng và tụt 11 mức ở phía tối. Một phép làm mờ đúng nghĩa thì chỉ lấy trung bình, không bao giờ tạo ra giá trị sáng hơn chỗ sáng nhất; Gaussian đúng là như vậy.\n\n### Vì sao có gợn\n\nLọc bằng $H$ trong miền tần số tương đương tích chập với $h = \\mathcal{F}^{-1}\\{H\\}$ trong miền điểm ảnh, công thức (4.9), tr.101. Vậy hình dạng của $h$ quyết định ảnh bị làm mờ ra sao. Sách tính $h$ cho bộ lọc lý tưởng ở Hình 4.11 (tr.102); ta làm lại với $D_0 = 10$:\n\n```figure\ncols: 2\n/images/xla/fig/c4-fs-spatial-ideal.png | h(x, y) của bộ lọc lý tưởng\n/images/xla/fig/c4-fs-spatial-profile.png | Mặt cắt qua tâm, ba bộ lọc\ncaption: D0 = 10 trên lưới 256 × 256, chia cho giá trị ở tâm. Ảnh trái vẽ theo căn bậc hai có dấu để thấy rõ các vòng: xám là 0, sáng hơn là dương, tối hơn là âm. Bên phải chỉ có h của bộ lọc lý tưởng (xanh) xuống dưới 0 rõ rệt.\n```\n\n$h$ của bộ lọc lý tưởng có một đỉnh ở giữa (gây mờ) và các **vòng đồng tâm có giá trị âm** xung quanh (gây gợn). Khi cửa sổ có hệ số âm đi qua một cạnh, phía sáng bị cộng thêm và phía tối bị trừ bớt: đó là chỗ vượt quá 200 và tụt dưới 100 ở trên.\n\n```snippet\nspatial\n```\n\n```output\nD0 =  5: h âm lần đầu ở x = 30, nhỏ nhất -0.163 lần đỉnh\nD0 = 10: h âm lần đầu ở x = 16, nhỏ nhất -0.151 lần đỉnh\nD0 = 20: h âm lần đầu ở x =  8, nhỏ nhất -0.136 lần đỉnh\nD0 = 40: h âm lần đầu ở x =  4, nhỏ nhất -0.133 lần đỉnh\n```\n\nNhân đôi $D_0$ thì vòng tròn trung tâm hẹp đi một nửa: bán kính vòng và tần số cắt **tỉ lệ nghịch**, đúng như sách nói ở tr.102. Đây là bài học \"gọn trong tần số thì trải rộng trong không gian\" của bài [Đọc thêm: biến đổi Fourier](/#/lesson/xla-50): cạnh cắt đột ngột của $H$ cần một $h$ trải rộng với nhiều vòng.\n\n> [!deep] Đào sâu: các chấm biến mất cùng một lúc\n> Lưới chấm cách nhau 8 điểm trên ảnh rộng 256, nên tần số cơ bản của nó là $256/8 = 32$. Với $D_0 = 30$, bộ lọc lý tưởng xóa sạch tần số 32; Gaussian thì vẫn giữ hơn một nửa.\n>\n> ```snippet\n> dots\n> ```\n>\n> ```output\n> tần số của lưới chấm: 32\n> lý tưởng, D0 = 30: H(32) = 0.000, độ lệch chuẩn vùng chấm 4.6\n> Gaussian, D0 = 30: H(32) = 0.566, độ lệch chuẩn vùng chấm 14.4\n> ảnh gốc: độ lệch chuẩn vùng chấm 34.8\n> ```\n>\n> Vì thế trong hình so sánh ở trên, với $D_0 = 30$ các chấm gần như biến mất ở cột trái nhưng vẫn thấy ở cột phải. Bộ lọc lý tưởng không làm mờ dần: một chi tiết hoặc còn nguyên, hoặc mất hẳn, tùy tần số của nó nằm trong hay ngoài vòng tròn.\n\n## Bộ lọc Butterworth\n\nButterworth bậc $n$ hạ $H$ từ 1 xuống 0 một cách mượt, công thức (4.10), tr.103:\n\n$$\nH(u, v) = \\frac{1}{1 + [D(u, v)/D_0]^{2n}}\n$$\n\nTại $D = D_0$, $H = 1/2$. Bậc $n$ càng cao, đoạn chuyển càng dốc; khi $n \\to \\infty$ thì thành bộ lọc lý tưởng.\n\n```figure\ncols: 1\n/images/xla/fig/c4-fs-transfer.png | Mặt cắt H theo D, cùng D0 = 20\ncaption: Lý tưởng (nét đứt) cắt thẳng đứng tại D0. Butterworth bậc 2 (xanh) qua 0,5 tại D0. Gaussian (cam) qua 0,607 tại D0 và nằm trên Butterworth tới khoảng 3 D0; xa hơn thì Gaussian giảm nhanh hơn.\n```\n\nĐổi bậc thì $h$ đổi theo, như Hình 4.13 (tr.103):\n\n```figure\ncols: 4\n/images/xla/fig/c4-fs-bw-1.png | Bậc 1\n/images/xla/fig/c4-fs-bw-2.png | Bậc 2\n/images/xla/fig/c4-fs-bw-5.png | Bậc 5\n/images/xla/fig/c4-fs-bw-20.png | Bậc 20\ncaption: Mặt cắt qua tâm của h, D0 = 10, cùng một thang. Bậc càng cao, phần âm hai bên đỉnh càng sâu.\n```\n\n```snippet\nbutterworth\n```\n\n```output\nH tại D = D0: 0.5\nn =  1: h nhỏ nhất bằng 0.0 lần đỉnh\nn =  2: h nhỏ nhất bằng -0.0143 lần đỉnh\nn =  5: h nhỏ nhất bằng -0.0866 lần đỉnh\nn = 20: h nhỏ nhất bằng -0.129 lần đỉnh\nn = 20 so với lý tưởng, cùng D0 = 30: lệch trung bình 1.40 mức xám\n```\n\nKhớp với nhận xét của sách (tr.105): bậc 1 không có giá trị âm nên không gợn; bậc 2 âm rất ít (1,4% đỉnh), gợn khó thấy bằng mắt; bậc 20 đã gần như bộ lọc lý tưởng (âm 12,9%, so với 15,1% của lý tưởng). Sách coi bậc 2 là điểm cân bằng tốt giữa cắt gọn và ít gợn.\n\nMô phỏng dưới đây cho đổi dạng bộ lọc, $D_0$ và bậc $n$; xem mặt cắt $H$ và ảnh kết quả thay đổi cùng lúc:\n\n```sim\nfreq-filter\n```\n\n## Bộ lọc Gaussian\n\nCông thức (4.11)-(4.12), tr.105, với $\\sigma = D_0$:\n\n$$\nH(u, v) = e^{-D^2(u, v)/(2D_0^2)}\n$$\n\nTại $D = D_0$, $H = e^{-1/2} \\approx 0{,}607$. Biến đổi Fourier ngược của một hàm Gaussian cũng là một hàm Gaussian, luôn dương, nên **không bao giờ có gợn** (tr.106).\n\n```snippet\ngauss\n```\n\n```output\nH tại D = D0: 0.607, 1/sqrt(e) = 0.607\nD0 = 10: giống lọc Gaussian sigma = 4.07 trong miền điểm ảnh: True\nD0 = 20: giống lọc Gaussian sigma = 2.04 trong miền điểm ảnh: True\n```\n\nHai dòng cuối nối bài này với bài [Làm mượt: lọc trung bình và lọc Gaussian](/#/lesson/xla-26): lọc Gaussian trong miền tần số với tần số cắt $D_0$ trên ảnh rộng $N$ điểm chính là lọc Gaussian trong miền điểm ảnh với\n\n$$\n\\sigma_{\\text{điểm ảnh}} = \\frac{N}{2\\pi D_0}\n$$\n\n$D_0$ càng nhỏ thì $\\sigma$ càng lớn, ảnh càng mờ: một lần nữa, hai miền tỉ lệ nghịch.\n\n> [!book] Đối chiếu giáo trình\n> Mặt cắt bên phải của Hình 4.15, tr.106, đánh dấu mức 0.667 trên trục tung tại $D = D_0$, trong khi lời ở tr.105 viết đúng $1/\\sqrt{e} \\approx 0{,}607$. Tin vào công thức: $e^{-1/2} = 0{,}6065$.\n>\n> Tr.98 và tr.101 dẫn công thức $G = HF$ là \"3.40\"; trong sách công thức này mang số 3.30, ở tr.81.\n\n## So sánh ba bộ lọc\n\n| | Lý tưởng | Butterworth | Gaussian |\n|---|---|---|---|\n| Công thức | (4.5), tr.98 | (4.10), tr.103 | (4.12), tr.105 |\n| $H$ tại $D_0$ | 1 rồi rơi về 0 | 0,5 | 0,607 |\n| Gợn quanh cạnh | rõ | ít với bậc 1-2, rõ dần khi bậc tăng | không có |\n| Cắt gọn tần số | gọn nhất | điều chỉnh bằng bậc $n$ | mượt nhất |\n| Dùng khi | minh họa, hiếm khi dùng thật | cần cắt gọn hơn Gaussian | mặc định |\n\n## Trong thư viện\n\nSciPy làm sẵn phép nhân phổ với Gaussian, nhận $\\sigma$ theo đơn vị điểm ảnh:\n\n```snippet\nlibrary\n```\n\n```output\nndimage.fourier_gaussian khớp với (4.12): True\n```\n\n## Tự kiểm tra\n\n**Câu 1.** Với $D_0 = 40$, tính $H$ tại $D = 80$ cho ba bộ lọc: lý tưởng, Butterworth bậc 2, Gaussian.\n\n> [!hint] Gợi ý\n> $D/D_0 = 2$. Butterworth: $1/(1 + 2^{2n})$. Gaussian: $e^{-(D/D_0)^2/2}$.\n\n> [!solution] Lời giải\n> Lý tưởng: 0 vì $80 > 40$. Butterworth: $1/(1 + 2^4) = 1/17 \\approx 0{,}0588$. Gaussian: $e^{-2} \\approx 0{,}1353$.\n>\n> ```output\n> D0 = 40, D = 80, lý tưởng: H = 0.0000\n> D0 = 40, D = 80, Butterworth n = 2: H = 0.0588\n> D0 = 40, D = 80, Gaussian: H = 0.1353\n> D = 3 D0: Butterworth n = 2 cho 0.0122, Gaussian cho 0.0111\n> D = 4 D0: Butterworth n = 2 cho 0.0039, Gaussian cho 0.0003\n> ```\n>\n> Ở $D = 2D_0$ Gaussian còn giữ nhiều hơn Butterworth bậc 2. Từ khoảng $3D_0$ thì ngược lại: Butterworth giảm theo lũy thừa $D^{-4}$, Gaussian giảm theo hàm mũ, nhanh hơn mọi lũy thừa.\n\n**Câu 2.** Ảnh $512 \\times 512$ được lọc Gaussian trong miền tần số với $D_0 = 32$. Lọc Gaussian trong miền điểm ảnh với $\\sigma$ bằng bao nhiêu thì cho cùng kết quả?\n\n> [!solution] Lời giải\n> $\\sigma = 512/(2\\pi \\cdot 32) \\approx 2{,}55$.\n>\n> ```output\n> ảnh 512 x 512, Gaussian D0 = 32: sigma trong miền điểm ảnh = 2.55\n> ```\n\n**Câu 3.** Một ảnh có các sọc dọc chu kỳ 4 điểm, rộng 256 điểm. Lọc lý tưởng với $D_0 = 60$ thì sọc còn hay mất? Còn Gaussian $D_0 = 60$?\n\n> [!hint] Gợi ý\n> Tần số của sọc là số chu kỳ trên cả chiều rộng ảnh.\n\n> [!solution] Lời giải\n> Tần số $256/4 = 64 > 60$: bộ lọc lý tưởng xóa tần số cơ bản của sọc, sọc gần như mất. Gaussian giữ $e^{-64^2/(2 \\cdot 60^2)} \\approx 0{,}57$ biên độ: sọc mờ đi nhưng vẫn thấy. Đo trên nhóm sọc mảnh nhất của ảnh thử (rộng 2, chu kỳ 4):\n>\n> ```output\n> sọc chu kỳ 4, độ lệch chuẩn: gốc 49.8, lý tưởng D0 = 60: 10.3, Gaussian D0 = 60: 28.2\n> ```\n>\n> Sau bộ lọc lý tưởng, cả nhóm sọc thành một khối sáng đều (trung bình của 200 và 100) với viền gợn quanh mép khối; độ lệch chuẩn còn lại đến từ viền gợn đó, không phải từ các sọc chu kỳ 4.\n\n**Câu 4.** Giảng viên hỏi: \"Vì sao bộ lọc lý tưởng không dùng được trong thực tế, dù nó cắt tần số gọn nhất?\"\n\n> [!solution] Gợi ý trả lời\n> Vì cạnh cắt đột ngột của $H$ ứng với một $h$ có các vòng âm trong miền điểm ảnh, công thức (4.9). Tích chập với $h$ đó tạo các gợn song song với mọi cạnh trong ảnh và làm giá trị vượt quá phạm vi gốc. Butterworth bậc thấp hoặc Gaussian hạ $H$ dần dần nên $h$ không âm hoặc âm rất ít.\n\n**Câu 5.** Vì sao chọn $D_0$ theo \"giữ 99% năng lượng\" có thể vẫn làm mất nhiều chi tiết?\n\n> [!solution] Gợi ý trả lời\n> Phần lớn năng lượng nằm ở thành phần một chiều và vài tần số rất thấp (ở ảnh thử: 89% riêng $F(0, 0)$). Chi tiết nhỏ như cạnh, sọc mảnh, chấm chỉ chiếm phần trăm cuối cùng, nên một hình tròn chứa 99% năng lượng vẫn có thể cắt mất chúng.\n\n> [!sources]\n> - Lê Thanh Hà, *Giáo trình Xử lý ảnh*, mục 4.1.1.4-4.1.1.6, tr.98-106: công thức (4.5)-(4.12), Hình 4.8-4.16.\n> - Ảnh camera từ bộ dữ liệu scikit-image, nguồn và giấy phép ghi trong `public/images/xla/samples/LICENSES.md`; ảnh thử do chúng tôi vẽ bằng `scripts/gen_xla_figures.py`.\n> - NumPy, tài liệu `numpy.fft`; SciPy, tài liệu `scipy.ndimage.gaussian_filter` và `scipy.ndimage.fourier_gaussian`.",
+  "extra": "",
+  "headings": [
+    {
+      "level": 2,
+      "text": "Ảnh thử",
+      "id": "anh-thu"
+    },
+    {
+      "level": 2,
+      "text": "Bộ lọc lý tưởng",
+      "id": "bo-loc-ly-tuong"
+    },
+    {
+      "level": 3,
+      "text": "Chọn D0 theo năng lượng",
+      "id": "chon-d0-theo-nang-luong"
+    },
+    {
+      "level": 3,
+      "text": "Vì sao có gợn",
+      "id": "vi-sao-co-gon"
+    },
+    {
+      "level": 2,
+      "text": "Bộ lọc Butterworth",
+      "id": "bo-loc-butterworth"
+    },
+    {
+      "level": 2,
+      "text": "Bộ lọc Gaussian",
+      "id": "bo-loc-gaussian"
+    },
+    {
+      "level": 2,
+      "text": "So sánh ba bộ lọc",
+      "id": "so-sanh-ba-bo-loc"
+    },
+    {
+      "level": 2,
+      "text": "Trong thư viện",
+      "id": "trong-thu-vien"
+    },
+    {
+      "level": 2,
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    }
+  ],
+  "extraHeadings": [],
+  "readingMinutes": 6,
+  "diagramUrl": null,
+  "quizzes": [],
+  "exercises": [],
+  "hasPython": true,
+  "hasNotebook": false,
+  "hasSolution": false
+}

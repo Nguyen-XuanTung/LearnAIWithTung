@@ -92,6 +92,11 @@ RMSE trung vị 3 x 3: 9.01
 RMSE trung vị 5 x 5: 14.11
 ```
 
+Sách làm cùng phép so sánh trên ảnh X-quang bảng mạch, Hình 4.6 (tr.97), và đi tới cùng kết luận.
+
+> [!book] Đối chiếu giáo trình
+> Đoạn bình luận ở đầu tr.98 gọi hai ảnh kết quả là "Hình 3.13 (giữa)" và "Hình 3.13 (phải)". Hình 3.13 là ví dụ phép closing ở chương 3; theo nội dung thì đó là Hình 4.6 (b) và (c).
+
 Trung vị 3 × 3 cho sai số chỉ bằng khoảng một nửa hai bộ lọc tuyến tính. Để ý trung vị 5 × 5 lại kém hơn 3 × 3. Nhiễu ở đây thưa, cửa sổ 3 × 3 đã đủ, cửa sổ to hơn chỉ xóa thêm chi tiết thật. Nhìn chân máy ảnh:
 
 ```figure

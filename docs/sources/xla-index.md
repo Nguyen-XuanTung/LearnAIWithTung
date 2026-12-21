@@ -85,6 +85,8 @@
 38. Tr.84-85 (3.32)-(3.36): với DFT, tích chập trong (3.33) là tích chập vòng (chỉ số x - m tính theo mod M); muốn tích chập thường phải đệm ảnh. Bản rời rạc của (3.35) theo quy ước (A.15)-(A.16) cần thêm hệ số 1/MN. Sách không nói hai điều này. Bài xla-06 kiểm chứng bằng ví dụ chạy được.
 39. Tr.85, BT 3.3: mục 3.3 chỉ định nghĩa xói mòn và mở rộng cho ảnh nhị phân, nhưng ma trận I có các mức 1 tới 7. Đề không nói làm trên ảnh xám (nhỏ nhất, lớn nhất trong cửa sổ) hay phải chọn ngưỡng trước. Bài xla-25 trình bày cả hai cách.
 40. Tr.86-87, BT 3.9: thừa số viết $e^{-i(au+bv)}$, không có 2π/M. Ảnh chỉ dời đúng x0 hàng khi a = 2πx0/M theo (A.27); với a, b bất kỳ kết quả có phần ảo. Bài xla-25 hiểu đề theo (A.27) và nói rõ cách hiểu.
+41. Tr.98: đoạn so sánh trung bình và trung vị gọi hai ảnh kết quả là "Hình 3.13 (giữa)" và "(phải)"; Hình 3.13 là ví dụ closing, đúng là Hình 4.6 (b) và (c). Tr.98 và tr.101 dẫn công thức G = HF là "(3.40)", trong khi công thức này là (3.30) ở tr.81. Bài xla-27 và xla-28 ghi chú.
+42. Tr.106, Hình 4.15 (phải): trục tung đánh dấu 0.667 tại D = D0, trong khi tr.105 viết đúng 1/√e ≈ 0.607. Bài xla-28 ghi chú.
 
 ## Ma trận bài tập đã kiểm chứng
 

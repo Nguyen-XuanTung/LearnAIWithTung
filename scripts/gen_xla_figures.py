@@ -648,6 +648,7 @@ def save_plot(name: str, draw: Callable[[object], None], **meta: object) -> None
         ax.set_yticklabels(["0", "0,5", "1"])  # comma decimals, as in the prose
     else:
         ax.set_yticks(ticks)
+        ax.set_yticklabels([f"{t:g}".replace(".", ",").replace("-", "\u2212") for t in ticks])
     fig.tight_layout()
     buf = io.BytesIO()
     fig.savefig(buf, format="png", facecolor="white")
@@ -1041,6 +1042,105 @@ def c3_frequency() -> None:
         kp[:k, :k] = 1 / k**2
         kp = np.roll(kp, (-(k // 2), -(k // 2)), axis=(0, 1))
         save(f"c3-freq-wrap-{name}", np.fft.ifft2(np.fft.fft2(P) * np.fft.fft2(kp)).real[k:-k, k:-k])
+
+
+def test_chart(S: int = 256) -> np.ndarray:
+    """Our own test pattern for frequency-domain smoothing (the book uses its own 512 x 512 chart, tr.100)."""
+    chart = np.full((S, S), 100.0)
+    chart[40:110, 40:110] = 200  # big square: its edges show ringing
+    for i, w in enumerate([2, 3, 4, 6]):  # bar groups, fine to coarse
+        c0 = 140 + i * 28
+        for k in range(0, 24, 2 * w):
+            chart[40:110, c0 + k : c0 + k + w] = 200
+    for r in range(150, 222, 8):  # 3 x 3 dots every 8 pixels
+        for c in range(40, 112, 8):
+            chart[r : r + 3, c : c + 3] = 200
+    chart[150:222, 150:222] = 60  # dark frame around a bright square
+    chart[170:202, 170:202] = 220
+    return chart
+
+
+def centred_D(S: int) -> np.ndarray:
+    yy, xx = np.mgrid[0:S, 0:S]
+    return np.sqrt((yy - S // 2) ** 2 + (xx - S // 2) ** 2)
+
+
+def freq_filter(img: np.ndarray, H: np.ndarray) -> np.ndarray:
+    """Centred H, as in the six steps of tr.81."""
+    return np.fft.ifft2(np.fft.ifftshift(H * np.fft.fftshift(np.fft.fft2(img)))).real
+
+
+def lowpass(kind: str, D: np.ndarray, D0: float, n: int = 2) -> np.ndarray:
+    if kind == "ideal":
+        return (D <= D0).astype(np.float64)  # (4.5)
+    if kind == "butter":
+        return 1.0 / (1.0 + (D / D0) ** (2 * n))  # (4.10)
+    return np.exp(-(D**2) / (2.0 * D0**2))  # (4.12)
+
+
+@group("c4")
+def c4_freq_smoothing() -> None:
+    chart = test_chart()
+    S = chart.shape[0]
+    D = centred_D(S)
+    save("c4-fs-chart", chart)
+    radii = (10, 30, 60)
+    P = np.abs(np.fft.fftshift(np.fft.fft2(chart))) ** 2
+    spec = rgb(log_spectrum(chart)).astype(np.float64)
+    for r in radii:
+        spec[np.abs(D - r) < 0.75] = ORANGE
+    save("c4-fs-spec", to_u8(spec), radii=list(radii),
+         energy=[round(float(P[D <= r].sum() / P.sum() * 100), 2) for r in radii])
+    for r in radii:
+        for kind in ("ideal", "gauss"):
+            save(f"c4-fs-{kind}-{r}", freq_filter(chart, lowpass(kind, D, r)), D0=r)
+    top, left, s = 20, 20, 110
+    for kind in ("ideal", "butter", "gauss"):
+        out = freq_filter(chart, lowpass(kind, D, 30))
+        save(f"c4-fs-zoom-{kind}", upscale(to_u8(out[top : top + s, left : left + s]), 2), D0=30, crop=[top, left, s])
+    # Spatial filter h = inverse DFT of H (Fig 4.11), D0 = 10 on a 256 grid.
+    def spatial(H: np.ndarray) -> np.ndarray:
+        h = np.fft.fftshift(np.fft.ifft2(np.fft.ifftshift(H)).real)
+        return h / h.max()
+
+    h_ideal = spatial(lowpass("ideal", D, 10))
+    c, half = S // 2, 40
+    crop = h_ideal[c - half : c + half + 1, c - half : c + half + 1]
+    shown = 128 + 127 * np.sign(crop) * np.sqrt(np.abs(crop))  # signed square root, rings visible
+    save("c4-fs-spatial-ideal", upscale(to_u8(shown), 3), D0=10, mapping="128 + 127 sign(h) sqrt(|h|/h(0))")
+    x = np.arange(-half, half + 1)
+    rows = {k: spatial(lowpass(k, D, 10))[c, c - half : c + half + 1] for k in ("ideal", "butter", "gauss")}
+
+    def draw_h(ax) -> None:
+        ax.axhline(0, color="#b9b6ae", lw=0.8)
+        ax.plot(x, rows["ideal"], color=DATA1, lw=1.8, label="lý tưởng")
+        ax.plot(x, rows["butter"], color=INK, lw=1.4, ls="--", label="Butterworth n = 2")
+        ax.plot(x, rows["gauss"], color=DATA2, lw=1.8, label="Gaussian")
+        ax.set_xlabel("x (điểm ảnh)")
+        ax.legend(fontsize=10, frameon=False)
+
+    save_plot("c4-fs-spatial-profile", draw_h, figsize=(4.6, 2.8), D0=10)
+    for n in (1, 2, 5, 20):
+        row = spatial(lowpass("butter", D, 10, n))[c, c - half : c + half + 1]
+
+        def draw_bw(ax, row=row, n=n) -> None:
+            ax.axhline(0, color="#b9b6ae", lw=0.8)
+            ax.plot(x, row, color=DATA1, lw=1.6)
+            ax.set_ylim(-0.25, 1.05)
+            ax.set_xlabel(f"n = {n}")
+
+        save_plot(f"c4-fs-bw-{n}", draw_bw, ticks=[0, 0.5, 1], figsize=(2.4, 2.0), D0=10, order=n, min=round(float(row.min()), 4))
+    d = np.linspace(0, 60, 400)
+
+    def draw_H(ax) -> None:
+        ax.plot(d, lowpass("ideal", d, 20), color=INK, lw=1.4, ls="--", label="lý tưởng")
+        ax.plot(d, lowpass("butter", d, 20), color=DATA1, lw=1.8, label="Butterworth n = 2")
+        ax.plot(d, lowpass("gauss", d, 20), color=DATA2, lw=1.8, label="Gaussian")
+        ax.axvline(20, color="#b9b6ae", lw=0.8, ls=":")
+        ax.set_xlabel("D, khoảng cách tới tâm (D0 = 20)")
+        ax.legend(fontsize=10, frameon=False)
+
+    save_plot("c4-fs-transfer", draw_H, figsize=(4.6, 2.8), D0=20)
 
 
 @group("c3")

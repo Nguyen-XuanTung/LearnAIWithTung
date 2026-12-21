@@ -1,0 +1,67 @@
+{
+  "id": "xla-28",
+  "course": "image-processing",
+  "fileName": "xla-28.py",
+  "sha256": "6ac8e99dd84b8595243e582283993c14cd407c24a49e167a98b65006c4fc05aa",
+  "fullCode": "\"\"\"XLA-28: Làm mượt trong miền tần số (giáo trình mục 4.1.1.4-4.1.1.6, tr.98-106).\n\nLọc thông thấp lý tưởng (4.5)-(4.6), chọn D0 theo năng lượng (4.7)-(4.8),\nButterworth (4.10), Gaussian (4.11)-(4.12). H viết với gốc tần số ở giữa, như sáu bước ở tr.81.\nẢnh thử c4-fs-chart.png do scripts/gen_xla_figures.py vẽ (hàm test_chart).\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom pathlib import Path\n\nimport numpy as np\nfrom PIL import Image\nfrom scipy import ndimage\n\nROOT = Path(__file__).resolve().parents[2]\nIMG = ROOT / \"public\" / \"images\" / \"xla\"\nchart = np.asarray(Image.open(IMG / \"fig\" / \"c4-fs-chart.png\").convert(\"L\")).astype(float)\ncam = np.asarray(Image.open(IMG / \"camera.png\").convert(\"L\")).astype(float)\nS = chart.shape[0]\nyy, xx = np.mgrid[0:S, 0:S]\n\n\ndef lowpass(kind: str, D: np.ndarray, D0: float, n: int = 2) -> np.ndarray:\n    if kind == \"ideal\":\n        return (D <= D0).astype(float)  # (4.5)\n    if kind == \"butter\":\n        return 1 / (1 + (D / D0) ** (2 * n))  # (4.10)\n    return np.exp(-(D**2) / (2 * D0**2))  # (4.12)\n\n\ndef freq_filter(img: np.ndarray, H: np.ndarray) -> np.ndarray:\n    return np.fft.ifft2(np.fft.ifftshift(H * np.fft.fftshift(np.fft.fft2(img)))).real\n\n\ndef spatial(H: np.ndarray) -> np.ndarray:\n    \"\"\"h(x, y): biến đổi ngược của H, chia cho giá trị ở tâm.\"\"\"\n    h = np.fft.fftshift(np.fft.ifft2(np.fft.ifftshift(H)).real)\n    return h / h.max()\n\n\n# === SNIPPET: ideal | Bộ lọc lý tưởng (4.5)-(4.6) ===\nD = np.sqrt((yy - S / 2) ** 2 + (xx - S / 2) ** 2)  # (4.6), tâm tại (M/2, N/2)\nH = lowpass(\"ideal\", D, 30)\nprint(f\"ảnh {S} x {S}, D0 = 30: giữ {int(H.sum())} trong {S * S} hệ số ({H.mean():.2%})\")\nprint(\"H tại tâm:\", H[S // 2, S // 2], \"| tại D = 30:\", H[S // 2, S // 2 + 30], \"| tại D = 31:\", H[S // 2, S // 2 + 31])\n\n# === SNIPPET: energy | Chọn D0 theo phần trăm năng lượng (4.7)-(4.8) ===\nP = np.abs(np.fft.fftshift(np.fft.fft2(chart))) ** 2  # phổ năng lượng (A.19)\nPT = P.sum()  # (4.7)\nprint(f\"riêng thành phần một chiều F(0,0): {P[S // 2, S // 2] / PT:.2%}\")\nfor r in (10, 30, 60):\n    print(f\"bán kính {r}: alpha = {100 * P[D <= r].sum() / PT:.2f}%\")  # (4.8)\n\n# === SNIPPET: ringing | Bóng mờ quanh cạnh ô vuông ===\nsq = (slice(30, 120), slice(30, 120))  # ô vuông 200 trên nền 100, và một dải nền quanh nó\nNAMES = {\"ideal\": \"lý tưởng\", \"butter\": \"Butterworth n = 2\", \"gauss\": \"Gaussian\"}\nfor kind in (\"ideal\", \"butter\", \"gauss\"):\n    g = freq_filter(chart, lowpass(kind, D, 30))\n    print(f\"{NAMES[kind]}, D0 = 30: lớn nhất {g[sq].max():.1f} (gốc 200), nhỏ nhất {g[sq].min():.1f} (gốc 100)\")\n\n# === SNIPPET: dots | Chấm cách 8 điểm ứng với tần số 32 ===\nprint(\"tần số của lưới chấm:\", S // 8)\nfor kind in (\"ideal\", \"gauss\"):\n    h32 = float(lowpass(kind, np.array(32.0), 30))\n    g = freq_filter(chart, lowpass(kind, D, 30))\n    print(f\"{NAMES[kind]}, D0 = 30: H(32) = {h32:.3f}, độ lệch chuẩn vùng chấm {g[150:222, 40:112].std():.1f}\")\nprint(f\"ảnh gốc: độ lệch chuẩn vùng chấm {chart[150:222, 40:112].std():.1f}\")\n\n# === SNIPPET: spatial | h(x, y) của bộ lọc lý tưởng ===\nfor D0 in (5, 10, 20, 40):\n    h = spatial(lowpass(\"ideal\", D, D0))\n    row = h[S // 2, S // 2:]\n    print(f\"D0 = {D0:>2}: h âm lần đầu ở x = {int(np.argmax(row < 0)):>2}, nhỏ nhất {h.min():.3f} lần đỉnh\")\n\n# === SNIPPET: butterworth | Butterworth (4.10) theo bậc n ===\nprint(\"H tại D = D0:\", float(lowpass(\"butter\", np.array(10.0), 10)))\nfor n in (1, 2, 5, 20):\n    h = spatial(lowpass(\"butter\", D, 10, n))\n    print(f\"n = {n:>2}: h nhỏ nhất bằng {round(float(h.min()), 4) + 0.0} lần đỉnh\")\ng20 = freq_filter(chart, lowpass(\"butter\", D, 30, 20))\ngid = freq_filter(chart, lowpass(\"ideal\", D, 30))\nprint(f\"n = 20 so với lý tưởng, cùng D0 = 30: lệch trung bình {np.abs(g20 - gid).mean():.2f} mức xám\")\n\n# === SNIPPET: gauss | Gaussian (4.12) và lọc Gaussian trong miền điểm ảnh ===\nprint(f\"H tại D = D0: {float(lowpass('gauss', np.array(20.0), 20)):.3f}, 1/sqrt(e) = {np.exp(-0.5):.3f}\")\nfor D0 in (10, 20):\n    sigma = S / (2 * np.pi * D0)\n    a = freq_filter(cam, lowpass(\"gauss\", D, D0))\n    b = ndimage.gaussian_filter(cam, sigma, mode=\"wrap\", truncate=8)\n    print(f\"D0 = {D0}: giống lọc Gaussian sigma = {sigma:.2f} trong miền điểm ảnh: {bool(np.abs(a - b).max() < 0.01)}\")\n\n# === SNIPPET: library | SciPy làm sẵn phép nhân với Gaussian ===\nD0 = 20\nsigma = S / (2 * np.pi * D0)\nlib = np.fft.ifft2(ndimage.fourier_gaussian(np.fft.fft2(cam), sigma)).real\nprint(\"ndimage.fourier_gaussian khớp với (4.12):\", bool(np.allclose(lib, freq_filter(cam, lowpass(\"gauss\", D, D0)))))\n\n# === SNIPPET: exercise | Bài tự kiểm tra ===\nd = np.array(80.0)\nfor kind in (\"ideal\", \"butter\", \"gauss\"):\n    print(f\"D0 = 40, D = 80, {NAMES[kind]}: H = {float(lowpass(kind, d, 40)):.4f}\")\nprint(f\"ảnh 512 x 512, Gaussian D0 = 32: sigma trong miền điểm ảnh = {512 / (2 * np.pi * 32):.2f}\")\nfor k in (3, 4):\n    d = np.array(40.0 * k)\n    print(f\"D = {k} D0: Butterworth n = 2 cho {float(lowpass('butter', d, 40)):.4f}, Gaussian cho {float(lowpass('gauss', d, 40)):.4f}\")\nbars = (slice(45, 105), slice(140, 162))  # nhóm sọc rộng 2, chu kỳ 4\nprint(f\"sọc chu kỳ 4, độ lệch chuẩn: gốc {chart[bars].std():.1f}\", end=\"\")\nfor kind in (\"ideal\", \"gauss\"):\n    print(f\", {NAMES[kind]} D0 = 60: {freq_filter(chart, lowpass(kind, D, 60))[bars].std():.1f}\", end=\"\")\nprint()\n",
+  "snippets": [
+    {
+      "key": "ideal",
+      "title": "Bộ lọc lý tưởng (4.5)-(4.6)",
+      "startLine": 43,
+      "code": "D = np.sqrt((yy - S / 2) ** 2 + (xx - S / 2) ** 2)  # (4.6), tâm tại (M/2, N/2)\nH = lowpass(\"ideal\", D, 30)\nprint(f\"ảnh {S} x {S}, D0 = 30: giữ {int(H.sum())} trong {S * S} hệ số ({H.mean():.2%})\")\nprint(\"H tại tâm:\", H[S // 2, S // 2], \"| tại D = 30:\", H[S // 2, S // 2 + 30], \"| tại D = 31:\", H[S // 2, S // 2 + 31])"
+    },
+    {
+      "key": "energy",
+      "title": "Chọn D0 theo phần trăm năng lượng (4.7)-(4.8)",
+      "startLine": 49,
+      "code": "P = np.abs(np.fft.fftshift(np.fft.fft2(chart))) ** 2  # phổ năng lượng (A.19)\nPT = P.sum()  # (4.7)\nprint(f\"riêng thành phần một chiều F(0,0): {P[S // 2, S // 2] / PT:.2%}\")\nfor r in (10, 30, 60):\n    print(f\"bán kính {r}: alpha = {100 * P[D <= r].sum() / PT:.2f}%\")  # (4.8)"
+    },
+    {
+      "key": "ringing",
+      "title": "Bóng mờ quanh cạnh ô vuông",
+      "startLine": 56,
+      "code": "sq = (slice(30, 120), slice(30, 120))  # ô vuông 200 trên nền 100, và một dải nền quanh nó\nNAMES = {\"ideal\": \"lý tưởng\", \"butter\": \"Butterworth n = 2\", \"gauss\": \"Gaussian\"}\nfor kind in (\"ideal\", \"butter\", \"gauss\"):\n    g = freq_filter(chart, lowpass(kind, D, 30))\n    print(f\"{NAMES[kind]}, D0 = 30: lớn nhất {g[sq].max():.1f} (gốc 200), nhỏ nhất {g[sq].min():.1f} (gốc 100)\")"
+    },
+    {
+      "key": "dots",
+      "title": "Chấm cách 8 điểm ứng với tần số 32",
+      "startLine": 63,
+      "code": "print(\"tần số của lưới chấm:\", S // 8)\nfor kind in (\"ideal\", \"gauss\"):\n    h32 = float(lowpass(kind, np.array(32.0), 30))\n    g = freq_filter(chart, lowpass(kind, D, 30))\n    print(f\"{NAMES[kind]}, D0 = 30: H(32) = {h32:.3f}, độ lệch chuẩn vùng chấm {g[150:222, 40:112].std():.1f}\")\nprint(f\"ảnh gốc: độ lệch chuẩn vùng chấm {chart[150:222, 40:112].std():.1f}\")"
+    },
+    {
+      "key": "spatial",
+      "title": "h(x, y) của bộ lọc lý tưởng",
+      "startLine": 71,
+      "code": "for D0 in (5, 10, 20, 40):\n    h = spatial(lowpass(\"ideal\", D, D0))\n    row = h[S // 2, S // 2:]\n    print(f\"D0 = {D0:>2}: h âm lần đầu ở x = {int(np.argmax(row < 0)):>2}, nhỏ nhất {h.min():.3f} lần đỉnh\")"
+    },
+    {
+      "key": "butterworth",
+      "title": "Butterworth (4.10) theo bậc n",
+      "startLine": 77,
+      "code": "print(\"H tại D = D0:\", float(lowpass(\"butter\", np.array(10.0), 10)))\nfor n in (1, 2, 5, 20):\n    h = spatial(lowpass(\"butter\", D, 10, n))\n    print(f\"n = {n:>2}: h nhỏ nhất bằng {round(float(h.min()), 4) + 0.0} lần đỉnh\")\ng20 = freq_filter(chart, lowpass(\"butter\", D, 30, 20))\ngid = freq_filter(chart, lowpass(\"ideal\", D, 30))\nprint(f\"n = 20 so với lý tưởng, cùng D0 = 30: lệch trung bình {np.abs(g20 - gid).mean():.2f} mức xám\")"
+    },
+    {
+      "key": "gauss",
+      "title": "Gaussian (4.12) và lọc Gaussian trong miền điểm ảnh",
+      "startLine": 86,
+      "code": "print(f\"H tại D = D0: {float(lowpass('gauss', np.array(20.0), 20)):.3f}, 1/sqrt(e) = {np.exp(-0.5):.3f}\")\nfor D0 in (10, 20):\n    sigma = S / (2 * np.pi * D0)\n    a = freq_filter(cam, lowpass(\"gauss\", D, D0))\n    b = ndimage.gaussian_filter(cam, sigma, mode=\"wrap\", truncate=8)\n    print(f\"D0 = {D0}: giống lọc Gaussian sigma = {sigma:.2f} trong miền điểm ảnh: {bool(np.abs(a - b).max() < 0.01)}\")"
+    },
+    {
+      "key": "library",
+      "title": "SciPy làm sẵn phép nhân với Gaussian",
+      "startLine": 94,
+      "code": "D0 = 20\nsigma = S / (2 * np.pi * D0)\nlib = np.fft.ifft2(ndimage.fourier_gaussian(np.fft.fft2(cam), sigma)).real\nprint(\"ndimage.fourier_gaussian khớp với (4.12):\", bool(np.allclose(lib, freq_filter(cam, lowpass(\"gauss\", D, D0)))))"
+    },
+    {
+      "key": "exercise",
+      "title": "Bài tự kiểm tra",
+      "startLine": 100,
+      "code": "d = np.array(80.0)\nfor kind in (\"ideal\", \"butter\", \"gauss\"):\n    print(f\"D0 = 40, D = 80, {NAMES[kind]}: H = {float(lowpass(kind, d, 40)):.4f}\")\nprint(f\"ảnh 512 x 512, Gaussian D0 = 32: sigma trong miền điểm ảnh = {512 / (2 * np.pi * 32):.2f}\")\nfor k in (3, 4):\n    d = np.array(40.0 * k)\n    print(f\"D = {k} D0: Butterworth n = 2 cho {float(lowpass('butter', d, 40)):.4f}, Gaussian cho {float(lowpass('gauss', d, 40)):.4f}\")\nbars = (slice(45, 105), slice(140, 162))  # nhóm sọc rộng 2, chu kỳ 4\nprint(f\"sọc chu kỳ 4, độ lệch chuẩn: gốc {chart[bars].std():.1f}\", end=\"\")\nfor kind in (\"ideal\", \"gauss\"):\n    print(f\", {NAMES[kind]} D0 = 60: {freq_filter(chart, lowpass(kind, D, 60))[bars].std():.1f}\", end=\"\")\nprint()"
+    }
+  ],
+  "stdout": "ảnh 256 x 256, D0 = 30: giữ 2821 trong 65536 hệ số (4.30%)\nH tại tâm: 1.0 | tại D = 30: 1.0 | tại D = 31: 0.0\nriêng thành phần một chiều F(0,0): 89.32%\nbán kính 10: alpha = 96.43%\nbán kính 30: alpha = 97.78%\nbán kính 60: alpha = 99.11%\nlý tưởng, D0 = 30: lớn nhất 220.8 (gốc 200), nhỏ nhất 89.0 (gốc 100)\nButterworth n = 2, D0 = 30: lớn nhất 206.4 (gốc 200), nhỏ nhất 96.5 (gốc 100)\nGaussian, D0 = 30: lớn nhất 200.0 (gốc 200), nhỏ nhất 100.0 (gốc 100)\ntần số của lưới chấm: 32\nlý tưởng, D0 = 30: H(32) = 0.000, độ lệch chuẩn vùng chấm 4.6\nGaussian, D0 = 30: H(32) = 0.566, độ lệch chuẩn vùng chấm 14.4\nảnh gốc: độ lệch chuẩn vùng chấm 34.8\nD0 =  5: h âm lần đầu ở x = 30, nhỏ nhất -0.163 lần đỉnh\nD0 = 10: h âm lần đầu ở x = 16, nhỏ nhất -0.151 lần đỉnh\nD0 = 20: h âm lần đầu ở x =  8, nhỏ nhất -0.136 lần đỉnh\nD0 = 40: h âm lần đầu ở x =  4, nhỏ nhất -0.133 lần đỉnh\nH tại D = D0: 0.5\nn =  1: h nhỏ nhất bằng 0.0 lần đỉnh\nn =  2: h nhỏ nhất bằng -0.0143 lần đỉnh\nn =  5: h nhỏ nhất bằng -0.0866 lần đỉnh\nn = 20: h nhỏ nhất bằng -0.129 lần đỉnh\nn = 20 so với lý tưởng, cùng D0 = 30: lệch trung bình 1.40 mức xám\nH tại D = D0: 0.607, 1/sqrt(e) = 0.607\nD0 = 10: giống lọc Gaussian sigma = 4.07 trong miền điểm ảnh: True\nD0 = 20: giống lọc Gaussian sigma = 2.04 trong miền điểm ảnh: True\nndimage.fourier_gaussian khớp với (4.12): True\nD0 = 40, D = 80, lý tưởng: H = 0.0000\nD0 = 40, D = 80, Butterworth n = 2: H = 0.0588\nD0 = 40, D = 80, Gaussian: H = 0.1353\nảnh 512 x 512, Gaussian D0 = 32: sigma trong miền điểm ảnh = 2.55\nD = 3 D0: Butterworth n = 2 cho 0.0122, Gaussian cho 0.0111\nD = 4 D0: Butterworth n = 2 cho 0.0039, Gaussian cho 0.0003\nsọc chu kỳ 4, độ lệch chuẩn: gốc 49.8, lý tưởng D0 = 60: 10.3, Gaussian D0 = 60: 28.2",
+  "stderr": "",
+  "elapsedSec": 1.847,
+  "verified": true
+}
