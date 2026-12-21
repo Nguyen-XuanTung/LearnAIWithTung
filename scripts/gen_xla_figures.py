@@ -1195,6 +1195,96 @@ def c4_holes() -> None:
         save(f"c4-hf-outline-{name}", to_u8(tint), regions=int(ndimage.label(mask)[1]))
 
 
+def example_namespace(lesson: str) -> dict:
+    """Run a lesson's verified example quietly and return its globals, so figures use the same arrays."""
+    import contextlib
+    import runpy
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        return runpy.run_path(str(ROOT / "examples" / "image-processing" / f"{lesson}.py"))
+
+
+def ring(img: np.ndarray, centres, r: int = 7, color=ORANGE) -> np.ndarray:
+    pil = Image.fromarray(rgb(img))
+    d = ImageDraw.Draw(pil)
+    for cy, cx in centres:
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=color, width=2)
+    return np.asarray(pil)
+
+
+@group("c4")
+def c4_noise_models() -> None:
+    """Density plots, noisy two-level images, flat-patch histograms and periodic noise for xla-30."""
+    from math import factorial, pi, sqrt
+
+    ns = example_namespace("xla-30")
+    rng = np.random.default_rng(30)
+    n = 200_000
+
+    def pdf_plot(name, samples, x, p, lo, hi, ticks):
+        def draw(ax):
+            ax.hist(samples, bins=np.linspace(lo, hi, 61), density=True, color=DATA1, alpha=0.55, label="mẫu")
+            ax.plot(x, p, color=DATA2, lw=2.2, label="công thức")
+            ax.set_xlim(lo, hi)
+            ax.set_ylim(0, 1.5 * float(np.max(p)))  # headroom so the legend sits above the curve
+            ax.set_xlabel("z")
+            ax.legend(fontsize=10, frameon=False, loc="upper right", ncol=2, handlelength=1.2, columnspacing=0.8)
+
+        save_plot(name, draw, ticks=ticks, figsize=(3.4, 2.4))
+
+    x = np.linspace(-50, 50, 400)
+    pdf_plot("c4-nm-pdf-gauss", rng.normal(0, 12, n), x, np.exp(-(x**2) / (2 * 144)) / (sqrt(2 * pi) * 12), -50, 50, [0, 0.01, 0.02, 0.03, 0.04])
+    x = np.linspace(0, 90, 400)
+    b = 800
+    pdf_plot("c4-nm-pdf-rayleigh", rng.rayleigh(sqrt(b / 2), n), x, 2 / b * x * np.exp(-(x**2) / b), 0, 90, [0, 0.01, 0.02, 0.03, 0.04])
+    x = np.linspace(0, 80, 400)
+    a, bb = 0.2, 4
+    pdf_plot("c4-nm-pdf-gamma", rng.gamma(bb, 1 / a, n), x, a**bb * x ** (bb - 1) / factorial(bb - 1) * np.exp(-a * x), 0, 80, [0, 0.01, 0.02, 0.03, 0.04, 0.05])
+    x = np.linspace(0, 120, 400)
+    pdf_plot("c4-nm-pdf-exp", rng.exponential(20, n), x, 0.05 * np.exp(-0.05 * x), 0, 120, [0, 0.02, 0.04, 0.06])
+    x = np.linspace(-40, 40, 801)
+    pdf_plot("c4-nm-pdf-uniform", rng.uniform(-20, 20, n), x, np.where(np.abs(x) <= 20, 1 / 40, 0), -40, 40, [0, 0.01, 0.02, 0.03])
+
+    def draw_impulse(ax):
+        ax.vlines([0, 255], 0, [0.05, 0.05], color=DATA2, lw=4, label="Pa = Pb = 0,05")
+        ax.set_xlim(-12, 267)
+        ax.set_ylim(0, 0.075)
+        ax.set_xticks([0, 128, 255])
+        ax.set_xlabel("z")
+        ax.legend(fontsize=10, frameon=False, loc="upper center", handlelength=1.2)
+
+    save_plot("c4-nm-pdf-impulse", draw_impulse, ticks=[0, 0.02, 0.04, 0.06], figsize=(3.4, 2.4))
+
+    f2, noisy = ns["test_image"](), ns["noisy"]
+    save("c4-nm-test", f2)
+    for key, label in (("Gaussian", "gauss"), ("Rayleigh", "rayleigh"), ("Gamma", "gamma"), ("lũy thừa", "exp"), ("uniform", "uniform"), ("muối tiêu", "sp")):
+        save(f"c4-nm-{label}", noisy[key])
+
+    rows, cols = ns["S_box"]
+    save("c4-nm-patch", draw_box(noisy["Rayleigh"], rows.start, cols.start, rows.stop - rows.start, cols.stop - cols.start))
+    for key, label in (("Gaussian", "gauss"), ("Rayleigh", "rayleigh")):
+        patch = noisy[key][ns["S_box"]].ravel()
+        m, v = patch.mean(), patch.var()
+        x = np.linspace(m - 4 * sqrt(v), m + 5 * sqrt(v), 400)
+
+        def draw(ax, patch=patch, m=m, v=v, x=x):
+            ax.hist(patch, bins=np.arange(np.floor(x[0]), np.ceil(x[-1]) + 2, 2), density=True, color=DATA1, alpha=0.55, label="vùng S")
+            ax.plot(x, np.exp(-((x - m) ** 2) / (2 * v)) / sqrt(2 * pi * v), color=DATA2, lw=2.2, label="Gaussian cùng z̄, σ²")
+            ax.set_xlim(x[0], x[-1])
+            ax.set_ylim(0, 0.05)
+            ax.set_xlabel("mức xám")
+            ax.legend(fontsize=9, frameon=False, loc="upper left", handlelength=1.2)
+
+        save_plot(f"c4-nm-patch-hist-{label}", draw, ticks=[0, 0.01, 0.02, 0.03, 0.04], figsize=(3.4, 2.4), mean=round(float(m), 2), var=round(float(v), 2))
+
+    pn = ns["pn"]
+    M, N = pn.shape
+    save("c4-nm-periodic", np.clip(pn, 0, 255))
+    spikes = [(M // 2 + u, N // 2 + v) for u, v in ns["peaks"]]
+    save("c4-nm-periodic-spec", ring(log_spectrum(pn), spikes), spikes=[[int(r), int(c)] for r, c in spikes])
+    save("c4-nm-camera-spec", log_spectrum(ns["camera"]))
+
+
 @group("c3")
 def c3_exercises() -> None:
     """Own versions of the figures in BT 3.7 and 3.9 (tr.86-87), and H for BT 3.10."""

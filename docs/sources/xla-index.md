@@ -23,7 +23,7 @@
 | BT3 | 3.1 độ phức tạp; 3.2 lọc trung bình ma trận 6x6; 3.3 xói mòn/mở rộng ảnh I; 3.4-3.5 cân bằng; 3.6-3.10 Fourier | 85-87 |
 | 4.1.1 | Khử nhiễu: trung bình 90; Gaussian (4.2) 93; trung vị 96; thông thấp lý tưởng 98; Butterworth 103; Gaussian LP 105 | 90-106 |
 | 4.1.2-4.1.5 | Phóng đại tương phản 107; tách ngưỡng 109; làm đầy lỗ (4.14)-(4.18) 110; làm mượt biên 111 | 107-112 |
-| 4.2.1-4.2.2 | Mô hình suy giảm 113; nhiễu Gaussian 115, Rayleigh 115, xung (muối tiêu) 116, Gamma 117, lũy thừa 118, uniform 119, tuần hoàn 120; ước lượng nhiễu 122 | 113-122 |
+| 4.2.1-4.2.2 | Mô hình suy giảm 113; nhiễu Gaussian 115, Rayleigh 115, xung (muối tiêu) 116, Gamma 117, lũy thừa 118, uniform 119, tuần hoàn 120; ước lượng nhiễu 122-123 | 113-123 |
 | 4.2.3 | Lọc trung bình số học/hình học (4.39)(4.40) 124; điều hòa (4.41), điều hòa nghịch (4.42) 125; trung vị, max/min, điểm giữa, alpha thu gọn 127-129; thích nghi 132-136; nhiễu tuần hoàn tần số 137 | 123-139 |
 | 4.2.4 | Ước lượng hàm suy giảm 140-144; Wiener 145; bình phương tối thiểu ràng buộc 146 | 140-147 |
 | BT4 | 4.1 ảnh sọc dọc (rộng 7, cách 15, cao 160) với TB 3x3/7x7/9x9; 4.2-4.5 các bộ lọc khác; 4.6-4.13 | 148-150 |
@@ -87,6 +87,9 @@
 40. Tr.86-87, BT 3.9: thừa số viết $e^{-i(au+bv)}$, không có 2π/M. Ảnh chỉ dời đúng x0 hàng khi a = 2πx0/M theo (A.27); với a, b bất kỳ kết quả có phần ảo. Bài xla-25 hiểu đề theo (A.27) và nói rõ cách hiểu.
 41. Tr.98: đoạn so sánh trung bình và trung vị gọi hai ảnh kết quả là "Hình 3.13 (giữa)" và "(phải)"; Hình 3.13 là ví dụ closing, đúng là Hình 4.6 (b) và (c). Tr.98 và tr.101 dẫn công thức G = HF là "(3.40)", trong khi công thức này là (3.30) ở tr.81. Bài xla-27 và xla-28 ghi chú.
 42. Tr.106, Hình 4.15 (phải): trục tung đánh dấu 0.667 tại D = D0, trong khi tr.105 viết đúng 1/√e ≈ 0.607. Bài xla-28 ghi chú.
+43. Tr.114 (4.20): biến đổi Fourier viết $G(x, y) = H(x, y)F(x, y) + N(x, y)$, dùng biến của miền điểm ảnh; trong miền tần số phải là $(u, v)$, như (4.38) ở tr.123. Bài xla-30 viết theo $(u, v)$.
+44. Tr.116: phân bố Rayleigh được tả là "lệch sang trái". Đồ thị Hình 4.23 có đỉnh gần $a$ và đuôi dài về bên phải, nên theo cách gọi thông dụng của thống kê là lệch phải (độ bất đối xứng dương). Bài xla-30 nói theo hình và nêu cả hai cách gọi.
+45. Tr.122: chữ dẫn Hình 4.29 gọi ảnh nhiễu Gaussian là "(phải giữa)" và ảnh nhiễu Rayleigh là "(phải dưới)", nhưng trong hình các ảnh nằm ở cột trái, cột phải là lược đồ xám (chú thích của hình nói theo hàng, đúng với hình). Bài xla-30 ghi chú.
 
 ## Ma trận bài tập đã kiểm chứng
 
