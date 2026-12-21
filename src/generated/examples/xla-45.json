@@ -1,0 +1,49 @@
+{
+  "id": "xla-45",
+  "course": "image-processing",
+  "fileName": "xla-45.py",
+  "sha256": "4416d337468aed8907a59bd18832ec4ab7c5c90e09fda8723bf0b0a84d18447e",
+  "fullCode": "\"\"\"XLA-45: Mã Huffman (giáo trình mục 7.2.1, tr.210-212).\n\nHai hàm entropy và huffman giữ nguyên như bản dùng để sinh số liệu kiểm thử cho hình tương tác\n(scripts/gen_xla_fixtures.py), nên cách gán bit khi hòa là cố định.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport math\nfrom collections import Counter\nfrom pathlib import Path\n\nimport numpy as np\nfrom PIL import Image\n\nROOT = Path(__file__).resolve().parents[2]\n\n\ndef entropy(probs) -> float:\n    return -sum(p * math.log2(p) for p in probs if p > 0)\n\n\ndef huffman(counts: dict[str, float]) -> dict[str, str]:\n    \"\"\"Ghép hai nút nhỏ nhất cho tới khi còn một. Nút lấy ra trước nhận bit 1, nút sau nhận bit 0.\n    Khi bằng nhau, nút đứng sau trong danh sách (xếp theo xác suất giảm dần) được lấy trước.\"\"\"\n    order = sorted(counts, key=lambda s: -counts[s])\n    if len(order) == 1:\n        return {order[0]: \"0\"}\n    nodes = [(counts[s], i, [s]) for i, s in enumerate(order)]\n    codes = {s: \"\" for s in order}\n    next_id = len(nodes)\n    while len(nodes) > 1:\n        nodes.sort(key=lambda n: (n[0], -n[1]))\n        (w1, _, s1), (w2, _, s2) = nodes[0], nodes[1]\n        for s in s1:\n            codes[s] = \"1\" + codes[s]\n        for s in s2:\n            codes[s] = \"0\" + codes[s]\n        nodes = nodes[2:] + [(w1 + w2, next_id, s1 + s2)]\n        next_id += 1\n    return codes\n\n\ndef merges(counts: dict[str, float]) -> list[tuple[str, float, str, float]]:\n    \"\"\"Các lần ghép theo đúng thứ tự của huffman(): (nhóm nhận 1, trọng số, nhóm nhận 0, trọng số).\"\"\"\n    order = sorted(counts, key=lambda s: -counts[s])\n    nodes = [(counts[s], i, \"\".join([s])) for i, s in enumerate(order)]\n    out, next_id = [], len(nodes)\n    while len(nodes) > 1:\n        nodes.sort(key=lambda n: (n[0], -n[1]))\n        (w1, _, s1), (w2, _, s2) = nodes[0], nodes[1]\n        out.append((s1, w1, s2, w2))\n        nodes = nodes[2:] + [(w1 + w2, next_id, s1 + s2)]\n        next_id += 1\n    return out\n\n\ndef lavg(counts: dict, codes: dict) -> float:\n    n = sum(counts.values())\n    return sum(counts[s] * len(codes[s]) for s in counts) / n\n\n\n# === SNIPPET: build | Dựng cây Huffman cho năm ký hiệu ===\nC = {\"a\": 35, \"b\": 25, \"c\": 20, \"d\": 12, \"e\": 8}            # số lần xuất hiện trên 100\nfor k, (s1, w1, s2, w2) in enumerate(merges(C), 1):\n    print(f\"bước {k}: {s1} ({w1}) + {s2} ({w2}) = {w1 + w2}\")\ncodes = huffman(C)\nfor s in C:\n    print(f\"  {s}: P = {C[s] / 100:.2f}  mã {codes[s]}\")\nprint(f\"L_avg = {lavg(C, codes):.2f} bit\")\nprint(f\"H = {entropy([v / 100 for v in C.values()]):.4f} bit\")\n\n\n# === SNIPPET: decode | Giải mã không cần dấu phân cách ===\nmsg = \"badce\"\nbits = \"\".join(codes[s] for s in msg)\nprint(f\"mã '{msg}': {bits}\")\ninverse = {v: k for k, v in codes.items()}\nout, buf = [], \"\"\nfor bit in bits:\n    buf += bit\n    if buf in inverse:\n        out.append(f\"{buf}->{inverse[buf]}\")\n        buf = \"\"\nprint(\"đọc lần lượt:\", \" \".join(out))\nprefix = any(a != b and b.startswith(a) for a in codes.values() for b in codes.values())\nprint(\"có mã nào là phần đầu của mã khác:\", prefix)\n\n\n# === SNIPPET: camera | Huffman trên ảnh camera ===\ncam = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"camera.png\").convert(\"L\"))\ndiff = np.concatenate([cam[:, :1].astype(int), cam[:, 1:].astype(int) - cam[:, :-1].astype(int)], axis=1)\nfor name, img in ((\"ảnh gốc\", cam.astype(int)), (\"ảnh hiệu\", diff % 256)):   # hiệu lấy theo modulo 256\n    cnt = dict(Counter(img.ravel().tolist()))\n    code = huffman({str(k): v for k, v in cnt.items()})\n    la = lavg({str(k): v for k, v in cnt.items()}, code)\n    h = entropy([v / img.size for v in cnt.values()])\n    longest = max(len(c) for c in code.values())\n    print(f\"{name}: {len(cnt)} giá trị, H = {h:.3f}\")\n    print(f\"  Huffman L_avg = {la:.3f} bit, mã dài nhất {longest} bit\")\n\n\n# === SNIPPET: weak | Điểm yếu: mỗi ký hiệu ít nhất một bit ===\ntwo = {\"x\": 9, \"y\": 1}\nc2 = huffman(two)\nprint(f\"P = 0,9 và 0,1: H = {entropy([0.9, 0.1]):.3f} bit, Huffman {lavg(two, c2):.0f} bit\")\npairs = {a + b: two[a] * two[b] for a in two for b in two}\ncp = huffman(pairs)\nprint(f\"mã theo cặp: {lavg(pairs, cp) / 2:.3f} bit mỗi ký hiệu\")\n\n\n# === SNIPPET: book | Ví dụ 7.1 của giáo trình ===\nex71 = huffman({\"a\": 12, \"b\": 2, \"c\": 1, \"d\": 1})\nprint(\"ví dụ 7.1:\", \", \".join(f\"{s} -> {ex71[s]}\" for s in \"abcd\"))\n\n\n# === SNIPPET: check | Đáp án phần tự kiểm tra ===\nQ = {\"p\": 40, \"q\": 30, \"r\": 15, \"s\": 10, \"t\": 5}\ncq = huffman(Q)\nprint(\"câu 1:\", \" \".join(f\"{s}:{cq[s]}\" for s in Q))\nprint(f\"  L_avg = {lavg(Q, cq):.2f}, H = {entropy([v / 100 for v in Q.values()]):.3f}\")\n",
+  "snippets": [
+    {
+      "key": "build",
+      "title": "Dựng cây Huffman cho năm ký hiệu",
+      "startLine": 64,
+      "code": "C = {\"a\": 35, \"b\": 25, \"c\": 20, \"d\": 12, \"e\": 8}            # số lần xuất hiện trên 100\nfor k, (s1, w1, s2, w2) in enumerate(merges(C), 1):\n    print(f\"bước {k}: {s1} ({w1}) + {s2} ({w2}) = {w1 + w2}\")\ncodes = huffman(C)\nfor s in C:\n    print(f\"  {s}: P = {C[s] / 100:.2f}  mã {codes[s]}\")\nprint(f\"L_avg = {lavg(C, codes):.2f} bit\")\nprint(f\"H = {entropy([v / 100 for v in C.values()]):.4f} bit\")"
+    },
+    {
+      "key": "decode",
+      "title": "Giải mã không cần dấu phân cách",
+      "startLine": 75,
+      "code": "msg = \"badce\"\nbits = \"\".join(codes[s] for s in msg)\nprint(f\"mã '{msg}': {bits}\")\ninverse = {v: k for k, v in codes.items()}\nout, buf = [], \"\"\nfor bit in bits:\n    buf += bit\n    if buf in inverse:\n        out.append(f\"{buf}->{inverse[buf]}\")\n        buf = \"\"\nprint(\"đọc lần lượt:\", \" \".join(out))\nprefix = any(a != b and b.startswith(a) for a in codes.values() for b in codes.values())\nprint(\"có mã nào là phần đầu của mã khác:\", prefix)"
+    },
+    {
+      "key": "camera",
+      "title": "Huffman trên ảnh camera",
+      "startLine": 91,
+      "code": "cam = np.asarray(Image.open(ROOT / \"public\" / \"images\" / \"xla\" / \"camera.png\").convert(\"L\"))\ndiff = np.concatenate([cam[:, :1].astype(int), cam[:, 1:].astype(int) - cam[:, :-1].astype(int)], axis=1)\nfor name, img in ((\"ảnh gốc\", cam.astype(int)), (\"ảnh hiệu\", diff % 256)):   # hiệu lấy theo modulo 256\n    cnt = dict(Counter(img.ravel().tolist()))\n    code = huffman({str(k): v for k, v in cnt.items()})\n    la = lavg({str(k): v for k, v in cnt.items()}, code)\n    h = entropy([v / img.size for v in cnt.values()])\n    longest = max(len(c) for c in code.values())\n    print(f\"{name}: {len(cnt)} giá trị, H = {h:.3f}\")\n    print(f\"  Huffman L_avg = {la:.3f} bit, mã dài nhất {longest} bit\")"
+    },
+    {
+      "key": "weak",
+      "title": "Điểm yếu: mỗi ký hiệu ít nhất một bit",
+      "startLine": 104,
+      "code": "two = {\"x\": 9, \"y\": 1}\nc2 = huffman(two)\nprint(f\"P = 0,9 và 0,1: H = {entropy([0.9, 0.1]):.3f} bit, Huffman {lavg(two, c2):.0f} bit\")\npairs = {a + b: two[a] * two[b] for a in two for b in two}\ncp = huffman(pairs)\nprint(f\"mã theo cặp: {lavg(pairs, cp) / 2:.3f} bit mỗi ký hiệu\")"
+    },
+    {
+      "key": "book",
+      "title": "Ví dụ 7.1 của giáo trình",
+      "startLine": 113,
+      "code": "ex71 = huffman({\"a\": 12, \"b\": 2, \"c\": 1, \"d\": 1})\nprint(\"ví dụ 7.1:\", \", \".join(f\"{s} -> {ex71[s]}\" for s in \"abcd\"))"
+    },
+    {
+      "key": "check",
+      "title": "Đáp án phần tự kiểm tra",
+      "startLine": 118,
+      "code": "Q = {\"p\": 40, \"q\": 30, \"r\": 15, \"s\": 10, \"t\": 5}\ncq = huffman(Q)\nprint(\"câu 1:\", \" \".join(f\"{s}:{cq[s]}\" for s in Q))\nprint(f\"  L_avg = {lavg(Q, cq):.2f}, H = {entropy([v / 100 for v in Q.values()]):.3f}\")"
+    }
+  ],
+  "stdout": "bước 1: e (8) + d (12) = 20\nbước 2: ed (20) + c (20) = 40\nbước 3: b (25) + a (35) = 60\nbước 4: edc (40) + ba (60) = 100\n  a: P = 0.35  mã 00\n  b: P = 0.25  mã 01\n  c: P = 0.20  mã 10\n  d: P = 0.12  mã 110\n  e: P = 0.08  mã 111\nL_avg = 2.20 bit\nH = 2.1531 bit\nmã 'badce': 010011010111\nđọc lần lượt: 01->b 00->a 110->d 10->c 111->e\ncó mã nào là phần đầu của mã khác: False\nảnh gốc: 256 giá trị, H = 7.151\n  Huffman L_avg = 7.184 bit, mã dài nhất 13 bit\nảnh hiệu: 256 giá trị, H = 4.706\n  Huffman L_avg = 4.726 bit, mã dài nhất 15 bit\nP = 0,9 và 0,1: H = 0.469 bit, Huffman 1 bit\nmã theo cặp: 0.645 bit mỗi ký hiệu\nví dụ 7.1: a -> 0, b -> 10, c -> 110, d -> 111\ncâu 1: p:1 q:00 r:010 s:0110 t:0111\n  L_avg = 2.05, H = 2.009",
+  "stderr": "",
+  "elapsedSec": 2.204,
+  "verified": true
+}

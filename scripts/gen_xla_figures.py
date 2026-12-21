@@ -2075,6 +2075,58 @@ def c7_quality() -> None:
     save("c7-q-noise", to_u8(ns["noisy"]), rmse=round(ns["target"], 3))
 
 
+@group("c7")
+def c7_huffman() -> None:
+    """Figure for xla-45 (7.2.1, tr.210-212): the Huffman tree of the five-symbol example."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    ns = example_namespace("xla-45")
+    C, steps = ns["C"], ns["merges"](ns["C"])
+    children = {s1 + s2: (s2, s1) for s1, _, s2, _ in steps}      # (nhánh bit 0, nhánh bit 1)
+    weight = {s: float(C[s]) for s in C}
+    for s1, w1, s2, w2 in steps:
+        weight[s1 + s2] = w1 + w2
+    root = steps[-1][0] + steps[-1][2]
+    pos, leaves = {}, []
+
+    def place(node: str, depth: int) -> float:
+        if node not in children:
+            leaves.append(node)
+            pos[node] = (len(leaves) - 1, -depth)
+            return pos[node][0]
+        x0 = place(children[node][0], depth + 1)
+        x1 = place(children[node][1], depth + 1)
+        pos[node] = ((x0 + x1) / 2, -depth)
+        return pos[node][0]
+
+    place(root, 0)
+    fig, ax = plt.subplots(figsize=(4.6, 3.4), dpi=160)
+    for node, (c0, c1) in children.items():
+        for child, bit in ((c0, "0"), (c1, "1")):
+            (x0, y0), (x1, y1) = pos[node], pos[child]
+            ax.plot([x0, x1], [y0, y1], color=INK, lw=1.0, zorder=1)
+            ax.text((x0 + x1) / 2 + (-0.12 if bit == "0" else 0.12), (y0 + y1) / 2, bit, ha="center", va="center",
+                    fontsize=11, color=DATA2, fontweight="bold")
+    for node, (x, y) in pos.items():
+        leaf = node not in children
+        ax.scatter([x], [y], s=520 if leaf else 380, color="white", edgecolors=DATA1 if leaf else INK, linewidths=1.6, zorder=2)
+        ax.text(x, y, f"{int(weight[node])}", ha="center", va="center", fontsize=9, zorder=3)
+        if leaf:
+            ax.text(x, y - 0.42, node, ha="center", va="top", fontsize=12, color=DATA1, fontweight="bold")
+    ax.set_xlim(-0.6, len(leaves) - 0.4)
+    ax.set_ylim(min(y for _, y in pos.values()) - 0.9, 0.5)
+    ax.axis("off")
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", facecolor="white")
+    plt.close(fig)
+    buf.seek(0)
+    save("c7-hf-tree", np.asarray(Image.open(buf).convert("RGB")), counts=C)
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""
