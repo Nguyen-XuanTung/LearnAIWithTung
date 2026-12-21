@@ -65,7 +65,7 @@ G = HF + N: True
 H(u)  = [1.0, 0.6667, 0.0, -0.3333, 0.0, 0.6667]
 ```
 
-Dòng cuối đáng để ý. Với bộ trung bình 3 điểm trên 6 điểm, $H(u) = (1 + 2\cos(2\pi u/6))/3$, và $H(2) = H(4) = 0$. Ở hai tần số đó, $G = N$: thông tin của ảnh gốc đã mất hẳn, chia cho $H$ để lấy lại $F$ là chia cho 0. Đây là lý do khôi phục ảnh khó hơn vẻ ngoài của công thức, và bài [Ước lượng hàm suy giảm và lọc Wiener](/#/lesson/xla-09) sẽ quay lại chuyện này. Trước đó, bài [Khôi phục ảnh khi chỉ có nhiễu](/#/lesson/xla-07) xét trường hợp đơn giản hơn: không có $H$, chỉ có nhiễu.
+Dòng cuối đáng để ý. Với bộ trung bình 3 điểm trên 6 điểm, $H(u) = (1 + 2\cos(2\pi u/6))/3$, và $H(2) = H(4) = 0$. Ở hai tần số đó, $G = N$: thông tin của ảnh gốc đã mất hẳn, chia cho $H$ để lấy lại $F$ là chia cho 0. Đây là lý do khôi phục ảnh khó hơn vẻ ngoài của công thức, và bài [Hàm suy giảm, lọc ngược và lọc Wiener](/#/lesson/xla-09) sẽ quay lại chuyện này. Trước đó, bài [Khôi phục ảnh khi chỉ có nhiễu](/#/lesson/xla-07) xét trường hợp đơn giản hơn: không có $H$, chỉ có nhiễu.
 
 ## Sáu hàm mật độ nhiễu
 

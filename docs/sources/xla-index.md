@@ -96,6 +96,11 @@
 49. Tr.135 định nghĩa $z_{med}$ là "giá trị trung bình của mức độ xám trong $S_{xy}$", nhưng theo tên và cách dùng trong thuật toán đây là trung vị. Bài xla-31 ghi chú và dùng trung vị.
 50. Tr.133, tính chất 2 của bộ lọc thích nghi địa phương: "Nếu $\sigma_L^2$ và $\sigma_\eta^2$ đều lớn như nhau thì bộ lọc nên trả về giá trị gần với $g(x, y)$", trong khi tính chất 3 nói hai phương sai bằng nhau thì trả về trung bình. Theo (4.48), kết quả gần $g$ khi $\sigma_L^2$ lớn hơn nhiều so với $\sigma_\eta^2$. Bài xla-31 trích nguyên văn và giải thích theo công thức.
 51. Tr.133 viết nhiễu trong mô hình là "nhiễu cộng và phụ thuộc vị trí" để biện minh cho quy ước $\sigma_\eta^2 \le \sigma_L^2$. Lập luận và việc dùng một $\sigma_\eta^2$ chung cho cả ảnh chỉ hợp khi nhiễu như nhau ở mọi vị trí. Bài xla-31 ghi chú, đề nghị hỏi giảng viên.
+52. Tr.141: tiêu đề mục 4.2.4.1 là "Giảm chất lượng tuyến tính hoặc bất biến vị trí", nhưng (4.61) cần cả hai tính chất cùng lúc. Bài xla-09 hiểu là "và".
+53. Tr.143: chú thích Hình 4.41 là "Xung sáng và phổ của nó", văn bản cũng nói vậy. Ảnh bên phải trông giống ảnh chụp xung sáng đã nhòe (tức $h$) hơn là một phổ. Bài xla-09 ghi chú, đề nghị hỏi giảng viên; công thức (4.65) không đổi.
+54. Tr.147: vế trái của (4.75) in là $F(x, y)$, phải là $\hat F(u, v)$.
+55. Tr.147: câu sau (4.76) nói bù 0 cho $p(x, y)$ "để thu được $P(x, y)$"; biến đổi Fourier phải là $P(u, v)$.
+56. Tr.147: trong (4.73) cả hai tổng đều chạy tới $M - 1$; với ảnh $M \times N$, tổng theo $y$ chạy tới $N - 1$.
 
 ## Ma trận bài tập đã kiểm chứng
 
@@ -117,7 +122,7 @@ Thứ tự trên trang môn học theo thứ tự chương của sách.
 | xla-06 | Biến đổi ảnh trong miền tần số, DFT | 80-85, 233-247 |
 | xla-07 | Lọc nhiễu và khôi phục ảnh | 90-97, 113-136 |
 | xla-08 | Lọc thông thấp, thông cao trong miền tần số | 98-106, 137-139, 188-193 |
-| xla-09 | Ước lượng hàm suy giảm và lọc Wiener | 140-147 |
+| xla-09 | Hàm suy giảm, lọc ngược và lọc Wiener | 140-147 |
 | xla-10 | Ảnh màu và xử lý màu | 151-175 |
 | xla-11 | Tách cạnh | 178-187 |
 | xla-12 | Phân vùng ảnh | 194-198 |

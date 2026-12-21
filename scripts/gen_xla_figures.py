@@ -1369,6 +1369,88 @@ def c4_adaptive() -> None:
     save_plot("c4-ad-br-profile", draw, figsize=(4.4, 2.4))
 
 
+@group("c4")
+def c4_wiener() -> None:
+    """Own versions of Hình 4.41-4.42 (tr.143-144) and restoration results, from examples/image-processing/xla-09.py."""
+    ns = example_namespace("xla-09")
+    img, D, degrade, turbulence = ns["img"], ns["D"], ns["degrade"], ns["turbulence"]
+    zero = np.zeros_like(img)
+    save("c4-wr-orig", img)
+    save("c4-wr-k001", np.clip(degrade(img, turbulence(D, 0.001), zero), 0, 255), k=0.001)
+    save("c4-wr-k0025", np.clip(degrade(img, turbulence(D, 0.0025), zero), 0, 255), k=0.0025)
+
+    d = np.linspace(0, 128, 513)
+    c = ns["k_gauss"]
+
+    def draw_h(ax):
+        ax.plot(d, turbulence(d, 0.001), color=DATA1, lw=2.2, label="k = 0,001")
+        ax.plot(d, turbulence(d, 0.0025), color=DATA2, lw=2.2, label="k = 0,0025")
+        ax.plot(d, np.exp(-c * d**2), color=INK, lw=1.4, ls="--", label="Gaussian")
+        ax.set_xlim(0, 128)
+        ax.set_ylim(0, 1.4)
+        ax.set_xticks([0, 25, 50, 75, 100, 125])
+        ax.set_xlabel("D(u, v)")
+        ax.legend(fontsize=9, frameon=False, loc="upper center", ncol=3, handlelength=1.4, columnspacing=0.8)
+
+    save_plot("c4-wr-H-profile", draw_h, figsize=(4.4, 2.4))
+
+    M, N, A, psf, h = ns["M"], ns["N"], ns["A"], ns["psf"], ns["h"]
+    cy, cx, r = M // 2, N // 2, 16
+    dot = np.zeros_like(img)
+    dot[cy, cx] = 255
+    save("c4-wr-dot", upscale(to_u8(dot[cy - r : cy + r + 1, cx - r : cx + r + 1]), 6))
+    save("c4-wr-psf", upscale(to_u8(A * psf[cy - r : cy + r + 1, cx - r : cx + r + 1]), 6))
+
+    sign, gn = ns["sign"], ns["gaussian_noise"]
+    est = {}
+    for shots in (1, 100):
+        g = A * psf + gn((M, N), 2.0 / np.sqrt(shots), seed=41)
+        est[shots] = (np.fft.fft2(g) * sign).real / A
+    u = np.arange(0, 129)
+
+    def draw_est(ax):
+        ax.plot(u, est[1][0, u], ".", color=DATA2, ms=3.5, label="1 lần chụp")
+        ax.plot(u, est[100][0, u], color=DATA1, lw=1.6, label="trung bình 100 lần")
+        ax.plot(u, h[0, u], color=INK, lw=1.4, ls="--", label="H thật")
+        ax.set_xlim(0, 128)
+        ax.set_ylim(-0.3, 1.5)
+        ax.set_xticks([0, 25, 50, 75, 100, 125])
+        ax.set_xlabel("u (với v = 0)")
+        ax.legend(fontsize=9, frameon=False, loc="upper center", ncol=3, handlelength=1.2, columnspacing=0.7)
+
+    save_plot("c4-wr-H-est", draw_est, figsize=(4.4, 2.4))
+
+    g_noisy, inv, wiener = ns["g_noisy"], ns["inverse_filter"], ns["wiener"]
+    save("c4-wr-g", np.clip(g_noisy, 0, 255))
+    save("c4-wr-inv", np.clip(inv(g_noisy, h), 0, 255))
+    save("c4-wr-inv60", np.clip(inv(g_noisy, h, 60), 0, 255))
+
+    Hs = np.logspace(-3, 0, 400)
+
+    def draw_gain(ax):
+        ax.plot(Hs, 1 / Hs, color=INK, lw=1.4, ls="--", label="1/H")
+        ax.plot(Hs, Hs / (Hs**2 + 0.01), color=DATA1, lw=2.2, label="K = 0,01")
+        ax.plot(Hs, Hs / (Hs**2 + 0.001), color=DATA2, lw=2.2, label="K = 0,001")
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xlim(1e-3, 1)
+        ax.set_ylim(0.05, 5000)
+        ax.set_xticks([0.001, 0.01, 0.1, 1])
+        ax.set_xticklabels(["0,001", "0,01", "0,1", "1"])
+        ax.minorticks_off()
+        ax.set_xlabel("H")
+        ax.legend(fontsize=9, frameon=False, loc="upper right", ncol=1, handlelength=1.4)
+
+    save_plot("c4-wr-gain", draw_gain, figsize=(4.4, 2.6), ticks=[0.1, 1, 10, 100, 1000])
+
+    save("c4-wr-w1e-4", np.clip(wiener(g_noisy, h, 1e-4), 0, 255), K=1e-4)
+    save("c4-wr-w1e-2", np.clip(wiener(g_noisy, h, 1e-2), 0, 255), K=1e-2)
+    save("c4-wr-w1e-1", np.clip(wiener(g_noisy, h, 1e-1), 0, 255), K=1e-1)
+    save("c4-wr-wfull", np.clip(wiener(g_noisy, h, ns["S_eta"] / ns["S_f"]), 0, 255), note="(4.70) with the true S_eta / S_f")
+    save("c4-wr-P", stretch(np.fft.fftshift(np.abs(ns["P"]))), note="|P(u, v)| of the Laplacian mask, centred")
+    save("c4-wr-cls", np.clip(ns["cls"](g_noisy, h, ns["gamma"]), 0, 255), gamma=round(float(ns["gamma"]), 5))
+
+
 @group("c3")
 def c3_exercises() -> None:
     """Own versions of the figures in BT 3.7 and 3.9 (tr.86-87), and H for BT 3.10."""
