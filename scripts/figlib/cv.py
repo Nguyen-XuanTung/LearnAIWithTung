@@ -1166,3 +1166,102 @@ def cv05_order_fig() -> None:
         ax.set_title(title, fontsize=8.5, fontweight="normal", color=INK)
     fig.tight_layout(w_pad=0.6)
     save(fig, G, "cv-morph-order", crop_rows=[64, 112], crop_cols=[66, 114])
+
+
+# ---------------------------------------------------------------- cv-06
+
+
+def _cv06_run() -> dict:
+    """Scene, Harris map, matches at 25 degrees and the invariance counts of the cv-06 example, every printed line checked."""
+    ns = example("computer-vision", "cv-06")
+    bgr = ns["create_textured_scene"](size=160)
+    gray = run_checked("cv-06", "inspect_image_and_tensor_conventions", bgr)
+    harris = run_checked("cv-06", "run_harris_verification", gray)
+    match = run_checked("cv-06", "run_matching_comparison", bgr, gray)
+    run_checked("cv-06", "run_invariance_benchmark", bgr, gray)
+    return {"bgr": bgr, "gray": gray, **harris, **match}
+
+
+@figure(G)
+def cv06_matches_fig() -> None:
+    """Matches after Lowe's ratio test between the scene and the same scene rotated 25 degrees and shrunk to 0.9."""
+    from matplotlib.lines import Line2D
+
+    from . import BLUE, INK, ORANGE
+
+    r = _cv06_run()
+    a, b = _rgb(r["bgr"]), _rgb(r["target"])
+    gap = 10
+    canvas = np.full((a.shape[0], a.shape[1] * 2 + gap, 3), 255, dtype=np.uint8)
+    canvas[:, : a.shape[1]] = a
+    canvas[:, a.shape[1] + gap :] = b
+    off = a.shape[1] + gap
+    fig, axes = new(3.6, 4.1, nrows=2, ncols=1)
+    for ax, key in zip(axes, ("sift", "orb")):
+        res = r["results"][key]
+        _thumb(ax, canvas)
+        for pa, pb, ok in sorted(res["pairs"], key=lambda t: t[2]):
+            color = BLUE if ok else ORANGE
+            ax.plot([pa[0], pb[0] + off], [pa[1], pb[1]], color=color, lw=0.5, alpha=0.85)
+            ax.plot([pa[0], pb[0] + off], [pa[1], pb[1]], ls="none", marker="o" if ok else "s", ms=1.6,
+                    color=color)
+        n_ok = int(res["inliers"])
+        n = int(res["good_matches"])
+        ax.set_title(f"{res['method']}: {n} cặp qua Lowe, {n_ok} cặp đúng", fontsize=8.5, fontweight="normal",
+                     color=INK)
+    handles = [Line2D([], [], color=BLUE, marker="o", ms=4, lw=1, label="đúng: lệch tối đa 3 px"),
+               Line2D([], [], color=ORANGE, marker="s", ms=4, lw=1, label="sai")]
+    fig.legend(handles=handles, loc="lower center", ncol=2, fontsize=8, frameon=False)
+    fig.tight_layout(rect=(0, 0.05, 1, 1), h_pad=0.8)
+    save(fig, G, "cv-feature-matches", **{k: {"good": int(v["good_matches"]), "correct": int(v["inliers"])}
+                                          for k, v in r["results"].items()})
+
+
+@figure(G)
+def cv06_harris_fig() -> None:
+    """The Harris response of the scene and the local peaks above 2% of its maximum."""
+    from . import BLUE, INK
+
+    r = _cv06_run()
+    h = r["harris"]
+    fig, axes = new(3.6, 2.0, nrows=1, ncols=2)
+    _thumb(axes[0], _rgb(r["bgr"]))
+    axes[0].set_title("ảnh 160x160", fontsize=8.5, fontweight="normal", color=INK)
+    _gray_ax(axes[1], 150 + 0.4 * r["gray"].astype(np.float64))
+    ys, xs = np.nonzero(r["corners"])
+    axes[1].plot(xs, ys, ls="none", marker="o", ms=2.2, mfc="none", mec=BLUE, mew=0.8)
+    for sp in axes[1].spines.values():
+        sp.set_visible(True)
+        sp.set_color("#d6d2ca")
+    axes[1].set_title(f"{len(xs)} đỉnh của R", fontsize=8.5, fontweight="normal", color=INK)
+    fig.tight_layout(w_pad=0.8)
+    save(fig, G, "cv-harris-map", peaks=int(len(xs)))
+
+
+@figure(G)
+def cv06_lowe_fig() -> None:
+    """Pairs kept and the share of correct ones as Lowe's ratio threshold moves, for SIFT and ORB."""
+    from . import BLUE, ORANGE
+
+    r = _cv06_run()
+    rhos = np.round(np.arange(0.40, 1.0001, 0.05), 2)
+    fig, axes = new(3.6, 4.2, nrows=2, ncols=1, sharex=True)
+    meta = {}
+    for key, color, marker, name in (("sift", BLUE, "o", "SIFT"), ("orb", ORANGE, "s", "ORB")):
+        knn = r["results"][key]["knn"]
+        kept, share = [], []
+        for rho in rhos:
+            oks = [ok for d1, d2, ok in knn if d1 < rho * d2]
+            kept.append(sum(oks))
+            share.append(100.0 * sum(oks) / len(oks) if oks else np.nan)
+        axes[0].plot(rhos, kept, color=color, marker=marker, ms=3.5, lw=1.3, label=name)
+        axes[1].plot(rhos, share, color=color, marker=marker, ms=3.5, lw=1.3, label=name)
+        meta[key] = {"rho": rhos.tolist(), "correct": kept, "share": [round(v, 1) for v in share]}
+    for ax in axes:
+        ax.axvline(0.75, color="#9a958c", lw=0.9, ls=":")
+    axes[0].set_ylabel("số cặp đúng")
+    axes[1].set_ylabel("tỷ lệ cặp đúng (%)")
+    axes[1].set_xlabel("ngưỡng Lowe ρ")
+    axes[0].legend(frameon=False, fontsize=8, loc="upper left")
+    fig.tight_layout(h_pad=0.8)
+    save(fig, G, "cv-lowe-ratio", **meta)

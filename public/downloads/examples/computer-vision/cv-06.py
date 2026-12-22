@@ -2,11 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import time
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import cv2
 import numpy as np
 
@@ -62,10 +57,11 @@ def inspect_image_and_tensor_conventions(bgr_img: np.ndarray) -> np.ndarray:
     tensor_nchw = np.transpose(rgb_img, (2, 0, 1))[np.newaxis, ...].astype(np.float32) / 255.0
 
     mean_diff = float(np.mean(np.abs(gray_from_bgr.astype(np.float32) - gray_wrong_rgb.astype(np.float32))))
-    print("=== 1. Quy ước kênh màu và Tensor ===")
-    print(f"BGR shape={bgr_img.shape}, dtype={bgr_img.dtype}, pixel[35,115] BGR={bgr_img[35, 115].tolist()} vs RGB={rgb_img[35, 115].tolist()}")
-    print(f"Sai khác trung bình khi nhầm COLOR_RGB2GRAY trên ảnh BGR: {mean_diff:.2f} mức xám")
-    print(f"Gray shape={gray_from_bgr.shape}, dtype={gray_from_bgr.dtype} | NCHW shape={tensor_nchw.shape}, dtype={tensor_nchw.dtype}")
+    print("=== 1. Kênh màu và tensor ===")
+    print(f"Pixel (35, 115): BGR {bgr_img[35, 115].tolist()}")
+    print(f"  RGB {rgb_img[35, 115].tolist()}")
+    print(f"Nhầm RGB2GRAY: lệch trung bình {mean_diff:.2f} mức")
+    print(f"Tensor {tensor_nchw.shape} {tensor_nchw.dtype}")
     return gray_from_bgr
 
 
@@ -90,7 +86,7 @@ def harris_center_response(patch_5x5: np.ndarray, k: float = 0.04) -> tuple[floa
     return round(sxx, 6), round(syy, 6), round(sxy, 6), round(response_r, 6)
 
 
-def run_harris_verification(gray_scene: np.ndarray) -> None:
+def run_harris_verification(gray_scene: np.ndarray) -> dict[str, np.ndarray]:
     """Kiểm chứng tính tay Harris 5x5 (góc vs cạnh vs nền phẳng) và chạy cv2.cornerHarris."""
     corner_5x5 = np.array(
         [
@@ -114,10 +110,11 @@ def run_harris_verification(gray_scene: np.ndarray) -> None:
     )
     flat_5x5 = np.zeros((5, 5), dtype=np.float64)
 
-    print("\n=== 2. Kiểm chứng Harris Corner trên ma trận 5x5 ===")
-    for name, patch in [("Góc vuông", corner_5x5), ("Cạnh dọc", edge_5x5), ("Vùng phẳng", flat_5x5)]:
+    print("\n=== 2. Harris trên ba ảnh 5x5, k = 0.04 ===")
+    print("  vùng   Sxx  Syy  Sxy  R")
+    for name, patch in [("góc", corner_5x5), ("cạnh", edge_5x5), ("phẳng", flat_5x5)]:
         sxx, syy, sxy, r_val = harris_center_response(patch, k=0.04)
-        print(f"{name:10s} -> Sxx={sxx:6.1f}, Syy={syy:6.1f}, Sxy={sxy:5.1f}, R={r_val:9.1f}")
+        print(f"  {name:<7}{sxx:<5.0f}{syy:<5.0f}{sxy:<5.0f}{r_val:.0f}")
 
     # OpenCV yêu cầu ảnh đầu vào kiểu float32 cho cornerHarris
     harris_map = cv2.cornerHarris(gray_scene.astype(np.float32), blockSize=2, ksize=3, k=0.04)
@@ -125,7 +122,8 @@ def run_harris_verification(gray_scene: np.ndarray) -> None:
     local_max = cv2.dilate(harris_map, np.ones((3, 3), dtype=np.uint8))
     corner_mask = (harris_map == local_max) & (harris_map > 0.02 * float(harris_map.max()))
     num_corners = int(np.sum(corner_mask))
-    print(f"OpenCV cornerHarris trên ảnh {gray_scene.shape}: max_R={float(harris_map.max()):.2e}, số đỉnh góc (>2% max)={num_corners}")
+    print(f"cornerHarris trên ảnh 160x160: {num_corners} đỉnh")
+    return {"harris": harris_map, "corners": corner_mask}
 
 
 # === SNIPPET: sift_orb_matching | Đối khớp SIFT (L2) và ORB (Hamming) với kiểm tra tỷ lệ Lowe ===
@@ -149,8 +147,7 @@ def evaluate_detector_matching(
     ratio_thresh: float = 0.75,
     inlier_px: float = 3.0,
 ) -> dict[str, object]:
-    """Chạy SIFT hoặc ORB, đối khớp BFMatcher knnMatch(k=2), lọc Lowe và đo tỷ lệ inlier."""
-    t0 = time.perf_counter()
+    """Chạy SIFT hoặc ORB, đối khớp BFMatcher knnMatch(k=2), lọc Lowe và đếm cặp đúng theo phép biến đổi đã biết."""
     if method == "sift":
         detector = cv2.SIFT_create(nfeatures=400)
         norm_type = cv2.NORM_L2
@@ -174,7 +171,8 @@ def evaluate_detector_matching(
             "good_matches": 0,
             "inliers": 0,
             "precision": 0.0,
-            "ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            "pairs": [],
+            "knn": [],
         }
 
     # crossCheck=False là bắt buộc khi dùng knnMatch(k=2) để áp dụng Lowe ratio test
@@ -189,15 +187,16 @@ def evaluate_detector_matching(
         if m1.distance < ratio_thresh * m2.distance:
             good_matches.append(m1)
 
-    inliers = 0
-    for m in good_matches:
+    def is_correct(m: cv2.DMatch) -> bool:
+        # Đúng nếu điểm ở ảnh B nằm trong inlier_px pixel quanh chỗ phép biến đổi thật đưa điểm ở ảnh A tới
         pt_a = np.array([kp_a[m.queryIdx].pt[0], kp_a[m.queryIdx].pt[1], 1.0], dtype=np.float64)
-        pred_b = m_gt @ pt_a
         pt_b = np.array(kp_b[m.trainIdx].pt, dtype=np.float64)
-        if float(np.linalg.norm(pred_b - pt_b)) <= inlier_px:
-            inliers += 1
+        return float(np.linalg.norm(m_gt @ pt_a - pt_b)) <= inlier_px
 
-    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    pairs = [(kp_a[m.queryIdx].pt, kp_b[m.trainIdx].pt, is_correct(m)) for m in good_matches]
+    inliers = sum(ok for _, _, ok in pairs)
+    # Mỗi cặp ứng viên: (khoảng cách gần nhất, khoảng cách thứ hai, cặp gần nhất có đúng không), để thử ngưỡng Lowe khác
+    knn = [(p[0].distance, p[1].distance, is_correct(p[0])) for p in knn_matches if len(p) == 2]
     precision = round(inliers / len(good_matches), 4) if good_matches else 0.0
     return {
         "method": method.upper(),
@@ -209,58 +208,89 @@ def evaluate_detector_matching(
         "good_matches": len(good_matches),
         "inliers": inliers,
         "precision": precision,
-        "ms": elapsed_ms,
+        "pairs": pairs,
+        "knn": knn,
     }
 
 
-def run_matching_comparison(bgr_scene: np.ndarray, gray_scene: np.ndarray) -> None:
-    """Kiểm chứng ví dụ Hamming + Lowe ratio test và so sánh SIFT vs ORB ở góc xoay 25 độ, tỷ lệ 0.9."""
-    # Khởi tạo trước bảng tra của SIFT/ORB để phép đo thời gian phản ánh đúng chi phí suy luận
-    _ = cv2.SIFT_create(nfeatures=50).detectAndCompute(gray_scene, None)
-    _ = cv2.ORB_create(nfeatures=50).detectAndCompute(gray_scene, None)
-
+def run_matching_comparison(bgr_scene: np.ndarray, gray_scene: np.ndarray) -> dict[str, dict[str, object]]:
+    """Tính tay Hamming và Lowe, so SIFT với ORB ở góc xoay 25 độ, tỷ lệ 0.9, rồi thử nhiều ngưỡng Lowe."""
     # Ví dụ tính tay Hamming trên 8-bit và kiểm tra tỷ lệ Lowe
     q_bits = np.array([1, 0, 1, 1, 0, 1, 0, 0], dtype=np.uint8)
     m1_bits = np.array([1, 0, 1, 1, 0, 0, 0, 0], dtype=np.uint8)
     m2_bits = np.array([0, 1, 1, 1, 0, 0, 1, 0], dtype=np.uint8)
     d1 = int(np.sum(q_bits ^ m1_bits))
     d2 = int(np.sum(q_bits ^ m2_bits))
-    print("\n=== 3. Đối khớp đặc trưng và kiểm tra tỷ lệ Lowe ===")
-    print(f"Ví dụ Hamming 8-bit: d1={d1}, d2={d2}, tỷ lệ d1/d2={d1 / d2:.2f} (< 0.75 -> {'Giữ' if d1 < 0.75 * d2 else 'Loại'})")
+    print("\n=== 3. Đối khớp và kiểm tra tỷ lệ Lowe ===")
+    print(f"Hamming: d1 = {d1}, d2 = {d2}, d1/d2 = {d1 / d2:.2f}")
+    print(f"  giữ theo ngưỡng 0.75: {d1 < 0.75 * d2}")
 
     bgr_target, m_gt = warp_with_known_transform(bgr_scene, angle_deg=25.0, scale=0.9)
     gray_target = cv2.cvtColor(bgr_target, cv2.COLOR_BGR2GRAY)
 
-    for method in ("sift", "orb"):
-        res = evaluate_detector_matching(gray_scene, gray_target, m_gt, method=method)
-        print(
-            f"{res['method']:4s} | kp=({res['kp_a']}, {res['kp_b']}) | desc={res['desc_shape']} {res['desc_dtype']:7s} "
-            f"| qua Lowe={res['good_matches']:3d}/{res['raw_matches']:3d} | inliers={res['inliers']:3d} "
-            f"(precision={res['precision']:.2%}) | {res['ms']:.2f} ms"
-        )
+    results = {m: evaluate_detector_matching(gray_scene, gray_target, m_gt, method=m) for m in ("sift", "orb")}
+    print("Xoay 25 độ, tỷ lệ 0.9, đổi độ sáng:")
+    print("  cách  điểm A  điểm B  mô tả")
+    for res in results.values():
+        d_shape, d_type = res["desc_shape"], res["desc_dtype"]
+        print(f"  {res['method']:<6}{res['kp_a']:<8}{res['kp_b']:<8}{d_shape[1]} {d_type}")
+    print("  cách  qua Lowe  đúng  tỷ lệ")
+    for res in results.values():
+        passed = f"{res['good_matches']}/{res['raw_matches']}"
+        print(f"  {res['method']:<6}{passed:<10}{res['inliers']:<6}{res['precision']:.0%}")
+
+    # Bàn cờ nằm ở hàng và cột 18 tới 77: mọi góc ở đó trông như nhau
+    on_board = [
+        sum(18 <= pa[0] < 78 and 18 <= pa[1] < 78 for pa, _, ok in res["pairs"] if not ok) for res in results.values()
+    ]
+    wrong = [res["good_matches"] - res["inliers"] for res in results.values()]
+    print("Cặp sai có điểm A trên bàn cờ:")
+    print(f"  SIFT {on_board[0]}/{wrong[0]}, ORB {on_board[1]}/{wrong[1]}")
+
+    print("Ngưỡng Lowe, giữ / đúng:")
+    print("  rho    SIFT       ORB")
+    for rho in (0.6, 0.75, 0.9, None):
+        cells = []
+        for res in results.values():
+            kept = [ok for d1_, d2_, ok in res["knn"] if rho is None or d1_ < rho * d2_]
+            cells.append(f"{len(kept)} / {sum(kept)}")
+        name = "không" if rho is None else f"{rho:.2f}"
+        print(f"  {name:<7}{cells[0]:<11}{cells[1]}")
+
+    # crossCheck=True chỉ dùng được với k=1: knnMatch(k=2) dừng bằng lỗi assertion
+    sift = cv2.SIFT_create(nfeatures=400)
+    _, desc_a = sift.detectAndCompute(gray_scene, None)
+    _, desc_b = sift.detectAndCompute(gray_target, None)
+    try:
+        cv2.BFMatcher(cv2.NORM_L2, crossCheck=True).knnMatch(desc_a, desc_b, k=2)
+        raised = False
+    except cv2.error:
+        raised = True
+    print(f"crossCheck=True với k=2 báo lỗi: {raised}")
+    return {"results": results, "target": bgr_target}
 
 
 # === SNIPPET: invariance_benchmark | So sánh độ bền xoay và thu phóng của SIFT và ORB ===
-def run_invariance_benchmark(bgr_scene: np.ndarray, gray_scene: np.ndarray) -> None:
-    """Khảo sát số cặp điểm khớp đúng (inliers) qua các góc xoay và tỷ lệ khác nhau."""
-    print("\n=== 4. Thử nghiệm độ bền qua biến đổi xoay và tỷ lệ ===")
-    configs = [
-        ("Xoay 0°, tỷ lệ 1.00", 0.0, 1.0),
-        ("Xoay 15°, tỷ lệ 0.90", 15.0, 0.90),
-        ("Xoay 35°, tỷ lệ 0.80", 35.0, 0.80),
-        ("Xoay 60°, tỷ lệ 0.65", 60.0, 0.65),
-    ]
-    for label, angle, scale in configs:
+def run_invariance_benchmark(bgr_scene: np.ndarray, gray_scene: np.ndarray) -> dict[str, list[int]]:
+    """Đếm cặp đúng sau lọc Lowe khi ảnh đích bị xoay và thu nhỏ dần."""
+    print("\n=== 4. Xoay và thu nhỏ dần, đúng / qua Lowe ===")
+    configs = [(0.0, 1.0), (15.0, 0.90), (35.0, 0.80), (60.0, 0.65)]
+    print("  xoay, tỷ lệ  SIFT     ORB")
+    correct: dict[str, list[int]] = {"sift": [], "orb": []}
+    for angle, scale in configs:
         bgr_t, m_gt = warp_with_known_transform(bgr_scene, angle_deg=angle, scale=scale)
         gray_t = cv2.cvtColor(bgr_t, cv2.COLOR_BGR2GRAY)
-        sift_res = evaluate_detector_matching(gray_scene, gray_t, m_gt, method="sift")
-        orb_res = evaluate_detector_matching(gray_scene, gray_t, m_gt, method="orb")
-        print(
-            f"{label:22s} | SIFT: {sift_res['inliers']:3d}/{sift_res['good_matches']:3d} ({sift_res['ms']:5.2f} ms) "
-            f"| ORB: {orb_res['inliers']:3d}/{orb_res['good_matches']:3d} ({orb_res['ms']:5.2f} ms)"
-        )
+        cells = []
+        for method in ("sift", "orb"):
+            res = evaluate_detector_matching(gray_scene, gray_t, m_gt, method=method)
+            correct[method].append(int(res["inliers"]))
+            cells.append(f"{res['inliers']}/{res['good_matches']}")
+        label = f"{angle:.0f}°, {scale:.2f}"
+        print(f"  {label:<13}{cells[0]:<9}{cells[1]}")
+    return correct
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     bgr_scene = create_textured_scene(size=160)
     gray_scene = inspect_image_and_tensor_conventions(bgr_scene)
