@@ -1226,3 +1226,90 @@ def da_regions_fig() -> None:
         if key == "lda":
             ax.legend(loc="lower left", fontsize=10, frameon=True, framealpha=0.9, edgecolor="none", markerscale=1.6)
         save(fig, G, f"da-regions-{key}", test_acc=accs[key], test_points=len(y_te))
+
+
+# ---------------------------------------------------------------- ml-12 AdaBoost
+
+ADA_X = np.array([[1.0, 3.0], [2.0, 4.0], [4.0, 2.0], [1.0, 1.0], [3.0, 4.0], [3.0, 1.0]])
+ADA_Y = np.array([1, 1, 1, -1, -1, -1])
+
+
+def _ada_panel(ax, regions, weights, wrong) -> None:
+    g1, g2 = np.meshgrid(np.linspace(0, 6.7, 300), np.linspace(0, 5, 300))
+    ax.contourf(g1, g2, regions(np.column_stack([g1.ravel(), g2.ravel()])).reshape(g1.shape),
+                levels=[-2, 0, 2], colors=[ORANGE_TINT, BLUE_TINT], alpha=0.75)
+    for lab, colour, marker, name in ((1, BLUE, "o", "nhãn +1"), (-1, ORANGE, "s", "nhãn −1")):
+        m = ADA_Y == lab
+        ax.scatter(ADA_X[m, 0], ADA_X[m, 1], s=900 * weights[m] + 30, color=colour, marker=marker, zorder=4,
+                   edgecolors="white", linewidths=0.8, label=name)
+    if wrong is not None and wrong.any():
+        ax.scatter(ADA_X[wrong, 0], ADA_X[wrong, 1], s=900 * weights[wrong] + 260, facecolors="none",
+                   edgecolors=INK, linewidths=1.6, zorder=5)
+    ax.set_xlim(0, 6.7)
+    ax.set_ylim(0, 5)
+    ax.set_xticks([1, 2, 3, 4])
+    ax.set_yticks([1, 2, 3, 4])
+    ax.tick_params(labelsize=14)
+    ax.set_aspect("equal")
+
+
+@figure(G)
+def ada_rounds_fig() -> None:
+    """Three rounds of the six-point hand example: the stump each round picks, the weights it sees, and the final vote."""
+    ns = example("ml-fundamentals", "ml-12")
+    ada = ns["AdaBoostBinaryScratch"](n_estimators=3, learning_rate=1.0).fit(ADA_X, ADA_Y)
+    out = recorded_stdout("ml-fundamentals", "ml-12")
+    for m, stump in enumerate(ada.estimators_):
+        line = f"x_{stump.feature_idx + 1} <= {stump.threshold:.1f} -> {stump.polarity:+d} | eps = {ada.estimator_errors_[m]:.4f}"
+        assert line in out, line
+    assert f"F(x) trên 6 mẫu (SAMME): {np.round(ada.decision_function(ADA_X), 4).tolist()}" in out
+    for m, stump in enumerate(ada.estimators_):
+        w = ada.weight_history_[m]
+        wrong = stump.predict(ADA_X) != ADA_Y
+        fig, ax = new(3.1, 2.75)
+        _ada_panel(ax, stump.predict, w, wrong)
+        if stump.feature_idx == 0:
+            ax.axvline(stump.threshold, color=INK, lw=1.6)
+        else:
+            ax.axhline(stump.threshold, color=INK, lw=1.6)
+        save(fig, G, f"ada-round-{m + 1}", rule=f"x{stump.feature_idx + 1} <= {stump.threshold} -> {stump.polarity:+d}",
+             weights=[round(float(v), 4) for v in w], eps=float(ada.estimator_errors_[m]), alpha=float(ada.estimator_weights_[m]))
+    fig, ax = new(3.1, 2.75)
+    _ada_panel(ax, lambda P: np.sign(ada.decision_function(P) + 1e-12), np.full(6, 1 / 6), None)
+    leg = ax.legend(loc="upper right", fontsize=11, frameon=True, framealpha=0.95, edgecolor="none", markerscale=0.55,
+                    handletextpad=0.3, borderpad=0.3, labelspacing=0.3)
+    save(fig, G, "ada-round-sum", F=[round(float(v), 4) for v in ada.decision_function(ADA_X)])
+
+
+@figure(G)
+def ada_moons_fig() -> None:
+    """One stump against 50 boosted stumps on the example's two moons, test points only."""
+    from sklearn.datasets import make_moons
+    from sklearn.ensemble import AdaBoostClassifier
+    from sklearn.metrics import accuracy_score
+    from sklearn.model_selection import train_test_split
+    from sklearn.tree import DecisionTreeClassifier
+    X, y = make_moons(n_samples=300, noise=0.22, random_state=42)
+    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, stratify=y, random_state=42)
+    models = {
+        "stump": DecisionTreeClassifier(max_depth=1, random_state=42).fit(X_tr, y_tr),
+        "ada50": AdaBoostClassifier(estimator=DecisionTreeClassifier(max_depth=1, random_state=42), n_estimators=50,
+                                    learning_rate=1.0, random_state=42).fit(X_tr, y_tr),
+    }
+    out = recorded_stdout("ml-fundamentals", "ml-12")
+    accs = {k: round(float(accuracy_score(y_te, m.predict(X_te))), 4) for k, m in models.items()}
+    assert f"1 Decision Stump đơn lẻ Test Acc: {accs['stump']}" in out and f"50: {accs['ada50']}" in out
+    g1, g2 = np.meshgrid(np.linspace(-1.6, 2.6, 400), np.linspace(-1.2, 1.7, 400))
+    grid = np.column_stack([g1.ravel(), g2.ravel()])
+    for key, m in models.items():
+        p = m.predict(grid).reshape(g1.shape)
+        fig, ax = new(3.2, 2.6)
+        ax.contourf(g1, g2, p, levels=[-0.5, 0.5, 1.5], colors=[BLUE_TINT, ORANGE_TINT], alpha=0.8)
+        for k, colour, marker, name in ((0, BLUE, "o", "lớp 0"), (1, ORANGE, "s", "lớp 1")):
+            mk = y_te == k
+            ax.scatter(X_te[mk, 0], X_te[mk, 1], s=16, color=colour, marker=marker, lw=0, label=name)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        if key == "stump":
+            ax.legend(loc="lower left", fontsize=12, frameon=True, framealpha=0.9, edgecolor="none", markerscale=1.6)
+        save(fig, G, f"ada-moons-{key}", test_acc=accs[key], test_points=len(y_te))
