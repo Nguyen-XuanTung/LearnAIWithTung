@@ -13,7 +13,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Data Science | 8 | 0 | 0 | 8 |
 | ML cơ bản | 14 | 14 | 0 | 0 |
 | Đánh giá mô hình | 3 | 3 | 0 | 0 |
-| ML nâng cao | 5 | 1 | 0 | 4 |
+| ML nâng cao | 5 | 2 | 0 | 3 |
 | Unsupervised | 5 | 5 | 0 | 0 |
 | Time Series & FinML | 4 | 0 | 0 | 4 |
 | Xử lý ảnh | 52 | 0 | 52 | 0 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 35 | 52 | 144 |
+| Tổng | 231 | 36 | 52 | 143 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -97,10 +97,10 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
 | ml-14 | Các thư viện boosting cho bảng dữ liệu và khi nào chọn cái nào | lecture, 640 âm tiết đọc chính (4 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 2074 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | gbdt-tight, gbdt-loose, gbdt-libs (scripts/figlib/ml.py) | Hai hình đầu: đường kiểm định chạm đáy ở 59 cây rồi đi lên; nới tham số thì đường học về 0 và đường kiểm định tăng mãi | Đã sửa. Trước: classic: lý thuyết dày, bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời, chỉ có sơ đồ SVG. Đã làm: mở bằng LightGBM quá khớp (log loss học 0,0001, test 1,10) so với dừng sớm ở 59 cây, hai đường log loss thật theo số cây; tính tay gradient, hessian, lợi ích nhát cắt và giá trị lá trên bốn khách; so sánh ROC-AUC bốn thư viện; tự kiểm tra log loss của đoán tỉ lệ chung (0,58); cột phân loại, dữ liệu thiếu và tham số kìm quá khớp vào Đào sâu | Bảng bốn thư viện có cột thời gian nên không chép vào khối output, chỉ dùng số trong hình; datasets/telecom_churn.csv chưa có ghi chú nguồn |
-| mla-02 | Gộp nhiều mô hình: bagging, boosting, stacking | classic, 1977 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ ba cách gộp; lỗi từng mô hình so với mô hình gộp |  | Chưa sửa |  |
-| ml-19 | Tìm siêu tham số có hệ thống thay vì đoán tay | classic, 1834 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Lưới tìm kiếm so với tìm ngẫu nhiên trên cùng không gian; đường điểm tốt nhất theo số lần thử |  | Chưa sửa |  |
-| mla-04 | Giải thích mô hình: đặc trưng nào quan trọng, xác suất có đáng tin | classic, 1948 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Biểu đồ permutation importance; đường calibration trước và sau hiệu chỉnh |  | Chưa sửa |  |
-| ml-20 | Dữ liệu mất cân bằng: accuracy đánh lừa, cần recall, PR và ngưỡng | classic, 1892 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ma trận nhầm lẫn của mô hình luôn đoán lớp đông; đường precision recall theo ngưỡng |  | Chưa sửa |  |
+| mla-02 | Gộp nhiều mô hình: bagging, boosting, stacking | lecture, 777 âm tiết đọc chính (4 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1977 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | ens-compare, ens-agree (scripts/figlib/ml.py; số đếm lỗi chung, stacking rò rỉ và blending ghi trong figures.json) | Hình hai: điểm bám đường chéo nên kết hợp không cứu được; bảng đếm cho thấy 24 khách cả ba cùng sai | Đã sửa. Trước: classic 2.401 từ: bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời và khẳng định bỏ phiếu 1:1:2 vượt mọi mô hình đơn (chênh 0,0004 AUC); liên kết file:/// chứa đường dẫn máy riêng. Đã làm: mở bằng kết quả thật: ba mô hình khác họ, gộp lại chỉ đúng thêm một khách trên 160; hình ROC-AUC bảy cách và hình tương quan dự đoán 0,87; đếm tay số mô hình sai trên từng khách (120/10/6/24), bỏ phiếu sửa 5 làm hỏng 4 so với LightGBM; công thức đa số khi sai độc lập (0,896); bỏ phiếu cứng và mềm tính tay; tự kiểm tra 5 mô hình 70% (0,837), trọng số 1:1:2 lật kết luận, stacking không OOF tin mô hình thuộc bài; Đào sâu: Jensen kiểm trên log loss thật, đọc trọng số tầng hai, F1 sập của blending do điều chuẩn trên 160 khách (C=1 thì 27 khách vượt 0,5), StackingClassifier bên dưới | Số của stacking rò rỉ, đếm lỗi chung và blending với C=1 không có trong stdout của ví dụ: chúng do scripts/figlib/ml.py tính lại và ghi trong figures.json; datasets/telecom_churn.csv chưa có ghi chú nguồn |
+| ml-19 | Tìm siêu tham số có hệ thống thay vì đoán tay | classic, 1821 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Lưới tìm kiếm so với tìm ngẫu nhiên trên cùng không gian; đường điểm tốt nhất theo số lần thử |  | Chưa sửa |  |
+| mla-04 | Giải thích mô hình: đặc trưng nào quan trọng, xác suất có đáng tin | classic, 1935 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Biểu đồ permutation importance; đường calibration trước và sau hiệu chỉnh |  | Chưa sửa |  |
+| ml-20 | Dữ liệu mất cân bằng: accuracy đánh lừa, cần recall, PR và ngưỡng | classic, 1879 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ma trận nhầm lẫn của mô hình luôn đoán lớp đông; đường precision recall theo ngưỡng |  | Chưa sửa |  |
 
 ## Unsupervised (`unsupervised`)
 
@@ -116,10 +116,10 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| ts-01 | Đặc trưng trễ và trung bình trượt; kiểm định chuỗi thời gian không xáo trộn | classic, 1517 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Chuỗi thời gian với cột lag; sơ đồ walk-forward split |  | Chưa sửa |  |
-| ts-02 | ARIMA, làm trơn hàm mũ và mô hình cây cho dự báo | classic, 1760 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Dự báo của từng mô hình trên cùng chuỗi, có khoảng tin cậy |  | Chưa sửa |  |
-| ts-03 | Biến động thay đổi theo thời gian; GARCH và HMM nhận ra trạng thái | classic, 1797 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Lợi suất với biến động GARCH; chuỗi tô màu theo trạng thái HMM |  | Chưa sửa |  |
-| ts-04 | Backtest đi tiến theo thời gian; tránh nhìn trộm tương lai | classic, 2031 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ walk-forward; đường lợi nhuận có và không có look-ahead bias |  | Chưa sửa |  |
+| ts-01 | Đặc trưng trễ và trung bình trượt; kiểm định chuỗi thời gian không xáo trộn | classic, 1503 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Chuỗi thời gian với cột lag; sơ đồ walk-forward split |  | Chưa sửa |  |
+| ts-02 | ARIMA, làm trơn hàm mũ và mô hình cây cho dự báo | classic, 1746 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Dự báo của từng mô hình trên cùng chuỗi, có khoảng tin cậy |  | Chưa sửa |  |
+| ts-03 | Biến động thay đổi theo thời gian; GARCH và HMM nhận ra trạng thái | classic, 1783 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Lợi suất với biến động GARCH; chuỗi tô màu theo trạng thái HMM |  | Chưa sửa |  |
+| ts-04 | Backtest đi tiến theo thời gian; tránh nhìn trộm tương lai | classic, 2017 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ walk-forward; đường lợi nhuận có và không có look-ahead bias |  | Chưa sửa |  |
 
 ## Xử lý ảnh (`image-processing`)
 
@@ -207,51 +207,51 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| cv-01 | Ảnh số là mảng số; OpenCV và PyTorch xếp kênh khác nhau | classic, 1662 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Một vùng ảnh phóng to với giá trị điểm; ba kênh màu; HWC so với CHW |  | Chưa sửa |  |
-| cv-08 | Phân loại ảnh: cả ảnh nhận một nhãn với xác suất | classic, 1762 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ảnh mẫu với xác suất top 5; ma trận nhầm lẫn |  | Chưa sửa |  |
-| cv-09 | Chọn backbone theo độ chính xác, tốc độ và kích thước | classic, 1796 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Biểu đồ số tham số và độ chính xác của các backbone theo nguồn chính thức |  | Chưa sửa |  |
-| cv-10 | Transfer learning giữ phần đã học, chỉ huấn luyện phần cuối | classic, 1779 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ lớp bị khóa và lớp được huấn luyện; đường học có và không có pretrained |  | Chưa sửa |  |
-| cv-11 | Augmentation tạo biến thể ảnh; nhãn phải biến đổi theo | classic, 1576 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Cùng ảnh qua các phép biến đổi thật; bounding box đi theo ảnh lật |  | Chưa sửa |  |
-| cv-12 | IoU đo độ chồng hai hộp; NMS bỏ hộp trùng; mAP tổng hợp | classic, 1633 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Hai hộp với vùng giao và hợp có số; NMS trước và sau |  | Chưa sửa |  |
-| cv-13 | Các họ mô hình phát hiện vật thể: hai bước, một bước, transformer | classic, 1733 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ ba họ; cùng ảnh với các hộp dự đoán |  | Chưa sửa |  |
-| cv-14 | Phân đoạn ngữ nghĩa gán nhãn từng điểm; phân đoạn đối tượng tách từng vật | classic, 1659 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Cùng một cảnh với mask ngữ nghĩa và mask từng đối tượng |  | Chưa sửa |  |
-| cv-15 | ViT cắt ảnh thành mảnh rồi xử lý như chuỗi token | classic, 1635 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ảnh cắt thành lưới 16 mảnh; sơ đồ mảnh thành token |  | Chưa sửa |  |
-| cv-17 | OCR đọc chữ trong ảnh; embedding ảnh để tìm ảnh giống | classic, 2001 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Vùng chữ có hộp và kết quả nhận dạng; ảnh truy vấn và ảnh gần nhất |  | Chưa sửa |  |
-| cv-16 | Một dự án CV từ dữ liệu tới đánh giá | classic, 1737 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ quy trình; ma trận nhầm lẫn và ảnh đoán sai |  | Chưa sửa |  |
-| cv-02 | HSV tách màu khỏi độ sáng; affine dời, xoay, co giãn ảnh | classic, 1995 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Cùng ảnh ở RGB và HSV; lưới điểm trước và sau affine |  | Chưa sửa |  |
-| cv-03 | Lọc ảnh bằng cửa sổ trượt | classic, 1972 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ảnh gốc và sau ba bộ lọc; liên kết bài Xử lý ảnh |  | Chưa sửa |  |
-| cv-04 | Tìm cạnh bằng đạo hàm ảnh: Sobel, Canny | classic, 1968 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ảnh gốc, độ lớn Sobel, Canny; liên kết bài Xử lý ảnh |  | Chưa sửa |  |
-| cv-05 | Otsu chọn ngưỡng tự động; hình thái học sửa mask | classic, 2030 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Histogram với ngưỡng Otsu; mask trước và sau đóng mở |  | Chưa sửa |  |
-| cv-06 | Điểm đặc trưng giúp ghép hai ảnh | classic, 1940 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Điểm Harris trên ảnh; ghép ORB giữa hai ảnh |  | Chưa sửa |  |
-| cv-07 | Homography ánh xạ mặt phẳng giữa hai góc nhìn | classic, 1894 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bốn cặp điểm và ảnh sau khi nắn phẳng |  | Chưa sửa |  |
+| cv-01 | Ảnh số là mảng số; OpenCV và PyTorch xếp kênh khác nhau | classic, 1648 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Một vùng ảnh phóng to với giá trị điểm; ba kênh màu; HWC so với CHW |  | Chưa sửa |  |
+| cv-08 | Phân loại ảnh: cả ảnh nhận một nhãn với xác suất | classic, 1748 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ảnh mẫu với xác suất top 5; ma trận nhầm lẫn |  | Chưa sửa |  |
+| cv-09 | Chọn backbone theo độ chính xác, tốc độ và kích thước | classic, 1782 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Biểu đồ số tham số và độ chính xác của các backbone theo nguồn chính thức |  | Chưa sửa |  |
+| cv-10 | Transfer learning giữ phần đã học, chỉ huấn luyện phần cuối | classic, 1765 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ lớp bị khóa và lớp được huấn luyện; đường học có và không có pretrained |  | Chưa sửa |  |
+| cv-11 | Augmentation tạo biến thể ảnh; nhãn phải biến đổi theo | classic, 1562 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Cùng ảnh qua các phép biến đổi thật; bounding box đi theo ảnh lật |  | Chưa sửa |  |
+| cv-12 | IoU đo độ chồng hai hộp; NMS bỏ hộp trùng; mAP tổng hợp | classic, 1619 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Hai hộp với vùng giao và hợp có số; NMS trước và sau |  | Chưa sửa |  |
+| cv-13 | Các họ mô hình phát hiện vật thể: hai bước, một bước, transformer | classic, 1719 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ ba họ; cùng ảnh với các hộp dự đoán |  | Chưa sửa |  |
+| cv-14 | Phân đoạn ngữ nghĩa gán nhãn từng điểm; phân đoạn đối tượng tách từng vật | classic, 1645 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Cùng một cảnh với mask ngữ nghĩa và mask từng đối tượng |  | Chưa sửa |  |
+| cv-15 | ViT cắt ảnh thành mảnh rồi xử lý như chuỗi token | classic, 1621 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ảnh cắt thành lưới 16 mảnh; sơ đồ mảnh thành token |  | Chưa sửa |  |
+| cv-17 | OCR đọc chữ trong ảnh; embedding ảnh để tìm ảnh giống | classic, 1987 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Vùng chữ có hộp và kết quả nhận dạng; ảnh truy vấn và ảnh gần nhất |  | Chưa sửa |  |
+| cv-16 | Một dự án CV từ dữ liệu tới đánh giá | classic, 1723 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ quy trình; ma trận nhầm lẫn và ảnh đoán sai |  | Chưa sửa |  |
+| cv-02 | HSV tách màu khỏi độ sáng; affine dời, xoay, co giãn ảnh | classic, 1981 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Cùng ảnh ở RGB và HSV; lưới điểm trước và sau affine |  | Chưa sửa |  |
+| cv-03 | Lọc ảnh bằng cửa sổ trượt | classic, 1958 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ảnh gốc và sau ba bộ lọc; liên kết bài Xử lý ảnh |  | Chưa sửa |  |
+| cv-04 | Tìm cạnh bằng đạo hàm ảnh: Sobel, Canny | classic, 1954 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ảnh gốc, độ lớn Sobel, Canny; liên kết bài Xử lý ảnh |  | Chưa sửa |  |
+| cv-05 | Otsu chọn ngưỡng tự động; hình thái học sửa mask | classic, 2016 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Histogram với ngưỡng Otsu; mask trước và sau đóng mở |  | Chưa sửa |  |
+| cv-06 | Điểm đặc trưng giúp ghép hai ảnh | classic, 1926 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Điểm Harris trên ảnh; ghép ORB giữa hai ảnh |  | Chưa sửa |  |
+| cv-07 | Homography ánh xạ mặt phẳng giữa hai góc nhìn | classic, 1880 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bốn cặp điểm và ảnh sau khi nắn phẳng |  | Chưa sửa |  |
 
 ## NLP (`nlp`)
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| nlp-01 | Tiền xử lý đưa văn bản về dạng thống nhất; không phải pipeline nào cũng bỏ stopword | classic, 1451 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Một câu tiếng Việt qua từng bước tiền xử lý |  | Chưa sửa |  |
-| nlp-02 | Bag of words đếm từ; TF-IDF giảm trọng số từ có ở mọi văn bản | classic, 1389 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bảng đếm từ của hai câu; bảng TF-IDF tính tay |  | Chưa sửa |  |
-| nlp-03 | Phân loại văn bản: đặc trưng TF-IDF hay mô hình pretrained | classic, 1508 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Từ có trọng số lớn nhất của mỗi lớp; điểm hai cách trên cùng tập |  | Chưa sửa |  |
-| nlp-05 | Embedding đặt câu cùng nghĩa gần nhau; đo bằng cosine | classic, 1259 âm tiết đọc chính (6 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ma trận cosine giữa vài câu; chiếu 2D có ghi rõ là chiếu |  | Chưa sửa |  |
-| nlp-06 | NER gán nhãn thực thể cho từng token | classic, 1425 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Câu có tô màu thực thể; nhãn BIO từng token |  | Chưa sửa |  |
-| nlp-09 | BPE ghép dần cặp ký tự hay gặp thành token | classic, 1332 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Các lượt ghép BPE trên một kho chữ nhỏ; cùng câu qua hai tokenizer |  | Chưa sửa |  |
-| nlp-10 | BERT đọc hai chiều, được fine-tune cho từng bài toán | classic, 1462 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ token vào BERT và đầu ra phân loại; mask từ |  | Chưa sửa |  |
-| nlp-11 | Sentence embedding để tìm kiếm ngữ nghĩa | classic, 1402 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Truy vấn và các câu xếp hạng theo cosine |  | Chưa sửa |  |
-| nlp-12 | Một dự án NLP tiếng Việt hoàn chỉnh | classic, 1612 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ quy trình; ma trận nhầm lẫn và câu đoán sai |  | Chưa sửa |  |
-| nlp-04 | Mô hình n-gram đoán từ theo vài từ trước; perplexity đo độ bất ngờ | classic, 1579 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bảng đếm bigram; xác suất câu tính tay |  | Chưa sửa |  |
-| nlp-07 | Seq2seq nén câu nguồn thành vector rồi giải mã | classic, 1449 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ encoder decoder với nút cổ chai |  | Chưa sửa |  |
-| nlp-08 | Attention cho decoder nhìn lại từng từ nguồn | classic, 1445 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bản đồ căn chỉnh attention giữa hai câu |  | Chưa sửa |  |
+| nlp-01 | Tiền xử lý đưa văn bản về dạng thống nhất; không phải pipeline nào cũng bỏ stopword | classic, 1445 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Một câu tiếng Việt qua từng bước tiền xử lý |  | Chưa sửa |  |
+| nlp-02 | Bag of words đếm từ; TF-IDF giảm trọng số từ có ở mọi văn bản | classic, 1383 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bảng đếm từ của hai câu; bảng TF-IDF tính tay |  | Chưa sửa |  |
+| nlp-03 | Phân loại văn bản: đặc trưng TF-IDF hay mô hình pretrained | classic, 1502 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Từ có trọng số lớn nhất của mỗi lớp; điểm hai cách trên cùng tập |  | Chưa sửa |  |
+| nlp-05 | Embedding đặt câu cùng nghĩa gần nhau; đo bằng cosine | classic, 1253 âm tiết đọc chính (6 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ma trận cosine giữa vài câu; chiếu 2D có ghi rõ là chiếu |  | Chưa sửa |  |
+| nlp-06 | NER gán nhãn thực thể cho từng token | classic, 1419 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Câu có tô màu thực thể; nhãn BIO từng token |  | Chưa sửa |  |
+| nlp-09 | BPE ghép dần cặp ký tự hay gặp thành token | classic, 1326 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Các lượt ghép BPE trên một kho chữ nhỏ; cùng câu qua hai tokenizer |  | Chưa sửa |  |
+| nlp-10 | BERT đọc hai chiều, được fine-tune cho từng bài toán | classic, 1456 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ token vào BERT và đầu ra phân loại; mask từ |  | Chưa sửa |  |
+| nlp-11 | Sentence embedding để tìm kiếm ngữ nghĩa | classic, 1396 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Truy vấn và các câu xếp hạng theo cosine |  | Chưa sửa |  |
+| nlp-12 | Một dự án NLP tiếng Việt hoàn chỉnh | classic, 1606 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ quy trình; ma trận nhầm lẫn và câu đoán sai |  | Chưa sửa |  |
+| nlp-04 | Mô hình n-gram đoán từ theo vài từ trước; perplexity đo độ bất ngờ | classic, 1573 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bảng đếm bigram; xác suất câu tính tay |  | Chưa sửa |  |
+| nlp-07 | Seq2seq nén câu nguồn thành vector rồi giải mã | classic, 1443 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ encoder decoder với nút cổ chai |  | Chưa sửa |  |
+| nlp-08 | Attention cho decoder nhìn lại từng từ nguồn | classic, 1439 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bản đồ căn chỉnh attention giữa hai câu |  | Chưa sửa |  |
 
 ## GenAI & LLM (`genai-llm`)
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| gen-01 | Prompt rõ ràng, đầu ra có cấu trúc, chọn mô hình theo việc | classic, 784 âm tiết đọc chính (4 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Prompt mơ hồ và prompt rõ cạnh nhau; JSON theo schema |  | Chưa sửa |  |
-| gen-02 | Embedding và chia đoạn để tìm kiếm vector với FAISS | classic, 1492 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Tài liệu cắt thành đoạn; truy vấn và đoạn gần nhất |  | Chưa sửa |  |
-| gen-03 | RAG đầy đủ: đánh giá truy xuất, xếp hạng lại, giảm bịa | classic, 1525 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ RAG có bước rerank; recall theo k |  | Chưa sửa |  |
-| gen-04 | Code của tool calling và vòng lặp agent | classic, 1418 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ tuần tự gọi công cụ; liên kết bài lộ trình chính |  | Chưa sửa |  |
-| gen-05 | Đánh giá LLM, guardrail và chặn prompt injection | classic, 1537 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ lớp kiểm tra vào và ra; bảng ca kiểm thử |  | Chưa sửa |  |
-| gen-06 | Fine-tuning và LoRA: học thêm ít tham số | classic, 1665 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ma trận trọng số đóng băng cộng tích hai ma trận nhỏ; số tham số so sánh |  | Chưa sửa |  |
+| gen-01 | Prompt rõ ràng, đầu ra có cấu trúc, chọn mô hình theo việc | classic, 777 âm tiết đọc chính (4 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Prompt mơ hồ và prompt rõ cạnh nhau; JSON theo schema |  | Chưa sửa |  |
+| gen-02 | Embedding và chia đoạn để tìm kiếm vector với FAISS | classic, 1485 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Tài liệu cắt thành đoạn; truy vấn và đoạn gần nhất |  | Chưa sửa |  |
+| gen-03 | RAG đầy đủ: đánh giá truy xuất, xếp hạng lại, giảm bịa | classic, 1518 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ RAG có bước rerank; recall theo k |  | Chưa sửa |  |
+| gen-04 | Code của tool calling và vòng lặp agent | classic, 1411 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ tuần tự gọi công cụ; liên kết bài lộ trình chính |  | Chưa sửa |  |
+| gen-05 | Đánh giá LLM, guardrail và chặn prompt injection | classic, 1530 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ lớp kiểm tra vào và ra; bảng ca kiểm thử |  | Chưa sửa |  |
+| gen-06 | Fine-tuning và LoRA: học thêm ít tham số | classic, 1658 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ma trận trọng số đóng băng cộng tích hai ma trận nhỏ; số tham số so sánh |  | Chưa sửa |  |
 
 ## LLM (`llm`)
 

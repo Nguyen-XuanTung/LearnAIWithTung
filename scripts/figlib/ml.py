@@ -2298,3 +2298,117 @@ def gbdt_libs_fig() -> None:
     ax.set_xlabel("ROC-AUC trên tập test (0,5 là đoán bừa)", fontsize=11)
     ax.tick_params(axis="x", labelsize=10.5)
     save(fig, G, "gbdt-libs", auc=[float(v) for v in bench["test_roc_auc"]], trees=[int(t) for t in bench["best_trees"]])
+
+
+# ---------------------------------------------------------------- mla-02 ensembles
+
+def _mla02_singles():
+    ns = example("ml-advanced", "mla-02")
+    _, X_dev, X_te, y_dev, y_te = ns["load_churn_data"]()
+    probs = {}
+    for name, pipe in ns["build_base_pipelines"]():
+        probs[name] = pipe.fit(X_dev, y_dev).predict_proba(X_te)[:, 1]
+    return ns, X_dev, X_te, y_dev, y_te, probs
+
+
+@figure(G)
+def ens_compare_fig() -> None:
+    """Test ROC-AUC of the three single models and four ensembles of mla-02, all recomputed and checked against stdout."""
+    ns, X_dev, X_te, y_dev, y_te, probs = _mla02_singles()
+    out = recorded_stdout("ml-advanced", "mla-02")
+    rows = [ns["evaluate_prob_predictions"](f"Single: {n}", y_te, p) for n, p in probs.items()]
+    _, soft = ns["run_voting_ensembles"](X_dev, y_dev, X_te, y_te)
+    stack, _ = ns["run_stacking_oof"](X_dev, y_dev, X_te, y_te)
+    blend, _ = ns["run_blending_holdout"](X_dev, y_dev, X_te, y_te)
+    rows += [*soft, stack, blend]
+    for r in rows:
+        line = next(l for l in out.splitlines() if l.strip().startswith(r["model"]))
+        assert line.split()[-5:] == [f"{r[k]:.4f}" for k in ("roc_auc", "pr_auc", "logloss", "f1", "acc")], line
+    labels = {"Single: logreg": "hồi quy logistic", "Single: rf": "rừng ngẫu nhiên", "Single: lgbm": "LightGBM",
+              "Voting (soft equal)": "bỏ phiếu mềm, đều", "Voting (soft [1,1,2])": "bỏ phiếu mềm, 1:1:2",
+              "StackingClassifier (OOF 5-fold)": "stacking (OOF)", "Blending (75/25 holdout)": "blending (holdout)"}
+    y = np.arange(len(rows))[::-1]
+    fig, ax = new(3.8, 3.3)
+    for yi, r in zip(y, rows):
+        single = r["model"].startswith("Single")
+        ax.barh(yi, r["roc_auc"] - 0.5, left=0.5, height=0.62, color=BLUE if single else ORANGE,
+                hatch=None if single else "//", edgecolor="white")
+        ax.text(r["roc_auc"] + 0.006, yi, vn(r["roc_auc"], 3), va="center", fontsize=12)
+    ax.set_yticks(y, [labels[r["model"]] for r in rows], fontsize=12)
+    ax.set_xlim(0.5, 1.0)
+    ax.set_xticks([0.5, 0.6, 0.7, 0.8, 0.9, 1.0], ["0,5", "0,6", "0,7", "0,8", "0,9", "1"])
+    ax.set_xlabel("ROC-AUC trên 160 khách của tập test", fontsize=12)
+    ax.tick_params(axis="x", labelsize=11.5)
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(color=BLUE, label="mô hình đơn"), Patch(facecolor=ORANGE, hatch="//", edgecolor="white",
+                                                                      label="kết hợp")],
+              loc="upper center", bbox_to_anchor=(0.3, -0.2), ncol=2, fontsize=12, frameon=False)
+    save(fig, G, "ens-compare", auc={labels[r["model"]]: r["roc_auc"] for r in rows})
+
+
+@figure(G)
+def ens_agree_fig() -> None:
+    """Predicted churn probability of logistic regression against LightGBM for each test customer."""
+    ns, X_dev, X_te, y_dev, y_te, probs = _mla02_singles()
+    corr = float(np.corrcoef(probs["logreg"], probs["lgbm"])[0, 1])
+    out = recorded_stdout("ml-advanced", "mla-02")
+    assert f"logreg  1.0000  0.9468  {corr:.4f}" in out, corr
+    yv = y_te.to_numpy()
+    # How many of the three models are wrong on each test customer at threshold 0.5 (quoted in the lesson).
+    wrong = sum(((p >= 0.5).astype(int) != yv).astype(int) for p in probs.values())
+    dist = np.bincount(wrong, minlength=4).tolist()
+    assert f"Accuracy = {(wrong <= 1).mean():.4f}" in out
+    lgbm_ok = (probs["lgbm"] >= 0.5).astype(int) == yv
+    vote_vs_lgbm = {"fixed": int(((wrong == 1) & ~lgbm_ok).sum()), "broken": int(((wrong == 2) & lgbm_ok).sum())}
+    # Blending flags few customers at 0.5: replay run_blending_holdout and tie it to the recorded F1.
+    from sklearn.metrics import f1_score
+    from sklearn.model_selection import train_test_split
+    X_tr, X_val, y_tr, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)
+    zv, zt = [], []
+    for _, pipe in ns["build_base_pipelines"]():
+        pipe.fit(X_tr, y_tr)
+        zv.append(pipe.predict_proba(X_val)[:, 1])
+        zt.append(pipe.predict_proba(X_te)[:, 1])
+    from sklearn.linear_model import LogisticRegression as _LR
+    blend_p = _LR(max_iter=1000, C=0.2, random_state=42).fit(np.column_stack(zv), y_val).predict_proba(np.column_stack(zt))[:, 1]
+    blend_f1 = f1_score(yv, (blend_p >= 0.5).astype(int))
+    assert any(l.strip().startswith("Blending") and f"{blend_f1:.4f}" in l for l in out.splitlines()), blend_f1
+    loose_p = _LR(max_iter=1000, C=1.0, random_state=42).fit(np.column_stack(zv), y_val).predict_proba(np.column_stack(zt))[:, 1]
+    blend = {"flagged_at_0_5": int((blend_p >= 0.5).sum()), "max_prob": round(float(blend_p.max()), 3),
+             "flagged_at_0_5_with_C_1": int((loose_p >= 0.5).sum()),
+             "lgbm_flagged_at_0_5": int((probs["lgbm"] >= 0.5).sum()), "churners": int(yv.sum())}
+    # Leaky stacking: meta-learner fitted on in-sample predictions of models refitted on all of Dev.
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import log_loss, roc_auc_score
+    names, ins = [], []
+    for name, pipe in ns["build_base_pipelines"]():
+        names.append(name)
+        ins.append(pipe.fit(X_dev, y_dev).predict_proba(X_dev)[:, 1])
+    meta = LogisticRegression(max_iter=1000, C=0.2, random_state=42).fit(np.column_stack(ins), y_dev)
+    leak_p = meta.predict_proba(np.column_stack([probs[n] for n in names]))[:, 1]
+    leak = {"in_sample_auc": {n: round(float(roc_auc_score(y_dev, z)), 4) for n, z in zip(names, ins)},
+            "coef": {n: round(float(c), 3) for n, c in zip(names, meta.coef_[0])},
+            "test_auc": round(float(roc_auc_score(y_te, leak_p)), 4)}
+    avg_ll = round(float(log_loss(y_te, np.mean([probs[n] for n in names], axis=0))), 4)
+    mean_ll = round(float(np.mean([log_loss(y_te, probs[n]) for n in names])), 4)
+    fig, ax = new(3.2, 3.45)
+    ax.plot([0, 1], [0, 1], color=GRID, lw=1.2, zorder=0)
+    ax.scatter(probs["logreg"][yv == 0], probs["lgbm"][yv == 0], s=16, color=BLUE, alpha=0.65, lw=0,
+               label=f"ở lại ({int((yv == 0).sum())})")
+    ax.scatter(probs["logreg"][yv == 1], probs["lgbm"][yv == 1], s=24, color=ORANGE, marker="s", alpha=0.8, lw=0,
+               label=f"rời đi ({int((yv == 1).sum())})")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.set_aspect("equal")
+    ticks = [0, 0.5, 1]
+    ax.set_xticks(ticks, ["0", "0,5", "1"])
+    ax.set_yticks(ticks, ["0", "0,5", "1"])
+    ax.set_xlabel("xác suất theo hồi quy logistic", fontsize=11)
+    ax.set_ylabel("xác suất theo LightGBM", fontsize=11)
+    ax.tick_params(labelsize=10.5)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, fontsize=10.5, frameon=False,
+              handletextpad=0.2, columnspacing=1.0)
+    save(fig, G, "ens-agree", corr=round(corr, 4), wrong_models_count=dist, vote_vs_lgbm=vote_vs_lgbm,
+         blending=blend, leaky_stacking=leak,
+         logloss_of_average=avg_ll, mean_single_logloss=mean_ll,
+         test_prob_max={n: round(float(probs[n].max()), 3) for n in names})
