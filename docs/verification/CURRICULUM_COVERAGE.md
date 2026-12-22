@@ -110,7 +110,7 @@ deep-learning | dl-14 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 5
 deep-learning | dl-15 | Core | he-2015-resnet, d2l, pytorch-docs | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
 deep-learning | dl-16 | Core | pytorch-docs, d2l, slp3 | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
 deep-learning | dl-17 | Core | pytorch-docs, d2l, slp3 | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
-deep-learning | dl-18 | Core | pytorch-docs, d2l, slp3 | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
+deep-learning | dl-18 | Core | vaswani-2017, pytorch-docs, d2l | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
 deep-learning | dl-19 | Core | pytorch-docs, d2l, slp3 | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
 deep-learning | dl-20 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
 deep-learning | dl-02 | Optional | d2l, mlcb | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED

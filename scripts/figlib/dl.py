@@ -978,3 +978,40 @@ def dl17_gates_fig() -> None:
     save(fig, G, "dl-gates-memory", grad_T=list(res["grad_T"]),
          **{f"grad_{i}": [float(f"{v:.3g}") for v in res["grads"][n]] for i, n in enumerate(names)},
          labels=names, acc=[round(res["accs"][n], 4) for n in names])
+
+
+# ---------------------------------------------------------------- dl-18
+
+
+@figure(G)
+def dl18_scale_fig() -> None:
+    """Mean largest softmax weight per row against d_k, with and without dividing by sqrt(d_k)."""
+    import contextlib
+    import io
+
+    from . import example
+
+    ns = example("deep-learning", "dl-18")
+    out = recorded_stdout("dl-18")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        res = ns["softmax_saturation_by_dk"]()
+    for line in buf.getvalue().splitlines():
+        if line.strip():
+            assert line in out, line
+    d = res["d_k"]
+    fig, ax = new(3.9, 2.7)
+    ax.plot(d, res["raw"], color=ORANGE, marker="s", ms=4, lw=1.6, label="không chia")
+    ax.plot(d, res["scaled"], color=BLUE, marker="o", ms=4, lw=1.6, label=r"chia $\sqrt{d_k}$")
+    ax.axhline(1 / 8, color=MUTED, lw=1, ls=":")
+    ax.text(d[-1], 1 / 8 + 0.03, "chia đều cho 8 key", ha="right", fontsize=7.5, color=MUTED)
+    ax.set_xscale("log", base=2)
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.set_xticks(d, [str(v) for v in d])
+    ax.set_ylim(0, 1.05)
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1], ["0", "0,25", "0,5", "0,75", "1"])
+    ax.set_xlabel(r"số chiều $d_k$")
+    ax.set_ylabel("trọng số lớn nhất,\ntrung bình mỗi hàng", fontsize=8.5)
+    ax.legend(loc="center right", fontsize=8.5, frameon=False)
+    fig.tight_layout()
+    save(fig, G, "dl-attn-scale", d_k=d, raw=[round(v, 4) for v in res["raw"]], scaled=[round(v, 4) for v in res["scaled"]])

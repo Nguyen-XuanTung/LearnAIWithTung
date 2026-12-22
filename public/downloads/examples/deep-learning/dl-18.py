@@ -2,11 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
-import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn as nn
@@ -22,7 +17,7 @@ def set_seed(seed: int = SEED) -> None:
 
 
 # === SNIPPET: qkv_and_sdpa_pytorch | Scaled Dot-Product Attention và F.scaled_dot_product_attention ===
-def inspect_qkv_and_sdpa() -> None:
+def inspect_qkv_and_sdpa() -> dict:
     """Đối chiếu công thức QKV thủ công với F.scaled_dot_product_attention và vai trò chia sqrt(d_k)."""
     print("=== 1. Scaled Dot-Product Attention: công thức thủ công vs PyTorch 2.x ===")
     Q = torch.tensor([[[2.0, 0.0, 0.0, 0.0], [0.0, 2.0, 0.0, 0.0], [0.0, 0.0, 2.0, 2.0]]], dtype=torch.float32)
@@ -35,10 +30,13 @@ def inspect_qkv_and_sdpa() -> None:
     manual_out = weights @ V
     sdpa_out = F.scaled_dot_product_attention(Q, K, V)
 
-    diff = float(torch.max(torch.abs(manual_out - sdpa_out)).item())
     print(f"Shape Q={tuple(Q.shape)}, V={tuple(V.shape)} -> out={tuple(sdpa_out.shape)}, weights={tuple(weights.shape)}")
-    print(f"Sai lệch tối đa giữa tính tay và F.scaled_dot_product_attention: {diff:.2e}")
+    print(f"Tính tay khớp F.scaled_dot_product_attention (sai lệch < 1e-6): {torch.allclose(manual_out, sdpa_out, atol=1e-6)}")
+    print(f"Điểm số dòng 1 (đã chia sqrt(4) = 2): {[round(float(v), 4) for v in scores[0, 1]]}")
     print(f"Trọng số attention dòng 1: {[round(float(v), 4) for v in weights[0, 1]]} (tổng={weights[0, 1].sum().item():.1f})")
+    print(f"Đầu ra dòng 1: {[round(float(v), 4) for v in manual_out[0, 1]]}")
+    for i in range(3):
+        print(f"  trọng số dòng {i}: {[round(float(v), 2) for v in weights[0, i]]}")
 
     # Lý do phải chia cho sqrt(d_k) khi d_k lớn (ví dụ d_k=64)
     torch.manual_seed(SEED)
@@ -52,6 +50,22 @@ def inspect_qkv_and_sdpa() -> None:
         f"Khi d_k=64 -> std(raw)={raw_dots.std().item():.2f}, max_attn={w_raw.max(dim=-1).values.mean().item():.4f} | "
         f"std(scaled)={scaled_dots.std().item():.2f}, max_attn={w_scaled.max(dim=-1).values.mean().item():.4f}"
     )
+    return {"weights": weights[0].tolist()}
+
+
+def softmax_saturation_by_dk(d_ks: tuple[int, ...] = (4, 16, 64, 256)) -> dict:
+    """Trọng số lớn nhất trung bình của mỗi hàng (8 key) khi không chia và khi chia sqrt(d_k)."""
+    print("Trọng số lớn nhất trung bình mỗi hàng, 8 key ngẫu nhiên:")
+    raw_max, scaled_max = [], []
+    for d_k in d_ks:
+        torch.manual_seed(SEED)
+        q = torch.randn(32, 8, d_k)
+        k = torch.randn(32, 8, d_k)
+        dots = q @ k.transpose(-2, -1)
+        raw_max.append(torch.softmax(dots, dim=-1).max(dim=-1).values.mean().item())
+        scaled_max.append(torch.softmax(dots / np.sqrt(float(d_k)), dim=-1).max(dim=-1).values.mean().item())
+        print(f"  d_k={d_k:3d}  không chia {raw_max[-1]:.2f}  có chia {scaled_max[-1]:.2f}")
+    return {"d_k": list(d_ks), "raw": raw_max, "scaled": scaled_max}
 
 
 # === SNIPPET: padding_and_causal_masks | Causal Mask và Padding Mask trong Attention ===
@@ -68,8 +82,9 @@ def inspect_causal_and_padding_masks() -> None:
     causal_bool = torch.tril(torch.ones((4, 4), dtype=torch.bool))
     scores_c = (Q @ K.transpose(-2, -1)) / np.sqrt(8.0)
     w_causal = torch.softmax(scores_c.masked_fill(~causal_bool, float("-inf")), dim=-1)
-    diff_c = float(torch.max(torch.abs(out_causal - (w_causal @ V))).item())
-    print(f"Causal mask: hàng 0 weights={[round(float(x), 4) for x in w_causal[0, 0]]} | diff với PyTorch={diff_c:.2e}")
+    print(f"Causal mask khớp is_causal=True của PyTorch: {torch.allclose(out_causal, w_causal @ V, atol=1e-6)}")
+    for i in range(4):
+        print(f"  causal, hàng {i}: {[round(float(x), 2) for x in w_causal[0, i]]}")
 
     # B. Padding mask: mẫu 0 dài 2 ([T, T, F, F]), mẫu 1 dài 3 ([T, T, T, F])
     valid_mask = torch.tensor([[True, True, False, False], [True, True, True, False]])  # (N, T_k)
@@ -81,42 +96,12 @@ def inspect_causal_and_padding_masks() -> None:
     print(f"Output shape với padding mask: {tuple(out_pad.shape)}")
 
 
-# === SNIPPET: attention_heatmap_plot | Tự chú ý theo ngữ cảnh và vẽ Attention Heatmap ===
-def run_contextual_attention_heatmap() -> None:
-    """Chạy Self-Attention một lớp trên câu ngắn và trực quan hóa bản đồ nhiệt (non-GUI)."""
-    print("\n=== 3. Bản đồ nhiệt Attention và trực quan hóa matplotlib ===")
-    tokens = ["Tôi", "chuyển", "tiền", "nhanh", "<PAD>"]
-    torch.manual_seed(SEED)
-    emb = nn.Embedding(len(tokens), 8)
-    ids = torch.tensor([[0, 1, 2, 3, 4]], dtype=torch.long)
-    x = emb(ids)  # (1, 5, 8)
-
-    w_q = nn.Linear(8, 8, bias=False)
-    w_k = nn.Linear(8, 8, bias=False)
-    w_v = nn.Linear(8, 8, bias=False)
-    q, k, v = w_q(x), w_k(x), w_v(x)
-
-    valid_keys = torch.tensor([[True, True, True, True, False]])  # Bỏ qua <PAD> ở vị trí 4
-    attn_mask = valid_keys[:, None, :].expand(-1, 5, -1)
-    scores = ((q @ k.transpose(-2, -1)) / np.sqrt(8.0)).masked_fill(~attn_mask, float("-inf"))
-    weights = torch.softmax(scores, dim=-1)[0].detach().numpy()
-    ctx = F.scaled_dot_product_attention(q, k, v, attn_mask=attn_mask)
-    print(f"Context shape={tuple(ctx.shape)} | Tổng trọng số từ 'chuyển'={weights[1].sum():.1f} | Trọng số vào <PAD>={weights[1, 4]:.4f}")
-
-    fig, ax = plt.subplots(figsize=(5, 4))
-    ax.imshow(weights, cmap="YlGnBu", vmin=0.0, vmax=1.0)
-    ax.set_xticks(range(len(tokens)), tokens)
-    ax.set_yticks(range(len(tokens)), tokens)
-    ax.set_title("Self-Attention Weights (Masked <PAD>)")
-    plt.close(fig)
-    print("Đã dựng và đóng Attention Heatmap thành công ở chế độ non-GUI.")
-
-
+# === SNIPPET: main_run | Hàm main: chạy từng bước và in kết quả ===
 def main() -> None:
     set_seed(SEED)
     inspect_qkv_and_sdpa()
+    softmax_saturation_by_dk()
     inspect_causal_and_padding_masks()
-    run_contextual_attention_heatmap()
 
 
 if __name__ == "__main__":
