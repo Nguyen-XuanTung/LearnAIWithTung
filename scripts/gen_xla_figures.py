@@ -2353,6 +2353,59 @@ def c1_intro() -> None:
     save("c1-coins-final", colour_labels(ns["coin_labels"]))
 
 
+def kanizsa(size: int = 300, r: int = 42) -> np.ndarray:
+    """Four black discs, each missing the quarter that faces the centre: no square is drawn."""
+    yy, xx = np.mgrid[0:size, 0:size]
+    img = np.full((size, size), 255, dtype=np.uint8)
+    lo, hi, mid = size * 0.3, size * 0.7, size / 2
+    for cx in (lo, hi):
+        for cy in (lo, hi):
+            disc = (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r
+            wedge = (np.sign(mid - cx) * (xx - cx) >= 0) & (np.sign(mid - cy) * (yy - cy) >= 0)
+            img[disc & ~wedge] = 0
+    return img
+
+
+@group("c2")
+def c2_eye() -> None:
+    """Figures for xla-16 (2.1, tr.25-38), from examples/image-processing/xla-16.py."""
+    ns = example_namespace("xla-16")
+    pair = ns["pair"]
+    save("c2-squares", to_u8(pair))
+    bridge = pair.copy()
+    bridge[55:65, 60:180] = 128                          # a strip of the same 128 joins the two squares
+    save("c2-squares-bridge", to_u8(bridge))
+
+    save("c2-mach", upscale(to_u8(ns["bands"]), 2))
+    save("c2-mach-sharp", upscale(to_u8(ns["sharp"]), 2))
+
+    def mach(ax) -> None:
+        x = np.arange(ns["bands"].shape[1])
+        ax.plot(x, ns["bands"][30], color=DATA1, lw=2.0, label="số liệu")
+        ax.plot(x, ns["sharp"][30], color=DATA2, lw=1.4, ls="--", label="trừ nửa Laplace")
+        ax.set_xlabel("cột")
+        ax.legend(fontsize=10, frameon=False, loc="upper left")
+
+    save_plot("c2-mach-profile", mach, ticks=[0, 50, 100, 150, 200, 250], figsize=(5.0, 2.6))
+
+    save("c2-kanizsa", kanizsa())
+
+    x = np.arange(400)
+    for C in (1.0, 0.5):
+        L = 100 * (1 + C * np.sin(2 * np.pi * x / 100))
+        save(f"c2-grating-{str(C).replace('.', '')}", to_u8(np.tile(L * 1.275, (60, 1))), contrast=C)
+
+    def grating(ax) -> None:
+        for C, colour, style, label in ((1.0, DATA1, "-", "C = 1"), (0.5, DATA2, "--", "C = 0,5")):
+            ax.plot(x, 100 * (1 + C * np.sin(2 * np.pi * x / 100)), color=colour, ls=style, lw=1.8, label=label)
+        ax.axhline(100, color="#9aa0a6", lw=0.8)
+        ax.set_xlabel("vị trí theo chiều ngang")
+        ax.legend(fontsize=10, frameon=False, loc="upper left", bbox_to_anchor=(1.0, 1.0))
+
+    save_plot("c2-grating-profile", grating, ticks=[0, 50, 100, 150, 200], figsize=(5.0, 2.4))
+    save("c2-csf-chart", to_u8(ns["chart"]))
+
+
 @group("pa")
 def pa_dct() -> None:
     """Figures for xla-51 (appendix A.2, tr.246-247), from examples/image-processing/xla-51.py."""

@@ -154,7 +154,7 @@ Mục 1.4 (tr.23-24) tóm tắt nội dung giáo trình, và khóa học này đ
 
 | Phần | Nội dung | Bắt đầu từ bài |
 | --- | --- | --- |
-| Chương 2 | Mắt người, thu nhận ảnh, lấy mẫu, lượng tử hóa | [Lấy mẫu và độ phân giải](/#/lesson/xla-18) |
+| Chương 2 | Mắt người, thu nhận ảnh, lấy mẫu, lượng tử hóa | [Ánh sáng và mắt người](/#/lesson/xla-16) |
 | Chương 3 | Biến đổi cường độ xám, hình thái, lược đồ xám | [Cửa sổ trượt: nhân rồi cộng](/#/lesson/xla-21) |
 | Chương 4 | Tăng cường và khôi phục ảnh | [Làm mượt: lọc trung bình và lọc Gaussian](/#/lesson/xla-26) |
 | Chương 5 | Ảnh màu | [Màu sắc và mô hình RGB](/#/lesson/xla-33) |

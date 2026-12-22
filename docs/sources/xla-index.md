@@ -126,6 +126,9 @@
 79. Tr.231: BT 7.8 dẫn khối "(7.25)" và BT 7.9 dẫn khối "(7.30)", nhưng chương 7 chỉ đánh số tới (7.26) và (7.25) là một ma trận của ví dụ 2. Khối đầu vào của hai ví dụ là (7.19) và (7.24), cùng lệch 6 so với hai số đề dẫn; đề bảo so với ví dụ 1 và 2 nên nhiều khả năng ý đề là hai khối này. Bài xla-48 ghi chú và giải bài tương tự trên hai khối của ảnh camera.
 80. Tr.263-265, Ví dụ B.8 và B.9: sách viết imfilter thực hiện tích chập, nhưng theo tài liệu MathWorks (nguồn `matlab-docs`) mặc định là tương quan, đệm 0 và trả về cùng kiểu với ảnh vào. Ví dụ B.9 lọc ảnh uint8 rồi mới đổi sang double, nên phần âm của Gc và Gr đã bị cắt về 0; bản mô phỏng trên ảnh camera chỉ giữ 53,9% số điểm cạnh mạnh. Bài xla-52 ghi chú; chưa đối chiếu được bằng MATLAB thật.
 81. Tr.266-275: Ví dụ B.12 tên là tách cạnh nhưng dùng bộ lọc Butterworth thông thấp, và đặt tâm cu = M/2 lệch một mẫu so với tâm phổ sau fftshift. Chú thích đầu hàm của B.11 và B.12 chép từ ví dụ hình thái. Số Hình B.10 dùng cho hai hình ở tr.269 và tr.271. Chú thích trong B.16 ghi kênh S trong khi mã lọc kênh V. Bài xla-52 ghi chú.
+82. Tr.27-30, phần giải phẫu mắt: tr.27 gọi giác mạc là lớp mô trong suốt rồi câu sau nói giác mạc và màng cứng chắn ánh sáng; chữ "mi mắt" ở tr.27-30 nhiều khả năng là thể mi (ciliary body); tr.30 gọi ba loại nón là S, I, L, tài liệu tiếng Anh thường gọi S, M, L. Không ảnh hưởng phép tính; bài xla-16 ghi chú.
+83. Tr.36: công thức độ tương phản in là C = (Lmin - Lmax)/(Lmin + Lmax), nhưng câu sau nói C nằm trong khoảng 0 tới 1. Theo thứ tự in, C luôn âm hoặc bằng 0; thứ tự Lmax - Lmin ở tử số mới cho 0 tới 1. Bài xla-16 dùng thứ tự đó và ghi chú.
+84. Tr.37-38: sách định nghĩa độ cảm nhận tương phản là chính ngưỡng tương phản, nên Hình 2.13 có đáy ở khoảng 8 chu kỳ/độ; nhiều tài liệu tiếng Anh dùng nghịch đảo của ngưỡng nên đồ thị có đỉnh. Bài xla-16 giải thích cả hai cách đọc.
 
 ## Ma trận bài tập đã kiểm chứng
 
