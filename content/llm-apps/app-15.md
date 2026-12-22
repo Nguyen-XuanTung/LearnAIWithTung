@@ -19,6 +19,16 @@ caption: Leo từng bậc. Dừng ở bậc thấp nhất giải được bài t
 
 Mỗi bậc thêm khả năng nhưng cũng thêm chi phí, độ trễ, chỗ để hỏng và việc phải kiểm tra.
 
+## Tính tay: chỗ để hỏng nhân lên theo số bước
+
+Giả sử mỗi bước đúng với xác suất 95%, độc lập, không có kiểm tra hay thử lại. Một chuỗi $n$ bước đúng cả khi mọi bước đều đúng: $0{,}95^n$. Với 5 bước là $0{,}95^5 \approx 0{,}77$.
+
+Trong mô phỏng ở bài [Vì sao một mô hình mạnh vẫn chưa đủ](/#/lesson/hns-02), agent làm báo cáo doanh thu tháng 11 mất 10 lượt gọi mô hình:
+
+![Hai đường xác suất cả chuỗi đúng giảm theo số bước; ở 10 bước là 0,90 với 99% mỗi bước và 0,60 với 95% mỗi bước](/images/fig/app/chain-success.png "Xác suất cả chuỗi đúng nếu mỗi bước đúng 99% hoặc 95%, độc lập, không kiểm tra lại. Vạch đứng là 10 lượt của agent làm báo cáo doanh thu trong mô phỏng của khóa Harness.")
+
+Ở 95% mỗi bước, 10 bước chỉ còn $0{,}95^{10} \approx 0{,}60$. Trong mô phỏng, harness đầy đủ vẫn ra báo cáo đúng 79,95 triệu nhờ kiểm tra kết quả và thử lại lần đọc bị quá thời gian. Đó chính là phần việc phải xây thêm khi leo lên bậc cao.
+
 ## Ba câu hỏi để chọn bậc
 
 1. **Mô hình có cần thông tin nó không có không?** Có thì cần tài liệu hoặc công cụ tra cứu. Tài liệu nhỏ, ít đổi: đưa cả vào. Tài liệu lớn hoặc hay đổi: RAG.
@@ -27,14 +37,12 @@ Mỗi bậc thêm khả năng nhưng cũng thêm chi phí, độ trễ, chỗ đ
 
 ## Sáu bài toán
 
-| Bài toán | Bậc hợp lý | Vì sao |
-|---|---|---|
-| Dịch thông báo của trường sang tiếng Anh | một lần gọi | đủ thông tin trong đầu vào |
-| Phân loại email đến thành 5 loại | một lần gọi, đầu ra có cấu trúc | việc một bước, cần JSON cho code |
-| Hỏi đáp quy chế 300 trang | RAG | tài liệu lớn, cần trích đúng điều khoản |
-| "Còn bao nhiêu tín chỉ nữa thì em tốt nghiệp?" | công cụ | cần dữ liệu của chính sinh viên đó, tính chính xác |
-| Báo cáo tuần: lấy số liệu, tính, viết, gửi | workflow | các bước cố định mỗi tuần |
-| Sửa một lỗi trong kho mã chưa biết nằm ở đâu | agent | phải tìm, đọc, thử, sửa; bước sau tùy bước trước |
+- **Dịch thông báo của trường sang tiếng Anh:** một lần gọi, vì đủ thông tin trong đầu vào.
+- **Phân loại email đến thành 5 loại:** một lần gọi, đầu ra có cấu trúc, vì việc một bước và cần JSON cho code.
+- **Hỏi đáp quy chế 300 trang:** RAG, vì tài liệu lớn và cần trích đúng điều khoản.
+- **"Còn bao nhiêu tín chỉ nữa thì em tốt nghiệp?":** công cụ, vì cần dữ liệu của chính sinh viên đó và tính chính xác.
+- **Báo cáo tuần: lấy số liệu, tính, viết, gửi:** workflow, vì các bước cố định mỗi tuần.
+- **Sửa một lỗi trong kho mã chưa biết nằm ở đâu:** agent, vì phải tìm, đọc, thử, sửa, và bước sau tùy bước trước.
 
 ## Những dấu hiệu bạn đang leo quá cao
 
@@ -57,6 +65,11 @@ Khóa AI Agent, bắt đầu từ bài [AI Agent là gì](/#/lesson/agt-01), đi
 
 > [!solution] Lời giải
 > Bỏ agent. Code gọi thẳng `tra_lich_thi` với thông tin sinh viên, đưa kết quả cho mô hình một lần để viết câu trả lời. Nhanh hơn, rẻ hơn, ít chỗ hỏng hơn, và 14 công cụ thừa không còn làm mô hình phân tâm.
+
+**3.** Với cùng giả định độc lập, so một workflow 4 bước cố định với một agent trung bình 12 bước, mỗi bước đều đúng 98%. Xác suất cả chuỗi đúng của mỗi cách là bao nhiêu?
+
+> [!solution] Lời giải
+> Workflow: $0{,}98^4 \approx 0{,}92$. Agent: $0{,}98^{12} \approx 0{,}78$. Nếu bài toán làm được bằng 4 bước cố định thì workflow vừa ít chỗ hỏng hơn vừa dễ kiểm tra từng bước hơn.
 
 > [!sources]
 > - Anthropic, [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), 12/2024.

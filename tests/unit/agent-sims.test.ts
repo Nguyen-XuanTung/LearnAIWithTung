@@ -29,6 +29,12 @@ describe('harness runs: same model script, different harness', () => {
     expect(run.steps).toBeLessThanOrEqual(FULL_HARNESS.maxSteps);
   });
 
+  it('full harness takes the 10 model turns and 28,480 input tokens quoted in llm-15 and app-15', () => {
+    const run = runHarness(FULL_HARNESS);
+    expect(run.steps).toBe(10);
+    expect(run.tokensIn).toBe(28_480);
+  });
+
   it('raw harness writes a wrong report in the wrong place and believes it is done', () => {
     const run = runHarness(RAW_HARNESS);
     expect(run.success).toBe(false);

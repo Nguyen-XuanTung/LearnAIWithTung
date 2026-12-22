@@ -358,3 +358,27 @@ def injection_odds_fig() -> None:
     ax.set_xticks([0, 200, 400, 600, 800, 1000], ["0", "200", "400", "600", "800", "1.000"])
     ax.legend(loc="lower right", frameon=False, fontsize=9)
     save(fig, G, "injection-odds", p=[0.01, 0.001], at200=[round(float(hi[200]), 4), round(float(lo[200]), 4)])
+
+
+@figure(G)
+def chain_success_fig() -> None:
+    """app-15's illustration: if every step of a chain is right with probability q, independently and with no
+    check or retry, the whole chain is right with probability q^n. The 10 steps marked are the model turns of
+    the harness sim's full run (runHarness(FULL_HARNESS), pinned in agent-sims.test.ts)."""
+    n = np.arange(1, 21)
+    a, b = 0.99 ** n, 0.95 ** n
+    assert round(float(a[9]), 3) == 0.904 and round(float(b[9]), 3) == 0.599 and round(float(b[4]), 3) == 0.774
+    fig, ax = new(3.5, 2.6)
+    ax.plot(n, a, color=BLUE, lw=1.8, marker="o", ms=3.5, label="mỗi bước đúng 99%")
+    ax.plot(n, b, color=ORANGE, lw=1.8, marker="s", ms=3.5, label="mỗi bước đúng 95%")
+    ax.axvline(10, color=MUTED, lw=0.8, ls=(0, (3, 3)))
+    ax.text(10.4, a[9] + 0.03, "0,90", fontsize=9, color=BLUE)
+    ax.text(9.6, b[9] - 0.1, "0,60", ha="right", fontsize=9, color=ORANGE)
+    ax.set_xlabel("số bước nối tiếp")
+    ax.set_ylabel("xác suất cả chuỗi đúng")
+    ax.set_xlim(0.5, 20.5)
+    ax.set_ylim(0, 1.05)
+    ax.set_xticks([1, 5, 10, 15, 20])
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1], ["0", "0,25", "0,5", "0,75", "1"])
+    ax.legend(loc="lower left", frameon=False, fontsize=9)
+    save(fig, G, "chain-success", q=[0.99, 0.95], at10=[round(float(a[9]), 4), round(float(b[9]), 4)])
