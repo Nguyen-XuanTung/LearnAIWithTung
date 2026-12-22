@@ -2406,6 +2406,36 @@ def c2_eye() -> None:
     save("c2-csf-chart", to_u8(ns["chart"]))
 
 
+@group("c2")
+def c2_sensor() -> None:
+    """Figures for xla-17 (2.2, tr.38-41), from examples/image-processing/xla-17.py."""
+    ns = example_namespace("xla-17")
+    save("c2-line-scene", to_u8(ns["scene"]))
+    for key, name in (("đều, 4 điểm mỗi lần", "even"), ("nhanh hơn 25%", "fast"), ("lúc nhanh lúc chậm", "wobble")):
+        save(f"c2-line-{name}", upscale(to_u8(ns["images"][key]), 2))
+    for t, name in ((0.25, "025"), (1.0, "1"), (4.0, "4")):
+        save(f"c2-exp-{name}", to_u8(ns["shots"][t]), exposure=t)
+
+    err = ns["err"].mean(axis=2)
+    dens = ndimage.uniform_filter(err, 48, mode="constant")
+    r0, c0 = np.unravel_index(np.argmax(dens[24:-24, 24:-24]), (dens.shape[0] - 48, dens.shape[1] - 48))
+    r0, c0 = int(r0), int(c0)
+    win = (slice(r0, r0 + 48), slice(c0, c0 + 48))
+    masks = ns["masks"]
+    mosaic = ns["raw"][..., None] * masks                        # each sensor shown in the colour of its filter
+    box_ = np.zeros(ns["rgb"].shape[:2], dtype=bool)
+    box_[r0 - 2:r0 + 50, c0 - 2:c0 + 50] = True
+    box_[r0:r0 + 48, c0:c0 + 48] = False                         # a frame 2 px wide around the crop
+    full = ns["rgb"].copy()
+    full[box_] = [255, 255, 0]
+    save("c2-bayer-full", to_u8(full), crop=[r0, c0, 48])
+    save("c2-bayer-orig", upscale(to_u8(ns["rgb"][win]), 5))
+    save("c2-bayer-raw", upscale(to_u8(mosaic[win]), 5))
+    save("c2-bayer-demo", upscale(to_u8(ns["demo"][win]), 5))
+    save("c2-bayer-err", upscale(to_u8(4 * ns["err"][win].mean(axis=2)), 5), gain=4.0)
+    print("bayer crop rows", r0, r0 + 47, "cols", c0, c0 + 47)
+
+
 @group("pa")
 def pa_dct() -> None:
     """Figures for xla-51 (appendix A.2, tr.246-247), from examples/image-processing/xla-51.py."""
