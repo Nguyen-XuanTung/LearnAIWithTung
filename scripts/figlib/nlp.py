@@ -518,3 +518,39 @@ def nlp07_exact_fig() -> None:
     fig.tight_layout(pad=0.3)
     save(fig, G, "nlp-seq2seq-exact", source="examples/nlp/nlp-07.py run_seq2seq_experiments",
          exact={str(h): list(v) for h, v in r["exact"].items()}, sizes=list(sizes))
+
+
+# ---------------------------------------------------------------- nlp-08
+
+
+@figure(G)
+def nlp08_alignment_fig() -> None:
+    """Attention weights of the trained AttnSeq2Seq on one validation sentence, <pad> columns included."""
+    r = run_checked("nlp-08", "train_and_evaluate")
+    mat = r.sample_weights
+    src, tgt = r.sample_src, r.sample_tgt
+    for i, t in enumerate(tgt):  # the two leading source words per row, as the example printed them
+        top = np.argsort(-mat[i], kind="stable")[:2]
+        assert_recorded("nlp-08", f"{t}: " + ", ".join(f"{src[c]} {mat[i, c]:.2f}" for c in top))
+    fig, ax = new(4.4, 3.9)
+    ax.imshow(mat, cmap="Blues", vmin=0, vmax=1, aspect="auto")
+    for i in range(mat.shape[0]):
+        for j in range(mat.shape[1]):
+            v = float(mat[i, j])
+            label = f"{v:.2f}".replace(".", ",") if v >= 0.005 else "0"
+            ax.text(j, i, label, ha="center", va="center", fontsize=10,
+                    color="white" if v > 0.6 else (INK if v >= 0.005 else "#c9c3b8"))
+    ax.set_xticks(range(len(src)), src, fontsize=11, rotation=35, ha="right", rotation_mode="anchor")
+    ax.set_yticks(range(len(tgt)), tgt, fontsize=11)
+    ax.xaxis.tick_top()
+    plt_labels = ax.get_xticklabels()
+    for lab in plt_labels:
+        lab.set_ha("left")
+    ax.tick_params(length=0)
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    ax.set_xlabel("từ nguồn, kể cả <pad>", fontsize=11)
+    ax.set_ylabel("từ đích đang viết", fontsize=11)
+    fig.tight_layout(pad=0.3)
+    save(fig, G, "nlp-attn-alignment", source="examples/nlp/nlp-08.py train_and_evaluate",
+         src=src, tgt=tgt, weights=[[round(float(v), 4) for v in row] for row in mat])

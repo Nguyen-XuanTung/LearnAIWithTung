@@ -80,13 +80,18 @@ def verify_hand_example() -> None:
     w_torch = torch.softmax(t_masked, dim=-1).numpy()
     max_diff = float(np.max(np.abs(w_masked - w_torch)))
 
-    print("=== Kiểm chứng ví dụ tính tay (Padding Mask & Context Vector) ===")
-    print("Source tokens       :", src_tokens)
-    print("Raw alignment scores:", np.round(scores, 4).tolist())
-    print(f"1) Không mask       : w = {np.round(w_no_mask, 4).tolist()}, sum={w_no_mask.sum():.4f}, c={np.round(c_no_mask, 4).tolist()}")
-    print(f"2) Che sau Softmax  : w = {np.round(w_after_bad, 4).tolist()}, sum={w_after_bad.sum():.4f}, c={np.round(c_after_bad, 4).tolist()}")
-    print(f"3) Mask chuẩn (-inf): w = {np.round(w_masked, 4).tolist()}, sum={w_masked.sum():.4f}, c={np.round(c_masked, 4).tolist()}")
-    print(f"Sai lệch tối đa NumPy vs PyTorch: {max_diff:.2e}")
+    def row(w: np.ndarray) -> str:
+        return " ".join(f"{x:.3f}" for x in w)
+
+    print("=== 1. Softmax có mask, tính tay ===")
+    print("điểm: " + ", ".join(f"{t} {x:g}" for t, x in zip(src_tokens, scores)))
+    print(f"không mask: {row(w_no_mask)}")
+    print(f"che sau:    {row(w_after_bad)}")
+    print(f"che trước:  {row(w_masked)}")
+    print(f"tổng che sau: {w_after_bad.sum():.3f}")
+    print(f"c không mask: {row(c_no_mask)}")
+    print(f"c che trước:  {row(c_masked)}")
+    print(f"khớp PyTorch: {max_diff < 1e-12}")
 
     # Đối chiếu bahdanau_score_matrix (NumPy) trên ma trận nhỏ (T_y=2, T_x=3)
     dec_s = np.array([[0.5, -0.2], [0.1, 0.8]], dtype=np.float64)
@@ -95,7 +100,7 @@ def verify_hand_example() -> None:
     w_h = np.array([[0.1, 0.2], [-0.3, 0.5], [0.4, -0.2]], dtype=np.float64)
     v_a = np.array([0.7, -0.5], dtype=np.float64)
     b_scores = bahdanau_score_matrix(dec_s, enc_s, w_s, w_h, v_a)
-    print("Ma trận điểm Bahdanau (2x3):", np.round(b_scores, 4).tolist())
+    print("điểm Bahdanau, bước 1: " + row(b_scores[0]))
 
 
 # === SNIPPET: attention_decoder_model | Dữ liệu đảo trật tự Việt-Anh và mô hình AttnSeq2Seq ===
@@ -418,6 +423,10 @@ class ReorderingEvalResult:
     va_src: torch.Tensor
     va_slens: torch.Tensor
     va_din: torch.Tensor
+    sample_src: list[str]
+    sample_tgt: list[str]
+    sample_weights: np.ndarray
+    exact: dict[str, tuple[int, int, int, int]]
 
 
 def compute_seq_metrics(
@@ -486,18 +495,15 @@ def train_and_evaluate() -> ReorderingEvalResult:
         tf_attn_preds = tf_attn_logits.argmax(dim=-1)
         ar_attn_preds, _, _ = attn_model.greedy_decode(va_src, va_slens, max_tgt_steps)
 
-    print("\n=== Kết quả đối chiếu Seq2Seq (Train=240, Val=80, PyTorch CPU) ===")
-    for label, preds in [
-        ("PlainSeq2Seq (Teacher-Forced)", tf_plain_preds),
-        ("PlainSeq2Seq (Autoregressive)", ar_plain_preds),
-        ("AttnSeq2Seq  (Teacher-Forced)", tf_attn_preds),
-        ("AttnSeq2Seq  (Autoregressive)", ar_attn_preds),
-    ]:
+    n_long = int((va_slens >= 7).sum().item())
+    print(f"\n=== 2. Học {len(train_pairs)} câu, val {len(val_pairs)} câu, {n_long} câu 8 từ ===")
+    print(f"{'mô hình':<12}{'token':>6}{'cả câu':>8}{'câu 8 từ':>10}")
+    exact: dict[str, tuple[int, int, int, int]] = {}
+    for label, preds in [("không attn", ar_plain_preds), ("attention", ar_attn_preds)]:
         m = compute_seq_metrics(preds, va_dtgt, va_slens)
-        print(
-            f"{label}: tok_acc={m['tok_acc']:.4f} | "
-            f"exact_seq={m['seq_acc']:.4f} | long_seq(>=7)={m['long_seq_acc']:.4f}"
-        )
+        n_ok, n_long_ok = round(m["seq_acc"] * len(val_pairs)), round(m["long_seq_acc"] * n_long)
+        exact[label] = (n_ok, len(val_pairs), n_long_ok, n_long)
+        print(f"{label:<12}{m['tok_acc']:>6.2f}{f'{n_ok}/{len(val_pairs)}':>8}{f'{n_long_ok}/{n_long}':>10}")
 
     # Chọn một câu có đệm <pad> (độ dài 6) mà PlainSeq2Seq dịch sai nhưng AttnSeq2Seq dịch đúng
     def decode_until_eos(ids: torch.Tensor) -> list[str]:
@@ -524,22 +530,20 @@ def train_and_evaluate() -> ReorderingEvalResult:
 
     a_pred_toks = decode_until_eos(a_pred[0])
     p_pred_toks = decode_until_eos(p_pred)
-    print("\n=== So sánh dịch trên câu đảo trật tự (6 token) chưa thấy ===")
-    print("Nguồn (Việt)     :", " ".join(s_toks))
-    print("Đáp án (Anh)     :", " ".join(t_toks))
-    print("PlainSeq2Seq     :", " ".join(p_pred_toks))
-    print("AttnSeq2Seq      :", " ".join(a_pred_toks))
+    print("\n=== 3. Một câu val 6 từ ===")
+    print("nguồn:      " + " ".join(s_toks))
+    print("đúng:       " + " ".join(t_toks))
+    print("không attn: " + " ".join(p_pred_toks))
+    print("attention:  " + " ".join(a_pred_toks))
 
-    # In ma trận Alignment (từng hàng là bước đích tới <eos>, từng cột là token nguồn + <pad>)
+    # Trọng số chú ý: hàng là từ đích tới <eos>, cột là từ nguồn kể cả <pad>
     padded_src_labels = [src_itos[int(x)] for x in sample_src[0].tolist()]
     tgt_step_labels = a_pred_toks + [EOS_TOKEN]
     mat = a_weights[0, : len(tgt_step_labels), :].numpy()
-    print("\n=== Ma trận Alignment (hàng = đích, cột = nguồn có <pad>) ===")
-    header = "tgt\\src".ljust(9) + " ".join(tok.rjust(7) for tok in padded_src_labels)
-    print(header)
+    print("\n=== 4. Hai từ nguồn được chú ý nhiều nhất ===")
     for r_idx, t_lbl in enumerate(tgt_step_labels):
-        row_vals = " ".join(f"{mat[r_idx, c_idx]:7.3f}" for c_idx in range(len(padded_src_labels)))
-        print(f"{t_lbl.ljust(9)}{row_vals}")
+        top = np.argsort(-mat[r_idx], kind="stable")[:2]
+        print(f"{t_lbl}: " + ", ".join(f"{padded_src_labels[c]} {mat[r_idx, c]:.2f}" for c in top))
 
     return ReorderingEvalResult(
         attn_model=attn_model,
@@ -547,6 +551,10 @@ def train_and_evaluate() -> ReorderingEvalResult:
         va_src=va_src,
         va_slens=va_slens,
         va_din=va_din,
+        sample_src=padded_src_labels,
+        sample_tgt=tgt_step_labels,
+        sample_weights=mat,
+        exact=exact,
     )
 
 
@@ -588,19 +596,19 @@ def verify_padding_mask_invariance(eval_res: ReorderingEvalResult) -> None:
     )
     pad_weight_unmasked = float(attn_corrupt_unmasked[0, 0, ~valid_mask[0]].sum().item())
 
-    print("\n=== Kiểm chứng nhiễu tại vị trí <pad> (thay enc_out[~valid] = +50.0) ===")
-    print(f"Độ dài câu thật = {int(s_len.item())}, tổng độ dài đệm = {s_ids.size(1)}")
-    print(
-        f"[Có Padding Mask]    max|delta_logits| = {diff_masked_logits:.2e}, "
-        f"max|delta_attn| = {diff_masked_attn:.2e}, tổng trọng số trên <pad> = {pad_weight_masked:.6f}"
-    )
-    print(
-        f"[Thiếu Padding Mask] max|delta_logits| = {diff_unmasked_logits:.4f}, "
-        f"trọng số bị hút vào <pad> ở bước t=0 = {pad_weight_unmasked:.4f}"
-    )
+    print("\n=== 5. Đặt +50 vào trạng thái encoder ở <pad> ===")
+    print(f"Câu thật {int(s_len.item())} từ, đệm tới {s_ids.size(1)}")
+    print(f"Có mask: logits giữ nguyên {diff_masked_logits == 0.0 and diff_masked_attn == 0.0}")
+    print(f"Có mask: trọng số trên <pad> {pad_weight_masked:.2f}")
+    print(f"Không mask: logits lệch tới {diff_unmasked_logits:.0f}")
+    print(f"Không mask: <pad> nhận {pad_weight_unmasked:.2f} ở bước 1")
 
-
-if __name__ == "__main__":
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
+def main() -> None:
     verify_hand_example()
     eval_result = train_and_evaluate()
     verify_padding_mask_invariance(eval_result)
+
+
+if __name__ == "__main__":
+    main()
