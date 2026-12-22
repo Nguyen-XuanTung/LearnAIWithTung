@@ -2412,3 +2412,141 @@ def ens_agree_fig() -> None:
          blending=blend, leaky_stacking=leak,
          logloss_of_average=avg_ll, mean_single_logloss=mean_ll,
          test_prob_max={n: round(float(probs[n].max()), 3) for n in names})
+
+
+# ---------------------------------------------------------------- ml-19 Optuna
+
+_ML19_CACHE: dict = {}
+
+
+def _ml19_study():
+    """Replay the seeded Optuna study of ml-19 and score each finished trial on test (illustration only)."""
+    if _ML19_CACHE:
+        return _ML19_CACHE
+    import optuna
+    from sklearn.metrics import roc_auc_score
+    from sklearn.model_selection import StratifiedKFold, cross_val_score
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    ns = example("ml-advanced", "ml-19")
+    _, X_dev, X_te, y_dev, y_te = ns["load_and_split_churn"]()
+    study = ns["run_optuna_study"](X_dev, y_dev, n_trials=30)
+    done = optuna.trial.TrialState.COMPLETE
+    trials = []
+    for t in study.trials:
+        row = {"n": t.number, "done": t.state == done, "iv": dict(t.intermediate_values)}
+        if row["done"]:
+            pipe = ns["build_lgbm_pipeline"](**t.params, subsample_freq=1).fit(X_dev, y_dev)
+            row["cv"] = float(t.value)
+            row["p"] = pipe.predict_proba(X_te)[:, 1]
+            row["test"] = float(roc_auc_score(y_te, row["p"]))
+            row["lr"] = float(t.params["learning_rate"])
+        trials.append(row)
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    base = ns["build_lgbm_pipeline"](n_estimators=100, learning_rate=0.08, num_leaves=31)
+    base_folds = cross_val_score(base, X_dev, y_dev, cv=cv, scoring="roc_auc")
+    base_p = base.fit(X_dev, y_dev).predict_proba(X_te)[:, 1]
+    base_test = float(roc_auc_score(y_te, base_p))
+    best_folds = cross_val_score(ns["build_lgbm_pipeline"](**study.best_params, subsample_freq=1), X_dev, y_dev,
+                                 cv=cv, scoring="roc_auc")
+    out = recorded_stdout("ml-advanced", "ml-19")
+    n_done = sum(r["done"] for r in trials)
+    assert f"hoàn thành={n_done}, bị cắt tỉa (Pruned)={len(trials) - n_done}" in out
+    assert f"Baseline LGBM      {base_folds.mean():.4f}        {base_test:.4f}" in out
+    best = next(r for r in trials if r["n"] == study.best_trial.number)
+    assert f"Optuna TPE + Pruner (30)      {best['cv']:.4f}        {best['test']:.4f}" in out
+    assert abs(best_folds.mean() - best["cv"]) < 1e-12
+    # Pruning decisions, replayed with Optuna's rule: best running mean so far against the median of finished trials.
+    prunes = []
+    for r in trials:
+        if r["done"]:
+            continue
+        step = max(r["iv"])
+        before = [s for s in trials if s["done"] and s["n"] < r["n"]]
+        med = float(np.median([s["iv"][step] for s in before]))
+        own = max(r["iv"].values())
+        assert own < med
+        prunes.append({"trial": r["n"], "fold": step + 1, "own": round(own, 4), "median": round(med, 4),
+                       "finished_before": len(before)})
+    # Paired bootstrap of the test ROC-AUC gap (hand-set minus Optuna's choice) over the 160 test customers.
+    rng = np.random.default_rng(0)
+    yv = y_te.to_numpy()
+    gaps = []
+    while len(gaps) < 2000:
+        idx = rng.integers(0, len(yv), len(yv))
+        if yv[idx].min() == yv[idx].max():
+            continue
+        gaps.append(roc_auc_score(yv[idx], base_p[idx]) - roc_auc_score(yv[idx], best["p"][idx]))
+    boot = {"gap": round(base_test - best["test"], 4), "ci95": [round(float(q), 3) for q in np.percentile(gaps, [2.5, 97.5])],
+            "resamples": 2000, "seed": 0}
+    _ML19_CACHE.update(ns=ns, trials=trials, best=best, base_cv=float(base_folds.mean()), base_test=base_test, boot=boot,
+                       base_folds=base_folds, best_folds=best_folds, prunes=prunes)
+    return _ML19_CACHE
+
+
+@figure(G)
+def opt_history_fig() -> None:
+    """CV ROC-AUC of each Optuna trial with the running best, pruned trials and the hand-set LightGBM."""
+    d = _ml19_study()
+    trials = d["trials"]
+    done = [r for r in trials if r["done"]]
+    fig, ax = new(3.6, 3.0)
+    ax.axvspan(-0.5, 9.5, color=GRID, alpha=0.35, lw=0)
+    ax.text(4.5, 0.8245, "10 lượt đầu\nngẫu nhiên", ha="center", va="center", fontsize=9.5, color=MUTED, linespacing=1.1)
+    ax.axhline(d["base_cv"], color=MUTED, lw=1.2, ls="--", label=f"đặt tay ({vn(d['base_cv'], 3)})")
+    ax.scatter([r["n"] for r in done], [r["cv"] for r in done], s=26, color=BLUE, zorder=3, label="lượt chạy đủ 5 fold")
+    pr = [r["n"] for r in trials if not r["done"]]
+    ax.scatter(pr, [0.762] * len(pr), s=30, marker="s", color=ORANGE, zorder=3, label="bị cắt sau fold 1")
+    xs, best, run = [], [], -1.0
+    for r in trials:
+        if r["done"]:
+            run = max(run, r["cv"])
+        if run > 0:
+            xs.append(r["n"])
+            best.append(run)
+    ax.step(xs, best, where="post", color=GREEN, lw=2, label=f"tốt nhất tới lúc đó ({vn(d['best']['cv'], 3)})")
+    ax.set_xlim(-0.5, 29.5)
+    ax.set_ylim(0.755, 0.835)
+    ax.set_xticks([0, 10, 20, 29])
+    ax.set_yticks([0.76, 0.78, 0.80, 0.82], ["0,76", "0,78", "0,80", "0,82"])
+    ax.set_xlabel("lượt thử (trial)", fontsize=11)
+    ax.set_ylabel("ROC-AUC kiểm định chéo", fontsize=11)
+    ax.tick_params(labelsize=10.5)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.22), ncol=2, fontsize=9.5, frameon=False,
+              columnspacing=0.8, handletextpad=0.3)
+    save(fig, G, "opt-history", best_trial=d["best"]["n"], best_cv=round(d["best"]["cv"], 4),
+         base_cv=round(d["base_cv"], 4), pruned=d["prunes"])
+
+
+@figure(G)
+def opt_cvtest_fig() -> None:
+    """CV against test ROC-AUC for every finished trial; test is scored for illustration, never for choosing."""
+    d = _ml19_study()
+    done = [r for r in d["trials"] if r["done"]]
+    cvs = np.array([r["cv"] for r in done])
+    tests = np.array([r["test"] for r in done])
+    corr = float(np.corrcoef(cvs, tests)[0, 1])
+    top = done[int(tests.argmax())]
+    fig, ax = new(3.4, 3.2)
+    ax.scatter(cvs, tests, s=26, color=BLUE, zorder=3, label="24 lượt Optuna")
+    ax.scatter([d["base_cv"]], [d["base_test"]], s=46, marker="s", color=ORANGE, zorder=4, label="đặt tay")
+    b = d["best"]
+    ax.scatter([b["cv"]], [b["test"]], s=170, facecolors="none", edgecolors=INK, lw=1.4, zorder=4)
+    ax.annotate("Optuna chọn", (b["cv"], b["test"] + 0.003), xytext=(b["cv"] + 0.002, b["test"] + 0.019), fontsize=10,
+                ha="center", va="bottom", arrowprops=dict(arrowstyle="-", color=INK, lw=0.8))
+    ax.annotate(f"lượt {top['n']}", (top["cv"], top["test"]), xytext=(top["cv"] - 0.008, top["test"] - 0.009),
+                fontsize=10, ha="right", va="center", arrowprops=dict(arrowstyle="-", color=INK, lw=0.8))
+    ax.set_xlim(0.755, 0.836)
+    ax.set_ylim(0.815, 0.895)
+    ax.set_xticks([0.76, 0.78, 0.80, 0.82], ["0,76", "0,78", "0,80", "0,82"])
+    ax.set_yticks([0.82, 0.84, 0.86, 0.88], ["0,82", "0,84", "0,86", "0,88"])
+    ax.set_xlabel("ROC-AUC kiểm định chéo", fontsize=11)
+    ax.set_ylabel("ROC-AUC trên tập test", fontsize=11)
+    ax.tick_params(labelsize=10.5)
+    ax.legend(loc="lower left", fontsize=10, frameon=False, handletextpad=0.3)
+    save(fig, G, "opt-cvtest", corr=round(corr, 3), top_test_trial=top["n"], top_test=round(top["test"], 4),
+         top_test_cv=round(top["cv"], 4), chosen_test=round(b["test"], 4), base_test=round(d["base_test"], 4),
+         base_folds=[round(float(v), 3) for v in d["base_folds"]], best_folds=[round(float(v), 3) for v in d["best_folds"]],
+         test_minus_cv={"min": round(float((tests - cvs).min()), 3), "max": round(float((tests - cvs).max()), 3),
+                        "hand_set": round(d["base_test"] - d["base_cv"], 3)},
+         top10_cv_learning_rate_max=round(max(r["lr"] for r in sorted(done, key=lambda r: -r["cv"])[:10]), 4),
+         bootstrap_test_gap=d["boot"])
