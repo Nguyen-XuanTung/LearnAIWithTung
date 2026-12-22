@@ -470,3 +470,69 @@ def dl05_shapes_fig() -> None:
     a2.set_title("cross-entropy = −ln p", fontsize=9)
     a1.set_title("hồi quy", fontsize=9)
     save(fig, G, "dl-loss-shapes")
+
+
+# ---------------------------------------------------------------- dl-07 computation graph with gradients
+
+def _dl07_graph() -> dict:
+    """Forward values and gradients of z = w1 x, h = ReLU(z), y_hat = w2 h, L = (y_hat - y)^2, from autograd."""
+    import torch
+
+    x, y = torch.tensor(2.0), torch.tensor(7.0)
+    w1 = torch.tensor(0.5, requires_grad=True)
+    w2 = torch.tensor(3.0, requires_grad=True)
+    z = w1 * x
+    h = torch.relu(z)
+    yh = w2 * h
+    L = (yh - y) ** 2
+    for t in (z, h, yh):
+        t.retain_grad()
+    L.backward()
+    v = {"z": z.item(), "h": h.item(), "yh": yh.item(), "L": L.item()}
+    g = {"yh": yh.grad.item(), "h": h.grad.item(), "z": z.grad.item(), "w1": w1.grad.item(), "w2": w2.grad.item()}
+    line = f"Mạng 2 tầng, w1=+0.5: h={v['h']:.1f} | L={v['L']:.1f} | dL/dw1={g['w1']:.1f} | dL/dw2={g['w2']:.1f}"
+    assert line in recorded_stdout("dl-07"), line
+    return {"values": v, "grads": g}
+
+
+@figure(G)
+def dl07_graph_fig() -> None:
+    """The 2-layer chain drawn top to bottom: values flow down (blue), gradients flow up (orange)."""
+    from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+
+    r = _dl07_graph()
+    v, g = r["values"], r["grads"]
+    fig, ax = new(3.9, 4.9)
+    ax.set_xlim(-0.15, 10.2)
+    ax.set_ylim(0, 12.4)
+    ax.axis("off")
+
+    def box(x0, y0, w, h, text, fc, ec, size=10):
+        ax.add_patch(FancyBboxPatch((x0, y0), w, h, boxstyle="round,pad=0.02,rounding_size=0.12", fc=fc, ec=ec, lw=1.2))
+        ax.text(x0 + w / 2, y0 + h / 2, text, ha="center", va="center", fontsize=size, color=INK)
+
+    def arrow(a, b, color, ls="-"):
+        ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=10, color=color, lw=1.3, ls=ls))
+
+    cx, w, hh = 3.0, 4.1, 1.15
+    rows = [  # (y, node text, gradient text)
+        (10.6, "$x = 2$", None),
+        (8.3, "$z = w_1 x = 1$", r"$\partial L/\partial z = -24$"),
+        (6.0, r"$h = \mathrm{ReLU}(z) = 1$", r"$\partial L/\partial h = -24$"),
+        (3.7, r"$\hat y = w_2 h = 3$", r"$\partial L/\partial \hat y = -8$"),
+        (1.4, r"$L = (\hat y - 7)^2 = 16$", None),
+    ]
+    for i, (y0, text, grad) in enumerate(rows):
+        box(cx, y0, w, hh, text, BLUE_TINT, BLUE, 9.5)
+        if grad:
+            ax.text(cx + w + 0.2, y0 + hh / 2, grad, ha="left", va="center", fontsize=9, color=ORANGE)
+        if i:
+            arrow((cx + w / 2, rows[i - 1][0]), (cx + w / 2, y0 + hh + 0.05), BLUE)
+    # weights on the left, with their gradients under them
+    for y0, label, grad in ((8.3, "$w_1 = 0{,}5$", r"$\partial L/\partial w_1 = -48$"), (3.7, "$w_2 = 3$", r"$\partial L/\partial w_2 = -8$")):
+        box(0.0, y0 + 0.05, 2.1, hh - 0.1, label, ORANGE_TINT, ORANGE, 9)
+        arrow((2.15, y0 + hh / 2), (cx - 0.05, y0 + hh / 2), MUTED)
+        ax.text(1.05, y0 - 0.35, grad, ha="center", va="top", fontsize=8.5, color=ORANGE)
+    ax.text(cx + w / 2, 0.55, "xuôi: giá trị (xanh)   ngược: gradient (cam)", ha="center", fontsize=8.5, color=MUTED)
+    assert g == {"yh": -8.0, "h": -24.0, "z": -24.0, "w1": -48.0, "w2": -8.0}, g
+    save(fig, G, "dl-backprop-graph", values=v, grads=g)
