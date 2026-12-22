@@ -2334,6 +2334,25 @@ def c7_exercises() -> None:
     save("c7-bt-color-err", upscale(to_u8(128 + 4.0 * (rec - src)), 3), gain=4.0)
 
 
+def colour_labels(lab: np.ndarray, seed: int = 3) -> np.ndarray:
+    """Each labelled region in its own light colour on black, only to tell regions apart."""
+    rng = np.random.default_rng(seed)
+    pal = rng.integers(90, 256, (int(lab.max()) + 1, 3)).astype(np.uint8)
+    pal[0] = 0
+    return pal[lab]
+
+
+@group("c1")
+def c1_intro() -> None:
+    """Figures for xla-15 (1.1-1.4, tr.17-24), from examples/image-processing/xla-15.py."""
+    ns = example_namespace("xla-15")
+    save("c1-coins", to_u8(ns["coins"]))
+    save("c1-coins-lab1", colour_labels(ns["lab1"]))
+    save("c1-coins-bg", to_u8(ns["background"]))
+    save("c1-coins-flat", to_u8(np.clip(ns["flat"] * 2, 0, 255)), gain=2.0)
+    save("c1-coins-final", colour_labels(ns["coin_labels"]))
+
+
 @group("pa")
 def pa_dct() -> None:
     """Figures for xla-51 (appendix A.2, tr.246-247), from examples/image-processing/xla-51.py."""
