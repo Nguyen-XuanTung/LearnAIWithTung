@@ -46,8 +46,17 @@ META: dict[str, dict[str, object]] = {}
 
 
 def figure(group: str) -> Callable[[Callable[[], None]], Callable[[], None]]:
+    """Register a figure function. The site style is reset before each one runs, so a figure looks the
+    same whether its group runs alone or after other groups, even when it calls plt.subplots itself."""
+
     def deco(fn: Callable[[], None]) -> Callable[[], None]:
-        GROUPS.setdefault(group, []).append(fn)
+        def run() -> None:
+            plt.rcdefaults()
+            style()
+            fn()
+
+        run.__name__ = fn.__name__
+        GROUPS.setdefault(group, []).append(run)
         return fn
 
     return deco
