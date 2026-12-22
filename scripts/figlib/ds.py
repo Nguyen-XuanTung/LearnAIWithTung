@@ -267,3 +267,169 @@ def prep_scale_fig() -> None:
     save(fig, G, "prep-scale", train_rows=int(len(A)), pairs=int(len(i)),
          share_raw={n: round(float(v), 4) for n, v in zip(num, raw)}, share_scaled={n: round(float(v), 4) for n, v in zip(num, sc)},
          train_mean={n: round(float(v), 2) for n, v in zip(num, mu)}, train_std={n: round(float(v), 2) for n, v in zip(num, sd)})
+
+
+# ---------------------------------------------------------------- ml-21 feature engineering and selection
+
+_ML21: dict = {}
+
+
+def _ml21() -> dict:
+    if _ML21:
+        return _ML21
+    ns = example("data-science", "ml-21")
+    out = recorded_stdout("data-science", "ml-21")
+    house = ns["load_csv"](ns["HOUSING_PATH"], ns["HOUSING_URL"])
+    retail = ns["load_csv"](ns["RETAIL_PATH"], ns["RETAIL_URL"])
+    rt = ns["evaluate_retail_time_features"](retail)
+    assert f"{rt['retail_rmse_raw']} -> (thêm is_weekend + sin/cos ngày trong tuần): {rt['retail_rmse_time_fe']}" in out
+    te = ns["compare_target_encoding_leakage"](house)
+    assert f"Naive In-Fold TE | Train RMSE = {te['train_rmse_naive']} | Test RMSE = {te['test_rmse_naive']}" in out
+    sel = ns["run_feature_selection_permutation"](house)
+    assert sel["importance_table"].to_string(index=False) in out
+    _ML21.update(ns=ns, out=out, house=house, retail=retail, rt=rt, te=te, sel=sel)
+    return _ML21
+
+
+def _retail_dow_ablation(retail) -> dict:
+    """Same time split and Ridge as the example, with each way of writing the day of week."""
+    import pandas as pd
+    from sklearn.linear_model import Ridge
+    from sklearn.metrics import root_mean_squared_error
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+    r = retail.copy()
+    dow = pd.to_datetime(r["date"]).dt.dayofweek
+    r["dow"] = dow
+    r["is_weekend"] = (dow >= 5).astype(int)
+    r["sin_dow"] = np.sin(2.0 * np.pi * dow / 7.0)
+    r["cos_dow"] = np.cos(2.0 * np.pi * dow / 7.0)
+    for k in range(1, 7):
+        r[f"d{k}"] = (dow == k).astype(int)
+    y = r["sales"]
+    cut = int(len(r) * 0.80)
+    base = ["promo", "is_holiday", "temperature_c"]
+    sets = {"base": base, "weekend": base + ["is_weekend"], "sincos": base + ["sin_dow", "cos_dow"],
+            "weekend+sincos": base + ["is_weekend", "sin_dow", "cos_dow"], "dow_number": base + ["dow"],
+            "onehot": base + [f"d{k}" for k in range(1, 7)]}
+    out = {}
+    for name, cols in sets.items():
+        p = Pipeline([("sc", StandardScaler()), ("reg", Ridge(alpha=1.0))]).fit(r.iloc[:cut][cols], y.iloc[:cut])
+        out[name] = round(float(root_mean_squared_error(y.iloc[cut:], p.predict(r.iloc[cut:][cols]))), 4)
+    out["train_mean_by_dow"] = [round(float(v), 1) for v in y.iloc[:cut].groupby(dow.iloc[:cut]).mean()]
+    out["test_days"] = int(len(r) - cut)
+    return out
+
+
+@figure(G)
+def fe_cycle_fig() -> None:
+    """Day of week as a number against as a point on a circle: Sunday sits next to Monday only on the circle."""
+    import matplotlib.pyplot as plt
+    d = _ml21()
+    days = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
+    k = np.arange(7)
+    s, c = np.sin(2 * np.pi * k / 7), np.cos(2 * np.pi * k / 7)
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(3.8, 2.2), gridspec_kw={"width_ratios": [1.25, 1]})
+    a1.scatter(k, np.zeros(7), color=[BLUE] * 5 + [ORANGE] * 2, s=40, zorder=3)
+    for i in k:
+        a1.text(i, 0.12, days[i], ha="center", fontsize=10)
+        a1.text(i, -0.22, str(i), ha="center", fontsize=9.5, color=MUTED)
+    a1.annotate("", xy=(6, -0.45), xytext=(0, -0.45), arrowprops={"arrowstyle": "<->", "color": INK, "lw": 0.9})
+    a1.text(3, -0.62, "CN cách T2 tới 6", ha="center", fontsize=10)
+    a1.set_xlim(-0.6, 6.6)
+    a1.set_ylim(-0.8, 0.4)
+    a1.axis("off")
+    a1.set_title("số thứ tự", fontsize=11)
+    t = np.linspace(0, 2 * np.pi, 200)
+    a2.plot(np.cos(t), np.sin(t), color=GRID, lw=1)
+    a2.scatter(c, s, color=[BLUE] * 5 + [ORANGE] * 2, s=40, zorder=3)
+    for i in k:
+        a2.text(c[i] * 1.32, s[i] * 1.32, days[i], ha="center", va="center", fontsize=10)
+    a2.set_aspect("equal")
+    a2.set_xlim(-1.55, 1.55)
+    a2.set_ylim(-1.55, 1.55)
+    a2.axis("off")
+    a2.set_title("(cos, sin)", fontsize=11)
+    gap = float(np.hypot(c[6] - c[0], s[6] - s[0]))
+    abl = _retail_dow_ablation(d["retail"])
+    assert abl["base"] == d["rt"]["retail_rmse_raw"] and abl["weekend+sincos"] == d["rt"]["retail_rmse_time_fe"]
+    save(fig, G, "fe-cycle", retail_ablation=abl, sin=[round(float(v), 3) for v in s], cos=[round(float(v), 3) for v in c],
+         sun_mon_distance=round(gap, 3), adjacent_distance=round(float(np.hypot(c[1] - c[0], s[1] - s[0])), 3),
+         retail_rmse=d["rt"])
+
+
+@figure(G)
+def fe_te_fig() -> None:
+    """Encoded value of a random 120-level tag against price on the training rows: in-fold mean against out-of-fold."""
+    import matplotlib.pyplot as plt
+    from sklearn.impute import SimpleImputer
+    from sklearn.model_selection import train_test_split
+    from sklearn.preprocessing import TargetEncoder
+    d = _ml21()
+    house = d["house"]
+    rng = np.random.default_rng(42)
+    w = house.copy()
+    w["listing_tag"] = [f"TAG_{k:03d}" for k in rng.integers(0, 120, size=len(w))]
+    X, y = w.drop(columns=["price_billion"]), w["price_billion"]
+    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, random_state=42)
+    means = y_tr.groupby(X_tr["listing_tag"]).mean()
+    naive_tr = X_tr["listing_tag"].map(means).to_numpy()
+    naive_te = X_te["listing_tag"].map(means).fillna(float(y_tr.mean())).to_numpy()
+    cat = ["district", "condition", "listing_tag"]
+    imp = SimpleImputer(strategy="most_frequent").fit(X_tr[cat])
+    enc = TargetEncoder(cv=5, smooth="auto", target_type="continuous", random_state=42)
+    oof_tr = enc.fit_transform(imp.transform(X_tr[cat]), y_tr)[:, 2]
+    oof_te = enc.transform(imp.transform(X_te[cat]))[:, 2]
+    fig, axes = plt.subplots(1, 2, figsize=(3.8, 2.5), sharey=True)
+    for ax, xv, title in ((axes[0], naive_tr, "mã hóa thẳng"), (axes[1], oof_tr, "mã hóa ngoài fold")):
+        r = float(np.corrcoef(xv, y_tr)[0, 1])
+        ax.scatter(xv, y_tr, s=7, color=ORANGE if ax is axes[0] else BLUE, alpha=0.5, lw=0)
+        ax.set_title(f"{title}\nr = {vn(round(r, 2))}", fontsize=10.5)
+        ax.set_xlabel("giá trị mã hóa", fontsize=10.5)
+        ax.tick_params(labelsize=10)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0].set_ylabel("giá (tỷ)", fontsize=10.5)
+    fig.tight_layout()
+    from sklearn.ensemble import RandomForestRegressor
+    num = ["area_m2", "bedrooms", "bathrooms", "distance_km", "house_age", "floor"]
+    Xn = X_tr.copy()
+    for col in cat:
+        mm = y_tr.groupby(X_tr[col].fillna("MISSING")).mean()
+        Xn[col] = X_tr[col].fillna("MISSING").map(mm)
+    rf_n = RandomForestRegressor(n_estimators=80, max_depth=8, random_state=42).fit(
+        SimpleImputer(strategy="median").fit_transform(Xn[num + cat]), y_tr)
+    assert round(float(np.sqrt(np.mean((rf_n.predict(SimpleImputer(strategy="median").fit(Xn[num + cat]).transform(Xn[num + cat])) - y_tr) ** 2))), 4) == d["te"]["train_rmse_naive"]
+    Xo = np.c_[SimpleImputer(strategy="median").fit_transform(X_tr[num]),
+               TargetEncoder(cv=5, smooth="auto", target_type="continuous", random_state=42).fit_transform(imp.transform(X_tr[cat]), y_tr)]
+    rf_o = RandomForestRegressor(n_estimators=80, max_depth=8, random_state=42).fit(Xo, y_tr)
+    save(fig, G, "fe-te", rf_importance_listing_tag={"naive": round(float(rf_n.feature_importances_[-1]), 4), "oof": round(float(rf_o.feature_importances_[-1]), 4)},
+         rf_importance_area={"naive": round(float(rf_n.feature_importances_[0]), 4), "oof": round(float(rf_o.feature_importances_[0]), 4)},
+         y_mean_train=round(float(y_tr.mean()), 3), tags_in_train=int(X_tr["listing_tag"].nunique()),
+         train_rows=int(len(X_tr)), tags_by_row_count={str(k): int(v) for k, v in X_tr["listing_tag"].value_counts().value_counts().sort_index().items()}, rows_per_tag=round(len(X_tr) / X_tr["listing_tag"].nunique(), 2),
+         corr_train={"naive": round(float(np.corrcoef(naive_tr, y_tr)[0, 1]), 3), "oof": round(float(np.corrcoef(oof_tr, y_tr)[0, 1]), 3)},
+         corr_test={"naive": round(float(np.corrcoef(naive_te, y_te)[0, 1]), 3), "oof": round(float(np.corrcoef(oof_te, y_te)[0, 1]), 3)},
+         rmse=d["te"], y_var_train=round(float(np.var(y_tr)), 3))
+
+
+@figure(G)
+def fe_perm_fig() -> None:
+    """Permutation importance on the validation split, with the injected noise column in orange."""
+    d = _ml21()
+    tbl = d["sel"]["importance_table"].iloc[::-1]
+    fig, ax = new(3.6, 4.0)
+    y = np.arange(len(tbl))
+    colors = [ORANGE if f == "noise_feature" else BLUE for f in tbl["feature"]]
+    ax.barh(y, tbl["pi_mean"], xerr=tbl["pi_std"], color=colors, height=0.6, error_kw={"lw": 0.8, "capsize": 2, "ecolor": INK})
+    ax.set_yticks(y, tbl["feature"], fontsize=11.5)
+    for lab in ax.get_yticklabels():
+        if lab.get_text() == "noise_feature":
+            lab.set_color(ORANGE)
+    for yi, m in zip(y, tbl["pi_mean"]):
+        if m < 0.05:
+            ax.text(max(m, 0.0) + 0.05, yi, f"{m:.3f}".replace(".", ",").replace("-", "−"), va="center", fontsize=11)
+    ax.axvline(0, color=INK, lw=0.6)
+    ax.set_xlabel("RMSE tăng khi xáo cột (tỷ)", fontsize=11.5)
+    ax.set_xticks([0, 0.5, 1.0], ["0", "0,5", "1"])
+    ax.tick_params(axis="x", labelsize=11)
+    save(fig, G, "fe-perm", table={f: [float(m), float(s)] for f, m, s in zip(tbl["feature"], tbl["pi_mean"], tbl["pi_std"])},
+         val_rmse=d["sel"]["val_rmse_rf_all"], ridge_cv={"base": d["sel"]["ridge_cv_rmse_base"], "fe": d["sel"]["ridge_cv_rmse_fe"]})
