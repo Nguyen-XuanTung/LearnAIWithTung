@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-from . import BLUE, BLUE_TINT, GRID, INK, MUTED, ORANGE, ORANGE_TINT, ROOT, example, figure, new, pct, save, vn
+from . import BLUE, BLUE_TINT, GREEN, GRID, INK, MUTED, ORANGE, ORANGE_TINT, ROOT, example, figure, new, pct, save, vn
 
 G = "ml"
 
@@ -1545,3 +1545,130 @@ def ev_errors_fig() -> None:
     ax.set_yticks([0, 1, 2, 3], ["0", "1", "2", "3"])
     ax.legend(loc="upper left", bbox_to_anchor=(-0.02, 1.3), ncol=1, fontsize=11.5, frameon=False, markerscale=1.4)
     save(fig, G, "ev-errors", houses=len(err), bucket_means={str(k): float(v) for k, v in means.items()})
+
+
+# ---------------------------------------------------------------- ml-22 K-Means
+
+KM_X = np.array([1.0, 2.0, 4.0, 7.0, 9.0, 10.0])
+KM_INIT = np.array([1.0, 4.0])
+KM_STYLE = [(BLUE, "o"), (ORANGE, "s"), (GREEN, "^"), (MUTED, "D")]
+
+
+def _km_by_recency(labels, recency):
+    """Renumber clusters 0..3 by their mean recency, so colours follow the same order in both panels."""
+    order = sorted(set(labels), key=lambda c: recency[labels == c].mean())
+    return np.array([order.index(c) for c in labels]), order
+
+
+@figure(G)
+def km_scale_fig() -> None:
+    """KMeans(4) on the raw RFM columns against the same model after StandardScaler, recency against basket size."""
+    from sklearn.cluster import KMeans
+    from sklearn.metrics import adjusted_rand_score
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+    ns = example("unsupervised", "ml-22")
+    df, X = ns["load_rfm_data"]()
+    out = recorded_stdout("unsupervised", "ml-22")
+    raw = KMeans(n_clusters=4, init="k-means++", n_init=10, random_state=42).fit_predict(X)
+    sc = Pipeline([("scaler", StandardScaler()),
+                   ("km", KMeans(n_clusters=4, init="k-means++", n_init=10, random_state=42))]).fit_predict(X)
+    assert f"'ari_raw_vs_scaled': {adjusted_rand_score(raw, sc):.4f}" in out
+    rec, basket = X["recency_days"].to_numpy(), X["avg_basket"].to_numpy()
+    raw_r, _ = _km_by_recency(raw, rec)
+    sc_r, _ = _km_by_recency(sc, rec)
+    raw_names = []
+    for g in range(4):
+        m = raw_r == g
+        raw_names.append(f"{int(rec[m].min())} đến {int(rec[m].max())} ngày")
+    sc_names = ["mua gần, nhiều", "khách thường", "giỏ lớn", "lâu không mua"]
+    big = sc_r == 2
+    assert big.sum() == 34 and basket[big].min() >= 3.0, (big.sum(), basket[big].min())
+    for key, lab, names in (("raw", raw_r, raw_names), ("scaled", sc_r, sc_names)):
+        fig, ax = new(3.5, 3.5)
+        for g in range(4):
+            m = lab == g
+            colour, marker = KM_STYLE[g]
+            ax.scatter(rec[m], basket[m], s=13, color=colour, marker=marker, alpha=0.7, lw=0,
+                       label=f"{names[g]} ({int(m.sum())})")
+        ax.set_xlabel("số ngày từ lần mua cuối", fontsize=12)
+        ax.set_ylabel("giỏ trung bình (triệu)", fontsize=12)
+        ax.set_xlim(-5, 225)
+        ax.set_ylim(0, 9)
+        ax.tick_params(labelsize=11)
+        ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.2), ncol=2, fontsize=10.5, frameon=False,
+                  markerscale=1.6, columnspacing=0.8, handletextpad=0.3)
+        save(fig, G, f"km-scale-{key}", counts=[int((lab == g).sum()) for g in range(4)], names=names)
+
+
+@figure(G)
+def km_scan_fig() -> None:
+    """Inertia and silhouette for K = 2..8 on the scaled RFM columns, as two charts with one scale each."""
+    ns = example("unsupervised", "ml-22")
+    _, X = ns["load_rfm_data"]()
+    scan = ns["scan_k_elbow_silhouette"](X, 2, 8)
+    out = recorded_stdout("unsupervised", "ml-22")
+    for _, r in scan.iterrows():
+        assert f"{r['inertia']:.2f}" in out and f"{r['silhouette']:.4f}" in out, r
+    ks = scan["K"].to_numpy()
+    for key, col, colour, marker, label, ticks in (
+            ("inertia", "inertia", BLUE, "o", "inertia", [0, 250, 500, 750, 1000]),
+            ("sil", "silhouette", ORANGE, "s", "silhouette", [0.35, 0.40, 0.45, 0.50])):
+        v = scan[col].to_numpy()
+        fig, ax = new(3.0, 2.6)
+        ax.plot(ks, v, color=colour, marker=marker, lw=2, ms=6)
+        i4 = int(np.where(ks == 4)[0][0])
+        ax.plot([4], [v[i4]], marker=marker, ms=13, mfc="none", mec=INK, mew=1.6)
+        ax.set_xticks(ks)
+        ax.set_xlabel("số cụm K", fontsize=12)
+        ax.set_ylabel(label, fontsize=12)
+        ax.tick_params(labelsize=11)
+        ax.set_yticks(ticks, [vn(t, 2) if key == "sil" else f"{t:,}".replace(",", ".") for t in ticks])
+        if key == "inertia":
+            ax.set_ylim(0, 1100)
+        else:
+            ax.set_ylim(0.35, 0.50)
+        save(fig, G, f"km-scan-{key}", k=[int(k) for k in ks], values=[float(x) for x in v])
+
+
+@figure(G)
+def km_hand_fig() -> None:
+    """Lloyd's algorithm by hand on six numbers from centres 1 and 4, checked against sklearn KMeans."""
+    from sklearn.cluster import KMeans
+    centres = [KM_INIT.copy()]
+    labels = []
+    while True:
+        lab = np.argmin(np.abs(KM_X[:, None] - centres[-1][None, :]), axis=1)
+        labels.append(lab)
+        new_c = np.array([KM_X[lab == j].mean() for j in range(2)])
+        if np.allclose(new_c, centres[-1]):
+            break
+        centres.append(new_c)
+    km = KMeans(n_clusters=2, init=KM_INIT.reshape(-1, 1), n_init=1).fit(KM_X.reshape(-1, 1))
+    assert np.allclose(sorted(km.cluster_centers_.ravel()), [7 / 3, 26 / 3]) and abs(km.inertia_ - 84 / 9) < 1e-9
+    assert np.allclose(centres[-1], [7 / 3, 26 / 3]) and len(centres) == 3
+    rows = len(centres)
+    fig, ax = new(3.8, 0.75 * rows + 0.6)
+    for r in range(rows):
+        y = rows - 1 - r
+        lab = labels[r]
+        ax.axhline(y, color=GRID, lw=1, zorder=0)
+        for j, (colour, marker) in enumerate(KM_STYLE[:2]):
+            m = lab == j
+            ax.scatter(KM_X[m], np.full(m.sum(), y), s=70, color=colour, marker=marker, zorder=3)
+            c = centres[r][j]
+            ax.scatter([c], [y + 0.28], s=120, marker="v", color=colour, edgecolor=INK, lw=0.8, zorder=4)
+            ax.text(c, y + 0.45, vn(c, 2).rstrip("0").rstrip(","), ha="center", va="bottom", fontsize=10.5)
+        ax.text(-0.6, y, f"vòng {r + 1}", ha="right", va="center", fontsize=11)
+    ax.set_xlim(-0.2, 11)
+    ax.set_ylim(-0.5, rows - 0.1 + 0.3)
+    ax.set_xticks(KM_X, [vn(x, 0) for x in KM_X])
+    ax.set_yticks([])
+    ax.spines["left"].set_visible(False)
+    ax.tick_params(labelsize=11)
+    ax.scatter([], [], s=70, color=BLUE, marker="o", label="điểm của tâm 1")
+    ax.scatter([], [], s=70, color=ORANGE, marker="s", label="điểm của tâm 2")
+    ax.scatter([], [], s=90, color=MUTED, marker="v", edgecolor=INK, lw=0.8, label="tâm đang dùng")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.22), ncol=3, fontsize=10, frameon=False,
+              handletextpad=0.2, columnspacing=0.7)
+    save(fig, G, "km-hand", centres=[[round(float(c), 4) for c in cs] for cs in centres])

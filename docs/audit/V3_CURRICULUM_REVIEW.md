@@ -14,7 +14,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | ML cơ bản | 14 | 14 | 0 | 0 |
 | Đánh giá mô hình | 3 | 3 | 0 | 0 |
 | ML nâng cao | 5 | 0 | 0 | 5 |
-| Unsupervised | 5 | 0 | 0 | 5 |
+| Unsupervised | 5 | 1 | 0 | 4 |
 | Time Series & FinML | 4 | 0 | 0 | 4 |
 | Xử lý ảnh | 52 | 0 | 52 | 0 |
 | Deep Learning | 20 | 1 | 0 | 19 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 29 | 52 | 150 |
+| Tổng | 231 | 30 | 52 | 149 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -106,7 +106,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| ml-22 | K-means lặp gán điểm vào tâm gần nhất rồi dời tâm | classic, 1798 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bốn khung trạng thái của K-means trên cùng dữ liệu; elbow theo K |  | Chưa sửa |  |
+| ml-22 | K-means lặp gán điểm vào tâm gần nhất rồi dời tâm | lecture, 656 âm tiết đọc chính (4 phút), hình 3, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1798 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | km-scale-raw, km-scale-scaled, km-hand, km-scan-inertia, km-scan-sil (scripts/figlib/ml.py); playground kmeans-stepper | Hai hình đầu: bốn dải dọc theo số ngày so với nhóm giỏ lớn tách riêng | Đã sửa. Trước: classic: lý thuyết, bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời, chỉ có sơ đồ SVG. Đã làm: mở bằng bẫy quên chuẩn hóa: cùng K-Means 4 cụm, bảng gốc ra bốn dải theo số ngày, bảng chuẩn hóa tách được 34 khách giỏ lớn; tính tay ba vòng Lloyd trên sáu số có hình, kiểm bằng sklearn; quét K bằng inertia và silhouette thành hai hình riêng; đọc chân dung cụm; dời tâm và k-means++ vào Đào sâu | datasets/customer_rfm.csv chưa có ghi chú nguồn trong repo; chọn K = 4 là lựa chọn nghiệp vụ của file code, silhouette cao nhất ở K = 2 |
 | ml-23 | DBSCAN tìm cụm theo mật độ, có điểm nhiễu; phân cụm phân cấp | classic, 1993 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Core, border, noise trên dữ liệu hình trăng; K-means thất bại cạnh DBSCAN |  | Chưa sửa |  |
 | uns-03 | GMM gán xác suất thuộc cụm; đánh giá cụm khi không có nhãn | classic, 1941 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ellipse GMM và điểm tô theo xác suất; silhouette theo số cụm |  | Chưa sửa |  |
 | ml-24 | PCA chiếu dữ liệu lên hướng có phương sai lớn nhất | classic, 1901 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Điểm 2D với hai hướng chính và hình chiếu; phương sai giữ lại theo số thành phần |  | Chưa sửa |  |
