@@ -48,8 +48,25 @@ Bản thứ hai nói rõ: ai đọc kết quả, cần những ý gì, độ dà
 - **Prompt dài ngoằng.** Mỗi quy tắc thêm vào có thể mâu thuẫn với quy tắc khác và làm loãng điều quan trọng.
 - **Viết hoa và nhắc đi nhắc lại.** Với các mô hình mới, nhấn mạnh quá mức có thể làm mô hình áp dụng quy tắc cứng nhắc cả ở chỗ không cần.
 
-> [!note] Prompt là code
-> Lưu prompt trong git, đặt phiên bản, và mỗi lần sửa thì chạy lại trên bộ câu hỏi kiểm tra. Một chữ thay đổi có thể làm tốt lên ở chỗ này và tệ đi ở chỗ khác. Xem [Đánh giá ứng dụng LLM](/#/lesson/app-13).
+## Sửa prompt là một vòng lặp
+
+```pipeline
+Viết hoặc sửa prompt | một thay đổi mỗi lần
+*Chạy trên bộ thử | 20 email thật, kể cả email lộn xộn
+So từng email | với kết quả của bản trước
+Giữ hoặc bỏ thay đổi | dựa trên từng email, không chỉ tổng
+loop: lặp tới khi đủ tốt
+caption: Lưu prompt trong git và chạy lại bộ thử sau mỗi lần sửa, như với code.
+```
+
+Tính tay với số giả định. Bản 1 xử lý đúng 17 trên 20 email thử, bản 2 đúng 18. Nhìn tổng thì bản 2 tốt hơn. Nhìn từng email:
+
+| | Bản 2 đúng | Bản 2 sai |
+|---|---|---|
+| Bản 1 đúng | 15 | 2 |
+| Bản 1 sai | 3 | 0 |
+
+Bản 2 sửa được 3 email bản 1 làm sai, nhưng làm hỏng 2 email bản 1 đã làm đúng. Chênh lệch tổng chỉ là $3 - 2 = 1$. Hai email bị hỏng cần được xem: có thể chúng là loại email quan trọng hơn. Một chữ thay đổi có thể làm tốt lên ở chỗ này và tệ đi ở chỗ khác. Xem [Đánh giá ứng dụng LLM](/#/lesson/app-13).
 
 ## Tự kiểm tra
 
@@ -62,6 +79,11 @@ Bản thứ hai nói rõ: ai đọc kết quả, cần những ý gì, độ dà
 
 > [!solution] Lời giải
 > Ví dụ không đa dạng: mô hình học được rằng "câu trả lời thường là phúc khảo". Nên chọn ví dụ thuộc nhiều loại khác nhau, kể cả một ví dụ thuộc loại "khác".
+
+**3.** Trong bảng ở trên, nếu bản 2 sửa được 3 email nhưng làm hỏng 4 email, tổng của bản 2 là bao nhiêu? Bạn rút ra gì về việc chỉ nhìn tổng?
+
+> [!solution] Lời giải
+> Bản 1 đúng 17. Bản 2 đúng $17 + 3 - 4 = 16$. Ở trường hợp gốc, tổng 18 so với 17 che mất 2 email bị hỏng; ở trường hợp này tổng giảm nên dễ thấy hơn. Dù tổng tăng hay giảm, cần so từng email để biết thay đổi đã làm hỏng gì.
 
 > [!sources]
 > - Brown và cộng sự, [Language Models are Few-Shot Learners](https://arxiv.org/abs/2005.14165), NeurIPS 2020.
