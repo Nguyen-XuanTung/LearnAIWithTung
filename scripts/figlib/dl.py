@@ -911,3 +911,70 @@ def dl16_memory_fig() -> None:
     a2.set_xticks([1, 15, 30, 50, 75])
     fig.tight_layout(h_pad=1.0)
     save(fig, G, "dl-rnn-memory", grad_T=gx, grad=[float(f"{v:.3g}") for v in gy], wins_T=wx, wins=wy)
+
+
+# ---------------------------------------------------------------- dl-17
+
+
+@figure(G)
+def dl17_gates_fig() -> None:
+    """Gradient of h_T on x_0 at init and mean Val Acc on the T=75 memory task, RNN against LSTM and GRU."""
+    import contextlib
+    import io
+
+    import torch
+
+    from . import example
+
+    ns = example("deep-learning", "dl-17")
+    out = recorded_stdout("dl-17")
+    buf = io.StringIO()
+    threads = torch.get_num_threads()
+    torch.set_num_threads(1)  # same as the example's main()
+    try:
+        with contextlib.redirect_stdout(buf):
+            res = ns["compare_keep_gate_memory"]()
+    finally:
+        torch.set_num_threads(threads)
+    for line in buf.getvalue().splitlines():
+        if line.strip():
+            assert line in out, line
+    names = list(res["grads"])
+    style = {
+        names[0]: (BLUE, "o", "-"),
+        names[1]: (ORANGE, "s", "-"),
+        names[2]: (GREEN, "^", "-"),
+        names[3]: (MUTED, "D", "--"),
+    }
+    label = {n: n.replace("b_f=3", r"$b_f = 3$").replace("b_z=3", r"$b_z = 3$") for n in names}
+    fig, (a1, a2) = new(3.9, 5.0, nrows=2, height_ratios=[1.35, 1])
+    for name in names:
+        c, m, ls = style[name]
+        a1.plot(res["grad_T"], res["grads"][name], color=c, marker=m, ms=3.5, lw=1.6, ls=ls, label=label[name])
+    a1.set_yscale("log")
+    a1.yaxis.set_minor_locator(NullLocator())
+    a1.set_yticks([1e-20, 1e-15, 1e-10, 1e-5, 1], ["10⁻²⁰", "10⁻¹⁵", "10⁻¹⁰", "10⁻⁵", "1"])
+    a1.set_ylim(3e-23, 8)
+    a1.set_xticks([1, 25, 50, 75, 100])
+    a1.set_xlabel("độ dài chuỗi T")
+    a1.set_ylabel("độ lớn gradient,\nthang log", fontsize=8.5)
+    a1.set_title(r"Gradient của $h_T$ theo $x_0$ lúc khởi tạo", fontsize=9.5, loc="left")
+    a1.legend(loc="lower left", fontsize=7.5, frameon=False)
+    ys = list(range(len(names)))[::-1]
+    for y, name in zip(ys, names):
+        c, _, _ = style[name]
+        v = res["accs"][name]
+        a2.barh(y, v, height=0.6, color=c)
+        a2.text(v + 0.02, y, vn(v, 2), va="center", fontsize=8.5, color=INK)
+    a2.axvline(0.5, color=MUTED, lw=1, ls=":")
+    a2.text(0.5, len(names) - 0.35, "đoán mò", ha="center", fontsize=7.5, color=MUTED)
+    a2.set_yticks(ys, [label[n] for n in names], fontsize=8.5)
+    a2.set_xlim(0, 1.12)
+    a2.set_ylim(-0.6, len(names) - 0.1)
+    a2.set_xticks([0, 0.5, 1], ["0", "0,5", "1"])
+    a2.set_xlabel("Val Acc trung bình, 5 seed")
+    a2.set_title("Bài nhớ T = 75 sau 100 bước", fontsize=9.5, loc="left")
+    fig.tight_layout(h_pad=1.2)
+    save(fig, G, "dl-gates-memory", grad_T=list(res["grad_T"]),
+         **{f"grad_{i}": [float(f"{v:.3g}") for v in res["grads"][n]] for i, n in enumerate(names)},
+         labels=names, acc=[round(res["accs"][n], 4) for n in names])

@@ -1,30 +1,30 @@
-"""DL-17: LSTM và GRU thực dụng với PyTorch (cổng giữ/quên và nhớ xa)."""
+"""DL-17: LSTM và GRU thực dụng với PyTorch (cổng giữ ký ức và nhớ xa)."""
 
 from __future__ import annotations
 
-import os
-import time
-from pathlib import Path
-
-os.environ.setdefault("MPLBACKEND", "Agg")
+import math
 
 import numpy as np
-import pandas as pd
 import torch
 import torch.nn as nn
-from sklearn.metrics import accuracy_score
-from sklearn.preprocessing import StandardScaler
 from torch.utils.data import DataLoader, TensorDataset
 
 SEED = 42
-DATA_PATH = Path(__file__).resolve().parents[2] / "datasets" / "sensor_telemetry.csv"
-GITHUB_RAW_URL = "https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/sensor_telemetry.csv"
 
 
 def set_seed(seed: int = SEED) -> None:
     """Cố định seed cho NumPy và PyTorch trên CPU."""
     np.random.seed(seed)
     torch.manual_seed(seed)
+
+
+# === SNIPPET: keep_gate_by_hand | Cổng quên f = sigmoid(b_f): sau 74 bước ô nhớ còn bao nhiêu ===
+def keep_gate_by_hand() -> None:
+    """Ô nhớ c chỉ bị nhân với f ở mỗi bước: c_75 = f^74 * c_1 khi không ghi thêm gì."""
+    print("=== 0. Ô nhớ qua 74 bước khi chỉ có cổng quên tác động ===")
+    for b_f in (0.0, 3.0):
+        f = 1.0 / (1.0 + math.exp(-b_f))
+        print(f"b_f={b_f:.0f} -> f={f:.4f} -> f^74: log10 = {74 * math.log10(f):.1f}")
 
 
 # === SNIPPET: lstm_vs_gru_api | Giải phẫu API và số tham số giữa nn.LSTM và nn.GRU ===
@@ -76,6 +76,18 @@ class SequenceModel(nn.Module):
         return self.head(h_n[-1])
 
 
+def set_keep_gate_bias(model: SequenceModel, value: float) -> None:
+    """Đặt bias của cổng giữ ký ức đúng bằng value: cổng quên f của LSTM, cổng cập nhật z của GRU.
+
+    PyTorch xếp cổng LSTM theo thứ tự [i, f, g, o] và GRU theo [r, z, n], nên cổng cần đặt nằm ở
+    khối thứ hai [H:2H]. Bias tổng là bias_ih + bias_hh, nên đặt bias_hh của khối này về 0.
+    """
+    h = model.seq.hidden_size
+    with torch.no_grad():
+        model.seq.bias_ih_l0[h : 2 * h].fill_(value)
+        model.seq.bias_hh_l0[h : 2 * h].zero_()
+
+
 def benchmark_long_range_memory() -> None:
     """So sánh khả năng lưu giữ và cộng dồn thông tin ở 2 vị trí đánh dấu qua T=30 bước (Adding Problem)."""
     print("\n=== 2. Bài toán nhớ xa T=30 (Adding Problem: phát hiện 2 vị trí mask=1 và tính tổng > 1.0) ===")
@@ -100,14 +112,9 @@ def benchmark_long_range_memory() -> None:
         torch.manual_seed(SEED)
         model = SequenceModel(cell, in_dim=2, hidden_dim=28, out_dim=1)
         if cell in ("gru", "lstm"):
-            # Khởi tạo bias cổng giữ/quên +1.5 giúp cell giữ ký ức dài hạn ổn định ngay từ đầu
-            for name, p in model.seq.named_parameters():
-                if "bias" in name:
-                    with torch.no_grad():
-                        p[28:56].fill_(1.5)
+            set_keep_gate_bias(model, 3.0)  # cổng giữ ký ức mở sẵn: sigmoid(3) = 0.95
         opt = torch.optim.AdamW(model.parameters(), lr=0.015)
         crit = nn.BCEWithLogitsLoss()
-        t0 = time.perf_counter()
         for _ in range(50):
             model.train()
             for xb, yb in loader:
@@ -115,64 +122,92 @@ def benchmark_long_range_memory() -> None:
                 crit(model(xb), yb).backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
                 opt.step()
-        dt = time.perf_counter() - t0
         model.eval()
         with torch.no_grad():
             acc = float(((torch.sigmoid(model(X_va)) >= 0.5).float() == y_va).float().mean().item())
-        print(f"  {cell.upper():<4} | params={sum(p.numel() for p in model.parameters()):4d} | Val Acc={acc:.4f} | time={dt:.3f}s")
+        print(f"  {cell.upper():<4} | params={sum(p.numel() for p in model.parameters()):4d} | Val Acc={acc:.4f}")
 
 
-# === SNIPPET: sensor_gru_vs_lstm | Ứng dụng GRU và LSTM trên dữ liệu cảm biến sensor_telemetry.csv ===
-def compare_gru_lstm_sensor() -> None:
-    """So sánh GRU gọn nhẹ và LSTM trên chuỗi cảm biến thực tế."""
-    print("\n=== 3. So sánh GRU vs LSTM trên sensor_telemetry.csv (T=16) ===")
-    source = DATA_PATH if DATA_PATH.exists() else GITHUB_RAW_URL
-    df = pd.read_csv(source).sort_values("timestamp_idx").reset_index(drop=True)
-    cols = ["temp_c", "vibration_mm", "pressure_bar", "current_a"]
-    split = int(0.70 * len(df))
-
-    sc = StandardScaler()
-    x_tr = sc.fit_transform(df[cols].iloc[:split].to_numpy(dtype=np.float32))
-    x_te = sc.transform(df[cols].iloc[split:].to_numpy(dtype=np.float32))
-    y_tr = df["is_anomaly"].iloc[:split].to_numpy(dtype=np.float32)
-    y_te = df["is_anomaly"].iloc[split:].to_numpy(dtype=np.float32)
-
-    def build_win(X: np.ndarray, y: np.ndarray, w: int = 16) -> tuple[torch.Tensor, torch.Tensor]:
-        xs = np.asarray([X[i : i + w] for i in range(len(X) - w + 1)], dtype=np.float32)
-        ys = np.asarray([y[i + w - 1] for i in range(len(X) - w + 1)], dtype=np.float32)
-        return torch.from_numpy(xs), torch.from_numpy(ys).unsqueeze(1)
-
-    X_tr_t, y_tr_t = build_win(x_tr, y_tr)
-    X_te_t, y_te_t = build_win(x_te, y_te)
-    pos_w = torch.tensor([float((y_tr_t == 0).sum()) / max(float((y_tr_t == 1).sum()), 1.0)], dtype=torch.float32)
-
-    for cell in ("gru", "lstm"):
-        torch.manual_seed(SEED)
-        loader = DataLoader(TensorDataset(X_tr_t, y_tr_t), batch_size=32, shuffle=True)
-        model = SequenceModel(cell, in_dim=4, hidden_dim=24, out_dim=1)
-        opt = torch.optim.AdamW(model.parameters(), lr=5e-3, weight_decay=1e-3)
-        crit = nn.BCEWithLogitsLoss(pos_weight=pos_w)
-        t0 = time.perf_counter()
-        for _ in range(25):
-            model.train()
-            for bx, by in loader:
-                opt.zero_grad(set_to_none=True)
-                crit(model(bx), by).backward()
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-                opt.step()
-        dt = time.perf_counter() - t0
-        model.eval()
-        with torch.no_grad():
-            preds = (torch.sigmoid(model(X_te_t)).numpy() >= 0.5).astype(int).reshape(-1)
-        acc = accuracy_score(y_te_t.numpy().reshape(-1), preds)
-        print(f"  {cell.upper():<4} | params={sum(p.numel() for p in model.parameters()):4d} | Test Acc={acc:.4f} | time={dt:.3f}s")
+# === SNIPPET: gate_bias_memory | Bài nhớ T=75: RNN, LSTM, GRU và bias của cổng giữ ký ức ===
+MEMORY_CONFIGS = (
+    ("RNN", "rnn", None),
+    ("LSTM, bias mặc định", "lstm", None),
+    ("LSTM, b_f=3", "lstm", 3.0),
+    ("GRU, b_z=3", "gru", 3.0),
+)
 
 
+def build_memory_model(cell: str, keep_bias: float | None, hidden_dim: int = 16) -> SequenceModel:
+    """Mô hình 16 nút ẩn cho bài nhớ; keep_bias=None giữ khởi tạo mặc định của PyTorch."""
+    model = SequenceModel(cell, in_dim=2, hidden_dim=hidden_dim, out_dim=1)
+    if keep_bias is not None:
+        set_keep_gate_bias(model, keep_bias)
+    return model
+
+
+def memory_task_acc(cell: str, keep_bias: float | None, seq_len: int, seed: int, steps: int = 100) -> float:
+    """Bài nhớ của bài RNN: nhãn là dấu của số ở bước đầu, mọi số còn lại là nhiễu N(0, 1)."""
+    rng = np.random.default_rng(seed)
+    X = rng.normal(0.0, 1.0, size=(240, seq_len, 2)).astype(np.float32)
+    signal = rng.choice([-1.0, 1.0], size=(240,)).astype(np.float32)
+    X[:, 0, 0] = signal * 1.5
+    y = (signal > 0).astype(np.float32)
+    X_tr, y_tr = torch.from_numpy(X[:180]), torch.from_numpy(y[:180]).unsqueeze(1)
+    X_va, y_va = torch.from_numpy(X[180:]), torch.from_numpy(y[180:]).unsqueeze(1)
+
+    torch.manual_seed(seed)
+    model = build_memory_model(cell, keep_bias)
+    opt = torch.optim.AdamW(model.parameters(), lr=0.01)
+    crit = nn.BCEWithLogitsLoss()
+    for _ in range(steps):
+        model.train()
+        opt.zero_grad(set_to_none=True)
+        crit(model(X_tr), y_tr).backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+    model.eval()
+    with torch.no_grad():
+        return float(((torch.sigmoid(model(X_va)) >= 0.5).float() == y_va).float().mean().item())
+
+
+def grad_to_first_step(cell: str, keep_bias: float | None, seq_len: int) -> float:
+    """Độ lớn trung bình của d h_T / d x_0 ở mô hình vừa khởi tạo."""
+    torch.manual_seed(SEED)
+    model = build_memory_model(cell, keep_bias)
+    torch.manual_seed(0)
+    x = torch.randn(64, seq_len, 2, requires_grad=True)
+    out = model.seq(x)
+    h_n = out[1][0] if cell == "lstm" else out[1]
+    h_n[-1].sum().backward()
+    return float(x.grad[:, 0, :].norm(dim=1).mean().item())
+
+
+def compare_keep_gate_memory(seeds: int = 5) -> dict:
+    """Gradient lúc khởi tạo theo T, rồi Val Acc trung bình trên bài nhớ T=75 cho bốn cấu hình."""
+    print("\n=== 3. Bài nhớ của bài RNN: RNN, LSTM, GRU và bias của cổng giữ ký ức ===")
+    grad_T = (1, 5, 10, 20, 30, 50, 75, 100)
+    grads: dict[str, list[float]] = {}
+    print("log10 |dh_T/dx_0| lúc khởi tạo, T =", ", ".join(str(t) for t in grad_T))
+    for name, cell, keep_bias in MEMORY_CONFIGS:
+        grads[name] = [grad_to_first_step(cell, keep_bias, t) for t in grad_T]
+        print(f"  {name:<20}| " + " ".join(f"{math.log10(g):6.1f}" for g in grads[name]))
+
+    print(f"Val Acc trung bình trên {seeds} seed, T=75, 100 bước AdamW:")
+    accs: dict[str, float] = {}
+    for name, cell, keep_bias in MEMORY_CONFIGS:
+        accs[name] = float(np.mean([memory_task_acc(cell, keep_bias, 75, seed) for seed in range(seeds)]))
+        print(f"  {name:<20}| {accs[name]:.2f}")
+    return {"grad_T": grad_T, "grads": grads, "accs": accs}
+
+
+# === SNIPPET: main_run | Hàm main: chạy từng bước và in kết quả ===
 def main() -> None:
+    torch.set_num_threads(1)  # mạng nhỏ, chạy tuần tự theo thời gian: một luồng CPU nhanh hơn
     set_seed(SEED)
+    keep_gate_by_hand()
     inspect_lstm_and_gru_api()
     benchmark_long_range_memory()
-    compare_gru_lstm_sensor()
+    compare_keep_gate_memory()
 
 
 if __name__ == "__main__":
