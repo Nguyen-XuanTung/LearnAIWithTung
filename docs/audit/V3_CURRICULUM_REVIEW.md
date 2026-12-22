@@ -11,7 +11,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | AI căn bản | 8 | 8 | 0 | 0 |
 | Python thực dụng | 4 | 0 | 0 | 4 |
 | Data Science | 8 | 0 | 0 | 8 |
-| ML cơ bản | 14 | 12 | 0 | 2 |
+| ML cơ bản | 14 | 13 | 0 | 1 |
 | Đánh giá mô hình | 3 | 0 | 0 | 3 |
 | ML nâng cao | 5 | 0 | 0 | 5 |
 | Unsupervised | 5 | 0 | 0 | 5 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 24 | 52 | 155 |
+| Tổng | 231 | 25 | 52 | 154 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -81,7 +81,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | ml-15 | SVM chọn đường phân tách có lề rộng nhất; kernel cho ranh giới cong | lecture, 475 âm tiết đọc chính (3 phút), hình 2, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1607 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | svm-margin, svm-gamma-01/10; playground svm-margin-kernel | Chỉ hai điểm khoanh tròn quyết định ranh giới | Đã sửa. Trước: classic, lý thuyết dài, bảng thư viện, ba bảng số. Đã làm: SVM tuyến tính trên tám điểm của phòng thực hành: hai vectơ hỗ trợ, lề bằng khoảng cách giữa chúng (1,64) tính tay và khớp với phòng thực hành; kernel RBF tính tay với gamma 0,1 và 10; hai hình gamma trên dữ liệu của bài KNN (86,5% và 68% trên điểm mới); chuẩn hóa trên dữ liệu ung thư vú | Hình gamma dùng dữ liệu 2D tự sinh có seed |
 | ml-13 | Gradient boosting thêm từng cây nhỏ sửa phần dư của các cây trước | lecture, 502 âm tiết đọc chính (3 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1697 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | boost-stages, boost-lr | Mỗi cây chỉ sửa phần còn sai của các cây trước | Đã sửa. Trước: classic, lý thuyết dài, bảng thư viện, bốn bảng số không có hình. Đã làm: bốn giai đoạn boosting trên dữ liệu tự sinh có seed; hai vòng tính tay trên ba khách; phần dư là đạo hàm âm; sai số kiểm tra theo số cây cho ba tốc độ học, assert với bảng của file ví dụ; hàm sai số chống ngoại lai và boosting phân loại gập vào Đào sâu | Hình giai đoạn dùng dữ liệu tự sinh có seed |
 | ml-04 | Gradient descent và các biến thể batch, mini-batch, momentum | lecture, 557 âm tiết đọc chính (3 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1595 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | gd-paths, gd-epochs (scripts/figlib/ml.py) | Hình đầu: cùng một lượt đọc, SGD đi ba bước và tới gần đích hơn | Đã sửa. Trước: classic: lý thuyết, công thức và ví dụ tay viết thành đoạn dài, kết quả kể lại bằng lời, không có hình. Đã làm: hình đường đi một epoch trên ba điểm y = 2x + 1 (Batch GD một bước, SGD ba bước) trên đường đồng mức MSE, khớp từng số với stdout; tính tay cả hai; hình MSE theo epoch của Batch, mini-batch, SGD trên 600 dòng; giới hạn tốc độ học 0,18 tính từ Hessian và chạy thử, chuẩn hóa và momentum vào Đào sâu | Dữ liệu 600 dòng là dữ liệu tự sinh có seed trong file ví dụ |
-| ml-09 | LDA và QDA mô hình hóa mỗi lớp bằng một phân phối chuẩn | classic, 1553 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ellipse phân phối của hai lớp và ranh giới thẳng (LDA) so với cong (QDA) |  | Chưa sửa |  |
+| ml-09 | LDA và QDA mô hình hóa mỗi lớp bằng một phân phối chuẩn | lecture, 505 âm tiết đọc chính (3 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1553 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | da-hand, da-regions-lda/qda (scripts/figlib/ml.py) | Hình đầu: B gần tâm xanh nhưng nằm ngoài vòng QDA | Đã sửa. Trước: classic: công thức ma trận dày đặc trước ví dụ, ví dụ tay viết thành đoạn, không có hình. Đã làm: hình mười điểm tính tay: đường LDA 2x1 + x2 = 11 (trung trực hai tâm) và vòng QDA quanh lớp chụm, điểm B gần lớp 0 mà QDA xếp lớp 1; tính tay cả hai; cặp hình vùng LDA và QDA trên kịch bản 2 (75% và 81,7%); kịch bản nhiều chiều thành câu tự kiểm tra; liên hệ Naive Bayes và logistic trong Đào sâu | Dữ liệu các kịch bản là dữ liệu tự sinh có seed trong file ví dụ; số của kịch bản nhiều chiều chỉ nêu trong lời, không trích khối output |
 | ml-12 | AdaBoost tăng trọng số những điểm bị đoán sai | classic, 1339 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Kích thước điểm theo trọng số qua ba vòng; ranh giới sau mỗi vòng |  | Chưa sửa |  |
 
 ## Đánh giá mô hình (`model-evaluation`)

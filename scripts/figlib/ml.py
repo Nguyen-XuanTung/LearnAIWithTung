@@ -1137,3 +1137,92 @@ def gd_epochs_fig() -> None:
     ax.legend(loc="upper center", bbox_to_anchor=(0.42, -0.24), fontsize=11, frameon=False)
     save(fig, G, "gd-epochs", final={k: float(v["final_loss"]) for k, v in runs.items()}, ols=float(ols),
          after_1_epoch={k: float(v["loss_history"][1]) for k, v in runs.items()})
+
+
+# ---------------------------------------------------------------- ml-09 LDA and QDA
+
+DA_X = np.array([[1.0, 2.0], [3.0, 2.0], [2.0, 1.0], [2.0, 3.0], [2.0, 2.0],
+                 [4.0, 2.0], [8.0, 6.0], [4.0, 6.0], [8.0, 2.0], [6.0, 4.0]])
+DA_Y = np.array([0, 0, 0, 0, 0, 1, 1, 1, 1, 1])
+
+
+@figure(G)
+def da_hand_fig() -> None:
+    """The ten hand points: LDA's line 2x1 + x2 = 11 and QDA's circle around the tight class, with the two query points."""
+    ns = example("ml-fundamentals", "ml-09")
+    lda = ns["LDAScratch"]().fit(DA_X, DA_Y)
+    qda = ns["QDAScratch"]().fit(DA_X, DA_Y)
+    out = recorded_stdout("ml-fundamentals", "ml-09")
+    wd = lda.weights_[1] - lda.weights_[0]
+    bd = float(lda.biases_[1] - lda.biases_[0])
+    assert np.allclose(wd, [16 / 9, 8 / 9]) and abs(bd + 88 / 9) < 1e-9
+    queries = {"A": np.array([3.5, 2.5]), "B": np.array([-1.0, 2.0])}
+    labels = {}
+    for name, q in queries.items():
+        pl, pq = lda.predict_proba(q[None])[0], qda.predict_proba(q[None])[0]
+        assert f"P(y|x) = [{pl[0]:.6f}, {pl[1]:.6f}]" in out and f"P(y|x) = [{pq[0]:.6f}, {pq[1]:.6f}]" in out
+        labels[name] = (pl, pq)
+    g1, g2 = np.meshgrid(np.linspace(-2.5, 9.5, 500), np.linspace(-1.5, 8.0, 500))
+    grid = np.column_stack([g1.ravel(), g2.ravel()])
+    pq_grid = qda.predict_proba(grid)[:, 1].reshape(g1.shape)
+    fig, ax = new(4.0, 3.4)
+    ax.contourf(g1, g2, pq_grid, levels=[0.5, 1.01], colors=[ORANGE_TINT], alpha=0.55)
+    ax.contour(g1, g2, pq_grid, levels=[0.5], colors=[ORANGE], linewidths=1.8, linestyles="--")
+    xs = np.linspace(-2.5, 9.5, 2)
+    ax.plot(xs, 11 - 2 * xs, color=INK, lw=1.8)
+    for k, colour, marker, name in ((0, BLUE, "o", "lớp 0"), (1, ORANGE, "s", "lớp 1")):
+        m = DA_Y == k
+        ax.scatter(DA_X[m, 0], DA_X[m, 1], s=46, color=colour, marker=marker, zorder=4, label=name)
+    for name, q in queries.items():
+        ax.scatter(*q, s=70, marker="X", color=INK, zorder=5)
+    ax.annotate("A", xy=queries["A"], xytext=(2.95, 2.75), fontsize=12, fontweight="bold")
+    ax.annotate("B", xy=queries["B"], xytext=(-1.25, 2.4), fontsize=12, fontweight="bold")
+    ax.text(2.9, 7.2, "LDA: 2x₁ + x₂ = 11", fontsize=10.5, color=INK)
+    ax.text(-2.2, 6.9, "QDA: ngoài vòng\nlà lớp 1", fontsize=10.5, color=ORANGE)
+    ax.set_xlim(-2.5, 9.5)
+    ax.set_ylim(-1.5, 8.0)
+    ax.set_xlabel("x₁")
+    ax.set_ylabel("x₂")
+    ax.set_aspect("equal")
+    ax.legend(loc="lower right", fontsize=10.5, frameon=True, framealpha=0.92, edgecolor="none")
+    save(fig, G, "da-hand", lda_line="2x1 + x2 = 11", sigma0=0.5, sigma1=4.0, pooled=2.25,
+         A={"lda_p0": float(labels["A"][0][0]), "qda_p0": float(labels["A"][1][0])},
+         B={"lda_p0": float(labels["B"][0][0]), "qda_p0": float(labels["B"][1][0])})
+
+
+@figure(G)
+def da_regions_fig() -> None:
+    """Scenario 2 of the example: a tight class inside a wide tilted one. LDA draws a line, QDA a closed curve."""
+    from sklearn.discriminant_analysis import LinearDiscriminantAnalysis, QuadraticDiscriminantAnalysis
+    from sklearn.metrics import accuracy_score
+    from sklearn.model_selection import train_test_split
+    rng = np.random.default_rng(42)
+    cov_shared = np.array([[1.4, 0.7], [0.7, 1.1]])
+    for m in ([-2.2, -1.0], [0.5, 2.0], [2.6, -0.8]):
+        rng.multivariate_normal(m, cov_shared, size=90)
+    X = np.vstack([rng.multivariate_normal([0.0, 0.0], [[0.45, 0.0], [0.0, 0.45]], size=200),
+                   rng.multivariate_normal([0.8, 0.6], [[4.5, -2.6], [-2.6, 2.4]], size=200)])
+    y = np.repeat([0, 1], 200)
+    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, stratify=y, random_state=42)
+    out = recorded_stdout("ml-fundamentals", "ml-09")
+    models = {"lda": LinearDiscriminantAnalysis().fit(X_tr, y_tr), "qda": QuadraticDiscriminantAnalysis().fit(X_tr, y_tr)}
+    accs = {k: float(accuracy_score(y_te, m.predict(X_te))) for k, m in models.items()}
+    assert f"LDA: {accs['lda']:.4f} | QDA: {accs['qda']:.4f}" in out
+    g1, g2 = np.meshgrid(np.linspace(-5.5, 6.5, 400), np.linspace(-4.5, 5.0, 400))
+    grid = np.column_stack([g1.ravel(), g2.ravel()])
+    for key, m in models.items():
+        p = m.predict_proba(grid)[:, 1].reshape(g1.shape)
+        fig, ax = new(3.2, 2.9)
+        ax.contourf(g1, g2, p, levels=[0.5, 1.01], colors=[ORANGE_TINT], alpha=0.6)
+        ax.contour(g1, g2, p, levels=[0.5], colors=[INK], linewidths=1.5)
+        for k, colour, marker, name in ((0, BLUE, "o", "lớp 0"), (1, ORANGE, "s", "lớp 1")):
+            mk = y_te == k
+            ax.scatter(X_te[mk, 0], X_te[mk, 1], s=13, color=colour, marker=marker, alpha=0.85, lw=0, label=name)
+        ax.set_xlim(-5.5, 6.5)
+        ax.set_ylim(-4.5, 5.0)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_title(f"{key.upper()}: đúng {pct(accs[key])}", loc="left", fontsize=12)
+        if key == "lda":
+            ax.legend(loc="lower left", fontsize=10, frameon=True, framealpha=0.9, edgecolor="none", markerscale=1.6)
+        save(fig, G, f"da-regions-{key}", test_acc=accs[key], test_points=len(y_te))
