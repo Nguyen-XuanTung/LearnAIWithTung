@@ -9,7 +9,7 @@ import unicodedata
 
 import numpy as np
 
-from . import BLUE, BLUE_TINT, INK, MUTED, ORANGE, ROOT, figure, new, save
+from . import BLUE, BLUE_TINT, GREEN, INK, MUTED, ORANGE, ROOT, figure, new, save
 
 GREY = "#c9c4ba"
 
@@ -214,3 +214,32 @@ def mcp_links_fig() -> None:
         ax.text(0.5, -0.02, f"{count} phần", ha="center", va="top", fontsize=10, color=INK, transform=ax.transData)
     axes[0].legend(loc="upper center", bbox_to_anchor=(1.05, -0.12), ncol=2, frameon=False, fontsize=9)
     save(fig, G, "mcp-links", apps=apps, services=services, pairwise=links[0], shared=links[1])
+
+
+@figure(G)
+def cache_cost_fig() -> None:
+    """app-10's numbers: a 20.000-token prefix, assumed 3 USD per million input tokens, 5-minute cache writes at
+    1,25x and reads at 0,1x (Anthropic's pricing page, standard multipliers). Cumulative cost of the prefix over
+    100 questions: no cache, cache hits (questions under 5 minutes apart), and a cache that expires before each
+    question (10 minutes apart), so every call writes."""
+    prefix, price, n = 20_000, 3.0, 100
+    base = prefix * price / 1e6
+    q = np.arange(1, n + 1)
+    none = base * q
+    hits = base * 1.25 + base * 0.1 * (q - 1)
+    expired = base * 1.25 * q
+    assert round(none[-1], 3) == 6.0 and round(hits[-1], 3) == 0.669 and round(expired[-1], 3) == 7.5
+    fig, ax = new(3.5, 2.6)
+    ax.plot(q, expired, color=GREEN, marker="^", ms=4, markevery=list(range(9, n, 10)), label="cache hết hạn mỗi lần")
+    ax.plot(q, none, color=BLUE, marker="o", ms=3.5, markevery=list(range(9, n, 10)), label="không cache")
+    ax.plot(q, hits, color=ORANGE, marker="s", ms=3.5, markevery=list(range(9, n, 10)), label="cache trúng")
+    for arr, dy in ((expired, 0.25), (none, -0.75), (hits, 0.25)):
+        ax.text(n, arr[-1] + dy, f"{arr[-1]:.2f}".replace(".", ","), ha="center", fontsize=9, color=INK)
+    ax.set_xticks([1, 25, 50, 75, 100])
+    ax.set_xlabel("số câu hỏi")
+    ax.set_ylabel("USD cộng dồn")
+    ax.set_ylim(0, 8.6)
+    ax.set_yticks([0, 2, 4, 6, 8])
+    ax.legend(loc="upper left", frameon=False, fontsize=9)
+    save(fig, G, "cache-cost", prefix=prefix, price=price, write=1.25, read=0.1,
+         totals={"none": round(float(none[-1]), 4), "hits": round(float(hits[-1]), 4), "expired": round(float(expired[-1]), 4)})

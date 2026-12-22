@@ -10,7 +10,7 @@ Chatbot học vụ gửi kèm 20.000 token quy chế và hướng dẫn trong m�
 
 Nhiều nhà cung cấp cho phép lưu lại kết quả xử lý phần đầu của prompt. Lần gọi sau có **phần đầu giống hệt từng ký tự** thì không phải xử lý lại phần đó, nhanh hơn và rẻ hơn.
 
-Theo bảng giá của Anthropic tại thời điểm viết, với bộ nhớ đệm giữ trong 5 phút, ghi vào cache tốn 1,25 lần giá token vào thông thường, đọc từ cache tốn 0,1 lần. Một số mô hình có mức khác, xem bảng giá hiện hành.
+Theo bảng giá của Anthropic tại thời điểm viết, với bộ nhớ đệm giữ trong 5 phút, ghi vào cache tốn 1,25 lần giá token vào thông thường, đọc từ cache tốn 0,1 lần. Mỗi lần đọc làm mới thời hạn mà không tốn thêm. Loại giữ 1 giờ ghi tốn 2 lần. Vài mô hình mới đọc cache còn rẻ hơn, 0,05 hoặc 0,025 lần, xem bảng giá hiện hành.
 
 Tính tay với giá giả định 3 USD mỗi triệu token vào, phần đầu 20.000 token, 100 câu hỏi liên tiếp, mỗi câu cách nhau dưới 5 phút:
 
@@ -18,6 +18,8 @@ Tính tay với giá giả định 3 USD mỗi triệu token vào, phần đầu
 - **Có cache:** một lần ghi $20.000 \times 3{,}75 / 1.000.000 = 0{,}075$ USD, cộng 99 lần đọc $99 \times 20.000 \times 0{,}3 / 1.000.000 \approx 0{,}594$ USD. Tổng khoảng 0,67 USD.
 
 Rẻ hơn gần 9 lần cho phần đầu prompt. Phần câu hỏi và câu trả lời vẫn tính giá thường.
+
+![Ba đường chi phí cộng dồn theo số câu hỏi: cache hết hạn mỗi lần tới 7,50 USD, không cache 6,00 USD, cache trúng 0,67 USD](/images/fig/app/cache-cost.png "Chi phí cộng dồn của phần đầu 20.000 token với giá giả định 3 USD mỗi triệu token. Đường xanh lá là khi mỗi câu cách nhau 10 phút nên cache luôn hết hạn.")
 
 ## Điều kiện để cache trúng
 
@@ -47,6 +49,11 @@ Nếu nhiều sinh viên hỏi đúng câu "lịch thi học kỳ 1 khi nào", �
 > [!solution] Lời giải
 > Không, với bộ nhớ đệm 5 phút. Mỗi lần gọi cache đã hết hạn, phải ghi lại, tốn 1,25 lần giá thường thay vì 1 lần. Tổng thành $100 \times 0{,}075 = 7{,}5$ USD, đắt hơn không cache. Trường hợp này nên dùng loại cache giữ lâu hơn nếu có, hoặc không bật cache.
 
+**3.** Vẫn 100 câu hỏi cách nhau 10 phút, nhưng dùng loại cache giữ 1 giờ, ghi tốn 2 lần, đọc 0,1 lần. Phần đầu 20.000 token tốn bao nhiêu?
+
+> [!solution] Lời giải
+> Một lần ghi: $20.000 \times 6 / 1.000.000 = 0{,}12$ USD. Mỗi lần đọc làm mới thời hạn 1 giờ, nên 99 câu sau đều trúng: $99 \times 0{,}006 \approx 0{,}594$ USD. Tổng khoảng 0,71 USD, gần bằng trường hợp câu hỏi dày và rẻ hơn hơn 8 lần so với không cache.
+
 > [!sources]
-> - Anthropic, [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching), tài liệu trực tuyến, truy cập 21/12/2026.
+> - Anthropic, [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching), tài liệu trực tuyến, truy cập 23/12/2026.
 > - Anthropic, [Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents), 29/9/2025.
