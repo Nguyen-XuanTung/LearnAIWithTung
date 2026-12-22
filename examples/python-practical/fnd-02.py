@@ -60,6 +60,7 @@ def demonstrate_view_vs_copy() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return base, view_slice, safe_copy
 
 
+# === SNIPPET: housing_and_benchmark | Ma trận giá nhà, mặt nạ boolean và đo tốc độ ===
 def load_housing_numeric_matrix(csv_path: Path = DATA_PATH) -> tuple[np.ndarray, np.ndarray]:
     """Trích xuất ma trận (600, 3) gồm [area_m2, bedrooms, floor] và vector price_billion."""
     if csv_path.exists():
