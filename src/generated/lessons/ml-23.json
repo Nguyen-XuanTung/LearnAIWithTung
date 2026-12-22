@@ -26,71 +26,61 @@
     "matplotlib"
   ],
   "objectives": [
-    "Xử lý cụm hình dạng phi cầu và nhiễu ngoại lai bằng DBSCAN và HDBSCAN trong scikit-learn.",
-    "Vẽ dendrogram với scipy và chọn số cụm cho AgglomerativeClustering.",
-    "Hiểu vai trò của eps, min_samples và khoảng cách k-distance."
+    "Phân loại tay từng điểm thành lõi, biên hoặc nhiễu với eps và min_samples cho trước.",
+    "Giải thích vì sao DBSCAN tách được cụm hình cong mà K-Means không làm được, và vì sao một eps không hợp với cụm khác mật độ.",
+    "Đọc dendrogram của phân cụm phân cấp và cắt cây để lấy số nhóm mong muốn."
   ],
   "playground": "dbscan-explorer",
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nKhông phải tập dữ liệu nào cũng gom gọn thành các cụm hình cầu đều đặn như K-Means giả định. Trong thực tế, dữ liệu vị trí địa lý hay cảm biến tạo ra các dải cong đan xen (hình trăng khuyết), chứa những cụm có mật độ dày thưa khác nhau, và trên dữ liệu khách hàng `datasets/customer_rfm.csv` luôn tồn tại một nhóm khách mua bất thường hoặc vãng lai đơn lẻ cần tách riêng thay vì ép vào một phân khúc lớn. Bài học này sử dụng **DBSCAN**, **HDBSCAN** (tích hợp sẵn trong `sklearn.cluster.HDBSCAN`) và **Phân cụm phân cấp (`AgglomerativeClustering` + `scipy.cluster.hierarchy` dendrogram)** để giải quyết trọn vẹn các tình huống đó.\n\n## Lý thuyết đủ dùng\n\nBa thuật toán bổ sung cho K-Means theo hai hướng hoàn toàn khác nhau:\n\n1. **DBSCAN (Density-Based Spatial Clustering of Applications with Noise):** Định nghĩa cụm là vùng có mật độ liên thông trong bán kính $\\varepsilon$ (`eps`). Một điểm $x^{(i)}$ là **điểm lõi (core point)** nếu số láng giềng trong bán kính $\\varepsilon$ đạt ngưỡng tối thiểu:\n\n$$\n\\left\\lvert N_\\varepsilon(x^{(i)}) \\right\\rvert \\ge \\text{MinPts}, \\qquad N_\\varepsilon(x^{(i)}) = \\left\\{x^{(j)} \\in X \\mid \\lVert x^{(i)} - x^{(j)} \\rVert_2 \\le \\varepsilon\\right\\}\n$$\n\nChỉ điểm lõi mới mở rộng được cụm sang các điểm lân cận; **điểm biên (border)** bám vào cụm rồi dừng; điểm không kề điểm lõi nào nhận nhãn **nhiễu `-1`**. Để chọn $\\varepsilon$, vẽ đồ thị **$k$-distance** (sắp xếp tăng dần khoảng cách tới láng giềng thứ `MinPts`) và chọn điểm khuỷu tay ngay trước đoạn tăng dốc đứng.\n\n2. **HDBSCAN (`sklearn.cluster.HDBSCAN`):** Khắc phục nhược điểm cố định một bán kính $\\varepsilon$ duy nhất của DBSCAN. HDBSCAN dựng cây phân cấp theo mật độ bằng khoảng cách tiếp cận tương hỗ (mutual reachability distance) rồi tự trích xuất các cụm ổn định nhất ở nhiều mức mật độ khác nhau chỉ qua tham số dễ chọn hơn nhiều là **`min_cluster_size`**.\n\n3. **Phân cụm phân cấp hợp nhất (`AgglomerativeClustering` & `scipy.cluster.hierarchy`):** Bắt đầu từ $n$ điểm riêng lẻ và gộp dần từng cặp cụm gần nhất theo tiêu chí liên kết (`ward`, `complete`, `average`, `single`) thành cây **Dendrogram**, cho phép quan sát toàn bộ cấu trúc phân tầng trước khi cắt ở số cụm $K$ mong muốn.\n\n![Sơ đồ phân cụm phân cấp Dendrogram và thuật toán DBSCAN theo mật độ](/diagrams/ml-23.svg)\n\n**Quan sát hình:** Khối 1 minh họa cây **Dendrogram** hợp nhất từng bước từ các lá `P0..P6` và đường cắt ngang chọn `K=3` tách riêng ngoại lai `P6`. Khối 2 phân biệt 3 loại điểm trong **DBSCAN**: điểm lõi xanh đậm (`|N_eps| >= MinPts`), điểm biên cam và điểm nhiễu đỏ `-1`. Khối 3 đối chiếu thất bại của `K-Means / Ward` (cắt đôi hai dải trăng khuyết và ép ngoại lai vào cụm) với `DBSCAN` (tách trọn hai dải cong và cô lập ngoại lai vào `-1`).\n\n**Đầu vào và đầu ra:** Đầu vào bắt buộc là bảng đặc trưng số đã qua `StandardScaler` kích thước `(n_samples, n_features)`; đầu ra là mảng nhãn cụm `0, 1, ...` (riêng DBSCAN/HDBSCAN có thêm nhãn `-1` cho điểm nhiễu) hoặc ma trận liên kết `Z` kích thước `(n - 1, 4)` của SciPy để vẽ `dendrogram`.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Dùng `DBSCAN`:** Cụm hình dạng bất kỳ đồng mật độ hoặc cần cô lập ngoại lai rõ ràng.\n- **Dùng `HDBSCAN` (`sklearn.cluster.HDBSCAN`):** Cụm phi cầu có mật độ chênh lệch lớn giữa các nhóm hoặc không muốn dò thủ công bán kính $\\varepsilon$.\n- **Dùng `AgglomerativeClustering` (`ward`) + Dendrogram:** Tập dữ liệu nhỏ/vừa ($n \\lesssim 10,000$) cần cây phân cấp trực quan để chọn mức cắt linh hoạt. Tránh chạy ma trận khoảng cách $O(n^2)$ của phân cụm phân cấp trên tập hàng trăm nghìn dòng.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/clustering.html#dbscan)) | Chạy DBSCAN, HDBSCAN tích hợp, Agglomerative và k-distance | `DBSCAN`, `HDBSCAN`, `AgglomerativeClustering`, `NearestNeighbors`, `StandardScaler` | Ma trận đã chuẩn hóa -> mảng nhãn (có `-1` với DBSCAN/HDBSCAN) | Dùng `HDBSCAN` của `sklearn.cluster` kèm `copy=True` trên sklearn 1.8 để tránh cảnh báo `FutureWarning`; quên lọc bỏ nhãn `-1` khi tính `silhouette_score`; quên `StandardScaler` | `OPTICS` cho dữ liệu mật độ biến thiên |\n| `scipy` ([tài liệu](https://docs.scipy.org/doc/scipy/reference/cluster.hierarchy.html)) | Tính ma trận hợp nhất phân cấp và vẽ cây dendrogram | `linkage`, `dendrogram`, `fcluster` | `X_scaled` -> ma trận liên kết `Z` `(n-1, 4)` | Gọi `linkage` trên bảng hàng chục nghìn dòng gây tràn RAM $O(n^2)$; `linkage=\"ward\"` chỉ nhận metric Euclid | `AgglomerativeClustering` khi không cần vẽ dendrogram |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ dendrogram, đồ thị $k$-distance và scatter cụm phi cầu | `plt.subplots`, `ax.plot`, `dendrogram(..., ax=ax)` | `Z` / `k_dists` -> biểu đồ phân tích | Quên `truncate_mode=\"lastp\"` khiến dendrogram với `500` lá bị rậm chữ không đọc nổi | `seaborn.clustermap` |\n\n## Workflow thực tế\n\nQuy trình áp dụng DBSCAN, HDBSCAN và Hierarchical Clustering thực tế gồm 6 bước:\n\n1. **Chuẩn hóa đặc trưng bằng `StandardScaler`:** Mọi thuật toán mật độ và liên kết đều phụ thuộc trực tiếp vào khoảng cách giữa các điểm; tuyệt đối không chạy trên dữ liệu thô lệch đơn vị.\n2. **Kiểm tra hình dạng và mật độ dữ liệu:** Nếu nghi ngờ cụm phi cầu hoặc khác mật độ, ưu tiên thử `DBSCAN` / `HDBSCAN` trước `KMeans` và `Ward`.\n3. **Vẽ đường cong $k$-distance để chọn $\\varepsilon$ cho `DBSCAN`:** Chọn `min_samples` khởi điểm từ `d + 1` đến `2 * d`, lấy khoảng cách tới láng giềng thứ `k` bằng `NearestNeighbors`, sắp xếp tăng dần và đọc giá trị $\\varepsilon$ tại vùng khuỷu tay (thường quanh phân vị `90% - 97%`).\n4. **Thử `HDBSCAN` tích hợp của `scikit-learn`:** Khi dữ liệu thực tế (như `customer_rfm.csv`) có cụm đặc xen cụm thưa khiến một giá trị $\\varepsilon$ duy nhất khó vừa ý, chuyển sang `HDBSCAN(min_cluster_size=15, min_samples=5, copy=True)` để thuật toán tự cắt ở mật độ thích hợp và tách ngoại lai `-1`.\n5. **Dựng Dendrogram (`scipy.cluster.hierarchy.linkage`) cho bài toán phân tầng:** Xem các độ cao hợp nhất cuối cùng `Z[:, 2]` để chọn số cụm tại khoảng cách nhảy vọt lớn nhất, tránh dùng `linkage=\"single\"` khi có ngoại lai.\n6. **Đánh giá an toàn:** Không dùng `silhouette_score` để chấm cụm phi cầu như hình trăng khuyết; với dữ liệu thực tế, lọc bỏ nhãn `-1` trước khi tính Silhouette và phân tích riêng đặc điểm của nhóm bị gắn nhãn `-1`.\n\n## Tổng kết nhanh\n\n- **Khi nào dùng:** `DBSCAN` cho cụm phi cầu đồng mật độ, `HDBSCAN` (`sklearn.cluster.HDBSCAN`) cho cụm đa mật độ và tự động lọc nhiễu, `AgglomerativeClustering` + `scipy` dendrogram khi cần phân cấp rõ ràng.\n- **Chuẩn hóa là bắt buộc:** Luôn chạy `StandardScaler` trước khi tính $k$-distance, `DBSCAN`, `HDBSCAN` hay `linkage`.\n- **Chọn tham số DBSCAN:** Đặt `min_samples >= d + 1` và đọc $\\varepsilon$ tại điểm khuỷu tay trên đồ thị $k$-distance thay vì đoán mò.\n- **Cẩn trọng khi đánh giá:** Nhãn `-1` là nhiễu chứ không phải một cụm; luôn loại bỏ `labels == -1` trước khi tính `silhouette_score` và nhớ rằng Silhouette thiên vị cụm hình cầu.\n- **Tránh bẫy `single` linkage:** Chỉ một điểm ngoại lai cũng có thể làm `AgglomerativeClustering(linkage=\"single\")` tách riêng 1 điểm thành cụm và dồn phần còn lại vào một khối.\n\n## Giải thích code mẫu theo khối\n\nCode đầy đủ tại [ml-23.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/unsupervised/ml-23.py) chạy trên cả dữ liệu phi cầu, dữ liệu đa mật độ và `datasets/customer_rfm.csv`:\n\n1. **Khối cụm phi cầu (`compare_on_moons_with_outliers`):** Tạo `260` điểm `make_moons` cộng thêm `6` điểm ngoại lai, chuẩn hóa `StandardScaler` rồi đối chiếu `KMeans`, `Agglomerative (ward/single)`, `DBSCAN` và `HDBSCAN(copy=True)` bằng số cụm tìm được, số điểm nhiễu `-1` và `ari_inliers`.\n2. **Khối cụm khác mật độ (`compare_varying_density`):** Sinh 3 cụm có độ lệch chuẩn chênh nhau hơn 4 lần (`0.28`, `1.20`, `0.45`) để minh họa giới hạn của `DBSCAN` cố định $\\varepsilon$ so với khả năng thích nghi của `HDBSCAN`.\n3. **Khối RFM với $k$-distance, DBSCAN và HDBSCAN (`run_density_clustering_on_rfm`):** Trên `customer_rfm.csv`, tính phân vị `85%, 95%, 99%` của `5`-distance, chạy `DBSCAN` và `HDBSCAN`, tách riêng nhóm khách hàng bị gắn nhãn ngoại lai `-1` để kiểm tra chân dung thực tế.\n4. **Khối phân cấp SciPy (`run_hierarchical_rfm`):** Tính `linkage(X_scaled, method=\"ward\")`, kiểm tra 6 độ cao hợp nhất cuối cùng trên cây và đối chiếu 4 tiêu chí `ward`, `complete`, `average`, `single` tại $K=4$, đồng thời xác nhận `fcluster` của SciPy trùng khớp `AgglomerativeClustering(ward)`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/unsupervised/ml-23.py`, các con số thu được phản ánh rõ ưu và nhược điểm của từng thuật toán:\n\n1. **Dữ liệu phi cầu (`260` điểm trăng khuyết + `6` ngoại lai):**\n   - `KMeans (K=2)` và `Agglomerative (ward, K=2)` cắt ngang hai dải cong, chỉ đạt `ARI_inliers = 0.4457` và `0.5902`, không bắt được ngoại lai nào (`0`).\n   - `Agglomerative (single, K=2)` bị sụp đổ về `ARI_inliers = 0.0000` vì tách một điểm ngoại lai làm cụm riêng và gộp cả 2 trăng khuyết làm một!\n   - `DBSCAN (eps=0.30, min=5)` tách hoàn hảo đạt `ARI_inliers = 1.0000` và cô lập chính xác `6` ngoại lai vào `-1`. `HDBSCAN (min_cluster=12)` cũng đạt `ARI_inliers = 0.9923` (`7` điểm nhiễu) mà không cần dò tham số `eps`.\n2. **Dữ liệu 3 cụm khác mật độ (`cluster_std = [0.28, 1.20, 0.45]`):**\n   - `DBSCAN (eps=0.20, min=6)` vỡ vụn cụm thưa thành `6` cụm nhỏ với `96` điểm bị loại thành nhiễu (`ARI = 0.8299`). Tăng lên `eps=0.55` lại gộp cả 3 cụm thành `1` khối (`ARI = 0.0035`).\n   - `HDBSCAN (min_cluster=15)` thích nghi mật độ kép ổn định hơn hẳn với `ARI = 0.7981` và không phải dò bán kính `eps`.\n3. **Áp dụng trên `datasets/customer_rfm.csv` (`500` khách hàng):**\n   - Phân vị `k-distance (k=5)`: `q85 = 0.4487`, `q95 = 0.6597`, tăng vọt lên `q99 = 1.5591` (báo hiệu điểm thưa).\n   - Vì dữ liệu khách hàng RFM nối tiếp liên tục theo độ chi tiêu, `DBSCAN (eps=0.75, min=5)` gộp đa số khách vào `1` cụm lớn và chỉ tách `8` ca xa nhất; ngược lại, **`HDBSCAN (min_cluster=15)`** tìm ra `3` lõi khách hàng rõ nét (`Silhouette non-noise = 0.4054`) và cô lập `86` khách hàng hành vi thưa / bất thường (`-1`) như `KH1001`, `KH1008`, `KH1012` (chỉ mua `1` lần với `avg_basket` cao bất thường `3.08 - 6.93` triệu).\n4. **Cây phân cấp Dendrogram (Ward) trên `customer_rfm.csv`:**\n   - 6 độ cao hợp nhất cuối cùng của Ward là `[8.5955, 8.8967, 14.3629, 19.8593, 26.9652, 43.4704]`, cho thấy bước nhảy rất lớn từ `19.86 -> 26.97 -> 43.47` (gợi ý cắt tại `K = 3` hoặc `K = 4`).\n   - Tại $K=4$: `ward` tạo kích thước cân đối nhất `[233, 136, 98, 33]` (`Sil = 0.4428`), trong khi `single` bị hiệu ứng dây chuyền tạo cụm cực lệch `[497, 1, 1, 1]` (`Sil = 0.3317`).\n\n## AI Coding Practice\n\nPrompt giao việc cho AI coding assistant triển khai đúng API mới trên `scikit-learn 1.8` và `scipy`:\n\n```text\nTôi có file datasets/customer_rfm.csv gồm các cột RFM [recency_days, frequency, monetary_million, avg_basket].\nHãy viết script Python dùng scikit-learn 1.8+, scipy và matplotlib:\n1. Chuẩn hóa 4 cột RFM bằng StandardScaler().\n2. Tính k-distance (k=5) bằng NearestNeighbors để gợi ý eps, sau đó chạy DBSCAN và sklearn.cluster.HDBSCAN(min_cluster_size=15, copy=True). Lọc bỏ nhãn -1 trước khi tính silhouette_score và in 5 khách hàng bị HDBSCAN gán nhãn -1.\n3. Dùng scipy.cluster.hierarchy.linkage(..., method=\"ward\") in 6 độ cao hợp nhất cuối cùng và vẽ dendrogram có truncate_mode=\"lastp\".\n4. Chạy AgglomerativeClustering(n_clusters=4) với cả 4 linkage [ward, complete, average, single] và in kích thước từng cụm.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] AI có import `HDBSCAN` trực tiếp từ `sklearn.cluster` (và truyền `copy=True`) thay vì cố import thư viện ngoài không có trong môi trường không?\n- [ ] Trước khi chạy `DBSCAN`, `HDBSCAN`, `AgglomerativeClustering` hay `linkage`, dữ liệu có được chuẩn hóa bằng `StandardScaler` không?\n- [ ] Khi tính `silhouette_score` cho `DBSCAN` hoặc `HDBSCAN`, code có lọc bỏ `labels != -1` và kiểm tra số cụm hợp lệ `>= 2` không?\n- [ ] Vẽ `dendrogram` trên dữ liệu 500 dòng có dùng `truncate_mode=\"lastp\"` để biểu đồ dễ đọc và không rối nhãn lá không?",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTrong phân cụm phân cấp hợp nhất, bốn tiêu chí liên kết cập nhật khoảng cách giữa cụm mới $A \\cup B$ và cụm $C$ theo công thức tổng quát Lance-Williams. Riêng **Ward linkage** cực tiểu hóa mức tăng tổng bình phương sai số nội cụm ($\\Delta \\mathrm{SSE}$) khi gộp hai cụm $A$ và $B$:\n\n$$\n\\Delta \\mathrm{SSE}(A, B) = \\frac{\\lvert A \\rvert \\lvert B \\rvert}{\\lvert A \\rvert + \\lvert B \\rvert} \\left\\lVert \\mu_A - \\mu_B \\right\\rVert_2^2, \\qquad D_{\\text{ward}}(A, B) = \\sqrt{2\\,\\Delta \\mathrm{SSE}(A, B)}\n$$\n\nĐộ cao $D_{\\text{ward}}$ tăng rất mạnh khi gộp hai cụm lớn cách xa nhau, lý giải vì sao nhánh trên cùng của cây Ward thường có khoảng hở dọc rõ rệt giúp chọn $K$.\n\nVới **HDBSCAN**, thay vì dùng khoảng cách Euclid thô $d(a, b)$, thuật toán định nghĩa **khoảng cách lõi (core distance)** $\\text{core}_k(x)$ là khoảng cách tới láng giềng thứ $k$, rồi xác định **mutual reachability distance**:\n\n$$\nd_{\\text{mreach-}k}(a, b) = \\max\\left\\{\\text{core}_k(a),\\; \\text{core}_k(b),\\; d(a, b)\\right\\}\n$$\n\nPhép biến đổi này đẩy các điểm ở vùng thưa ra xa nhau hơn trong khi giữ nguyên cấu trúc vùng dày đặc. Dựng cây khung nhỏ nhất (MST) trên đồ thị khoảng cách mới này và nén cây phân cấp theo ngưỡng `min_cluster_size`, HDBSCAN chọn tập hợp cụm có tổng độ bền (stability) $\\sum_{C}\\sum_{x \\in C}(\\lambda_{\\text{death}}(x) - \\lambda_{\\text{birth}}(C))$ lớn nhất mà không cần cố định một giá trị $\\varepsilon$ duy nhất.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *2.3.5 Hierarchical clustering*, *2.3.7 DBSCAN* và *2.3.8 HDBSCAN* (`sklearn.cluster.HDBSCAN`).\n- SciPy Developers (`scipy-docs`), *Hierarchical clustering (`scipy.cluster.hierarchy.linkage`, `dendrogram`, `fcluster`)*.\n- Ricardo J. G. B. Campello, Davoud Moulavi, Jörg Sander (2013), *Density-Based Clustering Based on Hierarchical Density Estimates* (PAKDD 2013).\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 12: Hierarchical Clustering.",
+  "lede": "Hai dải trăng khuyết và 6 điểm lạc: K-Means chia sai, DBSCAN tìm đúng hai dải và đánh dấu điểm lạc. Bài này đi từ lõi, biên, nhiễu tới HDBSCAN và cây phân cấp.",
+  "format": "lecture",
+  "body": "Hai dải hình trăng khuyết lồng vào nhau, thêm 6 điểm lạc ngoài rìa. Mắt người thấy ngay hai nhóm. K-Means thì chia bằng một đường thẳng chéo: mỗi cụm lấy phần lớn một dải cộng thêm đầu mút của dải kia, và nhét luôn 6 điểm lạc vào.\n\n```figure\ncols: 2\nphone: 1\n/images/fig/ml/db-moons-km.png | K-Means: đường chia cắt qua đầu mút hai dải, điểm lạc bị gán vào cụm.\n/images/fig/ml/db-moons-db.png | DBSCAN: đúng hai dải, 6 điểm lạc thành nhiễu.\ncaption: 260 điểm hai dải trăng và 6 điểm lạc, đã chuẩn hóa. So với nhãn thật trên 260 điểm trong dải, chỉ số ARI của K-Means là 0,45, của DBSCAN là 1.\n```\n\nK-Means gom điểm quanh tâm, nên chỉ hợp với cụm tròn. **DBSCAN** (*density-based spatial clustering of applications with noise*) đi theo cách khác: một cụm là vùng **dày đặc** liền mạch, nối từ điểm này sang điểm bên cạnh. Điểm ở vùng thưa không thuộc cụm nào, gọi là **nhiễu**.\n\n## Lõi, biên và nhiễu\n\nDBSCAN cần hai tham số: bán kính `eps` và số điểm tối thiểu `min_samples`, tính cả chính điểm đó.\n\n- **Lõi**: có ít nhất `min_samples` điểm trong bán kính `eps`.\n- **Biên**: không đủ điểm để là lõi, nhưng nằm trong bán kính của một lõi.\n- **Nhiễu**: không phải cả hai.\n\nCác lõi gần nhau nối thành một cụm, rồi cụm nhận thêm các điểm biên của nó. Số cụm không cần chọn trước.\n\n## Tính tay: chín điểm trên một đường\n\n```figure\n/images/fig/ml/db-hand.png\ncaption: DBSCAN với eps = 1,5 và min_samples = 3. Số đậm trên mỗi điểm là số điểm cách nó không quá 1,5, kể cả chính nó. Ba đoạn ngang là bán kính quanh điểm 2, 4,5 và 8. Màu là cụm, ô rỗng là điểm biên.\n```\n\n- Điểm 2: trong khoảng $[0{,}5;\\ 3{,}5]$ có 1, 2, 3, đủ 3 điểm, là lõi. Điểm 3 cũng vậy (2, 3, 4,5).\n- Điểm 1 chỉ có 1 và 2; điểm 4,5 chỉ có 3 và 4,5. Cả hai không đủ, nhưng nằm trong bán kính của một lõi, nên là biên.\n- Điểm 8 cách điểm gần nhất 3 đơn vị: nhiễu. Điểm 17 cũng vậy.\n- Bên phải, 12 là lõi, 11 và 13 là biên.\n\nKết quả: cụm $\\{1, 2, 3, 4{,}5\\}$, cụm $\\{11, 12, 13\\}$, nhiễu $\\{8, 17\\}$.\n\n## Công thức\n\n$$\nN_\\varepsilon(x) = \\{\\, y : \\lVert x - y \\rVert \\le \\varepsilon \\,\\}\n$$\n\n$x$ là lõi khi $\\lvert N_\\varepsilon(x) \\rvert \\ge \\texttt{min\\_samples}$. Hai lõi cùng cụm khi đi được từ lõi này tới lõi kia qua các bước không dài quá $\\varepsilon$.\n\n```playground\ndbscan-explorer\n```\n\n## Khi mật độ không đều: HDBSCAN\n\nMột `eps` cho cả bảng là giả định mọi cụm dày như nhau. Ba nhóm dưới đây có độ trải khác nhau:\n\n```figure\ncols: 2\nphone: 1\n/images/fig/ml/db-dens-020.png | eps = 0,20: nhóm giữa vụn thành nhiều mảnh và 96 điểm nhiễu.\n/images/fig/ml/db-dens-055.png | eps = 0,55: cả ba nhóm dính làm một.\ncaption: Ba nhóm 120 điểm, độ lệch chuẩn 0,28, 1,2 và 0,45 trước khi chuẩn hóa. DBSCAN với min_samples = 6 ở hai giá trị eps.\n```\n\n`eps` nhỏ thì nhóm thưa bị coi là nhiễu, `eps` lớn thì các nhóm dày dính vào nhau. **HDBSCAN** thử mọi bán kính cùng lúc và giữ những cụm tồn tại bền qua một khoảng bán kính rộng. Trên dữ liệu này nó tìm 4 cụm, 58 điểm nhiễu, ARI 0,80. Tham số chính của nó là kích thước cụm nhỏ nhất.\n\n## Phân cụm phân cấp\n\n**Phân cụm phân cấp** (*hierarchical clustering*) bắt đầu với mỗi điểm là một cụm, rồi lần lượt gộp hai cụm gần nhau nhất. Kiểu **Ward** gộp cặp làm tổng bình phương trong cụm tăng ít nhất. Kết quả là một cây, **dendrogram**:\n\n```figure\n/images/fig/ml/db-dendro.png\ncaption: 12 lần gộp cuối của Ward trên 500 khách hàng đã chuẩn hóa, số trong ngoặc là số khách trong mỗi nhánh. Đường cắt ở độ cao khoảng 17 cho 4 nhóm 233, 136, 98 và 33 khách.\n```\n\nMuốn bao nhiêu nhóm thì cắt cây ở độ cao tương ứng. Lần gộp nào cao vọt so với lần trước cho thấy hai nhóm khá khác nhau bị ép làm một.\n\n## Khi nào dùng\n\n- **DBSCAN**: cụm hình dạng bất kỳ, mật độ tương đối đều, cần đánh dấu điểm lạc. Luôn chuẩn hóa trước, vì `eps` là khoảng cách.\n- **HDBSCAN**: mật độ chênh nhau, hoặc không biết chọn `eps`.\n- **Phân cấp**: muốn xem cấu trúc lồng nhau và chọn số nhóm sau. Bảng lớn thì tốn bộ nhớ vì phải giữ khoảng cách giữa mọi cặp.\n- Cụm tròn, gọn và cần nhanh: [K-Means và phân nhóm khách hàng](/#/lesson/ml-22) vẫn đủ.\n\n## Tự kiểm tra\n\n**1.** Sáu điểm 0, 1, 2, 6, 7, 20 với `eps = 1`, `min_samples = 3`. Điểm nào là lõi, biên, nhiễu? Kết quả thay đổi thế nào nếu `min_samples = 2`?\n\n> [!solution] Lời giải\n> Chỉ điểm 1 là lõi (có 0, 1, 2). Điểm 0 và 2 là biên của nó. Điểm 6 và 7 chỉ có 2 điểm mỗi bên và không gần lõi nào, nên cùng với 20 là nhiễu: một cụm $\\{0, 1, 2\\}$. Với `min_samples = 2`, 6 và 7 thành lõi của cụm thứ hai, chỉ 20 còn là nhiễu.\n\n**2.** Vì sao một giá trị `eps` không hợp với ba nhóm có độ trải khác nhau, và HDBSCAN tránh chuyện đó thế nào?\n\n> [!solution] Lời giải\n> `eps` đủ nhỏ cho nhóm dày thì nhóm thưa thành nhiễu hoặc vụn; đủ lớn cho nhóm thưa thì các nhóm dày dính nhau. HDBSCAN xét cụm ở mọi mức bán kính và chọn các cụm bền nhất, nên mỗi cụm có thể \"dùng\" một mức bán kính riêng.\n\n**3.** Sáu lần gộp cuối trên cây Ward ở độ cao 8,60; 8,90; 14,36; 19,86; 26,97; 43,47. Cắt cây ở độ cao 25 cho bao nhiêu nhóm?\n\n> [!solution] Lời giải\n> Các lần gộp trên độ cao 25 là 26,97 và 43,47, tức hai lần gộp bị bỏ. Từ 1 cụm cuối cùng, bỏ 2 lần gộp còn $1 + 2 = 3$ nhóm.\n\n## Thực hành với code\n\n```snippet\nmoons_dbscan\n```\n\n```output\n                  algorithm  clusters_found  noise_points  ari_inliers\n               KMeans (K=2)               2             0       0.4457\n  Agglomerative (ward, K=2)               2             0       0.5902\nAgglomerative (single, K=2)               2             0       0.0000\n   DBSCAN (eps=0.30, min=5)               2             6       1.0000\n   HDBSCAN (min_cluster=12)               2             7       0.9923\n```\n\nARI chỉ tính trên 260 điểm trong dải, vì 6 điểm lạc không có nhãn thật.\n\n```snippet\nvarying_density_hdbscan\n```\n\n```output\n                algorithm  clusters  noise_cnt    ari\n DBSCAN (eps=0.20, min=6)         6         96 0.8299\n DBSCAN (eps=0.55, min=6)         1         11 0.0035\n HDBSCAN (min_cluster=15)         4         58 0.7981\nAgglomerative (ward, K=3)         3          0 0.6996\n```\n\n> [!deep] Đào sâu: chọn eps bằng đồ thị k-distance\n> Với mỗi điểm, tính khoảng cách tới láng giềng thứ $k$ (lấy $k$ bằng `min_samples`), rồi sắp xếp tăng dần. Đường này thường nằm ngang rồi bẻ cong lên ở các điểm lạc; `eps` hợp lý nằm gần chỗ bẻ. Trên 500 khách hàng đã chuẩn hóa:\n>\n> ```output\n> Phân vị k-distance (k=5): q85=0.4487, q95=0.6597, q99=1.5591\n>                   method  clusters  outliers_noise  sil_non_noise\n> DBSCAN (eps=0.75, min=5)         1               8            NaN\n> HDBSCAN (min_cluster=15)         3              86         0.4054\n> ```\n>\n> Với `eps = 0,75`, DBSCAN gom gần hết khách vào một cụm và chỉ để lại 8 điểm lạc: dữ liệu khách hàng liền mạch, không có khoảng trống rõ giữa các nhóm. HDBSCAN tách 3 cụm nhưng coi 86 khách là nhiễu. Silhouette chỉ tính trên các điểm không phải nhiễu, vì nhãn $-1$ không phải một cụm.\n\n> [!deep] Đào sâu: bốn cách đo khoảng cách giữa hai cụm\n> Ward nhìn tổng bình phương; *complete* lấy cặp điểm xa nhất; *average* lấy trung bình mọi cặp; *single* lấy cặp gần nhất. Single dễ bị hiệu ứng chuỗi: một dãy điểm sát nhau nối mọi thứ thành một cụm lớn.\n>\n> ```output\n>  linkage  silhouette_k4      cluster_sizes\n>     ward         0.4428 [233, 136, 98, 33]\n> complete         0.4449  [37, 141, 317, 5]\n>  average         0.4544  [26, 5, 136, 333]\n>   single         0.3317     [497, 1, 1, 1]\n> ```\n>\n> Average có silhouette cao nhất nhưng có một nhóm chỉ 5 khách; single để 497 khách vào một nhóm và ba nhóm còn lại mỗi nhóm một khách. Silhouette cao chưa chắc là cách chia dùng được.\n\n> [!sources]\n> - scikit-learn, [Clustering: DBSCAN, HDBSCAN, Hierarchical clustering](https://scikit-learn.org/stable/modules/clustering.html), bản 1.8.\n> - SciPy, [scipy.cluster.hierarchy](https://docs.scipy.org/doc/scipy/reference/cluster.hierarchy.html): `linkage`, `dendrogram`, `fcluster`.\n> - James, Witten, Hastie, Tibshirani, Taylor, [An Introduction to Statistical Learning](https://www.statlearning.com/), bản Python 2023, chương 12 (Unsupervised Learning).",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Lõi, biên và nhiễu",
+      "id": "loi-bien-va-nhieu"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Tính tay: chín điểm trên một đường",
+      "id": "tinh-tay-chin-diem-tren-mot-duong"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "Công thức",
+      "id": "cong-thuc"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Khi mật độ không đều: HDBSCAN",
+      "id": "khi-mat-do-khong-deu-hdbscan"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Phân cụm phân cấp",
+      "id": "phan-cum-phan-cap"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
     },
     {
       "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 10,
-  "diagramUrl": "diagrams/ml-23.svg",
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "ml-23-q1",
@@ -230,5 +220,31 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/ml/db-moons-km.png": [
+      561,
+      536
+    ],
+    "/images/fig/ml/db-moons-db.png": [
+      784,
+      538
+    ],
+    "/images/fig/ml/db-hand.png": [
+      753,
+      363
+    ],
+    "/images/fig/ml/db-dens-020.png": [
+      724,
+      587
+    ],
+    "/images/fig/ml/db-dens-055.png": [
+      535,
+      505
+    ],
+    "/images/fig/ml/db-dendro.png": [
+      718,
+      560
+    ]
+  }
 }

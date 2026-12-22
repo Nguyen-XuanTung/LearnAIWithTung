@@ -1672,3 +1672,149 @@ def km_hand_fig() -> None:
     ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.22), ncol=3, fontsize=10, frameon=False,
               handletextpad=0.2, columnspacing=0.7)
     save(fig, G, "km-hand", centres=[[round(float(c), 4) for c in cs] for cs in centres])
+
+
+# ---------------------------------------------------------------- ml-23 density and hierarchical clustering
+
+DB_X = np.array([1.0, 2.0, 3.0, 4.5, 8.0, 11.0, 12.0, 13.0, 17.0])
+DB_STYLE = [(BLUE, "o"), (ORANGE, "s"), (GREEN, "^"), (INK, "D"), ("#8a63d2", "v"), ("#c2410c", "P")]
+
+
+def _db_noise(ax, x, y, n):
+    ax.scatter(x, y, s=22, color=MUTED, marker="x", lw=1.2, label=f"nhiễu ({n})", zorder=4)
+
+
+@figure(G)
+def db_moons_fig() -> None:
+    """Two moons with six outliers: KMeans(2) against DBSCAN(eps=0.30, min_samples=5), as in ml-23."""
+    from sklearn.cluster import DBSCAN, KMeans
+    from sklearn.datasets import make_moons
+    from sklearn.metrics import adjusted_rand_score
+    from sklearn.preprocessing import StandardScaler
+    X_m, y_m = make_moons(n_samples=260, noise=0.06, random_state=42)
+    outliers = np.array([[-1.6, 1.4], [2.4, 1.3], [0.5, -1.3], [-1.3, -0.8], [2.2, -0.9], [0.4, 1.7]])
+    X = StandardScaler().fit_transform(np.vstack([X_m, outliers]))
+    out = recorded_stdout("unsupervised", "ml-23")
+    km = KMeans(n_clusters=2, init="k-means++", n_init=10, random_state=42).fit_predict(X)
+    db = DBSCAN(eps=0.30, min_samples=5).fit_predict(X)
+    for name, lab in (("KMeans (K=2)", km), ("DBSCAN (eps=0.30, min=5)", db)):
+        line = next(l for l in out.splitlines() if name in l)
+        assert f"{adjusted_rand_score(y_m, lab[:260]):.4f}" in line, line
+    for key, lab in (("km", km), ("db", db)):
+        fig, ax = new(3.3, 2.9)
+        for g in sorted(set(lab) - {-1}):
+            m = lab == g
+            colour, marker = DB_STYLE[g]
+            ax.scatter(X[m, 0], X[m, 1], s=13, color=colour, marker=marker, alpha=0.75, lw=0,
+                       label=f"cụm {g + 1} ({int(m.sum())})")
+        if (lab == -1).any():
+            m = lab == -1
+            _db_noise(ax, X[m, 0], X[m, 1], int(m.sum()))
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.spines["left"].set_visible(False)
+        ax.spines["bottom"].set_visible(False)
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=2, fontsize=11, frameon=False,
+                  markerscale=1.5, columnspacing=0.8, handletextpad=0.3)
+        save(fig, G, f"db-moons-{key}", noise=int((lab == -1).sum()))
+
+
+@figure(G)
+def db_hand_fig() -> None:
+    """DBSCAN by hand on nine numbers with eps = 1.5 and min_samples = 3, checked against sklearn."""
+    from sklearn.cluster import DBSCAN
+    eps, min_s = 1.5, 3
+    counts = np.array([(np.abs(DB_X - x) <= eps).sum() for x in DB_X])
+    core = counts >= min_s
+    lab = DBSCAN(eps=eps, min_samples=min_s).fit(DB_X.reshape(-1, 1))
+    core_sk = np.zeros(len(DB_X), bool)
+    core_sk[lab.core_sample_indices_] = True
+    assert (core_sk == core).all() and list(lab.labels_) == [0, 0, 0, 0, -1, 1, 1, 1, -1], lab.labels_
+    assert list(np.where(core)[0]) == [1, 2, 6], core
+    labels = lab.labels_
+    fig, ax = new(4.7, 1.9)
+    ax.axhline(0, color=GRID, lw=1.2, zorder=0)
+    for i, x in enumerate(DB_X):
+        if labels[i] == -1:
+            ax.scatter([x], [0], s=45, color=MUTED, marker="x", lw=1.6, zorder=3)
+        else:
+            colour, marker = DB_STYLE[labels[i]]
+            ax.scatter([x], [0], s=50, marker=marker, zorder=3,
+                       color=colour if core[i] else "white", edgecolor=colour, lw=1.6)
+        ax.text(x, 0.17, f"{counts[i]}", ha="center", va="bottom", fontsize=10.5, color=INK, fontweight="bold")
+    for x, row in ((2.0, 0.62), (4.5, 0.95), (8.0, 0.62)):
+        ax.plot([x - eps, x + eps], [row, row], color=INK, lw=1.2)
+        for end in (x - eps, x + eps):
+            ax.plot([end, end], [row - 0.07, row + 0.07], color=INK, lw=1.2)
+        ax.plot([x], [row], marker="|", color=INK, ms=8)
+    ax.set_xlim(0.3, 17.7)
+    ax.set_ylim(-0.3, 1.25)
+    ax.set_xticks(DB_X, [vn(x, 1).rstrip("0").rstrip(",") for x in DB_X], fontsize=9.5)
+    ax.tick_params(axis="x", length=0, pad=2)
+    ax.set_yticks([])
+    ax.spines["left"].set_visible(False)
+    ax.spines["bottom"].set_visible(False)
+    ax.scatter([], [], s=50, color=BLUE, marker="o", label="lõi")
+    ax.scatter([], [], s=50, color="white", edgecolor=BLUE, lw=1.6, marker="o", label="biên")
+    ax.scatter([], [], s=45, color=MUTED, marker="x", lw=1.6, label="nhiễu")
+    ax.legend(loc="upper right", bbox_to_anchor=(1.02, 1.1), ncol=3, fontsize=10, frameon=False,
+              handletextpad=0.2, columnspacing=0.8)
+    save(fig, G, "db-hand", counts=[int(c) for c in counts], labels=[int(v) for v in labels])
+
+
+@figure(G)
+def db_density_fig() -> None:
+    """Three blobs of different spread: DBSCAN with eps 0.20 and 0.55, as in ml-23 section 2."""
+    from sklearn.cluster import DBSCAN
+    from sklearn.datasets import make_blobs
+    from sklearn.preprocessing import StandardScaler
+    X, _ = make_blobs(n_samples=[120, 120, 120], centers=[[-4.0, 0.0], [0.0, 0.0], [5.0, 0.5]],
+                      cluster_std=[0.28, 1.20, 0.45], random_state=42)
+    X = StandardScaler().fit_transform(X)
+    out = recorded_stdout("unsupervised", "ml-23")
+    for key, eps in (("020", 0.20), ("055", 0.55)):
+        lab = DBSCAN(eps=eps, min_samples=6).fit_predict(X)
+        line = next(l for l in out.splitlines() if f"DBSCAN (eps={eps:.2f}, min=6)" in l)
+        assert line.split()[-3:-1] == [str(len(set(lab) - {-1})), str(int((lab == -1).sum()))], line
+        fig, ax = new(3.3, 2.7)
+        for g in sorted(set(lab) - {-1}):
+            m = lab == g
+            colour, marker = DB_STYLE[g]
+            ax.scatter(X[m, 0], X[m, 1], s=11, color=colour, marker=marker, alpha=0.75, lw=0,
+                       label=f"cụm {g + 1} ({int(m.sum())})")
+        m = lab == -1
+        _db_noise(ax, X[m, 0], X[m, 1], int(m.sum()))
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.spines["left"].set_visible(False)
+        ax.spines["bottom"].set_visible(False)
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=3, fontsize=10, frameon=False,
+                  markerscale=1.5, columnspacing=0.7, handletextpad=0.3)
+        save(fig, G, f"db-dens-{key}", clusters=len(set(lab) - {-1}), noise=int(m.sum()))
+
+
+@figure(G)
+def db_dendro_fig() -> None:
+    """Ward dendrogram of the 500 scaled RFM customers, last 12 merges, cut where it leaves four groups."""
+    from scipy.cluster.hierarchy import dendrogram, fcluster, linkage
+    from sklearn.preprocessing import StandardScaler
+    import pandas as pd
+    ns = example("unsupervised", "ml-23")
+    df = pd.read_csv(ns["DATA_PATH"])
+    Z = linkage(StandardScaler().fit_transform(df[ns["RFM_COLS"]]), method="ward")
+    out = recorded_stdout("unsupervised", "ml-23")
+    heights = np.round(Z[-6:, 2], 4).tolist()
+    assert str(heights) in out, heights
+    cut = (Z[-4, 2] + Z[-3, 2]) / 2
+    sizes = sorted(np.bincount(fcluster(Z, t=4, criterion="maxclust"))[1:].tolist(), reverse=True)
+    assert sizes == [233, 136, 98, 33], sizes
+    fig, ax = new(3.8, 2.9)
+    dendrogram(Z, truncate_mode="lastp", p=12, ax=ax, color_threshold=0, above_threshold_color=BLUE,
+               leaf_font_size=9.5, leaf_rotation=90)
+    ax.axhline(cut, color=ORANGE, ls="--", lw=1.6, label="cắt ở đây: 4 nhóm")
+    ax.legend(loc="upper right", fontsize=10.5, frameon=False, handlelength=1.6)
+    ax.set_ylabel("độ cao hợp nhất", fontsize=12)
+    ax.tick_params(axis="y", labelsize=11)
+    ax.set_ylim(0, 54)
+    ax.set_yticks([0, 10, 20, 30, 40])
+    save(fig, G, "db-dendro", heights=heights, cut=round(float(cut), 2), sizes=sizes)
