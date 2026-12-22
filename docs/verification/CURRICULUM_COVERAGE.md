@@ -54,10 +54,10 @@ image-processing | xla-52 | Optional | xla-lth, matlab-docs, numpy-docs, scipy-d
 image-processing | xla-15 | Core | xla-lth | PASS | N/A | PASS | PENDING | 0 | 0 | VERIFIED
 image-processing | xla-16 | Core | xla-lth | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
 image-processing | xla-17 | Core | xla-lth, bayer-patent | PASS | PASS | PASS | PENDING | 0 | 0 | VERIFIED
-python-practical | fnd-01 | Core | numpy-docs, islp | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
+python-practical | fnd-01 | Core | python-docs, sklearn, numpy-docs | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-02 | Core | numpy-docs, d2l | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 python-practical | fnd-03 | Core | pandas-docs, polars-docs | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
-python-practical | py-04 | Core | pandas-docs, numpy-docs | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
+python-practical | py-04 | Core | python-docs, colab-faq, numpy-docs | PASS | N/A | PASS | PASS | 4 | 3 | VERIFIED
 data-science | fnd-08 | Core | matplotlib-docs, seaborn-docs, islp | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 data-science | ml-02 | Core | sklearn, pandas-docs, islp | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 data-science | ml-21 | Core | sklearn, islp | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED

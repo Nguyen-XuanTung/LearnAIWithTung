@@ -48,6 +48,15 @@ def inspect_traceback_example() -> str:
     return ""
 
 
+def raw_matmul_error() -> str:
+    """Cùng lỗi lệch chiều nhưng không kiểm tra trước: để NumPy tự báo."""
+    try:
+        np.ones((10, 3)) @ np.ones((4,))
+    except ValueError as exc:
+        return str(exc)
+    return ""
+
+
 # === SNIPPET: env_check | Kiểm tra môi trường .venv và phân tích requirements.txt ===
 def inspect_runtime_environment(packages: tuple[str, ...] = ("numpy", "pandas", "scikit-learn")) -> dict[str, object]:
     """Kiểm tra phiên bản Python, đường dẫn thực thi (.venv) và các thư viện cốt lõi."""
@@ -103,6 +112,7 @@ def load_housing_portable(
     return df, source_mode
 
 
+# === SNIPPET: main_run | Hàm main: chạy từng bước và in kết quả ===
 def main() -> None:
     rng = np.random.default_rng(SEED)
 
@@ -111,6 +121,7 @@ def main() -> None:
     tb_lines = tb_text.splitlines()
     print(f"Tổng số dòng traceback: {len(tb_lines)}")
     print("Dòng lỗi gốc (cuối cùng):", tb_lines[-1])
+    print("NumPy tự báo:", raw_matmul_error())
 
     # Chạy đúng khi khớp shape (10, 3) @ (3,)
     X_ok = rng.normal(0.0, 1.0, size=(10, 3))
