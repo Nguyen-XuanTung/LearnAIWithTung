@@ -46,6 +46,18 @@ describe('byte pair encoding', () => {
     const en = bpeEncode(text, trainBpe(BPE_CORPORA.en, 60));
     expect(vi.length).toBeLessThan(en.length);
   });
+
+  it('gives the token counts drawn in the llm-03 figure (scripts/figlib/llm.py, bpe_curve_fig)', () => {
+    const steps = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
+    const vi = trainBpe(BPE_CORPORA.vi, 60);
+    const en = trainBpe(BPE_CORPORA.en, 60);
+    const curve = (text: string, merges: ReturnType<typeof trainBpe>) =>
+      steps.map((k) => bpeEncode(text, merges, k).length);
+    expect(curve('mô hình ngôn ngữ học từ dữ liệu', vi)).toEqual([24, 18, 13, 11, 9, 9, 9, 9, 9, 9, 9, 9, 9]);
+    expect(curve('mô hình ngôn ngữ học từ dữ liệu', en)).toEqual(Array(13).fill(24));
+    expect(curve('the model learns from data', vi)).toEqual([22, 22, 22, 21, 20, 17, 13, 13, 13, 12, 10, 10, 10]);
+    expect(curve('the model learns from data', en)).toEqual([22, 17, 14, 11, 11, 11, 9, 9, 9, 9, 9, 9, 9]);
+  });
 });
 
 describe('toy next-word model', () => {

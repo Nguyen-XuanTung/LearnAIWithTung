@@ -164,3 +164,99 @@ def greedy_steps_fig() -> None:
         meta.append({"context": list(ctx), "counts": [[t, c] for t, c in items], "chosen": chosen})
     fig.subplots_adjust(hspace=0.62)
     save(fig, G, "greedy-steps", start="hôm nay tôi học", rounds=meta)
+
+
+WORD_START = "▁"
+
+
+def bpe_corpora() -> dict[str, str]:
+    """BPE_CORPORA from llmData.ts: each sentence block repeated three times, joined by spaces."""
+    src = (ROOT / "src" / "sims" / "data" / "llmData.ts").read_text(encoding="utf-8")
+    out = {}
+    for key in ("vi", "en"):
+        m = re.search(rf"\b{key}: repeat\(\s*'([^']*)',\s*(\d+),\s*\)", src)
+        out[key] = " ".join([m.group(1)] * int(m.group(2)))
+    return out
+
+
+def bpe_words(text: str) -> list[str]:
+    import unicodedata
+
+    return unicodedata.normalize("NFC", text).lower().split()
+
+
+def bpe_split(word: str) -> list[str]:
+    return [WORD_START + word[0], *word[1:]]
+
+
+def bpe_apply(symbols: list[str], left: str, right: str) -> list[str]:
+    out, i = [], 0
+    while i < len(symbols):
+        if i < len(symbols) - 1 and symbols[i] == left and symbols[i + 1] == right:
+            out.append(left + right)
+            i += 2
+        else:
+            out.append(symbols[i])
+            i += 1
+    return out
+
+
+def train_bpe(corpus: str, n: int) -> list[tuple[str, str, int]]:
+    """trainBpe of src/sims/math/llm.ts: most frequent adjacent pair, ties by the smaller pair key."""
+    freq = Counter(bpe_words(corpus))
+    vocab = [(bpe_split(w), c) for w, c in freq.items()]
+    merges = []
+    for _ in range(n):
+        pairs: Counter[str] = Counter()
+        for symbols, c in vocab:
+            for a, b in zip(symbols, symbols[1:]):
+                pairs[f"{a}\0{b}"] += c
+        best, best_count = "", 0
+        for key, c in pairs.items():
+            if c > best_count or (c == best_count and key < best):
+                best, best_count = key, c
+        if best_count < 2:
+            break
+        left, right = best.split("\0")
+        merges.append((left, right, best_count))
+        vocab = [(bpe_apply(s, left, right), c) for s, c in vocab]
+    return merges
+
+
+def bpe_encode(text: str, merges: list[tuple[str, str, int]], use: int) -> list[str]:
+    out = []
+    for w in bpe_words(text):
+        symbols = bpe_split(w)
+        for left, right, _ in merges[:use]:
+            symbols = bpe_apply(symbols, left, right)
+        out.extend(symbols)
+    return out
+
+
+@figure(G)
+def bpe_curve_fig() -> None:
+    """Tokens of the two sample sentences as the toy tokenizer learns 0 to 60 merges (llm-03, sim tokenizer)."""
+    from . import ORANGE
+
+    corpora = bpe_corpora()
+    merges = {k: train_bpe(v, 60) for k, v in corpora.items()}
+    sentences = [("mô hình ngôn ngữ học từ dữ liệu", "Câu tiếng Việt"), ("the model learns from data", "Câu tiếng Anh")]
+    steps = list(range(0, 61, 5))
+    fig, axes = new(3.4, 4.4, nrows=2, sharex=True)
+    meta = {}
+    for ax, (text, title) in zip(axes, sentences):
+        vi = [len(bpe_encode(text, merges["vi"], k)) for k in steps]
+        en = [len(bpe_encode(text, merges["en"], k)) for k in steps]
+        ax.plot(steps, vi, color=BLUE, marker="o", ms=4, lw=1.6, label="học từ văn bản Việt")
+        ax.plot(steps, en, color=ORANGE, marker="s", ms=4, lw=1.6, label="học từ văn bản Anh")
+        ax.set_ylim(0, 27)
+        ax.set_yticks([0, 10, 20])
+        ax.set_title(title, loc="left")
+        ax.set_ylabel("số token")
+        meta[text] = {"merges": steps, "vi": vi, "en": en}
+    axes[0].legend(loc="center right", bbox_to_anchor=(1.0, 0.62), frameon=False)
+    axes[1].set_xlabel("số phép ghép đã học")
+    axes[1].set_xticks([0, 20, 40, 60])
+    fig.subplots_adjust(hspace=0.42)
+    assert meta[sentences[0][0]]["vi"][-1] == 9 and meta[sentences[0][0]]["en"][-1] == 24
+    save(fig, G, "bpe-curve", first_merges={k: [f"{a}+{b}:{c}" for a, b, c in m[:4]] for k, m in merges.items()}, counts=meta)

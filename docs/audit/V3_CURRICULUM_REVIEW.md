@@ -21,14 +21,14 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Computer Vision | 17 | 17 | 0 | 0 |
 | NLP | 12 | 12 | 0 | 0 |
 | GenAI & LLM | 6 | 6 | 0 | 0 |
-| LLM | 15 | 3 | 0 | 12 |
+| LLM | 15 | 4 | 0 | 11 |
 | Ứng dụng LLM | 15 | 1 | 0 | 14 |
 | AI Agent | 11 | 0 | 0 | 11 |
 | Agent Harness | 21 | 1 | 0 | 20 |
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 111 | 52 | 68 |
+| Tổng | 231 | 112 | 52 | 67 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -259,7 +259,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 |---|---|---|---|---|---|---|
 | llm-01 | LLM là mô hình đoán token; sản phẩm chat bọc thêm nhiều phần | lecture, 717 âm tiết đọc chính (4 phút), hình 1, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 (trước: lecture, 640 âm tiết, hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 2) | scale (scripts/figlib/llm.py, đọc stdout đã ghi của nlp-10 và datasets/product_reviews_vi.csv); stack sản phẩm và mô hình | Hình: hai cột xanh ngắn, hai cột cam dài gấp hàng triệu lần | Đã sửa. Trước: bài ngắn đã có sơ đồ tầng sản phẩm và mô hình nhưng không có hình đo nào; câu so với bộ lọc thư rác vài nghìn tham số không dựa trên ví dụ nào của khóa. Đã làm: thêm hình trục log số tham số và văn bản huấn luyện: Transformer nhỏ của bài BERT và Transformer cho NLP ứng dụng 23.490 tham số trên 28 câu, 341 từ, so với GPT-3 175 tỉ tham số và 300 tỉ token theo Brown và cộng sự; tính tay tỉ lệ 7,45 triệu lần; câu tự kiểm tra thứ ba về tham số trên mỗi token, nối với kết quả 18/28 so với 16/28 của bài đó | Từ và token không cùng đơn vị, bài nói rõ. Số của GPT-3 lấy từ bài báo, không đo |
 | llm-02 | Mô hình sinh từng token một trong vòng lặp | lecture, 1178 âm tiết đọc chính (6 phút), hình 1, mô phỏng 1, sơ đồ 1, tự kiểm tra 3 (trước: lecture, 1084 âm tiết, hình 0, mô phỏng 1, sơ đồ 1, tự kiểm tra 3) | greedy-steps (scripts/figlib/llm.py, dữ liệu câu từ src/sims/data/llmData.ts); sơ đồ vòng sinh; mô phỏng next-token | Hình: ba bảng xác suất nối nhau, cột đậm là chữ được chọn | Đã sửa. Trước: bài đã có sơ đồ vòng sinh token, bảng đếm sau «tôi học» và mô phỏng, nhưng chỉ tính một bước; không có hình cho thấy chữ vừa chọn đổi bảng xác suất của bước sau. Đã làm: thêm hình ba vòng lấy token cao nhất từ «hôm nay tôi học», đếm bằng đúng cách tách token của mô phỏng (dấu chấm là một token, 12, 6 rồi 2 lần) và đã đối chiếu với mô phỏng; nói rõ luật phá hòa theo thứ tự chữ cái; câu tự kiểm tra 1 thêm phép nhân hai xác suất 5/12 × 2/6 | Mô hình đồ chơi đếm bộ ba chữ, không phải mạng nơ-ron; bài nói rõ phần khác nhau |
-| llm-03 | Tokenizer cắt chữ thành token; token ID khác nội dung token | lecture, 793 âm tiết đọc chính (4 phút), hình 0, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 | Cùng câu tiếng Việt và tiếng Anh tô theo token với số đếm |  | Chưa sửa |  |
+| llm-03 | Tokenizer cắt chữ thành token; token ID khác nội dung token | lecture, 922 âm tiết đọc chính (5 phút), hình 1, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: lecture, 793 âm tiết, hình 0, mô phỏng 1, sơ đồ 0, tự kiểm tra 3) | bpe-curve (scripts/figlib/llm.py, văn bản học lấy từ src/sims/data/llmData.ts); mô phỏng tokenizer | Hình: đường xanh rơi từ 24 xuống 9, đường cam nằm ngang ở 24 | Đã sửa. Trước: bài đã có mô phỏng tokenizer và bảng hai con số 9 và 24 sau 60 phép ghép, nhưng không có hình cho thấy số token đổi thế nào khi tokenizer học thêm phép ghép, và không có phép đếm tay cho cặp được gộp đầu tiên. Đã làm: thêm hình số token của câu Việt và câu Anh theo 0 đến 60 phép ghép, tính bằng bản Python của trainBpe và bpeEncode, đã đối chiếu với mô phỏng và ghim trong tests/unit/llm-sims.test.ts; đếm tay cặp ▁n và g (7 lần mỗi đoạn, 21 lần) và ọ với c (15 lần); liệt kê 9 token, nói vì sao «từ» còn bị cắt đôi; tỉ lệ 24/9 khoảng 2,7 lần | Tokenizer đồ chơi học từ vài câu lặp lại; mức chênh của tokenizer thật tùy từng mô hình, bài nói phải đếm bằng tokenizer thật |
 | llm-04 | Embedding đặt câu cùng nghĩa gần nhau | lecture, 621 âm tiết đọc chính (3 phút), hình 0, mô phỏng 1, sơ đồ 0, tự kiểm tra 2 | Ma trận cosine giữa các câu; hình hai vector và góc |  | Chưa sửa |  |
 | llm-05 | Attention cho mỗi token nhìn các token khác | lecture, 606 âm tiết đọc chính (3 phút), hình 0, mô phỏng 1, sơ đồ 1, tự kiểm tra 2 | Bản đồ nhiệt attention có trục và nhãn |  | Chưa sửa |  |
 | llm-06 | Pretraining học viết tiếp; post-training dạy làm trợ lý | lecture, 615 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Sơ đồ ba giai đoạn huấn luyện với dữ liệu mỗi giai đoạn |  | Chưa sửa |  |

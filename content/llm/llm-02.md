@@ -44,8 +44,8 @@ Năm xác suất cộng lại bằng 1. Đến bước chọn, có hai cách đ�
 Lặp ba vòng từ "hôm nay tôi học", lần nào cũng lấy token cao nhất:
 
 ```figure
-/images/fig/llm/greedy-steps.png | Ba vòng sinh chữ của mô hình đồ chơi, mỗi vòng là xác suất của chữ tiếp theo sau hai chữ cuối, cột đậm là chữ được chọn. Vòng 1 đếm được 12 lần, vòng 2 là 6 lần, vòng 3 là 2 lần
-caption: Mỗi vòng chỉ nhìn hai chữ cuối, nên chữ vừa chọn quyết định bảng xác suất của vòng sau. Đếm từ 22 câu mẫu của mô phỏng bên dưới.
+/images/fig/llm/greedy-steps.png | Ba vòng lấy token cao nhất, cột đậm là chữ được chọn
+caption: Mỗi vòng chỉ nhìn hai chữ cuối, nên chữ vừa chọn quyết định bảng xác suất của vòng sau. Vòng 1 đếm được 12 lần, vòng 2 được 6 lần, vòng 3 được 2 lần, trong 22 câu mẫu của mô phỏng bên dưới.
 ```
 
 Dấu chấm cũng là một token: chọn nó thì câu kết thúc. Ở vòng 3, "ai" và "tôi" hòa nhau, mỗi chữ 1 lần. Luôn lấy cao nhất thì phải có luật phá hòa; mô phỏng chọn theo thứ tự chữ cái, nên câu thành "hôm nay tôi học ai vì ai". Vì chỉ nhìn hai chữ cuối, câu nhanh chóng mất nghĩa.

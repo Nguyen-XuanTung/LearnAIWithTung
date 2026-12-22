@@ -23,6 +23,8 @@ Cách phổ biến nhất để học ra các mẩu đó là byte pair encoding 
 
 Ví dụ với vài câu tiếng Việt về học máy, cặp xuất hiện nhiều nhất đầu tiên là "▁n" và "g", tức chữ "ng" ở đầu từ (dấu ▁ đánh dấu chỗ bắt đầu một từ). Sau đó tới "n" với "h", rồi "ọ" với "c", rồi "▁h" với "ọc" thành "▁học". Sau vài chục lần gộp, những từ hay gặp như "▁học", "▁mô", "▁hình" đã thành một token trọn vẹn.
 
+Đếm tay được. Văn bản tiếng Việt của mô phỏng là một đoạn sáu câu lặp 3 lần. Trong một đoạn, từ bắt đầu bằng "ng" có "ngôn" 3 lần, "ngữ" 3 lần, "ngày" 1 lần, tổng 7. Nhân 3 lần lặp được 21, đúng số lần cặp "▁n" và "g" xuất hiện. "học" có 5 lần trong một đoạn, nên cặp "ọ" và "c" gặp 15 lần.
+
 Thử ngay. Kéo thanh số phép ghép về 0 để thấy mỗi ký tự là một token, rồi tăng dần:
 
 ```sim
@@ -31,14 +33,16 @@ tokenizer
 
 ## Vì sao tiếng Việt có thể tốn hơn
 
-Trong mô phỏng, câu "mô hình ngôn ngữ học từ dữ liệu" có 24 ký tự không kể dấu cách, nên khi chưa ghép gì nó là 24 token. Sau 60 phép ghép:
+Trong mô phỏng, câu "mô hình ngôn ngữ học từ dữ liệu" có 24 ký tự không kể dấu cách, nên khi chưa ghép gì nó là 24 token. Hình dưới đếm lại số token mỗi khi tokenizer học thêm 5 phép ghép:
 
-| Tokenizer học từ | Số token |
-|---|---|
-| Văn bản tiếng Việt | 9 |
-| Văn bản tiếng Anh | 24 |
+```figure
+/images/fig/llm/bpe-curve.png | Số token của hai câu khi tokenizer học dần 0 đến 60 phép ghép
+caption: Cùng thuật toán BPE, chỉ khác văn bản dùng để học. Số đếm bằng đúng mã của mô phỏng bên trên.
+```
 
-Tokenizer học từ tiếng Anh chưa từng thấy "ngữ" hay "liệu" đủ nhiều để gộp, nên cắt gần như từng ký tự. Còn câu tiếng Anh "the model learns from data" thì ngược lại: 9 token với tokenizer tiếng Anh, 10 token với tokenizer tiếng Việt.
+Tokenizer học từ văn bản Việt đưa câu tiếng Việt từ 24 xuống 9 token sau 20 phép ghép, rồi đứng yên: ▁mô, ▁hình, ▁ngôn, ▁ngữ, ▁học, ▁t, ừ, ▁dữ, ▁liệu. Chỉ "từ" còn bị cắt đôi, vì 60 phép ghép đã dành cho những cặp gặp nhiều hơn. Tokenizer học từ văn bản Anh không có phép ghép nào dùng được cho câu này, nên vẫn 24 token.
+
+Câu tiếng Anh "the model learns from data" thì ngược lại: 9 token với tokenizer tiếng Anh, 10 token với tokenizer tiếng Việt. Ở câu tiếng Việt, tỉ lệ là 24/9, tức khoảng 2,7 lần số token cho cùng một câu.
 
 Tokenizer của các mô hình thật học từ dữ liệu nhiều ngôn ngữ, nhưng tiếng Anh thường chiếm phần lớn. Hệ quả: cùng một nội dung, tiếng Việt có thể cần nhiều token hơn. Nhiều token hơn nghĩa là tốn tiền hơn, chậm hơn, và chiếm nhiều chỗ hơn trong cửa sổ ngữ cảnh. Mức chênh lệch cụ thể tùy từng tokenizer. Muốn biết chính xác, đếm thử bằng công cụ đếm token của nhà cung cấp.
 
