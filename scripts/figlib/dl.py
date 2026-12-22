@@ -780,3 +780,54 @@ def dl12_curves_fig() -> None:
     save(fig, G, "dl-reg-curves", **{f"cfg{i}": {"name": n, "epochs": len(c[n]["train"]), "last_train": round(c[n]["train"][-1], 4),
                                                    "last_val": round(c[n]["val"][-1], 4), "min_val": round(min(c[n]["val"]), 4)}
                                        for i, n in enumerate(names)})
+
+
+# ---------------------------------------------------------------- dl-14 CNN feature maps
+
+@figure(G)
+def dl14_maps_fig() -> None:
+    """One test digit through the trained DigitCNN: four channels after conv + ReLU, then after 2x2 max pooling."""
+    import contextlib
+    import io
+
+    import torch
+
+    from . import example
+
+    ns = example("deep-learning", "dl-14")
+    out = recorded_stdout("dl-14")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        r = ns["train_and_compare_digits"]()
+    for ln in (x for x in buf.getvalue().splitlines() if x.strip()):
+        assert ln in out, ln
+    cnn = r["models"]["DigitCNN"].eval()
+    x = torch.from_numpy(r["X_te"][:1])
+    with torch.no_grad():
+        maps = cnn.features[:3](x)[0].numpy()     # after Conv 3x3 + BatchNorm + ReLU: (16, 8, 8)
+        pooled = cnn.features[:4](x)[0].numpy()   # after MaxPool 2x2: (16, 4, 4)
+    order = [int(i) for i in np.argsort(-maps.reshape(16, -1).std(axis=1))[:4]]
+    fig = new(3.9, 3.6)[0]
+    plt_ = fig.add_gridspec(3, 4, height_ratios=[1.15, 1, 0.62], hspace=0.55, wspace=0.12)
+    ax0 = fig.add_subplot(plt_[0, 1:3])
+    ax0.imshow(r["X_te"][0, 0], cmap="gray", interpolation="nearest", vmin=0, vmax=1)
+    ax0.set_title(f"ảnh vào 8×8, nhãn {int(r['y_te'][0])}", fontsize=8.5)
+    for j, ch in enumerate(order):
+        a = fig.add_subplot(plt_[1, j])
+        top = float(maps[ch].max())  # one scale per channel, so a pooled cell reads as the max of its 2x2 block
+        a.imshow(maps[ch], cmap="gray", interpolation="nearest", vmin=0, vmax=top)
+        a.set_title(f"kênh {ch}", fontsize=8)
+        b = fig.add_subplot(plt_[2, j])
+        b.imshow(pooled[ch], cmap="gray", interpolation="nearest", vmin=0, vmax=top)
+        assert np.allclose(pooled[ch], maps[ch].reshape(4, 2, 4, 2).max(axis=(1, 3)))
+    fig.axes[0].remove()  # the empty axes new() created
+    for a in fig.axes:
+        a.set_xticks([])
+        a.set_yticks([])
+        for sp in a.spines.values():
+            sp.set_visible(True)
+            sp.set_color("#b8b2a7")
+            sp.set_linewidth(0.6)
+    fig.text(0.02, 0.47, "sau Conv 3×3\n+ ReLU: 8×8", fontsize=8, color=MUTED, va="center", ha="left", rotation=90)
+    fig.text(0.02, 0.14, "MaxPool\n2×2: 4×4", fontsize=8, color=MUTED, va="center", ha="left", rotation=90)
+    save(fig, G, "dl-cnn-maps", channels=order, label=int(r["y_te"][0]), maps_shape=list(maps.shape), pooled_shape=list(pooled.shape))

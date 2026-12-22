@@ -106,7 +106,7 @@ deep-learning | dl-07 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 7
 deep-learning | dl-09 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
 deep-learning | dl-10 | Core | pytorch-docs, d2l, loshchilov-2019-adamw | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
 deep-learning | dl-12 | Core | pytorch-docs, d2l, loshchilov-2019-adamw | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
-deep-learning | dl-14 | Core | pytorch-docs, cs231n, d2l | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
+deep-learning | dl-14 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
 deep-learning | dl-15 | Core | pytorch-docs, cs231n, d2l | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
 deep-learning | dl-16 | Core | pytorch-docs, slp3, d2l | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
 deep-learning | dl-17 | Core | pytorch-docs, slp3, d2l | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
