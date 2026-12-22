@@ -409,3 +409,132 @@ def cv12_pr_fig() -> None:
     ax.legend(fontsize=7.5, frameon=False, loc="lower left")
     fig.tight_layout()
     save(fig, G, "cv-map-pr", recall=rec.tolist(), precision=prec.tolist(), ap=round(res["ap_table"][0.5][0], 4))
+
+
+# ---------------------------------------------------------------- cv-13
+
+
+def _box(ax, b, color, lw=1.6, ls="-", alpha=1.0, label=None):
+    from matplotlib.patches import Rectangle
+
+    ax.add_patch(Rectangle((b[0], b[1]), b[2] - b[0], b[3] - b[1], fill=False, ec=color, lw=lw, ls=ls,
+                           alpha=alpha, label=label))
+
+
+def _comma(v: float, nd: int = 4) -> str:
+    return f"{v:.{nd}f}".replace(".", ",").replace("-", "\u2212")
+
+
+@figure(G)
+def cv13_anchor_fig() -> None:
+    """The 5x5 grid over an 80x80 image, the anchor of cell (2,2), the true box and the decoded prediction."""
+    from matplotlib.patches import Rectangle
+
+    from . import BLUE, INK, MUTED, ORANGE, ORANGE_TINT
+
+    r = run_checked("cv-13", "verify_5x5_anchor_hand_worked")
+    s = r["stride"]
+    row, col = r["cell"]
+    a, g, p = r["anchor"], r["gt"], r["decoded"]
+    fig, ax = new(3.4, 3.7)
+    ax.add_patch(Rectangle((col * s, row * s), s, s, color=ORANGE_TINT, lw=0, label=f"ô ({row},{col})"))
+    for k in range(6):
+        ax.axhline(k * s, color=MUTED, lw=0.5, alpha=0.5)
+        ax.axvline(k * s, color=MUTED, lw=0.5, alpha=0.5)
+    _box(ax, a, MUTED, lw=1.4, ls=(0, (4, 2)), label="anchor 32x32")
+    _box(ax, g, BLUE, lw=2.0, label="hộp thật")
+    _box(ax, p, ORANGE, lw=1.6, ls=(0, (1.2, 1.2)), label="dự đoán đã giải mã")
+    ca = ((a[0] + a[2]) / 2, (a[1] + a[3]) / 2)
+    cg = ((g[0] + g[2]) / 2, (g[1] + g[3]) / 2)
+    ax.plot(*ca, marker="D", color=MUTED, ms=4.5, ls="none")
+    ax.plot(*cg, marker="o", color=BLUE, ms=4.5, ls="none")
+    ax.annotate("", xy=cg, xytext=ca, arrowprops=dict(arrowstyle="->", color=INK, lw=1.0))
+    ax.text(cg[0] + 1.5, cg[1] - 1.5, "(+4, −4)", fontsize=7.5, color=INK, va="bottom")
+    ax.set_xlim(0, 80)
+    ax.set_ylim(80, 0)
+    ax.set_aspect("equal")
+    ticks = [0, 16, 32, 48, 64, 80]
+    ax.set_xticks(ticks, [str(t) for t in ticks], fontsize=7.5)
+    ax.set_yticks(ticks, [str(t) for t in ticks], fontsize=7.5)
+    ax.tick_params(length=0)
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    ax.set_title(f"IoU(anchor, hộp thật) = {_comma(r['iou'])}", fontsize=9, fontweight="normal", color=INK)
+    ax.legend(fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.06), ncols=2)
+    fig.tight_layout()
+    save(fig, G, "cv-detect-anchor", anchor=a.tolist(), gt=g.tolist(), decoded=[round(float(v), 2) for v in p],
+         iou=round(r["iou"], 4), t_star=[round(float(v), 4) for v in r["t_star"]])
+
+
+@figure(G)
+def cv13_detr_fig() -> None:
+    """Three query boxes, two true boxes and the Hungarian pairs; the left-over query becomes no-object."""
+    from . import BLUE, INK, MUTED, ORANGE
+
+    r = run_checked("cv-13", "verify_detr_matching_hand_worked")
+    q, g, cost = r["pred_boxes"], r["gt_boxes"], r["cost_matrix"]
+    fig, ax = new(3.4, 3.7)
+    for j, b in enumerate(g):
+        _box(ax, b, BLUE, lw=2.0, label="hộp thật" if j == 0 else None)
+        ax.text(b[2], b[1] - 0.012, f"g{j}", ha="right", va="bottom", fontsize=8, color=BLUE, fontweight="bold")
+    for i, b in enumerate(q):
+        matched = i not in r["unmatched_queries"]
+        _box(ax, b, ORANGE if matched else MUTED, lw=1.5, ls=(0, (3, 2)),
+             label=("query được ghép" if i == 0 else None) if matched else "query thừa: no-object")
+        ax.text(b[0] + 0.01, b[1] - 0.012, f"q{i}", ha="left", va="bottom", fontsize=8,
+                color=ORANGE if matched else MUTED, fontweight="bold")
+    for qi, gj in r["pairs"]:
+        cq = ((q[qi][0] + q[qi][2]) / 2, (q[qi][1] + q[qi][3]) / 2)
+        cg = ((g[gj][0] + g[gj][2]) / 2, (g[gj][1] + g[gj][3]) / 2)
+        ax.plot([cq[0], cg[0]], [cq[1], cg[1]], color=INK, lw=0.9)
+        ax.plot(*cq, marker="o", color=ORANGE, ms=3.5)
+        ax.plot(*cg, marker="o", color=BLUE, ms=3.5)
+        low = max(q[qi][3], g[gj][3])
+        ax.text(cg[0], low + 0.025, f"C = {_comma(cost[qi, gj])}", ha="center", va="top", fontsize=7.5, color=INK)
+    ax.set_xlim(0.05, 0.92)
+    ax.set_ylim(0.92, 0.05)
+    ax.set_aspect("equal")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    ax.set_title(f"tổng chi phí nhỏ nhất {_comma(r['total_cost'])}", fontsize=9, fontweight="normal", color=INK)
+    ax.legend(fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.02), ncols=2)
+    fig.tight_layout()
+    save(fig, G, "cv-detr-match", pairs=[list(p) for p in r["pairs"]], unmatched=r["unmatched_queries"],
+         total_cost=round(r["total_cost"], 4))
+
+
+@figure(G)
+def cv13_yolo_fig() -> None:
+    """TinyGridYOLO on the first four test images that had duplicate boxes: kept and removed by NMS."""
+    from . import ORANGE
+
+    run_checked("cv-13", "demo_5x5_bgr_and_box")
+    run_checked("cv-13", "verify_5x5_anchor_hand_worked")
+    run_checked("cv-13", "verify_detr_matching_hand_worked")
+    r = run_checked("cv-13", "run_architectures_demo")
+    ns = example("computer-vision", "cv-13")
+    dets = ns["decode_yolo_grid"](r["yolo"]["model"], r["x_te"])
+    picks = [i for i, d in enumerate(dets) if len(d["labels"]) > len(d["keep"])][:4]
+    imgs = r["images_bgr"][120:]
+    names = {0: "vuông", 1: "tròn"}
+    fig, axes = new(3.6, 3.9, nrows=2, ncols=2)
+    for ax, i in zip(axes.ravel(), picks):
+        d = dets[i]
+        _thumb(ax, _rgb(imgs[i]))
+        for k, b in enumerate(d["boxes"].tolist()):
+            if k not in d["keep"]:
+                _box(ax, b, ORANGE, lw=1.3, ls=(0, (2, 1.5)))
+        for k in d["keep"]:
+            b = d["boxes"][k].tolist()
+            _box(ax, b, "white", lw=1.5)
+            ax.text(b[0] + 0.5, b[1] - 0.8, f"{names[d['labels'][k]]} {_comma(d['scores'][k], 2)}", fontsize=6.5,
+                    color="white", va="bottom")
+        ax.set_xlim(-0.5, 79.5)
+        ax.set_ylim(79.5, -6)
+        ax.set_title(f"ảnh test {i}: {len(d['labels'])} hộp, giữ {len(d['keep'])}", fontsize=8, fontweight="normal")
+    fig.tight_layout(h_pad=0.8)
+    save(fig, G, "cv-detect-yolo", test_images=picks,
+         boxes={str(i): {"raw": len(dets[i]["labels"]), "kept": len(dets[i]["keep"])} for i in picks},
+         note="Windows run; the Linux CI run gives 80 boxes before NMS instead of 82, 63 after on both")
