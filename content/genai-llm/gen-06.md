@@ -92,7 +92,7 @@ Ba điểm thiết kế tinh tế quyết định thành công của LoRA:
 
 ## Giải thích code mẫu theo khối
 
-File [gen-06.py](file:///examples/genai-llm/gen-06.py) cài đặt hoàn chỉnh kiến trúc LoRA bằng PyTorch thuần và đối chiếu trực tiếp với Full Fine-tuning trên dữ liệu `datasets/product_reviews_vi.csv`:
+File `gen-06.py` cài đặt hoàn chỉnh kiến trúc LoRA bằng PyTorch thuần và đối chiếu trực tiếp với Full Fine-tuning trên dữ liệu `datasets/product_reviews_vi.csv`:
 
 - **Khối `lora_layer`**: tự viết lớp `LoRALinear(nn.Module)` có `base_linear` đóng băng (`requires_grad = False`), cặp ma trận hạng thấp `lora_A` (khởi tạo chuẩn) và `lora_B` (khởi tạo toàn số `0`), cùng hệ số tỷ lệ `alpha / r`. Cài đặt đầy đủ phương thức `merge_weights()` trả về lớp `nn.Linear` đã hợp nhất để kiểm chứng độ khớp số học.
 - **Khối `lora_backbone`**: xây dựng `MiniLLMClassifier` gồm tầng chiếu đầu vào `proj_in` (`256 -> 128`), khối FFN có kết nối phần dư `ffn_up` / `ffn_down` và đầu phân loại `head` (`128 -> 2`), cùng hai hàm `attach_lora_adapters` (đóng băng toàn bộ backbone rồi gắn `LoRALinear`) và `count_parameters` đếm chính xác số lượng và tỷ lệ phần trăm tham số bị đóng băng.

@@ -94,7 +94,7 @@ Hệ quả thực tiễn:
 
 ## Giải thích code mẫu theo khối
 
-File [gen-02.py](file:///examples/genai-llm/gen-02.py) chạy độc lập offline, mô phỏng bộ mã hóa ký tự con (`char_wb` 2-4 gram kết hợp `TruncatedSVD` từ `scikit-learn`) và chỉ mục `VectorIndexFlatIP` tương đương API `faiss.IndexFlatIP`:
+File `gen-02.py` chạy độc lập offline, mô phỏng bộ mã hóa ký tự con (`char_wb` 2-4 gram kết hợp `TruncatedSVD` từ `scikit-learn`) và chỉ mục `VectorIndexFlatIP` tương đương API `faiss.IndexFlatIP`:
 
 - **Khối `chunking`**: so sánh trực tiếp `fixed_size_chunking` (cắt cứng mỗi `chunk_size` ký tự) với `recursive_sentence_chunking` (tách câu trước khi ghép chunk và giữ chồng lấn câu biên theo `overlap`). Có hàm đếm số chunk bị cắt ngang giữa câu để đo tổn thất cấu trúc.
 - **Khối `faiss_sim`**: xây dựng `DenseTextEncoder` để tạo vector chuẩn hóa L2 và `VectorIndexFlatIP` mô phỏng chuẩn `faiss.IndexFlatIP` kèm tính năng `metadata_filter` trên trường `category`. Hàm `main()` chạy đồng thời kiểm chứng Recall@1 trên 4 truy vấn thực tế và kiểm chứng số học đẳng thức Euclidean vs Inner Product.

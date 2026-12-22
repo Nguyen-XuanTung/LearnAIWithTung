@@ -14,6 +14,8 @@ import sys
 import time
 from pathlib import Path
 
+from local_paths import scrub_local_paths
+
 ROOT = Path(__file__).resolve().parent.parent
 CURRICULUM_PATH = ROOT / "content" / "curriculum.json"
 EXAMPLES_DIR = ROOT / "examples"
@@ -133,8 +135,8 @@ def run_single_example(py_exe: str, lesson: dict[str, object], timeout: int = 30
         "sha256": sha256,
         "fullCode": source_text,
         "snippets": snippets,
-        "stdout": proc.stdout.rstrip("\n"),
-        "stderr": proc.stderr.rstrip("\n"),
+        "stdout": scrub_local_paths(proc.stdout.rstrip("\n")),
+        "stderr": scrub_local_paths(proc.stderr.rstrip("\n")),
         "elapsedSec": elapsed,
         "verified": True,
     }

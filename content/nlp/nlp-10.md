@@ -86,7 +86,7 @@ Tuy nhiên, khi đưa Transformer vào bài toán phân loại đánh giá trên
 
 ## Giải thích code mẫu theo khối
 
-File [nlp-10.py](file:///examples/nlp/nlp-10.py) minh họa hai phần cốt lõi chạy hoàn toàn trên CPU mà không cần tải checkpoint nặng trăm MB:
+File `nlp-10.py` minh họa hai phần cốt lõi chạy hoàn toàn trên CPU mà không cần tải checkpoint nặng trăm MB:
 
 - **Khối `attention_masks`**: hàm `build_attention_mask(seq_len, is_causal, pad_mask)` dựng chính xác mặt nạ 4D kết hợp cả điều kiện nhân quả (`torch.triu(..., diagonal=1)`) và điều kiện che `[PAD]`. Khi chạy thực nghiệm tại bước $t = 1$ trên chuỗi 4 token với token thứ 4 là `[PAD]`, ta nhìn thấy rõ sự khác biệt trọng số Attention giữa BERT và GPT.
 - **Khối `transformer_classifier`**: định nghĩa lớp `TransformerSequenceClassifier` đầy đủ (`token_emb`, `pos_emb`, `nn.TransformerEncoder` 2 tầng 4 head `batch_first=True`, `LayerNorm`, `Masked Mean Pooling`, `Linear`), nạp `datasets/product_reviews_vi.csv` (kèm fallback URL GitHub), chia bằng `GroupShuffleSplit` chống leakage và huấn luyện 35 epoch với `AdamW` + gradient clipping `1.0`.

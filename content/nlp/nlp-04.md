@@ -88,7 +88,7 @@ Perplexity biểu diễn hệ số phân nhánh trung bình hiệu dụng của 
 
 ## Giải thích code mẫu theo khối
 
-Toàn bộ mã nguồn thực thi chạy trên CPU tại [nlp-04.py](file:///examples/nlp/nlp-04.py), chia làm 4 khối rõ ràng:
+Toàn bộ mã nguồn thực thi chạy trên CPU tại `nlp-04.py`, chia làm 4 khối rõ ràng:
 
 - **Khối `ngram_model_scratch` (`AddKNGramLanguageModel`):** Cài đặt trọn vẹn lớp N-gram hỗ trợ bậc $n \ge 1$ bất kỳ, tách rạch ròi `BOS = "<s>"` (chỉ đặt ở tiền tố ngữ cảnh) và `EOS = "</s>"` (có mặt trong `self.vocab` và được đếm vào `n_pred`). Phương thức `prob` ánh xạ từ ngoài từ điển sang `<UNK>` (khi `use_unk=True`), còn `perplexity` cộng dồn `math.log(p)` trước khi lấy `math.exp`.
 - **Khối `hand_example` (`run_hand_worked_example`):** Dựng đúng 3 câu huấn luyện nhỏ (`|V| = 7`) để đối chiếu `k = 0` (MLE), `k = 1` (Laplace) và `k = 0.1` trên câu đã gặp `"tôi thích toán"` lẫn câu chứa cặp mới `"bạn học toán"`, đồng thời assert tổng xác suất $\sum_{w \in V} P_{+1}(w \mid \text{"bạn"}) = 1.000000$.

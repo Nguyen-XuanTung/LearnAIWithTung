@@ -15,6 +15,8 @@ from pathlib import Path
 import nbformat
 from nbclient import NotebookClient
 
+from local_paths import scrub_notebook_outputs
+
 ROOT = Path(__file__).resolve().parent.parent
 CURRICULUM_PATH = ROOT / "content" / "curriculum.json"
 NOTEBOOKS_DIR = ROOT / "notebooks"
@@ -92,6 +94,7 @@ def verify_notebook_path(
                             "error": f"Cell {idx} error: {out.get('ename')}: {out.get('evalue')}",
                         }
 
+        scrub_notebook_outputs(nb)
         if write_outputs:
             nbformat.write(nb, nb_path)
 

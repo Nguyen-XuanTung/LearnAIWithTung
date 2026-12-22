@@ -89,7 +89,7 @@ Ba thước đo đánh giá bước Retrieval độc lập (tại ngưỡng $k$)
 
 ## Giải thích code mẫu theo khối
 
-File [gen-03.py](file:///examples/genai-llm/gen-03.py) triển khai đầy đủ pipeline RAG đánh giá và chống bịa đặt mà không cần API trả phí:
+File `gen-03.py` triển khai đầy đủ pipeline RAG đánh giá và chống bịa đặt mà không cần API trả phí:
 
 - **Khối `bm25_hybrid`**: cài đặt `BM25Retriever` từ đầu theo công thức chuẩn $k_1 = 1.5, b = 0.75$ (làm mượt IDF dương), kết hợp bộ mã hóa Dense TF-IDF ký tự con từ `scikit-learn` và hàm `reciprocal_rank_fusion(..., k0=60)`.
 - **Khối `rerank_and_metrics`**: cài đặt hàm `cross_encoder_rerank` mô phỏng bước đối chiếu trực tiếp mật độ từ khóa query, tỷ lệ phủ cặp từ bigram liền kề và điểm ban đầu trên tập ứng viên thu hẹp; đi kèm 3 hàm metric chuẩn `evaluate_retrieval_metrics` (`Recall@3`, `MRR@3`, `NDCG@3`).

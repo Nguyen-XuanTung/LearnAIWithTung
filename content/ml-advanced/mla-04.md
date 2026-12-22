@@ -84,7 +84,7 @@ Quy trình giải thích và hiệu chỉnh mô hình chuẩn gồm 6 bước t�
 
 ## Giải thích code mẫu theo khối
 
-Code đầy đủ tại [mla-04.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/ml-advanced/mla-04.py) chạy hoàn chỉnh trên `datasets/telecom_churn.csv`:
+Code đầy đủ tại `mla-04.py` chạy hoàn chỉnh trên `datasets/telecom_churn.csv`:
 
 1. **Khối chuẩn bị 3 tập và giữ tên cột (`load_and_split_three_way`, `build_xgb_pipeline`):** Chia dữ liệu thành `Train (480) / Val (160) / Test (160)`. `ColumnTransformer(..., verbose_feature_names_out=False).set_output(transform="pandas")` giữ nguyên tên cột dễ đọc sau `OneHotEncoder` để truyền thẳng vào `shap.TreeExplainer`.
 2. **Khối kiểm chứng MDI vs Permutation (`compare_mdi_vs_permutation`):** Thêm một cột `random_noise ~ N(0, 1)` độc lập hoàn toàn với `churn`, huấn luyện `XGBoost` rồi đối chiếu `feature_importances_` trên tập Train với `permutation_importance(..., n_repeats=20, scoring="roc_auc")` trên tập `Val`.

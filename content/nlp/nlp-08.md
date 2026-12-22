@@ -116,7 +116,7 @@ Trong PyTorch (`batch_first=True`), quy ước kích thước tensor của mô h
 
 ## Giải thích code mẫu theo khối
 
-File [nlp-08.py](file:///examples/nlp/nlp-08.py) cài đặt hoàn chỉnh Seq2Seq + Bahdanau Cross-Attention chạy CPU qua 4 khối:
+File `nlp-08.py` cài đặt hoàn chỉnh Seq2Seq + Bahdanau Cross-Attention chạy CPU qua 4 khối:
 
 - **Khối `alignment_and_padding_mask`**: đối chiếu 3 kịch bản masking (không mask, che sau Softmax, và mask `-inf` trước Softmax) giữa NumPy và PyTorch với sai lệch `0.00e+00`, kèm phép kiểm ma trận điểm Bahdanau `2x3`.
 - **Khối `attention_decoder_model`**: xây dựng tập câu đảo trật tự Việt-Anh và lớp `BahdanauAttention` có `enc_proj_cache` chiếu sẵn khóa `W_h(enc_outputs)` ngoài vòng lặp cùng `AttnSeq2Seq`.

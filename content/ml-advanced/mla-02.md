@@ -80,7 +80,7 @@ Quy trình xây dựng và kiểm chứng Ensemble sạch leakage trên `dataset
 
 ## Giải thích code mẫu theo khối
 
-Code đầy đủ tại [mla-02.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/ml-advanced/mla-02.py) chạy trên `datasets/telecom_churn.csv` và minh họa đủ bốn cơ chế:
+Code đầy đủ tại `mla-02.py` chạy trên `datasets/telecom_churn.csv` và minh họa đủ bốn cơ chế:
 
 1. **Khối chuẩn bị Pipeline đa họ (`load_churn_data`, `build_base_pipelines`):** Chia `80/20` phân tầng ra `Dev (640)` và `Test (160)`. Hàm `build_base_pipelines` tạo danh sách 3 `Pipeline` riêng biệt (`logreg` có `StandardScaler`, `rf` và `lgbm` dùng `SimpleImputer` + `OneHotEncoder`), giúp cả `VotingClassifier` lẫn `StackingClassifier` chạy chuẩn mà không rò rỉ dữ liệu giữa các fold.
 2. **Khối Voting (`evaluate_prob_predictions`, `run_voting_ensembles`):** Huấn luyện song song `VotingClassifier(voting="hard")`, `VotingClassifier(voting="soft")` đều nhau và `VotingClassifier(voting="soft", weights=[1.0, 1.0, 2.0])` ưu tiên gấp đôi trọng số cho `LightGBM`.

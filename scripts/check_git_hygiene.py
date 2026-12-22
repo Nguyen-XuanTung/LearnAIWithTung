@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Git repository hygiene (no secrets, caches, .ai-local, or large binaries)."""
+"""Verify Git repository hygiene (no secrets, local paths, caches, .ai-local, or large binaries)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FORBIDDEN_PREFIXES = (".ai-local/", ".venv/", "node_modules/", ".runtime/", "dist/")
 SECRET_RE = re.compile(r"(AIza[0-9A-Za-z\-_]{30,}|sk-[0-9A-Za-z]{20,}|ghp_[0-9A-Za-z]{20,})")
+# A home folder with a concrete user name (drive letter, then Users, then a name; or /home/<name>/, /Users/<name>/),
+# plain or JSON-escaped. Teaching placeholders ("...", "TenBan", "<name>") are allowed.
+LOCAL_PATH_RE = re.compile(
+    r"[A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/)(?!\.\.\.|TenBan\b|<)[A-Za-z0-9._-]+"
+    r"|(?<![\w.])/(?:home|Users)/(?!\.\.\.|TenBan\b|<)[A-Za-z0-9._-]+/"
+)
+# Markdown links to file:// open nothing on the site and can carry a local path.
+FILE_LINK_RE = re.compile(r"\]\(file://")
+TEXT_SUFFIXES = {".md", ".py", ".ts", ".tsx", ".json", ".yml", ".yaml", ".js", ".mjs", ".ipynb", ".txt", ".html", ".css"}
 MAX_FILE_BYTES = 2 * 1024 * 1024  # 2 MB
 
 
@@ -33,10 +42,14 @@ def main() -> int:
         size = p.stat().st_size
         if size > MAX_FILE_BYTES:
             errors.append(f"Tracked file exceeds 2MB ({size} bytes): {rel}")
-        if p.suffix.lower() in {".md", ".py", ".ts", ".tsx", ".json", ".yml", ".yaml", ".js", ".mjs"}:
+        if p.suffix.lower() in TEXT_SUFFIXES:
             text = p.read_text(encoding="utf-8", errors="ignore")
             if SECRET_RE.search(text):
                 errors.append(f"Potential secret detected in {rel}")
+            if LOCAL_PATH_RE.search(text):
+                errors.append(f"Local home-folder path in {rel}")
+            if p.suffix.lower() == ".md" and FILE_LINK_RE.search(text):
+                errors.append(f"Markdown link to file:// in {rel}")
 
     if errors:
         for e in errors:

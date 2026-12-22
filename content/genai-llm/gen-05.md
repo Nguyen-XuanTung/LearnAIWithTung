@@ -88,7 +88,7 @@ $$
 
 ## Giải thích code mẫu theo khối
 
-File [gen-05.py](file:///examples/genai-llm/gen-05.py) trình bày hệ thống đánh giá và phòng thủ thuần Python + `scikit-learn` (tất cả ví dụ khóa bí mật chỉ dùng định dạng mô phỏng phục vụ mục đích kiểm thử ẩn thông tin):
+File `gen-05.py` trình bày hệ thống đánh giá và phòng thủ thuần Python + `scikit-learn` (tất cả ví dụ khóa bí mật chỉ dùng định dạng mô phỏng phục vụ mục đích kiểm thử ẩn thông tin):
 
 - **Khối `input_guardrail`**: `build_injection_detector` huấn luyện nhanh bộ phân loại `TfidfVectorizer` (1,2)-gram kết hợp `LogisticRegression` phân biệt truy vấn hợp lệ và mẫu ghi đè chỉ dẫn. Hàm `check_input_guardrail` chuẩn hóa chuỗi về `NFC`, kiểm tra mẫu ghi đè chỉ dẫn cụ thể (`rule_hit`) và so xác suất `risk_prob` với ngưỡng `threshold`.
 - **Khối `output_guardrail`**: `wrap_untrusted_context` đóng gói chunk tài liệu vào cặp thẻ `<untrusted_doc>` kèm System Prompt cách ly ranh giới lệnh/dữ liệu. Hàm `sanitize_output_pii_and_secrets` che sạch 4 loại dữ liệu nhạy cảm (`PHONE`, `EMAIL`, `CCCD`, `SECRET`).

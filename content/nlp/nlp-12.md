@@ -90,7 +90,7 @@ Ba nguyên tắc kỹ thuật hợp nhất cả Module 10 vào dự án này:
 
 ## Giải thích code mẫu theo khối
 
-File [nlp-12.py](file:///examples/nlp/nlp-12.py) tập hợp trọn vẹn dự án cuối khóa trong 3 khối mô-đun rõ ràng:
+File `nlp-12.py` tập hợp trọn vẹn dự án cuối khóa trong 3 khối mô-đun rõ ràng:
 
 - **Khối `vi_preprocessor`**: `preprocess_vietnamese_review` chuẩn hóa Unicode NFC, hạ chữ thường, làm sạch ký tự nhiễu nhưng giữ nguyên âm tiết và dấu tiếng Việt; `extract_word_and_char3` tách danh sách thống nhất gồm cả từ đơn lẫn mảnh ký tự 3-gram dạng `c3:<w>`.
 - **Khối `neural_encoder`**: định nghĩa mạng PyTorch `NeuralSubwordClassifier` (mã hóa chuỗi token `word + c3` qua `nn.Embedding`, Masked Mean Pooling bỏ đệm `0`, chuẩn hóa L2 và lớp tuyến tính 2 đầu ra) cùng hàm `encode_subword_ids`.

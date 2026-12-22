@@ -89,7 +89,7 @@ $$
 
 ## Giải thích code mẫu theo khối
 
-File [nlp-05.py](file:///examples/nlp/nlp-05.py) triển khai trọn vẹn một bộ SGNS Embedding bằng PyTorch từ đầu và đối đầu trực tiếp với TF-IDF:
+File `nlp-05.py` triển khai trọn vẹn một bộ SGNS Embedding bằng PyTorch từ đầu và đối đầu trực tiếp với TF-IDF:
 
 - **Khối `sgns_embedding`**: `build_vocab` dựng từ điển 60 token từ ngữ liệu phản hồi thương mại điện tử có tách từ ghép tiếng Việt. Lớp `SkipGramNS(nn.Module)` có hai bảng `in_embed` và `out_embed`, tính loss `F.logsigmoid` cho cặp thật và `K=5` mẫu âm ngẫu nhiên, huấn luyện 200 epoch trên CPU rồi lấy `in_embed.weight` đã chuẩn hóa L2 để tra láng giềng.
 - **Khối `semantic_vs_tfidf`**: hàm `encode_sentence_dense` tính Mean Pooling có chuẩn hóa L2 các từ trong câu, rồi đối chiếu xếp hạng Top-1 giữa `TfidfVectorizer` và `Dense Embedding` trên 3 truy vấn đồng nghĩa rất ít trùng từ với tài liệu gốc.

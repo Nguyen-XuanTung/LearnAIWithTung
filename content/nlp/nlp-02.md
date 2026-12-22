@@ -91,7 +91,7 @@ Ba khái niệm cốt lõi khi dùng `TfidfVectorizer`:
 
 ## Giải thích code mẫu theo khối
 
-File [nlp-02.py](file:///examples/nlp/nlp-02.py) thực hiện hai phần kiểm chứng từ toán học nền tảng đến áp dụng trên dữ liệu thật:
+File `nlp-02.py` thực hiện hai phần kiểm chứng từ toán học nền tảng đến áp dụng trên dữ liệu thật:
 
 - **Khối `bow_tfidf_scratch`**: hàm `build_bow_and_tfidf_from_scratch` tự tính ma trận đếm BoW, công thức `smooth_idf`, nhân TF với IDF và chuẩn hóa L2 bằng NumPy thuần trên 3 câu tiếng Việt mẫu, sau đó so khớp sai số tuyệt đối (`np.allclose(..., atol=1e-12)`) với `CountVectorizer` và `TfidfVectorizer` của `scikit-learn`.
 - **Khối `sklearn_tfidf_reviews`**: nạp `datasets/product_reviews_vi.csv` (có fallback URL GitHub cho Colab), chia tập Train/Test bằng `GroupShuffleSplit` theo `df["text"]` để không rò rỉ câu trùng, so sánh `CountVectorizer (1-gram)`, `TfidfVectorizer (1-gram)` và `TfidfVectorizer (1,2)-gram` (`min_df=2`). Cuối cùng đo tỷ lệ thưa CSR, dung lượng bộ nhớ thực tế và thử nghiệm độ nhạy của Bigram trên hai câu đảo trật tự từ.

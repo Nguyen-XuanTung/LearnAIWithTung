@@ -85,7 +85,7 @@ Ba nguyên tắc vàng khi thiết kế hệ thống gọi công cụ:
 
 ## Giải thích code mẫu theo khối
 
-File [gen-04.py](file:///examples/genai-llm/gen-04.py) cài đặt hoàn chỉnh hai mô hình điều phối công cụ chạy offline 100%:
+File `gen-04.py` cài đặt hoàn chỉnh hai mô hình điều phối công cụ chạy offline 100%:
 
 - **Khối `tool_schemas`**: định nghĩa 3 Pydantic model chuẩn hóa tham số (`OrderLookupArgs` với regex `^ORD-\d{4}$`, `RefundCalcArgs` với số tiền dương và số ngày `0..365`, `PolicySearchArgs`), cùng `TOOL_REGISTRY` chỉ cho phép 3 hàm Python thuần tương ứng.
 - **Khối `safe_dispatcher`**: hàm `dispatch_tool` kiểm tra tính hợp lệ của tên tool, xác thực tham số qua `spec.args_model.model_validate(raw_args)`, gọi hàm thực thi và đo thời gian `latency_ms` ở mức sub-millisecond.

@@ -89,7 +89,7 @@ $$
 
 ## Giải thích code mẫu theo khối
 
-File [nlp-06.py](file:///examples/nlp/nlp-06.py) cài đặt đầy đủ vòng đời thực hành NER trên CPU:
+File `nlp-06.py` cài đặt đầy đủ vòng đời thực hành NER trên CPU:
 
 - **Khối `bio_span_metrics`**: viết hai chiều chuyển đổi `spans_to_bio` <-> `bio_to_spans`, hàm đếm chuyển nhãn lỗi `count_illegal_bio_transitions` (nhảy thẳng `O -> I-` hoặc đổi loại `B-A -> I-B`), và hai thước đo `compute_token_accuracy` vs `compute_span_f1` để chứng minh sự chênh lệch trên ví dụ chuẩn đoán sai ranh giới.
 - **Khối `ner_dataset`**: tạo tập dữ liệu NER tiếng Việt gồm nhiều mẫu câu chứa tên riêng nhập nhằng ngữ cảnh bên phải (ví dụ từ *"Nam"* hay *"Bình"* có thể là `PER` hoặc `LOC`/`ORG` tùy cụm từ đi ngay sau nó), tách chuẩn Train/Val (108 câu Val).

@@ -95,7 +95,7 @@ Ba trụ cột chọn mô hình thực dụng gồm:
 
 ## Giải thích code mẫu theo khối
 
-File [gen-01.py](file:///examples/genai-llm/gen-01.py) chạy hoàn toàn offline bằng bộ mô phỏng LLM deterministic dựa trên dữ liệu thật `datasets/product_reviews_vi.csv`, minh họa đủ 4 khối kỹ thuật:
+File `gen-01.py` chạy hoàn toàn offline bằng bộ mô phỏng LLM deterministic dựa trên dữ liệu thật `datasets/product_reviews_vi.csv`, minh họa đủ 4 khối kỹ thuật:
 
 - **Khối `pydantic_schema`**: định nghĩa lớp `ReviewExtraction(BaseModel)` với 4 trường chặt (`category`, `sentiment`, `urgency`, `summary_vi`) dùng `Literal` và `Field(min_length=5, max_length=140)`. Hàm `build_extraction_prompt` tự động nhúng `ReviewExtraction.model_json_schema()` vào prompt để model không đoán tên khóa.
 - **Khối `parse_retry`**: `extract_json_block` bóc tách JSON ngay cả khi model bọc thêm lời chào hay ```` ```json ````. Hàm `parse_with_retry` lặp tối đa `max_retries` lần, bắt cả `json.JSONDecodeError` lẫn `ValidationError` và truyền lại thông tin lỗi vào lượt gọi sau.

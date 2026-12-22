@@ -112,7 +112,7 @@ $$
 
 ## Giải thích code mẫu theo khối
 
-File [nlp-07.py](file:///examples/nlp/nlp-07.py) cài đặt trọn vẹn kiến trúc Seq2Seq GRU chạy CPU qua 5 khối mã:
+File `nlp-07.py` cài đặt trọn vẹn kiến trúc Seq2Seq GRU chạy CPU qua 5 khối mã:
 
 - **Khối `seq2seq_padding_and_masks`**: chuẩn hóa 4 token đặc biệt, dựng batch `tgt_in`/`tgt_out`, tính tay Masked Cross-Entropy so khớp với PyTorch (`chênh lệch 2.98e-08`) và đo sai lệch hidden state (`0.573029` khi không mask vs `0.00e+00` khi dùng `pack_padded_sequence`).
 - **Khối `encoder_decoder_gru`**: cài đặt `Seq2SeqGRU.forward` hỗ trợ cả vector hóa khi `teacher_forcing_ratio >= 1.0` lẫn Scheduled Sampling từng bước, cùng hàm giải mã Greedy và Beam Search (`alpha = 0.6`).

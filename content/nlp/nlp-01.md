@@ -87,7 +87,7 @@ Ba nguyên tắc quan trọng trong tiền xử lý tiếng Việt thực chiế
 
 ## Giải thích code mẫu theo khối
 
-File [nlp-01.py](file:///examples/nlp/nlp-01.py) minh họa đầy đủ 3 bước tiền xử lý tiếng Việt trên CPU không cần cài thêm thư viện nặng bên ngoài:
+File `nlp-01.py` minh họa đầy đủ 3 bước tiền xử lý tiếng Việt trên CPU không cần cài thêm thư viện nặng bên ngoài:
 
 - **Khối `unicode_norm`**: `inspect_unicode_forms` so sánh trực tiếp độ dài mã `len()` và phép bằng giữa bản NFC và NFD của cùng chữ *"hòa"*, đồng thời `clean_vietnamese_text` khử thẻ HTML (`<b>...</b>`), URL và dấu câu nhiễu sau khi chuẩn hóa NFC.
 - **Khối `segmentation_stopwords`**: tự cài bộ tách từ tham lam `longest_matching_segment` cho cụm từ ghép (như `giao_hàng`, `thất_vọng`, `bảo_hành`) và chứng minh trực quan sự khác biệt giữa việc giữ từ phủ định (`keep_negations=True`) với việc lọc nhầm `"khong"` khỏi câu.

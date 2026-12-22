@@ -91,7 +91,7 @@ $$
 
 ## Giải thích code mẫu theo khối
 
-File [nlp-11.py](file:///examples/nlp/nlp-11.py) xây dựng hoàn chỉnh một hệ thống Sentence Bi-Encoder chạy trên CPU PyTorch từ đầu:
+File `nlp-11.py` xây dựng hoàn chỉnh một hệ thống Sentence Bi-Encoder chạy trên CPU PyTorch từ đầu:
 
 - **Khối `mean_pool_infonce`**: cài đặt `masked_mean_pool` (nhân phần tử theo `attention_mask` và chia cho `clamp(min=1e-9)`), hàm `infonce_loss` dựa trên `F.cross_entropy(logits / tau, labels)` với ma trận cosine `B x B`, và hàm tính các chỉ số truy xuất `compute_retrieval_metrics` (`R@1`, `R@3`, `MRR`).
 - **Khối `bi_encoder_faq`**: tạo mô hình `SentenceBiEncoder` (tổng hợp biểu diễn chữ và ngữ cảnh hai hướng nhẹ qua `Embedding + SelfAttention/Projection` + `Masked Mean Pooling + L2`), dựng tập dữ liệu FAQ tiếng Việt chuyên biệt cùng bộ Test chứa các truy vấn diễn đạt đồng nghĩa mới, rồi đối chiếu 3 phương pháp: `TF-IDF Lexical`, `Bi-Encoder Frozen` (chưa fine-tune) và `Bi-Encoder InfoNCE`.

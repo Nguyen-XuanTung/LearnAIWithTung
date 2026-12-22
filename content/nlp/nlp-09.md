@@ -85,7 +85,7 @@ $$
 
 ## Giải thích code mẫu theo khối
 
-File [nlp-09.py](file:///examples/nlp/nlp-09.py) cài đặt hoàn toàn bằng Python chuẩn để bạn nhìn thấy tường minh từng bước bên trong tokenizer hiện đại:
+File `nlp-09.py` cài đặt hoàn toàn bằng Python chuẩn để bạn nhìn thấy tường minh từng bước bên trong tokenizer hiện đại:
 
 - **Khối `bpe_trainer`**: `build_word_freqs` tách từ kèm ký hiệu kết thúc `</w>`, `learn_bpe` lặp tìm cặp ký tự liền kề phổ biến nhất để gộp theo thứ tự ưu tiên, và `encode_word_bpe` áp dụng đúng danh sách quy tắc gộp đó lên từ mới chưa từng thấy khi huấn luyện.
 - **Khối `wordpiece_and_pack`**: cài đặt `tokenize_word_wordpiece` (thuật toán tham lam MaxMatch từ đầu xuống) với tiền tố `##`, cùng `pack_transformer_pair` đóng gói hai câu thành `input_ids`, `attention_mask` và `token_type_ids` kèm đệm `[PAD]` chuẩn kiến trúc BERT.

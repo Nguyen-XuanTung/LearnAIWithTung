@@ -88,7 +88,7 @@ Hai nguyên tắc đánh giá phân loại văn bản thực chiến:
 
 ## Giải thích code mẫu theo khối
 
-File [nlp-03.py](file:///examples/nlp/nlp-03.py) thực hành quy trình phân loại cảm xúc tiếng Việt chuẩn công nghiệp trên `datasets/product_reviews_vi.csv`:
+File `nlp-03.py` thực hành quy trình phân loại cảm xúc tiếng Việt chuẩn công nghiệp trên `datasets/product_reviews_vi.csv`:
 
 - **Khối `split_audit`**: nạp CSV với cơ chế fallback GitHub, sau đó đặt phép chia `train_test_split` ngẫu nhiên cạnh `GroupShuffleSplit(groups=df["text"])` để đo số câu văn bản bị trùng chéo giữa Train và Test.
 - **Khối `sklearn_pipelines`**: đóng gói 3 biến thể cổ điển (`MultinomialNB`, `LogisticRegression`, `LinearSVC`) vào `Pipeline`, huấn luyện đo thời gian `time_ms` và đánh giá đồng thời trên cả Group Test lẫn tập Challenge Set.
