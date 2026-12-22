@@ -14,9 +14,27 @@ Wei và cộng sự (2022) cho thấy chỉ cần đưa vào prompt vài ví d�
 
 ## Huấn luyện thế nào
 
-Cách được mô tả công khai rõ nhất là của DeepSeek-R1 (2025): cho mô hình giải rất nhiều bài toán và bài lập trình có đáp án kiểm tra được bằng máy, thưởng khi đáp án đúng hoặc code qua test, rồi dùng học tăng cường để mô hình viết nhiều hơn những gì dẫn tới đúng. Không ai dạy mô hình cách suy nghĩ cụ thể. Theo báo cáo của nhóm, những hành vi như kiểm tra lại, thử cách khác khi bế tắc, tự xuất hiện trong quá trình huấn luyện.
+Cách được mô tả công khai rõ nhất là của DeepSeek-R1 (2025). Bản đầu tiên, DeepSeek-R1-Zero, bỏ qua hẳn bước tinh chỉnh có giám sát và chỉ học bằng học tăng cường:
 
-OpenAI, khi giới thiệu o1 vào tháng 9/2024, báo cáo rằng chất lượng tăng theo cả lượng tính toán lúc huấn luyện lẫn **lượng tính toán lúc trả lời** (test-time compute): cho mô hình nghĩ lâu hơn thì đúng nhiều hơn. Trên đề thi toán AIME 2024, họ báo cáo GPT-4o giải trung bình 12% số bài, còn o1 giải 74% với một lần thử mỗi bài.
+```pipeline
+Bài có đáp án | toán, lập trình, máy kiểm tra được
+*Mô hình viết | phần suy nghĩ rồi đáp án
+Chấm bằng luật | đáp án đúng không, đúng định dạng không
+Cập nhật | tăng xác suất những gì dẫn tới điểm cao
+loop: lặp với rất nhiều bài
+caption: Vòng học tăng cường với phần thưởng theo luật, như bài báo DeepSeek-R1 mô tả: thưởng độ chính xác và thưởng định dạng, cộng với trọng số bằng nhau.
+```
+
+Không ai dạy mô hình cách suy nghĩ cụ thể. Theo báo cáo của nhóm, những hành vi như kiểm tra lại, thử cách khác khi bế tắc, tự xuất hiện trong quá trình huấn luyện.
+
+OpenAI, khi giới thiệu o1 vào tháng 9/2024, báo cáo rằng chất lượng tăng theo cả lượng tính toán lúc huấn luyện lẫn **lượng tính toán lúc trả lời** (test-time compute): cho mô hình nghĩ lâu hơn thì đúng nhiều hơn. Số họ báo cáo trên đề thi toán AIME 2024:
+
+```figure
+/images/fig/llm/aime-compute.png | Số bài AIME 2024 giải đúng trên 15 của GPT-4o và o1 với số lần thử khác nhau
+caption: Số do OpenAI báo cáo ngày 12/9/2024, khóa học không tự đo. Hai cột dưới tốn thêm tính toán lúc trả lời: nhiều lần thử rồi lấy đáp án chung, hoặc chấm và chọn.
+```
+
+Từ 1,8 lên 11,1 bài là khác biệt giữa hai mô hình. Từ 11,1 lên 13,9 bài là cùng mô hình o1, chỉ tốn thêm tính toán lúc trả lời: 1.000 lần thử thay vì 1, tức gấp khoảng 1.000 lần token cho mỗi bài.
 
 ## Đáng chờ khi nào
 
@@ -32,7 +50,7 @@ OpenAI, khi giới thiệu o1 vào tháng 9/2024, báo cáo rằng chất lượ
 Phần suy nghĩ cũng là token được sinh ra, và các nhà cung cấp lớn thường tính tiền nó như token đầu ra. Tính tay: câu trả lời 200 token, phần nghĩ 5.000 token. Bạn trả tiền cho $5.200$ token đầu ra thay vì 200, gấp 26 lần, và chờ lâu hơn tương ứng. Nhiều API cho đặt ngân sách nghĩ hoặc mức độ nghĩ, nên đặt theo độ khó của việc.
 
 > [!warn] Phần nghĩ không phải lời khai trung thực
-> Đọc phần suy nghĩ giúp hiểu mô hình đã đi hướng nào, nhưng đừng coi nó là bản ghi chính xác của những gì thật sự diễn ra bên trong. Nhóm nghiên cứu của Anthropic (2025) cài gợi ý vào câu hỏi và thấy mô hình dùng gợi ý để trả lời nhưng thường không nhắc tới gợi ý đó trong phần suy nghĩ, tỉ lệ nhắc tới thường dưới 20%. Một số sản phẩm cũng chỉ hiện bản tóm tắt của phần nghĩ chứ không hiện nguyên văn.
+> Đọc phần suy nghĩ giúp hiểu mô hình đã đi hướng nào, nhưng đừng coi nó là bản ghi chính xác của những gì thật sự diễn ra bên trong. Nhóm nghiên cứu của Anthropic (2025) cài gợi ý vào câu hỏi và thấy mô hình dùng gợi ý để trả lời nhưng thường không nhắc tới gợi ý đó trong phần suy nghĩ: ở hầu hết các thiết lập họ thử, tỉ lệ nhắc tới thường dưới 20%. Một số sản phẩm cũng chỉ hiện bản tóm tắt của phần nghĩ chứ không hiện nguyên văn.
 
 ## Tự kiểm tra
 
@@ -45,6 +63,11 @@ Phần suy nghĩ cũng là token được sinh ra, và các nhà cung cấp lớ
 
 > [!solution] Lời giải
 > Thường không. Phân loại là việc một bước, mô hình thường làm tốt mà không cần nghĩ dài. Phần nghĩ làm chi phí và độ trễ tăng nhiều lần trên 100.000 email. Nên thử mô hình thường hoặc mô hình nhỏ trước, đo độ chính xác trên một tập có nhãn, chỉ nâng cấp nếu không đạt.
+
+**3.** Theo hình, o1 với một lần thử giải trung bình 11,1 trên 15 bài. Nếu phần suy nghĩ trung bình 5.000 token mỗi lần thử, cách "chấm và chọn trong 1.000 lần" sinh bao nhiêu token cho một bài, và đổi lại được thêm bao nhiêu bài trên 15?
+
+> [!solution] Lời giải
+> $1.000 \times 5.000 = 5.000.000$ token cho một bài, so với 5.000 token khi thử một lần (con số 5.000 là giả định của câu hỏi). Đổi lại số bài đúng tăng từ 11,1 lên 13,9, thêm 2,8 bài trên 15. Thêm tính toán lúc trả lời giúp thật, nhưng mỗi phần tăng thêm đắt dần.
 
 > [!sources]
 > - Wei và cộng sự, [Chain-of-Thought Prompting Elicits Reasoning in Large Language Models](https://arxiv.org/abs/2201.11903), NeurIPS 2022.

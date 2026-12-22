@@ -443,3 +443,27 @@ def context_fit_fig() -> None:
               loc="upper center", bbox_to_anchor=(0.45, -0.32), ncol=2, frameon=False, fontsize=9)
     assert meta["none"]["used"] == 8700 and meta["drop_oldest"]["used"] == 7500 and meta["compact"]["used"] == 7740
     save(fig, G, "context-fit", window=8000, fixed={"system": 900, "tools": 600, "reserve_output": 1000}, strategies=meta)
+
+
+@figure(G)
+def aime_compute_fig() -> None:
+    """AIME 2024 results as OpenAI reported them on 12/9/2024 ("Learning to reason with LLMs"), for llm-11.
+
+    Reported numbers, not measured here: GPT-4o 1.8/15; o1 11.1/15 with one sample, 12.5/15 with consensus of 64,
+    13.9/15 re-ranking 1000 samples with a learned scoring function."""
+    from . import ORANGE
+
+    rows = [("GPT-4o", 1.8), ("o1, 1 lần thử", 11.1), ("o1, đồng thuận\n64 lần thử", 12.5), ("o1, chấm và chọn\ntrong 1.000 lần", 13.9)]
+    fig, ax = new(3.1, 2.6)
+    y = np.arange(len(rows))
+    ax.barh(y, [v for _, v in rows], color=[ORANGE, BLUE, BLUE, BLUE], height=0.6)
+    for yy, (_, v) in zip(y, rows):
+        ax.text(v + 0.25, yy, f"{v:.1f}/15".replace(".", ","), va="center", fontsize=9, color=INK)
+    ax.set_yticks(y, [r[0] for r in rows])
+    ax.invert_yaxis()
+    ax.set_xlim(0, 17.5)
+    ax.set_xticks([0, 5, 10, 15])
+    ax.set_xlabel("số bài đúng, trung bình trên 15")
+    ax.tick_params(axis="y", length=0)
+    save(fig, G, "aime-compute", reported={r[0].replace("\n", " "): r[1] for r in rows},
+         source="OpenAI, Learning to reason with LLMs, 12/9/2024; not measured here")
