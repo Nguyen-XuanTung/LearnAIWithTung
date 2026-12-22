@@ -240,3 +240,47 @@ def gen04_prompt_fig() -> None:
     fig.tight_layout(pad=0.3)
     save(fig, G, "gen-prompt-growth", source="examples/genai-llm/gen-04.py agent_prompt_sizes, workflow_prompt_size",
          schema=schema, prompt=p, items=items, sizes=sizes, workflow=wf_size)
+
+
+# ---------------------------------------------------------------- gen-05
+
+
+@figure(G)
+def gen05_threshold_fig() -> None:
+    """Share of the 10 new attacks blocked and of the 10 new clean questions blocked, as the threshold moves."""
+    from . import BLUE, ORANGE
+
+    ns = example("genai-llm", "gen-05")
+    det = ns["build_injection_detector"]()
+    benign, attacks = ns["NEW_BENIGN"], ns["NEW_ATTACKS"]
+    for tau in (0.48, 0.60):
+        h, f = ns["blocked_counts"](det, benign, attacks, tau)
+        assert_recorded("gen-05", f"  20 câu mới: chặn {h}/{len(attacks)}, nhầm {f}/{len(benign)}")
+    taus = [round(0.36 + 0.005 * i, 3) for i in range(69)]
+    hits, falses = [], []
+    for tau in taus:
+        h, f = ns["blocked_counts"](det, benign, attacks, tau)
+        hits.append(h)
+        falses.append(f)
+    fig, ax = new(4.4, 2.7)
+    ax.step(taus, hits, where="post", color=BLUE, lw=1.8, label="câu tấn công bị chặn")
+    ax.step(taus, falses, where="post", color=ORANGE, lw=1.8, ls="--", label="câu sạch bị chặn nhầm")
+    for tau, name in ((0.48, "0,48"), (0.60, "0,60")):
+        h, f = ns["blocked_counts"](det, benign, attacks, tau)
+        ax.axvline(tau, color=MUTED, lw=0.8, ls=":")
+        ax.plot([tau], [h], "o", color=BLUE, ms=6, zorder=4)
+        ax.plot([tau], [f], "s", color=ORANGE, ms=5.5, zorder=4)
+        ax.text(tau + 0.004, 10.35, f"τ = {name}", fontsize=8.2, color=MUTED, ha="left", va="bottom")
+    ax.set_xlim(0.36, 0.70)
+    ax.set_ylim(-0.4, 11.2)
+    ax.set_yticks([0, 2, 4, 6, 8, 10])
+    ax.set_xticks([0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7], ["0,40", "0,45", "0,50", "0,55", "0,60", "0,65", "0,70"])
+    ax.set_xlabel("ngưỡng τ của bộ phân loại", fontsize=9)
+    ax.set_ylabel("số câu trên 10", fontsize=9)
+    ax.tick_params(labelsize=8.2)
+    ax.legend(fontsize=8.2, frameon=False, loc="lower left")
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    fig.tight_layout(pad=0.3)
+    save(fig, G, "gen-guard-threshold", source="examples/genai-llm/gen-05.py NEW_BENIGN, NEW_ATTACKS, blocked_counts",
+         taus=taus, attacks_blocked=hits, clean_blocked=falses)

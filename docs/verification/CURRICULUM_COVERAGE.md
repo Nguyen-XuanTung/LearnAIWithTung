@@ -150,7 +150,7 @@ genai-llm | gen-01 | Core | pydantic-docs, json-schema | PASS | PASS | PASS | PA
 genai-llm | gen-02 | Core | faiss-docs, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 genai-llm | gen-03 | Core | robertson-2009-bm25, cormack-2009-rrf, lewis-2020-rag, sentence-transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 genai-llm | gen-04 | Core | anthropic-agents-2024, anthropic-tool-use, yao-2023-react, pydantic-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
-genai-llm | gen-05 | Core | hf-nlp | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
+genai-llm | gen-05 | Core | owasp-llm-2025, greshake-2023, unicode-uax15, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 genai-llm | gen-06 | Core | peft-docs, hf-nlp, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 kaggle-applied | kag-01 | Core | sklearn, gbdt-docs | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
 kaggle-applied | kag-02 | Core | sklearn, gbdt-docs | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
