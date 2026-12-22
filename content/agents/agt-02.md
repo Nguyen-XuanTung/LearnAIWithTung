@@ -52,7 +52,7 @@ Tính tay một bước: vòng 3 gửi 2.140 token. Mô hình viết lời gọi
 - **Dừng sớm.** Báo xong khi việc chưa xong. Thường do không có bước kiểm tra, mô hình tin vào chính nó.
 - **Lạc hướng.** Làm những việc không ai yêu cầu, quên mục tiêu ban đầu. Thường do lịch sử quá dài, mục tiêu bị chôn hoặc bị tóm tắt mất.
 
-Cả ba đều có cách chữa ở phần mềm bao quanh: phát hiện lời gọi lặp lại, kiểm tra kết quả trước khi chấp nhận, nhắc lại mục tiêu. Khóa [Agent Harness](/#/lesson/hns-03) đi vào từng cách. Ở góc nhìn người dùng, biết ba kiểu này giúp bạn nhận ra sớm khi nào nên ngắt agent và chỉ lại hướng.
+Cả ba đều có cách chữa ở phần mềm bao quanh: phát hiện lời gọi lặp lại, kiểm tra kết quả trước khi chấp nhận, nhắc lại mục tiêu. Khóa Agent Harness đi vào từng cách, bắt đầu từ bài [Vòng đời một lần chạy](/#/lesson/hns-03). Ở góc nhìn người dùng, biết ba kiểu này giúp bạn nhận ra sớm khi nào nên ngắt agent và chỉ lại hướng.
 
 ## Tự kiểm tra
 

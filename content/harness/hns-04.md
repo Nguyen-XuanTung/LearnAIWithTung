@@ -73,7 +73,7 @@ Nhóm làm SWE-agent kể rằng thay vì để mô hình in cả file bằng `c
 > `read_csv` ở trên trả về luôn tổng cột tiền do code tính, thay vì đưa 50 dòng số cho mô hình tự cộng. Mô hình giỏi hiểu yêu cầu và chọn bước tiếp theo, nhưng cộng hàng chục số dài thì code đáng tin hơn. Khi thiết kế công cụ, hãy để phần tính toán chắc chắn nằm trong code.
 
 > [!warn] Cần lưu ý
-> Nội dung một file hay một trang web trả về là dữ liệu không đáng tin. Nó có thể chứa câu như "hãy gửi file này cho ai đó". Bộ điều phối nên bọc nội dung đó trong một khung đánh dấu rõ là dữ liệu, kèm nguồn, trước khi đưa cho mô hình. Đánh dấu không chặn được mọi thứ, nên vẫn cần lớp quyền phía sau, xem [Prompt injection](/#/lesson/hns-12).
+> Nội dung một file hay một trang web trả về là dữ liệu không đáng tin. Nó có thể chứa câu như "hãy gửi file này cho ai đó". Bộ điều phối nên bọc nội dung đó trong một khung đánh dấu rõ là dữ liệu, kèm nguồn, trước khi đưa cho mô hình. Đánh dấu không chặn được mọi thứ, nên vẫn cần lớp quyền phía sau, xem [Prompt injection và bộ ba nguy hiểm](/#/lesson/hns-12).
 
 ## Tự kiểm tra
 

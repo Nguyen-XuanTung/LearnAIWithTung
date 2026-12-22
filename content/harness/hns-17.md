@@ -47,7 +47,7 @@ Bước 4 là lý do phải ghi đủ. Không có nhật ký, bạn sẽ đổ c
 
 ## Từ một lần chạy tới hàng nghìn lần chạy
 
-Khi agent chạy thật, bạn không đọc từng nhật ký. Bạn tổng hợp thành số đo: tỉ lệ thành công, số lượt trung bình, token và chi phí mỗi lần, độ trễ, tần suất mỗi loại lỗi, công cụ nào lỗi nhiều nhất. Một thay đổi ở harness được đánh giá bằng việc các số này thay đổi ra sao, và đó là chủ đề của bài [Đánh giá bằng trạng thái cuối](/#/lesson/hns-19).
+Khi agent chạy thật, bạn không đọc từng nhật ký. Bạn tổng hợp thành số đo: tỉ lệ thành công, số lượt trung bình, token và chi phí mỗi lần, độ trễ, tần suất mỗi loại lỗi, công cụ nào lỗi nhiều nhất. Một thay đổi ở harness được đánh giá bằng việc các số này thay đổi ra sao, và đó là chủ đề của bài [Đánh giá agent bằng trạng thái cuối](/#/lesson/hns-19).
 
 > [!warn] Cần lưu ý
 > - Nhật ký chứa dữ liệu thật: nội dung file, câu hỏi của người dùng, có thể cả thông tin cá nhân. Che khóa bí mật trước khi ghi, giới hạn ai được đọc, đặt thời hạn xóa.

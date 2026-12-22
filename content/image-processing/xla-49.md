@@ -4,7 +4,7 @@ title: "Đọc thêm: tích chập"
 format: lecture
 ---
 
-Bài [Cửa sổ trượt và lọc tuyến tính](/#/lesson/xla-21) dùng **tương quan**: đặt cửa sổ lên ảnh, nhân từng cặp, rồi cộng. Phụ lục A.3 của giáo trình (tr.248-253) định nghĩa **tích chập** (convolution), phép toán mà sách dùng khi nói về hàm đáp ứng, lấy mẫu và miền tần số. Hai phép chỉ khác nhau một bước: **tích chập lật cửa sổ trước khi trượt**. Bài này giải thích bước lật đó, tính tay vài ví dụ nhỏ, và chỉ ra vì sao các tính chất của tích chập lại hữu ích.
+Bài [Cửa sổ trượt: nhân rồi cộng](/#/lesson/xla-21) dùng **tương quan**: đặt cửa sổ lên ảnh, nhân từng cặp, rồi cộng. Phụ lục A.3 của giáo trình (tr.248-253) định nghĩa **tích chập** (convolution), phép toán mà sách dùng khi nói về hàm đáp ứng, lấy mẫu và miền tần số. Hai phép chỉ khác nhau một bước: **tích chập lật cửa sổ trước khi trượt**. Bài này giải thích bước lật đó, tính tay vài ví dụ nhỏ, và chỉ ra vì sao các tính chất của tích chập lại hữu ích.
 
 ## Bốn bước: lật, trượt, nhân, cộng
 

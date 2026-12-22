@@ -55,7 +55,7 @@ Chỉ khoảng 60%.
 
 ![Hai đường xác suất cả chuỗi đúng giảm theo số bước; ở 10 bước là 0,90 với 99% mỗi bước và 0,60 với 95% mỗi bước](/images/fig/app/chain-success.png "Xác suất cả chuỗi đúng nếu mỗi bước đúng 99% hoặc 95%, độc lập, không kiểm tra lại. Vạch đứng là 10 lượt gọi mô hình của agent làm báo cáo doanh thu trong mô phỏng của khóa Harness.")
 
-Thực tế không đơn giản như vậy, vì agent tốt có thể phát hiện và sửa lỗi của chính nó ở bước sau. Nhưng phép tính cho thấy vì sao nhiệm vụ càng dài càng cần phần mềm bao quanh biết kiểm tra, thử lại và dừng đúng lúc. Phần mềm đó là harness, chủ đề của khóa [Agent Harness](/#/lesson/hns-01).
+Thực tế không đơn giản như vậy, vì agent tốt có thể phát hiện và sửa lỗi của chính nó ở bước sau. Nhưng phép tính cho thấy vì sao nhiệm vụ càng dài càng cần phần mềm bao quanh biết kiểm tra, thử lại và dừng đúng lúc. Phần mềm đó là harness, chủ đề của khóa Agent Harness, bắt đầu từ bài [Model, agent, harness và những thứ hay bị gọi lẫn](/#/lesson/hns-01).
 
 > [!warn] Cần lưu ý
 > Chữ "agent" đang được dùng rất rộng trong quảng cáo. Một chatbot gắn thêm nút "tìm trên web" chưa chắc là agent. Khi đọc giới thiệu một sản phẩm, hãy hỏi: nó có tự làm nhiều bước không, có hành động thật trên môi trường không, và ai quyết định khi nào dừng?

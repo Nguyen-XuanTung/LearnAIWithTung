@@ -248,6 +248,9 @@ def reading_text(md: str) -> str:
 ONE_LINE_DISPLAY_RE = re.compile(r"^(?:>\s*)*\$\$[^$].*\$\$\s*$")
 # An image must be a paragraph of its own: text on the line before or after joins it, and the figure lands inside <p>.
 IMAGE_LINE_RE = re.compile(r"^\s*(?:>\s*)*!\[[^\]]*\]\([^)]*\)\s*$")
+# A link to a lesson shows that lesson's title (case aside), so a renamed lesson cannot leave stale link text behind.
+TITLED_LINK_RE = re.compile(r"\[([^\]\n]+)\]\((?:/)?#/lesson/([a-z0-9-]+)\)")
+LESSON_TITLES: dict[str, str] = {}
 
 
 def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path, known_ids: set[str] | None = None) -> list[str]:
@@ -257,6 +260,10 @@ def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path, known_ids: set[s
         for target in LESSON_LINK_RE.findall(md):
             if target not in known_ids:
                 errors.append(f"{lid}: link to unknown or unwritten lesson '{target}'")
+    for text, target in TITLED_LINK_RE.findall(md):
+        title = LESSON_TITLES.get(target)
+        if title is not None and text.casefold() != title.casefold():
+            errors.append(f"{lid}: link text {text!r} is not the title of {target} ({title!r})")
     # Blocks inside callouts (solutions, deep dives) count too: strip the quote markers first.
     unquoted = "\n".join(re.sub(r"^>\s?", "", ln) for ln in md.splitlines())
     fences = re.findall(r"^```([a-z]+)[^\n]*\n(.*?)^```", unquoted, flags=re.S | re.M)
@@ -656,6 +663,7 @@ def main() -> int:
     total_quizzes = 0
     total_exercises = 0
 
+    LESSON_TITLES.update({str(x["id"]): str(x["title"]) for x in lessons})
     for lesson in lessons:
         lid = str(lesson["id"])
         kind = "Optional" if lesson.get("isSupplementary") else "Core"

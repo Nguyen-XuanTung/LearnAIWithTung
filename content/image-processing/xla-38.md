@@ -205,7 +205,7 @@ caption: Ảnh giữa: biên đỏ và vàng chuyển cam hợp lý, nhưng biê
 
 **Bài tương tự.** Một biểu đồ cột có sáu màu, chọn sao cho cả sáu có cùng độ sáng $Y = 0{,}5$ theo trọng số BT.601. Tìm trọng số $(a, b, c)$ với $a + b + c = 1$ để ảnh xám $aR + bG + cB$ có độ đo thông tin lớn nhất, xét trên lưới bước 0,05.
 
-Độ đo thông tin (entropy) của ảnh xám 8 bit, với $p_k$ là tỉ lệ điểm có mức xám $k$, xem bài [Nén ảnh: entropy và mã không mất thông tin](/#/lesson/xla-13):
+Độ đo thông tin (entropy) của ảnh xám 8 bit, với $p_k$ là tỉ lệ điểm có mức xám $k$, xem bài [Độ đo thông tin và chất lượng ảnh](/#/lesson/xla-44):
 
 $$
 H = -\sum_k p_k \log_2 p_k
