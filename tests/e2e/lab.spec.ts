@@ -33,4 +33,23 @@ test.describe('image lab', () => {
     expect(sent).toEqual([]);
     expect(errors).toEqual([]);
   });
+
+  test('a lesson links to its tool, and reset brings the defaults back', async ({ page }) => {
+    await page.goto('/#/lesson/xla-22');
+    const link = page.getByTestId('lesson-lab-link').filter({ hasText: 'Gamma' });
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(/#\/lab\?tool=gamma/);
+    await expect(page.getByTestId('lab-try')).toBeVisible();
+
+    const notes = page.getByTestId('lab-notes');
+    await expect(notes).toContainText('Mức 64 thành');
+    const before = (await notes.textContent()) ?? '';
+    const slider = page.getByRole('slider').first();
+    await slider.focus();
+    await page.keyboard.press('End');
+    await expect(notes).not.toHaveText(before);
+    await page.getByTestId('lab-reset').click();
+    await expect(notes).toHaveText(before);
+  });
 });

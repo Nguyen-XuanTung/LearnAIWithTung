@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, Check, ListTree, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, Check, FlaskConical, ListTree, RotateCcw, X } from 'lucide-react';
 import { assetPath, curriculum, loadExamplePayload, loadLessonPayload } from '../../lib/contentLoader';
 import { db } from '../../storage/db';
 import { progressRepo } from '../../storage/progressRepository';
@@ -11,6 +11,7 @@ import { PlaygroundHost } from '../../visualizations/PlaygroundHost';
 import { LessonNotesPanel } from '../notes/LessonNotesPanel';
 import { LEGACY_XLA } from '../../storage/legacyXla';
 import { lessonsOnPath, useStudyPath } from '../../lib/studyPath';
+import { toolsForLesson } from '../lab/labTools';
 import { useActiveStudyTimer } from '../progress/useActiveStudyTimer';
 import { ExercisePanel } from '../quizzes/ExercisePanel';
 import { QuizPanel } from '../quizzes/QuizPanel';
@@ -302,6 +303,17 @@ export const LessonReaderPage: React.FC = () => {
                 </span>
               )}
               {meta.core === false && <span data-testid="read-later-label">Đọc sau, ngoài lộ trình cốt lõi</span>}
+              {toolsForLesson(meta.id).map((t) => (
+                <Link
+                  key={t.id}
+                  to={`/lab?tool=${t.id}`}
+                  className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline"
+                  data-testid="lesson-lab-link"
+                >
+                  <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+                  Thử công cụ {t.label}
+                </Link>
+              ))}
               {isCompleted && (
                 <span className="inline-flex items-center gap-1 text-[var(--success)]">
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />

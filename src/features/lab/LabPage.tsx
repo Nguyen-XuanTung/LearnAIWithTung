@@ -1,11 +1,12 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Download, ImageUp } from 'lucide-react';
+import { Download, ImageUp, RotateCcw } from 'lucide-react';
 import { assetPath, curriculum } from '../../lib/contentLoader';
 import { SimBlock } from '../../sims/SimBlock';
 import { Seg, SelectBox, Slider, fmtShort } from '../../sims/ui';
 import type { GrayImage } from '../../sims/math/image';
 import { DEFAULT_SETTINGS, KERNELS, prepareImage, runTool, type KernelId, type LabImage, type RgbImage, type ToolId, type ToolSettings } from './labMath';
+import { TOOLS, isTool } from './labTools';
 
 /** Sample pictures shipped with the site; licences in public/images/xla/samples/LICENSES.md. */
 const SAMPLES: { path: string; label: string }[] = [
@@ -20,30 +21,6 @@ const SAMPLES: { path: string; label: string }[] = [
   { path: 'images/xla/samples/horse.png', label: 'Bóng con ngựa' },
 ];
 
-interface ToolInfo {
-  id: ToolId;
-  label: string;
-  what: string;
-  lessons: string[];
-}
-
-const TOOLS: ToolInfo[] = [
-  { id: 'sample', label: 'Lấy mẫu', what: 'Giữ một mẫu trong mỗi ô vuông và lặp lại nó, như ảnh có ít điểm hơn.', lessons: ['xla-18'] },
-  { id: 'quantize', label: 'Lượng tử hóa', what: 'Làm tròn mức xám về 2^k mức bằng bộ lượng tử tuyến tính (2.5)-(2.6).', lessons: ['xla-19'] },
-  { id: 'negative', label: 'Âm tính', what: 'Đổi mỗi mức f thành 255 − f.', lessons: ['xla-22'] },
-  { id: 'gamma', label: 'Gamma', what: 'Luật số mũ (3.13) với c chọn để 0 và 255 giữ nguyên.', lessons: ['xla-22'] },
-  { id: 'stretch', label: 'Tương phản', what: 'Kéo đoạn mức r1..r2 ra cả thang 0..255 theo (4.13).', lessons: ['xla-02'] },
-  { id: 'histeq', label: 'Lược đồ xám', what: 'Cân bằng lược đồ xám, s = round(255 · T(r)).', lessons: ['xla-24', 'xla-03'] },
-  { id: 'noise', label: 'Nhiễu và lọc', what: 'Thêm nhiễu Gaussian hoặc muối tiêu rồi lọc bằng trung bình, Gaussian hay trung vị.', lessons: ['xla-30', 'xla-26', 'xla-27'] },
-  { id: 'kernel', label: 'Tích chập', what: 'Áp một cửa sổ lên cả ảnh, theo tương quan hoặc tích chập, biên lặp lại điểm gần nhất.', lessons: ['xla-21', 'xla-49'] },
-  { id: 'threshold', label: 'Tách ngưỡng', what: 'Điểm sáng hơn ngưỡng thành trắng. Ngưỡng mặc định là ngưỡng có độ lệch nội nhóm nhỏ nhất.', lessons: ['xla-12'] },
-  { id: 'morph', label: 'Hình thái', what: 'Tách ngưỡng rồi xói mòn, mở rộng, opening hoặc closing ảnh nhị phân.', lessons: ['xla-23', 'xla-05'] },
-  { id: 'edges', label: 'Cạnh', what: 'Độ lớn gradient của Roberts, Prewitt, Sobel, Laplace, hoặc bộ tách cạnh Canny.', lessons: ['xla-40', 'xla-41', 'xla-11'] },
-  { id: 'channels', label: 'Kênh màu', what: 'Tách một kênh của mô hình RGB, HSI hoặc YCbCr thành ảnh xám.', lessons: ['xla-33', 'xla-35', 'xla-10'] },
-  { id: 'jpeg', label: 'JPEG', what: 'Nén từng khối 8 × 8 của ảnh xám bằng DCT và bảng lượng tử chuẩn nhân với một hệ số.', lessons: ['xla-14'] },
-];
-
-const isTool = (v: string | null): v is ToolId => TOOLS.some((t) => t.id === v);
 const lessonTitle = (id: string) => curriculum.lessons.find((l) => l.id === id)?.title ?? id;
 
 function decode(el: HTMLImageElement): LabImage {
@@ -437,6 +414,10 @@ export const LabPage: React.FC = () => {
 
       <section aria-label={info.label} className="mb-10">
         <p className="m-0 mb-1 text-[0.95rem] text-[var(--text-primary)]">{info.what}</p>
+        <p className="m-0 mb-1 text-[0.9rem] leading-relaxed text-[var(--text-secondary)]" data-testid="lab-try">
+          <span className="font-semibold text-[var(--text-primary)]">Thử: </span>
+          {info.tryThis}
+        </p>
         <p className="m-0 mb-4 text-[0.85rem] text-[var(--text-secondary)]">
           Bài học:{' '}
           {info.lessons.map((id, i) => (
@@ -450,7 +431,28 @@ export const LabPage: React.FC = () => {
           .
         </p>
 
-        <div className="mb-5">{controls}</div>
+        <div className="mb-5 flex flex-wrap items-end gap-x-6 gap-y-3">
+          <div className="min-w-0">{controls}</div>
+          {tool !== 'negative' && tool !== 'histeq' && (
+            <button
+              type="button"
+              className="sim-btn inline-flex h-9 items-center gap-2"
+              data-testid="lab-reset"
+              onClick={() => setSettings((all) => ({ ...all, [tool]: DEFAULT_SETTINGS[tool] }))}
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              Đặt lại tham số
+            </button>
+          )}
+        </div>
+        {info.wantsColour && img && !img.rgb && !uploadName && (
+          <p className="m-0 mb-4 text-[0.9rem] text-[var(--text-secondary)]">
+            Ảnh đang chọn là ảnh xám nên ba kênh giống nhau.{' '}
+            <button type="button" className="font-medium text-[var(--accent)] underline underline-offset-2" onClick={() => setSource(SAMPLES[3].path)}>
+              Dùng ảnh Tách cà phê
+            </button>
+          </p>
+        )}
 
         {img && result ? (
           <>
@@ -476,14 +478,17 @@ export const LabPage: React.FC = () => {
             )}
 
             <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
-              <dl className="m-0 grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[0.9rem]" data-testid="lab-notes">
-                {result.notes.map((n) => (
-                  <React.Fragment key={n.label}>
-                    <dt className="text-[var(--text-secondary)]">{n.label}</dt>
-                    <dd className="m-0 sim-num text-[var(--text-primary)]">{n.value}</dd>
-                  </React.Fragment>
-                ))}
-              </dl>
+              <div className="min-w-0 max-w-[40rem]">
+                <dl className="m-0 grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[0.9rem]" data-testid="lab-notes">
+                  {result.notes.map((n) => (
+                    <React.Fragment key={n.label}>
+                      <dt className="text-[var(--text-secondary)]">{n.label}</dt>
+                      <dd className="m-0 sim-num text-[var(--text-primary)]">{n.value}</dd>
+                    </React.Fragment>
+                  ))}
+                </dl>
+                <p className="m-0 mt-2 text-[0.85rem] leading-relaxed text-[var(--text-secondary)]">{info.read}</p>
+              </div>
               <button type="button" className="sim-btn inline-flex h-9 items-center gap-2" onClick={download}>
                 <Download className="h-4 w-4" aria-hidden="true" />
                 Tải ảnh ra (PNG)
