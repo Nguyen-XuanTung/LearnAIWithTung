@@ -14,12 +14,10 @@ Lời khuyên của chính Anthropic trong cùng bài viết: tìm giải pháp 
 
 ## Chọn bằng bốn câu hỏi
 
-| Câu hỏi | Nghiêng về workflow | Nghiêng về agent |
-|---|---|---|
-| Biết trước các bước không? | biết, lần nào cũng giống nhau | không, phụ thuộc vào thứ chỉ thấy khi đang làm |
-| Sai thì hậu quả thế nào? | nặng, cần kiểm soát chặt | nhẹ, dễ phát hiện và sửa |
-| Cần nhanh và rẻ không? | cần, chạy hàng nghìn lần mỗi ngày | chấp nhận chậm và tốn hơn để đổi lấy linh hoạt |
-| Có cách kiểm tra kết quả không? | có hoặc không đều được | nên có, vì đường đi khó đoán |
+- **Biết trước các bước không?** Biết, lần nào cũng giống nhau: workflow. Không, phụ thuộc vào thứ chỉ thấy khi đang làm: agent.
+- **Sai thì hậu quả thế nào?** Nặng, cần kiểm soát chặt: workflow. Nhẹ, dễ phát hiện và sửa: agent được.
+- **Cần nhanh và rẻ không?** Cần, chạy hàng nghìn lần mỗi ngày: workflow. Chấp nhận chậm và tốn hơn để đổi lấy linh hoạt: agent.
+- **Có cách kiểm tra kết quả không?** Workflow có hay không đều được. Agent nên có, vì đường đi khó đoán.
 
 Với hệ thống trả lời lịch thi: câu hỏi chỉ có vài loại, các bước giống nhau, trả lời sai giờ thi là chuyện nghiêm trọng, số email lớn. Workflow thắng rõ. Agent chỉ đáng cân nhắc nếu câu hỏi rất đa dạng, cần tra nhiều hệ thống theo những cách không đoán trước.
 
@@ -29,6 +27,10 @@ Nhiệm vụ doanh thu tháng 11 có thể làm theo cả hai cách:
 
 - **Workflow**: code lọc file theo tên tháng, đọc và cộng, mô hình chỉ viết vài câu nhận xét, code ghi file và kiểm tra. Nhanh, rẻ, gần như không sai được. Nhưng nếu tháng sau file đổi tên hay đổi định dạng, code phải sửa.
 - **Agent**: mô hình tự liệt kê, tự đọc, tự quyết. Linh hoạt khi dữ liệu thay đổi, nhưng có thể đọc nhầm file tháng 10, ghi nhầm chỗ, như trong mô phỏng ở bài [Agent loop](/#/lesson/agt-02).
+
+![Hai bảng nhỏ: lượt gọi mô hình 1 so với 10, token gửi vào 1.500 so với 28.480](/images/fig/harness/workflow-agent.png "Nhiệm vụ doanh thu tháng 11 làm theo hai cách. Số của agent lấy từ lần chạy trong mô phỏng; 1.500 token của workflow là giả định.")
+
+Tính tay với giá giả định 3 USD mỗi triệu token vào: agent tốn khoảng $28.480 \times 3 / 1.000.000 \approx 0{,}085$ USD mỗi lần, workflow $0{,}0045$ USD. Báo cáo tháng chạy 12 lần một năm thì chênh chưa tới 1 USD, chi phí không phải lý do chọn. Nhưng một việc chạy 1.000 lần mỗi ngày thì chênh khoảng 80 USD mỗi ngày.
 
 Trong thực tế, cách hay gặp nhất là **lai**: workflow là khung chính, chỉ một vài bước giao cho mô hình tự xoay xở, ví dụ bước "xử lý file có định dạng lạ". Bài [Chia nhỏ nhiệm vụ và điều phối workflow](/#/lesson/hns-08) đi vào cách chia.
 

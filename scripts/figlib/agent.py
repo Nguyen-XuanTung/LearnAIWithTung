@@ -92,3 +92,30 @@ def turn_tokens_fig() -> None:
     ax.legend(handles=[Patch(color=BLUE, label="vòng bình thường"), Patch(color=ORANGE, label="vòng mô hình làm sai")],
               loc="upper left", frameon=False, fontsize=9)
     save(fig, G, "turn-tokens", tokens_in=FULL_RUN_TOKENS_IN, total=int(toks.sum()), wrong_turns=list(FULL_RUN_WRONG_TURNS))
+
+
+@figure(G)
+def workflow_agent_fig() -> None:
+    """The November revenue task done two ways: the agent's 10 model turns and 28.480 input tokens come from the
+    sim's full run (FULL_RUN_TOKENS_IN); the workflow's single call of 1.500 tokens is the assumption llm-15 uses."""
+    import matplotlib.pyplot as plt
+    agent_calls, agent_tokens = len(FULL_RUN_TOKENS_IN), sum(FULL_RUN_TOKENS_IN)
+    wf_calls, wf_tokens = 1, 1500
+    assert (agent_calls, agent_tokens) == (10, 28_480)
+    fig, axes = plt.subplots(1, 2, figsize=(3.3, 1.9))
+    labels = ["workflow", "agent"]
+    for ax, vals, title, xmax, fmt in (
+        (axes[0], [wf_calls, agent_calls], "lượt gọi mô hình", 13, lambda v: f"{v}"),
+        (axes[1], [wf_tokens, agent_tokens], "token gửi vào", 44000, lambda v: f"{v:,}".replace(",", ".")),
+    ):
+        ax.barh([1, 0], vals, color=[BLUE, ORANGE], height=0.6)
+        for y, v in zip([1, 0], vals):
+            ax.text(v + xmax * 0.03, y, fmt(v), va="center", fontsize=11, color=INK)
+        ax.set_yticks([1, 0], labels if ax is axes[0] else ["", ""], fontsize=11)
+        ax.set_xlim(0, xmax)
+        ax.set_xticks([])
+        ax.tick_params(axis="y", length=0)
+        ax.spines["bottom"].set_visible(False)
+        ax.set_title(title, fontsize=10.5, pad=4)
+    save(fig, G, "workflow-agent", workflow={"calls": wf_calls, "tokens_in": wf_tokens},
+         agent={"calls": agent_calls, "tokens_in": agent_tokens})
