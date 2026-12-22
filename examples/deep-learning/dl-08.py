@@ -43,6 +43,14 @@ def inspect_tensors_and_bridge() -> None:
     print(f"NumPy dtype={np_arr.dtype} | torch.tensor dtype={t_default.dtype} | from_numpy dtype={t_shared.dtype}")
     print(f"Sau khi sửa np_arr[0,0]=99 -> t_shared[0,0]={t_shared[0, 0].item():.1f}, t_safe[0,0]={t_safe[0, 0].item():.1f}")
 
+    # nn.Linear giữ trọng số float32: mảng float64 từ NumPy phải đổi kiểu trước
+    layer = nn.Linear(3, 2)
+    try:
+        layer(t_shared)
+    except RuntimeError as exc:
+        print(f"Đưa float64 vào nn.Linear: {exc}")
+    print(f"Sau .float(): output shape={tuple(layer(t_shared.float()).shape)}")
+
     # Ba layout chuẩn: bảng (N, d), ảnh (N, C, H, W), chuỗi (N, T, d_model)
     tab = torch.arange(12, dtype=torch.float32).reshape(4, 3)
     img_hwc = torch.zeros((8, 8, 3), dtype=torch.float32)
@@ -160,6 +168,7 @@ def train_insurance_demo(train_loader: DataLoader, test_loader: DataLoader, in_d
             print(f"Epoch {epoch:02d} | Train RMSE={eval_rmse(train_loader):.4f} | Test RMSE={eval_rmse(test_loader):.4f}")
 
 
+# === SNIPPET: main_run | Hàm main: chạy từng bước và in kết quả ===
 def main() -> None:
     set_seed(SEED)
     inspect_tensors_and_bridge()

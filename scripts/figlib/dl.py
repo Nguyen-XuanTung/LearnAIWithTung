@@ -234,3 +234,70 @@ def dl01_digit_fig() -> None:
             s.set_visible(True)
             s.set_color(MUTED)
     save(fig, G, "dl-when-digit", test_index=i, label=int(y_te[i]), size=[8, 8])
+
+
+# ---------------------------------------------------------------- dl-08 training curve of InsuranceMLP
+
+def _dl08_curve() -> dict:
+    """Replay train_insurance_demo epoch by epoch with the same seed and the same RNG draws.
+
+    The example evaluates through both DataLoaders at epochs 1, 10, 20 and 30, and creating any DataLoader
+    iterator draws a base seed from torch's global RNG, shuffled or not. The replay makes the same passes at
+    the same epochs, so the batch order, and every printed RMSE, stays identical; the curve's points come
+    from the full tensors, which draws nothing.
+    """
+    import torch
+    from torch import nn
+
+    from . import example
+
+    ns = example("deep-learning", "dl-08")
+    out = recorded_stdout("dl-08")
+    train_loader, test_loader, in_dim = ns["prepare_insurance_dataloaders"](batch_size=32)
+    torch.manual_seed(42)
+    model = ns["InsuranceMLP"](in_dim=in_dim, hidden_dim=32)
+    loss_fn = nn.MSELoss()
+    opt = torch.optim.AdamW(model.parameters(), lr=0.02, weight_decay=1e-3)
+
+    def rmse(loader) -> float:
+        model.eval()
+        sq, n = 0.0, 0
+        with torch.no_grad():
+            for bx, by in loader:
+                sq += float(torch.sum((model(bx) - by) ** 2).item())
+                n += bx.size(0)
+        return math.sqrt(sq / n)
+
+    train_curve, test_curve = [], []
+    for epoch in range(1, 31):
+        model.train()
+        for bx, by in train_loader:
+            opt.zero_grad(set_to_none=True)
+            loss_fn(model(bx), by).backward()
+            opt.step()
+        if epoch in (1, 10, 20, 30):
+            printed = f"Epoch {epoch:02d} | Train RMSE={rmse(train_loader):.4f} | Test RMSE={rmse(test_loader):.4f}"
+            assert printed in out, printed
+        model.eval()
+        with torch.no_grad():
+            for ds, curve in ((train_loader.dataset, train_curve), (test_loader.dataset, test_curve)):
+                curve.append(math.sqrt(float(torch.mean((model(ds.X) - ds.y) ** 2).item())))
+    return {"train": train_curve, "test": test_curve}
+
+
+@figure(G)
+def dl08_curve_fig() -> None:
+    """Train and test RMSE of InsuranceMLP after each of 30 epochs."""
+    c = _dl08_curve()
+    ep = np.arange(1, 31)
+    fig, ax = new(3.9, 2.8)
+    ax.plot(ep, c["train"], color=BLUE, marker="o", ms=3.5, lw=1.6, label="tập huấn luyện")
+    ax.plot(ep, c["test"], color=ORANGE, marker="s", ms=3.5, lw=1.6, label="tập kiểm tra")
+    ax.set_xlabel("epoch")
+    ax.set_ylabel("RMSE, triệu đồng")
+    ax.set_xlim(0, 31)
+    ax.set_ylim(0, 13)
+    ax.legend(loc="upper right", fontsize=9, frameon=False)
+    best = int(np.argmin(c["test"]))
+    save(fig, G, "dl-train-curve", train=[round(v, 4) for v in c["train"]], test=[round(v, 4) for v in c["test"]],
+         best_test_epoch=best + 1, best_test=round(c["test"][best], 4))
