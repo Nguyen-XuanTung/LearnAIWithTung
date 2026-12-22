@@ -10,7 +10,14 @@ Chụp ảnh bảng điểm, gửi cho trợ lý và hỏi "điểm trung bình 
 
 Cách phổ biến là cắt ảnh thành các ô vuông nhỏ (patch), biến mỗi ô thành một vector giống như embedding của một token chữ, rồi đưa chuỗi vector đó vào Transformer cùng với chữ. Với mô hình, một ô ảnh là "một token" như mọi token khác.
 
-Tính tay theo cách của Vision Transformer (Dosovitskiy và cộng sự, 2021): ảnh $224 \times 224$ điểm ảnh, cắt ô $16 \times 16$. Mỗi chiều có $224 / 16 = 14$ ô, tổng $14 \times 14 = 196$ ô. Ảnh lớn hơn thì nhiều ô hơn, tức nhiều token hơn, tốn chỗ trong [Context window](/#/lesson/llm-09) và tốn tiền hơn. Mỗi mô hình có cách cắt và thu nhỏ ảnh riêng, nên số token thật của một ảnh tùy mô hình.
+Tính tay theo cách của Vision Transformer (Dosovitskiy và cộng sự, 2021): ảnh $224 \times 224$ điểm ảnh, cắt ô $16 \times 16$. Mỗi chiều có $224 / 16 = 14$ ô, tổng $14 \times 14 = 196$ ô. Ảnh lớn hơn thì nhiều ô hơn, tức nhiều token hơn, tốn chỗ trong [Context window](/#/lesson/llm-09) và tốn tiền hơn. Vì vậy ảnh thường được thu nhỏ trước khi cắt ô. Hình dưới làm đúng việc đó với một bảng điểm tự vẽ, mã sinh viên và điểm đều là số bịa:
+
+```figure
+/images/fig/llm/patches.png | Cùng một góc bảng điểm ở ảnh gốc và sau khi thu về 224 × 224 rồi cắt lưới 16 × 16
+caption: Ảnh 672 × 672 thu về 224 × 224 bằng nội suy bậc ba, mỗi chiều chia 3. Chữ cao khoảng 12 điểm ảnh còn khoảng 4, nằm gọn trong một ô, và các số đã khó đọc. Ảnh vẽ bằng chương trình, không phải ảnh chụp.
+```
+
+Một ô ở ảnh đã thu nhỏ ứng với $48 \times 48$ điểm ảnh của ảnh gốc. Con số 7,5 rộng 25 điểm ảnh ở ảnh gốc, sau khi thu nhỏ chỉ còn khoảng 8, chừng nửa ô. Mỗi mô hình có cách cắt và thu nhỏ ảnh riêng, nên số token thật của một ảnh, và mức mất chi tiết, tùy mô hình.
 
 ## Học nối ảnh với chữ
 
@@ -42,6 +49,11 @@ Như mọi khi, cần tách mô hình khỏi sản phẩm:
 
 > [!solution] Lời giải
 > Tách hai việc. Nhờ mô hình chép bảng thành dữ liệu có cấu trúc, như CSV, rồi tự đối chiếu vài dòng với ảnh. Sau đó tính trung bình bằng code hoặc bảng tính, không nhờ mô hình tính nhẩm 30 con số.
+
+**3.** Nếu không thu nhỏ mà cắt thẳng ảnh gốc $672 \times 672$ thành ô $16 \times 16$ thì được bao nhiêu ô? Đổi lại được gì và mất gì?
+
+> [!solution] Lời giải
+> $672 / 16 = 42$ ô mỗi chiều, tổng $42^2 = 1.764$ ô, gấp 9 lần 196. Chữ nhỏ giữ được nét, nhưng ảnh chiếm gấp 9 lần số token, tốn chỗ trong cửa sổ ngữ cảnh và tốn tiền hơn tương ứng.
 
 > [!sources]
 > - Dosovitskiy và cộng sự, [An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale](https://arxiv.org/abs/2010.11929), ICLR 2021.

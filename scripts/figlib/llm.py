@@ -467,3 +467,57 @@ def aime_compute_fig() -> None:
     ax.tick_params(axis="y", length=0)
     save(fig, G, "aime-compute", reported={r[0].replace("\n", " "): r[1] for r in rows},
          source="OpenAI, Learning to reason with LLMs, 12/9/2024; not measured here")
+
+
+def score_sheet(size: int = 672) -> "Image.Image":
+    """A self-made score table (made-up student codes and scores), drawn as a grayscale picture."""
+    from matplotlib import font_manager
+    from PIL import Image, ImageDraw, ImageFont
+
+    font_path = font_manager.findfont(font_manager.FontProperties(family="DejaVu Sans"))
+    head = ImageFont.truetype(font_path, 22)
+    body = ImageFont.truetype(font_path, 16)
+    im = Image.new("L", (size, size), 255)
+    d = ImageDraw.Draw(im)
+    d.text((40, 36), "Bảng điểm lớp mẫu", font=head, fill=0)
+    rows = [("Mã SV", "Giữa kỳ", "Cuối kỳ"), ("SV01", "7,5", "8,0"), ("SV02", "6,0", "5,5"), ("SV03", "9,0", "8,5"),
+            ("SV04", "4,5", "6,0"), ("SV05", "8,0", "7,5"), ("SV06", "5,5", "3,5"), ("SV07", "7,0", "9,0")]
+    for r, row in enumerate(rows):
+        y = 100 + r * 40
+        for c, cell in enumerate(row):
+            d.text((40 + c * 120, y), cell, font=body, fill=0)
+        d.line((36, y + 30, size - 36, y + 30), fill=170, width=1)
+    return im
+
+
+@figure(G)
+def patches_fig() -> None:
+    """A score table at 672 x 672, then shrunk to 224 x 224 and cut into 16 x 16 patches, as ViT does (llm-12)."""
+    from PIL import Image
+
+    big = score_sheet(672)
+    small = big.resize((224, 224), Image.BICUBIC)
+    # The same corner of both pictures, aligned to the patch grid: 384 x 240 of the original is 128 x 80 after shrinking.
+    x0, y0, w, h = 0, 96, 384, 240
+    crop_big = np.asarray(big)[y0 : y0 + h, x0 : x0 + w]
+    crop_small = np.asarray(small)[y0 // 3 : (y0 + h) // 3, x0 // 3 : (x0 + w) // 3]
+    fig, axes = new(3.2, 4.3, nrows=2)
+    axes[0].imshow(crop_big, cmap="gray", vmin=0, vmax=255, interpolation="antialiased")
+    axes[0].set_title("Gốc 672 × 672", loc="left", fontsize=10)
+    axes[1].imshow(crop_small, cmap="gray", vmin=0, vmax=255, interpolation="nearest")
+    for k in range(0, crop_small.shape[1] + 1, 16):
+        axes[1].axvline(k - 0.5, color=BLUE, lw=0.6)
+    for k in range(0, crop_small.shape[0] + 1, 16):
+        axes[1].axhline(k - 0.5, color=BLUE, lw=0.6)
+    axes[1].set_title("Thu về 224 × 224, lưới ô 16 × 16", loc="left", fontsize=10)
+    for ax in axes:
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+    fig.subplots_adjust(hspace=0.18)
+    n = (224 // 16) ** 2
+    assert n == 196
+    save(fig, G, "patches", source="self-made table drawn with PIL, DejaVu Sans; made-up codes and scores",
+         original=[672, 672], resized=[224, 224], resample="bicubic", patch=16, patches=n,
+         crop_original=[x0, y0, w, h], crop_patches=[w // 48, h // 48])
