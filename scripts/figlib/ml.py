@@ -559,3 +559,169 @@ def nb_gauss_fig() -> None:
     save(fig, G, "nb-gauss", x0=x0, density={k: round(v, 4) for k, v in dens.items()},
          train_counts={"benign": int((y_tr == 1).sum()), "malignant": int((y_tr == 0).sum())},
          means={"benign": round(float(clf.theta_[1, j]), 3), "malignant": round(float(clf.theta_[0, j]), 3)})
+
+
+# ---------------------------------------------------------------- ml-10 decision tree
+
+def _tree_box(ax, x, y, text, face, w=0.21, h=0.17, size=10.5):
+    from matplotlib.patches import FancyBboxPatch
+
+    ax.add_patch(FancyBboxPatch((x - w / 2, y - h / 2), w, h, boxstyle="round,pad=0.008,rounding_size=0.02",
+                                fc=face, ec="none"))
+    ax.text(x, y, text, ha="center", va="center", fontsize=size, color=INK, linespacing=1.25)
+
+
+@figure(G)
+def tree_top_fig() -> None:
+    """Top two levels of the ml-10 tree (min_samples_leaf=10), with customer counts per node from the training split."""
+    from sklearn.tree import DecisionTreeClassifier
+
+    ns = example("ml-fundamentals", "ml-10")
+    _, X_train, _, y_train, _ = ns["load_and_split_churn"]()
+    pipe = ns["build_tree_pipeline"](DecisionTreeClassifier(max_depth=2, min_samples_leaf=10, random_state=ns["SEED"])).fit(X_train, y_train)
+    tree = pipe.named_steps["model"].tree_
+    names = list(pipe.named_steps["prep"].get_feature_names_out())
+    root, left, right = 0, tree.children_left[0], tree.children_right[0]
+    splits = {n: (names[tree.feature[n]], round(float(tree.threshold[n]), 2)) for n in (root, left, right)}
+    assert splits[root] == ("cat__contract_type_Month-to-month", 0.5), splits
+    assert splits[left] == ("num__tenure_months", 7.5) and splits[right] == ("num__tenure_months", 54.5), splits
+    leaf_of = pipe.named_steps["model"].apply(pipe.named_steps["prep"].transform(X_train))
+    path = pipe.named_steps["model"].decision_path(pipe.named_steps["prep"].transform(X_train))
+    y = y_train.to_numpy()
+
+    def stats(node):
+        rows = path[:, node].toarray().ravel().astype(bool)
+        return int(rows.sum()), int(y[rows].sum())
+
+    fig, ax = new(4.0, 3.0)  # narrow on purpose: phones scale the image down less, so the box text stays readable
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+    pos = {root: (0.5, 0.86), left: (0.25, 0.54), right: (0.75, 0.54)}
+    leaves = {tree.children_left[left]: (0.125, 0.16), tree.children_right[left]: (0.375, 0.16),
+              tree.children_left[right]: (0.625, 0.16), tree.children_right[right]: (0.875, 0.16)}
+    questions = {root: "Hợp đồng dài hạn?", left: "Dùng ≤ 7 tháng?", right: "Dùng ≤ 54 tháng?"}
+    meta = {}
+    for node, (x, y0) in {**pos, **leaves}.items():
+        n, churn = stats(node)
+        meta[int(node)] = [n, churn]
+        rate = pct(churn / n, 0)
+        if node in pos:
+            _tree_box(ax, x, y0, f"{questions[node]}\n{n} khách, {rate} rời", "#eeeae3", w=0.46 if node == root else 0.43, h=0.17)
+        else:
+            face = ORANGE_TINT if churn / n > 0.5 else BLUE_TINT
+            _tree_box(ax, x, y0, f"{n} khách\n{rate} rời", face, w=0.225, h=0.18, size=10)
+    for parent, kids in ((root, (left, right)), (left, (tree.children_left[left], tree.children_right[left])),
+                         (right, (tree.children_left[right], tree.children_right[right]))):
+        px, py = pos[parent]
+        for kid, word in zip(kids, ("có", "không")):
+            kx, ky = {**pos, **leaves}[kid]
+            ax.plot([px, kx], [py - 0.08, ky + 0.09], color=MUTED, lw=1.2, zorder=0)
+            ax.text((px + kx) / 2 + (-0.03 if kx < px else 0.03), (py + ky) / 2 + 0.01, word, ha="right" if kx < px else "left",
+                    fontsize=10.5, color=MUTED)
+    assert len(set(leaf_of)) == 4
+    save(fig, G, "tree-top", nodes=meta, splits={int(k): v for k, v in splits.items()})
+
+
+@figure(G)
+def tree_depth_fig() -> None:
+    """Train and test accuracy of the ml-10 tree for max_depth 1 to 20, checked against the example's table."""
+    from sklearn.metrics import accuracy_score
+    from sklearn.tree import DecisionTreeClassifier
+
+    ns = example("ml-fundamentals", "ml-10")
+    _, X_train, X_test, y_train, y_test = ns["load_and_split_churn"]()
+    out = recorded_stdout("ml-fundamentals", "ml-10")
+    depths = list(range(1, 21))
+    tr, te = [], []
+    for d in depths:
+        pipe = ns["build_tree_pipeline"](DecisionTreeClassifier(max_depth=d, random_state=ns["SEED"])).fit(X_train, y_train)
+        tr.append(float(accuracy_score(y_train, pipe.predict(X_train))))
+        te.append(float(accuracy_score(y_test, pipe.predict(X_test))))
+    line3 = next(l for l in out.splitlines() if l.strip().startswith("max_depth=3 "))
+    assert f"{tr[2]:.4f}    {te[2]:.4f}" in line3, line3
+    line_free = next(l for l in out.splitlines() if "Unconstrained" in l)
+    assert f"{tr[-1]:.4f}    {te[-1]:.4f}" in line_free and " 20 " in line_free, line_free
+    fig, ax = new(4.6, 2.7)
+    ax.plot(depths, tr, color=BLUE, marker="o", ms=4, lw=2, label="trên dữ liệu đã học")
+    ax.plot(depths, te, color=ORANGE, marker="s", ms=4, lw=2, label="trên 160 khách mới")
+    ax.set_xticks([1, 3, 5, 10, 15, 20])
+    ax.set_ylim(0.7, 1.02)
+    ax.set_yticks([0.7, 0.8, 0.9, 1.0], ["70%", "80%", "90%", "100%"])
+    ax.set_xlabel("độ sâu tối đa (max_depth)")
+    ax.set_ylabel("đoán đúng")
+    ax.legend(loc="center right", bbox_to_anchor=(1.0, 0.5), fontsize=10.5, frameon=False)
+    save(fig, G, "tree-depth", train=[round(v, 4) for v in tr], test=[round(v, 4) for v in te])
+
+
+# ---------------------------------------------------------------- ml-11 random forest
+
+def _curved_arrays(n: int, seed: int):
+    pts = curved_dataset(n, seed)
+    X = np.array([[x, y] for x, y, _ in pts])
+    y = np.array([1 if lab == "A" else 0 for _, _, lab in pts])
+    return X, y
+
+
+def _forest():
+    from sklearn.ensemble import RandomForestClassifier
+
+    X, y = _curved_arrays(60, 3)
+    Xt, yt = _curved_arrays(200, 99)
+    rf = RandomForestClassifier(n_estimators=200, random_state=0).fit(X, y)
+    return X, y, Xt, yt, rf
+
+
+def _regions(ax, predict, X, y, title):
+    from matplotlib.colors import ListedColormap
+
+    xs = np.linspace(0, 10, 160)
+    gx, gy = np.meshgrid(xs, xs)
+    grid = predict(np.c_[gx.ravel(), gy.ravel()]).reshape(gx.shape)
+    ax.imshow(grid, origin="lower", extent=(0, 10, 0, 10), cmap=ListedColormap([ORANGE_TINT, BLUE_TINT]), interpolation="nearest")
+    cx = np.linspace(0, 10, 200)
+    ax.plot(cx, 5 + 2.2 * np.sin(cx / 1.6), color=MUTED, lw=1.1, ls="--")
+    ax.scatter(X[y == 1, 0], X[y == 1, 1], s=16, color=BLUE, edgecolor="white", linewidth=0.5, zorder=3)
+    ax.scatter(X[y == 0, 0], X[y == 0, 1], s=16, marker="s", color=ORANGE, edgecolor="white", linewidth=0.5, zorder=3)
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 10)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_title(title, fontsize=11, loc="left")
+
+
+@figure(G)
+def rf_trees_fig() -> None:
+    """Three trees of one random forest and the vote of all 200, on the KNN lesson's seeded data."""
+    X, y, Xt, yt, rf = _forest()
+    fig, axes = new(4.6, 4.75, nrows=2, ncols=2)
+    meta = {}
+    for ax, k in zip(axes.ravel()[:3], range(3)):
+        tree = rf.estimators_[k]
+        acc = float(np.mean(tree.predict(Xt) == yt))
+        meta[f"tree{k + 1}"] = round(acc, 3)
+        _regions(ax, lambda Z, t=tree: t.predict(Z).astype(int), X, y, f"Cây {k + 1}: đúng {pct(acc, 0)}")
+    acc = float(rf.score(Xt, yt))
+    meta["forest"] = round(acc, 3)
+    _regions(axes[1, 1], lambda Z: rf.predict(Z), X, y, f"Cả 200 cây: đúng {pct(acc, 0)}")
+    fig.subplots_adjust(wspace=0.08, hspace=0.18)
+    save(fig, G, "rf-trees", **meta, data="curvedDataset(60, 3) để học, curvedDataset(200, 99) để đo, RandomForestClassifier(200, random_state=0)")
+
+
+@figure(G)
+def rf_ntrees_fig() -> None:
+    """Accuracy on 200 new points when the forest votes with its first m trees."""
+    X, y, Xt, yt, rf = _forest()
+    ms = np.arange(1, 201)
+    probs = np.cumsum([t.predict_proba(Xt)[:, 1] for t in rf.estimators_], axis=0) / ms[:, None]
+    acc = ((probs > 0.5).astype(int) == yt).mean(axis=1)
+    assert abs(acc[-1] - rf.score(Xt, yt)) < 1e-12
+    fig, ax = new(4.6, 2.5)
+    ax.plot(ms, acc, color=BLUE, lw=2)
+    ax.set_xscale("log")
+    ax.set_xticks([1, 3, 10, 30, 100, 200], ["1", "3", "10", "30", "100", "200"])
+    ax.set_ylim(0.7, 0.95)
+    ax.set_yticks([0.7, 0.8, 0.9], ["70%", "80%", "90%"])
+    ax.set_xlabel("số cây cùng bỏ phiếu")
+    ax.set_ylabel("đúng trên 200 điểm mới")
+    save(fig, G, "rf-ntrees", acc_1=round(float(acc[0]), 3), acc_10=round(float(acc[9]), 3), acc_200=round(float(acc[-1]), 3))

@@ -41,7 +41,7 @@ const PLAYGROUND_GUIDES: Record<string, { title: string; observe: string }> = {
   },
   'bagging-variance': {
     title: 'Bagging giảm phương sai nhờ lấy trung bình nhiều cây',
-    observe: 'Tăng số lượng cây ước lượng B để thấy đường dự đoán tổ hợp mượt hơn hẳn từng cây đơn lẻ.',
+    observe: 'Tăng số cây B: phương sai giảm nhưng không xuống dưới rho nhân sigma bình phương. Chỉ giảm tương quan rho mới hạ được mức sàn đó.',
   },
   'svm-margin-kernel': {
     title: 'Lề cực đại SVM và Kernel RBF',

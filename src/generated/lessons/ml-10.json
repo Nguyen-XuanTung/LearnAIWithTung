@@ -27,71 +27,46 @@
     "matplotlib"
   ],
   "objectives": [
-    "Hiểu cách cây chia không gian đặc trưng theo ngưỡng song song trục và không cần scale.",
-    "Khống chế overfitting cây đơn lẻ bằng max_depth, min_samples_leaf và ccp_alpha.",
-    "Đọc luật quyết định trực tiếp từ plot_tree và feature_importances_."
+    "Đọc một cây quyết định để đoán cho khách mới và tính tay Gini của một lần chia.",
+    "Giải thích vì sao cây không giới hạn học thuộc và chặn bằng max_depth, min_samples_leaf, ccp_alpha.",
+    "Biết cây không cần chuẩn hóa nhưng một cây đơn lẻ rất nhạy với dữ liệu."
   ],
   "playground": "decision-tree-split",
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nTrong nhiều quy trình vận hành thực tế như chăm sóc khách hàng viễn thông (`telecom_churn.csv`), đội ngũ kinh doanh không chỉ cần mô hình dự đoán ai sắp rời bỏ, mà còn muốn hiểu **những điều kiện `if-else` cụ thể nào** dẫn đến rủi ro cao (ví dụ: hợp đồng theo tháng kèm số vé hỗ trợ lớn và thâm niên thấp). **Cây quyết định (`DecisionTreeClassifier`)** học trực tiếp các luật rẽ nhánh dễ đọc ngay trên thang đo gốc mà **không cần `StandardScaler`**. Ngược lại, nếu để cây tự do mọc sâu không giới hạn, nó sẽ chia nhỏ tới từng mẫu nhiễu và đạt `100%` trên tập Train nhưng sụp đổ hoàn toàn trên tập Test, đòi hỏi kỹ thuật tiền cắt tỉa và hậu cắt tỉa (`ccp_alpha`).\n\n## Lý thuyết đủ dùng\n\nThuật toán cây quyết định **CART** chia đệ quy không gian đầu vào thành các vùng hình chữ nhật song song trục tọa độ bằng phép kiểm tra đơn giản dạng `x_j <= t`. Tại mỗi nút, cây chọn đặc trưng $j$ và ngưỡng $t$ sao cho **độ bất thuần (Impurity)** của hai nhánh con giảm nhiều nhất. Với bài toán phân loại nhị phân có tỷ lệ lớp dương $p$, hai thước đo độ bất thuần phổ biến là **Gini** (mặc định của `scikit-learn`) và **Entropy**:\n\n$$\n\\text{Gini}(p) = 2p(1 - p), \\qquad \\text{Entropy}(p) = -p \\log_2 p - (1 - p) \\log_2 (1 - p)\n$$\n\n![Sơ đồ phân hoạch không gian và cấu trúc cây quyết định CART](/diagrams/ml-10.svg)\n\n**Quan sát hình:** Nửa trái biểu diễn không gian 2D bị chia thành các hình chữ nhật vuông góc bằng các đường thẳng song song trục (`x1 <= 6.5` và `x2 <= 8.0`). Nửa phải vẽ cấu trúc cây nhị phân tương ứng từ gốc xuống từng lá thuần khiết (`G = 0.000`).\n\n**Hai tính chất thực hành quan trọng của cây:**\n1. **Bất biến với phép co giãn đơn vị đo (không cần `StandardScaler`):** Vì chỉ so sánh thứ tự `x_j <= t` trên từng cột đơn lẻ, nhân cột `monthly_fee` với `1000` giữ nguyên kết quả dự đoán **100%**. Tuy nhiên, với `scikit-learn`, các cột chữ (`contract_type`, `payment_method`) vẫn bắt buộc phải qua `OneHotEncoder` hoặc `OrdinalEncoder`.\n2. **Hai cách chống overfitting cho cây:**\n   - **Tiền cắt tỉa (Pre-pruning):** Khống chế ngay trong lúc mọc cây bằng `max_depth` (độ sâu tối đa, ví dụ 3 đến 6) và `min_samples_leaf` (số mẫu tối thiểu ở mỗi lá, ví dụ 10).\n   - **Hậu cắt tỉa (Cost-Complexity Pruning, `ccp_alpha`):** Cho cây mọc đầy rồi cắt dần các nhánh yếu theo chi phí $R_\\alpha(T) = R(T) + \\alpha \\lvert T \\rvert$, chọn `ccp_alpha` bằng Cross-Validation trên tập Train.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Dữ liệu bảng có biến hỗn hợp, quan hệ phi tuyến theo ngưỡng, cần xuất luật `if-else` minh bạch cho nghiệp vụ, hoặc làm đơn vị cơ sở để hiểu `RandomForest` (`ml-11`) và `GradientBoosting` (`ml-13`).\n- **Không nên dùng:** Một cây đơn lẻ khi ưu tiên độ chính xác tối đa (phương sai cây đơn rất cao: đổi vài mẫu Train dễ đổi cả gốc cây), hoặc dùng `DecisionTreeRegressor` để ngoại suy vượt quá dải min-max của `y_train` (vì mọi lá chỉ trả về hằng số trung bình).\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/tree.html)) | Tiền xử lý không cần scaler, huấn luyện cây, dò `ccp_alpha`, xuất luật và vẽ cây | `DecisionTreeClassifier`, `cost_complexity_pruning_path`, `export_text`, `plot_tree`, `SimpleImputer`, `OneHotEncoder` | `X` `(n, d)` đã mã hóa số -> nhãn `(n,)`, luật văn bản, ảnh cây | Để `max_depth=None` gây overfitting nặng; quên `OneHotEncoder` cho cột chuỗi; chọn `ccp_alpha` trực tiếp trên `X_test` | `RandomForestClassifier`, `GradientBoostingClassifier` |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc CSV viễn thông, kiểm tra bất biến thang đo và bảng tầm quan trọng | `pd.read_csv`, `DataFrame` | CSV/URL -> `DataFrame` `(800, 8)` | Quên bỏ cột `churn` hoặc quên điền thiếu `usage_gb` | `Polars` |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ trực quan hóa cây quyết định qua `plot_tree` | `plt.subplots`, `plot_tree` | Cây đã fit và tên đặc trưng -> sơ đồ nút | Không giới hạn `max_depth` khi vẽ làm chữ bị chồng chéo | `graphviz` / `dtreeviz` |\n\n## Workflow thực tế\n\nQuy trình huấn luyện và kiểm soát cây quyết định chuẩn gồm 6 bước:\n\n1. **Tách `train_test_split(..., stratify=y)`:** Chia 80/20 ngay trên dữ liệu gốc.\n2. **Dựng `ColumnTransformer` gọn cho cây:** Nhánh số chỉ cần `SimpleImputer(strategy=\"median\")` (bỏ `StandardScaler` vì không cần thiết); nhánh phân loại dùng `SimpleImputer(strategy=\"most_frequent\")` + `OneHotEncoder(handle_unknown=\"ignore\")`.\n3. **Đo baseline cây tự do vs cây tiền cắt tỉa (`max_depth`, `min_samples_leaf`):** So sánh `get_depth()`, `get_n_leaves()`, `Train Acc` và `Test ROC-AUC` để thấy rõ khoảng cách overfitting.\n4. **Dò hậu cắt tỉa `ccp_alpha` bằng 5-fold `StratifiedKFold` trên `X_train`:** Lấy chuỗi ngưỡng từ `cost_complexity_pruning_path` rồi chấm điểm CV trên Train để chọn `ccp_alpha` tối ưu.\n5. **Xuất luật quyết định và đọc tầm quan trọng:** Gọi `export_text(tree_model, feature_names=...)` và `plot_tree(..., filled=True, max_depth=2)` để kiểm chứng logic nghiệp vụ.\n6. **Chuyển tiếp sang Ensemble nếu cần hiệu năng cao hơn:** Dùng cây đã kiểm soát làm mốc trước khi nâng lên `RandomForest` (`ml-11`).\n\n## Tổng kết nhanh\n\n- **Cách hoạt động:** Chia không gian song song các trục tọa độ (`x_j <= t`) để tối thiểu hóa Gini hoặc Entropy.\n- **Không cần `StandardScaler`:** Cây bất biến với phép co giãn đơn điệu trên từng cột số, nhưng `scikit-learn` vẫn đòi hỏi `OneHotEncoder` cho cột chuỗi.\n- **Cây đơn rất dễ Overfit:** Cây mọc tự do đạt `100%` trên tập Train nhưng giảm mạnh `Test ROC-AUC`.\n- **Hai hướng cắt tỉa:** Tiền cắt tỉa (`max_depth`, `min_samples_leaf`) và hậu cắt tỉa (`ccp_alpha` chọn qua Cross-Validation trên Train).\n- **Khả năng diễn giải cao:** Dễ dàng đọc luật kinh doanh từ `export_text` và `plot_tree`.\n- **Bước tiếp theo:** Học `ml-11` (Random Forest, Bagging & Extra Trees) để gộp hàng trăm cây nhằm triệt tiêu phương sai của cây đơn lẻ.\n\n## Giải thích code mẫu theo khối\n\nFile [ml-10.py](file:///examples/ml-fundamentals/ml-10.py) minh họa trọn vẹn cách chế ngự overfitting và đọc luật từ cây trên `telecom_churn.csv`:\n\n1. **Khối tiền xử lý cho cây (`load_and_split_churn`, `build_tree_pipeline`):** Tách tập trước rồi đóng gói `SimpleImputer` và `OneHotEncoder` (cố ý không dùng `StandardScaler` để giữ đúng đơn vị gốc như `tenure_months <= 7.50` khi đọc luật).\n2. **Khối tiền cắt tỉa (`compare_pre_pruning`):** Thử đồng thời cây tự do `depth=None`, `max_depth=3`, `max_depth=4/6` kèm `min_samples_leaf=10` và tiêu chí `entropy`, in đủ độ sâu, số lá, Train Accuracy và Test ROC-AUC.\n3. **Khối hậu cắt tỉa `ccp_alpha` (`run_cost_complexity_pruning`):** Gọi `cost_complexity_pruning_path` trên dữ liệu đã qua bộ tiền xử lý Train, lấy 12 mốc `ccp_alpha` đại diện rồi chạy 5-fold `StratifiedKFold` trên `X_train` để chọn `alpha` tối ưu.\n4. **Khối xuất luật và chứng minh bất biến (`inspect_rules_and_scale_invariance`):** Gọi `export_text`, xem top 5 MDI `feature_importances_`, vẽ `plot_tree`, đồng thời nhân cột `monthly_fee * 1000` để kiểm chứng dự đoán khớp 100%.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/ml-fundamentals/ml-10.py` trên `telecom_churn.csv` `(800, 8)` (`640` train, `160` test):\n\n1. **Hậu quả để cây mọc tự do vs hiệu quả tiền cắt tỉa:**\n   - `Unconstrained (depth=None)`: cây mọc tới `depth = 20`, `121` lá, đạt `Train Acc = 1.0000` nhưng `Test Acc = 0.7500` và `Test ROC-AUC` rớt xuống **`0.6925`**.\n   - `max_depth = 3` (`8` lá): giảm `Train Acc` xuống `0.7922` nhưng đẩy `Test Acc = 0.7937` và `Test ROC-AUC = 0.7979`.\n   - `max_depth = 4, min_samples_leaf = 10` (`13` lá): `Train Acc = 0.7969`, `Test ROC-AUC = 0.8154`.\n   - `max_depth = 6, min_samples_leaf = 10` (`29` lá): `Train Acc = 0.8172`, đạt **`Test Acc = 0.8000`** và **`Test ROC-AUC = 0.8414`** (cao hơn `+0.1489` điểm so với cây mọc tự do!).\n2. **Kết quả hậu cắt tỉa `ccp_alpha` qua 5-fold CV:**\n   - Từ `alpha = 0.0` (`121` lá, `CV ROC-AUC = 0.6227`), khi tăng dần lên **`ccp_alpha = 0.00544`**, cây rút gọn chỉ còn **`7` lá** nhưng `CV ROC-AUC` vọt lên đỉnh `0.7525`, đạt `Test Acc = 0.7875` và `Test ROC-AUC = 0.7774`.\n   - Nếu tiếp tục tăng lên `alpha = 0.02134` (`2` lá), cây bị cắt quá tay khiến `Test Acc` tụt về `0.7375` (underfit).\n3. **Luật quyết định và bất biến thang đo:**\n   - Nút gốc tách ngay tại `cat__contract_type_Month-to-month <= 0.50`: nhóm không ký hợp đồng theo tháng (`<= 0.50`) ở 3 tầng đầu hầu hết ở lại (`class: 0`); nhóm có hợp đồng theo tháng (`> 0.50`) kết hợp `tenure_months <= 15.50` hoặc `support_tickets > 1.50` bị phân loại rời bỏ (`class: 1`).\n   - Top 3 đặc trưng MDI của cây `max_depth=4`: `cat__contract_type_Month-to-month` (`0.4525`), `num__tenure_months` (`0.2838`), `num__support_tickets` (`0.1672`).\n   - Phép thử nhân `monthly_fee * 1000` trả về **`True`**: dự đoán trên tập Test giống hệt 100%.\n\n## AI Coding Practice\n\nPrompt giao cho AI xây dựng cây quyết định có kiểm soát overfitting và xuất luật nghiệp vụ:\n\n```text\nTôi có file datasets/telecom_churn.csv (7 cột đầu vào, cột usage_gb bị thiếu, 2 cột chuỗi contract_type và payment_method, nhãn churn).\nHãy viết script Python dùng scikit-learn:\n1. Tách train_test_split 80/20 (stratify=y, random_state=42).\n2. Dựng ColumnTransformer KHÔNG dùng StandardScaler: SimpleImputer(median) cho cột số, SimpleImputer(most_frequent) + OneHotEncoder(handle_unknown=\"ignore\") cho cột chuỗi.\n3. So sánh cây mọc tự do (max_depth=None) với cây tiền cắt tỉa (max_depth=4, min_samples_leaf=10) về depth, n_leaves, Train Accuracy, Test Accuracy và Test ROC-AUC.\n4. Dùng StratifiedKFold 5-fold CV trên X_train để chọn ccp_alpha tối ưu và in luật cây bằng export_text().\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Có ép `max_depth` / `min_samples_leaf` hoặc dùng `ccp_alpha` chọn qua CV thay vì để cây mặc định mọc tự do không?\n- [ ] `ccp_alpha` có được chọn trên `X_train` qua Cross-Validation thay vì chọn trên `X_test` không?\n- [ ] Nhánh `ColumnTransformer` có xử lý `OneHotEncoder` cho cột phân loại và điền missing trước khi fit cây không?\n- [ ] Khi chạy `export_text`, AI có truyền đúng `feature_names` lấy từ `get_feature_names_out()` thay vì để nhãn `feature_0, feature_1` khó đọc không?",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTrên bài toán nhị phân có tỷ lệ lớp dương $p \\in [0, 1]$, cả $G(p) = 2p(1 - p)$ và $H(p) = -p\\log_2 p - (1 - p)\\log_2(1 - p)$ đều là hàm lõm chặt đạt đỉnh tại $p = 0.5$ và bằng $0$ ở các nút thuần khiết. Nhờ có hình dạng gần tương đồng, tiêu chí Gini và Entropy thường sinh cây tương đương, trong đó Gini nhanh hơn vì không cần tính logarit.\n\nBài toán tìm cây nhị phân tối ưu toàn cục nhỏ nhất khớp dữ liệu là NP-hard, vì vậy CART dùng chiến lược tham lam từ trên xuống kết hợp **hậu cắt tỉa Cost-Complexity Pruning**:\n\n$$\nR_\\alpha(T) = \\sum_{v \\in \\text{lá}(T)} \\frac{n_v}{n} I(v) + \\alpha \\lvert T \\rvert\n$$\n\nVới mỗi nút trong $v$ và cây con $T_v$ bên dưới nó có $\\lvert T_v \\rvert$ lá, chi phí hiệu dụng $\\alpha_{\\text{eff}}(v)$ đánh dấu ngưỡng tại đó việc cắt gọn toàn bộ nhánh $T_v$ thành một lá $v$ cân bằng đúng với hình phạt tăng kích thước cây:\n\n$$\n\\alpha_{\\text{eff}}(v) = \\frac{R(v) - R(T_v)}{\\lvert T_v \\rvert - 1}\n$$\n\nKhi tăng dần `ccp_alpha` từ 0, hàm `cost_complexity_pruning_path` thu hẹp cây theo chuỗi lồng nhau bằng cách cắt lần lượt các nhánh yếu nhất có $\\alpha_{\\text{eff}}(v) \\le \\alpha$.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *1.10 Decision Trees* (`DecisionTreeClassifier`, `cost_complexity_pruning_path`, `plot_tree`), https://scikit-learn.org/stable/modules/tree.html.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 8 (Tree-Based Methods), https://www.statlearning.com/.\n- pandas Developers (`pandas-docs`), *DataFrame API Reference*, https://pandas.pydata.org/docs/.",
+  "lede": "Cây quyết định học một chuỗi câu hỏi có hoặc không, mỗi câu chọn sao cho các nhóm con sạch hơn. Để mọc tự do thì nó học thuộc; chặn độ sâu là đoán tốt hơn.",
+  "format": "lecture",
+  "body": "Nhân viên chăm sóc khách hàng không đọc được hệ số hồi quy, nhưng làm theo được vài câu hỏi có hoặc không. Cây quyết định học đúng những câu hỏi như vậy từ dữ liệu.\n\n```figure\n/images/fig/ml/tree-top.png\ncaption: Hai tầng đầu của cây học từ 640 khách của nhà mạng. Mỗi ô ghi số khách rơi vào đó và tỉ lệ rời đi. Ô cam là nhóm cây đoán sẽ rời: hợp đồng theo tháng và mới dùng không quá 54 tháng.\n```\n\nMuốn đoán cho một khách mới, đi từ ô trên cùng xuống, trả lời từng câu. Khách hợp đồng theo tháng, đã dùng 20 tháng, rơi vào ô cam: trong 239 khách giống vậy, 51% đã rời đi, nên cây đoán \"rời\".\n\n**Cây quyết định** (*decision tree*) tự chọn câu hỏi và ngưỡng (54 tháng, 7 tháng) sao cho mỗi lần chia, các nhóm con \"sạch\" hơn nhóm cha.\n\n## Đo độ sạch bằng Gini\n\nMột nhóm càng lẫn hai nhãn thì càng bẩn. Chỉ số **Gini** đo điều đó:\n\n$$\n\\text{Gini} = 1 - \\sum_{k} p_k^2\n$$\n\nvới $p_k$ là tỉ lệ nhãn $k$ trong nhóm. Nhóm toàn một nhãn có Gini bằng 0; hai nhãn chia đôi có Gini bằng 0,5.\n\nTính cho câu hỏi đầu tiên. Cả 640 khách có 170 người rời, $p = 0{,}266$:\n\n$$\n\\text{Gini} = 1 - 0{,}266^2 - 0{,}734^2 \\approx 0{,}39\n$$\n\nNhánh \"có\" có 31 người rời trong 315, Gini khoảng 0,18. Nhánh \"không\" có 139 trong 325, Gini khoảng 0,49. Lấy trung bình theo số khách:\n\n$$\n\\frac{315 \\cdot 0{,}18 + 325 \\cdot 0{,}49}{640} \\approx 0{,}34\n$$\n\nCâu hỏi này giảm Gini khoảng 0,054. Thuật toán thử mọi cột và mọi ngưỡng, giữ câu hỏi giảm nhiều nhất, rồi lặp lại trong từng nhóm con.\n\nKéo ngưỡng trên tám điểm nhỏ để tự tìm chỗ chia làm Gini giảm nhiều nhất:\n\n```playground\ndecision-tree-split\n```\n\n## Cây sâu quá thì học thuộc\n\nKhông bị chặn, cây cứ chia tới khi mỗi lá chỉ còn một nhãn. Trên dữ liệu này nó sâu 20 tầng, có 121 lá và đúng 100% trên dữ liệu học.\n\n```figure\n/images/fig/ml/tree-depth.png\ncaption: Cùng dữ liệu, chỉ đổi độ sâu tối đa. Đường xanh lên đều tới 100%. Đường cam cao nhất quanh độ sâu 3 tới 6, khoảng 79 đến 80%, rồi tụt về khoảng 75%.\n```\n\nCách chặn hay dùng:\n\n- `max_depth`: giới hạn số tầng.\n- `min_samples_leaf`: mỗi lá phải có ít nhất bấy nhiêu khách, để không có lá dựa trên một hai người.\n- `ccp_alpha`: cho cây mọc hết rồi cắt bớt nhánh không đáng giá (xem phần Đào sâu).\n\n## Khi nào dùng\n\n- Cần giải thích bằng luật cho người không chuyên: cây nông vài tầng đọc được ngay.\n- Không cần chuẩn hóa: cây chỉ so một cột với một ngưỡng. Nhân cột phí hằng tháng với 1000 thì ngưỡng cũng nhân 1000, dự đoán giữ nguyên.\n- Một cây đơn lẻ rất nhạy: đổi vài dòng dữ liệu là cây đổi hẳn. Trong thực tế người ta gộp nhiều cây, xem [Random Forest, Bagging và Extra Trees](/#/lesson/ml-11).\n\n## Tự kiểm tra\n\n**Câu 1.** Nhóm A có 50 khách rời và 50 ở lại. Nhóm B có 10 rời và 90 ở lại. Tính Gini của mỗi nhóm. Nhóm nào sạch hơn?\n\n> [!solution] Lời giải\n> A: $1 - 0{,}5^2 - 0{,}5^2 = 0{,}5$, bẩn nhất có thể với hai nhãn. B: $1 - 0{,}1^2 - 0{,}9^2 = 1 - 0{,}01 - 0{,}81 = 0{,}18$. B sạch hơn.\n\n**Câu 2.** Theo cây trong hình đầu bài, một khách hợp đồng theo tháng đã dùng 60 tháng được đoán thế nào? Bạn tin dự đoán này tới đâu?\n\n> [!solution] Lời giải\n> Hợp đồng theo tháng nên đi nhánh \"không\" ở câu đầu; 60 tháng lớn hơn 54 nên đi nhánh \"không\" ở câu sau. Khách rơi vào ô 86 khách, 19% rời, nên cây đoán \"ở lại\". Dự đoán khá chắc: cứ 5 khách như vậy thì khoảng 4 người ở lại.\n\n**Câu 3.** Cây không giới hạn đúng 100% trên dữ liệu học nhưng chỉ 75% trên khách mới. Giải thích và nêu hai cách sửa.\n\n> [!solution] Lời giải\n> Cây đã chia tới khi mỗi lá chỉ còn một nhãn, tức là học thuộc từng khách, kể cả các trường hợp ngẫu nhiên. Sửa bằng `max_depth` nhỏ (3 tới 6 ở đây), `min_samples_leaf` để mỗi lá đủ đông, hoặc cắt tỉa bằng `ccp_alpha` chọn qua kiểm định chéo.\n\n## Thực hành với code\n\nFile ví dụ so cây tự do với các cây bị chặn, trên cùng 160 khách kiểm tra:\n\n```snippet\noverfit_control\n```\n\n```output\n                    config  depth  n_leaves  train_acc  test_acc  test_f1  test_roc_auc\nUnconstrained (depth=None)     20       121     1.0000    0.7500   0.5455        0.6925\n               max_depth=3      3         8     0.7922    0.7937   0.5823        0.7979\n```\n\nCây 3 tầng với 8 lá đoán khách mới tốt hơn cây 121 lá, và đọc được bằng mắt.\n\n> [!deep] Đào sâu: cắt tỉa bằng ccp_alpha\n> Mỗi cây con được chấm bằng \"lỗi cộng $\\alpha$ nhân số lá\". $\\alpha$ càng lớn, mỗi lá càng đắt, nên cây giữ lại càng ít lá. scikit-learn tính sẵn dãy $\\alpha$ mà tại đó một nhánh bị cắt (`cost_complexity_pruning_path`); file ví dụ thử từng giá trị bằng kiểm định chéo 5 phần:\n>\n> ```output\n> Chọn ccp_alpha = 0.00544 (còn 7 lá): CV ROC-AUC = 0.7525 | Test Acc = 0.7875, Test ROC-AUC = 0.7774\n> ```\n\n> [!deep] Đào sâu: entropy và độ quan trọng của cột\n> Thay Gini có thể dùng **entropy** $-\\sum_k p_k \\log_2 p_k$; hai thước đo thường chọn ra câu hỏi gần giống nhau. Cộng mức giảm Gini của mọi lần chia dùng một cột, chia cho tổng, được độ quan trọng của cột đó:\n>\n> ```output\n> cat__contract_type_Month-to-month      0.4525\n>                num__tenure_months      0.2838\n>              num__support_tickets      0.1672\n> ```\n>\n> Cách đo này ưu ái cột có nhiều giá trị khác nhau, và chỉ nói cây đã dùng cột nào, không nói cột đó gây ra việc khách rời đi.\n\n> [!sources]\n> - James, Witten, Hastie, Tibshirani, Taylor, [An Introduction to Statistical Learning](https://www.statlearning.com/), bản Python 2023, chương 8 (Tree-Based Methods), mục 8.1.\n> - scikit-learn, [Decision Trees](https://scikit-learn.org/stable/modules/tree.html) và [Post pruning decision trees with cost complexity pruning](https://scikit-learn.org/stable/auto_examples/tree/plot_cost_complexity_pruning.html), bản 1.8.",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Đo độ sạch bằng Gini",
+      "id": "do-do-sach-bang-gini"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Cây sâu quá thì học thuộc",
+      "id": "cay-sau-qua-thi-hoc-thuoc"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
-    },
-    {
-      "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
-    },
-    {
-      "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
-    },
-    {
-      "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 8,
-  "diagramUrl": "diagrams/ml-10.svg",
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "ml-10-q1",
@@ -244,5 +219,15 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/ml/tree-top.png": [
+      644,
+      486
+    ],
+    "/images/fig/ml/tree-depth.png": [
+      883,
+      533
+    ]
+  }
 }
