@@ -868,3 +868,46 @@ def dl15_gradflow_fig() -> None:
     fig.tight_layout(h_pad=1.0)
     save(fig, G, "dl-res-gradflow", depths=depths,
          **{f"{'bn' if bn else 'nobn'}_{'res' if res else 'plain'}": [float(f"{v:.3g}") for v in vals] for (bn, res), vals in g.items()})
+
+
+# ---------------------------------------------------------------- dl-16
+
+
+@figure(G)
+def dl16_memory_fig() -> None:
+    """How far back a plain RNN reaches: gradient of h_T on x_0 at init, and wins out of 10 seeds on the memory task."""
+    import contextlib
+    import io
+
+    from . import example
+
+    ns = example("deep-learning", "dl-16")
+    out = recorded_stdout("dl-16")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        res = ns["demonstrate_rnn_memory_decay_and_gather"]()
+    for line in buf.getvalue().splitlines():
+        if line.strip():
+            assert line in out, line
+    grad, wins = res["grad"], res["wins"]
+    gx, gy = list(grad), [grad[t] for t in grad]
+    wx, wy = list(wins), [wins[t] for t in wins]
+    fig, (a1, a2) = new(3.9, 4.6, nrows=2, sharex=True)
+    a1.plot(gx, gy, color=BLUE, marker="o", ms=3.5, lw=1.6)
+    a1.set_yscale("log")
+    a1.yaxis.set_minor_locator(NullLocator())
+    a1.set_yticks([1e-15, 1e-10, 1e-5, 1], ["10⁻¹⁵", "10⁻¹⁰", "10⁻⁵", "1"])
+    a1.set_ylim(3e-17, 5)
+    a1.set_title(r"Gradient của $h_T$ theo $x_0$ (mạng mới khởi tạo)", fontsize=9.5, loc="left")
+    a1.set_ylabel("độ lớn gradient,\nthang log", fontsize=8.5)
+    a2.bar(wx, wy, width=4, color=ORANGE, edgecolor=ORANGE)
+    for x, y in zip(wx, wy):
+        a2.text(x, y + 0.25, f"{y}", ha="center", va="bottom", fontsize=8.5, color=INK)
+    a2.set_ylim(0, 12)
+    a2.set_yticks([0, 5, 10])
+    a2.set_title(r"Số seed nhớ được dấu của $x_0$ (Val Acc ≥ 0,9)", fontsize=9.5, loc="left")
+    a2.set_ylabel("số lần, trên 10 seed", fontsize=8.5)
+    a2.set_xlabel("độ dài chuỗi T")
+    a2.set_xticks([1, 15, 30, 50, 75])
+    fig.tight_layout(h_pad=1.0)
+    save(fig, G, "dl-rnn-memory", grad_T=gx, grad=[float(f"{v:.3g}") for v in gy], wins_T=wx, wins=wy)
