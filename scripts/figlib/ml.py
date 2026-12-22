@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-from . import BLUE, BLUE_TINT, GRID, INK, MUTED, ORANGE, ORANGE_TINT, example, figure, new, pct, save
+from . import BLUE, BLUE_TINT, GRID, INK, MUTED, ORANGE, ORANGE_TINT, ROOT, example, figure, new, pct, save, vn
 
 G = "ml"
 
@@ -157,3 +157,220 @@ def knn_wine_fig() -> None:
     ax.set_xlabel("Đoán đúng trên tập kiểm tra")
     ax.set_title("KNN, K = 5, tập rượu vang", loc="left")
     save(fig, G, "knn-wine", raw_acc=res["raw_acc"], scaled_acc=res["scaled_acc"])
+
+
+# ---------------------------------------------------------------- ml-03 linear regression
+
+def recorded_stdout(course: str, lesson: str) -> str:
+    import json
+
+    return json.loads((ROOT / "src" / "generated" / "examples" / f"{lesson}.json").read_text(encoding="utf-8"))["stdout"]
+
+
+_HOUSING: dict = {}
+
+
+def housing() -> dict:
+    """The ml-03 split and both fitted pipelines, computed by the example's own functions."""
+    if not _HOUSING:
+        from sklearn.model_selection import train_test_split
+
+        ns = example("ml-fundamentals", "ml-03")
+        df = ns["load_housing_data"]()
+        X = df[ns["NUM_COLS"] + ns["CAT_COLS"]]
+        y = df["price_billion"]
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.20, random_state=ns["SEED"])
+        res = ns["fit_simple_and_multiple"](X_train, X_test, y_train, y_test)
+        reg = res["simple_pipe"].named_steps["reg"]
+        out = recorded_stdout("ml-fundamentals", "ml-03")
+        line = f"price = {reg.coef_[0]:.4f} * area_m2 + ({reg.intercept_:.4f})"
+        assert line in out, line
+        for key, label in (("simple_test", "Simple Test  ->"), ("multi_test", "Multi  Test  ->")):
+            assert f"{label} MAE={res[key]['mae']:.4f}" in out and f"R2={res[key]['r2']:.4f}" in out, key
+        _HOUSING.update(X_train=X_train, X_test=X_test, y_train=y_train, y_test=y_test, res=res,
+                        w=float(reg.coef_[0]), b=float(reg.intercept_))
+    return _HOUSING
+
+
+@figure(G)
+def linreg_fit_fig() -> None:
+    """480 training houses, the one-feature OLS line and one house's residual."""
+    h = housing()
+    x = h["X_train"]["area_m2"].to_numpy()
+    y = h["y_train"].to_numpy()
+    w, b = h["w"], h["b"]
+    fig, ax = new(4.6, 3.1)
+    ax.scatter(x, y, s=14, color=BLUE, alpha=0.45, linewidths=0, label="480 căn đã biết giá")
+    xs = np.array([20, 260])
+    ax.plot(xs, w * xs + b, color=ORANGE, lw=2.4, label="đường hồi quy")
+    # One house close to 100 m2 with a clearly visible residual: the reader can see what e means.
+    near = np.where((x > 95) & (x < 105))[0]
+    i = int(near[np.argmax(y[near] - (w * x[near] + b))])
+    xi, yi = float(x[i]), float(y[i])
+    yhat = w * xi + b
+    ax.plot([xi, xi], [yhat, yi], color=INK, lw=1.6)
+    ax.scatter([xi], [yi], s=46, color=BLUE, edgecolors=INK, linewidths=1.2, zorder=4)
+    ax.annotate(f"phần dư của căn này\ne = {vn(yi - yhat, 2)} tỷ", (xi + 1.5, (yi + yhat) / 2), xytext=(150, 3.2),
+                fontsize=11, color=INK, va="center", arrowprops=dict(arrowstyle="-", color=MUTED, lw=1))
+    ax.set_xlim(20, 260)
+    ax.set_ylim(0, 24)
+    ax.set_xlabel("Diện tích (m²)")
+    ax.set_ylabel("Giá (tỷ đồng)")
+    ax.legend(loc="upper left", fontsize=10.5, frameon=False)
+    save(fig, G, "linreg-fit", w=round(w, 4), b=round(b, 4), house_area=xi, house_price=yi, house_pred=round(yhat, 3))
+
+
+HAND_HOUSES = [(50, 5.0), (100, 8.0), (150, 14.0)]
+
+
+@figure(G)
+def linreg_hand_fig() -> None:
+    """Three houses and two candidate lines through the origin: the OLS line has the smaller squared error."""
+    xs = np.array([p[0] for p in HAND_HOUSES], dtype=float)
+    ys = np.array([p[1] for p in HAND_HOUSES])
+    w_ols, b_ols = np.polyfit(xs, ys, 1)
+    assert abs(w_ols - 0.09) < 1e-12 and abs(b_ols) < 1e-9
+    for w in (0.1, 0.09):
+        e = ys - w * xs
+        sse = float(np.sum(e ** 2))
+        fig, ax = new(2.6, 2.6)
+        line = np.array([0, 170])
+        ax.plot(line, w * line, color=ORANGE, lw=2.2)
+        for xi, yi, ei in zip(xs, ys, e):
+            if abs(ei) > 1e-9:
+                ax.plot([xi, xi], [yi, yi - ei], color=INK, lw=1.5)
+            ax.text(xi + 6, yi - ei / 2 - (0.9 if ei == 0 else 0), vn(ei, 2), fontsize=11, va="center", color=INK)
+        ax.scatter(xs, ys, s=60, color=BLUE, zorder=4)
+        ax.set_xlim(0, 175)
+        ax.set_ylim(0, 17)
+        ax.set_xticks([0, 50, 100, 150])
+        ax.set_yticks([0, 5, 10, 15])
+        ax.set_xlabel("Diện tích (m²)")
+        ax.set_title(f"ŷ = {vn(w, 2)} · x\ntổng bình phương {vn(sse, 2)}", fontsize=11.5)
+        save(fig, G, f"linreg-hand-{vn(w, 2).replace(',', '')}", w=w, residuals=[round(float(v), 3) for v in e], sse=round(sse, 4))
+
+
+@figure(G)
+def linreg_pred_fig() -> None:
+    """Predicted against true price on the 120 test houses, one feature against eight."""
+    h = housing()
+    yt = h["y_test"].to_numpy()
+    res = h["res"]
+    simple = res["simple_pipe"].predict(h["X_test"][["area_m2"]])
+    multi = res["multi_pred_test"]
+    for name, pred, key, title in (("simple", simple, "simple_test", "Chỉ diện tích"), ("multi", multi, "multi_test", "Đủ 8 cột")):
+        fig, ax = new(2.6, 2.6)
+        ax.plot([0, 24], [0, 24], color=MUTED, lw=1.2, ls="--")
+        ax.scatter(yt, pred, s=16, color=BLUE, alpha=0.6, linewidths=0)
+        ax.set_xlim(0, 24)
+        ax.set_ylim(0, 24)
+        ax.set_aspect("equal")
+        ax.set_xticks([0, 10, 20])
+        ax.set_yticks([0, 10, 20])
+        ax.set_xlabel("Giá thật")
+        ax.set_ylabel("Giá đoán")
+        ax.set_title(f"{title}\nR² = {vn(res[key]['r2'], 2)}", fontsize=11.5)
+        save(fig, G, f"linreg-pred-{name}", r2=round(res[key]["r2"], 4), mae=round(res[key]["mae"], 4))
+
+
+@figure(G)
+def linreg_resid_fig() -> None:
+    """Residuals of the eight-column model on the test houses; the 250 m2 villa stands apart."""
+    h = housing()
+    pred = h["res"]["multi_pred_test"]
+    e = h["y_test"].to_numpy() - pred
+    area = h["X_test"]["area_m2"].to_numpy()
+    k = int(np.argmax(np.abs(e)))
+    assert area[k] == 250.0 and f"{e[k]:.3f}" == "4.293"
+    others = np.arange(len(e)) != k
+    fig, ax = new(4.6, 2.7)
+    ax.axhline(0, color=MUTED, lw=1.2, ls="--")
+    ax.scatter(pred[others], e[others], s=16, color=BLUE, alpha=0.6, linewidths=0, label="119 căn khác")
+    ax.scatter([pred[k]], [e[k]], s=60, marker="s", color=ORANGE, label="biệt thự 250 m²")
+    ax.text(pred[k] - 0.7, e[k], f"thật {vn(h['y_test'].to_numpy()[k], 1)}, đoán {vn(pred[k], 1)}",
+            fontsize=10.5, color=INK, va="center", ha="right")
+    ax.set_xlim(0, 21)
+    ax.set_ylim(-2.6, 5)
+    ax.set_xlabel("Giá đoán (tỷ đồng)")
+    ax.set_ylabel("Phần dư (tỷ)")
+    ax.legend(loc="lower right", fontsize=10.5, frameon=False)
+    save(fig, G, "linreg-resid", villa_true=float(h["y_test"].to_numpy()[k]), villa_pred=round(float(pred[k]), 3),
+         resid_max=round(float(e[k]), 3), resid_min=round(float(e.min()), 3))
+
+
+# ---------------------------------------------------------------- ml-05 polynomial degree
+
+# Same points as POLY_TRAIN_PTS and POLY_VAL_PTS in src/visualizations/MLPlaygrounds.tsx.
+POLY_TRAIN = [(-1.0, 1.15), (-0.72, 0.42), (-0.42, 0.28), (-0.12, -0.08), (0.15, 0.14), (0.45, 0.12), (0.75, 0.72), (1.0, 0.88)]
+POLY_VAL = [(-0.86, 0.74), (-0.28, 0.08), (0.28, 0.08), (0.88, 0.77)]
+
+
+def poly_fit(pts, degree: int, lam: float = 1e-6) -> np.ndarray:
+    """Port of fitPolynomialRidge1D (src/visualizations/math/ml.ts): normal equations, lambda off the intercept."""
+    X = np.array([[x ** k for k in range(degree + 1)] for x, _ in pts])
+    y = np.array([v for _, v in pts])
+    A = X.T @ X
+    idx = np.arange(1, degree + 1)
+    A[idx, idx] += lam
+    return np.linalg.solve(A, X.T @ y)
+
+
+def poly_mse(c: np.ndarray, pts) -> float:
+    return float(np.mean([(y - np.polyval(c[::-1], x)) ** 2 for x, y in pts]))
+
+
+@figure(G)
+def poly_degrees_fig() -> None:
+    """Degree 1, 2 and 7 on the playground's eight training points; four new points show who generalises."""
+    fig, axes = new(4.6, 2.05, ncols=3, sharey=True)
+    xs = np.linspace(-1.05, 1.05, 300)
+    meta = {}
+    for ax, deg, label in zip(axes, (1, 2, 7), ("Bậc 1", "Bậc 2", "Bậc 7")):
+        c = poly_fit(POLY_TRAIN, deg)
+        tr, va = poly_mse(c, POLY_TRAIN), poly_mse(c, POLY_VAL)
+        meta[f"deg{deg}"] = {"train_mse": round(tr, 4), "val_mse": round(va, 4), "coef": [round(float(v), 3) for v in c]}
+        ax.plot(xs, np.polyval(c[::-1], xs), color=INK, lw=1.8)
+        ax.scatter(*zip(*POLY_TRAIN), s=26, color=BLUE, zorder=3, label="điểm đã học")
+        ax.scatter(*zip(*POLY_VAL), s=30, marker="s", color=ORANGE, zorder=3, label="điểm mới")
+        ax.set_xlim(-1.15, 1.15)
+        ax.set_ylim(-0.45, 1.55)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_title(label, fontsize=12)
+        ax.text(0.5, -0.1, f"lỗi học {vn(tr, 3)}\nlỗi mới {vn(va, 3)}", transform=ax.transAxes, ha="center", va="top", fontsize=10.5)
+    axes[0].legend(loc="upper center", bbox_to_anchor=(1.65, -0.4), ncol=2, fontsize=10.5, frameon=False)
+    save(fig, G, "poly-degrees", **meta)
+
+
+@figure(G)
+def poly_curve_fig() -> None:
+    """5-fold CV error by polynomial degree on medical_insurance.csv, from the ml-05 example."""
+    ns = example("ml-fundamentals", "ml-05")
+    _, X_train, _, y_train, _ = ns["load_and_split_insurance"]()
+    vc = ns["compute_poly_validation_curve"](X_train, y_train)
+    out = recorded_stdout("ml-fundamentals", "ml-05")
+    rows = {tuple(line.split()) for line in out.splitlines()}
+    for _, r in vc.iterrows():
+        if r["degree"] <= 3:  # degrees 4 and 5 have more columns than rows, their digits are not stable
+            key = (str(int(r["degree"])), f"{r['cv_train_rmse']:.4f}", f"{r['cv_val_rmse']:.4f}", f"{r['cv_val_std']:.4f}")
+            assert key in rows, key
+    deg = vc["degree"].to_numpy()
+    tr = vc["cv_train_rmse"].to_numpy()
+    va = vc["cv_val_rmse"].to_numpy()
+    fig, ax = new(4.6, 2.8)
+    ax.plot(deg, tr, color=BLUE, marker="o", lw=2, label="trên phần đã học")
+    shown = va < 6
+    ax.plot(deg[shown], va[shown], color=ORANGE, marker="s", lw=2, label="trên phần để kiểm tra")
+    top = 5.2
+    ax.annotate(f"bậc 5: {vn(va[-1], 0)}", xy=(4.96, top - 0.08), xytext=(3.9, top - 0.6), fontsize=10.5, color=ORANGE,
+                ha="right", va="center", arrowprops=dict(arrowstyle="->", color=ORANGE, lw=1.2))
+    ax.plot([4, 5], [va[3], top], color=ORANGE, lw=2, ls=":")
+    best = int(deg[np.argmin(va)])
+    ax.axvline(best, color=GRID, lw=6, zorder=0)
+    ax.set_xticks(deg)
+    ax.set_xlim(0.7, 5.3)
+    ax.set_ylim(0, top)
+    ax.set_xlabel("Bậc đa thức")
+    ax.set_ylabel("RMSE (triệu đồng)")
+    ax.legend(loc="lower left", fontsize=10.5, frameon=False)
+    save(fig, G, "poly-curve", degrees=deg.tolist(), train_rmse=tr.tolist(), val_rmse=va.tolist(), best=best)

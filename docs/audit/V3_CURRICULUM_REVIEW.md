@@ -11,7 +11,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | AI căn bản | 8 | 8 | 0 | 0 |
 | Python thực dụng | 4 | 0 | 0 | 4 |
 | Data Science | 8 | 0 | 0 | 8 |
-| ML cơ bản | 14 | 1 | 0 | 13 |
+| ML cơ bản | 14 | 3 | 0 | 11 |
 | Đánh giá mô hình | 3 | 0 | 0 | 3 |
 | ML nâng cao | 5 | 0 | 0 | 5 |
 | Unsupervised | 5 | 0 | 0 | 5 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 13 | 52 | 166 |
+| Tổng | 231 | 15 | 52 | 164 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -70,9 +70,9 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
 | ml-01 | Quy trình ML: bài toán, dữ liệu, baseline, đánh giá, lặp lại | classic, 1678 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ quy trình bảy bước có vòng lặp; ví dụ baseline so với mô hình |  | Chưa sửa |  |
-| ml-03 | Hồi quy tuyến tính chọn đường thẳng có tổng bình phương phần dư nhỏ nhất | classic, 2341 âm tiết đọc chính (12 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Scatter với đường khớp và đoạn phần dư; hai đường thẳng khác nhau cùng tổng bình phương |  | Chưa sửa |  |
+| ml-03 | Hồi quy tuyến tính chọn đường thẳng có tổng bình phương phần dư nhỏ nhất | lecture, 650 âm tiết đọc chính (4 phút), hình 4, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 2341 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | linreg-fit, linreg-hand-01/009, linreg-pred-simple/multi, linreg-resid; playground linear-regression | Đường cam khớp nhất vì tổng bình phương đoạn đen nhỏ nhất | Đã sửa. Trước: classic, bảng thư viện sáu cột, chuỗi số kết quả dài, sơ đồ SVG chung chung. Đã làm: đường hồi quy trên 480 căn và phần dư của một căn; ba căn tính tay hai đường (tổng bình phương 5 và 1,5) và công thức OLS; MAE, RMSE, R² tính trên chính ba căn; đoán so với thật một cột và tám cột; biểu đồ phần dư chỉ ra căn biệt thự; hệ số, p-value và phương trình chuẩn gập vào Đào sâu | Bảng housing_prices.csv không ghi nguồn thị trường, bài nói rõ; số trên hình được assert với stdout của ml-03.py |
 | ml-16 | Ridge và Lasso phạt trọng số lớn; Lasso đưa bớt hệ số về 0 | classic, 1679 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Đường hệ số theo alpha của Ridge và Lasso trên cùng dữ liệu |  | Chưa sửa |  |
-| ml-05 | Đa thức bậc cao khớp nhiễu; bias và variance | classic, 1533 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ba đường khớp bậc 1, 3, 15 trên cùng điểm; lỗi train và test theo bậc |  | Chưa sửa |  |
+| ml-05 | Đa thức bậc cao khớp nhiễu; bias và variance | lecture, 543 âm tiết đọc chính (3 phút), hình 2, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1533 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | poly-degrees, poly-curve; playground polynomial-overfitting | Lỗi học giảm mãi, lỗi kiểm tra có đáy ở bậc 3 | Đã sửa. Trước: classic, lý thuyết dài, bảng thư viện, bảng số bậc 1 đến 5 kể cả các số không ổn định. Đã làm: ba đường bậc 1, 2, 7 trên đúng dữ liệu của phòng thực hành; tính tay bậc 2; đếm số cột; đường lỗi kiểm định chéo theo bậc từ file ví dụ; Ridge giữ bậc 5; chỉ trích output bậc 1 đến 3 vì bậc 4, 5 không ổn định giữa các máy | Số bậc 4, 5 chỉ nêu bằng lời (hơn 150, hơn 200) vì nghiệm không phạt nhạy với làm tròn |
 | ml-06 | Logistic regression cho xác suất qua sigmoid; ngưỡng biến xác suất thành nhãn | classic, 1607 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Đường sigmoid với các điểm dữ liệu; ranh giới quyết định trên mặt phẳng |  | Chưa sửa |  |
 | ml-07 | KNN đoán nhãn bằng phiếu bầu của K điểm gần nhất; nhạy với K và thang đo | lecture, 701 âm tiết đọc chính (4 phút), hình 4, mô phỏng 2, sơ đồ 0, tự kiểm tra 3 (trước: lecture, 1678 âm tiết, hình 0, mô phỏng 3, sơ đồ 0, tự kiểm tra 4) | knn-vote, knn-regions-k1/k15, knn-scale-buoi/phut, knn-wine (scripts/figlib/ml.py); sim knn-explorer, knn-regions | Nhìn hình đầu: ba đường nối, hai ô vuông một chấm tròn, nên Trượt | Đã sửa. Trước: bảng khoảng cách sáu dòng và ba khối lý thuyết dài trước hình đầu tiên; không có hình tĩnh. Đã làm: hình bỏ phiếu ngay sau tình huống; cặp hình K = 1 và K = 15 với độ chính xác đo được; cặp hình đổi buổi sang phút; hình chuẩn hóa trên tập rượu vang lấy số từ file ví dụ; học lười, hồi quy và lời nguyền số chiều chuyển vào Đào sâu; 7 câu trắc nghiệm giữ nguyên ID, gập lại | Số đo vùng quyết định dựa trên dữ liệu mô phỏng 60 điểm, đã ghi rõ trong chú thích |
 | ml-08 | Naive Bayes nhân xác suất từng đặc trưng theo giả định độc lập | classic, 1641 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bảng đếm từ trong thư rác và thư thường; phép nhân xác suất cho một email |  | Chưa sửa |  |

@@ -25,71 +25,51 @@
     "matplotlib"
   ],
   "objectives": [
-    "Mô hình hóa quan hệ cong phi tuyến đơn giản bằng PolynomialFeatures trong Pipeline.",
-    "Nhận diện underfitting và overfitting qua đường cong lỗi train/validation.",
-    "Chọn bậc đa thức và kết hợp Ridge để kiểm soát phương sai."
+    "Tạo cột lũy thừa và tính tay dự đoán của một đường bậc 2.",
+    "Đọc đường lỗi học và lỗi kiểm tra theo bậc để nhận ra chưa khớp và quá khớp.",
+    "Dùng Ridge sau StandardScaler để giữ mô hình bậc cao ổn định."
   ],
   "playground": "polynomial-overfitting",
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nTrên dữ liệu chi phí bảo hiểm y tế `medical_insurance.csv` (500 hồ sơ gồm tuổi `age`, chỉ số cơ thể `bmi`, số con `children`, tình trạng hút thuốc `smoker`, vùng miền `region` và chi phí `charges_million`), mô hình tuyến tính bậc 1 dự đoán khá lệch ở các ca lớn tuổi hoặc béo phì có hút thuốc vì tác động thực tế mang tính nhân chéo phi tuyến (`smoker * bmi` và đường cong theo tuổi). Tuy nhiên, nếu vội nâng bậc đa thức quá cao (`degree = 4` hoặc `5`), số cột tương tác bùng nổ lên tới hơn nghìn chiều vượt quá số dòng dữ liệu, khiến sai số trên tập kiểm tra tăng vọt hàng trăm triệu đồng. Bài học này hướng dẫn dùng `PolynomialFeatures` trong `Pipeline`, đọc **Validation Curve** để bắt đúng điểm cân bằng **Bias-Variance** và dùng `Ridge` thuần hóa đa thức bậc cao.\n\n## Lý thuyết đủ dùng\n\n**Hồi quy đa thức** tạo thêm các lũy thừa ($x_j^2, x_j^3$) và tích tương tác giữa các biến ($x_1 x_2$) rồi đưa vào hồi quy tuyến tính (hoặc `Ridge`) như bình thường:\n\n$$\n\\hat{y} = w_0 + \\sum_{j=1}^{d} w_j x_j + \\sum_{j \\le k} w_{jk} x_j x_k + \\dots\n$$\n\nKỳ vọng sai số bình phương tại điểm kiểm tra $x_0$ phân rã thành ba thành phần không âm:\n\n$$\n\\mathbb{E}_{\\mathcal{D}, \\epsilon}\\left[(y_0 - \\hat{f}_{\\mathcal{D}}(x_0))^2\\right] = \\text{Bias}\\left(\\hat{f}_{\\mathcal{D}}(x_0)\\right)^2 + \\text{Var}\\left(\\hat{f}_{\\mathcal{D}}(x_0)\\right) + \\sigma^2\n$$\n\n- **Độ chệch cao (`High Bias` / Underfitting):** Bậc đa thức quá nhỏ nên mô hình quá cứng nhắc, bỏ sót quy luật cong hoặc tương tác thực tế (cả Train RMSE lẫn Val RMSE đều cao).\n- **Phương sai cao (`High Variance` / Overfitting):** Bậc quá lớn khiến số cột mới $D = \\binom{d + p}{p}$ tăng bùng nổ; mô hình uốn theo nhiễu của tập Train (`Train RMSE` rất thấp) nhưng sụp đổ trên dữ liệu mới (`Val RMSE` tăng vọt).\n- **Sàn nhiễu $\\sigma^2$:** Sai số tự nhiên không mô hình nào hạ thấp hơn được.\n\n![Sơ đồ hồi quy đa thức và đánh đổi Bias-Variance](/diagrams/ml-05.svg)\n\n**Quan sát hình:** Khối trái so sánh ba mức khớp: bậc 1 nét đứt đỏ quá cứng (underfit), bậc 2 xanh lá bám vừa đường cong, còn bậc cao màu tím uốn lượn gắt qua từng nhiễu lẻ (overfit). Khối giữa minh họa sự đánh đổi: `Bias^2` giảm dần khi bậc `p` tăng còn `Variance` tăng nhanh, tạo đường cong tổng sai số hình chữ U. Khối phải cho thấy dùng đáy `Val MSE` để chọn bậc `p*`.\n\n**Vị trí `StandardScaler` trong Pipeline đa thức:** Vì các lũy thừa $x^4, x^5$ và tích tương tác có biên độ chênh lệch hàng nghìn lần, phải luôn đặt `StandardScaler()` **sau** `PolynomialFeatures` (trước `Ridge` hoặc `LinearRegression`) trong cùng một `Pipeline` để tránh rò rỉ dữ liệu và giúp điều chuẩn L2 hoạt động công bằng.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Khi dữ liệu bảng có số cột ban đầu nhỏ (`d` từ 2 đến 10) và tồn tại tương tác phi tuyến mượt (như `smoker * bmi` trong bảo hiểm y tế), ưu tiên bậc `2` hoặc `3` kèm `Ridge`.\n- **Không nên dùng:** Khi số cột ban đầu quá lớn (khiến $\\binom{d+p}{p}$ bùng nổ hàng chục nghìn chiều), hoặc khi cần ngoại suy tuyến tính xa ngoài miền huấn luyện vì đa thức bậc cao rung lắc rất mạnh ở hai biên.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/linear_model.html#polynomial-regression-extending-linear-models-with-basis-functions)) | Sinh đặc trưng đa thức/tương tác, chuẩn hóa, vẽ Validation Curve và điều chuẩn bậc cao | `PolynomialFeatures`, `StandardScaler`, `LinearRegression`, `Ridge`, `validation_curve`, `KFold` | `X` `(n, d)` -> không gian mở rộng `(n, D)` -> dự đoán `(n,)` | Quên `include_bias=False` gây dư cột toàn 1; đặt `StandardScaler` trước nhưng quên đặt lại sau `PolynomialFeatures` | `SplineTransformer`, `RandomForestRegressor` |\n| `numpy` ([tài liệu](https://numpy.org/doc/)) | Tính giá trị trung bình/độ lệch chuẩn sai số qua các fold CV | `np.mean`, `np.std` | Mảng điểm CV -> thống kê tóm tắt | Quên đổi dấu `neg_root_mean_squared_error` về RMSE dương | `pandas` DataFrame |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ đường cong `CV Train RMSE` và `CV Val RMSE` theo bậc đa thức | `plt.subplots`, `ax.plot`, `ax.set_xticks` | Bậc `1..5` và RMSE -> biểu đồ chữ U | Quên `plt.close(fig)` khi chạy trong script hàng loạt | `seaborn` |\n\n## Workflow thực tế\n\nQuy trình kiểm soát Bias-Variance khi dùng hồi quy đa thức gồm 5 bước:\n\n1. **Tách tập `train_test_split` ngay từ đầu:** Chia 400 mẫu Train và 100 mẫu Test trên `medical_insurance.csv` trước mọi phép mở rộng cột hay chuẩn hóa.\n2. **Sắp xếp đúng thứ tự trong `Pipeline`:** `ColumnTransformer` (mã hóa `smoker`, `region`) -> `PolynomialFeatures(degree=d, include_bias=False)` -> `StandardScaler()` -> `LinearRegression()` hoặc `Ridge(alpha)`.\n3. **Chạy `validation_curve` 5-fold CV chỉ trên `X_train, y_train`:** Quét `poly__degree` từ `1` đến `5` với `scoring=\"neg_root_mean_squared_error\"`, theo dõi cả độ lệch chuẩn giữa các fold.\n4. **Phát hiện bùng nổ số chiều và cứu mô hình bằng `Ridge`:** Kiểm tra `.named_steps[\"poly\"].n_output_features_`; nếu dùng bậc 3 đến 5 bị High Variance, chuyển estimator sang `Ridge(alpha=10..50)`.\n5. **Chốt cấu hình tốt nhất và đánh giá một lần cuối trên Test:** Đọc `MAE`, `RMSE` và `R^2` trên 100 mẫu Test độc lập.\n\n## Tổng kết nhanh\n\n- **Bản chất:** Mở rộng không gian đặc trưng theo lũy thừa và tích tương tác nhưng vẫn tuyến tính theo trọng số $w$.\n- **Thứ tự Pipeline chuẩn:** Mã hóa phân loại -> `PolynomialFeatures(include_bias=False)` -> `StandardScaler()` -> `Ridge` / `LinearRegression`.\n- **Chẩn đoán High Bias:** Cả `Train RMSE` và `CV Val RMSE` đều cao do bậc quá thấp.\n- **Chẩn đoán High Variance:** `Train RMSE` tiếp tục giảm sát đáy nhưng `CV Val RMSE` và độ lệch chuẩn tăng vọt do quá nhiều chiều trên ít mẫu.\n- **Cứu đa thức bậc cao:** Luôn bọc `Ridge` kèm `StandardScaler` sau bước `PolynomialFeatures` thay vì để `LinearRegression` tự do trên hàng trăm cột.\n- **Bước tiếp theo:** Học `ml-06` (Hồi quy Logistic) để chuyển sang nhóm bài toán phân loại xác suất.\n\n## Giải thích code mẫu theo khối\n\nFile [ml-05.py](file:///examples/ml-fundamentals/ml-05.py) minh họa trọn vẹn đường cong Bias-Variance và hiệu ứng giải cứu bằng `Ridge` trên `medical_insurance.csv`:\n\n1. **Khối nạp và tách dữ liệu (`load_and_split_insurance`):** Tách `charges_million` làm nhãn mục tiêu và chia 80/20 (`400` train, `100` test) với `random_state=42`.\n2. **Khối Pipeline đa thức (`build_poly_pipeline`, `compare_polynomial_degrees`):** Đóng gói `ColumnTransformer` + `PolynomialFeatures` + `StandardScaler` + `estimator`, cho phép thay linh hoạt từ `LinearRegression()` sang `Ridge(alpha=50.0)` và theo dõi chính xác số lượng cột sinh ra (`n_output_features_`).\n3. **Khối đường cong kiểm định (`compute_poly_validation_curve`):** Dùng trực tiếp `sklearn.model_selection.validation_curve` với `param_name=\"poly__degree\"` trên `KFold(5)` của tập Train để đo đường đi của Train RMSE và Val RMSE từ bậc 1 tới bậc 5.\n\n## Đọc kết quả thực tế\n\nKhi chạy trực tiếp `examples/ml-fundamentals/ml-05.py` trên `datasets/medical_insurance.csv` `(500, 6)` (chi phí từ `4.74` đến `56.32` triệu, trung bình `19.65` triệu):\n\n1. **Kết quả Validation Curve 5-fold CV (để chọn bậc không chạm tập Test):**\n   - `degree = 1`: `cv_train_rmse = 3.1960`, `cv_val_rmse = 3.2895` (`std = 0.2480`) -> High Bias rõ rệt vì bỏ qua tương tác giữa `smoker` và `bmi/age`.\n   - `degree = 2`: `cv_train_rmse = 2.3139`, `cv_val_rmse = 2.5252` (`std = 0.2097`) -> Giảm mạnh sai số và rất ổn định giữa các fold.\n   - `degree = 3`: `cv_train_rmse = 2.0119`, `cv_val_rmse = 2.4897` (`std = 0.3046`) -> Điểm đáy trên Validation Curve (`degree = 3`).\n   - `degree = 4`: `cv_train_rmse = 1.7631` tiếp tục giảm nhưng `cv_val_rmse` bật lên `3.4681` (`std = 0.8215`).\n   - `degree = 5`: `cv_train_rmse = 1.3421` thấp nhất nhưng `cv_val_rmse` nổ lên `152.0269` (`std = 105.2868`) -> High Variance cực độ!\n2. **Đối chiếu số chiều và hiệu năng trên tập Test (`100` hồ sơ):**\n   - `Deg 1 (Linear)`: `8` cột, `Test RMSE = 3.0444`, `Test R^2 = 0.9133`.\n   - `Deg 2 (Linear)`: `44` cột, `Test MAE = 1.6879`, `Test RMSE = 2.1622`, `Test R^2 = 0.9563` (cải thiện gần `0.9` triệu đồng so với bậc 1).\n   - `Deg 3 (Linear)`: `164` cột, `Test RMSE = 2.2114`, `Test R^2 = 0.9543`.\n   - `Deg 5 (Linear)`: bùng nổ lên `1286` cột trên `400` dòng Train (`d > 3n`), `Train RMSE = 1.5620` nhưng `Test RMSE = 210.9404` và `Test R^2 = -415.1805` (tệ hơn đoán trung bình hàng trăm lần).\n3. **Tác dụng ghìm phương sai của `Ridge(alpha=50)`:**\n   - Cùng ma trận `1286` cột ở bậc 5, chỉ cần thay `LinearRegression()` bằng `Ridge(alpha=50.0)` sau `StandardScaler` đã kéo `Test RMSE` từ `210.9404` rơi thẳng xuống `2.3354` triệu đồng (`Test R^2 = 0.9490`).\n\n## AI Coding Practice\n\nPrompt chuẩn để giao AI xây dựng mô hình hồi quy phi tuyến đơn giản bằng `PolynomialFeatures` + `Ridge`:\n\n```text\nTôi có file datasets/medical_insurance.csv gồm 3 cột số [age, bmi, children], 2 cột phân loại [smoker, region] và nhãn charges_million.\nHãy viết script Python dùng scikit-learn:\n1. Tách train_test_split 80/20 (random_state=42) trước khi tiền xử lý.\n2. Tạo Pipeline gồm ColumnTransformer (OneHotEncoder cho cột chữ), PolynomialFeatures(include_bias=False), StandardScaler() và estimator (LinearRegression hoặc Ridge).\n3. Dùng validation_curve 5-fold KFold CHỈ trên tập Train để quét poly__degree từ 1 đến 4.\n4. So sánh Test MAE, RMSE, R^2 giữa LinearRegression bậc 1, Polynomial bậc 2 và Polynomial bậc 4 + Ridge(alpha=50).\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `StandardScaler()` có đặt **sau** `PolynomialFeatures` thay vì chỉ đặt trước nó không?\n- [ ] `PolynomialFeatures` có đặt `include_bias=False` để tránh trùng cột hằng số với `intercept_` không?\n- [ ] `validation_curve` có chạy bên trong `X_train, y_train` và đưa nguyên `Pipeline` vào không?\n- [ ] Code có in song song `Train RMSE` và `Val/Test RMSE` kèm `n_output_features_` để theo dõi bùng nổ số chiều không?",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\nGọi $y_0 = f(x_0) + \\epsilon$ tại điểm kiểm tra $x_0$ cố định (với $\\mathbb{E}[\\epsilon] = 0$, $\\operatorname{Var}(\\epsilon) = \\sigma^2$, độc lập tập $\\mathcal{D}$) và đặt $\\bar{f}(x_0) = \\mathbb{E}_{\\mathcal{D}}[\\hat{f}_{\\mathcal{D}}(x_0)]$. Cộng trừ đồng thời $f(x_0)$ và $\\bar{f}(x_0)$ rồi lấy kỳ vọng:\n\n$$\ny_0 - \\hat{f}_{\\mathcal{D}}(x_0) = \\big(f(x_0) - \\bar{f}(x_0)\\big) + \\big(\\bar{f}(x_0) - \\hat{f}_{\\mathcal{D}}(x_0)\\big) + \\epsilon\n$$\n\nBình phương vế phải và lấy $\\mathbb{E}_{\\mathcal{D}, \\epsilon}[\\cdot]$, tất cả tích chéo đều triệt tiêu về `0` do $\\mathbb{E}[\\epsilon] = 0$ độc lập $\\mathcal{D}$ và $\\mathbb{E}_{\\mathcal{D}}[\\bar{f}(x_0) - \\hat{f}_{\\mathcal{D}}(x_0)] = 0$:\n\n$$\n\\mathbb{E}_{\\mathcal{D}, \\epsilon}\\left[(y_0 - \\hat{f}_{\\mathcal{D}}(x_0))^2\\right] = \\big(\\bar{f}(x_0) - f(x_0)\\big)^2 + \\mathbb{E}_{\\mathcal{D}}\\left[\\big(\\hat{f}_{\\mathcal{D}}(x_0) - \\bar{f}(x_0)\\big)^2\\right] + \\sigma^2\n$$\n\nVề giải số, các cột đa thức bậc cao $x^k$ trên khoảng hữu hạn tương quan cực mạnh làm ma trận Vandermonde gần suy biến. Không chỉ gây bùng nổ $D = \\binom{d+p}{p}$, trọng số ước lượng bởi `LinearRegression` phải phình rất lớn và trái dấu nhau để cân bằng cục bộ trong vùng dữ liệu Train; ngay khi gặp một điểm lệch biên hay ngoài dải (hiện tượng Runge), giá trị dự đoán phóng đại thành sai số khổng lồ như đã thấy ở `Deg 5 (Test RMSE = 210.94)`.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *PolynomialFeatures, validation_curve & Polynomial Regression Guide*, https://scikit-learn.org/stable/modules/linear_model.html#polynomial-regression-extending-linear-models-with-basis-functions.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 2 (Mục 2.2.2: The Bias-Variance Trade-Off) & Chương 7 (Mục 7.1: Polynomial Regression), https://www.statlearning.com/.\n- NumPy Developers (`numpy-docs`), *NumPy Reference*, https://numpy.org/doc/.",
+  "lede": "Thêm x², x³ để đường thẳng uốn theo dữ liệu. Uốn ít thì hụt, uốn nhiều thì học thuộc cả nhiễu; bậc tốt nhất nằm ở đáy đường lỗi kiểm tra.",
+  "format": "lecture",
+  "body": "Đường thẳng không uốn được, nên hụt khi dữ liệu cong. Cách đơn giản nhất là cho mô hình thêm $x^2$, $x^3$ để nó uốn theo. Câu hỏi khó hơn: uốn bao nhiêu là vừa?\n\n```figure\n/images/fig/ml/poly-degrees.png\ncaption: Tám điểm xanh để học, bốn điểm cam mô hình chưa thấy. Lỗi là trung bình bình phương phần dư. Bậc 1 quá cứng; bậc 7 đi qua đủ tám điểm xanh nhưng lượn sóng và đoán sai điểm cam; bậc 2 vừa đủ.\n```\n\n**Hồi quy đa thức** (*polynomial regression*) tạo thêm các cột lũy thừa của đặc trưng, rồi chạy đúng hồi quy tuyến tính trên các cột đó:\n\n$$\n\\hat{y} = b + w_1 x + w_2 x^2 + \\dots + w_d x^d\n$$\n\nMô hình cong theo $x$ nhưng vẫn tuyến tính theo các hệ số $w$, nên mọi thứ ở bài [Hồi quy tuyến tính (Linear Regression)](/#/lesson/ml-03) dùng lại được.\n\n## Tính tay với bậc 2\n\nTrên tám điểm xanh, bậc 2 cho đường $\\hat{y} \\approx 0{,}012 - 0{,}038\\,x + 1{,}012\\,x^2$. Tại $x = 0{,}5$:\n\n$$\n\\hat{y} \\approx 0{,}012 - 0{,}019 + 1{,}012 \\cdot 0{,}25 \\approx 0{,}25\n$$\n\nThứ mô hình học chỉ là ba số $b$, $w_1$, $w_2$. Cột $x^2$ được tính sẵn từ $x$, giống như thêm một cột mới vào bảng.\n\nSố cột tăng rất nhanh. Hai đặc trưng $x_1, x_2$ ở bậc 2 thành năm cột: $x_1, x_2, x_1^2, x_1 x_2, x_2^2$. Bảng bảo hiểm y tế trong file ví dụ có 8 cột sau khi mã hóa: bậc 2 thành 44 cột, bậc 3 thành 164, bậc 5 thành 1286 cột, trong khi chỉ có 400 khách để học.\n\n## Lỗi khi học giảm mãi, lỗi đoán mới thì không\n\nMuốn chọn bậc, phải đo trên dữ liệu mô hình chưa thấy. Hình dưới dùng **kiểm định chéo** (*cross-validation*) 5 phần trên 400 khách: mỗi lần học trên bốn phần, đo trên phần còn lại.\n\n```figure\n/images/fig/ml/poly-curve.png\ncaption: Đoán chi phí y tế (triệu đồng) từ tuổi, BMI, số con, hút thuốc và vùng. Lỗi trên phần đã học giảm đều theo bậc. Lỗi trên phần kiểm tra thấp nhất ở bậc 3, khoảng 2,49 triệu, rồi tăng và vọt lên hơn 150 triệu ở bậc 5.\n```\n\nHai phía của đáy đường cam là hai kiểu sai khác nhau:\n\n- **Chưa khớp** (*underfitting*): bậc thấp, mô hình quá đơn giản nên sai cả khi học lẫn khi đoán. Gọi là **thiên lệch** (*bias*) cao.\n- **Quá khớp** (*overfitting*): bậc cao, mô hình học thuộc cả nhiễu. Đổi vài điểm học là đường đổi hẳn, gọi là **phương sai** (*variance*) cao.\n\nTăng bậc làm thiên lệch giảm nhưng phương sai tăng. Bậc tốt nhất nằm ở đáy đường lỗi kiểm tra, không phải chỗ lỗi học nhỏ nhất.\n\nTăng bậc từ 1 tới 7 trên chính tám điểm ở hình đầu bài:\n\n```playground\npolynomial-overfitting\n```\n\n## Giữ bậc cao mà không vỡ\n\n**Ridge** cộng thêm một khoản phạt cho hệ số lớn, nên đường bậc cao bớt lượn. Với Ridge ($\\alpha = 50$), bậc 5 có RMSE trên tập kiểm tra 2,34 triệu, gần bậc 2 không phạt (2,16 triệu). Không phạt, cùng bậc 5 sai hơn 200 triệu.\n\nRidge so độ lớn hệ số, nên phải chuẩn hóa các cột trước: `PolynomialFeatures`, rồi `StandardScaler`, rồi `Ridge`, trong một `Pipeline`. Chi tiết ở bài [Ridge, Lasso và Elastic Net](/#/lesson/ml-16).\n\n## Khi nào dùng\n\n- Quan hệ cong trơn và ít đặc trưng: bậc 2 hoặc 3 thường đủ.\n- Nhiều đặc trưng thì số cột bùng nổ; khi đó mô hình cây thường hợp hơn.\n- Đa thức bậc cao vọt ra rất xa ngoài vùng có dữ liệu. Đừng dùng nó để đoán xa khỏi khoảng đã học.\n\n## Tự kiểm tra\n\n**Câu 1.** Với 3 đặc trưng, `PolynomialFeatures(degree=2, include_bias=False)` tạo bao nhiêu cột?\n\n> [!solution] Lời giải\n> 9 cột: 3 cột gốc, 3 bình phương ($x_1^2, x_2^2, x_3^2$) và 3 tích chéo ($x_1 x_2, x_1 x_3, x_2 x_3$).\n\n**Câu 2.** Đường bậc 7 ở hình đầu bài có lỗi học bằng 0. Vì sao nó đi qua được cả tám điểm, và vì sao không chọn nó?\n\n> [!solution] Lời giải\n> Bậc 7 có 8 hệ số, đúng bằng số điểm, nên luôn tìm được đường đi qua cả tám. Nhưng lỗi trên điểm mới là 0,144, còn tệ hơn đường thẳng bậc 1 (0,116). Lỗi học bằng 0 ở đây là dấu hiệu học thuộc, không phải mô hình tốt.\n\n**Câu 3.** Đúng hay sai: tăng bậc đa thức thì cả thiên lệch lẫn phương sai đều giảm.\n\n> [!solution] Lời giải\n> Sai. Thiên lệch giảm vì mô hình uốn được nhiều hơn, nhưng phương sai tăng vì đường bám theo cả nhiễu của dữ liệu học. Đó là lý do lỗi kiểm tra có hình chữ U.\n\n## Thực hành với code\n\nPipeline của file ví dụ: mã hóa cột chữ, tạo cột đa thức, chuẩn hóa, rồi đến mô hình.\n\n```snippet\npoly_pipe\n```\n\nKiểm định chéo 5 phần theo bậc, ba bậc đầu (RMSE, triệu đồng):\n\n```output\n degree  cv_train_rmse  cv_val_rmse  cv_val_std\n      1         3.1960       3.2895      0.2480\n      2         2.3139       2.5252      0.2097\n      3         2.0119       2.4897      0.3046\n```\n\nỞ bậc 4 và 5, nghiệm không phạt rất nhạy với sai số làm tròn, nên chữ số cuối có thể đổi theo máy; bài chỉ nêu chúng trong hình và bằng lời.\n\n> [!deep] Đào sâu: phân rã thiên lệch và phương sai\n> Tưởng tượng lấy nhiều tập học khác nhau từ cùng một nguồn và học lại mô hình trên từng tập. Tại một điểm $x$, sai số bình phương trung bình tách được thành ba phần:\n>\n> $$\n> \\mathbb{E}\\big[(y - \\hat{y}(x))^2\\big] = \\text{Bias}\\big[\\hat{y}(x)\\big]^2 + \\text{Var}\\big[\\hat{y}(x)\\big] + \\sigma^2\n> $$\n>\n> Bias là độ lệch của dự đoán trung bình so với giá trị đúng. Var là độ dao động của dự đoán giữa các tập học. $\\sigma^2$ là nhiễu của chính dữ liệu, không mô hình nào bỏ được. Tăng bậc đẩy phần đầu xuống và phần giữa lên.\n\n> [!deep] Đào sâu: vì sao bậc 5 vỡ\n> Cột hút thuốc chỉ nhận 0 hoặc 1, nên mọi lũy thừa của nó giống hệt nó; nhiều tích chéo cũng trùng nhau. Đo trên tập học, 1286 cột bậc 5 chỉ có hạng 199, tức chỉ khoảng 199 hướng thật sự khác nhau.\n>\n> Khi đó có vô số bộ hệ số khớp dữ liệu học như nhau. Nghiệm thư viện chọn có hệ số lớn tới hàng trăm, và đoán điểm mới rất tệ. Ridge giữ mọi hệ số dưới 1 trên cùng dữ liệu, nên dự đoán ổn định lại.\n\n> [!sources]\n> - James, Witten, Hastie, Tibshirani, Taylor, [An Introduction to Statistical Learning](https://www.statlearning.com/), bản Python 2023, mục 2.2.2 (The Bias-Variance Trade-Off) và 7.1 (Polynomial Regression).\n> - scikit-learn, [PolynomialFeatures](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.PolynomialFeatures.html) và [validation_curve](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.validation_curve.html), bản 1.8.",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Tính tay với bậc 2",
+      "id": "tinh-tay-voi-bac-2"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Lỗi khi học giảm mãi, lỗi đoán mới thì không",
+      "id": "loi-khi-hoc-giam-mai-loi-doan-moi-thi-khong"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "Giữ bậc cao mà không vỡ",
+      "id": "giu-bac-cao-ma-khong-vo"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
-    },
-    {
-      "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
-    },
-    {
-      "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 8,
-  "diagramUrl": "diagrams/ml-05.svg",
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "ml-05-q1",
@@ -241,5 +221,15 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/ml/poly-degrees.png": [
+      736,
+      578
+    ],
+    "/images/fig/ml/poly-curve.png": [
+      820,
+      545
+    ]
+  }
 }

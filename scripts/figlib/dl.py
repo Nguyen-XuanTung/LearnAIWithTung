@@ -9,7 +9,7 @@ import re
 import numpy as np
 from matplotlib.patches import Circle
 
-from . import BLUE, BLUE_TINT, INK, MUTED, ORANGE, ORANGE_TINT, ROOT, figure, new, pct, save
+from . import BLUE, BLUE_TINT, INK, MUTED, ORANGE, ORANGE_TINT, ROOT, figure, new, pct, save, vn
 
 G = "dl"
 
@@ -28,14 +28,6 @@ B1 = np.array([0.1, 0.2])
 W2 = np.array([1.1, -0.9])
 B2 = 0.0
 X0 = np.array([1.0, -0.5])
-
-
-def vn(v: float, digits: int = 2) -> str:
-    """Comma decimal, minus sign, trailing zeros dropped: -1.0 -> −1, 1.87 -> 1,87."""
-    s = f"{v:.{digits}f}".rstrip("0").rstrip(".")
-    if s in ("-0", ""):
-        s = "0"
-    return s.replace("-", "−").replace(".", ",")
 
 
 @figure(G)

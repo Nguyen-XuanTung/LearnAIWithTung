@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch
 
-from . import BLUE, BLUE_TINT, GREEN, GREEN_TINT, INK, MUTED, ORANGE, ORANGE_TINT, figure, new, pct, save
+from . import BLUE, BLUE_TINT, GREEN, GREEN_TINT, INK, MUTED, ORANGE, ORANGE_TINT, figure, new, pct, save, vn
 from .ml import curved_dataset, knn_vote
 
 G = "ai"
@@ -20,11 +20,6 @@ def box(ax, x, y, w, h, text, fc=GREY_TINT, ec="#b8b2a7", size=10.5, bold=False)
 
 def arrow(ax, a, b):
     ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=12, color=MUTED, lw=1.3))
-
-
-def vn(v: float, digits: int = 2) -> str:
-    s = f"{v:.{digits}f}".rstrip("0").rstrip(".")
-    return s.replace("-", "−").replace(".", ",")
 
 
 # ---------------------------------------------------------------- ai-01

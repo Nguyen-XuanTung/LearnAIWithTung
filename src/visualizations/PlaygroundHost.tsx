@@ -21,7 +21,7 @@ const PLAYGROUND_GUIDES: Record<string, { title: string; observe: string }> = {
   },
   'linear-regression': {
     title: 'Khớp đường hồi quy OLS',
-    observe: 'Thay đổi độ dốc w, hệ số chặn b hoặc nhiễu để thấy tổng bình phương phần dư đạt cực tiểu tại nghiệm OLS.',
+    observe: 'Kéo w và b, các đoạn đỏ là phần dư và MSE đổi theo. Bấm nghiệm OLS để thấy MSE nhỏ nhất có thể.',
   },
   'polynomial-overfitting': {
     title: 'Đánh đổi Bias và Variance theo bậc đa thức',

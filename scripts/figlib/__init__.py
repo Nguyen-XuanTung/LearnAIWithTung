@@ -128,3 +128,13 @@ def write_manifest(groups: list[str]) -> None:
     keep = {k: v for k, v in old.items() if k.split("/")[3] not in groups}
     keep.update(META)
     MANIFEST.write_text(json.dumps(dict(sorted(keep.items())), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def vn(v: float, digits: int = 2) -> str:
+    """Comma decimal, minus sign, trailing zeros dropped: -1.0 -> −1, 1.87 -> 1,87."""
+    s = f"{v:.{digits}f}"
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    if s in ("-0", ""):
+        s = "0"
+    return s.replace("-", "−").replace(".", ",")
