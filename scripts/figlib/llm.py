@@ -20,11 +20,19 @@ def ngram_sentences() -> list[str]:
     return re.findall(r"'([^']*)'", block)
 
 
+def lm_tokens(text: str) -> list[str]:
+    """lmTokens of src/sims/math/llm.ts: NFC, lower case, . , ? split off as their own tokens."""
+    import unicodedata
+
+    text = unicodedata.normalize("NFC", text).lower()
+    return re.sub(r"([.,?])", r" \1 ", text).split()
+
+
 def next_counts(context: tuple[str, str]) -> list[tuple[str, int]]:
-    """Words that follow a two-word context, most frequent first, ties in alphabetical order."""
+    """Tokens that follow a two-token context in the sim's toy model, most frequent first, ties alphabetical."""
     counts: Counter[str] = Counter()
     for sentence in ngram_sentences():
-        words = re.findall(r"[^\s.?!,]+", sentence)
+        words = lm_tokens(sentence)
         for a, b, c in zip(words, words[1:], words[2:]):
             if (a, b) == context:
                 counts[c] += 1
@@ -130,3 +138,29 @@ def scale_fig() -> None:
     fig.subplots_adjust(hspace=0.8, left=0.3, right=0.98, top=0.91, bottom=0.09)
     save(fig, G, "scale", small_params=small_params, small_words=small_words, sentences=len(texts),
          gpt3_params=gpt3_params, gpt3_tokens=gpt3_tokens, ratio_params=round(gpt3_params / small_params))
+
+
+@figure(G)
+def greedy_steps_fig() -> None:
+    """Three rounds of the toy next-word model after "hôm nay tôi học", always taking the top token (llm-02).
+
+    Ties are broken alphabetically, as the next-token sim sorts them (src/sims/math/llm.ts)."""
+    context = ("tôi", "học")
+    rows = []
+    for _ in range(3):
+        items = next_counts(context)
+        total = sum(c for _, c in items)
+        chosen = items[0][0]
+        rows.append((context, items, total, chosen))
+        context = (context[1], chosen)
+    fig, axes = new(3.3, 4.6, nrows=3)
+    meta = []
+    for k, (ax, (ctx, items, total, chosen)) in enumerate(zip(axes, rows), start=1):
+        tokens = ["dấu chấm" if t == "." else t for t, _ in items]
+        probs = np.array([c / total for _, c in items])
+        colours = [BLUE if t == chosen else "#8db8ec" for t, _ in items]
+        bars(ax, tokens, probs, colours, f"Vòng {k}: sau «{ctx[0]} {ctx[1]}»")
+        ax.set_ylim(len(tokens) - 5.5, len(tokens) - 0.5)
+        meta.append({"context": list(ctx), "counts": [[t, c] for t, c in items], "chosen": chosen})
+    fig.subplots_adjust(hspace=0.62)
+    save(fig, G, "greedy-steps", start="hôm nay tôi học", rounds=meta)

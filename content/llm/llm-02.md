@@ -41,6 +41,15 @@ Sau "tôi học", dữ liệu có 12 lần xuất hiện: "ai" 5 lần, "python"
 
 Năm xác suất cộng lại bằng 1. Đến bước chọn, có hai cách đơn giản. Luôn lấy token cao nhất thì lần nào cũng ra "tôi học ai". Bốc thăm theo xác suất thì khoảng 5 trên 12 lần ra "ai", nhưng thỉnh thoảng sẽ ra "bơi".
 
+Lặp ba vòng từ "hôm nay tôi học", lần nào cũng lấy token cao nhất:
+
+```figure
+/images/fig/llm/greedy-steps.png | Ba vòng sinh chữ của mô hình đồ chơi, mỗi vòng là xác suất của chữ tiếp theo sau hai chữ cuối, cột đậm là chữ được chọn. Vòng 1 đếm được 12 lần, vòng 2 là 6 lần, vòng 3 là 2 lần
+caption: Mỗi vòng chỉ nhìn hai chữ cuối, nên chữ vừa chọn quyết định bảng xác suất của vòng sau. Đếm từ 22 câu mẫu của mô phỏng bên dưới.
+```
+
+Dấu chấm cũng là một token: chọn nó thì câu kết thúc. Ở vòng 3, "ai" và "tôi" hòa nhau, mỗi chữ 1 lần. Luôn lấy cao nhất thì phải có luật phá hòa; mô phỏng chọn theo thứ tự chữ cái, nên câu thành "hôm nay tôi học ai vì ai". Vì chỉ nhìn hai chữ cuối, câu nhanh chóng mất nghĩa.
+
 Hãy tự làm. Chọn câu mở đầu, bấm bốc thăm hoặc lấy token cao nhất, và xem câu được ghép dần thế nào:
 
 ```sim
@@ -89,10 +98,10 @@ Mỗi mô hình dùng ký hiệu đánh dấu riêng, ở đây chỉ minh họa
 
 ## Tự kiểm tra
 
-**1.** Với mô hình đồ chơi ở trên, bốc thăm theo xác suất sau "tôi học", khả năng ra "python" là bao nhiêu? Nếu luôn lấy token cao nhất thì sao?
+**1.** Với mô hình đồ chơi ở trên, bốc thăm theo xác suất sau "tôi học", khả năng ra "python" là bao nhiêu? Nếu luôn lấy token cao nhất thì sao? Bốc thăm hai vòng liền, khả năng ra đúng "tôi học ai vì" là bao nhiêu?
 
 > [!solution] Lời giải
-> "python" xuất hiện 3 trong 12 lần nên xác suất là 3/12 = 25%. Nếu luôn lấy token cao nhất thì lần nào cũng ra "ai" (5/12), không bao giờ ra "python".
+> "python" xuất hiện 3 trong 12 lần nên xác suất là 3/12 = 25%. Nếu luôn lấy token cao nhất thì lần nào cũng ra "ai" (5/12), không bao giờ ra "python". Hai vòng liền phải ra "ai" ở vòng 1 rồi "vì" ở vòng 2, nên nhân hai xác suất: 5/12 × 2/6 = 10/72, khoảng 13,9%. Câu càng dài, xác suất của đúng một câu cụ thể càng nhỏ.
 
 **2.** Bạn giới thiệu tên ở đầu cuộc trò chuyện, mười câu sau hỏi lại thì chatbot vẫn trả lời đúng. Mở một cuộc trò chuyện mới và hỏi, nó không biết. Giải thích bằng cơ chế trong bài.
 
