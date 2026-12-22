@@ -77,3 +77,112 @@ def cv01_channels_fig() -> None:
     fig.tight_layout()
     save(fig, G, "cv-image-channels", source="public/images/xla/samples/coffee.png (Rachel Michetti, CC0)",
          shape=list(img.shape))
+
+
+# ---------------------------------------------------------------- cv-08
+
+_CV08: dict = {}
+
+
+def _cv08_run() -> dict:
+    """Run the cv-08 example once (same order as its main) and keep what the figures need."""
+    if not _CV08:
+        run_checked("cv-08", "demo_5x5_bgr_to_nchw")
+        run_checked("cv-08", "verify_hand_worked_example")
+        res = run_checked("cv-08", "train_and_evaluate_pipeline")
+        _CV08.update(res)
+        _CV08["names"] = example("computer-vision", "cv-08")["CLASS_NAMES"]
+    return _CV08
+
+
+def _rgb(img_bgr: np.ndarray) -> np.ndarray:
+    return np.ascontiguousarray(img_bgr[:, :, ::-1])
+
+
+def _occluded(img: np.ndarray) -> bool:
+    """True if the image holds the generator's flat 10x10 occlusion patch (100 identical pixels)."""
+    _, counts = np.unique(img.reshape(-1, 3), axis=0, return_counts=True)
+    return bool(counts.max() >= 100)
+
+
+def _thumb(ax, img: np.ndarray) -> None:
+    ax.imshow(img, interpolation="nearest")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+
+
+@figure(G)
+def cv08_data_fig() -> None:
+    """One test image per class as RGB, and the same image when BGR is fed to the model."""
+    r = _cv08_run()
+    d, names = r["data"], r["names"]
+    picks = []
+    for c in range(len(names)):
+        ok = [int(i) for i in np.where((d["y_te"] == c) & (d["drawn_te"] == c))[0]
+              if not _occluded(d["x_te_bgr"][i])]
+        idx = ok[0]
+        picks.append(idx)
+    fig, axes = new(4.6, 2.45, nrows=2, ncols=5)
+    for c, idx in enumerate(picks):
+        img = d["x_te_bgr"][idx]
+        _thumb(axes[0, c], _rgb(img))
+        _thumb(axes[1, c], img)  # BGR bytes shown as RGB: what the model gets without cvtColor
+        axes[0, c].set_title(f"{c}: {names[c]}", fontsize=7.5, fontweight="normal")
+    axes[0, 0].set_ylabel("RGB đúng", fontsize=8.5)
+    axes[1, 0].set_ylabel("quên đổi BGR", fontsize=8.5)
+    fig.tight_layout(h_pad=0.4, w_pad=0.3)
+    save(fig, G, "cv-classify-data", test_indices=picks,
+         bgr_top1=round(float(r["bgr"]["top1_acc"]), 2))
+
+
+@figure(G)
+def cv08_confusion_fig() -> None:
+    """Test confusion matrix of the run recorded on Windows."""
+    from matplotlib.patches import FancyBboxPatch
+
+    from . import BLUE_TINT, INK, MUTED, ORANGE_TINT
+
+    r = _cv08_run()
+    cm = r["test"]["confusion_matrix"]
+    n = cm.shape[0]
+    fig, ax = new(3.3, 3.3)
+    for i in range(n):
+        for j in range(n):
+            v = int(cm[i, j])
+            fc = BLUE_TINT if i == j else (ORANGE_TINT if v else "#f6f4ef")
+            ax.add_patch(FancyBboxPatch((j + 0.05, n - 1 - i + 0.05), 0.9, 0.9,
+                                        boxstyle="round,pad=0,rounding_size=0.08", fc=fc, ec="white"))
+            ax.text(j + 0.5, n - 1 - i + 0.5, str(v), ha="center", va="center", fontsize=11,
+                    fontweight="bold" if v else "normal", color=INK if v else MUTED)
+    for k in range(n):
+        ax.text(k + 0.5, n + 0.15, str(k), ha="center", va="bottom", fontsize=9.5, color=MUTED)
+        ax.text(-0.15, n - 1 - k + 0.5, str(k), ha="right", va="center", fontsize=9.5, color=MUTED)
+    ax.text(n / 2, n + 0.65, "lớp đoán", ha="center", va="bottom", fontsize=9.5)
+    ax.text(-0.75, n / 2, "lớp thật", ha="center", va="center", rotation=90, fontsize=9.5)
+    ax.set_xlim(-0.9, n + 0.05)
+    ax.set_ylim(-0.05, n + 1.15)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    save(fig, G, "cv-classify-confusion", confusion=cm.tolist(),
+         top1=round(float(r["test"]["top1_acc"]), 2), best_epoch=int(r["best_epoch"]))
+
+
+@figure(G)
+def cv08_errors_fig() -> None:
+    """The four test errors the model was most sure of, with label, prediction and the shape actually drawn."""
+    r = _cv08_run()
+    d, names = r["data"], r["names"]
+    errs = r["test"]["top_errors"]
+    fig, axes = new(3.3, 4.05, nrows=2, ncols=2)
+    meta = []
+    for ax, e in zip(axes.ravel(), errs):
+        _thumb(ax, _rgb(d["x_te_bgr"][e["index"]]))
+        drawn = names[int(d["drawn_te"][e["index"]])]
+        ax.set_title(f"nhãn {names[e['true']]}\nđoán {names[e['pred']]} {e['pred_prob']:.2f}".replace(".", ","),
+                     fontsize=7.5, fontweight="normal", linespacing=1.25)
+        meta.append({"index": e["index"], "label": names[e["true"]], "pred": names[e["pred"]],
+                     "p": round(e["pred_prob"], 2), "drawn": drawn})
+    fig.tight_layout(h_pad=1.4, w_pad=0.6)
+    save(fig, G, "cv-classify-errors", errors=meta, occluded=[_occluded(d["x_te_bgr"][e["index"]]) for e in errs])

@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 import tempfile
-
-os.environ.setdefault("MPLBACKEND", "Agg")
 
 import cv2
 import numpy as np
@@ -79,9 +76,10 @@ def demo_5x5_bgr_to_nchw() -> None:
     center_rgb = cv2.cvtColor(patch_bgr, cv2.COLOR_BGR2RGB)[2, 2].tolist()
     center_norm = [round(float(v), 4) for v in tensor_nchw[0, :, 2, 2]]
 
-    print(f"Input OpenCV shape={patch_bgr.shape}, dtype={patch_bgr.dtype}, pixel (2,2) BGR={center_bgr}")
-    print(f"Sau cvtColor BGR->RGB: pixel (2,2) RGB={center_rgb}")
-    print(f"Output PyTorch shape={tensor_nchw.shape}, dtype={tensor_nchw.dtype}, pixel (2,2) norm={center_norm}")
+    print(f"OpenCV: shape={patch_bgr.shape}, dtype={patch_bgr.dtype}, pixel tâm BGR={center_bgr}")
+    print(f"Sau cvtColor BGR->RGB: pixel tâm RGB={center_rgb}")
+    print(f"PyTorch: shape={tensor_nchw.shape}, dtype={tensor_nchw.dtype}")
+    print(f"Pixel tâm sau chuẩn hóa ImageNet: {center_norm}")
 
 
 # === SNIPPET: hand_worked_metrics | Tính Softmax, Cross-Entropy, Top-k, Confusion Matrix và Macro-F1 ===
@@ -173,7 +171,7 @@ def compute_classification_report(
     }
 
 
-def verify_hand_worked_example() -> None:
+def verify_hand_worked_example() -> dict[str, object]:
     """Đối chiếu ví dụ tính tay 5 mẫu x 3 lớp."""
     print("\n=== 2. Kiểm chứng ví dụ tính tay 5 mẫu x 3 lớp ===")
     logits_hand = np.array(
@@ -198,7 +196,13 @@ def verify_hand_worked_example() -> None:
     print("Confusion Matrix (hàng=thật, cột=dự đoán):")
     print(report["confusion_matrix"])
     print("Per-class F1:", [round(v, 4) for v in report["f1"]])
-    print("Mẫu sai tự tin cao nhất:", report["top_errors"])
+    print("Mẫu sai, tự tin nhất trước:")
+    for err in report["top_errors"]:
+        print(
+            f"  mẫu {err['index']}: thật {err['true']}, đoán {err['pred']}, "
+            f"p={err['pred_prob']:.4f}, nhãn thật trong top-2: {err['in_topk']}"
+        )
+    return report
 
 
 # === SNIPPET: cnn_classifier_pipeline | Tạo dữ liệu ảnh BGR 5 lớp và huấn luyện CNN phân loại ảnh ===
@@ -206,11 +210,15 @@ def generate_synthetic_bgr_dataset(
     n_per_class: int = 100,
     img_size: int = 32,
     seed: int = SEED,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Sinh tập ảnh màu (N, 32, 32, 3) uint8 định dạng BGR bằng OpenCV."""
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Sinh tập ảnh màu (N, 32, 32, 3) uint8 định dạng BGR bằng OpenCV.
+
+    Trả về ảnh, nhãn (đã có 3% nhãn bị đổi) và lớp của hình thật sự được vẽ.
+    """
     rng = np.random.default_rng(seed)
     images = []
     labels = []
+    drawn = []
 
     for cls_idx in range(len(CLASS_NAMES)):
         for _ in range(n_per_class):
@@ -270,8 +278,9 @@ def generate_synthetic_bgr_dataset(
 
             images.append(img_uint8)
             labels.append(final_cls)
+            drawn.append(cls_idx)
 
-    return np.stack(images, axis=0), np.array(labels, dtype=np.int64)
+    return np.stack(images, axis=0), np.array(labels, dtype=np.int64), np.array(drawn, dtype=np.int64)
 
 
 class ImageClassifierCNN(nn.Module):
@@ -303,18 +312,16 @@ class ImageClassifierCNN(nn.Module):
         return self.head(self.backbone(x))
 
 
-def train_and_evaluate_pipeline() -> None:
-    """Huấn luyện CNN trên ảnh RGB 32x32, đánh giá Top-k, lỗi BGR và phân tích sai số."""
-    print("\n=== 3. Huấn luyện CNN phân loại ảnh 5 lớp trên CPU ===")
-    set_seed(SEED)
-    x_bgr, y_all = generate_synthetic_bgr_dataset(n_per_class=100, img_size=32, seed=SEED)
+def prepare_data(seed: int = SEED) -> dict[str, object]:
+    """Sinh ảnh, chia Train/Val/Test phân tầng, chuẩn hóa theo mean, std của Train."""
+    x_bgr, y_all, drawn_all = generate_synthetic_bgr_dataset(n_per_class=100, img_size=32, seed=seed)
 
     # Chia Train 60% / Val 20% / Test 20% phân tầng trước khi tính thống kê chuẩn hóa
-    x_tr_bgr, x_tmp_bgr, y_tr, y_tmp = train_test_split(
-        x_bgr, y_all, test_size=0.40, stratify=y_all, random_state=SEED
+    x_tr_bgr, x_tmp_bgr, y_tr, y_tmp, d_tr, d_tmp = train_test_split(
+        x_bgr, y_all, drawn_all, test_size=0.40, stratify=y_all, random_state=seed
     )
-    x_va_bgr, x_te_bgr, y_va, y_te = train_test_split(
-        x_tmp_bgr, y_tmp, test_size=0.50, stratify=y_tmp, random_state=SEED
+    x_va_bgr, x_te_bgr, y_va, y_te, _, d_te = train_test_split(
+        x_tmp_bgr, y_tmp, d_tmp, test_size=0.50, stratify=y_tmp, random_state=seed
     )
 
     # Tính mean/std kênh RGB duy nhất trên tập Train để tránh rò rỉ dữ liệu
@@ -322,23 +329,27 @@ def train_and_evaluate_pipeline() -> None:
     train_mean = x_tr_rgb_01.mean(axis=(0, 1, 2))
     train_std = x_tr_rgb_01.std(axis=(0, 1, 2))
 
-    x_tr = torch.from_numpy(bgr_uint8_to_nchw_float32(x_tr_bgr, mean=train_mean, std=train_std))
-    x_va = torch.from_numpy(bgr_uint8_to_nchw_float32(x_va_bgr, mean=train_mean, std=train_std))
-    x_te = torch.from_numpy(bgr_uint8_to_nchw_float32(x_te_bgr, mean=train_mean, std=train_std))
-    y_tr_t = torch.from_numpy(y_tr)
+    print(f"Train/Val/Test: {len(y_tr)}/{len(y_va)}/{len(y_te)} ảnh 32x32")
+    print(f"Nhãn bị đổi khi sinh dữ liệu: Train {int(np.sum(y_tr != d_tr))}, Test {int(np.sum(y_te != d_te))}")
+    print(f"Mean RGB của Train: {[round(float(v), 3) for v in train_mean]}")
+    return {
+        "x_tr_bgr": x_tr_bgr, "x_va_bgr": x_va_bgr, "x_te_bgr": x_te_bgr,
+        "y_tr": y_tr, "y_va": y_va, "y_te": y_te, "drawn_te": d_te,
+        "mean": train_mean, "std": train_std,
+        "x_tr": torch.from_numpy(bgr_uint8_to_nchw_float32(x_tr_bgr, mean=train_mean, std=train_std)),
+        "x_va": torch.from_numpy(bgr_uint8_to_nchw_float32(x_va_bgr, mean=train_mean, std=train_std)),
+        "x_te": torch.from_numpy(bgr_uint8_to_nchw_float32(x_te_bgr, mean=train_mean, std=train_std)),
+    }
 
-    print(
-        f"Split shapes: Train={tuple(x_tr.shape)}, Val={tuple(x_va.shape)}, Test={tuple(x_te.shape)} | "
-        f"Train RGB mean={[round(float(v), 3) for v in train_mean]}"
-    )
 
-    # Minh họa quy trình chuẩn torchvision ImageFolder + DataLoader + transforms.v2 trên thư mục ảnh tạm
+def imagefolder_demo(data: dict[str, object]) -> None:
+    """Quy trình torchvision ImageFolder + DataLoader + transforms.v2 trên thư mục ảnh tạm."""
     v2_eval_tf = v2.Compose(
         [
             v2.Resize((32, 32), antialias=True),
             v2.ToImage(),
             v2.ToDtype(torch.float32, scale=True),
-            v2.Normalize(mean=train_mean.tolist(), std=train_std.tolist()),
+            v2.Normalize(mean=data["mean"].tolist(), std=data["std"].tolist()),
         ]
     )
     with tempfile.TemporaryDirectory() as tmp_dir:
@@ -346,34 +357,34 @@ def train_and_evaluate_pipeline() -> None:
         for cls_idx, cls_name in enumerate(CLASS_NAMES):
             cls_dir = ds_root / cls_name
             cls_dir.mkdir(parents=True, exist_ok=True)
-            sample_indices = np.where(y_tr == cls_idx)[0][:2]
+            sample_indices = np.where(data["y_tr"] == cls_idx)[0][:2]
             for j, idx in enumerate(sample_indices):
-                cv2.imwrite(str(cls_dir / f"sample_{j}.png"), x_tr_bgr[idx])
+                cv2.imwrite(str(cls_dir / f"sample_{j}.png"), data["x_tr_bgr"][idx])
         folder_ds = tv_datasets.ImageFolder(root=str(ds_root), transform=v2_eval_tf)
         folder_loader = DataLoader(folder_ds, batch_size=4, shuffle=False)
         batch_imgs, batch_lbls = next(iter(folder_loader))
-        print(
-            f"ImageFolder demo: n={len(folder_ds)}, class_to_idx={folder_ds.class_to_idx} | "
-            f"DataLoader batch={tuple(batch_imgs.shape)}, labels={batch_lbls.tolist()}"
-        )
+        print(f"ImageFolder: {len(folder_ds)} ảnh, batch {tuple(batch_imgs.shape)}")
+        print(f"ImageFolder.class_to_idx: {folder_ds.class_to_idx}")
 
-    # Kiểm tra nhanh tương thích shape với torchvision ResNet-18 (weights=None offline;
-    # trong thực tế dùng tv_models.resnet18(weights=tv_models.ResNet18_Weights.DEFAULT))
-    resnet_ref = tv_models.resnet18(weights=None, num_classes=len(CLASS_NAMES))
-    resnet_ref.eval()
-    with torch.no_grad():
-        ref_out = resnet_ref(x_tr[:2])
-    print(f"Kiểm tra shape ResNet-18 (weights=None): input={tuple(x_tr[:2].shape)} -> logits={tuple(ref_out.shape)}")
 
+def train_cnn(
+    data: dict[str, object],
+    epochs: int = 30,
+    batch_size: int = 32,
+    lr: float = 3e-3,
+) -> tuple[nn.Module, list[float], int]:
+    """Huấn luyện CNN, giữ trọng số của epoch có val Top-1 cao nhất."""
     model = ImageClassifierCNN(num_classes=len(CLASS_NAMES))
-    optimizer = torch.optim.AdamW(model.parameters(), lr=8e-3, weight_decay=1e-4)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     criterion = nn.CrossEntropyLoss()
 
     best_val_acc = -1.0
+    best_epoch = 0
     best_state: dict[str, torch.Tensor] | None = None
-    train_loader = DataLoader(TensorDataset(x_tr, y_tr_t), batch_size=100, shuffle=True)
+    val_history: list[float] = []
+    train_loader = DataLoader(TensorDataset(data["x_tr"], torch.from_numpy(data["y_tr"])), batch_size=batch_size, shuffle=True)
 
-    for epoch in range(1, 13):
+    for epoch in range(1, epochs + 1):
         model.train()
         for xb, yb in train_loader:
             optimizer.zero_grad()
@@ -383,44 +394,59 @@ def train_and_evaluate_pipeline() -> None:
 
         model.eval()
         with torch.no_grad():
-            val_logits = model(x_va).numpy()
-        val_rep = compute_classification_report(val_logits, y_va, k=2)
+            val_logits = model(data["x_va"]).numpy()
+        val_rep = compute_classification_report(val_logits, data["y_va"], k=2)
+        val_history.append(float(val_rep["top1_acc"]))
         if val_rep["top1_acc"] > best_val_acc:
             best_val_acc = float(val_rep["top1_acc"])
+            best_epoch = epoch
             best_state = {k_name: v.detach().clone() for k_name, v in model.state_dict().items()}
-        if epoch in (1, 6, 12):
-            print(
-                f"  Epoch {epoch:2d} | val_loss={val_rep['loss']:.4f} | "
-                f"val_top1={val_rep['top1_acc']:.4f} | val_top2={val_rep['topk_acc']:.4f}"
-            )
+        if epoch in (1, 10, 20, 30):
+            print(f"  Epoch {epoch:2d} | val_loss={val_rep['loss']:.4f} | val_top1={val_rep['top1_acc']:.2f}")
 
     assert best_state is not None
     model.load_state_dict(best_state)
     model.eval()
-    print(f"Best val_top1={best_val_acc:.4f}")
-    evaluate_test_and_bgr_trap(model, x_te, x_te_bgr, y_te, train_mean, train_std)
+    print(f"Giữ epoch {best_epoch}: val_top1={best_val_acc:.2f}")
+    return model, val_history, best_epoch
+
+
+def train_and_evaluate_pipeline() -> dict[str, object]:
+    """Huấn luyện CNN trên ảnh RGB 32x32, đánh giá Top-k, lỗi BGR và phân tích sai số."""
+    print("\n=== 3. Huấn luyện CNN phân loại ảnh 5 lớp trên CPU ===")
+    set_seed(SEED)
+    data = prepare_data(SEED)
+    imagefolder_demo(data)
+
+    # Kiểm tra nhanh tương thích shape với torchvision ResNet-18 (weights=None offline;
+    # trong thực tế dùng tv_models.resnet18(weights=tv_models.ResNet18_Weights.DEFAULT))
+    resnet_ref = tv_models.resnet18(weights=None, num_classes=len(CLASS_NAMES))
+    resnet_ref.eval()
+    with torch.no_grad():
+        ref_out = resnet_ref(data["x_tr"][:2])
+    print(f"ResNet-18 (weights=None): {tuple(data['x_tr'][:2].shape)} -> logits {tuple(ref_out.shape)}")
+
+    model, val_history, best_epoch = train_cnn(data)
+    test_rep, bgr_rep = evaluate_test_and_bgr_trap(model, data)
+    return {"data": data, "model": model, "val_history": val_history, "best_epoch": best_epoch,
+            "test": test_rep, "bgr": bgr_rep}
 
 
 # === SNIPPET: topk_and_error_analysis | Đánh giá Test, kiểm chứng bẫy BGR và phân tích mẫu sai tự tin cao ===
 def evaluate_test_and_bgr_trap(
     model: nn.Module,
-    x_te: torch.Tensor,
-    x_te_bgr: np.ndarray,
-    y_te: np.ndarray,
-    train_mean: np.ndarray,
-    train_std: np.ndarray,
-) -> None:
+    data: dict[str, object],
+) -> tuple[dict[str, object], dict[str, object]]:
     """Đánh giá Top-1, Top-2, Macro-F1, lọc mẫu sai tự tin cao và minh họa lỗi quên BGR->RGB."""
+    y_te = data["y_te"]
     with torch.no_grad():
-        test_logits = model(x_te).numpy()
+        test_logits = model(data["x_te"]).numpy()
     test_rep = compute_classification_report(test_logits, y_te, k=2, top_errors=4)
 
     print("\n=== 4. Đánh giá tập Test và phân tích sai số ===")
-    print(
-        f"Test (đúng RGB): loss={test_rep['loss']:.4f} | Top-1={test_rep['top1_acc']:.4f} | "
-        f"Top-2={test_rep['topk_acc']:.4f} | Macro-F1={test_rep['macro_f1']:.4f}"
-    )
-    print("Confusion Matrix (5x5, hàng=thật, cột=dự đoán):")
+    print(f"Test: loss={test_rep['loss']:.4f} | Top-1={test_rep['top1_acc']:.2f} | Top-2={test_rep['topk_acc']:.2f}")
+    print(f"Macro-F1={test_rep['macro_f1']:.4f}")
+    print("Confusion Matrix (hàng=thật, cột=dự đoán):")
     print(test_rep["confusion_matrix"])
     for idx, cls_name in enumerate(CLASS_NAMES):
         print(
@@ -428,26 +454,26 @@ def evaluate_test_and_bgr_trap(
             f"R={test_rep['recall'][idx]:.3f}, F1={test_rep['f1'][idx]:.3f}"
         )
 
-    print("Top mẫu dự đoán sai có độ tự tin cao nhất:")
+    print("Mẫu sai tự tin nhất (nhãn / đoán / p / hình vẽ thật):")
     for err in test_rep["top_errors"]:
+        drawn = CLASS_NAMES[int(data["drawn_te"][err["index"]])]
         print(
-            f"  sample={err['index']:3d} | true={CLASS_NAMES[err['true']]} -> "
-            f"pred={CLASS_NAMES[err['pred']]} | p_pred={err['pred_prob']:.3f}, "
-            f"p_true={err['true_prob']:.3f}, in_top2={err['in_topk']}"
+            f"  {err['index']:3d}: {CLASS_NAMES[err['true']]} / {CLASS_NAMES[err['pred']]} / "
+            f"{err['pred_prob']:.2f} / {drawn}"
         )
 
     # Thử nghiệm lỗi truyền nhầm BGR trực tiếp (quên BGR->RGB) vào mô hình đã học trên RGB
-    x_te_bgr_wrong = np.transpose(x_te_bgr.astype(np.float32) / 255.0, (0, 3, 1, 2))
-    x_te_bgr_wrong = (x_te_bgr_wrong - train_mean.reshape(1, 3, 1, 1)) / train_std.reshape(1, 3, 1, 1)
+    mean, std = data["mean"], data["std"]
+    x_te_bgr_wrong = np.transpose(data["x_te_bgr"].astype(np.float32) / 255.0, (0, 3, 1, 2))
+    x_te_bgr_wrong = (x_te_bgr_wrong - mean.reshape(1, 3, 1, 1)) / std.reshape(1, 3, 1, 1)
     with torch.no_grad():
         bgr_logits = model(torch.from_numpy(x_te_bgr_wrong)).numpy()
     bgr_rep = compute_classification_report(bgr_logits, y_te, k=2)
-    print(
-        f"Test khi QUÊN chuyển BGR->RGB: Top-1={bgr_rep['top1_acc']:.4f} | "
-        f"Top-2={bgr_rep['topk_acc']:.4f} | Macro-F1={bgr_rep['macro_f1']:.4f}"
-    )
+    print(f"Quên BGR->RGB: Top-1={bgr_rep['top1_acc']:.2f} | Top-2={bgr_rep['topk_acc']:.2f}")
+    return test_rep, bgr_rep
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     demo_5x5_bgr_to_nchw()
     verify_hand_worked_example()
