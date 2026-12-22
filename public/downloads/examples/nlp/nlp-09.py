@@ -2,16 +2,62 @@
 
 from __future__ import annotations
 
-import os
 import re
 import unicodedata
 from collections import Counter
 
-os.environ.setdefault("MPLBACKEND", "Agg")
-
-import matplotlib.pyplot as plt
-
 SEED = 42
+
+# 40 câu nhận xét sản phẩm do bài tự viết, có dấu, chuẩn NFC; câu thử có từ mới, gõ dư chữ, không dấu.
+TRAIN_REVIEWS = [
+    "giao hàng nhanh đóng gói cẩn thận",
+    "giao hàng chậm hộp bị móp",
+    "pin trâu dùng cả ngày không hết",
+    "pin tụt nhanh sạc lâu đầy",
+    "sạc nhanh nhưng máy hơi nóng",
+    "màn hình đẹp màu sắc tươi",
+    "màn hình bị sọc sau một tuần",
+    "điện thoại chạy mượt không giật",
+    "điện thoại nóng khi chơi game",
+    "tai nghe bass mạnh đeo êm tai",
+    "tai nghe kết nối chập chờn",
+    "bàn phím gõ êm phím nảy tốt",
+    "bàn phím bị liệt mấy phím",
+    "chất lượng tốt so với giá tiền",
+    "chất lượng kém không đáng tiền",
+    "nhân viên tư vấn nhiệt tình",
+    "nhân viên trả lời chậm",
+    "shop giao đúng hàng đúng màu",
+    "shop giao nhầm màu phải đổi trả",
+    "đổi trả nhanh gọn không phiền",
+    "bảo hành lâu phải chờ cả tháng",
+    "sản phẩm đẹp giống hình",
+    "sản phẩm không giống mô tả",
+    "hàng chính hãng có tem bảo hành",
+    "hàng giả chất lượng kém",
+    "loa nghe to rõ không rè",
+    "camera chụp đẹp cả ban đêm",
+    "camera mờ khi thiếu sáng",
+    "máy nhẹ cầm vừa tay",
+    "máy nặng cầm lâu mỏi tay",
+    "giá rẻ hơn ngoài cửa hàng",
+    "giá cao so với chất lượng",
+    "sẽ ủng hộ shop lần sau",
+    "không mua lại lần nữa",
+    "đóng gói sơ sài hộp rách",
+    "giao hàng nhanh hơn dự kiến",
+    "pin dùng được hai ngày",
+    "màn hình sáng rõ ngoài trời",
+    "tai nghe pin trâu sạc nhanh",
+    "bàn phím đẹp gõ sướng tay",
+]
+TEST_REVIEWS = [
+    "giaohàng nhanhh pin trâuu",
+    "chuột không dây kết nối ổn định",
+    "smartphone chụp đẹp màn hình nét",
+    "dong goi can than giao hang nhanh",
+    "sạc dự phòng nhỏ gọn tiện lợi",
+]
 
 
 def normalize_nfc(text: str) -> str:
@@ -32,6 +78,16 @@ def build_word_freqs(texts: list[str], use_nfc: bool = True) -> dict[str, int]:
     return dict(counts)
 
 
+def count_pairs(splits: dict[str, list[str]], word_freqs: dict[str, int]) -> Counter[tuple[str, str]]:
+    """Đếm mỗi cặp ký hiệu liền kề, nhân với tần suất của từ chứa nó."""
+    pair_counts: Counter[tuple[str, str]] = Counter()
+    for word, freq in word_freqs.items():
+        syms = splits[word]
+        for idx in range(len(syms) - 1):
+            pair_counts[(syms[idx], syms[idx + 1])] += freq
+    return pair_counts
+
+
 def learn_bpe(word_freqs: dict[str, int], num_merges: int) -> tuple[list[tuple[str, str]], list[str]]:
     """Học bảng quy tắc gộp BPE từ từ vựng huấn luyện (kèm biên từ </w>)."""
     splits: dict[str, list[str]] = {word: list(word) + ["</w>"] for word in word_freqs}
@@ -39,11 +95,7 @@ def learn_bpe(word_freqs: dict[str, int], num_merges: int) -> tuple[list[tuple[s
     merges: list[tuple[str, str]] = []
 
     for _ in range(num_merges):
-        pair_counts: Counter[tuple[str, str]] = Counter()
-        for word, freq in word_freqs.items():
-            syms = splits[word]
-            for idx in range(len(syms) - 1):
-                pair_counts[(syms[idx], syms[idx + 1])] += freq
+        pair_counts = count_pairs(splits, word_freqs)
         if not pair_counts:
             break
         best_pair, _ = min(pair_counts.items(), key=lambda kv: (-kv[1], kv[0]))
@@ -147,79 +199,83 @@ def pack_transformer_pair(
     return {"input_ids": input_ids, "attention_mask": attn_mask, "token_type_ids": type_ids}
 
 
-def main() -> None:
-    print("=== 1. Kiểm chứng tay BPE trên ngữ liệu code/coder/coding/mode ===")
-    toy_freqs = {"code": 5, "coder": 4, "coding": 2, "mode": 3}
-    toy_merges, toy_vocab = learn_bpe(toy_freqs, num_merges=4)
-    toy_ranks = {p: i for i, p in enumerate(toy_merges)}
-    toy_syms = set(toy_vocab)
-    print("4 phép gộp đầu:", toy_merges)
-    print("Tách 'coder':", encode_word_bpe("coder", toy_ranks, toy_syms))
-    print("Tách 'node' (chưa thấy lúc train):", encode_word_bpe("node", toy_ranks, toy_syms))
+def encode_text(text: str, merges: list[tuple[str, str]], vocab: list[str], use_nfc: bool = True) -> list[str]:
+    """Tách câu thành từ rồi áp dụng bảng gộp BPE cho từng từ."""
+    ranks = {p: i for i, p in enumerate(merges)}
+    known = set(vocab)
+    return [sw for w in pre_tokenize(text, use_nfc=use_nfc) for sw in encode_word_bpe(w, ranks, known)]
 
-    print("\n=== 2. Huấn luyện BPE trên văn bản song ngữ Việt-Anh và đo OOV / Fertility ===")
-    train_texts = [
-        "sinh viên học máy xử lý ngôn ngữ tự nhiên với transformer và tokenization",
-        "mô hình ngôn ngữ tiếng việt chuẩn hóa unicode nfc trước khi tách subword",
-        "giao hàng nhanh đóng gói cẩn thận sản phẩm chất lượng xuất sắc",
-        "pin tụt nhanh sạc không vào điện cần đổi trả bảo hành trong ngày",
-        "bàn phím cơ gõ êm tay kết nối ổn định màn hình sắc nét",
-        "transformer encoder decoder tokenization subword embedding attention",
-    ]
-    test_texts = [
-        "sinh viên tối ưu tokenizer cho văn bản tiếng việt",
-        "đồng hồ thông minh pin trâu giao hàng đúng hẹn",
-    ]
-    word_freqs = build_word_freqs(train_texts, use_nfc=True)
-    word_vocab = set(word_freqs.keys())
 
-    test_words = [w for s in test_texts for w in pre_tokenize(s, use_nfc=True)]
-    word_oov = sum(1 for w in test_words if w not in word_vocab) / len(test_words)
-
+def merge_table(word_freqs: dict[str, int], test_words: list[str], grid: tuple[int, ...]) -> list[dict[str, float]]:
+    """Từ vựng, số mảnh trên mỗi từ thử và số [UNK] theo số phép gộp."""
     rows = []
-    for num_merges in (20, 60, 120):
-        merges, bpe_vocab = learn_bpe(word_freqs, num_merges=num_merges)
-        ranks = {p: i for i, p in enumerate(merges)}
-        syms = set(bpe_vocab)
-        subwords = [sw for w in test_words for sw in encode_word_bpe(w, ranks, syms)]
-        oov = sum(1 for sw in subwords if sw == "[UNK]") / len(subwords)
-        fertility = len(subwords) / len(test_words)
-        rows.append({"strategy": f"BPE-{num_merges}", "vocab_size": len(bpe_vocab), "oov_rate": round(oov, 4), "fertility": round(fertility, 2)})
-        if num_merges == 120:
-            best_ranks, best_syms, best_vocab = ranks, syms, bpe_vocab
+    for n in grid:
+        merges, vocab = learn_bpe(word_freqs, num_merges=n)
+        ranks, known = {p: i for i, p in enumerate(merges)}, set(vocab)
+        pieces = [sw for w in test_words for sw in encode_word_bpe(w, ranks, known)]
+        rows.append({"merges": len(merges), "vocab": len(vocab), "per_word": len(pieces) / len(test_words),
+                     "unk": pieces.count("[UNK]")})
+    return rows
 
-    print(f"Word-level (|V|={len(word_vocab)}): OOV rate = {word_oov:.2%}, fertility = 1.00")
-    for r in rows:
-        print(f"  {r['strategy']:8s} | |V|={r['vocab_size']:3d} | OOV={r['oov_rate']:.2%} | fertility={r['fertility']:.2f} tokens/từ")
 
-    print("\n=== 3. Bẫy NFD vs NFC và so sánh độ dài token Tiếng Việt vs Tiếng Anh ===")
-    vi_nfc = "tiếng việt chuẩn hóa đồng nhất"
-    vi_nfd = unicodedata.normalize("NFD", vi_nfc)
-    en_eq = "standardized vietnamese text"
-    toks_nfc = [sw for w in pre_tokenize(vi_nfc, use_nfc=False) for sw in encode_word_bpe(w, best_ranks, best_syms)]
-    toks_nfd = [sw for w in pre_tokenize(vi_nfd, use_nfc=False) for sw in encode_word_bpe(w, best_ranks, best_syms)]
-    print(f"NFC tokens ({len(toks_nfc)}): {toks_nfc}")
-    print(f"NFD bị vỡ ({len(toks_nfd)}): {toks_nfd[:12]} ...")
-    print(f"Số ký tự: VI='{vi_nfc}' ({len(vi_nfc)}) vs EN='{en_eq}' ({len(en_eq)}) -> Tiếng Việt nhiều dấu cần kiểm soát max_length!")
+SPELLINGS = [("đúng chính tả", "pin trâu"), ("gõ dư chữ", "pin trâuu"), ("không dấu", "pin trau"),
+             ("từ tiếng Anh", "smartphone")]
+WP_VOCAB = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "sinh", "viên", "tiếng", "việt", "học", "##tập", "nhanh"]
 
-    # Đóng gói WordPiece + Special Tokens
-    wp_vocab = {"[PAD]", "[UNK]", "[CLS]", "[SEP]", "tiếng", "việt", "học", "##tập", "nhanh"}
-    print("WordPiece MaxMatch('họctập'):", tokenize_word_wordpiece("họctập", wp_vocab))
-    t2id = {"[PAD]": 0, "[UNK]": 1, "[CLS]": 2, "[SEP]": 3}
-    for tok in best_vocab:
-        if tok not in t2id:
-            t2id[tok] = len(t2id)
+
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
+def main() -> None:
+    print("=== 1. BPE tính tay trên code, coder, coding, mode ===")
+    toy_freqs = {"code": 5, "coder": 4, "coding": 2, "mode": 3}
+    print("tần suất: " + ", ".join(f"{w} {f}" for w, f in toy_freqs.items()))
+    first = count_pairs({w: list(w) + ["</w>"] for w in toy_freqs}, toy_freqs)
+    top = sorted(first.items(), key=lambda kv: (-kv[1], kv[0]))[:4]
+    print("cặp ở bước 1: " + ", ".join(f"{a}+{b} {c}" for (a, b), c in top))
+    toy_merges, toy_vocab = learn_bpe(toy_freqs, num_merges=4)
+    print("4 phép gộp: " + ", ".join(f"{a}+{b}" for a, b in toy_merges))
+    toy_ranks, toy_syms = {p: i for i, p in enumerate(toy_merges)}, set(toy_vocab)
+    for w in ("coder", "node"):
+        print(f"{w} -> " + " ".join(encode_word_bpe(w, toy_ranks, toy_syms)))
+
+    print("\n=== 2. Học trên 40 câu nhận xét ===")
+    word_freqs = build_word_freqs(TRAIN_REVIEWS)
+    alphabet = {c for w in word_freqs for c in w}
+    print(f"{len(TRAIN_REVIEWS)} câu, {sum(word_freqs.values())} từ, {len(word_freqs)} từ khác nhau, "
+          f"{len(alphabet)} ký tự")
+    test_words = [w for s in TEST_REVIEWS for w in pre_tokenize(s)]
+    unseen = [w for w in test_words if w not in word_freqs]
+    print(f"Câu thử: {len(test_words)} từ, {len(unseen)} từ chưa gặp")
+    print(f"{'phép gộp':>8}{'từ vựng':>9}{'mảnh/từ':>9}{'[UNK]':>7}")
+    for r in merge_table(word_freqs, test_words, (0, 50, 200, 1000)):
+        print(f"{r['merges']:>8}{r['vocab']:>9}{r['per_word']:>9.2f}{r['unk']:>7}")
+    new_chars = sorted({c for w in test_words for c in w if c not in alphabet})
+    print("Ký tự chưa gặp: " + ", ".join(f"'{c}'" for c in new_chars))
+    for c in new_chars:
+        print(f"'{c}' trong UTF-8: " + " ".join(f"{byte:02x}" for byte in c.encode("utf-8")))
+
+    merges, vocab = learn_bpe(word_freqs, num_merges=1000)
+    print(f"\n=== 3. Cùng ý, khác cách gõ ({len(merges)} phép gộp) ===")
+    for label, text in SPELLINGS:
+        print(f"{text}: " + " ".join(encode_text(text, merges, vocab)))
+
+    print("\n=== 4. NFC và NFD ===")
+    text = "màn hình đẹp"
+    nfd = unicodedata.normalize("NFD", text)
+    toks_nfc = encode_text(text, merges, vocab)
+    toks_nfd = encode_text(nfd, merges, vocab, use_nfc=False)
+    print(f"NFC: {len(toks_nfc)} mảnh, {toks_nfc.count('[UNK]')} [UNK]")
+    print(f"NFD: {len(toks_nfd)} mảnh, {toks_nfd.count('[UNK]')} [UNK]")
+
+    print("\n=== 5. WordPiece và đóng gói cặp câu ===")
+    for w in ("họctập", "nhanhh"):
+        print(f"{w} -> " + " ".join(tokenize_word_wordpiece(w, set(WP_VOCAB))))
+    t2id = {t: i for i, t in enumerate(WP_VOCAB)}
     packed = pack_transformer_pair(["sinh", "viên"], ["tiếng", "việt"], t2id, max_length=10)
-    print("Packed input_ids:", packed["input_ids"])
-    print("attention_mask  :", packed["attention_mask"])
-    print("token_type_ids  :", packed["token_type_ids"])
-
-    fig, ax = plt.subplots(figsize=(5.5, 3.2))
-    ax.bar(["Word-level"] + [r["strategy"] for r in rows], [1.0] + [r["fertility"] for r in rows], color=["#dc2626", "#f59e0b", "#3b82f6", "#16a34a"])
-    ax.set_ylabel("Fertility (subwords / từ)")
-    ax.set_title("Độ dài chuỗi tăng giảm theo số phép gộp BPE")
-    plt.tight_layout()
-    plt.close(fig)
+    id2t = {i: t for t, i in t2id.items()}
+    print("token:", " ".join(id2t[i] for i in packed["input_ids"]))
+    print("input_ids:     ", packed["input_ids"])
+    print("attention_mask:", packed["attention_mask"])
+    print("token_type_ids:", packed["token_type_ids"])
 
 
 if __name__ == "__main__":

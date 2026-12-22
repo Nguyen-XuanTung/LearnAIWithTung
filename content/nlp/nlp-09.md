@@ -1,153 +1,122 @@
 ---
 id: nlp-09
-slug: modern-tokenization
-course: nlp
-order: 6
 title: "Tokenization hiện đại: BPE và WordPiece"
-englishTitle: "Modern Tokenization: BPE & WordPiece"
-difficulty: intermediate
-estimatedMinutes: 13
-prerequisites:
-  - nlp-01
-tags:
-  - bpe
-  - wordpiece
-  - subword
-  - tokenizer
-sources:
-  - slp3
-  - hf-nlp
-  - transformers-docs
-libraries:
-  - python
-playground: bpe-tokenizer-explorer
-objectives:
-  - Hiểu cách thuật toán BPE (Byte-Pair Encoding) và WordPiece giải quyết vấn đề từ lạ (OOV) và bùng nổ kích thước từ điển.
-  - Tự cài đặt quy trình huấn luyện bảng gộp BPE từ đầu và thuật toán tách từ tham lam WordPiece MaxMatch kèm tiền tố ##.
-  - Nhận diện bẫy Unicode NFD làm vỡ chuỗi token tiếng Việt và chênh lệch độ dài token (fertility) giữa tiếng Việt và tiếng Anh khi giới hạn max_length.
-isSupplementary: false
+format: lecture
 ---
 
-<!-- tier:quick -->
+## Từ lạ không còn là [UNK]
 
-## Bài toán thực tế
+Một từ điển chỉ gồm các từ đã gặp sẽ hỏng ngay với từ mới. Học từ điển trên 40 câu nhận xét sản phẩm, rồi đưa vào 5 câu thử: 18 trên 31 từ chưa từng gặp, tất cả thành `[UNK]`.
 
-Nếu chỉ tách từ theo từ điển cố định (Word-level) như ở `nlp-01`, mọi biến thể từ mới (`coder`, `coding`, `đặt_lại`, `tuyệt_vời_quá`) không xuất hiện trong tập Train sẽ lập tức biến thành `<UNK>`, làm mất hoàn toàn thông tin (trong thực nghiệm song ngữ của bài, tỷ lệ OOV ở mức từ lên tới `65.00%`). Ngược lại, tách từng ký tự rời rạc lại kéo dài chuỗi quá mức khiến Transformer chạy chậm theo độ phức tạp $O(T^2)$.
+Tokenizer subword cắt từ lạ thành những mảnh đã biết. Đây là cách BPE học trên 40 câu đó cắt cùng một cụm từ gõ theo bốn kiểu:
 
-**Subword Tokenization (BPE và WordPiece)** là chuẩn công nghiệp hiện nay của BERT, PhoBERT, GPT, Qwen và Llama: giữ nguyên các từ phổ biến thành 1 token, đồng thời chia các từ hiếm thành những mảnh có nghĩa (như `code` + `r` hoặc `học` + `##tập`) để vừa nén từ điển vừa hạn chế tối đa `<UNK>`.
-
-## Lý thuyết đủ dùng
-
-![So sánh Word-level vs BPE merge table vs WordPiece MaxMatch và đóng gói Transformer](/diagrams/nlp-09.svg)
-
-**Quan sát hình:** Subword Tokenization đứng đúng điểm cân bằng giữa mức từ và mức ký tự. **BPE** học bảng quy tắc gộp (`merges`) từ các ký tự đơn lẻ bằng cách liên tục gộp cặp liền kề xuất hiện nhiều nhất trên ngữ liệu; trong khi **WordPiece** chọn cặp tối đa hóa khả năng hợp thành từ điển chung và đánh dấu các mảnh nối tiếp bằng tiền tố `##`. Cuối cùng chuỗi token được đóng gói cùng `[CLS]`, `[SEP]`, `attention_mask` và `token_type_ids`.
-
-Hai khái niệm định lượng không thể thiếu khi làm việc với Tokenizer hiện đại:
-1. **Fertility (Tỷ lệ phân mảnh token/từ)**:
-
-$$
-\text{Fertility} = \frac{\text{Tổng số subword token sau mã hóa}}{\text{Tổng số từ gốc}}
-$$
-
-   - Fertility lý tưởng gần `1.0 - 2.0`. Với các tokenizer đa ngôn ngữ thiên về tiếng Anh, tiếng Việt có dấu thường có fertility cao hơn rõ rệt, khiến cùng một nội dung nhưng câu tiếng Việt nhanh chạm trần `max_length` và tốn chi phí API hơn.
-2. **Bẫy Unicode NFD trước khi chạy BPE/WordPiece**:
-   - Nếu đưa chuỗi NFD tách dấu vào tokenizer BPE chuẩn hóa theo NFC, mỗi dấu thanh tổ hợp không nằm trong bảng chữ cái cơ bản bị tách rời hoặc biến thành `[UNK]`, làm số token tăng vọt gấp 3-4 lần và phá hỏng hoàn toàn ngữ nghĩa.
-
-**Khi nào nên dùng và không nên dùng:**
-
-| Thuật toán | Nên dùng khi | Không nên dùng khi |
-| --- | --- | --- |
-| BPE / Byte-level BPE (GPT, Qwen, Llama, RoBERTa) | Cần mô hình hóa văn bản đa dạng ký tự đặc biệt, code hoặc đa ngôn ngữ không muốn rơi `[UNK]` (Byte-level BPE phủ hết 256 byte) | Muốn tự viết luật tách đơn giản chỉ vài dòng mà quên đồng bộ với tokenizer của pretrained model |
-| WordPiece (BERT, DistilBERT) | Huấn luyện hoặc dùng mô hình họ BERT có sẵn từ điển chuẩn `vocab.txt` | Tự ý thay đổi tokenizer gốc của checkpoint pretrained (sẽ lệch toàn bộ bảng Embedding!) |
-
-## Thư viện sử dụng
-
-| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |
-| --- | --- | --- | --- | --- | --- |
-| Python thuần (`collections.Counter`) | Tự cài đặt vòng lặp đếm cặp và gộp quy tắc BPE, WordPiece MaxMatch | `Counter`, quy tắc gộp tuple `(a, b)` | Input: ngữ liệu từ; Output: bảng `merges`, danh sách subword | Không thêm ký hiệu kết thúc từ `</w>` làm lẫn biên giữa cuối từ và giữa từ | Thư viện `tokenizers` (Hugging Face Rust) |
-| HuggingFace `transformers` / `tokenizers` (Sản xuất) | Chạy bộ tách từ BPE/WordPiece/SentencePiece tốc độ cao đồng bộ với checkpoint | `AutoTokenizer.from_pretrained(...)`, `tokenizer(texts, padding=True, truncation=True)` | Input: câu hoặc cặp câu `(s1, s2)`; Output: `input_ids`, `attention_mask`, `token_type_ids` | Quên `truncation=True` khi gặp câu dài vượt 512 token làm lỗi runtime mô hình | `tiktoken`, `sentencepiece` |
-
-## Workflow thực tế
-
-1. **Chuẩn hóa NFC toàn bộ văn bản trước bước tách token**: triệt tiêu hoàn toàn nguy cơ NFD làm vỡ token tiếng Việt thành hàng chục mảnh `[UNK]`.
-2. **Kiểm tra Tokenizer tương ứng với mô hình mục tiêu**: luôn tải đúng `AutoTokenizer.from_pretrained(model_name)` của checkpoint dùng để fine-tune; tuyệt đối không lấy tokenizer của model này ghép vào model khác.
-3. **Đo OOV Rate và Fertility trên dữ liệu tiếng Việt thực tế**: thử nghiệm 100-500 câu từ `product_reviews_vi.csv` để xem độ dài token p95 và đặt `max_length` vừa đủ (tránh cắt cụt ý cuối câu hoặc pad thừa gây chậm).
-4. **Đóng gói chuẩn cặp câu hoặc câu đơn**: sinh đúng `[CLS] A [SEP] B [SEP]`, `attention_mask` (`1` cho token thật, `0` cho `[PAD]`) và `token_type_ids` (`0` cho câu A và `[PAD]`, `1` cho câu B).
-
-## Tổng kết nhanh
-
-- Subword Tokenization (BPE và WordPiece) giảm mạnh tỷ lệ OOV từ `65.00%` (ở Word-level) xuống mức quanh `8.7% - 11.1%` ngay cả trên ngữ liệu nhỏ song ngữ.
-- BPE học các quy tắc gộp (`merges`) ưu tiên cặp ký tự liền kề xuất hiện nhiều nhất, giúp giải mã được từ mới chưa thấy (như `'coder' -> ['code', 'r', '</w>']`, `'node' -> ['n', 'ode', '</w>']`).
-- WordPiece MaxMatch quét phần tiền tố dài nhất có trong từ điển và gắn `##` vào các mảnh nối sau (`'họctập' -> ['học', '##tập']`).
-- Chuỗi tiếng Việt NFD không chuẩn hóa trước có thể bị vỡ từ `12` token (NFC) lên tới `43` token (NFD), làm tăng chi phí và phá vỡ nghĩa.
-
-<!-- tier:practice -->
-
-## Giải thích code mẫu theo khối
-
-File `nlp-09.py` cài đặt hoàn toàn bằng Python chuẩn để bạn nhìn thấy tường minh từng bước bên trong tokenizer hiện đại:
-
-- **Khối `bpe_trainer`**: `build_word_freqs` tách từ kèm ký hiệu kết thúc `</w>`, `learn_bpe` lặp tìm cặp ký tự liền kề phổ biến nhất để gộp theo thứ tự ưu tiên, và `encode_word_bpe` áp dụng đúng danh sách quy tắc gộp đó lên từ mới chưa từng thấy khi huấn luyện.
-- **Khối `wordpiece_and_pack`**: cài đặt `tokenize_word_wordpiece` (thuật toán tham lam MaxMatch từ đầu xuống) với tiền tố `##`, cùng `pack_transformer_pair` đóng gói hai câu thành `input_ids`, `attention_mask` và `token_type_ids` kèm đệm `[PAD]` chuẩn kiến trúc BERT.
-
-## Đọc kết quả thực tế
-
-Kết quả chạy `examples/nlp/nlp-09.py` xác nhận trực quan 3 hiện tượng quan trọng:
-
-```text
-=== 1. Kiểm chứng tay BPE trên ngữ liệu code/coder/coding/mode ===
-4 phép gộp đầu: [('o', 'd'), ('od', 'e'), ('c', 'ode'), ('code', '</w>')]
-Tách 'coder': ['code', 'r', '</w>']
-Tách 'node' (chưa thấy lúc train): ['n', 'ode', '</w>']
+```figure
+/images/fig/nlp/nlp-bpe-pieces.png | Mảnh BPE của pin trâu gõ đúng, gõ dư chữ, gõ không dấu, và của từ smartphone
+caption: Khung xanh là mảnh trùng cả một từ đã gặp; dấu gạch dưới là ký hiệu cuối từ. Gõ dư một chữ u, trâu vỡ thành bốn mảnh; smartphone chưa từng gặp thành chín mảnh, nhưng không mảnh nào là [UNK]. Cắt bằng hàm encode_text của ví dụ, sau 276 phép gộp.
 ```
 
-Trên ngữ liệu thử nghiệm song ngữ Việt-Anh:
-- Mô hình Word-level (`|V|=68`): `OOV rate = 65.00%`, `fertility = 1.00`.
-- BPE với `20`, `60`, `120` phép gộp:
-  - `BPE-20` (`|V|=77`): `OOV = 8.70%`, `fertility = 3.45 tokens/từ`.
-  - `BPE-60` (`|V|=117`): `OOV = 9.52%`, `fertility = 3.15 tokens/từ`.
-  - `BPE-120` (`|V|=177`): `OOV = 11.11%`, `fertility = 2.70 tokens/từ`.
-  (Số phép gộp tăng làm độ dài biểu diễn gọn lại từ 3.45 xuống 2.70 token/từ, giảm áp lực cho `max_length`).
+Từ hay gặp thành một mảnh, từ lạ thành nhiều mảnh nhỏ. Chỉ ký tự chưa từng gặp mới thành `[UNK]`.
 
-Phép thử Unicode NFC vs NFD trên cùng cụm *"tiếng việt chuẩn hóa đồng nhất"* (`30` ký tự):
-- Bản chuẩn NFC: vỡ thành `12` token.
-- Bản NFD tách dấu: bị vỡ vụn lên tới `43` token kèm nhiều `[UNK]`!
-- WordPiece MaxMatch tách `'họctập'` thành `['học', '##tập']`, và `pack_transformer_pair` xuất đầy đủ tensor `input_ids = [2, 1, 1, 3, 1, 1, 3, 0, 0, 0]`, `attention_mask = [1, 1, 1, 1, 1, 1, 1, 0, 0, 0]`, `token_type_ids = [0, 0, 0, 0, 1, 1, 1, 0, 0, 0]`.
+## BPE gộp cặp hay gặp nhất
 
-## AI Coding Practice
+BPE (byte-pair encoding) bắt đầu từ từng ký tự, thêm ký hiệu cuối từ `</w>`, rồi lặp lại: đếm mọi cặp ký hiệu liền nhau, nhân với tần suất của từ chứa cặp đó, và gộp cặp có tổng lớn nhất thành ký hiệu mới.
 
-Dùng prompt dưới đây khi muốn AI viết script phân tích độ dài token và kiểm tra bẫy NFD trước khi train/infer:
+Tính tay với bốn từ: code 5 lần, coder 4, coding 2, mode 3. Cặp o+d có trong cả bốn từ: $5 + 4 + 2 + 3 = 14$. Cặp d+e có trong code, coder, mode: $5 + 4 + 3 = 12$. Cặp c+o: $5 + 4 + 2 = 11$. Vậy o+d được gộp trước.
 
-```text
-Viết công cụ Python thuần cài đặt thuật toán huấn luyện bảng gộp BPE (learn_bpe và encode_word_bpe với ký hiệu kết thúc </w>), thuật toán WordPiece MaxMatch với tiền tố ##, và hàm pack_transformer_pair trả về input_ids, attention_mask, token_type_ids. Bổ sung unit test đo tỷ lệ vỡ token giữa cùng một câu tiếng Việt ở dạng NFC vs NFD.
+```output
+cặp ở bước 1: o+d 14, d+e 12, c+o 11, e+</w> 8
+4 phép gộp: o+d, od+e, c+ode, code+</w>
+coder -> code r </w>
+node -> n ode </w>
 ```
 
-**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**
-- [ ] Khi áp dụng `encode_word_bpe` lên từ kiểm thử, các phép gộp có được áp dụng đúng **thứ tự đã học lúc train** thay vì gộp tùy tiện theo tần suất trong một câu đơn lẻ không?
-- [ ] Khi chạy WordPiece MaxMatch gặp phần giữa không khớp bất kỳ token nào, hàm có thoát an toàn bằng `["[UNK]"]` thay vì lặp vô hạn không?
-- [ ] `token_type_ids` cho vị trí đệm `[PAD]` có được giữ bằng `0` và `attention_mask` bằng `0` không?
-- [ ] Chuỗi tiếng Việt đầu vào có đi qua `unicodedata.normalize("NFC", text)` trước khi tách ký tự không?
+Bảng gộp được áp lại theo đúng thứ tự đã học. "node" chưa từng gặp vẫn tách được thành n và ode.
 
-<!-- tier:deep -->
+## Bao nhiêu phép gộp
 
-## Kiến thức chuyên sâu (Tùy chọn)
+Mỗi phép gộp thêm một mục vào từ vựng và làm câu ngắn đi. Trên 31 từ thử:
 
-### Byte-level BPE (BBPE) vs Character BPE
+```output
+phép gộp  từ vựng  mảnh/từ  [UNK]
+       0       67     5.00      1
+      50      117     3.00      1
+     200      267     2.52      1
+     276      343     2.45      1
+```
 
-BPE cổ điển dùng các ký tự Unicode làm từ vựng cơ sở. Nếu gặp chữ hiếm, emoji hay ký tự ngoại lai, thuật toán vẫn phải rơi về `[UNK]`. GPT-2, RoBERTa và hầu hết LLM hiện đại khắc phục hoàn toàn `[UNK]` bằng **Byte-level BPE**: coi mỗi chuỗi UTF-8 là dãy 256 byte khả dĩ (`0..255`). Vì mọi ký tự trên máy tính đều mã hóa được bằng chuỗi byte, bộ từ điển cơ bản 256 byte bảo đảm **tỷ lệ OOV bằng 0%** tuyệt đối cho mọi ngôn ngữ. Đổi lại, 1 chữ tiếng Việt có dấu UTF-8 chiếm 2 đến 3 byte nên cần từ điển đủ lớn (ví dụ 64k - 150k token như Qwen hay Gemma) mới đạt fertility thấp cho tiếng Việt.
+Không gộp gì là tách từng ký tự: 5 mảnh cho mỗi từ. Sau 276 phép gộp mọi từ trong 40 câu đã thành một mảnh, không còn cặp nào để gộp. Từ vựng lớn hơn thì câu ngắn hơn, nhưng bảng embedding cũng lớn hơn. `[UNK]` duy nhất là chữ "ò" trong "phòng", không có trong 40 câu học.
 
-### Vì sao WordPiece khác BPE ở tiêu chí chọn cặp gộp
+## WordPiece và đóng gói đầu vào
 
-Trong khi BPE chọn cặp $(x, y)$ có tần suất $\text{count}(x, y)$ lớn nhất, WordPiece chọn cặp tối đa hóa tỷ lệ hợp lý (likelihood score):
+WordPiece, tokenizer của BERT, đánh dấu mảnh nối tiếp bằng `##` và tách từ theo kiểu khớp dài nhất: lấy tiền tố dài nhất có trong từ điển, rồi làm tiếp với phần còn lại. Với từ điển có "học" và "##tập", "họctập" thành `học ##tập`.
 
-$$
-\text{score}(x, y) = \frac{\text{freq}(xy)}{\text{freq}(x) \times \text{freq}(y)}
-$$
+Mô hình kiểu BERT nhận cặp câu dưới dạng `[CLS] A [SEP] B [SEP]`, đệm `[PAD]` cho đủ độ dài, kèm hai dãy: `attention_mask` (1 là token thật) và `token_type_ids` (0 cho câu A, 1 cho câu B):
 
-Nhờ chia cho $\text{freq}(x) \cdot \text{freq}(y)$, WordPiece ưu tiên gộp hai mảnh **rất hay đi kèm riêng với nhau** (như `thất` + `vọng`) thay vì hai mảnh phổ biến nhưng chỉ tình cờ đứng cạnh nhau.
+```output
+token: [CLS] sinh viên [SEP] tiếng việt [SEP] [PAD] [PAD] [PAD]
+attention_mask: [1, 1, 1, 1, 1, 1, 1, 0, 0, 0]
+token_type_ids: [0, 0, 0, 0, 1, 1, 1, 0, 0, 0]
+```
 
-## Tài liệu chính thức và tham khảo
+## Khi nào dùng
 
-- `slp3`: Daniel Jurafsky & James H. Martin, *Speech and Language Processing* (3rd ed.), Chapter 2: Subword Tokenization (Byte-Pair Encoding).
-- `hf-nlp`: Hugging Face NLP Course, Chapter 6: The Tokenizers Library (BPE, WordPiece, Unigram và Fast Tokenizers).
-- `transformers-docs`: Tài liệu Hugging Face Transformers về `PreTrainedTokenizer`, `padding`, `truncation` và đặc tả `input_ids`/`attention_mask`/`token_type_ids`.
+- Dùng mô hình học sẵn thì dùng đúng tokenizer đi kèm nó. Đổi tokenizer là đổi nghĩa của từng hàng trong bảng embedding.
+- Chuẩn hóa NFC trước khi tách, như bài [Tiền xử lý văn bản và tiếng Việt thực chiến](/#/lesson/nlp-01). Ở dạng NFD, "màn hình đẹp" từ 3 mảnh thành 15 mảnh, trong đó 3 `[UNK]`.
+- Lỗi gõ và chữ không dấu tốn thêm mảnh, nên tốn thêm chỗ trong giới hạn độ dài và thêm chi phí khi API tính theo token. Bài [Token và tokenizer](/#/lesson/llm-03) có hình tương tác về điểm này.
+- 40 câu chỉ đủ để thấy cơ chế. Tokenizer thật học trên kho văn bản lớn hơn rất nhiều, và số mảnh của một câu phụ thuộc vào kho đó: hãy đếm trên chính văn bản của bạn.
+
+## Tự kiểm tra
+
+**1.** Sau bước 1 (gộp o+d), đếm lại cặp od+e và c+od. Cặp nào được gộp ở bước 2?
+
+> [!solution] Lời giải
+> od+e có trong code, coder, mode: $5 + 4 + 3 = 12$. c+od có trong code, coder, coding: $5 + 4 + 2 = 11$. Gộp od+e, khớp với phép gộp thứ hai mà ví dụ in ra.
+
+**2.** Vì sao "smartphone" thành 9 mảnh mà không có `[UNK]`, còn "phòng" lại có `[UNK]`?
+
+> [!solution] Lời giải
+> Mọi chữ cái của smartphone đều có trong 40 câu học, chỉ là không ghép thành mảnh dài. Chữ "ò" thì chưa từng xuất hiện, nên không có ký hiệu nào cho nó. BPE mức byte tránh được chuyện này: "ò" là hai byte `c3 b2`, và 256 byte luôn có sẵn trong từ vựng.
+
+**3.** Với từ điển WordPiece gồm "nhanh" và "[UNK]", từ "nhanhh" được tách thế nào?
+
+> [!solution] Lời giải
+> Tiền tố dài nhất có trong từ điển là "nhanh". Phần còn lại cần "##h", nhưng từ điển không có, nên theo cách làm của ví dụ cả từ thành `[UNK]`. WordPiece không trả về nửa từ: thiếu một mảnh là mất cả từ.
+>
+> ```output
+> nhanhh -> [UNK]
+> ```
+
+## Thực hành với code
+
+Ví dụ: `examples/nlp/nlp-09.py`. Học bảng gộp BPE và áp lại theo thứ tự:
+
+```snippet
+bpe_trainer
+```
+
+Khớp dài nhất kiểu WordPiece và đóng gói cặp câu:
+
+```snippet
+wordpiece_and_pack
+```
+
+```snippet
+main_run
+```
+
+Thử cùng thuật toán trên một kho từ tiếng Anh nhỏ khác (low, lower, newest, widest, lowest):
+
+```playground
+bpe-tokenizer-explorer
+```
+
+> [!deep] Đào sâu: BPE mức byte và tiêu chí gộp của WordPiece
+> BPE mức byte coi văn bản là dãy byte UTF-8 thay vì dãy ký tự. Từ vựng gốc chỉ có 256 byte, nên mọi ký tự đều biểu diễn được; khóa học NLP của Hugging Face nêu GPT-2 và RoBERTa dùng cách này, và GPT-2 không có token `[UNK]`. Đổi lại, chữ có dấu chiếm 2 đến 3 byte, nên cần nhiều phép gộp hơn để chữ tiếng Việt thành một mảnh.
+>
+> WordPiece không chọn cặp hay gặp nhất mà chọn cặp có điểm $f(ab)/(f(a) \cdot f(b))$ cao nhất, với $f$ là tần suất: ưu tiên hai mảnh hiếm khi đứng riêng. Khóa học của Hugging Face ghi rõ Google không công bố mã huấn luyện WordPiece, nên công thức này là cách họ suy ra từ các bài báo.
+
+> [!sources]
+> - Rico Sennrich, Barry Haddow, Alexandra Birch, Neural Machine Translation of Rare Words with Subword Units, ACL 2016.
+> - Hugging Face NLP Course, chương 6: Byte-Pair Encoding tokenization và WordPiece tokenization.
+> - Daniel Jurafsky, James H. Martin, Speech and Language Processing, bản nháp 3, phần tách subword bằng BPE.
+> - Hugging Face Transformers Documentation: tokenizer, `attention_mask`, `token_type_ids`.

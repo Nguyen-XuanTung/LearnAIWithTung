@@ -139,7 +139,7 @@ nlp | nlp-02 | Core | sklearn, slp3 | PASS | PASS | PASS | PASS | 4 | 5 | VERIFI
 nlp | nlp-03 | Core | sklearn, slp3 | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-05 | Core | mikolov-2013, slp3, pytorch-docs, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-06 | Core | slp3, hf-nlp, pytorch-docs, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
-nlp | nlp-09 | Core | slp3, hf-nlp, transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
+nlp | nlp-09 | Core | sennrich-2016, hf-nlp, slp3, transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-10 | Core | slp3, hf-nlp, transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-11 | Core | hf-nlp, sentence-transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-12 | Core | slp3, sklearn, hf-nlp | PASS | N/A | PASS | PASS | 4 | 5 | VERIFIED

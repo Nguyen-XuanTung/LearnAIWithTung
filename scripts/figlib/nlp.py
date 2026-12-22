@@ -554,3 +554,49 @@ def nlp08_alignment_fig() -> None:
     fig.tight_layout(pad=0.3)
     save(fig, G, "nlp-attn-alignment", source="examples/nlp/nlp-08.py train_and_evaluate",
          src=src, tgt=tgt, weights=[[round(float(v), 4) for v in row] for row in mat])
+
+
+# ---------------------------------------------------------------- nlp-09
+
+
+@figure(G)
+def nlp09_pieces_fig() -> None:
+    """BPE pieces of the same phrase typed four ways, from the merges learned on the 40 reviews."""
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import TextPath
+
+    def inches(text: str, size: float) -> float:
+        return TextPath((0, 0), text, size=size, prop=FontProperties(size=size)).get_extents().width / 72
+
+    ns = example("nlp", "nlp-09")
+    merges, vocab = ns["learn_bpe"](ns["build_word_freqs"](ns["TRAIN_REVIEWS"]), num_merges=1000)
+    words = set(ns["build_word_freqs"](ns["TRAIN_REVIEWS"]))
+    rows = []
+    for label, text in ns["SPELLINGS"]:
+        toks = ns["encode_text"](text, merges, vocab)
+        assert_recorded("nlp-09", f"{text}: " + " ".join(toks))
+        rows.append((label, toks))
+    fw, row_h = 2.75, 0.66
+    fh = row_h * len(rows) + 0.05
+    fig, ax = new(fw, fh)
+    ax.set_position([0, 0, 1, 1])
+    ax.axis("off")
+    ax.set_xlim(0, fw)
+    ax.set_ylim(0, fh)
+    tok_pt, bh, gap = 11, 0.3, 0.045
+    for r, (label, toks) in enumerate(rows):
+        y = fh - (r + 1) * row_h + 0.06
+        ax.text(0.02, y + bh + 0.1, f"{label}: {len(toks)} mảnh", fontsize=9.4, color=MUTED, va="center")
+        x = 0.02
+        for tok in toks:
+            shown = tok.replace("</w>", "_")
+            whole = tok.endswith("</w>") and tok[:-4] in words
+            edge, fill = (BLUE, BLUE_TINT) if whole else ("#bdb6aa", "white")
+            w = inches(shown, tok_pt) + 0.12
+            ax.add_patch(FancyBboxPatch((x, y), w, bh, boxstyle="round,pad=0,rounding_size=0.05",
+                                        facecolor=fill, edgecolor=edge, linewidth=1.3 if whole else 0.8))
+            ax.text(x + w / 2, y + bh / 2, shown, ha="center", va="center", fontsize=tok_pt, color=INK)
+            x += w + gap
+        assert x < fw, x
+    save(fig, G, "nlp-bpe-pieces", source="examples/nlp/nlp-09.py learn_bpe, encode_text, SPELLINGS",
+         rows=[[label, toks] for label, toks in rows], merges=len(merges))
