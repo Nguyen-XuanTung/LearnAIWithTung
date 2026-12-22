@@ -13,7 +13,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Data Science | 8 | 0 | 0 | 8 |
 | ML cơ bản | 14 | 14 | 0 | 0 |
 | Đánh giá mô hình | 3 | 3 | 0 | 0 |
-| ML nâng cao | 5 | 0 | 0 | 5 |
+| ML nâng cao | 5 | 1 | 0 | 4 |
 | Unsupervised | 5 | 5 | 0 | 0 |
 | Time Series & FinML | 4 | 0 | 0 | 4 |
 | Xử lý ảnh | 52 | 0 | 52 | 0 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 34 | 52 | 145 |
+| Tổng | 231 | 35 | 52 | 144 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -96,7 +96,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| ml-14 | Các thư viện boosting cho bảng dữ liệu và khi nào chọn cái nào | classic, 2074 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Biểu đồ điểm và thời gian huấn luyện đo thật của các thư viện trên cùng tập |  | Chưa sửa |  |
+| ml-14 | Các thư viện boosting cho bảng dữ liệu và khi nào chọn cái nào | lecture, 640 âm tiết đọc chính (4 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 2074 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | gbdt-tight, gbdt-loose, gbdt-libs (scripts/figlib/ml.py) | Hai hình đầu: đường kiểm định chạm đáy ở 59 cây rồi đi lên; nới tham số thì đường học về 0 và đường kiểm định tăng mãi | Đã sửa. Trước: classic: lý thuyết dày, bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời, chỉ có sơ đồ SVG. Đã làm: mở bằng LightGBM quá khớp (log loss học 0,0001, test 1,10) so với dừng sớm ở 59 cây, hai đường log loss thật theo số cây; tính tay gradient, hessian, lợi ích nhát cắt và giá trị lá trên bốn khách; so sánh ROC-AUC bốn thư viện; tự kiểm tra log loss của đoán tỉ lệ chung (0,58); cột phân loại, dữ liệu thiếu và tham số kìm quá khớp vào Đào sâu | Bảng bốn thư viện có cột thời gian nên không chép vào khối output, chỉ dùng số trong hình; datasets/telecom_churn.csv chưa có ghi chú nguồn |
 | mla-02 | Gộp nhiều mô hình: bagging, boosting, stacking | classic, 1977 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ ba cách gộp; lỗi từng mô hình so với mô hình gộp |  | Chưa sửa |  |
 | ml-19 | Tìm siêu tham số có hệ thống thay vì đoán tay | classic, 1834 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Lưới tìm kiếm so với tìm ngẫu nhiên trên cùng không gian; đường điểm tốt nhất theo số lần thử |  | Chưa sửa |  |
 | mla-04 | Giải thích mô hình: đặc trưng nào quan trọng, xác suất có đáng tin | classic, 1948 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Biểu đồ permutation importance; đường calibration trước và sau hiệu chỉnh |  | Chưa sửa |  |

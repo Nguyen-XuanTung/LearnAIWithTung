@@ -2209,3 +2209,92 @@ def ad_threshold_fig() -> None:
     ax.xaxis.set_major_formatter(lambda v, _: vn(v, 2))
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.32), ncol=2, fontsize=10.5, frameon=False)
     save(fig, G, "ad-threshold", default=round(float(default), 4), tuned=round(float(tau), 4), flagged_default=n_default)
+
+
+# ---------------------------------------------------------------- ml-14 gradient boosting libraries
+
+def _ml14_data():
+    ns = example("ml-advanced", "ml-14")
+    _, X_tr, X_va, X_te, y_tr, y_va, y_te = ns["load_and_split_churn"]()
+    cats = ["contract_type", "payment_method"]
+    X_tr, X_va, X_te = ns["lock_categorical_dtypes"](X_tr, X_va, X_te, cats)
+    return ns, X_tr, X_va, X_te, y_tr, y_va, y_te
+
+
+@figure(G)
+def gbdt_curves_fig() -> None:
+    """Train and validation log loss per tree for the two LightGBM settings of ml-14 section 4."""
+    import lightgbm as lgb
+    from sklearn.metrics import log_loss
+    ns, X_tr, X_va, X_te, y_tr, y_va, y_te = _ml14_data()
+    out = recorded_stdout("ml-advanced", "ml-14")
+    for key, leaves, min_child, label in (("tight", 15, 15, "LGBM (leaves=15, min_child=15, ES)"),
+                                          ("loose", 63, 3, "LGBM (leaves=63, min_child=3, no ES)")):
+        clf = lgb.LGBMClassifier(n_estimators=250, learning_rate=0.06, num_leaves=leaves, min_child_samples=min_child,
+                                 random_state=42, n_jobs=1, verbose=-1).fit(X_tr, y_tr)
+        trees = np.arange(1, 251)
+        tr = np.array([log_loss(y_tr, clf.predict_proba(X_tr, num_iteration=k)[:, 1]) for k in trees])
+        va = np.array([log_loss(y_va, clf.predict_proba(X_va, num_iteration=k)[:, 1]) for k in trees])
+        row = next(l for l in out.splitlines() if l.strip().startswith(label))
+        if key == "tight":
+            # early stopping with patience 20 keeps the best validation round seen before 20 rounds without gain
+            best, since = 0, 0
+            for k in range(1, 251):
+                if va[k - 1] < va[best - 1] if best else True:
+                    best, since = k, 0
+                else:
+                    since += 1
+                    if since == 20:
+                        break
+            te_ll = log_loss(y_te, clf.predict_proba(X_te, num_iteration=best)[:, 1])
+            tr_ll = tr[best - 1]
+        else:
+            best = 250
+            te_ll = log_loss(y_te, clf.predict_proba(X_te)[:, 1])
+            tr_ll = tr[-1]
+        assert row.split()[-3:-1] == [f"{tr_ll:.4f}", f"{te_ll:.4f}"], (row, tr_ll, te_ll, best)
+        fig, ax = new(3.3, 2.6)
+        ax.plot(trees, tr, color=BLUE, lw=2, label="tập học")
+        ax.plot(trees, va, color=ORANGE, lw=2, ls="--", label="tập kiểm định")
+        if key == "tight":
+            ax.axvline(best, color=INK, lw=1.2, ls=":")
+            ax.text(best + 6, 0.78, f"dừng sớm:\n{best} cây", fontsize=10.5, va="top")
+        ax.set_ylim(0, 1.2)
+        ax.set_xlim(0, 250)
+        ax.set_xticks([0, 50, 100, 150, 200, 250])
+        ax.set_yticks([0, 0.4, 0.8, 1.2], ["0", "0,4", "0,8", "1,2"])
+        ax.set_xlabel("số cây", fontsize=12)
+        ax.set_ylabel("log loss", fontsize=12)
+        ax.tick_params(labelsize=10.5)
+        if key == "loose":
+            ax.legend(loc="lower right", bbox_to_anchor=(1.0, 0.1), fontsize=10.5, frameon=False)
+        else:
+            ax.legend(loc="upper right", fontsize=10.5, frameon=False)
+        save(fig, G, f"gbdt-{key}", best=int(best), train_final=round(float(tr_ll), 4), test=round(float(te_ll), 4),
+             val_at_250=round(float(va[-1]), 4))
+
+
+@figure(G)
+def gbdt_libs_fig() -> None:
+    """Test ROC-AUC of XGBoost, LightGBM, CatBoost and HistGradientBoosting with early stopping, from ml-14 section 3."""
+    ns, X_tr, X_va, X_te, y_tr, y_va, y_te = _ml14_data()
+    raw = ns["load_and_split_churn"]()
+    bench = ns["benchmark_four_gbdt_libraries"](raw[1], raw[2], raw[3], raw[4], raw[5], raw[6],
+                                                ["contract_type", "payment_method"])
+    out = recorded_stdout("ml-advanced", "ml-14")
+    for _, r in bench.iterrows():
+        line = next(l for l in out.splitlines() if l.strip().startswith(r["model"]))
+        assert line.split()[-3:] == [f"{r['test_logloss']:.4f}", f"{r['test_roc_auc']:.4f}", f"{r['test_pr_auc']:.4f}"], line
+        assert str(int(r["best_trees"])) in line.split()
+    names = [m.replace(" (Native)", "").replace(" (sklearn)", "") for m in bench["model"]]
+    y = np.arange(len(names))[::-1]
+    fig, ax = new(3.6, 2.2)
+    ax.barh(y, bench["test_roc_auc"] - 0.5, left=0.5, color=BLUE, height=0.6)
+    for yi, v, t in zip(y, bench["test_roc_auc"], bench["best_trees"]):
+        ax.text(v + 0.008, yi, f"{vn(v, 3)}  ({int(t)} cây)", va="center", fontsize=10.5)
+    ax.set_yticks(y, names, fontsize=11)
+    ax.set_xlim(0.5, 1.0)
+    ax.set_xticks([0.5, 0.6, 0.7, 0.8, 0.9, 1.0], ["0,5", "0,6", "0,7", "0,8", "0,9", "1"])
+    ax.set_xlabel("ROC-AUC trên tập test (0,5 là đoán bừa)", fontsize=11)
+    ax.tick_params(axis="x", labelsize=10.5)
+    save(fig, G, "gbdt-libs", auc=[float(v) for v in bench["test_roc_auc"]], trees=[int(t) for t in bench["best_trees"]])
