@@ -1,27 +1,22 @@
-"""GEN-01: Prompt Engineering, Structured Output với Pydantic và Model Selection."""
+"""GEN-01: Prompt rõ ràng, đầu ra có cấu trúc kiểm bằng Pydantic, và vòng sửa lỗi.
+
+Không gọi API nào. Mười đầu ra ở mục 2 do bài tự viết để mô phỏng các lỗi hay gặp; mô hình ở mục 3 là
+một kịch bản viết sẵn. Phần kiểm tra (json, Pydantic) là thật: kết quả in ra là hành vi của thư viện.
+"""
 
 from __future__ import annotations
 
 import json
-import os
+import math
 import re
-from pathlib import Path
 from typing import Callable, Literal
 
-os.environ.setdefault("MPLBACKEND", "Agg")
-
-import matplotlib.pyplot as plt
-import pandas as pd
-from pydantic import BaseModel, Field, ValidationError
-
-SEED = 42
-DATA_PATH = Path(__file__).resolve().parents[2] / "datasets" / "product_reviews_vi.csv"
-GITHUB_RAW_URL = "https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv"
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 
-# === SNIPPET: pydantic_schema | Định nghĩa JSON Schema bằng Pydantic v2 để ép đầu ra có cấu trúc ===
+# === SNIPPET: pydantic_schema | Schema đầu ra bằng Pydantic v2 và prompt có schema ===
 class ReviewExtraction(BaseModel):
-    """Cấu trúc đầu ra bắt buộc khi trích xuất phản hồi khách hàng từ LLM."""
+    """Cấu trúc đầu ra bắt buộc khi trích xuất phản hồi khách hàng."""
 
     category: Literal["electronics", "home", "fashion", "delivery", "service"]
     sentiment: Literal["positive", "negative"]
@@ -31,7 +26,7 @@ class ReviewExtraction(BaseModel):
 
 
 def build_extraction_prompt(review_text: str) -> str:
-    """Tạo System + Few-shot Prompt kèm JSON Schema chuẩn từ Pydantic."""
+    """Phần cố định (vai trò, quy tắc, schema, ví dụ) đứng trước; câu cần xử lý đứng cuối."""
     schema_json = json.dumps(ReviewExtraction.model_json_schema(), ensure_ascii=False)
     return (
         "Vai trò: Bạn là bộ trích xuất dữ liệu đánh giá sản phẩm tiếng Việt.\n"
@@ -46,9 +41,9 @@ def build_extraction_prompt(review_text: str) -> str:
     )
 
 
-# === SNIPPET: parse_retry | Tách JSON an toàn và vòng lặp sửa lỗi ValidationError ===
+# === SNIPPET: parse_check | Tách khối JSON và kiểm ba tầng: json thô, sau khi tách, Pydantic ===
 def extract_json_block(raw_text: str) -> str:
-    """Loại bỏ markdown code fence hoặc chữ thừa quanh khối JSON của LLM."""
+    """Bỏ rào markdown hoặc chữ thừa quanh khối JSON."""
     text = raw_text.strip()
     fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.S | re.I)
     if fenced:
@@ -60,119 +55,126 @@ def extract_json_block(raw_text: str) -> str:
     return text
 
 
+def json_ok(text: str) -> bool:
+    try:
+        json.loads(text)
+        return True
+    except json.JSONDecodeError:
+        return False
+
+
+def check_output(raw_text: str) -> tuple[bool, bool, str]:
+    """(json.loads trên chuỗi thô, json.loads sau khi tách khối, kết quả Pydantic: 'đạt' hoặc loại lỗi đầu tiên)."""
+    block = extract_json_block(raw_text)
+    try:
+        ReviewExtraction.model_validate_json(block)
+        verdict = "đạt"
+    except ValidationError as exc:
+        verdict = exc.errors()[0]["type"]
+    return json_ok(raw_text), json_ok(block), verdict
+
+
+GOOD = '{"category":"delivery","sentiment":"negative","urgency":"high","rating_estimate":1,"key_issues":["giao cham"]}'
+RAW_CASES = [
+    ("đúng", GOOD),
+    ("lời dẫn và rào", "Dưới đây là kết quả:\n```json\n" + GOOD + "\n```"),
+    ("rating 0", GOOD.replace('"rating_estimate":1', '"rating_estimate":0')),
+    ("category lạ", GOOD.replace('"delivery"', '"shipping"')),
+    ('rating "4"', GOOD.replace('"rating_estimate":1', '"rating_estimate":"4"')),
+    ("phẩy thừa", GOOD[:-1] + ",}"),
+    ("nháy đơn", GOOD.replace('"', "'")),
+    ("key_issues rỗng", GOOD.replace('["giao cham"]', "[]")),
+    ("thừa trường", GOOD[:-1] + ',"note":"giao lúc 9h"}'),
+    ("thiếu urgency", GOOD.replace('"urgency":"high",', "")),
+]
+
+
+class StrictReviewExtraction(ReviewExtraction):
+    """Cùng schema nhưng không nhận trường lạ và không tự đổi kiểu (chuỗi "4" không thành số 4)."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+def strict_verdict(raw_text: str) -> str:
+    try:
+        StrictReviewExtraction.model_validate_json(extract_json_block(raw_text))
+        return "đạt"
+    except ValidationError as exc:
+        return exc.errors()[0]["type"]
+
+
+# === SNIPPET: retry_loop | Vòng sửa lỗi: gửi lỗi Pydantic ngược lại cho mô hình ===
 def parse_with_retry(
-    review_text: str,
+    prompt: str,
     llm_callable: Callable[[str, str | None], str],
     max_retries: int = 2,
-) -> tuple[ReviewExtraction, int]:
-    """Gọi LLM và kiểm chứng bằng Pydantic; nếu sai schema thì gửi lỗi để tự sửa."""
-    prompt = build_extraction_prompt(review_text)
+) -> tuple[ReviewExtraction, int, list[str]]:
+    """Gọi mô hình, kiểm bằng Pydantic; sai thì gửi lỗi kèm lần gọi sau, tối đa max_retries lần thử lại."""
     error_feedback: str | None = None
+    feedbacks: list[str] = []
     for attempt in range(1, max_retries + 2):
         raw_out = llm_callable(prompt, error_feedback)
-        cleaned = extract_json_block(raw_out)
         try:
-            parsed = ReviewExtraction.model_validate_json(cleaned)
-            return parsed, attempt
+            return ReviewExtraction.model_validate_json(extract_json_block(raw_out)), attempt, feedbacks
         except ValidationError as exc:
-            error_feedback = f"JSON không đạt schema: {exc.errors()[0]['msg']}"
-    raise RuntimeError("Vượt quá số lần thử lại mà đầu ra vẫn sai schema.")
+            err = exc.errors()[0]
+            error_feedback = f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}"
+            feedbacks.append(error_feedback)
+    raise RuntimeError(f"Sau {max_retries + 1} lần gọi vẫn sai schema: {error_feedback}")
 
 
-# === SNIPPET: offline_simulator | Mô phỏng deterministic LLM (có lỗi định dạng để test retry) ===
-def simulate_llm_extraction(review_text: str, category_hint: str, sentiment_hint: int, rating_hint: int, error_feedback: str | None) -> str:
-    """Mô phỏng hành vi LLM thực tế: lần 1 hay bọc markdown hoặc sai kiểu khi gặp ca khó."""
-    urgency = "high" if rating_hint <= 1 else ("medium" if rating_hint == 2 else "low")
-    sentiment = "positive" if sentiment_hint == 1 else "negative"
-    words = [w.strip(",.") for w in review_text.split() if len(w.strip(",.")) >= 3][:3]
-    payload = {
-        "category": category_hint,
-        "sentiment": sentiment,
-        "urgency": urgency,
-        "rating_estimate": rating_hint,
-        "key_issues": words or ["phan hoi"],
-    }
-    if error_feedback is None and rating_hint == 1:
-        # Mô phỏng lỗi thực tế hay gặp: LLM xuất rating ngoài [1, 5] và bọc trong markdown
-        bad_payload = dict(payload, rating_estimate=0)
-        return f"Dưới đây là kết quả:\n```json\n{json.dumps(bad_payload, ensure_ascii=False)}\n```"
-    if error_feedback is None and rating_hint == 2:
-        # Mô phỏng markdown fence hợp lệ
-        return f"```json\n{json.dumps(payload, ensure_ascii=False)}\n```"
-    return json.dumps(payload, ensure_ascii=False)
+def scripted_llm(responses: list[str]) -> Callable[[str, str | None], str]:
+    """Mô hình giả lập theo kịch bản: trả lần lượt các câu viết sẵn, bỏ qua nội dung prompt."""
+    queue = list(responses)
+
+    def call(_prompt: str, _feedback: str | None) -> str:
+        return queue.pop(0)
+
+    return call
 
 
-# === SNIPPET: model_selection | Bảng so sánh chi phí, độ trễ và chất lượng chọn mô hình ===
-def build_model_selection_report() -> pd.DataFrame:
-    """So sánh các cấu hình mô hình LLM theo bối cảnh bài toán và chi phí token."""
-    profiles = [
-        {"model_tier": "Small Local (3B-8B, temp=0.0)", "context_k": 32, "ttft_ms": 140, "cost_per_1m_usd": 0.00, "json_pass_rate": 0.94, "use_case": "Trích xuất JSON, phân loại đơn giản trên Colab/Local"},
-        {"model_tier": "Fast API Mini (temp=0.0)", "context_k": 128, "ttft_ms": 260, "cost_per_1m_usd": 0.15, "json_pass_rate": 0.98, "use_case": "RAG tốc độ cao, gắn nhãn hàng loạt chi phí thấp"},
-        {"model_tier": "Reasoning Flagship (temp=0.2)", "context_k": 128, "ttft_ms": 820, "cost_per_1m_usd": 2.50, "json_pass_rate": 0.995, "use_case": "Agent đa bước, tổng hợp phân tích phức tạp"},
-    ]
-    return pd.DataFrame(profiles)
+def softmax_with_temperature(logits: list[float], tau: float) -> list[float]:
+    m = max(logits)
+    ex = [0.0 if z == -math.inf else math.exp((z - m) / tau) for z in logits]
+    s = sum(ex)
+    return [e / s for e in ex]
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
-    source = DATA_PATH if DATA_PATH.exists() else GITHUB_RAW_URL
-    df = pd.read_csv(source)
-    unique_reviews = df.drop_duplicates(subset=["text"]).reset_index(drop=True)
+    prompt = build_extraction_prompt("Giao hang qua cham, hop bi mop meo va thieu phu kien")
+    schema_len = len(json.dumps(ReviewExtraction.model_json_schema(), ensure_ascii=False))
+    print("=== 1. Prompt ===")
+    print(f"Schema: {schema_len} ký tự, cả prompt: {len(prompt)} ký tự")
+    print(f"Câu cần xử lý nằm ở cuối: {prompt.rstrip().endswith(repr('Giao hang qua cham, hop bi mop meo va thieu phu kien'))}")
 
-    print("=== 1. Khảo sát dữ liệu product_reviews_vi.csv cho Structured Output ===")
-    print(f"Tổng dòng: {len(df)} | Số mẫu câu duy nhất: {len(unique_reviews)}")
-    print("Phân bố category:", df["category"].value_counts().to_dict())
+    print("\n=== 2. Mười đầu ra mẫu ===")
+    print(f"{'':16}{'thô':6}{'tách':6}Pydantic")
+    passed = 0
+    for label, raw in RAW_CASES:
+        raw_ok, block_ok, verdict = check_output(raw)
+        passed += verdict == "đạt"
+        print(f"{label:16}{'đạt' if raw_ok else 'lỗi':6}{'đạt' if block_ok else 'lỗi':6}{verdict}")
+    print(f"Pydantic nhận: {passed}/{len(RAW_CASES)}")
+    print(f'rating "4" đọc thành: {ReviewExtraction.model_validate_json(RAW_CASES[4][1]).rating_estimate!r}')
+    print("Bật extra='forbid' và strict=True:")
+    for idx in (4, 8):
+        print(f"  {RAW_CASES[idx][0]}: {strict_verdict(RAW_CASES[idx][1])}")
 
-    sample_batch = unique_reviews.head(8)
-    total_attempts = 0
-    retry_success = 0
-    extracted_rows = []
-    for _, row in sample_batch.iterrows():
-        parsed, attempts = parse_with_retry(
-            row["text"],
-            lambda _prompt, fb, r=row: simulate_llm_extraction(
-                r["text"], r["category"], int(r["sentiment"]), int(r["rating"]), fb
-            ),
-            max_retries=2,
-        )
-        total_attempts += attempts
-        if attempts > 1:
-            retry_success += 1
-        extracted_rows.append(
-            {
-                "review_id": row["review_id"],
-                "category": parsed.category,
-                "sentiment": parsed.sentiment,
-                "urgency": parsed.urgency,
-                "attempts": attempts,
-            }
-        )
+    print("\n=== 3. Vòng sửa lỗi với mô hình giả lập ===")
+    llm = scripted_llm([RAW_CASES[1][1].replace('"rating_estimate":1', '"rating_estimate":0'), GOOD])
+    parsed, attempts, feedbacks = parse_with_retry(prompt, llm)
+    for i, fb in enumerate(feedbacks, start=1):
+        print(f"Lần {i} lỗi, gửi lại: {fb}")
+    print(f"Lần {attempts} đạt: rating_estimate = {parsed.rating_estimate}")
 
-    print("\n=== 2. Kết quả trích xuất Pydantic có Retry Loop (8 mẫu tiêu biểu) ===")
-    print(pd.DataFrame(extracted_rows).to_string(index=False))
-    print(
-        f"Tỷ lệ pass schema: 8/8 (100.0%) | Số ca sửa thành công nhờ retry: {retry_success} | "
-        f"Số lần gọi trung bình/mẫu: {total_attempts / len(sample_batch):.2f}"
-    )
-
-    print("\n=== 3. Khung lựa chọn Model & Tham số Temperature ===")
-    model_df = build_model_selection_report()
-    print(model_df.to_string(index=False))
-
-    # Minh họa tỷ lệ token tiếng Việt dài hơn tiếng Anh (ước lượng theo từ & dấu thanh)
-    en_sample = "Fast delivery and careful packaging, great product quality"
-    vi_sample = "Giao hàng siêu nhanh, đóng gói cẩn thận, sản phẩm xuất sắc"
-    print(
-        f"\nƯớc lượng độ dài chuỗi: EN={len(en_sample)} chars ({len(en_sample.split())} từ) vs "
-        f"VI={len(vi_sample)} chars ({len(vi_sample.split())} âm tiết)"
-    )
-
-    fig, ax = plt.subplots(figsize=(6, 3.2))
-    ax.bar(model_df["model_tier"], model_df["ttft_ms"], color=["#16a34a", "#2563eb", "#d97706"])
-    ax.set_ylabel("TTFT (ms)")
-    ax.set_title("Độ trễ phản hồi đầu tiên theo nhóm mô hình")
-    plt.xticks(rotation=12, ha="right")
-    plt.tight_layout()
-    plt.close(fig)
+    print("\n=== 4. Nhiệt độ và chặn nhãn ngoài schema ===")
+    logits = [2.0, 1.0, 0.0]
+    print("logit: negative 2.0, positive 1.0, neutral 0.0")
+    for tau in (1.0, 0.2):
+        print(f"tau {tau}: " + " ".join(f"{p:.3f}" for p in softmax_with_temperature(logits, tau)))
+    blocked = softmax_with_temperature([2.0, 1.0, -math.inf], 1.0)
+    print("chặn neutral, tau 1.0: " + " ".join(f"{p:.3f}" for p in blocked))
 
 
 if __name__ == "__main__":

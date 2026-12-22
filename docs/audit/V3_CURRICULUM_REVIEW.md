@@ -20,7 +20,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Deep Learning | 20 | 20 | 0 | 0 |
 | Computer Vision | 17 | 17 | 0 | 0 |
 | NLP | 12 | 12 | 0 | 0 |
-| GenAI & LLM | 6 | 0 | 0 | 6 |
+| GenAI & LLM | 6 | 1 | 0 | 5 |
 | LLM | 15 | 1 | 0 | 14 |
 | Ứng dụng LLM | 15 | 1 | 0 | 14 |
 | AI Agent | 11 | 0 | 0 | 11 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 103 | 52 | 76 |
+| Tổng | 231 | 104 | 52 | 75 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -246,7 +246,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| gen-01 | Prompt rõ ràng, đầu ra có cấu trúc, chọn mô hình theo việc | classic, 777 âm tiết đọc chính (4 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Prompt mơ hồ và prompt rõ cạnh nhau; JSON theo schema |  | Chưa sửa |  |
+| gen-01 | Prompt rõ ràng, đầu ra có cấu trúc, chọn mô hình theo việc | lecture, 581 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 784 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | gen-output-checks (scripts/figlib/gen.py, nhóm hình mới gen, gọi check_output của ví dụ, đối chiếu dòng in) | Hình: tách khối cứu lời dẫn và rào; chỉ Pydantic bắt sai khuôn | Đã sửa. Trước: classic khoảng 2.150 từ với sơ đồ SVG, bảng thư viện, prompt AI; bảng chọn mô hình với độ trễ, giá và tỉ lệ đạt schema tự đặt ra như số đo; dòng tỷ lệ pass schema 8/8 viết cứng trong lệnh print; mô hình mô phỏng dùng chính nhãn của CSV nên kết quả trích xuất là đáp án; câu nói tiếng Việt tốn hơn 30 đến 60% token và chi phí tăng 10 đến 15 lần không có nguồn. Đã làm: mở bằng hình lưới mười đầu ra mẫu tự viết qua json.loads thô, sau khi tách khối và Pydantic, bốn đạt; prompt có schema 731 trên 1341 ký tự, phần cố định đứng trước, liên kết bài Caching; vòng gửi lỗi Pydantic để sửa với mô hình giả lập theo kịch bản, ghi rõ; lax mode đổi chuỗi 4 thành số 4 và bỏ qua trường lạ, strict và extra forbid bắt cả hai; nhiệt độ tính tay 0,665 và 0,993, chặn neutral 0,731 và 0,269; chọn mô hình bằng bộ ca kiểm thử của mình, liên kết Chi phí và độ trễ, Model routing | Không gọi mô hình thật nên không có tỉ lệ đạt hay độ trễ của mô hình nào, bài nói rõ. Quiz gen01-q4 bỏ con số 58 ký tự, giữ id và đáp án. Bài tập gen01-ex-5 ghi rõ bảng số là giả định. Chờ CI |
 | gen-02 | Embedding và chia đoạn để tìm kiếm vector với FAISS | classic, 1485 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Tài liệu cắt thành đoạn; truy vấn và đoạn gần nhất |  | Chưa sửa |  |
 | gen-03 | RAG đầy đủ: đánh giá truy xuất, xếp hạng lại, giảm bịa | classic, 1518 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ RAG có bước rerank; recall theo k |  | Chưa sửa |  |
 | gen-04 | Code của tool calling và vòng lặp agent | classic, 1411 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ tuần tự gọi công cụ; liên kết bài lộ trình chính |  | Chưa sửa |  |
