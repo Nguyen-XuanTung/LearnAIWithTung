@@ -33,6 +33,12 @@ describe('harness runs: same model script, different harness', () => {
     const run = runHarness(FULL_HARNESS);
     expect(run.steps).toBe(10);
     expect(run.tokensIn).toBe(28_480);
+    // scripts/figlib/agent.py (FULL_RUN_TOKENS_IN, figure turn-tokens in agt-02) copies these per-turn values
+    const turns = run.events.filter((e) => e.tokensIn !== undefined);
+    expect(turns.map((e) => e.tokensIn)).toEqual([1620, 1760, 2140, 2520, 2900, 3280, 3400, 3490, 3640, 3730]);
+    expect(turns[4].title).toContain('2026-10');
+    expect(run.events.find((e) => e.kind === 'blocked')?.step).toBe(6);
+    expect(run.events.find((e) => e.kind === 'verify' && e.ok === false)?.step).toBe(8);
   });
 
   it('raw harness writes a wrong report in the wrong place and believes it is done', () => {

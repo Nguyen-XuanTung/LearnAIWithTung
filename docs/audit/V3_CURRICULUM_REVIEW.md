@@ -23,12 +23,12 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | GenAI & LLM | 6 | 6 | 0 | 0 |
 | LLM | 15 | 15 | 0 | 0 |
 | Ứng dụng LLM | 15 | 15 | 0 | 0 |
-| AI Agent | 11 | 1 | 0 | 10 |
+| AI Agent | 11 | 2 | 0 | 9 |
 | Agent Harness | 21 | 1 | 0 | 20 |
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 138 | 52 | 41 |
+| Tổng | 231 | 139 | 52 | 40 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -298,7 +298,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
 | agt-01 | Agent lặp quan sát, hành động cho tới khi xong | lecture, 1147 âm tiết đọc chính (6 phút), hình 1, mô phỏng 0, sơ đồ 1, tự kiểm tra 4 (trước: lecture, 1017 âm tiết, hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 3) | sơ đồ vòng lặp; hình xác suất cả chuỗi đúng (dùng chung với app-15) | Hình: 95% mỗi bước còn 0,60 sau 10 bước | Đã sửa. Trước: bài có tình huống chatbot và Claude Code, sơ đồ vòng lặp, phép tính 0,95 mũ 10 khoảng 0,60, nhưng bảng ba cột mức tự quyết tràn 3px ở 390 và phép tính chưa có hình. Đã làm: dùng lại hình xác suất cả chuỗi đúng của app-15 (cùng giả định, vạch ở 10 lượt của agent trong mô phỏng harness); bảng ba cột thành danh sách; câu tự kiểm tra 3 tính tác dụng của kiểm tra và làm lại theo hai nửa (0,60 lên khoảng 0,90) | Giả định độc lập và bước kiểm tra bắt mọi lỗi là để minh họa, bài ghi rõ là lạc quan |
-| agt-02 | Vòng lặp agent: mô hình chọn, công cụ chạy, kết quả quay lại | lecture, 667 âm tiết đọc chính (3 phút), hình 0, mô phỏng 1, sơ đồ 1, tự kiểm tra 3 | Sơ đồ vòng lặp với trạng thái mỗi vòng |  | Chưa sửa |  |
+| agt-02 | Vòng lặp agent: mô hình chọn, công cụ chạy, kết quả quay lại | lecture, 802 âm tiết đọc chính (4 phút), hình 1, mô phỏng 1, sơ đồ 1, tự kiểm tra 3 (trước: lecture, 667 âm tiết, hình 0, mô phỏng 1, sơ đồ 1, tự kiểm tra 3) | sim agent-loop; hình cột token mỗi vòng | Hình: context dài dần, vòng 10 gửi gấp hơn 2 lần vòng 1 | Đã sửa. Trước: bài có sơ đồ bốn pha, sim agent-loop với chú thích từng vòng và ba câu tự kiểm tra, nhưng ý "đầu vào là toàn bộ những gì đã xảy ra" không có hình hay con số; bảng ba kiểu hỏng ba cột chật trên điện thoại. Đã làm: thêm hình token gửi vào mỗi vòng của chính lần chạy trong sim (1.620 lên 3.730, tổng 28.480; vòng 5, 6, 8 tô cam là các vòng mô hình làm sai), số mỗi vòng ghi trong figlib/agent.py và ghim trong agent-sims.test.ts cùng các vòng sai; phép tính tay 2.140 + 60 + 320 = 2.520 từ hằng số token của sim; bảng thành danh sách | Số token là của mô phỏng (hằng số TOKENS trong agent.ts), không phải đo trên mô hình thật |
 | agt-03 | Công cụ là tay và mắt của agent | lecture, 727 âm tiết đọc chính (4 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 | Bảng công cụ đọc và công cụ ghi; quan sát quay lại |  | Chưa sửa |  |
 | agt-04 | Lập kế hoạch trước, sửa kế hoạch khi gặp bất ngờ | lecture, 691 âm tiết đọc chính (4 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 | Kế hoạch ba bước và bản sửa sau một lỗi |  | Chưa sửa |  |
 | agt-05 | Trí nhớ của agent là thứ phần mềm lưu rồi đưa vào lại | lecture, 636 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 | Sơ đồ ba nơi lưu: context, file trạng thái, bộ nhớ lâu dài |  | Chưa sửa |  |

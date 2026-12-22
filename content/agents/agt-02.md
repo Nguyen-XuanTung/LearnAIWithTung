@@ -40,13 +40,17 @@ Mô hình trong mô phỏng là kịch bản viết sẵn, kể cả các lần 
 
 Ở mỗi vòng, đầu vào của mô hình là toàn bộ những gì đã xảy ra: nhiệm vụ, các lời gọi công cụ trước, các kết quả. Nó không thấy màn hình của bạn, không biết thư mục có gì nếu chưa liệt kê, không biết công cụ đã lỗi nếu không ai báo. Hầu hết các lỗi của agent có thể truy về câu hỏi: *ở vòng đó, mô hình có đủ thông tin để quyết định đúng không?*
 
+Vì đầu vào là toàn bộ lịch sử, nó dài dần qua từng vòng. Ở lần chạy trong mô phỏng trên:
+
+![Mười cột token gửi vào mỗi vòng, tăng từ 1.620 ở vòng 1 lên 3.730 ở vòng 10; các vòng 5, 6 và 8 tô cam](/images/fig/harness/turn-tokens.png "Token gửi vào mỗi vòng của lần chạy trong mô phỏng, tổng 28.480. Cam là các vòng mô hình làm sai: đọc file tháng 10, ghi nhầm chỗ, báo xong quá sớm.")
+
+Tính tay một bước: vòng 3 gửi 2.140 token. Mô hình viết lời gọi công cụ khoảng 60 token, file Đà Nẵng trả về khoảng 320 token, nên vòng 4 gửi $2.140 + 60 + 320 = 2.520$ token. Cộng cả 10 vòng được 28.480 token, trong khi mô hình chỉ viết khoảng 600.
+
 ## Ba kiểu vòng lặp hỏng
 
-| Kiểu hỏng | Trông như thế nào | Thường do đâu |
-|---|---|---|
-| Kẹt | gọi đi gọi lại cùng một công cụ với cùng tham số | lỗi không rõ nghĩa, mô hình không biết thử cách khác |
-| Dừng sớm | báo xong khi việc chưa xong | không có bước kiểm tra, mô hình tin vào chính nó |
-| Lạc hướng | làm những việc không ai yêu cầu, quên mục tiêu ban đầu | lịch sử quá dài, mục tiêu bị chôn hoặc bị tóm tắt mất |
+- **Kẹt.** Gọi đi gọi lại cùng một công cụ với cùng tham số. Thường do lỗi không rõ nghĩa, mô hình không biết thử cách khác.
+- **Dừng sớm.** Báo xong khi việc chưa xong. Thường do không có bước kiểm tra, mô hình tin vào chính nó.
+- **Lạc hướng.** Làm những việc không ai yêu cầu, quên mục tiêu ban đầu. Thường do lịch sử quá dài, mục tiêu bị chôn hoặc bị tóm tắt mất.
 
 Cả ba đều có cách chữa ở phần mềm bao quanh: phát hiện lời gọi lặp lại, kiểm tra kết quả trước khi chấp nhận, nhắc lại mục tiêu. Khóa [Agent Harness](/#/lesson/hns-03) đi vào từng cách. Ở góc nhìn người dùng, biết ba kiểu này giúp bạn nhận ra sớm khi nào nên ngắt agent và chỉ lại hướng.
 
