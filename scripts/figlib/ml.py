@@ -955,3 +955,104 @@ def reg_collinear_fig() -> None:
     ax.set_ylabel("hệ số")
     ax.legend(loc="upper right", fontsize=10.5, frameon=False)
     save(fig, G, "reg-collinear", **{k: [float(rows[k]["w_area_m2"]), float(rows[k]["w_area_sqft"])] for k, _ in groups})
+
+
+# ---------------------------------------------------------------- ml-01 what machine learning does
+
+def _churn_split():
+    from sklearn.model_selection import train_test_split
+    ns = example("ml-fundamentals", "ml-01")
+    dc = ns["load_csv"]("telecom_churn.csv")
+    X, y = dc.drop(columns=["churn"]), dc["churn"]
+    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)
+    return ns, dc, X_te, y_te
+
+
+def _ticket_jitter(n: int) -> np.ndarray:
+    return np.random.default_rng(1).uniform(-0.28, 0.28, n)
+
+
+@figure(G)
+def ml_tasks_fig() -> None:
+    """The same 800 customers with their churn label, the 600 houses with their price, and KMeans groups found without labels."""
+    ns, dc, _, _ = _churn_split()
+    dh = ns["load_csv"]("housing_prices.csv")
+    out = recorded_stdout("ml-fundamentals", "ml-01")
+    assert "telecom_churn.csv : shape=(800, 8)" in out and "housing_prices.csv: shape=(600, 9)" in out
+    jit = _ticket_jitter(len(dc))
+    t, k = dc["tenure_months"].to_numpy(), dc["support_tickets"].to_numpy() + jit
+
+    fig, ax = new(3.2, 3.0)
+    for lab, colour, marker, name in ((0, BLUE, "o", "ở lại"), (1, ORANGE, "s", "rời đi")):
+        m = dc["churn"].to_numpy() == lab
+        ax.scatter(t[m], k[m], s=11, color=colour, marker=marker, alpha=0.65, lw=0, label=name)
+    ax.set_xlabel("số tháng đã dùng")
+    ax.set_ylabel("số lần gọi hỗ trợ")
+    ax.set_title("Phân loại: nhãn 0 hoặc 1", loc="left", fontsize=12)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=2, fontsize=10, frameon=False, markerscale=2)
+    save(fig, G, "ml-task-cls", customers=len(dc), churn_share=float(dc["churn"].mean()), jitter="tickets ±0.28, seed 1")
+
+    fig, ax = new(3.2, 3.0)
+    ax.scatter(dh["area_m2"], dh["price_billion"], s=9, color=BLUE, alpha=0.55, lw=0, label="một căn nhà")
+    ax.set_xlabel("diện tích (m²)")
+    ax.set_ylabel("giá (tỷ đồng)")
+    ax.set_title("Hồi quy: nhãn là một số", loc="left", fontsize=12)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=1, fontsize=10, frameon=False, markerscale=2)
+    save(fig, G, "ml-task-reg", houses=int(dh["area_m2"].notna().sum()))
+
+    from sklearn.cluster import KMeans
+    from sklearn.impute import SimpleImputer
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+    cols = ["tenure_months", "monthly_fee", "usage_gb", "support_tickets"]
+    Xs = Pipeline([("imp", SimpleImputer(strategy="median")), ("sc", StandardScaler())]).fit_transform(dc[cols])
+    groups = KMeans(n_clusters=3, n_init=10, random_state=42).fit_predict(Xs)
+    summary = ns["explore_customer_clusters"](dc)
+    for _, r in summary.iterrows():
+        assert int(r["count"]) == int(np.sum(groups == r["cluster"]))
+    fig, ax = new(3.2, 3.0)
+    style = {0: (ORANGE, "s"), 1: (BLUE, "o"), 2: (MUTED, "^")}
+    for g in (0, 1, 2):
+        m = groups == g
+        colour, marker = style[g]
+        ax.scatter(t[m], k[m], s=11, color=colour, marker=marker, alpha=0.65, lw=0, label=f"cụm {g}")
+    ax.set_xlabel("số tháng đã dùng")
+    ax.set_ylabel("số lần gọi hỗ trợ")
+    ax.set_title("Phân cụm: không có nhãn", loc="left", fontsize=12)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=3, fontsize=10, frameon=False, markerscale=2, handletextpad=0.2, columnspacing=0.8)
+    save(fig, G, "ml-task-clu", sizes={int(r["cluster"]): int(r["count"]) for _, r in summary.iterrows()},
+         churn_rate={int(r["cluster"]): float(r["churn_rate"]) for _, r in summary.iterrows()})
+
+
+ML01_RULE = "contract_type == Month-to-month and tenure_months < 12"
+
+
+@figure(G)
+def ml_baseline_fig() -> None:
+    """Accuracy on the 160 test customers: always 'stays', the hand rule fixed before looking, and the learned model."""
+    ns, dc, X_te, y_te = _churn_split()
+    pipe, metrics = ns["run_churn_baseline"](dc)
+    out = recorded_stdout("ml-fundamentals", "ml-01")
+    assert f"DummyClassifier Acc = {metrics['dummy_acc']:.4f}" in out and f"Acc = {metrics['test_acc']:.4f}" in out
+    y = y_te.to_numpy()
+    preds = {
+        "Luôn đoán\nở lại": np.zeros_like(y),
+        "Luật\nviết tay": ((X_te["contract_type"] == "Month-to-month") & (X_te["tenure_months"] < 12)).astype(int).to_numpy(),
+        "Mô hình\nhọc": pipe.predict(X_te),
+    }
+    rows = []
+    for name, p in preds.items():
+        rows.append((name, int(np.sum(p == y)), int(np.sum((p == 1) & (y == 1)))))
+    assert abs(rows[0][1] / len(y) - metrics["dummy_acc"]) < 1e-4 and abs(rows[2][1] / len(y) - metrics["test_acc"]) < 1e-4
+    fig, ax = new(3.6, 2.6)
+    colours = [MUTED, MUTED, BLUE]
+    for i, (name, right, caught) in enumerate(rows):
+        ax.barh(i, caught, color=colours[i], height=0.6)
+        ax.text(caught + 0.8, i, f"bắt {caught}/{int(y.sum())}\nđúng {right}/{len(y)}", va="center", fontsize=11.5, linespacing=1.15)
+    ax.set_yticks(range(3), [r[0] for r in rows], fontsize=12, linespacing=1.1)
+    ax.invert_yaxis()
+    ax.set_xlim(0, int(y.sum()))
+    ax.set_xlabel(f"khách rời đi được phát hiện, trên {int(y.sum())}")
+    ax.tick_params(axis="y", length=0)
+    save(fig, G, "ml-baseline", rule=ML01_RULE, test=len(y), churned=int(y.sum()),
+         rows=[{"name": n, "right": a, "caught": c} for n, a, c in rows])

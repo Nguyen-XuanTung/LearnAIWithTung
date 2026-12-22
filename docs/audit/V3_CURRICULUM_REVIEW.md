@@ -11,7 +11,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | AI căn bản | 8 | 8 | 0 | 0 |
 | Python thực dụng | 4 | 0 | 0 | 4 |
 | Data Science | 8 | 0 | 0 | 8 |
-| ML cơ bản | 14 | 10 | 0 | 4 |
+| ML cơ bản | 14 | 11 | 0 | 3 |
 | Đánh giá mô hình | 3 | 0 | 0 | 3 |
 | ML nâng cao | 5 | 0 | 0 | 5 |
 | Unsupervised | 5 | 0 | 0 | 5 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 22 | 52 | 157 |
+| Tổng | 231 | 23 | 52 | 156 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -69,7 +69,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| ml-01 | Quy trình ML: bài toán, dữ liệu, baseline, đánh giá, lặp lại | classic, 1678 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ quy trình bảy bước có vòng lặp; ví dụ baseline so với mô hình |  | Chưa sửa |  |
+| ml-01 | Quy trình ML: bài toán, dữ liệu, baseline, đánh giá, lặp lại | lecture, 619 âm tiết đọc chính (4 phút), hình 2, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 (trước: classic, 1678 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | ml-task-cls/reg/clu, ml-baseline (scripts/figlib/ml.py); sơ đồ pipeline | Hình ba thanh: đoán luôn ở lại đúng 118 mà không bắt được ai | Đã sửa. Trước: classic: bảng bốn nhánh học máy, sơ đồ chung chung, bảng thư viện, quy trình sáu bước, kết quả kể lại bằng lời. Đã làm: ba hình từ hai bảng dữ liệu của khóa (nhãn rời đi, giá nhà, cụm KMeans của cùng 800 khách); tính tay baseline 118/160, luật viết tay chọn trước (122/160, bắt 5/42) và mô hình (129/160, bắt 21/42); quy trình thành sơ đồ năm bước; bảng cụm và học tăng cường vào Đào sâu | Luật viết tay chọn trước khi xem kết quả, không tinh chỉnh; điểm trên hình phân loại được lệch nhẹ theo chiều dọc (seed 1), có ghi trong chú thích |
 | ml-03 | Hồi quy tuyến tính chọn đường thẳng có tổng bình phương phần dư nhỏ nhất | lecture, 650 âm tiết đọc chính (4 phút), hình 4, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 2341 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | linreg-fit, linreg-hand-01/009, linreg-pred-simple/multi, linreg-resid; playground linear-regression | Đường cam khớp nhất vì tổng bình phương đoạn đen nhỏ nhất | Đã sửa. Trước: classic, bảng thư viện sáu cột, chuỗi số kết quả dài, sơ đồ SVG chung chung. Đã làm: đường hồi quy trên 480 căn và phần dư của một căn; ba căn tính tay hai đường (tổng bình phương 5 và 1,5) và công thức OLS; MAE, RMSE, R² tính trên chính ba căn; đoán so với thật một cột và tám cột; biểu đồ phần dư chỉ ra căn biệt thự; hệ số, p-value và phương trình chuẩn gập vào Đào sâu | Bảng housing_prices.csv không ghi nguồn thị trường, bài nói rõ; số trên hình được assert với stdout của ml-03.py |
 | ml-16 | Ridge và Lasso phạt trọng số lớn; Lasso đưa bớt hệ số về 0 | lecture, 676 âm tiết đọc chính (4 phút), hình 3, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1679 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | reg-path-ridge/lasso, reg-shrink, reg-collinear | Lasso đưa hẳn hệ số về 0, Ridge chỉ co lại | Đã sửa. Trước: classic, lý thuyết dài, bảng thư viện, quy trình 6 bước, ba bảng số kể lại bằng lời. Đã làm: Đường hệ số của Ridge và Lasso theo alpha trên pipeline giá nhà (Lasso còn 10 cột ở alpha 0,05, chỉ còn diện tích ở 1,5); tính tay phép co với một hệ số (Ridge chia đôi, Lasso trừ 0,2, 0,1 thành 0); hai cột diện tích gần trùng, tổng hệ số luôn 2,13; nói rõ kiểm định chéo chọn alpha gần 0 trên bộ này | Bộ giá nhà là bảng luyện tập không rõ nguồn; trên bộ này phạt không giúp dự đoán, bài nói thẳng điều đó |
 | ml-05 | Đa thức bậc cao khớp nhiễu; bias và variance | lecture, 543 âm tiết đọc chính (3 phút), hình 2, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1533 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | poly-degrees, poly-curve; playground polynomial-overfitting | Lỗi học giảm mãi, lỗi kiểm tra có đáy ở bậc 3 | Đã sửa. Trước: classic, lý thuyết dài, bảng thư viện, bảng số bậc 1 đến 5 kể cả các số không ổn định. Đã làm: ba đường bậc 1, 2, 7 trên đúng dữ liệu của phòng thực hành; tính tay bậc 2; đếm số cột; đường lỗi kiểm định chéo theo bậc từ file ví dụ; Ridge giữ bậc 5; chỉ trích output bậc 1 đến 3 vì bậc 4, 5 không ổn định giữa các máy | Số bậc 4, 5 chỉ nêu bằng lời (hơn 150, hơn 200) vì nghiệm không phạt nhạy với làm tròn |
