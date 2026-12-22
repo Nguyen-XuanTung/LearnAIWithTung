@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import cv2
 import numpy as np
 import torch
@@ -178,9 +174,9 @@ def warp_perspective_numpy_bilinear(
     return np.clip(np.rint(out), 0, 255).astype(np.uint8)
 
 
-def verify_hand_worked_example() -> None:
-    """Kiểm chứng ví dụ tính bằng tay trên lưới 5x5 và đối chiếu OpenCV."""
-    print("=== 1. Ví dụ tính bằng tay trên lưới 5x5 và Normalized DLT ===")
+def verify_hand_worked_example() -> dict[str, np.ndarray]:
+    """Kiểm chứng ví dụ tính bằng tay: hình vuông thành hình thang, ánh xạ ngược trên ảnh 5x5, đối chiếu OpenCV."""
+    print("=== 1. Hình vuông thành hình thang ===")
     src_4 = np.array([[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]], dtype=np.float64)
     dst_4 = np.array([[0.0, 0.0], [4.0, 0.0], [3.0, 4.0], [1.0, 4.0]], dtype=np.float64)
 
@@ -188,20 +184,23 @@ def verify_hand_worked_example() -> None:
     H_dlt = estimate_homography_dlt(src_4, dst_4, normalize=True)
     H_cv = cv2.getPerspectiveTransform(src_4.astype(np.float32), dst_4.astype(np.float32))
 
-    print("H tính tay (H_true):\n", np.round(H_true, 4))
-    print("H ước lượng từ Normalized DLT:\n", np.round(H_dlt, 4))
-    print(f"Sai lệch max |H_dlt - H_true|: {np.max(np.abs(H_dlt - H_true)):.2e}")
-    print(f"Sai lệch max |H_dlt - H_cv|:   {np.max(np.abs(H_dlt - H_cv)):.2e}")
+    print("H từ 4 cặp điểm:")
+    for row in np.round(H_dlt, 4) + 0.0:  # cộng 0.0 để -0.0 in thành 0.0
+        print(f"  {row.tolist()}")
+    print(f"DLT khớp H tính tay: {np.allclose(H_dlt, H_true, atol=1e-9)}")
+    print(f"DLT khớp getPerspectiveTransform: {np.allclose(H_dlt, H_cv, atol=1e-9)}")
 
     A_pair2 = build_dlt_matrix(src_4[2:3], dst_4[2:3])
-    print("Hai hàng DLT A_2 cho cặp (4, 4) -> (3, 4):", A_pair2.astype(int).tolist())
+    print("Hai hàng của A cho cặp (4, 4) -> (3, 4):")
+    for row in A_pair2.astype(int).tolist():
+        print(f"  {row}")
 
     mid_proj = apply_homography(H_dlt, np.array([[2.0, 2.0]]))[0]
-    print(f"Chiếu xuôi tâm (2, 2) -> ({mid_proj[0]:.4f}, {mid_proj[1]:.4f})")
+    print(f"Tâm (2, 2) đi tới ({mid_proj[0]:.4f}, {mid_proj[1]:.4f})")
 
     H_inv = np.linalg.inv(H_dlt)
     inv_mid = apply_homography(H_inv, np.array([[2.0, 2.0]]))[0]
-    print(f"Ánh xạ ngược từ đích (2, 2) về nguồn -> ({inv_mid[0]:.4f}, {inv_mid[1]:.4f})")
+    print(f"Ô đích (2, 2) lấy từ nguồn ({inv_mid[0]:.4f}, {inv_mid[1]:.4f})")
 
     img_5x5 = np.array(
         [
@@ -215,9 +214,11 @@ def verify_hand_worked_example() -> None:
     )
     warped_np = warp_perspective_numpy_bilinear(img_5x5, H_dlt, (5, 5))
     warped_cv = cv2.warpPerspective(img_5x5, H_dlt, (5, 5), flags=cv2.INTER_LINEAR)
-    print("Ảnh 5x5 sau warp (NumPy bilinear):\n", warped_np)
-    print("Ảnh 5x5 sau warp (cv2.warpPerspective):\n", warped_cv)
-    print("Sai lệch tuyệt đối max (NumPy vs OpenCV trên lưới 5x5):", int(np.max(np.abs(warped_np.astype(int) - warped_cv.astype(int)))))
+    print("Ảnh 5x5 sau warp:")
+    for row in warped_np.tolist():
+        print(f"  {row}")
+    print(f"NumPy và cv2.warpPerspective trùng: {np.array_equal(warped_np, warped_cv)}")
+    return {"H": H_dlt, "src": src_4, "dst": dst_4, "img": img_5x5, "warped": warped_np}
 
 
 # === SNIPPET: ransac_homography | Ước lượng Homography bền vững với RANSAC và khử ngoại lai ===
@@ -279,7 +280,7 @@ def ransac_homography(
     return H_refined, final_mask
 
 
-def run_ransac_experiment() -> None:
+def run_ransac_experiment() -> dict[str, np.ndarray]:
     """Thử nghiệm RANSAC với 16 cặp điểm đúng (có nhiễu) và 8 cặp ngoại lai."""
     print("\n=== 2. Ước lượng Homography bền vững với RANSAC ===")
     rng = np.random.default_rng(SEED)
@@ -315,11 +316,36 @@ def run_ransac_experiment() -> None:
     cv_in_rmse = float(np.sqrt(np.mean(reprojection_errors(H_cv, src_in, dst_in) ** 2)))
     mask_cv_bool = mask_cv.ravel().astype(bool)
 
-    print(f"Tổng cặp điểm: {len(src_all)} ({n_inliers} inliers thật + {n_outliers} outliers)")
-    print(f"DLT thuần (không RANSAC) | Inlier RMSE = {naive_in_rmse:.4f} px")
-    print(f"RANSAC tự cài đặt        | Số inliers = {int(mask_scratch.sum())}/24 | Inlier RMSE = {ransac_in_rmse:.4f} px")
-    print(f"cv2.findHomography       | Số inliers = {int(mask_cv_bool.sum())}/24 | Inlier RMSE = {cv_in_rmse:.4f} px")
-    print(f"Độ khớp mask inliers với ground-truth: {int(np.sum(mask_scratch[:n_inliers]))}/{n_inliers} inliers thật, {int(np.sum(mask_scratch[n_inliers:]))}/{n_outliers} outliers bị lọt")
+    print(f"{len(src_all)} cặp: {n_inliers} cặp đúng có nhiễu, {n_outliers} cặp ngẫu nhiên")
+    # RMSE và sai số lớn nhất đo trên 16 cặp đúng, đơn vị pixel
+    print("  cách        giữ  RMSE    max")
+    for name, kept, H_est, rmse in [
+        ("DLT 24 cặp", len(src_all), H_naive, naive_in_rmse),
+        ("RANSAC", int(mask_scratch.sum()), H_ransac, ransac_in_rmse),
+        ("cv2 RANSAC", int(mask_cv_bool.sum()), H_cv, cv_in_rmse),
+    ]:
+        worst = float(np.max(reprojection_errors(H_est, src_in, dst_in)))
+        print(f"  {name:<12}{kept:<5}{rmse:<8.2f}{worst:.2f}")
+    print(f"RANSAC giữ {int(np.sum(mask_scratch[:n_inliers]))}/{n_inliers} cặp đúng")
+    print(f"  và {int(np.sum(mask_scratch[n_inliers:]))}/{n_outliers} cặp sai")
+
+    # Chuẩn hóa Hartley đưa tọa độ về quanh 0 để các cột của A cùng cỡ; đo số điều kiện sigma_1 / sigma_8
+    def cond8(A: np.ndarray) -> float:
+        sv = np.linalg.svd(A, compute_uv=False)
+        return float(sv[0] / sv[7])
+
+    src_n, _ = normalize_points_2d(src_in)
+    dst_n, _ = normalize_points_2d(dst_in)
+    k_raw, k_norm = cond8(build_dlt_matrix(src_in, dst_in)), cond8(build_dlt_matrix(src_n, dst_n))
+    rmse_raw, rmse_norm = (
+        float(np.sqrt(np.mean(reprojection_errors(estimate_homography_dlt(src_in, dst_in, normalize=nm), src_in, dst_in) ** 2)))
+        for nm in (False, True)
+    )
+    print("DLT trên 16 cặp đúng, không và có chuẩn hóa:")
+    print(f"  số điều kiện {k_raw:.2g} và {k_norm:.2g}")
+    print(f"  RMSE {rmse_raw:.3f} và {rmse_norm:.3f} px")
+    return {"src": src_all, "dst": dst_all, "H_gt": H_gt, "H_naive": H_naive, "H_ransac": H_ransac,
+            "mask": mask_scratch, "n_inliers": np.array(n_inliers)}
 
 
 # === SNIPPET: warp_perspective_pytorch | Biến đổi phối cảnh ảnh (H, W, C) BGR/RGB và đối chiếu PyTorch (N, C, H, W) ===
@@ -354,9 +380,9 @@ def warp_perspective_pytorch_grid_sample(
     )
 
 
-def run_rectification_and_tensor_demo() -> None:
+def run_rectification_and_tensor_demo() -> dict[str, np.ndarray]:
     """Minh họa chỉnh phẳng ảnh BGR (H, W, C) uint8 và chuyển sang PyTorch (N, C, H, W) float32."""
-    print("\n=== 3. Chỉnh phẳng phối cảnh, RGB vs BGR và PyTorch (N, C, H, W) ===")
+    print("\n=== 3. Chỉnh phẳng ảnh chụp nghiêng ===")
     # Tạo tài liệu phẳng kích thước W=100, H=80 hệ màu BGR uint8
     flat_bgr = np.full((80, 100, 3), 240, dtype=np.uint8)
     for y in range(10, 71, 15):
@@ -390,13 +416,18 @@ def run_rectification_and_tensor_demo() -> None:
     # Kiểm tra màu tại tâm ô đỏ (x=25, y=22) để đối chứng BGR vs RGB
     bgr_pixel = rect_cv_bgr[22, 25].tolist()
     rgb_pixel = cv2.cvtColor(rect_cv_bgr, cv2.COLOR_BGR2RGB)[22, 25].tolist()
-    print(f"OpenCV camera_bgr: shape={camera_bgr.shape}, dtype={camera_bgr.dtype} (H, W, C)")
-    print(f"PyTorch tensor:    shape={tuple(cam_tensor_nchw.shape)}, dtype={cam_tensor_nchw.dtype} (N, C, H, W)")
-    print(f"Pixel ô đỏ tại (x=25, y=22): BGR={bgr_pixel} vs RGB={rgb_pixel}")
-    print(f"Sai lệch max giữa NumPy bilinear và OpenCV warpPerspective (uint8): {int(np.max(np.abs(rect_np_bgr.astype(int) - rect_cv_bgr.astype(int))))}")
-    print(f"Sai lệch trung bình giữa PyTorch grid_sample và OpenCV (float32 [0,1]): {float(np.mean(np.abs(rect_pt_hwc - rect_cv_rgb_f32))):.5f}")
+    print(f"Ảnh chụp {camera_bgr.shape} {camera_bgr.dtype}")
+    print(f"Tensor {tuple(cam_tensor_nchw.shape)} {cam_tensor_nchw.dtype}")
+    print(f"Ô đỏ (x 25, y 22): BGR {bgr_pixel}")
+    print(f"  RGB {rgb_pixel}")
+    print(f"NumPy và cv2.warpPerspective trùng: {np.array_equal(rect_np_bgr, rect_cv_bgr)}")
+    # OpenCV làm tròn về uint8, grid_sample giữ số thực: chênh nhau dưới một mức xám là do làm tròn
+    max_levels = float(np.max(np.abs(rect_pt_hwc - rect_cv_rgb_f32))) * 255.0
+    print(f"grid_sample lệch cv2 dưới 1 mức: {max_levels < 1.0}")
+    return {"flat": flat_bgr, "camera": camera_bgr, "rect": rect_cv_bgr, "corners": tilted_corners}
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     verify_hand_worked_example()
     run_ransac_experiment()

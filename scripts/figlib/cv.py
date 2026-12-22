@@ -1265,3 +1265,113 @@ def cv06_lowe_fig() -> None:
     axes[0].legend(frameon=False, fontsize=8, loc="upper left")
     fig.tight_layout(h_pad=0.8)
     save(fig, G, "cv-lowe-ratio", **meta)
+
+
+# ---------------------------------------------------------------- cv-07
+
+
+def _cv07_run() -> dict:
+    """Hand example, RANSAC experiment and rectification of the cv-07 example, every printed line checked."""
+    hand = run_checked("cv-07", "verify_hand_worked_example")
+    ransac = run_checked("cv-07", "run_ransac_experiment")
+    rect = run_checked("cv-07", "run_rectification_and_tensor_demo")
+    return {"hand": hand, "ransac": ransac, "rect": rect, "ns": example("computer-vision", "cv-07")}
+
+
+@figure(G)
+def cv07_rectify_fig() -> None:
+    """A flat page photographed at an angle, its four corners, and the page warped back flat."""
+    from . import BLUE, INK
+
+    r = _cv07_run()["rect"]
+    fig, ax0 = new(3.6, 3.9)
+    ax0.remove()
+    plt_axes = fig.subplots(2, 2, gridspec_kw={"height_ratios": [1.25, 1]})
+    for ax in plt_axes.ravel():
+        ax.remove()
+    gs = plt_axes[0, 0].get_gridspec()
+    top = fig.add_subplot(gs[0, :])
+    left = fig.add_subplot(gs[1, 0])
+    right = fig.add_subplot(gs[1, 1])
+    _thumb(top, _rgb(r["camera"]))
+    c = r["corners"]
+    top.plot(np.append(c[:, 0], c[0, 0]), np.append(c[:, 1], c[0, 1]), color=BLUE, lw=1.0, ls=":")
+    top.plot(c[:, 0], c[:, 1], ls="none", marker="o", ms=4, mfc="white", mec=BLUE, mew=1.2)
+    top.set_title("ảnh chụp nghiêng 160x120, bốn góc trang", fontsize=8.5, fontweight="normal", color=INK)
+    _thumb(left, _rgb(r["flat"]))
+    left.set_title("trang gốc 100x80", fontsize=8.5, fontweight="normal", color=INK)
+    _thumb(right, _rgb(r["rect"]))
+    right.set_title("sau chỉnh phẳng", fontsize=8.5, fontweight="normal", color=INK)
+    for ax in (left, right):
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color("#d6d2ca")
+    fig.tight_layout(h_pad=0.8, w_pad=0.8)
+    save(fig, G, "cv-homography-rectify", corners=r["corners"].astype(int).tolist())
+
+
+@figure(G)
+def cv07_square_fig() -> None:
+    """A 4x4 grid on the square and its image under H: the centre goes to the diagonals' crossing, not the midpoint."""
+    from . import BLUE, INK, MUTED, ORANGE
+
+    run = _cv07_run()
+    h, ns = run["hand"], run["ns"]
+    H = h["H"]
+    fig, axes = new(3.6, 2.2, nrows=1, ncols=2)
+    t = np.linspace(0.0, 4.0, 41)
+    for ax, mapped, title in ((axes[0], False, "hình vuông nguồn"), (axes[1], True, "ảnh qua H")):
+        for k in range(5):
+            for line in (np.column_stack([t, np.full_like(t, k)]), np.column_stack([np.full_like(t, k), t])):
+                pts = ns["apply_homography"](H, line) if mapped else line
+                ax.plot(pts[:, 0], pts[:, 1], color=MUTED, lw=0.6)
+        for d in (np.column_stack([t, t]), np.column_stack([t, 4.0 - t])):
+            pts = ns["apply_homography"](H, d) if mapped else d
+            ax.plot(pts[:, 0], pts[:, 1], color=BLUE, lw=0.9, ls=":")
+        centre = ns["apply_homography"](H, np.array([[2.0, 2.0]]))[0] if mapped else np.array([2.0, 2.0])
+        ax.plot(*centre, ls="none", marker="o", ms=5, color=BLUE)
+        label = f"({_comma(centre[0], 2)}; {_comma(centre[1], 2)})"
+        ax.annotate(label, centre, xytext=(5, -4), textcoords="offset points", fontsize=7.5, color=INK, va="top")
+        if mapped:
+            ax.plot(2.0, 2.0, ls="none", marker="s", ms=4.5, color=ORANGE)
+            ax.annotate("(2; 2)", (2.0, 2.0), xytext=(-6, 0), textcoords="offset points", fontsize=7.5, color=ORANGE,
+                        ha="right", va="center")
+        ax.set_xlim(-0.4, 4.4)
+        ax.set_ylim(4.4, -0.4)
+        ax.set_aspect("equal")
+        ax.set_xticks([0, 2, 4])
+        ax.set_yticks([0, 2, 4])
+        ax.set_title(title, fontsize=8.5, fontweight="normal", color=INK)
+    fig.tight_layout(w_pad=1.0)
+    save(fig, G, "cv-homography-square", centre=[2.0, round(float(ns["apply_homography"](H, np.array([[2.0, 2.0]]))[0][1]), 4)])
+
+
+@figure(G)
+def cv07_ransac_fig() -> None:
+    """Reprojection error of each of the 16 correct pairs under H from plain DLT on all 24 pairs and under H from RANSAC."""
+    from . import BLUE, INK, ORANGE
+
+    run = _cv07_run()
+    r, ns = run["ransac"], run["ns"]
+    n = int(r["n_inliers"])
+    src, dst = r["src"][:n], r["dst"][:n]
+    rows = (("H_naive", "DLT 24 cặp", ORANGE, "s"), ("H_ransac", "RANSAC", BLUE, "o"))
+    fig, ax = new(3.6, 1.7)
+    meta = {}
+    for y, (key, name, color, marker) in enumerate(rows):
+        err = np.linalg.norm(ns["apply_homography"](r[key], src) - dst, axis=1)
+        meta[key] = {"rmse": round(float(np.sqrt(np.mean(err**2))), 4), "errors": np.round(err, 2).tolist()}
+        ax.plot(err, np.full_like(err, 1 - y), ls="none", marker=marker, ms=4.5, color=color, alpha=0.85)
+    ax.set_xscale("log")
+    ax.set_xlim(0.05, 1000)
+    ax.set_xticks([0.1, 1, 10, 100, 1000])
+    ax.set_xticklabels(["0,1", "1", "10", "100", "1000"])
+    ax.set_yticks([1, 0])
+    ax.set_yticklabels([name for _, name, _, _ in rows])
+    ax.set_ylim(-0.6, 1.6)
+    ax.set_xlabel("sai số tái chiếu (px, thang log)")
+    ax.tick_params(axis="y", length=0)
+    for lab, (_, _, color, _) in zip(ax.get_yticklabels(), rows):
+        lab.set_color(color)
+    fig.tight_layout()
+    save(fig, G, "cv-homography-ransac", **meta)
