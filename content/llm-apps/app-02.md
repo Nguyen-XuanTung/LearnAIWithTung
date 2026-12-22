@@ -8,11 +8,8 @@ Chatbot của phòng đào tạo nên trả lời ngắn, chỉ nói về quy ch
 
 ## Hai loại, hai người viết
 
-| | System prompt | User prompt |
-|---|---|---|
-| Ai viết | người làm ứng dụng | người dùng, cộng nội dung ứng dụng chèn vào |
-| Khi nào | đặt một lần, dùng cho mọi lượt | mỗi lượt một câu mới |
-| Chứa gì | vai trò, phạm vi, cách trả lời, quy tắc | câu hỏi, tài liệu, dữ liệu cần xử lý |
+- **System prompt.** Người làm ứng dụng viết, đặt một lần và dùng cho mọi lượt. Chứa vai trò, phạm vi, cách trả lời, quy tắc.
+- **User prompt.** Người dùng gõ, cộng nội dung ứng dụng chèn vào, mỗi lượt một câu mới. Chứa câu hỏi, tài liệu, dữ liệu cần xử lý.
 
 Các mô hình được huấn luyện để coi trọng system prompt hơn tin nhắn người dùng khi hai bên mâu thuẫn. Nhưng "coi trọng hơn" không có nghĩa là "luôn thắng", như phần cuối bài sẽ nói.
 
@@ -42,7 +39,21 @@ Trong ứng dụng thật, phần user prompt thường được code ghép thê
 Câu hỏi của sinh viên: rớt môn thì sao
 ```
 
-Đánh dấu rõ đâu là tài liệu, đâu là câu hỏi giúp mô hình hiểu đúng vai trò của từng phần.
+Đánh dấu rõ đâu là tài liệu, đâu là câu hỏi giúp mô hình hiểu đúng vai trò của từng phần. Cả chặng đi của một câu hỏi:
+
+```sequence
+actors: Sinh viên, Ứng dụng, Mô hình
+Sinh viên -> Ứng dụng: rớt môn thì sao
+Ứng dụng: tìm đoạn quy chế mục Thi lại
+Ứng dụng -> Mô hình: system prompt, tài liệu, câu hỏi
+Mô hình --> Ứng dụng: câu trả lời, nêu mục Thi lại
+Ứng dụng --> Sinh viên: hiển thị câu trả lời
+caption: Sinh viên chỉ gõ bốn chữ; mô hình nhận cả ba phần do ứng dụng ghép.
+```
+
+## Tính tay: system prompt đi theo mọi lời gọi
+
+Vì API không nhớ gì, system prompt được gửi lại ở mọi lời gọi. Giả sử nó dài 300 token, mỗi ngày 2.000 sinh viên hỏi trung bình 3 câu. Riêng system prompt đã là $300 \times 2.000 \times 3 = 1.800.000$ token mỗi ngày. Với giá giả định 3 USD mỗi triệu token vào, khoảng 5,4 USD mỗi ngày chỉ để gửi lại cùng một đoạn hướng dẫn. Nhiều nhà cung cấp có lưu đệm prompt để giảm khoản này, xem tài liệu của nhà cung cấp.
 
 ## System prompt không phải hàng rào bảo mật
 
@@ -60,6 +71,11 @@ Câu hỏi của sinh viên: rớt môn thì sao
 
 > [!solution] Lời giải
 > (a) và (c) là quy tắc chung cho mọi lượt, đặt ở system prompt. (b) là dữ liệu của lượt này, đặt ở user prompt, tốt nhất bọc trong thẻ đánh dấu là nội dung email.
+
+**3.** System prompt ở trên được viết dài thêm thành 1.200 token. Với cùng lượng câu hỏi và giá giả định, mỗi ngày tốn thêm bao nhiêu?
+
+> [!solution] Lời giải
+> $1.200 \times 6.000 = 7.200.000$ token mỗi ngày, khoảng 21,6 USD, tức thêm 16,2 USD so với bản 300 token. Mỗi câu thêm vào system prompt được trả tiền ở mọi lời gọi, nên giữ nó ngắn và chỉ chứa quy tắc thật sự cần.
 
 > [!sources]
 > - OWASP, [Top 10 for LLM Applications 2025](https://genai.owasp.org/llm-top-10/), mục về lộ system prompt (system prompt leakage).

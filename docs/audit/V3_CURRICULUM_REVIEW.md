@@ -22,13 +22,13 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | NLP | 12 | 12 | 0 | 0 |
 | GenAI & LLM | 6 | 6 | 0 | 0 |
 | LLM | 15 | 15 | 0 | 0 |
-| Ứng dụng LLM | 15 | 2 | 0 | 13 |
+| Ứng dụng LLM | 15 | 3 | 0 | 12 |
 | AI Agent | 11 | 0 | 0 | 11 |
 | Agent Harness | 21 | 1 | 0 | 20 |
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 124 | 52 | 55 |
+| Tổng | 231 | 125 | 52 | 54 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -278,7 +278,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
 | app-01 | Một lời gọi API gồm mô hình, tin nhắn, tham số và phản hồi | lecture, 632 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: lecture, 609 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | resend-tokens (scripts/figlib/app.py) | Hình: cột tăng đều, phần xanh nhạt gửi lại lớn dần | Đã sửa. Trước: bài có mẫu yêu cầu JSON và phép tính tay 19.500 token nhưng không có hình nào; công thức hiển thị cỡ nội dòng. Đã làm: thêm hình token đầu vào từng lượt trong 10 lượt, chia hướng dẫn hệ thống, lượt cũ gửi lại và câu hỏi mới (600 lên 3.300), tính theo đúng giả định của bài; câu tự kiểm tra 3 cho lượt 20 (6.300 token, khoảng 90% là lượt cũ); nhóm hình mới app | Số token là giả định của bài; tài liệu API của nhà cung cấp có thể đổi, bài chỉ dùng hình dạng chung |
-| app-02 | System prompt đặt quy tắc chung, user prompt chứa câu hỏi | lecture, 450 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Sơ đồ các tin nhắn theo vai trò |  | Chưa sửa |  |
+| app-02 | System prompt đặt quy tắc chung, user prompt chứa câu hỏi | lecture, 577 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 (trước: lecture, 450 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | sơ đồ sequence ba vai | Sơ đồ: bốn chữ sinh viên gõ thành ba phần mô hình nhận | Đã sửa. Trước: bài có mẫu system prompt và bảng ba cột với ô tiêu đề trống, chật trên điện thoại; không có sơ đồ hay phép tính nào. Đã làm: thêm sơ đồ trình tự sinh viên, ứng dụng, mô hình cho thấy prompt thật gồm system prompt, đoạn quy chế và câu hỏi; mục tính tay system prompt đi theo mọi lời gọi (300 token × 2.000 sinh viên × 3 câu = 1,8 triệu token, khoảng 5,4 USD mỗi ngày theo giá giả định); bảng thành danh sách; câu tự kiểm tra 3 với system prompt 1.200 token | Độ dài system prompt, số sinh viên và giá là giả định để tính, bài ghi rõ |
 | app-03 | Prompt tốt: bối cảnh, nhiệm vụ, ví dụ, định dạng | lecture, 530 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Prompt mơ hồ và prompt rõ cạnh nhau với kết quả |  | Chưa sửa |  |
 | app-04 | Structured output trả JSON theo schema; schema đúng chưa chắc nội dung đúng | lecture, 418 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Văn bản tự do so với JSON theo schema; chỗ kiểm tra |  | Chưa sửa |  |
 | app-05 | Mô hình đề xuất gọi công cụ, chương trình mới thực thi | lecture, 874 âm tiết đọc chính (4 phút), hình 0, mô phỏng 1, sơ đồ 2, tự kiểm tra 4 (trước: lecture, 836 âm tiết, hình 0, mô phỏng 1, sơ đồ 1, tự kiểm tra 3) | sequence get_schedule, sequence notes.txt; sim tool-call | Sơ đồ thứ hai: lỗi đi ngược về mô hình như một kết quả, mô hình hỏi lại người dùng | Đã sửa. Trước: đã có sơ đồ tuần tự và mô phỏng; thiếu luồng lỗi đọc file mà đề cương V3 nêu. Đã làm: thêm sơ đồ tuần tự read_file("notes.txt") trả File not found và câu tự kiểm tra về cách báo lỗi, nêu trường is_error của API Anthropic | Tên trường JSON theo API của Anthropic, hãng khác đặt tên khác (đã nói trong bài) |
