@@ -4,17 +4,7 @@ title: Khôi phục ảnh khi chỉ có nhiễu
 format: lecture
 ---
 
-Bài [Mô hình suy giảm và các loại nhiễu](/#/lesson/xla-30) viết ảnh thu được là $g = h * f + \eta$. Mục 4.2.3 (tr.123) xét trường hợp đơn giản nhất: không có hàm suy giảm, ảnh chỉ bị cộng nhiễu, công thức (4.37)-(4.38):
-
-$$
-g(x, y) = f(x, y) + \eta(x, y)
-$$
-
-$$
-G(u, v) = F(u, v) + N(u, v)
-$$
-
-Nếu biết $\eta$ thì chỉ cần trừ đi. Với nhiễu tuần hoàn điều đó gần làm được, vì $N(u, v)$ đọc ra được từ phổ (tr.124). Còn nhiễu ngẫu nhiên thì không ai biết trước giá trị của nó ở từng điểm, nên ta chỉ có thể **đoán** $f(x, y)$ từ các điểm quanh $(x, y)$. Toàn bộ bài này là các cách đoán khác nhau, và câu hỏi chính là: cách nào hợp với loại nhiễu nào.
+Ảnh bên trái bị nhiễu tiêu: một phần mười số điểm thành đen. Ảnh bên phải là kết quả của một bộ lọc 3 × 3 chọn đúng loại cho kiểu nhiễu này.
 
 ```figure
 cols: 2
@@ -22,6 +12,10 @@ cols: 2
 /images/xla/fig/c4-rs-contra-pepper-pos.png | Điều hòa nghịch Q = 1,5
 caption: Cùng một ảnh, một bộ lọc 3 × 3 chọn đúng loại. Nếu đổi dấu Q, chính bộ lọc này biến ảnh thành một mảng đen lốm đốm (xem mục điều hòa nghịch).
 ```
+
+Bài [Mô hình suy giảm và các loại nhiễu](/#/lesson/xla-30) viết ảnh thu được là $g = h * f + \eta$. Mục 4.2.3 (tr.123) xét trường hợp đơn giản nhất: không có hàm suy giảm, ảnh chỉ bị cộng nhiễu, $g(x, y) = f(x, y) + \eta(x, y)$, hay trong miền tần số $G(u, v) = F(u, v) + N(u, v)$, công thức (4.37)-(4.38).
+
+Nếu biết $\eta$ thì chỉ cần trừ đi. Với nhiễu tuần hoàn điều đó gần làm được, vì $N(u, v)$ đọc ra được từ phổ (tr.124). Còn nhiễu ngẫu nhiên thì không ai biết trước giá trị của nó ở từng điểm, nên ta chỉ có thể **đoán** $f(x, y)$ từ các điểm quanh $(x, y)$. Toàn bộ bài này là các cách đoán khác nhau, và câu hỏi chính là: cách nào hợp với loại nhiễu nào.
 
 Ký hiệu chung cho cả bài: $S_{xy}$ là tập các điểm trong cửa sổ $m \times n$ có tâm tại $(x, y)$, $\hat f(x, y)$ là giá trị khôi phục. Ở mép ảnh, cửa sổ lặp lại điểm gần nhất (tr.62).
 

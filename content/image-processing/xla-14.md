@@ -179,6 +179,8 @@ số ZRL cần dùng: 1
 zigzag
 ```
 
+Dòng cuối nhắc tới ZRL, một mã riêng cho 16 số 0 liền nhau; mục "Hệ số AC: cặp (run, size)" giải thích khi nào cần nó.
+
 ## Mã entropy
 
 Hệ số DC và các hệ số AC được mã riêng (tr.222).

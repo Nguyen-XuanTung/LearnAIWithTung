@@ -77,6 +77,19 @@ Nhiễu là thay đổi ngẫu nhiên của độ sáng hay màu (tr.114). Mỗi
 - **Gamma**, còn gọi Erlang (4.26), và **lũy thừa** (exponential, 4.29): ảnh laser.
 - **Uniform** (4.32): dùng để mô phỏng nhiễu trên máy tính.
 
+Nhìn hình dạng trước khi đọc công thức. Hình dưới vẽ sáu hàm mật độ với tham số cụ thể, rồi lấy 200000 mẫu bằng NumPy để so: cột xanh là lược đồ của mẫu, đường cam là hàm mật độ.
+
+```figure
+cols: 3
+/images/xla/fig/c4-nm-pdf-gauss.png | Gaussian, trung bình 0, σ = 12
+/images/xla/fig/c4-nm-pdf-rayleigh.png | Rayleigh, a = 0, b = 800
+/images/xla/fig/c4-nm-pdf-gamma.png | Gamma, a = 0,2, b = 4
+/images/xla/fig/c4-nm-pdf-exp.png | Lũy thừa, a = 0,05
+/images/xla/fig/c4-nm-pdf-uniform.png | Uniform trên [−20, 20]
+/images/xla/fig/c4-nm-pdf-impulse.png | Xung, a = 0, b = 255
+caption: Cùng ý với Hình 4.22-4.27 (tr.115-119), vẽ bằng số liệu thật. Gaussian và uniform đối xứng quanh trung bình; Rayleigh, Gamma, lũy thừa chỉ có giá trị dương và kéo đuôi về bên phải.
+```
+
 Công thức của từng hàm mật độ, ngoài các khoảng đã ghi thì $p(z) = 0$:
 
 $$
@@ -114,19 +127,6 @@ Trung bình và phương sai theo công thức của sách:
 | Uniform (4.33)-(4.34) | $(a + b)/2$ | $(b - a)^2/12$ |
 
 Với Gamma, $a > 0$ và $b$ là số nguyên dương; lũy thừa là Gamma với $b = 1$ (tr.118).
-
-Vẽ sáu hàm này với tham số cụ thể, rồi lấy 200000 mẫu bằng NumPy để so: cột xanh là lược đồ của mẫu, đường cam là công thức.
-
-```figure
-cols: 3
-/images/xla/fig/c4-nm-pdf-gauss.png | Gaussian, trung bình 0, σ = 12
-/images/xla/fig/c4-nm-pdf-rayleigh.png | Rayleigh, a = 0, b = 800
-/images/xla/fig/c4-nm-pdf-gamma.png | Gamma, a = 0,2, b = 4
-/images/xla/fig/c4-nm-pdf-exp.png | Lũy thừa, a = 0,05
-/images/xla/fig/c4-nm-pdf-uniform.png | Uniform trên [−20, 20]
-/images/xla/fig/c4-nm-pdf-impulse.png | Xung, a = 0, b = 255
-caption: Cùng ý với Hình 4.22-4.27 (tr.115-119), vẽ bằng số liệu thật. Gaussian và uniform đối xứng quanh trung bình; Rayleigh, Gamma, lũy thừa chỉ có giá trị dương và kéo đuôi về bên phải.
-```
 
 Trong kết quả dưới đây, TB là trung bình, PS là phương sai; số bên trái dấu ≈ tính theo công thức, số bên phải đo trên mẫu.
 

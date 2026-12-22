@@ -13,7 +13,7 @@ cols: 2
 caption: Mỗi điểm sáng hơn ngưỡng thành trắng (vật), còn lại thành đen (nền). Ngưỡng 106 do máy chọn theo tiêu chí ở mục "Tiêu chí: hai nhóm càng gọn càng tốt".
 ```
 
-Có trường hợp dễ: tách một lá cờ đỏ chỉ cần tách ngưỡng màu như trong bài [Xử lý ảnh màu: bù màu, tách ngưỡng, làm mịn](/#/lesson/xla-36). Có trường hợp rất khó: tách mạng lưới đường từ ảnh xám chụp từ trên cao, vì mặt đường có thể cùng độ sáng với mái nhà hay các khối bê tông (tr.194). Bài này đi theo giáo trình: trường hợp dễ nhất, vật đồng đều trên nền khác hẳn, nơi phân vùng chỉ là **chọn một ngưỡng $A$**. Phép tách ngưỡng đã gặp trong bài [Tăng tương phản và tách ngưỡng](/#/lesson/xla-02). Câu hỏi ở đây là chọn $A$ bằng bao nhiêu, và chọn tự động thế nào.
+Có trường hợp rất khó, như tách mạng lưới đường trên ảnh xám chụp từ trên cao, vì mặt đường có thể sáng ngang mái nhà hay khối bê tông (tr.194). Bài này đi theo giáo trình, bắt đầu từ trường hợp dễ nhất: vật đồng đều trên nền khác hẳn, nơi phân vùng chỉ là **chọn một ngưỡng $A$**, phép đã gặp trong bài [Tăng tương phản và tách ngưỡng](/#/lesson/xla-02). Câu hỏi ở đây là chọn $A$ bằng bao nhiêu, và chọn tự động thế nào.
 
 ## Bốn giả thiết và lược đồ hai đỉnh
 

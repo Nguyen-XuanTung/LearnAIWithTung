@@ -8,7 +8,7 @@ Bài [Vì sao nén được ảnh](/#/lesson/xla-43) cho thấy một bộ mã k
 
 ## Lượng thông tin của một sự kiện
 
-Theo lý thuyết thông tin, một sự kiện $x$ có xác suất $P(x)$ mang lượng thông tin (7.5):
+Tin "sáng nay mặt trời mọc" không cho ta biết gì mới, vì ai cũng chắc nó xảy ra. Tin "hôm nay trúng số" thì bất ngờ, nên mang nhiều thông tin. Lý thuyết thông tin đo đúng cảm giác đó: sự kiện càng hiếm thì càng nhiều thông tin. Một sự kiện $x$ có xác suất $P(x)$ mang lượng thông tin (7.5):
 
 $$
 I(x) = \log_2 \frac{1}{P(x)} = -\log_2 P(x)
@@ -23,7 +23,7 @@ P = 0.25  I = 2.000 bit
 P = 0.1   I = 3.322 bit
 ```
 
-Sự kiện chắc chắn xảy ra mang 0 bit: biết trước rồi thì không ai cần báo. Tung đồng xu ra mặt ngửa, $P = 1/2$, mang đúng 1 bit (tr.208). Sự kiện càng hiếm, càng bất ngờ, càng nhiều thông tin.
+Sự kiện chắc chắn xảy ra mang 0 bit: biết trước rồi thì không ai cần báo. Tung đồng xu ra mặt ngửa, $P = 1/2$, mang đúng 1 bit (tr.208): một câu trả lời có hoặc không. Xác suất giảm một nửa thì thông tin thêm 1 bit.
 
 ## Entropy: số bit trung bình tối thiểu
 
