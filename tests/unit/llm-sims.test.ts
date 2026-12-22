@@ -157,6 +157,18 @@ describe('keyword retrieval', () => {
     expect(tfidfRank(docs, 'Chủ nhật thư viện có mở cửa không?', RAG_STOPWORDS)[0].index).toBe(4);
   });
 
+  it('gives the scores quoted in app-08 and drawn by scripts/figlib/app.py (rag-scores)', () => {
+    const exam = tfidfRank(docs, 'Điểm dưới bao nhiêu thì phải thi lại?', RAG_STOPWORDS);
+    expect(exam[0].score).toBeCloseTo(0.7559, 4);
+    expect(exam[1].index).toBe(1);
+    expect(exam[1].score).toBeCloseTo(0.1818, 4);
+    expect(exam[1].matched).toEqual(['điểm', 'dưới']);
+    const grant = tfidfRank(docs, 'Cần điểm trung bình bao nhiêu để được học bổng?', RAG_STOPWORDS);
+    expect(grant[0].score).toBeCloseTo(0.6229, 4);
+    expect(grant[1].index).toBe(0);
+    expect(grant[1].score).toBeCloseTo(0.1513, 4);
+  });
+
   it('finds nothing when the words differ ("rớt môn") or the topic is absent', () => {
     expect(tfidfRank(docs, 'Rớt môn thì làm sao?', RAG_STOPWORDS)[0].score).toBe(0);
     expect(tfidfRank(docs, 'Thủ đô của Pháp là gì?', RAG_STOPWORDS)[0].score).toBe(0);

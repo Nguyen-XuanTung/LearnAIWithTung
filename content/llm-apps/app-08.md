@@ -25,20 +25,30 @@ rag-pipeline
 
 Thử lần lượt các câu hỏi mẫu:
 
-- **"Điểm dưới bao nhiêu thì phải thi lại?"** Đoạn "Thi lại" đứng đầu với điểm 0,71, trùng các từ điểm, dưới, phải, thi, lại. Đoạn "Học bổng khuyến khích" đứng thứ hai với 0,21 chỉ vì trùng "điểm" và "dưới". Với top-k bằng 2, đoạn không liên quan này vẫn vào prompt, và mô hình phải tự bỏ qua nó.
+- **"Điểm dưới bao nhiêu thì phải thi lại?"** Đoạn "Thi lại" đứng đầu với điểm 0,76, trùng các từ điểm, dưới, phải, thi, lại. Đoạn "Học bổng khuyến khích" đứng thứ hai với 0,18 chỉ vì trùng "điểm" và "dưới". Với top-k bằng 2, đoạn không liên quan này vẫn vào prompt, và mô hình phải tự bỏ qua nó.
 - **"Rớt môn thì làm sao?"** Không đoạn nào có từ trùng. Tài liệu viết "thi lại", người hỏi viết "rớt môn". Tìm theo từ khóa thất bại hoàn toàn dù câu trả lời có trong sổ tay. Đây là chỗ tìm theo vector hoặc tìm kiếm lai giúp được, xem [Embedding và tìm kiếm vector](/#/lesson/app-07).
 - **"Thủ đô của Pháp là gì?"** Không có đoạn nào. Prompt dặn mô hình nói không tìm thấy thay vì trả lời từ trí nhớ. Một chatbot học vụ nên từ chối câu ngoài phạm vi, kể cả khi mô hình biết đáp án.
 
+Điểm của câu hỏi đầu, tính bằng chính hàm xếp hạng của mô phỏng:
+
+![Điểm sáu mục sổ tay cho câu hỏi về thi lại: Thi lại 0,76, Học bổng khuyến khích 0,18, Nghỉ học 0,09, ba mục còn lại 0](/images/fig/app/rag-scores.png "Câu hỏi: Điểm dưới bao nhiêu thì phải thi lại? Hai mục đầu vào prompt; Học bổng là mục Học bổng khuyến khích. Nghỉ học được 0,09 chỉ nhờ chữ thi trong dự thi.")
+
 ## RAG hỏng ở đâu
 
-| Chỗ hỏng | Ví dụ | Cách xử lý |
-|---|---|---|
-| Không tìm thấy đoạn đúng | "rớt môn" và "thi lại" | tìm kiếm lai, viết lại câu hỏi trước khi tìm |
-| Tìm thấy đoạn gần giống nhưng sai | quy chế năm cũ, kỳ 1 thay vì kỳ 2 | bộ lọc theo năm, xóa văn bản hết hiệu lực |
-| Đoạn bị cắt mất ý | điều kiện nằm ở đoạn bên cạnh | cắt theo điều khoản, cho các đoạn gối lên nhau |
-| Mô hình thêm thắt | trả lời có chi tiết không có trong đoạn nào | yêu cầu trích căn cứ, kiểm tra trích dẫn |
+- **Không tìm thấy đoạn đúng**, như "rớt môn" và "thi lại". Xử lý: tìm kiếm lai, viết lại câu hỏi trước khi tìm.
+- **Tìm thấy đoạn gần giống nhưng sai**, như quy chế năm cũ, kỳ 1 thay vì kỳ 2. Xử lý: lọc theo năm, xóa văn bản hết hiệu lực.
+- **Đoạn bị cắt mất ý**, khi điều kiện nằm ở đoạn bên cạnh. Xử lý: cắt theo điều khoản, cho các đoạn gối lên nhau.
+- **Mô hình thêm thắt** chi tiết không có trong đoạn nào. Xử lý: yêu cầu trích căn cứ, kiểm tra trích dẫn.
 
-Khi đánh giá, tách hai câu hỏi: **bước tìm** có đưa được đoạn đúng vào top-k không, và **bước viết** có trả lời trung thành với các đoạn đó không. Trả lời sai thường do bước tìm, không phải do mô hình.
+Khi đánh giá, tách hai câu hỏi: **bước tìm** có đưa được đoạn đúng vào top-k không, và **bước viết** có trả lời trung thành với các đoạn đó không. Nếu đoạn đúng không vào prompt, mô hình tốt mấy cũng không có căn cứ để trả lời.
+
+Tính tay với số giả định. Bộ thử có 20 câu hỏi, mỗi câu biết trước đoạn đúng. Đoạn đúng vào top-3 ở 15 câu, và trong 15 câu đó mô hình trả lời đúng 13.
+
+- Tỉ lệ tìm trúng trong top-3 (recall@3): $15/20 = 0{,}75$.
+- Sai do bước tìm: $20 - 15 = 5$ câu, vì prompt dặn chỉ trả lời theo tài liệu.
+- Sai do bước viết: $15 - 13 = 2$ câu.
+
+Tổng cộng 7 câu sai, trong đó 5 câu nằm ở bước tìm. Với số này, sửa bước tìm đáng làm trước đổi mô hình.
 
 ## Khi nào không cần RAG
 
@@ -52,12 +62,17 @@ Nếu toàn bộ tài liệu chỉ vài chục trang, đủ chỗ trong cửa s�
 **1.** Trong mô phỏng, với câu "Cần điểm trung bình bao nhiêu để được học bổng?" và top-k bằng 1, đoạn nào được đưa vào prompt?
 
 > [!solution] Lời giải
-> Đoạn "Học bổng khuyến khích", điểm 0,58, trùng các từ điểm, trung, bình, học, bổng. Đoạn thứ hai là "Thi lại" với 0,18 nhưng top-k bằng 1 nên chỉ lấy đoạn đầu.
+> Đoạn "Học bổng khuyến khích", điểm 0,62, trùng các từ điểm, trung, bình, học, bổng. Đoạn thứ hai là "Thi lại" với 0,15 nhưng top-k bằng 1 nên chỉ lấy đoạn đầu.
 
 **2.** Chatbot trả lời sai câu hỏi về hạn đăng ký học phần. Kiểm tra log thấy đoạn đúng nằm ở vị trí thứ 7 trong kết quả tìm kiếm, còn top-k là 3. Lỗi ở bước nào, và bạn thử sửa gì?
 
 > [!solution] Lời giải
 > Lỗi ở bước tìm: đoạn đúng không vào được prompt. Có thể thử tìm kiếm lai, viết lại câu hỏi trước khi tìm, hoặc thêm bước sắp xếp lại kết quả (reranking). Tăng top-k cũng giúp nhưng làm prompt dài hơn và nhiễu hơn.
+
+**3.** Nhóm bạn tăng top-k từ 3 lên 5. Đoạn đúng giờ vào prompt ở 18 trên 20 câu, nhưng prompt dài hơn nên mô hình trả lời đúng 15 trong 18 câu đó. Tính số câu sai ở từng bước và so với trước.
+
+> [!solution] Lời giải
+> Sai do bước tìm: $20 - 18 = 2$ câu. Sai do bước viết: $18 - 15 = 3$ câu. Tổng 5 câu sai, ít hơn 7 câu trước, nhưng lỗi bước viết tăng từ 2 lên 3 vì có thêm đoạn nhiễu. Tăng top-k là đổi lỗi bước tìm lấy chi phí và nhiễu ở bước viết.
 
 > [!sources]
 > - Lewis và cộng sự, [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401), NeurIPS 2020.

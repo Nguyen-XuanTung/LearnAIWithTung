@@ -3,9 +3,13 @@ or from the sims' own data, never from a model run."""
 
 from __future__ import annotations
 
+import math
+import re
+import unicodedata
+
 import numpy as np
 
-from . import BLUE, BLUE_TINT, INK, MUTED, ORANGE, figure, new, save
+from . import BLUE, BLUE_TINT, INK, MUTED, ORANGE, ROOT, figure, new, save
 
 GREY = "#c9c4ba"
 
@@ -102,3 +106,71 @@ def rrf_merge_fig() -> None:
                         lw=1.6 if d == "A" else 1.1, zorder=1)
     save(fig, G, "rrf-merge", k=60, keyword=keyword, vector=vector, fused=fused,
          score={d: round(score[d], 6) for d in fused})
+
+
+def rag_data() -> tuple[list[str], list[str], set[str]]:
+    """RAG_DOCS (as "title. text", like the sim), their titles and RAG_STOPWORDS from llmData.ts."""
+    src = (ROOT / "src" / "sims" / "data" / "llmData.ts").read_text(encoding="utf-8")
+    block = src[src.index("export const RAG_DOCS"):src.index("export const RAG_QUERIES")]
+    pairs = re.findall(r"title: '([^']*)',\s*text: '([^']*)'", block)
+    stop = src[src.index("export const RAG_STOPWORDS"):]
+    stop = stop[:stop.index("]);")]
+    return [f"{t}. {x}" for t, x in pairs], [t for t, _ in pairs], set(re.findall(r"'([^']+)'", stop))
+
+
+def syllables(text: str) -> list[str]:
+    """Mirror of syllables() in src/sims/math/llm.ts."""
+    text = unicodedata.normalize("NFC", text).lower()
+    return [t for t in re.sub(r"[^\w\s]|_", " ", text).split() if t]
+
+
+def tfidf_rank(docs: list[str], query: str, stopwords: set[str]) -> list[tuple[int, float, list[str]]]:
+    """Mirror of tfidfRank() in src/sims/math/llm.ts: cosine of TF-IDF vectors, idf = ln(N / df) + 1."""
+    toks = [[t for t in syllables(d) if t not in stopwords] for d in docs]
+    n, df = len(docs), {}
+    for ts in toks:
+        for t in set(ts):
+            df[t] = df.get(t, 0) + 1
+
+    def vec(ts: list[str]) -> dict[str, float]:
+        tf: dict[str, int] = {}
+        for t in ts:
+            tf[t] = tf.get(t, 0) + 1
+        return {t: c * (math.log(n / df[t]) + 1) for t, c in tf.items() if t in df}
+
+    q = vec([t for t in syllables(query) if t not in stopwords])
+    qn = math.sqrt(sum(x * x for x in q.values()))
+    out = []
+    for i, ts in enumerate(toks):
+        d = vec(ts)
+        dot = sum(w * d[t] for t, w in q.items() if t in d)
+        dn = math.sqrt(sum(x * x for x in d.values()))
+        out.append((i, dot / (qn * dn) if qn and dn else 0.0, [t for t in q if t in d]))
+    return sorted(out, key=lambda r: (-r[1], r[0]))
+
+
+@figure(G)
+def rag_scores_fig() -> None:
+    """Scores of the six handbook sections for the rag-pipeline sim's first question; top-k = 2 go to the prompt."""
+    docs, titles, stop = rag_data()
+    ranked = tfidf_rank(docs, "Điểm dưới bao nhiêu thì phải thi lại?", stop)
+    scores = {titles[i]: sc for i, sc, _ in ranked}
+    assert [titles[i] for i, _, _ in ranked[:2]] == ["Thi lại", "Học bổng khuyến khích"]
+    assert round(ranked[0][1], 4) == 0.7559 and round(ranked[1][1], 4) == 0.1818
+    fig, ax = new(3.3, 2.6)
+    names = [titles[i] for i, _, _ in ranked][::-1]
+    vals = [scores[t] for t in names]
+    colors = [BLUE if t in ("Thi lại", "Học bổng khuyến khích") else "#c9c4ba" for t in names]
+    ax.barh(range(len(names)), vals, color=colors, height=0.62)
+    for y, v in enumerate(vals):
+        ax.text(v + 0.015, y, f"{v:.2f}".replace(".", ","), va="center", fontsize=10, color=INK)
+    short = {"Học bổng khuyến khích": "Học bổng"}
+    ax.set_yticks(range(len(names)), [short.get(t, t) for t in names], fontsize=10)
+    ax.set_xlim(0, 0.85)
+    ax.set_xticks([0, 0.25, 0.5, 0.75], ["0", "0,25", "0,5", "0,75"])
+    ax.set_xlabel("điểm khớp từ khóa")
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(color=BLUE, label="vào prompt, top-k = 2"), Patch(color="#c9c4ba", label="bị bỏ")],
+              loc="lower right", frameon=False, fontsize=9)
+    save(fig, G, "rag-scores", query="Điểm dưới bao nhiêu thì phải thi lại?", top_k=2,
+         scores={t: round(v, 4) for t, v in scores.items()}, matched={titles[i]: m for i, _, m in ranked})
