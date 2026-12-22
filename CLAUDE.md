@@ -27,6 +27,14 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
   `llm`, `llm-apps`, `agents`, `harness`, 70 lecture lessons, one idea each, 3 to 7 minutes, ending in
   a few self-check questions with folded solutions. Voice and structure: `docs/content/LESSON_STYLE_V2.md`.
   The older modules are the "Thực hành có code" track; `docs/audit/V2_AUDIT.md` classifies them.
+- V3 (branch `feature/visual-learning-v3`): every published course except XLA is reworked to the
+  visual-first lecture in `docs/content/LESSON_STYLE_V3.md` (situation, computed figure, short text,
+  hand example, formula, self-check, deep parts folded). Progress per lesson lives in
+  `docs/audit/v3_status.json`; `scripts/v3_review.py` writes `docs/audit/V3_CURRICULUM_REVIEW.md`
+  with before and after measured against the released commit (`v3_baseline.json`, a3cfabf).
+- Home page: every course in four groups from `homeGroups` in `curriculum.json` (each course once,
+  checked by validate_content), with a filter over names, `aliases` and lesson titles, and pins
+  in localStorage (`src/lib/pinnedCourses.ts`).
 - Owner rules: commit at milestones with no Co-authored-by trailer. Never merge to `main` or touch
   production (GitHub Pages deploys from `main`) before the owner accepts the work.
 
@@ -70,6 +78,12 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
   reuse the book's figures and never use generated images to stand in for an algorithm's output.
   `scripts/audit_xla_figures.py` checks files, captions, caption parameters against `figures.json`
   and licence rows; run it after adding figures.
+- Figures for the other courses: `scripts/gen_figures.py <group>` (modules in `scripts/figlib/`)
+  writes `public/images/fig/<group>/` and `figures.json`. Numbers come from the lesson's example
+  (`figlib.example`), from the sims' own data (`llmData.ts`, `agent.ts`) or from a retrained model
+  checked against the recorded stdout. A rerun gives the same bytes.
+- `validate_content.py` writes `imageSizes` for lessons with images; the reader sets width and
+  height so the page does not jump. Output lines quoting round-off digits (1e-7 and below) fail.
 - Minutes: course and home pages show `estimatedMinutes` (study time); the reader shows the computed
   `readingMinutes` (prose only, 200 syllables a minute, minimum 3). The two differ on purpose.
 
@@ -82,15 +96,18 @@ A fenced block whose only line is the spec. The id goes on the line after the fe
     ```
 
 - `sim`: an interactive figure from `src/sims/registry.ts`. Unknown ids fail the unit test
-  `tests/unit/sim-registry.test.ts`.
-- `snippet`: the line is a snippet key of the lesson's verified example.
+  `tests/unit/sim-registry.test.ts`. `playground`: an older lab from `src/visualizations`
+  (id as in `PlaygroundSwitch.tsx`, checked by validate_content), embedded in place.
+- `snippet`: the line is a snippet key of the lesson's verified example. Outside XLA, snippets over
+  14 lines open collapsed, and lecture lessons fold the old quiz under one line.
 - `output`: every non-empty line must appear verbatim in the verified stdout. Copy, never retype.
   Lines with aligned columns (two or more spaces between items), lines starting with `[` and rows of
   five or more numbers never wrap (`isFixedOutputLine`); the block scrolls sideways inside itself.
   Other lines wrap with a hanging indent. Short lines (about 40 characters) still read best. A leading
   `>` of the line is stripped, so blocks work inside callouts with the `> ` prefix.
-- `figure`: optional `cols: N` (phones show at most two), then `path | caption [| pixelated]` lines and a
-  `caption:` line. No `|` inside a caption. `matrix`: `[Title | shade=N]`, rows of numbers, `*` marks a
+- `figure`: optional `cols: N` (phones show at most two, `phone: 1` stacks them), then
+  `path | caption [| pixelated]` lines and a `caption:` line; a lone image may omit its own caption
+  and then uses the block caption as alt text. No `|` inside a caption. `matrix`: `[Title | shade=N]`, rows of numbers, `*` marks a
   cell, `~` a padded cell, at least one numeric cell; optional `caption:`.
 - Sim specs are ASCII only: `[a-z0-9-]+` then `key=value` words.
 - Callouts: `> [!hint] Gợi ý` (folded), `> [!solution] Lời giải` (folded), `> [!deep] Đào sâu: ...` (folded),
