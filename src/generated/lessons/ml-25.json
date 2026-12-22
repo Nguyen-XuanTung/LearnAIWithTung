@@ -25,71 +25,56 @@
     "matplotlib"
   ],
   "objectives": [
-    "Phát hiện bất thường trên cảm biến công nghiệp bằng IsolationForest và LocalOutlierFactor.",
-    "Phân biệt outlier toàn cục và outlier cục bộ theo mật độ.",
-    "Đánh giá hiệu quả phát hiện bất thường khi có tập kiểm chứng gắn nhãn nhỏ."
+    "Phân biệt bất thường toàn cục (IsolationForest) và bất thường cục bộ (LOF) qua cách mỗi thuật toán hiểu chữ \"lạ\".",
+    "Tính tay điểm LOF đơn giản hóa trên vài số và đọc ý nghĩa điểm quanh 1 hay lớn hơn nhiều.",
+    "Chọn ngưỡng trên tập validation và đánh giá bằng PR-AUC khi bất thường hiếm."
   ],
   "playground": null,
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nMột dây chuyền sản xuất theo dõi `600` bản ghi cảm biến công nghiệp trong `datasets/sensor_telemetry.csv` gồm nhiệt độ (`temp_c`), độ rung (`vibration_mm`), áp suất (`pressure_bar`) và dòng điện (`current_a`). Trong đó chỉ có `27` sự cố hiếm (`4.5%`) được gắn nhãn kiểm chứng `is_anomaly = 1`, còn lại `95.5%` là trạng thái vận hành bình thường. Trong thực tế vận hành, lỗi hỏng hóc có muôn hình vạn trạng và không bao giờ gom đủ nhãn để huấn luyện phân loại có giám sát thông thường. Bài học này áp dụng **Isolation Forest** và **Local Outlier Factor (LOF)** để học biên vận hành bình thường và phát hiện sự cố mới qua thước đo **PR-AUC**.\n\n## Lý thuyết đủ dùng\n\nPhát hiện bất thường chia làm hai kịch bản triển khai: **Outlier Detection** (huấn luyện trực tiếp trên dữ liệu lịch sử lẫn một tỷ lệ nhỏ nhiễu chưa gán nhãn) và **Novelty Detection** (chỉ `fit` trên tập `X_train` sạch trạng thái bình thường để phát hiện dị biệt ở luồng dữ liệu mới).\n\n1. **Isolation Forest:** Dựng nhiều cây cắt ngẫu nhiên theo trục tọa độ. Điểm bất thường nằm tách biệt ở vùng rìa sẽ bị cô lập chỉ sau rất ít nhát cắt (độ sâu đường đi $E[h(x)]$ nhỏ gần gốc), cho điểm bất thường tiến về `1`:\n\n$$\ns(x, \\psi) = 2^{-\\frac{E[h(x)]}{c(\\psi)}} \\in (0, 1]\n$$\n\n2. **Local Outlier Factor (LOF):** Đo mật độ với tới cục bộ của điểm $p$ so với $k$ láng giềng gần nhất. Nếu $\\text{LOF}_k(p) \\approx 1$, mật độ quanh $p$ tương đương hàng xóm; nếu $\\text{LOF}_k(p) \\gg 1$, $p$ thưa hơn hẳn vùng lân cận nên là bất thường cục bộ (dù nó nằm gần cụm dày đặc hơn là ở ngoài rìa toàn cục).\n\n![So sánh trực giác cô lập đường đi của Isolation Forest và mật độ cục bộ của Local Outlier Factor](/diagrams/ml-25.svg)\n\n**Quan sát hình:** Khối 1 minh họa **Isolation Forest** cô lập điểm dị biệt `x_A` chỉ sau `1` nhát cắt (`h=1`) gần gốc cây, đối lập với điểm bình thường `x_B` nằm sâu trong cụm. Khối 2 minh họa **LOF** so sánh mật độ cục bộ: điểm `p_local` nằm sát cụm dày đặc bị tách ra ngay (`LOF >> 1`), trong khi các điểm bên trong cụm thưa bên phải vẫn nhận `LOF ~ 1`.\n\n**Đầu vào và đầu ra:** Đầu vào là bảng đặc trưng cảm biến liên tục `(n_samples, n_features)` (đã loại bỏ cột `timestamp_idx`); đầu ra là điểm bất thường đảo dấu `anomaly_score = -model.score_samples(X)` (càng lớn càng bất thường) và quyết định cảnh báo nhị phân sau khi chọn ngưỡng.\n\n**Quy tắc API sống còn trong `scikit-learn`:**\n- **Quy ước dấu của `score_samples`:** Cả `IsolationForest` lẫn `LocalOutlierFactor` đều trả về điểm **càng âm càng bất thường**. Bắt buộc đổi dấu `-score_samples(X)` trước khi đưa vào `average_precision_score` (`PR-AUC`) hay `roc_auc_score`!\n- **`novelty=True` cho LOF:** Mặc định `LocalOutlierFactor(novelty=False)` chỉ chấm điểm được trên chính tập fit qua `.fit_predict(X)`. Khi muốn `fit` trên tập Train bình thường rồi chấm điểm `X_val` / `X_test`, bắt buộc đặt **`novelty=True`** và bọc **`StandardScaler`** trong `Pipeline`.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Dùng `IsolationForest`:** Dữ liệu bảng vừa đến rất lớn, các biến khác đơn vị (bất biến với phép co giãn trục tọa độ), cần tốc độ huấn luyện và suy luận nhanh để bắt các bất thường toàn cục.\n- **Dùng `LOF` (`Pipeline` có `StandardScaler`):** Số chiều thấp/trung bình, dữ liệu có nhiều chế độ hoạt động mật độ khác nhau và cần bắt các bất thường cục bộ nằm sát cụm đặc. Không dùng LOF trên bảng hàng triệu dòng hoặc không gian quá nhiều chiều nhiễu mà chưa giảm chiều/chuẩn hóa.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/outlier_detection.html)) | Huấn luyện Isolation Forest, LOF, chuẩn hóa thang đo và tính PR-AUC | `IsolationForest`, `LocalOutlierFactor`, `Pipeline`, `StandardScaler`, `average_precision_score`, `roc_auc_score` | Ma trận cảm biến `(n, 4)` -> `-score_samples` | Quên đổi dấu `-score_samples(X)` làm AUC bị lật ngược dưới `0.5`; quên `novelty=True` khi chấm tập mới; quên `StandardScaler` trước LOF; phụ thuộc ngưỡng `contamination=\"auto\"` thay vì chỉnh ngưỡng trên Val | `OneClassSVM`, `EllipticEnvelope` (chỉ cho 1 cụm elip) |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc telemetry CSV, loại bỏ `timestamp_idx` | `pd.read_csv` | CSV -> `DataFrame` `(600, 6)` | Đưa nhầm cột `timestamp_idx` vào mô hình khiến thời gian bị xem như cảm biến | `Polars` cho dữ liệu log lớn |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ biểu đồ đối chiếu `Test PR-AUC` giữa các bộ phát hiện | `plt.subplots`, `ax.barh` | Bảng kết quả -> biểu đồ cột ngang | Quên `plt.close(fig)` trong script hàng loạt | `seaborn` |\n\n## Workflow thực tế\n\nQuy trình xây dựng và đánh giá hệ thống phát hiện bất thường trên cảm biến thực tế gồm 6 bước:\n\n1. **Loại bỏ cột chỉ số thời gian và chia `Train / Val / Test` phân tầng (`60/20/20`):** Tách `datasets/sensor_telemetry.csv` thành `Train (360)`, `Val (120)` và `Test (120)` theo `is_anomaly`, bỏ cột `timestamp_idx`.\n2. **Chọn chế độ phù hợp (`clean train` vs `mixed train`):** Trong Novelty Detection, lọc chỉ các dòng `y_train == 0` để mô hình học biên vận hành chuẩn; hoặc huấn luyện không giám sát trên toàn bộ `X_train` hỗn hợp nếu chưa có nhãn ở bước train.\n3. **Bọc `StandardScaler` trước `LocalOutlierFactor(novelty=True)`:** Dùng `Pipeline([(\"scaler\", StandardScaler()), (\"lof\", LocalOutlierFactor(n_neighbors=20, novelty=True))])` và truyền mảng NumPy nhất quán giữa lúc `fit` và lúc `score_samples`.\n4. **Chuẩn hóa chiều điểm bất thường bằng `-est.score_samples(X)`:** Đảm bảo điểm số càng cao nghĩa là càng bất thường trước khi tính `average_precision_score` (`PR-AUC`).\n5. **Tối ưu ngưỡng cảnh báo $\\tau^*$ trên tập `Val` thay vì tin mặc định `contamination`:** Quét ngưỡng trên `val_scores` để tối đa hóa $F_1$ (hoặc Recall mục tiêu) thay vì gọi thẳng `.predict()` với `contamination=\"auto\"`.\n6. **Kiểm chứng cuối cùng một lần trên `Test`:** Báo cáo đầy đủ `Test PR-AUC`, `Test ROC-AUC`, `Precision`, `Recall` và `F1`.\n\n## Tổng kết nhanh\n\n- **Khi nào dùng:** Phát hiện sự cố cảm biến, gian lận hoặc hỏng hóc hiếm (`< 5%`) khi không thể thu thập đủ nhãn mọi kiểu lỗi mới.\n- **Isolation Forest vs LOF:** `IsolationForest` nhanh và bất biến thang đo, mạnh về bất thường toàn cục; `LOF` bắt chuẩn bất thường cục bộ ở vùng đa mật độ nhưng bắt buộc đi kèm `StandardScaler`.\n- **Novelty Detection với LOF:** Phải đặt `novelty=True` mới gọi được `.score_samples(X_test)` sau khi đã `fit` trên tập Train.\n- **Đánh giá chuẩn bằng PR-AUC:** Luôn đổi dấu `-score_samples(X)` trước khi tính `average_precision_score` trên tập `Val` / `Test` có nhãn `is_anomaly`.\n- **Không phó mặc `contamination`:** Tự chọn ngưỡng $\\tau^*$ trên tập Validation nhỏ có nhãn giúp cắt giảm mạnh cảnh báo giả so với ngưỡng mặc định của `.predict()`.\n\n## Giải thích code mẫu theo khối\n\nScript mẫu đầy đủ tại [ml-25.py](file:///C:/Users/LaptopK1/Downloads/GitHub_BengBeng/LearnAIWithTung/examples/unsupervised/ml-25.py) kiểm chứng cả bài toán tổng hợp đa mật độ lẫn dữ liệu thực tế `datasets/sensor_telemetry.csv`:\n\n1. **Khối chuẩn bị dữ liệu (`load_and_split_telemetry`):** Đọc `600` dòng cảm biến, chọn 4 cột vật lý `[\"temp_c\", \"vibration_mm\", \"pressure_bar\", \"current_a\"]` và tách `60/20/20` phân tầng theo `is_anomaly`.\n2. **Khối đa mật độ cục bộ vs toàn cục (`compare_local_vs_global_density`):** Tạo hai cụm bình thường lệch mật độ (`scale = 0.30` vs `1.15`) cùng `8` bất thường cục bộ nằm sát cụm đặc và `8` bất thường toàn cục ở xa, rồi đối chiếu `IsolationForest` với `LocalOutlierFactor(k=20)`.\n3. **Khối đánh giá trên cảm biến thực tế (`find_best_f1_threshold`, `evaluate_telemetry_detectors`):** Huấn luyện `IsolationForest` (cả bản học trên dữ liệu sạch lẫn bản học trên dữ liệu hỗn hợp) và `LOF (novelty=True)` trên `X_train`, dùng `-score_samples(X)` để chấm `PR-AUC`, sau đó đối chiếu `f1_auto` (dùng `.predict()` mặc định của `contamination=\"auto\"`) với `test_f1_tuned` (chọn ngưỡng $\\tau^*$ trên Validation).\n4. **Khối bẫy thang đo cho LOF (`demonstrate_lof_scale_trap`):** Bổ sung một cột cảm biến nhiễu bình thường `motor_rpm ~ N(1500, 450)` để chứng minh hậu quả khi chạy `LOF` mà quên `StandardScaler`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/unsupervised/ml-25.py`, kết quả thực nghiệm cho thấy ba bài học sắc nét:\n\n1. **Bất thường cục bộ trên cụm đa mật độ:**\n   - `IsolationForest`: đạt `ROC-AUC = 0.9522`, nhưng `PR-AUC = 0.6089` và bắt được **`0/8`** bất thường cục bộ trong top 20 cảnh báo đầu tiên! Lý do là các nhát cắt thưa ở cụm bên phải có đường đi nông hơn cả những điểm bất thường nằm ngay mép cụm dày đặc.\n   - `LOF (k=20)`: nhờ so sánh mật độ tương đối với láng giềng, đạt `ROC-AUC = 0.9944`, `PR-AUC = 0.8772` và tóm gọn **`8/8`** bất thường cục bộ trong top 20.\n2. **Đánh giá trên `datasets/sensor_telemetry.csv` (`Train=360`, `Val=120` có 5 lỗi, `Test=120` có 5 lỗi):**\n   - Cả bốn cấu hình đều xếp hạng chính xác 100% 5 ca sự cố lên đầu danh sách cảnh báo trên cả Validation lẫn Test (`val_pr_auc = 1.0`, `test_pr_auc = 1.0`, `test_roc_auc = 1.0`).\n   - Tuy nhiên, điểm mấu chốt nằm ở **ngưỡng cắt cảnh báo (`f1_auto` vs `test_f1_tuned`)**: khi để nguyên `contamination=\"auto\"` và gọi `.predict()`, `IsolationForest (clean train)` báo quá nhiều cảnh báo giả nên chỉ đạt `f1_auto = 0.3448` (`mixed train` đạt `0.7692`, `LOF + StandardScaler` đạt `0.8333`). Khi dùng tập `Val` để chọn ngưỡng $\\tau^*$, cả Precision, Recall và `test_f1_tuned` đều đạt chuẩn `1.0`!\n3. **Bẫy chí mạng khi LOF thiếu `StandardScaler` (`motor_rpm` có `std = 450`):**\n   - `LOF no Scaler`: `Test PR-AUC` rơi thẳng từ `1.0` xuống còn **`0.0438`** (ngang mức đoán bừa ngẫu nhiên `5/120 = 0.0417`) vì khoảng cách Euclid bị cột `motor_rpm` nuốt chửng hoàn toàn.\n   - `LOF + StandardScaler`: khôi phục trọn vẹn `Test PR-AUC = 1.0`.\n\n## AI Coding Practice\n\nPrompt giao việc cho AI coding assistant triển khai phát hiện bất thường đúng chuẩn `scikit-learn`:\n\n```text\nTôi có file CSV datasets/sensor_telemetry.csv gồm [timestamp_idx, temp_c, vibration_mm, pressure_bar, current_a, is_anomaly].\nHãy viết script Python dùng pandas và scikit-learn:\n1. Chỉ dùng 4 cột cảm biến vật lý (bỏ timestamp_idx), tách 60/20/20 phân tầng theo is_anomaly (random_state=42).\n2. Huấn luyện IsolationForest(n_estimators=200, random_state=42) và Pipeline([(\"scaler\", StandardScaler()), (\"lof\", LocalOutlierFactor(n_neighbors=20, novelty=True))]) chỉ trên các dòng bình thường của Train (y_train == 0).\n3. Lấy anomaly_score = -model.score_samples(X) để tính Val/Test PR-AUC (average_precision_score) và ROC-AUC.\n4. Quét ngưỡng tốt nhất theo F1 trên tập Validation, rồi so sánh Test F1 tại ngưỡng đó với Test F1 mặc định của .predict().\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Cột `timestamp_idx` và nhãn `is_anomaly` có được loại bỏ khỏi ma trận đặc trưng `X` trước khi `fit` không?\n- [ ] `LocalOutlierFactor` có bật `novelty=True` và nằm sau `StandardScaler` trong `Pipeline` khi dùng để chấm điểm `X_val` / `X_test` không?\n- [ ] Khi truyền vào `average_precision_score` hay `roc_auc_score`, giá trị từ `score_samples(X)` có được **đổi dấu âm (`-score_samples`)** không?\n- [ ] Ngưỡng quyết định nhị phân có được quét trên `X_val` chứ không phải quét trên `X_test` không?",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTrong **Isolation Forest**, độ dài đường đi kỳ vọng của một tìm kiếm không thành công trên cây nhị phân kích thước mẫu con $\\psi$ được xấp xỉ bởi số điều hòa $H(\\psi - 1) \\approx \\ln(\\psi - 1) + \\gamma$ ($\\gamma \\approx 0.5772$ là hằng số Euler-Mascheroni):\n\n$$\nc(\\psi) = 2\\big(\\ln(\\psi - 1) + \\gamma\\big) - \\frac{2(\\psi - 1)}{\\psi}, \\qquad s(x, \\psi) = 2^{-\\frac{E[h(x)]}{c(\\psi)}}\n$$\n\nVới **Local Outlier Factor (LOF)**, thuật toán tính qua ba bước tuần tự trên $k$ láng giềng gần nhất $N_k(p)$ (với $d_k(o)$ là khoảng cách tới láng giềng thứ $k$ của $o$):\n\n$$\n\\text{reach-dist}_k(p, o) = \\max\\big\\{d_k(o),\\; d(p, o)\\big\\}, \\qquad \\text{lrd}_k(p) = \\left(\\frac{1}{\\lvert N_k(p) \\rvert}\\sum_{o \\in N_k(p)}\\text{reach-dist}_k(p, o)\\right)^{-1}\n$$\n\n$$\n\\text{LOF}_k(p) = \\frac{1}{\\lvert N_k(p) \\rvert}\\sum_{o \\in N_k(p)}\\frac{\\text{lrd}_k(o)}{\\text{lrd}_k(p)}\n$$\n\nPhép lấy $\\max\\{d_k(o), d(p, o)\\}$ giúp làm mượt dao động thống kê khi các điểm nằm rất sát nhau. Nhờ tính tỷ số giữa mật độ hàng xóm $\\text{lrd}_k(o)$ và mật độ chính nó $\\text{lrd}_k(p)$, LOF thích nghi tự động theo từng cụm có độ thưa khác nhau; nhưng chính cơ chế tính khoảng cách láng giềng $O(n^2)$ (hoặc cây không gian ở số chiều thấp) làm LOF chậm hơn Isolation Forest khi dữ liệu lớn và cực kỳ nhạy cảm với phép chuẩn hóa thang đo.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *2.7 Novelty and Outlier Detection (`IsolationForest`, `LocalOutlierFactor`)* tại https://scikit-learn.org/stable/modules/outlier_detection.html.\n- Fei Tony Liu, Kai Ming Ting, Zhi-Hua Zhou (2008), *Isolation Forest* (ICDM 2008).\n- Markus M. Breunig et al. (2000), *LOF: Identifying Density-Based Local Outliers* (ACM SIGMOD 2000).",
+  "lede": "Tám sự cố nằm sát một cụm dày: IsolationForest bỏ sót cả tám, LOF bắt đủ. Bài này giải thích hai cách hiểu chữ lạ, rồi chỉ ra vì sao điểm số tốt chưa đủ nếu ngưỡng sai.",
+  "format": "lecture",
+  "body": "Hai dây chuyền máy: một chạy rất đều nên các lần đo dồn thành cụm dày, một dao động nhiều nên cụm thưa. Tám lần đo lệch nhẹ khỏi cụm dày là sự cố thật. Trên dữ liệu mô phỏng này, IsolationForest không bắt được lần nào trong 20 điểm nó nghi nhất; LOF bắt đủ cả 8.\n\n```figure\ncols: 2\nphone: 1\n/images/fig/ml/ad-top-if.png | IsolationForest: nghi các điểm ở xa và rìa cụm thưa, bỏ qua 8 sự cố.\n/images/fig/ml/ad-top-lof.png | LOF: 8 sự cố nằm trong 20 điểm bị nghi nhất.\ncaption: Cụm dày 140 điểm, cụm thưa 140 điểm, 8 bất thường cục bộ sát cụm dày và 8 bất thường ở xa, đã chuẩn hóa. Ô vuông cam là 20 điểm có điểm bất thường cao nhất theo từng phương pháp.\n```\n\nBất thường hiếm, và thường không có nhãn. Mô hình phải tự học \"bình thường trông thế nào\" rồi chấm điểm mỗi lần đo: điểm càng cao càng lạ. Hai cách hiểu \"lạ\" cho hai thuật toán khác nhau.\n\n## Hai cách hiểu \"lạ\"\n\n- **IsolationForest**: chia dữ liệu bằng các nhát cắt ngẫu nhiên. Điểm lẻ loi bị tách riêng sau rất ít nhát; điểm giữa đám đông cần nhiều nhát. Nó tìm điểm **xa mọi thứ**, nên rìa cụm thưa trông lạ hơn 8 sự cố nằm sát cụm dày.\n- **LOF** (*local outlier factor*): so mật độ quanh một điểm với mật độ quanh các láng giềng của nó. Một điểm lơ lửng cạnh cụm dày là lạ, dù khoảng cách tuyệt đối không lớn.\n\n## Tính tay: LOF đơn giản hóa\n\n```figure\n/images/fig/ml/ad-hand.png\ncaption: Tám số, mỗi số có điểm LOF đơn giản hóa với k = 2 ghi phía trên. Điểm A = 4,5 cao nhất. Trục bị cắt giữa 5 và 20.\n```\n\nMật độ của một điểm là 1 chia khoảng cách trung bình tới $k = 2$ láng giềng gần nhất. Điểm số là mật độ trung bình của hai láng giềng chia mật độ của chính nó.\n\n- Điểm A = 4,5: láng giềng 2 (cách 2,5) và 1 (cách 3,5), trung bình 3, mật độ $1/3$. Láng giềng 2 có mật độ $2/3$, láng giềng 1 có mật độ 1. Điểm số: $(2/3 + 1)/2 \\div 1/3 = 2{,}5$.\n- Điểm 24: láng giềng 20 và 28, đều cách 4, mật độ $1/4$. Hai láng giềng có mật độ $1/6$ và $1/4$. Điểm số: $(1/6 + 1/4)/2 \\div 1/4 \\approx 0{,}83$.\n\nA gần láng giềng hơn điểm 24 (3 so với 4), nhưng lạ hơn hẳn: xung quanh A thưa so với cụm mà nó đứng cạnh. Điểm quanh 1 là bình thường như láng giềng; lớn hơn nhiều là lạ.\n\n## Công thức\n\nLOF thật dùng **khoảng cách với tới** $\\text{rd}(x, o) = \\max(d_k(o), d(x, o))$, với $d_k(o)$ là khoảng cách từ $o$ tới láng giềng thứ $k$ của nó, để bớt dao động khi các điểm quá sát nhau:\n\n$$\n\\begin{aligned}\n\\text{lrd}(x) &= \\Big( \\tfrac{1}{k} \\textstyle\\sum_{o \\in N_k(x)} \\text{rd}(x, o) \\Big)^{-1} \\\\[8pt]\n\\text{LOF}(x) &= \\tfrac{1}{k} \\textstyle\\sum_{o \\in N_k(x)} \\dfrac{\\text{lrd}(o)}{\\text{lrd}(x)}\n\\end{aligned}\n$$\n\nVới tám số trên, `LocalOutlierFactor(n_neighbors=2)` cho A điểm 1,75 và cả bốn điểm của nhóm thưa điểm 1,0: số khác bản đơn giản, A vẫn cao nhất.\n\n## Điểm số tốt, ngưỡng chưa chắc tốt\n\nBảng 600 lần đo bốn cảm biến có 27 lần bất thường (4,5%). IsolationForest học trên các lần đo bình thường của tập học, rồi chấm tập test:\n\n```figure\n/images/fig/ml/ad-threshold.png\ncaption: Điểm bất thường của 120 lần đo trong tập test. Mọi bất thường đều nằm bên phải mọi lần đo bình thường. Ngưỡng mặc định báo 24 lần đo, chỉ 5 lần là thật; ngưỡng chọn trên validation báo đúng 5.\n```\n\nĐiểm số tách hoàn hảo, PR-AUC bằng 1. Nhưng ngưỡng mặc định (`contamination=\"auto\"`) báo động 19 lần sai trên 120, F1 chỉ 0,34. Ngưỡng phải chọn trên tập validation có nhãn, như với mọi bài phân loại trong [Metrics hồi quy/phân loại, ROC/PR AUC và Threshold](/#/lesson/ml-17).\n\nTập test chỉ có 5 bất thường, nên con số tuyệt đối này nói được ít. Trên dữ liệu thật, hãy xem lại từng ca báo động.\n\n## Khi nào dùng\n\n- **IsolationForest**: nhiều cột, nhiều dòng, bất thường nằm xa phần lớn dữ liệu. Nhanh, không cần chuẩn hóa vì mỗi nhát cắt chỉ dùng một cột.\n- **LOF**: dữ liệu có vùng dày thưa khác nhau, bất thường nằm sát một cụm. Phải chuẩn hóa, vì nó đo khoảng cách. Để chấm dữ liệu mới, dùng `novelty=True`.\n- Có ít nhãn bất thường: dùng chúng để chọn ngưỡng và đo PR-AUC, không để huấn luyện. Có nhiều nhãn: cân nhắc mô hình phân loại có giám sát.\n\n## Tự kiểm tra\n\n**1.** Năm số 0, 1, 2, 3, 6 với $k = 2$. Tính điểm LOF đơn giản hóa của điểm 6.\n\n> [!solution] Lời giải\n> Láng giềng của 6 là 3 (cách 3) và 2 (cách 4): mật độ $1/3{,}5$. Điểm 3 có láng giềng 2 và 1 (cách 1 và 2), mật độ $1/1{,}5 = 2/3$. Điểm 2 có láng giềng 1 và 3 (đều cách 1), mật độ 1. Điểm số: $(2/3 + 1)/2 \\times 3{,}5 \\approx 2{,}92$.\n\n**2.** Ngưỡng mặc định báo 24 lần đo trong tập test, trong đó có cả 5 bất thường thật. Tính precision, recall và F1.\n\n> [!solution] Lời giải\n> Precision $5/24 \\approx 0{,}21$, recall $5/5 = 1$. F1 $= 2 \\cdot 5 / (24 + 5) = 10/29 \\approx 0{,}34$, đúng cột `f1_auto` của file code.\n\n**3.** Trên dữ liệu hai cụm ở hình đầu, IsolationForest có ROC-AUC 0,95 nhưng PR-AUC chỉ 0,61. Vì sao với bất thường hiếm nên nhìn PR-AUC?\n\n> [!solution] Lời giải\n> ROC-AUC chia số báo động sai cho tổng số điểm bình thường, mà điểm bình thường rất nhiều, nên vài chục báo động sai gần như không làm nó giảm. PR-AUC đo trong số điểm bị báo, bao nhiêu là thật, đúng câu hỏi của người phải đi kiểm tra từng báo động.\n\n## Thực hành với code\n\n```snippet\nmulti_density\n```\n\n```output\n          model  roc_auc  pr_auc local_in_top20\nIsolationForest   0.9522  0.6089            0/8\n     LOF (k=20)   0.9944  0.8772            8/8\n```\n\n```snippet\nscale_trap\n```\n\n```output\n{'lof_no_scaler_pr_auc': 0.0438, 'lof_with_scaler_pr_auc': 1.0}\n```\n\nThêm một cột tốc độ động cơ ngẫu nhiên, độ lệch chuẩn khoảng 450, vào bốn cảm biến. Không chuẩn hóa, khoảng cách chỉ còn phản ánh cột vô nghĩa đó và PR-AUC của LOF rơi xuống 0,04, gần mức đoán bừa với 5 bất thường trong 120 dòng.\n\n> [!deep] Đào sâu: điểm số của IsolationForest\n> Mỗi cây được dựng trên một mẫu con $\\psi$ dòng (mặc định 256). Với độ sâu trung bình $E[h(x)]$ cần để tách riêng $x$, điểm số là $s(x) = 2^{-E[h(x)]/c(\\psi)}$, trong đó $c(\\psi)$ là độ dài đường đi trung bình của một cây tìm kiếm nhị phân không thành công trên $\\psi$ điểm. $s$ gần 1 là rất lạ; quanh 0,5 trở xuống là bình thường. `score_samples` của scikit-learn trả $-s$, nên code đổi dấu trước khi tính PR-AUC.\n\n> [!deep] Đào sâu: outlier detection và novelty detection\n> `LocalOutlierFactor()` mặc định chấm chính các điểm nó học (*outlier detection*) và không có `score_samples` cho dữ liệu mới. `LocalOutlierFactor(novelty=True)` học trên dữ liệu được xem là sạch rồi chấm dữ liệu mới (*novelty detection*). File code học trên các dòng bình thường của tập học; học trên cả dòng bất thường vẫn chạy được, nhưng mô hình có thể coi một phần bất thường là \"bình thường\".\n\n> [!sources]\n> - scikit-learn, [Novelty and Outlier Detection](https://scikit-learn.org/stable/modules/outlier_detection.html), bản 1.8.",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Hai cách hiểu \"lạ\"",
+      "id": "hai-cach-hieu-la"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Tính tay: LOF đơn giản hóa",
+      "id": "tinh-tay-lof-don-gian-hoa"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "Công thức",
+      "id": "cong-thuc"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Điểm số tốt, ngưỡng chưa chắc tốt",
+      "id": "diem-so-tot-nguong-chua-chac-tot"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
     },
     {
       "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
-    },
-    {
-      "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 9,
-  "diagramUrl": "diagrams/ml-25.svg",
+  "extraHeadings": [],
+  "readingMinutes": 4,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "ml-25-q1",
@@ -229,5 +214,23 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/ml/ad-top-if.png": [
+      571,
+      553
+    ],
+    "/images/fig/ml/ad-top-lof.png": [
+      571,
+      553
+    ],
+    "/images/fig/ml/ad-hand.png": [
+      705,
+      303
+    ],
+    "/images/fig/ml/ad-threshold.png": [
+      747,
+      580
+    ]
+  }
 }

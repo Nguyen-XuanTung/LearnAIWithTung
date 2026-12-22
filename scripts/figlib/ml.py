@@ -1658,7 +1658,7 @@ def km_hand_fig() -> None:
             ax.scatter(KM_X[m], np.full(m.sum(), y), s=70, color=colour, marker=marker, zorder=3)
             c = centres[r][j]
             ax.scatter([c], [y + 0.28], s=120, marker="v", color=colour, edgecolor=INK, lw=0.8, zorder=4)
-            ax.text(c, y + 0.45, vn(c, 2).rstrip("0").rstrip(","), ha="center", va="bottom", fontsize=10.5)
+            ax.text(c, y + 0.45, vn(c, 2), ha="center", va="bottom", fontsize=10.5)
         ax.text(-0.6, y, f"vòng {r + 1}", ha="right", va="center", fontsize=11)
     ax.set_xlim(-0.2, 11)
     ax.set_ylim(-0.5, rows - 0.1 + 0.3)
@@ -1749,7 +1749,7 @@ def db_hand_fig() -> None:
         ax.plot([x], [row], marker="|", color=INK, ms=8)
     ax.set_xlim(0.3, 17.7)
     ax.set_ylim(-0.3, 1.25)
-    ax.set_xticks(DB_X, [vn(x, 1).rstrip("0").rstrip(",") for x in DB_X], fontsize=9.5)
+    ax.set_xticks(DB_X, [vn(x, 1) for x in DB_X], fontsize=9.5)
     ax.tick_params(axis="x", length=0, pad=2)
     ax.set_yticks([])
     ax.spines["left"].set_visible(False)
@@ -2079,3 +2079,133 @@ def pca_tsne_fig() -> None:
         ax.legend(loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=3, fontsize=11, frameon=False,
                   markerscale=1.8, columnspacing=0.8, handletextpad=0.3)
         save(fig, G, f"pca-tsne-{key}", ratio=round(ratio(Z), 3))
+
+
+# ---------------------------------------------------------------- ml-25 anomaly detection
+
+LOF_X = np.array([0.0, 1.0, 2.0, 4.5, 20.0, 24.0, 28.0, 32.0])
+
+
+def _lof_simple(x, k=2):
+    """Simplified LOF: density = 1 / mean distance to the k nearest neighbours, score = neighbours' mean density / own."""
+    D = np.abs(x[:, None] - x[None, :])
+    np.fill_diagonal(D, np.inf)
+    nb = np.argsort(D, axis=1, kind="stable")[:, :k]
+    dens = 1 / np.array([D[i, nb[i]].mean() for i in range(len(x))])
+    return np.array([dens[nb[i]].mean() / dens[i] for i in range(len(x))])
+
+
+@figure(G)
+def ad_density_fig() -> None:
+    """A dense and a sparse cluster with 8 local and 8 global anomalies: the top 20 of IsolationForest and of LOF."""
+    from sklearn.ensemble import IsolationForest
+    from sklearn.neighbors import LocalOutlierFactor
+    from sklearn.preprocessing import StandardScaler
+    rng = np.random.default_rng(42)
+    dense = rng.normal(loc=[0.0, 0.0], scale=0.30, size=(140, 2))
+    sparse = rng.normal(loc=[6.0, 0.0], scale=1.15, size=(140, 2))
+    local = rng.normal(loc=[0.95, 0.95], scale=0.08, size=(8, 2))
+    glob = rng.uniform(low=[-4.0, -4.0], high=[10.0, 4.0], size=(8, 2))
+    glob[:, 1] = np.where(glob[:, 1] >= 0, 3.6, -3.6)
+    X = StandardScaler().fit_transform(np.vstack([dense, sparse, local, glob]))
+    if_s = -IsolationForest(n_estimators=150, contamination="auto", random_state=42).fit(X).score_samples(X)
+    lof = LocalOutlierFactor(n_neighbors=20, contamination="auto", novelty=False)
+    lof.fit_predict(X)
+    lof_s = -lof.negative_outlier_factor_
+    out = recorded_stdout("unsupervised", "ml-25")
+    is_local = np.zeros(len(X), bool)
+    is_local[280:288] = True
+    for key, name, s in (("if", "IsolationForest", if_s), ("lof", "LOF (k=20)", lof_s)):
+        top = np.zeros(len(X), bool)
+        top[np.argsort(-s)[:20]] = True
+        caught = int((top & is_local).sum())
+        line = next(l for l in out.splitlines() if l.strip().startswith(name))
+        assert line.split()[-1] == f"{caught}/8", line
+        fig, ax = new(3.4, 2.7)
+        ax.scatter(X[~top, 0], X[~top, 1], s=9, color=BLUE, alpha=0.5, lw=0, label="không bị đánh dấu")
+        ax.scatter(X[top & ~is_local, 0], X[top & ~is_local, 1], s=30, color=ORANGE, marker="s", lw=0,
+                   label="trong 20 điểm bị nghi nhất")
+        loc_col = ORANGE if caught else BLUE
+        ax.scatter(X[is_local, 0], X[is_local, 1], s=34, color=loc_col, marker="s" if caught else "o",
+                   edgecolor=INK, lw=0.8, zorder=6)
+        cx, cy = X[is_local].mean(axis=0)
+        ax.annotate(f"8 bất thường cục bộ:\n{'bắt đủ 8' if caught == 8 else f'bắt {caught}/8'}", (cx, cy),
+                    xytext=(cx - 0.2, cy + 1.25), fontsize=10.5, ha="center", va="bottom",
+                    arrowprops=dict(arrowstyle="->", color=INK, lw=1))
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.spines["left"].set_visible(False)
+        ax.spines["bottom"].set_visible(False)
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=1, fontsize=10.5, frameon=False,
+                  markerscale=1.2, handletextpad=0.3)
+        save(fig, G, f"ad-top-{key}", caught=caught)
+
+
+@figure(G)
+def ad_hand_fig() -> None:
+    """Simplified LOF scores (k = 2) on eight numbers, with sklearn's LOF for the same points recorded alongside."""
+    from sklearn.neighbors import LocalOutlierFactor
+    simple = _lof_simple(LOF_X)
+    assert np.allclose(simple, [1.25, 2 / 3, 1.25, 2.5, 1.5, 5 / 6, 5 / 6, 1.5])
+    sk = -LocalOutlierFactor(n_neighbors=2).fit(LOF_X.reshape(-1, 1)).negative_outlier_factor_
+    assert np.allclose(sk[[3, 4, 5, 6, 7]], [1.75, 1, 1, 1, 1]) and sk.argmax() == 3 == simple.argmax()
+    fig, (ax1, ax2) = new(4.4, 1.6, ncols=2, sharey=True, gridspec_kw={"width_ratios": [1.45, 1], "wspace": 0.08})
+    for ax, lo, hi in ((ax1, -0.5, 5.1), (ax2, 18.5, 33.5)):
+        ax.axhline(0, color=GRID, lw=1.2, zorder=0)
+        idx = [i for i, x in enumerate(LOF_X) if lo <= x <= hi]
+        for i in idx:
+            hot = i == 3
+            ax.scatter([LOF_X[i]], [0], s=60 if hot else 45, color=ORANGE if hot else BLUE,
+                       marker="s" if hot else "o", zorder=3)
+            ax.text(LOF_X[i], 0.2, vn(simple[i], 2), ha="center", va="bottom", fontsize=10.5,
+                    fontweight="bold" if hot else "normal", color=INK)
+        ax.set_xlim(lo, hi)
+        ax.set_xticks(LOF_X[idx], [vn(x, 1) for x in LOF_X[idx]], fontsize=10)
+        ax.tick_params(axis="x", length=0, pad=2)
+        ax.spines["left"].set_visible(False)
+        ax.spines["bottom"].set_visible(False)
+    ax1.set_ylim(-0.8, 0.75)
+    ax1.set_yticks([])
+    ax1.text(4.5, -0.42, "A", ha="center", fontsize=11, color=ORANGE, fontweight="bold")
+    ax1.text(5.1, 0, "//", ha="center", va="center", fontsize=12, color=MUTED)
+    save(fig, G, "ad-hand", simple=[round(float(v), 4) for v in simple], sklearn_lof=[round(float(v), 4) for v in sk])
+
+
+@figure(G)
+def ad_threshold_fig() -> None:
+    """IsolationForest trained on clean sensor rows: test scores, the default threshold and the one tuned on validation."""
+    from sklearn.ensemble import IsolationForest
+    from sklearn.metrics import f1_score
+    ns = example("unsupervised", "ml-25")
+    _, X_tr, X_va, X_te, y_tr, y_va, y_te = ns["load_and_split_telemetry"]()
+    est = IsolationForest(n_estimators=200, contamination="auto", random_state=42).fit(
+        X_tr[y_tr == 0].to_numpy(dtype=np.float64))
+    va = -est.score_samples(X_va.to_numpy(dtype=np.float64))
+    te = -est.score_samples(X_te.to_numpy(dtype=np.float64))
+    default = -est.offset_
+    tau = ns["find_best_f1_threshold"](y_va, va)
+    f1_auto = f1_score(y_te, (est.predict(X_te.to_numpy(dtype=np.float64)) == -1).astype(int))
+    f1_tuned = f1_score(y_te, (te >= tau).astype(int))
+    out = recorded_stdout("unsupervised", "ml-25")
+    line = next(l for l in out.splitlines() if l.strip().startswith("IsolationForest (clean train)"))
+    assert f"{f1_auto:.4f}" in line and f1_tuned == 1.0, line
+    n_default = int((te >= default).sum())
+    assert n_default == int(((est.predict(X_te.to_numpy(dtype=np.float64)) == -1)).sum())
+    rng = np.random.default_rng(3)
+    jit = rng.uniform(-0.3, 0.3, len(te))
+    fig, ax = new(3.9, 2.4)
+    n0 = y_te == 0
+    ax.scatter(te[n0], jit[n0], s=16, color=BLUE, alpha=0.6, lw=0, label=f"bình thường ({int(n0.sum())})")
+    ax.scatter(te[~n0], jit[~n0], s=40, color=ORANGE, marker="s", lw=0, label=f"bất thường ({int((~n0).sum())})")
+    ax.axvline(default, color=INK, ls="--", lw=1.4)
+    ax.axvline(tau, color=ORANGE, lw=1.6)
+    ax.text(default - 0.006, 0.42, f"mặc định:\nbáo {n_default} điểm", ha="right", va="bottom", fontsize=10, color=INK)
+    ax.text(tau + 0.006, 0.42, "ngưỡng chọn\ntrên validation", ha="left", va="bottom", fontsize=10, color=ORANGE)
+    ax.set_ylim(-0.45, 0.95)
+    ax.set_yticks([])
+    ax.spines["left"].set_visible(False)
+    ax.set_xlabel("điểm bất thường (càng phải càng lạ)", fontsize=11.5)
+    ax.tick_params(labelsize=10.5)
+    ax.xaxis.set_major_formatter(lambda v, _: vn(v, 2))
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.32), ncol=2, fontsize=10.5, frameon=False)
+    save(fig, G, "ad-threshold", default=round(float(default), 4), tuned=round(float(tau), 4), flagged_default=n_default)

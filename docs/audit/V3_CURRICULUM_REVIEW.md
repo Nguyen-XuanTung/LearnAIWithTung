@@ -14,7 +14,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | ML cơ bản | 14 | 14 | 0 | 0 |
 | Đánh giá mô hình | 3 | 3 | 0 | 0 |
 | ML nâng cao | 5 | 0 | 0 | 5 |
-| Unsupervised | 5 | 4 | 0 | 1 |
+| Unsupervised | 5 | 5 | 0 | 0 |
 | Time Series & FinML | 4 | 0 | 0 | 4 |
 | Xử lý ảnh | 52 | 0 | 52 | 0 |
 | Deep Learning | 20 | 1 | 0 | 19 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 33 | 52 | 146 |
+| Tổng | 231 | 34 | 52 | 145 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -110,7 +110,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | ml-23 | DBSCAN tìm cụm theo mật độ, có điểm nhiễu; phân cụm phân cấp | lecture, 638 âm tiết đọc chính (3 phút), hình 4, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1993 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | db-moons-km, db-moons-db, db-hand, db-dens-020, db-dens-055, db-dendro (scripts/figlib/ml.py); playground dbscan-explorer | Hai hình đầu: K-Means cắt chéo hai dải trăng, DBSCAN tách đúng và đánh dấu điểm lạc | Đã sửa. Trước: classic: lý thuyết dày, bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời, chỉ có sơ đồ SVG. Đã làm: mở bằng hai dải trăng: K-Means chia chéo (ARI 0,45), DBSCAN đúng hai dải và 6 điểm nhiễu; tính tay lõi, biên, nhiễu trên chín điểm có hình, kiểm bằng sklearn; hai giá trị eps trên ba nhóm khác mật độ dẫn tới HDBSCAN; dendrogram Ward thật của 500 khách với đường cắt 4 nhóm; k-distance và bốn kiểu linkage vào Đào sâu | Dữ liệu trăng và ba nhóm là dữ liệu sinh bằng make_moons, make_blobs có seed; datasets/customer_rfm.csv chưa có ghi chú nguồn |
 | uns-03 | GMM gán xác suất thuộc cụm; đánh giá cụm khi không có nhãn | lecture, 605 âm tiết đọc chính (3 phút), hình 3, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1941 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | gmm-km, gmm-gmm, gmm-hand, gmm-bic (scripts/figlib/ml.py) | Hai hình đầu: K-Means cắt ngang ba nhóm dài, GMM vẽ đúng ba elip | Đã sửa. Trước: classic: lý thuyết dày, bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời, không có hình. Đã làm: mở bằng ba nhóm elip nghiêng: K-Means ARI 0,06, GMM 0,95 với elip thật và 23 điểm chưa chắc; tính tay xác suất thuộc thành phần trên hai đường chuẩn; BIC và AIC theo K có kiểm tay BIC trừ AIC bằng p(ln n − 2); silhouette của K-Means 0,37 so với nhóm thật 0,14 để chỉ ra thiên kiến chỉ số; ba chỉ số, độ ổn định và bốn kiểu hiệp phương sai vào Đào sâu | Ba nhóm elip là dữ liệu sinh có seed; silhouette 0,37 và 0,14 tính trong script hình, ghi trong figures.json, không có trong stdout của file ví dụ |
 | ml-24 | PCA chiếu dữ liệu lên hướng có phương sai lớn nhất | lecture, 623 âm tiết đọc chính (4 phút), hình 4, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1901 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | pca-scale, pca-hand, pca-digits, pca-tsne-pca, pca-tsne-tsne (scripts/figlib/ml.py); playground pca-projection | Hình đầu: PC1 giữ 97% chỉ vì cột số ngày có đơn vị lớn | Đã sửa. Trước: classic: lý thuyết dày, bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời, chỉ có sơ đồ SVG. Đã làm: mở bằng PCA chưa chuẩn hóa giữ 97% nhưng chỉ là cột số ngày (hình trọng số PC1 trước và sau chuẩn hóa); tính tay xoay trục trên bốn điểm (20, 32, 8, tổng 40) có hình, kiểm bằng sklearn; đường phương sai tích lũy của digits (31 và 40 thành phần); PCA so với t-SNE trên ba nhóm có khoảng cách 10 lần; SVD, solver covariance_eigh và perplexity vào Đào sâu | UMAP chỉ được nhắc, file code không chạy UMAP (umap-learn không nằm trong scikit-learn); số liệu t-SNE lấy từ stdout ghi lại, không đưa vào khối output |
-| ml-25 | Phát hiện bất thường: điểm khác xa phần đông | classic, 1787 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Isolation Forest tô điểm bất thường; histogram điểm số bất thường với ngưỡng |  | Chưa sửa |  |
+| ml-25 | Phát hiện bất thường: điểm khác xa phần đông | lecture, 676 âm tiết đọc chính (4 phút), hình 3, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1787 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | ad-top-if, ad-top-lof, ad-hand, ad-threshold (scripts/figlib/ml.py) | Hai hình đầu: cùng 20 điểm bị nghi, LOF bắt đủ 8 sự cố sát cụm dày, IsolationForest không bắt được | Đã sửa. Trước: classic: lý thuyết dày, bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời, không có hình. Đã làm: mở bằng hai cụm khác mật độ: IsolationForest bắt 0/8 bất thường cục bộ trong top 20, LOF bắt 8/8; tính tay LOF đơn giản hóa trên tám số có hình, đối chiếu LOF của sklearn; công thức khoảng cách với tới; hình ngưỡng mặc định báo 24 điểm so với ngưỡng chọn trên validation; điểm số IsolationForest và novelty detection vào Đào sâu | Dữ liệu hai cụm là mô phỏng có seed; datasets/sensor_telemetry.csv chưa có ghi chú nguồn và tập test chỉ có 5 bất thường, bài nói rõ con số tuyệt đối nói được ít |
 
 ## Time Series & FinML (`time-series-finance`)
 
