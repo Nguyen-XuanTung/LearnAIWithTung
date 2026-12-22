@@ -15,7 +15,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Đánh giá mô hình | 3 | 3 | 0 | 0 |
 | ML nâng cao | 5 | 5 | 0 | 0 |
 | Unsupervised | 5 | 5 | 0 | 0 |
-| Time Series & FinML | 4 | 1 | 0 | 3 |
+| Time Series & FinML | 4 | 2 | 0 | 2 |
 | Xử lý ảnh | 52 | 0 | 52 | 0 |
 | Deep Learning | 20 | 1 | 0 | 19 |
 | Computer Vision | 17 | 0 | 0 | 17 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 40 | 52 | 139 |
+| Tổng | 231 | 41 | 52 | 138 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -117,7 +117,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
 | ts-01 | Đặc trưng trễ và trung bình trượt; kiểm định chuỗi thời gian không xáo trộn | lecture, 642 âm tiết đọc chính (3 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1517 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | ts-sales, ts-week, ts-split-time, ts-split-kfold (scripts/figlib/ts.py, nhóm mới ts) | Hai hình chia fold: KFold để ngày học nằm sau ngày kiểm định; bảng RMSE: hai con số thấp hơn là ảo | Đã sửa. Trước: classic 1.901 từ: bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời, sơ đồ SVG; liên kết file:/// tới ví dụ. Đã làm: mở bằng rò rỉ thật: quên shift(1) làm RMSE kiểm định giảm 10,44 xuống 8,84 (giả 15%); hình chuỗi 730 ngày với trung bình 28 ngày trước đó và hình nhịp tuần; công thức lag và trung bình trượt từ k = 1; tính tay trung bình 3 ngày có và không shift(1); hình chia fold TimeSeriesSplit và KFold xáo trộn tính từ chính splitter; bảng ba cách kiểm định; bốn mốc so sánh (naive 20,24, seasonal naive 18,61, trung bình 7 ngày 17,02, Ridge 14 cột 11,09); tự kiểm tra lag theo tầm dự báo, kích thước fold 585/117, naive so với seasonal naive; Đào sâu biến ngoài có biết trước không (nhiệt độ thật so với dự báo), tham số gap, vì sao fold cuối tốt hơn | datasets/retail_sales_daily.csv chưa có ghi chú nguồn; trung bình theo thứ, theo năm và theo khuyến mãi không có trong stdout, do scripts/figlib/ts.py tính và ghi vào figures.json |
-| ts-02 | ARIMA, làm trơn hàm mũ và mô hình cây cho dự báo | classic, 1746 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Dự báo của từng mô hình trên cùng chuỗi, có khoảng tin cậy |  | Chưa sửa |  |
+| ts-02 | ARIMA, làm trơn hàm mũ và mô hình cây cho dự báo | lecture, 911 âm tiết đọc chính (5 phút), hình 3, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1760 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | ts-trap, ts-diff, ts-forecast (scripts/figlib/ts.py) | Hình bẫy trần: đường cam nằm dưới đường chấm cao nhất tập học; bảng tầm dự báo: so cùng hàng | Đã sửa. Trước: classic 2.224 từ: bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời, sơ đồ SVG; so sánh LightGBM dự báo trước 1 ngày với ETS và SARIMAX dự báo trước 60 ngày mà không nói rõ. Đã làm: mở bằng bẫy trần của cây trên chuỗi giả lập (thực tế 223,9, LightGBM không vượt 197); tính tay lá là trung bình nhãn; sửa bằng sai phân (RMSE 16,94 xuống 2,68, Ridge 2,03); hình chuỗi gốc và sai phân với p-value ADF, đọc đúng giả thuyết gốc; ETS cập nhật mức nền tính tay và công thức dự báo; SARIMAX với hệ số khuyến mãi 26,4, lễ 35,7; hình 60 ngày ETS so với SARIMAX quanh ngày khuyến mãi; bảng bốn mô hình rồi chấm lại cùng tầm (1 ngày: SARIMAX 8,43, LightGBM 12,33; 60 ngày: 11,23 và 14,30 đệ quy); tự kiểm tra lá rìa, cộng dồn sai phân, đọc sai tầm dự báo; Đào sâu dữ liệu bán lẻ không vượt trần (204,6 so với 215,2), dự báo nhiều bước đệ quy và trực tiếp, phương trình SARIMA và hệ số mùa vụ gần −1 | RMSE theo cùng tầm, hệ số SARIMAX và dự báo đệ quy của LightGBM không có trong stdout: scripts/figlib/ts.py tính lại với cùng mô hình (đã khớp dự báo của ví dụ) và ghi vào figures.json; khối output chép kết quả tối ưu của statsmodels nên phụ thuộc kết quả giống nhau giữa các máy, CI kiểm lại; datasets/retail_sales_daily.csv chưa có ghi chú nguồn |
 | ts-03 | Biến động thay đổi theo thời gian; GARCH và HMM nhận ra trạng thái | classic, 1783 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Lợi suất với biến động GARCH; chuỗi tô màu theo trạng thái HMM |  | Chưa sửa |  |
 | ts-04 | Backtest đi tiến theo thời gian; tránh nhìn trộm tương lai | classic, 2017 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ walk-forward; đường lợi nhuận có và không có look-ahead bias |  | Chưa sửa |  |
 
