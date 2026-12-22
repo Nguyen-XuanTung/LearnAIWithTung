@@ -1120,3 +1120,68 @@ def dl20_errors_fig() -> None:
             sp.set_color(MUTED)
     fig.tight_layout()
     save(fig, G, "dl-project-errors", test_idx=wrong, true=[int(y[i]) for i in wrong], pred=[int(p[i]) for i in wrong])
+
+
+# ---------------------------------------------------------------- dl-02
+
+
+@figure(G)
+def dl02_xor_fig() -> None:
+    """Perceptron regions for AND, OR, XOR, and the two-layer XOR band, all from the dl-02 example."""
+    import contextlib
+    import io
+
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
+    from . import example
+
+    ns = example("deep-learning", "dl-02")
+    out = recorded_stdout("dl-02")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        ns["main"]()
+    for line in buf.getvalue().splitlines():
+        if line.strip():
+            assert line in out, line
+
+    X = np.array([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]])
+    gates = {"AND": np.array([0, 0, 0, 1]), "OR": np.array([0, 1, 1, 1]), "XOR": np.array([0, 1, 1, 0])}
+    g = np.linspace(-0.5, 1.5, 401)
+    gx, gy = np.meshgrid(g, g)
+    grid = np.c_[gx.ravel(), gy.ravel()]
+
+    panels = []
+    meta = {}
+    for name in ("AND", "OR", "XOR"):
+        pla = ns["PerceptronScratch"](learning_rate=1.0, max_epochs=20).fit(X, gates[name])
+        acc = float(np.mean(pla.predict(X) == gates[name]))
+        panels.append((f"{name}, acc {vn(acc, 2)}", pla.predict(grid), gates[name]))
+        meta[name] = {"w": pla.w_.tolist(), "b": pla.b_, "acc": acc}
+    _, _, two = ns["xor_two_layer"](grid)
+    _, _, out4 = ns["xor_two_layer"](X)
+    acc4 = float(np.mean(out4 == gates["XOR"]))
+    panels.append((f"XOR hai lớp, acc {vn(acc4, 2)}", two, gates["XOR"]))
+    meta["XOR_two_layer"] = {"acc": acc4}
+
+    fig, axes = new(3.9, 4.35, nrows=2, ncols=2)
+    for ax, (title, pred, y) in zip(axes.ravel(), panels):
+        ax.contourf(gx, gy, pred.reshape(gx.shape), levels=[-0.5, 0.5, 1.5], colors=["white", ORANGE_TINT])
+        ax.contour(gx, gy, pred.reshape(gx.shape), levels=[0.5], colors=[INK], linewidths=1.2)
+        for cls, color, marker in ((0, BLUE, "o"), (1, ORANGE, "s")):
+            m = y == cls
+            ax.scatter(X[m, 0], X[m, 1], s=70, color=color, marker=marker, edgecolor="white", linewidth=1, zorder=3)
+        ax.set_title(title, fontsize=9)
+        ax.set_xlim(-0.5, 1.5)
+        ax.set_ylim(-0.5, 1.5)
+        ax.set_xticks([0, 1])
+        ax.set_yticks([0, 1])
+        ax.set_aspect("equal")
+    handles = [
+        Line2D([], [], color=BLUE, marker="o", ls="none", ms=7, label="nhãn 0"),
+        Line2D([], [], color=ORANGE, marker="s", ls="none", ms=7, label="nhãn 1"),
+        Patch(facecolor=ORANGE_TINT, edgecolor="none", label="vùng đoán 1"),
+    ]
+    fig.legend(handles=handles, loc="upper center", ncol=3, fontsize=8.5, frameon=False, bbox_to_anchor=(0.5, 1.0))
+    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    save(fig, G, "dl-perceptron-xor", **meta)

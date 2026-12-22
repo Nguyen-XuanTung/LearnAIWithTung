@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import numpy as np
 import torch
 import torch.nn as nn
@@ -72,6 +68,39 @@ class PerceptronScratch:
         return (logits >= 0.0).astype(np.int64)
 
 
+# === SNIPPET: trace | Từng bước PLA trong epoch đầu ===
+def trace_first_epoch(X: np.ndarray, y: np.ndarray, learning_rate: float = 1.0) -> list[dict[str, object]]:
+    """Chạy đúng quy tắc của PerceptronScratch trong một epoch, ghi lại từng mẫu."""
+    w = np.zeros(X.shape[1], dtype=np.float64)
+    b = 0.0
+    rows: list[dict[str, object]] = []
+    for idx in range(X.shape[0]):
+        z = float(np.dot(w, X[idx]) + b)
+        y_hat = 1 if z >= 0.0 else 0
+        err = int(y[idx]) - y_hat
+        w = w + learning_rate * err * X[idx]
+        b = b + learning_rate * err
+        rows.append(
+            {"x": X[idx].astype(int).tolist(), "y": int(y[idx]), "z": z, "y_hat": y_hat, "w": w.tolist(), "b": b}
+        )
+    return rows
+
+
+# === SNIPPET: xor_two_layer | Hai lớp giải XOR: OR trừ AND ===
+def step(z: np.ndarray) -> np.ndarray:
+    """Hàm bậc thang của perceptron: 1 khi z >= 0, ngược lại 0."""
+    return (z >= 0.0).astype(np.int64)
+
+
+def xor_two_layer(X: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Lớp ẩn gồm một perceptron OR và một perceptron AND; đầu ra bật khi OR bật mà AND tắt."""
+    s = X @ np.array([1.0, 1.0])
+    h_or = step(s - 0.5)
+    h_and = step(s - 1.5)
+    out = step(h_or - h_and - 0.5)
+    return h_or, h_and, out
+
+
 # === SNIPPET: pytorch | Neuron nhân tạo với PyTorch nn.Linear và kiểm tra Tensor Shapes ===
 def train_single_neuron_pytorch(
     X_np: np.ndarray,
@@ -118,6 +147,44 @@ def train_single_neuron_pytorch(
     }
 
 
+def xor_gradient_at_zero(X_np: np.ndarray, y_np: np.ndarray) -> dict[str, object]:
+    """Loss và gradient của một neuron logistic trên XOR khi w = 0, b = 0."""
+    X_tensor = torch.tensor(X_np, dtype=torch.float32)
+    y_tensor = torch.tensor(y_np, dtype=torch.float32).unsqueeze(1)
+    neuron = nn.Linear(2, 1)
+    with torch.no_grad():
+        neuron.weight.zero_()
+        neuron.bias.zero_()
+    loss = nn.BCEWithLogitsLoss()(neuron(X_tensor), y_tensor)
+    loss.backward()
+    return {
+        "loss": round(float(loss.item()), 4),
+        "grad_w": [round(float(v), 4) + 0.0 for v in neuron.weight.grad.ravel()],
+        "grad_b": round(float(neuron.bias.grad.item()), 4) + 0.0,
+    }
+
+
+def train_xor_mlp(X_np: np.ndarray, y_np: np.ndarray, seed: int, hidden: int = 4, steps: int = 500) -> float:
+    """MLP 2-hidden-1 với tanh, Adam, học XOR từ khởi tạo ngẫu nhiên; trả loss BCE cuối cùng.
+
+    Dùng loss thay accuracy: một khởi tạo kẹt có logit đúng bằng 0 ở hai điểm, khi đó nhãn đoán
+    phụ thuộc dấu của sai số làm tròn, còn loss thì không.
+    """
+    torch.manual_seed(seed)
+    X_tensor = torch.tensor(X_np, dtype=torch.float32)
+    y_tensor = torch.tensor(y_np, dtype=torch.float32).unsqueeze(1)
+    model = nn.Sequential(nn.Linear(2, hidden), nn.Tanh(), nn.Linear(hidden, 1))
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.1)
+    criterion = nn.BCEWithLogitsLoss()
+    for _ in range(steps):
+        optimizer.zero_grad()
+        loss = criterion(model(X_tensor), y_tensor)
+        loss.backward()
+        optimizer.step()
+    with torch.no_grad():
+        return float(criterion(model(X_tensor), y_tensor).item())
+
+
 def demonstrate_tensor_shapes() -> dict[str, tuple[int, ...]]:
     """Minh họa cách đưa 3 dạng tensor chuẩn của Deep Learning qua lớp neuron tuyến tính."""
     torch.manual_seed(SEED)
@@ -146,6 +213,7 @@ def demonstrate_tensor_shapes() -> dict[str, tuple[int, ...]]:
     }
 
 
+# === SNIPPET: main_run | Chạy cả bài: PLA, từng bước epoch đầu, hai lớp, neuron PyTorch ===
 def main() -> None:
     X_logic = np.array(
         [
@@ -162,31 +230,54 @@ def main() -> None:
         "XOR": np.array([0, 1, 1, 0], dtype=np.int64),
     }
 
-    print("=== 1. Perceptron Learning Algorithm (NumPy từ đầu, lr=1.0, max_epochs=20) ===")
+    print("=== 1. PLA từ đầu bằng NumPy (lr=1.0, tối đa 20 epoch) ===")
     for name, y_gate in gates.items():
         pla = PerceptronScratch(learning_rate=1.0, max_epochs=20).fit(X_logic, y_gate)
-        preds = pla.predict(X_logic)
-        acc = float(np.mean(preds == y_gate))
-        print(
-            f"Cổng {name:3s} | hội tụ={str(pla.converged_):5s} | "
-            f"số epoch={len(pla.errors_per_epoch_):2d} | lỗi theo epoch={pla.errors_per_epoch_} | "
-            f"w={np.round(pla.w_, 3).tolist()}, b={round(pla.b_, 3)} | acc={acc:.2f}"
-        )
+        acc = float(np.mean(pla.predict(X_logic) == y_gate))
+        state = "hội tụ" if pla.converged_ else "chưa hội tụ"
+        errs = pla.errors_per_epoch_
+        print(f"{name}: {state} sau {len(errs)} epoch")
+        if len(errs) <= 8:
+            print(f"lỗi mỗi epoch {errs}")
+        else:
+            print(f"lỗi 4 epoch đầu {errs[:4]}, epoch cuối {errs[-1]}")
+        print(f"-> w={np.round(pla.w_, 3).tolist()}, b={round(pla.b_, 3)}, acc={acc:.2f}")
 
-    print("\n=== 2. Neuron nhân tạo PyTorch (nn.Linear + Sigmoid + BCEWithLogitsLoss) ===")
+    print("\n=== 2. Epoch đầu của PLA trên cổng AND, từng mẫu ===")
+    for r in trace_first_epoch(X_logic, gates["AND"]):
+        x_txt = ", ".join(f"{v:g}" for v in r["x"])
+        w_txt = ", ".join(f"{v:g}" for v in r["w"])
+        print(f"x=({x_txt}) y={r['y']} z={r['z']:g} đoán {r['y_hat']} -> w=({w_txt}) b={r['b']:g}")
+
+    print("\n=== 3. XOR bằng hai lớp perceptron (trọng số đặt tay) ===")
+    h_or, h_and, out = xor_two_layer(X_logic)
+    for i in range(X_logic.shape[0]):
+        x_txt = ", ".join(str(v) for v in X_logic[i].astype(int).tolist())
+        print(f"x=({x_txt}) OR={h_or[i]} AND={h_and[i]} -> {out[i]}")
+    print(f"Khớp nhãn XOR: {bool(np.array_equal(out, gates['XOR']))}")
+
+    print("\n=== 4. Neuron logistic PyTorch (nn.Linear + BCEWithLogitsLoss, Adam, 300 bước) ===")
     for name, y_gate in gates.items():
         res = train_single_neuron_pytorch(X_logic, y_gate, epochs=300, lr=0.2)
-        print(
-            f"Cổng {name:3s} | weight shape={res['weight_shape']} | "
-            f"w={res['weight']}, b={res['bias']} | probs={res['probs']} | acc={res['accuracy']}"
-        )
+        print(f"{name}: w={res['weight']}, b={res['bias']}, acc={res['accuracy']}")
+        print(f"-> xác suất {res['probs']}")
 
-    print("\n=== 3. Quy ước Tensor Shapes đi qua neuron tuyến tính ===")
+    print("\n=== 5. Neuron logistic trên XOR tại w = 0, b = 0 ===")
+    g = xor_gradient_at_zero(X_logic, gates["XOR"])
+    print(f"loss={g['loss']}, grad w={g['grad_w']}, grad b={g['grad_b']}")
+
+    print("\n=== 6. MLP 2-4-1 (tanh) tự học XOR, 10 seed ===")
+    losses = [train_xor_mlp(X_logic, gates["XOR"], seed=s) for s in range(10)]
+    print(f"Số seed học xong (loss cuối < 0.01): {sum(v < 0.01 for v in losses)}/10")
+    for s, v in enumerate(losses):
+        if v >= 0.01:
+            print(f"Seed {s} kẹt: loss cuối={v:.2f}")
+
+    print("\n=== 7. Shape đi qua một neuron tuyến tính ===")
     shapes = demonstrate_tensor_shapes()
-    print(f"Bảng (N, d)          : {shapes['tabular_in']} -> {shapes['tabular_out']}")
-    print(f"Ảnh (N, C, H, W)     : {shapes['image_in']} -> flatten {shapes['image_flat']} -> {shapes['image_out']}")
-    print(f"Chuỗi (N, T, d_model): {shapes['seq_in']} -> {shapes['seq_out']}")
-
+    print(f"Bảng {shapes['tabular_in']} -> {shapes['tabular_out']}")
+    print(f"Ảnh {shapes['image_in']} -> flatten {shapes['image_flat']} -> {shapes['image_out']}")
+    print(f"Chuỗi {shapes['seq_in']} -> {shapes['seq_out']}")
 
 if __name__ == "__main__":
     main()
