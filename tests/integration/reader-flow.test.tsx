@@ -168,17 +168,18 @@ describe('QuizPanel, ExercisePanel, single-flow LessonReader, and Applied AI Hub
     expect(saved[0]?.content).toBe('Ghi chú đã lưu từ trước');
   });
 
+  // pap-03 is the last classic lesson in the V3 plan; when it becomes a lecture, this test needs a fixture.
   it('renders a classic lesson as one flow with further reading folded and code defaulting to the first snippet', async () => {
     Element.prototype.scrollIntoView = vi.fn();
     const { container } = render(
-      <MemoryRouter initialEntries={['/lesson/fnd-01']}>
+      <MemoryRouter initialEntries={['/lesson/pap-03']}>
         <Routes>
           <Route path="/lesson/:lessonId" element={<LessonReaderPage />} />
         </Routes>
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('heading', { level: 1, name: /Python thực dụng cho AI/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /Tìm implementation chính thức/i })).toBeInTheDocument();
     // Main body and practice now live in the same flow, with no mode tabs.
     expect(await screen.findByRole('heading', { level: 2, name: /Tổng kết nhanh/i })).toBeInTheDocument();
     expect(screen.queryByRole('tablist', { name: /Chế độ học bài/i })).not.toBeInTheDocument();
@@ -196,10 +197,10 @@ describe('QuizPanel, ExercisePanel, single-flow LessonReader, and Applied AI Hub
     expect(toc?.textContent).not.toContain('Tài liệu chính thức');
 
     const firstSnippetTab = await screen.findByRole('tab', {
-      name: /Tiền xử lý dữ liệu bằng function và comprehension/i,
+      name: /Thẩm định độ tin cậy của GitHub implementation chính thức/i,
     });
     expect(firstSnippetTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /Toàn bộ \(fnd-01\.py\)/i })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: /Toàn bộ \(pap-03\.py\)/i })).toHaveAttribute('aria-selected', 'false');
   });
 
   it('renders a V3 lecture: figures with reserved sizes, verified output, folded solutions and quiz, progress footer', async () => {

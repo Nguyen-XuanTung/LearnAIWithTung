@@ -43,11 +43,12 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     await expect(ch6.locator('a[href$="/lesson/xla-39"]')).toBeVisible();
     await expect(ch6.locator('a[href$="/lesson/xla-11"]')).toBeVisible();
 
-    // 2. Classic lesson ml-03: verified code, downloads, Colab
+    // 2. Lecture lesson ml-03: verified code, downloads and Colab inside the folded full-source card
     await page.goto('/#/lesson/ml-03');
     await expect(page.locator('h1')).toContainText('Hồi quy tuyến tính');
     await expect(page.locator('.katex').first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'pandas', exact: true })).toBeVisible();
+    await page.locator('summary').filter({ hasText: 'Mã nguồn đầy đủ' }).click();
     await expect(page.getByRole('link', { name: /Mở trên Colab/i })).toBeVisible();
 
     const ml03PyHref = await page.getByRole('link', { name: /Tải \.py/i }).getAttribute('href');
@@ -57,20 +58,18 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     expect((await page.request.get(ml03PyHref!)).status()).toBe(200);
     expect((await page.request.get(ml03NbHref!)).status()).toBe(200);
 
-    // 3. One reading flow: table of contents on the right, further reading folded
+    // 3. One reading flow: no mode tabs, table of contents on the right
     await expect(page.getByRole('tablist', { name: 'Chế độ học bài' })).toHaveCount(0);
     const tocAside = page.locator('aside[aria-label="Mục lục bài"]');
-    await expect(tocAside).toContainText('Tổng kết nhanh');
-    const moreSummary = page.locator('summary').filter({ hasText: 'Đọc thêm' });
-    await moreSummary.click();
-    await expect(page.getByRole('heading', { name: /Tài liệu chính thức/i })).toBeVisible();
+    await expect(tocAside).toContainText('Tự kiểm tra');
 
     // Interactive playground check
     await expect(page.getByText(/Cần quan sát gì\?/i).first()).toBeVisible();
     const slider = page.locator('input[type="range"]').first();
     await expect(slider).toBeVisible();
 
-    // Quiz submit & persistence
+    // Quiz submit & persistence (lecture lessons fold the quiz under one line)
+    await page.locator('#quiz-section > summary').click();
     const radios = page.locator('#quiz-section input[type="radio"]');
     if ((await radios.count()) > 0) {
       await radios.first().check();
@@ -110,6 +109,12 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
       .filter({ has: page.getByRole('link', { name: 'ML cơ bản', exact: true }) })
       .filter({ hasText: '14 bài · đã học 1' });
     await expect(mlCard.first()).toBeVisible();
+
+    // A classic lesson (pap-03, the last one in the V3 plan) keeps its further reading folded.
+    await page.goto('/#/lesson/pap-03');
+    await expect(page.locator('aside[aria-label="Mục lục bài"]')).toContainText('Tổng kết nhanh');
+    await page.locator('summary').filter({ hasText: 'Đọc thêm' }).click();
+    await expect(page.getByRole('heading', { name: /Tài liệu chính thức/i })).toBeVisible();
 
     // Lecture lessons with inline simulations
     for (const id of ['xla-04', 'xla-03', 'xla-07', 'ml-07', 'dl-07']) {
@@ -351,6 +356,17 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
       expect(hasOverflow, `Horizontal overflow at 390 on ${route}`).toBe(false);
     }
     expect(errors).toEqual([]);
+  });
+
+  test('code is shown as typed, without font ligatures', async ({ page }) => {
+    await page.goto('/#/lesson/py-04');
+    await expect(page.locator('main h1')).toBeVisible();
+    const inline = page.locator('main p code', { hasText: '!= sys.base_prefix' });
+    await expect(inline).toBeVisible();
+    const block = page.locator('main pre code').first();
+    for (const el of [inline, block]) {
+      expect(await el.evaluate((n) => getComputedStyle(n).fontVariantLigatures)).toBe('none');
+    }
   });
 
   test('every lesson route renders cleanly without page errors or broken images', async ({ page }) => {
