@@ -238,3 +238,67 @@ def nlp03_weights_fig() -> None:
     fig.tight_layout(pad=0.3)
     save(fig, G, "nlp-lr-weights", source="examples/nlp/nlp-03.py top_weights, LogisticRegression trên 28 câu",
          neg=[[w, round(c, 4)] for w, c in neg], pos=[[w, round(c, 4)] for w, c in pos])
+
+
+# ---------------------------------------------------------------- nlp-04
+
+
+@figure(G)
+def nlp04_bigram_table_fig() -> None:
+    """Bigram counts of the three training sentences, with the context totals C(h)."""
+    ns = example("nlp", "nlp-04")
+    model = ns["AddKNGramLanguageModel"](n=2, k=0.0).fit(ns["TRAIN_MINI"])
+    rows, cols, counts = ns["bigram_table"](model)
+    assert_recorded("nlp-04", "V (7): " + " ".join(model.vocab_list))
+    order_r = ["<s>", "tôi", "bạn", "thích", "học", "học_máy", "toán"]
+    order_c = ["tôi", "bạn", "thích", "học", "học_máy", "toán", "</s>"]
+    m = np.array([[counts[rows.index(r)][cols.index(c)] for c in order_c] for r in order_r])
+    tot = m.sum(axis=1)
+    assert all(tot[i] == model.context_counts[(r,)] for i, r in enumerate(order_r))
+
+    fig, ax = new(4.6, 3.6)
+    ax.imshow(m, cmap="Blues", vmin=0, vmax=3.2, aspect="auto", extent=(-0.5, 6.5, 6.5, -0.5))
+    for i in range(m.shape[0]):
+        for j in range(m.shape[1]):
+            v = int(m[i, j])
+            ax.text(j, i, str(v), ha="center", va="center", fontsize=11, color=INK if v else "#c9c3b8")
+        ax.text(7.05, i, str(int(tot[i])), ha="center", va="center", fontsize=11, fontweight="bold", color=INK)
+    ax.text(6.85, -0.62, "C(h)", ha="left", va="bottom", fontsize=10, rotation=40, rotation_mode="anchor",
+            color=MUTED, fontweight="bold")
+    ax.set_xlim(-0.5, 7.5)
+    ax.set_xticks(range(7), order_c, fontsize=10, rotation=40, ha="left", rotation_mode="anchor")
+    ax.xaxis.tick_top()
+    ax.set_yticks(range(7), order_r, fontsize=10.5)
+    ax.tick_params(length=0)
+    ax.set_ylabel("từ đứng trước h", fontsize=10.5)
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    fig.tight_layout(pad=0.3)
+    save(fig, G, "nlp-bigram-counts", source="examples/nlp/nlp-04.py bigram_table, TRAIN_MINI",
+         rows=order_r, cols=order_c, counts=m.tolist())
+
+
+@figure(G)
+def nlp04_k_grid_fig() -> None:
+    """Validation perplexity against the smoothing constant k for unigram, bigram and trigram."""
+    from . import GREEN
+
+    ns = example("nlp", "nlp-04")
+    grid = ns["corpus_val_grid"]()
+    ks = ns["K_GRID"]
+    for i, k in enumerate(ks):
+        assert_recorded("nlp-04", f"{k:<7g}" + "".join(f"{grid[n][i]:>7.2f}" for n in (1, 2, 3)))
+    fig, ax = new(4.6, 3.2)
+    styles = {1: (BLUE, "o", "unigram"), 2: (ORANGE, "s", "bigram"), 3: (GREEN, "^", "trigram")}
+    for n, (color, marker, label) in styles.items():
+        ax.plot(ks, grid[n], color=color, marker=marker, ms=6, label=label)
+    ax.set_xscale("log")
+    ax.set_xticks(ks, [vn(k, 3) for k in ks], fontsize=9.5)
+    ax.minorticks_off()
+    ax.set_xlabel("hằng số làm mịn k (thang log)")
+    ax.set_ylabel("perplexity, tập xác thực")
+    ax.set_ylim(0, 38)
+    ax.legend(loc="upper left", ncols=3, fontsize=9.5)
+    fig.tight_layout(pad=0.3)
+    save(fig, G, "nlp-ngram-k", source="examples/nlp/nlp-04.py corpus_val_grid",
+         grid={str(n): [round(v, 2) for v in grid[n]] for n in (1, 2, 3)}, k=ks)

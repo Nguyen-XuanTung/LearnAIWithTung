@@ -159,39 +159,43 @@ class AddKNGramLanguageModel:
 
 
 # === SNIPPET: hand_example | Đối chiếu ví dụ tính bằng tay 3 câu tiếng Việt ===
-def run_hand_worked_example() -> None:
+TRAIN_MINI = ["tôi thích học_máy", "tôi học toán", "bạn thích toán"]
+
+
+def bigram_table(model: AddKNGramLanguageModel) -> tuple[list[str], list[str], list[list[int]]]:
+    """Bảng đếm bigram: hàng là từ đứng trước (kể cả <s>), cột là từ đứng sau (kể cả </s>)."""
+    rows = [BOS] + [w for w in model.vocab_list if w != EOS]
+    cols = model.vocab_list
+    return rows, cols, [[model.ngram_counts[(r, c)] for c in cols] for r in rows]
+
+
+def run_hand_worked_example() -> dict[str, float]:
     """Chạy ví dụ 3 câu tiếng Việt ở phần tính bằng tay với k=0 (MLE), k=1 (Laplace) và k=0.1."""
-    train_mini = [
-        "tôi thích học_máy",
-        "tôi học toán",
-        "bạn thích toán",
-    ]
     test_seen = "tôi thích toán"
     test_unseen = "bạn học toán"
+    models = {label: AddKNGramLanguageModel(n=2, k=k_val, use_unk=False).fit(TRAIN_MINI)
+              for k_val, label in [(0.0, "MLE"), (1.0, "Laplace"), (0.1, "k=0.1")]}
 
-    print("=== 1. Đối chiếu ví dụ tính bằng tay (3 câu huấn luyện, |V| = 7) ===")
-    for k_val, label in [(0.0, "MLE (k=0)"), (1.0, "Laplace (k=1)"), (0.1, "Add-k (k=0.1)")]:
-        model = AddKNGramLanguageModel(n=2, k=k_val, use_unk=False).fit(train_mini)
-        if k_val == 0.0:
-            print(f"Từ vựng V ({len(model.vocab)} token): {model.vocab_list}")
-        lp_seen, n_seen = model.sentence_log_prob(test_seen)
-        pp_seen = model.perplexity([test_seen])
-        lp_unseen, n_unseen = model.sentence_log_prob(test_unseen)
-        pp_unseen = model.perplexity([test_unseen])
-        p_seen = 0.0 if math.isinf(lp_seen) else math.exp(lp_seen)
-        p_unseen = 0.0 if math.isinf(lp_unseen) else math.exp(lp_unseen)
-        print(
-            f"{label:14s} | '{test_seen}' (N={n_seen}): P={p_seen:.6f}, PP={pp_seen:.4f} "
-            f"| '{test_unseen}' (N={n_unseen}): P={p_unseen:.6f}, PP={pp_unseen:.4f}"
-        )
+    print("=== 1. Ba câu học, bigram ===")
+    print(f"V ({len(models['MLE'].vocab)}):", " ".join(models["MLE"].vocab_list))
+    pp: dict[str, float] = {}
+    for sent in (test_seen, test_unseen):
+        n_pred = models["MLE"].sentence_log_prob(sent)[1]
+        print(f"'{sent}', N={n_pred}:")
+        for label, model in models.items():
+            lp, _ = model.sentence_log_prob(sent)
+            p = 0.0 if math.isinf(lp) else math.exp(lp)
+            pp[f"{label} {sent}"] = model.perplexity([sent])
+            print(f"  {label:<9}P={p:.6f}  PP={pp[f'{label} {sent}']:.4f}")
 
-    # In chi tiết từng xác suất Bigram của câu chưa gặp ("bạn học toán") với Laplace k=1
-    laplace = AddKNGramLanguageModel(n=2, k=1.0, use_unk=False).fit(train_mini)
-    pairs_unseen = [(BOS, "bạn"), ("bạn", "học"), ("học", "toán"), ("toán", EOS)]
-    details = [f"P({w} | {ctx})={laplace.prob(w, (ctx,)):.4f}" for ctx, w in pairs_unseen]
-    sum_after_ban = sum(laplace.prob(w, ("bạn",)) for w in laplace.vocab_list)
-    print("Chi tiết Laplace (k=1) trên 'bạn học toán':", " | ".join(details))
-    print(f"Kiểm tra tổng phân phối P(+1)(w | bạn) trên toàn bộ V: {sum_after_ban:.6f}")
+    # Chi tiết từng xác suất bigram của câu chưa gặp ("bạn học toán") với Laplace k=1
+    laplace = models["Laplace"]
+    print(f"Laplace trên '{test_unseen}':")
+    for ctx, w in [(BOS, "bạn"), ("bạn", "học"), ("học", "toán"), ("toán", EOS)]:
+        print(f"  P({w} | {ctx}) = {laplace.prob(w, (ctx,)):.4f}")
+    total = sum(laplace.prob(w, ("bạn",)) for w in laplace.vocab_list)
+    print(f"Tổng P(w | bạn) trên V: {total:.6f}")
+    return pp
 
 
 # === SNIPPET: underflow_demo | Minh họa tràn số dưới (underflow) khi nhân xác suất trực tiếp ===
@@ -207,10 +211,11 @@ def run_underflow_demo() -> None:
     total_log_p = seq_len * math.log(p_step)
     pp_from_log = math.exp(-total_log_p / seq_len)
 
-    print("\n=== 2. Tránh tràn số dưới (underflow) bằng log-space ===")
-    print(f"Chuỗi dài N={seq_len} bước, mỗi bước p={p_step}:")
-    print(f"Nhân trực tiếp P(W) trong float64 = {direct_prod} (bị underflow về 0.0)")
-    print(f"Cộng log tự nhiên ln P(W) = {total_log_p:.4f} -> Perplexity = {pp_from_log:.4f}")
+    print("\n=== 2. Tràn số dưới và không gian log ===")
+    print(f"{seq_len} bước, mỗi bước p = {p_step}")
+    print(f"Nhân trực tiếp: {direct_prod}")
+    print(f"Tổng ln P: {total_log_p:.4f}")
+    print(f"Perplexity: {pp_from_log:.4f}")
 
 
 # === SNIPPET: corpus_perplexity_experiment | Thực nghiệm N-gram (N=1,2,3) và tinh chỉnh k ===
@@ -267,45 +272,48 @@ def build_vietnamese_corpus() -> tuple[list[str], list[str], list[str]]:
     return train, val, test
 
 
-def run_corpus_experiment() -> None:
+K_GRID = [0.001, 0.01, 0.05, 0.1, 0.5, 1.0]
+
+
+def corpus_val_grid() -> dict[int, list[float]]:
+    """Perplexity trên tập xác thực cho từng bậc n và từng k của lưới."""
+    train, val, _ = build_vietnamese_corpus()
+    return {n: [AddKNGramLanguageModel(n=n, k=k, use_unk=True, min_freq=2).fit(train).perplexity(val)
+                for k in K_GRID] for n in (1, 2, 3)}
+
+
+def run_corpus_experiment() -> dict[int, list[float]]:
     """So sánh Unigram, Bigram, Trigram theo Add-k trên val/test và sinh câu mẫu."""
     train, val, test = build_vietnamese_corpus()
-    k_grid = [0.001, 0.01, 0.05, 0.1, 0.5, 1.0]
+    grid = corpus_val_grid()
+    v_size = len(AddKNGramLanguageModel(n=1, k=1.0, use_unk=True, min_freq=2).fit(train).vocab)
 
-    print("\n=== 3. Thực nghiệm trên ngữ liệu tiếng Việt (30 train / 6 val / 6 test) ===")
-    best_by_order: dict[int, tuple[float, float, AddKNGramLanguageModel]] = {}
+    print("\n=== 3. 30 câu học, 6 xác thực, 6 kiểm tra ===")
+    print(f"Val PP theo k (|V| = {v_size}):")
+    print(f"{'k':<7}{'N=1':>7}{'N=2':>7}{'N=3':>7}")
+    for i, k in enumerate(K_GRID):
+        print(f"{k:<7g}" + "".join(f"{grid[n][i]:>7.2f}" for n in (1, 2, 3)))
 
+    print("Chọn k trên tập xác thực:")
+    best: dict[int, AddKNGramLanguageModel] = {}
     for n in (1, 2, 3):
-        best_val_pp = math.inf
-        best_k = k_grid[0]
-        best_model: AddKNGramLanguageModel | None = None
-        row_logs: list[str] = []
-        for k_val in k_grid:
-            model = AddKNGramLanguageModel(n=n, k=k_val, use_unk=True, min_freq=2).fit(train)
-            val_pp = model.perplexity(val)
-            row_logs.append(f"k={k_val:g}:{val_pp:.2f}")
-            if val_pp < best_val_pp:
-                best_val_pp = val_pp
-                best_k = k_val
-                best_model = model
-        assert best_model is not None
-        best_by_order[n] = (best_k, best_val_pp, best_model)
-        test_pp = best_model.perplexity(test)
-        print(
-            f"N={n} (|V|={len(best_model.vocab):2d}) | Val PP: [{', '.join(row_logs)}] "
-            f"-> Best k={best_k} (Val PP={best_val_pp:.2f}, Test PP={test_pp:.2f})"
-        )
+        i = min(range(len(K_GRID)), key=lambda j: grid[n][j])
+        best[n] = AddKNGramLanguageModel(n=n, k=K_GRID[i], use_unk=True, min_freq=2).fit(train)
+        print(f"  N={n}: k={K_GRID[i]:g}, val {grid[n][i]:.2f}, test {best[n].perplexity(test):.2f}")
+
+    ctx = best[3].context_counts
+    print(f"Ngữ cảnh hai từ gặp đúng 1 lần: {sum(c == 1 for c in ctx.values())}/{len(ctx)}")
 
     # Sinh câu mẫu với Bigram và Trigram tối ưu
     rng = random.Random(SEED)
-    print("\n=== 4. Sinh câu tiếng Việt từ mô hình N-gram đã làm mịn ===")
+    print("\n=== 4. Sinh câu từ mô hình đã làm mịn ===")
     for n in (2, 3):
-        _, _, model = best_by_order[n]
         for idx in range(2):
-            sample = model.generate(rng, max_tokens=14)
-            print(f"N={n} mẫu {idx + 1}: {sample}")
+            print(f"N={n} mẫu {idx + 1}: {best[n].generate(rng, max_tokens=8)}")
+    return grid
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     run_hand_worked_example()
     run_underflow_demo()
