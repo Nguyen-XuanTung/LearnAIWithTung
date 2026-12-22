@@ -92,7 +92,7 @@ vàng  -> (0.8860, -0.5000, 0.0813)
 Lam thuần chạm đúng $C_b = 0{,}5$, đỏ thuần chạm $C_r = 0{,}5$. Vàng sáng gần gấp tám lần lam ($Y$ là 0,886 so với 0,114) dù cả hai đều là màu thuần ở góc khối RGB.
 
 > [!book] Đối chiếu giáo trình
-> (5.18) ở tr.162 in hệ số $0{,}244$ trước $C_b$ ở dòng của $G$. Thay $k_b = 0{,}114$, $k_r = 0{,}299$ vào chính (5.16) của sách được $2 \cdot 0{,}114 \cdot 0{,}886/0{,}587 \approx 0{,}344$, khớp chuẩn BT.601. Dùng $0{,}244$ thì $G$ sai đi $0{,}1\,C_b$: với màu cam lệch khoảng 4 mức 8 bit, trên cả ảnh phi hành gia lệch tới 5,6 mức. Ngoài ra, câu dẫn ngay trước (5.17) nói thay hệ số vào công thức 5.14 và 5.15, trong khi công thức được thay thực ra là 5.15 và 5.16.
+> (5.18) ở tr.162 in hệ số $0{,}244$ trước $C_b$ ở dòng của $G$. Thay $k_b = 0{,}114$, $k_r = 0{,}299$ vào chính (5.16) của sách được $2 \cdot 0{,}114 \cdot 0{,}886/0{,}587 \approx 0{,}344$, khớp chuẩn BT.601. Dùng $0{,}244$ thì $G$ lệch đi $0{,}1\,C_b$: với màu cam lệch khoảng 4 mức 8 bit, trên cả ảnh phi hành gia lệch tới 5,6 mức. Ngoài ra, câu dẫn ngay trước (5.17) nói thay hệ số vào công thức 5.14 và 5.15, trong khi công thức được thay thực ra là 5.15 và 5.16.
 >
 > ```output
 > G theo 0,344: 0.4000

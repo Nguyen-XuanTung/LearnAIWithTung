@@ -292,7 +292,7 @@ caption: Giảm V giữ nguyên độ màu H: ảnh tối đi mà màu đỏ c�
 ```
 
 > [!book] Đối chiếu giáo trình
-> Trong Ví dụ B.16, chú thích của bước thứ hai ghi "Áp dụng phép lọc trên kênh S", nhưng mã lọc kênh thứ ba, tức V, và lời giải thích ở tr.275 cũng nói kênh V. Mã là đúng; chú thích bị ghi nhầm. Tên hàm của Ví dụ B.15 có chữ HSI trong khi ví dụ dùng HSV.
+> Trong Ví dụ B.16, chú thích của bước thứ hai ghi "Áp dụng phép lọc trên kênh S", nhưng mã lọc kênh thứ ba, tức V, và lời giải thích ở tr.275 cũng nói kênh V. Chú thích ghi S không khớp với mã và lời giải thích, nên hãy đọc theo mã. Tên hàm của Ví dụ B.15 có chữ HSI trong khi ví dụ dùng HSV.
 
 ## Tự kiểm tra
 

@@ -39,7 +39,7 @@ Tỉ số $\sigma_\eta^2/\sigma_L^2$ là một núm vặn tự động. Ở cạ
 Sách ngầm quy ước $\sigma_\eta^2 \le \sigma_L^2$, và dặn: khi cài đặt, nếu gặp $\sigma_\eta^2 > \sigma_L^2$ thì đặt tỉ số bằng 1; việc này làm bộ lọc thành phi tuyến (tr.133). Chuyện đó hay xảy ra, vì $\sigma_L^2$ chỉ đo trên vài chục điểm. Không kẹp thì tỉ số lớn hơn 1 và kết quả bị đẩy vượt qua $m_L$ sang phía bên kia.
 
 > [!book] Đối chiếu giáo trình
-> Tr.133 viết tính chất 2 là "Nếu $\sigma_L^2$ và $\sigma_\eta^2$ đều lớn như nhau thì bộ lọc nên trả về giá trị gần với $g(x, y)$", trong khi tính chất 3 nói hai phương sai bằng nhau thì trả về trung bình. Hai câu này chọi nhau. Công thức (4.48) cho kết quả gần $g$ khi $\sigma_L^2$ **lớn hơn nhiều** so với $\sigma_\eta^2$, nên bài này hiểu tính chất 2 theo công thức.
+> Tr.133 viết tính chất 2 là "Nếu $\sigma_L^2$ và $\sigma_\eta^2$ đều lớn như nhau thì bộ lọc nên trả về giá trị gần với $g(x, y)$", trong khi tính chất 3 nói hai phương sai bằng nhau thì trả về trung bình. Hai câu này không khớp nhau. Công thức (4.48) cho kết quả gần $g$ khi $\sigma_L^2$ **lớn hơn nhiều** so với $\sigma_\eta^2$, nên bài này hiểu tính chất 2 theo công thức.
 >
 > Cũng ở tr.133, sách viết nhiễu là "nhiễu cộng và phụ thuộc vị trí" để giải thích quy ước $\sigma_\eta^2 \le \sigma_L^2$. Nhưng bộ lọc dùng một $\sigma_\eta^2$ chung cho cả ảnh, điều chỉ hợp lý khi nhiễu như nhau ở mọi vị trí. Bạn nên hỏi lại giảng viên câu này.
 

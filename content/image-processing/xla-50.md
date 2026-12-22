@@ -266,7 +266,7 @@ M = 32768: nhân 245760 = M log2(M)/2 là True, cộng 491520; lợi thế M/log
 Khớp với các con số sách nêu: khoảng 100 lần với $M = 1024$ và khoảng 600 lần với $M = 8192$ (tr.243), khoảng 2200 lần với $M = 32768$ (A.49, tr.245).
 
 > [!book] Đối chiếu giáo trình
-> Hai tiểu mục ở tr.242 đánh số "4.1.5.4" và "4.1.5.5"; theo mạch phụ lục thì là A.1.5.4 và A.1.5.5. Ở tr.244, câu "từ (4.33) ta có $W_K^{ux} = W_{2K}^{2ux}$" dẫn tới một công thức của chương 4 không liên quan; đẳng thức này suy ra từ định nghĩa (A.42). Đây là lỗi đánh số, không ảnh hưởng nội dung.
+> Hai tiểu mục ở tr.242 đánh số "4.1.5.4" và "4.1.5.5"; theo mạch phụ lục thì là A.1.5.4 và A.1.5.5. Ở tr.244, câu "từ (4.33) ta có $W_K^{ux} = W_{2K}^{2ux}$" dẫn tới một công thức của chương 4 không liên quan; đẳng thức này suy ra từ định nghĩa (A.42). Chỗ lệch này chỉ ở số hiệu, không ảnh hưởng nội dung.
 
 ## Tự kiểm tra
 

@@ -66,7 +66,7 @@ caption: Ảnh thứ hai tô mỗi điểm cạnh bằng màu của cửa sổ c
 ```
 
 > [!book] Đối chiếu giáo trình
-> Ở (6.25), tr.185, ba cửa sổ $S_5$, $S_6$, $S_7$ được in giống hệt nhau. Theo đúng quy tắc xoay mà tr.184 mô tả thì $S_5 = -S_1$, $S_6 = -S_2$, $S_7 = -S_3$, như kết quả chạy ở trên. Chép nguyên như sách thì ba cửa sổ cho cùng một kết quả, dấu hiệu cho thấy bảng bị in sai. Nếu đề thi chép lại bảng này, hãy hỏi giảng viên.
+> Ở (6.25), tr.185, ba cửa sổ $S_5$, $S_6$, $S_7$ được in giống hệt nhau. Theo đúng quy tắc xoay mà tr.184 mô tả thì $S_5 = -S_1$, $S_6 = -S_2$, $S_7 = -S_3$, như kết quả chạy ở trên. Chép nguyên như sách thì ba cửa sổ cho cùng một kết quả, nên nhiều khả năng bảng in chưa đúng. Nếu đề thi chép lại bảng này, hãy hỏi giảng viên.
 
 ### Mỗi cửa sổ thấy một nhóm cạnh
 

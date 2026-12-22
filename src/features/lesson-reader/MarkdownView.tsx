@@ -15,8 +15,10 @@ import { isDiagramKind } from './diagramSpec';
 import type { VerifiedExamplePayload } from '../../types/curriculum';
 
 /*
- * Callouts: "> [!solution] Lời giải", "> [!hint] Gợi ý" and "> [!deep] Đào sâu: ..." fold away,
- * "> [!book]", "> [!note]", "> [!warn]" and "> [!sources]" are boxes.
+ * Callouts: "> [!solution] Lời giải", "> [!hint] Gợi ý", "> [!deep] Đào sâu: ..." and
+ * "> [!book]" fold away, "> [!note]", "> [!warn]" and "> [!sources]" are boxes. A folded book
+ * note shows the first textbook page it cites, so the reader knows what it is about without
+ * opening it; the details of misprints stay out of the main line of the lesson.
  */
 
 interface MdNode {
@@ -36,7 +38,18 @@ const CALLOUT_DEFAULT_TITLE: Record<string, string> = {
   warn: 'Cần lưu ý',
   sources: 'Nguồn tham khảo',
 };
-const FOLDED_CALLOUTS = new Set(['solution', 'hint', 'deep']);
+const FOLDED_CALLOUTS = new Set(['solution', 'hint', 'deep', 'book']);
+
+function plainText(node: MdNode): string {
+  if (typeof node.value === 'string') return node.value;
+  return (node.children ?? []).map(plainText).join('');
+}
+
+/** "tr.79" or "tr.224-229" from the first page reference in a book note. */
+export function firstPageRef(text: string): string | null {
+  const m = /\btr\.\s?(\d+(?:\s?-\s?\d+)?)/.exec(text);
+  return m ? `tr.${m[1].replace(/\s/g, '')}` : null;
+}
 
 function transformCallout(node: MdNode): void {
   const first = node.children?.[0];
@@ -45,7 +58,11 @@ function transformCallout(node: MdNode): void {
   const match = CALLOUT_RE.exec(firstText.value);
   if (!match) return;
   const kind = match[1];
-  const title = match[2].trim() || CALLOUT_DEFAULT_TITLE[kind];
+  let title = match[2].trim() || CALLOUT_DEFAULT_TITLE[kind];
+  if (kind === 'book' && title === CALLOUT_DEFAULT_TITLE.book) {
+    const page = firstPageRef(plainText(node));
+    if (page) title = `${title}, ${page}`;
+  }
   firstText.value = firstText.value.slice(match[0].length);
   if (!firstText.value) first.children!.shift();
   if (first.children!.length === 0) node.children!.shift();

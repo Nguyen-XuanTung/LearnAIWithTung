@@ -161,7 +161,7 @@ w thuộc closing khi mọi bản dời chứa w đều chạm C (≠ ∅): True
 > [!book] Đối chiếu giáo trình
 > Sách in ký hiệu opening và closing trong lời văn hơi khác với trong Hình 3.11 và 3.13; bài này dùng $\circ$ và $\bullet$ như hai hình. Ba chỗ cần đọc cẩn thận:
 >
-> - Tr.72, câu "Openning của A với cấu tử B đơn giản là mở rộng A với B, sau đó lấy xói mòn" mô tả phép **closing**, đúng theo (3.19) ngay trước đó; chữ "Openning" ở đây là in nhầm.
+> - Tr.72, câu "Openning của A với cấu tử B đơn giản là mở rộng A với B, sau đó lấy xói mòn" mô tả phép **closing**, đúng theo (3.19) ngay trước đó, nên chữ "Openning" ở đây cần đọc là closing.
 > - Tr.73 viết điều kiện của closing là $(B)_z \cap A = \varnothing$. Đọc theo bản in thì không khớp với (3.19), như dòng `False` ở trên; điều kiện đúng là $(B)_z \cap A \neq \varnothing$.
 > - (3.20) in $(B)_z \in A$; một tập không "thuộc" một tập khác, nên đọc là $(B)_z \subseteq A$, đúng như chú thích của Hình 3.11.
 >

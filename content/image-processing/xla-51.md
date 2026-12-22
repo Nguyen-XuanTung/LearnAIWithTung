@@ -52,7 +52,7 @@ Tính tay: $C_1 = \sqrt{2/4} \approx 0{,}7071$. Cosin của $\pi/8$ là khoảng
 Mỗi hàng dài đúng 1, và hai hàng khác nhau bất kỳ vuông góc với nhau, tức tích vô hướng bằng 0. Vì thế $A A^T = I$: ma trận nghịch đảo của $A$ chính là $A^T$. Đổi xuôi rồi đổi ngược lấy lại đúng khối ban đầu, không mất gì.
 
 > [!book] Đối chiếu giáo trình
-> Ma trận 4 × 4 in ở (A.55), tr.247, sai dấu ở hàng thứ hai và hàng thứ tư. Hàng thứ hai in $0{,}271$ ở cột thứ ba, đúng phải là $-0{,}271$. Hàng thứ tư in $-0{,}653$ và $0{,}271$ ở hai cột cuối, đúng phải là $0{,}653$ và $-0{,}271$. Lấy hàng thứ hai như sách in nhân vô hướng với hàng đầu: bốn tích là $0{,}5$ lần $0{,}653$, $0{,}271$, $0{,}271$ và $-0{,}653$, cộng lại khoảng $0{,}27$, khác 0. Vậy ma trận in ra không đổi ngược được bằng (A.51). Hãy tính lại từ công thức (A.52) như trên. Ma trận 8 × 8 in ở tr.247 thì đúng, trùng với (7.14).
+> Ma trận 4 × 4 in ở (A.55), tr.247, ngược dấu ở một số phần tử của hàng thứ hai và hàng thứ tư. Hàng thứ hai in $0{,}271$ ở cột thứ ba, đúng phải là $-0{,}271$. Hàng thứ tư in $-0{,}653$ và $0{,}271$ ở hai cột cuối, đúng phải là $0{,}653$ và $-0{,}271$. Lấy hàng thứ hai như sách in nhân vô hướng với hàng đầu: bốn tích là $0{,}5$ lần $0{,}653$, $0{,}271$, $0{,}271$ và $-0{,}653$, cộng lại khoảng $0{,}27$, khác 0. Vậy ma trận in ra không đổi ngược được bằng (A.51). Hãy tính lại từ công thức (A.52) như trên. Ma trận 8 × 8 in ở tr.247 thì đúng, trùng với (7.14).
 
 ## Tính tay với một dãy bốn điểm
 

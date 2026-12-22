@@ -160,7 +160,7 @@ qua FFT, nhân phổ:        [17, 13, 9, 10, 11, 20, 25, 19]
 Hai tính chất còn lại (phân phối và nhân với hằng số) nói rằng tích chập là phép **tuyến tính**: chập một tổng bằng tổng các tích chập, và nhân ảnh với hằng số trước hay sau khi chập cũng như nhau.
 
 > [!book] Đối chiếu giáo trình
-> Hai công thức ở phần tính chất có lỗi in. Tính chất phân phối (A.65), tr.252 và tr.253, in là $f \otimes (g + h) = (f + g) \otimes h$; dạng đúng là $f \otimes (g + h) = f \otimes g + f \otimes h$. Ở bản hai chiều của (A.67), tr.253, vế phải in là $F(u, y)\, G(u, y)$, cần đọc là $F(u, v)\, G(u, v)$. Ngoài ra bản hai chiều dùng lại số hiệu (A.63)-(A.67) của bản một chiều. Nếu cần trích công thức trong bài làm, hãy hỏi giảng viên.
+> Hai công thức ở phần tính chất in chưa khớp với định nghĩa. Tính chất phân phối (A.65), tr.252 và tr.253, in là $f \otimes (g + h) = (f + g) \otimes h$; dạng đúng là $f \otimes (g + h) = f \otimes g + f \otimes h$. Ở bản hai chiều của (A.67), tr.253, vế phải in là $F(u, y)\, G(u, y)$, cần đọc là $F(u, v)\, G(u, v)$. Ngoài ra bản hai chiều dùng lại số hiệu (A.63)-(A.67) của bản một chiều. Nếu cần trích công thức trong bài làm, hãy hỏi giảng viên.
 
 ## Kích thước đầu ra
 
