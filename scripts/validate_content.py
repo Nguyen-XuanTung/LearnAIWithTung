@@ -246,6 +246,8 @@ def reading_text(md: str) -> str:
 
 # remark-math 6 reads $$x$$ on one line as inline math; display math needs $$ alone on the lines around it.
 ONE_LINE_DISPLAY_RE = re.compile(r"^(?:>\s*)*\$\$[^$].*\$\$\s*$")
+# An image must be a paragraph of its own: text on the line before or after joins it, and the figure lands inside <p>.
+IMAGE_LINE_RE = re.compile(r"^\s*(?:>\s*)*!\[[^\]]*\]\([^)]*\)\s*$")
 
 
 def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path, known_ids: set[str] | None = None) -> list[str]:
@@ -304,6 +306,13 @@ def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path, known_ids: set[s
     for ln in md.splitlines():
         if ONE_LINE_DISPLAY_RE.match(ln):
             errors.append(f"{lid}: $$...$$ on one line renders as small inline math, put each $$ on its own line: {ln.strip()[:60]!r}")
+    lines = md.splitlines()
+    for i, ln in enumerate(lines):
+        if not IMAGE_LINE_RE.match(ln):
+            continue
+        for j in (i - 1, i + 1):
+            if 0 <= j < len(lines) and lines[j].strip().lstrip(">").strip() and not IMAGE_LINE_RE.match(lines[j]):
+                errors.append(f"{lid}: image shares a paragraph with text, leave a blank line around it: {lines[j].strip()[:60]!r}")
     return errors
 
 

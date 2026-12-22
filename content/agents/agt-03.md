@@ -8,13 +8,11 @@ Một mô hình không có công cụ giống một người rất giỏi bị n
 
 ## Năm nhóm công cụ
 
-| Nhóm | Ví dụ | Rủi ro |
-|---|---|---|
-| Đọc | tìm kiếm web, đọc file, truy vấn cơ sở dữ liệu | thấp, trừ khi đọc phải dữ liệu nhạy cảm hoặc nội dung độc hại |
-| Ghi, tác động | sửa file, gửi tin nhắn, tạo đơn hàng | cao hơn, có thể không đảo ngược được |
-| Tính toán | chạy code Python, máy tính | trung bình, tùy code chạy ở đâu |
-| Tương tác giao diện | điều khiển trình duyệt, bấm và gõ trên màn hình | cao, chậm, dễ nhầm |
-| Giao việc | gọi một agent khác | tốn kém, khó theo dõi |
+- **Đọc:** tìm kiếm web, đọc file, truy vấn cơ sở dữ liệu. Rủi ro thấp, trừ khi đọc phải dữ liệu nhạy cảm hoặc nội dung độc hại.
+- **Ghi, tác động:** sửa file, gửi tin nhắn, tạo đơn hàng. Rủi ro cao hơn, có thể không đảo ngược được.
+- **Tính toán:** chạy code Python, máy tính. Rủi ro trung bình, tùy code chạy ở đâu.
+- **Tương tác giao diện:** điều khiển trình duyệt, bấm và gõ trên màn hình. Rủi ro cao, chậm, dễ nhầm.
+- **Giao việc:** gọi một agent khác. Tốn kém, khó theo dõi.
 
 ## Ít công cụ tổng quát hay nhiều công cụ chuyên biệt
 
@@ -37,7 +35,13 @@ Cách 2:  test_total_revenue FAILED
          report.py:42  total = sum(f.total for f in files)
 ```
 
-Với cách 1, agent phải đoán. Với cách 2, nó thấy ngay con số sai và dòng code liên quan. Khi một agent làm kém, trước khi đổ cho mô hình, hãy xem nó đã được nhìn thấy gì.
+Với cách 1, agent phải đoán. Với cách 2, nó thấy ngay con số sai và dòng code liên quan.
+
+Hai con số đó lấy từ nhiệm vụ mẫu của khóa. Ba file tháng 11 cộng lại $28{,}5 + 13{,}5 + 37{,}95 = 79{,}95$ triệu. Code đã cộng thêm file Hà Nội tháng 10, 31 triệu, thành $79{,}95 + 31 = 110{,}95$ triệu. Nhìn theo chi nhánh, chỗ sai lộ ra ngay:
+
+![Hai cột cho mỗi chi nhánh: báo cáo và số tính lại; Hà Nội 59,5 so với 28,5, Đà Nẵng và TP.HCM khớp](/images/fig/harness/verify-claim.png "Báo cáo sai so với số tính lại từ ba file tháng 11. Chỉ Hà Nội lệch, đúng 31 triệu của file tháng 10.")
+
+Khi một agent làm kém, trước khi đổ cho mô hình, hãy xem nó đã được nhìn thấy gì.
 
 Agent cũng chỉ thấy *một phần* thế giới. Nó không biết đồng nghiệp của bạn vừa sửa cùng file đó, không biết dịch vụ bên ngoài vừa đổi định dạng, trừ khi có công cụ cho nó thấy. Vì vậy agent tốt kiểm tra lại trạng thái trước những bước quan trọng thay vì tin vào những gì nó thấy từ lâu.
 
