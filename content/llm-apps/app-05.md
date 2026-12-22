@@ -53,7 +53,22 @@ tool-call
 
 ## Điều cần nhớ từ mô phỏng
 
-**Lỗi cũng là một kết quả.** Khi tham số sai, ứng dụng không chạy hàm và cũng không dừng chương trình. Nó gửi lại cho mô hình một kết quả công cụ có đánh dấu lỗi kèm gợi ý sửa ("date phải có dạng YYYY-MM-DD"). Mô hình thường tự sửa và gọi lại. Một thông báo lỗi chỉ ghi "Error" thì mô hình không biết sửa gì.
+**Lỗi cũng là một kết quả.** Khi tham số sai hoặc công cụ hỏng, ứng dụng không dừng chương trình. Nó gửi lại cho mô hình một kết quả công cụ có đánh dấu lỗi (trường `is_error` trong API của Anthropic) kèm lời giải thích đủ để sửa. Ví dụ với một công cụ đọc file:
+
+```sequence
+actors: Người dùng, Ứng dụng, Mô hình, Thư mục
+Người dùng -> Ứng dụng: Tóm tắt giúp mình notes.txt
+Ứng dụng -> Mô hình: câu hỏi, mô tả `read_file`
+Mô hình --> Ứng dụng: gọi `read_file`, path = notes.txt
+Ứng dụng: path nằm trong thư mục được phép
+Ứng dụng -> Thư mục: đọc notes.txt
+Thư mục --> Ứng dụng: File not found
+Ứng dụng -> Mô hình: lỗi: không có notes.txt; có ghi-chu.txt, ke-hoach.md
+Mô hình --> Ứng dụng: không thấy notes.txt, hỏi lại có phải ghi-chu.txt
+caption: Lỗi được gửi lại như một kết quả, kèm thông tin để sửa. Mô hình báo thật cho người dùng thay vì bịa ra một bản tóm tắt.
+```
+
+Một thông báo lỗi chỉ ghi "Error" thì mô hình không biết sửa gì, và dễ đoán bừa.
 
 **Mô hình không tự thấy hàm đã chạy hay chưa.** Nó chỉ biết những gì ứng dụng gửi lên. Nếu công cụ lỗi mà ứng dụng không báo, mô hình có thể bịa ra một lịch học nghe rất hợp lý.
 
@@ -90,6 +105,11 @@ Tool calling là nền của gần như mọi thứ "làm được việc" quanh
 
 > [!solution] Lời giải
 > Mô hình không nhớ gì giữa các lần gọi. Nếu chỉ nhận một danh sách hai buổi học, nó không biết người dùng hỏi gì và vì sao có kết quả đó. Mỗi lần gọi phải mang đủ hội thoại: câu hỏi, yêu cầu gọi công cụ của chính nó và kết quả.
+
+**4.** Một trợ lý gọi `read_file("notes.txt")` và hàm báo `File not found`. Ứng dụng nên gửi gì cho mô hình, và câu trả lời tốt cho người dùng trông thế nào?
+
+> [!solution] Lời giải
+> Gửi một kết quả công cụ đánh dấu lỗi, nói rõ file không tồn tại và nếu được phép thì liệt kê các file có trong thư mục đó, ví dụ `ghi-chu.txt`. Không dừng hội thoại, không giấu lỗi. Câu trả lời tốt nói thật: "Mình không tìm thấy notes.txt. Trong thư mục có ghi-chu.txt, bạn muốn tóm tắt file đó không?". Câu trả lời tồi là một bản tóm tắt tự bịa, vì mô hình chưa hề đọc được nội dung nào.
 
 > [!sources]
 > - Anthropic, [Tool use with Claude](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview), tài liệu trực tuyến, truy cập 21/12/2026.

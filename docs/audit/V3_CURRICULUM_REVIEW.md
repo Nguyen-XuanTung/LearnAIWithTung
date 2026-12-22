@@ -21,14 +21,14 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Computer Vision | 17 | 0 | 0 | 17 |
 | NLP | 12 | 0 | 0 | 12 |
 | GenAI & LLM | 6 | 0 | 0 | 6 |
-| LLM | 15 | 0 | 0 | 15 |
-| Ứng dụng LLM | 15 | 0 | 0 | 15 |
+| LLM | 15 | 1 | 0 | 14 |
+| Ứng dụng LLM | 15 | 1 | 0 | 14 |
 | AI Agent | 11 | 0 | 0 | 11 |
-| Agent Harness | 21 | 0 | 0 | 21 |
+| Agent Harness | 21 | 1 | 0 | 20 |
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 2 | 52 | 177 |
+| Tổng | 231 | 5 | 52 | 174 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -266,7 +266,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | llm-07 | Fine-tuning đổi cách làm, không đáng tin để thêm kiến thức | lecture, 581 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Bảng chọn: prompt, RAG hay fine-tune theo nhu cầu |  | Chưa sửa |  |
 | llm-08 | Inference: đọc prompt một lần, sinh từng token tuần tự | lecture, 589 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Dòng thời gian: thời gian chờ token đầu và tốc độ sinh |  | Chưa sửa |  |
 | llm-09 | Context window chứa mọi thứ mô hình thấy trong một lần gọi | lecture, 617 âm tiết đọc chính (3 phút), hình 0, mô phỏng 1, sơ đồ 0, tự kiểm tra 2 | Thanh ngân sách context chia system, lịch sử, công cụ, tài liệu |  | Chưa sửa |  |
-| llm-10 | Temperature đổi hình dạng phân phối xác suất từ cùng logits | lecture, 656 âm tiết đọc chính (4 phút), hình 0, mô phỏng 1, sơ đồ 0, tự kiểm tra 2 | Ba biểu đồ cột cùng logits ở ba nhiệt độ |  | Chưa sửa |  |
+| llm-10 | Temperature đổi hình dạng phân phối xác suất từ cùng logits | lecture, 604 âm tiết đọc chính (3 phút), hình 2, mô phỏng 1, sơ đồ 0, tự kiểm tra 2 (trước: lecture, 656 âm tiết, hình 0, mô phỏng 1, sơ đồ 0, tự kiểm tra 2) | temperature, top-p (scripts/figlib/llm.py, đọc NGRAM_SENTENCES từ llmData.ts); sim next-token controls | Ba hàng cột: T thấp cột cao vọt lên, T cao các cột gần nhau | Đã sửa. Trước: bảng năm dòng cho ba mức temperature, không có hình nào trước mô phỏng. Đã làm: hình ba mức temperature ngay sau tình huống và hình top-p trước và sau khi cắt, cả hai tính từ chính 22 câu mẫu của mô phỏng next-token; bảng thay bằng phép tính tay đối chiếu với hình | Mô hình đồ chơi đếm từ, đã ghi rõ trong lời mô phỏng |
 | llm-11 | Mô hình suy luận sinh thêm token nghĩ trước khi trả lời | lecture, 655 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | So sánh số token và thời gian của trả lời ngay và suy luận |  | Chưa sửa |  |
 | llm-12 | Ảnh được cắt thành mảnh và đổi thành token | lecture, 535 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Ảnh chia lưới mảnh thành token đi cùng token chữ |  | Chưa sửa |  |
 | llm-13 | Mô hình bịa vì luôn sinh câu nghe hợp lý | lecture, 692 âm tiết đọc chính (4 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Sơ đồ nguồn kiến thức: huấn luyện, context, RAG; cách kiểm tra |  | Chưa sửa |  |
@@ -281,7 +281,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | app-02 | System prompt đặt quy tắc chung, user prompt chứa câu hỏi | lecture, 450 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Sơ đồ các tin nhắn theo vai trò |  | Chưa sửa |  |
 | app-03 | Prompt tốt: bối cảnh, nhiệm vụ, ví dụ, định dạng | lecture, 530 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Prompt mơ hồ và prompt rõ cạnh nhau với kết quả |  | Chưa sửa |  |
 | app-04 | Structured output trả JSON theo schema; schema đúng chưa chắc nội dung đúng | lecture, 418 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Văn bản tự do so với JSON theo schema; chỗ kiểm tra |  | Chưa sửa |  |
-| app-05 | Mô hình đề xuất gọi công cụ, chương trình mới thực thi | lecture, 836 âm tiết đọc chính (4 phút), hình 0, mô phỏng 1, sơ đồ 1, tự kiểm tra 3 | Sơ đồ tuần tự đọc file notes.txt có kiểm tra quyền và lỗi |  | Chưa sửa |  |
+| app-05 | Mô hình đề xuất gọi công cụ, chương trình mới thực thi | lecture, 874 âm tiết đọc chính (4 phút), hình 0, mô phỏng 1, sơ đồ 2, tự kiểm tra 4 (trước: lecture, 836 âm tiết, hình 0, mô phỏng 1, sơ đồ 1, tự kiểm tra 3) | sequence get_schedule, sequence notes.txt; sim tool-call | Sơ đồ thứ hai: lỗi đi ngược về mô hình như một kết quả, mô hình hỏi lại người dùng | Đã sửa. Trước: đã có sơ đồ tuần tự và mô phỏng; thiếu luồng lỗi đọc file mà đề cương V3 nêu. Đã làm: thêm sơ đồ tuần tự read_file("notes.txt") trả File not found và câu tự kiểm tra về cách báo lỗi, nêu trường is_error của API Anthropic | Tên trường JSON theo API của Anthropic, hãng khác đặt tên khác (đã nói trong bài) |
 | app-06 | Chọn và sắp xếp những gì đưa vào context | lecture, 544 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Thanh context trước và sau khi chọn lọc |  | Chưa sửa |  |
 | app-07 | Tìm kiếm vector: nhúng truy vấn, tìm đoạn gần nhất | lecture, 458 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 2 | Truy vấn và các đoạn xếp theo cosine; ví dụ đoạn bị bỏ sót |  | Chưa sửa |  |
 | app-08 | RAG tìm tài liệu trước rồi đưa vào context | lecture, 636 âm tiết đọc chính (3 phút), hình 0, mô phỏng 1, sơ đồ 1, tự kiểm tra 2 | Sơ đồ RAG; ví dụ tìm sai đoạn dẫn tới trả lời sai |  | Chưa sửa |  |
@@ -330,7 +330,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | hns-15 | Ngân sách bước, token và tiền là cầu dao | lecture, 716 âm tiết đọc chính (4 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 | Biểu đồ chi phí cộng dồn theo lượt với giá giả định |  | Chưa sửa |  |
 | hns-16 | Artifact đúng tên, định dạng, vị trí | lecture, 615 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 | Cây thư mục kết quả đúng và sai |  | Chưa sửa |  |
 | hns-17 | Trace và log cho biết sai từ lượt nào | lecture, 809 âm tiết đọc chính (4 phút), hình 0, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 | Dòng trace có lượt lỗi được tô |  | Chưa sửa |  |
-| hns-18 | Verifier kiểm tra kết quả thật, không tin lời mô hình | lecture, 670 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 | Lời báo của agent cạnh trạng thái thật của môi trường |  | Chưa sửa |  |
+| hns-18 | Verifier kiểm tra kết quả thật, không tin lời mô hình | lecture, 609 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 (trước: lecture, 670 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 3) | verify-claim (scripts/figlib/agent.py); pipeline vòng kiểm tra | Cột cam Hà Nội dài gấp đôi cột xanh: lệch đúng 31 triệu của file tháng 10 | Đã sửa. Trước: bảng bốn cột rộng trên điện thoại, không có hình; lượt 8 đến 10 chỉ kể bằng lời. Đã làm: hình báo cáo của mô hình cạnh số bộ kiểm tra tính lại (110,95 so với 79,95 triệu, đọc thẳng dữ liệu agent.ts và đối chiếu với lần chạy harness đầy đủ); sơ đồ vòng kiểm tra và sửa; bảng ba loại kiểm tra thành danh sách | Số liệu là ví dụ chạy chung của khóa, dữ liệu giả lập |
 | hns-19 | Đánh giá bằng trạng thái cuối qua nhiều lần chạy | lecture, 907 âm tiết đọc chính (5 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 | Bảng kết quả nhiều lần chạy của hai phiên bản harness |  | Chưa sửa |  |
 | hns-20 | Một harness tối giản ghép mọi bộ phận | lecture, 636 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 | Sơ đồ tổng hợp cuối khóa |  | Chưa sửa |  |
 | hns-21 | Đọc kiến trúc harness có sẵn bằng bộ câu hỏi | lecture, 1142 âm tiết đọc chính (6 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 | Sơ đồ tổng hợp các bộ phận để đối chiếu |  | Chưa sửa |  |

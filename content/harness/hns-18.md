@@ -4,15 +4,37 @@ title: Verifier
 format: lecture
 ---
 
-"Đã xong" là một câu do mô hình viết ra, không phải một sự thật về môi trường. Bộ kiểm tra (verifier) là phần harness chạy trước khi chấp nhận rằng nhiệm vụ đã xong: nó nhìn vào kết quả thật, và nếu thấy vấn đề, gửi lại cho mô hình để sửa. Trong mô phỏng của khóa học, đây là bộ phận biến lần chạy "gần đúng" thành lần chạy đúng.
+"Đã xong" là một câu do mô hình viết ra, không phải một sự thật về môi trường. Ở lượt 8 của lần chạy với harness đầy đủ, mô hình báo đã ghi xong báo cáo doanh thu tháng 11. Nhìn vào file thật thì thấy khác:
+
+```figure
+/images/fig/harness/verify-claim.png
+caption: Báo cáo ghi tổng 110,95 triệu đồng. Bộ kiểm tra tự cộng lại các file tháng 11 được 79,95 triệu. Phần lệch 31 triệu nằm cả ở Hà Nội, đúng bằng file tháng 10 mà mô hình đã cộng nhầm.
+```
+
+**Bộ kiểm tra** (verifier) là phần harness chạy trước khi chấp nhận rằng nhiệm vụ đã xong. Nó nhìn vào kết quả thật, và nếu thấy vấn đề thì gửi lại cho mô hình để sửa.
+
+## Vòng kiểm tra và sửa
+
+```pipeline
+Mô hình báo xong | lượt 8
+Chạy verify | tự tính lại từ file tháng 11
+*Có vấn đề | tổng 110,95 khác 79,95
+Gửi lại cho mô hình | sai gì, đúng phải thế nào
+Mô hình sửa | lượt 9, ghi lại báo cáo
+Kiểm tra đạt | lượt 10, dừng
+loop: tối đa 3 vòng sửa, quá thì dừng và báo người
+caption: Vòng kiểm tra trong lần chạy với harness đầy đủ của mô phỏng.
+```
+
+Danh sách vấn đề rỗng thì dừng. Còn vấn đề thì gửi danh sách đó cho mô hình như một tin nhắn mới, và vòng lặp chạy tiếp.
+
+Giới hạn số vòng sửa, ví dụ 3 vòng: mô hình sửa ba lần chưa được thì lần thứ tư cũng khó. Viết vấn đề như viết lời nhắn khi chặn quyền. "Tổng phải là 79,95 triệu đồng, chỉ tính các file tháng 11" giúp nhiều hơn "Báo cáo sai".
 
 ## Ba loại kiểm tra
 
-| Loại | Kiểm tra gì | Mạnh | Yếu |
-|---|---|---|---|
-| Code | file có đúng chỗ không, đúng định dạng không, tính lại con số, chạy test | chính xác, rẻ, lặp lại được | chỉ kiểm được thứ viết được thành quy tắc |
-| Mô hình chấm theo tiêu chí | phần nhận xét có đúng ý, đủ ngắn gọn, đúng giọng không | chấm được thứ mơ hồ | tốn tiền, có thiên lệch, có thể sai |
-| Người | mọi thứ, nhất là việc quan trọng | đáng tin nhất | chậm, đắt, không chạy mỗi lượt được |
+- **Code:** file có đúng chỗ, đúng định dạng không, tính lại con số, chạy test. Chính xác, rẻ, lặp lại được, nhưng chỉ kiểm được thứ viết được thành quy tắc.
+- **Mô hình chấm theo tiêu chí:** phần nhận xét có đúng ý, đủ gọn, đúng giọng không. Chấm được thứ mơ hồ, nhưng tốn tiền, có thiên lệch và có thể sai.
+- **Người:** kiểm được mọi thứ, nhất là việc quan trọng. Đáng tin nhất, nhưng chậm, đắt, không chạy ở mỗi lượt được.
 
 Quy tắc: kiểm được bằng code thì kiểm bằng code. Chỉ dùng mô hình chấm cho phần thật sự cần phán đoán.
 
@@ -43,14 +65,6 @@ def verify(ws: Path) -> list[str]:
 ```
 
 Để ý bộ kiểm tra không so với con số 79,95 viết cứng. Nó tự lọc file tháng 11 và tự cộng lại. Với dữ liệu tháng 12, nó vẫn đúng.
-
-## Vòng kiểm tra và sửa
-
-Khi mô hình báo xong, harness chạy `verify`. Nếu danh sách vấn đề rỗng, dừng. Nếu không, gửi danh sách đó lại cho mô hình như một tin nhắn mới, và vòng lặp chạy tiếp. Trong lần chạy với harness đầy đủ: ở lượt 8 mô hình báo xong, bộ kiểm tra tìm thấy một vấn đề (báo cáo có số liệu của file tháng 10), lượt 9 mô hình ghi lại báo cáo, lượt 10 kiểm tra đạt.
-
-Giới hạn số vòng sửa, ví dụ 3 vòng. Quá số đó thì dừng và báo người, vì nếu mô hình sửa ba lần chưa được thì lần thứ tư cũng khó.
-
-Viết danh sách vấn đề như viết lời nhắn khi chặn quyền: nói rõ sai gì, đúng phải thế nào. "Tổng phải là 79,95 triệu đồng, chỉ tính các file tháng 11" giúp nhiều hơn "Báo cáo sai".
 
 ## Bộ kiểm tra chỉ thấy cái nó kiểm
 

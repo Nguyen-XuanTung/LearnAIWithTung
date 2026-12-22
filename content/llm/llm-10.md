@@ -6,6 +6,11 @@ format: lecture
 
 Hỏi chatbot cùng một câu hai lần, bạn nhận hai câu trả lời khác nhau. Không phải lỗi: ở mỗi bước, mô hình có một danh sách xác suất cho token tiếp theo, và ứng dụng **bốc thăm** theo danh sách đó. Cách bốc thăm, gọi là sampling, có vài núm điều chỉnh. Hai núm phổ biến nhất là **temperature** và **top-p**.
 
+```figure
+/images/fig/llm/temperature.png
+caption: Cùng một danh sách xác suất cho từ sau "tôi học", ở ba mức temperature. T thấp làm cột cao càng cao; T cao kéo các cột về gần nhau, từ hiếm được bốc thường hơn.
+```
+
 ## Temperature: làm nhọn hoặc làm phẳng
 
 Quay lại mô hình đồ chơi trong bài [Mô hình tạo câu trả lời như thế nào](/#/lesson/llm-02). Sau "hôm nay tôi học", mô hình đếm được các từ tiếp theo: ai 5 lần, python 3, toán 2, bơi 1, tiếng 1, tổng 12. Xác suất ban đầu là $5/12, 3/12, 2/12, 1/12, 1/12$.
@@ -14,21 +19,20 @@ Temperature $T$ biến đổi xác suất theo công thức: nâng mỗi xác su
 
 $$p_i' = \frac{p_i^{1/T}}{\sum_j p_j^{1/T}}$$
 
-Tính tay với $T = 0{,}5$, tức lũy thừa 2. Vì các xác suất cùng mẫu số 12, chỉ cần bình phương số đếm: $25, 9, 4, 1, 1$, tổng 40. Xác suất mới:
+Tính tay với $T = 0{,}5$, tức lũy thừa 2. Vì các xác suất cùng mẫu số 12, chỉ cần bình phương số đếm: $25, 9, 4, 1, 1$, tổng 40. "ai" thành $25/40 = 62{,}5\%$, "bơi" chỉ còn $1/40 = 2{,}5\%$, đúng như hàng trên cùng của hình.
 
-| Token | Ban đầu | $T = 0{,}5$ | $T = 2$ |
-|---|---|---|---|
-| ai | 41,7% | 62,5% | 30,3% |
-| python | 25,0% | 22,5% | 23,5% |
-| toán | 16,7% | 10,0% | 19,2% |
-| bơi | 8,3% | 2,5% | 13,5% |
-| tiếng | 8,3% | 2,5% | 13,5% |
-
-Với $T = 2$, lũy thừa là $1/2$, tức căn bậc hai của số đếm: $\sqrt{5} \approx 2{,}236$ và tiếp tục như vậy. Temperature thấp làm token mạnh càng mạnh, temperature cao kéo các token về gần bằng nhau. Với $T = 0$, ứng dụng luôn lấy token cao nhất.
+Với $T = 2$, lũy thừa là $1/2$, tức căn bậc hai của số đếm: $\sqrt{5} \approx 2{,}236$ và tiếp tục như vậy, "ai" còn 30,3%. Với $T = 0$, ứng dụng luôn lấy token cao nhất.
 
 ## Top-p: cắt bỏ phần đuôi
 
-Top-p (nucleus sampling, Holtzman và cộng sự, 2020) giữ lại nhóm token cao nhất có tổng xác suất vừa đạt $p$, bỏ phần còn lại, rồi chia lại cho cộng bằng 1. Với $p = 0{,}5$: "ai" có 41,7%, chưa đủ 50%, thêm "python" được 66,7%, đủ. Chỉ còn hai token: ai 62,5%, python 37,5%. Các token hiếm như "bơi" không bao giờ được chọn.
+Top-p (nucleus sampling, Holtzman và cộng sự, 2020) giữ lại nhóm token cao nhất có tổng xác suất vừa đạt $p$, bỏ phần còn lại, rồi chia lại cho cộng bằng 1.
+
+```figure
+/images/fig/llm/top-p.png
+caption: Top-p bằng 0,5. "ai" có 41,7%, chưa đủ; thêm "python" được 66,7%, đủ. Ba token còn lại bị bỏ, hai token giữ lại được chia lại thành 62,5% và 37,5%.
+```
+
+Khác với temperature, top-p không đổi thứ hạng mà cắt hẳn phần đuôi: các token hiếm như "bơi" không bao giờ được chọn.
 
 ## Thử 20 lần
 
