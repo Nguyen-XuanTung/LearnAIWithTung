@@ -481,3 +481,157 @@ def ts_regime_fig() -> None:
          gmm_high_share_train=round(float(mapped.mean()), 3), true_high_share_train=round(float(y[:560].mean()), 3),
          test_high_share=round(float(y[560:].mean()), 3), filter_with_true_label_transitions=with_true,
          switches_test=switches_test)
+
+
+# ---------------------------------------------------------------- ts-04 walk-forward, backtest costs and look-ahead traps
+
+_TS04: dict = {}
+
+_SCEN = {
+    "Buy & Hold (0 bps)": "Mua và giữ",
+    "Clean Signal (0 bps)": "Sạch, 0 bps",
+    "Clean Signal (10 bps)": "Sạch, 10 bps",
+    "Clean Signal (25 bps)": "Sạch, 25 bps",
+    "Clean Expanding Z-score (10 bps)": "Z-score sạch, 10 bps",
+    "TRAP 1: Same-bar no shift (10 bps)": "Bẫy 1: cùng phiên",
+    "TRAP 2: Full-sample Scaler (10 bps)": "Bẫy 2: chuẩn hóa cả mẫu",
+    "TRAP 3: In-sample future grid (10 bps)": "Bẫy 3: chọn trên tương lai",
+}
+
+
+def _ts04() -> dict:
+    if _TS04:
+        return _TS04
+    import pandas as pd
+    ns = example("time-series-finance", "ts-04")
+    out = recorded_stdout("time-series-finance", "ts-04")
+    df = ns["load_stock_data"]()
+    wf = ns["run_walk_forward_volatility"](df, initial_train=300, step=50, window=250)
+    assert wf.to_string(index=False) in out
+    bt = ns["demonstrate_lookahead_bias"](df)
+    assert bt.to_string(index=False) in out
+    w = df.copy()
+    w["sma5"] = w["close"].rolling(5).mean()
+    w["sma20"] = w["close"].rolling(20).mean()
+    w["vol20"] = w["simple_ret"].rolling(20).std()
+    cap = w["vol20"].expanding(min_periods=60).quantile(0.75)
+    sig = ((w["sma5"] > w["sma20"]) & (w["vol20"] < cap)).astype(float)
+    pos = {"clean": sig.shift(1).fillna(0.0).iloc[60:].to_numpy(), "same_bar": sig.fillna(0.0).iloc[60:].to_numpy()}
+    r = w["simple_ret"].iloc[60:].to_numpy()
+    m = ns["compute_backtest_metrics"]
+    row = bt.set_index("scenario")
+    assert m(r, pos["clean"], 10.0)["final_equity"] == row.loc["Clean Signal (10 bps)", "final_equity"]
+    assert m(r, pos["same_bar"], 10.0)["final_equity"] == row.loc["TRAP 1: Same-bar no shift (10 bps)", "final_equity"]
+
+    def equity(p, bps):
+        turn = np.abs(np.diff(np.concatenate(([0.0], p))))
+        return np.cumprod(1.0 + p * r - turn * bps / 1e4)
+
+    grid = {}
+    for fast in (3, 5, 8, 12):
+        for slow in (15, 20, 30, 50):
+            p = (w["close"].rolling(fast).mean() > w["close"].rolling(slow).mean()).astype(float).shift(1).fillna(0.0).iloc[60:].to_numpy()
+            grid[(fast, slow)] = p
+    half = len(r) // 2
+    sh_all = {k: m(r, p, 10.0)["sharpe"] for k, p in grid.items()}
+    sh_first = {k: m(r[:half], p[:half], 10.0)["sharpe"] for k, p in grid.items()}
+    sh_second = {k: m(r[half:], p[half:], 10.0)["sharpe"] for k, p in grid.items()}
+    best_all = max(sh_all, key=sh_all.get)
+    best_first = max(sh_first, key=sh_first.get)
+    best_second = max(sh_second, key=sh_second.get)
+    assert sh_all[best_all] == row.loc["TRAP 3: In-sample future grid (10 bps)", "sharpe"]
+    sel = {"grid_size": len(grid), "best_full": list(best_all), "best_full_sharpe": sh_all[best_all],
+           "median_full_sharpe": round(float(np.median(list(sh_all.values()))), 3),
+           "positive_full": int(sum(v > 0 for v in sh_all.values())),
+           "half_days": int(half), "picked_on_first_half": list(best_first), "its_first_half_sharpe": sh_first[best_first],
+           "its_second_half_sharpe": sh_second[best_first], "oracle_second_half": list(best_second),
+           "oracle_second_half_sharpe": sh_second[best_second],
+           "median_second_half_sharpe": round(float(np.median(list(sh_second.values()))), 3)}
+    _TS04.update(ns=ns, out=out, df=df, wf=wf, bt=bt, r=r, pos=pos, equity=equity, dates=w["date"].iloc[60:], sel=sel)
+    return _TS04
+
+
+@figure(G)
+def ts_equity_fig() -> None:
+    """The same moving-average rule after 10 bps costs, traded the next day against on the same close."""
+    import matplotlib.dates as mdates
+    d = _ts04()
+    r, pos, eq, dates = d["r"], d["pos"], d["equity"], d["dates"]
+    e_clean, e_leak, e_hold = eq(pos["clean"], 10.0), eq(pos["same_bar"], 10.0), np.cumprod(1.0 + r)
+    fig, ax = new(3.8, 3.0)
+    ax.axhline(1.0, color=GRID, lw=1)
+    ax.plot(dates, e_hold, color=MUTED, lw=0.9, label="mua và giữ")
+    ax.plot(dates, e_clean, color=BLUE, lw=2, label="vào lệnh phiên sau (sạch)")
+    ax.plot(dates, e_leak, color=ORANGE, lw=2, ls="--", label="vào lệnh cùng phiên (bẫy)")
+    for e, c in ((e_clean, BLUE), (e_leak, ORANGE)):
+        ax.text(dates.iloc[-1], e[-1], f" {e[-1]:.2f}".replace(".", ","), color=c, fontsize=10.5, va="center")
+    ax.set_ylabel("giá trị danh mục (bắt đầu = 1)", fontsize=10.5)
+    ax.tick_params(labelsize=10.5)
+    ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=[1]))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%m/%Y"))
+    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.12), fontsize=10.5, frameon=False, ncol=1)
+    turn = np.abs(np.diff(np.concatenate(([0.0], pos["clean"]))))
+    save(fig, G, "ts-equity", days=int(len(r)), final={"clean": round(float(e_clean[-1]), 4), "same_bar": round(float(e_leak[-1]), 4),
+                                                         "hold": round(float(e_hold[-1]), 4)},
+         clean_turnover=round(float(turn.sum()), 1), cost_drag_10bps_pct_per_year=round(float(turn.sum() * 10 / 1e4 * 252 / len(r) * 100), 2),
+         same_signal_days=int(np.sum(pos["clean"] == pos["same_bar"])))
+
+
+@figure(G)
+def ts_traps_fig() -> None:
+    """Sharpe of every scenario in the example's table: costs push the clean rule down, each trap pushes it up."""
+    d = _ts04()
+    bt = d["bt"]
+    labels = [_SCEN[s] for s in bt["scenario"]]
+    vals = bt["sharpe"].to_numpy()
+    colors = [MUTED if "Buy" in s else (ORANGE if s.startswith("TRAP") else BLUE) for s in bt["scenario"]]
+    fig, ax = new(3.8, 4.4)
+    y = np.arange(len(vals))[::-1] * 1.0
+    ax.barh(y, vals, color=colors, height=0.34)
+    ax.axvline(0, color=INK, lw=0.8)
+    for yi, v, lab in zip(y, vals, labels):
+        ax.text(max(v, 0.0) + 0.015, yi, f"{v:.2f}".replace(".", ",").replace("-", "−"), va="center", ha="left", fontsize=10.5)
+        ax.text(-0.5, yi + 0.45, lab, fontsize=10.5, color=INK, va="center", zorder=3,
+                bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.6})
+    ax.set_yticks([])
+    ax.set_ylim(-0.5, y.max() + 0.8)
+    ax.set_xlim(-0.5, 0.75)
+    ax.set_xlabel("Sharpe sau chi phí", fontsize=11)
+    ax.tick_params(axis="x", labelsize=10.5)
+    ax.spines[["left"]].set_visible(False)
+    save(fig, G, "ts-traps", sharpe={_SCEN[s]: float(v) for s, v in zip(bt["scenario"], vals)}, selection=d["sel"])
+
+
+@figure(G)
+def ts_walkforward_fig() -> None:
+    """Which rows each walk-forward block trains on: expanding history against a sliding 250-day window."""
+    from matplotlib.colors import ListedColormap
+    from matplotlib.patches import Patch
+    import matplotlib.pyplot as plt
+    d = _ts04()
+    df = d["df"]
+    n = len(df) - 21
+    starts = list(range(300, n, 50))
+    cmap = ListedColormap(["#f3f1ec", BLUE, ORANGE])
+    fig, axes = plt.subplots(2, 1, figsize=(3.8, 3.4), sharex=True)
+    for ax, name in ((axes[0], "mở rộng (expanding)"), (axes[1], "cửa sổ trượt 250 ngày (sliding)")):
+        grid = np.zeros((len(starts), n))
+        for k, s in enumerate(starts):
+            lo = 0 if ax is axes[0] else max(0, s - 250)
+            grid[k, lo:s] = 1
+            grid[k, s:min(s + 50, n)] = 2
+        ax.imshow(grid, aspect="auto", cmap=cmap, vmin=0, vmax=2, interpolation="nearest")
+        ax.set_title(name, fontsize=11, loc="left")
+        ax.set_yticks([0, len(starts) - 1], ["khối 1", f"khối {len(starts)}"], fontsize=10)
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+    axes[1].set_xticks([0, 300, n - 1], ["0", "300", str(n)])
+    axes[1].set_xlabel("ngày (đã bỏ 21 ngày đầu)", fontsize=10.5)
+    axes[1].tick_params(labelsize=10)
+    fig.legend(handles=[Patch(color=BLUE, label="học"), Patch(color=ORANGE, label="dự báo")], loc="lower center", ncol=2,
+               fontsize=10.5, frameon=False, bbox_to_anchor=(0.5, -0.01))
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    wf = d["wf"]
+    save(fig, G, "ts-walkforward", rows=int(n), blocks=len(starts), first_start=starts[0], last_start=starts[-1],
+         last_block_days=int(n - starts[-1]), oos_days=int(n - 300),
+         mae={m: float(v) for m, v in zip(wf["method"], wf["oos_mae"])})
