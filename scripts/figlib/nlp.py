@@ -11,9 +11,11 @@ import io
 import json
 import unicodedata
 
+import numpy as np
+
 from matplotlib.patches import FancyBboxPatch
 
-from . import BLUE, BLUE_TINT, INK, MUTED, ORANGE, ORANGE_TINT, ROOT, example, figure, new, save
+from . import BLUE, BLUE_TINT, INK, MUTED, ORANGE, ORANGE_TINT, ROOT, example, figure, new, save, vn
 
 G = "nlp"
 
@@ -132,7 +134,6 @@ def nlp02_toy_tables_fig() -> None:
     t = run_checked("nlp-02", "toy_tables")
     assert t["match"]
     docs = ns["TOY_DOCS"]
-    from . import vn
 
     fig, (a1, a2) = new(4.6, 3.9, nrows=2)
     _table(a1, t["bow"], docs, t["vocab"], lambda v: str(int(v)), "Blues", 2.2)
@@ -151,7 +152,6 @@ def nlp02_review_weights_fig() -> None:
     texts = ns["load_unique_reviews"]()["text"].tolist()
     rows = ns["review_weights"](texts, 0)
     assert_recorded("nlp-02", *[f"{w:<7}{n:>7}{v:>8.3f}" for w, v, n in rows])
-    from . import vn
 
     words = [w for w, _, _ in rows][::-1]
     vals = [v for _, v, _ in rows][::-1]
@@ -171,3 +171,70 @@ def nlp02_review_weights_fig() -> None:
     fig.tight_layout(pad=0.3)
     save(fig, G, "nlp-tfidf-review", source="examples/nlp/nlp-02.py review_weights(texts, 0), datasets/product_reviews_vi.csv",
          rows=[[w, round(v, 4), n] for w, v, n in rows])
+
+
+# ---------------------------------------------------------------- nlp-03
+
+
+@figure(G)
+def nlp03_eval_fig() -> None:
+    """Accuracy of the same classifier under a leaky split and under 200 splits by distinct sentence."""
+    ns = example("nlp", "nlp-03")
+    df = ns["load_reviews"]()
+    unique_df = df.drop_duplicates(subset=["text"]).reset_index(drop=True)
+    naive = ns["naive_split_scores"](df)
+    accs = ns["grouped_split_scores"](unique_df)
+    q = np.percentile(accs, [0, 50, 100])
+    assert_recorded("nlp-03", f"50 lần chia: độ chính xác thấp nhất {min(naive['accs']):.3f}",
+                    f"  thấp nhất {q[0]:.3f}, giữa {q[1]:.3f}, cao nhất {q[2]:.3f}")
+    from collections import Counter
+
+
+    cnt = Counter(round(a * 7) for a in accs)
+    xs = [k / 7 for k in range(8)]
+    share = [cnt.get(k, 0) / len(accs) for k in range(8)]
+    naive_share = sum(a == 1.0 for a in naive["accs"]) / len(naive["accs"])
+    fig, ax = new(4.6, 3.2)
+    ax.bar(xs, share, width=0.1, color=BLUE, label="chia theo câu, 7 câu kiểm tra (200 lần)")
+    ax.bar([1.0], [naive_share], width=0.1, color=ORANGE, hatch="//", edgecolor="white",
+           label="chia ngẫu nhiên 300 dòng (50 lần)")
+    ax.set_xticks(xs, [f"{k}/7" for k in range(8)])
+    ax.set_xlabel("số câu kiểm tra đoán đúng")
+    ax.set_ylabel("tỷ lệ số lần chia")
+    ax.set_ylim(0, 1.18)
+    ax.legend(loc="upper left", fontsize=9.5)
+    fig.tight_layout(pad=0.3)
+    save(fig, G, "nlp-eval-splits", source="examples/nlp/nlp-03.py naive_split_scores, grouped_split_scores",
+         grouped_counts={f"{k}/7": cnt.get(k, 0) for k in range(8)}, naive_all_correct=naive_share,
+         median=vn(float(q[1]), 3))
+
+
+@figure(G)
+def nlp03_weights_fig() -> None:
+    """The six features that pull hardest toward each label, from LogisticRegression on 28 reviews."""
+    ns = example("nlp", "nlp-03")
+    df = ns["load_reviews"]()
+    unique_df = df.drop_duplicates(subset=["text"]).reset_index(drop=True)
+    pipe = ns["build_sentiment_pipelines"]()["LogisticRegression"].fit(unique_df["text"], unique_df["sentiment"])
+    neg, pos = ns["top_weights"](pipe)
+    assert_recorded("nlp-03", "kéo về chê: " + ", ".join(f"{w} {c:.3f}" for w, c in neg[:3]),
+                    "kéo về khen: " + ", ".join(f"{w} {c:.3f}" for w, c in pos[:3]))
+
+    rows = list(neg) + list(reversed(pos))  # bottom: most negative; top: most positive
+    fig, ax = new(4.6, 3.9)
+    y = range(len(rows))
+    vals = [c for _, c in rows]
+    ax.barh(y, vals, height=0.66, color=[BLUE if c > 0 else ORANGE for c in vals])
+    for yi, (w, c) in zip(y, rows):
+        label = f"{c:.3f}".replace("-", "\u2212").replace(".", ",")
+        ax.text(c + (0.012 if c > 0 else -0.012), yi, label, va="center", ha="left" if c > 0 else "right",
+                fontsize=9.5, color=INK)
+    ax.set_yticks(list(y), [w for w, _ in rows], fontsize=10.5)
+    ax.tick_params(axis="y", length=0)
+    ax.axvline(0, color="#b8b2a7", lw=0.9)
+    ax.set_xlim(-0.62, 0.52)
+    ax.set_xlabel("hệ số: âm kéo về chê, dương kéo về khen")
+    ax.spines["left"].set_visible(False)
+    fig.tight_layout(pad=0.3)
+    save(fig, G, "nlp-lr-weights", source="examples/nlp/nlp-03.py top_weights, LogisticRegression trên 28 câu",
+         neg=[[w, round(c, 4)] for w, c in neg], pos=[[w, round(c, 4)] for w, c in pos])

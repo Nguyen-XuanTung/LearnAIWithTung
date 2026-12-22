@@ -1,149 +1,138 @@
 ---
 id: nlp-03
-slug: traditional-text-classification
-course: nlp
-order: 3
 title: "Text Classification và Sentiment Analysis: Truyền thống vs Hiện đại"
-englishTitle: Text Classification & Sentiment Analysis
-difficulty: beginner
-estimatedMinutes: 14
-prerequisites:
-  - nlp-02
-  - ml-06
-  - ml-08
-tags:
-  - text-classification
-  - sentiment-analysis
-  - pipeline
-sources:
-  - slp3
-  - sklearn
-libraries:
-  - pandas
-  - scikit-learn
-  - matplotlib
-objectives:
-  - Phát hiện bẫy rò rỉ dữ liệu trùng lặp trong product_reviews_vi.csv và khắc phục bằng GroupShuffleSplit.
-  - Đóng gói TfidfVectorizer cùng MultinomialNB, LogisticRegression và LinearSVC vào scikit-learn Pipeline chống leakage.
-  - Thực hiện phân tích lỗi (Error Analysis) qua Confusion Matrix, kiểm tra trên unseen challenge set và đối chiếu khi nào cần nâng cấp lên Transformer/LLM.
-playground: null
-isSupplementary: false
+format: lecture
 ---
 
-<!-- tier:quick -->
+## Một con số 100% đáng ngờ
 
-## Bài toán thực tế
+Cần phân loại đánh giá thành chê (0) và khen (1). Ghép TF-IDF với Logistic Regression, chia ngẫu nhiên 300 dòng của `product_reviews_vi.csv` thành tập học và tập kiểm tra: đúng 100%, ở cả 50 cách chia.
 
-Bộ phận vận hành sàn thương mại điện tử cần phân loại tự động hàng chục nghìn đánh giá tiếng Việt mỗi ngày trong `datasets/product_reviews_vi.csv` thành Hai nhãn: Tiêu cực (`0`) để ưu tiên CSKH xử lý sớm và Tích cực (`1`) để thống kê uy tín gian hàng.
-
-Nhiều dự án mới làm thường gặp hai ảo giác nguy hiểm:
-1. Dùng `train_test_split` ngẫu nhiên trên tập dữ liệu có câu mẫu lặp lại (như `product_reviews_vi.csv` có 300 dòng nhưng xuất phát từ 28 câu duy nhất), khiến độ chính xác báo cáo trên Test lên tới ~99% giả tạo vì mô hình học thuộc lòng câu cũ đã thấy lúc Train.
-2. Nghĩ rằng bài toán nào cũng phải dùng ngay mô hình LLM hoặc PhoBERT nặng hàng trăm MB dù `TF-IDF + LinearSVC` chạy trên CPU trong chưa đầy 10 mili-giây đã có thể giải quyết phần lớn đánh giá rõ nghĩa.
-
-## Lý thuyết đủ dùng
-
-![So sánh đường chạy Text Classification Truyền thống (TF-IDF + LinearSVC) vs Hiện đại (Transformer)](/diagrams/nlp-03.svg)
-
-**Quan sát hình:** Nhánh truyền thống đưa văn bản sạch qua `Pipeline([('tfidf', TfidfVectorizer), ('clf', LinearSVC/LogisticRegression)])` cho tốc độ huấn luyện và dự đoán tính bằng mili-giây trên CPU. Nhánh hiện đại mã hóa ngữ cảnh hai chiều qua Transformer (BERT/PhoBERT) hoặc LLM giúp nắm bắt cấu trúc tương phản tinh tế ("giao nhanh nhưng sản phẩm lỗi") khi có đủ dữ liệu hoặc mô hình tiền huấn luyện lớn.
-
-Hai nguyên tắc đánh giá phân loại văn bản thực chiến:
-1. **Chống Data Leakage bằng `GroupShuffleSplit` và `Pipeline`**:
-   - Nhóm các dòng trùng nội dung `groups=df["text"]` để chắc chắn một câu đánh giá chỉ nằm trọn ở Train hoặc trọn ở Test (`0 câu trùng`).
-   - Đặt `TfidfVectorizer` bên trong `sklearn.pipeline.Pipeline` để đảm bảo mỗi bước cross-validation hay inference chỉ `fit` bộ từ điển trên phần Train tương ứng.
-2. **Đọc trọng số (Model Interpretability) và Ma trận nhầm lẫn (Confusion Matrix)**:
-   - Với `LogisticRegression` hoặc `LinearSVC`, ta trích xuất trực tiếp trọng số `coef_[0]` ứng với từng n-gram để kiểm tra mô hình đang học đúng từ khóa cảm xúc (`bi`, `loi`, `cham` kéo về âm; `dep`, `tot` kéo về dương) hay học nhầm từ nhiễu danh mục.
-   - Đánh giá thêm trên tập câu mới hoàn toàn (`Challenge Set`) có cấu trúc tương phản `"nhưng"` để nhìn thấy rõ giới hạn của Bag-of-N-grams.
-
-**Khi nào nên dùng và không nên dùng:**
-
-| Kiến trúc | Nên dùng khi | Không nên dùng khi |
-| --- | --- | --- |
-| `TF-IDF(1,2-gram)` + `LogisticRegression` / `LinearSVC` | Cần baseline nhanh dưới 10 ms trên CPU, văn bản ngắn gọn mang từ khóa rõ, ngân sách phần cứng thấp | Câu dài có mệnh đề tương phản phức tạp (*"Giao hàng siêu nhanh nhưng máy hỏng ngay ngày đầu"*), mỉa mai, hoặc dữ liệu đa miền nhiều từ đồng nghĩa |
-| Pretrained Transformer (PhoBERT / XLM-R) hoặc LLM | Có câu đảo nghĩa phức tạp, cần phân tích khía cạnh tinh tế và có GPU/ngân sách suy luận | Tập dữ liệu quá nhỏ không qua tinh chỉnh hợp lý hoặc bài toán thuần lọc từ khóa tốc độ cao |
-
-## Thư viện sử dụng
-
-| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |
-| --- | --- | --- | --- | --- | --- |
-| `scikit-learn` (`Pipeline`) | Đóng gói đồng bộ vectorizer và bộ phân loại chống leakage | `Pipeline`, `TfidfVectorizer`, `LinearSVC`, `LogisticRegression`, `MultinomialNB` | Input: `list[str]`, `y`; Output: nhãn dự đoán và xác suất/điểm quyết định | Dùng `MultinomialNB` với đặc trưng có giá trị âm (sẽ lỗi) hoặc quên chuẩn hóa nhãn trùng trước `train_test_split` | `SGDClassifier(loss="log_loss")` cho dữ liệu streaming lớn |
-| `scikit-learn` (`model_selection`, `metrics`) | Chia nhóm không rò rỉ và chấm Confusion Matrix, Macro-F1 | `GroupShuffleSplit`, `confusion_matrix`, `classification_report`, `f1_score` | Input: `y_true`, `y_pred`; Output: ma trận nhầm lẫn và Macro-F1 | Chỉ nhìn `accuracy` khi dữ liệu lệch lớp; bỏ qua `Challenge Set` ngoài phân phối | `StratifiedGroupKFold` khi vừa muốn cân bằng lớp vừa giữ nhóm |
-| `pandas` + `matplotlib` | Thống kê phân bố nhãn, xuất bảng so sánh và vẽ Confusion Matrix | `pd.DataFrame`, `plt.imshow` | Input: CSV và kết quả đánh giá; Output: bảng metrics và biểu đồ | Hardcode đường dẫn file nội bộ mà không giữ fallback URL cho Colab | `seaborn.heatmap` |
-
-## Workflow thực tế
-
-1. **Kiểm toán trùng lặp ngay lúc nạp CSV**: đếm số dòng vs `nunique()` trên cột `text`. Dùng `GroupShuffleSplit(groups=df["text"])` để chia Train/Test mà không lọt bản sao giữa hai tập.
-2. **Xây 3 Pipeline cơ sở trong cùng một khung đánh giá**: so sánh `TF-IDF(1g) + MultinomialNB`, `TF-IDF(1,2g) + LogisticRegression` và `TF-IDF(1,2g) + LinearSVC`.
-3. **Thiết kế tập Challenge Set thực tế chưa từng thấy**: tự viết 6-10 câu mới ngoài CSV chứa phủ định (`"không tốt"`), tương phản (`"giao nhanh nhưng sản phẩm lỗi"`) và từ đồng nghĩa mới.
-4. **Kiểm tra lỗi bằng Confusion Matrix & Từ khóa `coef_`**: đọc từng câu dự đoán sai trên Challenge Set để biết lỗi đến từ thiếu Bigram, thiếu từ vựng OOV hay hạn chế cộng tuyến tính trọng số của mô hình tuyến tính.
-5. **Quyết định giữ hay nâng cấp**: dùng mô hình truyền thống làm tầng lọc nhanh tuyến đầu nếu đạt yêu cầu SLA, chỉ chuyển các ca phân vân (điểm quyết định gần 0) sang Transformer/LLM ở tầng 2.
-
-## Tổng kết nhanh
-
-- Đánh giá trên `product_reviews_vi.csv` bằng `train_test_split` ngẫu nhiên làm rò rỉ tới `24` câu trùng giữa Train và Test; dùng `GroupShuffleSplit` đưa số câu trùng về `0`.
-- Đóng gói `TfidfVectorizer` + mô hình phân loại vào `Pipeline` giúp huấn luyện trên CPU chỉ mất vài mili-giây và đảm bảo công bằng khi đánh giá.
-- `TF-IDF + LogisticRegression / LinearSVC` dễ giải thích nhờ kiểm tra trực tiếp từ khóa có trọng số âm/dương mạnh nhất (`coef_`).
-- Khi gặp câu có cấu trúc tương phản hai vế (*"Giao hàng nhanh nhưng sản phẩm bên trong bị lỗi nặng"*), mô hình tuyến tính dựa trên tổng trọng số n-gram dễ bị kéo sai về Tích cực, đánh dấu điểm chuyển giao hợp lý sang Transformer/LLM.
-
-<!-- tier:practice -->
-
-## Giải thích code mẫu theo khối
-
-File `nlp-03.py` thực hành quy trình phân loại cảm xúc tiếng Việt chuẩn công nghiệp trên `datasets/product_reviews_vi.csv`:
-
-- **Khối `split_audit`**: nạp CSV với cơ chế fallback GitHub, sau đó đặt phép chia `train_test_split` ngẫu nhiên cạnh `GroupShuffleSplit(groups=df["text"])` để đo số câu văn bản bị trùng chéo giữa Train và Test.
-- **Khối `sklearn_pipelines`**: đóng gói 3 biến thể cổ điển (`MultinomialNB`, `LogisticRegression`, `LinearSVC`) vào `Pipeline`, huấn luyện đo thời gian `time_ms` và đánh giá đồng thời trên cả Group Test lẫn tập Challenge Set.
-- **Khối `challenge_audit`**: chạy 8 câu chưa từng thấy (gồm câu đảo ý và cấu trúc `"nhưng"`), xuất `Confusion Matrix`, `classification_report`, in ra đúng các câu bị dự đoán nhầm cùng Top 5 từ khóa kéo mạnh nhất về hai cực Tiêu cực / Tích cực.
-
-## Đọc kết quả thực tế
-
-Khi chạy `examples/nlp/nlp-03.py`, kết quả thực nghiệm ghi nhận như sau:
-
-```text
-=== 1. Kiểm toán dữ liệu và chống trùng lặp mẫu ===
-CSV: 300 dòng (28 câu duy nhất)
-Naive split bị trùng văn bản giữa Train/Test: 24 câu
-GroupShuffleSplit trùng văn bản           : 0 câu
-Train=235 dòng (21 câu) | Test=65 dòng (7 câu)
+```figure
+/images/fig/nlp/nlp-eval-splits.png | Độ chính xác khi chia ngẫu nhiên trên 300 dòng và khi chia theo câu
+caption: Cột cam: chia ngẫu nhiên trên 300 dòng, cả 50 lần đều đúng hết. Cột lam: chia 28 câu khác nhau thành 21 câu học và 7 câu kiểm tra, 200 cách chia; số câu đúng trải từ 1/7 tới 6/7, hay gặp nhất là 4/7. Tính bằng các hàm naive_split_scores và grouped_split_scores của ví dụ.
 ```
 
-So sánh hiệu năng 3 mô hình trên Group Test và unseen Challenge Set:
-- `TF-IDF(1g) + MultinomialNB`: `group_test_acc = 0.7692`, `group_test_f1 = 0.7636`, `challenge_acc = 0.75`, `challenge_f1 = 0.75`, `time_ms = 6.57`.
-- `TF-IDF(1,2g) + LogisticRegression`: `group_test_acc = 0.7692`, `group_test_f1 = 0.7636`, `challenge_acc = 0.75`, `challenge_f1 = 0.75`, `time_ms = 7.62`.
-- `TF-IDF(1,2g) + LinearSVC`: `group_test_acc = 0.7692`, `group_test_f1 = 0.7636`, `challenge_acc = 0.75`, `challenge_f1 = 0.75`, `time_ms = 6.71`.
+300 dòng chỉ có 28 câu khác nhau. Chia ngẫu nhiên thì 24/28 câu có mặt ở cả hai tập, nên mô hình chỉ cần nhớ câu. Chia theo câu, để mỗi câu chỉ ở một bên, mới đo được khả năng đoán câu chưa gặp.
 
-Phần kiểm toán lỗi (Error Analysis) trên 8 câu Challenge Set (`Confusion Matrix = [[3, 1], [1, 3]]`):
-- Hai ca bị đoán nhầm lộ rõ giới hạn của mô hình đếm từ truyền thống:
-  - `[Gold=0, Pred=1] Giao hang nhanh nhung san pham ben trong bi loi nang` (vế đầu `"Giao hang nhanh"` kéo điểm dương cộng dồn áp đảo vế sau `"bi loi"`).
-  - `[Gold=1, Pred=0] Gia hop ly so voi chat luong, dong goi can than` (nhiều từ vựng mới ít xuất hiện trong 21 câu Train).
-- Top từ khóa trọng số từ `LogisticRegression`:
-  - Kéo về Tiêu cực: `['bi', 'bat', 'loi', 'hoi', 'cham']`.
-  - Kéo về Tích cực: `['noi', 'dep', 'ho', 'tay', 'ro']`.
+## Đánh giá khi chỉ có 28 câu
 
-## AI Coding Practice
+Với 7 câu kiểm tra, mỗi câu là 14 điểm phần trăm, và kết quả nhảy theo cách chia. Khi dữ liệu nhỏ như vậy, để riêng lần lượt từng câu (leave-one-out): học trên 27 câu, đoán câu còn lại, lặp 28 lần.
 
-Dùng prompt dưới đây để AI xây dựng pipeline phân loại văn bản chống leakage:
-
-```text
-Viết script Python sử dụng scikit-learn Pipeline gồm TfidfVectorizer (ngram_range=(1, 2)) và LinearSVC / LogisticRegression để phân loại cảm xúc trên datasets/product_reviews_vi.csv (có fallback URL GitHub). Yêu cầu bắt buộc: chia Train/Test bằng GroupShuffleSplit trên cột text để chống trùng câu, in Confusion Matrix, liệt kê các mẫu dự đoán sai và trích Top 5 đặc trưng có trọng số coef_ dương/âm mạnh nhất.
+```output
+Để riêng từng câu (leave-one-out):
+  luôn đoán lớp đông  16/28
+  MultinomialNB       19/28
+  LogisticRegression  16/28
+  LinearSVC           16/28
 ```
 
-**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**
-- [ ] Code có dùng `GroupShuffleSplit` hoặc lọc `drop_duplicates(subset=["text"])` trước khi chia tập thay vì `train_test_split` thô trên CSV có câu lặp không?
-- [ ] `TfidfVectorizer` và bộ phân loại có nằm chung trong `Pipeline` thay vì fit rời bên ngoài không?
-- [ ] Bảng đánh giá có báo cáo `Macro-F1` và `Confusion Matrix` thay vì chỉ in mỗi `Accuracy` không?
-- [ ] Có đoạn kiểm tra các câu dự đoán sai thực tế (`Gold != Pred`) và trọng số `coef_` để giải thích mô hình không?
+Trong 28 câu có 16 câu khen, nên luôn đoán "khen" đã được 16/28. Logistic Regression và LinearSVC không hơn mốc đó; MultinomialNB hơn 3 câu. Đó là những con số trung thực, khác hẳn 100%.
 
-<!-- tier:deep -->
+## Mô hình học được gì
 
-## Kiến thức chuyên sâu (Tùy chọn)
+Logistic Regression cho mỗi đặc trưng một hệ số: âm kéo về chê, dương kéo về khen. Học trên cả 28 câu rồi xem các hệ số lớn nhất:
 
-### Khi nào nâng cấp từ LinearSVC/LogisticRegression lên PhoBERT hoặc LLM
+```figure
+/images/fig/nlp/nlp-lr-weights.png | Sáu đặc trưng kéo mạnh nhất về mỗi nhãn
+caption: loi, bi, cham đúng là từ chê. Nhưng ho (từ đồng hồ và hỗ trợ), chan (chắc chắn, êm chân) và dung hai (ba câu chê cùng mẫu dùng hai ngày) chỉ là dấu vết của 28 câu này. Tính bằng hàm top_weights của ví dụ.
+```
 
-Phân tích lỗi ở trên giải thích chính xác hai ngưỡng chuyển giao kiến trúc:
-1. **Bài toán cấu trúc tương phản (Contrast / Concession)**: câu `"Giao hang nhanh nhung san pham ben trong bi loi nang"` chứa cả tín hiệu tốt và xấu. Mô hình tuyến tính cộng điểm độc lập $\sum w_i x_i$ không hiểu liên từ `"nhưng"` làm vế sau mang trọng số quyết định cao hơn vế trước; trong khi cơ chế Self-Attention đa tầng của Transformer có thể chú ý trực tiếp vào tương tác giữa `"nhưng"` và `"lỗi nặng"`.
-2. **Chiến lược Hybrid Cascade (Rẻ + Chính xác)**: trong thực tế vận hành khối lượng lớn, giữ `TF-IDF + LogisticRegression` ở tầng 1 (~7 ms CPU) để tự động phân loại các ca có độ tự tin cao (ví dụ xác suất $> 0.85$ hoặc $< 0.15$), và chỉ chuyển vùng phân vân `0.15..0.85` sang mô hình Transformer/LLM ở tầng 2 giúp tiết kiệm phần lớn chi phí GPU/API.
+Đọc hệ số là cách nhanh nhất để biết mô hình học ý nghĩa hay học thuộc mẫu câu của tập dữ liệu.
 
-## Tài liệu chính thức và tham khảo
+## Tính tay điểm của một câu
 
-- `slp3`: Daniel Jurafsky & James H. Martin, *Speech and Language Processing* (3rd ed.), Chapter 4 (Naive Bayes, Sentiment) & Chapter 5 (Logistic Regression for Text Classification).
-- `sklearn`: Tài liệu scikit-learn về `Pipeline`, `GroupShuffleSplit`, `LinearSVC`, `LogisticRegression` và Working With Text Data.
+Điểm của câu là tổng giá trị TF-IDF nhân hệ số, cộng hệ số chặn $b$:
+
+$$
+s = b + \sum_t x_t w_t
+$$
+
+$$
+p(y = 1) = \sigma(s) = \frac{1}{1 + e^{-s}}
+$$
+
+Câu tự viết "giao hang nhanh nhung san pham ben trong bi loi nang", nhãn đúng là chê:
+
+```output
+loi    0.298 x -0.441 = -0.131
+bi     0.322 x -0.405 = -0.130
+trong  0.322 x  0.288 =  0.093
+ben    0.396 x  0.143 =  0.057
+7 đặc trưng còn lại: 0.140
+Tổng 0.028, cộng b 0.208: 0.235
+Xác suất khen: 0.559
+Không có trong từ điển: nhung, nang
+```
+
+"loi" và "bi" kéo về chê được $-0{,}261$. Nhưng "trong" kéo về khen chỉ vì các câu khen "am thanh trong tre", "giao hang trong ngay"; cộng "ben", "giao hang", "nhanh" và $b$, điểm thành 0,235, đoán là khen. "nhung" (nhưng) không có trong 28 câu nên đóng góp 0: mô hình không biết vế sau "nhưng" mới là ý chính.
+
+## Khi nào dùng: TF-IDF hay mô hình pretrained
+
+- TF-IDF với mô hình tuyến tính: làm đầu tiên. Chạy nhanh trên CPU, hệ số đọc được, đủ tốt khi từ khóa quyết định nhãn và có nhiều câu có nhãn.
+- Mô hình pretrained như PhoBERT hay XLM-R, tinh chỉnh trên dữ liệu của mình: khi nghĩa phụ thuộc cấu trúc câu ("nhanh nhưng lỗi"), từ đồng nghĩa, hay câu dạng chưa có trong tập học. Mô hình đã học từ rất nhiều văn bản trước đó. Bài này không chạy mô hình pretrained; xem bài [BERT và Transformer cho NLP ứng dụng](/#/lesson/nlp-10).
+- Với cả hai: chia theo câu khác nhau, báo cáo trên nhiều cách chia hoặc leave-one-out khi dữ liệu ít, và giữ một bộ câu tự viết khó để thử.
+
+## Tự kiểm tra
+
+**1.** Hai mô hình chênh nhau đúng một câu trên tập 7 câu kiểm tra. Độ chính xác chênh bao nhiêu, và có nên chọn mô hình hơn?
+
+> [!solution] Lời giải
+> $1/7 \approx 14{,}3$ điểm phần trăm. Con số trông lớn, nhưng chỉ là một câu; đổi cách chia là thứ tự có thể đảo. Cần thêm dữ liệu hoặc đánh giá trên nhiều cách chia.
+
+**2.** Bỏ hệ số chặn $b$, câu ở mục tính tay được đoán là gì?
+
+> [!solution] Lời giải
+> Vẫn là khen, vì tổng các đặc trưng là 0,028, vẫn dương. $b$ chỉ làm điểm dương thêm; các đặc trưng như "trong", "ben", "giao hang", "nhanh" đã đủ thắng "bi" và "loi".
+
+**3.** Tám câu tự viết, mô hình học trên 28 câu đoán đúng 6. Hai câu sai đều có "nhung". Muốn mô hình tuyến tính đoán đúng, tập học cần có gì?
+
+> [!solution] Lời giải
+> Những câu có "nhưng" mà vế sau quyết định nhãn, đủ nhiều để các bigram như "nhung san" hay "nhung mac" có hệ số. Một mô hình pretrained thì đã gặp "nhưng" trong rất nhiều văn bản trước khi tinh chỉnh.
+>
+> ```output
+> Đúng 6/8
+> Ma trận nhầm lẫn: [[2, 2], [0, 4]]
+> ```
+
+## Thực hành với code
+
+Ví dụ: `examples/nlp/nlp-03.py`. Vectorizer nằm trong `Pipeline`, nên khi chia hay chạy leave-one-out nó chỉ học trên phần được fit:
+
+```snippet
+sklearn_pipelines
+```
+
+Chia ngẫu nhiên trên dòng trùng lặp, và đánh giá trên câu khác nhau:
+
+```snippet
+split_audit
+```
+
+```output
+Câu có ở cả hai tập (seed 42): 24/28
+50 lần chia: độ chính xác thấp nhất 1.000
+```
+
+Đọc hệ số và tách điểm của một câu:
+
+```snippet
+read_weights
+```
+
+```snippet
+challenge_audit
+```
+
+```snippet
+main_run
+```
+
+> [!deep] Đào sâu: 19/28 và 16/28 có khác nhau thật không
+> Tỷ lệ đúng trên $n$ câu dao động cỡ $\sqrt{p(1 - p)/n}$. Với $p \approx 0{,}6$ và $n = 28$, con số đó là $\sqrt{0{,}24/28} \approx 0{,}093$, tức khoảng 9 điểm phần trăm. MultinomialNB hơn Logistic Regression 3 câu, khoảng 11 điểm, chỉ hơn một độ lệch như vậy một chút: chưa đủ để nói mô hình nào tốt hơn.
+>
+> Hai mô hình được chấm trên cùng 28 câu, nên cách so đúng hơn là chỉ nhìn những câu hai mô hình đoán khác nhau (kiểm định McNemar). Dù cách nào, 28 câu là quá ít để chọn mô hình; việc cần làm trước là thu thêm dữ liệu.
+
+> [!sources]
+> - scikit-learn User Guide: `Pipeline`, `TfidfVectorizer`, `LogisticRegression`, `MultinomialNB`, `LinearSVC`, `LeaveOneOut`, `GroupShuffleSplit`.
+> - Daniel Jurafsky, James H. Martin, Speech and Language Processing, bản nháp 3, các chương về Naive Bayes và hồi quy logistic cho phân loại văn bản.
