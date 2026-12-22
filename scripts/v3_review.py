@@ -42,7 +42,7 @@ def main_syllables(body: str) -> int:
 def visuals(body: str) -> dict[str, int]:
     return {
         "fig": len(re.findall(r"^```figure", body, re.M)) + len(re.findall(r"!\[", body)),
-        "sim": len(re.findall(r"^```sim", body, re.M)),
+        "sim": len(re.findall(r"^```(sim|playground)", body, re.M)),
         "diag": len(re.findall(r"^```(sequence|pipeline|stack|matrix)", body, re.M)),
         "check": len(re.findall(r"\[!solution\]", body)),
     }

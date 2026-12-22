@@ -8,6 +8,7 @@ import { assetPath } from '../../lib/contentLoader';
 import { stripVietnameseAccents } from '../../lib/text';
 import { CodeBlock } from '../../components/code/CodeBlock';
 import { SimBlock } from '../../sims/SimBlock';
+import { PlaygroundHost } from '../../visualizations/PlaygroundHost';
 import { DiagramBlock } from './Diagrams';
 import { FigureBlock } from './FigureBlock';
 import { MatrixBlock } from './MatrixBlock';
@@ -220,9 +221,15 @@ const SnippetBlock: React.FC<{ snippetKey: string }> = ({ snippetKey }) => {
       language="python"
       title={`${example.fileName} · ${snippet.title}`}
       className="my-5"
+      // Long snippets open on their first lines so the lesson stays short on phones. The
+      // image-processing course keeps the full listings the owner accepted.
+      collapseAfterLines={example.course === 'image-processing' ? undefined : SNIPPET_PREVIEW_LINES}
     />
   );
 };
+
+/** Lines a snippet shows before "Xem toàn bộ N dòng" outside the image-processing course. */
+export const SNIPPET_PREVIEW_LINES = 14;
 
 /** One block per line, so a long line wraps on phones with a hanging indent instead of scrolling sideways. */
 /**
@@ -292,6 +299,12 @@ function renderMarkdownPre(children: React.ReactNode, className = 'my-4') {
     const language = match ? match[1].toLowerCase() : 'text';
     const rawCode = extractText(children.props.children).replace(/\n$/, '');
     if (language === 'sim') return <SimBlock spec={rawCode.trim()} />;
+    if (language === 'playground')
+      return (
+        <div className="wide sim-legacy">
+          <PlaygroundHost playgroundId={rawCode.trim()} />
+        </div>
+      );
     if (language === 'snippet') return <SnippetBlock snippetKey={rawCode.trim()} />;
     if (language === 'output') return <OutputBlock text={rawCode} />;
     if (language === 'figure') return <FigureBlock source={rawCode} />;

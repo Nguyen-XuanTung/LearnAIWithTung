@@ -228,8 +228,25 @@ describe('QuizPanel, ExercisePanel, single-flow LessonReader, and Applied AI Hub
     const quiz = container.querySelector<HTMLDetailsElement>('details#quiz-section');
     expect(quiz).not.toBeNull();
     expect(quiz!.open).toBe(false);
+    // Long snippets open on their first lines.
+    expect(screen.getAllByRole('button', { name: /Xem toàn bộ \d+ dòng/ }).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /Đánh dấu đã học/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Bài sau/i })).toBeInTheDocument();
+  });
+
+  it('keeps the accepted XLA layout: quiz open in the page, snippets in full', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const { container } = render(
+      <MemoryRouter initialEntries={['/lesson/xla-07']}>
+        <Routes>
+          <Route path="/lesson/:lessonId" element={<LessonReaderPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByRole('heading', { level: 1 });
+    await waitFor(() => expect(container.querySelector('#quiz-section')).not.toBeNull());
+    expect(container.querySelector('#quiz-section')!.tagName).toBe('SECTION');
+    expect(screen.queryAllByRole('button', { name: /Xem toàn bộ \d+ dòng/ })).toHaveLength(0);
   });
 
   it('smoke renders all 5 Applied AI Hub pages cleanly', async () => {

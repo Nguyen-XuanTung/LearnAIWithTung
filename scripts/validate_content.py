@@ -279,6 +279,9 @@ def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path, known_ids: set[s
         elif lang == "sim":
             if not re.fullmatch(r"[a-z0-9-]+(\s+[a-z0-9=._-]+)*", content.strip()):
                 errors.append(f"{lid}: malformed ```sim block {content.strip()!r}")
+        elif lang == "playground":
+            if content.strip() not in playground_ids():
+                errors.append(f"{lid}: ```playground '{content.strip()}' not in src/visualizations/PlaygroundSwitch.tsx")
         elif lang == "figure":
             paths = [ln.split("|")[0].strip() for ln in content.splitlines() if ln.strip().startswith("/images/")]
             if not paths:
@@ -295,6 +298,18 @@ def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path, known_ids: set[s
         if not (ROOT / "public" / src.lstrip("/")).exists():
             errors.append(f"{lid}: image not found public/{src.lstrip('/')}")
     return errors
+
+
+_PLAYGROUND_IDS: set[str] | None = None
+
+
+def playground_ids() -> set[str]:
+    """Ids the old interactive labs answer to, read from PlaygroundSwitch.tsx (case 'id':)."""
+    global _PLAYGROUND_IDS
+    if _PLAYGROUND_IDS is None:
+        src = (ROOT / "src" / "visualizations" / "PlaygroundSwitch.tsx").read_text(encoding="utf-8")
+        _PLAYGROUND_IDS = set(re.findall(r"case '([a-z0-9-]+)':", src))
+    return _PLAYGROUND_IDS
 
 
 def validate_lesson(

@@ -69,7 +69,7 @@ const PLAYGROUND_GUIDES: Record<string, { title: string; observe: string }> = {
   },
   'mlp-forward-pass': {
     title: 'Lan truyền xuôi qua mạng MLP 2 tầng',
-    observe: 'Thay đổi trọng số và đầu vào để theo dõi cách tầng ẩn biến đổi phi tuyến giúp tách bài toán XOR.',
+    observe: 'Kéo x1, x2 và xem z, ReLU và sigmoid đổi theo. Khi z của một nơ-ron ẩn âm, ReLU đưa nó về 0.',
   },
   'activation-explorer': {
     title: 'So sánh hàm kích hoạt và đạo hàm',

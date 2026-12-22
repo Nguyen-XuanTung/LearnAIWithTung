@@ -116,8 +116,11 @@ def example(course: str, lesson: str) -> dict:
 
 
 def pct(v: float, digits: int = 1) -> str:
-    """Comma decimal for labels inside figures: 0.9333 -> 93,3%."""
-    return f"{v * 100:.{digits}f}".replace(".", ",") + "%"
+    """Comma decimal for labels inside figures: 0.9333 -> 93,3%, 1.0 -> 100%."""
+    text = f"{v * 100:.{digits}f}"
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text.replace(".", ",") + "%"
 
 
 def write_manifest(groups: list[str]) -> None:

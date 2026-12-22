@@ -17,7 +17,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Unsupervised | 5 | 0 | 0 | 5 |
 | Time Series & FinML | 4 | 0 | 0 | 4 |
 | Xử lý ảnh | 52 | 0 | 52 | 0 |
-| Deep Learning | 20 | 0 | 0 | 20 |
+| Deep Learning | 20 | 1 | 0 | 19 |
 | Computer Vision | 17 | 0 | 0 | 17 |
 | NLP | 12 | 0 | 0 | 12 |
 | GenAI & LLM | 6 | 0 | 0 | 6 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 1 | 52 | 178 |
+| Tổng | 231 | 2 | 52 | 177 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -74,7 +74,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | ml-16 | Ridge và Lasso phạt trọng số lớn; Lasso đưa bớt hệ số về 0 | classic, 1679 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Đường hệ số theo alpha của Ridge và Lasso trên cùng dữ liệu |  | Chưa sửa |  |
 | ml-05 | Đa thức bậc cao khớp nhiễu; bias và variance | classic, 1533 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ba đường khớp bậc 1, 3, 15 trên cùng điểm; lỗi train và test theo bậc |  | Chưa sửa |  |
 | ml-06 | Logistic regression cho xác suất qua sigmoid; ngưỡng biến xác suất thành nhãn | classic, 1607 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Đường sigmoid với các điểm dữ liệu; ranh giới quyết định trên mặt phẳng |  | Chưa sửa |  |
-| ml-07 | KNN đoán nhãn bằng phiếu bầu của K điểm gần nhất; nhạy với K và thang đo | lecture, 699 âm tiết đọc chính (4 phút), hình 4, mô phỏng 2, sơ đồ 0, tự kiểm tra 3 (trước: lecture, 1678 âm tiết, hình 0, mô phỏng 3, sơ đồ 0, tự kiểm tra 4) | knn-vote, knn-regions-k1/k15, knn-scale-buoi/phut, knn-wine (scripts/figlib/ml.py); sim knn-explorer, knn-regions | Nhìn hình đầu: ba đường nối, hai ô vuông một chấm tròn, nên Trượt | Đã sửa. Trước: bảng khoảng cách sáu dòng và ba khối lý thuyết dài trước hình đầu tiên; không có hình tĩnh. Đã làm: hình bỏ phiếu ngay sau tình huống; cặp hình K = 1 và K = 15 với độ chính xác đo được; cặp hình đổi buổi sang phút; hình chuẩn hóa trên tập rượu vang lấy số từ file ví dụ; học lười, hồi quy và lời nguyền số chiều chuyển vào Đào sâu; 7 câu trắc nghiệm giữ nguyên ID, gập lại | Số đo vùng quyết định dựa trên dữ liệu mô phỏng 60 điểm, đã ghi rõ trong chú thích |
+| ml-07 | KNN đoán nhãn bằng phiếu bầu của K điểm gần nhất; nhạy với K và thang đo | lecture, 701 âm tiết đọc chính (4 phút), hình 4, mô phỏng 2, sơ đồ 0, tự kiểm tra 3 (trước: lecture, 1678 âm tiết, hình 0, mô phỏng 3, sơ đồ 0, tự kiểm tra 4) | knn-vote, knn-regions-k1/k15, knn-scale-buoi/phut, knn-wine (scripts/figlib/ml.py); sim knn-explorer, knn-regions | Nhìn hình đầu: ba đường nối, hai ô vuông một chấm tròn, nên Trượt | Đã sửa. Trước: bảng khoảng cách sáu dòng và ba khối lý thuyết dài trước hình đầu tiên; không có hình tĩnh. Đã làm: hình bỏ phiếu ngay sau tình huống; cặp hình K = 1 và K = 15 với độ chính xác đo được; cặp hình đổi buổi sang phút; hình chuẩn hóa trên tập rượu vang lấy số từ file ví dụ; học lười, hồi quy và lời nguyền số chiều chuyển vào Đào sâu; 7 câu trắc nghiệm giữ nguyên ID, gập lại | Số đo vùng quyết định dựa trên dữ liệu mô phỏng 60 điểm, đã ghi rõ trong chú thích |
 | ml-08 | Naive Bayes nhân xác suất từng đặc trưng theo giả định độc lập | classic, 1641 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bảng đếm từ trong thư rác và thư thường; phép nhân xác suất cho một email |  | Chưa sửa |  |
 | ml-10 | Cây quyết định chia dữ liệu bằng các câu hỏi có hoặc không | classic, 1593 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Mặt phẳng bị cắt thành hình chữ nhật; cây tương ứng và đường đi của một mẫu |  | Chưa sửa |  |
 | ml-11 | Random forest lấy phiếu của nhiều cây học trên mẫu khác nhau | classic, 1725 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Vùng quyết định của một cây so với rừng 100 cây trên cùng dữ liệu |  | Chưa sửa |  |
@@ -184,7 +184,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 |---|---|---|---|---|---|---|
 | dl-01 | Khi nào cần deep learning: dữ liệu ảnh, chữ, âm thanh và nhiều mẫu | classic, 1371 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Biểu đồ dữ liệu bảng so với ảnh; điểm theo lượng dữ liệu của hai cách |  | Chưa sửa |  |
 | dl-08 | Tensor, Dataset, DataLoader và nn.Module là bốn mảnh của mọi code PyTorch | classic, 1392 âm tiết đọc chính (6 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ dữ liệu đi từ Dataset qua DataLoader thành batch vào model; shape từng bước |  | Chưa sửa |  |
-| dl-03 | Một neuron nhân trọng số, cộng bias, qua hàm kích hoạt; MLP xếp nhiều lớp | classic, 1299 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Neuron với số cụ thể; mạng 2-2-1 với giá trị truyền qua từng nút |  | Chưa sửa |  |
+| dl-03 | Một neuron nhân trọng số, cộng bias, qua hàm kích hoạt; MLP xếp nhiều lớp | lecture, 599 âm tiết đọc chính (3 phút), hình 2, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1299 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | mlp-circles-linear/relu, mlp-221 (scripts/figlib/dl.py); playground mlp-forward-pass | Nhìn hình đầu: đường thẳng 42,5% so với vòng khép kín 100% | Đã sửa. Trước: bài classic dài: bối cảnh dữ liệu bảo hiểm, lý thuyết shape, workflow, AI coding practice trước khi có hình; số liệu trong khối text không được kiểm. Đã làm: hình hai vòng tròn không và có ReLU (huấn luyện lại đúng như file ví dụ, script so độ chính xác với stdout); mạng 2-2-1 mang đủ số của một lần lan truyền xuôi; tính tay ba nơ-ron; công thức gộp hai tầng tuyến tính; playground cũ nhúng tại chỗ; quiz 4 câu giữ ID, gập lại | Số RMSE trên dữ liệu bảo hiểm chỉ nêu trong Đào sâu vì huấn luyện bằng số thực có thể lệch nhẹ giữa các máy |
 | dl-04 | Hàm kích hoạt bẻ cong đầu ra; không có nó mạng nhiều lớp vẫn chỉ là đường thẳng | classic, 1251 âm tiết đọc chính (6 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Đồ thị ReLU, sigmoid, tanh, GELU; ranh giới của mạng có và không có kích hoạt |  | Chưa sửa |  |
 | dl-05 | Hàm mất mát đo sai số; MSE cho hồi quy, cross-entropy cho phân loại | classic, 1110 âm tiết đọc chính (6 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Đường MSE và cross-entropy theo dự đoán; ví dụ tính tay |  | Chưa sửa |  |
 | dl-07 | Lan truyền ngược tính gradient qua quy tắc chuỗi; autograd làm tự động | lecture, 1420 âm tiết đọc chính (9 phút), hình 0, mô phỏng 1, sơ đồ 0, tự kiểm tra 4 | Đồ thị tính toán có số; bảng gradient từng nút |  | Chưa sửa |  |
