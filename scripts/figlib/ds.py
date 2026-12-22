@@ -677,3 +677,82 @@ def la_map_fig() -> None:
     save(fig, G, "la-map", eigvals=[round(float(x), 4) for x in vals],
          eigvecs=[[round(float(x), 4) for x in col] for col in vecs.T], det_A=round(float(np.linalg.det(A)), 6),
          area_ratio=round(area_ratio, 6), rank_B=int(np.linalg.matrix_rank(B)))
+
+
+# ---------------------------------------------------------------- fnd-05 derivative, chain rule, gradient
+
+def _comma_ticks(ax) -> None:
+    """Comma decimals and a real minus sign on both axes' tick labels."""
+    from matplotlib.ticker import FuncFormatter
+    fmt = FuncFormatter(lambda v, _: (f"{v:g}").replace(".", ",").replace("-", "−"))
+    ax.xaxis.set_major_formatter(fmt)
+    ax.yaxis.set_major_formatter(fmt)
+
+
+def _fnd05() -> dict:
+    ns = example("data-science", "fnd-05")
+    out = recorded_stdout("data-science", "fnd-05")
+    r = ns["single_sample_backward"](x=2.0, y=5.0, w=1.5, b=1.0)
+    assert f"grad_w = {r['grad_w']:.2f}, grad_b = {r['grad_b']:.2f}" in out
+    X, y, w = np.array([[1.0, 2.0], [2.0, 0.0]]), np.array([5.0, 3.0]), np.array([1.0, 1.0])
+    loss, gw, gb = ns["mse_loss_and_grad"](X, y, w, 0.0)
+    assert f"Loss = {loss:.4f}" in out and f"grad_w giải tích: {np.round(gw, 6).tolist()}" in out
+    return {"ns": ns, "X": X, "y": y, "w": w, "loss": loss, "gw": gw}
+
+
+@figure(G)
+def cal_slope_fig() -> None:
+    """Loss of one sample as a function of w (b fixed at 1): tangent at w = 1.5 and the step to w = 1.7."""
+    d = _fnd05()
+    f = d["ns"]["single_sample_backward"]
+    ws = np.linspace(0.6, 2.9, 300)
+    L = np.array([f(x=2.0, y=5.0, w=float(w), b=1.0)["loss"] for w in ws])
+    r0 = f(x=2.0, y=5.0, w=1.5, b=1.0)
+    w1 = 1.5 - 0.1 * r0["grad_w"]
+    r1 = f(x=2.0, y=5.0, w=w1, b=1.0)
+    fig, ax = new(3.8, 2.8)
+    ax.plot(ws, L, color=BLUE, lw=1.8)
+    tw = np.linspace(1.05, 1.95, 2)
+    ax.plot(tw, r0["loss"] + r0["grad_w"] * (tw - 1.5), color=ORANGE, lw=1.4, ls="--")
+    ax.plot([1.5], [r0["loss"]], "o", color=ORANGE, ms=6, zorder=3)
+    ax.plot([w1], [r1["loss"]], "s", color=ORANGE, ms=6, zorder=3)
+    ax.annotate("", xy=(w1, r1["loss"] + 0.12), xytext=(1.5, r0["loss"] + 0.12),
+                arrowprops={"arrowstyle": "-|>", "color": INK, "lw": 1})
+    ax.text(1.53, r0["loss"] + 0.2, "bước 0,1 × 2", fontsize=10)
+    ax.text(0.95, 1.35, "độ dốc −2", fontsize=10.5, color=ORANGE)
+    ax.plot([2.0], [0.0], "o", color=BLUE, ms=5)
+    ax.text(2.06, 0.08, "độ dốc 0", fontsize=10.5, color=BLUE)
+    ax.set_xlabel("w", fontsize=11)
+    ax.set_ylabel("mất mát L", fontsize=11)
+    ax.set_ylim(-0.1, 2.6)
+    ax.tick_params(labelsize=10.5)
+    _comma_ticks(ax)
+    save(fig, G, "cal-slope", loss_at_15=r0["loss"], grad_w=r0["grad_w"], w_after=round(w1, 4), loss_after=round(r1["loss"], 4),
+         minimum_w=2.0)
+
+
+@figure(G)
+def cal_grad_fig() -> None:
+    """Contours of the two-sample batch loss over (w1, w2) with the gradient step at (1, 1)."""
+    d = _fnd05()
+    f, X, y = d["ns"]["mse_loss_and_grad"], d["X"], d["y"]
+    g1, g2 = np.meshgrid(np.linspace(0.2, 2.4, 241), np.linspace(0.2, 2.4, 241))
+    Z = np.array([[f(X, y, np.array([a, b]), 0.0)[0] for a, b in zip(ra, rb)] for ra, rb in zip(g1, g2)])
+    w_min = np.linalg.solve(X, y)
+    assert abs(f(X, y, w_min, 0.0)[0]) < 1e-20
+    fig, ax = new(3.4, 3.4)
+    ax.contour(g1, g2, Z, levels=[0.1, 0.4, 0.8, 1.25, 2, 3, 4.5], colors=[MUTED], linewidths=0.8)
+    w, gw = d["w"], d["gw"]
+    step = -0.25 * gw
+    ax.annotate("", xy=w + step, xytext=w, arrowprops={"arrowstyle": "-|>", "color": ORANGE, "lw": 2, "mutation_scale": 14})
+    ax.plot(*w, "s", color=ORANGE, ms=6)
+    ax.plot(*w_min, "o", color=BLUE, ms=7)
+    ax.text(w[0] + 0.05, w[1] - 0.17, "(1; 1)", fontsize=10.5, color=ORANGE)
+    ax.text(w_min[0] + 0.06, w_min[1] + 0.06, "cực tiểu", fontsize=10.5, color=BLUE)
+    ax.set_xlabel("$w_1$", fontsize=11)
+    ax.set_ylabel("$w_2$", fontsize=11)
+    ax.set_aspect("equal")
+    ax.tick_params(labelsize=10.5)
+    _comma_ticks(ax)
+    save(fig, G, "cal-grad", loss=d["loss"], grad=[float(v) for v in gw], minimum=[round(float(v), 4) for v in w_min],
+         arrow=[float(v) for v in step])
