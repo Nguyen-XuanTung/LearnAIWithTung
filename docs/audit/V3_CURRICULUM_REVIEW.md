@@ -22,13 +22,13 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | NLP | 12 | 12 | 0 | 0 |
 | GenAI & LLM | 6 | 6 | 0 | 0 |
 | LLM | 15 | 15 | 0 | 0 |
-| Ứng dụng LLM | 15 | 5 | 0 | 10 |
+| Ứng dụng LLM | 15 | 6 | 0 | 9 |
 | AI Agent | 11 | 0 | 0 | 11 |
 | Agent Harness | 21 | 1 | 0 | 20 |
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 127 | 52 | 52 |
+| Tổng | 231 | 128 | 52 | 51 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -282,7 +282,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | app-03 | Prompt tốt: bối cảnh, nhiệm vụ, ví dụ, định dạng | lecture, 633 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 (trước: lecture, 530 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | sơ đồ pipeline vòng sửa prompt; bảng hai chiều so hai bản | Bảng: 2 email bị hỏng nằm khuất sau tổng 18 so với 17 | Đã sửa. Trước: bài có cặp prompt trước và sau, sáu thói quen, nhưng không có sơ đồ hay phép tính nào; ý "một chữ thay đổi có thể làm tốt lên chỗ này, tệ đi chỗ khác" chỉ nằm trong một ghi chú. Đã làm: thêm mục sửa prompt là một vòng lặp với sơ đồ pipeline, phép tính tay so từng email bằng bảng hai bản (15, 2, 3, 0: tổng tăng 1 nhưng hỏng 2 email, số giả định ghi rõ); câu tự kiểm tra 3 khi bản 2 hỏng 4 email | Số email trong bảng là giả định để tính; bài không chạy mô hình nào |
 | app-04 | Structured output trả JSON theo schema; schema đúng chưa chắc nội dung đúng | lecture, 562 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 2, tự kiểm tra 3 (trước: lecture, 418 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | sơ đồ pipeline vòng kiểm tra; sơ đồ stack ba tầng kiểm tra | Stack: schema kiểm hình dạng, code kiểm giá trị, bộ có đáp án đo tỉ lệ đúng | Đã sửa. Trước: bài có schema mẫu đọc từng dòng, ba cách lấy JSON và ý đúng khuôn chưa chắc đúng nội dung, nhưng không có sơ đồ hay phép tính nào. Đã làm: thêm mục tính tay vòng kiểm tra rồi gọi lại với sơ đồ pipeline (300 email, 5% sai khuôn giả định, gọi lại sửa 4 trên 5: 15 sai, còn 3 chuyển người, 315 lời gọi); sơ đồ stack ba tầng schema, kiểm tra bằng code, bộ email có đáp án; câu tự kiểm tra 3 với 20% sai khuôn (60, 12, 360) | Tỉ lệ sai khuôn và tỉ lệ sửa được là giả định để tính, bài ghi rõ; không chạy mô hình nào |
 | app-05 | Mô hình đề xuất gọi công cụ, chương trình mới thực thi | lecture, 874 âm tiết đọc chính (4 phút), hình 0, mô phỏng 1, sơ đồ 2, tự kiểm tra 4 (trước: lecture, 836 âm tiết, hình 0, mô phỏng 1, sơ đồ 1, tự kiểm tra 3) | sequence get_schedule, sequence notes.txt; sim tool-call | Sơ đồ thứ hai: lỗi đi ngược về mô hình như một kết quả, mô hình hỏi lại người dùng | Đã sửa. Trước: đã có sơ đồ tuần tự và mô phỏng; thiếu luồng lỗi đọc file mà đề cương V3 nêu. Đã làm: thêm sơ đồ tuần tự read_file("notes.txt") trả File not found và câu tự kiểm tra về cách báo lỗi, nêu trường is_error của API Anthropic | Tên trường JSON theo API của Anthropic, hãng khác đặt tên khác (đã nói trong bài) |
-| app-06 | Chọn và sắp xếp những gì đưa vào context | lecture, 544 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Thanh context trước và sau khi chọn lọc |  | Chưa sửa |  |
+| app-06 | Chọn và sắp xếp những gì đưa vào context | lecture, 719 âm tiết đọc chính (4 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: lecture, 544 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | hình hai đường token theo lượt | Hình: đường gửi lại toàn bộ tăng đều, đường ngân sách nằm ngang từ lượt 5 | Đã sửa. Trước: bài có bảng ba cột các thành phần một lần gọi (chật trên điện thoại), bốn nguyên tắc và bảng ngân sách 5.700 token, nhưng câu chi phí không còn tăng theo lượt chưa có hình hay phép tính. Đã làm: thêm hình token đầu vào mỗi lượt trong 20 lượt, gửi lại toàn bộ so với có ngân sách, tính từ chính bảng ngân sách của bài với giả định 400 token mỗi lượt cũ (11.800 so với 5.700 ở lượt 20; 160.000 so với 110.400 cả 20 lượt), nhóm hình mới budget-tokens trong figlib/app.py; phép tính tay và lượt 5 là lúc ngân sách có tác dụng; bảng ba cột thành danh sách theo mức thay đổi; câu tự kiểm tra 3 với 600 token mỗi lượt | Độ dài mỗi lượt là giả định; bài không đo chất lượng câu trả lời khi cắt lịch sử |
 | app-07 | Tìm kiếm vector: nhúng truy vấn, tìm đoạn gần nhất | lecture, 458 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 2 | Truy vấn và các đoạn xếp theo cosine; ví dụ đoạn bị bỏ sót |  | Chưa sửa |  |
 | app-08 | RAG tìm tài liệu trước rồi đưa vào context | lecture, 636 âm tiết đọc chính (3 phút), hình 0, mô phỏng 1, sơ đồ 1, tự kiểm tra 2 | Sơ đồ RAG; ví dụ tìm sai đoạn dẫn tới trả lời sai |  | Chưa sửa |  |
 | app-09 | MCP chuẩn hóa cách nối công cụ; không tự cấp mọi quyền | lecture, 524 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 2 | Sơ đồ host, client, server |  | Chưa sửa |  |

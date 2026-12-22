@@ -8,14 +8,12 @@ Prompt engineering lo câu chữ của hướng dẫn. Nhưng trong một ứng 
 
 ## Một lần gọi của chatbot học vụ
 
-| Thành phần | Nguồn | Khi nào thay đổi |
-|---|---|---|
-| Hướng dẫn hệ thống | người làm ứng dụng viết | hiếm khi |
-| Mô tả công cụ | code khai báo | hiếm khi |
-| Thông tin sinh viên: khoa, năm học | hệ thống đăng nhập | mỗi người dùng |
-| Đoạn quy chế liên quan | tìm kiếm, xem [RAG](/#/lesson/app-08) | mỗi câu hỏi |
-| Lịch sử hội thoại | các lượt trước | mỗi lượt |
-| Câu hỏi hiện tại | người dùng | mỗi lượt |
+Xếp theo mức thay đổi, từ ổn định nhất:
+
+- **Hiếm khi đổi.** Hướng dẫn hệ thống do người làm ứng dụng viết, mô tả công cụ do code khai báo.
+- **Đổi theo người dùng.** Thông tin sinh viên như khoa, năm học, lấy từ hệ thống đăng nhập.
+- **Đổi theo câu hỏi.** Đoạn quy chế liên quan, lấy bằng tìm kiếm, xem [RAG](/#/lesson/app-08).
+- **Đổi mỗi lượt.** Lịch sử hội thoại và câu hỏi hiện tại.
 
 Mỗi thành phần là một quyết định: đưa vào bao nhiêu, cắt chỗ nào, đặt ở đâu.
 
@@ -43,6 +41,15 @@ Cửa sổ dư dả không có nghĩa là nên dùng hết. Một cách làm: đ
 
 Tổng khoảng 5.700 token mỗi lần gọi, bất kể cuộc trò chuyện dài bao nhiêu. So với gửi lại toàn bộ lịch sử như bài [Gọi mô hình qua API](/#/lesson/app-01), chi phí không còn tăng dần theo số lượt.
 
+![Hai đường token đầu vào theo lượt: gửi lại toàn bộ tăng đều tới 11.800 ở lượt 20, có ngân sách dừng ở 5.700 từ lượt 5](/images/fig/app/budget-tokens.png "Token đầu vào mỗi lượt theo bảng ngân sách trên, giả định mỗi lượt cũ dài 400 token. Hai đường trùng nhau tới lượt 4.")
+
+Tính tay với giả định mỗi lượt cũ, gồm câu hỏi và trả lời, dài 400 token. Các phần cố định cộng lại $1.500 + 100 + 2.500 + 100 = 4.200$ token. Ở lượt 20 có 19 lượt cũ:
+
+- Gửi lại toàn bộ: $4.200 + 19 \times 400 = 11.800$ token.
+- Có ngân sách: lịch sử bị chặn ở 1.500, còn $4.200 + 1.500 = 5.700$ token.
+
+Ngân sách bắt đầu có tác dụng từ lượt 5, khi 4 lượt cũ dài 1.600 token, vượt 1.500. Cộng cả 20 lượt, cách thứ nhất tốn 160.000 token, cách thứ hai 110.400.
+
 Với agent chạy nhiều bước, những kỹ thuật này phức tạp hơn: tóm tắt giữa chừng, ghi chú ra file, giao việc đọc nhiều cho agent con. Xem [Lắp prompt](/#/lesson/hns-05) và [Context và compaction](/#/lesson/hns-06).
 
 ## Tự kiểm tra
@@ -56,6 +63,11 @@ Với agent chạy nhiều bước, những kỹ thuật này phức tạp hơn:
 
 > [!solution] Lời giải
 > Hướng dẫn hệ thống giống nhau cho mọi người dùng, còn thông tin sinh viên khác nhau. Đặt phần giống nhau ở đầu thì phần đầu prompt giống hệt nhau giữa các người dùng, tận dụng được bộ nhớ đệm của nhà cung cấp.
+
+**3.** Nếu mỗi lượt cũ dài 600 token thay vì 400, ở lượt 20 mỗi cách tốn bao nhiêu token đầu vào?
+
+> [!solution] Lời giải
+> Gửi lại toàn bộ: $4.200 + 19 \times 600 = 15.600$ token. Có ngân sách vẫn là 5.700, vì lịch sử bị chặn ở 1.500. Lượt càng dài thì cách gửi lại toàn bộ càng đắt, còn ngân sách giữ chi phí mỗi lượt cố định. Đổi lại, bản tóm tắt phải giữ được những gì đã thống nhất.
 
 > [!sources]
 > - Anthropic, [Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents), 29/9/2025.
