@@ -244,6 +244,54 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'mobile-reader.png'), fullPage: false });
   });
 
+  test('home lists every course in groups, filters by aliases and pins a course', async ({ page }) => {
+    test.setTimeout(90_000);
+    const courses: Array<{ id: string; shortTitle: string }> = curriculum.courses;
+    for (const width of [1440, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/#/');
+      // Every course is one click away, on a fresh profile, without scrolling past decoration first.
+      const links = page.getByTestId('home-course');
+      await expect(links).toHaveCount(courses.length);
+      for (const c of courses) {
+        await expect(page.locator(`[data-testid="home-course"][href$="/course/${c.id}"]`)).toHaveCount(1);
+      }
+      const firstTop = await links.first().evaluate((el) => el.getBoundingClientRect().top);
+      expect(firstTop, `first course should start within the first screen at ${width}`).toBeLessThan(560);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+      expect(overflow, `horizontal overflow on home at ${width}`).toBe(false);
+    }
+
+    // Abbreviations and English names find the course; lesson titles show up too.
+    const filter = page.getByTestId('home-filter');
+    for (const [q, id] of [
+      ['XLA', 'image-processing'],
+      ['computer vision', 'computer-vision'],
+      ['harness', 'harness'],
+      ['học máy', 'ml-fundamentals'],
+    ]) {
+      await filter.fill(q);
+      await expect(page.locator(`[data-testid="home-course"][href$="/course/${id}"]`)).toHaveCount(1);
+    }
+    await filter.fill('knn');
+    await expect(page.getByRole('link', { name: /K-Nearest Neighbors/ })).toBeVisible();
+    await page.getByRole('link', { name: /trong nội dung các bài/ }).click();
+    await expect(page).toHaveURL(/#\/search\?q=knn/);
+    // The search page loads lazily: wait until it shows, with the query carried over.
+    await expect(page.getByRole('heading', { level: 1, name: 'Tìm kiếm toàn nền tảng' })).toBeVisible();
+    await expect(page.locator('main input').first()).toHaveValue('knn');
+
+    // Pinning puts the course under "Môn của bạn" and survives a reload.
+    await page.goto('/#/');
+    await expect(page.locator('#mon-cua-ban')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Ghim Agent Harness lên đầu' }).click();
+    await expect(page.locator('#mon-cua-ban')).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Bỏ ghim Agent Harness' }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Bỏ ghim Agent Harness' }).first().click();
+    await expect(page.locator('#mon-cua-ban')).toHaveCount(0);
+  });
+
   test('learning path: home, path courses, playground and lesson sims', async ({ page }) => {
     test.setTimeout(180_000);
     const errors: string[] = [];

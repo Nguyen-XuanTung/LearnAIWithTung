@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import {
   curriculum,
@@ -22,7 +22,8 @@ import type {
 type SearchScope = 'all' | 'lessons' | 'libraries' | 'code-reading' | 'debugging' | 'projects';
 
 export const SearchPage: React.FC = () => {
-  const [query, setQuery] = useState('');
+  const [params] = useSearchParams();
+  const [query, setQuery] = useState(() => params.get('q') ?? '');
   const [scope, setScope] = useState<SearchScope>('all');
   const [entries, setEntries] = useState<SearchIndexEntry[]>([]);
   const [libraries, setLibraries] = useState<LibraryEntry[]>([]);

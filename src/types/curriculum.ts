@@ -54,6 +54,18 @@ export interface CourseMeta {
   outcomes?: string[];
   /** A short note shown on the course page, e.g. the running example of the course. */
   courseNote?: string;
+  /** One plain sentence for the home page list: what you will understand. */
+  blurb?: string;
+  /** Other names people type in the home page filter: abbreviations, English names, topics. */
+  aliases?: string[];
+}
+
+/** A group of courses on the home page, in display order. Every course is in exactly one group. */
+export interface HomeGroup {
+  id: string;
+  title: string;
+  note?: string;
+  courses: CourseId[];
 }
 
 export interface CourseChapter {
@@ -121,6 +133,7 @@ export interface CurriculumManifest {
   productName: string;
   vietnameseName: string;
   tagline: string;
+  homeGroups: HomeGroup[];
   courses: CourseMeta[];
   plannedRoadmap: PlannedRoadmapItem[];
   lessons: LessonMeta[];

@@ -12,6 +12,8 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+ROUNDOFF_RE = re.compile(r"\d\.\d+[eE]-(0?[7-9]|[1-9]\d)\b")
+
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT_DIR = ROOT / "content"
 EXERCISES_DIR = ROOT / "exercises"
@@ -238,6 +240,11 @@ def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path, known_ids: set[s
             for ln in content.splitlines():
                 if ln.strip() and ln.rstrip() not in stdout_lines:
                     errors.append(f"{lid}: ```output line not found in verified stdout: {ln.strip()[:70]!r}")
+                # Digits of floating-point round-off (1e-7 and below) change with the CPU and the math
+                # library, so a quoted line like that fails on another machine: print a comparison
+                # with a justified tolerance instead (see dl-07 and xla-52).
+                if ROUNDOFF_RE.search(ln):
+                    errors.append(f"{lid}: ```output line quotes round-off digits, compare with a tolerance: {ln.strip()[:70]!r}")
         elif lang == "snippet":
             key = content.strip()
             if key not in snippet_keys:
@@ -546,6 +553,11 @@ def main() -> int:
     seen_ids: set[str] = set()
     seen_slugs: set[str] = set()
     course_ids = {c["id"] for c in courses}
+    grouped = [cid for g in curriculum.get("homeGroups", []) for cid in g["courses"]]
+    if sorted(grouped) != sorted(course_ids):
+        missing = course_ids - set(grouped)
+        extra = [cid for cid in grouped if cid not in course_ids or grouped.count(cid) > 1]
+        errors.append(f"homeGroups must list every course exactly once (missing {sorted(missing)}, unknown or repeated {sorted(set(extra))})")
     for l in lessons:
         if l["id"] in seen_ids:
             errors.append(f"Duplicate lesson ID: {l['id']}")

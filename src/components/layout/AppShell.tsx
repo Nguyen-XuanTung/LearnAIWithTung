@@ -134,7 +134,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 }`
               }
             >
-              Lộ trình
+              Môn học
             </NavLink>
             <NavLink
               to="/playground"
