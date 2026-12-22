@@ -798,3 +798,110 @@ def cv17_retrieval_fig() -> None:
     save(fig, G, "cv-embed-retrieval", query=int(qi), query_class=classes[int(y_q[qi])],
          raw_top5=[classes[int(y_g[i])] for i in r["raw_idx"][qi, :5]],
          emb_top5=[classes[int(y_g[i])] for i in r["cos_idx"][qi, :5]])
+
+
+# ---------------------------------------------------------------- cv-16
+
+_CV16: dict = {}
+
+
+def _cv16_run() -> dict:
+    if not _CV16:
+        ns = example("computer-vision", "cv-16")
+        out = recorded_stdout("cv-16")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            ns["verify_hand_worked_examples"]()
+            _CV16.update(ns["run_end_to_end_project"]())
+        for line in buf.getvalue().splitlines():
+            if line.strip():
+                assert line in out, line
+    return _CV16
+
+
+@figure(G)
+def cv16_errors_fig() -> None:
+    """One test image the model gets right and the three with the lowest foreground mIoU: picture, truth, prediction."""
+    from matplotlib.patches import Patch
+
+    from . import BLUE, GREEN, INK, ORANGE
+
+    r = _cv16_run()
+    colors = [_BG_MASK, BLUE, ORANGE, GREEN]
+    picks = [(r["best"][2], "đúng: tròn đỏ, hai tam giác lục"),
+             (r["worst"][0], "vuông đỏ thành tròn, tròn lam thành vuông"),
+             (r["worst"][1], "hai vuông đỏ chạm nhau thành tròn"),
+             (r["worst"][2], "tam giác lục đè lên vuông thành vuông")]
+    fig, axes = new(3.6, 5.0, nrows=len(picks), ncols=3)
+    for row, (i, title) in enumerate(picks):
+        _thumb(axes[row, 0], _rgb(r["x_te_bgr"][i]))
+        _mask_ax(axes[row, 1], r["m_te"][i], colors)
+        _mask_ax(axes[row, 2], r["test"]["pred_masks"][i], colors)
+        axes[row, 0].set_title(f"ảnh {i}: {title}", fontsize=8, fontweight="normal", loc="left", color=INK)
+    for col, name in enumerate(["ảnh", "mask thật", "dự đoán"]):
+        axes[-1, col].set_xlabel(name, fontsize=8, color=INK)
+    handles = [Patch(color=c, label=n) for c, n in zip(colors[1:], ["tròn", "vuông", "tam giác"])]
+    fig.legend(handles=handles, loc="lower center", ncols=3, fontsize=8, frameon=False, bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(h_pad=0.2, w_pad=0.4, rect=(0, 0.04, 1, 1))
+    save(fig, G, "cv-proj-errors", test_images=[i for i, _ in picks],
+         note="Windows run; the Linux CI run lists the same three worst test images")
+
+
+@figure(G)
+def cv16_shortcut_fig() -> None:
+    """Share of each class's pixels predicted correctly, split by whether the shape wears its class colour."""
+    from . import BLUE, INK, ORANGE
+
+    r = _cv16_run()
+    own = [v * 100 for v in r["own_acc"]]
+    other = [v * 100 for v in r["other_acc"]]
+    x = np.arange(3)
+    w = 0.38
+    fig, ax = new(3.6, 2.6)
+    ax.bar(x - w / 2, own, w, color=BLUE, label="màu quen của lớp")
+    ax.bar(x + w / 2, other, w, color="white", ec=ORANGE, hatch="///", lw=1.2, label="màu khác")
+    for xi, a, b in zip(x, own, other):
+        ax.text(xi - w / 2, a + 1.5, f"{a:.0f}%", ha="center", va="bottom", fontsize=7.5, color=BLUE)
+        ax.text(xi + w / 2, b + 1.5, f"{b:.0f}%", ha="center", va="bottom", fontsize=7.5, color=ORANGE)
+    ax.set_xticks(x, ["tròn (đỏ)", "vuông (lam)", "tam giác (lục)"], fontsize=8)
+    ax.set_yticks([0, 50, 100], ["0%", "50%", "100%"], fontsize=8)
+    ax.set_ylim(0, 112)
+    ax.set_ylabel("pixel vật đoán đúng lớp", fontsize=8.5, color=INK)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(0.5, 1.2), ncols=2)
+    fig.tight_layout()
+    save(fig, G, "cv-proj-shortcut", own_acc=[round(v, 4) for v in r["own_acc"]],
+         other_acc=[round(v, 4) for v in r["other_acc"]], note="Windows run")
+
+
+@figure(G)
+def cv16_curve_fig() -> None:
+    """Validation foreground mIoU per epoch, with a filled marker at each epoch that wrote a new checkpoint."""
+    from . import BLUE, INK, MUTED
+
+    r = _cv16_run()
+    hist = r["history"]
+    ep = np.arange(1, len(hist) + 1)
+    saved, best = [], -1.0
+    for e, v in zip(ep, hist):
+        if v > best:
+            best = v
+            saved.append(int(e))
+    fig, ax = new(3.6, 2.5)
+    ax.plot(ep, hist, color=BLUE, lw=1.5)
+    ax.plot(ep, hist, ls="none", marker="o", ms=5, mfc="white", mec=BLUE, mew=1.2, label="không lưu")
+    ax.plot(saved, [hist[e - 1] for e in saved], ls="none", marker="o", ms=5, color=BLUE, label="lưu checkpoint")
+    kept = saved[-1]
+    ax.annotate(f"giữ epoch {kept}", xy=(kept, hist[kept - 1]), xytext=(kept - 4.5, hist[kept - 1] + 0.06),
+                fontsize=7.5, color=INK, arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8))
+    ax.set_xticks([1, 5, 10, 15], ["1", "5", "10", "15"], fontsize=8)
+    ax.set_yticks([0.3, 0.5, 0.7], ["0,3", "0,5", "0,7"], fontsize=8)
+    ax.set_ylim(0.3, 0.82)
+    ax.set_xlabel("epoch", fontsize=8.5, color=INK)
+    ax.set_ylabel("val fg_mIoU", fontsize=8.5, color=INK)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", color="#ebe8e1", lw=0.8)
+    ax.legend(fontsize=7.5, frameon=False, loc="lower right")
+    fig.tight_layout()
+    save(fig, G, "cv-proj-curve", history=[round(v, 4) for v in hist], saved=saved,
+         note="Windows run; the Linux CI run keeps epoch 13")

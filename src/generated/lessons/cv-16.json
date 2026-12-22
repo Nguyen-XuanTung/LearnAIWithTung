@@ -20,84 +20,78 @@
   ],
   "sources": [
     "pytorch-docs",
-    "opencv-docs"
+    "opencv-docs",
+    "sklearn"
   ],
   "libraries": [
     "torch",
     "torchvision",
     "cv2",
-    "scikit-learn"
+    "sklearn",
+    "numpy",
+    "PIL"
   ],
   "objectives": [
-    "Kết hợp dataset chuẩn, augmentation, transfer learning, đánh giá và inference trên ảnh mới.",
-    "Kiểm tra hiệu năng suy luận và phân tích các ca phân loại/nhận diện sai."
+    "Tính tay chuẩn hóa một pixel theo mean, std của Train và IoU, Dice, pixel accuracy của một mask nhỏ.",
+    "Chọn checkpoint bằng Val, lưu mean và std cùng trọng số, nạp lại với weights_only=True và chỉ dùng Test một lần.",
+    "Soi lỗi bằng cách xem ảnh sai và chia lỗi theo một thuộc tính của ảnh, viết một hàm đọc ảnh dùng chung cho lúc học và lúc chạy."
   ],
   "playground": null,
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nSau khi học rời rạc từng kỹ thuật từ xử lý tensor ảnh (`cv-01`), backbone CNN (`cv-09`), augmentation (`cv-11`) cho tới phân vùng và phát hiện đối tượng (`cv-12`, `cv-14`), bước cuối cùng của một kỹ sư AI là ghép nối toàn bộ thành một **dự án Computer Vision khép kín chạy được từ đầu đến cuối**. Hệ thống tổng kết trong bài học giải quyết đồng thời hai bài toán trên cùng một bức ảnh sản phẩm/hình học đa đối tượng (`32 x 32` `BGR`): phân vùng mặt nạ từng pixel (`4` lớp: nền, tròn, vuông, tam giác) và nhận diện đa nhãn hình dạng hiện diện trong ảnh, sau đó lưu mô hình chuẩn (`state_dict`), lập ma trận nhầm lẫn, soi lỗi dự đoán tệ nhất và thống nhất hàm suy luận cho ảnh đầu vào từ cả `OpenCV` lẫn `PIL`.\n\n## Lý thuyết đủ dùng\n\nMột dự án CV hoàn chỉnh đi theo kiến trúc đa nhiệm vụ **Encoder-Decoder (`MiniUNetMultiTask`, `54,507` tham số)**: Encoder trích xuất đặc trưng đa tỷ lệ (`3 -> 16 -> 28 -> 40` kênh) rồi chia hai nhánh: nhánh Decoder ghép skip connections xuất logits phân vùng `(N, 4, 32, 32)`, còn nhánh GAP + Linear xuất logits đa nhãn hình dạng `(N, 3)`.\n\nHàm mất mát tổng hợp cân bằng độ chính xác pixel, độ phủ tiền cảnh nhỏ và nhận diện hình học toàn ảnh:\n\n$$\n\\mathcal{L}_{\\text{total}} = \\mathcal{L}_{\\text{CE}}\\big(Z^{\\text{seg}}, Y^{\\text{mask}}\\big) + 0.7\\,\\mathcal{L}_{\\text{SoftDice}}\\big(Z^{\\text{seg}}, Y^{\\text{mask}}\\big) + 0.3\\,\\mathcal{L}_{\\text{BCE}}\\big(Z^{\\text{shape}}, Y^{\\text{shape}}\\big)\n$$\n\nBa nguyên tắc sống còn khi dựng dự án:\n1. **Ranh giới chống rò rỉ dữ liệu:** Chia `70% Train / 15% Val / 15% Test` trước; chỉ tính `(train_mean, train_std)` trên `252` ảnh Train rồi **lưu kèm vào file checkpoint**.\n2. **Tăng cường đồng bộ & chọn checkpoint an toàn:** Lật ngang đồng bộ cả ảnh lẫn mặt nạ trên Train; lưu `model.state_dict()` mỗi khi `val_fg_mIoU` đạt đỉnh mới và nạp lại bằng `torch.load(..., weights_only=True)`.\n3. **Đánh giá toàn diện & đồng bộ suy luận:** Đo `fg_mIoU`, `fg_mDice`, ma trận nhầm lẫn `4x4`, lọc top ca phân loại shape sai tự tin cao + ca phân vùng kém nhất, kiểm chứng bẫy `BGR -> RGB` và trích xuất hộp bao bằng `cv2.connectedComponentsWithStats`.\n\n![Sơ đồ đường ống dự án Computer Vision hoàn chỉnh](/diagrams/cv-16.svg)\n\n**Quan sát hình:** Đường ống khép kín qua ba chặng: chia `70/15/15` chống rò rỉ và tăng cường đồng bộ ảnh-mask, huấn luyện `MiniUNetMultiTask` hai đầu ra với `CE + SoftDice + BCE`, rồi lưu checkpoint theo `val_fg_mIoU` để kiểm thử Test và suy luận đồng nhất cho cả OpenCV lẫn PIL.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Áp dụng khung quy trình này (chia tách -> chuẩn hóa kèm checkpoint -> chọn theo Val -> Confusion Matrix + Error Analysis -> hàm `predict_user_image` đa backend) cho mọi dự án thực tế.\n- **Không nên dùng:** Với ảnh tự nhiên `224 x 224+` ít dữ liệu trên GPU, thay Encoder tự xây bằng pretrained `ResNet18_Weights.DEFAULT`; nếu các đối tượng cùng lớp chạm dính vào nhau cần tách từng cá thể, thay `connectedComponentsWithStats` bằng Instance Segmentation hoặc Object Detection (`cv-13`, `cv-14`).\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` & `torchvision` ([tài liệu](https://pytorch.org/docs/stable/)) | Huấn luyện đa nhiệm vụ, lưu/nạp `state_dict`, kiểm tra backbone | `DataLoader`, `CosineAnnealingLR`, `torch.save(model.state_dict(), ...)`, `torch.load(..., weights_only=True)`, `tv_models.resnet18` | Tensor `(N, 3, 32, 32)` -> checkpoint + `seg/shape logits` | Quên đặt `weights_only=True` khi load checkpoint; quên lưu `(train_mean, train_std)` đi kèm | PyTorch Lightning + ONNX Runtime khi triển khai sản phẩm |\n| `cv2` ([tài liệu](https://docs.opencv.org/)) | Đọc ảnh `BGR -> RGB`, sinh dữ liệu và trích bbox từ mặt nạ | `imread`, `cvtColor`, `resize`, `connectedComponentsWithStats` | Mask phân vùng -> danh sách `{'class', 'bbox', 'area'}` | Lẫn `is_bgr=True` khi đầu vào đọc từ `PIL`; quên lọc vùng nhiễu diện tích nhỏ (`area < min_pixels`) | `skimage.measure.regionprops` phân tích vùng liên thông |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/)) | Tách tập phân chia đều và lập `confusion_matrix` 4x4 | `train_test_split`, `confusion_matrix` | Nhãn pixel thật & dự đoán -> ma trận `4 x 4` | Để lệch thứ tự `labels` trong `confusion_matrix` khi một lớp ít xuất hiện | Tự đếm ma trận bằng `np.bincount` |\n\n## Workflow thực tế\n\n1. **Khởi tạo tái lập & kiểm chứng đơn vị:** Cố định `SEED = 42` và kiểm chứng tay các hàm chuyển đổi `BGR/RGB`, `IoU`, `Dice` trên lưới `5x5` trước khi ghép toàn bộ pipeline.\n2. **Chia dữ liệu `70/15/15` & đóng gói `DataLoader`:** Tính `(train_mean, train_std)` duy nhất trên tập Train (`252` ảnh) và áp dụng `augment_batch_sync` chỉ trên Train.\n3. **Huấn luyện & lưu `state_dict` theo `val_fg_mIoU`:** Lưu trọng số tốt nhất (kèm `train_mean`, `train_std`) mỗi khi Validation cải thiện; kiểm tra tương thích với `resnet18(weights=None)` (ghi chú `ResNet18_Weights.DEFAULT` cho ảnh lớn).\n4. **Kiểm định Test, Error Analysis & Inference ảnh ngoài:** Mở tập Test đúng một lần, lập ma trận nhầm lẫn, soi các lỗi tự tin cao của nhánh shape và các ảnh segmentation `fg_mIoU` thấp nhất, rồi xác minh hàm `predict_user_image` cho kết quả giống nhau `100%` giữa OpenCV và PIL.\n\n## Tổng kết nhanh\n\n- **Lưu `state_dict` kèm thông số chuẩn hóa:** Tách `model.state_dict()` và đóng gói cùng `(train_mean, train_std)` giúp hàm suy luận trên ảnh thực tế luôn nhất quán, không tự chuẩn hóa sai lệch trên từng ảnh đơn lẻ.\n- **Tăng cường đồng bộ và hậu xử lý mặt nạ:** Biến đổi hình học phải chạy đồng thời trên cả ảnh lẫn mặt nạ, và `connectedComponentsWithStats` tách gọn các vùng rời rạc thành bounding box.\n- **Đánh giá sâu bằng Confusion Matrix & Error Analysis:** Phối hợp `fg_mIoU`, `fg_mDice`, ma trận nhầm lẫn pixel `4x4`, top ca đoán sai tự tin cao của đầu phân loại và top ảnh segmentation kém nhất giúp chỉ rõ điểm nghẽn độ phân giải.\n- **Đồng bộ đa backend `OpenCV` vs `PIL`:** Đọc qua `cv2.imread` (`is_bgr=True`) và `PIL.Image.open(...).convert(\"RGB\")` (`is_bgr=False`) phải hội tụ về cùng một tensor chuẩn hóa để cho đầu ra khớp tuyệt đối.\n\n## Giải thích code mẫu theo khối\n\nToàn bộ dự án hoàn chỉnh chạy CPU trong `cv-16.py` (và notebook `cv-16.ipynb`) gồm bốn khối chức năng:\n\n1. **Khối `bgr_rgb_and_hand_metrics` (`prepare_user_image_tensor`, `compute_segmentation_iou_dice`, `verify_hand_worked_examples`):** Kiểm chứng chuẩn hóa `OpenCV BGR` vs `PIL RGB` trên `5x5`, đối chiếu tay `PixelAcc`, `IoU_bg`, `IoU_fg`, `Dice_bg`, `Dice_fg`, `mIoU` và `BBox IoU`.\n2. **Khối `synthetic_dataset_and_augment` (`generate_multi_object_dataset`, `augment_batch_sync`, `prepare_dataset_splits`):** Tạo `360` ảnh `32 x 32` gồm `2-3` đối tượng chia sẻ bảng màu, chia `252 / 54 / 54` và lật ngang đồng bộ trên cả `(x_batch, y_mask)`.\n3. **Khối `mini_unet_and_training` (`MiniUNetMultiTask`, `soft_dice_loss`, `train_mini_unet_with_checkpoint`):** Kiểm tra shape `resnet18(weights=None)`, huấn luyện `MiniUNetMultiTask` (`54,507` params) `15` epoch qua `DataLoader`, lưu cả `best_cv16_model.pt` (`weights_only=True`) lẫn file trọng số thuần `torch.save(model.state_dict(), ...)` (`228.6 KB`).\n4. **Khối `eval_error_analysis_and_user_image` (`evaluate_and_analyze_errors`, `extract_boxes_from_mask`, `predict_user_image`, `verify_user_image_backends`):** Đo `fg_mIoU`, `shape_acc`, kiểm chứng bẫy `BGR -> RGB`, in **Pixel Confusion Matrix (4x4)**, phân tích **top lỗi phân loại shape tự tin cao nhất** lẫn **3 mẫu segmentation `fg_mIoU` thấp nhất**, và đối chiếu suy luận qua ảnh PNG giữa `cv2` với `PIL`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/computer-vision/cv-16.py` với `SEED = 42` (`3.39s` CPU), output thực tế thu được:\n\n1. **Huấn luyện và khôi phục checkpoint tại Epoch `15` (`228.6 KB`):**\n   - Validation cải thiện đều từ `val_fg_mIoU = 0.3561` (`val_shape_acc = 0.6914`) tại epoch `1` lên `0.7007` (`val_fg_Dice = 0.8160`, `val_shape_acc = 0.8333`) tại epoch `15`.\n2. **Kết quả trên tập Test (`54` ảnh):**\n   - **Đúng `RGB`:** `PixelAcc = 0.9382`, `fg_mIoU = 0.6245`, `fg_mDice = 0.7680`, `shape_acc = 0.7840`, `shape_exact = 0.4815` (`background = 0.9929`, `circle = 0.5641`, `square = 0.6497`, `triangle = 0.6597`).\n   - **Quên đổi `BGR -> RGB`:** `fg_mIoU` sụt ngay từ `0.6245` xuống `0.3433` và `shape_acc` giảm xuống `0.6728`.\n3. **Ma trận nhầm lẫn `4x4` và Error Analysis trên Test:**\n   - **Pixel Confusion Matrix:** Hàng `circle` có `3,683` pixel đúng và `1,244` pixel nhầm sang `square`; hàng `square` có `4,391` pixel đúng và `652` nhầm sang `circle`; nền có `41,239` pixel đúng (`99.9%`).\n   - **Top lỗi phân loại shape có độ tự tin cao nhất (`35` lỗi tổng cộng):** `Test idx=32` (`shape=square`, `true=1 vs pred=0`, `wrong_conf=0.854`), `Test idx=26` (`shape=circle`, `true=0 vs pred=1`, `wrong_conf=0.850`), và `Test idx=32` (`circle`, `wrong_conf=0.825`).\n   - **3 mẫu segmentation tệ nhất:** `idx=49` (`fg_mIoU=0.0000`, sai `202/1024 px`), `idx=26` (`fg_mIoU=0.0000`, nhầm `square` thành `circle`), `idx=30` (`fg_mIoU=0.1743`, sai `111/1024 px` do biên bị làm mờ ở độ phân giải `32x32`).\n4. **Suy luận ảnh PNG ngoài đồng nhất OpenCV & PIL:**\n   - Cả `backend=\"cv2\"` lẫn `backend=\"pil\"` đều xuất xác suất `{'circle': 0.614, 'square': 0.95, 'triangle': 0.423}`, cùng `3` bounding boxes và `khớp mặt nạ OpenCV=True`.\n\n## Ghi chú triển khai thực tế\n\n- **Tránh đảo kênh nhầm cho đầu vào `PIL`:** `Image.open(path).convert(\"RGB\")` trả về sẵn mảng `RGB`, nếu đưa qua hàm mặc định `is_bgr=True` sẽ đảo nhầm ngược thành `BGR` làm tụt `fg_mIoU` tương tự lỗi quên đổi kênh ở OpenCV.\n- **Kiểm tra an toàn khi load checkpoint (`weights_only=True`):** PyTorch bản mới khuyến nghị bật `weights_only=True` trong `torch.load` để chặn thực thi mã độc khi nạp file `.pt` từ bên ngoài, đồng thời chỉ lưu các kiểu dữ liệu cơ bản (`dict`, `tensor`, `list`) vào checkpoint.\n- **Lên lộ trình nâng cấp từ nguyên mẫu `32x32` lên ảnh thực tế `224x224+`:** Khi đưa vào sản xuất, chỉ cần giữ nguyên toàn bộ khung tách tập, lưu `state_dict`, đánh giá `Confusion Matrix` + `Error Analysis`, và thay phần Encoder bằng pretrained `ResNet18_Weights.DEFAULT` hoặc `Mask R-CNN` nếu các vật thể cùng loại dính nhau.\n\n## AI Coding Practice\n\n```text\nTôi muốn đóng gói hoàn chỉnh một dự án phân loại và kiểm tra lỗi sản phẩm trên ảnh dùng PyTorch, OpenCV và scikit-learn.\nHãy viết script end-to-end chuẩn kỹ thuật:\n1. Tách dữ liệu Train/Val/Test (70/15/15) trước khi tính (train_mean, train_std); chỉ bật augmentation trên Train.\n2. Huấn luyện mô hình CNN (hoặc U-Net), lưu best state_dict kèm train_mean và train_std bằng torch.save, sau đó load lại an toàn với torch.load(..., weights_only=True).\n3. Trên tập Test, in Confusion Matrix bằng sklearn.metrics.confusion_matrix và liệt kê top-3 mẫu dự đoán sai có confidence cao nhất.\n4. Viết hàm predict_image(path, backend=\"cv2\" | \"pil\") bảo đảm ra kết quả giống hệt nhau giữa ảnh đọc từ OpenCV (BGR) và Pillow (RGB).\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `train_mean`, `train_std` có chỉ tính trên Train và được lưu cùng checkpoint để dùng lại lúc inference không?\n- [ ] `predict_image` có phân biệt rõ nhánh `is_bgr=True` cho `cv2.imread` và `is_bgr=False` cho `PIL.Image.open(...).convert(\"RGB\")` không?\n- [ ] Code đánh giá trên Test có chạy ở chế độ `model.eval()` + `torch.no_grad()` và nạp lại trọng số bằng `weights_only=True` không?",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTrong thiết kế hàm mục tiêu $\\mathcal{L}_{\\text{total}} = \\mathcal{L}_{\\text{CE}} + 0.7\\,\\mathcal{L}_{\\text{SoftDice}} + 0.3\\,\\mathcal{L}_{\\text{BCE}}$, trọng số `0.7` cho `SoftDice` trên các lớp tiền cảnh ($c \\ge 1$) đóng vai trò điều chỉnh tỷ lệ gradient giữa hai tác vụ: nếu chỉ dùng $\\mathcal{L}_{\\text{CE}}$ trên tập ảnh có `75.37%` pixel nền, độ lớn gradient từ nhánh nền sẽ chi phối trọng số Encoder, khiến nhánh giải mã chậm tách biên ba hình dạng nhỏ. Việc **loại bỏ lớp nền khỏi `SoftDice`** (chỉ tính trung bình trên `c = 1, 2, 3`) tránh tình trạng lớp nền khổng lồ tự nâng điểm Dice trung bình, trong khi $\\mathcal{L}_{\\text{CE}}$ vẫn giữ ổn định phân phối xác suất cho cả `4` lớp.\n\nCũng cần hiểu rõ điểm đánh đổi giữa **thước đo tiền cảnh `fg_mIoU`** và `mIoU` toàn cục: tại mẫu `Test idx=49`, lớp `triangle` vắng mặt ở cả nhãn thật lẫn dự đoán (`union = 0`), nên quy ước theo lớp cho `IoU = 1.00`. Nếu đưa lớp vắng mặt này vào trung bình, điểm `mIoU` bị thổi phồng giả tạo dù mô hình sai hoàn toàn các hình đang có mặt (`IoU(circle)=0.00`, `IoU(square)=0.00`). Chỉ lấy trung bình trên các lớp tiền cảnh thực sự có `union > 0` mới phản ánh đúng chất lượng `fg_mIoU = 0.0000`. Cuối cùng, `cv2.connectedComponentsWithStats` chỉ tách được các đối tượng rời rạc; khi hai hình cùng lớp chạm hoặc chồng lên nhau, chúng bị gộp thành một thành phần liên thông duy nhất, đánh dấu ranh giới cần chuyển sang Instance Segmentation hoặc Object Detection chuyên biệt (`cv-13`, `cv-14`).\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch & Torchvision Developers (`pytorch-docs`), *Saving and Loading Models (`state_dict`, `weights_only=True`), `CrossEntropyLoss` & Torchvision Models*, https://pytorch.org/tutorials/beginner/saving_loading_models.html.\n- OpenCV Team (`opencv-docs`), *Connected Components (`connectedComponentsWithStats`) & Colorspace Conversions*, https://docs.opencv.org/4.x/.\n- scikit-learn Developers (`sklearn`), *`confusion_matrix` & `train_test_split`*, https://scikit-learn.org/stable/modules/generated/sklearn.metrics.confusion_matrix.html.",
+  "lede": "Một dự án phân vùng nhỏ từ đầu đến cuối: chia dữ liệu, chuẩn hóa bằng mean và std của Train lưu cùng checkpoint, chọn epoch bằng Val, mở Test một lần, rồi soi lỗi và thấy mô hình học màu thay vì hình. Tính tay một pixel chuẩn hóa và IoU, Dice của một mask 5x5.",
+  "format": "lecture",
+  "body": "## Điểm số tốt chưa phải là dự án xong\n\nBài này ghép các bước của những bài trước thành một dự án nhỏ: phân vùng ảnh 32x32 thành 4 lớp (nền, tròn, vuông, tam giác), kèm một đầu ra cho biết hình nào có mặt. Mô hình MiniUNet đạt fg_mIoU 0,62 trên tập Test.\n\nCùng mô hình, cùng ảnh Test, chỉ sai một bước tiền xử lý: quên đổi BGR sang RGB thì fg_mIoU còn 0,34, chuẩn hóa bằng mean và std của ImageNet thay vì của tập Train thì còn 0,40. Phần lớn công việc của dự án nằm quanh mô hình:\n\n```pipeline\nDữ liệu | 360 ảnh, mask 4 lớp\nChia | Train 252, Val 54, Test 54\nChuẩn hóa | mean, std chỉ tính trên Train\nHuấn luyện | lưu checkpoint khi val tăng\n*Test | mở đúng một lần\nSoi lỗi | xem ảnh sai, chia lỗi theo thuộc tính\nSuy luận | đọc tệp đúng như lúc học\ncaption: Đường ống của ví dụ. Mean, std và trọng số được lưu chung một checkpoint để lúc suy luận dùng lại đúng các con số đó.\n```\n\nHuấn luyện trên Linux lệch ở chữ số thứ hai, nên mọi con số sau khi huấn luyện trong bài là của lần chạy trên Windows.\n\n## Hai phép tính cần đúng trước khi huấn luyện\n\nChuẩn hóa một pixel. OpenCV đọc pixel tâm là BGR [30, 180, 210], tức RGB [210, 180, 30]. Kênh R: $210/255 = 0{,}8235$, rồi $(0{,}8235 - 0{,}485)/0{,}229 = 1{,}4783$. Quên đảo kênh thì kênh R nhận giá trị 30 của kênh B, và mọi phép tính sau đó sai theo.\n\nChấm một mask. Mask thật là ô vuông 3x3, dự đoán là ô vuông 3x3 lệch một ô xuống dưới và sang phải:\n\n```matrix\n[mask thật]\n0 0 0 0 0\n0 1 1 1 0\n0 1 *1 *1 0\n0 1 *1 *1 0\n0 0 0 0 0\nop: so với\n[dự đoán]\n0 0 0 0 0\n0 0 0 0 0\n0 0 *1 *1 1\n0 0 *1 *1 1\n0 0 1 1 1\ncaption: Bốn ô có dấu nằm trong cả hai mask.\n```\n\n- Vật: giao 4 ô, hợp $9 + 9 - 4 = 14$ ô, IoU $= 4/14 = 0{,}2857$, Dice $= 2 \\cdot 4/(9 + 9) = 0{,}4444$.\n- Nền: giao 11 ô, hợp 21 ô, IoU $= 0{,}5238$.\n- Pixel accuracy: $(4 + 11)/25 = 0{,}6$, cao hơn hẳn IoU của vật.\n\n```output\nIoU nền 0.5238, vật 0.2857\nDice nền 0.6875, vật 0.4444\n```\n\n## Công thức\n\nVới $\\mu$ và $\\sigma$ tính trên tập Train, mỗi kênh của pixel $x$ (0 tới 255) thành:\n\n$$\nx' = \\frac{x/255 - \\mu}{\\sigma}\n$$\n\nVới $P_c$ là tập pixel đoán thuộc lớp $c$ và $T_c$ là tập pixel thật thuộc lớp $c$:\n\n$$\n\\mathrm{IoU}_c = \\frac{|P_c \\cap T_c|}{|P_c \\cup T_c|}, \\qquad \\mathrm{Dice}_c = \\frac{2\\,|P_c \\cap T_c|}{|P_c| + |T_c|}\n$$\n\nfg_mIoU là trung bình IoU của ba lớp vật, bỏ qua lớp vắng mặt ở cả mask thật lẫn dự đoán.\n\n## Chọn checkpoint bằng Val\n\n```figure\n/images/fig/cv/cv-proj-curve.png | fg_mIoU trên tập Val qua 15 epoch, chấm đặc ở các epoch lưu checkpoint\ncaption: Val không tăng đều: epoch 7 đạt 0,62, epoch 8 tụt về 0,56. Mỗi lần val vượt mức cao nhất cũ, ví dụ ghi đè checkpoint. Lần chạy Windows giữ epoch 15; bản chạy Linux giữ epoch 13.\n```\n\nCheckpoint chứa trọng số cùng mean và std của Train, nạp lại bằng `torch.load(..., weights_only=True)`. Tập Test chỉ dùng một lần, sau khi đã chọn xong; dùng nó để chọn epoch thì điểm Test không còn là ước lượng cho ảnh mới.\n\n## Soi lỗi: mô hình học màu\n\n```figure\n/images/fig/cv/cv-proj-errors.png | Một ảnh Test đoán đúng và ba ảnh có fg_mIoU thấp nhất, mỗi ảnh kèm mask thật và dự đoán\ncaption: Ba ảnh dưới là ba ảnh có fg_mIoU thấp nhất trong 54 ảnh Test. Hình vuông đỏ bị gọi là tròn, hình tròn lam bị gọi là vuông. Vẽ từ kết quả của hàm run_end_to_end_project.\n```\n\nMỗi hình lấy màu riêng của lớp mình (tròn đỏ, vuông lam, tam giác lục) với xác suất 0,55, còn lại chọn ngẫu nhiên trong bốn bảng màu. Cả ba ảnh sai đều có hình không mang màu quen của lớp. Gán mỗi pixel vật cho bảng màu gần nhất, rồi đếm riêng hai nhóm:\n\n```figure\n/images/fig/cv/cv-proj-shortcut.png | Tỷ lệ pixel vật đoán đúng lớp, chia theo vật mang màu quen của lớp hay màu khác\ncaption: 9.010 pixel vật trong tập Test mang màu quen của lớp mình, 5.004 pixel mang màu khác. Hình tròn màu đỏ được đoán đúng 96%, hình tròn màu khác chỉ 37%. Lần chạy Windows.\n```\n\nGộp lại, pixel màu quen đúng 89%, pixel màu khác đúng 52%. Mô hình dùng màu như một lối tắt (shortcut) thay cho hình dạng. Ma trận nhầm lẫn pixel nói cùng điều đó: 1.244 pixel tròn bị đoán là vuông. Con số fg_mIoU 0,62 không cho thấy lỗi này; chỉ chia lỗi theo một thuộc tính của ảnh mới thấy.\n\n## Suy luận trên tệp ảnh\n\nHàm `predict_user_image` đọc tệp, đổi sang RGB, đưa về 32x32, chuẩn hóa bằng mean và std lấy từ checkpoint. Với ảnh đúng 32x32, đọc bằng OpenCV hay PIL cho cùng một mặt nạ. Ảnh lớn hơn thì khác:\n\n```output\nẢnh 96x96 thu về 32x32:\n  trùng ảnh gốc: cv2 True, PIL False\n  cv2 và PIL lệch tối đa 58 mức xám\n```\n\nẢnh 96x96 ở đây là ảnh Test phóng to 3 lần. `cv2.resize` với `INTER_LINEAR` trả lại đúng ảnh gốc, còn `resize` của PIL với `BILINEAR` thì không. Mặt nạ hai bên khác nhau ở 23 trên 1.024 pixel. Hai thư viện nội suy khác nhau khi thu nhỏ, nên lúc học và lúc chạy nên dùng cùng một hàm đọc ảnh.\n\n## Khi nào dùng\n\n- Mọi dự án: chia dữ liệu trước, tính mean và std chỉ trên Train và lưu cùng checkpoint, chọn epoch bằng Val, mở Test một lần, viết một hàm đọc ảnh dùng chung.\n- Ảnh tự nhiên, ít dữ liệu: thay encoder tự xây bằng backbone đã học như trong bài [Transfer Learning và Fine-tuning pretrained models](/#/lesson/cv-10), và dùng đúng mean, std mà trọng số đó yêu cầu.\n- Hai vật cùng lớp chạm nhau, như ảnh 26: tách vùng liên thông sẽ gộp chúng thành một hộp. Cần tách từng vật như trong bài [Semantic Segmentation và Instance Segmentation](/#/lesson/cv-14).\n\n## Tự kiểm tra\n\n**1.** Pixel RGB có kênh R bằng 100. Mean và std kênh R của Train là 0,213 và 0,216. Tính giá trị sau chuẩn hóa, rồi tính lại với mean 0,485 và std 0,229 của ImageNet.\n\n> [!solution] Lời giải\n> $100/255 = 0{,}3922$. Theo Train: $(0{,}3922 - 0{,}213)/0{,}216 = 0{,}8296$. Theo ImageNet: $(0{,}3922 - 0{,}485)/0{,}229 = -0{,}4053$. Cùng một pixel mà sang hẳn phía bên kia của 0, nên mô hình học với mean, std của Train sẽ thấy một ảnh khác hẳn.\n\n**2.** Giả sử ảnh 49 bị đoán đổi chỗ hoàn toàn: vùng tròn thành vuông, vùng vuông thành tròn, và không có tam giác ở cả hai mask. fg_mIoU bằng bao nhiêu? Nếu cho lớp tam giác IoU bằng 1 rồi tính trung bình cả ba lớp vật thì sao?\n\n> [!solution] Lời giải\n> IoU tròn và IoU vuông đều bằng 0, vì không pixel nào đúng lớp. Tam giác vắng mặt ở cả hai nên bị bỏ qua: fg_mIoU $= 0$. Nếu tính tam giác là 1 thì được $(0 + 0 + 1)/3 = 0{,}33$, một con số đẹp cho một ảnh sai hoàn toàn.\n\n**3.** Muốn mô hình nhìn hình dạng thay vì màu, nên sửa dữ liệu thế nào, và đo lại bằng gì để biết đã sửa được?\n\n> [!solution] Lời giải\n> Chọn màu độc lập với lớp (bỏ xác suất 0,55 lấy màu riêng của lớp), hoặc thêm phép tăng cường đổi màu khi huấn luyện. Đo lại đúng hai cột trong hình trên: nếu mô hình không còn dựa vào màu, tỷ lệ đúng của nhóm màu quen và nhóm màu khác phải gần nhau. fg_mIoU chung không đủ để kết luận.\n\n## Thực hành với code\n\nVí dụ: `examples/computer-vision/cv-16.py`. Chuẩn hóa và các phép chấm mask:\n\n```snippet\nbgr_rgb_and_hand_metrics\n```\n\n```output\nPixel tâm BGR [30, 180, 210] -> RGB [210, 180, 30]\nSau chuẩn hóa ImageNet: [1.4783, 1.1155, -1.2816]\nMask: PixelAcc 0.6000\nHộp (1,1,4,4) và (2,2,5,5): IoU 0.2857\n```\n\nHai ô vuông 3x3 cho IoU hộp bằng IoU mask, vì mỗi vật đã là một hình chữ nhật.\n\nSinh dữ liệu và chia tập:\n\n```snippet\nsynthetic_dataset_and_augment\n```\n\n```output\nTrain 252, Val 54, Test 54 ảnh\nmean RGB của Train: [0.213, 0.212, 0.201]\nstd RGB của Train: [0.216, 0.198, 0.2]\n% pixel nền, tròn, vuông, tam giác: [75.4, 8.2, 8.8, 7.5]\n```\n\nMô hình, hàm mất mát và vòng huấn luyện có lưu checkpoint:\n\n```snippet\nmini_unet_and_training\n```\n\n```output\nMiniUNetMultiTask: 54,507 tham số\nNạp lại với weights_only=True, có mean/std: True\n```\n\nĐánh giá, soi lỗi và suy luận trên tệp ảnh:\n\n```snippet\neval_error_analysis_and_user_image\n```\n\n```output\nPixel vật màu quen: 9010, màu khác: 5004\nẢnh 32x32, cv2 và PIL cùng mặt nạ: True\n```\n\n```snippet\nmain_run\n```\n\n> [!deep] Đào sâu: hàm mất mát của hai đầu ra\n> Đầu phân vùng học bằng cross-entropy cộng $0{,}7$ lần Soft Dice tính trên ba lớp vật; đầu \"hình nào có mặt\" học bằng binary cross-entropy, hệ số $0{,}3$. Nền chiếm 75,4% pixel, nên chỉ dùng cross-entropy thì phần lớn tín hiệu đến từ nền; Soft Dice đo riêng độ trùng của vật nên không bị nền lấn át. Các hệ số 0,7 và 0,3 là lựa chọn của ví dụ, không phải giá trị chuẩn.\n\n> [!deep] Đào sâu: weights_only khi nạp checkpoint\n> Theo docstring của `torch.load`, `weights_only=True` chỉ cho bộ giải pickle nạp tensor, kiểu cơ bản, dict và các kiểu được thêm qua `torch.serialization.add_safe_globals`. Thử lưu mean dưới dạng mảng NumPy rồi nạp lại trên PyTorch 2.13 thì gặp `UnpicklingError`, nên ví dụ lưu list Python. Thông báo lỗi đó cũng nói từ PyTorch 2.6, `weights_only` mặc định là True. Tài liệu vẫn dặn không nạp tệp từ nguồn không tin cậy.\n\n> [!sources]\n> - PyTorch Documentation: `torch.save`, `torch.load`, `nn.ConvTranspose2d`, `CosineAnnealingLR`.\n> - OpenCV Documentation: `cvtColor`, `resize`, `connectedComponentsWithStats`.\n> - scikit-learn API Reference: `train_test_split`, `confusion_matrix`.",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Điểm số tốt chưa phải là dự án xong",
+      "id": "diem-so-tot-chua-phai-la-du-an-xong"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Hai phép tính cần đúng trước khi huấn luyện",
+      "id": "hai-phep-tinh-can-dung-truoc-khi-huan-luyen"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "Công thức",
+      "id": "cong-thuc"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Chọn checkpoint bằng Val",
+      "id": "chon-checkpoint-bang-val"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Soi lỗi: mô hình học màu",
+      "id": "soi-loi-mo-hinh-hoc-mau"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
+      "text": "Suy luận trên tệp ảnh",
+      "id": "suy-luan-tren-tep-anh"
     },
     {
       "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "Ghi chú triển khai thực tế",
-      "id": "ghi-chu-trien-khai-thuc-te"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
     },
     {
       "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 8,
-  "diagramUrl": "diagrams/cv-16.svg",
+  "extraHeadings": [],
+  "readingMinutes": 4,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "cv-16-q1",
@@ -209,5 +203,19 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/cv/cv-proj-curve.png": [
+      671,
+      450
+    ],
+    "/images/fig/cv/cv-proj-errors.png": [
+      671,
+      951
+    ],
+    "/images/fig/cv/cv-proj-shortcut.png": [
+      672,
+      459
+    ]
+  }
 }
