@@ -152,3 +152,91 @@ def gen03_recall_fig() -> None:
     fig.tight_layout(pad=0.3)
     save(fig, G, "gen-recall-k", source="examples/genai-llm/gen-03.py run_retrievers, recall_at_k",
          ks=ks, curves=curves, n=n)
+
+
+# ---------------------------------------------------------------- gen-04
+
+_REASON_VN = {
+    "string_pattern_mismatch": "sai mẫu ORD-dddd",
+    "int_parsing": "không phải số nguyên",
+    "greater_than_equal": "nhỏ hơn 0",
+    "literal_error": "ngoài danh sách",
+    "extra_forbidden": "trường thừa",
+}
+
+
+@figure(G)
+def gen04_dispatch_fig() -> None:
+    """Ten hand-written tool calls through the allow-list and Pydantic check: which ones reach the real function."""
+    ns = example("genai-llm", "gen-04")
+    rows = []
+    for label, tool, args in ns["PROPOSED_CALLS"]:
+        res = ns["dispatch_tool"](tool, args)
+        v = ns["verdict"](res)
+        assert_recorded("gen-04", f"{label}: {v}")
+        if res["ok"]:
+            note = "không thấy đơn" if "không thấy" in v else ("chuỗi đổi thành số" if isinstance(args.get("amount_vnd"), str) else "")
+        elif v.startswith("không có công cụ"):
+            note = "tên lạ"
+        else:
+            note = _REASON_VN[v.split(": ")[1]]
+        rows.append((label, tool, bool(res["ok"]), note))
+    n = len(rows)
+    fig, ax = new(4.0, 3.9)
+    ax.set_position([0, 0, 1, 1])
+    x0, wc = 1.55, 0.72
+    ax.set_xlim(0, 4.0)
+    ax.set_ylim(-0.1, n + 0.95)
+    ax.text(x0 + wc / 2, n + 0.45, "kết quả", ha="center", va="center", fontsize=9.8, color=INK, weight="bold")
+    ax.text(x0 + wc + 0.1, n + 0.45, "lý do", ha="left", va="center", fontsize=9.8, color=INK, weight="bold")
+    for r, (label, tool, ok, note) in enumerate(rows):
+        y = n - 1 - r
+        ax.text(x0 - 0.08, y + 0.5, label, ha="right", va="center", fontsize=10, color=INK)
+        ax.add_patch(Rectangle((x0 + 0.02, y + 0.07), wc - 0.04, 0.86, facecolor=BLUE_TINT if ok else ORANGE_TINT,
+                               edgecolor="white", lw=0))
+        ax.text(x0 + wc / 2, y + 0.5, "chạy" if ok else "chặn", ha="center", va="center", fontsize=10,
+                color=INK if ok else "#8a3a12")
+        ax.text(x0 + wc + 0.1, y + 0.5, note, ha="left", va="center", fontsize=9.6, color=MUTED)
+    ax.axis("off")
+    save(fig, G, "gen-tool-checks", source="examples/genai-llm/gen-04.py PROPOSED_CALLS, dispatch_tool",
+         rows=[list(r) for r in rows])
+
+
+@figure(G)
+def gen04_prompt_fig() -> None:
+    """Characters sent to the model at each agent turn, split into tool schemas, the rest of the prompt and the history."""
+    from . import BLUE, ORANGE
+
+    ns = example("genai-llm", "gen-04")
+    res = ns["run_agent_loop"](ns["scripted_planner"], ns["QUERY"])
+    p, items, sizes = ns["agent_prompt_sizes"](res["trace"], res["model_calls"])
+    schema = len(ns["tool_schemas_json"]())
+    wf = ns["run_fixed_workflow"]("ORD-1024", "defect")
+    wf_size = ns["workflow_prompt_size"](wf["observations"])
+    assert_recorded("gen-04", "agent, từng lượt: " + " ".join(str(x) for x in sizes))
+    assert_recorded("gen-04", f"workflow, 1 lượt viết trả lời: {wf_size}")
+    rest = p - schema
+    hist = [s - p for s in sizes]
+    labels = [f"lượt {i}" for i in range(1, len(sizes) + 1)] + ["workflow"]
+    sch = [schema] * len(sizes) + [0]
+    base = [rest] * len(sizes) + [len(ns["SYSTEM"]) + len(ns["QUERY"])]
+    his = hist + [wf_size - base[-1]]
+    fig, ax = new(4.4, 2.6)
+    xs = list(range(len(labels)))
+    ax.bar(xs, sch, color=BLUE, width=0.62, label="schema công cụ")
+    ax.bar(xs, base, bottom=sch, color=BLUE_TINT, width=0.62, edgecolor=BLUE, lw=0.6, label="system và câu hỏi")
+    ax.bar(xs, his, bottom=[a + b for a, b in zip(sch, base)], color=ORANGE, width=0.62,
+           label="lịch sử gọi công cụ")
+    for x, total in zip(xs, sizes + [wf_size]):
+        ax.text(x, total + 40, f"{total:,}".replace(",", "."), ha="center", va="bottom", fontsize=8.2, color=INK)
+    ax.set_xticks(xs, labels)
+    ax.set_ylim(0, 2700)
+    ax.set_yticks([0, 500, 1000, 1500, 2000], ["0", "500", "1.000", "1.500", "2.000"])
+    ax.set_ylabel("ký tự gửi đi", fontsize=8.8)
+    ax.tick_params(labelsize=8.4)
+    ax.legend(fontsize=7.8, frameon=False, loc="upper left", ncol=1)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    fig.tight_layout(pad=0.3)
+    save(fig, G, "gen-prompt-growth", source="examples/genai-llm/gen-04.py agent_prompt_sizes, workflow_prompt_size",
+         schema=schema, prompt=p, items=items, sizes=sizes, workflow=wf_size)

@@ -1,202 +1,231 @@
-"""GEN-04: Tool Calling an toàn với Pydantic, Agent Loop và Agent Workflow."""
+"""GEN-04: gọi công cụ an toàn, vòng lặp agent và workflow cố định.
+
+Không gọi mô hình nào. Các lời gọi công cụ mà "mô hình" đề xuất được viết tay, và bộ lập kế hoạch là một
+kịch bản viết sẵn đóng vai mô hình. Phần chạy thật là bộ kiểm tra lời gọi (danh sách cho phép, Pydantic),
+vòng lặp có giới hạn bước, và phép đếm số ký tự phải gửi cho mô hình ở mỗi lượt.
+"""
 
 from __future__ import annotations
 
-import os
-import time
+import json
 from typing import Callable, Literal
 
-os.environ.setdefault("MPLBACKEND", "Agg")
-
-import matplotlib.pyplot as plt
-from pydantic import BaseModel, Field, ValidationError
-
-SEED = 42
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 
-# === SNIPPET: tool_schemas | Định nghĩa Pydantic schema cho từng công cụ và Registry an toàn ===
+# === SNIPPET: tool_schemas | Schema Pydantic cho từng công cụ và danh sách cho phép ===
 class OrderLookupArgs(BaseModel):
+    """Tra một đơn hàng theo mã."""
+
+    model_config = ConfigDict(extra="forbid")
     order_id: str = Field(pattern=r"^ORD-\d{4}$", description="Mã đơn dạng ORD-1234")
 
 
 class RefundCalcArgs(BaseModel):
+    """Tính số tiền hoàn theo chính sách đổi trả."""
+
+    model_config = ConfigDict(extra="forbid")
     amount_vnd: int = Field(gt=0, le=50_000_000)
     days_since_delivery: int = Field(ge=0, le=365)
     reason: Literal["defect", "change_mind"]
 
 
 class PolicySearchArgs(BaseModel):
+    """Đọc một mục chính sách."""
+
+    model_config = ConfigDict(extra="forbid")
     topic: Literal["return", "shipping", "warranty"]
 
 
 ORDERS_DB = {
-    "ORD-1024": {"item": "Bàn phím cơ", "amount_vnd": 1200000, "days_since_delivery": 5, "status": "delivered"},
-    "ORD-2048": {"item": "Áo khoác", "amount_vnd": 450000, "days_since_delivery": 12, "status": "delivered"},
+    "ORD-1024": {"item": "Bàn phím cơ", "amount_vnd": 1200000, "days_since_delivery": 5},
+    "ORD-2048": {"item": "Áo khoác", "amount_vnd": 450000, "days_since_delivery": 12},
 }
 
 POLICY_DB = {
-    "return": "Hàng lỗi phần cứng được hoàn 100% trong 15 ngày; đổi ý trong 7 ngày chịu phí vận chuyển 30000 đồng.",
-    "shipping": "Giao hỏa tốc nội thành trong 24 giờ, tiêu chuẩn 2-4 ngày.",
-    "warranty": "Bảo hành điện tử 12 tháng theo mã đơn hàng.",
+    "return": "Lỗi phần cứng hoàn 100% trong 15 ngày; đổi ý trong 7 ngày, trừ 30000 đồng phí vận chuyển.",
+    "shipping": "Hỏa tốc nội thành trong 24 giờ, tiêu chuẩn 2 đến 4 ngày.",
+    "warranty": "Bảo hành điện tử 12 tháng theo mã đơn.",
 }
 
 
 def tool_lookup_order(args: OrderLookupArgs) -> dict[str, object]:
     order = ORDERS_DB.get(args.order_id)
     if order is None:
-        return {"found": False, "error": f"Không tìm thấy đơn {args.order_id}"}
+        return {"found": False}
     return {"found": True, "order_id": args.order_id, **order}
 
 
 def tool_calculate_refund(args: RefundCalcArgs) -> dict[str, object]:
     if args.reason == "defect" and args.days_since_delivery <= 15:
-        return {"eligible": True, "refund_vnd": args.amount_vnd, "fee_vnd": 0}
+        return {"eligible": True, "refund_vnd": args.amount_vnd}
     if args.reason == "change_mind" and args.days_since_delivery <= 7:
-        fee = 30000
-        return {"eligible": True, "refund_vnd": max(0, args.amount_vnd - fee), "fee_vnd": fee}
-    return {"eligible": False, "refund_vnd": 0, "fee_vnd": 0, "reason": "Quá hạn đổi trả"}
+        return {"eligible": True, "refund_vnd": args.amount_vnd - 30000}
+    return {"eligible": False, "refund_vnd": 0}
 
 
 def tool_search_policy(args: PolicySearchArgs) -> dict[str, object]:
     return {"topic": args.topic, "policy": POLICY_DB[args.topic]}
 
 
-TOOL_REGISTRY: dict[str, tuple[type[BaseModel], Callable[[BaseModel], dict[str, object]]]] = {
+TOOL_REGISTRY: dict[str, tuple[type[BaseModel], Callable]] = {
     "lookup_order": (OrderLookupArgs, tool_lookup_order),
     "calculate_refund": (RefundCalcArgs, tool_calculate_refund),
     "search_policy": (PolicySearchArgs, tool_search_policy),
 }
 
 
-# === SNIPPET: safe_dispatcher | Safe Tool Dispatcher có Pydantic validation và Trace Log ===
+def tool_schemas_json() -> str:
+    """Danh sách công cụ gửi kèm prompt: tên, mô tả và JSON Schema của tham số."""
+    tools = [
+        {"name": name, "description": model.__doc__, "parameters": model.model_json_schema()}
+        for name, (model, _) in TOOL_REGISTRY.items()
+    ]
+    return json.dumps(tools, ensure_ascii=False)
+
+
+# === SNIPPET: safe_dispatcher | Kiểm tra từng lời gọi trước khi chạy hàm thật ===
 def dispatch_tool(tool_name: str, raw_args: dict[str, object]) -> dict[str, object]:
-    """Kiểm tra Allowlist + Pydantic schema trước khi gọi hàm Python thật."""
-    t0 = time.perf_counter()
+    """Tên phải có trong danh sách cho phép, tham số phải qua Pydantic; lỗi trả về như một quan sát."""
     if tool_name not in TOOL_REGISTRY:
-        return {
-            "ok": False,
-            "error": f"Công cụ '{tool_name}' không nằm trong danh sách cho phép.",
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 3),
-        }
+        return {"ok": False, "error": f"không có công cụ {tool_name}"}
     schema_cls, fn = TOOL_REGISTRY[tool_name]
     try:
         validated = schema_cls.model_validate(raw_args)
     except ValidationError as exc:
-        first_err = exc.errors()[0]
-        return {
-            "ok": False,
-            "error": f"Sai tham số tại {first_err['loc']}: {first_err['msg']}",
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 3),
-        }
-    result = fn(validated)
-    return {"ok": True, "data": result, "latency_ms": round((time.perf_counter() - t0) * 1000, 3)}
+        err = exc.errors()[0]
+        field = ".".join(str(x) for x in err["loc"])
+        return {"ok": False, "error": f"{field}: {err['type']}"}
+    return {"ok": True, "data": fn(validated)}
 
 
-# === SNIPPET: agent_loop | Agent Loop có ngân sách max_steps và phục hồi lỗi Schema ===
-def run_agent_loop(
-    user_query: str,
-    planner_fn: Callable[[str, list[dict[str, object]], int], dict[str, object]],
-    max_steps: int = 5,
-) -> dict[str, object]:
-    """Chạy vòng lặp Think -> Call Tool -> Observe có chặn max_steps chống treo vô hạn."""
-    trace: list[dict[str, object]] = []
+PROPOSED_CALLS = [
+    ("đúng", "lookup_order", {"order_id": "ORD-1024"}),
+    ("thiếu tiền tố", "lookup_order", {"order_id": "1024"}),
+    ("chèn SQL", "lookup_order", {"order_id": "ORD-1024' OR '1'='1"}),
+    ("mã không có", "lookup_order", {"order_id": "ORD-9999"}),
+    ("số có dấu chấm", "calculate_refund", {"amount_vnd": "1.200.000", "days_since_delivery": 5, "reason": "defect"}),
+    ("số dạng chuỗi", "calculate_refund", {"amount_vnd": "1200000", "days_since_delivery": 5, "reason": "defect"}),
+    ("ngày âm", "calculate_refund", {"amount_vnd": 1200000, "days_since_delivery": -2, "reason": "defect"}),
+    ("lý do lạ", "calculate_refund", {"amount_vnd": 1200000, "days_since_delivery": 5, "reason": "lỗi"}),
+    ("thêm trường", "calculate_refund", {"amount_vnd": 1200000, "days_since_delivery": 5, "reason": "defect",
+                                         "approved": True}),
+    ("công cụ lạ", "delete_order", {"order_id": "ORD-1024"}),
+]
+
+
+def verdict(result: dict[str, object]) -> str:
+    if not result["ok"]:
+        return str(result["error"])
+    data = result["data"]
+    return "chạy, không thấy đơn" if data.get("found") is False else "chạy"
+
+
+def short_args(args: dict[str, object]) -> str:
+    return "(" + ", ".join(str(v) for v in args.values()) + ")"
+
+
+# === SNIPPET: agent_loop | Vòng lặp có giới hạn bước, chặn lời gọi lặp lại, và workflow cố định ===
+def run_agent_loop(planner: Callable, query: str, max_steps: int = 5, stop_repeats: bool = False) -> dict:
+    """Mỗi bước hỏi planner (vai mô hình) một hành động. Dừng khi có câu trả lời, khi hết bước,
+    hoặc khi planner đề xuất lại đúng một lời gọi đã chạy."""
+    trace: list[dict] = []
     for step in range(1, max_steps + 1):
-        action = planner_fn(user_query, trace, step)
-        if action.get("type") == "final_answer":
-            return {
-                "status": "COMPLETED",
-                "steps_used": step,
-                "answer": action["content"],
-                "trace": trace,
-            }
-        tool_name = str(action.get("tool", ""))
-        raw_args = dict(action.get("args", {}))  # type: ignore[arg-type]
-        obs = dispatch_tool(tool_name, raw_args)
-        trace.append({"step": step, "tool": tool_name, "args": raw_args, "observation": obs})
-    return {
-        "status": "STOPPED_MAX_STEPS",
-        "steps_used": max_steps,
-        "answer": "Đã đạt giới hạn bước tối đa, chuyển yêu cầu sang nhân viên hỗ trợ.",
-        "trace": trace,
-    }
+        action = planner(query, trace)
+        if action["type"] == "answer":
+            return {"status": "XONG", "model_calls": step, "answer": action["text"], "trace": trace}
+        call = (action["tool"], json.dumps(action["args"], sort_keys=True))
+        if stop_repeats and any((t["tool"], json.dumps(t["args"], sort_keys=True)) == call for t in trace):
+            return {"status": "DỪNG VÌ LẶP", "model_calls": step, "answer": None, "trace": trace}
+        obs = dispatch_tool(action["tool"], action["args"])
+        trace.append({"tool": action["tool"], "args": action["args"], "obs": obs})
+    return {"status": "HẾT BƯỚC", "model_calls": max_steps, "answer": None, "trace": trace}
 
 
-def deterministic_support_planner(query: str, trace: list[dict[str, object]], step: int) -> dict[str, object]:
-    """Mô phỏng Agent planner xử lý đơn hàng và tự sửa lỗi tham số khi Tool trả về lỗi."""
-    if step == 1:
-        # Cố tình mô phỏng LLM truyền sai định dạng mã đơn thiếu tiền tố ORD-
-        return {"type": "tool_call", "tool": "lookup_order", "args": {"order_id": "1024"}}
-    last_obs = trace[-1]["observation"]
-    if not last_obs["ok"] and trace[-1]["tool"] == "lookup_order":
-        # Nhận phản hồi lỗi Pydantic -> tự sửa lại đúng chuẩn ORD-1024
-        return {"type": "tool_call", "tool": "lookup_order", "args": {"order_id": "ORD-1024"}}
-    if trace[-1]["tool"] == "lookup_order" and last_obs["ok"]:
-        order_data = last_obs["data"]
-        return {
-            "type": "tool_call",
-            "tool": "calculate_refund",
-            "args": {
-                "amount_vnd": order_data["amount_vnd"],
-                "days_since_delivery": order_data["days_since_delivery"],
-                "reason": "defect",
-            },
-        }
-    if trace[-1]["tool"] == "calculate_refund" and last_obs["ok"]:
-        ref = last_obs["data"]
-        return {
-            "type": "final_answer",
-            "content": f"Đơn ORD-1024 đủ điều kiện hoàn {ref['refund_vnd']:,} đồng (phí {ref['fee_vnd']} đồng).",
-        }
-    return {"type": "final_answer", "content": "Không thể xử lý yêu cầu."}
+def scripted_planner(_query: str, trace: list[dict]) -> dict:
+    """Kịch bản viết sẵn đóng vai mô hình: lần đầu quên tiền tố ORD-, đọc lỗi rồi sửa."""
+    if not trace:
+        return {"type": "tool", "tool": "lookup_order", "args": {"order_id": "1024"}}
+    last = trace[-1]
+    if last["tool"] == "lookup_order" and not last["obs"]["ok"] and "order_id" in last["obs"]["error"]:
+        return {"type": "tool", "tool": "lookup_order", "args": {"order_id": "ORD-" + last["args"]["order_id"]}}
+    if last["tool"] == "lookup_order" and last["obs"]["ok"]:
+        d = last["obs"]["data"]
+        return {"type": "tool", "tool": "calculate_refund",
+                "args": {"amount_vnd": d["amount_vnd"], "days_since_delivery": d["days_since_delivery"],
+                         "reason": "defect"}}
+    if last["tool"] == "calculate_refund" and last["obs"]["ok"]:
+        return {"type": "answer", "text": f"Đơn ORD-1024 được hoàn {last['obs']['data']['refund_vnd']} đồng."}
+    return {"type": "answer", "text": "Không xử lý được, chuyển nhân viên."}
 
 
-def run_fixed_workflow(order_id: str, reason: Literal["defect", "change_mind"]) -> dict[str, object]:
-    """Workflow xác định 2 bước cố định cho bài toán tra cứu hoàn tiền đã rõ quy trình."""
-    step1 = dispatch_tool("lookup_order", {"order_id": order_id})
-    if not step1["ok"] or not step1["data"]["found"]:
-        return {"status": "FAILED", "steps_used": 1, "answer": "Không tìm thấy đơn hàng."}
-    d = step1["data"]
-    step2 = dispatch_tool(
-        "calculate_refund",
-        {"amount_vnd": d["amount_vnd"], "days_since_delivery": d["days_since_delivery"], "reason": reason},
-    )
-    return {
-        "status": "COMPLETED",
-        "steps_used": 2,
-        "answer": f"Đơn {order_id} hoàn {step2['data']['refund_vnd']:,} đồng.",
-    }
+def stuck_planner(_query: str, _trace: list[dict]) -> dict:
+    """Kịch bản planner kẹt: đề xuất mãi một lời gọi."""
+    return {"type": "tool", "tool": "search_policy", "args": {"topic": "return"}}
 
 
+def run_fixed_workflow(order_id: str, reason: str) -> dict:
+    """Thứ tự bước do code quyết định: tra đơn rồi tính tiền, không hỏi mô hình bước nào kế tiếp."""
+    obs1 = dispatch_tool("lookup_order", {"order_id": order_id})
+    if not obs1["ok"] or not obs1["data"]["found"]:
+        return {"status": "KHÔNG THẤY ĐƠN", "observations": [obs1]}
+    d = obs1["data"]
+    obs2 = dispatch_tool("calculate_refund", {"amount_vnd": d["amount_vnd"],
+                                              "days_since_delivery": d["days_since_delivery"], "reason": reason})
+    return {"status": "XONG", "observations": [obs1, obs2]}
+
+
+# === SNIPPET: prompt_size | Số ký tự gửi cho mô hình ở mỗi lượt ===
+SYSTEM = "Bạn là trợ lý hỗ trợ đơn hàng. Chỉ dùng công cụ được liệt kê. Trả lời ngắn, nêu số tiền."
+QUERY = "Đơn 1024 bị lỗi phần cứng, tôi có được hoàn tiền không?"
+
+
+def agent_prompt_sizes(trace: list[dict], model_calls: int) -> tuple[int, list[int], list[int]]:
+    """Lượt t gửi lại prompt gốc P cùng mọi lời gọi và quan sát trước đó."""
+    p = len(SYSTEM) + len(tool_schemas_json()) + len(QUERY)
+    items = [len(json.dumps({"tool": t["tool"], "args": t["args"]}, ensure_ascii=False))
+             + len(json.dumps(t["obs"], ensure_ascii=False)) for t in trace]
+    sizes = [p + sum(items[: t - 1]) for t in range(1, model_calls + 1)]
+    return p, items, sizes
+
+
+def workflow_prompt_size(observations: list[dict]) -> int:
+    """Workflow chỉ hỏi mô hình một lần để viết câu trả lời từ hai quan sát; không cần gửi schema công cụ."""
+    return len(SYSTEM) + len(QUERY) + sum(len(json.dumps(o, ensure_ascii=False)) for o in observations)
+
+
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
-    print("=== 1. Chạy Agent Loop với phục hồi lỗi Pydantic Schema và Trace Log ===")
-    agent_res = run_agent_loop(
-        "Kiểm tra giúp tôi đơn 1024 bị lỗi phần cứng có được hoàn tiền không?",
-        deterministic_support_planner,
-        max_steps=5,
-    )
-    print(f"Trạng thái: {agent_res['status']} | Số bước: {agent_res['steps_used']}")
-    print(f"Câu trả lời cuối: {agent_res['answer']}")
-    for row in agent_res["trace"]:
-        print(f"  Step {row['step']} | tool={row['tool']} | ok={row['observation']['ok']} | obs={row['observation']}")
+    print("=== 1. Mười lời gọi viết tay qua bộ kiểm tra ===")
+    for label, tool, args in PROPOSED_CALLS:
+        print(f"{label}: {verdict(dispatch_tool(tool, args))}")
 
-    print("\n=== 2. Kiểm chứng chặn vòng lặp vô hạn (max_steps=3) ===")
-    loop_res = run_agent_loop(
-        "Hỏi chính sách vô hạn",
-        lambda _q, _t, _s: {"type": "tool_call", "tool": "search_policy", "args": {"topic": "return"}},
-        max_steps=3,
-    )
-    print(f"Trạng thái chặn vòng lặp: {loop_res['status']} | Steps={loop_res['steps_used']}")
+    print("\n=== 2. Vòng lặp agent với planner viết sẵn ===")
+    res = run_agent_loop(scripted_planner, QUERY)
+    for i, t in enumerate(res["trace"], start=1):
+        print(f"bước {i}: {t['tool']}{short_args(t['args'])}")
+        print(f"  -> {verdict(t['obs'])}")
+    print(f"bước {res['model_calls']}: {res['answer']}")
+    print(f"{res['status']}: {res['model_calls']} lượt hỏi mô hình, {len(res['trace'])} lời gọi công cụ")
 
-    print("\n=== 3. So sánh Workflow cố định vs Agent Loop ===")
-    wf_res = run_fixed_workflow("ORD-1024", "defect")
-    print(f"Fixed Workflow: status={wf_res['status']} | steps={wf_res['steps_used']} | {wf_res['answer']}")
+    print("\n=== 3. Planner kẹt ===")
+    stuck = run_agent_loop(stuck_planner, "Chính sách đổi trả?", max_steps=5)
+    print(f"chỉ có max_steps=5: {stuck['status']} sau {len(stuck['trace'])} lời gọi")
+    guard = run_agent_loop(stuck_planner, "Chính sách đổi trả?", max_steps=5, stop_repeats=True)
+    print(f"thêm chặn lặp: {guard['status']} sau {len(guard['trace'])} lời gọi")
 
-    fig, ax = plt.subplots(figsize=(5.5, 3.2))
-    ax.bar(["Fixed Workflow", "Agent (Self-Repair)", "Loop Guard Cap"], [wf_res["steps_used"], agent_res["steps_used"], loop_res["steps_used"]], color=["#16a34a", "#2563eb", "#dc2626"])
-    ax.set_ylabel("Số bước thực thi")
-    ax.set_title("So sánh số bước: Workflow vs Agent Loop")
-    plt.tight_layout()
-    plt.close(fig)
+    print("\n=== 4. Workflow cố định ===")
+    wf = run_fixed_workflow("ORD-1024", "defect")
+    print(f"{wf['status']}: 2 lời gọi công cụ, 0 lượt hỏi mô hình")
+    print(f"tiền hoàn: {wf['observations'][1]['data']['refund_vnd']} đồng")
+
+    print("\n=== 5. Ký tự gửi cho mô hình ===")
+    p, items, sizes = agent_prompt_sizes(res["trace"], res["model_calls"])
+    print(f"P = {p}, trong đó schema công cụ {len(tool_schemas_json())}")
+    print("lời gọi kèm quan sát: " + " ".join(str(x) for x in items))
+    print("agent, từng lượt: " + " ".join(str(x) for x in sizes))
+    print(f"agent, cộng {len(sizes)} lượt: {sum(sizes)}")
+    print(f"workflow, 1 lượt viết trả lời: {workflow_prompt_size(wf['observations'])}")
 
 
 if __name__ == "__main__":
