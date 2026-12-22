@@ -1015,3 +1015,40 @@ def dl18_scale_fig() -> None:
     ax.legend(loc="center right", fontsize=8.5, frameon=False)
     fig.tight_layout()
     save(fig, G, "dl-attn-scale", d_k=d, raw=[round(v, 4) for v in res["raw"]], scaled=[round(v, 4) for v in res["scaled"]])
+
+
+# ---------------------------------------------------------------- dl-19
+
+
+@figure(G)
+def dl19_pe_fig() -> None:
+    """Per-class validation accuracy with and without positional encoding, mean over 5 seeds."""
+    import contextlib
+    import io
+
+    from . import example
+
+    ns = example("deep-learning", "dl-19")
+    out = recorded_stdout("dl-19")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        res = ns["train_transformer_classifier_demo"]()
+    for line in buf.getvalue().splitlines():
+        if line.strip():
+            assert line in out, line
+    fig, ax = new(3.9, 2.8)
+    x = np.arange(3)
+    w = 0.36
+    for k, (name, color) in enumerate((("Có PE", BLUE), ("Không PE", ORANGE))):
+        vals = res[name]
+        ax.bar(x + (k - 0.5) * w, vals, width=w, color=color, label=name)
+        for xi, v in zip(x, vals):
+            ax.text(xi + (k - 0.5) * w, v + 0.02, vn(v, 2), ha="center", va="bottom", fontsize=8, color=INK)
+    ax.axhline(0.5, color=MUTED, lw=1, ls=":")
+    ax.set_xticks(x, ["lớp 0\n1 trước 2", "lớp 1\n2 trước 1", "lớp 2\n3 trước 1"], fontsize=8.5)
+    ax.set_ylim(0, 1.2)
+    ax.set_yticks([0, 0.5, 1], ["0", "0,5", "1"])
+    ax.set_ylabel("Val Acc của lớp,\ntrung bình 5 seed", fontsize=8.5)
+    ax.legend(loc="upper center", ncol=2, fontsize=8.5, frameon=False, bbox_to_anchor=(0.5, 1.12))
+    fig.tight_layout()
+    save(fig, G, "dl-transformer-pe", classes=[0, 1, 2], **{("pe" if n == "Có PE" else "no_pe"): [round(v, 4) for v in res[n]] for n in res})

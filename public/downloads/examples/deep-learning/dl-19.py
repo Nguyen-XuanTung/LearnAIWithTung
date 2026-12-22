@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import math
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
 
 import numpy as np
 import torch
@@ -51,18 +48,36 @@ def inspect_pe_and_mha() -> None:
         out_orig, w_avg = mha(x, x, x)
         out_swap, _ = mha(x_swapped, x_swapped, x_swapped)
         _, w_heads = mha(x, x, x, average_attn_weights=False)
-        # Không có PE: token hoán vị cho đầu ra đúng bằng hoán vị tương ứng (sai số ~1e-7)
-        perm_diff = float(torch.max(torch.abs(out_orig[:, [2, 0, 4, 1, 3], :] - out_swap)).item())
+        # Không có PE: token hoán vị cho đầu ra đúng bằng hoán vị tương ứng (chỉ khác ở mức làm tròn)
+        perm_same = torch.allclose(out_orig[:, [2, 0, 4, 1, 3], :], out_swap, atol=1e-6)
 
         pe = SinusoidalPositionalEncoding(d_model=d_model, max_len=16)
         x_pe = pe(x)
         x_swap_pe = pe(x_swapped)
         out_pe, _ = mha(x_pe, x_pe, x_pe)
         out_swap_pe, _ = mha(x_swap_pe, x_swap_pe, x_swap_pe)
+        pe_same = torch.allclose(out_pe[:, [2, 0, 4, 1, 3], :], out_swap_pe, atol=1e-6)
         pe_diff = float(torch.max(torch.abs(out_pe[:, [2, 0, 4, 1, 3], :] - out_swap_pe)).item())
 
     print(f"MHA output={tuple(out_orig.shape)} | weights(avg)={tuple(w_avg.shape)} | weights(per-head)={tuple(w_heads.shape)}")
-    print(f"Thiếu PE -> sai lệch sau hoán vị={perm_diff:.2e} | Có PE -> sai lệch={pe_diff:.4f}")
+    print(f"Không PE: hoán vị đầu vào thì đầu ra hoán vị y hệt: {perm_same}")
+    print(f"Có PE: đầu ra hoán vị y hệt: {pe_same} (lệch tối đa {pe_diff:.4f})")
+
+
+def pe_table(d_model: int = 4, positions: int = 4) -> None:
+    """Tính mã hóa vị trí bằng công thức (float64) và đối chiếu với buffer của lớp SinusoidalPositionalEncoding."""
+    rows = []
+    for p in range(positions):
+        row = []
+        for i in range(0, d_model, 2):
+            angle = p / 10000 ** (i / d_model)
+            row += [math.sin(angle), math.cos(angle)]
+        rows.append(row)
+    pe = SinusoidalPositionalEncoding(d_model=d_model, max_len=positions).pe[0]
+    same = torch.allclose(pe, torch.tensor(rows, dtype=torch.float32), atol=1e-6)
+    print(f"PE với d_model={d_model}: [sin(p), cos(p), sin(p/100), cos(p/100)] | khớp lớp PyTorch: {same}")
+    for p, row in enumerate(rows):
+        print(f"  p={p}: {[round(v, 4) for v in row]}")
 
 
 # === SNIPPET: transformer_encoder_pre_ln | TransformerEncoderLayer (Pre-LN) và Causal/Padding Mask ===
@@ -104,11 +119,14 @@ def inspect_encoder_masks_and_pre_ln() -> None:
 class MiniTransformerClassifier(nn.Module):
     """Bộ phân loại chuỗi dùng Embedding + PE + TransformerEncoder(Pre-LN) + Masked Mean Pooling."""
 
-    def __init__(self, vocab_size: int = 20, d_model: int = 32, nhead: int = 4, num_classes: int = 3, pad_id: int = 0) -> None:
+    def __init__(
+        self, vocab_size: int = 20, d_model: int = 32, nhead: int = 4, num_classes: int = 3, pad_id: int = 0, use_pe: bool = True
+    ) -> None:
         super().__init__()
         self.pad_id = pad_id
         self.emb = nn.Embedding(vocab_size, d_model, padding_idx=pad_id)
-        self.pe = SinusoidalPositionalEncoding(d_model, max_len=32)
+        # use_pe=False bỏ mã hóa vị trí: mô hình chỉ còn thấy tập token, không thấy thứ tự
+        self.pe = SinusoidalPositionalEncoding(d_model, max_len=32) if use_pe else nn.Identity()
         enc_layer = nn.TransformerEncoderLayer(
             d_model=d_model,
             nhead=nhead,
@@ -130,20 +148,17 @@ class MiniTransformerClassifier(nn.Module):
         return self.head(pooled)
 
 
-def train_transformer_classifier_demo() -> None:
-    """Huấn luyện MiniTransformerClassifier phân loại 3 mẫu trình tự có độ dài khác nhau."""
-    print("\n=== 3. Huấn luyện MiniTransformerClassifier trên chuỗi có <PAD> ===")
+def make_order_dataset() -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """240 chuỗi dài 5 đến 10, đệm 0 tới 12. Lớp 0 có 1 trước 2, lớp 1 có 2 trước 1, lớp 2 có 3 trước 1."""
     rng = np.random.default_rng(SEED)
     n_samples, max_len = 240, 12
     tokens = np.zeros((n_samples, max_len), dtype=np.int64)
     labels = np.zeros(n_samples, dtype=np.int64)
-
     for i in range(n_samples):
         cls_id = i % 3
         labels[i] = cls_id
         seq_len = int(rng.integers(5, 11))
         seq = rng.integers(4, 19, size=seq_len)
-        # Đặt cặp đặc trưng phụ thuộc thứ tự: lớp 0 có (1 trước 2), lớp 1 có (2 trước 1), lớp 2 có (3 trước 1)
         if cls_id == 0:
             seq[1], seq[seq_len - 2] = 1, 2
         elif cls_id == 1:
@@ -151,31 +166,52 @@ def train_transformer_classifier_demo() -> None:
         else:
             seq[1], seq[seq_len - 2] = 3, 1
         tokens[i, :seq_len] = seq
+    return (torch.from_numpy(tokens[:180]), torch.from_numpy(labels[:180]),
+            torch.from_numpy(tokens[180:]), torch.from_numpy(labels[180:]))
 
-    X_tr, X_va = torch.from_numpy(tokens[:180]), torch.from_numpy(tokens[180:])
-    y_tr, y_va = torch.from_numpy(labels[:180]), torch.from_numpy(labels[180:])
 
-    torch.manual_seed(SEED)
-    model = MiniTransformerClassifier(vocab_size=20, d_model=32, nhead=4, num_classes=3, pad_id=0)
+def train_classifier(use_pe: bool, seed: int) -> tuple[MiniTransformerClassifier, float, list[float]]:
+    """35 bước AdamW toàn batch; trả về mô hình, train loss cuối và độ chính xác validation theo từng lớp."""
+    X_tr, y_tr, X_va, y_va = make_order_dataset()
+    torch.manual_seed(seed)
+    model = MiniTransformerClassifier(vocab_size=20, d_model=32, nhead=4, num_classes=3, pad_id=0, use_pe=use_pe)
     opt = torch.optim.AdamW(model.parameters(), lr=5e-3, weight_decay=1e-3)
     crit = nn.CrossEntropyLoss()
-
-    for epoch in range(1, 36):
+    for _ in range(35):
         model.train()
         opt.zero_grad(set_to_none=True)
         loss = crit(model(X_tr), y_tr)
         loss.backward()
         opt.step()
-
     model.eval()
     with torch.no_grad():
-        val_acc = float((model(X_va).argmax(dim=1) == y_va).float().mean().item())
-    print(f"MiniTransformerClassifier params={sum(p.numel() for p in model.parameters()):,} | Final Train Loss={loss.item():.4f} | Val Acc={val_acc:.4f}")
+        pred = model(X_va).argmax(dim=1)
+    per_class = [float((pred[y_va == c] == c).float().mean().item()) for c in range(3)]
+    return model, float(loss.item()), per_class
 
 
+def train_transformer_classifier_demo(seeds: tuple[int, ...] = (42, 0, 1, 2, 3)) -> dict:
+    """So sánh có và không có mã hóa vị trí trên bài toán chỉ phân biệt được nhờ thứ tự."""
+    print("\n=== 3. Huấn luyện MiniTransformerClassifier trên chuỗi có <PAD>, có và không có PE ===")
+    model, loss, _ = train_classifier(True, SEED)
+    print(f"MiniTransformerClassifier params={sum(p.numel() for p in model.parameters()):,}")
+    print(f"Val Acc theo lớp, trung bình {len(seeds)} seed:")
+    print(f"  {'':<10}  lớp 0  lớp 1  lớp 2")
+    result = {}
+    for use_pe in (True, False):
+        runs = [train_classifier(use_pe, seed)[2] for seed in seeds]
+        per_class = [float(np.mean([r[c] for r in runs])) for c in range(3)]
+        name = "Có PE" if use_pe else "Không PE"
+        result[name] = per_class
+        print(f"  {name:<10}  {per_class[0]:5.2f}  {per_class[1]:5.2f}  {per_class[2]:5.2f}")
+    return result
+
+
+# === SNIPPET: main_run | Hàm main: chạy từng bước và in kết quả ===
 def main() -> None:
     set_seed(SEED)
     inspect_pe_and_mha()
+    pe_table()
     inspect_encoder_masks_and_pre_ln()
     train_transformer_classifier_demo()
 
