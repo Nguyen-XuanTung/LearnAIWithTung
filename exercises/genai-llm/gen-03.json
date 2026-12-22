@@ -12,7 +12,7 @@
         "Vì BM25 không dùng được cho tiếng Việt."
       ],
       "correctAnswer": 2,
-      "explanation": "Điểm thô của BM25 có thể dao động từ 2 đến 25 trong khi Cosine thường ở 0.2 đến 0.9. Dùng thứ hạng qua 1 / (k0 + rank) giúp kết hợp hài hòa hai bộ tìm kiếm mà không cần tinh chỉnh hệ số chuẩn hóa phức tạp."
+      "explanation": "Hai thang điểm khác hẳn nhau: trong ví dụ của bài, điểm BM25 cao nhất của các câu hỏi đi từ 0 đến 12,5, còn cosine của vector TF-IDF nằm trong đoạn [0, 1]. RRF chỉ dùng hạng qua 1/(60 + hạng), nên không cần chuẩn hóa điểm của từng bộ tìm."
     },
     {
       "id": "gen03-q2",
@@ -37,7 +37,7 @@
     {
       "id": "gen03-q4",
       "type": "single_choice",
-      "question": "Cơ chế nào giúp ngăn LLM bịa ra câu trả lời tự tin khi kho tài liệu hoàn toàn không đề cập tới câu hỏi của người dùng?",
+      "question": "Khi kho tài liệu không nói gì về câu hỏi, cách nào dưới đây là một bước hợp lý để giảm câu trả lời bịa, dù bài cho thấy một mình nó chưa đủ?",
       "options": [
         "Áp dụng ngưỡng từ chối trả lời (Abstention Threshold) khi điểm truy xuất cao nhất quá thấp.",
         "Tăng temperature lên 1.5 để LLM đoán rộng hơn.",
@@ -45,7 +45,7 @@
         "Dùng Fixed Chunking kích thước 20 ký tự."
       ],
       "correctAnswer": 0,
-      "explanation": "Khi điểm relevance của đoạn tốt nhất nằm dưới ngưỡng an toàn min_score, hệ thống nên từ chối suy diễn (Abstain) thay vì ép LLM tự chế thông tin."
+      "explanation": "Ngưỡng từ chối là cách hay gặp, nhưng trong ví dụ của bài điểm BM25 của câu ngoài phạm vi (tới 3,68) chồng lên câu trong phạm vi (thấp nhất là 0). Ngưỡng 3,68 chặn hết câu ngoài phạm vi nhưng chặn nhầm 4/16 câu trong phạm vi, nên cần đo trên câu hỏi của chính hệ thống. Ba lựa chọn còn lại làm tình hình tệ hơn."
     }
   ],
   "exercises": [
@@ -113,7 +113,7 @@
       "id": "gen03-ex-4",
       "exerciseType": "apply",
       "title": "Dạng D (Vận dụng thực tế): Chặn Out-of-Scope bằng ngưỡng Abstention",
-      "dataset": "Câu hỏi hợp lệ và câu hỏi ngoài phạm vi tài liệu",
+      "dataset": "Điểm truy xuất giả định cho câu hỏi hợp lệ và câu hỏi ngoài phạm vi",
       "prompt": "Bổ sung ngưỡng min_score = 0.35 vào pipeline kiểm chứng để hệ thống trả về trạng thái ABSTAINED khi top_score < 0.35, chỉ cho chạy bước đối chiếu trích dẫn khi top_score >= 0.35.",
       "starterCode": "def safe_rag_guard(answer: str, top_score: float, context_map: dict[str, str], min_score: float = 0.35) -> str:\n    # TODO: Kiểm tra abstention trước, rồi mới kiểm tra faithfulness\n    pass\n",
       "sampleInput": "top_score=0.14 cho câu hỏi giá vé máy bay trên kho đồ điện tử",
@@ -123,7 +123,7 @@
         "Trả về 1 trong 3 nhãn: 'ABSTAINED', 'VERIFIED', 'HALLUCINATION_DETECTED'."
       ],
       "solution": "Hàm tách luồng rõ ràng: điểm truy xuất dưới 0.35 lập tức trả 'ABSTAINED' thay vì để câu trả lời phỏng đoán đi tiếp.",
-      "explanation": "Abstention giúp giảm mạnh rủi ro trải nghiệm sai lệch khi người dùng hỏi ngoài phạm vi kho tri thức.",
+      "explanation": "Ngưỡng 0,35 ở đây là giả định. Trong bài, điểm BM25 của câu trong và ngoài phạm vi chồng lên nhau, nên ngưỡng phải chọn trên bộ câu hỏi của chính hệ thống, và vẫn có thể chặn nhầm một số câu hợp lệ.",
       "rubric": [
         "Trả về ABSTAINED khi top_score < min_score.",
         "Phân tách đúng 3 trạng thái VERIFIED, HALLUCINATION_DETECTED, ABSTAINED."
@@ -143,7 +143,7 @@
         "Thưởng điểm thêm cho overlap unigram và cặp bigram liên tiếp khớp chính xác cụm từ."
       ],
       "solution": "Hàm tính điểm kết hợp overlap từ, khớp cụm bigram liền kề và base_score để đẩy đoạn chứa đúng cụm 'giao hang hoa toc 35000' lên vị trí Top-1.",
-      "explanation": "Lấy tập ứng viên đủ rộng từ bước đầu rồi dùng bộ chấm điểm sâu (Cross-Encoder/heuristic cụm từ) ở bước 2 khắc phục hiện tượng tài liệu đúng bị chìm ở hạng 2-5.",
+      "explanation": "Lấy tập ứng viên đủ rộng ở bước đầu rồi xếp lại bằng một bộ chấm kỹ hơn ở bước hai. Một heuristic cụm từ chỉ đáng tin khi được đo trên những câu hỏi khác với các câu đã dùng để chỉnh nó.",
       "rubric": [
         "Chấm điểm kết hợp từ đơn, cụm từ bigram và điểm truy xuất gốc.",
         "Đẩy đúng tài liệu chứa câu trả lời lên thứ hạng cao hơn."

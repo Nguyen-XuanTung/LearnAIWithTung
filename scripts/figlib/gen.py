@@ -112,3 +112,43 @@ def gen02_chunks_fig() -> None:
     save(fig, G, "gen-chunk-cuts", source="examples/genai-llm/gen-02.py chunk_document, evaluate_strategy",
          question=question, answer_span=[a0, a1], doc_len=n,
          rows=[[lab, [list(s) for s in sp], list(t), bool(h)] for lab, sp, t, h in rows])
+
+
+# ---------------------------------------------------------------- gen-03
+
+
+@figure(G)
+def gen03_recall_fig() -> None:
+    """Recall@k for k = 1..8 of BM25, character n-grams and their RRF fusion on 16 questions."""
+    from . import BLUE, GREEN, ORANGE
+
+    ns = example("genai-llm", "gen-03")
+    r = ns["run_retrievers"]()
+    ranks = r["ranks"]
+    n = len(r["queries"])
+    for name, rk in ranks.items():
+        m = ns["recall_at_k"]
+        assert_recorded("gen-03", f"{name:14}{m(rk, 1):>3}/{n}{m(rk, 3):>3}/{n}{m(rk, 5):>3}/{n}{ns['mrr'](rk):>6.2f}")
+    ks = list(range(1, 9))
+    fig, ax = new(4.4, 2.7)
+    styles = {"BM25": (BLUE, "o", 6.5, 0.0), "n-gram ký tự": (ORANGE, "s", 5.5, -0.07), "RRF": (GREEN, "^", 6.0, 0.07)}
+    curves = {}
+    for name, rk in ranks.items():
+        colour, marker, size, dy = styles[name]
+        ys = [ns["recall_at_k"](rk, k) for k in ks]
+        curves[name] = ys
+        ax.plot(ks, [y + dy for y in ys], color=colour, marker=marker, ms=size, lw=1.6, label=name, zorder=3)
+    ax.axhline(n, color=MUTED, lw=0.8, ls="--", zorder=1)
+    ax.set_xticks(ks)
+    ax.set_xlim(0.7, 8.3)
+    ax.set_ylim(10.5, 16.8)
+    ax.set_yticks([11, 12, 13, 14, 15, 16])
+    ax.set_xlabel("k: số đoạn lấy về", fontsize=9)
+    ax.set_ylabel("câu có đoạn đúng trong k đoạn", fontsize=8.6)
+    ax.tick_params(labelsize=8.4)
+    ax.legend(fontsize=8.2, frameon=False, loc="lower right")
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    fig.tight_layout(pad=0.3)
+    save(fig, G, "gen-recall-k", source="examples/genai-llm/gen-03.py run_retrievers, recall_at_k",
+         ks=ks, curves=curves, n=n)

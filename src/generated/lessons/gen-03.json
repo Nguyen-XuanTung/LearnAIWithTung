@@ -17,90 +17,72 @@
     "hallucination"
   ],
   "sources": [
-    "hf-nlp",
+    "robertson-2009-bm25",
+    "cormack-2009-rrf",
+    "lewis-2020-rag",
     "sentence-transformers-docs"
   ],
   "libraries": [
-    "pandas",
     "numpy",
     "scikit-learn"
   ],
   "objectives": [
-    "Đo lường tách bạch khâu Retrieval (Recall@k, MRR@k, NDCG) và khâu Generation (Faithfulness, Answer Relevance).",
-    "Kết hợp Hybrid Search (BM25/TF-IDF + Dense vector) và Cross-Encoder Reranking để tăng độ chính xác Top-k.",
-    "Phát hiện và giảm bịa đặt (hallucination) bằng trích dẫn nguồn và từ chối khi thiếu ngữ cảnh."
+    "Tính Recall@k và MRR từ hạng của đoạn đúng",
+    "Gộp hai bảng xếp hạng bằng RRF và tính tay điểm gộp",
+    "Giải thích vì sao xếp lại không cứu được đoạn nằm ngoài k đoạn đầu",
+    "Kiểm câu trả lời bằng trích nguồn và số liệu, và nêu điều luật này bỏ sót"
   ],
   "playground": null,
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nNhiều hệ thống RAG triển khai lần đầu hoạt động kém dù đã dùng mô hình LLM mạnh nhất. Nguyên nhân nằm ở hai lỗ hổng:\n1. **Truy xuất bỏ sót hoặc xếp sai thứ tự**: Người dùng hỏi *\"chính sách đổi trả bàn phím lỗi phím\"* hoặc mã lỗi kỹ thuật chính xác (`ERR-404`, `CapsLock`). Nếu chỉ dùng Dense Vector nén thành một vector cố định, mã lỗi hiếm dễ bị trôi hạng; nếu chỉ dùng BM25, câu hỏi đồng nghĩa khác mặt chữ dễ trượt.\n2. **LLM bịa đặt tự tin (Hallucination)**: Khi ngữ cảnh truy xuất có đoạn viết *\"hoàn tiền về ví điện tử là 24 giờ\"*, hoặc khi kho tài liệu hoàn toàn không có thông tin câu hỏi (ví dụ hỏi về chính sách bảo hành xe máy trong kho đồ điện tử), LLM vẫn tự suy diễn thành *\"50000 đồng\"* hoặc *\"72 giờ\"* nếu thiếu cơ chế kiểm tra tính trung thực (Faithfulness) và ngưỡng từ chối.\n\n## Lý thuyết đủ dùng\n\n![Kiến trúc RAG hoàn chỉnh gồm Hybrid RRF, Reranking và chống Hallucination](/diagrams/gen-03.svg)\n\n**Quan sát hình:** Luồng RAG thực chiến tách rõ 3 tầng: tầng Hybrid kết hợp điểm BM25 (khớp từ khóa chính xác) và Dense Search (khớp ngữ nghĩa/ký tự con) thông qua trộn thứ hạng RRF; tầng Reranker chấm điểm sâu từng cặp `(query, candidate)` cho nhóm Top-$M$ ứng viên; cuối cùng là bộ kiểm chứng trung thực (Faithfulness Verifier) đối chiếu mã trích dẫn, số liệu thực tế và ngưỡng điểm truy xuất để cho phép trả lời hoặc từ chối (`Abstain`).\n\nCông thức **Reciprocal Rank Fusion (RRF)** không cần chuẩn hóa thang điểm khác nhau giữa BM25 và Cosine mà chỉ dùng thứ hạng $r_i(d)$ của tài liệu $d$ trong từng bộ tìm kiếm $i$:\n\n$$\n\\text{RRF}(d) = \\sum_{i} \\frac{1}{k_0 + r_i(d)}, \\quad k_0 = 60\n$$\n\nBa thước đo đánh giá bước Retrieval độc lập (tại ngưỡng $k$) gồm:\n1. **Recall@k**: Tỷ lệ truy vấn tìm được ít nhất một tài liệu chuẩn trong Top-$k$.\n2. **MRR@k (Mean Reciprocal Rank)**: Trung bình $1 / r_{\\text{first}}$, thưởng mạnh nếu tài liệu đúng đầu tiên nằm ngay hạng 1.\n3. **NDCG@k (Normalized Discounted Cumulative Gain)**: Tính phần thưởng giảm dần theo $\\log_2(r + 1)$ cho tất cả các tài liệu đúng xuất hiện trong Top-$k$, giúp phản ánh đúng chất lượng toàn danh sách xếp hạng.\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Kỹ thuật | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| Hybrid Search (BM25 + Dense) + RRF | Tài liệu có cả thuật ngữ chuyên ngành, mã sản phẩm, con số lẫn câu hỏi diễn đạt tự nhiên | Truy vấn chỉ có từ khóa tìm kiếm chính xác kiểu Ctrl+F (chỉ cần BM25/SQL) |\n| Cross-Encoder Reranking | Cần đẩy tài liệu đúng nhất từ Top-20 lên Top-1..3 trước khi đưa vào prompt LLM | Chạy trực tiếp Cross-Encoder trên toàn bộ hàng nghìn tài liệu (độ trễ rất lớn) |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` + `numpy` | Chấm điểm Dense char-ngram và tính toán BM25, RRF, Recall@k, MRR@k, NDCG@k | `TfidfVectorizer`, phép toán ma trận IDF/BM25, `np.log2` | Input: corpus, queries, qrels; Output: thứ hạng Top-k và điểm đánh giá | Nhầm `rank` bắt đầu từ `0` thay vì `1` khi tính `1 / (60 + rank)` | `rank_bm25` cho BM25, `ranx` cho metric IR |\n| Sentence Transformers `CrossEncoder` (Sản xuất) | Chấm điểm tương tác hai chiều `(query, doc)` ở giai đoạn Rerank | `CrossEncoder(\"BAAI/bge-reranker-base\").predict(pairs)` | Input: danh sách cặp `(query, text)`; Output: điểm relevance | Quên cắt danh sách ứng viên ở `top_n` (ví dụ 20 đoạn) trước khi rerank gây chậm hệ thống | Cohere Rerank API, FlashRank |\n| `pandas` | Lưu trữ, tổng hợp bảng điểm đánh giá và phân tích ca truy xuất sai | `DataFrame`, `mean()` | Input: log truy vấn; Output: bảng đối chiếu metric theo biến thể | Chưa tách biệt đo metric Retrieval khỏi chất lượng sinh của LLM | `datasets` của Hugging Face |\n| Regex & Guard Verifier (`re`) | Kiểm tra mã nguồn `[C1]` và số liệu trích xuất trong câu trả lời so với chunk gốc | `re.findall()` | Input: câu trả lời + danh sách chunk; Output: `VERIFIED`, `HALLUCINATION_DETECTED`, hoặc `ABSTAINED` | Không kiểm tra danh sách nguồn hợp lệ dẫn tới bịa mã nguồn giả `[C99]` | `Ragas`, `TruLens` (framework đánh giá RAG) |\n\n## Workflow thực tế\n\n1. **Xây tập Qrels chuẩn**: tạo tối thiểu 30-100 cặp `(câu hỏi, ID đoạn chuẩn)` bao gồm cả câu hỏi đồng nghĩa, câu hỏi chứa mã kỹ thuật và câu hỏi ngoài phạm vi tài liệu (Out-of-Scope).\n2. **Đánh giá từng nhánh Retrieval đơn lẻ**: đo `Recall@k`, `MRR@k`, `NDCG@k` của BM25 và Dense riêng rẽ để hiểu điểm mù của từng phương pháp.\n3. **Bật Hybrid RRF + Cross-Encoder Rerank**: lấy Top-$M$ ứng viên từ hợp nhất hai nhánh rồi đưa qua Reranker để tinh lọc còn Top-3 đoạn tốt nhất.\n4. **Áp ngưỡng từ chối (Abstention Threshold)**: nếu điểm truy xuất cao nhất thấp hơn ngưỡng an toàn $\\theta$ (chẳng hạn `0.35`), hệ thống từ chối suy diễn và yêu cầu chuyển tổng đài hoặc bổ sung thông tin.\n5. **Hậu kiểm Faithfulness trước khi hiển thị**: xác minh mọi mã trích dẫn `[C...]` phải nằm trong tập đã truy xuất và các con số quan trọng (tiền, thời gian) phải đối chiếu được trong đoạn nguồn tương ứng.\n\n## Tổng kết nhanh\n\n- Đánh giá RAG hiệu quả đòi hỏi đo riêng Retrieval (`Recall@k`, `MRR@k`, `NDCG@k`) tách khỏi khâu sinh văn bản của LLM.\n- BM25 mạnh về khớp chính xác từ khóa/mã lỗi, còn Dense Search bù đắp về đồng nghĩa; trộn hạng RRF (`k_0 = 60`) là giải pháp kết hợp đơn giản và ổn định.\n- Cross-Encoder Reranker giúp tinh chỉnh thứ hạng Top-3 rõ rệt so với chỉ dùng Bi-Encoder hoặc Hybrid thô.\n- Chống Hallucination hiệu quả phải kết hợp cả hai đầu: ngưỡng từ chối khi điểm truy xuất thấp (Abstention) và bộ hậu kiểm trích dẫn cùng số liệu.\n\n## Giải thích code mẫu theo khối\n\nFile `gen-03.py` triển khai đầy đủ pipeline RAG đánh giá và chống bịa đặt mà không cần API trả phí:\n\n- **Khối `bm25_hybrid`**: cài đặt `BM25Retriever` từ đầu theo công thức chuẩn $k_1 = 1.5, b = 0.75$ (làm mượt IDF dương), kết hợp bộ mã hóa Dense TF-IDF ký tự con từ `scikit-learn` và hàm `reciprocal_rank_fusion(..., k0=60)`.\n- **Khối `rerank_and_metrics`**: cài đặt hàm `cross_encoder_rerank` mô phỏng bước đối chiếu trực tiếp mật độ từ khóa query, tỷ lệ phủ cặp từ bigram liền kề và điểm ban đầu trên tập ứng viên thu hẹp; đi kèm 3 hàm metric chuẩn `evaluate_retrieval_metrics` (`Recall@3`, `MRR@3`, `NDCG@3`).\n- **Khối `hallucination_check`**: cài đặt `verify_rag_response` kiểm tra lần lượt 3 tình huống: điểm truy xuất dưới ngưỡng $\\theta = 0.35$ (`ABSTAINED`), thiếu mã nguồn hoặc dùng mã nguồn giả không có trong `allowed_ids`, và có con số trong câu trả lời không hề tồn tại trong chunk được trích dẫn (`HALLUCINATION_DETECTED`).\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/genai-llm/gen-03.py` trên 6 truy vấn kiểm thử đa dạng:\n\n```text\n=== 1. Đánh giá Retrieval tách bạch trên 6 truy vấn ===\n  BM25 Lexical          : {'Recall@3': 1.0, 'MRR@3': 0.7778, 'NDCG@3': 0.8333}\n  Dense Subword         : {'Recall@3': 0.6667, 'MRR@3': 0.6667, 'NDCG@3': 0.6667}\n  Hybrid RRF            : {'Recall@3': 0.6667, 'MRR@3': 0.6667, 'NDCG@3': 0.6667}\n  Hybrid + Cross-Rerank : {'Recall@3': 1.0, 'MRR@3': 0.8889, 'NDCG@3': 0.9167}\n```\n\nQuan sát thấy:\n- `BM25 Lexical` tìm lại được tất cả chunk đúng trong Top-3 (`Recall@3 = 1.0`) nhưng chưa đưa được nhiều đáp án lên ngay hạng 1 (`MRR@3 = 0.7778`).\n- `Dense Subword` ở cấu hình đơn giản chưa được tinh chỉnh chỉ đạt `Recall@3 = 0.6667`, nên nếu dùng RRF mặc định trên Top-3 bị kéo giảm độ phủ xuống `0.6667`.\n- Khi áp dụng bước **Cross-Rerank** lấy ứng viên đủ rộng rồi xếp lại sâu, hệ thống đạt kết quả cao nhất ở cả ba thước đo: `Recall@3 = 1.0`, `MRR@3 = 0.8889`, và `NDCG@3 = 0.9167`.\n\nKết quả phần kiểm chứng Hallucination & Abstention:\n- Ca trung thực (`[C1]` khớp số `24`, `100`): `status = 'VERIFIED'`, `faithfulness_ok = True`.\n- Ca bịa số liệu (`\"50000\"`, `\"72\"` không có trong `[C1]`): `status = 'HALLUCINATION_DETECTED'`, `faithfulness_ok = False`.\n- Ca ngoài phạm vi (`top_score = 0.120 < min_score = 0.350`): `status = 'ABSTAINED'`, `faithfulness_ok = True`, ngăn hệ thống tự bịa câu trả lời.\n\n## AI Coding Practice\n\nSử dụng prompt sau để AI viết module đánh giá và hậu kiểm cho dự án RAG của bạn:\n\n```text\nViết script Python cài đặt hàm tính Recall@k, MRR@k và NDCG@k cho hệ thống RAG, hỗ trợ so sánh 3 cấu hình: BM25, Dense Search và Hybrid RRF kết hợp Cross-Encoder Reranking. Sau đó viết hàm verify_rag_response kiểm tra 3 điều kiện chống Hallucination: (1) từ chối trả lời khi điểm truy xuất dưới ngưỡng min_score, (2) mọi mã trích dẫn [Cid] phải tồn tại trong ngữ cảnh đã nạp, và (3) các con số định lượng trong câu trả lời phải khớp với chunk nguồn tương ứng.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Công thức NDCG@k có chuẩn hóa theo `IDCG@k` trên tập `min(len(relevant_ids), k)` thay vì chia nhầm cho `k` cố định không?\n- [ ] Giai đoạn Rerank có nhận danh sách ứng viên rộng hơn `k` (ví dụ hợp nhất Top-5 hoặc Top-20 từ BM25 và Dense) trước khi cắt về Top-3 không?\n- [ ] Bộ kiểm chứng có kiểm tra cả kịch bản bịa mã nguồn giả (như `[C9]`) lẫn kịch bản trích đúng `[C1]` nhưng sửa sai số tiền/thời hạn không?\n- [ ] Khi `top_score < min_score`, hệ thống có trả về trạng thái từ chối rõ ràng thay vì vẫn gọi LLM sinh câu trả lời không?",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Giải phẫu Cross-Encoder vs Bi-Encoder trong Reranking\n\nTrong Bi-Encoder (`gen-02`), câu hỏi $q$ và đoạn văn $d$ được mã hóa **độc lập** thành hai vector trước khi lấy tích vô hướng, nên không có cơ chế Attention chéo giữa từng từ của $q$ và từng từ của $d$. Ngược lại, **Cross-Encoder** nối trực tiếp `[CLS] q [SEP] d [SEP]` vào cùng một Transformer để tất cả các tầng Self-Attention so sánh chéo mọi cặp token giữa câu hỏi và đoạn văn, nhờ đó phát hiện tinh tế hơn hẳn các quan hệ phủ định, điều kiện thời gian hay chủ thể (như phân biệt *\"lỗi phím\"* với *\"lỗi phần mềm\"*). Chi phí phải trả là $O(M)$ lượt chạy Transformer cho mỗi truy vấn, nên chỉ chạy trên $M \\approx 10\\text{--}50$ ứng viên sau bước Hybrid Retrieval.\n\n### Khung đánh giá RAG Triad (Context Relevance - Groundedness - Answer Relevance)\n\nTrong hệ thống hoàn chỉnh, việc gỡ lỗi dựa trên bộ 3 mối liên kết gọi là RAG Triad:\n1. **Context Relevance** (Query $\\leftrightarrow$ Context): đoạn truy xuất có thực sự chứa thông tin trả lời câu hỏi không (đo bằng `Recall@k`, `MRR@k`, `NDCG@k`).\n2. **Groundedness / Faithfulness** (Context $\\leftrightarrow$ Answer): từng nhận định và con số trong câu trả lời có bám sát ngữ cảnh truy xuất không (như hàm `verify_rag_response`).\n3. **Answer Relevance** (Query $\\leftrightarrow$ Answer): câu trả lời có trả lời thẳng trọng tâm câu hỏi hay né tránh dài dòng.\n\n## Tài liệu chính thức và tham khảo\n\n- `hf-nlp`: Hugging Face NLP Course, phần Semantic Search, Evaluation và kết hợp mô hình trong hệ thống hỏi đáp.\n- `sentence-transformers-docs`: Tài liệu Sentence Transformers về quy trình Retrieve & Re-rank, thiết kế `CrossEncoder` và đánh giá truy xuất thông tin.",
+  "lede": "Đo phần tìm của RAG bằng Recall@k và MRR trên 16 câu hỏi tự viết, gộp hạng bằng RRF, thấy giới hạn của xếp lại, của ngưỡng điểm để từ chối và của luật kiểm số liệu theo nguồn.",
+  "format": "lecture",
+  "body": "## Đo phần tìm trước khi đo câu trả lời\n\nRAG (retrieval-augmented generation) tìm vài đoạn tài liệu liên quan rồi đưa vào prompt để mô hình trả lời. Nếu bước tìm bỏ sót đoạn đúng, mô hình không có gì để trả lời đúng. Vì vậy đo riêng phần tìm trước.\n\n```pipeline\nCâu hỏi | người dùng hỏi\n*Tìm k đoạn | BM25, vector, hoặc gộp cả hai\nXếp lại | chấm kỹ từng cặp câu hỏi và đoạn\nSinh câu trả lời | mô hình đọc các đoạn, trích nguồn\nKiểm tra | nguồn có thật, số liệu có trong nguồn\ncaption: Các bước của RAG trong bài. Ví dụ chạy thật bước tìm và bước kiểm tra; bước sinh cần mô hình nên dùng câu trả lời viết sẵn.\n```\n\nVí dụ tự viết 8 đoạn chính sách cửa hàng và 16 câu hỏi, mỗi đoạn hai câu: một câu dùng lại từ của đoạn, một câu nói cách khác.\n\n```figure\n/images/fig/gen/gen-recall-k.png | Số câu hỏi có đoạn đúng trong k đoạn lấy về, theo BM25, n-gram ký tự và gộp RRF\ncaption: Lấy 1 đoạn, cả ba cách đều đúng 12/16. RRF và n-gram ký tự đủ 16/16 từ k = 6, BM25 phải lấy cả 8 đoạn. Đoạn bằng điểm với đoạn đúng được tính là đứng trước nó. Số liệu tính từ ví dụ của bài.\n```\n\n## Recall@k và MRR\n\nRecall@k đếm số câu hỏi có đoạn đúng trong $k$ đoạn đầu. MRR lấy trung bình của 1 chia cho hạng của đoạn đúng:\n\n$$\n\\text{MRR} = \\frac{1}{N} \\sum_{i=1}^{N} \\frac{1}{r_i}\n$$\n\n```output\n                 R@1   R@3   R@5   MRR\nBM25           12/16 14/16 14/16  0.81\nn-gram ký tự   12/16 14/16 14/16  0.81\nRRF            12/16 14/16 15/16  0.82\nHạng BM25: 1 8 1 3 1 1 1 8 1 1 1 3 1 1 1 1\n```\n\nTính tay MRR của BM25: 12 câu hạng 1, hai câu hạng 3, hai câu hạng 8. $(12 + 2 \\cdot \\tfrac{1}{3} + 2 \\cdot \\tfrac{1}{8})/16 = 12{,}92/16 = 0{,}81$.\n\nBốn câu BM25 không xếp đầu đều là câu nói cách khác. \"Ship ra Đà Nẵng bao lâu thì tới?\" không chung từ nào với đoạn \"Giao hàng tiêu chuẩn về các tỉnh mất từ 3 đến 5 ngày làm việc\", nên đoạn đúng được 0 điểm, bằng các đoạn khác. Với câu này BM25 không biết gì, và ví dụ ghi hạng 8 thay vì để thứ tự trong file quyết định.\n\n## Gộp hạng và xếp lại\n\nRRF (reciprocal rank fusion) gộp nhiều bảng xếp hạng: mỗi đoạn được cộng ${1/(k + r)}$ từ mỗi bảng, với $r$ là hạng của nó và $k = 60$.\n\n```output\nhạng 1 và 3: 0.03227\nhạng 2 và 2: 0.03226\n```\n\nĐứng đầu một bảng và thứ ba bảng kia gần bằng đứng thứ hai ở cả hai. Với \"Ship ra Đà Nẵng\", BM25 cho cả 8 đoạn cùng hạng 1, nên chỉ n-gram ký tự quyết định và đoạn đúng lên hạng 3. Nhờ vậy RRF có R@5 là 15/16, hơn cả hai bộ tìm riêng.\n\nXếp lại (rerank) dùng một mô hình chấm kỹ hơn, như cross-encoder đọc cả câu hỏi lẫn đoạn cùng lúc, để sắp lại $k$ đoạn đầu. Nó chỉ đổi thứ tự, không đem về được đoạn nằm ngoài $k$ đoạn. Với RRF, 5 đoạn đầu chứa đoạn đúng của 15/16 câu, nên xếp lại 5 đoạn đó tốt đến đâu cũng chỉ đưa R@1 từ 12/16 lên tối đa 15/16. Câu còn lại phải sửa ở bước tìm. Ví dụ không chạy cross-encoder vì cần tải mô hình; xem [Sentence Transformers và tìm kiếm ngữ nghĩa](/#/lesson/nlp-11).\n\n## Khi nào nên nói \"không biết\"\n\nMột cách hay gặp: điểm tìm kiếm thấp thì từ chối trả lời. Ví dụ thêm 4 câu hỏi ngoài phạm vi tài liệu, như \"Cửa hàng mở cửa mấy giờ?\":\n\n```output\nTrong phạm vi, 5 điểm thấp nhất:\n0.00 1.80 2.95 3.08 4.64\nNgoài phạm vi:\n1.72 1.80 3.59 3.68\nNgưỡng 3.68 chặn hết câu ngoài phạm vi, chặn nhầm 4/16 câu trong phạm vi\n```\n\nHai nhóm điểm chồng lên nhau. Câu \"Ship ra Đà Nẵng\" không chung từ nào với tài liệu nên được 0, còn \"Laptop có bảo hành pin không?\" chung chữ \"bảo hành\" nên được 3,68. Một ngưỡng điểm không đủ để biết khi nào nên từ chối.\n\n## Kiểm câu trả lời theo nguồn\n\nSau khi mô hình trả lời, chương trình kiểm: có trích nguồn không, nguồn có thật không, mọi con số có xuất hiện trong nguồn không. Chạy trên năm câu trả lời viết sẵn:\n\n```output\ntrung thực: đạt\nbịa số: số không có trong nguồn ['72']\nnguồn bịa: nguồn không tồn tại ['C9']\nkhông nguồn: không trích nguồn\nđổi cách viết số: số không có trong nguồn ['500']\n```\n\nLuật này bắt được số bịa và nguồn bịa, nhưng báo nhầm khi \"500 nghìn\" được viết thay cho 500000. Nó cũng để lọt một câu bịa không có con số nào. Xem thêm [Hallucination](/#/lesson/llm-13) và [Đánh giá ứng dụng LLM](/#/lesson/app-13).\n\n## Khi nào dùng\n\n- Luôn có bộ câu hỏi kèm đoạn đúng để đo Recall@k trước khi đổi cách tìm, cách chia đoạn hay mô hình.\n- Chọn $k$ theo đường Recall@k: đủ lớn để chứa đoạn đúng, đủ nhỏ để prompt không quá dài.\n- Thêm xếp lại khi R@k cao mà R@1 thấp; nếu R@k cũng thấp thì phải sửa bước tìm.\n\n## Tự kiểm tra\n\n**1.** Tính MRR của n-gram ký tự, biết hạng đúng của 16 câu là 1 6 1 6 1 1 1 3 1 1 1 3 1 1 1 1.\n\n> [!solution] Lời giải\n> 12 câu hạng 1, hai câu hạng 6, hai câu hạng 3. $(12 + 2 \\cdot \\tfrac{1}{6} + 2 \\cdot \\tfrac{1}{3})/16 = 13/16 = 0{,}81$, khớp bảng.\n\n**2.** Một đoạn đứng thứ 1 trong bảng BM25 và không có trong bảng thứ hai. Đoạn khác đứng thứ 2 ở cả hai bảng. Theo RRF với $k = 60$, đoạn nào xếp trên?\n\n> [!solution] Lời giải\n> Đoạn đầu: $1/61 = 0{,}0164$. Đoạn sau: $2/62 = 0{,}0323$. Đoạn đứng thứ 2 ở cả hai bảng xếp trên, vì RRF thưởng cho đoạn được nhiều bảng cùng chọn.\n\n**3.** Câu trả lời \"Hoàn tiền trong 24 giờ, áp dụng cho mọi sản phẩm [C1]\" qua được bộ kiểm tra không? Có đúng không?\n\n> [!solution] Lời giải\n> Qua được: có nguồn C1, số 24 có trong C1. Nhưng \"mọi sản phẩm\" là bịa, vì C1 chỉ nói sản phẩm lỗi phần cứng trong 15 ngày. Luật so khớp số không đọc nghĩa, nên cần thêm cách kiểm khác.\n\n## Thực hành với code\n\nVí dụ: `examples/genai-llm/gen-03.py`. BM25, n-gram ký tự và RRF:\n\n```snippet\nbm25_hybrid\n```\n\nHạng đúng, Recall@k và MRR:\n\n```snippet\nmetrics\n```\n\nKiểm tra câu trả lời theo nguồn:\n\n```snippet\nanswer_check\n```\n\n```snippet\nmain_run\n```\n\n> [!deep] Đào sâu: NDCG khi chỉ có một đoạn đúng\n> NDCG@k cộng điểm $1/\\log_2(r + 1)$ cho mỗi đoạn đúng ở hạng $r \\le k$, rồi chia cho điểm của thứ tự lý tưởng. Khi mỗi câu hỏi chỉ có một đoạn đúng, điểm lý tưởng là 1, nên NDCG@k của một câu là $1/\\log_2(r + 1)$: hạng 1 được 1, hạng 3 được 0,5. NDCG hữu ích hơn khi một câu hỏi có nhiều đoạn đúng với mức liên quan khác nhau.\n\n> [!sources]\n> - Stephen Robertson, Hugo Zaragoza, The Probabilistic Relevance Framework: BM25 and Beyond, Foundations and Trends in Information Retrieval, 2009.\n> - Gordon V. Cormack, Charles L. A. Clarke, Stefan Büttcher, Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods, SIGIR 2009.\n> - Patrick Lewis và cộng sự, Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks, NeurIPS 2020.\n> - Sentence Transformers Documentation: cross-encoder và xếp lại kết quả tìm kiếm.",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Đo phần tìm trước khi đo câu trả lời",
+      "id": "do-phan-tim-truoc-khi-do-cau-tra-loi"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Recall@k và MRR",
+      "id": "recall-k-va-mrr"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "Gộp hạng và xếp lại",
+      "id": "gop-hang-va-xep-lai"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Khi nào nên nói \"không biết\"",
+      "id": "khi-nao-nen-noi-khong-biet"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Kiểm câu trả lời theo nguồn",
+      "id": "kiem-cau-tra-loi-theo-nguon"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
     },
     {
       "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 3,
-      "text": "Giải phẫu Cross-Encoder vs Bi-Encoder trong Reranking",
-      "id": "giai-phau-cross-encoder-vs-bi-encoder-trong-reranking"
-    },
-    {
-      "level": 3,
-      "text": "Khung đánh giá RAG Triad (Context Relevance - Groundedness - Answer Relevance)",
-      "id": "khung-danh-gia-rag-triad-context-relevance---groundedness---answer-relevance"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 8,
-  "diagramUrl": "diagrams/gen-03.svg",
+  "extraHeadings": [],
+  "readingMinutes": 4,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "gen03-q1",
@@ -113,7 +95,7 @@
         "Vì BM25 không dùng được cho tiếng Việt."
       ],
       "correctAnswer": 2,
-      "explanation": "Điểm thô của BM25 có thể dao động từ 2 đến 25 trong khi Cosine thường ở 0.2 đến 0.9. Dùng thứ hạng qua 1 / (k0 + rank) giúp kết hợp hài hòa hai bộ tìm kiếm mà không cần tinh chỉnh hệ số chuẩn hóa phức tạp."
+      "explanation": "Hai thang điểm khác hẳn nhau: trong ví dụ của bài, điểm BM25 cao nhất của các câu hỏi đi từ 0 đến 12,5, còn cosine của vector TF-IDF nằm trong đoạn [0, 1]. RRF chỉ dùng hạng qua 1/(60 + hạng), nên không cần chuẩn hóa điểm của từng bộ tìm."
     },
     {
       "id": "gen03-q2",
@@ -138,7 +120,7 @@
     {
       "id": "gen03-q4",
       "type": "single_choice",
-      "question": "Cơ chế nào giúp ngăn LLM bịa ra câu trả lời tự tin khi kho tài liệu hoàn toàn không đề cập tới câu hỏi của người dùng?",
+      "question": "Khi kho tài liệu không nói gì về câu hỏi, cách nào dưới đây là một bước hợp lý để giảm câu trả lời bịa, dù bài cho thấy một mình nó chưa đủ?",
       "options": [
         "Áp dụng ngưỡng từ chối trả lời (Abstention Threshold) khi điểm truy xuất cao nhất quá thấp.",
         "Tăng temperature lên 1.5 để LLM đoán rộng hơn.",
@@ -146,7 +128,7 @@
         "Dùng Fixed Chunking kích thước 20 ký tự."
       ],
       "correctAnswer": 0,
-      "explanation": "Khi điểm relevance của đoạn tốt nhất nằm dưới ngưỡng an toàn min_score, hệ thống nên từ chối suy diễn (Abstain) thay vì ép LLM tự chế thông tin."
+      "explanation": "Ngưỡng từ chối là cách hay gặp, nhưng trong ví dụ của bài điểm BM25 của câu ngoài phạm vi (tới 3,68) chồng lên câu trong phạm vi (thấp nhất là 0). Ngưỡng 3,68 chặn hết câu ngoài phạm vi nhưng chặn nhầm 4/16 câu trong phạm vi, nên cần đo trên câu hỏi của chính hệ thống. Ba lựa chọn còn lại làm tình hình tệ hơn."
     }
   ],
   "exercises": [
@@ -214,7 +196,7 @@
       "id": "gen03-ex-4",
       "exerciseType": "apply",
       "title": "Dạng D (Vận dụng thực tế): Chặn Out-of-Scope bằng ngưỡng Abstention",
-      "dataset": "Câu hỏi hợp lệ và câu hỏi ngoài phạm vi tài liệu",
+      "dataset": "Điểm truy xuất giả định cho câu hỏi hợp lệ và câu hỏi ngoài phạm vi",
       "prompt": "Bổ sung ngưỡng min_score = 0.35 vào pipeline kiểm chứng để hệ thống trả về trạng thái ABSTAINED khi top_score < 0.35, chỉ cho chạy bước đối chiếu trích dẫn khi top_score >= 0.35.",
       "starterCode": "def safe_rag_guard(answer: str, top_score: float, context_map: dict[str, str], min_score: float = 0.35) -> str:\n    # TODO: Kiểm tra abstention trước, rồi mới kiểm tra faithfulness\n    pass\n",
       "sampleInput": "top_score=0.14 cho câu hỏi giá vé máy bay trên kho đồ điện tử",
@@ -224,7 +206,7 @@
         "Trả về 1 trong 3 nhãn: 'ABSTAINED', 'VERIFIED', 'HALLUCINATION_DETECTED'."
       ],
       "solution": "Hàm tách luồng rõ ràng: điểm truy xuất dưới 0.35 lập tức trả 'ABSTAINED' thay vì để câu trả lời phỏng đoán đi tiếp.",
-      "explanation": "Abstention giúp giảm mạnh rủi ro trải nghiệm sai lệch khi người dùng hỏi ngoài phạm vi kho tri thức.",
+      "explanation": "Ngưỡng 0,35 ở đây là giả định. Trong bài, điểm BM25 của câu trong và ngoài phạm vi chồng lên nhau, nên ngưỡng phải chọn trên bộ câu hỏi của chính hệ thống, và vẫn có thể chặn nhầm một số câu hợp lệ.",
       "rubric": [
         "Trả về ABSTAINED khi top_score < min_score.",
         "Phân tách đúng 3 trạng thái VERIFIED, HALLUCINATION_DETECTED, ABSTAINED."
@@ -244,7 +226,7 @@
         "Thưởng điểm thêm cho overlap unigram và cặp bigram liên tiếp khớp chính xác cụm từ."
       ],
       "solution": "Hàm tính điểm kết hợp overlap từ, khớp cụm bigram liền kề và base_score để đẩy đoạn chứa đúng cụm 'giao hang hoa toc 35000' lên vị trí Top-1.",
-      "explanation": "Lấy tập ứng viên đủ rộng từ bước đầu rồi dùng bộ chấm điểm sâu (Cross-Encoder/heuristic cụm từ) ở bước 2 khắc phục hiện tượng tài liệu đúng bị chìm ở hạng 2-5.",
+      "explanation": "Lấy tập ứng viên đủ rộng ở bước đầu rồi xếp lại bằng một bộ chấm kỹ hơn ở bước hai. Một heuristic cụm từ chỉ đáng tin khi được đo trên những câu hỏi khác với các câu đã dùng để chỉnh nó.",
       "rubric": [
         "Chấm điểm kết hợp từ đơn, cụm từ bigram và điểm truy xuất gốc.",
         "Đẩy đúng tài liệu chứa câu trả lời lên thứ hạng cao hơn."
@@ -253,5 +235,11 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/gen/gen-recall-k.png": [
+      883,
+      540
+    ]
+  }
 }

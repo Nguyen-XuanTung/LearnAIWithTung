@@ -148,7 +148,7 @@ nlp | nlp-07 | Optional | bahdanau-2015, sutskever-2014, bengio-2015-ss, papinen
 nlp | nlp-08 | Optional | bahdanau-2015, luong-2015, slp3, d2l, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 2 | VERIFIED
 genai-llm | gen-01 | Core | pydantic-docs, json-schema | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 genai-llm | gen-02 | Core | faiss-docs, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
-genai-llm | gen-03 | Core | hf-nlp, sentence-transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
+genai-llm | gen-03 | Core | robertson-2009-bm25, cormack-2009-rrf, lewis-2020-rag, sentence-transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 genai-llm | gen-04 | Core | hf-nlp, fastapi-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 genai-llm | gen-05 | Core | hf-nlp | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 genai-llm | gen-06 | Core | peft-docs, hf-nlp, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
