@@ -23,12 +23,12 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | GenAI & LLM | 6 | 6 | 0 | 0 |
 | LLM | 15 | 15 | 0 | 0 |
 | Ứng dụng LLM | 15 | 15 | 0 | 0 |
-| AI Agent | 11 | 10 | 0 | 1 |
+| AI Agent | 11 | 11 | 0 | 0 |
 | Agent Harness | 21 | 1 | 0 | 20 |
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 147 | 52 | 32 |
+| Tổng | 231 | 148 | 52 | 31 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -307,7 +307,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | agt-08 | Chọn lúc agent hỏi người | lecture, 672 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 (trước: lecture, 598 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | sơ đồ năm chỗ người tham gia | Sơ đồ: năm chỗ người tham gia theo thứ tự một lần chạy | Đã sửa. Trước: bài có bảng ba cột năm chỗ người tham gia, các nguyên tắc hỏi đúng lúc, phần người là điểm yếu và hai câu tự kiểm tra; ý "hỏi quá nhiều thì người ta bấm đồng ý theo phản xạ" chỉ nêu bằng lời. Đã làm: bảng ba cột thành sơ đồ pipeline năm chỗ theo thứ tự một lần chạy (tô màu chỗ duyệt hành động) kèm ví dụ với nhiệm vụ doanh thu; thêm phép tính tay số lần duyệt theo ba chính sách (200, 50, 10 lần, số giả định); câu tự kiểm tra 3 với 300 lời gọi (15 so với 300 lần) | Tỉ lệ đọc, sửa và lệnh có tác động là giả định; bài không đo tỉ lệ bấm đồng ý không đọc |
 | agt-09 | Agent làm hỏng: phát hiện sớm, sửa rẻ | lecture, 832 âm tiết đọc chính (4 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: lecture, 560 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | hình lưới tiêu chí của ba cấu hình harness | Hình: ba cột thô, thêm thử lại, đầy đủ với số tiêu chí đạt 2, 2 và 6 | Đã sửa. Trước: bài có bảng ba cột bảy kiểu hỏng, cách phát hiện và sửa ở phía người dùng, phần người xây hệ thống và hai câu tự kiểm tra; không có hình, các kiểu hỏng không gắn với ví dụ chạy được. Đã làm: bảng ba cột thành danh sách; thêm hình lưới sáu tiêu chí của ba lần chạy hns-20.py (thô 2/6, chỉ thêm tự thử lại 2/6 nhưng lộ dữ liệu, đầy đủ 6/6) đọc thẳng từ stdout đã kiểm chứng; gắn bốn kiểu hỏng với lần chạy thô và tính tay tổng sai 73 so với 79,95 triệu; câu tự kiểm tra 3 tính 110,95 và khoản chênh 31 triệu mà bộ kiểm tra báo | Mô hình trong hns-20.py là kịch bản cố định, không phải mô hình thật; kiểu kẹt và bịa kết quả không có trong lần chạy này |
 | agt-10 | Đọc đúng điểm benchmark agent | lecture, 812 âm tiết đọc chính (4 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: lecture, 602 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | hình khoảng tin cậy của hai agent | Hình: hai khoảng chồng nhau ở 30 nhiệm vụ và tách nhau ở 300 | Đã sửa. Trước: bài có cách đánh giá agent khác đánh giá mô hình, năm câu hỏi khi đọc số benchmark, cách tự đánh giá và hai câu tự kiểm tra; không có hình, không cho thấy 20 đến 50 nhiệm vụ nhiễu đến đâu. Đã làm: đối chiếu lại Bảng 1 của bài SWE-agent (GPT-4 Turbo 11,00% với shell thô và 18,00% tức 54/300 trên SWE-bench Lite) và ghi rõ cỡ tập; thêm phần ba mươi nhiệm vụ nhiễu đến đâu với hình khoảng Wilson 95% của 80% và 70% đo trên 30 và 300 nhiệm vụ (số giả định), công thức sai số chuẩn và tính tay ±14 và ±4,5 điểm, phần đào sâu về khoảng Wilson và so từng cặp; câu tự kiểm tra 3 tính khoảng 246 nhiệm vụ cho ±5 điểm | Công thức coi các nhiệm vụ độc lập và cùng xác suất đúng; độ khó khác nhau giữa các nhiệm vụ không được mô hình hóa |
-| agt-11 | Nhiều việc không cần agent | lecture, 485 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 2 | Cây quyết định có hay không dùng agent |  | Chưa sửa |  |
+| agt-11 | Nhiều việc không cần agent | lecture, 687 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 (trước: lecture, 485 âm tiết, hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 2) | hình xác suất cả lô đúng theo số file | Hình: 500 file, 0,61 nếu mỗi file đúng 99,9% | Đã sửa. Trước: bài có sáu trường hợp nên chọn cách khác, sơ đồ thứ tự chọn và hai câu tự kiểm tra; chú thích sơ đồ nói "từ trái sang phải" trong khi trên điện thoại sơ đồ chạy từ trên xuống; ý "script chạy đúng mọi lần" chỉ nêu bằng lời. Đã làm: thêm phép tính tay và hình xác suất agent đổi tên đúng cả lô file (0,999 mũ 500 khoảng 0,61, 0,99 mũ 500 khoảng 0,007, số giả định) so với script cho cùng kết quả mỗi lần; sửa chú thích sơ đồ và tiêu đề phần; câu tự kiểm tra 3 với 99,99% (0,951 một lô, 0,22 cả tháng) | Coi mỗi file là một lần thử độc lập với cùng xác suất; agent thật có thể sai theo cụm |
 
 ## Agent Harness (`harness`)
 

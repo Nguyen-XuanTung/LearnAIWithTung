@@ -237,3 +237,27 @@ def eval_interval_fig() -> None:
     ax.set_xlabel("tỉ lệ thành công, khoảng tin cậy 95%")
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.22), ncol=2, frameon=False, fontsize=9, handlelength=1)
     save(fig, G, "eval-interval", wilson={f"{k}/{n}": [round(lo, 4), round(hi, 4)] for (n, k), (lo, hi) in iv.items()})
+
+
+@figure(G)
+def script_vs_agent_fig() -> None:
+    """agt-11's assumption: an agent renames n files one by one and gets each right with probability p, independently.
+    Chance that the whole batch is right, p^n, for p = 99,9% and 99%."""
+    n = np.arange(0, 1001)
+    hi, lo = 0.999 ** n, 0.99 ** n
+    assert round(float(hi[500]), 3) == 0.606 and round(float(lo[500]), 4) == 0.0066
+    assert round(0.9999 ** 500, 3) == 0.951 and round((0.9999 ** 500) ** 30, 2) == 0.22
+    fig, ax = new(3.5, 2.6)
+    ax.plot(n, hi, color=BLUE, lw=1.8, marker="o", ms=4.5, markevery=[500], label="mỗi file đúng 99,9%")
+    ax.plot(n, lo, color=ORANGE, lw=1.8, marker="s", ms=4.5, markevery=[500], label="mỗi file đúng 99%")
+    ax.text(520, hi[500] + 0.04, "0,61", fontsize=9, color=BLUE)
+    ax.text(520, lo[500] + 0.04, "0,007", fontsize=9, color=ORANGE)
+    ax.vlines(500, 0, hi[500], color="#9a948a", lw=0.8, ls=(0, (3, 3)))  # stops below the legend
+    ax.set_xlabel("số file agent đổi tên")
+    ax.set_ylabel("xác suất cả lô đúng")
+    ax.set_ylim(0, 1.05)
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1], ["0", "0,25", "0,5", "0,75", "1"])
+    ax.set_xticks([0, 250, 500, 750, 1000])
+    ax.legend(loc="upper right", fontsize=9, frameon=False)
+    save(fig, G, "script-vs-agent", p_hi=0.999, p_lo=0.99, n=500, all_right_hi=round(float(hi[500]), 4),
+         all_right_lo=round(float(lo[500]), 5))
