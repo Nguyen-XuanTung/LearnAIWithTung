@@ -104,7 +104,12 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
 
     await page.goto('/#/');
     await expect(page.getByRole('link', { name: /Tiếp tục học: Hồi quy tuyến tính/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /ML cơ bản\s*1\/14 bài/ })).toBeVisible();
+    // The ML course card counts the lesson marked as learned above.
+    const mlCard = page
+      .locator('li')
+      .filter({ has: page.getByRole('link', { name: 'ML cơ bản', exact: true }) })
+      .filter({ hasText: '14 bài · đã học 1' });
+    await expect(mlCard.first()).toBeVisible();
 
     // Lecture lessons with inline simulations
     for (const id of ['xla-04', 'xla-03', 'xla-07', 'ml-07', 'dl-07']) {
@@ -200,7 +205,7 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     expect((await continueAfterRestore.getAttribute('aria-label')) ?? (await continueAfterRestore.innerText())).toBe(
       continueBeforeBackup,
     );
-    await expect(page.getByRole('link', { name: /ML cơ bản\s*1\/14 bài/ })).toBeVisible();
+    await expect(mlCard.first()).toBeVisible();
     await page.goto('/#/lesson/ml-03');
     await expect(page.getByRole('button', { name: 'Đã học xong bài này', exact: true })).toBeVisible();
     await expect(page.locator('#lesson-note-textarea')).toHaveValue('Ghi chú tự động kiểm thử E2E');

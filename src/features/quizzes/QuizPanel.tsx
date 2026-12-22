@@ -11,6 +11,8 @@ interface QuizPanelProps {
   questions: QuizQuestion[];
   onSubmitted: (score: number, total: number, missedIds: string[]) => void;
   onMarkCompletedSuggested?: () => void;
+  /** Lecture lessons fold the quiz under one summary line so the reading stays short. */
+  folded?: boolean;
 }
 
 export const QuizPanel: React.FC<QuizPanelProps> = ({
@@ -18,6 +20,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
   questions,
   onSubmitted,
   onMarkCompletedSuggested,
+  folded = false,
 }) => {
   const [answers, setAnswers] = useState<Record<string, UserQuizAnswer>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -49,11 +52,11 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
     setAnswers((cur) => ({ ...cur, [qId]: next }));
   };
 
-  return (
-    <section id="quiz-section" className="my-12 border-t border-[var(--border-color)] pt-10">
+  const content = (
+    <>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="m-0 text-[1.45rem] font-semibold tracking-[-0.01em]">Kiểm tra kiến thức</h2>
+          {!folded && <h2 className="m-0 text-[1.45rem] font-semibold tracking-[-0.01em]">Kiểm tra kiến thức</h2>}
           <p className="m-0 mt-1 text-[0.88rem] text-[var(--text-secondary)]">
             {questions.length} câu. Nộp xong sẽ thấy lời giải của từng câu.
           </p>
@@ -225,6 +228,25 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
           )
         )}
       </form>
-    </section>
+    </>
+  );
+
+  if (!folded) {
+    return (
+      <section id="quiz-section" className="my-12 border-t border-[var(--border-color)] pt-10">
+        {content}
+      </section>
+    );
+  }
+  return (
+    <details id="quiz-section" className="my-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]">
+      <summary className="cursor-pointer list-none px-5 py-4 font-semibold [&::-webkit-details-marker]:hidden">
+        Câu hỏi trắc nghiệm
+        <span className="ml-2 font-normal text-[var(--text-muted)]">
+          {questions.length} câu, chấm ngay, câu sai vào danh sách ôn
+        </span>
+      </summary>
+      <div className="border-t border-[var(--border-color)] px-5 pb-6 pt-6">{content}</div>
+    </details>
   );
 };

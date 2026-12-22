@@ -12,6 +12,7 @@ import { DiagramBlock } from './Diagrams';
 import { FigureBlock } from './FigureBlock';
 import { MatrixBlock } from './MatrixBlock';
 import { isDiagramKind } from './diagramSpec';
+import { useImageSize } from './imageSizes';
 import type { VerifiedExamplePayload } from '../../types/curriculum';
 
 /*
@@ -190,6 +191,17 @@ function resolveMarkdownAssetSrc(src: string | undefined): string | undefined {
   return src;
 }
 
+/** A plain markdown image, shown as a figure with its title as caption and its size reserved. */
+const MarkdownImage: React.FC<{ src?: string; alt?: string | null; title?: string | null }> = ({ src, alt, title }) => {
+  const size = useImageSize(src);
+  return (
+    <figure>
+      <img src={resolveMarkdownAssetSrc(src)} alt={alt ?? ''} loading="lazy" {...size} />
+      {title && <figcaption>{title}</figcaption>}
+    </figure>
+  );
+};
+
 /** Lessons link to each other as "/#/lesson/id"; route them so the GitHub Pages base path is kept. */
 function internalRoute(href: string | undefined): string | null {
   const m = href ? /^\/?#(\/.*)$/.exec(href) : null;
@@ -316,12 +328,7 @@ const MARKDOWN_COMPONENTS: Components = {
     if (only && only.type === 'element' && only.tagName === 'img') return <>{children}</>;
     return <p>{children}</p>;
   },
-  img: ({ src, alt, title }) => (
-    <figure>
-      <img src={resolveMarkdownAssetSrc(typeof src === 'string' ? src : undefined)} alt={alt ?? ''} loading="lazy" />
-      {title && <figcaption>{title}</figcaption>}
-    </figure>
-  ),
+  img: ({ src, alt, title }) => <MarkdownImage src={typeof src === 'string' ? src : undefined} alt={alt} title={title} />,
   a: ({ href, children }) => {
     const route = internalRoute(href);
     if (route) return <Link to={route}>{children}</Link>;

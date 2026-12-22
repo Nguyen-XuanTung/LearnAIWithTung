@@ -198,6 +198,8 @@ export interface LessonPayload extends LessonMeta {
   headings: HeadingItem[];
   extraHeadings: HeadingItem[];
   readingMinutes: number;
+  /** Pixel width and height of each image the lesson shows, keyed by its /images/... path. */
+  imageSizes?: Record<string, [number, number]>;
   diagramUrl: string | null;
   quizzes: QuizQuestion[];
   exercises: CodingExercise[];

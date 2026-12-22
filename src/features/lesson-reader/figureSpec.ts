@@ -3,6 +3,7 @@
  *
  * ```figure
  * cols: 3
+ * phone: 1            (optional: columns on phones, default min(cols, 2))
  * /images/xla/fig/a.png | Ảnh gốc | hist
  * /images/xla/fig/b.png | Sau khi lọc
  * caption: Một câu nói người đọc cần nhìn vào đâu.
@@ -21,12 +22,16 @@
 export interface FigureItem {
   src: string;
   caption: string;
+  /** Alt text: the item caption, or the block caption when a lone image has none. */
+  alt: string;
   hist: boolean;
   pixelated: boolean;
 }
 
 export interface FigureSpec {
   cols: number;
+  /** Columns on phones; 1 stacks charts whose labels would be too small side by side. */
+  phoneCols: number;
   items: FigureItem[];
   caption: string;
   pixelated: boolean;
@@ -35,14 +40,16 @@ export interface FigureSpec {
 export function parseFigureSpec(source: string): FigureSpec {
   const items: FigureItem[] = [];
   let cols = 0;
+  let phoneCols = 0;
   let caption = '';
   let pixelated = false;
   for (const raw of source.split('\n')) {
     const line = raw.trim();
     if (!line) continue;
-    const kv = /^(cols|caption):\s*(.*)$/.exec(line);
+    const kv = /^(cols|phone|caption):\s*(.*)$/.exec(line);
     if (kv) {
       if (kv[1] === 'cols') cols = Math.max(1, Math.min(4, Number(kv[2]) || 1));
+      else if (kv[1] === 'phone') phoneCols = Math.max(1, Math.min(2, Number(kv[2]) || 1));
       else caption = kv[2];
       continue;
     }
@@ -52,9 +59,11 @@ export function parseFigureSpec(source: string): FigureSpec {
     }
     const [src = '', cap = '', ...flags] = line.split('|').map((s) => s.trim());
     if (!src.startsWith('/images/')) continue;
-    items.push({ src, caption: cap, hist: flags.includes('hist'), pixelated: flags.includes('pixelated') });
+    items.push({ src, caption: cap, alt: cap, hist: flags.includes('hist'), pixelated: flags.includes('pixelated') });
   }
-  return { cols: cols || Math.min(3, Math.max(1, items.length)), items, caption, pixelated };
+  for (const item of items) if (!item.alt) item.alt = caption || 'Hình minh họa';
+  const finalCols = cols || Math.min(3, Math.max(1, items.length));
+  return { cols: finalCols, phoneCols: phoneCols || Math.min(finalCols, 2), items, caption, pixelated };
 }
 
 export type CellTone = 'plain' | 'hl' | 'hl2' | 'dim' | 'empty';

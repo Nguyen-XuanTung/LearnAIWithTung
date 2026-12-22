@@ -16,6 +16,7 @@ import { useActiveStudyTimer } from '../progress/useActiveStudyTimer';
 import { ExercisePanel } from '../quizzes/ExercisePanel';
 import { QuizPanel } from '../quizzes/QuizPanel';
 import { CodeExamplePanel } from './CodeExamplePanel';
+import { ImageSizeContext } from './imageSizes';
 import { LessonExampleContext, MarkdownView } from './MarkdownView';
 
 const READ_LINE = 120;
@@ -377,7 +378,9 @@ export const LessonReaderPage: React.FC = () => {
                 </figure>
               )}
 
-              <MarkdownView markdown={lesson.body} />
+              <ImageSizeContext.Provider value={lesson.imageSizes ?? {}}>
+                <MarkdownView markdown={lesson.body} />
+              </ImageSizeContext.Provider>
 
               {!isLecture && meta.playground && <PlaygroundHost playgroundId={meta.playground} />}
               {!isLecture && meta.extraPlaygrounds?.map((pgId) => <PlaygroundHost key={pgId} playgroundId={pgId} />)}
@@ -389,7 +392,9 @@ export const LessonReaderPage: React.FC = () => {
                     <span className="ml-2 font-normal text-[var(--text-muted)]">Phần mở rộng, không bắt buộc</span>
                   </summary>
                   <div className="border-t border-[var(--border-color)] px-5 py-5">
-                    <MarkdownView markdown={lesson.extra} />
+                    <ImageSizeContext.Provider value={lesson.imageSizes ?? {}}>
+                      <MarkdownView markdown={lesson.extra} />
+                    </ImageSizeContext.Provider>
                   </div>
                 </details>
               )}
@@ -400,6 +405,9 @@ export const LessonReaderPage: React.FC = () => {
                     key={`quiz-${meta.id}`}
                     lessonId={meta.id}
                     questions={lesson.quizzes}
+                    // V3 lectures end with their own self-check, so the old quiz folds under one line.
+                    // The image-processing course keeps the layout the owner accepted.
+                    folded={isLecture && meta.course !== 'image-processing'}
                     onSubmitted={(score, total, missedIds) => {
                       void progressRepo.recordQuizAttempt(meta.id, meta.course, score, total, missedIds);
                     }}

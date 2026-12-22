@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X, ZoomIn } from 'lucide-react';
 import { assetPath } from '../../lib/contentLoader';
 import { parseFigureSpec, type FigureItem } from './figureSpec';
+import { ImageSizeContext } from './imageSizes';
 
 /** Gray-level histogram of an image file, computed in the browser so it always matches the picture. */
 function useHistogram(src: string, enabled: boolean): number[] | null {
@@ -83,11 +84,11 @@ const Lightbox: React.FC<{ items: FigureItem[]; index: number; onClose: () => vo
   }, [index, items.length, onClose, onMove]);
 
   return createPortal(
-    <div className="fig-lightbox" role="dialog" aria-modal="true" aria-label={item.caption || 'Ảnh phóng to'} onClick={onClose}>
+    <div className="fig-lightbox" role="dialog" aria-modal="true" aria-label={item.alt} onClick={onClose}>
       <div className="fig-lightbox-inner" onClick={(e) => e.stopPropagation()}>
         <img
           src={assetPath(item.src)}
-          alt={item.caption}
+          alt={item.alt}
           className={pixelated || item.pixelated ? 'fig-pixelated' : undefined}
         />
         <div className="fig-lightbox-bar">
@@ -95,7 +96,7 @@ const Lightbox: React.FC<{ items: FigureItem[]; index: number; onClose: () => vo
             <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </button>
           <p>
-            {item.caption}
+            {item.caption || item.alt}
             {items.length > 1 && <span className="fig-lightbox-count">{` ${index + 1}/${items.length}`}</span>}
           </p>
           <button type="button" onClick={() => onMove(index + 1)} disabled={index === items.length - 1} aria-label="Ảnh sau">
@@ -116,17 +117,20 @@ export const FigureBlock: React.FC<{ source: string }> = ({ source }) => {
   const spec = parseFigureSpec(source);
   const [open, setOpen] = useState<number | null>(null);
   const close = useCallback(() => setOpen(null), []);
+  const sizes = useContext(ImageSizeContext);
   if (spec.items.length === 0) return null;
-  const style = { '--fig-cols': spec.cols, '--fig-cols-sm': Math.min(spec.cols, 2) } as React.CSSProperties;
+  const style = { '--fig-cols': spec.cols, '--fig-cols-sm': spec.phoneCols } as React.CSSProperties;
   return (
     <figure className={`fig-block ${spec.items.length > 1 || spec.cols > 1 ? 'wide' : 'fig-single'}`}>
       <div className="fig-grid" style={style}>
         {spec.items.map((item, i) => (
           <div key={item.src + i} className="fig-cell">
-            <button type="button" className="fig-zoom" onClick={() => setOpen(i)} aria-label={`Phóng to: ${item.caption || 'ảnh'}`}>
+            <button type="button" className="fig-zoom" onClick={() => setOpen(i)} aria-label={`Phóng to: ${item.alt}`}>
               <img
                 src={assetPath(item.src)}
-                alt={item.caption}
+                alt={item.alt}
+                width={sizes[item.src]?.[0]}
+                height={sizes[item.src]?.[1]}
                 loading="lazy"
                 className={spec.pixelated || item.pixelated ? 'fig-pixelated' : undefined}
               />

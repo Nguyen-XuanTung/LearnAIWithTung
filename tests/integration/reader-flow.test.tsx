@@ -202,7 +202,7 @@ describe('QuizPanel, ExercisePanel, single-flow LessonReader, and Applied AI Hub
     expect(screen.getByRole('tab', { name: /Toàn bộ \(fnd-01\.py\)/i })).toHaveAttribute('aria-selected', 'false');
   });
 
-  it('renders a lecture lesson with verified output blocks, folded solutions and the progress footer', async () => {
+  it('renders a V3 lecture: figures with reserved sizes, verified output, folded solutions and quiz, progress footer', async () => {
     Element.prototype.scrollIntoView = vi.fn();
     const { container } = render(
       <MemoryRouter initialEntries={['/lesson/ml-07']}>
@@ -213,9 +213,21 @@ describe('QuizPanel, ExercisePanel, single-flow LessonReader, and Applied AI Hub
     );
 
     expect(screen.getByRole('heading', { level: 1, name: /K-Nearest Neighbors/i })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { level: 2, name: /Tính tay với sáu sinh viên/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: /Gần nghĩa là khoảng cách nhỏ/i })).toBeInTheDocument();
     expect(container.querySelectorAll('.output-block').length).toBeGreaterThan(0);
-    expect(container.querySelectorAll('details.solution').length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelectorAll('details.solution').length).toBeGreaterThanOrEqual(3);
+    // Computed figures carry their pixel size, so the page does not jump while images load.
+    const figImages = [...container.querySelectorAll<HTMLImageElement>('.fig-block img')];
+    expect(figImages.length).toBeGreaterThanOrEqual(6);
+    for (const img of figImages) {
+      expect(Number(img.getAttribute('width'))).toBeGreaterThan(0);
+      expect(Number(img.getAttribute('height'))).toBeGreaterThan(0);
+      expect(img.getAttribute('alt')).toBeTruthy();
+    }
+    // The old quiz keeps its questions but folds under one line in a lecture outside XLA.
+    const quiz = container.querySelector<HTMLDetailsElement>('details#quiz-section');
+    expect(quiz).not.toBeNull();
+    expect(quiz!.open).toBe(false);
     expect(screen.getByRole('button', { name: /Đánh dấu đã học/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Bài sau/i })).toBeInTheDocument();
   });

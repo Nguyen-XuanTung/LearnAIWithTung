@@ -12,6 +12,31 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+IMAGE_REF_RE = re.compile(r"(/images/[^\s|)\"']+\.(?:png|jpe?g|webp|svg))")
+_SIZE_CACHE: dict[str, list[int] | None] = {}
+
+
+def image_sizes(markdown: str) -> dict[str, list[int]]:
+    """Pixel size of every image a lesson shows, so the reader can reserve the space before it loads."""
+    out: dict[str, list[int]] = {}
+    for src in IMAGE_REF_RE.findall(markdown):
+        if src not in _SIZE_CACHE:
+            path = ROOT / "public" / src.lstrip("/")
+            size = None
+            if path.exists():
+                if path.suffix == ".svg":
+                    m = re.search(r'viewBox="\s*[-\d.]+\s+[-\d.]+\s+([\d.]+)\s+([\d.]+)"', path.read_text(encoding="utf-8"))
+                    size = [round(float(m.group(1))), round(float(m.group(2)))] if m else None
+                else:
+                    from PIL import Image
+
+                    with Image.open(path) as im:
+                        size = [im.width, im.height]
+            _SIZE_CACHE[src] = size
+        if _SIZE_CACHE[src]:
+            out[src] = _SIZE_CACHE[src]
+    return out
+
 ROUNDOFF_RE = re.compile(r"\d\.\d+[eE]-(0?[7-9]|[1-9]\d)\b")
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -418,6 +443,10 @@ def validate_lesson(
         "hasNotebook": nb_path.exists(),
         "hasSolution": sol_path.exists(),
     }
+    sizes = image_sizes(f"{body_md}\n\n{extra_md}")
+    if sizes:
+        # Width and height of each image, so the reader reserves the space before it loads.
+        lesson_payload["imageSizes"] = sizes
 
     prose_only = re.sub(r"```.*?```", " ", clean_markdown, flags=re.S)
     prose_only = re.sub(r"\$\$.*?\$\$", " ", prose_only, flags=re.S)
