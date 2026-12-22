@@ -1944,3 +1944,138 @@ def gmm_bic_fig() -> None:
     ax.tick_params(labelsize=11)
     ax.legend(loc="upper right", fontsize=11, frameon=False)
     save(fig, G, "gmm-bic", k=ks, bic=bic, aic=aic)
+
+
+# ---------------------------------------------------------------- ml-24 PCA and t-SNE
+
+PCA_P = np.array([[-3.0, -1.0], [-1.0, -3.0], [1.0, 3.0], [3.0, 1.0]])
+
+
+@figure(G)
+def pca_scale_fig() -> None:
+    """Absolute PC1 loadings on the four RFM columns, PCA on raw columns against PCA after StandardScaler."""
+    ns = example("unsupervised", "ml-24")
+    r = ns["inspect_rfm_pca_scaling"]()
+    out = recorded_stdout("unsupervised", "ml-24")
+    assert f"EVR: {r['evr_unscaled']} | |loading PC1|: {r['pc1_loadings_unscaled']}" in out
+    assert f"EVR: {r['evr_scaled']} | |loading PC1|: {r['pc1_loadings_scaled']}" in out
+    names = ["số ngày từ\nlần mua cuối", "số lần\nmua", "tổng chi\ntiêu", "giỏ trung\nbình"]
+    x = np.arange(4)
+    fig, ax = new(3.9, 2.8)
+    raw_lab = f"chưa chuẩn hóa: PC1 giữ {pct(r['evr_unscaled'][0], 0)}"
+    sc_lab = f"đã chuẩn hóa: PC1 giữ {pct(r['evr_scaled'][0], 0)}"
+    ax.bar(x - 0.2, r["pc1_loadings_unscaled"], 0.38, color=BLUE, label=raw_lab)
+    ax.bar(x + 0.2, r["pc1_loadings_scaled"], 0.38, color=ORANGE, hatch="//", edgecolor="white", label=sc_lab)
+    ax.set_xticks(x, names, fontsize=10)
+    ax.set_yticks([0, 0.5, 1], ["0", "0,5", "1"])
+    ax.set_ylim(0, 1.0)
+    ax.set_ylabel("trọng số trong PC1", fontsize=11.5)
+    ax.tick_params(axis="y", labelsize=11)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.3), fontsize=10.5, frameon=False)
+    save(fig, G, "pca-scale", evr_raw=r["evr_unscaled"], evr_scaled=r["evr_scaled"])
+
+
+@figure(G)
+def pca_hand_fig() -> None:
+    """Four centred points and the variance kept along the two diagonals, as in the ml-24 hand example."""
+    d1 = np.array([1.0, 1.0]) / np.sqrt(2)
+    d2 = np.array([1.0, -1.0]) / np.sqrt(2)
+    s1, s2, sx = float(((PCA_P @ d1) ** 2).sum()), float(((PCA_P @ d2) ** 2).sum()), float((PCA_P[:, 0] ** 2).sum())
+    assert (round(sx, 9), round(s1, 9), round(s2, 9)) == (20, 32, 8)
+    from sklearn.decomposition import PCA
+    p = PCA(n_components=2).fit(PCA_P)
+    assert np.allclose(p.explained_variance_ratio_, [0.8, 0.2]) and np.allclose(np.abs(p.components_[0]), np.abs(d1))
+    fig, ax = new(3.0, 3.0)
+    t = np.array([-4.3, 4.3])
+    ax.plot(t * d1[0], t * d1[1], color=BLUE, lw=2, label="hướng 1: tổng 32")
+    ax.plot(t * d2[0], t * d2[1], color=ORANGE, lw=2, ls="--", label="hướng 2: tổng 8")
+    for pt in PCA_P:
+        proj = (pt @ d1) * d1
+        ax.plot([pt[0], proj[0]], [pt[1], proj[1]], color=MUTED, lw=1, ls=":")
+        ax.plot(*proj, marker="o", ms=5, color=BLUE, mfc="white", mew=1.4)
+        dx, dy, ha = {(-3.0, -1.0): (-0.25, 0.35, "right"), (-1.0, -3.0): (0.3, -0.45, "left"),
+                      (1.0, 3.0): (-0.3, 0.45, "right"), (3.0, 1.0): (0.3, -0.45, "left")}[tuple(pt)]
+        ax.text(pt[0] + dx, pt[1] + dy, f"({vn(pt[0], 0)}; {vn(pt[1], 0)})".replace("-", "−"), fontsize=10,
+                ha=ha, va="center")
+    ax.scatter(PCA_P[:, 0], PCA_P[:, 1], s=55, color=INK, zorder=5)
+    ax.axhline(0, color=GRID, lw=1, zorder=0)
+    ax.axvline(0, color=GRID, lw=1, zorder=0)
+    ax.set_xlim(-4.6, 4.6)
+    ax.set_ylim(-4.6, 4.6)
+    ax.set_aspect("equal")
+    ax.set_xticks([-3, 0, 3], ["−3", "0", "3"])
+    ax.set_yticks([-3, 0, 3], ["−3", "0", "3"])
+    ax.tick_params(labelsize=10.5)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=1, fontsize=10.5, frameon=False)
+    save(fig, G, "pca-hand", sums={"x": sx, "diag1": s1, "diag2": s2})
+
+
+@figure(G)
+def pca_digits_fig() -> None:
+    """Cumulative explained variance of PCA on the scaled digits training split, with the 90% and 95% cut-offs."""
+    from sklearn.datasets import load_digits
+    from sklearn.decomposition import PCA
+    from sklearn.model_selection import train_test_split
+    from sklearn.preprocessing import StandardScaler
+    X, y = load_digits(return_X_y=True)
+    X_tr, _, _, _ = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+    Xs = StandardScaler().fit_transform(X_tr)
+    cum = np.cumsum(PCA(random_state=42).fit(Xs).explained_variance_ratio_)
+    n90, n95 = int(np.searchsorted(cum, 0.90) + 1), int(np.searchsorted(cum, 0.95) + 1)
+    out = recorded_stdout("unsupervised", "ml-24")
+    assert f"Digits PCA (95% var)      {n95}" in out and f"Digits PCA (90% var)      {n90}" in out, (n90, n95)
+    fig, ax = new(3.7, 2.7)
+    k = np.arange(1, len(cum) + 1)
+    ax.plot(k, cum, color=BLUE, lw=2)
+    for n, level, colour, marker in ((n90, 0.90, ORANGE, "s"), (n95, 0.95, INK, "o")):
+        ax.plot([n, n], [0, cum[n - 1]], color=colour, ls="--", lw=1.2)
+        ax.plot([n], [cum[n - 1]], marker=marker, color=colour, ms=7,
+                label=f"{n} thành phần: {pct(level, 0)}")
+    ax.set_xlim(0, 64)
+    ax.set_ylim(0, 1.02)
+    ax.set_xticks([0, 16, 32, 48, 64])
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1], ["0%", "25%", "50%", "75%", "100%"])
+    ax.set_xlabel("số thành phần giữ lại", fontsize=12)
+    ax.set_ylabel("phương sai giữ được", fontsize=12)
+    ax.tick_params(labelsize=11)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.28), ncol=2, fontsize=10.5, frameon=False,
+              columnspacing=1.0, handletextpad=0.4)
+    save(fig, G, "pca-digits", n90=n90, n95=n95)
+
+
+@figure(G)
+def pca_tsne_fig() -> None:
+    """Three 5-D clusters with C ten times farther from A than B is: PCA keeps the gap, t-SNE (perplexity 30) does not."""
+    from sklearn.decomposition import PCA
+    from sklearn.manifold import TSNE
+    rng = np.random.default_rng(42)
+    A = rng.normal(0.0, 0.7, size=(80, 5))
+    B = rng.normal([5.0, 0.0, 0.0, 0.0, 0.0], 0.7, size=(80, 5))
+    C = rng.normal([50.0, 0.0, 0.0, 0.0, 0.0], 0.7, size=(80, 5))
+    X = np.vstack([A, B, C])
+    lab = np.repeat([0, 1, 2], 80)
+
+    def ratio(Z):
+        c = [Z[lab == g].mean(axis=0) for g in range(3)]
+        return float(np.linalg.norm(c[0] - c[2]) / np.linalg.norm(c[0] - c[1]))
+
+    out = recorded_stdout("unsupervised", "ml-24")
+    Zp = PCA(n_components=2, random_state=42).fit_transform(X)
+    Zt = TSNE(n_components=2, perplexity=30.0, max_iter=1000, init="pca", learning_rate="auto",
+              random_state=42).fit_transform(X)
+    assert f"PCA 2D = {round(ratio(Zp), 3)}x" in out
+    assert any(l.split()[:2] == ["30", f"{ratio(Zt):.3f}"] for l in out.splitlines()), ratio(Zt)
+    names = ["A", "B", "C"]
+    for key, Z in (("pca", Zp), ("tsne", Zt)):
+        fig, ax = new(3.3, 2.6)
+        for g in range(3):
+            m = lab == g
+            colour, marker = KM_STYLE[g]
+            ax.scatter(Z[m, 0], Z[m, 1], s=10, color=colour, marker=marker, alpha=0.7, lw=0, label=f"nhóm {names[g]}")
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.spines["left"].set_visible(False)
+        ax.spines["bottom"].set_visible(False)
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=3, fontsize=11, frameon=False,
+                  markerscale=1.8, columnspacing=0.8, handletextpad=0.3)
+        save(fig, G, f"pca-tsne-{key}", ratio=round(ratio(Z), 3))
