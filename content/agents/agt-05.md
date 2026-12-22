@@ -31,6 +31,19 @@ Một dự án lâu năm có thể tích lũy hàng nghìn ghi chú. Đưa hết
 
 Mẹo thực tế khi làm việc với agent lập trình: trước khi dừng một buổi, bảo agent ghi lại tiến độ vào một file và commit. Buổi sau, bảo nó đọc file đó trước khi làm gì khác.
 
+```sequence
+actors: Bạn, Agent, Kho mã
+Bạn -> Agent: dừng buổi, ghi lại tiến độ
+Agent -> Kho mã: ghi file tiến độ và commit
+Bạn -> Agent: sáng hôm sau: làm tiếp
+Agent -> Kho mã: đọc CLAUDE.md và file tiến độ
+Kho mã --> Agent: nhiệm vụ, việc đã xong, việc còn lại
+Agent: kiểm tra trạng thái thật trước khi làm
+caption: Làm tiếp qua file trong kho mã thay vì mở lại cả cuộc trò chuyện cũ.
+```
+
+Tính tay với số giả định: cuộc trò chuyện hôm qua dài 300 lượt, trung bình 400 token mỗi lượt. Mở lại nguyên cuộc trò chuyện là gửi $300 \times 400 = 120.000$ token ngay ở lượt đầu. Đọc `CLAUDE.md` 1.500 token và file tiến độ 600 token chỉ là 2.100 token, ít hơn khoảng 57 lần. Khoản chênh đó lặp lại ở mọi lượt sau, vì mỗi lượt lại gửi toàn bộ context.
+
 > [!warn] Cần lưu ý
 > - **Trí nhớ có thể sai hoặc cũ.** Một ghi chú "dự án dùng Python 3.10" viết từ năm ngoái có thể đã sai. Thông tin quan trọng cần được kiểm tra lại với trạng thái hiện tại.
 > - **Trí nhớ có thể bị đầu độc.** Nếu agent đọc phải một trang web độc hại và ghi một "quy tắc" lạ vào bộ nhớ lâu dài, mọi phiên sau đều mang theo nó.
