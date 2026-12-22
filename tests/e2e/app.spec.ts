@@ -32,8 +32,9 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
     await expect(page.getByText(/Đang soạn/)).toHaveCount(0);
     const chapters = page.locator('details.chapter');
     expect(await chapters.count()).toBeGreaterThanOrEqual(7);
-    // The original lessons keep their IDs and are all reachable from the course page.
-    for (const n of ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14']) {
+    // All 52 lessons are reachable from the course page; the original xla-01..14 keep their IDs.
+    for (let i = 1; i <= 52; i++) {
+      const n = String(i).padStart(2, '0');
       await expect(page.locator(`a[href$="/lesson/xla-${n}"]`)).not.toHaveCount(0);
     }
     // Opening a folded chapter shows its lessons in book order.

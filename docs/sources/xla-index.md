@@ -40,7 +40,7 @@
 | 7.3 | JPEG 218; DCT (7.14), bảng lượng tử (7.15)(7.16), (7.17)(7.18) tr.221; đánh giá 224-229 | 218-229 |
 | BT7 | 7.1 entropy; 7.2 Huffman; 7.3, 7.6, 7.10 lập trình; 7.4 mã số học 'aaabbab'; 7.5 so sánh; 7.7 khối 4x4 DCT, QP=2, zig-zag; 7.8-7.9 dự đoán rồi JPEG | 230-231 |
 | PL A | Fourier liên tục 234; DFT 1D 237, 2D 239; tính chất 239-242; FFT 243; DCT 246-247; tích chập 248-253 (A.68)(A.69) 252 | 233-253 |
-| PL B | MATLAB | 254-276 |
+| PL B | MATLAB | 254-275 (tr.276 để trống) |
 
 ## Điểm cần lưu ý khi soạn bài (đã kiểm tra trên ảnh trang)
 
@@ -138,21 +138,59 @@
 
 ## Bài trên web gắn với giáo trình
 
-Thứ tự trên trang môn học theo thứ tự chương của sách.
+Thứ tự trên trang môn học theo thứ tự chương của sách. Bảng này sinh từ `content/curriculum.json`; các ID cũ xla-01 tới xla-14 giữ nguyên để không mất tiến độ và câu trắc nghiệm của người học, nên số ID không theo thứ tự. Mỗi chương còn có nút mở phòng thí nghiệm ảnh `/lab` với phép xử lý tương ứng.
 
-| ID | Bài | Trang |
-|---|---|---|
-| xla-01 | Ảnh số: thu nhận, lấy mẫu và lượng tử hóa | 17-57 |
-| xla-04 | Cửa sổ trượt | 59-64, 248-253 |
-| xla-02 | Ảnh âm tính, luật số mũ, phóng đại tương phản và tách ngưỡng | 65-67, 107-110 |
-| xla-05 | Hình thái học, làm đầy lỗ và làm mượt biên | 68-74, 110-112 |
-| xla-03 | Lược đồ xám và cân bằng lược đồ xám | 74-80 |
-| xla-06 | Biến đổi ảnh trong miền tần số, DFT | 80-85, 233-247 |
-| xla-07 | Lọc nhiễu và khôi phục ảnh | 90-97, 113-136 |
-| xla-08 | Lọc thông thấp, thông cao trong miền tần số | 98-106, 137-139, 188-193 |
-| xla-09 | Hàm suy giảm, lọc ngược và lọc Wiener | 140-147 |
-| xla-10 | YCbCr và chuyển đổi giữa các mô hình | 161-162 |
-| xla-11 | Tách cạnh | 178-187 |
-| xla-12 | Phân vùng ảnh | 194-198 |
-| xla-13 | Nén ảnh: entropy, Huffman, mã số học, loạt dài, dự đoán | 201-217 |
-| xla-14 | Chuẩn nén JPEG và DCT | 218-231 |
+| Thứ tự | ID | Bài | Mục | Trang |
+|---|---|---|---|---|
+| 1 | xla-15 | Xử lý ảnh là gì | 1.1-1.4 | 17-24 |
+| 2 | xla-16 | Ánh sáng và mắt người | 2.1 | 25-38 |
+| 3 | xla-17 | Cảm biến ảnh | 2.2 | 38-41 |
+| 4 | xla-18 | Lấy mẫu và độ phân giải | 2.3.1 | 41-46 |
+| 5 | xla-19 | Lượng tử hóa và mức xám | 2.3.2 | 47-52 |
+| 6 | xla-20 | Pixel và ma trận ảnh | 2.4 | 52-55 |
+| 7 | xla-01 | Bài tập chương 2 | BT 2.1-2.10 | 56-57 |
+| 8 | xla-21 | Cửa sổ trượt: nhân rồi cộng | 3.1 | 59-62 |
+| 9 | xla-04 | Cửa sổ đơn vị, đạo hàm và trung bình | 3.1.1-3.1.3 | 62-65 |
+| 10 | xla-22 | Ảnh âm tính và luật số mũ | 3.2 | 65-67 |
+| 11 | xla-23 | Xói mòn và mở rộng | 3.3.1-3.3.2 | 68-71 |
+| 12 | xla-05 | Opening và closing | 3.3.3 | 71-74 |
+| 13 | xla-24 | Lược đồ xám | 3.4.1 | 74-76 |
+| 14 | xla-03 | Cân bằng lược đồ xám | 3.4.2 | 76-80 |
+| 15 | xla-06 | Biến đổi ảnh trong miền tần số | 3.5 | 80-85 |
+| 16 | xla-25 | Bài tập chương 3 | BT 3.1-3.10 | 85-87 |
+| 17 | xla-26 | Làm mượt: lọc trung bình và lọc Gaussian | 4.1.1 | 90-95 |
+| 18 | xla-27 | Lọc trung vị | 4.1.1.3 | 96-97 |
+| 19 | xla-28 | Làm mượt trong miền tần số | 4.1.1 | 98-106 |
+| 20 | xla-02 | Tăng tương phản và tách ngưỡng | 4.1.2-4.1.3 | 107-110 |
+| 21 | xla-29 | Làm đầy lỗ trống và làm mượt biên | 4.1.4-4.1.5 | 110-113 |
+| 22 | xla-30 | Mô hình suy giảm và các loại nhiễu | 4.2.1-4.2.2 | 113-123 |
+| 23 | xla-07 | Khôi phục ảnh khi chỉ có nhiễu | 4.2.3.1-4.2.3.2 | 123-132 |
+| 24 | xla-31 | Lọc thích nghi và nhiễu tuần hoàn | 4.2.3.3-4.2.3.4 | 132-140 |
+| 25 | xla-09 | Hàm suy giảm, lọc ngược và lọc Wiener | 4.2.4 | 140-147 |
+| 26 | xla-32 | Bài tập chương 4 | BT 4.1-4.13 | 148-150 |
+| 27 | xla-33 | Màu sắc và mô hình RGB | 5.1-5.2.1 | 151-155 |
+| 28 | xla-34 | CMY và CMYK | 5.2.2 | 155 |
+| 29 | xla-35 | Mô hình HSI | 5.2.3 | 156-160 |
+| 30 | xla-10 | YCbCr và chuyển đổi giữa các mô hình | 5.2.4 | 161-162 |
+| 31 | xla-36 | Xử lý ảnh màu: bù màu, tách ngưỡng, làm mịn | 5.3.1-5.3.4 | 163-170 |
+| 32 | xla-37 | Ảnh màu giả | 5.3.5 | 171-172 |
+| 33 | xla-38 | Bài tập chương 5 | BT 5.1-5.9 | 173-175 |
+| 34 | xla-39 | Cạnh và gradient | 6.1.1 | 178-181 |
+| 35 | xla-40 | Roberts, Prewitt và Sobel | 6.1.1 | 180-183 |
+| 36 | xla-41 | Toán tử la bàn và Laplace | 6.1.2-6.1.3 | 184-186 |
+| 37 | xla-11 | Bộ tách cạnh Canny | 6.1.4 | 186-187 |
+| 38 | xla-08 | Tách cạnh trong miền tần số | 6.1.5 | 188-193 |
+| 39 | xla-12 | Phân vùng ảnh | 6.2 | 194-198 |
+| 40 | xla-42 | Bài tập chương 6 | BT 6.1-6.6 | 199-200 |
+| 41 | xla-43 | Vì sao nén được ảnh | 7.1-7.1.3 | 201-207 |
+| 42 | xla-44 | Độ đo thông tin và chất lượng ảnh | 7.1.4-7.1.5 | 207-209 |
+| 43 | xla-45 | Mã Huffman | 7.2.1 | 210-212 |
+| 44 | xla-46 | Mã số học | 7.2.2 | 212-214 |
+| 45 | xla-13 | Mã loạt dài và mã dự đoán | 7.2.3-7.2.4 | 214-218 |
+| 46 | xla-14 | Chuẩn nén JPEG | 7.3-7.3.1 | 218-224 |
+| 47 | xla-47 | Đánh giá chất lượng nén JPEG | 7.3.2 | 224-229 |
+| 48 | xla-48 | Bài tập chương 7 | BT 7.1-7.10 | 230-231 |
+| 49 | xla-49 | Đọc thêm: tích chập | A.3 | 248-253 |
+| 50 | xla-50 | Đọc thêm: biến đổi Fourier | A.1 | 233-245 |
+| 51 | xla-51 | Đọc thêm: biến đổi cosin rời rạc | A.2 | 246-247 |
+| 52 | xla-52 | Từ MATLAB sang Python | Phụ lục B | 254-275 |

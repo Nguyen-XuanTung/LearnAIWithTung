@@ -9,8 +9,11 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
   the formula, an interactive figure where it helps, then exercises with verified solutions.
 - No reading modes, flashcards, streaks, badges, dashboards, chatbots or in-browser Python.
 - Keep: progress, notes, bookmarks, search, continue reading.
-- Priority course: Xử lý ảnh, following the textbook by Lê Thanh Hà with page references. All 14
-  outline sections have a lesson (xla-01 to xla-14, shown in book order, not ID order).
+- Priority course: Xử lý ảnh, following the textbook by Lê Thanh Hà with page references. 52 lessons
+  (branch `xla/overhaul`): seven chapters, one exercise lesson per chapter from 2 to 7 (xla-01, 25, 32,
+  38, 42, 48), then appendix reading (xla-49 to 51) and MATLAB to Python (xla-52). Shown in book order;
+  old IDs xla-01 to xla-14 keep their quizzes, so ID numbers are not in order.
+- Image lab at `/lab`: sample pictures or a local file, processed in the browser, never uploaded.
 - Never change a lesson ID or a quiz ID. Learner data in IndexedDB is keyed by them.
 - V2 learning path (branch `v2/llm-agent-harness`): five courses with `pathStep` 1 to 5, `ai-basics`,
   `llm`, `llm-apps`, `agents`, `harness`, 70 lecture lessons, one idea each, 3 to 7 minutes, ending in
@@ -23,8 +26,9 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
 
 - The PDF `XuLyAnh-In20.4.pdf` and `sources/` are gitignored. Never commit, upload or quote them at length.
 - Write lessons in our own words with new examples; cite pages as `tr.61`.
-- `docs/sources/xla-index.md` maps sections to pages and lists known misprints and contradictions
-  (cautions 1 to 25). Read it before writing an XLA lesson. When the book is unclear, say so in a
+- `docs/sources/xla-index.md` maps sections to pages, lists known misprints and contradictions
+  (cautions 1 to 84) and holds the lesson to page table. Read it before writing an XLA lesson.
+  Printed page p of the PDF is `doc[p-1]` in PyMuPDF. Check the book's matrices in a scratch folder only. When the book is unclear, say so in a
   `> [!book]` callout and tell the learner to ask the lecturer; never silently "fix" the book.
 
 ## Content pipeline
@@ -43,6 +47,16 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
 - Path lessons keep metadata in `curriculum.json` (part, objectives, lede, estimatedMinutes, sources).
   Every source id must exist in `docs/research/SOURCE_REGISTRY.md`; add the row first.
 - `verify_examples.py` skips lecture lessons that have no example file. hns-20 has one.
+- XLA lesson metadata (title, section, pages, lede, objectives, chapter goals, lab tool per chapter)
+  lives in `scripts/xla_curriculum/` (`xla_plan.py`, `xla_meta/<id>.json`). Run `apply_xla.py`, then
+  `validate_content.py`, then `apply_xla.py` again (study minutes read the generated reading time).
+- Quiz files exist only for xla-01 to xla-14 and xla-43 to xla-46; newer XLA lessons end with a
+  self-check of hint and solution callouts instead.
+- XLA figures: `scripts/gen_xla_figures.py <group>` (one group per chapter, c1 to c7, and pa for the
+  appendices; no argument runs all) writes `public/images/xla/fig/` and `figures.json`. Most groups load a lesson's example
+  module through `example_namespace("xla-NN")`, so a figure shows exactly what the snippet printed.
+  Source pictures are self-made or from `public/images/xla/samples/` (licences in LICENSES.md). Never
+  reuse the book's figures and never use generated images to stand in for an algorithm's output.
 - Minutes: course and home pages show `estimatedMinutes` (study time); the reader shows the computed
   `readingMinutes` (prose only, 200 syllables a minute, minimum 3). The two differ on purpose.
 
@@ -58,7 +72,14 @@ A fenced block whose only line is the spec. The id goes on the line after the fe
   `tests/unit/sim-registry.test.ts`.
 - `snippet`: the line is a snippet key of the lesson's verified example.
 - `output`: every non-empty line must appear verbatim in the verified stdout. Copy, never retype.
-- Callouts: `> [!solution] Lời giải` (folded), `> [!deep] Đào sâu: ...` (folded), `> [!book] Đối chiếu
+  Aim for lines of about 40 characters (36 inside a callout): longer lines wrap on phones with a
+  hanging indent, readable but aligned columns break. Many older XLA lessons exceed this. A leading `>`
+  of the line is stripped, so blocks work inside callouts with the `> ` prefix.
+- `figure`: optional `cols: N` (phones show at most two), then `path | caption [| pixelated]` lines and a
+  `caption:` line. No `|` inside a caption. `matrix`: `[Title | shade=N]`, rows of numbers, `*` marks a
+  cell, `~` a padded cell, at least one numeric cell; optional `caption:`.
+- Sim specs are ASCII only: `[a-z0-9-]+` then `key=value` words.
+- Callouts: `> [!hint] Gợi ý` (folded), `> [!solution] Lời giải` (folded), `> [!deep] Đào sâu: ...` (folded), `> [!book] Đối chiếu
   giáo trình`, `> [!note] Title`, `> [!warn] Cần lưu ý`, `> [!sources]` (compact list at the end).
 - Text diagrams, readable on phones: `sequence` (`actors:` line, 2 to 5 actors, `A -> B: msg`,
   `A --> B: reply`, `A: note`), `pipeline` (`Box | detail`, at most 7, `loop:` line), `stack`
@@ -103,6 +124,9 @@ A fenced block whose only line is the spec. The id goes on the line after the fe
   `CoursePage.tsx` (`/course/:courseId`): lessons grouped by `part`, or the textbook outline for XLA.
 - `src/features/playground/PlaygroundPage.tsx` (`/playground?sim=key`): every LLM and agent sim, each
   linked to its lesson.
+- `src/features/lab/LabPage.tsx` (`/lab?tool=key`): the image lab. `labMath.ts` only composes the tested
+  sim math (image.ts, xla.ts); tests in `tests/unit/lab.test.ts` and `tests/e2e/lab.spec.ts`, which also
+  checks that no request other than GET leaves the page. Chapter cards on the XLA course page link to it.
 - `src/features/lesson-reader/LessonReaderPage.tsx`: one reading flow, table of contents rail on
   xl screens and a bottom sheet on phones, resume note from `lastViewedSection`, progress footer.
 - `src/features/lesson-reader/MarkdownView.tsx`: markdown, KaTeX, callouts, sim/snippet/output blocks.
