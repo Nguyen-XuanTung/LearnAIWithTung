@@ -8,16 +8,25 @@ Sau mười ba bài, bạn đã thấy LLM làm được rất nhiều. Bài nà
 
 ## Tám giới hạn và cách bù
 
-| Giới hạn | Ví dụ | Cách bù |
-|---|---|---|
-| Mốc dữ liệu | không biết sự kiện sau thời điểm thu thập dữ liệu | đưa thông tin mới vào bằng tìm kiếm hoặc RAG |
-| Không nhớ giữa các lần gọi | quên điều đã nói ở cuộc trò chuyện trước | ứng dụng lưu lại và chèn vào prompt |
-| Tính toán, đếm | cộng sai một dãy số dài, đếm sai chữ cái | gọi công cụ chạy code hoặc máy tính |
-| Bịa thông tin | nguồn không tồn tại, số liệu sai | RAG, trích dẫn, kiểm tra độc lập, xem [Hallucination](/#/lesson/llm-13) |
-| Ngữ cảnh dài | bỏ sót thông tin ở giữa tài liệu dài | đưa ít mà đúng, xem [Context window](/#/lesson/llm-09) |
-| Xu nịnh | đổi đáp án đúng khi người dùng phản bác | không gợi ý đáp án mình mong muốn, hỏi ý kiến độc lập |
-| Không ổn định | cùng câu hỏi, khác câu trả lời | temperature thấp, đầu ra có cấu trúc, kiểm tra bằng code |
-| Dễ bị điều khiển bằng văn bản | làm theo chỉ dẫn giấu trong tài liệu | tách dữ liệu khỏi chỉ dẫn, giới hạn quyền, xem [Prompt injection và quyền công cụ](/#/lesson/app-14) |
+Phần lớn cách bù không nằm trong mô hình mà ở phần mềm bao quanh nó:
+
+```stack
+Người duyệt và quyền | quyết định quan trọng, giới hạn việc được làm
+Kiểm tra bằng code | tính lại số, so trích dẫn, đầu ra có cấu trúc
+Công cụ | chạy code, tìm kiếm, đọc tài liệu mới
+Ngữ cảnh | trí nhớ do ứng dụng lưu, đúng đoạn tài liệu cần
+*Mô hình | đoán token tiếp theo
+caption: Các lớp quanh một mô hình. Mỗi giới hạn dưới đây được bù ở một hoặc vài lớp.
+```
+
+- **Mốc dữ liệu.** Không biết sự kiện sau thời điểm thu thập dữ liệu. Bù ở lớp ngữ cảnh và công cụ: đưa thông tin mới vào bằng tìm kiếm hoặc RAG.
+- **Không nhớ giữa các lần gọi.** Quên điều đã nói ở cuộc trò chuyện trước. Bù ở lớp ngữ cảnh: ứng dụng lưu lại và chèn vào prompt.
+- **Tính toán, đếm.** Cộng sai một dãy số dài, đếm sai chữ cái. Bù ở lớp công cụ: chạy code hoặc máy tính.
+- **Bịa thông tin.** Nguồn không tồn tại, số liệu sai. Bù ở lớp ngữ cảnh và kiểm tra: RAG, trích dẫn, kiểm tra độc lập, xem [Hallucination](/#/lesson/llm-13).
+- **Ngữ cảnh dài.** Bỏ sót thông tin ở giữa tài liệu dài. Bù ở lớp ngữ cảnh: đưa ít mà đúng, xem [Context window](/#/lesson/llm-09).
+- **Xu nịnh.** Đổi đáp án đúng khi người dùng phản bác. Bù bằng cách hỏi: không gợi ý đáp án mình mong muốn, hỏi ý kiến độc lập.
+- **Không ổn định.** Cùng câu hỏi, khác câu trả lời. Bù ở lớp kiểm tra: temperature thấp, đầu ra có cấu trúc, kiểm tra bằng code.
+- **Dễ bị điều khiển bằng văn bản.** Làm theo chỉ dẫn giấu trong tài liệu. Bù ở lớp quyền: tách dữ liệu khỏi chỉ dẫn, giới hạn quyền, xem [Prompt injection và quyền công cụ](/#/lesson/app-14).
 
 ## Xu nịnh đáng nói riêng
 
@@ -44,6 +53,11 @@ Phần lớn các giới hạn trên không phải lý do để không dùng LLM
 
 > [!solution] Lời giải
 > Mốc dữ liệu, vì tin tức luôn mới hơn dữ liệu huấn luyện: phải đưa bài báo vào prompt. Và bịa thông tin, vì bản tóm tắt có thể thêm chi tiết không có trong bài: cần kiểm tra các con số và tên riêng có thật trong bài gốc.
+
+**3.** Một mô hình trả lời đúng một loại câu hỏi với xác suất 0,9. Bạn hỏi ba lần rồi lấy đáp án chiếm đa số. Nếu ba lần hoàn toàn độc lập, xác suất đáp án đa số đúng là bao nhiêu? Vì sao con số thật thường thấp hơn?
+
+> [!solution] Lời giải
+> Đa số đúng khi cả ba đúng hoặc đúng đúng hai: $0{,}9^3 + 3 \times 0{,}9^2 \times 0{,}1 = 0{,}729 + 0{,}243 = 0{,}972$. Nhưng các lần hỏi cùng một mô hình không độc lập: nếu mô hình hiểu sai câu hỏi, nó thường sai cùng một kiểu ở cả ba lần. Hỏi nhiều lần giúp với lỗi ngẫu nhiên, không giúp với lỗi có hệ thống; lỗi đó cần kiểm tra bằng code hoặc nguồn bên ngoài.
 
 > [!sources]
 > - Sharma và cộng sự, [Towards Understanding Sycophancy in Language Models](https://arxiv.org/abs/2310.13548), ICLR 2024.

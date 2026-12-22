@@ -21,14 +21,14 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Computer Vision | 17 | 17 | 0 | 0 |
 | NLP | 12 | 12 | 0 | 0 |
 | GenAI & LLM | 6 | 6 | 0 | 0 |
-| LLM | 15 | 13 | 0 | 2 |
+| LLM | 15 | 14 | 0 | 1 |
 | Ứng dụng LLM | 15 | 1 | 0 | 14 |
 | AI Agent | 11 | 0 | 0 | 11 |
 | Agent Harness | 21 | 1 | 0 | 20 |
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 121 | 52 | 58 |
+| Tổng | 231 | 122 | 52 | 57 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -270,7 +270,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | llm-11 | Mô hình suy luận sinh thêm token nghĩ trước khi trả lời | lecture, 727 âm tiết đọc chính (4 phút), hình 1, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 (trước: lecture, 655 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | aime-compute (scripts/figlib/llm.py, số báo cáo của OpenAI ghi trong meta); sơ đồ pipeline DeepSeek-R1-Zero | Hình: cột cam ngắn, ba cột xanh dài dần khi thêm lần thử | Đã sửa. Trước: bài có phép tính tay chi phí suy nghĩ và bảng khi nào dùng, nhưng không có hình hay sơ đồ nào; cách huấn luyện DeepSeek-R1 chỉ tả bằng lời; tỉ lệ dưới 20% của Chen và cộng sự thiếu điều kiện "ở hầu hết thiết lập". Đã làm: thêm sơ đồ vòng học tăng cường của DeepSeek-R1-Zero (bỏ qua SFT, thưởng độ chính xác và định dạng cộng trọng số bằng nhau, đã đối chiếu bài báo); hình số bài AIME 2024 theo báo cáo của OpenAI 12/9/2024 (GPT-4o 1,8/15; o1 11,1, 12,5 với đồng thuận 64 lần, 13,9 với chấm và chọn trong 1.000 lần), ghi rõ khóa học không đo; câu tự kiểm tra 3 về token phải trả cho 2,8 bài thêm; thêm điều kiện cho tỉ lệ dưới 20% | Số trong hình là số nhà cung cấp tự báo cáo, không kiểm chứng lại; 5.000 token mỗi lần thử ở câu 3 là giả định |
 | llm-12 | Ảnh được cắt thành mảnh và đổi thành token | lecture, 635 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: lecture, 535 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | patches (scripts/figlib/llm.py, ảnh vẽ bằng PIL và font DejaVu Sans, không dùng ảnh chụp) | Hình: bảng rõ nét ở trên, cùng bảng nhòe trong lưới ô ở dưới | Đã sửa. Trước: bài có phép tính tay 196 ô nhưng không có hình nào; câu "ảnh bị thu nhỏ trước khi cắt ô, chi tiết nhỏ có thể mất" chỉ là lời. Đã làm: thêm hình cùng một góc bảng điểm tự vẽ (mã sinh viên và điểm bịa) ở 672 × 672 và sau khi thu về 224 × 224 bằng nội suy bậc ba với lưới ô 16 × 16: chữ cao 12 điểm ảnh còn khoảng 4 và khó đọc; tính một ô ứng với 48 × 48 điểm ảnh gốc, con số 7,5 rộng 25 còn khoảng 8; câu tự kiểm tra 3 về 1.764 ô nếu không thu nhỏ | Cách thu nhỏ và kích thước ô khác nhau giữa các mô hình; hình minh họa cơ chế theo ViT, không đo mô hình nào đọc sai |
 | llm-13 | Mô hình bịa vì luôn sinh câu nghe hợp lý | lecture, 740 âm tiết đọc chính (4 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: lecture, 692 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | guess-score (scripts/figlib/llm.py) | Hình: đường xanh luôn trên đường bỏ trống, đường cam cắt nó ở 0,5 | Đã sửa. Trước: bài có phép tính tay điểm kỳ vọng cho hai cách chấm nhưng không có hình nào; tự kiểm tra chưa có câu cho thấy cách chấm làm đổi thứ hạng mô hình. Đã làm: thêm hình điểm kỳ vọng theo xác suất đúng p cho cách A (p) và cách B (2p − 1) so với bỏ trống, đánh dấu đoán bừa p = 0,25 và điểm hòa vốn 0,5; câu tự kiểm tra 3: mô hình trả lời mọi câu thắng theo cách A (0,60 so với 0,56) nhưng thua theo cách B (0,20 so với 0,42) | Mô hình chấm điểm thi trắc nghiệm là phép so sánh; bài dẫn lập luận của Kalai và cộng sự, không đo mô hình nào |
-| llm-14 | Giới hạn: kiến thức có hạn, không chắc chắn, tính toán dễ sai | lecture, 565 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Bảng giới hạn và cách phần mềm bù vào |  | Chưa sửa |  |
+| llm-14 | Giới hạn: kiến thức có hạn, không chắc chắn, tính toán dễ sai | lecture, 668 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 (trước: lecture, 565 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | sơ đồ stack các lớp phần mềm quanh mô hình | Sơ đồ: mô hình ở giữa, bốn lớp bọc ngoài | Đã sửa. Trước: bài tổng kết chỉ có một bảng ba cột tám hàng, chữ dồn thành cột hẹp trên điện thoại; không có sơ đồ cho thấy các cách bù nằm ở đâu. Đã làm: thêm sơ đồ các lớp quanh mô hình (ngữ cảnh, công cụ, kiểm tra bằng code, người duyệt và quyền), bảng thành danh sách tám giới hạn, mỗi mục nói được bù ở lớp nào; câu tự kiểm tra 3 tính đa số ba lần 0,972 khi độc lập và giải thích vì sao lỗi có hệ thống không giảm | Không có hình đo; bài tổng kết dựa trên các bài trước và hai nguồn Sharma và cộng sự, Kalai và cộng sự |
 | llm-15 | Chatbot, ứng dụng LLM và agent khác nhau ở phần bao quanh | lecture, 589 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 2 | Ba sơ đồ cùng mô hình với các phần bao khác nhau |  | Chưa sửa |  |
 
 ## Ứng dụng LLM (`llm-apps`)
