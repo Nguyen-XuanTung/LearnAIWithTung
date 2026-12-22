@@ -297,3 +297,41 @@ def routing_cost_fig() -> None:
     ax.legend(loc="upper right", frameon=False, fontsize=9)
     save(fig, G, "routing-cost", requests=n, large=large, small=small,
          points={str(k): {"router": v[0], "cascade": v[1]} for k, v in pick.items()})
+
+
+@figure(G)
+def eval_grid_fig() -> None:
+    """app-13's comparison: old prompt 42/50, new prompt 44/50, the new one fixes 5 and breaks 3. One square per
+    test question, coloured by what happened to it."""
+    from math import comb
+
+    from matplotlib.patches import Patch
+    total, old_right, fixed, broken = 50, 42, 5, 3
+    both_right = old_right - broken
+    both_wrong = total - both_right - fixed - broken
+    assert (both_right, both_right + fixed, both_wrong) == (39, 44, 3)
+    # sign test on the 8 changed questions: chance of at least 5 going one way if the prompts were equal
+    tail = sum(comb(8, k) for k in range(5, 9))
+    assert tail == 93
+    kinds = [("cùng đúng", both_right, "#d9d4ca"), ("bản mới sửa được", fixed, BLUE),
+             ("bản mới làm hỏng", broken, ORANGE), ("cùng sai", both_wrong, "#5f5a52")]
+    fig, ax = new(3.5, 2.35)
+    i = 0
+    for _, count, color in kinds:
+        for _ in range(count):
+            r, c = divmod(i, 10)
+            ax.add_patch(rounded_square((c, -r), color))
+            i += 1
+    ax.set_xlim(-0.2, 10.1)
+    ax.set_ylim(-4.25, 1.1)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.legend(handles=[Patch(color=col, label=f"{name}: {n}") for name, n, col in kinds], loc="upper center",
+              bbox_to_anchor=(0.5, 0.02), ncol=2, frameon=False, fontsize=9)
+    save(fig, G, "eval-grid", total=total, old=old_right, new=both_right + fixed, fixed=fixed, broken=broken,
+         both_wrong=both_wrong, sign_test_tail=f"{tail}/256")
+
+
+def rounded_square(xy: tuple[float, float], color: str):
+    from matplotlib.patches import FancyBboxPatch
+    return FancyBboxPatch(xy, 0.82, 0.82, boxstyle="round,pad=0,rounding_size=0.12", fc=color, ec="none")
