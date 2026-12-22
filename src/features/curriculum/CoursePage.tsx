@@ -266,6 +266,18 @@ export const CoursePage: React.FC = () => {
             Sách đối chiếu: {course.textbook}. Số trang ghi dưới mỗi bài để bạn mở sách ra đọc song song.
           </p>
         )}
+        {course.id === 'image-processing' && (
+          <Link
+            to="/lab"
+            className="group mt-4 flex items-start gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-3 hover:border-[var(--accent)]"
+          >
+            <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+            <span className="min-w-0 flex-1 text-[0.9rem] leading-relaxed text-[var(--text-secondary)]">
+              <span className="block font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)]">Phòng thí nghiệm ảnh</span>
+              Thử các phép xử lý của khóa học trên ảnh mẫu hoặc ảnh của bạn, ngay trong trình duyệt.
+            </span>
+          </Link>
+        )}
         {course.chapters && (
           <p className="m-0 mt-3 text-[0.82rem] text-[var(--text-muted)]">
             {course.chapters.length} chương, {lessons.length} bài ngắn

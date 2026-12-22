@@ -31,6 +31,7 @@ const MORE_GROUPS: { title: string; links: { to: string; label: string }[] }[] =
     title: 'Thực hành',
     links: [
       { to: '/playground', label: 'Phòng mô phỏng' },
+      { to: '/lab', label: 'Phòng thí nghiệm ảnh' },
       { to: '/libraries', label: 'Thư viện Python' },
       { to: '/model-selector', label: 'Chọn mô hình' },
       { to: '/code-reading', label: 'Đọc code' },

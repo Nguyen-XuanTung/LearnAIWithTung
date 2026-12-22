@@ -47,6 +47,7 @@ const ReviewAndBookmarksPage = lazy(() =>
 const PlaygroundPage = lazy(() =>
   import('../features/playground/PlaygroundPage').then((m) => ({ default: m.PlaygroundPage })),
 );
+const LabPage = lazy(() => import('../features/lab/LabPage').then((m) => ({ default: m.LabPage })));
 const SearchPage = lazy(() =>
   import('../features/search/SearchPage').then((m) => ({ default: m.SearchPage })),
 );
@@ -71,6 +72,7 @@ export const App: React.FC = () => {
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/playground" element={<PlaygroundPage />} />
+            <Route path="/lab" element={<LabPage />} />
             <Route path="/glossary" element={<GlossaryPage />} />
             <Route path="/algorithms" element={<AlgorithmsPage />} />
             <Route path="/formulas" element={<FormulasPage />} />
