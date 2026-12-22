@@ -1,12 +1,13 @@
 """XLA-43: Vì sao nén được ảnh (giáo trình mục 7.1 đến 7.1.3, tr.201-207).
 
 Tỉ lệ dư thừa (7.1), độ dài mã trung bình (7.2) và ba loại dư thừa, đo trên ảnh camera.
-zlib là một bộ nén không mất thông tin có sẵn trong Python, dùng để có số đo thật.
+bz2 (thuật toán bzip2) là một bộ nén không mất thông tin có sẵn trong Python, dùng để có số đo thật.
+Dùng bz2 thay cho zlib vì zlib có nhiều bản cài đặt (zlib, zlib-ng) cho số bit khác nhau trên mỗi máy.
 """
 
 from __future__ import annotations
 
-import zlib
+import bz2
 from pathlib import Path
 
 import numpy as np
@@ -26,13 +27,13 @@ print(f"một phút, 30 hình/giây: {minute / 2**30:.2f} GiB")
 
 # === SNIPPET: ratio | Tỉ lệ dư thừa (7.1) với một bộ nén thật ===
 raw = cam.tobytes()
-packed = zlib.compress(raw, 9)
+packed = bz2.compress(raw, 9)
 b, b2 = 8 * len(raw), 8 * len(packed)
 print(f"ảnh camera {cam.shape[1]} x {cam.shape[0]}, 8 bit")
 print(f"b  = {b} bit")
-print(f"b' = {b2} bit sau zlib")
+print(f"b' = {b2} bit sau bz2")
 print(f"b'/b = {b2 / b:.3f}, R = {1 - b2 / b:.3f}")
-print("giải nén ra đúng ảnh gốc:", zlib.decompress(packed) == raw)
+print("giải nén ra đúng ảnh gốc:", bz2.decompress(packed) == raw)
 
 
 # === SNIPPET: spatial | Dư thừa không gian: hiệu hai điểm kề nhau ===
@@ -44,8 +45,6 @@ print(f"độ lệch chuẩn: ảnh {cam.std():.1f}, hiệu {d.std():.1f}")
 diff_img = np.concatenate([cam[:, :1].astype(int), d], axis=1)      # cột đầu giữ nguyên
 back = np.cumsum(diff_img, axis=1)
 print("cộng dồn hiệu lấy lại ảnh:", bool(np.array_equal(back, cam)))
-packed_d = zlib.compress((diff_img % 256).astype(np.uint8).tobytes(), 9)
-print(f"zlib trên ảnh hiệu: {8 * len(packed_d)} bit")
 
 
 # === SNIPPET: visual | Dư thừa thị giác: bớt mức xám ===

@@ -26,24 +26,24 @@ $$
 R = 1 - \frac{b'}{b}
 $$
 
-Thử với ảnh camera và zlib, một bộ nén không mất thông tin có sẵn trong Python:
+Thử với ảnh camera và bz2 (thuật toán bzip2), một bộ nén không mất thông tin có sẵn trong Python:
 
 ```output
 ảnh camera 256 x 256, 8 bit
 b  = 524288 bit
-b' = 347312 bit sau zlib
-b'/b = 0.662, R = 0.338
+b' = 312432 bit sau bz2
+b'/b = 0.596, R = 0.404
 giải nén ra đúng ảnh gốc: True
 ```
 
-Khoảng một phần ba số bit của ảnh gốc là thừa: zlib bỏ được chúng mà giải nén vẫn ra đúng từng điểm ảnh.
+Khoảng 40% số bit của ảnh gốc là thừa: bz2 bỏ được chúng mà giải nén vẫn ra đúng từng điểm ảnh.
 
 ```snippet
 ratio
 ```
 
 > [!book] Đối chiếu giáo trình
-> Tr.202 gọi $b'/b$ là tỉ lệ nén (*compression ratio*). Nhiều tài liệu khác gọi $b/b'$ là tỉ lệ nén và nói "nén 5 lần" khi $b/b' = 5$. Hai cách chỉ nghịch đảo nhau; khi đề hỏi tỉ lệ nén, nên ghi rõ mình dùng phân số nào. Ở ví dụ trên, $b'/b = 0{,}662$, tức $b/b' \approx 1{,}51$.
+> Tr.202 gọi $b'/b$ là tỉ lệ nén (*compression ratio*). Nhiều tài liệu khác gọi $b/b'$ là tỉ lệ nén và nói "nén 5 lần" khi $b/b' = 5$. Hai cách chỉ nghịch đảo nhau; khi đề hỏi tỉ lệ nén, nên ghi rõ mình dùng phân số nào. Ở ví dụ trên, $b'/b = 0{,}596$, tức $b/b' \approx 1{,}68$.
 
 Giáo trình chia dư thừa làm ba loại (tr.202-203). Ba mục dưới đây đo từng loại trên cùng ảnh camera.
 
@@ -58,7 +58,6 @@ Giáo trình chia dư thừa làm ba loại (tr.202-203). Ba mục dưới đây
   |hiệu| <= 8:  78.6%
 độ lệch chuẩn: ảnh 73.2, hiệu 18.4
 cộng dồn hiệu lấy lại ảnh: True
-zlib trên ảnh hiệu: 309696 bit
 ```
 
 ```figure
@@ -72,7 +71,7 @@ Vì điểm ảnh đoán được từ láng giềng, thông tin mà riêng nó 
 cols: 2
 /images/xla/fig/c7-rd-cam.png | Ảnh camera
 /images/xla/fig/c7-rd-diffimg.png | Ảnh hiệu, xám là 0, độ lợi 2
-caption: Ảnh hiệu gần như xám đều, chỉ khác 0 ở mép vật. Độ lệch chuẩn giảm từ 73,2 xuống 18,4, và zlib nén ảnh hiệu nhỏ hơn ảnh gốc khoảng 11%.
+caption: Ảnh hiệu gần như xám đều, chỉ khác 0 ở mép vật. Độ lệch chuẩn giảm từ 73,2 xuống 18,4: giá trị dồn quanh 0 thì mã được bằng ít bit hơn.
 ```
 
 ```snippet
@@ -189,5 +188,5 @@ check
 
 > [!sources]
 > - Lê Thanh Hà, Giáo trình Xử lý ảnh: mục 7.1 đến 7.1.3, tr.201-207; công thức (7.1), (7.2); Hình 7.1.
-> - Python, mô-đun `zlib`.
+> - Python, mô-đun `bz2`.
 > - Ảnh camera: Lav Varshney, CC0 (xem `public/images/xla/samples/LICENSES.md`).

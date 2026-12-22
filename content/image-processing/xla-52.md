@@ -236,7 +236,7 @@ freq
 ```
 
 ```output
-phần ảo lớn nhất: 6.2e-14
+phần ảo lớn nhất nhỏ hơn 1e-9: True
 tâm lệch một mẫu: phần ảo tới 4.3
 ảnh ra khác nhau tối đa 1 mức
 độ lệch chuẩn: vào 73.2, ra 70.8

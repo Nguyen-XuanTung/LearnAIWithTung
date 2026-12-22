@@ -6,7 +6,7 @@ SAD (7.8), RMSE (7.9) và tỉ số E_MS (7.10).
 
 from __future__ import annotations
 
-import zlib
+import bz2
 from pathlib import Path
 
 import cv2
@@ -45,8 +45,8 @@ print(f"H lớn nhất với 4 mức: {entropy([0.25] * 4):.0f} bit")
 d = np.concatenate([cam[:, :1].astype(int), cam[:, 1:].astype(int) - cam[:, :-1].astype(int)], axis=1)
 print(f"ảnh camera: H = {image_entropy(cam):.3f} bit/điểm")
 print(f"ảnh hiệu theo hàng: H = {image_entropy((d % 256).astype(np.uint8)):.3f} bit/điểm")
-z = 8 * len(zlib.compress(cam.tobytes(), 9)) / cam.size
-print(f"zlib trên ảnh camera: {z:.3f} bit/điểm")
+z = 8 * len(bz2.compress(cam.tobytes(), 9)) / cam.size
+print(f"bz2 trên ảnh camera: {z:.3f} bit/điểm")
 flat = np.full((64, 64), 128, dtype=np.uint8)
 print(f"ảnh một màu: H = {image_entropy(flat):.3f} bit/điểm")
 

@@ -75,11 +75,11 @@ info
 ```output
 ảnh camera: H = 7.151 bit/điểm
 ảnh hiệu theo hàng: H = 4.706 bit/điểm
-zlib trên ảnh camera: 5.300 bit/điểm
+bz2 trên ảnh camera: 4.767 bit/điểm
 ảnh một màu: H = 0.000 bit/điểm
 ```
 
-Ảnh camera có entropy 7,151 bit mỗi điểm, vậy mà zlib ghi nó bằng 5,3 bit. Không mâu thuẫn: giáo trình gọi $\tilde{H}$ là độ đo thông tin **dưới góc nhìn cường độ sáng của từng điểm** (tr.208). Giới hạn đó chỉ dành cho cách mã từng điểm riêng lẻ theo lược đồ xám. zlib nhìn cả các chuỗi điểm lặp lại, tức dùng thêm dư thừa không gian. Đổi sang ảnh hiệu cũng vậy: entropy giảm còn 4,706 bit, vì điểm ảnh đã được đoán từ láng giềng.
+Ảnh camera có entropy 7,151 bit mỗi điểm, vậy mà bz2, một bộ nén không mất thông tin có sẵn trong Python, ghi nó bằng 4,8 bit. Không mâu thuẫn: giáo trình gọi $\tilde{H}$ là độ đo thông tin **dưới góc nhìn cường độ sáng của từng điểm** (tr.208). Giới hạn đó chỉ dành cho cách mã từng điểm riêng lẻ theo lược đồ xám. bz2 nhìn cả các chuỗi điểm lặp lại, tức dùng thêm dư thừa không gian. Đổi sang ảnh hiệu cũng vậy: entropy giảm còn 4,706 bit, vì điểm ảnh đã được đoán từ láng giềng.
 
 ```snippet
 image
@@ -181,10 +181,10 @@ same
 check
 ```
 
-**Câu 3** (hỏi miệng). Ảnh camera có entropy 7,151 bit mỗi điểm. Vì sao zlib vẫn ghi được nó bằng 5,3 bit mỗi điểm mà không mất gì?
+**Câu 3** (hỏi miệng). Ảnh camera có entropy 7,151 bit mỗi điểm. Vì sao bz2 vẫn ghi được nó bằng 4,8 bit mỗi điểm mà không mất gì?
 
 > [!solution] Lời giải
-> Entropy (7.7) chỉ là giới hạn cho cách mã từng điểm độc lập theo lược đồ xám. zlib tìm các chuỗi lặp lại, tức tận dụng việc điểm ảnh giống láng giềng, thứ mà lược đồ xám không thấy. Muốn so cho công bằng phải tính entropy của dạng dữ liệu mà bộ mã thực sự ghi, chẳng hạn ảnh hiệu.
+> Entropy (7.7) chỉ là giới hạn cho cách mã từng điểm độc lập theo lược đồ xám. bz2 tìm các chuỗi lặp lại, tức tận dụng việc điểm ảnh giống láng giềng, thứ mà lược đồ xám không thấy. Muốn so cho công bằng phải tính entropy của dạng dữ liệu mà bộ mã thực sự ghi, chẳng hạn ảnh hiệu.
 
 **Câu 4** (hỏi miệng). Khi nào nên dùng SAD, khi nào nên dùng RMSE?
 

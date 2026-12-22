@@ -62,7 +62,8 @@ def freq_filter(img: np.ndarray, H: np.ndarray) -> np.ndarray:
 # === SNIPPET: zero_mean | Ảnh ra có trung bình bằng 0 ===
 g = freq_filter(chart, highpass("gauss", D, 30))
 print(f"ảnh vào: trung bình {chart.mean():.2f}")
-print(f"ảnh ra:  trung bình {g.mean() + 0.0:.2f}")
+# round rồi cộng 0.0 để -0.0 (trung bình cỡ -1e-15 do làm tròn) in ra là 0.00 trên mọi máy
+print(f"ảnh ra:  trung bình {round(g.mean(), 2) + 0.0:.2f}")
 print(f"  nhỏ nhất {g.min():.1f}, lớn nhất {g.max():.1f}")
 print("hàng 75, cột 37 đến 43:")
 print("  vào:", ints(chart[75, 37:44]))

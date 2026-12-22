@@ -303,7 +303,8 @@ pillow
 Giáo trình lưu ý: với hình ảnh tổng hợp từ máy tính, phần bị bỏ làm giảm chất lượng đáng kể (tr.218). Thử với một hình vẽ toàn nét thẳng và mảng màu đặc:
 
 ```output
-PNG, không mất gì: 1190 byte
+nén không mất gì (bz2): 667 byte
+  giải nén ra đúng hình: True
 JPEG q 75: 7488 byte
   sai lớn nhất 39 mức, RMSE 2.06
 ```
@@ -315,7 +316,7 @@ cols: 2
 caption: Ảnh sai số: xám là 0, độ lợi 3. Sai số bám theo mọi nét vẽ, thành những gợn sóng hai bên nét.
 ```
 
-Nét vẽ là bước nhảy độ sáng rất gắt, cần rất nhiều hệ số tần số cao; lượng tử thô các hệ số đó để lại gợn sóng hai bên nét. Còn PNG nén không mất thông tin lại nhỏ hơn JPEG hơn 6 lần, vì hình vẽ có các đoạn lặp lại y hệt. Với sơ đồ, ảnh chụp màn hình hay chữ, PNG vừa nhỏ hơn vừa đúng từng điểm.
+Nét vẽ là bước nhảy độ sáng rất gắt, cần rất nhiều hệ số tần số cao; lượng tử thô các hệ số đó để lại gợn sóng hai bên nét. Còn nén không mất thông tin bằng bz2 lại cho tệp nhỏ hơn JPEG hơn 10 lần, vì hình vẽ có các đoạn lặp lại y hệt. PNG cũng nén không mất thông tin bằng cách tìm đoạn lặp lại; ví dụ dùng bz2 chỉ vì số byte của PNG đổi theo bản thư viện nén đi kèm, còn bz2 cho cùng một số trên mọi máy. Với sơ đồ, ảnh chụp màn hình hay chữ, PNG vừa nhỏ hơn vừa đúng từng điểm.
 
 ```snippet
 drawn

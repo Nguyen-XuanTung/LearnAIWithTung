@@ -7,6 +7,7 @@ Các hàm dct_matrix, zigzag và jpeg_block được scripts/gen_xla_fixtures.py
 
 from __future__ import annotations
 
+import bz2
 import io
 import math
 from pathlib import Path
@@ -213,10 +214,12 @@ pen.rectangle([40, 40, 120, 100], fill=0)
 pen.ellipse([150, 140, 230, 220], outline=0, width=3)
 pen.line([(10, 250), (250, 130)], fill=80, width=2)
 d_arr = np.asarray(drawn).astype(float)
-png = io.BytesIO()
-drawn.save(png, "PNG", optimize=True)
+# Nén không mất thông tin bằng bz2: kích thước PNG đổi theo bản zlib đi kèm Pillow,
+# còn bzip2 1.0.8 cho cùng một số byte trên mọi máy.
+lossless = bz2.compress(drawn.tobytes(), 9)
 n, back, _ = jpeg_bytes(drawn, 75)
-print(f"PNG, không mất gì: {len(png.getvalue())} byte")
+print(f"nén không mất gì (bz2): {len(lossless)} byte")
+print("  giải nén ra đúng hình:", bz2.decompress(lossless) == drawn.tobytes())
 print(f"JPEG q 75: {n} byte")
 print(f"  sai lớn nhất {int(np.abs(back - d_arr).max())} mức,"
       f" RMSE {math.sqrt(((back - d_arr) ** 2).mean()):.2f}")

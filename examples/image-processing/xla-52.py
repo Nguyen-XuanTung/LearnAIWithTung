@@ -195,7 +195,9 @@ u, w_ = np.ogrid[0:Mh, 0:Nh]
 D = np.sqrt((u - Mh // 2) ** 2 + (w_ - Nh // 2) ** 2)    # gốc tần số ở chỉ số M//2 (tính từ 0)
 H = 1 / (1 + (D / 30) ** (2 * 2))                         # D0 = 30, n = 2
 back = np.fft.ifft2(np.fft.ifftshift(Fs * H))
-print(f"phần ảo lớn nhất: {np.abs(back.imag).max():.1e}")
+# Phần ảo còn lại chỉ là sai số làm tròn của FFT float64, cỡ 1e-13; chữ số cụ thể đổi theo máy,
+# nên so với ngưỡng 1e-9, vẫn nhỏ hơn rất xa một mức xám.
+print(f"phần ảo lớn nhất nhỏ hơn 1e-9: {bool(np.abs(back.imag).max() < 1e-9)}")
 smooth = matlab_uint8(back.real)                            # uint8(real(...))
 D1 = np.sqrt((u + 1 - Mh / 2) ** 2 + (w_ + 1 - Nh / 2) ** 2)    # tâm đặt ở M/2 theo chỉ số từ 1
 back1 = np.fft.ifft2(np.fft.ifftshift(Fs / (1 + (D1 / 30) ** 4)))
