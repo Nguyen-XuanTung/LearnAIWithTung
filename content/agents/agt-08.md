@@ -8,13 +8,16 @@ Agent tổng hợp doanh thu đang làm thì thấy trong `data/` có thêm mộ
 
 ## Năm chỗ người có thể tham gia
 
-| Chỗ | Người làm gì | Ví dụ |
-|---|---|---|
-| Trước khi bắt đầu | làm rõ yêu cầu, đặt tiêu chí xong | "Báo cáo cần có so sánh với tháng trước không?" |
-| Duyệt kế hoạch | xem hướng đi trước khi agent làm | plan mode trong Claude Code |
-| Duyệt hành động | đồng ý hoặc từ chối một bước có rủi ro | gửi email, xóa file, đẩy code lên |
-| Trả lời khi agent hỏi | cung cấp thông tin agent không tự tìm được | "Chi nhánh mới ở Cần Thơ có tính không?" |
-| Xem kết quả | duyệt sản phẩm cuối trước khi dùng | đọc báo cáo trước khi gửi sếp |
+```pipeline
+Trước khi bắt đầu | làm rõ yêu cầu, đặt tiêu chí xong
+Duyệt kế hoạch | xem hướng đi, như plan mode
+*Duyệt hành động | gửi email, xóa file, đẩy code lên
+Trả lời khi agent hỏi | thông tin agent không tự tìm được
+Xem kết quả | đọc báo cáo trước khi gửi đi
+caption: Năm chỗ người tham gia, theo thứ tự trong một lần chạy. Chỗ tô màu là nơi hay bị hỏi quá nhiều.
+```
+
+Ví dụ với nhiệm vụ doanh thu: trước khi bắt đầu, "báo cáo cần so sánh với tháng trước không?"; khi agent hỏi, "chi nhánh mới ở Cần Thơ có tính không?".
 
 ## Hỏi đúng lúc
 
@@ -28,7 +31,15 @@ Agent tổng hợp doanh thu đang làm thì thấy trong `data/` có thêm mộ
 
 ## Người cũng có thể là điểm yếu
 
-Khi bị hỏi quá nhiều, người ta bấm đồng ý theo phản xạ, không đọc nữa. Lúc đó lớp phê duyệt chỉ còn là hình thức. Vì vậy hệ thống tốt hỏi ít mà đúng chỗ: những hành động an toàn được tự động cho phép, thường nhờ chạy trong môi trường cách ly, để những lần hỏi còn lại thật sự được đọc. Chi tiết về thiết kế phê duyệt nằm ở bài [Quyền và phê duyệt](/#/lesson/hns-11).
+Khi bị hỏi quá nhiều, người ta bấm đồng ý theo phản xạ, không đọc nữa. Lúc đó lớp phê duyệt chỉ còn là hình thức. Vì vậy hệ thống tốt hỏi ít mà đúng chỗ: những hành động an toàn được tự động cho phép, thường nhờ chạy trong môi trường cách ly, để những lần hỏi còn lại thật sự được đọc.
+
+Tính tay với số giả định: một buổi làm việc có 200 lời gọi công cụ, gồm 150 lần đọc, 40 lần sửa file trong dự án và 10 lệnh có tác động ra ngoài.
+
+- Hỏi trước mọi lời gọi: 200 lần duyệt.
+- Tự cho phép việc đọc: còn $40 + 10 = 50$ lần.
+- Thêm tự cho phép sửa file trong dự án, vì có git để hoàn tác: còn 10 lần, ít hơn 20 lần so với ban đầu.
+
+Mười lần hỏi thì người ta còn đọc; hai trăm lần thì không. Chi tiết về thiết kế phê duyệt nằm ở bài [Quyền và phê duyệt](/#/lesson/hns-11).
 
 Một điểm yếu khác: người duyệt chỉ thấy lời mô tả của agent, không thấy hành động thật. "Agent muốn gửi báo cáo cho kế toán" nghe vô hại. "Gửi tới `ketoan.ngoai@example.com` kèm file dữ liệu TP.HCM" thì khác hẳn.
 
@@ -46,6 +57,11 @@ Một điểm yếu khác: người duyệt chỉ thấy lời mô tả của ag
 
 > [!solution] Lời giải
 > Đọc file trong thư mục dự án là hành động rủi ro thấp, nên tự động cho phép. Chỉ hỏi với những hành động ghi ra ngoài thư mục, chạy lệnh có tác động, hoặc gửi dữ liệu đi. Như vậy các lần hỏi còn lại sẽ được đọc kỹ.
+
+**3.** Với chính sách thứ ba ở trên, một buổi có 300 lời gọi, trong đó 70% là đọc, 25% là sửa file trong dự án và phần còn lại là lệnh có tác động ra ngoài. Người dùng phải duyệt bao nhiêu lần? Nếu bỏ chính sách và hỏi mọi lời gọi thì sao?
+
+> [!solution] Lời giải
+> Lệnh có tác động ra ngoài chiếm $100\% - 70\% - 25\% = 5\%$, tức $300 \times 0{,}05 = 15$ lần duyệt. Hỏi mọi lời gọi là 300 lần, gấp 20 lần. Với 300 lần hỏi, rất dễ có một lần bấm đồng ý mà không đọc đúng vào lệnh nguy hiểm.
 
 > [!sources]
 > - Anthropic, [Claude Code permissions](https://code.claude.com/docs/en/permissions), tài liệu trực tuyến, truy cập 21/12/2026.
