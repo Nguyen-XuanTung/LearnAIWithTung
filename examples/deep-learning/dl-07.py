@@ -122,8 +122,13 @@ def verify_zero_grad_and_finite_diff() -> None:
                 layer.weight[r, c] = orig
                 num_g[r, c] = (lp - lm) / (2.0 * h)
 
+    # Sai số làm tròn của sai phân trung tâm cỡ eps * |L| / h, khoảng 1e-10 với h = 1e-6 trên float64.
+    # Chữ số cụ thể của sai số này đổi theo CPU và thư viện BLAS, nên ta chỉ in phép so với ngưỡng 1e-7:
+    # lớn gấp nghìn lần mức nhiễu làm tròn, nhưng nhỏ hơn rất nhiều so với độ lớn gradient (cỡ 0,1 tới 1).
     max_diff = float(torch.max(torch.abs(autograd_g - num_g)).item())
-    print(f"Sai lệch tối đa giữa Autograd và sai phân trung tâm (float64): {max_diff:.2e}")
+    grad_scale = float(torch.max(torch.abs(autograd_g)).item())
+    print(f"Gradient lớn nhất (Autograd): {grad_scale:.2f}")
+    print(f"Sai lệch tối đa giữa Autograd và sai phân trung tâm (float64) dưới 1e-7: {max_diff < 1e-7}")
 
     with torch.no_grad():
         y_infer = layer(X)
