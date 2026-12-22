@@ -538,3 +538,71 @@ def cv13_yolo_fig() -> None:
     save(fig, G, "cv-detect-yolo", test_images=picks,
          boxes={str(i): {"raw": len(dets[i]["labels"]), "kept": len(dets[i]["keep"])} for i in picks},
          note="Windows run; the Linux CI run gives 80 boxes before NMS instead of 82, 63 after on both")
+
+
+# ---------------------------------------------------------------- cv-14
+
+_BG_MASK = "#efece6"
+_DARK_BLUE = "#14467f"
+
+
+def _mask_ax(ax, mask: np.ndarray, colors: list[str]) -> None:
+    from matplotlib.colors import ListedColormap
+
+    ax.imshow(mask, cmap=ListedColormap(colors), vmin=0, vmax=len(colors) - 1, interpolation="nearest")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+
+
+@figure(G)
+def cv14_tasks_fig() -> None:
+    """Two touching circles of one class and a square: the picture, its semantic mask, its instance masks."""
+    from . import BLUE, ORANGE
+
+    r = run_checked("cv-14", "semantic_vs_instance_demo")
+    inst = np.zeros(r["semantic"].shape, dtype=np.int64)
+    inst[r["instances"][0] > 0] = 1
+    inst[r["instances"][1] > 0] = 2
+    inst[r["square"] > 0] = 3
+    fig, axes = new(3.4, 3.9, nrows=3, ncols=1)
+    _thumb(axes[0], _rgb(r["image_bgr"]))
+    axes[0].set_title("ảnh: hai hình tròn chạm nhau, một hình vuông", fontsize=8.5, fontweight="normal")
+    _mask_ax(axes[1], r["semantic"], [_BG_MASK, BLUE, ORANGE])
+    axes[1].set_title("semantic: một nhãn cho mọi pixel tròn", fontsize=8.5, fontweight="normal")
+    _mask_ax(axes[2], inst, [_BG_MASK, BLUE, _DARK_BLUE, ORANGE])
+    axes[2].set_title("instance: mỗi vật một mask riêng", fontsize=8.5, fontweight="normal")
+    fig.tight_layout(h_pad=0.6)
+    save(fig, G, "cv-seg-tasks", shape=list(r["semantic"].shape), instances=int(r["instances"].shape[0]),
+         note="drawn masks, not a model's output")
+
+
+@figure(G)
+def cv14_results_fig() -> None:
+    """Four test images, their true masks, TinyUNet's prediction and its prediction when BGR is fed as RGB."""
+    from . import BLUE, ORANGE
+
+    run_checked("cv-14", "demo_5x5_prep_and_mask_resize")
+    run_checked("cv-14", "verify_hand_worked_example")
+    run_checked("cv-14", "semantic_vs_instance_demo")
+    run_checked("cv-14", "unet_shapes")
+    r = run_checked("cv-14", "train_and_evaluate_pipeline")
+    colors = [_BG_MASK, BLUE, ORANGE]
+    cols = [("ảnh", None), ("mask thật", "y_te"), ("dự đoán", "pred_rgb"), ("quên BGR", "pred_bgr")]
+    picks = list(range(4))
+    fig, axes = new(4.2, 4.5, nrows=len(picks), ncols=4)
+    for row, i in enumerate(picks):
+        for col, (title, key) in enumerate(cols):
+            ax = axes[row, col]
+            if key is None:
+                _thumb(ax, _rgb(r["x_te_bgr"][i]))
+            else:
+                _mask_ax(ax, r[key][i], colors)
+            if row == 0:
+                ax.set_title(title, fontsize=8.5, fontweight="normal")
+    fig.tight_layout(h_pad=0.4, w_pad=0.4)
+    save(fig, G, "cv-seg-results", test_images=picks,
+         iou_rgb=[round(v, 4) for v in r["test"]["per_class_iou"]],
+         iou_bgr=[round(v, 4) for v in r["bgr"]["per_class_iou"]],
+         note="Windows run; per-class IoU to two decimals matches the Linux CI run")

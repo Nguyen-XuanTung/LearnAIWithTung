@@ -25,78 +25,76 @@
   "libraries": [
     "torch",
     "torchvision",
-    "matplotlib"
+    "cv2",
+    "numpy",
+    "sklearn"
   ],
   "objectives": [
-    "Phân biệt Semantic Segmentation (theo pixel) và Instance Segmentation (tách từng đối tượng).",
-    "Dùng mô hình segmentation trong torchvision và tính IoU / Dice score trên mask."
+    "Phân biệt semantic và instance segmentation qua dạng đầu ra và qua hai vật cùng lớp chạm nhau.",
+    "Tính tay pixel accuracy, IoU, Dice và Soft Dice loss, giải thích vì sao mô hình đoán toàn nền vẫn có accuracy cao.",
+    "Theo dõi kích thước tensor qua U-Net và lý do của skip connection; resize mask bằng INTER_NEAREST."
   ],
   "playground": null,
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nTrong chẩn đoán ảnh y khoa (khoanh vùng chính xác ranh giới khối u), xe tự hành (tách từng làn đường, vỉa hè) hoặc đếm từng tế bào dưới kính hiển vi, khung hộp chữ nhật thô của Object Detection chưa đủ chi tiết hoặc bao gồm quá nhiều nền thừa. Ta cần **Image Segmentation (Phân vùng ảnh)** dự đoán nhãn đến **từng pixel** trên ảnh. Thực tế triển khai đòi hỏi phải phân biệt đúng giữa **Semantic Segmentation** (gom mọi vật cùng loại thành một vùng nhãn) và **Instance Segmentation** (tách riêng mặt nạ cho từng cá thể đối tượng), đồng thời chống được cái bẫy mất cân bằng lớp khi nền chiếm `80%-98%` khung ảnh.\n\n## Lý thuyết đủ dùng\n\n| Nhiệm vụ | Cấu trúc đầu ra | Phân biệt hai vật cùng lớp chạm nhau | Kiến trúc tiêu biểu (`torchvision`) |\n| --- | --- | --- | --- |\n| **Semantic Segmentation** | Tensor `(N, K, H, W)` -> mỗi pixel nhận 1 lớp $c$ | **Không** (gộp chung một nhãn lớp) | `U-Net`, `DeepLabV3`, `LRASPP-MobileNetV3` (`dict[\"out\"]`) |\n| **Instance Segmentation** | List dict `{boxes, labels, scores, masks: (M, 1, H, W)}` | **Có** (mỗi vật thể một mask riêng biệt) | `Mask R-CNN` (`maskrcnn_resnet50_fpn`) |\n\n1. **U-Net & Skip Connections:** Để không mất đường biên chi tiết qua các tầng `MaxPool`, kiến trúc Encoder-Decoder của U-Net ghép (`torch.cat`) trực tiếp feature map độ phân giải cao từ Encoder sang Decoder trước lớp `Conv2d(1x1)` xuất logits `(N, K, H, W)`.\n2. **Mặt nạ nhãn nguyên & `INTER_NEAREST`:** Mọi phép co giãn mặt nạ nhãn bắt buộc dùng `cv2.INTER_NEAREST`; nội suy song tuyến tính (`INTER_LINEAR`) tạo ra giá trị trung gian giả ngay tại đường biên (như sinh nhãn `1` giữa `0` và `2`).\n3. **Thước đo `IoU`, `mIoU`, `Dice` và `Soft Dice Loss`:** Khi nền chiếm `85%`, mô hình đoán toàn bộ là nền vẫn đạt `PixelAcc = 85%` nhưng vô dụng hoàn toàn. Thay vào đó, ta dùng `IoU` và `Dice` (liên hệ qua $\\text{Dice} = \\frac{2 \\cdot \\text{IoU}}{1 + \\text{IoU}}$), đồng thời phối hợp Cross-Entropy + Soft Dice Loss trên raw logits:\n\n$$\n\\mathcal{L}_{\\text{SoftDice}} = 1 - \\frac{2 \\sum_{m=1}^{M} \\hat{p}_m y_m + \\epsilon}{\\sum_{m=1}^{M} \\hat{p}_m + \\sum_{m=1}^{M} y_m + \\epsilon}, \\qquad \\mathcal{L}_{\\text{total}} = \\alpha\\,\\mathcal{L}_{\\text{CE}} + (1 - \\alpha)\\,\\mathcal{L}_{\\text{SoftDice}}\n$$\n\n![Sơ đồ kiến trúc U-Net với Encoder-Decoder, Skip Connections và đánh giá IoU, Dice](/diagrams/cv-14.svg)\n\n**Quan sát hình:** Dòng dữ liệu tạo hình chữ U: nhánh Encoder trái thu gọn độ phân giải qua `DoubleConv + MaxPool 2x2`, nhánh Decoder phải phóng to bằng `ConvTranspose2d` và ghép `torch.cat` từ `Skip 1`, `Skip 2` trước lớp `Conv 1x1` xuất logits cho `Cross-Entropy + Soft Dice`.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Chọn **Semantic Segmentation** (`U-Net`, `DeepLabV3`) cho vùng liên tục như làn đường, thảm cỏ, mô bệnh học; chọn **Instance Segmentation** (`Mask R-CNN`) khi cần đếm và tách riêng từng cá thể chạm nhau như tế bào, xe cộ, trái cây.\n- **Không nên dùng:** Nếu chỉ cần tọa độ vị trí hình chữ nhật để theo dõi hoặc đếm nhanh không đòi hỏi biên chính xác pixel, Object Detection (`cv-13`) nhẹ nhãn gán và suy luận nhanh hơn đáng kể.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` ([tài liệu](https://pytorch.org/docs/stable/)) | Dựng U-Net, tính Soft Dice + Cross-Entropy trên raw logits | `nn.ConvTranspose2d`, `torch.cat`, `F.one_hot`, `nn.CrossEntropyLoss` | Ảnh `(N, 3, H, W)` + mask `(N, H, W) int64` -> loss | Kích thước ảnh không chia hết cho $2^d$ làm `torch.cat` skip connection bị lệch 1 pixel; quên ép mask về `int64` | `segmentation_models_pytorch` (`smp`) cho U-Net + pretrained encoder |\n| `torchvision` ([tài liệu](https://pytorch.org/vision/stable/models.html#semantic-segmentation)) | Semantic (`DeepLabV3`, `LRASPP`) và Instance (`Mask R-CNN`) dựng sẵn | `tv_seg_models.deeplabv3_mobilenet_v3_large`, `lraspp_mobilenet_v3_large`, `tv_det_models.maskrcnn_resnet50_fpn` | Semantic: `out[\"out\"]` `(N, K, H, W)`; Instance: dict kèm `masks (M, 1, H, W)` | Offline dùng `weights=None, weights_backbone=None`; thực tế dùng `weights=\"DEFAULT\"`; nhầm đầu ra Semantic `dict[\"out\"]` với Instance `list[dict]` | `Mask2Former` (`transformers`) cho bài toán thống nhất Panoptic |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Chồng mặt nạ dự đoán bán trong suốt (`alpha`) lên ảnh RGB gốc để kiểm lỗi | `plt.imshow(..., alpha=0.45)` | Ảnh `RGB` + mask dự đoán -> bản đồ trực quan | Dùng colormap tự co giãn làm màu lớp thay đổi giữa các ảnh khi thiếu `vmin`/`vmax` | `torchvision.utils.draw_segmentation_masks` |\n\n## Workflow thực tế\n\n1. **Chuẩn bị đồng bộ ảnh và mask:** Đổi `BGR -> RGB` (`float32`), giữ mask là mảng nguyên `(N, H, W) int64` (tuyệt đối không chia `255.0`), và dùng `INTER_NEAREST` khi resize mask cùng kích thước chia hết cho $2^d$.\n2. **Tăng cường hình học đồng bộ:** Mọi phép lật, cắt, xoay trên Train phải biến đổi giống hệt cho cả ảnh và mask (tuyệt đối không đổi màu lên mask).\n3. **Chọn kiến trúc và hàm mất mát phù hợp:** Semantic chọn `TinyUNet`/`DeepLabV3`/`LRASPP` tối ưu `0.5 CE + 0.5 SoftDice` trên raw logits; Instance chọn `Mask R-CNN` (`boxes`, `labels`, `scores`, `masks`).\n4. **Kiểm định chống ảo giác `PixelAcc`:** Lưu checkpoint theo `val_mIoU`, rồi đánh giá Test bằng `IoU` từng lớp, `mIoU`, `MeanDice`, luôn đối chiếu với baseline đoán toàn nền và kiểm tra bẫy `BGR -> RGB`.\n\n## Tổng kết nhanh\n\n- **Phân biệt rõ Semantic vs Instance:** Semantic xuất dense map `(N, K, H, W)` gộp chung cùng lớp (`DeepLabV3`/`LRASPP`/`U-Net`), còn Instance xuất từng hộp kèm mask `(M, 1, H, W)` cho từng cá thể (`Mask R-CNN`).\n- **Bảo vệ nhãn mask khỏi biến dạng:** Không chia `255.0` cho mask đa lớp, luôn dùng `cv2.INTER_NEAREST` khi resize, và biến đổi hình học đồng bộ ảnh-mask.\n- **Không bị lừa bởi `Pixel Accuracy`:** Khi nền chiếm `84%`, baseline đoán toàn nền vẫn đạt `PixelAcc = 0.8439` nhưng `mIoU` sụp về `0.2813`; luôn đánh giá theo `IoU / mIoU / Dice`.\n- **Phối hợp `Cross-Entropy + Soft Dice Loss`:** CE dẫn gradient mượt ở epoch đầu còn Soft Dice cân bằng lại đóng góp gradient của vật thể tiền cảnh nhỏ.\n\n## Giải thích code mẫu theo khối\n\nToàn bộ thí nghiệm CPU trong `cv-14.py` (và notebook `cv-14.ipynb`) gồm bốn khối hàm:\n\n1. **Khối `bgr_mask_tensor_prep` (`bgr_uint8_to_nchw_float32`, `demo_5x5_prep_and_mask_resize`):** Chuẩn hóa ảnh `5x5 BGR -> RGB` và kiểm chứng trực tiếp mặt nạ `{0, 2}` resize bằng `INTER_NEAREST` giữ nguyên `[0, 2]`, còn `INTER_LINEAR` sinh nhãn giả `[0, 1, 2]`.\n2. **Khối `hand_worked_iou_dice` (`compute_binary_seg_metrics`, `soft_dice_loss_binary_np`, `compute_multiclass_iou`, `verify_hand_worked_example`):** Tính tay toàn bộ `TP, FP, FN, TN, PixelAcc, IoU, Dice, SoftDiceLoss` và baseline toàn nền trên lưới `5x5` nhị phân và `3` lớp.\n3. **Khối `unet_architecture_and_loss` (`TinyUNet`, `CrossEntropyDiceLoss`):** Cài đặt kiến trúc U-Net 3 mức (`DoubleConv`, `MaxPool2d`, `ConvTranspose2d`, skip `torch.cat`) và hàm mất mát `0.5 CE + 0.5 SoftDice` trên raw logits đa lớp.\n4. **Khối `train_eval_segmentation` (`generate_synthetic_seg_dataset`, `train_and_evaluate_pipeline`):** Kiểm tra offline (`weights=None`) sự khác biệt đầu ra giữa **Semantic (`lraspp_mobilenet_v3_large`, `deeplabv3_mobilenet_v3_large`)** và **Instance (`maskrcnn_resnet50_fpn`)**, rồi huấn luyện `TinyUNet` trong `16` epoch trên `240` ảnh `32x32` (`14.5%` foreground) và đối chiếu baseline toàn nền lẫn bẫy `BGR -> RGB`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/computer-vision/cv-14.py` với `SEED = 42`, output thực tế ghi nhận:\n\n1. **Resize mặt nạ và ví dụ tính tay `5x5`:**\n   - Resize mask `{0, 2}` từ `4x4` lên `5x5`: `INTER_NEAREST` giữ `[0, 2]`, còn `INTER_LINEAR` làm xuất hiện nhãn giả `[0, 1, 2]`.\n   - Lưới `5x5` nhị phân (`TP=8, FP=3, FN=1, TN=13`): `PixelAcc = 0.8400`, `IoU = 0.6667`, `Dice = 0.8000`, `SoftDiceLoss = 0.2917`. Baseline đoán toàn nền vẫn đạt `PixelAcc = 0.6400` nhưng `IoU = 0.0000`.\n2. **Đối chiếu API Semantic vs Instance Segmentation (`torchvision`, `weights=None` offline):**\n   - `Semantic LRASPP-MobileNetV3`: `(2, 3, 32, 32) -> (2, 3, 32, 32)` (bản đồ xác suất/logits theo lớp cho từng pixel).\n   - `Semantic DeepLabV3-MobileNetV3`: `(2, 3, 64, 64) -> (2, 3, 64, 64)`.\n   - `Instance MaskRCNN-ResNet50-FPN`: trả về dictionary `keys=['boxes', 'labels', 'masks', 'scores']` với `boxes=(14, 4)` và `masks=(14, 1, 64, 64)` tách riêng cho `14` ứng viên đối tượng.\n3. **Kết quả huấn luyện `TinyUNet` (`144` Train / `48` Val / `48` Test, `16` epochs CPU):**\n   - **Đúng `RGB`:** `Test PixelAcc = 0.9931`, `mIoU = 0.9658`, `MeanDice = 0.9824` (`background IoU = 0.9920`, `red_circle IoU = 0.9246`, `green_square IoU = 0.9809`).\n   - **Baseline đoán toàn nền:** Đạt tới `PixelAcc = 0.8439` nhờ `84.39%` nền, nhưng hai lớp vật thể đều `IoU = 0.0`, kéo `mIoU` xuống `0.2813`.\n   - **Quên đổi `BGR -> RGB` lúc suy luận:** `PixelAcc` vẫn tưởng như cao (`0.9258`), nhưng `mIoU` tụt thảm từ `0.9658` xuống `0.6262` (`MeanDice = 0.6457`).\n\n## Ghi chú triển khai thực tế\n\n- **Chú ý chiều BatchNorm ở ASPP trong `DeepLabV3` lúc Train:** Lớp `ASPPPooling` của `DeepLabV3` giảm bản đồ đặc trưng về `1 x 1` trước `BatchNorm2d`, nên nếu `batch_size = 1` ở chế độ `.train()` sẽ ném `ValueError`; luôn đặt `batch_size >= 2` (hoặc `drop_last=True` ở `DataLoader`) khi train và đặt `.eval()` khi suy luận `1` ảnh.\n- **Bỏ qua lớp vắng mặt đúng cách khi tính `mIoU` trên từng ảnh:** Nếu một ảnh không chứa lớp `c` ở cả GT lẫn dự đoán (`TP + FP + FN = 0`), không tự động cộng `IoU = 1.0` vào điểm trung bình vì sẽ thổi phồng ảo hiệu năng.\n- **Kích thước chia hết cho $2^d$ với U-Net:** Với U-Net có `2` lần `MaxPool2d(2)`, cạnh ảnh phải chia hết cho `4` (hoặc dùng `F.interpolate` căn khớp trước `torch.cat` ở skip connection nếu ảnh có kích thước tùy ý).\n\n## AI Coding Practice\n\n```text\nTôi cần xây dựng script kiểm tra và so sánh hai pipeline Semantic Segmentation (DeepLabV3) và Instance Segmentation (Mask R-CNN) của torchvision trên ảnh OpenCV BGR.\nHãy viết code Python dùng torch, torchvision và cv2:\n1. Viết hàm resize_img_and_mask(img_bgr, mask, size=(128, 128)) đảm bảo ảnh dùng INTER_LINEAR còn mask dùng INTER_NEAREST, kiểm tra unique labels không xuất hiện nhãn mới.\n2. Khởi tạo deeplabv3_mobilenet_v3_large và maskrcnn_resnet50_fpn (hỗ trợ weights=None, weights_backbone=None offline và weights=\"DEFAULT\" thực tế), đặt cả hai về .eval().\n3. Viết hàm evaluate_iou_dice(pred_mask, gt_mask, num_classes) tính IoU và Dice từng lớp cùng mIoU (loại bỏ lớp có union=0 thay vì gán 1.0).\n4. Unit test kiểm tra kích thước tensor đầu ra Semantic (1, C, H, W) so với dict ['boxes', 'labels', 'scores', 'masks'] của Instance Segmentation.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Có dùng `cv2.INTER_NEAREST` cho mặt nạ nhãn thay vì `INTER_LINEAR` không?\n- [ ] Khi truyền ảnh vào `DeepLabV3` (chuẩn hóa ImageNet) so với `Mask R-CNN` (`torchvision` tự chuẩn hóa từ `[0, 1]`), có xử lý đúng chuẩn đầu vào của từng mô hình không?\n- [ ] Khi chạy `.eval()` suy luận ảnh đơn lẻ, có đặt `with torch.no_grad():` không?",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\nTại sao `Soft Dice Loss` lại kháng mất cân bằng lớp tốt hơn `Cross-Entropy` thuần, và ngược lại vì sao không nên dùng `Soft Dice Loss` đơn lẻ ngay từ đầu? Xét phân vùng nhị phân với dự đoán xác suất $\\hat{p}_j \\in (0, 1)$ và nhãn $y_j \\in \\{0, 1\\}$ trên $M$ pixel. Đặt $I = \\sum_{m=1}^{M} \\hat{p}_m y_m$ và $U = \\sum_{m=1}^{M} \\hat{p}_m + \\sum_{m=1}^{M} y_m$. Đạo hàm của $\\mathcal{L}_{\\text{SoftDice}} = 1 - \\frac{2I + \\epsilon}{U + \\epsilon}$ theo xác suất tại pixel thứ $j$ là:\n\n$$\n\\frac{\\partial \\mathcal{L}_{\\text{SoftDice}}}{\\partial \\hat{p}_j} = -2 \\, \\frac{y_j (U + \\epsilon) - (2I + \\epsilon)}{(U + \\epsilon)^2}\n$$\n\nTa rút ra hai hệ quả toán học quan trọng:\n1. **Tự chuẩn hóa theo kích thước đối tượng:** Vì tổng $U$ nằm ở mẫu số, đóng góp gradient trên mỗi pixel tiền cảnh tỷ lệ nghịch với tổng diện tích vùng tiền cảnh. Ngay cả khi khối u chỉ chiếm `2%` số pixel, tổng gradient không bị `98%` pixel nền lấn át như ở Cross-Entropy chuẩn.\n2. **Độ dốc bất ổn ở giai đoạn khởi đầu:** Khi vật thể rất nhỏ và ở các epoch đầu mạng dự đoán $\\hat{p} \\approx 0$ hầu hết ảnh, cả $I$ lẫn $U$ đều rất nhỏ, khiến mẫu số $(U + \\epsilon)^2$ cực nhỏ làm gradient biến động mạnh theo từng mini-batch.\n\nChính vì tính bổ trợ này, hàm mục tiêu hỗn hợp $\\alpha\\,\\mathcal{L}_{\\text{CE}} + (1 - \\alpha)\\,\\mathcal{L}_{\\text{SoftDice}}$ trở thành tiêu chuẩn trong phân vùng ảnh: Cross-Entropy dẫn hướng hội tụ ban đầu mượt mà, còn Soft Dice kéo vùng dự đoán tối ưu trực tiếp đường biên `IoU / F1`.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch & Torchvision Developers (`pytorch-docs`), *Semantic Segmentation & Instance Segmentation Models (`DeepLabV3`, `LRASPP`, `Mask R-CNN`)*, https://pytorch.org/vision/stable/models.html#semantic-segmentation.\n- Stanford University (`cs231n`), *CS231n: Detection and Segmentation*, https://cs231n.stanford.edu/.\n- Richard Szeliski (`szeliski`), *Computer Vision: Algorithms and Applications*, 2nd Edition (2022), Chương 5 & Chương 6, https://szeliski.org/Book/.",
+  "lede": "Gán nhãn cho từng pixel thay vì vẽ hộp: semantic gộp mọi vật cùng lớp, instance tách từng vật. Tính tay IoU và Dice trên lưới 5x5, thấy vì sao pixel accuracy đánh lừa, rồi đọc kích thước tensor qua U-Net.",
+  "format": "lecture",
+  "body": "## Nhãn cho từng pixel\n\nBài [Object Detection ứng dụng: Faster R-CNN, YOLO và DETR](/#/lesson/cv-13) vẽ hộp quanh vật. Nhưng hộp vuông ôm một hình tròn có $1 - \\pi/4 \\approx 21\\%$ diện tích là nền. Khi cần ranh giới thật, như khối u, làn đường hay từng tế bào, ta gán nhãn cho **từng pixel**: phân vùng ảnh (segmentation).\n\nCó hai kiểu:\n\n- **Semantic segmentation**: mỗi pixel nhận một lớp. Hai vật cùng lớp chạm nhau thành một vùng.\n- **Instance segmentation**: mỗi vật có mask riêng, kể cả khi cùng lớp.\n\n```figure\n/images/fig/cv/cv-seg-tasks.png | Ảnh hai hình tròn chạm nhau và một hình vuông, mask semantic và mask instance\ncaption: Mask vẽ bằng code, không phải đầu ra của mô hình. Hai hình tròn chạm nhau qua một pixel: lớp tròn trong mask semantic chỉ là 1 vùng liền, nên không đếm được 2 vật. Mask instance tách thành 2 mask không chung pixel nào. Vẽ từ hàm semantic_vs_instance_demo của ví dụ.\n```\n\n## Pixel accuracy đánh lừa\n\nCách chấm dễ nghĩ nhất là đếm pixel đúng. Thử trên lưới 5x5 có một vật 3x3 ở giữa. Mô hình cho xác suất từng pixel, ta lấy ngưỡng 0,5; ô có dấu là ô sai:\n\n```matrix\n[mask thật]\n0 0 0 0 0\n0 1 1 1 0\n0 1 1 1 0\n0 1 1 1 0\n0 0 0 0 0\nop: so với\n[dự đoán]\n0 *1 *1 0 0\n*1 1 1 1 0\n0 1 1 1 0\n0 1 1 *0 0\n0 0 0 0 0\ncaption: Ba ô đoán thừa (FP) ở mép trên trái và một ô bỏ sót (FN) ở góc dưới phải của vật.\n```\n\n- Đếm: TP = 8 ô vật đoán đúng, FP = 3, FN = 1, TN = 13 ô nền đoán đúng.\n- Pixel accuracy $= (8 + 13)/25 = 0{,}84$.\n- IoU $= 8/(8 + 3 + 1) = 0{,}6667$: chỉ xét vùng vật, bỏ qua nền.\n- Dice $= 2 \\cdot 8/(2 \\cdot 8 + 3 + 1) = 0{,}8$.\n\nGiờ thử một mô hình lười, đoán toàn nền. Pixel accuracy $= 16/25 = 0{,}64$, còn IoU = 0. Vật càng nhỏ so với ảnh, pixel accuracy càng cao một cách vô nghĩa. Vì vậy phân vùng chấm bằng IoU của từng lớp và trung bình của chúng, **mIoU**.\n\n## U-Net: thu nhỏ rồi phóng to\n\nMô hình phân vùng phải trả về một bản đồ cùng cỡ với ảnh. U-Net làm hai nửa: nửa đầu thu nhỏ ảnh để thấy ngữ cảnh rộng, nửa sau phóng to lại. Kích thước tensor qua TinyUNet trong ví dụ, ảnh 32x32:\n\n```pipeline\nvào | 3 × 32 × 32\nenc1 | 16 × 32 × 32, giữ lại để ghép\nenc2 | 32 × 16 × 16, giữ lại để ghép\n*đáy | 64 × 8 × 8: thấy rộng nhưng mất chi tiết\nup2, ghép enc2 | 64 × 16 × 16, rồi dec2 còn 32 kênh\nup1, ghép enc1 | 32 × 32 × 32, rồi dec1 còn 16 kênh\nra | 3 × 32 × 32: điểm của 3 lớp ở mỗi pixel\ncaption: Đường tắt (skip connection) ghép đặc trưng sắc nét của nửa đầu vào nửa sau, nên mép vật không bị nhòe.\n```\n\nỞ đáy, lưới chỉ còn 8x8 và mỗi ô ứng với 4x4 pixel ảnh, nên vị trí mép đã mờ. Phóng to thôi thì không lấy lại được. Đường tắt ghép thẳng tensor enc1 (vẫn 32x32) vào nửa sau, để mô hình biết mép nằm đúng pixel nào.\n\n## Công thức\n\nVới một lớp, đếm TP, FP, FN trên mọi pixel:\n\n$$\n\\text{IoU} = \\frac{TP}{TP + FP + FN}\n$$\n\n$$\n\\text{Dice} = \\frac{2\\,TP}{2\\,TP + FP + FN} = \\frac{2\\,\\text{IoU}}{1 + \\text{IoU}}\n$$\n\nDice không có đạo hàm vì phải lấy ngưỡng. Khi học, thay TP bằng tổng xác suất trên vùng vật, được Soft Dice loss, với $\\hat p_m$ là xác suất và $y_m \\in \\{0, 1\\}$ là nhãn của pixel $m$:\n\n$$\n\\mathcal{L}_{\\text{Dice}} = 1 - \\frac{2 \\sum_m \\hat{p}_m y_m}{\\sum_m \\hat{p}_m + \\sum_m y_m}\n$$\n\nTrên lưới 5x5 ở trên: $\\sum \\hat p y = 6{,}8$, $\\sum \\hat p = 10{,}2$, $\\sum y = 9$, nên loss $= 1 - 13{,}6/19{,}2 = 0{,}2917$. Ví dụ cộng loss này với cross-entropy, mỗi phần nặng 0,5.\n\n## Đừng nội suy mask\n\nMask là nhãn nguyên, không phải độ sáng. Phóng mask nhãn {0, 2} từ 4x4 lên 5x5:\n\n```matrix\n[INTER_NEAREST]\n0 0 0 2 2\n0 0 0 2 2\n0 0 0 2 2\n0 0 0 2 2\n0 0 0 2 2\nop: và\n[INTER_LINEAR]\n0 0 *1 2 2\n0 0 *1 2 2\n0 0 *1 2 2\n0 0 *1 2 2\n0 0 *1 2 2\ncaption: Nội suy tuyến tính lấy trung bình của 0 và 2 ở mép, sinh ra nhãn 1 không có trong mask gốc.\n```\n\nNhãn 1 trong ví dụ là \"hình tròn đỏ\": một cột hình tròn giả mọc ra giữa nền và hình vuông. Resize mask luôn dùng `cv2.INTER_NEAREST`, và mọi phép lật, cắt phải làm giống hệt cho ảnh lẫn mask.\n\n## Kết quả trên ảnh tổng hợp\n\n```figure\n/images/fig/cv/cv-seg-results.png | Bốn ảnh test, mask thật, dự đoán của TinyUNet và dự đoán khi quên đổi BGR\ncaption: TinyUNet sau 16 epoch trên bốn ảnh test đầu tiên. Xanh là lớp tròn, cam là lớp vuông. Cột cuối đưa ảnh BGR vào mô hình đã học trên RGB: lớp tròn biến mất. Lần chạy trên Windows; bản chạy Linux trước đó cho IoU của cột dự đoán giống đến hai chữ số.\n```\n\nTinyUNet học trên 144 ảnh 32x32, tiền cảnh chỉ chiếm 14,5% số pixel. Kết quả trên 48 ảnh test:\n\n```output\nTest PixelAcc 0.99\nIoU nền 0.99, tròn 0.92, vuông 0.98\nĐoán toàn nền: PixelAcc 0.8439, mIoU 0.2813\n```\n\nmIoU của mô hình khoảng (0,99 + 0,92 + 0,98)/3 ≈ 0,96. Mô hình đoán toàn nền vẫn đạt pixel accuracy 0,84 nhưng mIoU chỉ 0,28.\n\nQuên đổi BGR sang RGB lúc dùng:\n\n```output\nQuên BGR->RGB: PixelAcc 0.93\nIoU nền 0.92, tròn 0.00, vuông 0.96\n```\n\nPixel accuracy vẫn 0,93, trong khi cả lớp tròn mất sạch. Chỉ IoU từng lớp mới lộ ra lỗi này.\n\n## Mô hình có sẵn trong torchvision\n\nHai kiểu trả về hai dạng khác nhau:\n\n- Semantic (`deeplabv3_mobilenet_v3_large`, `lraspp_mobilenet_v3_large`): dict với khóa `out` là tensor (N, K, H, W), điểm của K lớp cho mỗi pixel; lấy `argmax` theo trục lớp.\n- Instance (`maskrcnn_resnet50_fpn`): list dict như Faster R-CNN, thêm `masks` (M, 1, H, W) giá trị 0 đến 1 cho M vật; cắt ở 0,5 để được mask nhị phân.\n\nMô hình semantic không tự chuẩn hóa ảnh: dùng `weights.transforms()` hoặc tự trừ mean, chia std của ImageNet. Mask R-CNN tự làm việc này như Faster R-CNN.\n\n## Khi nào dùng\n\n- Vùng liền không cần đếm, như đường, cỏ, mô bệnh: semantic.\n- Cần đếm hoặc tách từng vật chạm nhau, như tế bào, trái cây, xe: instance.\n- Chỉ cần vị trí thô để đếm nhanh: hộp của object detection rẻ hơn, cả lúc gán nhãn lẫn lúc chạy.\n\n## Tự kiểm tra\n\n**1.** Mô hình đoán đúng 6 pixel vật, thừa 2, sót 2. Tính IoU và Dice, rồi kiểm tra Dice $= 2\\,\\text{IoU}/(1 + \\text{IoU})$.\n\n> [!solution] Lời giải\n> IoU $= 6/(6 + 2 + 2) = 0{,}6$. Dice $= 12/(12 + 4) = 0{,}75$. Kiểm tra: $2 \\cdot 0{,}6/1{,}6 = 0{,}75$.\n\n**2.** Lưới 5x5 ba lớp: lớp tròn có 4 pixel thật, mô hình đoán 4 pixel là tròn, trong đó 3 pixel trùng. IoU của lớp tròn bằng bao nhiêu?\n\n> [!solution] Lời giải\n> Giao 3, hợp $4 + 4 - 3 = 5$, IoU $= 0{,}6$. Ví dụ in IoU ba lớp [0,8421; 0,6; 0,75] và mIoU 0,7307 cho lưới này.\n\n**3.** Ảnh chụp đàn cá trong bể, bạn cần đếm số cá. Semantic hay instance, và vì sao?\n\n> [!solution] Lời giải\n> Instance. Cá hay bơi sát và che nhau; mask semantic gộp những con chạm nhau thành một vùng như hai hình tròn trong hình đầu bài, nên đếm vùng liền sẽ thiếu.\n\n## Thực hành với code\n\nVí dụ: `examples/computer-vision/cv-14.py`. Ảnh BGR sang tensor và hai kiểu resize mask:\n\n```snippet\nbgr_mask_tensor_prep\n```\n\n```output\nINTER_NEAREST: nhãn [0, 2]\nINTER_LINEAR: nhãn [0, 1, 2]\nHàng 0, INTER_LINEAR: [0, 0, 1, 2, 2]\n```\n\nĐộ đo trên lưới 5x5:\n\n```snippet\nhand_worked_iou_dice\n```\n\n```output\nTP=8, FP=3, FN=1, TN=13\nPixelAcc 0.8400, IoU 0.6667, Dice 0.8000\nBCE 0.3073, Soft Dice loss 0.2917\nĐoán toàn nền: PixelAcc 0.6400, IoU 0.0000\n```\n\nSemantic và instance trên hai vật chạm nhau:\n\n```snippet\nsemantic_vs_instance\n```\n\n```output\nLớp tròn: 1 vùng liền cho 2 vật\nMask từng vật: 2 mask, chung 0 pixel\n```\n\nTinyUNet và loss:\n\n```snippet\nunet_architecture_and_loss\n```\n\n```output\nđáy      (1, 64, 8, 8)\nghép e1  (1, 32, 32, 32)\nra       (1, 3, 32, 32)\nTham số: 117,395\n```\n\nĐầu ra của torchvision, trọng số ngẫu nhiên:\n\n```snippet\ntorchvision_seg_api\n```\n\n```output\nDeepLabV3: dict['out'] (2, 3, 64, 64)\nMask R-CNN: ['boxes', 'labels', 'masks', 'scores']\nmasks (M, 1, 64, 64), M = số hộp: True\n```\n\nDữ liệu, huấn luyện và đánh giá:\n\n```snippet\ntrain_eval_segmentation\n```\n\n> [!deep] Đào sâu: vì sao cộng cross-entropy với Soft Dice\n> Đặt $I = \\sum_m \\hat p_m y_m$ và $U = \\sum_m \\hat p_m + \\sum_m y_m$. Đạo hàm của Soft Dice loss theo xác suất của pixel $j$ là $-2\\,(y_j U - I)/U^2$. $U$ nằm ở mẫu số, nên vật nhỏ vẫn nhận gradient đủ lớn, không bị hàng nghìn pixel nền lấn át như cross-entropy.\n>\n> Mặt trái: ở những bước đầu, mô hình đoán gần 0 khắp nơi nên $I$ và $U$ đều nhỏ, và gradient dao động mạnh giữa các batch. Cross-entropy cho gradient ổn định ở mọi pixel, nên hai loss thường được cộng lại như trong ví dụ.\n\n> [!deep] Đào sâu: lớp vắng mặt trong mIoU\n> Nếu một lớp không có trong cả mask thật lẫn dự đoán thì hợp bằng 0 và IoU không xác định. Hàm `compute_multiclass_iou` của ví dụ bỏ lớp đó khỏi trung bình. Gán IoU = 1 cho lớp vắng sẽ thổi phồng mIoU của những ảnh ít vật.\n\n> [!sources]\n> - PyTorch, [các mô hình phân vùng của torchvision](https://docs.pytorch.org/vision/stable/models.html#semantic-segmentation) và [maskrcnn_resnet50_fpn](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.detection.maskrcnn_resnet50_fpn.html): mask 0 đến 1, cắt ở 0,5.\n> - OpenCV, [cv2.resize và các kiểu nội suy](https://docs.opencv.org/4.x/da/d54/group__imgproc__transform.html).\n> - Stanford CS231n, ghi chú về phát hiện và phân vùng: [cs231n.stanford.edu](https://cs231n.stanford.edu/).",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Nhãn cho từng pixel",
+      "id": "nhan-cho-tung-pixel"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Pixel accuracy đánh lừa",
+      "id": "pixel-accuracy-danh-lua"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "U-Net: thu nhỏ rồi phóng to",
+      "id": "u-net-thu-nho-roi-phong-to"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Công thức",
+      "id": "cong-thuc"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Đừng nội suy mask",
+      "id": "dung-noi-suy-mask"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
+      "text": "Kết quả trên ảnh tổng hợp",
+      "id": "ket-qua-tren-anh-tong-hop"
     },
     {
       "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
+      "text": "Mô hình có sẵn trong torchvision",
+      "id": "mo-hinh-co-san-trong-torchvision"
     },
     {
       "level": 2,
-      "text": "Ghi chú triển khai thực tế",
-      "id": "ghi-chu-trien-khai-thuc-te"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    },
+    {
+      "level": 2,
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 8,
-  "diagramUrl": "diagrams/cv-14.svg",
+  "extraHeadings": [],
+  "readingMinutes": 4,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "cv-14-q1",
@@ -208,5 +206,15 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/cv/cv-seg-tasks.png": [
+      575,
+      733
+    ],
+    "/images/fig/cv/cv-seg-results.png": [
+      791,
+      843
+    ]
+  }
 }

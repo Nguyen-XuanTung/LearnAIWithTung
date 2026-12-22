@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import cv2
 import numpy as np
 from sklearn.model_selection import train_test_split
@@ -26,7 +22,7 @@ def set_seed(seed: int = SEED) -> np.random.Generator:
     return rng
 
 
-# === SNIPPET: bgr_mask_tensor_prep | Chuẩn hóa ảnh BGR -> RGB và kiểm chứng nội suy mặt nạ INTER_NEAREST ===
+# === SNIPPET: bgr_mask_tensor_prep | Ảnh BGR sang tensor RGB và vì sao mask phải resize bằng INTER_NEAREST ===
 IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
@@ -56,35 +52,27 @@ def bgr_uint8_to_nchw_float32(
     return (nchw - mean_arr) / std_arr
 
 
-def demo_5x5_prep_and_mask_resize() -> None:
-    """Minh họa chuyển đổi ảnh 5x5 BGR->RGB và lỗi resize mặt nạ bằng nội suy tuyến tính."""
-    print("=== 1. Chuẩn hóa ảnh 5x5 BGR->RGB và phép resize mặt nạ nhãn ===")
+def demo_5x5_prep_and_mask_resize() -> dict[str, np.ndarray]:
+    """Ảnh 5x5 BGR sang RGB, và mask nhãn {0, 2} phóng từ 4x4 lên 5x5 bằng hai kiểu nội suy."""
+    print("=== 1. Ảnh BGR 5x5 và resize mask ===")
     patch_bgr = np.full((5, 5, 3), fill_value=[90, 50, 30], dtype=np.uint8)
     patch_bgr[1:4, 1:4] = np.array([40, 200, 30], dtype=np.uint8)  # BGR=(40,200,30) -> RGB=(30,200,40)
-
     tensor_nchw = bgr_uint8_to_nchw_float32(patch_bgr)
-    center_bgr = patch_bgr[2, 2].tolist()
     center_rgb = cv2.cvtColor(patch_bgr, cv2.COLOR_BGR2RGB)[2, 2].tolist()
-    center_norm = [round(float(v), 4) for v in tensor_nchw[0, :, 2, 2]]
-    print(f"5x5 BGR (2,2)={center_bgr} -> RGB={center_rgb} -> tensor shape={tensor_nchw.shape}, norm={center_norm}")
+    print(f"Pixel (2,2) BGR {patch_bgr[2, 2].tolist()} -> RGB {center_rgb}")
+    print(f"Tensor chuẩn hóa ImageNet: {tensor_nchw.shape}")
 
-    # Kiểm chứng bẫy resize mặt nạ nhãn {0, 2} từ 4x4 lên 5x5
-    mask_4x4 = np.array(
-        [
-            [0, 0, 2, 2],
-            [0, 0, 2, 2],
-            [0, 0, 2, 2],
-            [0, 0, 2, 2],
-        ],
-        dtype=np.uint8,
-    )
+    mask_4x4 = np.array([[0, 0, 2, 2]] * 4, dtype=np.uint8)
     resized_nearest = cv2.resize(mask_4x4, (5, 5), interpolation=cv2.INTER_NEAREST)
     resized_linear = cv2.resize(mask_4x4, (5, 5), interpolation=cv2.INTER_LINEAR)
-    print(f"Resize mask INTER_NEAREST unique labels: {np.unique(resized_nearest).tolist()}")
-    print(f"Resize mask INTER_LINEAR  unique labels: {np.unique(resized_linear).tolist()} (xuất hiện nhãn giả!)")
+    print("Mask 4x4 nhãn [0, 2] phóng lên 5x5:")
+    print(f"INTER_NEAREST: nhãn {np.unique(resized_nearest).tolist()}")
+    print(f"INTER_LINEAR: nhãn {np.unique(resized_linear).tolist()}")
+    print(f"Hàng 0, INTER_LINEAR: {resized_linear[0].tolist()}")
+    return {"nearest": resized_nearest, "linear": resized_linear}
 
 
-# === SNIPPET: hand_worked_iou_dice | Tính tay IoU, Dice, Pixel Accuracy, BCE và Soft Dice trên lưới 5x5 ===
+# === SNIPPET: hand_worked_iou_dice | Tính tay Pixel Accuracy, IoU, Dice và Soft Dice trên lưới 5x5 ===
 def compute_binary_seg_metrics(
     pred_probs: np.ndarray,
     target_mask: np.ndarray,
@@ -128,7 +116,7 @@ def compute_binary_seg_metrics(
 
 
 def compute_multiclass_iou(pred_mask: np.ndarray, target_mask: np.ndarray, num_classes: int) -> dict[str, object]:
-    """Tính Pixel Accuracy, IoU từng lớp và Mean IoU (mIoU) cho bài toán đa lớp."""
+    """Tính Pixel Accuracy, IoU từng lớp và Mean IoU (mIoU); lớp không có ở cả hai mask bị bỏ qua."""
     pred = np.asarray(pred_mask, dtype=np.int64)
     true = np.asarray(target_mask, dtype=np.int64)
     ious: list[float] = []
@@ -145,11 +133,11 @@ def compute_multiclass_iou(pred_mask: np.ndarray, target_mask: np.ndarray, num_c
     }
 
 
-def verify_hand_worked_example() -> None:
-    """Đối chiếu phép tính bằng tay trên lưới 5x5 nhị phân và lưới 5x5 ba lớp."""
-    print("\n=== 2. Kiểm chứng ví dụ tính tay trên lưới 5x5 ===")
+def verify_hand_worked_example() -> dict[str, np.ndarray]:
+    """Lưới 5x5 nhị phân (độ đo và loss) và lưới 5x5 ba lớp (mIoU)."""
+    print("\n=== 2. Tính tay trên lưới 5x5 ===")
     y_true = np.zeros((5, 5), dtype=np.int64)
-    y_true[1:4, 1:4] = 1  # 9 pixel foreground
+    y_true[1:4, 1:4] = 1  # 9 pixel tiền cảnh
 
     p_hat = np.full((5, 5), 0.1, dtype=np.float64)
     p_hat[1:4, 1:4] = 0.8
@@ -160,19 +148,13 @@ def verify_hand_worked_example() -> None:
 
     res = compute_binary_seg_metrics(p_hat, y_true, threshold=0.5, eps=0.0)
     dice_from_iou = 2.0 * res["iou"] / (1.0 + res["iou"])
-    print(
-        f"5x5 nhị phân: TP={res['tp']}, FP={res['fp']}, FN={res['fn']}, TN={res['tn']} | "
-        f"PixelAcc={res['pixel_acc']:.4f}, IoU={res['iou']:.4f}, Dice={res['dice']:.4f} "
-        f"(2*IoU/(1+IoU)={dice_from_iou:.4f})"
-    )
-    print(
-        f"5x5 Loss: BCE={res['bce']:.4f}, SoftDice={res['soft_dice']:.4f}, "
-        f"SoftDiceLoss={res['soft_dice_loss']:.4f}"
-    )
+    print(f"TP={res['tp']}, FP={res['fp']}, FN={res['fn']}, TN={res['tn']}")
+    print(f"PixelAcc {res['pixel_acc']:.4f}, IoU {res['iou']:.4f}, Dice {res['dice']:.4f}")
+    print(f"Dice từ IoU: 2*IoU/(1+IoU) = {dice_from_iou:.4f}")
+    print(f"BCE {res['bce']:.4f}, Soft Dice loss {res['soft_dice_loss']:.4f}")
 
-    all_bg = np.zeros((5, 5), dtype=np.float64)
-    res_bg = compute_binary_seg_metrics(all_bg, y_true, threshold=0.5, eps=1e-6)
-    print(f"Baseline đoán toàn nền (5x5): PixelAcc={res_bg['pixel_acc']:.4f}, IoU={res_bg['iou']:.4f}, Dice={res_bg['dice']:.4f}")
+    res_bg = compute_binary_seg_metrics(np.zeros((5, 5)), y_true, threshold=0.5, eps=1e-6)
+    print(f"Đoán toàn nền: PixelAcc {res_bg['pixel_acc']:.4f}, IoU {res_bg['iou']:.4f}")
 
     # Lưới 5x5 ba lớp (0: nền, 1: tròn, 2: vuông)
     y_mc = np.array(
@@ -196,13 +178,42 @@ def verify_hand_worked_example() -> None:
         dtype=np.int64,
     )
     mc_rep = compute_multiclass_iou(p_mc, y_mc, num_classes=3)
-    print(
-        f"5x5 3 lớp: PixelAcc={mc_rep['pixel_acc']:.4f} | "
-        f"IoU từng lớp={[round(v, 4) for v in mc_rep['per_class_iou']]} | mIoU={mc_rep['miou']:.4f}"
-    )
+    print(f"3 lớp: PixelAcc {mc_rep['pixel_acc']:.4f}")
+    print(f"IoU từng lớp: {[round(v, 4) for v in mc_rep['per_class_iou']]}")
+    print(f"mIoU {mc_rep['miou']:.4f}")
+    return {"y_true": y_true, "p_hat": p_hat, "y_mc": y_mc, "p_mc": p_mc}
 
 
-# === SNIPPET: unet_architecture_and_loss | Kiến trúc TinyUNet với Skip Connections và hàm mất mát CE + Soft Dice ===
+# === SNIPPET: semantic_vs_instance | Hai vật cùng lớp chạm nhau: mask ngữ nghĩa và mask từng vật ===
+def semantic_vs_instance_demo() -> dict[str, np.ndarray]:
+    """Vẽ hai hình tròn cùng lớp chạm nhau và một hình vuông; so mask ngữ nghĩa với mask từng vật."""
+    print("\n=== 3. Hai vật cùng lớp chạm nhau ===")
+    h, w = 40, 72
+    image_bgr = np.full((h, w, 3), 60, dtype=np.uint8)
+    circles = [(18, 20, 11), (41, 20, 11)]
+    instance_masks = []
+    for cx, cy, r in circles:
+        cv2.circle(image_bgr, (cx, cy), r, (40, 40, 220), thickness=-1)
+        m = np.zeros((h, w), dtype=np.uint8)
+        cv2.circle(m, (cx, cy), r, 1, thickness=-1)
+        instance_masks.append(m)
+    cv2.rectangle(image_bgr, (57, 12), (69, 28), (40, 200, 40), thickness=-1)
+    square = np.zeros((h, w), dtype=np.uint8)
+    cv2.rectangle(square, (57, 12), (69, 28), 1, thickness=-1)
+
+    semantic = np.zeros((h, w), dtype=np.int64)
+    semantic[(instance_masks[0] | instance_masks[1]) > 0] = 1
+    semantic[square > 0] = 2
+    n_regions = cv2.connectedComponents((semantic == 1).astype(np.uint8))[0] - 1
+    shared = int(np.sum(instance_masks[0] & instance_masks[1]))
+
+    print(f"Mask ngữ nghĩa: nhãn {np.unique(semantic).tolist()}")
+    print(f"Lớp tròn: {n_regions} vùng liền cho 2 vật")
+    print(f"Mask từng vật: {len(instance_masks)} mask, chung {shared} pixel")
+    return {"image_bgr": image_bgr, "semantic": semantic, "instances": np.stack(instance_masks), "square": square}
+
+
+# === SNIPPET: unet_architecture_and_loss | TinyUNet với skip connection và loss CE + Soft Dice ===
 class DoubleConv(nn.Module):
     """Khối hai tầng tích chập 3x3 kèm BatchNorm2d và ReLU."""
 
@@ -252,6 +263,33 @@ class TinyUNet(nn.Module):
         return self.head(d1)
 
 
+def unet_shapes() -> list[tuple[str, tuple[int, ...]]]:
+    """In kích thước tensor qua từng tầng của TinyUNet với một ảnh 32x32."""
+    print("\n=== 4. TinyUNet: kích thước từng tầng ===")
+    net = TinyUNet().eval()
+    x = torch.zeros(1, 3, 32, 32)
+    with torch.no_grad():
+        e1 = net.enc1(x)
+        e2 = net.enc2(net.pool1(e1))
+        b = net.bottleneck(net.pool2(e2))
+        u2 = net.up2(b)
+        c2 = torch.cat([u2, e2], dim=1)
+        d2 = net.dec2(c2)
+        u1 = net.up1(d2)
+        c1 = torch.cat([u1, e1], dim=1)
+        d1 = net.dec1(c1)
+        out = net.head(d1)
+    rows = [
+        ("vào", x), ("enc1", e1), ("enc2", e2), ("đáy", b), ("up2", u2), ("ghép e2", c2),
+        ("dec2", d2), ("up1", u1), ("ghép e1", c1), ("dec1", d1), ("ra", out),
+    ]
+    shapes = [(name, tuple(t.shape)) for name, t in rows]
+    for name, shape in shapes:
+        print(f"{name:<9}{shape}")
+    print(f"Tham số: {sum(p.numel() for p in net.parameters()):,}")
+    return shapes
+
+
 class CrossEntropyDiceLoss(nn.Module):
     """Kết hợp Pixel-wise Cross-Entropy và Multi-class Soft Dice Loss."""
 
@@ -275,7 +313,33 @@ class CrossEntropyDiceLoss(nn.Module):
         return self.ce_weight * ce_loss + self.dice_weight * dice_loss
 
 
-# === SNIPPET: train_eval_segmentation | Tạo dữ liệu phân vùng 32x32, huấn luyện TinyUNet và đánh giá mIoU/Dice ===
+# === SNIPPET: torchvision_seg_api | Đầu ra semantic và instance của torchvision (weights=None) ===
+def torchvision_seg_api(x_batch: torch.Tensor) -> dict[str, tuple[int, ...]]:
+    """So đầu ra LRASPP, DeepLabV3 (semantic) với Mask R-CNN (instance), trọng số ngẫu nhiên."""
+    # Thực tế dùng weights="DEFAULT" (ví dụ DeepLabV3_MobileNet_V3_Large_Weights.DEFAULT)
+    x_probe_64 = F.interpolate(x_batch[:2], size=(64, 64), mode="bilinear", align_corners=False)
+    seg_ref = tv_seg_models.lraspp_mobilenet_v3_large(weights=None, weights_backbone=None, num_classes=3).eval()
+    deeplab_ref = tv_seg_models.deeplabv3_mobilenet_v3_large(
+        weights=None, weights_backbone=None, num_classes=3
+    ).eval()
+    mrcnn_ref = tv_det_models.maskrcnn_resnet50_fpn(
+        weights=None, weights_backbone=None, num_classes=3, min_size=64, max_size=64
+    ).eval()
+    with torch.no_grad():
+        seg_out = seg_ref(x_batch[:2])["out"]
+        deeplab_out = deeplab_ref(x_probe_64)["out"]
+        inst_out = mrcnn_ref([x_probe_64[0]])
+    inst = inst_out[0]
+    masks_ok = inst["masks"].shape[0] == inst["boxes"].shape[0] and tuple(inst["masks"].shape[1:]) == (1, 64, 64)
+    print(f"LRASPP: vào {tuple(x_batch[:2].shape)}")
+    print(f"dict['out'] {tuple(seg_out.shape)}")
+    print(f"DeepLabV3: dict['out'] {tuple(deeplab_out.shape)}")
+    print(f"Mask R-CNN: {sorted(inst.keys())}")
+    print(f"masks (M, 1, 64, 64), M = số hộp: {masks_ok}")
+    return {"lraspp": tuple(seg_out.shape), "deeplab": tuple(deeplab_out.shape)}
+
+
+# === SNIPPET: train_eval_segmentation | Tạo dữ liệu 32x32, huấn luyện TinyUNet và đo IoU từng lớp ===
 def generate_synthetic_seg_dataset(
     n_samples: int = 240,
     img_size: int = 32,
@@ -293,7 +357,7 @@ def generate_synthetic_seg_dataset(
         canvas[:] = base_bg + grad
         mask = np.zeros((img_size, img_size), dtype=np.uint8)
 
-        # Đặt hình tròn đỏ (lớp 1) ở nửa ảnh hoặc ngẫu nhiên
+        # Hình tròn đỏ (lớp 1)
         cx1 = int(rng.integers(6, 22))
         cy1 = int(rng.integers(6, 22))
         r1 = int(rng.integers(4, 7))
@@ -301,7 +365,7 @@ def generate_synthetic_seg_dataset(
         cv2.circle(canvas, (cx1, cy1), r1, red_bgr, thickness=-1)
         cv2.circle(mask, (cx1, cy1), r1, 1, thickness=-1)
 
-        # Đặt hình vuông xanh lá (lớp 2) tách biệt hoặc hơi chạm biên
+        # Hình vuông xanh lá (lớp 2), có thể đè lên hình tròn
         cx2 = int(rng.integers(7, 25))
         cy2 = int(rng.integers(7, 25))
         half2 = int(rng.integers(3, 6))
@@ -309,7 +373,7 @@ def generate_synthetic_seg_dataset(
         cv2.rectangle(canvas, (cx2 - half2, cy2 - half2), (cx2 + half2, cy2 + half2), green_bgr, thickness=-1)
         cv2.rectangle(mask, (cx2 - half2, cy2 - half2), (cx2 + half2, cy2 + half2), 2, thickness=-1)
 
-        # Làm mờ ảnh đầu vào nhẹ nhưng tuyệt đối không làm mờ mask nhãn
+        # Làm mờ ảnh đầu vào nhẹ nhưng không làm mờ mask nhãn
         if rng.random() < 0.6:
             canvas = cv2.GaussianBlur(canvas, (3, 3), sigmaX=0.8)
         noise = rng.normal(0.0, 18.0, size=canvas.shape).astype(np.float32)
@@ -328,6 +392,7 @@ def evaluate_segmentation_batch(logits: torch.Tensor, targets: np.ndarray, num_c
     dices = [2.0 * iou / (1.0 + iou) if not np.isnan(iou) else float("nan") for iou in mc["per_class_iou"]]
     valid_dices = [d for d in dices if not np.isnan(d)]
     return {
+        "preds": preds,
         "pixel_acc": float(mc["pixel_acc"]),
         "per_class_iou": mc["per_class_iou"],
         "miou": float(mc["miou"]),
@@ -335,9 +400,14 @@ def evaluate_segmentation_batch(logits: torch.Tensor, targets: np.ndarray, num_c
     }
 
 
-def train_and_evaluate_pipeline() -> None:
-    """Huấn luyện TinyUNet trên CPU, kiểm tra LRASPP-MobileNetV3 offline và đánh giá bẫy BGR."""
-    print("\n=== 3. Huấn luyện TinyUNet phân vùng 3 lớp trên ảnh 32x32 ===")
+def _iou_line(rep: dict[str, object]) -> str:
+    bg, circle, square = rep["per_class_iou"]
+    return f"IoU nền {bg:.2f}, tròn {circle:.2f}, vuông {square:.2f}"
+
+
+def train_and_evaluate_pipeline() -> dict[str, object]:
+    """Huấn luyện TinyUNet 16 epoch, chọn epoch theo val mIoU, đo Test, baseline toàn nền và bẫy BGR."""
+    print("\n=== 5. torchvision (weights=None) ===")
     set_seed(SEED)
     x_bgr, y_masks = generate_synthetic_seg_dataset(n_samples=240, img_size=32, seed=SEED)
 
@@ -354,30 +424,11 @@ def train_and_evaluate_pipeline() -> None:
     x_te = torch.from_numpy(bgr_uint8_to_nchw_float32(x_te_bgr, mean=train_mean, std=train_std))
     y_tr_t = torch.from_numpy(y_tr)
 
-    fg_ratio = float(np.mean(y_tr > 0))
-    print(f"Split: Train={tuple(x_tr.shape)}, Val={tuple(x_va.shape)}, Test={tuple(x_te.shape)} | Tỷ lệ foreground Train={fg_ratio:.3f}")
+    torchvision_seg_api(x_tr)
 
-    # So sánh Semantic Segmentation (DeepLabV3/LRASPP -> dense logits (N, C, H, W))
-    # vs Instance Segmentation (Mask R-CNN -> dict boxes, labels, scores, masks) với weights=None offline.
-    # Thực tế: dùng weights="DEFAULT" (ví dụ DeepLabV3_MobileNet_V3_Large_Weights.DEFAULT).
-    x_probe_64 = F.interpolate(x_tr[:2], size=(64, 64), mode="bilinear", align_corners=False)
-    seg_ref = tv_seg_models.lraspp_mobilenet_v3_large(weights=None, weights_backbone=None, num_classes=3).eval()
-    deeplab_ref = tv_seg_models.deeplabv3_mobilenet_v3_large(
-        weights=None, weights_backbone=None, num_classes=3
-    ).eval()
-    mrcnn_ref = tv_det_models.maskrcnn_resnet50_fpn(
-        weights=None, weights_backbone=None, num_classes=3, min_size=64, max_size=64
-    ).eval()
-    with torch.no_grad():
-        seg_out = seg_ref(x_tr[:2])["out"]
-        deeplab_out = deeplab_ref(x_probe_64)["out"]
-        inst_out = mrcnn_ref([x_probe_64[0]])
-    print(f"Semantic LRASPP-MobileNetV3 (weights=None): {tuple(x_tr[:2].shape)} -> {tuple(seg_out.shape)}")
-    print(f"Semantic DeepLabV3-MobileNetV3 (weights=None): {tuple(x_probe_64.shape)} -> {tuple(deeplab_out.shape)}")
-    print(
-        f"Instance MaskRCNN-ResNet50-FPN (weights=None): keys={sorted(inst_out[0].keys())}, "
-        f"boxes={tuple(inst_out[0]['boxes'].shape)}, masks={tuple(inst_out[0]['masks'].shape)}"
-    )
+    print("\n=== 6. TinyUNet trên 240 ảnh 32x32 ===")
+    print(f"Train {len(x_tr)}, val {len(x_va)}, test {len(x_te)}")
+    print(f"Tiền cảnh: {100 * float(np.mean(y_tr > 0)):.1f}% số pixel train")
 
     model = TinyUNet(in_channels=3, num_classes=3, base_ch=16)
     criterion = CrossEntropyDiceLoss(ce_weight=0.5, dice_weight=0.5)
@@ -387,7 +438,7 @@ def train_and_evaluate_pipeline() -> None:
     best_state: dict[str, torch.Tensor] | None = None
     batch_size = 36
 
-    for epoch in range(1, 17):
+    for _epoch in range(1, 17):
         model.train()
         perm = torch.randperm(x_tr.size(0))
         for start in range(0, x_tr.size(0), batch_size):
@@ -404,11 +455,6 @@ def train_and_evaluate_pipeline() -> None:
         if val_rep["miou"] > best_val_miou:
             best_val_miou = float(val_rep["miou"])
             best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
-        if epoch in (1, 8, 16):
-            print(
-                f"  Epoch {epoch:2d} | val_PixelAcc={val_rep['pixel_acc']:.4f} | "
-                f"val_mIoU={val_rep['miou']:.4f} | val_Dice={val_rep['mean_dice']:.4f}"
-            )
 
     assert best_state is not None
     model.load_state_dict(best_state)
@@ -417,38 +463,36 @@ def train_and_evaluate_pipeline() -> None:
     with torch.no_grad():
         test_logits = model(x_te)
     test_rep = evaluate_segmentation_batch(test_logits, y_te, num_classes=3)
-    print("\n=== 4. Đánh giá trên tập Test và kiểm chứng bẫy mất cân bằng / BGR ===")
-    print(
-        f"TinyUNet Test (RGB): PixelAcc={test_rep['pixel_acc']:.4f} | "
-        f"mIoU={test_rep['miou']:.4f} | MeanDice={test_rep['mean_dice']:.4f}"
-    )
-    for c_idx, c_name in enumerate(CLASS_NAMES):
-        c_iou = test_rep["per_class_iou"][c_idx]
-        c_dice = 2.0 * c_iou / (1.0 + c_iou)
-        print(f"  Lớp {c_idx} ({c_name:12s}): IoU={c_iou:.4f} | Dice={c_dice:.4f}")
+    print(f"Test PixelAcc {test_rep['pixel_acc']:.2f}")
+    print(_iou_line(test_rep))
 
-    # Baseline đoán toàn nền (lớp 0) để minh họa bẫy Pixel Accuracy
-    all_bg_preds = np.zeros_like(y_te)
-    bg_rep = compute_multiclass_iou(all_bg_preds, y_te, num_classes=3)
-    print(
-        f"Baseline đoán toàn nền: PixelAcc={bg_rep['pixel_acc']:.4f} | "
-        f"IoU từng lớp={[round(v, 4) for v in bg_rep['per_class_iou']]} | mIoU={bg_rep['miou']:.4f}"
-    )
+    # Baseline đoán toàn nền (lớp 0) để thấy bẫy Pixel Accuracy
+    bg_rep = compute_multiclass_iou(np.zeros_like(y_te), y_te, num_classes=3)
+    print(f"Đoán toàn nền: PixelAcc {bg_rep['pixel_acc']:.4f}, mIoU {bg_rep['miou']:.4f}")
 
-    # Thử truyền nhầm ảnh BGR chưa đảo kênh vào mô hình đã huấn luyện trên RGB
+    # Truyền nhầm ảnh BGR chưa đảo kênh vào mô hình đã học trên RGB
     x_te_bgr_wrong = (np.transpose(x_te_bgr.astype(np.float32) / 255.0, (0, 3, 1, 2)) - train_mean.reshape(1, 3, 1, 1)) / train_std.reshape(1, 3, 1, 1)
     with torch.no_grad():
         bgr_logits = model(torch.from_numpy(x_te_bgr_wrong))
     bgr_rep = evaluate_segmentation_batch(bgr_logits, y_te, num_classes=3)
-    print(
-        f"TinyUNet Test khi QUÊN BGR->RGB: PixelAcc={bgr_rep['pixel_acc']:.4f} | "
-        f"mIoU={bgr_rep['miou']:.4f} | MeanDice={bgr_rep['mean_dice']:.4f}"
-    )
+    print(f"Quên BGR->RGB: PixelAcc {bgr_rep['pixel_acc']:.2f}")
+    print(_iou_line(bgr_rep))
+    return {
+        "x_te_bgr": x_te_bgr,
+        "y_te": y_te,
+        "pred_rgb": test_rep["preds"],
+        "pred_bgr": bgr_rep["preds"],
+        "test": {k: v for k, v in test_rep.items() if k != "preds"},
+        "bgr": {k: v for k, v in bgr_rep.items() if k != "preds"},
+    }
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     demo_5x5_prep_and_mask_resize()
     verify_hand_worked_example()
+    semantic_vs_instance_demo()
+    unet_shapes()
     train_and_evaluate_pipeline()
 
 
