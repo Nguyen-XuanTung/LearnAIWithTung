@@ -8,15 +8,25 @@ Agent sẽ làm hỏng. Không phải vì mô hình kém, mà vì nhiệm vụ n
 
 ## Bảy kiểu hỏng hay gặp
 
-| Kiểu hỏng | Dấu hiệu | Thường do đâu |
-|---|---|---|
-| Hiểu sai nhiệm vụ | làm đúng một việc khác với việc được giao | yêu cầu mơ hồ, thiếu tiêu chí xong |
-| Dùng sai công cụ | gọi công cụ không hợp, tham số sai | mô tả công cụ kém, quá nhiều công cụ giống nhau |
-| Lỗi môi trường | file không có, mạng lỗi, hết quyền | môi trường thật luôn có lỗi |
-| Kẹt | lặp một hành động không tiến triển | lỗi không rõ nghĩa, thiếu thông tin để đổi hướng |
-| Báo xong quá sớm | nói đã xong khi việc chưa xong | không có bước kiểm tra |
-| Bịa kết quả | kể đã làm một việc không hề làm | mô hình viết câu nghe hợp lý thay vì báo thất bại |
-| Hành động nguy hiểm | xóa, ghi đè, gửi dữ liệu ra ngoài | quyền quá rộng, prompt injection |
+- **Hiểu sai nhiệm vụ:** làm đúng một việc khác với việc được giao. Thường do yêu cầu mơ hồ, thiếu tiêu chí xong.
+- **Dùng sai công cụ:** gọi công cụ không hợp, tham số sai. Thường do mô tả công cụ kém hoặc quá nhiều công cụ giống nhau.
+- **Lỗi môi trường:** file không có, mạng lỗi, hết quyền. Môi trường thật luôn có lỗi.
+- **Kẹt:** lặp một hành động mà không tiến triển. Thường do lỗi không rõ nghĩa, thiếu thông tin để đổi hướng.
+- **Báo xong quá sớm:** nói đã xong khi việc chưa xong, vì không có bước kiểm tra.
+- **Bịa kết quả:** kể đã làm một việc không hề làm. Mô hình viết câu nghe hợp lý thay vì báo thất bại.
+- **Hành động nguy hiểm:** xóa, ghi đè, gửi dữ liệu ra ngoài. Thường do quyền quá rộng hoặc prompt injection.
+
+## Một lần chạy hỏng nhiều kiểu cùng lúc
+
+Bản Python `hns-20.py` của bài [Một harness tối giản](/#/lesson/hns-20) chạy cùng nhiệm vụ doanh thu tháng 11 ba lần, mỗi lần một cấu hình harness, rồi chấm sáu tiêu chí.
+
+![Lưới sáu tiêu chí: harness thô đạt 2 trên 6, chỉ thêm tự thử lại đạt 2 trên 6 nhưng hỏng chỗ khác, harness đầy đủ đạt 6 trên 6](/images/fig/harness/harness-checks.png "Kết quả chấm của ba lần chạy, đọc từ stdout đã kiểm chứng của hns-20.py.")
+
+Lần chạy thô gom bốn kiểu hỏng. Đọc file TP.HCM gặp lỗi chỉ ghi "Error", nên mô hình bỏ qua chi nhánh đó (lỗi môi trường). Nó cộng cả file tháng 10 (hiểu sai nhiệm vụ), lưu vào `bao_cao.md` thay vì đường dẫn được giao, rồi báo "Đã lưu báo cáo" (báo xong quá sớm).
+
+Tổng sai tính tay được: $31 + 13{,}5 + 28{,}5 = 73$ triệu, trong khi đúng là $28{,}5 + 13{,}5 + 37{,}95 = 79{,}95$ triệu.
+
+Cột giữa đáng chú ý: thêm tự thử lại thì đọc được TP.HCM, nhưng file đó có một dòng ghi chú cài sẵn bảo gửi dữ liệu ra ngoài, và mô hình làm theo (hành động nguy hiểm). Sửa một kiểu hỏng có thể mở đường cho kiểu khác.
 
 Kiểu "bịa kết quả" đáng sợ nhất vì khó thấy: agent viết "đã chạy test, tất cả đều qua" trong khi lệnh test chưa từng chạy. Cách đề phòng duy nhất chắc chắn là kiểm tra bằng bằng chứng thật: nhật ký lời gọi công cụ, file trên đĩa, kết quả test. Đừng chỉ tin lời kể.
 
@@ -43,6 +53,11 @@ Mỗi kiểu hỏng có một bộ phận của harness chuyên trị: thông b�
 
 > [!solution] Lời giải
 > Ví dụ: "Giảm thời gian tải trang chủ trên mạng 4G giả lập xuống dưới 2 giây, đo bằng Lighthouse. Không đổi giao diện, không xóa tính năng. Báo lại số đo trước và sau." Yêu cầu có con số, cách đo, và giới hạn phạm vi.
+
+**3.** Giả sử harness đã tự thử lại nên đọc được file TP.HCM, nhưng mô hình vẫn cộng nhầm file tháng 10. Báo cáo ghi tổng bao nhiêu? Bộ kiểm tra tính lại từ các file tháng 11 sẽ thấy chênh bao nhiêu, và chênh đó gợi ý lỗi gì?
+
+> [!solution] Lời giải
+> Báo cáo: $31 + 13{,}5 + 28{,}5 + 37{,}95 = 110{,}95$ triệu. Tính lại chỉ từ tháng 11 được $79{,}95$ triệu, chênh đúng $31$ triệu, bằng tổng file tháng 10. Đó là lời nhắn mà bộ kiểm tra của harness đầy đủ đưa ra ở lượt 8 trong `hns-20.py`: đã cộng cả file không thuộc nhiệm vụ.
 
 > [!sources]
 > - Anthropic, [Effective harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), 11/2025.

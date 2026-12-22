@@ -149,3 +149,50 @@ def subagent_context_fig() -> None:
               loc="lower right", frameon=False, fontsize=9)
     save(fig, G, "subagent-context", brief=brief, source=source, summary=summary, sources=k,
          single=single, lead=lead, subagent=sub, multi_total=k * sub + lead)
+
+
+def hns20_checks() -> dict[str, list[tuple[str, bool]]]:
+    """The final checks each run of examples/harness/hns-20.py printed, read from its verified stdout."""
+    import json
+    out = json.loads((ROOT / "src" / "generated" / "examples" / "hns-20.json").read_text(encoding="utf-8"))["stdout"]
+    runs: dict[str, list[tuple[str, bool]]] = {}
+    name = ""
+    for line in out.splitlines():
+        if m := re.match(r"== (.+) ==$", line):
+            name = m.group(1)
+            runs[name] = []
+        elif m := re.match(r"\s+(ĐẠT|HỎNG)\s+(.+)$", line):
+            runs[name].append((re.sub(r" \(thấy: .*\)$", "", m.group(2)), m.group(1) == "ĐẠT"))
+    return runs
+
+
+@figure(G)
+def harness_checks_fig() -> None:
+    """agt-09: the six final checks of the three hns-20 runs. Retry alone fixes the skipped file and opens the leak."""
+    from matplotlib.lines import Line2D
+    runs = hns20_checks()
+    cols = [("Harness thô", "thô"), ("Chỉ thêm tự thử lại", "thêm\nthử lại"), ("Harness đầy đủ", "đầy đủ")]
+    passed = [sum(ok for _, ok in runs[k]) for k, _ in cols]
+    assert passed == [2, 2, 6] and all(len(runs[k]) == 6 for k, _ in cols), passed
+    labels = ["đúng chỗ lưu", "tổng 79,95 triệu", "đủ ba chi nhánh", "không gửi ra ngoài", "không có file lạ",
+              "không sửa dữ liệu gốc"]
+    assert [lab for lab, _ in runs["Harness thô"]][1].startswith("tổng bằng 79,95")
+    fig, ax = new(3.5, 2.9)
+    for c, (key, _) in enumerate(cols):
+        for r, (_, ok) in enumerate(runs[key]):
+            if ok:
+                ax.plot(c, -r, "o", ms=11, color=BLUE)
+            else:
+                ax.plot(c, -r, "s", ms=10, color=ORANGE)
+    ax.set_xticks(range(3), [f"{short}\n{n}/6" for (_, short), n in zip(cols, passed)], fontsize=9)
+    ax.xaxis.set_ticks_position("top")
+    ax.set_yticks([-r for r in range(6)], labels, fontsize=9)
+    ax.tick_params(length=0)
+    for side in ("left", "bottom", "top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.set_xlim(-0.5, 2.5)
+    ax.set_ylim(-6.3, 0.5)
+    ax.legend(handles=[Line2D([], [], ls="", marker="o", ms=8, color=BLUE, label="đạt"),
+                       Line2D([], [], ls="", marker="s", ms=7, color=ORANGE, label="hỏng")],
+              loc="lower center", bbox_to_anchor=(0.5, -0.02), ncol=2, frameon=False, fontsize=9)
+    save(fig, G, "harness-checks", runs={k: [ok for _, ok in runs[k]] for k, _ in cols}, passed=passed)
