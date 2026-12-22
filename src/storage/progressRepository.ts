@@ -213,6 +213,10 @@ export class ProgressRepository {
     }
   }
 
+  async deleteNote(id: number): Promise<void> {
+    await this.database.notes.delete(id);
+  }
+
   async getNotesForLesson(lessonId: string): Promise<NoteRecord[]> {
     return this.database.notes.where('lessonId').equals(lessonId).toArray();
   }
@@ -280,8 +284,10 @@ export class ProgressRepository {
         this.database.quizAttempts,
         this.database.studySessions,
         this.database.preferences,
+        this.database.legacyArchive,
       ],
       async () => {
+        await this.database.legacyArchive.clear();
         await this.database.lessonProgress.clear();
         await this.database.notes.clear();
         await this.database.bookmarks.clear();

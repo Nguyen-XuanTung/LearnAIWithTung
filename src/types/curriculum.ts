@@ -145,6 +145,8 @@ export interface QuizQuestion {
   correctAnswer: number | number[] | boolean | string;
   numericTolerance?: number;
   explanation: string;
+  /** The question reviews this earlier lesson rather than the one it is attached to. */
+  reviewOf?: string;
 }
 
 export type ExerciseType =

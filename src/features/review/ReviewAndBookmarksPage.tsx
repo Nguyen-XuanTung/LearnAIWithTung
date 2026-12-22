@@ -107,7 +107,7 @@ export const ReviewAndBookmarksPage: React.FC = () => {
             {bookmarks.map((bm) => (
               <li key={bm.id} className="flex items-center justify-between gap-2 border-b border-[var(--border-color)] pb-2">
                 <Link to={`/lesson/${bm.lessonId}`} className="text-[var(--accent)] hover:underline">
-                  [{bm.kind}] {bm.title}
+                  [{bm.kind}] {bm.kind === 'lesson' ? (curriculum.lessons.find((l) => l.id === bm.lessonId)?.title ?? bm.title) : bm.title}
                 </Link>
                 <button
                   type="button"

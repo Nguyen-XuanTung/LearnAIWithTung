@@ -1,5 +1,6 @@
 import type { BackupPayloadV1, LessonProgressRecord } from '../types/progress';
 import { type LearnAIWithTungDB, db, resolveMigratedCourseId } from './db';
+import { type LegacyArchiveRecord, XLA_CONTENT_VERSION, migrateLegacyXla } from './legacyXla';
 
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -31,13 +32,14 @@ function hasDangerousKeys(obj: unknown): boolean {
 }
 
 export async function exportBackupPayload(database: LearnAIWithTungDB = db): Promise<BackupPayloadV1> {
-  const [lessonProgress, notes, bookmarks, quizAttempts, studySessions, prefs] = await Promise.all([
+  const [lessonProgress, notes, bookmarks, quizAttempts, studySessions, prefs, legacyArchive] = await Promise.all([
     database.lessonProgress.toArray(),
     database.notes.toArray(),
     database.bookmarks.toArray(),
     database.quizAttempts.toArray(),
     database.studySessions.toArray(),
     database.preferences.get('default'),
+    database.legacyArchive.toArray(),
   ]);
   return {
     schemaVersion: 1,
@@ -49,6 +51,8 @@ export async function exportBackupPayload(database: LearnAIWithTungDB = db): Pro
     quizAttempts,
     studySessions,
     preferences: prefs ?? null,
+    contentVersion: XLA_CONTENT_VERSION,
+    legacyArchive,
   };
 }
 
@@ -259,6 +263,10 @@ export function validateBackupJsonText(rawText: string): ImportPreview {
     quizAttempts: Array.isArray(candidate.quizAttempts) ? candidate.quizAttempts : [],
     studySessions: Array.isArray(candidate.studySessions) ? candidate.studySessions : [],
     preferences: candidate.preferences ?? null,
+    contentVersion: candidate.contentVersion === XLA_CONTENT_VERSION ? XLA_CONTENT_VERSION : undefined,
+    legacyArchive: Array.isArray(candidate.legacyArchive)
+      ? candidate.legacyArchive.filter((a) => a && typeof a.key === 'string' && typeof a.oldLessonId === 'string')
+      : [],
   };
 
   return {
@@ -312,11 +320,39 @@ function stripOptionalId<T extends { id?: number }>(row: T): Omit<T, 'id'> {
   return clone;
 }
 
+/**
+ * A backup made before the Xử lý ảnh rewrite holds data of the 14-lesson course: give it the same
+ * migration the database got. A newer backup already has it and passes through unchanged.
+ */
+export function upgradeBackupPayload(payload: BackupPayloadV1, now = new Date().toISOString()): BackupPayloadV1 {
+  if (payload.contentVersion === XLA_CONTENT_VERSION) return payload;
+  const result = migrateLegacyXla(
+    {
+      lessonProgress: payload.lessonProgress,
+      notes: payload.notes,
+      bookmarks: payload.bookmarks,
+      lastLessonId: payload.preferences?.lastLessonId ?? null,
+    },
+    [],
+    now,
+  );
+  return {
+    ...payload,
+    lessonProgress: result.data.lessonProgress,
+    notes: result.data.notes,
+    bookmarks: result.data.bookmarks,
+    preferences: payload.preferences ? { ...payload.preferences, lastLessonId: result.data.lastLessonId } : null,
+    contentVersion: XLA_CONTENT_VERSION,
+    legacyArchive: [...(payload.legacyArchive ?? []), ...result.archive],
+  };
+}
+
 export async function applyBackupImport(
-  payload: BackupPayloadV1,
+  rawPayload: BackupPayloadV1,
   mode: 'replace' | 'merge',
   database: LearnAIWithTungDB = db,
 ): Promise<void> {
+  const payload = upgradeBackupPayload(rawPayload);
   await database.transaction(
     'rw',
     [
@@ -326,8 +362,13 @@ export async function applyBackupImport(
       database.quizAttempts,
       database.studySessions,
       database.preferences,
+      database.legacyArchive,
     ],
     async () => {
+      // Archive records are only ever added, in either mode: the first copy of a key is kept.
+      for (const a of payload.legacyArchive ?? []) {
+        if (!(await database.legacyArchive.get(a.key))) await database.legacyArchive.put(a as LegacyArchiveRecord);
+      }
       if (mode === 'replace') {
         await database.lessonProgress.clear();
         await database.notes.clear();

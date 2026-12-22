@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Save } from 'lucide-react';
 import { progressRepo } from '../../storage/progressRepository';
+import { LEGACY_NOTE_PREFIX, legacyNoteSource } from '../../storage/legacyXla';
+import type { NoteRecord } from '../../types/progress';
 
 interface LessonNotesPanelProps {
   lessonId: string;
@@ -9,6 +11,7 @@ interface LessonNotesPanelProps {
 export const LessonNotesPanel: React.FC<LessonNotesPanelProps> = ({ lessonId }) => {
   const [text, setText] = useState('');
   const [savedLabel, setSavedLabel] = useState<string>('');
+  const [legacyNotes, setLegacyNotes] = useState<NoteRecord[]>([]);
   const loadedLessonIdRef = useRef<string | null>(null);
   const dirtyRef = useRef(false);
   const textRef = useRef('');
@@ -20,9 +23,11 @@ export const LessonNotesPanel: React.FC<LessonNotesPanelProps> = ({ lessonId }) 
     textRef.current = '';
     setText('');
     setSavedLabel('');
+    setLegacyNotes([]);
 
     progressRepo.getNotesForLesson(lessonId).then((notes) => {
       if (!active) return;
+      setLegacyNotes(notes.filter((n) => n.sectionId.startsWith(LEGACY_NOTE_PREFIX)));
       const general = notes.find((n) => n.sectionId === 'general');
       const loaded = general?.content ?? '';
       loadedLessonIdRef.current = lessonId;
@@ -65,6 +70,41 @@ export const LessonNotesPanel: React.FC<LessonNotesPanelProps> = ({ lessonId }) 
           {savedLabel || 'Tự động lưu vào trình duyệt'}
         </span>
       </div>
+      {legacyNotes.map((n) => {
+        const source = legacyNoteSource(n.sectionId);
+        return (
+          <div key={n.id} className="mb-4 rounded-lg bg-[var(--bg-subtle)] px-3.5 py-3 text-sm" data-testid="legacy-note">
+            <p className="m-0 mb-1.5 text-xs font-semibold text-[var(--text-muted)]">
+              Ghi chú bạn viết cho bài cũ «{source?.oldTitle ?? 'không rõ'}», trước khi khóa học được viết lại
+            </p>
+            <p className="m-0 whitespace-pre-wrap break-words">{n.content}</p>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              <button
+                type="button"
+                className="font-medium text-[var(--accent)] hover:underline"
+                onClick={() => {
+                  const next = textRef.current.trim() ? `${textRef.current}\n\n${n.content}` : n.content;
+                  textRef.current = next;
+                  dirtyRef.current = true;
+                  setText(next);
+                }}
+              >
+                Chép vào ghi chú bên dưới
+              </button>
+              <button
+                type="button"
+                className="text-[var(--text-muted)] hover:text-[var(--danger)]"
+                onClick={() => {
+                  if (n.id === undefined || !window.confirm('Xóa ghi chú cũ này khỏi bài? Một bản sao vẫn được giữ trong dữ liệu từ bản cũ của khóa và đi theo tệp sao lưu.')) return;
+                  void progressRepo.deleteNote(n.id).then(() => setLegacyNotes((cur) => cur.filter((x) => x.id !== n.id)));
+                }}
+              >
+                Xóa ghi chú cũ
+              </button>
+            </div>
+          </div>
+        );
+      })}
       <textarea
         id="lesson-note-textarea"
         rows={4}

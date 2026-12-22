@@ -22,6 +22,8 @@ export interface LessonProgressRecord {
   reviewReason: ReviewReason | null;
   nextReviewDate: string | null;
   reviewIntervalDays: number;
+  /** Completion carried over from this lesson of the first Xử lý ảnh course (src/storage/legacyXla.ts). */
+  migratedFrom?: string;
 }
 
 export interface NoteRecord {
@@ -80,4 +82,14 @@ export interface BackupPayloadV1 {
   quizAttempts: QuizAttemptRecord[];
   studySessions: StudySessionRecord[];
   preferences: UserPreferences | null;
+  /** 2 for backups exported after the Xử lý ảnh rewrite; absent in older backups. */
+  contentVersion?: number;
+  /** Records kept from the first Xử lý ảnh course, see src/storage/legacyXla.ts. */
+  legacyArchive?: Array<{
+    key: string;
+    oldLessonId: string;
+    kind: 'progress' | 'note' | 'bookmark';
+    record: LessonProgressRecord | NoteRecord | BookmarkRecord;
+    archivedAt: string;
+  }>;
 }

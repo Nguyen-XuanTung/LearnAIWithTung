@@ -9,6 +9,7 @@ import type { HeadingItem, LessonMeta, LessonPayload, VerifiedExamplePayload } f
 import type { LessonProgressRecord } from '../../types/progress';
 import { PlaygroundHost } from '../../visualizations/PlaygroundHost';
 import { LessonNotesPanel } from '../notes/LessonNotesPanel';
+import { LEGACY_XLA } from '../../storage/legacyXla';
 import { useActiveStudyTimer } from '../progress/useActiveStudyTimer';
 import { ExercisePanel } from '../quizzes/ExercisePanel';
 import { QuizPanel } from '../quizzes/QuizPanel';
@@ -228,6 +229,7 @@ export const LessonReaderPage: React.FC = () => {
   const nextLesson = idx >= 0 && idx < courseLessons.length - 1 ? courseLessons[idx + 1] : null;
 
   const isCompleted = progress?.completionState === 'COMPLETED';
+  const legacySource = progress?.migratedFrom ? LEGACY_XLA[progress.migratedFrom]?.oldTitle : undefined;
   const isBookmarked = Boolean(bookmarks?.some((b) => b.kind === 'lesson'));
   const isBookmarkedCode = Boolean(bookmarks?.some((b) => b.kind === 'code'));
   const needsReview = Boolean(progress?.needsReview);
@@ -296,7 +298,7 @@ export const LessonReaderPage: React.FC = () => {
               {isCompleted && (
                 <span className="inline-flex items-center gap-1 text-[var(--success)]">
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  Đã học
+                  {legacySource ? 'Đã học ở bản trước' : 'Đã học'}
                 </span>
               )}
               <button
@@ -478,6 +480,11 @@ export const LessonReaderPage: React.FC = () => {
                   <Check className="h-4 w-4" aria-hidden="true" />
                   {isCompleted ? 'Đã học xong bài này' : 'Đánh dấu đã học'}
                 </button>
+                {isCompleted && legacySource && (
+                  <p className="m-0 basis-full text-[0.82rem] text-[var(--text-muted)]" data-testid="legacy-completion">
+                    Bài được đánh dấu vì bạn đã học xong bài «{legacySource}» ở bản trước của khóa, bài đó có dạy nội dung này. Bản này viết lại kỹ hơn; muốn học lại từ đầu thì bấm nút trên để bỏ đánh dấu.
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={toggleReview}

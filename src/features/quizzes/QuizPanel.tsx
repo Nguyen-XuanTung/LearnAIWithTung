@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
 import { gradeQuiz, isQuestionCorrect, type UserQuizAnswer } from '../../lib/quizGrading';
 import type { QuizQuestion } from '../../types/curriculum';
 import { RichText } from '../lesson-reader/MarkdownView';
+import { curriculum } from '../../lib/contentLoader';
 
 interface QuizPanelProps {
   lessonId: string;
@@ -75,7 +77,17 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
 
           return (
             <fieldset key={`${lessonId}-${q.id}`} className="min-w-0 border-0 p-0">
-              <legend className="mb-1 p-0 text-[0.78rem] font-medium text-[var(--text-muted)]">Câu {idx + 1}</legend>
+              <legend className="mb-1 p-0 text-[0.78rem] font-medium text-[var(--text-muted)]">
+                Câu {idx + 1}
+                {q.reviewOf && (
+                  <>
+                    {', ôn lại bài '}
+                    <Link to={`/lesson/${q.reviewOf}`} className="text-[var(--accent)] hover:underline">
+                      {curriculum.lessons.find((l) => l.id === q.reviewOf)?.title ?? q.reviewOf}
+                    </Link>
+                  </>
+                )}
+              </legend>
               <RichText text={q.question} className="min-w-0 break-words text-[0.98rem] font-medium leading-relaxed" />
 
               {(q.type === 'single_choice' || q.type === 'code_output') && q.options && (

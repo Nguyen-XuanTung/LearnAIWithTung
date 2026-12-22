@@ -382,6 +382,11 @@ def validate_lesson(
         for q in quizzes:
             if not q.get("explanation"):
                 errors.append(f"{lid}: quiz {q.get('id')} missing explanation")
+            review_of = q.get("reviewOf")
+            if review_of is not None:
+                ref = LESSON_INDEX.get(str(review_of))
+                if ref is None or ref["course"] != lesson["course"] or ref["order"] >= lesson["order"]:
+                    errors.append(f"{lid}: quiz {q.get('id')} reviewOf {review_of} must be an earlier lesson of the same course")
         for ex in exercises:
             if not ex.get("solution") or not ex.get("hints"):
                 errors.append(f"{lid}: exercise {ex.get('id')} missing solution or hints")
@@ -518,12 +523,17 @@ def validate_hubs(seen_ids: set[str], require_full: bool) -> list[str]:
     return errors
 
 
+# id -> lesson entry of curriculum.json, filled by main() before lessons are validated.
+LESSON_INDEX: dict[str, dict] = {}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate curriculum and compile generated JSON payloads.")
     parser.add_argument("--partial", action="store_true", help="Allow incomplete curriculum during intermediate milestones.")
     args = parser.parse_args()
 
     curriculum = json.loads((CONTENT_DIR / "curriculum.json").read_text(encoding="utf-8"))
+    LESSON_INDEX.update({str(x["id"]): x for x in curriculum["lessons"]})
     lessons = curriculum["lessons"]
     courses = curriculum["courses"]
 

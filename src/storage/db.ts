@@ -8,8 +8,9 @@ import type {
   StudySessionRecord,
   UserPreferences,
 } from '../types/progress';
+import { type LegacyArchiveRecord, migrateLegacyXla } from './legacyXla';
 
-export const CURRENT_DB_SCHEMA_VERSION = 3;
+export const CURRENT_DB_SCHEMA_VERSION = 4;
 
 const LESSON_TO_V2_COURSE = new Map<string, string>(
   (curriculumManifest.lessons as Array<{ id: string; course: string }>).map((l) => [l.id, l.course]),
@@ -32,6 +33,7 @@ export class LearnAIWithTungDB extends Dexie {
   quizAttempts!: Table<QuizAttemptRecord, number>;
   studySessions!: Table<StudySessionRecord, number>;
   preferences!: Table<UserPreferences, string>;
+  legacyArchive!: Table<LegacyArchiveRecord, string>;
 
   constructor(name = 'LearnAIWithTungDB') {
     super(name);
@@ -88,7 +90,66 @@ export class LearnAIWithTungDB extends Dexie {
             }
           });
       });
+    // v4: the Xử lý ảnh course was rewritten from 14 to 52 lessons. Every database older than v4 holds
+    // data of the 14-lesson course, so this runs exactly once per browser, on that data.
+    this.version(4)
+      .stores({
+        lessonProgress: 'lessonId, courseId, completionState, needsReview, nextReviewDate, lastOpenedAt',
+        notes: '++id, lessonId, [lessonId+sectionId], updatedAt',
+        bookmarks: '++id, lessonId, kind, [lessonId+kind+targetId], createdAt',
+        quizAttempts: '++id, lessonId, submittedAt',
+        studySessions: '++id, lessonId, date, [lessonId+date]',
+        preferences: 'id',
+        legacyArchive: 'key, oldLessonId',
+      })
+      .upgrade(async (tx) => {
+        await applyLegacyXlaMigration({
+          lessonProgress: tx.table('lessonProgress'),
+          notes: tx.table('notes'),
+          bookmarks: tx.table('bookmarks'),
+          preferences: tx.table('preferences'),
+          legacyArchive: tx.table('legacyArchive'),
+        });
+      });
   }
+}
+
+interface MigrationTables {
+  lessonProgress: Table<LessonProgressRecord, string>;
+  notes: Table<NoteRecord, number>;
+  bookmarks: Table<BookmarkRecord, number>;
+  preferences: Table<UserPreferences, string>;
+  legacyArchive: Table<LegacyArchiveRecord, string>;
+}
+
+/** Applies migrateLegacyXla to the stored tables. Safe to run more than once. */
+export async function applyLegacyXlaMigration(t: MigrationTables, now = new Date().toISOString()): Promise<number> {
+  const [lessonProgress, notes, bookmarks, prefs, archive] = await Promise.all([
+    t.lessonProgress.toArray(),
+    t.notes.toArray(),
+    t.bookmarks.toArray(),
+    t.preferences.get('default'),
+    t.legacyArchive.toArray(),
+  ]);
+  const result = migrateLegacyXla({ lessonProgress, notes, bookmarks, lastLessonId: prefs?.lastLessonId ?? null }, archive, now);
+  if (result.archive.length) await t.legacyArchive.bulkPut(result.archive);
+
+  const keptProgress = new Set(result.data.lessonProgress.map((p) => p.lessonId));
+  const removedProgress = lessonProgress.filter((p) => !keptProgress.has(p.lessonId)).map((p) => p.lessonId);
+  if (removedProgress.length) await t.lessonProgress.bulkDelete(removedProgress);
+  await t.lessonProgress.bulkPut(result.data.lessonProgress);
+
+  await t.notes.bulkPut(result.data.notes);
+
+  const keptBookmarks = new Set(result.data.bookmarks.map((b) => b.id));
+  const removedBookmarks = bookmarks.filter((b) => !keptBookmarks.has(b.id)).map((b) => b.id as number);
+  if (removedBookmarks.length) await t.bookmarks.bulkDelete(removedBookmarks);
+  await t.bookmarks.bulkPut(result.data.bookmarks);
+
+  if (prefs && prefs.lastLessonId !== result.data.lastLessonId) {
+    await t.preferences.put({ ...prefs, lastLessonId: result.data.lastLessonId });
+  }
+  return result.archive.length;
 }
 
 export const db = new LearnAIWithTungDB();
