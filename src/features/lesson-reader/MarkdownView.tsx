@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useEffect, useRef } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import { Link } from 'react-router-dom';
 import remarkGfm from 'remark-gfm';
@@ -196,18 +196,65 @@ const SnippetBlock: React.FC<{ snippetKey: string }> = ({ snippetKey }) => {
 };
 
 /** One block per line, so a long line wraps on phones with a hanging indent instead of scrolling sideways. */
+/**
+ * A line laid out in columns (values separated by two or more spaces), printed as an array, or
+ * holding a row of five or more numbers keeps its exact layout and the block scrolls sideways:
+ * wrapping such a row would make one row of pixels look like two. A line of prose wraps with a
+ * hanging indent.
+ */
+export function isFixedOutputLine(line: string): boolean {
+  return /\S {2,}\S/.test(line) || /^\s*\[/.test(line) || /(?:-?\d+(?:\.\d+)?[ ,;]+){4,}-?\d/.test(line);
+}
+
 const OutputBlock: React.FC<{ text: string }> = ({ text }) => (
   <div className="output-block">
     <div className="output-label">Kết quả khi chạy file ví dụ</div>
     <pre>
       {text.replace(/\n+$/, '').split('\n').map((line, i) => (
-        <span key={i} className="output-line">
+        <span key={i} className={isFixedOutputLine(line) ? 'output-line output-line-fixed' : 'output-line'}>
           {line || ' '}
         </span>
       ))}
     </pre>
   </div>
 );
+
+const SCROLLABLE = '.table-wrap, .katex-display, .mx-item, .output-block pre';
+
+/**
+ * Marks every block in the lesson that scrolls sideways with data-overflow (left, right, both) so CSS
+ * can fade the edge that hides content, and makes it reachable by keyboard.
+ */
+function useScrollHints(root: React.RefObject<HTMLDivElement | null>, deps: unknown) {
+  useEffect(() => {
+    const el = root.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const blocks = Array.from(el.querySelectorAll<HTMLElement>(SCROLLABLE));
+    const update = (b: HTMLElement) => {
+      const max = b.scrollWidth - b.clientWidth;
+      if (max <= 2) {
+        b.removeAttribute('data-overflow');
+        b.removeAttribute('tabindex');
+        return;
+      }
+      const left = b.scrollLeft > 2;
+      const right = b.scrollLeft < max - 2;
+      b.setAttribute('data-overflow', left && right ? 'both' : left ? 'left' : right ? 'right' : 'none');
+      b.setAttribute('tabindex', '0');
+    };
+    const onScroll = (e: Event) => update(e.currentTarget as HTMLElement);
+    const ro = new ResizeObserver((entries) => entries.forEach((entry) => update(entry.target as HTMLElement)));
+    for (const b of blocks) {
+      update(b);
+      b.addEventListener('scroll', onScroll, { passive: true });
+      ro.observe(b);
+    }
+    return () => {
+      ro.disconnect();
+      for (const b of blocks) b.removeEventListener('scroll', onScroll);
+    };
+  }, [root, deps]);
+}
 
 function renderMarkdownPre(children: React.ReactNode, className = 'my-4') {
   if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(children)) {
@@ -317,13 +364,17 @@ interface MarkdownViewProps {
   className?: string;
 }
 
-export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(({ markdown, className = '' }) => (
-  <div className={`lesson-prose ${className}`.trim()}>
-    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={MARKDOWN_COMPONENTS}>
-      {markdown}
-    </ReactMarkdown>
-  </div>
-));
+export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(({ markdown, className = '' }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useScrollHints(ref, markdown);
+  return (
+    <div ref={ref} className={`lesson-prose ${className}`.trim()}>
+      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={MARKDOWN_COMPONENTS}>
+        {markdown}
+      </ReactMarkdown>
+    </div>
+  );
+});
 MarkdownView.displayName = 'MarkdownView';
 
 interface RichTextProps {

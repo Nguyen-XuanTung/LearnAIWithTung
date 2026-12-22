@@ -238,7 +238,14 @@ Năm bài cuối dùng các tính chất ở phụ lục A.1. Nếu chưa đọc
 > Viết biến đổi ngược (A.16) của $3F(u, v)$ và đưa hằng số ra ngoài tổng.
 
 > [!solution] Lời giải
-> $\mathcal{F}^{-1}\{A F\} = \frac{1}{MN}\sum_u \sum_v A\,F(u, v)\, e^{i2\pi(ux/M + vy/N)} = A\, f(x, y)$, vì $A$ không phụ thuộc $u, v$. Đây là tính chất (A.33) đọc theo chiều ngược.
+> $$
+> \begin{aligned}
+> \mathcal{F}^{-1}\{A F\} &= \frac{1}{MN}\sum_u \sum_v A\,F(u, v)\, e^{i2\pi(ux/M + vy/N)} \\
+> &= A\, f(x, y)
+> \end{aligned}
+> $$
+>
+> vì $A$ không phụ thuộc $u, v$ nên đưa được ra ngoài tổng. Đây là tính chất (A.33) đọc theo chiều ngược.
 >
 > ```snippet
 > constant
@@ -261,7 +268,12 @@ Năm bài cuối dùng các tính chất ở phụ lục A.1. Nếu chưa đọc
 > Với ảnh thực, (A.22) cho $F^*(u, v) = F(-u, -v)$. Đặt $u' = -u$, $v' = -v$ trong (A.16).
 
 > [!solution] Lời giải
-> $\mathcal{F}^{-1}\{F(-u, -v)\}(x, y) = \frac{1}{MN}\sum_{u'}\sum_{v'} F(u', v')\, e^{-i2\pi(u'x/M + v'y/N)} = f(-x, -y)$.
+> $$
+> \begin{aligned}
+> \mathcal{F}^{-1}\{F(-u, -v)\}(x, y) &= \frac{1}{MN}\sum_{u'}\sum_{v'} F(u', v')\, e^{-i2\pi(u'x/M + v'y/N)} \\
+> &= f(-x, -y)
+> \end{aligned}
+> $$
 >
 > ```snippet
 > conj
