@@ -482,3 +482,39 @@ def nlp06_nam_confusion_fig() -> None:
     fig.supxlabel("nhãn đoán cho Nam", fontsize=10, y=0.02)
     fig.tight_layout(pad=0.3, w_pad=1.2)
     save(fig, G, "nlp-nam-confusion", source="examples/nlp/nlp-06.py train_and_predict, nam_confusion", tables=meta)
+
+
+# ---------------------------------------------------------------- nlp-07
+
+
+@figure(G)
+def nlp07_exact_fig() -> None:
+    """Whole-sentence exact match by context vector size: new short, seen long and new long sentences."""
+    from . import GREEN
+
+    r = run_checked("nlp-07", "run_seq2seq_experiments")
+    sizes = r["sizes"]
+    groups = [f"câu ngắn mới\n({sizes[0]} câu)", f"câu dài đã học\n({sizes[1]} câu)", f"câu dài mới\n({sizes[2]} câu)"]
+    series = [(16, ORANGE, "//"), (64, BLUE, ""), (256, GREEN, "..")]
+    fig, ax = new(3.9, 3.1)
+    w = 0.26
+    x = np.arange(3)
+    for k, (h, color, hatch) in enumerate(series):
+        counts = r["exact"][h]
+        vals = [100 * c / n for c, n in zip(counts, sizes)]
+        pos = x + (k - 1) * w
+        ax.bar(pos, vals, w, color=color if not hatch else "white", edgecolor=color, hatch=hatch, lw=1.2,
+               label=f"{h} số")
+        for xp, v, c, n in zip(pos, vals, counts, sizes):
+            ax.text(xp, v + 2, f"{c}/{n}", ha="center", va="bottom", fontsize=8.6, color=INK, rotation=90)
+    ax.set_xticks(x, groups, fontsize=9.4)
+    ax.set_ylim(0, 132)
+    ax.set_yticks([0, 25, 50, 75, 100], ["0%", "25%", "50%", "75%", "100%"], fontsize=9)
+    ax.set_ylabel("dịch đúng cả câu", fontsize=9.6)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.tick_params(axis="x", length=0)
+    ax.legend(fontsize=9, frameon=False, ncols=3, loc="upper center", bbox_to_anchor=(0.45, 1.15),
+              handlelength=1.2, columnspacing=0.8, handletextpad=0.4)
+    fig.tight_layout(pad=0.3)
+    save(fig, G, "nlp-seq2seq-exact", source="examples/nlp/nlp-07.py run_seq2seq_experiments",
+         exact={str(h): list(v) for h, v in r["exact"].items()}, sizes=list(sizes))

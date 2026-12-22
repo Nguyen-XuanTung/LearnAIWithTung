@@ -94,7 +94,7 @@ def masked_cross_entropy(logits: torch.Tensor, targets: torch.Tensor, pad_id: in
 
 def verify_hand_example() -> None:
     """Kiểm chứng ví dụ tính tay Masked Cross-Entropy và ảnh hưởng của Encoder Padding Mask."""
-    print("=== Kiểm chứng ví dụ tính tay (NLP-07) ===")
+    print("=== 1. Cross-entropy bỏ qua <pad> ===")
     targets = torch.tensor([[3, 2, 0], [3, 3, 2]], dtype=torch.long)
     logits = torch.tensor(
         [
@@ -111,10 +111,12 @@ def verify_hand_example() -> None:
     loss_manual = (nll * mask).sum() / mask.sum()
 
     loss_unmasked = F.cross_entropy(logits.reshape(-1, 4), targets.reshape(-1))
-    print(f"Masked CE (tính tay):  {loss_manual.item():.6f}")
-    print(f"Masked CE (PyTorch):   {loss_torch.item():.6f}")
-    print(f"Chênh lệch tuyệt đối:  {abs(loss_manual.item() - loss_torch.item()):.2e}")
-    print(f"Unmasked CE (sai lệch): {loss_unmasked.item():.6f}")
+    for i in range(targets.size(0)):
+        cells = [f"{nll[i, t].item():.3f}" if mask[i, t] else f"(pad {nll[i, t].item():.3f})" for t in range(targets.size(1))]
+        print(f"câu {i + 1}: " + " ".join(cells))
+    print(f"Có mask, tính tay: {loss_manual.item():.4f}")
+    print(f"Có mask, PyTorch:  {loss_torch.item():.4f}")
+    print(f"Không mask:        {loss_unmasked.item():.4f}")
 
     torch.manual_seed(SEED)
     emb = nn.Embedding(10, 4, padding_idx=PAD_ID)
@@ -131,9 +133,8 @@ def verify_hand_example() -> None:
 
     diff_naive = (h_clean - h_naive_pad).abs().max().item()
     diff_packed = (h_clean - h_packed).abs().max().item()
-    print(f"Sai lệch trạng thái ẩn nếu KHÔNG mask <pad>: {diff_naive:.6f}")
-    print(f"Sai lệch trạng thái ẩn khi DÙNG pack_padded: {diff_packed:.2e}\n")
-# === END SNIPPET ===
+    print(f"Encoder đọc cả <pad>: h lệch {diff_naive:.4f}")
+    print(f"Dùng pack_padded:     h lệch {diff_packed:.4f}")
 
 
 # === SNIPPET: encoder_decoder_gru | Kiến trúc Encoder-Decoder GRU, Teacher Forcing và Beam Search ===
@@ -294,7 +295,6 @@ class Seq2SeqGRU(nn.Module):
 
         best = max(beams, key=lambda item: item[0] / (max(1, len(item[1])) ** length_penalty))
         return best[1]
-# === END SNIPPET ===
 
 
 # === SNIPPET: dataset_and_bleu | Dữ liệu dịch cụm từ Việt-Anh và thước đo BLEU-4 ===
@@ -528,67 +528,88 @@ def evaluate_decoding(
     }
 
 
-# === SNIPPET: bottleneck_and_beam_eval | Thực nghiệm nút thắt cổ chai độ dài và Beam Search ===
-def run_seq2seq_experiments() -> None:
-    """Chạy thực nghiệm Teacher Forcing, Exposure Bias, nút thắt độ dài và Beam Search."""
+# === SNIPPET: bottleneck_and_beam_eval | Thực nghiệm nút thắt: câu ngắn, câu dài đã học, câu dài mới ===
+def split_clauses(tokens: list[str]) -> tuple[list[str], list[str]]:
+    """Tách câu dài ở chữ "and" đầu tiên thành hai vế."""
+    if "and" not in tokens:
+        return tokens, []
+    k = tokens.index("and")
+    return tokens[:k], tokens[k + 1 :]
+
+
+def run_seq2seq_experiments() -> dict[str, object]:
+    """Teacher forcing, nút thắt theo cỡ vector ngữ cảnh, beam search và câu dài mới."""
     rng = set_seed(SEED)
     train_data, val_data, test_data = build_vi_en_dataset(rng)
     src_stoi, _ = build_vocab([x[0] for x in train_data])
     tgt_stoi, tgt_itos = build_vocab([x[1] for x in train_data])
-
     short_test = [x for x in test_data if x[2] == "short"]
     long_test = [x for x in test_data if x[2] == "long"]
+    long_train = [x for x in train_data if x[2] == "long"]
+    short_src = sorted({len(x[0]) for x in short_test})
+    short_tgt = sorted({len(x[1]) for x in short_test})
 
-    print("=== Thống kê bộ dữ liệu dịch cụm câu Việt -> Anh ===")
-    print(f"Train: {len(train_data)} | Val: {len(val_data)} | Test: {len(test_data)} "
-          f"(Short={len(short_test)}, Long={len(long_test)})")
-    print(f"Từ vựng nguồn: {len(src_stoi)} | Từ vựng đích: {len(tgt_stoi)}")
-    print(f"Độ dài nguồn ngắn: {min(len(x[0]) for x in short_test)}-{max(len(x[0]) for x in short_test)} token | "
-          f"dài: {min(len(x[0]) for x in long_test)}-{max(len(x[0]) for x in long_test)} token\n")
+    print("\n=== 2. Dữ liệu dịch Việt -> Anh ===")
+    print(f"Học {len(train_data)} câu, val {len(val_data)}, test {len(test_data)}")
+    print(f"Ngắn: nguồn {short_src[0]}-{short_src[-1]} từ, đích {short_tgt[0]}-{short_tgt[-1]} từ")
+    print(f"Dài: nguồn {len(long_test[0][0])} từ, đích {len(long_test[0][1])} từ")
+    print(f"Từ vựng: nguồn {len(src_stoi)}, đích {len(tgt_stoi)}")
 
-    print("=== Thực nghiệm 1: Teacher Forcing và Exposure Bias (hidden_dim=64, 45 epochs) ===")
     models: dict[str, Seq2SeqGRU] = {}
     for mode in ("pure_tf", "scheduled_sampling"):
-        model, stats = train_seq2seq(train_data, val_data, src_stoi, tgt_stoi, mode=mode, hidden_dim=64, epochs=45)
-        models[mode] = model
-        res_all = evaluate_decoding(model, test_data, src_stoi, tgt_stoi, tgt_itos)
-        res_perturb = evaluate_decoding(model, test_data, src_stoi, tgt_stoi, tgt_itos, force_wrong_first=True)
-        print(
-            f"[{mode:18s}] train_loss={stats['train_loss']:.4f} | val_loss={stats['val_tf_loss']:.4f} | "
-            f"TF_tok_acc={res_all['tf_token_acc']:.4f} | "
-            f"Free_tok_acc={res_all['free_token_acc']:.4f} | "
-            f"Exact={res_all['exact_match']:.4f} | "
-            f"BLEU4={res_all['bleu4']:.4f} | "
-            f"Perturb_tok_acc={res_perturb['free_token_acc']:.4f}"
-        )
+        models[mode], _ = train_seq2seq(train_data, val_data, src_stoi, tgt_stoi, mode=mode, hidden_dim=64, epochs=45)
+    for h_dim in (16, 256):
+        models[f"h{h_dim}"], _ = train_seq2seq(train_data, val_data, src_stoi, tgt_stoi, mode="pure_tf",
+                                               hidden_dim=h_dim, epochs=45)
+    models["h64"] = models["pure_tf"]
 
-    print("\n=== Thực nghiệm 2: Nút thắt cổ chai độ dài (Short vs Long) và Beam Search ===")
-    m_small, _ = train_seq2seq(train_data, val_data, src_stoi, tgt_stoi, mode="pure_tf", hidden_dim=16, epochs=45)
-    for h_dim, m_cap in ((16, m_small), (64, models["pure_tf"])):
-        res_s = evaluate_decoding(m_cap, short_test, src_stoi, tgt_stoi, tgt_itos)
-        res_l = evaluate_decoding(m_cap, long_test, src_stoi, tgt_stoi, tgt_itos)
-        beam_str = ""
-        if h_dim == 64:
-            res_l_beam = evaluate_decoding(m_cap, long_test, src_stoi, tgt_stoi, tgt_itos, use_beam=True)
-            beam_str = f" | Long Beam(B=3, n={len(long_test)}) Exact={res_l_beam['exact_match']:.4f}, BLEU4={res_l_beam['bleu4']:.4f}"
-        print(
-            f"[hidden_dim={h_dim:2d}] Short Exact={res_s['exact_match']:.4f} (FreeAcc={res_s['free_token_acc']:.4f}, BLEU4={res_s['bleu4']:.4f}) | "
-            f"Long Greedy Exact={res_l['exact_match']:.4f} (FreeAcc={res_l['free_token_acc']:.4f}, BLEU4={res_l['bleu4']:.4f}){beam_str}"
-        )
+    print("\n=== 3. Dịch đúng cả câu ===")
+    print(f"{'h':>4}{'ngắn mới':>10}{'dài đã học':>12}{'dài mới':>9}")
+    exact: dict[int, tuple[int, int, int]] = {}
+    bleu_long: dict[int, float] = {}
+    for h_dim in (16, 64, 256):
+        m = models[f"h{h_dim}"]
+        counts = []
+        for data in (short_test, long_train, long_test):
+            res = evaluate_decoding(m, data, src_stoi, tgt_stoi, tgt_itos)
+            counts.append(round(res["exact_match"] * len(data)))
+        bleu_long[h_dim] = res["bleu4"]
+        exact[h_dim] = tuple(counts)
+        print(f"{h_dim:>4}{f'{counts[0]}/{len(short_test)}':>10}{f'{counts[1]}/{len(long_train)}':>12}"
+              f"{f'{counts[2]}/{len(long_test)}':>9}")
+    print("BLEU câu dài mới: " + ", ".join(f"h={h} {b:.2f}" for h, b in bleu_long.items()))
 
-    print("\n=== Ví dụ dự đoán định tính từ mô hình pure_tf (hidden_dim=64) ===")
-    best_model = models["pure_tf"]
-    samples = [short_test[0], short_test[1], long_test[0]]
-    s_ids, s_lens, _, _, _ = encode_seq2seq_batch([x[0] for x in samples], [x[1] for x in samples], src_stoi, tgt_stoi)
-    preds = best_model.greedy_decode(s_ids, s_lens, max_len=22)
-    for idx, (vi, en, kind) in enumerate(samples):
-        pred_words = [tgt_itos[t] for t in preds[idx]]
-        print(f"({kind}) Nguồn:   {' '.join(vi)}")
-        print(f"       Chuẩn:   {' '.join(en)}")
-        print(f"       Dự đoán: {' '.join(pred_words)}")
-# === END SNIPPET ===
+    print("\n=== 4. Beam search, h = 64, câu dài mới ===")
+    beam = evaluate_decoding(models["h64"], long_test, src_stoi, tgt_stoi, tgt_itos, use_beam=True)
+    n_long = len(long_test)
+    print(f"tham lam: đúng {exact[64][2]}/{n_long}, BLEU {bleu_long[64]:.2f}")
+    print(f"beam 3:   đúng {round(beam['exact_match'] * n_long)}/{n_long}, BLEU {beam['bleu4']:.2f}")
+
+    print("\n=== 5. Teacher forcing và tự sinh, h = 64 ===")
+    print(f"{'cách học':<11}{'có đáp án':>10}{'tự sinh':>9}{'đầu sai':>9}")
+    tf_rows: dict[str, tuple[float, float, float]] = {}
+    for mode, label in (("pure_tf", "chỉ TF"), ("scheduled_sampling", "scheduled")):
+        res = evaluate_decoding(models[mode], test_data, src_stoi, tgt_stoi, tgt_itos)
+        pert = evaluate_decoding(models[mode], test_data, src_stoi, tgt_stoi, tgt_itos, force_wrong_first=True)
+        tf_rows[label] = (res["tf_token_acc"], res["free_token_acc"], pert["free_token_acc"])
+        print(f"{label:<11}{res['tf_token_acc']:>10.2f}{res['free_token_acc']:>9.2f}{pert['free_token_acc']:>9.2f}")
+
+    print("\n=== 6. Một câu dài mới, h = 64 ===")
+    vi, en, _ = long_test[0]
+    ids, lens, _, _, _ = encode_seq2seq_batch([vi], [en], src_stoi, tgt_stoi)
+    pred = [tgt_itos[t] for t in models["h64"].greedy_decode(ids, lens, max_len=22)[0]]
+    for k, (ref_c, hyp_c) in enumerate(zip(split_clauses(en), split_clauses(pred)), start=1):
+        print(f"vế {k}, đúng: {' '.join(ref_c)}")
+        print(f"vế {k}, đoán: {' '.join(hyp_c)}")
+    return {"exact": exact, "sizes": (len(short_test), len(long_train), len(long_test)), "bleu_long": bleu_long,
+            "tf_rows": tf_rows, "sample": (vi, en, pred)}
+
+
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
+def main() -> None:
+    verify_hand_example()
+    run_seq2seq_experiments()
 
 
 if __name__ == "__main__":
-    verify_hand_example()
-    run_seq2seq_experiments()
+    main()

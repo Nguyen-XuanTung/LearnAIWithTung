@@ -19,7 +19,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Xử lý ảnh | 52 | 0 | 52 | 0 |
 | Deep Learning | 20 | 20 | 0 | 0 |
 | Computer Vision | 17 | 17 | 0 | 0 |
-| NLP | 12 | 6 | 0 | 6 |
+| NLP | 12 | 7 | 0 | 5 |
 | GenAI & LLM | 6 | 0 | 0 | 6 |
 | LLM | 15 | 1 | 0 | 14 |
 | Ứng dụng LLM | 15 | 1 | 0 | 14 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 97 | 52 | 82 |
+| Tổng | 231 | 98 | 52 | 81 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -239,7 +239,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | nlp-11 | Sentence embedding để tìm kiếm ngữ nghĩa | classic, 1396 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Truy vấn và các câu xếp hạng theo cosine |  | Chưa sửa |  |
 | nlp-12 | Một dự án NLP tiếng Việt hoàn chỉnh | classic, 1606 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ quy trình; ma trận nhầm lẫn và câu đoán sai |  | Chưa sửa |  |
 | nlp-04 | Mô hình n-gram đoán từ theo vài từ trước; perplexity đo độ bất ngờ | lecture, 589 âm tiết đọc chính (3 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1579 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | nlp-bigram-counts, nlp-ngram-k (scripts/figlib/nlp.py, gọi hàm của ví dụ và đối chiếu dòng in) | Hình: bảng đếm bigram; đường perplexity theo k hình chữ U của bigram và trigram | Đã sửa. Trước: classic khoảng 2.800 từ với sơ đồ SVG, bảng thư viện, quy trình, prompt AI; phép tính tay đúng nhưng nằm ở phần đọc thêm; dòng in kết quả dài tới 130 ký tự (một hàng cho cả lưới k); khớp Linux mọi dòng. Đã làm: mở bằng hình bảng đếm bigram của ba câu với cột C(h); xác suất câu tôi thích toán tính tay bằng 1/6; câu chưa gặp có xác suất 0; làm mịn cộng k với Laplace tính tay 1/480 và tổng phân phối bằng 1; perplexity, 6 mũ 1/4 xấp xỉ 1,565, đọc như số lựa chọn phân vân; tràn số dưới với 150 bước; hình perplexity xác thực theo k cho unigram, bigram, trigram (tốt nhất ở k = 0,01, trigram ở k = 1 tệ hơn unigram); chọn k trên tập xác thực rồi chấm tập kiểm tra; tự kiểm tra 3 câu, phép đo mới: 103/155 ngữ cảnh hai từ chỉ gặp một lần; Đào sâu: perplexity và cross-entropy, điểm yếu của cộng k | 30 câu học, 6 câu xác thực và 6 câu kiểm tra do bài tự viết, nên so sánh bigram và trigram không có ý nghĩa thống kê; bài nói rõ. Câu sinh ra từ mô hình chỉ có trong phần code, không phân tích. Bản cũ khớp Linux cả 20 dòng (CI 51148429679); bản mới chờ CI |
-| nlp-07 | Seq2seq nén câu nguồn thành vector rồi giải mã | classic, 1443 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ encoder decoder với nút cổ chai |  | Chưa sửa |  |
+| nlp-07 | Seq2seq nén câu nguồn thành vector rồi giải mã | lecture, 552 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 (trước: classic, 1449 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | nlp-seq2seq-exact (scripts/figlib/nlp.py, gọi run_seq2seq_experiments và đối chiếu mọi dòng in); khối matrix loss | Hình: cột 64 số cao ở câu ngắn mới và câu dài đã học, bằng 0 ở câu dài mới | Đã sửa. Trước: classic khoảng 2.200 từ với sơ đồ SVG, bảng thư viện, prompt AI; dòng in dài tới 200 ký tự và dòng sai lệch 2.98e-08; bài nói mô hình dễ quên đầu câu trong khi ví dụ cho thấy cả hai vế đều sai; không đo câu dài đã học. Đã làm: mở bằng hình số câu dịch đúng hoàn toàn theo cỡ vector ngữ cảnh: vector 64 số đúng 40/40 câu ngắn mới, 198/200 câu dài đã học, 0/40 câu dài mới, vector 256 số được 4/40 (phép đo mới); encoder nén, decoder viết, tích xác suất; trích Bahdanau và cộng sự về nút thắt; khối matrix loss từng vị trí và tính tay có mask 0,456 so với không mask 0,389; pack_padded_sequence; beam 3 vẫn 0/40; BLEU cho điểm từng phần; tự kiểm tra 3 câu; Đào sâu: exposure bias, scheduled sampling ghi rõ một seed, beam search và phạt độ dài | 400 cặp câu tự sinh từ 5 ô từ, nên mô hình chỉ minh họa cơ chế. Thêm 4 nguồn vào registry: bahdanau-2015, sutskever-2014, bengio-2015-ss, papineni-2002, hai bài arXiv ghi theo số arXiv vì trang không ghi hội nghị. Bản cũ khớp Linux mọi dòng (CI 51153784374), bản mới in 2 chữ số và thêm mô hình 256 số, chờ CI |
 | nlp-08 | Attention cho decoder nhìn lại từng từ nguồn | classic, 1439 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bản đồ căn chỉnh attention giữa hai câu |  | Chưa sửa |  |
 
 ## GenAI & LLM (`genai-llm`)

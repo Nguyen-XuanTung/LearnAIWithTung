@@ -144,7 +144,7 @@ nlp | nlp-10 | Core | slp3, hf-nlp, transformers-docs | PASS | PASS | PASS | PAS
 nlp | nlp-11 | Core | hf-nlp, sentence-transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-12 | Core | slp3, sklearn, hf-nlp | PASS | N/A | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-04 | Optional | slp3 | PASS | PASS | PASS | PASS | 4 | 2 | VERIFIED
-nlp | nlp-07 | Optional | slp3, d2l | PASS | PASS | PASS | PASS | 4 | 2 | VERIFIED
+nlp | nlp-07 | Optional | bahdanau-2015, sutskever-2014, bengio-2015-ss, papineni-2002, slp3, d2l | PASS | PASS | PASS | PASS | 4 | 2 | VERIFIED
 nlp | nlp-08 | Optional | slp3, d2l | PASS | PASS | PASS | PASS | 4 | 2 | VERIFIED
 genai-llm | gen-01 | Core | hf-nlp, transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 genai-llm | gen-02 | Core | faiss-docs, sentence-transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
