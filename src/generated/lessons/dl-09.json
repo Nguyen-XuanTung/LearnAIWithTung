@@ -23,79 +23,64 @@
   ],
   "libraries": [
     "torch",
-    "matplotlib"
+    "numpy"
   ],
   "objectives": [
-    "Đọc và viết trọn vẹn training + validation loop chuẩn: zero_grad, forward, loss, backward, step.",
-    "Phân biệt model.train() và model.eval() cùng torch.no_grad() khi đánh giá và suy luận.",
-    "Debug các sự cố thực tế: quên zero_grad, NaN loss, không giảm loss và lưu state_dict tốt nhất."
+    "Viết vòng lặp năm bước zero_grad, forward, loss, backward, step và nói được mỗi bước làm gì.",
+    "Phân biệt model.train(), model.eval() và torch.no_grad(); tính loss trung bình theo số mẫu.",
+    "Đọc đường cong train và val, lưu checkpoint theo val_loss, dùng phép thử học thuộc một batch để tìm lỗi."
   ],
   "playground": null,
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nBạn đã chọn được kiến trúc mạng, hàm loss và biết cách dùng Autograd, nhưng khi lắp ghép thành vòng lặp huấn luyện trên tập Train/Val/Test thực tế, hàng loạt lỗi khó chịu bắt đầu xuất hiện: đặt `model.eval()` lúc đánh giá xong quên bật lại `model.train()` ở epoch sau làm Dropout ngưng hoạt động; cộng dồn biến `loss` trực tiếp khiến RAM phình to tới treo máy; chia trung bình loss theo số batch thay vì theo tổng số mẫu làm batch cuối nhỏ bẻ cong metric; hoặc suy luận đơn lẻ `N=1` qua `BatchNorm1d` làm sập chương trình. Bài học này cung cấp mẫu vòng lặp huấn luyện chuẩn công nghiệp và quy trình debug loss bài bản trong PyTorch.\n\n## Lý thuyết đủ dùng\n\nMột vòng lặp huấn luyện PyTorch đáng tin cậy tuân theo năm bước cố định mỗi mini-batch ở pha Train, tách bạch rõ với pha Eval:\n\n1. **Train (`model.train()`):** Bật `Dropout` (tắt ngẫu nhiên các nút theo xác suất $p$) và yêu cầu `BatchNorm` dùng thống kê của mini-batch hiện tại để cập nhật `running_mean`/`running_var`. Bên trong từng batch: `optimizer.zero_grad(set_to_none=True)` -> `logits = model(xb)` -> `loss = criterion(logits, yb)` -> kiểm tra `torch.isfinite(loss)` -> `loss.backward()` -> `optimizer.step()`.\n2. **Eval (`model.eval()` + `with torch.no_grad():`):** Tắt `Dropout` và khóa `BatchNorm` sang dùng `running_mean`/`running_var` đã học (giúp suy luận mượt ngay cả với 1 mẫu `N=1`), đồng thời tắt đồ thị Autograd để tiết kiệm RAM.\n3. **Trung bình loss có trọng số theo kích thước batch:** Vì batch cuối thường có ít mẫu hơn (`drop_last=False`), phải tích lũy `float(loss.item()) * yb.size(0)` rồi cuối epoch mới chia cho tổng số mẫu `total_samples`. Đặc biệt luôn dùng `.item()` để tránh giữ đồ thị tính toán trong bộ nhớ.\n4. **Quy trình Debug Loss (Sanity Check trước khi train lớn):** Luôn thử **Overfit 1 batch** (cho mạng học đi học lại 8 mẫu; loss bắt buộc phải rơi sát `0` và Accuracy đạt `100%`). Nếu 1 batch nhỏ còn không học nổi, chắc chắn code đang sai hàm loss, sai nhãn hoặc `lr` quá lớn/nhỏ.\n\n![Vòng lặp huấn luyện chuẩn trong PyTorch: Train, Validation và Checkpoint](/diagrams/dl-09.svg)\n\n**Quan sát hình:** Ở pha Train bên trên, `model.train()` kích hoạt đầy đủ 5 bước cập nhật trọng số và tính tổng `loss.item() * bs`. Ở pha Validation bên dưới, `model.eval()` và `torch.no_grad()` đóng băng thống kê chuẩn hóa và không giữ đồ thị; chỉ khi `val_loss` đạt kỷ lục thấp mới, ta mới ghi `state_dict` checkpoint trước khi đánh giá một lần cuối trên tập Test.\n\n## Thư viện sử dụng\n\n- `torch`, `torch.nn`, `DataLoader`: Thiết kế hai hàm tái sử dụng `train_one_epoch` và `evaluate`, lưu và nạp lại checkpoint an toàn bằng `torch.save` / `torch.load(..., weights_only=True)`.\n- `matplotlib`: Vẽ đường cong `Train Loss` và `Val Loss` qua các epoch để theo dõi điểm hội tụ và dấu hiệu overfitting.\n\n## Workflow thực tế\n\n1. **Chạy Sanity Check Overfit-1-batch:** Xác nhận kiến trúc, shape, loss và optimizer hoạt động trơn tru trên 8 mẫu trong 1 giây trước khi train toàn tập.\n2. **Viết hai hàm tách biệt `train_one_epoch` và `evaluate`:** Trong `train_one_epoch`, bắt đầu bằng `model.train()` và kiểm tra `torch.isfinite(loss)`; trong `evaluate`, bắt đầu bằng `model.eval()` cùng `with torch.no_grad():`.\n3. **Lưu và nạp checkpoint theo `val_loss` tốt nhất:** Lưu dictionary gồm `epoch`, `best_val_loss`, `model_state_dict`, `optimizer_state_dict`; cuối cùng khởi tạo lại mô hình sạch, nạp `torch.load(ckpt_path, weights_only=True)` và đo trên tập Test độc lập đúng một lần.\n\n## Tổng kết nhanh\n\n- `model.train()` và `model.eval()` đổi hành vi của `Dropout` và `BatchNorm`; còn `torch.no_grad()` tắt dựng đồ thị Autograd khi đánh giá hoặc suy luận.\n- Luôn tích lũy `float(loss.item()) * bs` rồi chia tổng số mẫu để tránh lệch trọng số batch dư cuối và tránh rò rỉ bộ nhớ từ đồ thị Autograd.\n- Luôn chạy bài test **Overfit-1-batch** trước khi train dài: nếu loss trên 8 mẫu không tụt về gần 0 thì ưu tiên sửa bug thay vì thay đổi kiến trúc lớn hơn.\n- Dùng `torch.save` cho `state_dict()` và nạp lại an toàn bằng `torch.load(..., map_location=device, weights_only=True)`.\n\n## Giải thích code mẫu theo khối\n\n- **Khối `train_eval_and_zero_grad` (`demonstrate_modes_and_weighted_loss`):** Chứng minh ba cơ chế then chốt: chạy `BatchNorm1d` qua `train()` trước khi chuyển sang `eval()` để suy luận an toàn đúng 1 mẫu (`N=1`); kiểm chứng `requires_grad` khác biệt khi thiếu và có `with torch.no_grad():`; và chỉ ra chênh lệch giữa trung bình thô `0.50` vs trung bình có trọng số `0.60` khi hai batch có kích thước 4 và 2.\n- **Khối `debug_loss_diagnostics` (`run_debug_loss_checks`):** Thực hiện sanity check **Overfit-1-batch** trên 8 mẫu (4 chiều, 3 lớp) với `Adam(lr=0.05)` trong 80 bước, đồng thời tái hiện sự cố bùng nổ loss khi đặt learning rate quá lớn (`SGD lr=10.0`).\n- **Khối `training_checkpoint_loop` (`TabularClassifier`, `train_one_epoch`, `evaluate`, `run_full_training_loop`):** Đóng gói mô hình có cả `BatchNorm1d` lẫn `Dropout(0.2)`, tách dữ liệu Train/Val/Test và chuẩn hóa `mu/sigma` chỉ từ tập Train, chạy 25 epochs lưu checkpoint tốt nhất theo `val_loss`, nạp lại với `weights_only=True` để kiểm thử tập Test và vẽ đường cong Train/Val loss ở chế độ non-GUI.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-09.py` trên CPU:\n\n```text\n=== 1. Chế độ train()/eval(), torch.no_grad() và trung bình có trọng số ===\nBatchNorm1d eval() suy luận 1 mẫu (N=1): [[1.9069000482559204, 3.0678999423980713]]\nThiếu no_grad(): requires_grad=True | Có no_grad(): requires_grad=False\nBatch không đều (4 mẫu loss=0.80, 2 mẫu loss=0.20) -> weighted_loss=0.6000\n\n=== 2. Debug Loss: Overfit 1 batch và chẩn đoán hỏng hội tụ ===\nSanity check Overfit-1-batch (8 mẫu): loss 1.2072 -> 0.0002 | acc=1.0000\nBẫy learning rate quá cao (SGD lr=10.0): loss 5 bước đầu=[1.16, 2.15, 28.58, 142.44, 285.08]\n\n=== 3. Vòng lặp Train/Val, Checkpoint và kiểm thử trên Test ===\nEpoch 01 | train_loss=0.7576 acc=0.7333 | val_loss=0.4560 acc=0.9167\nEpoch 10 | train_loss=0.1694 acc=0.9208 | val_loss=0.2492 acc=0.9167\nEpoch 25 | train_loss=0.1768 acc=0.9375 | val_loss=0.2443 acc=0.9167\nCheckpoint tốt nhất tại epoch 5 (val_loss=0.2009) -> Test loss=0.0921, acc=0.9500\n```\n\nĐọc kết quả giúp thấy rõ:\n1. Nhờ `Overfit-1-batch` kéo loss từ `1.2072` xuống `0.0002` (`acc=1.0000`), ta tin chắc vòng lặp và kiến trúc không mắc bug ngược nhãn hay sai loss; trái lại `SGD lr=10.0` làm loss vọt từ `1.16` lên `285.08` chỉ sau 5 bước.\n2. Trong vòng lặp 25 epochs, `val_loss` chạm đáy tốt nhất tại **epoch 5 (`0.2009`)**, trong khi tới epoch 25 `train_loss` giảm sâu hơn nhưng `val_loss` nhích lên `0.2443` (dấu hiệu overfit nhẹ). Nhờ lưu checkpoint tốt nhất ở epoch 5, mô hình nạp lại đạt tới `95.00%` Test Accuracy (`Test loss = 0.0921`).\n\n## AI Coding Practice\n\nKhi nhờ AI viết template vòng lặp train/val cho dự án PyTorch, hãy yêu cầu chuẩn hóa ngay từ đầu:\n\n```text\nHãy viết vòng lặp train/val/checkpoint PyTorch hoàn chỉnh cho bài toán phân loại với TabularClassifier (có BatchNorm1d và Dropout):\n1. Tách thành hai hàm train_one_epoch(model, loader, criterion, optimizer, device) và evaluate(model, loader, criterion, device).\n2. Đầu train_one_epoch gọi model.train(), dùng optimizer.zero_grad(set_to_none=True), kiểm tra torch.isfinite(loss), cộng dồn float(loss.item()) * bs.\n3. Đầu evaluate gọi model.eval() và bọc with torch.no_grad():, tính weighted loss và accuracy chính xác trên tổng mẫu.\n4. Theo dõi best_val_loss để lưu state_dict() tốt nhất, sau cùng load lại bằng torch.load(..., weights_only=True) để đánh giá Test.\n5. Viết thêm một hàm sanity_check_one_batch chạy nhanh trên 8 mẫu để xác nhận loss giảm sát 0.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Trong vòng lặp mỗi epoch, `model.train()` có được gọi lại trước khi train sau lần `evaluate()` trước đó không?\n- [ ] Có cộng dồn trực tiếp đối tượng tensor `loss` vào biến `total_loss` thay vì `float(loss.item())` không?\n- [ ] Phép tính loss trung bình có nhân với kích thước thực của batch (`yb.size(0)`) rồi chia tổng số mẫu thay vì chia cho `len(loader)` không?\n- [ ] Hàm `torch.load` có truyền `map_location=device` và `weights_only=True` không?\n\n## Ghi chú triển khai thực tế\n\n- **Chẩn đoán 4 triệu chứng hỏng loss phổ biến:**\n  1. `Loss` tăng vọt hoặc ra `NaN`: thường do `lr` quá cao, chia cho 0 trong chuẩn hóa thủ công, hoặc `grad` bùng nổ (hãy hạ `lr` đi 10 lần và bật `clip_grad_norm_`).\n  2. `Loss` đứng im ngay từ bước đầu: kiểm tra xem có quên `optimizer.step()`, truyền sai `model.parameters()` rỗng, hoặc dùng sai hàm kích hoạt (`ReLU` chết / `Double Softmax`).\n  3. `Train loss` giảm đẹp nhưng `Val loss` đi ngang ở mức đoán mù: kiểm tra `mean/std` chuẩn hóa trên tập Val/Test có khớp tập Train không, hoặc tập Val/Test có bị lệch thứ tự nhãn so với `X` không.\n  4. Điểm tại `epoch 10` ở `eval()` bỗng tốt hoặc tệ khác hẳn khi chạy lại inference: chắc chắn quên lưu hoặc nạp nhầm `running_mean`/`running_var` do không gọi `model.eval()`.\n- **Cẩn thận khi đánh giá độ chính xác phân loại nhị phân:** Với `BCEWithLogitsLoss`, nhớ kiểm tra điều kiện `(torch.sigmoid(logits) >= 0.5)` hoặc `(logits >= 0.0)`, không dùng `.argmax(dim=1)` trên đầu ra `(N, 1)`.",
-  "extra": "## Kiến thức chuyên sâu (tùy chọn)\n\nVề mặt thống kê, công thức tính loss trung bình đúng cho toàn tập kiểm tra $\\mathcal{D}$ kích thước $N$ được phân hoạch thành $M$ batch kích thước $b_1, \\dots, b_M$ ($\\sum_{k=1}^M b_k = N$) là:\n\n$$\n\\bar{\\mathcal{L}}(\\mathcal{D}) = \\frac{1}{N} \\sum_{k=1}^{M} \\sum_{i \\in B_k} \\ell_i = \\frac{1}{N} \\sum_{k=1}^{M} b_k \\cdot \\bar{\\ell}_{B_k}\n$$\n\nDo đó nếu chỉ lấy $\\frac{1}{M} \\sum_{k=1}^M \\bar{\\ell}_{B_k}$, mỗi phần tử trong batch cuối nhỏ $b_M \\ll b_1$ sẽ nhận trọng số đóng góp cao bất thường $1 / (M b_M)$ thay vì $1 / N$, làm `val_loss` dao động sai lệch mỗi khi thay đổi `batch_size` hoặc trộn ngẫu nhiên.\n\nBên cạnh đó, trong `torch.save(ckpt, path)`, PyTorch tuần tự hóa cấu trúc tham số theo tên lớp; từ PyTorch 2.x trở đi, cờ `weights_only=True` trong `torch.load` chặn thực thi mã `pickle` tùy ý từ file checkpoint không rõ nguồn gốc, trở thành tiêu chuẩn an toàn bắt buộc khi triển khai mô hình thực tế.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *Optimization Loop & Saving and Loading Models*, https://pytorch.org/tutorials/beginner/basics/optimization_tutorial.html.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Mục 3.5: Concise Implementation of Linear Regression & Training Loops), https://d2l.ai/chapter_linear-regression/linear-regression-concise.html.",
+  "lede": "Năm bước cho mỗi batch, hai chế độ train và eval, trung bình loss đúng theo số mẫu, và một phép thử nhanh: mạng phải học thuộc được 8 mẫu trước khi chạy dài.",
+  "format": "lecture",
+  "body": "Mô hình đã có, loss đã chọn, Autograd đã hiểu. Giờ phải ghép chúng thành vòng lặp chạy qua dữ liệu nhiều lần. Vòng lặp đúng phải trả lời được ba câu: mô hình có học được gì không, loss đo có đúng không, và nên giữ mô hình ở epoch nào.\n\n```figure\n/images/fig/dl/dl-loop-curves.png\ncaption: Mạng phân loại 3 lớp có BatchNorm và Dropout, 240 mẫu huấn luyện, 60 mẫu kiểm định, 25 epoch, seed 42. val_loss thấp nhất ở epoch 5; vòng lặp lưu trọng số tại đó làm checkpoint.\n```\n\n## Năm bước cho mỗi batch\n\n```pipeline\noptimizer.zero_grad() | xóa gradient của batch trước\nmodel(xb) | chạy xuôi, ra logit\ncriterion(logits, yb) | tính loss của batch\nloss.backward() | chạy ngược, điền .grad\noptimizer.step() | nhích trọng số theo .grad\nloop: lặp cho từng batch; hết các batch là xong một epoch\ncaption: Bốn khái niệm riêng nằm trong một vòng: chạy xuôi, hàm mất mát, lan truyền ngược và optimizer.\n```\n\nMỗi bước là một bài riêng: [Neural Network, Forward Pass và MLP bằng PyTorch](/#/lesson/dl-03), [Hàm mất mát PyTorch: MSE, BCEWithLogits và CrossEntropy](/#/lesson/dl-05), [Backpropagation ở mức trực giác và Autograd](/#/lesson/dl-07) và [Optimizer, Learning Rate, Batch Size và Epoch](/#/lesson/dl-10). Bỏ sót `backward()` hay `step()` thì trọng số đứng yên mà không có lỗi nào được báo; bỏ sót `zero_grad()` thì gradient cộng dồn qua các batch.\n\n## Hai chế độ: train và eval\n\nDropout và BatchNorm cư xử khác nhau lúc học và lúc dùng. `model.train()` bật Dropout và cho BatchNorm dùng thống kê của batch hiện tại. `model.eval()` tắt Dropout và cho BatchNorm dùng trung bình đã tích lũy.\n\nHệ quả thấy ngay: BatchNorm ở chế độ train không chạy được với một mẫu, vì không tính được phương sai của một số. Ở chế độ eval thì chạy được.\n\n`torch.no_grad()` là chuyện khác: nó không ghi đồ thị tính toán, nên đỡ bộ nhớ khi đánh giá. Khi đánh giá cần cả hai: `model.eval()` và `with torch.no_grad():`.\n\n## Trung bình loss cho đúng\n\n240 mẫu chia batch 32 thì batch cuối chỉ có 16 mẫu. Lấy trung bình các loss của batch là cho mỗi mẫu của batch nhỏ trọng số lớn hơn.\n\nVí dụ hai batch: 4 mẫu có loss trung bình 0,80 và 2 mẫu có loss 0,20. Trung bình hai số là 0,50. Trung bình thật trên 6 mẫu:\n\n$$\n\\bar L = \\frac{4 \\cdot 0{,}80 + 2 \\cdot 0{,}20}{6} = \\frac{3{,}6}{6} = 0{,}60\n$$\n\nTrong code: cộng `loss.item() * yb.size(0)` qua các batch rồi chia cho tổng số mẫu. `.item()` lấy ra số thực, không giữ đồ thị tính toán trong bộ nhớ.\n\n## Đọc đường cong\n\nỞ epoch 1, `train_loss` (0,7576) cao hơn `val_loss` (0,4560). Không phải lỗi: `train_loss` là trung bình trong lúc trọng số còn đang thay đổi và Dropout đang bật, còn `val_loss` đo một lần ở cuối epoch.\n\n`val_loss` thấp nhất ở epoch 5 rồi dao động trong khoảng 0,21 đến 0,28. Mỗi khi `val_loss` thấp kỷ lục, vòng lặp lưu `state_dict()`; cuối cùng nạp lại bản đó để đo trên tập kiểm tra.\n\nỞ đây checkpoint chỉ hơn chút: cả mô hình epoch 5 lẫn epoch 25 đều đúng 95% của 60 mẫu kiểm tra, loss 0,0921 so với 0,1026. Checkpoint có giá trị khi `val_loss` tăng rõ, như trong [Regularization và Normalization trong PyTorch](/#/lesson/dl-12).\n\n## Thử học thuộc một batch trước\n\nTrước khi chạy dài, cho mạng học đi học lại đúng một batch nhỏ. Mạng đủ lớn phải học thuộc được 8 mẫu: loss về gần 0, độ chính xác 100%. Không làm được thì lỗi nằm trong code, không phải do thiếu dữ liệu.\n\n```figure\n/images/fig/dl/dl-loop-sanity.png\ncaption: Cùng 8 mẫu, cùng kiến trúc. Trên: Adam với lr = 0,05 kéo loss từ 1,2072 xuống 0,0002 sau 80 bước. Dưới: SGD với lr = 10 làm loss tăng gấp khoảng 250 lần sau 5 bước.\n```\n\nBài kiểm tra này tách hai loại lỗi: loss không giảm là lỗi lắp ghép (nhãn, loss, optimizer), loss vọt lên là tốc độ học quá lớn.\n\n## Khi nào dùng\n\n- Loss tăng vọt hoặc ra `nan`: giảm tốc độ học 10 lần, tìm phép chia cho 0, thử `clip_grad_norm_`.\n- Loss đứng yên từ bước đầu: kiểm tra có gọi `optimizer.step()` không, optimizer có nhận `model.parameters()` không, có softmax hai lần không.\n- Kết quả đánh giá đổi giữa hai lần chạy cùng dữ liệu: quên `model.eval()`.\n- Mỗi epoch: gọi lại `model.train()` sau lần đánh giá trước.\n\n## Tự kiểm tra\n\n**1.** Ba batch có 32, 32 và 8 mẫu, loss trung bình 0,30, 0,40 và 1,00. Tính trung bình của ba số và trung bình đúng trên mọi mẫu.\n\n> [!solution] Lời giải\n> Trung bình ba số: $(0{,}30 + 0{,}40 + 1{,}00)/3 \\approx 0{,}567$.\n>\n> Trung bình đúng: $(32 \\cdot 0{,}30 + 32 \\cdot 0{,}40 + 8 \\cdot 1{,}00)/72 = 30{,}4/72 \\approx 0{,}422$. Batch 8 mẫu kéo con số sai lên cao vì mỗi mẫu của nó được tính nặng gấp 4 lần.\n\n**2.** Hàm `evaluate` gọi `model.eval()`, nhưng vòng lặp không gọi `model.train()` ở đầu mỗi epoch. Từ epoch 2 chuyện gì xảy ra?\n\n> [!solution] Lời giải\n> Mô hình học tiếp ở chế độ eval: Dropout tắt, BatchNorm dùng thống kê cũ và không cập nhật nữa. Không có lỗi nào được báo; mô hình chỉ học khác đi và mất tác dụng chống overfit của Dropout. Gọi `model.train()` ở đầu mỗi epoch.\n\n**3.** Kiểm tra học thuộc 8 mẫu, bài toán 3 lớp: sau 200 bước loss vẫn đứng ở 1,0986. Con số đó nói gì?\n\n> [!solution] Lời giải\n> $1{,}0986 = \\ln 3$: cross-entropy khi mô hình chia đều xác suất 1/3 cho ba lớp. Mô hình chưa học được gì. Nghi ngờ trước tiên là trọng số không được cập nhật: optimizer nhận sai tham số, quên `optimizer.step()`, hoặc lỡ đặt `requires_grad=False`.\n\n## Thực hành với code\n\nChế độ train và eval, `no_grad()` và trung bình có trọng số:\n\n```snippet\ntrain_eval_and_zero_grad\n```\n\n```output\nBatchNorm1d train() với 1 mẫu: ValueError: Expected more than 1 value per channel when training, got input size torch.Size([1, 2])\nBatchNorm1d eval() suy luận 1 mẫu (N=1): [1.9069, 3.0679]\nThiếu no_grad(): requires_grad=True | Có no_grad(): requires_grad=False\nBatch không đều (4 mẫu loss=0.80, 2 mẫu loss=0.20) -> weighted_loss=0.6000\n```\n\nHọc thuộc một batch và tốc độ học quá lớn:\n\n```snippet\ndebug_loss_diagnostics\n```\n\n```output\nSanity check Overfit-1-batch (8 mẫu): loss 1.2072 -> 0.0002 | acc=1.0000\nBẫy learning rate quá cao (SGD lr=10.0): loss 5 bước đầu=[1.16, 2.15, 28.58, 142.44, 285.08]\n```\n\nVòng lặp đầy đủ với `train_one_epoch`, `evaluate` và checkpoint:\n\n```snippet\ntraining_checkpoint_loop\n```\n\n```output\nEpoch 01 | train_loss=0.7576 acc=0.7333 | val_loss=0.4560 acc=0.9167\nEpoch 10 | train_loss=0.1694 acc=0.9208 | val_loss=0.2492 acc=0.9167\nEpoch 25 | train_loss=0.1768 acc=0.9375 | val_loss=0.2443 acc=0.9167\nMô hình sau epoch 25, không nạp checkpoint -> Test loss=0.1026, acc=0.9500\nCheckpoint tốt nhất tại epoch 5 (val_loss=0.2009) -> Test loss=0.0921, acc=0.9500\n```\n\nCả ba dòng epoch có độ chính xác kiểm định 0,9167, tức 55 trên 60 mẫu, trong khi `val_loss` đổi từ 0,4560 xuống 0,2443. Với 60 mẫu, mỗi mẫu đúng thêm chỉ nhích độ chính xác 1,7 điểm phần trăm; `val_loss` nhạy hơn nên hợp làm tiêu chí chọn checkpoint.\n\n> [!deep] Đào sâu: trong checkpoint có gì và nạp lại an toàn\n> Ví dụ lưu một từ điển gồm `epoch`, `best_val_loss`, `model_state_dict` và `optimizer_state_dict`. Trạng thái optimizer cần khi muốn học tiếp: Adam và AdamW giữ trung bình động của gradient và của bình phương gradient cho từng trọng số; thiếu nó thì optimizer khởi động lại từ 0 như lúc mới bắt đầu học.\n>\n> File của `torch.save` dùng định dạng pickle, mà nạp pickle có thể chạy mã tùy ý. `torch.load(path, weights_only=True)` chỉ cho nạp tensor và kiểu dữ liệu cơ bản; từ PyTorch 2.6 đây là mặc định. Thêm `map_location=device` để file lưu trên GPU vẫn nạp được trên máy chỉ có CPU.\n\n> [!deep] Đào sâu: batch cuối nhỏ nặng bao nhiêu\n> Với $M$ batch có kích thước $b_1, \\dots, b_M$ và tổng $N$ mẫu, loss đúng là $\\bar L = \\frac{1}{N} \\sum_k b_k \\bar\\ell_k$: mỗi mẫu nặng $1/N$. Trung bình các $\\bar\\ell_k$ cho mỗi mẫu của batch $k$ trọng số $1/(M b_k)$.\n>\n> Ở bài này 240 mẫu chia batch 32 thành 7 batch đủ và một batch 16 mẫu. Mỗi mẫu của batch cuối nặng $1/(8 \\cdot 16) = 1/128$ thay vì $1/240$, gần gấp đôi. Đặt `drop_last=True` cho tập huấn luyện bỏ hẳn batch lẻ; tập kiểm định thì không được bỏ mẫu nào.\n\n> [!sources]\n> - PyTorch, [Optimizing Model Parameters](https://docs.pytorch.org/tutorials/beginner/basics/optimization_tutorial.html), [Saving and Loading Models](https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html) và tài liệu [torch.load](https://docs.pytorch.org/docs/stable/generated/torch.load.html).\n> - Zhang, Lipton, Li, Smola, [Dive into Deep Learning](https://d2l.ai/), mục 3.5 Concise Implementation of Linear Regression.",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Năm bước cho mỗi batch",
+      "id": "nam-buoc-cho-moi-batch"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Hai chế độ: train và eval",
+      "id": "hai-che-do-train-va-eval"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "Trung bình loss cho đúng",
+      "id": "trung-binh-loss-cho-dung"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Đọc đường cong",
+      "id": "doc-duong-cong"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Thử học thuộc một batch trước",
+      "id": "thu-hoc-thuoc-mot-batch-truoc"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
     },
     {
       "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
-    },
-    {
-      "level": 2,
-      "text": "Ghi chú triển khai thực tế",
-      "id": "ghi-chu-trien-khai-thuc-te"
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 6,
-  "diagramUrl": "diagrams/dl-09.svg",
+  "extraHeadings": [],
+  "readingMinutes": 4,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "dl-09-q1",
@@ -228,5 +213,15 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/dl/dl-loop-curves.png": [
+      736,
+      555
+    ],
+    "/images/fig/dl/dl-loop-sanity.png": [
+      758,
+      788
+    ]
+  }
 }

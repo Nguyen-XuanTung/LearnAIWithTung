@@ -8,6 +8,7 @@ import re
 
 import numpy as np
 from matplotlib.patches import Circle
+from matplotlib.ticker import NullLocator
 
 from . import BLUE, BLUE_TINT, INK, MUTED, ORANGE, ORANGE_TINT, ROOT, figure, new, pct, save, vn
 
@@ -536,3 +537,89 @@ def dl07_graph_fig() -> None:
     ax.text(cx + w / 2, 0.55, "xuôi: giá trị (xanh)   ngược: gradient (cam)", ha="center", fontsize=8.5, color=MUTED)
     assert g == {"yh": -8.0, "h": -24.0, "z": -24.0, "w1": -48.0, "w2": -8.0}, g
     save(fig, G, "dl-backprop-graph", values=v, grads=g)
+
+
+# ---------------------------------------------------------------- dl-09 training loop
+
+_DL09: dict = {}
+
+
+def _dl09_runs() -> dict:
+    """Run the example's debug checks and its 25-epoch loop, checking every printed line against the record.
+
+    main() seeds numpy with default_rng(42) and each function reseeds torch itself, so calling the two functions
+    with a fresh default_rng(42) repeats the recorded run; the assertion below proves it.
+    """
+    if _DL09:
+        return _DL09
+    import contextlib
+    import io
+
+    from . import example
+
+    ns = example("deep-learning", "dl-09")
+    out = recorded_stdout("dl-09")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        debug = ns["run_debug_loss_checks"]()
+        loop = ns["run_full_training_loop"](np.random.default_rng(ns["SEED"]))
+    printed = [ln for ln in buf.getvalue().splitlines() if ln.strip()]
+    assert len(printed) >= 8, printed
+    for ln in printed:
+        assert ln in out, ln
+    _DL09.update(debug=debug, loop=loop)
+    return _DL09
+
+
+@figure(G)
+def dl09_curves_fig() -> None:
+    """Train and validation loss per epoch, with the epoch the checkpoint keeps."""
+    r = _dl09_runs()["loop"]
+    ep = np.arange(1, len(r["train"]) + 1)
+    b = int(r["best_epoch"])
+    bv = r["val"][b - 1]
+    assert b == int(np.argmin(r["val"])) + 1
+    fig, ax = new(3.9, 2.8)
+    ax.plot(ep, r["train"], color=BLUE, marker="o", ms=3.2, lw=1.5, label="train_loss, đo trong lúc học")
+    ax.plot(ep, r["val"], color=ORANGE, marker="s", ms=3.2, lw=1.5, label="val_loss, đo ở eval()")
+    ax.axvline(b, color=MUTED, lw=1, ls=":")
+    ax.annotate(f"checkpoint: epoch {b}\nval_loss {vn(bv, 4)}", xy=(b, bv), xytext=(b + 2.2, 0.5), fontsize=8.5,
+                color=INK, arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.9))
+    ax.set_xlabel("epoch")
+    ax.set_ylabel("loss (cross-entropy)")
+    ax.set_xlim(0, len(ep) + 1)
+    ax.set_ylim(0, 0.8)
+    ax.legend(loc="upper right", fontsize=8.5, frameon=False)
+    save(fig, G, "dl-loop-curves", train=[round(v, 4) for v in r["train"]], val=[round(v, 4) for v in r["val"]],
+         best_epoch=b, best_val=round(bv, 4))
+
+
+@figure(G)
+def dl09_sanity_fig() -> None:
+    """Loss per step on one batch of 8 samples: Adam lr=0.05 learns it, SGD lr=10 blows up."""
+    d = _dl09_runs()["debug"]
+    ok, bad = d["overfit"], d["bad_lr"]
+    fig, (a1, a2) = new(3.9, 4.2, nrows=2)
+    a1.plot(np.arange(1, len(ok) + 1), ok, color=BLUE, lw=1.8)
+    a1.set_yscale("log")
+    a1.set_title("Adam, lr = 0,05: học thuộc được 8 mẫu", fontsize=9.5, loc="left")
+    a1.set_ylabel("loss, thang log", fontsize=9)
+    a1.set_xlabel("bước", fontsize=9)
+    a1.annotate(vn(ok[-1], 4), xy=(len(ok), ok[-1]), xytext=(len(ok) - 14, ok[-1] * 6), fontsize=8.5, color=BLUE)
+    a1.set_yticks([1, 0.1, 0.01, 0.001, 0.0001], ["1", "0,1", "0,01", "0,001", "0,0001"])
+    a1.set_ylim(0.00008, 2)
+    a2.plot(np.arange(1, len(bad) + 1), bad, color=ORANGE, marker="s", ms=4, lw=1.8)
+    a2.set_yscale("log")
+    a2.set_title("SGD, lr = 10: loss vọt lên", fontsize=9.5, loc="left")
+    a2.set_ylabel("loss, thang log", fontsize=9)
+    a2.set_xlabel("bước", fontsize=9)
+    a2.set_xticks(range(1, len(bad) + 1))
+    for i, v in enumerate(bad):
+        a2.annotate(vn(v, 2), xy=(i + 1, v), xytext=(0, 6), textcoords="offset points", ha="center", fontsize=8, color=INK)
+    a2.set_ylim(0.5, max(bad) * 4)
+    a2.set_yticks([1, 10, 100, 1000], ["1", "10", "100", "1000"])
+    for a in (a1, a2):
+        a.yaxis.set_minor_locator(NullLocator())
+    fig.tight_layout(h_pad=1.2)
+    save(fig, G, "dl-loop-sanity", overfit_first=round(ok[0], 4), overfit_last=round(ok[-1], 4), steps=len(ok),
+         bad_lr=[round(v, 2) for v in bad])
