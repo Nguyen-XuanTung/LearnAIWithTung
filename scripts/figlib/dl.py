@@ -1185,3 +1185,69 @@ def dl02_xor_fig() -> None:
     fig.legend(handles=handles, loc="upper center", ncol=3, fontsize=8.5, frameon=False, bbox_to_anchor=(0.5, 1.0))
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     save(fig, G, "dl-perceptron-xor", **meta)
+
+
+# ---------------------------------------------------------------- dl-06
+
+
+@figure(G)
+def dl06_geometry_fig() -> None:
+    """A grid of inputs and the two batch samples pushed through Linear, ReLU, Linear of the dl-06 example."""
+    import contextlib
+    import io
+
+    from matplotlib.lines import Line2D
+
+    from . import example
+
+    ns = example("deep-learning", "dl-06")
+    out = recorded_stdout("dl-06")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        ns["main"]()
+    for line in buf.getvalue().splitlines():
+        if line.strip():
+            assert line in out, line
+
+    X, y, P = ns["X_HAND"], ns["Y_HAND"], ns["HAND_PARAMS"]
+    fwd = ns["mlp_forward_scratch"]
+
+    def stages(pts: np.ndarray) -> list[np.ndarray]:
+        _, _, c = fwd(pts, P["W1"], P["b1"], P["W2"], P["b2"])
+        return [pts, c["Z1"], c["A1"], c["Z2"]]
+
+    ticks = np.linspace(-2.5, 2.5, 11)
+    t = np.linspace(-2.5, 2.5, 201)
+    lines = [np.c_[np.full_like(t, c), t] for c in ticks] + [np.c_[t, np.full_like(t, c)] for c in ticks]
+    grid_stages = [stages(L) for L in lines]
+    pt_stages = stages(X)
+
+    titles = [r"đầu vào $X$", r"$Z_1 = XW_1^\top + b_1$", r"$A_1 = \mathrm{ReLU}(Z_1)$", r"logits $Z_2 = A_1W_2^\top + b_2$"]
+    labels = [("$x_1$", "$x_2$"), ("nơ-ron 1", "nơ-ron 2"), ("nơ-ron 1", "nơ-ron 2"), ("logit lớp 0", "logit lớp 1")]
+    fig, axes = new(3.9, 4.8, nrows=2, ncols=2)
+    for k, ax in enumerate(axes.ravel()):
+        for gi, gs in enumerate(grid_stages):
+            ax.plot(gs[k][:, 0], gs[k][:, 1], color=MUTED, lw=0.5, alpha=0.45 if gi < len(ticks) else 0.25)
+        pts = pt_stages[k]
+        ax.scatter(pts[0, 0], pts[0, 1], s=60, color=BLUE, marker="o", edgecolor="white", linewidth=1, zorder=4)
+        ax.scatter(pts[1, 0], pts[1, 1], s=60, color=ORANGE, marker="s", edgecolor="white", linewidth=1, zorder=4)
+        ax.set_title(titles[k], fontsize=10, fontweight="normal")
+        ax.set_xlabel(labels[k][0], fontsize=9.5)
+        ax.set_ylabel(labels[k][1], fontsize=9.5)
+        ax.tick_params(labelsize=9)
+        ax.set_aspect("equal", adjustable="datalim")
+        ax.axhline(0, color=INK, lw=0.6)
+        ax.axvline(0, color=INK, lw=0.6)
+    ax = axes[1, 1]
+    lo, hi = -1.0, 4.2
+    ax.plot([lo, hi], [lo, hi], color=INK, lw=1, ls="--")
+    ax.text(-0.9, 3.5, "lớp 1", fontsize=9, color=INK)
+    ax.text(2.6, 0.1, "lớp 0", fontsize=9, color=INK)
+    handles = [
+        Line2D([], [], color=BLUE, marker="o", ls="none", ms=7, label="mẫu 1, nhãn 1"),
+        Line2D([], [], color=ORANGE, marker="s", ls="none", ms=7, label="mẫu 2, nhãn 0"),
+    ]
+    fig.legend(handles=handles, loc="upper center", ncol=2, fontsize=9.5, frameon=False, bbox_to_anchor=(0.5, 1.0))
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    save(fig, G, "dl-forward-geometry",
+         Z1=np.round(pt_stages[1], 4).tolist(), A1=np.round(pt_stages[2], 4).tolist(), Z2=np.round(pt_stages[3], 4).tolist())

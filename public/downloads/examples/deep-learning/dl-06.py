@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import numpy as np
 import torch
 import torch.nn as nn
@@ -225,16 +221,22 @@ def trace_standard_tensor_shapes() -> dict[str, tuple[int, ...]]:
     }
 
 
+# === SNIPPET: hand_data | Batch và trọng số của ví dụ tính tay: N=2, d=2, h=2, K=2 ===
+X_HAND = np.array([[1.0, 2.0], [2.0, -1.0]], dtype=np.float64)
+Y_HAND = np.array([1, 0], dtype=np.int64)
+HAND_PARAMS = {
+    "W1": np.array([[0.5, -0.5], [1.0, 0.5]], dtype=np.float64),
+    "b1": np.array([0.0, -0.5], dtype=np.float64),
+    "W2": np.array([[1.0, 0.5], [-0.5, 1.0]], dtype=np.float64),
+    "b2": np.array([0.0, 0.5], dtype=np.float64),
+}
+FD_TOL = 1e-6  # sai phân trung tâm với eps=1e-6 sai cỡ eps^2 cộng sai số làm tròn
+PT_TOL = 1e-12  # cùng float64, chỉ khác thứ tự cộng
+
+
+# === SNIPPET: main_run | Chạy cả bài: lan truyền xuôi, loss, kiểm tra gradient, shape ===
 def main() -> None:
-    # Dữ liệu khớp với ví dụ tính tay trong bài học: N=2, d=2, h=2, K=2
-    X_hand = np.array([[1.0, 2.0], [2.0, -1.0]], dtype=np.float64)
-    y_hand = np.array([1, 0], dtype=np.int64)
-    params = {
-        "W1": np.array([[0.5, -0.5], [1.0, 0.5]], dtype=np.float64),
-        "b1": np.array([0.0, -0.5], dtype=np.float64),
-        "W2": np.array([[1.0, 0.5], [-0.5, 1.0]], dtype=np.float64),
-        "b2": np.array([0.0, 0.5], dtype=np.float64),
-    }
+    X_hand, y_hand, params = X_HAND, Y_HAND, HAND_PARAMS
 
     logits_np, probs_np, cache = mlp_forward_scratch(
         X_hand, params["W1"], params["b1"], params["W2"], params["b2"]
@@ -249,20 +251,22 @@ def main() -> None:
     print(f"A1 shape {cache['A1'].shape}: {np.round(cache['A1'], 4).tolist()}")
     print(f"Z2 (logits) shape {logits_np.shape}: {np.round(logits_np, 4).tolist()}")
     print(f"Xác suất Softmax (từ LogSumExp): {np.round(probs_np, 4).tolist()}")
-    print(f"Cross-Entropy Loss (NumPy)  : {loss_np:.6f}")
-    print(f"Cross-Entropy Loss (PyTorch): {pt_res['loss']:.6f}")
-    print(f"Sai khác logits max |NP-PT| : {np.max(np.abs(logits_np - pt_res['logits'])):.3e}")
+    print(f"Cross-Entropy NumPy: {loss_np:.6f}")
+    print(f"Cross-Entropy PyTorch: {pt_res['loss']:.6f}")
+    print(f"Logits NumPy khớp PyTorch: {bool(np.max(np.abs(logits_np - pt_res['logits'])) < PT_TOL)}")
 
-    print("\n=== 2. Kiểm tra Gradient: Giải tích vs Sai phân hữu hạn vs PyTorch ===")
+    print("\n=== 2. Gradient giải tích so với sai phân hữu hạn và PyTorch ===")
+    print(f"Ngưỡng: sai phân {FD_TOL:g}, PyTorch {PT_TOL:g}")
     for name in ("W1", "b1", "W2", "b2"):
         pt_diff = float(np.max(np.abs(grads_np["d" + name] - pt_res["d" + name])))
-        print(f"  {name}: max|Analytic - FD| = {fd_diffs[name]:.3e} | max|Analytic - PyTorch| = {pt_diff:.3e}")
+        print(f"{name}: khớp sai phân {fd_diffs[name] < FD_TOL}, khớp PyTorch {pt_diff < PT_TOL}")
 
     shapes = trace_standard_tensor_shapes()
-    print("\n=== 3. Theo dõi kích thước Tensor chuẩn ===")
-    print(f"Bảng dữ liệu : {shapes['tabular_in']} -> Linear -> {shapes['tabular_out']}")
-    print(f"Batch ảnh    : {shapes['image_in']} -> Conv2d -> {shapes['image_conv']} -> Flatten -> {shapes['image_flat']} -> Linear -> {shapes['image_logits']}")
-    print(f"Chuỗi NLP    : {shapes['seq_in']} -> Linear -> {shapes['seq_out']}")
+    print("\n=== 3. Shape qua các tầng ===")
+    print(f"Bảng {shapes['tabular_in']} -> Linear -> {shapes['tabular_out']}")
+    print(f"Ảnh {shapes['image_in']} -> Conv2d -> {shapes['image_conv']}")
+    print(f"-> Flatten -> {shapes['image_flat']} -> Linear -> {shapes['image_logits']}")
+    print(f"Chuỗi {shapes['seq_in']} -> Linear -> {shapes['seq_out']}")
 
 
 if __name__ == "__main__":
