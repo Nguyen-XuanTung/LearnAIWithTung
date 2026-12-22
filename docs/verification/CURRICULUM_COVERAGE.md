@@ -134,7 +134,7 @@ computer-vision | cv-04 | Optional | opencv-docs, szeliski | PASS | PASS | PASS 
 computer-vision | cv-05 | Optional | opencv-docs, szeliski | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 computer-vision | cv-06 | Optional | opencv-docs, szeliski | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 computer-vision | cv-07 | Optional | opencv-docs, pytorch-docs, szeliski | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
-nlp | nlp-01 | Core | slp3, hf-nlp | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
+nlp | nlp-01 | Core | python-docs, unicode-uax15, slp3, phobert-2020, hf-nlp | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-02 | Core | slp3, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-03 | Core | slp3, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-05 | Core | slp3, hf-nlp | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED

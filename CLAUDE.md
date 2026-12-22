@@ -85,7 +85,7 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
   (`figlib.example`), from the sims' own data (`llmData.ts`, `agent.ts`) or from a retrained model
   checked against the recorded stdout. A rerun gives the same bytes: each figure starts from
   `plt.rcdefaults()` and the site style, and `save()` writes comma decimals on default ticks.
-  Groups: ai, cv, dl, ds, harness, llm, ml, py, ts. The cv group processes licensed photos from
+  Groups: ai, cv, dl, ds, harness, llm, ml, nlp, py, ts. The cv group processes licensed photos from
   `public/images/xla/samples/` with the lesson's own functions and records each source in the meta.
 - `check_git_hygiene.py` (CI and AGENTS gates) fails on a home-folder path with a real user name or a markdown
   `file://` link in any tracked text file. `verify_examples.py` and `verify_notebooks.py` replace the home folder
