@@ -693,3 +693,108 @@ def cv15_attn_fig() -> None:
     fig.tight_layout()
     save(fig, G, "cv-vit-attn", attention=[round(float(v), 4) for v in r["cls_attention"]],
          note="Windows run; the Linux CI run gives other values in the second decimal, patches 0 and 15 still lead")
+
+
+# ---------------------------------------------------------------- cv-17
+
+_CV17: dict = {}
+
+
+def _cv17_run() -> dict:
+    if not _CV17:
+        ns = example("computer-vision", "cv-17")
+        out = recorded_stdout("cv-17")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rng = ns["set_seed"](ns["SEED"])
+            _CV17["ocr"] = ns["run_ocr_pipeline_demo"](rng)
+            _CV17["vec"] = ns["verify_l2_cosine_and_resnet_extractor"]()
+            _CV17["ret"] = ns["run_retrieval_benchmark"](rng)
+        for line in buf.getvalue().splitlines():
+            if line.strip():
+                assert line in out, line
+        _CV17["classes"] = ns["RETRIEVAL_CLASSES"]
+    return _CV17
+
+
+@figure(G)
+def cv17_ocr_fig() -> None:
+    """The unevenly lit plate, the fixed threshold at 130 and the adaptive threshold with the boxes read."""
+    from matplotlib.patches import Rectangle
+
+    from . import BLUE, INK
+
+    r = _cv17_run()["ocr"]
+    fig, axes = new(3.6, 3.9, nrows=3, ncols=1)
+    _thumb(axes[0], _rgb(r["plate_bgr"]))
+    axes[0].set_title("ảnh: trái sáng, phải tối", fontsize=8.5, fontweight="normal", color=INK)
+    _thumb(axes[1], np.stack([255 - r["global_bin"]] * 3, axis=-1))
+    axes[1].set_title("ngưỡng cố định 130: mép phải tối thành chữ", fontsize=8.5, fontweight="normal", color=INK)
+    _thumb(axes[2], np.stack([255 - r["clean_bin"]] * 3, axis=-1))
+    for (x, y, w, h), ch in zip(r["bboxes"], r["recognized"]):
+        axes[2].add_patch(Rectangle((x - 0.5, y - 0.5), w, h, fill=False, ec=BLUE, lw=1.3))
+        axes[2].text(x + w / 2, y - 2, ch, ha="center", va="bottom", fontsize=8, color=BLUE, fontweight="bold")
+    axes[2].set_ylim(71.5, -0.5)
+    axes[2].set_title("ngưỡng thích nghi + đóng nét: 5 hộp, đọc AF429", fontsize=8.5, fontweight="normal", color=INK)
+    fig.tight_layout(h_pad=0.7)
+    save(fig, G, "cv-ocr-threshold", boxes=[list(b) for b in r["bboxes"]], recognized=r["recognized"])
+
+
+@figure(G)
+def cv17_vectors_fig() -> None:
+    """q = (3, 4), a = (6, 8), b = (4, 3): Euclid picks b, cosine picks a."""
+    from matplotlib.patches import Arc
+
+    from . import BLUE, INK, MUTED, ORANGE
+
+    v = _cv17_run()["vec"]
+    q, a, b = v["q"], v["a"], v["b"]
+    fig, ax = new(3.2, 3.0)
+    ax.add_patch(Arc((0, 0), 2, 2, theta1=0, theta2=90, color=MUTED, lw=0.9, ls=(0, (3, 2))))
+    for vec, name, color, ls in [(a, "a = (6, 8)", BLUE, "-"), (q, "q = (3, 4)", INK, "-"), (b, "b = (4, 3)", ORANGE, "-")]:
+        ax.annotate("", xy=vec, xytext=(0, 0), arrowprops=dict(arrowstyle="-|>", color=color, lw=1.6, ls=ls))
+    ax.text(a[0] + 0.15, a[1], "a = (6, 8)", fontsize=8, color=BLUE, va="center")
+    ax.text(q[0] - 0.25, q[1] + 0.2, "q = (3, 4)", fontsize=8, color=INK, ha="right", va="bottom")
+    ax.text(b[0] + 0.2, b[1] - 0.2, "b = (4, 3)", fontsize=8, color=ORANGE, va="top")
+    ax.plot([q[0], b[0]], [q[1], b[1]], color=ORANGE, lw=1.0, ls=(0, (2, 2)))
+    ax.text((q[0] + b[0]) / 2 + 0.15, (q[1] + b[1]) / 2 + 0.15, "1,41", fontsize=7.5, color=ORANGE)
+    ax.text(1.05, 0.15, "vòng độ dài 1", fontsize=7, color=MUTED)
+    ax.set_xlim(0, 8.6)
+    ax.set_ylim(0, 8.8)
+    ax.set_aspect("equal")
+    ax.set_xticks([0, 2, 4, 6, 8], ["0", "2", "4", "6", "8"], fontsize=7.5)
+    ax.set_yticks([0, 2, 4, 6, 8], ["0", "2", "4", "6", "8"], fontsize=7.5)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.set_title("Euclid: b gần q hơn (1,41 so với 5)\ncosine: a cùng hướng q (1 so với 0,96)", fontsize=8.5,
+                 fontweight="normal", color=INK)
+    fig.tight_layout()
+    save(fig, G, "cv-embed-vectors", q=q.tolist(), a=a.tolist(), b=b.tolist())
+
+
+@figure(G)
+def cv17_retrieval_fig() -> None:
+    """The first query whose five nearest raw-pixel neighbours include another class, against the embedding search."""
+    from matplotlib.patches import Rectangle
+
+    from . import BLUE, INK, ORANGE
+
+    d = _cv17_run()
+    r, classes = d["ret"], d["classes"]
+    y_g, y_q = r["y_gal"], r["y_qry"]
+    qi = next(i for i in range(len(y_q)) if (y_g[r["raw_idx"][i, :5]] != y_q[i]).any())
+    rows = [("pixel + Euclid", r["raw_idx"][qi, :5]), ("embedding + cosine", r["cos_idx"][qi, :5])]
+    fig, axes = new(4.3, 2.3, nrows=2, ncols=6)
+    for row, (name, idx) in enumerate(rows):
+        _thumb(axes[row, 0], _rgb(r["qry_bgr"][qi]))
+        axes[row, 0].set_title(f"ảnh hỏi, rồi 5 ảnh gần nhất theo {name}", fontsize=8, fontweight="normal",
+                               loc="left", color=INK)
+        for k, gi in enumerate(idx, start=1):
+            ax = axes[row, k]
+            _thumb(ax, _rgb(r["gal_bgr"][gi]))
+            ok = int(y_g[gi]) == int(y_q[qi])
+            ax.add_patch(Rectangle((-0.5, -0.5), 32, 32, fill=False, ec=BLUE if ok else ORANGE, lw=2.2,
+                                   ls="-" if ok else (0, (2, 1.5))))
+    fig.tight_layout(h_pad=0.6, w_pad=0.3)
+    save(fig, G, "cv-embed-retrieval", query=int(qi), query_class=classes[int(y_q[qi])],
+         raw_top5=[classes[int(y_g[i])] for i in r["raw_idx"][qi, :5]],
+         emb_top5=[classes[int(y_g[i])] for i in r["cos_idx"][qi, :5]])

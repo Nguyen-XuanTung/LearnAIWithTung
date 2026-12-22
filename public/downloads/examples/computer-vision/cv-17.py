@@ -2,11 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import time
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import cv2
 import numpy as np
 from sklearn.neighbors import NearestNeighbors
@@ -28,7 +23,7 @@ def set_seed(seed: int = SEED) -> np.random.Generator:
     return rng
 
 
-# === SNIPPET: ocr_preprocess_and_contours | Tiền xử lý OpenCV, tách vùng chữ (Contours) và nhận diện ký tự ===
+# === SNIPPET: ocr_preprocess_and_contours | OCR hai bước: ngưỡng thích nghi, contour, rồi CNN đọc từng ký tự ===
 def _draw_segment_char(canvas: np.ndarray, ch: str, x0: int, y0: int, w: int, h: int, color: int, thickness: int = 3) -> None:
     """Vẽ ký tự nét 7 đoạn đơn giản lên ảnh xám để minh họa OCR xác định trên CPU."""
     x1, x2 = x0, x0 + w - 1
@@ -94,9 +89,9 @@ class TinyCharCNN(nn.Module):
         return self.net(x)
 
 
-def run_ocr_pipeline_demo(rng: np.random.Generator) -> None:
+def run_ocr_pipeline_demo(rng: np.random.Generator) -> dict[str, object]:
     """Chạy pipeline OCR hai bước (Detect bằng OpenCV AdaptiveThresh + Contours -> Recognize bằng TinyCharCNN)."""
-    print("=== 1. Pipeline OCR hai bước: OpenCV Detect/Crop -> TinyCharCNN Recognize ===")
+    print("=== 1. OCR: tách chữ rồi đọc ===")
     # 1. Sinh dữ liệu huấn luyện ký tự đơn 24x24 và huấn luyện TinyCharCNN (<0.4s CPU)
     xs, ys = [], []
     for cls_idx, ch in enumerate(OCR_CHARS):
@@ -158,6 +153,7 @@ def run_ocr_pipeline_demo(rng: np.random.Generator) -> None:
         x, y, bw, bh = cv2.boundingRect(cnt)
         if bh >= 20 and bw >= 3 and bw <= 40:
             bboxes.append((x, y, bw, bh))
+    raw_order_x = [b[0] for b in bboxes]
     bboxes.sort(key=lambda b: b[0])
 
     # Cắt từng ROI ký tự và nhận diện bằng TinyCharCNN
@@ -171,16 +167,38 @@ def run_ocr_pipeline_demo(rng: np.random.Generator) -> None:
     recognized = "".join(OCR_CHARS[int(i)] for i in pred_ids)
     mean_conf = float(confs.mean().item())
     valid_global = sum(1 for c in contours_glob if cv2.boundingRect(c)[3] >= 20)
-    print(f"Ảnh biển số BGR shape={plate_bgr.shape}, nhãn thật='{target_text}'")
-    print(f"Global Threshold (T=130) tách được {valid_global} vùng >=20px (dễ mất/nối nét khi tối dần)")
-    print(f"Adaptive Threshold + MorphClose tách được {len(bboxes)} ROI ký tự: {bboxes}")
-    print(f"Chuỗi OCR nhận diện='{recognized}' | Confidence TB={mean_conf:.4f} | Khớp chính xác={recognized == target_text}")
+
+    # Ngưỡng cục bộ của ADAPTIVE_THRESH_GAUSSIAN_C: trung bình Gaussian 25x25 quanh pixel, trừ C = 10
+    local_mean = cv2.GaussianBlur(blur, (25, 25), 0, borderType=cv2.BORDER_REPLICATE | cv2.BORDER_ISOLATED)
+    print(f"Ảnh biển số {plate_bgr.shape}, chữ thật {target_text}")
+    for name, (yy, xx) in [("Nền trái", (5, 5)), ("Nền phải", (5, 215))]:
+        g_val = int(blur[yy, xx])
+        t_loc = int(local_mean[yy, xx]) - 10
+        g_lab = "chữ" if global_bin[yy, xx] else "nền"
+        a_lab = "chữ" if adapt_bin[yy, xx] else "nền"
+        print(f"{name} ({yy}, {xx}): xám {g_val}")
+        print(f"  ngưỡng 130 -> {g_lab}; cục bộ {t_loc} -> {a_lab}")
+    print(f"Ngưỡng 130: {valid_global} vùng cao >= 20 px")
+    print(f"Ngưỡng thích nghi + đóng nét: {len(bboxes)} vùng")
+    print(f"x theo findContours: {raw_order_x}")
+    print(f"x sau khi sắp: {[b[0] for b in bboxes]}")
+    print(f"Đọc được {recognized}, đúng: {recognized == target_text}")
+    print(f"Độ tự tin: {[round(float(c), 2) for c in confs]}")
+    print(f"Độ tự tin trung bình: {mean_conf:.4f}")
+    return {
+        "plate_bgr": plate_bgr,
+        "global_bin": global_bin,
+        "clean_bin": clean_bin,
+        "bboxes": bboxes,
+        "recognized": recognized,
+        "confs": [float(c) for c in confs],
+    }
 
 
-# === SNIPPET: l2_embedding_and_resnet_check | Chuẩn hóa L2, Cosine Similarity và trích xuất embedding với ResNet-18 ===
-def verify_l2_cosine_and_resnet_extractor() -> None:
+# === SNIPPET: l2_embedding_and_resnet_check | Euclid và cosine trên vector 2 chiều, ResNet-18 bỏ fc làm bộ trích embedding ===
+def verify_l2_cosine_and_resnet_extractor() -> dict[str, np.ndarray]:
     """Kiểm chứng bằng tay L2-norm + Cosine Similarity và kiểm tra trích xuất 512-d từ ResNet-18 offline."""
-    print("\n=== 2. Chuẩn hóa L2, Cosine Similarity và trích xuất Embedding từ ResNet-18 (weights=None) ===")
+    print("\n=== 2. Euclid và cosine ===")
     q = np.array([3.0, 4.0], dtype=np.float64)
     doc_same_dir = np.array([6.0, 8.0], dtype=np.float64)  # Cùng nội dung nhưng biên độ gấp 2x (ví dụ ảnh sáng hơn)
     doc_rotated = np.array([4.0, 3.0], dtype=np.float64)   # Lệch góc so với query
@@ -197,9 +215,10 @@ def verify_l2_cosine_and_resnet_extractor() -> None:
     l2_sq_unit = float(np.sum((q_hat - b_hat) ** 2))
     identity_rhs = 2.0 * (1.0 - cos_rot)
 
-    print(f"Chưa chuẩn hóa L2: ||q - doc_same_2x||={l2_same:.4f} > ||q - doc_rot||={l2_rot:.4f} (chọn nhầm ảnh lệch góc!)")
-    print(f"Sau chuẩn hóa L2:  cos(q, doc_same_2x)={cos_same:.4f} > cos(q, doc_rot)={cos_rot:.4f}")
-    print(f"Kiểm chứng đồng nhất thức ||q_hat - b_hat||^2={l2_sq_unit:.6f} == 2*(1 - cos)={identity_rhs:.6f}")
+    print(f"||q - a|| = {l2_same:.4f}, ||q - b|| = {l2_rot:.4f}")
+    print(f"cos(q, a) = {cos_same:.4f}, cos(q, b) = {cos_rot:.4f}")
+    print(f"||q^ - b^||^2 = {l2_sq_unit:.4f}")
+    print(f"bằng 2(1 - cos): {abs(l2_sq_unit - identity_rhs) < 1e-12}")
 
     # Kiểm chứng extractor Torchvision ResNet-18 offline (bỏ tầng phân loại fc cuối -> vector 512 chiều)
     # Thực tế sản phẩm: dùng tv_models.resnet18(weights=tv_models.ResNet18_Weights.DEFAULT) hoặc CLIP encoder
@@ -220,13 +239,12 @@ def verify_l2_cosine_and_resnet_extractor() -> None:
         raw_emb = extractor(batch_t)
         norm_emb = F.normalize(raw_emb, p=2, dim=1)
     norms = torch.linalg.vector_norm(norm_emb, dim=1)
-    print(
-        f"ResNet-18 feature extractor (weights=None): input={tuple(batch_t.shape)} -> "
-        f"emb={tuple(norm_emb.shape)}, L2 norms={[round(float(n), 4) for n in norms]}"
-    )
+    print(f"ResNet-18 bỏ fc: {tuple(batch_t.shape)} -> {tuple(raw_emb.shape)}")
+    print(f"Độ dài sau F.normalize: {[round(float(n), 4) for n in norms]}")
+    return {"q": q, "a": doc_same_dir, "b": doc_rotated}
 
 
-# === SNIPPET: knn_image_retrieval_eval | Tìm kiếm ảnh tương đồng bằng Cosine kNN (scikit-learn) và Precision@k ===
+# === SNIPPET: knn_image_retrieval_eval | Tìm ảnh giống bằng cosine kNN của scikit-learn và Precision@k ===
 def generate_retrieval_dataset(
     n_gallery_per_class: int = 18,
     n_query_per_class: int = 6,
@@ -309,9 +327,9 @@ def _precision_at_k(neighbor_indices: np.ndarray, y_gal: np.ndarray, y_qry: np.n
     return float(matches.mean())
 
 
-def run_retrieval_benchmark(rng: np.random.Generator) -> None:
+def run_retrieval_benchmark(rng: np.random.Generator) -> dict[str, object]:
     """So sánh truy vấn L2 pixel thô với Image Embeddings chuẩn hóa L2 dùng sklearn NearestNeighbors."""
-    print("\n=== 3. Tìm kiếm ảnh tương đồng bằng Cosine kNN (scikit-learn NearestNeighbors) ===")
+    print("\n=== 3. Tìm ảnh giống ===")
     (gal_bgr, y_gal), (qry_bgr, y_qry) = generate_retrieval_dataset()
     x_gal = torch.from_numpy(_bgr_to_nchw_rgb(gal_bgr, swap_bgr_to_rgb=True))
     x_qry = torch.from_numpy(_bgr_to_nchw_rgb(qry_bgr, swap_bgr_to_rgb=True))
@@ -363,22 +381,33 @@ def run_retrieval_benchmark(rng: np.random.Generator) -> None:
     p1_bgr = _precision_at_k(wrong_bgr_idx, y_gal, y_qry, k=1)
     p5_bgr = _precision_at_k(wrong_bgr_idx, y_gal, y_qry, k=5)
 
-    print(f"Gallery={gal_emb.shape}, Query={qry_emb.shape} | Khớp sklearn cosine với Q@G.T: {dot_match}")
-    print(f"Raw Pixels (Euclidean L2):       Precision@1={p1_raw:.4f} | Precision@5={p5_raw:.4f}")
-    print(f"L2-Norm Embeddings (Cosine kNN): Precision@1={p1_emb:.4f} | Precision@5={p5_emb:.4f}")
-    print(f"Bẫy Query QUÊN BGR->RGB:         Precision@1={p1_bgr:.4f} | Precision@5={p5_bgr:.4f}")
+    print(f"Kho {len(gal_emb)} ảnh, {len(qry_emb)} ảnh hỏi, embedding {gal_emb.shape[1]} chiều")
+    print(f"sklearn cosine khớp Q @ G.T: {dot_match}")
+    print(f"{'cách':<17}{'P@1':<8}P@5")
+    print(f"{'pixel + Euclid':<17}{p1_raw:<8.4f}{p5_raw:.4f}")
+    print(f"{'embedding + cos':<17}{p1_emb:<8.4f}{p5_emb:.4f}")
+    print(f"{'quên BGR':<17}{p1_bgr:<8.4f}{p5_bgr:.4f}")
     q0_sims = [round(float(s), 4) for s in (1.0 - cos_dists[0, :3])]
-    q0_cls = [RETRIEVAL_CLASSES[int(y_gal[i])] for i in cos_idx[0, :3]]
-    print(f"Ví dụ Query 0 (nhãn='{RETRIEVAL_CLASSES[int(y_qry[0])]}'): Top-3={q0_cls}, cosine_sim={q0_sims}")
+    q0_same = all(int(y_gal[i]) == int(y_qry[0]) for i in cos_idx[0, :3])
+    print(f"Ảnh hỏi 0 ({RETRIEVAL_CLASSES[int(y_qry[0])]}): top-3 cùng lớp {q0_same}")
+    print(f"cosine top-3: {q0_sims}")
+    return {
+        "gal_bgr": gal_bgr,
+        "qry_bgr": qry_bgr,
+        "y_gal": y_gal,
+        "y_qry": y_qry,
+        "raw_idx": raw_idx,
+        "cos_idx": cos_idx,
+        "cos_sims": 1.0 - cos_dists,
+    }
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
-    t0 = time.perf_counter()
     rng = set_seed(SEED)
     run_ocr_pipeline_demo(rng)
     verify_l2_cosine_and_resnet_extractor()
     run_retrieval_benchmark(rng)
-    print(f"\nTổng thời gian chạy CPU: {time.perf_counter() - t0:.2f}s")
 
 
 if __name__ == "__main__":
