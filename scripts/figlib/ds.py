@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import BLUE, GRID, INK, MUTED, ORANGE, example, figure, new, save, vn
+from . import BLUE, BLUE_TINT, GRID, INK, MUTED, ORANGE, example, figure, new, save, vn
 from .ml import recorded_stdout
 
 G = "ds"
@@ -433,3 +433,169 @@ def fe_perm_fig() -> None:
     ax.tick_params(axis="x", labelsize=11)
     save(fig, G, "fe-perm", table={f: [float(m), float(s)] for f, m, s in zip(tbl["feature"], tbl["pi_mean"], tbl["pi_std"])},
          val_rmse=d["sel"]["val_rmse_rf_all"], ridge_cv={"base": d["sel"]["ridge_cv_rmse_base"], "fe": d["sel"]["ridge_cv_rmse_fe"]})
+
+
+# ---------------------------------------------------------------- ds-04 reading a test
+
+_DS04: dict = {}
+_DISTRICT_VN = {"Quan 1": "Quận 1", "Quan 3": "Quận 3", "Quan 7": "Quận 7", "Binh Thanh": "Bình Thạnh",
+                "Thu Duc": "Thủ Đức", "Go Vap": "Gò Vấp"}
+
+
+def _ds04() -> dict:
+    if _DS04:
+        return _DS04
+    ns = example("data-science", "ds-04")
+    out = recorded_stdout("data-science", "ds-04")
+    house = ns["load_csv"](ns["HOUSING_PATH"], ns["HOUSING_URL"])
+    churn = ns["load_csv"](ns["CHURN_PATH"], ns["CHURN_URL"])
+    hyp = ns["run_group_hypothesis_tests"](house, churn)
+    assert (f"Giá nhà Quan 1 ({hyp['q1_mean']} tỷ) vs Thu Duc ({hyp['td_mean']} tỷ): "
+            f"t = {hyp['t_stat']}, p-value = {hyp['t_pvalue']:.2e}") in out
+    assert f"Chi-square = {hyp['chi2_stat']} (dof={hyp['chi2_dof']}), p-value = {hyp['chi2_pvalue']:.2e}, Cramer's V = {hyp['cramers_v']}" in out
+    audit = ns["audit_dataframe_quality"](house, target_col="price_billion", positive_cols=["area_m2", "price_billion"])
+    assert f"KS test phân phối area_m2: Split sạch p = {audit['ks_clean_p']} vs Dữ liệu trượt +25% p = {audit['ks_shifted_p']:.2e}" in out
+    _DS04.update(ns=ns, out=out, house=house, churn=churn, hyp=hyp, audit=audit)
+    return _DS04
+
+
+def _prices(house, district: str) -> np.ndarray:
+    return house.loc[house["district"] == district, "price_billion"].to_numpy()
+
+
+def _welch_p_draws(a: np.ndarray, b: np.ndarray, n: int, draws: int, rng) -> np.ndarray:
+    """Welch t-test p-values for `draws` random subsets of n rows from each group, without replacement."""
+    from scipy import stats
+    ia = rng.random((draws, len(a))).argsort(axis=1)[:, :n]
+    ib = rng.random((draws, len(b))).argsort(axis=1)[:, :n]
+    xa, xb = a[ia], b[ib]
+    va, vb = xa.var(axis=1, ddof=1) / n, xb.var(axis=1, ddof=1) / n
+    t = (xa.mean(axis=1) - xb.mean(axis=1)) / np.sqrt(va + vb)
+    df = (va + vb) ** 2 / (va ** 2 / (n - 1) + vb ** 2 / (n - 1))
+    p = 2.0 * stats.t.sf(np.abs(t), df)
+    ref = stats.ttest_ind(xa[0], xb[0], equal_var=False).pvalue
+    assert abs(p[0] - ref) < 1e-12
+    return p
+
+
+@figure(G)
+def st_power_fig() -> None:
+    """Share of random draws whose Welch test gives p < 0.05, by houses per district, for a big and a smaller gap."""
+    d = _ds04()
+    house = d["house"]
+    rng = np.random.default_rng(42)
+    ns_ = list(range(3, 21))
+    pairs = [("Quan 1", "Thu Duc", BLUE, "o"), ("Binh Thanh", "Quan 7", ORANGE, "s")]
+    shares = {}
+    fig, ax = new(3.8, 2.9)
+    for a, b, col, mk in pairs:
+        pa, pb = _prices(house, a), _prices(house, b)
+        sh = [float(np.mean(_welch_p_draws(pa, pb, n, 2000, rng) < 0.05)) for n in ns_]
+        gap = float(pa.mean() - pb.mean())
+        shares[f"{a} - {b}"] = {"gap": round(gap, 3), "share": dict(zip(ns_, [round(s, 3) for s in sh]))}
+        ax.plot(ns_, sh, color=col, marker=mk, ms=4, lw=1.4,
+                label=f"{_DISTRICT_VN[a]} và {_DISTRICT_VN[b]}, chênh {vn(round(gap, 2))} tỷ")
+    ax.axhline(1, color=GRID, lw=0.8)
+    ax.set_ylim(0, 1.05)
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1], ["0%", "25%", "50%", "75%", "100%"])
+    ax.set_xticks([3, 5, 10, 15, 20])
+    ax.set_xlabel("số căn rút mỗi quận", fontsize=11)
+    ax.set_ylabel("số lần p < 0,05", fontsize=11)
+    ax.tick_params(labelsize=10.5)
+    ax.legend(fontsize=9.5, loc="upper center", bbox_to_anchor=(0.45, -0.3), frameon=False, ncol=1)
+    save(fig, G, "st-power", draws=2000, seed=42, shares=shares)
+
+
+@figure(G)
+def st_perm_fig() -> None:
+    """Differences of mean price after shuffling the district labels of Quận 1 and Thủ Đức 10,000 times."""
+    d = _ds04()
+    house = d["house"]
+    q, t = _prices(house, "Quan 1"), _prices(house, "Thu Duc")
+    obs = float(q.mean() - t.mean())
+    assert round(float(q.mean()), 3) == d["hyp"]["q1_mean"] and round(float(t.mean()), 3) == d["hyp"]["td_mean"]
+    allp = np.r_[q, t]
+    rng = np.random.default_rng(42)
+    diffs = np.empty(10000)
+    for i in range(10000):
+        p = rng.permutation(allp)
+        diffs[i] = p[: len(q)].mean() - p[len(q):].mean()
+    fig, ax = new(3.8, 2.6)
+    ax.hist(diffs, bins=40, color=BLUE_TINT, edgecolor=BLUE, lw=0.6)
+    ax.axvline(obs, color=ORANGE, lw=2)
+    ax.text(obs - 0.12, ax.get_ylim()[1] * 0.9, f"thật: {vn(round(obs, 2))}", ha="right", fontsize=10.5, color=ORANGE)
+    ax.set_xlabel("chênh lệch khi xáo nhãn (tỷ)", fontsize=10.5)
+    ax.set_yticks([])
+    ax.spines["left"].set_visible(False)
+    ax.tick_params(labelsize=10.5)
+    save(fig, G, "st-perm", shuffles=10000, seed=42, observed=round(obs, 3), perm_sd=round(float(diffs.std()), 3),
+         max_abs=round(float(np.abs(diffs).max()), 3), at_least_observed=int((np.abs(diffs) >= obs).sum()),
+         n=[int(len(q)), int(len(t))], sd=[round(float(q.std(ddof=1)), 3), round(float(t.std(ddof=1)), 3)])
+
+
+@figure(G)
+def st_ci_fig() -> None:
+    """Gap in mean price between district pairs with the Welch 95% confidence interval."""
+    from scipy import stats
+    d = _ds04()
+    house = d["house"]
+    pairs = [("Quan 1", "Thu Duc"), ("Binh Thanh", "Quan 7"), ("Quan 3", "Binh Thanh"), ("Thu Duc", "Go Vap")]
+    rows = []
+    for a, b in pairs:
+        r = stats.ttest_ind(_prices(house, a), _prices(house, b), equal_var=False)
+        ci = r.confidence_interval(0.95)
+        gap = float(_prices(house, a).mean() - _prices(house, b).mean())
+        rows.append((a, b, gap, float(ci.low), float(ci.high), float(r.pvalue), float(r.statistic)))
+    assert round(rows[0][6], 4) == d["hyp"]["t_stat"]
+    fig, ax = new(3.6, 3.2)
+    y = np.arange(len(rows))[::-1] * 1.0
+    for yi, (a, b, g, lo, hi, p, _) in zip(y, rows):
+        col = ORANGE if lo <= 0 <= hi else BLUE
+        ax.plot([lo, hi], [yi, yi], color=col, lw=2.6, solid_capstyle="butt")
+        ax.plot(g, yi, "o" if col == BLUE else "s", color=col, ms=7)
+        ax.text(0.12, yi + 0.3, f"{_DISTRICT_VN[a]} − {_DISTRICT_VN[b]}", fontsize=11, va="bottom")
+    ax.set_yticks([])
+    ax.spines["left"].set_visible(False)
+    ax.set_xlim(-0.75, 5.4)
+    ax.set_ylim(-0.4, y.max() + 0.8)
+    ax.axvline(0, color=INK, lw=0.8)
+    ax.set_xticks([0, 1, 2, 3, 4, 5])
+    ax.set_xlabel("chênh giá trung bình (tỷ)", fontsize=11)
+    ax.tick_params(axis="x", labelsize=11)
+    save(fig, G, "st-ci", pairs={f"{a} - {b}": {"gap": round(g, 3), "ci95": [round(lo, 3), round(hi, 3)],
+                                                "p": float(f"{p:.3g}"), "t": round(t, 3)} for a, b, g, lo, hi, p, t in rows})
+
+
+@figure(G)
+def st_ks_fig() -> None:
+    """Empirical CDFs of floor area: training split against the test split, and against the test split scaled by 1.25."""
+    from scipy import stats
+    from sklearn.model_selection import train_test_split
+    d = _ds04()
+    a = d["house"]["area_m2"].dropna().to_numpy()
+    tr, te = train_test_split(a, test_size=0.20, random_state=42)
+    k1, k2 = stats.ks_2samp(tr, te), stats.ks_2samp(tr, te * 1.25)
+    assert round(float(k1.pvalue), 4) == d["audit"]["ks_clean_p"] and f"{k2.pvalue:.2e}" == f"{d['audit']['ks_shifted_p']:.2e}"
+    import matplotlib.pyplot as plt
+    fig, axes = plt.subplots(1, 2, figsize=(3.8, 3.0), sharey=True)
+    grid = np.linspace(0, 280, 1200)
+    ecdf = lambda v: np.searchsorted(np.sort(v), grid, side="right") / len(v)  # noqa: E731
+    for ax, other, k, title in ((axes[0], te, k1, "chia ngẫu nhiên"), (axes[1], te * 1.25, k2, "tập kiểm tra × 1,25")):
+        f1, f2 = ecdf(tr), ecdf(other)
+        i = int(np.argmax(np.abs(f1 - f2)))
+        ax.plot(grid, f1, color=BLUE, lw=1.5, label="tập học")
+        ax.plot(grid, f2, color=ORANGE, lw=1.5, ls="--", label="tập kiểm tra")
+        ax.plot([grid[i], grid[i]], [f1[i], f2[i]], color=INK, lw=1.6)
+        ax.set_title(f"{title}\nD = {vn(round(float(k.statistic), 2))}", fontsize=10.5)
+        ax.set_xlabel("diện tích (m²)", fontsize=10.5)
+        ax.set_xlim(0, 200)
+        ax.set_xticks([0, 100, 200])
+        ax.tick_params(labelsize=10)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0].set_yticks([0, 0.5, 1], ["0", "0,5", "1"])
+    h, lab = axes[0].get_legend_handles_labels()
+    fig.legend(h, lab, fontsize=10, loc="lower center", ncol=2, frameon=False)
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    save(fig, G, "st-ks", n=[int(len(tr)), int(len(te))], D={"clean": round(float(k1.statistic), 4), "shifted": round(float(k2.statistic), 4)},
+         p={"clean": round(float(k1.pvalue), 4), "shifted": float(f"{k2.pvalue:.3g}")})
+
