@@ -105,3 +105,69 @@ def nlp01_vocab_steps_fig() -> None:
     fig.tight_layout(pad=0.3)
     save(fig, G, "nlp-vocab-steps", source="examples/nlp/nlp-01.py vocab_after_steps(sample_reviews())",
          rows=[list(r) for r in rows])
+
+
+# ---------------------------------------------------------------- nlp-02
+
+
+def _table(ax, data, rows, cols, fmt, cmap, vmax) -> None:
+    ax.imshow(data, cmap=cmap, vmin=0, vmax=vmax, aspect="auto")
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            v = data[i, j]
+            ax.text(j, i, fmt(v), ha="center", va="center", fontsize=11,
+                    color="white" if v > 0.62 * vmax else INK)
+    ax.set_xticks(range(len(cols)), cols, fontsize=10.5)
+    ax.xaxis.tick_top()
+    ax.set_yticks(range(len(rows)), rows, fontsize=10.5)
+    ax.tick_params(length=0)
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+
+
+@figure(G)
+def nlp02_toy_tables_fig() -> None:
+    """Count table and TF-IDF table of the three short reviews."""
+    ns = example("nlp", "nlp-02")
+    t = run_checked("nlp-02", "toy_tables")
+    assert t["match"]
+    docs = ns["TOY_DOCS"]
+    from . import vn
+
+    fig, (a1, a2) = new(4.6, 3.9, nrows=2)
+    _table(a1, t["bow"], docs, t["vocab"], lambda v: str(int(v)), "Blues", 2.2)
+    a1.set_title("đếm từ", fontsize=11.5, loc="left", pad=24)
+    _table(a2, t["tfidf"], docs, t["vocab"], lambda v: "0" if v == 0 else vn(v, 2), "Blues", 1.25)
+    a2.set_title("TF-IDF, mỗi hàng dài 1", fontsize=11.5, loc="left", pad=24)
+    fig.tight_layout(h_pad=1.2)
+    save(fig, G, "nlp-bow-tfidf-toy", source="examples/nlp/nlp-02.py toy_tables()",
+         vocab=t["vocab"], idf=[round(float(v), 4) for v in t["idf"]])
+
+
+@figure(G)
+def nlp02_review_weights_fig() -> None:
+    """TF-IDF weight of each word in one real review, against the equal weight that counting gives."""
+    ns = example("nlp", "nlp-02")
+    texts = ns["load_unique_reviews"]()["text"].tolist()
+    rows = ns["review_weights"](texts, 0)
+    assert_recorded("nlp-02", *[f"{w:<7}{n:>7}{v:>8.3f}" for w, v, n in rows])
+    from . import vn
+
+    words = [w for w, _, _ in rows][::-1]
+    vals = [v for _, v, _ in rows][::-1]
+    flat = 1 / len(rows) ** 0.5
+    fig, ax = new(4.6, 3.9)
+    colors = [ORANGE if w == "va" else BLUE for w in words]
+    ax.barh(range(len(words)), vals, height=0.66, color=colors)
+    ax.axvline(flat, color=INK, lw=1.2, ls=(0, (4, 3)))
+    ax.text(flat + 0.004, len(words) - 0.35, f"chỉ đếm: {vn(flat, 3)}", fontsize=10, color=INK, va="bottom")
+    ax.set_yticks(range(len(words)), words, fontsize=10.5)
+    ax.tick_params(axis="y", length=0)
+    ax.set_xlim(0, 0.4)
+    ax.set_xticks([0, 0.1, 0.2, 0.3, 0.4])
+    ax.set_ylim(-0.6, len(words) + 0.5)
+    ax.set_xlabel("trọng số TF-IDF trong câu")
+    ax.spines["left"].set_visible(False)
+    fig.tight_layout(pad=0.3)
+    save(fig, G, "nlp-tfidf-review", source="examples/nlp/nlp-02.py review_weights(texts, 0), datasets/product_reviews_vi.csv",
+         rows=[[w, round(v, 4), n] for w, v, n in rows])

@@ -19,7 +19,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Xử lý ảnh | 52 | 0 | 52 | 0 |
 | Deep Learning | 20 | 20 | 0 | 0 |
 | Computer Vision | 17 | 17 | 0 | 0 |
-| NLP | 12 | 1 | 0 | 11 |
+| NLP | 12 | 2 | 0 | 10 |
 | GenAI & LLM | 6 | 0 | 0 | 6 |
 | LLM | 15 | 1 | 0 | 14 |
 | Ứng dụng LLM | 15 | 1 | 0 | 14 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 92 | 52 | 87 |
+| Tổng | 231 | 93 | 52 | 86 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -230,7 +230,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
 | nlp-01 | Tiền xử lý đưa văn bản về dạng thống nhất; không phải pipeline nào cũng bỏ stopword | lecture, 647 âm tiết đọc chính (4 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1451 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | nlp-unicode-forms, nlp-vocab-steps (scripts/figlib/nlp.py, nhóm mới, gọi hàm của ví dụ và đối chiếu dòng in) | Hình: cùng một chữ thành 5 ô hay 7 ô; số từ khác nhau giảm qua từng bước | Đã sửa. Trước: classic khoảng 2.000 từ với sơ đồ SVG, bảng thư viện sáu cột, quy trình, prompt AI; bài nói chữ hòa dài 5 và 7 code point trong khi ví dụ in số của chữ tiếng (hòa chỉ dài 3 và 4); ví dụ vẽ một biểu đồ rồi đóng mà không dùng. Đã làm: mở bằng hình các ô code point của chữ tiếng ở NFC (5) và NFD (7); hình số từ khác nhau trên 12 câu tự viết sau từng bước, 86 xuống 56; một câu qua từng bước; khớp dài nhất tính tay trên câu nhân viên tư vấn nhiệt tình, thiếu tư vấn trong từ điển nên bị tách; bẫy stopword và phép đo mới: khong có trong 5/28 câu của tập đánh giá, 2 câu là câu khen (khong day, khong dau); từ điển học trên 20 câu, 12/78 token của 8 câu còn lại thành UNK; tự kiểm tra 3 câu (hoà và hòa vẫn khác sau NFC, Việt NFD dài 6, dung gộp dùng và đúng); Đào sâu: thứ tự dấu trong NFD và câu học sinh học sinh học làm khớp dài nhất sai | 12 câu tự viết và tập product_reviews_vi.csv nhỏ (28 câu khác nhau, viết không dấu, chưa có ghi chú nguồn), nên các con số chỉ minh họa. Bài không chạy underthesea hay VnCoreNLP; ý PhoBERT cần văn bản đã tách từ lấy từ bài báo PhoBERT. Bài tập lập trình cũ giữ nguyên. Chờ CI đối chiếu Linux |
-| nlp-02 | Bag of words đếm từ; TF-IDF giảm trọng số từ có ở mọi văn bản | classic, 1383 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bảng đếm từ của hai câu; bảng TF-IDF tính tay |  | Chưa sửa |  |
+| nlp-02 | Bag of words đếm từ; TF-IDF giảm trọng số từ có ở mọi văn bản | lecture, 511 âm tiết đọc chính (3 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1389 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | nlp-bow-tfidf-toy, nlp-tfidf-review (scripts/figlib/nlp.py, gọi hàm của ví dụ và đối chiếu dòng in) | Hình: và nhẹ dần khi đổi từ đếm sang TF-IDF; từ hiếm nổi lên trong một đánh giá thật | Đã sửa. Trước: classic khoảng 1.900 từ với sơ đồ SVG, bảng thư viện, quy trình, prompt AI; bài kể phép thử câu học máy rất tốt không hề tệ trong khi ví dụ chạy câu san pham tot khong te; TF-IDF học trên 235 dòng còn trùng lặp và bảng n-gram có TF-IDF trung bình cao nhất (va đứng đầu) không giải thích gì; quiz q4 dẫn số của bản cũ. Đã làm: mở bằng hình bảng đếm và bảng TF-IDF của ba câu ngắn; idf và chuẩn hóa tính tay (nhanh 0,720, tốt 0,548, và 0,425); công thức của scikit-learn; hình trọng số từng từ của một đánh giá thật so với vạch chỉ đếm 0,289 (từ hiếm 0,334, va 0,188); TF-IDF đo độ hiếm không đo ý nghĩa: cham thấp hơn meo, khong chỉ 0,195; bigram tính tay, cosine 6/11,92 = 0,503; bỏ trùng rồi học trên 20 câu, áp lên 8 câu; tự kiểm tra 3 câu (thêm câu thứ tư làm idf của và tăng lên 1,223; hoi nặng nhất vì hỏi và hồi mất dấu); Đào sâu: các biến thể idf, bộ nhớ CSR 463 ô khác 0 cho 5640 byte; quiz nlp02-q4 sửa chữ theo số mới, giữ ID và đáp án | Tập đánh giá nhỏ, viết không dấu, chưa có ghi chú nguồn; các con số chỉ minh họa. Playground tfidf-explorer cũ dùng tf = đếm chia độ dài và không chuẩn hóa L2, khác công thức của bài, nên không nhúng vào bài giảng. Chờ CI đối chiếu Linux |
 | nlp-03 | Phân loại văn bản: đặc trưng TF-IDF hay mô hình pretrained | classic, 1502 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Từ có trọng số lớn nhất của mỗi lớp; điểm hai cách trên cùng tập |  | Chưa sửa |  |
 | nlp-05 | Embedding đặt câu cùng nghĩa gần nhau; đo bằng cosine | classic, 1253 âm tiết đọc chính (6 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ma trận cosine giữa vài câu; chiếu 2D có ghi rõ là chiếu |  | Chưa sửa |  |
 | nlp-06 | NER gán nhãn thực thể cho từng token | classic, 1419 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Câu có tô màu thực thể; nhãn BIO từng token |  | Chưa sửa |  |
