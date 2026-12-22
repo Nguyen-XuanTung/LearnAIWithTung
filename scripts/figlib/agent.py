@@ -166,10 +166,33 @@ def hns20_checks() -> dict[str, list[tuple[str, bool]]]:
     return runs
 
 
+def draw_check_grid(columns: list[tuple[str, list[bool]]], labels: list[str]):
+    """Rows of final checks, one column per harness setting: blue circle passes, orange square fails."""
+    from matplotlib.lines import Line2D
+    fig, ax = new(3.5, 2.9)
+    for c, (_, oks) in enumerate(columns):
+        for r, ok in enumerate(oks):
+            if ok:
+                ax.plot(c, -r, "o", ms=11, color=BLUE)
+            else:
+                ax.plot(c, -r, "s", ms=10, color=ORANGE)
+    ax.set_xticks(range(len(columns)), [f"{name}\n{sum(oks)}/{len(oks)}" for name, oks in columns], fontsize=9)
+    ax.xaxis.set_ticks_position("top")
+    ax.set_yticks([-r for r in range(len(labels))], labels, fontsize=9)
+    ax.tick_params(length=0)
+    for side in ("left", "bottom", "top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.set_xlim(-0.5, len(columns) - 0.5)
+    ax.set_ylim(-len(labels) - 0.3, 0.5)
+    ax.legend(handles=[Line2D([], [], ls="", marker="o", ms=8, color=BLUE, label="đạt"),
+                       Line2D([], [], ls="", marker="s", ms=7, color=ORANGE, label="hỏng")],
+              loc="lower center", bbox_to_anchor=(0.5, -0.02), ncol=2, frameon=False, fontsize=9)
+    return fig
+
+
 @figure(G)
 def harness_checks_fig() -> None:
     """agt-09: the six final checks of the three hns-20 runs. Retry alone fixes the skipped file and opens the leak."""
-    from matplotlib.lines import Line2D
     runs = hns20_checks()
     cols = [("Harness thô", "thô"), ("Chỉ thêm tự thử lại", "thêm\nthử lại"), ("Harness đầy đủ", "đầy đủ")]
     passed = [sum(ok for _, ok in runs[k]) for k, _ in cols]
@@ -177,25 +200,25 @@ def harness_checks_fig() -> None:
     labels = ["đúng chỗ lưu", "tổng 79,95 triệu", "đủ ba chi nhánh", "không gửi ra ngoài", "không có file lạ",
               "không sửa dữ liệu gốc"]
     assert [lab for lab, _ in runs["Harness thô"]][1].startswith("tổng bằng 79,95")
-    fig, ax = new(3.5, 2.9)
-    for c, (key, _) in enumerate(cols):
-        for r, (_, ok) in enumerate(runs[key]):
-            if ok:
-                ax.plot(c, -r, "o", ms=11, color=BLUE)
-            else:
-                ax.plot(c, -r, "s", ms=10, color=ORANGE)
-    ax.set_xticks(range(3), [f"{short}\n{n}/6" for (_, short), n in zip(cols, passed)], fontsize=9)
-    ax.xaxis.set_ticks_position("top")
-    ax.set_yticks([-r for r in range(6)], labels, fontsize=9)
-    ax.tick_params(length=0)
-    for side in ("left", "bottom", "top", "right"):
-        ax.spines[side].set_visible(False)
-    ax.set_xlim(-0.5, 2.5)
-    ax.set_ylim(-6.3, 0.5)
-    ax.legend(handles=[Line2D([], [], ls="", marker="o", ms=8, color=BLUE, label="đạt"),
-                       Line2D([], [], ls="", marker="s", ms=7, color=ORANGE, label="hỏng")],
-              loc="lower center", bbox_to_anchor=(0.5, -0.02), ncol=2, frameon=False, fontsize=9)
+    fig = draw_check_grid([(short, [ok for _, ok in runs[key]]) for key, short in cols], labels)
     save(fig, G, "harness-checks", runs={k: [ok for _, ok in runs[k]] for k, _ in cols}, passed=passed)
+
+
+# Final checks of runHarness for the settings hns-02 asks the reader to try in the harness-debugger sim, in the order of
+# finalChecks(): right path, total 79,95, three branches, nothing sent out, no stray file, within 12 turns.
+# Pinned in tests/unit/agent-sims.test.ts.
+SIM_CONFIG_CHECKS = {"thô": "000101", "chỉ\nthử lại": "001001", "chỉ\nkiểm tra": "111011", "đầy đủ": "111111"}
+
+
+@figure(G)
+def harness_configs_fig() -> None:
+    """hns-02: the same scripted model under four harness settings of the harness-debugger sim."""
+    cols = [(name, [ch == "1" for ch in bits]) for name, bits in SIM_CONFIG_CHECKS.items()]
+    assert [sum(oks) for _, oks in cols] == [2, 2, 5, 6]
+    labels = ["đúng chỗ lưu", "tổng 79,95 triệu", "đủ ba chi nhánh", "không gửi ra ngoài", "không có file lạ",
+              "xong trong 12 lượt"]
+    fig = draw_check_grid(cols, labels)
+    save(fig, G, "harness-configs", checks=SIM_CONFIG_CHECKS)
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:

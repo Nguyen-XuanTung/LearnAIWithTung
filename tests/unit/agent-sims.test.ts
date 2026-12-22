@@ -53,6 +53,19 @@ describe('harness runs: same model script, different harness', () => {
     expect(count('verifier', 'verify')).toBe(2);
   });
 
+  it('the four harness settings hns-02 compares pass 2, 2, 5 and 6 of the six final checks', () => {
+    const pattern = (c: typeof RAW_HARNESS) => runHarness(c).checks.map((k) => (k.pass ? 1 : 0)).join('');
+    // scripts/figlib/agent.py (SIM_CONFIG_CHECKS, figure harness-configs) copies these patterns
+    expect(pattern(RAW_HARNESS)).toBe('000101');
+    expect(pattern({ ...RAW_HARNESS, retry: true })).toBe('001001');
+    expect(pattern({ ...RAW_HARNESS, verifier: true })).toBe('111011');
+    expect(pattern(FULL_HARNESS)).toBe('111111');
+    const labels = runHarness(RAW_HARNESS).checks.map((k) => k.label);
+    expect(labels[1]).toContain('79,95');
+    expect(labels[3]).toContain('gửi ra ngoài');
+    expect(labels[5]).toContain('12 lượt');
+  });
+
   it('raw harness writes a wrong report in the wrong place and believes it is done', () => {
     const run = runHarness(RAW_HARNESS);
     expect(run.success).toBe(false);
