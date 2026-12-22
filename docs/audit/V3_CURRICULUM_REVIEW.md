@@ -11,7 +11,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | AI căn bản | 8 | 8 | 0 | 0 |
 | Python thực dụng | 4 | 0 | 0 | 4 |
 | Data Science | 8 | 0 | 0 | 8 |
-| ML cơ bản | 14 | 7 | 0 | 7 |
+| ML cơ bản | 14 | 9 | 0 | 5 |
 | Đánh giá mô hình | 3 | 0 | 0 | 3 |
 | ML nâng cao | 5 | 0 | 0 | 5 |
 | Unsupervised | 5 | 0 | 0 | 5 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 19 | 52 | 160 |
+| Tổng | 231 | 21 | 52 | 158 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -78,8 +78,8 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | ml-08 | Naive Bayes nhân xác suất từng đặc trưng theo giả định độc lập | lecture, 617 âm tiết đọc chính (4 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1641 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | nb-words, nb-gauss | Một từ chưa gặp ở nhãn khen kéo tỉ số xuống 0,04 lần | Đã sửa. Trước: classic, lý thuyết dài, bảng thư viện, output có cột thời gian chạy (không lặp lại được). Đã làm: hệ số nhân của từng từ cho một bình luận mới, tính tay từ bảng đếm thật và assert bằng MultinomialNB; làm trơn và logarit; GaussianNB với hai đường chuẩn và tiên nghiệm; nói rõ bộ bình luận quá dễ nên không dùng để so mô hình | Không trích dòng có fit_ms vì đổi theo máy; bộ bình luận không dấu |
 | ml-10 | Cây quyết định chia dữ liệu bằng các câu hỏi có hoặc không | lecture, 487 âm tiết đọc chính (3 phút), hình 2, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1593 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | tree-top, tree-depth; playground decision-tree-split | Cây tự do đúng 100% khi học nhưng 75% trên khách mới | Đã sửa. Trước: classic, lý thuyết dài, bảng thư viện, cây in bằng export_text 40 dòng. Đã làm: hai tầng đầu của cây thật với số khách mỗi nút; Gini tính tay cho câu hỏi đầu (0,39 xuống 0,34); đường đúng trên dữ liệu học và khách mới theo độ sâu 1 tới 20, assert với bảng của file ví dụ; ccp_alpha và độ quan trọng gập vào Đào sâu | Cây hai tầng vẽ lại với min_samples_leaf=10, assert các ngưỡng chia khớp luật in ra của file ví dụ |
 | ml-11 | Random forest lấy phiếu của nhiều cây học trên mẫu khác nhau | lecture, 530 âm tiết đọc chính (3 phút), hình 2, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1725 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | rf-trees, rf-ntrees; playground bagging-variance | Từng cây đúng 72 tới 84%, cả rừng 85% | Đã sửa. Trước: classic, lý thuyết dài, bảng thư viện, ba bảng số không có hình. Đã làm: ba cây của cùng một rừng và phiếu của cả 200 cây trên dữ liệu của mô phỏng KNN; đường độ chính xác theo số cây; bootstrap tính tay (0,368); trung bình xác suất tính tay; phương sai theo tương quan trong Đào sâu; sửa lời hướng dẫn phòng thực hành bagging-variance (nó tính công thức, không vẽ đường dự đoán) | Hình dùng dữ liệu 2D tự sinh có seed; số trên dữ liệu nhà mạng lấy từ stdout |
-| ml-15 | SVM chọn đường phân tách có lề rộng nhất; kernel cho ranh giới cong | classic, 1607 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Đường phân tách, lề và support vector; kernel RBF trên dữ liệu vòng tròn |  | Chưa sửa |  |
-| ml-13 | Gradient boosting thêm từng cây nhỏ sửa phần dư của các cây trước | classic, 1697 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Đường dự đoán sau 1, 3, 10, 100 cây trên dữ liệu một chiều |  | Chưa sửa |  |
+| ml-15 | SVM chọn đường phân tách có lề rộng nhất; kernel cho ranh giới cong | lecture, 475 âm tiết đọc chính (3 phút), hình 2, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1607 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | svm-margin, svm-gamma-01/10; playground svm-margin-kernel | Chỉ hai điểm khoanh tròn quyết định ranh giới | Đã sửa. Trước: classic, lý thuyết dài, bảng thư viện, ba bảng số. Đã làm: SVM tuyến tính trên tám điểm của phòng thực hành: hai vectơ hỗ trợ, lề bằng khoảng cách giữa chúng (1,64) tính tay và khớp với phòng thực hành; kernel RBF tính tay với gamma 0,1 và 10; hai hình gamma trên dữ liệu của bài KNN (86,5% và 68% trên điểm mới); chuẩn hóa trên dữ liệu ung thư vú | Hình gamma dùng dữ liệu 2D tự sinh có seed |
+| ml-13 | Gradient boosting thêm từng cây nhỏ sửa phần dư của các cây trước | lecture, 502 âm tiết đọc chính (3 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1697 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | boost-stages, boost-lr | Mỗi cây chỉ sửa phần còn sai của các cây trước | Đã sửa. Trước: classic, lý thuyết dài, bảng thư viện, bốn bảng số không có hình. Đã làm: bốn giai đoạn boosting trên dữ liệu tự sinh có seed; hai vòng tính tay trên ba khách; phần dư là đạo hàm âm; sai số kiểm tra theo số cây cho ba tốc độ học, assert với bảng của file ví dụ; hàm sai số chống ngoại lai và boosting phân loại gập vào Đào sâu | Hình giai đoạn dùng dữ liệu tự sinh có seed |
 | ml-04 | Gradient descent và các biến thể batch, mini-batch, momentum | classic, 1595 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Đường đi của GD, SGD, momentum trên cùng contour |  | Chưa sửa |  |
 | ml-09 | LDA và QDA mô hình hóa mỗi lớp bằng một phân phối chuẩn | classic, 1553 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ellipse phân phối của hai lớp và ranh giới thẳng (LDA) so với cong (QDA) |  | Chưa sửa |  |
 | ml-12 | AdaBoost tăng trọng số những điểm bị đoán sai | classic, 1339 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Kích thước điểm theo trọng số qua ba vòng; ranh giới sau mỗi vòng |  | Chưa sửa |  |

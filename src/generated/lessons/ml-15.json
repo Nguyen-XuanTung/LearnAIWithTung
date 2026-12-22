@@ -27,71 +27,51 @@
     "matplotlib"
   ],
   "objectives": [
-    "Sử dụng LinearSVC và SVC(kernel='rbf') luôn đi kèm StandardScaler trong Pipeline.",
-    "Hiểu tác động của tham số C (biên mềm) và gamma (độ cong vùng ảnh hưởng).",
-    "Biết khi nào không nên dùng SVC RBF do chi phí O(n^2) khi dữ liệu lớn."
+    "Tính tay bề rộng lề và phía của một điểm mới với ranh giới SVM tuyến tính.",
+    "Giải thích vectơ hỗ trợ, lề mềm với tham số C, và kernel RBF với tham số gamma.",
+    "Biết vì sao SVM bắt buộc chuẩn hóa và chọn C, gamma bằng kiểm định chéo."
   ],
   "playground": "svm-margin-kernel",
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nTrên bộ dữ liệu chẩn đoán ung thư vú `load_breast_cancer` (`569` hồ sơ, `30` chỉ số tế bào liên tục) hoặc dữ liệu giữ chân thuê bao `telecom_churn.csv` (`800` khách hàng), ranh giới giữa hai lớp có thể là một mặt phẳng tuyến tính hoặc đường cong phi tuyến mượt đòi hỏi khoảng an toàn rộng nhất tránh phân nhầm các ca sát biên. **Support Vector Machine (SVM)** tìm ranh giới có **hành lang lề (margin) cực đại**, chỉ dựa vào một nhóm ít điểm khó nằm sát ranh giới gọi là **Support Vector**. Tuy nhiên trong thực hành, SVM cũng rất nhạy với **hai cái bẫy kinh điển**: quên `StandardScaler` làm sụp đổ khoảng cách trong nhân RBF, và đẩy `C` hoặc `gamma` quá cao khiến toàn bộ dữ liệu Train trở thành Support Vector (`sv_ratio = 1.0`).\n\n## Lý thuyết đủ dùng\n\n**Hard/Soft-Margin SVM** tìm siêu phẳng $f(x) = w^\\top x + b = 0$ sao cho bề rộng hành lang lề $\\frac{2}{\\lVert w \\rVert_2}$ đạt cực đại, đồng thời cho phép một số điểm vi phạm với độ trượt $\\xi_i \\ge 0$ (bị phạt bởi siêu tham số $C$):\n\n$$\n\\min_{w, b, \\xi} \\; \\frac{1}{2} \\lVert w \\rVert_2^2 + C \\sum_{i=1}^{n} \\xi_i \\qquad \\text{sao cho } y^{(i)}(w^\\top x^{(i)} + b) \\ge 1 - \\xi_i\n$$\n\nĐể tách các tập dữ liệu có ranh giới cong phi tuyến mà không cần tự sinh hàng nghìn cột đa thức, **`SVC(kernel=\"rbf\")`** thay thế tích vô hướng bằng **Kernel RBF (Gaussian)**:\n\n$$\nK(x, x') = \\exp\\big(-\\gamma \\lVert x - x' \\rVert_2^2\\big)\n$$\n\n![Sơ đồ hành lang lề cực đại và Kernel Trick của Support Vector Machine](/diagrams/ml-15.svg)\n\n**Quan sát hình:** Nửa trái vẽ hai đường biên song song $f(x) = -1$ và $f(x) = +1$ cách nhau hành lang lề rộng `2 / ||w||`; các điểm khoanh đỏ nằm sát biên là Support Vector quyết định siêu phẳng, còn điểm màu cam mang biến trượt $\\xi > 0$. Nửa phải minh họa Kernel Trick $\\phi(x)$ nâng dữ liệu vòng tròn đồng tâm lên không gian mới để cắt gọn bằng một siêu phẳng tuyến tính.\n\n**Hai siêu tham số quyết định hành vi của SVM:**\n- **`C` (Biên mềm):** `C` nhỏ ưu tiên lề rộng mượt (chấp nhận vài ca vi phạm để tránh overfit); `C` quá lớn ép mọi điểm Train phải đúng phía khiến lề thu hẹp và dễ overfitting.\n- **`gamma` (Độ cong vùng ảnh hưởng của Kernel RBF):** `gamma` nhỏ tạo vùng ảnh hưởng rộng, ranh giới mượt (`gamma=\"scale\"` là mặc định an toàn); `gamma` quá lớn thu hẹp bán kính ảnh hưởng quanh từng điểm Train như từng hòn đảo nhỏ, đẩy tỷ lệ Support Vector tiến tới `100%` và phá hỏng độ chính xác trên tập Test.\n\n**Lưu ý API thực chiến giữa `LinearSVC` và `SVC`:**\n- **Bắt buộc `StandardScaler()`:** Cả hai biến thể đều phụ thuộc trực tiếp vào chuẩn $\\lVert w \\rVert_2$ và khoảng cách bình phương $\\lVert x - x' \\rVert_2^2$.\n- **Không nhầm `.predict_proba()`:** `LinearSVC` chạy rất nhanh trên tập lớn nhiều chiều (tuyến tính $O(nd)$) nhưng **không có `.predict_proba()`**; hãy dùng `.decision_function(X_test)` để tính `roc_auc_score`. Ngược lại, `SVC(kernel=\"rbf\")` tốn $O(n^2)$ đến $O(n^3)$ và chỉ xuất `.predict_proba()` nếu bật `probability=True` (tốn thêm thời gian hiệu chỉnh nội bộ).\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** `SVC(kernel=\"rbf\")` cho dữ liệu số thực cỡ nhỏ và vừa (thường dưới `20,000` mẫu) có ranh giới phi tuyến trơn gọn; `LinearSVC` cho văn bản TF-IDF hoặc bảng nhiều chiều kích thước lớn.\n- **Không nên dùng:** Tập dữ liệu lớn hàng trăm nghìn dòng cho `SVC(kernel=\"rbf\")` vì chi phí $O(n^2)$ làm nghẽn bộ nhớ và thời gian, hoặc bảng có nhiều cột rời rạc và giá trị thiếu nặng (khi đó nên ưu tiên `RandomForest` / `GradientBoosting`).\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/svm.html)) | Chuẩn hóa `StandardScaler` trong `Pipeline`, huấn luyện `LinearSVC` / `SVC` và quét `C`, `gamma` | `LinearSVC`, `SVC`, `StandardScaler`, `ColumnTransformer`, `StratifiedKFold`, `decision_function` | `X` `(n, d)` đã scale -> nhãn `(n,)` và điểm lề `decision_function` | Quên `StandardScaler`; gọi `.predict_proba()` trên `LinearSVC`; đẩy `gamma` quá lớn làm `sv_ratio -> 1.0`; dùng `SVC(rbf)` trên hơn 50k mẫu | `LogisticRegression`, `SGDClassifier`, `HistGradientBoostingClassifier` |\n| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc `telecom_churn.csv`, tổng hợp bảng đo `cv_roc_auc` và `sv_ratio` | `pd.read_csv`, `DataFrame` | CSV/URL -> `DataFrame` | Quên mã hóa `OneHotEncoder` cho biến chữ trước `SVM` | `Polars` |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ đối chiếu `Test Accuracy` và `Support Vector Ratio` qua từng cặp `(C, gamma)` | `plt.subplots`, `ax.plot` | Bảng kết quả lưới `(C, gamma)` -> đồ thị | Quên `plt.close(fig)` | `seaborn` |\n\n## Workflow thực tế\n\nQuy trình áp dụng SVM thực dụng gồm 6 bước:\n\n1. **Tách `train_test_split(..., stratify=y)`:** Khóa tập Test trước khi scale dữ liệu.\n2. **Kiểm tra quy mô mẫu $n$ để chọn `LinearSVC` hay `SVC(kernel=\"rbf\")`:** Nếu bảng quá lớn (vài chục nghìn đến hàng trăm nghìn dòng), chọn `LinearSVC` hoặc `SGDClassifier`; nếu cỡ vừa (`< 20,000` dòng), có thể thử cả hai.\n3. **Đóng gói `Pipeline` có `StandardScaler()` bắt buộc:** Chuẩn hóa cột số về trung bình 0, phương sai 1 và One-Hot cột chữ.\n4. **Dò `(C, gamma)` qua 5-fold `StratifiedKFold` CV trên `X_train`:** Giữ mốc `gamma=\"scale\"` ban đầu, thử dải logarit của `C` (`0.1, 1.0, 10.0`) rồi kiểm tra tinh chỉnh `gamma`.\n5. **Theo dõi `n_support_ / len(X_train)` (`sv_ratio`) và `Train vs Test Acc`:** Nếu `sv_ratio` tăng sát `1.0` và `Test Acc` tụt mạnh, ngay lập tức giảm `gamma` hoặc giảm `C`.\n6. **Chốt mô hình và đánh giá một lần cuối trên `X_test`:** Dùng `.decision_function()` (với `LinearSVC`) hoặc `.predict_proba()` (nếu bật `probability=True` ở `SVC`) để đo `ROC-AUC`.\n\n## Tổng kết nhanh\n\n- **Bản chất SVM:** Tối đa hóa bề rộng hành lang lề $2/\\lVert w \\rVert_2$, chỉ giữ lại nhóm điểm biên Support Vector để định hình ranh giới.\n- **Chuẩn hóa bắt buộc:** Luôn đặt `StandardScaler` trong `Pipeline` trước `LinearSVC` và `SVC(kernel=\"rbf\")`.\n- **Ý nghĩa `C` và `gamma`:** `C` lớn thu hẹp lề (dễ overfit), `gamma` lớn co hẹp bán kính RBF tạo các đảo riêng quanh điểm Train (`sv_ratio` tăng vọt tới `1.0`).\n- **Khác biệt `LinearSVC` vs `SVC`:** `LinearSVC` nhanh $O(nd)$ nhưng chỉ có `decision_function` (không có `predict_proba`); `SVC(rbf)` tốn $O(n^2)$ nên tránh dùng trên dữ liệu quá lớn.\n- **Không mặc định phi tuyến là thắng:** Trên dữ liệu ít cong như `telecom_churn.csv`, `LinearSVC` vẫn có thể vượt qua `SVC(kernel=\"rbf\")`.\n- **Bước tiếp theo:** Học `ml-13` (Gradient Boosting) để bước vào gia đình thuật toán học tuần tự mạnh nhất trên dữ liệu dạng bảng.\n\n## Giải thích code mẫu theo khối\n\nFile [ml-15.py](file:///examples/ml-fundamentals/ml-15.py) trình bày 3 thí nghiệm thực tế trên `load_breast_cancer` và `telecom_churn.csv`:\n\n1. **Khối chứng minh Scaling trên dữ liệu y tế (`benchmark_cancer_svm`):** So sánh trực tiếp `SVC(kernel=\"rbf\")` không scaler, `Scaler + LinearSVC` và `Scaler + SVC(kernel=\"rbf\")` về Accuracy, F1, ROC-AUC và số Support Vector `n_support_`.\n2. **Khối khảo sát `C`, `gamma` và tỷ lệ Support Vector (`sweep_c_and_gamma`):** Chạy 5-fold `StratifiedKFold` trên 7 cặp `(C, gamma)` từ vùng mượt (`C=0.1, scale`) tới vùng cực gắt (`C=10.0, gamma=5.0`), ghi lại đồng thời `cv_roc_auc`, `train_acc`, `test_acc` và `sv_ratio`.\n3. **Khối ứng dụng trên dữ liệu viễn thông (`benchmark_churn_svm`):** Kết hợp `ColumnTransformer` (`SimpleImputer` + `StandardScaler` + `OneHotEncoder`) để so sánh công bằng giữa `LinearSVC` và hai cấu hình `SVC(kernel=\"rbf\")` trên `telecom_churn.csv`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/ml-fundamentals/ml-15.py`, các kết quả thu được khẳng định rõ từng nguyên tắc:\n\n1. **Tác động sống còn của `StandardScaler` trên `load_breast_cancer`:**\n   - `SVC(rbf) WITHOUT Scaler`: `Test Acc = 0.9298`, `ROC-AUC = 0.9696`, cần tới `124` Support Vector.\n   - `Scaler + LinearSVC(C=1.0)`: tăng lên `Test Acc = 0.9649`, `ROC-AUC = 0.9927`.\n   - `Scaler + SVC(rbf, C=1.0)`: vươn lên **`Test Acc = 0.9825`**, `F1 = 0.9861`, `ROC-AUC = 0.9950` và chỉ cần `97` Support Vector.\n2. **Cảnh báo từ `sv_ratio` khi quét `(C, gamma)` trên `load_breast_cancer`:**\n   - Vùng cân bằng đẹp nhất là `C = 1.0, gamma = 'scale'` (`CV AUC = 0.9956`, `Train Acc = 0.9824`, `Test Acc = 0.9825`, **`sv_ratio = 0.2132`** chỉ dùng 21.3% mẫu Train làm Support Vector) và `C = 1.0, gamma = 0.05` (`CV AUC = 0.9957`, `Test Acc = 0.9825`, `sv_ratio = 0.2637`).\n   - Khi đẩy `gamma = 0.5`: `Train Acc = 1.0000` nhưng `Test Acc` rơi xuống `0.8333` và `sv_ratio` nhảy lên `0.9363`.\n   - Khi đẩy `C = 10.0, gamma = 5.0`: `Train Acc = 1.0000` nhưng `Test Acc` sụp còn `0.6316` và **`sv_ratio = 1.0000`** (100% điểm Train đều biến thành Support Vector!).\n3. **Đối chiếu `LinearSVC` vs `SVC(rbf)` trên `telecom_churn.csv`:**\n   - `LinearSVC(C=1.0)` đơn giản hơn lại đạt kết quả cao nhất: `Test Acc = 0.8063`, `Test F1 = 0.5753`, `Test ROC-AUC = 0.8440`.\n   - `SVC(rbf, C=1.0, gamma=\"scale\")` chỉ đạt `Test Acc = 0.7875`, `ROC-AUC = 0.8281` với `336` Support Vector (hơn một nửa tập Train); `SVC(rbf, C=5.0, gamma=0.1)` đạt `Test Acc = 0.7937`, `ROC-AUC = 0.8234`.\n\n## AI Coding Practice\n\nPrompt giao cho AI dựng và kiểm soát mô hình SVM thực dụng:\n\n```text\nTôi có hai bài toán: dữ liệu y tế load_breast_cancer(as_frame=True) và dữ liệu bảng datasets/telecom_churn.csv.\nHãy viết script Python dùng scikit-learn:\n1. Tách train_test_split 80/20 có stratify=y, random_state=42.\n2. Luôn đặt StandardScaler() trong Pipeline trước LinearSVC và SVC(kernel=\"rbf\"). Với telecom_churn.csv, dùng ColumnTransformer chuẩn hóa 5 cột số và OneHotEncoder cho 2 cột phân loại.\n3. Trên load_breast_cancer, quét C in [0.1, 1.0, 10.0] và gamma in [\"scale\", 0.05, 0.5] bằng 5-fold StratifiedKFold trên X_train, in kèm tỷ lệ Support Vector sv_ratio = sum(n_support_) / len(X_train).\n4. Tính ROC-AUC bằng decision_function() cho LinearSVC (không gọi predict_proba trên LinearSVC).\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `StandardScaler()` có nằm sau `train_test_split` trong `Pipeline` trước mọi `LinearSVC` và `SVC` không?\n- [ ] AI có gọi nhầm `.predict_proba()` trên `LinearSVC` (gây `AttributeError`) thay vì dùng `.decision_function()` không?\n- [ ] Có kiểm tra `sv_ratio` và `Train vs Test Acc` để phát hiện `gamma` quá lớn gây overfit không?\n- [ ] AI có cố ép `SVC(kernel=\"rbf\")` lên bảng hàng trăm nghìn dòng nơi lẽ ra nên chọn `LinearSVC` không?",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\nBài toán gốc Soft-Margin SVM có hàm Lagrange với hai bộ nhân tử không âm $\\alpha_i \\ge 0$ và $\\mu_i \\ge 0$:\n\n$$\n\\mathcal{L}(w, b, \\xi, \\alpha, \\mu) = \\frac{1}{2}\\|w\\|_2^2 + C\\sum_{i=1}^{n}\\xi_i - \\sum_{i=1}^{n}\\alpha_i\\big[y^{(i)}(w^\\top x^{(i)} + b) - 1 + \\xi_i\\big] - \\sum_{i=1}^{n}\\mu_i\\xi_i\n$$\n\nLấy đạo hàm theo $(w, b, \\xi_i)$ bằng 0 thu được biểu diễn trọng số $w = \\sum_{i=1}^n \\alpha_i y^{(i)} x^{(i)}$, điều kiện $\\sum \\alpha_i y^{(i)} = 0$ và giới hạn $0 \\le \\alpha_i \\le C$. Thay vào $\\mathcal{L}$, bài toán **đối ngẫu (Dual)** chỉ phụ thuộc tích vô hướng dữ liệu, cho phép thế thẳng bằng Kernel Mercer $K(x^{(i)}, x^{(j)})$:\n\n$$\n\\max_{\\alpha \\in \\mathbb{R}^n} \\; \\sum_{i=1}^{n} \\alpha_i - \\frac{1}{2} \\sum_{i=1}^{n} \\sum_{j=1}^{n} \\alpha_i \\alpha_j y^{(i)} y^{(j)} K(x^{(i)}, x^{(j)}) \\qquad \\text{với } 0 \\le \\alpha_i \\le C,\\; \\sum_{i=1}^{n} \\alpha_i y^{(i)} = 0\n$$\n\nTừ điều kiện bù KKT $\\alpha_i [y^{(i)}(w^\\top x^{(i)} + b) - 1 + \\xi_i] = 0$: các điểm nằm an toàn ngoài hành lang ($y^{(i)}f(x^{(i)}) > 1$) bắt buộc có $\\alpha_i = 0$ (không tham gia vào công thức ranh giới); các điểm nằm đúng trên biên lề ($\\xi_i = 0$) có $0 < \\alpha_i < C$; còn các điểm vi phạm hành lang ($\\xi_i > 0$) chạm trần $\\alpha_i = C$. Đó là lý do `sv_ratio` nhỏ chứng tỏ mô hình tìm được lề gọn và tổng quát tốt.\n\n## Tài liệu chính thức và tham khảo\n\n- scikit-learn Developers (`sklearn`), *1.4 Support Vector Machines* (`LinearSVC`, `SVC`, `StandardScaler`), https://scikit-learn.org/stable/modules/svm.html.\n- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 9: Support Vector Machines, https://www.statlearning.com/.\n- Marc Peter Deisenroth et al. (`mml`), *Mathematics for Machine Learning*, Chương 12: Classification with Support Vector Machines, https://mml-book.github.io/.\n- Vũ Hữu Tiệp (`mlcb`), *Machine Learning cơ bản*, Bài 19 & Bài 20: Support Vector Machine và Soft Margin SVM, https://machinelearningcoban.com/.",
+  "lede": "SVM chọn ranh giới nằm xa cả hai nhóm nhất. Chỉ vài điểm sát ranh giới, các vectơ hỗ trợ, quyết định nó; kernel cho phép ranh giới uốn cong.",
+  "format": "lecture",
+  "body": "Hai nhóm điểm tách được bằng vô số đường thẳng. Đường nào an toàn nhất cho điểm mới? Trực giác: đường nằm xa cả hai nhóm nhất, để điểm mới lệch một chút vẫn không bị xếp nhầm.\n\n```figure\n/images/fig/ml/svm-margin.png\ncaption: Tám điểm của phòng thực hành bên dưới. Đường đậm là ranh giới SVM tìm được, hai nét đứt là mép lề. Chỉ hai điểm khoanh tròn chạm mép lề; chúng là vectơ hỗ trợ và một mình chúng quyết định ranh giới.\n```\n\n**Support Vector Machine** (SVM, máy vectơ hỗ trợ) chọn ranh giới có **lề** (*margin*) rộng nhất: dải trống giữa hai nhóm. Những điểm nằm đúng trên mép lề gọi là **vectơ hỗ trợ** (*support vector*). Xóa mọi điểm khác đi, ranh giới vẫn y nguyên.\n\n## Tính tay lề\n\nỞ đây chỉ có hai vectơ hỗ trợ, $A = (2{,}3;\\ 2{,}4)$ và $B = (3{,}6;\\ 3{,}4)$. Ranh giới khi đó là đường trung trực của đoạn $AB$, và bề rộng lề chính là độ dài $AB$:\n\n$$\n\\|AB\\| = \\sqrt{1{,}3^2 + 1{,}0^2} = \\sqrt{2{,}69} \\approx 1{,}64\n$$\n\nViết thành hàm, ranh giới là $f(x) = 0{,}97\\,x_1 + 0{,}74\\,x_2 - 5{,}01 = 0$. Điểm có $f(x) > 0$ thuộc nhãn +1, $f(x) < 0$ thuộc nhãn −1. Hai mép lề là $f(x) = 1$ và $f(x) = -1$.\n\nVới $f(x) = w \\cdot x + b$, bề rộng lề bằng\n\n$$\n\\frac{2}{\\|w\\|} = \\frac{2}{\\sqrt{0{,}97^2 + 0{,}74^2}} \\approx 1{,}64\n$$\n\nSVM tìm $w$ và $b$ làm $\\|w\\|$ nhỏ nhất, với điều kiện mọi điểm nằm đúng phía và ngoài lề.\n\n## Lề mềm và tham số C\n\nDữ liệu thật thường có vài điểm lấn sang phía bên kia. **Lề mềm** cho phép một số điểm nằm trong lề hoặc sai phía, mỗi vi phạm bị phạt theo tham số `C`.\n\n- `C` lớn: phạt nặng vi phạm, lề hẹp lại để ôm sát dữ liệu học.\n- `C` nhỏ: chấp nhận vi phạm, lề rộng hơn, nhiều điểm thành vectơ hỗ trợ hơn.\n\n## Kernel cho ranh giới cong\n\nKhi hai nhóm không tách được bằng đường thẳng, SVM thay tích vô hướng bằng một **kernel** đo độ giống nhau giữa hai điểm. Kernel RBF hay dùng nhất:\n\n$$\nK(x, z) = e^{-\\gamma \\|x - z\\|^2}\n$$\n\nHai điểm cách nhau 1 đơn vị: với $\\gamma = 0{,}1$ thì $K = e^{-0{,}1} \\approx 0{,}90$, vẫn \"giống nhau\". Với $\\gamma = 10$ thì $K = e^{-10} \\approx 0{,}00005$, coi như không liên quan. $\\gamma$ lớn nghĩa là mỗi điểm chỉ ảnh hưởng vùng rất nhỏ quanh nó.\n\n```figure\ncols: 2\n/images/fig/ml/svm-gamma-01.png | Đúng 91,7% khi học, 86,5% trên 200 điểm mới\n/images/fig/ml/svm-gamma-10.png | Đúng 100% khi học, 68% trên 200 điểm mới\ncaption: Cùng 60 điểm của bài KNN, SVM kernel RBF với C = 1. Gamma nhỏ cho ranh giới mượt. Gamma lớn khoanh từng điểm thành một đảo nhỏ: mọi điểm đều là vectơ hỗ trợ, và mô hình học thuộc.\n```\n\nĐổi `C`, `gamma` và chuyển giữa kernel tuyến tính và RBF trên tám điểm ở hình đầu bài:\n\n```playground\nsvm-margin-kernel\n```\n\n## Khi nào dùng\n\n- Dữ liệu vừa và nhỏ, nhiều đặc trưng, như văn bản hay số đo y khoa. Thời gian học tăng nhanh theo số dòng, nên với hàng trăm nghìn dòng hãy dùng `LinearSVC` hoặc mô hình khác.\n- Bắt buộc chuẩn hóa: kernel RBF dựa trên khoảng cách, giống [K-Nearest Neighbors (KNN)](/#/lesson/ml-07).\n- Chọn `C` và `gamma` cùng lúc bằng kiểm định chéo. SVM không cho xác suất sẵn; `LinearSVC` chỉ có `decision_function`.\n\n## Tự kiểm tra\n\n**Câu 1.** Với ranh giới $f(x) = 0{,}97\\,x_1 + 0{,}74\\,x_2 - 5{,}01$, điểm mới $(4;\\ 2)$ thuộc nhãn nào? Nó nằm ngoài hay trong lề?\n\n> [!solution] Lời giải\n> $f = 0{,}97 \\cdot 4 + 0{,}74 \\cdot 2 - 5{,}01 = 3{,}88 + 1{,}48 - 5{,}01 = 0{,}35$. Dương nên thuộc nhãn +1. Vì $0 < f < 1$, điểm nằm trong lề: mô hình xếp nó vào +1 nhưng không chắc lắm.\n\n**Câu 2.** Xóa điểm $(1;\\ 1)$ khỏi dữ liệu rồi học lại. Ranh giới thay đổi thế nào? Nếu xóa điểm $(3{,}6;\\ 3{,}4)$ thì sao?\n\n> [!solution] Lời giải\n> Xóa $(1;\\ 1)$ không đổi gì, vì nó không phải vectơ hỗ trợ. Xóa $(3{,}6;\\ 3{,}4)$ thì khác: nó là một trong hai vectơ hỗ trợ, nên ranh giới phải tìm lại với các điểm còn lại và lề sẽ rộng hơn.\n\n**Câu 3.** Với `gamma = 10`, SVM đúng 100% trên dữ liệu học nhưng chỉ 68% trên điểm mới. Chuyện gì xảy ra, và nên làm gì?\n\n> [!solution] Lời giải\n> Mỗi điểm chỉ ảnh hưởng một vùng rất nhỏ, nên mô hình vẽ một đảo quanh từng điểm học: quá khớp. Cả 60 điểm đều thành vectơ hỗ trợ là dấu hiệu rõ. Giảm `gamma` (và có thể giảm `C`), chọn cặp giá trị bằng kiểm định chéo.\n\n## Thực hành với code\n\nFile ví dụ chạy cùng một SVM trên dữ liệu ung thư vú `load_breast_cancer`, có và không có `StandardScaler`:\n\n```snippet\nscaling_cancer\n```\n\n```output\n                    model  test_acc  test_f1  roc_auc  n_support\n  SVC(rbf) WITHOUT Scaler    0.9298   0.9459   0.9696        124\n Scaler + SVC(rbf, C=1.0)    0.9825   0.9861   0.9950         97\n```\n\nChỉ thêm chuẩn hóa, tỉ lệ đoán đúng tăng từ khoảng 93% lên 98%, và số vectơ hỗ trợ giảm từ 124 xuống 97.\n\n> [!deep] Đào sâu: bài toán tối ưu của lề mềm\n> SVM lề mềm giải\n>\n> $$\n> \\begin{aligned}\n> &\\min_{w, b, \\xi}\\ \\tfrac{1}{2}\\|w\\|^2 + C \\sum_i \\xi_i \\\\\n> &\\text{với } y_i (w \\cdot x_i + b) \\ge 1 - \\xi_i,\\ \\ \\xi_i \\ge 0\n> \\end{aligned}\n> $$\n>\n> $\\xi_i$ đo mức điểm thứ $i$ lấn vào lề. Nghiệm có dạng $w = \\sum_i \\alpha_i y_i x_i$, với $\\alpha_i$ khác 0 chỉ ở vectơ hỗ trợ. Vì dữ liệu chỉ xuất hiện qua tích vô hướng $x_i \\cdot x_j$, có thể thay nó bằng kernel $K(x_i, x_j)$ mà không cần tính tọa độ trong không gian mới, gọi là **mẹo kernel** (*kernel trick*).\n\n> [!deep] Đào sâu: C và gamma trên dữ liệu thật\n> Cùng dữ liệu ung thư vú, cột cuối là tỉ lệ điểm học trở thành vectơ hỗ trợ:\n>\n> ```output\n>    C gamma  cv_roc_auc  train_acc  test_acc  sv_ratio\n>  1.0 scale      0.9956     0.9824    0.9825    0.2132\n> 10.0   5.0      0.9185     1.0000    0.6316    1.0000\n> ```\n>\n> Với `gamma = 5`, mọi điểm học đều là vectơ hỗ trợ và độ chính xác trên dữ liệu mới rơi xuống khoảng 63%, đúng như hình gamma lớn ở trên. Trên dữ liệu nhà mạng, `LinearSVC` còn nhỉnh hơn SVM kernel RBF: kernel cong không tự động tốt hơn.\n\n> [!sources]\n> - James, Witten, Hastie, Tibshirani, Taylor, [An Introduction to Statistical Learning](https://www.statlearning.com/), bản Python 2023, chương 9 (Support Vector Machines).\n> - scikit-learn, [Support Vector Machines](https://scikit-learn.org/stable/modules/svm.html), bản 1.8.\n> - Vũ Hữu Tiệp, [Machine Learning cơ bản](https://machinelearningcoban.com/), các bài Support Vector Machine và Kernel SVM.",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Tính tay lề",
+      "id": "tinh-tay-le"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Lề mềm và tham số C",
+      "id": "le-mem-va-tham-so-c"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "Kernel cho ranh giới cong",
+      "id": "kernel-cho-ranh-gioi-cong"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
-    },
-    {
-      "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
-    },
-    {
-      "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 8,
-  "diagramUrl": "diagrams/ml-15.svg",
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "ml-15-q1",
@@ -243,5 +223,19 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/ml/svm-margin.png": [
+      627,
+      703
+    ],
+    "/images/fig/ml/svm-gamma-01.png": [
+      489,
+      567
+    ],
+    "/images/fig/ml/svm-gamma-10.png": [
+      489,
+      567
+    ]
+  }
 }

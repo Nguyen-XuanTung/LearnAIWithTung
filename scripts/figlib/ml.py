@@ -725,3 +725,131 @@ def rf_ntrees_fig() -> None:
     ax.set_xlabel("số cây cùng bỏ phiếu")
     ax.set_ylabel("đúng trên 200 điểm mới")
     save(fig, G, "rf-ntrees", acc_1=round(float(acc[0]), 3), acc_10=round(float(acc[9]), 3), acc_200=round(float(acc[-1]), 3))
+
+
+# ---------------------------------------------------------------- ml-15 SVM
+
+# Same points as SVM_POINTS in src/visualizations/MLPlaygrounds.tsx.
+SVM_POINTS = [(1.0, 1.0, -1), (1.4, 2.0, -1), (2.0, 1.2, -1), (2.3, 2.4, -1), (3.6, 3.4, 1), (4.0, 4.4, 1), (4.4, 3.6, 1), (4.8, 4.8, 1)]
+
+
+@figure(G)
+def svm_margin_fig() -> None:
+    """Hard-margin linear SVM on the playground's eight points: two support vectors, margin = their distance."""
+    from sklearn.svm import SVC
+
+    X = np.array([[a, b] for a, b, _ in SVM_POINTS])
+    y = np.array([c for *_, c in SVM_POINTS])
+    m = SVC(kernel="linear", C=1e6).fit(X, y)
+    w, b = m.coef_[0], float(m.intercept_[0])
+    sv = m.support_vectors_
+    margin = 2 / float(np.linalg.norm(w))
+    assert len(sv) == 2 and abs(margin - float(np.linalg.norm(sv[0] - sv[1]))) < 1e-5
+    fig, ax = new(4.0, 3.4)
+    xs = np.linspace(0.3, 5.5, 10)
+    for off, ls, lw in ((0, "-", 2), (1, "--", 1.2), (-1, "--", 1.2)):
+        ax.plot(xs, (off - b - w[0] * xs) / w[1], color=INK, ls=ls, lw=lw)
+    neg, pos = y == -1, y == 1
+    ax.scatter(X[pos, 0], X[pos, 1], s=60, color=BLUE, zorder=3, label="nhãn +1")
+    ax.scatter(X[neg, 0], X[neg, 1], s=60, marker="s", color=ORANGE, zorder=3, label="nhãn −1")
+    ax.scatter(sv[:, 0], sv[:, 1], s=230, facecolors="none", edgecolors=INK, linewidths=1.4, zorder=4)
+    ax.annotate("", xy=sv[1], xytext=sv[0], arrowprops=dict(arrowstyle="<->", color=MUTED, lw=1.3))
+    mid = (sv[0] + sv[1]) / 2
+    ax.annotate(f"lề {vn(margin, 2)}", xy=(mid[0] - 0.05, mid[1] + 0.02), xytext=(1.95, 3.35), fontsize=11, color=INK, ha="right",
+                va="center", arrowprops=dict(arrowstyle="-", color=MUTED, lw=1))
+    ax.set_xlim(0.5, 5.3)
+    ax.set_ylim(0.5, 5.3)
+    ax.set_aspect("equal")
+    ax.set_xlabel("x₁")
+    ax.set_ylabel("x₂")
+    ax.legend(loc="lower left", bbox_to_anchor=(0.0, 1.0), ncol=2, fontsize=10.5, frameon=False)
+    save(fig, G, "svm-margin", w=[round(float(v), 4) for v in w], b=round(b, 4), margin=round(margin, 4),
+         support_vectors=sv.round(2).tolist())
+
+
+@figure(G)
+def svm_gamma_fig() -> None:
+    """RBF SVM with gamma 0,1 and 10 on the KNN lesson's seeded data; support vectors ringed."""
+    from sklearn.svm import SVC
+
+    X, y = _curved_arrays(60, 3)
+    Xt, yt = _curved_arrays(200, 99)
+    for g in (0.1, 10):
+        m = SVC(kernel="rbf", gamma=g, C=1.0).fit(X, y)
+        fig, ax = new(3.0, 3.25)
+        tr, te = float(m.score(X, y)), float(m.score(Xt, yt))
+        _regions(ax, lambda Z: m.predict(Z), X, y, f"gamma = {vn(g, 1)}")
+        ax.scatter(m.support_vectors_[:, 0], m.support_vectors_[:, 1], s=60, facecolors="none", edgecolors=INK, linewidths=0.8, zorder=4)
+        ax.set_title(f"gamma = {vn(g, 1)}\n{len(m.support_)} vectơ hỗ trợ", fontsize=11, loc="left")
+        save(fig, G, f"svm-gamma-{str(g).replace('.', '')}", gamma=g, C=1.0, train_acc=round(tr, 3), test_acc=round(te, 3),
+             n_support=int(len(m.support_)))
+
+
+# ---------------------------------------------------------------- ml-13 gradient boosting
+
+def boost_toy():
+    """40 seeded points on a wavy trend, used only to show boosting stages."""
+    rng = np.random.default_rng(13)
+    x = np.sort(rng.uniform(0, 10, 40))
+    y = 3 * np.sin(x / 1.5) + 0.3 * x + rng.normal(0, 0.6, 40)
+    return x, y
+
+
+@figure(G)
+def boost_stages_fig() -> None:
+    """Gradient boosting with depth-2 trees and learning rate 0,3 after 0, 1, 5 and 50 trees."""
+    from sklearn.ensemble import GradientBoostingRegressor
+
+    x, y = boost_toy()
+    gbr = GradientBoostingRegressor(n_estimators=50, learning_rate=0.3, max_depth=2, random_state=0).fit(x[:, None], y)
+    xs = np.linspace(0, 10, 400)
+    stages = list(gbr.staged_predict(xs[:, None]))
+    stages_train = list(gbr.staged_predict(x[:, None]))
+    fig, axes = new(4.6, 3.9, nrows=2, ncols=2, sharex=True, sharey=True)
+    meta = {}
+    for ax, m in zip(axes.ravel(), (0, 1, 5, 50)):
+        if m == 0:
+            curve = np.full_like(xs, y.mean())
+            fit = np.full_like(y, y.mean())
+        else:
+            curve, fit = stages[m - 1], stages_train[m - 1]
+        rmse = float(np.sqrt(np.mean((y - fit) ** 2)))
+        meta[f"m{m}"] = round(rmse, 3)
+        for xi, yi, fi in zip(x, y, fit):
+            ax.plot([xi, xi], [yi, fi], color=GRID, lw=1, zorder=1)
+        ax.scatter(x, y, s=14, color=BLUE, zorder=3)
+        ax.plot(xs, curve, color=ORANGE, lw=2, zorder=2)
+        ax.set_title(f"{m} cây: sai {vn(rmse, 2)}", fontsize=11, loc="left")
+        ax.set_xticks([])
+        ax.set_yticks([])
+    fig.subplots_adjust(wspace=0.06, hspace=0.25)
+    save(fig, G, "boost-stages", rmse_train=meta, data="40 điểm tự sinh, seed 13; GradientBoostingRegressor(lr=0.3, max_depth=2)")
+
+
+@figure(G)
+def boost_lr_fig() -> None:
+    """Test RMSE after each tree for three learning rates on medical_insurance.csv (ml-13 pipeline)."""
+    from sklearn.ensemble import GradientBoostingRegressor
+    from sklearn.metrics import root_mean_squared_error
+
+    ns = example("ml-fundamentals", "ml-13")
+    _, X_train, X_test, y_train, y_test = ns["load_and_split_insurance"]()
+    out = recorded_stdout("ml-fundamentals", "ml-13")
+    fig, ax = new(4.6, 2.8)
+    meta = {}
+    for lr, colour, marker, ls in ((0.5, ORANGE, "s", "-"), (0.1, MUTED, None, "--"), (0.05, BLUE, "o", "-")):
+        pipe = ns["build_insurance_pipeline"](GradientBoostingRegressor(n_estimators=150, learning_rate=lr, max_depth=3,
+                                                                         random_state=ns["SEED"])).fit(X_train, y_train)
+        Xp = pipe.named_steps["prep"].transform(X_test)
+        rmse = [float(root_mean_squared_error(y_test, p)) for p in pipe.named_steps["model"].staged_predict(Xp)]
+        line = next(l for l in out.splitlines() if l.strip().startswith(f"lr={lr:.2f}, M=150, depth=3"))
+        assert f"{rmse[-1]:.4f}" in line, (lr, rmse[-1], line)
+        best = int(np.argmin(rmse))
+        meta[f"lr{lr}"] = {"final": round(rmse[-1], 4), "best": round(rmse[best], 4), "best_trees": best + 1}
+        ax.plot(np.arange(1, 151), rmse, color=colour, ls=ls, lw=2, label=f"learning_rate = {vn(lr, 2)}")
+        ax.scatter([best + 1], [rmse[best]], s=40, color=colour, marker=marker or "o", zorder=4)
+    ax.set_ylim(1.8, 6)
+    ax.set_xlabel("số cây")
+    ax.set_ylabel("RMSE kiểm tra (triệu)")
+    ax.legend(loc="upper right", fontsize=10.5, frameon=False)
+    save(fig, G, "boost-lr", **meta)
