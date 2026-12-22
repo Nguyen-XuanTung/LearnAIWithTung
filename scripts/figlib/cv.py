@@ -278,3 +278,56 @@ def cv10_curve_fig() -> None:
     fig.tight_layout()
     save(fig, G, "cv-transfer-curve", sizes=sizes, curve={k: [round(v, 3) for v in vals] for k, vals in curve.items()},
          repeats=r["repeats"])
+
+
+# ---------------------------------------------------------------- cv-11
+
+
+@figure(G)
+def cv11_views_fig() -> None:
+    """Train images (narrow), the same images after geometric and colour augmentation, and Test images (wide)."""
+    ns = example("computer-vision", "cv-11")
+    (tr, ytr), _, (te, yte) = ns["generate_shift_lighting_dataset"]()
+    names = ns["CLASS_NAMES"]
+    tr_pick = np.stack([tr[int(np.where(ytr == c)[0][0])] for c in range(len(names))])
+    te_pick = np.stack([te[int(np.where(yte == c)[0][0])] for c in range(len(names))])
+    aug = ns["augmented_view"](tr_pick)
+    rows = [("Train", [_rgb(i) for i in tr_pick]), ("Train sau aug", list(aug)), ("Test", [_rgb(i) for i in te_pick])]
+    fig, axes = new(4.0, 3.55, nrows=3, ncols=4)
+    for r, (label, imgs) in enumerate(rows):
+        for c, img in enumerate(imgs):
+            _thumb(axes[r, c], img)
+            if r == 0:
+                axes[r, c].set_title(names[c].replace("_up", "").replace("_", " "), fontsize=7.5, fontweight="normal")
+        axes[r, 0].set_ylabel(label, fontsize=8)
+    fig.tight_layout(h_pad=0.4, w_pad=0.3)
+    save(fig, G, "cv-augment-views", classes=names, aug_seed=int(ns["SEED"]))
+
+
+@figure(G)
+def cv11_gap_fig() -> None:
+    """Train and Test accuracy of the three strategies, from the run recorded on Windows."""
+    from . import BLUE, ORANGE
+
+    run_checked("cv-11", "demo_5x5_bgr_and_flip_bbox")
+    run_checked("cv-11", "demo_5x5_mixup_cutmix")
+    res = run_checked("cv-11", "run_augmentation_experiment")["results"]
+    keys = [("baseline", "không aug"), ("geo_color", "hình học + màu"), ("geo_color_cutmix", "+ Mixup/CutMix")]
+    y = np.arange(len(keys))[::-1]
+    fig, ax = new(3.9, 2.3)
+    h = 0.36
+    tr = [res[k]["train_acc"] for k, _ in keys]
+    te = [res[k]["test_acc"] for k, _ in keys]
+    ax.barh(y + h / 2, tr, height=h, color=BLUE, label="Train")
+    ax.barh(y - h / 2, te, height=h, color=ORANGE, label="Test", hatch="///", edgecolor="white", lw=0)
+    for yi, a, b in zip(y, tr, te):
+        ax.text(a + 0.01, yi + h / 2, f"{a:.2f}".replace(".", ","), va="center", fontsize=8)
+        ax.text(b + 0.01, yi - h / 2, f"{b:.2f}".replace(".", ","), va="center", fontsize=8)
+    ax.set_yticks(y, [lab for _, lab in keys], fontsize=8.5)
+    ax.set_xlim(0, 1.12)
+    ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0], ["0", "0,25", "0,5", "0,75", "1"], fontsize=8)
+    ax.set_xlabel("accuracy", fontsize=9)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(fontsize=8, frameon=False, loc="lower right", ncols=2, bbox_to_anchor=(1.0, 1.0))
+    fig.tight_layout()
+    save(fig, G, "cv-augment-gap", **{k: {"train": round(res[k]["train_acc"], 4), "test": round(res[k]["test_acc"], 4)} for k, _ in keys})

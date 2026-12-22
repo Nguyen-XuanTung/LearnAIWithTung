@@ -2,11 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import time
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import cv2
 import numpy as np
 import torch
@@ -93,20 +88,11 @@ def demo_5x5_bgr_and_flip_bbox() -> None:
     iou_if_forgot_update = compute_iou(bbox_orig, bbox_flipped)
     iou_after_update = compute_iou(bbox_flipped, (2.0, 1.0, 5.0, 4.0))
 
-    print(
-        f"Input OpenCV shape={patch_bgr.shape}, dtype={patch_bgr.dtype}, "
-        f"pixel (2,1) BGR={patch_bgr[2, 1].tolist()}"
-    )
-    print(
-        f"Tensor PyTorch shape={tensor_nchw.shape}, dtype={tensor_nchw.dtype}, "
-        f"pixel (2,1) RGB={[round(float(v), 4) for v in tensor_nchw[0, :, 2, 1]]}"
-    )
-    print(f"BBox gốc={bbox_orig} -> BBox sau lật ngang={bbox_flipped}")
-    print(
-        f"IoU nếu quên cập nhật box={iou_if_forgot_update:.4f} | "
-        f"IoU khi cập nhật đúng={iou_after_update:.4f}"
-    )
-    print(f"Vị trí vật thể sau lật tại cột 4 hàng 2 BGR={flipped_bgr[2, 4].tolist()}")
+    print(f"Pixel hàng 2 cột 1: BGR={patch_bgr[2, 1].tolist()}")
+    print(f"  -> RGB [0, 1]={[round(float(v), 4) for v in tensor_nchw[0, :, 2, 1]]}")
+    print(f"Box gốc {bbox_orig} -> sau lật {bbox_flipped}")
+    print(f"IoU nếu quên đổi box: {iou_if_forgot_update:.4f} | đổi đúng: {iou_after_update:.4f}")
+    print(f"Sau lật, pixel hàng 2 cột 4 BGR={flipped_bgr[2, 4].tolist()}")
 
 
 # === SNIPPET: mixup_cutmix_5x5 | Tính tay và kiểm chứng Mixup, CutMix trên lưới 5x5 với soft Cross-Entropy ===
@@ -178,16 +164,12 @@ def demo_5x5_mixup_cutmix() -> None:
     cut_x, cut_y, lam_adj = cutmix_pair(img_a, y_a, img_b, y_b, cut_box_xyxy=(1, 1, 4, 3))
     cut_loss = soft_cross_entropy_from_logits(logits_hand, cut_y)
 
-    print(
-        f"Mixup (lam=0.60): pixel RGB={[round(float(v), 4) for v in mix_x[:, 0, 0]]}, "
-        f"y_tilde={np.round(mix_y, 4).tolist()}, SoftCE={mix_loss:.4f}"
-    )
-    print(
-        f"CutMix box=(1,1,4,3) (6/25 px -> lam_adj={lam_adj:.4f}): "
-        f"outside RGB={[round(float(v), 4) for v in cut_x[:, 0, 0]]}, "
-        f"inside RGB={[round(float(v), 4) for v in cut_x[:, 1, 1]]}, "
-        f"y_tilde={np.round(cut_y, 4).tolist()}, SoftCE={cut_loss:.4f}"
-    )
+    print(f"Mixup lam=0.6: pixel RGB={[round(float(v), 4) for v in mix_x[:, 0, 0]]}")
+    print(f"  nhãn mềm={np.round(mix_y, 4).tolist()}, soft CE={mix_loss:.4f}")
+    print(f"CutMix box (1, 1, 4, 3): 6/25 pixel, lam={lam_adj:.4f}")
+    print(f"  ngoài box RGB={[round(float(v), 4) for v in cut_x[:, 0, 0]]}")
+    print(f"  trong box RGB={[round(float(v), 4) for v in cut_x[:, 1, 1]]}")
+    print(f"  nhãn mềm={np.round(cut_y, 4).tolist()}, soft CE={cut_loss:.4f}")
 
 
 # === SNIPPET: augmentation_pipeline_train | So sánh Baseline, Geometric+Color Augmentation và Mixup/CutMix trên CNN 32x32 ===
@@ -481,7 +463,7 @@ def train_strategy(
     }
 
 
-def run_augmentation_experiment() -> None:
+def run_augmentation_experiment() -> dict[str, object]:
     """Chạy đối chứng 3 chiến lược augmentation và kiểm tra torchvision ResNet18 offline."""
     print("\n=== 3. Thực nghiệm Augmentation trên CNN 32x32 (CPU) ===")
     set_seed(SEED)
@@ -516,24 +498,21 @@ def run_augmentation_experiment() -> None:
     resnet_check.eval()
     with torch.no_grad():
         res_out = resnet_check((x_tr_t[:2] - mean_t) / std_t)
-    print(
-        f"Dataset Train/Val/Test: {tuple(x_tr_t.shape)} / {tuple(x_va_t.shape)} / {tuple(x_te_t.shape)}"
-    )
-    print(
-        f"transforms.v2 sample shape: {tuple(sample_aug_v2.shape)} | "
-        f"ResNet18 (weights=None) check: {tuple(x_tr_t[:2].shape)} -> {tuple(res_out.shape)}"
-    )
-    print(f"Train RGB mean={[round(float(v), 4) for v in train_mean.ravel()]} | std={[round(float(v), 4) for v in train_std.ravel()]}")
+    print(f"Train/Val/Test: {len(y_tr)}/{len(y_va)}/{len(y_te)} ảnh 32x32, 4 lớp")
+    print(f"transforms.v2: {tuple(x_tr_t[0].shape)} -> {tuple(sample_aug_v2.shape)}")
+    print(f"ResNet18 (weights=None): {tuple(x_tr_t[:2].shape)} -> {tuple(res_out.shape)}")
 
     torch.manual_seed(SEED)
     base_model = CompactAugCNN(num_classes=len(CLASS_NAMES))
     init_state = {k: v.clone() for k, v in base_model.state_dict().items()}
 
     strategies = [
-        ("baseline", "Baseline (No Aug)"),
-        ("geo_color", "Geo + Color Aug"),
-        ("geo_color_cutmix", "Geo + Color + Mixup/CutMix"),
+        ("baseline", "không aug"),
+        ("geo_color", "hình học + màu"),
+        ("geo_color_cutmix", "+ Mixup/CutMix"),
     ]
+    results = {}
+    print("chiến lược        train   val  test")
     for mode, label in strategies:
         res = train_strategy(
             mode=mode,
@@ -547,18 +526,23 @@ def run_augmentation_experiment() -> None:
             train_mean=mean_t,
             train_std=std_t,
         )
-        print(
-            f"{label:28s} | TrainAcc={res['train_acc']:.4f} | ValAcc={res['val_acc']:.4f} | "
-            f"TestAcc={res['test_acc']:.4f} | Gap={res['gap']:+.4f} | WrongConf={res['wrong_conf']:.4f}"
-        )
+        print(f"{label:16s} {res['train_acc']:6.2f} {res['val_acc']:5.2f} {res['test_acc']:5.2f}")
+        results[mode] = res
+    return {"results": results, "train_bgr": tr_bgr, "y_train": y_tr, "test_bgr": te_bgr, "y_test": y_te}
 
 
+def augmented_view(images_bgr: np.ndarray, seed: int = SEED) -> np.ndarray:
+    """Ảnh Train sau apply_batch_geo_color_aug, trả về (N, H, W, 3) RGB trong [0, 1] để xem."""
+    x = torch.from_numpy(bgr_uint8_to_nchw_float32(images_bgr))
+    out = apply_batch_geo_color_aug(x, np.random.default_rng(seed))
+    return out.permute(0, 2, 3, 1).numpy()
+
+
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
-    t0 = time.perf_counter()
     demo_5x5_bgr_and_flip_bbox()
     demo_5x5_mixup_cutmix()
     run_augmentation_experiment()
-    print(f"\nTổng thời gian chạy CPU: {time.perf_counter() - t0:.2f}s")
 
 
 if __name__ == "__main__":
