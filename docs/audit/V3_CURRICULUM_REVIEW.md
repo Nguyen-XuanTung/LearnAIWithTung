@@ -17,7 +17,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Unsupervised | 5 | 5 | 0 | 0 |
 | Time Series & FinML | 4 | 4 | 0 | 0 |
 | Xử lý ảnh | 52 | 0 | 52 | 0 |
-| Deep Learning | 20 | 1 | 0 | 19 |
+| Deep Learning | 20 | 2 | 0 | 18 |
 | Computer Vision | 17 | 0 | 0 | 17 |
 | NLP | 12 | 0 | 0 | 12 |
 | GenAI & LLM | 6 | 0 | 0 | 6 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 55 | 52 | 124 |
+| Tổng | 231 | 56 | 52 | 123 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -182,7 +182,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| dl-01 | Khi nào cần deep learning: dữ liệu ảnh, chữ, âm thanh và nhiều mẫu | classic, 1371 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Biểu đồ dữ liệu bảng so với ảnh; điểm theo lượng dữ liệu của hai cách |  | Chưa sửa |  |
+| dl-01 | Khi nào cần deep learning: dữ liệu ảnh, chữ, âm thanh và nhiều mẫu | lecture, 603 âm tiết đọc chính (4 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1371 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | dl-when-table, dl-when-shift, dl-when-digit (scripts/figlib/dl.py) | Hình đầu: chấm cam MLP nằm trái nhất; hình hai: đường xanh rơi từ 96% xuống 41% | Đã sửa. Trước: classic khoảng 2.100 từ: lý thuyết, bảng thư viện, workflow, giải thích code theo khối, bài tập AI coding, ghi chú triển khai; dòng kết quả trộn thời gian chạy. Đã làm: mở bằng hai kết quả ngược nhau: trên bảng 800 khách hàng MLP xếp cuối (ROC-AUC 0,815 so với 0,844 và 0,852), trên ảnh chữ số dịch 1 pixel CNN giữ 72% còn hồi quy logistic rơi còn 41%; hai vòng tròn: hồi quy logistic 45%, thêm x² y² xy tay 100%, MLP thô 100%, linear probe trên lớp ẩn 100%, tính tay x²+y² cho hai điểm; ảnh dịch 1 pixel và vì sao CNN chịu được; shape (N, C, H, W) và (N, T, d); bảng thì sao, kèm khảo sát Grinsztajn 2022 (nguồn mới trong registry); tự kiểm tra x²+y², chọn mô hình cho bảng đơn hàng, shape lô ảnh; ví dụ tách thời gian chạy sang dòng riêng để các dòng chỉ số giống nhau trên Windows và Linux; dòng CNN không trích vì lệch 0,7200 và 0,7178 (một ảnh trong 450), có giải thích trong bài | số trên hình đọc từ stdout đã ghi và assert đủ mô hình; nhãn phần trăm làm tròn đơn vị nên khớp cả lần chạy Linux (CNN 72,0% và 71,8%); ảnh chữ số lấy từ bộ digits của scikit-learn với cùng cách chia và cách dịch của ví dụ |
 | dl-08 | Tensor, Dataset, DataLoader và nn.Module là bốn mảnh của mọi code PyTorch | classic, 1392 âm tiết đọc chính (6 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ dữ liệu đi từ Dataset qua DataLoader thành batch vào model; shape từng bước |  | Chưa sửa |  |
 | dl-03 | Một neuron nhân trọng số, cộng bias, qua hàm kích hoạt; MLP xếp nhiều lớp | lecture, 599 âm tiết đọc chính (3 phút), hình 2, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1299 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | mlp-circles-linear/relu, mlp-221 (scripts/figlib/dl.py); playground mlp-forward-pass | Nhìn hình đầu: đường thẳng 42,5% so với vòng khép kín 100% | Đã sửa. Trước: bài classic dài: bối cảnh dữ liệu bảo hiểm, lý thuyết shape, workflow, AI coding practice trước khi có hình; số liệu trong khối text không được kiểm. Đã làm: hình hai vòng tròn không và có ReLU (huấn luyện lại đúng như file ví dụ, script so độ chính xác với stdout); mạng 2-2-1 mang đủ số của một lần lan truyền xuôi; tính tay ba nơ-ron; công thức gộp hai tầng tuyến tính; playground cũ nhúng tại chỗ; quiz 4 câu giữ ID, gập lại | Số RMSE trên dữ liệu bảo hiểm chỉ nêu trong Đào sâu vì huấn luyện bằng số thực có thể lệch nhẹ giữa các máy |
 | dl-04 | Hàm kích hoạt bẻ cong đầu ra; không có nó mạng nhiều lớp vẫn chỉ là đường thẳng | classic, 1251 âm tiết đọc chính (6 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Đồ thị ReLU, sigmoid, tanh, GELU; ranh giới của mạng có và không có kích hoạt |  | Chưa sửa |  |

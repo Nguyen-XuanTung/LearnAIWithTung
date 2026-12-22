@@ -156,3 +156,81 @@ def mlp_circles_fig() -> None:
         ax.text(0.5, -0.03, f"đoán đúng {pct(acc)} điểm kiểm tra", transform=ax.transAxes, ha="center", va="top",
                 fontsize=11.5, color=INK)
         save(fig, G, name, test_acc=round(acc, 4), n_test=int(len(y_te)))
+
+
+# ---------------------------------------------------------------- dl-01 when deep learning helps
+
+def _dl01_numbers() -> dict:
+    """Metrics the dl-01 example printed; the figures show only these."""
+    out = recorded_stdout("dl-01")
+    auc = {name: float(v) for name, v in re.findall(r"^\s+(LogReg|HistGBDT|PyTorch MLP) .*ROC-AUC=([0-9.]+)$", out, re.M)}
+    shift = {name: (float(a), float(b)) for name, a, b in
+             re.findall(r"^(LogReg phẳng|PyTorch CNN) .*Test gốc=([0-9.]+) \| Dịch 1px=([0-9.]+)$", out, re.M)}
+    assert set(auc) == {"LogReg", "HistGBDT", "PyTorch MLP"} and set(shift) == {"LogReg phẳng", "PyTorch CNN"}
+    return {"auc": auc, "shift": shift}
+
+
+@figure(G)
+def dl01_table_fig() -> None:
+    """ROC-AUC of three models on the 800-row churn table: the MLP is last."""
+    n = _dl01_numbers()
+    rows = [("Hồi quy logistic", n["auc"]["LogReg"], BLUE), ("Cây tăng cường", n["auc"]["HistGBDT"], BLUE),
+            ("MLP PyTorch", n["auc"]["PyTorch MLP"], ORANGE)]
+    fig, ax = new(3.9, 2.3)
+    for i, (label, v, c) in enumerate(rows):
+        y = len(rows) - 1 - i
+        ax.plot([0.78, v], [y, y], color="#e3dfd6", lw=1.2, zorder=1)
+        ax.scatter([v], [y], s=70, color=c, marker="s" if c == ORANGE else "o", zorder=3)
+        ax.text(v + 0.004, y + 0.18, vn(v, 3), fontsize=10, color=c, va="bottom")
+        ax.text(0.781, y + 0.18, label, fontsize=10, color=INK, va="bottom")
+    ax.set_xlim(0.78, 0.875)
+    ax.set_ylim(-0.5, len(rows) - 0.1)
+    ax.set_yticks([])
+    ax.spines["left"].set_visible(False)
+    ax.set_xlabel("ROC-AUC trên tập kiểm tra")
+    ax.grid(axis="y", visible=False)
+    save(fig, G, "dl-when-table", auc=n["auc"])
+
+
+@figure(G)
+def dl01_shift_fig() -> None:
+    """Accuracy on digit images before and after shifting one pixel right."""
+    n = _dl01_numbers()
+    fig, ax = new(3.9, 3.0)
+    series = [("Hồi quy logistic trên 64 pixel", n["shift"]["LogReg phẳng"], BLUE, "o"),
+              ("CNN", n["shift"]["PyTorch CNN"], ORANGE, "s")]
+    for (label, (a, b), c, m), dy in zip(series, (-5, 5)):
+        ax.plot([0, 1], [a * 100, b * 100], color=c, lw=2, marker=m, ms=8, label=label)
+        ax.text(-0.06, a * 100 + dy, f"{a * 100:.0f}%", ha="right", va="center", fontsize=10, color=c)
+        ax.text(1.06, b * 100, f"{b * 100:.0f}%", ha="left", va="center", fontsize=10, color=c)
+    ax.set_xticks([0, 1])
+    ax.set_xticklabels(["ảnh gốc", "dịch phải 1 pixel"])
+    ax.set_xlim(-0.35, 1.35)
+    ax.set_ylim(0, 105)
+    ax.set_ylabel("độ chính xác, %")
+    ax.legend(loc="lower left", fontsize=9, frameon=False)
+    save(fig, G, "dl-when-shift", shift=n["shift"])
+
+
+@figure(G)
+def dl01_digit_fig() -> None:
+    """One test digit and the same digit shifted one pixel right, as the example builds it."""
+    from sklearn.datasets import load_digits
+    from sklearn.model_selection import train_test_split
+
+    digits = load_digits()
+    X = (digits.images / 16.0).astype(np.float32)
+    _, X_te, _, y_te = train_test_split(X, digits.target, test_size=0.25, stratify=digits.target, random_state=42)
+    shifted = np.zeros_like(X_te)
+    shifted[:, :, 1:] = X_te[:, :, :-1]
+    i = 0
+    fig, axes = new(3.9, 2.1, ncols=2)
+    for ax, img, title in ((axes[0], X_te[i], "ảnh gốc"), (axes[1], shifted[i], "dịch phải 1 pixel")):
+        ax.imshow(img, cmap="gray_r", vmin=0, vmax=1, interpolation="nearest")
+        ax.set_title(title, fontsize=10)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for s in ax.spines.values():
+            s.set_visible(True)
+            s.set_color(MUTED)
+    save(fig, G, "dl-when-digit", test_index=i, label=int(y_te[i]), size=[8, 8])

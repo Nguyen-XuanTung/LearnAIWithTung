@@ -136,9 +136,11 @@ def compare_tabular_ml_vs_mlp() -> None:
     mlp_auc = roc_auc_score(y_test, mlp_prob)
 
     print(f"Dataset shape={df.shape} | Train={X_tr_arr.shape} | Test={X_te_arr.shape}")
-    print(f"  LogReg (ML tuyến tính) | Test Acc={lr_acc:.4f} | ROC-AUC={lr_auc:.4f} | Time={lr_time:.3f}s")
-    print(f"  HistGBDT (ML cây)      | Test Acc={gbdt_acc:.4f} | ROC-AUC={gbdt_auc:.4f} | Time={gbdt_time:.3f}s")
-    print(f"  PyTorch MLP (DL)       | Test Acc={mlp_acc:.4f} | ROC-AUC={mlp_auc:.4f} | Time={mlp_time:.3f}s")
+    print(f"  LogReg (ML tuyến tính) | Test Acc={lr_acc:.4f} | ROC-AUC={lr_auc:.4f}")
+    print(f"  HistGBDT (ML cây)      | Test Acc={gbdt_acc:.4f} | ROC-AUC={gbdt_auc:.4f}")
+    print(f"  PyTorch MLP (DL)       | Test Acc={mlp_acc:.4f} | ROC-AUC={mlp_auc:.4f}")
+    # Thời gian đổi theo máy, nên in riêng một dòng
+    print(f"  Thời gian huấn luyện: LogReg {lr_time:.3f}s, HistGBDT {gbdt_time:.3f}s, MLP {mlp_time:.3f}s")
 
 
 # === SNIPPET: representation_learning_rings | Học biểu diễn đầu cuối trên dữ liệu phi tuyến ===
@@ -287,9 +289,11 @@ def compare_image_inductive_bias() -> None:
         )
 
     print(f"LogReg phẳng (N, 64)     | Test gốc={acc_lr_orig:.4f} | Dịch 1px={acc_lr_shift:.4f}")
-    print(f"PyTorch CNN (N, 1, 8, 8) | Test gốc={acc_cnn_orig:.4f} | Dịch 1px={acc_cnn_shift:.4f} | Time={cnn_time:.3f}s")
+    print(f"PyTorch CNN (N, 1, 8, 8) | Test gốc={acc_cnn_orig:.4f} | Dịch 1px={acc_cnn_shift:.4f}")
+    print(f"Thời gian huấn luyện CNN: {cnn_time:.3f}s")
 
 
+# === SNIPPET: main_run | Hàm main: chạy từng bước và in kết quả ===
 def main() -> None:
     set_seed(SEED)
     compare_tabular_ml_vs_mlp()

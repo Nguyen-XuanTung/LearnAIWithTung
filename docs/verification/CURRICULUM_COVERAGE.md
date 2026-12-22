@@ -97,7 +97,7 @@ time-series-finance | ts-01 | Core | pandas-docs, sklearn | PASS | PASS | PASS |
 time-series-finance | ts-02 | Core | statsmodels-docs, sklearn | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
 time-series-finance | ts-03 | Core | statsmodels-docs, scipy-docs | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
 time-series-finance | ts-04 | Core | pandas-docs, sklearn | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
-deep-learning | dl-01 | Core | d2l, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
+deep-learning | dl-01 | Core | d2l, grinsztajn-2022-tabular, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
 deep-learning | dl-08 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
 deep-learning | dl-03 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
 deep-learning | dl-04 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
