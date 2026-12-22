@@ -12,7 +12,7 @@ Bài này nói về hai chuyện: context có giới hạn cứng, và trước 
 
 Mọi thứ gửi cho mô hình trong một lần gọi, cộng với phần nó sẽ viết ra, phải nằm gọn trong cửa sổ ngữ cảnh (context window). Bài [Context window](/#/lesson/llm-09) giải thích vì sao có giới hạn này. Với harness, nó thành một bài toán chia ngân sách:
 
-$$\text{cửa sổ} \ge \text{phần cố định} + \text{lịch sử} + \text{phần chừa cho câu trả lời}$$
+**cửa sổ ≥ phần cố định + lịch sử + phần chừa cho câu trả lời**
 
 Tính tay với số trong mô phỏng bên dưới. Cửa sổ 8.000 token. Phần cố định là 900 token hướng dẫn và 600 token mô tả công cụ, chừa 1.000 token cho câu trả lời, cộng lại 2.500. Còn 5.500 token cho lịch sử. Hai lượt hỏi đáp mỗi lượt 600 token, thêm hai lần đọc nguyên file CSV mỗi lần 2.500 token, là 6.200 token. Tràn 700 token.
 

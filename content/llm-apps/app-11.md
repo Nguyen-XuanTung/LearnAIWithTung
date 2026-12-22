@@ -10,7 +10,12 @@ Bản demo chatbot học vụ chạy tốt, mỗi câu hỏi tốn chưa tới h
 
 Chi phí một lần gọi là số token vào nhân giá token vào, cộng số token ra nhân giá token ra. Với giá giả định 3 USD mỗi triệu token vào và 15 USD mỗi triệu token ra, một câu hỏi gửi 3.000 token, gồm hướng dẫn và đoạn quy chế, nhận về 300 token:
 
-$$3.000 \times \frac{3}{1.000.000} + 300 \times \frac{15}{1.000.000} = 0{,}009 + 0{,}0045 = 0{,}0135 \text{ USD}$$
+$$
+\begin{aligned}
+&3.000 \times \frac{3}{1.000.000} + 300 \times \frac{15}{1.000.000} \\
+&= 0{,}009 + 0{,}0045 = 0{,}0135 \text{ USD}
+\end{aligned}
+$$
 
 Với 2.000 câu hỏi mỗi ngày: 27 USD mỗi ngày, khoảng 810 USD mỗi tháng 30 ngày. Giá thật tùy mô hình, xem bảng giá hiện hành.
 

@@ -30,7 +30,9 @@ Tính tay với một ma trận trọng số $4096 \times 4096$:
 
 Tỉ lệ là $65.536 / 16.777.216 \approx 0{,}39\%$. Bài báo LoRA báo cáo với GPT-3 175 tỉ tham số, số tham số cần huấn luyện giảm khoảng 10.000 lần và bộ nhớ GPU giảm khoảng 3 lần, chất lượng tương đương fine-tuning toàn bộ trên các bài họ thử.
 
-$$W' = W + BA, \quad B \in \mathbb{R}^{4096 \times 8},\ A \in \mathbb{R}^{8 \times 4096}$$
+$$
+W' = W + BA, \quad B \in \mathbb{R}^{4096 \times 8},\ A \in \mathbb{R}^{8 \times 4096}
+$$
 
 Trọng số gốc $W$ đứng yên, chỉ $A$ và $B$ được học. Phần thêm vào này nhỏ, lưu được thành một file riêng, và nhiều bản LoRA khác nhau có thể dùng chung một mô hình gốc.
 

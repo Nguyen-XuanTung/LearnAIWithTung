@@ -19,7 +19,12 @@ Một agent đọc file, gặp lỗi, thử lại với y hệt tham số, lại
 
 Trong mô phỏng ở bài [Vì sao một mô hình mạnh vẫn chưa đủ](/#/lesson/hns-02), harness đầy đủ dùng 10 lượt, tổng cộng 28.480 token vào và 600 token ra. Mô phỏng giả định giá 3 USD cho mỗi triệu token vào và 15 USD cho mỗi triệu token ra. Đây chỉ là giá giả định để tính, giá thật của từng mô hình thay đổi theo thời gian.
 
-$$28.480 \times \frac{3}{1.000.000} + 600 \times \frac{15}{1.000.000} \approx 0{,}0854 + 0{,}0090 = 0{,}0944 \text{ USD}$$
+$$
+\begin{aligned}
+&28.480 \times \frac{3}{1.000.000} + 600 \times \frac{15}{1.000.000} \\
+&\approx 0{,}0854 + 0{,}0090 = 0{,}0944 \text{ USD}
+\end{aligned}
+$$
 
 Chưa tới 10 xu một lần. Chạy 1.000 lần mỗi ngày thì khoảng 94 USD mỗi ngày. Để ý: token ra đắt gấp 5 lần mỗi token, nhưng 90% tiền lại nằm ở token vào.
 
@@ -27,7 +32,9 @@ Chưa tới 10 xu một lần. Chạy 1.000 lần mỗi ngày thì khoảng 94 U
 
 Mỗi lượt gửi lại toàn bộ lịch sử, như đã nói trong bài [Lắp prompt](/#/lesson/hns-05). Giả sử phần cố định là $b$ token và mỗi lượt thêm $a$ token vào lịch sử. Lượt thứ $i$ gửi $b + a(i-1)$ token, nên sau $n$ lượt tổng token vào là
 
-$$T(n) = n \cdot b + a \cdot \frac{n(n-1)}{2}$$
+$$
+T(n) = n \cdot b + a \cdot \frac{n(n-1)}{2}
+$$
 
 Với $b = 1.500$ và $a = 300$: $T(10) = 15.000 + 13.500 = 28.500$, gần với con số của mô phỏng. Còn $T(30) = 45.000 + 130.500 = 175.500$. Số lượt tăng gấp 3, token vào tăng hơn 6 lần. Đây là lý do nhiệm vụ dài cần lưu đệm prompt, kết quả công cụ gọn và nén context, xem [Context và compaction](/#/lesson/hns-06).
 

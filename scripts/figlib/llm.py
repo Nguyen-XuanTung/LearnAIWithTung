@@ -260,3 +260,42 @@ def bpe_curve_fig() -> None:
     fig.subplots_adjust(hspace=0.42)
     assert meta[sentences[0][0]]["vi"][-1] == 9 and meta[sentences[0][0]]["en"][-1] == 24
     save(fig, G, "bpe-curve", first_merges={k: [f"{a}+{b}:{c}" for a, b, c in m[:4]] for k, m in merges.items()}, counts=meta)
+
+
+@figure(G)
+def cosine_arrows_fig() -> None:
+    """The hand-worked vectors of llm-04: cosine looks at the angle, straight-line distance also at length."""
+    from . import ORANGE
+
+    vecs = {"a": (3, 4), "b": (4, 3), "c": (-4, 3), "2a": (6, 8)}
+    style_of = {"a": (BLUE, "-"), "2a": (BLUE, "--"), "b": (ORANGE, "-"), "c": (MUTED, "-")}
+    fig, ax = new(3.3, 3.0)
+    for name, (x, y) in vecs.items():
+        colour, ls = style_of[name]
+        ax.annotate("", xy=(x, y), xytext=(0, 0),
+                    arrowprops=dict(arrowstyle="-|>", color=colour, lw=1.8, ls=ls, shrinkA=0, shrinkB=0))
+    labels = {"a": ((3, 4), (-1.9, 0.0)), "2a": ((6, 8), (-2.3, 0.0)), "b": ((4, 3), (1.3, -0.9)), "c": ((-4, 3), (0.0, 0.55))}
+    for name, ((x, y), (dx, dy)) in labels.items():
+        ax.text(x + dx, y + dy, f"{name} ({x}, {y})", color=style_of[name][0], ha="center", va="center", fontsize=10)
+    ax.set_xlim(-5.5, 7.5)
+    ax.set_ylim(-0.5, 9)
+    ax.set_aspect("equal")
+    ax.axhline(0, color=MUTED, lw=0.6)
+    ax.axvline(0, color=MUTED, lw=0.6)
+    ax.set_xticks([-4, 0, 4])
+    ax.set_yticks([0, 4, 8])
+
+    def cos(u, v):
+        u, v = np.array(u, float), np.array(v, float)
+        return float(u @ v / np.linalg.norm(u) / np.linalg.norm(v))
+
+    a = np.array(vecs["a"], float)
+    meta = {
+        "cos_ab": round(cos(vecs["a"], vecs["b"]), 4),
+        "cos_ac": round(cos(vecs["a"], vecs["c"]), 4),
+        "cos_a2a": round(cos(vecs["a"], vecs["2a"]), 4),
+        "dist_ab": round(float(np.linalg.norm(a - vecs["b"])), 4),
+        "dist_a2a": round(float(np.linalg.norm(a - vecs["2a"])), 4),
+    }
+    assert meta["cos_ab"] == 0.96 and meta["cos_ac"] == 0 and meta["cos_a2a"] == 1 and meta["dist_a2a"] == 5
+    save(fig, G, "cosine-arrows", vectors=vecs, **meta)

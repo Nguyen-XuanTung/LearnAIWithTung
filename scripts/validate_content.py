@@ -244,6 +244,10 @@ def reading_text(md: str) -> str:
     return "\n".join(out)
 
 
+# remark-math 6 reads $$x$$ on one line as inline math; display math needs $$ alone on the lines around it.
+ONE_LINE_DISPLAY_RE = re.compile(r"^(?:>\s*)*\$\$[^$].*\$\$\s*$")
+
+
 def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path, known_ids: set[str] | None = None) -> list[str]:
     """Lecture blocks must point at real things: verified output, real snippets, real images, real lessons."""
     errors: list[str] = []
@@ -297,6 +301,9 @@ def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path, known_ids: set[s
     for src in re.findall(r"!\[[^\]]*\]\((/?images/[^)\s]+)", md):
         if not (ROOT / "public" / src.lstrip("/")).exists():
             errors.append(f"{lid}: image not found public/{src.lstrip('/')}")
+    for ln in md.splitlines():
+        if ONE_LINE_DISPLAY_RE.match(ln):
+            errors.append(f"{lid}: $$...$$ on one line renders as small inline math, put each $$ on its own line: {ln.strip()[:60]!r}")
     return errors
 
 

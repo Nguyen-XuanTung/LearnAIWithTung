@@ -41,7 +41,9 @@ Các vector trong mô phỏng được đặt tay để kết quả dễ đọc.
 
 Với ma trận query $Q$, key $K$ và value $V$ (phần thông tin được lấy đi), attention tính:
 
-$$\text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d}}\right) V$$
+$$
+\text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d}}\right) V
+$$
 
 $QK^\top$ là điểm khớp giữa từng cặp token. Chia cho $\sqrt{d}$, với $d$ là số chiều, để điểm không quá lớn khi $d$ lớn. Softmax biến điểm thành trọng số cộng lại bằng 1. Nhân với $V$ là lấy tổng có trọng số của thông tin.
 

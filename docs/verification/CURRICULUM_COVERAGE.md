@@ -171,7 +171,7 @@ harness | hns-02 | Core | yang-2024-sweagent, anthropic-harness-2025, anthropic-
 harness | hns-03 | Core | anthropic-agents-2024, anthropic-tool-use, claude-agent-sdk | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 harness | hns-04 | Core | anthropic-tool-use, yang-2024-sweagent, json-schema | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 harness | hns-05 | Core | anthropic-context-2025, liu-2024-lost-middle, claude-agent-sdk | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
-harness | hns-06 | Core | anthropic-context-2025, liu-2024-lost-middle, anthropic-harness-2025 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
+harness | hns-06 | Core | anthropic-context-2025, liu-2024-lost-middle, anthropic-harness-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 harness | hns-07 | Core | anthropic-harness-2025, anthropic-context-2025, owasp-llm-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 harness | hns-08 | Core | anthropic-agents-2024, yao-2023-react | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 harness | hns-09 | Core | anthropic-multiagent-2025, cognition-2025-multiagent, anthropic-context-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED

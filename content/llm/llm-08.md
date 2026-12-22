@@ -20,7 +20,12 @@ Các API tính tiền riêng cho token vào và token ra, và token ra thường
 
 Với giá giả định 3 USD mỗi triệu token vào và 15 USD mỗi triệu token ra, giống bài [Ngân sách bước, token và chi phí](/#/lesson/hns-15), một câu hỏi 2.000 token và câu trả lời 500 token tốn:
 
-$$2.000 \times \frac{3}{1.000.000} + 500 \times \frac{15}{1.000.000} = 0{,}006 + 0{,}0075 = 0{,}0135 \text{ USD}$$
+$$
+\begin{aligned}
+&2.000 \times \frac{3}{1.000.000} + 500 \times \frac{15}{1.000.000} \\
+&= 0{,}006 + 0{,}0075 = 0{,}0135 \text{ USD}
+\end{aligned}
+$$
 
 Giá thật khác nhau rất nhiều giữa các mô hình và thay đổi theo thời gian. Xem bảng giá hiện hành của nhà cung cấp trước khi ước lượng.
 

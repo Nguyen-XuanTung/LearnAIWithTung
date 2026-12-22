@@ -92,7 +92,9 @@ Mỗi mô hình dùng ký hiệu đánh dấu riêng, ở đây chỉ minh họa
 > [!deep] Đào sâu: từ điểm số tới xác suất
 > Mô hình thật không đếm. Ở lượt cuối, nó tính cho mỗi token trong bộ từ vựng một điểm số $z_i$ (gọi là logit), có thể âm hoặc dương. Hàm softmax biến điểm số thành xác suất:
 >
-> $$p_i = \frac{e^{z_i}}{\sum_j e^{z_j}}$$
+> $$
+> p_i = \frac{e^{z_i}}{\sum_j e^{z_j}}
+> $$
 >
 > Ví dụ ba token có điểm 2, 1 và 0. Ta có $e^2 \approx 7{,}389$, $e^1 \approx 2{,}718$, $e^0 = 1$, tổng là $11{,}107$. Xác suất lần lượt khoảng 0,665, 0,245 và 0,090. Điểm cao hơn 1 đơn vị nghĩa là xác suất gấp khoảng 2,7 lần. Temperature trong bài [Temperature và sampling](/#/lesson/llm-10) chính là chia mọi điểm số cho một số trước khi đưa vào softmax.
 

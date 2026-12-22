@@ -28,7 +28,12 @@ Cắt theo cấu trúc tài liệu thường tốt hơn cắt theo số token: m
 
 Tính tay: 10.000 đoạn, mỗi vector 768 số, mỗi số 4 byte.
 
-$$10.000 \times 768 \times 4 = 30.720.000 \text{ byte} \approx 30{,}7 \text{ MB}$$
+$$
+\begin{aligned}
+&10.000 \times 768 \times 4 \\
+&= 30.720.000 \text{ byte} \approx 30{,}7 \text{ MB}
+\end{aligned}
+$$
 
 Vừa trong bộ nhớ một máy bình thường. Mỗi câu hỏi so cosine với 10.000 vector, máy tính làm trong chớp mắt. Với hàng triệu hay hàng tỉ đoạn, so từng cái trở nên chậm. Các thư viện như FAISS dùng chỉ mục **tìm gần đúng** (approximate nearest neighbor): chấp nhận đôi khi bỏ sót một kết quả gần nhất để tìm nhanh hơn rất nhiều lần.
 

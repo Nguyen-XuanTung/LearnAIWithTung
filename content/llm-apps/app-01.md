@@ -36,7 +36,12 @@ Mỗi lời gọi độc lập. Muốn mô hình biết lượt trước, bạn 
 
 Tính tay: hướng dẫn hệ thống 500 token, mỗi câu hỏi 100 token, mỗi câu trả lời 200 token. Ở lượt thứ $n$, đầu vào gồm hướng dẫn, $n - 1$ cặp hỏi đáp cũ và câu hỏi mới: $500 + 300(n - 1) + 100$ token. Cộng 10 lượt:
 
-$$10 \times 600 + 300 \times (0 + 1 + \dots + 9) = 6.000 + 300 \times 45 = 19.500 \text{ token}$$
+$$
+\begin{aligned}
+&10 \times 600 + 300 \times (0 + 1 + \dots + 9) \\
+&= 6.000 + 300 \times 45 = 19.500 \text{ token}
+\end{aligned}
+$$
 
 Đầu ra chỉ có $10 \times 200 = 2.000$ token. Hội thoại càng dài, phần gửi lại càng chiếm phần lớn chi phí. Đó là lý do các ứng dụng tóm tắt lịch sử cũ, xem [Context engineering](/#/lesson/app-06).
 

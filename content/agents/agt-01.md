@@ -49,7 +49,9 @@ Mỗi vòng là một lần gọi mô hình, nên agent chậm hơn và tốn h�
 
 Tính thử với một giả định đơn giản: mỗi bước đúng với xác suất 95%, các bước độc lập với nhau. Một nhiệm vụ 10 bước thì xác suất đúng cả 10 bước là
 
-$$0{,}95^{10} \approx 0{,}60$$
+$$
+0{,}95^{10} \approx 0{,}60
+$$
 
 Chỉ khoảng 60%. Thực tế không đơn giản như vậy, vì agent tốt có thể phát hiện và sửa lỗi của chính nó ở bước sau. Nhưng phép tính cho thấy vì sao nhiệm vụ càng dài càng cần phần mềm bao quanh biết kiểm tra, thử lại và dừng đúng lúc. Phần mềm đó là harness, chủ đề của khóa [Agent Harness](/#/lesson/hns-01).
 

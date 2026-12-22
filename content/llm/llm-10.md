@@ -17,7 +17,9 @@ Quay lại mô hình đồ chơi trong bài [Mô hình tạo câu trả lời nh
 
 Temperature $T$ biến đổi xác suất theo công thức: nâng mỗi xác suất lên lũy thừa $1/T$, rồi chia cho tổng để cộng lại bằng 1.
 
-$$p_i' = \frac{p_i^{1/T}}{\sum_j p_j^{1/T}}$$
+$$
+p_i' = \frac{p_i^{1/T}}{\sum_j p_j^{1/T}}
+$$
 
 Tính tay với $T = 0{,}5$, tức lũy thừa 2. Vì các xác suất cùng mẫu số 12, chỉ cần bình phương số đếm: $25, 9, 4, 1, 1$, tổng 40. "ai" thành $25/40 = 62{,}5\%$, "bơi" chỉ còn $1/40 = 2{,}5\%$, đúng như hàng trên cùng của hình.
 

@@ -20,11 +20,20 @@ Không ai đặt tay các con số đó. Chúng được học từ dữ liệu,
 
 Cách đo hay dùng nhất là **độ tương đồng cosine**: nhìn góc giữa hai vector, không quan tâm độ dài.
 
-$$\cos(\mathbf{a}, \mathbf{b}) = \frac{\mathbf{a} \cdot \mathbf{b}}{\lVert \mathbf{a} \rVert \, \lVert \mathbf{b} \rVert}$$
+$$
+\cos(\mathbf{a}, \mathbf{b}) = \frac{\mathbf{a} \cdot \mathbf{b}}{\lVert \mathbf{a} \rVert \, \lVert \mathbf{b} \rVert}
+$$
 
 Cùng hướng thì bằng 1, vuông góc thì bằng 0, ngược hướng thì bằng $-1$.
 
 Tính tay với hai chiều: $\mathbf{a} = (3, 4)$ và $\mathbf{b} = (4, 3)$. Tích vô hướng là $3 \cdot 4 + 4 \cdot 3 = 24$. Độ dài mỗi vector là $\sqrt{9 + 16} = 5$. Vậy cosine bằng $24/25 = 0{,}96$: rất gần nhau. Với $\mathbf{c} = (-4, 3)$, tích vô hướng với $\mathbf{a}$ là $-12 + 12 = 0$, cosine bằng 0: không liên quan.
+
+```figure
+/images/fig/llm/cosine-arrows.png | Bốn mũi tên a, b, c và 2a vẽ từ gốc tọa độ
+caption: a và b lệch nhau một góc nhỏ, cosine 0,96. c vuông góc với a, cosine 0. 2a dài gấp đôi a nhưng cùng hướng, cosine bằng 1.
+```
+
+Mũi tên nét đứt cho thấy cosine bỏ qua độ dài. Đo khoảng cách thẳng giữa hai đầu mũi tên thì a cách 2a tới 5 đơn vị, còn a cách b chỉ $\sqrt{2} \approx 1{,}41$. Đo bằng góc thì 2a trùng hướng a, gần hơn b.
 
 ## Thử trên mặt phẳng
 
@@ -35,6 +44,8 @@ vector-sim
 ```
 
 Với câu "con mèo nhà tôi", bốn từ gần nhất đều là con vật: mèo 1,00, thú cưng 0,98, chó 0,92, con vật 0,77. Xa nhất là "phương tiện" với $-0{,}82$. Thú vị hơn là câu "thức ăn cho mèo": gần nhất là "món ăn" với 0,77, thứ hai là "mèo" với 0,59. Câu này mang nghĩa của cả hai cụm, nên nằm lưng chừng giữa chúng.
+
+Trên mặt phẳng, cosine chỉ là cos của góc lệch giữa hai mũi tên. Mô phỏng đặt "thức ăn cho mèo" ở góc 318 độ và "món ăn" ở 278 độ, lệch 40 độ, nên cosine là $\cos 40^\circ \approx 0{,}77$. "mèo" ở 12 độ, tức 372 độ, lệch 54 độ, cho $\cos 54^\circ \approx 0{,}59$.
 
 Đây là mô phỏng hai chiều với các điểm đặt tay cho dễ nhìn. Embedding thật có hàng trăm tới hàng nghìn chiều và do mô hình học ra, nhưng phép đo cosine thì y hệt.
 
@@ -60,7 +71,12 @@ Với câu "con mèo nhà tôi", bốn từ gần nhất đều là con vật: m
 **2.** Vì sao tìm kiếm bằng embedding tìm được "thời hạn nộp tiền học học kỳ phụ" khi bạn gõ "học phí kỳ hè đóng khi nào", còn tìm theo từ khóa thì không?
 
 > [!solution] Lời giải
-> Tìm theo từ khóa cần các chữ trùng nhau, mà hai câu gần như không chung chữ. Embedding được học để đặt những câu cùng nghĩa gần nhau, nên vector của hai câu có cosine cao dù chữ khác nhau.
+> Tìm theo từ khóa cần các chữ trùng nhau, mà hai câu gần như không chung chữ. Embedding được học để đặt những câu cùng nghĩa gần nhau. Nếu mô hình embedding đã học đủ tốt tiếng Việt, vector của hai câu có cosine cao dù chữ khác nhau. Muốn chắc thì đo trên chính mô hình mình dùng.
+
+**3.** Hai vector đều dài 1 có cosine 0,5. Khoảng cách thẳng giữa hai đầu mũi tên là bao nhiêu? Vì sao với vector dài 1, xếp hạng theo cosine và theo khoảng cách cho cùng thứ tự?
+
+> [!solution] Lời giải
+> Với hai vector dài 1, bình phương khoảng cách là $\lVert \mathbf{a} - \mathbf{b} \rVert^2 = 1 - 2\cos + 1 = 2 - 2\cos$. Với cosine 0,5 được $2 - 1 = 1$, khoảng cách bằng 1, ứng với góc 60 độ. Cosine càng lớn thì khoảng cách càng nhỏ, nên hai cách xếp cho cùng thứ tự. Kiểm tra với a và b ở trên chia cho 5: bình phương khoảng cách là $2/25 = 0{,}08$, đúng bằng $2 - 2 \cdot 0{,}96$.
 
 > [!sources]
 > - Mikolov và cộng sự, [Efficient Estimation of Word Representations in Vector Space](https://arxiv.org/abs/1301.3781), 2013.
