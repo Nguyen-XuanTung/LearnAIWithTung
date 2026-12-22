@@ -905,3 +905,69 @@ def cv16_curve_fig() -> None:
     fig.tight_layout()
     save(fig, G, "cv-proj-curve", history=[round(v, 4) for v in hist], saved=saved,
          note="Windows run; the Linux CI run keeps epoch 13")
+
+
+# ---------------------------------------------------------------- cv-02
+
+
+@figure(G)
+def cv02_hsv_fig() -> None:
+    """Two oranges under light and in shade: the picture, its V and H channels, and the RGB and HSV threshold masks."""
+    from . import INK
+
+    r = run_checked("cv-02", "demo_color_spaces")
+    hsv = r["scene_hsv"]
+    panels = [
+        ("ảnh: cam dưới đèn, cam trong bóng râm", r["scene_rgb"], None),
+        ("kênh V (độ sáng): hai vật khác hẳn", hsv[..., 2], 255),
+        ("kênh H (sắc độ): hai vật như nhau", hsv[..., 0], 179),
+        ("ngưỡng RGB: bắt 1 trong 2 vật", r["rgb_mask"].astype(np.uint8) * 255, 255),
+        ("ngưỡng HSV: bắt cả 2 vật", r["hsv_mask"].astype(np.uint8) * 255, 255),
+    ]
+    fig, axes = new(3.4, 5.8, nrows=len(panels), ncols=1)
+    for ax, (title, img, vmax) in zip(axes, panels):
+        if vmax is None:
+            ax.imshow(img, interpolation="nearest")
+        else:
+            ax.imshow(img, cmap="gray", vmin=0, vmax=vmax, interpolation="nearest")
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+        ax.set_title(title, fontsize=8.5, fontweight="normal", color=INK)
+    fig.tight_layout(h_pad=0.8)
+    save(fig, G, "cv-hsv-masks", light=r["scene_hsv"][10, 10].tolist(), shade=r["scene_hsv"][10, 42].tolist(),
+         note="H shown on 0 to 179, V and masks on 0 to 255")
+
+
+@figure(G)
+def cv02_interp_fig() -> None:
+    """Absolute error after rotating a smooth pattern by 30 degrees and back, centre 32x32, for three interpolations."""
+    from . import INK
+
+    run_checked("cv-02", "demo_color_spaces")
+    r = run_checked("cv-02", "demo_affine_and_interpolation")
+    inner = slice(16, 48)
+    errs = {k: np.abs(r["pattern"][inner, inner] - v[inner, inner]) for k, v in r["back"].items()}
+    vmax = 4.0
+    names = {"INTER_NEAREST": "NEAREST", "INTER_LINEAR": "LINEAR", "INTER_CUBIC": "CUBIC"}
+    fig, axes = new(3.2, 3.5, nrows=2, ncols=2)
+    axes = axes.ravel()
+    axes[0].imshow(r["pattern"][inner, inner], cmap="gray", vmin=0, vmax=255, interpolation="nearest")
+    axes[0].set_xticks([])
+    axes[0].set_yticks([])
+    axes[0].set_title("ảnh gốc, vùng tâm", fontsize=8.5, fontweight="normal", color=INK)
+    for sp in axes[0].spines.values():
+        sp.set_visible(False)
+    for ax, (k, e) in zip(axes[1:], errs.items()):
+        ax.imshow(e, cmap="Greys", vmin=0, vmax=vmax, interpolation="nearest")
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_title(f"{names[k]}: MAE {_comma(float(e.mean()), 2)}", fontsize=8.5, fontweight="normal", color=INK)
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color("#d8d4cc")
+    fig.tight_layout(w_pad=0.8, h_pad=0.6)
+    save(fig, G, "cv-interp-error", mae={k: round(float(e.mean()), 4) for k, e in errs.items()},
+         max_err={k: round(float(e.max()), 2) for k, e in errs.items()},
+         vmax=vmax, note="white is 0, black is 4 grey levels or more; same scale in the three panels")

@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import cv2
 import numpy as np
 import torch
@@ -69,9 +65,9 @@ def rgb_to_hsv_opencv_scratch(img_rgb: np.ndarray) -> np.ndarray:
     return np.stack([h_u8, s_u8, v_u8], axis=-1)
 
 
-def demo_color_spaces() -> None:
+def demo_color_spaces() -> dict[str, np.ndarray]:
     """Kiểm chứng công thức tính tay, đối chiếu OpenCV và phân vùng màu bền vững theo HSV."""
-    print("=== 1. Không gian màu RGB/BGR, Grayscale và HSV ===")
+    print("=== 1. RGB, ảnh xám và HSV ===")
     # Pixel cam chuẩn RGB=(204, 102, 51), tương ứng OpenCV BGR=(51, 102, 204)
     pixel_rgb = np.array([[[204, 102, 51]]], dtype=np.uint8)
     pixel_bgr = pixel_rgb[..., ::-1].copy()
@@ -83,9 +79,15 @@ def demo_color_spaces() -> None:
     # Lỗi phổ biến: truyền nhầm ảnh RGB vào cờ COLOR_BGR2HSV
     hsv_wrong = cv2.cvtColor(pixel_rgb, cv2.COLOR_BGR2HSV)
 
-    print(f"Pixel RGB={pixel_rgb[0,0].tolist()} -> Gray scratch={int(gray_np[0,0])}, OpenCV={int(gray_cv[0,0])}")
-    print(f"HSV scratch={hsv_np[0,0].tolist()}, OpenCV(BGR2HSV)={hsv_cv[0,0].tolist()}")
-    print(f"Lỗi nhầm RGB vào BGR2HSV cho ra HSV={hsv_wrong[0,0].tolist()} (sai lệch Hue nghiêm trọng)")
+    print(f"Pixel RGB {pixel_rgb[0,0].tolist()}")
+    print(f"  xám: tự tính {int(gray_np[0,0])}, OpenCV {int(gray_cv[0,0])}")
+    print(f"  HSV tự tính: {hsv_np[0,0].tolist()}")
+    print(f"  HSV OpenCV: {hsv_cv[0,0].tolist()}")
+    print(f"  đưa RGB vào BGR2HSV: {hsv_wrong[0,0].tolist()}")
+    # Cùng một màu, OpenCV có ba thang cho H: uint8 (độ / 2), _FULL (độ * 255 / 360) và float32 (độ)
+    h_full = int(cv2.cvtColor(pixel_bgr, cv2.COLOR_BGR2HSV_FULL)[0, 0, 0])
+    h_f32 = float(cv2.cvtColor(pixel_bgr.astype(np.float32) / 255.0, cv2.COLOR_BGR2HSV)[0, 0, 0])
+    print(f"  H: uint8 {int(hsv_cv[0, 0, 0])}, _FULL {h_full}, float32 {h_f32:.1f}")
 
     # Tạo ảnh BGR tổng hợp gồm 2 vùng cam (sáng mạnh và bóng râm) cùng nền xanh lá
     scene_rgb = np.zeros((32, 64, 3), dtype=np.uint8)
@@ -110,7 +112,11 @@ def demo_color_spaces() -> None:
 
     rgb_recall = float(np.sum(rgb_mask & gt_orange) / np.sum(gt_orange))
     hsv_recall = float(np.sum(hsv_mask & gt_orange) / np.sum(gt_orange))
-    print(f"Phân vùng vật thể cam ở 2 điều kiện sáng: RGB recall={rgb_recall:.2f} | HSV recall={hsv_recall:.2f}")
+    for name, (yy, xx) in [("Cam dưới đèn", (10, 10)), ("Cam trong bóng râm", (10, 42))]:
+        print(f"{name}: RGB {scene_rgb[yy, xx].tolist()} -> HSV {scene_hsv[yy, xx].tolist()}")
+    print(f"Nền xanh lá: HSV {scene_hsv[0, 0].tolist()}")
+    print(f"Recall vật cam: ngưỡng RGB {rgb_recall:.2f}, ngưỡng HSV {hsv_recall:.2f}")
+    return {"scene_rgb": scene_rgb, "scene_hsv": scene_hsv, "rgb_mask": rgb_mask, "hsv_mask": hsv_mask}
 
 
 # === SNIPPET: affine_bilinear_scratch | Ma trận biến đổi Affine 2D và nội suy song tuyến tính (Bilinear) ===
@@ -202,9 +208,9 @@ def warp_affine_scratch(
     return out.astype(np.float32)
 
 
-def demo_affine_and_interpolation() -> None:
+def demo_affine_and_interpolation() -> dict[str, np.ndarray]:
     """Kiểm chứng ví dụ 5x5 tính tay và so sánh Nearest vs Bilinear vs Bicubic."""
-    print("\n=== 2. Biến đổi Affine 5x5 và nội suy song tuyến tính ===")
+    print("\n=== 2. Affine 5x5 và nội suy song tuyến tính ===")
     img_5x5 = (np.arange(1, 26, dtype=np.float32).reshape(5, 5)) * 10.0
     m_shift = np.array([[1.0, 0.0, 0.75], [0.0, 1.0, -0.5]], dtype=np.float64)
 
@@ -212,13 +218,15 @@ def demo_affine_and_interpolation() -> None:
     warped_cv = cv2.warpAffine(
         img_5x5, m_shift, (5, 5), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0
     )
-    print(f"5x5 tại (row=2, col=2): scratch={warped_scratch[2, 2]:.2f} | OpenCV={warped_cv[2, 2]:.2f}")
-    print(f"Sai lệch lớn nhất toàn ma trận 5x5: {np.max(np.abs(warped_scratch - warped_cv)):.2e}")
+    print(f"Ô (2, 2): tự tính {warped_scratch[2, 2]:.2f}, OpenCV {warped_cv[2, 2]:.2f}")
+    print(f"Cả ảnh 5x5 khớp OpenCV: {bool(np.allclose(warped_scratch, warped_cv, atol=1e-4))}")
 
     # Kiểm chứng ma trận xoay 30 độ quanh tâm (2, 2)
     m_rot_scratch = build_rotation_affine_matrix(center=(2.0, 2.0), angle_deg=30.0, scale=1.0)
     m_rot_cv = cv2.getRotationMatrix2D((2.0, 2.0), 30.0, 1.0)
-    print(f"Sai lệch ma trận xoay 30 độ so với cv2.getRotationMatrix2D: {np.max(np.abs(m_rot_scratch - m_rot_cv)):.2e}")
+    print("Ma trận xoay 30 độ quanh (2, 2):")
+    print(np.round(m_rot_cv, 4))
+    print(f"Khớp cv2.getRotationMatrix2D: {bool(np.allclose(m_rot_scratch, m_rot_cv, atol=1e-12))}")
 
     # So sánh sai số tái tạo khi xoay +30 độ rồi xoay ngược -30 độ trên ảnh 64x64 mượt
     yy, xx = np.meshgrid(np.linspace(-1.0, 1.0, 64), np.linspace(-1.0, 1.0, 64), indexing="ij")
@@ -227,6 +235,9 @@ def demo_affine_and_interpolation() -> None:
     m_bwd = cv2.getRotationMatrix2D((31.5, 31.5), -30.0, 1.0)
 
     inner = slice(16, 48)
+    back: dict[str, np.ndarray] = {}
+    print("Xoay 30 độ rồi xoay ngược, vùng tâm 32x32:")
+    print("  cách     MAE     max     pixel trùng")
     for label, flag in [
         ("INTER_NEAREST", cv2.INTER_NEAREST),
         ("INTER_LINEAR", cv2.INTER_LINEAR),
@@ -234,8 +245,11 @@ def demo_affine_and_interpolation() -> None:
     ]:
         rot_1 = cv2.warpAffine(pattern, m_fwd, (64, 64), flags=flag)
         rot_back = cv2.warpAffine(rot_1, m_bwd, (64, 64), flags=flag)
-        mae = float(np.mean(np.abs(pattern[inner, inner] - rot_back[inner, inner])))
-        print(f"  Xoay xuôi-ngược ({label:13s}): MAE vùng tâm = {mae:.4f}")
+        err = np.abs(pattern[inner, inner] - rot_back[inner, inner])
+        back[label] = rot_back
+        name = label.replace("INTER_", "")
+        print(f"  {name:<9}{err.mean():<8.4f}{err.max():<8.2f}{np.mean(err == 0):.1%}")
+    return {"pattern": pattern, "back": back}
 
 
 # === SNIPPET: cv_to_pytorch_tensor | Chuyển đổi (H, W, C) uint8 BGR sang (N, C, H, W) float32 cho PyTorch ===
@@ -256,17 +270,15 @@ def bgr_uint8_to_pytorch_nchw(images_bgr: list[np.ndarray], out_hw: tuple[int, i
 
 def demo_pytorch_pipeline() -> None:
     """Minh họa chuyển đổi (H, W, C) uint8 -> (N, C, H, W) float32 và F.grid_sample trên CPU."""
-    print("\n=== 3. Cầu nối OpenCV (H, W, C) uint8 sang PyTorch (N, C, H, W) float32 ===")
+    print("\n=== 3. Từ OpenCV sang PyTorch ===")
     rng = set_seed(SEED)
     img1_bgr = rng.integers(0, 256, size=(48, 64, 3), dtype=np.uint8)
     img2_bgr = rng.integers(0, 256, size=(40, 40, 3), dtype=np.uint8)
 
     batch_nchw = bgr_uint8_to_pytorch_nchw([img1_bgr, img2_bgr], out_hw=(32, 32))
-    print(
-        f"Đầu vào OpenCV BGR: {[img1_bgr.shape, img2_bgr.shape]} uint8 -> "
-        f"PyTorch batch: {tuple(batch_nchw.shape)}, dtype={batch_nchw.dtype}, "
-        f"range=[{batch_nchw.min():.3f}, {batch_nchw.max():.3f}]"
-    )
+    print(f"Hai ảnh BGR {img1_bgr.shape} và {img2_bgr.shape}")
+    print(f"  -> batch {tuple(batch_nchw.shape)} {batch_nchw.dtype}")
+    print(f"  giá trị trong [{batch_nchw.min():.3f}, {batch_nchw.max():.3f}]")
 
     # Biến đổi Affine khả vi trong PyTorch: theta của F.affine_grid là ánh xạ NGƯỢC (đích -> nguồn) trên lưới chuẩn hóa [-1, 1];
     # dùng ảnh vuông (32, 32) để phép xoay trực giao không bị méo tỷ lệ khung hình H != W
@@ -279,9 +291,10 @@ def demo_pytorch_pipeline() -> None:
     )
     grid = F.affine_grid(theta, size=list(batch_nchw.shape), align_corners=False)
     warped_batch = F.grid_sample(batch_nchw, grid, mode="bilinear", padding_mode="zeros", align_corners=False)
-    print(f"F.grid_sample đầu ra: {tuple(warped_batch.shape)}, giá trị trung bình={warped_batch.mean():.4f}")
+    print(f"F.grid_sample: {tuple(warped_batch.shape)}, trung bình {warped_batch.mean():.4f}")
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     demo_color_spaces()
     demo_affine_and_interpolation()
