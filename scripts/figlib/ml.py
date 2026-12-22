@@ -853,3 +853,105 @@ def boost_lr_fig() -> None:
     ax.set_ylabel("RMSE kiểm tra (triệu)")
     ax.legend(loc="upper right", fontsize=10.5, frameon=False)
     save(fig, G, "boost-lr", **meta)
+
+
+# ---------------------------------------------------------------- ml-16 ridge and lasso
+
+@figure(G)
+def reg_paths_fig() -> None:
+    """Coefficients of Ridge and Lasso as alpha grows, on the ml-16 housing pipeline (scaled)."""
+    from sklearn.linear_model import Lasso, Ridge
+
+    ns = example("ml-fundamentals", "ml-16")
+    _, X_train, _, y_train, _ = ns["load_and_split_housing"]()
+    num = ["area_m2", "bedrooms", "bathrooms", "distance_km", "house_age", "floor"]
+    prep = ns["build_preprocessor"](num, ["district", "condition"], scale_num=True).fit(X_train)
+    Z = prep.transform(X_train)
+    names = list(prep.get_feature_names_out())
+    y = y_train.to_numpy()
+    hi = {"num__area_m2": ("diện tích", BLUE), "num__distance_km": ("khoảng cách", ORANGE)}
+    out = recorded_stdout("ml-fundamentals", "ml-16")
+    ridge10 = Ridge(alpha=10.0).fit(Z, y)
+    assert f"{np.linalg.norm(ridge10.coef_):.4f}" in next(l for l in out.splitlines() if "Ridge(alpha=10)" in l)
+    lasso05 = Lasso(alpha=0.05, max_iter=5000, random_state=42).fit(Z, y)
+    assert int(np.sum(np.abs(lasso05.coef_) > 1e-6)) == 10
+    meta = {}
+    for kind, alphas, model, used in (("ridge", np.logspace(-2, 4, 80), lambda a: Ridge(alpha=a), 10.0),
+                                      ("lasso", np.logspace(-3, 0.3, 80), lambda a: Lasso(alpha=a, max_iter=20000), 0.05)):
+        coefs = np.array([model(a).fit(Z, y).coef_ for a in alphas])
+        fig, ax = new(3.0, 2.9)
+        for j, name in enumerate(names):
+            if name not in hi:
+                ax.plot(alphas, coefs[:, j], color="#c9c3b8", lw=1)
+        for j, name in enumerate(names):
+            if name in hi:
+                label, colour = hi[name]
+                ax.plot(alphas, coefs[:, j], color=colour, lw=2.4, ls="-" if colour == BLUE else "--", label=label)
+        ax.axhline(0, color=INK, lw=0.8)
+        ax.axvline(used, color=MUTED, lw=1, ls=":")
+        ax.set_xscale("log")
+        ax.set_xlabel("alpha")
+        ax.set_ylabel("hệ số")
+        ax.set_title("Ridge" if kind == "ridge" else "Lasso", loc="left")
+        ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.28), ncol=2, fontsize=10, frameon=False, handlelength=1.8)
+        nz = [int(np.sum(np.abs(c) > 1e-6)) for c in coefs]
+        meta[kind] = {"alpha_range": [float(alphas[0]), float(alphas[-1])], "nonzero_first": nz[0], "nonzero_last": nz[-1],
+                      "alpha_marked": used}
+        save(fig, G, f"reg-path-{kind}", **meta[kind], features=len(names))
+
+
+@figure(G)
+def reg_shrink_fig() -> None:
+    """How Ridge and Lasso change one coefficient: Ridge halves it, Lasso subtracts 0,2 and stops at 0."""
+    w = np.linspace(-1.2, 1.2, 400)
+    ridge = w / 2
+    lasso = np.sign(w) * np.maximum(np.abs(w) - 0.2, 0)
+    fig, ax = new(4.0, 2.9)
+    ax.plot(w, w, color=MUTED, lw=1.2, ls=":", label="không phạt")
+    ax.plot(w, ridge, color=BLUE, lw=2.2, label="Ridge: chia đôi")
+    ax.plot(w, lasso, color=ORANGE, lw=2.2, ls="--", label="Lasso: trừ 0,2")
+    for x0 in (0.8, 0.1):
+        ax.scatter([x0], [x0 / 2], s=40, color=BLUE, zorder=4)
+        ax.scatter([x0], [max(x0 - 0.2, 0)], s=40, marker="s", color=ORANGE, zorder=4)
+    ax.annotate("0,1 thành 0", xy=(0.1, 0), xytext=(0.15, -0.55), fontsize=10.5, color=ORANGE,
+                arrowprops=dict(arrowstyle="-", color=ORANGE, lw=1))
+    ax.axhline(0, color=INK, lw=0.7)
+    ax.axvline(0, color=INK, lw=0.7)
+    ax.set_xlabel("hệ số khi không phạt")
+    ax.set_ylabel("hệ số sau khi phạt")
+    ax.set_xlim(-1.2, 1.2)
+    ax.set_ylim(-1.2, 1.2)
+    ticks = [-1, -0.5, 0, 0.5, 1]
+    ax.set_xticks(ticks, [vn(t, 1) for t in ticks])
+    ax.set_yticks(ticks, [vn(t, 1) for t in ticks])
+    ax.legend(loc="upper left", fontsize=10, frameon=False)
+    save(fig, G, "reg-shrink", ridge_factor=0.5, lasso_shift=0.2, points={"0.8": [0.4, 0.6], "0.1": [0.05, 0.0]})
+
+
+@figure(G)
+def reg_collinear_fig() -> None:
+    """Weights of area in m2 and the near-copy area in ft2 under OLS, RidgeCV and LassoCV (ml-16 experiment)."""
+    ns = example("ml-fundamentals", "ml-16")
+    _, X_train, X_test, y_train, y_test = ns["load_and_split_housing"]()
+    df = ns["test_collinearity_and_noise"](X_train, y_train, X_test, y_test)
+    out = recorded_stdout("ml-fundamentals", "ml-16")
+    rows = {r["model"]: r for _, r in df.iterrows()}
+    section = out.split("=== 4.")[1].splitlines()
+    for name in ("OLS", "RidgeCV", "LassoCV"):
+        line = next(l for l in section if l.split() and l.split()[0] == name)
+        assert f"{rows[name]['w_area_m2']:.4f}" in line and f"{rows[name]['w_area_sqft']:.4f}" in line, (name, line)
+    fig, ax = new(4.0, 2.7)
+    groups = [("OLS", "Không phạt"), ("RidgeCV", "Ridge"), ("LassoCV", "Lasso")]
+    for i, (key, label) in enumerate(groups):
+        a, b = rows[key]["w_area_m2"], rows[key]["w_area_sqft"]
+        ax.bar(i - 0.18, a, width=0.34, color=BLUE, label="cột m²" if i == 0 else None)
+        ax.bar(i + 0.18, b, width=0.34, color=ORANGE, hatch="//", edgecolor="white", label="cột ft²" if i == 0 else None)
+        for x, v in ((i - 0.18, a), (i + 0.18, b)):
+            ax.text(x, v + (1.2 if v >= 0 else -1.2), vn(v, 1 if abs(v) > 10 else 2), ha="center", va="bottom" if v >= 0 else "top", fontsize=10.5)
+    ax.axhline(0, color=INK, lw=0.8)
+    ax.set_xticks(range(3), [g[1] for g in groups], fontsize=11.5)
+    ax.tick_params(axis="x", length=0)
+    ax.set_ylim(-36, 38)
+    ax.set_ylabel("hệ số")
+    ax.legend(loc="upper right", fontsize=10.5, frameon=False)
+    save(fig, G, "reg-collinear", **{k: [float(rows[k]["w_area_m2"]), float(rows[k]["w_area_sqft"])] for k, _ in groups})
