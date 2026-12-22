@@ -699,3 +699,48 @@ def nlp11_faq_fig() -> None:
     fig.tight_layout(pad=0.3, w_pad=0.8, rect=(0, 0.07, 1, 1))
     save(fig, G, "nlp-faq-scores", source="examples/nlp/nlp-11.py run_faq_experiment, câu thử đầu tiên",
          query=r["queries"][qi], tfidf=[round(float(v), 4) for v in tf], infonce=[round(float(v), 4) for v in bi])
+
+
+# ---------------------------------------------------------------- nlp-12
+
+
+@figure(G)
+def nlp12_probs_fig() -> None:
+    """P(praise) of every distinct review with its whole near-duplicate group held out, and of 14 new reviews."""
+    ns = example("nlp", "nlp-12")
+    r = ns["run_project"]()
+    hold, labels = r["holdout"], r["labels"]
+    ch, ch_labels = r["ch_probs"], r["ch_labels"]
+    n = len(labels)
+    assert_recorded("nlp-12", f"TF-IDF + LogReg: {int(((hold >= 0.5).astype(int) == labels).sum())}/{n}",
+                    f"P(khen) từ {hold.min():.2f} đến {hold.max():.2f}",
+                    f"P(khen) từ {ch.min():.2f} đến {ch.max():.2f}")
+    fig, ax = new(4.6, 2.8)
+    rows = [
+        (3.5, hold[labels == 1], "khen"), (2.9, hold[labels == 0], "chê"),
+        (1.05, ch[ch_labels == 1], "khen"), (0.45, ch[ch_labels == 0], "chê"),
+    ]
+    for yv, vals, lab in rows:
+        if lab == "khen":
+            ax.scatter(vals, np.full(len(vals), yv), s=34, marker="o", color=BLUE, edgecolor="white", lw=0.6,
+                       zorder=3)
+        else:
+            ax.scatter(vals, np.full(len(vals), yv), s=30, marker="s", color=ORANGE, edgecolor="white", lw=0.6,
+                       zorder=3)
+        ax.text(0.205, yv, lab, va="center", ha="left", fontsize=8.6, color=MUTED)
+    ax.axvline(0.5, color=INK, lw=0.9, ls="--", zorder=1)
+    ax.text(0.51, 2.25, "đoán khen \u2192", fontsize=8.4, color=INK, va="center")
+    ax.text(0.49, 2.25, "\u2190 đoán chê", fontsize=8.4, color=INK, va="center", ha="right")
+    ax.text(0.205, 4.1, f"{n} câu, để riêng cả nhóm", fontsize=8.8, color=INK, va="center", weight="bold")
+    ax.text(0.205, 1.65, f"{len(ch)} câu thử mới", fontsize=8.8, color=INK, va="center", weight="bold")
+    ax.set_xlim(0.2, 0.8)
+    ax.set_ylim(0.05, 4.4)
+    ax.set_yticks([])
+    ax.set_xticks([0.3, 0.4, 0.5, 0.6, 0.7], ["0,3", "0,4", "0,5", "0,6", "0,7"])
+    ax.tick_params(axis="x", labelsize=8.4)
+    ax.set_xlabel("P(khen) mô hình đưa ra", fontsize=9)
+    for sp in ("top", "right", "left"):
+        ax.spines[sp].set_visible(False)
+    fig.tight_layout(pad=0.3)
+    save(fig, G, "nlp-review-probs", source="examples/nlp/nlp-12.py run_project",
+         holdout=[round(float(v), 4) for v in hold], challenge=[round(float(v), 4) for v in ch])

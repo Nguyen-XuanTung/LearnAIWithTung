@@ -19,85 +19,75 @@
     "semantic-search"
   ],
   "sources": [
-    "slp3",
     "sklearn",
-    "hf-nlp"
+    "slp3"
   ],
   "libraries": [
     "pandas",
     "scikit-learn",
-    "torch"
+    "joblib"
   ],
   "objectives": [
-    "Kết hợp phân loại bình luận tiếng Việt trên product_reviews_vi.csv và tìm kiếm phản hồi tương đồng.",
-    "So sánh khách quan TF-IDF baseline với mô hình embedding/neural và phân tích lỗi sai."
+    "Kiểm tra một tệp dữ liệu văn bản: câu lặp, nhóm câu gần trùng theo hệ số Jaccard, tỉ lệ nhãn.",
+    "Chấm mô hình bằng cách để riêng cả nhóm, so với mốc luôn đoán lớp đông, và tách logit Logistic Regression thành đóng góp của từng đặc trưng để tìm nguyên nhân lỗi.",
+    "Lưu và nạp lại cả pipeline gồm tiền xử lý, kiểm tra ra cùng xác suất, và đưa ra kết luận triển khai dựa trên số đo."
   ],
   "playground": null,
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nSau 8 bài học bắt buộc từ tiền xử lý tiếng Việt, TF-IDF, phân loại, Embeddings, NER, BPE, BERT đến tìm kiếm ngữ nghĩa, đây là dự án tổng hợp cuối Module 10 giải quyết trọn vẹn bài toán thực tế cho doanh nghiệp thương mại điện tử: xây dựng hệ thống **Phân loại cảm xúc + Gợi ý phản hồi tương tự cho đội CSKH** từ `datasets/product_reviews_vi.csv`.\n\nMột dự án NLP thực thụ trong sản xuất không dừng lại ở việc gọi `.fit()` xong rồi in một con số Accuracy. Nó phải giải quyết trọn 5 khâu liên hoàn:\n1. Chuẩn hóa Unicode NFC + tách tập chống trùng lặp `GroupShuffleSplit`.\n2. Tạo đặc trưng lai giữa từ và ký tự con (`word + char_wb`) để giảm tác động của từ lạ (OOV) và lỗi chính tả/không dấu.\n3. Đối chiếu công bằng tốc độ và chất lượng giữa mô hình truyền thống (`TF-IDF + LogisticRegression / LinearSVC`) và mạng nơ-ron PyTorch (`NeuralSubwordClassifier`).\n4. Phân tích lỗi (Error Analysis) qua Confusion Matrix trên Challenge Set mới ngoài CSV.\n5. Đóng gói lưu đĩa bằng `joblib`, kiểm tra **Train-Serve Parity** (nạp lại dự đoán khớp tuyệt đối bản gốc) và xây công cụ tra cứu ca CSKH tương tự.\n\n## Lý thuyết đủ dùng\n\n![Kiến trúc dự án NLP hoàn chỉnh tiếng Việt: Tiền xử lý, đa mô hình, joblib và tìm kiếm tương tự](/diagrams/nlp-12.svg)\n\n**Quan sát hình:** Luồng dự án đi từ nạp và lọc chống trùng `product_reviews_vi.csv`, qua khối tiền xử lý NFC + đặc trưng hỗn hợp từ/subword, rẽ sang nhánh huấn luyện so sánh (`TF-IDF + LogReg/LinearSVC` vs `PyTorch Neural Subword`), tổng hợp Error Analysis trên Challenge Set, xuất tệp triển khai `.joblib` bảo đảm trùng khớp dự đoán, và kết hợp tìm kiếm Cosine để gợi ý các ca khiếu nại tương tự cho nhân viên CSKH.\n\nBa nguyên tắc kỹ thuật hợp nhất cả Module 10 vào dự án này:\n1. **Biểu diễn từ và Subword 3-gram (`word + c3`)**: mô hình tuyến tính khai thác `TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)`, còn mạng `NeuralSubwordClassifier` kết hợp song song từ đơn và chuỗi ký tự con 3-gram có dấu biên (`c3:<w>`) để giữ sức chống chịu với từ mới OOV và biến thể không dấu.\n2. **Tiêu chuẩn chọn mô hình triển khai (Accuracy vs Latency Trade-off)**: khi `TF-IDF + LogisticRegression` hoặc `LinearSVC` đạt cùng mức `Group Test F1 = 0.7636` và `Challenge F1 = 1.0` như mạng nơ-ron nhưng huấn luyện nhanh hơn **200-300 lần** (`5-8 ms` vs `1630 ms`) và chỉ nặng `11 KB`, ta ưu tiên đóng gói Pipeline tuyến tính nhẹ cho hệ thống CPU trước.\n3. **Train-Serve Parity Check**: bất kỳ lỗi nhỏ nào trong hàm tiền xử lý ở khâu phục vụ (như quên chuẩn hóa NFC hoặc thiếu dấu gạch dưới) đều làm tụt chất lượng âm thầm. Đóng gói toàn bộ vào một file `joblib` duy nhất và assert chênh lệch xác suất bằng `0.000000` trước khi xuất xưởng giúp khóa chặt sự đồng nhất giữa lúc train và lúc serve.\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Chiến lược triển khai | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| `joblib` `Pipeline` (`TfidfVectorizer(1,2)` + `LogisticRegression`) | Cần triển khai nhanh trên CPU/Docker nhẹ, độ trễ mili-giây, kích thước artifact vài chục KB và kiểm soát được mọi feature | Cần sinh câu trả lời tự do cho khách hàng hay phân tích tài liệu dài đa trang (khi đó chuyển sang Module 11 GenAI & RAG) |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `scikit-learn` (`Pipeline`) | Đóng gói `TfidfVectorizer` và mô hình phân loại tuyến tính, đo Macro-F1 và Cosine | `Pipeline`, `TfidfVectorizer`, `LogisticRegression`, `LinearSVC`, `confusion_matrix` | Input: văn bản sạch; Output: nhãn, xác suất, cosine similarity | Tách rời khâu trích xuất đặc trưng khỏi mô hình lúc lưu đĩa dẫn tới lệch vectorizer khi phục vụ | `FeatureUnion` + `ColumnTransformer` (khi ghép thêm `char_wb` hoặc `category`) |\n| `joblib` | Tuần tự hóa toàn bộ `Pipeline` thành tệp `.joblib` và kiểm tra Train-Serve Parity | `joblib.dump()`, `joblib.load()` | Input: sklearn `Pipeline`; Output: file nhị phân `.joblib` | Lưu trực tiếp hàm lambda ẩn danh không tuần tự hóa được qua pickle/joblib (nên dùng `FunctionTransformer` với hàm top-level hoặc vector hóa chuẩn) | `onnx` (`skl2onnx`) để chạy đa ngôn ngữ lập trình |\n| `torch` | Xây dựng mạng `NeuralSubwordClassifier` (Embedding `word + c3` + Mean Pooling chuẩn hóa L2) | `nn.Embedding`, `F.normalize`, `F.cross_entropy` | Input: tensor ID subword 3-gram; Output: logits 2 lớp | Tăng kích thước mô hình quá lớn cho tập 21 câu mẫu làm overfit nhanh và chậm gấp hàng trăm lần | `PhoBERT` fine-tuned trên Colab GPU |\n| `pandas` | Nạp và kiểm toán `product_reviews_vi.csv` kèm fallback GitHub URL | `pd.read_csv()`, `GroupShuffleSplit` | Input: CSV; Output: Train/Test không trùng lặp | Chạy trên Colab mà quên fallback URL khi không clone nguyên repo | `datasets` |\n\n## Workflow thực tế\n\n1. **Nạp & Kiểm toán dữ liệu**: dùng fallback URL cho Colab, tách Train/Test theo nhóm `df[\"text\"]` để bảo đảm 0 câu rò rỉ.\n2. **Thiết kế bộ đặc trưng chống OOV**: chuẩn hóa NFC + `sublinear_tf=True` ở Sklearn và kết hợp `word + c3` subword 3-gram ở Neural Subword Classifier.\n3. **Huấn luyện & Lập bảng Benchmark**: ghi nhận đủ `group_test_f1`, `challenge_f1` và `train_ms` cho cả `TF-IDF + LogisticRegression`, `TF-IDF + LinearSVC` và `PyTorch Neural Subword`.\n4. **Error Analysis trên Challenge Set**: chạy `confusion_matrix`, xem xét các ca phân loại đúng/sai để đánh giá độ bao phủ đối với câu chứa từ `\"nhưng\"` và phủ định.\n5. **Xuất xưởng an toàn với `joblib` & Truy vấn CSKH tương tự**: lưu model xuống file tạm, tải lại và đối chiếu `P_orig == P_loaded`, kết hợp tra cứu Top-k phản hồi lịch sử tương tự giúp nhân viên phản hồi nhanh.\n\n## Tổng kết nhanh\n\n- Dự án kết hợp toàn bộ kiến thức Module 10: chuẩn hóa NFC, tách dữ liệu `GroupShuffleSplit`, biểu diễn `word + c3` subword giảm OOV, đối chiếu Sklearn vs PyTorch và phân tích lỗi.\n- Trên `product_reviews_vi.csv`, cả 3 kiến trúc (`LogisticRegression`, `LinearSVC`, `Neural Subword`) cùng đạt `group_test_f1 = 0.7636` và `challenge_f1 = 1.0`, nhưng mô hình Sklearn chạy nhanh hơn hơn 200 lần (`5.03 - 8.32 ms` so với `1630.43 ms`).\n- Đóng gói trọn bộ tiền xử lý và bộ phân loại bằng `joblib` tạo ra artifact gọn nhẹ `11,310 bytes` và đạt sự nhất quán tuyệt đối lúc nạp lại (`P_orig=0.321226 vs P_loaded=0.321226`).\n- Hệ thống sẵn sàng kết nối tiếp sang Module 11 (`genai-llm`) để biến kết quả phân loại và tìm kiếm tương tự thành câu trả lời tự động có kiểm chứng bởi LLM + RAG.\n\n## Giải thích code mẫu theo khối\n\nFile `nlp-12.py` tập hợp trọn vẹn dự án cuối khóa trong 3 khối mô-đun rõ ràng:\n\n- **Khối `vi_preprocessor`**: `preprocess_vietnamese_review` chuẩn hóa Unicode NFC, hạ chữ thường, làm sạch ký tự nhiễu nhưng giữ nguyên âm tiết và dấu tiếng Việt; `extract_word_and_char3` tách danh sách thống nhất gồm cả từ đơn lẫn mảnh ký tự 3-gram dạng `c3:<w>`.\n- **Khối `neural_encoder`**: định nghĩa mạng PyTorch `NeuralSubwordClassifier` (mã hóa chuỗi token `word + c3` qua `nn.Embedding`, Masked Mean Pooling bỏ đệm `0`, chuẩn hóa L2 và lớp tuyến tính 2 đầu ra) cùng hàm `encode_subword_ids`.\n- **Khối `train_compare_save`**: hoàn tất toàn bộ pipeline thực chiến từ nạp `datasets/product_reviews_vi.csv` (có fallback URL GitHub), huấn luyện so sánh 3 mô hình trên Group Test và 8 câu `Challenge Set`, in `Confusion Matrix`, đóng gói và nạp kiểm chứng lại qua `joblib.dump`/`joblib.load`, rồi dùng vector hóa tìm Top-2 phản hồi lịch sử tương tự cho ca CSKH mới.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/nlp/nlp-12.py`, toàn bộ chỉ số từng giai đoạn thu được như sau:\n\n```text\n=== 1. Tổng quan dữ liệu product_reviews_vi.csv ===\nCSV: (300, 5) | Train=235 (21 câu) | Test=65 (7 câu)\n\n=== 2. So sánh mô hình trên Group Test & Challenge Set ===\n                      model  group_test_f1  challenge_f1  train_ms\nTF-IDF + LogisticRegression         0.7636           1.0      8.32\n         TF-IDF + LinearSVC         0.7636           1.0      5.03\n     PyTorch Neural Subword         0.7636           1.0   1630.43\n```\n\nCác kết quả kiểm chứng triển khai và phục vụ:\n- Trên 8 câu Challenge Set (gồm câu đảo ý và phủ định), các mô hình đạt `Confusion Matrix = [[4, 0], [0, 4]]` (`challenge_f1 = 1.0`).\n- Kiểm chứng lưu trữ và nạp lại (`Train-Serve Parity`): tệp `sentiment_vi_pipeline.joblib` chỉ nặng `11,310 bytes`, xác suất dự đoán trên câu mới trước khi lưu và sau khi nạp khớp chính xác tuyệt đối: `P_orig=0.321226 vs P_loaded=0.321226`.\n- Khi nhân viên CSKH nhận phản hồi mới về lỗi pin/sạc, tính năng tìm kiếm phản hồi tương tự trả về hai ca lịch sử phù hợp nhất: `[score=0.5028] Pin tut nhanh, sac khong vao dien sau mot tuan su dung` và `[score=0.1143] Giao hang sieu nhanh, dong goi can than, san pham xuat sac`.\n\n## AI Coding Practice\n\nDùng prompt sau để AI dựng khung dự án phân loại tiếng Việt hoàn chỉnh sẵn sàng đóng gói deploy:\n\n```text\nViết dự án NLP hoàn chỉnh bằng Python sử dụng datasets/product_reviews_vi.csv (có fallback URL GitHub cho Colab): (1) tách Train/Test bằng GroupShuffleSplit trên cột text; (2) xây dựng Pipeline gồm FeatureUnion giữa word TfidfVectorizer(1,2) và char_wb TfidfVectorizer(3,4) đưa vào LogisticRegression và LinearSVC; (3) so sánh thêm với một NeuralSubwordClassifier PyTorch; (4) xuất file .joblib và viết unit test kiểm tra xác suất trước và sau khi joblib.load khớp 1e-9.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Có tách nhóm bằng `GroupShuffleSplit` trên `df[\"text\"]` thay vì `train_test_split` thông thường không?\n- [ ] Toàn bộ bước biến đổi `TfidfVectorizer` (`FeatureUnion`) có nằm bên trong đối tượng `Pipeline` trước khi gọi `joblib.dump` không (tránh lỗi quên lưu vectorizer)?\n- [ ] Đã chạy bài kiểm tra xác suất `np.isclose(p_orig, p_loaded)` ngay sau `joblib.load` để bảo đảm Train-Serve Parity chưa?\n- [ ] Có sử dụng thư mục tạm (`tempfile.TemporaryDirectory`) hoặc đường dẫn tương đối an toàn khi test xuất tệp `.joblib` thay vì xả rác vào thư mục gốc dự án không?",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Mở rộng từ `Product Reviews` sang Kiến trúc Hybrid CSKH + GenAI (Cầu nối Module 11)\n\nTrong thực tế vận hành, hệ thống bạn vừa xây ở `nlp-12` đóng vai trò **bộ định tuyến tốc độ cao (Fast Router)** đặt ở cửa ngõ CSKH:\n1. Hàng chục nghìn bình luận mỗi ngày đi qua `sentiment_vi_pipeline.joblib` trong chưa đầy 10 ms CPU, tự động phân loại cảm xúc (`0` / `1`) và gắn cờ ưu tiên các ca tiêu cực.\n2. Những ca có xác suất nằm vùng biên không chắc chắn (ví dụ `0.35 <= p <= 0.65`) hoặc cần viết thư xin lỗi cá nhân hóa mới được chuyển tiếp sang đường ống GenAI (`gen-01`: Structured Output + `gen-03`: RAG chính sách hoàn tiền + `gen-05`: Output PII Guardrail).\n3. Nhờ vậy doanh nghiệp vừa tối ưu 70%-80% chi phí gọi API LLM, vừa bảo đảm phản hồi tức thì cho đa số khách hàng.\n\n## Tài liệu chính thức và tham khảo\n\n- `slp3`: Daniel Jurafsky & James H. Martin, *Speech and Language Processing* (3rd ed.), tổng hợp quy trình tiền xử lý, biểu diễn văn bản, phân loại và đánh giá hệ thống NLP.\n- `sklearn`: Tài liệu scikit-learn về `FeatureUnion`, `Pipeline`, `GroupShuffleSplit` và Model Persistence (`joblib`).\n- `hf-nlp`: Hugging Face NLP Course, quy trình xây dựng dự án NLP thực tiễn và chuẩn bị bước chuyển tiếp sang mô hình LLM.",
+  "lede": "Một dự án nhỏ đi đủ các bước: kiểm tra dữ liệu, chấm bằng cách để riêng cả nhóm câu gần trùng, phân tích lỗi bằng đóng góp của từng từ, thử câu mới, lưu pipeline, và kết luận điều gì đã dùng được.",
+  "format": "lecture",
+  "body": "## Mô hình này dùng được chưa?\n\nMột shop muốn tự phân loại phản hồi khen hay chê, và gợi ý phản hồi cũ giống nhất cho nhân viên chăm sóc khách hàng. Dữ liệu có sẵn là `product_reviews_vi.csv`. Hình dưới là xác suất khen mà mô hình TF-IDF + Logistic Regression đưa ra cho từng câu khi chưa thấy câu đó:\n\n```figure\n/images/fig/nlp/nlp-review-probs.png | Xác suất khen của 28 câu khi để riêng cả nhóm và của 14 câu thử mới\ncaption: Chấm tròn xanh là câu khen, ô vuông cam là câu chê; bên phải đường đứt là đoán khen. Hàng trên: mọi câu chê đều bị đoán khen, đa số câu khen bị đoán chê. Hàng dưới: các xác suất chỉ nằm giữa 0,37 và 0,73. Tính bằng hàm run_project của ví dụ.\n```\n\nBài này đi đủ các bước của một dự án nhỏ để trả lời câu hỏi đó:\n\n```pipeline\nKiểm tra dữ liệu | câu lặp, nhóm gần trùng, tỉ lệ nhãn\nChia và chấm | để riêng cả nhóm, so với mốc đơn giản\n*Phân tích lỗi | từ nào đẩy dự đoán\nThử câu mới | phủ định, câu tương phản, chữ có dấu\nLưu pipeline | nạp lại phải ra cùng số\nTính năng dùng ngay | tìm phản hồi giống nhất\ncaption: Các bước của dự án trong ví dụ.\n```\n\n## Bước 1: kiểm tra dữ liệu\n\n```output\n300 dòng, 28 câu khác nhau, 20 nhóm\nSố lần lặp mỗi câu: [5, 15]\nNhóm 3 câu gần trùng: 4\nKhen/chê theo câu: 16/12\n```\n\n300 dòng chỉ là 28 câu, mỗi câu lặp 5 hoặc 15 lần. Có những câu chỉ khác nhau vài từ, nên ví dụ gom chúng thành nhóm theo tỉ lệ từ chung (hệ số Jaccard), ngưỡng 0,5:\n\n$$\nJ(A, B) = \\frac{\\lvert A \\cap B \\rvert}{\\lvert A \\cup B \\rvert}\n$$\n\nTính tay: \"Giao hang dung hen, dong goi can than, san pham xuat sac\" và \"Giao hang sieu nhanh, dong goi can than, san pham xuat sac\" có 12 từ mỗi câu, chung 10 từ, hợp lại 14 từ. $J = 10/14 = 0{,}71$, cùng nhóm.\n\n## Bước 2: chấm bằng cách để riêng cả nhóm\n\nNếu câu gần trùng còn trong tập học, mô hình chỉ cần nhớ. Vì vậy mỗi lần để riêng cả một nhóm, học trên các nhóm còn lại, rồi đoán từng câu của nhóm bị để riêng.\n\n```output\nLuôn đoán khen:  16/28\nTF-IDF + LogReg: 5/28\nP(khen) từ 0.39 đến 0.68\n```\n\nMô hình thua cả mốc luôn đoán khen. Xác suất không lần nào ra khỏi khoảng 0,39 đến 0,68: với câu chưa gặp, mô hình gần như không có ý kiến.\n\n## Bước 3: phân tích lỗi\n\nXem từng phần đóng góp vào logit của một câu chê bị đoán khen. Logistic Regression cộng hệ số chặn $b$ với giá trị TF-IDF $x_k$ nhân hệ số $w_k$ của từng đặc trưng:\n\n```output\nSan pham de hong, dung hai ngay da loi va nong may\nCâu học: 16 khen, 9 chê\nhệ số chặn:          +0.44\nsan:                 +0.08\nsan pham:            +0.08\npham:                +0.08\ncác đặc trưng khác:  +0.00\nlogit 0.69 -> P(khen) 0.67\nCâu học có 'san pham': 3, đều khen\n```\n\n$$\nP(y = 1) = \\frac{1}{1 + e^{-(b + \\sum_k w_k x_k)}}\n$$\n\nTính tay: $0{,}44 + 3 \\cdot 0{,}08 = 0{,}68$, ví dụ in 0,69 vì cộng trước khi làm tròn. $1/(1 + e^{-0{,}69}) = 0{,}67$.\n\nChữ \"hong\" chưa gặp lần nào. Các chữ khác như \"loi\", \"nong\", \"may\" có trong câu học nhưng với nghĩa khác (\"tra loi\", \"lam nong nhanh\", \"duong may\"), đẩy về cả hai phía và cộng lại gần bằng 0. Còn lại hệ số chặn, đến từ việc câu học có nhiều câu khen hơn, và chữ \"san pham\", vốn chỉ còn trong câu khen. Mô hình đang đoán theo chủ đề và tỉ lệ nhãn, không theo cảm xúc.\n\n## Bước 4: thử câu mới\n\nVí dụ học trên cả 28 câu rồi thử 14 câu tự viết, có phủ định, câu tương phản và một câu có dấu:\n\n```output\nLuôn đoán khen: 6/14\nTF-IDF + LogReg: 10/14\n  sai: 0.498 San pham khong loi, dung rat on\n  sai: 0.500 Pin khong trau nhu quang cao\n```\n\n10/14 hơn mốc, nhưng hai câu sai nằm sát ngưỡng 0,5. Chữ \"khong\" có ở cả câu khen lẫn câu chê, nên mô hình không đọc được phủ định.\n\n## Bước 5 và 6: lưu pipeline, tìm phản hồi giống nhất\n\nLưu cả pipeline, gồm hàm tiền xử lý, TF-IDF và mô hình, rồi nạp lại và chấm cùng một câu gõ theo kiểu NFD:\n\n```output\nCâu NFD sau tiền xử lý giống câu NFC: True\nP(khen) trước và sau khi nạp: 0.593 0.593\n```\n\nTính năng tìm phản hồi giống nhất chỉ cần TF-IDF và cosine, và đã dùng được: hỏi \"Pin nhanh het va sac khong vao\" thì phản hồi về pin đứng đầu.\n\n```output\n0.49 Pin tut nhanh, sac khong vao dien sau mot tuan su dung\n```\n\n## Kết luận của dự án\n\n- Chưa triển khai bộ phân loại: dữ liệu chỉ có 28 câu, 20 nhóm, và mô hình đoán theo chủ đề.\n- Có thể triển khai tìm phản hồi giống nhất ngay.\n- Việc cần làm tiếp: thu phản hồi thật, nhiều cách nói, mỗi chủ đề có cả khen lẫn chê, rồi đo lại bằng cách để riêng cả nhóm.\n\n## Tự kiểm tra\n\n**1.** Tính hệ số Jaccard của \"San pham sai mo ta, dung hai ngay da loi va nong may\" và \"San pham de hong, dung hai ngay da loi va nong may\". Hai câu có cùng nhóm không?\n\n> [!solution] Lời giải\n> Câu đầu có 13 từ, câu sau 12 từ, chung 10 từ: san, pham, dung, hai, ngay, da, loi, va, nong, may. Hợp lại $13 + 12 - 10 = 15$ từ. $J = 10/15 = 0{,}67 \\ge 0{,}5$, nên cùng nhóm.\n\n**2.** Nếu chia ngẫu nhiên 300 dòng thay vì để riêng cả nhóm, điểm sẽ ra sao?\n\n> [!solution] Lời giải\n> Gần như đúng hết, vì hầu hết câu có mặt ở cả tập học lẫn tập kiểm tra. Bài [Text Classification và Sentiment Analysis: Truyền thống vs Hiện đại](/#/lesson/nlp-03) đo đúng việc này: chia ngẫu nhiên 50 lần, lần nào cũng đúng hết. Con số đó đo trí nhớ, không đo khả năng đoán câu mới.\n\n**3.** 10/14 trên câu thử mới có đủ để triển khai không?\n\n> [!solution] Lời giải\n> Chưa. Mỗi câu là khoảng 7 điểm phần trăm, hai câu sai nằm sát ngưỡng 0,5, và mọi xác suất chỉ nằm giữa 0,37 và 0,73. Đổi vài chữ là kết quả có thể lật. Cần nhiều câu thử hơn, và trước hết là nhiều dữ liệu học hơn.\n\n## Thực hành với code\n\nVí dụ: `examples/nlp/nlp-12.py`. Tiền xử lý và gom nhóm câu gần trùng:\n\n```snippet\nvi_preprocessor\n```\n\n```snippet\naudit_groups\n```\n\nPipeline, cách chấm theo nhóm và đóng góp của từng đặc trưng:\n\n```snippet\ngrouped_eval\n```\n\nCâu thử mới, lưu và nạp lại, tìm phản hồi giống nhất:\n\n```snippet\nchallenge_save_search\n```\n\n```snippet\nmain_run\n```\n\n> [!deep] Đào sâu: joblib lưu hàm tiền xử lý theo tên\n> Pipeline của ví dụ gắn `preprocess_vietnamese_review` vào TF-IDF. joblib dùng pickle, và pickle lưu một hàm bằng tên module và tên hàm, không lưu mã của nó. Chương trình phục vụ phải nhập được đúng hàm đó ở đúng chỗ, nếu không sẽ lỗi khi nạp; sửa hàm mà không huấn luyện lại thì mô hình nhận đầu vào khác lúc học.\n>\n> Tài liệu scikit-learn về lưu mô hình cũng nhắc hai điều: chỉ nạp tệp từ nguồn tin cậy, vì nạp pickle có thể chạy mã tùy ý; và nạp bằng đúng phiên bản scikit-learn đã dùng khi lưu.\n\n> [!sources]\n> - scikit-learn User Guide: `Pipeline`, `TfidfVectorizer`, `LogisticRegression`, lưu mô hình (model persistence).\n> - Daniel Jurafsky, James H. Martin, Speech and Language Processing, bản nháp 3, chương phân loại văn bản và Logistic Regression.",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Mô hình này dùng được chưa?",
+      "id": "mo-hinh-nay-dung-duoc-chua"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Bước 1: kiểm tra dữ liệu",
+      "id": "buoc-1-kiem-tra-du-lieu"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "Bước 2: chấm bằng cách để riêng cả nhóm",
+      "id": "buoc-2-cham-bang-cach-de-rieng-ca-nhom"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Bước 3: phân tích lỗi",
+      "id": "buoc-3-phan-tich-loi"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Bước 4: thử câu mới",
+      "id": "buoc-4-thu-cau-moi"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
+      "text": "Bước 5 và 6: lưu pipeline, tìm phản hồi giống nhất",
+      "id": "buoc-5-va-6-luu-pipeline-tim-phan-hoi-giong-nhat"
     },
     {
       "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
+      "text": "Kết luận của dự án",
+      "id": "ket-luan-cua-du-an"
     },
     {
       "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
+    },
+    {
+      "level": 2,
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 3,
-      "text": "Mở rộng từ `Product Reviews` sang Kiến trúc Hybrid CSKH + GenAI (Cầu nối Module 11)",
-      "id": "mo-rong-tu-product-reviews-sang-kien-truc-hybrid-cskh-genai-cau-noi-module-11"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 8,
-  "diagramUrl": "diagrams/nlp-12.svg",
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "nlp12-q1",
@@ -135,15 +125,15 @@
     {
       "id": "nlp12-q4",
       "type": "single_choice",
-      "question": "Khi cả TF-IDF + LogisticRegression (~8 ms) và Neural Subword PyTorch (~1630 ms) cùng đạt Challenge F1 = 1.0 và Group Test F1 = 0.7636, lựa chọn triển khai hợp lý cho tầng lọc CPU ban đầu là gì?",
+      "question": "Để riêng cả nhóm câu gần trùng, TF-IDF + LogReg chỉ đúng 5/28, thấp hơn mốc luôn đoán khen 16/28; trên 14 câu thử mới, mọi xác suất nằm giữa 0,37 và 0,73. Bước tiếp theo hợp lý là gì?",
       "options": [
-        "Chọn TF-IDF + LogisticRegression đóng gói joblib (~11 KB) để phục vụ tức thì, và chỉ chuyển ca phân vân sang mô hình sâu hoặc GenAI khi cần.",
-        "Luôn chọn mô hình tốn nhiều mili-giây nhất.",
-        "Bỏ bước GroupShuffleSplit để lấy độ chính xác 99% giả tạo.",
-        "Không cần chạy Error Analysis trước khi deploy."
+        "Chưa triển khai bộ phân loại: thu thêm phản hồi thật, đa dạng, gán nhãn, rồi đo lại theo nhóm; trong lúc đó vẫn có thể dùng tính năng tìm phản hồi giống nhất.",
+        "Chọn mô hình lớn hơn rồi triển khai ngay vì mô hình lớn luôn tốt hơn.",
+        "Chia ngẫu nhiên 300 dòng để có độ chính xác cao hơn rồi báo cáo con số đó.",
+        "Bỏ bước phân tích lỗi vì đã có điểm tổng."
       ],
       "correctAnswer": 0,
-      "explanation": "Trong kỹ thuật AI thực chiến, nếu chất lượng ngang bằng thì luôn ưu tiên mô hình nhẹ, giải thích được, dễ bảo trì và nhanh hơn gấp 200 lần."
+      "explanation": "Mô hình đang dựa vào tỉ lệ nhãn và vài từ chủ đề, không dựa vào từ mang cảm xúc. Dữ liệu chỉ có 28 câu, 20 nhóm, nên vấn đề nằm ở dữ liệu chứ không ở cỡ mô hình. Chia ngẫu nhiên chỉ che giấu điều đó."
     }
   ],
   "exercises": [
@@ -250,5 +240,11 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/nlp/nlp-review-probs.png": [
+      923,
+      558
+    ]
+  }
 }
