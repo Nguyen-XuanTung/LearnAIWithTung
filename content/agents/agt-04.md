@@ -14,18 +14,27 @@ Các mô hình suy luận (reasoning model) hiện nay được huấn luyện �
 
 ## Bốn cách lập kế hoạch
 
-| Cách | Làm thế nào | Hợp khi |
-|---|---|---|
-| Không kế hoạch, từng bước | mỗi vòng chỉ quyết bước tiếp theo | nhiệm vụ ngắn, bước sau phụ thuộc nhiều vào bước trước |
-| Lập rồi làm | viết đủ kế hoạch, làm theo tới hết | nhiệm vụ quen thuộc, ít bất ngờ |
-| Lập và sửa dần | danh sách việc, đánh dấu từng việc, sửa khi có thông tin mới | đa số nhiệm vụ thực tế |
-| Chia tầng | kế hoạch lớn chia thành việc con, giao cho agent con | nhiệm vụ rất lớn, phần việc độc lập |
+- **Không kế hoạch, từng bước.** Mỗi vòng chỉ quyết bước tiếp theo. Hợp với nhiệm vụ ngắn, bước sau phụ thuộc nhiều vào bước trước.
+- **Lập rồi làm.** Viết đủ kế hoạch, làm theo tới hết. Hợp với nhiệm vụ quen thuộc, ít bất ngờ.
+- **Lập và sửa dần.** Danh sách việc, đánh dấu từng việc, sửa khi có thông tin mới. Hợp với đa số nhiệm vụ thực tế.
+- **Chia tầng.** Kế hoạch lớn chia thành việc con, giao cho agent con. Hợp với nhiệm vụ rất lớn, phần việc độc lập.
 
 Với nhiệm vụ doanh thu tháng 11, kế hoạch ban đầu có thể là: liệt kê `data/`, đọc ba file chi nhánh, cộng, ghi báo cáo. Khi liệt kê xong và thấy có thêm file tháng 10, kế hoạch nên được sửa: "bỏ qua file tháng 10, ghi chú điều này trong báo cáo". Một kế hoạch tốt không phải kế hoạch không bao giờ đổi, mà là kế hoạch được cập nhật khi có thông tin mới.
+
+```pipeline
+Liệt kê data/ | xong: 4 file CSV
+Đọc ba file tháng 11 | Hà Nội, Đà Nẵng, TP.HCM
+*Bỏ file tháng 10 | ghi chú lý do trong báo cáo
+Cộng và ghi báo cáo | reports/2026-11-doanh-thu.md
+Kiểm tra lại tổng | 79,95 triệu
+caption: Kế hoạch sau khi liệt kê thư mục. Bước tô màu được thêm khi thấy file tháng 10.
+```
 
 ## Người duyệt kế hoạch
 
 Với việc lớn, xem kế hoạch trước khi agent làm rẻ hơn nhiều so với sửa hậu quả. Claude Code có chế độ lập kế hoạch (plan mode): agent chỉ đọc và đề xuất kế hoạch, bạn duyệt xong mới được sửa file. Đọc một kế hoạch năm dòng mất một phút. Đọc lại hai mươi file đã bị sửa sai mất một buổi.
+
+Tính tay với số giả định. Duyệt kế hoạch tốn 1 phút. Cứ 5 lần thì có 1 lần kế hoạch dựa trên giả định sai, và nếu để agent làm theo thì mất 3 giờ, tức 180 phút, để gỡ. Trung bình mỗi lần duyệt tránh được $0{,}2 \times 180 = 36$ phút, đổi lấy 1 phút đọc. Quy tắc chung: duyệt đáng công khi xác suất bắt được lỗi nhân chi phí gỡ lớn hơn thời gian duyệt.
 
 Khi duyệt, hãy để ý:
 
@@ -52,7 +61,7 @@ Khi duyệt, hãy để ý:
 **3.** Với nhiệm vụ "đổi màu nút Gửi thành xanh lá", có cần plan mode không?
 
 > [!solution] Lời giải
-> Thường là không. Việc nhỏ, rõ, dễ kiểm tra, dễ hoàn tác. Lập kế hoạch và chờ duyệt chỉ làm chậm. Plan mode đáng giá khi việc lớn, chạm nhiều file, hoặc khó hoàn tác.
+> Thường là không. Việc nhỏ, rõ, dễ kiểm tra, dễ hoàn tác. Theo quy tắc ở trên: nếu làm sai chỉ mất 2 phút để gỡ và hiếm khi sai, xác suất nhân 2 phút nhỏ hơn 1 phút duyệt. Plan mode đáng giá khi việc lớn, chạm nhiều file, hoặc khó hoàn tác.
 
 > [!sources]
 > - Wei và cộng sự, [Chain-of-Thought Prompting Elicits Reasoning in Large Language Models](https://arxiv.org/abs/2201.11903), NeurIPS 2022.
