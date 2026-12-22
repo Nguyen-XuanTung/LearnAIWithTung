@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import cv2
 import numpy as np
 import torch
@@ -118,19 +114,14 @@ def demo_5x5_and_bbox_coords() -> None:
         patch_bgr, mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)
     )
 
-    print(
-        f"5x5 BGR shape={patch_bgr.shape}, dtype={patch_bgr.dtype} | "
-        f"ROI [y1:y2, x1:x2] shape={roi_bgr.shape} | pixel(2,2) BGR={patch_bgr[2, 2].tolist()}"
-    )
-    print(
-        f"PyTorch RGB shape={tensor_01.shape}, dtype={tensor_01.dtype} | "
-        f"pixel(2,2) [0,1]={[round(float(v), 4) for v in tensor_01[0, :, 2, 2]]} | "
-        f"ImageNet norm={[round(float(v), 4) for v in tensor_imgnet[0, :, 2, 2]]}"
-    )
+    print(f"Ảnh 5x5 BGR {patch_bgr.shape}, ROI img[y1:y2, x1:x2] shape={roi_bgr.shape}")
+    print(f"PyTorch RGB {tensor_01.shape}, pixel tâm [0, 1]={[round(float(v), 4) for v in tensor_01[0, :, 2, 2]]}")
+    print(f"  chuẩn hóa ImageNet={[round(float(v), 4) for v in tensor_imgnet[0, :, 2, 2]]}")
 
     xywh_box = convert_bbox_format(gt_box, "xyxy", "xywh")
     cxcywh_norm = convert_bbox_format(gt_box, "xyxy", "cxcywh", img_width=5.0, img_height=5.0, normalized=True)
-    print(f"Box xyxy={gt_box.tolist()} -> xywh={xywh_box.tolist()} -> cxcywh_norm={cxcywh_norm.tolist()}")
+    print(f"xyxy={gt_box.tolist()} -> xywh={xywh_box.tolist()}")
+    print(f"  -> cxcywh chuẩn hóa={cxcywh_norm.tolist()}")
 
     # Đối chiếu IoU trên hộp 5x5 và trên cấu hình mặc định của Playground (boxA, boxB)
     pred_box = np.array([2.0, 1.0, 5.0, 4.0], dtype=np.float64)
@@ -146,7 +137,8 @@ def demo_5x5_and_bbox_coords() -> None:
     pg_a = np.array([[30.0, 30.0, 130.0, 130.0]])
     pg_b = np.array([[55.0, 55.0, 155.0, 155.0]])
     iou_pg = float(compute_iou_matrix(pg_a, pg_b)[0, 0])
-    print(f"5x5 IoU={iou_5x5:.4f} (mask {inter_px}/{union_px}), Dice={dice_5x5:.4f} | Playground default IoU={iou_pg:.4f}")
+    print(f"IoU 5x5={iou_5x5:.4f} (giao {inter_px}/hợp {union_px} pixel), Dice={dice_5x5:.4f}")
+    print(f"IoU mặc định của playground={iou_pg:.4f}")
 
 
 # === SNIPPET: iou_and_nms_from_scratch | Cài đặt ma trận IoU và thuật toán Greedy NMS theo lớp ===
@@ -230,7 +222,7 @@ def class_aware_nms(
     return kept_arr[np.argsort(-s[kept_arr], kind="mergesort")]
 
 
-def verify_hand_worked_nms() -> None:
+def verify_hand_worked_nms() -> dict[str, object]:
     """Đối chiếu ví dụ tính tay NMS 5 hộp với torchvision.ops.box_iou và batched_nms."""
     print("\n=== 2. Kiểm chứng ví dụ tính tay IoU và Class-aware NMS (5 hộp) ===")
     boxes = np.array(
@@ -259,9 +251,12 @@ def verify_hand_worked_nms() -> None:
         iou_threshold=0.5,
     ).numpy()
 
-    print(f"IoU(Box0, Box1)={iou_mat[0, 1]:.4f}, IoU(Box0, Box2)={iou_mat[0, 2]:.4f}, IoU(Box0, Box3)={iou_mat[0, 3]:.4f}, IoU(Box3, Box4)={iou_mat[3, 4]:.4f}")
-    print(f"Class-agnostic NMS giữ: {kept_agnostic.tolist()} | Class-aware NMS giữ: {kept_aware.tolist()}")
-    print(f"Đối chiếu torchvision.ops: IoU max_diff={max_diff:.1e}, batched_nms khớp={np.array_equal(kept_aware, tv_kept)}")
+    print(f"IoU(0, 1)={iou_mat[0, 1]:.4f} | IoU(0, 2)={iou_mat[0, 2]:.4f}")
+    print(f"IoU(0, 3)={iou_mat[0, 3]:.4f} | IoU(0, 4)={iou_mat[0, 4]:.4f} | IoU(3, 4)={iou_mat[3, 4]:.4f}")
+    print(f"NMS bỏ qua lớp giữ: {kept_agnostic.tolist()} | NMS theo lớp giữ: {kept_aware.tolist()}")
+    print(f"Khớp torchvision.ops: box_iou {max_diff < 1e-12}, batched_nms {np.array_equal(kept_aware, tv_kept)}")
+    return {"boxes": boxes, "scores": scores, "labels": labels, "iou": iou_mat,
+            "kept_agnostic": kept_agnostic, "kept_aware": kept_aware}
 
 
 # === SNIPPET: map_evaluation_handworked | Tính đường cong Precision-Recall, AP và mAP ===
@@ -376,7 +371,7 @@ def evaluate_map(
     }
 
 
-def verify_hand_worked_map() -> None:
+def verify_hand_worked_map() -> dict[str, object]:
     """Kiểm chứng ví dụ tính tay AP và mAP trên 3 ảnh, 2 lớp."""
     print("\n=== 3. Kiểm chứng ví dụ tính tay mAP trên 3 ảnh x 2 lớp ===")
     gts = [
@@ -406,8 +401,10 @@ def verify_hand_worked_map() -> None:
     for cls_id in (0, 1):
         print(f"Lớp {cls_id} ({CLASS_NAMES[cls_id]}) tại IoU=0.50 -> AP={res['ap_table'][0.5][cls_id]:.4f}:")
         for row in res["logs"][cls_id]:
-            print(f"  img={row['img']} score={row['score']:.2f} iou={row['best_iou']:.4f} -> {row['status']} | P={row['P']:.4f}, R={row['R']:.4f}")
+            print(f"  ảnh {row['img']} score {row['score']:.2f} IoU {row['best_iou']:.2f}: {row['status']}")
+            print(f"    P={row['P']:.4f}, R={row['R']:.4f}")
     print(f"mAP@0.50 = {res['map_by_thresh'][0.5]:.4f} | mAP@0.75 = {res['map_by_thresh'][0.75]:.4f}")
+    return res
 
 
 # === SNIPPET: synthetic_detector_pipeline | Benchmark đề xuất hộp dao động đa ảnh với NMS, mAP và bẫy BGR->RGB ===
@@ -550,30 +547,22 @@ def run_synthetic_detector_pipeline() -> None:
     total_gt = sum(len(g["boxes"]) for g in gts)
     n_before = sum(len(p["boxes"]) for p in preds_no_nms)
     n_after = sum(len(p["boxes"]) for p in preds_nms)
-    print(
-        f"Benchmark (40 ảnh, {total_gt} GT) | Trước NMS: {n_before} hộp, mAP@0.50={rep_before['map_by_thresh'][0.5]:.4f}, "
-        f"mAP@[0.50:0.95]={rep_before['mean_map']:.4f}"
-    )
-    print(
-        f"Sau Class-aware NMS: {n_after} hộp, mAP@0.50={rep_after['map_by_thresh'][0.5]:.4f}, "
-        f"mAP@0.75={rep_after['map_by_thresh'][0.75]:.4f}, mAP@[0.50:0.95]={rep_after['mean_map']:.4f}"
-    )
-    print(
-        f"AP@0.50 từng lớp sau NMS: red_circle={rep_after['ap_table'][0.5][0]:.4f}, "
-        f"green_square={rep_after['ap_table'][0.5][1]:.4f}"
-    )
+    print(f"40 ảnh, {total_gt} vật thật (GT)")
+    print(f"Trước NMS: {n_before} hộp, mAP@0.50={rep_before['map_by_thresh'][0.5]:.4f}")
+    print(f"  mAP@[0.50:0.95]={rep_before['mean_map']:.4f}")
+    print(f"Sau NMS theo lớp: {n_after} hộp, mAP@0.50={rep_after['map_by_thresh'][0.5]:.4f}")
+    print(f"  mAP@0.75={rep_after['map_by_thresh'][0.75]:.4f}, mAP@[0.50:0.95]={rep_after['mean_map']:.4f}")
+    print(f"AP@0.50 sau NMS: red_circle={rep_after['ap_table'][0.5][0]:.4f}, green_square={rep_after['ap_table'][0.5][1]:.4f}")
 
     preds_bgr_wrong = apply_class_aware_nms_batch(
         generate_jittered_proposals(imgs_bgr, gts, seed=SEED + 7, swap_bgr_to_rgb=False),
         iou_threshold=0.45,
     )
     rep_wrong = evaluate_map(preds_bgr_wrong, gts, num_classes=len(CLASS_NAMES), iou_thresholds=coco_thresholds)
-    print(
-        f"Khi QUÊN đổi BGR->RGB: mAP@0.50={rep_wrong['map_by_thresh'][0.5]:.4f}, "
-        f"mAP@[0.50:0.95]={rep_wrong['mean_map']:.4f}"
-    )
+    print(f"Quên BGR->RGB: mAP@0.50={rep_wrong['map_by_thresh'][0.5]:.4f}")
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     demo_5x5_and_bbox_coords()
     verify_hand_worked_nms()

@@ -331,3 +331,81 @@ def cv11_gap_fig() -> None:
     ax.legend(fontsize=8, frameon=False, loc="lower right", ncols=2, bbox_to_anchor=(1.0, 1.0))
     fig.tight_layout()
     save(fig, G, "cv-augment-gap", **{k: {"train": round(res[k]["train_acc"], 4), "test": round(res[k]["test_acc"], 4)} for k, _ in keys})
+
+
+# ---------------------------------------------------------------- cv-12
+
+
+@figure(G)
+def cv12_nms_fig() -> None:
+    """The five hand-worked boxes under class-agnostic and class-aware NMS."""
+    from matplotlib.patches import Rectangle
+
+    from . import BLUE, INK, ORANGE
+
+    r = run_checked("cv-12", "verify_hand_worked_nms")
+    boxes, scores, labels = r["boxes"], r["scores"], r["labels"]
+    panels = [("bỏ qua lớp", r["kept_agnostic"]), ("theo lớp", r["kept_aware"])]
+    # label anchors inside each kept box, away from its neighbours
+    anchor = {0: ("left", "top", 1.2, 1.2), 2: ("right", "bottom", -1.2, -1.2), 3: ("right", "top", -1.2, 1.2)}
+    fig, axes = new(4.4, 2.6, ncols=2)
+    for ax, (title, kept) in zip(axes, panels):
+        kept = set(int(k) for k in kept)
+        for i, (b, s, lab) in enumerate(zip(boxes, scores, labels)):
+            color = BLUE if lab == 0 else ORANGE
+            keep = i in kept
+            ax.add_patch(Rectangle((b[0], b[1]), b[2] - b[0], b[3] - b[1], fill=False, ec=color,
+                                   lw=2.0 if keep else 0.9, ls="-" if keep else (0, (3, 2)), alpha=1 if keep else 0.7))
+            if keep:
+                ha, va, dx, dy = anchor[i]
+                x = b[0] + dx if ha == "left" else b[2] + dx
+                y = b[1] + dy if va == "top" else b[3] + dy
+                ax.text(x, y, f"{i}: {s:.2f}".replace(".", ","), ha=ha, va=va, fontsize=7.5, color=color,
+                        fontweight="bold")
+        ax.set_xlim(6, 76)
+        ax.set_ylim(58, 6)
+        ax.set_aspect("equal")
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+        ax.set_title(f"{title}: giữ {', '.join(str(k) for k in sorted(kept))}", fontsize=9, fontweight="normal", color=INK)
+    fig.tight_layout(w_pad=1.0)
+    save(fig, G, "cv-nms-boxes", boxes=boxes.tolist(), scores=scores.tolist(), labels=labels.tolist(),
+         kept_agnostic=r["kept_agnostic"].tolist(), kept_aware=r["kept_aware"].tolist())
+
+
+@figure(G)
+def cv12_pr_fig() -> None:
+    """Precision and recall after each prediction of class 0, the monotone envelope and the AP area."""
+    from . import BLUE, BLUE_TINT, INK
+
+    res = run_checked("cv-12", "verify_hand_worked_map")
+    logs = res["logs"][0]
+    rec = np.array([row["R"] for row in logs])
+    prec = np.array([row["P"] for row in logs])
+    mrec = np.concatenate(([0.0], rec, [1.0]))
+    mpre = np.concatenate(([0.0], prec, [0.0]))
+    for i in range(mpre.size - 2, -1, -1):
+        mpre[i] = max(mpre[i], mpre[i + 1])
+    # step envelope: precision mpre[k+1] on (mrec[k], mrec[k+1]]
+    xs, ys = [0.0], [mpre[1]]
+    for k in range(len(mrec) - 1):
+        xs += [mrec[k], mrec[k + 1]]
+        ys += [mpre[k + 1], mpre[k + 1]]
+    fig, ax = new(3.6, 2.6)
+    ax.fill_between(xs, ys, step=None, color=BLUE_TINT, lw=0, label=f"AP = {res['ap_table'][0.5][0]:.4f}".replace(".", ","))
+    ax.plot(xs, ys, color=INK, lw=1.2, label="bao giảm dần")
+    ax.plot(rec, prec, color=BLUE, marker="o", ls="none", ms=5.5, label="sau mỗi dự đoán")
+    for k, (rr, pp) in enumerate(zip(rec, prec), start=1):
+        ax.annotate(str(k), (rr, pp), textcoords="offset points", xytext=(6, -3 if k != 2 else 4), fontsize=7.5, color=BLUE)
+    ax.set_xlim(0, 1.02)
+    ax.set_ylim(0, 1.08)
+    ax.set_xticks([0, 1 / 3, 2 / 3, 1], ["0", "1/3", "2/3", "1"], fontsize=8.5)
+    ax.set_yticks([0, 0.5, 1], ["0", "0,5", "1"], fontsize=8.5)
+    ax.set_xlabel("recall", fontsize=9)
+    ax.set_ylabel("precision", fontsize=9)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(fontsize=7.5, frameon=False, loc="lower left")
+    fig.tight_layout()
+    save(fig, G, "cv-map-pr", recall=rec.tolist(), precision=prec.tolist(), ap=round(res["ap_table"][0.5][0], 4))

@@ -19,84 +19,75 @@
   ],
   "sources": [
     "pytorch-docs",
-    "cs231n",
-    "szeliski"
+    "cs231n"
   ],
   "libraries": [
     "torch",
     "torchvision",
-    "matplotlib"
+    "cv2",
+    "numpy"
   ],
   "objectives": [
-    "Sử dụng torchvision.ops.box_iou và torchvision.ops.nms xử lý bounding box trùng lặp.",
-    "Hiểu ý nghĩa mAP@0.5 và mAP@0.5:0.95 khi đánh giá mô hình phát hiện vật thể."
+    "Tính tay IoU của hai hộp và đổi giữa ba định dạng xyxy, xywh, cxcywh.",
+    "Chạy tay NMS theo lớp và bỏ qua lớp, thấy ngưỡng thấp xóa nhầm vật thật.",
+    "Lập bảng TP, FP, precision, recall rồi tính AP dưới đường bao và mAP ở nhiều ngưỡng IoU."
   ],
   "playground": "bbox-iou-nms",
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nKhác với bài toán phân loại chỉ gắn một nhãn cho cả bức ảnh, một mô hình Object Detection trên thực tế xuất ra hàng trăm hộp giới hạn (`bounding box`) ứng viên chồng chéo quanh cùng một chiếc xe hay người đi bộ. Nếu giữ nguyên toàn bộ hộp trùng nhau để đưa vào hệ thống đếm lưu lượng giao thông hoặc đánh giá hiệu năng, số lượng phát hiện giả sẽ phá hủy hoàn toàn kết quả. Ba khái niệm **IoU**, **NMS** (`torchvision.ops.nms` / `batched_nms`) và **mAP** chính là bộ tiêu chuẩn bắt buộc để lọc bỏ hộp thừa và đo chính xác đồng thời khả năng phân loại lẫn độ khít tọa độ của detector.\n\n## Lý thuyết đủ dùng\n\nTrên ảnh rộng $W$, cao $H$, cần nắm vững 3 quy ước tọa độ hộp: `xyxy` $(x_1, y_1, x_2, y_2)$ (chuẩn `torchvision.ops`), `xywh` $(x_1, y_1, w, h)$ (COCO) và `cxcywh` chuẩn hóa $[0, 1]^4$ (YOLO/DETR). Khi đánh giá hộp dự đoán $A$ với hộp thật $B$:\n\n1. **IoU (Intersection over Union):** Đo tỷ lệ giao trên hợp, bất biến kích thước ảnh:\n\n$$\n\\text{IoU}(A, B) = \\frac{\\text{Inter}(A, B)}{\\text{Area}(A) + \\text{Area}(B) - \\text{Inter}(A, B)} \\in [0, 1]\n$$\n\n2. **Class-aware NMS (`torchvision.ops.batched_nms`):** Lọc độc lập theo từng lớp: sắp xếp hộp theo điểm tự tin giảm dần, chọn hộp cao nhất $b^*$ và xóa các hộp **cùng lớp** có $\\text{IoU}(b^*, b_j) > \\tau_{\\text{nms}}$ (thường `0.45..0.65`). Nhờ lọc theo lớp, hộp người và hộp ba lô đeo trên lưng vẫn được giữ lại dù chồng lấn cao.\n3. **Average Precision (AP) và mAP:** Với một ngưỡng $\\theta$ (như `0.50`), gom mọi dự đoán lớp $c$ trên **toàn bộ tập ảnh** theo điểm giảm dần. Mỗi hộp thật chỉ được ghép tối đa với **1** hộp dự đoán có $\\text{IoU} \\ge \\theta$ (TP); các hộp trùng lặp hoặc $\\text{IoU} < \\theta$ đều tính là FP. Từ đường bao Precision đơn điệu giảm $\\tilde{P}(r) = \\max_{\\tilde{r} \\ge r} P(\\tilde{r})$:\n\n$$\n\\text{AP}_c(\\theta) = \\sum_{i} (R_i - R_{i-1})\\,\\tilde{P}(R_i), \\qquad \\text{mAP}@[0.50:0.95] = \\frac{1}{10} \\sum_{t=0}^{9} \\text{mAP}@(0.50 + 0.05t)\n$$\n\nBạn có thể thử nghiệm trực tiếp công thức IoU và NMS trên Playground `bbox-iou-nms` đi kèm bài học.\n\n![Sơ đồ nền tảng Object Detection: tọa độ hộp giới hạn, IoU, Class-aware NMS và mAP](/diagrams/cv-12.svg)\n\n**Quan sát hình:** Ba khối minh họa quy đổi ba chuẩn hộp `xyxy`/`xywh`/`cxcywh` (cắt ROI theo `img[y1:y2, x1:x2]`), thước đo `IoU` trong `[0, 1]` và cơ chế Class-aware NMS giữ nguyên hộp khác lớp đứng chồng lên nhau.\n\n**Khi nào nên dùng và không nên dùng:**\n- **Nên dùng:** Dùng `torchvision.ops.batched_nms` hậu xử lý cho mọi detector dùng anchor/grid (Faster R-CNN, SSD, YOLO) và báo cáo đồng thời `mAP@0.50` lẫn `mAP@[0.50:0.95]`.\n- **Không nên dùng:** Nếu dùng kiến trúc dự đoán tập hợp như DETR (`cv-13`), không chạy NMS vì Hungarian matching đã tự ép duy nhất 1 query khớp 1 vật thể; nếu hai vật thể cùng lớp che khuất dày đặc, dùng Soft-NMS thay cho xóa cứng.\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` ([tài liệu](https://pytorch.org/docs/stable/)) | Lưu tensor tọa độ `boxes (N, 4)`, `scores (N,)`, `labels (N,)` | `torch.float32`, `torch.int64` | Tensor tọa độ -> đầu vào `torchvision.ops` | Truyền nhầm tọa độ chuẩn hóa `[0, 1]` thay vì pixel thực vào hàm NMS/IoU | Xử lý mảng bằng NumPy vectorized |\n| `torchvision` ([tài liệu](https://pytorch.org/vision/stable/ops.html)) | Tính ma trận IoU và lọc NMS tối ưu C++/CUDA | `tv_ops.box_iou`, `tv_ops.nms`, `tv_ops.batched_nms` | `boxes_a (M, 4), boxes_b (K, 4)` -> IoU `(M, K)` hoặc chỉ số giữ lại | Dùng `ops.nms` (bất kể lớp) thay cho `ops.batched_nms` làm mất vật thể khác lớp chồng nhau | `torchmetrics.detection.MeanAveragePrecision` tính mAP chuẩn COCO |\n| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ bounding box đè lên ảnh để kiểm tra độ khít và đường cong PR | `patches.Rectangle`, `plt.plot` | Ảnh `RGB` + tọa độ `(x1, y1, w, h)` -> ảnh gắn nhãn | Quên đổi `xyxy` sang `(x1, y1, w, h)` khi truyền vào `patches.Rectangle` | `cv2.rectangle` vẽ trực tiếp lên ảnh OpenCV |\n\n## Workflow thực tế\n\n1. **Chuẩn hóa định dạng hộp về `xyxy` theo đơn vị pixel:** Quy đổi thống nhất từ `xywh` hoặc `cxcywh` chuẩn hóa sang pixel `xyxy` trước khi tính IoU và NMS.\n2. **Lọc sơ bộ điểm tự tin thấp (`score_threshold`):** Bỏ bớt các dự đoán nền cực thấp (ví dụ `< 0.05`) để giảm gánh nặng cho bước NMS.\n3. **Chạy Class-aware NMS (`tv_ops.batched_nms`):** Chọn ngưỡng `iou_threshold` quanh `0.45..0.55` để loại hộp trùng cùng lớp mà không xóa nhầm lớp khác.\n4. **Đánh giá `mAP` toàn cục trên tập Test:** Gộp toàn bộ dự đoán theo từng lớp trên tất cả ảnh kiểm tra, ghép 1-1 với GT, rồi báo cáo `mAP@0.50`, `mAP@0.75` và `mAP@[0.50:0.95]`.\n\n## Tổng kết nhanh\n\n- **Chuyển đổi tọa độ hộp an toàn:** Phân biệt rõ `xyxy` (`torchvision.ops`), `xywh` (COCO) và `cxcywh` chuẩn hóa (YOLO/DETR); lưu ý lát cắt NumPy là `img[y1:y2, x1:x2]`.\n- **Class-aware NMS bảo vệ vật thể khác lớp:** Lọc độc lập theo nhãn lớp (`batched_nms`) giữ được các đối tượng khác loại chồng lên nhau và làm sạch hộp trùng cùng loại.\n- **Quy tắc ghép 1-1 trong mAP:** Gom dự đoán của từng lớp trên toàn bộ ảnh, khóa mỗi Ground Truth sau lần ghép TP đầu tiên để mọi hộp trùng còn lại bị tính là FP (tránh tăng ảo AP trước NMS).\n- **Ý nghĩa hai ngưỡng mAP:** `mAP@0.50` đo phát hiện đúng lớp và vị trí tương đối, còn `mAP@[0.50:0.95]` đo độ khít đường biên, đặc biệt nhạy với vật thể nhỏ.\n\n## Giải thích code mẫu theo khối\n\nToàn bộ thí nghiệm CPU trong `cv-12.py` (và notebook `cv-12.ipynb`) gồm bốn khối hàm:\n\n1. **Khối `bbox_bgr_rgb_prep` (`bgr_uint8_to_nchw_float32`, `convert_bbox_format`, `demo_5x5_and_bbox_coords`):** Đổi `BGR -> RGB` trên `5x5`, quy đổi `xyxy <-> xywh <-> cxcywh` và kiểm chứng `IoU = 0.5000`, `Dice = 0.6667` trên lưới `5x5` lẫn cấu hình Playground `0.3913`.\n2. **Khối `iou_and_nms_from_scratch` (`compute_iou_matrix`, `nms_numpy`, `class_aware_nms`, `verify_hand_worked_nms`):** Cài đặt vectorized IoU, Greedy NMS và Class-aware NMS từ đầu bằng NumPy, đối chiếu sai lệch `0.0e+00` với `tv_ops.box_iou` và `tv_ops.batched_nms` trên ví dụ 5 hộp.\n3. **Khối `map_evaluation_handworked` (`compute_ap_for_class`, `evaluate_map`, `verify_hand_worked_map`):** Cài đặt thuật toán ghép 1-1 GT và đường bao Precision đơn điệu giảm chuẩn VOC/COCO trên 3 ảnh x 2 lớp tại hai ngưỡng `0.50` và `0.75`.\n4. **Khối `synthetic_detector_pipeline` (`generate_detection_dataset`, `generate_jittered_proposals`, `run_synthetic_detector_pipeline`):** Tạo benchmark `40` ảnh (`83` GT) với hộp đề xuất dao động kèm nhiễu giả, so sánh `mAP@0.50` và `mAP@[0.50:0.95]` trước/sau Class-aware NMS và chứng minh bẫy quên đổi `BGR -> RGB`.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/computer-vision/cv-12.py` (`SEED = 42`), output thực tế xác nhận:\n\n1. **Kiểm chứng tay IoU và Class-aware NMS (`5` hộp):**\n   - `IoU(Box0, Box1) = 0.8223` (cùng lớp 0), `IoU(Box0, Box2) = 0.6807` (khác lớp 1), `IoU(Box0, Box3) = 0.3333`.\n   - Class-agnostic NMS xóa nhầm `Box2` (chỉ giữ `[0, 3]`), còn Class-aware NMS giữ đúng `[0, 2, 3]`.\n   - Đối chiếu `torchvision.ops`: `IoU max_diff = 0.0e+00`, `batched_nms khớp = True`.\n2. **Kiểm chứng tay `mAP` (`3` ảnh x `2` lớp):**\n   - Lớp `0` (`red_circle`) tại `IoU = 0.50` cho `AP = 0.5556` (do hộp `0.80` trùng `GT#0` thành FP); lớp `1` (`green_square`) cho `AP = 1.0000`, suy ra `mAP@0.50 = 0.7778`. Tại `IoU = 0.75`, hộp `0.6807` trượt ngưỡng làm `mAP@0.75` giảm còn `0.5278`.\n3. **Benchmark `40` ảnh (`83` GT, `10` ngưỡng COCO `[0.50:0.95]`):**\n   - **Trước NMS:** `264` hộp gây quá nhiều FP, kéo `mAP@0.50 = 0.8245` và `mAP@[0.50:0.95] = 0.3914`.\n   - **Sau Class-aware NMS (`iou_threshold = 0.45`):** Giảm từ `264` xuống `134` hộp, đẩy `mAP@0.50` lên `0.9457` (`red_circle = 0.9466`, `green_square = 0.9449`) và `mAP@[0.50:0.95] = 0.4521` (trong khi `mAP@0.75 = 0.2826`).\n   - **Khi quên đổi `BGR -> RGB`:** Nhầm màu sắc kéo `mAP@0.50` tụt từ `0.9457` xuống `0.5687` và `mAP@[0.50:0.95]` xuống `0.2809`.\n\n## Ghi chú triển khai thực tế\n\n- **Tránh tính AP từng ảnh riêng lẻ rồi lấy trung bình:** Cách làm này thiên lệch nặng giữa ảnh ít vật thể và ảnh đông vật thể; chuẩn VOC/COCO bắt buộc gom toàn bộ dự đoán trên mọi ảnh theo từng lớp trước khi sắp theo `score`.\n- **Giới hạn số hộp tối đa mỗi ảnh sau NMS (`max_detections`):** Ngay cả sau `batched_nms`, nên giữ tối đa ví dụ `100` hoặc `300` hộp có `score` cao nhất trên mỗi ảnh (giống mặc định COCO) để tiết kiệm chi phí hậu xử lý.\n- **Kiểm tra độ nhạy của vật thể nhỏ ở `mAP@0.75`:** Khi vật thể chỉ rộng khoảng `8-12` px, sai số dự đoán chỉ `1.5-2` px cũng kéo IoU xuống dưới `0.75`; lúc đó cần nâng độ phân giải đầu vào hoặc dùng FPN nhiều tầng thay vì chỉnh `iou_threshold` của NMS.\n\n## AI Coding Practice\n\n```text\nTôi có đầu ra thô từ một bộ Object Detector (danh sách dictionary cho mỗi ảnh chứa boxes (N, 4) dạng xyxy, scores (N,), labels (N,)) và tập ground_truth tương ứng.\nHãy viết script Python dùng torch, torchvision.ops và numpy:\n1. Lọc ngưỡng tự tin >= 0.05 rồi chạy torchvision.ops.batched_nms theo từng ảnh với iou_threshold=0.50.\n2. Viết hàm tính ma trận IoU kiểm chứng chéo với torchvision.ops.box_iou (sai lệch < 1e-6).\n3. Cài đặt hàm evaluate_map_at_50(preds, gts, num_classes) gom toàn bộ dự đoán theo lớp, ghép 1-1 không lặp lại với ground_truth và tính AP theo đường bao Precision đơn điệu giảm.\n4. Unit test chứng minh Class-aware batched_nms giữ lại hai hộp khác lớp chồng nhau (IoU = 0.7), trong khi ops.nms thông thường loại bỏ một hộp.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Có truyền `labels` vào `torchvision.ops.batched_nms` (thay vì `ops.nms`) để bảo toàn các hộp khác lớp chồng lấn không?\n- [ ] Hàm đánh giá mAP có khóa Ground Truth đã ghép TP để hộp dự đoán trùng tiếp theo trở thành FP không?\n- [ ] Toàn bộ hộp đầu vào truyền vào `box_iou` và `batched_nms` có cùng định dạng `xyxy` theo đơn vị pixel không?",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\nVì sao chuẩn COCO dùng `mAP@[0.50:0.95]` lấy trung bình trên `10` ngưỡng $\\theta \\in \\{0.50, 0.55, \\dots, 0.95\\}$ thay vì dừng ở `mAP@0.50`? Xét một vật thể vuông cạnh $L$ pixel và hộp dự đoán cùng kích thước bị dịch chéo $(\\Delta, \\Delta)$ pixel. Phần giao có diện tích $(L - \\Delta)^2$ và phần hợp là $2L^2 - (L - \\Delta)^2$. Nếu $L = 100$ px và lệch $\\Delta = 5$ px, $\\text{IoU} \\approx 0.82$: hộp đạt chuẩn ở cả $\\theta = 0.50$ lẫn $\\theta = 0.75$. Nhưng với vật thể nhỏ $L = 10$ px và sai số dịch `2` px (tương đương độ phân giải của một tầng đặc trưng nông), diện tích giao chỉ còn $8^2 = 64$, hợp là $200 - 64 = 136$, khiến $\\text{IoU} = 64 / 136 = 0.4706 < 0.50$. Hiện tượng hình học này giải thích vì sao trong benchmark `cv-12.py` (vật thể `8-12` px), `mAP@0.50` đạt `0.9457` nhưng `mAP@0.75` chỉ đạt `0.2826`.\n\nĐể cải thiện đồng thời `Recall` cho vật thể nhỏ và độ khít ở `mAP@[0.50:0.95]`, các detector hiện đại sử dụng **Feature Pyramid Network (FPN)** kết hợp đường truyền từ dưới lên với đường truyền ngữ nghĩa từ trên xuống qua kết nối ngang `1x1`: tầng `P3` (`stride = 8`) giữ tọa độ biên sắc nét để hồi quy hộp nhỏ đạt $\\text{IoU} \\ge 0.75$, còn `P4, P5` (`stride = 16, 32`) bao phủ các vật thể trung bình và lớn.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch & Torchvision Developers (`pytorch-docs`), *Torchvision Detection Operators (`box_iou`, `nms`, `batched_nms`)*, https://pytorch.org/vision/stable/ops.html.\n- Stanford University (`cs231n`), *CS231n: Object Detection and Image Segmentation*, https://cs231n.stanford.edu/.\n- Richard Szeliski (`szeliski`), *Computer Vision: Algorithms and Applications*, 2nd Edition (2022), Chương 6 (*Recognition: Object Detection*), https://szeliski.org/Book/.",
+  "lede": "Chấm một mô hình phát hiện vật bằng ba công cụ: IoU đo hai hộp trùng nhau bao nhiêu, NMS bỏ hộp trùng, mAP chấm cả mô hình. Mỗi thứ được tính tay trên vài hộp rồi đối chiếu với torchvision.",
+  "format": "lecture",
+  "body": "Một mô hình phát hiện vật (object detection) trả về rất nhiều hộp, mỗi hộp kèm một lớp và một điểm tin cậy (score). Ba câu hỏi cần trả lời: hộp đoán trùng hộp thật bao nhiêu, bỏ các hộp trùng nhau thế nào, và chấm điểm cả mô hình ra sao. Ba công cụ tương ứng là **IoU**, **NMS** và **mAP**.\n\n```figure\n/images/fig/cv/cv-nms-boxes.png\ncaption: Năm hộp của ví dụ tính tay. Xanh là lớp 0, cam là lớp 1; nét liền là hộp được giữ, nét đứt là hộp bị loại. Bỏ qua lớp thì hộp cam 2 bị hộp xanh 0 xóa mất.\n```\n\n## IoU: hai hộp trùng nhau bao nhiêu\n\nIoU (Intersection over Union) chia diện tích phần giao cho diện tích phần hợp. Hộp 0 là (10, 10, 50, 50), hộp 1 là (12, 12, 52, 52), cùng cạnh 40 và lệch nhau 2.\n\n- Giao: $38 \\cdot 38 = 1.444$.\n- Hợp: $1.600 + 1.600 - 1.444 = 1.756$.\n- IoU $= 1.444 / 1.756 = 0{,}8223$.\n\nHộp 0 và hộp 3 (30, 10, 70, 50) chỉ giao một dải rộng 20: $800 / 2.400 = 0{,}3333$.\n\n## NMS: bỏ hộp trùng\n\nMô hình thường đoán vài hộp sát nhau cho cùng một vật. NMS (non-maximum suppression) giữ hộp tốt nhất và xóa hàng xóm của nó:\n\n1. Xếp các hộp theo score giảm dần.\n2. Giữ hộp đầu, xóa mọi hộp còn lại có IoU với nó lớn hơn ngưỡng (ở đây 0,5).\n3. Lặp lại với các hộp còn sót.\n\nVới năm hộp có score 0,90; 0,75; 0,60; 0,55; 0,40: giữ hộp 0, xóa hộp 1 (IoU 0,82) và hộp 2 (0,68). Hộp 3 chỉ có IoU 0,33 với hộp 0 nên ở lại, rồi xóa hộp 4 (IoU 0,82 với hộp 3).\n\nNhưng hộp 2 thuộc lớp khác: có thể là chiếc xe đạp dưới người. **NMS theo lớp** chạy riêng cho từng lớp nên giữ được hộp 2.\n\n## AP: điểm của một lớp\n\nXếp mọi dự đoán của lớp 0 trên cả 3 ảnh theo score. Mỗi dự đoán là TP nếu có IoU từ 0,5 trở lên với một hộp thật chưa ai nhận, ngược lại là FP. Lớp 0 có 3 hộp thật.\n\n| # | Score | Kết quả | P | R |\n|---|---|---|---|---|\n| 1 | 0,95 | TP | 1/1 | 1/3 |\n| 2 | 0,80 | FP, trùng hộp đã nhận | 1/2 | 1/3 |\n| 3 | 0,60 | TP | 2/3 | 2/3 |\n| 4 | 0,50 | FP, IoU thấp | 2/4 | 2/3 |\n| 5 | 0,40 | FP, ảnh không có vật | 2/5 | 2/3 |\n\n```figure\n/images/fig/cv/cv-map-pr.png\ncaption: Precision và recall sau mỗi dự đoán. Đường bao lấy precision lớn nhất từ điểm đó về bên phải; AP là diện tích dưới đường bao.\n```\n\nDiện tích: $\\tfrac13 \\cdot 1 + \\tfrac13 \\cdot \\tfrac23 = 0{,}5556$. Hộp thật thứ ba không bao giờ được tìm thấy nên đoạn recall từ 2/3 tới 1 góp 0.\n\nLớp 1 có hai dự đoán đều đúng, AP = 1. **mAP** là trung bình AP các lớp: $(0{,}5556 + 1)/2 = 0{,}7778$ ở ngưỡng IoU 0,5.\n\n## Công thức\n\n$$\n\\text{IoU} = \\frac{S(A \\cap B)}{S(A \\cup B)}\n$$\n\n$$\nP = \\frac{TP}{TP + FP}, \\qquad R = \\frac{TP}{N}\n$$\n\nvới $S$ là diện tích và $N$ là số hộp thật của lớp.\n\n\n$$\n\\text{AP} = \\sum_k (R_{k+1} - R_k)\\, \\hat P(R_{k+1})\n$$\n\nvới $\\hat P$ là đường bao giảm dần. Bộ chấm của COCO tính AP ở 10 ngưỡng IoU 0,50; 0,55; ...; 0,95 rồi lấy trung bình, viết là mAP@[0.50:0.95]: hộp phải khít mới được điểm cao.\n\n## Tự tay thử\n\nKéo hai hộp và xem IoU, hoặc chạy NMS trên một nhóm hộp:\n\n```playground\nbbox-iou-nms\n```\n\n## Trên 40 ảnh\n\nVí dụ giả lập một mô hình bằng cách lấy hộp thật, xê dịch 1 đến 2 pixel thành ba hộp ứng viên, thêm vài hộp sai. Đây không phải mô hình đã huấn luyện, chỉ để thấy NMS và mAP phản ứng ra sao.\n\n- Trước NMS: 264 hộp cho 83 vật, mAP@0.50 = 0,8245. Hộp trùng bị tính FP.\n- Sau NMS theo lớp: 134 hộp, mAP@0.50 = 0,9457.\n- Nhưng mAP@0.75 chỉ 0,2826: vật rộng khoảng 10 pixel, lệch 1 đến 2 pixel đã đủ tụt dưới IoU 0,75.\n\n## Khi nào dùng\n\n- NMS theo lớp khi vật khác lớp có thể chồng lên nhau: người trên xe đạp, cốc trên bàn.\n- mAP@0.50 khi chỉ cần biết có tìm thấy vật hay không. mAP@[0.50:0.95] khi vị trí hộp quan trọng, ví dụ robot gắp vật.\n- Ngưỡng NMS thấp xóa mạnh tay hơn và có thể xóa nhầm vật thật đứng sát nhau. Câu hỏi 2 dưới đây cho thấy điều đó.\n\n## Tự kiểm tra\n\n**1.** Hai hộp (0, 0, 10, 10) và (5, 0, 15, 10). IoU bằng bao nhiêu?\n\n> [!solution] Lời giải\n> Giao rộng 5, cao 10: 50. Hợp $100 + 100 - 50 = 150$. IoU $= 50/150 \\approx 0{,}333$.\n\n**2.** Chạy lại NMS theo lớp trên năm hộp với ngưỡng 0,3. Hộp nào được giữ?\n\n> [!solution] Lời giải\n> Lớp 0 theo thứ tự 0, 1, 3, 4: giữ 0, xóa 1 (0,82) và cả 3 (0,333 > 0,3). Hộp 4 có IoU 0,27 với hộp 0 nên ở lại. Lớp 1 giữ 2. Kết quả 0, 2, 4: vật thứ hai bị đại diện bằng hộp 4 có score thấp hơn hộp 3 đã bị xóa.\n\n**3.** Trong bảng AP của lớp 0, nếu NMS đã xóa dự đoán trùng có score 0,80 thì AP bằng bao nhiêu?\n\n> [!solution] Lời giải\n> Còn bốn dự đoán: TP, TP, FP, FP. Precision 1 ở recall 1/3 và 2/3, nên AP $= \\tfrac23 \\cdot 1 \\approx 0{,}6667$, cao hơn 0,5556: hộp trùng làm tụt AP.\n\n## Thực hành với code\n\nVí dụ: `examples/computer-vision/cv-12.py`. Đổi định dạng hộp và IoU trên ảnh 5×5:\n\n```snippet\nbbox_bgr_rgb_prep\n```\n\n```output\nxyxy=[1.0, 1.0, 4.0, 4.0] -> xywh=[1.0, 1.0, 3.0, 3.0]\n  -> cxcywh chuẩn hóa=[0.5, 0.5, 0.6, 0.6]\nIoU 5x5=0.5000 (giao 6/hợp 12 pixel), Dice=0.6667\n```\n\nIoU và NMS tự viết, đối chiếu `torchvision.ops`:\n\n```snippet\niou_and_nms_from_scratch\n```\n\n```output\nIoU(0, 1)=0.8223 | IoU(0, 2)=0.6807\nIoU(0, 3)=0.3333 | IoU(0, 4)=0.2719 | IoU(3, 4)=0.8223\nNMS bỏ qua lớp giữ: [0, 3] | NMS theo lớp giữ: [0, 2, 3]\nKhớp torchvision.ops: box_iou True, batched_nms True\n```\n\nĐường precision-recall, AP và mAP:\n\n```snippet\nmap_evaluation_handworked\n```\n\n```output\nLớp 0 (red_circle) tại IoU=0.50 -> AP=0.5556:\nLớp 1 (green_square) tại IoU=0.50 -> AP=1.0000:\nmAP@0.50 = 0.7778 | mAP@0.75 = 0.5278\n```\n\nBenchmark 40 ảnh với hộp ứng viên giả lập:\n\n```snippet\nsynthetic_detector_pipeline\n```\n\n```output\nTrước NMS: 264 hộp, mAP@0.50=0.8245\nSau NMS theo lớp: 134 hộp, mAP@0.50=0.9457\n  mAP@0.75=0.2826, mAP@[0.50:0.95]=0.4521\n```\n\n> [!deep] Đào sâu: ba cách viết một hộp\n> Cùng một hộp có ba cách ghi:\n>\n> - `xyxy`: góc trên trái và góc dưới phải, dùng trong torchvision và Pascal VOC;\n> - `xywh`: góc trên trái cùng chiều rộng, chiều cao, dùng trong COCO;\n> - `cxcywh`: tâm cùng rộng cao, thường chia cho kích thước ảnh để về khoảng 0 đến 1, dùng trong YOLO.\n>\n> Trên ảnh 5×5, hộp `xyxy` 1, 1, 4, 4 thành `xywh` 1, 1, 3, 3 và `cxcywh` chuẩn hóa 0,5; 0,5; 0,6; 0,6. Nhầm định dạng không báo lỗi, chỉ làm IoU sai.\n\n> [!deep] Đào sâu: IoU và Dice\n> Với phần giao $I$ và hai diện tích $S_A$, $S_B$: Dice $= 2I/(S_A + S_B)$ còn IoU $= I/(S_A + S_B - I)$. Hai hộp 3×3 lệch một cột có $I = 6$: IoU 0,5 nhưng Dice 0,6667. Dice luôn lớn hơn hoặc bằng IoU, và hay dùng cho mask phân đoạn hơn là hộp.\n\n> [!deep] Đào sâu: vì sao quên BGR làm tụt mAP\n> Bộ đoán lớp giả lập trong ví dụ so trung bình kênh 0 với kênh 1 trong hộp: kênh 0 lớn hơn thì là tròn đỏ. Quên đổi BGR sang RGB thì kênh 0 là kênh lam, nên phần lớn hình tròn đỏ bị đoán thành vuông lục. Hộp vẫn đúng chỗ nhưng sai lớp, và mAP@0.50 tụt từ 0,9457 xuống 0,5687.\n\n> [!sources]\n> - PyTorch, [torchvision.ops.box_iou](https://docs.pytorch.org/vision/stable/generated/torchvision.ops.box_iou.html) và [batched_nms](https://docs.pytorch.org/vision/stable/generated/torchvision.ops.batched_nms.html).\n> - COCO API, [cocoeval.py](https://github.com/cocodataset/cocoapi/blob/master/PythonAPI/pycocotools/cocoeval.py): 10 ngưỡng IoU từ 0,50 tới 0,95 cho AP chính.\n> - Stanford CS231n, ghi chú về phát hiện vật thể: [cs231n.stanford.edu](https://cs231n.stanford.edu/).",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "IoU: hai hộp trùng nhau bao nhiêu",
+      "id": "iou-hai-hop-trung-nhau-bao-nhieu"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "NMS: bỏ hộp trùng",
+      "id": "nms-bo-hop-trung"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "AP: điểm của một lớp",
+      "id": "ap-diem-cua-mot-lop"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Công thức",
+      "id": "cong-thuc"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Tự tay thử",
+      "id": "tu-tay-thu"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
+      "text": "Trên 40 ảnh",
+      "id": "tren-40-anh"
     },
     {
       "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "Ghi chú triển khai thực tế",
-      "id": "ghi-chu-trien-khai-thuc-te"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
     },
     {
       "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 8,
-  "diagramUrl": "diagrams/cv-12.svg",
+  "extraHeadings": [],
+  "readingMinutes": 4,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "cv-12-q1",
@@ -208,5 +199,15 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/cv/cv-nms-boxes.png": [
+      832,
+      349
+    ],
+    "/images/fig/cv/cv-map-pr.png": [
+      670,
+      468
+    ]
+  }
 }
