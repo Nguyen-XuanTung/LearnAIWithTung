@@ -10,7 +10,7 @@ import numpy as np
 from matplotlib.patches import Circle
 from matplotlib.ticker import NullLocator
 
-from . import BLUE, BLUE_TINT, INK, MUTED, ORANGE, ORANGE_TINT, ROOT, figure, new, pct, save, vn
+from . import BLUE, BLUE_TINT, GREEN, INK, MUTED, ORANGE, ORANGE_TINT, ROOT, figure, new, pct, save, vn
 
 G = "dl"
 
@@ -623,3 +623,107 @@ def dl09_sanity_fig() -> None:
     fig.tight_layout(h_pad=1.2)
     save(fig, G, "dl-loop-sanity", overfit_first=round(ok[0], 4), overfit_last=round(ok[-1], 4), steps=len(ok),
          bad_lr=[round(v, 2) for v in bad])
+
+
+# ---------------------------------------------------------------- dl-10 learning rate and optimizers
+
+_DL10: dict = {}
+
+
+def _dl10_runs() -> dict:
+    """Call the example's own functions in main()'s order of random draws and check what they print.
+
+    compare_optimizers draws one dataset from the shared generator before the sweep draws its own; calling
+    make_anisotropic_dataset once makes the same draw without training the four optimizers again.
+    """
+    if _DL10:
+        return _DL10
+    import contextlib
+    import io
+
+    from . import example
+
+    ns = example("deep-learning", "dl-10")
+    out = recorded_stdout("dl-10")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        parabola = ns["gd_on_parabola"]()
+        valley = ns["valley_paths"]()
+        rng = np.random.default_rng(ns["SEED"])
+        ns["make_anisotropic_dataset"](rng)
+        curves = ns["sweep_lr_and_batch_size"](rng)
+    printed = [ln for ln in buf.getvalue().splitlines() if ln.strip() and "Thời gian CPU" not in ln]
+    assert len(printed) >= 14, printed
+    for ln in printed:
+        assert ln in out, ln
+    _DL10.update(parabola=parabola, valley=valley, curves=curves)
+    return _DL10
+
+
+@figure(G)
+def dl10_curves_fig() -> None:
+    """Validation loss after each epoch for three learning rates, same network, data and seed."""
+    c = _dl10_runs()["curves"]
+    ep = np.arange(1, 21)
+    fig, ax = new(3.9, 2.8)
+    for lr, colour, marker, lab in ((5e-3, BLUE, "o", "lr = 0,005"), (0.5, ORANGE, "s", "lr = 0,5"), (1e-4, GREEN, "^", "lr = 0,0001")):
+        ax.plot(ep, c[lr], color=colour, marker=marker, ms=3.4, lw=1.5, label=lab)
+    ax.set_xlabel("epoch")
+    ax.set_ylabel("val_loss, thang log")
+    ax.set_xlim(0, 21)
+    ax.set_yscale("log")
+    ax.set_ylim(0.1, 12)
+    ax.set_yticks([0.1, 0.2, 0.5, 1, 2, 5, 10], ["0,1", "0,2", "0,5", "1", "2", "5", "10"])
+    ax.yaxis.set_minor_locator(NullLocator())
+    ax.set_xticks([1, 5, 10, 15, 20])
+    ax.legend(loc="upper right", fontsize=8.5, frameon=False)
+    save(fig, G, "dl-lr-curves", **{f"lr_{lr}": [round(v, 4) for v in c[lr]] for lr in c})
+
+
+@figure(G)
+def dl10_parabola_fig() -> None:
+    """Gradient descent on f(w) = w² from w = 1 with three learning rates, one panel each."""
+    paths = _dl10_runs()["parabola"]
+    fig, axes = new(3.9, 1.85, ncols=3, sharey=True)
+    titles = {0.05: "lr = 0,05: chậm", 0.4: "lr = 0,4: vừa", 1.1: "lr = 1,1: vọt ra"}
+    for ax, lr in zip(axes, (0.05, 0.4, 1.1)):
+        path = paths[lr][:4]  # w0 and the three steps the example prints
+        lim = 1.9
+        w = np.linspace(-lim, lim, 200)
+        ax.plot(w, w ** 2, color=MUTED, lw=1.1)
+        xs = np.array(path)
+        ax.plot(xs, xs ** 2, color=BLUE if lr != 1.1 else ORANGE, lw=1.1)
+        ax.scatter(xs, xs ** 2, s=14, color=BLUE if lr != 1.1 else ORANGE, zorder=3)
+        ax.scatter([xs[0]], [xs[0] ** 2], s=26, facecolor="white", edgecolor=INK, zorder=4, lw=1)
+        ax.set_title(titles[lr], fontsize=8.5)
+        ax.set_xlim(-lim, lim)
+        ax.set_ylim(-0.1, 3.3)
+        ax.set_xticks([-1, 0, 1])
+        ax.set_xlabel("w", fontsize=9)
+        ax.tick_params(labelsize=8)
+    axes[0].set_ylabel("f(w) = w²", fontsize=9)
+    fig.tight_layout(w_pad=0.6)
+    save(fig, G, "dl-lr-parabola", **{f"lr_{lr}": [round(v, 4) for v in p[:4]] for lr, p in paths.items()})
+
+
+@figure(G)
+def dl10_valley_fig() -> None:
+    """Paths of torch.optim SGD and SGD with momentum on f(x, y) = (x² + 25y²)/2 for 30 steps."""
+    paths = _dl10_runs()["valley"]
+    fig, ax = new(3.9, 2.6)
+    gx, gy = np.meshgrid(np.linspace(-8.6, 2.2, 300), np.linspace(-1.25, 1.25, 200))
+    ax.contour(gx, gy, 0.5 * (gx ** 2 + 25 * gy ** 2), levels=[0.5, 2, 5, 10, 20, 32], colors="#d9d4ca", linewidths=0.8)
+    style = {"SGD lr=0.03": (GREEN, "^", "SGD, lr = 0,03"), "SGD lr=0.07": (ORANGE, "s", "SGD, lr = 0,07"),
+             "SGD lr=0.03, momentum=0.8": (BLUE, "o", "SGD có momentum = 0,8, lr = 0,03")}
+    for name, (colour, marker, lab) in style.items():
+        xy = np.array(paths[name])
+        ax.plot(xy[:, 0], xy[:, 1], color=colour, marker=marker, ms=2.6, lw=1.1, label=lab)
+    ax.scatter([-8], [1], s=30, facecolor="white", edgecolor=INK, zorder=4, lw=1)
+    ax.scatter([0], [0], s=40, marker="*", color=INK, zorder=4)
+    ax.set_xlabel("x (hướng thoải)")
+    ax.set_ylabel("y (hướng dốc)")
+    ax.set_xlim(-8.6, 2.2)
+    ax.set_ylim(-1.25, 1.25)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.28), ncol=1, fontsize=8, frameon=False)
+    ends = {k: [round(v, 3) for v in p[-1]] for k, p in paths.items()}
+    save(fig, G, "dl-opt-valley", steps=len(next(iter(paths.values()))) - 1, ends=ends)
