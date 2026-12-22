@@ -209,8 +209,8 @@ llm | llm-10 | Core | holtzman-2020, slp3 | PASS | PASS | PENDING | PENDING | 0 
 llm | llm-11 | Core | wei-2022-cot, deepseek-r1-2025, openai-o1-2024, chen-2025-cot-faithfulness | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 llm | llm-12 | Core | dosovitskiy-2021-vit, radford-2021-clip | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 llm | llm-13 | Core | kalai-2025, lewis-2020-rag | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
-llm | llm-14 | Core | sharma-2023-sycophancy, kalai-2025, owasp-llm-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
-llm | llm-15 | Core | anthropic-agents-2024, yao-2023-react | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+llm | llm-14 | Core | sharma-2023-sycophancy, kalai-2025, owasp-llm-2025 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
+llm | llm-15 | Core | anthropic-agents-2024, yao-2023-react | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 llm-apps | app-01 | Core | anthropic-tool-use, openai-function-calling, brooker-2015-backoff, ollama-repo | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 llm-apps | app-02 | Core | owasp-llm-2025, anthropic-context-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 llm-apps | app-03 | Core | brown-2020, wei-2022-cot, anthropic-context-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED

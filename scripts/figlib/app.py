@@ -1,0 +1,37 @@
+"""Figures for the Xây ứng dụng với LLM course (llm-apps). Numbers come from the lessons' stated assumptions
+or from the sims' own data, never from a model run."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from . import BLUE, INK, MUTED, figure, new, save
+
+GREY = "#c9c4ba"
+
+G = "app"
+
+
+@figure(G)
+def resend_tokens_fig() -> None:
+    """Input tokens of each turn when the whole history is sent again (app-01's assumption: system 500,
+    question 100, answer 200)."""
+    system, question, answer, turns = 500, 100, 200, 10
+    n = np.arange(1, turns + 1)
+    history = (question + answer) * (n - 1)
+    fig, ax = new(3.5, 2.6)
+    ax.bar(n, system, color=GREY, width=0.66, label="hướng dẫn hệ thống")
+    ax.bar(n, history, bottom=system, color="#8db8ec", width=0.66, label="các lượt cũ gửi lại")
+    ax.bar(n, question, bottom=system + history, color=BLUE, width=0.66, label="câu hỏi mới")
+    totals = system + history + question
+    for x in (1, turns):
+        ax.text(x, totals[x - 1] + 60, f"{totals[x - 1]:,}".replace(",", "."), ha="center", fontsize=9, color=INK)
+    ax.set_xticks([1, 4, 7, 10])
+    ax.set_xlabel("lượt hội thoại")
+    ax.set_ylabel("token đầu vào")
+    ax.set_ylim(0, 3800)
+    ax.set_yticks([0, 1000, 2000, 3000], ["0", "1.000", "2.000", "3.000"])
+    ax.legend(loc="upper left", frameon=False, fontsize=9)
+    assert int(totals.sum()) == 19_500
+    save(fig, G, "resend-tokens", system=system, question=question, answer=answer,
+         per_turn=[int(t) for t in totals], total_in=int(totals.sum()), total_out=answer * turns)

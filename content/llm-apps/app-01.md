@@ -43,6 +43,11 @@ $$
 \end{aligned}
 $$
 
+```figure
+/images/fig/app/resend-tokens.png | Token đầu vào của từng lượt trong 10 lượt hội thoại
+caption: Lượt 1 gửi 600 token, lượt 10 gửi 3.300, trong đó 2.700 là các lượt cũ gửi lại. Tính theo giả định ở trên.
+```
+
 Đầu ra chỉ có $10 \times 200 = 2.000$ token. Hội thoại càng dài, phần gửi lại càng chiếm phần lớn chi phí. Đó là lý do các ứng dụng tóm tắt lịch sử cũ, xem [Context engineering](/#/lesson/app-06).
 
 ## Những chuyện code phải tự lo
@@ -69,6 +74,11 @@ $$
 
 > [!solution] Lời giải
 > Câu trả lời bị cắt dở, không nên hiển thị như một câu trả lời hoàn chỉnh. Tùy trường hợp: tăng `max_tokens`, yêu cầu trả lời ngắn hơn trong prompt, hoặc nếu đầu ra là JSON thì coi như lỗi và gọi lại, vì JSON bị cắt sẽ không đọc được.
+
+**3.** Với cùng giả định, lượt thứ 20 gửi bao nhiêu token đầu vào? Phần các lượt cũ chiếm bao nhiêu phần trăm?
+
+> [!solution] Lời giải
+> $500 + 300 \times 19 + 100 = 6.300$ token. Các lượt cũ là $300 \times 19 = 5.700$, khoảng 90% đầu vào của lượt đó.
 
 > [!sources]
 > - Anthropic, [Tool use with Claude](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview), tài liệu trực tuyến, phần cấu trúc yêu cầu và phản hồi.

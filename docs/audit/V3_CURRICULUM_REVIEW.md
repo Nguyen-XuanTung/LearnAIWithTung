@@ -22,13 +22,13 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | NLP | 12 | 12 | 0 | 0 |
 | GenAI & LLM | 6 | 6 | 0 | 0 |
 | LLM | 15 | 15 | 0 | 0 |
-| Ứng dụng LLM | 15 | 1 | 0 | 14 |
+| Ứng dụng LLM | 15 | 2 | 0 | 13 |
 | AI Agent | 11 | 0 | 0 | 11 |
 | Agent Harness | 21 | 1 | 0 | 20 |
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 123 | 52 | 56 |
+| Tổng | 231 | 124 | 52 | 55 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -277,7 +277,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| app-01 | Một lời gọi API gồm mô hình, tin nhắn, tham số và phản hồi | lecture, 609 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Sơ đồ yêu cầu và phản hồi JSON có chú thích |  | Chưa sửa |  |
+| app-01 | Một lời gọi API gồm mô hình, tin nhắn, tham số và phản hồi | lecture, 632 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: lecture, 609 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | resend-tokens (scripts/figlib/app.py) | Hình: cột tăng đều, phần xanh nhạt gửi lại lớn dần | Đã sửa. Trước: bài có mẫu yêu cầu JSON và phép tính tay 19.500 token nhưng không có hình nào; công thức hiển thị cỡ nội dòng. Đã làm: thêm hình token đầu vào từng lượt trong 10 lượt, chia hướng dẫn hệ thống, lượt cũ gửi lại và câu hỏi mới (600 lên 3.300), tính theo đúng giả định của bài; câu tự kiểm tra 3 cho lượt 20 (6.300 token, khoảng 90% là lượt cũ); nhóm hình mới app | Số token là giả định của bài; tài liệu API của nhà cung cấp có thể đổi, bài chỉ dùng hình dạng chung |
 | app-02 | System prompt đặt quy tắc chung, user prompt chứa câu hỏi | lecture, 450 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Sơ đồ các tin nhắn theo vai trò |  | Chưa sửa |  |
 | app-03 | Prompt tốt: bối cảnh, nhiệm vụ, ví dụ, định dạng | lecture, 530 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Prompt mơ hồ và prompt rõ cạnh nhau với kết quả |  | Chưa sửa |  |
 | app-04 | Structured output trả JSON theo schema; schema đúng chưa chắc nội dung đúng | lecture, 418 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Văn bản tự do so với JSON theo schema; chỗ kiểm tra |  | Chưa sửa |  |
