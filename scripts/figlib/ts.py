@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import BLUE, GRID, INK, MUTED, ORANGE, example, figure, new, save, vn
+from . import BLUE, GRID, INK, MUTED, ORANGE, ORANGE_TINT, example, figure, new, save, vn
 from .ml import recorded_stdout
 
 G = "ts"
@@ -275,3 +275,209 @@ def ts_forecast_fig() -> None:
          test_max=round(te_max, 2), train_max=round(float(d["tr"]["sales"].max()), 2),
          promo_days=int(te["promo"].sum()), holiday_days=int(te["is_holiday"].sum()),
          ets_max=round(float(np.max(preds["ExponentialSmoothing"])), 2))
+
+
+# ---------------------------------------------------------------- ts-03 volatility clustering, GARCH and regimes
+
+_TS03: dict = {}
+
+
+def _ts03() -> dict:
+    """Replays the ts-03 example and checks every printed number it reuses against the recorded stdout."""
+    if _TS03:
+        return _TS03
+    ns = example("time-series-finance", "ts-03")
+    out = recorded_stdout("time-series-finance", "ts-03")
+    df = ns["load_stock_returns"]()
+    r = df["return_pct"]
+    diag = ns["diagnose_volatility_clustering"](r)
+    assert f"ACF(1) lợi suất có dấu r_t = {diag['acf1_signed_ret']} (Ljung-Box p={diag['ljungbox_p_signed']})" in out
+    assert f"ACF(1) của r_t^2          = {diag['acf1_sq_ret']} | ACF(5) r_t^2 = {diag['acf5_sq_ret']}" in out
+    vol = ns["evaluate_volatility_models"](r.to_numpy(), train_size=560)
+    assert vol["table"].to_string(index=False) in out
+    assert f"omega={vol['omega']}, alpha={vol['alpha']}, beta={vol['beta']}" in out
+    reg = ns["detect_market_regimes"](df, train_size=560)
+    assert f"ROC-AUC = {reg['hmm_test_auc']} | Acc = {reg['hmm_test_acc']}" in out
+    assert f"Chế độ êm ~ {reg['dur_calm_days']} ngày | Biến động mạnh ~ {reg['dur_highvol_days']} ngày" in out
+    _TS03.update(ns=ns, out=out, df=df, r=r, diag=diag, vol=vol, reg=reg)
+    return _TS03
+
+
+def _shade(ax, dates, flags, color) -> None:
+    flags = np.asarray(flags)
+    start = None
+    for i, f in enumerate(flags):
+        if f and start is None:
+            start = i
+        if (not f or i == len(flags) - 1) and start is not None:
+            end = i if f else i - 1
+            ax.axvspan(dates.iloc[start] - np.timedelta64(12, "h"), dates.iloc[end] + np.timedelta64(12, "h"), color=color, lw=0)
+            start = None
+
+
+@figure(G)
+def ts_vol_fig() -> None:
+    """800 days of synthetic returns: big moves come in clusters, which line up with the high-volatility regime."""
+    import matplotlib.dates as mdates
+    from matplotlib.patches import Patch
+    d = _ts03()
+    df, r = d["df"], d["r"]
+    fig, ax = new(3.8, 2.9)
+    _shade(ax, df["date"], df["regime_vol"] == 1, ORANGE_TINT)
+    ax.plot(df["date"], r, color=BLUE, lw=0.6)
+    ax.axhline(0, color=INK, lw=0.6)
+    ax.set_ylabel("lợi suất ngày (%)", fontsize=11.5)
+    ax.tick_params(labelsize=10.5)
+    ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=[1]))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%m/%Y"))
+    ax.legend(handles=[Patch(color=ORANGE_TINT, label="giai đoạn biến động mạnh (nhãn của bộ dữ liệu)")],
+              loc="upper center", bbox_to_anchor=(0.45, -0.12), fontsize=10, frameon=False)
+    reg = df["regime_vol"].to_numpy()
+    runs = {0: [], 1: []}
+    cur, n = reg[0], 1
+    for v in reg[1:]:
+        if v == cur:
+            n += 1
+        else:
+            runs[int(cur)].append(n)
+            cur, n = v, 1
+    runs[int(cur)].append(n)
+    std = df.groupby("regime_vol")["return_pct"].std()
+    save(fig, G, "ts-vol", rows=int(len(df)), high_share=round(float(reg.mean()), 3),
+         run_mean_days={"calm": round(float(np.mean(runs[0])), 1), "high": round(float(np.mean(runs[1])), 1)},
+         runs={"calm": len(runs[0]), "high": len(runs[1])},
+         std_by_regime={"calm": round(float(std[0]), 2), "high": round(float(std[1]), 2)})
+
+
+@figure(G)
+def ts_acf_fig() -> None:
+    """Autocorrelation of returns and of squared returns, lags 1 to 10, with the ±1.96/sqrt(n) band."""
+    d = _ts03()
+    r = d["r"]
+    lags = np.arange(1, 11)
+    a = np.array([r.autocorr(int(k)) for k in lags])
+    b = np.array([(r ** 2).autocorr(int(k)) for k in lags])
+    assert round(float(a[0]), 4) == d["diag"]["acf1_signed_ret"] and round(float(b[0]), 4) == d["diag"]["acf1_sq_ret"]
+    band = 1.96 / np.sqrt(len(r))
+    fig, ax = new(3.8, 2.8)
+    w = 0.38
+    ax.axhspan(-band, band, color=GRID, alpha=0.6, lw=0, zorder=0)
+    ax.bar(lags - w / 2, a, width=w, color=BLUE, label="lợi suất $r_t$", zorder=2)
+    ax.bar(lags + w / 2, b, width=w, color=ORANGE, label="bình phương $r_t^2$", zorder=2)
+    ax.axhline(0, color=INK, lw=0.6)
+    ax.set_xticks(lags)
+    ax.set_xlabel("độ trễ k (ngày)", fontsize=11.5)
+    ax.set_ylabel("tự tương quan", fontsize=11.5)
+    ax.tick_params(labelsize=10.5)
+    ax.set_ylim(-0.15, 0.36)
+    ax.legend(loc="upper right", fontsize=10.5, frameon=False)
+    save(fig, G, "ts-acf", acf_r=[round(float(v), 3) for v in a], acf_r2=[round(float(v), 3) for v in b],
+         band=round(float(band), 3), n=int(len(r)),
+         outside_band_r=[int(k) for k, v in zip(lags, a) if abs(v) > band])
+
+
+@figure(G)
+def ts_garch_fig() -> None:
+    """The 240 test days: the size of each day's surprise against GARCH(1,1) sigma and the constant sigma."""
+    import matplotlib.dates as mdates
+    d = _ts03()
+    df, r, vol = d["df"], d["r"].to_numpy(), d["vol"]
+    mu = float(np.mean(r[:560]))
+    eps = np.abs(r[560:] - mu)
+    sig = vol["sigma_garch_te"]
+    const = float(np.sqrt(np.var(r[:560] - mu)))
+    dates = df["date"].iloc[560:]
+    fig, ax = new(3.8, 2.9)
+    ax.plot(dates, eps, color=MUTED, lw=0.8, label="độ lớn cú sốc |ε|")
+    ax.plot(dates, sig, color=BLUE, lw=2, label="σ của GARCH(1,1)")
+    ax.axhline(const, color=INK, lw=1.2, ls="--", label="σ không đổi")
+    ax.set_ylabel("%", fontsize=11.5)
+    ax.tick_params(labelsize=10.5)
+    ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=[1, 4, 7, 10]))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%m/%y"))
+    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.12), fontsize=10.5, frameon=False, ncol=1)
+    p = vol["persistence"]
+    save(fig, G, "ts-garch", sigma_min=round(float(sig.min()), 2), sigma_max=round(float(sig.max()), 2),
+         sigma_const=round(const, 2), long_run_var=round(vol["omega"] / (1 - p), 2),
+         half_life_days=round(float(np.log(0.5) / np.log(p)), 1),
+         train_var=round(float(np.var(r[:560])), 2), test_var=round(float(np.var(r[560:])), 2))
+
+
+@figure(G)
+def ts_regime_fig() -> None:
+    """Test days: the GMM's day-by-day probability against the causal Markov filter, over the dataset's regime label."""
+    import matplotlib.dates as mdates
+    from matplotlib.patches import Patch
+    from sklearn.metrics import roc_auc_score
+    from sklearn.mixture import GaussianMixture
+    from sklearn.preprocessing import StandardScaler
+    d = _ts03()
+    df, reg = d["df"], d["reg"]
+    w = df.copy()
+    w["abs_ret"] = w["return_pct"].abs()
+    w["log_vol"] = np.log(w["volume"])
+    cols = ["abs_ret", "log_vol"]
+    sc = StandardScaler().fit(w.iloc[:560][cols])
+    Xtr, Xall = sc.transform(w.iloc[:560][cols]), sc.transform(w[cols])
+    gmm = GaussianMixture(n_components=2, covariance_type="full", random_state=42).fit(Xtr)
+    lab = gmm.predict(Xtr)
+    hi = int(w.iloc[:560].loc[lab == 1, "abs_ret"].mean() > w.iloc[:560].loc[lab == 0, "abs_ret"].mean())
+    p_gmm = gmm.predict_proba(Xall[560:])[:, hi]
+    y = w["regime_vol"].to_numpy()
+    assert round(float(roc_auc_score(y[560:], p_gmm)), 4) == reg["gmm_test_auc"]
+    mapped = (lab == hi).astype(int)
+    true_t = np.zeros((2, 2))
+    for a, b in zip(y[:559], y[1:560]):
+        true_t[a, b] += 1
+    from scipy.stats import multivariate_normal
+    from sklearn.metrics import accuracy_score, f1_score
+    order = [1 - hi, hi]
+
+    def smoothed(counts):
+        return (counts + 1.0) / (counts.sum(axis=1, keepdims=True) + 2.0)
+
+    def run_filter(trans):
+        post = np.zeros((len(Xall), 2))
+        init = np.array([np.mean(mapped == 0), np.mean(mapped == 1)])
+        for t in range(len(Xall)):
+            prior = init if t == 0 else post[t - 1] @ trans
+            lik = np.array([multivariate_normal.pdf(Xall[t], mean=gmm.means_[k], cov=gmm.covariances_[k]) for k in order])
+            u = prior * np.maximum(lik, 1e-300)
+            post[t] = u / u.sum()
+        return post[560:, 1]
+
+    gm_counts = np.zeros((2, 2))
+    for a, b in zip(mapped[:-1], mapped[1:]):
+        gm_counts[a, b] += 1
+    assert np.allclose(run_filter(smoothed(gm_counts)), reg["hmm_prob_te"])
+    p_true = run_filter(smoothed(true_t))
+    yt = y[560:]
+
+    def flips(p):
+        return int(np.sum((p[1:] >= 0.5) != (p[:-1] >= 0.5)))
+
+    with_true = {"trans": [[round(float(v), 4) for v in row] for row in smoothed(true_t)],
+                 "auc": round(float(roc_auc_score(yt, p_true)), 4), "acc": round(float(accuracy_score(yt, p_true >= 0.5)), 4),
+                 "f1": round(float(f1_score(yt, p_true >= 0.5)), 4), "switches": flips(p_true)}
+    switches_test = {"gmm": flips(p_gmm), "filter": flips(reg["hmm_prob_te"]), "true": int(np.sum(yt[1:] != yt[:-1]))}
+    true_t = true_t / true_t.sum(axis=1, keepdims=True)
+    dates = df["date"].iloc[560:]
+    fig, ax = new(3.8, 2.9)
+    _shade(ax, dates, y[560:] == 1, ORANGE_TINT)
+    ax.plot(dates, p_gmm, color=MUTED, lw=0.9, label="GMM từng ngày")
+    ax.plot(dates, reg["hmm_prob_te"], color=BLUE, lw=2, label="bộ lọc Markov")
+    ax.set_ylabel("P(biến động mạnh)", fontsize=11.5)
+    ax.set_ylim(-0.02, 1.02)
+    ax.tick_params(labelsize=10.5)
+    ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=[1, 4, 7, 10]))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%m/%y"))
+    h, l = ax.get_legend_handles_labels()
+    ax.legend(h + [Patch(color=ORANGE_TINT)], l + ["nhãn biến động mạnh"], loc="upper center",
+              bbox_to_anchor=(0.45, -0.12), fontsize=10.5, frameon=False, ncol=2)
+    save(fig, G, "ts-regime", true_trans_train=[[round(float(v), 3) for v in row] for row in true_t],
+         true_duration_days={"calm": round(float(1 / (1 - true_t[0, 0])), 1), "high": round(float(1 / (1 - true_t[1, 1])), 1)},
+         gmm_label_switches_train=int(np.sum(mapped[1:] != mapped[:-1])),
+         true_switches_train=int(np.sum(y[1:560] != y[:559])),
+         gmm_high_share_train=round(float(mapped.mean()), 3), true_high_share_train=round(float(y[:560].mean()), 3),
+         test_high_share=round(float(y[560:].mean()), 3), filter_with_true_label_transitions=with_true,
+         switches_test=switches_test)
