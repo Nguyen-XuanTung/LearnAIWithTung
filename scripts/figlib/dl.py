@@ -1312,3 +1312,49 @@ def dl11_flow_fig() -> None:
         label: {"log10_std": [round(math.log10(v), 2) for v in s], "log10_grad": [round(math.log10(v), 2) for v in g]}
         for label, (s, g) in res.items()
     })
+
+
+# ---------------------------------------------------------------- dl-13
+
+
+@figure(G)
+def dl13_running_fig() -> None:
+    """running_mean of BatchNorm over 40 batches, and one sample's output under train() and eval(), from dl-13."""
+    import contextlib
+    import io
+
+    from . import example
+
+    ns = example("deep-learning", "dl-13")
+    out = recorded_stdout("dl-13")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        demo = ns["running_mean_demo"]()
+        dep = ns["batch_dependence_demo"](demo["bn"])
+    for line in buf.getvalue().splitlines():
+        if line.strip():
+            assert line in out, line
+
+    fig, (a1, a2) = new(3.9, 4.6, nrows=2)
+    k = np.arange(1, len(demo["running"]) + 1)
+    a1.axhline(5.0, color=MUTED, lw=1, ls="--", label="trung bình thật 5")
+    a1.plot(k, demo["batch_means"], color=ORANGE, marker="s", ms=3.5, lw=0, label="trung bình từng batch")
+    a1.plot(k, demo["running"], color=BLUE, marker="o", ms=3.5, lw=1.5, label="running_mean")
+    a1.set_xlabel("bước huấn luyện", fontsize=9.5)
+    a1.set_ylabel("giá trị", fontsize=9.5)
+    a1.set_xticks([1, 10, 20, 30, 40])
+    a1.set_ylim(0, 7.5)
+    a1.legend(loc="lower right", fontsize=8.5, frameon=False)
+
+    b = np.arange(1, len(dep["train"]) + 1)
+    a2.axhline(dep["eval"], color=BLUE, lw=1.8, label="eval(): luôn một số")
+    a2.plot(b, dep["train"], color=ORANGE, marker="s", ms=4, lw=0, label="train(): đổi theo batch")
+    a2.set_xlabel("batch thứ (cùng mẫu x = 6, khác 7 mẫu đi kèm)", fontsize=9)
+    a2.set_ylabel("đầu ra BatchNorm của x", fontsize=9.5)
+    a2.set_xticks([1, 5, 10, 15, 20])
+    a2.legend(loc="upper right", fontsize=8.5, frameon=False)
+    a2.set_ylim(min(dep["train"]) - 0.3, max(dep["train"]) + 0.9)
+    fig.tight_layout()
+    save(fig, G, "dl-batchnorm-running",
+         running=[round(v, 3) for v in demo["running"]], eval_out=round(dep["eval"], 3),
+         train_out=[round(v, 3) for v in dep["train"]])

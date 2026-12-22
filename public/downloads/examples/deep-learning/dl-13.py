@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
+import copy
+import math
 
 import numpy as np
 import torch
@@ -140,14 +139,16 @@ def run_hand_calculated_example() -> None:
     y_seq_pt = ln_pt(torch.from_numpy(seq_x)).detach().numpy()
     seq_diff = float(np.max(np.abs(y_seq_np - y_seq_pt)))
 
+    tol = 1e-12  # cùng float64, chỉ khác thứ tự phép tính
     print("=== 1. Đối chiếu ví dụ tính bằng tay X shape (2, 4) ===")
     print("BatchNorm train output (NumPy):", np.round(y_bn_np, 5).tolist())
     print("running_mean sau 1 bước:", np.round(bn_np.running_mean, 4).tolist())
-    print("running_var  sau 1 bước:", np.round(bn_np.running_var, 4).tolist())
-    print(f"Sai lệch tối đa BatchNorm train vs PyTorch: out={bn_diff:.2e}, r_mean={rm_diff:.2e}, r_var={rv_diff:.2e}")
-    print("BatchNorm eval output trên 1 mẫu (N=1):", np.round(y_eval_np, 5).tolist(), f"| Sai lệch: {eval_diff:.2e}")
-    print("LayerNorm output trên (2, 4):", np.round(y_ln_np, 5).tolist(), f"| Sai lệch: {ln_diff:.2e}")
-    print(f"LayerNorm trên tensor chuỗi (2, 3, 4) vs PyTorch: sai lệch tối đa = {seq_diff:.2e}")
+    print("running_var sau 1 bước:", np.round(bn_np.running_var, 4).tolist())
+    print(f"BatchNorm NumPy khớp PyTorch (đầu ra, running_mean, running_var): {max(bn_diff, rm_diff, rv_diff) < tol}")
+    print("BatchNorm eval trên 1 mẫu:", np.round(y_eval_np, 5).tolist())
+    print(f"-> khớp PyTorch: {eval_diff < tol}")
+    print("LayerNorm trên (2, 4):", np.round(y_ln_np, 5).tolist())
+    print(f"-> khớp PyTorch, cả trên tensor chuỗi (2, 3, 4): {max(ln_diff, seq_diff) < tol}")
 
 
 # === SNIPPET: tensor_shapes_demo | So sánh trục chuẩn hóa trên (N, d), (N, C, H, W) và (N, T, d_model) ===
@@ -172,9 +173,48 @@ def inspect_tensor_axes() -> None:
     y_seq = ln_seq(x_seq)
 
     print("\n=== 2. Trục chuẩn hóa trên các định dạng Tensor ===")
-    print(f"(N, d) = {tuple(x_tab.shape)} | BatchNorm1d running_mean shape: {tuple(bn_1d.running_mean.shape)}")
-    print(f"(N, C, H, W) = {tuple(x_img.shape)} | BatchNorm2d output: {tuple(y_img.shape)}, running_mean shape: {tuple(bn_2d.running_mean.shape)}")
-    print(f"(N, T, d_model) = {tuple(x_seq.shape)} | LayerNorm output: {tuple(y_seq.shape)}, weight shape: {tuple(ln_seq.weight.shape)}")
+    print(f"Bảng {tuple(x_tab.shape)}, BatchNorm1d: running_mean {tuple(bn_1d.running_mean.shape)}")
+    print(f"Ảnh {tuple(x_img.shape)}, BatchNorm2d: running_mean {tuple(bn_2d.running_mean.shape)}")
+    print(f"Chuỗi {tuple(x_seq.shape)}, LayerNorm: weight {tuple(ln_seq.weight.shape)}, ra {tuple(y_seq.shape)}")
+
+
+# === SNIPPET: running_stats | running_mean tích lũy dần, và một mẫu phụ thuộc batch đi cùng ===
+def running_mean_demo(steps: int = 40, batch_size: int = 8) -> dict[str, list[float]]:
+    """Cho BatchNorm1d(1) thấy các batch từ N(5, 2^2), ghi trung bình batch và running_mean sau mỗi bước."""
+    rng = np.random.default_rng(SEED)
+    bn = nn.BatchNorm1d(1, momentum=0.1, dtype=torch.float64)
+    bn.train()
+    batch_means: list[float] = []
+    running: list[float] = []
+    for _ in range(steps):
+        xb = rng.normal(5.0, 2.0, size=(batch_size, 1))
+        with torch.no_grad():
+            bn(torch.from_numpy(xb))
+        batch_means.append(float(xb.mean()))
+        running.append(float(bn.running_mean.item()))
+    print("\n=== 2b. running_mean của BatchNorm (momentum=0.1, dữ liệu trung bình 5) ===")
+    for k in (1, 10, 20, 40):
+        print(f"sau {k} bước: running_mean={running[k - 1]:.2f}, 5*(1 - 0.9^{k})={5 * (1 - 0.9 ** k):.2f}")
+    return {"batch_means": batch_means, "running": running, "bn": bn}
+
+
+def batch_dependence_demo(bn: nn.BatchNorm1d, x_value: float = 6.0, n_batches: int = 20) -> dict[str, object]:
+    """Cùng một mẫu x, ghép với 7 mẫu khác nhau mỗi lần: train() cho số khác nhau, eval() cho một số."""
+    rng = np.random.default_rng(SEED + 1)
+    x = torch.tensor([[x_value]], dtype=torch.float64)
+    bn.eval()
+    with torch.no_grad():
+        eval_out = float(bn(x).item())
+    train_outs: list[float] = []
+    for _ in range(n_batches):
+        others = torch.from_numpy(rng.normal(5.0, 2.0, size=(7, 1)))
+        layer = copy.deepcopy(bn)  # bản sao để không làm bẩn running stats của lớp gốc
+        layer.train()
+        with torch.no_grad():
+            train_outs.append(float(layer(torch.cat([x, others]))[0].item()))
+    print(f"Mẫu x={x_value}: eval() luôn ra {eval_out:.2f}")
+    print(f"train() qua {n_batches} batch khác nhau: từ {min(train_outs):.2f} đến {max(train_outs):.2f}")
+    return {"eval": eval_out, "train": train_outs}
 
 
 # === SNIPPET: train_vs_eval_experiment | Huấn luyện MLP sâu và đối chiếu model.train() vs model.eval() ===
@@ -273,11 +313,19 @@ def run_train_vs_eval_experiment() -> None:
     X_train, y_train, X_val, y_val = make_imbalanced_scale_dataset(rng)
 
     print("\n=== 3. Thực nghiệm MLP sâu trên dữ liệu lệch thang đo (N_train=240, N_val=120) ===")
+    print("Đặc trưng thô (cột nhân 100, 0.01, 20, 1):")
     models: dict[str, nn.Module] = {}
     for norm_type in ("none", "batchnorm", "layernorm"):
         model, train_loss, val_acc = train_and_evaluate(norm_type, X_train, y_train, X_val, y_val)
         models[norm_type] = model
-        print(f"norm={norm_type:9s} | train_loss_cuoi={train_loss:.4f} | val_acc (eval + no_grad)={val_acc * 100:.2f}%")
+        print(f"{norm_type}: val acc {val_acc * 100:.2f}%, loss cuối hữu hạn: {math.isfinite(train_loss)}")
+
+    # Chuẩn hóa đầu vào bằng mean, std của tập train rồi chạy lại đúng ba cấu hình
+    mu, sd = X_train.mean(dim=0), X_train.std(dim=0)
+    print("Chuẩn hóa đầu vào bằng mean, std của train:")
+    for norm_type in ("none", "batchnorm", "layernorm"):
+        _, _, val_acc = train_and_evaluate(norm_type, (X_train - mu) / sd, y_train, (X_val - mu) / sd, y_val)
+        print(f"{norm_type}: val acc {val_acc * 100:.2f}%")
 
     # Minh họa bẫy thường gặp khi quên model.eval() trên BatchNorm
     bn_model = models["batchnorm"]
@@ -288,7 +336,8 @@ def run_train_vs_eval_experiment() -> None:
     try:
         _ = bn_model(X_val[:1])
     except ValueError as exc:
-        print(f"\n[Lỗi khi quên model.eval() với N=1 trên BatchNorm]: {exc}")
+        print("\nQuên model.eval(), đưa 1 mẫu qua BatchNorm:")
+        print(f"ValueError: {exc}")
 
     # Đúng chuẩn: chuyển sang eval() và dùng torch.no_grad()
     bn_model.eval()
@@ -316,13 +365,16 @@ def run_train_vs_eval_experiment() -> None:
         logits_ln_eval = ln_model(X_val[:1])
     ln_mode_gap = float((logits_ln_train - logits_ln_eval).abs().max().item())
 
-    print(f"Độ lệch logit BatchNorm giữa train() và eval() trên 4 mẫu: {bn_mode_gap:.4f}")
-    print(f"Độ lệch logit LayerNorm giữa train() và eval() trên 1 mẫu: {ln_mode_gap:.2e}")
+    print(f"Độ lệch logit BatchNorm giữa train() và eval() trên 4 mẫu: {bn_mode_gap:.1f}")
+    print(f"LayerNorm cho cùng logit ở train() và eval(): {ln_mode_gap == 0.0}")
 
 
+# === SNIPPET: main_run | Chạy cả bài ===
 def main() -> None:
     run_hand_calculated_example()
     inspect_tensor_axes()
+    demo = running_mean_demo()
+    batch_dependence_demo(demo["bn"])
     run_train_vs_eval_experiment()
 
 
