@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import BLUE, BLUE_TINT, GRID, INK, MUTED, ORANGE, example, figure, new, save, vn
+from . import BLUE, BLUE_TINT, GREEN, GRID, INK, MUTED, ORANGE, example, figure, new, save, vn
 from .ml import recorded_stdout
 
 G = "ds"
@@ -746,3 +746,104 @@ def cal_grad_fig() -> None:
     ax.tick_params(labelsize=10.5)
     save(fig, G, "cal-grad", loss=d["loss"], grad=[float(v) for v in gw], minimum=[round(float(v), 4) for v in w_min],
          arrow=[float(v) for v in step])
+
+
+# ---------------------------------------------------------------- fnd-06 Bayes and base rates
+
+@figure(G)
+def prob_bayes_fig() -> None:
+    """Of 1,000 mails, those that contain the word, split into spam and normal, at base rates 20% and 2%."""
+    ns = example("data-science", "fnd-06")
+    out = recorded_stdout("data-science", "fnd-06")
+    rows = []
+    for prior in (0.20, 0.02):
+        post, _, ev = ns["bayes_posterior"](prior=prior, likelihood_pos=0.75, likelihood_neg=0.10)
+        spam, normal = 1000 * prior * 0.75, 1000 * (1 - prior) * 0.10
+        assert abs(spam / (spam + normal) - post) < 1e-12 and abs((spam + normal) / 1000 - ev) < 1e-12
+        rows.append((prior, spam, normal, post))
+    assert f"P(Spam | X=1) = {rows[0][3]:.6f}" in out and f"P(Spam | X=1)={rows[1][3]:.6f}" in out
+    fig, ax = new(3.8, 2.2)
+    for i, (prior, spam, normal, post) in enumerate(rows):
+        y = 1 - i
+        ax.barh(y, spam, color=BLUE, height=0.5)
+        ax.barh(y, normal, left=spam, color=ORANGE, height=0.5, hatch="//", edgecolor="white", lw=0)
+        ax.text(-4, y, f"nền {vn(prior * 100, 0)}%", ha="right", va="center", fontsize=11)
+        ax.text(spam + normal + 4, y, f"{vn(post * 100, 1)}% spam", va="center", fontsize=11)
+        ax.text(spam / 2, y - 0.42, vn(spam, 0), ha="center", fontsize=10.5, color=BLUE)
+        ax.text(spam + normal / 2, y - 0.42, vn(normal, 0), ha="center", fontsize=10.5, color=ORANGE)
+    ax.set_xlim(0, 330)
+    ax.set_ylim(-0.75, 1.45)
+    ax.set_yticks([])
+    ax.spines["left"].set_visible(False)
+    ax.set_xlabel("số thư có từ X, trong 1.000 thư", fontsize=10.5)
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(color=BLUE, label="spam"), Patch(facecolor=ORANGE, hatch="//", edgecolor="white", label="thư thường")],
+              fontsize=10, loc="upper right", ncol=2, frameon=False, bbox_to_anchor=(1.0, 1.12))
+    save(fig, G, "prob-bayes", rows=[{"prior": p, "spam_with_word": s, "normal_with_word": n, "posterior": round(q, 6)}
+                                     for p, s, n, q in rows], likelihood={"spam": 0.75, "normal": 0.10})
+
+
+# ---------------------------------------------------------------- fnd-07 gradient descent and learning rate
+
+def _fnd07() -> dict:
+    ns = example("data-science", "fnd-07")
+    out = recorded_stdout("data-science", "fnd-07")
+    loss = lambda w: (w - 3.0) ** 2 + 1.0  # noqa: E731
+    grad = lambda w: 2.0 * (w - 3.0)  # noqa: E731
+    runs = {}
+    for lr in (0.02, 0.2, 0.5, 1.1):
+        r = ns["gradient_descent_1d"](loss, grad, w0=8.0, lr=lr, n_steps=5)
+        runs[lr] = [h["w"] for h in r["history"]]
+        if lr != 0.2:
+            assert f"lr = {lr:<4}: w_1 = {runs[lr][1]:.4f}" in out
+    assert "Bước 1: w = 6.0000" in out
+    return {"ns": ns, "out": out, "runs": runs}
+
+
+@figure(G)
+def opt_lr_fig() -> None:
+    """w over five gradient descent steps on (w - 3)^2 + 1 from w = 8, for four learning rates."""
+    d = _fnd07()
+    runs = d["runs"]
+    fig, ax = new(3.8, 3.0)
+    styles = {0.02: (MUTED, "o", "-", "η = 0,02"), 0.2: (BLUE, "o", "-", "η = 0,2"),
+              0.5: (GREEN, "^", "-", "η = 0,5"), 1.1: (ORANGE, "s", "--", "η = 1,1")}
+    for lr, ws in runs.items():
+        col, mk, ls, lab = styles[lr]
+        ax.plot(range(len(ws)), ws, color=col, marker=mk, ls=ls, ms=4.5, lw=1.5, label=lab)
+    ax.axhline(3, color=INK, lw=0.8, label="đáy w = 3")
+    ax.set_xlabel("bước", fontsize=11)
+    ax.set_ylabel("w", fontsize=11)
+    ax.set_xlim(-0.2, 5.3)
+    ax.set_xticks(range(6))
+    ax.legend(fontsize=10, loc="upper center", bbox_to_anchor=(0.45, -0.22), ncol=2, frameon=False)
+    save(fig, G, "opt-lr", w_by_step={str(lr): [round(w, 4) for w in ws] for lr, ws in runs.items()},
+         factor={str(lr): round(1 - 2 * lr, 2) for lr in runs})
+
+
+@figure(G)
+def opt_zigzag_fig() -> None:
+    """Gradient descent on 0.5 (w1^2 + 9 w2^2) from (4, 2): learning rate 0.1 against 0.2."""
+    d = _fnd07()
+    ns = d["ns"]
+    loss = lambda w: float(0.5 * (w[0] ** 2 + 9.0 * w[1] ** 2))  # noqa: E731
+    grad = lambda w: np.array([w[0], 9.0 * w[1]])  # noqa: E731
+    r1 = ns["gradient_descent_nd"](loss, grad, w0=np.array([4.0, 2.0]), lr=0.1, n_steps=15)
+    r2 = ns["gradient_descent_nd"](loss, grad, w0=np.array([4.0, 2.0]), lr=0.2, n_steps=15)
+    assert f"Sau 15 bước (lr=0.1): w = {np.round(r1['w_final'], 6).tolist()}" in d["out"]
+    assert str(np.round(r2["trajectory"][:5], 4).tolist()) in d["out"]
+    g1, g2 = np.meshgrid(np.linspace(-0.6, 4.6, 300), np.linspace(-2.3, 2.3, 300))
+    Z = 0.5 * (g1 ** 2 + 9 * g2 ** 2)
+    fig, ax = new(3.8, 2.6)
+    ax.contour(g1, g2, Z, levels=[0.5, 2, 5, 10, 18, 26], colors=["#d3cec4"], linewidths=0.9)
+    t1, t2 = r1["trajectory"], r2["trajectory"]
+    ax.plot(t1[:, 0], t1[:, 1], color=BLUE, marker="o", ms=3.5, lw=1.4, label="η = 0,1")
+    ax.plot(t2[:, 0], t2[:, 1], color=ORANGE, marker="s", ms=3.5, lw=1.2, ls="--", label="η = 0,2")
+    ax.plot([0], [0], "*", color=INK, ms=9)
+    ax.set_xlabel("$w_1$ (hướng thoải)", fontsize=10.5)
+    ax.set_ylabel("$w_2$ (dốc)", fontsize=10.5)
+    ax.set_aspect("equal")
+    ax.legend(fontsize=10, loc="upper center", bbox_to_anchor=(0.5, -0.26), ncol=2, frameon=False)
+    save(fig, G, "opt-zigzag", final={"0.1": [round(float(v), 4) for v in r1["w_final"]], "0.2": [round(float(v), 4) for v in r2["w_final"]]},
+         loss_final={"0.1": round(float(r1["loss_final"]), 4), "0.2": round(float(r2["loss_final"]), 4)},
+         steps=15, max_stable_lr=round(2 / 9, 4))
