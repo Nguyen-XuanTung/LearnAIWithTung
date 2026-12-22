@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import copy
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
 
 import numpy as np
 import torch
@@ -28,20 +25,24 @@ def inspect_dropout_and_norms() -> None:
     set_seed(SEED)
 
     # A. Dropout (bảng/chuỗi) và Dropout2d (tắt cả kênh ảnh)
-    x_tab = torch.ones((2, 4), dtype=torch.float32) * 2.0
+    x_tab = torch.ones((3, 6), dtype=torch.float32) * 2.0
     drop1d = nn.Dropout(p=0.5)
     drop1d.train()
     out_drop_tr = drop1d(x_tab)
     drop1d.eval()
     with torch.no_grad():
         out_drop_ev = drop1d(x_tab)
-    print(f"Dropout(0.5) train (nhân 1/(1-p)=2): {out_drop_tr[0].tolist()} | eval: {out_drop_ev[0].tolist()}")
+    print("Dropout(0.5) ở train() trên ma trận 3x6 toàn số 2.0 (giữ lại thì nhân 1/(1-p) = 2):")
+    for row in out_drop_tr.tolist():
+        print(f"  {row}")
+    n_zero = int((out_drop_tr == 0).sum().item())
+    print(f"Số phần tử bị tắt: {n_zero}/18 | trung bình train: {out_drop_tr.mean().item():.3f} | eval: {out_drop_ev[0].tolist()}")
 
-    x_img = torch.ones((2, 3, 4, 4), dtype=torch.float32)
+    x_img = torch.ones((1, 8, 4, 4), dtype=torch.float32)
     drop2d = nn.Dropout2d(p=0.5)
     drop2d.train()
     ch_sums = drop2d(x_img)[0].sum(dim=(1, 2)).tolist()
-    print(f"Dropout2d(0.5) tổng từng kênh ảnh 0 ở train(): {[round(v, 1) for v in ch_sums]}")
+    print(f"Dropout2d(0.5) tổng từng kênh 4x4 (16 ô) ở train(): {[round(v, 1) for v in ch_sums]}")
 
     # B. BatchNorm1d (theo cột batch N) vs LayerNorm (theo hàng đặc trưng d)
     X_mat = torch.tensor([[1.0, 1.0, 5.0, 5.0], [3.0, 7.0, 3.0, 7.0]], dtype=torch.float32)
@@ -49,7 +50,9 @@ def inspect_dropout_and_norms() -> None:
     ln = nn.LayerNorm(4)
 
     bn.train()
-    _ = bn(X_mat)
+    bn_train = bn(X_mat)
+    print(f"BatchNorm1d train(), chuẩn hóa từng cột: {[[round(float(v), 4) for v in r] for r in bn_train.detach()]}")
+    print(f"LayerNorm, chuẩn hóa từng hàng:          {[[round(float(v), 4) for v in r] for r in ln(X_mat).detach()]}")
     bn.eval()
     with torch.no_grad():
         bn_eval_single = bn(X_mat[:1])
@@ -61,7 +64,7 @@ def inspect_dropout_and_norms() -> None:
         ln_ev_single = ln(X_mat[:1])
 
     ln_diff = float(torch.max(torch.abs(ln_tr_single - ln_ev_single)).item())
-    print(f"BatchNorm1d eval() (N=1) chạy an toàn: {np.round(bn_eval_single.numpy(), 4).tolist()}")
+    print(f"BatchNorm1d eval() (N=1) chạy an toàn: {[round(float(v), 4) for v in bn_eval_single[0]]}")
     print(f"LayerNorm chạy trên N=1: sai lệch train() vs eval() = {ln_diff:.2e}")
 
 
@@ -151,7 +154,7 @@ class FlexibleTabularNet(nn.Module):
         return self.net(x)
 
 
-def run_regularization_ablation() -> None:
+def run_regularization_ablation() -> dict[str, dict[str, list[float]]]:
     """So sánh Không điều chuẩn vs Dropout+WeightDecay vs BN+Dropout+WeightDecay+EarlyStopping."""
     print("\n=== 3. Thực nghiệm chống overfitting trên dữ liệu nhiều chiều nhiễu (16 chiều, 12 chiều nhiễu) ===")
     rng = np.random.default_rng(SEED)
@@ -178,20 +181,33 @@ def run_regularization_ablation() -> None:
             acc = float(((torch.sigmoid(logits) >= 0.5).float() == ys).float().mean().item())
         return loss, acc
 
+    # Mức trần: đoán bằng chính xác suất đã sinh ra nhãn, không mô hình nào biết hơn thế
+    p_te = torch.from_numpy(probs[330:].astype(np.float32)).unsqueeze(1)
+    ceil_loss = float(nn.functional.binary_cross_entropy(p_te, y_te).item())
+    ceil_acc = float(((p_te >= 0.5).float() == y_te).float().mean().item())
+    print(f"  {'Công thức sinh nhãn (mức trần)':<32} | {'':<16} | {'':<13} | TestL={ceil_loss:.4f} | TestAcc={ceil_acc:.4f}")
+
+    curves: dict[str, dict[str, list[float]]] = {}
+    # Hai dòng cuối: cùng 180 mẫu nhưng chỉ giữ 4 cột tín hiệu, bỏ 12 cột nhiễu
     configs = [
-        ("Baseline (không điều chuẩn)", 0.0, False, 0.0, False),
-        ("Dropout(0.35) + AdamW(wd=0.05)", 0.35, False, 0.05, False),
-        ("BN + Drop(0.3) + WD + EarlyStop", 0.30, True, 0.05, True),
+        ("Baseline (không điều chuẩn)", 0.0, False, 0.0, False, d_total),
+        ("Dropout(0.35) + AdamW(wd=0.05)", 0.35, False, 0.05, False, d_total),
+        ("BN + Drop(0.3) + WD + EarlyStop", 0.30, True, 0.05, True, d_total),
+        ("4 cột tín hiệu, không điều chuẩn", 0.0, False, 0.0, False, 4),
+        ("4 cột tín hiệu + BN+Drop+WD+ES", 0.30, True, 0.05, True, 4),
     ]
 
-    for name, drop_p, use_bn, wd, use_es in configs:
+    for name, drop_p, use_bn, wd, use_es, n_cols in configs:
+        xs_tr, xs_va, xs_te = X_tr[:, :n_cols], X_va[:, :n_cols], X_te[:, :n_cols]
         set_seed(SEED)
-        loader = DataLoader(TensorDataset(X_tr, y_tr), batch_size=32, shuffle=True)
-        model = FlexibleTabularNet(d_total, hidden_dim=96, dropout_p=drop_p, use_bn=use_bn)
+        loader = DataLoader(TensorDataset(xs_tr, y_tr), batch_size=32, shuffle=True)
+        model = FlexibleTabularNet(n_cols, hidden_dim=96, dropout_p=drop_p, use_bn=use_bn)
         opt = build_adamw_param_groups(model, lr=5e-3, weight_decay=wd)
         es = EarlyStopping(patience=12) if use_es else None
 
         stop_ep = 90
+        tr_curve: list[float] = []
+        va_curve: list[float] = []
         for epoch in range(1, 91):
             model.train()
             for bx, by in loader:
@@ -199,20 +215,25 @@ def run_regularization_ablation() -> None:
                 loss = criterion(model(bx), by)
                 loss.backward()
                 opt.step()
-            va_loss, _ = eval_split(model, X_va, y_va)
+            va_loss, _ = eval_split(model, xs_va, y_va)
+            tr_curve.append(eval_split(model, xs_tr, y_tr)[0])
+            va_curve.append(va_loss)
             if es is not None and es.step(va_loss, model, epoch):
                 stop_ep = epoch
                 break
 
         if es is not None:
             es.restore(model)
-        tr_loss, _ = eval_split(model, X_tr, y_tr)
-        te_loss, te_acc = eval_split(model, X_te, y_te)
+        tr_loss, _ = eval_split(model, xs_tr, y_tr)
+        te_loss, te_acc = eval_split(model, xs_te, y_te)
         w_norm = float(torch.sqrt(sum(p.detach().pow(2).sum() for p in model.parameters() if p.ndim >= 2)).item())
         ep_info = f"stop@{stop_ep}(best@{es.best_epoch})" if es is not None else "ep=90"
         print(f"  {name:<32} | {ep_info:<16} | TrainL={tr_loss:.4f} | TestL={te_loss:.4f} | TestAcc={te_acc:.4f} | ||W||={w_norm:.2f}")
+        curves[name] = {"train": tr_curve, "val": va_curve, "best_epoch": [float(es.best_epoch)] if es else []}
+    return curves
 
 
+# === SNIPPET: main_run | Hàm main: chạy từng bước và in kết quả ===
 def main() -> None:
     set_seed(SEED)
     inspect_dropout_and_norms()

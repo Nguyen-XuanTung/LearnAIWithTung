@@ -727,3 +727,56 @@ def dl10_valley_fig() -> None:
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.28), ncol=1, fontsize=8, frameon=False)
     ends = {k: [round(v, 3) for v in p[-1]] for k, p in paths.items()}
     save(fig, G, "dl-opt-valley", steps=len(next(iter(paths.values()))) - 1, ends=ends)
+
+
+# ---------------------------------------------------------------- dl-12 overfitting and regularization
+
+def _dl12_curves() -> dict:
+    """Run the example's ablation, which reseeds itself per configuration, and check every printed line."""
+    import contextlib
+    import io
+
+    from . import example
+
+    ns = example("deep-learning", "dl-12")
+    out = recorded_stdout("dl-12")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        curves = ns["run_regularization_ablation"]()
+    printed = [ln for ln in buf.getvalue().splitlines() if ln.strip()]
+    assert len(printed) == 7, printed
+    for ln in printed:
+        assert ln in out, ln
+    return curves
+
+
+@figure(G)
+def dl12_curves_fig() -> None:
+    """Train and validation loss per epoch for the three configurations of the ablation."""
+    c = _dl12_curves()
+    names = [n for n in c if not n.startswith("4 cột")]  # the three runs on all 16 columns
+    assert len(names) == 3, names
+    titles = ["Không điều chuẩn", "Dropout 0,35 + weight decay 0,05", "BatchNorm + Dropout 0,3 + weight decay + dừng sớm"]
+    fig, axes = new(3.9, 5.2, nrows=3, sharex=True, sharey=True)
+    for ax, name, title in zip(axes, names, titles):
+        tr, va = c[name]["train"], c[name]["val"]
+        ep = np.arange(1, len(tr) + 1)
+        ax.plot(ep, tr, color=BLUE, lw=1.6, label="train")
+        ax.plot(ep, va, color=ORANGE, lw=1.6, ls="--", label="val")
+        ax.set_title(title, fontsize=9, loc="left")
+        ax.set_ylim(0, 3)
+        ax.set_ylabel("loss", fontsize=9)
+        if c[name]["best_epoch"]:
+            b = int(c[name]["best_epoch"][0])
+            ax.axvline(b, color=MUTED, lw=1, ls=":")
+            ax.annotate(f"tốt nhất: epoch {b}\ndừng: epoch {len(tr)}", xy=(len(tr), va[-1]), xytext=(len(tr) + 6, 1.6),
+                        fontsize=8.5, color=INK, arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.9))
+        else:
+            ax.text(90, va[-1] + 0.15, vn(va[-1], 2), ha="right", va="bottom", fontsize=8.5, color=ORANGE)
+    axes[0].legend(loc="upper left", fontsize=8.5, frameon=False, ncol=2)
+    axes[-1].set_xlabel("epoch")
+    axes[-1].set_xlim(0, 91)
+    fig.tight_layout(h_pad=0.8)
+    save(fig, G, "dl-reg-curves", **{f"cfg{i}": {"name": n, "epochs": len(c[n]["train"]), "last_train": round(c[n]["train"][-1], 4),
+                                                   "last_val": round(c[n]["val"][-1], 4), "min_val": round(min(c[n]["val"]), 4)}
+                                       for i, n in enumerate(names)})
