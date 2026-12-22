@@ -2375,6 +2375,23 @@ def pa_dct() -> None:
     save_plot("pa-dct-vs-dft", approx, ticks=[0, 25, 50, 75, 100], figsize=(4.6, 2.9))
 
 
+@group("pa")
+def pa_matlab() -> None:
+    """Figures for xla-52 (appendix B, tr.254-275), from examples/image-processing/xla-52.py."""
+    ns = example_namespace("xla-52")
+    save("pa-ml-wrap", ns["bright_wrap"])
+    save("pa-ml-sat", ns["bright_sat"])
+    save("pa-ml-zero", ns["frame_zero"])
+    save("pa-ml-reflect", ns["frame_reflect"])
+    save("pa-ml-sobel", ns["mag"])
+    save("pa-ml-sobel8", ns["mag8"])
+    rgb_img = ns["rgb_pil"]
+    save("pa-ml-coffee", rgb_img)
+    for k, name in enumerate("rgb"):
+        save(f"pa-ml-{name}", rgb_img[..., k])
+    save("pa-ml-dark", ns["dark"])
+
+
 @group("c4")
 def c4_exercises() -> None:
     """Figures for the similar exercises of BT 4.1-4.13 (tr.148-150), from examples/image-processing/xla-32.py."""
