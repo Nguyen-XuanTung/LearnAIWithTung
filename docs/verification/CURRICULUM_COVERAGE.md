@@ -141,7 +141,7 @@ nlp | nlp-05 | Core | mikolov-2013, slp3, pytorch-docs, sklearn | PASS | PASS | 
 nlp | nlp-06 | Core | slp3, hf-nlp, pytorch-docs, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-09 | Core | sennrich-2016, hf-nlp, slp3, transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-10 | Core | devlin-2019, phobert-2020, vaswani-2017, hf-nlp, pytorch-docs, transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
-nlp | nlp-11 | Core | hf-nlp, sentence-transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
+nlp | nlp-11 | Core | reimers-2019, sentence-transformers-docs, hf-nlp | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-12 | Core | slp3, sklearn, hf-nlp | PASS | N/A | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-04 | Optional | slp3 | PASS | PASS | PASS | PASS | 4 | 2 | VERIFIED
 nlp | nlp-07 | Optional | bahdanau-2015, sutskever-2014, bengio-2015-ss, papineni-2002, slp3, d2l | PASS | PASS | PASS | PASS | 4 | 2 | VERIFIED

@@ -646,3 +646,56 @@ def plt_rect(j: int, i: int):
     from matplotlib.patches import Rectangle
 
     return Rectangle((j - 0.5, i - 0.5), 1, 1, facecolor="#f1eee8", edgecolor="white", hatch="///", lw=0)
+
+
+# ---------------------------------------------------------------- nlp-11
+
+
+@figure(G)
+def nlp11_faq_fig() -> None:
+    """Scores of one test question against the 8 FAQ documents: TF-IDF and the bi-encoder after InfoNCE."""
+    ns = example("nlp", "nlp-11")
+    r = ns["run_faq_experiment"]()
+    qi = 0
+    gold = r["gold"][qi]
+    names = r["names"]
+    panels = (("TF-IDF với tài liệu", "TF-IDF"), ("Học InfoNCE", "InfoNCE"))
+    for name, label in panels:
+        sim = r["scores"][name]
+        top = int(np.argmax(sim[qi]))
+        rank = ns["gold_ranks"](sim, r["gold"])[qi]
+        assert_recorded("nlp-11", f"{label}: hạng {rank}, đứng đầu: {names[top]} {sim[qi, top]:.2f}")
+    assert_recorded("nlp-11", f"Hỏi: {r['queries'][qi]}")
+    fig, axes = new(4.8, 2.9, ncols=2)
+    y = np.arange(len(names))[::-1]
+    for ax, (name, label) in zip(axes, (("TF-IDF với tài liệu", "TF-IDF"), ("Học InfoNCE", "Bi-encoder sau InfoNCE"))):
+        vals = r["scores"][name][qi]
+        colors = [ORANGE if i == gold else BLUE for i in range(len(names))]
+        ax.barh(y, vals, color=colors, height=0.66)
+        ax.axvline(0, color=MUTED, lw=0.8)
+        span = 0.36 if name.startswith("TF") else 0.95
+        for yi, v in zip(y, vals):
+            txt = f"{v:.2f}".replace(".", ",").replace("-", "\u2212")
+            ax.text(v + (0.025 if v >= 0 else -0.025) * span, yi, txt, va="center",
+                    ha="left" if v >= 0 else "right", fontsize=8.2, color=INK)
+        ax.set_title(label, fontsize=9.8)
+        ax.tick_params(axis="x", labelsize=8)
+        ax.tick_params(axis="y", length=0)
+        for sp in ("top", "right", "left"):
+            ax.spines[sp].set_visible(False)
+    tf = r["scores"]["TF-IDF với tài liệu"][qi]
+    bi = r["scores"]["Học InfoNCE"][qi]
+    axes[0].set_xlim(0, max(tf) * 1.45)
+    lo, hi = float(min(bi)), float(max(bi))
+    axes[1].set_xlim(min(lo, 0) * 1.5, hi * 1.45)
+    axes[0].set_xticks([0, 0.1, 0.2, 0.3], ["0", "0,1", "0,2", "0,3"])
+    axes[1].set_xticks([-0.25, 0, 0.25], ["\u22120,25", "0", "0,25"])
+    axes[0].set_yticks(y, names, fontsize=8.8)
+    axes[1].set_yticks(y, [""] * len(names))
+    from matplotlib.patches import Patch
+
+    fig.legend(handles=[Patch(color=ORANGE, label="tài liệu đúng"), Patch(color=BLUE, label="tài liệu khác")],
+               loc="lower center", ncol=2, fontsize=8.4, frameon=False, bbox_to_anchor=(0.55, -0.02))
+    fig.tight_layout(pad=0.3, w_pad=0.8, rect=(0, 0.07, 1, 1))
+    save(fig, G, "nlp-faq-scores", source="examples/nlp/nlp-11.py run_faq_experiment, câu thử đầu tiên",
+         query=r["queries"][qi], tfidf=[round(float(v), 4) for v in tf], infonce=[round(float(v), 4) for v in bi])
