@@ -10,6 +10,7 @@ import type { LessonProgressRecord } from '../../types/progress';
 import { PlaygroundHost } from '../../visualizations/PlaygroundHost';
 import { LessonNotesPanel } from '../notes/LessonNotesPanel';
 import { LEGACY_XLA } from '../../storage/legacyXla';
+import { lessonsOnPath, useStudyPath } from '../../lib/studyPath';
 import { useActiveStudyTimer } from '../progress/useActiveStudyTimer';
 import { ExercisePanel } from '../quizzes/ExercisePanel';
 import { QuizPanel } from '../quizzes/QuizPanel';
@@ -129,6 +130,7 @@ export const LessonReaderPage: React.FC = () => {
   const [resume, setResume] = useState<{ id: string; text: string } | null>(null);
   const [progressRatio, setProgressRatio] = useState(0);
   const resumeChecked = useRef<string | null>(null);
+  const studyPath = useStudyPath();
 
   const meta = curriculum.lessons.find((l) => l.id === lessonId || l.slug === lessonId);
   const resolvedId = meta?.id;
@@ -223,7 +225,10 @@ export const LessonReaderPage: React.FC = () => {
   }
 
   const course = curriculum.courses.find((c) => c.id === meta.course);
-  const courseLessons = curriculum.lessons.filter((l) => l.course === meta.course).sort((a, b) => a.order - b.order);
+  // On the core path, a core lesson's neighbours are the core lessons; a "đọc sau" lesson keeps its
+  // neighbours in book order.
+  const allCourseLessons = curriculum.lessons.filter((l) => l.course === meta.course).sort((a, b) => a.order - b.order);
+  const courseLessons = studyPath === 'core' && meta.core === true ? lessonsOnPath(allCourseLessons, 'core') : allCourseLessons;
   const idx = courseLessons.findIndex((l) => l.id === meta.id);
   const prevLesson = idx > 0 ? courseLessons[idx - 1] : null;
   const nextLesson = idx >= 0 && idx < courseLessons.length - 1 ? courseLessons[idx + 1] : null;
@@ -263,7 +268,7 @@ export const LessonReaderPage: React.FC = () => {
             >
               {course?.shortTitle ?? course?.title}
             </Link>
-            <CourseMap lessons={courseLessons} currentId={meta.id} progress={courseProgressMap} />
+            <CourseMap lessons={allCourseLessons} currentId={meta.id} progress={courseProgressMap} />
           </div>
         </aside>
 
@@ -277,6 +282,7 @@ export const LessonReaderPage: React.FC = () => {
               {idx >= 0 && (
                 <span>
                   {' · '}Bài {idx + 1}/{courseLessons.length}
+                  {courseLessons.length !== allCourseLessons.length && ' cốt lõi'}
                 </span>
               )}
             </nav>
@@ -295,6 +301,7 @@ export const LessonReaderPage: React.FC = () => {
                   Giáo trình {meta.section ? `mục ${meta.section}, ` : ''}tr. {meta.pages}
                 </span>
               )}
+              {meta.core === false && <span data-testid="read-later-label">Đọc sau, ngoài lộ trình cốt lõi</span>}
               {isCompleted && (
                 <span className="inline-flex items-center gap-1 text-[var(--success)]">
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -592,7 +599,7 @@ export const LessonReaderPage: React.FC = () => {
                   <Toc headings={headings} active={activeHeading} onPick={() => setTocOpen(false)} />
                 ) : (
                   <CourseMap
-                    lessons={courseLessons}
+                    lessons={allCourseLessons}
                     currentId={meta.id}
                     progress={courseProgressMap}
                     onPick={() => setTocOpen(false)}

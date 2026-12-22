@@ -90,7 +90,7 @@ CHAPTERS = {
         lab="tool=jpeg",
     ),
     "A": dict(
-        pages="233-276",
+        pages="233-275",
         summary="Phần đọc thêm cho ai muốn hiểu sâu: tích chập, Fourier, DCT viết đầy đủ bằng toán, và cách đổi các ví dụ MATLAB của sách sang Python.",
         goals=[],
         lab=None,
@@ -101,6 +101,20 @@ DESCRIPTION = (
     "Bám theo bảy chương của giáo trình Lê Thanh Hà. Mỗi bài ngắn chỉ nói vài ý, bắt đầu bằng hình kết quả thật "
     "của thuật toán, rồi mới đến công thức và ví dụ tính tay. Cuối mỗi chương có bài tập kèm gợi ý và lời giải."
 )
+
+
+# Lessons of the core path: what a learner needs to understand each chapter on a first pass. This is
+# the website's reading plan, not an exam scope; the course page says so. Exercise lessons, appendices
+# and narrower topics are "đọc sau" and stay in the full path.
+CORE = {
+    "xla-15",
+    "xla-18", "xla-19", "xla-20",
+    "xla-21", "xla-22", "xla-23", "xla-05", "xla-24", "xla-03", "xla-06",
+    "xla-26", "xla-27", "xla-28", "xla-02", "xla-30", "xla-09",
+    "xla-33", "xla-35", "xla-10", "xla-36",
+    "xla-39", "xla-40", "xla-41", "xla-11", "xla-12",
+    "xla-43", "xla-44", "xla-45", "xla-13", "xla-14",
+}
 
 
 def study_minutes(pid: str, planned: int) -> int:
@@ -144,6 +158,7 @@ def main() -> None:
             "objectives": extra["objectives"],
             "playground": None,
             "isSupplementary": ch == "A",
+            "core": pid in CORE,
             "lede": extra["lede"],
             "pages": pages,
             "section": section,

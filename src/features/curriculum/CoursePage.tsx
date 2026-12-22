@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowRight, Check, FlaskConical, PenLine } from 'lucide-react';
 import { curriculum } from '../../lib/contentLoader';
+import { type StudyPath, courseHasPaths, formatStudyTime, lessonsOnPath, setStudyPath, useStudyPath } from '../../lib/studyPath';
 import { db } from '../../storage/db';
 import type { CourseChapter, LessonMeta } from '../../types/curriculum';
 import type { LessonProgressRecord } from '../../types/progress';
@@ -31,7 +32,9 @@ const LessonLink: React.FC<{
   pages?: string;
   rec?: LessonProgressRecord;
   compact?: boolean;
-}> = ({ lesson, number, chapter, pages, rec, compact }) => (
+  /** Mark a lesson outside the core path in the full path. */
+  later?: boolean;
+}> = ({ lesson, number, chapter, pages, rec, compact, later }) => (
   <Link
     to={`/lesson/${lesson.id}`}
     className={`group -mx-4 flex gap-4 rounded-xl px-4 transition-colors hover:bg-[var(--bg-surface)] ${compact ? 'py-2.5' : 'py-4'}`}
@@ -49,7 +52,7 @@ const LessonLink: React.FC<{
           chapter ? chapterLabel(chapter) : null,
           pages ? `tr. ${pages}` : null,
           compact || !pages ? `${lesson.estimatedMinutes} phút` : null,
-          lesson.isSupplementary ? 'Không bắt buộc' : null,
+          later ? 'đọc sau' : lesson.isSupplementary && lesson.core === undefined ? 'Không bắt buộc' : null,
         ]
           .filter(Boolean)
           .join(' · ')}
@@ -70,12 +73,22 @@ const ChapterSection: React.FC<{
   byId: Map<string, LessonMeta>;
   progressMap: Map<string, LessonProgressRecord>;
   open: boolean;
-}> = ({ chapter, byId, progressMap, open }) => {
-  const lessons = chapter.lessons.map((id) => byId.get(id)).filter((l): l is LessonMeta => Boolean(l));
+  path: StudyPath | null;
+}> = ({ chapter, byId, progressMap, open, path }) => {
+  const allLessons = chapter.lessons.map((id) => byId.get(id)).filter((l): l is LessonMeta => Boolean(l));
   const exercise = chapter.exercises ? byId.get(chapter.exercises) : undefined;
-  const all = exercise ? [...lessons, exercise] : lessons;
+  const lessons = path ? lessonsOnPath(allLessons, path) : allLessons;
+  const later = path === 'core' ? allLessons.filter((l) => l.core === false) : [];
+  const start = path ? allLessons.find((l) => l.core) : undefined;
+  const all = exercise ? [...allLessons, exercise] : allLessons;
   const done = all.filter((l) => progressMap.get(l.id)?.completionState === 'COMPLETED').length;
   const kind = /^\d+$/.test(chapter.id) ? 'Chương' : 'Phụ lục';
+  const countLabel =
+    path === 'core'
+      ? lessons.length > 0
+        ? `${lessons.length} bài cốt lõi${later.length ? `, ${later.length} bài đọc sau` : ''}`
+        : `${later.length} bài đọc khi cần`
+      : `${allLessons.length} bài`;
   return (
     <details className="chapter group border-b border-[var(--border-color)]" open={open}>
       <summary className="flex cursor-pointer list-none items-start gap-4 py-5 [&::-webkit-details-marker]:hidden">
@@ -90,7 +103,7 @@ const ChapterSection: React.FC<{
             {chapter.title}
           </span>
           <span className="mt-1 block text-[0.8rem] text-[var(--text-muted)]">
-            {lessons.length} bài · tr. {chapter.pages}
+            {countLabel} · tr. {chapter.pages}
             {done > 0 && ` · đã học ${done}/${all.length}`}
           </span>
         </span>
@@ -111,13 +124,46 @@ const ChapterSection: React.FC<{
             </ul>
           </div>
         )}
-        <ol className="m-0 mt-4 list-none p-0">
-          {lessons.map((l, i) => (
-            <li key={l.id}>
-              <LessonLink lesson={l} number={`${i + 1}`} chapter={l.section} pages={l.pages} rec={progressMap.get(l.id)} compact />
-            </li>
-          ))}
-        </ol>
+        {path === 'full' && start && start.id !== allLessons[0]?.id && (
+          <p className="m-0 mt-4 text-[0.88rem] text-[var(--text-secondary)]">
+            Nên bắt đầu từ{' '}
+            <Link to={`/lesson/${start.id}`} className="font-medium text-[var(--accent)] hover:underline">
+              {start.title}
+            </Link>
+            ; các bài đánh dấu đọc sau có thể để lần đọc thứ hai.
+          </p>
+        )}
+        {lessons.length > 0 && (
+          <ol className="m-0 mt-4 list-none p-0">
+            {lessons.map((l, i) => (
+              <li key={l.id}>
+                <LessonLink
+                  lesson={l}
+                  number={`${i + 1}`}
+                  chapter={l.section}
+                  pages={l.pages}
+                  rec={progressMap.get(l.id)}
+                  compact
+                  later={path === 'full' && l.core === false}
+                />
+              </li>
+            ))}
+          </ol>
+        )}
+        {later.length > 0 && (
+          <div className="mt-4" data-testid="read-later">
+            <p className="m-0 text-[0.8rem] font-semibold text-[var(--text-primary)]">
+              {lessons.length > 0 ? 'Đọc sau, khi đã nắm các bài trên' : 'Đọc khi cần'}
+            </p>
+            <ul className="m-0 mt-1 list-none p-0">
+              {later.map((l) => (
+                <li key={l.id}>
+                  <LessonLink lesson={l} chapter={l.section} pages={l.pages} rec={progressMap.get(l.id)} compact />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {(exercise || chapter.lab) && (
           <div className="mt-3 flex flex-wrap gap-2.5">
             {exercise && (
@@ -183,6 +229,51 @@ const BookMap: React.FC<{ chapters: CourseChapter[]; byId: Map<string, LessonMet
   </details>
 );
 
+/** Choice between the core path and the full path; both read the same lessons. */
+const PathSwitch: React.FC<{ path: StudyPath; lessons: LessonMeta[] }> = ({ path, lessons }) => {
+  const core = lessonsOnPath(lessons, 'core');
+  const minutes = (ls: LessonMeta[]) => ls.reduce((sum, l) => sum + l.estimatedMinutes, 0);
+  const options: { id: StudyPath; title: string; detail: string; text: string }[] = [
+    {
+      id: 'core',
+      title: 'Cốt lõi',
+      detail: `${core.length} bài, khoảng ${formatStudyTime(minutes(core))}`,
+      text: 'Những bài cần để hiểu từng chương khi học lần đầu.',
+    },
+    {
+      id: 'full',
+      title: 'Đầy đủ',
+      detail: `${lessons.length} bài, khoảng ${formatStudyTime(minutes(lessons))}`,
+      text: 'Cả giáo trình theo thứ tự sách, thêm bài tập chương, phụ lục và các mục sâu hơn.',
+    },
+  ];
+  return (
+    <fieldset className="mt-7 min-w-0 border-0 p-0">
+      <legend className="p-0 text-[0.82rem] font-semibold text-[var(--text-primary)]">Cách học</legend>
+      <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
+        {options.map((o) => (
+          <label
+            key={o.id}
+            className={`cursor-pointer rounded-xl border px-4 py-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--accent)] ${
+              path === o.id ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--border-color)] hover:border-[var(--border-strong)]'
+            }`}
+          >
+            <input type="radio" name="study-path" value={o.id} className="sr-only" checked={path === o.id} onChange={() => setStudyPath(o.id)} />
+            <span className="block text-[0.95rem] font-semibold text-[var(--text-primary)]">
+              {o.title}
+              <span className="font-normal text-[var(--text-muted)]"> · {o.detail}</span>
+            </span>
+            <span className="mt-1 block text-[0.85rem] leading-snug text-[var(--text-secondary)]">{o.text}</span>
+          </label>
+        ))}
+      </div>
+      <p className="m-0 mt-2 text-[0.78rem] leading-relaxed text-[var(--text-muted)]">
+        Cách chia này là của trang web để bạn học nhanh, không phải phạm vi thi. Phạm vi thi hãy hỏi giảng viên.
+      </p>
+    </fieldset>
+  );
+};
+
 /** Consecutive lessons with the same part form one group; lessons without a part form one unnamed group. */
 function groupByPart(lessons: LessonMeta[]): { part: string; lessons: LessonMeta[] }[] {
   const groups: { part: string; lessons: LessonMeta[] }[] = [];
@@ -200,6 +291,7 @@ export const CoursePage: React.FC = () => {
   const course = curriculum.courses.find((c) => c.id === courseId);
   const allProgress = useLiveQuery(() => (course ? db.lessonProgress.where('courseId').equals(course.id).toArray() : []), [course?.id]);
   const progressMap = useMemo(() => new Map((allProgress ?? []).map((p) => [p.lessonId, p])), [allProgress]);
+  const studyPath = useStudyPath();
 
   if (!course) {
     return (
@@ -214,12 +306,14 @@ export const CoursePage: React.FC = () => {
 
   const lessons = curriculum.lessons.filter((l) => l.course === course.id).sort((a, b) => a.order - b.order);
   const byId = new Map(lessons.map((l) => [l.id, l]));
+  const path = courseHasPaths(lessons) ? studyPath : null;
+  const pathLessons = path ? lessonsOnPath(lessons, path) : lessons;
   // Continue the lesson opened most recently if it is unfinished, else the first unfinished one.
   const recent = lessons
     .map((l) => ({ l, p: progressMap.get(l.id) }))
     .filter((x) => x.p && x.p.completionState !== 'COMPLETED')
     .sort((a, b) => (b.p!.lastOpenedAt > a.p!.lastOpenedAt ? 1 : -1))[0]?.l;
-  const next = recent ?? lessons.find((l) => progressMap.get(l.id)?.completionState !== 'COMPLETED') ?? lessons[0];
+  const next = recent ?? pathLessons.find((l) => progressMap.get(l.id)?.completionState !== 'COMPLETED') ?? pathLessons[0];
   const started = lessons.some((l) => progressMap.has(l.id));
   const title = course.title.replace(/^Module \d+:\s*/, '');
   const totalMinutes = lessons.reduce((sum, l) => sum + l.estimatedMinutes, 0);
@@ -262,25 +356,24 @@ export const CoursePage: React.FC = () => {
           </p>
         )}
         {course.textbook && (
-          <p className="m-0 mt-4 border-l-2 border-[var(--border-strong)] pl-3 text-[0.88rem] text-[var(--text-secondary)]">
+          <p className="m-0 mt-4 text-[0.88rem] leading-relaxed text-[var(--text-secondary)]">
             Sách đối chiếu: {course.textbook}. Số trang ghi dưới mỗi bài để bạn mở sách ra đọc song song.
+            {course.id === 'image-processing' && (
+              <>
+                {' '}
+                <Link to="/lab" className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline">
+                  <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+                  Phòng thí nghiệm ảnh
+                </Link>{' '}
+                để thử các phép xử lý trên ảnh mẫu hoặc ảnh của bạn.
+              </>
+            )}
           </p>
         )}
-        {course.id === 'image-processing' && (
-          <Link
-            to="/lab"
-            className="group mt-4 flex items-start gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-3 hover:border-[var(--accent)]"
-          >
-            <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-            <span className="min-w-0 flex-1 text-[0.9rem] leading-relaxed text-[var(--text-secondary)]">
-              <span className="block font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)]">Phòng thí nghiệm ảnh</span>
-              Thử các phép xử lý của khóa học trên ảnh mẫu hoặc ảnh của bạn, ngay trong trình duyệt.
-            </span>
-          </Link>
-        )}
+        {path && <PathSwitch path={path} lessons={lessons} />}
         {course.chapters && (
-          <p className="m-0 mt-3 text-[0.82rem] text-[var(--text-muted)]">
-            {course.chapters.length} chương, {lessons.length} bài ngắn
+          <p className="m-0 mt-4 text-[0.82rem] text-[var(--text-muted)]">
+            {course.chapters.length} chương, {lessons.length} bài
             {doneCount > 0 && ` · đã học ${doneCount}/${lessons.length}`}
           </p>
         )}
@@ -297,13 +390,7 @@ export const CoursePage: React.FC = () => {
 
       {course.chapters ? (
         <section aria-label="Các chương">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="m-0 text-[0.78rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">Theo chương của giáo trình</h2>
-            <Link to="/lab" className="inline-flex items-center gap-1.5 text-[0.84rem] font-medium text-[var(--accent)]">
-              <FlaskConical className="h-4 w-4" aria-hidden="true" />
-              Phòng thực hành ảnh
-            </Link>
-          </div>
+          <h2 className="m-0 text-[0.78rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">Theo chương của giáo trình</h2>
           <div className="mt-2 border-t border-[var(--border-color)]">
             {course.chapters.map((ch) => (
               <ChapterSection
@@ -312,6 +399,7 @@ export const CoursePage: React.FC = () => {
                 byId={byId}
                 progressMap={progressMap}
                 open={Boolean(next && (ch.lessons.includes(next.id) || ch.exercises === next.id))}
+                path={path}
               />
             ))}
           </div>

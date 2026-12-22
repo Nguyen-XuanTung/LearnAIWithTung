@@ -110,6 +110,8 @@ export interface LessonMeta {
   pages?: string;
   /** Textbook section, e.g. "3.1" or "4.1.1". */
   section?: string;
+  /** Xử lý ảnh only: part of the core path (true) or "đọc sau" (false). Absent in other courses. */
+  core?: boolean;
   /** Part of the course the lesson belongs to; consecutive lessons with the same part are grouped. */
   part?: string;
 }
