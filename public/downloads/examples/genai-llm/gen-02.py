@@ -1,19 +1,15 @@
-"""GEN-02: Embeddings, Document Chunking và Vector Search (mô phỏng FAISS IndexFlatIP)."""
+"""GEN-02: Chia đoạn tài liệu, vector hóa và tìm kiếm vector chính xác (cùng phép tính của FAISS IndexFlatIP).
+
+Không cần mô hình embedding hay thư viện FAISS: vector ở đây là TF-IDF đã chuẩn hóa L2, và chỉ mục là phép
+nhân ma trận NumPy. Bốn tài liệu và 12 câu hỏi do bài tự viết; mỗi câu hỏi có một câu trả lời nằm trong tài liệu.
+"""
 
 from __future__ import annotations
 
-import os
 import re
-import time
 
-os.environ.setdefault("MPLBACKEND", "Agg")
-
-import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.neighbors import NearestNeighbors
-
-SEED = 42
 
 
 def get_knowledge_documents() -> list[dict[str, str]]:
@@ -21,6 +17,7 @@ def get_knowledge_documents() -> list[dict[str, str]]:
     return [
         {
             "doc_id": "POL-01",
+            "title": "Chính sách đổi trả",
             "category": "policy",
             "text": (
                 "Chính sách đổi trả sản phẩm điện tử áp dụng trong vòng 15 ngày kể từ khi nhận hàng. "
@@ -31,6 +28,7 @@ def get_knowledge_documents() -> list[dict[str, str]]:
         },
         {
             "doc_id": "POL-02",
+            "title": "Giao hàng",
             "category": "delivery",
             "text": (
                 "Giao hàng tiêu chuẩn nội thành hoàn tất trong 24 đến 48 giờ làm việc. "
@@ -41,6 +39,7 @@ def get_knowledge_documents() -> list[dict[str, str]]:
         },
         {
             "doc_id": "TECH-01",
+            "title": "Bàn phím cơ Bluetooth",
             "category": "electronics",
             "text": (
                 "Bàn phím cơ Bluetooth hỗ trợ kết nối đồng thời tối đa 3 thiết bị qua tổ hợp phím Fn và 1, 2, 3. "
@@ -51,6 +50,7 @@ def get_knowledge_documents() -> list[dict[str, str]]:
         },
         {
             "doc_id": "TECH-02",
+            "title": "Nồi chiên không dầu",
             "category": "home",
             "text": (
                 "Nồi chiên không dầu dung tích 6 lít sử dụng công nghệ luân chuyển khí nóng 360 độ ở dải nhiệt 80 đến 200 độ C. "
@@ -61,184 +61,157 @@ def get_knowledge_documents() -> list[dict[str, str]]:
     ]
 
 
-# === SNIPPET: chunking | So sánh cắt đoạn cố định và Recursive Overlap Chunking theo câu ===
-def fixed_size_chunking(text: str, chunk_size: int = 160) -> list[str]:
-    """Cắt cứng theo số ký tự cố định, không overlap (dễ cắt đứt giữa câu/từ)."""
+QUESTIONS = [
+    ("Hoàn tiền mất bao lâu sau khi gửi trả sản phẩm lỗi?", "POL-01", 3),
+    ("Muốn đổi trả cần giữ những gì?", "POL-01", 1),
+    ("Đổi trả được trong bao nhiêu ngày?", "POL-01", 0),
+    ("Cước giao hỏa tốc cho đơn 300 nghìn đồng là bao nhiêu?", "POL-02", 3),
+    ("Gửi hàng ra tỉnh mất mấy ngày?", "POL-02", 1),
+    ("Hộp bị móp khi nhận thì làm gì?", "POL-02", 2),
+    ("Đèn đỏ nhấp nháy cạnh CapsLock nghĩa là gì?", "TECH-01", 2),
+    ("Bàn phím kết nối được mấy máy?", "TECH-01", 0),
+    ("Nên sạc bàn phím bằng cáp nào?", "TECH-01", 3),
+    ("Cách xử lý mùi nhựa khi mới mua nồi chiên không dầu?", "TECH-02", 1),
+    ("Có được đổ dầu vào đáy nồi không?", "TECH-02", 2),
+    ("Nồi chiên chỉnh nhiệt được trong khoảng nào?", "TECH-02", 0),
+]
+
+
+# === SNIPPET: chunking | Bốn cách chia đoạn: cả tài liệu, cố định theo ký tự, từng câu, từng câu kèm tên tài liệu ===
+def clean(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def split_sentences(text: str) -> list[str]:
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+", clean(text)) if s.strip()]
+
+
+def fixed_size_chunking(text: str, chunk_size: int = 150) -> list[str]:
+    """Cắt cứng mỗi chunk_size ký tự, không quan tâm câu hay từ."""
     if chunk_size <= 0:
         raise ValueError("chunk_size phải > 0.")
-    clean = re.sub(r"\s+", " ", text).strip()
-    return [clean[i : i + chunk_size].strip() for i in range(0, len(clean), chunk_size) if clean[i : i + chunk_size].strip()]
+    t = clean(text)
+    return [t[i : i + chunk_size] for i in range(0, len(t), chunk_size)]
 
 
-def recursive_sentence_chunking(
-    text: str,
-    chunk_size: int = 180,
-    chunk_overlap: int = 45,
-) -> list[str]:
-    """Tách theo ranh giới câu trước, sau đó ghép dần kèm overlap bảo toàn ngữ cảnh."""
-    if chunk_size <= 0 or chunk_overlap < 0 or chunk_overlap >= chunk_size:
-        raise ValueError("Tham số chunk_size > chunk_overlap >= 0 không hợp lệ.")
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", re.sub(r"\s+", " ", text).strip()) if s.strip()]
-    chunks: list[str] = []
-    current = ""
-    for sent in sentences:
-        candidate = f"{current} {sent}".strip() if current else sent
-        if len(candidate) <= chunk_size:
-            current = candidate
-        else:
-            if current:
-                chunks.append(current)
-                tail = current[-chunk_overlap:].strip() if chunk_overlap > 0 else ""
-                # Kéo về ranh giới khoảng trắng để không cắt đứt giữa từ
-                if tail and " " in tail:
-                    tail = tail.split(" ", 1)[1]
-                current = f"{tail} {sent}".strip() if tail else sent
-            else:
-                # Câu đơn lẻ vượt chunk_size -> chia nhỏ an toàn có overlap
-                step = chunk_size - chunk_overlap
-                for i in range(0, len(sent), step):
-                    chunks.append(sent[i : i + chunk_size].strip())
-                current = ""
-    if current:
-        chunks.append(current)
-    return chunks
+def chunk_document(doc: dict[str, str], strategy: str) -> list[str]:
+    if strategy == "cả tài liệu":
+        return [clean(doc["text"])]
+    if strategy == "150 ký tự":
+        return fixed_size_chunking(doc["text"], 150)
+    if strategy == "từng câu":
+        return split_sentences(doc["text"])
+    if strategy == "câu kèm tên":
+        return [f"{doc['title']}. {s}" for s in split_sentences(doc["text"])]
+    raise ValueError(strategy)
 
 
-# === SNIPPET: faiss_sim | Chuẩn hóa L2 và chỉ mục Vector mô phỏng FAISS IndexFlatIP / IndexFlatL2 ===
-class DenseTextEncoder:
-    """Bộ mã hóa lai chữ-subword (3-gram ký tự + từ) xuất vector dày chuẩn hóa L2."""
+STRATEGIES = ["cả tài liệu", "150 ký tự", "từng câu", "câu kèm tên"]
+
+
+# === SNIPPET: vector_index | Vector chuẩn hóa L2 và chỉ mục tìm chính xác theo tích vô hướng ===
+class TfidfEncoder:
+    """Vector TF-IDF theo từ và cặp từ, chuẩn hóa L2. Đứng thay cho một mô hình embedding."""
 
     def __init__(self) -> None:
-        self.word_vec = TfidfVectorizer(ngram_range=(1, 2), token_pattern=r"(?u)\b\w+\b")
-        self.char_vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 4))
+        self.vec = TfidfVectorizer(ngram_range=(1, 2), token_pattern=r"(?u)\b\w+\b")
 
-    def fit(self, texts: list[str]) -> "DenseTextEncoder":
-        self.word_vec.fit(texts)
-        self.char_vec.fit(texts)
+    def fit(self, texts: list[str]) -> "TfidfEncoder":
+        self.vec.fit(texts)
         return self
 
-    def encode(self, texts: list[str], normalize: bool = True) -> np.ndarray:
-        w = self.word_vec.transform(texts).toarray()
-        c = self.char_vec.transform(texts).toarray()
-        emb = np.hstack([w * 0.7, c * 0.3]).astype(np.float32)
-        if normalize:
-            norms = np.linalg.norm(emb, axis=1, keepdims=True)
-            emb = np.divide(emb, norms, out=np.zeros_like(emb), where=norms > 0.0)
-        return emb
+    def encode(self, texts: list[str]) -> np.ndarray:
+        emb = self.vec.transform(texts).toarray().astype(np.float32)
+        norms = np.linalg.norm(emb, axis=1, keepdims=True)
+        return np.divide(emb, norms, out=np.zeros_like(emb), where=norms > 0.0)
 
 
 class VectorIndexFlatIP:
-    """Mô phỏng hành vi faiss.IndexFlatIP bằng NumPy / NearestNeighbors chạy offline."""
+    """Tìm chính xác theo tích vô hướng, cùng phép tính với faiss.IndexFlatIP: so truy vấn với mọi vector."""
 
     def __init__(self, dim: int) -> None:
         self.dim = dim
-        self.vectors: np.ndarray | None = None
+        self.vectors = np.zeros((0, dim), dtype=np.float32)
         self.metadata: list[dict[str, str]] = []
-        self.nn_index: NearestNeighbors | None = None
 
     def add(self, embeddings: np.ndarray, metadata: list[dict[str, str]]) -> None:
         arr = np.asarray(embeddings, dtype=np.float32)
         if arr.ndim != 2 or arr.shape[1] != self.dim or len(metadata) != arr.shape[0]:
             raise ValueError("Kích thước embeddings hoặc metadata không khớp chỉ mục.")
-        self.vectors = arr if self.vectors is None else np.vstack([self.vectors, arr])
+        self.vectors = np.vstack([self.vectors, arr])
         self.metadata.extend(metadata)
-        self.nn_index = NearestNeighbors(metric="cosine", algorithm="brute").fit(self.vectors)
 
-    def search(
-        self,
-        query_vec: np.ndarray,
-        top_k: int = 3,
-        category_filter: str | None = None,
-    ) -> list[dict[str, object]]:
-        """Tìm kiếm Top-k theo Inner Product (= Cosine khi vector đã chuẩn hóa L2).
-
-        Áp dụng pre-filter khi có category_filter để tránh post-filter làm rỗng kết quả.
-        """
-        if self.vectors is None or self.nn_index is None:
-            raise RuntimeError("Chỉ mục đang rỗng, cần gọi add() trước.")
-        q = np.asarray(query_vec, dtype=np.float32).reshape(1, -1)
-        scores = (self.vectors @ q.T).ravel()
-        valid_indices = [
-            idx for idx, meta in enumerate(self.metadata)
-            if category_filter is None or meta.get("category") == category_filter
-        ]
-        ranked = sorted(valid_indices, key=lambda i: (-float(scores[i]), i))[:top_k]
-        return [
-            {
-                "rank": r,
-                "score": round(float(scores[idx]), 4),
-                "doc_id": self.metadata[idx]["doc_id"],
-                "category": self.metadata[idx]["category"],
-                "text": self.metadata[idx]["text"],
-            }
-            for r, idx in enumerate(ranked, start=1)
-        ]
+    def search(self, query_vec: np.ndarray, top_k: int = 3, category: str | None = None,
+               prefilter: bool = True) -> list[dict[str, object]]:
+        """Lọc trước: chỉ xếp hạng các đoạn đúng loại. Lọc sau: lấy top_k chung rồi mới bỏ đoạn sai loại."""
+        scores = self.vectors @ np.asarray(query_vec, dtype=np.float32).ravel()
+        idx = list(range(len(self.metadata)))
+        if category is not None and prefilter:
+            idx = [i for i in idx if self.metadata[i]["category"] == category]
+        ranked = sorted(idx, key=lambda i: (-float(scores[i]), i))[:top_k]
+        if category is not None and not prefilter:
+            ranked = [i for i in ranked if self.metadata[i]["category"] == category]
+        return [dict(self.metadata[i], score=float(scores[i])) for i in ranked]
 
 
+def build_index(docs: list[dict[str, str]], strategy: str) -> tuple[TfidfEncoder, VectorIndexFlatIP]:
+    chunks = [{"doc_id": d["doc_id"], "category": d["category"], "text": c}
+              for d in docs for c in chunk_document(d, strategy)]
+    encoder = TfidfEncoder().fit([c["text"] for c in chunks])
+    emb = encoder.encode([c["text"] for c in chunks])
+    index = VectorIndexFlatIP(emb.shape[1])
+    index.add(emb, chunks)
+    return encoder, index
+
+
+def evaluate_strategy(docs: list[dict[str, str]], strategy: str) -> dict[str, object]:
+    """Đoạn đứng đầu có chứa trọn câu trả lời không, cho từng câu hỏi."""
+    by_id = {d["doc_id"]: d for d in docs}
+    encoder, index = build_index(docs, strategy)
+    hits, tops = [], []
+    for question, doc_id, sent_idx in QUESTIONS:
+        top = index.search(encoder.encode([question]), top_k=1)[0]
+        answer = split_sentences(by_id[doc_id]["text"])[sent_idx]
+        hits.append(answer in top["text"])
+        tops.append(top["text"])
+    lengths = [len(m["text"]) for m in index.metadata]
+    return {"chunks": len(lengths), "avg_len": float(np.mean(lengths)), "hits": hits, "tops": tops}
+
+
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     docs = get_knowledge_documents()
-    print("=== 1. So sánh Fixed Chunking vs Recursive Sentence Overlap Chunking ===")
-    fixed_chunks, rec_chunks = [], []
-    broken_fixed, broken_rec = 0, 0
-    for d in docs:
-        f_list = fixed_size_chunking(d["text"], chunk_size=150)
-        r_list = recursive_sentence_chunking(d["text"], chunk_size=180, chunk_overlap=45)
-        for ch in f_list:
-            if ch and ch[-1] not in ".!?":
-                broken_fixed += 1
-            fixed_chunks.append({"doc_id": d["doc_id"], "category": d["category"], "text": ch})
-        for ch in r_list:
-            if ch and ch[-1] not in ".!?":
-                broken_rec += 1
-            rec_chunks.append({"doc_id": d["doc_id"], "category": d["category"], "text": ch})
+    print(f"=== 1. {len(docs)} tài liệu, {len(QUESTIONS)} câu hỏi có câu trả lời ===")
+    print(f"{'':13}{'đoạn':>5}{'ký tự/đoạn':>12}{'chứa trọn':>11}")
+    results = {}
+    for strategy in STRATEGIES:
+        r = evaluate_strategy(docs, strategy)
+        results[strategy] = r
+        print(f"{strategy:13}{r['chunks']:>5}{r['avg_len']:>12.0f}{sum(r['hits']):>8}/{len(QUESTIONS)}")
 
-    print(f"Fixed (size=150, overlap=0): {len(fixed_chunks)} chunks | Số chunk bị cắt ngang câu: {broken_fixed}")
-    print(f"Recursive Overlap (size=180, overlap=45): {len(rec_chunks)} chunks | Số chunk cắt ngang câu: {broken_rec}")
+    qi = 3
+    print(f"\n=== 2. Hỏi: {QUESTIONS[qi][0]} ===")
+    for strategy in ("150 ký tự", "câu kèm tên"):
+        print(f"{strategy}: «{results[strategy]['tops'][qi]}»")
 
-    # Kiểm chứng đồng nhất thức hình học ||u - v||_2^2 == 2 * (1 - u^T v) trên vector chuẩn hóa L2
-    encoder = DenseTextEncoder().fit([c["text"] for c in rec_chunks])
-    doc_emb = encoder.encode([c["text"] for c in rec_chunks], normalize=True)
+    qi = 9
+    print(f"\n=== 3. Hỏi: {QUESTIONS[qi][0]} ===")
+    for strategy in ("từng câu", "câu kèm tên"):
+        print(f"{strategy}: «{results[strategy]['tops'][qi]}»")
 
-    index = VectorIndexFlatIP(dim=doc_emb.shape[1])
-    index.add(doc_emb, rec_chunks)
+    print("\n=== 4. Tích vô hướng và khoảng cách L2 ===")
+    u, v = np.array([0.6, 0.8]), np.array([1.0, 0.0])
+    print(f"u.v = {u @ v:.2f}, |u - v|^2 = {np.sum((u - v) ** 2):.2f}, 2(1 - u.v) = {2 * (1 - u @ v):.2f}")
 
-    queries = [
-        ("Hoàn tiền mất bao lâu sau khi gửi trả sản phẩm lỗi?", "POL-01", None),
-        ("Cước giao hỏa tốc cho đơn 300 nghìn đồng là bao nhiêu?", "POL-02", "delivery"),
-        ("Đèn đỏ nhấp nháy cạnh CapsLock nghĩa là gì?", "TECH-01", "electronics"),
-        ("Cách xử lý mùi nhựa khi mới mua nồi chiên không dầu?", "TECH-02", "home"),
-    ]
-
-    print("\n=== 2. Kiểm chứng FAISS IndexFlatIP Simulator & Metadata Pre-filter ===")
-    t0 = time.perf_counter()
-    hits_top1 = 0
-    for q_text, expected_doc, cat in queries:
-        q_vec = encoder.encode([q_text], normalize=True)
-        res = index.search(q_vec, top_k=2, category_filter=cat)
-        top1 = res[0]
-        if top1["doc_id"] == expected_doc:
-            hits_top1 += 1
-        print(f"Query: '{q_text}' (filter={cat})")
-        print(f"  -> Top-1 [{top1['doc_id']}, score={top1['score']}]: {top1['text']}")
-
-    # Kiểm chứng chuẩn L2 và khoảng cách IndexFlatL2 vs IndexFlatIP
-    u = doc_emb[0]
-    v = doc_emb[1]
-    ip_uv = float(np.dot(u, v))
-    l2_sq_uv = float(np.sum((u - v) ** 2))
-    print(
-        f"\nRecall@1 trên 4 truy vấn: {hits_top1}/4 ({hits_top1/4:.2%}) | "
-        f"Thời gian truy vấn: {(time.perf_counter() - t0)*1000:.2f} ms"
-    )
-    print(f"Kiểm chứng toán học chuẩn L2: ||u-v||_2^2 = {l2_sq_uv:.6f} vs 2*(1 - u^T v) = {2.0*(1.0 - ip_uv):.6f}")
-
-    # Trực quan hóa số chunk và tỷ lệ cắt ngang câu
-    fig, ax = plt.subplots(figsize=(5.5, 3.2))
-    ax.bar(["Fixed (overlap=0)", "Recursive Overlap"], [broken_fixed, broken_rec], color=["#dc2626", "#16a34a"])
-    ax.set_ylabel("Số chunk bị cắt đứt giữa câu")
-    ax.set_title("Tác động của Recursive Overlap Chunking")
-    plt.tight_layout()
-    plt.close(fig)
+    print("\n=== 5. Lọc theo loại trước hay sau ===")
+    encoder, index = build_index(docs, "câu kèm tên")
+    q = encoder.encode(["Pin bị lỗi thì đổi được không?"])
+    top = index.search(q, top_k=1)[0]
+    print(f"Không lọc, đầu bảng: {top['doc_id']} ({top['category']})")
+    for prefilter in (False, True):
+        res = index.search(q, top_k=1, category="electronics", prefilter=prefilter)
+        name = "Lọc trước" if prefilter else "Lọc sau"
+        print(f"{name}, electronics: {len(res)} kết quả" + (f", {res[0]['doc_id']}" if res else ""))
 
 
 if __name__ == "__main__":

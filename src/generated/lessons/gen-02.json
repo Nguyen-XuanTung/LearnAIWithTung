@@ -19,89 +19,63 @@
   ],
   "sources": [
     "faiss-docs",
-    "sentence-transformers-docs"
+    "sklearn"
   ],
   "libraries": [
     "numpy",
-    "scikit-learn",
-    "faiss"
+    "scikit-learn"
   ],
   "objectives": [
-    "Chia tài liệu theo đoạn có chồng lấp (chunk size & overlap) bảo toàn ngữ cảnh câu.",
-    "Chuẩn hóa L2 embedding và xây dựng chỉ mục tìm kiếm vector nhanh với FAISS / chỉ mục tương đương.",
-    "Kiểm tra chất lượng tìm kiếm bằng truy vấn thực tế và lọc metadata."
+    "So sánh cách chia đoạn theo ký tự, theo câu và theo câu kèm tên tài liệu bằng một bộ câu hỏi có câu trả lời.",
+    "Cài tìm kiếm vector chính xác bằng tích vô hướng trên vector chuẩn hóa, và chứng minh L2 và cosine cho cùng thứ tự.",
+    "Phân biệt lọc metadata trước và sau khi tìm kiếm, và biết khi nào cần chỉ mục xấp xỉ."
   ],
   "playground": null,
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nDoanh nghiệp có hàng nghìn trang tài liệu bảo hành, quy định giao hàng, hướng dẫn kỹ thuật thiết bị điện tử và thiết bị gia dụng. LLM không thể đọc trọn bộ tài liệu trong một lần gọi vì vượt giới hạn ngữ cảnh, tăng chi phí và làm giảm độ tập trung ở giữa văn bản dài (hiện tượng Lost in the Middle).\n\nNếu cắt văn bản quá thô (ví dụ cắt cứng mỗi 150 ký tự không chồng lấn), các câu quan trọng như *\"Phí giao hỏa tốc là 35000 đồng\"* bị chẻ làm hai mảnh, khiến hệ thống tìm kiếm không bắt đúng đoạn chứa câu trả lời. Ngược lại, nếu tìm kiếm vector toàn cục mà không lọc trước theo siêu dữ liệu (`category`), truy vấn về *\"nồi chiên không dầu\"* có thể kéo nhầm quy định bảo hành chung chung.\n\n## Lý thuyết đủ dùng\n\n![Quy trình Document Chunking, L2 Normalization và tìm kiếm vector với FAISS](/diagrams/gen-02.svg)\n\n**Quan sát hình:** Tài liệu gốc đi qua bộ cắt đoạn ưu tiên ranh giới câu (`Recursive Sentence Overlap`) kèm metadata (`category`, `doc_id`). Sau bước mã hóa và chuẩn hóa L2, các vector nằm trên mặt cầu đơn vị được nạp vào chỉ mục FAISS để tính điểm tương đồng siêu nhanh và lọc theo metadata trước khi trả về Top-k đoạn liên quan nhất.\n\nHai chiến lược cắt đoạn phổ biến gồm:\n1. **Fixed-size Chunking**: cắt theo cửa sổ ký tự/token cố định; dễ triển khai nhưng thường xuyên cắt ngang từ hoặc giữa mệnh đề.\n2. **Recursive Overlap Chunking**: chia ưu tiên từ phân cấp lớn tới nhỏ (đoạn văn `\\n\\n` -> câu `.` -> khoảng trắng) dưới ngưỡng `chunk_size`, đồng thời giữ lại `chunk_overlap` ký tự/token ở biên để ý nghĩa không bị đứt gãy giữa hai đoạn kề nhau.\n\nVề mặt hình học, sau khi chuẩn hóa L2 mọi vector tài liệu $u$ và truy vấn $v$ sao cho $\\|u\\|_2 = \\|v\\|_2 = 1$, ta có đồng nhất thức cốt lõi nối liền hai chỉ mục phổ biến nhất trong FAISS:\n\n$$\n\\|u - v\\|_2^2 = \\|u\\|_2^2 + \\|v\\|_2^2 - 2 u^\\top v = 2(1 - u^\\top v)\n$$\n\nHệ quả thực tiễn:\n- Khi vector đã chuẩn hóa L2, tối đa hóa tích vô hướng `IndexFlatIP` cho thứ tự xếp hạng giống hệt tối thiểu hóa bình phương khoảng cách Euclidean `IndexFlatL2`, đồng thời chính bằng Cosine Similarity.\n- Khi số vector tăng lên hàng triệu, `IndexFlatIP` (brute-force chính xác 100%) có thể chậm; khi đó ta chuyển sang các chỉ mục gần đúng như `IndexIVFFlat` (chia cụm Voronoi) hoặc `IndexHNSWFlat` (đồ thị đa tầng) để đổi lấy tốc độ truy vấn dưới 10 mili-giây.\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Phương pháp | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| Recursive Chunking + Overlap | Tài liệu chính sách, hướng dẫn, FAQ có cấu trúc câu và đoạn rõ ràng | Bảng tính CSV nhiều cột rời rạc hoặc mã nguồn có cú pháp lồng nhau (nên tách theo dòng hoặc AST) |\n| FAISS `IndexFlatIP` | Corpus dưới ~100,000 chunk, cần độ chính xác tìm kiếm láng giềng tuyệt đối 100% | Kho dữ liệu hàng chục triệu vector đòi hỏi cân bằng RAM và độ trễ bằng ANN (`IVF`/`HNSW`) hoặc cần truy vấn SQL phức tạp (nên dùng Vector DB chuyên dụng) |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| FAISS (`faiss-cpu`) | Lập chỉ mục và tìm kiếm vector láng giềng nhanh | `faiss.IndexFlatIP(d)`, `faiss.normalize_L2(X)`, `index.search(q, k)` | Input: `np.float32` shape `(n, d)`; Output: `(scores, indices)` | Bắt buộc ép kiểu `np.float32` và `normalize_L2` trước khi add nếu dùng Cosine | `scikit-learn` `NearestNeighbors`, `hnswlib`, `Qdrant`, `Chroma` |\n| Sentence Transformers (Sản xuất) | Mã hóa câu và đoạn văn bản thành dense vector ngữ nghĩa | `SentenceTransformer(...).encode(..., normalize_embeddings=True)` | Input: `list[str]`; Output: `np.ndarray` `(n, d)` | Quên `normalize_embeddings=True` làm lệch điểm IP về vector dài | `OpenAI` / `Gemini` Embedding API, BGE-M3 |\n| `scikit-learn` (Offline / Baseline) | Tạo vector TF-IDF subword và tìm kiếm lân cận bằng phép nhân ma trận hoặc `NearestNeighbors` | `TfidfVectorizer(analyzer=\"char_wb\")`, `NearestNeighbors(metric=\"cosine\")` | Input: corpus `list[str]`; Output: vector chuẩn hóa L2 | Không đặt `sublinear_tf=True` dễ làm từ lặp nhiều áp đảo | `scipy.spatial.distance` |\n| `numpy` | Tính trực tiếp điểm tương đồng `X @ q`, kiểm chứng chuẩn L2 | `np.linalg.norm`, phép nhân `@`, `np.argsort` | Input: mảng `float32`; Output: điểm và thứ tự Top-k | Chia cho `0.0` khi gặp chunk rỗng chưa làm sạch (cần `np.clip(..., 1e-12, None)`) | `torch.nn.functional.normalize` |\n\n## Workflow thực tế\n\n1. **Làm sạch và gắn Metadata**: giữ lại `doc_id`, tiêu đề mục và `category` cho mỗi tài liệu trước khi tách đoạn.\n2. **Chọn tham số Chunking**: đặt `chunk_size` vừa tầm 180-500 ký tự (hoặc 256-512 token cho mô hình nhúng) cùng `overlap` khoảng 15%-25% và tách theo ranh giới câu để tránh đứt câu.\n3. **Mã hóa và chuẩn hóa L2**: sinh ma trận `float32` kích thước `(N, D)` và kiểm tra chuẩn mọi vector đều xấp xỉ `1.0`.\n4. **Nạp chỉ mục và lọc Metadata**: khi nhận truy vấn có `category` (ví dụ `delivery` hoặc `electronics`), lọc trước tập ứng viên phù hợp hoặc oversample Top-$K$ trong FAISS rồi mới lọc.\n5. **Đo Recall@k định kỳ**: lập bộ truy vấn chuẩn có nhãn đoạn đúng để kiểm chứng kích thước chunk và ngưỡng overlap trước khi kết nối sang bước sinh câu trả lời LLM.\n\n## Tổng kết nhanh\n\n- Recursive Sentence Chunking có chồng lấn (`overlap`) bảo toàn ranh giới câu và giảm mạnh lỗi mất ngữ cảnh ở đầu hoặc cuối đoạn.\n- Chuẩn hóa vector L2 biến `IndexFlatIP` thành phép đo Cosine Similarity, thỏa mãn $\\|u-v\\|_2^2 = 2(1 - u^\\top v)$.\n- Metadata Pre-filtering giúp khoanh vùng đúng nhóm tài liệu (`delivery`, `electronics`, `home`), tránh nhiễu từ các chính sách trùng từ vựng nhưng khác ngữ cảnh.\n- Với tập dữ liệu dưới vài chục nghìn chunk, `VectorIndexFlatIP` bằng NumPy hoặc `faiss.IndexFlatIP` đủ nhanh trong vài mili-giây và đạt độ chính xác truy xuất tuyệt đối.\n- Luôn kiểm định bằng Recall@k trên tập câu hỏi thật thay vì chọn bừa kích thước `chunk_size`.\n\n## Giải thích code mẫu theo khối\n\nFile `gen-02.py` chạy độc lập offline, mô phỏng bộ mã hóa ký tự con (`char_wb` 2-4 gram kết hợp `TruncatedSVD` từ `scikit-learn`) và chỉ mục `VectorIndexFlatIP` tương đương API `faiss.IndexFlatIP`:\n\n- **Khối `chunking`**: so sánh trực tiếp `fixed_size_chunking` (cắt cứng mỗi `chunk_size` ký tự) với `recursive_sentence_chunking` (tách câu trước khi ghép chunk và giữ chồng lấn câu biên theo `overlap`). Có hàm đếm số chunk bị cắt ngang giữa câu để đo tổn thất cấu trúc.\n- **Khối `faiss_sim`**: xây dựng `DenseTextEncoder` để tạo vector chuẩn hóa L2 và `VectorIndexFlatIP` mô phỏng chuẩn `faiss.IndexFlatIP` kèm tính năng `metadata_filter` trên trường `category`. Hàm `main()` chạy đồng thời kiểm chứng Recall@1 trên 4 truy vấn thực tế và kiểm chứng số học đẳng thức Euclidean vs Inner Product.\n\n## Đọc kết quả thực tế\n\nKhi chạy `examples/genai-llm/gen-02.py`, kết quả thực nghiệm đo được như sau:\n\n```text\nFixed (size=150, overlap=0): 11 chunks | Số chunk bị cắt ngang câu: 7\nRecursive Overlap (size=180, overlap=45): 12 chunks | Số chunk cắt ngang câu: 0\n```\n\nNhờ ưu tiên tách theo ranh giới câu, `Recursive Overlap` giảm tỷ lệ cắt ngang câu từ 7/11 chunk xuống còn `0` chunk.\n\nKết quả truy xuất trên 4 câu hỏi thử nghiệm chính sách và kỹ thuật bằng `VectorIndexFlatIP`:\n- `POL-01` (`filter=None`): điểm `0.2472`, khớp đúng chính sách đổi trả và hoàn tiền ví điện tử trong 24 giờ.\n- `POL-02` (`filter=delivery`): điểm `0.4436`, khớp đúng phí giao hỏa tốc `35000` đồng.\n- `TECH-01` (`filter=electronics`): điểm `0.3955`, khớp đúng cảnh báo pin yếu dưới 10 phần trăm cạnh phím CapsLock.\n- `TECH-02` (`filter=home`): điểm `0.3035`, khớp đúng tài liệu nồi chiên không dầu 6 lít.\n- Tổng hợp: `Recall@1 trên 4 truy vấn: 4/4 (100.00%) | Thời gian truy vấn: 2.82 ms`.\n- Kiểm chứng đẳng thức toán học chuẩn L2 trên hai vector đầu tiên: `||u-v||_2^2 = 1.478432 vs 2*(1 - u^T v) = 1.478432` (khớp tuyệt đối đến 6 chữ số thập phân).\n\n## AI Coding Practice\n\nKhi yêu cầu AI viết pipeline chuẩn bị dữ liệu và tìm kiếm vector với FAISS, hãy dùng prompt cụ thể sau:\n\n```text\nViết module Python chunking văn bản tiếng Việt theo ranh giới câu có tham số max_chars và overlap_chars, gắn kèm metadata (doc_id, category) cho mỗi chunk. Hãy viết wrapper VectorIndex hỗ trợ chuẩn hóa L2, truy vấn top_k kèm metadata pre-filtering, mặc định dùng faiss.IndexFlatIP nếu có thư viện faiss và fallback sang phép nhân ma trận NumPy để test được ở môi trường không có GPU/FAISS.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Chunk có bị cắt đứt giữa từ hoặc giữa câu ở biên nối không?\n- [ ] Vector có được chuẩn hóa L2 và ép kiểu `float32` trước khi nạp vào chỉ mục không?\n- [ ] Khi bật `metadata_filter` làm số ứng viên ít hơn `top_k`, code có xử lý an toàn mà không bị lỗi index out-of-bounds hoặc trả về giá trị `-1` của FAISS không?\n- [ ] Có tách biệt tài liệu đánh giá kiểm thử khỏi logic chunking để đo Recall@k khách quan không?",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Trade-off giữa Chunk nhỏ và Chunk lớn (Parent Document Retrieval)\n\n- **Chunk quá nhỏ** (dưới 100 ký tự): vector rất sắc nét về một ý hẹp nhưng thiếu ngữ cảnh bao quanh để LLM trả lời đầy đủ (ví dụ mất chủ ngữ hoặc điều kiện áp dụng ở câu đầu đoạn).\n- **Chunk quá lớn** (trên 1,500 ký tự): chứa nhiều chủ đề khác nhau trong cùng một đoạn, làm vector trung bình bị loãng (\"nhòe ngữ nghĩa\") khiến điểm Cosine giảm khi truy vấn chi tiết.\n\nGiải pháp thực tế được dùng nhiều trong sản xuất là **Small-to-Big (Parent Document Retrieval)**: lập chỉ mục FAISS bằng các chunk nhỏ 150-300 ký tự để đạt độ chính xác tìm kiếm cao nhất, nhưng sau khi tìm được Top-$k$ chunk, ta ánh xạ ngược qua `parent_id` để đưa toàn bộ đoạn cha (khoảng 600-1,000 ký tự) vào prompt cho LLM đọc.\n\n### Khi nào nên nâng cấp từ IndexFlatIP sang IndexIVFFlat hoặc IndexHNSWFlat\n\nVới $N = 100{,}000$ vector 768 chiều (`float32`), bộ nhớ thô chỉ khoảng $100{,}000 \\times 768 \\times 4 \\approx 307\\text{ MB}$ và phép quét `IndexFlatIP` trên CPU vẫn hoàn thành trong vài chục mili-giây. Chỉ khi $N$ vượt mức hàng triệu vector hoặc yêu cầu tải cao đồng thời (QPS lớn), bạn mới cần `IndexHNSWFlat` (nhanh nhưng tốn thêm RAM lưu đồ thị liên kết) hoặc `IndexIVFFlat` kết hợp quantization `PQ` (tiết kiệm RAM nhưng cần bước `index.train()` trên tập mẫu đại diện trước khi add).\n\n## Tài liệu chính thức và tham khảo\n\n- `faiss-docs`: Tài liệu chính thức FAISS (Meta AI Research), hướng dẫn chọn `IndexFlatIP`, `IndexFlatL2`, `IVF`, `HNSW` và lưu ý ép kiểu `float32`.\n- `sentence-transformers-docs`: Tài liệu chính thức Sentence Transformers (Retrieve & Re-rank, L2 normalization và asymmetric search).",
+  "lede": "Cách chia tài liệu quyết định đoạn tìm được có chứa trọn câu trả lời không. Đo bốn cách chia trên 12 câu hỏi, tìm kiếm vector chính xác như FAISS IndexFlatIP, tính tay vì sao L2 và cosine xếp cùng thứ tự, và lọc theo loại trước hay sau.",
+  "format": "lecture",
+  "body": "## Câu trả lời bị cắt đôi\n\nMột trợ lý trả lời theo tài liệu của cửa hàng phải tìm đúng đoạn văn trước khi trả lời. Tài liệu được chia thành đoạn (chunk), mỗi đoạn thành một vector. Cách chia quyết định đoạn tìm được có chứa trọn câu trả lời hay không.\n\n```figure\n/images/fig/gen/gen-chunk-cuts.png | Ba cách chia tài liệu Giao hàng, đoạn được lấy cho câu hỏi về cước hỏa tốc, và vị trí câu trả lời\ncaption: Ô xanh đậm là đoạn đứng đầu kết quả tìm kiếm; ngoặc cam là câu trả lời, từ ký tự 270 tới 342. Cắt cứng mỗi 150 ký tự thì ranh giới 300 rơi giữa câu trả lời. Tính bằng hàm chunk_document và evaluate_strategy của ví dụ.\n```\n\nHỏi \"Cước giao hỏa tốc cho đơn 300 nghìn đồng là bao nhiêu?\", đoạn tìm được là:\n\n```output\n150 ký tự: «ày là 35000 đồng cho đơn dưới 500000 đồng.»\ncâu kèm tên: «Giao hàng. Phí giao hàng hỏa tốc trong ngày là 35000 đồng cho đơn dưới 500000 đồng.»\n```\n\nĐoạn đầu bắt đầu giữa chữ \"ngày\" và mất phần \"Phí giao hàng hỏa tốc\". Mô hình đọc nó không biết 35000 đồng là phí gì.\n\n## Bốn cách chia đoạn\n\nVí dụ tự viết 4 tài liệu và 12 câu hỏi, mỗi câu hỏi có một câu trả lời nằm trong tài liệu. Với mỗi cách chia, đếm số câu hỏi mà đoạn đứng đầu chứa trọn câu trả lời:\n\n```output\n              đoạn  ký tự/đoạn  chứa trọn\ncả tài liệu      4         329      12/12\n150 ký tự       11         120       6/12\ntừng câu        15          87      11/12\ncâu kèm tên     15         106      12/12\n```\n\nCắt cứng theo ký tự chỉ được 6/12. Chia theo câu tốt hơn nhiều, nhưng có câu mất chủ ngữ: câu \"khử mùi nhựa\" không nhắc tới nồi chiên, nên câu hỏi về nồi chiên kéo về câu đầu tài liệu.\n\n```output\ntừng câu: «Nồi chiên không dầu dung tích 6 lít sử dụng công nghệ luân chuyển khí nóng 360 độ ở dải nhiệt 80 đến 200 độ C.»\ncâu kèm tên: «Nồi chiên không dầu. Trước khi sử dụng lần đầu, cần rửa khay chống dính bằng nước ấm và chạy không tải 10 phút để khử mùi nhựa mới.»\n```\n\nGhép tên tài liệu vào đầu mỗi câu trả lại ngữ cảnh đó. Lấy cả tài liệu cũng đúng 12/12, nhưng mỗi đoạn dài gấp 3 lần, và chỉ đúng vì tài liệu ở đây ngắn; tài liệu hàng chục trang thì không đưa nguyên vào prompt được.\n\n## Vector và tìm kiếm chính xác\n\nMỗi đoạn và câu hỏi thành một vector dài 1. Điểm là tích vô hướng, bằng cosine. Tìm chính xác là so câu hỏi với mọi vector rồi lấy $k$ điểm cao nhất; `faiss.IndexFlatIP` của thư viện FAISS làm đúng phép tính này. Ví dụ dùng NumPy, không cần cài FAISS.\n\nVector ở đây là TF-IDF, đứng thay cho embedding của một mô hình, nên chỉ khớp được từ chung. Embedding thật đặt các câu cùng nghĩa gần nhau dù khác từ, xem [Embedding và tìm kiếm vector](/#/lesson/app-07) và [Sentence Transformers và tìm kiếm ngữ nghĩa](/#/lesson/nlp-11).\n\nVới vector dài 1, khoảng cách L2 và tích vô hướng cho cùng một thứ tự:\n\n$$\n\\lVert u - v \\rVert^2 = \\lVert u \\rVert^2 + \\lVert v \\rVert^2 - 2\\,u \\cdot v\n$$\n\n$$\n= 2(1 - u \\cdot v)\n$$\n\nTính tay với $u = (0{,}6;\\ 0{,}8)$ và $v = (1;\\ 0)$: $u \\cdot v = 0{,}6$, còn $\\lVert u - v \\rVert^2 = 0{,}16 + 0{,}64 = 0{,}8 = 2(1 - 0{,}6)$.\n\n```output\nu.v = 0.60, |u - v|^2 = 0.80, 2(1 - u.v) = 0.80\n```\n\n## Lọc theo loại: trước hay sau\n\nMỗi đoạn mang thêm thông tin đi kèm (metadata) như loại tài liệu. Hỏi \"Pin bị lỗi thì đổi được không?\" khi người dùng đang xem mục điện tử:\n\n```output\nKhông lọc, đầu bảng: POL-01 (policy)\nLọc sau, electronics: 0 kết quả\nLọc trước, electronics: 1 kết quả, TECH-01\n```\n\nLọc sau lấy $k$ đoạn chung rồi mới bỏ đoạn sai loại, nên có thể không còn gì. Lọc trước chỉ xếp hạng các đoạn đúng loại.\n\n## Khi nào dùng\n\n- Chia theo ranh giới câu hoặc đoạn văn, và gắn tên tài liệu hay tên mục vào mỗi đoạn.\n- Đo cách chia bằng một bộ câu hỏi có câu trả lời, như ví dụ, trước khi chọn kích thước đoạn.\n- Kho nhỏ thì tìm chính xác là đủ. Kho rất lớn thì FAISS có chỉ mục xấp xỉ như IVF hay HNSW, đổi một ít độ chính xác lấy tốc độ.\n\n## Tự kiểm tra\n\n**1.** Tài liệu Giao hàng dài 342 ký tự, câu trả lời nằm từ ký tự 270 tới 342. Cắt mỗi 150 ký tự thì câu trả lời nằm trong mấy đoạn?\n\n> [!solution] Lời giải\n> Ranh giới ở 150 và 300. Câu trả lời trải qua đoạn thứ hai (150 tới 300) và đoạn thứ ba (300 tới 342), tức 30 ký tự đầu ở đoạn này, 42 ký tự sau ở đoạn kia. Không đoạn nào chứa trọn.\n\n**2.** Vì sao chia từng câu lại hỏng ở câu hỏi về mùi nhựa, còn chia cả tài liệu thì không?\n\n> [!solution] Lời giải\n> Câu trả lời \"Trước khi sử dụng lần đầu, cần rửa khay chống dính...\" không có chữ \"nồi chiên\". Câu hỏi có \"nồi chiên không dầu\", trùng nhiều với câu đầu tài liệu, nên câu đầu thắng. Khi cả tài liệu là một đoạn, chữ \"nồi chiên\" và \"mùi nhựa\" nằm chung một đoạn.\n\n**3.** Hai vector dài 1 có $u \\cdot v = 0{,}9$. Bình phương khoảng cách L2 giữa chúng là bao nhiêu?\n\n> [!solution] Lời giải\n> $2(1 - 0{,}9) = 0{,}2$.\n\n## Thực hành với code\n\nVí dụ: `examples/genai-llm/gen-02.py`. Bốn cách chia đoạn:\n\n```snippet\nchunking\n```\n\nVector chuẩn hóa và chỉ mục tìm chính xác, có lọc trước và lọc sau:\n\n```snippet\nvector_index\n```\n\n```snippet\nmain_run\n```\n\n> [!deep] Đào sâu: chồng lấn giữa các đoạn\n> Nhiều thư viện cho các đoạn chồng lên nhau một phần (overlap), để câu nằm ở ranh giới xuất hiện trọn trong ít nhất một đoạn. Chồng theo số ký tự thì đoạn sau lại bắt đầu giữa câu, như \"ày là 35000 đồng\". Chồng theo câu trọn vẹn tránh được điều đó.\n>\n> Hệ thống thật đo kích thước đoạn theo token chứ không theo ký tự, vì giới hạn ngữ cảnh và giá tiền tính theo token. Con số 150 ký tự ở đây chỉ để thấy ranh giới rơi vào đâu.\n\n> [!sources]\n> - FAISS Documentation: `IndexFlatIP`, `IndexFlatL2`, chuẩn hóa L2 để tìm theo cosine, các chỉ mục xấp xỉ.\n> - scikit-learn User Guide: `TfidfVectorizer`.",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Câu trả lời bị cắt đôi",
+      "id": "cau-tra-loi-bi-cat-doi"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Bốn cách chia đoạn",
+      "id": "bon-cach-chia-doan"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "Vector và tìm kiếm chính xác",
+      "id": "vector-va-tim-kiem-chinh-xac"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Lọc theo loại: trước hay sau",
+      "id": "loc-theo-loai-truoc-hay-sau"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
     },
     {
       "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
-    },
-    {
-      "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 3,
-      "text": "Trade-off giữa Chunk nhỏ và Chunk lớn (Parent Document Retrieval)",
-      "id": "trade-off-giua-chunk-nho-va-chunk-lon-parent-document-retrieval"
-    },
-    {
-      "level": 3,
-      "text": "Khi nào nên nâng cấp từ IndexFlatIP sang IndexIVFFlat hoặc IndexHNSWFlat",
-      "id": "khi-nao-nen-nang-cap-tu-indexflatip-sang-indexivfflat-hoac-indexhnswflat"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 8,
-  "diagramUrl": "diagrams/gen-02.svg",
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "gen02-q1",
@@ -254,5 +228,11 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/gen/gen-chunk-cuts.png": [
+      958,
+      433
+    ]
+  }
 }

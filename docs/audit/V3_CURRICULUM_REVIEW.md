@@ -20,7 +20,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Deep Learning | 20 | 20 | 0 | 0 |
 | Computer Vision | 17 | 17 | 0 | 0 |
 | NLP | 12 | 12 | 0 | 0 |
-| GenAI & LLM | 6 | 1 | 0 | 5 |
+| GenAI & LLM | 6 | 2 | 0 | 4 |
 | LLM | 15 | 1 | 0 | 14 |
 | Ứng dụng LLM | 15 | 1 | 0 | 14 |
 | AI Agent | 11 | 0 | 0 | 11 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 104 | 52 | 75 |
+| Tổng | 231 | 105 | 52 | 74 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -247,7 +247,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
 | gen-01 | Prompt rõ ràng, đầu ra có cấu trúc, chọn mô hình theo việc | lecture, 581 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 784 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | gen-output-checks (scripts/figlib/gen.py, nhóm hình mới gen, gọi check_output của ví dụ, đối chiếu dòng in) | Hình: tách khối cứu lời dẫn và rào; chỉ Pydantic bắt sai khuôn | Đã sửa. Trước: classic khoảng 2.150 từ với sơ đồ SVG, bảng thư viện, prompt AI; bảng chọn mô hình với độ trễ, giá và tỉ lệ đạt schema tự đặt ra như số đo; dòng tỷ lệ pass schema 8/8 viết cứng trong lệnh print; mô hình mô phỏng dùng chính nhãn của CSV nên kết quả trích xuất là đáp án; câu nói tiếng Việt tốn hơn 30 đến 60% token và chi phí tăng 10 đến 15 lần không có nguồn. Đã làm: mở bằng hình lưới mười đầu ra mẫu tự viết qua json.loads thô, sau khi tách khối và Pydantic, bốn đạt; prompt có schema 731 trên 1341 ký tự, phần cố định đứng trước, liên kết bài Caching; vòng gửi lỗi Pydantic để sửa với mô hình giả lập theo kịch bản, ghi rõ; lax mode đổi chuỗi 4 thành số 4 và bỏ qua trường lạ, strict và extra forbid bắt cả hai; nhiệt độ tính tay 0,665 và 0,993, chặn neutral 0,731 và 0,269; chọn mô hình bằng bộ ca kiểm thử của mình, liên kết Chi phí và độ trễ, Model routing | Không gọi mô hình thật nên không có tỉ lệ đạt hay độ trễ của mô hình nào, bài nói rõ. Quiz gen01-q4 bỏ con số 58 ký tự, giữ id và đáp án. Bài tập gen01-ex-5 ghi rõ bảng số là giả định. Chờ CI |
-| gen-02 | Embedding và chia đoạn để tìm kiếm vector với FAISS | classic, 1485 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Tài liệu cắt thành đoạn; truy vấn và đoạn gần nhất |  | Chưa sửa |  |
+| gen-02 | Embedding và chia đoạn để tìm kiếm vector với FAISS | lecture, 575 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1492 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | gen-chunk-cuts (scripts/figlib/gen.py, gọi chunk_document và evaluate_strategy của ví dụ, đối chiếu dòng in) | Hình: cắt 150 ký tự làm câu trả lời nằm ở hai đoạn | Đã sửa. Trước: classic khoảng 2.000 từ với sơ đồ SVG, bảng thư viện, prompt AI; tiêu đề nói FAISS nhưng không chạy FAISS, vector TF-IDF được gọi là DenseTextEncoder; Recall@1 4/4 trên 4 câu hỏi, 3 câu có bộ lọc loại mà mỗi loại chỉ có một tài liệu; chunk chồng theo ký tự bắt đầu giữa câu nhưng được báo là 0 chunk cắt ngang câu; câu hỏi mùi nhựa lấy nhầm đoạn mà vẫn tính trúng; in thời gian truy vấn. Đã làm: mở bằng hình ba cách chia tài liệu Giao hàng, ranh giới 300 rơi giữa câu trả lời; 12 câu hỏi tự viết có câu trả lời, đo đoạn đứng đầu chứa trọn câu trả lời: cả tài liệu 12/12 với 329 ký tự mỗi đoạn, 150 ký tự 6/12, từng câu 11/12, câu kèm tên 12/12; hai ví dụ đoạn tìm được; tìm kiếm chính xác bằng NumPy là phép tính của IndexFlatIP, nói rõ không chạy FAISS và vector TF-IDF đứng thay embedding; tính tay L2 bằng 2(1 - u.v); lọc trước và lọc sau với một câu hỏi; Đào sâu: chồng lấn theo câu, đo theo token | 4 tài liệu ngắn và 12 câu hỏi tự viết, nên tìm đúng tài liệu ở mọi cách chia; bài nói lấy cả tài liệu chỉ đúng vì tài liệu ngắn. Không chạy FAISS, không có embedding của mô hình. Quiz và bài tập lập trình cũ giữ nguyên. Chờ CI |
 | gen-03 | RAG đầy đủ: đánh giá truy xuất, xếp hạng lại, giảm bịa | classic, 1518 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ RAG có bước rerank; recall theo k |  | Chưa sửa |  |
 | gen-04 | Code của tool calling và vòng lặp agent | classic, 1411 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ tuần tự gọi công cụ; liên kết bài lộ trình chính |  | Chưa sửa |  |
 | gen-05 | Đánh giá LLM, guardrail và chặn prompt injection | classic, 1530 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ lớp kiểm tra vào và ra; bảng ca kiểm thử |  | Chưa sửa |  |
