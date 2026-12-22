@@ -1056,3 +1056,84 @@ def ml_baseline_fig() -> None:
     ax.tick_params(axis="y", length=0)
     save(fig, G, "ml-baseline", rule=ML01_RULE, test=len(y), churned=int(y.sum()),
          rows=[{"name": n, "right": a, "caught": c} for n, a, c in rows])
+
+
+# ---------------------------------------------------------------- ml-04 gradient descent variants
+
+GD_X = np.array([[1.0], [2.0], [3.0]])
+GD_Y = np.array([3.0, 5.0, 7.0])
+
+
+@figure(G)
+def gd_paths_fig() -> None:
+    """One epoch on the three points of y = 2x + 1: one batch step against three SGD steps, on the MSE contours."""
+    ns = example("ml-fundamentals", "ml-04")
+    loss, grads = ns["mse_loss"], ns["mse_gradients"]
+    out = recorded_stdout("ml-fundamentals", "ml-04")
+    w, b = np.zeros(1), 0.0
+    gw, gb = grads(GD_X, GD_Y, w, b)
+    bgd = [(0.0, 0.0), (float(w[0] - 0.1 * gw[0]), float(b - 0.1 * gb))]
+    assert f"w = {bgd[1][0]:.4f}, b = {bgd[1][1]:.4f}" in out
+    sgd = [(0.0, 0.0)]
+    w, b = np.zeros(1), 0.0
+    for i in range(3):
+        gw, gb = grads(GD_X[i:i + 1], GD_Y[i:i + 1], w, b)
+        w, b = w - 0.1 * gw, b - 0.1 * gb
+        sgd.append((float(w[0]), float(b)))
+        assert f"bước {i + 1} (mẫu {i + 1}): grad_w = {gw[0]:.4f}, grad_b = {gb:.4f} -> w = {w[0]:.4f}, b = {b:.4f}" in out
+    ww, bb = np.meshgrid(np.linspace(-0.4, 3.0, 300), np.linspace(-0.8, 2.6, 300))
+    Z = np.mean((ww[..., None] * GD_X[:, 0] + bb[..., None] - GD_Y) ** 2, axis=-1)
+    fig, ax = new(3.6, 3.4)
+    ax.contour(ww, bb, Z, levels=[0.3, 1, 3, 8, 16, 27.67], colors="#cfc8bb", linewidths=1)
+    ax.plot(*zip(*bgd), color=BLUE, lw=2.2, marker="o", ms=7, label="Batch GD: 1 bước")
+    ax.plot(*zip(*sgd), color=ORANGE, lw=2.2, ls="--", marker="s", ms=6.5, label="SGD: 3 bước")
+    ax.scatter([2], [1], marker="*", s=180, color=INK, zorder=5)
+    ax.annotate("đích (2; 1)", xy=(2, 1), xytext=(2.05, 0.3), fontsize=11.5, color=INK)
+    ax.annotate(f"MSE {vn(loss(GD_X, GD_Y, np.array([bgd[1][0]]), bgd[1][1]), 2)}", xy=bgd[1], xytext=(2.2, 1.5), fontsize=11.5, color=BLUE)
+    ax.annotate(f"MSE {vn(loss(GD_X, GD_Y, np.array([sgd[3][0]]), sgd[3][1]), 2)}", xy=sgd[3], xytext=(0.85, 1.72), fontsize=11.5, color=ORANGE,
+                arrowprops=dict(arrowstyle="-", color=ORANGE, lw=1))
+    ax.annotate("xuất phát\nMSE 27,67", xy=(0, 0), xytext=(0.1, -0.7), fontsize=11.5, color=MUTED)
+    ax.set_xlabel("w")
+    ax.set_ylabel("b")
+    ax.set_xlim(-0.4, 3.0)
+    ax.set_ylim(-0.8, 2.6)
+    ax.set_xticks([0, 1, 2, 3], [vn(t) for t in (0, 1, 2, 3)])
+    ax.set_yticks([-0.5, 0, 0.5, 1, 1.5, 2, 2.5], [vn(t, 1) for t in (-0.5, 0, 0.5, 1, 1.5, 2, 2.5)])
+    ax.legend(loc="upper left", fontsize=11.5, frameon=True, framealpha=0.92, edgecolor="none", borderpad=0.3)
+    save(fig, G, "gd-paths", lr=0.1, bgd=bgd, sgd=sgd, data="(1,3),(2,5),(3,7)")
+
+
+@figure(G)
+def gd_epochs_fig() -> None:
+    """MSE after each pass over the 600 rows for batch, mini-batch and SGD, with the exact least-squares MSE."""
+    ns = example("ml-fundamentals", "ml-04")
+    run = ns["run_gradient_descent"]
+    rng = np.random.default_rng(42)
+    X = rng.normal(0.0, 1.0, size=(600, 3))
+    y = X @ np.array([3.0, -2.0, 1.5]) + 4.0 + rng.normal(0.0, 0.3, size=600)
+    runs = {
+        "Batch GD, 1 bước mỗi lượt": run(X, y, lr=0.1, n_epochs=15, batch_size=None),
+        "Mini-batch 32, 19 bước mỗi lượt": run(X, y, lr=0.05, n_epochs=15, batch_size=32, lr_decay=0.002),
+        "SGD, 600 bước mỗi lượt": run(X, y, lr=0.02, n_epochs=15, batch_size=1, lr_decay=0.002),
+    }
+    out = recorded_stdout("ml-fundamentals", "ml-04")
+    for r in runs.values():
+        assert f"MSE = {r['final_loss']:.6f}" in out
+    ols = ns["compare_with_library"](X, y, n_epochs=15)["mse_ols"]
+    assert f"MSE = {ols:.6f}" in out
+    fig, ax = new(3.7, 3.5)
+    styles = [(BLUE, "-", "o"), (ORANGE, "--", "s"), (MUTED, ":", "^")]
+    for (name, r), (colour, ls, marker) in zip(runs.items(), styles):
+        h = r["loss_history"]
+        ax.plot(np.arange(len(h)), h, color=colour, ls=ls, lw=2, marker=marker, ms=4.5, label=name)
+    ax.axhline(ols, color=INK, lw=1, ls=(0, (1, 2)))
+    ax.text(3.5, ols * 1.2, f"nghiệm chính xác {vn(ols, 3)}", ha="left", va="bottom", fontsize=10.5, color=INK)
+    ax.set_yscale("log")
+    ax.set_yticks([0.1, 1, 10], ["0,1", "1", "10"])
+    ax.minorticks_off()
+    ax.set_xlabel("số lượt đọc hết dữ liệu (epoch)")
+    ax.set_ylabel("MSE (thang log)")
+    ax.set_xticks([0, 5, 10, 15])
+    ax.legend(loc="upper center", bbox_to_anchor=(0.42, -0.24), fontsize=11, frameon=False)
+    save(fig, G, "gd-epochs", final={k: float(v["final_loss"]) for k, v in runs.items()}, ols=float(ols),
+         after_1_epoch={k: float(v["loss_history"][1]) for k, v in runs.items()})
