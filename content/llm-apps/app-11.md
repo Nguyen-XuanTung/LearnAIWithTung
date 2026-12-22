@@ -19,6 +19,8 @@ $$
 
 Với 2.000 câu hỏi mỗi ngày: 27 USD mỗi ngày, khoảng 810 USD mỗi tháng 30 ngày. Giá thật tùy mô hình, xem bảng giá hiện hành.
 
+Token ra đắt gấp 5 lần token vào, nhưng mỗi câu gửi vào nhiều gấp 10 lần số nhận về. Phần token vào là $0{,}009 / 0{,}0135 \approx 67\%$ hóa đơn.
+
 Những thứ làm con số này phình ra mà bản demo không cho thấy:
 
 - **Hội thoại nhiều lượt:** mỗi lượt gửi lại lịch sử, xem [Gọi mô hình qua API](/#/lesson/app-01).
@@ -28,19 +30,23 @@ Những thứ làm con số này phình ra mà bản demo không cho thấy:
 
 ## Các núm để giảm chi phí
 
-| Núm | Ví dụ | Đổi lại |
-|---|---|---|
-| Cache phần đầu prompt | hướng dẫn và tài liệu cố định | phải sắp xếp prompt cẩn thận, xem [Caching](/#/lesson/app-10) |
-| Gửi ít tài liệu hơn | top-k từ 5 xuống 3 | có thể sót thông tin |
-| Giới hạn độ dài câu trả lời | tối đa 5 câu | câu trả lời phức tạp bị cắt ngắn |
-| Mô hình nhỏ cho câu dễ | xem [Model routing](/#/lesson/app-12) | cần phân loại đúng câu nào dễ |
-| Xử lý theo lô cho việc không gấp | phân loại email cũ qua đêm | chờ lâu, OpenAI cho biết trong vòng 24 giờ, giảm 50% giá |
+- **Cache phần đầu prompt**, như hướng dẫn và tài liệu cố định. Đổi lại phải sắp xếp prompt cẩn thận, xem [Caching](/#/lesson/app-10).
+- **Gửi ít tài liệu hơn**, như top-k từ 5 xuống 3. Có thể sót thông tin.
+- **Giới hạn độ dài câu trả lời**, như tối đa 5 câu. Câu trả lời phức tạp bị cắt ngắn.
+- **Mô hình nhỏ cho câu dễ**, xem [Model routing](/#/lesson/app-12). Cần phân loại đúng câu nào dễ.
+- **Xử lý theo lô cho việc không gấp**, như phân loại email cũ qua đêm. Phải chờ: OpenAI cho biết kết quả trong vòng 24 giờ, giảm 50% giá.
+
+Tính thử hai núm gửi ít tài liệu hơn và giới hạn độ dài câu trả lời, với cùng giá và lượng câu hỏi:
+
+![Bốn cột hóa đơn tháng tách token vào và token ra: hiện tại 810, gửi 2.000 token vào 630, trả lời 150 token 675, cả hai 495 USD](/images/fig/app/monthly-bill.png "Hóa đơn tháng với giá giả định 3 USD và 15 USD mỗi triệu token vào và ra, 2.000 câu hỏi mỗi ngày.")
+
+Cắt 1.000 token vào bớt 180 USD, cắt 150 token ra bớt 135 USD. Ở đây cắt phần vào lợi hơn, dù mỗi token ra đắt hơn.
 
 ## Độ trễ
 
 Bài [Inference](/#/lesson/llm-08) đã tách thời gian chờ thành hai phần: chờ token đầu tiên và thời gian viết ra. Ở mức ứng dụng, thêm vài nguồn nữa:
 
-- **Các bước nối tiếp nhau.** Tìm tài liệu 0,3 giây, gọi mô hình viết lại câu hỏi 1 giây, gọi mô hình trả lời 4 giây: tổng 5,3 giây. Bước nào chạy song song được thì cho chạy song song.
+- **Các bước nối tiếp nhau.** Gọi mô hình viết lại câu hỏi 1 giây, tìm tài liệu 0,3 giây, gọi mô hình trả lời 4 giây: tổng 5,3 giây. Bước nào chạy song song được thì cho chạy song song.
 - **Hàng đợi và giới hạn tốc độ** lúc đông người. Cần thử tải trước ngày đăng ký học phần.
 - **Streaming** không làm tổng thời gian ngắn lại, nhưng người dùng thấy chữ sau chưa tới một giây thay vì nhìn màn hình trống.
 
@@ -59,7 +65,12 @@ Bài [Inference](/#/lesson/llm-08) đã tách thời gian chờ thành hai phầ
 > [!solution] Lời giải
 > Xử lý theo lô, nếu nhà cung cấp có. Việc này không cần kết quả ngay, chờ vài giờ không sao, mà giá có thể giảm một nửa và ít lo giới hạn tốc độ hơn.
 
+**3.** Bước viết lại câu hỏi trong mục độ trễ là một lần gọi mô hình nữa, giả sử 500 token vào và 50 token ra. Với giá và lượng câu hỏi trong bài, mỗi tháng tốn thêm bao nhiêu?
+
+> [!solution] Lời giải
+> Mỗi câu: $500 \times 3 / 1.000.000 + 50 \times 15 / 1.000.000 = 0{,}0015 + 0{,}00075 = 0{,}00225$ USD. Mỗi tháng $0{,}00225 \times 2.000 \times 30 = 135$ USD, và mỗi câu chờ thêm khoảng 1 giây. Bước này chỉ đáng giữ nếu nó làm bước tìm trúng hơn rõ rệt.
+
 > [!sources]
-> - OpenAI, [Batch API guide](https://developers.openai.com/api/docs/guides/batch), tài liệu trực tuyến, truy cập 21/12/2026.
-> - Anthropic, [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching), tài liệu trực tuyến, truy cập 21/12/2026.
+> - OpenAI, [Batch API guide](https://developers.openai.com/api/docs/guides/batch), tài liệu trực tuyến, truy cập 23/12/2026.
+> - Anthropic, [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching), tài liệu trực tuyến, truy cập 23/12/2026.
 > - Kwon và cộng sự, [Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180), SOSP 2023.

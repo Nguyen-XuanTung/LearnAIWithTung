@@ -243,3 +243,29 @@ def cache_cost_fig() -> None:
     ax.legend(loc="upper left", frameon=False, fontsize=9)
     save(fig, G, "cache-cost", prefix=prefix, price=price, write=1.25, read=0.1,
          totals={"none": round(float(none[-1]), 4), "hits": round(float(hits[-1]), 4), "expired": round(float(expired[-1]), 4)})
+
+
+@figure(G)
+def monthly_bill_fig() -> None:
+    """app-11's assumed prices (3 USD per million input tokens, 15 per million output), 2.000 questions a day for
+    30 days: the monthly bill split into input and output for the lesson's question (3.000 in, 300 out) and for
+    two levers, fewer document tokens (2.000 in) and shorter answers (150 out)."""
+    days, per_day, p_in, p_out = 30, 2000, 3.0, 15.0
+    cases = [("hiện tại", 3000, 300), ("2.000\ntoken vào", 2000, 300), ("150\ntoken ra", 3000, 150), ("cả hai", 2000, 150)]
+    n = days * per_day
+    inp = np.array([n * t_in * p_in / 1e6 for _, t_in, _ in cases])
+    out = np.array([n * t_out * p_out / 1e6 for _, _, t_out in cases])
+    assert [round(float(x)) for x in inp + out] == [810, 630, 675, 495]
+    fig, ax = new(3.5, 2.6)
+    x = np.arange(len(cases))
+    ax.bar(x, inp, color=BLUE, width=0.6, label="token vào")
+    ax.bar(x, out, bottom=inp, color=ORANGE, width=0.6, label="token ra")
+    for i, total in enumerate(inp + out):
+        ax.text(i, total + 18, f"{total:.0f}", ha="center", fontsize=9, color=INK)
+    ax.set_xticks(x, [c[0] for c in cases], fontsize=8.5)
+    ax.set_ylabel("USD mỗi tháng")
+    ax.set_ylim(0, 1000)
+    ax.set_yticks([0, 250, 500, 750])
+    ax.legend(loc="upper right", frameon=False, fontsize=9)
+    save(fig, G, "monthly-bill", days=days, per_day=per_day, price_in=p_in, price_out=p_out,
+         cases={c[0].replace("\n", " "): {"in": round(float(a), 2), "out": round(float(b), 2)} for c, a, b in zip(cases, inp, out)})
