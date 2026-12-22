@@ -252,7 +252,7 @@ Với mỗi tần số, giảm dần độ tương phản cho tới khi người
 - trên khoảng 80 chu kỳ/độ thì mắt hầu như không còn phân biệt được;
 - vì vậy mắt hoạt động như một **bộ lọc thông thấp**.
 
-Lấy con số 80 chu kỳ/độ của sách và tính như trên: mỗi chu kỳ cần hai điểm ảnh, một sáng một tối, nên ở 50 cm, điểm ảnh nhỏ hơn khoảng 0,055 mm thì mắt không còn tách được hai điểm cạnh nhau. Đây là cách nghĩ cho câu hỏi về độ phân giải và khoảng cách xem trong bài [Ảnh số, lấy mẫu và lượng tử hóa](/#/lesson/xla-01).
+Lấy con số 80 chu kỳ/độ của sách và tính như trên: mỗi chu kỳ cần hai điểm ảnh, một sáng một tối, nên ở 50 cm, điểm ảnh nhỏ hơn khoảng 0,055 mm thì mắt không còn tách được hai điểm cạnh nhau. Đây là cách nghĩ cho câu hỏi về độ phân giải và khoảng cách xem trong bài [Bài tập chương 2](/#/lesson/xla-01).
 
 Bạn có thể tự thử với biểu đồ dưới: tần số tăng dần từ trái sang phải, độ tương phản giảm dần từ dưới lên trên.
 

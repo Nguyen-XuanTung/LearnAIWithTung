@@ -2436,6 +2436,20 @@ def c2_sensor() -> None:
     print("bayer crop rows", r0, r0 + 47, "cols", c0, c0 + 47)
 
 
+@group("c2")
+def c2_exercises() -> None:
+    """Figures for xla-01 (BT 2.1-2.10, tr.56-57), from examples/image-processing/xla-01.py."""
+    ns = example_namespace("xla-01")
+    for bits, img in ns["contours"].items():
+        save(f"c2-bt-contour-{bits}", to_u8(img), bits=bits)
+    yy, xx = np.mgrid[0:200, 0:640]
+    test = np.full((200, 640), 255, dtype=np.uint8)
+    test[(np.abs(yy - 100) <= 3) & (np.abs(xx - 110) <= 22)] = 0          # a cross on the left
+    test[(np.abs(xx - 110) <= 3) & (np.abs(yy - 100) <= 22)] = 0
+    test[(xx - 530) ** 2 + (yy - 100) ** 2 <= 18**2] = 0                  # a dot on the right
+    save("c2-bt-blindspot", test)
+
+
 @group("pa")
 def pa_dct() -> None:
     """Figures for xla-51 (appendix A.2, tr.246-247), from examples/image-processing/xla-51.py."""

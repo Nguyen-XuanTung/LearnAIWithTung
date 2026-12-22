@@ -63,7 +63,7 @@
 16. Tr.73: điều kiện "$(B)_z \cap A = \emptyset$" có lẽ thiếu gạch, nên là ≠ ∅; (3.20) dùng ∈ ở chỗ nên đọc là ⊆.
 17. Tr.238 (A.13): viết lại (A.10) bằng Euler nhưng lại có hệ số 1/M đứng trước, trong khi (A.10) không có và hệ số nằm ở (A.11). Bài xla-50 theo (A.10)-(A.11) và ghi chú điểm này.
 18. Tr.161-162: (5.18) in 0,244 trước Cb ở hàng G; thay số vào (5.16) của sách được 0,344, khớp BT.601. Câu "tổng Cb, Cr, Cg luôn bằng 1" không đúng: tổng có trọng số mới bằng 0.
-19. BT 2.10 tr.57 không cho kích thước hai màn hình nên chưa đủ dữ kiện để ra một con số; bài xla-01 chỉ hướng nghĩ.
+19. BT 2.10 tr.57 không cho kích thước hai màn hình nên chưa đủ dữ kiện để ra một con số. Bài xla-01 giải một bài tương tự với kích thước giả định (TV 55 inch, điện thoại rộng 14 cm) và cho thấy kết quả phụ thuộc hẳn vào giả định đó.
 20. Tr.179-182: công thức 6.13 và 6.17 lấy x theo hàng, còn cửa sổ 6.15 và 6.19 lại lấy hiệu theo cột. Compa 6.24 đánh chỉ số i = 1..8 nhưng tám cửa sổ ở 6.25 có ba cái in trùng, xem mục 4.
 21. Tr.187, bước 5 của Canny: chữ "nằm cạnh" không nói rõ là kề 8 hướng; bài web dùng kề 8 hướng và ghi chú.
 22. Tr.197 (6.39): giới hạn tổng ghi A+1..255 và chia cho P_b ở chỗ nhóm tối là 0..A, chia cho P_o. Tên "đối tượng" và "nền" bị đảo giữa lời và công thức. Đoạn [A, B] gồm cả A trong khi (6.35) không gồm.
