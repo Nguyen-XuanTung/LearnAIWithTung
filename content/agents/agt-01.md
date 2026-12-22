@@ -29,11 +29,9 @@ Anthropic dùng một cách phân biệt dễ áp dụng: trong **workflow**, đ
 
 ## Một thang đo, không phải có hoặc không
 
-| Mức | Ai quyết định bước tiếp | Ví dụ |
-|---|---|---|
-| Một lần gọi mô hình | Không có bước tiếp | Dịch một đoạn văn, tóm tắt một file PDF |
-| Workflow | Code viết sẵn | Email đến: mô hình phân loại, code chuyển cho đúng phòng |
-| Agent | Mô hình | Claude Code sửa test, Codex làm một nhiệm vụ trên kho mã |
+- **Một lần gọi mô hình.** Không có bước tiếp. Ví dụ: dịch một đoạn văn, tóm tắt một file PDF.
+- **Workflow.** Code viết sẵn quyết định bước tiếp. Ví dụ: email đến, mô hình phân loại, code chuyển cho đúng phòng.
+- **Agent.** Mô hình quyết định bước tiếp. Ví dụ: Claude Code sửa test, Codex làm một nhiệm vụ trên kho mã.
 
 Nhiều sản phẩm nằm ở giữa: một workflow có một bước để mô hình tự xoay xở, hoặc một agent bị giới hạn chỉ được gọi vài công cụ. Gọi tên chính xác không quan trọng bằng việc biết chỗ nào trong hệ thống mô hình được tự quyết.
 
@@ -53,7 +51,11 @@ $$
 0{,}95^{10} \approx 0{,}60
 $$
 
-Chỉ khoảng 60%. Thực tế không đơn giản như vậy, vì agent tốt có thể phát hiện và sửa lỗi của chính nó ở bước sau. Nhưng phép tính cho thấy vì sao nhiệm vụ càng dài càng cần phần mềm bao quanh biết kiểm tra, thử lại và dừng đúng lúc. Phần mềm đó là harness, chủ đề của khóa [Agent Harness](/#/lesson/hns-01).
+Chỉ khoảng 60%.
+
+![Hai đường xác suất cả chuỗi đúng giảm theo số bước; ở 10 bước là 0,90 với 99% mỗi bước và 0,60 với 95% mỗi bước](/images/fig/app/chain-success.png "Xác suất cả chuỗi đúng nếu mỗi bước đúng 99% hoặc 95%, độc lập, không kiểm tra lại. Vạch đứng là 10 lượt gọi mô hình của agent làm báo cáo doanh thu trong mô phỏng của khóa Harness.")
+
+Thực tế không đơn giản như vậy, vì agent tốt có thể phát hiện và sửa lỗi của chính nó ở bước sau. Nhưng phép tính cho thấy vì sao nhiệm vụ càng dài càng cần phần mềm bao quanh biết kiểm tra, thử lại và dừng đúng lúc. Phần mềm đó là harness, chủ đề của khóa [Agent Harness](/#/lesson/hns-01).
 
 > [!warn] Cần lưu ý
 > Chữ "agent" đang được dùng rất rộng trong quảng cáo. Một chatbot gắn thêm nút "tìm trên web" chưa chắc là agent. Khi đọc giới thiệu một sản phẩm, hãy hỏi: nó có tự làm nhiều bước không, có hành động thật trên môi trường không, và ai quyết định khi nào dừng?
@@ -78,6 +80,11 @@ Bài [Agent loop](/#/lesson/agt-02) đi vào bên trong vòng lặp, từng bư�
 
 > [!solution] Lời giải
 > $0{,}9^5 \approx 0{,}59$, tức khoảng 59%. Bước kiểm tra không làm từng bước đúng hơn, nhưng biến một phần các lần sai thành lần làm lại thay vì giao kết quả sai cho người dùng. Đổi lại, chạy lâu hơn và tốn hơn.
+
+**3.** Vẫn nhiệm vụ 10 bước, mỗi bước đúng 95%. Harness chia nó thành hai nửa 5 bước; cuối mỗi nửa có một bước kiểm tra phát hiện được mọi lỗi và cho làm lại nửa đó tối đa một lần. Xác suất xong đúng cả nhiệm vụ là bao nhiêu?
+
+> [!solution] Lời giải
+> Một nửa đúng ngay lần đầu: $0{,}95^5 \approx 0{,}774$, sai $0{,}226$. Sai cả hai lần: $0{,}226^2 \approx 0{,}051$, nên mỗi nửa xong đúng với xác suất khoảng $0{,}949$. Cả hai nửa: $0{,}949^2 \approx 0{,}90$, tăng từ 0,60 lên 0,90. Cái giá là có lúc phải làm lại 5 bước, và giả định bước kiểm tra bắt được mọi lỗi là lạc quan.
 
 **3.** Một bạn nói "Hệ thống của mình gọi GPT 4 lần liên tiếp theo thứ tự cố định nên là agent". Bạn đồng ý không?
 
