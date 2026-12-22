@@ -21,14 +21,14 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Computer Vision | 17 | 17 | 0 | 0 |
 | NLP | 12 | 12 | 0 | 0 |
 | GenAI & LLM | 6 | 6 | 0 | 0 |
-| LLM | 15 | 14 | 0 | 1 |
+| LLM | 15 | 15 | 0 | 0 |
 | Ứng dụng LLM | 15 | 1 | 0 | 14 |
 | AI Agent | 11 | 0 | 0 | 11 |
 | Agent Harness | 21 | 1 | 0 | 20 |
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 122 | 52 | 57 |
+| Tổng | 231 | 123 | 52 | 56 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -271,7 +271,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | llm-12 | Ảnh được cắt thành mảnh và đổi thành token | lecture, 635 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: lecture, 535 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | patches (scripts/figlib/llm.py, ảnh vẽ bằng PIL và font DejaVu Sans, không dùng ảnh chụp) | Hình: bảng rõ nét ở trên, cùng bảng nhòe trong lưới ô ở dưới | Đã sửa. Trước: bài có phép tính tay 196 ô nhưng không có hình nào; câu "ảnh bị thu nhỏ trước khi cắt ô, chi tiết nhỏ có thể mất" chỉ là lời. Đã làm: thêm hình cùng một góc bảng điểm tự vẽ (mã sinh viên và điểm bịa) ở 672 × 672 và sau khi thu về 224 × 224 bằng nội suy bậc ba với lưới ô 16 × 16: chữ cao 12 điểm ảnh còn khoảng 4 và khó đọc; tính một ô ứng với 48 × 48 điểm ảnh gốc, con số 7,5 rộng 25 còn khoảng 8; câu tự kiểm tra 3 về 1.764 ô nếu không thu nhỏ | Cách thu nhỏ và kích thước ô khác nhau giữa các mô hình; hình minh họa cơ chế theo ViT, không đo mô hình nào đọc sai |
 | llm-13 | Mô hình bịa vì luôn sinh câu nghe hợp lý | lecture, 740 âm tiết đọc chính (4 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: lecture, 692 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | guess-score (scripts/figlib/llm.py) | Hình: đường xanh luôn trên đường bỏ trống, đường cam cắt nó ở 0,5 | Đã sửa. Trước: bài có phép tính tay điểm kỳ vọng cho hai cách chấm nhưng không có hình nào; tự kiểm tra chưa có câu cho thấy cách chấm làm đổi thứ hạng mô hình. Đã làm: thêm hình điểm kỳ vọng theo xác suất đúng p cho cách A (p) và cách B (2p − 1) so với bỏ trống, đánh dấu đoán bừa p = 0,25 và điểm hòa vốn 0,5; câu tự kiểm tra 3: mô hình trả lời mọi câu thắng theo cách A (0,60 so với 0,56) nhưng thua theo cách B (0,20 so với 0,42) | Mô hình chấm điểm thi trắc nghiệm là phép so sánh; bài dẫn lập luận của Kalai và cộng sự, không đo mô hình nào |
 | llm-14 | Giới hạn: kiến thức có hạn, không chắc chắn, tính toán dễ sai | lecture, 668 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 (trước: lecture, 565 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | sơ đồ stack các lớp phần mềm quanh mô hình | Sơ đồ: mô hình ở giữa, bốn lớp bọc ngoài | Đã sửa. Trước: bài tổng kết chỉ có một bảng ba cột tám hàng, chữ dồn thành cột hẹp trên điện thoại; không có sơ đồ cho thấy các cách bù nằm ở đâu. Đã làm: thêm sơ đồ các lớp quanh mô hình (ngữ cảnh, công cụ, kiểm tra bằng code, người duyệt và quyền), bảng thành danh sách tám giới hạn, mỗi mục nói được bù ở lớp nào; câu tự kiểm tra 3 tính đa số ba lần 0,972 khi độc lập và giải thích vì sao lỗi có hệ thống không giảm | Không có hình đo; bài tổng kết dựa trên các bài trước và hai nguồn Sharma và cộng sự, Kalai và cộng sự |
-| llm-15 | Chatbot, ứng dụng LLM và agent khác nhau ở phần bao quanh | lecture, 589 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 2 | Ba sơ đồ cùng mô hình với các phần bao khác nhau |  | Chưa sửa |  |
+| llm-15 | Chatbot, ứng dụng LLM và agent khác nhau ở phần bao quanh | lecture, 719 âm tiết đọc chính (4 phút), hình 0, mô phỏng 0, sơ đồ 3, tự kiểm tra 3 (trước: lecture, 589 âm tiết, hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 2) | hai sơ đồ sequence; sơ đồ stack ba tầng | Sơ đồ: một mũi tên tới mô hình ở ứng dụng, vòng qua lại nhiều lần ở agent | Đã sửa. Trước: bài có sơ đồ stack ba tầng và bảng bốn cột với ô tiêu đề trống, chật trên điện thoại; ba cách làm chỉ tả bằng lời, không nối với số của mô phỏng harness. Đã làm: thêm hai sơ đồ trình tự trên ví dụ báo cáo doanh thu tháng 11 chung của khóa (ứng dụng LLM gọi mô hình một lần sau khi code cộng ra 79,95 triệu; agent lặp với harness chạy công cụ và tự cộng lại để kiểm tra); số 10 lượt và 28.480 token lấy từ runHarness(FULL_HARNESS) của mô phỏng hns-02; bảng thành danh sách; câu tự kiểm tra 3 về chi phí đầu vào theo giá giả định (0,085 USD, khoảng 19 lần) | Số lượt và token là của mô phỏng với mô hình giả lập theo kịch bản; prompt 1.500 token của ứng dụng ở câu 3 là giả định |
 
 ## Ứng dụng LLM (`llm-apps`)
 
