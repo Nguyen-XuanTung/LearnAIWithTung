@@ -68,6 +68,9 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
 - Path lessons keep metadata in `curriculum.json` (part, objectives, lede, estimatedMinutes, sources).
   Every source id must exist in `docs/research/SOURCE_REGISTRY.md`; add the row first.
 - `verify_examples.py` skips lecture lessons that have no example file. hns-20 has one.
+- Notebooks (`notebooks/<course>/<id>.ipynb`, offered for download and Colab when they exist) of lecture lessons
+  are generated from the verified example: `scripts/build_notebooks.py <id>` (or `--v3-done`), then
+  `verify_notebooks.py --lesson <id>`. Never edit them by hand; rebuild after every change to the example.
 - XLA lesson metadata (title, section, pages, lede, objectives, chapter goals, lab tool per chapter)
   lives in `scripts/xla_curriculum/` (`xla_plan.py`, `xla_meta/<id>.json`). Run `apply_xla.py`, then
   `validate_content.py`, then `apply_xla.py` again (study minutes read the generated reading time).
