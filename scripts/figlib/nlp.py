@@ -600,3 +600,49 @@ def nlp09_pieces_fig() -> None:
         assert x < fw, x
     save(fig, G, "nlp-bpe-pieces", source="examples/nlp/nlp-09.py learn_bpe, encode_text, SPELLINGS",
          rows=[[label, toks] for label, toks in rows], merges=len(merges))
+
+
+# ---------------------------------------------------------------- nlp-10
+
+
+@figure(G)
+def nlp10_masks_fig() -> None:
+    """Attention weights of three real positions under a two-way mask (BERT) and a causal mask (GPT)."""
+    ns = example("nlp", "nlp-10")
+    w_bert, w_gpt, _ = ns["mask_demo"]()
+    assert_recorded("nlp-10", "BERT: " + " ".join(f"{v:.3f}" for v in w_bert[1]),
+                    "GPT:  " + " ".join(f"{v:.3f}" for v in w_gpt[1]))
+    rows = ["1", "2", "3"]
+    cols = ["1", "2", "3", "[PAD]"]
+    fig, axes = new(4.6, 2.35, ncols=2)
+    for ax, w, title in zip(axes, (w_bert, w_gpt), ("BERT: nhìn hai chiều", "GPT: chỉ nhìn về trước")):
+        m = w[:3]
+        ax.imshow(m, cmap="Blues", vmin=0, vmax=1.1)
+        for i in range(3):
+            for j in range(4):
+                v = float(m[i, j])
+                if v == 0.0:
+                    ax.add_patch(plt_rect(j, i))
+                    ax.text(j, i, "che", ha="center", va="center", fontsize=8.6, color=MUTED)
+                else:
+                    ax.text(j, i, f"{v:.2f}".replace(".", ","), ha="center", va="center", fontsize=9.4,
+                            color="white" if v > 0.6 else INK)
+        ax.set_xticks(range(4), cols, fontsize=9)
+        ax.set_yticks(range(3), rows, fontsize=9.4)
+        ax.xaxis.tick_top()
+        ax.tick_params(length=0)
+        ax.set_title(title, fontsize=10.2, pad=22)
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+    axes[0].set_ylabel("vị trí đang đọc", fontsize=9.4)
+    fig.supxlabel("vị trí được nhìn tới", fontsize=9.4, y=0.03)
+    fig.tight_layout(pad=0.3, w_pad=1.0)
+    save(fig, G, "nlp-attn-masks", source="examples/nlp/nlp-10.py mask_demo, build_attention_mask",
+         bert=[[round(float(v), 4) for v in r] for r in w_bert[:3]],
+         gpt=[[round(float(v), 4) for v in r] for r in w_gpt[:3]])
+
+
+def plt_rect(j: int, i: int):
+    from matplotlib.patches import Rectangle
+
+    return Rectangle((j - 0.5, i - 0.5), 1, 1, facecolor="#f1eee8", edgecolor="white", hatch="///", lw=0)

@@ -3,19 +3,13 @@
 from __future__ import annotations
 
 import math
-import os
 from pathlib import Path
 
-os.environ.setdefault("MPLBACKEND", "Agg")
-
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from sklearn.metrics import accuracy_score, f1_score
-from sklearn.model_selection import GroupShuffleSplit
 
 SEED = 42
 DATA_PATH = Path(__file__).resolve().parents[2] / "datasets" / "product_reviews_vi.csv"
@@ -101,9 +95,8 @@ def encode_texts_for_transformer(
     return torch.from_numpy(mat)
 
 
-def main() -> None:
-    set_seed(SEED)
-    print("=== 1. Kiểm chứng mặt nạ BERT (2 chiều) vs GPT (Causal) ===")
+def mask_demo() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Trọng số chú ý của 4 vị trí (vị trí cuối là [PAD]): mặt nạ hai chiều, nhân quả, và không che gì."""
     qkv = torch.tensor(
         [[[2.0, 0.0, 0.0, 0.0], [0.0, 2.0, 0.0, 0.0], [0.0, 2.0, 2.0, 0.0], [5.0, 5.0, 5.0, 5.0]]],
         dtype=torch.float32,
@@ -112,58 +105,104 @@ def main() -> None:
     scores = torch.matmul(qkv, qkv.transpose(-2, -1)) / math.sqrt(4.0)
     w_bert = torch.softmax(scores + build_attention_mask(4, False, pad_mask).squeeze(1), dim=-1)
     w_gpt = torch.softmax(scores + build_attention_mask(4, True, pad_mask).squeeze(1), dim=-1)
-    print("BERT weights[t=1] (nhìn 2 chiều, che [PAD]):", np.round(w_bert[0, 1].numpy(), 4).tolist())
-    print("GPT  weights[t=1] (causal, che tương lai)  :", np.round(w_gpt[0, 1].numpy(), 4).tolist())
+    w_none = torch.softmax(scores, dim=-1)
+    return w_bert[0].numpy(), w_gpt[0].numpy(), w_none[0].numpy()
 
-    print("\n=== 2. Huấn luyện PyTorch TransformerEncoderClassifier trên product_reviews_vi.csv ===")
+
+def reversed_mask_demo() -> tuple[list[bool], list[bool]]:
+    """Đưa mặt nạ kiểu Hugging Face (True ở token thật) vào src_key_padding_mask: hàng nào ra nan?"""
+    set_seed(SEED)
+    model = TransformerSequenceClassifier(vocab_size=10, max_len=8).eval()
+    ids = torch.tensor([[2, 4, 5, 3, 0, 0], [2, 4, 5, 6, 7, 3]])
+    pos = torch.arange(ids.shape[1]).unsqueeze(0).expand_as(ids)
+    x = model.token_emb(ids) + model.pos_emb(pos)
+    with torch.no_grad():
+        right = model.encoder(x, src_key_padding_mask=ids == 0)
+        wrong = model.encoder(x, src_key_padding_mask=ids != 0)
+    return [bool(torch.isnan(r).any()) for r in right], [bool(torch.isnan(r).any()) for r in wrong]
+
+
+# === SNIPPET: leave_one_out | Học từ đầu, chấm bằng leave-one-out trên các câu khác nhau ===
+def tokenize(text: str) -> list[str]:
+    return [t.strip(".,!?") for t in text.lower().split() if t.strip(".,!?")]
+
+
+def load_unique_reviews() -> pd.DataFrame:
+    """Đọc product_reviews_vi.csv và giữ mỗi câu một lần, vì nhiều dòng lặp lại cùng một câu."""
     source = DATA_PATH if DATA_PATH.exists() else GITHUB_RAW_URL
-    df = pd.read_csv(source)
-    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=SEED)
-    tr_idx, te_idx = next(splitter.split(df, df["sentiment"], groups=df["text"]))
-    train_df = df.iloc[tr_idx].reset_index(drop=True)
-    test_df = df.iloc[te_idx].reset_index(drop=True)
+    return pd.read_csv(source).drop_duplicates("text").reset_index(drop=True)
 
+
+def train_from_scratch(texts: list[str], labels: np.ndarray, epochs: int = 35) -> tuple[nn.Module, dict, list[float]]:
+    """Từ điển học trên câu học, Transformer khởi tạo ngẫu nhiên, học cả lô trong 35 lượt."""
     word2id = {"[PAD]": 0, "[UNK]": 1, "[CLS]": 2, "[SEP]": 3}
-    for text in train_df["text"]:
-        for tok in [t.strip(".,!?") for t in text.lower().split() if t.strip(".,!?")]:
-            if tok not in word2id:
-                word2id[tok] = len(word2id)
-
-    X_tr = encode_texts_for_transformer(train_df["text"].tolist(), word2id, max_len=20)
-    X_te = encode_texts_for_transformer(test_df["text"].tolist(), word2id, max_len=20)
-    y_tr = torch.tensor(train_df["sentiment"].to_numpy(), dtype=torch.long)
-    y_te_np = test_df["sentiment"].to_numpy()
-
-    model = TransformerSequenceClassifier(vocab_size=len(word2id), num_classes=2, d_model=32, nhead=4, num_layers=2, max_len=20)
+    for text in texts:
+        for tok in tokenize(text):
+            word2id.setdefault(tok, len(word2id))
+    x = encode_texts_for_transformer(texts, word2id, max_len=20)
+    y = torch.tensor(labels, dtype=torch.long)
+    set_seed(SEED)
+    model = TransformerSequenceClassifier(vocab_size=len(word2id), num_classes=2, d_model=32, nhead=4,
+                                          num_layers=2, max_len=20)
     optimizer = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=1e-2)
     losses: list[float] = []
-    for _ in range(35):
+    for _ in range(epochs):
         model.train()
         optimizer.zero_grad()
-        logits = model(X_tr)
-        loss = F.cross_entropy(logits, y_tr)
+        loss = F.cross_entropy(model(x), y)
         loss.backward()
         nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
         losses.append(float(loss.item()))
-
     model.eval()
-    with torch.no_grad():
-        te_logits = model(X_te)
-        te_probs = F.softmax(te_logits, dim=-1).numpy()
-        te_preds = te_logits.argmax(dim=-1).numpy()
+    return model, word2id, losses
 
-    print(f"Vocab (fit train only): {len(word2id)} | Loss: {losses[0]:.4f} -> {losses[-1]:.4f}")
-    print(f"Test Accuracy = {accuracy_score(y_te_np, te_preds):.4f} | Test Macro-F1 = {f1_score(y_te_np, te_preds, average='macro'):.4f}")
-    print(f"Sample logits[0]={np.round(te_logits[0].numpy(), 4).tolist()} -> probs={np.round(te_probs[0], 4).tolist()} (gold={y_te_np[0]})")
 
-    fig, ax = plt.subplots(figsize=(5.5, 3.2))
-    ax.plot(losses, color="#2563eb")
-    ax.set_xlabel("Epoch")
-    ax.set_ylabel("Cross-Entropy Loss")
-    ax.set_title("Huấn luyện PyTorch TransformerEncoderClassifier")
-    plt.tight_layout()
-    plt.close(fig)
+def leave_one_out(df: pd.DataFrame) -> dict[str, object]:
+    """Mỗi lần bỏ ra một câu, học trên các câu còn lại, đoán câu bỏ ra."""
+    hits, train_all_right = [], 0
+    first_losses: list[float] = []
+    n_params = 0
+    for i in range(len(df)):
+        train = df.drop(index=i)
+        model, word2id, losses = train_from_scratch(train["text"].tolist(), train["sentiment"].to_numpy())
+        if i == 0:
+            first_losses = losses
+            n_params = sum(p.numel() for p in model.parameters())
+        with torch.no_grad():
+            x_tr = encode_texts_for_transformer(train["text"].tolist(), word2id, max_len=20)
+            train_pred = model(x_tr).argmax(dim=-1).numpy()
+            x_te = encode_texts_for_transformer([df.loc[i, "text"]], word2id, max_len=20)
+            pred = int(model(x_te).argmax(dim=-1).item())
+        train_all_right += int((train_pred == train["sentiment"].to_numpy()).all())
+        hits.append(pred == int(df.loc[i, "sentiment"]))
+    return {"hits": hits, "train_all_right": train_all_right, "losses": first_losses, "n_params": n_params}
+
+
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
+def main() -> None:
+    set_seed(SEED)
+    w_bert, w_gpt, w_none = mask_demo()
+    print("=== 1. Trọng số chú ý của vị trí 2 ===")
+    print("BERT: " + " ".join(f"{v:.3f}" for v in w_bert[1]))
+    print("GPT:  " + " ".join(f"{v:.3f}" for v in w_gpt[1]))
+    print("Quên che [PAD]: " + " ".join(f"{v:.3f}" for v in w_none[1]))
+    ok, bad = reversed_mask_demo()
+    print("Mặt nạ đúng, ra nan:  " + " ".join(str(v) for v in ok))
+    print("Mặt nạ ngược, ra nan: " + " ".join(str(v) for v in bad))
+
+    df = load_unique_reviews()
+    n_pos = int(df["sentiment"].sum())
+    print(f"\n=== 2. {len(df)} câu khác nhau: {n_pos} khen, {len(df) - n_pos} chê ===")
+
+    r = leave_one_out(df)
+    n = len(df)
+    print("\n=== 3. Leave-one-out, Transformer học từ đầu ===")
+    print(f"Tham số: {r['n_params']:,}".replace(",", ".") + f", câu học mỗi lần: {n - 1}")
+    print(f"Loss lần học đầu: {r['losses'][0]:.2f} -> {r['losses'][-1]:.2f}")
+    print(f"Đúng hết câu học: {r['train_all_right']}/{n} lần")
+    print(f"Luôn đoán khen:   {max(n_pos, n - n_pos)}/{n}")
+    print(f"Transformer:      {sum(r['hits'])}/{n}")
 
 
 if __name__ == "__main__":

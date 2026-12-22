@@ -1,151 +1,149 @@
 ---
 id: nlp-10
-slug: transformer-language-models
-course: nlp
-order: 7
 title: BERT và Transformer cho NLP ứng dụng
-englishTitle: Applied BERT & Transformer NLP
-difficulty: advanced
-estimatedMinutes: 14
-prerequisites:
-  - dl-19
-  - nlp-09
-tags:
-  - bert
-  - gpt
-  - transformers
-  - huggingface
-sources:
-  - slp3
-  - hf-nlp
-  - transformers-docs
-libraries:
-  - torch
-  - transformers-api
-playground: null
-objectives:
-  - Phân biệt rõ kiến trúc và mặt nạ Attention hai chiều của Encoder (BERT/PhoBERT) vs mặt nạ nhân quả một chiều của Decoder (GPT/LLM).
-  - Hiểu cách xây dựng bộ phân loại văn bản trên đầu ra TransformerEncoder (Masked Mean Pooling, Padding Mask) bằng PyTorch.
-  - Nhận ra giới hạn thực tế khi train Transformer từ đầu trên dữ liệu nhỏ (product_reviews_vi.csv) và nắm quy trình dùng pretrained PhoBERT / AutoModelForSequenceClassification trên Colab.
-isSupplementary: false
+format: lecture
 ---
 
-<!-- tier:quick -->
+## Cùng một khối Transformer, hai cách nhìn câu
 
-## Bài toán thực tế
+BERT và GPT đều xếp chồng các lớp Transformer. Chỗ khác nhau quan trọng nhất là mặt nạ chú ý (attention mask): mỗi vị trí được phép nhìn tới những vị trí nào.
 
-Ở bài `nlp-03`, mô hình tuyến tính `TF-IDF + LinearSVC` xử lý rất nhanh nhưng vẫn bị đánh lừa bởi câu có vế tương phản (*"Giao hàng nhanh nhưng sản phẩm bên trong bị lỗi nặng"*). Để giải mã đúng quan hệ phụ thuộc hai chiều giữa các từ cách xa nhau trong câu, ta cần kiến trúc **Transformer**.
-
-Tuy nhiên, khi đưa Transformer vào bài toán phân loại đánh giá trên `datasets/product_reviews_vi.csv`, nhiều kỹ sư mới thường mắc hai sai lầm đắt giá:
-1. Nhầm lẫn cách dùng mặt nạ Attention (quên che `[PAD]` hoặc dùng nhầm mặt nạ causal một chiều cho bài toán phân loại cần đọc hai chiều).
-2. Khởi tạo một mô hình Transformer từ đầu (**from scratch**) trên vài trăm dòng dữ liệu rồi kỳ vọng nó đánh bại TF-IDF: thực tế một kiến trúc nhiều tham số không có tiền huấn luyện sẽ nhanh chóng học vẹt tập Train (`loss -> 0.001`) và dự đoán tệ trên tập Test mới!
-
-## Lý thuyết đủ dùng
-
-![So sánh mặt nạ hai chiều BERT Encoder vs mặt nạ nhân quả GPT Decoder và Classifier](/diagrams/nlp-10.svg)
-
-**Quan sát hình:** Hình minh họa ma trận mặt nạ Attention $M \in \mathbb{R}^{T \times T}$ cộng vào trước bước Softmax. Bên trái (**BERT / Encoder**), mọi token hợp lệ nhìn thấy nhau theo cả hai hướng quá khứ lẫn tương lai và chỉ gán $-\infty$ tại các cột `[PAD]`. Bên phải (**GPT / Causal Decoder**), nửa tam giác trên bị che bằng $-\infty$ để bước $t$ chỉ đọc thông tin từ $0 \dots t$ khi sinh văn bản.
-
-Điểm mấu chốt để lập trình Transformer đúng trong PyTorch:
-1. **Quy ước Padding Mask của PyTorch `nn.TransformerEncoder`**:
-   - Với hàm cộng điểm thủ công $\text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}} + M\right)$, vị trí bị che mang giá trị `-inf` (hoặc `-1e9`).
-   - Nhưng trong `nn.TransformerEncoder.forward(..., src_key_padding_mask=...)`, giá trị boolean `True` nghĩa là **vị trí đó bị che (`[PAD]`)**, còn `False` nghĩa là token thật được phép chú ý! Nhầm dấu boolean sẽ làm toàn bộ token thật bị che đi!
-2. **Tại sao Pretraining (PhoBERT / XLM-RoBERTa) là bắt buộc khi dữ liệu nhỏ**:
-   - Transformer không có sẵn thiên kiến quy nạp cục bộ như CNN hay đếm từ như TF-IDF; nó cần hàng trăm triệu đến hàng tỷ token tiền huấn luyện (Masked Language Modeling ở BERT) để học sẵn ngữ pháp, đồng nghĩa và ngữ nghĩa từ phủ định *"nhưng"*.
-   - Nếu chỉ train từ đầu trên 21 câu mẫu duy nhất của `product_reviews_vi.csv`, mạng dễ rơi vào overfitting cục bộ và lệch lớp. Trong thực tế luôn tải checkpoint tiền huấn luyện bằng `AutoModelForSequenceClassification` rồi tinh chỉnh (fine-tune) nhẹ vài epoch.
-
-**Khi nào nên dùng và không nên dùng:**
-
-| Mô hình | Nên dùng khi | Không nên dùng khi |
-| --- | --- | --- |
-| Transformer Pretrained Encoder (`PhoBERT`, `XLM-R`) | Phân loại cảm xúc có phủ định/tương phản, NER, gán nhãn ngữ cảnh sâu trên tập có vài trăm đến vài vạn mẫu gán nhãn | Tập quá nhỏ dưới 100 câu đa dạng và yêu cầu chạy CPU dưới 10 ms; khi đó ưu tiên `TF-IDF + LinearSVC` hoặc Bi-Encoder nhẹ |
-| Transformer train từ đầu (Random Init) | Chỉ dùng để học hiểu cơ chế toán học hoặc có bộ dữ liệu khổng lồ hàng triệu mẫu chuyên biệt | Mọi bài toán ứng dụng công nghiệp cỡ nhỏ và vừa |
-
-## Thư viện sử dụng
-
-| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |
-| --- | --- | --- | --- | --- | --- |
-| `torch` (`nn.TransformerEncoder`) | Cài đặt khối Self-Attention hai chiều, Causal Mask và Classifier | `nn.TransformerEncoderLayer(batch_first=True)`, `src_key_padding_mask` | Input: tensor `input_ids` `(B, T)`; Output: logits `(B, C)` | Đảo ngược True/False ở `src_key_padding_mask` hoặc quên `batch_first=True` gây sai chiều tensor | Tự viết Multi-Head Attention cho kiểm soát từng đầu attention |
-| HuggingFace `transformers` (`transformers-api` trên Colab) | Tải mô hình tiền huấn luyện PhoBERT / XLM-R kèm tokenizer tương thích | `AutoTokenizer.from_pretrained(...)`, `AutoModelForSequenceClassification.from_pretrained(...)` | Input: văn bản thô; Output: logits, loss, `hidden_states` | Fine-tune quên đưa `attention_mask` vào mô hình hoặc dùng PhoBERT mà quên tách từ ghép tiếng Việt | API `Trainer` của `transformers`, `vLLM` |
-| `scikit-learn` | Chia tập `GroupShuffleSplit` chống leakage và đo Macro-F1 | `GroupShuffleSplit`, `accuracy_score`, `f1_score` | Input: `y_true`, `y_pred`; Output: Accuracy & Macro-F1 | Đánh giá chỉ Accuracy mà bỏ qua Macro-F1 khiến không phát hiện mô hình đoán thiên về lớp đa số | `evaluate` (HuggingFace) |
-
-## Workflow thực tế
-
-1. **Kiểm chứng mặt nạ trước khi chạy mô hình**: xác nhận trọng số chú ý vào `[PAD]` bằng `0.0` (ở cả Encoder lẫn Decoder) và trọng số tương lai bằng `0.0` (chỉ ở Causal Decoder).
-2. **Làm sạch và tách tập không rò rỉ**: áp dụng `GroupShuffleSplit` trên `product_reviews_vi.csv` để đánh giá trung thực khả năng tổng quát hóa lên câu mới.
-3. **Chẩn đoán bằng Baseline cổ điển trước, Transformer sau**: so sánh `Transformer` train từ đầu với `TF-IDF + LinearSVC` ở bài `nlp-03` để kiểm chứng vai trò quyết định của tiền huấn luyện.
-4. **Chuyển sang `AutoModelForSequenceClassification` trên Colab/GPU**: dùng `vinai/phobert-base-v2` (có nối từ `_`) hoặc `xlm-roberta-base` với `lr = 2e-5` đến `5e-5`, fine-tune 3-5 epoch có Early Stopping theo Validation Macro-F1.
-
-## Tổng kết nhanh
-
-- Encoder (BERT/PhoBERT) dùng mặt nạ **hai chiều** (chỉ che `[PAD]`), phù hợp phân loại và trích xuất thực thể; Decoder (GPT) dùng mặt nạ **nhân quả (causal)** che tương lai để sinh tuần tự từng token.
-- Trong PyTorch `nn.TransformerEncoder`, vị trí `[PAD]` phải truyền giá trị `True` trong `src_key_padding_mask`, đồng thời cần Masked Mean Pooling trước đầu phân loại để bỏ ảnh hưởng của đệm.
-- Thực nghiệm chạy offline trên `product_reviews_vi.csv` chứng minh một `TransformerSequenceClassifier` train từ đầu giảm train loss về `0.0010` nhưng Group Test `Macro-F1` chỉ đạt `0.4091` (thua `0.7636` của `TF-IDF + LinearSVC`) - bài học thực tế chứng minh vì sao ngoài đời luôn phải fine-tune **Pretrained Transformer** (`PhoBERT` / `XLM-R`).
-
-<!-- tier:practice -->
-
-## Giải thích code mẫu theo khối
-
-File `nlp-10.py` minh họa hai phần cốt lõi chạy hoàn toàn trên CPU mà không cần tải checkpoint nặng trăm MB:
-
-- **Khối `attention_masks`**: hàm `build_attention_mask(seq_len, is_causal, pad_mask)` dựng chính xác mặt nạ 4D kết hợp cả điều kiện nhân quả (`torch.triu(..., diagonal=1)`) và điều kiện che `[PAD]`. Khi chạy thực nghiệm tại bước $t = 1$ trên chuỗi 4 token với token thứ 4 là `[PAD]`, ta nhìn thấy rõ sự khác biệt trọng số Attention giữa BERT và GPT.
-- **Khối `transformer_classifier`**: định nghĩa lớp `TransformerSequenceClassifier` đầy đủ (`token_emb`, `pos_emb`, `nn.TransformerEncoder` 2 tầng 4 head `batch_first=True`, `LayerNorm`, `Masked Mean Pooling`, `Linear`), nạp `datasets/product_reviews_vi.csv` (kèm fallback URL GitHub), chia bằng `GroupShuffleSplit` chống leakage và huấn luyện 35 epoch với `AdamW` + gradient clipping `1.0`.
-
-## Đọc kết quả thực tế
-
-Khi chạy `examples/nlp/nlp-10.py`, kết quả xác thực cho thấy:
-
-```text
-=== 1. Kiểm chứng mặt nạ BERT (2 chiều) vs GPT (Causal) ===
-BERT weights[t=1] (nhìn 2 chiều, che [PAD]): [0.06340000033378601, 0.4683000147342682, 0.4683000147342682, 0.0]
-GPT  weights[t=1] (causal, che tương lai)  : [0.11919999867677689, 0.8808000087738037, 0.0, 0.0]
+```figure
+/images/fig/nlp/nlp-attn-masks.png | Trọng số chú ý của ba vị trí thật và một vị trí [PAD] với mặt nạ hai chiều và mặt nạ nhân quả
+caption: Mỗi hàng là một vị trí đang đọc, cộng lại bằng 1. Bên trái, vị trí 2 nhìn cả vị trí 1 trước nó lẫn vị trí 3 sau nó. Bên phải, vị trí 1 chỉ nhìn chính nó. Cột [PAD] bị che ở cả hai. Tính bằng hàm build_attention_mask và softmax của ví dụ.
 ```
 
-- Ở vị trí `t=1`: **BERT** chú ý tới cả quá khứ (`0.0634`), hiện tại (`0.4683`) lẫn tương lai `t=2` (`0.4683`), đồng thời gán đúng `0.0` cho `[PAD]` ở `t=3`. Ngược lại, **GPT** gán `0.0` cho cả tương lai `t=2` lẫn `[PAD]` ở `t=3`.
+BERT là bộ mã hóa (encoder): đọc cả câu rồi mới hiểu, nên hợp với phân loại câu và nhận dạng thực thể. GPT là bộ giải mã (decoder) sinh từng từ, nên không được nhìn trước những từ chưa sinh.
 
-Trên tập `product_reviews_vi.csv` khi huấn luyện `TransformerSequenceClassifier` từ đầu (`vocab_size = 164` fit trên Train):
-- `Loss: 0.7360 -> 0.0010` (mô hình học khớp gần như tuyệt đối 21 câu mẫu trong Train).
-- `Test Accuracy = 0.6923 | Test Macro-F1 = 0.4091`.
-- `Sample logits[0]=[-2.0364, 2.8772] -> probs=[0.0073, 0.9927] (gold=0)`: mô hình tự tin tới 99.27% vào nhãn sai trên câu chưa thấy ở tập Test!
-- Ý nghĩa thực tế: đây là minh chứng rõ ràng nhất cho thấy **không bao giờ nên train Transformer từ đầu trên tập dữ liệu nhỏ**; trên Google Colab/Sản xuất, ta phải tải trọng số đã tiền huấn luyện qua `AutoModelForSequenceClassification.from_pretrained("vinai/phobert-base-v2")` hoặc `"xlm-roberta-base"`.
+## Mặt nạ cộng vào điểm trước softmax
 
-## AI Coding Practice
+Điểm giữa vị trí $i$ và $j$ là $s_{ij} = q_i \cdot k_j / \sqrt{d}$. Mặt nạ $M$ cộng 0 vào ô được nhìn và $-\infty$ vào ô bị che, nên sau softmax ô bị che nhận đúng 0.
 
-Dùng prompt sau để AI viết cấu trúc fine-tune Transformer chuẩn trên PyTorch hoặc HuggingFace:
+Tính tay hàng 2 của hình. Ví dụ lấy $q = k = v$ là bốn vector dài $d = 4$, và điểm của vị trí 2 với bốn vị trí là 0, 2, 2, 5 (ô cuối là [PAD]).
 
-```text
-Viết hai phần code: (1) lớp PyTorch TransformerSequenceClassifier có nn.TransformerEncoder(batch_first=True), truyền đúng src_key_padding_mask=(input_ids == pad_id) và thực hiện Masked Mean Pooling trước lớp Linear phân loại; (2) đoạn snippet chuẩn HuggingFace sử dụng AutoTokenizer và AutoModelForSequenceClassification cho mô hình tiếng Việt (vinai/phobert-base-v2) với DataCollatorWithPadding và chú thích rõ yêu cầu tách từ nối dấu gạch dưới cho PhoBERT.
+- BERT che [PAD]: tổng $e^0 + e^2 + e^2 = 1 + 7{,}389 + 7{,}389 = 15{,}778$, nên trọng số là $1/15{,}778 = 0{,}063$ và $7{,}389/15{,}778 = 0{,}468$ hai lần.
+- GPT che thêm vị trí 3: tổng $1 + 7{,}389 = 8{,}389$, trọng số $0{,}119$ và $0{,}881$.
+- Quên che [PAD]: $e^5 = 148{,}4$ áp đảo, [PAD] nhận $148{,}4/164{,}2 = 0{,}904$.
+
+```output
+BERT: 0.063 0.468 0.468 0.000
+GPT:  0.119 0.881 0.000 0.000
+Quên che [PAD]: 0.006 0.045 0.045 0.904
 ```
 
-**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**
-- [ ] `src_key_padding_mask` truyền vào `nn.TransformerEncoder` có đúng chuẩn PyTorch (`True` tại vị trí `[PAD]`) không?
-- [ ] Lớp phân loại đầu ra có dùng Masked Mean Pooling (hoặc `[CLS]` sau Encoder) thay vì tính trung bình cộng gộp cả vector `[PAD]` không?
-- [ ] Khi dùng snippet `vinai/phobert-base-v2` trong HuggingFace, đã có nhắc bước tách từ nối `_` (như `pyvi`/`underthesea`) cho khớp dữ liệu tiền huấn luyện của PhoBERT chưa?
-- [ ] Có tách tập bằng `GroupShuffleSplit` và báo cáo `Macro-F1` thay vì chỉ `Accuracy` không?
+$$
+\alpha_{ij} = \frac{\exp(s_{ij} + M_{ij})}{\sum_k \exp(s_{ik} + M_{ik})}
+$$
 
-<!-- tier:deep -->
+Với BERT, $M_{ij} = -\infty$ khi vị trí $j$ là [PAD]. Với GPT, thêm $M_{ij} = -\infty$ khi $j > i$.
 
-## Kiến thức chuyên sâu (Tùy chọn)
+## PyTorch và Hugging Face đánh dấu ngược nhau
 
-### Giải phẫu quy trình Fine-tuning `AutoModelForSequenceClassification` trên Colab
+Trong `nn.TransformerEncoder`, tham số `src_key_padding_mask` dùng `True` cho vị trí bị che. Còn `attention_mask` mà tokenizer của Hugging Face trả về dùng 1 cho token thật và 0 cho [PAD].
 
-Trong môi trường Colab có GPU và thư viện `transformers`, bạn chỉ cần thay toàn bộ phần khởi tạo ngẫu nhiên bằng checkpoint đã học sẵn ngữ nghĩa tiếng Việt từ hàng chục GB văn bản:
+Đưa thẳng mặt nạ kiểu Hugging Face vào PyTorch thì mọi token thật bị che. Câu có [PAD] chỉ còn nhìn [PAD]; câu không có [PAD] bị che hết cả hàng, softmax ra `nan`:
 
-```python
-# Chạy trên Google Colab GPU (không chạy offline trong môi trường không cài transformers)
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
-
-model_name = "xlm-roberta-base"  # hoặc "vinai/phobert-base-v2" (nếu đã word-segment '_')
-# tokenizer = AutoTokenizer.from_pretrained(model_name)
-# model = AutoModelForSequenceClassification.from_pretrained(model_name, num_labels=2)
-# batch = tokenizer(texts, padding=True, truncation=True, max_length=128, return_tensors="pt")
-# outputs = model(**batch, labels=labels)
+```output
+Mặt nạ đúng, ra nan:  False False
+Mặt nạ ngược, ra nan: False True
 ```
 
-Lưu ý ba mẹo tối ưu khi fine-tune PhoBERT/XLM-R: dùng learning rate nhỏ (`2e-5` đến `3e-5`), khởi động ấm (`warmup_ratio=0.1`) để tránh phá vỡ trọng số tiền huấn luyện ở các bước đầu, và kiểm soát `max_length` theo phân vị p95 độ dài token của tập huấn luyện.
+Bộ phân loại của ví dụ lấy trung bình vector của các token thật (masked mean pooling) rồi đưa qua một lớp tuyến tính. BERT gốc dùng vector cuối của token `[CLS]` làm đại diện cho cả câu.
 
-## Tài liệu chính thức và tham khảo
+## Học từ đầu trên 27 câu
 
-- `slp3`: Daniel Jurafsky & James H. Martin, *Speech and Language Processing* (3rd ed.), Chapter 10 & 11: Transformers, Pretrained Language Models (BERT, Masked LM, Causal LM).
-- `hf-nlp`: Hugging Face NLP Course, Chapter 3: Fine-tuning a Pretrained Model (`AutoTokenizer`, `AutoModelForSequenceClassification`, `Trainer`).
-- `transformers-docs`: Tài liệu chính thức Hugging Face Transformers (`AutoModelForSequenceClassification`, attention masks và model cards tiếng Việt).
+Tệp `product_reviews_vi.csv` có 300 dòng nhưng chỉ 28 câu khác nhau. Như trong bài [Text Classification và Sentiment Analysis: Truyền thống vs Hiện đại](/#/lesson/nlp-03), ta chấm bằng leave-one-out: học trên 27 câu, đoán câu còn lại, lặp 28 lần.
+
+```output
+Tham số: 23.490, câu học mỗi lần: 27
+Đúng hết câu học: 28/28 lần
+Luôn đoán khen:   16/28
+Transformer:      18/28
+```
+
+Cả 28 lần, mô hình đúng hết câu học. Với câu bỏ ra, nó chỉ hơn mốc luôn đoán khen 2 câu. 23.490 tham số học từ 27 câu thì thuộc lòng được, nhưng ngoài 27 câu đó nó không biết gì về tiếng Việt.
+
+## Mô hình học sẵn mang theo kiến thức
+
+BERT được học trước (pre-training) trên hai kho văn bản: BooksCorpus với 800 triệu từ và Wikipedia tiếng Anh với 2,5 tỷ từ. Nhiệm vụ lúc học trước: che ngẫu nhiên 15% số token rồi đoán lại (masked language model), không cần nhãn nào.
+
+Sau đó tinh chỉnh (fine-tuning): thêm một lớp phân loại trên vector `[CLS]` rồi học tiếp cả mô hình với tốc độ học nhỏ. Bài báo BERT nêu các mức chạy tốt là tốc độ học `5e-5`, `3e-5` hoặc `2e-5`, từ 2 đến 4 epoch.
+
+Với tiếng Việt, PhoBERT học trước trên văn bản đã tách từ ghép (như "sinh_viên"), nên câu đưa vào cũng cần tách từ như vậy; xem bài [Tiền xử lý văn bản và tiếng Việt thực chiến](/#/lesson/nlp-01). Bài này không chạy PhoBERT, vì cần tải mô hình về máy, nên không có con số nào để so với 18/28.
+
+## Khi nào dùng
+
+- Bộ mã hóa hai chiều (BERT, PhoBERT): phân loại, nhận dạng thực thể, so độ giống của hai câu.
+- Bộ giải mã nhân quả (GPT): sinh văn bản từng token.
+- Ít câu gán nhãn: tinh chỉnh mô hình học sẵn, đừng học Transformer từ đầu. Luôn đặt cạnh một mốc đơn giản như luôn đoán lớp đông.
+
+## Tự kiểm tra
+
+**1.** Hàng 1 của hình có điểm 2, 0, 0 với ba vị trí thật. Tính trọng số theo mặt nạ BERT.
+
+> [!solution] Lời giải
+> Tổng $e^2 + 1 + 1 = 9{,}389$. Vị trí 1 nhận $7{,}389/9{,}389 = 0{,}787$, hai vị trí kia mỗi vị trí $1/9{,}389 = 0{,}107$, [PAD] nhận 0. Hình làm tròn thành 0,79 và 0,11.
+
+**2.** Vì sao câu có [PAD] không ra `nan` khi mặt nạ bị ngược, dù kết quả vẫn sai?
+
+> [!solution] Lời giải
+> Mặt nạ ngược che các token thật nhưng để lộ [PAD]. Câu có [PAD] vẫn còn ít nhất một ô được nhìn, nên softmax có số để chia. Kết quả là số bình thường nhưng chỉ tổng hợp từ [PAD], nên không mang nghĩa gì. Lỗi kiểu này không làm chương trình dừng, chỉ làm mô hình học kém.
+
+**3.** 18/28 so với 16/28 có đủ để nói Transformer học được quy luật khen chê không?
+
+> [!solution] Lời giải
+> Chưa. Hiệu chỉ 2 câu, mỗi câu là 1/28, tức khoảng 3,6 điểm phần trăm. Với 28 câu, chênh 2 câu có thể do may rủi. Muốn kết luận cần thêm câu khác nhau, hoặc so với mô hình khác trên cùng cách chia, như bảng leave-one-out ở bài phân loại văn bản.
+
+## Thực hành với code
+
+Ví dụ: `examples/nlp/nlp-10.py`. Dựng mặt nạ hai chiều và nhân quả:
+
+```snippet
+attention_masks
+```
+
+Bộ phân loại với `nn.TransformerEncoder`, che [PAD] và lấy trung bình các token thật:
+
+```snippet
+transformer_classifier
+```
+
+Học từ đầu và chấm bằng leave-one-out:
+
+```snippet
+leave_one_out
+```
+
+```snippet
+main_run
+```
+
+> [!deep] Đào sâu: tinh chỉnh PhoBERT bằng Hugging Face
+> Đoạn dưới là phác thảo, chưa chạy trong bài: nó tải mô hình `vinai/phobert-base-v2` về máy. Lớp phân loại thêm vào được khởi tạo ngẫu nhiên, nên thư viện sẽ cảnh báo một số trọng số mới được tạo.
+>
+> ```python
+> from transformers import AutoTokenizer, AutoModelForSequenceClassification
+> import torch
+>
+> name = "vinai/phobert-base-v2"
+> tok = AutoTokenizer.from_pretrained(name)
+> model = AutoModelForSequenceClassification.from_pretrained(name, num_labels=2)
+>
+> texts = ["giao_hàng nhanh , đóng_gói cẩn_thận"]  # đã tách từ ghép
+> batch = tok(texts, padding=True, truncation=True, return_tensors="pt")
+> out = model(**batch, labels=torch.tensor([1]))
+> out.loss.backward()
+> ```
+>
+> `batch` đã có `attention_mask` theo quy ước của Hugging Face, nên không cần tự dựng mặt nạ. Bài báo BERT cũng ghi rằng tinh chỉnh BERT-large đôi khi không ổn định trên tập nhỏ; nhóm tác giả chạy lại nhiều lần, mỗi lần xáo dữ liệu và khởi tạo lớp phân loại khác, rồi chọn mô hình tốt nhất trên tập phát triển.
+
+> [!deep] Đào sâu: vì sao BERT không thay mọi token bị chọn bằng [MASK]
+> Token `[MASK]` chỉ xuất hiện lúc học trước, không bao giờ có lúc tinh chỉnh. Để bớt lệch giữa hai giai đoạn, trong 15% token được chọn, BERT thay 80% bằng `[MASK]`, 10% bằng một token ngẫu nhiên và giữ nguyên 10%. Mô hình không biết token nào sẽ bị hỏi hay đã bị thay, nên phải giữ biểu diễn theo ngữ cảnh cho mọi token.
+
+> [!sources]
+> - Jacob Devlin, Ming-Wei Chang, Kenton Lee, Kristina Toutanova, BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding, NAACL 2019.
+> - Dat Quoc Nguyen, Anh Tuan Nguyen, PhoBERT: Pre-trained language models for Vietnamese, Findings of EMNLP 2020.
+> - Ashish Vaswani và cộng sự, Attention Is All You Need, NeurIPS 2017.
+> - Hugging Face NLP Course, chương 3: tinh chỉnh mô hình học sẵn.
+> - PyTorch Documentation: `nn.TransformerEncoder`, `src_key_padding_mask`.
+> - Hugging Face Transformers Documentation: `AutoModelForSequenceClassification`, `attention_mask`.
