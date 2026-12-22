@@ -1471,3 +1471,77 @@ def cv_leak_fig() -> None:
     ax.set_ylabel("độ chính xác (%)")
     ax.legend(loc="upper left", fontsize=10, frameon=False, ncol=2)
     save(fig, G, "cv-leak", **{k: {"leaky": float(rows[k]["leaky"]), "clean": float(rows[k]["clean"])} for k, _ in picks})
+
+
+# ---------------------------------------------------------------- ev-03 learning curves and error analysis
+
+def _ev03_split():
+    ns = example("model-evaluation", "ev-03")
+    _, _, (Xh_tr, _, yh_tr, _), _ = ns["run_baseline_ladder"]()
+    return ns, Xh_tr, yh_tr
+
+
+@figure(G)
+def ev_curves_fig() -> None:
+    """Learning curves of the three regimes in ev-03 (5-fold CV on the 480 training houses), on one shared scale."""
+    from sklearn.linear_model import LinearRegression
+    from sklearn.model_selection import learning_curve
+    from sklearn.pipeline import Pipeline
+    from sklearn.tree import DecisionTreeRegressor
+    ns, X, y = _ev03_split()
+    out = recorded_stdout("model-evaluation", "ev-03")
+    specs = [("bias", "HighBias: Tree(depth=2)", DecisionTreeRegressor(max_depth=2, random_state=42)),
+             ("ok", "Balanced: LinearRegression", LinearRegression()),
+             ("var", "HighVar: Tree(depth=None)", DecisionTreeRegressor(random_state=42))]
+    for key, label, est in specs:
+        pipe = Pipeline([("prep", ns["build_housing_prep"]()), ("reg", est)])
+        sizes, tr, va = learning_curve(pipe, X, y, cv=5, train_sizes=np.linspace(0.2, 1.0, 5),
+                                       scoring="neg_root_mean_squared_error", n_jobs=1)
+        trm, vam = np.abs(-tr.mean(axis=1)), np.abs(-va.mean(axis=1))
+        line = next(l for l in out.splitlines() if label in l)
+        assert f"{trm[-1]:.4f}" in line and f"{vam[-1]:.4f}" in line, line
+        fig, ax = new(2.7, 2.6)
+        ax.plot(sizes, trm, color=BLUE, marker="o", lw=2, ms=5, label="học")
+        ax.plot(sizes, vam, color=ORANGE, marker="s", ls="--", lw=2, ms=5, label="kiểm định")
+        ax.fill_between(sizes, trm, vam, color=ORANGE_TINT, alpha=0.6, lw=0)
+        ax.set_ylim(0, 2.6)
+        ax.set_xlim(60, 400)
+        ax.set_xticks([100, 200, 300, 400])
+        ax.set_yticks([0, 0.5, 1, 1.5, 2, 2.5], ["0", "0,5", "1", "1,5", "2", "2,5"])
+        ax.set_xlabel("số căn dùng để học")
+        ax.set_ylabel("RMSE (tỷ)")
+        ax.legend(loc="lower right" if key == "bias" else "upper right", fontsize=10, frameon=False)
+        save(fig, G, f"ev-curve-{key}", sizes=[int(s) for s in sizes], train=[round(float(v), 4) for v in trm],
+             val=[round(float(v), 4) for v in vam])
+
+
+@figure(G)
+def ev_errors_fig() -> None:
+    """Out-of-fold absolute error of linear regression for each training house against its area."""
+    import pandas as pd
+    from sklearn.linear_model import LinearRegression
+    from sklearn.model_selection import cross_val_predict
+    from sklearn.pipeline import Pipeline
+    ns, X, y = _ev03_split()
+    pipe = Pipeline([("prep", ns["build_housing_prep"]()), ("reg", LinearRegression())])
+    err = np.abs(y.to_numpy() - cross_val_predict(pipe, X, y, cv=5))
+    area = X["area_m2"].to_numpy()
+    out = recorded_stdout("model-evaluation", "ev-03")
+    buckets = pd.cut(pd.Series(area), bins=[0, 60, 100, 150, 500])
+    means = pd.Series(err).groupby(buckets, observed=False).mean().round(3)
+    for interval, m in means.items():
+        assert any(l.strip().startswith(str(interval)) and f"{m:.3f}" in l for l in out.splitlines()), (interval, m)
+    big = area > 150
+    fig, ax = new(3.5, 2.8)
+    ax.scatter(area[~big], err[~big], s=12, color=BLUE, alpha=0.6, lw=0, label="nhà đến 150 m²")
+    ax.scatter(area[big], err[big], s=34, color=ORANGE, marker="s", zorder=4, label=f"{int(big.sum())} nhà trên 150 m²")
+    for lo, hi in ((0, 60), (60, 100), (100, 150), (150, 270)):
+        m = float(err[(area > lo) & (area <= hi)].mean())
+        ax.plot([max(lo, 25), hi], [m, m], color=INK, lw=1.6)
+    ax.text(140, 2.25, f"trung bình {vn(float(err[big].mean()), 2)}", fontsize=12)
+    ax.set_xlabel("diện tích (m²)", fontsize=12)
+    ax.set_ylabel("sai số tuyệt đối (tỷ)", fontsize=12)
+    ax.tick_params(labelsize=11)
+    ax.set_yticks([0, 1, 2, 3], ["0", "1", "2", "3"])
+    ax.legend(loc="upper left", bbox_to_anchor=(-0.02, 1.3), ncol=1, fontsize=11.5, frameon=False, markerscale=1.4)
+    save(fig, G, "ev-errors", houses=len(err), bucket_means={str(k): float(v) for k, v in means.items()})
