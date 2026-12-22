@@ -15,7 +15,7 @@ import numpy as np
 
 from matplotlib.patches import FancyBboxPatch
 
-from . import BLUE, BLUE_TINT, INK, MUTED, ORANGE, ORANGE_TINT, ROOT, example, figure, new, save, vn
+from . import BLUE, BLUE_TINT, INK, MUTED, ORANGE, ORANGE_TINT, ROOT, example, figure, new, pct, save, vn
 
 G = "nlp"
 
@@ -302,3 +302,89 @@ def nlp04_k_grid_fig() -> None:
     fig.tight_layout(pad=0.3)
     save(fig, G, "nlp-ngram-k", source="examples/nlp/nlp-04.py corpus_val_grid",
          grid={str(n): [round(v, 2) for v in grid[n]] for n in (1, 2, 3)}, k=ks)
+
+
+# ---------------------------------------------------------------- nlp-05
+
+
+def _nlp05_trained():
+    ns = example("nlp", "nlp-05")
+    emb, w2i, i2w, losses = ns["train_word_embeddings"](embed_dim=16, epochs=200)
+    assert_recorded("nlp-05", f"loss: lượt 1 {losses[0]:.2f}, lượt 200 {losses[-1]:.2f}")
+    return ns, emb, w2i, i2w
+
+
+@figure(G)
+def nlp05_cosine_tables_fig() -> None:
+    """Cosine between three queries and five sentences: TF-IDF against mean word embeddings."""
+    ns, emb, w2i, _ = _nlp05_trained()
+    t = ns["similarity_tables"](emb, w2i)
+    queries = ns["SYNONYM_QUERIES"]
+    assert_recorded("nlp-05", *[f"  TF-IDF với câu đúng: {t['tfidf'][i, g]:.2f}" for i, (_, g) in enumerate(queries)])
+    cols = ["pin", "giao", "bọc", "chăm", "vải"]
+    rows = [q for q, _ in queries]
+    fig, axes = new(4.6, 4.0, nrows=2)
+    for ax, key, title in zip(axes, ("tfidf", "dense"), ("TF-IDF", "trung bình embedding")):
+        m = t[key]
+        ax.imshow(m, cmap="Blues", vmin=0, vmax=1.15, aspect="auto")
+        for i in range(m.shape[0]):
+            for j in range(m.shape[1]):
+                v = float(m[i, j])
+                ax.text(j, i, f"{v:.2f}".replace(".", ",") if abs(v) >= 0.005 else "0", ha="center", va="center",
+                        fontsize=10,
+                        color="white" if v > 0.7 else INK)
+        for i, (_, g) in enumerate(queries):
+            ax.add_patch(FancyBboxPatch((g - 0.46, i - 0.44), 0.92, 0.88, boxstyle="square,pad=0",
+                                        fill=False, edgecolor=ORANGE, linewidth=2.2))
+        ax.set_xticks(range(5), cols, fontsize=9.5)
+        ax.xaxis.tick_top()
+        ax.set_yticks(range(3), rows, fontsize=9.5)
+        ax.tick_params(length=0)
+        ax.set_title(title, fontsize=11, loc="left", pad=22)
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+    fig.tight_layout(h_pad=1.0)
+    save(fig, G, "nlp-cosine-tables", source="examples/nlp/nlp-05.py similarity_tables",
+         tfidf=np.round(t["tfidf"], 4).tolist(), dense=np.round(t["dense"], 4).tolist())
+
+
+@figure(G)
+def nlp05_projection_fig() -> None:
+    """Word vectors projected to 2-D with PCA, coloured by the pair of sentences each word comes from."""
+    from sklearn.decomposition import PCA
+
+    from . import GREEN
+
+    ns, emb, w2i, i2w = _nlp05_trained()
+    sents = ns["CORPUS_SENTENCES"]
+    topics = ["pin", "giao hàng", "đóng gói", "chăm sóc", "vải"]
+    topic_of: dict[str, set[int]] = {}
+    for si, sent in enumerate(sents):
+        for w in sent.split():
+            topic_of.setdefault(w, set()).add(si // 2)
+    words = i2w[2:]
+    vecs = emb.weight.detach().numpy()[2:].astype(np.float64)
+    pca = PCA(n_components=2, random_state=0).fit(vecs)
+    xy = pca.transform(vecs)
+    xy[:, 0] *= np.sign(xy[words.index("pin"), 0]) or 1.0  # fix the sign so a rerun draws the same picture
+    styles = [(BLUE, "o"), (ORANGE, "s"), (GREEN, "^"), (INK, "D"), ("#8a63d2", "v")]
+    fig, ax = new(4.6, 4.4)
+    for ti, (name, (color, marker)) in enumerate(zip(topics, styles)):
+        idx = [i for i, w in enumerate(words) if topic_of[w] == {ti}]
+        ax.scatter(xy[idx, 0], xy[idx, 1], s=34, color=color, marker=marker, label=name, zorder=3)
+    shared = [i for i, w in enumerate(words) if len(topic_of[w]) > 1]
+    ax.scatter(xy[shared, 0], xy[shared, 1], s=30, facecolor="white", edgecolor=MUTED, marker="o",
+               label="có ở nhiều nhóm", zorder=2)
+    for w in ["pin", "giao", "đóng_gói", "nhân_viên", "vải"]:
+        i = words.index(w)
+        ax.annotate(w, xy[i], xytext=(4, 4), textcoords="offset points", fontsize=9.5, color=INK)
+    ev = pca.explained_variance_ratio_
+    ax.set_xlabel(f"thành phần chính 1 ({pct(float(ev[0]), 0)} phương sai)", fontsize=10.5)
+    ax.set_ylabel(f"thành phần chính 2 ({pct(float(ev[1]), 0)})", fontsize=10.5)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncols=3, fontsize=9.5, handletextpad=0.3,
+              columnspacing=1.0)
+    fig.tight_layout(pad=0.3)
+    save(fig, G, "nlp-embedding-2d", source="examples/nlp/nlp-05.py train_word_embeddings, PCA 2 thành phần",
+         explained=[round(float(v), 4) for v in ev], shared=[words[i] for i in shared])

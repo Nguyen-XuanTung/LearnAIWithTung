@@ -2,12 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import time
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
-import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn as nn
@@ -121,69 +115,61 @@ def encode_sentence_dense(text: str, emb_layer: nn.Embedding, word_to_id: dict[s
     return mean_v / norm if norm > 1e-12 else mean_v
 
 
-def main() -> None:
-    t0 = time.perf_counter()
-    emb_layer, word_to_id, id_to_word, losses = train_word_embeddings(embed_dim=16, epochs=200)
-    print("=== 1. Huấn luyện PyTorch nn.Embedding (Skip-gram NS) ===")
-    print(f"Từ điển: {len(id_to_word)} tokens | Loss epoch 1={losses[0]:.4f} -> epoch 200={losses[-1]:.4f}")
+KB_DOCS = [
+    "thời_lượng pin kém mau hết điện sụt nguồn",
+    "vận_chuyển lề_mề giao trễ hàng hóa chậm",
+    "bọc hàng kỹ_lưỡng chống va_đập hộp chắc_chắn",
+    "chăm_sóc khách_hàng chu_đáo giải_đáp tận_tâm nhanh",
+    "chất_liệu cotton mát_mẻ mặc êm áo đẹp",
+]
+# Truy vấn gần nghĩa với câu đích nhưng ít hoặc không trùng chữ.
+SYNONYM_QUERIES = [("tụt yếu chậm sạc", 0), ("tới muộn trễ hẹn", 1), ("an_toàn nguyên chống sốc", 2)]
 
-    # Kiểm chứng đồng nghĩa từng từ với sklearn cosine_similarity
+
+def similarity_tables(emb_layer: nn.Embedding, word_to_id: dict[str, int]) -> dict[str, np.ndarray]:
+    """Cosine giữa 3 truy vấn và 5 câu, theo TF-IDF và theo trung bình embedding."""
+    tv = TfidfVectorizer(token_pattern=r"(?u)\b\w+\b")
+    kb_tfidf = tv.fit_transform(KB_DOCS)
+    kb_dense = np.vstack([encode_sentence_dense(d, emb_layer, word_to_id) for d in KB_DOCS])
+    queries = [q for q, _ in SYNONYM_QUERIES]
+    q_dense = np.vstack([encode_sentence_dense(q, emb_layer, word_to_id) for q in queries])
+    return {"tfidf": cosine_similarity(tv.transform(queries), kb_tfidf), "dense": cosine_similarity(q_dense, kb_dense)}
+
+
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
+def main() -> None:
+    emb_layer, word_to_id, id_to_word, losses = train_word_embeddings(embed_dim=16, epochs=200)
+    print("=== 1. Học embedding (skip-gram, 16 chiều) ===")
+    print(f"{len(id_to_word)} từ trong từ điển, 10 câu học")
+    print(f"loss: lượt 1 {losses[0]:.2f}, lượt 200 {losses[-1]:.2f}")
+
     emb_mat = emb_layer.weight.numpy()
     sim_mat = cosine_similarity(emb_mat)
+    print("Từ gần nhất (cosine):")
     for probe in ["pin", "giao", "đóng_gói", "nhân_viên"]:
         pid = word_to_id[probe]
         row = sim_mat[pid].copy()
         row[0] = row[1] = row[pid] = -1.0
-        top3 = [(id_to_word[i], round(float(row[i]), 4)) for i in np.argsort(-row)[:3]]
-        print(f"  Từ gần nhất với '{probe}': {top3}")
+        top = ", ".join(f"{id_to_word[i]} {row[i]:.2f}" for i in np.argsort(-row)[:2])
+        print(f"  {probe}: {top}")
 
-    print("\n=== 2. Đối chiếu Dense Embedding Similarity vs TF-IDF Lexical Match ===")
-    kb_docs = [
-        "thời_lượng pin kém mau hết điện sụt nguồn",
-        "vận_chuyển lề_mề giao trễ hàng hóa chậm",
-        "bọc hàng kỹ_lưỡng chống va_đập hộp chắc_chắn",
-        "chăm_sóc khách_hàng chu_đáo giải_đáp tận_tâm nhanh",
-        "chất_liệu cotton mát_mẻ mặc êm áo đẹp",
-    ]
-    # Cố tình chọn truy vấn gần nghĩa nhưng gần như KHÔNG trùng từ vựng với câu đích!
-    synonym_queries = [
-        ("tụt yếu chậm sạc", 0),       # không trùng bất kỳ từ nào với kb_docs[0], nhưng cùng ngữ cảnh pin
-        ("tới muộn trễ hẹn", 1),       # chỉ trùng nhẹ 'trễ' hoặc gần nghĩa vận chuyển
-        ("an_toàn nguyên chống sốc", 2), # không trùng từ nào với kb_docs[2]
-    ]
+    print("\n=== 2. Ba truy vấn, năm câu ===")
+    tables = similarity_tables(emb_layer, word_to_id)
+    hits = {"tfidf": 0, "dense": 0}
+    for qi, (q_text, gold) in enumerate(SYNONYM_QUERIES):
+        print(f"'{q_text}', câu đúng {gold}")
+        for key, label in (("tfidf", "TF-IDF"), ("dense", "embedding")):
+            row = tables[key][qi]
+            top = int(np.argmax(row))
+            hits[key] += int(top == gold and row[top] > 0.0)
+            print(f"  {label}: chọn câu {top}, cosine {row[top]:.2f}")
+        print(f"  TF-IDF với câu đúng: {tables['tfidf'][qi, gold]:.2f}")
+    print(f"Đúng: TF-IDF {hits['tfidf']}/3, embedding {hits['dense']}/3")
 
-    tv = TfidfVectorizer(token_pattern=r"(?u)\b\w+\b")
-    kb_tfidf = tv.fit_transform(kb_docs)
-    kb_dense = np.vstack([encode_sentence_dense(d, emb_layer, word_to_id) for d in kb_docs])
-
-    tfidf_top1_hits = 0
-    dense_top1_hits = 0
-    for q_text, gold_idx in synonym_queries:
-        s_tfidf = cosine_similarity(tv.transform([q_text]), kb_tfidf).ravel()
-        s_dense = cosine_similarity(encode_sentence_dense(q_text, emb_layer, word_to_id).reshape(1, -1), kb_dense).ravel()
-        top_t = int(np.argmax(s_tfidf))
-        top_d = int(np.argmax(s_dense))
-        if s_tfidf[top_t] > 0.0 and top_t == gold_idx:
-            tfidf_top1_hits += 1
-        if top_d == gold_idx:
-            dense_top1_hits += 1
-        print(f"Query: '{q_text}' (gold=doc[{gold_idx}])")
-        print(f"  TF-IDF -> doc[{top_t}] (score={s_tfidf[top_t]:.4f}, max_lex={s_tfidf.max():.4f})")
-        print(f"  Dense  -> doc[{top_d}] (score={s_dense[top_d]:.4f}, gold_score={s_dense[gold_idx]:.4f})")
-
-    print(
-        f"\nKết luận trên 3 truy vấn đồng nghĩa ít trùng chữ: "
-        f"TF-IDF Top-1 = {tfidf_top1_hits}/3 vs Dense Embedding Top-1 = {dense_top1_hits}/3 | "
-        f"Thời gian: {time.perf_counter() - t0:.2f}s"
-    )
-
-    fig, ax = plt.subplots(figsize=(5.5, 3.2))
-    ax.plot(losses, color="#2563eb")
-    ax.set_xlabel("Epoch")
-    ax.set_ylabel("SGNS Loss")
-    ax.set_title("Hội tụ huấn luyện nn.Embedding (Skip-gram NS)")
-    plt.tight_layout()
-    plt.close(fig)
+    unknown = encode_sentence_dense("xyz abc", emb_layer, word_to_id)
+    kb_dense = np.vstack([encode_sentence_dense(d, emb_layer, word_to_id) for d in KB_DOCS])
+    print(f"Truy vấn toàn từ lạ: độ dài vector {np.linalg.norm(unknown):.1f}")
+    print(f"  cosine lớn nhất {cosine_similarity(unknown.reshape(1, -1), kb_dense).max():.2f}")
 
 
 if __name__ == "__main__":
