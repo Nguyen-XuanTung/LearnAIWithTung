@@ -10,12 +10,10 @@ Nhóm bạn làm chatbot tư vấn tuyển sinh. Mô hình trả lời đúng nh
 
 Fine-tuning giỏi thay đổi **cách** mô hình làm, kém trong việc dạy mô hình **biết** thêm:
 
-| Nhu cầu | Nên thử trước | Fine-tuning có hợp không |
-|---|---|---|
-| Theo một định dạng, văn phong cố định | prompt có ví dụ | hợp, nếu prompt không đủ ổn định |
-| Một việc hẹp lặp lại rất nhiều lần | prompt với mô hình lớn | hợp: mô hình nhỏ đã fine-tune có thể rẻ và nhanh hơn |
-| Biết thông tin của tổ chức, hay thay đổi | RAG | thường không: khó cập nhật, dễ bịa |
-| Ngôn ngữ hoặc lĩnh vực chuyên sâu ít dữ liệu | prompt, RAG | có thể, cần nhiều dữ liệu tốt |
+- **Theo một định dạng, văn phong cố định.** Thử trước prompt có ví dụ. Fine-tuning hợp nếu prompt không đủ ổn định.
+- **Một việc hẹp lặp lại rất nhiều lần.** Thử trước prompt với mô hình lớn. Fine-tuning hợp: mô hình nhỏ đã fine-tune có thể rẻ và nhanh hơn.
+- **Biết thông tin của tổ chức, hay thay đổi.** Dùng RAG. Fine-tuning thường không hợp: khó cập nhật, dễ bịa.
+- **Ngôn ngữ hoặc lĩnh vực chuyên sâu ít dữ liệu.** Thử prompt và RAG trước. Fine-tuning có thể giúp, nhưng cần nhiều dữ liệu tốt.
 
 Thứ tự hợp lý là: prompt trước, RAG nếu cần thông tin, fine-tuning sau cùng khi đã có bộ đánh giá cho thấy hai cách kia không đủ.
 
@@ -36,15 +34,24 @@ $$
 
 Trọng số gốc $W$ đứng yên, chỉ $A$ và $B$ được học. Phần thêm vào này nhỏ, lưu được thành một file riêng, và nhiều bản LoRA khác nhau có thể dùng chung một mô hình gốc.
 
+Cái giá: $BA$ có hạng không quá hạng $r$ của LoRA, ở đây là 8, nên LoRA chỉ đủ khi phần thay đổi cần học có hạng thấp. Bài [Fine-tuning LLM, LoRA và PEFT thực hành nhẹ](/#/lesson/gen-06) đo điều này trên một lớp $64 \times 64$:
+
+```figure
+/images/fig/gen/gen-lora-rank.png | Sai số trên tập kiểm tra của LoRA ở các hạng r
+caption: Khi phần thay đổi có hạng 4, LoRA r = 4 với 512 tham số đạt mức của tinh chỉnh toàn bộ 4.096 tham số. Khi phần thay đổi có hạng 64, r = 16 vẫn còn xa. Số liệu từ ví dụ của bài Fine-tuning LLM, LoRA và PEFT thực hành nhẹ.
+```
+
+Với phần thay đổi hạng 4, sai số giảm từ 0,390 ở r = 1 xuống 0,003 ở r = 4, bằng tinh chỉnh toàn bộ. Với phần thay đổi hạng 64, r = 16 vẫn còn 0,145. Bài báo LoRA giả thuyết rằng phần thay đổi khi tinh chỉnh mô hình ngôn ngữ thường có hạng thấp, và kiểm chứng trên các bài họ thử. Với việc của bạn, chỉ đo trên tập kiểm tra mới biết.
+
 ## Dữ liệu quyết định kết quả
 
-- **Chất lượng hơn số lượng.** Vài trăm tới vài nghìn ví dụ sạch, nhất quán thường tốt hơn hàng vạn ví dụ lộn xộn.
+- **Chất lượng hơn số lượng.** Ví dụ mâu thuẫn nhau dạy mô hình những cách trả lời mâu thuẫn. Một bộ nhỏ nhưng sạch và nhất quán đáng giá hơn một bộ lớn lộn xộn.
 - **Giữ riêng một tập kiểm tra** để biết fine-tuning có thật sự giúp không, như mọi bài toán học máy.
 - **Đề phòng quên.** Huấn luyện quá kỹ trên việc hẹp có thể làm mô hình kém đi ở những việc khác.
 - **Dữ liệu cá nhân.** Thông tin đưa vào huấn luyện có thể bị mô hình nhắc lại. Không fine-tune trên dữ liệu nhạy cảm chưa được làm sạch.
 
 > [!note] Thực hành không tốn tiền
-> Với mô hình mở trọng số cỡ nhỏ và thư viện PEFT của Hugging Face, bạn có thể thử LoRA trên GPU miễn phí của các dịch vụ notebook. Đây là cách tốt để hiểu quy trình trước khi bàn chuyện làm thật.
+> Với mô hình mở trọng số cỡ nhỏ và thư viện PEFT của Hugging Face, bạn có thể thử LoRA trên GPU miễn phí mà một số dịch vụ notebook cung cấp, tùy chính sách của họ ở từng thời điểm. Đây là cách tốt để hiểu quy trình trước khi bàn chuyện làm thật.
 
 ## Tự kiểm tra
 
