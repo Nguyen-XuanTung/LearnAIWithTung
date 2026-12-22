@@ -2,11 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import time
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import cv2
 import numpy as np
 import torch
@@ -80,12 +75,23 @@ def verify_5x5_image_and_channels() -> np.ndarray:
 
 
 # === SNIPPET: hwc_to_nchw_tensor | Chuyển đổi (H, W, C) uint8 sang PyTorch (N, C, H, W) float32 ===
+def to_nchw(img_rgb: np.ndarray) -> torch.Tensor:
+    """Cách đúng: đưa trục kênh lên trước bằng permute, giữ nguyên thứ tự không gian."""
+    return torch.from_numpy(img_rgb).permute(2, 0, 1).unsqueeze(0).float() / 255.0
+
+
+def wrong_reshape_nchw(img_rgb: np.ndarray) -> torch.Tensor:
+    """Cách sai: reshape chỉ cắt lại dãy số theo thứ tự bộ nhớ, trộn R, G, B của các pixel liền nhau."""
+    h, w, c = img_rgb.shape
+    return torch.from_numpy(np.ascontiguousarray(img_rgb)).float().reshape(1, c, h, w) / 255.0
+
+
 def convert_hwc_to_nchw_and_verify(img_rgb: np.ndarray) -> None:
     """Chuyển ảnh (H, W, C) uint8 sang (N, C, H, W) float32 và chỉ ra lỗi sai khi dùng reshape."""
     print("\n=== 2. CHUYỂN ĐỔI (H, W, C) uint8 SANG PYTORCH (N, C, H, W) float32 ===")
 
     # Cách đúng: giữ nguyên thứ tự không gian, chỉ đưa trục kênh C lên trước (permute/transpose)
-    tensor_nchw = torch.from_numpy(img_rgb).permute(2, 0, 1).unsqueeze(0).float() / 255.0
+    tensor_nchw = to_nchw(img_rgb)
     np_chw = np.transpose(img_rgb, (2, 0, 1)).astype(np.float32) / 255.0
 
     print(f"Tensor PyTorch đúng: shape={tuple(tensor_nchw.shape)}, dtype={tensor_nchw.dtype}, range=[{float(tensor_nchw.min()):.4f}, {float(tensor_nchw.max()):.4f}]")
@@ -95,10 +101,12 @@ def convert_hwc_to_nchw_and_verify(img_rgb: np.ndarray) -> None:
     print(f"Trung bình chuẩn hóa [0, 1] theo kênh (R, G, B): {[round(float(m), 4) for m in ch_means]}")
 
     # Cách sai kinh điển: dùng reshape(1, 3, H, W) làm trộn lẫn 3 kênh màu theo từng hàng
-    wrong_reshape = torch.from_numpy(img_rgb).float().reshape(1, 3, 5, 5) / 255.0
+    wrong_reshape = wrong_reshape_nchw(img_rgb)
     print(f"reshape(1, 3, 5, 5) có bằng permute đúng không? {bool(torch.equal(tensor_nchw, wrong_reshape))}")
-    print(f"Hàng 0 kênh 0 đúng (toàn R nền=20/255): {[round(float(v), 4) for v in tensor_nchw[0, 0, 0]]}")
-    print(f"Hàng 0 kênh 0 khi reshape sai (lẫn R,G,B): {[round(float(v), 4) for v in wrong_reshape[0, 0, 0]]}")
+    print("Hàng 0 kênh 0, permute (toàn R nền = 20/255):")
+    print([round(float(v), 4) for v in tensor_nchw[0, 0, 0]])
+    print("Hàng 0 kênh 0, reshape sai (lẫn R, G, B):")
+    print([round(float(v), 4) for v in wrong_reshape[0, 0, 0]])
 
     # Chuẩn hóa mean/std theo từng kênh bằng Broadcasting (1, 3, 1, 1) và chạy thử Conv2d
     mean = torch.tensor([0.485, 0.456, 0.406], dtype=torch.float32).view(1, 3, 1, 1)
@@ -127,7 +135,6 @@ def convert_hwc_to_nchw_and_verify(img_rgb: np.ndarray) -> None:
 def demo_coords_roi_and_batch() -> None:
     """Minh họa quy ước tọa độ (r, c) vs (width, height), cắt ROI (view/copy) và đóng gói batch."""
     print("\n=== 3. TỌA ĐỘ ẢNH, CẮT ROI (VIEW vs COPY) VÀ ĐÓNG GÓI BATCH ===")
-    t0 = time.perf_counter()
     rng = np.random.default_rng(SEED)
 
     # Tạo ảnh tổng hợp (H=64, W=96, C=3) theo hệ RGB có nhiễu nền nhẹ
@@ -140,7 +147,8 @@ def demo_coords_roi_and_batch() -> None:
     roi_view = canvas_rgb[10:42, 20:60]
     roi_copy = canvas_rgb[10:42, 20:60].copy()
     print(f"Canvas shape (H, W, C)={canvas_rgb.shape} | ROI shape={roi_view.shape}")
-    print(f"shares_memory(canvas_rgb, roi_view)={np.shares_memory(canvas_rgb, roi_view)} | shares_memory(canvas_rgb, roi_copy)={np.shares_memory(canvas_rgb, roi_copy)}")
+    print(f"roi_view dùng chung bộ nhớ với ảnh: {np.shares_memory(canvas_rgb, roi_view)}")
+    print(f"roi_copy dùng chung bộ nhớ với ảnh: {np.shares_memory(canvas_rgb, roi_copy)}")
 
     # Lưu ý thứ tự kích thước của cv2.resize là (width, height), ngược với (H, W)
     resized = cv2.resize(canvas_rgb, (48, 32), interpolation=cv2.INTER_AREA)
@@ -149,11 +157,10 @@ def demo_coords_roi_and_batch() -> None:
     # Tạo mini-batch N=8 ảnh (8, 32, 32, 3) uint8 -> (8, 3, 32, 32) float32
     batch_nhwc = rng.integers(0, 256, size=(8, 32, 32, 3), dtype=np.uint8)
     batch_nchw = torch.from_numpy(batch_nhwc).permute(0, 3, 1, 2).float() / 255.0
-    elapsed = time.perf_counter() - t0
     print(f"Batch NumPy (N, H, W, C)={batch_nhwc.shape} -> PyTorch (N, C, H, W)={tuple(batch_nchw.shape)}, dtype={batch_nchw.dtype}")
-    print(f"Thời gian chạy phần 3 trên CPU: {elapsed:.4f}s")
 
 
+# === SNIPPET: main_run | Chạy cả bài ===
 def main() -> None:
     set_seed(SEED)
     img_rgb = verify_5x5_image_and_channels()

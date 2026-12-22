@@ -18,7 +18,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Time Series & FinML | 4 | 4 | 0 | 0 |
 | Xử lý ảnh | 52 | 0 | 52 | 0 |
 | Deep Learning | 20 | 20 | 0 | 0 |
-| Computer Vision | 17 | 0 | 0 | 17 |
+| Computer Vision | 17 | 1 | 0 | 16 |
 | NLP | 12 | 0 | 0 | 12 |
 | GenAI & LLM | 6 | 0 | 0 | 6 |
 | LLM | 15 | 1 | 0 | 14 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 74 | 52 | 105 |
+| Tổng | 231 | 75 | 52 | 104 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -207,7 +207,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| cv-01 | Ảnh số là mảng số; OpenCV và PyTorch xếp kênh khác nhau | classic, 1648 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Một vùng ảnh phóng to với giá trị điểm; ba kênh màu; HWC so với CHW |  | Chưa sửa |  |
+| cv-01 | Ảnh số là mảng số; OpenCV và PyTorch xếp kênh khác nhau | lecture, 482 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 (trước: classic, 1662 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | cv-image-channels (scripts/figlib/cv.py, gọi to_nchw và wrong_reshape_nchw của ví dụ, chạy main và đối chiếu dòng in; ảnh coffee.png của scikit-image, CC0), khối ma trận kênh R | Hình: tách cà phê đỏ thành xanh ở ô BGR, ô reshape sai thành sọc nhiễu | Đã sửa. Trước: classic khoảng 2.200 từ: lý thuyết, ba phần code dài, dòng in thời gian chạy CPU, dòng in so sánh dài tràn ngang trên điện thoại; không có hình. Đã làm: mở bằng ảnh là mảng (H, W, 3) và ba bẫy không báo lỗi; hình 4 ô từ ảnh coffee.png (RGB, BGR hiện như RGB, kênh 0 sau permute, kênh 0 sau reshape sai); khối ma trận kênh R 5×5; tính tay ảnh xám BT.601 91,54 làm tròn 92; reshape cắt dãy byte R, G, B (0,0784; 0,2353; 0,7843); uint8 220 + 60 = 24; tự kiểm tra 3 câu (124; (1, 3, 480, 640) và cv2.resize nhận (rộng, cao); 44 và 255); Đào sâu: ROI là view, chuẩn hóa ImageNet khớp transforms v2. Ví dụ: hàm to_nchw và wrong_reshape_nchw dùng chung cho hình, bỏ dòng thời gian, dòng in ngắn | Chờ CI xác nhận khớp Linux; ví dụ không huấn luyện nên dự kiến khớp |
 | cv-08 | Phân loại ảnh: cả ảnh nhận một nhãn với xác suất | classic, 1748 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ảnh mẫu với xác suất top 5; ma trận nhầm lẫn |  | Chưa sửa |  |
 | cv-09 | Chọn backbone theo độ chính xác, tốc độ và kích thước | classic, 1782 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Biểu đồ số tham số và độ chính xác của các backbone theo nguồn chính thức |  | Chưa sửa |  |
 | cv-10 | Transfer learning giữ phần đã học, chỉ huấn luyện phần cuối | classic, 1765 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ lớp bị khóa và lớp được huấn luyện; đường học có và không có pretrained |  | Chưa sửa |  |
