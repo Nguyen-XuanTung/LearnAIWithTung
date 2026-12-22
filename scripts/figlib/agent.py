@@ -119,3 +119,33 @@ def workflow_agent_fig() -> None:
         ax.set_title(title, fontsize=10.5, pad=4)
     save(fig, G, "workflow-agent", workflow={"calls": wf_calls, "tokens_in": wf_tokens},
          agent={"calls": agent_calls, "tokens_in": agent_tokens})
+
+
+@figure(G)
+def subagent_context_fig() -> None:
+    """agt-07's assumed task: read 4 sources of 20.000 tokens each from a 1.000-token brief; a subagent returns a
+    1.000-token summary. Context each agent holds, one agent against a lead with four subagents (per-turn
+    resending ignored)."""
+    brief, source, summary, k = 1000, 20_000, 1000, 4
+    single = brief + k * source
+    sub = brief + source
+    lead = brief + k * summary
+    assert (single, sub, lead, k * sub + lead) == (81_000, 21_000, 5_000, 89_000)
+    names = ["một agent", "điều phối", "agent con 1", "agent con 2", "agent con 3", "agent con 4"]
+    vals = [single, lead] + [sub] * k
+    colors = [BLUE] + [ORANGE] * (k + 1)
+    y = np.array([0, 1.6, 2.6, 3.6, 4.6, 5.6])
+    fig, ax = new(3.5, 2.7)
+    ax.barh(y, vals, color=colors, height=0.7)
+    for yy, v in zip(y, vals):
+        ax.text(v + 1500, yy, f"{v:,}".replace(",", "."), va="center", fontsize=9, color=INK)
+    ax.set_yticks(y, names, fontsize=9)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 100_000)
+    ax.set_xticks([0, 40_000, 80_000], ["0", "40.000", "80.000"])
+    ax.set_xlabel("token trong context của mỗi agent")
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(color=BLUE, label="một agent làm hết"), Patch(color=ORANGE, label="chia cho agent con")],
+              loc="lower right", frameon=False, fontsize=9)
+    save(fig, G, "subagent-context", brief=brief, source=source, summary=summary, sources=k,
+         single=single, lead=lead, subagent=sub, multi_total=k * sub + lead)
