@@ -606,3 +606,90 @@ def cv14_results_fig() -> None:
          iou_rgb=[round(v, 4) for v in r["test"]["per_class_iou"]],
          iou_bgr=[round(v, 4) for v in r["bgr"]["per_class_iou"]],
          note="Windows run; per-class IoU to two decimals matches the Linux CI run")
+
+
+# ---------------------------------------------------------------- cv-15
+
+_CV15: dict = {}
+
+
+def _cv15_run() -> dict:
+    if not _CV15:
+        run_checked("cv-15", "set_seed")
+        run_checked("cv-15", "demo_patch_embedding_equivalence")
+        run_checked("cv-15", "verify_hand_worked_vit")
+        run_checked("cv-15", "torchvision_vit_check")
+        _CV15.update(run_checked("cv-15", "run_experiments"))
+    return _CV15
+
+
+@figure(G)
+def cv15_patches_fig() -> None:
+    """One test image per class, cut into the 4x4 grid of 8x8 patches that MiniViT reads as tokens."""
+    from . import INK
+
+    r = _cv15_run()
+    fig, axes = new(3.4, 3.9, nrows=2, ncols=2)
+    for ax, c in zip(axes.ravel(), range(4)):
+        i = int(np.flatnonzero(r["y_te"] == c)[0])
+        _thumb(ax, _rgb(r["x_te_bgr"][i]))
+        for k in range(1, 4):
+            ax.axhline(k * 8 - 0.5, color="white", lw=0.7, alpha=0.8)
+            ax.axvline(k * 8 - 0.5, color="white", lw=0.7, alpha=0.8)
+        ax.text(7, 7, "0", color="white", fontsize=7.5, ha="right", va="bottom")
+        ax.text(31, 31, "15", color="white", fontsize=7.5, ha="right", va="bottom")
+        ax.set_title(f"lớp {c}: {r['class_labels'][c]}", fontsize=8.5, fontweight="normal", color=INK)
+    fig.tight_layout(h_pad=0.8)
+    save(fig, G, "cv-vit-patches", classes=r["class_labels"], grid="4x4 patches of 8x8 pixels")
+
+
+@figure(G)
+def cv15_pos_fig() -> None:
+    """Correct test images per class for MiniViT with and without positional embedding."""
+    from . import BLUE, INK, MUTED, ORANGE
+
+    r = _cv15_run()
+    pc = r["per_class"]
+    x = np.arange(4)
+    w = 0.38
+    fig, ax = new(3.8, 2.7)
+    ax.bar(x - w / 2, [a for a, _, _ in pc], w, color=BLUE, label="có PosEmbed")
+    ax.bar(x + w / 2, [b for _, b, _ in pc], w, color="white", ec=ORANGE, hatch="///", lw=1.2, label="không PosEmbed")
+    ax.plot([1.55, 3.45], [9, 9], color=MUTED, lw=1.0, ls=(0, (3, 2)), label="đoán mò giữa lớp 2 và 3")
+    for xi, (a, b, n) in zip(x, pc):
+        ax.text(xi + w / 2, b + 0.3, str(b), ha="center", va="bottom", fontsize=7.5, color=ORANGE)
+    ax.set_xticks(x, ["0 cùng đỏ", "1 cùng lam", "2 đỏ trên", "3 lam trên"], fontsize=8)
+    ax.set_yticks([0, 9, 18], ["0", "9", "18"], fontsize=8)
+    ax.set_ylim(0, 21.5)
+    ax.set_ylabel("ảnh test đúng / 18", fontsize=8.5, color=INK)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(fontsize=7.5, frameon=False, loc="upper center", bbox_to_anchor=(0.5, 1.22), ncols=2)
+    fig.tight_layout()
+    save(fig, G, "cv-vit-pos", per_class=[list(t) for t in pc])
+
+
+@figure(G)
+def cv15_attn_fig() -> None:
+    """Average attention from [CLS] to each of the 16 patches in MiniViT's last block, on the test set."""
+    from matplotlib.colors import LinearSegmentedColormap
+
+    from . import BLUE, INK
+
+    r = _cv15_run()
+    a = r["cls_attention"].reshape(4, 4)
+    cmap = LinearSegmentedColormap.from_list("blue", ["#ffffff", BLUE])
+    fig, ax = new(2.6, 2.7)
+    ax.imshow(a, cmap=cmap, vmin=0, vmax=float(a.max()))
+    for (i, j), v in np.ndenumerate(a):
+        ax.text(j, i, f"{v:.2f}".replace(".", ","), ha="center", va="center", fontsize=8,
+                color="white" if v > 0.6 * a.max() else INK)
+    ax.set_xticks(range(4), [str(k) for k in range(4)], fontsize=8)
+    ax.set_yticks(range(4), [str(k) for k in range(4)], fontsize=8)
+    ax.set_xlabel("cột patch", fontsize=8.5)
+    ax.set_ylabel("hàng patch", fontsize=8.5)
+    ax.tick_params(length=0)
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    fig.tight_layout()
+    save(fig, G, "cv-vit-attn", attention=[round(float(v), 4) for v in r["cls_attention"]],
+         note="Windows run; the Linux CI run gives other values in the second decimal, patches 0 and 15 still lead")

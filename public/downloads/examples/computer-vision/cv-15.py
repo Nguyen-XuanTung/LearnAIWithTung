@@ -2,11 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import time
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import cv2
 import numpy as np
 from sklearn.model_selection import train_test_split
@@ -30,7 +25,7 @@ def set_seed(seed: int = SEED) -> np.random.Generator:
     return rng
 
 
-# === SNIPPET: patch_embedding_and_bgr_prep | Tiền xử lý BGR sang RGB và ánh xạ ảnh thành chuỗi Patch Embedding ===
+# === SNIPPET: patch_embedding_and_bgr_prep | Ảnh BGR sang RGB và cắt ảnh thành chuỗi patch bằng Conv2d ===
 IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
@@ -86,9 +81,9 @@ class PatchEmbedding(nn.Module):
         return self.proj(x).flatten(2).transpose(1, 2)
 
 
-def demo_patch_embedding_equivalence() -> None:
-    """Chứng minh Conv2d(stride=P) tương đương hoàn toàn với cắt patch + Linear trên ảnh BGR 5x5 -> 4x4."""
-    print("=== 1. Chuyển ảnh BGR 5x5 -> 4x4 RGB và kiểm chứng Patch Embedding ===")
+def demo_patch_embedding_equivalence() -> dict[str, tuple[int, ...]]:
+    """Conv2d(kernel=P, stride=P) cho cùng kết quả với cắt patch rồi nhân Linear, trên ảnh BGR 5x5 -> 4x4."""
+    print("=== 1. Ảnh thành chuỗi patch ===")
     crop_5x5_bgr = np.zeros((5, 5, 3), dtype=np.uint8)
     crop_5x5_bgr[0:2, 0:2] = [0, 0, 255]  # Đỏ theo BGR
     crop_5x5_bgr[3:5, 3:5] = [255, 0, 0]  # Xanh dương theo BGR
@@ -109,17 +104,18 @@ def demo_patch_embedding_equivalence() -> None:
         b_linear = patch_embed.proj.bias
         tokens_linear = patches @ w_linear + b_linear
 
-    max_diff = float((tokens_conv - tokens_linear).abs().max().item())
-    print(f"Ảnh gốc OpenCV BGR: shape={crop_5x5_bgr.shape}, dtype={crop_5x5_bgr.dtype}")
-    print(f"Sau BGR->RGB + resize (4,4) + NCHW: shape={tuple(x_tensor.shape)}, dtype={x_tensor.dtype}")
-    print(f"Số patch N_p = (4/2)*(4/2) = {tokens_conv.shape[1]}, chiều mỗi patch = {patches.shape[-1]}")
-    print(f"Output tokens shape={tuple(tokens_conv.shape)} | Sai lệch Conv2d vs Linear: {max_diff:.2e}")
+    same = bool(torch.allclose(tokens_conv, tokens_linear, atol=1e-6))
+    print(f"Ảnh {tuple(x_tensor.shape)}, P=2: {tokens_conv.shape[1]} patch")
+    print(f"Mỗi patch 3*2*2 = {patches.shape[-1]} số -> token {tokens_conv.shape[-1]} chiều")
+    print(f"Chuỗi token: {tuple(tokens_conv.shape)}")
+    print(f"Conv2d trùng cắt patch + Linear: {same}")
+    return {"tokens": tuple(tokens_conv.shape)}
 
 
-# === SNIPPET: hand_worked_vit_forward | Kiểm chứng ví dụ tính tay ViT 4x4 (P=2, d_model=4, h=2) ===
-def verify_hand_worked_vit() -> None:
+# === SNIPPET: hand_worked_vit_forward | Tính tay ViT 4x4: P=2, d=4, 2 head ===
+def verify_hand_worked_vit() -> dict[str, np.ndarray]:
     """Đối chiếu từng bước ví dụ tính tay ViT 4x4 (P=2, d_model=4, 2 heads) bằng PyTorch."""
-    print("\n=== 2. Kiểm chứng ví dụ tính tay ViT 4x4 (P=2, d_model=4, h=2) ===")
+    print("\n=== 2. Tính tay: ảnh 4x4, P=2, d=4, 2 head ===")
     img_bgr = np.zeros((4, 4, 3), dtype=np.uint8)
     img_bgr[0, 0] = [0, 0, 255]  # Patch 0 (trên-trái): Đỏ (R=255 -> 1.0)
     img_bgr[0, 2] = [0, 255, 0]  # Patch 1 (trên-phải): Lục (G=255 -> 1.0)
@@ -171,13 +167,13 @@ def verify_hand_worked_vit() -> None:
     w_head = torch.tensor([[1.0, -1.0], [1.0, 0.0], [0.0, 1.0], [0.0, 0.0]], dtype=torch.float32)
     logits = z1[0] @ w_head
 
-    print("Patch tokens trước PosEmbed (4x4):")
-    print(np.round(patch_tokens.numpy(), 4))
-    print("Tokens sau [CLS] + PosEmbed (5x4):")
+    print("Token sau [CLS] + PosEmbed (5x4):")
     print(np.round(tokens.numpy(), 4))
-    print("Trọng số chú ý của [CLS] ở Head 0:", [round(float(x), 4) for x in attn_weights[0, 0].numpy()])
-    print("Vector [CLS] sau Attention + Residual:", [round(float(x), 4) for x in z1[0].numpy()])
-    print("Logits đầu ra tại [CLS]:", [round(float(x), 4) for x in logits.numpy()])
+    print("Chú ý của [CLS], head 0:")
+    print([round(float(x), 4) for x in attn_weights[0, 0].numpy()])
+    print(f"[CLS] sau residual: {[round(float(x), 4) for x in z1[0].numpy()]}")
+    print(f"Logits: {[round(float(x), 4) for x in logits.numpy()]}")
+    return {"tokens": tokens.numpy(), "attn_cls_head0": attn_weights[0, 0].numpy(), "logits": logits.numpy()}
 
 
 # === SNIPPET: vit_encoder_and_tiny_model | Kiến trúc MiniViT với Pre-LN Transformer Encoder ===
@@ -280,7 +276,7 @@ class MiniViT(nn.Module):
         return logits, last_attn
 
 
-# === SNIPPET: vit_ablation_and_attention | Thực nghiệm vai trò Positional Embedding, bẫy BGR và bản đồ chú ý [CLS] ===
+# === SNIPPET: vit_ablation_and_attention | MiniViT có và không PosEmbed, đổi chỗ patch, bẫy BGR và chú ý của [CLS] ===
 def generate_quadrant_order_dataset(
     n_per_class: int = 120,
     img_size: int = 32,
@@ -371,18 +367,18 @@ def train_minivit(
     return model
 
 
-def run_experiments() -> None:
-    """Kiểm chứng torchvision ViT-B/16 (weights=None), ablation Positional Embedding và lỗi BGR."""
-    print("\n=== 3. Kiểm chứng torchvision ViT-B/16 và thực nghiệm MiniViT trên CPU ===")
-    # Kiểm tra kiến trúc chuẩn torchvision ViT-B/16 mà không tải trọng số từ mạng
-    vit_ref = tv_models.vit_b_16(weights=None, num_classes=len(CLASS_NAMES))
-    vit_ref.eval()
-    with torch.no_grad():
-        dummy_224 = torch.zeros(1, 3, 224, 224, dtype=torch.float32)
-        ref_out = vit_ref(dummy_224)
-    ref_params = sum(p.numel() for p in vit_ref.parameters())
-    print(f"Torchvision ViT-B/16 (weights=None): input={tuple(dummy_224.shape)} -> logits={tuple(ref_out.shape)}, params={ref_params:,}")
+def swap_corner_patches(x: torch.Tensor, patch: int = 8) -> torch.Tensor:
+    """Đổi chỗ khối patch trên-trái (patch 0) với khối dưới-phải (patch 15) của ảnh 32x32."""
+    out = x.clone()
+    tl = x[:, :, :patch, :patch].clone()
+    out[:, :, :patch, :patch] = x[:, :, -patch:, -patch:]
+    out[:, :, -patch:, -patch:] = tl
+    return out
 
+
+def run_experiments() -> dict[str, object]:
+    """Ablation Positional Embedding trên MiniViT, phép đổi chỗ patch, bẫy BGR và chú ý từ [CLS]."""
+    print("\n=== 4. MiniViT có và không PosEmbed ===")
     x_bgr, y_all = generate_quadrant_order_dataset(n_per_class=90, img_size=32, seed=SEED)
     x_tr_bgr, x_tmp_bgr, y_tr, y_tmp = train_test_split(
         x_bgr, y_all, test_size=0.40, stratify=y_all, random_state=SEED
@@ -403,51 +399,88 @@ def run_experiments() -> None:
 
     vit_with_pos = train_minivit(x_tr, y_tr_t, x_va, y_va_t, use_pos_embed=True)
     vit_no_pos = train_minivit(x_tr, y_tr_t, x_va, y_va_t, use_pos_embed=False)
-    mini_params = sum(p.numel() for p in vit_with_pos.parameters())
-    print(f"MiniViT (P=8, N_p=16, d_model=48, depth=2, heads=4): params={mini_params:,}")
+    print(f"Train {len(x_tr)}, val {len(x_va)}, test {len(x_te)} ảnh 32x32")
+    print(f"MiniViT: P=8, 16 patch, d=48, tham số {sum(p.numel() for p in vit_with_pos.parameters()):,}")
 
     with torch.no_grad():
         logits_pos, attn_pos = vit_with_pos(x_te)
         preds_pos = logits_pos.argmax(dim=1)
-        acc_pos = float((preds_pos == y_te_t).float().mean().item())
-
         logits_no_pos, _ = vit_no_pos(x_te)
         preds_no_pos = logits_no_pos.argmax(dim=1)
-        acc_no_pos = float((preds_no_pos == y_te_t).float().mean().item())
 
         # Bẫy quên chuyển BGR -> RGB trên tập Test
         x_te_bgr_wrong = np.transpose(x_te_bgr.astype(np.float32) / 255.0, (0, 3, 1, 2))
         x_te_bgr_wrong = (x_te_bgr_wrong - tr_mean.reshape(1, 3, 1, 1)) / tr_std.reshape(1, 3, 1, 1)
         logits_bgr, _ = vit_with_pos(torch.from_numpy(x_te_bgr_wrong))
-        acc_bgr = float((logits_bgr.argmax(dim=1) == y_te_t).float().mean().item())
 
-    print(f"Test Acc (MiniViT + PosEmbed, đúng RGB): {acc_pos:.4f}")
-    print(f"Test Acc (MiniViT KHÔNG PosEmbed):       {acc_no_pos:.4f}")
-    print(f"Test Acc (Quên đổi BGR -> RGB):          {acc_bgr:.4f}")
+        # Đổi chỗ patch 0 và patch 15: lớp 2 thành lớp 3 và ngược lại
+        x_sw = swap_corner_patches(x_te)
+        logits_no_pos_sw, _ = vit_no_pos(x_sw)
+        logits_pos_sw, _ = vit_with_pos(x_sw)
 
-    # Kiểm tra độ chính xác trên từng lớp để thấy hai lớp đối xứng vị trí bị sụp đổ khi thiếu PosEmbed
-    for idx, name in enumerate(CLASS_NAMES):
+    n_te = len(y_te_t)
+    print(f"Test có PosEmbed: {int((preds_pos == y_te_t).sum())}/{n_te}")
+    print(f"Test không PosEmbed: {int((preds_no_pos == y_te_t).sum())}/{n_te}")
+    print(f"Quên BGR->RGB, có PosEmbed: {int((logits_bgr.argmax(dim=1) == y_te_t).sum())}/{n_te}")
+
+    short = ["cùng đỏ", "cùng lam", "đỏ trên, lam dưới", "lam trên, đỏ dưới"]
+    per_class = []
+    print(f"{'lớp':<20}{'có Pos':<8}không Pos")
+    for idx, name in enumerate(short):
         mask = y_te_t == idx
-        c_pos = float((preds_pos[mask] == idx).float().mean().item())
-        c_no = float((preds_no_pos[mask] == idx).float().mean().item())
-        print(f"  Lớp {idx} ({name:14s}): với PosEmbed={c_pos:.3f} | không PosEmbed={c_no:.3f}")
+        c_pos = int((preds_pos[mask] == idx).sum())
+        c_no = int((preds_no_pos[mask] == idx).sum())
+        per_class.append((c_pos, c_no, int(mask.sum())))
+        print(f"{idx} {name:<18}{f'{c_pos}/{int(mask.sum())}':<8}{c_no}/{int(mask.sum())}")
+
+    swap_mask = y_te_t >= 2
+    flipped = 5 - y_te_t[swap_mask]  # 2 <-> 3
+    same_logits = bool(torch.allclose(logits_no_pos, logits_no_pos_sw, atol=1e-5))
+    follow = int((logits_pos_sw.argmax(dim=1)[swap_mask] == flipped).sum())
+    print("Đổi chỗ patch 0 và patch 15:")
+    print(f"không PosEmbed, logits giữ nguyên: {same_logits}")
+    print(f"có PosEmbed, nhãn 2 và 3 đổi theo: {follow}/{int(swap_mask.sum())}")
 
     # Trung bình trọng số chú ý từ [CLS] tới 16 patch ở tầng cuối (trên toàn tập Test và các head)
     cls_to_patches = attn_pos[:, :, 0, 1:].mean(dim=(0, 1)).numpy()
-    top_patches = np.argsort(-cls_to_patches)[:4]
-    print("Top-4 patch nhận chú ý cao nhất từ [CLS]:")
-    for p_idx in top_patches:
-        row, col = divmod(int(p_idx), 4)
-        print(f"  Patch {int(p_idx):2d} (lưới hàng={row}, cột={col}): weight={cls_to_patches[p_idx]:.4f}")
+    top2 = sorted(int(i) for i in np.argsort(-cls_to_patches)[:2])
+    print(f"Hai patch [CLS] chú ý nhiều nhất: {top2}")
+    print(f"Hai patch đó nhận hơn nửa chú ý: {bool(cls_to_patches[top2].sum() > 0.5)}")
+    return {
+        "x_te_bgr": x_te_bgr,
+        "y_te": y_te,
+        "per_class": per_class,
+        "class_labels": short,
+        "cls_attention": cls_to_patches,
+    }
 
 
+# === SNIPPET: torchvision_vit | ViT-B/16 của torchvision: số token, số khối và chỗ thay head ===
+def torchvision_vit_check(num_classes: int = 4) -> dict[str, int]:
+    """Đọc cấu hình vit_b_16 (weights=None) và kiểm tra đầu ra cho ảnh 224x224."""
+    print("\n=== 3. torchvision vit_b_16 (weights=None) ===")
+    # Thực tế dùng weights=ViT_B_16_Weights.DEFAULT rồi thay heads.head cho số lớp mới
+    vit_ref = tv_models.vit_b_16(weights=None, num_classes=num_classes).eval()
+    with torch.no_grad():
+        ref_out = vit_ref(torch.zeros(1, 3, 224, 224))
+    n_layers = len(vit_ref.encoder.layers)
+    n_heads = vit_ref.encoder.layers[0].self_attention.num_heads
+    head = vit_ref.heads.head
+    print(f"patch {vit_ref.patch_size}, {vit_ref.seq_length} token, d = {vit_ref.hidden_dim}")
+    print(f"{n_layers} khối encoder, {n_heads} head mỗi khối")
+    print(f"Tham số: {sum(p.numel() for p in vit_ref.parameters()):,}")
+    print(f"heads.head: Linear({head.in_features}, {head.out_features})")
+    print(f"Ảnh (1, 3, 224, 224) -> logits {tuple(ref_out.shape)}")
+    return {"seq_length": vit_ref.seq_length, "layers": n_layers}
+
+
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
-    t0 = time.perf_counter()
     set_seed(SEED)
     demo_patch_embedding_equivalence()
     verify_hand_worked_vit()
+    torchvision_vit_check()
     run_experiments()
-    print(f"\nTổng thời gian chạy CPU: {time.perf_counter() - t0:.2f}s")
 
 
 if __name__ == "__main__":
