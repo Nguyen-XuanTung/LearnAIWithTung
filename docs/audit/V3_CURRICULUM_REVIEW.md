@@ -12,7 +12,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Python thực dụng | 4 | 0 | 0 | 4 |
 | Data Science | 8 | 0 | 0 | 8 |
 | ML cơ bản | 14 | 14 | 0 | 0 |
-| Đánh giá mô hình | 3 | 1 | 0 | 2 |
+| Đánh giá mô hình | 3 | 2 | 0 | 1 |
 | ML nâng cao | 5 | 0 | 0 | 5 |
 | Unsupervised | 5 | 0 | 0 | 5 |
 | Time Series & FinML | 4 | 0 | 0 | 4 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 27 | 52 | 152 |
+| Tổng | 231 | 28 | 52 | 151 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -89,7 +89,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
 | ml-17 | Metric phân loại và hồi quy; ngưỡng đổi precision và recall | lecture, 596 âm tiết đọc chính (4 phút), hình 2, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1914 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | eval-threshold, eval-roc, eval-pr (scripts/figlib/ml.py); playground confusion-matrix-metrics | Hình đầu: dời ngưỡng sang trái bắt thêm ô vuông cam nhưng kéo theo chấm xanh | Đã sửa. Trước: classic: bảng công thức mọi chỉ số, bảng thư viện, quy trình, bốn bảng số kể lại bằng lời; playground nằm cuối. Đã làm: hình 160 khách test theo xác suất với ngưỡng 0,5 và 0,175 (đếm được TP, FP, FN khớp stdout); tính tay precision, recall, F1 và chi phí 120 so với 60; cặp ROC và PR trên validation với hai điểm ngưỡng; playground confusion-matrix-metrics nhúng tại chỗ; MAE, RMSE, R² tính tay; hiệu chuẩn, F2 và Youden J vào Đào sâu | Giá lỗi 1 và 5 là giả định của file ví dụ; dữ liệu telecom_churn là bảng luyện tập |
-| ml-18 | Chia train, validation, test; cross-validation luân phiên các fold | classic, 1807 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ 5 fold luân phiên; sơ đồ chia theo thời gian |  | Chưa sửa |  |
+| ml-18 | Chia train, validation, test; cross-validation luân phiên các fold | lecture, 521 âm tiết đọc chính (3 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1807 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | cv-leak, cv-folds (scripts/figlib/ml.py) | Hình đầu: dữ liệu không tín hiệu mà đo rò rỉ vẫn ra 74% và 97% | Đã sửa. Trước: classic: lý thuyết, bảng thư viện, quy trình, năm bẫy và kết quả kể lại bằng lời, không có hình. Đã làm: mở bằng bẫy chọn 15 trong 500 cột nhiễu (73,75% so với 46,9%) và bẫy cùng khách hai phía (97,1% so với 48,3%) trong một hình; hình các fold thật của KFold, GroupKFold, TimeSeriesSplit trên 20 dòng; tính tay KFold không xáo trên nhãn xếp; OOF và bảng năm bẫy vào Đào sâu | Dữ liệu các bẫy là dữ liệu tự sinh có seed trong file ví dụ |
 | ev-03 | Baseline trước, rồi chẩn đoán underfitting và overfitting | classic, 1845 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Learning curve train và validation; bảng lỗi theo nhóm dữ liệu |  | Chưa sửa |  |
 
 ## ML nâng cao (`ml-advanced`)

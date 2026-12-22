@@ -1401,3 +1401,73 @@ def eval_curves_fig() -> None:
     ax.legend(loc="lower left", fontsize=9.5, frameon=False)
     save(fig, G, "eval-pr", pr_auc=float(ap), base_rate=base,
          points={str(t): [float(marks[t][1]), float(marks[t][2])] for t in marks})
+
+
+# ---------------------------------------------------------------- ml-18 cross-validation and leakage
+
+@figure(G)
+def cv_folds_fig() -> None:
+    """Which of 20 rows each splitter holds out in each fold: shuffled KFold, GroupKFold (5 customers of 4 rows), TimeSeriesSplit."""
+    from matplotlib.patches import Rectangle
+    from sklearn.model_selection import GroupKFold, KFold, TimeSeriesSplit
+    n = 20
+    groups = np.repeat(np.arange(5), 4)
+    X = np.zeros((n, 1))
+    schemes = [
+        ("KFold xáo trộn", list(KFold(n_splits=5, shuffle=True, random_state=42).split(X))),
+        ("GroupKFold: 5 khách, mỗi khách 4 dòng", list(GroupKFold(n_splits=5).split(X, groups=groups))),
+        ("TimeSeriesSplit: dòng xếp theo ngày", list(TimeSeriesSplit(n_splits=5).split(X))),
+    ]
+    fig, axes = new(4.0, 5.6, nrows=3)
+    for ax, (title, folds) in zip(axes, schemes):
+        for k, (tr, va) in enumerate(folds):
+            for i in range(n):
+                colour = BLUE if i in tr else ORANGE if i in va else "#e4dfd6"
+                ax.add_patch(Rectangle((i, len(folds) - 1 - k), 0.92, 0.85, color=colour, lw=0))
+        if "Group" in title:
+            for b in range(4, n, 4):
+                ax.axvline(b - 0.04, color=INK, lw=1)
+        ax.set_xlim(0, n)
+        ax.set_ylim(-0.1, len(folds))
+        ax.set_yticks([len(folds) - 1 - k + 0.42 for k in range(len(folds))], [f"lần {k + 1}" for k in range(len(folds))], fontsize=10)
+        ax.set_xticks([])
+        ax.tick_params(axis="y", length=0)
+        for side in ("left", "bottom"):
+            ax.spines[side].set_visible(False)
+        ax.set_title(title, loc="left", fontsize=11.5)
+    handles = [Rectangle((0, 0), 1, 1, color=BLUE), Rectangle((0, 0), 1, 1, color=ORANGE), Rectangle((0, 0), 1, 1, color="#e4dfd6")]
+    axes[-1].legend(handles, ["dùng để học", "dùng để đo", "chưa dùng"], loc="upper center", bbox_to_anchor=(0.5, -0.08),
+                    ncol=3, fontsize=10, frameon=False, handlelength=1.2, columnspacing=1.0)
+    fig.tight_layout(h_pad=1.2)
+    save(fig, G, "cv-folds", rows=n, folds={t: [[int(i) for i in va] for _, va in f] for t, f in schemes})
+
+
+@figure(G)
+def cv_leak_fig() -> None:
+    """Two of the example's leakage traps on data with no real signal: the leaky score against the clean one."""
+    ns = example("model-evaluation", "ml-18")
+    table = ns["demonstrate_five_leakage_traps"]()
+    out = recorded_stdout("model-evaluation", "ml-18")
+    rows = {r["trap"]: r for _, r in table.iterrows()}
+    picks = [("2. SelectKBest ngoai CV", "Chọn 15 trong\n500 cột nhiễu"), ("3. Group leakage (KFold)", "Cùng một khách\nở cả hai phía")]
+    for key, _ in picks:
+        r = rows[key]
+        line = next(l for l in out.splitlines() if key in l)
+        assert f"{r['leaky']:.4f}" in line and f"{r['clean']:.4f}" in line, line
+    fig, ax = new(4.0, 2.8)
+    for i, (key, label) in enumerate(picks):
+        r = rows[key]
+        ax.bar(i - 0.19, r["leaky"] * 100, width=0.36, color=ORANGE, hatch="//", edgecolor="white", label="đo rò rỉ" if i == 0 else None)
+        ax.bar(i + 0.19, r["clean"] * 100, width=0.36, color=BLUE, label="đo sạch" if i == 0 else None)
+        ax.text(i - 0.19, r["leaky"] * 100 + 1.5, pct(r["leaky"], 1), ha="center", fontsize=10.5)
+        ax.text(i + 0.19, r["clean"] * 100 - 3, pct(r["clean"], 1), ha="center", va="top", fontsize=10.5, color="white")
+    ax.axhline(50, color=INK, lw=1, ls=":")
+    ax.text(1.42, 51.5, "đoán bừa", ha="left", fontsize=10)
+    ax.set_xlim(-0.5, 1.9)
+    ax.set_xticks([0, 1], [p[1] for p in picks], fontsize=10.5)
+    ax.tick_params(axis="x", length=0)
+    ax.set_ylim(0, 126)
+    ax.set_yticks([0, 25, 50, 75, 100])
+    ax.set_ylabel("độ chính xác (%)")
+    ax.legend(loc="upper left", fontsize=10, frameon=False, ncol=2)
+    save(fig, G, "cv-leak", **{k: {"leaky": float(rows[k]["leaky"]), "clean": float(rows[k]["clean"])} for k, _ in picks})
