@@ -89,3 +89,44 @@ def top_p_fig() -> None:
     fig.subplots_adjust(hspace=0.6)
     save(fig, G, "top-p", top_p=0.5, kept=tokens[:keep_n], before=[round(float(v), 4) for v in p],
          after=[round(float(v), 4) for v in renorm])
+
+
+@figure(G)
+def scale_fig() -> None:
+    """Parameters and training text of the small Transformer of nlp-10 against GPT-3 (llm-01)."""
+    import csv
+    import json
+
+    from . import ORANGE
+
+    stdout = json.loads((ROOT / "src" / "generated" / "examples" / "nlp-10.json").read_text(encoding="utf-8"))["stdout"]
+    small_params = int(re.search(r"Tham số: ([\d.]+),", stdout).group(1).replace(".", ""))
+    with (ROOT / "datasets" / "product_reviews_vi.csv").open(encoding="utf-8") as f:
+        texts = sorted({row["text"] for row in csv.DictReader(f)})
+    small_words = sum(len(t.split()) for t in texts)
+    gpt3_params, gpt3_tokens = 175e9, 300e9  # Brown et al. 2020: 175B parameters, trained on 300B tokens
+    fig, axes = new(3.6, 3.1, nrows=2)
+    panels = [
+        (axes[0], "Số tham số", [("Transformer nhỏ", small_params, "tham số"), ("GPT-3", gpt3_params, "tham số")]),
+        (axes[1], "Văn bản huấn luyện", [(f"{len(texts)} câu đánh giá", small_words, "từ"), ("GPT-3", gpt3_tokens, "token")]),
+    ]
+    for ax, title, rows in panels:
+        y = [1, 0]
+        vals = [v for _, v, _ in rows]
+        ax.barh(y, vals, height=0.56, color=[BLUE, ORANGE])
+        ax.set_xscale("log")
+        ax.set_xlim(1, 1e14)
+        ax.set_yticks(y, [name for name, _, _ in rows], fontsize=9.6)
+        ax.tick_params(axis="y", length=0)
+        ax.set_xticks([1e3, 1e7, 1e11], ["1 nghìn", "10 triệu", "100 tỉ"])
+        ax.tick_params(axis="x", labelsize=8.4)
+        ax.minorticks_off()
+        ax.set_title(title, loc="left", fontsize=10.2)
+        for yi, (_, v, unit) in zip(y, rows):
+            label = f"{int(v):,}".replace(",", ".") if v < 1e6 else f"{v / 1e9:.0f} tỉ"
+            ax.text(v * 1.6, yi, f"{label} {unit}", va="center", ha="left", fontsize=9, color=INK)
+        for side in ("top", "right", "left"):
+            ax.spines[side].set_visible(False)
+    fig.subplots_adjust(hspace=0.8, left=0.3, right=0.98, top=0.91, bottom=0.09)
+    save(fig, G, "scale", small_params=small_params, small_words=small_words, sentences=len(texts),
+         gpt3_params=gpt3_params, gpt3_tokens=gpt3_tokens, ratio_params=round(gpt3_params / small_params))

@@ -19,7 +19,12 @@ Chữ "lớn" nói về hai thứ:
 - **Số tham số.** Tham số là các con số bên trong mô hình được điều chỉnh khi huấn luyện. GPT-3, công bố năm 2020, có 175 tỉ tham số. Các mô hình hiện nay có từ vài tỉ tới hàng trăm tỉ, hoặc hơn.
 - **Lượng dữ liệu huấn luyện.** Hàng nghìn tỉ token văn bản: trang web, sách, code, bài báo khoa học.
 
-Để so sánh, bộ phân loại email rác bạn có thể làm trong môn học máy có vài nghìn tham số và học từ vài nghìn email.
+```figure
+/images/fig/llm/scale.png | Số tham số và lượng văn bản huấn luyện của một Transformer nhỏ trong khóa học so với GPT-3, trên trục log
+caption: Trục chia theo log, mỗi vạch gấp 10.000 lần vạch trước. Số của Transformer nhỏ đọc từ ví dụ đã chạy của bài BERT và Transformer cho NLP ứng dụng; số của GPT-3 theo bài báo của Brown và cộng sự.
+```
+
+Transformer nhỏ trong bài [BERT và Transformer cho NLP ứng dụng](/#/lesson/nlp-10) có 23.490 tham số. Dữ liệu của nó là 28 câu đánh giá khác nhau, tổng cộng 341 từ. Tính tay: $175 \cdot 10^9 / 23\,490 \approx 7{,}45$ triệu, tức GPT-3 lớn gấp khoảng 7,45 triệu lần. Token là các mẩu văn bản mà mô hình đọc: một từ, một phần của từ hay một dấu câu; bài [Token và tokenizer](/#/lesson/llm-03) nói kỹ hơn.
 
 ## Mô hình khác sản phẩm
 
@@ -60,6 +65,11 @@ Với sinh viên, mô hình mở nhỏ chạy trên laptop là cách học và t
 
 > [!solution] Lời giải
 > Vài lý do: dữ liệu nhạy cảm không được gửi ra ngoài, nên phải chạy trên máy chủ riêng; muốn tinh chỉnh sâu; muốn chi phí cố định thay vì trả theo token; cần chạy không có mạng. Đổi lại, nhóm phải tự lo hạ tầng.
+
+**3.** GPT-3 có 175 tỉ tham số và học trên 300 tỉ token. Trung bình mỗi token huấn luyện ứng với bao nhiêu tham số?
+
+> [!solution] Lời giải
+> $175 / 300 \approx 0{,}58$ tham số cho mỗi token. Transformer nhỏ có 23.490 tham số cho 341 từ, khoảng 69 tham số mỗi từ: mô hình nhỏ có quá nhiều tham số so với dữ liệu. Trong bài đó, nó đúng hết câu học ở cả 28 lần, nhưng đoán câu bỏ ra chỉ đúng 18/28, gần mức luôn đoán khen (16/28).
 
 > [!sources]
 > - Brown và cộng sự, [Language Models are Few-Shot Learners](https://arxiv.org/abs/2005.14165), NeurIPS 2020.

@@ -197,7 +197,7 @@ agents | agt-08 | Core | claude-code-permissions, anthropic-agents-2024 | PASS |
 agents | agt-09 | Core | anthropic-harness-2025, anthropic-agents-2024 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 agents | agt-10 | Core | jimenez-2024-swebench, yao-2024-taubench, yang-2024-sweagent | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 agents | agt-11 | Core | anthropic-agents-2024, owasp-llm-2025 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
-llm | llm-01 | Core | brown-2020, slp3 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
+llm | llm-01 | Core | brown-2020, slp3 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 llm | llm-03 | Core | sennrich-2016, hf-nlp, slp3 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 llm | llm-04 | Core | mikolov-2013, slp3, sentence-transformers-docs | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 llm | llm-05 | Core | vaswani-2017, d2l, slp3 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
