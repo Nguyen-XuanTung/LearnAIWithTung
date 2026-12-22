@@ -174,3 +174,43 @@ def rag_scores_fig() -> None:
               loc="lower right", frameon=False, fontsize=9)
     save(fig, G, "rag-scores", query="Điểm dưới bao nhiêu thì phải thi lại?", top_k=2,
          scores={t: round(v, 4) for t, v in scores.items()}, matched={titles[i]: m for i, _, m in ranked})
+
+
+@figure(G)
+def mcp_links_fig() -> None:
+    """app-09's count: 5 AI apps and 8 services need 5 x 8 = 40 pairwise connectors, or 5 + 8 = 13 parts that
+    each speak one shared protocol (the middle band is the protocol, not a broker)."""
+    import matplotlib.pyplot as plt
+    apps, services = 5, 8
+    ya = np.linspace(0.9, 0.1, apps)
+    ys = np.linspace(0.95, 0.05, services)
+    fig, axes = plt.subplots(1, 2, figsize=(3.6, 2.3))
+    links = []
+    for ax, title in zip(axes, ("nối từng cặp", "giao thức chung")):
+        ax.set_xlim(-0.12, 1.12)
+        ax.set_ylim(-0.02, 1.08)
+        ax.axis("off")
+        ax.set_title(title, fontsize=9, color=MUTED, pad=2)
+    n = 0
+    for a in ya:
+        for b in ys:
+            axes[0].plot([0, 1], [a, b], color="#c9c4ba", lw=0.7, zorder=1)
+            n += 1
+    links.append(n)
+    axes[1].axvspan(0.42, 0.58, ymin=0.02, ymax=0.98, color=BLUE_TINT, zorder=0)
+    axes[1].text(0.5, 0.5, "MCP", rotation=90, ha="center", va="center", fontsize=9, color=BLUE)
+    n = 0
+    for a in ya:
+        axes[1].plot([0, 0.42], [a, a], color="#c9c4ba", lw=0.9, zorder=1)
+        n += 1
+    for b in ys:
+        axes[1].plot([0.58, 1], [b, b], color="#c9c4ba", lw=0.9, zorder=1)
+        n += 1
+    links.append(n)
+    assert links == [apps * services, apps + services] == [40, 13]
+    for ax, count in zip(axes, links):
+        ax.scatter(np.zeros(apps), ya, s=30, color=BLUE, zorder=3, label="ứng dụng AI")
+        ax.scatter(np.ones(services), ys, s=26, marker="s", color=ORANGE, zorder=3, label="dịch vụ")
+        ax.text(0.5, -0.02, f"{count} phần", ha="center", va="top", fontsize=10, color=INK, transform=ax.transData)
+    axes[0].legend(loc="upper center", bbox_to_anchor=(1.05, -0.12), ncol=2, frameon=False, fontsize=9)
+    save(fig, G, "mcp-links", apps=apps, services=services, pairwise=links[0], shared=links[1])

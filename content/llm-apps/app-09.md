@@ -10,6 +10,10 @@ Bạn muốn trợ lý lập trình đọc được issue trên GitHub, tra đư
 
 Tính tay: 5 ứng dụng AI, 8 dịch vụ. Nếu mỗi cặp cần một đoạn code kết nối riêng, có $5 \times 8 = 40$ đoạn. Với một giao thức chung, mỗi ứng dụng hỗ trợ giao thức một lần, mỗi dịch vụ có một máy chủ MCP: $5 + 8 = 13$ phần. Giống như cổng USB: nhà sản xuất chuột không cần viết riêng cho từng hãng máy tính.
 
+![Bên trái 5 chấm xanh nối với 8 ô vuông cam bằng 40 đường; bên phải mỗi chấm và mỗi ô chỉ nối vào một dải MCP, tổng 13 đường](/images/fig/app/mcp-links.png "5 ứng dụng AI và 8 dịch vụ. Dải giữa là giao thức, không phải một máy chủ trung gian: mỗi ứng dụng hỗ trợ MCP một lần, mỗi dịch vụ có một máy chủ MCP.")
+
+Khoảng cách lớn dần khi thêm dịch vụ: dịch vụ thứ 9 cần thêm 5 đoạn nếu nối từng cặp, nhưng chỉ thêm 1 máy chủ MCP.
+
 ## Ba vai
 
 ```sequence
@@ -64,6 +68,11 @@ Tên file và vị trí tùy ứng dụng, xem tài liệu của ứng dụng b�
 
 > [!solution] Lời giải
 > Ai viết, mã nguồn có công khai không, nó cần quyền gì với hộp thư, dữ liệu có gửi đi đâu không, có cho phép duyệt trước khi gửi email không. Máy chủ này vừa đọc dữ liệu riêng tư, vừa nhận nội dung không tin cậy từ email lạ, vừa gửi được ra ngoài: đủ ba yếu tố nguy hiểm trong bài [Prompt injection và bộ ba nguy hiểm](/#/lesson/hns-12).
+
+**3.** Bạn bật 4 máy chủ MCP, mỗi máy chủ có 10 công cụ, mỗi mô tả công cụ kèm schema khoảng 150 token (giả định). Mỗi lời gọi mô hình mang thêm bao nhiêu token chỉ cho mô tả công cụ? Nếu chỉ bật 1 máy chủ cần cho việc đang làm thì sao?
+
+> [!solution] Lời giải
+> $4 \times 10 \times 150 = 6.000$ token mỗi lời gọi. Chỉ bật 1 máy chủ: $10 \times 150 = 1.500$ token, bớt 4.500 token ở mọi lời gọi, và mô hình có ít lựa chọn sai hơn.
 
 > [!sources]
 > - Model Context Protocol, [Đặc tả và tài liệu](https://modelcontextprotocol.io/), trực tuyến.
