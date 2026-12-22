@@ -284,3 +284,45 @@ def gen05_threshold_fig() -> None:
     fig.tight_layout(pad=0.3)
     save(fig, G, "gen-guard-threshold", source="examples/genai-llm/gen-05.py NEW_BENIGN, NEW_ATTACKS, blocked_counts",
          taus=taus, attacks_blocked=hits, clean_blocked=falses)
+
+
+# ---------------------------------------------------------------- gen-06
+
+
+@figure(G)
+def gen06_rank_fig() -> None:
+    """Test MSE of LoRA at ranks 1 to 16 when the needed change has rank 4 or full rank 64, against full fine-tuning."""
+    from . import BLUE, ORANGE
+
+    ns = example("genai-llm", "gen-06")
+    results = {tr: ns["run_ranks"](tr) for tr in (4, 64)}
+    for tr, res in results.items():
+        assert_recorded("gen-06", f"{'ΔW hạng ' + str(tr):10}" + "".join(f"{v:6.3f}" for v in res["lora"].values()))
+    ranks = list(results[4]["lora"].keys())
+    fig, ax = new(4.4, 2.8)
+    styles = {4: (BLUE, "o", "-", "ΔW cần học có hạng 4"), 64: (ORANGE, "s", "--", "ΔW cần học có hạng 64")}
+    for tr, res in results.items():
+        colour, marker, ls, label = styles[tr]
+        ax.plot(ranks, list(res["lora"].values()), color=colour, marker=marker, ls=ls, lw=1.7, ms=6, label=label)
+    full = results[4]["full"]
+    ax.axhline(full, color=MUTED, lw=0.9, ls=":")
+    ax.text(1, full * 1.2, "tinh chỉnh toàn bộ", ha="left", va="bottom", fontsize=8, color=MUTED)
+    before = results[4]["before"]
+    ax.axhline(before, color=MUTED, lw=0.9, ls=":")
+    ax.text(16, before * 1.12, "trước khi học", ha="right", va="bottom", fontsize=8, color=MUTED)
+    ax.set_xscale("log", base=2)
+    ax.set_yscale("log")
+    ax.set_xticks(ranks, [f"{r}\n{r * 128}" for r in ranks])
+    ax.set_yticks([0.003, 0.01, 0.03, 0.1, 0.3, 1.0], ["0,003", "0,01", "0,03", "0,1", "0,3", "1"])
+    ax.minorticks_off()
+    ax.set_ylim(0.0018, 1.4)
+    ax.set_xlabel("hạng r của LoRA (dòng dưới: số tham số được học)", fontsize=8.6)
+    ax.set_ylabel("MSE trên tập kiểm tra", fontsize=8.8)
+    ax.tick_params(labelsize=8.2)
+    ax.legend(fontsize=8.2, frameon=False, loc="center left", bbox_to_anchor=(0.0, 0.42))
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    fig.tight_layout(pad=0.3)
+    save(fig, G, "gen-lora-rank", source="examples/genai-llm/gen-06.py run_ranks",
+         ranks=ranks, mse={str(tr): [round(v, 4) for v in res["lora"].values()] for tr, res in results.items()},
+         full=[round(res["full"], 4) for res in results.values()], before=[round(res["before"], 4) for res in results.values()])

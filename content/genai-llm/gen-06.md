@@ -1,177 +1,133 @@
 ---
 id: gen-06
-slug: finetuning-llm-lora-peft
-course: genai-llm
-order: 6
 title: Fine-tuning LLM, LoRA và PEFT thực hành nhẹ
-englishTitle: LLM Fine-Tuning, LoRA & PEFT
-difficulty: advanced
-estimatedMinutes: 15
-prerequisites:
-  - dl-19
-  - nlp-10
-  - gen-01
-tags:
-  - fine-tuning
-  - lora
-  - peft
-  - qlora
-sources:
-  - peft-docs
-  - hf-nlp
-  - pytorch-docs
-libraries:
-  - torch
-objectives:
-  - Phân tích ma trận quyết định giữa Prompting, RAG và Fine-tuning dựa trên bài toán kiến thức động vs phong cách và định dạng.
-  - Hiểu bản chất toán học phân rã hạng thấp Delta W = (alpha / r) * B @ A của LoRA, cách khởi tạo B = 0 và gộp trọng số khi suy luận.
-  - Triển khai LoRALinear trong PyTorch giúp giảm trên 95% tham số huấn luyện mà vẫn đạt chất lượng tương đương Full Fine-tuning.
-playground: null
-isSupplementary: false
+format: lecture
 ---
 
-<!-- tier:quick -->
+## Chỉ học phần thay đổi
 
-## Bài toán thực tế
+Tinh chỉnh (fine-tuning) là học tiếp một mô hình đã huấn luyện sẵn trên dữ liệu của nhiệm vụ mới. Tinh chỉnh toàn bộ cập nhật mọi trọng số. LoRA (Low-Rank Adaptation) giữ nguyên ma trận gốc $W_0$ và chỉ học phần thay đổi dưới dạng tích của hai ma trận nhỏ.
 
-Giả sử bạn cần mô hình hiểu cấu trúc phản hồi tiếng Việt đặc thù ngành thương mại điện tử trên `datasets/product_reviews_vi.csv`, hoặc xuất ra văn phong chuẩn xác của doanh nghiệp mà Prompt Engineering vẫn chưa ổn định. Nếu bạn cập nhật toàn bộ trọng số (Full Fine-tuning) một mô hình LLM 7 tỷ tham số (7B) ở độ chính xác FP16 với bộ tối ưu AdamW, chỉ riêng lưu trọng số, gradient và trạng thái optimizer đã tiêu tốn xấp xỉ **112 GB VRAM**, vượt xa GPU Colab T4 16 GB.
+Ví dụ của bài dùng một lớp 64 x 64 làm "lớp đã huấn luyện". Nhiệm vụ mới cần $W_0 + \Delta W$, với $\Delta W$ tự tạo có hạng 4 hoặc hạng đầy đủ 64:
 
-Câu hỏi thực chiến gồm hai phần: (1) Khi nào thực sự cần Fine-tuning thay vì RAG hay Prompting? (2) Làm sao huấn luyện mô hình lớn trên phần cứng hạn chế bằng **LoRA (Low-Rank Adaptation)** và **PEFT (Parameter-Efficient Fine-Tuning)**?
+```figure
+/images/fig/gen/gen-lora-rank.png | MSE trên tập kiểm tra của LoRA ở các hạng r, khi phần thay đổi cần học có hạng 4 hoặc hạng 64
+caption: Khi phần thay đổi có hạng 4, LoRA r = 4 với 512 tham số đạt mức của tinh chỉnh toàn bộ 4096 tham số. Khi nó có hạng 64, r = 16 vẫn còn xa. Số liệu tính từ ví dụ của bài.
+```
 
-## Lý thuyết đủ dùng
+```output
+LoRA r         1     2     4     8    16
+ΔW hạng 4  0.390 0.229 0.003 0.003 0.003
+ΔW hạng 64 0.565 0.517 0.431 0.299 0.145
+tinh chỉnh toàn bộ: 0.003 và 0.003
+mức nhiễu: 0.0025
+```
 
-![Kiến trúc LoRA W_0 + (alpha/r) * B @ A và so sánh VRAM với Full Fine-tuning](/diagrams/gen-06.svg)
+## Đọc hình
 
-**Quan sát hình:** Nhánh trái là ma trận trọng số gốc $W_0 \in \mathbb{R}^{d_{\text{out}} \times d_{\text{in}}}$ được **đóng băng hoàn toàn** (`requires_grad = False`). Nhánh phải là hai ma trận nhỏ hạng thấp $A \in \mathbb{R}^{r \times d_{\text{in}}}$ và $B \in \mathbb{R}^{d_{\text{out}} \times r}$ với $r \ll \min(d_{\text{in}}, d_{\text{out}})$. Khi suy luận trong sản xuất, $B A$ có thể gộp trực tiếp vào $W_0$ để loại bỏ hoàn toàn độ trễ phụ trội.
+Với phần thay đổi hạng 4, từ $r = 4$ trở đi MSE chạm mức nhiễu của dữ liệu (0,0025): LoRA học đủ phần cần học. Với $r = 1$ hay 2, nó chỉ học được một phần.
 
-Công thức cốt lõi của lớp **LoRA Linear**:
+Với phần thay đổi hạng 64, hạng 16 vẫn còn MSE 0,145, trong khi tinh chỉnh toàn bộ đạt 0,003. LoRA đặt cược rằng phần thay đổi khi tinh chỉnh có hạng thấp. Bài báo LoRA nêu đây là giả thuyết và kiểm trên các mô hình ngôn ngữ của họ; trên mô hình và dữ liệu của mình, phải đo.
+
+## Công thức
 
 $$
 h = W_0 x + \frac{\alpha}{r} B A x
 $$
 
-Ba điểm thiết kế tinh tế quyết định thành công của LoRA:
-1. **Khởi tạo không làm hỏng mô hình gốc**: $A$ khởi tạo phân phối chuẩn (hoặc Kaiming), còn **$B$ bắt buộc khởi tạo bằng $0$**. Nhờ vậy tại bước 0, $\Delta W = B A = 0$, đầu ra ban đầu khớp tuyệt đối mô hình tiền huấn luyện gốc.
-2. **Giảm mạnh số tham số huấn luyện**: thay vì cập nhật $d_{\text{out}} \times d_{\text{in}}$ trọng số, LoRA chỉ huấn luyện $r(d_{\text{in}} + d_{\text{out}})$ tham số. Ví dụ với lớp $4096 \times 4096$ và $r = 8$, số tham số cần cập nhật giảm hơn 250 lần!
-3. **Suy luận không độ trễ bằng `merge_weights()`**: sau khi huấn luyện xong, ta tính một lần $W_{\text{merged}} = W_0 + \frac{\alpha}{r} B A$. Lúc phục vụ người dùng, chỉ còn đúng một phép nhân ma trận như mô hình gốc.
+$$
+A \in \mathbb{R}^{r \times d_{in}}, \qquad B \in \mathbb{R}^{d_{out} \times r}
+$$
 
-**Khi nào nên dùng và không nên dùng (Prompting vs RAG vs Fine-tuning):**
+$W_0$ đóng băng. Chỉ $A$ và $B$ được học, tổng cộng $r(d_{in} + d_{out})$ tham số thay vì $d_{in} \cdot d_{out}$. Hệ số $\alpha/r$ chỉnh độ lớn của phần thêm; ví dụ đặt $\alpha = r$ nên hệ số bằng 1.
 
-| Phương pháp | Nên dùng khi | Không nên dùng khi |
-| --- | --- | --- |
-| Prompt Engineering + Few-shot | Muốn thử nghiệm nhanh trong vài giờ, tác vụ tổng quát, chưa có dữ liệu gắn nhãn lớn | Cần định dạng phức tạp ổn định với chi phí prompt ngắn hoặc độ chính xác cao ở miền hẹp |
-| RAG | Cần tra cứu **kiến thức mới thay đổi hàng ngày** (giá bán, tồn kho, chính sách) và bắt buộc trích nguồn chống bịa đặt | Dùng RAG để ép giọng văn hay học cú pháp ngôn ngữ mới |
-| LoRA / QLoRA Fine-tuning | Cần dạy mô hình **phong cách, định dạng chuyên biệt, khả năng xử lý ngôn ngữ/thuật ngữ hẹp**, hoặc nén năng lực mô hình lớn xuống mô hình nhỏ chạy rẻ hơn | Muốn "nhồi" tri thức thời gian thực hay dữ liệu thay đổi liên tục (vẫn phải kết hợp RAG!) |
+Tính tay cho một ma trận 4096 x 4096 với $r = 8$: tinh chỉnh toàn bộ học $4096^2 = 16.777.216$ tham số. LoRA học $8 \cdot (4096 + 4096) = 65.536$ tham số, ít hơn 256 lần.
 
-## Thư viện sử dụng
+## B bằng 0, rồi gộp lại
 
-| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |
-| --- | --- | --- | --- | --- | --- |
-| `torch` | Tự cài đặt lớp `LoRALinear`, đóng băng $W_0$ và kiểm chứng phép gộp trọng số | `nn.Module`, `nn.Linear`, `F.linear`, `requires_grad` | Input: tensor `x`; Output: `h = W_0 x + (alpha/r) B A x` | Quên `requires_grad_(False)` cho $W_0$ hoặc quên khởi tạo $B = 0$ ở bước đầu | Viết trực tiếp cho mọi lớp `Conv1d`/`Embedding` |
-| HuggingFace `peft` (Sản xuất / Colab) | Tự động gắn Adapter LoRA vào các mô hình Transformer (`q_proj`, `v_proj`, v.v.) | `LoraConfig`, `get_peft_model()`, `merge_and_unload()` | Input: pretrained model; Output: `PeftModel` chỉ train adapter | Chọn sai `target_modules` theo từng họ kiến trúc (ví dụ Llama là `q_proj, v_proj`, còn BERT/PhoBERT khác tên) | `trl` `SFTTrainer`, `Unsloth` |
-| `bitsandbytes` + `transformers` (Sản xuất QLoRA) | Nén trọng số đóng băng $W_0$ xuống 4-bit NF4 để train mô hình 7B trên GPU 16 GB | `BitsAndBytesConfig(load_in_4bit=True)` | Input: checkpoint HuggingFace; Output: model lượng tử hóa 4-bit + adapter FP16/BF16 | Không cài tương thích phiên bản CUDA trên máy local (khuyên chạy trên Colab GPU T4) | Dịch vụ Fine-tuning quản lý sẵn hoặc `llama.cpp` |
-| `scikit-learn` (`TfidfVectorizer`, `GroupShuffleSplit`) | Tách tập train/test không trùng lặp văn bản và rút trích đặc trưng baseline nhẹ chạy CPU | `GroupShuffleSplit`, `TfidfVectorizer(analyzer="char_wb")` | Input: `product_reviews_vi.csv`; Output: ma trận đặc trưng `(N, D)` không leakage | Chia ngẫu nhiên làm câu trùng rò rỉ giữa Train và Test | Chia theo thời gian hoặc mã người dùng |
+$A$ khởi tạo ngẫu nhiên nhỏ, $B$ khởi tạo bằng 0. Vì vậy trước khi học, $BA = 0$ và lớp cho đúng đầu ra của mô hình gốc. Học xong, cộng $\frac{\alpha}{r} BA$ vào $W_0$ một lần thì lúc chạy chỉ còn một phép nhân ma trận như cũ:
 
-## Workflow thực tế
-
-1. **Chẩn đoán trước khi Fine-tune**: xác định rõ đây là bài toán **tri thức động** (dùng RAG) hay **hành vi / cấu trúc / miền ngôn ngữ** (dùng Fine-tuning). Kiểm chứng bằng Prompt Engineering và TF-IDF/LinearSVC trước làm mốc so sánh.
-2. **Làm sạch và chống rò rỉ dữ liệu**: loại bỏ mẫu trùng lặp (như dùng `GroupShuffleSplit` trên `product_reviews_vi.csv`), kiểm tra cân bằng nhãn và chuẩn bị tối thiểu vài trăm đến vài nghìn cặp chuẩn.
-3. **Đóng băng $W_0$ và gắn LoRA**: chọn hạng $r$ nhỏ (`4`, `8`, hoặc `16`), `lora_alpha = 2 * r`, đóng băng toàn bộ trọng số gốc, chỉ mở `requires_grad` cho ma trận $A, B$ và lớp đầu ra phân loại.
-4. **Huấn luyện và theo dõi**: thường dùng learning rate cho LoRA cao hơn Full Fine-tuning nhẹ (ví dụ `1e-4` đến `3e-4` trên Transformer), theo dõi lỗi và Macro-F1 trên tập Validation tách biệt.
-5. **Gộp trọng số và triển khai**: chạy `merge_weights()` (hoặc `model.merge_and_unload()` trong `peft`) để xuất mô hình hợp nhất không độ trễ phụ trội, hoặc giữ nguyên một mô hình nền dùng chung nhiều file adapter nhẹ vài MB theo từng khách hàng.
-
-## Tổng kết nhanh
-
-- Fine-tuning dạy mô hình **cách thực hiện và định dạng**, còn RAG cung cấp **kiến thức mới và trích dẫn**.
-- LoRA đóng băng ma trận gốc $W_0$ và chỉ huấn luyện tích hai ma trận hạng thấp $\Delta W = \frac{\alpha}{r} B A$, cắt giảm trên 95% tham số cần học.
-- Khởi tạo $B = 0$ đảm bảo bước 0 cho đầu ra giống hệt mô hình gốc trước khi học dữ liệu mới.
-- Sau khi huấn luyện, `merge_weights()` cộng $\frac{\alpha}{r} B A$ trực tiếp vào $W_0$ giúp giữ nguyên tốc độ suy luận ban đầu.
-- QLoRA (4-bit NF4 + LoRA) hạ mức VRAM của mô hình 7B từ ~112 GB (Full FT FP16+AdamW) xuống còn khoảng ~6 GB, vừa vặn GPU Colab T4 16 GB.
-
-<!-- tier:practice -->
-
-## Giải thích code mẫu theo khối
-
-File `gen-06.py` cài đặt hoàn chỉnh kiến trúc LoRA bằng PyTorch thuần và đối chiếu trực tiếp với Full Fine-tuning trên dữ liệu `datasets/product_reviews_vi.csv`:
-
-- **Khối `lora_layer`**: tự viết lớp `LoRALinear(nn.Module)` có `base_linear` đóng băng (`requires_grad = False`), cặp ma trận hạng thấp `lora_A` (khởi tạo chuẩn) và `lora_B` (khởi tạo toàn số `0`), cùng hệ số tỷ lệ `alpha / r`. Cài đặt đầy đủ phương thức `merge_weights()` trả về lớp `nn.Linear` đã hợp nhất để kiểm chứng độ khớp số học.
-- **Khối `lora_backbone`**: xây dựng `MiniLLMClassifier` gồm tầng chiếu đầu vào `proj_in` (`256 -> 128`), khối FFN có kết nối phần dư `ffn_up` / `ffn_down` và đầu phân loại `head` (`128 -> 2`), cùng hai hàm `attach_lora_adapters` (đóng băng toàn bộ backbone rồi gắn `LoRALinear`) và `count_parameters` đếm chính xác số lượng và tỷ lệ phần trăm tham số bị đóng băng.
-- **Khối `lora_train_eval`**: tải `product_reviews_vi.csv` (có fallback URL GitHub cho Colab), chia bằng `GroupShuffleSplit` để chống rò rỉ 28 câu mẫu lặp, trích xuất đặc trưng `char_wb` 3-4 gram rồi huấn luyện song song mô hình Full Fine-tuning và mô hình LoRA ($r = 2, \alpha = 4$) trên cùng một điểm khởi tạo.
-
-## Đọc kết quả thực tế
-
-Khi chạy `examples/genai-llm/gen-06.py`, hệ thống in ra các số liệu kiểm chứng sau:
-
-```text
-=== 1. Chuẩn bị dữ liệu product_reviews_vi.csv (GroupShuffleSplit chống leakage) ===
-Train: 235 dòng (21 câu) | Test: 65 dòng (7 câu)
-
-=== 2. So sánh Full Fine-tuning vs LoRA (r=2, alpha=4) ===
-Kiểm chứng bước 0 (B=0) max_diff = 0.00000000
-Kiểm chứng gộp trọng số merge_weights() max_diff = 0.00003052
-Full FT: trainable=66,178/66,178 (frozen 0.00%) | Test Acc=0.7692, Macro-F1=0.7636
-LoRA r=2: trainable=2,052/68,230 (frozen 96.99%) | Test Acc=0.7692, Macro-F1=0.7636
+```output
+trước khi học, đầu ra giống hệt W0 x: True
+sau khi gộp, sai khác dưới 1e-5: True
 ```
 
-Những điểm cần chú ý khi đọc kết quả:
-- Tại bước 0 trước khi cập nhật gradient, sai khác giữa nhánh có LoRA và mô hình gốc là `max_diff = 0.00000000`, chứng minh phép khởi tạo $B = 0$ hoạt động chuẩn xác.
-- Sau khi gộp trọng số qua `merge_weights()`, sai khác giữa tính hai nhánh tách rời và một lớp tuyến tính gộp chỉ ở mức sai số dấu phẩy động `float32` rất nhỏ (`0.00003052`).
-- Nhờ dùng LoRA hạng thấp $r = 2$, số tham số phải học giảm từ `66,178` xuống chỉ còn `2,052` (tương đương **đóng băng 96.99% tham số**), nhưng vẫn đạt đúng cùng mức chất lượng trên tập Group Test: `Test Acc = 0.7692`, `Macro-F1 = 0.7636`.
+Sai khác sau khi gộp không bằng 0 tuyệt đối, cỡ một phần triệu so với đầu ra cỡ 6, vì số thực float32 được làm tròn theo thứ tự phép tính khác.
 
-Ước lượng mức tiêu thụ bộ nhớ VRAM cho mô hình 7B tham số minh họa vì sao PEFT trở thành tiêu chuẩn công nghiệp:
-- Full Fine-tuning (FP16 + AdamW): `~112 GB VRAM` (trọng số + gradient + optimizer states).
-- LoRA FP16 ($r=8$, ~0.6% tham số): `~16 GB VRAM`.
-- QLoRA 4-bit NF4 + LoRA: `~6 GB VRAM` (chạy vừa GPU Colab T4 16GB).
+## Bộ nhớ khi tinh chỉnh mô hình 7 tỷ tham số
 
-## AI Coding Practice
+Tinh chỉnh toàn bộ với Adam ở độ chính xác hỗn hợp giữ 16 byte trạng thái cho mỗi tham số: 2 byte trọng số fp16, 2 byte gradient, 4 byte bản sao fp32 và 8 byte cho hai trạng thái của Adam. Với LoRA, $W_0$ chỉ cần lưu để tính, không cần gradient hay trạng thái Adam.
 
-Khi muốn AI viết code PyTorch hoặc cấu hình `peft` cho bài toán tinh chỉnh nhẹ, hãy dùng prompt sau:
+Giả định mô hình có 32 lớp, chiều 4096, gắn LoRA $r = 8$ vào hai ma trận mỗi lớp:
 
-```text
-Viết lớp PyTorch LoRALinear bọc quanh nn.Linear, đóng băng toàn bộ trọng số gốc W_0, khởi tạo ma trận A theo phân phối chuẩn nhỏ và ma trận B bằng 0, áp dụng hệ số tỷ lệ alpha / r, và cài đặt phương thức merge_weights() trả về một nn.Linear đã hợp nhất trọng số. Viết thêm đoạn code minh họa cấu hình LoraConfig chuẩn của thư viện peft (r=8, lora_alpha=16) cùng kiểm thử tự động chứng minh sai khác bước 0 bằng 0 và số tham số đóng băng trên 95%.
+```output
+tham số adapter: 4194304
+tinh chỉnh toàn bộ: 112.0 GB
+LoRA, W0 fp16: 14.1 GB
+LoRA, W0 4 bit: 3.6 GB
+chưa tính activation và hằng số lượng tử hóa
 ```
 
-**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**
-- [ ] Trọng số gốc $W_0$ và bias gốc của nó đã bị tắt `requires_grad = False` chưa?
-- [ ] Ma trận $B$ có chắc chắn được khởi tạo toàn số `0` (`nn.init.zeros_`) để bước 0 không làm biến dạng mô hình nền không?
-- [ ] Khi gộp trọng số `merge_weights()`, code có nhớ nhân đúng hệ số $\frac{\alpha}{r}$ vào tích $B A$ và xử lý chuyển vị chiều ma trận giữa `nn.Linear` (`(out, in)`) với phép tính của bạn không?
-- [ ] Nếu dùng `peft` trên HuggingFace cho Colab, `target_modules` đã khớp với tên lớp Linear trong kiến trúc mô hình cụ thể (ví dụ `q_proj`, `v_proj` cho Qwen/Llama hay `query`, `value` cho PhoBERT) chưa?
+Đây là phép nhân theo giả định, không phải số đo trên GPU. Activation tăng theo độ dài chuỗi và kích thước batch, có thể lớn hơn cả phần trên. Lưu $W_0$ ở 4 bit rồi học LoRA trên đó là ý tưởng của QLoRA.
 
-<!-- tier:deep -->
+## Khi nào dùng
 
-## Kiến thức chuyên sâu (Tùy chọn)
+- Thông tin thay đổi thường xuyên như giá, tồn kho, chính sách: dùng [RAG](/#/lesson/app-08), không tinh chỉnh.
+- Cần một định dạng hay giọng văn ổn định mà prompt chưa giữ được: thử LoRA, đo trên tập kiểm tra riêng, so với prompt tốt nhất đang có.
+- Chọn $r$ bằng cách đo vài giá trị như hình trên; hạng quá nhỏ học thiếu, hạng lớn tốn thêm tham số mà không hơn.
 
-### Giải mã con số ~112 GB VRAM khi Full Fine-tuning mô hình 7B
+## Tự kiểm tra
 
-Tại sao mô hình 7 tỷ tham số (7B) lưu trên đĩa ở FP16 chỉ nặng khoảng $7 \times 2 = 14\text{ GB}$, nhưng khi Full Fine-tuning bằng AdamW lại vọt lên hơn 112 GB VRAM?
-1. **Trọng số mô hình (FP16/BF16)**: $7\text{B} \times 2\text{ bytes} = 14\text{ GB}$.
-2. **Gradient cho mọi tham số (FP16/BF16)**: $7\text{B} \times 2\text{ bytes} = 14\text{ GB}$.
-3. **Trạng thái bộ tối ưu AdamW (Mixed Precision FP32)**: AdamW cần bản sao Master Weights (FP32: $4\text{B} \times 7\text{B} = 28\text{ GB}$), moment bậc 1 `m` (FP32: $28\text{ GB}$) và moment bậc 2 `v` (FP32: $28\text{ GB}$), cộng lại đã là $84\text{ GB}$.
-Tổng 3 thành phần trên là $14 + 14 + 84 = 112\text{ GB}$ (chưa tính Activation Memory theo batch size và độ dài chuỗi). Với LoRA, chỉ ~0.5%-3% tham số có gradient và trạng thái AdamW, giúp cắt gần như toàn bộ phần 112 GB bộ nhớ trạng thái tối ưu hóa.
+**1.** Một ma trận $d_{in} = 1024$, $d_{out} = 4096$ gắn LoRA $r = 16$. LoRA học bao nhiêu tham số, bằng bao nhiêu phần trăm của ma trận?
 
-### Tích hợp trực tiếp với Hugging Face `peft` trên Colab GPU
+> [!solution] Lời giải
+> $16 \cdot (1024 + 4096) = 81.920$ tham số. Ma trận có $1024 \cdot 4096 = 4.194.304$ tham số, nên LoRA học khoảng 1,95%.
 
-Trong môi trường Google Colab có GPU T4, phần logic `LoRALinear` bạn vừa tự viết trong `gen-06.py` được thư viện `peft` tự động hóa gọn nhẹ:
+**2.** Nhìn hình: vì sao với phần thay đổi hạng 64, tăng $r$ từ 8 lên 16 vẫn giảm được MSE, còn với hạng 4 thì không?
 
-```python
-# Minh họa API peft trên Colab GPU (không chạy mặc định trong CI CPU)
-from peft import LoraConfig, get_peft_model
+> [!solution] Lời giải
+> Với hạng 4, từ $r = 4$ LoRA đã biểu diễn được toàn bộ $\Delta W$, phần còn lại là nhiễu không học được. Với hạng 64, mỗi hạng thêm vào biểu diễn thêm được một phần của $\Delta W$, nên MSE còn giảm khi tăng $r$; về lý thuyết chỉ hết giảm khi $r$ đạt 64.
 
-config = LoraConfig(
-    r=8,
-    lora_alpha=16,
-    target_modules=["q_proj", "v_proj"],
-    lora_dropout=0.05,
-    bias="none",
-    task_type="CAUSAL_LM",
-)
-# peft_model = get_peft_model(base_model, config)
-# peft_model.print_trainable_parameters()
-# merged_model = peft_model.merge_and_unload()
+**3.** Nếu khởi tạo cả $A$ và $B$ bằng 0 thì sao?
+
+> [!solution] Lời giải
+> Gradient theo $B$ tỉ lệ với $Ax = 0$, gradient theo $A$ tỉ lệ với $B = 0$. Cả hai bằng 0 nên không tham số nào thay đổi và LoRA không học được gì. Vì vậy chỉ $B$ bằng 0, còn $A$ ngẫu nhiên.
+
+## Thực hành với code
+
+Ví dụ: `examples/genai-llm/gen-06.py`. Không có LLM thật; lớp 64 x 64 và phần thay đổi đều tự tạo với seed cố định.
+
+```snippet
+lora_layer
 ```
 
-## Tài liệu chính thức và tham khảo
+```snippet
+adaptation_task
+```
 
-- `peft-docs`: Tài liệu chính thức Hugging Face PEFT (`huggingface.co/docs/peft`), hướng dẫn `LoraConfig`, `get_peft_model`, QLoRA và `merge_and_unload`.
-- `hf-nlp`: Hugging Face NLP Course, phần Fine-tuning pretrained models và chuyển giao tri thức cho tác vụ hạ nguồn.
-- `pytorch-docs`: Tài liệu PyTorch về `nn.Linear`, `requires_grad`, cơ chế Autograd và quản lý bộ nhớ Tensor.
+```snippet
+memory_estimate
+```
+
+```snippet
+main_run
+```
+
+> [!deep] Đào sâu: LoRA trên mô hình thật bằng thư viện PEFT
+> Thư viện PEFT của Hugging Face gắn LoRA vào các lớp có tên chỉ định. Đoạn sau chưa được chạy trong bài; tên lớp như `q_proj`, `v_proj` khác nhau giữa các họ mô hình, nên phải xem tên lớp của mô hình mình dùng.
+>
+> ```text
+> config = LoraConfig(r=8, lora_alpha=16, target_modules=["q_proj", "v_proj"])
+> model = get_peft_model(base_model, config)
+> model.print_trainable_parameters()
+> merged = model.merge_and_unload()
+> ```
+
+> [!deep] Đào sâu: QLoRA
+> QLoRA lưu mô hình gốc ở dạng 4 bit NF4 và học LoRA ở độ chính xác cao hơn. Theo bài báo, cách này đủ để tinh chỉnh mô hình 65 tỷ tham số trên một GPU 48 GB. Lượng tử hóa làm sai lệch trọng số gốc một chút, nên chất lượng cần đo lại sau khi tinh chỉnh.
+
+> [!sources]
+> - Edward J. Hu và cộng sự, LoRA: Low-Rank Adaptation of Large Language Models, ICLR 2022.
+> - Tim Dettmers và cộng sự, QLoRA: Efficient Finetuning of Quantized LLMs, NeurIPS 2023.
+> - Samyam Rajbhandari và cộng sự, ZeRO: Memory Optimizations Toward Training Trillion Parameter Models, SC 2020: 16 byte trạng thái mỗi tham số khi huấn luyện Adam độ chính xác hỗn hợp.
+> - Hugging Face PEFT Documentation: `LoraConfig`, `get_peft_model`, `merge_and_unload`.

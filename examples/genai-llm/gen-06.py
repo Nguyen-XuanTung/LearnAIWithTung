@@ -1,208 +1,153 @@
-"""GEN-06: Fine-tuning LLM, LoRA (W + BA) và PEFT thực hành nhẹ bằng PyTorch."""
+"""GEN-06: LoRA, tinh chỉnh bằng hai ma trận hạng thấp, và bộ nhớ khi tinh chỉnh.
+
+Không có LLM thật. Một lớp tuyến tính 64 x 64 đóng vai lớp đã huấn luyện sẵn (W0), và nhiệm vụ mới cần
+W0 + ΔW với ΔW tự tạo có hạng biết trước. So LoRA với các hạng r khác nhau và với tinh chỉnh toàn bộ.
+Phần bộ nhớ là phép tính theo giả định ghi rõ, không phải số đo trên GPU.
+"""
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
-import matplotlib.pyplot as plt
-import numpy as np
-import pandas as pd
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics import accuracy_score, f1_score
-from sklearn.model_selection import GroupShuffleSplit
 
-SEED = 42
-DATA_PATH = Path(__file__).resolve().parents[2] / "datasets" / "product_reviews_vi.csv"
-GITHUB_RAW_URL = "https://raw.githubusercontent.com/Nguyen-XuanTung/LearnAIWithTung/main/datasets/product_reviews_vi.csv"
-
-
-def set_seed(seed: int = SEED) -> None:
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    torch.set_num_threads(1)
+SEED = 0
+D = 64
+N = 512
+NOISE = 0.05
+STEPS = 1500
+LR = 0.01
 
 
-# === SNIPPET: lora_layer | Cài đặt lớp LoRALinear chuẩn W_0 + (alpha/r) * B @ A trong PyTorch ===
+# === SNIPPET: lora_layer | Lớp LoRALinear: W0 đóng băng cộng (alpha/r) * B @ A ===
 class LoRALinear(nn.Module):
-    """Lớp tuyến tính đóng băng W_0 và chỉ huấn luyện hai ma trận hạng thấp A, B."""
+    """Đầu ra = W0 x + (alpha / r) * B A x. W0 đóng băng, chỉ A và B được học."""
 
-    def __init__(self, base_layer: nn.Linear, rank: int = 4, alpha: float = 8.0) -> None:
+    def __init__(self, base_layer: nn.Linear, rank: int, alpha: float) -> None:
         super().__init__()
-        if rank <= 0:
-            raise ValueError("rank phải là số nguyên dương.")
         self.base = base_layer
-        self.base.weight.requires_grad = False
-        if self.base.bias is not None:
-            self.base.bias.requires_grad = False
-
-        self.rank = rank
-        self.alpha = alpha
-        self.scaling = alpha / float(rank)
+        for p in self.base.parameters():
+            p.requires_grad = False
+        self.scaling = alpha / rank
         self.merged = False
-
-        in_f = base_layer.in_features
-        out_f = base_layer.out_features
-        self.lora_A = nn.Parameter(torch.randn(rank, in_f) * 0.02)
-        self.lora_B = nn.Parameter(torch.zeros(out_f, rank))
+        self.lora_A = nn.Parameter(torch.randn(rank, base_layer.in_features) * 0.02)
+        self.lora_B = nn.Parameter(torch.zeros(base_layer.out_features, rank))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         out = self.base(x)
         if not self.merged:
-            delta = (x @ self.lora_A.t()) @ self.lora_B.t()
-            out = out + self.scaling * delta
+            out = out + self.scaling * (x @ self.lora_A.t()) @ self.lora_B.t()
         return out
 
     @torch.no_grad()
     def merge_weights(self) -> None:
-        """Gộp Delta W vào trọng số gốc để suy luận không tốn thêm phép tính."""
+        """Cộng ΔW vào W0 một lần, sau đó chỉ còn một phép nhân ma trận như lớp gốc."""
         if not self.merged:
             self.base.weight.add_(self.scaling * (self.lora_B @ self.lora_A))
             self.merged = True
 
 
-# === SNIPPET: lora_backbone | Mô hình nền đóng băng gắn Adapter LoRA giảm > 95% tham số ===
-class MiniLLMClassifier(nn.Module):
-    """Mô phỏng mô hình ngôn ngữ đã tiền huấn luyện có thể gắn LoRA vào khối ẩn."""
-
-    def __init__(self, in_dim: int, hidden_dim: int = 128, num_classes: int = 2) -> None:
-        super().__init__()
-        self.proj_in = nn.Linear(in_dim, hidden_dim)
-        self.ffn_up = nn.Linear(hidden_dim, hidden_dim)
-        self.ffn_down = nn.Linear(hidden_dim, hidden_dim)
-        self.head = nn.Linear(hidden_dim, num_classes)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        h = F.gelu(self.proj_in(x))
-        h = h + F.gelu(self.ffn_down(F.gelu(self.ffn_up(h))))
-        return self.head(h)
+def trainable_count(model: nn.Module) -> int:
+    return sum(p.numel() for p in model.parameters() if p.requires_grad)
 
 
-def attach_lora_adapters(model: MiniLLMClassifier, rank: int = 2, alpha: float = 4.0) -> MiniLLMClassifier:
-    """Đóng băng toàn bộ backbone và chỉ mở LoRA cho các tầng chiếu + đầu phân loại."""
-    for p in model.parameters():
-        p.requires_grad = False
-    model.proj_in = LoRALinear(model.proj_in, rank=rank, alpha=alpha)  # type: ignore[assignment]
-    model.ffn_up = LoRALinear(model.ffn_up, rank=rank, alpha=alpha)    # type: ignore[assignment]
-    model.ffn_down = LoRALinear(model.ffn_down, rank=rank, alpha=alpha)  # type: ignore[assignment]
-    model.head = LoRALinear(model.head, rank=rank, alpha=alpha)        # type: ignore[assignment]
-    return model
+# === SNIPPET: adaptation_task | Lớp "đã huấn luyện" W0 và nhiệm vụ mới cần W0 + ΔW có hạng biết trước ===
+def make_task(true_rank: int) -> dict[str, torch.Tensor]:
+    """ΔW = U V có hạng true_rank, độ lớn bằng 0,8 lần W0. Dữ liệu y = (W0 + ΔW) x + nhiễu 0,05."""
+    g = torch.Generator().manual_seed(SEED)
+    w0 = torch.randn(D, D, generator=g) / D**0.5
+    delta = torch.randn(D, true_rank, generator=g) @ torch.randn(true_rank, D, generator=g)
+    delta = delta / delta.norm() * 0.8 * w0.norm()
+    w_true = w0 + delta
+    x_tr, x_te = torch.randn(N, D, generator=g), torch.randn(N, D, generator=g)
+    y_tr = x_tr @ w_true.T + NOISE * torch.randn(N, D, generator=g)
+    y_te = x_te @ w_true.T + NOISE * torch.randn(N, D, generator=g)
+    return {"w0": w0, "x_tr": x_tr, "y_tr": y_tr, "x_te": x_te, "y_te": y_te}
 
 
-def count_parameters(model: nn.Module) -> tuple[int, int, float]:
-    total = sum(p.numel() for p in model.parameters())
-    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    frozen_pct = 100.0 * (total - trainable) / max(1, total)
-    return trainable, total, frozen_pct
+def base_layer(w0: torch.Tensor) -> nn.Linear:
+    layer = nn.Linear(D, D, bias=False)
+    with torch.no_grad():
+        layer.weight.copy_(w0)
+    return layer
 
 
-# === SNIPPET: lora_train_eval | Huấn luyện LoRA trên product_reviews_vi.csv và gộp trọng số ===
-def train_classifier(
-    model: nn.Module,
-    X_tr: torch.Tensor,
-    y_tr: torch.Tensor,
-    epochs: int = 45,
-    lr: float = 0.005,
-) -> list[float]:
-    trainable_params = [p for p in model.parameters() if p.requires_grad]
-    optimizer = torch.optim.AdamW(trainable_params, lr=lr, weight_decay=1e-2)
-    losses: list[float] = []
-    model.train()
-    for _ in range(epochs):
-        optimizer.zero_grad()
-        logits = model(X_tr)
-        loss = F.cross_entropy(logits, y_tr)
+def fit(model: nn.Module, task: dict[str, torch.Tensor]) -> float:
+    """Adam trên các tham số còn được học, trả về MSE trên tập kiểm tra."""
+    opt = torch.optim.Adam([p for p in model.parameters() if p.requires_grad], lr=LR)
+    for _ in range(STEPS):
+        opt.zero_grad()
+        loss = ((model(task["x_tr"]) - task["y_tr"]) ** 2).mean()
         loss.backward()
-        optimizer.step()
-        losses.append(float(loss.item()))
-    return losses
+        opt.step()
+    with torch.no_grad():
+        return float(((model(task["x_te"]) - task["y_te"]) ** 2).mean())
 
 
+def run_ranks(true_rank: int, ranks: tuple[int, ...] = (1, 2, 4, 8, 16)) -> dict[str, object]:
+    task = make_task(true_rank)
+    with torch.no_grad():
+        before = float(((task["x_te"] @ task["w0"].T - task["y_te"]) ** 2).mean())
+    lora = {}
+    for r in ranks:
+        torch.manual_seed(1)
+        lora[r] = fit(LoRALinear(base_layer(task["w0"]), rank=r, alpha=r), task)
+    full = fit(base_layer(task["w0"]), task)
+    return {"before": before, "lora": lora, "full": full}
+
+
+# === SNIPPET: memory_estimate | Bộ nhớ trạng thái khi tinh chỉnh một mô hình 7 tỷ tham số, theo giả định ===
+BYTES_FULL_ADAM = 16    # fp16 trọng số 2 + fp16 gradient 2 + fp32 bản sao 4 + Adam m 4 + Adam v 4
+BYTES_FROZEN_FP16 = 2
+BYTES_FROZEN_4BIT = 0.5
+
+
+def adapter_params(layers: int = 32, d: int = 4096, rank: int = 8, matrices_per_layer: int = 2) -> int:
+    """LoRA hạng r trên hai ma trận d x d mỗi lớp (ví dụ chiếu query và value)."""
+    return layers * matrices_per_layer * rank * (d + d)
+
+
+def memory_gb(n_params: float, bytes_per_param: float) -> float:
+    return n_params * bytes_per_param / 1e9
+
+
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
-    set_seed(SEED)
-    source = DATA_PATH if DATA_PATH.exists() else GITHUB_RAW_URL
-    df = pd.read_csv(source)
+    print("=== 1. Số tham số được học, lớp 64 x 64 ===")
+    print(f"tinh chỉnh toàn bộ: {trainable_count(base_layer(torch.zeros(D, D)))}")
+    for r in (1, 2, 4, 8, 16):
+        print(f"LoRA r={r}: {trainable_count(LoRALinear(base_layer(torch.zeros(D, D)), r, r))}")
 
-    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=SEED)
-    tr_idx, te_idx = next(splitter.split(df, df["sentiment"], groups=df["text"]))
-    train_df = df.iloc[tr_idx].reset_index(drop=True)
-    test_df = df.iloc[te_idx].reset_index(drop=True)
+    print("\n=== 2. MSE trên tập kiểm tra ===")
+    results = {true_rank: run_ranks(true_rank) for true_rank in (4, 64)}
+    print(f"{'LoRA r':10}" + "".join(f"{r:>6}" for r in results[4]["lora"]))
+    for true_rank, res in results.items():
+        print(f"{'ΔW hạng ' + str(true_rank):10}" + "".join(f"{v:6.3f}" for v in res["lora"].values()))
+    print("trước khi học: " + " và ".join(f"{res['before']:.3f}" for res in results.values()))
+    print("tinh chỉnh toàn bộ: " + " và ".join(f"{res['full']:.3f}" for res in results.values()))
+    print(f"mức nhiễu: {NOISE ** 2:.4f}")
 
-    # Dùng character 3-4 gram để chia sẻ hình vị trên 21 câu train -> generalization tốt trên 7 câu test
-    vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 4), max_features=256)
-    X_tr = torch.tensor(vec.fit_transform(train_df["text"]).toarray(), dtype=torch.float32)
-    X_te = torch.tensor(vec.transform(test_df["text"]).toarray(), dtype=torch.float32)
-    y_tr = torch.tensor(train_df["sentiment"].to_numpy(), dtype=torch.long)
-    y_te = torch.tensor(test_df["sentiment"].to_numpy(), dtype=torch.long)
-
-    print("=== 1. Chuẩn bị dữ liệu product_reviews_vi.csv (GroupShuffleSplit chống leakage) ===")
-    print(f"Train: {len(train_df)} dòng ({train_df['text'].nunique()} câu) | Test: {len(test_df)} dòng ({test_df['text'].nunique()} câu)")
-
-    set_seed(SEED)
-    full_model = MiniLLMClassifier(in_dim=X_tr.shape[1], hidden_dim=128, num_classes=2)
-    full_train, full_total, full_frozen = count_parameters(full_model)
-    full_losses = train_classifier(full_model, X_tr, y_tr, epochs=45, lr=0.002)
-    full_model.eval()
+    print("\n=== 3. B = 0 và gộp trọng số ===")
+    task = make_task(4)
+    torch.manual_seed(1)
+    layer = LoRALinear(base_layer(task["w0"]), rank=4, alpha=4)
     with torch.no_grad():
-        full_pred = full_model(X_te).argmax(dim=1).numpy()
-
-    set_seed(SEED)
-    lora_model = MiniLLMClassifier(in_dim=X_tr.shape[1], hidden_dim=128, num_classes=2)
-    lora_model.eval()
+        same = torch.equal(layer(task["x_te"]), layer.base(task["x_te"]))
+    print(f"trước khi học, đầu ra giống hệt W0 x: {same}")
+    fit(layer, task)
     with torch.no_grad():
-        out_base = lora_model(X_te[:4])
-    attach_lora_adapters(lora_model, rank=2, alpha=4.0)
-    lora_model.eval()
-    with torch.no_grad():
-        out_init = lora_model(X_te[:4])
-    init_diff = float((out_base - out_init).abs().max().item())
+        before_merge = layer(task["x_te"])
+        layer.merge_weights()
+        after_merge = layer(task["x_te"])
+    print(f"sau khi gộp, sai khác dưới 1e-5: {torch.allclose(before_merge, after_merge, atol=1e-5)}")
 
-    lora_train, lora_total, lora_frozen = count_parameters(lora_model)
-    lora_losses = train_classifier(lora_model, X_tr, y_tr, epochs=45, lr=0.008)
-
-    lora_model.eval()
-    with torch.no_grad():
-        logits_unmerged = lora_model(X_te)
-    lora_pred = logits_unmerged.argmax(dim=1).numpy()
-
-    for mod in (lora_model.proj_in, lora_model.ffn_up, lora_model.ffn_down, lora_model.head):
-        if isinstance(mod, LoRALinear):
-            mod.merge_weights()
-    with torch.no_grad():
-        logits_merged = lora_model(X_te)
-    merge_diff = float((logits_unmerged - logits_merged).abs().max().item())
-
-    print("\n=== 2. So sánh Full Fine-tuning vs LoRA (r=2, alpha=4) ===")
-    print(f"Kiểm chứng bước 0 (B=0) max_diff = {init_diff:.8f}")
-    print(f"Kiểm chứng gộp trọng số merge_weights() max_diff = {merge_diff:.8f}")
-    print(
-        f"Full FT: trainable={full_train:,}/{full_total:,} (frozen {full_frozen:.2f}%) | "
-        f"Test Acc={accuracy_score(y_te.numpy(), full_pred):.4f}, Macro-F1={f1_score(y_te.numpy(), full_pred, average='macro'):.4f}"
-    )
-    print(
-        f"LoRA r=2: trainable={lora_train:,}/{lora_total:,} (frozen {lora_frozen:.2f}%) | "
-        f"Test Acc={accuracy_score(y_te.numpy(), lora_pred):.4f}, Macro-F1={f1_score(y_te.numpy(), lora_pred, average='macro'):.4f}"
-    )
-
-    print("\n=== 3. Ước lượng VRAM cho mô hình 7B tham số ===")
-    print("  - Full Fine-tuning (FP16 + AdamW): ~112 GB VRAM (trọng số + gradient + optimizer states)")
-    print("  - LoRA FP16 (r=8, ~0.6% params) : ~16 GB VRAM (chỉ lưu gradient/AdamW cho adapter)")
-    print("  - QLoRA 4-bit NF4 + LoRA        : ~6 GB VRAM (chạy vừa GPU Colab T4 16GB)")
-
-    fig, ax = plt.subplots(figsize=(5.5, 3.2))
-    ax.plot(full_losses, label="Full FT Loss", color="#2563eb")
-    ax.plot(lora_losses, label="LoRA (r=2) Loss", color="#16a34a", linestyle="--")
-    ax.set_xlabel("Epoch")
-    ax.set_ylabel("Cross-Entropy Loss")
-    ax.set_title("Đường cong huấn luyện Full FT vs LoRA")
-    ax.legend()
-    plt.tight_layout()
-    plt.close(fig)
+    print("\n=== 4. Bộ nhớ trạng thái, mô hình 7 tỷ tham số ===")
+    n = 7e9
+    a = adapter_params()
+    print(f"tham số adapter: {a}")
+    print(f"tinh chỉnh toàn bộ: {memory_gb(n, BYTES_FULL_ADAM):.1f} GB")
+    print(f"LoRA, W0 fp16: {memory_gb(n, BYTES_FROZEN_FP16) + memory_gb(a, BYTES_FULL_ADAM):.1f} GB")
+    print(f"LoRA, W0 4 bit: {memory_gb(n, BYTES_FROZEN_4BIT) + memory_gb(a, BYTES_FULL_ADAM):.1f} GB")
+    print("chưa tính activation và hằng số lượng tử hóa")
 
 
 if __name__ == "__main__":
