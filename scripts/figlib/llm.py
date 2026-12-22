@@ -383,3 +383,63 @@ def kv_cache_fig() -> None:
     save(fig, G, "kv-cache", per_token_bytes=per_token, per_request_gb=round(per_request / 1e9, 3),
          weights_gb=weights / 1e9, first_request_count_over_weights=first_over,
          shape="LLaMA 7B, Touvron et al. 2023 Table 2; window 4096, Llama 2 Table 1")
+
+
+def fit_context(window: int, turns: list[tuple[str, int, str]], strategy: str, fixed: int = 900 + 600 + 1000):
+    """fitContext of src/sims/math/agent.ts (system 900, tools 600, 1,000 kept for the answer)."""
+    import math
+
+    kept = list(turns)
+    total = lambda ts: sum(t for _, t, _ in ts)  # noqa: E731
+    if fixed + total(kept) > window:
+        if strategy == "drop_oldest":
+            while len(kept) > 1 and fixed + total(kept) > window:
+                kept.pop(0)
+        elif strategy == "compact":
+            keep_tail, k = 2, 0
+            while k < len(kept) - keep_tail:
+                k += 1
+                folded = kept[:k]
+                summary = (f"Tóm tắt {k} mục cũ", max(150, math.floor(total(folded) / 5 + 0.5)), "summary")
+                candidate = [summary, *kept[k:]]
+                if fixed + total(candidate) <= window or k == len(kept) - keep_tail:
+                    kept = candidate
+                    break
+    return kept, fixed + total(kept)
+
+
+@figure(G)
+def context_fit_fig() -> None:
+    """The llm-09 budget, two questions and two whole CSV files in an 8,000-token window, under the sim's three strategies."""
+    from . import GREEN, ORANGE
+
+    turns = [("Lượt 1: đề bài", 600, "turn"), ("Lượt 2: dữ liệu", 600, "turn"), ("CSV 1", 2500, "tool"), ("CSV 2", 2500, "tool")]
+    rows = [("Không xử lý", "none"), ("Bỏ mục cũ", "drop_oldest"), ("Tóm tắt", "compact")]
+    colour = {"turn": BLUE, "summary": ORANGE, "tool": GREEN}
+    fig, ax = new(3.6, 2.5)
+    meta = {}
+    for y, (label, strategy) in enumerate(rows):
+        kept, used = fit_context(8000, turns, strategy)
+        ax.barh(y, 2500, color=GREY, height=0.55)
+        x = 2500
+        for _, tokens, kind in kept:
+            ax.barh(y, tokens, left=x, color=colour[kind], height=0.55, edgecolor="white", lw=0.8)
+            x += tokens
+        ax.text(max(x, 8000) + 150, y, f"{used:,}".replace(",", "."), va="center", fontsize=9, color=INK)
+        meta[strategy] = {"used": used, "kept": [[n, t] for n, t, _ in kept]}
+    ax.axvline(8000, color=INK, lw=1.2, ls="--")
+    ax.text(7900, -0.62, "cửa sổ 8.000", ha="right", fontsize=9, color=INK)
+    ax.set_yticks(range(len(rows)), [r[0] for r in rows])
+    ax.invert_yaxis()
+    ax.set_xlim(0, 10200)
+    ax.set_ylim(2.5, -0.95)
+    ax.set_xticks([0, 2500, 5000, 7500, 10000], ["0", "2.500", "5.000", "7.500", "10.000"])
+    ax.set_xlabel("token")
+    ax.tick_params(axis="y", length=0)
+    from matplotlib.patches import Patch
+
+    ax.legend(handles=[Patch(color=GREY, label="phần cố định"), Patch(color=BLUE, label="lượt hỏi đáp"),
+                       Patch(color=ORANGE, label="tóm tắt"), Patch(color=GREEN, label="file CSV")],
+              loc="upper center", bbox_to_anchor=(0.45, -0.32), ncol=2, frameon=False, fontsize=9)
+    assert meta["none"]["used"] == 8700 and meta["drop_oldest"]["used"] == 7500 and meta["compact"]["used"] == 7740
+    save(fig, G, "context-fit", window=8000, fixed={"system": 900, "tools": 600, "reserve_output": 1000}, strategies=meta)

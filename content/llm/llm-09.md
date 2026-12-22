@@ -28,7 +28,14 @@ Hai lượt hỏi đáp, mỗi lượt 600 token, cộng hai file CSV, mỗi fil
 context-window
 ```
 
-Các cách xử lý khi tràn, như bỏ mục cũ hay tóm tắt, là việc của phần mềm bao quanh mô hình, được bàn kỹ trong bài [Context và compaction](/#/lesson/hns-06).
+Mô phỏng có hai cách xử lý khi tràn. Hình dưới là kết quả của cả hai với đúng ngân sách trên:
+
+```figure
+/images/fig/llm/context-fit.png | Ba cột token: không xử lý, bỏ mục cũ và tóm tắt, so với cửa sổ 8.000
+caption: Không xử lý thì tràn 700 token và lời gọi bị từ chối. Bỏ mục cũ phải bỏ cả hai lượt hỏi đáp. Tóm tắt gộp hai lượt thành 240 token. Số tính bằng đúng hàm của mô phỏng.
+```
+
+Bỏ mục cũ nhất thì bỏ lượt 1 còn 8.100, vẫn tràn, nên phải bỏ cả lượt 2: mô hình mất luôn câu hỏi về đề bài và về dữ liệu, chỉ còn hai file CSV. Tóm tắt thay 1.200 token của hai lượt bằng một bản 240 token, tức một phần năm, tổng còn 7.740: giữ được ý chính nhưng chi tiết nhỏ có thể mất. Đây là việc của phần mềm bao quanh mô hình, được bàn kỹ trong bài [Context và compaction](/#/lesson/hns-06).
 
 ## Vì sao có giới hạn
 
@@ -59,6 +66,11 @@ Bài học thực tế:
 
 > [!solution] Lời giải
 > Hội thoại dài làm prompt phình to: thông tin ở lượt 3 nằm lọt giữa một chuỗi rất dài, hoặc đã bị cắt bỏ để vừa cửa sổ. Nên tóm tắt những điều đã thống nhất thành một mục ngắn đặt ở đầu prompt, thay vì gửi lại toàn bộ lịch sử.
+
+**3.** Trong mô phỏng, bản tóm tắt dài bằng một phần năm các mục bị gộp, nhưng không ngắn hơn 150 token. Với ngân sách ở hình, nếu chỉ gộp lượt 1 thì có vừa cửa sổ 8.000 không?
+
+> [!solution] Lời giải
+> Một phần năm của 600 là 120, nhỏ hơn 150, nên bản tóm tắt dài 150. Tổng là $2.500 + 150 + 600 + 5.000 = 8.250$, vẫn vượt 250 token. Phải gộp cả hai lượt: $1.200 / 5 = 240$, tổng $2.500 + 240 + 5.000 = 7.740$, vừa.
 
 > [!sources]
 > - Liu và cộng sự, [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172), TACL 2024.

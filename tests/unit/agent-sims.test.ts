@@ -128,4 +128,18 @@ describe('context budget', () => {
   it('none reports the overflow instead of hiding it', () => {
     expect(fitContext(6_000, turns, 'none').overflow).toBe(true);
   });
+
+  it('gives the llm-09 figure numbers (scripts/figlib/llm.py, context_fit_fig)', () => {
+    const lesson: ContextTurn[] = [
+      { id: 1, label: 'Lượt 1', tokens: 600, kind: 'turn' },
+      { id: 2, label: 'Lượt 2', tokens: 600, kind: 'turn' },
+      { id: 3, label: 'CSV 1', tokens: 2500, kind: 'tool' },
+      { id: 4, label: 'CSV 2', tokens: 2500, kind: 'tool' },
+    ];
+    expect(fitContext(8_000, lesson, 'none').used).toBe(8_700);
+    const dropped = fitContext(8_000, lesson, 'drop_oldest');
+    expect([dropped.used, dropped.removed.map((t) => t.id)]).toEqual([7_500, [1, 2]]);
+    const compact = fitContext(8_000, lesson, 'compact');
+    expect([compact.used, compact.turns[0].tokens]).toEqual([7_740, 240]);
+  });
 });
