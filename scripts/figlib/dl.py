@@ -301,3 +301,78 @@ def dl08_curve_fig() -> None:
     best = int(np.argmin(c["test"]))
     save(fig, G, "dl-train-curve", train=[round(v, 4) for v in c["train"]], test=[round(v, 4) for v in c["test"]],
          best_test_epoch=best + 1, best_test=round(c["test"][best], 4))
+
+
+# ---------------------------------------------------------------- dl-04 activations and gradient flow
+
+@figure(G)
+def dl04_curves_fig() -> None:
+    """Four activations and their derivatives, both computed by torch (autograd for the derivative)."""
+    import torch
+    from torch import nn
+
+    z = torch.linspace(-4, 4, 401, requires_grad=True)
+    fns = [("ReLU", nn.ReLU()), ("GELU", nn.GELU()), ("Sigmoid", nn.Sigmoid()), ("Tanh", nn.Tanh())]
+    fig, axes = new(3.9, 3.6, nrows=2, ncols=2, sharex=True, sharey=True)
+    peaks = {}
+    for ax, (name, fn) in zip(axes.flat, fns):
+        y = fn(z)
+        (d,) = torch.autograd.grad(y.sum(), z)
+        zz, yy, dd = z.detach().numpy(), y.detach().numpy(), d.numpy()
+        peaks[name] = round(float(dd.max()), 4)
+        ax.axhline(0, color="#d9d4ca", lw=0.8)
+        ax.axvline(0, color="#d9d4ca", lw=0.8)
+        ax.plot(zz, yy, color=BLUE, lw=2, label="hàm")
+        ax.plot(zz, dd, color=ORANGE, lw=1.6, ls="--", label="đạo hàm")
+        ax.set_title(name, fontsize=10)
+        ax.set_xlim(-4, 4)
+        ax.set_ylim(-1.2, 2.2)
+        ax.grid(False)
+    for ax in axes[1]:
+        ax.set_xlabel("z", fontsize=9)
+    axes[1][0].legend(loc="upper left", fontsize=8, frameon=False)
+    assert peaks["Sigmoid"] == 0.25 and peaks["Tanh"] == 1.0
+    save(fig, G, "dl-act-curves", derivative_max=peaks)
+
+
+def _dl04_grad_norms() -> dict:
+    """Gradient norm of every Linear layer's weight, with the example's network, seed and loss."""
+    import torch
+    from torch import nn
+
+    from . import example
+
+    ns = example("deep-learning", "dl-04")
+    out = recorded_stdout("dl-04")
+    norms = {}
+    for name, act in (("Sigmoid", nn.Sigmoid), ("Tanh", nn.Tanh), ("ReLU", nn.ReLU)):
+        torch.manual_seed(42)
+        x = torch.randn(64, 32)
+        net = ns["build_deep_mlp"](act, width=32, depth=6)
+        h = x
+        for layer in net:
+            h = layer(h)
+        (h ** 2).mean().backward()
+        layer_norms = [float(net[2 * i].weight.grad.norm().item()) for i in range(6)]
+        line = f"  {name:<10} | grad_norm tầng 1 = {layer_norms[0]:.4e} | grad_norm tầng 6 = {layer_norms[-1]:.4e}"
+        assert line in out, line
+        norms[name] = layer_norms
+    return norms
+
+
+@figure(G)
+def dl04_grad_fig() -> None:
+    """Gradient norm per layer, log scale: with sigmoid the first layer gets almost nothing."""
+    norms = _dl04_grad_norms()
+    layers = np.arange(1, 7)
+    fig, ax = new(3.9, 3.0)
+    style_of = {"Sigmoid": (ORANGE, "s", "-"), "Tanh": (MUTED, "^", "--"), "ReLU": (BLUE, "o", "-")}
+    for name, vals in norms.items():
+        c, m, ls = style_of[name]
+        ax.plot(layers, vals, color=c, marker=m, ms=6, lw=1.8, ls=ls, label=name)
+    ax.set_yscale("log")
+    ax.set_xticks(layers)
+    ax.set_xticklabels([f"tầng {i}" for i in layers], fontsize=8.5)
+    ax.set_ylabel("độ lớn gradient của trọng số")
+    ax.legend(loc="lower right", fontsize=9, frameon=False)
+    save(fig, G, "dl-act-grad", norms={k: [float(f"{v:.4e}") for v in vs] for k, vs in norms.items()})
