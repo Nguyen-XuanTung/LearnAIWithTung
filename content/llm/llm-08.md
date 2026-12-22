@@ -33,19 +33,38 @@ Giá thật khác nhau rất nhiều giữa các mô hình và thay đổi theo 
 
 Để chạy, mọi tham số phải nằm trong bộ nhớ GPU, hoặc RAM nếu chạy trên CPU. Tính tay cho mô hình 7 tỉ tham số:
 
-| Độ chính xác | Byte mỗi tham số | Bộ nhớ cho trọng số |
+| Kiểu số | Byte mỗi số | Trọng số |
 |---|---|---|
 | 16 bit | 2 | 14 GB |
 | 8 bit | 1 | 7 GB |
 | 4 bit | 0,5 | 3,5 GB |
 
-Lượng tử hóa (quantization) là lưu tham số bằng ít bit hơn. Mô hình 4 bit chạy được trên laptop có 8 GB RAM, đổi lại chất lượng giảm một chút. Ngoài trọng số còn cần chỗ cho bộ nhớ đệm KV (KV cache) bên dưới, nên con số thật cao hơn bảng.
+Lượng tử hóa (quantization) là lưu tham số bằng ít bit hơn. Mô hình 4 bit thường chạy được trên laptop có 8 GB RAM, đổi lại chất lượng giảm một chút.
 
-> [!deep] Đào sâu: KV cache và phục vụ nhiều người
-> Khi viết token thứ 501, mô hình cần key và value của 500 token trước, như trong bài [Attention và Transformer](/#/lesson/llm-05). Tính lại từ đầu mỗi lần thì rất phí, nên các giá trị đó được giữ lại trong **KV cache**. Cache lớn dần theo độ dài văn bản, và với cửa sổ ngữ cảnh dài nó có thể chiếm nhiều bộ nhớ hơn cả trọng số. Máy chủ phục vụ nhiều người cùng lúc gom các yêu cầu thành lô (batching) để dùng GPU hiệu quả. vLLM (Kwon và cộng sự, 2023) quản lý KV cache theo từng trang nhỏ như bộ nhớ ảo của hệ điều hành, và báo cáo thông lượng tăng 2 đến 4 lần so với các hệ thống trước đó ở cùng độ trễ.
+## Bộ nhớ đệm KV
+
+Khi viết token thứ 501, mô hình cần key và value của 500 token trước, như trong bài [Attention và Transformer](/#/lesson/llm-05). Tính lại từ đầu mỗi lần thì rất phí, nên các giá trị đó được giữ lại trong **bộ nhớ đệm KV** (KV cache). Cache lớn dần theo độ dài văn bản.
+
+Tính tay với mô hình 7 tỉ tham số có cấu hình như LLaMA 7B: 32 lớp, mỗi token ở mỗi lớp là một vector 4.096 số, và mô hình này giữ key và value riêng cho từng đầu attention. Mỗi token cần lưu một key và một value ở mỗi lớp, mỗi số 2 byte:
+
+$$
+2 \times 32 \times 4.096 \times 2 = 524.288 \text{ byte} \approx 0{,}5 \text{ MB}
+$$
+
+Một yêu cầu dùng hết cửa sổ 4.096 token của Llama 2 7B cần $524.288 \times 4.096 \approx 2{,}15$ GB. Máy chủ phục vụ nhiều người cùng lúc thì mỗi yêu cầu có cache riêng:
+
+```figure
+/images/fig/llm/kv-cache.png | Bộ nhớ KV cache theo số yêu cầu chạy cùng lúc, so với bộ nhớ của trọng số
+caption: Từ yêu cầu thứ 7, cache của các yêu cầu chiếm nhiều chỗ hơn cả trọng số 16 bit. Cấu hình theo bảng 2 của bài báo LLaMA và bảng 1 của bài báo Llama 2; phép tính ở trên, không đo trên máy.
+```
+
+Ở hai bản lớn, 34B và 70B, Llama 2 cho nhiều đầu attention dùng chung key và value (grouped-query attention), theo bài báo là để phục vụ được nhiều hơn. Bản 7B và 13B thì không.
+
+> [!deep] Đào sâu: phục vụ nhiều người
+> Máy chủ gom các yêu cầu thành lô (batching) để dùng GPU hiệu quả, và như hình trên, cache của các yêu cầu có thể chiếm nhiều chỗ hơn chính trọng số. vLLM (Kwon và cộng sự, 2023) quản lý KV cache theo từng trang nhỏ như bộ nhớ ảo của hệ điều hành, và báo cáo thông lượng tăng 2 đến 4 lần so với các hệ thống trước đó ở cùng độ trễ.
 
 > [!note] Chạy mô hình trên máy mình
-> Các công cụ như Ollama cho phép tải và chạy mô hình mở trọng số đã lượng tử hóa trên laptop, không cần mạng và không tốn tiền API. Mô hình nhỏ kém hơn mô hình lớn của các hãng, nhưng đủ để học và thử nghiệm.
+> Các công cụ như Ollama cho phép tải về và chạy mô hình mở trọng số đã lượng tử hóa trên laptop; tải xong thì không cần mạng và không tốn tiền API. Mô hình nhỏ kém hơn mô hình lớn của các hãng, nhưng đủ để học và thử nghiệm.
 
 ## Tự kiểm tra
 
@@ -59,7 +78,14 @@ Lượng tử hóa (quantization) là lưu tham số bằng ít bit hơn. Mô h�
 > [!solution] Lời giải
 > $13 \times 10^9 \times 0{,}5$ byte $= 6{,}5$ GB, chưa kể KV cache và phần chạy kèm.
 
+**3.** Với cấu hình LLaMA 7B ở trên, một cuộc trò chuyện dài 2.000 token cần bao nhiêu bộ nhớ cho KV cache? Nếu lượng tử hóa trọng số xuống 4 bit nhưng cache vẫn 2 byte mỗi số thì sao?
+
+> [!solution] Lời giải
+> $524.288 \times 2.000 \approx 1{,}05$ GB. Lượng tử hóa trọng số không làm cache nhỏ đi: trọng số còn 3,5 GB nhưng cache vẫn 1,05 GB cho mỗi cuộc trò chuyện như vậy, nên khi phục vụ nhiều người, phần cache càng nặng so với trọng số.
+
 > [!sources]
+> - Touvron và cộng sự, [LLaMA: Open and Efficient Foundation Language Models](https://arxiv.org/abs/2302.13971), 2023, bảng 2.
+> - Touvron và cộng sự, [Llama 2: Open Foundation and Fine-Tuned Chat Models](https://arxiv.org/abs/2307.09288), 2023, bảng 1.
 > - Kwon và cộng sự, [Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180), SOSP 2023.
 > - Hugging Face, [Transformers documentation](https://huggingface.co/docs/transformers/), phần về sinh văn bản và lượng tử hóa.
 > - [Ollama](https://github.com/ollama/ollama), kho mã nguồn.

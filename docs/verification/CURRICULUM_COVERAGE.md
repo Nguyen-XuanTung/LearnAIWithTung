@@ -203,7 +203,7 @@ llm | llm-04 | Core | mikolov-2013, slp3, sentence-transformers-docs | PASS | PA
 llm | llm-05 | Core | vaswani-2017, d2l, slp3 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 llm | llm-06 | Core | ouyang-2022, deepseek-r1-2025, brown-2020 | PASS | N/A | PENDING | PENDING | 0 | 0 | VERIFIED
 llm | llm-07 | Core | hu-2021-lora, peft-docs, ouyang-2022 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
-llm | llm-08 | Core | kwon-2023-vllm, transformers-docs, ollama-repo | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
+llm | llm-08 | Core | kwon-2023-vllm, touvron-2023-llama, touvron-2023-llama2, transformers-docs, ollama-repo | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 llm | llm-09 | Core | liu-2024-lost-middle, anthropic-context-2025, vaswani-2017 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 llm | llm-10 | Core | holtzman-2020, slp3 | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED
 llm | llm-11 | Core | wei-2022-cot, deepseek-r1-2025, openai-o1-2024, chen-2025-cot-faithfulness | PASS | PASS | PENDING | PENDING | 0 | 0 | VERIFIED

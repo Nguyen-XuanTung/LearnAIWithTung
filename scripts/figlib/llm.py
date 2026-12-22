@@ -353,3 +353,33 @@ def attention_last_fig() -> None:
     assert round(meta["ươn"]["mèo"] * 100) == 8 and round(meta["ươn"]["cá"] * 100) == 36
     assert round(meta["nó"]["mèo"] * 100) == 30 and round(meta["nó"]["cá"] * 100) == 32
     save(fig, G, "attention-last", weights=meta)
+
+
+@figure(G)
+def kv_cache_fig() -> None:
+    """KV cache of many full-context requests against the weights, for a LLaMA-7B-shaped model in 16 bit (llm-08).
+
+    Shape from Touvron et al. 2023, LLaMA Table 2 (dimension 4096, 32 layers, 32 heads, no shared key/value heads);
+    the 4,096-token window from the Llama 2 paper, Table 1 (7B, no grouped-query attention)."""
+    from . import ORANGE
+
+    layers, dim, bytes_per = 32, 4096, 2
+    per_token = 2 * layers * dim * bytes_per  # key and value at every layer
+    window = 4096
+    per_request = per_token * window
+    weights = 7e9 * bytes_per
+    n = np.arange(1, 11)
+    kv_gb = n * per_request / 1e9
+    fig, ax = new(3.6, 2.8)
+    ax.bar(n, kv_gb, color=BLUE, width=0.62, label="KV cache, mỗi yêu cầu 4.096 token")
+    ax.axhline(weights / 1e9, color=ORANGE, lw=1.6, ls="--", label="trọng số 16 bit, 14 GB")
+    ax.set_xlabel("số yêu cầu chạy cùng lúc")
+    ax.set_ylabel("GB")
+    ax.set_xticks([1, 4, 7, 10])
+    ax.set_ylim(0, 31)
+    ax.legend(loc="upper left", frameon=False)
+    first_over = int(n[np.argmax(kv_gb > weights / 1e9)])
+    assert per_token == 524_288 and round(per_request / 1e9, 2) == 2.15 and first_over == 7
+    save(fig, G, "kv-cache", per_token_bytes=per_token, per_request_gb=round(per_request / 1e9, 3),
+         weights_gb=weights / 1e9, first_request_count_over_weights=first_over,
+         shape="LLaMA 7B, Touvron et al. 2023 Table 2; window 4096, Llama 2 Table 1")
