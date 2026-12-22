@@ -1313,3 +1313,91 @@ def ada_moons_fig() -> None:
         if key == "stump":
             ax.legend(loc="lower left", fontsize=12, frameon=True, framealpha=0.9, edgecolor="none", markerscale=1.6)
         save(fig, G, f"ada-moons-{key}", test_acc=accs[key], test_points=len(y_te))
+
+
+# ---------------------------------------------------------------- ml-17 metrics and thresholds
+
+def _ml17_models():
+    ns = example("model-evaluation", "ml-17")
+    _, X_tr, X_va, X_te, y_tr, y_va, y_te = ns["prepare_churn_splits"]()
+    _, fitted, val_probs = ns["evaluate_churn_models"](X_tr, y_tr, X_va, y_va)
+    model = fitted["LogisticRegression"]
+    return ns, model, val_probs["LogisticRegression"], y_va.to_numpy(), model.predict_proba(X_te)[:, 1], y_te.to_numpy()
+
+
+@figure(G)
+def eval_threshold_fig() -> None:
+    """160 test customers by predicted churn probability, with the default threshold and the one chosen on validation."""
+    _, _, _, _, p, y = _ml17_models()
+    out = recorded_stdout("model-evaluation", "ml-17")
+    counts = {}
+    for tau in (0.5, 0.175):
+        pred = p >= tau
+        tp, fp, fn = int(np.sum(pred & (y == 1))), int(np.sum(pred & (y == 0))), int(np.sum(~pred & (y == 1)))
+        counts[tau] = (tp, fp, fn)
+        row = next(l for l in out.splitlines() if l.strip().startswith(("Mac dinh", "Toi uu Chi phi")) and f"{tau:.4f}" in l)
+        assert row.split()[-7:-4] == [str(tp), str(fp), str(fn)], (row, tp, fp, fn)
+    jit = np.random.default_rng(3).uniform(-0.28, 0.28, len(y))
+    fig, ax = new(4.0, 2.6)
+    for lab, colour, marker, name, base in ((0, BLUE, "o", "ở lại thật", 0.0), (1, ORANGE, "s", "rời đi thật", 1.0)):
+        m = y == lab
+        ax.scatter(p[m], base + jit[m], s=16, color=colour, marker=marker, alpha=0.75, lw=0, label=name)
+    for tau, ls, txt, ha, dx in ((0.5, "-", "0,5", "left", 0.015), (0.175, "--", "0,175", "right", -0.015)):
+        ax.axvline(tau, color=INK, lw=1.4, ls=ls)
+        ax.text(tau + dx, 1.5, f"ngưỡng {txt}", ha=ha, va="bottom", fontsize=10.5)
+    ax.set_yticks([0, 1], ["ở lại", "rời đi"])
+    ax.set_ylim(-0.5, 1.85)
+    ax.set_xlim(0, 1)
+    ax.set_xticks([0, 0.25, 0.5, 0.75, 1], ["0", "0,25", "0,5", "0,75", "1"])
+    ax.set_xlabel("xác suất rời đi mô hình dự đoán")
+    ax.tick_params(axis="y", length=0)
+    save(fig, G, "eval-threshold", test=len(y), churned=int(y.sum()),
+         at_05=dict(zip(("tp", "fp", "fn"), counts[0.5])), at_0175=dict(zip(("tp", "fp", "fn"), counts[0.175])))
+
+
+@figure(G)
+def eval_curves_fig() -> None:
+    """ROC and precision-recall curves of the logistic model on the 160 validation customers, with the two thresholds marked."""
+    from sklearn.metrics import average_precision_score, precision_recall_curve, roc_auc_score, roc_curve
+    _, _, p, y, _, _ = _ml17_models()
+    out = recorded_stdout("model-evaluation", "ml-17")
+    auc, ap = roc_auc_score(y, p), average_precision_score(y, p)
+    row = next(l for l in out.splitlines() if l.strip().startswith("LogisticRegression"))
+    assert f"{auc:.4f}" in row and f"{ap:.4f}" in row
+    marks = {}
+    for tau in (0.5, 0.175):
+        pred = p >= tau
+        tp, fp = np.sum(pred & (y == 1)), np.sum(pred & (y == 0))
+        marks[tau] = (fp / np.sum(y == 0), tp / np.sum(y == 1), tp / max(tp + fp, 1))
+    fpr, tpr, _ = roc_curve(y, p)
+    fig, ax = new(2.9, 2.9)
+    ax.plot([0, 1], [0, 1], color=MUTED, lw=1, ls=":", label="đoán bừa")
+    ax.plot(fpr, tpr, color=BLUE, lw=2.2, label=f"mô hình, AUC {vn(auc, 2)}")
+    for tau, marker in ((0.5, "o"), (0.175, "s")):
+        ax.scatter([marks[tau][0]], [marks[tau][1]], s=60, color=ORANGE, marker=marker, zorder=5, edgecolors="white")
+    ax.annotate("0,5", xy=marks[0.5][:2], xytext=(marks[0.5][0] + 0.08, marks[0.5][1] - 0.1), fontsize=10.5)
+    ax.annotate("0,175", xy=marks[0.175][:2], xytext=(marks[0.175][0] + 0.06, marks[0.175][1] - 0.14), fontsize=10.5)
+    ax.set_xlabel("tỉ lệ báo nhầm (FPR)")
+    ax.set_ylabel("recall (TPR)")
+    ax.set_xticks([0, 0.5, 1], ["0", "0,5", "1"])
+    ax.set_yticks([0, 0.5, 1], ["0", "0,5", "1"])
+    ax.legend(loc="lower right", fontsize=9.5, frameon=False)
+    save(fig, G, "eval-roc", roc_auc=float(auc), points={str(t): [float(v) for v in marks[t][:2]] for t in marks})
+    prec, rec, _ = precision_recall_curve(y, p)
+    base = float(np.mean(y))
+    fig, ax = new(2.9, 2.9)
+    ax.axhline(base, color=MUTED, lw=1, ls=":", label=f"đoán bừa, {vn(base, 2)}")
+    ax.plot(rec, prec, color=BLUE, lw=2.2, drawstyle="steps-post", label=f"mô hình, AP {vn(ap, 2)}")
+    for tau, marker in ((0.5, "o"), (0.175, "s")):
+        ax.scatter([marks[tau][1]], [marks[tau][2]], s=60, color=ORANGE, marker=marker, zorder=5, edgecolors="white")
+    ax.annotate("0,5", xy=(marks[0.5][1], marks[0.5][2]), xytext=(marks[0.5][1] - 0.05, marks[0.5][2] + 0.1), fontsize=10.5)
+    ax.annotate("0,175", xy=(marks[0.175][1], marks[0.175][2]), xytext=(marks[0.175][1] - 0.22, marks[0.175][2] - 0.17), fontsize=10.5)
+    ax.set_xlabel("recall")
+    ax.set_ylabel("precision")
+    ax.set_xlim(0, 1.02)
+    ax.set_ylim(0, 1.05)
+    ax.set_xticks([0, 0.5, 1], ["0", "0,5", "1"])
+    ax.set_yticks([0, 0.5, 1], ["0", "0,5", "1"])
+    ax.legend(loc="lower left", fontsize=9.5, frameon=False)
+    save(fig, G, "eval-pr", pr_auc=float(ap), base_rate=base,
+         points={str(t): [float(marks[t][1]), float(marks[t][2])] for t in marks})
