@@ -129,7 +129,7 @@ computer-vision | cv-15 | Core | pytorch-docs, d2l | PASS | PASS | PASS | PASS |
 computer-vision | cv-17 | Core | opencv-docs, pytorch-docs, sklearn | PASS | PASS | PASS | PASS | 4 | 4 | VERIFIED
 computer-vision | cv-16 | Core | pytorch-docs, opencv-docs, sklearn | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 computer-vision | cv-02 | Optional | opencv-docs, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
-computer-vision | cv-03 | Optional | opencv-docs, szeliski | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
+computer-vision | cv-03 | Optional | opencv-docs, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 computer-vision | cv-04 | Optional | opencv-docs, szeliski | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 computer-vision | cv-05 | Optional | opencv-docs, szeliski | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 computer-vision | cv-06 | Optional | opencv-docs, szeliski | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED

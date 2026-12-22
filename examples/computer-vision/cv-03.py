@@ -2,11 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import time
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import cv2
 import numpy as np
 import torch
@@ -109,9 +104,9 @@ def median_filter_2d_numpy(
     raise ValueError("Ảnh đầu vào phải có 2 chiều (H, W) hoặc 3 chiều (H, W, C).")
 
 
-def verify_5x5_and_tensor_conventions() -> None:
+def verify_5x5_and_tensor_conventions() -> dict[str, np.ndarray]:
     """Kiểm chứng ví dụ 5x5 tính tay, đối chiếu correlation vs convolution và BGR/RGB/NCHW."""
-    print("=== 1. Ví dụ 5x5 tính tay, đối chiếu OpenCV/PyTorch và BGR vs RGB ===")
+    print("=== 1. Ảnh 5x5: cạnh dọc 10|80 và một điểm nhiễu 255 ===")
     img_5x5 = np.array(
         [
             [10, 10, 10, 80, 80],
@@ -130,11 +125,12 @@ def verify_5x5_and_tensor_conventions() -> None:
     gauss_rep = spatial_filter_2d_numpy(img_5x5, gauss_3x3, mode="correlation", border="replicate")
     med_rep = median_filter_2d_numpy(img_5x5, kernel_size=3, border="replicate")
 
-    print(f"Box 3x3 tại góc (0,0) -> zero-pad={box_zero[0, 0]:.2f} | replicate={box_rep[0, 0]:.2f}")
-    print(f"Tại tâm nhiễu (2,2) (gốc=255): Box={box_rep[2, 2]:.2f} | Gaussian={gauss_rep[2, 2]:.2f} | Median={med_rep[2, 2]}")
-    print(f"Tại biên cạnh (2,3) (gốc=80):  Box={box_rep[2, 3]:.2f} | Gaussian={gauss_rep[2, 3]:.2f} | Median={med_rep[2, 3]}")
-    print("Ma trận Median 3x3 toàn ảnh 5x5:")
-    print(med_rep.tolist())
+    print(f"Box ở góc (0, 0): đệm 0 cho {box_zero[0, 0]:.2f}, lặp biên cho {box_rep[0, 0]:.2f}")
+    print("Ô (2, 2), gốc 255:")
+    print(f"  Box {box_rep[2, 2]:.2f}, Gaussian {gauss_rep[2, 2]:.2f}, Median {med_rep[2, 2]}")
+    print("Ô (2, 3), gốc 80, sát cạnh:")
+    print(f"  Box {box_rep[2, 3]:.2f}, Gaussian {gauss_rep[2, 3]:.2f}, Median {med_rep[2, 3]}")
+    print(f"Median 3x3, hàng 2: {med_rep[2].tolist()}")
 
     # Đối chiếu correlation vs convolution với kernel bất đối xứng
     asym_ker = np.array([[1, 0, -1], [2, 0, -2], [1, 0, -1]], dtype=np.float64)
@@ -146,10 +142,9 @@ def verify_5x5_and_tensor_conventions() -> None:
         kernel=asym_ker,
         borderType=cv2.BORDER_CONSTANT,
     )
-    print(
-        f"Asymmetric kernel: max|NumPy_corr - cv2.filter2D|={np.max(np.abs(np_corr - cv_corr)):.2e} | "
-        f"max|NumPy_corr - NumPy_conv|={np.max(np.abs(np_corr - np_conv)):.2f}"
-    )
+    print("Kernel không đối xứng [[1, 0, -1], [2, 0, -2], [1, 0, -1]]:")
+    print(f"  cv2.filter2D trùng tương quan: {bool(np.allclose(np_corr, cv_corr))}")
+    print(f"  tương quan ô (2, 2): {np_corr[2, 2]:.0f}, tích chập: {np_conv[2, 2]:.0f}")
 
     # Quy ước RGB vs OpenCV BGR và (H, W, C) uint8 vs PyTorch (N, C, H, W) float32
     bgr_hwc = np.zeros((5, 5, 3), dtype=np.uint8)
@@ -170,12 +165,9 @@ def verify_5x5_and_tensor_conventions() -> None:
     pt_gauss = F.conv2d(tensor_nchw, w_pt, padding=1, groups=3)
     pt_gauss_hwc = pt_gauss.squeeze(0).permute(1, 2, 0).numpy()
 
-    diff_cv_pt = float(np.max(np.abs(cv_gauss_rgb - pt_gauss_hwc)))
-    print(
-        f"BGR->RGB & Tensor: bgr_hwc={bgr_hwc.shape} ({bgr_hwc.dtype}) -> "
-        f"tensor_nchw={tuple(tensor_nchw.shape)} ({tensor_nchw.dtype}) | "
-        f"sai lệch max OpenCV vs F.conv2d={diff_cv_pt:.2e}"
-    )
+    print(f"Ảnh BGR {bgr_hwc.shape} -> tensor {tuple(tensor_nchw.shape)}")
+    print(f"  Gaussian của cv2.filter2D và F.conv2d khớp: {bool(np.allclose(cv_gauss_rgb, pt_gauss_hwc, atol=1e-6))}")
+    return {"img": img_5x5, "box": box_rep, "gauss": gauss_rep, "median": med_rep}
 
 
 # === SNIPPET: separable_gaussian_benchmark | Bộ lọc Gaussian tách rời 2D -> hai lượt 1D ===
@@ -224,21 +216,17 @@ def benchmark_separable_gaussian() -> None:
     k1d = gaussian_kernel_1d(ksize, sigma)
     k2d = gaussian_kernel_2d(ksize, sigma)
 
-    t0 = time.perf_counter()
     out_2d = spatial_filter_2d_numpy(img, k2d, mode="correlation", border="reflect101")
-    t_2d = (time.perf_counter() - t0) * 1000.0
-
-    t1 = time.perf_counter()
     out_sep = separable_conv2d_numpy(img, k1d, border="reflect101")
-    t_sep = (time.perf_counter() - t1) * 1000.0
 
     out_cv = cv2.sepFilter2D(img, ddepth=cv2.CV_64F, kernelX=k1d, kernelY=k1d, borderType=cv2.BORDER_REFLECT_101)
     ops_2d = ksize * ksize
     ops_sep = 2 * ksize
 
-    print(f"Kernel k={ksize}, sigma={sigma}: phép nhân-cộng/pixel 2D={ops_2d} vs Tách rời={ops_sep} (giảm {ops_2d / ops_sep:.2f}x)")
-    print(f"Sai lệch max |2D - Tách rời|={np.max(np.abs(out_2d - out_sep)):.2e} | |Tách rời - OpenCV|={np.max(np.abs(out_sep - out_cv)):.2e}")
-    print(f"Thời gian NumPy trên ảnh 128x128: trực tiếp 2D={t_2d:.2f} ms | tách rời 1D+1D={t_sep:.2f} ms")
+    print(f"Kernel {ksize}x{ksize}, sigma {sigma}: nhân-cộng mỗi pixel {ops_2d} và {ops_sep}")
+    print(f"Kernel 2D bằng tích ngoài hai kernel 1D: {bool(np.allclose(k2d, np.outer(k1d, k1d)))}")
+    print(f"Lọc 2D và hai lượt 1D khớp: {bool(np.allclose(out_2d, out_sep))}")
+    print(f"Khớp cv2.sepFilter2D: {bool(np.allclose(out_sep, out_cv))}")
 
 
 # === SNIPPET: denoising_comparison | So sánh Box, Gaussian, Median, Bilateral và làm nét ảnh ===
@@ -264,9 +252,9 @@ def compute_psnr(clean: np.ndarray, restored: np.ndarray) -> float:
     return 10.0 * np.log10((255.0 ** 2) / mse)
 
 
-def compare_denoisers_and_sharpening() -> None:
+def compare_denoisers_and_sharpening() -> dict[str, object]:
     """Đánh giá bốn bộ lọc trên nhiễu Gaussian và nhiễu muối tiêu, minh họa lỗi tràn uint8 khi làm nét."""
-    print("\n=== 3. So sánh lọc nhiễu và làm nét ảnh đúng kiểu dữ liệu ===")
+    print("\n=== 3. Lọc hai loại nhiễu, rồi làm nét ===")
     rng = set_seed(SEED)
     clean_bgr = build_synthetic_bgr_scene(128)
 
@@ -280,13 +268,16 @@ def compare_denoisers_and_sharpening() -> None:
     noisy_sp[sp_mask < 0.04] = 0
     noisy_sp[(sp_mask >= 0.04) & (sp_mask < 0.08)] = 255
 
-    for label, noisy_img in [("Nhiễu Gaussian (sigma=18)", noisy_gauss), ("Nhiễu muối tiêu (p=0.08)", noisy_sp)]:
+    results: dict[str, dict[str, np.ndarray]] = {}
+    for label, noisy_img in [("Nhiễu Gaussian sigma 18", noisy_gauss), ("Nhiễu muối tiêu 8%", noisy_sp)]:
         box_out = cv2.blur(noisy_img, ksize=(3, 3))
         gauss_out = cv2.GaussianBlur(noisy_img, ksize=(5, 5), sigmaX=1.1)
         med_out = cv2.medianBlur(noisy_img, ksize=3)
         bilat_out = cv2.bilateralFilter(noisy_img, d=5, sigmaColor=45, sigmaSpace=2.0)
 
-        print(f"-- {label} (PSNR trước lọc: {compute_psnr(clean_bgr, noisy_img):.2f} dB) --")
+        print(f"{label}, PSNR trước lọc {compute_psnr(clean_bgr, noisy_img):.2f} dB")
+        print("  bộ lọc         PSNR   MAE")
+        outs = {"nhiễu": noisy_img}
         for fname, out_img in [
             ("Box 3x3", box_out),
             ("Gaussian 5x5", gauss_out),
@@ -295,26 +286,29 @@ def compare_denoisers_and_sharpening() -> None:
         ]:
             psnr = compute_psnr(clean_bgr, out_img)
             mae = float(np.mean(np.abs(clean_bgr.astype(np.float64) - out_img.astype(np.float64))))
-            print(f"  {fname:14s} | PSNR={psnr:5.2f} dB | MAE={mae:5.2f}")
+            print(f"  {fname:<15}{psnr:<7.2f}{mae:.2f}")
+            outs[fname] = out_img
+        results[label] = outs
 
-    # Làm nét ảnh: minh họa tràn số uint8 nếu không chuyển sang float32 rồi clip [0, 255]
+    # Làm nét: giá trị thật có thể vượt 255, nên tính trên float32 rồi mới cắt về [0, 255]
     k_sharp = np.array([[0, -1, 0], [-1, 5, -1], [0, -1, 0]], dtype=np.float32)
     blurred_bgr = cv2.GaussianBlur(clean_bgr, ksize=(5, 5), sigmaX=1.0)
     sharp_float = cv2.filter2D(blurred_bgr.astype(np.float32), ddepth=cv2.CV_32F, kernel=k_sharp)
     sharp_safe = np.clip(sharp_float, 0, 255).astype(np.uint8)
-    sharp_unsafe = cv2.filter2D(blurred_bgr, ddepth=-1, kernel=k_sharp)  # ddepth=-1 ép kiểu về uint8 (bão hòa cục bộ ở OpenCV)
-    # Tự tính nhầm bằng uint8 trực tiếp trên 4 lân cận trong NumPy sẽ gây tràn số (wrap-around modulo 256)
-    p_u8 = blurred_bgr.astype(np.uint8)
+    sharp_cv_u8 = cv2.filter2D(blurred_bgr, ddepth=-1, kernel=k_sharp)  # OpenCV bão hòa về [0, 255]
+    yy, xx, cc = np.unravel_index(int(np.argmax(sharp_float)), sharp_float.shape)
+    p = blurred_bgr[..., cc]
+    nbrs = [int(p[yy - 1, xx]), int(p[yy + 1, xx]), int(p[yy, xx - 1]), int(p[yy, xx + 1])]
     with np.errstate(over="ignore"):
-        nbr_sum_u8 = p_u8[19, 20, 2] + p_u8[21, 20, 2] + p_u8[20, 19, 2] + p_u8[20, 21, 2]
-        wrap_demo = np.uint8(5) * p_u8[20, 20, 2] - nbr_sum_u8
-    print(
-        f"Làm nét float32+clip: min={sharp_float.min():.1f}, max={sharp_float.max():.1f} -> "
-        f"safe uint8 range=[{sharp_safe.min()}, {sharp_safe.max()}] | "
-        f"cv2 uint8 saturate={sharp_unsafe.dtype} | NumPy uint8 wrap demo={int(wrap_demo)}"
-    )
+        wrap_u8 = np.uint8(5) * p[yy, xx] - p[yy - 1, xx] - p[yy + 1, xx] - p[yy, xx - 1] - p[yy, xx + 1]
+    print(f"Làm nét: {int((sharp_float > 255).sum())} giá trị vượt 255")
+    print(f"Ô ({yy}, {xx}) kênh R: tâm {int(p[yy, xx])}, lân cận {nbrs}")
+    print(f"  float32 {sharp_float[yy, xx, cc]:.0f}, cắt {sharp_safe[yy, xx, cc]}")
+    print(f"  cv2 uint8 {sharp_cv_u8[yy, xx, cc]}, NumPy uint8 {int(wrap_u8)}")
+    return {"clean": clean_bgr, "results": results}
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     verify_5x5_and_tensor_conventions()
     benchmark_separable_gaussian()

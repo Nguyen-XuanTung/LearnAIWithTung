@@ -971,3 +971,35 @@ def cv02_interp_fig() -> None:
     save(fig, G, "cv-interp-error", mae={k: round(float(e.mean()), 4) for k, e in errs.items()},
          max_err={k: round(float(e.max()), 2) for k, e in errs.items()},
          vmax=vmax, note="white is 0, black is 4 grey levels or more; same scale in the three panels")
+
+
+# ---------------------------------------------------------------- cv-03
+
+
+@figure(G)
+def cv03_denoise_fig() -> None:
+    """Gaussian and salt-and-pepper noise on the synthetic scene, then Gaussian, median and bilateral filtering."""
+    from . import INK
+
+    run_checked("cv-03", "verify_5x5_and_tensor_conventions")
+    run_checked("cv-03", "benchmark_separable_gaussian")
+    r = run_checked("cv-03", "compare_denoisers_and_sharpening")
+    clean = r["clean"]
+    cols = list(r["results"].keys())
+    rows = ["nhiễu", "Gaussian 5x5", "Median 3x3", "Bilateral d=5"]
+
+    def psnr(img: np.ndarray) -> float:
+        mse = float(np.mean((clean.astype(np.float64) - img.astype(np.float64)) ** 2))
+        return 10.0 * np.log10(255.0 ** 2 / mse)
+
+    fig, axes = new(3.4, 7.0, nrows=len(rows), ncols=2)
+    col_names = ["nhiễu Gaussian", "nhiễu muối tiêu"]
+    for c, key in enumerate(cols):
+        for rr, name in enumerate(rows):
+            ax = axes[rr, c]
+            img = r["results"][key][name]
+            _thumb(ax, _rgb(img))
+            label = col_names[c] if name == "nhiễu" else name
+            ax.set_title(f"{label}\nPSNR {_comma(psnr(img), 2)} dB", fontsize=8, fontweight="normal", color=INK)
+    fig.tight_layout(h_pad=0.5, w_pad=0.6)
+    save(fig, G, "cv-denoise", psnr={k: {n: round(psnr(v), 2) for n, v in r["results"][k].items()} for k in cols})
