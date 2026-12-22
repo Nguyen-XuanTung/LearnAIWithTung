@@ -2550,3 +2550,178 @@ def opt_cvtest_fig() -> None:
                         "hand_set": round(d["base_test"] - d["base_cv"], 3)},
          top10_cv_learning_rate_max=round(max(r["lr"] for r in sorted(done, key=lambda r: -r["cv"])[:10]), 4),
          bootstrap_test_gap=d["boot"])
+
+
+# ---------------------------------------------------------------- mla-04 importance, SHAP, calibration
+
+MLA04_NUM = ["tenure_months", "monthly_fee", "usage_gb", "support_tickets", "is_vip"]
+MLA04_CAT = ["contract_type", "payment_method"]
+MLA04_NAMES = {"contract_type": "loại hợp đồng", "tenure_months": "số tháng đã dùng",
+               "support_tickets": "số lần gọi hỗ trợ", "usage_gb": "dung lượng dùng", "payment_method": "cách thanh toán",
+               "monthly_fee": "phí tháng", "is_vip": "khách VIP", "random_noise": "cột nhiễu ngẫu nhiên"}
+
+
+def _mla04_data():
+    ns = example("ml-advanced", "mla-04")
+    return (ns, *ns["load_and_split_three_way"]())
+
+
+def _mla04_rows(out: str, header: str, n: int) -> list[list[str]]:
+    lines = out.splitlines()
+    i = next(k for k, l in enumerate(lines) if l.split() == header.split())
+    return [l.split() for l in lines[i + 1:i + 1 + n]]
+
+
+@figure(G)
+def imp_fig() -> None:
+    """Tree importance (share of total gain) against permutation importance with a pure-noise column."""
+    ns, df, X_tr, X_val, X_te, y_tr, y_val, y_te = _mla04_data()
+    out = recorded_stdout("ml-advanced", "mla-04")
+    imp = ns["compare_mdi_vs_permutation"](X_tr, y_tr, X_val, y_val)
+    rec = _mla04_rows(out, "feature  mdi_gain_share  perm_auc_drop  perm_std", len(imp))
+    for r, (_, row) in zip(rec, imp.iterrows()):
+        assert r == [row["feature"], f"{row['mdi_gain_share']:.4f}", f"{row['perm_auc_drop']:.4f}",
+                     f"{row['perm_std']:.4f}"], r
+    # Refit the same noisy model to read the booster's other importance types.
+    rng = np.random.default_rng(42)
+    X_n = X_tr.copy()
+    X_n["random_noise"] = rng.normal(0.0, 1.0, size=len(X_n))
+    pipe = ns["build_xgb_pipeline"](MLA04_NUM + ["random_noise"], MLA04_CAT).fit(X_n, y_tr)
+    booster = pipe.named_steps["clf"].get_booster()
+    shares = {}
+    for kind in ("gain", "total_gain", "weight"):
+        sc = booster.get_score(importance_type=kind)
+        tot = sum(sc.values())
+        agg = {c: 0.0 for c in X_n.columns}
+        for f, v in sc.items():
+            agg[next(c for c in X_n.columns if f == c or f.startswith(c + "_"))] += v / tot
+        shares[kind] = agg
+    assert all(abs(shares["gain"][r["feature"]] - r["mdi_gain_share"]) < 6e-5 for _, r in imp.iterrows())
+    feats = list(imp["feature"])
+    y = np.arange(len(feats))[::-1]
+    labels = [MLA04_NAMES[f] for f in feats]
+    colors = [ORANGE if f == "random_noise" else BLUE for f in feats]
+
+    fig, ax = new(3.5, 3.4)
+    vals = [shares["total_gain"][f] for f in feats]
+    ax.barh(y, vals, color=colors, height=0.62)
+    for yi, v in zip(y, vals):
+        ax.text(v + 0.004, yi, pct(v), va="center", fontsize=11.5)
+    ax.set_yticks(y, labels, fontsize=12)
+    ax.set_xlim(0, 0.25)
+    ax.set_xticks([0, 0.1, 0.2], ["0", "10%", "20%"])
+    ax.set_xlabel("phần trong tổng gain của cây", fontsize=12)
+    ax.tick_params(axis="x", labelsize=11.5)
+    save(fig, G, "imp-tree", total_gain_share={f: round(shares["total_gain"][f], 3) for f in feats},
+         split_count_share={f: round(shares["weight"][f], 3) for f in feats},
+         avg_gain_share={f: round(shares["gain"][f], 3) for f in feats})
+
+    fig, ax = new(3.5, 3.4)
+    m, s = imp["perm_auc_drop"].to_numpy(), imp["perm_std"].to_numpy()
+    ax.barh(y, m, xerr=s, color=colors, height=0.62, error_kw=dict(ecolor=INK, lw=1, capsize=2.5))
+    ax.axvline(0, color=INK, lw=0.8)
+    ax.set_yticks(y, labels, fontsize=12)
+    ax.set_xlim(-0.03, 0.14)
+    ax.set_xticks([0, 0.05, 0.1], ["0", "0,05", "0,1"])
+    ax.set_xlabel("ROC-AUC giảm khi xáo trộn cột", fontsize=12)
+    ax.tick_params(axis="x", labelsize=11.5)
+    save(fig, G, "imp-perm", perm_auc_drop=dict(zip(feats, [float(v) for v in m])),
+         perm_std=dict(zip(feats, [float(v) for v in s])))
+
+
+@figure(G)
+def shap_local_fig() -> None:
+    """SHAP waterfall, on the logit scale, of the test customer with the highest predicted churn."""
+    import shap
+    ns, df, X_tr, X_val, X_te, y_tr, y_val, y_te = _mla04_data()
+    out = recorded_stdout("ml-advanced", "mla-04")
+    pipe = ns["build_xgb_pipeline"](MLA04_NUM, MLA04_CAT, max_depth=4, learning_rate=0.06, n_estimators=140).fit(X_tr, y_tr)
+    _, loc = ns["explain_with_shap"](pipe, X_te)
+    assert (f"Test #{loc['sample_pos']}: base_logit={loc['base_value_logit']}, final_logit={loc['final_logit']}, "
+            f"P(churn)={loc['pred_prob']}") in out
+    X_enc = pipe.named_steps["prep"].transform(X_te)
+    vals = shap.TreeExplainer(pipe.named_steps["clf"])(X_enc).values[loc["sample_pos"]]
+    top = loc["top_contribs"]
+    rest = float(vals.sum() - top["shap_value"].sum())
+    nice = {"support_tickets": "gọi hỗ trợ 4 lần", "contract_type_Month-to-month": "hợp đồng theo tháng",
+            "monthly_fee": "phí tháng 384,4", "usage_gb": "dùng 34 GB", "contract_type_Two year": "không phải\nhợp đồng 2 năm"}
+    steps = [(nice[f], float(v)) for f, v in zip(top["feature"], top["shap_value"])]
+    steps.append((f"{len(vals) - len(top)} cột còn lại", rest))
+    base = loc["base_value_logit"]
+    fig, ax = new(3.7, 4.3)
+    cur = base
+    n = len(steps)
+    ys = np.arange(n + 2)[::-1]
+    ax.plot([base, base], [ys[0] - 0.35, ys[0] + 0.35], color=INK, lw=2.5)
+    f2 = lambda v: f"{v:.2f}".replace(".", ",").replace("-", "−")
+    ax.text(base + 0.08, ys[0], f2(base), ha="left", va="center", fontsize=12.5)
+    for (lab, v), yi in zip(steps, ys[1:-1]):
+        ax.barh(yi, v, left=cur, height=0.6, color=ORANGE if v > 0 else BLUE)
+        ax.text(cur + v + 0.06, yi, f"+{f2(v)}" if v > 0 else f2(v), va="center", fontsize=12.5)
+        ax.plot([cur + v, cur + v], [yi - 0.3, yi - 0.7], color=MUTED, lw=0.8)
+        cur += v
+    assert abs(cur - loc["final_logit"]) < 1e-3
+    ax.plot([cur, cur], [ys[-1] - 0.35, ys[-1] + 0.35], color=INK, lw=2.5)
+    ax.text(cur - 0.08, ys[-1], f"{f2(cur)}, tức P = {vn(loc['pred_prob'], 3)}", ha="right", va="center", fontsize=12.5)
+    ax.axvline(0, color=GRID, lw=1, ls="--", zorder=0)
+    ax.set_yticks(ys, ["giá trị nền"] + [s[0] for s in steps] + ["dự đoán"], fontsize=12.5)
+    ax.set_xlim(-1.4, 2.95)
+    ax.set_xticks([-1, 0, 1, 2])
+    ax.set_xlabel("log-odds rời mạng\n(0 tương ứng P = 0,5)", fontsize=12.5)
+    ax.tick_params(axis="x", labelsize=12)
+    save(fig, G, "shap-local", base=base, final=loc["final_logit"], prob=loc["pred_prob"],
+         contributions={s[0].replace("\n", " "): round(s[1], 4) for s in steps}, train_churn_rate=round(float(y_tr.mean()), 4))
+
+
+@figure(G)
+def cal_curve_fig() -> None:
+    """Reliability curve on test (5 groups of 32 by predicted probability), raw XGBoost against Platt scaling."""
+    from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+    from sklearn.frozen import FrozenEstimator
+    from sklearn.metrics import brier_score_loss, log_loss
+    ns, df, X_tr, X_val, X_te, y_tr, y_val, y_te = _mla04_data()
+    out = recorded_stdout("ml-advanced", "mla-04")
+    raw = ns["build_xgb_pipeline"](MLA04_NUM, MLA04_CAT, max_depth=6, learning_rate=0.15, n_estimators=220).fit(X_tr, y_tr)
+    sig = CalibratedClassifierCV(FrozenEstimator(raw), method="sigmoid").fit(X_val, y_val)
+    iso = CalibratedClassifierCV(FrozenEstimator(raw), method="isotonic").fit(X_val, y_val)
+    yv = y_te.to_numpy()
+    probs = {k: e.predict_proba(X_te)[:, 1] for k, e in (("raw", raw), ("sig", sig), ("iso", iso))}
+    rec = {r[-5]: r[-4:] for r in _mla04_rows(out, "model  brier_score  log_loss  roc_auc  mean_pred_prob", 3)}
+    for key, name in (("raw", "XGB"), ("sig", "(Platt)"), ("iso", "Regression")):
+        p = probs[key]
+        assert rec[name][0] == f"{brier_score_loss(yv, p):.4f}" and rec[name][3] == f"{p.mean():.4f}", (key, rec[name])
+    curves = {k: calibration_curve(yv, probs[k], n_bins=5, strategy="quantile") for k in ("raw", "sig")}
+    fig, ax = new(3.3, 3.3)
+    ax.plot([0, 1], [0, 1], color=GRID, lw=1.2, zorder=0)
+    t, m = curves["raw"]
+    ax.plot(m, t, color=BLUE, marker="o", ms=6, lw=1.6, label="XGBoost gốc")
+    t2, m2 = curves["sig"]
+    ax.plot(m2, t2, color=ORANGE, marker="s", ms=6, lw=1.6, label="sau Platt")
+    ax.annotate(f"dự đoán {vn(m[2], 2)}\nthật {vn(t[2], 2)}", (m[2], t[2]), xytext=(0.2, 0.5), fontsize=10,
+                ha="center", arrowprops=dict(arrowstyle="-", color=INK, lw=0.8))
+    ax.set_xlim(0, 0.8)
+    ax.set_ylim(0, 0.8)
+    ax.set_aspect("equal")
+    ticks = [0, 0.2, 0.4, 0.6, 0.8]
+    ax.set_xticks(ticks, ["0", "0,2", "0,4", "0,6", "0,8"])
+    ax.set_yticks(ticks, ["0", "0,2", "0,4", "0,6", "0,8"])
+    ax.set_xlabel("xác suất dự đoán trung bình", fontsize=11)
+    ax.set_ylabel("tỉ lệ rời đi thật", fontsize=11)
+    ax.tick_params(labelsize=10.5)
+    ax.legend(loc="upper left", fontsize=10.5, frameon=False)
+    eps = np.finfo(float).eps  # the clip sklearn's log_loss applies
+    pi = np.clip(probs["iso"], eps, 1 - eps)
+    ll_iso = -(yv * np.log(pi) + (1 - yv) * np.log(1 - pi))
+    worst = int(ll_iso.argmax())
+    assert f"{log_loss(yv, probs['iso']):.4f}" == rec["Regression"][1] == f"{ll_iso.mean():.4f}"
+    assert len(sig.calibrated_classifiers_) == 1  # FrozenEstimator: one Platt curve, quoted in the lesson
+    platt = sig.calibrated_classifiers_[0].calibrators[0]
+    save(fig, G, "cal-curve", raw_pred=[round(float(v), 3) for v in m], raw_true=[round(float(v), 3) for v in t],
+         platt_pred=[round(float(v), 3) for v in m2], platt_true=[round(float(v), 3) for v in t2], group_size=32,
+         raw_share_below_0_1=round(float((probs["raw"] < 0.1).mean()), 3),
+         platt_range=[round(float(probs["sig"].min()), 3), round(float(probs["sig"].max()), 3)],
+         platt_curve={"slope": round(float(-platt.a_), 2), "intercept": round(float(-platt.b_), 2)},
+         isotonic_levels=int(len(np.unique(probs["iso"]))),
+         isotonic_worst={"p": float(probs["iso"][worst]), "y": int(yv[worst]), "nats": round(float(ll_iso[worst]), 2),
+                         "share_of_total": round(float(ll_iso[worst] / ll_iso.sum()), 3),
+                         "log_loss_without_it": round(float(np.delete(ll_iso, worst).mean()), 4)})
