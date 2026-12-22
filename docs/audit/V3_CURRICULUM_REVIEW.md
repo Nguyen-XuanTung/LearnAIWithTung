@@ -9,7 +9,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Môn | Số bài | Đã sửa | Giữ nguyên | Chưa sửa |
 |---|---|---|---|---|
 | AI căn bản | 8 | 8 | 0 | 0 |
-| Python thực dụng | 4 | 2 | 0 | 2 |
+| Python thực dụng | 4 | 3 | 0 | 1 |
 | Data Science | 8 | 8 | 0 | 0 |
 | ML cơ bản | 14 | 14 | 0 | 0 |
 | Đánh giá mô hình | 3 | 3 | 0 | 0 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 53 | 52 | 126 |
+| Tổng | 231 | 54 | 52 | 125 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -49,7 +49,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 |---|---|---|---|---|---|---|
 | fnd-01 | Đọc và viết được Python dùng trong code AI: hàm, list, dict, comprehension | lecture, 521 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1596 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | py-copy (scripts/figlib/py.py) | Hình sao chép: bên trái hai mũi tên cam vào một hộp, bên phải hai hộp riêng | Đã sửa. Trước: classic khoảng 2.100 từ: hiểu nhanh, cơ chế, giải thích code theo khối, bài tập AI coding. Đã làm: mở bằng cấu hình sao chép bằng .copy() rồi thêm cột làm đổi cấu hình gốc; hình tham chiếu .copy() và deepcopy, có assert Python thật sự dùng chung danh sách; tên là nhãn dán lên đối tượng; bẫy tham số mặc định history=[] (hai lần gọi cùng trả [0.56, 0.49], kiểm tra trong scripts/figlib/py.py); comprehension có walrus lọc và biến đổi, tính tay trung bình và dãy căn giữa; class fit/predict với mean_ theo quy ước scikit-learn; tự kiểm tra gán, .copy() với dict lồng, ô trống của csv là chuỗi rỗng (588/600); Đào sâu is và ==, view của NumPy | hình là sơ đồ, không phải số liệu; scripts/figlib/py.py chạy đúng các phép sao chép được vẽ và assert kết quả, cùng clone_experiment_config của ví dụ khớp stdout |
 | fnd-02 | NumPy tính cả mảng một lần thay cho vòng lặp; shape quyết định phép tính | lecture, 588 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 2, tự kiểm tra 3 (trước: classic, 1503 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | hai khối matrix (trừ trung bình cột; ma trận vuông có và không keepdims) | Khối thứ hai: bên trái ô cam sai, bên phải ô xanh -1, 0, 1 ở mọi hàng | Đã sửa. Trước: classic khoảng 1.900 từ, hình SVG 760 x 280 chữ nhỏ dùng dấu chấm thập phân, câu tăng tốc 10,6 lần từ một lần chạy. Đã làm: mở bằng axis=1 báo lỗi trên ma trận 5 x 2 nhưng chạy êm và sai trên ma trận vuông; khối ma trận X trừ trung bình cột (5; 10); quy tắc broadcasting so shape từ phải sang trái với ba cặp shape; ma trận vuông 3 x 3 không keepdims và có keepdims (kiểm bằng numpy); dự đoán cả lô tính tay hàng đầu 3,7; câu tăng tốc ghi khoảng 5 đến 14 lần qua sáu lần chạy, không trích dòng đo thời gian; view và mặt nạ boolean; tự kiểm tra broadcasting, view, cột hằng; marker housing_and_benchmark mới để đoạn view_vs_copy chỉ còn một hàm | không còn hình PNG; số trong các khối ma trận được kiểm bằng numpy và khớp stdout ở những dòng có trong ví dụ; tốc độ không đưa vào khối output vì đổi theo máy |
-| fnd-03 | pandas đọc bảng thành DataFrame; chọn, lọc, nhóm, nối bảng | classic, 1610 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Hình một bảng nhỏ trước và sau groupby; so sánh kích thước file CSV, JSON, Parquet đo thật |  | Chưa sửa |  |
+| fnd-03 | pandas đọc bảng thành DataFrame; chọn, lọc, nhóm, nối bảng | lecture, 586 âm tiết đọc chính (3 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1610 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | py-csv, py-zone (scripts/figlib/py.py) | Hình đầu: nhánh cam read_csv cho ma_can 7, nhánh xanh read_parquet giữ '007' | Đã sửa. Trước: classic khoảng 2.100 từ: lý thuyết, bảng thư viện, workflow, giải thích code theo khối, bài tập AI coding; dòng kích thước file và chuỗi dtype trong kết quả. Đã làm: mở bằng mã căn 007 lưu CSV đọc lại thành 7 và ngày bán thành chuỗi (đoạn csv_types mới trong ví dụ, in giá trị và True/False chứ không in tên dtype); hình đường đi CSV và Parquet; ba định dạng với kích thước ghi là số trên máy viết bài; iloc nửa mở và loc lấy cả hai đầu; điền thiếu theo quận, tính tay trên bảy căn ví dụ, hai căn Quận 1 thiếu sẽ nhận 6,135 km nếu dùng trung vị cả bảng trong khi xa nhất của Quận 1 là 4,06 km; transform và agg; hình giá mỗi m² theo vùng; ddof 28,3748 và 28,3512 với kiểm tra căn 600/599; tự kiểm tra loc trên nhãn 10 đến 13, merge thiếu một quận, std của 2, 4, 6; marker main_run tách hàm main khỏi đoạn cuối ở fnd-01, fnd-02, fnd-03 | py-csv là sơ đồ, figlib chạy roundtrip_codes của ví dụ và assert kết quả cùng các dòng stdout; py-zone vẽ 600 căn từ enrich_housing_with_districts và assert số căn và trung vị khớp bảng trong stdout; kích thước file chỉ nêu trong lời văn kèm điều kiện, không vào khối output |
 | py-04 | Đọc traceback từ dưới lên, cô lập môi trường bằng venv | classic, 1578 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ đọc traceback có tô dòng gây lỗi; sơ đồ ba dự án với ba venv |  | Chưa sửa |  |
 
 ## Data Science (`data-science`)

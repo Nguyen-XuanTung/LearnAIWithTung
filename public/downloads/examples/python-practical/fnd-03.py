@@ -54,6 +54,31 @@ def benchmark_io_roundtrip(df: pd.DataFrame) -> dict[str, dict[str, object]]:
         }
 
 
+# === SNIPPET: csv_types | CSV chỉ lưu chữ, pandas đoán lại kiểu khi đọc ===
+def roundtrip_codes() -> dict[str, pd.DataFrame]:
+    """Ghi mã căn có số 0 đầu và ngày bán ra CSV, Parquet rồi đọc lại."""
+    df = pd.DataFrame(
+        {
+            "ma_can": ["007", "012"],
+            "ngay_ban": pd.to_datetime(["2024-03-01", "2024-03-15"]),
+        }
+    )
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        csv_file = Path(tmp_dir) / "codes.csv"
+        pq_file = Path(tmp_dir) / "codes.parquet"
+        df.to_csv(csv_file, index=False)
+        df.to_parquet(pq_file, engine="pyarrow", index=False)
+        return {
+            "csv": pd.read_csv(csv_file),
+            "parquet": pd.read_parquet(pq_file, engine="pyarrow"),
+            "csv_typed": pd.read_csv(
+                csv_file,
+                dtype={"ma_can": str},
+                parse_dates=["ngay_ban"],
+            ),
+        }
+
+
 # === SNIPPET: clean_merge | Lọc .loc/.iloc, điền khuyết theo nhóm và merge bảng ===
 def enrich_housing_with_districts(df_raw: pd.DataFrame) -> pd.DataFrame:
     """Tạo bảng tổng hợp theo quận và ghép bảng thông tin vùng mà không làm thay đổi df_raw."""
@@ -88,6 +113,7 @@ def extract_numeric_arrays(df_clean: pd.DataFrame) -> tuple[np.ndarray, np.ndarr
     return X, y
 
 
+# === SNIPPET: main_run | Hàm main: chạy từng bước và in kết quả ===
 def main() -> None:
     df_raw = load_housing_dataframe()
     print("=== 1. Khám phá bảng housing_prices.csv ===")
@@ -99,6 +125,14 @@ def main() -> None:
         print(
             f"  {fmt:<8}: size = {info['bytes']:>6} bytes | shape = {info['shape']} | floor_dtype = {info['floor_dtype']}"
         )
+
+    back = roundtrip_codes()
+    is_date = {k: pd.api.types.is_datetime64_any_dtype(v["ngay_ban"]) for k, v in back.items()}
+    print("\nma_can sau CSV:", back["csv"]["ma_can"].tolist())
+    print("ma_can sau Parquet:", back["parquet"]["ma_can"].tolist())
+    print("ma_can sau CSV có dtype=str:", back["csv_typed"]["ma_can"].tolist())
+    print(f"ngay_ban còn là ngày? CSV: {is_date['csv']} | Parquet: {is_date['parquet']}")
+    print(f"ngay_ban với parse_dates: {is_date['csv_typed']}")
 
     # Đối chiếu .iloc (nửa mở) vs .loc (đóng cả hai đầu)
     print("\n=== 3. Đối chiếu .iloc[0:2] và .loc[0:2] ===")

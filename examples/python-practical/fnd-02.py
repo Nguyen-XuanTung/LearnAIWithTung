@@ -99,6 +99,7 @@ def benchmark_vectorization(n_samples: int = 100_000) -> tuple[float, float, flo
     return py_elapsed, np_elapsed, speedup
 
 
+# === SNIPPET: main_run | Hàm main: chạy từng bước và in kết quả ===
 def main() -> None:
     # 1. Minh họa khớp với sơ đồ fnd-02.svg
     X = np.array(

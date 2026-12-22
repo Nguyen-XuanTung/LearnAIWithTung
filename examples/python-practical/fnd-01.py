@@ -106,6 +106,7 @@ def clone_experiment_config(base_config: dict[str, object]) -> dict[str, object]
     return copy.deepcopy(base_config)
 
 
+# === SNIPPET: main_run | Hàm main: chạy từng bước và in kết quả ===
 def main() -> None:
     random.seed(SEED)
 
