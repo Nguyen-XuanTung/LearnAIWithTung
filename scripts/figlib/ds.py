@@ -599,3 +599,81 @@ def st_ks_fig() -> None:
     save(fig, G, "st-ks", n=[int(len(tr)), int(len(te))], D={"clean": round(float(k1.statistic), 4), "shifted": round(float(k2.statistic), 4)},
          p={"clean": round(float(k1.pvalue), 4), "shifted": float(f"{k2.pvalue:.3g}")})
 
+
+
+# ---------------------------------------------------------------- fnd-04 linear algebra
+
+def _fnd04() -> dict:
+    ns = example("data-science", "fnd-04")
+    out = recorded_stdout("data-science", "fnd-04")
+    u, v, q = np.array([3.0, 4.0]), np.array([4.0, 3.0]), np.array([-4.0, 3.0])
+    assert f"Tích vô hướng u . v = {float(np.dot(u, v)):.1f}, cosine(u, v) = {ns['cosine_similarity'](u, v):.4f}" in out
+    assert f"Tích vô hướng u . q = {float(np.dot(u, q)):.1f}, cosine(u, q) = {ns['cosine_similarity'](u, q):.4f}" in out
+    A = np.array([[2.0, 1.0], [1.0, 2.0]])
+    rep = ns["analyze_square_matrix"](A, A @ np.array([2.0, 1.0]))
+    assert f"Trị riêng của A: {np.round(rep['eigvals'], 4).tolist()}" in out
+    return {"ns": ns, "u": u, "v": v, "q": q, "A": A, "rep": rep}
+
+
+@figure(G)
+def la_dot_fig() -> None:
+    """u, v and q as arrows: v almost along u (cosine 0.96), q at a right angle (dot product 0)."""
+    import matplotlib.pyplot as plt
+    d = _fnd04()
+    u, v, q = d["u"], d["v"], d["q"]
+    cos_uv = d["ns"]["cosine_similarity"](u, v)
+    ang = float(np.degrees(np.arccos(cos_uv)))
+    fig, ax = plt.subplots(figsize=(3.6, 2.9))
+    for vec, col, name, dx, dy in ((u, BLUE, "u = (3; 4)", 0.15, 0.25), (v, BLUE, "v = (4; 3)", 0.2, -0.35),
+                                   (q, ORANGE, "q = (−4; 3)", -0.2, 0.25)):
+        ax.annotate("", xy=vec, xytext=(0, 0), arrowprops={"arrowstyle": "-|>", "color": col, "lw": 2, "mutation_scale": 14})
+        ax.text(vec[0] + dx, vec[1] + dy, name, fontsize=11, color=col, ha="left" if vec[0] > 0 else "right")
+    a_u, a_v, a_q = (float(np.degrees(np.arctan2(w[1], w[0]))) for w in (u, v, q))
+    from matplotlib.patches import Arc
+    ax.add_patch(Arc((0, 0), 2.6, 2.6, theta1=a_v, theta2=a_u, color=INK, lw=1))
+    ax.text(1.75, 1.15, f"{vn(round(ang, 1))}°", fontsize=10.5)
+    s = 0.45
+    uu, qq = u / np.linalg.norm(u) * s, q / np.linalg.norm(q) * s
+    ax.plot([uu[0], uu[0] + qq[0], qq[0]], [uu[1], uu[1] + qq[1], qq[1]], color=INK, lw=1)
+    ax.axhline(0, color=GRID, lw=0.8, zorder=0)
+    ax.axvline(0, color=GRID, lw=0.8, zorder=0)
+    ax.set_xlim(-5.6, 5.6)
+    ax.set_ylim(-0.6, 5.0)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    fig.tight_layout()
+    save(fig, G, "la-dot", cos_uv=round(cos_uv, 4), angle_uv=round(ang, 2), dot_uq=float(np.dot(u, q)))
+
+
+@figure(G)
+def la_map_fig() -> None:
+    """The unit circle under A = [[2,1],[1,2]] (an ellipse stretched 3 times along (1,1)) and under the singular B."""
+    import matplotlib.pyplot as plt
+    d = _fnd04()
+    A = d["A"]
+    B = np.array([[1.0, 2.0], [2.0, 4.0]])
+    vals, vecs = d["rep"]["eigvals"], d["rep"]["eigvecs"]
+    t = np.linspace(0, 2 * np.pi, 400)
+    circ = np.vstack([np.cos(t), np.sin(t)])
+    fig, axes = plt.subplots(1, 2, figsize=(3.8, 2.4))
+    for ax, M, title in ((axes[0], A, "A, det = 3"), (axes[1], B, "B, det = 0")):
+        img = M @ circ
+        ax.plot(circ[0], circ[1], color=MUTED, lw=1, ls="--")
+        ax.plot(img[0], img[1], color=BLUE, lw=1.8)
+        ax.set_title(title, fontsize=10.5)
+        ax.set_aspect("equal")
+        ax.set_xlim(-4.6, 4.6)
+        ax.set_ylim(-4.6, 4.6)
+        ax.axhline(0, color=GRID, lw=0.8, zorder=0)
+        ax.axvline(0, color=GRID, lw=0.8, zorder=0)
+        ax.axis("off")
+    for lam, w in zip(vals, vecs.T):
+        w = w if w[0] > 0 else -w
+        ax0 = axes[0]
+        ax0.annotate("", xy=lam * w, xytext=(0, 0), arrowprops={"arrowstyle": "-|>", "color": ORANGE, "lw": 1.6, "mutation_scale": 11})
+        ax0.text(lam * w[0] + 0.2, lam * w[1] + (0.1 if w[1] > 0 else -0.7), f"× {vn(round(float(lam), 2))}", fontsize=10.5, color=ORANGE)
+    area_ratio = abs(float(np.linalg.det(A)))
+    fig.tight_layout()
+    save(fig, G, "la-map", eigvals=[round(float(x), 4) for x in vals],
+         eigvecs=[[round(float(x), 4) for x in col] for col in vecs.T], det_A=round(float(np.linalg.det(A)), 6),
+         area_ratio=round(area_ratio, 6), rank_B=int(np.linalg.matrix_rank(B)))
