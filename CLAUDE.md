@@ -82,6 +82,10 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
   writes `public/images/fig/<group>/` and `figures.json`. Numbers come from the lesson's example
   (`figlib.example`), from the sims' own data (`llmData.ts`, `agent.ts`) or from a retrained model
   checked against the recorded stdout. A rerun gives the same bytes.
+- `check_git_hygiene.py` (CI and AGENTS gates) fails on a home-folder path with a real user name or a markdown
+  `file://` link in any tracked text file. `verify_examples.py` and `verify_notebooks.py` replace the home folder
+  with `~` in recorded output (`scripts/local_paths.py`). Lessons name example files in code font; the reader's
+  code panel offers the downloads.
 - `validate_content.py` writes `imageSizes` for lessons with images; the reader sets width and
   height so the page does not jump. Output lines quoting round-off digits (1e-7 and below) fail.
 - Minutes: course and home pages show `estimatedMinutes` (study time); the reader shows the computed
