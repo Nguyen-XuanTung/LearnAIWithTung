@@ -1251,3 +1251,64 @@ def dl06_geometry_fig() -> None:
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     save(fig, G, "dl-forward-geometry",
          Z1=np.round(pt_stages[1], 4).tolist(), A1=np.round(pt_stages[2], 4).tolist(), Z2=np.round(pt_stages[3], 4).tolist())
+
+
+# ---------------------------------------------------------------- dl-11
+
+
+@figure(G)
+def dl11_flow_fig() -> None:
+    """Activation std and weight-gradient norm per layer for six initialisations, from the dl-11 example."""
+    import contextlib
+    import io
+
+    from matplotlib.lines import Line2D
+
+    from . import example
+
+    ns = example("deep-learning", "dl-11")
+    out = recorded_stdout("dl-11")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        res = ns["demonstrate_variance_flow"]()
+    for line in buf.getvalue().splitlines():
+        if line.strip():
+            assert line in out, line
+
+    style = {
+        "Tanh, Xavier": (BLUE, "o", "-"),
+        "Tanh, std=0.01": (ORANGE, "s", "-"),
+        "Tanh, std=1.0": (GREEN, "^", "-"),
+        "ReLU, He": (BLUE, "o", "-"),
+        "ReLU, std=0.2": (GREEN, "^", "-"),
+        "ReLU, Xavier": (MUTED, "D", "--"),
+    }
+    layers = np.arange(1, 11)
+    fig, axes = new(3.9, 4.9, nrows=2, ncols=2, sharey="row", sharex=True)
+    for col, act in enumerate(("Tanh", "ReLU")):
+        for label, (stds, grads) in res.items():
+            if not label.startswith(act):
+                continue
+            color, marker, ls = style[label]
+            for row, vals in enumerate((stds, grads)):
+                axes[row, col].plot(layers, vals, color=color, marker=marker, ms=3.5, lw=1.4, ls=ls)
+        axes[0, col].set_title(act, fontsize=10, fontweight="normal")
+        axes[1, col].set_xlabel("tầng", fontsize=9.5)
+        axes[1, col].set_xticks([1, 5, 10])
+    for ax in axes.ravel():
+        ax.set_yscale("log")
+        ax.tick_params(labelsize=8.5)
+    axes[0, 0].set_ylabel("std kích hoạt", fontsize=9.5)
+    axes[1, 0].set_ylabel("chuẩn gradient W", fontsize=9.5)
+    handles = [
+        Line2D([], [], color=BLUE, marker="o", ms=5, label="Xavier (tanh), He (ReLU)"),
+        Line2D([], [], color=ORANGE, marker="s", ms=5, label="std 0,01"),
+        Line2D([], [], color=GREEN, marker="^", ms=5, label="std 1,0 (tanh), 0,2 (ReLU)"),
+        Line2D([], [], color=MUTED, marker="D", ms=5, ls="--", label="Xavier với ReLU"),
+    ]
+    fig.legend(handles=handles, loc="upper center", ncol=2, fontsize=8, frameon=False, bbox_to_anchor=(0.5, 1.0))
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
+    save(fig, G, "dl-init-flow", **{
+        label: {"log10_std": [round(math.log10(v), 2) for v in s], "log10_grad": [round(math.log10(v), 2) for v in g]}
+        for label, (s, g) in res.items()
+    })

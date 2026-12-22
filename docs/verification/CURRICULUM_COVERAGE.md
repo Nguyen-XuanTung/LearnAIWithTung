@@ -115,7 +115,7 @@ deep-learning | dl-19 | Core | vaswani-2017, pytorch-docs, d2l | PASS | PASS | P
 deep-learning | dl-20 | Core | pytorch-docs, sklearn, d2l | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
 deep-learning | dl-02 | Optional | d2l, mlcb, pytorch-docs | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
 deep-learning | dl-06 | Optional | d2l, cs231n, pytorch-docs | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
-deep-learning | dl-11 | Optional | d2l, cs231n | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
+deep-learning | dl-11 | Optional | d2l, cs231n, pytorch-docs | PASS | PASS | PASS | PASS | 5 | 4 | VERIFIED
 deep-learning | dl-13 | Optional | d2l, pytorch-docs | PASS | PASS | PASS | PASS | 5 | 3 | VERIFIED
 computer-vision | cv-01 | Core | opencv-docs, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 computer-vision | cv-08 | Core | pytorch-docs, cs231n | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
