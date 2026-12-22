@@ -60,6 +60,8 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
   code_output). Append new quizzes; do not renumber old ones.
 - `examples/<course>/<id>.py` with `# === SNIPPET: key | label ===` markers, executed by
   `scripts/verify_examples.py --lesson <id>`, which writes `src/generated/examples/<id>.json`.
+  A snippet runs to the next marker (there is no end marker), so a `main_run` marker before
+  `def main()` keeps the last snippet to its own functions.
 - `scripts/validate_content.py` builds `src/generated/lessons/*.json`, the search index and the
   manifest. It also checks the lesson blocks below and fails on links to lessons not yet written.
   Run it after every content edit.
@@ -81,7 +83,9 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
 - Figures for the other courses: `scripts/gen_figures.py <group>` (modules in `scripts/figlib/`)
   writes `public/images/fig/<group>/` and `figures.json`. Numbers come from the lesson's example
   (`figlib.example`), from the sims' own data (`llmData.ts`, `agent.ts`) or from a retrained model
-  checked against the recorded stdout. A rerun gives the same bytes.
+  checked against the recorded stdout. A rerun gives the same bytes: each figure starts from
+  `plt.rcdefaults()` and the site style, and `save()` writes comma decimals on default ticks.
+  Groups: ai, dl, ds, harness, llm, ml, py, ts.
 - `check_git_hygiene.py` (CI and AGENTS gates) fails on a home-folder path with a real user name or a markdown
   `file://` link in any tracked text file. `verify_examples.py` and `verify_notebooks.py` replace the home folder
   with `~` in recorded output (`scripts/local_paths.py`). Lessons name example files in code font; the reader's
@@ -92,7 +96,8 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
   timings, file sizes and the Python version: keep them out of `output` blocks. Linux stdout kept as evidence for
   such lessons lives in `docs/audit/platform_runs/`.
 - `validate_content.py` writes `imageSizes` for lessons with images; the reader sets width and
-  height so the page does not jump. Output lines quoting round-off digits (1e-7 and below) fail.
+  height so the page does not jump. Output lines quoting round-off digits (1e-7 and below) fail,
+  p-values such as 1.62e-24 included: give those in prose as an order of magnitude.
 - Minutes: course and home pages show `estimatedMinutes` (study time); the reader shows the computed
   `readingMinutes` (prose only, 200 syllables a minute, minimum 3). The two differ on purpose.
 
@@ -176,7 +181,10 @@ A fenced block whose only line is the spec. The id goes on the line after the fe
 - `src/storage/db.ts`: Dexie schema v4. `tests/unit/legacy-xla-migration.test.ts` and
   `tests/e2e/migration.spec.ts` (seeds a v3 database in the browser) cover the migration.
 - `src/features/lesson-reader/MarkdownView.tsx`: markdown, KaTeX, callouts, sim/snippet/output blocks.
-- Styles and tokens: `src/styles/index.css`. Prose font Literata, UI font Be Vietnam Pro.
+- Styles and tokens: `src/styles/index.css`. Prose font Literata, UI font Be Vietnam Pro. Code
+  turns font ligatures off, so `!=` and `>=` read as typed.
+- The classic reader path is tested on pap-03 (`reader-flow.test.tsx`, `app.spec.ts`), the last
+  classic lesson in the V3 plan; when it becomes a lecture, those checks need a fixture.
 
 ## Writing style
 
