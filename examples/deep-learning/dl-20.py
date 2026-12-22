@@ -2,14 +2,10 @@
 
 from __future__ import annotations
 
-import os
 import tempfile
 import time
 from pathlib import Path
 
-os.environ.setdefault("MPLBACKEND", "Agg")
-
-import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.datasets import load_digits
 from sklearn.metrics import classification_report, confusion_matrix, f1_score
@@ -313,11 +309,15 @@ def fit_model(
     best_val_acc = -1.0
     best_val_loss = float("inf")
     best_epoch = 0
+    history: dict[str, list[float]] = {"train_loss": [], "val_loss": [], "val_acc": []}
 
     for epoch in range(1, epochs + 1):
         tr_loss, tr_acc = train_one_epoch(model, train_loader, criterion, optimizer, device)
         val_loss, val_acc, _, _, _ = evaluate(model, val_loader, criterion, device)
         scheduler.step()
+        history["train_loss"].append(tr_loss)
+        history["val_loss"].append(val_loss)
+        history["val_acc"].append(val_acc)
 
         # Ưu tiên val_acc cao nhất; nếu bằng nhau thì chọn val_loss thấp hơn
         is_better = (val_acc > best_val_acc) or (np.isclose(val_acc, best_val_acc) and val_loss < best_val_loss)
@@ -349,6 +349,7 @@ def fit_model(
         "best_epoch": float(best_epoch),
         "best_val_acc": best_val_acc,
         "best_val_loss": best_val_loss,
+        "history": history,
     }
 
 
@@ -393,17 +394,10 @@ def analyze_errors(
             f"| pred={p_lbl} (p={p_prob:.4f})"
         )
 
-    # Vẽ ma trận nhầm lẫn ở chế độ non-GUI rồi đóng ngay để tránh rò rỉ bộ nhớ
-    fig, ax = plt.subplots(figsize=(5, 4))
-    ax.imshow(cm, cmap="Blues")
-    ax.set_title("Confusion Matrix (Test)")
-    ax.set_xlabel("Predicted")
-    ax.set_ylabel("True")
-    plt.close(fig)
 
-
-def main() -> None:
-    t_start = time.perf_counter()
+# === SNIPPET: main_run | Chạy cả dự án: dữ liệu, hai mô hình, checkpoint, Test và phân tích sai số ===
+def run_project() -> dict:
+    """Chạy toàn bộ dự án và trả về lịch sử huấn luyện cùng kết quả trên tập Test."""
     set_seed(SEED)
     device = torch.device("cuda" if (FULL_COLAB_MODE and torch.cuda.is_available()) else "cpu")
 
@@ -497,8 +491,21 @@ def main() -> None:
         print("\nBáo cáo theo từng lớp (classification_report):")
         print(report.rstrip())
 
-    elapsed = time.perf_counter() - t_start
-    print(f"\nTổng thời gian chạy CPU: {elapsed:.2f}s")
+    test_images = test_loader.dataset.images.numpy() * (stats["train_std"] + 1e-6) + stats["train_mean"]
+    return {
+        "mlp": mlp_summary,
+        "resnet": res_summary,
+        "test_targets": test_targets,
+        "test_preds": test_preds,
+        "test_probs": test_probs,
+        "test_images": test_images[:, 0],
+    }
+
+
+def main() -> None:
+    t_start = time.perf_counter()
+    run_project()
+    print(f"\nTổng thời gian chạy CPU: {time.perf_counter() - t_start:.2f}s")
 
 
 if __name__ == "__main__":

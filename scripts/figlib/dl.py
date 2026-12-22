@@ -1052,3 +1052,71 @@ def dl19_pe_fig() -> None:
     ax.legend(loc="upper center", ncol=2, fontsize=8.5, frameon=False, bbox_to_anchor=(0.5, 1.12))
     fig.tight_layout()
     save(fig, G, "dl-transformer-pe", classes=[0, 1, 2], **{("pe" if n == "Có PE" else "no_pe"): [round(v, 4) for v in res[n]] for n in res})
+
+
+# ---------------------------------------------------------------- dl-20
+
+_DL20: dict = {}
+
+
+def _dl20_run() -> dict:
+    """Run the dl-20 project once (cached) and check every printed line against the recorded stdout."""
+    if not _DL20:
+        import contextlib
+        import io
+
+        from . import example
+
+        ns = example("deep-learning", "dl-20")
+        out = recorded_stdout("dl-20")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            res = ns["run_project"]()
+        for line in buf.getvalue().splitlines():
+            if line.strip():
+                assert line in out, line
+        _DL20.update(res)
+    return _DL20
+
+
+@figure(G)
+def dl20_curves_fig() -> None:
+    """Validation accuracy per epoch for BaselineMLP and MiniResNet, with the checkpoint epoch marked."""
+    res = _dl20_run()
+    fig, ax = new(3.9, 2.8)
+    for key, name, color, marker in (("resnet", "MiniResNet", BLUE, "o"), ("mlp", "BaselineMLP", ORANGE, "s")):
+        acc = res[key]["history"]["val_acc"]
+        ep = list(range(1, len(acc) + 1))
+        ax.plot(ep, acc, color=color, marker=marker, ms=3.5, lw=1.6, label=name)
+        b = int(res[key]["best_epoch"])
+        ax.plot([b], [acc[b - 1]], marker="o", ms=11, mfc="none", mec=INK, mew=1.2)
+    ax.set_xlabel("epoch")
+    ax.set_ylabel("val accuracy")
+    ax.set_xticks([1, 4, 8, 12])
+    ax.set_ylim(0.55, 1.0)
+    ax.set_yticks([0.6, 0.7, 0.8, 0.9, 1.0], ["0,6", "0,7", "0,8", "0,9", "1"])
+    ax.legend(loc="lower right", fontsize=8.5, frameon=False)
+    fig.tight_layout()
+    save(fig, G, "dl-project-curves",
+         mlp=[round(v, 4) for v in res["mlp"]["history"]["val_acc"]],
+         resnet=[round(v, 4) for v in res["resnet"]["history"]["val_acc"]],
+         best=[int(res["mlp"]["best_epoch"]), int(res["resnet"]["best_epoch"])])
+
+
+@figure(G)
+def dl20_errors_fig() -> None:
+    """The test digits MiniResNet got wrong, with true and predicted labels."""
+    res = _dl20_run()
+    y, p, imgs = res["test_targets"], res["test_preds"], res["test_images"]
+    wrong = [int(i) for i in np.where(y != p)[0]]
+    fig, axes = new(3.9, 1.75, ncols=len(wrong))
+    for ax, i in zip(axes, wrong):
+        ax.imshow(imgs[i], cmap="gray_r", vmin=0, vmax=1, interpolation="nearest")
+        ax.set_title(f"thật {y[i]}\nđoán {p[i]}", fontsize=8.5)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color(MUTED)
+    fig.tight_layout()
+    save(fig, G, "dl-project-errors", test_idx=wrong, true=[int(y[i]) for i in wrong], pred=[int(p[i]) for i in wrong])

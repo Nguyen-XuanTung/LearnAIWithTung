@@ -20,83 +20,65 @@
   ],
   "sources": [
     "pytorch-docs",
+    "sklearn",
     "d2l"
   ],
   "libraries": [
     "torch",
     "scikit-learn",
-    "matplotlib"
+    "numpy"
   ],
   "objectives": [
-    "Tổ chức project PyTorch bài bản: Dataset, DataLoader, training/validation loop, lưu checkpoint tốt nhất.",
-    "Theo dõi lịch sử loss/metric, đánh giá Confusion Matrix và phân tích mẫu dự đoán sai."
+    "Sắp đúng thứ tự các bước của một dự án: tách tập, chuẩn hóa theo train, DataLoader, mốc so sánh, checkpoint theo val, test một lần.",
+    "Tính tay precision, recall và F1 của một lớp từ ma trận nhầm lẫn.",
+    "Dùng ma trận nhầm lẫn và ảnh bị đoán sai để chọn bước cải tiến tiếp theo."
   ],
   "playground": null,
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nSau 15 bài học nền tảng từ Tensor, Autograd, vòng lặp chuẩn cho đến CNN và ResNet, đây là lúc lắp ráp toàn bộ thành một dự án PyTorch hoàn chỉnh có thể kiểm chứng từ đầu đến cuối trên máy cá nhân hoặc Colab. Trong thực tế triển khai, sự cố thường không nằm ở công thức mạng mà nằm ở lỗi hệ thống: làm rò rỉ `mean`/`std` từ tập Val/Test khi chuẩn hóa, chọn siêu tham số bằng tập Test, quên lưu trạng thái tốt nhất trên Val nên cuối kỳ lấy nhầm mô hình đã overfit, hoặc chỉ nhìn mỗi con số `Accuracy` mà bỏ qua phân tích nhóm mẫu bị nhận nhầm nhiều nhất. Bài học này hướng dẫn xây dựng trọn vẹn dự án phân loại ảnh chữ số từ bước chia tập chống rò rỉ đến báo cáo `Confusion Matrix` và soi lỗi top-k tự tin sai.\n\n## Lý thuyết đủ dùng\n\nMột dự án PyTorch chuẩn công nghiệp ghép sáu mảnh ghép nối tiếp nhau không rò rỉ:\n\n1. **Chia tách dữ liệu phân tầng (`Stratified Split`) 70 / 15 / 15:** Tách `Train`, `Val`, `Test` ngay từ đầu; tính `train_mean`, `train_std` **duy nhất trên `Train`** rồi áp dụng chung cho cả ba tập (`(x - train_mean) / (train_std + 1e-6)`).\n2. **Đóng gói chuẩn bằng Custom `Dataset` và `DataLoader`:** Viết `DigitsImageDataset` giữ tensor ảnh `(N, C, H, W)` kiểu `float32` và nhãn `int64`, gắn `torch.Generator().manual_seed(seed)` cho `train_loader(shuffle=True)` và đặt `shuffle=False` cho `val_loader`/`test_loader`.\n3. **So sánh Baseline đơn giản với mô hình mục tiêu:** Dựng `BaselineMLP` có `3,610` tham số đối đầu `MiniResNet` có `11,230` tham số trên cùng cấu hình huấn luyện (`AdamW` tách `param_groups`, `CosineAnnealingLR`, `CrossEntropyLoss`).\n4. **Chọn Checkpoint tốt nhất chỉ dựa trên `Val`:** Ghi lưu `model_state_dict`, `optimizer_state_dict` và cả thống kê chuẩn hóa `train_mean`/`train_std` vào checkpoint mỗi khi `val_acc` (và tie-break `val_loss`) lập kỷ lục mới.\n5. **Khôi phục `weights_only=True` đánh giá duy nhất 1 lần trên `Test`:** Tính `Test Loss`, `Test Accuracy` và `Macro-F1` để đo năng lực tổng quát hóa khách quan.\n6. **Phân tích sai số (`Error Analysis`):** Đọc `Confusion Matrix`, liệt kê top cặp nhầm lẫn ngoài đường chéo và trích các mẫu dự đoán sai có độ tự tin `Softmax` cao nhất để định hướng cải thiện dữ liệu hoặc kiến trúc ở vòng lặp tiếp theo.\n\n![Quy trình dự án Deep Learning hoàn chỉnh với PyTorch (End-to-end Pipeline)](/diagrams/dl-20.svg)\n\n**Quan sát hình:** Quy trình đi thẳng một chiều từ tách dữ liệu `70/15/15` và chuẩn hóa chỉ theo `Train` -> `Dataset`/`DataLoader` -> huấn luyện `BaselineMLP` làm mốc song song với `MiniResNet` -> chọn checkpoint theo `Val` -> khóa vòng lặp để đánh giá một lần trên `Test` -> chốt sổ bằng `Confusion Matrix` và top mẫu sai.\n\n## Thư viện sử dụng\n\n- `torch` (`Dataset`, `DataLoader`, `nn.Module`, `AdamW`, `CosineAnnealingLR`, `torch.save`/`load`): Toàn bộ xương sống mô hình, điều phối huấn luyện và lưu trữ checkpoint.\n- `scikit-learn` (`load_digits`, `train_test_split`, `confusion_matrix`, `classification_report`, `f1_score`): Chia tách dữ liệu phân tầng và lập báo cáo sai số từng lớp.\n- `matplotlib`: Vẽ trực quan ma trận nhầm lẫn trên chế độ non-GUI (`plt.close(fig)`).\n\n## Workflow thực tế\n\n1. **Chốt dữ liệu và mốc Baseline:** Tách 70/15/15 phân tầng, chuẩn hóa theo `Train`, đóng gói `DigitsImageDataset` và train `BaselineMLP` 12 epochs để lấy mốc `Test Acc`.\n2. **Train mô hình chính và lưu Checkpoint tự động:** Chạy `MiniResNet`, dùng `AdamW` tách `weight_decay=0.0` cho `bias`/`BatchNorm`, điều chỉnh bằng `CosineAnnealingLR` và ghi checkpoint tốt nhất theo `Val`.\n3. **Đánh giá cuối và phân tích lỗi hành động:** Nạp lại checkpoint với `weights_only=True`, đánh giá `Test`, kiểm tra các cặp chữ số hay nhầm (như `8 -> 1`, `9 -> 7`) để đề xuất bước tăng cường dữ liệu hoặc chỉnh kiến trúc vòng sau.\n\n## Tổng kết nhanh\n\n- Luôn chia `Train / Val / Test` phân tầng trước, rồi chỉ tính `train_mean` và `train_std` trên `Train` để loại trừ hoàn toàn rò rỉ dữ liệu.\n- Đóng gói `Dataset` và `DataLoader` tách `shuffle=True` (Train) với `shuffle=False` (Val/Test), lưu kèm `train_mean`/`train_std` vào trong checkpoint để suy luận nhất quán.\n- Luôn có một mô hình baseline đơn giản (`BaselineMLP`: `95.19%`) để lượng hóa giá trị thực tế mà kiến trúc chính (`MiniResNet`: `98.52%`) mang lại.\n- Đánh giá trên `Test` đúng một lần sau khi chốt checkpoint trên `Val`, rồi dùng `Confusion Matrix` và top mẫu sai tự tin cao để tìm lỗi thực chất.\n\n## Giải thích code mẫu theo khối\n\n- **Khối `data_pipeline` (`DigitsImageDataset`, `build_dataloaders`, `verify_hand_calculation`):** Hỗ trợ chế độ mặc định CPU nhanh với `load_digits` (`1,797` ảnh 8x8) và cờ tùy chọn `FULL_COLAB_MODE=True` chạy `FashionMNIST`, tách `70/15/15` phân tầng, chuẩn hóa theo `Train`, bọc `DigitsImageDataset` thành ba `DataLoader` và kiểm chứng tay phép chuẩn hóa, nhánh tắt `ReLU(x + F(x))`, xác suất `Softmax`.\n- **Khối `models_and_training` (`BaselineMLP`, `ResidualBlock`, `MiniResNet`, `train_one_epoch`, `evaluate`, `fit_model`):** Cài đặt hai kiến trúc đối sánh; trong `fit_model`, tách rõ hai `param_groups` cho `AdamW` (chỉ co trọng số 2D+), dùng `CosineAnnealingLR` và lưu checkpoint tốt nhất theo `val_acc`/`val_loss`.\n- **Khối `checkpoint_and_error_analysis` (`analyze_errors`, `main`):** Nạp lại checkpoint `weights_only=True` của cả hai mô hình, so sánh công bằng trên `Test`, xuất `Confusion Matrix` 10x10, liệt kê top cặp nhầm lẫn, trích top-3 ca sai có xác suất dự đoán cao nhất, in `classification_report` đầy đủ và dựng biểu đồ ma trận nhầm lẫn bằng `matplotlib` rồi đóng `plt.close(fig)`.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-20.py` trên CPU:\n\n```text\n=== 1. Kiểm chứng ví dụ tính bằng tay ===\nChuẩn hóa (x - mu)/sigma: [[-0.1429, 0.5714], [1.2857, 2.0]]\nĐầu ra ReLU(x + F(x)): [[0.0571, 0.4714], [1.3357, 2.3]]\nXác suất Softmax mẫu: [0.5741, 0.3482, 0.0777]\n\n=== 2. Chuẩn bị dữ liệu và DataLoader ===\nKích thước chia tập: train=1257, val=270, test=270 | tensor ảnh: (N, 1, 8, 8)\nThống kê chuẩn hóa chỉ từ Train: mean=0.3054, std=0.3759\n\n=== 3. Huấn luyện BaselineMLP (mốc so sánh) ===\nBaselineMLP params=3,610\n  Epoch 01/12 | train_loss=1.9149 train_acc=0.4519 | val_loss=1.4392 val_acc=0.7407\n  Epoch 04/12 | train_loss=0.4703 train_acc=0.8735 | val_loss=0.3461 val_acc=0.9259\n  Epoch 08/12 | train_loss=0.2613 train_acc=0.9292 | val_loss=0.2235 val_acc=0.9481\n  Epoch 12/12 | train_loss=0.2388 train_acc=0.9340 | val_loss=0.2100 val_acc=0.9444\nBaselineMLP best_epoch=8, best_val_acc=0.9481, best_val_loss=0.2235\n\n=== 4. Huấn luyện MiniResNet và lưu checkpoint tốt nhất ===\nMiniResNet params=11,230\n  Epoch 01/12 | train_loss=1.8479 train_acc=0.5887 | val_loss=1.8605 val_acc=0.6037\n  Epoch 04/12 | train_loss=0.3019 train_acc=0.9793 | val_loss=0.4124 val_acc=0.9333\n  Epoch 08/12 | train_loss=0.0699 train_acc=0.9984 | val_loss=0.1298 val_acc=0.9741\n  Epoch 12/12 | train_loss=0.0439 train_acc=1.0000 | val_loss=0.1131 val_acc=0.9778\nMiniResNet best_epoch=11, best_val_acc=0.9778, best_val_loss=0.1128\n\n=== 5. Tải lại checkpoint và đánh giá 1 lần trên tập Test ===\nCheckpoint khôi phục từ epoch 11: test_loss=0.0968, test_acc=0.9852, test_macro_f1=0.9852\nĐối chiếu trên Test: BaselineMLP acc=0.9519 (F1=0.9512) vs MiniResNet acc=0.9852 (F1=0.9852)\n\n=== 6. Phân tích sai số trên tập Test ===\nConfusion matrix trên tập Test (10x10):\n[[27  0  0  0  0  0  0  0  0  0]\n [ 0 27  0  1  0  0  0  0  0  0]\n [ 0  0 26  0  0  0  0  0  0  0]\n [ 0  0  0 28  0  0  0  0  0  0]\n [ 0  0  0  0 27  0  0  0  0  0]\n [ 0  0  0  0  0 27  0  0  0  0]\n [ 0  0  0  0  0  0 27  0  0  0]\n [ 0  0  0  0  0  0  0 27  0  0]\n [ 0  1  0  0  0  1  0  0 24  0]\n [ 0  0  0  0  0  0  0  1  0 26]]\nTop cặp nhầm lẫn (true -> pred: count): [(9, 7, 1), (8, 5, 1), (8, 1, 1), (1, 3, 1)]\nTổng số mẫu dự đoán sai trên Test: 4/270\nTop-3 mẫu sai có độ tự tin cao nhất:\n  test_idx= 43 | true=8 (p=0.3987) | pred=1 (p=0.5048)\n  test_idx=229 | true=9 (p=0.3407) | pred=7 (p=0.4017)\n  test_idx=121 | true=8 (p=0.0633) | pred=5 (p=0.3391)\n\nBáo cáo theo từng lớp (classification_report):\n              precision    recall  f1-score   support\n\n           0     1.0000    1.0000    1.0000        27\n           1     0.9643    0.9643    0.9643        28\n           2     1.0000    1.0000    1.0000        26\n           3     0.9655    1.0000    0.9825        28\n           4     1.0000    1.0000    1.0000        27\n           5     0.9643    1.0000    0.9818        27\n           6     1.0000    1.0000    1.0000        27\n           7     0.9643    1.0000    0.9818        27\n           8     1.0000    0.9231    0.9600        26\n           9     1.0000    0.9630    0.9811        27\n\n    accuracy                         0.9852       270\n   macro avg     0.9858    0.9850    0.9852       270\nweighted avg     0.9856    0.9852    0.9851       270\n\nTổng thời gian chạy CPU: 3.95s\n```\n\nKết quả chỉ tốn `3.95s` trên CPU đã hoàn thiện toàn bộ dự án:\n1. Nhờ chuẩn hóa đúng chỉ từ tập Train (`mean=0.3054, std=0.3759`), `BaselineMLP` đạt `95.19%` trên Test (`F1=0.9512`), còn `MiniResNet` (chỉ `11,230` tham số) nâng lên **`98.52%` (`Macro-F1=0.9852`)**, tức chỉ sai đúng **4/270 ảnh**.\n2. Phân tích sâu 4 lỗi này cho thấy không có lỗ hổng hệ thống nào lớn, mà chỉ là các chữ số viết tay dễ nhập nhằng hình học (`8` nhầm sang `1` hoặc `5`, `9` nhầm sang `7`, `1` nhầm sang `3`), và độ tự tin ở các ca sai đều ở mức trung bình thấp (`0.34 - 0.50`).\n\n## AI Coding Practice\n\nKhi nhờ AI dựng khung dự án PyTorch đầu cuối cho bài toán phân loại ảnh mới, hãy giao yêu cầu cụ thể cho cả pipeline lẫn phần kiểm thử:\n\n```text\nHãy viết project PyTorch hoàn chỉnh cho bài toán phân loại ảnh 10 lớp:\n1. Tách dữ liệu train_test_split 70/15/15 (stratify=y, random_state=42) rồi tính mean/std CHỈ trên tập Train.\n2. Đóng gói bằng Custom Dataset trả về (N, C, H, W) float32 và nhãn int64, dùng DataLoader có Generator cố định seed.\n3. Huấn luyện hai mô hình đối sánh: BaselineMLP và MiniResNet sử dụng AdamW tách param_groups + CosineAnnealingLR.\n4. Lưu checkpoint best theo val_acc/val_loss (kèm train_mean và train_std), tải lại với weights_only=True đánh giá Test một lần.\n5. In Confusion Matrix, Macro-F1 và top-3 mẫu sai có độ tự tin Softmax cao nhất.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] `train_mean` và `train_std` có tính sau khi tách `Train / Val / Test` và không đụng tới dữ liệu `Val` hay `Test` không?\n- [ ] Checkpoint tốt nhất có lưu theo metric trên tập `Val` và chỉ nạp đánh giá tập `Test` sau khi kết thúc huấn luyện không?\n- [ ] Bộ tối ưu `AdamW` có tách `ndim < 2 or .bias` khỏi `weight_decay` không?\n- [ ] Gói lưu checkpoint có kèm `train_mean`/`train_std` để sau này suy luận ảnh mới bên ngoài đồng bộ chính xác không?\n\n## Ghi chú triển khai thực tế\n\n- **Chuẩn hóa luôn phải đi cùng mô hình khi đóng gói triển khai:** Nếu sau này bạn mang file `.pt` lên API FastAPI, mọi ảnh người dùng tải lên đều phải đi qua đúng bước chia thang đo gốc (`[0, 1]`) rồi trừ `train_mean` chia `train_std` đã lưu trong checkpoint; lệch tiền xử lý là nguyên nhân hàng đầu khiến mô hình tốt ở notebook nhưng dự đoán sai toàn bộ ngoài production.\n- **Đừng chọn mô hình chỉ bằng `Test Accuracy` qua nhiều vòng thử nghiệm:** Khi bạn lặp lại chu trình sửa mô hình -> xem `Test Acc` -> sửa tiếp tới vài chục lần, bạn đã vô tình khiến thông tin tập `Test` rò rỉ vào quyết định thiết kế. Hãy chốt mọi lựa chọn kiến trúc và siêu tham số trên `Val` (hoặc Cross-Validation), chỉ chạm `Test` ở báo cáo tổng kết cuối cùng.\n- **Mẹo nâng cấp từ `8x8` lên `FashionMNIST` / ảnh màu lớn:** Chỉ cần đổi `FULL_COLAB_MODE = True` (hoặc tăng số khối Residual trong `MiniResNet`) khi có GPU Colab mà toàn bộ vòng lặp `train_one_epoch`, `evaluate`, `fit_model`, `analyze_errors` vẫn tái sử dụng nguyên vẹn.",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\nVề mặt kiểm thử và đánh giá mô hình tổng quát, việc sử dụng **Weighted Sample Mean** cho `val_loss` cùng **Macro-F1** song song với `Accuracy` giúp phát hiện ngay các lớp thiểu số bị bỏ rơi (trong `digits`, lớp `8` có recall `0.9231` thấp hơn các lớp còn lại dù accuracy chung đạt `98.52%`).\n\nKhi phân tích các mẫu dự đoán sai xếp theo mức độ tự tin sai (confident errors) $\\max_{k \\ne y} p_k(x)$:\n- Nếu xuất hiện những ca sai tự tin cực cao (`pred_prob > 0.95`), nguyên nhân thường là **nhãn dữ liệu gốc bị gán nhầm (label noise)** hoặc hình ảnh thuộc trường hợp ngoại lai ngoài phân phối train.\n- Nếu đa số ca sai có độ tự tin thấp (`0.34 - 0.50`) và rơi vào các cặp tương đồng hình học như `8` vs `1` hay `9` vs `7`, giải pháp đúng đắn là **tăng nhẹ độ phân giải / chiều sâu đặc trưng hoặc thêm phép tăng cường dữ liệu nhẹ (data augmentation)** thay vì giảm learning rate vô ích.\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *Saving and Loading Models Across Devices & End-to-End PyTorch Tutorials*, https://pytorch.org/tutorials/beginner/saving_loading_models.html.\n- scikit-learn Developers (`sklearn`), *Metrics and Scoring (`confusion_matrix`, `classification_report`, `f1_score`)*, https://scikit-learn.org/stable/modules/model_evaluation.html.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Chương 8: Modern Convolutional Neural Networks), https://d2l.ai/chapter_convolutional-modern/index.html.",
+  "lede": "Ráp mọi mảnh đã học thành một dự án trên 1.797 ảnh chữ số: tách tập trước khi chuẩn hóa, có mốc so sánh, chọn checkpoint theo val, chạy test đúng một lần, rồi nhìn từng ảnh bị đoán sai.",
+  "format": "lecture",
+  "body": "Các bài trước dạy từng mảnh: tensor, vòng lặp huấn luyện, CNN, ResNet, điều chuẩn. Bài này ráp chúng thành một dự án trên 1.797 ảnh chữ số 8×8. Mục tiêu không chỉ là con số cao, mà là con số **trung thực** trên dữ liệu chưa thấy, và biết mô hình sai ở đâu.\n\n```pipeline\ntách tập | 70/15/15 theo nhãn, rồi mean và std chỉ từ train\nDataLoader | ảnh (N, 1, 8, 8), nhãn int64\n*hai mô hình | mốc MLP 3.610 tham số, MiniResNet 11.230\ncheckpoint | lưu epoch có val tốt nhất, kèm mean và std\ntest một lần | accuracy, macro-F1, rồi xem từng ảnh sai\ncaption: Năm bước của dự án. Tập test chỉ được chạm tới ở bước cuối.\n```\n\n## Huấn luyện hai mô hình\n\nCùng dữ liệu, cùng AdamW và lịch học cosine, 12 epoch. Sau mỗi epoch đo trên val; epoch nào tốt nhất thì lưu checkpoint:\n\n```figure\n/images/fig/dl/dl-project-curves.png\ncaption: Val accuracy theo epoch, lần chạy trên máy viết bài. Vòng tròn đen là epoch được lưu checkpoint: epoch 8 cho BaselineMLP, epoch 11 cho MiniResNet.\n```\n\nMLP là **mốc so sánh** (baseline): một mạng đơn giản cho biết mô hình phức tạp hơn có đáng không. Từ epoch 2, MiniResNet vượt MLP và giữ khoảng cách.\n\n## Test một lần\n\nNạp lại hai checkpoint, chạy trên 270 ảnh test chưa từng dùng để chọn gì:\n\n| Mô hình | Test acc | Macro-F1 |\n|---|---|---|\n| BaselineMLP | 0,9519 | 0,9512 |\n| MiniResNet | 0,9852 | 0,9852 |\n\nMiniResNet sai 4 ảnh trên 270, MLP sai 13. Hai con số này giống nhau trên máy viết bài và máy kiểm tra Linux.\n\n## Tính tay F1 của chữ số 8\n\nMa trận nhầm lẫn cho biết: 26 ảnh test là chữ 8, mô hình đoán đúng 24, đoán nhầm 1 ảnh thành 1 và 1 ảnh thành 5. Không ảnh nào khác bị đoán là 8.\n\n- Recall: $24 / 26 = 0{,}9231$, trong các chữ 8 thật, bắt được bao nhiêu.\n- Precision: $24 / 24 = 1$, trong các lần đoán 8, đúng bao nhiêu.\n- F1: $2 \\cdot 1 \\cdot 0{,}9231 / (1 + 0{,}9231) = 0{,}96$.\n\nMacro-F1 là trung bình F1 của 10 lớp, không để lớp đông mẫu lấn át lớp ít mẫu.\n\n## Nhìn từng mẫu sai\n\n```figure\n/images/fig/dl/dl-project-errors.png\ncaption: Bốn ảnh test MiniResNet đoán sai, mỗi ảnh ghi nhãn thật và nhãn mô hình đoán.\n```\n\nẢnh đầu được gán nhãn 8 nhưng ở 8×8 điểm ảnh trông khá giống chữ 1. Hai trong bốn lỗi là chữ 8. Trước khi nghĩ tới mạng to hơn, nên xem thêm các chữ 8 khó, thêm dữ liệu hoặc dùng ảnh độ phân giải cao hơn.\n\n## Khi nào dùng\n\n- Mọi dự án: tách tập trước khi tính bất cứ thống kê nào, kể cả mean và std.\n- Luôn có một mốc đơn giản. Không có mốc thì không biết mô hình phức tạp đáng bao nhiêu.\n- Chọn mô hình, epoch và siêu tham số theo val. Test chỉ chạy một lần ở cuối.\n- Lưu mean và std vào checkpoint: ảnh mới khi suy luận phải được chuẩn hóa y như lúc huấn luyện.\n- Đọc ma trận nhầm lẫn và nhìn ảnh sai trước khi đổi kiến trúc.\n\n## Tự kiểm tra\n\n**1.** Hàng của chữ số 1 trong ma trận nhầm lẫn: 27 đúng, 1 bị đoán thành 3. Cột của chữ số 1: 27 đúng, thêm 1 ảnh chữ 8 bị đoán thành 1. Tính precision và recall của lớp 1.\n\n> [!solution] Lời giải\n> Recall $= 27 / 28 = 0{,}9643$. Precision $= 27 / (27 + 1) = 0{,}9643$. Khớp dòng của lớp 1 trong `classification_report`.\n\n**2.** Một bạn thử 20 cấu hình, mỗi cấu hình đo trên test, rồi báo cáo cấu hình có test acc cao nhất. Sai ở đâu?\n\n> [!solution] Lời giải\n> Tập test đã bị dùng để chọn, nên con số báo cáo lạc quan hơn thực tế: nó là số tốt nhất trong 20 lần đo trên cùng 270 ảnh. Phải chọn theo val, rồi chạy test một lần cho cấu hình đã chọn.\n\n**3.** Vì sao tách tập trước rồi mới tính mean và std, mà không tính trên cả 1.797 ảnh cho tiện?\n\n> [!solution] Lời giải\n> Tính trên cả 1.797 ảnh thì thống kê của val và test lọt vào bước tiền xử lý: một dạng rò rỉ dữ liệu (data leakage). Con số test khi đó không còn đo đúng việc mô hình gặp dữ liệu hoàn toàn mới, vì lúc suy luận thật ta không có thống kê của dữ liệu tương lai.\n\n## Thực hành với code\n\nVí dụ: `examples/deep-learning/dl-20.py`. Tách tập, chuẩn hóa theo train, `Dataset` và `DataLoader`:\n\n```snippet\ndata_pipeline\n```\n\n```output\nKích thước chia tập: train=1257, val=270, test=270 | tensor ảnh: (N, 1, 8, 8)\nThống kê chuẩn hóa chỉ từ Train: mean=0.3054, std=0.3759\n```\n\nHai mô hình và vòng lặp huấn luyện, chọn checkpoint theo val:\n\n```snippet\nmodels_and_training\n```\n\n```output\nBaselineMLP params=3,610\nBaselineMLP best_epoch=8, best_val_acc=0.9481, best_val_loss=0.2235\nMiniResNet params=11,230\n```\n\nCác dòng theo epoch của MiniResNet không chép vào đây: loss lệch từ chữ số thứ ba giữa máy viết bài và năm lần chạy trên máy Linux, một lần còn khác cả val acc ở epoch 4. Epoch tốt nhất (11), val acc tốt nhất (0,9778) và mọi con số trên test thì giống nhau ở cả sáu lần.\n\nNạp checkpoint, đánh giá test và phân tích sai số:\n\n```snippet\ncheckpoint_and_error_analysis\n```\n\n```output\nĐối chiếu trên Test: BaselineMLP acc=0.9519 (F1=0.9512) vs MiniResNet acc=0.9852 (F1=0.9852)\nConfusion matrix trên tập Test (10x10):\n[[27  0  0  0  0  0  0  0  0  0]\n [ 0 27  0  1  0  0  0  0  0  0]\n [ 0  0 26  0  0  0  0  0  0  0]\n [ 0  0  0 28  0  0  0  0  0  0]\n [ 0  0  0  0 27  0  0  0  0  0]\n [ 0  0  0  0  0 27  0  0  0  0]\n [ 0  0  0  0  0  0 27  0  0  0]\n [ 0  0  0  0  0  0  0 27  0  0]\n [ 0  1  0  0  0  1  0  0 24  0]\n [ 0  0  0  0  0  0  0  1  0 26]]\nTop cặp nhầm lẫn (true -> pred: count): [(9, 7, 1), (8, 5, 1), (8, 1, 1), (1, 3, 1)]\nTổng số mẫu dự đoán sai trên Test: 4/270\n```\n\nHàm `run_project` ghép mọi bước theo đúng thứ tự trong sơ đồ:\n\n```snippet\nmain_run\n```\n\n> [!deep] Đào sâu: không áp weight decay cho bias và BatchNorm\n> `fit_model` chia tham số thành hai nhóm. Ma trận trọng số (từ 2 chiều trở lên) nhận weight decay $10^{-4}$. Bias và tham số của BatchNorm (1 chiều) nhận 0. Weight decay kéo trọng số về 0 để mô hình đơn giản hơn; kéo bias hay hệ số tỉ lệ của BatchNorm về 0 không làm mô hình đơn giản hơn mà chỉ dịch hay co đầu ra. Xem thêm [Regularization và Normalization trong PyTorch](/#/lesson/dl-12).\n\n> [!deep] Đào sâu: chọn checkpoint khi val acc bằng nhau\n> Với 270 ảnh val, accuracy chỉ nhận các giá trị cách nhau $1/270$, nên nhiều epoch hay có cùng val acc. Khi đó ví dụ chọn epoch có val loss thấp hơn. Trên máy viết bài, MiniResNet chạm 0,9778 ở epoch 7, 10, 11 và 12; checkpoint giữ epoch 11 vì val loss ở đó thấp nhất trong bốn epoch ấy.\n\n> [!deep] Đào sâu: chạy bản lớn hơn trên GPU\n> Đặt `FULL_COLAB_MODE = True` thì ví dụ tải Fashion-MNIST (ảnh 28×28) qua torchvision và chạy trên GPU nếu có. Nhánh này không được chạy khi kiểm tra bài học, nên bài không đưa ra con số nào cho nó.\n\n> [!sources]\n> - PyTorch, [Saving and Loading Models](https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html) và [torch.utils.data](https://docs.pytorch.org/docs/stable/data.html).\n> - scikit-learn, [classification_report](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.classification_report.html) và [load_digits](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_digits.html).\n> - Zhang, Lipton, Li, Smola, [Dive into Deep Learning](https://d2l.ai/).",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Huấn luyện hai mô hình",
+      "id": "huan-luyen-hai-mo-hinh"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Test một lần",
+      "id": "test-mot-lan"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "Tính tay F1 của chữ số 8",
+      "id": "tinh-tay-f1-cua-chu-so-8"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Nhìn từng mẫu sai",
+      "id": "nhin-tung-mau-sai"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
     },
     {
       "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
-    },
-    {
-      "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
-    },
-    {
-      "level": 2,
-      "text": "Ghi chú triển khai thực tế",
-      "id": "ghi-chu-trien-khai-thuc-te"
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 7,
-  "diagramUrl": "diagrams/dl-20.svg",
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "dl-20-q1",
@@ -242,5 +224,15 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/dl/dl-project-curves.png": [
+      732,
+      510
+    ],
+    "/images/fig/dl/dl-project-errors.png": [
+      731,
+      238
+    ]
+  }
 }
