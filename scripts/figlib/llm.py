@@ -7,7 +7,7 @@ from collections import Counter
 
 import numpy as np
 
-from . import BLUE, INK, MUTED, ROOT, figure, new, pct, save
+from . import BLUE, INK, MUTED, ROOT, comma_ticks, figure, new, pct, save
 
 G = "llm"
 GREY = "#c9c4ba"
@@ -521,3 +521,33 @@ def patches_fig() -> None:
     save(fig, G, "patches", source="self-made table drawn with PIL, DejaVu Sans; made-up codes and scores",
          original=[672, 672], resized=[224, 224], resample="bicubic", patch=16, patches=n,
          crop_original=[x0, y0, w, h], crop_patches=[w // 48, h // 48])
+
+
+@figure(G)
+def guess_score_fig() -> None:
+    """Expected score of answering against leaving blank, by the chance p of being right (llm-13)."""
+    from . import ORANGE
+
+    p = np.linspace(0, 1, 101)
+    a = p  # right 1, wrong 0
+    b = 2 * p - 1  # right 1, wrong -1
+    fig, ax = new(3.5, 2.6)
+    ax.axhline(0, color=MUTED, lw=1.0, ls="--", label="bỏ trống: 0 điểm")
+    ax.plot(p, a, color=BLUE, lw=1.8, label="cách A: sai 0 điểm")
+    ax.plot(p, b, color=ORANGE, lw=1.8, ls="-", label="cách B: sai trừ 1 điểm")
+    ax.plot([0.25], [0.25], "o", color=BLUE, ms=5)
+    ax.plot([0.25], [-0.5], "s", color=ORANGE, ms=5)
+    ax.plot([0.5], [0], "s", color=ORANGE, ms=5, mfc="white")
+    ax.annotate("đoán bừa", xy=(0.25, -0.5), xytext=(0.06, -0.3), fontsize=9, color=INK,
+                arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8))
+    ax.annotate("hòa vốn ở p = 0,5", xy=(0.5, 0), xytext=(0.56, -0.3), fontsize=9, color=INK,
+                arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8))
+    ax.set_xlim(0, 1)
+    ax.set_ylim(-1.05, 1.05)
+    ax.set_xticks([0, 0.25, 0.5, 0.75, 1])
+    ax.set_yticks([-1, -0.5, 0, 0.5, 1])
+    ax.set_xlabel("xác suất trả lời đúng p")
+    ax.set_ylabel("điểm kỳ vọng")
+    ax.legend(loc="lower right", frameon=False, fontsize=9)
+    comma_ticks(fig)
+    save(fig, G, "guess-score", rule_a="p", rule_b="2p - 1", blank=0, guess_p=0.25, breakeven_b=0.5)

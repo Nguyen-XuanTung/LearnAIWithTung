@@ -29,6 +29,11 @@ Một bài thi trắc nghiệm 4 lựa chọn. Cách chấm A: đúng 1 điểm,
 
 Cách chấm B: đúng 1 điểm, sai bị trừ 1 điểm. Nếu bạn chắc đúng với xác suất $p$, kỳ vọng khi trả lời là $p \cdot 1 + (1 - p) \cdot (-1) = 2p - 1$. Chỉ nên trả lời khi $2p - 1 > 0$, tức $p > 0{,}5$. Đoán bừa với $p = 0{,}25$ có kỳ vọng $-0{,}5$, tệ hơn bỏ trống.
 
+```figure
+/images/fig/llm/guess-score.png | Điểm kỳ vọng khi trả lời theo xác suất đúng p, với hai cách chấm, so với bỏ trống
+caption: Đường xanh luôn nằm trên đường bỏ trống: với cách A, đoán luôn có lợi. Đường cam cắt đường bỏ trống ở p = 0,5: đoán bừa với p = 0,25 được −0,5 điểm.
+```
+
 Đây là đề xuất của Kalai và cộng sự: chấm điểm sao cho sai một cách tự tin bị phạt nặng hơn nói "không biết", thì mô hình mới có lý do để thừa nhận không chắc.
 
 ## Giảm thiểu, không loại bỏ
@@ -57,6 +62,11 @@ Cách chấm B: đúng 1 điểm, sai bị trừ 1 điểm. Nếu bạn chắc �
 
 > [!solution] Lời giải
 > Yêu cầu mô hình trích nguyên văn đoạn quy chế làm căn cứ, rồi dùng code kiểm tra đoạn trích đó có thật trong các tài liệu đã tìm được không. Nếu không có, không hiển thị câu trả lời đó mà báo không tìm thấy căn cứ, kèm cách liên hệ phòng đào tạo.
+
+**3.** Mô hình X trả lời mọi câu và đúng 60%. Mô hình Y nói "không biết" ở 30% số câu, trả lời 70% còn lại và đúng 80% trong số đó. Chấm theo cách A thì mô hình nào điểm cao hơn? Theo cách B thì sao?
+
+> [!solution] Lời giải
+> Y đúng $0{,}7 \times 0{,}8 = 0{,}56$ số câu và sai $0{,}7 \times 0{,}2 = 0{,}14$. Cách A chỉ đếm câu đúng: X được 0,60, Y được 0,56, X thắng dù sai tới 40% số câu. Cách B trừ điểm câu sai: X được $0{,}60 - 0{,}40 = 0{,}20$, Y được $0{,}56 - 0{,}14 = 0{,}42$, Y thắng. Cách chấm quyết định mô hình nào trông tốt hơn.
 
 > [!sources]
 > - Kalai, Nachum, Vempala, Zhang, [Why Language Models Hallucinate](https://arxiv.org/abs/2509.04664), 2025.
