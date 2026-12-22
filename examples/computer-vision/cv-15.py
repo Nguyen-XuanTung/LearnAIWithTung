@@ -321,9 +321,13 @@ def train_minivit(
     x_va: torch.Tensor,
     y_va: torch.Tensor,
     use_pos_embed: bool,
-    epochs: int = 25,
+    epochs: int = 40,
 ) -> MiniViT:
-    """Huấn luyện MiniViT trên CPU và trả về checkpoint có val_acc cao nhất."""
+    """Huấn luyện MiniViT trên CPU và trả về checkpoint có val loss thấp nhất.
+
+    Chọn theo val loss (số thực) thay vì val accuracy (72 mức) và dùng lr 3e-3: với lr 8e-3 và
+    chọn theo accuracy, chỉ đổi số luồng CPU đã đổi checkpoint được chọn và kết quả test.
+    """
     torch.manual_seed(SEED)
     model = MiniViT(
         img_size=32,
@@ -336,9 +340,9 @@ def train_minivit(
         dropout=0.0,
         use_pos_embed=use_pos_embed,
     )
-    optimizer = torch.optim.AdamW(model.parameters(), lr=8e-3, weight_decay=1e-4)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=1e-4)
     criterion = nn.CrossEntropyLoss()
-    best_acc = -1.0
+    best_loss = float("inf")
     best_state: dict[str, torch.Tensor] | None = None
     batch_size = 72
 
@@ -356,9 +360,9 @@ def train_minivit(
         model.eval()
         with torch.no_grad():
             val_logits, _ = model(x_va)
-            val_acc = float((val_logits.argmax(dim=1) == y_va).float().mean().item())
-        if val_acc > best_acc:
-            best_acc = val_acc
+            val_loss = float(criterion(val_logits, y_va).item())
+        if val_loss < best_loss:
+            best_loss = val_loss
             best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
 
     assert best_state is not None

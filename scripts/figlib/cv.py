@@ -692,7 +692,7 @@ def cv15_attn_fig() -> None:
         sp.set_visible(False)
     fig.tight_layout()
     save(fig, G, "cv-vit-attn", attention=[round(float(v), 4) for v in r["cls_attention"]],
-         note="Windows run; the Linux CI run gives other values in the second decimal, patches 0 and 15 still lead")
+         note="Windows run; values may move in the second decimal on other machines, patches 0 and 15 lead")
 
 
 # ---------------------------------------------------------------- cv-17
