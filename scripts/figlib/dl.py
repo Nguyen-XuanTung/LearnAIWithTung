@@ -376,3 +376,97 @@ def dl04_grad_fig() -> None:
     ax.set_ylabel("độ lớn gradient của trọng số")
     ax.legend(loc="lower right", fontsize=9, frameon=False)
     save(fig, G, "dl-act-grad", norms={k: [float(f"{v:.4e}") for v in vs] for k, vs in norms.items()})
+
+
+# ---------------------------------------------------------------- dl-05 loss against metric, loss shapes
+
+def _dl05_runs() -> dict:
+    """Replay demonstrate_double_activation_trap's training, recording loss and val accuracy each epoch."""
+    import torch
+    import torch.nn.functional as F
+    from sklearn.model_selection import train_test_split
+    from torch import nn
+
+    from . import example
+
+    ns = example("deep-learning", "dl-05")
+    out = recorded_stdout("dl-05")
+    rng = np.random.default_rng(42)
+    centers = np.array([[2.0, 0.5, -1.0, 0.0], [-1.5, 2.0, 0.5, 1.0], [0.0, -2.0, 1.5, -1.0]], dtype=np.float32)
+    X_np = np.vstack([rng.normal(loc=c, scale=0.85, size=(60, 4)).astype(np.float32) for c in centers])
+    y_np = np.repeat(np.arange(3, dtype=np.int64), 60)
+    X_tr, X_va, y_tr, y_va = train_test_split(X_np, y_np, test_size=0.25, stratify=y_np, random_state=42)
+    X_tr_t, y_tr_t, X_va_t, y_va_t = map(torch.from_numpy, (X_tr, y_tr, X_va, y_va))
+    runs = {}
+    for use_double in (False, True):
+        torch.manual_seed(42)
+        model = ns["TinyClassifier"](4, 16, 3)
+        opt = torch.optim.Adam(model.parameters(), lr=0.05)
+        crit = nn.CrossEntropyLoss()
+        losses, accs = [], []
+        for _ in range(70):
+            model.train()
+            opt.zero_grad(set_to_none=True)
+            o = model(X_tr_t)
+            loss = crit(F.softmax(o, dim=-1) if use_double else o, y_tr_t)
+            loss.backward()
+            opt.step()
+            losses.append(float(loss.item()))
+            model.eval()
+            with torch.no_grad():
+                accs.append(float((model(X_va_t).argmax(dim=1) == y_va_t).float().mean().item()))
+        tag = "Double Softmax (sai)" if use_double else "Raw logits (đúng)   "
+        line = f"  {tag} | train_loss {losses[0]:.4f} -> {losses[-1]:.4f} | val_acc={accs[-1]:.4f}"
+        assert line in out, line
+        runs["double" if use_double else "raw"] = {"loss": losses, "acc": accs}
+    floor = -math.log(math.e / (math.e + 2))
+    assert runs["double"]["loss"][-1] > floor
+    return {"runs": runs, "floor": floor, "n_val": int(len(y_va))}
+
+
+@figure(G)
+def dl05_train_fig() -> None:
+    """Training loss and validation accuracy per epoch, logits against double softmax."""
+    r = _dl05_runs()
+    ep = np.arange(1, 71)
+    fig, (a1, a2) = new(3.9, 4.0, nrows=2, sharex=True)
+    for key, c, m, lab in (("raw", BLUE, "o", "logit vào CrossEntropyLoss"), ("double", ORANGE, "s", "softmax rồi mới vào loss")):
+        a1.plot(ep, r["runs"][key]["loss"], color=c, lw=1.8, label=lab)
+        a2.plot(ep, np.array(r["runs"][key]["acc"]) * 100, color=c, lw=1.8)
+    a1.axhline(r["floor"], color=MUTED, lw=1, ls=":")
+    a1.text(70, r["floor"] + 0.05, f"sàn {vn(r['floor'], 3)}", ha="right", fontsize=8.5, color=MUTED)
+    a1.set_ylabel("loss huấn luyện", fontsize=9)
+    a1.set_ylim(0, 1.45)
+    a1.legend(loc="upper right", fontsize=8.5, frameon=False)
+    a2.set_ylabel("độ chính xác\ntập kiểm tra, %", fontsize=9)
+    a2.set_ylim(0, 105)
+    a2.set_xlabel("epoch")
+    meta = {k: {"first_loss": round(v["loss"][0], 4), "last_loss": round(v["loss"][-1], 4), "last_acc": round(v["acc"][-1], 4),
+                "first_epoch_acc_ge_95": next(i + 1 for i, a in enumerate(v["acc"]) if a >= 0.95)} for k, v in r["runs"].items()}
+    save(fig, G, "dl-loss-train", floor=round(r["floor"], 4), n_val=r["n_val"], runs=meta)
+
+
+@figure(G)
+def dl05_shapes_fig() -> None:
+    """Regression losses against the residual; cross-entropy against the probability of the true class."""
+    import torch
+    from torch import nn
+
+    fig, (a1, a2) = new(3.9, 2.6, ncols=2)
+    r = torch.linspace(-3, 3, 301)
+    zero = torch.zeros_like(r)
+    for fn, c, ls, lab in ((nn.MSELoss(reduction="none"), ORANGE, "-", "MSE"), (nn.L1Loss(reduction="none"), BLUE, "-", "L1"),
+                           (nn.SmoothL1Loss(reduction="none", beta=1.0), MUTED, "--", "SmoothL1")):
+        a1.plot(r.numpy(), fn(r, zero).numpy(), color=c, ls=ls, lw=1.8, label=lab)
+    a1.set_xlabel("sai số", fontsize=9)
+    a1.set_ylim(0, 4.2)
+    fig.legend(*a1.get_legend_handles_labels(), loc="lower center", ncol=3, fontsize=8.5, frameon=False,
+               bbox_to_anchor=(0.5, -0.2))
+    p = torch.linspace(0.01, 1, 300)
+    a2.plot(p.numpy(), (-torch.log(p)).numpy(), color=BLUE, lw=1.8)
+    a2.set_xlabel("xác suất cho lớp đúng", fontsize=9)
+    a2.set_ylim(0, 4.2)
+    a2.set_xlim(0, 1)
+    a2.set_title("cross-entropy = −ln p", fontsize=9)
+    a1.set_title("hồi quy", fontsize=9)
+    save(fig, G, "dl-loss-shapes")
