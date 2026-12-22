@@ -66,9 +66,9 @@ Theo công thức Euler (A.12), $e^{-i\theta} = \cos\theta - i\sin\theta$. Sách
 
 ### Tính tay với bốn mẫu
 
-Lấy $f = [1, 3, 5, 3]$, $M = 4$. Khi $M = 4$, thừa số $e^{-i 2\pi u x/4}$ chỉ nhận bốn giá trị $1, -i, -1, i$:
+Lấy $f = [1, 3, 5, 3]$, $M = 4$. Khi $M = 4$, thừa số $e^{-i 2\pi u x/4}$ chỉ nhận bốn giá trị $1, -i, -1, i$. Cột giữa ghi thừa số lần lượt cho $x = 0, 1, 2, 3$:
 
-| $u$ | thừa số cho $x = 0, 1, 2, 3$ | $F(u)$ |
+| $u$ | thừa số | $F(u)$ |
 |---|---|---|
 | 0 | $1, 1, 1, 1$ | $1 + 3 + 5 + 3 = 12$ |
 | 1 | $1, -i, -1, i$ | $1 - 3i - 5 + 3i = -4$ |

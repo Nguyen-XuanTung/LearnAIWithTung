@@ -276,6 +276,9 @@ caption: Hai đường khớp nhau: cùng hình dạng với các lược đồ 
 
 **Bài tương tự.** Hai hàm `local_adaptive` và `adaptive_median` đã viết và giải thích từng dòng trong bài [Lọc thích nghi và nhiễu tuần hoàn](/#/lesson/xla-31). Chạy cả hai trên ảnh camera (mức 50..230) với nhiễu Gaussian $\sigma = 20$ và với nhiễu muối tiêu $P_a = P_b = 0{,}1$. Bộ lọc nào hợp với loại nhiễu nào?
 
+> [!hint] Gợi ý
+> Đoán trước khi chạy, theo giả định của từng bộ lọc. Thích nghi địa phương so phương sai trong cửa sổ với phương sai nhiễu, nên nó cần nhiễu cộng có phương sai đều. Trung vị thích nghi tìm những điểm bằng giá trị nhỏ nhất hoặc lớn nhất của cửa sổ. Loại nhiễu nào sinh ra nhiều điểm như vậy?
+
 > [!solution] Lời giải
 > ```snippet
 > bt489

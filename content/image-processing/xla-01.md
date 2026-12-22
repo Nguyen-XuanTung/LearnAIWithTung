@@ -94,12 +94,18 @@ caption: Một dấu cộng bên trái và một chấm tròn bên phải, trên
 
 **Đề sách hỏi gì.** Từ ngoài trời sáng bước vào rạp tối, vì sao khó tìm ghế ngay? Quá trình nào của thị giác gây ra điều này (tr.56)?
 
+> [!hint] Gợi ý
+> Cùng hiện tượng với bài 2.5, theo chiều ngược lại: mức thích nghi $B_a$ phải đi từ rất cao xuống thấp. Nó có hạ xuống ngay được không (tr.31-32)?
+
 > [!solution] Lời giải
 > Đó là **thích nghi độ sáng** (brightness adaptation). Ngoài trời, mắt thích nghi ở mức $B_a$ rất cao; trong rạp, gần như mọi thứ có cường độ dưới khoảng nhìn được nên trông đen. $B_a$ hạ xuống dần chứ không tức thì, và việc chuyển từ thị giác chói sang thị giác tối cũng diễn ra từ từ (tr.31-32). Sau một lúc ta mới bắt đầu thấy lối đi và hàng ghế, giống ví dụ tắt đèn trong phòng mà sách nêu ở tr.32.
 
 ### Bài 2.7: vì sao trời xanh, lá xanh
 
 **Đề sách hỏi gì.** Mô tả quá trình nhận thức màu của mắt. Vì sao ta thấy bầu trời màu xanh da trời còn lá cây màu xanh lá (tr.56)?
+
+> [!hint] Gợi ý
+> Tách làm hai câu. Lá cây là một vật, và màu của vật là phần ánh sáng nó phản xạ (tr.26-27). Ánh sáng từ bầu trời không phản xạ từ vật nào, vậy nó từ đâu tới? Sau đó xem mỗi loại nón nhạy với khoảng bước sóng nào (tr.30).
 
 > [!solution] Lời giải
 > - Có ba loại tế bào nón, đáp ứng tốt nhất trong khoảng 400 tới 500 nm, 500 tới 600 nm và 600 tới 700 nm. Kết hợp đáp ứng của ba loại trên một vùng nhỏ của võng mạc cho ra màu (tr.30).

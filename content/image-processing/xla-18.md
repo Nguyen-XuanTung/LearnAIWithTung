@@ -47,7 +47,7 @@ Mất chi tiết còn chưa phải điều tệ nhất. Thử với một hàng 
 
 ```matrix
 [Hàng gốc: sọc rộng 1 điểm ảnh | shade=255]
-*0 255 *0 255 *0 255 *0 255 *0 255
+*0 255 *0 255 *0 255 *0 255
 caption: Các ô tô viền là vị trí được giữ khi lấy mẫu với bước T = 2, bắt đầu từ 0.
 ```
 
