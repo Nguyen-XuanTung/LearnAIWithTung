@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import BLUE, INK, MUTED, ORANGE, figure, new, save
+from . import BLUE, BLUE_TINT, INK, MUTED, ORANGE, figure, new, save
 
 GREY = "#c9c4ba"
 
@@ -60,3 +60,45 @@ def budget_tokens_fig() -> None:
     assert int(full.sum()) == 160_000 and int(budget.sum()) == 110_400
     save(fig, G, "budget-tokens", fixed=fixed, per_turn=per_turn, cap=cap, full=[int(t) for t in full],
          budget=[int(t) for t in budget], full_total=int(full.sum()), budget_total=int(budget.sum()))
+
+
+def rrf(rankings: list[list[str]], k: int = 60) -> dict[str, float]:
+    """Reciprocal rank fusion (Cormack, Clarke and Büttcher 2009): sum of 1/(k + rank) over the lists that hold d."""
+    score: dict[str, float] = {}
+    for ranking in rankings:
+        for r, d in enumerate(ranking, start=1):
+            score[d] = score.get(d, 0.0) + 1.0 / (k + r)
+    return score
+
+
+@figure(G)
+def rrf_merge_fig() -> None:
+    """app-07's made-up question: keyword search ranks B, A, C (D has none of the words); vector search ranks
+    A, D, C, B. Lines join each chunk across the two lists and the fused order."""
+    keyword, vector = ["B", "A", "C"], ["A", "D", "C", "B"]
+    score = rrf([keyword, vector])
+    fused = sorted(score, key=lambda d: -score[d])
+    assert fused == ["A", "B", "C", "D"]
+    assert [round(score[d], 4) for d in fused] == [0.0325, 0.032, 0.0317, 0.0161]
+    cols = [("từ khóa", keyword), ("vector", vector), ("sau khi gộp", fused)]
+    fig, ax = new(3.5, 2.6)
+    ax.set_xlim(-0.55, 2.75)
+    ax.set_ylim(4.5, -0.1)
+    ax.axis("off")
+    pos = {}
+    for x, (title, ranking) in enumerate(cols):
+        ax.text(x, 0.15, title, ha="center", va="center", fontsize=9, color=MUTED)
+        for r, d in enumerate(ranking, start=1):
+            pos[(x, d)] = r
+            hi = d == "A"
+            ax.text(x, r, d, ha="center", va="center", fontsize=10, color=INK, zorder=3,
+                    bbox=dict(boxstyle="round,pad=0.35", fc=BLUE_TINT if hi else "white", ec=BLUE if hi else MUTED, lw=1))
+            if x == 2:
+                ax.text(x + 0.3, r, f"{score[d]:.4f}".replace(".", ","), ha="left", va="center", fontsize=8.5, color=INK)
+    for d in "ABCD":
+        for x in (0, 1):
+            if (x, d) in pos and (x + 1, d) in pos:
+                ax.plot([x + 0.17, x + 0.83], [pos[(x, d)], pos[(x + 1, d)]], color=BLUE if d == "A" else "#c9c4ba",
+                        lw=1.6 if d == "A" else 1.1, zorder=1)
+    save(fig, G, "rrf-merge", k=60, keyword=keyword, vector=vector, fused=fused,
+         score={d: round(score[d], 6) for d in fused})
