@@ -5,6 +5,7 @@ import { Bookmark, CheckCircle2, Flag, StickyNote } from 'lucide-react';
 import { curriculum } from '../../lib/contentLoader';
 import { db } from '../../storage/db';
 import { progressRepo } from '../../storage/progressRepository';
+import { legacyNoteSource } from '../../storage/legacyXla';
 
 export const ReviewAndBookmarksPage: React.FC = () => {
   const allProgress = useLiveQuery(() => db.lessonProgress.toArray(), []) ?? [];
@@ -133,6 +134,7 @@ export const ReviewAndBookmarksPage: React.FC = () => {
           <div className="space-y-3">
             {notes.map((n) => {
               const l = curriculum.lessons.find((x) => x.id === n.lessonId);
+              const legacy = legacyNoteSource(n.sectionId);
               return (
                 <div key={n.id} className="rounded-lg border border-[var(--border-color)] p-3 text-xs">
                   <div className="flex items-center justify-between mb-1">
@@ -143,6 +145,11 @@ export const ReviewAndBookmarksPage: React.FC = () => {
                       {new Date(n.updatedAt).toLocaleString('vi-VN')}
                     </span>
                   </div>
+                  {legacy && (
+                    <p className="m-0 mb-1 text-[var(--text-muted)]" data-testid="legacy-note-source">
+                      Ghi chú bạn viết cho bài cũ «{legacy.oldTitle}»
+                    </p>
+                  )}
                   <p className="whitespace-pre-wrap text-[var(--text-primary)] m-0">{n.content}</p>
                 </div>
               );

@@ -108,7 +108,9 @@ test.describe('learner data of the 14-lesson course', () => {
 
     // The bookmark now points at xla-18 under its current title.
     await page.goto('/#/review');
-    await expect(page.getByRole('link', { name: /Lấy mẫu/ }).first()).toBeVisible();
+    await expect(page.getByText('[lesson] Lấy mẫu và độ phân giải')).toBeVisible();
+    // The kept note says which old lesson it was written for.
+    await expect(page.getByTestId('legacy-note-source')).toContainText('Ảnh số, lấy mẫu và lượng tử hóa');
 
     // Reloading reopens the v4 database: nothing runs again, nothing is duplicated.
     await page.goto('/#/lesson/xla-18');
