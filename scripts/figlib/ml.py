@@ -2725,3 +2725,137 @@ def cal_curve_fig() -> None:
          isotonic_worst={"p": float(probs["iso"][worst]), "y": int(yv[worst]), "nats": round(float(ll_iso[worst]), 2),
                          "share_of_total": round(float(ll_iso[worst] / ll_iso.sum()), 3),
                          "log_loss_without_it": round(float(np.delete(ll_iso, worst).mean()), 4)})
+
+
+# ---------------------------------------------------------------- ml-20 imbalanced learning
+
+def _ml20_logreg_costs():
+    """OOF and test predictions of the plain logistic regression in ml-20, rebuilt as in the example."""
+    import pandas as pd
+    from sklearn.compose import ColumnTransformer
+    from sklearn.impute import SimpleImputer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import StratifiedKFold, train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import OneHotEncoder, StandardScaler
+    ns = example("ml-advanced", "ml-20")
+    df = pd.read_csv(ROOT / "datasets" / "telecom_churn.csv")
+    X = df.drop(columns=["churn"])
+    y = df["churn"].astype(int).to_numpy()
+    X_dev, X_te, y_dev, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)
+    num = ["tenure_months", "monthly_fee", "usage_gb", "support_tickets", "is_vip"]
+    cat = ["contract_type", "payment_method"]
+
+    def make(cw):
+        prep = ColumnTransformer([("num", Pipeline([("imp", SimpleImputer(strategy="median")), ("sc", StandardScaler())]), num),
+                                  ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), cat)])
+        return Pipeline([("prep", prep), ("clf", LogisticRegression(max_iter=1000, class_weight=cw, random_state=42))])
+
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    # HistGB with balanced weights, before and after Platt calibration, as in the example's last two rows.
+    from sklearn.calibration import CalibratedClassifierCV
+    from sklearn.ensemble import HistGradientBoostingClassifier
+
+    def make_hgb():
+        prep = ColumnTransformer([("num", Pipeline([("imp", SimpleImputer(strategy="median")), ("sc", StandardScaler())]), num),
+                                  ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), cat)])
+        return Pipeline([("prep", prep), ("clf", HistGradientBoostingClassifier(max_iter=120, learning_rate=0.05, max_leaf_nodes=15,
+                                                                               class_weight="balanced", random_state=42))])
+
+    hb = make_hgb().fit(X_dev, y_dev).predict_proba(X_te)[:, 1]
+    hc = CalibratedClassifierCV(make_hgb(), method="sigmoid", cv=cv).fit(X_dev, y_dev).predict_proba(X_te)[:, 1]
+    hgb = {"balanced": {"mean_prob": round(float(hb.mean()), 3), "flagged_at_0_5": int((hb >= 0.5).sum())},
+           "calibrated": {"mean_prob": round(float(hc.mean()), 3), "flagged_at_0_5": int((hc >= 0.5).sum())},
+           "test_rate": round(float(y_te.mean()), 4)}
+    res = {"hgb": hgb}
+    for cw in (None, "balanced"):
+        oof = np.zeros(len(y_dev))
+        for tr, va in cv.split(X_dev, y_dev):
+            oof[va] = make(cw).fit(X_dev.iloc[tr], y_dev[tr]).predict_proba(X_dev.iloc[va])[:, 1]
+        p = make(cw).fit(X_dev, y_dev).predict_proba(X_te)[:, 1]
+        res[cw] = {"oof": oof, "test": p, "tau": ns["sweep_optimal_thresholds"](y_dev, oof, 1.0, 6.0)}
+    return ns, y_dev, y_te, res
+
+
+def _confusion(y, p, tau):
+    pred = (p >= tau).astype(int)
+    return {"TP": int(((pred == 1) & (y == 1)).sum()), "FP": int(((pred == 1) & (y == 0)).sum()),
+            "FN": int(((pred == 0) & (y == 1)).sum()), "TN": int(((pred == 0) & (y == 0)).sum())}
+
+
+@figure(G)
+def imb_cost_fig() -> None:
+    """Business cost (FP + 6 FN) per 100 customers against the threshold, out-of-fold and on test."""
+    ns, y_dev, y_te, res = _ml20_logreg_costs()
+    out = recorded_stdout("ml-advanced", "ml-20")
+    rows = {" ".join(l.split()[:2]): l.split() for l in out.splitlines() if l.strip().startswith("LogReg (")}
+    d, b = res[None], res["balanced"]
+
+    def cost(y, p, t):
+        c = _confusion(y, p, t)
+        return c["FP"] + 6 * c["FN"]
+
+    for key, r in (("LogReg (default)", d), ("LogReg (balanced)", b)):
+        rec = rows[key]
+        assert rec[5] == f"{cost(y_te, r['test'], 0.5):.1f}" and rec[6] == f"{r['tau']['tau_f2']:.3f}", rec
+        assert rec[8] == f"{cost(y_te, r['test'], r['tau']['tau_cost']):.1f}", rec
+    grid = np.linspace(0.05, 0.95, 181)
+    oof_c = np.array([cost(y_dev, d["oof"], t) for t in grid]) * 100 / len(y_dev)
+    te_c = np.array([cost(y_te, d["test"], t) for t in grid]) * 100 / len(y_te)
+    star = 1 / 7
+    fig, ax = new(3.7, 3.0)
+    ax.plot(grid, oof_c, color=BLUE, lw=1.8, label=f"ngoài fold ({len(y_dev)} khách)")
+    ax.plot(grid, te_c, color=ORANGE, lw=1.8, ls="--", label=f"tập test ({len(y_te)} khách)")
+    ax.axvline(star, color=INK, lw=1, ls=":")
+    ax.text(star + 0.012, 168, "1/7", fontsize=10.5)
+    ax.axvline(0.5, color=MUTED, lw=1, ls=":")
+    ax.text(0.512, 168, "0,5", fontsize=10.5, color=MUTED)
+    ax.set_xlim(0.05, 0.95)
+    ax.set_ylim(0, 180)
+    ax.set_xticks([0.1, 0.3, 0.5, 0.7, 0.9], ["0,1", "0,3", "0,5", "0,7", "0,9"])
+    ax.set_xlabel("ngưỡng gắn cờ rời mạng", fontsize=11)
+    ax.set_ylabel("chi phí trên 100 khách", fontsize=11)
+    ax.tick_params(labelsize=10.5)
+    ax.legend(loc="lower right", fontsize=10, frameon=False)
+    save(fig, G, "imb-cost", tau_cost_oof=d["tau"]["tau_cost"], theory=round(star, 4),
+         test_at_0_5=_confusion(y_te, d["test"], 0.5), test_at_tau=_confusion(y_te, d["test"], d["tau"]["tau_cost"]),
+         test_at_theory=_confusion(y_te, d["test"], star),
+         balanced={"tau_cost_oof": b["tau"]["tau_cost"], "test_at_tau": _confusion(y_te, b["test"], b["tau"]["tau_cost"]),
+                   "test_at_theory": _confusion(y_te, b["test"], star), "mean_test_prob": round(float(b["test"].mean()), 3)},
+         plain_mean_test_prob=round(float(d["test"].mean()), 3), dev_counts=[int((y_dev == 0).sum()), int(y_dev.sum())],
+         histgb_balanced_vs_calibrated=res["hgb"])
+
+
+@figure(G)
+def imb_smote_fig() -> None:
+    """PR-AUC of SMOTE applied before CV, inside each training fold, and on the untouched test set."""
+    from sklearn.datasets import make_classification
+    from sklearn.model_selection import train_test_split
+    from sklearn.preprocessing import StandardScaler
+    ns = example("ml-advanced", "ml-20")
+    out = recorded_stdout("ml-advanced", "ml-20")
+    r = ns["compare_leaky_vs_cv_safe_smote"](42)
+    for k, v in r.items():
+        assert f"  {k}: {v}" in out, k
+    X, y = make_classification(n_samples=1600, n_features=12, n_informative=7, n_redundant=2, weights=[0.95, 0.05],
+                               flip_y=0.01, random_state=42)
+    X_dev, X_te, y_dev, y_te = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+    _, y_leaky = ns["smote_in_fold"](StandardScaler().fit_transform(X_dev), y_dev, random_state=42)
+    bars = [("SMOTE\ntrước CV", r["leaky_before_cv"]["cv_pr_auc"], float(y_leaky.mean()), len(y_leaky)),
+            ("SMOTE\ntrong fold", r["cv_safe_in_fold"]["cv_pr_auc"], float(y_dev.mean()), len(y_dev)),
+            ("tập test\nchưa đụng", r["test_honest"]["test_pr_auc"], float(y_te.mean()), len(y_te))]
+    fig, ax = new(3.6, 3.0)
+    x = np.arange(len(bars))
+    for xi, (lab, v, base, n) in zip(x, bars):
+        ax.bar(xi, v, width=0.55, color=ORANGE if xi == 0 else BLUE)
+        ax.text(xi, v + 0.02, f"{v:.2f}".replace(".", ","), ha="center", fontsize=11)
+        ax.plot([xi - 0.34, xi + 0.34], [base, base], color=INK, lw=2)
+    ax.plot([], [], color=INK, lw=2, label="mức của đoán bừa")
+    ax.set_xticks(x, [b[0] for b in bars], fontsize=11)
+    ax.set_ylim(0, 1.1)
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1], ["0", "0,25", "0,5", "0,75", "1"])
+    ax.set_ylabel("PR-AUC", fontsize=11)
+    ax.tick_params(axis="y", labelsize=10.5)
+    ax.legend(loc="upper right", fontsize=10, frameon=False)
+    save(fig, G, "imb-smote", bars={b[0].replace("\n", " "): {"pr_auc": b[1], "positive_share": round(b[2], 3), "rows": b[3]}
+                                    for b in bars})
