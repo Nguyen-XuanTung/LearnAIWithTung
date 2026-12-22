@@ -75,12 +75,12 @@ const AttentionSim: React.FC<SimProps> = () => {
       <details className="mt-4">
         <summary className="cursor-pointer text-[0.82rem] font-semibold text-[var(--accent)]">Xem cả bảng trọng số</summary>
         <div className="mt-3 overflow-x-auto">
-          <table className="border-separate border-spacing-[2px] text-[0.7rem]">
+          <table className="border-separate border-spacing-[2px] text-[0.62rem] sm:text-[0.7rem]">
             <thead>
               <tr>
                 <th />
                 {tokens.map((t, j) => (
-                  <th key={j} className="px-1 font-normal text-[var(--text-muted)]">
+                  <th key={j} className="px-0 font-normal text-[var(--text-muted)] sm:px-1">
                     {t}
                   </th>
                 ))}
@@ -89,11 +89,11 @@ const AttentionSim: React.FC<SimProps> = () => {
             <tbody>
               {weights.map((r, i) => (
                 <tr key={i}>
-                  <th className={`pr-2 text-right font-normal ${i === sel ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'}`}>{tokens[i]}</th>
+                  <th className={`pr-1 text-right font-normal sm:pr-2 ${i === sel ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'}`}>{tokens[i]}</th>
                   {r.map((w, j) => (
                     <td
                       key={j}
-                      className="h-7 w-9 rounded text-center"
+                      className="h-6 w-7 rounded text-center sm:h-7 sm:w-9"
                       style={{
                         background: j <= i ? `color-mix(in srgb, var(--data-1) ${Math.round(w * 100)}%, var(--bg-subtle))` : 'transparent',
                         color: w > 0.5 ? '#fff' : 'var(--text-secondary)',

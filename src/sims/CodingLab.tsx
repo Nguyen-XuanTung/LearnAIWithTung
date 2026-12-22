@@ -110,22 +110,22 @@ const CodingLab: React.FC<SimProps> = ({ params }) => {
         <div className="grid gap-5 md:grid-cols-2">
           <div className="min-w-0">
             <span className="sim-label">Mã Huffman</span>
-            <table className="w-full text-[0.9rem]">
+            <table className="w-full border-collapse text-[0.9rem]">
               <thead>
                 <tr className="text-left text-[var(--text-secondary)]">
-                  <th className="font-medium">Ký hiệu</th>
-                  <th className="font-medium">Số lần</th>
-                  <th className="font-medium">P</th>
-                  <th className="font-medium">Mã</th>
+                  <th className="pb-1 pr-3 font-medium">Ký hiệu</th>
+                  <th className="pb-1 pr-3 font-medium">Số lần</th>
+                  <th className="pb-1 pr-3 font-medium">P</th>
+                  <th className="pb-1 pr-3 font-medium">Mã</th>
                 </tr>
               </thead>
               <tbody>
                 {data.rows.map((it) => (
-                  <tr key={it.symbol}>
-                    <td className="sim-num">{show(it.symbol)}</td>
-                    <td className="sim-num">{it.count}</td>
-                    <td className="sim-num">{fmtShort(it.count / data.n, 3)}</td>
-                    <td className="sim-num">{data.codes.get(it.symbol)}</td>
+                  <tr key={it.symbol} className="border-t border-[var(--border-color)]">
+                    <td className="sim-num py-1.5 pr-3">{show(it.symbol)}</td>
+                    <td className="sim-num py-1.5 pr-3">{it.count}</td>
+                    <td className="sim-num py-1.5 pr-3">{fmtShort(it.count / data.n, 3)}</td>
+                    <td className="sim-num py-1.5 pr-3">{data.codes.get(it.symbol)}</td>
                   </tr>
                 ))}
               </tbody>

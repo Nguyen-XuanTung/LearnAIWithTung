@@ -299,3 +299,57 @@ def cosine_arrows_fig() -> None:
     }
     assert meta["cos_ab"] == 0.96 and meta["cos_ac"] == 0 and meta["cos_a2a"] == 1 and meta["dist_a2a"] == 5
     save(fig, G, "cosine-arrows", vectors=vecs, **meta)
+
+
+def attention_data() -> tuple[list[str], dict[str, str], dict[str, list[float]], dict[str, list[float]]]:
+    """ATTENTION_TOKENS, ATTENTION_LAST, ATTENTION_KEYS and ATTENTION_QUERIES from llmData.ts."""
+    src = (ROOT / "src" / "sims" / "data" / "llmData.ts").read_text(encoding="utf-8")
+    tokens = re.findall(r"'([^']*)'", re.search(r"ATTENTION_TOKENS = \[(.*?)\]", src).group(1))
+    last = dict(re.findall(r"(\w+): '([^']*)'", re.search(r"ATTENTION_LAST = \{(.*?)\}", src).group(1)))
+
+    def table(name: str) -> dict[str, list[float]]:
+        block = re.search(rf"{name}: Record<string, number\[\]> = \{{(.*?)\}};", src, re.S).group(1)
+        return {k: [float(x) for x in v.split(",")] for k, v in re.findall(r"(\S+): \[([^\]]*)\]", block)}
+
+    return tokens, last, table("ATTENTION_KEYS"), table("ATTENTION_QUERIES")
+
+
+def causal_attention(tokens: list[str], keys: dict, queries: dict, i: int) -> np.ndarray:
+    """causalAttention of src/sims/math/llm.ts: softmax(q_i . k_j / sqrt(d)) over j <= i, zero after i."""
+    q = np.array(queries[tokens[i]])
+    scores = np.array([q @ np.array(keys[t]) for t in tokens[: i + 1]]) / np.sqrt(len(q))
+    w = np.exp(scores - scores.max())
+    return np.concatenate([w / w.sum(), np.zeros(len(tokens) - i - 1)])
+
+
+@figure(G)
+def attention_last_fig() -> None:
+    """Where the last word looks in the two sentences of the attention sim (llm-05)."""
+    from . import ORANGE
+
+    base, last, keys, queries = attention_data()
+    fig, axes = new(3.4, 4.6, nrows=2, sharex=True)
+    meta = {}
+    for ax, end in zip(axes, ("no", "uon")):
+        tokens = [*base, last[end]]
+        w = causal_attention(tokens, keys, queries, len(tokens) - 1)
+        colours = [BLUE if t == "mèo" else ORANGE if t == "cá" else GREY for t in tokens]
+        y = np.arange(len(tokens))
+        ax.barh(y, w * 100, color=colours, height=0.66)
+        ax.set_yticks(y, tokens)
+        ax.invert_yaxis()
+        for yy, v in zip(y, w):
+            ax.text(v * 100 + 1.2, yy, f"{v * 100:.0f}%", va="center", fontsize=9, color=INK)
+        ax.set_title(f"Chữ cuối «{last[end]}» nhìn vào đâu", loc="left")
+        ax.set_xlim(0, 60)
+        ax.set_xticks([])
+        ax.spines["bottom"].set_visible(False)
+        ax.tick_params(axis="y", length=0)
+        meta[last[end]] = {t: round(float(v), 4) for t, v in zip(tokens, w)}
+    fig.subplots_adjust(hspace=0.35)
+    nó = causal_attention([*base, last["no"]], keys, queries, len(base) - 1)
+    meta["nó"] = {t: round(float(v), 4) for t, v in zip(base, nó)}
+    assert round(meta["no"]["mèo"] * 100) == 48 and round(meta["no"]["cá"] * 100) == 11
+    assert round(meta["ươn"]["mèo"] * 100) == 8 and round(meta["ươn"]["cá"] * 100) == 36
+    assert round(meta["nó"]["mèo"] * 100) == 30 and round(meta["nó"]["cá"] * 100) == 32
+    save(fig, G, "attention-last", weights=meta)

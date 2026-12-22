@@ -355,6 +355,22 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
       const hasOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 4);
       expect(hasOverflow, `Horizontal overflow at 390 on ${route}`).toBe(false);
     }
+
+    // A sim inside a lesson keeps its own table style: the prose table rules (padding, collapse,
+    // min-width) must not reach it, or the attention grid no longer fits a phone.
+    for (const id of ['llm-05', 'xla-45']) {
+      await page.goto(`/#/lesson/${id}`);
+      const sim = page.locator('figure.sim').first();
+      await expect(sim).toBeVisible();
+      await sim.evaluate((f) => f.querySelectorAll('details').forEach((d) => (d.open = true)));
+      const fit = await sim.locator('table').first().evaluate((t) => ({
+        width: t.scrollWidth,
+        box: t.parentElement!.clientWidth,
+        prosePadding: ((cs) => cs.paddingTop === '8px' && cs.paddingRight === '12px')(getComputedStyle(t.querySelector('td')!)),
+      }));
+      expect(fit.width, `sim table wider than its box on ${id}`).toBeLessThanOrEqual(fit.box);
+      expect(fit.prosePadding, `prose table padding reached the sim on ${id}`).toBe(false);
+    }
     expect(errors).toEqual([]);
   });
 
