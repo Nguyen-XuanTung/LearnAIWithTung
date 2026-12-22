@@ -1818,3 +1818,129 @@ def db_dendro_fig() -> None:
     ax.set_ylim(0, 54)
     ax.set_yticks([0, 10, 20, 30, 40])
     save(fig, G, "db-dendro", heights=heights, cut=round(float(cut), 2), sizes=sizes)
+
+
+# ---------------------------------------------------------------- uns-03 Gaussian mixtures
+
+def _gmm_aniso():
+    """The three tilted clusters of uns-03, rebuilt with the same generator calls."""
+    from sklearn.preprocessing import StandardScaler
+    rng = np.random.default_rng(42)
+    cov = np.array([[1.8, 1.55], [1.55, 1.5]])
+    parts = [rng.multivariate_normal([cx, 0.0], cov, size=150) for cx in (-1.8, 0.0, 1.8)]
+    y = np.repeat([0, 1, 2], 150)
+    return StandardScaler().fit_transform(np.vstack(parts)), y
+
+
+def _ellipse(ax, mean, cov, colour):
+    from matplotlib.patches import Ellipse
+    vals, vecs = np.linalg.eigh(cov)
+    angle = float(np.degrees(np.arctan2(vecs[1, 1], vecs[0, 1])))
+    w, h = 2 * 2 * np.sqrt(vals[1]), 2 * 2 * np.sqrt(vals[0])
+    ax.add_patch(Ellipse(mean, w, h, angle=angle, fill=False, color=colour, lw=1.8, zorder=5))
+
+
+@figure(G)
+def gmm_aniso_fig() -> None:
+    """KMeans(3) against GaussianMixture(3, full) on three tilted clusters; uncertain points ringed."""
+    from sklearn.cluster import KMeans
+    from sklearn.metrics import adjusted_rand_score
+    from sklearn.mixture import GaussianMixture
+    X, y = _gmm_aniso()
+    out = recorded_stdout("unsupervised", "uns-03")
+    km = KMeans(n_clusters=3, init="k-means++", n_init=10, random_state=42).fit_predict(X)
+    gmm = GaussianMixture(n_components=3, covariance_type="full", n_init=5, random_state=42).fit(X)
+    gl = gmm.predict(X)
+    maxp = gmm.predict_proba(X).max(axis=1)
+    unsure = maxp < 0.80
+    assert f"'kmeans_ari': {adjusted_rand_score(y, km):.4f}" in out
+    assert f"'gmm_full_ari': {adjusted_rand_score(y, gl):.4f}" in out
+    assert f"'ambiguous_lt_0_80': {int(unsure.sum())}" in out
+    from sklearn.metrics import silhouette_score
+    sil = {k: round(float(silhouette_score(X, l)), 2) for k, l in (("km", km), ("gmm", gl), ("true", y))}
+    assert sil == {"km": 0.37, "gmm": 0.14, "true": 0.14}, sil  # quoted in uns-03
+    for key, lab in (("km", km), ("gmm", gl)):
+        fig, ax = new(3.3, 3.3)
+        for g in range(3):
+            m = lab == g
+            colour, marker = KM_STYLE[g]
+            ax.scatter(X[m, 0], X[m, 1], s=10, color=colour, marker=marker, alpha=0.7, lw=0,
+                       label=f"cụm {g + 1}")
+            if key == "gmm":
+                _ellipse(ax, gmm.means_[g], gmm.covariances_[g], colour)
+        if key == "gmm":
+            ax.scatter(X[unsure, 0], X[unsure, 1], s=46, facecolor="none", edgecolor=INK, lw=1.1,
+                       label=f"chưa chắc ({int(unsure.sum())})", zorder=6)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        lo, hi = X.min(axis=0) - 0.15, X.max(axis=0) + 0.15
+        ax.set_xlim(lo[0], hi[0])
+        ax.set_ylim(lo[1], hi[1])
+        ax.set_aspect("equal")
+        ax.spines["left"].set_visible(False)
+        ax.spines["bottom"].set_visible(False)
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=2, fontsize=11, frameon=False,
+                  markerscale=1.6, columnspacing=0.8, handletextpad=0.3)
+        save(fig, G, f"gmm-{key}", ari=round(float(adjusted_rand_score(y, lab)), 4), silhouette=sil[key],
+             silhouette_true_labels=sil["true"])
+
+
+@figure(G)
+def gmm_hand_fig() -> None:
+    """Two equal-weight normal components N(0, 1) and N(4, 1): the responsibility of each at x = 1.5."""
+    from scipy.stats import norm
+    x = np.linspace(-3, 7, 400)
+    p1, p2 = norm.pdf(x, 0, 1), norm.pdf(x, 4, 1)
+    h1, h2 = float(norm.pdf(1.5, 0, 1)), float(norm.pdf(1.5, 4, 1))
+    r1 = h1 / (h1 + h2)
+    assert abs(r1 - np.exp(2) / (1 + np.exp(2))) < 1e-12 and round(r1, 3) == 0.881
+    fig, ax = new(3.7, 2.5)
+    ax.plot(x, p1, color=BLUE, lw=2, label="thành phần 1: trung bình 0")
+    ax.plot(x, p2, color=ORANGE, lw=2, ls="--", label="thành phần 2: trung bình 4")
+    ax.plot([1.5, 1.5], [0, h1], color=MUTED, lw=1, ls=":")
+    ax.plot([1.5], [h1], "o", color=BLUE, ms=7)
+    ax.plot([1.5], [h2], "s", color=ORANGE, ms=7)
+    ax.text(1.3, h1, f"{vn(h1, 3)}", fontsize=11, va="center", ha="right")
+    ax.text(1.3, h2 + 0.02, f"{vn(h2, 3)}", fontsize=11, va="bottom", ha="right")
+    ax.set_xticks([-2, 0, 1.5, 2, 4, 6], ["−2", "0", "1,5", "", "4", "6"])
+    ax.set_yticks([0, 0.2, 0.4], ["0", "0,2", "0,4"])
+    ax.set_ylim(0, 0.62)
+    ax.set_xlabel("x", fontsize=12)
+    ax.set_ylabel("mật độ", fontsize=12)
+    ax.tick_params(labelsize=11)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.04), ncol=1, fontsize=10, frameon=False)
+    save(fig, G, "gmm-hand", h1=round(h1, 4), h2=round(h2, 4), r1=round(r1, 4))
+
+
+@figure(G)
+def gmm_bic_fig() -> None:
+    """BIC and AIC of full-covariance GaussianMixture for K = 2..7 on the scaled RFM columns."""
+    from sklearn.mixture import GaussianMixture
+    from sklearn.preprocessing import StandardScaler
+    import pandas as pd
+    ns = example("unsupervised", "uns-03")
+    df = pd.read_csv(ns["DATA_PATH"])
+    X = StandardScaler().fit_transform(df[ns["RFM_COLS"]])
+    out = recorded_stdout("unsupervised", "uns-03")
+    ks, bic, aic = list(range(2, 8)), [], []
+    for k in ks:
+        g = GaussianMixture(n_components=k, covariance_type="full", n_init=5, reg_covar=1e-5, random_state=42).fit(X)
+        bic.append(round(float(g.bic(X)), 2))
+        aic.append(round(float(g.aic(X)), 2))
+        row = next(l for l in out.splitlines() if l.split()[:2] == ["full", str(k)])
+        assert row.split()[2:4] == [f"{bic[-1]:.2f}", f"{aic[-1]:.2f}"], row
+        p = 15 * k - 1
+        assert abs((bic[-1] - aic[-1]) - p * (np.log(500) - 2)) < 0.02, k
+    fig, ax = new(3.6, 2.8)
+    ax.plot(ks, bic, color=BLUE, marker="o", lw=2, ms=6, label="BIC")
+    ax.plot(ks, aic, color=ORANGE, marker="s", ls="--", lw=2, ms=6, label="AIC")
+    ax.plot([6], [bic[4]], "o", ms=14, mfc="none", mec=INK, mew=1.6)
+    ax.plot([7], [aic[5]], "s", ms=14, mfc="none", mec=INK, mew=1.6)
+    ax.set_xticks(ks)
+    ax.set_yticks([0, 1000, 2000, 3000], ["0", "1.000", "2.000", "3.000"])
+    ax.set_ylim(0, 3000)
+    ax.set_xlim(1.6, 7.5)
+    ax.set_xlabel("số thành phần K", fontsize=12)
+    ax.tick_params(labelsize=11)
+    ax.legend(loc="upper right", fontsize=11, frameon=False)
+    save(fig, G, "gmm-bic", k=ks, bic=bic, aic=aic)

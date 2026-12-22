@@ -14,7 +14,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | ML cơ bản | 14 | 14 | 0 | 0 |
 | Đánh giá mô hình | 3 | 3 | 0 | 0 |
 | ML nâng cao | 5 | 0 | 0 | 5 |
-| Unsupervised | 5 | 2 | 0 | 3 |
+| Unsupervised | 5 | 3 | 0 | 2 |
 | Time Series & FinML | 4 | 0 | 0 | 4 |
 | Xử lý ảnh | 52 | 0 | 52 | 0 |
 | Deep Learning | 20 | 1 | 0 | 19 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 31 | 52 | 148 |
+| Tổng | 231 | 32 | 52 | 147 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -108,7 +108,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 |---|---|---|---|---|---|---|
 | ml-22 | K-means lặp gán điểm vào tâm gần nhất rồi dời tâm | lecture, 656 âm tiết đọc chính (4 phút), hình 3, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1798 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | km-scale-raw, km-scale-scaled, km-hand, km-scan-inertia, km-scan-sil (scripts/figlib/ml.py); playground kmeans-stepper | Hai hình đầu: bốn dải dọc theo số ngày so với nhóm giỏ lớn tách riêng | Đã sửa. Trước: classic: lý thuyết, bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời, chỉ có sơ đồ SVG. Đã làm: mở bằng bẫy quên chuẩn hóa: cùng K-Means 4 cụm, bảng gốc ra bốn dải theo số ngày, bảng chuẩn hóa tách được 34 khách giỏ lớn; tính tay ba vòng Lloyd trên sáu số có hình, kiểm bằng sklearn; quét K bằng inertia và silhouette thành hai hình riêng; đọc chân dung cụm; dời tâm và k-means++ vào Đào sâu | datasets/customer_rfm.csv chưa có ghi chú nguồn trong repo; chọn K = 4 là lựa chọn nghiệp vụ của file code, silhouette cao nhất ở K = 2 |
 | ml-23 | DBSCAN tìm cụm theo mật độ, có điểm nhiễu; phân cụm phân cấp | lecture, 638 âm tiết đọc chính (3 phút), hình 4, mô phỏng 1, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1993 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | db-moons-km, db-moons-db, db-hand, db-dens-020, db-dens-055, db-dendro (scripts/figlib/ml.py); playground dbscan-explorer | Hai hình đầu: K-Means cắt chéo hai dải trăng, DBSCAN tách đúng và đánh dấu điểm lạc | Đã sửa. Trước: classic: lý thuyết dày, bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời, chỉ có sơ đồ SVG. Đã làm: mở bằng hai dải trăng: K-Means chia chéo (ARI 0,45), DBSCAN đúng hai dải và 6 điểm nhiễu; tính tay lõi, biên, nhiễu trên chín điểm có hình, kiểm bằng sklearn; hai giá trị eps trên ba nhóm khác mật độ dẫn tới HDBSCAN; dendrogram Ward thật của 500 khách với đường cắt 4 nhóm; k-distance và bốn kiểu linkage vào Đào sâu | Dữ liệu trăng và ba nhóm là dữ liệu sinh bằng make_moons, make_blobs có seed; datasets/customer_rfm.csv chưa có ghi chú nguồn |
-| uns-03 | GMM gán xác suất thuộc cụm; đánh giá cụm khi không có nhãn | classic, 1941 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ellipse GMM và điểm tô theo xác suất; silhouette theo số cụm |  | Chưa sửa |  |
+| uns-03 | GMM gán xác suất thuộc cụm; đánh giá cụm khi không có nhãn | lecture, 605 âm tiết đọc chính (3 phút), hình 3, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1941 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | gmm-km, gmm-gmm, gmm-hand, gmm-bic (scripts/figlib/ml.py) | Hai hình đầu: K-Means cắt ngang ba nhóm dài, GMM vẽ đúng ba elip | Đã sửa. Trước: classic: lý thuyết dày, bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời, không có hình. Đã làm: mở bằng ba nhóm elip nghiêng: K-Means ARI 0,06, GMM 0,95 với elip thật và 23 điểm chưa chắc; tính tay xác suất thuộc thành phần trên hai đường chuẩn; BIC và AIC theo K có kiểm tay BIC trừ AIC bằng p(ln n − 2); silhouette của K-Means 0,37 so với nhóm thật 0,14 để chỉ ra thiên kiến chỉ số; ba chỉ số, độ ổn định và bốn kiểu hiệp phương sai vào Đào sâu | Ba nhóm elip là dữ liệu sinh có seed; silhouette 0,37 và 0,14 tính trong script hình, ghi trong figures.json, không có trong stdout của file ví dụ |
 | ml-24 | PCA chiếu dữ liệu lên hướng có phương sai lớn nhất | classic, 1901 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Điểm 2D với hai hướng chính và hình chiếu; phương sai giữ lại theo số thành phần |  | Chưa sửa |  |
 | ml-25 | Phát hiện bất thường: điểm khác xa phần đông | classic, 1787 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Isolation Forest tô điểm bất thường; histogram điểm số bất thường với ngưỡng |  | Chưa sửa |  |
 
