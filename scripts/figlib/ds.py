@@ -149,3 +149,121 @@ def eda_district_fig() -> None:
     s = df.groupby("district").agg(ppm=("ppm", "median"), area=("area_m2", "median"), price=("price_billion", "median"), n=("ppm", "size"))
     save(fig, G, "eda-district", by_district={k: {"ppm2_median": round(float(s.loc[k, "ppm"]), 1), "area_median": round(float(s.loc[k, "area"]), 1),
                                                  "price_median": round(float(s.loc[k, "price"]), 2), "n": int(s.loc[k, "n"])} for k in order})
+
+
+# ---------------------------------------------------------------- ml-02 cleaning, encoding, scaling, leakage
+
+_ML02: dict = {}
+
+
+def _ml02() -> dict:
+    if _ML02:
+        return _ML02
+    ns = example("data-science", "ml-02")
+    out = recorded_stdout("data-science", "ml-02")
+    house = ns["load_csv_portable"](ns["HOUSING_PATH"], ns["HOUSING_URL"])
+    res = ns["run_scaling_and_leakage_demo"](house)
+    assert f"Leaky accuracy = {res['acc_noise_leaky']} vs Clean accuracy = {res['acc_noise_clean']}" in out
+    assert f"không scale = {res['rmse_knn_raw']} vs có StandardScaler = {res['rmse_knn_scaled']}" in out
+    _ML02.update(ns=ns, out=out, house=house, res=res)
+    return _ML02
+
+
+def _ml02_duplicates() -> dict:
+    """Duplicate structure of product_reviews_vi.csv, and what an 80/20 split before deduplication does."""
+    from sklearn.model_selection import train_test_split
+    d = _ml02()
+    ns = d["ns"]
+    rev = ns["load_csv_portable"](ns["REVIEWS_PATH"], ns["REVIEWS_URL"])
+    _, st = ns["clean_schema_and_duplicates"](rev, subset_cols=["text", "rating"])
+    assert f"product_reviews_vi (trùng lặp theo text+rating): {st}" in d["out"]
+    copies = rev.groupby(["text", "rating"]).size()
+    tr, te = train_test_split(rev, test_size=0.2, random_state=42)
+    seen = set(zip(tr["text"], tr["rating"]))
+    vals, cnt = np.unique(copies.to_numpy(), return_counts=True)
+    return {"rows": int(len(rev)), "unique": int(len(copies)), "copies_hist": {int(v): int(c) for v, c in zip(vals, cnt)},
+            "split_before_dedup": {"test_rows": int(len(te)), "with_twin_in_train": int(sum(k in seen for k in zip(te["text"], te["rating"])))}}
+
+
+def _noise_selection_run(seed: int) -> tuple[float, float]:
+    """The example's noise experiment with its seed replaced: 120 rows, 400 noise columns, top 10 by |corr|."""
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import accuracy_score
+    from sklearn.model_selection import train_test_split
+    rng = np.random.default_rng(seed)
+    X = rng.normal(0.0, 1.0, size=(120, 400))
+    y = rng.integers(0, 2, size=120)
+
+    def top10(Xa, ya):
+        Xc, yc = Xa - Xa.mean(axis=0), ya - ya.mean()
+        c = np.abs((Xc.T @ yc) / (np.linalg.norm(Xc, axis=0) * np.linalg.norm(yc) + 1e-12))
+        return np.argsort(c)[-10:]
+
+    cols = top10(X, y)
+    a, b, c, d = train_test_split(X[:, cols], y, test_size=0.3, random_state=seed, stratify=y)
+    leak = accuracy_score(d, LogisticRegression(random_state=seed).fit(a, c).predict(b))
+    a, b, c, d = train_test_split(X, y, test_size=0.3, random_state=seed, stratify=y)
+    cols = top10(a, c)
+    clean = accuracy_score(d, LogisticRegression(random_state=seed).fit(a[:, cols], c).predict(b[:, cols]))
+    return float(leak), float(clean)
+
+
+@figure(G)
+def prep_leak_fig() -> None:
+    """Test accuracy on pure noise over 200 seeds: columns chosen before the split against after it."""
+    d = _ml02()
+    res = d["res"]
+    one = _noise_selection_run(42)
+    assert (round(one[0], 4), round(one[1], 4)) == (res["acc_noise_leaky"], res["acc_noise_clean"])
+    runs = np.array([_noise_selection_run(s) for s in range(200)])
+    fig, ax = new(3.8, 2.9)
+    bins = (np.arange(8, 34) - 0.5) / 36
+    ax.hist(runs[:, 1], bins=bins, color=BLUE, alpha=0.85, label="chọn cột sau khi chia (đúng)")
+    ax.hist(runs[:, 0], bins=bins, color=ORANGE, alpha=0.75, label="chọn cột trước khi chia (rò rỉ)")
+    ax.axvline(0.5, color=INK, lw=1, ls="--")
+    ax.text(0.505, ax.get_ylim()[1] * 0.92, "đoán bừa", fontsize=10, color=INK)
+    ax.set_xlabel("accuracy trên 36 mẫu kiểm tra", fontsize=11)
+    ax.set_ylabel("số lần chạy (trên 200)", fontsize=11)
+    ax.tick_params(labelsize=10.5)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.2), fontsize=10.5, frameon=False, ncol=1)
+    save(fig, G, "prep-leak", runs=200, seeds="0..199", test_size=36,
+         leaky={"mean": round(float(runs[:, 0].mean()), 3), "min": round(float(runs[:, 0].min()), 3), "max": round(float(runs[:, 0].max()), 3),
+                "share_above_0_6": round(float((runs[:, 0] > 0.6).mean()), 3)},
+         clean={"mean": round(float(runs[:, 1].mean()), 3), "min": round(float(runs[:, 1].min()), 3), "max": round(float(runs[:, 1].max()), 3),
+                "share_above_0_6": round(float((runs[:, 1] > 0.6).mean()), 3)},
+         seed42={"leaky": res["acc_noise_leaky"], "clean": res["acc_noise_clean"]}, review_duplicates=_ml02_duplicates())
+
+
+@figure(G)
+def prep_scale_fig() -> None:
+    """Share of the squared KNN distance taken by each numeric column, before and after StandardScaler (train split)."""
+    from sklearn.model_selection import train_test_split
+    d = _ml02()
+    house = d["house"]
+    X = house.drop(columns=["price_billion"])
+    X_tr, _, _, _ = train_test_split(X, house["price_billion"], test_size=0.20, random_state=42)
+    num = ["area_m2", "bedrooms", "bathrooms", "distance_km", "house_age", "floor"]
+    names = ["diện tích", "phòng ngủ", "phòng tắm", "khoảng cách", "tuổi nhà", "tầng"]
+    A = X_tr[num].fillna(X_tr[num].median()).to_numpy(float)
+    mu, sd = A.mean(axis=0), A.std(axis=0)
+    i, j = np.triu_indices(len(A), k=1)
+    raw = ((A[i] - A[j]) ** 2).mean(axis=0)
+    Z = (A - mu) / sd
+    sc = ((Z[i] - Z[j]) ** 2).mean(axis=0)
+    raw, sc = raw / raw.sum(), sc / sc.sum()
+    fig, ax = new(3.6, 3.6)
+    y = np.arange(len(num))[::-1]
+    ax.barh(y + 0.2, raw, height=0.38, color=ORANGE, label="chưa chuẩn hóa")
+    ax.barh(y - 0.2, sc, height=0.38, color=BLUE, label="sau StandardScaler")
+    for yi, v in zip(y, raw):
+        ax.text(v + 0.01, yi + 0.2, f"{v * 100:.0f}%" if v >= 0.005 else "<1%", va="center", fontsize=11.5)
+    ax.set_yticks(y, names, fontsize=12.5)
+    ax.set_xlim(0, 1.08)
+    ax.set_xlabel("phần của bình phương khoảng cách", fontsize=12)
+    ax.xaxis.set_major_formatter(lambda v, _: f"{v * 100:.0f}%")
+    ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
+    ax.tick_params(axis="x", labelsize=11.5)
+    ax.legend(loc="lower right", fontsize=12, frameon=False)
+    save(fig, G, "prep-scale", train_rows=int(len(A)), pairs=int(len(i)),
+         share_raw={n: round(float(v), 4) for n, v in zip(num, raw)}, share_scaled={n: round(float(v), 4) for n, v in zip(num, sc)},
+         train_mean={n: round(float(v), 2) for n, v in zip(num, mu)}, train_std={n: round(float(v), 2) for n, v in zip(num, sd)})

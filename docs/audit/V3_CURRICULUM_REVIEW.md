@@ -10,7 +10,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 |---|---|---|---|---|
 | AI căn bản | 8 | 8 | 0 | 0 |
 | Python thực dụng | 4 | 0 | 0 | 4 |
-| Data Science | 8 | 1 | 0 | 7 |
+| Data Science | 8 | 2 | 0 | 6 |
 | ML cơ bản | 14 | 14 | 0 | 0 |
 | Đánh giá mô hình | 3 | 3 | 0 | 0 |
 | ML nâng cao | 5 | 5 | 0 | 0 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 44 | 52 | 135 |
+| Tổng | 231 | 45 | 52 | 134 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -57,7 +57,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
 | fnd-08 | EDA: nhìn phân phối, quan hệ và dữ liệu thiếu trước khi dựng mô hình | lecture, 684 âm tiết đọc chính (4 phút), hình 4, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1769 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | eda-bedrooms, eda-hist, eda-scatter, eda-district (scripts/figlib/ds.py, nhóm mới ds) | Hình phòng ngủ: hai dãy cột tăng cùng nhịp; hình tán xạ: ô vuông cam nằm trên đường | Đã sửa. Trước: classic 2.171 từ: bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời, sơ đồ SVG. Đã làm: mở bằng tương quan 0,60 của số phòng ngủ với giá, hình giá và diện tích trung vị theo số phòng ngủ tăng cùng nhịp, cố định diện tích còn 0,12; ghi chú bộ dữ liệu chưa có nguồn; lược đồ giá với trung bình 7,05, trung vị 6,79 và rào trên; rào Tukey tính tay từ Q1, Q3 thật; hình tán xạ cho thấy 7 căn vượt rào nằm trên đường xu hướng (giá mỗi m² 83 đến 110 triệu), nên không phải lỗi; công thức Pearson và bảng r; hình giá mỗi m² theo quận (diện tích trung vị các quận gần nhau); tự kiểm tra rào, trung bình và trung vị, khoảng cách mạnh lên khi cố định diện tích; Đào sâu tương quan riêng phần bằng phần dư, log không phải lúc nào cũng cân đối | datasets/housing_prices.csv chưa có ghi chú nguồn; tương quan riêng phần, tương quan với diện tích, giá mỗi m² và độ lệch của log giá không có trong stdout: scripts/figlib/ds.py tính và ghi vào figures.json |
-| ml-02 | Làm sạch, mã hóa, chuẩn hóa dữ liệu; chỉ fit trên tập train | classic, 1733 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ fit trên train rồi transform test; hình trước và sau chuẩn hóa |  | Chưa sửa |  |
+| ml-02 | Làm sạch, mã hóa, chuẩn hóa dữ liệu; chỉ fit trên tập train | lecture, 720 âm tiết đọc chính (4 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1733 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | prep-leak, prep-scale (scripts/figlib/ds.py) | Hình rò rỉ: hai chóp tách nhau, chóp xanh quanh 0,5; hình chuẩn hóa: thanh cam diện tích chiếm gần hết | Đã sửa. Trước: classic 2.244 từ: bảng thư viện, quy trình, prompt AI, kết quả kể lại bằng lời. Đã làm: mở bằng 72% accuracy trên 400 cột nhiễu khi chọn cột trước khi chia (44% khi chọn sau); hình lặp 200 seed (trung bình 0,73 so với 0,51); quy tắc hai loại bước: không học tham số làm trước khi chia, học tham số chỉ trên tập học; trùng lặp: 300 đánh giá chỉ 28 khác nhau, chia trước khi xóa trùng thì cả 60 dòng kiểm tra có bản sao trong tập học; chuẩn hóa tính tay với ba căn nhà và công thức z; hình phần bình phương khoảng cách (diện tích 88% vì chiếm 88% tổng phương sai); KNN 1,158 xuống 1,083, Ridge gần như không đổi; OrdinalEncoder và OneHotEncoder ra 13 cột; tự kiểm tra z-score tay, bước nào làm trước khi chia, vì sao cách đúng cũng có lần đạt 0,72; Đào sâu kẹp ngoại lai làm mất thông tin căn lớn, vì sao phần đóng góp bằng tỉ lệ phương sai | 200 lần lặp thí nghiệm nhiễu, phần khoảng cách theo cột và cấu trúc trùng lặp của product_reviews_vi.csv không có trong stdout: scripts/figlib/ds.py tính và ghi vào figures.json (lần chạy seed 42 khớp stdout); datasets/housing_prices.csv và product_reviews_vi.csv chưa có ghi chú nguồn |
 | ml-21 | Đặc trưng tốt làm mô hình đơn giản đủ dùng; không đưa nhãn vào đặc trưng | classic, 1665 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Hai lớp không tách được bằng đường thẳng, thêm đặc trưng x^2 thì tách được |  | Chưa sửa |  |
 | ds-04 | Mean, độ lệch chuẩn, tương quan và kiểm định đọc như thế nào | classic, 1986 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bốn tập dữ liệu cùng mean và tương quan nhưng hình khác nhau; hình tương quan dương, âm, bằng 0 |  | Chưa sửa |  |
 | fnd-04 | Vector, ma trận và phép nhân ma trận là cách AI tổ chức dữ liệu và tham số | classic, 1680 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Mũi tên vector, phép cộng; ma trận biến đổi một hình vuông; tô hàng và cột khi nhân |  | Chưa sửa |  |
