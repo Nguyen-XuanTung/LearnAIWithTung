@@ -23,6 +23,10 @@ Với 10.000 yêu cầu mỗi ngày, dùng toàn mô hình lớn hết 60 USD. C
 
 **Theo bậc thang.** Thử mô hình nhỏ trước, kiểm tra kết quả, không đạt thì chuyển lên mô hình lớn. Cần một cách kiểm tra đáng tin: JSON đúng schema, code chạy qua test, câu trả lời có trích dẫn thật. Câu nào phải lên mô hình lớn thì tốn cả hai lần gọi.
 
+![Hai đường chi phí mỗi ngày giảm dần theo phần trăm yêu cầu xong ở mô hình nhỏ; ở 70%, bộ phân loại hoàn hảo 21,5 USD, bậc thang 23 USD](/images/fig/app/routing-cost.png "Chi phí mỗi ngày cho 10.000 yêu cầu với giá giả định ở trên. Hai đường gặp nhau ở 100%, khi không câu nào phải lên mô hình lớn.")
+
+Ở 70%, bậc thang tốn 23 USD, hơn bộ phân loại hoàn hảo 1,5 USD. Khoản chênh là 3.000 lần gọi mô hình nhỏ bị bỏ đi: $3.000 \times 0{,}0005 = 1{,}5$ USD. Đổi lại, bậc thang không cần bộ phân loại và có bước kiểm tra kết quả.
+
 ## Định tuyến để chạy bền
 
 Routing không chỉ để tiết kiệm. Khi nhà cung cấp chính bị lỗi hoặc quá tải, chuyển sang một mô hình dự phòng giúp ứng dụng không chết hẳn. Nhưng mô hình dự phòng cũng phải được thử trên bộ đánh giá: cùng một prompt có thể cho kết quả khác nhau đáng kể trên hai mô hình.
@@ -39,10 +43,15 @@ Routing không chỉ để tiết kiệm. Khi nhà cung cấp chính bị lỗi 
 > [!solution] Lời giải
 > $4.000 \times 0{,}0005 + 6.000 \times 0{,}006 = 2 + 36 = 38$ USD, giảm khoảng 37% so với 60 USD.
 
-**2.** Theo cách bậc thang, 70% yêu cầu đạt ngay ở mô hình nhỏ, 30% phải lên mô hình lớn. Tính chi phí mỗi ngày cho 10.000 yêu cầu, và so với định tuyến bằng bộ phân loại hoàn hảo ở phần tính tay.
+**2.** Theo cách bậc thang, 80% yêu cầu đạt ngay ở mô hình nhỏ. Tính chi phí mỗi ngày cho 10.000 yêu cầu, và so với bộ phân loại hoàn hảo cũng chuyển 80% sang mô hình nhỏ.
 
 > [!solution] Lời giải
-> Mọi yêu cầu đều qua mô hình nhỏ: $10.000 \times 0{,}0005 = 5$ USD. 3.000 yêu cầu lên mô hình lớn: $3.000 \times 0{,}006 = 18$ USD. Tổng 23 USD, đắt hơn 21,5 USD một chút vì các câu khó tốn cả hai lần gọi, đổi lại không cần bộ phân loại và có bước kiểm tra kết quả.
+> Bậc thang: mọi yêu cầu qua mô hình nhỏ, $10.000 \times 0{,}0005 = 5$ USD, cộng 2.000 yêu cầu lên mô hình lớn, $2.000 \times 0{,}006 = 12$ USD. Tổng 17 USD. Bộ phân loại hoàn hảo: $8.000 \times 0{,}0005 + 12 = 4 + 12 = 16$ USD. Chênh 1 USD, đúng bằng 2.000 lần gọi nhỏ bị bỏ đi.
+
+**3.** Phần tính tay chưa tính chi phí của chính bộ định tuyến. Giả sử bộ phân loại là một lần gọi mô hình nhỏ với 400 token vào và 4 token ra cho mỗi yêu cầu. Chi phí mỗi ngày ở mức 70% thành bao nhiêu, và còn rẻ hơn bậc thang không?
+
+> [!solution] Lời giải
+> Mỗi lần phân loại: $400 \times 0{,}25 / 1.000.000 + 4 \times 1{,}25 / 1.000.000 = 0{,}0001 + 0{,}000005 = 0{,}000105$ USD. Với 10.000 yêu cầu: khoảng 1,05 USD. Tổng $21{,}5 + 1{,}05 \approx 22{,}55$ USD, vẫn rẻ hơn 23 USD của bậc thang một chút, nếu bộ phân loại không chọn sai.
 
 > [!sources]
 > - Ong và cộng sự, [RouteLLM: Learning to Route LLMs with Preference Data](https://arxiv.org/abs/2406.18665), 2024.

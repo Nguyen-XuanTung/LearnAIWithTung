@@ -269,3 +269,31 @@ def monthly_bill_fig() -> None:
     ax.legend(loc="upper right", frameon=False, fontsize=9)
     save(fig, G, "monthly-bill", days=days, per_day=per_day, price_in=p_in, price_out=p_out,
          cases={c[0].replace("\n", " "): {"in": round(float(a), 2), "out": round(float(b), 2)} for c, a, b in zip(cases, inp, out)})
+
+
+@figure(G)
+def routing_cost_fig() -> None:
+    """app-12's assumed prices: a request costs 0,006 USD on the large model and 0,0005 on the small one; 10.000
+    requests a day. Daily cost against the share s handled by the small model, for a perfect classifier
+    (s small + (1 - s) large) and for a cascade (everything tries the small model first, (1 - s) go up)."""
+    n, large, small = 10_000, 0.006, 0.0005
+    s = np.linspace(0, 1, 101)
+    router = n * (s * small + (1 - s) * large)
+    cascade = n * (small + (1 - s) * large)
+    pick = {70: (21.5, 23.0)}  # only the lesson's worked point; the self-checks (40% and 80%) stay unmarked
+    for pct, (r, c) in {**pick, 40: (38.0, 41.0), 80: (16.0, 17.0)}.items():
+        assert round(float(router[pct]), 3) == r and round(float(cascade[pct]), 3) == c
+    fig, ax = new(3.5, 2.6)
+    ax.plot(s * 100, cascade, color=ORANGE, lw=1.8, marker="s", ms=5, markevery=list(pick), label="bậc thang")
+    ax.plot(s * 100, router, color=BLUE, lw=1.8, marker="o", ms=5, markevery=list(pick), label="bộ phân loại hoàn hảo")
+    for pct, (r, c) in pick.items():
+        ax.text(pct - 2, r - 6, f"{r:g}".replace(".", ","), ha="right", fontsize=9, color=BLUE)
+        ax.text(pct + 2, c + 1.5, f"{c:g}".replace(".", ","), ha="left", fontsize=9, color=ORANGE)
+    ax.set_xlabel("% yêu cầu xong ở mô hình nhỏ")
+    ax.set_ylabel("USD mỗi ngày")
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 70)
+    ax.set_xticks([0, 20, 40, 60, 80, 100])
+    ax.legend(loc="upper right", frameon=False, fontsize=9)
+    save(fig, G, "routing-cost", requests=n, large=large, small=small,
+         points={str(k): {"router": v[0], "cascade": v[1]} for k, v in pick.items()})
