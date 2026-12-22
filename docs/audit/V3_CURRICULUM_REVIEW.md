@@ -24,11 +24,11 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | LLM | 15 | 15 | 0 | 0 |
 | Ứng dụng LLM | 15 | 15 | 0 | 0 |
 | AI Agent | 11 | 11 | 0 | 0 |
-| Agent Harness | 21 | 1 | 0 | 20 |
+| Agent Harness | 21 | 2 | 0 | 19 |
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 148 | 52 | 31 |
+| Tổng | 231 | 149 | 52 | 30 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -313,7 +313,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| hns-01 | Model, agent, framework, runtime, harness khác nhau theo chức năng | lecture, 1192 âm tiết đọc chính (6 phút), hình 0, mô phỏng 0, sơ đồ 2, tự kiểm tra 3 | Sơ đồ lớp lồng nhau với ví dụ mỗi lớp |  | Chưa sửa |  |
+| hns-01 | Model, agent, framework, runtime, harness khác nhau theo chức năng | lecture, 761 âm tiết đọc chính (4 phút), hình 0, mô phỏng 0, sơ đồ 2, tự kiểm tra 3 (trước: lecture, 1192 âm tiết, hình 0, mô phỏng 0, sơ đồ 2, tự kiểm tra 3) | sơ đồ bốn lớp lồng nhau; sơ đồ trình tự một nhiệm vụ qua từng lớp | Sơ đồ: mô hình nằm trong harness, cả hai chạy trong môi trường | Đã sửa. Trước: bài 1.192 âm tiết đọc chính (6 phút): sáu khái niệm viết thành sáu đoạn dài, phần các nghĩa của chữ harness nằm trong mạch chính; có sơ đồ stack và sơ đồ trình tự nhưng không có số nào từ lần chạy mẫu. Đã làm: rút mạch chính còn khoảng 750 âm tiết: bốn lớp thành danh sách ngắn, framework, runtime và các nghĩa của chữ harness gấp vào hai phần đào sâu; thêm phép đếm từ lần chạy đầy đủ của mô phỏng hns-02 (10 lượt mô hình gồm 8 yêu cầu gọi công cụ và 2 lần báo xong; 7 kết quả và 1 lỗi; harness thử lại 1, chặn 1, kiểm tra 2), các số này nay được ghim trong agent-sims.test.ts | Số đếm là của mô phỏng với mô hình giả lập theo kịch bản |
 | hns-02 | Cùng mô hình, khác harness cho kết quả khác | lecture, 1201 âm tiết đọc chính (6 phút), hình 0, mô phỏng 1, sơ đồ 1, tự kiểm tra 3 | Mô phỏng hai harness; trạng thái cuối của môi trường |  | Chưa sửa |  |
 | hns-03 | Vòng đời một lần chạy qua các giai đoạn | lecture, 740 âm tiết đọc chính (4 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 | Sơ đồ giai đoạn có vòng lặp |  | Chưa sửa |  |
 | hns-04 | Registry giữ danh sách công cụ, dispatcher chạy, kết quả quay lại | lecture, 817 âm tiết đọc chính (4 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 3 | Sơ đồ tuần tự qua registry và dispatcher |  | Chưa sửa |  |

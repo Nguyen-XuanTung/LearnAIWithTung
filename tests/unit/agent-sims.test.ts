@@ -41,6 +41,18 @@ describe('harness runs: same model script, different harness', () => {
     expect(run.events.find((e) => e.kind === 'verify' && e.ok === false)?.step).toBe(8);
   });
 
+  it('in the full run the model only asks; the harness runs, retries, blocks and checks (counts quoted in hns-01)', () => {
+    const run = runHarness(FULL_HARNESS);
+    const count = (actor: string, kind: string) => run.events.filter((e) => e.actor === actor && e.kind === kind).length;
+    expect(count('model', 'tool_call')).toBe(8);
+    expect(count('model', 'final')).toBe(2);
+    expect(count('tool', 'tool_result')).toBe(7);
+    expect(count('tool', 'error')).toBe(1);
+    expect(count('harness', 'retry')).toBe(1);
+    expect(count('harness', 'blocked')).toBe(1);
+    expect(count('verifier', 'verify')).toBe(2);
+  });
+
   it('raw harness writes a wrong report in the wrong place and believes it is done', () => {
     const run = runHarness(RAW_HARNESS);
     expect(run.success).toBe(false);
