@@ -196,3 +196,44 @@ def harness_checks_fig() -> None:
                        Line2D([], [], ls="", marker="s", ms=7, color=ORANGE, label="hỏng")],
               loc="lower center", bbox_to_anchor=(0.5, -0.02), ncol=2, frameon=False, fontsize=9)
     save(fig, G, "harness-checks", runs={k: [ok for _, ok in runs[k]] for k, _ in cols}, passed=passed)
+
+
+def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """95% Wilson interval for k successes in n tries."""
+    from math import sqrt
+    p, d = k / n, 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / d
+    half = z * sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return centre - half, centre + half
+
+
+@figure(G)
+def eval_interval_fig() -> None:
+    """agt-10's assumed comparison: agent A succeeds on 80% of the tasks, agent B on 70%, measured on 30 tasks and
+    on 300. The 95% Wilson intervals overlap widely at 30 and separate at 300."""
+    from math import sqrt
+    rows = [("30 nhiệm vụ", 24, 21, 30), ("300 nhiệm vụ", 240, 210, 300)]
+    iv = {(n, k): wilson(k, n) for _, ka, kb, n in rows for k in (ka, kb)}
+    assert [round(v, 3) for v in iv[(30, 24)] + iv[(30, 21)]] == [0.627, 0.905, 0.521, 0.833]
+    assert iv[(300, 210)][1] < iv[(300, 240)][0]  # no overlap at 300
+    assert round(1.96 * sqrt(0.8 * 0.2 / 30), 3) == 0.143 and round(1.96 * sqrt(0.8 * 0.2 / 300), 3) == 0.045
+    fig, ax = new(3.5, 2.5)
+    ys, ticks = [], []
+    for g, (label, ka, kb, n) in enumerate(rows):
+        base = -g * 1.6
+        for k, dy, color, marker, name in ((ka, 0.25, BLUE, "o", "agent A: 80%"), (kb, -0.25, ORANGE, "s", "agent B: 70%")):
+            lo, hi = iv[(n, k)]
+            ax.plot([lo * 100, hi * 100], [base + dy] * 2, color=color, lw=2.2, solid_capstyle="butt")
+            ax.plot(k / n * 100, base + dy, marker, ms=7, color=color, label=name if g == 0 else None)
+            ax.text(hi * 100 + 0.8, base + dy, f"{lo * 100:.1f} đến {hi * 100:.1f}%".replace(".", ","), va="center", fontsize=8.5, color=INK)
+        ticks.append(base)
+        ys.append(label)
+    ax.set_yticks(ticks, ys, fontsize=9.5)
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_xlim(45, 108)
+    ax.set_xticks([50, 60, 70, 80, 90, 100], ["50%", "60%", "70%", "80%", "90%", "100%"])
+    ax.set_ylim(-2.2, 0.6)
+    ax.set_xlabel("tỉ lệ thành công, khoảng tin cậy 95%")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.22), ncol=2, frameon=False, fontsize=9, handlelength=1)
+    save(fig, G, "eval-interval", wilson={f"{k}/{n}": [round(lo, 4), round(hi, 4)] for (n, k), (lo, hi) in iv.items()})
