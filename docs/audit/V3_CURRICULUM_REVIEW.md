@@ -9,7 +9,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Môn | Số bài | Đã sửa | Giữ nguyên | Chưa sửa |
 |---|---|---|---|---|
 | AI căn bản | 8 | 8 | 0 | 0 |
-| Python thực dụng | 4 | 0 | 0 | 4 |
+| Python thực dụng | 4 | 1 | 0 | 3 |
 | Data Science | 8 | 8 | 0 | 0 |
 | ML cơ bản | 14 | 14 | 0 | 0 |
 | Đánh giá mô hình | 3 | 3 | 0 | 0 |
@@ -28,7 +28,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 51 | 52 | 128 |
+| Tổng | 231 | 52 | 52 | 127 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -47,7 +47,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| fnd-01 | Đọc và viết được Python dùng trong code AI: hàm, list, dict, comprehension | classic, 1596 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ một dòng comprehension tách thành vòng lặp; bảng list và dict cạnh nhau với cùng dữ liệu |  | Chưa sửa |  |
+| fnd-01 | Đọc và viết được Python dùng trong code AI: hàm, list, dict, comprehension | lecture, 521 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 3 (trước: classic, 1596 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | py-copy (scripts/figlib/py.py) | Hình sao chép: bên trái hai mũi tên cam vào một hộp, bên phải hai hộp riêng | Đã sửa. Trước: classic khoảng 2.100 từ: hiểu nhanh, cơ chế, giải thích code theo khối, bài tập AI coding. Đã làm: mở bằng cấu hình sao chép bằng .copy() rồi thêm cột làm đổi cấu hình gốc; hình tham chiếu .copy() và deepcopy, có assert Python thật sự dùng chung danh sách; tên là nhãn dán lên đối tượng; bẫy tham số mặc định history=[] (hai lần gọi cùng trả [0.56, 0.49], kiểm tra trong scripts/figlib/py.py); comprehension có walrus lọc và biến đổi, tính tay trung bình và dãy căn giữa; class fit/predict với mean_ theo quy ước scikit-learn; tự kiểm tra gán, .copy() với dict lồng, ô trống của csv là chuỗi rỗng (588/600); Đào sâu is và ==, view của NumPy | hình là sơ đồ, không phải số liệu; scripts/figlib/py.py chạy đúng các phép sao chép được vẽ và assert kết quả, cùng clone_experiment_config của ví dụ khớp stdout |
 | fnd-02 | NumPy tính cả mảng một lần thay cho vòng lặp; shape quyết định phép tính | classic, 1503 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Hình broadcasting: mảng 3x1 cộng 1x4 thành 3x4; biểu đồ thời gian vòng lặp và vector hóa đo thật |  | Chưa sửa |  |
 | fnd-03 | pandas đọc bảng thành DataFrame; chọn, lọc, nhóm, nối bảng | classic, 1610 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Hình một bảng nhỏ trước và sau groupby; so sánh kích thước file CSV, JSON, Parquet đo thật |  | Chưa sửa |  |
 | py-04 | Đọc traceback từ dưới lên, cô lập môi trường bằng venv | classic, 1578 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ đọc traceback có tô dòng gây lỗi; sơ đồ ba dự án với ba venv |  | Chưa sửa |  |
