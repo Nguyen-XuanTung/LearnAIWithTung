@@ -1003,3 +1003,71 @@ def cv03_denoise_fig() -> None:
             ax.set_title(f"{label}\nPSNR {_comma(psnr(img), 2)} dB", fontsize=8, fontweight="normal", color=INK)
     fig.tight_layout(h_pad=0.5, w_pad=0.6)
     save(fig, G, "cv-denoise", psnr={k: {n: round(psnr(v), 2) for n, v in r["results"][k].items()} for k in cols})
+
+
+# ---------------------------------------------------------------- cv-04
+
+
+def _gray_ax(ax, img: np.ndarray, vmax: float = 255.0) -> None:
+    ax.imshow(img, cmap="gray", vmin=0, vmax=vmax, interpolation="nearest")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+
+
+@figure(G)
+def cv04_canny_steps_fig() -> None:
+    """The noisy scene, the gradient magnitude, what NMS keeps above the low threshold and the final Canny edges."""
+    from . import INK
+
+    r = run_checked("cv-04", "demo_canny_comparison")
+    nms_low = r["nms"] >= 40.0
+    edges = r["edges"] > 0
+    n_mag = int(np.sum(r["mag"] >= 40.0))
+    fig, axes = new(3.6, 4.5, nrows=2, ncols=2)
+    _gray_ax(axes[0, 0], r["noisy"])
+    axes[0, 0].set_title("1. ảnh có nhiễu", fontsize=8.5, fontweight="normal", color=INK)
+    _gray_ax(axes[0, 1], r["mag"], vmax=float(np.percentile(r["mag"], 99.5)))
+    axes[0, 1].set_title(f"2. độ lớn gradient\n{n_mag} px có |G| ≥ 40", fontsize=8.5, fontweight="normal", color=INK)
+    _gray_ax(axes[1, 0], 255 - 255 * nms_low.astype(np.uint8))
+    axes[1, 0].set_title(f"3. sau NMS\n{int(nms_low.sum())} px còn |G| ≥ 40", fontsize=8.5, fontweight="normal", color=INK)
+    _gray_ax(axes[1, 1], 255 - 255 * edges.astype(np.uint8))
+    axes[1, 1].set_title(f"4. ngưỡng kép 40/150\n{int(edges.sum())} px biên", fontsize=8.5, fontweight="normal", color=INK)
+    for ax in (axes[1, 0], axes[1, 1]):
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color("#d6d2ca")
+    fig.tight_layout(h_pad=1.4, w_pad=0.8)
+    save(fig, G, "cv-canny-steps", mag_ge_40=n_mag, nms_ge_40=int(nms_low.sum()), edges=int(edges.sum()))
+
+
+@figure(G)
+def cv04_thresholds_fig() -> None:
+    """One threshold at 150, one at 40 and the double threshold, each in its own square image for a three-column block."""
+    from . import BLUE, ORANGE
+
+    import cv2
+
+    r = run_checked("cv-04", "demo_canny_comparison")
+    ns = example("computer-vision", "cv-04")
+    true_edges = ns["canny_numpy"](r["clean"], 40.0, 150.0, 1.0)[2] > 0
+    kernel = np.ones((3, 3), np.uint8)
+    near_true = cv2.dilate(true_edges.astype(np.uint8), kernel) > 0
+    files = {"chỉ 150": "cv-canny-thr-150", "chỉ 40": "cv-canny-thr-40", "kép 40/150": "cv-canny-thr-double"}
+    for key, m in r["variants"].items():
+        near_m = cv2.dilate(m.astype(np.uint8), kernel) > 0
+        extra = m & ~near_true
+        missed = true_edges & ~near_m
+        rgb = np.full(m.shape + (3,), 255, dtype=np.uint8)
+        rgb[m] = (28, 27, 25)
+        rgb[extra] = tuple(int(ORANGE[i : i + 2], 16) for i in (1, 3, 5))
+        rgb[missed] = tuple(int(BLUE[i : i + 2], 16) for i in (1, 3, 5))
+        fig, ax = new(2.2, 2.2)
+        _thumb(ax, rgb)
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color("#d6d2ca")
+        fig.tight_layout(pad=0.2)
+        save(fig, G, files[key], px=int(m.sum()), extra=int(extra.sum()), missed=int(missed.sum()),
+             true_edges=int(true_edges.sum()))

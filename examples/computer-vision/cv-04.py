@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 from collections import deque
 
 import cv2
@@ -24,9 +20,9 @@ def set_seed(seed: int = SEED) -> np.random.Generator:
 
 
 # === SNIPPET: hand_5x5_sobel_laplacian | Ví dụ tính tay 5x5 với Sobel, Laplacian và lỗi uint8 ===
-def demo_hand_worked_5x5() -> None:
+def demo_hand_worked_5x5() -> np.ndarray:
     """Đối chiếu phép tính tay Sobel, Laplacian và sự cố tràn số uint8 trên mảng 5x5."""
-    print("=== 1. Ví dụ tính tay 5x5: Sobel, Laplacian và bẫy uint8 ===")
+    print("=== 1. Sobel và Laplace trên ảnh 5x5 ===")
     patch_5x5 = np.array(
         [
             [20, 20, 120, 120, 20],
@@ -52,11 +48,9 @@ def demo_hand_worked_5x5() -> None:
         l1_mag = abs(gx) + abs(gy)
         angle_deg = float(np.degrees(np.arctan2(gy, gx)))
         lap4 = float(np.sum(win * k_lap4))
-        print(
-            f"Pixel ({r},{c}) [I={patch_5x5[r, c]:3d}]: "
-            f"Gx={gx:6.1f}, Gy={gy:6.1f}, |G|={mag:7.3f}, L1={l1_mag:5.1f}, "
-            f"theta={angle_deg:7.2f} deg, Lap4={lap4:6.1f}"
-        )
+        print(f"Ô ({r}, {c}), I = {patch_5x5[r, c]}: Gx {gx:.0f}, Gy {gy:.0f}")
+        print(f"  |G| {mag:.2f}, |Gx|+|Gy| {l1_mag:.0f}")
+        print(f"  góc {angle_deg:.2f} độ, Laplace {lap4:.0f}")
 
     # Đối chiếu trực tiếp với cv2.Sobel dùng ddepth=CV_64F vs sai lầm dùng ddepth=CV_8U
     gx_cv_f64 = cv2.Sobel(patch_5x5, cv2.CV_64F, 1, 0, ksize=3)
@@ -65,24 +59,17 @@ def demo_hand_worked_5x5() -> None:
     # cv2.Laplacian ksize=1 dùng trực tiếp K_Lap4 [[0,1,0],[1,-4,1],[0,1,0]]; ksize=3 dùng bộ lọc Sobel bậc 2 cỡ 3x3
     lap_cv_f64 = cv2.Laplacian(patch_5x5, cv2.CV_64F, ksize=1)
 
-    print(
-        "cv2.Sobel CV_64F tại (2,1) và (2,3):",
-        f"Gx(2,1)={gx_cv_f64[2, 1]:.1f}, Gx(2,3)={gx_cv_f64[2, 3]:.1f}, Gy(2,3)={gy_cv_f64[2, 3]:.1f}",
-    )
-    print(
-        "cv2.Sobel CV_8U  tại (2,1) và (2,3):",
-        f"Gx(2,1)={gx_cv_u8[2, 1]} (bão hòa 255), Gx(2,3)={gx_cv_u8[2, 3]} (mất biên âm về 0!)",
-    )
-    print(
-        "cv2.Laplacian CV_64F (ksize=1) tại (2,1) và (2,2):",
-        f"Lap(2,1)={lap_cv_f64[2, 1]:.1f}, Lap(2,2)={lap_cv_f64[2, 2]:.1f} (đổi dấu qua biên)",
-    )
+    print("cv2.Sobel:")
+    print(f"  CV_64F: Gx(2, 1) = {gx_cv_f64[2, 1]:.0f}, Gx(2, 3) = {gx_cv_f64[2, 3]:.0f}")
+    print(f"  CV_8U: Gx(2, 1) = {gx_cv_u8[2, 1]}, Gx(2, 3) = {gx_cv_u8[2, 3]}")
+    print(f"cv2.Laplacian: (2, 1) = {lap_cv_f64[2, 1]:.0f}, (2, 2) = {lap_cv_f64[2, 2]:.0f}")
+    return patch_5x5
 
 
 # === SNIPPET: color_ordering_and_tensors | Kênh màu BGR vs RGB và PyTorch F.conv2d ===
 def demo_color_and_pytorch_tensors() -> None:
     """Minh họa ảnh hưởng thứ tự kênh RGB/BGR và quy ước (H,W,C) uint8 vs (N,C,H,W) float32."""
-    print("\n=== 2. Kênh màu RGB vs BGR và Tensor (H,W,C) -> (N,C,H,W) ===")
+    print("\n=== 2. Thứ tự kênh và tensor PyTorch ===")
     # Tạo ảnh màu chuẩn RGB kích thước (H=64, W=64, C=3) uint8
     img_rgb = np.zeros((64, 64, 3), dtype=np.uint8)
     img_rgb[:, :] = [20, 40, 180]  # Nền xanh dương đậm (R=20, G=40, B=180)
@@ -94,18 +81,10 @@ def demo_color_and_pytorch_tensors() -> None:
     gray_from_bgr = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
     gray_swapped = cv2.cvtColor(img_rgb, cv2.COLOR_BGR2GRAY)  # Lỗi nhầm RGB thành BGR
 
-    print(
-        f"Ảnh gốc (H, W, C)={img_rgb.shape}, dtype={img_rgb.dtype} | "
-        f"Lệch khi đổi đúng RGB/BGR: {int(np.max(np.abs(gray_from_rgb.astype(int) - gray_from_bgr.astype(int))))}"
-    )
-    print(
-        f"Độ sáng vùng đỏ [R=220,G=30,B=30]: đúng={gray_from_rgb[32, 32]}, "
-        f"nhầm BGR2GRAY trên ảnh RGB={gray_swapped[32, 32]}"
-    )
-    print(
-        f"Độ sáng vùng xanh [R=20,G=40,B=180]: đúng={gray_from_rgb[8, 8]}, "
-        f"nhầm BGR2GRAY trên ảnh RGB={gray_swapped[8, 8]}"
-    )
+    same = int(np.max(np.abs(gray_from_rgb.astype(int) - gray_from_bgr.astype(int)))) == 0
+    print(f"RGB2GRAY(RGB) = BGR2GRAY(BGR): {same}")
+    print(f"Ô đỏ: xám đúng {gray_from_rgb[32, 32]}, nhầm kênh {gray_swapped[32, 32]}")
+    print(f"Nền lam: xám đúng {gray_from_rgb[8, 8]}, nhầm kênh {gray_swapped[8, 8]}")
 
     # Chuyển từ NumPy (H, W) uint8 sang PyTorch (N=1, C=1, H, W) float32 chuẩn hóa [0, 1]
     gray_f32 = gray_from_rgb.astype(np.float32) / 255.0
@@ -121,8 +100,8 @@ def demo_color_and_pytorch_tensors() -> None:
     gx_torch = F.conv2d(padded, sobel_x_kernel).squeeze().numpy()
     gx_cv = cv2.Sobel(gray_f32, cv2.CV_32F, 1, 0, ksize=3, borderType=cv2.BORDER_REFLECT_101)
 
-    max_diff = float(np.max(np.abs(gx_torch - gx_cv)))
-    print(f"Tensor PyTorch {tuple(tensor_nchw.shape)} {tensor_nchw.dtype} | Sai khác tối đa với cv2.Sobel: {max_diff:.2e}")
+    print(f"Tensor {tuple(tensor_nchw.shape)} {tensor_nchw.dtype}")
+    print(f"F.conv2d khớp cv2.Sobel: {bool(np.allclose(gx_torch, gx_cv, atol=1e-6))}")
 
 
 # === SNIPPET: canny_pipeline_from_scratch | Cài đặt Canny 4 bước bằng NumPy và đối chiếu OpenCV ===
@@ -211,38 +190,63 @@ def canny_numpy(gray_u8: np.ndarray, low_thresh: float, high_thresh: float, sigm
     return mag, nms, edges
 
 
-def demo_canny_comparison() -> None:
-    """So sánh ảnh hưởng của nhiễu lên Sobel, Laplacian và Canny trên ảnh tổng hợp 96x96."""
-    print("\n=== 3. So sánh Sobel, Laplacian và Canny trên ảnh hình học có nhiễu ===")
+def demo_canny_comparison() -> dict[str, np.ndarray]:
+    """Canny từng bước trên ảnh 96x96 có nhiễu, so ngưỡng đơn với ngưỡng kép và đối chiếu cv2.Canny."""
+    print("\n=== 3. Canny từng bước trên ảnh 96x96 có nhiễu ===")
     rng = set_seed(SEED)
 
+    # Hình chữ nhật sáng dần sang tối (200 -> 55) trên nền 30: cạnh bên trái mạnh, bên phải yếu
     clean = np.full((96, 96), 30, dtype=np.uint8)
-    cv2.rectangle(clean, (12, 14), (44, 52), 200, thickness=-1)
+    clean[14:53, 12:45] = np.linspace(200.0, 55.0, 33).astype(np.uint8)[None, :]
     cv2.circle(clean, (68, 34), 16, 220, thickness=-1)
     cv2.line(clean, (14, 78), (82, 62), 230, thickness=3)
 
     noise = rng.normal(loc=0.0, scale=8.0, size=clean.shape)
     noisy = np.clip(clean.astype(np.float64) + noise, 0, 255).astype(np.uint8)
+    low, high = 40.0, 150.0
 
-    # Canny tự cài đặt bằng NumPy vs cv2.Canny (trên ảnh đã làm mượt Gaussian 5x5)
-    mag_smooth, nms_map, edges_numpy = canny_numpy(noisy, low_thresh=80.0, high_thresh=180.0, sigma=1.0)
+    mag_smooth, nms_map, edges_numpy = canny_numpy(noisy, low_thresh=low, high_thresh=high, sigma=1.0)
+    _, _, edges_clean = canny_numpy(clean, low_thresh=low, high_thresh=high, sigma=1.0)
     blurred_cv = cv2.GaussianBlur(noisy, (5, 5), sigmaX=1.0)
-    edges_cv = cv2.Canny(blurred_cv, threshold1=50, threshold2=120)
+    # Cùng hai ngưỡng và cùng độ lớn gradient L2 thì mới so được với bản NumPy
+    edges_cv = cv2.Canny(blurred_cv, threshold1=low, threshold2=high, L2gradient=True)
 
-    # Đếm số pixel biên khi chưa làm mượt với Laplacian vs có Gaussian trước (ksize=3 dùng mặt nạ Sobel bậc 2)
+    # Laplace nhạy nhiễu: đếm pixel |Laplace| > 60 trước và sau khi làm mượt (ksize=3 dùng mặt nạ bậc 2 cỡ 3x3)
     lap_raw = np.abs(cv2.Laplacian(noisy, cv2.CV_64F, ksize=3))
     lap_smooth = np.abs(cv2.Laplacian(blurred_cv, cv2.CV_64F, ksize=3))
+    print(f"|Laplace| > 60 trên ảnh nhiễu: {int(np.sum(lap_raw > 60))} px")
+    print(f"  làm mượt Gaussian trước: {int(np.sum(lap_smooth > 60))} px")
+    print(f"|G| >= {low:.0f}: {int(np.sum(mag_smooth >= low))} px, sau NMS {int(np.sum(nms_map >= low))} px")
 
-    raw_edge_count = int(np.sum(lap_raw > 60.0))
-    smooth_lap_count = int(np.sum(lap_smooth > 60.0))
-    nms_active_before = int(np.sum(mag_smooth >= 80.0))
-    nms_active_after = int(np.sum(nms_map >= 80.0))
+    # So ngưỡng đơn với ngưỡng kép; "thừa" là pixel cách mọi cạnh thật hơn 1 px, "sót" là cạnh thật không được phủ
+    true_edges = edges_clean > 0
+    near_true = cv2.dilate(true_edges.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    print(f"Cạnh của ảnh sạch: {int(true_edges.sum())} px")
+    print("  cách        px   thừa  sót")
+    variants = {"chỉ 150": nms_map >= high, "chỉ 40": nms_map >= low, "kép 40/150": edges_numpy > 0}
+    for name, m in variants.items():
+        near_m = cv2.dilate(m.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        extra = int(np.sum(m & ~near_true))
+        missed = int(np.sum(true_edges & ~near_m))
+        print(f"  {name:<12}{int(m.sum()):<5}{extra:<6}{missed}")
 
-    print(f"Laplacian (>60) chưa làm mượt: {raw_edge_count} pixel | sau Gaussian: {smooth_lap_count} pixel")
-    print(f"Tác dụng NMS (>=80): trước NMS={nms_active_before} pixel -> sau NMS={nms_active_after} pixel")
-    print(f"Số pixel biên Canny NumPy: {int(np.sum(edges_numpy > 0))} | cv2.Canny: {int(np.sum(edges_cv > 0))}")
+    n_np, n_cv = int(np.sum(edges_numpy > 0)), int(np.sum(edges_cv > 0))
+    shared = int(np.sum((edges_numpy > 0) & (edges_cv > 0)))
+    print(f"Canny NumPy {n_np} px, cv2.Canny {n_cv} px")
+    print(f"  chung {shared} px")
+    a_mask, b_mask = edges_numpy > 0, edges_cv > 0
+    near_a = cv2.dilate(a_mask.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    near_b = cv2.dilate(b_mask.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    off_by_one = bool(np.all(near_b[a_mask & ~b_mask]) and np.all(near_a[b_mask & ~a_mask]))
+    print(f"Pixel lệch đều sát biên bản kia: {off_by_one}")
+    # cv2.Canny không tự làm mượt: gọi thẳng trên ảnh nhiễu thì nhiễu thành biên
+    edges_cv_raw = cv2.Canny(noisy, threshold1=low, threshold2=high, L2gradient=True)
+    print(f"cv2.Canny trên ảnh chưa làm mượt: {int(np.sum(edges_cv_raw > 0))} px")
+    return {"clean": clean, "noisy": noisy, "mag": mag_smooth, "nms": nms_map, "edges": edges_numpy,
+            "edges_cv": edges_cv, "variants": variants}
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     set_seed(SEED)
     demo_hand_worked_5x5()
