@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import cv2
 import numpy as np
 
@@ -61,8 +57,8 @@ def make_synthetic_uneven_lighting_bgr(rng: np.random.Generator, size: int = 128
 
 
 # === SNIPPET: otsu_thresholding | Tự cài đặt phân ngưỡng Otsu và đối chiếu OpenCV ===
-def otsu_threshold_numpy(gray: np.ndarray) -> tuple[int, np.ndarray, float]:
-    """Tìm ngưỡng Otsu t* tối đa hóa phương sai liên lớp và trả về (t*, mask uint8, sigma_B^2)."""
+def between_class_variance(gray: np.ndarray) -> np.ndarray:
+    """Phương sai giữa hai nhóm sigma_B^2(t) cho mọi ngưỡng t từ 0 tới 255; nhóm tối là các mức <= t."""
     if gray.ndim != 2 or gray.size == 0 or gray.dtype != np.uint8:
         raise ValueError("Ảnh đầu vào phải là mảng 2D kiểu uint8 khác rỗng.")
 
@@ -84,17 +80,28 @@ def otsu_threshold_numpy(gray: np.ndarray) -> tuple[int, np.ndarray, float]:
     mu0[valid] = cum_mean[valid] / w0[valid]
     mu1[valid] = (mu_total - cum_mean[valid]) / w1[valid]
     sigma_b2[valid] = w0[valid] * w1[valid] * (mu0[valid] - mu1[valid]) ** 2
+    return sigma_b2
 
+
+def otsu_threshold_numpy(gray: np.ndarray) -> tuple[int, np.ndarray, float]:
+    """Ngưỡng Otsu t* làm sigma_B^2 lớn nhất (t nhỏ nhất nếu hòa), trả về (t*, mask uint8, sigma_B^2)."""
+    sigma_b2 = between_class_variance(gray)
     best_t = int(np.argmax(sigma_b2))
     best_var = float(sigma_b2[best_t])
     binary_mask = np.where(gray > best_t, np.uint8(255), np.uint8(0))
     return best_t, binary_mask, best_var
 
 
-def verify_otsu_demo(bgr_img: np.ndarray, gt_mask: np.ndarray) -> dict[str, np.ndarray]:
-    """Kiểm chứng Otsu trên ma trận 4x4 tính tay và so sánh Global/Otsu/Adaptive trên ảnh 128x128."""
-    print("=== 1. Phân ngưỡng Otsu và so sánh các phương pháp phân ngưỡng ===")
+def count_regions(mask: np.ndarray) -> tuple[int, int]:
+    """Số vùng trắng (8 lân cận) và số vùng đen (4 lân cận, kể cả nền ngoài) của một mặt nạ."""
+    white = cv2.connectedComponents((mask > 0).astype(np.uint8), connectivity=8)[0] - 1
+    black = cv2.connectedComponents((mask == 0).astype(np.uint8), connectivity=4)[0] - 1
+    return int(white), int(black)
 
+
+def verify_otsu_demo(bgr_img: np.ndarray, gt_mask: np.ndarray) -> dict[str, np.ndarray]:
+    """Otsu tính tay trên ảnh 4x4, rồi so ngưỡng cố định, Otsu và ngưỡng thích nghi trên ảnh 128x128."""
+    print("=== 1. Otsu trên ảnh 4x4 ===")
     hand_4x4 = np.array(
         [
             [10, 10, 20, 20],
@@ -104,16 +111,25 @@ def verify_otsu_demo(bgr_img: np.ndarray, gt_mask: np.ndarray) -> dict[str, np.n
         ],
         dtype=np.uint8,
     )
+    sigma = between_class_variance(hand_4x4)
+    print("sigma_B^2 theo ngưỡng t:")
+    for t in (10, 20, 79, 80):
+        print(f"  t = {t}: {sigma[t]:.1f}")
     t_np, mask_np, var_np = otsu_threshold_numpy(hand_4x4)
+    ties = np.flatnonzero(np.isclose(sigma, sigma.max()))
+    print(f"Cực đại {var_np:.1f} khi t từ {ties[0]} tới {ties[-1]}")
+    print(f"  Otsu chọn t = {t_np}")
     t_cv, mask_cv = cv2.threshold(hand_4x4, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    print(f"Ví dụ 4x4 -> Otsu NumPy: t*={t_np}, sigma_B^2={var_np:.1f} | OpenCV: t*={int(t_cv)}, khớp={np.array_equal(mask_np, mask_cv)}")
+    print(f"cv2 THRESH_OTSU: t = {int(t_cv)}, khớp: {np.array_equal(mask_np, mask_cv)}")
 
+    print("\n=== 2. Ba cách phân ngưỡng ảnh 128x128 ===")
     # Chuyển (H, W, 3) BGR sang ảnh xám (H, W) uint8 bằng cv2.cvtColor
     gray = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2GRAY)
 
     _, mask_global = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY)
     t_otsu, mask_otsu, _ = otsu_threshold_numpy(gray)
     t_otsu_cv, mask_otsu_cv = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    # Ngưỡng tại mỗi pixel = trung bình Gaussian trong cửa sổ 45x45 trừ C; C = -16 nghĩa là phải sáng hơn 16 mức
     mask_adapt = cv2.adaptiveThreshold(
         gray,
         255,
@@ -123,16 +139,16 @@ def verify_otsu_demo(bgr_img: np.ndarray, gt_mask: np.ndarray) -> dict[str, np.n
         C=-16,
     )
 
-    for name, m in [
-        ("Global (T=127)", mask_global),
-        (f"Otsu (t*={t_otsu}, cv={int(t_otsu_cv)})", mask_otsu),
-        ("Adaptive Gaussian (45, C=-16)", mask_adapt),
-    ]:
-        iou, dice = compute_iou_and_dice(m, gt_mask)
-        print(f"{name:<32} -> IoU={iou:.4f} | Dice={dice:.4f}")
-
-    assert np.array_equal(mask_otsu, mask_otsu_cv), "Otsu NumPy phải khớp hoàn toàn với OpenCV"
-    return {"gray": gray, "mask_otsu": mask_otsu, "mask_adapt": mask_adapt}
+    fg = gt_mask > 0
+    print("  cách          IoU    nền sai  vật mất")
+    for name, m in [("cố định 127", mask_global), (f"Otsu t = {t_otsu}", mask_otsu), ("thích nghi", mask_adapt)]:
+        iou, _ = compute_iou_and_dice(m, gt_mask)
+        bg_wrong = float(np.mean(m[~fg] > 0))
+        fg_lost = float(np.mean(m[fg] == 0))
+        print(f"  {name:<14}{iou:.3f}  {bg_wrong:<9.0%}{fg_lost:.0%}")
+    print(f"Otsu NumPy khớp cv2 (t = {int(t_otsu_cv)}): {np.array_equal(mask_otsu, mask_otsu_cv)}")
+    return {"gray": gray, "gt": gt_mask, "mask_global": mask_global, "mask_otsu": mask_otsu,
+            "mask_adapt": mask_adapt, "t_otsu": np.array(t_otsu)}
 
 
 # === SNIPPET: binary_morphology | Phép co, giãn, Opening và Closing trên ma trận 5x5 ===
@@ -172,7 +188,7 @@ def closing_numpy(mask: np.ndarray, kernel_size: int = 3) -> np.ndarray:
 
 def verify_morphology_5x5() -> None:
     """Kiểm chứng ví dụ tính tay 5x5 và đối chiếu biên OpenCV."""
-    print("\n=== 2. Kiểm chứng hình thái học trên mặt nạ 5x5 ===")
+    print("\n=== 3. Co, giãn, mở, đóng trên mặt nạ 5x5 ===")
 
     gt_5x5 = np.array(
         [
@@ -193,10 +209,8 @@ def verify_morphology_5x5() -> None:
     cv_opened_a = cv2.morphologyEx(
         m_noisy, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0
     )
-    iou_before_a, dice_before_a = compute_iou_and_dice(m_noisy, gt_5x5)
-    iou_after_a, dice_after_a = compute_iou_and_dice(opened_a, gt_5x5)
-    print(f"M_noisy -> Số pixel sau Erosion={(eroded_a > 0).sum()}, khớp OpenCV Opening={np.array_equal(opened_a, cv_opened_a)}")
-    print(f"M_noisy -> IoU: {iou_before_a:.4f} -> {iou_after_a:.4f} | Dice: {dice_before_a:.4f} -> {dice_after_a:.4f}")
+    print(f"Đốm lẻ ở (0, 4): sau co còn {(eroded_a > 0).sum()} px")
+    print(f"  mở xong trùng mặt nạ đúng: {np.array_equal(opened_a, gt_5x5)}")
 
     # Trường hợp B: có 1 lỗ trống ở tâm (2, 2) -> dùng Closing (biên đệm 0) để lấp
     m_hole = gt_5x5.copy()
@@ -207,27 +221,31 @@ def verify_morphology_5x5() -> None:
         m_hole, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0
     )
     cv_closed_default = cv2.morphologyEx(m_hole, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
-    iou_before_b, dice_before_b = compute_iou_and_dice(m_hole, gt_5x5)
-    iou_after_b, dice_after_b = compute_iou_and_dice(closed_b, gt_5x5)
-    print(f"M_hole  -> Số pixel sau Dilation={(dilated_b > 0).sum()}, khớp OpenCV Closing(borderValue=0)={np.array_equal(closed_b, cv_closed_zero)}")
-    print(f"M_hole  -> IoU: {iou_before_b:.4f} -> {iou_after_b:.4f} | Dice: {dice_before_b:.4f} -> {dice_after_b:.4f}")
-    print(f"Lưu ý biên OpenCV mặc định trên lưới 5x5 -> Số pixel foreground={int((cv_closed_default > 0).sum())}/25")
+    print(f"Lỗ ở (2, 2): sau giãn có {(dilated_b > 0).sum()} px")
+    print(f"  đóng xong trùng mặt nạ đúng: {np.array_equal(closed_b, gt_5x5)}")
+    same_cv = np.array_equal(opened_a, cv_opened_a) and np.array_equal(closed_b, cv_closed_zero)
+    print(f"cv2 khi đệm 0 cho cùng kết quả: {same_cv}")
+    print(f"cv2 với biên mặc định: đóng cho {int((cv_closed_default > 0).sum())}/25 px")
 
 
 # === SNIPPET: morphology_pipeline | Làm sạch mặt nạ, đo IoU/Dice và chuyển sang mảng NCHW chuẩn PyTorch ===
-def run_cleanup_and_tensor_bridge(bgr_img: np.ndarray, mask_adapt: np.ndarray, gt_mask: np.ndarray) -> None:
-    """Áp dụng Opening + Closing trên mặt nạ Adaptive và chuyển sang bố cục NCHW (N, C, H, W) chuẩn PyTorch."""
-    print("\n=== 3. Làm sạch mặt nạ thực tế và chuyển đổi sang bố cục NCHW chuẩn PyTorch ===")
+def run_cleanup_and_tensor_bridge(bgr_img: np.ndarray, mask_adapt: np.ndarray, gt_mask: np.ndarray) -> dict[str, np.ndarray]:
+    """So hai thứ tự mở và đóng trên mặt nạ thích nghi, rồi chuyển ảnh và mặt nạ sang bố cục PyTorch."""
+    print("\n=== 4. Làm sạch mặt nạ thích nghi ===")
 
-    iou_raw, dice_raw = compute_iou_and_dice(mask_adapt, gt_mask)
-    opened = opening_numpy(mask_adapt, kernel_size=3)
-    iou_open, dice_open = compute_iou_and_dice(opened, gt_mask)
-    cleaned = closing_numpy(opened, kernel_size=3)
-    iou_clean, dice_clean = compute_iou_and_dice(cleaned, gt_mask)
-
-    print(f"Trước hình thái học (Adaptive) : IoU={iou_raw:.4f} | Dice={dice_raw:.4f}")
-    print(f"Sau Opening (xóa nhiễu muối)   : IoU={iou_open:.4f} | Dice={dice_open:.4f}")
-    print(f"Sau Closing (lấp lỗ tiêu)      : IoU={iou_clean:.4f} | Dice={dice_clean:.4f}")
+    variants = {
+        "mặt nạ đúng": gt_mask,
+        "thô": mask_adapt,
+        "mở rồi đóng": closing_numpy(opening_numpy(mask_adapt, 3), 3),
+        "đóng rồi mở": opening_numpy(closing_numpy(mask_adapt, 3), 3),
+        "trung vị 3x3": cv2.medianBlur(mask_adapt, 3),
+    }
+    print("  cách          IoU    trắng  đen")
+    for name, m in variants.items():
+        iou, _ = compute_iou_and_dice(m, gt_mask)
+        white, black = count_regions(m)
+        print(f"  {name:<14}{iou:.3f}  {white:<7}{black}")
+    cleaned = variants["đóng rồi mở"]
 
     # Chuyển ảnh OpenCV (H, W, 3) BGR uint8 -> RGB -> bố cục (N, C, H, W) float32 [0, 1] sẵn sàng cho torch.from_numpy
     rgb_img = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2RGB)
@@ -235,18 +253,13 @@ def run_cleanup_and_tensor_bridge(bgr_img: np.ndarray, mask_adapt: np.ndarray, g
     mask_nchw_float = (cleaned > 0).astype(np.float32)[np.newaxis, np.newaxis, ...]
     mask_nhw_long = (cleaned > 0).astype(np.int64)[np.newaxis, ...]
 
-    print(
-        f"Ảnh BGR NumPy: shape={bgr_img.shape}, dtype={bgr_img.dtype} | "
-        f"NCHW img: shape={img_nchw.shape}, dtype={img_nchw.dtype}, "
-        f"range=[{float(img_nchw.min()):.2f}, {float(img_nchw.max()):.2f}]"
-    )
-    print(
-        f"Mặt nạ NumPy: shape={cleaned.shape}, dtype={cleaned.dtype} | "
-        f"BCE mask={mask_nchw_float.shape} ({mask_nchw_float.dtype}), "
-        f"CE mask={mask_nhw_long.shape} ({mask_nhw_long.dtype})"
-    )
+    print(f"Ảnh {img_nchw.shape} {img_nchw.dtype}")
+    print(f"Mặt nạ cho BCE {mask_nchw_float.shape} {mask_nchw_float.dtype}")
+    print(f"Mặt nạ cho CE {mask_nhw_long.shape} {mask_nhw_long.dtype}")
+    return variants
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     rng = set_seed(SEED)
     bgr_img, gt_mask = make_synthetic_uneven_lighting_bgr(rng, size=128)

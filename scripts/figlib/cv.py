@@ -1071,3 +1071,98 @@ def cv04_thresholds_fig() -> None:
         fig.tight_layout(pad=0.2)
         save(fig, G, files[key], px=int(m.sum()), extra=int(extra.sum()), missed=int(missed.sum()),
              true_edges=int(true_edges.sum()))
+
+
+# ---------------------------------------------------------------- cv-05
+
+
+def _cv05_run() -> dict:
+    """The thresholds and the cleaned masks of the cv-05 example, every printed line checked."""
+    ns = example("computer-vision", "cv-05")
+    rng = ns["set_seed"](ns["SEED"])
+    bgr, gt = ns["make_synthetic_uneven_lighting_bgr"](rng, size=128)
+    r = run_checked("cv-05", "verify_otsu_demo", bgr, gt)
+    run_checked("cv-05", "verify_morphology_5x5")
+    variants = run_checked("cv-05", "run_cleanup_and_tensor_bridge", bgr, r["mask_adapt"], gt)
+    iou = {k: ns["compute_iou_and_dice"](m, gt)[0] for k, m in variants.items()}
+    return {**r, "variants": variants, "iou": iou, "ns": ns}
+
+
+@figure(G)
+def cv05_masks_fig() -> None:
+    """The unevenly lit picture, the true mask and the masks from a fixed threshold, Otsu, the adaptive threshold and cleaning."""
+    from . import INK
+
+    r = _cv05_run()
+    ns = r["ns"]
+    gt = r["gt"]
+
+    def iou(m: np.ndarray) -> str:
+        return _comma(ns["compute_iou_and_dice"](m, gt)[0], 3)
+
+    t = int(r["t_otsu"])
+    panels = [
+        (r["gray"], "ảnh xám"),
+        (gt, "mặt nạ đúng"),
+        (r["mask_global"], f"ngưỡng 127\nIoU {iou(r['mask_global'])}"),
+        (r["mask_otsu"], f"Otsu, t = {t}\nIoU {iou(r['mask_otsu'])}"),
+        (r["mask_adapt"], f"thích nghi 45x45\nIoU {iou(r['mask_adapt'])}"),
+        (r["variants"]["đóng rồi mở"], f"đóng rồi mở\nIoU {iou(r['variants']['đóng rồi mở'])}"),
+    ]
+    fig, axes = new(3.6, 5.6, nrows=3, ncols=2)
+    for ax, (img, title) in zip(axes.ravel(), panels):
+        _gray_ax(ax, img)
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color("#d6d2ca")
+        ax.set_title(title, fontsize=8.5, fontweight="normal", color=INK)
+    fig.tight_layout(h_pad=0.8, w_pad=0.8)
+    save(fig, G, "cv-thresh-masks", t_otsu=t, iou={k: round(v, 4) for k, v in r["iou"].items()})
+
+
+@figure(G)
+def cv05_hist_fig() -> None:
+    """Grey levels of background and object pixels overlap, so no single threshold separates them."""
+    from . import BLUE, INK, MUTED, ORANGE
+
+    r = _cv05_run()
+    g, fg = r["gray"], r["gt"] > 0
+    bins = np.arange(0, 257, 4)
+    hb, _ = np.histogram(g[~fg], bins=bins)
+    ho, _ = np.histogram(g[fg], bins=bins)
+    t = int(r["t_otsu"])
+    fig, ax = new(4.2, 2.8)
+    ax.stairs(hb, bins, color=BLUE, lw=1.6, label=f"nền ({int((~fg).sum())} px)")
+    ax.stairs(ho, bins, color=ORANGE, lw=1.6, ls=(0, (4, 1.5)), label=f"vật ({int(fg.sum())} px)")
+    for x, name in ((t, f"Otsu {t}"), (127, "127")):
+        ax.axvline(x, color=MUTED, lw=1.0, ls=":")
+    ymax = float(max(hb.max(), ho.max()))
+    ax.set_ylim(0, ymax * 1.2)
+    ax.text(t - 3, ymax * 1.18, f"Otsu {t}", ha="right", va="top", fontsize=8, color=INK)
+    ax.text(127 + 3, ymax * 1.18, "127", ha="left", va="top", fontsize=8, color=INK)
+    ax.set_xlim(0, 256)
+    ax.set_xlabel("mức xám")
+    ax.set_ylabel("số pixel")
+    ax.legend(loc="upper right", bbox_to_anchor=(1.0, 0.86), frameon=False, fontsize=8)
+    fig.tight_layout()
+    save(fig, G, "cv-thresh-hist", t_otsu=t, background=int((~fg).sum()), object=int(fg.sum()))
+
+
+@figure(G)
+def cv05_order_fig() -> None:
+    """The adaptive mask near the L-shaped object, then opening before closing and closing before opening."""
+    from . import INK
+
+    r = _cv05_run()
+    v = r["variants"]
+    crop = (slice(64, 112), slice(66, 114))
+    panels = [("thô", "thô"), ("mở rồi đóng", "mở rồi đóng"), ("đóng rồi mở", "đóng rồi mở")]
+    fig, axes = new(3.6, 1.65, nrows=1, ncols=3)
+    for ax, (key, title) in zip(axes, panels):
+        _gray_ax(ax, v[key][crop])
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color("#d6d2ca")
+        ax.set_title(title, fontsize=8.5, fontweight="normal", color=INK)
+    fig.tight_layout(w_pad=0.6)
+    save(fig, G, "cv-morph-order", crop_rows=[64, 112], crop_cols=[66, 114])
