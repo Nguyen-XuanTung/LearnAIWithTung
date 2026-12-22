@@ -2,11 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import time
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import cv2
 import numpy as np
 from sklearn.metrics import f1_score
@@ -77,7 +72,8 @@ def verify_5x5_hand_worked_examples() -> None:
     center_rgb = cv2.cvtColor(patch_bgr, cv2.COLOR_BGR2RGB)[2, 2].tolist()
     center_norm = [round(float(v), 4) for v in tensor_nchw[0, :, 2, 2]]
     print(f"Mảnh 5x5 OpenCV {patch_bgr.shape} {patch_bgr.dtype} -> PyTorch {tensor_nchw.shape} {tensor_nchw.dtype}")
-    print(f"Pixel (2,2): BGR={patch_bgr[2, 2].tolist()} -> RGB={center_rgb} -> norm={center_norm}")
+    print(f"Pixel tâm: BGR={patch_bgr[2, 2].tolist()} -> RGB={center_rgb}")
+    print(f"Pixel tâm sau chuẩn hóa ImageNet: {center_norm}")
 
     set_seed(SEED)
     x_5x5 = torch.randn(1, 64, 5, 5)
@@ -105,17 +101,12 @@ def verify_5x5_hand_worked_examples() -> None:
     rf_5, _ = compute_receptive_field([(5, 1)])
     rf_33, _ = compute_receptive_field([(3, 1), (3, 1)])
 
-    print(
-        f"1x Conv(5x5) trên (1,64,5,5) -> {tuple(out_5.shape)} | RF={rf_5}x{rf_5} | params={p_5:,d}"
-    )
-    print(
-        f"2x Conv(3x3) trên (1,64,5,5) -> {tuple(out_3_mid.shape)} -> {tuple(out_3.shape)} | "
-        f"RF={rf_33}x{rf_33} | params={p_3_stack:,d} (giảm {(1 - p_3_stack / p_5) * 100:.1f}%)"
-    )
-    print(
-        f"1x Conv(3x3) chuẩn (C=64): params={p_3_single:,d} vs Depthwise Separable (3x3 dw + 1x1 pw) "
-        f"trên {tuple(out_dw.shape)}: params={p_dw:,d} (giảm {p_3_single / p_dw:.2f} lần)"
-    )
+    print(f"Một Conv 5x5: (1, 64, 5, 5) -> {tuple(out_5.shape)}, RF {rf_5}x{rf_5}, params={p_5:,d}")
+    print(f"Hai Conv 3x3: -> {tuple(out_3_mid.shape)} -> {tuple(out_3.shape)}, RF {rf_33}x{rf_33}")
+    print(f"  params={p_3_stack:,d}, ít hơn {(1 - p_3_stack / p_5) * 100:.1f}%")
+    print(f"Conv 3x3 thường (64 -> 64): params={p_3_single:,d}")
+    print(f"Depthwise 3x3 + pointwise 1x1: params={p_dw:,d}, ít hơn {p_3_single / p_dw:.2f} lần")
+    print(f"Shape sau depthwise separable: {tuple(out_dw.shape)}")
 
 
 # === SNIPPET: cnn_building_blocks | Cài đặt các khối kiến trúc VGG, Inception, ResNet và Depthwise Separable ===
@@ -268,8 +259,8 @@ def measure_params_and_macs(model: nn.Module, input_shape: tuple[int, int, int, 
     return total_params, macs
 
 
-def audit_torchvision_architectures() -> None:
-    """So sánh tham số, tỷ lệ FC, MACs và tốc độ suy luận CPU trên các backbone Torchvision (weights=None)."""
+def audit_torchvision_architectures() -> list[dict[str, object]]:
+    """So sánh tham số, tỷ lệ tham số ở phần đầu phân loại và MACs trên các backbone Torchvision (weights=None)."""
     # Ghi chú thực tế: dùng weights="DEFAULT" (ví dụ EfficientNet_B0_Weights.DEFAULT) để tải pretrained ImageNet
     print("\n=== 2. Kiểm toán kiến trúc Torchvision chuẩn ImageNet (weights=None, input 224x224) ===")
     specs = [
@@ -280,28 +271,24 @@ def audit_torchvision_architectures() -> None:
         ("MobileNetV2", lambda: tv_models.mobilenet_v2(weights=None), "classifier"),
         ("EfficientNetB0", lambda: tv_models.efficientnet_b0(weights=None), "classifier"),
     ]
-    dummy = torch.zeros((1, 3, 224, 224), dtype=torch.float32)
+    rows = []
+    print("mô hình        tham số   ở FC  GMACs")
     for name, builder, head_attr in specs:
         net = builder()
         total_p, macs = measure_params_and_macs(net, (1, 3, 224, 224))
-        net.eval()
-        with torch.no_grad():
-            t0 = time.perf_counter()
-            _ = net(dummy)
-            latency_ms = (time.perf_counter() - t0) * 1000.0
         head_mod = getattr(net, head_attr)
         head_p = sum(p.numel() for p in head_mod.parameters())
         head_pct = 100.0 * head_p / total_p
-        print(
-            f"{name:14s} | Params={total_p:11,d} | Head(FC)={head_p:11,d} ({head_pct:5.1f}%) | "
-            f"MACs={macs / 1e6:7.1f}M | Latency={latency_ms:6.1f}ms"
-        )
+        print(f"{name:14s}{total_p / 1e6:7.1f}M {head_pct:5.1f}% {macs / 1e9:6.2f}")
+        rows.append({"name": name, "params": total_p, "head_params": head_p, "macs": macs})
 
     # Kiểm tra nhanh tương thích đầu ra khối InceptionBlock tự viết
     inc = InceptionBlock(in_ch=64, c1=16, c3_reduce=16, c3=32, c5_reduce=8, c5=16, pool_proj=16)
     with torch.no_grad():
         inc_out = inc(torch.zeros(2, 64, 16, 16))
-    print(f"InceptionBlock demo: (2, 64, 16, 16) -> {tuple(inc_out.shape)} (16+32+16+16=80 kênh)")
+    print(f"InceptionBlock: (2, 64, 16, 16) -> {tuple(inc_out.shape)}")
+    print("  80 kênh = 16 + 32 + 16 + 16 của bốn nhánh")
+    return rows
 
 
 # === SNIPPET: architecture_benchmark_32x32 | Đối chứng 4 kiến trúc CNN trên tập ảnh BGR 32x32 ===
@@ -448,7 +435,7 @@ def generate_texture_bgr_dataset(
     return np.stack(images, axis=0), np.array(labels, dtype=np.int64)
 
 
-def train_and_benchmark() -> None:
+def train_and_benchmark() -> list[dict[str, object]]:
     """Huấn luyện và so sánh 4 kiến trúc CNN thu gọn trên tập ảnh 32x32."""
     print("\n=== 3. Đối chứng 4 kiến trúc CNN trên tập ảnh BGR 32x32 (CPU) ===")
     set_seed(SEED)
@@ -469,7 +456,7 @@ def train_and_benchmark() -> None:
     x_te = torch.from_numpy(bgr_uint8_to_nchw_float32(x_te_bgr, mean=train_mean, std=train_std))
     y_tr_t = torch.from_numpy(y_tr)
 
-    print(f"Dataset split: Train={tuple(x_tr.shape)}, Val={tuple(x_va.shape)}, Test={tuple(x_te.shape)}")
+    print(f"Train/Val/Test: {len(y_tr)}/{len(y_va)}/{len(y_te)} ảnh 32x32, 4 lớp")
 
     architectures: list[tuple[str, type[nn.Module]]] = [
         ("LeNet5Style", LeNet5Style),
@@ -480,6 +467,7 @@ def train_and_benchmark() -> None:
     criterion = nn.CrossEntropyLoss()
     batch_size = 64
     epochs = 8
+    results = []
 
     for arch_name, cls in architectures:
         set_seed(SEED)
@@ -489,7 +477,6 @@ def train_and_benchmark() -> None:
 
         best_val = -1.0
         best_state: dict[str, torch.Tensor] | None = None
-        t0 = time.perf_counter()
 
         for _ in range(epochs):
             model.train()
@@ -509,7 +496,6 @@ def train_and_benchmark() -> None:
                 best_val = val_acc
                 best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
 
-        train_sec = time.perf_counter() - t0
         assert best_state is not None
         model.load_state_dict(best_state)
         model.eval()
@@ -518,12 +504,17 @@ def train_and_benchmark() -> None:
         test_acc = float(np.mean(test_preds == y_te))
         test_f1 = float(f1_score(y_te, test_preds, average="macro", zero_division=0))
 
-        print(
-            f"{arch_name:12s} | Params={params:7,d} | MACs={macs / 1e6:5.2f}M | "
-            f"Time={train_sec:4.2f}s | ValAcc={best_val:.4f} | TestAcc={test_acc:.4f} | MacroF1={test_f1:.4f}"
-        )
+        print(f"{arch_name:12s} params={params:7,d}  MACs={macs / 1e6:5.2f}M")
+        results.append({"name": arch_name, "params": params, "macs": macs, "val_acc": best_val,
+                         "test_correct": int(np.sum(test_preds == y_te)), "test_acc": test_acc, "test_f1": test_f1})
+
+    print("Test (80 ảnh), đúng bao nhiêu ảnh:")
+    for r in results:
+        print(f"  {r['name']:12s} {r['test_correct']}/{len(y_te)}  Macro-F1={r['test_f1']:.4f}")
+    return results
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     verify_5x5_hand_worked_examples()
     audit_torchvision_architectures()

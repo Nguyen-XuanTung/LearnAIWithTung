@@ -186,3 +186,40 @@ def cv08_errors_fig() -> None:
                      "p": round(e["pred_prob"], 2), "drawn": drawn})
     fig.tight_layout(h_pad=1.4, w_pad=0.6)
     save(fig, G, "cv-classify-errors", errors=meta, occluded=[_occluded(d["x_te_bgr"][e["index"]]) for e in errs])
+
+
+# ---------------------------------------------------------------- cv-09
+
+
+@figure(G)
+def cv09_backbones_fig() -> None:
+    """Parameters (conv body and FC head) beside multiply-adds for six torchvision backbones at 224x224."""
+    from . import BLUE, MUTED, ORANGE
+
+    rows = run_checked("cv-09", "audit_torchvision_architectures")
+    rows = sorted(rows, key=lambda r: r["params"])
+    names = [r["name"] for r in rows]
+    body = np.array([(r["params"] - r["head_params"]) / 1e6 for r in rows])
+    head = np.array([r["head_params"] / 1e6 for r in rows])
+    gmacs = np.array([r["macs"] / 1e9 for r in rows])
+    y = np.arange(len(rows))
+
+    fig, (a0, a1) = new(4.6, 2.9, ncols=2, sharey=True, gridspec_kw={"width_ratios": [1.35, 1]})
+    a0.barh(y, body, color=BLUE, height=0.62, label="thân tích chập")
+    a0.barh(y, head, left=body, color=ORANGE, height=0.62, label="phần FC cuối", hatch="///", edgecolor="white", lw=0)
+    for i, r in enumerate(rows):
+        a0.text(body[i] + head[i] + 2, i, f"{(body[i] + head[i]):.1f}".replace(".", ","), va="center", fontsize=8)
+    a0.set_yticks(y, names, fontsize=8.5)
+    a0.set_xlabel("triệu tham số", fontsize=9)
+    a0.set_xlim(0, 165)
+    a0.legend(loc="lower right", fontsize=7.5, frameon=False)
+    a1.barh(y, gmacs, color=MUTED, height=0.62)
+    for i, g in enumerate(gmacs):
+        a1.text(g + 0.15, i, f"{g:.2f}".replace(".", ","), va="center", fontsize=8)
+    a1.set_xlabel("tỉ phép nhân-cộng", fontsize=9)
+    a1.set_xlim(0, 9.6)
+    for a in (a0, a1):
+        a.tick_params(axis="x", labelsize=8)
+        a.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout(w_pad=0.8)
+    save(fig, G, "cv-backbones", rows=[{k: v for k, v in r.items()} for r in rows])
