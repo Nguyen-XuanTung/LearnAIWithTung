@@ -122,25 +122,18 @@ Platt hạ điểm Brier từ 0,1504 xuống 0,1454 (càng thấp càng tốt).
 
 ## Thực hành với code
 
+> [!note] Số in ra phụ thuộc máy
+> Các con số XGBoost trong bài là của một lần chạy trên Windows. Chạy cùng mã, cùng XGBoost 3.4.1 và cùng seed trên Linux, mô hình học ra hơi khác: khách #65 có P = 0,922 thay vì 0,903, cột nhiễu có tầm quan trọng hoán vị −0,005 ± 0,010 thay vì −0,009 ± 0,009. Các thư viện khác trong khóa (LightGBM, scikit-learn) cho số giống hệt nhau trên hai máy; với XGBoost thì không, dù không có dòng nào trong mã phụ thuộc hệ điều hành.
+>
+> Khi tự chạy, hãy so kết luận (cột nhiễu quanh 0 theo hoán vị, xác suất gốc thấp hơn thực tế ở nhóm thấp), đừng so từng chữ số.
+
 Thêm cột nhiễu, học XGBoost, rồi so gain của cây với hoán vị trên tập kiểm định:
 
 ```snippet
 perm_vs_mdi
 ```
 
-```output
-        feature  mdi_gain_share  perm_auc_drop  perm_std
-  contract_type          0.4945         0.1028    0.0247
-  tenure_months          0.0579         0.0899    0.0266
-support_tickets          0.0802         0.0713    0.0228
-       usage_gb          0.0430         0.0139    0.0088
- payment_method          0.1861         0.0109    0.0078
-    monthly_fee          0.0386         0.0058    0.0107
-         is_vip          0.0611         0.0050    0.0057
-   random_noise          0.0386        -0.0085    0.0089
-```
-
-Cột `mdi_gain_share` là gain trung bình mỗi lần cắt, cách XGBoost tính `feature_importances_` mặc định. Nó khác tổng gain ở hình đầu bài; xem phần Đào sâu bên dưới.
+Bảng in ra có cột `mdi_gain_share`: gain trung bình mỗi lần cắt, cách XGBoost tính `feature_importances_` mặc định. Nó khác tổng gain ở hình đầu bài; xem phần Đào sâu bên dưới.
 
 SHAP toàn cục và cục bộ:
 
@@ -148,22 +141,10 @@ SHAP toàn cục và cục bộ:
 shap_explain
 ```
 
-```output
-Giải thích cục bộ mẫu Test #65: base_logit=-1.0221, final_logit=2.2316, P(churn)=0.9031 (khớp sigmoid(sum SHAP)=0.9031)
-```
-
 Hiệu chỉnh bằng `CalibratedClassifierCV` trên mô hình đã học sẵn, bọc trong `FrozenEstimator`:
 
 ```snippet
 calibration
-```
-
-```output
-Tỷ lệ churn thật trên Test: 0.2625
-              model  brier_score  log_loss  roc_auc  mean_pred_prob
-   Uncalibrated XGB       0.1504    0.4959   0.8493          0.2051
-    Sigmoid (Platt)       0.1454    0.4543   0.8493          0.2584
-Isotonic Regression       0.1517    0.6579   0.8384          0.2525
 ```
 
 > [!deep] Đào sâu: ba cách đếm tầm quan trọng trong cây

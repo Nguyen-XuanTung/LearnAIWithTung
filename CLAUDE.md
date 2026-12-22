@@ -86,6 +86,11 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
   `file://` link in any tracked text file. `verify_examples.py` and `verify_notebooks.py` replace the home folder
   with `~` in recorded output (`scripts/local_paths.py`). Lessons name example files in code font; the reader's
   code panel offers the downloads.
+- The academic CI (`academic-verification.yml`, Ubuntu, Python 3.13) reruns every example, checks `output` blocks
+  against that Linux stdout and uploads it as the `verified-examples-linux` artifact. XGBoost results and the last
+  digits of statsmodels optimizers (ETS, SARIMAX) differ from the Windows run even at the pinned versions, as do
+  timings, file sizes and the Python version: keep them out of `output` blocks. Linux stdout kept as evidence for
+  such lessons lives in `docs/audit/platform_runs/`.
 - `validate_content.py` writes `imageSizes` for lessons with images; the reader sets width and
   height so the page does not jump. Output lines quoting round-off digits (1e-7 and below) fail.
 - Minutes: course and home pages show `estimatedMinutes` (study time); the reader shows the computed

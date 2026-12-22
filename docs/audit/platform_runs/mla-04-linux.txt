@@ -1,0 +1,40 @@
+# mla-04: stdout from the Full Academic Verification workflow, run 51036620690 at commit 0412849
+# ubuntu-latest, Python 3.13, requirements.txt as pinned in that commit. Kept because it differs from the
+# Windows run recorded in src/generated/examples/mla-04.json (see docs/audit/v3_status.json, mla-04.limits).
+
+=== 1. Gini/Gain Importance vs Permutation Importance (có cột nhiễu) ===
+Dataset: (800, 8) | Train=480, Val/Calib=160, Test=160
+        feature  mdi_gain_share  perm_auc_drop  perm_std
+  tenure_months          0.0534         0.1009    0.0315
+  contract_type          0.4776         0.0957    0.0219
+support_tickets          0.0943         0.0608    0.0233
+       usage_gb          0.0421         0.0146    0.0106
+    monthly_fee          0.0396         0.0117    0.0117
+ payment_method          0.1978         0.0074    0.0062
+         is_vip          0.0584         0.0016    0.0055
+   random_noise          0.0370        -0.0052    0.0098
+
+=== 2. Giải thích toàn cục và cục bộ bằng SHAP TreeExplainer ===
+Top 6 đặc trưng theo mean(|SHAP|):
+                     feature  mean_abs_shap
+contract_type_Month-to-month         0.6588
+               tenure_months         0.5425
+             support_tickets         0.5297
+      contract_type_Two year         0.3460
+                 monthly_fee         0.3280
+                    usage_gb         0.2898
+
+Giải thích cục bộ mẫu Test #65: base_logit=-1.0214, final_logit=2.4647, P(churn)=0.9216 (khớp sigmoid(sum SHAP)=0.9216)
+                     feature  value  shap_value
+             support_tickets    4.0      1.6239
+                 monthly_fee  384.4      0.6612
+contract_type_Month-to-month    1.0      0.6371
+                    usage_gb   34.0      0.2648
+      contract_type_Two year    0.0      0.1422
+
+=== 3. Hiệu chỉnh xác suất với CalibratedClassifierCV và Brier Score ===
+Tỷ lệ churn thật trên Test: 0.2625
+              model  brier_score  log_loss  roc_auc  mean_pred_prob
+   Uncalibrated XGB       0.1584    0.5120   0.8436          0.1996
+    Sigmoid (Platt)       0.1519    0.4693   0.8436          0.2490
+Isotonic Regression       0.1446    0.6437   0.8236          0.2414
