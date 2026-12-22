@@ -1,121 +1,155 @@
 ---
 id: fnd-08
-slug: data-visualization
-course: data-science
-order: 1
 title: Exploratory Data Analysis và trực quan hóa
-englishTitle: EDA and Data Visualization
-difficulty: beginner
-estimatedMinutes: 12
-prerequisites: [fnd-03]
-tags: [eda, matplotlib, seaborn, visualization]
-sources: [matplotlib-docs, seaborn-docs, islp]
-libraries: [pandas, matplotlib, seaborn]
-objectives:
-  - Đặt câu hỏi EDA đúng trên dữ liệu thực tế trước khi huấn luyện mô hình.
-  - Vẽ biểu đồ phân phối, boxplot phát hiện ngoại lai, heatmap tương quan bằng matplotlib và seaborn.
-  - Đọc biểu đồ để nhận diện phân phối lệch, ngoại lai và mất cân bằng lớp.
-playground: null
-isSupplementary: false
+format: lecture
 ---
 
-<!-- tier:quick -->
+Trong 600 căn nhà của `housing_prices.csv`, số phòng ngủ có hệ số tương quan 0,60 với giá. Một người kết luận: ngăn thêm một phòng ngủ là nhà đắt lên. Hình dưới cho thấy vì sao kết luận đó vội.
 
-## Bài toán thực tế
-
-Trước khi đưa bảng dữ liệu `datasets/housing_prices.csv` (600 căn nhà, 9 cột) vào bất kỳ mô hình hồi quy nào, bạn cần trả lời các câu hỏi chẩn đoán cốt lõi: biến mục tiêu `price_billion` có bị lệch phải hay chứa căn biệt thự giá đột biến không, giá nhà giữa các quận chênh lệch ra sao, có cột nào bị thiếu dữ liệu hay thừa thông tin (đa cộng tuyến) với nhau không. Chỉ nhìn bảng `.describe()` dễ bỏ sót hình dạng phân phối, các cụm tách biệt hay đường cong phi tuyến. Phân tích khám phá dữ liệu (**EDA**) kết hợp trực quan hóa bằng `matplotlib` và `seaborn` giúp bạn đọc thấu dữ liệu chỉ trong vài phút.
-
-## Lý thuyết đủ dùng
-
-**Bốn câu hỏi EDA cốt lõi và bốn biểu đồ tương ứng:**
-- **Phân phối 1 biến có lệch hay nhiều đỉnh không (`Histogram`):** Chia miền giá trị liên tục thành các khoảng `bins` đều nhau để quan sát đỉnh phân phối, độ lệch (`skewness`) và so sánh vị trí trung bình (`mean`) với trung vị (`median`). Khi phân phối lệch phải mạnh (nhiều căn giá vừa, vài căn siêu đắt), `mean` sẽ bị kéo lớn hơn `median`.
-- **So sánh nhiều nhóm và bắt điểm ngoại lai (`Boxplot`):** Dựng hộp từ tứ phân vị thứ 25 (`Q1`) đến thứ 75 (`Q3`), vạch giữa là trung vị (`Q2`), và tính khoảng tứ phân vị $\text{IQR} = Q_3 - Q_1$. Hai ngưỡng Tukey $[Q_1 - 1.5\cdot\text{IQR},\; Q_3 + 1.5\cdot\text{IQR}]$ tự động đánh dấu mọi điểm vượt biên thành chấm ngoại lai rời biệt.
-- **Hai biến số liên hệ tuyến tính hay phi tuyến (`Scatter Plot`):** Vẽ từng cặp `(x, y)` để nhận ra xu hướng tăng/giảm, độ phân tán và các căn ngoại lai nằm tách khỏi đám mây chính (kèm hệ số tương quan Pearson $r \in [-1, 1]$).
-- **Ma trận nhiều biến và đa cộng tuyến (`Heatmap`):** Tô màu ma trận tương quan `d x d` giúp nhìn nhanh biến nào kéo giá nhà mạnh nhất và cặp đặc trưng đầu vào nào trùng thông tin nhau (ví dụ `area_m2` và `bedrooms`).
-
-**`matplotlib` vs `seaborn` trong thực hành:** `matplotlib` dùng giao diện hướng đối tượng `fig, axes = plt.subplots(...)` để kiểm soát chi tiết từng ô đồ thị (`Axes`), đặt đường tham chiếu `axvline`, nhãn trục và lưu ảnh headless với backend `Agg` kèm `plt.close(fig)`. `seaborn` xây dựng trên nền `matplotlib`, hỗ trợ truyền thẳng `DataFrame` qua tham số `data=df, x=..., y=...`, vẽ cực nhanh `sns.boxplot` theo danh mục và `sns.heatmap(..., annot=True)` có sẵn thang màu và số trên từng ô.
-
-![Sơ đồ 4 loại biểu đồ cốt lõi trong EDA với Matplotlib](/diagrams/fnd-08.svg)
-
-**Quan sát hình:** Bốn thẻ đại diện cho bốn biểu đồ nền tảng trong EDA: `1. Histogram` chia khoảng đếm tần suất xem độ lệch 1 biến; `2. Boxplot` hiển thị `Q1, Q2, Q3` và bắt điểm đỏ `Outlier` ngoài `1.5 x IQR`; `3. Scatter Plot` vẽ cặp `(x, y)` kèm đường xu hướng `r`; `4. Heatmap` tô màu ma trận `d x d` để phát hiện đa cộng tuyến.
-
-**Khi nào nên dùng và không nên dùng:**
-- **Nên dùng:** Luôn chạy EDA trước khi thiết kế `Pipeline` tiền xử lý (nhưng chỉ xem phân phối tổng thể và lưu ý đánh giá tách tập ở bước mô hình hóa). Dùng `matplotlib` khi cần tùy biến bố cục dashboard tinh vi; dùng `seaborn` khi muốn vẽ thống kê trực tiếp từ `DataFrame` nhanh gọn.
-- **Không nên dùng:** Vẽ Heatmap ma trận tương quan cho bảng có hơn `30` cột (chữ bị chồng chéo không đọc được; lúc đó hãy lọc top-15 cột tương quan cao nhất với nhãn mục tiêu), hoặc quên gọi `plt.close(fig)` trong vòng lặp khiến RAM tăng vọt.
-
-## Thư viện sử dụng
-
-| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |
-| --- | --- | --- | --- | --- | --- |
-| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc CSV, tính `skew()`, `corr()`, `groupby().agg()` cho báo cáo EDA | `pd.read_csv`, `.skew()`, `.corr(numeric_only=True)`, `.groupby()` | CSV / URL -> `DataFrame` & bảng tổng hợp | Quên `numeric_only=True` trong `corr()` gây lỗi khi bảng có cột chuỗi như `district` | `Polars` khi dữ liệu hàng triệu dòng |
-| `matplotlib` ([tài liệu](https://matplotlib.org/stable/)) | Vẽ Histogram, Scatter Plot và quản lý lưới `Figure`/`Axes` | `plt.subplots`, `ax.hist`, `ax.scatter`, `ax.axvline`, `plt.close` | Mảng NumPy / Series -> `Figure` | Gọi `plt.show()` trên server không màn hình bị treo (cần `MPLBACKEND="Agg"` và `plt.close(fig)`); thiếu `fig.tight_layout()` làm chữ đè nhau | `Plotly` khi cần đồ thị tương tác trên web |
-| `seaborn` ([tài liệu](https://seaborn.pydata.org/)) | Vẽ Boxplot phân nhóm và Heatmap ma trận tương quan có chú thích số | `sns.boxplot`, `sns.heatmap`, `sns.set_theme` | `DataFrame` / ma trận tương quan -> `Axes` | Truyền thiếu `hue="district", legend=False` kèm `palette` gây cảnh báo deprecation ở `seaborn >= 0.13` | `matplotlib` thuần khi muốn giảm dependency |
-
-## Workflow thực tế
-
-Quy trình EDA tiêu chuẩn 6 bước trước khi bước vào tiền xử lý dữ liệu:
-
-1. **Kiểm tra cấu trúc tổng quan:** Đọc dữ liệu, kiểm tra `.shape`, `.dtypes`, tỷ lệ thiếu `.isna().sum()` và số dòng trùng lặp `.duplicated().sum()`.
-2. **Định lượng độ lệch và ngoại lai đơn biến:** Tính `.skew()` và các ngưỡng Tukey `Q1 - 1.5*IQR`, `Q3 + 1.5*IQR` trên biến mục tiêu và các đặc trưng số chính.
-3. **Vẽ Histogram và đường Mean/Median:** Quan sát hình dạng phân phối 1 biến, nhận diện phân phối lệch phải cần cân nhắc biến đổi $\log(1+x)$ ở bước Feature Engineering.
-4. **Vẽ Boxplot theo nhóm phân loại:** Dùng `sns.boxplot` so sánh biến mục tiêu theo `district` để kiểm tra sự phân tầng giữa các quận và xác định điểm ngoại lai trong từng nhóm.
-5. **Vẽ Scatter Plot và Heatmap tương quan:** Đo mức độ liên hệ giữa từng đặc trưng với mục tiêu và kiểm tra đa cộng tuyến giữa các cột đầu vào (`bedrooms` vs `area_m2`).
-6. **Chốt danh sách hành động trước khi chia tập:** Ghi nhận cột cần `SimpleImputer`, cột có ngoại lai lớn cần kiểm tra lại khi đánh giá phần dư, và giải phóng bộ nhớ bằng `plt.close(fig)`.
-
-## Tổng kết nhanh
-
-- Không bao giờ bỏ qua EDA: hai tập dữ liệu có cùng `mean` và `r` vẫn có thể mang hình dạng hoàn toàn khác nhau (như bộ tứ Anscombe).
-- Bộ bốn biểu đồ cốt lõi gồm Histogram để xem hình dạng phân phối 1 biến, Boxplot để so sánh nhóm và bắt ngoại lai theo `1.5 * IQR`, Scatter Plot để soi quan hệ cặp biến và Heatmap cho ma trận tương quan đa biến.
-- Dùng `seaborn` (`boxplot`, `heatmap`) trực tiếp trên `DataFrame` để tăng tốc EDA, kết hợp `matplotlib` OO API (`fig, axes = plt.subplots(...)`) để tùy biến chi tiết.
-- Luôn đặt `MPLBACKEND="Agg"` trong script không màn hình, gọi `fig.tight_layout()` và kết thúc bằng `plt.close(fig)` để chống rò rỉ bộ nhớ.
-
-<!-- tier:practice -->
-
-## Giải thích code mẫu theo khối
-
-Mã nguồn đầy đủ tại `examples/data-science/fnd-08.py` thực hiện EDA hoàn chỉnh trên `datasets/housing_prices.csv` qua ba khối:
-
-1. **Khối `eda_summary` (`load_housing_data`, `compute_iqr_outliers`, `summarize_housing_eda`):** Đọc bảng 600 căn nhà (có URL dự phòng cho Colab), tính tứ phân vị `[25%, 50%, 75%]`, hai ngưỡng Tukey `lower_fence`/`upper_fence` để đếm số lượng và giá trị ngoại lai lớn nhất, tính độ lệch `skew()` và bảng tổng hợp `count`, `mean`, `median` theo từng quận.
-2. **Khối `matplotlib_plots` (`create_matplotlib_eda_figure`):** Dựng khung `1 x 2` bằng `plt.subplots(1, 2, figsize=(11, 4.2))`; ô trái vẽ Histogram `price_billion` kèm đường trung bình (nét đứt đỏ) và trung vị (nét chấm xanh); ô phải vẽ Scatter `area_m2` vs `price_billion` kèm đường xu hướng bậc 1 từ `np.polyfit` và hệ số `r`.
-3. **Khối `seaborn_plots` (`create_seaborn_eda_figure`):** Sắp xếp quận theo trung vị giảm dần để vẽ `sns.boxplot` rõ xu hướng phân tầng, sau đó vẽ `sns.heatmap(corr_mat, annot=True, fmt=".2f", cmap="coolwarm", vmin=-1.0, vmax=1.0)` trên 7 cột số. Cuối hàm `main()` đóng cả hai Figure bằng `plt.close()`.
-
-## Đọc kết quả thực tế
-
-Khi chạy `examples/data-science/fnd-08.py` trên `datasets/housing_prices.csv`, output thực tế thu được như sau:
-
-1. **Phân phối lệch phải và ngoại lai (`price_billion` và `area_m2`):**
-   - `price_billion` có `skewness = 1.0339` (lệch phải rõ): `Q1 = 5.057`, `Median = 6.792`, `Q3 = 8.797` tỷ (`IQR = 3.74`). Với ngưỡng trên `14.408` tỷ, Boxplot phát hiện `7` căn ngoại lai có giá lên tới `23.0` tỷ.
-   - `area_m2` có `skewness = 1.6944` (lệch phải mạnh): `Q1 = 62.175`, `Median = 78.25`, `Q3 = 93.05 m2` (`IQR = 30.875`). Với ngưỡng trên `139.363 m2`, phát hiện `8` căn ngoại lai rộng tới `260.0 m2`. Đây chính là nhóm nhà cao cấp từng gây sai số ngoại suy lớn khi dùng cây quyết định.
-2. **Tương quan tuyến tính với `price_billion`:** `area_m2` có tương quan dương mạnh nhất với `r = +0.8255`, tiếp theo là `bedrooms` đạt `+0.6002`, `bathrooms` đạt `+0.5238`, còn `distance_km` có tương quan âm rõ `r = -0.4954` do càng xa trung tâm giá càng giảm. Hai cột `house_age` (`-0.1324`) và `floor` (`+0.0732`) có liên hệ tuyến tính yếu hơn.
-3. **Phân tầng giá nhà theo quận:** Xếp theo trung vị giảm dần gồm `Quan 1` đạt `9.696` tỷ qua `74` căn, `Quan 3` đạt `8.516` tỷ qua `85` căn, `Binh Thanh` đạt `7.588` tỷ qua `112` căn, `Quan 7` đạt `6.615` tỷ qua `115` căn, `Thu Duc` đạt `5.348` tỷ qua `144` căn và `Go Vap` đạt `5.134` tỷ qua `70` căn.
-4. **Đối tượng đồ thị hợp lệ:** `Matplotlib Axes = 2`, còn `Seaborn Axes = 3` (gồm 2 ô biểu đồ chính và 1 thanh thang màu colorbar tự sinh bởi `sns.heatmap`).
-
-## AI Coding Practice
-
-```text
-Tôi có file CSV datasets/housing_prices.csv gồm các cột số [area_m2, bedrooms, bathrooms, distance_km, house_age, floor, price_billion] và cột phân loại [district, condition].
-Hãy viết script Python dùng pandas, matplotlib và seaborn:
-1. Viết hàm tính Q1, Median, Q3, IQR và đếm số ngoại lai vượt ngoài [Q1 - 1.5*IQR, Q3 + 1.5*IQR] cho cột số.
-2. Vẽ dashboard 2x2 lưu thành file PNG (không gọi plt.show() để chạy headless): Histogram price_billion có đường mean/median, Boxplot price_billion theo district đã sắp xếp theo median, Scatter area_m2 vs price_billion tô màu theo district, và Heatmap tương quan các cột số.
-3. Nhớ gọi fig.tight_layout() và plt.close(fig) sau khi lưu ảnh.
+```figure
+/images/fig/ds/eda-bedrooms.png | Giá trung vị và diện tích trung vị theo số phòng ngủ. Hai dãy cột tăng gần như cùng nhịp. Nhóm 6 phòng chỉ có 4 căn.
 ```
 
-**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**
-- [ ] AI có truyền `numeric_only=True` vào `df.corr()` để không bị lỗi khi gặp cột chuỗi `district` / `condition` không?
-- [ ] AI có xử lý backend `Agg`, lưu file qua `fig.savefig(...)` và gọi `plt.close(fig)` thay vì treo ở `plt.show()` không?
-- [ ] Khi vẽ `sns.boxplot` kèm `palette`, AI có truyền `hue="district", legend=False` theo chuẩn `seaborn 0.13+` để tránh cảnh báo deprecation không?
-- [ ] Biểu đồ có đủ tiêu đề, nhãn trục có đơn vị rõ ràng (`m2`, `tỷ đồng`) và `fig.tight_layout()` chống đè chữ không?
+Nhà nhiều phòng ngủ đắt hơn chủ yếu vì nó rộng hơn. So những căn cùng diện tích, tương quan giữa số phòng ngủ và giá chỉ còn 0,12.
 
-<!-- tier:deep -->
+Phân tích khám phá (EDA, exploratory data analysis) là bước nhìn dữ liệu trước khi xây mô hình: phân phối, ngoại lai, quan hệ giữa các cột, khác biệt giữa các nhóm. Mỗi bước có một loại hình đi kèm.
 
-## Kiến thức chuyên sâu (Tùy chọn)
+> [!note] Dữ liệu trong bài
+> `housing_prices.csv` là bộ dữ liệu luyện tập của khóa học. Repo chưa ghi nguồn gốc của nó, nên đừng đọc các con số như giá thị trường thật.
 
-Tại sao không bao giờ được bỏ qua biểu đồ Scatter dù chỉ số thống kê trông rất rõ ràng? Hiện tượng kinh điển **bộ tứ Anscombe** gồm bốn tập dữ liệu có hành vi hình học trái ngược hoàn toàn (tuyến tính sạch, đường cong parabol, đường thẳng kèm 1 điểm ngoại lai kéo lệch, và cột thẳng đứng kèm 1 điểm dị biệt) nhưng lại cho cùng giá trị trung bình, phương sai và hệ số tương quan Pearson $r = 0.816$. Nếu chỉ nhìn bảng số mà không vẽ biểu đồ, bạn sẽ chọn sai mô hình ngay từ bước đầu.
+## Phân phối: trung bình hay trung vị
 
-Về chi tiết kỹ thuật khi tính phân vị và dựng biểu đồ: `np.percentile(arr, [25, 50, 75])` sử dụng chỉ số nội suy $m = \frac{p}{100}(n - 1)$ trên mảng đã sắp xếp; nếu bảng chứa `NaN`, bắt buộc lọc `.dropna()` trước khi tính nếu không `np.percentile` sẽ trả về toàn `NaN` (hoặc dùng `np.nanpercentile`). Trong `seaborn.heatmap`, việc gắn `vmin=-1.0, vmax=1.0` kết hợp bảng màu phân kỳ như `coolwarm` cố định màu trắng trung tính tại đúng mốc tương quan `0`, giúp mắt người không bị đánh lừa khi so sánh ma trận giữa các tập dữ liệu khác nhau.
+```figure
+/images/fig/ds/eda-hist.png | Lược đồ giá (histogram). Đa số căn dưới 14 tỷ; vài căn rất đắt kéo đuôi bên phải.
+```
 
-## Tài liệu chính thức và tham khảo
+Trung bình là 7,05 tỷ, trung vị 6,79 tỷ. Vài căn từ 17 đến 23 tỷ kéo trung bình lên, còn trung vị (căn đứng giữa khi xếp theo giá) gần như không đổi. Phân phối như vậy gọi là **lệch phải**; độ lệch (skewness) của giá là 1,03.
 
-- Matplotlib Developers (`matplotlib-docs`), *Object-Oriented API, Histograms, Boxplots và Scatter plots*.
-- Seaborn Developers (`seaborn-docs`), *Statistical data visualization*: `sns.boxplot`, `sns.heatmap`, `sns.histplot`.
-- Gareth James et al. (`islp`), *An Introduction to Statistical Learning: with Applications in Python*, Chương 2, Mục 2.3: Graphics and EDA.
+Với phân phối lệch, "giá điển hình" nên báo bằng trung vị.
+
+## Ngoại lai: đánh dấu trước, xóa sau
+
+Quy tắc Tukey dựng hai rào quanh khoảng tứ phân vị $\text{IQR} = Q_3 - Q_1$. Rào dưới là $Q_1 - 1{,}5\,\text{IQR}$, rào trên là $Q_3 + 1{,}5\,\text{IQR}$; điểm nằm ngoài hai rào được đánh dấu là ngoại lai.
+
+Tính tay với giá nhà: $Q_1 = 5{,}06$ và $Q_3 = 8{,}80$, nên $\text{IQR} = 3{,}74$ và rào trên là $8{,}80 + 1{,}5 \cdot 3{,}74 \approx 14{,}41$ tỷ. Có 7 căn vượt rào, cao nhất 23 tỷ.
+
+```figure
+/images/fig/ds/eda-scatter.png | Diện tích và giá. Bảy căn vượt rào (ô vuông cam) nằm ngay trên đường xu hướng của các căn còn lại.
+```
+
+Bảy căn đó không phải lỗi nhập liệu: sáu căn rộng 210 đến 260 m², căn còn lại 154 m² ở Quận 1. Tính theo giá mỗi m², chúng ở mức 83 đến 110 triệu, quanh trung vị chung 86,6 triệu. Xóa chúng đi là xóa đúng những căn lớn mà mô hình cần học. Rào Tukey chỉ đánh dấu chỗ cần nhìn kỹ.
+
+## Tương quan và cái bẫy của nó
+
+Hệ số tương quan Pearson đo mức hai cột cùng tăng giảm theo đường thẳng:
+
+$$
+r = \frac{\sum_i (x_i - \bar x)(y_i - \bar y)}{\sqrt{\sum_i (x_i - \bar x)^2}\,\sqrt{\sum_i (y_i - \bar y)^2}}
+$$
+
+| Cột | $r$ với giá |
+| --- | --- |
+| Diện tích | 0,83 |
+| Phòng ngủ | 0,60 |
+| Phòng tắm | 0,52 |
+| Khoảng cách tới trung tâm | −0,50 |
+| Tuổi nhà | −0,13 |
+| Tầng | 0,07 |
+
+$r$ chỉ nói hai cột đi cùng nhau, không nói cột nào gây ra cột nào. Phòng ngủ và phòng tắm đi cùng diện tích ($r$ với diện tích là 0,67 và 0,56), nên phần lớn tương quan của chúng với giá là của diện tích.
+
+## So các nhóm
+
+```figure
+/images/fig/ds/eda-district.png | Giá mỗi m² theo quận. Hộp là khoảng Q1 đến Q3, vạch đậm là trung vị, chấm là căn ngoài rào của từng quận.
+```
+
+Diện tích trung vị của sáu quận rất gần nhau, từ 75 đến 81 m². Vì vậy chênh lệch giá giữa các quận đến từ giá mỗi m²: trung vị 124 triệu ở Quận 1, 66 triệu ở Thủ Đức. Hộp thể hiện cả độ trải trong từng quận, điều mà một bảng trung bình che mất.
+
+## Khi nào dùng
+
+- Trước mọi mô hình: kích thước bảng, cột thiếu, phân phối mục tiêu, ngoại lai, tương quan, so nhóm.
+- Mỗi ngoại lai cần một lý do trước khi sửa hay xóa: lỗi nhập liệu thì sửa, trường hợp hiếm nhưng thật thì giữ.
+- Mỗi tương quan mạnh cần câu hỏi: có cột thứ ba nào đi cùng cả hai không?
+- Nếu sau đó tách tập học và tập kiểm tra, mọi con số dùng để biến đổi dữ liệu phải tính lại trên tập học.
+
+## Tự kiểm tra
+
+**1.** Một khu có $Q_1 = 4$ tỷ, $Q_3 = 10$ tỷ. Căn giá 20 tỷ có vượt rào trên không?
+
+> [!solution] Lời giải
+> $\text{IQR} = 6$, rào trên $= 10 + 1{,}5 \cdot 6 = 19$. Căn 20 tỷ vượt rào, nên được đánh dấu để xem kỹ: diện tích, vị trí, có nhập sai số không mới quyết định giữ hay sửa.
+
+**2.** Năm căn có giá 3, 4, 5, 6 và 22 tỷ. Trung bình và trung vị là bao nhiêu? Con số nào mô tả "giá điển hình" tốt hơn?
+
+> [!solution] Lời giải
+> Trung bình $= 40/5 = 8$ tỷ, trung vị là 5 tỷ. Bốn trong năm căn rẻ hơn trung bình, nên trung vị mô tả căn điển hình tốt hơn. Căn 22 tỷ kéo trung bình lên mà không thay đổi trung vị.
+
+**3.** Khoảng cách tới trung tâm có $r = -0{,}50$ với giá. Khi so những căn cùng diện tích, tương quan mạnh lên thành $-0{,}84$. Vì sao có thể như vậy, khi khoảng cách gần như không liên quan đến diện tích ($r = -0{,}02$)?
+
+> [!solution] Lời giải
+> Diện tích giải thích phần lớn chênh lệch giá. Trong tương quan thô, phần đó là nhiễu đối với khoảng cách. Khi bỏ phần do diện tích, phần giá còn lại chủ yếu do vị trí, nên khoảng cách giải thích được nhiều hơn.
+>
+> Cố định một cột thứ ba có thể làm tương quan yếu đi (phòng ngủ) hoặc mạnh lên (khoảng cách). Chỉ nhìn $r$ thô thì không biết được.
+
+## Thực hành với code
+
+Đọc dữ liệu, độ lệch, rào Tukey và tương quan:
+
+```snippet
+eda_summary
+```
+
+```output
+Shape: (600, 9) | Cột thiếu dữ liệu: {'distance_km': 12, 'house_age': 18, 'condition': 10}
+Độ lệch (skewness): price_billion = 1.0339, area_m2 = 1.6944
+Ngoại lai price_billion (1.5*IQR): {'q1': 5.057, 'median': 6.792, 'q3': 8.797, 'iqr': 3.74, 'lower_fence': -0.554, 'upper_fence': 14.408, 'outlier_count': 7, 'outlier_max': 23.0}
+  area_m2       : r = +0.8255
+  bedrooms      : r = +0.6002
+  distance_km   : r = -0.4954
+```
+
+Lược đồ và biểu đồ tán xạ bằng matplotlib:
+
+```snippet
+matplotlib_plots
+```
+
+Boxplot theo quận và ma trận tương quan bằng seaborn:
+
+```snippet
+seaborn_plots
+```
+
+```output
+            count   mean  median
+district                        
+Quan 1         74  9.857   9.696
+Quan 3         85  8.718   8.516
+Binh Thanh    112  7.714   7.588
+Quan 7        115  6.480   6.615
+Thu Duc       144  5.427   5.348
+Go Vap         70  5.271   5.134
+```
+
+> [!deep] Đào sâu: "so những căn cùng diện tích" tính thế nào
+> Đó là tương quan riêng phần (partial correlation). Hồi quy giá theo diện tích, lấy phần dư; hồi quy số phòng ngủ theo diện tích, lấy phần dư; rồi tính $r$ giữa hai phần dư. Phần dư là phần không giải thích được bằng đường thẳng theo diện tích.
+>
+> | Cột | $r$ thô | $r$ khi cố định diện tích |
+> | --- | --- | --- |
+> | Phòng ngủ | 0,60 | 0,12 |
+> | Phòng tắm | 0,52 | 0,13 |
+> | Khoảng cách | −0,50 | −0,84 |
+> | Tuổi nhà | −0,13 | −0,13 |
+>
+> Cách này chỉ bỏ quan hệ đường thẳng với diện tích. Lọc những căn 70 đến 90 m² cho tương quan 0,27, vì trong khoảng đó diện tích vẫn còn chênh nhau.
+
+> [!deep] Đào sâu: lấy log có luôn làm phân phối cân đối không
+> Với dữ liệu lệch phải, người ta hay dùng $\log(\text{giá})$. Ở bộ dữ liệu này, độ lệch đổi từ 1,03 thành −0,80: lệch sang trái, vì log kéo giãn phía giá thấp (căn rẻ nhất 1,5 tỷ).
+>
+> Biến đổi nào cũng cần vẽ lại lược đồ để kiểm tra, thay vì áp dụng theo thói quen.
+
+> [!sources]
+> - Matplotlib, [Plot types](https://matplotlib.org/stable/plot_types/index.html), bản 3.10.
+> - seaborn, [API reference](https://seaborn.pydata.org/api.html) (`boxplot`, `heatmap`), bản 0.13.
+> - James, Witten, Hastie, Tibshirani, Taylor, [An Introduction to Statistical Learning](https://www.statlearning.com/), bản Python 2023, chương 3.
