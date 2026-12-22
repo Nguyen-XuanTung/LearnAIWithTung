@@ -374,3 +374,188 @@ def poly_curve_fig() -> None:
     ax.set_ylabel("RMSE (triệu đồng)")
     ax.legend(loc="lower left", fontsize=10.5, frameon=False)
     save(fig, G, "poly-curve", degrees=deg.tolist(), train_rmse=tr.tolist(), val_rmse=va.tolist(), best=best)
+
+
+# ---------------------------------------------------------------- ml-06 logistic regression
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+
+_CHURN: dict = {}
+
+
+def churn_model() -> dict:
+    """The ml-06 split and fitted pipeline, built by the example's own functions."""
+    if not _CHURN:
+        ns = example("ml-fundamentals", "ml-06")
+        _, X_train, X_test, y_train, y_test = ns["load_and_split_churn"]()
+        pipe = ns["build_logistic_pipeline"](C=1.0).fit(X_train, y_train)
+        coef = dict(zip(pipe[0].get_feature_names_out(), pipe[-1].coef_[0]))
+        out = recorded_stdout("ml-fundamentals", "ml-06")
+        key = "cat__contract_type_Month-to-month"
+        assert f"{key}         {coef[key]:.4f}" in out
+        _CHURN.update(ns=ns, X_test=X_test, y_test=y_test, pipe=pipe, coef=coef, out=out)
+    return _CHURN
+
+
+@figure(G)
+def logit_sigmoid_fig() -> None:
+    """The sigmoid, and one customer moved along it by switching from a one-year to a monthly contract."""
+    coef = churn_model()["coef"]
+    dz = coef["cat__contract_type_Month-to-month"] - coef["cat__contract_type_One year"]
+    z0 = math.log(1 / 3)  # a customer at 25%: odds 1 to 3
+    z1 = z0 + dz
+    p0, p1 = float(sigmoid(z0)), float(sigmoid(z1))
+    fig, ax = new(4.6, 2.7)
+    zs = np.linspace(-6, 6, 300)
+    ax.plot(zs, sigmoid(zs), color=INK, lw=2)
+    ax.axhline(0.5, color=GRID, lw=1, zorder=0)
+    ax.axvline(0, color=GRID, lw=1, zorder=0)
+    ax.scatter([z0], [p0], s=70, color=BLUE, zorder=4)
+    ax.scatter([z1], [p1], s=70, marker="s", color=ORANGE, zorder=4)
+    ax.annotate("", xy=(z1 - 0.12, p1 - 0.02), xytext=(z0 + 0.12, p0 + 0.01),
+                arrowprops=dict(arrowstyle="->", color=INK, lw=1.4, connectionstyle="arc3,rad=-0.35"))
+    ax.text(z0 - 0.3, p0 + 0.02, f"hợp đồng một năm\np = {vn(p0, 2)}", ha="right", va="bottom", fontsize=10.5, color=BLUE)
+    ax.text(z1 + 0.35, p1 - 0.05, f"đổi sang theo tháng\nz + {vn(dz, 2)}, p = {vn(p1, 2)}", ha="left", va="top", fontsize=10.5, color=ORANGE)
+    ax.set_xlim(-6, 6)
+    ax.set_ylim(-0.03, 1.03)
+    ax.set_yticks([0, 0.5, 1], ["0", "0,5", "1"])
+    ax.set_xlabel("điểm z = b + w₁x₁ + w₂x₂ + ...")
+    ax.set_ylabel("xác suất rời đi")
+    save(fig, G, "logit-sigmoid", z0=round(z0, 4), p0=round(p0, 4), dz=round(float(dz), 4), z1=round(z1, 4), p1=round(p1, 4))
+
+
+@figure(G)
+def logit_threshold_fig() -> None:
+    """Test-set churn probabilities of the ml-06 model, split by the true label, with thresholds 0,5 and 0,3."""
+    m0 = churn_model()
+    ns, y_test, out = m0["ns"], m0["y_test"], m0["out"]
+    prob = m0["pipe"].predict_proba(m0["X_test"])[:, 1]
+    y = y_test.to_numpy()
+    stats = {}
+    for t, tag in ((0.5, "Default (tau=0.50)"), (0.3, "Tuned OOF (tau=0.30)")):
+        m = ns["evaluate_at_threshold"](y_test, prob, t)
+        line = next(l for l in out.splitlines() if tag in l)
+        assert f"{m['recall']:.4f}" in line and f"{m['precision']:.4f}" in line, (tag, m)
+        caught = int(((prob >= t) & (y == 1)).sum())
+        alarms = int(((prob >= t) & (y == 0)).sum())
+        stats[t] = (caught, alarms)
+    rng = np.random.default_rng(0)  # vertical jitter only, so dots do not hide each other
+    fig, ax = new(4.6, 2.6)
+    for row, label, colour, marker in ((1, 0, BLUE, "o"), (0, 1, ORANGE, "s")):
+        sel = y == label
+        ax.scatter(prob[sel], row + rng.uniform(-0.28, 0.28, sel.sum()), s=16, color=colour, marker=marker,
+                   alpha=0.75, linewidths=0)
+    handles = []
+    for t, ls in ((0.5, "-"), (0.3, "--")):
+        c, a = stats[t]
+        handles.append(ax.axvline(t, color=INK, lw=1.4, ls=ls, label=f"ngưỡng {vn(t, 1)}: bắt {c}/42, báo nhầm {a}"))
+    ax.legend(handles=handles, loc="lower left", bbox_to_anchor=(-0.02, 1.0), fontsize=10.5, frameon=False, handlelength=2.2)
+    ax.set_yticks([1, 0], ["ở lại (118)", "rời đi (42)"])
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(-0.5, 1.5)
+    ax.set_xticks([0, 0.25, 0.5, 0.75, 1], ["0", "0,25", "0,5", "0,75", "1"])
+    ax.set_xlabel("xác suất rời đi mô hình đưa ra")
+    save(fig, G, "logit-threshold", caught_05=stats[0.5][0], alarms_05=stats[0.5][1], caught_03=stats[0.3][0], alarms_03=stats[0.3][1])
+
+
+# ---------------------------------------------------------------- ml-08 naive Bayes
+
+NB_REVIEW = "giao nhanh nhung hang loi"
+
+
+def nb_counts() -> dict:
+    """Word counts per class on the ml-08 training split (single words, as the hand calculation uses)."""
+    import pandas as pd
+    from sklearn.feature_extraction.text import CountVectorizer
+    from sklearn.model_selection import train_test_split
+    from sklearn.naive_bayes import MultinomialNB
+
+    ns = example("ml-fundamentals", "ml-08")
+    df = pd.read_csv(ns["DATA_PATH"])
+    X_tr, _, y_tr, _ = train_test_split(df["text"], df["sentiment"], test_size=0.20, stratify=df["sentiment"], random_state=ns["SEED"])
+    vec = CountVectorizer().fit(X_tr)
+    X = vec.transform(X_tr)
+    y = y_tr.to_numpy()
+    vocab = list(vec.get_feature_names_out())
+    cnt = {c: np.asarray(X[y == c].sum(axis=0)).ravel() for c in (0, 1)}
+    clf = MultinomialNB(alpha=1.0).fit(X, y)
+    return {"vec": vec, "vocab": vocab, "cnt": cnt, "clf": clf, "docs": {c: int((y == c).sum()) for c in (0, 1)}}
+
+
+def nb_ratio(d: dict, word: str) -> float:
+    V = len(d["vocab"])
+    i = d["vocab"].index(word)
+    p1 = (d["cnt"][1][i] + 1) / (d["cnt"][1].sum() + V)
+    p0 = (d["cnt"][0][i] + 1) / (d["cnt"][0].sum() + V)
+    return float(p1 / p0)
+
+
+@figure(G)
+def nb_words_fig() -> None:
+    """How much each word of one review multiplies the odds of 'tích cực', by hand and checked against MultinomialNB."""
+    d = nb_counts()
+    words = [w for w in NB_REVIEW.split() if w in d["vocab"]]
+    assert words == ["giao", "nhanh", "hang", "loi"], words  # "nhung" never appears in training, so it is skipped
+    ratios = [nb_ratio(d, w) for w in words]
+    prior = d["docs"][1] / d["docs"][0]
+    odds = prior * float(np.prod(ratios))
+    p_hand = odds / (1 + odds)
+    p_lib = float(d["clf"].predict_proba(d["vec"].transform([NB_REVIEW]))[0, 1])
+    assert abs(p_hand - p_lib) < 1e-12, (p_hand, p_lib)
+    fig, ax = new(4.6, 2.5)
+    ys = np.arange(len(words))[::-1]
+    for y, w, r in zip(ys, words, ratios):
+        colour = BLUE if r > 1 else ORANGE
+        ax.barh(y, math.log10(r), height=0.55, color=colour)
+        ax.text(math.log10(r) + (0.04 if r > 1 else -0.04), y, f"× {vn(r, 2)}", va="center",
+                ha="left" if r > 1 else "right", fontsize=11, color=INK)
+    ax.axvline(0, color=INK, lw=1)
+    ax.set_yticks(ys, words, fontsize=12)
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ticks = [0.01, 0.1, 1, 10]
+    ax.set_xticks([math.log10(t) for t in ticks], ["0,01", "0,1", "1", "10"])
+    ax.set_xlim(-2.1, 1.35)
+    ax.set_xlabel("nhân tỉ số tích cực / tiêu cực với")
+    ax.text(-2.05, ys[0] + 0.62, "← kéo về tiêu cực", fontsize=10.5, color=ORANGE, va="bottom")
+    ax.text(0.06, ys[0] + 0.62, "kéo về tích cực →", fontsize=10.5, color=BLUE, va="bottom", ha="left")
+    ax.set_ylim(-0.6, len(words) - 0.1)
+    save(fig, G, "nb-words", words=words, ratios=[round(r, 4) for r in ratios], odds=round(odds, 4), p_pos=round(p_hand, 4),
+         counts={w: [int(d["cnt"][1][d["vocab"].index(w)]), int(d["cnt"][0][d["vocab"].index(w)])] for w in words},
+         totals=[int(d["cnt"][1].sum()), int(d["cnt"][0].sum())], vocab=len(d["vocab"]))
+
+
+@figure(G)
+def nb_gauss_fig() -> None:
+    """GaussianNB's view of one feature: a normal curve per class, fitted on the ml-08 breast cancer split."""
+    from sklearn.datasets import load_breast_cancer
+    from sklearn.model_selection import train_test_split
+    from sklearn.naive_bayes import GaussianNB
+
+    data = load_breast_cancer()
+    X_tr, _, y_tr, _ = train_test_split(data.data, data.target, test_size=0.20, stratify=data.target, random_state=42)
+    j = list(data.feature_names).index("mean radius")
+    clf = GaussianNB().fit(X_tr, y_tr)
+    xs = np.linspace(5, 30, 400)
+    x0 = 15.0
+    fig, ax = new(4.6, 2.6)
+    dens = {}
+    for c, label, colour, ls in ((1, "lành tính", BLUE, "-"), (0, "ác tính", ORANGE, "--")):
+        mu, var = clf.theta_[c, j], clf.var_[c, j]
+        f = np.exp(-(xs - mu) ** 2 / (2 * var)) / math.sqrt(2 * math.pi * var)
+        ax.plot(xs, f, color=colour, lw=2.2, ls=ls, label=f"{label}: trung bình {vn(mu, 1)}")
+        dens[label] = float(np.exp(-(x0 - mu) ** 2 / (2 * var)) / math.sqrt(2 * math.pi * var))
+        ax.scatter([x0], [dens[label]], s=50, color=colour, marker="o" if c == 1 else "s", zorder=4)
+    ax.plot([x0, x0], [0, max(dens.values()) * 1.35], color=MUTED, lw=1, ls=":")
+    ax.set_xlabel("bán kính trung bình của khối u")
+    ax.set_ylabel("mật độ")
+    ax.set_yticks([])
+    ax.set_ylim(0, ax.get_ylim()[1] * 1.4)
+    ax.legend(loc="upper right", fontsize=10.5, frameon=False)
+    save(fig, G, "nb-gauss", x0=x0, density={k: round(v, 4) for k, v in dens.items()},
+         train_counts={"benign": int((y_tr == 1).sum()), "malignant": int((y_tr == 0).sum())},
+         means={"benign": round(float(clf.theta_[1, j]), 3), "malignant": round(float(clf.theta_[0, j]), 3)})
