@@ -20,6 +20,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.ticker import ScalarFormatter  # noqa: E402
 from PIL import Image  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -88,10 +89,33 @@ def new(w: float = W, h: float = H, **kw: object):
     return plt.subplots(figsize=(w, h), **kw)
 
 
+class _CommaScalarFormatter(ScalarFormatter):
+    """Matplotlib's default tick labels with a comma decimal, as Vietnamese text writes 0,5."""
+
+    def __call__(self, x, pos=None):  # noqa: D401
+        return super().__call__(x, pos).replace(".", ",")
+
+    def get_offset(self):
+        return super().get_offset().replace(".", ",")
+
+
+def comma_ticks(fig) -> None:
+    """Give every axis that still uses the default number formatter comma decimals."""
+    for ax in fig.axes:
+        for axis in (ax.xaxis, ax.yaxis):
+            old = axis.get_major_formatter()
+            if type(old) is ScalarFormatter:
+                new_fmt = _CommaScalarFormatter(useOffset=old.get_useOffset(), useMathText=old.get_useMathText())
+                new_fmt.set_scientific(old._scientific)
+                new_fmt.set_powerlimits(old._powerlimits)
+                axis.set_major_formatter(new_fmt)
+
+
 def save(fig, group: str, name: str, **meta: object) -> str:
     """Write public/images/fig/<group>/<name>.png and remember what it shows."""
     path = OUT / group / f"{name}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
+    comma_ticks(fig)
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=200, bbox_inches="tight", pad_inches=0.06, metadata={"Software": None})
     plt.close(fig)

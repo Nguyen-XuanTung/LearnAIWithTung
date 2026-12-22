@@ -681,14 +681,6 @@ def la_map_fig() -> None:
 
 # ---------------------------------------------------------------- fnd-05 derivative, chain rule, gradient
 
-def _comma_ticks(ax) -> None:
-    """Comma decimals and a real minus sign on both axes' tick labels."""
-    from matplotlib.ticker import FuncFormatter
-    fmt = FuncFormatter(lambda v, _: (f"{v:g}").replace(".", ",").replace("-", "−"))
-    ax.xaxis.set_major_formatter(fmt)
-    ax.yaxis.set_major_formatter(fmt)
-
-
 def _fnd05() -> dict:
     ns = example("data-science", "fnd-05")
     out = recorded_stdout("data-science", "fnd-05")
@@ -726,7 +718,6 @@ def cal_slope_fig() -> None:
     ax.set_ylabel("mất mát L", fontsize=11)
     ax.set_ylim(-0.1, 2.6)
     ax.tick_params(labelsize=10.5)
-    _comma_ticks(ax)
     save(fig, G, "cal-slope", loss_at_15=r0["loss"], grad_w=r0["grad_w"], w_after=round(w1, 4), loss_after=round(r1["loss"], 4),
          minimum_w=2.0)
 
@@ -753,6 +744,5 @@ def cal_grad_fig() -> None:
     ax.set_ylabel("$w_2$", fontsize=11)
     ax.set_aspect("equal")
     ax.tick_params(labelsize=10.5)
-    _comma_ticks(ax)
     save(fig, G, "cal-grad", loss=d["loss"], grad=[float(v) for v in gw], minimum=[round(float(v), 4) for v in w_min],
          arrow=[float(v) for v in step])
