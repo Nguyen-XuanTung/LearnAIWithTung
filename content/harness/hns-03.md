@@ -60,25 +60,28 @@ def run(task, tools, model, max_steps=12):
 
 ## Khi nào thì dừng
 
-| Lý do dừng | Ai phát hiện | Harness nên làm gì |
-|---|---|---|
-| Mô hình ngừng gọi công cụ và kiểm tra đạt | Harness | Lưu kết quả, báo xong |
-| Hết lượt, hết token, hết tiền hoặc hết giờ | Harness | Dừng, lưu trạng thái, báo phần đã làm được |
-| Lỗi không phục hồi được | Harness | Dừng, báo lỗi rõ ràng, không giả vờ đã xong |
-| Cần người duyệt một hành động | Harness | Tạm dừng, lưu trạng thái, chờ |
-| Người dùng hủy | Giao diện | Dừng ngay, không để lại file ghi dở |
+- **Mô hình ngừng gọi công cụ và kiểm tra đạt:** lưu kết quả, báo xong.
+- **Hết lượt, hết token, hết tiền hoặc hết giờ:** dừng, lưu trạng thái, báo phần đã làm được.
+- **Lỗi không phục hồi được:** dừng, báo lỗi rõ ràng, không giả vờ đã xong.
+- **Cần người duyệt một hành động:** tạm dừng, lưu trạng thái, chờ.
+- **Người dùng hủy:** giao diện báo cho harness; dừng ngay, không để lại file ghi dở.
+
+Bốn trường hợp đầu do harness phát hiện.
 
 Khi gọi API mô hình, tín hiệu "muốn dừng" thường là lý do kết thúc của phản hồi: trả lời xong lượt, chứ không phải dừng để chờ kết quả công cụ. Nhưng đó chỉ là ý kiến của mô hình. Điều kiện dừng thật do harness quyết định.
 
 ## Lần chạy mẫu đặt lên vòng đời
 
-Với nhiệm vụ doanh thu tháng 11 và harness đầy đủ, mô hình được gọi 10 lần:
+Với nhiệm vụ doanh thu tháng 11 và harness đầy đủ, mô hình được gọi 10 lần. Hình đặt từng lượt lên các giai đoạn.
 
-- Lượt 1 đến 5: liệt kê thư mục, đọc bốn file. Ở lượt 4, việc đọc file TP.HCM hết thời gian chờ. Giai đoạn thực thi tự thử lại và thành công, mô hình chỉ thấy kết quả cuối.
-- Lượt 6: mô hình muốn ghi `bao_cao.md`. Giai đoạn kiểm tra chặn vì chỉ được ghi trong `reports/`.
-- Lượt 7: ghi đúng chỗ.
-- Lượt 8: mô hình báo xong. Bước kiểm tra thấy báo cáo có số liệu tháng 10, gửi góp ý, vòng lặp chạy tiếp.
-- Lượt 9 và 10: mô hình ghi lại báo cáo, báo xong, kiểm tra đạt, dừng với lý do "xong".
+![Mười lượt trên bốn hàng giai đoạn: lỗi ở thực thi lượt 4, bị chặn ở kiểm tra quyền lượt 6, chưa đạt ở kiểm tra kết quả lượt 8, đạt ở lượt 10](/images/fig/harness/run-lifecycle.png "Lần chạy đầy đủ của mô phỏng, mỗi lượt qua những giai đoạn nào. Lượt 8 và 10 mô hình báo xong nên không gọi công cụ.")
+
+- **Lượt 4:** đọc file TP.HCM hết thời gian chờ. Giai đoạn thực thi tự thử lại và thành công; mô hình chỉ thấy kết quả cuối.
+- **Lượt 6:** mô hình muốn ghi `bao_cao.md`. Giai đoạn kiểm tra chặn vì chỉ được ghi trong `reports/`, và lượt 7 ghi đúng chỗ.
+- **Lượt 8:** mô hình báo xong. Bước kiểm tra thấy số liệu tháng 10, gửi góp ý, vòng lặp chạy tiếp.
+- **Lượt 10:** báo xong lần nữa, kiểm tra đạt, dừng với lý do "xong".
+
+Ba ô vuông nằm ở ba giai đoạn khác nhau: mỗi giai đoạn xử lý một kiểu sự cố riêng.
 
 Bạn có thể xem từng lượt này trong mô phỏng ở bài [Agent loop](/#/lesson/agt-02).
 
@@ -97,10 +100,10 @@ Bạn có thể xem từng lượt này trong mô phỏng ở bài [Agent loop](
 > [!solution] Lời giải
 > Phản hồi không có lời gọi công cụ nên harness chạy `verify`, thấy không có file, gửi góp ý "Chưa đạt" và vòng lặp chạy tiếp. Nếu bỏ `verify`, harness tin lời mô hình và báo xong cho người dùng trong khi không có file nào.
 
-**3.** Vì sao nên lưu checkpoint sau mỗi lượt thay vì chỉ lưu khi xong?
+**3.** Chạy lại lần mẫu với `max_steps = 9`. Sau lượt 9, file `reports/2026-11-doanh-thu.md` trên đĩa đã ghi đúng 79,95 triệu. Harness nên báo "xong" hay "hết lượt"? Vì sao?
 
 > [!solution] Lời giải
-> Một lần chạy dài có thể bị ngắt giữa chừng: mất mạng, hết hạn mức API, máy tắt, hoặc đang chờ người duyệt. Có checkpoint thì chạy tiếp từ lượt gần nhất, không phải làm lại và trả tiền lại cho mọi lượt trước. Xem [Checkpoint và resume](/#/lesson/hns-13).
+> Báo "hết lượt", kèm phần đã làm được. Lượt 9 chỉ ghi file; mô hình chưa kịp báo xong nên bước kiểm tra chưa chạy lại sau lần chưa đạt ở lượt 8. Harness không biết file mới có đúng hay không. Trong mô phỏng, lần chạy này dừng với lý do hết ngân sách dù file đã đúng; người dùng tự kiểm tra hoặc cho chạy tiếp từ checkpoint, như bài [Checkpoint và resume](/#/lesson/hns-13).
 
 > [!sources]
 > - Anthropic, [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), 12/2024.

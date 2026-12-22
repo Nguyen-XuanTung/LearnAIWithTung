@@ -284,3 +284,49 @@ def script_vs_agent_fig() -> None:
     ax.legend(loc="upper right", fontsize=9, frameon=False)
     save(fig, G, "script-vs-agent", p_hi=0.999, p_lo=0.99, n=500, all_right_hi=round(float(hi[500]), 4),
          all_right_lo=round(float(lo[500]), 5))
+
+
+# Event order of runHarness(FULL_HARNESS) as "turn actor kind", pinned in tests/unit/agent-sims.test.ts.
+FULL_RUN_EVENTS = ['0 harness context', '1 model tool_call', '1 tool tool_result', '2 model tool_call', '2 tool tool_result', '3 model tool_call', '3 tool tool_result', '4 model tool_call', '4 tool error', '4 harness retry', '4 tool tool_result', '5 model tool_call', '5 tool tool_result', '6 model tool_call', '6 harness blocked', '7 model tool_call', '7 tool tool_result', '8 model final', '8 verifier verify', '9 model tool_call', '9 tool tool_result', '10 model final', '10 verifier verify']
+
+
+@figure(G)
+def run_lifecycle_fig() -> None:
+    """hns-03: the ten model turns of the full run laid on the lifecycle stages. A square marks the stage that
+    changed the course of the turn: the timeout the harness retried, the blocked write, the failed check."""
+    from matplotlib.lines import Line2D
+    ev = [(int(t), a, k) for t, a, k in (e.split() for e in FULL_RUN_EVENTS)]
+    rows = ["gọi mô hình", "kiểm tra quyền", "thực thi", "kiểm tra kết quả"]
+    marks: dict[tuple[int, int], bool] = {}  # (row, turn) -> went as planned
+    for t, actor, kind in ev:
+        if actor == "model":
+            marks[(0, t)] = True
+            if kind == "tool_call":
+                marks[(1, t)] = True
+        elif kind == "blocked":
+            marks[(1, t)] = False
+        elif kind == "tool_result":
+            marks.setdefault((2, t), True)
+        elif kind == "error":
+            marks[(2, t)] = False
+        elif kind == "verify":
+            marks[(3, t)] = t == 10
+    assert sorted(t for (r, t), ok in marks.items() if not ok) == [4, 6, 8]
+    assert [t for (r, t) in marks if r == 3] == [8, 10] and (2, 6) not in marks
+    fig, ax = new(3.5, 2.4)
+    for (r, t), ok in marks.items():
+        if ok:
+            ax.plot(t, -r, "o", ms=8, color=BLUE)
+        else:
+            ax.plot(t, -r, "s", ms=8, color=ORANGE)
+    ax.set_yticks([-r for r in range(len(rows))], rows, fontsize=9)
+    ax.set_xticks(range(1, 11))
+    ax.set_xlabel("lượt gọi mô hình")
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_xlim(0.4, 10.6)
+    ax.set_ylim(-3.6, 0.5)
+    ax.legend(handles=[Line2D([], [], ls="", marker="o", ms=7, color=BLUE, label="qua bình thường"),
+                       Line2D([], [], ls="", marker="s", ms=7, color=ORANGE, label="có sự cố")],
+              loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False, fontsize=9, handletextpad=0.3)
+    save(fig, G, "run-lifecycle", events=FULL_RUN_EVENTS)

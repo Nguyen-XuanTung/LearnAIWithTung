@@ -66,6 +66,42 @@ describe('harness runs: same model script, different harness', () => {
     expect(labels[5]).toContain('12 lượt');
   });
 
+  it('the full run passes the lifecycle stages in the order hns-03 draws', () => {
+    // scripts/figlib/agent.py (FULL_RUN_EVENTS, figure run-lifecycle) copies this order
+    expect(runHarness(FULL_HARNESS).events.map((e) => `${e.step} ${e.actor} ${e.kind}`)).toEqual([
+      '0 harness context',
+      '1 model tool_call',
+      '1 tool tool_result',
+      '2 model tool_call',
+      '2 tool tool_result',
+      '3 model tool_call',
+      '3 tool tool_result',
+      '4 model tool_call',
+      '4 tool error',
+      '4 harness retry',
+      '4 tool tool_result',
+      '5 model tool_call',
+      '5 tool tool_result',
+      '6 model tool_call',
+      '6 harness blocked',
+      '7 model tool_call',
+      '7 tool tool_result',
+      '8 model final',
+      '8 verifier verify',
+      '9 model tool_call',
+      '9 tool tool_result',
+      '10 model final',
+      '10 verifier verify',
+    ]);
+  });
+
+  it('with a 9-turn limit the report on disk is already right but the run stops on budget, unverified (hns-03)', () => {
+    const run = runHarness({ ...FULL_HARNESS, maxSteps: 9 });
+    expect(run.stoppedBy).toBe('budget');
+    expect(run.events.at(-1)!.state.writtenFiles[REPORT_PATH]?.total).toBe(79_950_000);
+    expect(run.events.filter((e) => e.kind === 'verify').length).toBe(1);
+  });
+
   it('raw harness writes a wrong report in the wrong place and believes it is done', () => {
     const run = runHarness(RAW_HARNESS);
     expect(run.success).toBe(false);
