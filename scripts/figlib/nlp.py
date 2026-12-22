@@ -388,3 +388,97 @@ def nlp05_projection_fig() -> None:
     fig.tight_layout(pad=0.3)
     save(fig, G, "nlp-embedding-2d", source="examples/nlp/nlp-05.py train_word_embeddings, PCA 2 thành phần",
          explained=[round(float(v), 4) for v in ev], shared=[words[i] for i in shared])
+
+
+# ---------------------------------------------------------------- nlp-06
+
+@figure(G)
+def nlp06_bio_sentences_fig() -> None:
+    """Three sentences in which the label of "Nam" depends on the words after it, with BIO tags."""
+    from . import GREEN, GREEN_TINT
+
+    colors = {"PER": (BLUE, BLUE_TINT), "LOC": (GREEN, GREEN_TINT), "ORG": (ORANGE, ORANGE_TINT)}
+    ns = example("nlp", "nlp-06")
+    cases = [
+        (["Minh", "nhắc", "đến", "Nam", "trong_lớp"], [(0, 0, "PER"), (3, 3, "PER")]),
+        (["Minh", "nhắc", "đến", "Nam", "Bộ", "trên_bản_đồ"], [(0, 0, "PER"), (3, 4, "LOC")]),
+        (["Minh", "nhắc", "đến", "Nam", "Á", "Bank", "tuyển_dụng"], [(0, 0, "PER"), (3, 5, "ORG")]),
+    ]
+    sents, tag_seqs = ns["build_ner_bio_dataset"]()
+    pairs = list(zip(map(tuple, sents), map(tuple, tag_seqs)))
+    assert_recorded("nlp-06", "  Bank       I-ORG")
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import TextPath
+
+    def inches(text: str, size: float) -> float:
+        return TextPath((0, 0), text, size=size, prop=FontProperties(size=size)).get_extents().width / 72
+
+    fw, fh = 4.3, 2.75  # axes span the figure, so one data unit is one inch
+    fig, ax = new(fw, fh)
+    ax.set_position([0, 0, 1, 1])
+    ax.axis("off")
+    ax.set_xlim(0, fw)
+    ax.set_ylim(0, fh)
+    tok_pt, tag_pt, bh, gap = 11.5, 9.5, 0.32, 0.05
+    y = fh - 0.95
+    for toks, spans in cases:
+        tags = ns["spans_to_bio"](len(toks), spans)
+        assert (tuple(toks), tuple(tags)) in pairs  # the sentence is in the lesson's data set
+        x = 0.02
+        for tok, tag in zip(toks, tags):
+            label = tok.replace("_", " ")
+            w = max(inches(label, tok_pt), inches(tag, tag_pt)) + 0.12
+            ent = tag[2:] if tag != "O" else None
+            edge, fill = colors[ent] if ent else ("#cfc9bf", "white")
+            ax.add_patch(FancyBboxPatch((x, y), w, bh, boxstyle="round,pad=0,rounding_size=0.05",
+                                        facecolor=fill, edgecolor=edge, linewidth=1.3 if ent else 0.8))
+            ax.text(x + w / 2, y + bh / 2, label, ha="center", va="center", fontsize=tok_pt, color=INK)
+            ax.text(x + w / 2, y - 0.12, tag, ha="center", va="center", fontsize=tag_pt,
+                    color=edge if ent else MUTED)
+            x += w + gap
+        assert x < fw, x
+        y -= 0.78
+    lx = 0.02
+    for ent, (edge, fill) in colors.items():
+        name = {"PER": "người", "LOC": "nơi chốn", "ORG": "tổ chức"}[ent]
+        ax.add_patch(FancyBboxPatch((lx, fh - 0.36), 0.24, 0.2, boxstyle="round,pad=0,rounding_size=0.04",
+                                    facecolor=fill, edgecolor=edge, linewidth=1.3))
+        ax.text(lx + 0.31, fh - 0.26, name, va="center", fontsize=10.5, color=INK)
+        lx += 0.31 + inches(name, 10.5) + 0.3
+    save(fig, G, "nlp-bio-sentences", source="examples/nlp/nlp-06.py spans_to_bio, build_ner_bio_dataset")
+
+
+@figure(G)
+def nlp06_nam_confusion_fig() -> None:
+    """Tag predicted for "Nam" after "đến", by its true entity type, for one-way and two-way LSTMs."""
+    ns = example("nlp", "nlp-06")
+    import contextlib as _c
+
+    with _c.redirect_stdout(io.StringIO()):
+        r = ns["train_and_predict"]()
+    ents = ["PER", "LOC", "ORG"]
+    preds = ["B-PER", "B-LOC", "B-ORG"]
+    fig, axes = new(4.6, 2.5, ncols=2)
+    meta = {}
+    for ax, name in zip(axes, ("LSTM một chiều", "LSTM hai chiều")):
+        table = ns["nam_confusion"](r["va_s"], r["va_t"], r["preds"][name])
+        for ent, row in table.items():
+            assert_recorded("nlp-06", f"  {ent}: " + ", ".join(f"{tag} {n}" for tag, n in sorted(row.items())))
+        m = np.array([[table.get(e, {}).get(p, 0) for p in preds] for e in ents])
+        meta[name] = m.tolist()
+        ax.imshow(m, cmap="Blues", vmin=0, vmax=40)
+        for i in range(3):
+            for j in range(3):
+                v = int(m[i, j])
+                ax.text(j, i, str(v), ha="center", va="center", fontsize=11,
+                        color="white" if v > 25 else (INK if v else "#c9c3b8"))
+        ax.set_xticks(range(3), preds, fontsize=8.8)
+        ax.set_yticks(range(3), ents, fontsize=9.5)
+        ax.tick_params(length=0)
+        ax.set_title(name, fontsize=10.5, pad=6)
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+    axes[0].set_ylabel("loại đúng", fontsize=10)
+    fig.supxlabel("nhãn đoán cho Nam", fontsize=10, y=0.02)
+    fig.tight_layout(pad=0.3, w_pad=1.2)
+    save(fig, G, "nlp-nam-confusion", source="examples/nlp/nlp-06.py train_and_predict, nam_confusion", tables=meta)

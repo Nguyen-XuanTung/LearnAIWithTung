@@ -18,87 +18,60 @@
   ],
   "sources": [
     "slp3",
-    "hf-nlp"
+    "hf-nlp",
+    "pytorch-docs",
+    "sklearn"
   ],
   "libraries": [
     "torch",
     "scikit-learn"
   ],
   "objectives": [
-    "Hiểu gán nhãn chuỗi BIO (B-PER, I-PER, B-LOC, O) và đánh giá theo thực thể thay vì chỉ accuracy từng token.",
-    "Nhận biết cách dùng pipeline NER có sẵn và mô hình BiLSTM/Transformer gắn nhãn chuỗi."
+    "Gán nhãn BIO cho một câu và đọc ngược chuỗi nhãn thành các thực thể.",
+    "Tính tay precision, recall và F1 theo thực thể, và giải thích vì sao độ chính xác theo token đánh giá quá cao.",
+    "Giải thích vì sao gán nhãn chuỗi cần ngữ cảnh phía sau, và biết giới hạn của điểm số trên dữ liệu sinh từ mẫu câu."
   ],
   "playground": null,
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nTrong trích xuất thông tin từ hóa đơn, tin nhắn đặt hàng hay hợp đồng, doanh nghiệp cần tự động bóc tách đúng **cụm thực thể** (như `[PER Nguyễn Văn An]`, `[ORG Công ty ABC]`, `[LOC Hà Nội]`) chứ không chỉ phân loại cả câu. Khác với bài `nlp-03` gán 1 nhãn cho cả câu, bài toán **NER (Named Entity Recognition)** phải gán 1 nhãn cho từng vị trí từ $t$ và giữ nguyên ranh giới bắt đầu/kết thúc của cụm nhiều từ.\n\nNếu đánh giá mô hình NER bằng tỷ lệ đúng từng từ (`Token Accuracy`), bạn rất dễ bị đánh lừa: vì phần lớn các từ trong câu đều mang nhãn `O` (`Outside`), một mô hình đoán sai ranh giới `[PER Nguyễn] [PER Văn An]` thành hai thực thể rời rạc hoặc bỏ sót từ cuối vẫn đạt `Token Accuracy` trên 70% trong khi toàn bộ thực thể rút trích đều hỏng!\n\n## Lý thuyết đủ dùng\n\n![Lược đồ BIO tagging, Span F1 và kiến trúc BiLSTM trong NER](/diagrams/nlp-06.svg)\n\n**Quan sát hình:** Mỗi thực thể nhiều từ được mã hóa theo chuẩn **BIO**: từ đầu cụm gán `B-TYPE` (Begin), các từ tiếp theo cùng thực thể gán `I-TYPE` (Inside), và các từ ngoài thực thể gán `O` (Outside). Khi giải mã ngược lại thành span thực thể `(start, end, TYPE)`, cả cặp ranh giới lẫn loại thực thể đều phải khớp chính xác 100% mới được tính là đúng.\n\nHai điểm cốt lõi khi làm NER thực hành:\n1. **Token Accuracy vs Span-level Entity F1 & Lỗi chuyển tiếp BIO**:\n   - **Span F1** đối chiếu tập các bộ ba `(start, end, entity_type)` giữa nhãn chuẩn và dự đoán:\n\n$$\n\\text{Span F1} = \\frac{2 \\cdot \\text{Precision}_{\\text{span}} \\cdot \\text{Recall}_{\\text{span}}}{\\text{Precision}_{\\text{span}} + \\text{Recall}_{\\text{span}}}\n$$\n\n   - **Illegal BIO Transitions**: các chuyển nhãn như `O -> I-PER` (nhảy thẳng vào `I-` mà không có `B-`) hoặc `B-ORG -> I-PER` (đổi loại thực thể giữa chừng) là lỗi cấu trúc cần theo dõi (trong sản xuất dùng tầng CRF hoặc giải mã có ràng buộc để triệt tiêu).\n2. **Tại sao ngữ cảnh bên phải quan trọng (`UniLSTM` vs `BiLSTM`)**:\n   - Xét cụm *\"Nam làm ở Ngân hàng ABC\"* vs *\"Nam đi du lịch ở Nam Định\"*: chỉ đọc bên trái từ đầu câu tới từ *\"Nam\"* không đủ phân biệt người (`PER`) hay địa danh (`LOC`), mà phải đọc cả từ đứng sau nó.\n   - **UniLSTM** chỉ đọc từ trái sang phải nên mù ngữ cảnh bên phải; **BiLSTM** (hoặc Encoder 2 chiều như BERT/PhoBERT) ghép trạng thái ẩn $\\overrightarrow{h}_t$ và $\\overleftarrow{h}_t$ tại mỗi bước $t$, nhìn trọn cả câu trước khi quyết định nhãn.\n\n**Khi nào nên dùng và không nên dùng:**\n\n| Kiến trúc | Nên dùng khi | Không nên dùng khi |\n| --- | --- | --- |\n| `Sklearn` Feature Baseline (`+-1` token context) | Cần mô hình siêu nhanh chạy CPU cho mẫu câu quy tắc gọn, ít lệ thuộc khoảng cách xa | Thực thể phức tạp cần phụ thuộc ngữ cảnh dài hơn cửa sổ +-1 |\n| `BiLSTM` / Pretrained `PhoBERT` Token Classification | Cần khai thác đầy đủ ngữ cảnh hai chiều trái và phải, xử lý tốt ranh giới BIO thực thể tiếng Việt | Chưa chuẩn hóa tách từ đồng bộ với bộ gán nhãn khiến ranh giới span bị lệch |\n\n## Thư viện sử dụng\n\n| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |\n| --- | --- | --- | --- | --- | --- |\n| `torch` (`nn.LSTM`) | Xây dựng mô hình UniLSTM và BiLSTM (`bidirectional=True`) | `nn.Embedding(..., padding_idx=0)`, `nn.LSTM(..., bidirectional=True)` | Input: tensor ID câu `(B, T)`; Output: logits `(B, T, num_tags)` | Dùng `CrossEntropyLoss()` mà quên đặt `ignore_index=PAD_TAG_ID` làm mất cân bằng gradient ở phần đệm | `transformers` `AutoModelForTokenClassification` (PhoBERT NER) |\n| `scikit-learn` | Tạo mô hình cơ sở phân loại từng token với đặc trưng ngữ cảnh lân cận `+-1` | `DictVectorizer`, `LogisticRegression`, `make_pipeline` | Input: danh sách dict đặc trưng token; Output: chuỗi nhãn BIO | Rò rỉ câu giữa Train/Test hoặc không dùng `+-1` ngữ cảnh làm mô hình đoán mù theo từ đơn | `sklearn-crfsuite` |\n| `seqeval` (Môi trường thực tế) | Tính chuẩn xác Precision, Recall, Span-level F1 theo từng loại thực thể từ chuỗi BIO | `f1_score(y_true, y_pred)`, `classification_report` | Input: `list[list[str]]` nhãn BIO; Output: Span F1 từng lớp | Dùng nhầm `sklearn.metrics.f1_score` theo từng token thay vì chấm toàn bộ span thực thể | Hàm `compute_span_f1` tự cài trong bài |\n\n## Workflow thực tế\n\n1. **Chuyển span sang chuỗi nhãn BIO**: kiểm tra kỹ xem các cụm có chồng chéo hoặc dính khoảng trắng đầu/cuối trước khi gán `B-` / `I-` không.\n2. **Thiết kế hàm chấm Span F1 và bộ đếm Illegal BIO**: luôn dùng hai chỉ số này thay cho `Token Accuracy` trong suốt quá trình thí nghiệm.\n3. **Chạy Baseline nhanh với ngữ cảnh `+-1` (`DictVectorizer` + `LogReg`)**: đánh giá mức sàn tốc độ cao trước khi huấn luyện mạng nơ-ron.\n4. **Huấn luyện PyTorch `BiLSTM` kèm `ignore_index=PAD_TAG_ID`**: kiểm soát không để token `<PAD>` làm nhiễu hàm mất mát và đối chiếu trực tiếp với `UniLSTM` trên tập có nhập nhằng ngữ cảnh bên phải.\n5. **Kiểm tra định tính ca lỗi BIO**: phát hiện các chuỗi chuyển nhãn `O -> I-` để cân nhắc thêm tầng hậu kiểm ràng buộc hợp lệ hoặc nâng cấp lên PhoBERT NER.\n\n## Tổng kết nhanh\n\n- Đừng bao giờ tin tưởng riêng `Token Accuracy` trong NER: một dự đoán sai lệch ranh giới thực thể vẫn cho Token Accuracy cao (`0.7143`) trong khi `Span F1` tụt thê thảm (`0.3333`).\n- Chuẩn BIO (`B-`, `I-`, `O`) cho phép tách rạch ròi hai thực thể cùng loại đứng sát nhau và phát hiện chuyển nhãn bất hợp lệ (`O -> I-`).\n- `UniLSTM` mù ngữ cảnh tương lai bên phải nên sụt giảm mạnh xuống `SpanF1 = 0.6452` và sinh tới `33` lỗi chuyển nhãn bất hợp lệ trên tập kiểm chứng, trong khi `BiLSTM` đạt `SpanF1 = 1.0000` và `0` lỗi chuyển nhãn.\n- Ở bài toán thật tiếng Việt có từ vựng mở rộng ngoài từ điển, nâng cấp trực tiếp từ BiLSTM sang `AutoModelForTokenClassification` (PhoBERT / XLM-R) ở bài `nlp-10` là bước tiếp theo tự nhiên.\n\n## Giải thích code mẫu theo khối\n\nFile `nlp-06.py` cài đặt đầy đủ vòng đời thực hành NER trên CPU:\n\n- **Khối `bio_span_metrics`**: viết hai chiều chuyển đổi `spans_to_bio` <-> `bio_to_spans`, hàm đếm chuyển nhãn lỗi `count_illegal_bio_transitions` (nhảy thẳng `O -> I-` hoặc đổi loại `B-A -> I-B`), và hai thước đo `compute_token_accuracy` vs `compute_span_f1` để chứng minh sự chênh lệch trên ví dụ chuẩn đoán sai ranh giới.\n- **Khối `ner_dataset`**: tạo tập dữ liệu NER tiếng Việt gồm nhiều mẫu câu chứa tên riêng nhập nhằng ngữ cảnh bên phải (ví dụ từ *\"Nam\"* hay *\"Bình\"* có thể là `PER` hoặc `LOC`/`ORG` tùy cụm từ đi ngay sau nó), tách chuẩn Train/Val (108 câu Val).\n- **Khối `bilstm_vs_sklearn`**: so sánh công bằng 3 mô hình trên cùng tập Validation: `Sklearn LogReg (+-1)` dùng `DictVectorizer` với cửa sổ từ trái/phải, `PyTorch UniLSTM` (`bidirectional=False`) và `PyTorch BiLSTM` (`bidirectional=True`, `ignore_index=PAD_TAG_ID`).\n\n## Đọc kết quả thực tế\n\nKết quả chạy `examples/nlp/nlp-06.py` minh họa sắc nét hai bài học quan trọng nhất của NER:\n\n```text\n=== 1. Kiểm chứng Token Accuracy vs Span F1 ===\nToken Accuracy=0.7143 (cao giả tạo!) vs Span F1={'precision': 0.3333, 'recall': 0.3333, 'span_f1': 0.3333}\n\n=== 2. So sánh trên tập Validation (108 câu) ===\n  Sklearn LogReg (+-1)   | TokenAcc=1.0000 | SpanF1=1.0000 | IllegalBIO=0\n  PyTorch UniLSTM        | TokenAcc=0.8986 | SpanF1=0.6452 | IllegalBIO=33\n  PyTorch BiLSTM         | TokenAcc=1.0000 | SpanF1=1.0000 | IllegalBIO=0\n```\n\nNhìn vào bảng đối chiếu trên 108 câu Validation:\n- `PyTorch UniLSTM` chỉ đạt `TokenAcc = 0.8986` (nhìn thoáng tưởng gần 90% là tốt!), nhưng khi chấm đúng thước đo thực thể thì `SpanF1` chỉ còn `0.6452` và phát sinh `33` chuyển nhãn BIO bất hợp lệ do không nhìn được từ đứng sau để giải mã nhập nhằng.\n- Cả `Sklearn LogReg (+-1)` (nhờ nhận được đặc trưng từ kế tiếp `+1`) lẫn `PyTorch BiLSTM` (nhờ chạy hai chiều trái-phải) đều đạt `TokenAcc = 1.0000`, `SpanF1 = 1.0000` và `IllegalBIO = 0` trên bộ kiểm chứng này.\n\n## AI Coding Practice\n\nDùng prompt dưới đây để nhờ AI tạo khung chấm điểm Span F1 và mô hình NER BiLSTM sạch lỗi padding:\n\n```text\nViết script Python cài đặt: (1) hàm chuyển đổi BIO sang tập span (start, end, type) và tính Span-level F1 cùng số lượng chuyển nhãn BIO bất hợp lệ (O -> I- hoặc đổi loại); (2) lớp PyTorch BiLSTMTagger (nn.Embedding có padding_idx=0, nn.LSTM bidirectional=True) huấn luyện với CrossEntropyLoss(ignore_index=PAD_TAG_ID) và loại bỏ hoàn toàn vị trí đệm khi giải mã nhãn trên tập validation.\n```\n\n**Checklist kiểm chứng code AI tạo ra trước khi tin tưởng:**\n- [ ] Có tách rạch ròi thước đo `Span F1` khỏi `Token Accuracy` không?\n- [ ] Hàm `CrossEntropyLoss` có đặt đúng `ignore_index=PAD_TAG_ID` và lúc dự đoán trên Validation có cắt đúng theo độ dài câu thật thay vì tính cả `<PAD>` không?\n- [ ] Khi chạy `bio_to_spans`, mô hình có xử lý trường hợp đang mở một thực thể `B-PER` rồi gặp ngay `B-PER` khác đứng sát cạnh mà không bị gộp thành một thực thể lớn không?\n- [ ] Trong lớp BiLSTM, đã bật `batch_first=True` nhất quán với hình dạng tensor `(B, T)` chưa?",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\n### Giải phẫu ràng buộc CRF trên đỉnh BiLSTM / PhoBERT\n\nNgay cả với BiLSTM rất tốt trên câu ngắn, đầu ra softmax độc lập tại mỗi bước $t$ vẫn có thể sinh ra chuỗi lỗi như `B-PER -> I-LOC` ở những câu dài nhiễu. Lớp **Conditional Random Field (BiLSTM-CRF)** bổ sung ma trận điểm chuyển tiếp $T \\in \\mathbb{R}^{K \\times K}$ học xác suất hợp lệ giữa nhãn $y_{t-1}$ và $y_t$, rồi dùng thuật toán Viterbi tìm chuỗi nhãn toàn cục có tổng điểm cao nhất. Trong thực tế với Transformer lớn như PhoBERT, chỉ cần lớp Linear trên từng token đã cho tỷ lệ lỗi chuyển BIO cực thấp nhưng vẫn thường kèm một bước hậu kiểm hoặc ép `I-` hợp lệ khi giải mã.\n\n### Từ BiLSTM đến Fine-tuning PhoBERT NER\n\nMô hình BiLSTM tự train từ đầu bị giới hạn trong từ điển nhỏ học từ tập gán nhãn NER (thường chỉ vài nghìn câu, rất đắt công gán nhãn). Khi đưa vào dữ liệu doanh nghiệp thật nhiều tên riêng mới chưa thấy bao giờ, cách làm chuẩn là thay tầng nhúng + BiLSTM bằng **PhoBERT / XLM-RoBERTa** + lớp `nn.Linear(hidden_size, num_tags)`. Vì bài toán lúc này chia theo *subword*, lưu ý phải chỉ định đúng quy tắc căn nhãn: thường chỉ chấm loss trên subword đầu tiên của mỗi từ (các subword theo sau gán `ignore_index = -100`).\n\n## Tài liệu chính thức và tham khảo\n\n- `slp3`: Daniel Jurafsky & James H. Martin, *Speech and Language Processing* (3rd ed.), Chapter 8: Sequence Labeling for Parts of Speech and Named Entities (BIO tagging, BiLSTM, CRF, Span F1).\n- `hf-nlp`: Hugging Face NLP Course, Chapter 7: Token Classification (NER pipeline, chuẩn bị nhãn subword và thư viện `seqeval`).",
+  "lede": "Cùng chữ Nam có thể là người, nơi chốn hay tổ chức, và chỉ từ đứng sau mới cho biết. Gán nhãn BIO cho từng từ, chấm F1 theo thực thể thay vì theo token, và thấy vì sao LSTM một chiều đoán sai còn LSTM hai chiều thì không.",
+  "format": "lecture",
+  "body": "## Nam là người, nơi chốn hay tổ chức?\n\nMột hệ thống đọc tin nhắn cần rút ra tên người, nơi chốn và tổ chức. Cùng chữ \"Nam\" trong ba câu dưới đây thuộc ba loại khác nhau, và chỉ những từ đứng sau nó mới cho biết loại nào.\n\n```figure\n/images/fig/nlp/nlp-bio-sentences.png | Ba câu bắt đầu giống nhau, mỗi từ một khung màu theo loại thực thể và nhãn BIO bên dưới\ncaption: Bốn từ đầu của ba câu giống hệt nhau. Nam là người khi đứng một mình, là nơi chốn trong Nam Bộ, là tổ chức trong Nam Á Bank. Cả ba câu đều có trong dữ liệu của ví dụ, nhãn sinh bằng hàm spans_to_bio.\n```\n\nNhận dạng thực thể có tên (Named Entity Recognition, NER) gán cho **mỗi từ** một nhãn. Lược đồ BIO dùng ba loại nhãn: B- cho từ đầu của một thực thể, I- cho các từ tiếp theo của cùng thực thể đó, O cho từ nằm ngoài mọi thực thể. Đọc ngược chuỗi nhãn sẽ ra các khoảng (vị trí đầu, vị trí cuối, loại).\n\n## Chấm theo thực thể, không theo từ\n\nCâu \"Lan làm ở FPT Software tại Huế\" có ba thực thể. Một mô hình cắt cụt \"FPT Software\" và gọi Huế là tổ chức:\n\n```output\n  từ        đúng   đoán\n  Lan       B-PER  B-PER\n  làm       O      O\n  ở         O      O\n  FPT       B-ORG  B-ORG\n  Software  I-ORG  O\n  tại       O      O\n  Huế       B-LOC  B-ORG\n```\n\nNăm trên bảy từ có nhãn đúng: độ chính xác theo token là $5/7 = 0{,}714$. Nhưng người dùng cần cả thực thể. Đọc ngược hai chuỗi nhãn:\n\n```output\nĐúng: (0, 0, PER) (3, 4, ORG) (6, 6, LOC)\nĐoán: (0, 0, PER) (3, 3, ORG) (6, 6, ORG)\n```\n\nChỉ \"Lan\" khớp cả ranh giới lẫn loại. Gọi $k$ là số thực thể trùng khớp, $m$ số thực thể đoán, $n$ số thực thể thật. Ở đây $k = 1$, $m = n = 3$:\n\n$$\nP = \\frac{k}{m}, \\qquad R = \\frac{k}{n}\n$$\n\n$$\nF_1 = \\frac{2PR}{P + R} = \\frac{2k}{m + n}\n$$\n\nPrecision, recall và F1 đều bằng $1/3$, trong khi theo token là 0,714.\n\n## Mô hình cần nhìn từ phía sau\n\nVí dụ sinh 432 câu theo mẫu, như ba câu trong hình đầu, và giữ 108 câu để chấm. Ba mô hình học trên 324 câu còn lại; dòng đầu là mốc đoán toàn O:\n\n```output\nmô hình             token     F1 sai BIO\nđoán toàn O        0.5084 0.0000       0\nLogReg cửa sổ ±1   1.0000 1.0000       0\nLSTM một chiều     0.8986 0.6452      33\nLSTM hai chiều     1.0000 1.0000       0\n```\n\nLSTM một chiều đúng gần 90% số token nhưng F1 chỉ 0,65. Lý do nằm ở từ Nam:\n\n```figure\n/images/fig/nlp/nlp-nam-confusion.png | Hai bảng đếm nhãn đoán cho từ Nam theo loại đúng, LSTM một chiều và LSTM hai chiều\ncaption: Mỗi hàng là loại đúng của Nam trong 98 câu xác thực có Nam sau chữ đến. LSTM một chiều gán B-ORG cho cả ba hàng; LSTM hai chiều đúng hết. Đếm bằng hàm nam_confusion của ví dụ.\n```\n\nLSTM một chiều đọc từ trái sang phải. Khi tới Nam, nó mới thấy \"Minh nhắc đến\", giống nhau ở cả ba loại, nên chỉ chọn được một nhãn cho mọi câu. LSTM hai chiều đọc thêm một lượt từ phải sang trái, nên tại Nam nó đã biết từ sau là \"Bộ\", \"Á\" hay \"trong_lớp\". Hồi quy logistic với cửa sổ một từ hai bên cũng thấy từ ngay sau, nên cũng đúng hết.\n\nTính lại F1 của LSTM một chiều từ số đếm:\n\n```output\nMột chiều: trùng 150, đoán 249, thật 216\n```\n\n$F_1 = 2k/(m + n) = 300/465 = 0{,}645$.\n\n## Khi nào dùng\n\n- Báo cáo F1 theo thực thể, tách theo từng loại. Đoán toàn O đã đúng một nửa số token mà không tìm được thực thể nào.\n- Đếm chuyển nhãn sai, như O rồi I-PER, hay B-ORG rồi I-LOC: chuỗi như vậy không đọc ngược thành thực thể hợp lệ.\n- Điểm 1,0 ở đây không nói gì về văn bản thật: câu chấm và câu học sinh từ cùng mẫu, như cái bẫy trong bài [Text Classification và Sentiment Analysis: Truyền thống vs Hiện đại](/#/lesson/nlp-03). Ví dụ chỉ cho thấy mô hình nào nhìn được từ phía sau.\n- Với tiếng Việt thật, thường tinh chỉnh một mô hình đã học sẵn, như ở bài [BERT và Transformer cho NLP ứng dụng](/#/lesson/nlp-10). Cách tách từ khi gán nhãn và khi dự đoán phải giống nhau, nếu không ranh giới thực thể sẽ lệch.\n\n## Tự kiểm tra\n\n**1.** Gán nhãn BIO cho câu \"Trang ghé qua tỉnh Hà Nam ăn_tối\", với Trang là người và Hà Nam là nơi chốn. Đọc ngược ra những khoảng nào?\n\n> [!solution] Lời giải\n> B-PER O O O B-LOC I-LOC O. Đọc ngược: (0, 0, PER) và (4, 5, LOC). \"tỉnh\" mang nhãn O vì theo cách gán nhãn của ví dụ, nó không thuộc tên riêng.\n\n**2.** Vì sao LSTM một chiều có đúng 33 chuyển nhãn sai?\n\n> [!solution] Lời giải\n> Nó gán B-ORG cho mọi Nam đứng sau \"đến\". Trong 33 câu Nam Bộ, từ \"Bộ\" vẫn được gán I-LOC, nên có cặp B-ORG rồi I-LOC: mỗi câu một chuyển nhãn sai. Câu Nam Á Bank cho B-ORG rồi I-ORG, hợp lệ. Câu Nam là người cho B-ORG rồi O, hợp lệ về cấu trúc nhưng sai loại.\n\n**3.** Mô hình đoán toàn O có precision, recall và F1 bằng bao nhiêu?\n\n> [!solution] Lời giải\n> Nó không đoán thực thể nào, nên trùng bằng 0 và recall bằng $0/216 = 0$. Precision là $0/0$, chưa xác định; hàm của ví dụ quy ước bằng 0, nên F1 cũng bằng 0.\n\n## Thực hành với code\n\nVí dụ: `examples/nlp/nlp-06.py`. Chuyển khoảng sang nhãn BIO, đọc ngược, đếm chuyển nhãn sai và chấm F1 theo thực thể:\n\n```snippet\nbio_span_metrics\n```\n\nDữ liệu tự sinh từ mẫu câu:\n\n```snippet\nner_dataset\n```\n\nHồi quy logistic trên đặc trưng cửa sổ, LSTM một chiều và hai chiều cùng một lớp `BiLSTMTagger`, 40 lượt học:\n\n```snippet\nbilstm_vs_sklearn\n```\n\n```snippet\nmain_run\n```\n\n> [!deep] Đào sâu: ràng buộc chuyển nhãn và subword\n> Mỗi vị trí chọn nhãn riêng bằng softmax, nên không có gì cấm O rồi I-PER. Lớp CRF (conditional random field) đặt trên LSTM học thêm điểm cho từng cặp nhãn liền nhau, rồi dùng thuật toán Viterbi tìm cả chuỗi nhãn có tổng điểm cao nhất. Cách đơn giản hơn là giải mã có ràng buộc: cấm hẳn các cặp sai khi chọn chuỗi.\n>\n> Mô hình như PhoBERT tách từ thành subword, nên một từ có thể thành nhiều mảnh. Hai cách gán nhãn thường gặp: chỉ giữ nhãn ở mảnh đầu và gán $-100$ cho các mảnh sau để hàm mất mát bỏ qua, hoặc gán nhãn cho mọi mảnh với B- đổi thành I-. Khóa học NLP của Hugging Face dùng cách thứ hai và nêu cách thứ nhất. Khi chấm, vẫn đọc ngược về từ rồi tính F1 theo thực thể, ví dụ bằng thư viện seqeval.\n\n> [!sources]\n> - Daniel Jurafsky, James H. Martin, Speech and Language Processing, bản nháp 3, chương gán nhãn chuỗi cho từ loại và thực thể có tên.\n> - Hugging Face NLP Course, chương về token classification.\n> - PyTorch Documentation: `torch.nn.LSTM`, `pack_padded_sequence`.\n> - scikit-learn User Guide: `DictVectorizer`, `LogisticRegression`.",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Nam là người, nơi chốn hay tổ chức?",
+      "id": "nam-la-nguoi-noi-chon-hay-to-chuc"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Chấm theo thực thể, không theo từ",
+      "id": "cham-theo-thuc-the-khong-theo-tu"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "Mô hình cần nhìn từ phía sau",
+      "id": "mo-hinh-can-nhin-tu-phia-sau"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
-    },
-    {
-      "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
-    },
-    {
-      "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 3,
-      "text": "Giải phẫu ràng buộc CRF trên đỉnh BiLSTM / PhoBERT",
-      "id": "giai-phau-rang-buoc-crf-tren-dinh-bilstm-phobert"
-    },
-    {
-      "level": 3,
-      "text": "Từ BiLSTM đến Fine-tuning PhoBERT NER",
-      "id": "tu-bilstm-den-fine-tuning-phobert-ner"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 7,
-  "diagramUrl": "diagrams/nlp-06.svg",
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "nlp06-q1",
@@ -136,15 +109,15 @@
     {
       "id": "nlp06-q4",
       "type": "single_choice",
-      "question": "Vì sao PyTorch BiLSTM đạt Span F1 cao vượt trội hơn hẳn UniLSTM trên các câu có nhập nhằng ngữ cảnh bên phải?",
+      "question": "Trong ví dụ, LSTM hai chiều đạt F1 theo thực thể 1,0 còn LSTM một chiều chỉ 0,65. Vì sao?",
       "options": [
-        "Vì BiLSTM không cần hàm mất mát CrossEntropy.",
-        "Vì UniLSTM luôn gán tất cả nhãn là O.",
-        "Vì BiLSTM đọc theo cả hai chiều trái->phải và phải->trái nên tại mỗi vị trí t đều biết từ đi sau nó.",
-        "Vì BiLSTM dùng gấp 100 lần số lớp Attention."
+        "Vì LSTM hai chiều không cần hàm mất mát cross-entropy.",
+        "Vì LSTM một chiều luôn gán mọi từ nhãn O.",
+        "Vì LSTM hai chiều đọc câu theo cả hai chiều, nên tại mỗi vị trí nó đã biết các từ đứng sau.",
+        "Vì LSTM hai chiều có thêm nhiều lớp attention."
       ],
       "correctAnswer": 2,
-      "explanation": "Để phân biệt 'Nam làm ở Ngân hàng' (PER) với 'Nam đi du lịch ở Nam Định' (LOC), mô hình cần đọc thông tin đứng sau từ 'Nam'."
+      "explanation": "Trong 'Minh nhắc đến Nam ...', loại của Nam chỉ lộ ra ở từ đứng sau: trong_lớp (người), Bộ (nơi chốn), Á Bank (tổ chức). LSTM một chiều đọc tới Nam mới thấy 'Minh nhắc đến', giống nhau ở cả ba loại, nên gán B-ORG cho mọi Nam."
     }
   ],
   "exercises": [
@@ -251,5 +224,15 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/nlp/nlp-bio-sentences.png": [
+      883,
+      574
+    ],
+    "/images/fig/nlp/nlp-nam-confusion.png": [
+      924,
+      490
+    ]
+  }
 }

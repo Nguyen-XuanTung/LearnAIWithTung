@@ -138,7 +138,7 @@ nlp | nlp-01 | Core | python-docs, unicode-uax15, slp3, phobert-2020, hf-nlp | P
 nlp | nlp-02 | Core | sklearn, slp3 | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-03 | Core | sklearn, slp3 | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-05 | Core | mikolov-2013, slp3, pytorch-docs, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
-nlp | nlp-06 | Core | slp3, hf-nlp | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
+nlp | nlp-06 | Core | slp3, hf-nlp, pytorch-docs, sklearn | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-09 | Core | slp3, hf-nlp, transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-10 | Core | slp3, hf-nlp, transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
 nlp | nlp-11 | Core | hf-nlp, sentence-transformers-docs | PASS | PASS | PASS | PASS | 4 | 5 | VERIFIED
