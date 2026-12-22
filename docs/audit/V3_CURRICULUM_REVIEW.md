@@ -8,7 +8,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Môn | Số bài | Đã sửa | Giữ nguyên | Chưa sửa |
 |---|---|---|---|---|
-| AI căn bản | 8 | 0 | 0 | 8 |
+| AI căn bản | 8 | 8 | 0 | 0 |
 | Python thực dụng | 4 | 0 | 0 | 4 |
 | Data Science | 8 | 0 | 0 | 8 |
 | ML cơ bản | 14 | 1 | 0 | 13 |
@@ -28,20 +28,20 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Kaggle & Applied ML | 4 | 0 | 0 | 4 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 5 | 52 | 174 |
+| Tổng | 231 | 13 | 52 | 166 |
 
 ## AI căn bản (`ai-basics`)
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| ai-01 | AI rộng nhất, ML học từ dữ liệu, DL là ML dùng mạng nơ-ron nhiều lớp | lecture, 495 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 2 | Quy tắc viết tay so với học từ dữ liệu trên cùng bài lọc thư rác |  | Chưa sửa |  |
-| ai-02 | Có nhãn thì học ánh xạ; không nhãn thì tìm cấu trúc | lecture, 469 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Cùng tập điểm: tô theo nhãn thật và tô theo cụm tìm được |  | Chưa sửa |  |
-| ai-03 | Phân loại đoán nhãn, hồi quy đoán số | lecture, 476 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Hai hình cạnh nhau: ranh giới phân loại và đường hồi quy |  | Chưa sửa |  |
-| ai-04 | Train để học, validation để chọn, test để báo cáo một lần | lecture, 500 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Thanh chia dữ liệu ba phần; điểm validation theo lần thử |  | Chưa sửa |  |
-| ai-05 | Mô hình phải tốt trên dữ liệu chưa gặp | lecture, 512 âm tiết đọc chính (3 phút), hình 0, mô phỏng 1, sơ đồ 0, tự kiểm tra 2 | Ba mô hình trên cùng dữ liệu với điểm mới; lỗi train và test |  | Chưa sửa |  |
-| ai-06 | Accuracy đánh lừa khi lớp lệch; nhìn ma trận nhầm lẫn | lecture, 455 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Ma trận nhầm lẫn của mô hình luôn đoán lớp đông và của mô hình thật |  | Chưa sửa |  |
-| ai-07 | Rò rỉ dữ liệu: đặc trưng chứa đáp án hoặc thông tin tương lai | lecture, 515 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 | Sơ đồ dòng thời gian với cột rò rỉ; điểm đẹp giả so với điểm thật |  | Chưa sửa |  |
-| ai-08 | Mạng nơ-ron là phép nhân cộng xếp lớp; Transformer thêm attention | lecture, 425 âm tiết đọc chính (3 phút), hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 2 | Một nơ-ron có số; sơ đồ khối Transformer gọn |  | Chưa sửa |  |
+| ai-01 | AI rộng nhất, ML học từ dữ liệu, DL là ML dùng mạng nơ-ron nhiều lớp | lecture, 495 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 1, tự kiểm tra 2 (trước: lecture, 495 âm tiết, hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 2) | rules-vs-learning; stack bốn vòng | Hàng trên người viết quy tắc, hàng dưới thuật toán rút ra quy tắc | Đã sửa. Trước: không có hình, chỉ sơ đồ bốn vòng. Đã làm: sơ đồ ai viết quy tắc: người hay thuật toán học, ngay sau tình huống lọc thư rác | Sơ đồ khái niệm, không có số liệu |
+| ai-02 | Có nhãn thì học ánh xạ; không nhãn thì tìm cấu trúc | lecture, 469 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 (trước: lecture, 469 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | ai02-supervised, ai02-clusters | Hai hình cùng điểm: một bên có nhãn, một bên máy tự chia | Đã sửa. Trước: không có hình nào. Đã làm: cặp hình cùng 120 điểm: tô theo nhãn đỗ/trượt và theo 3 cụm K-Means; chú thích nêu cụm giữa lẫn 22 đỗ, 18 trượt | Dữ liệu tự sinh có seed, ghi rõ trong chú thích |
+| ai-03 | Phân loại đoán nhãn, hồi quy đoán số | lecture, 476 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 (trước: lecture, 476 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | ai03-classification, ai03-regression | Trái là vùng màu theo nhãn, phải là đường và đoạn cam là sai số | Đã sửa. Trước: không có hình nào. Đã làm: cặp hình ranh giới phân loại và đường hồi quy có đoạn sai số | Dữ liệu tự sinh có seed, ghi rõ trong chú thích |
+| ai-04 | Train để học, validation để chọn, test để báo cáo một lần | lecture, 462 âm tiết đọc chính (3 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 (trước: lecture, 500 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | ai04-split, ai04-kfold | Phần lớn để học, hai phần nhỏ để chọn và để đo | Đã sửa. Trước: bảng ba phần, không có hình. Đã làm: thanh chia 700/150/150 đúng tỉ lệ thay bảng; sơ đồ kiểm định chéo 5 phần | Sơ đồ, số mẫu là ví dụ |
+| ai-05 | Mô hình phải tốt trên dữ liệu chưa gặp | lecture, 505 âm tiết đọc chính (3 phút), hình 1, mô phỏng 1, sơ đồ 0, tự kiểm tra 2 (trước: lecture, 512 âm tiết, hình 0, mô phỏng 1, sơ đồ 0, tự kiểm tra 2) | ai05-curve; sim knn-regions | Đường xanh luôn trên đường cam; khoảng cách lớn nhất ở K = 1 | Đã sửa. Trước: mô phỏng knn-regions và bảng ba giá trị K. Đã làm: đường độ chính xác trên dữ liệu đã học và trên 200 điểm mới cho mọi K lẻ, tính lại trên chính dữ liệu của mô phỏng và khớp bảng cũ (assert trong figlib/ai.py) | Dữ liệu mô phỏng 60 điểm |
+| ai-06 | Accuracy đánh lừa khi lớp lệch; nhìn ma trận nhầm lẫn | lecture, 445 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 (trước: lecture, 455 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | ai06-confusion | Hai bảng cùng 95%, chỉ ô bắt được khác nhau | Đã sửa. Trước: bảng nhầm lẫn bằng chữ cho một mô hình. Đã làm: hình hai bảng nhầm lẫn cạnh nhau, cùng accuracy 95%, recall 0% và 80% | Số đếm là ví dụ của bài |
+| ai-07 | Rò rỉ dữ liệu: đặc trưng chứa đáp án hoặc thông tin tương lai | lecture, 515 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 2 (trước: lecture, 515 âm tiết, hình 0, mô phỏng 0, sơ đồ 0, tự kiểm tra 2) | ai07-timeline | Mọi thứ bên phải đường nét đứt là rò rỉ | Đã sửa. Trước: không có hình nào. Đã làm: dòng thời gian: thời điểm dự đoán ở tuần 4, cột nào sau đó là rò rỉ | Sơ đồ khái niệm |
+| ai-08 | Mạng nơ-ron là phép nhân cộng xếp lớp; Transformer thêm attention | lecture, 425 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 1, tự kiểm tra 2 (trước: lecture, 425 âm tiết, hình 0, mô phỏng 0, sơ đồ 1, tự kiểm tra 2) | ai08-neuron; pipeline mạng nhiều lớp | Mỗi cạnh nhân một trọng số, cộng b, qua ReLU | Đã sửa. Trước: nơ-ron tính tay chỉ bằng công thức. Đã làm: hình một nơ-ron mang đúng số của phép tính tay | Không có |
 
 ## Python thực dụng (`python-practical`)
 
