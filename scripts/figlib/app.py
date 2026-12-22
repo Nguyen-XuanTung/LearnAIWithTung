@@ -335,3 +335,26 @@ def eval_grid_fig() -> None:
 def rounded_square(xy: tuple[float, float], color: str):
     from matplotlib.patches import FancyBboxPatch
     return FancyBboxPatch(xy, 0.82, 0.82, boxstyle="round,pad=0,rounding_size=0.12", fc=color, ec="none")
+
+
+@figure(G)
+def injection_odds_fig() -> None:
+    """app-14's assumption: each injected email fools the model with probability p, independently. Chance that
+    at least one of n emails succeeds, 1 - (1 - p)^n, for p = 1% and p = 0,1%."""
+    n = np.arange(0, 1001)
+    hi, lo = 1 - (1 - 0.01) ** n, 1 - (1 - 0.001) ** n
+    assert round(float(hi[200]), 3) == 0.866 and round(float(lo[200]), 3) == 0.181 and round(float(lo[1000]), 3) == 0.632
+    fig, ax = new(3.5, 2.6)
+    ax.plot(n, hi, color=BLUE, lw=1.8, marker="o", ms=4.5, markevery=[200], label="mỗi lần lọt 1%")
+    ax.plot(n, lo, color=ORANGE, lw=1.8, marker="s", ms=4.5, markevery=[200], label="mỗi lần lọt 0,1%")
+    ax.text(215, hi[200] - 0.1, "0,87", fontsize=9, color=BLUE)
+    ax.text(215, lo[200] - 0.1, "0,18", fontsize=9, color=ORANGE)
+    ax.axvline(200, color=MUTED, lw=0.8, ls=(0, (3, 3)))
+    ax.set_xlabel("số email chứa chỉ dẫn cài sẵn")
+    ax.set_ylabel("xác suất đã bị lọt")
+    ax.set_xlim(0, 1000)
+    ax.set_ylim(0, 1.05)
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1], ["0", "0,25", "0,5", "0,75", "1"])
+    ax.set_xticks([0, 200, 400, 600, 800, 1000], ["0", "200", "400", "600", "800", "1.000"])
+    ax.legend(loc="lower right", frameon=False, fontsize=9)
+    save(fig, G, "injection-odds", p=[0.01, 0.001], at200=[round(float(hi[200]), 4), round(float(lo[200]), 4)])
