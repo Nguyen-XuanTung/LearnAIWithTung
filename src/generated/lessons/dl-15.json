@@ -16,83 +16,66 @@
     "residual-block"
   ],
   "sources": [
-    "pytorch-docs",
-    "cs231n",
-    "d2l"
+    "he-2015-resnet",
+    "d2l",
+    "pytorch-docs"
   ],
   "libraries": [
-    "torch"
+    "torch",
+    "numpy",
+    "scikit-learn"
   ],
   "objectives": [
-    "Hiểu vì sao mạng quá sâu bị suy thoái và cách skip connection F(x) + x giải quyết.",
-    "Đọc cấu trúc một Residual Block bằng PyTorch và hiểu 1x1 conv khớp số kênh."
+    "Giải thích vì sao gradient teo hoặc phình qua nhiều tầng, và vì sao y = x + F(x) giữ được nó.",
+    "Tính tay gradient của khối thường và khối residual trên một ví dụ hai chiều.",
+    "Chọn đường tắt Identity hay Conv 1×1 theo shape, và đếm tham số của khối cơ bản và khối bottleneck."
   ],
   "playground": null,
   "isSupplementary": false,
-  "format": "classic",
-  "body": "## Bài toán thực tế\n\nSau khi nắm vững CNN, bạn thử xếp sâu hơn lên 12 đến 20 tầng để tăng khả năng trích xuất đặc trưng cho bài toán phân loại ảnh. Nhưng thay vì chính xác hơn, mạng tích chập sâu truyền thống (**PlainNet**) lại tối ưu kém hơn ngay cả trên tập huấn luyện (`train_loss=0.1226` kém xa `0.0375` của `ResNet`), hoặc khi không có chuẩn hóa thì gradient tầng đầu teo về `0.000000` sau 26 lớp. Hiện tượng này là **vấn đề suy thoái độ sâu (Degradation Problem)**: mạng sâu khó tối ưu được ánh xạ đồng nhất chứ không phải do overfitting. Kiến trúc **ResNet** giải quyết tận gốc vấn đề này bằng đường nối tắt cộng thẳng đầu vào với phần dư $y = \\mathcal{F}(x) + x$. Bài học này hướng dẫn thiết kế `ResidualBlock`, `BottleneckBlock` và phép chiếu `1x1` trong PyTorch.\n\n## Lý thuyết đủ dùng\n\nThay vì ép một cụm tầng học trực tiếp ánh xạ mong muốn $\\mathcal{H}(x)$, khối Residual chuyển bài toán sang học phần sai khác (**phần dư**) $\\mathcal{F}(x) := \\mathcal{H}(x) - x$, rồi cộng lại với đường tắt. Nếu một tầng thêm vào chưa cần biến đổi tín hiệu, bộ tối ưu chỉ cần kéo trọng số nhánh $\\mathcal{F}(x)$ về gần `0` để đạt $y \\approx x$. Quan trọng hơn, khi lan truyền ngược qua phép cộng, đạo hàm tách thành hai ngả với thành phần đơn vị $I$:\n\n$$\ny = \\mathcal{F}(x) + x, \\qquad \\frac{\\partial \\mathcal{L}}{\\partial x} = \\frac{\\partial \\mathcal{L}}{\\partial y} \\left( I + \\frac{\\partial \\mathcal{F}}{\\partial x} \\right)\n$$\n\nThành phần $\\frac{\\partial \\mathcal{L}}{\\partial y} \\cdot I$ tạo \"đường cao tốc\" đưa tín hiệu gradient chảy thẳng về các tầng nông mà không bị triệt tiêu khi $\\frac{\\partial \\mathcal{F}}{\\partial x}$ nhỏ đi qua hàng chục tầng tích chập. Khi khối thay đổi số kênh hoặc giảm độ phân giải (`stride > 1`), đường tắt bắt buộc dùng phép chiếu `Conv2d(1x1, stride=stride, bias=False) + BatchNorm2d` để khớp shape `(N, C_out, H_out, W_out)`.\n\n| Khái niệm | Cấu trúc trong PyTorch | Khi nào áp dụng và tác dụng |\n| :--- | :--- | :--- |\n| Basic Residual Block | `y = ReLU(BN(Conv3x3(ReLU(BN(Conv3x3(x))))) + shortcut(x))` | Mạng ResNet-18/34; đường tắt đẩy trực tiếp tín hiệu lẫn gradient |\n| Identity Shortcut | `self.shortcut = nn.Identity()` (`0` tham số) | Khi `stride == 1` và `in_channels == out_channels` (cùng kích thước) |\n| Projection Shortcut `1x1` | `Conv2d(in_c, out_c, kernel_size=1, stride=stride, bias=False) + BatchNorm2d` | Bắt buộc dùng khi `stride != 1` hoặc `in_channels != out_channels` để khớp shape cộng |\n| Bottleneck Block | `Conv1x1 -> Conv3x3 -> Conv1x1 + shortcut` (nén rồi mở kênh) | ResNet-50/101/152 khi số kênh lớn (ví dụ 256 -> 64 -> 256, tiết kiệm `16.77x` tham số) |\n\n![Cơ chế Residual Block: Học phần dư F(x) = H(x) - x và đường truyền gradient trực tiếp](/diagrams/dl-15.svg)\n\n**Quan sát hình:** Nửa trái vẽ luồng xuôi của khối Residual v1 (`y = ReLU(F(x) + Shortcut(x))`): nhánh dưới thực hiện hai lần `Conv3x3 + BN` tạo phần dư $\\mathcal{F}(x)$, còn nhánh trên chuyển thẳng `x` qua `Identity` (hoặc `Conv1x1 + BN`) tới nút cộng trước lớp `ReLU` cuối. Nửa phải đối chiếu luồng ngược: PlainNet nhân chuỗi đạo hàm dễ suy giảm hoặc vỡ, còn ResNet bảo toàn tín hiệu qua thành phần $I$.\n\n## Thư viện sử dụng\n\n- `torch.nn` (`nn.Conv2d`, `nn.BatchNorm2d`, `nn.ReLU(inplace=False)`, `nn.Identity`, `nn.AdaptiveAvgPool2d`): Xây dựng `ResidualBlock`, `BottleneckBlock` và đối chứng song song hai mạng 20 tầng `PlainNet-20` vs `ResNet-20`. Nhớ luôn đặt `bias=False` trước `BatchNorm2d` và giữ `inplace=False` ở `ReLU` để tránh xung đột đồ thị Autograd trên nhánh tắt.\n- `sklearn.datasets.load_digits` & `torch.optim.SGD`: Tạo tập chữ số `8x8` chuẩn hóa `(N, 1, 8, 8)` và huấn luyện công bằng với `momentum=0.9`, `weight_decay=1e-4`.\n\n## Workflow thực tế\n\n1. **Thiết lập điều kiện shortcut ngay trong `__init__`:** Nếu `stride != 1 or in_channels != out_channels`, gán `self.shortcut = nn.Sequential(nn.Conv2d(..., kernel_size=1, stride=stride, bias=False), nn.BatchNorm2d(out_channels))`; ngược lại gán `nn.Identity()`.\n2. **Đặt `bias=False` trước `BatchNorm2d` và `ReLU(inplace=False)`:** Bảo đảm an toàn cho đồ thị Autograd khi nhánh chính và nhánh tắt cùng trỏ từ đầu vào `x`.\n3. **Chọn `BottleneckBlock` khi số kênh mở rộng lớn (`>= 256`):** Nén về $1/4$ số kênh bằng `Conv 1x1` trước khi chạy `Conv 3x3` để giữ tốc độ huấn luyện và ít tham số.\n\n## Tổng kết nhanh\n\n- Skip connection $y = \\mathcal{F}(x) + x$ giải quyết vấn đề suy thoái độ sâu bằng cách đưa bài toán về học phần dư $\\mathcal{F}(x) = H(x) - x$ và mở đường truyền thẳng gradient qua thành phần $I$.\n- Nhánh tắt giữ `nn.Identity()` (`0` tham số) khi `stride == 1 and in_channels == out_channels`; bắt buộc dùng `Conv2d(1x1, stride=stride, bias=False) + BatchNorm2d` khi đổi kích thước hoặc số kênh.\n- Khối `Bottleneck` (`1x1 -> 3x3 -> 1x1`) giảm `16.77` lần tham số so với `BasicBlock` ở lớp 256 kênh (`70,400` so với `1,180,672`).\n- Thí nghiệm trên `load_digits` cho thấy `ResNet-20` tối ưu sâu hơn (`train_loss=0.0375` so với `0.1226`) và tổng quát tốt hơn (`val_acc=0.9444` so với `0.9250`) so với `PlainNet-20` cùng 20 tầng.\n\n## Giải thích code mẫu theo khối\n\nToàn bộ mã nguồn thực thi nằm tại `examples/deep-learning/dl-15.py`, gồm 3 khối chính:\n\n- **Khối `residual_block_demo` (`ResidualBlock`, `verify_hand_calculation_and_shapes`):** Cài đặt `ResidualBlock` (BasicBlock) với kiểm tra điều kiện projection `1x1`, đối chiếu ví dụ vector 2 chiều với Autograd để chứng minh đường tắt giữ chuẩn gradient `dL/dx` ở mức `1.4993` thay vì suy giảm còn `0.0894` ở nhánh thường, đồng thời kiểm tra shape `Identity shortcut` (`0` tham số) và `Projection 1x1` (`576` tham số khi hạ `8x8 -> 4x4`, tăng `16 -> 32` kênh).\n- **Khối `bottleneck_and_gradient_flow` (`BottleneckBlock`, `_FlexBlock`, `inspect_bottleneck_and_gradient_flow`):** So sánh số tham số `BasicBlock` vs `Bottleneck` ở 256 kênh (`256 -> 64 -> 256`), rồi đo chuẩn gradient tại tầng `stem` khi xếp từ `2` đến `18` khối (tối đa 38 lớp) trong cả hai chế độ không và có `BatchNorm`.\n- **Khối `plain_vs_resnet_digits` (`PlainBlock`, `DigitsConvNet20`, `train_plain_vs_resnet`):** Dựng hai mạng 20 tầng giống hệt nhau ngoại trừ nhánh tắt trên tập chữ số `load_digits` (`1,797` ảnh `8x8`), huấn luyện 12 epochs bằng `SGD(lr=0.12, momentum=0.9)` và đối chiếu `train_loss`, `val_loss`, `val_acc`.\n\n## Đọc kết quả thực tế\n\nKết quả chạy trực tiếp `examples/deep-learning/dl-15.py` trên CPU:\n\n```text\n=== 1. Kiểm chứng ví dụ tính tay và hình dạng tensor ResidualBlock ===\nF(x) tính bằng autograd : [0.05, 0.11]\ny_res = x + F(x)        : [2.05, 1.11]\nGrad dL/dx (Plain)      : [0.04, 0.08] | norm=0.0894\nGrad dL/dx (Residual)   : [1.04, 1.08] | norm=1.4993\nIdentity shortcut : (2, 16, 8, 8) -> (2, 16, 8, 8) | shortcut_params=0\nProjection 1x1    : (2, 16, 8, 8) -> (2, 32, 4, 4) | shortcut_params=576\n\n=== 2. Bottleneck 1x1-3x3-1x1 và dòng chảy gradient theo độ sâu ===\nBasicBlock (256->256)      : shape=(2, 256, 8, 8) | params=1,180,672\nBottleneck (256->64->256)  : shape=(2, 256, 8, 8) | params=70,400\nTỷ lệ tiết kiệm tham số    : 16.77x\nĐo chuẩn gradient tầng đầu khi tăng độ sâu (không BN vs có BN):\n  [Không BatchNorm (thấy rõ triệt tiêu gradient)]\n    blocks= 2 ( 6 layers) | PlainNet grad_stem=  0.009172 | ResNet grad_stem=0.218839\n    blocks= 6 (14 layers) | PlainNet grad_stem=  0.000004 | ResNet grad_stem=0.287513\n    blocks=12 (26 layers) | PlainNet grad_stem=  0.000000 | ResNet grad_stem=0.192868\n    blocks=18 (38 layers) | PlainNet grad_stem=  0.000000 | ResNet grad_stem=0.256529\n  [Có BatchNorm (thấy rõ bùng nổ/vỡ gradient ở PlainNet)]\n    blocks= 2 ( 6 layers) | PlainNet grad_stem=  0.582113 | ResNet grad_stem=0.879288\n    blocks= 6 (14 layers) | PlainNet grad_stem=  2.571633 | ResNet grad_stem=1.537181\n    blocks=12 (26 layers) | PlainNet grad_stem= 28.958447 | ResNet grad_stem=5.171153\n    blocks=18 (38 layers) | PlainNet grad_stem=141.146164 | ResNet grad_stem=4.888930\n\n=== 3. Huấn luyện đối chứng PlainNet-20 vs ResNet-20 trên load_digits ===\nPlainNet-20 | params= 67906 | stem_grad_step1=1.6510 | train_loss=0.1226 | val_loss=0.3712 | val_acc=0.9250\nResNet-20   | params= 68642 | stem_grad_step1=1.3708 | train_loss=0.0375 | val_loss=0.2326 | val_acc=0.9444\n```\n\nBa kết luận rõ ràng từ thực nghiệm:\n1. Ở chế độ không `BatchNorm`, từ 12 khối (26 lớp) trở lên, `PlainNet` bị triệt tiêu hoàn toàn gradient ở tầng đầu (`0.000000`), còn `ResNet` duy trì gradient ổn định quanh `0.19` đến `0.29`.\n2. Khi bật `BatchNorm`, `PlainNet` ở 18 khối (38 lớp) lại gặp hiện tượng nổ gradient lên `141.146164`, trong khi `ResNet` giữ ổn định quanh `4.888930`.\n3. Trên thực tế huấn luyện 20 lớp với `load_digits`, dù số tham số gần tương đương (`68,642` so với `67,906`), `ResNet-20` đạt `train_loss=0.0375` và `val_acc=0.9444` vượt rõ `PlainNet-20` (`train_loss=0.1226`, `val_acc=0.9250`).\n\n## AI Coding Practice\n\nKhi nhờ AI xây dựng khối Residual hoặc một Mini-ResNet trong PyTorch, hãy yêu cầu đầy đủ các điểm kiểm tra kích thước:\n\n```text\nHãy viết ResidualBlock và BottleneckBlock chuẩn bằng PyTorch cho tensor 4D (N, C, H, W):\n1. Tự động kiểm tra điều kiện (stride != 1 or in_channels != out_channels) để chọn giữa nn.Identity() và Conv2d(1x1, stride=stride, bias=False) + BatchNorm2d.\n2. Mọi Conv2d đứng trước BatchNorm2d đều đặt bias=False; các ReLU dùng inplace=False.\n3. Tạo mạng MiniResNet gồm 1 stem và 2 chặng (stage 1 stride=1, stage 2 stride=2) kết thúc bằng AdaptiveAvgPool2d((1, 1)) + Flatten + Linear.\n4. Viết test nhanh kiểm tra shape và tổng tham số khi giảm độ phân giải một nửa.\n```\n\n**Checklist kiểm chứng code AI tạo ra:**\n- [ ] Điều kiện chuyển sang projection `1x1` có xét cả hai trường hợp `stride != 1` và `in_channels != out_channels` chưa?\n- [ ] Lớp `Conv2d(kernel_size=1)` trong `self.shortcut` có truyền đúng `stride=stride` (để đồng bộ độ phân giải với `conv1`) không?\n- [ ] Phép cộng phần dư `out + identity` có đặt **sau** `bn2` và **trước** `relu` cuối của khối (đối với ResNet v1) không?\n- [ ] Tham số `inplace=False` có được giữ ở `nn.ReLU` để tránh lỗi xung đột đồ thị Autograd với skip connection không?\n\n## Ghi chú triển khai thực tế\n\n- **Khởi tạo `gamma = 0` ở BatchNorm cuối mỗi block (Zero-Init Residual):** Nhiều thư viện (như `torchvision.models.resnet(..., zero_init_residual=True)`) đặt trọng số `gamma` của `bn2` (hoặc `bn3` trong Bottleneck) bằng `0` lúc khởi tạo. Nhờ vậy lúc mới train, mọi block hành xử gần như ánh xạ đồng nhất $y \\approx x$, giúp mạng trăm tầng khởi đầu cực êm.\n- **Residual Connection không chỉ dành cho CNN:** Nguyên lý $y = x + \\text{Sublayer}(\\text{LayerNorm}(x))$ (Pre-LN Residual) là xương sống giúp các Transformer hiện đại (GPT, LLaMA, ViT) xếp sâu hàng chục tới hàng trăm lớp mà vẫn tối ưu trơn tru.\n- **Tận dụng `torchvision.models` cho ảnh thực tế:** Trong dự án ảnh kích thước lớn (`224x224`), dùng `torchvision.models.resnet18(weights=...)` hoặc `resnet50` đã tiền huấn luyện và thay lớp `fc` cuối cùng thay vì train từ đầu.",
-  "extra": "## Kiến thức chuyên sâu (Tùy chọn)\n\nĐể thấy cơ chế cộng tính của ResNet xuyên qua hàng chục tầng, xét trường hợp lý tưởng các khối dùng nhánh tắt đồng nhất không bị chặn bởi `ReLU` trên đường truyền chính (như ở **Pre-activation ResNet / ResNet v2** đặt thứ tự `BN -> ReLU -> Conv`), với chuyển tiếp $x_{\\ell + 1} = x_\\ell + \\mathcal{F}(x_\\ell, W_\\ell)$. Khai triển đệ quy từ tầng $\\ell$ tới tầng $L > \\ell$ biến phép nhân chuỗi thành phép cộng trực tiếp:\n\n$$\nx_L = x_\\ell + \\sum_{i=\\ell}^{L-1} \\mathcal{F}(x_i, W_i)\n$$\n\nÁp dụng quy tắc dây chuyền cho hàm mất mát $\\mathcal{L}$, gradient từ tầng $L$ truyền ngược về tầng $\\ell$ có dạng:\n\n$$\n\\frac{\\partial \\mathcal{L}}{\\partial x_\\ell} = \\frac{\\partial \\mathcal{L}}{\\partial x_L} \\frac{\\partial x_L}{\\partial x_\\ell} = \\frac{\\partial \\mathcal{L}}{\\partial x_L} \\left( I + \\frac{\\partial}{\\partial x_\\ell} \\sum_{i=\\ell}^{L-1} \\mathcal{F}(x_i, W_i) \\right)\n$$\n\nBiểu thức này dẫn tới ba hệ quả quan trọng:\n1. **Không suy hao gradient và tối ưu phẳng hơn:** Thành phần $I$ chuyển thẳng $\\frac{\\partial \\mathcal{L}}{\\partial x_L}$ về mọi tầng nông kể cả khi tích trọng số qua các khối $\\mathcal{F}$ rất nhỏ. Đồng thời, theo phân tích hình học của Li et al. (2018), kết nối tắt biến đổi bề mặt hàm mất mát gồ ghề đa cực trị hỗn loạn (ở PlainNet sâu) thành vùng trơn phẳng gần lồi xung quanh đáy tối ưu.\n2. **Góc nhìn tập hợp ngầm (Implicit Ensemble, Veit et al., 2016):** Một chuỗi $L$ khối phần dư mở ra $2^L$ đường đi song song có độ dài từ `0` đến `L` khối; phần lớn dòng gradient chảy qua các đường đi nông cỡ $L/2$, nên mạng hành xử tương tự một tập hợp nhiều mạng nông bổ trợ lẫn nhau.\n3. **ResNet v1 vs v2 và tính toán chi phí Bottleneck:** Ở bản v1 (post-activation), `ReLU` đặt sau phép cộng `F(x) + x`, còn khi vượt 100 tầng, bản v2 (pre-activation `BN -> ReLU -> Conv`) giữ trục đường tắt thông suốt không bị cắt bởi `ReLU`. Ngoài ra, khi số kênh $C \\ge 256$, khối Bottleneck dùng nút cổ chai $C_b = C/4$ giảm chi phí từ $P_{\\text{Basic}} = 18 C^2$ xuống $P_{\\text{Bottleneck}} = 2 C C_b + 9 C_b^2 = \\frac{17}{16} C^2 \\approx 1.06 C^2$ (tiết kiệm gần `17` lần, khớp với con số thực nghiệm `16.77x` trong `dl-15.py`).\n\n## Tài liệu chính thức và tham khảo\n\n- PyTorch Contributors (`pytorch-docs`), *Torchvision ResNet Implementation & Documentation*, https://pytorch.org/vision/stable/models/resnet.html.\n- Kaiming He, Xiangyu Zhang, Shaoqing Ren, Jian Sun (2016), *Deep Residual Learning for Image Recognition*, CVPR 2016, https://arxiv.org/abs/1512.03385; và *Identity Mappings in Deep Residual Networks*, ECCV 2016.\n- Andrej Karpathy & Justin Johnson (`cs231n`), *CS231n: CNN Architectures (ResNet)*, https://cs231n.github.io/convolutional-networks/.\n- Aston Zhang et al. (`d2l`), *Dive into Deep Learning* (Mục 8.6: Residual Networks (ResNet) and ResNeXt), https://d2l.ai/chapter_convolutional-modern/resnet.html.",
+  "lede": "18 khối không đường tắt: gradient tầng đầu còn cỡ 10⁻¹⁸. Thêm một phép cộng y = x + F(x) vào mỗi khối, gradient đứng quanh 0,2 dù mạng sâu bao nhiêu. Bài này tính tay vì sao, rồi so hai mạng 20 tầng trên hai máy.",
+  "format": "lecture",
+  "body": "Thêm tầng thì mạng mạnh hơn, về lý thuyết. Trên thực tế, gradient phải đi ngược qua mọi tầng mới tới tầng đầu, và mỗi tầng nhân nó với một hệ số. Xếp đủ nhiều tầng thì tích đó teo về 0 hoặc phình to.\n\n```figure\n/images/fig/dl/dl-res-gradflow.png\ncaption: Chuẩn gradient của tầng đầu sau một lần lan truyền ngược, cùng seed, cùng dữ liệu, 1 đến 18 khối. Trên: không đường tắt, 18 khối còn cỡ 10⁻¹⁸. Dưới: có BatchNorm, mạng không đường tắt lên tới 141.\n```\n\nỞ 18 khối không BatchNorm, gradient tầng đầu cỡ $10^{-18}$: tầng đầu gần như không học. Thêm một đường tắt vào mỗi khối, gradient đứng yên quanh 0,2 đến 0,3 dù mạng sâu bao nhiêu.\n\n## Đường tắt: cộng lại đầu vào\n\nKhối thường tính $y = F(x)$. **Khối residual** (khối dư) cộng thêm chính đầu vào:\n\n$$\ny = x + F(x)\n$$\n\n```pipeline\nx | đầu vào (N, C, H, W)\nConv 3×3 → BatchNorm → ReLU | nhánh F, phần 1\nConv 3×3 → BatchNorm | nhánh F, phần 2\n*cộng x | đường tắt (skip connection) mang x tới đây nguyên vẹn\nReLU | đầu ra, cùng shape với x\ncaption: Khối cơ bản của ResNet. Đường tắt không có tham số khi shape giữ nguyên.\n```\n\nĐạo hàm theo $x$ có thêm số 1:\n\n$$\n\\frac{\\partial y}{\\partial x} = 1 + \\frac{\\partial F}{\\partial x}\n$$\n\nGradient luôn có một đường đi thẳng qua khối mà không bị nhân với gì. Nếu $F$ học ra toàn 0, khối chỉ chép đầu vào: thêm khối không thể làm mạng tệ hơn mạng nông.\n\n## Tính tay với hai số\n\nLấy $x = (2; 1)$ và $F(x) = W_2 \\operatorname{ReLU}(W_1 x)$ với\n\n$$\nW_1 = \\begin{pmatrix} 0{,}5 & -0{,}5 \\\\ 0{,}2 & 0{,}4 \\end{pmatrix}, \\quad W_2 = \\begin{pmatrix} 0{,}1 & 0 \\\\ -0{,}1 & 0{,}2 \\end{pmatrix}\n$$\n\nChạy xuôi: $W_1 x = (0{,}5; 0{,}8)$, ReLU giữ nguyên, $F(x) = (0{,}05; 0{,}11)$. Khối residual cho $y = (2{,}05; 1{,}11)$.\n\nChạy ngược với loss là tổng các phần tử của đầu ra: khối thường cho gradient theo $x$ là $(0{,}04; 0{,}08)$, khối residual cho $(1{,}04; 1{,}08)$. Nếu mỗi khối nhân gradient với cỡ 0,04, qua 18 khối còn cỡ $10^{-25}$; nhân với cỡ 1 thì không teo.\n\n## Khi shape đổi: đường tắt 1×1\n\nKhông cộng được hai tensor khác shape. Khi khối đổi số kênh hay giảm kích thước (stride 2), đường tắt thành `Conv2d` 1×1 cùng stride, kèm BatchNorm. Từ 16 lên 32 kênh, đường tắt tốn $16 \\cdot 32 + 2 \\cdot 32 = 576$ tham số.\n\n## Huấn luyện thật: hai mạng 20 tầng\n\nPlainNet-20 và ResNet-20 cùng cấu trúc, chỉ khác đường tắt: 67.906 và 68.642 tham số. Huấn luyện 12 epoch trên 1.437 ảnh chữ số 8×8, SGD với momentum, đo trên 360 ảnh:\n\n| Máy | Mạng | Train loss | Đúng |\n|---|---|---|---|\n| Windows | PlainNet-20 | 0,1226 | 92,5% |\n| Windows | ResNet-20 | 0,0375 | 94,4% |\n| Linux | PlainNet-20 | 0,2679 | 92,5% |\n| Linux | ResNet-20 | 0,0071 | 97,8% |\n\nWindows là máy viết bài, Linux là máy chạy kiểm tra tự động. Cùng code, cùng seed mà hai máy cho số khác nhau: với mạng sâu và learning rate lớn, sai khác làm tròn nhỏ được khuếch đại qua 144 bước. Nhưng trên cả hai máy, ResNet xuống train loss thấp hơn hẳn. Mạng thường 20 tầng khó tối ưu ngay trên tập huấn luyện, chưa nói đến tập kiểm tra.\n\n## Khi nào dùng\n\n- Mạng từ khoảng mười mấy tầng trở lên: dùng khối residual, gần như không tốn thêm tham số.\n- Shape giữ nguyên: đường tắt là `nn.Identity()`. Shape đổi: `Conv2d` 1×1 cùng stride.\n- Cộng đường tắt trước ReLU cuối của khối, như trong sơ đồ.\n- Số kênh lớn (256 trở lên): khối bottleneck 1×1, 3×3, 1×1 rẻ hơn nhiều (xem Đào sâu).\n\n## Tự kiểm tra\n\n**1.** Mỗi khối thường nhân gradient với 0,1. Qua 3 khối còn bao nhiêu? Nếu mỗi khối là residual với $\\partial F/\\partial x = 0{,}1$ thì sao?\n\n> [!solution] Lời giải\n> Khối thường: $0{,}1^3 = 0{,}001$. Khối residual: mỗi khối nhân $1 + 0{,}1 = 1{,}1$, qua 3 khối thành $1{,}1^3 = 1{,}331$. Gradient không teo.\n\n**2.** Khối nhận `(N, 64, 32, 32)` và trả `(N, 128, 16, 16)`. Đường tắt cần gì, bao nhiêu trọng số chưa kể BatchNorm?\n\n> [!solution] Lời giải\n> `Conv2d(64, 128, kernel_size=1, stride=2, bias=False)`: stride 2 để 32 thành 16, 1×1 để 64 kênh thành 128. Số trọng số $64 \\cdot 128 = 8.192$.\n\n**3.** Sau khi huấn luyện, nhánh $F$ của một khối residual cho ra toàn 0 với mọi đầu vào. Khối đó làm gì? Nếu là khối thường thì sao?\n\n> [!solution] Lời giải\n> Khối residual cho $y = \\operatorname{ReLU}(x + 0) = \\operatorname{ReLU}(x)$; sau ReLU của khối trước, $x$ đã không âm nên khối chép nguyên đầu vào. Khối thường cho $y = 0$: mọi thông tin bị xóa.\n\n## Thực hành với code\n\nKhối residual, phép tính tay và shape:\n\n```snippet\nresidual_block_demo\n```\n\n```output\nF(x) tính bằng autograd : [0.05, 0.11]\ny_res = x + F(x)        : [2.05, 1.11]\nGrad dL/dx (Plain)      : [0.04, 0.08] | norm=0.0894\nGrad dL/dx (Residual)   : [1.04, 1.08] | norm=1.4993\nIdentity shortcut : (2, 16, 8, 8) -> (2, 16, 8, 8) | shortcut_params=0\nProjection 1x1    : (2, 16, 8, 8) -> (2, 32, 4, 4) | shortcut_params=576\n```\n\nĐo gradient tầng đầu theo độ sâu, số liệu của hình đầu bài:\n\n```snippet\nbottleneck_and_gradient_flow\n```\n\n```output\n  [Không BatchNorm: gradient của PlainNet teo về 0]\n    blocks= 2 ( 6 layers) | PlainNet grad_stem= 0.0092 | ResNet grad_stem= 0.22\n    blocks= 6 (14 layers) | PlainNet grad_stem= ~10^-5 | ResNet grad_stem= 0.29\n    blocks=12 (26 layers) | PlainNet grad_stem=~10^-13 | ResNet grad_stem= 0.19\n    blocks=18 (38 layers) | PlainNet grad_stem=~10^-18 | ResNet grad_stem= 0.26\n  [Có BatchNorm: gradient của PlainNet phình to]\n    blocks=18 (38 layers) | PlainNet grad_stem=    141 | ResNet grad_stem=  4.9\n```\n\nGradient nhỏ hơn 0,001 chỉ in bậc độ lớn: chữ số cụ thể đổi theo máy, bậc thì không.\n\nPlainNet-20 và ResNet-20 trên chữ số 8×8 (số liệu của bảng trên, đổi theo máy):\n\n```snippet\nplain_vs_resnet_digits\n```\n\n> [!deep] Đào sâu: khối bottleneck\n> Ở 256 kênh, khối cơ bản có hai Conv 3×3: $2 \\cdot 256 \\cdot 256 \\cdot 9 = 1.179.648$ trọng số, cộng 1.024 tham số BatchNorm, tổng 1.180.672.\n>\n> Khối bottleneck nén xuống 64 kênh bằng Conv 1×1, làm Conv 3×3 ở 64 kênh, rồi mở lại 256 kênh: $256 \\cdot 64 + 64 \\cdot 64 \\cdot 9 + 64 \\cdot 256 = 69.632$ trọng số, cộng 768 tham số BatchNorm, tổng 70.400. Rẻ hơn gần 17 lần, đầu ra cùng shape:\n>\n> ```output\n> BasicBlock (256->256)      : shape=(2, 256, 8, 8) | params=1,180,672\n> Bottleneck (256->64->256)  : shape=(2, 256, 8, 8) | params=70,400\n> Tỷ lệ tiết kiệm tham số    : 16.77x\n> ```\n>\n> Các mạng ResNet sâu dùng khối này; bài báo gốc của He và cộng sự huấn luyện tới 152 tầng trên ImageNet.\n\n> [!sources]\n> - He, Zhang, Ren, Sun, [Deep Residual Learning for Image Recognition](https://arxiv.org/abs/1512.03385), arXiv:1512.03385, 2015.\n> - Zhang, Lipton, Li, Smola, [Dive into Deep Learning](https://d2l.ai/chapter_convolutional-modern/resnet.html), mục Residual Networks (ResNet).\n> - PyTorch, [Conv2d](https://docs.pytorch.org/docs/stable/generated/torch.nn.Conv2d.html) và [BatchNorm2d](https://docs.pytorch.org/docs/stable/generated/torch.nn.BatchNorm2d.html).",
+  "extra": "",
   "headings": [
     {
       "level": 2,
-      "text": "Bài toán thực tế",
-      "id": "bai-toan-thuc-te"
+      "text": "Đường tắt: cộng lại đầu vào",
+      "id": "duong-tat-cong-lai-dau-vao"
     },
     {
       "level": 2,
-      "text": "Lý thuyết đủ dùng",
-      "id": "ly-thuyet-du-dung"
+      "text": "Tính tay với hai số",
+      "id": "tinh-tay-voi-hai-so"
     },
     {
       "level": 2,
-      "text": "Thư viện sử dụng",
-      "id": "thu-vien-su-dung"
+      "text": "Khi shape đổi: đường tắt 1×1",
+      "id": "khi-shape-doi-duong-tat-1-1"
     },
     {
       "level": 2,
-      "text": "Workflow thực tế",
-      "id": "workflow-thuc-te"
+      "text": "Huấn luyện thật: hai mạng 20 tầng",
+      "id": "huan-luyen-that-hai-mang-20-tang"
     },
     {
       "level": 2,
-      "text": "Tổng kết nhanh",
-      "id": "tong-ket-nhanh"
+      "text": "Khi nào dùng",
+      "id": "khi-nao-dung"
     },
     {
       "level": 2,
-      "text": "Giải thích code mẫu theo khối",
-      "id": "giai-thich-code-mau-theo-khoi"
+      "text": "Tự kiểm tra",
+      "id": "tu-kiem-tra"
     },
     {
       "level": 2,
-      "text": "Đọc kết quả thực tế",
-      "id": "doc-ket-qua-thuc-te"
-    },
-    {
-      "level": 2,
-      "text": "AI Coding Practice",
-      "id": "ai-coding-practice"
-    },
-    {
-      "level": 2,
-      "text": "Ghi chú triển khai thực tế",
-      "id": "ghi-chu-trien-khai-thuc-te"
+      "text": "Thực hành với code",
+      "id": "thuc-hanh-voi-code"
     }
   ],
-  "extraHeadings": [
-    {
-      "level": 2,
-      "text": "Kiến thức chuyên sâu (Tùy chọn)",
-      "id": "kien-thuc-chuyen-sau-tuy-chon"
-    },
-    {
-      "level": 2,
-      "text": "Tài liệu chính thức và tham khảo",
-      "id": "tai-lieu-chinh-thuc-va-tham-khao"
-    }
-  ],
-  "readingMinutes": 7,
-  "diagramUrl": "diagrams/dl-15.svg",
+  "extraHeadings": [],
+  "readingMinutes": 3,
+  "diagramUrl": null,
   "quizzes": [
     {
       "id": "dl-15-q1",
@@ -135,7 +118,7 @@
         "`PlainNet-20` luôn đạt train loss thấp hơn vì không có shortcut cản trở",
         "`PlainNet-20` không thể hội tụ trên `N=1,797` mẫu",
         "Cả hai mạng cho kết quả hoàn toàn giống hệt nhau",
-        "`ResNet-20` hội tụ sâu hơn hẳn trên cả tập Train (`train_loss=0.0375` so với `0.1226`) lẫn Validation (`val_acc=0.9444` so với `0.9250`) dù chỉ tăng rất ít tham số ở projection shortcut"
+        "`ResNet-20` đạt train loss thấp hơn và độ chính xác kiểm định cao hơn `PlainNet-20` dù chỉ tăng rất ít tham số ở projection shortcut"
       ],
       "correctAnswer": 3,
       "explanation": "Hiện tượng suy thoái không chỉ là overfitting mà là mạng sâu thường khó tối ưu ngay cả trên tập Train; Skip Connection giúp `ResNet-20` tối ưu dễ dàng hơn và tổng quát hóa tốt hơn."
@@ -238,5 +221,11 @@
   ],
   "hasPython": true,
   "hasNotebook": true,
-  "hasSolution": true
+  "hasSolution": true,
+  "imageSizes": {
+    "/images/fig/dl/dl-res-gradflow.png": [
+      729,
+      873
+    ]
+  }
 }

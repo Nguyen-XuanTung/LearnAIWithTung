@@ -831,3 +831,40 @@ def dl14_maps_fig() -> None:
     fig.text(0.02, 0.47, "sau Conv 3×3\n+ ReLU: 8×8", fontsize=8, color=MUTED, va="center", ha="left", rotation=90)
     fig.text(0.02, 0.14, "MaxPool\n2×2: 4×4", fontsize=8, color=MUTED, va="center", ha="left", rotation=90)
     save(fig, G, "dl-cnn-maps", channels=order, label=int(r["y_te"][0]), maps_shape=list(maps.shape), pooled_shape=list(pooled.shape))
+
+
+# ---------------------------------------------------------------- dl-15 gradient flow with and without skip connections
+
+@figure(G)
+def dl15_gradflow_fig() -> None:
+    """First-layer gradient norm against depth, plain stack against residual stack, without and with BatchNorm."""
+    from . import example
+
+    ns = example("deep-learning", "dl-15")
+    out = recorded_stdout("dl-15")
+    depths = [1, 2, 3, 4, 6, 8, 10, 12, 15, 18]
+    g = {(bn, res): [ns["stem_grad"](d, res, bn) for d in depths] for bn in (False, True) for res in (False, True)}
+    for bn in (False, True):
+        for d in (2, 6, 12, 18):
+            i = depths.index(d)
+            plain, res = ns["fmt_grad"](g[(bn, False)][i]), ns["fmt_grad"](g[(bn, True)][i])
+            line = f"    blocks={d:2d} ({2 * d + 2:2d} layers) | PlainNet grad_stem={plain:>7} | ResNet grad_stem={res:>5}"
+            assert line in out, line
+    fig, (a1, a2) = new(3.9, 4.6, nrows=2, sharex=True)
+    for ax, bn, title in ((a1, False, "Không BatchNorm"), (a2, True, "Có BatchNorm")):
+        ax.plot(depths, g[(bn, True)], color=BLUE, marker="o", ms=3.5, lw=1.6, label="có đường tắt (ResNet)")
+        ax.plot(depths, g[(bn, False)], color=ORANGE, marker="s", ms=3.5, lw=1.6, label="không đường tắt")
+        ax.set_yscale("log")
+        ax.yaxis.set_minor_locator(NullLocator())
+        ax.set_title(title, fontsize=9.5, loc="left")
+        ax.set_ylabel("chuẩn gradient\ntầng đầu, thang log", fontsize=8.5)
+    a1.set_yticks([1e-18, 1e-12, 1e-6, 1], ["10⁻¹⁸", "10⁻¹²", "10⁻⁶", "1"])
+    a1.set_ylim(3e-20, 5)
+    a2.set_yticks([0.5, 1, 10, 100], ["0,5", "1", "10", "100"])
+    a2.set_ylim(0.3, 300)
+    a2.legend(loc="upper left", fontsize=8.5, frameon=False)
+    a2.set_xlabel("số khối (mỗi khối 2 tầng Conv)")
+    a2.set_xticks([1, 6, 12, 18])
+    fig.tight_layout(h_pad=1.0)
+    save(fig, G, "dl-res-gradflow", depths=depths,
+         **{f"{'bn' if bn else 'nobn'}_{'res' if res else 'plain'}": [float(f"{v:.3g}") for v in vals] for (bn, res), vals in g.items()})

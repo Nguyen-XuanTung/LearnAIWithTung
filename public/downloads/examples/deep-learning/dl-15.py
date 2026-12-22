@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import os
+import math
 import time
-
-os.environ.setdefault("MPLBACKEND", "Agg")
 
 import numpy as np
 from sklearn.datasets import load_digits
@@ -185,6 +183,30 @@ class _FlexBlock(nn.Module):
         return self.relu(out)
 
 
+def stem_grad(num_blocks: int, use_res: bool, use_bn: bool) -> float:
+    """Chuẩn gradient của tầng đầu (stem) sau một lần backward, cùng seed cho mọi cấu hình."""
+    set_seed(SEED)
+    stem = nn.Conv2d(8, 8, kernel_size=3, padding=1, bias=False)
+    body = nn.Sequential(*[_FlexBlock(8, use_res, use_bn) for _ in range(num_blocks)])
+    head = nn.Linear(8, 10)
+    xb = torch.randn(2, 8, 8, 8)
+    yb = torch.randint(0, 10, (2,))
+    loss = nn.CrossEntropyLoss()(head(body(stem(xb)).mean(dim=(2, 3))), yb)
+    loss.backward()
+    return float(stem.weight.grad.norm().item())
+
+
+def fmt_grad(g: float) -> str:
+    """Hai chữ số có nghĩa; dưới 0.001 chỉ in bậc độ lớn, vì chữ số cụ thể đổi theo máy."""
+    if g < 1e-3:
+        return f"~10^{round(math.log10(g))}"
+    if g >= 10:
+        return f"{g:.0f}"
+    if g >= 1:
+        return f"{g:.1f}"
+    return f"{g:.2g}"
+
+
 def inspect_bottleneck_and_gradient_flow() -> None:
     """So sánh tham số BasicBlock vs BottleneckBlock và đo độ ổn định gradient theo độ sâu."""
     print("\n=== 2. Bottleneck 1x1-3x3-1x1 và dòng chảy gradient theo độ sâu ===")
@@ -198,28 +220,12 @@ def inspect_bottleneck_and_gradient_flow() -> None:
     print(f"Tỷ lệ tiết kiệm tham số    : {p_basic / p_bottle:.2f}x")
 
     print("Đo chuẩn gradient tầng đầu khi tăng độ sâu (không BN vs có BN):")
-    for use_bn, desc in [(False, "Không BatchNorm (thấy rõ triệt tiêu gradient)"), (True, "Có BatchNorm (thấy rõ bùng nổ/vỡ gradient ở PlainNet)")]:
+    for use_bn, desc in [(False, "Không BatchNorm: gradient của PlainNet teo về 0"), (True, "Có BatchNorm: gradient của PlainNet phình to")]:
         print(f"  [{desc}]")
         for num_blocks in [2, 6, 12, 18]:
-            grads: dict[str, float] = {}
-            for mode_name, use_res in [("PlainNet", False), ("ResNet", True)]:
-                set_seed(SEED)
-                stem = nn.Conv2d(8, 8, kernel_size=3, padding=1, bias=False)
-                body = nn.Sequential(*[_FlexBlock(8, use_res, use_bn) for _ in range(num_blocks)])
-                head = nn.Linear(8, 10)
-
-                xb = torch.randn(2, 8, 8, 8)
-                yb = torch.randint(0, 10, (2,))
-                logits = head(body(stem(xb)).mean(dim=(2, 3)))
-                loss = nn.CrossEntropyLoss()(logits, yb)
-                loss.backward()
-                grads[mode_name] = float(stem.weight.grad.norm().item())
-
-            print(
-                f"    blocks={num_blocks:2d} ({2 * num_blocks + 2:2d} layers) | "
-                f"PlainNet grad_stem={grads['PlainNet']:10.6f} | "
-                f"ResNet grad_stem={grads['ResNet']:8.6f}"
-            )
+            plain = fmt_grad(stem_grad(num_blocks, False, use_bn))
+            res = fmt_grad(stem_grad(num_blocks, True, use_bn))
+            print(f"    blocks={num_blocks:2d} ({2 * num_blocks + 2:2d} layers) | PlainNet grad_stem={plain:>7} | ResNet grad_stem={res:>5}")
 
 
 # === SNIPPET: plain_vs_resnet_digits | Huấn luyện đối chứng PlainNet-20 và ResNet-20 trên tập chữ số 8x8 ===
@@ -343,6 +349,7 @@ def train_plain_vs_resnet() -> None:
         )
 
 
+# === SNIPPET: main_run | Hàm main: chạy từng bước và in kết quả ===
 def main() -> None:
     t0 = time.perf_counter()
     verify_hand_calculation_and_shapes()
