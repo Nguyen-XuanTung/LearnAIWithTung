@@ -223,3 +223,58 @@ def cv09_backbones_fig() -> None:
         a.spines[["top", "right"]].set_visible(False)
     fig.tight_layout(w_pad=0.8)
     save(fig, G, "cv-backbones", rows=[{k: v for k, v in r.items()} for r in rows])
+
+
+# ---------------------------------------------------------------- cv-10
+
+
+@figure(G)
+def cv10_domains_fig() -> None:
+    """First image of each Source class and each Target class, drawn by the example's generators."""
+    ns = example("computer-vision", "cv-10")
+    xs, ys = ns["generate_source_domain_bgr"](n_per_class=100, seed=ns["SEED"])
+    xt, yt = ns["generate_target_domain_bgr"](n_per_class=120, seed=ns["SEED"] + 100)
+    src_names, tgt_names = ns["SOURCE_CLASSES"], ns["TARGET_CLASSES"]
+    fig, axes = new(4.2, 2.65, nrows=2, ncols=4)
+    for c, name in enumerate(src_names):
+        _thumb(axes[0, c], _rgb(xs[int(np.where(ys == c)[0][0])]))
+        axes[0, c].set_title(name, fontsize=8, fontweight="normal")
+    for c, name in enumerate(tgt_names):
+        _thumb(axes[1, c], _rgb(xt[int(np.where(yt == c)[0][0])]))
+        axes[1, c].set_title(name, fontsize=8, fontweight="normal")
+    axes[1, 3].axis("off")
+    axes[0, 0].set_ylabel("Source", fontsize=8.5)
+    axes[1, 0].set_ylabel("Target", fontsize=8.5)
+    fig.tight_layout(h_pad=1.1, w_pad=0.3)
+    save(fig, G, "cv-transfer-domains", source_classes=src_names, target_classes=tgt_names)
+
+
+@figure(G)
+def cv10_curve_fig() -> None:
+    """Test Top-1 against Target images per class for scratch, linear probe and full fine-tuning."""
+    from . import BLUE, MUTED, ORANGE
+
+    run_checked("cv-10", "verify_5x5_bgr_to_imagenet")
+    run_checked("cv-10", "verify_hand_worked_transfer_math")
+    run_checked("cv-10", "verify_resnet18_reference")
+    r = run_checked("cv-10", "run_transfer_experiment")
+    sizes, curve = r["sizes"], r["curve"]
+    x = np.arange(len(sizes))
+    fig, ax = new(3.9, 2.7)
+    styles = [("full_ft", "fine-tune toàn bộ", BLUE, "o", "-"),
+              ("linear_probe", "linear probe", ORANGE, "s", "-"),
+              ("scratch", "học từ đầu", MUTED, "D", "--")]
+    for key, label, color, marker, ls in styles:
+        ax.plot(x, curve[key], color=color, marker=marker, ls=ls, lw=1.6, ms=5, label=label)
+    ax.set_xticks(x, [str(n) for n in sizes])
+    ax.set_xlabel("số ảnh Target mỗi lớp", fontsize=9)
+    ax.set_ylabel("Top-1 trên 180 ảnh Test", fontsize=9)
+    ax.set_ylim(0.6, 1.0)
+    ax.yaxis.set_major_formatter(lambda v, _: f"{v:.1f}".replace(".", ","))
+    ax.tick_params(labelsize=8.5)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", color="#ebe8e1", lw=0.8)
+    ax.legend(fontsize=8, frameon=False, loc="upper left")
+    fig.tight_layout()
+    save(fig, G, "cv-transfer-curve", sizes=sizes, curve={k: [round(v, 3) for v in vals] for k, vals in curve.items()},
+         repeats=r["repeats"])

@@ -120,7 +120,7 @@ deep-learning | dl-13 | Optional | d2l, pytorch-docs | PASS | PASS | PASS | PASS
 computer-vision | cv-01 | Core | opencv-docs, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 computer-vision | cv-08 | Core | pytorch-docs, cs231n | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 computer-vision | cv-09 | Core | pytorch-docs, cs231n | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
-computer-vision | cv-10 | Core | pytorch-docs, cs231n | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
+computer-vision | cv-10 | Core | cs231n, pytorch-docs | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 computer-vision | cv-11 | Core | pytorch-docs, opencv-docs | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 computer-vision | cv-12 | Core | pytorch-docs, cs231n, szeliski | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED
 computer-vision | cv-13 | Core | pytorch-docs, cs231n | PASS | PASS | PASS | PASS | 4 | 3 | VERIFIED

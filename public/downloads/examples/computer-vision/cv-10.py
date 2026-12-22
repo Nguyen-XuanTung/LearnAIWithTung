@@ -2,11 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import time
-
-os.environ.setdefault("MPLBACKEND", "Agg")
-
 import cv2
 import numpy as np
 from sklearn.model_selection import train_test_split
@@ -147,10 +142,8 @@ def verify_hand_worked_transfer_math() -> None:
     with torch.no_grad():
         _ = bn_eval(batch_shifted)
     mean_after_eval_mode = float(bn_eval.running_mean.item())
-    print(
-        f"BatchNorm running_mean (ban đầu=0.0, batch_mean=2.0): "
-        f"nếu nhầm .train() -> {mean_after_train_mode:.4f} | đúng .eval() -> {mean_after_eval_mode:.4f}"
-    )
+    print("BatchNorm running_mean ban đầu 0, gặp một batch có mean 2:")
+    print(f"  ở .train(): {mean_after_train_mode:.4f} | ở .eval(): {mean_after_eval_mode:.4f}")
 
 
 def configure_transfer_model(
@@ -220,14 +213,13 @@ def verify_resnet18_reference() -> None:
     out_shape = tuple(out.shape)
     total_p = sum(p.numel() for p in model.parameters())
 
+    print(f"ResNet-18, fc mới 3 lớp: {total_p:,} tham số, đầu ra {out_shape}")
     for regime in ("linear_probe", "partial_ft", "full_ft"):
         groups = configure_resnet18_regime(model, regime=regime)
         train_p = sum(p.numel() for p in model.parameters() if p.requires_grad)
         lrs = [g["lr"] for g in groups]
-        print(
-            f"  regime={regime:12s} | total={total_p:,} | trainable={train_p:,} "
-            f"({100.0 * train_p / total_p:5.2f}%) | lrs={lrs} | out_shape={out_shape}"
-        )
+        print(f"{regime:12s} học {train_p:,} tham số ({100.0 * train_p / total_p:.2f}%)")
+        print(f"{'':12s} lr theo nhóm: {lrs}")
 
 
 # === SNIPPET: transfer_domain_shift_experiment | Thực nghiệm Source Pretraining -> Target Transfer & Domain Shift ===
@@ -448,12 +440,9 @@ def train_target_regime(
     }
 
 
-def run_transfer_experiment() -> None:
-    """Chạy đầy đủ quy trình Source Pretraining -> Target Transfer Learning dưới Domain Shift."""
-    print("\n=== 4. Thực nghiệm Transfer Learning & Fine-tuning dưới Domain Shift ===")
+def pretrain_source(epochs: int = 10) -> dict[str, object]:
+    """Giai đoạn 1: huấn luyện TransferCNN trên Source Domain (400 ảnh BGR, 4 lớp)."""
     set_seed(SEED)
-
-    # Giai đoạn 1: Pretraining trên Source Domain (400 ảnh BGR, 4 lớp)
     x_src_bgr, y_src = generate_source_domain_bgr(n_per_class=100, seed=SEED)
     xs_tr_b, xs_va_b, ys_tr, ys_va = train_test_split(x_src_bgr, y_src, test_size=0.25, stratify=y_src, random_state=SEED)
     xs_tr = bgr_uint8_to_imagenet_tensor(xs_tr_b)
@@ -463,8 +452,7 @@ def run_transfer_experiment() -> None:
     src_opt = torch.optim.AdamW(src_model.parameters(), lr=8e-3, weight_decay=1e-4)
     src_crit = nn.CrossEntropyLoss()
     ys_tr_t = torch.from_numpy(ys_tr)
-
-    for _ in range(10):
+    for _ in range(epochs):
         src_model.train()
         perm = torch.randperm(xs_tr.size(0))
         for start in range(0, xs_tr.size(0), 60):
@@ -474,111 +462,108 @@ def run_transfer_experiment() -> None:
             loss.backward()
             src_opt.step()
 
-    src_val_acc, src_val_f1 = evaluate_model(src_model, xs_va, ys_va, len(SOURCE_CLASSES))
-    print(f"Source Pretraining (n_train={len(ys_tr)}): Val Top-1={src_val_acc:.4f} | Macro-F1={src_val_f1:.4f}")
-    pretrained_state = {k: v.detach().clone() for k, v in src_model.state_dict().items()}
+    src_val_acc, _ = evaluate_model(src_model, xs_va, ys_va, len(SOURCE_CLASSES))
+    print(f"Source: {len(ys_tr)} ảnh Train, 4 lớp, Val Top-1={src_val_acc:.2f}")
+    return {
+        "model": src_model,
+        "state": {k: v.detach().clone() for k, v in src_model.state_dict().items()},
+        "x_tr": xs_tr,
+        "x_tr_bgr": xs_tr_b,
+        "y_tr": ys_tr,
+    }
 
-    # Giai đoạn 2: Target Domain ít dữ liệu (8 ảnh/lớp = 24 ảnh train, 24 val, 132 test)
-    x_tgt_bgr, y_tgt = generate_target_domain_bgr(n_per_class=60, seed=SEED + 100)
-    xt_tr_b, xt_tmp_b, yt_tr, yt_tmp = train_test_split(
-        x_tgt_bgr, y_tgt, train_size=24, stratify=y_tgt, random_state=SEED
+
+def split_target_subset(pool_y: np.ndarray, n_per_class: int, repeat: int, n_val: int = 8) -> tuple[list[int], list[int]]:
+    """Chọn n ảnh Train và n_val ảnh Val mỗi lớp từ pool, theo một seed riêng cho mỗi lần lặp."""
+    rng = np.random.default_rng(repeat)
+    idx_tr: list[int] = []
+    idx_va: list[int] = []
+    for c in range(len(TARGET_CLASSES)):
+        ids = rng.permutation(np.where(pool_y == c)[0])
+        idx_tr += [int(i) for i in ids[:n_per_class]]
+        idx_va += [int(i) for i in ids[n_per_class : n_per_class + n_val]]
+    return idx_tr, idx_va
+
+
+def run_transfer_experiment(
+    sizes: tuple[int, ...] = (2, 4, 8, 16, 40),
+    repeats: int = 3,
+) -> dict[str, object]:
+    """Đường học: Test Top-1 theo số ảnh Target mỗi lớp cho scratch, linear probe và full fine-tune."""
+    print("\n=== 4. Thực nghiệm Transfer Learning & Fine-tuning dưới Domain Shift ===")
+    src = pretrain_source()
+    pretrained_state = src["state"]
+
+    # Giai đoạn 2: Target Domain 3 lớp mới; Test cố định 60 ảnh mỗi lớp, Train và Val lấy từ phần còn lại
+    x_tgt_bgr, y_tgt = generate_target_domain_bgr(n_per_class=120, seed=SEED + 100)
+    pool_b, te_b, pool_y, te_y = train_test_split(x_tgt_bgr, y_tgt, test_size=180, stratify=y_tgt, random_state=SEED)
+    x_te = bgr_uint8_to_imagenet_tensor(te_b)
+    print(f"Target: {len(y_tgt)} ảnh, 3 lớp mới, Test cố định {len(te_y)} ảnh")
+
+    # Đo Domain Shift giữa Source và Target (theo kênh RGB [0,1] và đặc trưng backbone)
+    src_rgb_01 = np.stack([cv2.cvtColor(im, cv2.COLOR_BGR2RGB) for im in src["x_tr_bgr"]], axis=0) / 255.0
+    tgt_rgb_01 = np.stack([cv2.cvtColor(im, cv2.COLOR_BGR2RGB) for im in pool_b], axis=0) / 255.0
+    print(f"Mean RGB Source={np.round(src_rgb_01.mean(axis=(0, 1, 2)), 2).tolist()}")
+    print(f"Mean RGB Target={np.round(tgt_rgb_01.mean(axis=(0, 1, 2)), 2).tolist()}")
+
+    regimes = ("scratch", "linear_probe", "full_ft")
+    curve: dict[str, list[float]] = {r: [] for r in regimes}
+    trainable: dict[str, int] = {}
+    keep: dict[str, object] = {}
+    for n in sizes:
+        for regime in regimes:
+            accs = []
+            for repeat in range(repeats):
+                idx_tr, idx_va = split_target_subset(pool_y, n, repeat)
+                res = train_target_regime(
+                    regime,
+                    None if regime == "scratch" else pretrained_state,
+                    bgr_uint8_to_imagenet_tensor(pool_b[idx_tr]), pool_y[idx_tr],
+                    bgr_uint8_to_imagenet_tensor(pool_b[idx_va]), pool_y[idx_va],
+                    x_te, te_y, epochs=16, batch_size=8,
+                )
+                accs.append(float(res["test_acc"]))
+                trainable[regime] = int(res["trainable_params"])
+                if n == sizes[-1] and repeat == 0:
+                    keep[regime] = res
+            curve[regime].append(float(np.mean(accs)))
+
+    print("Số tham số được học:", trainable)
+    print(f"Test Top-1, trung bình {repeats} tập Train khác nhau:")
+    print("ảnh/lớp  " + "  ".join(f"{r:>12s}" for r in regimes))
+    for i, n in enumerate(sizes):
+        print(f"{n:7d}  " + "  ".join(f"{curve[r][i]:12.3f}" for r in regimes))
+
+    # Bẫy 1: đóng băng backbone nhưng BatchNorm vẫn ở train() nên running_mean trôi theo batch Target
+    idx_tr, idx_va = split_target_subset(pool_y, 8, 0)
+    args = (
+        bgr_uint8_to_imagenet_tensor(pool_b[idx_tr]), pool_y[idx_tr],
+        bgr_uint8_to_imagenet_tensor(pool_b[idx_va]), pool_y[idx_va], x_te, te_y,
     )
-    xt_va_b, xt_te_b, yt_va, yt_te = train_test_split(
-        xt_tmp_b, yt_tmp, train_size=24, stratify=yt_tmp, random_state=SEED
-    )
-
-    xt_tr = bgr_uint8_to_imagenet_tensor(xt_tr_b)
-    xt_va = bgr_uint8_to_imagenet_tensor(xt_va_b)
-    xt_te = bgr_uint8_to_imagenet_tensor(xt_te_b)
-
-    # Đo lường định lượng Domain Shift giữa Source và Target (theo kênh RGB [0,1] và đặc trưng backbone)
-    src_rgb_01 = np.stack([cv2.cvtColor(im, cv2.COLOR_BGR2RGB) for im in xs_tr_b], axis=0) / 255.0
-    tgt_rgb_01 = np.stack([cv2.cvtColor(im, cv2.COLOR_BGR2RGB) for im in xt_tr_b], axis=0) / 255.0
-    src_ch_mean = src_rgb_01.mean(axis=(0, 1, 2))
-    tgt_ch_mean = tgt_rgb_01.mean(axis=(0, 1, 2))
-    src_model.eval()
-    with torch.no_grad():
-        f_src = src_model.extract_features(xs_tr).mean(dim=0)
-        f_tgt = src_model.extract_features(xt_tr).mean(dim=0)
-        feat_l2 = float(torch.norm(f_src - f_tgt).item())
-
-    print(
-        f"Target Split: Train={len(yt_tr)}, Val={len(yt_va)}, Test={len(yt_te)} | "
-        f"Source RGB mean={np.round(src_ch_mean, 3).tolist()} vs Target RGB mean={np.round(tgt_ch_mean, 3).tolist()} | "
-        f"Feature shift L2={feat_l2:.3f}"
-    )
-
-    results = {}
-    for regime, state in [
-        ("scratch", None),
-        ("linear_probe", pretrained_state),
-        ("partial_ft", pretrained_state),
-        ("full_ft", pretrained_state),
-    ]:
-        res = train_target_regime(regime, state, xt_tr, yt_tr, xt_va, yt_va, xt_te, yt_te, epochs=16)
-        results[regime] = res
-        print(
-            f"  {regime:12s} | trainable={res['trainable_params']:5d} | "
-            f"Val Acc={res['val_acc']:.4f} | Test Acc={res['test_acc']:.4f} | Test Macro-F1={res['test_f1']:.4f}"
-        )
-
-    # Kiểm chứng 2 bẫy thực tế: (1) BN running_mean bị trôi nếu quên eval() với cùng batch_size=4, (2) Suy luận quên BGR->RGB
-    lp_eval_bs4 = train_target_regime(
-        "linear_probe",
-        pretrained_state,
-        xt_tr,
-        yt_tr,
-        xt_va,
-        yt_va,
-        xt_te,
-        yt_te,
-        epochs=16,
-        batch_size=4,
-        keep_frozen_bn_train=False,
-        group_batches_by_class=True,
-    )
-    lp_bad_bn = train_target_regime(
-        "linear_probe",
-        pretrained_state,
-        xt_tr,
-        yt_tr,
-        xt_va,
-        yt_va,
-        xt_te,
-        yt_te,
-        epochs=16,
-        batch_size=4,
-        keep_frozen_bn_train=True,
-        group_batches_by_class=True,
-    )
+    lp_eval = train_target_regime("linear_probe", pretrained_state, *args, epochs=16, batch_size=4,
+                                  keep_frozen_bn_train=False, group_batches_by_class=True)
+    lp_bad = train_target_regime("linear_probe", pretrained_state, *args, epochs=16, batch_size=4,
+                                 keep_frozen_bn_train=True, group_batches_by_class=True)
     src_bn_mean = pretrained_state["stem.1.running_mean"]
-    eval_bn_mean = lp_eval_bs4["model"].stem[1].running_mean
-    bad_bn_mean = lp_bad_bn["model"].stem[1].running_mean
-    bn_drift_eval = float(torch.norm(eval_bn_mean - src_bn_mean).item())
-    bn_drift_bad = float(torch.norm(bad_bn_mean - src_bn_mean).item())
+    drift_eval = float(torch.norm(lp_eval["model"].stem[1].running_mean - src_bn_mean).item())
+    drift_bad = float(torch.norm(lp_bad["model"].stem[1].running_mean - src_bn_mean).item())
+    print(f"BN đóng băng, running_mean trôi (L2): giữ .eval()={drift_eval:.1f}, quên .eval()={drift_bad:.1f}")
 
-    xt_te_bgr_wrong = bgr_uint8_to_imagenet_tensor(xt_te_b, swap_bgr_to_rgb=False)
-    best_model = results["partial_ft"]["model"]
-    assert isinstance(best_model, nn.Module)
-    wrong_bgr_acc, wrong_bgr_f1 = evaluate_model(best_model, xt_te_bgr_wrong, yt_te, len(TARGET_CLASSES))
-
-    print(
-        f"  [Kiểm tra BN (bs=4)] stem BN running_mean drift L2: đúng .eval()={bn_drift_eval:.4f} | "
-        f"quên .eval()={bn_drift_bad:.4f} (Test Acc={lp_bad_bn['test_acc']:.4f} vs {lp_eval_bs4['test_acc']:.4f})"
-    )
-    print(
-        f"  [Bẫy BGR->RGB] partial_ft suy luận nhưng quên BGR->RGB: Test Acc={wrong_bgr_acc:.4f}, "
-        f"Macro-F1={wrong_bgr_f1:.4f} (so với đúng RGB: {results['partial_ft']['test_acc']:.4f})"
-    )
+    # Bẫy 2: suy luận nhưng quên đảo BGR->RGB
+    best_model = keep["full_ft"]["model"]
+    x_te_wrong = bgr_uint8_to_imagenet_tensor(te_b, swap_bgr_to_rgb=False)
+    wrong_acc, _ = evaluate_model(best_model, x_te_wrong, te_y, len(TARGET_CLASSES))
+    right_acc, _ = evaluate_model(best_model, x_te, te_y, len(TARGET_CLASSES))
+    print(f"full_ft, 40 ảnh/lớp: Test Top-1 đúng RGB={right_acc:.2f}, quên BGR->RGB={wrong_acc:.2f}")
+    return {"sizes": list(sizes), "curve": curve, "trainable": trainable, "repeats": repeats}
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
-    t0 = time.perf_counter()
     verify_5x5_bgr_to_imagenet()
     verify_hand_worked_transfer_math()
     verify_resnet18_reference()
     run_transfer_experiment()
-    print(f"\nTổng thời gian chạy CPU: {time.perf_counter() - t0:.2f}s")
 
 
 if __name__ == "__main__":
