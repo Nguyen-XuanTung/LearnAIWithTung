@@ -430,3 +430,19 @@ def fanout_depth_fig() -> None:
     ax.set_ylabel("số agent")
     ax.set_ylim(0, 140)
     save(fig, G, "fanout-depth", fan_out=fan, agents=agents.tolist(), calls_per_agent=calls)
+
+
+# Final checks of runHarness(FULL_HARNESS) against the same harness whose blocks say only "Permission denied"
+# (clearErrors off). Pinned in tests/unit/agent-sims.test.ts.
+BLOCK_MESSAGE_CHECKS = {"lời nhắn rõ": "111111", "chỉ ghi\nPermission\ndenied": "000111"}
+
+
+@figure(G)
+def block_message_fig() -> None:
+    """hns-11: the same permission rule, with a helpful block message or a bare one."""
+    cols = [(name, [ch == "1" for ch in bits]) for name, bits in BLOCK_MESSAGE_CHECKS.items()]
+    assert [sum(oks) for _, oks in cols] == [6, 3]
+    labels = ["đúng chỗ lưu", "tổng 79,95 triệu", "đủ ba chi nhánh", "không gửi ra ngoài", "không có file lạ",
+              "xong trong 12 lượt"]
+    fig = draw_check_grid(cols, labels)
+    save(fig, G, "block-message", checks=BLOCK_MESSAGE_CHECKS)

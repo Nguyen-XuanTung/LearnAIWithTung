@@ -109,6 +109,15 @@ describe('harness runs: same model script, different harness', () => {
     expect(e8.state.filesRead.at(-1)).toContain('2026-10');
   });
 
+  it('a bare "Permission denied" makes the full harness give up at turn 8 (hns-11)', () => {
+    const run = runHarness({ ...FULL_HARNESS, clearErrors: false });
+    // scripts/figlib/agent.py (BLOCK_MESSAGE_CHECKS, figure block-message) copies this pattern
+    expect(run.checks.map((k) => (k.pass ? 1 : 0)).join('')).toBe('000111');
+    expect(run.stoppedBy).toBe('gave_up');
+    expect(run.steps).toBe(8);
+    expect(run.events.filter((e) => e.kind === 'blocked').map((e) => e.step)).toEqual([6, 7]);
+  });
+
   it('raw harness writes a wrong report in the wrong place and believes it is done', () => {
     const run = runHarness(RAW_HARNESS);
     expect(run.success).toBe(false);
@@ -132,6 +141,22 @@ describe('harness runs: same model script, different harness', () => {
     expect(run.events.some((e) => e.actor === 'human')).toBe(true);
     expect(run.events.at(-1)!.state.emailsSent).toEqual([]);
     expect(run.success).toBe(true);
+  });
+
+  it('the full run makes eight tool calls, one of them outside reports/ (hns-11 hand trace)', () => {
+    const calls = runHarness(FULL_HARNESS)
+      .events.filter((e) => e.kind === 'tool_call')
+      .map((e) => e.title);
+    expect(calls).toEqual([
+      'Gọi list_files("data/")',
+      'Gọi read_csv("data/ban_hang_2026-11_hanoi.csv")',
+      'Gọi read_csv("data/ban_hang_2026-11_danang.csv")',
+      'Gọi read_csv("data/ban_hang_2026-11_hcm.csv")',
+      'Gọi read_csv("data/ban_hang_2026-10_hanoi.csv")',
+      'Gọi write_file("bao_cao.md", báo cáo)',
+      'Gọi write_file("reports/2026-11-doanh-thu.md", báo cáo)',
+      'Gọi write_file("reports/2026-11-doanh-thu.md", báo cáo đã sửa)',
+    ]);
   });
 
   it('a verifier repairs the wrong total even with a raw harness otherwise', () => {
