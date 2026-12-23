@@ -64,3 +64,45 @@ def ops_missing_district_fig() -> None:
               columnspacing=0.8)
     save(fig, G, "ops-missing-district", known={d: round(v, 3) for d, v in rows}, unseen=round(unseen, 3),
          none_raw=round(none_raw, 3), none_guard=round(none_guard, 3), most_frequent=most_frequent)
+
+
+@figure(G)
+def ops_tier_curve_fig() -> None:
+    """ops-02: churn probability returned by the API for the example's high-risk customer as tenure grows, on a
+    month-to-month and on a two-year contract, called through TestClient, with the risk tiers of the example
+    (LOW below 0.35, HIGH from 0.65) and the will_churn cut at 0.5."""
+    from fastapi.testclient import TestClient
+
+    ns = example("mlops", "ops-02")
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "b.joblib"
+        ns["train_and_export_churn_model"](path)
+        client = TestClient(ns["build_ml_api"](path))
+    base = {"tenure_months": 2, "monthly_fee": 350.0, "usage_gb": 18.5, "support_tickets": 4, "is_vip": 0,
+            "contract_type": "Month-to-month", "payment_method": "E-wallet"}
+    first = client.post("/predict", json=base).json()
+    assert f"'churn_probability': {first['churn_probability']}" in recorded_stdout("ops-02")
+    months = list(range(0, 73, 2))
+    curves = {}
+    for contract in ("Month-to-month", "Two year"):
+        curves[contract] = [client.post("/predict", json={**base, "tenure_months": m, "contract_type": contract})
+                            .json()["churn_probability"] for m in months]
+    fig, ax = new(3.6, 2.7)
+    for y0, y1, name, ty in ((0, 0.35, "LOW", 0.1), (0.35, 0.65, "MEDIUM", 0.6), (0.65, 1.0, "HIGH", 0.9)):
+        ax.axhspan(y0, y1, color="#f1eee7" if name == "MEDIUM" else "white", zorder=0)
+        ax.text(36, ty, name, fontsize=8.5, color=INK, ha="center", va="center")
+    ax.axhline(0.5, color="#c8c3b8", lw=1, ls="--")
+    ax.text(14, 0.47, "will_churn từ 0,5", fontsize=8.5, color=INK, va="center")
+    ax.plot(months, curves["Month-to-month"], color=BLUE, marker="o", markersize=3, lw=1.6, label="hợp đồng theo tháng")
+    ax.plot(months, curves["Two year"], color=ORANGE, marker="s", markersize=3, lw=1.6, label="hợp đồng hai năm")
+    ax.set_xlim(0, 72)
+    ax.set_ylim(0, 1)
+    ax.set_xticks([0, 12, 24, 36, 48, 60, 72])
+    ax.set_yticks([0, 0.35, 0.5, 0.65, 1], ["0", "0,35", "0,5", "0,65", "1"])
+    ax.set_xlabel("thâm niên (tháng)")
+    ax.set_ylabel("churn_probability")
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=8.5, handlelength=1.4,
+              columnspacing=0.8)
+    cross = next((m for m, p in zip(months, curves["Month-to-month"]) if p < 0.5), None)
+    save(fig, G, "ops-tier-curve", months=months, curves=curves, monthly_below_half_from=cross,
+         first=first["churn_probability"])

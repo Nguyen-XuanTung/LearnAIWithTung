@@ -74,7 +74,8 @@ class ChurnRequest(BaseModel):
     support_tickets: int = Field(..., ge=0, le=50)
     is_vip: Literal[0, 1] = 0
     contract_type: Literal["Month-to-month", "One year", "Two year"]
-    payment_method: str = Field(..., min_length=2, max_length=40)
+    # Chỉ nhận đúng các giá trị có trong dữ liệu học: chuỗi lạ sẽ bị one-hot bỏ qua mà không báo
+    payment_method: Literal["Auto bank", "Bank transfer", "Cash", "E-wallet"]
 
 
 class ChurnResponse(BaseModel):
@@ -175,6 +176,11 @@ def run_api_tests(app: FastAPI) -> dict[str, object]:
     bad_payload = {**valid_high_risk, "monthly_fee": -100.0, "contract_type": "Lifetime"}
     r_bad = client.post("/predict", json=bad_payload)
     assert r_bad.status_code == 422
+    bad_fields = [err["loc"][-1] for err in r_bad.json()["detail"]]
+
+    # Sai chính tả một giá trị phân loại cũng phải bị chặn, không được chấm như một nhóm lạ
+    r_typo = client.post("/predict", json={**valid_high_risk, "payment_method": "E-Wallet"})
+    assert r_typo.status_code == 422
 
     # Batch inference
     r_batch = client.post("/predict/batch", json={"records": [valid_high_risk, null_usage]})
@@ -185,6 +191,8 @@ def run_api_tests(app: FastAPI) -> dict[str, object]:
         "high_risk_pred": pred_json,
         "low_risk_null_usage_pred": r_null.json(),
         "invalid_status_code": r_bad.status_code,
+        "invalid_fields": bad_fields,
+        "typo_status_code": r_typo.status_code,
         "batch_count": r_batch.json()["count"],
         "api_latency_ms": latency_ms,
     }
@@ -223,6 +231,7 @@ def score_customer(tenure, fee, tickets, contract):
 demo = gr.Interface(fn=score_customer, inputs=["slider", "number", "number", "text"], outputs="json")'''
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         artifact_path = Path(tmpdir) / "churn_bundle.joblib"
@@ -232,9 +241,12 @@ def main() -> None:
 
         print("=== 1. KIỂM THỬ FASTAPI VỚI TESTCLIENT ===")
         print("Health check:", report["health"])
-        print("High-risk prediction:", report["high_risk_pred"])
-        print("Low-risk (null usage_gb) prediction:", report["low_risk_null_usage_pred"])
-        print(f"Invalid payload status: {report['invalid_status_code']} | Batch count: {report['batch_count']} | Latency: {report['api_latency_ms']} ms")
+        print("Khách rủi ro cao:", report["high_risk_pred"])
+        print("usage_gb = null:", report["low_risk_null_usage_pred"])
+        print(f"Payload sai: {report['invalid_status_code']}, các trường lỗi {report['invalid_fields']}")
+        print(f"payment_method 'E-Wallet': {report['typo_status_code']}")
+        print(f"Batch: {report['batch_count']} dự đoán")
+        print(f"Độ trễ một yêu cầu qua TestClient: {report['api_latency_ms']} ms")
         print("\n=== 2. CẤU HÌNH DEMO UI (STREAMLIT / GRADIO) ===")
         print(f"Streamlit snippet lines: {len(STREAMLIT_DEMO_SNIPPET.splitlines())} | Gradio snippet lines: {len(GRADIO_DEMO_SNIPPET.splitlines())}")
 
