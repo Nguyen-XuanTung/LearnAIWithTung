@@ -18,6 +18,7 @@ const RetrySim: React.FC<SimProps> = () => {
   const r = all[STRATEGIES.indexOf(strategy)];
   const p = RETRY_DEFAULTS;
   const H = 120;
+  const TOP = 12;
   const maxLoad = p.clients;
   const n = r.load.length;
 
@@ -36,52 +37,41 @@ const RetrySim: React.FC<SimProps> = () => {
       </div>
 
       <p className="sim-label mt-4">Số yêu cầu gửi tới dịch vụ mỗi nửa giây</p>
-      <svg viewBox={`0 0 ${n * 10} ${H + 18}`} className="block w-full" role="img" aria-label={`Tải lên dịch vụ theo thời gian, cách ${LABEL[strategy]}`}>
-        <rect x={0} y={0} width={(p.outage / 0.5) * 10} height={H} fill="var(--danger-soft)" />
-        <text x={3} y={11} fontSize="8" fill="var(--danger)">
+      {/* Labels sit in a strip above the bars (TOP), so a full bar of 40 cannot hide them. */}
+      <svg viewBox={`0 0 ${n * 10} ${TOP + H + 18}`} className="block w-full" role="img" aria-label={`Tải lên dịch vụ theo thời gian, cách ${LABEL[strategy]}`}>
+        <text x={3} y={9} fontSize="8" fill="var(--danger)">
           dịch vụ sập
         </text>
-        <line x1={0} x2={n * 10} y1={H - (p.capacity / maxLoad) * H} y2={H - (p.capacity / maxLoad) * H} stroke="var(--text-muted)" strokeDasharray="3 2" strokeWidth="0.8" />
-        <text x={n * 10 - 2} y={H - (p.capacity / maxLoad) * H - 3} fontSize="7" textAnchor="end" fill="var(--text-muted)">
-          sức chứa
-        </text>
-        {r.load.map((v, i) => (
-          <rect key={i} x={i * 10 + 1.5} y={H - (v / maxLoad) * H} width={7} height={(v / maxLoad) * H} rx="1" fill="var(--data-1)" />
-        ))}
-        <line x1={0} x2={n * 10} y1={H} y2={H} stroke="var(--border-strong)" strokeWidth="0.8" />
-        {[0, 5, 10, 15].map((t) => (
-          <text key={t} x={Math.min(t * 20, n * 10 - 8)} y={H + 12} fontSize="8" fill="var(--text-muted)">
-            {t}s
+        <g transform={`translate(0 ${TOP})`}>
+          <rect x={0} y={0} width={(p.outage / 0.5) * 10} height={H} fill="var(--danger-soft)" />
+          <line x1={0} x2={n * 10} y1={H - (p.capacity / maxLoad) * H} y2={H - (p.capacity / maxLoad) * H} stroke="var(--text-muted)" strokeDasharray="3 2" strokeWidth="0.8" />
+          <text x={n * 10 - 2} y={H - (p.capacity / maxLoad) * H - 3} fontSize="7" textAnchor="end" fill="var(--text-muted)">
+            sức chứa
           </text>
-        ))}
+          {r.load.map((v, i) => (
+            <rect key={i} x={i * 10 + 1.5} y={H - (v / maxLoad) * H} width={7} height={(v / maxLoad) * H} rx="1" fill="var(--data-1)" />
+          ))}
+          <line x1={0} x2={n * 10} y1={H} y2={H} stroke="var(--border-strong)" strokeWidth="0.8" />
+          {[0, 5, 10, 15].map((t) => (
+            <text key={t} x={t * 20} y={H + 12} fontSize="8" textAnchor={t === 0 ? 'start' : t === 15 ? 'end' : 'middle'} fill="var(--text-muted)">
+              {t}s
+            </text>
+          ))}
+        </g>
       </svg>
 
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[28rem] text-left text-[0.82rem]">
-          <thead>
-            <tr className="text-[var(--text-muted)]">
-              <th className="py-1 pr-2 font-medium">Cách thử lại</th>
-              <th className="py-1 pr-2 text-right font-medium">Thành công</th>
-              <th className="py-1 pr-2 text-right font-medium">Tổng yêu cầu</th>
-              <th className="py-1 pr-2 text-right font-medium">Đợt dồn lớn nhất</th>
-              <th className="py-1 text-right font-medium">Xong lúc</th>
-            </tr>
-          </thead>
-          <tbody>
-            {all.map((x) => (
-              <tr key={x.strategy} className={`border-t border-[var(--border-color)] ${x.strategy === strategy ? 'font-semibold' : ''}`}>
-                <td className="py-1 pr-2">{LABEL[x.strategy]}</td>
-                <td className="sim-num py-1 pr-2 text-right">
-                  {x.succeeded}/{p.clients}
-                </td>
-                <td className="sim-num py-1 pr-2 text-right">{x.totalRequests}</td>
-                <td className="sim-num py-1 pr-2 text-right">{x.peak}</td>
-                <td className="sim-num py-1 text-right">{x.doneAt === null ? 'chưa xong' : `${String(x.doneAt).replace('.', ',')} s`}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {/* A list, not a table: five columns do not fit a 390px phone without sideways scrolling. */}
+      <ul className="m-0 mt-4 list-none p-0 text-[0.82rem]" aria-label="Kết quả của bốn cách thử lại">
+        {all.map((x) => (
+          <li key={x.strategy} className={`border-t border-[var(--border-color)] py-1.5 ${x.strategy === strategy ? 'font-semibold' : ''}`}>
+            <span>{LABEL[x.strategy]}</span>
+            <span className="sim-num block text-[var(--text-muted)]">
+              thành công {x.succeeded}/{p.clients}, {x.totalRequests} yêu cầu, đợt dồn lớn nhất {x.peak},{' '}
+              {x.doneAt === null ? 'chưa xong' : `xong lúc ${String(x.doneAt).replace('.', ',')} s`}
+            </span>
+          </li>
+        ))}
+      </ul>
       <p className="m-0 mt-2 text-[0.75rem] text-[var(--text-muted)]">"Đợt dồn lớn nhất" không tính đợt đầu tiên, vì đợt đầu giống nhau ở mọi cách.</p>
     </SimFrame>
   );

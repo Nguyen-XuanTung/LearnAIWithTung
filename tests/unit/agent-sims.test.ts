@@ -3,6 +3,7 @@ import {
   FULL_HARNESS,
   RAW_HARNESS,
   REPORT_PATH,
+  RETRY_DEFAULTS,
   expectedTotals,
   fitContext,
   formatMillion,
@@ -213,6 +214,21 @@ describe('retry strategies', () => {
     expect(jitter.succeeded).toBe(40);
     expect(jitter.peak).toBeLessThan(plain.peak);
     expect(jitter.load.reduce((a, b) => a + b, 0)).toBe(jitter.totalRequests);
+  });
+});
+
+describe('retry numbers quoted in hns-14', () => {
+  it('matches the lesson list and the hand trace of plain backoff', () => {
+    const r = Object.fromEntries((['none', 'immediate', 'backoff', 'jitter'] as const).map((s) => [s, simulateRetry(s)]));
+    expect(Object.values(r).map((x) => [x.totalRequests, x.succeeded])).toEqual([[40, 0], [240, 0], [190, 20], [165, 40]]);
+    expect([r.jitter.peak, r.jitter.doneAt]).toEqual([31, 10.5]);
+    // waves at 0; 0,5; 1,5; 3,5; 7,5 s (buckets 0, 1, 3, 7, 15), the next one at 15,5 s is past the horizon
+    const waves = r.backoff.load.flatMap((v, i) => (v > 0 ? [[i * 0.5, v]] : []));
+    expect(waves).toEqual([[0, 40], [0.5, 40], [1.5, 40], [3.5, 40], [7.5, 30]]);
+    // self-check 2: a 1 s outage lets plain backoff serve 30 of 40
+    expect(simulateRetry('backoff', { ...RETRY_DEFAULTS, outage: 1 }).succeeded).toBe(30);
+    // scripts/figlib/agent.py (RETRY_LOAD, figure retry-waves) copies these two load series
+    expect(r.jitter.load.slice(0, 22)).toEqual([40, 31, 21, 8, 14, 11, 6, 4, 6, 6, 4, 4, 3, 2, 0, 2, 1, 0, 0, 1, 1, 0]);
   });
 });
 

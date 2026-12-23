@@ -492,3 +492,36 @@ def checkpoint_loss_fig() -> None:
     ax.set_yticks([0, 10000, 20000, 30000], ["0", "10.000", "20.000", "30.000"])
     ax.legend(loc="upper left", frameon=False, fontsize=9)
     save(fig, G, "checkpoint-loss", tokens_in=FULL_RUN_TOKENS_IN, lost_without=lost_none.tolist())
+
+
+# simulateRetry('backoff') and simulateRetry('jitter') load per half second, 0 to 15 s (agent.ts, seed 7).
+# Pinned in tests/unit/agent-sims.test.ts.
+RETRY_LOAD = {
+    "backoff": [40, 40, 0, 40, 0, 0, 0, 40, 0, 0, 0, 0, 0, 0, 0, 30] + [0] * 14,
+    "jitter": [40, 31, 21, 8, 14, 11, 6, 4, 6, 6, 4, 4, 3, 2, 0, 2, 1, 0, 0, 1, 1] + [0] * 9,
+}
+
+
+@figure(G)
+def retry_waves_fig() -> None:
+    """hns-14: requests per half second when 40 agents retry against a service that is down for 3 s and then serves
+    10 requests per half second. Plain backoff comes back in waves of 40; jitter spreads them out."""
+    plain, jit = (np.array(RETRY_LOAD[k]) for k in ("backoff", "jitter"))
+    assert plain.sum() == 190 and jit.sum() == 165 and len(plain) == len(jit) == 30
+    t = np.arange(30) * 0.5
+    fig, ax = new(3.5, 2.5)
+    ax.axvspan(-0.25, 2.75, color="#f3d9cf", lw=0)
+    ax.text(0.1, 46, "dịch vụ sập", fontsize=8, color=INK)
+    ax.axhline(10, color="#8a857b", lw=0.8, ls="--")
+    ax.text(14.7, 11.2, "sức chứa 10", fontsize=8, color="#5a554b", ha="right")
+    hit = plain > 0
+    ax.vlines(t[hit], 0, plain[hit], color=BLUE, lw=1.2)
+    ax.plot(t[hit], plain[hit], "o", color=BLUE, markersize=5, label="chờ tăng dần")
+    ax.plot(t, jit, "s-", color=ORANGE, markersize=3.5, lw=1, label="có lệch ngẫu nhiên")
+    ax.set_xlim(-0.25, 15)
+    ax.set_ylim(0, 50)
+    ax.set_xticks([0, 3, 6, 9, 12, 15])
+    ax.set_xlabel("giây")
+    ax.set_ylabel("yêu cầu mỗi nửa giây")
+    ax.legend(loc="upper right", frameon=False, fontsize=9)
+    save(fig, G, "retry-waves", clients=40, outage_s=3, capacity=10, max_attempts=6, seed=7, load=RETRY_LOAD)
