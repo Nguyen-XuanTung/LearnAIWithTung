@@ -377,3 +377,37 @@ def prompt_parts_fig() -> None:
     ax.legend(handles=[Patch(color=ORANGE, label="lịch sử các lượt"), Patch(color=BLUE, label="phần cố định: 1.620")],
               loc="upper left", fontsize=9, frameon=False)
     save(fig, G, "prompt-parts", fixed=fixed, tokens_in=FULL_RUN_TOKENS_IN, fixed_total=16_200, history_total=12_280)
+
+
+@figure(G)
+def parallel_reads_fig() -> None:
+    """hns-08: reading the three November files one after another or at the same time. Each read takes an assumed
+    2 s; the HCM read first times out after 10 s and is retried after 1 s, as in the sim (agent.ts)."""
+    from matplotlib.patches import Patch
+    read, timeout, wait = 2, 10, 1
+    hcm = [("timeout", timeout), ("wait", wait), ("read", read)]
+    seq = [("read", read), ("read", read)] + hcm
+    seq_total = sum(d for _, d in seq)
+    par_total = max(read, read, sum(d for _, d in hcm))
+    assert (seq_total, par_total) == (17, 13) and (3 * read, read) == (6, 2)
+    color = {"read": BLUE, "timeout": ORANGE, "wait": "#c8c3b8"}
+    lanes = [("lần lượt", 0, seq), ("song song: HN", 1.3, [("read", read)]), ("ĐN", 2.1, [("read", read)]),
+             ("TP.HCM", 2.9, hcm)]
+    fig, ax = new(3.5, 2.2)
+    for _, y, segs in lanes:
+        x = 0
+        for kind, dur in segs:
+            ax.barh(-y, dur, left=x, height=0.6, color=color[kind], edgecolor="white", linewidth=1)
+            x += dur
+        ax.text(x + 0.3, -y, f"{x} giây", va="center", fontsize=9, color=INK)
+    ax.set_yticks([-y for _, y, _ in lanes], [name for name, _, _ in lanes], fontsize=9)
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_xlim(0, 20)
+    ax.set_xticks([0, 5, 10, 15])
+    ax.set_xlabel("giây")
+    ax.legend(handles=[Patch(color=BLUE, label="đọc"), Patch(color=ORANGE, label="hết chờ"),
+                       Patch(color=color["wait"], label="chờ thử lại")],
+              loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, frameon=False, fontsize=9, handlelength=1.2)
+    save(fig, G, "parallel-reads", read_s=read, timeout_s=timeout, retry_wait_s=wait, sequential_s=seq_total,
+         parallel_s=par_total)

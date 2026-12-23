@@ -25,13 +25,11 @@ Nếu chia như vậy, lỗi đọc nhầm file tháng 10 trong bài [Vì sao m�
 
 Anthropic tổng kết năm cách ghép lời gọi mô hình mà họ thấy hiệu quả trong thực tế. Đường đi do code quyết định, mô hình làm từng bước:
 
-| Mẫu | Cách làm | Ví dụ |
-|---|---|---|
-| Chuỗi (prompt chaining) | đầu ra bước này là đầu vào bước sau, có thể kiểm tra ở giữa | viết dàn ý, kiểm tra dàn ý, rồi viết bài |
-| Rẽ nhánh (routing) | phân loại đầu vào rồi chuyển tới đúng xử lý | câu hỏi về học phí và câu hỏi về lịch thi đi hai prompt khác nhau |
-| Song song (parallelization) | chạy nhiều lời gọi cùng lúc rồi gộp | đọc ba file chi nhánh cùng lúc |
-| Điều phối và thợ (orchestrator-workers) | một mô hình chia việc động, các lời gọi khác làm từng phần | sửa một lỗi cần đụng tới những file chưa biết trước |
-| Đánh giá và sửa (evaluator-optimizer) | một lời gọi làm, một lời gọi chấm, lặp tới khi đạt | viết báo cáo, chấm theo tiêu chí, sửa |
+- **Chuỗi (prompt chaining):** đầu ra bước này là đầu vào bước sau, có thể kiểm tra ở giữa. Ví dụ: viết dàn ý, kiểm tra dàn ý, rồi viết bài.
+- **Rẽ nhánh (routing):** phân loại đầu vào rồi chuyển tới đúng xử lý. Ví dụ: câu hỏi về học phí và câu hỏi về lịch thi đi hai prompt khác nhau.
+- **Song song (parallelization):** chạy nhiều lời gọi cùng lúc rồi gộp. Ví dụ: đọc ba file chi nhánh cùng lúc.
+- **Điều phối và thợ (orchestrator-workers):** một mô hình chia việc động, các lời gọi khác làm từng phần. Ví dụ: sửa một lỗi cần đụng tới những file chưa biết trước.
+- **Đánh giá và sửa (evaluator-optimizer):** một lời gọi làm, một lời gọi chấm, lặp tới khi đạt. Ví dụ: viết báo cáo, chấm theo tiêu chí, sửa.
 
 Agent là mức cao hơn nữa: mô hình tự quyết toàn bộ đường đi. Ranh giới giữa workflow và agent được bàn ở bài [Workflow hay agent](/#/lesson/agt-06).
 
@@ -47,7 +45,13 @@ Nếu mô hình lập kế hoạch, harness nên giữ kế hoạch như một t
 
 ## Thứ tự và song song
 
-Khi đã chia, vẽ ra bước nào phụ thuộc bước nào. Đọc ba file chi nhánh không phụ thuộc nhau, chạy song song được. Cộng tổng phải chờ cả ba. Ghi báo cáo phải chờ tổng. Nếu mỗi lần đọc mất 2 giây, đọc lần lượt mất 6 giây, đọc song song mất khoảng 2 giây. Với agent dùng công cụ chậm như duyệt web, chênh lệch này rất lớn.
+Khi đã chia, vẽ ra bước nào phụ thuộc bước nào. Đọc ba file chi nhánh không phụ thuộc nhau, chạy song song được. Cộng tổng phải chờ cả ba; ghi báo cáo phải chờ tổng.
+
+Tính tay, giả sử mỗi lần đọc mất 2 giây. Lần lượt: $3 \times 2 = 6$ giây; song song: khoảng 2 giây. Nhưng trong lần chạy mẫu, lần đọc TP.HCM đầu tiên hết 10 giây chờ, harness đợi 1 giây rồi đọc lại.
+
+![Lần lượt mất 17 giây; song song thì Hà Nội và Đà Nẵng xong sau 2 giây nhưng TP.HCM mất 13 giây](/images/fig/harness/parallel-reads.png "Đọc ba file lần lượt và song song khi lần đọc TP.HCM đầu tiên hết chờ. Thời gian hết chờ và chờ thử lại theo mô phỏng; 2 giây mỗi lần đọc là giả định.")
+
+Lần lượt: $2 + 2 + 10 + 1 + 2 = 17$ giây. Song song: phải chờ nhánh chậm nhất, $10 + 1 + 2 = 13$ giây. Song song chỉ rút ngắn tới độ dài của nhánh chậm nhất, nên giới hạn thời gian chờ của từng công cụ quan trọng không kém.
 
 > [!warn] Cần lưu ý
 > - Chia quá nhỏ cũng hại: mỗi bước một lần gọi mô hình là thêm độ trễ, thêm chi phí, và các bước mất ngữ cảnh của nhau. Gộp những bước luôn đi cùng nhau.
