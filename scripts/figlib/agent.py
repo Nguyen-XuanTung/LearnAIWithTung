@@ -470,3 +470,25 @@ def layered_defense_fig() -> None:
     ax.set_xlabel("lần lọt dữ liệu trên 1.000 lần thử")
     save(fig, G, "layered-defense", attempts=n, follow_rate=follow, follow_rate_marked=marked,
          reviewer_miss=reviewer_miss, leaks=values)
+
+
+@figure(G)
+def checkpoint_loss_fig() -> None:
+    """hns-13: input tokens sent again if the full run crashes during turn k. Without a checkpoint every request up to
+    k is resent; with a checkpoint after each turn only request k is."""
+    toks = np.array(FULL_RUN_TOKENS_IN)
+    lost_none = np.cumsum(toks)
+    turns = np.arange(1, len(toks) + 1)
+    assert lost_none[6] == 17_620 and toks[6] == 3_400 and lost_none[-1] == 28_480 and toks[-1] == 3_730
+    fig, ax = new(3.5, 2.5)
+    ax.plot(turns, lost_none, color=BLUE, marker="o", markersize=5, label="không có checkpoint")
+    ax.plot(turns, toks, color=ORANGE, marker="s", markersize=5, label="lưu sau mỗi lượt")
+    for x, v, ha in ((6.7, lost_none[6], "right"), (7, toks[6], "center")):
+        ax.text(x, v + 1400, f"{v:,}".replace(",", "."), ha=ha, fontsize=9, color=INK)
+    ax.set_xticks(turns)
+    ax.set_xlabel("sập máy giữa lượt")
+    ax.set_ylabel("token phải gửi lại")
+    ax.set_ylim(0, 32000)
+    ax.set_yticks([0, 10000, 20000, 30000], ["0", "10.000", "20.000", "30.000"])
+    ax.legend(loc="upper left", frameon=False, fontsize=9)
+    save(fig, G, "checkpoint-loss", tokens_in=FULL_RUN_TOKENS_IN, lost_without=lost_none.tolist())
