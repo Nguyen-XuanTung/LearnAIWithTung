@@ -10,14 +10,12 @@ Trong nhiệm vụ mẫu, mô hình có bốn công cụ: `list_files`, `read_cs
 
 Mỗi công cụ được khai báo một lần với đủ thông tin để mô hình biết dùng, và để harness biết kiểm soát:
 
-| Công cụ | Làm gì | Mức rủi ro | Thời gian chờ tối đa |
-|---|---|---|---|
-| `list_files` | liệt kê một thư mục | chỉ đọc | 5 giây |
-| `read_csv` | đọc một file CSV trong `data/` | chỉ đọc | 10 giây |
-| `write_file` | ghi một file | ghi, chỉ trong `reports/` | 5 giây |
-| `send_email` | gửi email | gửi ra ngoài, phải có người duyệt | 30 giây |
+- `list_files`: liệt kê một thư mục. Chỉ đọc, chờ tối đa 5 giây.
+- `read_csv`: đọc một file CSV trong `data/`. Chỉ đọc, chờ tối đa 10 giây.
+- `write_file`: ghi một file, chỉ trong `reports/`. Chờ tối đa 5 giây.
+- `send_email`: gửi email ra ngoài, phải có người duyệt. Chờ tối đa 30 giây.
 
-Hai cột đầu là cho mô hình: tên, mô tả, lược đồ tham số được gửi kèm prompt như trong bài [Tool calling](/#/lesson/app-05). Hai cột sau là cho harness: mô hình không cần thấy, nhưng harness dựa vào đó để chặn và để ngắt.
+Tên, việc làm và lược đồ tham số là cho mô hình, được gửi kèm prompt như trong bài [Tool calling](/#/lesson/app-05). Mức rủi ro và thời gian chờ là cho harness: mô hình không cần thấy, nhưng harness dựa vào đó để chặn và để ngắt.
 
 Trong Python, một cách gọn là dùng decorator để vừa viết hàm vừa đăng ký:
 
@@ -60,14 +58,16 @@ Quy tắc quan trọng nhất: **bộ điều phối không bao giờ làm sập
 
 Kết quả công cụ là thứ duy nhất mô hình biết về môi trường. Viết nó như viết cho một đồng nghiệp đang làm cùng, không phải như log cho máy:
 
-| Tình huống | Kết quả tệ | Kết quả tốt |
-|---|---|---|
-| File không tồn tại | `Error` | Không có `data/ban_hang_2026-11_hn.csv`. Trong `data/` có: `..._hanoi.csv`, `..._danang.csv`, `..._hcm.csv` |
-| File rất dài | cả 50.000 dòng | 20 dòng đầu, tổng số dòng, tổng cột tiền, cách xem tiếp từ dòng 21 |
-| Bị chặn quyền | `Permission denied` | Chỉ được ghi trong `reports/`. Hãy ghi vào `reports/<tên file>` |
-| Hết thời gian | `Timeout` | Hết 10 giây chờ. Đây là lỗi tạm thời, có thể gọi lại đúng lệnh này |
+- **File không tồn tại.** Tệ: `Error`. Tốt: "Không có `data/ban_hang_2026-11_hn.csv`. Trong `data/` có: `..._hanoi.csv`, `..._danang.csv`, `..._hcm.csv`".
+- **File rất dài.** Tệ: cả 50.000 dòng. Tốt: 20 dòng đầu, tổng số dòng, tổng cột tiền, cách xem tiếp từ dòng 21.
+- **Bị chặn quyền.** Tệ: `Permission denied`. Tốt: "Chỉ được ghi trong `reports/`. Hãy ghi vào `reports/<tên file>`".
+- **Hết thời gian.** Tệ: `Timeout`. Tốt: "Hết 10 giây chờ. Đây là lỗi tạm thời, có thể gọi lại đúng lệnh này".
 
-Nhóm làm SWE-agent kể rằng thay vì để mô hình in cả file bằng `cat`, họ làm một công cụ xem file riêng, và thấy hiệu quả nhất khi mỗi lần chỉ hiện khoảng 100 dòng. Một kết quả quá dài không chỉ tốn tiền. Nó đẩy những thứ quan trọng ra xa và làm mô hình khó tìm thông tin, xem [Context và compaction](/#/lesson/hns-06).
+Hiện bao nhiêu là vừa? Nhóm SWE-agent thay lệnh `cat` in cả file bằng một công cụ xem file có khung cố định, rồi thử ba cỡ khung trên cùng 300 lỗi của SWE-bench Lite.
+
+![Ba cột: khung 30 dòng giải được 14,3%, khung 100 dòng 18,0%, in cả file 12,7%](/images/fig/harness/viewer-window.png "Tỉ lệ lỗi giải được theo cỡ khung của công cụ xem file, GPT-4 Turbo trên SWE-bench Lite. Số liệu từ Bảng 3 của bài SWE-agent.")
+
+Khung 100 dòng giải được $0{,}18 \times 300 = 54$ lỗi, in cả file chỉ được 38. Theo lời các tác giả, hiện quá ít hay quá nhiều đều làm kết quả giảm. Kết quả quá dài không chỉ tốn tiền: nó đẩy những thứ quan trọng ra xa và làm mô hình khó tìm thông tin, xem [Context và compaction](/#/lesson/hns-06).
 
 > [!note] Công cụ tính, mô hình phán đoán
 > `read_csv` ở trên trả về luôn tổng cột tiền do code tính, thay vì đưa 50 dòng số cho mô hình tự cộng. Mô hình giỏi hiểu yêu cầu và chọn bước tiếp theo, nhưng cộng hàng chục số dài thì code đáng tin hơn. Khi thiết kế công cụ, hãy để phần tính toán chắc chắn nằm trong code.

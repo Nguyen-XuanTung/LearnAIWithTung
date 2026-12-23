@@ -330,3 +330,25 @@ def run_lifecycle_fig() -> None:
                        Line2D([], [], ls="", marker="s", ms=7, color=ORANGE, label="có sự cố")],
               loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False, fontsize=9, handletextpad=0.3)
     save(fig, G, "run-lifecycle", events=FULL_RUN_EVENTS)
+
+
+@figure(G)
+def viewer_window_fig() -> None:
+    """hns-04: SWE-agent (Yang et al., 2024), Table 3, file viewer ablation on SWE-bench Lite (300 issues):
+    30 lines 14.3%, 100 lines 18.0%, full file 12.7% resolved, all with GPT-4 Turbo."""
+    names = ["30 dòng", "100 dòng", "cả file"]
+    rates = [14.3, 18.0, 12.7]
+    solved = [round(r * 3) for r in rates]  # of 300 issues
+    assert solved == [43, 54, 38]
+    fig, ax = new(3.5, 2.3)
+    colors = [BLUE if n == "100 dòng" else "#9fc3f0" for n in names]
+    ax.bar(range(3), rates, color=colors, width=0.6)
+    for i, (r, k) in enumerate(zip(rates, solved)):
+        ax.text(i, r + 0.5, f"{r:.1f}%".replace(".", ",") + f"\n({k}/300)", ha="center", va="bottom", fontsize=9, color=INK)
+    ax.set_xticks(range(3), names, fontsize=10)
+    ax.set_ylim(0, 25)
+    ax.set_yticks([0, 5, 10, 15, 20], ["0%", "5%", "10%", "15%", "20%"])
+    ax.set_ylabel("lỗi giải được")
+    ax.set_xlabel("mỗi lần công cụ xem file hiện")
+    save(fig, G, "viewer-window", source="Yang et al. 2024, SWE-agent, Table 3", rates=dict(zip(names, rates)),
+         solved_of_300=dict(zip(names, solved)))
