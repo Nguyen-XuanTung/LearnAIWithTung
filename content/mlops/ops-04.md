@@ -1,142 +1,126 @@
 ---
 id: ops-04
-slug: model-monitoring-data-drift
-course: mlops
-order: 4
 title: Model Monitoring, Data Drift và Batch Inference
-englishTitle: Monitoring, Data Drift & Batch Inference
-difficulty: intermediate
-estimatedMinutes: 14
-prerequisites: [ops-01, ds-04]
-tags: [monitoring, data-drift, batch-inference, psi, ks-test]
-sources: [scipy-docs, pandas-docs]
-libraries: [pandas, numpy, scipy, scikit-learn]
-objectives:
-  - Phân biệt Data Drift (phân phối X thay đổi) và Concept Drift (quan hệ X -> y thay đổi).
-  - Tính Population Stability Index (PSI) và kiểm định KS-test bằng SciPy phát hiện trôi dữ liệu sản xuất.
-  - Triển khai quy trình Batch Inference theo lô an toàn, ghi log và cảnh báo tái huấn luyện.
-playground: null
-isSupplementary: false
+format: lecture
 ---
 
-<!-- tier:quick -->
+Mỗi đêm, một mô hình chấm điểm bất thường cho 150 bản ghi cảm biến mới. Báo cáo giám sát của lô đầu tiên gắn nhãn WARN cho ba trong bốn cảm biến, dù không có gì thay đổi trong nhà máy. Nhà máy đang trôi, hay báo cáo đang báo nhầm?
 
-## Bài toán thực tế
-
-Một mô hình phát hiện bất thường thiết bị công nghiệp (`sensor_telemetry.csv`) hoạt động xuất sắc khi kiểm thử trên tập dữ liệu lịch sử (`ROC-AUC = 1.0000` trên lô sản xuất đầu tiên). Nhưng vài tháng sau, cảm biến nhiệt độ bắt đầu bị lệch chuẩn hiệu chỉnh (`+4.2 độ C`), vòng bi mòn làm độ rung tăng lên (`x1.28`) và dòng điện tăng thêm `+1.1 A`. Dù không có ngay nhãn hỏng hóc thực tế từ hiện trường để tính Accuracy, hệ thống cần tự động phát hiện phân phối đầu vào đang trượt khỏi dữ liệu huấn luyện để bật cảnh báo bảo trì hoặc kích hoạt tái huấn luyện kịp thời. Bài học này xây dựng hệ thống **Model Monitoring** đo **Data Drift** bằng **PSI (Population Stability Index)** và kiểm định **KS-test (Kolmogorov-Smirnov)**, theo dõi **Prediction Drift** và vận hành luồng **Batch Inference** an toàn.
-
-## Lý thuyết đủ dùng
-
-Hệ thống giám sát mô hình sau triển khai cần theo dõi đồng thời ba tín hiệu:
-
-1. **Phân biệt Data Drift, Concept Drift và Prediction Drift:**
-   - **Data Drift (Covariate Shift):** Phân phối đặc trưng đầu vào $P(X)$ thay đổi so với tập chuẩn `Reference` lúc huấn luyện, dù quy luật gốc $P(y \mid X)$ chưa đổi. Phát hiện được **ngay lập tức** mà không cần chờ nhãn $y$.
-   - **Concept Drift:** Bản thân mối liên hệ giữa đầu vào và nhãn $P(y \mid X)$ thay đổi (ví dụ ngưỡng nhiệt độ gây hỏng thay đổi do thay linh kiện mới, hoặc kẻ gian đổi thủ đoạn). Chỉ đo được trực tiếp khi có nhãn thật quay về.
-   - **Prediction Drift:** Phân phối xác suất đầu ra $P(\hat{y})$ của mô hình dịch chuyển mạnh (tỷ lệ cảnh báo bất thường bỗng tăng vọt từ `3.3%` lên `12%`).
-2. **Population Stability Index (PSI):**
-   - Chia phân phối cột số của tập `Reference` thành $B$ khoảng (thường $B = 10$ khoảng phân vị), tính tỷ lệ mẫu rơi vào từng khoảng ở `Reference` ($p_i$) và lô sản xuất hiện tại ($q_i$, làm mịn bằng $\epsilon = 10^{-6}$ tránh $\ln 0$):
-
-$$
-\mathrm{PSI} = \sum_{i=1}^{B} (q_i - p_i) \ln\left(\frac{q_i}{p_i}\right)
-$$
-
-   - **Ngưỡng quy chuẩn:** $\mathrm{PSI} < 0.10$ (**OK**, phân phối ổn định), $0.10 \le \mathrm{PSI} < 0.25$ (**WARN**, dịch chuyển nhẹ cần để ý), $\mathrm{PSI} \ge 0.25$ (**DRIFT**, trôi dữ liệu nghiêm trọng).
-3. **Kiểm định Two-Sample Kolmogorov-Smirnov (`scipy.stats.ks_2samp`):**
-   - Kiểm định phi tham số so sánh khoảng cách cực đại $D = \sup_x \lvert F_{\text{ref}}(x) - F_{\text{batch}}(x) \rvert$ giữa hai hàm phân phối tích lũy thực nghiệm (ECDF). Khi kết hợp `PSI >= 0.25` và `ks_pvalue < 0.05`, hệ thống giảm thiểu cảnh báo giả trên các lô kích thước vừa.
-4. **Quy trình Batch Inference và Cổng quyết định Retrain:**
-   - Định kỳ theo giờ/ngày, script Batch Inference nạp `model`, kiểm tra schema batch mới, tính xác suất dự đoán cho toàn bộ lô, xuất báo cáo `PSI`/`KS` cho từng cột và cho chính xác suất dự đoán (`pred_psi`), rồi tự động phân loại trạng thái `HEALTHY`, `INVESTIGATE`, hoặc `TRIGGER_RETRAIN`.
-
-![Sơ đồ Model Monitoring, Data Drift bằng PSI và KS-test trong Batch Inference](/diagrams/ops-04.svg)
-
-**Quan sát hình:** Khối 1 tách `sensor_telemetry.csv` thành `Reference` (`300` mẫu đầu), `Batch 1` bình thường (`150` mẫu giữa) và `Batch 2` mô phỏng trôi cảm biến (`temp_c +4.2`, `vibration_mm * 1.28`, `current_a +1.1`). Khối 2 đối chiếu bảng `PSI` và `KS p-value`: `Batch 1` hoàn toàn bình thường, còn `Batch 2` bật `DRIFT` ở cả 3 cảm biến trôi với `PSI > 2.2` và `KS p = 0.0000`. Khối 3 trình bày cổng quyết định: `Batch 1 -> HEALTHY` (`pred_psi = 0.0113`), `Batch 2 -> TRIGGER_RETRAIN` (`pred_psi = 0.6245`, tỷ lệ báo động tăng vọt lên `12%`).
-
-**Khi nào dùng và giới hạn:**
-- **Nên dùng:** Mọi hệ thống chấm điểm định kỳ theo lô (Batch Inference) hoặc dịch vụ thời gian thực cần báo cáo giám sát hàng ngày/tuần khi nhãn thật đến chậm.
-- **Hạn chế:** Với mẫu cực lớn ($N > 100,000$), `ks_2samp` trở nên quá nhạy (một dịch chuyển rất nhỏ vô hại cũng cho `p_value < 0.001`), nên bắt buộc **kết hợp hiệu ứng độ lớn (`PSI >= 0.25`)** thay vì chỉ nhìn `p_value`; đồng thời PSI/KS đơn biến chưa phát hiện được drift tương tác giữa hai biến nếu từng biến riêng lẻ vẫn giữ phân phối cũ.
-
-## Thư viện sử dụng
-
-| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |
-| --- | --- | --- | --- | --- | --- |
-| `scipy` ([tài liệu](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.ks_2samp.html)) | Kiểm định sự khác biệt phân phối giữa lô chuẩn và lô sản xuất | `scipy.stats.ks_2samp` | 2 mảng 1D `(ref, cur)` -> `(statistic, pvalue)` | Chỉ nhìn `pvalue < 0.05` trên lô hàng trăm nghìn dòng gây báo động giả liên tục | `scipy.stats.wasserstein_distance` |
-| `numpy` ([tài liệu](https://numpy.org/doc/stable/)) | Chia giỏ phân vị từ tập chuẩn và tính công thức PSI | `np.quantile`, `np.histogram`, `np.clip`, `np.log` | Mảng thực 1D -> giá trị `PSI` vô hướng | Chia giỏ trên `cur` thay vì `ref` làm sai điểm chuẩn; quên làm mịn `eps=1e-6` gây lỗi chia cho `0` hoặc `log(0)` | `evidently`, `nannyml` |
-| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Quản lý chuỗi log cảm biến, kiểm tra schema batch và lập bảng báo cáo drift | `sort_values`, `DataFrame` | CSV/Parquet -> bảng báo cáo từng đặc trưng | Trộn lẫn thời gian trước khi tách `Reference` và `Batch` | `Polars` cho batch hàng triệu dòng |
-| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/)) | Huấn luyện và chạy Batch Inference `RandomForestClassifier` trong `Pipeline` | `Pipeline`, `StandardScaler`, `RandomForestClassifier` | Ma trận cảm biến -> `predict_proba` | Gọi `predict()` thay vì `predict_proba()` làm mất khả năng tính `pred_psi` trên xác suất liên tục | `LGBMClassifier`, `IsolationForest` |
-
-## Workflow thực tế
-
-1. **Sắp xếp theo trục thời gian và khóa tập `Reference`:** Lấy `300` bản ghi đầu tiên của `sensor_telemetry.csv` làm chuẩn `Reference`, đồng thời kiểm tra mô hình trên `Batch 1` bình thường (`150` bản ghi tiếp theo).
-2. **Xây dựng hàm `calculate_psi` từ giỏ phân vị của `Reference`:** Tính biên giỏ `edges = np.quantile(ref, linspace(0, 1, 11))`, mở rộng hai đầu thành `[-inf, ..., +inf]`, đếm tần suất bằng `np.histogram` và làm mịn bằng `1e-6`.
-3. **Tính bảng giám sát đa tín hiệu (`compute_drift_report`):** Chạy song song `PSI`, `ks_2samp` (`ks_stat`, `ks_pvalue`) và độ lệch giá trị trung bình cho từng cảm biến; chỉ bật `drift_alert = True` khi đồng thời `psi >= 0.25` và `ks_pvalue < 0.05`.
-4. **Thực thi Batch Inference và đo Prediction Drift:** Kiểm tra đủ cột đầu vào, chạy `model.predict_proba(batch_df[SENSOR_COLS])[:, 1]`, tính `pred_psi` và tỷ lệ cảnh báo bất thường `alert_rate`.
-5. **Áp dụng luật quyết định tự động (`HEALTHY` / `INVESTIGATE` / `TRIGGER_RETRAIN`):** Kích hoạt tái huấn luyện nếu có từ `2` đặc trưng trở lên bị `DRIFT` hoặc `pred_psi >= 0.25`.
-
-## Tổng kết nhanh
-
-- **Data Drift** ($P(X)$ dịch chuyển) phát hiện được ngay không cần nhãn thông qua **PSI** và **KS-test**, còn **Concept Drift** ($P(y \mid X)$ đổi) cần thu thập lại nhãn thực tế để kiểm chứng.
-- Luôn định nghĩa biên giỏ PSI (`np.quantile`) **chỉ từ tập `Reference`**, mở rộng hai biên ra `[-inf, +inf]` và làm mịn tần suất bằng `eps = 1e-6` để tránh `log(0)`.
-- Kết hợp ngưỡng độ lớn (`PSI >= 0.25`) với ngưỡng kiểm định thống kê (`ks_pvalue < 0.05`) để lọc bỏ báo động giả.
-- Trong **Batch Inference**, luôn giám sát thêm **Prediction Drift** (`pred_psi` và `alert_rate`) để phát hiện sớm mô hình bắt đầu báo động tràn lan hoặc im lặng bất thường.
-
-<!-- tier:practice -->
-
-## Giải thích code mẫu theo khối
-
-Code hoàn chỉnh tại `examples/mlops/ops-04.py` mô phỏng trọn vẹn một chu kỳ giám sát sản xuất trên `datasets/sensor_telemetry.csv`:
-
-1. **Khối tính PSI (`calculate_psi`, `classify_psi`):** Tạo tối đa `10` khoảng phân vị trên mảng `reference`, loại bỏ biên trùng bằng `np.unique`, gán hai biên ngoài cùng là `-np.inf` và `np.inf` để không bao giờ rớt mẫu mới ngoài dải, rồi tính tổng $(q_i - p_i)\ln(q_i/p_i)$ sau khi chặn đáy `1e-6`.
-2. **Khối báo cáo kiểm định đặc trưng (`compute_drift_report`):** Duyệt từng cảm biến trong `["temp_c", "vibration_mm", "pressure_bar", "current_a"]`, tính đồng bộ `PSI`, phân loại `OK`/`WARN`/`DRIFT`, chạy `scipy.stats.ks_2samp` và gắn cờ `drift_alert` khi `psi >= 0.25` và `ks_pvalue < 0.05`.
-3. **Khối Batch Inference và cổng Retrain (`run_batch_monitoring_cycle`):** Kiểm tra thiếu cột trước khi suy luận, tính xác suất bất thường trên `ref_df` và `batch_df`, đo `pred_psi`, tỷ lệ báo động `alert_rate` (tại ngưỡng `0.50`) và ra quyết định `HEALTHY`, `INVESTIGATE` hoặc `TRIGGER_RETRAIN`.
-4. **Khối mô phỏng đối chứng (`main`):** Huấn luyện `Pipeline([StandardScaler, RandomForestClassifier])` trên `300` mẫu đầu, chấm trên `Batch 1` bình thường (`150` mẫu giữa) và đối chứng với `Batch 2` mô phỏng cảm biến bị trôi (`temp_c + 4.2`, `vibration_mm * 1.28`, `current_a + 1.1`).
-
-## Đọc kết quả thực tế
-
-Khi chạy `examples/mlops/ops-04.py` trên `datasets/sensor_telemetry.csv`, các chỉ số giám sát phản ánh trung thực trạng thái hệ thống:
-
-1. **Độ tin cậy gốc trên `Batch 1` bình thường:** Trên `300` mẫu `Reference` (tỷ lệ bất thường `5.00%`), mô hình đạt `ROC-AUC = 1.0000` và `PR-AUC = 1.0000` khi dự đoán `Batch 1`.
-2. **Báo cáo giám sát `Batch 1` (chưa drift):**
-   - `temp_c`: `PSI = 0.1819 (WARN)`, `ks_pvalue = 0.1281` -> `drift_alert = False`.
-   - `vibration_mm`: `PSI = 0.1464 (WARN)`, `ks_pvalue = 0.0462` -> `drift_alert = False` (nhờ yêu cầu `PSI >= 0.25`, không kích hoạt báo động nhầm!).
-   - `pressure_bar`: `PSI = 0.1745 (WARN)`, `ks_pvalue = 0.1736` -> `drift_alert = False`.
-   - `current_a`: `PSI = 0.0804 (OK)`, `ks_pvalue = 0.6472`.
-   - Tổng kết `Batch 1`: `pred_psi = 0.0113`, `alert_rate = 0.0333` (`3.33%`), `drifted_features = 0` -> **`decision = HEALTHY`**.
-3. **Báo cáo giám sát `Batch 2` (cảm biến bị trôi):**
-   - Ba cảm biến trôi bật đỏ đồng loạt: `temp_c` (`ref_mean = 62.833 -> 66.903`, `PSI = 2.4952`, `ks_stat = 0.5300`, `p = 0.0000`), `vibration_mm` (`1.571 -> 2.018`, `PSI = 2.2795`, `ks_stat = 0.6000`, `p = 0.0000`), và `current_a` (`13.031 -> 14.175`, `PSI = 3.9727`, `ks_stat = 0.6400`, `p = 0.0000`).
-   - Cảm biến không đổi `pressure_bar` giữ nguyên `4.792` (`PSI = 0.1358`, `p = 0.9345`, `drift_alert = False`).
-   - Tổng kết `Batch 2`: `pred_psi = 0.6245`, `alert_rate` vọt từ `3.33%` lên **`12.00%`**, `drifted_features = 3` -> **`decision = TRIGGER_RETRAIN`**.
-
-## AI Coding Practice
-
-Khi yêu cầu AI viết hệ thống giám sát Data Drift và Batch Inference, hãy chỉ rõ cách tạo giỏ PSI từ tập chuẩn và kết hợp KS-test:
-
-```text
-Từ datasets/sensor_telemetry.csv (cột cảm biến: temp_c, vibration_mm, pressure_bar, current_a; nhãn: is_anomaly):
-Hãy viết script Python dùng pandas, numpy, scipy và scikit-learn:
-1. Sắp xếp theo timestamp_idx; lấy 300 dòng đầu làm Reference, 150 dòng giữa làm Batch 1 bình thường, 150 dòng cuối cộng nhiễu drift làm Batch 2.
-2. Viết hàm calculate_psi(ref, cur, n_bins=10) chia ngưỡng phân vị CHỈ từ ref, mở rộng 2 đầu ra -inf/+inf và làm mịn 1e-6 tránh log(0).
-3. Viết hàm compute_drift_report tính đồng thời PSI, scipy.stats.ks_2samp (ks_stat, ks_pvalue) và đánh dấu drift_alert = (psi >= 0.25) and (ks_pvalue < 0.05).
-4. Chạy Batch Inference với RandomForestClassifier trong Pipeline, tính pred_psi trên predict_proba và in quyết định HEALTHY / INVESTIGATE / TRIGGER_RETRAIN.
+```figure
+/images/fig/ops/ops-psi-noise.png
+caption: Cột xanh: PSI giữa hai nửa của cùng một dữ liệu, trộn 300 bản ghi tham chiếu với 150 bản ghi mới rồi chia lại 500 lần cho mỗi cảm biến. Ô cam: PSI thật của lô bình thường. Ở cỡ lô này, nhiễu thường rơi vào vùng WARN.
 ```
 
-**Checklist kiểm chứng code AI tạo ra:**
-- [ ] Biên giỏ của `calculate_psi` có được tính **duy nhất từ mảng `reference`** và có xử lý hai biên `[-np.inf, np.inf]` để không bỏ sót ngoại lai của `current` không?
-- [ ] Công thức PSI có kẹp giá trị tối thiểu `eps = 1e-6` trước khi lấy `np.log` để tránh `ZeroDivisionError` hoặc `inf` không?
-- [ ] Hệ thống có kết hợp cả độ lớn `PSI` lẫn `ks_pvalue` thay vì chỉ dựa vào `p < 0.05` đơn lẻ không?
-- [ ] Có kiểm tra schema cột đầu vào trước khi gọi `model.predict_proba` trong bước Batch Inference không?
+Khi không có drift, PSI vẫn vượt 0,10 trong 35 đến 39% số lần chia. Ngưỡng 0,10 và 0,25 là quy ước kinh nghiệm không gắn với cỡ mẫu; với 150 bản ghi, chúng báo động theo nhiễu.
 
-<!-- tier:deep -->
+## Drift thật trông khác hẳn
 
-## Kiến thức chuyên sâu (Tùy chọn)
+Lô thứ hai được dời có chủ ý: nhiệt độ cộng 4,2 độ, độ rung nhân 1,28, dòng điện cộng 1,1 A. PSI của ba cảm biến này là 2,28 đến 3,97, gấp hơn mười lần nhiễu, và kiểm định KS cho p dưới 10⁻⁶.
 
-Tại sao hệ số **PSI** lại đối xứng giữa $p_i$ và $q_i$ trong khi **KL Divergence** bất đối xứng? Nếu viết $D_{\mathrm{KL}}(Q \mid\mid P) = \sum q_i \ln(q_i / p_i)$ và $D_{\mathrm{KL}}(P \mid\mid Q) = \sum p_i \ln(p_i / q_i)$, thì tổng của chúng chính là **Jeffrey's Divergence**:
+```figure
+/images/fig/ops/ops-psi-bins.png
+caption: Tỉ lệ bản ghi của mỗi lô trong 10 ô phân vị của temp_c, cắt theo dữ liệu tham chiếu. Lô bình thường lên xuống quanh 10%; lô bị dời dồn 48% vào ô cuối và để trống ô đầu.
+```
 
-$$
-\mathrm{PSI} = D_{\mathrm{KL}}(Q \mid\mid P) + D_{\mathrm{KL}}(P \mid\mid Q) = \sum_{i=1}^{B} (q_i - p_i) \ln\left(\frac{q_i}{p_i}\right) \ge 0
-$$
+Mô hình báo 18 cảnh báo trên lô này. Nhãn thật không đổi vì chỉ đầu vào bị dời, nên biết được: chỉ có 7 bất thường, mô hình bắt đủ 7 và báo nhầm 11. Đây là cái giá của drift khi chưa có nhãn: tỉ lệ cảnh báo tăng từ 3,3% lên 12%.
 
-Tính đối xứng giúp PSI phạt cân bằng cả trường hợp giỏ từng đông mẫu nay vắng hẳn lẫn trường hợp xuất hiện cụm mật độ mới ở vùng đuôi phân phối. Ngoài ra, một hạn chế cố hữu của cả PSI lẫn KS-test là chúng chỉ kiểm tra **phân phối biên từng cột riêng lẻ** (univariate). Nếu `temp_c` và `current_a` giữ nguyên biên độ trung bình nhưng đảo ngược chiều tương quan (ví dụ dòng điện cao trong khi nhiệt độ thấp do lỗi cảm biến), cả PSI và KS đều có thể báo `OK`. Để bắt được **multivariate drift**, các hệ thống nâng cao thường huấn luyện một bộ phân loại phụ (**Adversarial Validation**): gắn nhãn `0` cho tập `Reference`, `1` cho `Batch` hiện tại; nếu `ROC-AUC` phân biệt hai tập vượt quá `0.65`, chứng tỏ phân phối chung $P(X)$ đã dịch chuyển rõ rệt, và feature importance của bộ phân loại đó chỉ ngay ra tổ hợp biến gây trôi.
+## Tính tay PSI và mức nhiễu
 
-## Tài liệu chính thức và tham khảo
+PSI cộng phần chênh của từng ô: $\mathrm{PSI} = \sum_i (q_i - p_i)\ln(q_i/p_i)$, với $p_i$ là tỉ lệ của dữ liệu tham chiếu và $q_i$ của lô mới.
 
-- SciPy Developers (`scipy-docs`), *Statistical functions (`scipy.stats.ks_2samp`)* và kiểm định phi tham số hai mẫu.
-- pandas Developers (`pandas-docs`), *DataFrame cleaning, sorting & batch processing*.
+- Ô 10 của `temp_c`: $q = 72/150 = 0{,}48$, $p = 0{,}1$, góp $0{,}38 \times \ln 4{,}8 \approx 0{,}38 \times 1{,}569 \approx 0{,}596$.
+- Ô 1 trống, $q$ bị kẹp lên $10^{-6}$: góp $(10^{-6} - 0{,}1)\ln(10^{-5}) \approx 1{,}151$, gần nửa tổng 2,495.
+- Mức nhiễu xấp xỉ $(B - 1)(1/n + 1/m) = 9 \times (1/300 + 1/150) = 0{,}09$, khớp trung vị 0,083 đến 0,086 của phép chia lại.
+
+Con số 2,495 phụ thuộc vào hằng số làm mịn chọn tùy ý. Khi PSI vượt xa ngưỡng, chỉ nên đọc là "rất lớn".
+
+```pipeline
+Nạp mô hình | cùng file đã đăng ký
+Kiểm tra lô | đủ cột cảm biến
+Chấm điểm | xác suất cho cả 150 bản ghi
+*So với tham chiếu | PSI, KS từng cột, PSI của xác suất
+Quyết định | HEALTHY, INVESTIGATE hoặc TRIGGER_RETRAIN
+loop: mỗi đêm một lô
+caption: Một vòng batch inference trong ví dụ. Bước giám sát không cần nhãn.
+```
+
+> [!warn] Cần lưu ý
+> Ví dụ tự động đi tới `TRIGGER_RETRAIN` khi hai cột trôi. Ở đây drift đến từ cảm biến lệch chuẩn: việc đúng là hiệu chỉnh cảm biến, còn huấn luyện lại sẽ dạy mô hình coi số đo sai là bình thường. Cảnh báo drift nên mở một cuộc điều tra, không thay quyết định của người vận hành.
+
+## Tự kiểm tra
+
+**1.** Tham chiếu có 3.000 bản ghi, mỗi lô 1.500 bản ghi, 10 ô. PSI do nhiễu cỡ bao nhiêu?
+
+> [!solution] Lời giải
+> $9 \times (1/3000 + 1/1500) = 9 \times 0{,}001 = 0{,}009$. Ở cỡ này ngưỡng 0,10 cách xa nhiễu, nên WARN có ý nghĩa hơn nhiều so với lô 150 bản ghi.
+
+**2.** `temp_c` ở lô bình thường có PSI 0,1819, vượt mức 95% của nhiễu (0,1804), nhưng KS cho p = 0,128. Có nên báo drift?
+
+> [!solution] Lời giải
+> Chưa. Bốn cảm biến được kiểm cùng lúc, nên một cột chạm mức 5% cao nhất của nhiễu là chuyện thường gặp; KS cũng không thấy khác biệt. Theo dõi tiếp vài lô trước khi kết luận.
+
+**3.** Vì sao kiểm tra drift chạy được ngay đêm đó, còn đo độ chính xác phải chờ?
+
+> [!solution] Lời giải
+> PSI và KS chỉ cần đầu vào và xác suất của mô hình. Độ chính xác cần nhãn thật, mà nhãn hỏng hóc thường về sau nhiều ngày. Drift của quan hệ giữa đầu vào và nhãn (concept drift) chỉ thấy được khi nhãn về.
+
+**4.** Hai cảm biến đổi cùng lúc theo cách mà từng cột vẫn giữ phân phối cũ, chỉ tương quan giữa chúng đảo chiều. PSI từng cột có bắt được không?
+
+> [!solution] Lời giải
+> Không. PSI và KS ở đây xét từng cột riêng. Cần kiểm tra trên cặp cột hoặc theo dõi sai số của mô hình khi có nhãn.
+
+## Thực hành với code
+
+File `examples/mlops/ops-04.py` dùng `datasets/sensor_telemetry.csv`, một tập mẫu minh họa 600 bản ghi: 300 bản ghi đầu làm tham chiếu và huấn luyện RandomForest, 150 bản ghi giữa là lô bình thường, 150 bản ghi cuối bị dời như trên.
+
+```snippet
+psi_calculation
+```
+
+```snippet
+psi_noise
+```
+
+```output
+     feature  psi_batch  noise_median  noise_p95 noise_warn
+      temp_c     0.1819        0.0844     0.1804        37%
+vibration_mm     0.1464        0.0834     0.1701        35%
+pressure_bar     0.1745        0.0857     0.1704        39%
+   current_a     0.0804        0.0847     0.1856        37%
+```
+
+```snippet
+ks_drift_report
+```
+
+```output
+     feature  ref_mean  batch_mean    psi psi_status  ks_stat  ks_pvalue  drift_alert
+      temp_c    62.833      66.903 2.4952      DRIFT   0.5300   0.000000         True
+vibration_mm     1.571       2.018 2.2795      DRIFT   0.6000   0.000000         True
+pressure_bar     4.792       4.792 0.1358       WARN   0.0533   0.934499        False
+   current_a    13.031      14.175 3.9727      DRIFT   0.6400   0.000000         True
+```
+
+Cột `drift_alert` chỉ bật khi PSI từ 0,25 trở lên và p dưới 0,05, nên `pressure_bar` (không bị dời) dừng ở WARN.
+
+```snippet
+batch_inference_and_retrain
+```
+
+```output
+Summary Batch 1 -> pred_psi=0.0113 | alert_rate=0.0333 | decision=HEALTHY
+Summary Batch 2 -> pred_psi=0.6245 | alert_rate=0.12 | drifted_features=3 | decision=TRIGGER_RETRAIN
+Batch 2 (nhãn giữ nguyên, chỉ đầu vào bị dời): 18 cảnh báo, 7 bất thường thật, bắt được 7
+temp_c Batch 2, số dòng mỗi ô phân vị: [0, 2, 1, 4, 6, 8, 10, 11, 36, 72]
+Ô 1 (trống) góp 1.1513, ô 10 góp 0.5961, tổng 2.4952
+```
+
+> [!deep] Đào sâu: vì sao mức nhiễu là (B - 1)(1/n + 1/m)
+> Khi $q_i$ gần $p_i$, mỗi ô góp xấp xỉ $(q_i - p_i)^2 / p_i$. Tổng này giống thống kê khi bình phương với $B - 1$ bậc tự do, nhân với $1/n + 1/m$ vì cả hai tỉ lệ đều là ước lượng từ mẫu. Kỳ vọng của khi bình phương bằng số bậc tự do, nên PSI trung bình do nhiễu khoảng $(B - 1)(1/n + 1/m)$. Phép chia lại 500 lần trong ví dụ là cách kiểm tra xấp xỉ này mà không cần tin vào công thức.
+
+> [!deep] Đào sâu: KS khi lô rất lớn
+> Theo tài liệu SciPy, `ks_2samp` tính p chính xác khi cả hai mẫu dưới 10.000 bản ghi, lớn hơn thì dùng xấp xỉ tiệm cận. Với hàng trăm nghìn bản ghi, một dịch chuyển nhỏ vô hại cũng cho p rất nhỏ. Vì vậy ví dụ đòi cả độ lớn (PSI) lẫn ý nghĩa thống kê (p) trước khi bật cảnh báo.
+
+> [!sources]
+> - SciPy, [scipy.stats.ks_2samp](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.ks_2samp.html), bản 1.18.0, xem ngày 23/12/2026: thống kê là khoảng cách lớn nhất giữa hai hàm phân phối thực nghiệm; cách chọn p chính xác hay tiệm cận.
+> - pandas, [Tài liệu API](https://pandas.pydata.org/docs/), dùng cho bảng báo cáo.

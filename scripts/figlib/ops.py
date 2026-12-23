@@ -136,3 +136,70 @@ def ops_cv_vs_test_fig() -> None:
     ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=8.5, handlelength=1.2,
               columnspacing=0.8)
     save(fig, G, "ops-cv-vs-test", runs=[{"run": n, "cv_auc": c, "test_auc": t} for n, c, t in runs])
+
+
+def _ops04_batches():
+    """The example's split: 300 reference rows, a normal batch of 150, and 150 rows with the simulated sensor shift
+    (temp_c + 4.2, vibration_mm x 1.28, current_a + 1.1), as main() builds them."""
+    import pandas as pd
+
+    ns = example("mlops", "ops-04")
+    df = pd.read_csv(ns["DATA_PATH"]).sort_values("timestamp_idx").reset_index(drop=True)
+    ref, b1, b2 = df.iloc[:300].copy(), df.iloc[300:450].copy(), df.iloc[450:600].copy()
+    b2["temp_c"] = b2["temp_c"] + 4.2
+    b2["vibration_mm"] = b2["vibration_mm"] * 1.28
+    b2["current_a"] = b2["current_a"] + 1.1
+    return ns, ref, b1, b2
+
+
+@figure(G)
+def ops_psi_noise_fig() -> None:
+    """ops-04: PSI between two halves of the same data (reference and normal batch shuffled together and split
+    300/150 again, 500 times per sensor), against the PSI of the normal batch and the 0.10 and 0.25 rules of thumb."""
+    ns, ref, b1, b2 = _ops04_batches()
+    cols = ns["SENSOR_COLS"]
+    noise = {c: ns["psi_noise_baseline"](ref[c].to_numpy(), b1[c].to_numpy()) for c in cols}
+    observed = {c: ns["calculate_psi"](ref[c].to_numpy(), b1[c].to_numpy()) for c in cols}
+    drifted = {c: ns["calculate_psi"](ref[c].to_numpy(), b2[c].to_numpy()) for c in cols}
+    out = recorded_stdout("ops-04")
+    table = ns["psi_noise_table"](ref, b1, cols).to_string(index=False)
+    assert table in out
+    pooled = np.concatenate(list(noise.values()))
+    fig, ax = new(3.6, 2.5)
+    ax.hist(pooled, bins=np.arange(0, 0.36, 0.01), color=BLUE, alpha=0.85, label="nhiễu: hai nửa cùng phân phối")
+    top = ax.get_ylim()[1]
+    for x, name in ((0.10, "WARN"), (0.25, "DRIFT")):
+        ax.axvline(x, color=INK, lw=0.9, ls="--")
+        ax.text(x + 0.004, top * 0.93, name, fontsize=8.5, color=INK)
+    ax.scatter(list(observed.values()), [top * 0.06] * len(cols), color=ORANGE, marker="s", s=34, zorder=4,
+               label="Batch 1 bình thường, 4 cảm biến")
+    ax.set_xlim(0, 0.35)
+    ax.set_xlabel("PSI (300 dòng so với 150 dòng)")
+    ax.set_ylabel("số lần chia")
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=1, frameon=False, fontsize=8.5, handlelength=1.2)
+    save(fig, G, "ops-psi-noise", noise_median=float(np.median(pooled)), noise_p95=float(np.quantile(pooled, 0.95)),
+         noise_share_warn=float(np.mean(pooled >= 0.10)), observed_batch1={c: round(v, 4) for c, v in observed.items()},
+         drifted_batch2={c: round(v, 4) for c, v in drifted.items()}, n_perm=500, seed=int(ns["SEED"]))
+
+
+@figure(G)
+def ops_psi_bins_fig() -> None:
+    """ops-04: share of temp_c rows in each decile bin of the reference, for the normal batch and the shifted batch.
+    The reference puts 10% in every bin by construction."""
+    ns, ref, b1, b2 = _ops04_batches()
+    c1, _ = ns["psi_by_bin"](ref["temp_c"].to_numpy(), b1["temp_c"].to_numpy())
+    c2, parts = ns["psi_by_bin"](ref["temp_c"].to_numpy(), b2["temp_c"].to_numpy())
+    out = recorded_stdout("ops-04")
+    assert f"temp_c Batch 2, số dòng mỗi ô phân vị: {c2.tolist()}" in out
+    x = np.arange(1, 11)
+    fig, ax = new(3.6, 2.5)
+    ax.bar(x - 0.2, c1 / len(b1), width=0.4, color=BLUE, label="Batch 1 bình thường")
+    ax.bar(x + 0.2, c2 / len(b2), width=0.4, color=ORANGE, label="Batch 2 cảm biến lệch")
+    ax.axhline(0.10, color=INK, lw=0.9, ls="--", label="Reference: 10% mỗi ô")
+    ax.set_xticks(x, [str(i) for i in x])
+    ax.set_xlabel("ô phân vị của temp_c")
+    ax.set_ylabel("tỉ lệ dòng của lô")
+    ax.set_yticks([0, 0.1, 0.2, 0.3, 0.4, 0.5], ["0%", "10%", "20%", "30%", "40%", "50%"])
+    ax.legend(loc="upper left", frameon=False, fontsize=8.5, handlelength=1.2)
+    save(fig, G, "ops-psi-bins", batch1_counts=c1.tolist(), batch2_counts=c2.tolist(),
+         batch2_parts=[round(float(p), 4) for p in parts], batch2_psi=round(float(parts.sum()), 4))

@@ -44,6 +44,18 @@ def calculate_psi(reference: np.ndarray, current: np.ndarray, n_bins: int = 10) 
     return psi
 
 
+def psi_by_bin(reference: np.ndarray, current: np.ndarray, n_bins: int = 10) -> tuple[np.ndarray, np.ndarray]:
+    """Số dòng của lô mới trong từng ô phân vị của Reference và phần PSI mỗi ô góp vào (cùng eps như trên)."""
+    ref = np.asarray(reference, dtype=np.float64)
+    cur = np.asarray(current, dtype=np.float64)
+    edges = np.unique(np.quantile(ref, np.linspace(0.0, 1.0, n_bins + 1)))
+    edges[0], edges[-1] = -np.inf, np.inf
+    ref_pct = np.clip(np.histogram(ref, bins=edges)[0] / len(ref), 1e-6, None)
+    cur_counts = np.histogram(cur, bins=edges)[0]
+    cur_pct = np.clip(cur_counts / len(cur), 1e-6, None)
+    return cur_counts, (cur_pct - ref_pct) * np.log(cur_pct / ref_pct)
+
+
 def classify_psi(psi_val: float) -> str:
     """Phân loại mức cảnh báo chuẩn ngành cho PSI."""
     if psi_val < 0.10:
@@ -51,6 +63,42 @@ def classify_psi(psi_val: float) -> str:
     if psi_val < 0.25:
         return "WARN"
     return "DRIFT"
+
+
+# === SNIPPET: psi_noise | PSI khi không có drift: trộn hai lô rồi chia lại đúng cỡ cũ ===
+def expected_psi_noise(n_ref: int, n_cur: int, n_bins: int = 10) -> float:
+    """Xấp xỉ PSI trung bình chỉ do nhiễu lấy mẫu: (B - 1) * (1/n_ref + 1/n_cur)."""
+    return (n_bins - 1) * (1.0 / n_ref + 1.0 / n_cur)
+
+
+def psi_noise_baseline(ref_vals: np.ndarray, cur_vals: np.ndarray, n_perm: int = 500, seed: int = SEED) -> np.ndarray:
+    """Trộn hai lô rồi chia lại 300/150 nhiều lần. Hai nửa đến từ cùng một phân phối, nên PSI đo được chỉ là nhiễu."""
+    rng = np.random.default_rng(seed)
+    pooled = np.concatenate([np.asarray(ref_vals, dtype=np.float64), np.asarray(cur_vals, dtype=np.float64)])
+    n_ref = len(ref_vals)
+    out = np.empty(n_perm)
+    for i in range(n_perm):
+        shuffled = rng.permutation(pooled)
+        out[i] = calculate_psi(shuffled[:n_ref], shuffled[n_ref:], n_bins=10)
+    return out
+
+
+def psi_noise_table(ref_df: pd.DataFrame, batch_df: pd.DataFrame, feature_cols: list[str]) -> pd.DataFrame:
+    """PSI của lô so với trung vị và mức 95% của PSI do nhiễu, từng cột."""
+    rows = []
+    for col in feature_cols:
+        ref_vals, cur_vals = ref_df[col].to_numpy(), batch_df[col].to_numpy()
+        noise = psi_noise_baseline(ref_vals, cur_vals)
+        rows.append(
+            {
+                "feature": col,
+                "psi_batch": round(calculate_psi(ref_vals, cur_vals), 4),
+                "noise_median": round(float(np.median(noise)), 4),
+                "noise_p95": round(float(np.quantile(noise, 0.95)), 4),
+                "noise_warn": f"{np.mean(noise >= 0.10):.0%}",
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 # === SNIPPET: ks_drift_report | Giám sát Data Drift từng đặc trưng bằng PSI và kiểm định KS-test ===
@@ -121,6 +169,14 @@ def run_batch_monitoring_cycle(
     }
 
 
+def alert_check(model: Pipeline, batch_df: pd.DataFrame) -> str:
+    """Đếm cảnh báo của mô hình so với nhãn thật của lô (chỉ biết được ở đây vì drift là mô phỏng)."""
+    alerts = model.predict_proba(batch_df[SENSOR_COLS])[:, 1] >= 0.5
+    truth = batch_df["is_anomaly"].to_numpy() == 1
+    return f"{int(alerts.sum())} cảnh báo, {int(truth.sum())} bất thường thật, bắt được {int((alerts & truth).sum())}"
+
+
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     src = DATA_PATH if DATA_PATH.exists() else GITHUB_RAW_URL
     df = pd.read_csv(src).sort_values("timestamp_idx").reset_index(drop=True)
@@ -158,6 +214,7 @@ def main() -> None:
         f"Summary Batch 1 -> pred_psi={rep_normal['pred_psi']} | alert_rate={rep_normal['batch_alert_rate']} | "
         f"decision={rep_normal['decision']}"
     )
+    print(f"Batch 1: {alert_check(model, batch_normal)}")
 
     print("\n=== 3. BÁO CÁO GIÁM SÁT BATCH 2 (CẢM BIẾN TRÔI DỮ LIỆU) ===")
     print(rep_drift["feature_report"].to_string(index=False))
@@ -165,6 +222,14 @@ def main() -> None:
         f"Summary Batch 2 -> pred_psi={rep_drift['pred_psi']} | alert_rate={rep_drift['batch_alert_rate']} | "
         f"drifted_features={rep_drift['drifted_features']} | decision={rep_drift['decision']}"
     )
+    print(f"Batch 2 (nhãn giữ nguyên, chỉ đầu vào bị dời): {alert_check(model, batch_drifted)}")
+    counts, parts = psi_by_bin(ref_df["temp_c"].to_numpy(), batch_drifted["temp_c"].to_numpy())
+    print(f"temp_c Batch 2, số dòng mỗi ô phân vị: {counts.tolist()}")
+    print(f"Ô 1 (trống) góp {parts[0]:.4f}, ô 10 góp {parts[-1]:.4f}, tổng {parts.sum():.4f}")
+
+    print("\n=== 4. PSI KHI KHÔNG CÓ DRIFT (TRỘN RỒI CHIA LẠI 300/150, 500 LẦN) ===")
+    print(f"Xấp xỉ (B-1)(1/n+1/m) = 9 x (1/300 + 1/150) = {expected_psi_noise(len(ref_df), len(batch_normal)):.4f}")
+    print(psi_noise_table(ref_df, batch_normal, SENSOR_COLS).to_string(index=False))
 
 
 if __name__ == "__main__":
