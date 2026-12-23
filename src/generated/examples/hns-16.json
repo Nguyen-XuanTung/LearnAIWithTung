@@ -1,0 +1,37 @@
+{
+  "id": "hns-16",
+  "course": "harness",
+  "fileName": "hns-16.py",
+  "sha256": "edd1a1e50cffc62f926f11c6da2db212cf8199fef0ac647fab04a5fc8ce899e9",
+  "fullCode": "\"\"\"HNS-16: Ghi báo cáo an toàn và đọc CSV có BOM. Chỉ dùng thư viện chuẩn.\n\n\"Máy sập\" ở đây được giả lập bằng một ngoại lệ ném ra giữa lúc ghi. Mất điện thật có thể để lại\nfile rỗng hoặc một phần khác, nhưng ý chính giống nhau: ghi thẳng vào file đích thì file đích dở dang.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport csv\nimport io\nimport os\nimport shutil\nimport tempfile\nfrom pathlib import Path\n\nOLD = \"# Doanh thu tháng 11\\nTổng: 110,95 triệu đồng\\n\"\nNEW = (\n    \"# Doanh thu tháng 11\\n\"\n    \"Hà Nội: 28,5 triệu đồng\\n\"\n    \"Đà Nẵng: 13,5 triệu đồng\\n\"\n    \"TP.HCM: 37,95 triệu đồng\\n\"\n    \"Tổng: 79,95 triệu đồng\\n\"\n)\n\n\n# === SNIPPET: write_atomic | Ghi vào file tạm cùng thư mục rồi đổi tên ===\ndef write_atomic(path, text):\n    folder = os.path.dirname(path) or \".\"\n    fd, tmp = tempfile.mkstemp(dir=folder, suffix=\".tmp\")\n    with os.fdopen(fd, \"w\", encoding=\"utf-8\") as f:\n        f.write(text)\n    os.replace(tmp, path)  # đổi tên trên cùng ổ đĩa: hoặc file cũ, hoặc file mới đầy đủ\n\n\n# === SNIPPET: crash | Sập giữa lúc ghi: ghi thẳng và ghi qua file tạm ===\nclass Crash(Exception):\n    \"\"\"Giả lập máy sập giữa lúc ghi.\"\"\"\n\n\ndef write_direct_crash(path, text):\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(text[: len(text) // 2])\n        raise Crash\n\n\ndef write_atomic_crash(path, text):\n    folder = os.path.dirname(path) or \".\"\n    fd, tmp = tempfile.mkstemp(dir=folder, suffix=\".tmp\")\n    with os.fdopen(fd, \"w\", encoding=\"utf-8\") as f:\n        f.write(text[: len(text) // 2])\n        raise Crash  # chưa kịp tới os.replace\n\n\ndef crash_demo() -> None:\n    for writer in (write_direct_crash, write_atomic_crash):\n        reports = Path(tempfile.mkdtemp(prefix=\"hns16_\")) / \"reports\"\n        reports.mkdir()\n        path = reports / \"2026-11-doanh-thu.md\"\n        write_atomic(str(path), OLD)\n        try:\n            writer(str(path), NEW)\n        except Crash:\n            pass\n        lines = path.read_text(encoding=\"utf-8\").splitlines()\n        tmp_left = len(list(reports.glob(\"*.tmp\")))\n        print(f\"== {writer.__name__} ==\")\n        print(f\"dòng cuối của báo cáo: {lines[-1]!r}\")\n        print(f\"số dòng: {len(lines)}, file .tmp còn lại: {tmp_left}\")\n        shutil.rmtree(reports.parent)\n\n\n# === SNIPPET: bom | CSV UTF-8 có BOM: ba byte đầu và tên cột đầu tiên ===\ndef bom_demo() -> None:\n    raw = \"\\ufeffngay,so_tien\\n2026-11-01,9000000\\n\".encode(\"utf-8\")\n    print(\"7 byte đầu:\", raw[:7].hex(\" \"))\n    for enc in (\"utf-8\", \"utf-8-sig\"):\n        row = next(csv.DictReader(io.StringIO(raw.decode(enc))))\n        first = next(iter(row))\n        print(f\"{enc}: {first!r} dài {len(first)}, có 'ngay': {'ngay' in row}\")\n\n\n# === SNIPPET: main_run | Chạy cả hai ví dụ ===\ndef main() -> None:\n    crash_demo()\n    print()\n    bom_demo()\n\n\nif __name__ == \"__main__\":\n    main()\n",
+  "snippets": [
+    {
+      "key": "write_atomic",
+      "title": "Ghi vào file tạm cùng thư mục rồi đổi tên",
+      "startLine": 27,
+      "code": "def write_atomic(path, text):\n    folder = os.path.dirname(path) or \".\"\n    fd, tmp = tempfile.mkstemp(dir=folder, suffix=\".tmp\")\n    with os.fdopen(fd, \"w\", encoding=\"utf-8\") as f:\n        f.write(text)\n    os.replace(tmp, path)  # đổi tên trên cùng ổ đĩa: hoặc file cũ, hoặc file mới đầy đủ"
+    },
+    {
+      "key": "crash",
+      "title": "Sập giữa lúc ghi: ghi thẳng và ghi qua file tạm",
+      "startLine": 36,
+      "code": "class Crash(Exception):\n    \"\"\"Giả lập máy sập giữa lúc ghi.\"\"\"\n\n\ndef write_direct_crash(path, text):\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(text[: len(text) // 2])\n        raise Crash\n\n\ndef write_atomic_crash(path, text):\n    folder = os.path.dirname(path) or \".\"\n    fd, tmp = tempfile.mkstemp(dir=folder, suffix=\".tmp\")\n    with os.fdopen(fd, \"w\", encoding=\"utf-8\") as f:\n        f.write(text[: len(text) // 2])\n        raise Crash  # chưa kịp tới os.replace\n\n\ndef crash_demo() -> None:\n    for writer in (write_direct_crash, write_atomic_crash):\n        reports = Path(tempfile.mkdtemp(prefix=\"hns16_\")) / \"reports\"\n        reports.mkdir()\n        path = reports / \"2026-11-doanh-thu.md\"\n        write_atomic(str(path), OLD)\n        try:\n            writer(str(path), NEW)\n        except Crash:\n            pass\n        lines = path.read_text(encoding=\"utf-8\").splitlines()\n        tmp_left = len(list(reports.glob(\"*.tmp\")))\n        print(f\"== {writer.__name__} ==\")\n        print(f\"dòng cuối của báo cáo: {lines[-1]!r}\")\n        print(f\"số dòng: {len(lines)}, file .tmp còn lại: {tmp_left}\")\n        shutil.rmtree(reports.parent)"
+    },
+    {
+      "key": "bom",
+      "title": "CSV UTF-8 có BOM: ba byte đầu và tên cột đầu tiên",
+      "startLine": 73,
+      "code": "def bom_demo() -> None:\n    raw = \"\\ufeffngay,so_tien\\n2026-11-01,9000000\\n\".encode(\"utf-8\")\n    print(\"7 byte đầu:\", raw[:7].hex(\" \"))\n    for enc in (\"utf-8\", \"utf-8-sig\"):\n        row = next(csv.DictReader(io.StringIO(raw.decode(enc))))\n        first = next(iter(row))\n        print(f\"{enc}: {first!r} dài {len(first)}, có 'ngay': {'ngay' in row}\")"
+    },
+    {
+      "key": "main_run",
+      "title": "Chạy cả hai ví dụ",
+      "startLine": 83,
+      "code": "def main() -> None:\n    crash_demo()\n    print()\n    bom_demo()\n\n\nif __name__ == \"__main__\":\n    main()"
+    }
+  ],
+  "stdout": "== write_direct_crash ==\ndòng cuối của báo cáo: 'Đà Nẵng: 13,5 '\nsố dòng: 3, file .tmp còn lại: 0\n== write_atomic_crash ==\ndòng cuối của báo cáo: 'Tổng: 110,95 triệu đồng'\nsố dòng: 2, file .tmp còn lại: 1\n\n7 byte đầu: ef bb bf 6e 67 61 79\nutf-8: '\\ufeffngay' dài 5, có 'ngay': False\nutf-8-sig: 'ngay' dài 4, có 'ngay': True",
+  "stderr": "",
+  "elapsedSec": 0.085,
+  "verified": true
+}
