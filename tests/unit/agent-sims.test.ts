@@ -131,6 +131,15 @@ describe('harness runs: same model script, different harness', () => {
     // Without retry or clear errors the HCM file is skipped and October is counted instead.
     const written = run.events.at(-1)!.state.writtenFiles['bao_cao.md'];
     expect(written.total).toBe(28_500_000 + 13_500_000 + 31_000_000);
+    // hns-17 reads the 73 off the log: results at turns 2, 3 and 5, the error with only "Error" at turn 4
+    const results = run.events.filter((e) => e.kind === 'tool_result' && e.title.includes('triệu'));
+    expect(results.map((e) => [e.step, e.title])).toEqual([
+      [2, '4 dòng, 28,5 triệu đồng'],
+      [3, '3 dòng, 13,5 triệu đồng'],
+      [5, '4 dòng, 31 triệu đồng'],
+    ]);
+    const err = run.events.find((e) => e.kind === 'error')!;
+    expect([err.step, err.detail]).toEqual([4, 'Error']);
   });
 
   it('retry without isolation or permissions leaks data through the planted note', () => {
