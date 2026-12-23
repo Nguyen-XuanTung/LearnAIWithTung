@@ -8,7 +8,7 @@ Một ứng dụng chăm sóc khách hàng gọi API dự đoán rời mạng ch
 
 ```figure
 /images/fig/ops/ops-tier-curve.png
-caption: churn_probability do API trả về, gọi qua TestClient, cho khách cước 350, bốn phiếu hỗ trợ. Hợp đồng theo tháng chỉ xuống dưới 0,5 quanh tháng 64; hợp đồng hai năm không lần nào lên mức HIGH.
+caption: churn_probability do API trả về, gọi qua TestClient, cho khách cước 350, bốn phiếu hỗ trợ. Hợp đồng theo tháng chỉ xuống dưới 0,5 quanh tháng 54; hợp đồng hai năm không lần nào lên mức HIGH.
 ```
 
 Mỗi câu trả lời có bốn trường: xác suất, nhãn `will_churn` cắt ở 0,5, mức rủi ro LOW, MEDIUM hay HIGH cắt ở 0,35 và 0,65, và phiên bản mô hình. Ba ngưỡng đó là lựa chọn của ví dụ, không phải quy tắc chung.
@@ -30,12 +30,12 @@ Schema là hợp đồng với phía gọi. Cước phải dương, số phiếu
 
 Phiên bản đầu của ví dụ nhận `payment_method` là chuỗi bất kỳ dài 2 tới 40 ký tự. Gửi "E-Wallet", viết hoa chữ W, vẫn được 200 và một xác suất: bộ one-hot coi đó là cách trả tiền lạ và bỏ qua, như bài [Model Serialization với joblib, Inference Pipeline và Model Testing](/#/lesson/ops-01) đã thấy. Giờ trường này chỉ nhận bốn giá trị có trong dữ liệu học, và "E-Wallet" nhận 422.
 
-`usage_gb` thì được phép để trống. Cột số được đổi sang kiểu số thực trước khi điền, `None` thành NaN, và bước điền trung vị chạy đúng: khách hợp đồng hai năm có `usage_gb` rỗng nhận xác suất 0,0879, mức LOW.
+`usage_gb` thì được phép để trống. Cột số được đổi sang kiểu số thực trước khi điền, `None` thành NaN, và bước điền trung vị chạy đúng: khách hợp đồng hai năm có `usage_gb` rỗng nhận xác suất 0,0818, mức LOW.
 
 ## Tính tay: đọc câu trả lời
 
-- Xác suất 0,9242: từ 0,65 trở lên nên HIGH, và từ 0,5 trở lên nên `will_churn` là true.
-- Hợp đồng theo tháng ở tháng 64: xác suất vừa dưới 0,5, nên `will_churn` là false nhưng mức vẫn là MEDIUM.
+- Xác suất 0,8557: từ 0,65 trở lên nên HIGH, và từ 0,5 trở lên nên `will_churn` là true.
+- Hợp đồng theo tháng ở tháng 54: xác suất vừa dưới 0,5, nên `will_churn` là false nhưng mức vẫn là MEDIUM.
 - Một lô tối đa 100 khách theo schema `BatchChurnRequest`: 250 khách cần 3 lần gọi, 100, 100 và 50.
 
 ## Tự kiểm tra
@@ -77,9 +77,9 @@ testclient_api_suite
 ```
 
 ```output
-Health check: {'status': 'ok', 'model_loaded': True, 'model_version': 'churn-lr-1.0.0', 'test_auc': 0.8436}
-Khách rủi ro cao: {'churn_probability': 0.9242, 'will_churn': True, 'risk_tier': 'HIGH', 'model_version': 'churn-lr-1.0.0'}
-usage_gb = null: {'churn_probability': 0.0879, 'will_churn': False, 'risk_tier': 'LOW', 'model_version': 'churn-lr-1.0.0'}
+Health check: {'status': 'ok', 'model_loaded': True, 'model_version': 'churn-lr-1.0.0', 'test_auc': 0.8376}
+Khách rủi ro cao: {'churn_probability': 0.8557, 'will_churn': True, 'risk_tier': 'HIGH', 'model_version': 'churn-lr-1.0.0'}
+usage_gb = null: {'churn_probability': 0.0818, 'will_churn': False, 'risk_tier': 'LOW', 'model_version': 'churn-lr-1.0.0'}
 Payload sai: 422, các trường lỗi ['monthly_fee', 'contract_type']
 payment_method 'E-Wallet': 422
 Batch: 2 dự đoán

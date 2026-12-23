@@ -28,7 +28,7 @@
       "options": [
         "`LOF` vẫn giữ nguyên `Test PR-AUC = 1.0` như `IsolationForest`",
         "`LOF` tự động chuẩn hóa cột có độ lệch chuẩn vượt quá `100`",
-        "`Test PR-AUC` của `LOF` rơi thảm hại xuống `0.0438` (ngang đoán bừa) vì khoảng cách láng giềng bị cột `motor_rpm` chi phối hoàn toàn",
+        "`Test PR-AUC` của `LOF` rơi thảm hại xuống `0.0475` (ngang đoán bừa) vì khoảng cách láng giềng bị cột `motor_rpm` chi phối hoàn toàn",
         "`LOF` tự động chuyển sang cắt song song trục như `IsolationForest`"
       ],
       "correctAnswer": 2,
@@ -119,17 +119,17 @@
       "exerciseType": "improve",
       "title": "Dạng E (Cải thiện kết quả): Chỉnh ngưỡng IsolationForest trên Validation thay contamination",
       "dataset": "datasets/sensor_telemetry.csv",
-      "prompt": "Khi chạy `IsolationForest(n_estimators=200, contamination='auto', random_state=42)` trên dữ liệu bình thường của `sensor_telemetry.csv`, ngưỡng mặc định của `.predict(X_test)` tạo nhiều báo động giả khiến `default_f1` chỉ đạt `0.3448`. Hãy viết hàm `improve_iforest_threshold(df)` dùng `X_val` quét các phân vị `np.linspace(0.75, 0.99, 97)` của `-iforest.score_samples(X_val)` để tìm ngưỡng `best_tau` tối đa hóa `f1_score`, rồi đánh giá trên `X_test` và trả về `default_f1`, `tuned_f1`, `test_pr_auc`.",
+      "prompt": "Khi chạy `IsolationForest(n_estimators=200, contamination='auto', random_state=42)` trên dữ liệu bình thường của `sensor_telemetry.csv`, ngưỡng mặc định của `.predict(X_test)` tạo nhiều báo động giả khiến `default_f1` chỉ đạt `0.2857`. Hãy viết hàm `improve_iforest_threshold(df)` dùng `X_val` quét các phân vị `np.linspace(0.75, 0.99, 97)` của `-iforest.score_samples(X_val)` để tìm ngưỡng `best_tau` tối đa hóa `f1_score`, rồi đánh giá trên `X_test` và trả về `default_f1`, `tuned_f1`, `test_pr_auc`.",
       "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.ensemble import IsolationForest\nfrom sklearn.metrics import average_precision_score, f1_score\nfrom sklearn.model_selection import train_test_split\n\ndef improve_iforest_threshold(df: pd.DataFrame) -> dict[str, float]:\n    # Tìm ngưỡng tối ưu F1 trên Val thay cho .predict() mặc định\n    pass\n\ndf = pd.read_csv(\"datasets/sensor_telemetry.csv\")\nprint(improve_iforest_threshold(df))",
       "sampleInput": "datasets/sensor_telemetry.csv (600 dòng)",
-      "sampleOutput": "{'default_f1': 0.3448, 'tuned_f1': 1.0, 'test_pr_auc': 1.0}",
+      "sampleOutput": "{'default_f1': 0.2857, 'tuned_f1': 0.8889, 'test_pr_auc': 1.0}",
       "hints": [
         "Nhớ quy ước của `IsolationForest.predict()`: `-1` là bất thường (`1`), `1` là bình thường (`0`).",
         "Tính `val_scores = -iforest.score_samples(X_val)` và duyệt qua `np.quantile(val_scores, np.linspace(0.75, 0.99, 97))`.",
         "Áp dụng ngưỡng `best_tau` vừa tìm được lên `test_scores = -iforest.score_samples(X_test)`."
       ],
       "solution": "def improve_iforest_threshold(df: pd.DataFrame) -> dict[str, float]:\n    X = df[[\"temp_c\", \"vibration_mm\", \"pressure_bar\", \"current_a\"]].to_numpy(dtype=np.float64)\n    y = df[\"is_anomaly\"].astype(int).to_numpy()\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    iforest = IsolationForest(n_estimators=200, contamination=\"auto\", random_state=42).fit(X_train[y_train == 0])\n    val_scores, test_scores = -iforest.score_samples(X_val), -iforest.score_samples(X_test)\n    default_f1 = float(f1_score(y_test, (iforest.predict(X_test) == -1).astype(int), zero_division=0))\n    best_f1, best_tau = -1.0, float(val_scores[0])\n    for tau in np.quantile(val_scores, np.linspace(0.75, 0.99, 97)):\n        s = float(f1_score(y_val, (val_scores >= tau).astype(int), zero_division=0))\n        if s > best_f1:\n            best_f1, best_tau = s, float(tau)\n    tuned_f1 = float(f1_score(y_test, (test_scores >= best_tau).astype(int), zero_division=0))\n    return {\"default_f1\": round(default_f1, 4), \"tuned_f1\": round(tuned_f1, 4), \"test_pr_auc\": round(float(average_precision_score(y_test, test_scores)), 4)}",
-      "explanation": "Thay vì tin ngưỡng mặc định của `contamination='auto'` (`F1 = 0.3448`), quét ngưỡng trên một tập `Val` nhỏ có nhãn giúp nâng `Test F1` lên trọn vẹn `1.0`.",
+      "explanation": "Thay vì tin ngưỡng mặc định của `contamination='auto'` (`F1 = 0.2857`), quét ngưỡng trên một tập `Val` nhỏ có nhãn giúp nâng `Test F1` lên `0.8889`: bắt đúng 4 trên 5 lỗi và không báo động giả.",
       "rubric": [
         "Quy đổi đúng nhãn -1 của IsolationForest.predict() thành 1 khi đo default_f1.",
         "Quét ngưỡng chỉ trên X_val, không chạm X_test.",

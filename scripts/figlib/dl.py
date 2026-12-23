@@ -283,7 +283,9 @@ def _dl08_curve() -> dict:
         with torch.no_grad():
             for ds, curve in ((train_loader.dataset, train_curve), (test_loader.dataset, test_curve)):
                 curve.append(math.sqrt(float(torch.mean((model(ds.X) - ds.y) ** 2).item())))
-    return {"train": train_curve, "test": test_curve}
+    y_tr, y_te = train_loader.dataset.y, test_loader.dataset.y
+    baseline = math.sqrt(float(torch.mean((y_te - torch.mean(y_tr)) ** 2).item()))
+    return {"train": train_curve, "test": test_curve, "baseline": baseline}
 
 
 @figure(G)
@@ -301,7 +303,7 @@ def dl08_curve_fig() -> None:
     ax.legend(loc="upper right", fontsize=9, frameon=False)
     best = int(np.argmin(c["test"]))
     save(fig, G, "dl-train-curve", train=[round(v, 4) for v in c["train"]], test=[round(v, 4) for v in c["test"]],
-         best_test_epoch=best + 1, best_test=round(c["test"][best], 4))
+         best_test_epoch=best + 1, best_test=round(c["test"][best], 4), mean_guess_test_rmse=round(c["baseline"], 4))
 
 
 # ---------------------------------------------------------------- dl-04 activations and gradient flow

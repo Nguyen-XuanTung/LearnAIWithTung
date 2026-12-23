@@ -4,7 +4,7 @@ title: "Quy trình Kaggle: Đọc đề, Metric, Baseline và CV/OOF hợp lệ"
 format: lecture
 ---
 
-Cùng một mô hình LightGBM, cùng 640 khách hàng của một nhà mạng, cùng tỉ lệ đoán đúng 77,81%. Nộp xác suất thì ROC-AUC được 0,80. Nộp nhãn 0/1 thì ROC-AUC tụt còn 0,68 và LogLoss tăng từ 0,47 lên 3,07. Không đổi gì ở mô hình, chỉ đổi định dạng nộp.
+Cùng một mô hình LightGBM, cùng 640 khách hàng của một nhà mạng, cùng tỉ lệ đoán đúng 77,97%. Nộp xác suất thì ROC-AUC được 0,79. Nộp nhãn 0/1 thì ROC-AUC tụt còn 0,69 và LogLoss tăng từ 0,47 lên 3,04. Không đổi gì ở mô hình, chỉ đổi định dạng nộp.
 
 ```figure
 /images/fig/kag/kag-roc-hard.png
@@ -21,11 +21,11 @@ Vì vậy việc đầu tiên trong một cuộc thi dữ liệu bảng không p
 
 ## Tính tay: vì sao nhãn 0/1 làm hỏng cả hai metric
 
-Trong 640 khách có 170 người rời mạng. Cắt xác suất ở 0,5, mô hình bắt đúng 78 người rời mạng và báo nhầm 50 trên 470 người ở lại.
+Trong 640 khách có 169 người rời mạng. Cắt xác suất ở 0,5, mô hình bắt đúng 83 người rời mạng và báo nhầm 55 trên 471 người ở lại.
 
-- Tỉ lệ bắt đúng: TPR = 78/170 ≈ 0,4588. Tỉ lệ báo nhầm: FPR = 50/470 ≈ 0,1064.
-- Đường ROC của nhãn 0/1 chỉ có một góc tại (FPR, TPR), nên diện tích là (1 + 0,4588 − 0,1064)/2 ≈ 0,6762.
-- 142 trên 640 dự đoán sai. Code kẹp xác suất vào khoảng từ $10^{-6}$ tới $1 - 10^{-6}$, nên mỗi dự đoán sai tốn $-\ln 10^{-6} \approx 13{,}82$, dự đoán đúng gần như không tốn gì. LogLoss ≈ 142/640 × 13,82 ≈ 3,07.
+- Tỉ lệ bắt đúng: TPR = 83/169 ≈ 0,4911. Tỉ lệ báo nhầm: FPR = 55/471 ≈ 0,1168.
+- Đường ROC của nhãn 0/1 chỉ có một góc tại (FPR, TPR), nên diện tích là (1 + 0,4911 − 0,1168)/2 ≈ 0,6872.
+- 141 trên 640 dự đoán sai. Code kẹp xác suất vào khoảng từ $10^{-6}$ tới $1 - 10^{-6}$, nên mỗi dự đoán sai tốn $-\ln 10^{-6} \approx 13{,}82$, dự đoán đúng gần như không tốn gì. LogLoss ≈ 141/640 × 13,82 ≈ 3,04.
 
 LogLoss $L$ trên $n$ dòng, với $y_i$ là nhãn thật và $p_i$ là xác suất dự đoán:
 
@@ -47,10 +47,10 @@ Ví dụ trong file code chép mỗi khách thành 3 dòng gần giống nhau. `
 
 ```figure
 /images/fig/kag/kag-group-leak.png
-caption: 160 khách, mỗi khách 3 dòng. Với StratifiedKFold, từ 91% tới 100% dòng kiểm định của mỗi fold có bản sao cùng khách trong phần học, nên mô hình chỉ cần nhớ. GroupKFold giữ con số này ở 0%.
+caption: 160 khách, mỗi khách 3 dòng. Với StratifiedKFold, từ 91% tới 97% dòng kiểm định của mỗi fold có bản sao cùng khách trong phần học, nên mô hình chỉ cần nhớ. GroupKFold giữ con số này ở 0%.
 ```
 
-AUC 0,98 của `StratifiedKFold` là mô hình nhận lại khách quen. AUC 0,85 của `GroupKFold` mới là khả năng đoán khách mới.
+AUC 0,96 của `StratifiedKFold` là mô hình nhận lại khách quen. AUC 0,70 của `GroupKFold` mới là khả năng đoán khách mới.
 
 ## Out-of-fold: mỗi dòng được dự đoán đúng một lần
 
@@ -60,17 +60,17 @@ $$
 \hat{p}_{\text{test}} = \frac{1}{K}\sum_{k=1}^{K}\hat{p}^{(k)}_{\text{test}}
 $$
 
-Tính metric trên cả vector OOF, đừng chỉ nhìn một lần chia. Năm fold của LightGBM cho AUC từ 0,72 tới 0,85:
+Tính metric trên cả vector OOF, đừng chỉ nhìn một lần chia. Năm fold của LightGBM cho AUC từ 0,76 tới 0,83:
 
 ```figure
 /images/fig/kag/kag-folds.png
-caption: AUC của từng fold, chấm tròn cho LogisticRegression, ô vuông cho LightGBM; dấu rỗng là điểm trên tập test 160 dòng. Các fold dao động nhiều hơn khoảng cách giữa hai mô hình.
+caption: AUC của từng fold, chấm tròn cho LogisticRegression, ô vuông cho LightGBM; dấu rỗng là điểm trên tập test 160 dòng. Các fold của LightGBM trải rộng hơn khoảng cách giữa hai mô hình.
 ```
 
-Trên OOF, LogisticRegression hơn: AUC 0,8394 so với 0,8041, LogLoss 0,4261 so với 0,4651. Trên 160 dòng test, thứ tự đảo ngược: 0,8656 cho LightGBM, 0,8438 cho LogisticRegression. Một tập nhỏ đủ để đảo thứ tự, nên quyết định dựa trên OOF.
+Trên OOF, LogisticRegression hơn: AUC 0,8238 so với 0,7945, LogLoss 0,4368 so với 0,4684. Trên 160 dòng test, thứ tự cũng vậy: 0,8380 cho LogisticRegression, 0,8186 cho LightGBM. Lần này hai bên khớp nhau, nhưng ngay trong 5 fold ở trên, LightGBM thắng 2 lần. Một phần dữ liệu cỡ 128 đến 160 dòng đủ để đảo thứ tự, nên quyết định dựa trên OOF.
 
 > [!note] Thang baseline
-> Luôn chạy một mô hình đoán tỉ lệ chung trước (`DummyClassifier`): AUC 0,5 và LogLoss 0,5789 là mức sàn. Mô hình nào không vượt mức này thì có lỗi trong code hoặc trong dữ liệu.
+> Luôn chạy một mô hình đoán tỉ lệ chung trước (`DummyClassifier`): AUC quanh 0,5 và LogLoss 0,5773 là mức sàn. Mô hình nào không vượt mức này thì có lỗi trong code hoặc trong dữ liệu.
 
 ## Tự kiểm tra
 
@@ -82,7 +82,7 @@ Trên OOF, LogisticRegression hơn: AUC 0,8394 so với 0,8041, LogLoss 0,4261 s
 **2.** Vẫn kẹp xác suất ở $10^{-6}$, một bài nộp nhãn 0/1 sai 20% số dòng. LogLoss khoảng bao nhiêu?
 
 > [!solution] Lời giải
-> 0,2 × 13,82 ≈ 2,76. Mô hình đoán tỉ lệ chung, không biết gì về từng khách, chỉ có LogLoss 0,5789: nộp nhãn cứng tệ hơn cả không làm gì.
+> 0,2 × 13,82 ≈ 2,76. Mô hình đoán tỉ lệ chung, không biết gì về từng khách, chỉ có LogLoss 0,5773: nộp nhãn cứng tệ hơn cả không làm gì.
 
 **3.** Bảng có 1.000 dòng, dùng 5 fold. Mỗi fold kiểm định bao nhiêu dòng, mỗi dòng xuất hiện mấy lần trong vector OOF, và mỗi dòng test được bao nhiêu mô hình dự đoán?
 
@@ -92,7 +92,7 @@ Trên OOF, LogisticRegression hơn: AUC 0,8394 so với 0,8041, LogLoss 0,4261 s
 **4.** Dữ liệu khám bệnh có cột `patient_id`, mỗi bệnh nhân vài lần khám, và đề nói tập test là bệnh nhân mới. Chọn cách chia CV nào?
 
 > [!solution] Lời giải
-> `GroupKFold` với `groups=patient_id`, có nhãn mất cân bằng thì `StratifiedGroupKFold`. Chia theo dòng sẽ đưa lần khám của cùng một người vào cả hai phía, điểm CV cao ảo như AUC 0,98 ở trên.
+> `GroupKFold` với `groups=patient_id`, có nhãn mất cân bằng thì `StratifiedGroupKFold`. Chia theo dòng sẽ đưa lần khám của cùng một người vào cả hai phía, điểm CV cao ảo như AUC 0,96 ở trên.
 
 ## Thực hành với code
 
@@ -104,7 +104,7 @@ competition_brief_and_split
 
 ```output
 Dataset shape: (800, 8) | Nulls: {'usage_gb': 15}
-Dev shape: (640, 7), churn_rate=0.2656 | Test shape: (160, 7), churn_rate=0.2625
+Dev shape: (640, 7), churn_rate=0.2641 | Test shape: (160, 7), churn_rate=0.2625
 ```
 
 Mọi bước tiền xử lý nằm trong `Pipeline`, nên được fit lại trong từng fold. Vòng lặp OOF ghi xác suất kiểm định vào đúng chỉ số và cộng dồn dự đoán test:
@@ -114,9 +114,9 @@ oof_cv_pipeline
 ```
 
 ```output
-Dummy(prior)         | OOF AUC=0.5000 (fold 0.5000+-0.0000) | OOF LogLoss=0.5789 | Test Avg AUC=0.5000
-LogisticRegression   | OOF AUC=0.8394 (fold 0.8393+-0.0333) | OOF LogLoss=0.4261 | Test Avg AUC=0.8438
-LightGBM             | OOF AUC=0.8041 (fold 0.8040+-0.0480) | OOF LogLoss=0.4651 | Test Avg AUC=0.8656
+Dummy(prior)         | OOF AUC=0.4968 (fold 0.5000+-0.0000) | OOF LogLoss=0.5773 | Test Avg AUC=0.5000
+LogisticRegression   | OOF AUC=0.8238 (fold 0.8242+-0.0133) | OOF LogLoss=0.4368 | Test Avg AUC=0.8380
+LightGBM             | OOF AUC=0.7945 (fold 0.7965+-0.0236) | OOF LogLoss=0.4684 | Test Avg AUC=0.8186
 ```
 
 ```snippet
@@ -125,9 +125,9 @@ metric_alignment
 
 ```output
                  prediction_type  roc_auc  log_loss  acc_05
-         Prior constant (mean y)   0.5000    0.5789  0.7344
-Hard binary 0/1 (sai format AUC)   0.6762    3.0653  0.7781
-Continuous predict_proba (chuan)   0.8041    0.4651  0.7781
+         Prior constant (mean y)   0.5000    0.5773  0.7359
+Hard binary 0/1 (sai format AUC)   0.6872    3.0437  0.7797
+Continuous predict_proba (chuan)   0.7945    0.4684  0.7797
 ```
 
 ```snippet
@@ -135,11 +135,11 @@ group_cv_leakage_check
 ```
 
 ```output
-StratifiedKFold (rò rỉ nhóm): AUC=0.9776 | GroupKFold (trung thực): AUC=0.8450
+StratifiedKFold (rò rỉ nhóm): AUC=0.9566 | GroupKFold (trung thực): AUC=0.6980
 ```
 
 > [!deep] Đào sâu: metric trên cả vector OOF hay trung bình các fold
-> Trung bình AUC của 5 fold (0,8040 với LightGBM) gần bằng AUC trên cả vector OOF (0,8041), nhưng không phải lúc nào cũng vậy. AUC và PR-AUC phụ thuộc thứ tự trên toàn bộ dữ liệu; mỗi fold chỉ có khoảng 34 khách rời mạng, nên AUC của một fold dao động mạnh. Tính trên cả vector OOF dùng mọi dòng một lúc, và vector đó cũng là đầu vào để chọn ngưỡng hay để xếp chồng mô hình trong bài [Feature Engineering, Ensemble, Experiment Tracking và Tối ưu Notebook](/#/lesson/kag-02). Điểm yếu: nếu các mô hình của từng fold lệch thang xác suất với nhau, ghép chung có thể làm AUC thấp hơn trung bình các fold.
+> Trung bình AUC của 5 fold (0,7965 với LightGBM) gần bằng AUC trên cả vector OOF (0,7945), nhưng không phải lúc nào cũng vậy. AUC và PR-AUC phụ thuộc thứ tự trên toàn bộ dữ liệu; mỗi fold chỉ có khoảng 34 khách rời mạng, nên AUC của một fold dao động mạnh. Tính trên cả vector OOF dùng mọi dòng một lúc, và vector đó cũng là đầu vào để chọn ngưỡng hay để xếp chồng mô hình trong bài [Feature Engineering, Ensemble, Experiment Tracking và Tối ưu Notebook](/#/lesson/kag-02). Điểm yếu: nếu các mô hình của từng fold lệch thang xác suất với nhau, ghép chung có thể làm AUC thấp hơn trung bình các fold.
 
 > [!deep] Đào sâu: CV là la bàn, bảng xếp hạng công khai thì không
 > Bảng xếp hạng công khai (public leaderboard) thường chỉ chấm trên một phần tập test. Sửa mô hình để tăng điểm công khai thêm một chút trong khi điểm OOF giảm là khớp theo đúng phần dữ liệu nhỏ đó, và hay tụt hạng khi bảng xếp hạng kín (private leaderboard) được công bố. Đừng dùng điểm công khai để chọn tham số, và đừng dò nhãn test qua nhiều lần nộp.

@@ -369,8 +369,8 @@ def ts_acf_fig() -> None:
     ax.set_xlabel("độ trễ k (ngày)", fontsize=11.5)
     ax.set_ylabel("tự tương quan", fontsize=11.5)
     ax.tick_params(labelsize=10.5)
-    ax.set_ylim(-0.15, 0.36)
-    ax.legend(loc="upper right", fontsize=10.5, frameon=False)
+    ax.set_ylim(min(-0.15, float(min(a.min(), b.min())) - 0.03), max(0.36, float(max(a.max(), b.max())) + 0.04))
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2, fontsize=10.5, frameon=False)
     save(fig, G, "ts-acf", acf_r=[round(float(v), 3) for v in a], acf_r2=[round(float(v), 3) for v in b],
          band=round(float(band), 3), n=int(len(r)),
          outside_band_r=[int(k) for k, v in zip(lags, a) if abs(v) > band])
@@ -546,7 +546,10 @@ def _ts04() -> dict:
            "half_days": int(half), "picked_on_first_half": list(best_first), "its_first_half_sharpe": sh_first[best_first],
            "its_second_half_sharpe": sh_second[best_first], "oracle_second_half": list(best_second),
            "oracle_second_half_sharpe": sh_second[best_second],
-           "median_second_half_sharpe": round(float(np.median(list(sh_second.values()))), 3)}
+           "median_first_half_sharpe": round(float(np.median(list(sh_first.values()))), 3),
+           "median_second_half_sharpe": round(float(np.median(list(sh_second.values()))), 3),
+           "positive_first_half": int(sum(v > 0 for v in sh_first.values())),
+           "positive_second_half": int(sum(v > 0 for v in sh_second.values()))}
     _TS04.update(ns=ns, out=out, df=df, wf=wf, bt=bt, r=r, pos=pos, equity=equity, dates=w["date"].iloc[60:], sel=sel)
     return _TS04
 
@@ -589,13 +592,17 @@ def ts_traps_fig() -> None:
     y = np.arange(len(vals))[::-1] * 1.0
     ax.barh(y, vals, color=colors, height=0.34)
     ax.axvline(0, color=INK, lw=0.8)
+    # The axis follows the data: from a quarter below the lowest bar (or zero) to room for the top label.
+    lo = min(-0.25, float(np.floor(vals.min() * 4) / 4) - 0.25)
+    hi = float(np.ceil(vals.max() * 4) / 4) + 0.25
+    pad = (hi - lo) * 0.012
     for yi, v, lab in zip(y, vals, labels):
-        ax.text(max(v, 0.0) + 0.015, yi, f"{v:.2f}".replace(".", ",").replace("-", "−"), va="center", ha="left", fontsize=10.5)
-        ax.text(-0.5, yi + 0.45, lab, fontsize=10.5, color=INK, va="center", zorder=3,
+        ax.text(max(v, 0.0) + pad, yi, f"{v:.2f}".replace(".", ",").replace("-", "−"), va="center", ha="left", fontsize=10.5)
+        ax.text(lo, yi + 0.45, lab, fontsize=10.5, color=INK, va="center", zorder=3,
                 bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.6})
     ax.set_yticks([])
     ax.set_ylim(-0.5, y.max() + 0.8)
-    ax.set_xlim(-0.5, 0.75)
+    ax.set_xlim(lo, hi)
     ax.set_xlabel("Sharpe sau chi phí", fontsize=11)
     ax.tick_params(axis="x", labelsize=10.5)
     ax.spines[["left"]].set_visible(False)

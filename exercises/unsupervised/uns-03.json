@@ -24,7 +24,7 @@
     {
       "id": "uns-03-q3",
       "type": "single_choice",
-      "question": "Trên `customer_rfm.csv` tại `K=4`, vì sao `GMM (full)` có `Silhouette = 0.3916` thấp hơn `KMeans` (`0.4410`) dù phân phối xác suất khớp dữ liệu tốt?",
+      "question": "Trên `customer_rfm.csv` tại `K=4`, vì sao `GMM (full)` có `Silhouette = 0.2080` thấp hơn `KMeans` (`0.3800`) dù phân phối xác suất khớp dữ liệu tốt?",
       "options": [
         "Vì `GaussianMixture` bị lỗi hội tụ khi `K=4`",
         "Vì hệ số `Silhouette` dùng khoảng cách Euclid nên thiên vị các cụm hình cầu gọn như K-Means hơn các cụm elip kéo dài",
@@ -77,13 +77,13 @@
       "prompt": "Viết hàm `run_gmm_tied_rfm(df)` chuẩn hóa 4 cột RFM bằng `StandardScaler()`, rồi huấn luyện `GaussianMixture(n_components=4, covariance_type='tied', n_init=5, reg_covar=1e-5, random_state=42)`. Trả về `bic` (2 chữ số), `silhouette` (4 chữ số) và `davies_bouldin` (4 chữ số).",
       "starterCode": "import pandas as pd\nfrom sklearn.metrics import davies_bouldin_score, silhouette_score\nfrom sklearn.mixture import GaussianMixture\nfrom sklearn.preprocessing import StandardScaler\n\ndef run_gmm_tied_rfm(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(run_gmm_tied_rfm(df))",
       "sampleInput": "datasets/customer_rfm.csv (500 dòng)",
-      "sampleOutput": "{'bic': 3638.5, 'silhouette': 0.4427, 'davies_bouldin': 0.8078}",
+      "sampleOutput": "{'bic': 4144.79, 'silhouette': 0.3378, 'davies_bouldin': 0.8793}",
       "hints": [
         "Chuẩn hóa 4 cột `['recency_days', 'frequency', 'monetary_million', 'avg_basket']` trước khi gọi `GaussianMixture`.",
         "Dùng `gmm.bic(X_sc)` và `labels = gmm.predict(X_sc)` để truyền vào `silhouette_score` và `davies_bouldin_score`."
       ],
       "solution": "def run_gmm_tied_rfm(df: pd.DataFrame) -> dict[str, float]:\n    X_sc = StandardScaler().fit_transform(df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]])\n    gmm = GaussianMixture(n_components=4, covariance_type=\"tied\", n_init=5, reg_covar=1e-5, random_state=42).fit(X_sc)\n    labels = gmm.predict(X_sc)\n    return {\n        \"bic\": round(float(gmm.bic(X_sc)), 2),\n        \"silhouette\": round(float(silhouette_score(X_sc, labels)), 4),\n        \"davies_bouldin\": round(float(davies_bouldin_score(X_sc, labels)), 4),\n    }",
-      "explanation": "Cấu hình `covariance_type='tied'` chia sẻ chung một ma trận hiệp phương sai giữa 4 cụm, đạt `Davies-Bouldin = 0.8078` rất gọn gàng và `Silhouette = 0.4427`.",
+      "explanation": "Cấu hình `covariance_type='tied'` chia sẻ chung một ma trận hiệp phương sai giữa 4 cụm, đạt `Davies-Bouldin = 0.8793` rất gọn gàng và `Silhouette = 0.3378`.",
       "rubric": [
         "Chuẩn hóa dữ liệu trước khi fit GMM.",
         "Truyền đúng covariance_type='tied', n_init=5, reg_covar=1e-5.",
@@ -98,13 +98,13 @@
       "prompt": "Đoạn code tìm số cụm tối ưu `K` trong `[2..6]` cho `GaussianMixture(covariance_type='full')` mắc 3 lỗi: (1) chọn `K` có `BIC` lớn nhất thay vì nhỏ nhất, (2) đặt `n_init=1` dễ kẹt cực tiểu, và (3) quên chuẩn hóa `StandardScaler`. Hãy sửa lại hàm `fixed_gmm_bic_search(df)` với `StandardScaler`, `n_init=5, reg_covar=1e-5, random_state=42` và chọn đúng `argmin` BIC, trả về `best_k` và `best_bic`.",
       "starterCode": "# CẢNH BÁO: CODE CHỌN NGƯỢC CHIỀU BIC VÀ THIẾU SCALER\nimport pandas as pd\nfrom sklearn.mixture import GaussianMixture\nfrom sklearn.preprocessing import StandardScaler\n\n# Buggy:\n# if bic > best_bic: best_bic, best_k = bic, k\n\ndef fixed_gmm_bic_search(df: pd.DataFrame) -> dict[str, object]:\n    # Viết bản sửa lỗi tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(fixed_gmm_bic_search(df))",
       "sampleInput": "datasets/customer_rfm.csv (500 dòng)",
-      "sampleOutput": "{'best_k': 6, 'best_bic': 1042.76}",
+      "sampleOutput": "{'best_k': 6, 'best_bic': 2349.18}",
       "hints": [
         "Khởi tạo `best_bic = float('inf')` và cập nhật khi `bic < best_bic`.",
         "Dùng `StandardScaler().fit_transform(...)` cho 4 cột RFM."
       ],
       "solution": "def fixed_gmm_bic_search(df: pd.DataFrame) -> dict[str, object]:\n    X_sc = StandardScaler().fit_transform(df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]])\n    best_k, best_bic = -1, float(\"inf\")\n    for k in range(2, 7):\n        gmm = GaussianMixture(n_components=k, covariance_type=\"full\", n_init=5, reg_covar=1e-5, random_state=42).fit(X_sc)\n        bic = float(gmm.bic(X_sc))\n        if bic < best_bic:\n            best_bic, best_k = bic, k\n    return {\"best_k\": best_k, \"best_bic\": round(best_bic, 2)}",
-      "explanation": "Đảo đúng chiều tìm cực tiểu `bic < best_bic` kết hợp `StandardScaler` và `n_init=5` giúp tìm đúng `best_k = 6` với `BIC = 1042.76`.",
+      "explanation": "Đảo đúng chiều tìm cực tiểu `bic < best_bic` kết hợp `StandardScaler` và `n_init=5` giúp tìm đúng `best_k = 6` với `BIC = 2349.18`.",
       "rubric": [
         "Áp dụng StandardScaler trước khi duyệt K.",
         "Chọn đúng cực tiểu BIC (bic < best_bic).",
@@ -119,13 +119,13 @@
       "prompt": "Khi không có nhãn thật, viết hàm `evaluate_gmm_soft_and_stability(df)` trên 4 cột RFM đã chuẩn hóa để: (1) huấn luyện `GaussianMixture(n_components=4, covariance_type='full', n_init=5, reg_covar=1e-5)` với hai hạt giống `random_state=42` và `random_state=101`; (2) đếm số khách hàng vùng giao thoa có `max(predict_proba) < 0.80` từ mô hình `seed=42`; và (3) đo `adjusted_rand_score` giữa hai lần chạy khác seed. Trả về `ambiguous_count` và `seed_ari`.",
       "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.metrics import adjusted_rand_score\nfrom sklearn.mixture import GaussianMixture\nfrom sklearn.preprocessing import StandardScaler\n\ndef evaluate_gmm_soft_and_stability(df: pd.DataFrame) -> dict[str, float]:\n    # Kiểm tra soft probability và độ ổn định qua 2 random_state\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(evaluate_gmm_soft_and_stability(df))",
       "sampleInput": "datasets/customer_rfm.csv (500 dòng)",
-      "sampleOutput": "{'ambiguous_count': 12, 'seed_ari': 1.0}",
+      "sampleOutput": "{'ambiguous_count': 73, 'seed_ari': 1.0}",
       "hints": [
         "Lấy `max_probs = np.max(g1.predict_proba(X_sc), axis=1)` rồi đếm `int(np.sum(max_probs < 0.80))`.",
         "So sánh nhãn `g1.predict(X_sc)` và `g2.predict(X_sc)` qua `adjusted_rand_score`."
       ],
       "solution": "def evaluate_gmm_soft_and_stability(df: pd.DataFrame) -> dict[str, float]:\n    X_sc = StandardScaler().fit_transform(df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]])\n    g1 = GaussianMixture(n_components=4, covariance_type=\"full\", n_init=5, reg_covar=1e-5, random_state=42).fit(X_sc)\n    g2 = GaussianMixture(n_components=4, covariance_type=\"full\", n_init=5, reg_covar=1e-5, random_state=101).fit(X_sc)\n    max_probs = np.max(g1.predict_proba(X_sc), axis=1)\n    return {\n        \"ambiguous_count\": int(np.sum(max_probs < 0.80)),\n        \"seed_ari\": round(float(adjusted_rand_score(g1.predict(X_sc), g2.predict(X_sc))), 4),\n    }",
-      "explanation": "Độ đồng thuận giữa hai hạt giống đạt `ARI = 1.0` chứng tỏ nghiệm rất ổn định, đồng thời xác suất mềm phát hiện đúng `12` khách hàng nằm ở ranh giới dưới `80%` độ tin cậy.",
+      "explanation": "Độ đồng thuận giữa hai hạt giống đạt `ARI = 1.0` chứng tỏ nghiệm rất ổn định, đồng thời xác suất mềm chỉ ra `73` khách hàng nằm ở ranh giới dưới `80%` độ tin cậy.",
       "rubric": [
         "Dùng predict_proba để tìm nhóm ranh giới (< 0.80).",
         "Kiểm chứng độ ổn định qua 2 random_state bằng ARI.",

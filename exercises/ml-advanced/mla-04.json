@@ -12,7 +12,7 @@
         "Vì `permutation_importance` tự động loại bỏ các cột tương quan cao mà không ảnh hưởng điểm số"
       ],
       "correctAnswer": 0,
-      "explanation": "MDI cộng dồn mức giảm bất thuần ngay trên tập Train nên cột `random_noise` vẫn được dùng để chia nhánh (`0.0386`); khi xáo trộn trên Validation, `random_noise` cho `perm_auc_drop = -0.0085`, lật tẩy ngay tính vô dụng của nó."
+      "explanation": "MDI cộng dồn mức giảm bất thuần ngay trên tập Train nên cột `random_noise` vẫn được dùng để chia nhánh và nhận `0.0485` tổng gain, ngang `monthly_fee` (`0.0482`); khi xáo trộn trên Validation, `random_noise` chỉ làm AUC giảm `0.0067 ± 0.0146`, không phân biệt được với 0, lật tẩy tính vô dụng của nó."
     },
     {
       "id": "mla-04-q2",
@@ -32,7 +32,7 @@
         "Đặt `learning_rate` thật cao để mô hình cây tự hiệu chỉnh"
       ],
       "correctAnswer": 1,
-      "explanation": "Thực nghiệm trên `160` mẫu calibration của `telecom_churn.csv` cho thấy `Sigmoid` giảm `Brier Score` (`0.1504 -> 0.1454`) và `LogLoss` (`0.4959 -> 0.4543`), trong khi `Isotonic` quá khớp làm `LogLoss` tăng vọt lên `0.6579`."
+      "explanation": "`Sigmoid` chỉ ước lượng 2 tham số nên ít rủi ro quá khớp. Trên `160` mẫu calibration của `telecom_churn.csv`, `Sigmoid` giảm `Brier Score` (`0.1708 -> 0.1560`) và `LogLoss` (`0.6156 -> 0.4870`). `Isotonic` ở lần chạy này cho kết quả gần như ngang (`Brier = 0.1562`, `LogLoss = 0.4828`), nhưng nó là hàm bậc thang học từ 160 điểm nên dễ dao động hơn khi tập hiệu chỉnh thay đổi."
     },
     {
       "id": "mla-04-q4",
@@ -76,10 +76,10 @@
       "exerciseType": "modify_code",
       "title": "Dạng B (Chỉnh sửa code): Đổi metric Permutation Importance sang ROC-AUC",
       "dataset": "datasets/telecom_churn.csv",
-      "prompt": "Trên phân tách 60/20/20 phân tầng của `datasets/telecom_churn.csv` (`random_state=42`), hãy huấn luyện `XGBClassifier(n_estimators=140, max_depth=4, learning_rate=0.06, subsample=0.85, colsample_bytree=0.85, eval_metric='logloss', random_state=42, n_jobs=1)` sau `ColumnTransformer` (giữ tên cột với `.set_output(transform='pandas')`) rồi chạy `permutation_importance` trên `(X_val, y_val)` với `scoring='roc_auc'`, `n_repeats=15`, `random_state=42`. Trả về dictionary 3 đặc trưng đầu bảng theo độ giảm ROC-AUC (làm tròn 4 chữ số).",
+      "prompt": "Trên phân tách 60/20/20 phân tầng của `datasets/telecom_churn.csv` (`random_state=42`), hãy huấn luyện `XGBClassifier(n_estimators=140, max_depth=4, learning_rate=0.04, subsample=0.85, colsample_bytree=0.85, eval_metric='logloss', random_state=42, n_jobs=1)` sau `ColumnTransformer` (giữ tên cột với `.set_output(transform='pandas')`) rồi chạy `permutation_importance` trên `(X_val, y_val)` với `scoring='roc_auc'`, `n_repeats=15`, `random_state=42`. Trả về dictionary 3 đặc trưng đầu bảng theo độ giảm ROC-AUC (làm tròn 4 chữ số).",
       "starterCode": "import pandas as pd\nimport xgboost as xgb\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.inspection import permutation_importance\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\n\ndef top_permutation_features_roc_auc(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(top_permutation_features_roc_auc(df))",
       "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
-      "sampleOutput": "{'contract_type': 0.1098, 'tenure_months': 0.1014, 'support_tickets': 0.0637}",
+      "sampleOutput": "{'contract_type': 0.0988, 'tenure_months': 0.0957, 'support_tickets': 0.0435}",
       "hints": [
         "Gọi `permutation_importance(pipe, X_val, y_val, n_repeats=15, scoring='roc_auc', random_state=42, n_jobs=1)` trực tiếp lên `Pipeline` để nó tự xáo trộn từng cột gốc của `X_val`.",
         "Ghép `zip(X_val.columns, perm.importances_mean)` rồi sắp xếp giảm dần lấy 3 phần tử đầu."
@@ -100,14 +100,14 @@
       "prompt": "Đoạn code Calibration dưới đây có 2 lỗi: (1) dùng `cv='prefit'` đã bị gỡ bỏ trong `scikit-learn 1.8`, và (2) gọi `.fit(X_train, y_train)` cho bước hiệu chỉnh ngay trên chính tập vừa dùng để train mô hình sâu `XGBClassifier(max_depth=6, learning_rate=0.15, n_estimators=220)`. Hãy viết hàm `fixed_calibration_sklearn18(df)` dùng `FrozenEstimator(raw_pipe)` fit trên `(X_val, y_val)` với `method='sigmoid'`, rồi trả về `raw_brier`, `sigmoid_brier` và `sigmoid_logloss` trên `X_test`.",
       "starterCode": "# CẢNH BÁO: CODE SỬ DỤNG API CŨ VÀ FIT CALIBRATION SAI TẬP\nimport pandas as pd\nimport xgboost as xgb\nfrom sklearn.calibration import CalibratedClassifierCV\nfrom sklearn.metrics import brier_score_loss, log_loss\n\n# Buggy:\n# cal = CalibratedClassifierCV(raw_pipe, method=\"sigmoid\", cv=\"prefit\").fit(X_train, y_train)\n\ndef fixed_calibration_sklearn18(df: pd.DataFrame) -> dict[str, float]:\n    # Viết bản sửa sạch lỗi tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(fixed_calibration_sklearn18(df))",
       "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
-      "sampleOutput": "{'raw_brier': 0.1504, 'sigmoid_brier': 0.1454, 'sigmoid_logloss': 0.4543}",
+      "sampleOutput": "{'raw_brier': 0.1708, 'sigmoid_brier': 0.156, 'sigmoid_logloss': 0.487}",
       "hints": [
         "Import `FrozenEstimator` từ `sklearn.frozen`.",
         "Huấn luyện `raw_pipe` trên `(X_train, y_train)`, rồi gọi `CalibratedClassifierCV(FrozenEstimator(raw_pipe), method='sigmoid').fit(X_val, y_val)`.",
         "Đánh giá `brier_score_loss` và `log_loss` trên `(X_test, y_test)`."
       ],
       "solution": "from sklearn.compose import ColumnTransformer\nfrom sklearn.frozen import FrozenEstimator\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\n\ndef fixed_calibration_sklearn18(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([(\"num\", SimpleImputer(strategy=\"median\"), num_cols), (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), cat_cols)], verbose_feature_names_out=False).set_output(transform=\"pandas\")\n    clf = xgb.XGBClassifier(n_estimators=220, max_depth=6, learning_rate=0.15, subsample=0.85, colsample_bytree=0.85, eval_metric=\"logloss\", random_state=42, n_jobs=1)\n    raw_pipe = Pipeline([(\"prep\", prep), (\"clf\", clf)]).fit(X_train, y_train)\n    sig_cal = CalibratedClassifierCV(FrozenEstimator(raw_pipe), method=\"sigmoid\").fit(X_val, y_val)\n    p_raw = raw_pipe.predict_proba(X_test)[:, 1]\n    p_sig = sig_cal.predict_proba(X_test)[:, 1]\n    return {\n        \"raw_brier\": round(float(brier_score_loss(y_test, p_raw)), 4),\n        \"sigmoid_brier\": round(float(brier_score_loss(y_test, p_sig)), 4),\n        \"sigmoid_logloss\": round(float(log_loss(y_test, p_sig)), 4),\n    }",
-      "explanation": "Dùng `FrozenEstimator` khóa trọng số mô hình gốc và chỉ ước lượng 2 tham số đường cong Sigmoid trên tập `X_val` giữ kín giúp giảm cả `Brier Score` (`0.1504 -> 0.1454`) và `LogLoss` (`0.4959 -> 0.4543`).",
+      "explanation": "Dùng `FrozenEstimator` khóa trọng số mô hình gốc và chỉ ước lượng 2 tham số đường cong Sigmoid trên tập `X_val` giữ kín giúp giảm cả `Brier Score` (`0.1708 -> 0.1560`) và `LogLoss` (`0.6156 -> 0.4870`).",
       "rubric": [
         "Thay thế cv='prefit' bằng FrozenEstimator chuẩn scikit-learn 1.8.",
         "Fit CalibratedClassifierCV trên X_val độc lập thay vì X_train.",
@@ -122,14 +122,14 @@
       "prompt": "Áp dụng `shap.TreeExplainer` cho `XGBClassifier(n_estimators=140, max_depth=4, learning_rate=0.06, subsample=0.85, colsample_bytree=0.85, random_state=42)` (sau `ColumnTransformer(...).set_output(transform='pandas')`) huấn luyện trên `X_train` (split 60/20/20). Trả về dictionary gồm `'top3_global_shap'` (top 3 đặc trưng theo `mean(|SHAP|)` trên `X_test`) và `'sample0_prob_from_shap'` (xác suất lớp 1 suy ra từ `sigmoid(base_values[0] + sum(values[0]))`).",
       "starterCode": "import numpy as np\nimport pandas as pd\nimport shap\nimport xgboost as xgb\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\n\ndef apply_shap_global_and_local(df: pd.DataFrame) -> dict[str, object]:\n    # Áp dụng shap.TreeExplainer trên X_test đã mã hóa\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(apply_shap_global_and_local(df))",
       "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
-      "sampleOutput": "{'top3_global_shap': {'contract_type_Month-to-month': 0.6556, 'tenure_months': 0.5581, 'support_tickets': 0.5318}, 'sample0_prob_from_shap': 0.0245}",
+      "sampleOutput": "{'top3_global_shap': {'contract_type_Month-to-month': 0.6284, 'support_tickets': 0.5667, 'tenure_months': 0.5626}, 'sample0_prob_from_shap': 0.0238}",
       "hints": [
         "Gọi `X_te_enc = pipe.named_steps['prep'].transform(X_test)` để thu DataFrame đã biến đổi có đúng tên cột.",
         "Khởi tạo `explainer = shap.TreeExplainer(pipe.named_steps['clf'])` và `sv = explainer(X_te_enc)`.",
         "Tính `margin0 = float(sv.base_values[0]) + float(np.sum(sv.values[0]))`, rồi quy đổi `1.0 / (1.0 + np.exp(-margin0))`."
       ],
       "solution": "def apply_shap_global_and_local(df: pd.DataFrame) -> dict[str, object]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].astype(int)\n    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    X_train, X_val, y_train, y_val = train_test_split(X_dev, y_dev, test_size=0.25, stratify=y_dev, random_state=42)\n    prep = ColumnTransformer([\n        (\"num\", SimpleImputer(strategy=\"median\"), [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]),\n        (\"cat\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False), [\"contract_type\", \"payment_method\"]),\n    ], verbose_feature_names_out=False).set_output(transform=\"pandas\")\n    clf = xgb.XGBClassifier(n_estimators=140, max_depth=4, learning_rate=0.06, subsample=0.85, colsample_bytree=0.85, eval_metric=\"logloss\", random_state=42, n_jobs=1)\n    pipe = Pipeline([(\"prep\", prep), (\"clf\", clf)]).fit(X_train, y_train)\n    X_te_enc = pipe.named_steps[\"prep\"].transform(X_test)\n    sv = shap.TreeExplainer(pipe.named_steps[\"clf\"])(X_te_enc)\n    top3 = sorted(zip(X_te_enc.columns, np.abs(sv.values).mean(axis=0)), key=lambda x: x[1], reverse=True)[:3]\n    margin0 = float(sv.base_values[0]) + float(np.sum(sv.values[0]))\n    return {\n        \"top3_global_shap\": {k: round(float(v), 4) for k, v in top3},\n        \"sample0_prob_from_shap\": round(float(1.0 / (1.0 + np.exp(-margin0))), 4),\n    }",
-      "explanation": "Tổng của `base_values[0]` và tất cả đóng góp đặc trưng `values[0]` qua hàm `sigmoid` tái tạo chính xác xác suất dự đoán `0.0245` của khách hàng ít rủi ro đầu tiên trong tập Test.",
+      "explanation": "Tổng của `base_values[0]` và tất cả đóng góp đặc trưng `values[0]` qua hàm `sigmoid` tái tạo chính xác xác suất dự đoán `0.0238` của khách hàng ít rủi ro đầu tiên trong tập Test.",
       "rubric": [
         "Truyền đúng ma trận đã biến đổi khớp với lúc fit vào TreeExplainer.",
         "Xếp hạng chính xác top 3 mean(|SHAP|) toàn cục.",

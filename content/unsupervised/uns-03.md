@@ -53,10 +53,12 @@ $$
 
 ```figure
 /images/fig/ml/gmm-bic.png
-caption: BIC và AIC của GMM hiệp phương sai đầy đủ trên 500 khách hàng đã chuẩn hóa, K từ 2 đến 7. Vòng tròn: BIC nhỏ nhất ở K = 6. Ô vuông: AIC nhỏ nhất ở K = 7.
+caption: BIC và AIC của GMM hiệp phương sai đầy đủ trên 500 khách hàng đã chuẩn hóa, K từ 2 đến 7. Vòng tròn và ô vuông: cả BIC lẫn AIC nhỏ nhất ở K = 7, đúng biên của lưới.
 ```
 
 Chọn mô hình có BIC nhỏ nhất. Với $n = 500$, $\ln n \approx 6{,}2$ lớn hơn 2 nhiều, nên BIC phạt nặng hơn AIC và thường chọn ít thành phần hơn.
+
+Ở đây cả hai vẫn giảm tới $K = 7$, giá trị lớn nhất được thử, nên lưới này chưa đủ rộng để nói $K$ nào tốt nhất. Quan trọng hơn, file `customer_rfm.csv` được rút từ một phân phối duy nhất, không chia nhóm (cách sinh ghi ở `datasets/README.md`). Các cột lệch phải mạnh, và GMM ghép thêm khối chuẩn để vẽ lại cái đuôi dài đó. BIC nhỏ nhất ở $K = 7$ không chứng minh có 7 nhóm khách.
 
 Kiểm tra bằng tay: với 4 cột, mỗi thành phần có 4 số trung bình và 10 số hiệp phương sai, cộng $K - 1$ trọng số, nên $p = 15K - 1$. Ở $K = 6$, $p = 89$ và
 
@@ -67,7 +69,7 @@ $$
 \end{aligned}
 $$
 
-đúng bằng $1042{,}76 - 667{,}66$ trong bảng kết quả.
+đúng bằng $2349{,}18 - 1974{,}08$ trong bảng kết quả.
 
 ## Đánh giá khi không có nhãn
 
@@ -93,9 +95,9 @@ Thêm hai phép thử: chạy lại với nhiều seed xem nhãn có giữ nguy�
 **2.** Với GMM đầy đủ $K = 4$ trên 500 khách và 4 cột, BIC lớn hơn AIC bao nhiêu?
 
 > [!solution] Lời giải
-> $p = 15 \times 4 - 1 = 59$, nên chênh lệch là $59 \times (\ln 500 - 2) \approx 59 \times 4{,}215 \approx 248{,}7$. Bảng cho $1625{,}23 - 1376{,}57 = 248{,}66$.
+> $p = 15 \times 4 - 1 = 59$, nên chênh lệch là $59 \times (\ln 500 - 2) \approx 59 \times 4{,}215 \approx 248{,}7$. Bảng cho $2764{,}46 - 2515{,}80 = 248{,}66$.
 
-**3.** Ở $K = 4$, silhouette của K-Means là 0,44, của GMM đầy đủ là 0,39. Có thể kết luận K-Means chia tốt hơn không?
+**3.** Ở $K = 4$, silhouette của K-Means là 0,38, của GMM đầy đủ là 0,21. Có thể kết luận K-Means chia tốt hơn không?
 
 > [!solution] Lời giải
 > Chưa. Silhouette đo bằng khoảng cách thẳng nên ưu ái cụm tròn, đúng thứ K-Means tối ưu. Trên ba nhóm elip ở hình đầu, cách chia sai của K-Means có silhouette 0,37, cao hơn hẳn các nhóm thật (0,14). Cần thêm độ ổn định qua nhiều seed và ý nghĩa của từng cụm.
@@ -118,30 +120,30 @@ bic_aic_selection
 
 ```output
 covariance_type  K     bic     aic  silhouette  davies_bouldin
-           full  2 2786.53 2664.30      0.3971          1.0060
-           full  3 2242.15 2056.71      0.4079          1.0031
-           full  4 1625.23 1376.57      0.3916          0.9058
-           full  5 1455.82 1143.94      0.3384          1.1682
-           full  6 1042.76  667.66      0.3118          1.4656
-           full  7 1093.85  655.53      0.2623          1.3943
+           full  2 3626.18 3503.96      0.3311          1.2180
+           full  3 3089.61 2904.16      0.2383          1.2943
+           full  4 2764.46 2515.80      0.2080          1.2719
+           full  5 2516.35 2204.47      0.1996          1.2442
+           full  6 2349.18 1974.08      0.2035          1.1532
+           full  7 2110.37 1672.05      0.1968          1.1673
 ```
 
-BIC giảm tới $K = 6$ trong khi silhouette giảm từ $K = 3$: hai tiêu chí đo hai điều khác nhau.
+BIC giảm suốt tới $K = 7$ trong khi silhouette cao nhất ở $K = 2$: hai tiêu chí đo hai điều khác nhau.
 
 > [!deep] Đào sâu: ba chỉ số không nhãn và độ ổn định
 > ```output
 >                     model  silhouette_up  davies_bouldin_down  calinski_harabasz_up
->              KMeans (k=4)         0.4410               0.8266                526.52
-> Agglomerative (ward, k=4)         0.4428               0.8283                503.48
->           GMM (tied, k=4)         0.4427               0.8078                496.35
->           GMM (full, k=4)         0.3916               0.9058                449.23
-> Mean ARI qua seeds: 0.9824 (min=0.9387) | Số khách vùng giao thoa: 12/500 (2.4%)
+>              KMeans (k=4)         0.3800               0.9094                310.78
+> Agglomerative (ward, k=4)         0.3514               0.9816                282.59
+>           GMM (tied, k=4)         0.3378               0.8793                184.68
+>           GMM (full, k=4)         0.2080               1.2719                215.93
+> Mean ARI qua seeds: 1.0 (min=1.0) | Số khách vùng giao thoa: 73/500 (14.6%)
 > ```
 >
-> Davies-Bouldin lấy trung bình, với mỗi cụm, tỉ số giữa độ trải của hai cụm và khoảng cách hai tâm, ở cặp tệ nhất. Calinski-Harabasz là tỉ số giữa độ phân tán giữa các cụm và trong cụm. GMM với `covariance_type="tied"` (mọi thành phần chung một hiệp phương sai) cho Davies-Bouldin tốt nhất. GMM đầy đủ chạy lại với 5 seed cho nhãn gần như trùng (ARI trung bình 0,98), và chỉ 12 trên 500 khách có xác suất lớn nhất dưới 0,8.
+> Davies-Bouldin lấy trung bình, với mỗi cụm, tỉ số giữa độ trải của hai cụm và khoảng cách hai tâm, ở cặp tệ nhất. Calinski-Harabasz là tỉ số giữa độ phân tán giữa các cụm và trong cụm. GMM với `covariance_type="tied"` (mọi thành phần chung một hiệp phương sai) cho Davies-Bouldin tốt nhất. GMM đầy đủ chạy lại với 5 seed cho nhãn trùng hẳn (ARI 1,0 ở mọi seed), nhưng 73 trên 500 khách (14,6%) có xác suất lớn nhất dưới 0,8. Nhãn ổn định không có nghĩa là có cụm thật: dữ liệu này vốn không chia nhóm.
 
 > [!deep] Đào sâu: bốn kiểu hiệp phương sai
-> `spherical`: mỗi thành phần là hình tròn, một phương sai. `diag`: elip thẳng theo trục. `tied`: mọi thành phần chung một elip. `full`: mỗi thành phần một elip tùy ý, nhiều tham số nhất. File code quét cả bốn kiểu với $K$ từ 2 đến 7; BIC nhỏ nhất thuộc `full` với $K = 6$. `reg_covar` cộng một số nhỏ vào đường chéo để ma trận không suy biến khi một thành phần quá ít điểm.
+> `spherical`: mỗi thành phần là hình tròn, một phương sai. `diag`: elip thẳng theo trục. `tied`: mọi thành phần chung một elip. `full`: mỗi thành phần một elip tùy ý, nhiều tham số nhất. File code quét cả bốn kiểu với $K$ từ 2 đến 7; BIC nhỏ nhất thuộc `full` với $K = 7$, biên của lưới. `reg_covar` cộng một số nhỏ vào đường chéo để ma trận không suy biến khi một thành phần quá ít điểm.
 
 > [!sources]
 > - scikit-learn, [Gaussian mixture models](https://scikit-learn.org/stable/modules/mixture.html) và [Clustering performance evaluation](https://scikit-learn.org/stable/modules/clustering.html#clustering-performance-evaluation), bản 1.8.

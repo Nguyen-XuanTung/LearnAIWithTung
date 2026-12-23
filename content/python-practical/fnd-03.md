@@ -37,7 +37,7 @@ Trên bảng giá nhà, hai lệnh cho 2 dòng và 3 dòng. Sau khi lọc hay s�
 
 ## Gom nhóm: điền chỗ thiếu theo quận
 
-Cột `distance_km` thiếu 12 ô, hai trong số đó ở Quận 1. Điền bằng trung vị cả bảng, 6,135 km, thì hai căn này nằm xa hơn mọi căn Quận 1 có số liệu (xa nhất 4,06 km). Điền bằng trung vị **của quận đó** hợp lý hơn.
+Cột `distance_km` thiếu 12 ô, hai trong số đó ở Quận 1. Điền bằng trung vị cả bảng, 5,835 km, thì hai căn này nằm xa hơn mọi căn Quận 1 có số liệu (xa nhất 3,42 km). Điền bằng trung vị **của quận đó** hợp lý hơn.
 
 Tính tay trên bảy căn ví dụ:
 
@@ -57,18 +57,18 @@ df["distance_km"] = df["distance_km"].fillna(
 `transform` trả về một giá trị cho **mỗi dòng**, cùng độ dài với bảng, nên điền thẳng được. `agg` trả về một dòng cho **mỗi nhóm**, dùng để tóm tắt:
 
 ```figure
-/images/fig/py/py-zone.png | Mỗi chấm là một căn, vạch cam là trung vị giá mỗi m² của vùng, đúng bảng groupby của ví dụ. Trung vị không cho thấy độ trải: Khu Bac có vài căn rẻ hơn hẳn phần còn lại.
+/images/fig/py/py-zone.png | Mỗi chấm là một căn, vạch cam là trung vị giá mỗi m² của vùng, đúng bảng groupby của ví dụ. Trung vị không cho thấy độ trải: ở Trung tam, giá mỗi m² chạy từ khoảng 90 đến hơn 160 triệu.
 ```
 
 ## Sang NumPy: cẩn thận ddof
 
-Cột `area_m2` cho độ lệch chuẩn 28,3748 qua pandas và 28,3512 qua NumPy. Cả hai đúng, chỉ khác mẫu số:
+Cột `area_m2` cho độ lệch chuẩn 27,3602 qua pandas và 27,3374 qua NumPy. Cả hai đúng, chỉ khác mẫu số:
 
 $$
 s = \sqrt{\frac{\sum (x_i - \bar x)^2}{n - \mathrm{ddof}}}
 $$
 
-pandas mặc định `ddof=1` (chia $n - 1$), NumPy mặc định `ddof=0` (chia $n$). Kiểm tra: $28{,}3512 \cdot \sqrt{600/599} \approx 28{,}3749$, khớp tới chữ số làm tròn.
+pandas mặc định `ddof=1` (chia $n - 1$), NumPy mặc định `ddof=0` (chia $n$). Kiểm tra: $27{,}3374 \cdot \sqrt{600/599} \approx 27{,}3602$, khớp tới chữ số làm tròn.
 
 ## Khi nào dùng
 
@@ -135,7 +135,7 @@ to_numpy
 
 ```output
 X shape: (600, 6), dtype: float64 | y shape: (600,), dtype: float64
-area_m2 std: pandas(ddof=1) = 28.3748 vs numpy(ddof=0) = 28.3512
+area_m2 std: pandas(ddof=1) = 27.3602 vs numpy(ddof=0) = 27.3374
 ```
 
 Chạy file để xem bảng tóm tắt theo vùng và kích thước ba file.

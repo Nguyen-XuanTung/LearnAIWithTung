@@ -30,7 +30,7 @@
     {
       "id": "ts-02-q3",
       "type": "true_false",
-      "question": "Trên kiểm định Augmented Dickey-Fuller (`adfuller`), khi `p-value = 0.6307` (> 0,05) ở chuỗi gốc và giảm xuống `0.0000` sau khi lấy sai phân bậc 1 (`diff()`), điều đó chứng tỏ chuỗi gốc chưa dừng và trở nên dừng sau sai phân bậc 1.",
+      "question": "Trên kiểm định Augmented Dickey-Fuller (`adfuller`), khi `p-value = 0.7062` (> 0,05) ở chuỗi gốc và giảm xuống `0.0000` sau khi lấy sai phân bậc 1 (`diff()`), điều đó chứng tỏ chuỗi gốc chưa dừng và trở nên dừng sau sai phân bậc 1.",
       "correctAnswer": true,
       "explanation": "Đúng. Giả thuyết H0 của `adfuller` là chuỗi có nghiệm đơn vị (không dừng). `p-value > 0.05` chưa bác bỏ H0, còn `p-value < 0.05` sau `diff(1)` xác nhận chuỗi sai phân đã dừng."
     },
@@ -77,14 +77,14 @@
       "prompt": "Viết hàm `evaluate_ets_holdout(df_retail, horizon=60)` sắp xếp dữ liệu theo `date`, tách `horizon` ngày cuối cùng làm Test, huấn luyện `ExponentialSmoothing(train_s, trend='add', seasonal='add', seasonal_periods=7)` trên tập Train và trả về `{'ets_mae': ..., 'ets_rmse': ...}` làm tròn 4 chữ số.",
       "starterCode": "import pandas as pd\nfrom sklearn.metrics import mean_absolute_error, root_mean_squared_error\nfrom statsmodels.tsa.holtwinters import ExponentialSmoothing\n\ndef evaluate_ets_holdout(df_retail: pd.DataFrame, horizon: int = 60) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf_r = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(evaluate_ets_holdout(df_r, horizon=60))",
       "sampleInput": "datasets/retail_sales_daily.csv (730 dòng, 60 ngày cuối làm holdout)",
-      "sampleOutput": "{'ets_mae': 12.2604, 'ets_rmse': 17.6123}",
+      "sampleOutput": "{'ets_mae': 12.4437, 'ets_rmse': 17.8836}",
       "hints": [
         "Gọi `work['date'] = pd.to_datetime(work['date'])` và `work = work.sort_values('date').reset_index(drop=True)`.",
         "Dùng `work['sales'].iloc[:-horizon]` làm Train và `work['sales'].iloc[-horizon:]` làm Test.",
         "Dự báo bằng `ets.forecast(horizon).to_numpy()`."
       ],
       "solution": "def evaluate_ets_holdout(df_retail: pd.DataFrame, horizon: int = 60) -> dict[str, float]:\n    work = df_retail.copy()\n    work[\"date\"] = pd.to_datetime(work[\"date\"])\n    work = work.sort_values(\"date\").reset_index(drop=True)\n    train_s = work[\"sales\"].iloc[:-horizon]\n    test_s = work[\"sales\"].iloc[-horizon:]\n    ets = ExponentialSmoothing(train_s, trend=\"add\", seasonal=\"add\", seasonal_periods=7).fit()\n    pred = ets.forecast(horizon).to_numpy()\n    return {\n        \"ets_mae\": round(float(mean_absolute_error(test_s, pred)), 4),\n        \"ets_rmse\": round(float(root_mean_squared_error(test_s, pred)), 4),\n    }",
-      "explanation": "Holt-Winters ETS nắm bắt gọn nhẹ xu hướng cộng và chu kỳ 7 ngày (`RMSE = 17.6123`), đánh bại `Seasonal-Naive` dù chưa sử dụng thông tin khuyến mãi.",
+      "explanation": "Holt-Winters ETS nắm bắt gọn nhẹ xu hướng cộng và chu kỳ 7 ngày (`RMSE = 17.8836`), nhỉnh hơn `Seasonal-Naive` (`18.4608` trên cùng 60 ngày) dù chưa sử dụng thông tin khuyến mãi.",
       "rubric": [
         "Cắt đúng `horizon` ngày cuối theo thứ tự thời gian.",
         "Khai báo đúng `trend='add'`, `seasonal='add'`, `seasonal_periods=7`."
@@ -98,13 +98,13 @@
       "prompt": "Hãy viết hàm `evaluate_sarimax_exog(df_retail, horizon=60)` để khớp `SARIMAX` với `order=(0, 1, 1)`, `seasonal_order=(0, 1, 1, 7)` và 3 biến ngoại sinh `['promo', 'is_holiday', 'temperature_c']` trên phần Train (`[:-horizon]`), dự báo đúng `horizon` ngày cuối bằng `exog` tương ứng và trả về `sarimax_mae`, `sarimax_rmse` làm tròn 4 chữ số.",
       "starterCode": "import pandas as pd\nfrom sklearn.metrics import mean_absolute_error, root_mean_squared_error\nfrom statsmodels.tsa.statespace.sarimax import SARIMAX\n\ndef evaluate_sarimax_exog(df_retail: pd.DataFrame, horizon: int = 60) -> dict[str, float]:\n    # Áp dụng SARIMAX kèm biến ngoại sinh tại đây\n    pass\n\ndf_r = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(evaluate_sarimax_exog(df_r, horizon=60))",
       "sampleInput": "datasets/retail_sales_daily.csv (670 ngày Train, 60 ngày Test)",
-      "sampleOutput": "{'sarimax_mae': 9.0372, 'sarimax_rmse': 11.2108}",
+      "sampleOutput": "{'sarimax_mae': 11.3307, 'sarimax_rmse': 14.3903}",
       "hints": [
         "Truyền `exog=tr[exog_cols]` vào `SARIMAX(...)` và gọi `.fit(disp=False, maxiter=300)`.",
         "Khi gọi `.forecast(horizon, exog=te[exog_cols])`, phải truyền đúng 3 cột ngoại sinh của tập Test."
       ],
       "solution": "def evaluate_sarimax_exog(df_retail: pd.DataFrame, horizon: int = 60) -> dict[str, float]:\n    work = df_retail.copy()\n    work[\"date\"] = pd.to_datetime(work[\"date\"])\n    work = work.sort_values(\"date\").reset_index(drop=True)\n    exog_cols = [\"promo\", \"is_holiday\", \"temperature_c\"]\n    tr, te = work.iloc[:-horizon], work.iloc[-horizon:]\n    sar = SARIMAX(tr[\"sales\"], exog=tr[exog_cols], order=(0, 1, 1), seasonal_order=(0, 1, 1, 7)).fit(disp=False, maxiter=300)\n    pred = sar.forecast(horizon, exog=te[exog_cols]).to_numpy()\n    return {\n        \"sarimax_mae\": round(float(mean_absolute_error(te[\"sales\"], pred)), 4),\n        \"sarimax_rmse\": round(float(root_mean_squared_error(te[\"sales\"], pred)), 4),\n    }",
-      "explanation": "Nhờ đưa thêm `promo`, `is_holiday`, `temperature_c` vào `SARIMAX(0,1,1)(0,1,1,7)`, RMSE tụt sâu từ `17.6123` (ETS) xuống còn `11.2108`.",
+      "explanation": "Nhờ đưa thêm `promo`, `is_holiday`, `temperature_c` vào `SARIMAX(0,1,1)(0,1,1,7)`, RMSE giảm từ `17.8836` (ETS) xuống còn `14.3903`.",
       "rubric": [
         "Khai báo đúng `order=(0,1,1)` và `seasonal_order=(0,1,1,7)`.",
         "Truyền đồng bộ `exog` khi `fit` lẫn `forecast`."

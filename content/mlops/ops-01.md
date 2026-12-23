@@ -4,7 +4,7 @@ title: Model Serialization với joblib, Inference Pipeline và Model Testing
 format: lecture
 ---
 
-Một ứng dụng gửi yêu cầu định giá nhà dạng JSON, với `"district": null` vì người dùng bỏ trống ô quận. Mô hình vẫn trả một con số, không báo lỗi: 5,25 tỷ. Bạn tưởng ô trống đã được điền bằng quận phổ biến nhất trong dữ liệu học, Thu Duc, và căn nhà lẽ ra nhận giá của Thu Duc: 4,10 tỷ.
+Một ứng dụng gửi yêu cầu định giá nhà dạng JSON, với `"district": null` vì người dùng bỏ trống ô quận. Mô hình vẫn trả một con số, không báo lỗi: 5,21 tỷ. Bạn tưởng ô trống đã được điền bằng quận phổ biến nhất trong dữ liệu học, Thu Duc, và căn nhà lẽ ra nhận giá của Thu Duc: 3,86 tỷ.
 
 ```figure
 /images/fig/ops/ops-missing-district.png
@@ -33,8 +33,8 @@ Gói lưu bằng `joblib` gồm pipeline và metadata: tên và phiên bản mô
 
 Một bài kiểm tra mô hình không so với đáp án đúng; nó kiểm tra những điều phải luôn đúng. Ví dụ giữ nguyên mọi cột của căn 50 m², cách trung tâm 4 km, và đổi từng cột một:
 
-- 50 m²: 5,254 tỷ. Đổi thành 120 m²: 10,424 tỷ. Mỗi m² thêm khoảng (10,424 − 5,254)/70 ≈ 0,074 tỷ, tức 74 triệu đồng.
-- Đổi thành cách 12 km: 4,196 tỷ. Mỗi km xa hơn bớt khoảng (5,254 − 4,196)/8 ≈ 0,132 tỷ.
+- 50 m²: 5,201 tỷ. Đổi thành 120 m²: 10,675 tỷ. Mỗi m² thêm khoảng (10,675 − 5,201)/70 ≈ 0,078 tỷ, tức 78 triệu đồng.
+- Đổi thành cách 12 km: 4,418 tỷ. Mỗi km xa hơn bớt khoảng (5,201 − 4,418)/8 ≈ 0,098 tỷ.
 
 Bài kiểm tra chỉ đòi chiều: nhà to hơn thì đắt hơn, xa hơn thì rẻ hơn. Một lần huấn luyện lại làm đảo chiều sẽ bị chặn trước khi lên máy chủ.
 
@@ -50,10 +50,10 @@ Ba kiểm tra còn lại: dự đoán trước và sau khi lưu rồi nạp lạ
 > [!solution] Lời giải
 > Không có: `None` không được điền, one-hot coi nó là tình trạng lạ, mọi cột mã của `condition` bằng 0. Có: `None` thành NaN, `SimpleImputer` điền tình trạng phổ biến nhất trong dữ liệu học, là Tot.
 
-**2.** Mô hình là Ridge, tuyến tính theo diện tích. Với 5,254 tỷ ở 50 m² và 10,424 tỷ ở 120 m², căn 85 m² cùng các cột khác được đoán bao nhiêu?
+**2.** Mô hình là Ridge, tuyến tính theo diện tích. Với 5,201 tỷ ở 50 m² và 10,675 tỷ ở 120 m², căn 85 m² cùng các cột khác được đoán bao nhiêu?
 
 > [!solution] Lời giải
-> 85 m² nằm giữa 50 và 120, nên giá nằm giữa: 5,254 + (10,424 − 5,254)/2 = 7,839 tỷ.
+> 85 m² nằm giữa 50 và 120, nên giá nằm giữa: 5,201 + (10,675 − 5,201)/2 = 7,938 tỷ.
 
 **3.** Giả sử một lần gọi cho một căn mất 4 ms, một lần gọi cho lô 120 căn mất 8 ms. Đêm nay cần định giá 10.000 căn. Gọi từng căn hay theo lô?
 
@@ -83,11 +83,11 @@ model_testing_suite
 
 ```output
 Các cổng đều qua: parity_exact, edge_nan_unknown_ok, schema_rejection_ok, monotonicity_ok, none_imputed_ok
-Nhà 50 m2, cách 4 km: 5.254 tỷ
-Đổi thành 120 m2: 10.424 tỷ
-Đổi thành cách 12 km: 4.196 tỷ
-district=None, đi thẳng: 5.248 tỷ
-district=None, qua guard: 4.097 tỷ
+Nhà 50 m2, cách 4 km: 5.201 tỷ
+Đổi thành 120 m2: 10.675 tỷ
+Đổi thành cách 12 km: 4.418 tỷ
+district=None, đi thẳng: 5.206 tỷ
+district=None, qua guard: 3.861 tỷ
 ```
 
 ```snippet

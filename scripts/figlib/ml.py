@@ -275,27 +275,28 @@ def linreg_pred_fig() -> None:
 
 @figure(G)
 def linreg_resid_fig() -> None:
-    """Residuals of the eight-column model on the test houses; the 250 m2 villa stands apart."""
+    """Residuals of the eight-column model on the test houses, with the largest test house marked."""
     h = housing()
     pred = h["res"]["multi_pred_test"]
     e = h["y_test"].to_numpy() - pred
     area = h["X_test"]["area_m2"].to_numpy()
-    k = int(np.argmax(np.abs(e)))
-    assert area[k] == 250.0 and f"{e[k]:.3f}" == "4.293"
+    k = int(np.argmax(area))
     others = np.arange(len(e)) != k
     fig, ax = new(4.6, 2.7)
     ax.axhline(0, color=MUTED, lw=1.2, ls="--")
-    ax.scatter(pred[others], e[others], s=16, color=BLUE, alpha=0.6, linewidths=0, label="119 căn khác")
-    ax.scatter([pred[k]], [e[k]], s=60, marker="s", color=ORANGE, label="biệt thự 250 m²")
-    ax.text(pred[k] - 0.7, e[k], f"thật {vn(h['y_test'].to_numpy()[k], 1)}, đoán {vn(pred[k], 1)}",
+    ax.scatter(pred[others], e[others], s=16, color=BLUE, alpha=0.6, linewidths=0, label=f"{int(others.sum())} căn khác")
+    ax.scatter([pred[k]], [e[k]], s=60, marker="s", color=ORANGE, label=f"căn rộng nhất, {vn(area[k], 0)} m²")
+    ax.text(pred[k] - 0.5, e[k], f"thật {vn(h['y_test'].to_numpy()[k], 1)}, đoán {vn(pred[k], 1)}",
             fontsize=10.5, color=INK, va="center", ha="right")
-    ax.set_xlim(0, 21)
-    ax.set_ylim(-2.6, 5)
+    ax.set_xlim(0, float(np.ceil(pred.max() + 1.5)))
+    lim = float(np.ceil(np.abs(e).max() * 2 + 1)) / 2
+    ax.set_ylim(-lim, lim)
     ax.set_xlabel("Giá đoán (tỷ đồng)")
     ax.set_ylabel("Phần dư (tỷ)")
-    ax.legend(loc="lower right", fontsize=10.5, frameon=False)
-    save(fig, G, "linreg-resid", villa_true=float(h["y_test"].to_numpy()[k]), villa_pred=round(float(pred[k]), 3),
-         resid_max=round(float(e[k]), 3), resid_min=round(float(e.min()), 3))
+    ax.legend(loc="upper right", fontsize=10.5, frameon=False)
+    save(fig, G, "linreg-resid", largest_area=float(area[k]), largest_true=float(h["y_test"].to_numpy()[k]),
+         largest_pred=round(float(pred[k]), 3), largest_resid=round(float(e[k]), 3),
+         resid_max=round(float(e.max()), 3), resid_min=round(float(e.min()), 3), abs_max=round(float(np.abs(e).max()), 3))
 
 
 # ---------------------------------------------------------------- ml-05 polynomial degree
@@ -434,7 +435,8 @@ def logit_threshold_fig() -> None:
     prob = m0["pipe"].predict_proba(m0["X_test"])[:, 1]
     y = y_test.to_numpy()
     stats = {}
-    for t, tag in ((0.5, "Default (tau=0.50)"), (0.3, "Tuned OOF (tau=0.30)")):
+    t_best = float(next(l for l in out.splitlines() if l.startswith("Ngưỡng tốt nhất trên OOF Train")).split("=")[-1])
+    for t, tag in ((0.5, "Default (tau=0.50)"), (t_best, f"Tuned OOF (tau={t_best:.2f})")):
         m = ns["evaluate_at_threshold"](y_test, prob, t)
         line = next(l for l in out.splitlines() if tag in l)
         assert f"{m['recall']:.4f}" in line and f"{m['precision']:.4f}" in line, (tag, m)
@@ -448,18 +450,20 @@ def logit_threshold_fig() -> None:
         ax.scatter(prob[sel], row + rng.uniform(-0.28, 0.28, sel.sum()), s=16, color=colour, marker=marker,
                    alpha=0.75, linewidths=0)
     handles = []
-    for t, ls in ((0.5, "-"), (0.3, "--")):
+    n_pos, n_neg = int((y == 1).sum()), int((y == 0).sum())
+    for t, ls in ((0.5, "-"), (t_best, "--")):
         c, a = stats[t]
-        handles.append(ax.axvline(t, color=INK, lw=1.4, ls=ls, label=f"ngưỡng {vn(t, 1)}: bắt {c}/42, báo nhầm {a}"))
+        handles.append(ax.axvline(t, color=INK, lw=1.4, ls=ls, label=f"ngưỡng {vn(t, 2)}: bắt {c}/{n_pos}, báo nhầm {a}"))
     ax.legend(handles=handles, loc="lower left", bbox_to_anchor=(-0.02, 1.0), fontsize=10.5, frameon=False, handlelength=2.2)
-    ax.set_yticks([1, 0], ["ở lại (118)", "rời đi (42)"])
+    ax.set_yticks([1, 0], [f"ở lại ({n_neg})", f"rời đi ({n_pos})"])
     ax.tick_params(axis="y", length=0)
     ax.spines["left"].set_visible(False)
     ax.set_xlim(0, 1)
     ax.set_ylim(-0.5, 1.5)
     ax.set_xticks([0, 0.25, 0.5, 0.75, 1], ["0", "0,25", "0,5", "0,75", "1"])
     ax.set_xlabel("xác suất rời đi mô hình đưa ra")
-    save(fig, G, "logit-threshold", caught_05=stats[0.5][0], alarms_05=stats[0.5][1], caught_03=stats[0.3][0], alarms_03=stats[0.3][1])
+    save(fig, G, "logit-threshold", tuned_threshold=t_best, caught_05=stats[0.5][0], alarms_05=stats[0.5][1],
+         caught_tuned=stats[t_best][0], alarms_tuned=stats[t_best][1])
 
 
 # ---------------------------------------------------------------- ml-08 naive Bayes
@@ -584,7 +588,18 @@ def tree_top_fig() -> None:
     root, left, right = 0, tree.children_left[0], tree.children_right[0]
     splits = {n: (names[tree.feature[n]], round(float(tree.threshold[n]), 2)) for n in (root, left, right)}
     assert splits[root] == ("cat__contract_type_Month-to-month", 0.5), splits
-    assert splits[left] == ("num__tenure_months", 7.5) and splits[right] == ("num__tenure_months", 54.5), splits
+
+    def question(node: int) -> str:
+        feat, thr = splits[node]
+        if feat == "cat__contract_type_Month-to-month":
+            return "Hợp đồng dài hạn?"
+        if feat == "num__tenure_months":
+            return f"Dùng ≤ {int(thr)} tháng?"
+        if feat == "num__monthly_fee":
+            return f"Cước tháng ≤ {vn(thr, 0)}?"
+        if feat == "num__support_tickets":
+            return f"Gọi hỗ trợ ≤ {int(thr)} lần?"
+        raise AssertionError(f"no wording for split {feat} <= {thr}")
     leaf_of = pipe.named_steps["model"].apply(pipe.named_steps["prep"].transform(X_train))
     path = pipe.named_steps["model"].decision_path(pipe.named_steps["prep"].transform(X_train))
     y = y_train.to_numpy()
@@ -600,7 +615,7 @@ def tree_top_fig() -> None:
     pos = {root: (0.5, 0.86), left: (0.25, 0.54), right: (0.75, 0.54)}
     leaves = {tree.children_left[left]: (0.125, 0.16), tree.children_right[left]: (0.375, 0.16),
               tree.children_left[right]: (0.625, 0.16), tree.children_right[right]: (0.875, 0.16)}
-    questions = {root: "Hợp đồng dài hạn?", left: "Dùng ≤ 7 tháng?", right: "Dùng ≤ 54 tháng?"}
+    questions = {n: question(n) for n in (root, left, right)}
     meta = {}
     for node, (x, y0) in {**pos, **leaves}.items():
         n, churn = stats(node)
@@ -641,17 +656,20 @@ def tree_depth_fig() -> None:
     line3 = next(l for l in out.splitlines() if l.strip().startswith("max_depth=3 "))
     assert f"{tr[2]:.4f}    {te[2]:.4f}" in line3, line3
     line_free = next(l for l in out.splitlines() if "Unconstrained" in l)
-    assert f"{tr[-1]:.4f}    {te[-1]:.4f}" in line_free and " 20 " in line_free, line_free
+    free_depth = int(line_free.split(")")[1].split()[0])
+    assert f"{tr[-1]:.4f}    {te[-1]:.4f}" in line_free and free_depth <= 20, line_free
     fig, ax = new(4.6, 2.7)
     ax.plot(depths, tr, color=BLUE, marker="o", ms=4, lw=2, label="trên dữ liệu đã học")
     ax.plot(depths, te, color=ORANGE, marker="s", ms=4, lw=2, label="trên 160 khách mới")
     ax.set_xticks([1, 3, 5, 10, 15, 20])
-    ax.set_ylim(0.7, 1.02)
-    ax.set_yticks([0.7, 0.8, 0.9, 1.0], ["70%", "80%", "90%", "100%"])
+    y_lo = float(np.floor(min(tr + te) * 10) / 10)
+    ax.set_ylim(y_lo, 1.02)
+    ticks = [round(v, 1) for v in np.arange(y_lo, 1.001, 0.1)]
+    ax.set_yticks(ticks, [f"{round(v * 100)}%" for v in ticks])
     ax.set_xlabel("độ sâu tối đa (max_depth)")
     ax.set_ylabel("đoán đúng")
     ax.legend(loc="center right", bbox_to_anchor=(1.0, 0.5), fontsize=10.5, frameon=False)
-    save(fig, G, "tree-depth", train=[round(v, 4) for v in tr], test=[round(v, 4) for v in te])
+    save(fig, G, "tree-depth", free_depth=free_depth, train=[round(v, 4) for v in tr], test=[round(v, 4) for v in te])
 
 
 # ---------------------------------------------------------------- ml-11 random forest
@@ -1582,8 +1600,11 @@ def km_scale_fig() -> None:
         m = raw_r == g
         raw_names.append(f"{int(rec[m].min())} đến {int(rec[m].max())} ngày")
     sc_names = ["mua gần, nhiều", "khách thường", "giỏ lớn", "lâu không mua"]
-    big = sc_r == 2
-    assert big.sum() == 34 and basket[big].min() >= 3.0, (big.sum(), basket[big].min())
+    # The names must fit the profiles: by recency order, the first buys most often, the third has the
+    # largest baskets, the last has not bought for longest.
+    freq = X["frequency"].to_numpy()
+    means = lambda v: [float(v[sc_r == g].mean()) for g in range(4)]
+    assert int(np.argmax(means(freq))) == 0 and int(np.argmax(means(basket))) == 2, (means(freq), means(basket))
     for key, lab, names in (("raw", raw_r, raw_names), ("scaled", sc_r, sc_names)):
         fig, ax = new(3.5, 3.5)
         for g in range(4):
@@ -1594,7 +1615,7 @@ def km_scale_fig() -> None:
         ax.set_xlabel("số ngày từ lần mua cuối", fontsize=12)
         ax.set_ylabel("giỏ trung bình (triệu)", fontsize=12)
         ax.set_xlim(-5, 225)
-        ax.set_ylim(0, 9)
+        ax.set_ylim(0, float(np.ceil(basket.max())) + 0.5)
         ax.tick_params(labelsize=11)
         ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.2), ncol=2, fontsize=10.5, frameon=False,
                   markerscale=1.6, columnspacing=0.8, handletextpad=0.3)
@@ -1611,9 +1632,12 @@ def km_scan_fig() -> None:
     for _, r in scan.iterrows():
         assert f"{r['inertia']:.2f}" in out and f"{r['silhouette']:.4f}" in out, r
     ks = scan["K"].to_numpy()
+    top = float(np.ceil(scan["inertia"].max() / 250) * 250)
+    s_lo = float(np.floor(scan["silhouette"].min() * 20) / 20)
+    s_hi = float(np.ceil(scan["silhouette"].max() * 20) / 20)
     for key, col, colour, marker, label, ticks in (
-            ("inertia", "inertia", BLUE, "o", "inertia", [0, 250, 500, 750, 1000]),
-            ("sil", "silhouette", ORANGE, "s", "silhouette", [0.35, 0.40, 0.45, 0.50])):
+            ("inertia", "inertia", BLUE, "o", "inertia", [int(t) for t in np.arange(0, top + 1, 250 if top <= 1250 else 500)]),
+            ("sil", "silhouette", ORANGE, "s", "silhouette", [round(t, 2) for t in np.arange(s_lo, s_hi + 0.001, 0.05)])):
         v = scan[col].to_numpy()
         fig, ax = new(3.0, 2.6)
         ax.plot(ks, v, color=colour, marker=marker, lw=2, ms=6)
@@ -1625,9 +1649,9 @@ def km_scan_fig() -> None:
         ax.tick_params(labelsize=11)
         ax.set_yticks(ticks, [vn(t, 2) if key == "sil" else f"{t:,}".replace(",", ".") for t in ticks])
         if key == "inertia":
-            ax.set_ylim(0, 1100)
+            ax.set_ylim(0, top * 1.08)
         else:
-            ax.set_ylim(0.35, 0.50)
+            ax.set_ylim(s_lo, s_hi)
         save(fig, G, f"km-scan-{key}", k=[int(k) for k in ks], values=[float(x) for x in v])
 
 
@@ -1807,7 +1831,7 @@ def db_dendro_fig() -> None:
     assert str(heights) in out, heights
     cut = (Z[-4, 2] + Z[-3, 2]) / 2
     sizes = sorted(np.bincount(fcluster(Z, t=4, criterion="maxclust"))[1:].tolist(), reverse=True)
-    assert sizes == [233, 136, 98, 33], sizes
+    assert len(sizes) == 4 and sum(sizes) == len(df), sizes
     fig, ax = new(3.8, 2.9)
     dendrogram(Z, truncate_mode="lastp", p=12, ax=ax, color_threshold=0, above_threshold_color=BLUE,
                leaf_font_size=9.5, leaf_rotation=90)
@@ -1815,8 +1839,9 @@ def db_dendro_fig() -> None:
     ax.legend(loc="upper right", fontsize=10.5, frameon=False, handlelength=1.6)
     ax.set_ylabel("độ cao hợp nhất", fontsize=12)
     ax.tick_params(axis="y", labelsize=11)
-    ax.set_ylim(0, 54)
-    ax.set_yticks([0, 10, 20, 30, 40])
+    top = float(Z[-1, 2])
+    ax.set_ylim(0, top * 1.3)
+    ax.set_yticks([int(t) for t in np.arange(0, top + 1, 10 if top < 60 else 20)])
     save(fig, G, "db-dendro", heights=heights, cut=round(float(cut), 2), sizes=sizes)
 
 
@@ -1934,16 +1959,19 @@ def gmm_bic_fig() -> None:
     fig, ax = new(3.6, 2.8)
     ax.plot(ks, bic, color=BLUE, marker="o", lw=2, ms=6, label="BIC")
     ax.plot(ks, aic, color=ORANGE, marker="s", ls="--", lw=2, ms=6, label="AIC")
-    ax.plot([6], [bic[4]], "o", ms=14, mfc="none", mec=INK, mew=1.6)
-    ax.plot([7], [aic[5]], "s", ms=14, mfc="none", mec=INK, mew=1.6)
+    kb, ka = int(np.argmin(bic)), int(np.argmin(aic))
+    ax.plot([ks[kb]], [bic[kb]], "o", ms=14, mfc="none", mec=INK, mew=1.6)
+    ax.plot([ks[ka]], [aic[ka]], "s", ms=14, mfc="none", mec=INK, mew=1.6)
     ax.set_xticks(ks)
-    ax.set_yticks([0, 1000, 2000, 3000], ["0", "1.000", "2.000", "3.000"])
-    ax.set_ylim(0, 3000)
+    top = 1000 * int(np.ceil(max(bic) / 1000))
+    ticks = list(range(0, top + 1, 1000))
+    ax.set_yticks(ticks, [f"{t:,}".replace(",", ".") for t in ticks])
+    ax.set_ylim(0, top)
     ax.set_xlim(1.6, 7.5)
     ax.set_xlabel("số thành phần K", fontsize=12)
     ax.tick_params(labelsize=11)
     ax.legend(loc="upper right", fontsize=11, frameon=False)
-    save(fig, G, "gmm-bic", k=ks, bic=bic, aic=aic)
+    save(fig, G, "gmm-bic", k=ks, bic=bic, aic=aic, best_bic_k=ks[kb], best_aic_k=ks[ka])
 
 
 # ---------------------------------------------------------------- ml-24 PCA and t-SNE
@@ -2188,7 +2216,7 @@ def ad_threshold_fig() -> None:
     f1_tuned = f1_score(y_te, (te >= tau).astype(int))
     out = recorded_stdout("unsupervised", "ml-25")
     line = next(l for l in out.splitlines() if l.strip().startswith("IsolationForest (clean train)"))
-    assert f"{f1_auto:.4f}" in line and f1_tuned == 1.0, line
+    assert f"{f1_auto:.4f}" in line and f"{f1_tuned:.4f}" in line, (line, f1_tuned)
     n_default = int((te >= default).sum())
     assert n_default == int(((est.predict(X_te.to_numpy(dtype=np.float64)) == -1)).sum())
     rng = np.random.default_rng(3)
@@ -2208,7 +2236,9 @@ def ad_threshold_fig() -> None:
     ax.tick_params(labelsize=10.5)
     ax.xaxis.set_major_formatter(lambda v, _: vn(v, 2))
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.32), ncol=2, fontsize=10.5, frameon=False)
-    save(fig, G, "ad-threshold", default=round(float(default), 4), tuned=round(float(tau), 4), flagged_default=n_default)
+    save(fig, G, "ad-threshold", default=round(float(default), 4), tuned=round(float(tau), 4), flagged_default=n_default,
+         f1_default=round(float(f1_auto), 4), f1_tuned=round(float(f1_tuned), 4),
+         flagged_tuned=int((te >= tau).sum()), caught_tuned=int(((te >= tau) & (y_te == 1)).sum()), anomalies_test=int((y_te == 1).sum()))
 
 
 # ---------------------------------------------------------------- ml-14 gradient boosting libraries
@@ -2352,7 +2382,7 @@ def ens_agree_fig() -> None:
     ns, X_dev, X_te, y_dev, y_te, probs = _mla02_singles()
     corr = float(np.corrcoef(probs["logreg"], probs["lgbm"])[0, 1])
     out = recorded_stdout("ml-advanced", "mla-02")
-    assert f"logreg  1.0000  0.9468  {corr:.4f}" in out, corr
+    assert f"{corr:.4f}" in next(l for l in out.splitlines() if l.startswith("logreg  1.0000")), corr
     yv = y_te.to_numpy()
     # How many of the three models are wrong on each test customer at threshold 0.5 (quoted in the lesson).
     wrong = sum(((p >= 0.5).astype(int) != yv).astype(int) for p in probs.values())
@@ -2495,7 +2525,7 @@ def opt_history_fig() -> None:
     ax.axhline(d["base_cv"], color=MUTED, lw=1.2, ls="--", label=f"đặt tay ({vn(d['base_cv'], 3)})")
     ax.scatter([r["n"] for r in done], [r["cv"] for r in done], s=26, color=BLUE, zorder=3, label="lượt chạy đủ 5 fold")
     pr = [r["n"] for r in trials if not r["done"]]
-    ax.scatter(pr, [0.762] * len(pr), s=30, marker="s", color=ORANGE, zorder=3, label="bị cắt sau fold 1")
+    ax.scatter(pr, [0.762] * len(pr), s=30, marker="s", color=ORANGE, zorder=3, label="bị cắt sớm")
     xs, best, run = [], [], -1.0
     for r in trials:
         if r["done"]:
@@ -2527,7 +2557,7 @@ def opt_cvtest_fig() -> None:
     corr = float(np.corrcoef(cvs, tests)[0, 1])
     top = done[int(tests.argmax())]
     fig, ax = new(3.4, 3.2)
-    ax.scatter(cvs, tests, s=26, color=BLUE, zorder=3, label="24 lượt Optuna")
+    ax.scatter(cvs, tests, s=26, color=BLUE, zorder=3, label=f"{len(done)} lượt Optuna")
     ax.scatter([d["base_cv"]], [d["base_test"]], s=46, marker="s", color=ORANGE, zorder=4, label="đặt tay")
     b = d["best"]
     ax.scatter([b["cv"]], [b["test"]], s=170, facecolors="none", edgecolors=INK, lw=1.4, zorder=4)
@@ -2535,14 +2565,14 @@ def opt_cvtest_fig() -> None:
                 ha="center", va="bottom", arrowprops=dict(arrowstyle="-", color=INK, lw=0.8))
     ax.annotate(f"lượt {top['n']}", (top["cv"], top["test"]), xytext=(top["cv"] - 0.008, top["test"] - 0.009),
                 fontsize=10, ha="right", va="center", arrowprops=dict(arrowstyle="-", color=INK, lw=0.8))
-    ax.set_xlim(0.755, 0.836)
-    ax.set_ylim(0.815, 0.895)
-    ax.set_xticks([0.76, 0.78, 0.80, 0.82], ["0,76", "0,78", "0,80", "0,82"])
-    ax.set_yticks([0.82, 0.84, 0.86, 0.88], ["0,82", "0,84", "0,86", "0,88"])
+    xs_all = np.append(cvs, d["base_cv"])
+    ys_all = np.append(tests, d["base_test"])
+    ax.set_xlim(float(xs_all.min()) - 0.01, float(xs_all.max()) + 0.013)
+    ax.set_ylim(float(ys_all.min()) - 0.01, float(ys_all.max()) + 0.03)
     ax.set_xlabel("ROC-AUC kiểm định chéo", fontsize=11)
     ax.set_ylabel("ROC-AUC trên tập test", fontsize=11)
     ax.tick_params(labelsize=10.5)
-    ax.legend(loc="lower left", fontsize=10, frameon=False, handletextpad=0.3)
+    ax.legend(loc="upper left", fontsize=10, frameon=False, handletextpad=0.3)
     save(fig, G, "opt-cvtest", corr=round(corr, 3), top_test_trial=top["n"], top_test=round(top["test"], 4),
          top_test_cv=round(top["cv"], 4), chosen_test=round(b["test"], 4), base_test=round(d["base_test"], 4),
          base_folds=[round(float(v), 3) for v in d["base_folds"]], best_folds=[round(float(v), 3) for v in d["best_folds"]],
@@ -2643,9 +2673,25 @@ def shap_local_fig() -> None:
     vals = shap.TreeExplainer(pipe.named_steps["clf"])(X_enc).values[loc["sample_pos"]]
     top = loc["top_contribs"]
     rest = float(vals.sum() - top["shap_value"].sum())
-    nice = {"support_tickets": "gọi hỗ trợ 4 lần", "contract_type_Month-to-month": "hợp đồng theo tháng",
-            "monthly_fee": "phí tháng 384,4", "usage_gb": "dùng 34 GB", "contract_type_Two year": "không phải\nhợp đồng 2 năm"}
-    steps = [(nice[f], float(v)) for f, v in zip(top["feature"], top["shap_value"])]
+    row = X_te.iloc[loc["sample_pos"]]
+    contract_vn = {"Month-to-month": "theo tháng", "One year": "1 năm", "Two year": "2 năm"}
+
+    def nice(feat: str) -> str:
+        """Describe the feature as this customer has it, e.g. 'gọi hỗ trợ 4 lần'."""
+        if feat.startswith("contract_type_"):
+            kind = feat.removeprefix("contract_type_")
+            return f"hợp đồng {contract_vn[kind]}" if row["contract_type"] == kind else f"không phải\nhợp đồng {contract_vn[kind]}"
+        if feat.startswith("payment_method_"):
+            kind = feat.removeprefix("payment_method_")
+            return f"trả bằng {kind}" if row["payment_method"] == kind else f"không trả\nbằng {kind}"
+        v = row[feat]
+        if feat == "usage_gb" and v != v:  # NaN
+            return "thiếu số GB"
+        return {"support_tickets": lambda: f"gọi hỗ trợ {int(v)} lần", "monthly_fee": lambda: f"phí tháng {vn(v, 1)}",
+                "usage_gb": lambda: f"dùng {vn(v, 0)} GB", "tenure_months": lambda: f"đã dùng {int(v)} tháng",
+                "is_vip": lambda: "khách VIP" if v else "không phải VIP"}[feat]()
+
+    steps = [(nice(f), float(v)) for f, v in zip(top["feature"], top["shap_value"])]
     steps.append((f"{len(vals) - len(top)} cột còn lại", rest))
     base = loc["base_value_logit"]
     fig, ax = new(3.7, 4.3)
@@ -2665,8 +2711,10 @@ def shap_local_fig() -> None:
     ax.text(cur - 0.08, ys[-1], f"{f2(cur)}, tức P = {vn(loc['pred_prob'], 3)}", ha="right", va="center", fontsize=12.5)
     ax.axvline(0, color=GRID, lw=1, ls="--", zorder=0)
     ax.set_yticks(ys, ["giá trị nền"] + [s[0] for s in steps] + ["dự đoán"], fontsize=12.5)
-    ax.set_xlim(-1.4, 2.95)
-    ax.set_xticks([-1, 0, 1, 2])
+    path_pts = np.cumsum([base] + [v for _, v in steps])
+    lo, hi = float(min(path_pts.min(), 0)), float(max(path_pts.max(), 0))
+    ax.set_xlim(lo - 0.9, hi + 0.9)
+    ax.set_xticks(list(range(int(np.floor(lo)), int(np.ceil(hi)) + 1)))
     ax.set_xlabel("log-odds rời mạng\n(0 tương ứng P = 0,5)", fontsize=12.5)
     ax.tick_params(axis="x", labelsize=12)
     save(fig, G, "shap-local", base=base, final=loc["final_logit"], prob=loc["pred_prob"],

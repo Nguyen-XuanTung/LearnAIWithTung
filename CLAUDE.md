@@ -33,7 +33,7 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
   `docs/audit/v3_status.json`; `scripts/v3_review.py` writes `docs/audit/V3_CURRICULUM_REVIEW.md`
   with before and after measured against the released commit (`v3_baseline.json`, a3cfabf).
   All 231 lessons are assessed (179 reworked, 52 XLA kept); `docs/audit/V3_HANDOVER.md` is the handover for acceptance.
-- Home page: every course in four groups from `homeGroups` in `curriculum.json` (each course once,
+- Home page: every course in five groups from `homeGroups` in `curriculum.json` (each course once,
   checked by validate_content), with a filter over names, `aliases` and lesson titles, and pins
   in localStorage (`src/lib/pinnedCourses.ts`).
 - Owner rules: commit at milestones with no Co-authored-by trailer. Never merge to `main` or touch
@@ -63,6 +63,10 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
   `scripts/verify_examples.py --lesson <id>`, which writes `src/generated/examples/<id>.json`.
   A snippet runs to the next marker (there is no end marker), so a `main_run` marker before
   `def main()` keeps the last snippet to its own functions.
+- `datasets/*.csv` are synthetic, written by `scripts/gen_datasets.py` (one seed per file; `datasets/README.md`
+  gives method and history). Never edit them by hand; `tests/python/test_datasets.py` checks byte-identical
+  regeneration. After changing a generator, rerun every example that reads the file and update its lessons.
+  Keep each column's convention: `return_pct` in the stock file is a log return in percent (ts-04 relies on it).
 - `scripts/validate_content.py` builds `src/generated/lessons/*.json`, the search index and the
   manifest. It also checks the lesson blocks below and fails on links to lessons not yet written.
   Run it after every content edit.
@@ -103,8 +107,11 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
 - `validate_content.py` writes `imageSizes` for lessons with images; the reader sets width and
   height so the page does not jump. Output lines quoting round-off digits (1e-7 and below) fail,
   p-values such as 1.62e-24 included: give those in prose as an order of magnitude.
-- Minutes: course and home pages show `estimatedMinutes` (study time); the reader shows the computed
-  `readingMinutes` (prose only, 200 syllables a minute, minimum 3). The two differ on purpose.
+- Minutes: home, course and lesson pages all show `estimatedMinutes`. For non-XLA lectures it is computed from
+  the required part only by `scripts/set_minutes.py` (`study_minutes` in validate_content: prose, captions and
+  text diagrams at 200 syllables a minute, plus 0,25 per image, matrix or display formula and 1 per sim; code,
+  output and folded callouts excluded) and validate_content fails when it is stale: rerun set_minutes after
+  editing a lecture. XLA keeps its own minutes from `apply_xla.py`. `readingMinutes` is still generated.
 
 ## Lesson markdown extensions
 
@@ -170,8 +177,8 @@ A fenced block whose only line is the spec. The id goes on the line after the fe
 
 - `src/components/layout/AppShell.tsx`: header only (Môn học, Ôn tập, search, theme, "Thêm" menu
   with font size and secondary pages). No sidebar.
-- `src/features/curriculum/HomePage.tsx`: first-lesson card or continue card, the five-step path,
-  "Có 5 phút?", "Đi thẳng tới", playground card, class subjects, then the code track.
+- `src/features/curriculum/HomePage.tsx`: first-lesson card or continue card, the course filter, a one-line
+  row of group jumps on phones and tablets, pinned courses, then every course by group.
   `CoursePage.tsx` (`/course/:courseId`): lessons grouped by `part`, or the textbook outline for XLA
   with the core or full path switch and a "đọc sau" list per chapter.
 - `src/features/playground/PlaygroundPage.tsx` (`/playground?sim=key`): every LLM and agent sim, each
@@ -181,7 +188,8 @@ A fenced block whose only line is the spec. The id goes on the line after the fe
   checks that no request other than GET leaves the page. `labTools.ts` holds each tool's text (what,
   what to try, how to read the result) and its lessons; the lesson header links to its tools.
 - `src/features/lesson-reader/LessonReaderPage.tsx`: one reading flow, table of contents rail on
-  xl screens and a bottom sheet on phones, resume note from `lastViewedSection`, progress footer.
+  xl screens and a bottom sheet on smaller ones, opened from a "Mục lục" button portalled into the header
+  (`#header-page-slot`; nothing floats over the text), resume note from `lastViewedSection`, progress footer.
   Previous and next follow the chosen study path.
 - `src/storage/db.ts`: Dexie schema v4. `tests/unit/legacy-xla-migration.test.ts` and
   `tests/e2e/migration.spec.ts` (seeds a v3 database in the browser) cover the migration.

@@ -32,7 +32,7 @@
       "type": "true_false",
       "question": "Trên chuỗi thời gian có xu hướng hoặc tự tương quan như `retail_sales_daily.csv`, dùng `KFold(shuffle=True)` cho phép mô hình học từ các ngày tương lai để nội suy quá khứ, làm `RMSE` thấp hơn giả tạo so với `TimeSeriesSplit`.",
       "correctAnswer": true,
-      "explanation": "Đúng. Trong thực nghiệm của `ml-18.py`, `KFold(shuffle=True)` cho `RMSE = 17.4577` còn `TimeSeriesSplit` đo đúng khả năng dự báo tương lai cho `RMSE = 21.2534`."
+      "explanation": "Đúng. Trong thực nghiệm của `ml-18.py`, `KFold(shuffle=True)` cho `RMSE = 17.7703` còn `TimeSeriesSplit` đo đúng khả năng dự báo tương lai cho `RMSE = 21.5642`."
     },
     {
       "id": "ml-18-q4",
@@ -78,14 +78,14 @@
       "prompt": "Hoàn thiện hàm `compute_churn_oof_metrics(df_churn, n_splits=5)` để:\n1. Khóa riêng 20% Test (`stratify=y, random_state=42`).\n2. Trên 80% Dev còn lại (`X_dev, y_dev`), chạy `StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)` với `Pipeline` (`ColumnTransformer` + `LogisticRegression(max_iter=1000, random_state=42)`).\n3. Điền đầy vector `oof_probs` theo `val_idx` và trả về `fold_aucs`, `oof_roc_auc`, `oof_pr_auc` (làm tròn 4 chữ số).",
       "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import average_precision_score, roc_auc_score\nfrom sklearn.model_selection import StratifiedKFold, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef compute_churn_oof_metrics(df_churn: pd.DataFrame, n_splits: int = 5) -> dict[str, object]:\n    # Chỉnh sửa code tại đây để trả về fold_aucs, oof_roc_auc, oof_pr_auc\n    pass\n\ndf_c = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(compute_churn_oof_metrics(df_c, n_splits=5))",
       "sampleInput": "datasets/telecom_churn.csv (800 dòng, khóa 20% Test -> 640 dòng Dev)",
-      "sampleOutput": "{'fold_aucs': [0.8429, 0.7894, 0.8154, 0.8714, 0.8773], 'oof_roc_auc': 0.8394, 'oof_pr_auc': 0.6224}",
+      "sampleOutput": "{'fold_aucs': [0.807, 0.8245, 0.8126, 0.8335, 0.8432], 'oof_roc_auc': 0.8238, 'oof_pr_auc': 0.629}",
       "hints": [
         "Khởi tạo `oof_probs = np.empty(len(X_dev), dtype=np.float64)` trước vòng lặp `StratifiedKFold`.",
         "Dùng `X_dev.iloc[tr_idx]` và `y_dev.iloc[tr_idx]` khi fit `Pipeline` ở từng fold.",
         "Gán `oof_probs[va_idx] = pipe.predict_proba(X_dev.iloc[va_idx])[:, 1]` để bảo toàn thứ tự mẫu."
       ],
       "solution": "def compute_churn_oof_metrics(df_churn: pd.DataFrame, n_splits: int = 5) -> dict[str, object]:\n    X = df_churn.drop(columns=[\"churn\"])\n    y = df_churn[\"churn\"]\n    X_dev, _, y_dev, _ = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=SEED)\n    oof_probs = np.empty(len(X_dev), dtype=np.float64)\n    fold_aucs: list[float] = []\n    for tr_idx, va_idx in skf.split(X_dev, y_dev):\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=SEED))])\n        pipe.fit(X_dev.iloc[tr_idx], y_dev.iloc[tr_idx])\n        probs = pipe.predict_proba(X_dev.iloc[va_idx])[:, 1]\n        oof_probs[va_idx] = probs\n        fold_aucs.append(round(float(roc_auc_score(y_dev.iloc[va_idx], probs)), 4))\n    return {\n        \"fold_aucs\": fold_aucs,\n        \"oof_roc_auc\": round(float(roc_auc_score(y_dev, oof_probs)), 4),\n        \"oof_pr_auc\": round(float(average_precision_score(y_dev, oof_probs)), 4),\n    }",
-      "explanation": "Vector `oof_probs` tích hợp dự đoán sạch trên toàn bộ 640 mẫu Dev mà không làm rò rỉ nhãn, giúp đo trung thực `OOF ROC-AUC = 0.8394` và `OOF PR-AUC = 0.6224`.",
+      "explanation": "Vector `oof_probs` tích hợp dự đoán sạch trên toàn bộ 640 mẫu Dev mà không làm rò rỉ nhãn, giúp đo trung thực `OOF ROC-AUC = 0.8238` và `OOF PR-AUC = 0.6290`.",
       "rubric": [
         "Tách khóa Test trước khi chạy StratifiedKFold.",
         "Đặt tiền xử lý vào trong từng fold và điền đúng chỉ số `oof_probs[va_idx]`."
@@ -120,14 +120,14 @@
       "prompt": "Sắp xếp `retail_sales_daily.csv` theo cột `date`, tạo cột chỉ số thời gian `t_idx = 0..n-1` và dùng `KNeighborsRegressor(n_neighbors=3)` trên 4 đặc trưng `['t_idx', 'promo', 'is_holiday', 'temperature_c']` để dự báo `sales`. Hãy viết hàm `compare_time_cv_leakage(df_retail)` đo `RMSE` trung bình qua `KFold(n_splits=5, shuffle=True, random_state=42)` so với `TimeSeriesSplit(n_splits=5)` và trả về dictionary gồm `kfold_leaky_rmse` và `timeseriessplit_clean_rmse`.",
       "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.model_selection import KFold, TimeSeriesSplit, cross_val_score\nfrom sklearn.neighbors import KNeighborsRegressor\n\nSEED = 42\n\ndef compare_time_cv_leakage(df_retail: pd.DataFrame) -> dict[str, float]:\n    # So sánh RMSE của KFold(shuffle=True) với TimeSeriesSplit\n    pass\n\ndf_r = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(compare_time_cv_leakage(df_r))",
       "sampleInput": "datasets/retail_sales_daily.csv (730 dòng)",
-      "sampleOutput": "{'kfold_leaky_rmse': 17.4577, 'timeseriessplit_clean_rmse': 21.2534}",
+      "sampleOutput": "{'kfold_leaky_rmse': 17.7703, 'timeseriessplit_clean_rmse': 21.5642}",
       "hints": [
         "Gọi `df_sorted = df_retail.sort_values('date').reset_index(drop=True)` trước khi gán `t_idx = np.arange(len(df_sorted), dtype=float)`.",
         "Dùng `scoring='neg_root_mean_squared_error'` trong `cross_val_score` rồi lấy `-scores.mean()`.",
         "So sánh `KFold(n_splits=5, shuffle=True, random_state=SEED)` và `TimeSeriesSplit(n_splits=5)`."
       ],
       "solution": "def compare_time_cv_leakage(df_retail: pd.DataFrame) -> dict[str, float]:\n    df_sorted = df_retail.sort_values(\"date\").reset_index(drop=True).copy()\n    df_sorted[\"t_idx\"] = np.arange(len(df_sorted), dtype=float)\n    X = df_sorted[[\"t_idx\", \"promo\", \"is_holiday\", \"temperature_c\"]].to_numpy()\n    y = df_sorted[\"sales\"].to_numpy()\n    knn = KNeighborsRegressor(n_neighbors=3)\n    kf_rmse = -cross_val_score(knn, X, y, cv=KFold(n_splits=5, shuffle=True, random_state=SEED), scoring=\"neg_root_mean_squared_error\").mean()\n    ts_rmse = -cross_val_score(knn, X, y, cv=TimeSeriesSplit(n_splits=5), scoring=\"neg_root_mean_squared_error\").mean()\n    return {\n        \"kfold_leaky_rmse\": round(float(kf_rmse), 4),\n        \"timeseriessplit_clean_rmse\": round(float(ts_rmse), 4),\n    }",
-      "explanation": "`KFold(shuffle=True)` cho phép KNN mượn hàng xóm ngay phía sau trong tương lai nên giảm giả tạo RMSE xuống `17.4577`, còn `TimeSeriesSplit` kiểm chứng dự báo tương lai thật sự cho RMSE `21.2534`.",
+      "explanation": "`KFold(shuffle=True)` cho phép KNN mượn hàng xóm ngay phía sau trong tương lai nên giảm giả tạo RMSE xuống `17.7703`, còn `TimeSeriesSplit` kiểm chứng dự báo tương lai thật sự cho RMSE `21.5642`.",
       "rubric": [
         "Sắp xếp dữ liệu theo `date` tăng dần.",
         "Chạy đúng cả hai splitter với cùng mô hình và cùng metric RMSE."

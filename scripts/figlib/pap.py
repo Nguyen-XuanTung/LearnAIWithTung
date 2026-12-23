@@ -17,6 +17,16 @@ def recorded_stdout(lesson: str) -> str:
     return json.loads((ROOT / "src" / "generated" / "examples" / f"{lesson}.json").read_text(encoding="utf-8"))["stdout"]
 
 
+def _logreg_test_auc(out: str) -> float:
+    """pap-03 prints LogisticRegression's test AUC on the same split in its benchmark table."""
+    return float(next(l for l in out.splitlines() if l.startswith("sklearn_LogisticRegression")).split()[1])
+
+
+def _pad(lo: float, hi: float, frac: float = 0.12) -> tuple[float, float]:
+    span = hi - lo
+    return lo - frac * span, hi + frac * span
+
+
 @figure(G)
 def pap_truncated_axis_fig() -> None:
     """pap-01: the same two numbers (84.2 and 85.4, std 0.6 and 0.5) drawn on an axis cut at 83 and on an axis from
@@ -99,7 +109,7 @@ def pap_baseline_gap_fig() -> None:
     ax.tick_params(axis="y", length=0)
     ax.spines["left"].set_visible(False)
     ax.set_ylim(-0.5, 2.7)
-    ax.set_xlim(0.82, 0.845)
+    ax.set_xlim(*_pad(min(weak, fair, prop), max(weak, fair, prop), 0.35))
     ax.set_xlabel("ROC-AUC trung bình 5 fold")
     ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=8.5, handlelength=1.2)
     save(fig, G, "pap-baseline-gap", weak=weak, fair=fair, proposed=prop,
@@ -122,7 +132,7 @@ def pap_paired_folds_fig() -> None:
     ax.plot(x, full, color=ORANGE, marker="s", ms=6, lw=1.2, label="mô hình đề xuất")
     ax.set_xticks(x, [f"fold {i}" for i in x], fontsize=9)
     ax.set_ylabel("ROC-AUC")
-    ax.set_ylim(0.78, 0.875)
+    ax.set_ylim(*_pad(min(*base, *full), max(*base, *full)))
     ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=8.5, handlelength=1.6)
     check = ns["paired_fold_check"](base, full)
     save(fig, G, "pap-paired-folds", baseline=[round(v, 4) for v in base], full=[round(v, 4) for v in full], **check)
@@ -140,20 +150,21 @@ def pap_repro_epochs_fig() -> None:
         line = f"Test AUC theo epoch, {name}: " + ", ".join(f"{e}: {curve[e]:.4f}" for e in (40, 80, 160, 400))
         assert line in out, line
         curves[name] = curve
-    lr_auc = 0.8436
-    assert f"sklearn_LogisticRegression    {lr_auc:.4f}" in out
+    lr_auc = _logreg_test_auc(out)
     fig, ax = new(3.6, 2.5)
     for name, color, marker, label in (("PlainMLP", BLUE, "o", "MLP thường"), ("ResidualGated", ORANGE, "s", "bản tái lập residual")):
         xs = list(curves[name])
         ax.plot(xs, [curves[name][e] for e in xs], color=color, marker=marker, ms=4, lw=1.2, label=label)
     ax.axhline(lr_auc, color=INK, lw=0.9, ls="--")
-    ax.text(400, lr_auc + 0.002, "LogReg 0,8436", fontsize=8.5, color=INK, ha="right", va="bottom")
+    ax.text(400, lr_auc + 0.002, f"LogReg {lr_auc:.4f}".replace(".", ","), fontsize=8.5, color=INK, ha="right", va="bottom")
     ax.axvline(80, color="#c8c3b8", lw=0.8, zorder=0)
-    ax.text(84, 0.732, "80 epoch\ntrong ví dụ", fontsize=8, color=INK, va="bottom")
+    vals = [v for c in curves.values() for v in c.values()] + [lr_auc]
+    y_lo, y_hi = _pad(min(vals), max(vals))
+    ax.text(84, y_lo + 0.002, "80 epoch\ntrong ví dụ", fontsize=8, color=INK, va="bottom")
     ax.set_xlabel("epoch")
     ax.set_ylabel("test AUC")
     ax.set_xlim(0, 410)
-    ax.set_ylim(0.73, 0.875)
+    ax.set_ylim(y_lo, y_hi)
     ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=8.5, handlelength=1.6)
     save(fig, G, "pap-repro-epochs", seed=int(ns["SEED"]), curves={k: {str(e): v for e, v in c.items()} for k, c in curves.items()},
          logreg_test_auc=lr_auc)
@@ -175,7 +186,7 @@ def pap_repro_seeds_fig() -> None:
     for yv, (name, _) in zip((1, 0), rows):
         ax.scatter(spreads[name], [yv] * len(spreads[name]), color=BLUE, s=30, alpha=0.85, zorder=3,
                    label="một seed PyTorch" if yv == 1 else None)
-    ax.axvline(0.8436, color=INK, lw=0.9, ls="--", label="LogReg, cùng split")
+    ax.axvline(_logreg_test_auc(out), color=INK, lw=0.9, ls="--", label="LogReg, cùng split")
     ax.set_yticks([1, 0], [r[1] for r in rows], fontsize=9.5)
     ax.tick_params(axis="y", length=0)
     ax.spines["left"].set_visible(False)

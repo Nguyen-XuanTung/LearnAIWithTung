@@ -72,7 +72,7 @@ Vòng lặp Python xử lý từng số một; NumPy chạy cả mảng trong m�
 Hai thứ cần nhớ khi làm việc với mảng lớn:
 
 - **Cắt lát trả về view.** `v = base[1:3]` dùng chung bộ nhớ với `base`: gán `v[0] = 99` thì `base` thành `[10, 99, 30, 40]`. Cần bản riêng thì `.copy()`.
-- **Mặt nạ boolean lọc không cần vòng lặp.** `X[:, 0] >= 120` chọn 29 trong 600 căn nhà, giá trung bình 13,609 tỷ.
+- **Mặt nạ boolean lọc không cần vòng lặp.** `X[:, 0] >= 120` chọn 38 trong 600 căn nhà, giá trung bình 13,025 tỷ.
 
 ## Khi nào dùng
 
@@ -131,7 +131,7 @@ view_vs_copy
 Base sau khi sửa view_slice: [10, 99, 30, 40] | Safe copy: [20, -1]
 Shape sau X - X.mean(axis=1, keepdims=True): (5, 2)
 X_house shape=(600, 3) | float64 bytes=14400 vs float32 bytes=7200
-Số căn diện tích >= 120m2: 29 | Giá trung bình nhóm này: 13.609 tỷ
+Số căn diện tích >= 120m2: 38 | Giá trung bình nhóm này: 13.025 tỷ
 ```
 
 > [!deep] Đào sâu: broadcasting không chép dữ liệu

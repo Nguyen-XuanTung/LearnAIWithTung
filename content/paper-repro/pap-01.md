@@ -40,13 +40,13 @@ Tỉ số dưới 1 là quy tắc ngón tay cái để nghi ngờ, không phải
 
 ```figure
 /images/fig/pap/pap-seed-spread.png
-caption: AUC out-of-fold của 5 seed (42 đến 46). Cùng mô hình, cùng dữ liệu, chỉ đổi cách chia fold mà AUC đi từ 0,8388 đến 0,8446 với LogReg và từ 0,8205 đến 0,8311 với RandomForest.
+caption: AUC out-of-fold của 5 seed (42 đến 46). Cùng mô hình, cùng dữ liệu, chỉ đổi cách chia fold mà AUC đi từ 0,8164 đến 0,8228 với LogReg và từ 0,7950 đến 0,8093 với RandomForest.
 ```
 
-Báo cáo seed đẹp nhất thay cho trung bình là có thêm 0,003 AUC với LogReg và 0,005 với RandomForest, không cần sửa gì trong mô hình. LogReg dùng solver lbfgs, không có ngẫu nhiên bên trong, nên toàn bộ dao động của nó đến từ cách chia fold.
+Báo cáo seed đẹp nhất thay cho trung bình là có thêm 0,003 AUC với LogReg và 0,007 với RandomForest, không cần sửa gì trong mô hình. LogReg dùng solver lbfgs, không có ngẫu nhiên bên trong, nên toàn bộ dao động của nó đến từ cách chia fold.
 
 > [!warn] Cần lưu ý
-> Hình trục cắt và bảng ba phương pháp X, Y, Z là ví dụ tự tạo để luyện đọc, không trích từ paper nào. Chỉ phần seed là kết quả chạy thật.
+> Hình trục cắt và bảng ba phương pháp X, Y, Z là ví dụ tự tạo để luyện đọc, không trích từ paper nào. Chỉ phần seed là kết quả chạy thật, trên dữ liệu tổng hợp `telecom_churn.csv`.
 
 ## Tự kiểm tra
 
@@ -63,7 +63,7 @@ Báo cáo seed đẹp nhất thay cho trung bình là có thêm 0,003 AUC với 
 **3.** Một paper ghi "kết quả tốt nhất trong 5 lần chạy". Với RandomForest trong ví dụ, con số đó cao hơn trung bình bao nhiêu?
 
 > [!solution] Lời giải
-> 0,8311 so với trung bình 0,8261, hơn 0,005 AUC. Nhiều bảng in đậm những khoảng cách cỡ đó.
+> 0,8093 so với trung bình 0,8023, hơn 0,007 AUC. Nhiều bảng in đậm những khoảng cách cỡ đó.
 
 **4.** Sau lượt đọc đầu, bạn thấy paper giả định có hàng triệu ảnh có nhãn, còn bạn có 800 dòng dữ liệu bảng. Nên làm gì?
 
@@ -103,8 +103,8 @@ multi_seed_reality_check
 
 ```output
              model  mean_auc  std_auc  best_seed_cherrypick  worst_seed
-LogisticRegression    0.8416   0.0019                0.8446      0.8388
- RandomForest(d=6)    0.8261   0.0036                0.8311      0.8205
+LogisticRegression    0.8196   0.0020                0.8228      0.8164
+ RandomForest(d=6)    0.8023   0.0053                0.8093      0.7950
 ```
 
 > [!deep] Đào sâu: tỉ số trên std và sai số chuẩn

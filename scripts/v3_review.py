@@ -145,6 +145,9 @@ def main() -> None:
         "Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công thức hiển thị, các khối gập (đào sâu, "
         "lời giải, gợi ý, đối chiếu giáo trình, nguồn) và mục Thực hành với code. Tiếng Việt đếm theo âm tiết, "
         "khoảng 200 âm tiết một phút. Mục tiêu V3: phần đọc chính dưới khoảng 700 âm tiết.\n\n"
+        "Cột việc đã làm ghi lại lúc viết lại từng bài. Ngày 23/12/2026 bảy tệp dữ liệu mẫu được sinh lại "
+        "bằng `scripts/gen_datasets.py` (xem `datasets/README.md`), nên các con số của bài dùng những tệp đó "
+        "trong cột này có thể khác bài hiện hành; con số đúng là con số trong bài và trong stdout đã kiểm.\n\n"
         "## Tổng hợp\n\n"
         "| Môn | Số bài | Đã sửa | Giữ nguyên | Chưa sửa |\n|---|---|---|---|---|\n"
         + "\n".join(summary_rows)

@@ -7,12 +7,12 @@
       "question": "Khi chạy thí nghiệm thêm đặc trưng mới `ChurnFeatureEngineer` trên `telecom_churn.csv` (`kag-02.py`), mô hình nào hưởng lợi rõ rệt nhất về `OOF ROC-AUC`?",
       "options": [
         "Không mô hình nào thay đổi `OOF ROC-AUC`",
-        "`DummyClassifier` tăng từ `0.50` lên `0.85`",
-        "`XGBoost` giảm xuống `0.50`",
-        "`LightGBM` nhảy từ `0.8037` lên `0.8249` (`+0.0212`) vì các biến tỷ lệ `fee_per_gb`, `tickets_per_month` giúp cây quyết định tách nhánh trực diện thay vì phải xấp xỉ đường chéo"
+        "`DummyClassifier` tăng từ `0.51` lên `0.81`",
+        "`XGBoost` giảm xuống `0.51`",
+        "`LightGBM` tăng từ `0.7974` lên `0.8083` (`+0.0109`) vì các biến tỷ lệ `fee_per_gb`, `tickets_per_month` giúp cây quyết định tách nhánh trực diện thay vì phải xấp xỉ đường chéo"
       ],
       "correctAnswer": 3,
-      "explanation": "Cây quyết định chia song song theo từng trục tọa độ nên khó tự tạo các biến tỷ lệ như `monthly_fee / usage_gb`. Đưa thẳng biến tỷ lệ miền vào giúp `LightGBM` cải thiện `+0.0212` AUC."
+      "explanation": "Cây quyết định chia song song theo từng trục tọa độ nên khó tự tạo các biến tỷ lệ như `monthly_fee / usage_gb`. Đưa thẳng biến tỷ lệ miền vào giúp `LightGBM` cải thiện `+0.0109` AUC, trong khi `LogReg` thêm đặc trưng lại giảm nhẹ (`0.8238 -> 0.8183`)."
     },
     {
       "id": "kag-02-q2",
@@ -30,7 +30,7 @@
     {
       "id": "kag-02-q3",
       "type": "true_false",
-      "question": "Việc ép kiểu an toàn các cột số thực sang `float32`, số nguyên nhỏ sang `int8/int32` và cột chuỗi ít giá trị duy nhất sang `category` trong `kag-02.py` giúp giảm `82.97%` dung lượng RAM của DataFrame (`65.69 KB -> 11.19 KB`).",
+      "question": "Việc ép kiểu an toàn các cột số thực sang `float32`, số nguyên nhỏ sang `int8/int32` và cột chuỗi ít giá trị duy nhất sang `category` trong `kag-02.py` giúp giảm `82.98%` dung lượng RAM của DataFrame (`65.73 KB -> 11.19 KB`).",
       "correctAnswer": true,
       "explanation": "Đúng. Downcast kiểu dữ liệu là kỹ thuật chuẩn để xử lý bảng lớn trên Kaggle/Colab có RAM giới hạn mà không làm sai lệch mô hình."
     },
@@ -57,13 +57,13 @@
       "prompt": "Viết hàm `downcast_dataframe_ram(df)` tạo bản sao `df.copy()`, ép cột float sang `np.float32`, cột integer sang `np.int8` nếu nằm trong `[-128, 127]` (ngược lại `np.int32`), và cột object/string sang `'category'` nếu tỷ lệ giá trị duy nhất `< 0.5`. Trả về dictionary gồm `before_kb`, `after_kb`, `saved_pct` (làm tròn 2 chữ số).",
       "starterCode": "import numpy as np\nimport pandas as pd\n\ndef downcast_dataframe_ram(df: pd.DataFrame) -> dict[str, float]:\n    # Tối ưu RAM DataFrame và đo phần trăm tiết kiệm\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(downcast_dataframe_ram(df))",
       "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
-      "sampleOutput": "{'before_kb': 65.69, 'after_kb': 11.19, 'saved_pct': 82.97}",
+      "sampleOutput": "{'before_kb': 65.73, 'after_kb': 11.19, 'saved_pct': 82.98}",
       "hints": [
         "Đo dung lượng thực bằng `float(df.memory_usage(deep=True).sum())`.",
         "Kiểm tra kiểu với `pd.api.types.is_float_dtype`, `pd.api.types.is_integer_dtype`, và `isinstance(col.dtype, pd.StringDtype)` hoặc `dtype == object`."
       ],
       "solution": "def downcast_dataframe_ram(df: pd.DataFrame) -> dict[str, float]:\n    before = float(df.memory_usage(deep=True).sum())\n    work = df.copy()\n    for col in work.columns:\n        if pd.api.types.is_float_dtype(work[col]):\n            work[col] = work[col].astype(np.float32)\n        elif pd.api.types.is_integer_dtype(work[col]):\n            c_min, c_max = work[col].min(), work[col].max()\n            work[col] = work[col].astype(np.int8 if (c_min >= -128 and c_max <= 127) else np.int32)\n        elif work[col].dtype == object or isinstance(work[col].dtype, pd.StringDtype):\n            if work[col].nunique() / max(len(work), 1) < 0.5:\n                work[col] = work[col].astype(\"category\")\n    after = float(work.memory_usage(deep=True).sum())\n    return {\"before_kb\": round(before / 1024.0, 2), \"after_kb\": round(after / 1024.0, 2), \"saved_pct\": round(100.0 * (before - after) / before, 2)}",
-      "explanation": "Thao tác downcast giảm dung lượng từ `65.69 KB` xuống `11.19 KB` (`82.97%` RAM), đặc biệt hữu ích khi làm việc với bảng hàng triệu dòng trên Google Colab.",
+      "explanation": "Thao tác downcast giảm dung lượng từ `65.73 KB` xuống `11.19 KB` (`82.98%` RAM), đặc biệt hữu ích khi làm việc với bảng hàng triệu dòng trên Google Colab.",
       "rubric": [
         "Không sửa trực tiếp DataFrame gốc truyền vào.",
         "Ép đúng `float32`, `int8/int32` và `category` rồi đo bằng `memory_usage(deep=True)`."
@@ -97,13 +97,13 @@
       "prompt": "Trên `telecom_churn.csv` (chia `80% Dev / 20% Test` với `stratify=y, random_state=42`), viết hàm `improve_lgbm_with_domain_fe(df)` chạy 5-fold `StratifiedKFold(random_state=42)` cho `LGBMClassifier(n_estimators=70, learning_rate=0.05, max_depth=4, num_leaves=12, min_child_samples=20, random_state=42, n_jobs=2, verbose=-1)` trước và sau khi thêm hai biến tỷ lệ `fee_per_gb = monthly_fee / (usage_gb_filled + 1.0)` và `tickets_per_month = support_tickets / (tenure_months + 1.0)`. Trả về `raw_lgbm_auc`, `fe_lgbm_auc` và `gain`.",
       "starterCode": "import lightgbm as lgb\nimport numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.model_selection import StratifiedKFold, train_test_split\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef improve_lgbm_with_domain_fe(df: pd.DataFrame) -> dict[str, float]:\n    # So sánh OOF AUC của LGBM trước và sau khi thêm fee_per_gb và tickets_per_month\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(improve_lgbm_with_domain_fe(df))",
       "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
-      "sampleOutput": "{'raw_lgbm_auc': 0.8037, 'fe_lgbm_auc': 0.8172, 'gain': 0.0135}",
+      "sampleOutput": "{'raw_lgbm_auc': 0.7974, 'fe_lgbm_auc': 0.8023, 'gain': 0.0049}",
       "hints": [
         "Giữ nguyên `train_test_split(..., test_size=0.20, stratify=y, random_state=42)` và `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`.",
         "Điền tạm median cho `usage_gb` trên `X_dev` khi tạo `fee_per_gb`, hoặc đặt trong `Pipeline`."
       ],
       "solution": "def improve_lgbm_with_domain_fe(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"]).copy()\n    y = df[\"churn\"].to_numpy(dtype=np.int64)\n    X_dev, _, y_dev, _ = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)\n    X_dev = X_dev.reset_index(drop=True)\n    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)\n    base_num = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    def eval_oof(X_in: pd.DataFrame, num_list: list[str]) -> float:\n        oof = np.zeros(len(X_in), dtype=np.float64)\n        for tr, va in skf.split(X_in, y_dev):\n            prep = ColumnTransformer([\n                (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_list),\n                (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n            ])\n            clf = lgb.LGBMClassifier(n_estimators=70, learning_rate=0.05, max_depth=4, num_leaves=12, min_child_samples=20, random_state=SEED, n_jobs=2, verbose=-1)\n            pipe = Pipeline([(\"prep\", prep), (\"clf\", clf)]).fit(X_in.iloc[tr], y_dev[tr])\n            oof[va] = pipe.predict_proba(X_in.iloc[va])[:, 1]\n        return round(float(roc_auc_score(y_dev, oof)), 4)\n    raw_auc = eval_oof(X_dev, base_num)\n    X_fe = X_dev.copy()\n    usage_filled = X_fe[\"usage_gb\"].fillna(X_fe[\"usage_gb\"].median())\n    X_fe[\"fee_per_gb\"] = X_fe[\"monthly_fee\"] / (usage_filled + 1.0)\n    X_fe[\"tickets_per_month\"] = X_fe[\"support_tickets\"] / (X_fe[\"tenure_months\"] + 1.0)\n    fe_auc = eval_oof(X_fe, base_num + [\"fee_per_gb\", \"tickets_per_month\"])\n    return {\"raw_lgbm_auc\": raw_auc, \"fe_lgbm_auc\": fe_auc, \"gain\": round(fe_auc - raw_auc, 4)}",
-      "explanation": "Hai biến tỷ lệ giúp `LightGBM` tăng thẳng `+0.0135` điểm `OOF AUC` (`0.8037 -> 0.8172`) trên cùng bộ fold CV.",
+      "explanation": "Hai biến tỷ lệ giúp `LightGBM` tăng thẳng `+0.0049` điểm `OOF AUC` (`0.7974 -> 0.8023`) trên cùng bộ fold CV.",
       "rubric": [
         "Giữ cố định bộ fold CV khi đối chứng trước/sau FE.",
         "Tính chính xác hai đặc trưng tỷ lệ và `gain`."

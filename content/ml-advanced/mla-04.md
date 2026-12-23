@@ -4,14 +4,14 @@ title: "Giải thích mô hình: Feature Importance, SHAP và Calibration"
 format: lecture
 ---
 
-Thêm vào bảng khách hàng một cột số ngẫu nhiên, không liên quan gì đến việc rời mạng. XGBoost dùng cột đó cho 22% số lần cắt, nhiều hơn mọi cột thật. Theo tổng gain của cây, nó ngang dung lượng dùng.
+Thêm vào bảng khách hàng một cột số ngẫu nhiên, không liên quan gì đến việc rời mạng. XGBoost dùng cột đó cho 21% số lần cắt, nhiều hơn mọi cột thật trừ phí hằng tháng. Theo tổng gain của cây, nó đứng thứ ba, trên cả loại hợp đồng.
 
 Muốn giải thích một mô hình, việc đầu tiên là đừng để cột nhiễu lừa mình. Bài này đi qua ba câu hỏi: cột nào quan trọng, vì sao một khách bị dự đoán rời đi, và con số xác suất có đáng tin không.
 
 ```figure
 cols: 2
 phone: 1
-/images/fig/ml/imp-tree.png | Theo tổng gain của cây, cột nhiễu (màu cam) được 15,9%, ngang dung lượng dùng.
+/images/fig/ml/imp-tree.png | Theo tổng gain của cây, cột nhiễu (màu cam) được 16,5%, đứng thứ ba.
 /images/fig/ml/imp-perm.png | Theo hoán vị trên 160 khách kiểm định, cột nhiễu bằng 0 trong phạm vi sai số.
 caption: Cùng một mô hình XGBoost, hai cách đo tầm quan trọng. Các cột xếp theo hình phải.
 ```
@@ -28,13 +28,13 @@ $$
 I_j = s - \frac{1}{R}\sum_{r=1}^{R} s_{r,j}
 $$
 
-Xáo trộn loại hợp đồng làm ROC-AUC giảm 0,103: mô hình cần cột này. Với cột nhiễu, độ giảm là −0,0085 (ROC-AUC còn nhích lên), độ lệch chuẩn 0,0089 qua 20 lần lặp: bằng 0 trong phạm vi nhiễu.
+Xáo trộn loại hợp đồng làm ROC-AUC giảm 0,126: mô hình cần cột này. Với cột nhiễu, độ giảm là 0,0067, độ lệch chuẩn 0,0146 qua 20 lần lặp: bằng 0 trong phạm vi nhiễu.
 
 Gain của cây đo cây đã dùng một cột bao nhiêu để khớp tập học, kể cả khớp nhiễu. Cột số ngẫu nhiên cho hàng trăm chỗ cắt khả dĩ trên 480 khách học, nên cây sâu luôn tìm được chỗ cắt trông có lợi. Hoán vị đo mô hình cần cột bao nhiêu trên dữ liệu chưa thấy.
 
 ## SHAP: chia một dự đoán cho từng cột
 
-Khách có nguy cơ cao nhất trong tập test được dự đoán rời đi với xác suất 0,903. SHAP chia khoảng cách giữa giá trị nền và dự đoán cho từng cột, trên thang log-odds:
+Khách có nguy cơ cao nhất trong tập test được dự đoán rời đi với xác suất 0,880. SHAP chia khoảng cách giữa giá trị nền và dự đoán cho từng cột, trên thang log-odds:
 
 ```figure
 /images/fig/ml/shap-local.png | Giải thích SHAP cho một khách: mỗi thanh là phần một cột đẩy dự đoán lên.
@@ -44,20 +44,20 @@ Cộng tay theo hình:
 
 $$
 \begin{aligned}
-&-1{,}02 + 1{,}67 + 0{,}60 + 0{,}54 \\
-&+ 0{,}19 + 0{,}15 + 0{,}10 = 2{,}23
+&-1{,}04 + 0{,}96 + 0{,}54 + 0{,}48 \\
+&+ 0{,}37 + 0{,}24 + 0{,}44 = 1{,}99
 \end{aligned}
 $$
 
-Đổi log-odds sang xác suất: $1/(1 + e^{-2{,}23}) = 1/(1 + 0{,}108) \approx 0{,}903$, đúng bằng xác suất mô hình đưa ra. Đây là tính chất cộng được của SHAP:
+Đổi log-odds sang xác suất: $1/(1 + e^{-1{,}99}) = 1/(1 + 0{,}137) \approx 0{,}880$, đúng bằng xác suất mô hình đưa ra. Đây là tính chất cộng được của SHAP:
 
 $$
 f(x) = \phi_0 + \sum_j \phi_j, \qquad P = \sigma\big(f(x)\big)
 $$
 
-Giá trị nền $\phi_0 = -1{,}02$ ứng với xác suất $\sigma(-1{,}02) \approx 0{,}26$, gần tỉ lệ rời mạng 0,267 trên tập học.
+Giá trị nền $\phi_0 = -1{,}04$ ứng với xác suất $\sigma(-1{,}04) \approx 0{,}26$, gần tỉ lệ rời mạng 0,265 trên tập học.
 
-SHAP giải thích mô hình, không giải thích thế giới. "Gọi hỗ trợ 4 lần đẩy nguy cơ lên" là điều mô hình đã học, không chứng minh việc gọi hỗ trợ gây ra rời mạng.
+SHAP giải thích mô hình, không giải thích thế giới. "Gọi hỗ trợ 3 lần đẩy nguy cơ lên" là điều mô hình đã học, không chứng minh việc gọi hỗ trợ gây ra rời mạng.
 
 ## Xác suất có đáng tin không
 
@@ -67,17 +67,17 @@ Xếp 160 khách test theo xác suất dự đoán, chia thành 5 nhóm 32 khác
 /images/fig/ml/cal-curve.png | Đường hiệu chỉnh trên tập test. Điểm nằm trên đường chéo là mô hình nói xác suất bao nhiêu, thực tế đúng bấy nhiêu.
 ```
 
-Mô hình ở đây là XGBoost cố tình học quá mức: cây sâu 6 tầng, 220 cây, tốc độ học 0,15, chỉ 480 khách học. Nó quá tự tin: 58% khách nhận xác suất dưới 0,1. Ở nhóm giữa, xác suất trung bình chỉ 0,05, nhưng 6 trong 32 khách rời đi thật, tức 0,19.
+Mô hình ở đây là XGBoost cố tình học quá mức: cây sâu 6 tầng, 220 cây, tốc độ học 0,15, chỉ 480 khách học. Nó quá tự tin: 59% khách nhận xác suất dưới 0,1. Ở nhóm giữa, xác suất trung bình chỉ 0,06, nhưng 7 trong 32 khách rời đi thật, tức 0,22.
 
 Hiệu chỉnh Platt (Platt scaling) học trên 160 khách kiểm định một đường cong chữ S biến xác suất cũ $p$ thành xác suất mới:
 
 $$
-p' = \sigma(3{,}43\,p - 1{,}93)
+p' = \sigma(3{,}21\,p - 1{,}85)
 $$
 
-Hàm này tăng theo $p$, nên thứ tự khách không đổi và ROC-AUC giữ nguyên 0,849. Trên hình, các điểm chỉ dời theo chiều ngang. Xác suất trung bình từ 0,205 lên 0,258, sát tỉ lệ thật 0,2625.
+Hàm này tăng theo $p$, nên thứ tự khách không đổi và ROC-AUC giữ nguyên 0,762. Trên hình, các điểm chỉ dời theo chiều ngang. Xác suất trung bình từ 0,221 lên 0,270, gần tỉ lệ thật 0,2625.
 
-Platt không hoàn hảo: nhóm thấp nhất bị đẩy lên 0,13 trong khi không ai rời đi. Đường chữ S hai tham số chỉ uốn được chừng đó.
+Platt không hoàn hảo: nhóm thấp nhất bị đẩy lên 0,14 trong khi chỉ 2 trong 32 khách rời đi, tức 0,06. Đường chữ S hai tham số chỉ uốn được chừng đó.
 
 Để đo cả độ phân biệt lẫn độ hiệu chỉnh bằng một con số, dùng điểm Brier, tức sai số bình phương trung bình của xác suất:
 
@@ -85,7 +85,7 @@ $$
 \text{Brier} = \frac{1}{n}\sum_{i=1}^{n} (p_i - y_i)^2
 $$
 
-Platt hạ điểm Brier từ 0,1504 xuống 0,1454 (càng thấp càng tốt).
+Platt hạ điểm Brier từ 0,1708 xuống 0,1560 (càng thấp càng tốt).
 
 ## Khi nào dùng
 
@@ -113,12 +113,12 @@ Platt hạ điểm Brier từ 0,1504 xuống 0,1454 (càng thấp càng tốt).
 >
 > Mô hình tốt hơn, dù khách thứ ba (0,6 mà không rời đi) chiếm gần hết sai số của nó.
 
-**3.** Tầm quan trọng hoán vị của cột nhiễu là −0,0085, độ lệch chuẩn 0,0089. Có nên kết luận cột nhiễu làm hại mô hình?
+**3.** Tầm quan trọng hoán vị của cột nhiễu là 0,0067, độ lệch chuẩn 0,0146. Của cách thanh toán là −0,0038, độ lệch chuẩn 0,0123. Có nên kết luận cột nhiễu giúp mô hình, còn cách thanh toán làm hại nó?
 
 > [!solution] Lời giải
-> Không. Giá trị âm nghĩa là sau khi xáo trộn, ROC-AUC trung bình nhích lên một chút. Nhưng nó nằm trong khoảng một độ lệch chuẩn quanh 0, nên chỉ đọc được là: không có bằng chứng mô hình cần cột này.
+> Không. Cả hai nằm trong khoảng một độ lệch chuẩn quanh 0, nên chỉ đọc được là: không có bằng chứng mô hình cần cột nào trong hai cột. Giá trị âm nghĩa là sau khi xáo trộn, ROC-AUC trung bình nhích lên một chút, do may rủi của 20 lần xáo trên 160 khách.
 >
-> Kết luận hợp lý là bỏ cột, vì nó không giúp gì, không phải vì nó đã được chứng minh có hại.
+> Kết luận hợp lý là thử bỏ cả hai rồi kiểm định lại, vì chúng không giúp gì, không phải vì cột nào đã được chứng minh có hại.
 
 ## Thực hành với code
 
@@ -150,23 +150,23 @@ calibration
 > [!deep] Đào sâu: ba cách đếm tầm quan trọng trong cây
 > Cùng một mô hình, ba cách đếm cho ba thứ hạng:
 >
-> - **Số lần cắt** (`weight`): cột nhiễu đứng đầu với 22%.
-> - **Tổng gain** (`total_gain`): cột nhiễu 15,9%, ngang dung lượng dùng.
-> - **Gain trung bình mỗi lần cắt** (`gain`, mặc định của `feature_importances_` trong XGBoost 3.4): cột nhiễu chỉ 3,9%.
+> - **Số lần cắt** (`weight`): cột nhiễu đứng thứ hai với 21%, chỉ sau phí hằng tháng (23%).
+> - **Tổng gain** (`total_gain`): cột nhiễu 16,5%, đứng thứ ba.
+> - **Gain trung bình mỗi lần cắt** (`gain`, mặc định của `feature_importances_` trong XGBoost 3.4): cột nhiễu chỉ 4,8%.
 >
-> Cách thanh toán được 18,6% ở cột `mdi_gain_share` của bảng, nhưng chỉ 6,8% theo tổng gain. Lý do: ví dụ cộng gain *trung bình* của bốn cột one-hot. Cộng bốn giá trị trung bình thì cột phân loại nhiều nhóm được lợi. Muốn gộp theo cột gốc, hãy cộng tổng gain.
+> Cách thanh toán được 21,6% ở cột `mdi_gain_share` của bảng, nhưng chỉ 5,7% theo tổng gain, và hoán vị cho nó độ giảm quanh 0. Lý do: ví dụ cộng gain *trung bình* của bốn cột one-hot. Cộng bốn giá trị trung bình thì cột phân loại nhiều nhóm được lợi. Muốn gộp theo cột gốc, hãy cộng tổng gain.
 
 > [!deep] Đào sâu: hai cột tương quan và phép hoán vị
 > Khi hai cột gần trùng nhau, xáo trộn một cột thì mô hình vẫn dựa được vào cột kia. Cả hai sẽ trông ít quan trọng, dù cùng nhau chúng rất quan trọng. Tài liệu scikit-learn nêu rõ giới hạn này.
 >
 > Cách xử lý: gom các cột tương quan thành nhóm rồi xáo trộn cả nhóm, hoặc giữ một đại diện cho mỗi nhóm trước khi đo.
 
-> [!deep] Đào sâu: vì sao hiệu chỉnh isotonic thua trên 160 khách
-> Hiệu chỉnh isotonic học một hàm bậc thang tăng dần từ 160 khách kiểm định. Trên tập test, nó chỉ cho ra 18 mức xác suất khác nhau, kể cả 0 và 1 tuyệt đối.
+> [!deep] Đào sâu: hiệu chỉnh isotonic trên 160 khách
+> Hiệu chỉnh isotonic học một hàm bậc thang tăng dần từ 160 khách kiểm định. Trên tập test, nó chỉ cho ra 17 mức xác suất khác nhau. Ở lần chạy này nó ngang Platt: điểm Brier 0,1562 so với 0,1560, log loss 0,4828 so với 0,4870.
 >
-> Một khách ở lại bị gán xác suất rời đi bằng 1. scikit-learn kẹp xác suất ở sát 1 (cách 1 khoảng epsilon của máy), nên log loss của riêng khách đó là 36,0, chiếm khoảng một phần ba tổng log loss của cả tập test. Bỏ khách đó ra, log loss của isotonic là 0,435, còn tốt hơn Platt (0,454).
+> Bậc thang học từ ít dữ liệu dễ cho xác suất cực đoan. Một khách rời đi thật chỉ được gán 0,029, nên log loss của riêng khách đó là 3,56, khoảng 5% tổng log loss của cả tập test. Bỏ khách đó ra, log loss của isotonic là 0,463. Nếu bậc thấp nhất là 0 tuyệt đối, một khách như vậy có thể làm log loss vọt lên rất cao, trong khi điểm Brier vẫn bị chặn: mỗi khách chỉ cộng thêm nhiều nhất 1/160.
 >
-> Điểm Brier thì bị chặn: khách đó chỉ cộng thêm 1/160. Với tập hiệu chỉnh nhỏ, hãy chọn Platt, hoặc kẹp xác suất trong một khoảng như [0,01; 0,99].
+> Với tập hiệu chỉnh nhỏ, Platt an toàn hơn. Nếu dùng isotonic, kẹp xác suất trong một khoảng như [0,01; 0,99].
 
 > [!deep] Đào sâu: SHAP tính gì
 > Giá trị SHAP của một cột lấy từ giá trị Shapley trong lý thuyết trò chơi. Nó là phần đóng góp cận biên trung bình của cột, khi thêm các cột vào mô hình theo mọi thứ tự có thể.

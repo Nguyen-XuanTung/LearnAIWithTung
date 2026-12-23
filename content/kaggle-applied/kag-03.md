@@ -4,14 +4,14 @@ title: Case Study Regression và Time Series kèm Submission Pipeline
 format: lecture
 ---
 
-Đề chấm giá nhà bằng RMSLE, và thói quen bảo: hãy cho mô hình học trên $\ln(1 + y)$, với $y$ là giá. Trên 480 căn nhà của ví dụ, Ridge học trên log có OOF RMSLE 0,113. Cùng Ridge đó học trên giá gốc: 0,087.
+Đề chấm giá nhà bằng RMSLE, và thói quen bảo: hãy cho mô hình học trên $\ln(1 + y)$, với $y$ là giá. Trên 480 căn nhà của ví dụ, Ridge học trên log có OOF RMSLE 0,1065. Cùng Ridge đó học trên giá gốc: 0,0723.
 
 ```figure
 /images/fig/kag/kag-log-target.png
-caption: Giá dự đoán out-of-fold so với giá thật của 480 căn nhà. Bản học trên log cong lên: đoán cao ở căn rẻ, và đoán 24 tới 30 tỷ cho năm trong sáu căn trên 15 tỷ.
+caption: Giá dự đoán out-of-fold so với giá thật của 480 căn nhà. Bản học trên log cong: đoán cao ở căn rẻ và căn đắt, đoán thấp ở khoảng giữa, và đoán 22 tới 34 tỷ cho sáu trong tám căn trên 15 tỷ.
 ```
 
-Giá trong bảng này khớp tốt với một tổng các phần như diện tích, quận, tình trạng nhà: Ridge trên giá gốc chỉ lệch khoảng 0,55 tỷ (OOF RMSE). Học trên log biến mỗi phần cộng thành một hệ số nhân, nên căn càng lớn thì dự đoán càng bị nhân lên. Thói quen chỉ đúng khi dữ liệu thật sự như vậy; cách duy nhất để biết là đo cả hai trên cùng các fold.
+Giá trong bảng này khớp tốt với một tổng các phần như diện tích, quận, tình trạng nhà: Ridge trên giá gốc chỉ lệch khoảng 0,51 tỷ (OOF RMSE). Học trên log biến mỗi phần cộng thành một hệ số nhân, nên căn càng lớn thì dự đoán càng bị nhân lên. Thói quen chỉ đúng khi dữ liệu thật sự như vậy; cách duy nhất để biết là đo cả hai trên cùng các fold.
 
 ## Tính tay: RMSLE phạt sai số tương đối
 
@@ -23,9 +23,9 @@ Mỗi số hạng là $\ln\big((1 + \hat{y})/(1 + y)\big)$, tức chỉ phụ th
 
 - Đoán 3 tỷ cho căn 2 tỷ: ln(4/3) ≈ 0,288.
 - Đoán 11 tỷ cho căn 10 tỷ: ln(12/11) ≈ 0,087. Cùng lệch 1 tỷ, căn rẻ bị phạt gấp hơn ba lần.
-- Căn 18,4 tỷ: bản log đoán khoảng 29,5, số hạng ln(30,5/19,4) ≈ 0,452; bản giá gốc đoán khoảng 20,5, số hạng ln(21,5/19,4) ≈ 0,103.
+- Căn 21,1 tỷ: bản log đoán khoảng 32,4, số hạng ln(33,4/22,1) ≈ 0,413; bản giá gốc đoán khoảng 21,7, số hạng ln(22,7/22,1) ≈ 0,027.
 
-Vài căn đắt bị đoán vọt lên đủ kéo cả RMSLE của bản log lên trên bản giá gốc. File ví dụ chọn mô hình nộp theo OOF RMSLE thấp nhất, và chọn Ridge trên giá gốc.
+Những căn đắt bị đoán vọt lên dễ thấy nhất, nhưng chưa phải phần lớn lỗi: tám căn trên 15 tỷ chỉ góp khoảng 13% tổng các số hạng bình phương trong RMSLE của bản log. Phần còn lại trải khắp bảng: 19 căn dưới 3 tỷ bị đoán cao trung bình 0,91 tỷ, còn căn 5 đến 12 tỷ bị đoán thấp. Bỏ hẳn tám căn đắt ra, bản log vẫn có RMSLE 0,100, bản giá gốc 0,073. File ví dụ chọn mô hình nộp theo OOF RMSLE thấp nhất, và chọn Ridge trên giá gốc.
 
 ## Chuỗi thời gian: chia theo thời gian, đặc trưng chỉ từ quá khứ
 
@@ -44,10 +44,10 @@ $$
 \text{SMAPE} = \frac{100\%}{n}\sum_{i=1}^{n}\frac{2\,\lvert \hat{y}_i - y_i \rvert}{\lvert y_i \rvert + \lvert \hat{y}_i \rvert}
 $$
 
-Trung bình 5 fold: dự báo bằng doanh số cùng thứ tuần trước (seasonal naive) có SMAPE 9,36%, Ridge 6,52%, LightGBM 7,03%. Ridge thắng mốc so sánh rõ ràng.
+Trung bình 5 fold: dự báo bằng doanh số cùng thứ tuần trước (seasonal naive) có SMAPE 8,42%, Ridge 5,53%, LightGBM 6,63%. Ridge thắng mốc so sánh rõ ràng.
 
 > [!warn] Cần lưu ý
-> Điểm test 90 ngày của ví dụ (Ridge 4,77%) được tính từng ngày một, biết doanh số thật của hôm trước. Nếu đề bắt nộp cả 90 ngày cùng lúc, `lag_1` của ngày thứ hai trở đi chưa có. Khi đó chỉ dùng được độ trễ từ 90 ngày trở lên, hoặc dự báo nối tiếp từng ngày, như bài [Lag Features, Rolling Statistics và Time Series Validation](/#/lesson/ts-01).
+> Điểm test 90 ngày của ví dụ (Ridge 5,34%) được tính từng ngày một, biết doanh số thật của hôm trước. Nếu đề bắt nộp cả 90 ngày cùng lúc, `lag_1` của ngày thứ hai trở đi chưa có. Khi đó chỉ dùng được độ trễ từ 90 ngày trở lên, hoặc dự báo nối tiếp từng ngày, như bài [Lag Features, Rolling Statistics và Time Series Validation](/#/lesson/ts-01).
 
 ## File nộp: kiểm tra trước khi ghi
 
@@ -97,11 +97,11 @@ regression_rmsle_oof
 
 ```output
             model  oof_rmse  oof_rmsle  test_rmsle
-        Ridge_raw    0.5541     0.0866      0.0659
-      Ridge_log1p    1.1300     0.1132      0.1058
-         LGBM_raw    1.1257     0.1205      0.1123
-       LGBM_log1p    1.1907     0.1257      0.1189
-Blend_50_50_log1p    0.7478     0.0991      0.0964
+        Ridge_raw    0.5120     0.0723      0.0718
+      Ridge_log1p    1.1842     0.1065      0.0909
+         LGBM_raw    1.1075     0.1144      0.0987
+       LGBM_log1p    1.0866     0.1125      0.0931
+Blend_50_50_log1p    0.6777     0.0919      0.0781
 Nộp theo OOF RMSLE thấp nhất: Ridge_raw
 ```
 
@@ -111,9 +111,9 @@ timeseries_causal_features
 
 ```output
                model  tscv_rmse  tscv_smape  test_rmse  test_smape
-SeasonalNaive(lag_7)    18.3375      9.3575    19.4355      8.8666
-               Ridge    11.4882      6.5176     9.0436      4.7745
-       LGBMRegressor    13.0757      7.0299    10.4010      4.7888
+SeasonalNaive(lag_7)    16.8292      8.4163    18.0544      8.3104
+               Ridge    10.0754      5.5278    10.2863      5.3356
+       LGBMRegressor    12.5693      6.6315    11.9145      5.4632
 ```
 
 ```snippet
@@ -122,9 +122,9 @@ submission_pipeline_validator
 
 ```output
 sub_housing.csv: 120 dòng, cột id, price_billion
-  dự đoán từ 1.1863 tới 17.6154, valid=True
+  dự đoán từ 2.1066 tới 16.8852, valid=True
 sub_sales.csv: 90 dòng, cột date, sales
-  dự đoán từ 132.0 tới 201.64, valid=True
+  dự đoán từ 128.57 tới 203.92, valid=True
 Bản nộp bị xáo dòng: Thứ tự hoặc giá trị cột ID không khớp sample_submission.
 File đã ghi: ['sub_housing.csv', 'sub_sales.csv']
 ```
@@ -135,7 +135,7 @@ Bản nộp bị xáo không được ghi ra đĩa: hàm kiểm tra dừng trư�
 > Học trên log hợp khi giá trị trải nhiều bậc độ lớn và các yếu tố tác động theo tỉ lệ, như lượt xem hay doanh số của cửa hàng nhỏ lẫn lớn. Khi đó mô hình tuyến tính trên log là mô hình nhân trên thang gốc. Một điểm cần nhớ: nếu sai số trên thang log có phân phối chuẩn với phương sai $\sigma^2$, thì $\exp(\hat{z}) - 1$ cho trung vị chứ không cho trung bình, vì $\mathbb{E}[1 + y \mid x] = \exp(\hat{z} + \sigma^2/2)$. Đo bằng RMSE, dự đoán đó thường thấp hơn một chút; đo bằng RMSLE thì không sao.
 
 > [!deep] Đào sâu: đọc kết quả hồi quy kỹ hơn
-> Trộn đều hai bản log (OOF RMSLE 0,0991) tốt hơn từng bản, nhưng vẫn thua Ridge trên giá gốc: trộn hai mô hình cùng một lỗi hệ thống không xóa được lỗi đó. Ridge trên giá gốc cũng có điểm yếu: vài căn rẻ nhất bị đoán chỉ khoảng 0,3 tỷ, sát mức kẹp 0,1 của code, và trên thang log đó là sai số lớn. Nếu đề cấm dự đoán dưới một mức nào đó, cổng miền giá trị của hàm kiểm tra sẽ báo.
+> Trộn đều hai bản log (OOF RMSLE 0,0919) tốt hơn từng bản, nhưng vẫn thua Ridge trên giá gốc: trộn hai mô hình cùng một lỗi hệ thống không xóa được lỗi đó. Ridge trên giá gốc cũng có điểm yếu: một căn 1,5 tỷ bị đoán chỉ khoảng 0,6 tỷ, trên thang log là sai số lớn, vì ln(1,6/2,5) ≈ −0,45. Mô hình tuyến tính trên giá gốc có thể đoán gần 0 hay âm, nên code kẹp dự đoán ở 0,1 tỷ. Nếu đề cấm dự đoán dưới một mức nào đó, cổng miền giá trị của hàm kiểm tra sẽ báo.
 
 > [!sources]
 > - scikit-learn, [TransformedTargetRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.compose.TransformedTargetRegressor.html) và [TimeSeriesSplit](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html), tài liệu trực tuyến.

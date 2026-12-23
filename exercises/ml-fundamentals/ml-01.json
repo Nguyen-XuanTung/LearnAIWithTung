@@ -4,7 +4,7 @@
     {
       "id": "ml-01-q1",
       "type": "single_choice",
-      "question": "Khi chạy bài toán phân loại rời bỏ khách hàng trên `telecom_churn.csv` (73,5% nhãn 0, 26,5% nhãn 1), vì sao cần huấn luyện `DummyClassifier` trước `LogisticRegression`?",
+      "question": "Khi chạy bài toán phân loại rời bỏ khách hàng trên `telecom_churn.csv` (73,6% nhãn 0, 26,4% nhãn 1), vì sao cần huấn luyện `DummyClassifier` trước `LogisticRegression`?",
       "options": [
         "Để giảm kích thước file CSV trước khi nạp vào pandas",
         "Vì `LogisticRegression` không thể tự tính được `predict_proba` nếu thiếu `DummyClassifier`",
@@ -79,14 +79,14 @@
       "prompt": "Hoàn thiện hàm `evaluate_churn_baseline_and_lr(df)` sử dụng split `test_size=0.20, stratify=y, random_state=42`, tiền xử lý bằng `ColumnTransformer` (`SimpleImputer` + `StandardScaler` cho cột số; `SimpleImputer` + `OneHotEncoder(handle_unknown='ignore', sparse_output=False)` cho cột phân loại) và trả về dictionary gồm `dummy_acc`, `lr_acc`, `lr_roc_auc` làm tròn 4 chữ số thập phân.",
       "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.dummy import DummyClassifier\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, roc_auc_score\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef evaluate_churn_baseline_and_lr(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa để huấn luyện DummyClassifier và Pipeline LogisticRegression\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(evaluate_churn_baseline_and_lr(df))",
       "sampleInput": "datasets/telecom_churn.csv (800 dòng)",
-      "sampleOutput": "{'dummy_acc': 0.7375, 'lr_acc': 0.8063, 'lr_roc_auc': 0.8436}",
+      "sampleOutput": "{'dummy_acc': 0.7375, 'lr_acc': 0.8375, 'lr_roc_auc': 0.8376}",
       "hints": [
         "Cột số gồm `tenure_months, monthly_fee, usage_gb, support_tickets, is_vip`; cột chữ gồm `contract_type, payment_method`.",
         "Baseline dùng `DummyClassifier(strategy='most_frequent')`, mô hình chính dùng `LogisticRegression(max_iter=1000, random_state=42)`.",
         "Tính `roc_auc_score(y_te, pipe.predict_proba(X_te)[:, 1])` từ xác suất lớp dương."
       ],
       "solution": "def evaluate_churn_baseline_and_lr(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"]\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    dummy = DummyClassifier(strategy=\"most_frequent\").fit(X_tr, y_tr)\n    lr_pipe = Pipeline([(\"prep\", prep), (\"clf\", LogisticRegression(max_iter=1000, random_state=42))]).fit(X_tr, y_tr)\n    return {\n        \"dummy_acc\": round(float(accuracy_score(y_te, dummy.predict(X_te))), 4),\n        \"lr_acc\": round(float(accuracy_score(y_te, lr_pipe.predict(X_te))), 4),\n        \"lr_roc_auc\": round(float(roc_auc_score(y_te, lr_pipe.predict_proba(X_te)[:, 1])), 4),\n    }",
-      "explanation": "So với mốc đoán toàn nhãn 0 (`dummy_acc = 0.7375`), mô hình `LogisticRegression` trong `Pipeline` nâng Accuracy lên `0.8063` và đạt `ROC-AUC = 0.8436`.",
+      "explanation": "So với mốc đoán toàn nhãn 0 (`dummy_acc = 0.7375`), mô hình `LogisticRegression` trong `Pipeline` nâng Accuracy lên `0.8375` và đạt `ROC-AUC = 0.8376`.",
       "rubric": [
         "Giữ nguyên `stratify=y` và `random_state=42` khi tách tập.",
         "Dùng `Pipeline` đóng gói `ColumnTransformer` với `SimpleImputer`, `StandardScaler`, `OneHotEncoder`.",
@@ -101,7 +101,7 @@
       "prompt": "Đoạn code gợi ý dưới đây mắc hai lỗi phổ biến: (1) chuẩn hóa `StandardScaler` trên toàn bảng trước khi tách tập (data leakage) và (2) bỏ qua giá trị thiếu ở `distance_km`, `house_age`, `condition` gây lỗi khi `Ridge` chạy. Hãy sửa lại hàm `fixed_housing_pipeline(df)` dùng `Pipeline` chuẩn và trả về `mae`, `rmse`, `r2` trên tập Test (`test_size=0.20, random_state=42`).",
       "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef fixed_housing_pipeline(df: pd.DataFrame) -> dict[str, float]:\n    # Code lỗi mẫu:\n    # X = df.drop(columns=[\"price_billion\"])\n    # X_num = StandardScaler().fit_transform(X[[\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]])\n    # X_tr, X_te, y_tr, y_te = train_test_split(X_num, df[\"price_billion\"], test_size=0.2, random_state=42)\n    # reg = Ridge(alpha=1.0).fit(X_tr, y_tr) -> lỗi NaN và thiếu cột chữ\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(fixed_housing_pipeline(df))",
       "sampleInput": "datasets/housing_prices.csv (600 dòng)",
-      "sampleOutput": "{'mae': 0.3595, 'rmse': 0.5673, 'r2': 0.9626}",
+      "sampleOutput": "{'mae': 0.402, 'rmse': 0.5176, 'r2': 0.9564}",
       "hints": [
         "Gọi `train_test_split(X, y, test_size=0.20, random_state=42)` đầu tiên trên DataFrame gốc.",
         "Dùng `SimpleImputer(strategy='median')` cho 6 cột số và `SimpleImputer(strategy='most_frequent')` + `OneHotEncoder(handle_unknown='ignore', sparse_output=False)` cho `district`, `condition`.",
@@ -123,14 +123,14 @@
       "prompt": "Hãy viết hàm `segment_churn_customers(df)` áp dụng Học không giám sát trên 4 đặc trưng số `['tenure_months', 'monthly_fee', 'usage_gb', 'support_tickets']`: điền thiếu bằng trung vị, chuẩn hóa bằng `StandardScaler`, phân 3 cụm bằng `KMeans(n_clusters=3, n_init=10, random_state=42)`, sau đó đối chiếu với cột `churn` thật để trả về `cluster_churn_rates_sorted` (danh sách tỷ lệ churn tăng dần) và `silhouette` (`silhouette_score` làm tròn 4 chữ số).",
       "starterCode": "import pandas as pd\nfrom sklearn.cluster import KMeans\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.metrics import silhouette_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef segment_churn_customers(df: pd.DataFrame) -> dict:\n    # Viết code phân cụm không giám sát và đối chiếu tỷ lệ churn\n    pass\n\ndf = pd.read_csv(\"datasets/telecom_churn.csv\")\nprint(segment_churn_customers(df))",
       "sampleInput": "4 cột hành vi của 800 khách hàng viễn thông",
-      "sampleOutput": "{'cluster_churn_rates_sorted': [0.1014, 0.3217, 0.4465], 'silhouette': 0.2037}",
+      "sampleOutput": "{'cluster_churn_rates_sorted': [0.0946, 0.2762, 0.5079], 'silhouette': 0.2041}",
       "hints": [
         "Chỉ truyền 4 cột số hành vi vào `Pipeline([('imp', SimpleImputer(strategy='median')), ('sc', StandardScaler())])` (tuyệt đối không đưa cột `churn` vào `KMeans`).",
         "Chạy `km.fit_predict(X_proc)` trên ma trận đã chuẩn hóa.",
-        "Dùng `df.groupby(labels)['churn'].mean()` rồi sắp xếp tăng dần để ra `[0.1014, 0.3217, 0.4465]`."
+        "Dùng `df.groupby(labels)['churn'].mean()` rồi sắp xếp tăng dần để ra `[0.0946, 0.2762, 0.5079]`."
       ],
       "solution": "def segment_churn_customers(df: pd.DataFrame) -> dict:\n    cluster_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\"]\n    prep = Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())])\n    X_proc = prep.fit_transform(df[cluster_cols])\n    km = KMeans(n_clusters=3, n_init=10, random_state=42)\n    labels = km.fit_predict(X_proc)\n    work = df[[\"churn\"]].copy()\n    work[\"cluster\"] = labels\n    rates = sorted([round(float(v), 4) for v in work.groupby(\"cluster\")[\"churn\"].mean()])\n    sil = round(float(silhouette_score(X_proc, labels)), 4)\n    return {\"cluster_churn_rates_sorted\": rates, \"silhouette\": sil}",
-      "explanation": "Dù `KMeans` không hề nhìn thấy nhãn `churn`, 3 cụm hành vi tự tách biệt rõ mức rủi ro rời bỏ: cụm trung thành chỉ `10.14%` churn trong khi cụm hay gọi hỗ trợ lên tới `44.65%`.",
+      "explanation": "Dù `KMeans` không hề nhìn thấy nhãn `churn`, 3 cụm hành vi tự tách biệt rõ mức rủi ro rời bỏ: cụm thấp nhất chỉ `9.46%` churn trong khi cụm cao nhất lên tới `50.79%`.",
       "rubric": [
         "Không đưa nhãn `churn` vào bước `fit_transform` và `KMeans`.",
         "Chuẩn hóa đặc trưng trước khi tính khoảng cách cụm.",
@@ -145,13 +145,13 @@
       "prompt": "Hoàn thiện hàm `compare_housing_cv_baselines(df)` để so sánh 3 mô hình `DummyRegressor(strategy='mean')`, `LinearRegression()`, và `Ridge(alpha=1.0)` bằng 5-fold `KFold(n_splits=5, shuffle=True, random_state=42)` với metric `neg_root_mean_squared_error`. Trả về dictionary chứa RMSE trung bình dương làm tròn 4 chữ số cho từng mô hình.",
       "starterCode": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.dummy import DummyRegressor\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LinearRegression, Ridge\nfrom sklearn.model_selection import KFold, cross_val_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ndef compare_housing_cv_baselines(df: pd.DataFrame) -> dict[str, float]:\n    # So sánh RMSE 5-fold CV của 3 mô hình\n    pass\n\ndf = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(compare_housing_cv_baselines(df))",
       "sampleInput": "datasets/housing_prices.csv (600 dòng)",
-      "sampleOutput": "{'DummyRegressor': 2.9422, 'LinearRegression': 0.5332, 'Ridge': 0.5346}",
+      "sampleOutput": "{'DummyRegressor': 2.7912, 'LinearRegression': 0.5068, 'Ridge': 0.5081}",
       "hints": [
         "Đưa bộ tiền xử lý `ColumnTransformer` vào bên trong `Pipeline` truyền cho `cross_val_score` để mỗi fold tự fit scaler và imputer riêng.",
         "`cross_val_score` với `scoring='neg_root_mean_squared_error'` trả về số âm nên cần lấy `-scores.mean()`."
       ],
       "solution": "def compare_housing_cv_baselines(df: pd.DataFrame) -> dict[str, float]:\n    X = df.drop(columns=[\"price_billion\"])\n    y = df[\"price_billion\"]\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    cv = KFold(n_splits=5, shuffle=True, random_state=42)\n    models = {\n        \"DummyRegressor\": DummyRegressor(strategy=\"mean\"),\n        \"LinearRegression\": LinearRegression(),\n        \"Ridge\": Ridge(alpha=1.0),\n    }\n    out = {}\n    for name, est in models.items():\n        prep = ColumnTransformer([\n            (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n            (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n        ])\n        pipe = Pipeline([(\"prep\", prep), (\"reg\", est)])\n        scores = cross_val_score(pipe, X, y, cv=cv, scoring=\"neg_root_mean_squared_error\")\n        out[name] = round(float(-scores.mean()), 4)\n    return out",
-      "explanation": "Đặt `ColumnTransformer` vào `Pipeline` khi chạy `cross_val_score` đảm bảo không có rò rỉ dữ liệu giữa các fold. Kết quả cho thấy `LinearRegression` và `Ridge` giảm sai số từ `2.9422` tỷ (Dummy) xuống khoảng `0.53` tỷ.",
+      "explanation": "Đặt `ColumnTransformer` vào `Pipeline` khi chạy `cross_val_score` đảm bảo không có rò rỉ dữ liệu giữa các fold. Kết quả cho thấy `LinearRegression` và `Ridge` giảm sai số từ `2.7912` tỷ (Dummy) xuống khoảng `0.51` tỷ.",
       "rubric": [
         "Dùng `Pipeline` trong `cross_val_score` thay vì fit tiền xử lý bên ngoài.",
         "Đảo dấu đúng khi chuyển từ `neg_root_mean_squared_error` sang RMSE dương.",

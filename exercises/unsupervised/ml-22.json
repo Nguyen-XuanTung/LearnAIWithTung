@@ -6,13 +6,13 @@
       "type": "single_choice",
       "question": "Trên tập `datasets/customer_rfm.csv`, vì sao bắt buộc phải đưa `StandardScaler` vào trước `KMeans` trong `Pipeline`?",
       "options": [
-        "Vì `recency_days` có độ lệch chuẩn `56.56` lớn gấp `55` lần `avg_basket` (`1.02`), nên nếu không chuẩn hóa khoảng cách Euclid sẽ bị chi phối gần như hoàn toàn bởi `recency_days`",
+        "Vì `recency_days` có độ lệch chuẩn `58.39` lớn gấp khoảng `66` lần `avg_basket` (`0.88`), nên nếu không chuẩn hóa khoảng cách Euclid sẽ bị chi phối gần như hoàn toàn bởi `recency_days`",
         "Vì `KMeans` không nhận bảng `pandas.DataFrame` chưa chuyển thành `float32`",
         "Vì `StandardScaler` tự động tìm số cụm $K$ tối ưu cho K-Means",
         "Vì `k-means++` chỉ chạy được khi các cột đều lớn hơn 0"
       ],
       "correctAnswer": 0,
-      "explanation": "Khoảng cách Euclid bình phương cộng thẳng chênh lệch từng cột; thiếu `StandardScaler` trên RFM kéo `Silhouette` trên không gian chuẩn tụt từ `0.4410` xuống `0.2779`."
+      "explanation": "Khoảng cách Euclid bình phương cộng thẳng chênh lệch từng cột; thiếu `StandardScaler` trên RFM kéo `Silhouette` trên không gian chuẩn tụt từ `0.3800` xuống `0.1165`."
     },
     {
       "id": "ml-22-q2",
@@ -24,10 +24,10 @@
     {
       "id": "ml-22-q3",
       "type": "single_choice",
-      "question": "Trên `customer_rfm.csv`, dù `K=2` cho `Silhouette = 0.4715` cao hơn `K=4` (`0.4410`), vì sao đội ngũ marketing vẫn chọn `K=4`?",
+      "question": "Trên `customer_rfm.csv`, dù `K=2` cho `Silhouette = 0.3840` cao hơn `K=4` (`0.3800`), vì sao đội ngũ marketing vẫn chọn `K=4`?",
       "options": [
         "Vì `KMeans` chỉ hỗ trợ tối thiểu 4 cụm trên dữ liệu 4 cột",
-        "Vì `K=4` có `Inertia = 477.94` tại góc gập Elbow và tách riêng được nhóm khách mua giỏ hàng rất lớn (`4.32` triệu) nhưng thưa qua kênh Web vốn bị gộp chung nếu chỉ chọn `K=2`",
+        "Vì `K=4` có `Inertia = 694.52` tại góc gập Elbow và tách riêng được nhóm khách mua giỏ hàng rất lớn (`3.05` triệu) nhưng thưa qua kênh Web vốn bị gộp chung nếu chỉ chọn `K=2`",
         "Vì `K=4` giúp loại bỏ cột `customer_id` tự động",
         "Vì `Silhouette` ở `K=4` luôn bằng 1,0 trên dữ liệu thực tế"
       ],
@@ -79,14 +79,14 @@
       "prompt": "Viết hàm `run_kmeans_k5(df)` tạo `Pipeline([(\"scaler\", StandardScaler()), (\"km\", KMeans(n_clusters=5, init=\"k-means++\", n_init=10, random_state=42))])` trên 4 cột RFM `['recency_days', 'frequency', 'monetary_million', 'avg_basket']`, trả về `inertia` (làm tròn 2 chữ số), `silhouette` (tính trên không gian đã chuẩn hóa, làm tròn 4 chữ số) và `largest_cluster_size` (int).",
       "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.cluster import KMeans\nfrom sklearn.metrics import silhouette_score\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef run_kmeans_k5(df: pd.DataFrame) -> dict[str, float]:\n    # Chỉnh sửa code tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(run_kmeans_k5(df))",
       "sampleInput": "datasets/customer_rfm.csv (500 dòng)",
-      "sampleOutput": "{'inertia': 387.09, 'silhouette': 0.4156, 'largest_cluster_size': 136}",
+      "sampleOutput": "{'inertia': 591.54, 'silhouette': 0.3357, 'largest_cluster_size': 220}",
       "hints": [
         "Chọn đúng 4 cột số RFM vào `X_rfm`.",
         "Lấy ma trận đã scale qua `pipe.named_steps['scaler'].transform(X_rfm)` trước khi truyền vào `silhouette_score`.",
         "Dùng `int(np.max(np.bincount(labels)))` để đếm kích thước cụm lớn nhất."
       ],
       "solution": "def run_kmeans_k5(df: pd.DataFrame) -> dict[str, float]:\n    X_rfm = df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]].copy()\n    pipe = Pipeline([(\"scaler\", StandardScaler()), (\"km\", KMeans(n_clusters=5, init=\"k-means++\", n_init=10, random_state=42))])\n    labels = pipe.fit_predict(X_rfm)\n    X_sc = pipe.named_steps[\"scaler\"].transform(X_rfm)\n    return {\n        \"inertia\": round(float(pipe.named_steps[\"km\"].inertia_), 2),\n        \"silhouette\": round(float(silhouette_score(X_sc, labels)), 4),\n        \"largest_cluster_size\": int(np.max(np.bincount(labels))),\n    }",
-      "explanation": "Tại `K=5`, `Inertia` giảm tiếp từ `477.94` (`K=4`) xuống `387.09` nhưng `Silhouette` cũng giảm từ `0.4410` xuống `0.4156`, cho thấy chia thêm cụm thứ 5 bắt đầu xé nhỏ một nhóm tự nhiên.",
+      "explanation": "Tại `K=5`, `Inertia` giảm tiếp từ `694.52` (`K=4`) xuống `591.54` nhưng `Silhouette` cũng giảm từ `0.3800` xuống `0.3357`, cho thấy chia thêm cụm thứ 5 bắt đầu xé nhỏ một nhóm tự nhiên.",
       "rubric": [
         "Dùng Pipeline StandardScaler + KMeans(n_clusters=5, init='k-means++', n_init=10, random_state=42).",
         "Tính silhouette_score đúng trên không gian đã chuẩn hóa.",
@@ -98,17 +98,17 @@
       "exerciseType": "debug",
       "title": "Dạng C (Debug): Sửa lỗi quên StandardScaler khi phân cụm RFM",
       "dataset": "datasets/customer_rfm.csv",
-      "prompt": "Đoạn code dưới đây chạy thẳng `KMeans(n_clusters=4)` trên dữ liệu RFM thô làm cột `recency_days` nuốt trọn khoảng cách Euclid (`silhouette` trên không gian chuẩn tụt xuống `0.2779`). Hãy sửa lại hàm `fixed_scaled_kmeans(df)` bằng cách bọc `StandardScaler()` trước `KMeans(n_clusters=4, init='k-means++', n_init=10, random_state=42)` trong `Pipeline`, rồi trả về `silhouette_scaled` và `min_cluster_size`.",
+      "prompt": "Đoạn code dưới đây chạy thẳng `KMeans(n_clusters=4)` trên dữ liệu RFM thô làm cột `recency_days` nuốt trọn khoảng cách Euclid (`silhouette` trên không gian chuẩn tụt xuống `0.1165`). Hãy sửa lại hàm `fixed_scaled_kmeans(df)` bằng cách bọc `StandardScaler()` trước `KMeans(n_clusters=4, init='k-means++', n_init=10, random_state=42)` trong `Pipeline`, rồi trả về `silhouette_scaled` và `min_cluster_size`.",
       "starterCode": "# CẢNH BÁO: CODE QUÊN CHUẨN HÓA THANG ĐO\nimport numpy as np\nimport pandas as pd\nfrom sklearn.cluster import KMeans\nfrom sklearn.metrics import silhouette_score\n\n# Buggy:\n# labels = KMeans(n_clusters=4, random_state=42).fit_predict(df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]])\n\ndef fixed_scaled_kmeans(df: pd.DataFrame) -> dict[str, float]:\n    # Viết bản sửa lỗi hoàn chỉnh tại đây\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(fixed_scaled_kmeans(df))",
       "sampleInput": "datasets/customer_rfm.csv (500 dòng)",
-      "sampleOutput": "{'silhouette_scaled': 0.441, 'min_cluster_size': 34}",
+      "sampleOutput": "{'silhouette_scaled': 0.38, 'min_cluster_size': 66}",
       "hints": [
         "Import `Pipeline` và `StandardScaler`.",
         "Chạy `labels = pipe.fit_predict(X_rfm)` và đo `silhouette_score(pipe.named_steps['scaler'].transform(X_rfm), labels)`.",
         "Đếm kích thước nhỏ nhất qua `int(np.min(np.bincount(labels)))`."
       ],
       "solution": "from sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef fixed_scaled_kmeans(df: pd.DataFrame) -> dict[str, float]:\n    X_rfm = df[[\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]].copy()\n    pipe = Pipeline([(\"scaler\", StandardScaler()), (\"km\", KMeans(n_clusters=4, init=\"k-means++\", n_init=10, random_state=42))])\n    labels = pipe.fit_predict(X_rfm)\n    X_sc = pipe.named_steps[\"scaler\"].transform(X_rfm)\n    return {\n        \"silhouette_scaled\": round(float(silhouette_score(X_sc, labels)), 4),\n        \"min_cluster_size\": int(np.min(np.bincount(labels))),\n    }",
-      "explanation": "Đặt `StandardScaler` vào `Pipeline` khôi phục sự cân bằng giữa bốn chiều RFM, nâng `Silhouette` từ `0.2779` lên `0.4410` và phát hiện chính xác nhóm `34` khách mua giỏ hàng giá trị cao.",
+      "explanation": "Đặt `StandardScaler` vào `Pipeline` khôi phục sự cân bằng giữa bốn chiều RFM, nâng `Silhouette` từ `0.1165` lên `0.3800`; cụm nhỏ nhất (`66` khách) là nhóm mua giỏ hàng giá trị cao.",
       "rubric": [
         "Đưa StandardScaler vào Pipeline trước KMeans.",
         "Đặt đúng init='k-means++', n_init=10, random_state=42.",
@@ -123,14 +123,14 @@
       "prompt": "Sau khi fit `Pipeline([(\"scaler\", StandardScaler()), (\"km\", KMeans(n_clusters=4, init=\"k-means++\", n_init=10, random_state=42))])` trên `customer_rfm.csv`, hãy viết hàm `profile_and_assign_vip(df)` để: (1) dự đoán cụm cho một khách hàng mới có `recency_days=5, frequency=30, monetary_million=38.0, avg_basket=1.27`, và (2) tính mức chi tiêu trung bình thực tế (`monetary_million`) của cụm mà khách hàng mới đó rơi vào. Trả về `vip_cluster_id` và `vip_cluster_monetary_mean` (làm tròn 2 chữ số).",
       "starterCode": "import pandas as pd\nfrom sklearn.cluster import KMeans\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef profile_and_assign_vip(df: pd.DataFrame) -> dict[str, float]:\n    # Fit Pipeline K=4, gắn nhãn ngược về bảng gốc và dự đoán khách hàng mới\n    pass\n\ndf = pd.read_csv(\"datasets/customer_rfm.csv\")\nprint(profile_and_assign_vip(df))",
       "sampleInput": "datasets/customer_rfm.csv + khách hàng mới (5, 30, 38.0, 1.27)",
-      "sampleOutput": "{'vip_cluster_id': 1, 'vip_cluster_monetary_mean': 28.1}",
+      "sampleOutput": "{'vip_cluster_id': 1, 'vip_cluster_monetary_mean': 28.26}",
       "hints": [
         "Tạo bản sao `work = df.copy()` và gán `work['cluster'] = pipe.fit_predict(X_rfm)`.",
         "Tạo `new_cust = pd.DataFrame([{'recency_days': 5, 'frequency': 30, 'monetary_million': 38.0, 'avg_basket': 1.27}])` rồi gọi `pipe.predict(new_cust)[0]`.",
         "Lọc `work.loc[work['cluster'] == vip_cid, 'monetary_million'].mean()` để đọc đặc trưng gốc của phân khúc đó."
       ],
       "solution": "def profile_and_assign_vip(df: pd.DataFrame) -> dict[str, float]:\n    rfm_cols = [\"recency_days\", \"frequency\", \"monetary_million\", \"avg_basket\"]\n    pipe = Pipeline([(\"scaler\", StandardScaler()), (\"km\", KMeans(n_clusters=4, init=\"k-means++\", n_init=10, random_state=42))])\n    work = df.copy()\n    work[\"cluster\"] = pipe.fit_predict(work[rfm_cols])\n    new_cust = pd.DataFrame([{\"recency_days\": 5, \"frequency\": 30, \"monetary_million\": 38.0, \"avg_basket\": 1.27}])\n    vip_cid = int(pipe.predict(new_cust)[0])\n    vip_monetary = float(work.loc[work[\"cluster\"] == vip_cid, \"monetary_million\"].mean())\n    return {\"vip_cluster_id\": vip_cid, \"vip_cluster_monetary_mean\": round(vip_monetary, 2)}",
-      "explanation": "Dùng `pipe.predict(...)` tự động chuẩn hóa mẫu mới theo trung bình và độ lệch chuẩn của tập gốc, gán ngay vào cụm `1` (phân khúc VIP có chi tiêu trung bình `28.1` triệu đồng).",
+      "explanation": "Dùng `pipe.predict(...)` tự động chuẩn hóa mẫu mới theo trung bình và độ lệch chuẩn của tập gốc, gán ngay vào cụm `1` (phân khúc VIP có chi tiêu trung bình `28.26` triệu đồng).",
       "rubric": [
         "Dùng Pipeline để predict khách hàng mới cùng thang đo đã fit.",
         "Gắn nhãn ngược về bảng gốc để tính trung bình chi tiêu thực tế.",

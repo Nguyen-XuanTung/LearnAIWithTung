@@ -4,7 +4,7 @@
     {
       "id": "kag-03-q1",
       "type": "single_choice",
-      "question": "Khi giải bài toán Regression trên `housing_prices.csv` được chấm bằng `RMSLE`, vì sao `Ridge_raw` (`0.0866`) lại đạt `OOF RMSLE` tốt hơn `Ridge_log1p` (`0.1132`)?",
+      "question": "Khi giải bài toán Regression trên `housing_prices.csv` được chấm bằng `RMSLE`, vì sao `Ridge_raw` (`0.0723`) lại đạt `OOF RMSLE` tốt hơn `Ridge_log1p` (`0.1065`)?",
       "options": [
         "Vì `RMSLE` luôn cấm dùng phép biến đổi logarit ở mục tiêu",
         "Vì `TransformedTargetRegressor` không hoạt động được với `ColumnTransformer`",
@@ -57,14 +57,14 @@
       "prompt": "Trên `housing_prices.csv` (chia `80% Dev / 20% Test` với `random_state=42`), hãy viết hàm `compare_housing_raw_vs_log1p(df_housing)` chạy 5-fold `KFold(n_splits=5, shuffle=True, random_state=42)` trên `Dev` để so sánh `Ridge(alpha=1.0)` học trên nhãn gốc (`ridge_raw_rmsle`) và `TransformedTargetRegressor(Ridge(alpha=1.0), func=np.log1p, inverse_func=np.expm1)` (`ridge_log1p_rmsle`). Kẹp dự đoán `np.clip(..., 0.1, None)` và trả về dictionary hai giá trị `OOF RMSLE` làm tròn 4 chữ số.",
       "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer, TransformedTargetRegressor\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_log_error\nfrom sklearn.model_selection import KFold, train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nSEED = 42\n\ndef compare_housing_raw_vs_log1p(df_housing: pd.DataFrame) -> dict[str, float]:\n    # So sánh Ridge raw vs TransformedTargetRegressor(log1p) bằng 5-fold KFold OOF\n    pass\n\ndf_h = pd.read_csv(\"datasets/housing_prices.csv\")\nprint(compare_housing_raw_vs_log1p(df_h))",
       "sampleInput": "datasets/housing_prices.csv (600 dòng)",
-      "sampleOutput": "{'ridge_raw_rmsle': 0.0866, 'ridge_log1p_rmsle': 0.1132}",
+      "sampleOutput": "{'ridge_raw_rmsle': 0.0723, 'ridge_log1p_rmsle': 0.1065}",
       "hints": [
         "Tách `X_dev, _, y_dev, _ = train_test_split(X, y, test_size=0.20, random_state=42)`.",
         "Đặt `TransformedTargetRegressor` làm bước `('reg', ...)` bên trong `Pipeline` sau `ColumnTransformer`.",
         "Gọi `np.clip(pipe.predict(...), 0.1, None)` trước khi tính `root_mean_squared_log_error(y_dev, oof)`."
       ],
       "solution": "def compare_housing_raw_vs_log1p(df_housing: pd.DataFrame) -> dict[str, float]:\n    X = df_housing.drop(columns=[\"price_billion\"])\n    y = df_housing[\"price_billion\"].to_numpy(dtype=np.float64)\n    X_dev, _, y_dev, _ = train_test_split(X, y, test_size=0.20, random_state=SEED)\n    num_cols = [\"area_m2\", \"bedrooms\", \"bathrooms\", \"distance_km\", \"house_age\", \"floor\"]\n    cat_cols = [\"district\", \"condition\"]\n    kf = KFold(n_splits=5, shuffle=True, random_state=SEED)\n    def eval_oof(use_log: bool) -> float:\n        oof = np.zeros(len(X_dev), dtype=np.float64)\n        for tr, va in kf.split(X_dev):\n            prep = ColumnTransformer([\n                (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n                (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n            ])\n            reg = TransformedTargetRegressor(Ridge(alpha=1.0), func=np.log1p, inverse_func=np.expm1) if use_log else Ridge(alpha=1.0)\n            pipe = Pipeline([(\"prep\", prep), (\"reg\", reg)]).fit(X_dev.iloc[tr], y_dev[tr])\n            oof[va] = np.clip(pipe.predict(X_dev.iloc[va]), 0.1, None)\n        return round(float(root_mean_squared_log_error(y_dev, oof)), 4)\n    return {\"ridge_raw_rmsle\": eval_oof(False), \"ridge_log1p_rmsle\": eval_oof(True)}",
-      "explanation": "Kết quả chứng minh phải luôn đo trực tiếp CV: trên dữ liệu giá nhà tuyến tính `housing_prices.csv`, `Ridge_raw` (`0.0866`) vượt trội rõ rệt so với `Ridge_log1p` (`0.1132`).",
+      "explanation": "Kết quả chứng minh phải luôn đo trực tiếp CV: trên dữ liệu giá nhà tuyến tính `housing_prices.csv`, `Ridge_raw` (`0.0723`) vượt trội rõ rệt so với `Ridge_log1p` (`0.1065`).",
       "rubric": [
         "So sánh đúng hai cấu hình trên cùng 5 fold `KFold`.",
         "Kẹp giá trị dương trước khi tính `root_mean_squared_log_error`."
@@ -78,14 +78,14 @@
       "prompt": "Viết hàm `fix_causal_ts_features_and_eval(df_sales)` tạo đặc trưng nhân quả chuẩn cho `retail_sales_daily.csv`: chuyển `date` sang datetime và `sort_values('date')`, tạo `lag_1`, `lag_7`, `roll_mean_7` từ `sales.shift(1).rolling(7).mean()`, `dayofweek`, rồi `dropna()`. Lấy phần `Dev` (`iloc[:-90]`), đánh giá `SeasonalNaive (lag_7)` và `Pipeline([StandardScaler(), Ridge(alpha=5.0)])` qua `TimeSeriesSplit(n_splits=5)` và trả về `naive_smape`, `ridge_smape`, `ridge_rmse` (làm tròn 4 chữ số).",
       "starterCode": "import numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import Ridge\nfrom sklearn.metrics import root_mean_squared_error\nfrom sklearn.model_selection import TimeSeriesSplit\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef smape(y_true: np.ndarray, y_pred: np.ndarray) -> float:\n    denom = np.abs(y_true) + np.abs(y_pred) + 1e-8\n    return float(100.0 * np.mean(2.0 * np.abs(y_pred - y_true) / denom))\n\ndef fix_causal_ts_features_and_eval(df_sales: pd.DataFrame) -> dict[str, float]:\n    # Cài đặt pipeline đặc trưng nhân quả + TimeSeriesSplit sạch\n    pass\n\ndf_s = pd.read_csv(\"datasets/retail_sales_daily.csv\")\nprint(fix_causal_ts_features_and_eval(df_s))",
       "sampleInput": "datasets/retail_sales_daily.csv (730 ngày)",
-      "sampleOutput": "{'naive_smape': 9.2499, 'ridge_smape': 5.6967, 'ridge_rmse': 10.5264}",
+      "sampleOutput": "{'naive_smape': 8.5038, 'ridge_smape': 5.8538, 'ridge_rmse': 10.726}",
       "hints": [
         "Gọi `work['date'] = pd.to_datetime(work['date'])` và `work = work.sort_values('date').reset_index(drop=True)` trước tiên.",
         "Dùng danh sách cột `['lag_1', 'lag_7', 'roll_mean_7', 'dayofweek', 'promo', 'is_holiday', 'temperature_c']`.",
         "Lấy trung bình qua 5 fold của `TimeSeriesSplit(n_splits=5)`."
       ],
       "solution": "def fix_causal_ts_features_and_eval(df_sales: pd.DataFrame) -> dict[str, float]:\n    work = df_sales.copy()\n    work[\"date\"] = pd.to_datetime(work[\"date\"])\n    work = work.sort_values(\"date\").reset_index(drop=True)\n    work[\"lag_1\"] = work[\"sales\"].shift(1)\n    work[\"lag_7\"] = work[\"sales\"].shift(7)\n    work[\"roll_mean_7\"] = work[\"sales\"].shift(1).rolling(7).mean()\n    work[\"dayofweek\"] = work[\"date\"].dt.dayofweek\n    work = work.dropna().reset_index(drop=True)\n    dev = work.iloc[:-90].reset_index(drop=True)\n    cols = [\"lag_1\", \"lag_7\", \"roll_mean_7\", \"dayofweek\", \"promo\", \"is_holiday\", \"temperature_c\"]\n    X_dev, y_dev = dev[cols], dev[\"sales\"].to_numpy(dtype=np.float64)\n    tscv = TimeSeriesSplit(n_splits=5)\n    naive_smapes, ridge_smapes, ridge_rmses = [], [], []\n    for tr, va in tscv.split(X_dev):\n        naive_smapes.append(smape(y_dev[va], X_dev.iloc[va][\"lag_7\"].to_numpy()))\n        pipe = Pipeline([(\"sc\", StandardScaler()), (\"reg\", Ridge(alpha=5.0))]).fit(X_dev.iloc[tr], y_dev[tr])\n        pred = np.clip(pipe.predict(X_dev.iloc[va]), 0.0, None)\n        ridge_rmses.append(float(root_mean_squared_error(y_dev[va], pred)))\n        ridge_smapes.append(smape(y_dev[va], pred))\n    return {\n        \"naive_smape\": round(float(np.mean(naive_smapes)), 4),\n        \"ridge_smape\": round(float(np.mean(ridge_smapes)), 4),\n        \"ridge_rmse\": round(float(np.mean(ridge_rmses)), 4),\n    }",
-      "explanation": "Nhờ đặc trưng nhân quả `shift(1)` và `TimeSeriesSplit`, mô hình `Ridge` cắt giảm `SMAPE` từ `9.2499%` (`SeasonalNaive`) xuống `5.6967%` mà hoàn toàn không rò rỉ tương lai.",
+      "explanation": "Nhờ đặc trưng nhân quả `shift(1)` và `TimeSeriesSplit`, mô hình `Ridge` cắt giảm `SMAPE` từ `8.5038%` (`SeasonalNaive`) xuống `5.8538%` mà hoàn toàn không rò rỉ tương lai.",
       "rubric": [
         "Sắp xếp thời gian tăng dần trước khi dịch `shift`.",
         "Đánh giá sạch bằng `TimeSeriesSplit` không xáo trộn ngẫu nhiên."

@@ -77,3 +77,4 @@ Quy ước cổng của dự án: `5700` (dev/demo), `5701` (preview), `5702` (P
 
 - Tiến độ học tập, vị trí đọc dở, điểm quiz, ghi chú và bookmark được lưu cục bộ trong IndexedDB. Dexie schema v3 chuyển dữ liệu v1 sang module v2; schema v4 chuyển dữ liệu của khóa Xử lý ảnh 14 bài sang khóa 52 bài: đánh dấu hoàn thành chỉ chép sang bài dạy cùng nội dung, ghi chú cũ giữ nguyên chữ, mọi bản ghi bị đổi được lưu lại trong bảng `legacyArchive` và trong tệp sao lưu (`src/storage/legacyXla.ts`).
 - Mã nguồn phần mềm: **MIT** ([LICENSE](LICENSE)). Nội dung bài giảng & bài tập: **CC BY 4.0** ([CONTENT_LICENSE.md](CONTENT_LICENSE.md)). Thông báo bên thứ ba: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Tám tệp CSV trong `datasets/` là dữ liệu tổng hợp do dự án tự sinh bằng `scripts/gen_datasets.py` (mỗi tệp một seed), phát hành theo **MIT** cùng mã nguồn; cách sinh và lịch sử ghi trong [datasets/README.md](datasets/README.md).

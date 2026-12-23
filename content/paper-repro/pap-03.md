@@ -4,14 +4,14 @@ title: Tìm implementation chính thức và tái lập bằng thư viện hiệ
 format: lecture
 ---
 
-Bản tái lập mạng residual có cổng (lấy từ paper mẫu trong [Đọc paper có hệ thống: Abstract, Method, Bảng và Biểu đồ](/#/lesson/pap-01)) đạt test AUC 0,8511 trên dữ liệu rời mạng, hơn LogReg 0,8436. Tái lập thành công? Hãy đổi số epoch.
+Bản tái lập mạng residual có cổng (lấy từ paper mẫu trong [Đọc paper có hệ thống: Abstract, Method, Bảng và Biểu đồ](/#/lesson/pap-01)) đạt test AUC 0,7968 trên dữ liệu rời mạng, kém LogReg 0,8376 và kém cả MLP thường 0,8107. Tái lập thất bại? Chưa vội kết luận: hãy đổi số epoch, đổi seed, đổi cách chia dữ liệu.
 
 ```figure
 /images/fig/pap/pap-repro-epochs.png
-caption: Test AUC sau mỗi 20 epoch, cùng split 640/160, seed 42. Bản tái lập chỉ vượt LogReg trong khoảng 20 đến 100 epoch; từ 160 epoch cả hai mạng đều tụt dưới 0,83 và tới 400 epoch còn khoảng 0,79.
+caption: Test AUC sau mỗi 20 epoch, cùng split 640/160, seed 42. Không epoch nào đưa được mạng nào lên tới LogReg. Bản tái lập cao nhất 0,810 ở epoch 40, MLP thường 0,811 ở epoch 80 đến 100; tới 400 epoch cả hai còn khoảng 0,70 đến 0,72.
 ```
 
-Con số 0,8511 phụ thuộc vào việc dừng ở epoch 80. Nếu con số 80 được chọn bằng cách nhìn tập test, tập test đã thành tập chỉnh tham số.
+Con số 0,7968 phụ thuộc vào việc dừng ở epoch 80; dừng ở epoch 40 thì bản tái lập được 0,8103. Nếu số epoch được chọn bằng cách nhìn tập test, tập test đã thành tập chỉnh tham số, dù kết quả đẹp hay xấu.
 
 ## Từ paper đến bản tái lập
 
@@ -37,13 +37,13 @@ caption: Năm bước của bài. Repo thiếu phần lớn các mục ở bư�
 
 ```figure
 /images/fig/pap/pap-repro-seeds.png
-caption: Test AUC sau 80 epoch khi chỉ đổi seed khởi tạo của PyTorch (0 đến 9). Bản tái lập đi từ 0,840 đến 0,868, MLP thường từ 0,825 đến 0,845.
+caption: Test AUC sau 80 epoch khi chỉ đổi seed khởi tạo của PyTorch (0 đến 9). Bản tái lập đi từ 0,772 đến 0,811, MLP thường từ 0,813 đến 0,827.
 ```
 
-Trên split này, bản tái lập hơn LogReg ở 9 trong 10 seed. Nhưng với 5-fold cross-validation, cùng 80 epoch: LogReg 0,8399, MLP thường 0,8284, bản tái lập 0,8283. Lợi thế biến mất khi đổi cách chia dữ liệu.
+Trên split này, bản tái lập kém MLP thường ở cả 10 seed. Nhưng với 5-fold cross-validation, cùng 80 epoch: LogReg 0,8188, bản tái lập 0,8138, MLP thường 0,8060. Thứ tự giữa hai mạng đảo ngược khi đổi cách chia dữ liệu; chỉ LogReg đứng đầu ở cả hai cách đo.
 
 > [!warn] Cần lưu ý
-> Paper ở đây là paper mẫu tự tạo của khóa, và hai repo được chấm trong ví dụ là mô tả giả định. Các con số AUC là kết quả chạy thật trên `telecom_churn.csv` với 800 dòng; trên bảng nhỏ như vậy, LogReg là đối thủ khó vượt.
+> Paper ở đây là paper mẫu tự tạo của khóa, và hai repo được chấm trong ví dụ là mô tả giả định. Các con số AUC là kết quả chạy thật trên `telecom_churn.csv`, một bảng tổng hợp 800 dòng; trên bảng nhỏ như vậy, LogReg là đối thủ khó vượt.
 
 ## Tự kiểm tra
 
@@ -55,9 +55,9 @@ Trên split này, bản tái lập hơn LogReg ở 9 trong 10 seed. Nhưng với
 **2.** Bạn muốn báo cáo kết quả bản tái lập. Nên ghi con số nào?
 
 > [!solution] Lời giải
-> AUC trung bình qua các fold (0,8283), với số epoch chọn trên dữ liệu kiểm định trong tập huấn luyện, kèm độ dao động theo seed. Không ghi 0,8511: đó là một split, một seed và một số epoch đẹp.
+> AUC trung bình qua các fold (0,8138), với số epoch chọn trên dữ liệu kiểm định trong tập huấn luyện, kèm độ dao động theo seed. Không ghi 0,7968, và cũng không đổi sang 0,8103 của epoch 40: cả hai là một split, một seed và một số epoch chọn khi đã nhìn tập test.
 
-**3.** Vì sao bản tái lập đạt điểm tốt sớm (40 epoch: 0,8555) còn MLP thường chỉ đạt đỉnh 0,8283 ở khoảng 120 đến 140 epoch?
+**3.** Vì sao bản tái lập đạt điểm tốt nhất sớm (40 epoch: 0,8103) còn MLP thường cần khoảng 80 đến 100 epoch mới đạt đỉnh (0,8107)?
 
 > [!solution] Lời giải
 > Một cách giải thích: nhờ đường tắt cộng thẳng, đầu ra của bản tái lập lúc đầu gần một hàm tuyến tính của tầng vào, nên nó nhanh chóng giống LogReg. MLP thường phải học qua hai tầng ReLU. Sau đó cả hai cùng học thuộc 640 dòng và tụt điểm.
@@ -93,9 +93,9 @@ repro_vs_sklearn
 
 ```output
                      model  test_auc  test_logloss
-sklearn_LogisticRegression    0.8436        0.4170
-          PyTorch_PlainMLP    0.8212        0.4432
-PyTorch_ResidualGatedRepro    0.8511        0.4132
+sklearn_LogisticRegression    0.8376        0.4187
+          PyTorch_PlainMLP    0.8107        0.4471
+PyTorch_ResidualGatedRepro    0.7968        0.4673
 ```
 
 ```snippet
@@ -103,11 +103,11 @@ robustness_checks
 ```
 
 ```output
-10 seed PyTorch, PlainMLP: test AUC từ 0.8251 đến 0.8448, trung bình 0.8336
-10 seed PyTorch, ResidualGated: test AUC từ 0.8400 đến 0.8682, trung bình 0.8549
-5-fold CV, 80 epoch: LogReg 0.8399 | PlainMLP 0.8284 | ResidualGated 0.8283
-Test AUC theo epoch, PlainMLP: 40: 0.8002, 80: 0.8212, 160: 0.8273, 400: 0.7904
-Test AUC theo epoch, ResidualGated: 40: 0.8555, 80: 0.8511, 160: 0.8210, 400: 0.7958
+10 seed PyTorch, PlainMLP: test AUC từ 0.8134 đến 0.8273, trung bình 0.8188
+10 seed PyTorch, ResidualGated: test AUC từ 0.7716 đến 0.8113, trung bình 0.7889
+5-fold CV, 80 epoch: LogReg 0.8188 | PlainMLP 0.8060 | ResidualGated 0.8138
+Test AUC theo epoch, PlainMLP: 40: 0.7593, 80: 0.8107, 160: 0.8004, 400: 0.7183
+Test AUC theo epoch, ResidualGated: 40: 0.8103, 80: 0.7968, 160: 0.7623, 400: 0.7008
 ```
 
 > [!deep] Đào sâu: seed và tính tái lập trong PyTorch

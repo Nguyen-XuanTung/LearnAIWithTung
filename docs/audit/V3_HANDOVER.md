@@ -4,7 +4,7 @@ Tệp này tóm tắt đợt V3 để chủ dự án nghiệm thu. Chi tiết t�
 
 ## Tóm tắt
 
-- Nhánh `feature/visual-learning-v3`, tách từ bản đã phát hành `a3cfabf` (đang chạy trên GitHub Pages). Chưa gộp vào `main`, chưa triển khai.
+- Nhánh `feature/visual-learning-v3`, tách từ bản đã phát hành `a3cfabf`. Sau khi nghiệm thu, chủ dự án yêu cầu một vòng hoàn thiện cuối (mục dưới) rồi cho phép gộp vào `main` và triển khai khi CI đạt.
 - 231 bài được rà: 179 bài viết lại theo khuôn V3, 52 bài Xử lý ảnh giữ nguyên theo yêu cầu, không còn bài nào chưa xử lý.
 - Mỗi bài viết lại mở bằng một tình huống và một hình tính từ ví dụ đã chạy, có tính tay, công thức sau ví dụ, tự kiểm tra với lời giải gập, phần đào sâu gập và nguồn.
 - 298 hình vẽ bằng chương trình trong 15 nhóm (`scripts/figlib/`), tổng 5,7 MB. Chạy lại cho đúng từng byte; mỗi hình có dòng trong `public/images/fig/figures.json` ghi con số nó thể hiện, và mọi hình đều được một bài dùng.
@@ -54,19 +54,32 @@ Viết lại bài buộc phải đọc lại từng file ví dụ. Các lỗi th
 - pap-02 in thời gian chạy ngay trong bảng ablation, câu hỏi cũ của ops-01 trích thời gian của một lần chạy cũ; thời gian đổi theo máy, và lời bài cũ trích những con số không lần chạy nào cho ra.
 - Tám bài để chữ có dấu ngoài bảng Latin-1 trong `\text{}` của công thức, nơi KaTeX không có nét chữ và trình duyệt phải mượn phông khác; nay chữ nằm ngoài công thức, cả kho không còn chỗ nào.
 
+## Vòng hoàn thiện cuối (23/12/2026)
+
+Theo yêu cầu sau nghiệm thu: không viết lại thêm bài, không thêm bài, không làm lại giao diện.
+
+- **Thời gian học.** `estimatedMinutes` của 179 bài ngoài Xử lý ảnh nay chỉ tính phần học bắt buộc (`scripts/set_minutes.py`): chữ, chú thích và sơ đồ chữ theo 200 âm tiết một phút, cộng 0,25 phút cho mỗi hình, ma trận hay công thức hiển thị và 1 phút cho mỗi mô phỏng; không tính code, output, lời giải và phần đào sâu đang gập. Tổng 179 bài từ 1.859 xuống 922 phút, trung vị từ 12 xuống 5 phút, mỗi bài từ 3 đến 9 phút. Trang chủ, trang môn và trang bài hiện cùng một số; `validate_content.py` báo lỗi khi số cũ. Không bài nào bị cắt chữ để đạt một con số. Xử lý ảnh giữ cách tính riêng của `apply_xla.py`.
+- **Dữ liệu mẫu.** Tám tệp CSV có từ commit `9d66853`, không kèm script sinh hay nguồn. Không xác minh được nguồn, nên bảy tệp số được thay bằng dữ liệu tổng hợp sinh từ `scripts/gen_datasets.py`, mỗi tệp một seed; `product_reviews_vi.csv` được dựng lại đúng từng byte. Cách sinh, seed và lịch sử ghi trong `datasets/README.md`; giấy phép MIT cùng mã nguồn; `tests/python/test_datasets.py` kiểm sinh lại đúng từng byte. Script giữ tên cột, số dòng, ô trống và quy ước của bản cũ (`return_pct` của tệp cổ phiếu là lợi suất log), và thêm GARCH(1,1) trong từng trạng thái của tệp cổ phiếu để biến động tụ cụm như bài ts-03 dạy.
+- **Kiểm lại sau khi thay dữ liệu.** 50 file ví dụ chạy lại; khối output và lời của 50 bài; 51 câu trắc nghiệm và 114 bài tập (đầu bài, đáp án mẫu, lời giải); 85 hình trong tám nhóm; notebook của 50 bài và 5 dự án; lời dẫn của 14 bài trong `curriculum.json`. Mọi câu hỏi dạng đoán output được chạy thử và in đúng đáp án đã đánh dấu. Khi số mới đổi kết luận, lời bài viết theo số mới; không chọn seed cho khớp lời cũ. Ví dụ: ts-04 nói rõ quy tắc giao dịch có lãi một phần vì cách sinh dữ liệu; uns-03 nói BIC còn giảm tới biên lưới (K = 7) trên một tập vốn không chia nhóm; dự án proj-02 nay ghi LogReg thắng LightGBM; mla-02 ghi không cách kết hợp nào vượt LogReg.
+- **Giao diện.** Nút Mục lục nằm trên thanh đầu trang, không còn phần tử nổi đè lên chữ, hình, chú thích hay công thức (`tests/e2e/reader-mobile.spec.ts`). Trang chủ giữ bố cục, thêm một hàng nhảy tới năm nhóm môn trên điện thoại và máy tính bảng. Độ tương phản đo bằng axe-core (wcag2a, wcag2aa, wcag21aa) trên 16 trang, nền sáng và tối, 390 và 1440 điểm ảnh: không vi phạm (`tests/e2e/a11y.spec.ts`).
+- **Nhất quán.** tfidf-explorer dùng đúng công thức của bài NLP (đếm thô, idf làm mượt, chuẩn hóa L2 như `TfidfVectorizer`, có kiểm thử so với scikit-learn). Dấu phẩy thập phân trong phòng thực hành, mô phỏng, công thức, thuật ngữ, câu hỏi và trang dự án; code giữ nguyên. hns-02 nói ngay đầu bài rằng đây là mô phỏng có kịch bản; hns-06, hns-17, llm-09, agt-06 bỏ các câu khái quát từ một ví dụ nhỏ. `opencv-python-headless` ghim 5.1.0.95, notebook dùng OpenCV in phiên bản đang chạy cạnh bản đã kiểm. Phần Hackathon 2026 giữ đúng các dữ kiện đã xác minh.
+- **Build.** Cảnh báo chunk trên 500 kB được đo bằng tải lạnh có giới hạn mạng: tách KaTeX và markdown khỏi `react/jsx-runtime` làm trang chủ từ 2,9 xuống 2,1 giây vì trang không có bài học không còn tải 435 kB đó. Ngưỡng cảnh báo đặt 700 kB vì chỉ còn chỉ mục tìm kiếm (630 kB, chỉ tải khi mở ô tìm kiếm) lớn hơn 500 kB. Không refactor lớn.
+- **CI.** Các action chuyển sang bản chạy Node 24: `checkout@v7`, `setup-node@v7`, `setup-python@v7`, `upload-artifact@v7`, `upload-pages-artifact@v5`, `deploy-pages@v5`.
+- **Lịch sử Git.** Đã rà 279 commit: không có khóa bí mật, tệp giáo trình hay thư mục `sources/`. Diff của vài commit cũ có đường dẫn thư mục máy cá nhân (tên tài khoản Windows); ghi nhận, không viết lại lịch sử, không force push.
+- **Gói npm.** Gói chạy trên web không có lỗ hổng theo `npm audit`; `minimatch` đã cập nhật. Còn `parse5` qua `jsdom`, chỉ dùng khi chạy kiểm thử, mức cao (DoS); sửa cần `jsdom` 29, thay đổi lớn, nên để lại.
+- Thay đổi chưa commit của chủ dự án trong `docs/verification/CURRICULUM_COVERAGE.md` được giữ nguyên và không đưa vào commit nào.
+
 ## Kiểm tra
 
-Lần chạy cuối ngày 23/12/2026 trên cả kho, máy Windows:
+Lần chạy cuối ngày 23/12/2026 trên cả kho, máy Windows, sau vòng hoàn thiện cuối:
 
-- `verify_examples.py`: 163/163 file ví dụ chạy đạt.
-- `verify_notebooks.py`: 109/109 notebook. Notebook ml-20 hết giờ một lần (60 giây một ô) khi chạy cùng lúc với việc khác, chạy riêng đạt trong 14 giây.
-- pytest 19/19, Vitest 145/145, Playwright 9/9 (phòng thí nghiệm ảnh không gửi yêu cầu nào ngoài GET, chuyển dữ liệu người học của khóa 14 bài cũ, hai lộ trình Xử lý ảnh, trang chủ và ghim môn, playground, mọi đường dẫn bài học không lỗi trang và không ảnh hỏng).
-- TypeScript và ESLint không lỗi; `validate_content.py` đạt cho 231 bài và 568 câu hỏi; kiểm văn phong và công thức đạt; `check_git_hygiene.py` sạch.
+- `verify_examples.py`: 163/163 file ví dụ đạt. cv-10 hết giờ (60 giây) một lần khi máy đang bận, chạy riêng đạt trong 18 giây.
+- `verify_notebooks.py`: 109/109 notebook bài học và 30/30 notebook dự án.
+- pytest 29/29 (thêm kiểm tra sinh lại dữ liệu đúng từng byte), Vitest 145/145, Playwright 13/13: phòng thí nghiệm ảnh không gửi yêu cầu nào ngoài GET, chuyển dữ liệu người học của khóa Xử lý ảnh 14 bài cũ, hai lộ trình Xử lý ảnh, trang chủ, nhóm môn và ghim môn, playground, đọc trên điện thoại không có phần tử nổi đè lên bài, axe-core sáng và tối, mọi đường dẫn bài học không lỗi trang và không ảnh hỏng.
+- TypeScript và ESLint không lỗi; `validate_content.py` đạt cho 231 bài, 568 câu hỏi và 416 bài tập; kiểm văn phong và công thức đạt; `check_git_hygiene.py` sạch; `audit_xla_figures.py` đạt.
 - 298 hình: đủ tệp, đủ dòng trong `figures.json`, mọi hình đều được dùng; chạy lại cho đúng từng byte.
-- CI "Full Academic Verification" trên Linux, lần 51233913782 ở commit `5c1f3fb`: đạt. Mọi dòng trong khối `output` của 11 bài viết lại ở chặng cuối đều có trong stdout Linux; các dòng khác nhau giữa hai máy (XGBoost, thời gian chạy, mã băm, kích thước tệp) đều nằm ngoài khối `output`.
-- Build production đạt. Gói chính 554 kB (157 kB nén gzip); chỉ mục tìm kiếm 628 kB tải khi mở ô tìm kiếm. Hình tải theo từng bài, khung ảnh giữ sẵn kích thước nên trang không nhảy.
-- Mỗi bài viết lại được chụp và kiểm ở 390 điểm ảnh: không cuộn ngang. Trang môn kiểm thêm ở 1440 điểm ảnh.
-- Kiểm nhanh khả năng tiếp cận bằng Playwright trên 12 trang (trang chủ, trang môn, tám bài, playground, phòng thí nghiệm ảnh): mỗi trang một h1, không ảnh thiếu chữ thay thế, không nút hay liên kết thiếu tên, không nhảy cấp tiêu đề, không trùng id. Chưa đo độ tương phản màu bằng công cụ.
+- Build production đạt, không còn cảnh báo. Gói chính 85 kB và thư viện 262 kB (23 và 83 kB nén gzip); KaTeX và markdown 445 kB chỉ tải khi mở bài; chỉ mục tìm kiếm 630 kB chỉ tải khi mở ô tìm kiếm.
+- CI "Full Academic Verification" trên Linux chạy lại trên commit phát hành; kết quả ghi ở mục Phát hành.
 
 ## Xem bản preview
 
@@ -87,17 +100,13 @@ Mở `http://localhost:5701/`. Chưa có bản preview công khai, vì triển k
 
 ## Giới hạn còn lại
 
-- Nguồn gốc các tệp dữ liệu mẫu (`telecom_churn.csv`, `housing_prices.csv`, `retail_sales_daily.csv`, `sensor_telemetry.csv`) chưa được ghi; bài gọi chúng là tập mẫu minh họa.
 - Một số con số đổi theo nền tảng (XGBoost, vài lần huấn luyện mạng, chữ số cuối của statsmodels) được giữ ngoài khối `output`; stdout Linux làm bằng chứng nằm trong `docs/audit/platform_runs/`.
-- Thời gian học (`estimatedMinutes`) trên trang môn chưa tính lại sau khi bài ngắn đi; trang bài hiện thời gian đọc tính từ chữ.
-- Phòng thực hành cũ (`/playground`) vẫn dùng dấu chấm thập phân ở vài chỗ; công thức của tfidf-explorer khác cách bài NLP trình bày.
-- Notebook dựa vào gói có sẵn trên Colab; OpenCV chưa được ghim phiên bản.
-- Lịch sử Git của `main` còn đường dẫn máy cá nhân ở các commit cũ; diff của nhánh này đã sạch (`check_git_hygiene.py`).
-- Build báo một chunk lớn hơn 500 KB.
+- Cột việc đã làm trong `V3_CURRICULUM_REVIEW.md` ghi lại lúc viết lại từng bài, nên với các bài dùng bảy tệp dữ liệu đã sinh lại, con số ở đó có thể khác bài hiện hành; tệp ghi chú điều này ở đầu.
+- Dữ liệu mẫu là dữ liệu tổng hợp: kết luận rút ra chỉ minh họa phương pháp.
+- `parse5` (qua `jsdom`, chỉ trong kiểm thử) còn một cảnh báo `npm audit` mức cao.
+- Lịch sử Git của `main` còn đường dẫn máy cá nhân ở các commit cũ; diff của nhánh này sạch (`check_git_hygiene.py`).
 
-## Việc cần chủ dự án quyết định
+## Sau phát hành
 
-- Đọc thử bản preview và nghiệm thu trước khi gộp vào `main` và triển khai.
-- Có tính lại `estimatedMinutes` cho các bài đã ngắn đi không.
-- Có ghi nguồn hoặc thay các tệp dữ liệu mẫu bằng dữ liệu có giấy phép rõ không.
+- Cải tiến nội dung tiếp theo dựa trên phản hồi khi chủ dự án học bài.
 - VNPT AI Hackathon 2026 đã công bố chủ đề và hai bảng thi qua bài đăng của hai trường đại học (15 và 19/12/2026); tới ngày viết chưa có thể lệ, vòng thi hay cách chấm. Bài hns-21 nói rõ điều này.

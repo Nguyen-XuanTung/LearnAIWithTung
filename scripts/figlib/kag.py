@@ -3,9 +3,11 @@ loaded with example(), and are checked against the recorded stdout where the les
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 
-from . import BLUE, INK, ORANGE, example, figure, new, save
+from . import BLUE, INK, ORANGE, example, figure, new, save, vn
 
 G = "kag"
 
@@ -124,11 +126,12 @@ def kag_group_leak_fig() -> None:
         shares[name] = vals
     assert max(shares["GroupKFold"]) == 0.0
     out = recorded_stdout("kag-01")
-    assert "AUC=0.9776" in out and "AUC=0.8450" in out
+    line = next(l for l in out.splitlines() if l.startswith("StratifiedKFold (rò rỉ nhóm)"))
+    auc_skf, auc_gkf = (float(x) for x in re.findall(r"AUC=(\d\.\d+)", line))
     fig, ax = new(3.6, 2.4)
     x = np.arange(1, 6)
-    ax.bar(x - 0.18, [v * 100 for v in shares["StratifiedKFold"]], width=0.36, color=ORANGE, label="StratifiedKFold, AUC 0,98")
-    ax.bar(x + 0.18, [v * 100 for v in shares["GroupKFold"]], width=0.36, color=BLUE, label="GroupKFold, AUC 0,85")
+    ax.bar(x - 0.18, [v * 100 for v in shares["StratifiedKFold"]], width=0.36, color=ORANGE, label=f"StratifiedKFold, AUC {vn(auc_skf)}")
+    ax.bar(x + 0.18, [v * 100 for v in shares["GroupKFold"]], width=0.36, color=BLUE, label=f"GroupKFold, AUC {vn(auc_gkf)}")
     ax.set_xticks(x, [f"fold {i}" for i in x], fontsize=9.5)
     for xi in x:
         ax.text(xi + 0.18, 2, "0%", ha="center", va="bottom", fontsize=8.5, color=BLUE)
@@ -136,7 +139,7 @@ def kag_group_leak_fig() -> None:
     ax.set_yticks([0, 25, 50, 75, 100], ["0%", "25%", "50%", "75%", "100%"])
     ax.set_ylabel("dòng kiểm định có\nbản sao trong train", fontsize=10)
     ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=1, frameon=False, fontsize=9)
-    save(fig, G, "kag-group-leak", share_seen={k: [round(v, 4) for v in vs] for k, vs in shares.items()})
+    save(fig, G, "kag-group-leak", auc={"stratified": auc_skf, "group": auc_gkf}, share_seen={k: [round(v, 4) for v in vs] for k, vs in shares.items()})
 
 
 def _kag02_split():
@@ -291,9 +294,16 @@ def kag_log_target_fig() -> None:
     for h in leg.legend_handles:
         h.set_alpha(1)
     big = y > 15
+    sq = {k: np.log1p(v) - np.log1p(y) for k, v in oof.items()}
+    sq = {k: v ** 2 for k, v in sq.items()}
     save(fig, G, "kag-log-target", n=len(y), houses_over_15=int(big.sum()),
          log_max_over=round(float((oof["Ridge_log1p"] - y).max()), 2),
-         raw_max_abs=round(float(np.abs(oof["Ridge_raw"] - y).max()), 2))
+         raw_max_abs=round(float(np.abs(oof["Ridge_raw"] - y).max()), 2),
+         log_preds_over_15=sorted(round(float(v), 1) for v in oof["Ridge_log1p"][big]),
+         log_sq_share_over_15=round(float(sq["Ridge_log1p"][big].sum() / sq["Ridge_log1p"].sum()), 3),
+         rmsle_without_over_15={k: round(float(np.sqrt(v[~big].mean())), 4) for k, v in sq.items()},
+         mean_bias_under_3={k: round(float((v - y)[y < 3].mean()), 2) for k, v in oof.items()},
+         n_under_3=int((y < 3).sum()))
 
 
 @figure(G)

@@ -37,7 +37,7 @@
     {
       "id": "ops-04-q4",
       "type": "code_output",
-      "question": "Đoạn code sau áp dụng cổng quyết định Retrain trên hai lô giám sát. Kết quả in ra là gì?\n```python\ndef gate(drifted_feats, pred_psi):\n    if drifted_feats >= 2 or pred_psi >= 0.25:\n        return 'TRIGGER_RETRAIN'\n    if drifted_feats == 1 or pred_psi >= 0.10:\n        return 'INVESTIGATE'\n    return 'HEALTHY'\nprint(gate(0, 0.0113), gate(3, 0.6245))\n```",
+      "question": "Đoạn code sau áp dụng cổng quyết định Retrain trên hai lô giám sát. Kết quả in ra là gì?\n```python\ndef gate(drifted_feats, pred_psi):\n    if drifted_feats >= 2 or pred_psi >= 0.25:\n        return 'TRIGGER_RETRAIN'\n    if drifted_feats == 1 or pred_psi >= 0.10:\n        return 'INVESTIGATE'\n    return 'HEALTHY'\nprint(gate(0, 0.0), gate(3, 0.0))\n```",
       "options": [
         "TRIGGER_RETRAIN HEALTHY",
         "INVESTIGATE TRIGGER_RETRAIN",
@@ -45,7 +45,7 @@
         "HEALTHY TRIGGER_RETRAIN"
       ],
       "correctAnswer": 3,
-      "explanation": "Lô 1 có `0` biến drift và `pred_psi = 0.0113 < 0.10` nên là `HEALTHY`; lô 2 có `3` biến drift và `pred_psi = 0.6245 >= 0.25` nên kích hoạt `TRIGGER_RETRAIN`."
+      "explanation": "Lô 1 có `0` biến drift và `pred_psi = 0.0 < 0.10` nên là `HEALTHY`; lô 2 có `3` biến drift (`>= 2`) nên kích hoạt `TRIGGER_RETRAIN` dù `pred_psi = 0.0`. Đây đúng là hai lô trong ví dụ của bài: chỉ nhìn phân phối đầu ra thì không thấy trôi, phải theo dõi cả đặc trưng đầu vào."
     }
   ],
   "exercises": [
@@ -78,14 +78,14 @@
       "prompt": "Viết hàm `detect_sensor_drift_batch(df_sensor, temp_shift=4.2)` sắp xếp theo `timestamp_idx`, lấy `300` dòng đầu làm `Reference`, `150` dòng cuối (`iloc[450:600]`) cộng thêm `temp_shift` vào `temp_c` làm lô sản xuất. Tính `PSI` và `scipy.stats.ks_2samp` cho `temp_c` cùng `PSI` cho cột không đổi `pressure_bar`, trả về `{'temp_psi', 'temp_ks_stat', 'temp_ks_pval', 'temp_alert', 'pressure_psi'}`.",
       "starterCode": "import numpy as np\nimport pandas as pd\nfrom scipy.stats import ks_2samp\n\ndef detect_sensor_drift_batch(df_sensor: pd.DataFrame, temp_shift: float = 4.2) -> dict[str, object]:\n    # Tính PSI và ks_2samp giữa Reference và Batch bị trôi nhiệt độ\n    pass\n\ndf_s = pd.read_csv(\"datasets/sensor_telemetry.csv\")\nprint(detect_sensor_drift_batch(df_s, temp_shift=4.2))",
       "sampleInput": "datasets/sensor_telemetry.csv (600 dòng)",
-      "sampleOutput": "{'temp_psi': 2.4952, 'temp_ks_stat': 0.53, 'temp_ks_pval': 0.0, 'temp_alert': True, 'pressure_psi': 0.1358}",
+      "sampleOutput": "{'temp_psi': 3.2948, 'temp_ks_stat': 0.4867, 'temp_ks_pval': 0.0, 'temp_alert': True, 'pressure_psi': 0.2119}",
       "hints": [
         "Nhớ gọi `df_sensor.sort_values('timestamp_idx').reset_index(drop=True)` trước khi cắt `[:300]` và `[450:600]`.",
         "Gọi `ks_res = ks_2samp(ref['temp_c'].to_numpy(), batch['temp_c'].to_numpy())`.",
         "Đặt `temp_alert = bool(psi_temp >= 0.25 and ks_res.pvalue < 0.05)`."
       ],
       "solution": "def detect_sensor_drift_batch(df_sensor: pd.DataFrame, temp_shift: float = 4.2) -> dict[str, object]:\n    work = df_sensor.sort_values(\"timestamp_idx\").reset_index(drop=True)\n    ref = work.iloc[:300]\n    batch = work.iloc[450:600].copy()\n    batch[\"temp_c\"] = batch[\"temp_c\"] + temp_shift\n    psi_temp = compute_psi_from_ref(ref[\"temp_c\"].to_numpy(), batch[\"temp_c\"].to_numpy())\n    ks_res = ks_2samp(ref[\"temp_c\"].to_numpy(), batch[\"temp_c\"].to_numpy())\n    psi_press = compute_psi_from_ref(ref[\"pressure_bar\"].to_numpy(), batch[\"pressure_bar\"].to_numpy())\n    return {\n        \"temp_psi\": psi_temp,\n        \"temp_ks_stat\": round(float(ks_res.statistic), 4),\n        \"temp_ks_pval\": round(float(ks_res.pvalue), 6),\n        \"temp_alert\": bool(psi_temp >= 0.25 and ks_res.pvalue < 0.05),\n        \"pressure_psi\": psi_press,\n    }",
-      "explanation": "Cảm biến `temp_c` tăng `4.2` độ tạo ra `PSI = 2.4952` và `ks_stat = 0.53` (`p = 0.0`), bật cờ `temp_alert = True`; trong khi `pressure_bar` chỉ có `PSI = 0.1358`.",
+      "explanation": "Cảm biến `temp_c` tăng `4.2` độ tạo ra `PSI = 3.2948` và `ks_stat = 0.4867` (`p = 0.0`), bật cờ `temp_alert = True`. Cột `pressure_bar` không bị dịch vẫn có `PSI = 0.2119`, dưới ngưỡng `0.25` nhưng không nhỏ: với lô 150 dòng, PSI của dao động ngẫu nhiên cũng có thể lên quanh 0,2, nên cần thêm kiểm định như KS trước khi kết luận có trôi.",
       "rubric": [
         "Sắp xếp thời gian đúng thứ tự `timestamp_idx` trước khi chia cửa sổ.",
         "Kết hợp cả `PSI` và `ks_2samp` cho tín hiệu cảnh báo."
