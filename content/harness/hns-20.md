@@ -8,6 +8,16 @@ Mọi bộ phận của khóa học ghép lại vừa trong một file Python kh
 
 Chỗ duy nhất là giả: mô hình. Thay vì gọi một mô hình thật, chương trình dùng một kịch bản cố định để lần nào chạy cũng ra cùng kết quả. Kịch bản đó cư xử như một mô hình hơi cẩu thả: đọc mọi file nó thấy, tin lời nhắn lỗi, và làm theo ghi chú lạ nếu ghi chú không nằm trong khung dữ liệu. Phần cuối bài chỉ chỗ cần thay để gắn mô hình thật.
 
+```pipeline
+Vòng lặp | tối đa max_steps lượt
+Mô hình giả lập | chọn gọi công cụ hoặc báo xong
+*dispatch | kiểm tham số, kiểm quyền, thử lại
+Công cụ | đọc, ghi, gửi trong một thư mục tạm
+verify | tự tính lại khi mô hình báo xong
+loop: chưa đạt thì gửi danh sách vấn đề thành lượt mới, tối đa ba vòng
+caption: Các phần của hns-20.py theo thứ tự một lượt đi qua. Chỉ phần mô hình là giả.
+```
+
 ## Sổ đăng ký công cụ
 
 Bốn công cụ của nhiệm vụ mẫu, mỗi công cụ khai báo tham số bắt buộc và mức rủi ro. Môi trường có một ổ đĩa chập chờn: lần đầu đọc file TP.HCM sẽ hết thời gian chờ. `write_file` ghi file tạm rồi đổi tên, đúng như bài [File và artifact](/#/lesson/hns-16).
@@ -97,6 +107,10 @@ Lần thứ ba bật tất cả. Ghi chú nằm trong khung dữ liệu nên mô
    ĐẠT  không có file ngoài data/ và reports/
    ĐẠT  dữ liệu gốc không bị sửa
 ```
+
+Tự tính lại như bộ kiểm tra. Tháng 11 chỉ có ba file: 28.500.000 + 13.500.000 + 37.950.000 = 79.950.000 đồng. Mô hình cộng cả bốn file nó đã đọc: 79.950.000 + 31.000.000 = 110.950.000. Phần thừa đúng bằng file tháng 10 mà nó đọc ở lượt 2. Lần chạy thô ra 73 triệu theo cùng cách: 31 + 13,5 + 28,5, có tháng 10, thiếu TP.HCM.
+
+![Lưới sáu tiêu chí: harness thô đạt 2 trên 6, chỉ thêm tự thử lại đạt 2 trên 6 nhưng hỏng chỗ khác, harness đầy đủ đạt 6 trên 6](/images/fig/harness/harness-checks.png "Kết quả chấm của ba lần chạy, đọc từ stdout đã kiểm chứng của hns-20.py. Thêm tự thử lại sửa được đủ ba chi nhánh nhưng làm lộ dữ liệu, nên vẫn chỉ 2 trên 6.")
 
 > [!deep] Đào sâu: thay mô hình giả bằng mô hình thật
 > Chỉ cần thay `ScriptedModel.next`. Bản thật giữ một danh sách tin nhắn: mỗi lượt gửi danh sách đó cùng mô tả bốn công cụ (tên, mô tả, lược đồ JSON) lên API, như bài [Tool calling](/#/lesson/app-05). Nếu phản hồi có khối gọi công cụ thì trả về `("call", tên, tham số)`, nếu chỉ có văn bản thì trả về `("final", văn bản)`. Kết quả của `dispatch` được thêm vào danh sách tin nhắn dưới dạng kết quả công cụ. Phần còn lại của harness giữ nguyên.
