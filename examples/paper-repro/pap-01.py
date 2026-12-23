@@ -118,8 +118,8 @@ def plot_chart_audit_demo(val_a: float = 84.2, val_b: float = 85.4, y_min: float
 
 
 # === SNIPPET: multi_seed_reality_check | Chứng minh bẫy chọn seed đẹp nhất trên dữ liệu thật ===
-def measure_multiseed_variance() -> pd.DataFrame:
-    """Chạy 5 seed CV khác nhau trên telecom_churn.csv để đọc mean, std và độ lệch max - min."""
+def seed_aucs_by_model() -> dict[str, list[float]]:
+    """AUC out-of-fold của từng seed (42 đến 46) cho mỗi mô hình trên telecom_churn.csv."""
     src = DATA_PATH if DATA_PATH.exists() else GITHUB_RAW_URL
     df = pd.read_csv(src)
     X = df.drop(columns=["churn"])
@@ -137,7 +137,7 @@ def measure_multiseed_variance() -> pd.DataFrame:
         )
         return Pipeline([("prep", prep), ("clf", est)])
 
-    rows = []
+    result: dict[str, list[float]] = {}
     for name, factory in [
         ("LogisticRegression", lambda s: LogisticRegression(max_iter=1000, random_state=s)),
         ("RandomForest(d=6)", lambda s: RandomForestClassifier(n_estimators=80, max_depth=6, random_state=s)),
@@ -150,6 +150,15 @@ def measure_multiseed_variance() -> pd.DataFrame:
                 m = make_pipe(factory(s)).fit(X.iloc[tr], y[tr])
                 oof[va] = m.predict_proba(X.iloc[va])[:, 1]
             seed_aucs.append(float(roc_auc_score(y, oof)))
+        result[name] = seed_aucs
+    return result
+
+
+def measure_multiseed_variance(aucs: dict[str, list[float]] | None = None) -> pd.DataFrame:
+    """Đọc mean, std, seed đẹp nhất và seed tệ nhất từ AUC của 5 seed."""
+    aucs = seed_aucs_by_model() if aucs is None else aucs
+    rows = []
+    for name, seed_aucs in aucs.items():
         rows.append(
             {
                 "model": name,
@@ -162,6 +171,7 @@ def measure_multiseed_variance() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     card = create_sample_paper_card()
     print("=== 1. TÓM TẮT 3 LƯỢT ĐỌC PAPER ===")

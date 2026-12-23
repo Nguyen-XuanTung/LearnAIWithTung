@@ -27,8 +27,8 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Agent Harness | 21 | 21 | 0 | 0 |
 | Kaggle & Applied ML | 4 | 4 | 0 | 0 |
 | MLOps & Deploy | 4 | 4 | 0 | 0 |
-| Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 176 | 52 | 3 |
+| Đọc & tái lập Paper | 3 | 1 | 0 | 2 |
+| Tổng | 231 | 177 | 52 | 2 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -357,6 +357,6 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| pap-01 | Đọc paper theo thứ tự có hệ thống | classic, 1917 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ thứ tự đọc; cách đọc một bảng kết quả |  | Chưa sửa |  |
+| pap-01 | Đọc paper theo thứ tự có hệ thống | lecture, 430 âm tiết đọc chính (3 phút), hình 2, mô phỏng 0, sơ đồ 1, tự kiểm tra 4 (trước: classic, 1917 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | pap-truncated-axis, pap-seed-spread (scripts/figlib/pap.py), sơ đồ pipeline ba lượt đọc | Hình đầu: cùng hai con số, trục cắt làm cột gấp đôi | Đã sửa. Trước: classic: lý thuyết dày, bảng thư viện, workflow, prompt AI, sơ đồ SVG; 'Three-Pass Method' không ghi nguồn, thời gian 10 và 45 phút không khớp nguồn gốc; tỉ số SNR trình bày như ngưỡng ý nghĩa; bảng X, Y, Z tự tạo không nói rõ là bảng mẫu. Đã làm: mở bằng hình cùng hai con số trên trục cắt ở 83 và trục từ 0 có std (tỉ lệ cột 2, mức tăng thật 1,43%); ba lượt đọc theo Keshav (5 đến 10 phút, tới 1 giờ, bốn năm giờ với người mới) và năm câu hỏi sau lượt 1, nguồn mới trong registry; tính tay tỉ số khoảng cách trên độ dao động cho bảng mẫu (0,35 và 3,75), nói rõ là quy tắc ngón tay cái; hình 5 seed chạy thật trên telecom_churn.csv (seed đẹp nhất hơn trung bình 0,003 và 0,005 AUC; LogReg lbfgs không có ngẫu nhiên nên dao động đến từ cách chia fold); cảnh báo bảng và hình trục cắt là ví dụ tự tạo; bốn câu tự kiểm tra; Đào sâu sai số chuẩn với n lần chạy, baseline chép từ paper cũ. Ví dụ: tách seed_aucs_by_model để hình dùng đúng số in ra, thêm marker main_run | bảng và hình trục cắt là ví dụ tự tạo; nguồn telecom_churn.csv chưa có ghi chú; Keshav đọc từ bản lưu trên trang Stanford vì trang CCR từ chối kết nối TLS |
 | pap-02 | Ablation, baseline và giới hạn cho biết kết quả đáng tin đến đâu | classic, 1944 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bảng ablation mẫu có chú thích; biểu đồ cột có thanh sai số |  | Chưa sửa |  |
 | pap-03 | Tìm code chính thức và tái lập kết quả | classic, 1811 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ quy trình tái lập; bảng số của paper so với số chạy lại |  | Chưa sửa |  |
