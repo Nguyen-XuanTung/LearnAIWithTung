@@ -411,3 +411,22 @@ def parallel_reads_fig() -> None:
               loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, frameon=False, fontsize=9, handlelength=1.2)
     save(fig, G, "parallel-reads", read_s=read, timeout_s=timeout, retry_wait_s=wait, sequential_s=seq_total,
          parallel_s=par_total)
+
+
+@figure(G)
+def fanout_depth_fig() -> None:
+    """hns-09: if every agent may start 3 subagents, the number of agents grows as 1 + 3 + 9 + ... with the depth
+    limit; with an assumed 10 model calls per agent, depth 4 already means 1.210 calls."""
+    fan, calls = 3, 10
+    depth = np.arange(0, 5)
+    agents = np.array([sum(fan ** k for k in range(d + 1)) for d in depth])
+    assert agents.tolist() == [1, 4, 13, 40, 121] and int(agents[-1]) * calls == 1210
+    fig, ax = new(3.5, 2.4)
+    ax.bar(depth, agents, color=BLUE, width=0.6)
+    for d, a in zip(depth, agents):
+        ax.text(d, a + 2.5, str(a), ha="center", fontsize=9, color=INK)
+    ax.set_xticks(depth, ["0", "1", "2", "3", "4"])
+    ax.set_xlabel("độ sâu tối đa của cây agent")
+    ax.set_ylabel("số agent")
+    ax.set_ylim(0, 140)
+    save(fig, G, "fanout-depth", fan_out=fan, agents=agents.tolist(), calls_per_agent=calls)

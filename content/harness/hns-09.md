@@ -41,10 +41,16 @@ Hai nguồn này không mâu thuẫn. Chúng cùng nói: chia cho nhiều agent 
 ## Harness phải làm gì khi có nhiều agent
 
 - **Viết đề bài cho agent con đầy đủ như viết cho người lạ.** Mục tiêu, phạm vi, định dạng kết quả, công cụ được dùng, khi nào dừng. "Tìm hiểu về lỗi đăng nhập" là đề bài tồi. "Tìm trong `src/auth/` mọi chỗ đọc biến `SESSION_TTL`, trả về danh sách file, số dòng và giá trị mặc định, không sửa file nào" là đề bài tốt.
-- **Giới hạn độ sâu và ngân sách.** Agent con có được tạo thêm agent con không? Mỗi agent con được bao nhiêu lượt, bao nhiêu token? Không giới hạn thì một lỗi nhỏ có thể sinh ra hàng trăm lời gọi.
+- **Giới hạn độ sâu và ngân sách.** Agent con có được tạo thêm agent con không? Mỗi agent con được bao nhiêu lượt, bao nhiêu token? Không giới hạn thì một lỗi nhỏ có thể sinh ra hàng trăm lời gọi, như phép tính sau danh sách này.
 - **Kết quả nên là sản phẩm có cấu trúc.** JSON theo một lược đồ hoặc một file trong thư mục chung, để agent điều phối, hoặc code, gộp lại được và kiểm tra được.
 - **Mỗi file chỉ một người ghi.** Hai agent cùng sửa một file là ghi đè lên nhau. Chia quyền ghi theo thư mục, hoặc để agent con chỉ đề xuất còn agent điều phối mới ghi.
 - **Log có quan hệ cha con.** Mỗi lần chạy của agent con là một nhánh trong nhật ký của lần chạy lớn, để khi hỏng còn lần ra được, xem [Logging, tracing và observability](/#/lesson/hns-17).
+
+Tính tay với số giả định: mỗi agent được tạo tối đa 3 agent con, mỗi agent dùng khoảng 10 lượt gọi mô hình. Độ sâu 2 đã có $1 + 3 + 9 = 13$ agent. Độ sâu 4 là $1 + 3 + 9 + 27 + 81 = 121$ agent, khoảng $1.210$ lượt gọi cho một yêu cầu.
+
+![Số agent theo độ sâu tối đa khi mỗi agent tạo 3 agent con: 1, 4, 13, 40, 121](/images/fig/harness/fanout-depth.png "Số agent theo độ sâu tối đa của cây, khi mỗi agent được tạo 3 agent con. Độ sâu 0 là chỉ có agent điều phối. Số liệu giả định.")
+
+Mỗi tầng nhân số agent lên 3 lần, nên chỉ giới hạn số lượt của từng agent là không đủ: cần giới hạn cả độ sâu, hoặc một ngân sách chung cho cả cây.
 
 ## Nhiệm vụ mẫu có cần nhiều agent không
 
@@ -66,6 +72,11 @@ Với ba file chi nhánh nhỏ, không. Một agent, hoặc tốt hơn là một
 
 > [!solution] Lời giải
 > Agent ghi sau có thể ghi đè toàn bộ file của agent ghi trước, hoặc hai phần mâu thuẫn số liệu với nhau. Tránh bằng cách mỗi agent con ghi một file riêng hoặc trả về nội dung, còn agent điều phối hay code ghép lại thành báo cáo cuối và kiểm tra số liệu khớp nhau.
+
+**4.** Mỗi agent được tạo tối đa 4 agent con, độ sâu tối đa 2, mỗi agent dùng khoảng 10 lượt. Trường hợp xấu nhất có bao nhiêu agent và bao nhiêu lượt gọi mô hình?
+
+> [!solution] Lời giải
+> $1 + 4 + 16 = 21$ agent, tức khoảng $210$ lượt gọi. Nếu nới độ sâu lên 3, số agent thành $1 + 4 + 16 + 64 = 85$, khoảng 850 lượt, gấp hơn 4 lần.
 
 > [!sources]
 > - Anthropic, [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system), 13/6/2025.
