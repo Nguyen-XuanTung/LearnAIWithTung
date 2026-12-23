@@ -106,3 +106,33 @@ def ops_tier_curve_fig() -> None:
     cross = next((m for m, p in zip(months, curves["Month-to-month"]) if p < 0.5), None)
     save(fig, G, "ops-tier-curve", months=months, curves=curves, monthly_below_half_from=cross,
          first=first["churn_probability"])
+
+
+@figure(G)
+def ops_cv_vs_test_fig() -> None:
+    """ops-03: cross-validated AUC on 640 rows against test AUC on 160 rows for the four tracked runs, read from the
+    example's printed run table. The registry promotes by CV; the test order is the reverse."""
+    out = recorded_stdout("ops-03")
+    lines = out.split("=== 1.")[1].split("sha256")[0].strip().splitlines()[2:]
+    runs = []
+    for ln in lines:
+        parts = ln.split()
+        runs.append((parts[1], float(parts[2]), float(parts[4])))
+    assert len(runs) == 4 and runs[0][0] == "logreg_c10"
+    fig, ax = new(3.6, 2.5)
+    ys = np.arange(len(runs))[::-1]
+    for yv, (name, cv, test) in zip(ys, runs):
+        ax.plot([cv, test], [yv, yv], color="#c8c3b8", lw=1.2, zorder=1)
+    ax.scatter([r[1] for r in runs], ys, color=BLUE, marker="o", s=40, zorder=3, label="CV, 640 dòng")
+    ax.scatter([r[2] for r in runs], ys, color=ORANGE, marker="s", s=40, zorder=3, label="test, 160 dòng")
+    ax.text(runs[0][1] - 0.004, ys[0] + 0.32, "được chọn", fontsize=8.5, color=INK, ha="center")
+    ax.set_yticks(ys, [r[0] for r in runs], fontsize=9.5)
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_xlim(0.79, 0.88)
+    ax.set_xticks([0.80, 0.82, 0.84, 0.86, 0.88], ["0,80", "0,82", "0,84", "0,86", "0,88"])
+    ax.set_ylim(-0.6, len(runs) - 0.2)
+    ax.set_xlabel("ROC-AUC")
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=8.5, handlelength=1.2,
+              columnspacing=0.8)
+    save(fig, G, "ops-cv-vs-test", runs=[{"run": n, "cv_auc": c, "test_auc": t} for n, c, t in runs])

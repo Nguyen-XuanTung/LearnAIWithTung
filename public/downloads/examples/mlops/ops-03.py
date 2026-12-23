@@ -211,15 +211,22 @@ def run_experiment_suite(tracker: LocalExperimentTracker) -> tuple[pd.DataFrame,
 # === SNIPPET: mlflow_and_docker_configs | Cấu hình chuẩn MLflow Tracking và Multi-stage Dockerfile ===
 MLFLOW_WORKFLOW_SNIPPET = '''import mlflow
 import mlflow.sklearn
+from mlflow import MlflowClient
 from mlflow.models import infer_signature
 
 mlflow.set_tracking_uri("sqlite:///mlflow.db")
 mlflow.set_experiment("churn-classification")
-with mlflow.start_run(run_name="lgbm_d4"):
-    mlflow.log_params({"model": "LightGBM", "n_estimators": 80, "max_depth": 4})
-    mlflow.log_metrics({"cv_auc": 0.8588, "cv_logloss": 0.4021})
+with mlflow.start_run(run_name=run_name):
+    mlflow.log_params(params)
+    mlflow.log_metrics(metrics)  # đúng dict metrics vừa tính, không gõ số tay
     sig = infer_signature(X_dev, full_pipe.predict_proba(X_dev))
-    mlflow.sklearn.log_model(full_pipe, "model", signature=sig, registered_model_name="churn_classifier")'''
+    mlflow.sklearn.log_model(full_pipe, name="model", signature=sig,
+                             registered_model_name="churn_classifier")
+
+# Từ MLflow 2.9, stage bị thay bằng alias: gắn "champion" cho phiên bản đã chọn
+client = MlflowClient()
+client.set_registered_model_alias("churn_classifier", "champion", 1)
+champion = mlflow.sklearn.load_model("models:/churn_classifier@champion")'''
 
 DOCKERFILE_TEMPLATE = '''# Multi-stage Dockerfile cho ML FastAPI Service
 FROM python:3.11-slim AS builder
@@ -259,6 +266,7 @@ def validate_docker_artifacts() -> dict[str, bool]:
     }
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         tracker = LocalExperimentTracker(Path(tmpdir))
@@ -266,7 +274,9 @@ def main() -> None:
         prod_pipe = joblib.load(prod_path)
 
         print("=== 1. BẢNG THEO DÕI THÍ NGHIỆM (LOCAL TRACKER DB) ===")
-        print(runs_df.to_string(index=False))
+        # sha256 và kích thước file phụ thuộc phiên bản thư viện và máy, nên in riêng
+        print(runs_df.drop(columns=["sha256", "size_kb"]).to_string(index=False))
+        print(f"sha256 rút gọn của bản production: {runs_df.iloc[0]['sha256']} ({runs_df.iloc[0]['size_kb']} KB)")
 
         print("\n=== 2. MODEL REGISTRY & PRODUCTION ARTIFACT ===")
         print(f"Production model promoted: {runs_df.iloc[0]['run_name']} (cv_auc={runs_df.iloc[0]['cv_auc']})")
@@ -274,7 +284,8 @@ def main() -> None:
 
         print("\n=== 3. KIỂM TRA CẤU HÌNH MLFLOW & DOCKERFILE ===")
         print("Docker best-practice checks:", validate_docker_artifacts())
-        print(f"MLflow snippet lines: {len(MLFLOW_WORKFLOW_SNIPPET.splitlines())} | Dockerfile lines: {len(DOCKERFILE_TEMPLATE.splitlines())}")
+        compile(MLFLOW_WORKFLOW_SNIPPET, "mlflow_snippet", "exec")  # mẫu MLflow ít nhất phải đúng cú pháp
+        print(f"Mẫu MLflow: {len(MLFLOW_WORKFLOW_SNIPPET.splitlines())} dòng, đúng cú pháp | Dockerfile: {len(DOCKERFILE_TEMPLATE.splitlines())} dòng")
 
 
 if __name__ == "__main__":
