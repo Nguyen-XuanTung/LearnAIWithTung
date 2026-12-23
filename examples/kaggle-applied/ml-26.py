@@ -444,6 +444,7 @@ def run_error_analysis(
         )
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     verify_hand_worked_example()
     df = generate_fraud_transactions(n_samples=5000, seed=SEED)

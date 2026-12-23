@@ -407,7 +407,14 @@ def validate_lesson(
     # Vietnamese words are counted per syllable; about 200 syllables a minute for careful reading.
     reading_minutes = max(3, round(body_words / 200))
 
+    in_fence = False
     for line_no, line in enumerate(body.splitlines(), start=1):
+        # Fenced blocks (code, output, figure...) are not parsed as math, so a "$" there is literal text.
+        if line.lstrip("> ").startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
         for m in re.finditer(r"(?<!\$)\$(?!\$)([^$\n]+)(?<!\$)\$(?!\$)", line):
             expr = m.group(1)
             if re.search(r"(?<!\\)\|", expr) and "\\mid" not in expr and "\\lvert" not in expr and "\\rvert" not in expr:

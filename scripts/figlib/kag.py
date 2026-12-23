@@ -323,3 +323,99 @@ def kag_tscv_fig() -> None:
     ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=3, frameon=False, fontsize=8.5, handlelength=1.2,
               columnspacing=0.8)
     save(fig, G, "kag-tscv", rows=len(feat), dev=n_dev, test=90, folds=[list(f) for f in folds])
+
+
+def _ml26_tuned_oof():
+    """ml-26: the Optuna-tuned LightGBM of the example, its out-of-fold probabilities on the 4,000 development
+    transactions and the 200 candidate thresholds find_cost_optimal_threshold scans."""
+    from sklearn.metrics import precision_recall_curve
+    from sklearn.model_selection import train_test_split
+
+    ns = example("kaggle-applied", "ml-26")
+    df = ns["generate_fraud_transactions"](n_samples=5000, seed=ns["SEED"])
+    X = df.drop(columns=["is_fraud"])
+    y = df["is_fraud"].to_numpy()
+    X_dev, _, y_dev, _ = train_test_split(X, y, test_size=0.20, stratify=y, random_state=ns["SEED"])
+    params, best_ap = ns["tune_lightgbm_with_optuna"](X_dev, y_dev, n_trials=8)
+    oof = ns["compute_oof_probabilities"](lambda: ns["build_lgbm_pipeline"](params), X_dev, y_dev)
+    opt = ns["find_cost_optimal_threshold"](y_dev, oof)
+    out = recorded_stdout("ml-26")
+    assert f"OOF PR-AUC={best_ap:.4f}" in out and f"tau*={opt['threshold']:.4f}" in out
+    assert f"Cost=${opt['cost']:.0f} | Savings=${opt['savings']:.0f}" in out
+    _, _, th = precision_recall_curve(y_dev, oof)
+    cand = th if len(th) <= 200 else np.quantile(th, np.linspace(0.0, 1.0, 200))
+    return ns, y_dev, oof, opt, cand
+
+
+@figure(G)
+def kag_fraud_cost_fig() -> None:
+    """ml-26: total cost on the development set (assumed 200 USD a missed fraud, 10 USD a blocked legitimate
+    transaction) at each threshold the example scans, for the tuned LightGBM."""
+    ns, y, oof, opt, cand = _ml26_tuned_oof()
+    c_fn, c_fp = ns["COST_FN"], ns["COST_FP"]
+
+    def cost(t: float) -> tuple[int, int, float]:
+        flag = oof >= t
+        fn, fp = int(((y == 1) & ~flag).sum()), int(((y == 0) & flag).sum())
+        return fn, fp, fn * c_fn + fp * c_fp
+
+    costs = np.array([cost(t)[2] for t in cand])
+    keep = cand >= 0.004
+    no_model = float((y == 1).sum() * c_fn)
+    theory = c_fp / (c_fp + c_fn)
+    fn05, fp05, c05 = cost(0.5)
+    fnt, fpt, ct = cost(theory)
+    grid = np.unique(oof)
+    gcost = np.array([cost(t)[2] for t in grid])
+    def usd(v: float) -> str:
+        return f"{v:,.0f}".replace(",", ".")
+
+    fig, ax = new(3.6, 2.7)
+    ax.axhline(no_model, color="#c8c3b8", lw=1, ls="--")
+    ax.text(0.012, no_model + 250, f"không chặn gì: {usd(no_model)}", fontsize=8.5, color=INK, ha="left")
+    ax.plot(cand[keep], costs[keep], color=BLUE, lw=1.6)
+    ax.scatter([opt["threshold"]], [opt["cost"]], color=ORANGE, marker="s", s=40, zorder=4)
+    ax.text(opt["threshold"], opt["cost"] - 700, f"ngưỡng {opt['threshold']:.3f}".replace(".", ",") + f"\n{usd(opt['cost'])} USD",
+            fontsize=9, color=ORANGE, ha="center", va="top")
+    ax.scatter([0.5], [c05], color=BLUE, s=30, zorder=4)
+    ax.text(0.42, c05 - 500, f"ngưỡng 0,5\n{usd(c05)} USD", fontsize=9, color=INK, ha="right", va="top")
+    ax.set_xscale("log")
+    ax.set_xticks([0.01, 0.03, 0.1, 0.3, 1], ["0,01", "0,03", "0,1", "0,3", "1"])
+    ax.minorticks_off()
+    ax.set_xlim(0.004, 1.05)
+    ax.set_ylim(0, 13000)
+    ax.set_yticks([0, 4000, 8000, 12000], ["0", "4.000", "8.000", "12.000"])
+    ax.set_xlabel("ngưỡng chặn (thang log)")
+    ax.set_ylabel("tổng chi phí (USD)")
+    save(fig, G, "kag-fraud-cost", tau_star=round(opt["threshold"], 4), cost_star=opt["cost"], no_model=no_model,
+         at_05={"fn": fn05, "fp": fp05, "cost": c05}, theory=round(theory, 4), at_theory={"fn": fnt, "fp": fpt, "cost": ct},
+         full_grid_min={"threshold": round(float(grid[gcost.argmin()]), 4), "cost": float(gcost.min())},
+         candidates=len(cand), cost_fn=c_fn, cost_fp=c_fp)
+
+
+@figure(G)
+def kag_fraud_savings_fig() -> None:
+    """ml-26: savings against blocking nothing, out of fold at each model's own cost-optimal threshold, read from the
+    example's printed table."""
+    import re
+
+    out = recorded_stdout("ml-26")
+    names = [("LogReg Baseline", "LogReg gốc"), ("LogReg + FE/TE", "LogReg + FE"),
+             ("LGBM scale_pos_w", "LGBM trọng số"), ("LightGBM + FE/TE", "LGBM + FE"),
+             ("Ngưỡng tối ưu OOF", "LGBM tinh chỉnh")]
+    vals = []
+    for key, _ in names:
+        line = next(l for l in out.splitlines() if l.startswith(key))
+        vals.append(int(re.search(r"Savings=\$(\d+)", line).group(1)))
+    fig, ax = new(3.4, 2.4)
+    ys = np.arange(len(names))[::-1]
+    ax.barh(ys, vals, color=BLUE, height=0.6)
+    for yv, v in zip(ys, vals):
+        ax.text(v + 120, yv, f"{v:,}".replace(",", "."), va="center", fontsize=9, color=INK)
+    ax.set_yticks(ys, [lab for _, lab in names], fontsize=9.5)
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_xlim(0, 11600)
+    ax.set_xticks([0, 4000, 8000, 11600], ["0", "4.000", "8.000", "11.600"])
+    ax.set_xlabel("tiết kiệm (USD)")
+    save(fig, G, "kag-fraud-savings", savings={k: v for (k, _), v in zip(names, vals)}, max_possible=11600)
