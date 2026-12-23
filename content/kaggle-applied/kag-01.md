@@ -1,134 +1,149 @@
 ---
 id: kag-01
-slug: kaggle-workflow-cv-oof
-course: kaggle-applied
-order: 1
-title: Quy trình Kaggle: Đọc đề, Metric, Baseline và CV/OOF hợp lệ
-englishTitle: Kaggle Workflow, Metric & CV/OOF
-difficulty: intermediate
-estimatedMinutes: 14
-prerequisites: [ml-14, ml-18, ev-03]
-tags: [kaggle, cv-oof, baseline, metric]
-sources: [sklearn, gbdt-docs]
-libraries: [pandas, scikit-learn, lightgbm]
-objectives:
-  - Phân tích kỹ đề bài, metric chấm điểm và cấu trúc ID/thời gian/nhóm của tập test trước khi code.
-  - Thiết lập chiến lược CV khớp hoàn toàn phân bố test và lưu dự đoán OOF chuẩn chỉnh.
-  - Tuyệt đối không dùng nhãn test, không leaderboard probing hay rò rỉ dữ liệu.
-playground: null
-isSupplementary: false
+title: "Quy trình Kaggle: Đọc đề, Metric, Baseline và CV/OOF hợp lệ"
+format: lecture
 ---
 
-<!-- tier:quick -->
+Cùng một mô hình LightGBM, cùng 640 khách hàng của một nhà mạng, cùng tỉ lệ đoán đúng 77,81%. Nộp xác suất thì ROC-AUC được 0,80. Nộp nhãn 0/1 thì ROC-AUC tụt còn 0,68 và LogLoss tăng từ 0,47 lên 3,07. Không đổi gì ở mô hình, chỉ đổi định dạng nộp.
 
-## Bài toán thực tế
-
-Trong các cuộc thi dữ liệu bảng (như Kaggle Tabular Playground hay bài toán nội bộ doanh nghiệp mô phỏng cuộc thi), người mới thường mở notebook lên là huấn luyện ngay LightGBM rồi chia ngẫu nhiên một lần `train_test_split`, hoặc nộp nhãn cứng `0/1` thay cho xác suất trong cuộc thi chấm điểm bằng `ROC-AUC` hay `LogLoss`. Hệ quả là điểm CV nội bộ không phản ánh đúng bảng xếp hạng Public/Private Leaderboard: thay đổi nhỏ cũng không biết có thật sự tốt hơn không, hoặc mô hình bị tụt hạng nặng khi chuyển sang tập kiểm tra ẩn nhãn. Bài học này chuẩn hóa bước khởi động bắt buộc trước mọi thử nghiệm phức tạp: đọc kỹ đề bài, căn chỉnh đúng **Metric** mục tiêu, chọn chiến lược **Cross-Validation (CV)** khớp cấu trúc tập Test, dựng thang Baseline và lưu chuẩn dự đoán **Out-of-Fold (OOF)**.
-
-## Lý thuyết đủ dùng
-
-Quy trình khởi động chuẩn cho một bài toán thi đấu dữ liệu bảng dựa trên ba nguyên tắc cốt lõi:
-
-1. **Đọc đề bài và căn chỉnh đúng Metric mục tiêu:**
-   - **Metric xếp hạng / xác suất (`ROC-AUC`, `PR-AUC`, `LogLoss`):** Bắt buộc xuất xác suất liên tục từ `predict_proba(...)[:, 1]`. Nếu nộp nhãn rời rạc `0/1` (`predict()`), đồ thị ROC mất toàn bộ độ phân giải ngưỡng và `LogLoss` bị phạt nặng gần vô cực ở các ca đoán sai tự tin.
-   - **Metric phân loại cứng (`Accuracy`, `F1`, `MCC`):** Vẫn huấn luyện để lấy xác suất sạch trên OOF trước, rồi mới tối ưu ngưỡng cắt $\tau^*$ trên OOF theo đúng metric chấm điểm.
-2. **Chọn chiến lược CV phản ánh đúng cách ban tổ chức tách tập Test:**
-   - Dữ liệu bảng độc lập từng dòng: dùng `StratifiedKFold` (phân loại) hoặc `KFold` (hồi quy).
-   - Có thực thể lặp lại (`user_id`, `patient_id`, `store_id`) chia tách giữa Train và Test: bắt buộc dùng `GroupKFold` hoặc `StratifiedGroupKFold`. Nếu dùng `StratifiedKFold` thông thường, các dòng cùng một khách hàng rơi vào cả Train và Validation tạo rò rỉ nhóm (group leakage), khiến CV cao ảo.
-   - Dự báo tương lai theo ngày/tháng: bắt buộc dùng `TimeSeriesSplit` hoặc Walk-Forward (`ts-01`).
-3. **Dự đoán Out-of-Fold (OOF) và Test Averaging:**
-   - Trong `K`-fold CV trên tập `Dev` có $n$ mẫu, tại fold thứ $k$ ta fit toàn bộ `Pipeline` (Imputer, Scaler, Encoder, Model) **chỉ trên tập train của fold $k$**, dự đoán xác suất cho phần validation để điền vào mảng `oof_probs` kích thước `(n,)` và cộng dồn $\frac{1}{K} \hat{p}_{\text{test}}^{(k)}$ cho tập `Test`:
-
-$$
-\hat{p}_{\text{test}} = \frac{1}{K} \sum_{k=1}^{K} \hat{p}_{\text{test}}^{(k)}, \qquad \text{Score}_{\text{OOF}} = \mathcal{M}\big(y_{\text{dev}}, \text{oof\_probs}\big)
-$$
-
-   - Tính metric trực tiếp trên toàn vector `oof_probs` ổn định hơn nhiều so với trung bình từng fold khi metric phi tuyến (như `ROC-AUC`, `PR-AUC`, hoặc tập validation từng fold nhỏ).
-
-![Sơ đồ quy trình Kaggle: Đọc đề, căn chỉnh Metric, chọn CV hợp lệ và lưu OOF](/diagrams/kag-01.svg)
-
-**Quan sát hình:** Khối 1 minh họa cách kiểm tra phân phối `Dev` vs `Test` và cái bẫy mất `0.128` điểm `ROC-AUC` khi nộp nhãn `0/1` thay cho xác suất liên tục. Khối 2 tóm tắt bản đồ chọn CV (`StratifiedKFold`, `GroupKFold`, `TimeSeriesSplit`) cùng bằng chứng rò rỉ nhóm (`0.9776` ảo so với `0.8450` trung thực). Khối 3 trình bày cách lưu vector `oof_probs` và trung bình 5 fold cho tập Test.
-
-**Khi nào dùng và giới hạn:**
-- **Nên dùng:** Áp dụng cho 100% dự án ML có bảng dữ liệu cố định và tập Test ẩn nhãn.
-- **Hạn chế:** OOF chỉ trung thực khi mọi phép biến đổi có học tham số (`SimpleImputer`, `StandardScaler`, `TargetEncoder`) đều nằm bên trong vòng lặp CV (trong `Pipeline`), và tuyệt đối không dùng thông tin tập `Test` (leaderboard probing hay chỉnh tham số theo điểm Test).
-
-## Thư viện sử dụng
-
-| Thư viện | Công dụng trong bài toán | API chính | Input / Output | Tham số & lỗi phổ biến | Thay thế khi cần |
-| --- | --- | --- | --- | --- | --- |
-| `pandas` ([tài liệu](https://pandas.pydata.org/docs/)) | Đọc CSV, soi missing value, kiểm tra phân phối cột và xuất file dự đoán | `pd.read_csv`, `DataFrame.isna()`, `iloc` | Đường dẫn CSV -> `DataFrame` sạch | Dùng `.iloc[train_idx]` trong CV thay vì cắt theo index gốc chưa reset gây lệch vị trí | `Polars` khi bảng vượt vài triệu dòng |
-| `scikit-learn` ([tài liệu](https://scikit-learn.org/stable/modules/cross_validation.html)) | Tách CV phân tầng/nhóm, đóng gói `Pipeline`, dựng baseline và tính metric | `StratifiedKFold`, `GroupKFold`, `Pipeline`, `DummyClassifier`, `roc_auc_score`, `log_loss` | `(X_dev, y_dev)` -> `oof_probs`, `test_probs` | Truyền nhầm `predict()` thay `predict_proba()[:, 1]` vào `roc_auc_score`; quên `shuffle=True` trong `StratifiedKFold` | `StratifiedGroupKFold` khi vừa mất cân bằng vừa có nhóm |
-| `lightgbm` ([tài liệu](https://lightgbm.readthedocs.io/)) | Mô hình GBDT chuẩn nhanh cho dữ liệu bảng sau khi đã có baseline tuyến tính | `LGBMClassifier` | Ma trận đặc trưng đã encode -> xác suất churn | Để `num_leaves=31, n_estimators=100` mặc định dễ overfit trên bảng nhỏ 640 dòng | `XGBClassifier`, `CatBoostClassifier` |
-
-## Workflow thực tế
-
-1. **Kiểm tra đề bài và đối chiếu cấu trúc dữ liệu:** Đọc `shape`, cột bị thiếu (`usage_gb`), tỷ lệ nhãn mục tiêu và đối chiếu miền giá trị giữa tập có nhãn (`Dev`) và tập ẩn nhãn (`Test`).
-2. **Chốt đúng hàm chấm điểm (Evaluation Metric):** Xác định bài toán chấm theo `ROC-AUC`, `LogLoss`, `PR-AUC` hay `RMSE` để giữ đầu ra dạng xác suất liên tục hoặc chuyển đổi thang đo phù hợp.
-3. **Đóng băng tập Holdout / Chọn bộ tách CV khớp thực tế:** Tách `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` nếu các dòng độc lập, hoặc `GroupKFold` / `TimeSeriesSplit` nếu có thực thể lặp lại hoặc trục thời gian.
-4. **Dựng thang Baseline từ `Dummy` đến `LogisticRegression` và `LightGBM`:** Chạy mọi ứng viên trên cùng một `Pipeline` (`ColumnTransformer` nằm trong mỗi fold) và cùng bộ chỉ số CV.
-5. **Lưu vector OOF và kiểm tra toàn vẹn đầu ra:** Kiểm tra `oof_probs.shape == (len(X_dev),)`, không có `NaN`/`Inf`, xác suất nằm trong `[0, 1]`, đồng thời ghi nhận trung bình `test_probs` qua 5 fold.
-
-## Tổng kết nhanh
-
-- Luôn kiểm tra cấu trúc Train vs Test và chốt hàm metric trước khi viết bất kỳ dòng code mô hình nào.
-- Chọn chiến lược CV (`StratifiedKFold`, `GroupKFold`, `TimeSeriesSplit`) phản ánh chính xác cách dữ liệu Test được tạo ra ngoài thực tế.
-- Với các metric dựa trên xếp hạng hoặc xác suất (`ROC-AUC`, `LogLoss`), luôn xuất `predict_proba()[:, 1]` thay vì nhãn cứng `0/1`.
-- Lưu đầy đủ dự đoán Out-of-Fold (`oof_probs`) và trung bình dự đoán `Test` qua các fold làm nền tảng cho Feature Engineering và Ensemble ở bước sau.
-- Mọi bước tiền xử lý (`SimpleImputer`, `StandardScaler`, `OneHotEncoder`) phải fit lại riêng trong từng fold CV để giữ điểm OOF trung thực.
-
-<!-- tier:practice -->
-
-## Giải thích code mẫu theo khối
-
-Code hoàn chỉnh tại `examples/kaggle-applied/kag-01.py` chạy quy trình Kaggle chuẩn trên `datasets/telecom_churn.csv` (`800` khách hàng) gồm bốn khối chính:
-
-1. **Khối chuẩn bị và Pipeline sạch (`load_competition_split`, `build_model_pipeline`):** Tách `80% Dev` (`640` mẫu) và `20% Test` (`160` mẫu) theo `stratify=y` để giả lập cuộc thi có tập Test giữ kín. Toàn bộ xử lý thiếu (`SimpleImputer`), chuẩn hóa (`StandardScaler`) và mã hóa (`OneHotEncoder(handle_unknown="ignore")`) được đóng gói trong `Pipeline` để không rò rỉ thống kê giữa các fold.
-2. **Khối chạy 5-fold Stratified OOF (`run_stratified_oof`):** Vòng lặp đi qua `5` fold, chỉ fit trên `X_dev.iloc[train_idx]`, ghi xác suất validation vào đúng chỉ số `oof_probs[val_idx]` và cộng dồn `test_probs += ... / n_splits`, đồng thời tính cả điểm OOF tổng hợp lẫn trung bình và độ lệch chuẩn từng fold.
-3. **Khối đối chứng căn chỉnh Metric (`demonstrate_metric_alignment`):** So sánh ba dạng đầu ra từ cùng một mô hình `LightGBM`: dự đoán hằng số tỷ lệ nền (`prior`), nhãn nhị phân cứng `0/1`, và xác suất liên tục `predict_proba`.
-4. **Khối phát hiện Group Leakage (`demonstrate_group_cv_trap`):** Giả lập tình huống mỗi khách hàng có `3` bản ghi nhật ký gần giống nhau, sau đó chạy cùng `LightGBM` qua `StratifiedKFold` (tách nhầm bản ghi của cùng khách hàng sang hai phía) và `GroupKFold` (khóa toàn bộ bản ghi của một khách hàng nằm gọn một bên).
-
-## Đọc kết quả thực tế
-
-Khi chạy `examples/kaggle-applied/kag-01.py` trên `datasets/telecom_churn.csv`, đầu ra thực tế xác nhận rõ từng nguyên tắc:
-
-1. **Phân phối Dev và Test cân bằng:** Tổng dữ liệu có `(800, 8)` với `15` ô thiếu ở `usage_gb`; tỷ lệ rời mạng là `26.56%` trên `Dev` (`640` mẫu) và `26.25%` trên `Test` (`160` mẫu).
-2. **Thang đo Baseline trên 5-fold OOF (`Dev`):**
-   - `Dummy(prior)`: `OOF AUC = 0.5000`, `OOF LogLoss = 0.5789` (mốc sàn ngẫu nhiên).
-   - `LogisticRegression` (trong `Pipeline`): `OOF AUC = 0.8394` (fold `0.8393 +- 0.0333`), `OOF LogLoss = 0.4261`, `Test Avg AUC = 0.8438`.
-   - `LightGBM`: `OOF AUC = 0.8041` (fold `0.8040 +- 0.0480`), `OOF LogLoss = 0.4651`, `Test Avg AUC = 0.8656`.
-   - **Quan sát quan trọng:** Trên tập `Dev` chỉ có `640` dòng với độ lệch chuẩn từng fold tới `0.0480`, `LogisticRegression` thực tế ổn định và cho `OOF AUC` lẫn `OOF LogLoss` tốt hơn `LightGBM` mặc định. Nếu chỉ nhìn một lần chia đơn lẻ trên `160` mẫu `Test` (`0.8656` vs `0.8438`), người mới rất dễ kết luận vội vàng về mô hình thắng cuộc. Đây là lý do phải tin vào điểm `OOF` đa fold thay vì biến động ngẫu nhiên của một tập nhỏ.
-3. **Hậu quả nộp sai định dạng Metric:** Cùng một mảng xác suất `LightGBM`, giữ nguyên `predict_proba` đạt `ROC-AUC = 0.8041` và `LogLoss = 0.4651`. Nếu cắt thành `0/1` trước khi nộp, `Accuracy` vẫn giữ nguyên `0.7781`, nhưng `ROC-AUC` tụt ngay xuống `0.6762` (mất `0.1279`) và `LogLoss` vọt lên `3.0653` (gấp gần `7` lần).
-4. **Bẫy Group Leakage:** Khi mỗi khách hàng lặp lại `3` lần, `StratifiedKFold` cho `AUC = 0.9776` đầy ảo giác vì mô hình ghi nhớ khách hàng đã gặp trong Train fold; chuyển sang `GroupKFold` lập tức kéo `AUC` về mức trung thực `0.8450`.
-
-## AI Coding Practice
-
-Khi nhờ AI thiết lập bộ khung baseline và CV cho một cuộc thi mới, hãy chỉ định rõ cấu trúc CV, định dạng OOF và hàm metric:
-
-```text
-Tôi có bài toán phân loại nhị phân trên datasets/telecom_churn.csv (cột nhãn churn, có missing ở usage_gb).
-Hãy viết script Python dùng scikit-learn và lightgbm:
-1. Tách 80% Dev và 20% Test có stratify=y, random_state=42.
-2. Đóng gói SimpleImputer, StandardScaler và OneHotEncoder(handle_unknown="ignore") vào Pipeline.
-3. Chạy 5-fold StratifiedKFold trên Dev để lưu đầy đủ vector oof_probs (shape (len(X_dev),)) và tính trung bình test_probs qua 5 fold.
-4. So sánh DummyClassifier(strategy="prior"), LogisticRegression và LGBMClassifier theo OOF ROC-AUC và OOF LogLoss; kiểm tra assert không có NaN trong oof_probs và test_probs.
+```figure
+/images/fig/kag/kag-roc-hard.png
+caption: Đường ROC của dự đoán out-of-fold trên 640 khách hàng. Xác suất cho một đường cong đi qua mọi ngưỡng; nhãn 0/1 chỉ còn một góc, ở ngưỡng 0,5. Diện tích dưới đường cam nhỏ hơn hẳn.
 ```
 
-**Checklist kiểm chứng code AI tạo ra:**
-- [ ] `Pipeline` tiền xử lý có được khởi tạo và `.fit()` lại độc lập trong từng vòng lặp fold CV hay không?
-- [ ] Code có truyền `predict_proba(...)[:, 1]` (thay vì `predict(...)`) vào `roc_auc_score` và `log_loss` không?
-- [ ] Khi dữ liệu có cột nhóm (`group_id`) hoặc cột thời gian (`date`), AI có đổi `StratifiedKFold` sang `GroupKFold` hoặc `TimeSeriesSplit` không?
-- [ ] Vector `oof_probs` có được kiểm tra đầy đủ kích thước và không còn phần tử bằng `0` chưa điền do lỗi index không?
+Vì vậy việc đầu tiên trong một cuộc thi dữ liệu bảng không phải là huấn luyện. Đó là đọc đề: chấm bằng metric nào, tập test được tách ra thế nào. Hai câu trả lời đó quyết định bạn nộp gì và đánh giá ở nhà ra sao.
 
-<!-- tier:deep -->
+## Đọc đề: metric quyết định định dạng nộp
 
-## Kiến thức chuyên sâu (Tùy chọn)
+- **ROC-AUC, PR-AUC**: chỉ chấm thứ tự. Nộp xác suất, hoặc bất kỳ điểm số nào xếp đúng thứ tự.
+- **LogLoss**: chấm độ tự tin. Nộp xác suất, và đoán sai mà quá chắc thì bị phạt rất nặng.
+- **Accuracy, F1**: chấm nhãn cứng. Vẫn học xác suất trước, rồi chọn ngưỡng trên dự đoán out-of-fold, như bài [Metrics hồi quy/phân loại, ROC/PR AUC và Threshold](/#/lesson/ml-17).
 
-Vì sao trong thực tế thi đấu người ta ưu tiên tính metric trên toàn bộ vector `oof_probs` gộp lại thay vì chỉ lấy trung bình $\frac{1}{K}\sum_{k=1}^{K} \text{AUC}_k$ của từng fold? Đối với các metric không tuyến tính hoặc phụ thuộc thứ hạng toàn cục như `ROC-AUC`, `PR-AUC` hay `F1`, việc xếp hạng chỉ các mẫu trong `1/K` dữ liệu có phương sai lớn hơn khi số ca dương tính ở từng fold ít, và các ngưỡng phân bố xác suất giữa các fold có thể hơi lệch nhau về thang hiệu chuẩn (`calibration`). Tính trực tiếp trên vector `oof_probs` vừa đo độ nhất quán xếp hạng xuyên suốt cả `K` mô hình con, vừa là đầu vào trực tiếp để tối ưu ngưỡng cắt $\tau^*$ hay huấn luyện tầng `Meta-Stacking` ở bài `kag-02`.
+## Tính tay: vì sao nhãn 0/1 làm hỏng cả hai metric
 
-Ngoài ra, nguyên tắc bất biến của Kaggle là **CV là chiếc la bàn duy nhất**: Public Leaderboard thường chỉ chấm trên một phần nhỏ tập Test (ví dụ 20% đến 30% Test). Việc thay đổi tham số chỉ để nhích Public Leaderboard lên thêm `0.001` nhưng làm OOF CV đi xuống gần như chắc chắn dẫn tới hiện tượng tụt hạng mạnh (shake-up) khi Private Leaderboard được mở ra.
+Trong 640 khách có 170 người rời mạng. Cắt xác suất ở 0,5, mô hình bắt đúng 78 người rời mạng và báo nhầm 50 trên 470 người ở lại.
 
-## Tài liệu chính thức và tham khảo
+- Tỉ lệ bắt đúng: TPR = 78/170 ≈ 0,4588. Tỉ lệ báo nhầm: FPR = 50/470 ≈ 0,1064.
+- Đường ROC của nhãn 0/1 chỉ có một góc tại (FPR, TPR), nên diện tích là (1 + 0,4588 − 0,1064)/2 ≈ 0,6762.
+- 142 trên 640 dự đoán sai. Code kẹp xác suất vào khoảng từ $10^{-6}$ tới $1 - 10^{-6}$, nên mỗi dự đoán sai tốn $-\ln 10^{-6} \approx 13{,}82$, dự đoán đúng gần như không tốn gì. LogLoss ≈ 142/640 × 13,82 ≈ 3,07.
 
-- scikit-learn Developers (`sklearn`), *3.1 Cross-validation: evaluating estimator performance* (`StratifiedKFold`, `GroupKFold`, `TimeSeriesSplit`) và *Pipelines and composite estimators*.
-- LightGBM Documentation (`gbdt-docs`), *Parameters Tuning* và *Python API (`LGBMClassifier`)*.
+LogLoss $L$ trên $n$ dòng, với $y_i$ là nhãn thật và $p_i$ là xác suất dự đoán:
+
+$$
+L = -\frac{1}{n}\sum_{i=1}^{n}\big[y_i \ln p_i + (1 - y_i)\ln(1 - p_i)\big]
+$$
+
+Một dòng có $y_i = 1$ mà $p_i$ gần 0 làm $\ln p_i$ tiến về âm vô cùng. Đó là cái giá của việc chắc chắn mà sai.
+
+## CV phải tách giống cách đề tách test
+
+Điểm cross-validation (CV) ở nhà chỉ đáng tin khi mỗi fold kiểm định giống tập test thật:
+
+- **Mỗi dòng độc lập**: `StratifiedKFold` cho phân loại, giữ tỉ lệ nhãn mỗi fold như nhau.
+- **Một khách hàng, bệnh nhân hay cửa hàng có nhiều dòng**: `GroupKFold`, để mọi dòng của một nhóm nằm cùng một phía.
+- **Dự báo tương lai**: `TimeSeriesSplit`, như bài [Lag Features, Rolling Statistics và Time Series Validation](/#/lesson/ts-01).
+
+Ví dụ trong file code chép mỗi khách thành 3 dòng gần giống nhau. `StratifiedKFold` chia theo dòng, nên hầu hết dòng kiểm định có bản sao của chính khách đó trong phần học:
+
+```figure
+/images/fig/kag/kag-group-leak.png
+caption: 160 khách, mỗi khách 3 dòng. Với StratifiedKFold, từ 91% tới 100% dòng kiểm định của mỗi fold có bản sao cùng khách trong phần học, nên mô hình chỉ cần nhớ. GroupKFold giữ con số này ở 0%.
+```
+
+AUC 0,98 của `StratifiedKFold` là mô hình nhận lại khách quen. AUC 0,85 của `GroupKFold` mới là khả năng đoán khách mới.
+
+## Out-of-fold: mỗi dòng được dự đoán đúng một lần
+
+Với 5 fold trên 640 dòng, mỗi fold học trên 512 dòng và dự đoán 128 dòng còn lại. Ghép 5 phần dự đoán lại được vector out-of-fold (OOF) đủ 640 dòng, mỗi dòng được dự đoán bởi một mô hình chưa từng thấy nó. Tập test được 5 mô hình dự đoán, lấy trung bình:
+
+$$
+\hat{p}_{\text{test}} = \frac{1}{K}\sum_{k=1}^{K}\hat{p}^{(k)}_{\text{test}}
+$$
+
+Tính metric trên cả vector OOF, đừng chỉ nhìn một lần chia. Năm fold của LightGBM cho AUC từ 0,72 tới 0,85:
+
+```figure
+/images/fig/kag/kag-folds.png
+caption: AUC của từng fold, chấm tròn cho LogisticRegression, ô vuông cho LightGBM; dấu rỗng là điểm trên tập test 160 dòng. Các fold dao động nhiều hơn khoảng cách giữa hai mô hình.
+```
+
+Trên OOF, LogisticRegression hơn: AUC 0,8394 so với 0,8041, LogLoss 0,4261 so với 0,4651. Trên 160 dòng test, thứ tự đảo ngược: 0,8656 cho LightGBM, 0,8438 cho LogisticRegression. Một tập nhỏ đủ để đảo thứ tự, nên quyết định dựa trên OOF.
+
+> [!note] Thang baseline
+> Luôn chạy một mô hình đoán tỉ lệ chung trước (`DummyClassifier`): AUC 0,5 và LogLoss 0,5789 là mức sàn. Mô hình nào không vượt mức này thì có lỗi trong code hoặc trong dữ liệu.
+
+## Tự kiểm tra
+
+**1.** Một mô hình nộp nhãn 0/1 có TPR = 0,6 và FPR = 0,2. ROC-AUC của bài nộp là bao nhiêu?
+
+> [!solution] Lời giải
+> Đường ROC có một góc tại (0,2; 0,6), nên AUC = (1 + 0,6 − 0,2)/2 = 0,7. Nếu nộp xác suất, đường cong qua nhiều ngưỡng và thường có diện tích lớn hơn.
+
+**2.** Vẫn kẹp xác suất ở $10^{-6}$, một bài nộp nhãn 0/1 sai 20% số dòng. LogLoss khoảng bao nhiêu?
+
+> [!solution] Lời giải
+> 0,2 × 13,82 ≈ 2,76. Mô hình đoán tỉ lệ chung, không biết gì về từng khách, chỉ có LogLoss 0,5789: nộp nhãn cứng tệ hơn cả không làm gì.
+
+**3.** Bảng có 1.000 dòng, dùng 5 fold. Mỗi fold kiểm định bao nhiêu dòng, mỗi dòng xuất hiện mấy lần trong vector OOF, và mỗi dòng test được bao nhiêu mô hình dự đoán?
+
+> [!solution] Lời giải
+> Mỗi fold kiểm định 200 dòng. Mỗi dòng xuất hiện đúng một lần trong vector OOF. Mỗi dòng test được cả 5 mô hình dự đoán, rồi lấy trung bình.
+
+**4.** Dữ liệu khám bệnh có cột `patient_id`, mỗi bệnh nhân vài lần khám, và đề nói tập test là bệnh nhân mới. Chọn cách chia CV nào?
+
+> [!solution] Lời giải
+> `GroupKFold` với `groups=patient_id`, có nhãn mất cân bằng thì `StratifiedGroupKFold`. Chia theo dòng sẽ đưa lần khám của cùng một người vào cả hai phía, điểm CV cao ảo như AUC 0,98 ở trên.
+
+## Thực hành với code
+
+File `examples/kaggle-applied/kag-01.py` chạy trên `datasets/telecom_churn.csv`, 800 khách, tách 640 dòng có nhãn để CV và 160 dòng giả làm tập test kín.
+
+```snippet
+competition_brief_and_split
+```
+
+```output
+Dataset shape: (800, 8) | Nulls: {'usage_gb': 15}
+Dev shape: (640, 7), churn_rate=0.2656 | Test shape: (160, 7), churn_rate=0.2625
+```
+
+Mọi bước tiền xử lý nằm trong `Pipeline`, nên được fit lại trong từng fold. Vòng lặp OOF ghi xác suất kiểm định vào đúng chỉ số và cộng dồn dự đoán test:
+
+```snippet
+oof_cv_pipeline
+```
+
+```output
+Dummy(prior)         | OOF AUC=0.5000 (fold 0.5000+-0.0000) | OOF LogLoss=0.5789 | Test Avg AUC=0.5000
+LogisticRegression   | OOF AUC=0.8394 (fold 0.8393+-0.0333) | OOF LogLoss=0.4261 | Test Avg AUC=0.8438
+LightGBM             | OOF AUC=0.8041 (fold 0.8040+-0.0480) | OOF LogLoss=0.4651 | Test Avg AUC=0.8656
+```
+
+```snippet
+metric_alignment
+```
+
+```output
+                 prediction_type  roc_auc  log_loss  acc_05
+         Prior constant (mean y)   0.5000    0.5789  0.7344
+Hard binary 0/1 (sai format AUC)   0.6762    3.0653  0.7781
+Continuous predict_proba (chuan)   0.8041    0.4651  0.7781
+```
+
+```snippet
+group_cv_leakage_check
+```
+
+```output
+StratifiedKFold (rò rỉ nhóm): AUC=0.9776 | GroupKFold (trung thực): AUC=0.8450
+```
+
+> [!deep] Đào sâu: metric trên cả vector OOF hay trung bình các fold
+> Trung bình AUC của 5 fold (0,8040 với LightGBM) gần bằng AUC trên cả vector OOF (0,8041), nhưng không phải lúc nào cũng vậy. AUC và PR-AUC phụ thuộc thứ tự trên toàn bộ dữ liệu; mỗi fold chỉ có khoảng 34 khách rời mạng, nên AUC của một fold dao động mạnh. Tính trên cả vector OOF dùng mọi dòng một lúc, và vector đó cũng là đầu vào để chọn ngưỡng hay để xếp chồng mô hình trong bài [Feature Engineering, Ensemble, Experiment Tracking và Tối ưu Notebook](/#/lesson/kag-02). Điểm yếu: nếu các mô hình của từng fold lệch thang xác suất với nhau, ghép chung có thể làm AUC thấp hơn trung bình các fold.
+
+> [!deep] Đào sâu: CV là la bàn, bảng xếp hạng công khai thì không
+> Bảng xếp hạng công khai (public leaderboard) thường chỉ chấm trên một phần tập test. Sửa mô hình để tăng điểm công khai thêm một chút trong khi điểm OOF giảm là khớp theo đúng phần dữ liệu nhỏ đó, và hay tụt hạng khi bảng xếp hạng kín (private leaderboard) được công bố. Đừng dùng điểm công khai để chọn tham số, và đừng dò nhãn test qua nhiều lần nộp.
+
+> [!sources]
+> - scikit-learn, [Cross-validation: evaluating estimator performance](https://scikit-learn.org/stable/modules/cross_validation.html), bản 1.8.
+> - LightGBM, [Parameters Tuning](https://lightgbm.readthedocs.io/en/stable/Parameters-Tuning.html), tài liệu trực tuyến.
