@@ -352,3 +352,28 @@ def viewer_window_fig() -> None:
     ax.set_xlabel("mỗi lần công cụ xem file hiện")
     save(fig, G, "viewer-window", source="Yang et al. 2024, SWE-agent, Table 3", rates=dict(zip(names, rates)),
          solved_of_300=dict(zip(names, solved)))
+
+
+@figure(G)
+def prompt_parts_fig() -> None:
+    """hns-05: input tokens of each turn of the full run split into the fixed prefix (system 900 + tools 600 +
+    task 120 = 1.620, the TOKENS of agent.ts, which is exactly turn 1) and the history that grows after it."""
+    from matplotlib.patches import Patch
+    fixed = 900 + 600 + 120
+    toks = np.array(FULL_RUN_TOKENS_IN)
+    assert toks[0] == fixed
+    hist = toks - fixed
+    assert int(toks.sum()) == 28_480 and fixed * len(toks) == 16_200 and int(hist.sum()) == 12_280
+    turns = np.arange(1, len(toks) + 1)
+    fig, ax = new(3.5, 2.6)
+    ax.bar(turns, [fixed] * len(toks), color=BLUE, width=0.66)
+    ax.bar(turns, hist, bottom=fixed, color=ORANGE, width=0.66)
+    ax.text(10, toks[-1] + 70, f"{toks[-1]:,}".replace(",", "."), ha="center", fontsize=9, color=INK)
+    ax.set_xticks(turns)
+    ax.set_xlabel("vòng gọi mô hình")
+    ax.set_ylabel("token gửi vào")
+    ax.set_ylim(0, 4600)
+    ax.set_yticks([0, 1000, 2000, 3000, 4000], ["0", "1.000", "2.000", "3.000", "4.000"])
+    ax.legend(handles=[Patch(color=ORANGE, label="lịch sử các lượt"), Patch(color=BLUE, label="phần cố định: 1.620")],
+              loc="upper left", fontsize=9, frameon=False)
+    save(fig, G, "prompt-parts", fixed=fixed, tokens_in=FULL_RUN_TOKENS_IN, fixed_total=16_200, history_total=12_280)

@@ -49,7 +49,21 @@ Thứ tự còn ảnh hưởng tới việc mô hình có để ý không. Thôn
 
 ## Vì sao chi phí đầu vào tăng nhanh
 
-Mỗi lần gọi, harness gửi lại *toàn bộ* prompt, kể cả lịch sử. Nếu mỗi lượt thêm khoảng 300 token, lượt 1 gửi khoảng 1.800 token, lượt 2 khoảng 2.100, lượt 10 khoảng 4.500. Tổng token gửi vào sau 10 lượt là tổng của cả dãy, không phải con số của lượt cuối. Trong mô phỏng ở bài [Vì sao một mô hình mạnh vẫn chưa đủ](/#/lesson/hns-02), harness đầy đủ gửi tổng cộng 28.480 token vào nhưng mô hình chỉ viết ra 600 token. Với agent, tiền chủ yếu nằm ở đầu vào, và lưu đệm prompt giúp rất nhiều.
+Mỗi lần gọi, harness gửi lại *toàn bộ* prompt, kể cả lịch sử. Hình chia token gửi vào ở từng lượt của lần chạy đầy đủ trong mô phỏng ở bài [Vì sao một mô hình mạnh vẫn chưa đủ](/#/lesson/hns-02).
+
+![Mười cột chồng: phần cố định 1.620 token giữ nguyên ở mọi lượt, phần lịch sử lớn dần tới lượt 10 tổng 3.730 token](/images/fig/harness/prompt-parts.png "Token gửi vào mỗi lượt của lần chạy đầy đủ, tách phần cố định (hướng dẫn 900, công cụ 600, nhiệm vụ 120) khỏi lịch sử.")
+
+Tính tay: phần cố định là $900 + 600 + 120 = 1.620$ token, gửi lại ở cả 10 lượt nên tốn $16.200$ token, khoảng 57% trong tổng 28.480 token gửi vào. Mô hình chỉ viết ra 600 token. Với agent, tiền chủ yếu nằm ở đầu vào.
+
+Phần cố định đứng đầu và giống hệt nhau, nên lưu đệm được. Theo bảng giá của Anthropic tại thời điểm viết, với bộ đệm 5 phút, lần ghi đầu tính 1,25 lần giá đầu vào thường và mỗi lần đọc lại tính 0,1 lần:
+
+$$
+1.620 \times 1{,}25 + 9 \times 1.620 \times 0{,}1 \approx 3.480
+$$
+
+token quy theo giá thường, thay cho 16.200: phần cố định rẻ đi khoảng 4,6 lần. Lịch sử cũng là tiền tố của lượt sau nên lưu đệm được phần lớn, tiết kiệm còn nhiều hơn.
+
+Bộ đệm chỉ nhận tiền tố đủ dài. Tài liệu của Anthropic ghi mức tối thiểu từ 512 tới 4.096 token tùy mô hình; ngắn hơn thì API vẫn chạy nhưng không lưu đệm và không báo lỗi. Với tiền tố 1.620 token, vài mô hình đời cũ hơn sẽ không lưu đệm phần này, nên hãy xem trường `cache_read_input_tokens` trong phản hồi để biết bộ đệm có hoạt động.
 
 > [!warn] Cần lưu ý
 > - Nhiều hơn không phải lúc nào cũng tốt hơn. Nhét cả cuốn hướng dẫn 300 trang "cho chắc" làm tốn tiền ở mọi lượt và làm mô hình khó tìm đúng đoạn cần. Đưa thông tin vào khi cần thì tốt hơn, xem [Context và compaction](/#/lesson/hns-06).
@@ -68,12 +82,13 @@ Mỗi lần gọi, harness gửi lại *toàn bộ* prompt, kể cả lịch s�
 > [!solution] Lời giải
 > Nhắc lại quy tắc ở cuối prompt trong mỗi lượt hoặc khi sắp ghi file. Ghi thêm lý do của quy tắc. Rút gọn lịch sử để quy tắc ở đầu không bị chôn quá sâu. Và ngoài phần prompt, chặn bằng quyền ở bộ điều phối, vì prompt chỉ là lời đề nghị còn quyền thì không thương lượng được.
 
-**3.** Vì sao chi phí đầu vào của một agent 20 lượt thường lớn hơn nhiều so với 20 lần một lượt hỏi đáp độc lập?
+**3.** Một nhóm viết hướng dẫn hệ thống dài 3.000 token thay vì 900. Không có lưu đệm, tổng token gửi vào của lần chạy 10 lượt ở trên tăng bao nhiêu?
 
 > [!solution] Lời giải
-> Mỗi lượt của agent gửi lại toàn bộ lịch sử trước đó, nên prompt lớn dần và tổng token đầu vào tăng nhanh hơn tuyến tính theo số lượt. Hai mươi câu hỏi độc lập thì mỗi câu chỉ gửi phần của nó.
+> Mỗi lượt gửi thêm $3.000 - 900 = 2.100$ token, mười lượt là $21.000$ token, nên tổng tăng từ 28.480 lên 49.480, khoảng 1,74 lần. Phần thêm vào bị trả tiền ở mọi lượt, nên mỗi câu trong hướng dẫn hệ thống nên đáng giá như vậy.
 
 > [!sources]
 > - Anthropic, [Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents), 9/2025.
+> - Anthropic, [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching), tài liệu trực tuyến, truy cập 23/12/2026.
 > - Liu và cộng sự, [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172), TACL 2024.
 > - Anthropic, [Claude Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview), tài liệu trực tuyến, truy cập 21/12/2026.
