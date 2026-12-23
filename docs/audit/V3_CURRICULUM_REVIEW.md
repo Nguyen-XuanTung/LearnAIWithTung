@@ -26,9 +26,9 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | AI Agent | 11 | 11 | 0 | 0 |
 | Agent Harness | 21 | 21 | 0 | 0 |
 | Kaggle & Applied ML | 4 | 4 | 0 | 0 |
-| MLOps & Deploy | 4 | 0 | 0 | 4 |
+| MLOps & Deploy | 4 | 1 | 0 | 3 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 172 | 52 | 7 |
+| Tổng | 231 | 173 | 52 | 6 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -348,7 +348,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
-| ops-01 | Lưu mô hình cùng toàn bộ pipeline và kiểm thử dự đoán | classic, 1682 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ pipeline lưu thành một file; kiểm thử vào ra |  | Chưa sửa |  |
+| ops-01 | Lưu mô hình cùng toàn bộ pipeline và kiểm thử dự đoán | lecture, 591 âm tiết đọc chính (3 phút), hình 1, mô phỏng 0, sơ đồ 1, tự kiểm tra 4 (trước: classic, 1682 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | ops-missing-district (scripts/figlib/ops.py), sơ đồ pipeline | Hình đầu: None và quận lạ cho cùng một giá, chỉ None qua guard mới được điền | Đã sửa. Trước: classic: lý thuyết dày, bảng thư viện, workflow, prompt AI, kết quả kể lại bằng lời gồm cả số đo thời gian, sơ đồ SVG. Đã làm: mở bằng một lỗi thật tìm thấy khi rà ví dụ: JSON null thành None, SimpleImputer chỉ điền np.nan, nên district=None đi thẳng vào pipeline cho 5,248 tỷ như một quận lạ thay vì 4,097 của quận phổ biến nhất; hàm suy luận của ví dụ giờ đổi None thành NaN và có cổng kiểm tra thứ năm; hình giá cùng một căn theo từng quận, quận lạ và None; sơ đồ đường đi của một yêu cầu; tính tay bất biến (74 triệu mỗi m², 0,132 tỷ mỗi km) từ các dòng ví dụ in ra; cảnh báo pickle và phiên bản theo tài liệu scikit-learn; bốn câu tự kiểm tra; Đào sâu skops.io và vì sao handle_unknown không báo lỗi | thời gian suy luận và kích thước file không vào khối output vì đổi theo máy; housing_prices.csv chưa có ghi chú nguồn |
 | ops-02 | Đưa mô hình thành API và kiểm thử API | classic, 1621 âm tiết đọc chính (8 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Sơ đồ yêu cầu HTTP tới mô hình và phản hồi JSON |  | Chưa sửa |  |
 | ops-03 | Ghi lại thí nghiệm bằng MLflow, đóng gói bằng Docker | classic, 1470 âm tiết đọc chính (7 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bảng so sánh các lần chạy; sơ đồ lớp của image Docker |  | Chưa sửa |  |
 | ops-04 | Theo dõi mô hình sau khi chạy thật: dữ liệu trôi | classic, 1847 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Histogram đặc trưng lúc huấn luyện và lúc chạy thật; điểm drift theo tuần |  | Chưa sửa |  |

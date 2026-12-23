@@ -73,6 +73,8 @@ def predict_with_schema_guard(bundle: dict[str, object], input_df: pd.DataFrame)
         raise ValueError(f"Thiếu cột bắt buộc: {missing}")
 
     work = input_df[required_cols].copy()
+    # JSON null thành None trong Python; SimpleImputer chỉ điền np.nan, nên đổi mọi ô thiếu về NaN trước
+    work = work.astype(object).where(work.notna(), np.nan).infer_objects()
     if (work["area_m2"].dropna() <= 0).any():
         raise ValueError("area_m2 phải dương (> 0).")
     if (work["bedrooms"].dropna() < 0).any():
@@ -89,7 +91,7 @@ def run_model_unit_tests(
     orig_bundle: dict[str, object],
     loaded_bundle: dict[str, object],
     X_test: pd.DataFrame,
-) -> dict[str, bool]:
+) -> tuple[dict[str, bool], dict[str, float]]:
     """Kiểm thử tự động 4 bất biến quan trọng của Pipeline sau khi deserialized."""
     # 1. Parity test: dự đoán trước và sau joblib.dump/load phải trùng khớp tuyệt đối
     orig_pred = orig_bundle["pipeline"].predict(X_test)  # type: ignore[attr-defined]
@@ -145,12 +147,22 @@ def run_model_unit_tests(
     assert p_bigger > p_base, "Tăng diện tích nhưng giá dự đoán không tăng!"
     assert p_farther < p_base, "Tăng khoảng cách trung tâm nhưng giá dự đoán không giảm!"
 
-    return {
+    # 5. None phải được điền như NaN: so dự đoán đi thẳng qua pipeline và qua guard
+    none_house = pd.DataFrame([{**base_house, "district": None}])
+    p_none_raw = float(loaded_bundle["pipeline"].predict(none_house)[0])  # type: ignore[attr-defined]
+    p_none_guard = float(predict_with_schema_guard(loaded_bundle, none_house)[0])
+    p_nan = float(predict_with_schema_guard(loaded_bundle, pd.DataFrame([{**base_house, "district": np.nan}]))[0])
+    assert p_none_guard == p_nan, "Guard chưa đổi None thành NaN!"
+
+    gates = {
         "parity_exact": True,
         "edge_nan_unknown_ok": True,
         "schema_rejection_ok": True,
         "monotonicity_ok": True,
+        "none_imputed_ok": True,
     }
+    probes = {"base": p_base, "area_120": p_bigger, "dist_12": p_farther, "none_raw": p_none_raw, "none_guard": p_none_guard}
+    return gates, probes
 
 
 # === SNIPPET: latency_benchmark | Đo độ trễ suy luận đơn lẻ (p50/p95) và theo lô ===
@@ -174,6 +186,7 @@ def benchmark_inference_latency(bundle: dict[str, object], X_test: pd.DataFrame,
     }
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     source = DATA_PATH if DATA_PATH.exists() else GITHUB_RAW_URL
     df = pd.read_csv(source)
@@ -188,9 +201,14 @@ def main() -> None:
         print("Metadata:", orig_bundle["metadata"])
 
         loaded_bundle = joblib.load(bundle_path)
-        test_results = run_model_unit_tests(orig_bundle, loaded_bundle, X_test)
+        test_results, probes = run_model_unit_tests(orig_bundle, loaded_bundle, X_test)
         print("\n=== 2. KẾT QUẢ MODEL UNIT TESTS ===")
-        print("All test gates passed:", test_results)
+        print("Các cổng đều qua:", ", ".join(test_results))
+        print(f"Nhà 50 m2, cách 4 km: {probes['base']:.3f} tỷ")
+        print(f"Đổi thành 120 m2: {probes['area_120']:.3f} tỷ")
+        print(f"Đổi thành cách 12 km: {probes['dist_12']:.3f} tỷ")
+        print(f"district=None, đi thẳng: {probes['none_raw']:.3f} tỷ")
+        print(f"district=None, qua guard: {probes['none_guard']:.3f} tỷ")
 
         bench = benchmark_inference_latency(loaded_bundle, X_test, n_single=100)
         print("\n=== 3. BENCHMARK ĐỘ TRỄ SUY LUẬN ===")
