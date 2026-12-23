@@ -228,3 +228,98 @@ def kag_blend_fig() -> None:
     save(fig, G, "kag-blend", w_min=round(float(w[i]), 2), loss_min=round(float(loss[i]), 4),
          loss_lgbm=round(float(loss[0]), 4), loss_logreg=round(float(loss[-1]), 4),
          auc_blend=round(float(roc_auc_score(y_dev, blend)), 4))
+
+
+def _kag03_housing_oof():
+    """kag-03: out-of-fold predictions of Ridge on the raw price and on log1p(price), with the example's preprocessing.
+    make_pipe is local to run_housing_rmsle_case, so it is rebuilt here and checked against the printed RMSLE."""
+    import pandas as pd
+    from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
+    from sklearn.impute import SimpleImputer
+    from sklearn.linear_model import Ridge
+    from sklearn.metrics import root_mean_squared_log_error
+    from sklearn.model_selection import KFold, train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+    ns = example("kaggle-applied", "kag-03")
+    df = pd.read_csv(ns["HOUSE_PATH"])
+    X = df.drop(columns=["price_billion"])
+    y = df["price_billion"].to_numpy(dtype=np.float64)
+    X_dev, _, y_dev, _ = train_test_split(X, y, test_size=0.20, random_state=ns["SEED"])
+    num = ["area_m2", "bedrooms", "bathrooms", "distance_km", "house_age", "floor"]
+    cat = ["district", "condition"]
+
+    def make(log: bool):
+        prep = ColumnTransformer([
+            ("num", Pipeline([("imp", SimpleImputer(strategy="median")), ("sc", StandardScaler())]), num),
+            ("cat", Pipeline([("imp", SimpleImputer(strategy="most_frequent")),
+                              ("ohe", OneHotEncoder(handle_unknown="ignore", sparse_output=False))]), cat)])
+        reg = Ridge(alpha=1.0)
+        if log:
+            reg = TransformedTargetRegressor(regressor=reg, func=np.log1p, inverse_func=np.expm1)
+        return Pipeline([("prep", prep), ("reg", reg)])
+
+    out = recorded_stdout("kag-03")
+    oof = {}
+    for name, log in (("Ridge_raw", False), ("Ridge_log1p", True)):
+        o = np.zeros(len(y_dev))
+        for tr, va in KFold(n_splits=5, shuffle=True, random_state=ns["SEED"]).split(X_dev):
+            o[va] = np.clip(make(log).fit(X_dev.iloc[tr], y_dev[tr]).predict(X_dev.iloc[va]), 0.1, None)
+        line = next(l for l in out.splitlines() if l.strip().startswith(name + " "))
+        assert f"{root_mean_squared_log_error(y_dev, o):.4f}" in line, line
+        oof[name] = o
+    return y_dev, oof
+
+
+@figure(G)
+def kag_log_target_fig() -> None:
+    """kag-03: predicted against actual price for the 480 development houses, Ridge on the raw price and Ridge on
+    log1p(price). The log model bends: too high for cheap and for expensive houses."""
+    y, oof = _kag03_housing_oof()
+    fig, ax = new(3.6, 3.2)
+    hi = 24
+    ax.plot([0, hi], [0, hi], color="#c8c3b8", lw=1, ls="--")
+    ax.scatter(y, oof["Ridge_raw"], s=9, color=BLUE, marker="o", alpha=0.55, lw=0, label="Ridge trên giá gốc")
+    ax.scatter(y, oof["Ridge_log1p"], s=11, color=ORANGE, marker="s", alpha=0.55, lw=0, label="Ridge trên log(1 + giá)")
+    ax.set_xlim(0, hi)
+    ax.set_ylim(0, 36)
+    ax.set_xlabel("giá thật (tỷ đồng)")
+    ax.set_ylabel("giá dự đoán (tỷ đồng)")
+    ax.text(23.5, 12.0, "đường chéo:\nđoán đúng", fontsize=9, color=INK, ha="right")
+    leg = ax.legend(loc="upper left", frameon=False, fontsize=9, markerscale=1.6)
+    for h in leg.legend_handles:
+        h.set_alpha(1)
+    big = y > 15
+    save(fig, G, "kag-log-target", n=len(y), houses_over_15=int(big.sum()),
+         log_max_over=round(float((oof["Ridge_log1p"] - y).max()), 2),
+         raw_max_abs=round(float(np.abs(oof["Ridge_raw"] - y).max()), 2))
+
+
+@figure(G)
+def kag_tscv_fig() -> None:
+    """kag-03: the five TimeSeriesSplit folds on the 612 development days and the 90 locked test days, from the
+    example's own feature table (28 first days dropped for the lags)."""
+    import pandas as pd
+    from sklearn.model_selection import TimeSeriesSplit
+
+    ns = example("kaggle-applied", "kag-03")
+    feat = ns["build_causal_sales_features"](pd.read_csv(ns["SALES_PATH"]))
+    n_dev = len(feat) - 90
+    folds = [(len(tr), len(va)) for tr, va in TimeSeriesSplit(n_splits=5).split(np.zeros(n_dev))]
+    assert len(feat) == 702 and folds[0] == (102, 102)
+    fig, ax = new(3.6, 2.5)
+    for i, (n_tr, n_va) in enumerate(folds):
+        y = len(folds) - i
+        ax.barh(y, n_tr, left=0, height=0.6, color=BLUE, label="học" if i == 0 else None)
+        ax.barh(y, n_va, left=n_tr, height=0.6, color=ORANGE, label="kiểm định" if i == 0 else None)
+        ax.text(n_tr + n_va + 8, y, f"{n_tr} + {n_va}", va="center", fontsize=8.5, color=INK)
+    ax.barh(0, 90, left=n_dev, height=0.6, color="#8f8a80", label="test khóa lại, 90 ngày")
+    ax.set_yticks(range(0, 6), ["test"] + [f"fold {i}" for i in range(5, 0, -1)], fontsize=9.5)
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_xlim(0, len(feat) + 10)
+    ax.set_xlabel("ngày, theo thứ tự thời gian")
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=3, frameon=False, fontsize=8.5, handlelength=1.2,
+              columnspacing=0.8)
+    save(fig, G, "kag-tscv", rows=len(feat), dev=n_dev, test=90, folds=[list(f) for f in folds])

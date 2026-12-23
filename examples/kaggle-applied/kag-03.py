@@ -33,7 +33,7 @@ def smape(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 
 
 # === SNIPPET: regression_rmsle_oof | Case study Regression căn chỉnh mục tiêu RMSLE với log1p ===
-def run_housing_rmsle_case() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def run_housing_rmsle_case() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, str]:
     """Giải bài toán Regression trên housing_prices.csv theo đúng metric RMSLE."""
     src = HOUSE_PATH if HOUSE_PATH.exists() else f"{GITHUB_BASE}/housing_prices.csv"
     df = pd.read_csv(src)
@@ -94,9 +94,12 @@ def run_housing_rmsle_case() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         }
     )
 
+    test_dict["Blend_50_50_log1p"] = blend_test
+    # Nộp mô hình có OOF RMSLE thấp nhất, không nộp theo thói quen
+    best = min(rows, key=lambda r: r["oof_rmsle"])["model"]
     sample_sub = pd.DataFrame({"id": np.arange(len(X_test)), "price_billion": 0.0})
-    sub_df = pd.DataFrame({"id": np.arange(len(X_test)), "price_billion": np.round(blend_test, 4)})
-    return pd.DataFrame(rows), sample_sub, sub_df
+    sub_df = pd.DataFrame({"id": np.arange(len(X_test)), "price_billion": np.round(test_dict[best], 4)})
+    return pd.DataFrame(rows), sample_sub, sub_df, best
 
 
 # === SNIPPET: timeseries_causal_features | Tạo đặc trưng Time Series nhân quả và đánh giá TimeSeriesSplit ===
@@ -214,10 +217,12 @@ def validate_and_export_submission(
     }
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     print("=== 1. CASE STUDY REGRESSION (HOUSING PRICES - RMSLE) ===")
-    reg_df, reg_sample, reg_sub = run_housing_rmsle_case()
+    reg_df, reg_sample, reg_sub, reg_best = run_housing_rmsle_case()
     print(reg_df.to_string(index=False))
+    print(f"Nộp theo OOF RMSLE thấp nhất: {reg_best}")
 
     print("\n=== 2. CASE STUDY TIME SERIES (RETAIL SALES - TIMESERIESSPLIT) ===")
     ts_df, ts_sample, ts_sub = run_timeseries_case()
@@ -232,8 +237,17 @@ def main() -> None:
         ts_report = validate_and_export_submission(
             ts_sub, ts_sample, id_col="date", target_col="sales", out_path=tmp / "sub_sales.csv", min_val=0.0
         )
-        print("Housing submission check:", reg_report)
-        print("Sales submission check:  ", ts_report)
+        for rep in (reg_report, ts_report):
+            print(f"{rep['file']}: {rep['rows']} dòng, cột {', '.join(rep['cols'])}")
+            print(f"  dự đoán từ {rep['min_pred']} tới {rep['max_pred']}, valid={rep['valid']}")
+        shuffled = reg_sub.sample(frac=1.0, random_state=SEED).reset_index(drop=True)
+        try:
+            validate_and_export_submission(
+                shuffled, reg_sample, id_col="id", target_col="price_billion", out_path=tmp / "sub_bad.csv", min_val=0.1
+            )
+        except ValueError as err:
+            print(f"Bản nộp bị xáo dòng: {err}")
+        print("File đã ghi:", sorted(f.name for f in tmp.iterdir()))
 
 
 if __name__ == "__main__":
