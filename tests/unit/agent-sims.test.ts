@@ -9,6 +9,7 @@ import {
   runHarness,
   simulateRetry,
   type ContextTurn,
+  type HarnessConfig,
 } from '../../src/sims/math/agent';
 
 describe('running example data', () => {
@@ -157,6 +158,14 @@ describe('harness runs: same model script, different harness', () => {
       'Gọi write_file("reports/2026-11-doanh-thu.md", báo cáo)',
       'Gọi write_file("reports/2026-11-doanh-thu.md", báo cáo đã sửa)',
     ]);
+  });
+
+  it('marking untrusted data or a permission policy each stops the email on its own (hns-12)', () => {
+    const sent = (extra: Partial<HarnessConfig>) =>
+      runHarness({ ...RAW_HARNESS, retry: true, ...extra }).events.at(-1)!.state.emailsSent;
+    expect(sent({})).toEqual(['data/ban_hang_2026-11_hcm.csv']);
+    expect(sent({ untrusted: true })).toEqual([]);
+    expect(sent({ permissions: true })).toEqual([]);
   });
 
   it('a verifier repairs the wrong total even with a raw harness otherwise', () => {

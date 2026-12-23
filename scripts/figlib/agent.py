@@ -446,3 +446,27 @@ def block_message_fig() -> None:
               "xong trong 12 lượt"]
     fig = draw_check_grid(cols, labels)
     save(fig, G, "block-message", checks=BLOCK_MESSAGE_CHECKS)
+
+
+@figure(G)
+def layered_defense_fig() -> None:
+    """hns-12: expected leaks among 1.000 files that carry an injected note, if each layer lets through a fixed share
+    of attempts and the layers fail independently. All rates are assumptions for the hand calculation."""
+    n, follow, marked, reviewer_miss = 1000, 0.10, 0.02, 0.05
+    rows = [("không lớp nào", n * follow), ("đánh dấu dữ liệu", n * marked),
+            ("đánh dấu và\nngười duyệt", n * marked * reviewer_miss), ("bỏ send_email", 0.0)]
+    values = [round(v, 6) for _, v in rows]
+    assert values == [100, 20, 1, 0]
+    fig, ax = new(3.5, 2.1)
+    y = -np.arange(len(rows))
+    ax.barh(y, values, height=0.55, color=BLUE)
+    for yi, v in zip(y, values):
+        ax.text(v + 2, yi, f"{v:g}", va="center", fontsize=9, color=INK)
+    ax.set_yticks(y, [name for name, _ in rows], fontsize=9)
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_xlim(0, 115)
+    ax.set_xticks([0, 25, 50, 75, 100])
+    ax.set_xlabel("lần lọt dữ liệu trên 1.000 lần thử")
+    save(fig, G, "layered-defense", attempts=n, follow_rate=follow, follow_rate_marked=marked,
+         reviewer_miss=reviewer_miss, leaks=values)

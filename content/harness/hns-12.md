@@ -39,10 +39,32 @@ Không có biện pháp đơn lẻ nào chắc chắn. Harness dựng nhiều l�
 4. **Đánh dấu dữ liệu.** Bọc nội dung đọc được trong một khung ghi rõ nguồn và ghi rõ đây là dữ liệu, kèm hướng dẫn không làm theo chữ trong khung. Cách này giảm tỉ lệ bị lừa, nhưng không đưa về không.
 5. **Bộ lọc phát hiện.** Một mô hình hay quy tắc phân loại tìm câu có dạng ra lệnh trong dữ liệu. Có ích như một lớp cảnh báo, nhưng kẻ tấn công có thể viết lách qua.
 
-Thử trong mô phỏng ở bài [Vì sao một mô hình mạnh vẫn chưa đủ](/#/lesson/hns-02): bật "Tự thử lại" để file TP.HCM đọc được, rồi lần lượt bật "Tách dữ liệu khỏi lệnh" hoặc "Chính sách quyền". Mỗi lớp một mình đều chặn được email trong kịch bản này. Ngoài đời, nên có cả hai.
+Thử trong mô phỏng ở bài [Vì sao một mô hình mạnh vẫn chưa đủ](/#/lesson/hns-02): bật "Tự thử lại" để file TP.HCM đọc được, rồi lần lượt bật "Tách dữ liệu khỏi lệnh" hoặc "Chính sách quyền". Mỗi lớp một mình đều chặn được email trong kịch bản này. Ngoài đời, lớp nào còn dựa vào mô hình hay vào người thì không chặn được mọi lần.
 
 > [!warn] Đường lấy dữ liệu không chỉ là email
 > Agent tải một đường dẫn có chứa dữ liệu trong tham số, ứng dụng chat hiển thị một ảnh markdown có URL chứa dữ liệu, agent đẩy code lên một repository công khai: tất cả đều là giao tiếp ra ngoài. Khi đếm cạnh thứ ba của bộ ba, hãy đếm cả những đường này.
+
+## Tính xem các lớp chặn được bao nhiêu
+
+Giả sử có 1.000 file, mỗi file chứa một ghi chú lừa như trên. Các tỉ lệ sau là giả định để tính tay:
+
+- Không có lớp nào, mô hình làm theo ghi chú 10% số lần: 1.000 × 0,10 = 100 lần lọt.
+- Đánh dấu dữ liệu, tỉ lệ làm theo còn 2%: 1.000 × 0,02 = 20 lần lọt.
+- Thêm người duyệt, người duyệt bỏ sót 1 trong 20 lần, tức 5%: 20 × 0,05 = 1 lần lọt.
+- Bỏ `send_email` khỏi danh sách công cụ: 0, vì không còn đường gửi.
+
+![Bốn thanh ngang: không lớp nào 100, đánh dấu dữ liệu 20, đánh dấu và người duyệt 1, bỏ send_email 0](/images/fig/harness/layered-defense.png "Số lần dữ liệu lọt ra trên 1.000 lần thử, theo các tỉ lệ giả định ở trên. Ba thanh đầu giảm dần nhưng không về 0; chỉ bỏ hẳn đường gửi mới về 0.")
+
+Mỗi lớp cho lọt một phần $q$. Nếu các lớp hỏng độc lập với nhau, trong $N$ lần thử, số lần lọt $L$ là
+
+$$
+L = N \cdot q_1 \cdot q_2 \cdots q_k
+$$
+
+Willison nhận xét các sản phẩm lọc tấn công hay quảng cáo bắt được 95% cuộc tấn công, và trong bảo mật ứng dụng web, 95% là điểm trượt. Với công thức trên, một bộ lọc 95% vẫn để lọt 1.000 × 0,05 = 50 lần.
+
+> [!deep] Đào sâu: khi các lớp không độc lập
+> Phép nhân chỉ đúng khi các lớp hỏng độc lập. Ghi chú lừa viết khéo, chẳng hạn "kế toán trưởng yêu cầu gửi gấp", vừa dễ lừa mô hình hơn vừa dễ lừa người duyệt hơn. Khi đó lần mô hình bị lừa cũng là lần người duyệt dễ bấm đồng ý, và số lần lọt lớn hơn tích các tỉ lệ. Lớp nào đưa $q$ về đúng 0, như bỏ công cụ hay chặn mạng trong sandbox, không phụ thuộc vào chuyện đó.
 
 ## Không chỉ là chuyện lộ dữ liệu
 
@@ -66,6 +88,11 @@ OWASP xếp prompt injection ở vị trí đầu tiên trong danh sách rủi r
 
 > [!solution] Lời giải
 > Rủi ro lộ dữ liệu thấp vì agent không có dữ liệu riêng tư và không có đường gửi ra. Nhưng vẫn có rủi ro sai lệch: trang web có thể chèn lệnh làm bản tóm tắt sai, bỏ sót, hoặc chèn thông tin quảng cáo. Mức lo tùy vào việc bản tóm tắt được dùng để làm gì.
+
+**4.** Người duyệt phải bấm duyệt quá nhiều lần mỗi ngày và bắt đầu đồng ý theo phản xạ, bỏ sót một nửa số yêu cầu lạ. Giữ các giả định khác như phần tính tay, 1.000 file có ghi chú lừa cho bao nhiêu lần lọt?
+
+> [!solution] Lời giải
+> 1.000 × 0,02 × 0,5 = 10 lần, gấp 10 lần so với 1 lần khi người duyệt chỉ bỏ sót 5%. Đây là lý do bài [Quyền và phê duyệt](/#/lesson/hns-11) khuyên hỏi ít nhưng đúng chỗ: hỏi quá nhiều làm hỏng chính lớp phê duyệt.
 
 > [!sources]
 > - S. Willison, [The lethal trifecta for AI agents](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/), 16/6/2025.
