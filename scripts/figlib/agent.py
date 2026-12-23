@@ -549,3 +549,26 @@ def tokens_growth_fig() -> None:
     ax.set_ylabel("tổng token gửi vào")
     ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), frameon=False, fontsize=9)
     save(fig, G, "tokens-growth", fixed_b=b, per_turn_a=a, sim_cumulative=sim.tolist(), formula=model.tolist())
+
+
+@figure(G)
+def pass_k_fig() -> None:
+    """hns-19: with a success rate p = 0,8 per run and independent runs, pass@k = 1 - (1 - p)^k rises towards 1 while
+    pass^k = p^k falls."""
+    p = 0.8
+    k = np.arange(1, 9)
+    at_k = 1 - (1 - p) ** k
+    hat_k = p ** k
+    assert round(float(at_k[3]), 4) == 0.9984 and round(float(hat_k[3]), 2) == 0.41 and round(float(hat_k[7]), 2) == 0.17
+    fig, ax = new(3.5, 2.5)
+    ax.plot(k, at_k, color=BLUE, marker="o", markersize=5, label="pass@k: ít nhất một lần đúng")
+    ax.plot(k, hat_k, color=ORANGE, marker="s", markersize=5, label="pass^k: lần nào cũng đúng")
+    for x, y in ((4, hat_k[3]), (8, hat_k[7])):
+        ax.text(x + 0.15, y + 0.05, f"{y:.2f}".replace(".", ","), fontsize=9, color=INK)
+    ax.set_xticks(k)
+    ax.set_xlabel("số lần chạy k")
+    ax.set_ylim(0, 1.15)
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
+    ax.set_ylabel("xác suất")
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), frameon=False, fontsize=9)
+    save(fig, G, "pass-k", p=p, pass_at_k=[round(float(v), 4) for v in at_k], pass_hat_k=[round(float(v), 4) for v in hat_k])
