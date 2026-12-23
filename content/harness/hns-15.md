@@ -36,13 +36,17 @@ $$
 T(n) = n \cdot b + a \cdot \frac{n(n-1)}{2}
 $$
 
-Với $b = 1.500$ và $a = 300$: $T(10) = 15.000 + 13.500 = 28.500$, gần với con số của mô phỏng. Còn $T(30) = 45.000 + 130.500 = 175.500$. Số lượt tăng gấp 3, token vào tăng hơn 6 lần. Đây là lý do nhiệm vụ dài cần lưu đệm prompt, kết quả công cụ gọn và nén context, xem [Context và compaction](/#/lesson/hns-06).
+Với $b = 1.500$ và $a = 300$: $T(10) = 15.000 + 13.500 = 28.500$, gần với con số của mô phỏng. Còn $T(30) = 45.000 + 130.500 = 175.500$. Số lượt tăng gấp 3, token vào tăng hơn 6 lần.
+
+![Tổng token gửi vào theo số lượt: 10 điểm của mô phỏng nằm sát đường công thức, đường công thức cong lên tới 175.500 ở lượt 30](/images/fig/harness/tokens-growth.png "Tổng token gửi vào sau n lượt. Mười điểm của lần chạy đầy đủ trong mô phỏng nằm sát đường công thức với b = 1.500 và a = 300; phần từ lượt 11 tới 30 là công thức kéo dài, không phải mô phỏng.")
+
+Đây là lý do nhiệm vụ dài cần lưu đệm prompt, kết quả công cụ gọn và nén context, xem [Context và compaction](/#/lesson/hns-06).
 
 ## Chọn giới hạn bao nhiêu
 
 Chạy nhiệm vụ nhiều lần, xem những lần thành công thường dùng bao nhiêu lượt. Nếu đa số xong trong khoảng 10 lượt, giới hạn 20 đến 30 lượt cho dư địa mà vẫn chặn được vòng lặp hỏng. Giới hạn quá chặt cũng gây hại: agent bị cắt ngay trước khi xong.
 
-Thử trong mô phỏng: kéo "Giới hạn lượt gọi mô hình" về 6 với harness đầy đủ. Agent đọc xong cả bốn file, đúng lúc định ghi báo cáo thì hết lượt. Kết quả: không có báo cáo nào, dù mọi dữ liệu cần thiết đã có trong tay.
+Thử trong mô phỏng: kéo "Giới hạn lượt gọi mô hình" về 6 với harness đầy đủ. Agent đọc xong cả bốn file. Lượt 6 nó ghi báo cáo vào `bao_cao.md`, bị chặn vì nằm ngoài `reports/`, và không còn lượt nào để ghi lại đúng chỗ. Kết quả: không có báo cáo nào, dù mọi dữ liệu cần thiết đã có trong tay.
 
 ## Khi chạm giới hạn
 
@@ -71,6 +75,11 @@ Harness tốt không đợi tới lượt cuối mới phản ứng:
 
 > [!solution] Lời giải
 > Nhắc mô hình rằng chỉ còn ít lượt và cần ghi kết quả ngay. Khi hết lượt, lưu checkpoint và báo lý do dừng là hết ngân sách, kèm số liệu đã có, để người dùng quyết định cho thêm lượt hay dùng kết quả một phần.
+
+**4.** Một lần chạy 30 lượt với $b = 1.500$, $a = 300$ dùng 175.500 token vào. Theo giá giả định 3 USD mỗi triệu token vào, phần token vào tốn bao nhiêu, và gấp mấy lần phần token vào của lần chạy 10 lượt trong mô phỏng?
+
+> [!solution] Lời giải
+> $175.500 \times 3 / 1.000.000 \approx 0{,}53$ USD. Lần chạy 10 lượt tốn khoảng 0,0854 USD cho token vào, nên gấp khoảng 0,53 / 0,0854 ≈ 6,2 lần, đúng bằng tỉ lệ token 175.500 / 28.480.
 
 > [!sources]
 > - Anthropic, [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system), 13/6/2025.

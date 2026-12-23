@@ -525,3 +525,27 @@ def retry_waves_fig() -> None:
     ax.set_ylabel("yêu cầu mỗi nửa giây")
     ax.legend(loc="upper right", frameon=False, fontsize=9)
     save(fig, G, "retry-waves", clients=40, outage_s=3, capacity=10, max_attempts=6, seed=7, load=RETRY_LOAD)
+
+
+@figure(G)
+def tokens_growth_fig() -> None:
+    """hns-15: cumulative input tokens of the full run against T(n) = n b + a n (n - 1) / 2 with b = 1.500 and
+    a = 300, carried on to 30 turns."""
+    b, a = 1500, 300
+    sim = np.cumsum(FULL_RUN_TOKENS_IN)
+    n = np.arange(1, 31)
+    model = n * b + a * n * (n - 1) // 2
+    assert sim[-1] == 28_480 and model[9] == 28_500 and model[-1] == 175_500
+    fig, ax = new(3.5, 2.8)
+    ax.plot(n, model, color=ORANGE, marker="s", markersize=3, lw=1.2, label="công thức, b = 1.500, a = 300")
+    ax.plot(np.arange(1, 11), sim, "o", color=BLUE, markersize=5, label="mô phỏng, 10 lượt")
+    ax.text(29, 186000, "175.500", ha="right", fontsize=9, color=INK)
+    ax.text(10.6, sim[-1] - 12000, "28.480", ha="left", fontsize=9, color=INK)
+    ax.set_xlim(0, 31)
+    ax.set_ylim(0, 200000)
+    ax.set_xticks([1, 10, 20, 30])
+    ax.set_yticks([0, 50000, 100000, 150000, 200000], ["0", "50.000", "100.000", "150.000", "200.000"])
+    ax.set_xlabel("số lượt")
+    ax.set_ylabel("tổng token gửi vào")
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), frameon=False, fontsize=9)
+    save(fig, G, "tokens-growth", fixed_b=b, per_turn_a=a, sim_cumulative=sim.tolist(), formula=model.tolist())

@@ -247,7 +247,9 @@ def reading_text(md: str) -> str:
 # remark-math 6 reads $$x$$ on one line as inline math; display math needs $$ alone on the lines around it.
 ONE_LINE_DISPLAY_RE = re.compile(r"^(?:>\s*)*\$\$[^$].*\$\$\s*$")
 # An image must be a paragraph of its own: text on the line before or after joins it, and the figure lands inside <p>.
-IMAGE_LINE_RE = re.compile(r"^\s*(?:>\s*)*!\[[^\]]*\]\([^)]*\)\s*$")
+# The optional title is quoted and may itself contain parentheses.
+IMAGE_LINE_RE = re.compile(r'^\s*(?:>\s*)*!\[[^\]]*\]\(\S+(?:\s+"[^"]*")?\)\s*$')
+IMAGE_ANY_RE = re.compile(r"!\[[^\]]*\]\(")
 # A link to a lesson shows that lesson's title (case aside), so a renamed lesson cannot leave stale link text behind.
 TITLED_LINK_RE = re.compile(r"\[([^\]\n]+)\]\((?:/)?#/lesson/([a-z0-9-]+)\)")
 LESSON_TITLES: dict[str, str] = {}
@@ -316,6 +318,8 @@ def check_embedded_blocks(lid: str, md: str, gen_ex_path: Path, known_ids: set[s
     lines = md.splitlines()
     for i, ln in enumerate(lines):
         if not IMAGE_LINE_RE.match(ln):
+            if IMAGE_ANY_RE.search(ln):
+                errors.append(f"{lid}: image shares a line with text, put it on a line of its own: {ln.strip()[:60]!r}")
             continue
         for j in (i - 1, i + 1):
             if 0 <= j < len(lines) and lines[j].strip().lstrip(">").strip() and not IMAGE_LINE_RE.match(lines[j]):

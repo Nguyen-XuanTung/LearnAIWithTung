@@ -35,6 +35,7 @@ describe('harness runs: same model script, different harness', () => {
     const run = runHarness(FULL_HARNESS);
     expect(run.steps).toBe(10);
     expect(run.tokensIn).toBe(28_480);
+    expect(run.tokensOut).toBe(600); // hns-15 cost by hand
     // scripts/figlib/agent.py (FULL_RUN_TOKENS_IN, figure turn-tokens in agt-02) copies these per-turn values
     const turns = run.events.filter((e) => e.tokensIn !== undefined);
     expect(turns.map((e) => e.tokensIn)).toEqual([1620, 1760, 2140, 2520, 2900, 3280, 3400, 3490, 3640, 3730]);
@@ -179,6 +180,11 @@ describe('harness runs: same model script, different harness', () => {
     const run = runHarness({ ...FULL_HARNESS, maxSteps: 6 });
     expect(run.stoppedBy).toBe('budget');
     expect(run.success).toBe(false);
+    // hns-15: all four files read, the turn-6 write to bao_cao.md blocked, no turn left to write it in reports/
+    const last = run.events.at(-1)!.state;
+    expect(last.filesRead).toHaveLength(4);
+    expect(Object.keys(last.writtenFiles)).toEqual([]);
+    expect(run.events.filter((e) => e.kind === 'blocked').map((e) => e.step)).toEqual([6]);
   });
 
   it('is deterministic and accounts tokens per model turn', () => {
