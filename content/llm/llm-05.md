@@ -46,12 +46,8 @@ attention
 
 Lấy chữ "no". Query của nó là $(2;\ -0{,}5;\ 0{,}3;\ 0{,}5)$. Key của "mèo" là $(2;\ 0{,}2;\ 0;\ 1)$, key của "cá" là $(0{,}9;\ 1{,}6;\ 0;\ 1)$. Điểm khớp là tích vô hướng:
 
-$$
-\begin{aligned}
-\text{mèo:}\ & 2 \cdot 2 - 0{,}5 \cdot 0{,}2 + 0 + 0{,}5 \cdot 1 = 4{,}4 \\
-\text{cá:}\ & 2 \cdot 0{,}9 - 0{,}5 \cdot 1{,}6 + 0 + 0{,}5 \cdot 1 = 1{,}5
-\end{aligned}
-$$
+- Với "mèo": $2 \cdot 2 - 0{,}5 \cdot 0{,}2 + 0 + 0{,}5 \cdot 1 = 4{,}4$.
+- Với "cá": $2 \cdot 0{,}9 - 0{,}5 \cdot 1{,}6 + 0 + 0{,}5 \cdot 1 = 1{,}5$.
 
 Chia cho $\sqrt{4} = 2$ được 2,2 và 0,75. Softmax lấy $e$ mũ từng điểm rồi chia cho tổng, nên tỉ lệ giữa hai trọng số chỉ phụ thuộc hiệu hai điểm: $e^{2{,}2 - 0{,}75} = e^{1{,}45} \approx 4{,}26$. Trọng số của "mèo" gấp khoảng 4,26 lần của "cá". Hình ghi 48% và 11% vì đã làm tròn; muốn ra đúng từng phần trăm thì cần cả tám điểm để tính tổng ở mẫu số.
 
