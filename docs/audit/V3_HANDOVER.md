@@ -81,16 +81,21 @@ Lần chạy cuối ngày 23/12/2026 trên cả kho, máy Windows, sau vòng ho�
 - Build production đạt, không còn cảnh báo. Gói chính 85 kB và thư viện 262 kB (23 và 83 kB nén gzip); KaTeX và markdown 445 kB chỉ tải khi mở bài; chỉ mục tìm kiếm 630 kB chỉ tải khi mở ô tìm kiếm.
 - CI "Full Academic Verification" trên Linux chạy lại trên commit phát hành; kết quả ghi ở mục Phát hành.
 
-## Xem bản preview
+## Phát hành
+
+- CI trên commit `9c4c88f` (dữ liệu mới và mọi bài đã sửa theo): "Full Academic Verification" lần 51283700548 và "CI (Lightweight Verification)" lần 51283811974 của PR #2, cả hai đạt. Lần trước đạt ở `5c1f3fb` (51233913782); giữa hai lần là `94834f6` (chữ trong công thức), `24c8d3a` và `c61d323` (tài liệu, ảnh chụp), `bc83405` (vòng hoàn thiện) và `9c4c88f` (dữ liệu).
+- So stdout Linux với Windows trên cả 163 ví dụ: mọi dòng trong khối `output` đều có trong stdout Linux. Khác nhau chỉ ở thời gian chạy, phiên bản Python, các lần huấn luyện mạng PyTorch (CV, DL), XGBoost (ml-14, mla-04, kag-02) và ETS (ts-02); bốn bài sau ghi số Linux ngay trong bài, stdout Linux nằm trong `docs/audit/platform_runs/`.
+- Commit cuối chỉ thêm các ghi chú Linux đó và tài liệu; CI của nó chạy lại trong PR #2 trước khi gộp. Gộp vào `main` bằng fast-forward, GitHub Pages triển khai từ `main`: https://nguyen-xuantung.github.io/LearnAIWithTung/
+
+Chạy bản cục bộ:
 
 ```text
-git checkout feature/visual-learning-v3
 npm ci
 npm run build
 npm run preview
 ```
 
-Mở `http://localhost:5701/`. Chưa có bản preview công khai, vì triển khai GitHub Pages chỉ làm sau khi nghiệm thu.
+Mở `http://localhost:5701/`.
 
 ## Xử lý ảnh và dữ liệu người học
 

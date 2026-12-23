@@ -123,7 +123,7 @@ Platt hạ điểm Brier từ 0,1708 xuống 0,1560 (càng thấp càng tốt).
 ## Thực hành với code
 
 > [!note] Số in ra phụ thuộc máy
-> Các con số XGBoost trong bài là của một lần chạy trên Windows. Chạy cùng mã, cùng XGBoost 3.4.1 và cùng seed trên Linux, mô hình học ra hơi khác: khách #65 có P = 0,922 thay vì 0,903, cột nhiễu có tầm quan trọng hoán vị −0,005 ± 0,010 thay vì −0,009 ± 0,009. Các thư viện khác trong khóa (LightGBM, scikit-learn) cho số giống hệt nhau trên hai máy; với XGBoost thì không, dù không có dòng nào trong mã phụ thuộc hệ điều hành.
+> Các con số XGBoost trong bài là của một lần chạy trên Windows. Chạy cùng mã, cùng XGBoost 3.4.1 và cùng seed trên Linux, mô hình học ra hơi khác: khách có nguy cơ cao nhất (#131 trong tập test) có P = 0,902 thay vì 0,880, cột nhiễu có tầm quan trọng hoán vị −0,009 ± 0,013 thay vì 0,007 ± 0,015, và isotonic có log loss 0,704 thay vì 0,483 trong khi Platt gần như không đổi (0,491 so với 0,487). Hiệu chỉnh isotonic học trên 160 khách nhạy với từng thay đổi nhỏ của mô hình. Các thư viện khác trong khóa (LightGBM, scikit-learn) cho số giống hệt nhau trên hai máy; với XGBoost thì không, dù không có dòng nào trong mã phụ thuộc hệ điều hành.
 >
 > Khi tự chạy, hãy so kết luận (cột nhiễu quanh 0 theo hoán vị, xác suất gốc thấp hơn thực tế ở nhóm thấp), đừng so từng chữ số.
 

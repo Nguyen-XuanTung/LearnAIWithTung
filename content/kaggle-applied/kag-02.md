@@ -116,7 +116,7 @@ E01_LogReg_Raw   0.8238       0.4368    0.8380      0.0000      KEEP
    E04_LGBM_FE   0.8083       0.4527    0.8045     -0.0155 REFERENCE
 ```
 
-Dòng XGBoost và các dòng trộn mô hình lệch nhau ở chữ số thứ ba hoặc thứ tư giữa lần chạy trên Windows và trên Linux, dù cùng phiên bản thư viện, nên không chép ở đây. OOF AUC của XGBoost khoảng 0,81 trên cả hai.
+Dòng XGBoost và các dòng trộn mô hình lệch nhau ở chữ số thứ ba hoặc thứ tư giữa lần chạy trên Windows và trên Linux, dù cùng phiên bản thư viện, nên không chép ở đây. OOF AUC của XGBoost khoảng 0,81 trên cả hai. Trọng số trộn thì lệch nhiều hơn: trên Linux bộ tối ưu cho XGBoost 0,21 (LogisticRegression 0,64, LightGBM 0,15) thay vì 0, mà OOF AUC của bản trộn gần như không đổi (0,8227 so với 0,8216). Nhiều bộ trọng số cho gần cùng một điểm, nên đừng đọc trọng số như thứ hạng của mô hình.
 
 ```snippet
 oof_blending
