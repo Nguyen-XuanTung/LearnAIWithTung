@@ -103,10 +103,21 @@ def make_proposed_hybrid():
     return VotingClassifier(estimators=[("lr", lr), ("lgbm", lgbm)], voting="soft", weights=[0.7, 0.3])
 
 
+def fold_aucs_and_oof(factory, X: pd.DataFrame, y: np.ndarray) -> tuple[list[float], np.ndarray]:
+    """AUC của từng fold (cùng 5 fold cho mọi biến thể) và xác suất out-of-fold."""
+    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
+    oof = np.zeros(len(X), dtype=np.float64)
+    aucs = []
+    for tr, va in skf.split(X, y):
+        m = factory().fit(X.iloc[tr], y[tr])
+        oof[va] = m.predict_proba(X.iloc[va])[:, 1]
+        aucs.append(float(roc_auc_score(y[va], oof[va])))
+    return aucs, oof
+
+
 # === SNIPPET: unfair_vs_fair_baseline | Chứng minh Baseline được tune công bằng thu hẹp khoảng cách ảo ===
 def compare_unfair_vs_fair_baseline(X: pd.DataFrame, y: np.ndarray) -> pd.DataFrame:
     """So sánh khoảng cách khi dùng baseline yếu (under-tuned) so với baseline tune công bằng."""
-    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
     configs = [
         ("Weak_Baseline (LogReg C=0.002)", lambda: build_ablation_pipeline(LogisticRegression(C=0.002, max_iter=1000, random_state=SEED), False, False)),
         ("Fair_Tuned_Baseline (LogReg C=0.5)", lambda: build_ablation_pipeline(LogisticRegression(C=0.5, max_iter=1000, random_state=SEED), False, False)),
@@ -115,10 +126,7 @@ def compare_unfair_vs_fair_baseline(X: pd.DataFrame, y: np.ndarray) -> pd.DataFr
 
     rows = []
     for name, factory in configs:
-        fold_aucs = []
-        for tr, va in skf.split(X, y):
-            m = factory().fit(X.iloc[tr], y[tr])
-            fold_aucs.append(float(roc_auc_score(y[va], m.predict_proba(X.iloc[va])[:, 1])))
+        fold_aucs, _ = fold_aucs_and_oof(factory, X, y)
         rows.append(
             {
                 "variant": name,
@@ -133,9 +141,9 @@ def compare_unfair_vs_fair_baseline(X: pd.DataFrame, y: np.ndarray) -> pd.DataFr
 
 
 # === SNIPPET: ablation_study_runner | Chạy Ablation Study có kiểm soát từng thành phần ===
-def run_ablation_study(X: pd.DataFrame, y: np.ndarray) -> tuple[pd.DataFrame, np.ndarray]:
-    """Đo đóng góp biên (delta) của từng thành phần trong Ablation Study trên 5-fold CV."""
-    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
+def run_ablation_study(X: pd.DataFrame, y: np.ndarray) -> tuple[pd.DataFrame, np.ndarray, dict[str, list[float]], dict[str, float]]:
+    """Đo đóng góp biên (delta) của từng thành phần trong Ablation Study trên cùng 5 fold.
+    Trả về bảng, xác suất OOF của bản đầy đủ, AUC từng fold và thời gian chạy (đổi theo máy, không in trong bảng)."""
     variants = [
         ("Full_Proposed (FE+TE+Hybrid)", lambda: build_ablation_pipeline(make_proposed_hybrid(), True, True)),
         ("w/o_Domain_Ratios", lambda: build_ablation_pipeline(make_proposed_hybrid(), False, True)),
@@ -147,16 +155,13 @@ def run_ablation_study(X: pd.DataFrame, y: np.ndarray) -> tuple[pd.DataFrame, np
     rows = []
     full_oof = np.zeros(len(X), dtype=np.float64)
     full_auc = 0.0
+    per_fold: dict[str, list[float]] = {}
+    times_ms: dict[str, float] = {}
     for idx, (name, factory) in enumerate(variants):
         t0 = time.perf_counter()
-        oof = np.zeros(len(X), dtype=np.float64)
-        fold_aucs = []
-        for tr, va in skf.split(X, y):
-            m = factory().fit(X.iloc[tr], y[tr])
-            probs = m.predict_proba(X.iloc[va])[:, 1]
-            oof[va] = probs
-            fold_aucs.append(float(roc_auc_score(y[va], probs)))
-        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        fold_aucs, oof = fold_aucs_and_oof(factory, X, y)
+        times_ms[name] = round((time.perf_counter() - t0) * 1000.0, 1)
+        per_fold[name] = fold_aucs
         mean_auc = float(np.mean(fold_aucs))
         if idx == 0:
             full_auc = mean_auc
@@ -168,10 +173,23 @@ def run_ablation_study(X: pd.DataFrame, y: np.ndarray) -> tuple[pd.DataFrame, np
                 "cv_auc_std": round(float(np.std(fold_aucs)), 4),
                 "oof_logloss": round(float(log_loss(y, oof)), 4),
                 "delta_vs_full": round(mean_auc - full_auc, 4),
-                "cv_time_ms": elapsed_ms,
             }
         )
-    return pd.DataFrame(rows), full_oof
+    return pd.DataFrame(rows), full_oof, per_fold, times_ms
+
+
+# === SNIPPET: paired_fold_check | So hai biến thể trên cùng từng fold thay vì so hai trung bình ===
+def paired_fold_check(a_aucs: list[float], b_aucs: list[float]) -> dict[str, object]:
+    """Hiệu AUC từng fold (a - b). Các fold khó dễ khác nhau làm cả hai cùng lên xuống,
+    nên std của hiệu nhỏ hơn nhiều so với std của từng mô hình."""
+    diff = np.asarray(a_aucs) - np.asarray(b_aucs)
+    return {
+        "diff_per_fold": [round(float(d), 4) for d in diff],
+        "a_wins": int((diff > 0).sum()),
+        "mean_diff": round(float(diff.mean()), 4),
+        "std_diff": round(float(diff.std()), 4),
+        "std_a": round(float(np.std(a_aucs)), 4),
+    }
 
 
 # === SNIPPET: limitations_slice_audit | Phát hiện Limitations theo phân khúc con và độ trễ ===
@@ -189,11 +207,14 @@ def audit_subgroup_limitations(X: pd.DataFrame, y: np.ndarray, oof_probs: np.nda
                 "churn_rate": round(float(grp["y"].mean()), 4),
                 "subgroup_auc": round(float(roc_auc_score(grp["y"], grp["prob"])), 4),
                 "subgroup_logloss": round(float(log_loss(grp["y"], grp["prob"])), 4),
+                # Đoán hằng số bằng tỉ lệ rời mạng của chính nhóm: mốc để biết LogLoss thấp là nhờ mô hình hay nhờ tỉ lệ nền.
+                "logloss_base_rate": round(float(log_loss(grp["y"], np.full(len(grp), grp["y"].mean()))), 4),
             }
         )
     return pd.DataFrame(rows)
 
 
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     src = DATA_PATH if DATA_PATH.exists() else GITHUB_RAW_URL
     df = pd.read_csv(src)
@@ -204,8 +225,17 @@ def main() -> None:
     print(compare_unfair_vs_fair_baseline(X, y).to_string(index=False))
 
     print("\n=== 2. BẢNG ABLATION STUDY (5-FOLD STRATIFIED CV) ===")
-    abl_df, full_oof = run_ablation_study(X, y)
+    abl_df, full_oof, per_fold, times_ms = run_ablation_study(X, y)
     print(abl_df.to_string(index=False))
+    print("Thời gian CV (ms, đổi theo máy): " + ", ".join(f"{k.split(' ')[0]} {v}" for k, v in times_ms.items()))
+
+    print("\n=== 2b. SO TỪNG FOLD: BASELINE CHỈNH ĐÚNG TRỪ BẢN ĐẦY ĐỦ ===")
+    base, full = per_fold["Fair_Tuned_Baseline (Raw LogReg)"], per_fold["Full_Proposed (FE+TE+Hybrid)"]
+    print(f"AUC từng fold, baseline: {[round(v, 4) for v in base]}")
+    print(f"AUC từng fold, đầy đủ:   {[round(v, 4) for v in full]}")
+    check = paired_fold_check(base, full)
+    print(f"Hiệu từng fold: {check['diff_per_fold']} | baseline hơn ở {check['a_wins']}/5 fold")
+    print(f"Hiệu trung bình {check['mean_diff']}, std của hiệu {check['std_diff']}, std AUC của baseline {check['std_a']}")
 
     print("\n=== 3. PHÂN TÍCH LIMITATIONS THEO PHÂN KHÚC HỢP ĐỒNG ===")
     print(audit_subgroup_limitations(X, y, full_oof).to_string(index=False))

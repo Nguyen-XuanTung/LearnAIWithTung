@@ -67,3 +67,62 @@ def pap_seed_spread_fig() -> None:
     ax.set_xlabel("ROC-AUC out-of-fold")
     ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=8.5, handlelength=1.2)
     save(fig, G, "pap-seed-spread", seeds=list(range(42, 47)), aucs={k: [round(v, 4) for v in vs] for k, vs in aucs.items()})
+
+
+def _pap02_runs():
+    import pandas as pd
+
+    ns = example("paper-repro", "pap-02")
+    df = pd.read_csv(ns["DATA_PATH"])
+    X = df.drop(columns=["churn"])
+    y = df["churn"].to_numpy(dtype=np.int64)
+    return ns, X, y
+
+
+@figure(G)
+def pap_baseline_gap_fig() -> None:
+    """pap-02: mean 5-fold AUC of the proposed hybrid against LogReg with C = 0.002 (under-tuned) and C = 0.5. Dots,
+    not bars, so the cut axis does not exaggerate anything."""
+    ns, X, y = _pap02_runs()
+    res = ns["compare_unfair_vs_fair_baseline"](X, y)
+    assert res.to_string(index=False) in recorded_stdout("pap-02")
+    weak, fair, prop = (float(v) for v in res["cv_auc_mean"])
+    fig, ax = new(3.6, 1.9)
+    labels = ["LogReg C = 0,002", "LogReg C = 0,5", "Mô hình đề xuất"]
+    ys = np.array([2, 1, 0])
+    ax.scatter([weak, fair], ys[:2], color=BLUE, s=46, zorder=3, label="baseline")
+    ax.scatter([prop], ys[2:], color=ORANGE, marker="s", s=46, zorder=3, label="đề xuất")
+    for yv, v in zip(ys, (weak, fair, prop)):
+        ax.text(v, yv + 0.28, f"{v:.4f}".replace(".", ","), fontsize=8.5, color=INK, ha="center")
+    ax.axvline(prop, color="#c8c3b8", lw=0.8, ls="--", zorder=1)
+    ax.set_yticks(ys, labels, fontsize=9.5)
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_ylim(-0.5, 2.7)
+    ax.set_xlim(0.82, 0.845)
+    ax.set_xlabel("ROC-AUC trung bình 5 fold")
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=8.5, handlelength=1.2)
+    save(fig, G, "pap-baseline-gap", weak=weak, fair=fair, proposed=prop,
+         gap_vs_weak=round(prop - weak, 4), gap_vs_fair=round(prop - fair, 4))
+
+
+@figure(G)
+def pap_paired_folds_fig() -> None:
+    """pap-02: AUC of the tuned LogReg baseline and the full proposed model on each of the same five folds. The
+    folds move both models together, so the per-fold difference varies far less than either model's AUC."""
+    ns, X, y = _pap02_runs()
+    _, _, per_fold, _ = ns["run_ablation_study"](X, y)
+    base, full = per_fold["Fair_Tuned_Baseline (Raw LogReg)"], per_fold["Full_Proposed (FE+TE+Hybrid)"]
+    out = recorded_stdout("pap-02")
+    assert f"AUC từng fold, baseline: {[round(v, 4) for v in base]}" in out
+    assert f"AUC từng fold, đầy đủ:   {[round(v, 4) for v in full]}" in out
+    x = np.arange(1, 6)
+    fig, ax = new(3.6, 2.3)
+    ax.plot(x, base, color=BLUE, marker="o", ms=6, lw=1.2, label="LogReg C = 0,5")
+    ax.plot(x, full, color=ORANGE, marker="s", ms=6, lw=1.2, label="mô hình đề xuất")
+    ax.set_xticks(x, [f"fold {i}" for i in x], fontsize=9)
+    ax.set_ylabel("ROC-AUC")
+    ax.set_ylim(0.78, 0.875)
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=8.5, handlelength=1.6)
+    check = ns["paired_fold_check"](base, full)
+    save(fig, G, "pap-paired-folds", baseline=[round(v, 4) for v in base], full=[round(v, 4) for v in full], **check)
