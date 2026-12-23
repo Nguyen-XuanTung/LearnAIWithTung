@@ -25,10 +25,10 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Ứng dụng LLM | 15 | 15 | 0 | 0 |
 | AI Agent | 11 | 11 | 0 | 0 |
 | Agent Harness | 21 | 21 | 0 | 0 |
-| Kaggle & Applied ML | 4 | 1 | 0 | 3 |
+| Kaggle & Applied ML | 4 | 2 | 0 | 2 |
 | MLOps & Deploy | 4 | 0 | 0 | 4 |
 | Đọc & tái lập Paper | 3 | 0 | 0 | 3 |
-| Tổng | 231 | 169 | 52 | 10 |
+| Tổng | 231 | 170 | 52 | 9 |
 
 ## AI căn bản (`ai-basics`)
 
@@ -340,7 +340,7 @@ Cột hiện trạng đo phần đọc chính: bỏ code, output, hình, công t
 | Mã bài | Ý chính cần hiểu | Hiện trạng đo được | Hình và giải thích cần có | Cách đọc nhanh | Đã sửa và kiểm chứng | Còn giới hạn |
 |---|---|---|---|---|---|---|
 | kag-01 | Đọc đề, chọn metric, baseline và CV hợp lệ | lecture, 790 âm tiết đọc chính (4 phút), hình 3, mô phỏng 0, sơ đồ 0, tự kiểm tra 4 (trước: classic, 1804 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | kag-roc-hard, kag-group-leak, kag-folds (scripts/figlib/kag.py) | Hình đầu: cùng mô hình, nộp nhãn 0/1 làm đường ROC chỉ còn một góc | Đã sửa. Trước: classic: lý thuyết dày, bảng thư viện sáu cột, quy trình, prompt AI, kết quả kể lại bằng lời, chỉ có sơ đồ SVG. Đã làm: mở bằng cùng một LightGBM nộp xác suất (ROC-AUC 0,80) và nhãn 0/1 (0,68, LogLoss 3,07) với hình hai đường ROC; tính tay AUC của nhãn 0/1 bằng (1 + TPR − FPR)/2 với 78/170 và 50/470, và LogLoss 142/640 × 13,82 do code kẹp ở 10^-6; công thức LogLoss; hình tỉ lệ dòng kiểm định có bản sao cùng khách trong phần học (91 tới 100% với StratifiedKFold, 0% với GroupKFold); out-of-fold và trung bình dự đoán test; hình AUC từng fold cho thấy 160 dòng test đảo thứ tự hai mô hình; bốn câu tự kiểm tra; Đào sâu metric trên cả vector OOF và bảng xếp hạng công khai | datasets/telecom_churn.csv chưa có ghi chú nguồn; ví dụ rò rỉ nhóm chép mỗi khách thành 3 dòng là giả lập |
-| kag-02 | Feature engineering, ensemble và ghi lại thí nghiệm | classic, 1988 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Bảng thí nghiệm; điểm từng mô hình và ensemble |  | Chưa sửa |  |
+| kag-02 | Feature engineering, ensemble và ghi lại thí nghiệm | lecture, 791 âm tiết đọc chính (4 phút), hình 2, mô phỏng 0, sơ đồ 0, tự kiểm tra 4 (trước: classic, 1988 âm tiết, hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0) | kag-te-leak, kag-blend (scripts/figlib/kag.py) | Hình đầu: cột nhiễu đạt AUC 0,89 khi mã hóa trên cả bảng | Đã sửa. Trước: classic: bốn chủ đề dồn trong lý thuyết dày, bảng thư viện sáu cột, workflow, prompt AI, kết quả kể lại bằng lời, sơ đồ SVG. Đã làm: mở bằng một cột mã ngẫu nhiên đạt AUC 0,89 khi target encoding học trên cả bảng và 0,51 khi học trong fold (snippet mới te_leak_demo, trung bình 20 lần gieo, hình theo số dòng mỗi mã); tính tay công thức làm mượt với mã 2 dòng (0,234, 0,293, 0,352) và cặp 19 khách (0,176); sổ thí nghiệm nói rõ ví dụ đổi kèm tham số nên chưa tách được phần của đặc trưng; hình LogLoss theo trọng số trộn (thấp nhất 0,4267 tại w = 0,71); nói thẳng bản trộn có LogLoss cao hơn LogisticRegression thô và AUC test thấp hơn; ghi chú bộ nhớ tính theo byte; bốn câu tự kiểm tra; Đào sâu stacking và TargetEncoder của scikit-learn | dòng XGBoost và dòng trộn mô hình khác nhau giữa Windows và Linux nên không vào khối output; bốn dòng output mới của te_leak_demo chưa được CI Linux chạy lại; telecom_churn.csv chưa có ghi chú nguồn |
 | kag-03 | Case study hồi quy và chuỗi thời gian có pipeline nộp bài | classic, 1846 âm tiết đọc chính (9 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Dự báo cạnh giá trị thật; sơ đồ pipeline nộp bài |  | Chưa sửa |  |
 | ml-26 | Phát hiện gian lận: lớp hiếm, metric, ngưỡng, rò rỉ | classic, 1806 âm tiết đọc chính (10 phút), hình 1, mô phỏng 0, sơ đồ 0, tự kiểm tra 0 | Ma trận nhầm lẫn ở ba ngưỡng; đường PR; sơ đồ chia theo thời gian |  | Chưa sửa |  |
 

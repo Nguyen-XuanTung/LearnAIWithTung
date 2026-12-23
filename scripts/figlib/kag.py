@@ -137,3 +137,94 @@ def kag_group_leak_fig() -> None:
     ax.set_ylabel("dòng kiểm định có\nbản sao trong train", fontsize=10)
     ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=1, frameon=False, fontsize=9)
     save(fig, G, "kag-group-leak", share_seen={k: [round(v, 4) for v in vs] for k, vs in shares.items()})
+
+
+def _kag02_split():
+    import pandas as pd
+    from sklearn.model_selection import train_test_split
+
+    ns = example("kaggle-applied", "kag-02")
+    df = pd.read_csv(ns["DATA_PATH"])
+    X = df.drop(columns=["churn"])
+    y = df["churn"].to_numpy(dtype=np.int64)
+    X_dev, X_test, y_dev, y_test = train_test_split(X, y, test_size=0.20, stratify=y, random_state=ns["SEED"])
+    return ns, X_dev, X_test, y_dev, y_test
+
+
+@figure(G)
+def kag_te_leak_fig() -> None:
+    """kag-02: a random code column, unrelated to churn, target encoded on the whole table and inside each fold. Mean
+    out-of-fold AUC over 20 draws, for 64, 16, 4 and 2 rows per code: the numbers the example prints."""
+    ns, _, _, y_dev, _ = _kag02_split()
+    out = recorded_stdout("kag-02")
+    rows, whole, fold = [], [], []
+    for n_codes in (10, 40, 160, 320):
+        a, b = ns["te_leak_demo"](y_dev, n_codes)
+        line = f"{len(y_dev) / n_codes:.0f} dòng/mã: cả bảng {a:.3f}, trong fold {b:.3f}"
+        assert line in out, line
+        rows.append(len(y_dev) / n_codes)
+        whole.append(a)
+        fold.append(b)
+    fig, ax = new(3.6, 2.6)
+    ax.axhline(0.5, color="#c8c3b8", lw=1, ls="--")
+    ax.text(rows[-1], 0.462, "đoán mò, AUC 0,5", fontsize=9, color=INK, ha="right")
+    ax.plot(rows, fold, color=BLUE, marker="o", lw=1.6, label="bảng mã học trong từng fold")
+    ax.plot(rows, whole, color=ORANGE, marker="s", lw=1.6, label="bảng mã học trên cả bảng")
+    for r, a in zip(rows, whole):
+        ax.text(r, a + 0.025, f"{a:.2f}".replace(".", ","), ha="center", fontsize=9, color=ORANGE)
+    ax.set_xscale("log", base=2)
+    ax.set_xticks(rows, [f"{r:.0f}" for r in rows])
+    ax.minorticks_off()
+    ax.invert_xaxis()
+    ax.set_xlabel("số dòng trung bình mỗi mã")
+    ax.set_ylabel("OOF ROC-AUC")
+    ax.set_ylim(0.4, 1.0)
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), frameon=False, fontsize=9)
+    save(fig, G, "kag-te-leak", rows_per_code=rows, auc_whole_table=[round(v, 3) for v in whole],
+         auc_in_fold=[round(v, 3) for v in fold], repeats=20, smoothing=15.0)
+
+
+@figure(G)
+def kag_blend_fig() -> None:
+    """kag-02: out-of-fold LogLoss of w * LogReg_FE + (1 - w) * LGBM_FE as w goes from 0 to 1. The optimiser in the
+    example gives XGB_FE weight 0, so the two-model curve holds its minimum."""
+    import lightgbm as lgb
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import log_loss, roc_auc_score
+
+    ns, X_dev, X_test, y_dev, _ = _kag02_split()
+    seed = ns["SEED"]
+    makers = {
+        "E03_LogReg_FE": lambda: ns["build_pipeline"](LogisticRegression(max_iter=1000, C=0.5, random_state=seed), use_fe=True),
+        "E04_LGBM_FE": lambda: ns["build_pipeline"](lgb.LGBMClassifier(
+            n_estimators=70, learning_rate=0.05, max_depth=4, num_leaves=12, min_child_samples=20, subsample=0.85,
+            subsample_freq=1, colsample_bytree=0.85, random_state=seed, n_jobs=2, verbose=-1), use_fe=True),
+    }
+    out = recorded_stdout("kag-02")
+    oof = {}
+    for name, make in makers.items():
+        o, _, auc, ll = ns["run_oof_experiment"](make, X_dev, y_dev, X_test)
+        line = next(l for l in out.splitlines() if l.strip().startswith(name))
+        assert f"{auc:.4f}" in line and f"{ll:.4f}" in line, line
+        oof[name] = o
+    w = np.linspace(0, 1, 101)
+    loss = np.array([log_loss(y_dev, np.clip(wi * oof["E03_LogReg_FE"] + (1 - wi) * oof["E04_LGBM_FE"], 1e-6, 1 - 1e-6))
+                     for wi in w])
+    i = int(np.argmin(loss))
+    assert f"OOF LogLoss={loss[i]:.4f}" in out
+    blend = w[i] * oof["E03_LogReg_FE"] + (1 - w[i]) * oof["E04_LGBM_FE"]
+    fig, ax = new(3.6, 2.6)
+    ax.plot(w, loss, color=BLUE, lw=1.8)
+    ax.scatter([0, 1], [loss[0], loss[-1]], color=BLUE, s=30, zorder=3)
+    ax.scatter([w[i]], [loss[i]], color=ORANGE, marker="s", s=40, zorder=4)
+    ax.text(0.02, loss[0] - 0.0004, f"chỉ LightGBM\n{loss[0]:.4f}".replace(".", ","), fontsize=9, color=INK, va="top")
+    ax.text(0.98, loss[-1] + 0.0010, f"chỉ LogReg\n{loss[-1]:.4f}".replace(".", ","), fontsize=9, color=INK, ha="right")
+    ax.text(w[i], loss[i] - 0.0007, f"thấp nhất {loss[i]:.4f}\ntại w = {w[i]:.2f}".replace(".", ","), fontsize=9,
+            color=ORANGE, ha="center", va="top")
+    ax.set_xlabel("trọng số w của LogReg_FE")
+    ax.set_ylabel("OOF LogLoss")
+    ax.set_xlim(-0.03, 1.03)
+    ax.set_ylim(loss[i] - 0.0035, loss[0] + 0.0012)
+    save(fig, G, "kag-blend", w_min=round(float(w[i]), 2), loss_min=round(float(loss[i]), 4),
+         loss_lgbm=round(float(loss[0]), 4), loss_logreg=round(float(loss[-1]), 4),
+         auc_blend=round(float(roc_auc_score(y_dev, blend)), 4))

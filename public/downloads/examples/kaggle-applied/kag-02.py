@@ -164,6 +164,27 @@ def optimize_oof_blend_weights(oof_list: list[np.ndarray], y_true: np.ndarray) -
     return w_opt
 
 
+# === SNIPPET: te_leak_demo | Cột nhiễu mã hóa trên cả bảng và trong fold ===
+def te_leak_demo(y: np.ndarray, n_codes: int, smoothing: float = 15.0, repeats: int = 20) -> tuple[float, float]:
+    """Một cột mã ngẫu nhiên, không liên quan tới nhãn, được Target Encoding hai cách.
+    Trả về OOF AUC trung bình qua `repeats` lần gieo mã: bảng mã học trên cả tập, và học trong từng fold."""
+    enc = ChurnFeatureEngineer(smoothing=smoothing)
+    auc_all, auc_fold = [], []
+    for rep in range(repeats):
+        rng = np.random.default_rng(SEED + rep)
+        codes = pd.Series(rng.integers(0, n_codes, size=len(y)).astype(str))
+        te_all, _, _ = enc._fit_encodings(codes, y)
+        auc_all.append(roc_auc_score(y, codes.map(te_all).to_numpy()))
+        in_fold = np.zeros(len(y), dtype=np.float64)
+        skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED + rep)
+        for tr_idx, va_idx in skf.split(codes, y):
+            te_m, _, g_mean = enc._fit_encodings(codes.iloc[tr_idx], y[tr_idx])
+            in_fold[va_idx] = codes.iloc[va_idx].map(te_m).fillna(g_mean).to_numpy()
+        auc_fold.append(roc_auc_score(y, in_fold))
+    return float(np.mean(auc_all)), float(np.mean(auc_fold))
+
+
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     source = DATA_PATH if DATA_PATH.exists() else GITHUB_RAW_URL
     df = pd.read_csv(source)
@@ -238,6 +259,11 @@ def main() -> None:
         f"Meta Stacker   | OOF AUC={roc_auc_score(y_dev, oof_stack):.4f} | "
         f"OOF LogLoss={log_loss(y_dev, oof_stack):.4f} | Test AUC={roc_auc_score(y_test, test_stack):.4f}"
     )
+
+    print("\n=== 4. CỘT NHIỄU VỚI TARGET ENCODING (AUC TRUNG BÌNH 20 LẦN GIEO) ===")
+    for n_codes in (10, 40, 160, 320):
+        auc_all, auc_fold = te_leak_demo(y_dev, n_codes)
+        print(f"{len(y_dev) / n_codes:.0f} dòng/mã: cả bảng {auc_all:.3f}, trong fold {auc_fold:.3f}")
 
 
 if __name__ == "__main__":
