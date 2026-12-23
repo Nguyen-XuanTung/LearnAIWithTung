@@ -16,6 +16,8 @@ Mọi thứ gửi cho mô hình trong một lần gọi, cộng với phần nó
 
 Tính tay với số trong mô phỏng bên dưới. Cửa sổ 8.000 token. Phần cố định là 900 token hướng dẫn và 600 token mô tả công cụ, chừa 1.000 token cho câu trả lời, cộng lại 2.500. Còn 5.500 token cho lịch sử. Hai lượt hỏi đáp mỗi lượt 600 token, thêm hai lần đọc nguyên file CSV mỗi lần 2.500 token, là 6.200 token. Tràn 700 token.
 
+![Ba thanh token so với vạch cửa sổ 8.000: không xử lý 8.700 vượt vạch, bỏ mục cũ 7.500, tóm tắt 7.740](/images/fig/llm/context-fit.png "Cùng hai lượt hỏi đáp và hai file CSV trong cửa sổ 8.000 token, với ba cách xử lý của mô phỏng. Hình dùng chung với bài Context window.")
+
 ```sim
 context-window
 ```
@@ -28,23 +30,17 @@ Cửa sổ của các mô hình hiện nay lên tới hàng trăm nghìn token, 
 
 ## Năm cách giữ context gọn
 
-**1. Giảm từ nguồn.** Kết quả công cụ ngắn gọn ngay từ đầu, như trong bài [Tool registry, dispatcher và tool result](/#/lesson/hns-04). Đây là cách rẻ nhất và nên làm trước tiên.
+**1. Giảm từ nguồn.** Kết quả công cụ ngắn gọn ngay từ đầu, như trong bài [Tool registry, dispatcher và tool result](/#/lesson/hns-04). Rẻ nhất, nên luôn làm trước tiên.
 
-**2. Bỏ mục cũ nhất.** Đơn giản, nhưng mất hẳn thông tin. Trong mô phỏng, để vừa 8.000 token phải bỏ cả hai lượt hỏi đáp đầu, còn 7.500 token. Nếu lượt đầu chứa yêu cầu gốc của người dùng, agent mất luôn nhiệm vụ.
+**2. Bỏ mục cũ nhất.** Đơn giản nhưng mất hẳn thông tin. Trong mô phỏng, phải bỏ cả hai lượt hỏi đáp đầu, còn 7.500 token; nếu lượt đầu chứa yêu cầu gốc, agent mất luôn nhiệm vụ. Hợp với hội thoại mà phần cũ không còn liên quan.
 
-**3. Tóm tắt (compaction).** Thay các lượt cũ bằng một bản tóm tắt ngắn, thường nhờ chính mô hình viết. Trong mô phỏng, hai lượt 1.200 token được gộp thành bản tóm tắt 240 token, tổng còn 7.740 token. Claude Code có lệnh `/compact` và tự tóm tắt khi context gần đầy. Cái giá: chi tiết nhỏ trong phần bị tóm tắt có thể mất.
+**3. Tóm tắt (compaction).** Thay các lượt cũ bằng một bản tóm tắt ngắn, thường nhờ chính mô hình viết. Trong mô phỏng, hai lượt 1.200 token gộp thành 240 token, tổng còn 7.740. Claude Code có lệnh `/compact` và tự tóm tắt khi context gần đầy. Cái giá: chi tiết nhỏ có thể mất.
 
-**4. Ghi ra ngoài, đọc lại khi cần.** Agent ghi ghi chú, danh sách việc, kết quả trung gian vào file. Context chỉ giữ đường dẫn, khi cần thì đọc lại. Cách này giữ được nhiều thông tin nhất, bài [Working memory và persistent state](/#/lesson/hns-07) nói kỹ.
+**4. Ghi ra ngoài, đọc lại khi cần.** Agent ghi ghi chú, danh sách việc, kết quả trung gian vào file; context chỉ giữ đường dẫn. Giữ được nhiều nhất, đổi lại phải tốn lượt để đọc lại. Bài [Working memory và persistent state](/#/lesson/hns-07) nói kỹ.
 
-**5. Giao cho agent con.** Một việc cần đọc rất nhiều, ví dụ dò cả thư mục log, giao cho một agent con với context riêng. Agent con có thể đã đọc hàng chục nghìn token, nhưng chỉ gửi lại một bản tóm tắt cô đọng. Anthropic cho biết bản tóm tắt kiểu này thường cỡ 1.000 đến 2.000 token. Xem [Điều phối nhiều agent](/#/lesson/hns-09).
+**5. Giao cho agent con.** Việc cần đọc rất nhiều, như dò cả thư mục log, giao cho agent con với context riêng. Nó chỉ gửi lại kết luận; Anthropic cho biết bản tóm tắt kiểu này thường cỡ 1.000 đến 2.000 token. Xem [Điều phối nhiều agent](/#/lesson/hns-09).
 
-| Cách | Giữ được | Mất gì | Hợp khi |
-|---|---|---|---|
-| Giảm từ nguồn | gần như mọi thứ | chi tiết thừa | luôn luôn |
-| Bỏ mục cũ | phần gần đây | toàn bộ phần cũ | hội thoại mà phần cũ không còn liên quan |
-| Tóm tắt | ý chính | chi tiết nhỏ | phiên dài, cần giữ mạch |
-| Ghi ra ngoài | tất cả, trong file | phải tốn lượt để đọc lại | nhiệm vụ nhiều giờ, nhiều phiên |
-| Agent con | kết luận | quá trình tìm | việc đọc nhiều, kết quả ngắn |
+Tính tay vì sao cách 1 và cách xóa kết quả cũ (phần đào sâu bên dưới) quan trọng. Trong mô phỏng, mỗi lượt đọc file thêm 60 token lời gọi và 320 token kết quả. Sau 200 lượt như vậy, lịch sử là $200 \times 380 = 76.000$ token. Nếu kết quả đã dùng xong được thay bằng dòng giữ chỗ 30 token, mỗi lượt chỉ còn $60 + 30 = 90$, cả 200 lượt là $18.000$ token, ít hơn khoảng 4,2 lần.
 
 ## Khi tóm tắt, giữ cái gì
 
