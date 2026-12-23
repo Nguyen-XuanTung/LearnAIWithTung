@@ -197,7 +197,7 @@ export const DebuggingLabPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowFix((prev) => ({ ...prev, [activeLab.id]: !fixOpen }))}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
                 >
                   {fixOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                   {fixOpen ? 'Ẩn nguyên nhân & Code sửa' : 'Xem nguyên nhân & Code đã sửa'}

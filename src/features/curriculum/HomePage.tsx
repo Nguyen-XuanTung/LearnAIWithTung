@@ -52,7 +52,7 @@ function filterCatalog(query: string): { courses: CourseMeta[]; lessons: LessonM
 
 const GroupTitle: React.FC<{ id: string; children: React.ReactNode; note?: string }> = ({ id, children, note }) => (
   <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-    <h2 id={id} className="m-0 text-[0.8rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+    <h2 id={id} className="m-0 scroll-mt-[calc(var(--header-h)+1rem)] text-[0.8rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
       {children}
     </h2>
     {note && <p className="m-0 text-[0.8rem] text-[var(--text-muted)]">{note}</p>}
@@ -193,7 +193,7 @@ export const HomePage: React.FC = () => {
           <Link
             to={`/lesson/${last.id}`}
             aria-label={`Tiếp tục học: ${last.title}`}
-            className="group flex min-w-0 items-center gap-3 rounded-xl bg-[var(--accent)] px-4 py-3 text-white transition-colors hover:bg-[var(--accent-strong)] dark:text-[#10172a] lg:max-w-[28rem]"
+            className="group flex min-w-0 items-center gap-3 rounded-xl bg-[var(--accent)] px-4 py-3 text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-strong)] lg:max-w-[28rem]"
           >
             <span className="min-w-0 flex-1">
               <span className="block text-[0.74rem] font-medium opacity-85">Đang học · {lastCourse?.shortTitle}</span>
@@ -215,13 +215,13 @@ export const HomePage: React.FC = () => {
         ) : (
           !hasProgress &&
           firstLesson && (
-            <div className="flex min-w-0 items-center gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-3 lg:max-w-[28rem]">
-              <span className="min-w-0 flex-1 text-[0.88rem] leading-snug text-[var(--text-secondary)]">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-3 lg:max-w-[28rem]">
+              <span className="min-w-0 flex-1 basis-[13rem] text-[0.88rem] leading-snug text-[var(--text-secondary)]">
                 Mới học AI? Bắt đầu từ <span className="font-medium text-[var(--text-primary)]">{firstLesson.title}</span>, {firstLesson.estimatedMinutes} phút.
               </span>
               <Link
                 to={`/lesson/${firstLesson.id}`}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-3.5 py-2 text-[0.84rem] font-semibold text-white hover:bg-[var(--accent-strong)] dark:text-[#10172a]"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-3.5 py-2 text-[0.84rem] font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-strong)]"
               >
                 Đọc bài đầu tiên
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -297,6 +297,24 @@ export const HomePage: React.FC = () => {
         </div>
       ) : (
         <>
+          {/* Phones and tablets show the groups one under another: a row of jumps saves a long scroll.
+              On phones it stays one line and scrolls sideways inside itself, so the first course stays on screen. */}
+          <nav
+            aria-label="Nhảy tới nhóm môn"
+            className="-mx-4 -mt-3 mb-5 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:mb-7 sm:flex-wrap sm:overflow-visible sm:px-0 lg:hidden"
+          >
+            {curriculum.homeGroups.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => document.getElementById(`nhom-${g.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-1.5 text-[0.82rem] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+              >
+                {g.title}
+              </button>
+            ))}
+          </nav>
+
           {mine.length > 0 && (
             <section aria-labelledby="mon-cua-ban" className="mb-8">
               <GroupTitle id="mon-cua-ban" note="Môn bạn đã ghim hoặc đang đọc">

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, Check, FlaskConical, ListTree, RotateCcw, X } from 'lucide-react';
@@ -131,6 +132,8 @@ export const LessonReaderPage: React.FC = () => {
   const [sheetTab, setSheetTab] = useState<'lesson' | 'course'>('lesson');
   const [resume, setResume] = useState<{ id: string; text: string } | null>(null);
   const [progressRatio, setProgressRatio] = useState(0);
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setHeaderSlot(document.getElementById('header-page-slot')), []);
   const resumeChecked = useRef<string | null>(null);
   const studyPath = useStudyPath();
 
@@ -241,7 +244,8 @@ export const LessonReaderPage: React.FC = () => {
   const isBookmarkedCode = Boolean(bookmarks?.some((b) => b.kind === 'code'));
   const needsReview = Boolean(progress?.needsReview);
   const isLecture = lesson?.format === 'lecture';
-  const minutes = lesson?.readingMinutes ?? meta.estimatedMinutes;
+  // One number on the home, course and lesson pages: the study time of the main reading path.
+  const minutes = meta.estimatedMinutes;
   const bodyEmbedsDiagram = Boolean(lesson?.body.includes(`${meta.id}.svg`));
 
   const toggleComplete = () =>
@@ -297,7 +301,7 @@ export const LessonReaderPage: React.FC = () => {
               </p>
             )}
             <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--border-color)] pt-4 text-[0.82rem] text-[var(--text-muted)]">
-              <span>{minutes} phút đọc</span>
+              <span>{minutes} phút</span>
               {meta.pages && course?.textbook && (
                 <span>
                   Giáo trình {meta.section ? `mục ${meta.section}, ` : ''}tr. {meta.pages}
@@ -501,7 +505,7 @@ export const LessonReaderPage: React.FC = () => {
                   className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-[0.9rem] font-semibold transition-colors ${
                     isCompleted
                       ? 'bg-[var(--success-soft)] text-[var(--success)]'
-                      : 'bg-[var(--accent)] text-white hover:bg-[var(--accent-strong)] dark:text-[#10172a]'
+                      : 'bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-strong)]'
                   }`}
                 >
                   <Check className="h-4 w-4" aria-hidden="true" />
@@ -566,18 +570,24 @@ export const LessonReaderPage: React.FC = () => {
 
       {!loading && (
         <>
-          <button
-            type="button"
-            onClick={() => {
-              setSheetTab(headings.length > 1 ? 'lesson' : 'course');
-              setTocOpen(true);
-            }}
-            className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-2.5 text-[0.85rem] font-medium text-[var(--text-primary)] shadow-[0_4px_20px_rgb(0_0_0/0.12)] xl:hidden"
-            aria-haspopup="dialog"
-          >
-            <ListTree className="h-4 w-4" aria-hidden="true" />
-            Mục lục
-          </button>
+          {/* In the sticky header, not floating: a floating button covered figures and formulas on phones. */}
+          {headerSlot &&
+            createPortal(
+              <button
+                type="button"
+                onClick={() => {
+                  setSheetTab(headings.length > 1 ? 'lesson' : 'course');
+                  setTocOpen(true);
+                }}
+                className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[0.84rem] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] xl:hidden"
+                aria-haspopup="dialog"
+                title="Mục lục"
+              >
+                <ListTree className="h-[1.1rem] w-[1.1rem] shrink-0" aria-hidden="true" />
+                <span className="max-[379px]:sr-only">Mục lục</span>
+              </button>,
+              headerSlot,
+            )}
           {tocOpen && (
             <div className="fixed inset-0 z-50 xl:hidden" role="dialog" aria-modal="true" aria-label="Mục lục bài">
               <button type="button" className="absolute inset-0 bg-black/30" aria-label="Đóng mục lục" onClick={() => setTocOpen(false)} />

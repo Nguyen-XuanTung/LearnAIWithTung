@@ -47,7 +47,7 @@ Cửa sổ của các mô hình hiện nay từ vài chục nghìn tới hàng t
 
 ## Vừa cửa sổ chưa có nghĩa là đọc kỹ
 
-Liu và cộng sự (2024) đặt thông tin cần tìm ở các vị trí khác nhau trong một prompt dài, và thấy mô hình dùng thông tin ở đầu hoặc cuối tốt hơn hẳn thông tin nằm giữa. Họ gọi hiện tượng này là "lạc ở giữa" (lost in the middle). Anthropic cũng mô tả hiện tượng "context rot": càng nhồi nhiều token, khả năng nhớ chính xác từng chi tiết càng giảm.
+Liu và cộng sự (2024) đặt thông tin cần tìm ở các vị trí khác nhau trong một prompt dài, và thấy các mô hình họ thử dùng thông tin ở đầu hoặc cuối tốt hơn hẳn thông tin nằm giữa. Họ gọi hiện tượng này là "lạc ở giữa" (lost in the middle). Anthropic cũng mô tả hiện tượng "context rot": càng nhồi nhiều token, khả năng nhớ chính xác từng chi tiết càng giảm.
 
 Bài học thực tế:
 

@@ -36,7 +36,7 @@ OpenTelemetry, bộ chuẩn mở cho log, trace và số đo, có các quy ướ
 
 ## Đọc nhật ký để tìm lỗi
 
-Mô phỏng dưới đây là mô phỏng gỡ lỗi harness của khóa học. Chọn "Harness thô", bấm vào từng dòng trong nhật ký để xem chi tiết, trạng thái tại thời điểm đó và số token của lượt đó.
+Mô phỏng dưới đây là mô phỏng gỡ lỗi harness của khóa học; "mô hình" trong đó là một kịch bản viết sẵn, nên nhật ký cho thấy cách đọc lỗi chứ không đo một mô hình thật. Chọn "Harness thô", bấm vào từng dòng trong nhật ký để xem chi tiết, trạng thái tại thời điểm đó và số token của lượt đó.
 
 ```sim
 harness-debugger

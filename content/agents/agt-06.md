@@ -45,7 +45,7 @@ Trong thực tế, cách hay gặp nhất là **lai**: workflow là khung chính
 | Nghiên cứu một chủ đề mới từ nhiều nguồn | agent |
 
 > [!note] Không phải tiến hóa một chiều
-> Workflow không phải "agent chưa đủ trình". Với nhiệm vụ có cấu trúc rõ, workflow thường tốt hơn agent về mọi mặt: chi phí, tốc độ, độ tin cậy, khả năng giải thích. Chọn agent khi sự linh hoạt thật sự cần thiết, không phải vì nó nghe hiện đại hơn.
+> Workflow không phải "agent chưa đủ trình". Với nhiệm vụ có cấu trúc rõ, workflow thường rẻ hơn, nhanh hơn, ổn định hơn và dễ giải thích hơn agent. Chọn agent khi sự linh hoạt thật sự cần thiết, không phải vì nó nghe hiện đại hơn.
 
 ## Tự kiểm tra
 

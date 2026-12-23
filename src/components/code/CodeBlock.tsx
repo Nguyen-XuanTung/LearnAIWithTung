@@ -157,7 +157,11 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
         </div>
       )}
 
-      <div className="max-w-full overflow-x-auto">
+      {/* Code that scrolls sideways must be reachable by keyboard; wrapped text never scrolls. */}
+      <div
+        className="max-w-full overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+        {...(wrapLines ? {} : { tabIndex: 0, role: 'region', 'aria-label': `Mã ${title ?? language}` })}
+      >
         <pre className="p-3.5 text-xs sm:text-[13px] leading-relaxed m-0">
           <code>
             {displayedLines.map((line, i) => (

@@ -403,7 +403,7 @@ export const LabPage: React.FC = () => {
             onClick={() => setParams({ tool: t.id }, { replace: true })}
             className={`rounded-full border px-3 py-1.5 text-[0.9rem] ${
               t.id === tool
-                ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
                 : 'border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)]'
             }`}
           >

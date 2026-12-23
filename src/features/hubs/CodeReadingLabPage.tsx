@@ -77,7 +77,7 @@ export const CodeReadingLabPage: React.FC = () => {
                 onClick={() => setDifficulty(lvl)}
                 className={`rounded-lg px-2.5 py-1.5 font-medium capitalize ${
                   difficulty === lvl
-                    ? 'bg-[var(--accent)] text-white'
+                    ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                     : 'border border-[var(--border-color)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
                 }`}
               >

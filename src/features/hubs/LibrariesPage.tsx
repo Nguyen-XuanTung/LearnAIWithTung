@@ -86,7 +86,7 @@ export const LibrariesPage: React.FC = () => {
               onClick={() => setCategory(cat.id)}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                 category === cat.id
-                  ? 'bg-[var(--accent)] text-white'
+                  ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                   : 'border border-[var(--border-color)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >

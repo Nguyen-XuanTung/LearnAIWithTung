@@ -244,6 +244,62 @@ def reading_text(md: str) -> str:
     return "\n".join(out)
 
 
+_QUOTE_RE = re.compile(r"^(?:>\s*)+")
+_FENCE_OPEN_RE = re.compile(r"^```([a-z]*)\s*$")
+
+
+def study_minutes(md: str) -> int:
+    """Study time of the main reading path, shown on the home, course and lesson pages alike.
+
+    Counted: prose, figure and matrix captions, text diagrams and ```text blocks at 200 syllables
+    a minute, plus 15 seconds for each image, matrix or display formula and one minute for each
+    interactive figure. Not counted: code, snippets, output blocks, folded solutions, hints,
+    deep dives and the sources list. Never under 3 minutes.
+    """
+    lines = reading_text(md).splitlines()
+    prose: list[str] = []
+    extra = 0.0
+    i = 0
+    while i < len(lines):
+        s = _QUOTE_RE.sub("", lines[i])
+        m = _FENCE_OPEN_RE.match(s.strip())
+        if m:
+            lang, block = m.group(1), []
+            i += 1
+            while i < len(lines) and not _QUOTE_RE.sub("", lines[i]).strip().startswith("```"):
+                block.append(_QUOTE_RE.sub("", lines[i]))
+                i += 1
+            i += 1
+            if lang == "figure":
+                for b in block:
+                    if b.startswith("caption:"):
+                        prose.append(b[len("caption:"):])
+                    elif b.strip().startswith("/"):
+                        extra += 0.25
+                        prose.extend(b.split("|")[1:2])
+            elif lang in ("sim", "playground"):
+                extra += 1
+            elif lang == "matrix":
+                extra += 0.25
+                prose.extend(b[len("caption:"):] for b in block if b.startswith("caption:"))
+            elif lang in ("pipeline", "stack", "sequence", "text"):
+                prose.extend(block)
+            continue
+        if s.strip().startswith("$$"):
+            j = i + 1
+            while j < len(lines) and not _QUOTE_RE.sub("", lines[j]).strip().startswith("$$"):
+                j += 1
+            extra += 0.25
+            i = j + 1
+            continue
+        if IMAGE_ANY_RE.search(s):
+            extra += 0.25
+        prose.append(s)
+        i += 1
+    syllables = len(re.findall(r"\S+", "\n".join(prose)))
+    return max(3, round(syllables / 200 + extra))
+
+
 # remark-math 6 reads $$x$$ on one line as inline math; display math needs $$ alone on the lines around it.
 ONE_LINE_DISPLAY_RE = re.compile(r"^(?:>\s*)*\$\$[^$].*\$\$\s*$")
 # An image must be a paragraph of its own: text on the line before or after joins it, and the figure lands inside <p>.
@@ -406,6 +462,13 @@ def validate_lesson(
     body_words = count_prose_words(re.sub(r"\$\$.*?\$\$", " ", reading_text(body_md), flags=re.S))
     # Vietnamese words are counted per syllable; about 200 syllables a minute for careful reading.
     reading_minutes = max(3, round(body_words / 200))
+    if fmt == "lecture" and not lid.startswith("xla-"):
+        want = study_minutes(body_md)
+        if lesson["estimatedMinutes"] != want:
+            errors.append(
+                f"{lid}: estimatedMinutes is {lesson['estimatedMinutes']}, the main reading path takes {want}"
+                " (run scripts/set_minutes.py)"
+            )
 
     in_fence = False
     for line_no, line in enumerate(body.splitlines(), start=1):

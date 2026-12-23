@@ -12,12 +12,12 @@
         "PyTorch MLP luôn huấn luyện nhanh hơn `LogisticRegression` trên CPU"
       ],
       "correctAnswer": 1,
-      "explanation": "Trên `telecom_churn.csv`, `LogReg` mất 0.013s đạt ROC-AUC 0.8436 và `HistGBDT` đạt ROC-AUC 0.8521, cao hơn `PyTorch MLP` (0.8148). Với dữ liệu bảng nhỏ và vừa, ML cổ điển nhanh và hiệu quả hơn."
+      "explanation": "Trên `telecom_churn.csv`, `LogReg` mất 0.013s đạt ROC-AUC 0,8436 và `HistGBDT` đạt ROC-AUC 0,8521, cao hơn `PyTorch MLP` (0,8148). Với dữ liệu bảng nhỏ và vừa, ML cổ điển nhanh và hiệu quả hơn."
     },
     {
       "id": "dl-01-q2",
       "type": "single_choice",
-      "question": "Vì sao mạng CNN giữ được Test Accuracy 0.7200 khi ảnh chữ số bị dịch ngang 1 pixel, trong khi `LogisticRegression` trên vector phẳng 64 chiều tụt từ 0.9622 xuống còn 0.4089?",
+      "question": "Vì sao mạng CNN giữ được Test Accuracy 0,7200 khi ảnh chữ số bị dịch ngang 1 pixel, trong khi `LogisticRegression` trên vector phẳng 64 chiều tụt từ 0,9622 xuống còn 0,4089?",
       "options": [
         "Vì CNN sử dụng các bộ lọc tích chập quét cục bộ và chia sẻ trọng số trên toàn lưới không gian `(H, W)` kết hợp pooling, còn `LogisticRegression` gắn cố định trọng số cho từng tọa độ pixel",
         "Vì `LogisticRegression` không chấp nhận đầu vào chuẩn hóa về `[0, 1]`",
@@ -127,7 +127,7 @@
         "Với `PyTorchMLP`, nhớ `torch.manual_seed(42)` trước khi khởi tạo mạng và dùng `BCEWithLogitsLoss()`."
       ],
       "solution": "def compare_churn_ml_vs_mlp(df: pd.DataFrame) -> dict[str, dict[str, float]]:\n    X = df.drop(columns=[\"churn\"])\n    y = df[\"churn\"].to_numpy(dtype=np.int64)\n    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)\n    num_cols = [\"tenure_months\", \"monthly_fee\", \"usage_gb\", \"support_tickets\", \"is_vip\"]\n    cat_cols = [\"contract_type\", \"payment_method\"]\n    prep = ColumnTransformer([\n        (\"num\", Pipeline([(\"imp\", SimpleImputer(strategy=\"median\")), (\"sc\", StandardScaler())]), num_cols),\n        (\"cat\", Pipeline([(\"imp\", SimpleImputer(strategy=\"most_frequent\")), (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))]), cat_cols),\n    ])\n    res: dict[str, dict[str, float]] = {}\n    for name, est in [\n        (\"LogReg\", LogisticRegression(max_iter=1000, random_state=42)),\n        (\"HistGBDT\", HistGradientBoostingClassifier(max_depth=4, max_iter=80, random_state=42)),\n    ]:\n        pipe = Pipeline([(\"prep\", prep), (\"clf\", est)]).fit(X_tr, y_tr)\n        prob = pipe.predict_proba(X_te)[:, 1]\n        res[name] = {\n            \"acc\": round(float(accuracy_score(y_te, (prob >= 0.5).astype(int))), 4),\n            \"auc\": round(float(roc_auc_score(y_te, prob)), 4),\n        }\n    X_tr_t = torch.from_numpy(prep.fit_transform(X_tr).astype(np.float32))\n    X_te_t = torch.from_numpy(prep.transform(X_te).astype(np.float32))\n    y_tr_t = torch.from_numpy(y_tr.astype(np.float32)).unsqueeze(1)\n    torch.manual_seed(42)\n    mlp = nn.Sequential(nn.Linear(X_tr_t.shape[1], 32), nn.ReLU(), nn.Linear(32, 16), nn.ReLU(), nn.Linear(16, 1))\n    opt = torch.optim.AdamW(mlp.parameters(), lr=0.01, weight_decay=1e-3)\n    loss_fn = nn.BCEWithLogitsLoss()\n    mlp.train()\n    for _ in range(60):\n        opt.zero_grad(set_to_none=True)\n        loss_fn(mlp(X_tr_t), y_tr_t).backward()\n        opt.step()\n    mlp.eval()\n    with torch.no_grad():\n        mlp_prob = torch.sigmoid(mlp(X_te_t)).squeeze(1).numpy()\n    res[\"PyTorchMLP\"] = {\n        \"acc\": round(float(accuracy_score(y_te, (mlp_prob >= 0.5).astype(int))), 4),\n        \"auc\": round(float(roc_auc_score(y_te, mlp_prob)), 4),\n    }\n    return res",
-      "explanation": "Kết quả thực nghiệm chỉ ra với bảng 800 dòng, `HistGBDT` đạt AUC 0.8521 và `LogReg` đạt Acc 0.8063, AUC 0.8436, vượt nhẹ `PyTorchMLP` với AUC 0.8263, củng cố nguyên tắc luôn benchmark ML cổ điển trước khi dùng DL cho dữ liệu bảng.",
+      "explanation": "Kết quả thực nghiệm chỉ ra với bảng 800 dòng, `HistGBDT` đạt AUC 0,8521 và `LogReg` đạt Acc 0,8063, AUC 0,8436, vượt nhẹ `PyTorchMLP` với AUC 0,8263, củng cố nguyên tắc luôn benchmark ML cổ điển trước khi dùng DL cho dữ liệu bảng.",
       "rubric": [
         "Dùng đúng cùng split train/test cho cả 3 mô hình.",
         "Chuẩn bị đúng Pipeline scikit-learn và tensor `float32` cho PyTorch MLP.",

@@ -1,3 +1,4 @@
+import { fmt } from '../sims/ui';
 import React, { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import {
@@ -56,15 +57,15 @@ export const VectorDotProductLab: React.FC = () => {
           <label className="block">b_x = {bx} <input type="range" min={-5} max={5} step={0.5} value={bx} onChange={(e) => setBx(Number(e.target.value))} className="w-full" /></label>
           <label className="block">b_y = {by} <input type="range" min={-5} max={5} step={0.5} value={by} onChange={(e) => setBy(Number(e.target.value))} className="w-full" /></label>
           <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
-            <div>Dot product a . b = {res.dotProduct.toFixed(2)}</div>
-            <div>||a|| = {res.normA.toFixed(3)}, ||b|| = {res.normB.toFixed(3)}</div>
+            <div>Dot product a . b = {fmt(res.dotProduct, 2)}</div>
+            <div>||a|| = {fmt(res.normA, 3)}, ||b|| = {fmt(res.normB, 3)}</div>
             <div>
               Cosine similarity ={' '}
-              {res.cosineSimilarity === null ? 'Không xác định (vector không)' : res.cosineSimilarity.toFixed(4)}
+              {res.cosineSimilarity === null ? 'Không xác định (vector không)' : fmt(res.cosineSimilarity, 4)}
             </div>
             <div>
               Góc giữa hai vector ={' '}
-              {res.angleDegrees === null ? 'Không xác định' : `${res.angleDegrees.toFixed(1)} độ`}
+              {res.angleDegrees === null ? 'Không xác định' : `${fmt(res.angleDegrees, 1)} độ`}
             </div>
           </div>
         </div>
@@ -117,9 +118,9 @@ export const MatrixTransformationLab: React.FC = () => {
             <label>d = {d} <input type="range" min={-2} max={2} step={0.1} value={d} onChange={(e) => setD(Number(e.target.value))} className="w-full" /></label>
           </div>
           <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
-            <div>Determinant (tỷ lệ diện tích có dấu) = {res.determinant.toFixed(2)}</div>
-            <div>Cột 1 mới: ({res.basisI[0].toFixed(1)}, {res.basisI[1].toFixed(1)})</div>
-            <div>Cột 2 mới: ({res.basisJ[0].toFixed(1)}, {res.basisJ[1].toFixed(1)})</div>
+            <div>Determinant (tỷ lệ diện tích có dấu) = {fmt(res.determinant, 2)}</div>
+            <div>Cột 1 mới: ({fmt(res.basisI[0], 1)}; {fmt(res.basisI[1], 1)})</div>
+            <div>Cột 2 mới: ({fmt(res.basisJ[0], 1)}; {fmt(res.basisJ[1], 1)})</div>
             {isSingular && (
               <div className="text-[var(--danger)]">Ma trận suy biến (det = 0): không gian 2D bị sụp xuống đường thẳng/điểm!</div>
             )}
@@ -182,9 +183,9 @@ export const ProbabilitySamplingLab: React.FC = () => {
             );
           })}
           <line x1="12" y1="148" x2="308" y2="148" stroke="#64748b" />
-          <text x="16" y="165" fontSize="9" fill="#64748b">{hist.minVal.toFixed(1)}</text>
-          <text x="150" y="165" fontSize="9" fill="#64748b" textAnchor="middle">{mean.toFixed(1)}</text>
-          <text x="304" y="165" fontSize="9" fill="#64748b" textAnchor="end">{hist.maxVal.toFixed(1)}</text>
+          <text x="16" y="165" fontSize="9" fill="#64748b">{fmt(hist.minVal, 1)}</text>
+          <text x="150" y="165" fontSize="9" fill="#64748b" textAnchor="middle">{fmt(mean, 1)}</text>
+          <text x="304" y="165" fontSize="9" fill="#64748b" textAnchor="end">{fmt(hist.maxVal, 1)}</text>
           <text x="160" y="178" fontSize="9" fill="#64748b" textAnchor="middle">Giá trị x</text>
         </svg>
         <div className="space-y-2 text-xs">
@@ -192,8 +193,8 @@ export const ProbabilitySamplingLab: React.FC = () => {
           <label className="block">Std (độ lệch chuẩn) = {std} <input type="range" min={0.5} max={3} step={0.25} value={std} onChange={(e) => setStd(Number(e.target.value))} className="w-full" /></label>
           <label className="block">Số mẫu n = {nSamples} <input type="range" min={20} max={1000} step={20} value={nSamples} onChange={(e) => setNSamples(Number(e.target.value))} className="w-full" /></label>
           <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
-            <div>Sample Mean = {hist.sampleMean.toFixed(3)}</div>
-            <div>Sample Std (ddof=1) = {hist.sampleStd.toFixed(3)}</div>
+            <div>Sample Mean = {fmt(hist.sampleMean, 3)}</div>
+            <div>Sample Std (ddof=1) = {fmt(hist.sampleStd, 3)}</div>
           </div>
         </div>
       </div>
@@ -252,9 +253,9 @@ export const GradientDescent1DLab: React.FC = () => {
           <label className="block">Learning rate eta = {lr} <input type="range" min={0.05} max={1.05} step={0.05} value={lr} onChange={(e) => setLr(Number(e.target.value))} className="w-full" /></label>
           <label className="block">Số bước = {steps} <input type="range" min={1} max={25} step={1} value={steps} onChange={(e) => setSteps(Number(e.target.value))} className="w-full" /></label>
           <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
-            <div>Bước cuối ({last.step}): x = {last.x.toFixed(4)}</div>
-            <div>f(x) = {last.fx.toFixed(4)} (tối ưu tại x = 2, f = 1)</div>
-            <div>f&apos;(x) = {last.grad.toFixed(4)}</div>
+            <div>Bước cuối ({last.step}): x = {fmt(last.x, 4)}</div>
+            <div>f(x) = {fmt(last.fx, 4)} (tối ưu tại x = 2, f = 1)</div>
+            <div>f&apos;(x) = {fmt(last.grad, 4)}</div>
             {anyDiverged && (
               <div className="text-[var(--danger)]">Cảnh báo: eta &gt;= 1.0 khiến bước nhảy phân kỳ (vượt giới hạn)!</div>
             )}

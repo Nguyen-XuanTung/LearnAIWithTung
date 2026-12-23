@@ -4,6 +4,21 @@ import { loadGlossary } from '../../lib/contentLoader';
 import { stripVietnameseAccents } from '../../lib/text';
 import type { GlossaryTerm } from '../../types/curriculum';
 
+/** Text between backticks is code and keeps its own syntax, such as `0.01`; the rest is Vietnamese prose. */
+const InlineCode: React.FC<{ text: string }> = ({ text }) => (
+  <>
+    {text.split(/(`[^`]+`)/).map((part, i) =>
+      part.startsWith('`') && part.endsWith('`') ? (
+        <code key={i} className="font-mono text-[0.95em]">
+          {part.slice(1, -1)}
+        </code>
+      ) : (
+        <React.Fragment key={i}>{part}</React.Fragment>
+      ),
+    )}
+  </>
+);
+
 export const GlossaryPage: React.FC = () => {
   const [terms, setTerms] = useState<GlossaryTerm[]>([]);
   const [query, setQuery] = useState('');
@@ -75,7 +90,7 @@ export const GlossaryPage: React.FC = () => {
               </div>
               <p className="mt-2 text-xs text-[var(--text-primary)]">{t.definition}</p>
               <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                <strong>Ví dụ:</strong> {t.example}
+                <strong>Ví dụ:</strong> <InlineCode text={t.example} />
               </p>
               {t.relatedLessons.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5">

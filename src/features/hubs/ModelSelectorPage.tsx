@@ -102,7 +102,7 @@ export const ModelSelectorPage: React.FC = () => {
                     onClick={() => setSelectedConstraintId(rule.id)}
                     className={`rounded-lg px-3 py-2 text-xs font-medium transition ${
                       selected
-                        ? 'bg-[var(--accent)] text-white'
+                        ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                         : 'border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--accent)]'
                     }`}
                   >

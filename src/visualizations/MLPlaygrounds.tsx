@@ -1,3 +1,4 @@
+import { fmt } from '../sims/ui';
 import React, { useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import {
@@ -139,7 +140,7 @@ export const LinearRegressionLab: React.FC = () => {
               setSlope(Number(ols.w.toFixed(2)));
               setIntercept(Number(ols.b.toFixed(2)));
             }}
-            className="rounded bg-[var(--accent)] px-2.5 py-1 text-xs font-medium text-white"
+            className="rounded bg-[var(--accent)] px-2.5 py-1 text-xs font-medium text-[var(--on-accent)]"
           >
             Dùng nghiệm OLS tối ưu
           </button>
@@ -170,12 +171,12 @@ export const LinearRegressionLab: React.FC = () => {
           <text x="14" y="90" fontSize="9" fill="#64748b">y</text>
         </svg>
         <div className="space-y-2 text-xs">
-          <label className="block">Hệ số góc w = {slope.toFixed(2)} <input type="range" min={0} max={3} step={0.05} value={slope} onChange={(e) => setSlope(Number(e.target.value))} className="w-full" /></label>
-          <label className="block">Hệ số chặn b = {intercept.toFixed(2)} <input type="range" min={-3} max={5} step={0.1} value={intercept} onChange={(e) => setIntercept(Number(e.target.value))} className="w-full" /></label>
+          <label className="block">Hệ số góc w = {fmt(slope, 2)} <input type="range" min={0} max={3} step={0.05} value={slope} onChange={(e) => setSlope(Number(e.target.value))} className="w-full" /></label>
+          <label className="block">Hệ số chặn b = {fmt(intercept, 2)} <input type="range" min={-3} max={5} step={0.1} value={intercept} onChange={(e) => setIntercept(Number(e.target.value))} className="w-full" /></label>
           <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
-            <div>MSE hiện tại = {currentMse.toFixed(4)}</div>
-            <div>Nghiệm OLS: w* = {ols.w.toFixed(4)}, b* = {ols.b.toFixed(4)}</div>
-            <div>MSE tối thiểu (OLS) = {ols.mse.toFixed(4)}, R^2 = {ols.r2.toFixed(4)}</div>
+            <div>MSE hiện tại = {fmt(currentMse, 4)}</div>
+            <div>Nghiệm OLS: w* = {fmt(ols.w, 4)}, b* = {fmt(ols.b, 4)}</div>
+            <div>MSE tối thiểu (OLS) = {fmt(ols.mse, 4)}, R^2 = {fmt(ols.r2, 4)}</div>
           </div>
         </div>
       </div>
@@ -226,8 +227,8 @@ export const PolynomialOverfittingLab: React.FC = () => {
         <div className="space-y-2 text-xs">
           <label className="block">Bậc đa thức d = {degree} <input type="range" min={1} max={7} step={1} value={degree} onChange={(e) => setDegree(Number(e.target.value))} className="w-full" /></label>
           <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
-            <div>Train MSE (đen) = {trainMse.toFixed(5)}</div>
-            <div>Validation MSE (xanh) = {valMse.toFixed(5)}</div>
+            <div>Train MSE (đen) = {fmt(trainMse, 5)}</div>
+            <div>Validation MSE (xanh) = {fmt(valMse, 5)}</div>
             <div>
               Trạng thái:{' '}
               {degree === 1
@@ -282,14 +283,14 @@ export const LogisticThresholdLab: React.FC = () => {
           {LOGISTIC_SAMPLES.map((s, i) => (
             <circle key={i} cx={150 + s.x * 40} cy={150 - s.y * 120} r="4.5" fill={s.y === 1 ? '#16a34a' : '#475569'} />
           ))}
-          <text x="150" y="168" fontSize="9" fill="#64748b" textAnchor="middle">x (đỏ nét đứt: ngưỡng P = {threshold.toFixed(2)})</text>
+          <text x="150" y="168" fontSize="9" fill="#64748b" textAnchor="middle">x (đỏ nét đứt: ngưỡng P = {fmt(threshold, 2)})</text>
         </svg>
         <div className="space-y-2 text-xs">
-          <label className="block">Trọng số w = {weight.toFixed(1)} <input type="range" min={0.5} max={4} step={0.1} value={weight} onChange={(e) => setWeight(Number(e.target.value))} className="w-full" /></label>
-          <label className="block">Ngưỡng quyết định = {threshold.toFixed(2)} <input type="range" min={0.1} max={0.9} step={0.05} value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} className="w-full" /></label>
+          <label className="block">Trọng số w = {fmt(weight, 1)} <input type="range" min={0.5} max={4} step={0.1} value={weight} onChange={(e) => setWeight(Number(e.target.value))} className="w-full" /></label>
+          <label className="block">Ngưỡng quyết định = {fmt(threshold, 2)} <input type="range" min={0.1} max={0.9} step={0.05} value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} className="w-full" /></label>
           <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
-            <div>Accuracy = {(metrics.accuracy * 100).toFixed(1)}% | F1 = {metrics.f1.toFixed(3)}</div>
-            <div>Precision = {metrics.precision.toFixed(3)} | Recall = {metrics.recall.toFixed(3)}</div>
+            <div>Accuracy = {fmt((metrics.accuracy * 100), 1)}% | F1 = {fmt(metrics.f1, 3)}</div>
+            <div>Precision = {fmt(metrics.precision, 3)} | Recall = {fmt(metrics.recall, 3)}</div>
           </div>
         </div>
       </div>
@@ -343,15 +344,15 @@ export const KnnBoundaryLab: React.FC = () => {
         </svg>
         <div className="space-y-2 text-xs">
           <label className="block">Số láng giềng K = {k} <input type="range" min={1} max={7} step={2} value={k} onChange={(e) => setK(Number(e.target.value))} className="w-full" /></label>
-          <label className="block">Truy vấn x1 = {qx.toFixed(1)} <input type="range" min={0.5} max={5} step={0.1} value={qx} onChange={(e) => setQx(Number(e.target.value))} className="w-full" /></label>
-          <label className="block">Truy vấn x2 = {qy.toFixed(1)} <input type="range" min={0.5} max={5} step={0.1} value={qy} onChange={(e) => setQy(Number(e.target.value))} className="w-full" /></label>
+          <label className="block">Truy vấn x1 = {fmt(qx, 1)} <input type="range" min={0.5} max={5} step={0.1} value={qx} onChange={(e) => setQx(Number(e.target.value))} className="w-full" /></label>
+          <label className="block">Truy vấn x2 = {fmt(qy, 1)} <input type="range" min={0.5} max={5} step={0.1} value={qy} onChange={(e) => setQy(Number(e.target.value))} className="w-full" /></label>
           <div className="flex gap-2">
             {(['euclidean', 'manhattan'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => setMetric(m)}
-                className={`rounded border px-2 py-1 ${metric === m ? 'bg-[var(--accent)] text-white' : ''}`}
+                className={`rounded border px-2 py-1 ${metric === m ? 'bg-[var(--accent)] text-[var(--on-accent)]' : ''}`}
               >
                 {m}
               </button>
@@ -404,11 +405,11 @@ export const DecisionTreeSplitLab: React.FC = () => {
           </g>
         ))}
       </svg>
-      <label className="block text-xs">Ngưỡng chia x &lt;= {split.toFixed(1)} <input type="range" min={1.5} max={7.5} step={1} value={split} onChange={(e) => setSplit(Number(e.target.value))} className="w-full" /></label>
+      <label className="block text-xs">Ngưỡng chia x &lt;= {fmt(split, 1)} <input type="range" min={1.5} max={7.5} step={1} value={split} onChange={(e) => setSplit(Number(e.target.value))} className="w-full" /></label>
       <div className="grid gap-3 sm:grid-cols-3 text-xs font-mono">
-        <div className="rounded bg-[var(--bg-subtle)] p-3">Nhánh trái ({left.length} mẫu): Lớp 0={lCounts[0]}, Lớp 1={lCounts[1]}<br />Gini={giniImpurity(lCounts).toFixed(3)}</div>
-        <div className="rounded bg-[var(--bg-subtle)] p-3">Nhánh phải ({right.length} mẫu): Lớp 0={rCounts[0]}, Lớp 1={rCounts[1]}<br />Gini={giniImpurity(rCounts).toFixed(3)}</div>
-        <div className="rounded bg-[var(--accent-soft)] p-3">Gini Gain = {(gRoot - gWeighted).toFixed(4)}<br />Info Gain = {(eRoot - eWeighted).toFixed(4)}</div>
+        <div className="rounded bg-[var(--bg-subtle)] p-3">Nhánh trái ({left.length} mẫu): Lớp 0={lCounts[0]}, Lớp 1={lCounts[1]}<br />Gini={fmt(giniImpurity(lCounts), 3)}</div>
+        <div className="rounded bg-[var(--bg-subtle)] p-3">Nhánh phải ({right.length} mẫu): Lớp 0={rCounts[0]}, Lớp 1={rCounts[1]}<br />Gini={fmt(giniImpurity(rCounts), 3)}</div>
+        <div className="rounded bg-[var(--accent-soft)] p-3">Gini Gain = {fmt((gRoot - gWeighted), 4)}<br />Info Gain = {fmt((eRoot - eWeighted), 4)}</div>
       </div>
     </div>
   );
@@ -440,12 +441,12 @@ export const BaggingVarianceLab: React.FC = () => {
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">Số cây B = {nTrees} <input type="range" min={1} max={100} step={1} value={nTrees} onChange={(e) => setNTrees(Number(e.target.value))} className="w-full" /></label>
-        <label className="block">Tương quan cặp cây rho = {corr.toFixed(2)} <input type="range" min={0} max={0.9} step={0.05} value={corr} onChange={(e) => setCorr(Number(e.target.value))} className="w-full" /></label>
+        <label className="block">Tương quan cặp cây rho = {fmt(corr, 2)} <input type="range" min={0} max={0.9} step={0.05} value={corr} onChange={(e) => setCorr(Number(e.target.value))} className="w-full" /></label>
       </div>
       <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
-        <div>Phương sai 1 cây đơn lẻ = {baseVariance.toFixed(4)}</div>
-        <div>Phương sai tổ hợp ({nTrees} cây, rho={corr.toFixed(2)}) = {ensembleVariance.toFixed(4)}</div>
-        <div>Giới hạn khi B rất lớn (rho * sigma^2) = {(corr * baseVariance).toFixed(4)}</div>
+        <div>Phương sai 1 cây đơn lẻ = {fmt(baseVariance, 4)}</div>
+        <div>Phương sai tổ hợp ({nTrees} cây, rho={fmt(corr, 2)}) = {fmt(ensembleVariance, 4)}</div>
+        <div>Giới hạn khi B rất lớn (rho * sigma^2) = {fmt((corr * baseVariance), 4)}</div>
       </div>
     </div>
   );
@@ -517,21 +518,21 @@ export const SvmMarginKernelLab: React.FC = () => {
                 key={k}
                 type="button"
                 onClick={() => setKernel(k)}
-                className={`rounded border px-2.5 py-1 font-medium ${kernel === k ? 'bg-[var(--accent)] text-white' : ''}`}
+                className={`rounded border px-2.5 py-1 font-medium ${kernel === k ? 'bg-[var(--accent)] text-[var(--on-accent)]' : ''}`}
               >
                 Kernel: {k.toUpperCase()}
               </button>
             ))}
           </div>
-          <label className="block">C = {cParam.toFixed(1)} <input type="range" min={0.1} max={10} step={0.3} value={cParam} onChange={(e) => setCParam(Number(e.target.value))} className="w-full" /></label>
-          <label className="block">gamma (cho RBF) = {gamma.toFixed(2)} <input type="range" min={0.1} max={4} step={0.1} value={gamma} disabled={kernel === 'linear'} onChange={(e) => setGamma(Number(e.target.value))} className="w-full disabled:opacity-40" /></label>
+          <label className="block">C = {fmt(cParam, 1)} <input type="range" min={0.1} max={10} step={0.3} value={cParam} onChange={(e) => setCParam(Number(e.target.value))} className="w-full" /></label>
+          <label className="block">gamma (cho RBF) = {fmt(gamma, 2)} <input type="range" min={0.1} max={4} step={0.1} value={gamma} disabled={kernel === 'linear'} onChange={(e) => setGamma(Number(e.target.value))} className="w-full disabled:opacity-40" /></label>
           <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
             <div>Số Support Vector = {svm.supportVectorIndices.length} / {SVM_POINTS.length}</div>
-            <div>Train Accuracy = {(svm.accuracy * 100).toFixed(1)}%</div>
+            <div>Train Accuracy = {fmt((svm.accuracy * 100), 1)}%</div>
             {svm.marginWidth !== null ? (
-              <div>Độ rộng lề 2/||w||_2 = {svm.marginWidth.toFixed(3)}</div>
+              <div>Độ rộng lề 2/||w||_2 = {fmt(svm.marginWidth, 3)}</div>
             ) : (
-              <div>RBF bán kính ảnh hưởng ~ {(1 / Math.sqrt(2 * gamma)).toFixed(3)}</div>
+              <div>RBF bán kính ảnh hưởng ~ {fmt((1 / Math.sqrt(2 * gamma)), 3)}</div>
             )}
           </div>
         </div>
@@ -552,7 +553,7 @@ export const ConfusionMatrixMetricsLab: React.FC = () => {
           <RotateCcw className="h-3.5 w-3.5" /> Đặt lại
         </button>
       </div>
-      <label className="block">Ngưỡng quyết định = {th.toFixed(2)} <input type="range" min={0.1} max={0.9} step={0.05} value={th} onChange={(e) => setTh(Number(e.target.value))} className="w-full" /></label>
+      <label className="block">Ngưỡng quyết định = {fmt(th, 2)} <input type="range" min={0.1} max={0.9} step={0.05} value={th} onChange={(e) => setTh(Number(e.target.value))} className="w-full" /></label>
       <div className="grid grid-cols-2 gap-2 max-w-xs font-mono text-center">
         <div className="rounded bg-[var(--success-soft)] p-2">TP: {m.tp}</div>
         <div className="rounded bg-[var(--danger-soft)] p-2">FP: {m.fp}</div>
@@ -560,7 +561,7 @@ export const ConfusionMatrixMetricsLab: React.FC = () => {
         <div className="rounded bg-[var(--bg-subtle)] p-2">TN: {m.tn}</div>
       </div>
       <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono">
-        Accuracy={m.accuracy.toFixed(2)} | Precision={m.precision.toFixed(2)} | Recall={m.recall.toFixed(2)} | F1={m.f1.toFixed(2)}
+        Accuracy={fmt(m.accuracy, 2)} | Precision={fmt(m.precision, 2)} | Recall={fmt(m.recall, 2)} | F1={fmt(m.f1, 2)}
       </div>
     </div>
   );
@@ -589,7 +590,7 @@ export const RocPrExplorerLab: React.FC = () => {
           <line x1="28" y1="155" x2="208" y2="20" stroke="#cbd5e1" strokeDasharray="3 3" />
           <polyline fill="none" stroke="#2563eb" strokeWidth="2.5" points={rocPoly} />
           <circle cx={28 + m.fpr * 180} cy={155 - m.recall * 135} r="5" fill="#dc2626" />
-          <text x="118" y="172" fontSize="9" fill="#64748b" textAnchor="middle">FPR (ROC-AUC = {curves.rocAuc.toFixed(3)})</text>
+          <text x="118" y="172" fontSize="9" fill="#64748b" textAnchor="middle">FPR (ROC-AUC = {fmt(curves.rocAuc, 3)})</text>
           <text x="12" y="88" fontSize="9" fill="#64748b">TPR</text>
         </svg>
         <svg viewBox="0 0 230 180" className="w-full max-w-[230px] mx-auto rounded border border-[var(--border-color)] bg-[var(--bg-page)]">
@@ -597,13 +598,13 @@ export const RocPrExplorerLab: React.FC = () => {
           <line x1="28" y1="20" x2="28" y2="155" stroke="#94a3b8" />
           <polyline fill="none" stroke="#16a34a" strokeWidth="2.5" points={prPoly} />
           <circle cx={28 + m.recall * 180} cy={155 - m.precision * 135} r="5" fill="#dc2626" />
-          <text x="118" y="172" fontSize="9" fill="#64748b" textAnchor="middle">Recall (PR-AUC = {curves.prAuc.toFixed(3)})</text>
+          <text x="118" y="172" fontSize="9" fill="#64748b" textAnchor="middle">Recall (PR-AUC = {fmt(curves.prAuc, 3)})</text>
           <text x="10" y="88" fontSize="9" fill="#64748b">Prec</text>
         </svg>
       </div>
-      <label className="block">Ngưỡng t = {th.toFixed(2)} <input type="range" min={0.05} max={0.95} step={0.05} value={th} onChange={(e) => setTh(Number(e.target.value))} className="w-full" /></label>
+      <label className="block">Ngưỡng t = {fmt(th, 2)} <input type="range" min={0.05} max={0.95} step={0.05} value={th} onChange={(e) => setTh(Number(e.target.value))} className="w-full" /></label>
       <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono">
-        TPR (Recall) = {m.recall.toFixed(2)} | FPR = {m.fpr.toFixed(2)} | Precision = {m.precision.toFixed(2)}
+        TPR (Recall) = {fmt(m.recall, 2)} | FPR = {fmt(m.fpr, 2)} | Precision = {fmt(m.precision, 2)}
       </div>
     </div>
   );
@@ -630,7 +631,7 @@ export const KMeansStepperLab: React.FC = () => {
               setCentroids(nextStep.centroids);
               setStepCount((s) => s + 1);
             }}
-            className="rounded bg-[var(--accent)] px-3 py-1 font-semibold text-white disabled:opacity-50"
+            className="rounded bg-[var(--accent)] px-3 py-1 font-semibold text-[var(--on-accent)] disabled:opacity-50"
           >
             {converged ? 'Đã hội tụ' : 'Chạy 1 bước cập nhật'}
           </button>
@@ -656,9 +657,9 @@ export const KMeansStepperLab: React.FC = () => {
           ))}
         </svg>
         <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
-          <div>Inertia (SSE) hiện tại = {currentState.inertia.toFixed(4)}</div>
-          <div>Centroid 0: ({centroids[0][0].toFixed(2)}, {centroids[0][1].toFixed(2)})</div>
-          <div>Centroid 1: ({centroids[1][0].toFixed(2)}, {centroids[1][1].toFixed(2)})</div>
+          <div>Inertia (SSE) hiện tại = {fmt(currentState.inertia, 4)}</div>
+          <div>Centroid 0: ({fmt(centroids[0][0], 2)}; {fmt(centroids[0][1], 2)})</div>
+          <div>Centroid 1: ({fmt(centroids[1][0], 2)}; {fmt(centroids[1][1], 2)})</div>
         </div>
       </div>
     </div>
@@ -695,7 +696,7 @@ export const DbscanExplorerLab: React.FC = () => {
           <text x="120" y="233" fontSize="9" fill="#64748b" textAnchor="middle">Xám: Nhiễu (-1) | Màu: Cụm phát hiện</text>
         </svg>
         <div className="space-y-2">
-          <label className="block">epsilon = {eps.toFixed(2)} <input type="range" min={0.2} max={1.5} step={0.1} value={eps} onChange={(e) => setEps(Number(e.target.value))} className="w-full" /></label>
+          <label className="block">epsilon = {fmt(eps, 2)} <input type="range" min={0.2} max={1.5} step={0.1} value={eps} onChange={(e) => setEps(Number(e.target.value))} className="w-full" /></label>
           <label className="block">min_samples = {minSamples} <input type="range" min={2} max={5} step={1} value={minSamples} onChange={(e) => setMinSamples(Number(e.target.value))} className="w-full" /></label>
           <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono">
             Số điểm nhiễu (-1): {labels.filter((l) => l === -1).length} | Số cụm: {new Set(labels.filter((l) => l >= 0)).size}
@@ -755,11 +756,11 @@ export const PcaProjectionLab: React.FC = () => {
           <text x="120" y="233" fontSize="9" fill="#64748b" textAnchor="middle">Đỏ: PC1 | Xanh lá nét đứt: PC2</text>
         </svg>
         <div className="space-y-2">
-          <label className="block">Độ tương quan dữ liệu = {corrStrength.toFixed(2)} <input type="range" min={0} max={1.2} step={0.1} value={corrStrength} onChange={(e) => setCorrStrength(Number(e.target.value))} className="w-full" /></label>
+          <label className="block">Độ tương quan dữ liệu = {fmt(corrStrength, 2)} <input type="range" min={0} max={1.2} step={0.1} value={corrStrength} onChange={(e) => setCorrStrength(Number(e.target.value))} className="w-full" /></label>
           <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
-            <div>PC1 = ({pca.pc1[0].toFixed(3)}, {pca.pc1[1].toFixed(3)})</div>
-            <div>Explained Variance Ratio PC1 = {(pca.explainedVarianceRatio[0] * 100).toFixed(1)}%</div>
-            <div>Explained Variance Ratio PC2 = {(pca.explainedVarianceRatio[1] * 100).toFixed(1)}%</div>
+            <div>PC1 = ({fmt(pca.pc1[0], 3)}; {fmt(pca.pc1[1], 3)})</div>
+            <div>Explained Variance Ratio PC1 = {fmt((pca.explainedVarianceRatio[0] * 100), 1)}%</div>
+            <div>Explained Variance Ratio PC2 = {fmt((pca.explainedVarianceRatio[1] * 100), 1)}%</div>
           </div>
         </div>
       </div>

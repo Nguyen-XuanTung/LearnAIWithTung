@@ -42,7 +42,7 @@ export const AssessmentsPage: React.FC = () => {
             }}
             className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
               selectedTrack === track.id
-                ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
                 : 'border-[var(--border-color)] bg-[var(--bg-surface)]'
             }`}
           >

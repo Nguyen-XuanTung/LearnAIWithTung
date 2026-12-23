@@ -121,7 +121,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       <header className="sticky top-0 z-40 h-[var(--header-h)] border-b border-[var(--border-color)] bg-[color-mix(in_srgb,var(--bg-page)_88%,transparent)] backdrop-blur-md">
         <div className="mx-auto flex h-full max-w-[88rem] items-center gap-1 px-3 sm:px-6 xl:px-8">
           <Link to="/" className="mr-auto flex items-baseline gap-2 px-2 text-[var(--text-primary)]">
-            <span className="text-[1.02rem] font-bold tracking-[-0.01em]">Học AI cùng Tùng</span>
+            <span className="whitespace-nowrap text-[1.02rem] font-bold tracking-[-0.01em]">Học AI cùng Tùng</span>
           </Link>
 
           <nav aria-label="Điều hướng chính" className="hidden items-center sm:flex">
@@ -158,6 +158,9 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             </NavLink>
           </nav>
 
+          {/* A page may place its own control here (the lesson reader puts "Mục lục" on narrow screens),
+              so nothing floats over the reading column. */}
+          <div id="header-page-slot" className="contents" />
           <Link to="/search" className={iconBtn} aria-label="Tìm kiếm" title="Tìm kiếm">
             <Search className="h-[1.1rem] w-[1.1rem]" />
           </Link>

@@ -26,7 +26,7 @@ Chọn "Không xử lý", bấm thêm hai kết quả công cụ lớn để th�
 
 ## Chưa tràn cũng đã có vấn đề
 
-Cửa sổ của các mô hình hiện nay lên tới hàng trăm nghìn token, nên tràn hẳn không xảy ra thường xuyên. Nhưng mô hình không dùng mọi phần của context tốt như nhau. Nhóm của Liu (2024) cho thấy khi thông tin cần tìm nằm ở giữa một context dài, mô hình trả lời đúng ít hơn hẳn so với khi nó nằm ở đầu hoặc cuối. Anthropic gọi hiện tượng chất lượng giảm dần khi context dài ra là context rot. Vì vậy, giữ context gọn là chuyện chất lượng chứ không chỉ chuyện tiền.
+Cửa sổ của các mô hình hiện nay lên tới hàng trăm nghìn token, nên tràn hẳn không xảy ra thường xuyên. Nhưng mô hình không dùng mọi phần của context tốt như nhau. Nhóm của Liu (2024) cho thấy với các mô hình họ thử, khi thông tin cần tìm nằm ở giữa một context dài, mô hình trả lời đúng ít hơn hẳn so với khi nó nằm ở đầu hoặc cuối. Anthropic gọi hiện tượng chất lượng giảm dần khi context dài ra là context rot. Vì vậy, giữ context gọn là chuyện chất lượng chứ không chỉ chuyện tiền.
 
 ## Năm cách giữ context gọn
 

@@ -1,3 +1,4 @@
+import { fmt } from '../../sims/ui';
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, FileCode2, Terminal } from 'lucide-react';
 import { CodeBlock } from '../../components/code/CodeBlock';
@@ -74,7 +75,7 @@ export const CodeExamplePanel: React.FC<CodeExamplePanelProps> = ({
           <FileCode2 className="h-4 w-4 text-[var(--accent)]" />
           <span className="text-sm font-semibold">{example.fileName}</span>
           <span className="rounded bg-[var(--success-soft)] px-2 py-0.5 text-xs font-medium text-[var(--success)]">
-            Đã chạy kiểm chứng ({example.elapsedSec}s)
+            Đã chạy kiểm chứng ({fmt(example.elapsedSec, 2)} giây)
           </span>
         </div>
 
@@ -155,7 +156,7 @@ export const CodeExamplePanel: React.FC<CodeExamplePanelProps> = ({
                 onClick={() => setActiveTab(tab.key)}
                 className={`rounded-md px-3 py-1 text-xs font-medium transition ${
                   selected
-                    ? 'bg-[var(--accent)] text-white'
+                    ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                     : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >

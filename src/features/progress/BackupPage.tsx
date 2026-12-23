@@ -75,7 +75,7 @@ export const BackupPage: React.FC = () => {
         <button
           type="button"
           onClick={handleExport}
-          className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] hover:opacity-90"
         >
           <Download className="h-4 w-4" />
           Tải tệp JSON sao lưu
@@ -109,7 +109,7 @@ export const BackupPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void handleApplyImport('merge')}
-                className="rounded-md bg-[var(--accent)] px-3 py-1.5 font-semibold text-white"
+                className="rounded-md bg-[var(--accent)] px-3 py-1.5 font-semibold text-[var(--on-accent)]"
               >
                 Gộp vào tiến độ hiện tại
               </button>
@@ -147,7 +147,7 @@ export const BackupPage: React.FC = () => {
             <button
               type="button"
               onClick={() => void handleReset()}
-              className="rounded-lg bg-[var(--danger)] px-4 py-2 text-xs font-semibold text-white"
+              className="rounded-lg bg-[var(--danger)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)]"
             >
               Xác nhận xóa toàn bộ
             </button>

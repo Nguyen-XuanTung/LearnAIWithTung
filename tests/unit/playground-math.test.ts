@@ -128,6 +128,8 @@ describe('Playground math engines verified against Python fixtures', () => {
 
     const tfidf = computeTfIdf(['hoc may la nen tang ai', 'hoc sau va mang neural']);
     expect(tfidf.vocab).toEqual(fixtures.tfidfVocab);
+    // Same numbers as scikit-learn's TfidfVectorizer with its defaults, the rule the NLP lesson teaches.
+    tfidf.matrix.forEach((row, i) => row.forEach((v, j) => expect(v).toBeCloseTo(fixtures.tfidfMatrix[i][j], 9)));
     expect(simpleBpeSteps('aab', 1)).toEqual(['aa', 'b', '</w>']);
   });
 

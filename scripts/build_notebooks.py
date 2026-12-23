@@ -72,8 +72,23 @@ def split_snippets(source: str) -> tuple[str, list[tuple[str, str]]]:
     return "\n".join(preamble).strip("\n"), clean
 
 
-def setup_cell(course: str, lesson_id: str, files: list[str]) -> str:
+def opencv_pin() -> str:
+    """The OpenCV version the examples were verified with, as pinned in requirements/dl-cv-nlp.txt."""
+    for line in (ROOT / "requirements" / "dl-cv-nlp.txt").read_text(encoding="utf-8").splitlines():
+        if line.strip().startswith("opencv-python-headless=="):
+            return line.strip().split("==", 1)[1]
+    raise SystemExit("requirements/dl-cv-nlp.txt must pin opencv-python-headless")
+
+
+def setup_cell(course: str, lesson_id: str, files: list[str], uses_cv2: bool = False) -> str:
     listed = "".join(f'    "{f}",\n' for f in files)
+    version_check = ""
+    if uses_cv2:
+        short = ".".join(opencv_pin().split(".")[:3])
+        version_check = (
+            "\n\nimport cv2\n"
+            f'print("OpenCV đang dùng:", cv2.__version__, "| bản đã kiểm chứng: {short}")'
+        )
     return (
         "# Chạy được trong repo (Jupyter mở ở thư mục bất kỳ bên trong repo) và trên Colab.\n"
         "# __file__ được đặt như khi chạy file ví dụ, để các đường dẫn dữ liệu trong ví dụ vẫn đúng.\n"
@@ -87,7 +102,7 @@ def setup_cell(course: str, lesson_id: str, files: list[str]) -> str:
         "    if not target.exists():\n"
         "        target.parent.mkdir(parents=True, exist_ok=True)\n"
         f'        urllib.request.urlretrieve("{RAW_BASE}" + rel, target)\n'
-        'print("Số file dữ liệu:", len(DATA_FILES))'
+        'print("Số file dữ liệu:", len(DATA_FILES))' + version_check
     )
 
 
@@ -101,14 +116,22 @@ def build(lesson: dict[str, object]) -> Path:
         raise SystemExit(f"{lesson_id}: example has no snippet markers")
     files = data_files(example)
     rel = f"examples/{course}/{lesson_id}.py"
+    uses_cv2 = bool(re.search(r"^\s*import cv2\b", example.read_text(encoding="utf-8"), flags=re.M))
+    cv2_note = (
+        f"\n\nSố in ra đã kiểm chứng với OpenCV `opencv-python-headless=={opencv_pin()}`, phiên bản ghim trong "
+        "`requirements/dl-cv-nlp.txt`. Colab có thể cài sẵn bản khác; ô đầu tiên in bản đang dùng để bạn so. "
+        "Khi số lệch, cài đúng bản đã ghim."
+        if uses_cv2
+        else ""
+    )
     cells = [
         nbformat.v4.new_markdown_cell(
             f"# {title}\n\n"
             f"Notebook này được sinh tự động từ `{rel}`, file ví dụ đã chạy kiểm chứng của bài. "
             "Mỗi ô dưới đây là một đoạn của file đó, theo đúng thứ tự. Chạy lần lượt từ trên xuống.\n\n"
-            "Trên Colab, ô đầu tiên tải các file dữ liệu mà ví dụ cần từ GitHub."
+            "Trên Colab, ô đầu tiên tải các file dữ liệu mà ví dụ cần từ GitHub." + cv2_note
         ),
-        nbformat.v4.new_code_cell(setup_cell(course, lesson_id, files)),
+        nbformat.v4.new_code_cell(setup_cell(course, lesson_id, files, uses_cv2)),
     ]
     if preamble:
         cells.append(nbformat.v4.new_code_cell(preamble))

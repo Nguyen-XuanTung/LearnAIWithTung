@@ -32,7 +32,7 @@ export const FormulasPage: React.FC = () => {
           onClick={() => setCourseFilter('all')}
           className={`rounded-full border px-3 py-1 text-xs font-medium ${
             courseFilter === 'all'
-              ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+              ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
               : 'border-[var(--border-color)] bg-[var(--bg-surface)]'
           }`}
         >
@@ -45,7 +45,7 @@ export const FormulasPage: React.FC = () => {
             onClick={() => setCourseFilter(c.id)}
             className={`rounded-full border px-3 py-1 text-xs font-medium ${
               courseFilter === c.id
-                ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
                 : 'border-[var(--border-color)] bg-[var(--bg-surface)]'
             }`}
           >

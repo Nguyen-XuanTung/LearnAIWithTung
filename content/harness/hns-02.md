@@ -4,7 +4,10 @@ title: Vì sao một mô hình mạnh vẫn chưa đủ
 format: lecture
 ---
 
-Hai nhóm cùng dùng một mô hình, cùng nhận nhiệm vụ *tổng hợp doanh thu tháng 11 từ `data/` và lưu báo cáo vào `reports/2026-11-doanh-thu.md`*. Nhóm thứ nhất nộp một file `bao_cao.md` nằm sai chỗ, ghi tổng 73 triệu đồng, thiếu hẳn TP.HCM. Nhóm thứ hai nộp đúng file, đúng tổng 79,95 triệu đồng. Mô hình giống hệt nhau. Phần khác nhau là harness.
+> [!note] Đây là một mô phỏng có kịch bản
+> Các lần chạy trong bài là mô phỏng để học, không phải số đo trên một mô hình thật. "Mô hình" ở đây là một kịch bản viết sẵn, lần nào cũng ra cùng các quyết định; chỉ cài đặt của harness thay đổi. Kết quả cho thấy mỗi bộ phận chặn được kiểu hỏng nào trong tình huống này, không cho biết một mô hình hay một harness thật tốt tới mức nào.
+
+Trong mô phỏng, hai nhóm cùng dùng một mô hình, cùng nhận nhiệm vụ *tổng hợp doanh thu tháng 11 từ `data/` và lưu báo cáo vào `reports/2026-11-doanh-thu.md`*. Nhóm thứ nhất nộp một file `bao_cao.md` nằm sai chỗ, ghi tổng 73 triệu đồng, thiếu hẳn TP.HCM. Nhóm thứ hai nộp đúng file, đúng tổng 79,95 triệu đồng. Mô hình giống hệt nhau, nên ở đây mọi khác biệt đến từ harness.
 
 Bài này mổ xẻ lần chạy hỏng để thấy từng lỗi đến từ đâu và bộ phận nào của harness chặn được nó.
 
@@ -20,7 +23,7 @@ Harness thô chỉ làm tối thiểu: đưa nhiệm vụ và công cụ cho mô
 6. Ghi `bao_cao.md`: đã ghi.
 7. Báo đã xong.
 
-Tổng trong báo cáo là $28{,}5 + 13{,}5 + 31 = 73$ triệu đồng: thiếu TP.HCM, thừa tháng 10. Không bước nào mô hình "ngu"; mỗi quyết định đều hợp lý với thông tin nó có. Vấn đề là thông tin nó có và những gì nó được phép làm.
+Tổng trong báo cáo là $28{,}5 + 13{,}5 + 31 = 73$ triệu đồng: thiếu TP.HCM, thừa tháng 10. Kịch bản được viết để không bước nào là quyết định vô lý; mỗi bước đều hợp lý với thông tin mô hình có. Vấn đề là thông tin nó có và những gì nó được phép làm.
 
 ## Năm chỗ hỏng, năm bộ phận
 
@@ -67,7 +70,7 @@ Nhóm tác giả SWE-agent (2024) cho cùng một mô hình sửa lỗi trong c�
 > [!deep] Đào sâu: agent chạy dài và các cuộc thi
 > Anthropic, khi viết về agent chạy dài qua nhiều phiên, kể hai kiểu thất bại hay gặp: agent cố làm quá nhiều trong một lần rồi hết context giữa chừng, và một phiên sau thấy đã có tiến độ thì tuyên bố xong quá sớm. Cách họ xử lý nằm ở harness: danh sách tính năng cần làm, file ghi tiến độ, commit git sau mỗi bước, và kiểm thử từ đầu tới cuối trước khi đánh dấu một tính năng là xong.
 >
-> Ở các cuộc thi mà ban tổ chức cấp sẵn mô hình cho mọi đội, phần các đội làm khác nhau chủ yếu là harness. Thông tin về một cuộc thi cụ thể được tách riêng trong bài [Đọc kiến trúc có sẵn và chuẩn bị cho hackathon](/#/lesson/hns-21).
+> Ở một cuộc thi mà mọi đội dùng cùng một mô hình do ban tổ chức cấp, phần các đội tự quyết là harness: công cụ, quyền, cách kiểm tra kết quả. Thông tin về một cuộc thi cụ thể được tách riêng trong bài [Đọc kiến trúc có sẵn và chuẩn bị cho hackathon](/#/lesson/hns-21).
 
 > [!warn] Cần lưu ý
 > Mô hình mạnh hơn vẫn giúp ích: hiểu yêu cầu tốt hơn, ít gọi sai công cụ hơn, tự nhận ra file tháng 10 thường xuyên hơn. Mô hình là điều kiện cần; với nhiệm vụ nhiều bước có tác động thật, phần còn lại nằm ở harness.

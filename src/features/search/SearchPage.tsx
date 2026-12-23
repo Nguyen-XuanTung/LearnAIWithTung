@@ -123,7 +123,7 @@ export const SearchPage: React.FC = () => {
             onClick={() => setScope(tab.id)}
             className={`rounded-lg px-3 py-1.5 font-medium ${
               scope === tab.id
-                ? 'bg-[var(--accent)] text-white'
+                ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                 : 'border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
             }`}
           >

@@ -1,6 +1,6 @@
 import React, { useId, useMemo, useState } from 'react';
 import { arithmeticCode, countSymbols, entropyBits, huffmanCodes } from './math/xla';
-import { SimFrame, fmtShort } from './ui';
+import { SimFrame, fmt, fmtShort } from './ui';
 import type { SimProps } from './registry';
 
 const PRESETS = ['aaabbab', 'aaaaaaab', 'xu ly anh so', 'mississippi'];
@@ -40,8 +40,8 @@ const IntervalRow: React.FC<{ symbols: { symbol: string; p: number }[]; chosen: 
           })}
         </svg>
         <div className="flex justify-between text-[0.78rem] text-[var(--text-secondary)]">
-          <span className="sim-num">{low.toFixed(6)}</span>
-          <span className="sim-num">{high.toFixed(6)}</span>
+          <span className="sim-num">{fmt(low, 6)}</span>
+          <span className="sim-num">{fmt(high, 6)}</span>
         </div>
       </div>
     </div>

@@ -351,7 +351,7 @@ export const CoursePage: React.FC = () => {
         )}
         {!course.outline && !course.chapters && lessons.length > 0 && (
           <p className="m-0 mt-5 text-[0.82rem] text-[var(--text-muted)]">
-            {lessons.length} bài, khoảng {totalMinutes} phút đọc
+            {lessons.length} bài, khoảng {totalMinutes} phút
             {doneCount > 0 && ` · đã học ${doneCount}/${lessons.length}`}
           </p>
         )}
@@ -380,7 +380,7 @@ export const CoursePage: React.FC = () => {
         {next && (
           <Link
             to={`/lesson/${next.id}`}
-            className="mt-6 inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2.5 text-[0.9rem] font-semibold text-white transition-colors hover:bg-[var(--accent-strong)] dark:text-[#10172a]"
+            className="mt-6 inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2.5 text-[0.9rem] font-semibold text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-strong)]"
           >
             {started ? 'Học tiếp' : 'Bắt đầu'}: {next.title}
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

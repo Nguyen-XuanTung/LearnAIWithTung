@@ -151,7 +151,7 @@ export const ProjectsPage: React.FC = () => {
                     href={colabNotebookUrl(activeProject.starterNotebook)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 font-semibold text-white hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 font-semibold text-[var(--on-accent)] hover:opacity-90"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     Mở Starter trên Colab

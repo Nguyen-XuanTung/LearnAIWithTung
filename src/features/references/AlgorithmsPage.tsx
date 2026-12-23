@@ -48,7 +48,7 @@ export const AlgorithmsPage: React.FC = () => {
             onClick={() => setFilter(c.id)}
             className={`rounded-full border px-3 py-1 text-xs font-medium ${
               filter === c.id
-                ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
                 : 'border-[var(--border-color)] bg-[var(--bg-surface)]'
             }`}
           >

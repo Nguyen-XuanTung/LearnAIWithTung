@@ -54,7 +54,9 @@ def main() -> None:
 
     # 5. TF-IDF
     docs = ["hoc may la nen tang ai", "hoc sau va mang neural"]
-    vec = TfidfVectorizer(norm=None, smooth_idf=True)
+    # Same rule as the NLP lesson and scikit-learn's defaults: raw counts, smooth idf, rows scaled to length 1.
+    # The explorer splits on whitespace, so the token pattern is any run of non-space characters.
+    vec = TfidfVectorizer(token_pattern=r"(?u)\S+")
     mat = vec.fit_transform(docs).toarray()
     vocab = sorted(vec.vocabulary_.keys())
 
@@ -159,6 +161,7 @@ def main() -> None:
         "iou": iou,
         "tfidfVocab": vocab,
         "tfidfRawShape": list(mat.shape),
+        "tfidfMatrix": mat.tolist(),
         "svm2D": {
             "linearMarginWidth": lin_margin,
             "linearAcc": float(svc_lin.score(svm_pts, svm_y)),

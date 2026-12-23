@@ -172,8 +172,8 @@ export function computeIoU(a: BBox, b: BBox): number {
   return union <= 0 ? 0 : inter / union;
 }
 
-export function computeTfIdf(docs: string[]): { vocab: string[]; matrix: number[][] } {
-  if (docs.length === 0) return { vocab: [], matrix: [] };
+export function computeTfIdf(docs: string[]): { vocab: string[]; idf: number[]; matrix: number[][] } {
+  if (docs.length === 0) return { vocab: [], idf: [], matrix: [] };
   const tokenized = docs.map((d) =>
     d
       .trim()
@@ -183,20 +183,21 @@ export function computeTfIdf(docs: string[]): { vocab: string[]; matrix: number[
   );
   const vocab = Array.from(new Set(tokenized.flat())).sort();
   if (vocab.length === 0) {
-    return { vocab: [], matrix: docs.map(() => []) };
+    return { vocab: [], idf: [], matrix: docs.map(() => []) };
   }
+  // The rule of the lesson "Bag of Words và TF-IDF" and of scikit-learn's TfidfVectorizer defaults:
+  // tf is the raw count, idf = ln((1 + N) / (1 + df)) + 1, then each row is divided by its length (L2).
   const nDocs = docs.length;
-  const matrix = tokenized.map((tokens) => {
-    if (tokens.length === 0) return vocab.map(() => 0);
-    const len = tokens.length;
-    return vocab.map((term) => {
-      const tf = tokens.filter((t) => t === term).length / len;
-      const df = tokenized.filter((docToks) => docToks.includes(term)).length;
-      const idf = Math.log((1 + nDocs) / (1 + df)) + 1;
-      return tf * idf;
-    });
+  const idf = vocab.map((term) => {
+    const df = tokenized.filter((docToks) => docToks.includes(term)).length;
+    return Math.log((1 + nDocs) / (1 + df)) + 1;
   });
-  return { vocab, matrix };
+  const matrix = tokenized.map((tokens) => {
+    const raw = vocab.map((term, j) => tokens.filter((t) => t === term).length * idf[j]);
+    const norm = Math.hypot(...raw);
+    return norm > 0 ? raw.map((v) => v / norm) : raw;
+  });
+  return { vocab, idf, matrix };
 }
 
 export interface CorpusBpeResult {

@@ -1,3 +1,4 @@
+import { fmt } from '../sims/ui';
 import React, { useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import {
@@ -113,13 +114,13 @@ export const MlpForwardPassLab: React.FC = () => {
         W1 = [[1.2, -0.8], [-0.5, 1.4]], b1 = [0.1, 0.2], w2 = [1.1, -0.9], b2 = 0.0
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block">x1 = {x1.toFixed(2)} <input type="range" min={-2} max={2} step={0.1} value={x1} onChange={(e) => setX1(Number(e.target.value))} className="w-full" /></label>
-        <label className="block">x2 = {x2.toFixed(2)} <input type="range" min={-2} max={2} step={0.1} value={x2} onChange={(e) => setX2(Number(e.target.value))} className="w-full" /></label>
+        <label className="block">x1 = {fmt(x1, 2)} <input type="range" min={-2} max={2} step={0.1} value={x1} onChange={(e) => setX1(Number(e.target.value))} className="w-full" /></label>
+        <label className="block">x2 = {fmt(x2, 2)} <input type="range" min={-2} max={2} step={0.1} value={x2} onChange={(e) => setX2(Number(e.target.value))} className="w-full" /></label>
       </div>
       <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
-        <div>z1 = [{res.z1[0].toFixed(3)}, {res.z1[1].toFixed(3)}]</div>
-        <div>h1 = ReLU(z1) = [{res.h1[0].toFixed(3)}, {res.h1[1].toFixed(3)}]</div>
-        <div>z2 = {res.z2.toFixed(4)} -&gt; y_hat = sigmoid(z2) = {res.yHat.toFixed(4)}</div>
+        <div>z1 = [{fmt(res.z1[0], 3)}; {fmt(res.z1[1], 3)}]</div>
+        <div>h1 = ReLU(z1) = [{fmt(res.h1[0], 3)}; {fmt(res.h1[1], 3)}]</div>
+        <div>z2 = {fmt(res.z2, 4)} -&gt; y_hat = sigmoid(z2) = {fmt(res.yHat, 4)}</div>
       </div>
     </div>
   );
@@ -146,14 +147,14 @@ export const ActivationExplorerLab: React.FC = () => {
           <RotateCcw className="h-3.5 w-3.5" /> Đặt lại
         </button>
       </div>
-      <label className="block">Đầu vào z = {z.toFixed(2)} <input type="range" min={-4} max={4} step={0.1} value={z} onChange={(e) => setZ(Number(e.target.value))} className="w-full" /></label>
+      <label className="block">Đầu vào z = {fmt(z, 2)} <input type="range" min={-4} max={4} step={0.1} value={z} onChange={(e) => setZ(Number(e.target.value))} className="w-full" /></label>
       <div className="grid gap-2 sm:grid-cols-3 font-mono">
-        <div className="rounded bg-[var(--bg-subtle)] p-2.5">Sigmoid(z) = {sig.toFixed(4)}<br />grad = {sigDeriv.toFixed(4)}</div>
-        <div className="rounded bg-[var(--bg-subtle)] p-2.5">Tanh(z) = {th.toFixed(4)}<br />grad = {thDeriv.toFixed(4)}</div>
-        <div className="rounded bg-[var(--bg-subtle)] p-2.5">ReLU(z) = {rl.toFixed(4)}<br />grad = {rlDeriv.toFixed(1)}</div>
-        <div className="rounded bg-[var(--bg-subtle)] p-2.5">LeakyReLU(z) = {lrl.toFixed(4)}<br />grad = {lrlDeriv.toFixed(1)}</div>
-        <div className="rounded bg-[var(--bg-subtle)] p-2.5">GELU(z) = {gl.toFixed(4)}</div>
-        <div className="rounded bg-[var(--accent-soft)] p-2.5">Softmax([z, 0.5, -0.5])[0] = {sm[0].toFixed(4)}</div>
+        <div className="rounded bg-[var(--bg-subtle)] p-2.5">Sigmoid(z) = {fmt(sig, 4)}<br />grad = {fmt(sigDeriv, 4)}</div>
+        <div className="rounded bg-[var(--bg-subtle)] p-2.5">Tanh(z) = {fmt(th, 4)}<br />grad = {fmt(thDeriv, 4)}</div>
+        <div className="rounded bg-[var(--bg-subtle)] p-2.5">ReLU(z) = {fmt(rl, 4)}<br />grad = {fmt(rlDeriv, 1)}</div>
+        <div className="rounded bg-[var(--bg-subtle)] p-2.5">LeakyReLU(z) = {fmt(lrl, 4)}<br />grad = {fmt(lrlDeriv, 1)}</div>
+        <div className="rounded bg-[var(--bg-subtle)] p-2.5">GELU(z) = {fmt(gl, 4)}</div>
+        <div className="rounded bg-[var(--accent-soft)] p-2.5">Softmax([z; 0,5; −0,5])[0] = {fmt(sm[0], 4)}</div>
       </div>
     </div>
   );
@@ -181,7 +182,7 @@ export const BackpropStepperLab: React.FC = () => {
               setB(b - lr * cur.dL_db);
               setStepCount((s) => s + 1);
             }}
-            className="rounded bg-[var(--accent)] px-3 py-1 font-semibold text-white"
+            className="rounded bg-[var(--accent)] px-3 py-1 font-semibold text-[var(--on-accent)]"
           >
             Thực hiện 1 bước Backprop
           </button>
@@ -199,12 +200,12 @@ export const BackpropStepperLab: React.FC = () => {
           </button>
         </div>
       </div>
-      <label className="block">Learning rate eta = {lr.toFixed(2)} <input type="range" min={0.02} max={0.3} step={0.02} value={lr} onChange={(e) => setLr(Number(e.target.value))} className="w-full" /></label>
+      <label className="block">Learning rate eta = {fmt(lr, 2)} <input type="range" min={0.02} max={0.3} step={0.02} value={lr} onChange={(e) => setLr(Number(e.target.value))} className="w-full" /></label>
       <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
-        <div>Forward: z = y_hat = {res.yHat.toFixed(4)} | Loss = {res.loss.toFixed(4)}</div>
-        <div>Backward: dL/dy_hat = {(res.yHat - yTrue).toFixed(4)}</div>
-        <div>Gradients: dL/dw = {res.dL_dw.toFixed(4)}, dL/db = {res.dL_db.toFixed(4)}</div>
-        <div>Tham số hiện tại: w = {w.toFixed(4)}, b = {b.toFixed(4)}</div>
+        <div>Forward: z = y_hat = {fmt(res.yHat, 4)} | Loss = {fmt(res.loss, 4)}</div>
+        <div>Backward: dL/dy_hat = {fmt((res.yHat - yTrue), 4)}</div>
+        <div>Gradients: dL/dw = {fmt(res.dL_dw, 4)}, dL/db = {fmt(res.dL_db, 4)}</div>
+        <div>Tham số hiện tại: w = {fmt(w, 4)}, b = {fmt(b, 4)}</div>
       </div>
     </div>
   );
@@ -264,14 +265,14 @@ export const ConvPoolingLab: React.FC = () => {
                   key={m}
                   type="button"
                   onClick={() => setPoolMode(m)}
-                  className={`rounded border px-2 py-0.5 ${poolMode === m ? 'bg-[var(--accent)] text-white' : ''}`}
+                  className={`rounded border px-2 py-0.5 ${poolMode === m ? 'bg-[var(--accent)] text-[var(--on-accent)]' : ''}`}
                 >
                   {m.toUpperCase()}
                 </button>
               ))}
             </div>
           </div>
-          <pre className="m-0">{pooledOut.map((r) => `[${r.map((v) => v.toFixed(2)).join(', ')}]`).join('\n')}</pre>
+          <pre className="m-0">{pooledOut.map((r) => `[${r.map((v) => fmt(v, 2)).join('; ')}]`).join('\n')}</pre>
         </div>
       </div>
     </div>
@@ -297,7 +298,7 @@ export const AttentionHeatmapLab: React.FC = () => {
           <RotateCcw className="h-3.5 w-3.5" /> Đặt lại
         </button>
       </div>
-      <label className="block">Độ sắc nét Query = {qScale.toFixed(1)} <input type="range" min={0.2} max={3.0} step={0.2} value={qScale} onChange={(e) => setQScale(Number(e.target.value))} className="w-full" /></label>
+      <label className="block">Độ sắc nét Query = {fmt(qScale, 1)} <input type="range" min={0.2} max={3.0} step={0.2} value={qScale} onChange={(e) => setQScale(Number(e.target.value))} className="w-full" /></label>
       <div className="grid gap-4 sm:grid-cols-2 items-start">
         <div className="overflow-x-auto">
           <table className="border-collapse text-center font-mono">
@@ -319,7 +320,7 @@ export const AttentionHeatmapLab: React.FC = () => {
                       className="p-2 border border-[var(--border-color)]"
                       style={{ backgroundColor: `rgba(37, 99, 235, ${w.toFixed(2)})`, color: w > 0.45 ? '#fff' : 'inherit' }}
                     >
-                      {w.toFixed(3)}
+                      {fmt(w, 3)}
                     </td>
                   ))}
                 </tr>
@@ -331,7 +332,7 @@ export const AttentionHeatmapLab: React.FC = () => {
           <div>Vector đầu ra O = Attention(Q, K, V):</div>
           {output.map((row, idx) => (
             <div key={ATTN_TOKENS[idx]}>
-              {ATTN_TOKENS[idx]}: [{row.map((v) => v.toFixed(3)).join(', ')}]
+              {ATTN_TOKENS[idx]}: [{row.map((v) => fmt(v, 3)).join('; ')}]
             </div>
           ))}
         </div>
@@ -358,7 +359,7 @@ export const ImageFilterEdgeLab: React.FC = () => {
             key={f}
             type="button"
             onClick={() => setFilterType(f)}
-            className={`rounded border px-3 py-1 ${filterType === f ? 'bg-[var(--accent)] text-white' : ''}`}
+            className={`rounded border px-3 py-1 ${filterType === f ? 'bg-[var(--accent)] text-[var(--on-accent)]' : ''}`}
           >
             {f}
           </button>
@@ -366,7 +367,7 @@ export const ImageFilterEdgeLab: React.FC = () => {
       </div>
       <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono">
         <div>Đầu ra 3x3 sau khi trượt tương quan chéo kernel {filterType}:</div>
-        <pre className="m-0 mt-1">{out.map((r) => `[${r.map((v) => v.toFixed(1)).join(', ')}]`).join('\n')}</pre>
+        <pre className="m-0 mt-1">{out.map((r) => `[${r.map((v) => fmt(v, 1)).join('; ')}]`).join('\n')}</pre>
       </div>
     </div>
   );
@@ -413,10 +414,10 @@ export const BboxIouNmsLab: React.FC = () => {
         <div className="space-y-2">
           <label className="block">Vị trí hộp B (x) = {bx} <input type="range" min={10} max={135} step={5} value={bx} onChange={(e) => setBx(Number(e.target.value))} className="w-full" /></label>
           <label className="block">Vị trí hộp B (y) = {by} <input type="range" min={10} max={110} step={5} value={by} onChange={(e) => setBy(Number(e.target.value))} className="w-full" /></label>
-          <label className="block">Ngưỡng NMS = {nmsThresh.toFixed(2)} <input type="range" min={0.1} max={0.9} step={0.05} value={nmsThresh} onChange={(e) => setNmsThresh(Number(e.target.value))} className="w-full" /></label>
+          <label className="block">Ngưỡng NMS = {fmt(nmsThresh, 2)} <input type="range" min={0.1} max={0.9} step={0.05} value={nmsThresh} onChange={(e) => setNmsThresh(Number(e.target.value))} className="w-full" /></label>
           <div className="rounded bg-[var(--bg-subtle)] p-3 font-mono space-y-1">
-            <div>IoU(A, B) = {iou.toFixed(4)}</div>
-            <div>Với ngưỡng NMS {nmsThresh.toFixed(2)}: {iou >= nmsThresh ? 'Loại bỏ hộp điểm thấp hơn' : 'Giữ lại cả hai hộp'}</div>
+            <div>IoU(A, B) = {fmt(iou, 4)}</div>
+            <div>Với ngưỡng NMS {fmt(nmsThresh, 2)}: {iou >= nmsThresh ? 'Loại bỏ hộp điểm thấp hơn' : 'Giữ lại cả hai hộp'}</div>
           </div>
         </div>
       </div>
@@ -427,7 +428,7 @@ export const BboxIouNmsLab: React.FC = () => {
 export const TfIdfExplorerLab: React.FC = () => {
   const [doc1, setDoc1] = useState('hoc may la nen tang ai');
   const [doc2, setDoc2] = useState('hoc sau va mang neural');
-  const { vocab, matrix } = useMemo(() => computeTfIdf([doc1, doc2]), [doc1, doc2]);
+  const { vocab, idf, matrix } = useMemo(() => computeTfIdf([doc1, doc2]), [doc1, doc2]);
 
   return (
     <div className="space-y-3 text-xs">
@@ -453,10 +454,11 @@ export const TfIdfExplorerLab: React.FC = () => {
           <div>Hãy nhập ít nhất một từ vào ô văn bản để tính vector TF-IDF.</div>
         ) : (
           <>
-            <div>TF = count/len, IDF = ln((1+N)/(1+df)) + 1</div>
+            <div>tf = số lần từ xuất hiện, idf = ln((1 + N)/(1 + df)) + 1, rồi chia mỗi hàng cho độ dài của nó, như bài học và TfidfVectorizer mặc định.</div>
             <div>Từ vựng ({vocab.length}): {vocab.join(', ')}</div>
-            <div>Doc 1: [{matrix[0].map((v) => v.toFixed(3)).join(', ')}]</div>
-            <div>Doc 2: [{matrix[1].map((v) => v.toFixed(3)).join(', ')}]</div>
+            <div>idf: [{idf.map((v) => fmt(v, 3)).join('; ')}]</div>
+            <div>Doc 1: [{matrix[0].map((v) => fmt(v, 3)).join('; ')}]</div>
+            <div>Doc 2: [{matrix[1].map((v) => fmt(v, 3)).join('; ')}]</div>
           </>
         )}
       </div>

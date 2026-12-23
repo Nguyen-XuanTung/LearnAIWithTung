@@ -194,7 +194,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
         {!submitted ? (
           <button
             type="submit"
-            className="rounded-full bg-[var(--accent)] px-5 py-2.5 text-[0.9rem] font-semibold text-white hover:bg-[var(--accent-strong)] dark:text-[#10172a]"
+            className="rounded-full bg-[var(--accent)] px-5 py-2.5 text-[0.9rem] font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-strong)]"
           >
             Nộp bài kiểm tra
           </button>
@@ -219,7 +219,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                 <button
                   type="button"
                   onClick={onMarkCompletedSuggested}
-                  className="rounded-md bg-[var(--success)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+                  className="rounded-md bg-[var(--success)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
                 >
                   Đánh dấu đã hoàn thành bài học
                 </button>
