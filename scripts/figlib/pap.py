@@ -126,3 +126,60 @@ def pap_paired_folds_fig() -> None:
     ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=8.5, handlelength=1.6)
     check = ns["paired_fold_check"](base, full)
     save(fig, G, "pap-paired-folds", baseline=[round(v, 4) for v in base], full=[round(v, 4) for v in full], **check)
+
+
+@figure(G)
+def pap_repro_epochs_fig() -> None:
+    """pap-03: test AUC of the two PyTorch networks after every 20 epochs (seed 42, the example's split), against
+    LogisticRegression on the same split. The reproduction beats LogReg only in a window of epochs."""
+    ns = example("paper-repro", "pap-03")
+    out = recorded_stdout("pap-03")
+    curves = {}
+    for name, cls in (("PlainMLP", "PlainMLP"), ("ResidualGated", "TabularResNetRepro")):
+        curve = ns["test_auc_by_epoch"](ns[cls])
+        line = f"Test AUC theo epoch, {name}: " + ", ".join(f"{e}: {curve[e]:.4f}" for e in (40, 80, 160, 400))
+        assert line in out, line
+        curves[name] = curve
+    lr_auc = 0.8436
+    assert f"sklearn_LogisticRegression    {lr_auc:.4f}" in out
+    fig, ax = new(3.6, 2.5)
+    for name, color, marker, label in (("PlainMLP", BLUE, "o", "MLP thường"), ("ResidualGated", ORANGE, "s", "bản tái lập residual")):
+        xs = list(curves[name])
+        ax.plot(xs, [curves[name][e] for e in xs], color=color, marker=marker, ms=4, lw=1.2, label=label)
+    ax.axhline(lr_auc, color=INK, lw=0.9, ls="--")
+    ax.text(400, lr_auc + 0.002, "LogReg 0,8436", fontsize=8.5, color=INK, ha="right", va="bottom")
+    ax.axvline(80, color="#c8c3b8", lw=0.8, zorder=0)
+    ax.text(84, 0.732, "80 epoch\ntrong ví dụ", fontsize=8, color=INK, va="bottom")
+    ax.set_xlabel("epoch")
+    ax.set_ylabel("test AUC")
+    ax.set_xlim(0, 410)
+    ax.set_ylim(0.73, 0.875)
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=8.5, handlelength=1.6)
+    save(fig, G, "pap-repro-epochs", seed=int(ns["SEED"]), curves={k: {str(e): v for e, v in c.items()} for k, c in curves.items()},
+         logreg_test_auc=lr_auc)
+
+
+@figure(G)
+def pap_repro_seeds_fig() -> None:
+    """pap-03: test AUC of the two networks for ten PyTorch seeds (0 to 9) on the same split and 80 epochs."""
+    ns = example("paper-repro", "pap-03")
+    out = recorded_stdout("pap-03")
+    spreads = {}
+    for name, cls in (("PlainMLP", "PlainMLP"), ("ResidualGated", "TabularResNetRepro")):
+        aucs = ns["seed_spread"](ns[cls])
+        line = f"10 seed PyTorch, {name}: test AUC từ {min(aucs):.4f} đến {max(aucs):.4f}, trung bình {np.mean(aucs):.4f}"
+        assert line in out, line
+        spreads[name] = aucs
+    fig, ax = new(3.6, 1.9)
+    rows = (("ResidualGated", "bản tái lập residual"), ("PlainMLP", "MLP thường"))
+    for yv, (name, _) in zip((1, 0), rows):
+        ax.scatter(spreads[name], [yv] * len(spreads[name]), color=BLUE, s=30, alpha=0.85, zorder=3,
+                   label="một seed PyTorch" if yv == 1 else None)
+    ax.axvline(0.8436, color=INK, lw=0.9, ls="--", label="LogReg, cùng split")
+    ax.set_yticks([1, 0], [r[1] for r in rows], fontsize=9.5)
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_ylim(-0.6, 1.6)
+    ax.set_xlabel("test AUC sau 80 epoch")
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=8.5, handlelength=1.4)
+    save(fig, G, "pap-repro-seeds", seeds=list(range(10)), aucs=spreads)

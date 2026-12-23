@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { LessonReaderPage } from '../../src/features/lesson-reader/LessonReaderPage';
@@ -12,6 +12,24 @@ import { DebuggingLabPage } from '../../src/features/hubs/DebuggingLabPage';
 import { ProjectsPage } from '../../src/features/hubs/ProjectsPage';
 import { progressRepo } from '../../src/storage/progressRepository';
 import type { CodingExercise, QuizQuestion } from '../../src/types/curriculum';
+
+// Every published lesson is now a lecture. The classic reader path (body plus a folded "Đọc thêm" part) is kept
+// for old content, so one test serves pap-03 as it was before its V3 rewrite, saved under tests/fixtures.
+const fixture = vi.hoisted(() => ({ classic: false }));
+vi.mock('../../src/lib/contentLoader', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../../src/lib/contentLoader')>();
+  return {
+    ...orig,
+    loadLessonPayload: async (id: string) =>
+      fixture.classic && id === 'pap-03'
+        ? (await import('../fixtures/classic-lesson-pap-03.json')).default
+        : orig.loadLessonPayload(id),
+    loadExamplePayload: async (id: string) =>
+      fixture.classic && id === 'pap-03'
+        ? (await import('../fixtures/classic-example-pap-03.json')).default
+        : orig.loadExamplePayload(id),
+  };
+});
 
 describe('QuizPanel, ExercisePanel, single-flow LessonReader, and Applied AI Hubs integration', () => {
   it('submits quiz, shows explanation, and suggests completion', () => {
@@ -168,9 +186,12 @@ describe('QuizPanel, ExercisePanel, single-flow LessonReader, and Applied AI Hub
     expect(saved[0]?.content).toBe('Ghi chú đã lưu từ trước');
   });
 
-  // pap-03 is the last classic lesson in the V3 plan; when it becomes a lecture, this test needs a fixture.
   it('renders a classic lesson as one flow with further reading folded and code defaulting to the first snippet', async () => {
     Element.prototype.scrollIntoView = vi.fn();
+    fixture.classic = true;
+    onTestFinished(() => {
+      fixture.classic = false;
+    });
     const { container } = render(
       <MemoryRouter initialEntries={['/lesson/pap-03']}>
         <Routes>

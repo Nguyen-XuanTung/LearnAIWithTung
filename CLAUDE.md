@@ -88,7 +88,7 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
   (`figlib.example`), from the sims' own data (`llmData.ts`, `agent.ts`) or from a retrained model
   checked against the recorded stdout. A rerun gives the same bytes: each figure starts from
   `plt.rcdefaults()` and the site style, and `save()` writes comma decimals on default ticks.
-  Groups: ai, app, cv, dl, ds, gen, harness, llm, ml, nlp, py, ts. The cv group processes licensed photos from
+  Groups: ai, app, cv, dl, ds, gen, harness, kag, llm, ml, nlp, ops, pap, py, ts. The cv group processes licensed photos from
   `public/images/xla/samples/` with the lesson's own functions and records each source in the meta.
 - `check_git_hygiene.py` (CI and AGENTS gates) fails on a home-folder path with a real user name or a markdown
   `file://` link in any tracked text file. `verify_examples.py` and `verify_notebooks.py` replace the home folder
@@ -187,8 +187,8 @@ A fenced block whose only line is the spec. The id goes on the line after the fe
 - `src/features/lesson-reader/MarkdownView.tsx`: markdown, KaTeX, callouts, sim/snippet/output blocks.
 - Styles and tokens: `src/styles/index.css`. Prose font Literata, UI font Be Vietnam Pro. Code
   turns font ligatures off, so `!=` and `>=` read as typed.
-- The classic reader path is tested on pap-03 (`reader-flow.test.tsx`, `app.spec.ts`), the last
-  classic lesson in the V3 plan; when it becomes a lecture, those checks need a fixture.
+- Every published lesson is a lecture now. The classic reader path (body plus a folded "Đọc thêm") is still
+  tested: `reader-flow.test.tsx` serves pap-03 as it was before V3 from `tests/fixtures/classic-*-pap-03.json`.
 
 ## Writing style
 

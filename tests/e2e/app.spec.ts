@@ -110,11 +110,12 @@ test.describe('LearnAIWithTung End-to-End Platform Verification', () => {
       .filter({ hasText: '14 bài · đã học 1' });
     await expect(mlCard.first()).toBeVisible();
 
-    // A classic lesson (pap-03, the last one in the V3 plan) keeps its further reading folded.
+    // Every published lesson is now a lecture; the classic reader path is covered by a saved fixture in
+    // tests/integration/reader-flow.test.tsx. pap-03, the last lesson rewritten, shows its figures and no "Đọc thêm".
     await page.goto('/#/lesson/pap-03');
-    await expect(page.locator('aside[aria-label="Mục lục bài"]')).toContainText('Tổng kết nhanh');
-    await page.locator('summary').filter({ hasText: 'Đọc thêm' }).click();
-    await expect(page.getByRole('heading', { name: /Tài liệu chính thức/i })).toBeVisible();
+    await expect(page.locator('aside[aria-label="Mục lục bài"]')).toContainText('Tính tay: đếm tham số');
+    await expect(page.locator('figure img').first()).toBeVisible();
+    await expect(page.locator('summary').filter({ hasText: 'Đọc thêm' })).toHaveCount(0);
 
     // Lecture lessons with inline simulations
     for (const id of ['xla-04', 'xla-03', 'xla-07', 'ml-07', 'dl-07']) {

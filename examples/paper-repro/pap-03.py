@@ -15,7 +15,7 @@ from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import log_loss, roc_auc_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedKFold, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
@@ -130,9 +130,10 @@ def train_pytorch_classifier(
     y_tr_t: torch.Tensor,
     X_te_t: torch.Tensor,
     epochs: int = 80,
+    seed: int = SEED,
 ) -> np.ndarray:
     """Huấn luyện mô hình PyTorch nhỏ gọn trên CPU với AdamW và đánh giá tập Test."""
-    torch.manual_seed(SEED)
+    torch.manual_seed(seed)
     model = model_cls(in_dim=X_tr_t.shape[1])
     opt = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=1e-2)
     criterion = nn.BCEWithLogitsLoss()
@@ -151,29 +152,41 @@ def train_pytorch_classifier(
     return probs
 
 
-# === SNIPPET: repro_vs_sklearn | Tích hợp tiền xử lý chống rò rỉ và đối chiếu với scikit-learn ===
-def run_reproduction_benchmark() -> pd.DataFrame:
-    """So sánh tái lập PyTorch (PlainMLP vs ResidualGated) với LogisticRegression trên cùng dữ liệu."""
-    src = DATA_PATH if DATA_PATH.exists() else GITHUB_RAW_URL
-    df = pd.read_csv(src)
-    X = df.drop(columns=["churn"])
-    y = df["churn"].to_numpy(dtype=np.int64)
-    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)
-
+def make_preprocessor() -> ColumnTransformer:
     num_cols = ["tenure_months", "monthly_fee", "usage_gb", "support_tickets", "is_vip"]
     cat_cols = ["contract_type", "payment_method"]
-    prep = ColumnTransformer(
+    return ColumnTransformer(
         [
             ("num", Pipeline([("imp", SimpleImputer(strategy="median")), ("sc", StandardScaler())]), num_cols),
             ("cat", Pipeline([("imp", SimpleImputer(strategy="most_frequent")), ("ohe", OneHotEncoder(handle_unknown="ignore", sparse_output=False))]), cat_cols),
         ]
     )
+
+
+def load_churn() -> tuple[pd.DataFrame, np.ndarray]:
+    src = DATA_PATH if DATA_PATH.exists() else GITHUB_RAW_URL
+    df = pd.read_csv(src)
+    return df.drop(columns=["churn"]), df["churn"].to_numpy(dtype=np.int64)
+
+
+def to_tensors(prep: ColumnTransformer, X_tr: pd.DataFrame, y_tr: np.ndarray, X_te: pd.DataFrame):
     X_tr_np = prep.fit_transform(X_tr)
     X_te_np = prep.transform(X_te)
+    return (
+        X_tr_np,
+        X_te_np,
+        torch.tensor(X_tr_np, dtype=torch.float32),
+        torch.tensor(y_tr, dtype=torch.float32).unsqueeze(1),
+        torch.tensor(X_te_np, dtype=torch.float32),
+    )
 
-    X_tr_t = torch.tensor(X_tr_np, dtype=torch.float32)
-    y_tr_t = torch.tensor(y_tr, dtype=torch.float32).unsqueeze(1)
-    X_te_t = torch.tensor(X_te_np, dtype=torch.float32)
+
+# === SNIPPET: repro_vs_sklearn | Tích hợp tiền xử lý chống rò rỉ và đối chiếu với scikit-learn ===
+def run_reproduction_benchmark() -> pd.DataFrame:
+    """So sánh tái lập PyTorch (PlainMLP vs ResidualGated) với LogisticRegression trên cùng dữ liệu."""
+    X, y = load_churn()
+    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)
+    X_tr_np, X_te_np, X_tr_t, y_tr_t, X_te_t = to_tensors(make_preprocessor(), X_tr, y_tr, X_te)
 
     lr = LogisticRegression(max_iter=1000, random_state=SEED).fit(X_tr_np, y_tr)
     lr_probs = lr.predict_proba(X_te_np)[:, 1]
@@ -196,6 +209,56 @@ def run_reproduction_benchmark() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# === SNIPPET: robustness_checks | Một split, một seed, một số epoch: kiểm tra lại trước khi tin bản tái lập ===
+def test_auc_by_epoch(model_cls, max_epochs: int = 400, every: int = 20, seed: int = SEED) -> dict[int, float]:
+    """Huấn luyện một lần tới max_epochs, đo test AUC sau mỗi `every` epoch. Chế độ eval không dùng số ngẫu nhiên,
+    nên điểm ở epoch k trùng với một lần huấn luyện riêng dài k epoch."""
+    X, y = load_churn()
+    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)
+    _, _, X_tr_t, y_tr_t, X_te_t = to_tensors(make_preprocessor(), X_tr, y_tr, X_te)
+    torch.manual_seed(seed)
+    model = model_cls(in_dim=X_tr_t.shape[1])
+    opt = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=1e-2)
+    criterion = nn.BCEWithLogitsLoss()
+    curve = {}
+    for epoch in range(1, max_epochs + 1):
+        model.train()
+        opt.zero_grad()
+        criterion(model(X_tr_t), y_tr_t).backward()
+        opt.step()
+        if epoch % every == 0:
+            model.eval()
+            with torch.no_grad():
+                probs = torch.sigmoid(model(X_te_t)).squeeze(1).numpy()
+            curve[epoch] = round(float(roc_auc_score(y_te, probs)), 4)
+    return curve
+
+
+def seed_spread(model_cls, seeds: range = range(10), epochs: int = 80) -> list[float]:
+    """Test AUC trên cùng split khi chỉ đổi seed khởi tạo của PyTorch."""
+    X, y = load_churn()
+    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=SEED)
+    _, _, X_tr_t, y_tr_t, X_te_t = to_tensors(make_preprocessor(), X_tr, y_tr, X_te)
+    return [round(float(roc_auc_score(y_te, train_pytorch_classifier(model_cls, X_tr_t, y_tr_t, X_te_t, epochs, seed=s))), 4)
+            for s in seeds]
+
+
+def cv_compare(epochs: int = 80) -> dict[str, float]:
+    """AUC trung bình 5 fold cho LogReg và hai mạng, cùng tiền xử lý fit trong từng fold."""
+    X, y = load_churn()
+    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
+    scores: dict[str, list[float]] = {"LogReg": [], "PlainMLP": [], "ResidualGated": []}
+    for tr, va in skf.split(X, y):
+        X_tr_np, X_va_np, X_tr_t, y_tr_t, X_va_t = to_tensors(make_preprocessor(), X.iloc[tr], y[tr], X.iloc[va])
+        lr = LogisticRegression(max_iter=1000, random_state=SEED).fit(X_tr_np, y[tr])
+        scores["LogReg"].append(float(roc_auc_score(y[va], lr.predict_proba(X_va_np)[:, 1])))
+        for name, cls in (("PlainMLP", PlainMLP), ("ResidualGated", TabularResNetRepro)):
+            probs = train_pytorch_classifier(cls, X_tr_t, y_tr_t, X_va_t, epochs)
+            scores[name].append(float(roc_auc_score(y[va], probs)))
+    return {k: round(float(np.mean(v)), 4) for k, v in scores.items()}
+
+
+# === SNIPPET: main_run | Chạy toàn bộ ví dụ ===
 def main() -> None:
     print("=== 1. THẨM ĐỊNH REPO CHÍNH THỨC CỦA PAPER ===")
     good_repo = {
@@ -222,6 +285,16 @@ def main() -> None:
 
     print("\n=== 3. ĐỐI CHIẾU TÁI LẬP PYTORCH VS SCIKIT-LEARN TRÊN TELECOM CHURN ===")
     print(run_reproduction_benchmark().to_string(index=False))
+
+    print("\n=== 4. MỘT SPLIT, MỘT SEED, MỘT SỐ EPOCH CÓ ĐỦ KHÔNG? ===")
+    for name, cls in (("PlainMLP", PlainMLP), ("ResidualGated", TabularResNetRepro)):
+        aucs = seed_spread(cls)
+        print(f"10 seed PyTorch, {name}: test AUC từ {min(aucs):.4f} đến {max(aucs):.4f}, trung bình {np.mean(aucs):.4f}")
+    cv = cv_compare()
+    print("5-fold CV, 80 epoch: " + " | ".join(f"{k} {v:.4f}" for k, v in cv.items()))
+    for name, cls in (("PlainMLP", PlainMLP), ("ResidualGated", TabularResNetRepro)):
+        curve = test_auc_by_epoch(cls)
+        print(f"Test AUC theo epoch, {name}: " + ", ".join(f"{e}: {curve[e]:.4f}" for e in (40, 80, 160, 400)))
 
 
 if __name__ == "__main__":
