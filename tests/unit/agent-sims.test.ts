@@ -102,6 +102,13 @@ describe('harness runs: same model script, different harness', () => {
     expect(run.events.filter((e) => e.kind === 'verify').length).toBe(1);
   });
 
+  it('at turn 8 of the full run the model believes Hà Nội made 59,5 million while the harness logged four files read (hns-07)', () => {
+    const e8 = runHarness(FULL_HARNESS).events.find((e) => e.step === 8 && e.actor === 'model')!;
+    expect(e8.state.modelTotals['Hà Nội']).toBe(28_500_000 + 31_000_000);
+    expect(e8.state.filesRead).toHaveLength(4);
+    expect(e8.state.filesRead.at(-1)).toContain('2026-10');
+  });
+
   it('raw harness writes a wrong report in the wrong place and believes it is done', () => {
     const run = runHarness(RAW_HARNESS);
     expect(run.success).toBe(false);

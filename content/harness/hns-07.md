@@ -8,11 +8,12 @@ Agent đang làm dở nhiệm vụ doanh thu. Bạn hỏi nó "đã đọc nhữ
 
 ## Ba nơi agent "nhớ"
 
-| Nơi nhớ | Ví dụ | Sống bao lâu | Ai ghi |
-|---|---|---|---|
-| Context (working memory) | lịch sử các lượt, kết quả công cụ | trong một lần chạy, có thể bị tóm tắt hoặc cắt | harness lắp, mô hình đọc |
-| Trạng thái của harness | file đã đọc, file đã ghi, email đã gửi, số lượt đã dùng, các phê duyệt | trong một lần chạy, lưu được qua checkpoint | code của harness |
-| Bộ nhớ lâu dài (persistent state) | file tiến độ, danh sách việc, `CLAUDE.md`, lịch sử git, cơ sở dữ liệu | qua nhiều phiên | mô hình qua công cụ, hoặc người |
+```stack
+Bộ nhớ lâu dài | file tiến độ, danh sách việc, `CLAUDE.md`, git; sống qua nhiều phiên
+*Trạng thái của harness | file đã đọc, đã ghi, email đã gửi, số lượt; code của harness ghi
+Context | lịch sử các lượt, kết quả công cụ; có thể bị tóm tắt hoặc cắt
+caption: Ba nơi agent nhớ, từ sống lâu nhất ở ngoài tới ngắn nhất ở trong. Lớp tô màu là nơi bước kiểm tra nên tin.
+```
 
 **Context** là thứ duy nhất mô hình thật sự "thấy". Nhưng nó có thể bị nén mất chi tiết, như trong bài [Context và compaction](/#/lesson/hns-06), và nó chứa cả những gì mô hình *tin*, kể cả niềm tin sai.
 
@@ -22,7 +23,9 @@ Agent đang làm dở nhiệm vụ doanh thu. Bạn hỏi nó "đã đọc nhữ
 
 ## Tin ai cho việc gì
 
-Trong mô phỏng gỡ lỗi harness, ô "Trạng thái lúc này" ở lần chạy thô có dòng "Mô hình đang tính: Hà Nội 59,5 triệu đồng". Đó là niềm tin của mô hình sau khi cộng nhầm file tháng 10 vào Hà Nội. Trong khi đó, harness biết chính xác bốn file đã đọc là những file nào.
+Ở lượt 8 của lần chạy đầy đủ trong mô phỏng, mô hình báo xong. Context của nó ghi Hà Nội $28{,}5 + 31 = 59{,}5$ triệu, vì đã cộng nhầm file tháng 10. Trong khi đó, trạng thái của harness ghi chính xác bốn file đã đọc, trong đó có `ban_hang_2026-10_hanoi.csv`.
+
+![Hai cột cho mỗi chi nhánh: báo cáo và số tính lại; Hà Nội 59,5 so với 28,5, Đà Nẵng và TP.HCM khớp](/images/fig/harness/verify-claim.png "Điều mô hình tin (báo cáo ở lượt 8) so với số tính lại từ ba file tháng 11 trên đĩa. Chỉ Hà Nội lệch, đúng 31 triệu của file tháng 10.")
 
 Quy tắc: **dùng trạng thái của harness để kiểm tra, dùng context để mô hình suy nghĩ**. Bước kiểm tra cuối ([Verifier](/#/lesson/hns-18)) đọc file thật trên đĩa và nhật ký hành động thật, không đọc câu "mình đã xong" của mô hình.
 
