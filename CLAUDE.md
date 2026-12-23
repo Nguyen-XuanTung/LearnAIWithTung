@@ -32,6 +32,7 @@ Working notes for agents on LearnAIWithTung (Học AI cùng Tùng). AGENTS.md ho
   hand example, formula, self-check, deep parts folded). Progress per lesson lives in
   `docs/audit/v3_status.json`; `scripts/v3_review.py` writes `docs/audit/V3_CURRICULUM_REVIEW.md`
   with before and after measured against the released commit (`v3_baseline.json`, a3cfabf).
+  All 231 lessons are assessed (179 reworked, 52 XLA kept); `docs/audit/V3_HANDOVER.md` is the handover for acceptance.
 - Home page: every course in four groups from `homeGroups` in `curriculum.json` (each course once,
   checked by validate_content), with a filter over names, `aliases` and lesson titles, and pins
   in localStorage (`src/lib/pinnedCourses.ts`).
