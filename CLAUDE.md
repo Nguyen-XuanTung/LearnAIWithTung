@@ -199,8 +199,9 @@ A fenced block whose only line is the spec. The id goes on the line after the fe
 - Link other lessons by title, not "bài trước" or "bài sau"; course order follows the textbook.
 - Facts: never invent citations, numbers or product features. Vendor figures are attributed and
   dated ("theo bảng giá của Anthropic tại thời điểm viết"); prices in examples are marked giả định.
-  VNPT AI Hackathon: only the verified 2025 facts in the registry; no 2026 rules were found as of
-  21/12/2026, and hns-21 says so.
+  VNPT AI Hackathon: only the verified facts in the registry. For 2026, two university posts (15 and 19/12/2026,
+  rows `vnpt-hackathon-2026-*`) give the theme, launch dates and the two tracks (The Builder: autonomous AI Agent
+  systems); no rules, rounds or scoring were published as of 23/12/2026, and hns-21 says so.
 
 ## Checks before handing work back
 
